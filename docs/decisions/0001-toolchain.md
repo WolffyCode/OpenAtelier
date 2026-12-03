@@ -12,7 +12,7 @@
 
 ## 为什么
 
-- **TypeScript 7 比 6 快一个数量级**，几个类型检查程序加起来不到一秒就跑完，可以放进每次提交和合并的检查里。
+- **TypeScript 7 是原生实现，官方给的数据是比 6 快十倍左右**，可以放心放进每次推送和合并的检查里。搭骨架时四个类型检查程序加起来 0.4 秒；代码多起来以后，以实测为准。
 - **ESLint 生态里的类型感知规则（typescript-eslint）只支持到 TypeScript 6.0。** 选 ESLint 就得停在 TypeScript 6.0；oxlint 的类型感知规则基于 TypeScript 7，没有这个限制，速度也快。
 - **oxlint 缺的规则用自定义规则和脚本补上：** 它没有 `naming-convention` 和 `require-jsdoc`，所以布尔命名、公开导出要写 JSDoc 由 `openatelier/boolean-naming`、`openatelier/require-export-jsdoc` 承担。
 - **oxfmt 还没到 1.0**，格式化先用成熟的 Prettier。
