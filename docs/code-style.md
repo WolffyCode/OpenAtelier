@@ -140,16 +140,22 @@ try {
 
 `protocol`、`sdk`、`client-core` 的每个导出都要有 JSDoc（`/** … */`），写清契约里不显然的部分：入参的要求、返回什么、什么时候抛错、谁负责清理。〔门禁：`openatelier/require-export-jsdoc`〕
 
-## 对外的名字
+## 名字
 
-| 用在哪              | 写法                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| 给人看的地方        | `OpenAtelier`                                                                      |
-| 机器用的标识        | 全小写 `openatelier`；不写 `open-atelier`、`openAtelier`、`Open Atelier`           |
-| npm 包              | `@openatelier/<名字>`，全部 `private: true`；插件包是 `@openatelier/plugin-<名字>` |
-| 插件 id             | `<作者>.<名字>`，全小写、用短横线连词，比如 `openatelier.files`                    |
-| 组件和模型的类型 id | `<插件 id>/<名字>`，比如 `openatelier.files/tree`                                  |
-| 环境变量            | 以 `OPENATELIER_` 开头，比如 `OPENATELIER_HOME`                                    |
+命令行、MCP 这些对外的命令要到 V6 才做，对外命令名的规范到时跟命令集合一起定。在那之前，下面这些名字只要求在仓库内部写法一致，让几个人或几个 agent 同时写出来的东西风格一样。〔自查；插件和模型的接口定下来之后，能查的加进门禁〕
+
+| 用在哪              | 写法                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 给人看的地方        | `OpenAtelier`                                                                                                                                           |
+| 机器用的标识        | 全小写 `openatelier`；不写 `open-atelier`、`openAtelier`、`Open Atelier`                                                                                |
+| npm 包              | `@openatelier/<名字>`，全部 `private: true`；插件包是 `@openatelier/plugin-<名字>`                                                                      |
+| 插件 id             | `<作者>.<名字>`，全小写、用短横线连词，比如 `openatelier.files`、`alice.req-board`                                                                      |
+| 组件和模型的类型 id | `<插件 id>/<名字>`，比如 `openatelier.files/tree`；核心自带的用保留的 `openatelier.core/<名字>`，比如 `openatelier.core/canvas`                         |
+| 模型命令            | 动词开头的小驼峰，比如 `setFilter`、`goTo`                                                                                                              |
+| 后台服务命令 id     | `<服务名>.<命令>`，服务名就是 `ctx.` 后面那段，比如 `agents.send`、`terminal.create`；第三方插件的服务前面加插件 id，比如 `alice.req-board/board.parse` |
+| 命令和服务的参数    | 同一个意思只用一个名字：文件路径 `path`、行号 `line`、host 的 id `hostId`；新出现的概念先看已有的命令里叫什么                                           |
+| 对话条目类型        | `<大类>.<小类>`，比如 `message.assistant`、`tool.edit`；插件自定义的是 `custom:<插件 id>/<名字>`                                                        |
+| 环境变量            | 以 `OPENATELIER_` 开头，比如 `OPENATELIER_HOME`                                                                                                         |
 
 ## 语言
 
