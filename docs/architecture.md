@@ -11,10 +11,10 @@
 ```text
 OpenAtelier/
 ├── apps/                 入口：每个入口只负责启动、提供本平台的能力、装配核心
-│   ├── host/             后台服务：host 进程
+│   ├── host/             后台服务：host 进程的入口；正式包里由 Mac 客户端拉起，开发和测试时直接运行它
 │   ├── desktop/          Mac 客户端：Electron 主进程、preload、打包；以后用同一份代码出 Windows 包
 │   ├── web/              浏览器端：浏览器版的平台能力，装配 workbench
-│   ├── cli/              命令行 openatelier
+│   ├── cli/              命令行 openatelier：V6 之前只有 -h，其余命令在 V6
 │   └── mobile/           给手机端预留，现在只有 README
 ├── packages/             公共核心
 │   ├── protocol/         协议的 schema 和类型（唯一定义）
@@ -36,6 +36,8 @@ OpenAtelier/
 ```
 
 现在大部分包只有 `package.json`、`tsconfig.json` 和 README：依赖已经按预计用途装好，代码由后续的需求填进来。
+
+命令行在 V1～V5 只认 `openatelier -h`：打印版本和用法，说明其余功能在 V6；带别的参数一律报错退出（退出码 2），不做任何事。所以它不依赖任何内部包。
 
 ## 插件的结构
 
