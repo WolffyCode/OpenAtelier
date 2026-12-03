@@ -1,0 +1,121 @@
+import type { Context } from 'cordis';
+import type { z } from 'zod';
+import { assertTypeId } from './type-id.ts';
+
+/** 命令的风险等级：只读、只改界面、可能丢数据、等于执行代码或改变信任关系。 */
+export type Risk = 'read' | 'safe' | 'destructive' | 'privileged';
+
+/** 命令的可见性：`public` 别的卡片、插件也能调；`internal` 只有同一个插件自己的视图能调。 */
+export type Visibility = 'public' | 'internal';
+
+/** 一条命令的声明：输入输出的 schema、给人和 agent 看的说明、可见性和风险等级。 */
+export interface CommandSpec<
+  Input extends z.ZodType = z.ZodType,
+  Output extends z.ZodType = z.ZodType,
+> {
+  readonly input: Input;
+  readonly output: Output;
+  /** 这条命令做什么，给开发者和以后的 agent 看，不显示在界面上。 */
+  readonly describe: string;
+  readonly visibility: Visibility;
+  readonly risk: Risk;
+}
+
+/** 一个模型的全部命令声明，键是命令名（动词开头的小驼峰）。 */
+export type CommandSpecs = Readonly<Record<string, CommandSpec>>;
+
+/**
+ * 命令的取消信号：模型实例销毁时取消还在执行的命令。核心代码要能在没有 DOM 的环境里跑，
+ * 所以不用 DOM 的 `AbortSignal`。
+ */
+export interface CancelSignal {
+  readonly isCancelled: boolean;
+  /** 取消时调 `listener`；已经取消了就马上调。返回不再监听的函数。 */
+  onCancel(listener: () => void): () => void;
+}
+
+// 用方法签名取出函数类型：方法的参数按双向协变检查，具体模型的东西才能放进统一的登记表；
+// 写成属性而不是方法，命令实现里解构着用（`{ getState, setState }`）才不会被当成丢了 this
+type BivariantFunction<Args extends unknown[], Result> = {
+  method(...args: Args): Result;
+}['method'];
+
+/** 命令实现拿到的上下文：读写这个模型实例的状态，以及实例销毁时会被取消的信号。 */
+export interface CommandContext<State> {
+  readonly getState: BivariantFunction<[], State>;
+  /** 换成新的状态；跟当前状态是同一个对象时什么都不做，不通知订阅者。 */
+  readonly setState: BivariantFunction<[next: State], void>;
+  readonly signal: CancelSignal;
+}
+
+/** 各条命令的实现：输入已经按 schema 校验过，返回值就是命令的输出。 */
+export type CommandImplementations<State, Specs extends CommandSpecs> = {
+  readonly [Name in keyof Specs]: BivariantFunction<
+    [input: z.output<Specs[Name]['input']>, context: CommandContext<State>],
+    z.input<Specs[Name]['output']> | Promise<z.input<Specs[Name]['output']>>
+  >;
+};
+
+/** `create` 返回的模型实例：初始状态、命令的实现，以及暂停、恢复、销毁时要做的事。 */
+export interface ModelParts<State, Specs extends CommandSpecs> {
+  readonly state: State;
+  readonly commands: CommandImplementations<State, Specs>;
+  /** 恢复：卡片回到视口内、切成当前页签、所在画布切回前台时调用，在这里拿起订阅。 */
+  readonly activate?: () => void;
+  /** 暂停：视口外、不是当前页签、所在画布被切走时调用，在这里放下订阅；状态留在内存里。 */
+  readonly deactivate?: () => void;
+  /** 销毁：页签关掉、画布删掉时调用。 */
+  readonly dispose?: () => void;
+}
+
+/** 一种模型的定义，见 {@link defineModel}。 */
+export interface ModelDefinition<
+  State = unknown,
+  Specs extends CommandSpecs = CommandSpecs,
+  Params extends z.ZodType = z.ZodType,
+> {
+  /** 模型类型 id，`<插件 id>/<名字>`；组件的 id 就是它的模型类型。 */
+  readonly type: string;
+  /** 打开时的参数的 schema；参数要能序列化。 */
+  readonly params: Params;
+  readonly commands: Specs;
+  /** 按参数建一个模型实例。抛错时框架只让这一个页签显示「内容出错了」。 */
+  create(ctx: Context, params: z.output<Params>): ModelParts<State, Specs>;
+}
+
+/**
+ * 定义一种模型：状态和命令。模型不依赖 React、不碰 DOM，用户的每个操作都是它的一条命令。
+ *
+ * `create` 的两个参数要写类型注解（`create(ctx: Context, params: Params)`）：不写的话，
+ * TypeScript 推不出状态的类型，命令实现里的 `getState()` 会变成 `unknown`。
+ * @throws 类型 id 写法不对时
+ */
+export function defineModel<State, const Specs extends CommandSpecs, Params extends z.ZodType>(
+  definition: ModelDefinition<State, Specs, Params>,
+): ModelDefinition<State, Specs, Params> {
+  assertTypeId(definition.type, '模型');
+  return definition;
+}
+
+/** 视图和外壳拿到的模型句柄：读状态、订阅变化、调命令。 */
+export interface ModelHandle<State = unknown, Specs extends CommandSpecs = CommandSpecs> {
+  /** 模型实例的 id；页签的模型就用页签的 id。 */
+  readonly id: string;
+  readonly type: string;
+  /** 当前状态，不可变；状态没变时返回同一个对象。 */
+  getState(): State;
+  /** 状态变了就调 `listener`；返回取消订阅的函数。 */
+  subscribe(listener: () => void): () => void;
+  /**
+   * 调一条命令。同一个实例的命令按顺序执行。
+   * @throws（Promise 失败）命令不存在、输入或输出不合 schema、命令本身出错、实例已经销毁时
+   */
+  dispatch<Name extends keyof Specs & string>(
+    name: Name,
+    input: z.input<Specs[Name]['input']>,
+  ): Promise<z.output<Specs[Name]['output']>>;
+}
+
+/** 某种模型定义对应的模型句柄类型。 */
+export type ModelHandleOf<Definition> =
+  Definition extends ModelDefinition<infer State, infer Specs> ? ModelHandle<State, Specs> : never;

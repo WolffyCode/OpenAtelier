@@ -39,9 +39,9 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
-  // 有了 host 之后改成每个 worker 起一个真实 host 的夹具；现在先用浏览器端的构建产物
+  // 有了 host 之后改成每个 worker 起一个真实 host 的夹具；现在先用浏览器端的测试构建（带示例卡片和测试钩子）
   webServer: {
-    command: `pnpm --filter @openatelier/web run build && pnpm --filter @openatelier/web run preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,
+    command: `pnpm --filter @openatelier/web run build:test && pnpm --filter @openatelier/web run preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,
     url: baseUrl,
     // 端口上已经有服务时直接报错，不去测一个不知道是哪份代码起的页面
     reuseExistingServer: false,

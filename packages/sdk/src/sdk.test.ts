@@ -1,0 +1,161 @@
+import { describe, expect, test } from 'vitest';
+import {
+  assertTypeId,
+  defineCardType,
+  defineComponent,
+  defineMessages,
+  defineModel,
+  formatMessage,
+  localeFromLanguageTag,
+  resolveText,
+  z,
+  type Context,
+} from './index.ts';
+
+const counter = defineModel({
+  type: 'openatelier.test/counter',
+  params: z.object({}),
+  commands: {
+    reset: {
+      input: z.object({}),
+      output: z.void(),
+      describe: '清零',
+      visibility: 'internal',
+      risk: 'safe',
+    },
+  },
+  create(_ctx: Context, _params: Record<string, never>) {
+    return { state: { count: 0 }, commands: { reset: () => undefined } };
+  },
+});
+const view = { platform: 'web' } as const;
+const tab = { title: () => '计数器', icon: () => 'calculator', isDirty: () => false };
+
+describe('界面文案', () => {
+  const text = defineMessages({ 'zh-CN': { hello: '你好' }, en: { hello: 'Hello' } });
+
+  test('ref 取到两种语言的文字，pick 取到一种语言的整份', () => {
+    expect(text.ref('hello')).toEqual({ 'zh-CN': '你好', en: 'Hello' });
+    expect(text.pick('en').hello).toBe('Hello');
+  });
+
+  test('字符串原样显示，待翻译的文字按语言取', () => {
+    expect(resolveText('用户写的', 'en')).toBe('用户写的');
+    expect(resolveText(text.ref('hello'), 'zh-CN')).toBe('你好');
+  });
+
+  test('两种语言的键不一样时报错', () => {
+    // @ts-expect-error 英文少了一个键
+    expect(() => defineMessages({ 'zh-CN': { a: '甲', b: '乙' }, en: { a: 'A' } })).toThrow(
+      '键不一样',
+    );
+  });
+
+  test('占位符换成对应的值，没给值的原样留着', () => {
+    expect(formatMessage('画布 {n}', { n: 2 })).toBe('画布 2');
+    expect(formatMessage('{name} 有 {count} 张卡', { name: '调试' })).toBe('调试 有 {count} 张卡');
+  });
+
+  test('浏览器语言以 zh 开头用中文，其余用英文', () => {
+    expect(localeFromLanguageTag('zh-TW')).toBe('zh-CN');
+    expect(localeFromLanguageTag('ZH')).toBe('zh-CN');
+    expect(localeFromLanguageTag('en-US')).toBe('en');
+    expect(localeFromLanguageTag('ja')).toBe('en');
+  });
+});
+
+describe('类型 id', () => {
+  test('<作者>.<插件名>/<名字> 的写法能过，别的写法报错并说明用在哪', () => {
+    expect(() => assertTypeId('openatelier.demo/note', '组件')).not.toThrow();
+    expect(() => assertTypeId('alice.req-board/kanban-2', '组件')).not.toThrow();
+    expect(() => assertTypeId('Note', '组件')).toThrow('组件的 id「Note」');
+    expect(() => assertTypeId('openatelier/note', '组件')).toThrow('组件的 id「openatelier/note」');
+    expect(() => assertTypeId('openatelier.demo/Note', '组件')).toThrow(
+      '组件的 id「openatelier.demo/Note」',
+    );
+  });
+
+  test('defineModel 检查模型类型 id', () => {
+    expect(() =>
+      defineModel({
+        type: 'bad',
+        params: z.object({}),
+        commands: {},
+        create: () => ({ state: {}, commands: {} }),
+      }),
+    ).toThrow('模型的 id');
+  });
+});
+
+describe('组件', () => {
+  test('组件 id 就是模型类型；菜单和快捷键默认是空的', () => {
+    const component = defineComponent({ model: counter, views: { web: view }, tab });
+    expect(component.id).toBe('openatelier.test/counter');
+    expect(component.menus).toEqual([]);
+    expect(component.shortcuts).toEqual([]);
+  });
+
+  test('菜单或快捷键指向不存在的命令时报错', () => {
+    expect(() =>
+      defineComponent({
+        model: counter,
+        views: { web: view },
+        tab,
+        // @ts-expect-error 故意指向不存在的命令
+        menus: [{ id: 'x', title: '某项', command: 'missing', input: {} }],
+      }),
+    ).toThrow('不存在的命令 missing');
+  });
+
+  test('菜单项 id 重复、快捷键重复时报错', () => {
+    const reset = { command: 'reset', input: {} } as const;
+    expect(() =>
+      defineComponent({
+        model: counter,
+        views: { web: view },
+        tab,
+        menus: [
+          { id: 'a', title: '甲', ...reset },
+          { id: 'a', title: '乙', ...reset },
+        ],
+      }),
+    ).toThrow('菜单项 id重复了：a');
+    expect(() =>
+      defineComponent({
+        model: counter,
+        views: { web: view },
+        tab,
+        shortcuts: [
+          { key: '0', ...reset },
+          { key: '0', ...reset },
+        ],
+      }),
+    ).toThrow('快捷键重复了：0');
+  });
+});
+
+describe('卡片类型', () => {
+  const valid = {
+    id: 'openatelier.test/counter',
+    title: '计数器',
+    icon: 'calculator',
+    defaultSize: { w: 6, h: 6 },
+    component: 'openatelier.test/counter',
+  };
+
+  test('合规的卡片类型原样返回', () => {
+    expect(defineCardType(valid)).toBe(valid);
+  });
+
+  test('大小小于最小尺寸、高过画布、不是整数时报错', () => {
+    expect(() => defineCardType({ ...valid, defaultSize: { w: 3, h: 6 } })).toThrow('defaultSize');
+    expect(() => defineCardType({ ...valid, defaultSize: { w: 6, h: 17 } })).toThrow('defaultSize');
+    expect(() => defineCardType({ ...valid, defaultSize: { w: 6.5, h: 6 } })).toThrow(
+      'defaultSize',
+    );
+  });
+
+  test('组件 id 写法不对时报错', () => {
+    expect(() => defineCardType({ ...valid, component: 'counter' })).toThrow('指向的组件');
+  });
+});

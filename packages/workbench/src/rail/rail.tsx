@@ -1,0 +1,235 @@
+import type { CanvasSummary } from '@openatelier/client-core';
+import { formatMessage, type CanvasId } from '@openatelier/sdk';
+import { Icon, useModelState, useText } from '@openatelier/ui';
+import {
+  useCallback,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { messages } from '../messages.ts';
+import { useWorkbench } from '../workbench-context.ts';
+import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';
+import { CanvasEditor } from './canvas-editor.tsx';
+import { unusedCanvasIcon } from './canvas-icons.ts';
+import { useCanvasMenu } from './canvas-menu.ts';
+import styles from './rail.module.css';
+import { useRailDrag, type RailDrag } from './use-rail-drag.ts';
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** 打开着的画布面板：`canvasId` 为 `null` 是新建，否则是改这张画布的名字和图标。 */
+interface EditorRequest {
+  readonly canvasId: CanvasId | null;
+  readonly anchor: Point;
+}
+
+/** 悬停提示：文字和它左边中点的位置。 */
+interface Tip {
+  readonly text: string;
+  readonly left: number;
+  readonly top: number;
+}
+
+interface CanvasButtonEvents {
+  readonly onActivate: (canvasId: CanvasId) => void;
+  readonly onPointerDown: (event: PointerEvent<HTMLElement>, canvasId: CanvasId) => void;
+  readonly onContextMenu: (event: MouseEvent<HTMLElement>, canvas: CanvasSummary) => void;
+  readonly onHover: (element: Element, label: string) => void;
+  readonly onLeave: () => void;
+}
+
+const PLAIN_BUTTON = 'button';
+const TOOLTIP_ROLE = 'tooltip';
+const ADD_ICON = 'plus';
+const SETTINGS_ICON = 'settings';
+const NEW_CANVAS_KEY = 'new';
+const RAIL_ICON_SIZE = 18;
+// 面板和悬停提示离图标右边的距离，照界面稿
+const SIDE_GAP_PX = 8;
+const MIDPOINT_DIVISOR = 2;
+const ADD_BUTTON_CLASS = `${styles.button} ${styles.addButton}`;
+
+function sideAnchorOf(element: Element): Point {
+  const box = element.getBoundingClientRect();
+  return { x: box.right + SIDE_GAP_PX, y: box.top };
+}
+
+function preventNativeMenu(event: MouseEvent): void {
+  event.preventDefault();
+}
+
+// 图标列表能滚动，会裁掉伸出去的部分，所以提示不画在图标里，而是单独一个固定定位的元素
+function useRailTip(): {
+  readonly tip: Tip | null;
+  readonly showTip: (element: Element, label: string) => void;
+  readonly hideTip: () => void;
+} {
+  const [tip, setTip] = useState<Tip | null>(null);
+  const showTip = (element: Element, label: string): void => {
+    const box = element.getBoundingClientRect();
+    const middle = box.top + box.height / MIDPOINT_DIVISOR;
+    setTip({ text: label, left: box.right + SIDE_GAP_PX, top: middle });
+  };
+  return { tip, showTip, hideTip: () => setTip(null) };
+}
+
+function CanvasButton(props: {
+  readonly canvas: CanvasSummary;
+  readonly isActive: boolean;
+  readonly isLifting: boolean;
+  readonly events: CanvasButtonEvents;
+}): ReactNode {
+  const { canvas, events } = props;
+  return (
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.button}
+      data-canvas-id={canvas.id}
+      data-active={props.isActive}
+      data-lifting={props.isLifting}
+      aria-label={canvas.name}
+      aria-current={props.isActive}
+      onClick={() => events.onActivate(canvas.id)}
+      onPointerDown={(event) => events.onPointerDown(event, canvas.id)}
+      onContextMenu={(event) => events.onContextMenu(event, canvas)}
+      onPointerEnter={(event) => events.onHover(event.currentTarget, canvas.name)}
+      onPointerLeave={events.onLeave}
+    >
+      <Icon name={canvas.icon} size={RAIL_ICON_SIZE} />
+    </button>
+  );
+}
+
+function CanvasList(props: {
+  readonly listRef: RefObject<HTMLDivElement | null>;
+  readonly drag: RailDrag | null;
+  readonly events: CanvasButtonEvents;
+}): ReactNode {
+  const { drag } = props;
+  const { runtime } = useWorkbench();
+  const { canvases, activeCanvasId } = useModelState(runtime.canvasList);
+  const slot = drag?.slot ?? null;
+  return (
+    <div ref={props.listRef} className={styles.list}>
+      {canvases.map((canvas) => (
+        <CanvasButton
+          key={canvas.id}
+          canvas={canvas}
+          isActive={canvas.id === activeCanvasId}
+          isLifting={drag?.canvasId === canvas.id}
+          events={props.events}
+        />
+      ))}
+      {slot === null ? null : <div className={styles.insertLine} style={{ top: slot.lineTop }} />}
+    </div>
+  );
+}
+
+// 新建时名字留空就用「画布 N」，N 是新画布排第几个；改名时 N 是这张画布现在排第几个
+function OpenCanvasEditor(props: {
+  readonly request: EditorRequest;
+  readonly onClose: () => void;
+}): ReactNode {
+  const { request, onClose } = props;
+  const { runtime } = useWorkbench();
+  const text = useText(messages);
+  const commands = useCanvasCommands();
+  const { canvases } = useModelState(runtime.canvasList);
+  const isNew = request.canvasId === null;
+  const position = isNew
+    ? canvases.length
+    : canvases.findIndex((canvas) => canvas.id === request.canvasId);
+  const edited = isNew ? undefined : canvases[position];
+  // 改名的面板开着时这张画布被删了
+  if (!isNew && edited === undefined) {
+    return null;
+  }
+  const initial: CanvasLook = edited ?? { name: '', icon: unusedCanvasIcon(canvases) };
+  const save = (look: CanvasLook): void => {
+    onClose();
+    if (edited === undefined) {
+      commands.create(look);
+      return;
+    }
+    commands.update(edited, look);
+  };
+  return (
+    <CanvasEditor
+      title={isNew ? text.newCanvas : text.editCanvasTitle}
+      initial={initial}
+      fallbackName={formatMessage(text.defaultCanvasName, { n: position + 1 })}
+      anchor={request.anchor}
+      onSave={save}
+      onClose={onClose}
+    />
+  );
+}
+
+/** 左侧图标栏：每个图标一张画布，下面是新建画布的「+」，最底下是（暂时不能点的）设置。 */
+export function Rail(props: { readonly className?: string | undefined }): ReactNode {
+  const text = useText(messages);
+  const commands = useCanvasCommands();
+  const listRef = useRef<HTMLDivElement>(null);
+  const [editor, setEditor] = useState<EditorRequest | null>(null);
+  const { tip, showTip, hideTip } = useRailTip();
+  const { drag, startDrag } = useRailDrag(listRef, commands.move);
+  const closeEditor = useCallback(() => setEditor(null), []);
+  const openEditor = (canvasId: CanvasId | null, anchorElement: Element): void => {
+    hideTip();
+    setEditor({ canvasId, anchor: sideAnchorOf(anchorElement) });
+  };
+  const openCanvasMenu = useCanvasMenu(openEditor);
+  const events: CanvasButtonEvents = {
+    onActivate: commands.activate,
+    onPointerDown: startDrag,
+    onContextMenu: (event, canvas) => {
+      hideTip();
+      openCanvasMenu(event, canvas);
+    },
+    onHover: showTip,
+    onLeave: hideTip,
+  };
+  const railClassName =
+    props.className === undefined ? styles.rail : `${styles.rail} ${props.className}`;
+  return (
+    <>
+      <nav className={railClassName} aria-label={text.railLabel} onContextMenu={preventNativeMenu}>
+        <CanvasList listRef={listRef} drag={drag} events={events} />
+        <button
+          type={PLAIN_BUTTON}
+          className={ADD_BUTTON_CLASS}
+          aria-label={text.newCanvas}
+          aria-expanded={editor?.canvasId === null}
+          onClick={(event) => openEditor(null, event.currentTarget)}
+          onPointerEnter={(event) => showTip(event.currentTarget, text.newCanvas)}
+          onPointerLeave={hideTip}
+        >
+          <Icon name={ADD_ICON} size={RAIL_ICON_SIZE} />
+        </button>
+        <span className={styles.spacer} />
+        <div className={styles.settings} aria-hidden>
+          <Icon name={SETTINGS_ICON} size={RAIL_ICON_SIZE} />
+        </div>
+        {tip === null || drag !== null ? null : (
+          <div role={TOOLTIP_ROLE} className={styles.tip} style={{ left: tip.left, top: tip.top }}>
+            {tip.text}
+          </div>
+        )}
+      </nav>
+      {editor === null ? null : (
+        <OpenCanvasEditor
+          key={editor.canvasId ?? NEW_CANVAS_KEY}
+          request={editor}
+          onClose={closeEditor}
+        />
+      )}
+    </>
+  );
+}

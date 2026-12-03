@@ -47,6 +47,20 @@ describe('内部依赖方向', () => {
     ]);
   });
 
+  test('tests/fixtures/plugins 下的示例插件跟正式插件一样，只能依赖 sdk、ui、testkit', () => {
+    const fixture = makePackage(
+      '@openatelier/plugin-demo-cards',
+      'tests/fixtures/plugins/demo-cards',
+      {
+        '@openatelier/sdk': 'workspace:*',
+        '@openatelier/workbench': 'workspace:*',
+      },
+    );
+    expect(checkInternalDependencies(fixture, ALL_PACKAGES)).toEqual([
+      expect.stringContaining('不能依赖 @openatelier/workbench'),
+    ]);
+  });
+
   test('入口能依赖公共包和插件，只有 Mac 客户端能依赖别的入口', () => {
     const web = makePackage('@openatelier/web', 'apps/web', {
       '@openatelier/client-core': 'workspace:*',

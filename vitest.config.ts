@@ -8,11 +8,14 @@ const BROWSER_TEST_FILES = [
   'packages/{protocol,config,sdk,client-core,ui,workbench,testkit}/src/**/*.test.{ts,tsx}',
   'apps/web/src/**/*.test.{ts,tsx}',
   'plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
+  'tests/fixtures/plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
 ];
 // 只在 host 进程（Node）里跑的代码，以及仓库脚本
 const NODE_TEST_FILES = [
   'packages/host-core/src/**/*.test.ts',
   'apps/{host,cli,desktop}/src/**/*.test.ts',
+  // 浏览器端页面的构建检查：跑的是 Node 里的 vite build
+  'apps/web/build.test.ts',
   'plugins/*/src/host/**/*.test.ts',
   'scripts/**/*.test.ts',
 ];
@@ -44,7 +47,7 @@ export default defineConfig({
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**', 'plugins/*/src/**'],
       // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖
-      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.ts'],
+      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.{ts,tsx}'],
       reportsDirectory: 'coverage',
       thresholds: {
         lines: DEFAULT_LINE_COVERAGE,

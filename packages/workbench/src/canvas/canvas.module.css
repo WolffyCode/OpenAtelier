@@ -1,0 +1,129 @@
+.area {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.viewport {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.viewport::-webkit-scrollbar {
+  display: none;
+}
+.viewport[data-maximized='true'] {
+  overflow: hidden;
+}
+.canvas {
+  position: relative;
+  height: 100%;
+  min-width: 100%;
+}
+.pinBand {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 10;
+  background: var(--oa-page);
+  border-right: 1px solid var(--oa-surface3);
+}
+.pins {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+.pins > * {
+  pointer-events: auto;
+}
+.emptyHint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--oa-fg-muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.preview {
+  position: absolute;
+  z-index: 42;
+  border: 2px dashed var(--oa-accent-bright);
+  background: color-mix(in srgb, var(--oa-accent-bright) 13%, transparent);
+  border-radius: 9px;
+  pointer-events: none;
+  transition:
+    left 0.09s var(--oa-ease),
+    top 0.09s var(--oa-ease),
+    width 0.09s var(--oa-ease),
+    height 0.09s var(--oa-ease);
+}
+.preview[data-valid='false'] {
+  border-color: var(--oa-danger);
+  background: color-mix(in srgb, var(--oa-danger) 15%, transparent);
+}
+.ghost {
+  position: fixed;
+  z-index: 500;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--oa-popover);
+  border: 1px solid var(--oa-border);
+  box-shadow: var(--oa-shadow-pop);
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--oa-fg);
+  transform: translate(12px, 12px);
+}
+.minimapFloat {
+  position: absolute;
+  bottom: 12px;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--oa-popover);
+  border: 1px solid var(--oa-border);
+  box-shadow: var(--oa-shadow-pop);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s var(--oa-ease);
+}
+.minimapFloat[data-visible='true'] {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: 0.12s;
+}
+.minimap {
+  position: relative;
+  width: 260px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--oa-page);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: none;
+}
+.minimapBlock {
+  position: absolute;
+  background: var(--oa-surface3);
+  border-radius: 1.5px;
+}
+.minimapFrame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border: 1.5px solid var(--oa-accent-bright);
+  border-radius: 4px;
+  pointer-events: none;
+}

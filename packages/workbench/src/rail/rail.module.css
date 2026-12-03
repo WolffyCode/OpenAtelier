@@ -1,0 +1,99 @@
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 10px;
+  min-height: 0;
+  border-right: 1px solid var(--oa-border);
+}
+/* 上下留 4px：拖到最上、最下时插入线不被裁掉；左右留 6px 给当前画布左边那条亮线 */
+.list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px 6px;
+}
+.list::-webkit-scrollbar {
+  display: none;
+}
+.button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--oa-fg-muted);
+  flex: none;
+  padding: 0;
+}
+.button:hover,
+.button[aria-expanded='true'] {
+  background: var(--oa-highlight);
+  color: var(--oa-fg);
+}
+.button[data-active='true'] {
+  background: var(--oa-selected);
+  color: var(--oa-fg);
+}
+.button[data-active='true']::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--oa-accent-bright);
+}
+.button[data-lifting='true'] {
+  opacity: 0.35;
+}
+.addButton {
+  color: var(--oa-fg-xmuted);
+}
+.spacer {
+  flex: 1;
+}
+/* 设置现在只是个样子：不响应指针，读屏也跳过它 */
+.settings {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--oa-fg-xmuted);
+  pointer-events: none;
+  flex: none;
+}
+.insertLine {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--oa-accent-bright);
+  pointer-events: none;
+}
+.tip {
+  position: fixed;
+  z-index: 70;
+  transform: translateY(-50%);
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--oa-popover);
+  border: 1px solid var(--oa-border);
+  box-shadow: var(--oa-shadow-pop);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}

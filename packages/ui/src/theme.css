@@ -1,0 +1,75 @@
+/* 深色主题的 token。名字带 oa- 前缀，免得跟卡片自己的样式撞名 */
+:root {
+  color-scheme: dark;
+  --oa-surface0: #181b1a;
+  --oa-surface1: #1e2120;
+  --oa-surface2: #272a29;
+  --oa-surface3: #434645;
+  --oa-surface4: #595b5b;
+  --oa-hover: #252827;
+  --oa-selected: #2f3332;
+  --oa-fg: #fafafa;
+  --oa-fg-muted: #a1a5a4;
+  --oa-fg-xmuted: #717574;
+  --oa-border: #2a2f2e;
+  --oa-accent: #20744a;
+  --oa-accent-bright: #7ccba0;
+  --oa-ring: #3d9b6c;
+  --oa-popover: #272a29;
+  --oa-danger: #f7796d;
+  --oa-danger-strong: #b4413a;
+  --oa-warning: #db932e;
+  --oa-success: #6cb17b;
+  --oa-shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
+  --oa-page: #0f1110;
+  --oa-highlight: rgba(255, 255, 255, 0.075);
+  --oa-chrome: #121414;
+  --oa-island: #1a1d1c;
+  --oa-field: #151817;
+  --oa-font-ui:
+    system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --oa-font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --oa-font-size: 13px;
+  --oa-font-size-small: 12px;
+  --oa-space: 8px;
+  --oa-radius: 7px;
+  --oa-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  background: var(--oa-chrome);
+  color: var(--oa-fg);
+  font: var(--oa-font-size) / 1.5 var(--oa-font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+:focus-visible {
+  outline: 2px solid var(--oa-ring);
+  outline-offset: 1px;
+  border-radius: 5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

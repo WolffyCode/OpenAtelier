@@ -1,0 +1,111 @@
+import { expect, test } from '@playwright/test';
+import { DEMO, WorkbenchPage } from './workbench-page.ts';
+
+test.use({ locale: 'zh-CN' });
+
+// 主题 token：页面底色 --oa-chrome（#121414）
+const DARK_PAGE_BACKGROUND = 'rgb(18, 20, 20)';
+
+test.describe('文案和外观', () => {
+  test('中文环境：外壳和示例卡片的文案都用中文', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await expect(page.getByRole('region', { name: '画布' })).toBeVisible();
+    await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
+    const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
+    for (const name of ['加一个页签', '固定', '放大', '关闭这张卡']) {
+      await expect(workbench.cardButton(cardId, name)).toBeVisible();
+    }
+    await expect(
+      workbench.card(cardId).getByRole('button', { name: '加一', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('深色主题；浏览器页面里不留红绿灯那一条', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+    await expect(page.locator('body')).toHaveCSS('background-color', DARK_PAGE_BACKGROUND);
+    await expect(page.locator('[data-has-titlebar]')).toHaveAttribute('data-has-titlebar', 'false');
+    // 图标栏和画布区都从页面最顶上开始
+    expect((await workbench.areaBox()).y).toBe(0);
+    const rail = await workbench.boxOf(page.getByRole('navigation', { name: '画布列表' }));
+    expect(rail.y).toBe(0);
+  });
+});
+
+test.describe('英文环境', () => {
+  test.use({ locale: 'en-US' });
+
+  test('浏览器语言不是中文时，外壳和示例卡片的文案用英文', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    expect((await workbench.canvasList()).canvases.map((canvas) => canvas.name)).toEqual([
+      'Canvas 1',
+    ]);
+    await expect(page.getByRole('region', { name: 'Canvas' })).toBeVisible();
+    await expect(page.getByText('This canvas is empty. Right-click to add a card.')).toBeVisible();
+
+    const point = await workbench.cellCenter({ col: 3, row: 3 });
+    await page.mouse.click(point.x, point.y, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'New card' });
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Card that fails to load',
+      'Counter',
+      'Faulty card',
+      'Note',
+    ]);
+    await menu.getByRole('menuitem', { name: 'Note' }).click();
+    await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(1);
+    const [note] = (await workbench.canvas()).cards;
+    if (note === undefined) {
+      throw new Error('没有新建出卡片');
+    }
+    const card = workbench.card(note.id);
+    for (const name of ['Add a tab', 'Pin', 'Maximize', 'Close card']) {
+      await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+    await card.getByRole('textbox', { name: 'Note' }).fill('draft');
+    await expect(card.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    await card.getByRole('button', { name: 'Maximize', exact: true }).click();
+    await expect(workbench.header(note.id)).toContainText('Maximized · Esc to restore');
+    await card.getByRole('button', { name: 'Restore', exact: true }).click();
+
+    await card.getByRole('button', { name: 'Add a tab', exact: true }).click();
+    await expect(page.getByRole('menu', { name: 'Add a tab' })).toContainText(
+      'Add a tab to “Note”',
+    );
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Counter' }).click();
+    await expect(card.getByRole('button', { name: 'Increment' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Close tab “Note”' })).toBeAttached();
+
+    await card.getByRole('button', { name: 'Close card', exact: true }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Close tabs with unsaved changes?' });
+    await expect(dialog).toContainText('These tabs have unsaved changes that will be lost: Note');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(card).toHaveCount(0);
+  });
+
+  test('英文环境的提示也用英文', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const wide = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 24, h: 16 });
+    const other = await workbench.placeCard(DEMO.counter, { col: 26, row: 0, w: 6, h: 6 });
+    await workbench.header(wide.cardId).getByRole('button', { name: 'Pin', exact: true }).click();
+    await workbench.header(other.cardId).getByRole('button', { name: 'Pin', exact: true }).click();
+    await expect(workbench.toast('Not enough room in the pinned area')).toBeVisible();
+  });
+});
+
+test.describe('其他语言', () => {
+  test.use({ locale: 'fr-FR' });
+
+  test('浏览器语言既不是中文也不是英文时用英文', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await expect(page.getByRole('region', { name: 'Canvas' })).toBeVisible();
+    await expect(page.getByText('This canvas is empty. Right-click to add a card.')).toBeVisible();
+  });
+});

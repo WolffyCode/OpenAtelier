@@ -1,0 +1,163 @@
+import { defineModel, type CanvasId, type Context, type ModelHandleOf } from '@openatelier/sdk';
+import { z } from 'zod';
+import { canvasIdSchema, createCanvasId } from '../ids.ts';
+
+/** 左侧图标栏里的一张画布：名字和图标归图标栏管，画布模型只管布局。 */
+export interface CanvasSummary {
+  readonly id: CanvasId;
+  readonly name: string;
+  readonly icon: string;
+}
+
+/** 图标栏模型的状态：有哪些画布、顺序、当前是哪张。 */
+export interface CanvasListState {
+  readonly canvases: readonly CanvasSummary[];
+  readonly activeCanvasId: CanvasId;
+}
+
+const canvasSummarySchema = z.object({
+  id: canvasIdSchema,
+  name: z.string().min(1),
+  icon: z.string().min(1),
+});
+
+const canvasListParamsSchema = z
+  .object({
+    canvases: z.array(canvasSummarySchema).min(1),
+    activeCanvasId: canvasIdSchema,
+  })
+  .refine((params) => params.canvases.some((canvas) => canvas.id === params.activeCanvasId), {
+    message: '当前画布要在画布列表里',
+  });
+
+const canvasTarget = z.object({ canvasId: canvasIdSchema });
+const nothing = z.void();
+
+function requireCanvas(state: CanvasListState, canvasId: CanvasId): CanvasSummary {
+  const canvas = state.canvases.find((candidate) => candidate.id === canvasId);
+  if (canvas === undefined) {
+    throw new Error(`没有画布 ${canvasId}`);
+  }
+  return canvas;
+}
+
+function updateCanvas(
+  state: CanvasListState,
+  canvasId: CanvasId,
+  change: Partial<Omit<CanvasSummary, 'id'>>,
+): CanvasListState {
+  requireCanvas(state, canvasId);
+  const canvases = state.canvases.map((canvas) =>
+    canvas.id === canvasId ? { ...canvas, ...change } : canvas,
+  );
+  return { ...state, canvases };
+}
+
+/** 删掉一张画布后该切到哪张：它后面那张，没有就前面那张。 */
+function neighborAfterDelete(state: CanvasListState, canvasId: CanvasId): CanvasId {
+  const index = state.canvases.findIndex((canvas) => canvas.id === canvasId);
+  const neighbor = state.canvases[index + 1] ?? state.canvases[index - 1];
+  if (neighbor === undefined) {
+    throw new Error('至少要留一张画布');
+  }
+  return neighbor.id;
+}
+
+function deleteCanvas(state: CanvasListState, canvasId: CanvasId): CanvasListState {
+  requireCanvas(state, canvasId);
+  const nextActive =
+    state.activeCanvasId === canvasId ? neighborAfterDelete(state, canvasId) : state.activeCanvasId;
+  return {
+    canvases: state.canvases.filter((canvas) => canvas.id !== canvasId),
+    activeCanvasId: nextActive,
+  };
+}
+
+function moveCanvas(state: CanvasListState, canvasId: CanvasId, index: number): CanvasListState {
+  const canvas = requireCanvas(state, canvasId);
+  const others = state.canvases.filter((candidate) => candidate.id !== canvasId);
+  const clampedIndex = Math.min(Math.max(index, 0), others.length);
+  return { ...state, canvases: others.toSpliced(clampedIndex, 0, canvas) };
+}
+
+/** 左侧图标栏的模型 `openatelier.core/canvas-list`。打开时的参数就是初始状态。 */
+export const canvasListModel = defineModel({
+  type: 'openatelier.core/canvas-list',
+  params: canvasListParamsSchema,
+  commands: {
+    createCanvas: {
+      input: z.object({ name: z.string().min(1), icon: z.string().min(1) }),
+      output: z.object({ canvasId: canvasIdSchema }),
+      describe: '新建一张画布，排在最后并切过去',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    renameCanvas: {
+      input: canvasTarget.extend({ name: z.string().min(1) }),
+      output: nothing,
+      describe: '给画布改名',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    setCanvasIcon: {
+      input: canvasTarget.extend({ icon: z.string().min(1) }),
+      output: nothing,
+      describe: '换画布的图标',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    moveCanvas: {
+      input: canvasTarget.extend({ index: z.number().int() }),
+      output: nothing,
+      describe: '把画布挪到图标栏的第 index 个位置',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    deleteCanvas: {
+      input: canvasTarget,
+      output: nothing,
+      describe: '删除画布，连同上面的卡片；至少要留一张。删的是当前画布就切到相邻那张',
+      visibility: 'public',
+      risk: 'destructive',
+    },
+    activateCanvas: {
+      input: canvasTarget,
+      output: nothing,
+      describe: '切到这张画布',
+      visibility: 'public',
+      risk: 'safe',
+    },
+  },
+  create(_ctx: Context, params: CanvasListState) {
+    return {
+      state: params,
+      commands: {
+        createCanvas: ({ name, icon }, { getState, setState }) => {
+          const canvasId = createCanvasId();
+          const canvases = [...getState().canvases, { id: canvasId, name, icon }];
+          setState({ canvases, activeCanvasId: canvasId });
+          return { canvasId };
+        },
+        renameCanvas: ({ canvasId, name }, { getState, setState }) => {
+          setState(updateCanvas(getState(), canvasId, { name }));
+        },
+        setCanvasIcon: ({ canvasId, icon }, { getState, setState }) => {
+          setState(updateCanvas(getState(), canvasId, { icon }));
+        },
+        moveCanvas: ({ canvasId, index }, { getState, setState }) => {
+          setState(moveCanvas(getState(), canvasId, index));
+        },
+        deleteCanvas: ({ canvasId }, { getState, setState }) => {
+          setState(deleteCanvas(getState(), canvasId));
+        },
+        activateCanvas: ({ canvasId }, { getState, setState }) => {
+          requireCanvas(getState(), canvasId);
+          setState({ ...getState(), activeCanvasId: canvasId });
+        },
+      },
+    };
+  },
+});
+
+/** 图标栏模型的句柄类型。 */
+export type CanvasListHandle = ModelHandleOf<typeof canvasListModel>;

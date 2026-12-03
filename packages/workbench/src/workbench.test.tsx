@@ -1,0 +1,63 @@
+import '@openatelier/ui/theme.css';
+import { describe, expect, test } from 'vitest';
+import { page } from 'vitest/browser';
+import { defaultCanvasName } from './messages.ts';
+import { renderWorkbench, TEST_GRID } from './testing.tsx';
+
+const WINDOW_CONTROLS = 'windowControls';
+
+describe('整个工作台', () => {
+  test('首次打开：左边一列图标栏只有「画布 1」，右边是空画布和提示', async () => {
+    const { runtime } = await renderWorkbench();
+    await expect.element(page.getByRole('navigation', { name: '画布列表' })).toBeInTheDocument();
+    await expect
+      .element(page.getByRole('button', { name: '画布 1' }))
+      .toHaveAttribute('aria-current', 'true');
+    const area = page.getByRole('region', { name: '画布' });
+    await expect.element(area).toMatchTextContent('画布上还没有卡片：在空白处点右键新建');
+    expect(runtime.canvasList.getState().canvases).toHaveLength(1);
+    const railBox = page.getByRole('navigation').element().getBoundingClientRect();
+    const areaBox = area.element().getBoundingClientRect();
+    expect(railBox.width).toBe(44);
+    expect(areaBox.left).toBe(44);
+  });
+
+  test('画布区按一屏 32 列、16 行分格：测试窗口里一列 30 像素、一行 40 像素', async () => {
+    await renderWorkbench();
+    const areaBox = page.getByRole('region', { name: '画布' }).element().getBoundingClientRect();
+    expect((areaBox.width - 8) / 32).toBe(TEST_GRID.colPx);
+    expect((areaBox.height - 8) / 16).toBe(TEST_GRID.rowPx);
+  });
+
+  test('浏览器页面没有红绿灯那一条；有窗口按钮的平台在顶上留一条', async () => {
+    const { container } = await renderWorkbench();
+    const browserWindow = container.firstElementChild;
+    expect(browserWindow?.getAttribute('data-has-titlebar')).toBe('false');
+    expect(browserWindow?.children).toHaveLength(3);
+  });
+
+  test('平台有窗口按钮时，顶上多一条标题栏，图标栏和画布排在它下面', async () => {
+    const { container } = await renderWorkbench({
+      platform: { has: (capability) => capability === WINDOW_CONTROLS },
+    });
+    const macWindow = container.firstElementChild;
+    expect(macWindow?.getAttribute('data-has-titlebar')).toBe('true');
+    const titlebar = macWindow?.firstElementChild;
+    expect(titlebar?.getBoundingClientRect().height).toBe(28);
+    const railBox = page.getByRole('navigation').element().getBoundingClientRect();
+    expect(railBox.top).toBe(28);
+  });
+
+  test('英文环境下外壳文案用英文', async () => {
+    await renderWorkbench({ locale: 'en' });
+    await expect.element(page.getByRole('navigation', { name: 'Canvases' })).toBeInTheDocument();
+    await expect
+      .element(page.getByRole('region', { name: 'Canvas' }))
+      .toMatchTextContent('This canvas is empty. Right-click to add a card.');
+  });
+
+  test('第几张画布的默认名字跟着语言走', () => {
+    expect(defaultCanvasName('zh-CN', 3)).toBe('画布 3');
+    expect(defaultCanvasName('en', 2)).toBe('Canvas 2');
+  });
+});

@@ -1,0 +1,37 @@
+import type { ComponentDefinition, ComponentRegistry } from '@openatelier/sdk';
+import { Service, type Context } from 'cordis';
+import { createChangeNotifier } from '../notifier.ts';
+
+/** 组件登记表 `ctx.components` 的实现：登记是登记方 fiber 上的副作用，插件卸掉时自动撤掉。 */
+export class ComponentRegistryService extends Service implements ComponentRegistry {
+  private readonly byId = new Map<string, ComponentDefinition>();
+  private readonly changes = createChangeNotifier();
+
+  constructor(ctx: Context) {
+    super(ctx, 'components');
+  }
+
+  register(component: ComponentDefinition): () => Promise<void> {
+    return this.ctx.effect(() => {
+      if (this.byId.has(component.id)) {
+        throw new Error(`组件 ${component.id} 已经登记过了`);
+      }
+      this.byId.set(component.id, component);
+      this.changes.notify();
+      return () => {
+        this.byId.delete(component.id);
+        this.changes.notify();
+      };
+    }, `ctx.components.register(${component.id})`);
+  }
+
+  /** 按 id 找组件；没登记时返回 `undefined`。 */
+  get(componentId: string): ComponentDefinition | undefined {
+    return this.byId.get(componentId);
+  }
+
+  /** 登记表变了（登记、撤掉）就调 `listener`；返回取消订阅的函数。 */
+  subscribe(listener: () => void): () => void {
+    return this.changes.subscribe(listener);
+  }
+}

@@ -1,0 +1,80 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--oa-border);
+  background: var(--oa-island);
+  border-radius: var(--oa-radius);
+  padding: 3px 10px;
+  font-size: var(--oa-font-size);
+  line-height: 20px;
+  color: var(--oa-fg);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.button:hover {
+  background: var(--oa-highlight);
+}
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.primary {
+  background: var(--oa-accent);
+  border-color: var(--oa-accent);
+  color: #fff;
+}
+.primary:hover {
+  background: var(--oa-accent);
+  filter: brightness(1.08);
+}
+.danger {
+  background: var(--oa-danger-strong);
+  border-color: var(--oa-danger-strong);
+  color: #fff;
+}
+.danger:hover {
+  background: var(--oa-danger-strong);
+  filter: brightness(1.08);
+}
+.iconButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--oa-fg-muted);
+  flex: none;
+  padding: 0;
+}
+.iconButton:hover,
+.iconButton[aria-expanded='true'] {
+  background: var(--oa-highlight);
+  color: var(--oa-fg);
+}
+.iconButton[aria-pressed='true'] {
+  color: var(--oa-accent-bright);
+  background: color-mix(in srgb, var(--oa-accent-bright) 16%, transparent);
+}
+.iconButton:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.textField {
+  width: 100%;
+  border: 1px solid var(--oa-border);
+  background: var(--oa-field);
+  border-radius: var(--oa-radius);
+  padding: 4px 8px;
+  color: var(--oa-fg);
+  outline: none;
+}
+.textField:focus {
+  border-color: var(--oa-ring);
+}
+.textField:disabled {
+  opacity: 0.6;
+}

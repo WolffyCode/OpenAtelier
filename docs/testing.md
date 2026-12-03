@@ -67,4 +67,12 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 ## 浏览器上的线上验收
 
-合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动，这个钩子随画布外壳一起提供；以后各个版本也一直用它，不改用命令行。
+合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
+
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），装上示例卡片（`tests/fixtures/plugins/demo-cards`）和测试钩子。开发模式（`pnpm dev:web`）也装这两样。端到端测试跑的就是测试构建。
+- **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
+- **正式构建里没有它们**：`apps/web/build.test.ts`（Node 项目）分别跑正式构建和测试构建，核对产物里有没有示例卡片和测试钩子的代码。
+
+## 性能测试
+
+画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。无头浏览器的帧时钟不一定是 60 Hz（无头的 WebKit 连空页面的帧间隔 p95 也在 18 毫秒左右），所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（Chromium 0.1 毫秒，WebKit 1 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。

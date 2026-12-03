@@ -17,7 +17,7 @@
     "format:check": "prettier --check .",
     "lint": "oxlint --type-aware",
     "lint:fix": "oxlint --type-aware --fix",
-    "typecheck": "pnpm run build:vendor && tsc -p tsconfig.core.json && tsc -p tsconfig.client.json && tsc -p tsconfig.host.json && tsc -p tsconfig.json",
+    "typecheck": "pnpm run build:vendor && tsc -p tsconfig.core.json && tsc -p tsconfig.client.json && tsc -p tsconfig.host.json && tsc -p tsconfig.json && tsc -p tsconfig.e2e.json",
     "check:deps": "node scripts/check-dependencies.ts",
     "check:unused": "knip --treat-config-hints-as-errors",
     "check:duplication": "jscpd .",
@@ -36,6 +36,7 @@
     "dev:web": "pnpm --filter @openatelier/web run dev"
   },
   "devDependencies": {
+    "@openatelier/testkit": "workspace:*",
     "@playwright/test": "^1.65.2",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "@types/node": "^24.19.4",
