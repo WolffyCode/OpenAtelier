@@ -12,7 +12,13 @@ import {
   parseWorkBranch,
 } from './lib/branch.ts';
 import { isValidSubject } from './lib/commit-message.ts';
-import { currentBranch, listChangedFiles, listCommitSubjects, mergingBranch } from './lib/git.ts';
+import {
+  branchNameOfRef,
+  currentBranch,
+  listChangedFiles,
+  listCommitSubjects,
+  mergingRef,
+} from './lib/git.ts';
 import { findUnloggedVendorChanges } from './check-vendor-manifest.ts';
 
 interface BranchUnderCheck {
@@ -29,11 +35,19 @@ function resolveBranchUnderCheck(base: string): BranchUnderCheck | undefined {
   if (!isLongLivedBranch(branch)) {
     return { name: branch, commitRange: `${base}..HEAD`, diffRange: `${base}...HEAD` };
   }
-  const incoming = mergingBranch();
-  if (incoming === undefined || isLongLivedBranch(incoming)) {
+  const incomingRef = mergingRef();
+  if (incomingRef === undefined) {
     return undefined;
   }
-  return { name: incoming, commitRange: 'HEAD..MERGE_HEAD', diffRange: 'HEAD...MERGE_HEAD' };
+  const incomingBranch = branchNameOfRef(incomingRef);
+  if (isLongLivedBranch(incomingBranch)) {
+    return undefined;
+  }
+  return {
+    name: incomingBranch,
+    commitRange: `HEAD..${incomingRef}`,
+    diffRange: `HEAD...${incomingRef}`,
+  };
 }
 
 function findProblems(target: BranchUnderCheck): string[] {

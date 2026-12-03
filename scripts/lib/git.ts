@@ -30,18 +30,22 @@ export function listCommitSubjects(range: string): string[] {
   return runGit(['log', '--no-merges', '--format=%s', range]);
 }
 
-/** 正在进行的合并要合进来的分支名；没有合并在进行、或者合进来的不是本地分支时返回 undefined。 */
-export function mergingBranch(): string | undefined {
-  const hasMergeHead = spawnSync('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).status === 0;
-  if (!hasMergeHead) {
-    return undefined;
+/**
+ * 正在执行的 git merge 要合进来的引用；不在合并中、或者一次合多个引用时返回 undefined。
+ * pre-merge-commit 钩子运行时 Git 还没写 MERGE_HEAD，只能从它传给钩子的 GIT_REFLOG_ACTION（`merge <引用>`）里拿。
+ */
+export function mergingRef(): string | undefined {
+  const [command, ...refs] = (process.env.GIT_REFLOG_ACTION ?? '').split(' ');
+  const isSingleMerge = command === 'merge' && refs.length === 1;
+  return isSingleMerge ? refs[0] : undefined;
+}
+
+/** 把引用还原成分支名：本地分支原样返回，远端分支（如 `origin/feat/x`）去掉远端名。 */
+export function branchNameOfRef(ref: string): string {
+  const isLocalBranch =
+    spawnSync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${ref}`]).status === 0;
+  if (isLocalBranch) {
+    return ref;
   }
-  const name = runGit([
-    'name-rev',
-    '--name-only',
-    '--no-undefined',
-    '--refs=refs/heads/*',
-    'MERGE_HEAD',
-  ])[0];
-  return name?.replace(/^refs\/heads\//, '');
+  return ref.split('/').slice(1).join('/');
 }
