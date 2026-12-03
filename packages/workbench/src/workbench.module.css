@@ -1,0 +1,29 @@
+.window {
+  position: relative;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--oa-chrome);
+  user-select: none;
+  overflow: hidden;
+}
+.window[data-has-titlebar='true'] {
+  grid-template-rows: 28px minmax(0, 1fr);
+}
+.titlebar {
+  grid-column: 1 / -1;
+  -webkit-app-region: drag;
+}
+.rail {
+  grid-row: -2;
+  grid-column: 1;
+  min-height: 0;
+}
+.canvasArea {
+  grid-row: -2;
+  grid-column: 2;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}

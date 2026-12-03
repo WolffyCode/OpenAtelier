@@ -1,0 +1,128 @@
+/** 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击。 */
+const DRAG_THRESHOLD_PX = 4;
+
+const PRIMARY_BUTTON = 0;
+
+/** 一次拖动的各个阶段。 */
+export interface DragHandlers {
+  /** 移动超过阈值、拖动真正开始时。 */
+  readonly start: (event: PointerEvent) => void;
+  readonly move: (event: PointerEvent) => void;
+  readonly drop: (event: PointerEvent) => void;
+  /** 按 Esc、指针被系统收走时：回到拖之前的样子。 */
+  readonly cancel: () => void;
+}
+
+/** 开始跟踪拖动所需的 pointerdown 信息（React 和原生的事件都满足）。 */
+export interface PointerDown {
+  readonly pointerId: number;
+  readonly button: number;
+  readonly clientX: number;
+  readonly clientY: number;
+  readonly currentTarget: EventTarget;
+}
+
+function swallowClick(event: MouseEvent): void {
+  event.stopPropagation();
+  event.preventDefault();
+}
+
+// 拖完松手时浏览器还会补发一次 click，吞掉它，免得拖页签松手又触发了切页签
+function swallowNextClick(): void {
+  window.addEventListener('click', swallowClick, { capture: true, once: true });
+  // 有的情况下浏览器不补发 click，下一轮就撤掉，免得吞掉用户真正的下一次点击
+  setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 0);
+}
+
+class PointerDragSession {
+  private isStarted = false;
+  private readonly captureTarget: Element | null;
+  private readonly down: PointerDown;
+  private readonly handlers: DragHandlers;
+
+  constructor(down: PointerDown, handlers: DragHandlers) {
+    this.down = down;
+    this.handlers = handlers;
+    this.captureTarget = down.currentTarget instanceof Element ? down.currentTarget : null;
+  }
+
+  listen(): void {
+    window.addEventListener('pointermove', this.handleMove);
+    window.addEventListener('pointerup', this.handleUp);
+    window.addEventListener('pointercancel', this.handleCancel);
+    window.addEventListener('keydown', this.handleKey, true);
+  }
+
+  private readonly handleMove = (event: PointerEvent): void => {
+    if (event.pointerId !== this.down.pointerId) {
+      return;
+    }
+    if (!this.isStarted) {
+      const distance = Math.hypot(
+        event.clientX - this.down.clientX,
+        event.clientY - this.down.clientY,
+      );
+      if (distance < DRAG_THRESHOLD_PX) {
+        return;
+      }
+      this.isStarted = true;
+      // 按下的元素可能在这之前已经被摘掉了（卡片被关掉、画布切走）：那就不捕获，照常拖
+      if (this.captureTarget?.isConnected === true) {
+        this.captureTarget.setPointerCapture(this.down.pointerId);
+      }
+      this.handlers.start(event);
+    }
+    this.handlers.move(event);
+  };
+
+  private readonly handleUp = (event: PointerEvent): void => {
+    if (event.pointerId !== this.down.pointerId) {
+      return;
+    }
+    this.finish();
+    if (this.isStarted) {
+      swallowNextClick();
+      this.handlers.drop(event);
+    }
+  };
+
+  private readonly handleCancel = (): void => {
+    this.finish();
+    if (this.isStarted) {
+      this.handlers.cancel();
+    }
+  };
+
+  private readonly handleKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape' && this.isStarted) {
+      event.stopPropagation();
+      swallowNextClick();
+      this.handleCancel();
+    }
+  };
+
+  private finish(): void {
+    window.removeEventListener('pointermove', this.handleMove);
+    window.removeEventListener('pointerup', this.handleUp);
+    window.removeEventListener('pointercancel', this.handleCancel);
+    window.removeEventListener('keydown', this.handleKey, true);
+    if (
+      this.captureTarget?.isConnected === true &&
+      this.captureTarget.hasPointerCapture(this.down.pointerId)
+    ) {
+      this.captureTarget.releasePointerCapture(this.down.pointerId);
+    }
+  }
+}
+
+/**
+ * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。
+ * 在阈值之前捕获指针，pointerup 会改投到捕获的元素上，普通的点击、双击就找不到自己的目标了。
+ */
+export function beginPointerDrag(down: PointerDown, handlers: DragHandlers): void {
+  if (down.button !== PRIMARY_BUTTON) {
+    return;
+  }
+  // 会话靠自己在 window 上登记的监听器活着，松手或取消时自己撤掉
+  new PointerDragSession(down, handlers).listen();
+}

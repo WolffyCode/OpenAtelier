@@ -1,0 +1,270 @@
+import {
+  createClientRoot,
+  startWorkbench,
+  type CanvasHandle,
+  type CardState,
+  type GridRect,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import {
+  defineCardType,
+  defineComponent,
+  defineModel,
+  z,
+  type CanvasId,
+  type CardId,
+  type Context,
+  type Locale,
+  type ModelHandleOf,
+  type PlatformCapabilities,
+} from '@openatelier/sdk';
+import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { onTestFinished } from 'vitest';
+import { locators, page, type Locator } from 'vitest/browser';
+import { GRID_PAD } from './canvas/grid-geometry.ts';
+import { createUiStore, UiStoreContext } from './ui-store.ts';
+import { WorkbenchContext } from './workbench-context.ts';
+import { Workbench } from './workbench.tsx';
+
+// 只给 workbench 自己的组件测试用：一个最小的便签组件、一个起好运行时并挂上界面的工具
+
+const noteModel = defineModel({
+  type: 'openatelier.test/note',
+  params: z.object({}),
+  commands: {
+    write: {
+      input: z.object({ text: z.string() }),
+      output: z.void(),
+      describe: '写字',
+      visibility: 'internal',
+      risk: 'safe',
+    },
+  },
+  create(_ctx: Context, _params: Record<string, never>) {
+    return {
+      state: { text: '' },
+      commands: { write: ({ text }, { setState }) => setState({ text }) },
+    };
+  },
+});
+
+function NoteView(props: ViewProps<ModelHandleOf<typeof noteModel>>): ReactNode {
+  const state = useModelState(props.model);
+  return (
+    <TextArea
+      value={state.text}
+      onChange={(event) => void props.model.dispatch('write', { text: event.target.value })}
+    />
+  );
+}
+
+/** 测试用的便签组件和卡片类型。 */
+export const testNote = {
+  component: defineComponent({
+    model: noteModel,
+    views: { web: webView(NoteView) },
+    tab: {
+      title: (state) => (state.text === '' ? '便签' : state.text),
+      icon: () => 'sticky-note',
+      isDirty: (state) => state.text.length > 0,
+    },
+  }),
+  cardType: defineCardType({
+    id: 'openatelier.test/note',
+    title: { 'zh-CN': '便签', en: 'Note' },
+    icon: 'sticky-note',
+    defaultSize: { w: 6, h: 6 },
+    component: 'openatelier.test/note',
+  }),
+};
+
+const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
+
+// 一列正好 30 像素、一行正好 40 像素：左边 44 像素的图标栏，画布四周各 4 像素的边
+const WORKBENCH_VIEWPORT = { width: 1012, height: 648 };
+
+/** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
+export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
+
+/** 起一个装好测试便签的运行时。 */
+async function startTestRuntime(): Promise<WorkbenchRuntime> {
+  const runtime = await startWorkbench({
+    root: createClientRoot(),
+    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
+  });
+  runtime.components.register(testNote.component);
+  runtime.cardTypes.register(testNote.cardType);
+  return runtime;
+}
+
+// React 只在这个全局开关打开时认 act；只在包着 act 的那一下打开，
+// 免得用户事件、定时器引起的更新也要求包 act
+async function actInTestEnvironment(work: () => void | Promise<void>): Promise<void> {
+  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+  try {
+    await act(work);
+  } finally {
+    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
+  }
+}
+
+interface Rendered {
+  readonly runtime: WorkbenchRuntime;
+  readonly container: HTMLElement;
+  readonly unmount: () => Promise<void>;
+}
+
+async function renderIntoContainer(element: ReactNode): Promise<Omit<Rendered, 'runtime'>> {
+  const container = document.createElement('div');
+  container.style.height = '600px';
+  document.body.append(container);
+  const root = createRoot(container);
+  await actInTestEnvironment(() => root.render(element));
+  const unmount = async (): Promise<void> => {
+    await actInTestEnvironment(() => root.unmount());
+    container.remove();
+  };
+  return { container, unmount };
+}
+
+/** 把一段界面挂在工作台的上下文里渲染出来；返回运行时和卸载函数。 */
+export async function renderInWorkbench(
+  children: ReactNode,
+  options: { readonly runtime?: WorkbenchRuntime; readonly locale?: Locale } = {},
+): Promise<Rendered> {
+  const runtime = options.runtime ?? (await startTestRuntime());
+  const rendered = await renderIntoContainer(
+    <LocaleProvider locale={options.locale ?? 'zh-CN'}>
+      <WorkbenchContext value={{ runtime, platform: NO_CAPABILITIES }}>
+        <UiStoreContext value={createUiStore()}>{children}</UiStoreContext>
+      </WorkbenchContext>
+    </LocaleProvider>,
+  );
+  return { runtime, ...rendered };
+}
+
+/**
+ * 把整个工作台渲染出来，窗口调成一列 30 像素、一行 40 像素（见 {@link TEST_GRID}）；
+ * 这条测试结束时卸掉界面、关掉运行时。
+ */
+export async function renderWorkbench(
+  options: {
+    readonly runtime?: WorkbenchRuntime;
+    readonly locale?: Locale;
+    readonly platform?: PlatformCapabilities;
+  } = {},
+): Promise<Rendered> {
+  await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
+  const runtime = options.runtime ?? (await startTestRuntime());
+  const rendered = await renderIntoContainer(
+    <Workbench
+      runtime={runtime}
+      locale={options.locale ?? 'zh-CN'}
+      platform={options.platform ?? NO_CAPABILITIES}
+    />,
+  );
+  onTestFinished(async () => {
+    await rendered.unmount();
+    await runtime.dispose();
+  });
+  return { runtime, ...rendered };
+}
+
+/** 当前画布的模型；还没打开时抛错。 */
+export function activeCanvasOf(runtime: WorkbenchRuntime): CanvasHandle {
+  const { activeCanvasId } = runtime.canvasList.getState();
+  const canvas = runtime.canvas(activeCanvasId);
+  if (canvas === undefined) {
+    throw new Error(`当前画布 ${activeCanvasId} 还没打开`);
+  }
+  return canvas;
+}
+
+/**
+ * 另外建一张画布，再切回原来那张；返回新画布的 id。
+ * 新画布没打开过，上面也没有卡，用来验「东西不会跑到别的画布上」。
+ */
+export async function addIdleCanvas(
+  runtime: WorkbenchRuntime,
+  look: { readonly name: string; readonly icon: string },
+): Promise<CanvasId> {
+  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  const created = await runtime.canvasList.dispatch('createCanvas', look);
+  await runtime.canvasList.dispatch('activateCanvas', { canvasId });
+  return created.canvasId;
+}
+
+/** 在当前画布上摆一张卡，正好占 `rect` 那一块；返回卡片 id。 */
+export async function placeCard(
+  runtime: WorkbenchRuntime,
+  rect: GridRect,
+  cardTypeId: string = testNote.cardType.id,
+): Promise<CardId> {
+  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  const at = { col: rect.col, row: rect.row };
+  const { cardId } = await runtime.createCardFromType({ canvasId, cardTypeId, at, viewCol: 0 });
+  await activeCanvasOf(runtime).dispatch('resizeCard', { cardId, rect });
+  return cardId;
+}
+
+/** 画布上某张卡的元素。 */
+export function cardElement(cardId: CardId): HTMLElement {
+  const element = document.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`);
+  if (element === null) {
+    throw new Error(`界面上没有卡 ${cardId}`);
+  }
+  return element;
+}
+
+declare module 'vitest/browser' {
+  interface LocatorSelectors {
+    /** 按卡片 id 找界面上的那张卡。 */
+    getByCardId(cardId: CardId): Locator;
+  }
+}
+
+// page.elementLocator 按元素当时的文字生成定位器，卡里的内容一变就找不到了；按 id 找才稳
+locators.extend({
+  getByCardId(cardId: CardId) {
+    return `css=[data-card-id="${cardId}"]`;
+  },
+});
+
+/** 界面上某张卡的定位器，用来在这张卡里面按角色找按钮、输入框。 */
+export function cardLocator(cardId: CardId): Locator {
+  return page.getByCardId(cardId);
+}
+
+/** 某张卡的状态；不在当前画布上时抛错。 */
+export function cardStateOf(runtime: WorkbenchRuntime, cardId: CardId): CardState {
+  const card = activeCanvasOf(runtime)
+    .getState()
+    .cards.find((each) => each.id === cardId);
+  if (card === undefined) {
+    throw new Error(`当前画布上没有卡 ${cardId}`);
+  }
+  return card;
+}
+
+/** 当前画布横向滚动的那个容器。 */
+export function canvasViewport(): HTMLElement {
+  const viewport = document.querySelector<HTMLElement>('[data-canvas-viewport]');
+  if (viewport === null) {
+    throw new Error('界面上没有画布');
+  }
+  return viewport;
+}
+
+const CELL_CENTER = 0.5;
+
+/** 滚动画布上第 `col` 列、第 `row` 行那一格的中心在视口里的坐标（已经算上了滚动位置）。 */
+export function cellCenter(col: number, row: number): { x: number; y: number } {
+  const viewport = canvasViewport();
+  const box = viewport.getBoundingClientRect();
+  return {
+    x: box.left + GRID_PAD + (col + CELL_CENTER) * TEST_GRID.colPx - viewport.scrollLeft,
+    y: box.top + GRID_PAD + (row + CELL_CENTER) * TEST_GRID.rowPx,
+  };
+}

@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:test": "vite build --mode test",
     "preview": "vite preview"
   },
   "dependencies": {
     "@openatelier/client-core": "workspace:*",
+    "@openatelier/plugin-demo-cards": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",
     "@openatelier/workbench": "workspace:*",
@@ -17,6 +19,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@openatelier/testkit": "workspace:*",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

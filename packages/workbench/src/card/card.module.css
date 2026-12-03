@@ -1,0 +1,311 @@
+.card {
+  position: absolute;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+.animated .card {
+  transition:
+    left 0.2s var(--oa-ease),
+    top 0.2s var(--oa-ease),
+    width 0.2s var(--oa-ease),
+    height 0.2s var(--oa-ease);
+}
+.inner {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--oa-island);
+  border: 1px solid var(--oa-border);
+  border-radius: 9px;
+  overflow: hidden;
+  container-type: inline-size;
+}
+.card[data-focused='true'] .inner {
+  border-color: var(--oa-surface4);
+}
+.card[data-pinned='true'] .inner {
+  border-color: color-mix(in srgb, var(--oa-accent-bright) 40%, var(--oa-border));
+}
+.card[data-lifted='true'] {
+  z-index: 40;
+  pointer-events: none;
+  transition: none;
+}
+.card[data-lifted='true'] .inner {
+  box-shadow: var(--oa-shadow-pop);
+  border-color: var(--oa-surface4);
+  opacity: 0.78;
+}
+.card[data-resizing='true'] {
+  z-index: 30;
+  transition: none;
+}
+.card[data-resizing='true'] .inner {
+  border-color: var(--oa-ring);
+}
+.card[data-maximized='true'] {
+  z-index: 45;
+}
+.card[data-maximized='true'] .inner {
+  box-shadow: var(--oa-shadow-pop);
+}
+.card[data-hidden='true'] {
+  visibility: hidden;
+}
+.card[data-flash='true'] .inner {
+  animation: landed 1.2s var(--oa-ease);
+}
+@keyframes landed {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--oa-accent-bright);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+.header {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 6px;
+  cursor: grab;
+  touch-action: none;
+  min-width: 0;
+  position: relative;
+}
+.card[data-movable='false'] .header {
+  cursor: default;
+}
+.header[data-merge-target='true'] {
+  background: color-mix(in srgb, var(--oa-accent-bright) 20%, transparent);
+  box-shadow: inset 0 0 0 2px var(--oa-accent-bright);
+}
+.mergeHint {
+  position: absolute;
+  right: 130px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--oa-fg);
+  background: var(--oa-popover);
+  border: 1px solid var(--oa-border);
+  padding: 1px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.spacer {
+  flex: 1;
+  min-width: 8px;
+}
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
+  height: 100%;
+  flex: 0 1 auto;
+  position: relative;
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 8px;
+  cursor: pointer;
+  color: var(--oa-fg-muted);
+  white-space: nowrap;
+  font-size: 12.5px;
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 220px;
+  touch-action: none;
+  border: 0;
+  background: none;
+}
+.tab:hover {
+  color: var(--oa-fg);
+  background: var(--oa-hover);
+}
+.tab[aria-selected='true'] {
+  color: var(--oa-fg);
+}
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--oa-accent-bright);
+}
+.tab[data-lifted='true'] {
+  opacity: 0.35;
+}
+.tabIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.dirtyDot {
+  position: absolute;
+  right: -2px;
+  bottom: -1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-warning);
+  box-shadow: 0 0 0 2px var(--oa-island);
+}
+.tabTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.tabClose {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  color: var(--oa-fg-muted);
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.tab:hover .tabClose,
+.tab[aria-selected='true'] .tabClose {
+  opacity: 1;
+}
+.tabClose:hover {
+  background: var(--oa-highlight);
+  color: var(--oa-fg);
+}
+.tabInsertion {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--oa-accent-bright);
+  pointer-events: none;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--oa-border);
+  position: relative;
+  overflow: hidden;
+}
+.notice {
+  margin: auto;
+  padding: 14px;
+  color: var(--oa-fg-muted);
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.noticeDetail {
+  font-family: var(--oa-font-mono);
+  font-size: 11.5px;
+  color: var(--oa-fg-xmuted);
+}
+.resizeHandle {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+.resizeHandle[data-edge='n'],
+.resizeHandle[data-edge='s'] {
+  left: 14px;
+  right: 14px;
+  height: 9px;
+  cursor: ns-resize;
+}
+.resizeHandle[data-edge='n'] {
+  top: -5px;
+}
+.resizeHandle[data-edge='s'] {
+  bottom: -5px;
+}
+.resizeHandle[data-edge='e'],
+.resizeHandle[data-edge='w'] {
+  top: 14px;
+  bottom: 14px;
+  width: 9px;
+  cursor: ew-resize;
+}
+.resizeHandle[data-edge='e'] {
+  right: -5px;
+}
+.resizeHandle[data-edge='w'] {
+  left: -5px;
+}
+.resizeHandle[data-edge='ne'],
+.resizeHandle[data-edge='nw'],
+.resizeHandle[data-edge='se'],
+.resizeHandle[data-edge='sw'] {
+  width: 16px;
+  height: 16px;
+}
+.resizeHandle[data-edge='ne'] {
+  right: -5px;
+  top: -5px;
+  cursor: nesw-resize;
+}
+.resizeHandle[data-edge='sw'] {
+  left: -5px;
+  bottom: -5px;
+  cursor: nesw-resize;
+}
+.resizeHandle[data-edge='nw'] {
+  left: -5px;
+  top: -5px;
+  cursor: nwse-resize;
+}
+.resizeHandle[data-edge='se'] {
+  right: -5px;
+  bottom: -5px;
+  cursor: nwse-resize;
+}
+.soleTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 4px;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.maximizedTag {
+  font-size: 10.5px;
+  line-height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex: none;
+  color: var(--oa-accent-bright);
+  background: color-mix(in srgb, var(--oa-accent-bright) 14%, transparent);
+}

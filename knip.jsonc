@@ -15,26 +15,8 @@
     "apps/host": {
       "ignoreDependencies": ["@openatelier/host-core"],
     },
-    "apps/web": {
-      "ignoreDependencies": [
-        "@openatelier/client-core",
-        "@openatelier/sdk",
-        "@openatelier/ui",
-        "@openatelier/workbench",
-        "@types/react",
-        "@types/react-dom",
-        "react",
-        "react-dom",
-      ],
-    },
     "packages/client-core": {
-      "ignoreDependencies": [
-        "@openatelier/config",
-        "@openatelier/protocol",
-        "@openatelier/sdk",
-        "cordis",
-        "zod",
-      ],
+      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
     },
     "packages/config": {
       "ignoreDependencies": ["@openatelier/protocol", "jsonc-parser", "zod"],
@@ -59,15 +41,10 @@
       "ignoreDependencies": ["zod"],
     },
     "packages/sdk": {
-      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol", "cordis"],
+      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
     },
     "packages/testkit": {
-      "ignoreDependencies": [
-        "@openatelier/client-core",
-        "@openatelier/config",
-        "@openatelier/protocol",
-        "@openatelier/sdk",
-      ],
+      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
     },
     "packages/ui": {
       "ignoreDependencies": [
@@ -78,28 +55,12 @@
         "@codemirror/view",
         "@lezer/highlight",
         "@openatelier/protocol",
-        "@openatelier/sdk",
-        "@types/react",
-        "@types/react-dom",
-        "react",
-        "react-dom",
         "react-markdown",
         "remark-gfm",
       ],
     },
     "packages/workbench": {
-      "ignoreDependencies": [
-        "@openatelier/client-core",
-        "@openatelier/config",
-        "@openatelier/protocol",
-        "@openatelier/sdk",
-        "@openatelier/ui",
-        "@types/react",
-        "@types/react-dom",
-        "react",
-        "react-dom",
-        "zustand",
-      ],
+      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
     },
     "plugins/agents": {
       "ignoreDependencies": [

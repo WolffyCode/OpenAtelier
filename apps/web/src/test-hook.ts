@@ -1,0 +1,70 @@
+import type { ModelInstance, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CanvasId, TabId } from '@openatelier/sdk';
+import type { TestHook } from '@openatelier/testkit';
+
+function canvasIdOf(runtime: WorkbenchRuntime, canvasId: string | undefined): CanvasId {
+  const { canvases, activeCanvasId } = runtime.canvasList.getState();
+  return canvases.find((canvas) => canvas.id === canvasId)?.id ?? activeCanvasId;
+}
+
+function tabIdOf(runtime: WorkbenchRuntime, tabId: string): TabId | undefined {
+  for (const canvas of runtime.canvasList.getState().canvases) {
+    const tabs =
+      runtime
+        .canvas(canvas.id)
+        ?.getState()
+        .cards.flatMap((card) => card.tabs) ?? [];
+    const tab = tabs.find((each) => each.id === tabId);
+    if (tab !== undefined) {
+      return tab.id;
+    }
+  }
+  return undefined;
+}
+
+function readyModelOf(runtime: WorkbenchRuntime, tabId: string): ModelInstance | undefined {
+  const id = tabIdOf(runtime, tabId);
+  const content = id === undefined ? undefined : runtime.tabContent(id);
+  return content?.status === 'ready' ? content.model : undefined;
+}
+
+/** 把测试钩子挂到 `globalThis.openatelierTest` 上。只在开发模式和测试构建里调用。 */
+export function installTestHook(runtime: WorkbenchRuntime, errors: () => string[]): void {
+  // 测试按名字调命令：用擦掉具体类型的句柄，输入由命令自己的 schema 在运行时校验
+  const canvasList: ModelInstance = runtime.canvasList;
+  const hook: TestHook = {
+    canvasList: () => runtime.canvasList.getState(),
+    canvas: (canvasId) => runtime.canvas(canvasIdOf(runtime, canvasId))?.getState(),
+    dispatchCanvasList: (command, input) => canvasList.dispatch(command, input),
+    dispatchCanvas: async (command, input, canvasId) => {
+      const canvas: ModelInstance | undefined = runtime.canvas(canvasIdOf(runtime, canvasId));
+      if (canvas === undefined) {
+        throw new Error('画布还没打开');
+      }
+      return canvas.dispatch(command, input);
+    },
+    createCard: (cardTypeId, at) => {
+      const canvasId = runtime.canvasList.getState().activeCanvasId;
+      const viewCol = runtime.canvas(canvasId)?.getState().scrollCol ?? 0;
+      return runtime.createCardFromType({ canvasId, cardTypeId, at, viewCol });
+    },
+    tab: (tabId) => {
+      const id = tabIdOf(runtime, tabId);
+      const content = id === undefined ? undefined : runtime.tabContent(id);
+      if (id === undefined || content === undefined) {
+        return undefined;
+      }
+      const state = content.status === 'ready' ? content.model.getState() : undefined;
+      return { status: content.status, state, isActive: runtime.isTabActive(id) };
+    },
+    dispatchTab: async (tabId, command, input) => {
+      const model = readyModelOf(runtime, tabId);
+      if (model === undefined) {
+        throw new Error(`页签 ${tabId} 没有能用的模型`);
+      }
+      return model.dispatch(command, input);
+    },
+    errors,
+  };
+  globalThis.openatelierTest = hook;
+}

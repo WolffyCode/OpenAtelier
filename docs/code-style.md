@@ -130,7 +130,9 @@ try {
 ## 界面
 
 - **模型和视图分开。** 卡片组件 = 标准模型（`client/models/`，不依赖 React）+ 只负责画的视图（`client/views/`）。〔部分门禁：模型目录禁用 React〕
-- **界面文案走字典**，不写死在组件里；中文和英文都要有。〔部分门禁：JSX 里的字符串字面量由 `react/jsx-no-literals` 拦下；字典机制有了之后补完整的检查〕
+- **界面文案走字典**，不写死在组件里；中文和英文都要有。字典用 `@openatelier/sdk` 的 `defineMessages` 定义，两种语言的键必须一样；视图里用 `@openatelier/ui` 的 `useText` 取当前语言的那一份。〔门禁：JSX 里的字符串字面量由 `react/jsx-no-literals` 拦下，属性也算，模板字符串也算；两种语言的键由类型检查〕
+- **样式用 CSS Modules**：每个组件一个 `*.module.css`，写 `className={styles.card}`；几个类名拼起来用 `@openatelier/ui` 的 `joinClassNames`。`role`、`type` 这类固定的属性值先起常量再用。全局样式只有 `@openatelier/ui/theme.css` 里的主题 token。〔部分门禁：同上，JSX 里写不了字符串字面量〕
+- **模型的 `create` 两个参数都写类型注解**（`create(ctx: Context, params: Params)`），否则推不出状态的类型。〔门禁：tsc，命令实现里的 `getState()` 会变成 `unknown`〕
 
 ## 日志
 

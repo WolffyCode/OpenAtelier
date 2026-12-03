@@ -1,0 +1,39 @@
+import {
+  describeTab,
+  type TabDisplay,
+  type TabState,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+
+const FALLBACK_ICON = 'square';
+
+// 同一个页签的同一个回调出错只记一次：页签条每次重画都会再算一遍
+const reportedFailures = new Set<string>();
+
+/** 页签条上显示的标题、图标、未保存标记；组件给不出来时用卡片类型的顶上。 */
+export function readTabDisplay(
+  runtime: WorkbenchRuntime,
+  tab: TabState,
+  state: unknown,
+): TabDisplay {
+  const content = runtime.tabContent(tab.id);
+  const cardType = runtime.cardTypes.findByComponent(tab.component);
+  return describeTab({
+    component: content?.status === 'ready' ? content.component : undefined,
+    state,
+    fallback: { title: cardType?.title ?? tab.component, icon: cardType?.icon ?? FALLBACK_ICON },
+    onError: (callbackName, error) => {
+      const key = `${tab.id}:${callbackName}`;
+      if (!reportedFailures.has(key)) {
+        reportedFailures.add(key);
+        runtime.reportError(`页签 ${tab.id} 的 ${callbackName} 出错了`, error);
+      }
+    },
+  });
+}
+
+/** 页签现在的状态（模型没建好时是 `undefined`）。 */
+export function currentTabState(runtime: WorkbenchRuntime, tab: TabState): unknown {
+  const content = runtime.tabContent(tab.id);
+  return content?.status === 'ready' ? content.model.getState() : undefined;
+}

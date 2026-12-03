@@ -49,6 +49,8 @@ const CORE_PACKAGE_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = {
   [HOST_CORE]: [PROTOCOL, CONFIG, SDK],
 };
 const PLUGIN_DEPENDENCIES: readonly string[] = [SDK, UI, TESTKIT];
+// 示例第三方插件（测试用）跟正式插件守同样的依赖规则
+const PLUGIN_DIRECTORIES: readonly string[] = ['plugins/', 'tests/fixtures/plugins/'];
 // Mac 客户端要打包浏览器端页面、拉起 host，所以可以依赖这两个入口
 const APP_TO_APP_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = {
   '@openatelier/desktop': ['@openatelier/web', '@openatelier/host'],
@@ -106,7 +108,7 @@ function allowedInternalDependencies(
   if (coreRule !== undefined) {
     return coreRule;
   }
-  if (pkg.dir.startsWith('plugins/')) {
+  if (PLUGIN_DIRECTORIES.some((directory) => pkg.dir.startsWith(directory))) {
     return PLUGIN_DEPENDENCIES;
   }
   const libraries = allPackages
@@ -214,7 +216,9 @@ function loadSourceFiles(pkg: WorkspacePackage): SourceFile[] {
 }
 
 if (import.meta.main) {
-  const packages = globSync('{apps,packages,plugins}/*/package.json').map(loadWorkspacePackage);
+  const packages = globSync('{apps,packages,plugins,tests/fixtures/plugins}/*/package.json').map(
+    loadWorkspacePackage,
+  );
   const violations = packages.flatMap((pkg) => [
     ...checkInternalDependencies(pkg, packages),
     ...checkThirdPartyDependencies(pkg),

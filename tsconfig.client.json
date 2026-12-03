@@ -4,13 +4,17 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "module": "preserve",
     "moduleResolution": "bundler",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "types": ["vite/client"]
   },
   "include": [
     "packages/ui/src",
     "packages/workbench/src",
     "packages/testkit/src",
     "apps/web/src",
-    "plugins/*/src/client"
+    "plugins/*/src/client",
+    "plugins/*/i18n",
+    "tests/fixtures/plugins/*/src/client",
+    "tests/fixtures/plugins/*/i18n"
   ]
 }

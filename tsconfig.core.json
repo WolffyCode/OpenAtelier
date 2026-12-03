@@ -10,6 +10,8 @@
     "packages/sdk/src",
     "packages/client-core/src",
     "plugins/*/src/shared",
-    "plugins/*/src/client/models"
+    "plugins/*/src/client/models",
+    "tests/fixtures/plugins/*/src/shared",
+    "tests/fixtures/plugins/*/src/client/models"
   ]
 }

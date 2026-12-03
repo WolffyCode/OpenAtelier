@@ -63,14 +63,18 @@ plugins/<名字>/
 | 程序                   | 包含                                                                             | 带的类型                         |
 | ---------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
 | `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/` | 只有 ES2024，没有 DOM、没有 Node |
-| `tsconfig.client.json` | `ui`、`workbench`、`testkit`、`apps/web`，插件的 `client/`                       | 加上 DOM 和 JSX                  |
+| `tsconfig.client.json` | `ui`、`workbench`、`testkit`、`apps/web`，插件的 `client/` 和 `i18n/`            | 加上 DOM、JSX 和 Vite 的类型     |
 | `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`             | 加上 Node                        |
-| `tsconfig.json`        | 仓库脚本、`tests/`、各处的工具配置                                               | 加上 Node                        |
+| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                  | 加上 Node                        |
+| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                        | 加上 Node 和 DOM                 |
 
 为什么这样分：
 
 - **核心代码要能在任何地方跑。** 纯逻辑以后还要给手机端用，所以核心程序里根本没有 DOM 和 Node 的类型，用到了就是类型错误；lint 再补上一道，禁止导入 `node:*` 和 React。
+- **端到端测试两边都碰。** 测试本身跑在 Node 里，`page.evaluate` 的回调跑在浏览器里，所以它这个程序 Node 和 DOM 的类型都有。
 - **host 和客户端不能放进同一个程序。** 两边都会往 cordis 的 `Context` 上用同一个名字挂服务，但挂的是不同的东西（比如 `ctx.config` 在 host 上读写文件，在客户端只做合并），放在一个程序里声明会冲突。
+
+`tests/fixtures/plugins/` 下的示例插件按正式插件的目录归到同样的程序里，不归 `tsconfig.json`。
 
 每个目录下的 `tsconfig.json` 继承它所属的那个程序，给编辑器和 lint 的类型感知规则用；`pnpm typecheck` 按上表逐个检查。
 
@@ -78,18 +82,18 @@ plugins/<名字>/
 
 包之间只能往下依赖，跨包一律用包名导入，不用相对路径跨进别的包。规则写在 `scripts/check-dependencies.ts` 里，以那里为准，`pnpm check` 会检查：
 
-| 包               | 可以依赖的内部包                                   |
-| ---------------- | -------------------------------------------------- |
-| `protocol`       | 无                                                 |
-| `config`         | `protocol`                                         |
-| `sdk`            | `protocol`、`config`                               |
-| `client-core`    | `protocol`、`config`、`sdk`                        |
-| `ui`             | `protocol`、`sdk`                                  |
-| `workbench`      | `protocol`、`config`、`sdk`、`client-core`、`ui`   |
-| `testkit`        | `protocol`、`config`、`sdk`、`client-core`         |
-| `host-core`      | `protocol`、`config`、`sdk`                        |
-| 插件             | 只有 `sdk`、`ui`、`testkit`                        |
-| 入口（`apps/*`） | 所有公共包和插件；`desktop` 还能依赖 `web`、`host` |
+| 包                                                | 可以依赖的内部包                                   |
+| ------------------------------------------------- | -------------------------------------------------- |
+| `protocol`                                        | 无                                                 |
+| `config`                                          | `protocol`                                         |
+| `sdk`                                             | `protocol`、`config`                               |
+| `client-core`                                     | `protocol`、`config`、`sdk`                        |
+| `ui`                                              | `protocol`、`sdk`                                  |
+| `workbench`                                       | `protocol`、`config`、`sdk`、`client-core`、`ui`   |
+| `testkit`                                         | `protocol`、`config`、`sdk`、`client-core`         |
+| `host-core`                                       | `protocol`、`config`、`sdk`                        |
+| 插件（含 `tests/fixtures/plugins/` 下的示例插件） | 只有 `sdk`、`ui`、`testkit`                        |
+| 入口（`apps/*`）                                  | 所有公共包和插件；`desktop` 还能依赖 `web`、`host` |
 
 另外几条：
 
@@ -97,6 +101,21 @@ plugins/<名字>/
 - Paseo（`@getpaseo/*`）只能出现在 `plugins/engine`；Electron 只能出现在 `apps/desktop`。
 - `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli`、`plugins/engine` 不依赖 React。
 - 内部包之间的依赖写 `workspace:*`；Paseo 和 Electron 的版本写死。
+
+## 画布外壳和卡片
+
+需求和设计在 [specs/0002-canvas-shell.md](specs/0002-canvas-shell.md)，这里只说代码在哪。
+
+| 包            | 放什么                                                                                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sdk`         | 卡片协议：`defineModel`、`defineComponent`、`defineCardType`、`defineMessages`，登记表 `ctx.components`、`ctx.cardTypes` 的接口，转导出 `z` 和 `Context` |
+| `client-core` | 模型运行时（建在 cordis 上，页签的模型挂在它所在画布的模型下面）、登记表的实现、图标栏和画布两个模型、摆放规则、工作台运行时 `startWorkbench`            |
+| `ui`          | `webView()`、`useModelState()`、`useText()`、图标、主题 token、基础控件                                                                                  |
+| `workbench`   | 界面：图标栏、画布、卡片框、标题栏、页签条、拖动和缩放、菜单、确认框、提示                                                                               |
+| `testkit`     | 测试钩子的接口（页面上的 `globalThis.openatelierTest`）、给插件作者测模型用的 `createTestModel`                                                          |
+| `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；开发模式和测试构建再装上示例卡片和测试钩子                                                                     |
+
+画布外壳里没有任何跟具体卡片有关的代码：卡片都由插件经 `ctx.components`、`ctx.cardTypes` 登记进来。
 
 ## vendor 里的 cordis
 

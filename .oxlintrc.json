@@ -76,8 +76,12 @@
     "import/extensions": ["error", "always", { "ignorePackages": true }],
     // 复制粘贴
     "sonarjs/no-identical-functions": "error",
+    // 全局样式表（主题 token）只能靠不赋值的导入引进来；别的副作用导入照样拦
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     // React
     "react/rules-of-hooks": "error",
+    // 用的是 React 17 起的 JSX 转换（tsconfig 里 jsx 是 react-jsx），不用在每个文件里引入 React
+    "react/react-in-jsx-scope": "off",
     "react/exhaustive-deps": "error",
     // 日志走 logger，不直接打控制台
     "no-console": "error"
@@ -91,7 +95,9 @@
         "packages/sdk/src/**",
         "packages/client-core/src/**",
         "plugins/*/src/shared/**",
-        "plugins/*/src/client/models/**"
+        "plugins/*/src/client/models/**",
+        "tests/fixtures/plugins/*/src/shared/**",
+        "tests/fixtures/plugins/*/src/client/models/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -128,7 +134,8 @@
         "packages/workbench/src/**",
         "packages/testkit/src/**",
         "apps/web/src/**",
-        "plugins/*/src/client/**"
+        "plugins/*/src/client/**",
+        "tests/fixtures/plugins/*/src/client/**"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -160,7 +167,8 @@
         "packages/ui/src/**/*.tsx",
         "packages/workbench/src/**/*.tsx",
         "apps/web/src/**/*.tsx",
-        "plugins/*/src/client/**/*.tsx"
+        "plugins/*/src/client/**/*.tsx",
+        "tests/fixtures/plugins/*/src/client/**/*.tsx"
       ],
       "rules": {
         "react/jsx-no-literals": ["error", { "noStrings": true, "ignoreProps": false }]
@@ -195,7 +203,7 @@
     },
     {
       // 命令行脚本和入口进程在 logger 建起来之前只能往控制台写
-      "files": ["scripts/**", "apps/*/src/main.ts"],
+      "files": ["scripts/**", "apps/*/src/main.{ts,tsx}"],
       "rules": {
         "no-console": "off"
       }

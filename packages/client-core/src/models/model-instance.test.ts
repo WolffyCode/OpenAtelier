@@ -1,0 +1,237 @@
+import { defineModel, z, type Context } from '@openatelier/sdk';
+import { Context as RootContext } from 'cordis';
+import { describe, expect, test, vi } from 'vitest';
+import { createModelInstance } from './model-instance.ts';
+
+interface CounterState {
+  readonly count: number;
+}
+
+interface Hooks {
+  readonly activate?: () => void;
+  readonly deactivate?: () => void;
+  readonly dispose?: () => void;
+}
+
+/** 手动放行的闸门：命令在它上面等着，测试决定什么时候放行，比定时器确定。 */
+function createGate() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return { opened: promise, open: resolve };
+}
+
+function counterModel(hooks: Hooks = {}, gate = createGate()) {
+  return defineModel({
+    type: 'openatelier.test/counter',
+    params: z.object({ start: z.number() }),
+    commands: {
+      add: {
+        input: z.object({ by: z.number() }),
+        output: z.number(),
+        describe: '加上 by，返回新的数字',
+        visibility: 'internal',
+        risk: 'safe',
+      },
+      slowAppend: {
+        input: z.object({ by: z.number() }),
+        output: z.void(),
+        describe: '等闸门放行再加，用来测命令排队',
+        visibility: 'internal',
+        risk: 'safe',
+      },
+      broken: {
+        input: z.object({}),
+        output: z.string().min(3),
+        describe: '返回不合 schema 的输出',
+        visibility: 'internal',
+        risk: 'safe',
+      },
+    },
+    create(_ctx: Context, params: { start: number }) {
+      const state: CounterState = { count: params.start };
+      return {
+        state,
+        commands: {
+          add: ({ by }, { getState, setState }) => {
+            setState({ count: getState().count + by });
+            return getState().count;
+          },
+          slowAppend: async ({ by }, { getState, setState }) => {
+            await gate.opened;
+            setState({ count: getState().count * 10 + by });
+          },
+          // 故意返回太短的字符串，验证输出也按 schema 校验
+          broken: () => 'ok',
+        },
+        ...hooks,
+      };
+    },
+  });
+}
+
+async function startCounter(hooks?: Hooks) {
+  const root = new RootContext();
+  const gate = createGate();
+  const model = await createModelInstance({
+    parent: root,
+    id: 'tab_counter',
+    definition: counterModel(hooks, gate),
+    params: { start: 1 },
+  });
+  return { root, model, gate };
+}
+
+describe('模型实例', () => {
+  test('调命令改状态，返回输出，并通知订阅者', async () => {
+    const { model } = await startCounter();
+    const listener = vi.fn<() => void>();
+    model.subscribe(listener);
+    await expect(model.dispatch('add', { by: 2 })).resolves.toBe(3);
+    expect(model.getState()).toEqual({ count: 3 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(model.id).toBe('tab_counter');
+    expect(model.type).toBe('openatelier.test/counter');
+  });
+
+  test('同一个实例的命令按调用顺序执行，前一条没完后一条等着', async () => {
+    const { model, gate } = await startCounter();
+    const slow = model.dispatch('slowAppend', { by: 2 });
+    const fast = model.dispatch('add', { by: 5 });
+    await Promise.resolve();
+    expect(model.getState()).toEqual({ count: 1 });
+    gate.open();
+    await Promise.all([slow, fast]);
+    expect(model.getState()).toEqual({ count: 17 });
+  });
+
+  test('输入不合 schema、输出不合 schema、命令不存在，都拒掉，状态不变，后面的命令照常执行', async () => {
+    const { model } = await startCounter();
+    // @ts-expect-error 故意传错类型
+    await expect(model.dispatch('add', { by: 'two' })).rejects.toThrow('expected number');
+    await expect(model.dispatch('broken', {})).rejects.toThrow('Too small');
+    // @ts-expect-error 故意调不存在的命令
+    await expect(model.dispatch('missing', {})).rejects.toThrow('没有命令 missing');
+    await expect(model.dispatch('add', { by: 1 })).resolves.toBe(2);
+  });
+
+  test('参数不合 schema 时建不起来', async () => {
+    const root = new RootContext();
+    const creating = createModelInstance({
+      parent: root,
+      id: 'tab_bad',
+      definition: counterModel(),
+      params: { start: 'x' },
+    });
+    await expect(creating).rejects.toThrow('建不起来');
+  });
+
+  test('create 抛错时建不起来，错误带着原因', async () => {
+    const root = new RootContext();
+    const failing = defineModel({
+      type: 'openatelier.test/failing',
+      params: z.object({}),
+      commands: {},
+      create(): never {
+        throw new Error('create 坏了');
+      },
+    });
+    const creating = createModelInstance({
+      parent: root,
+      id: 'tab_failing',
+      definition: failing,
+      params: {},
+    });
+    await expect(creating).rejects.toMatchObject({ cause: new Error('create 坏了') });
+  });
+
+  test('暂停、恢复只在状态真的变化时调模型的钩子；钩子出错只记日志', async () => {
+    const activate = vi.fn<() => void>();
+    const deactivate = vi.fn<() => void>(() => {
+      throw new Error('deactivate 坏了');
+    });
+    const { root, model } = await startCounter({ activate, deactivate });
+    model.activate();
+    model.activate();
+    expect(activate).toHaveBeenCalledTimes(1);
+    expect(model.isActive).toBe(true);
+    model.deactivate();
+    model.deactivate();
+    expect(deactivate).toHaveBeenCalledTimes(1);
+    expect(model.isActive).toBe(false);
+    const errors = root.logger.buffer.filter((message) => message.type === 'error');
+    expect(errors.map((message) => String(message.args[0]))).toContain(
+      '模型 tab_counter 的 deactivate() 出错了',
+    );
+  });
+
+  test('销毁时取消还在执行的命令、调模型的 dispose，之后的命令都拒掉', async () => {
+    const dispose = vi.fn<() => void>();
+    const root = new RootContext();
+    let isCancelSeen = false;
+    const waiting = defineModel({
+      type: 'openatelier.test/waiting',
+      params: z.object({}),
+      commands: {
+        wait: {
+          input: z.object({}),
+          output: z.void(),
+          describe: '等到被取消',
+          visibility: 'internal',
+          risk: 'read',
+        },
+      },
+      create(_ctx: Context, _params: Record<string, never>) {
+        return {
+          state: {},
+          commands: {
+            wait: (_input, { signal }) =>
+              new Promise<void>((resolve) => {
+                signal.onCancel(() => {
+                  isCancelSeen = signal.isCancelled;
+                  resolve();
+                });
+              }),
+          },
+          dispose,
+        };
+      },
+    });
+    const model = await createModelInstance({
+      parent: root,
+      id: 'tab_waiting',
+      definition: waiting,
+      params: {},
+    });
+    const pending = model.dispatch('wait', {});
+    await Promise.resolve();
+    await model.dispose();
+    await pending;
+    expect(isCancelSeen).toBe(true);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    await expect(model.dispatch('wait', {})).rejects.toThrow('已经销毁');
+  });
+});
+
+describe('技术验证：cordis 在浏览器里跑模型', () => {
+  test('页签模型挂在画布模型下面：画布模型销毁时，它下面的模型一起销毁', async () => {
+    const root = new RootContext();
+    const canvasDispose = vi.fn<() => void>();
+    const tabDispose = vi.fn<() => void>();
+    const canvas = await createModelInstance({
+      parent: root,
+      id: 'canvas_a',
+      definition: counterModel({ dispose: canvasDispose }),
+      params: { start: 0 },
+    });
+    const tab = await createModelInstance({
+      parent: canvas.context,
+      id: 'tab_a',
+      definition: counterModel({ dispose: tabDispose }),
+      params: { start: 0 },
+    });
+    expect(tab.context.fiber.parent.fiber.name).toBe('canvas_a');
+    await canvas.dispose();
+    expect(canvasDispose).toHaveBeenCalledTimes(1);
+    expect(tabDispose).toHaveBeenCalledTimes(1);
+    await expect(tab.dispatch('add', { by: 1 })).rejects.toThrow('已经销毁');
+  });
+});
