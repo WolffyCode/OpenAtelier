@@ -9,9 +9,6 @@
       "entry": ["scripts/*.ts"],
       "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
     },
-    "apps/cli": {
-      "ignoreDependencies": ["@openatelier/host-core", "@openatelier/protocol"],
-    },
     "apps/desktop": {
       "ignoreDependencies": ["@openatelier/host", "@openatelier/web", "electron-builder"],
     },

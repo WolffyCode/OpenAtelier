@@ -2,9 +2,5 @@
   "name": "@openatelier/cli",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
-  "dependencies": {
-    "@openatelier/host-core": "workspace:*",
-    "@openatelier/protocol": "workspace:*"
-  }
+  "type": "module"
 }

@@ -60,14 +60,7 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.0)(@types/node@24.19.4)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(jiti@2.7.0)(yaml@2.9.1))
 
-  apps/cli:
-    dependencies:
-      '@openatelier/host-core':
-        specifier: workspace:*
-        version: link:../../packages/host-core
-      '@openatelier/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
+  apps/cli: {}
 
   apps/desktop:
     dependencies:
