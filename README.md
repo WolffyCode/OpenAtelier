@@ -6,15 +6,26 @@
 
 **状态：早期开发中，还没有可以运行的版本。**
 
+## 参与开发
+
+需要 Node 24.20 或更高版本，以及 Corepack 提供的 pnpm：
+
+```sh
+corepack enable
+pnpm install
+pnpm exec playwright install chromium webkit
+pnpm check
+```
+
+规则和文档入口见 [CLAUDE.md](CLAUDE.md)，从写需求到合并的步骤见 [docs/development.md](docs/development.md)。
+
 ## 分支
 
-| 分支 | 用途 |
-|---|---|
-| `alpha` | 开发集成（默认分支） |
-| `beta` | 打包试用 |
-| `release` | 正式发布 |
-
-开发流程见 [CLAUDE.md](CLAUDE.md)。
+| 分支      | 用途                 |
+| --------- | -------------------- |
+| `alpha`   | 开发集成（默认分支） |
+| `beta`    | 打包试用             |
+| `release` | 正式发布             |
 
 ## 许可证
 
