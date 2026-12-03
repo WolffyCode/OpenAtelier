@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
+  },
+  "include": [
+    "packages/host-core/src",
+    "apps/host/src",
+    "apps/cli/src",
+    "apps/desktop/src",
+    "plugins/*/src/host"
+  ]
+}

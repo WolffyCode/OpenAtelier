@@ -1,0 +1,11 @@
+{
+  "name": "@openatelier/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@openatelier/config": "workspace:*",
+    "@openatelier/protocol": "workspace:*",
+    "cordis": "workspace:*"
+  }
+}

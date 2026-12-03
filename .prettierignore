@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+vendor/cordis/*/src/
+vendor/cordis/*/lib/
+coverage/
+test-results/
+playwright-report/
+dist/
+out/
+vendor/cordis/*/README.md
+vendor/cordis/LICENSE

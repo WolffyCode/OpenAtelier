@@ -1,0 +1,101 @@
+# 目录和依赖
+
+本文讲仓库怎么分目录、每个包管什么、哪些代码不能碰哪些平台、包之间谁能依赖谁。协议、插件和卡片的接口定下来之后，再在这里补上对应的说明。
+
+## 一句话架构
+
+每台电脑跑一个后台服务 host（Node + cordis，内部用 Paseo 跑 agent）。Mac 客户端、浏览器页面，以及以后的手机端，都只通过我们自己的协议连 host。界面是一张卡片画布，每个卡片组件都是一个标准模型加一个只负责画的视图；卡片全部由插件提供，一个插件有前端、后台两半。
+
+## 目录
+
+```text
+OpenAtelier/
+├── apps/                 入口：每个入口只负责启动、提供本平台的能力、装配核心
+│   ├── host/             后台服务：host 进程
+│   ├── desktop/          Mac 客户端：Electron 主进程、preload、打包；以后用同一份代码出 Windows 包
+│   ├── web/              浏览器端：浏览器版的平台能力，装配 workbench
+│   ├── cli/              命令行 openatelier
+│   └── mobile/           给手机端预留，现在只有 README
+├── packages/             公共核心
+│   ├── protocol/         协议的 schema 和类型（唯一定义）
+│   ├── config/           配置的声明、分层合并、迁移
+│   ├── sdk/              插件和卡片作者用的公开 API
+│   ├── client-core/      客户端核心：连接、模型运行时、画布和卡片模型、打开路由；不依赖 React 和 DOM
+│   ├── ui/               基础控件、主题、Markdown 和只读 diff 等共用组件
+│   ├── workbench/        桌面和浏览器共用的界面：画布外壳、卡片视图的装配
+│   ├── host-core/        host 运行时
+│   └── testkit/          假服务、模型和组件的测试工具
+├── plugins/              每个插件一个包，见下文「插件的结构」
+├── vendor/cordis/        复制进来的 cordis 源码，见 vendor/README.md
+├── tests/
+│   ├── e2e/              跨插件的浏览器端到端测试
+│   ├── desktop/          Mac 客户端的测试
+│   └── fixtures/plugins/ 示例第三方插件（测试用）
+├── scripts/              检查脚本和自定义 lint 规则
+└── docs/                 文档；需求文档在 docs/specs/
+```
+
+现在大部分包只有 `package.json`、`tsconfig.json` 和 README：依赖已经按预计用途装好，代码由后续的需求填进来。
+
+## 插件的结构
+
+```text
+plugins/<名字>/
+├── package.json          包名 @openatelier/plugin-<名字>
+├── src/
+│   ├── host/             后台半，跑在 host 进程里
+│   ├── client/           前端半
+│   │   ├── models/       模型：状态和命令，不依赖 React，不碰 DOM
+│   │   └── views/        视图：只负责画
+│   └── shared/           前后两半之间的契约，两边都要能用
+├── e2e/                  这个插件的浏览器端到端测试
+└── i18n/                 界面文案的字典
+```
+
+插件只建它用得到的几块，比如只有后台半的插件就没有 `client/`。插件清单的格式随插件机制一起定。
+
+## 类型检查面
+
+同一个仓库里的代码跑在三种环境里，TypeScript 按环境分成几个程序分别检查，每个程序只带它那个环境有的类型：
+
+| 程序                   | 包含                                                                             | 带的类型                         |
+| ---------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
+| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/` | 只有 ES2024，没有 DOM、没有 Node |
+| `tsconfig.client.json` | `ui`、`workbench`、`testkit`、`apps/web`，插件的 `client/`                       | 加上 DOM 和 JSX                  |
+| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`             | 加上 Node                        |
+| `tsconfig.json`        | 仓库脚本、`tests/`、各处的工具配置                                               | 加上 Node                        |
+
+为什么这样分：
+
+- **核心代码要能在任何地方跑。** 纯逻辑以后还要给手机端用，所以核心程序里根本没有 DOM 和 Node 的类型，用到了就是类型错误；lint 再补上一道，禁止导入 `node:*` 和 React。
+- **host 和客户端不能放进同一个程序。** 两边都会往 cordis 的 `Context` 上用同一个名字挂服务，但挂的是不同的东西（比如 `ctx.config` 在 host 上读写文件，在客户端只做合并），放在一个程序里声明会冲突。
+
+每个目录下的 `tsconfig.json` 继承它所属的那个程序，给编辑器和 lint 的类型感知规则用；`pnpm typecheck` 按上表逐个检查。
+
+## 依赖方向
+
+包之间只能往下依赖，跨包一律用包名导入，不用相对路径跨进别的包。规则写在 `scripts/check-dependencies.ts` 里，以那里为准，`pnpm check` 会检查：
+
+| 包               | 可以依赖的内部包                                   |
+| ---------------- | -------------------------------------------------- |
+| `protocol`       | 无                                                 |
+| `config`         | `protocol`                                         |
+| `sdk`            | `protocol`、`config`                               |
+| `client-core`    | `protocol`、`config`、`sdk`                        |
+| `ui`             | `protocol`、`sdk`                                  |
+| `workbench`      | `protocol`、`config`、`sdk`、`client-core`、`ui`   |
+| `testkit`        | `protocol`、`config`、`sdk`、`client-core`         |
+| `host-core`      | `protocol`、`config`、`sdk`                        |
+| 插件             | 只有 `sdk`、`ui`、`testkit`                        |
+| 入口（`apps/*`） | 所有公共包和插件；`desktop` 还能依赖 `web`、`host` |
+
+另外几条：
+
+- cordis 只有 `sdk`、`client-core`、`host-core`、`testkit` 能直接依赖，插件经 `sdk` 拿。
+- Paseo（`@getpaseo/*`）只能出现在 `plugins/engine`；Electron 只能出现在 `apps/desktop`。
+- `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli`、`plugins/engine` 不依赖 React。
+- 内部包之间的依赖写 `workspace:*`；Paseo 和 Electron 的版本写死。
+
+## vendor 里的 cordis
+
+cordis 的源码里有只当类型用、却没标 `type` 的导入，也有不能直接擦除的语法，不能原样交给严格的类型检查，也不能直接在 Node 里跑。所以 `pnpm install` 时先把它编译到各包的 `lib/`（JS 和类型声明），其他包用的是编译结果，跟用 npm 上发布的 cordis 一样。版本、上游提交号和本地修改见 [vendor/README.md](../vendor/README.md)。

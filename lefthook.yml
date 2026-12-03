@@ -1,0 +1,37 @@
+# 提交和推送时只做快的检查；合进 alpha、beta、release 时在合并结果上跑全部检查和测试。
+pre-commit:
+  jobs:
+    - name: 格式化暂存的文件
+      glob: '*.{ts,tsx,js,mjs,json,md,yml,yaml,css,html}'
+      run: node_modules/.bin/prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: lint 暂存的文件
+      glob: '*.{ts,tsx}'
+      exclude:
+        - 'vendor/**'
+      run: node_modules/.bin/oxlint --type-aware --fix {staged_files}
+      stage_fixed: true
+    - name: 密钥
+      run: node_modules/.bin/secretlint --maskSecrets {staged_files}
+    - name: 空白字符
+      run: git diff --cached --check
+    - name: vendor 修改记录
+      run: node scripts/check-vendor-manifest.ts
+
+commit-msg:
+  jobs:
+    - name: 提交信息格式
+      run: node scripts/check-commit-messages.ts --message-file {1}
+
+pre-merge-commit:
+  jobs:
+    - name: 合进长期分支前跑全部检查和测试
+      run: |
+        case "$(git branch --show-current)" in
+          alpha | beta | release) pnpm run check:all ;;
+        esac
+
+pre-push:
+  jobs:
+    - name: 类型检查
+      run: pnpm run typecheck

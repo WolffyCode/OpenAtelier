@@ -1,0 +1,10 @@
+{
+  "pattern": "{apps,packages,plugins,scripts,tests}/**/*.{ts,tsx}",
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/lib/**"],
+  "minLines": 10,
+  "minTokens": 70,
+  "threshold": 0,
+  "reporters": ["console"],
+  "exitCode": 1,
+  "gitignore": true
+}

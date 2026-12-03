@@ -1,0 +1,19 @@
+{
+  "name": "@cordisjs/fs-node",
+  "version": "1.0.0-rc.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    }
+  },
+  "dependencies": {
+    "@cordisjs/fs": "workspace:*",
+    "chokidar": "^4.0.3",
+    "cordis": "workspace:*",
+    "cosmokit": "^1.8.1"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@openatelier/workbench",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@openatelier/client-core": "workspace:*",
+    "@openatelier/config": "workspace:*",
+    "@openatelier/protocol": "workspace:*",
+    "@openatelier/sdk": "workspace:*",
+    "@openatelier/ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  }
+}

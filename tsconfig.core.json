@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
+  },
+  "include": [
+    "packages/protocol/src",
+    "packages/config/src",
+    "packages/sdk/src",
+    "packages/client-core/src",
+    "plugins/*/src/shared",
+    "plugins/*/src/client/models"
+  ]
+}

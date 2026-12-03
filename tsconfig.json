@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
+  },
+  "include": ["scripts", "tests", "plugins/*/e2e", "*.config.ts", "apps/*/*.config.ts"]
+}
