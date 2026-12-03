@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./core" },
+    { "path": "./fs" },
+    { "path": "./fs-node" },
+    { "path": "./loader" },
+    { "path": "./hmr" }
+  ]
+}

@@ -1,0 +1,204 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // 每条规则对应 docs/code-style.md 里的一条规范；改规则时同步改那份文档
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "vitest"],
+  "jsPlugins": ["./scripts/lint-rules/plugin.ts", "eslint-plugin-sonarjs"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "env": {
+    "builtin": true,
+    "es2024": true
+  },
+  "ignorePatterns": [
+    "vendor/**",
+    "**/dist/**",
+    "**/out/**",
+    "coverage/**",
+    "test-results/**",
+    "playwright-report/**",
+    "**/*.js",
+    "**/*.mjs"
+  ],
+  "rules": {
+    // 逻辑展开写，不写一行流
+    "no-nested-ternary": "error",
+    "curly": ["error", "all"],
+    "no-else-return": "error",
+    "no-lonely-if": "error",
+    // 提前返回，不堆嵌套；函数一屏内、只做一件事
+    "max-depth": ["error", 3],
+    "complexity": ["error", 10],
+    "max-lines-per-function": [
+      "error",
+      { "max": 60, "skipBlankLines": true, "skipComments": true }
+    ],
+    // 参数多了说明它长在调用方身上；确实要多个就收进一个对象
+    "max-params": ["error", 3],
+    // 禁止魔法值
+    "no-magic-numbers": [
+      "error",
+      {
+        "ignore": [0, 1, -1],
+        "ignoreArrayIndexes": true,
+        "ignoreDefaultValues": true,
+        "ignoreClassFieldInitialValues": true,
+        "ignoreEnums": true,
+        "ignoreNumericLiteralTypes": true,
+        "ignoreReadonlyClassProperties": true,
+        "ignoreTypeIndexes": true
+      }
+    ],
+    // 异常不许吞
+    "no-empty": "error",
+    "openatelier/catch-must-handle": "error",
+    // 命名自解释
+    "openatelier/boolean-naming": "error",
+    // 类型
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "openatelier/no-unknown-cast": "error",
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    // 模块：只用具名导出，相对路径写全扩展名，不许循环依赖
+    "import/no-default-export": "error",
+    "import/no-cycle": "error",
+    "import/extensions": ["error", "always", { "ignorePackages": true }],
+    // 复制粘贴
+    "sonarjs/no-identical-functions": "error",
+    // React
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // 日志走 logger，不直接打控制台
+    "no-console": "error"
+  },
+  "overrides": [
+    {
+      // 纯逻辑：client-core、协议、配置、sdk、插件的共享部分和模型，不碰 Node、React
+      "files": [
+        "packages/protocol/src/**",
+        "packages/config/src/**",
+        "packages/sdk/src/**",
+        "packages/client-core/src/**",
+        "plugins/*/src/shared/**",
+        "plugins/*/src/client/models/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "纯逻辑代码要能同时在浏览器、Node 和以后的手机里跑，不能用 Node 的模块"
+              },
+              {
+                "group": ["react", "react/*", "react-dom", "react-dom/*"],
+                "message": "模型和核心不依赖 React，界面只在 views 里画"
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          "process",
+          "Buffer",
+          "__dirname",
+          "__filename",
+          "require",
+          "global",
+          "setImmediate"
+        ]
+      }
+    },
+    {
+      // 界面代码：不碰 Node
+      "files": [
+        "packages/ui/src/**",
+        "packages/workbench/src/**",
+        "packages/testkit/src/**",
+        "apps/web/src/**",
+        "plugins/*/src/client/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["node:*"],
+                "message": "界面代码跑在浏览器里，不能用 Node 的模块；要用本机能力走平台能力接口"
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          "process",
+          "Buffer",
+          "__dirname",
+          "__filename",
+          "require",
+          "global",
+          "setImmediate"
+        ]
+      }
+    },
+    {
+      // 界面文案走字典，不写死在 JSX 里
+      "files": [
+        "packages/ui/src/**/*.tsx",
+        "packages/workbench/src/**/*.tsx",
+        "apps/web/src/**/*.tsx",
+        "plugins/*/src/client/**/*.tsx"
+      ],
+      "rules": {
+        "react/jsx-no-literals": ["error", { "noStrings": true, "ignoreProps": false }]
+      }
+    },
+    {
+      // 公开包的导出就是给插件作者的契约，要写 JSDoc
+      "files": ["packages/protocol/src/**", "packages/sdk/src/**", "packages/client-core/src/**"],
+      "rules": {
+        "openatelier/require-export-jsdoc": "error"
+      }
+    },
+    {
+      // 测试里的数字就是用例数据；测试函数按场景写，长一些可以接受
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/e2e/**", "tests/**"],
+      "rules": {
+        "no-magic-numbers": "off",
+        "max-lines-per-function": "off",
+        "openatelier/require-export-jsdoc": "off"
+      }
+    },
+    {
+      // 工具要求默认导出的文件
+      "files": [
+        "**/*.config.ts",
+        "tests/desktop/playwright.config.ts",
+        "scripts/lint-rules/plugin.ts"
+      ],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    },
+    {
+      // 命令行脚本和入口进程在 logger 建起来之前只能往控制台写
+      "files": ["scripts/**", "apps/*/src/main.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ]
+}

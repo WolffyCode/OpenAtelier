@@ -1,0 +1,133 @@
+// 各包的 ignoreDependencies：搭骨架时按预计用途一次装好、还没用上的依赖。用上之后 knip 会报
+// 「Remove from ignoreDependencies」，pnpm check 随之失败，要从这里删掉那一项。
+// 根上的 secretlint 规则包由 .secretlintrc.json 按名字加载，knip 看不出来，所以长期留在名单里。
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignoreWorkspaces": ["vendor/cordis/*"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts"],
+      "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
+    },
+    "apps/cli": {
+      "ignoreDependencies": ["@openatelier/host-core", "@openatelier/protocol"],
+    },
+    "apps/desktop": {
+      "ignoreDependencies": ["@openatelier/host", "@openatelier/web", "electron-builder"],
+    },
+    "apps/host": {
+      "ignoreDependencies": ["@openatelier/host-core"],
+    },
+    "apps/web": {
+      "ignoreDependencies": [
+        "@openatelier/client-core",
+        "@openatelier/sdk",
+        "@openatelier/ui",
+        "@openatelier/workbench",
+        "@types/react",
+        "@types/react-dom",
+        "react",
+        "react-dom",
+      ],
+    },
+    "packages/client-core": {
+      "ignoreDependencies": [
+        "@openatelier/config",
+        "@openatelier/protocol",
+        "@openatelier/sdk",
+        "cordis",
+        "zod",
+      ],
+    },
+    "packages/config": {
+      "ignoreDependencies": ["@openatelier/protocol", "jsonc-parser", "zod"],
+    },
+    "packages/host-core": {
+      "ignoreDependencies": [
+        "@cordisjs/fs",
+        "@cordisjs/fs-node",
+        "@cordisjs/hmr",
+        "@cordisjs/loader",
+        "@openatelier/config",
+        "@openatelier/protocol",
+        "@openatelier/sdk",
+        "@types/ws",
+        "cordis",
+        "ulid",
+        "ws",
+        "zod",
+      ],
+    },
+    "packages/protocol": {
+      "ignoreDependencies": ["zod"],
+    },
+    "packages/sdk": {
+      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol", "cordis"],
+    },
+    "packages/testkit": {
+      "ignoreDependencies": [
+        "@openatelier/client-core",
+        "@openatelier/config",
+        "@openatelier/protocol",
+        "@openatelier/sdk",
+      ],
+    },
+    "packages/ui": {
+      "ignoreDependencies": [
+        "@codemirror/language",
+        "@codemirror/language-data",
+        "@codemirror/merge",
+        "@codemirror/state",
+        "@codemirror/view",
+        "@lezer/highlight",
+        "@openatelier/protocol",
+        "@openatelier/sdk",
+        "@types/react",
+        "@types/react-dom",
+        "react",
+        "react-dom",
+        "react-markdown",
+        "remark-gfm",
+      ],
+    },
+    "packages/workbench": {
+      "ignoreDependencies": [
+        "@openatelier/client-core",
+        "@openatelier/config",
+        "@openatelier/protocol",
+        "@openatelier/sdk",
+        "@openatelier/ui",
+        "@types/react",
+        "@types/react-dom",
+        "react",
+        "react-dom",
+        "zustand",
+      ],
+    },
+    "plugins/agents": {
+      "ignoreDependencies": [
+        "@openatelier/sdk",
+        "@openatelier/testkit",
+        "@openatelier/ui",
+        "@tanstack/react-virtual",
+        "@types/react",
+        "react",
+      ],
+    },
+    "plugins/chat-renderers": {
+      "ignoreDependencies": [
+        "@openatelier/sdk",
+        "@openatelier/testkit",
+        "@openatelier/ui",
+        "@types/react",
+        "react",
+      ],
+    },
+    "plugins/engine": {
+      "ignoreDependencies": ["@getpaseo/client", "@getpaseo/server", "@openatelier/sdk"],
+    },
+    "plugins/preset-default": {
+      "ignoreDependencies": ["@openatelier/sdk"],
+    },
+  },
+}

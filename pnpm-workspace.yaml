@@ -1,0 +1,23 @@
+packages:
+  - apps/*
+  - packages/*
+  - plugins/*
+  - vendor/cordis/*
+minimumReleaseAgeExclude:
+  - '@getpaseo/client@0.19.0'
+  - '@getpaseo/highlight@0.19.0'
+  - '@getpaseo/plugin@0.19.0'
+  - '@getpaseo/protocol@0.19.0'
+  - '@getpaseo/relay@0.19.0'
+  - '@getpaseo/server@0.19.0'
+  - '@tanstack/react-virtual@3.14.32'
+  - '@tanstack/virtual-core@3.19.17'
+  - prettier@3.10.2
+
+# 只放行确实需要安装脚本的依赖；其余拒绝，新出现的会让安装失败，逼着先审一遍。
+allowBuilds:
+  electron-winstaller: false
+  esbuild: true
+  lefthook: false
+  msgpackr-extract: false
+  node-pty: true

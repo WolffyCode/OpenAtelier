@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "packages/ui/src",
+    "packages/workbench/src",
+    "packages/testkit/src",
+    "apps/web/src",
+    "plugins/*/src/client"
+  ]
+}

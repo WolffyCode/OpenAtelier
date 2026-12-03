@@ -2,7 +2,12 @@
 node_modules/
 dist/
 out/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
 *.log
 .env
 .env.*
 .claude/settings.local.json
+vendor/cordis/*/lib/

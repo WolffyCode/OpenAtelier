@@ -1,0 +1,22 @@
+{
+  "name": "@openatelier/host-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cordisjs/fs": "workspace:*",
+    "@cordisjs/fs-node": "workspace:*",
+    "@cordisjs/loader": "workspace:*",
+    "@openatelier/config": "workspace:*",
+    "@openatelier/protocol": "workspace:*",
+    "@openatelier/sdk": "workspace:*",
+    "cordis": "workspace:*",
+    "ulid": "^3.0.2",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cordisjs/hmr": "workspace:*",
+    "@types/ws": "^8.18.2"
+  }
+}
