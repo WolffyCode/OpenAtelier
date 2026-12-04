@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   assertTypeId,
+  CARD_COLORS,
   defineCardType,
   defineComponent,
   defineMessages,
@@ -139,9 +140,10 @@ describe('卡片类型', () => {
     id: 'openatelier.test/counter',
     title: '计数器',
     icon: 'calculator',
+    color: 'blue',
     defaultSize: { w: 6, h: 6 },
     component: 'openatelier.test/counter',
-  };
+  } as const;
 
   test('合规的卡片类型原样返回', () => {
     expect(defineCardType(valid)).toBe(valid);
@@ -157,5 +159,15 @@ describe('卡片类型', () => {
 
   test('组件 id 写法不对时报错', () => {
     expect(() => defineCardType({ ...valid, component: 'counter' })).toThrow('指向的组件');
+  });
+
+  test('颜色不在那几种里时报错', () => {
+    // @ts-expect-error 故意写任意色值：插件不一定用 TypeScript 写，类型挡不住
+    expect(() => defineCardType({ ...valid, color: '#ff0000' })).toThrow('color');
+    // @ts-expect-error 故意写不在那组里的颜色名
+    expect(() => defineCardType({ ...valid, color: 'gray' })).toThrow('color');
+    for (const color of CARD_COLORS) {
+      expect(defineCardType({ ...valid, color }).color).toBe(color);
+    }
   });
 });

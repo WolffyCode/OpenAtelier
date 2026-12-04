@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -110,18 +109,13 @@ function CardStatusButtons(props: {
 function CardHeaderButtons(props: {
   readonly card: CardState;
   readonly isMaximized: boolean;
-  readonly onOpenMenu: (anchor: { x: number; y: number }) => void;
 }): ReactNode {
   const { card, isMaximized } = props;
   const text = useText(messages);
   const actions = useCardActions();
-  const openFromButton = (event: MouseEvent<HTMLElement>): void => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    props.onOpenMenu({ x: bounds.left, y: bounds.bottom });
-  };
   return (
     <>
-      <IconButton icon={ICON_PLUS} label={text.addTab} aria-haspopup onClick={openFromButton} />
+      <IconButton icon={ICON_PLUS} label={text.newTab} onClick={() => actions.addBlankTab(card)} />
       <CardStatusButtons card={card} actions={actions} />
       <IconButton
         icon={isMaximized ? ICON_RESTORE : ICON_MAXIMIZE}
@@ -197,7 +191,7 @@ function CardHeader(props: {
       <TabStrip card={card} actions={actions} onTabPointerDown={startTabDrag} />
       <span className={styles.spacer} />
       {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
-      <CardHeaderButtons card={card} isMaximized={layout.isMaximized} onOpenMenu={openMenu} />
+      <CardHeaderButtons card={card} isMaximized={layout.isMaximized} />
     </header>
   );
 }

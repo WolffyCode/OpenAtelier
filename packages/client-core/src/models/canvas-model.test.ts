@@ -21,7 +21,7 @@ import { createModelInstance, type ModelInstanceOf } from './model-instance.ts';
 
 type CanvasInstance = ModelInstanceOf<typeof canvasModel>;
 
-const NOTE = { component: 'openatelier.test/note', params: {} };
+const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
 const EMPTY_PARAMS = { scrollCol: 0, cards: [] };
 const MISSING_CARD = cardIdSchema.parse('card_missing');
 const MISSING_TAB = tabIdSchema.parse('tab_missing');
@@ -171,7 +171,7 @@ describe('画布模型的命令', () => {
     ).rejects.toThrow('expected number to be >=0');
     await expect(
       canvas.dispatch('createCard', {
-        tab: { component: '', params: {} },
+        tab: { kind: 'content', component: '', params: {} },
         size: { w: 6, h: 6 },
         viewCol: 0,
       }),

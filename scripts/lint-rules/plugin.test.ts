@@ -78,3 +78,61 @@ tester.run('require-export-jsdoc', plugin.rules['require-export-jsdoc'], {
     { code: 'export default function openCard() {}', errors: 1 },
   ],
 });
+
+tester.run('e2e-no-auto-scroll', plugin.rules['e2e-no-auto-scroll'], {
+  valid: [
+    'await card.getByRole("button").click(WITHOUT_SCROLLING);',
+    'await header.dblclick(WITHOUT_SCROLLING);',
+    'await textbox.click({ ...WITHOUT_SCROLLING, button: "right" });',
+    'await tile.hover({ scroll: "none" });',
+    'await source.dragTo(target, WITHOUT_SCROLLING);',
+    'await checkbox.setChecked(true, WITHOUT_SCROLLING);',
+    'await page.dragAndDrop("#a", "#b", WITHOUT_SCROLLING);',
+    { code: 'await page.mouse.click(10, 20);', name: '按坐标点不会滚' },
+    { code: 'await mouse.dblclick(10, 20);', name: '解构出来的 mouse 也一样' },
+    { code: 'await page.touchscreen.tap(10, 20);', name: '触屏按坐标也不滚' },
+    { code: 'await page.keyboard.press("Escape");', name: '直接发按键不碰元素' },
+    { code: 'await keyboard.insertText("草稿");', name: '解构出来的 keyboard 也一样' },
+    {
+      code: 'await field.evaluate((element) => element.focus({ preventScroll: true }));',
+      name: 'DOM 的 focus 关掉了滚动',
+    },
+    { code: 'message.type();', name: 'type 跟 ConsoleMessage.type() 撞名，不收' },
+  ],
+  invalid: [
+    { code: 'await card.getByRole("button").click();', errors: 1 },
+    { code: 'await handle.dblclick();', errors: 1 },
+    { code: 'await tile.hover();', errors: 1 },
+    { code: 'await textbox.click({ button: "right" });', errors: 1 },
+    { code: 'await tile.hover({ scroll: "auto" });', errors: 1 },
+    { code: 'await source.dragTo(target);', errors: 1 },
+    { code: 'await page.click("#save");', errors: 1 },
+    { code: 'await checkbox.check({ force: true });', errors: 1 },
+    { code: 'await button.click(options);', errors: 1, name: '传进来的选项看不出关没关滚动' },
+    { code: 'await textbox.fill("草稿");', errors: 1 },
+    { code: 'await field.press("Enter");', errors: 1 },
+    { code: 'await field.pressSequentially("abc");', errors: 1 },
+    { code: 'await field.focus();', errors: 1 },
+    { code: 'await field.scrollIntoViewIfNeeded();', errors: 1 },
+    {
+      code: 'await field.evaluate((element) => element.focus());',
+      errors: 1,
+      name: 'DOM 的 focus 不带 preventScroll 也会滚',
+    },
+  ],
+});
+
+tester.run('e2e-synced-pointer', plugin.rules['e2e-synced-pointer'], {
+  valid: [
+    'await workbench.mouse.move(10, 20);',
+    'await this.mouse.down();',
+    'await page.keyboard.press("Escape");',
+    { code: 'const area = page.mouseArea;', name: '只认 mouse 这个名字' },
+  ],
+  invalid: [
+    { code: 'await page.mouse.move(10, 20);', errors: 1 },
+    { code: 'await this.page.mouse.down();', errors: 1 },
+    { code: 'await workbench.page.mouse.click(1, 2);', errors: 1 },
+    { code: 'const { mouse } = page; const raw = page.mouse;', errors: 1 },
+  ],
+});

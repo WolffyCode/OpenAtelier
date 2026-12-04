@@ -8,6 +8,7 @@ import canvasStyles from '../canvas/canvas.module.css';
 import { centerOf, movePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import { testCounter, registerTestCards } from '../test-cards.tsx';
 import {
+  addTabOfType,
   activeCanvasOf,
   addIdleCanvas,
   cardElement,
@@ -35,7 +36,7 @@ async function renderCardWithTwoTabs(): Promise<TwoCards> {
   const left = await placeCard(runtime, LEFT_CARD);
   const right = await placeCard(runtime, RIGHT_CARD);
   const canvasId = runtime.canvasList.getState().activeCanvasId;
-  await runtime.addTabFromType({ canvasId, cardId: left, cardTypeId: testCounter.cardType.id });
+  await addTabOfType(runtime, { canvasId, cardId: left, cardTypeId: testCounter.cardType.id });
   await expect.poll(() => cardLocator(left).getByRole('tab').elements()).toHaveLength(2);
   return { runtime, left, right };
 }
@@ -184,7 +185,7 @@ describe('把页签拖到画布空白处', () => {
     const left = await placeCard(runtime, { col: 0, row: 0, w: 10, h: 16 });
     const source = await placeCard(runtime, { col: 12, row: 0, w: 18, h: 16 });
     const canvasId = runtime.canvasList.getState().activeCanvasId;
-    await runtime.addTabFromType({ canvasId, cardId: source, cardTypeId: testCounter.cardType.id });
+    await addTabOfType(runtime, { canvasId, cardId: source, cardTypeId: testCounter.cardType.id });
     await expect.poll(() => cardLocator(source).getByRole('tab').elements()).toHaveLength(2);
     const counterTabId = tabIdsOf(runtime, source)[1];
     const counterTab = tabElement(source, 1);

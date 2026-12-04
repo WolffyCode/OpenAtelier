@@ -3,7 +3,7 @@ import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { testNote } from '../testing.tsx';
+import { createCardOfType, testNote } from '../testing.tsx';
 import {
   activeCanvasNameOf,
   addCanvas,
@@ -21,7 +21,7 @@ async function putNoteCards(
   count: number,
 ): Promise<void> {
   for (let index = 0; index < count; index += 1) {
-    await runtime.createCardFromType({
+    await createCardOfType(runtime, {
       canvasId,
       cardTypeId: testNote.cardType.id,
       viewCol: 0,

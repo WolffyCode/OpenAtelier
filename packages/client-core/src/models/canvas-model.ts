@@ -7,6 +7,7 @@ import {
   closeCard,
   closeTab,
   createCard,
+  fillBlankTab,
   insertCard,
   maximizeCard,
   mergeCards,
@@ -18,6 +19,7 @@ import {
 } from './canvas-commands.ts';
 import {
   canvasParamsSchema,
+  contentTabSchema,
   floatBoxSchema,
   gridRectSchema,
   newTabSchema,
@@ -62,7 +64,7 @@ export const canvasModel = defineModel({
       }),
       output: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }),
       describe:
-        '新建一张卡，里面一个页签：先盖住 at 那一格，放不下找当前这一屏的空位，再不行接在最右边',
+        '新建一张卡，里面一个页签（空白页签或内容页签）：左上角落在 at 那一格，压住的卡向右让开；没给 at 就在当前这一屏里找空位',
       visibility: 'public',
       risk: 'safe',
     },
@@ -137,7 +139,14 @@ export const canvasModel = defineModel({
     addTab: {
       input: cardTarget.extend({ tab: newTabSchema }),
       output: z.object({ tabId: tabIdSchema }),
-      describe: '在卡里新增一个页签并切过去',
+      describe: '在卡里新增一个页签（空白页签或内容页签）并切过去',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    fillBlankTab: {
+      input: tabTarget.extend({ tab: contentTabSchema }),
+      output: nothing,
+      describe: '把一个空白页签换成内容页签：页签 id 和位置不变，切成当前页签；不是空白页签就报错',
       visibility: 'public',
       risk: 'safe',
     },
@@ -209,6 +218,9 @@ export const canvasModel = defineModel({
           const result = addTab(getState(), cardId, tab);
           setState(result.state);
           return result.output;
+        },
+        fillBlankTab: (input, { getState, setState }) => {
+          setState(fillBlankTab(getState(), input));
         },
         closeTab: (input, { getState, setState }) => {
           setState(closeTab(getState(), input));

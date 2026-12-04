@@ -22,7 +22,9 @@ import {
   type CardState,
   type CardStatus,
   type FloatBox,
+  type NewContentTab,
   type NewTab,
+  type TabState,
 } from './canvas-state.ts';
 import { pushWithinLayer, type GridChange } from './grid-layer.ts';
 
@@ -62,12 +64,8 @@ export interface CommandResult<Output> {
   readonly output: Output;
 }
 
-function newTabState(tab: NewTab): {
-  readonly id: TabId;
-  readonly component: string;
-  readonly params: NewTab['params'];
-} {
-  return { id: createTabId(), component: tab.component, params: tab.params };
+function newTabState(tab: NewTab): TabState {
+  return { id: createTabId(), ...tab };
 }
 
 function replaceCard(state: CanvasState, card: CardState): CanvasState {
@@ -334,6 +332,27 @@ export function addTab(
   return { state: next, output: { tabId: newTab.id } };
 }
 
+/**
+ * 把一个空白页签换成内容页签：页签 id 和它在页签条里的位置都不变，并切成这张卡的当前页签。
+ * 空白页签上没挂模型和内容状态，所以不用换 id。
+ * @throws 画布上没有这个页签、它不是空白页签时
+ */
+export function fillBlankTab(
+  state: CanvasState,
+  input: { readonly tabId: TabId; readonly tab: NewContentTab },
+): CanvasState {
+  const { card, index } = requireTab(state, input.tabId);
+  if (card.tabs[index]?.kind !== 'blank') {
+    throw new Error(`页签 ${input.tabId} 不是空白页签`);
+  }
+  const filled: TabState = { id: input.tabId, ...input.tab };
+  return replaceCard(state, {
+    ...card,
+    tabs: card.tabs.with(index, filled),
+    activeTabId: input.tabId,
+  });
+}
+
 function takeTabOut(state: CanvasState, tabId: TabId): CanvasState {
   const { card, index } = requireTab(state, tabId);
   const tabs = card.tabs.filter((tab) => tab.id !== tabId);
@@ -363,7 +382,7 @@ export function activateTab(state: CanvasState, tabId: TabId): CanvasState {
 function insertTab(
   state: CanvasState,
   destination: { cardId: CardId; index?: number | undefined },
-  tab: CardState['tabs'][number],
+  tab: TabState,
 ): CanvasState {
   const target = requireCard(state, destination.cardId);
   const index = Math.min(Math.max(destination.index ?? target.tabs.length, 0), target.tabs.length);
