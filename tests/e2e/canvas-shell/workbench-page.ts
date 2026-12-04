@@ -65,6 +65,7 @@ const BOX_TOLERANCE_PX = 1.5;
 // 中文环境下的文案：本文件的帮手都在中文环境里用
 const NEW_CARD = '新增卡片';
 const NEW_TAB = '新增页签';
+const MORE_ACTIONS = '更多';
 const CARD_TYPE_GRID = '选一种卡片';
 const BLANK_TAB = 'blank';
 
@@ -482,6 +483,15 @@ export class WorkbenchPage {
   /** 卡片右上角的按钮，按中文名字找。 */
   cardButton(cardId: string, name: string): Locator {
     return this.header(cardId).getByRole('button', { name, exact: true });
+  }
+
+  /**
+   * 卡窄了、标题栏放不下时收进「⋯」的按钮（放大、新增页签、固定、悬浮，见需求 0003）：
+   * 打开「⋯」，返回菜单里的那一项。`moreLabel` 是「⋯」按钮在当前语言下的名字。
+   */
+  async foldedCardButton(cardId: string, name: string, moreLabel = MORE_ACTIONS): Promise<Locator> {
+    await this.cardButton(cardId, moreLabel).click(WITHOUT_SCROLLING);
+    return this.page.getByRole('menuitem', { name, exact: true });
   }
 
   /** 标题栏上的未保存标记。 */
