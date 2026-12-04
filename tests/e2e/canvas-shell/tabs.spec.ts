@@ -6,53 +6,96 @@ test.use({ locale: 'zh-CN' });
 const CARD_TYPE_NAMES = ['建不起来的卡', '计数器', '出错卡', '便签'];
 
 test.describe('页签：新增和切换', () => {
-  test('标题栏的「+」列出已登记的卡片类型，选一种就在这张卡里新增一个页签并切过去', async ({
+  test('标题栏的「+」不弹菜单，直接加一个空白页签并切过去；点宫格的一格，它原地变成那种卡片', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 8 });
     await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(note.cardId, '加一个页签').click();
-    const menu = page.getByRole('menu', { name: '加一个页签' });
-    await expect(menu).toBeVisible();
-    await expect(menu).toContainText('加一个页签到「便签」');
-    await expect(menu.getByRole('menuitem')).toHaveText(CARD_TYPE_NAMES);
-    await menu.getByRole('menuitem', { name: '计数器' }).click();
-    await expect(menu).toHaveCount(0);
-    const card = await workbench.cardState(note.cardId);
-    expect(card.tabs.map((tab) => tab.component)).toEqual([DEMO.note, DEMO.counter]);
-    const newTabId = card.tabs[1]?.id;
-    expect(card.activeTabId).toBe(newTabId);
+    await workbench.cardButton(note.cardId, '新增页签').click();
+    await expect.poll(() => workbench.componentsOf(note.cardId)).toEqual([DEMO.note, 'blank']);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    const blankTabId = (await workbench.cardState(note.cardId)).activeTabId;
     const strip = workbench.card(note.cardId).getByRole('tablist');
     await expect(strip.getByRole('tab')).toHaveCount(2);
-    await expect(strip.getByRole('tab', { selected: true })).toHaveAttribute(
-      'data-tab-id',
-      newTabId ?? '',
+    const selected = strip.getByRole('tab', { selected: true });
+    await expect(selected).toHaveAttribute('data-tab-id', blankTabId);
+    await expect(selected).toHaveAttribute('title', '新页签');
+    await expect(workbench.cardTypeGrid(note.cardId).getByRole('button')).toHaveText(
+      CARD_TYPE_NAMES,
     );
+    await workbench.chooseCardType(note.cardId, '计数器');
+    expect(await workbench.componentsOf(note.cardId)).toEqual([DEMO.note, DEMO.counter]);
+    const card = await workbench.cardState(note.cardId);
+    expect(card.tabs[1]?.id).toBe(blankTabId);
+    expect(card.activeTabId).toBe(blankTabId);
     await expect(workbench.card(note.cardId).getByRole('status', { name: '计数器' })).toHaveText(
       '0',
     );
   });
 
-  test('标题栏右键菜单：列出卡片类型，另有当前页签的组件加进来的菜单项', async ({ page }) => {
+  test('标题栏右键菜单：「新增页签」，以及当前页签的组件加进来的菜单项', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 8 });
     await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(counter.cardId);
     await page.mouse.click(grab.x, grab.y, { button: 'right' });
-    const menu = page.getByRole('menu', { name: '加一个页签' });
-    await expect(menu.getByRole('menuitem')).toHaveText([...CARD_TYPE_NAMES, '清零']);
-    await menu.getByRole('menuitem', { name: '便签' }).click();
+    const menu = page.getByRole('menu', { name: '这张卡' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['新增页签', '清零']);
+    await menu.getByRole('menuitem', { name: '新增页签' }).click();
+    await expect
+      .poll(() => workbench.componentsOf(counter.cardId))
+      .toEqual([DEMO.counter, 'blank']);
     const card = await workbench.cardState(counter.cardId);
-    expect(card.tabs.map((tab) => tab.component)).toEqual([DEMO.counter, DEMO.note]);
     expect(card.activeTabId).toBe(card.tabs[1]?.id);
-    // 当前页签换成了便签，菜单里就没有计数器的「清零」了
+    // 当前页签换成了空白页签，菜单里就没有计数器的「清零」了
     await page.mouse.click(grab.x, grab.y, { button: 'right' });
-    await expect(menu.getByRole('menuitem')).toHaveText(CARD_TYPE_NAMES);
+    await expect(menu.getByRole('menuitem')).toHaveText(['新增页签']);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+  });
+
+  test('空白页签跟别的页签一样：拖出来变成一张卡，拖进别的卡合并，关掉不用确认', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 8 });
+    const target = await workbench.placeCard(DEMO.counter, { col: 24, row: 0, w: 8, h: 6 });
+    await workbench.cardButton(source.cardId, '新增页签').click();
+    await expect.poll(() => workbench.componentsOf(source.cardId)).toEqual([DEMO.note, 'blank']);
+    const blankTabId = (await workbench.cardState(source.cardId)).activeTabId;
+
+    // 拖出来：想要的是空白卡的 8 × 8
+    await workbench.drag(
+      await workbench.centerOf(workbench.tabButton(blankTabId)),
+      await workbench.cellCenter({ col: 12, row: 2 }),
+    );
+    await expect.poll(() => workbench.cardIdOfTab(blankTabId)).not.toBe(source.cardId);
+    const detachedCardId = await workbench.cardIdOfTab(blankTabId);
+    if (detachedCardId === undefined) {
+      throw new Error('空白页签不见了');
+    }
+    expect(await workbench.rectOf(detachedCardId)).toEqual({ col: 12, row: 2, w: 8, h: 8 });
+    expect(await workbench.componentsOf(detachedCardId)).toEqual(['blank']);
+    await expect(workbench.cardTypeGrid(detachedCardId)).toBeVisible();
+
+    // 拖进别的卡的标题栏：并进去成为当前页签，原来那张卡没页签了就消失
+    await workbench.drag(
+      await workbench.grabPoint(detachedCardId),
+      await workbench.grabPoint(target.cardId),
+    );
+    await expect.poll(() => workbench.cardIdOfTab(blankTabId)).toBe(target.cardId);
+    await expect(workbench.card(detachedCardId)).toHaveCount(0);
+    expect(await workbench.componentsOf(target.cardId)).toEqual([DEMO.counter, 'blank']);
+    expect((await workbench.cardState(target.cardId)).activeTabId).toBe(blankTabId);
+
+    // 关掉：没有确认框
+    await workbench.card(target.cardId).getByRole('button', { name: '关闭页签「新页签」' }).click();
+    await expect.poll(() => workbench.tabIdsOf(target.cardId)).toEqual([target.tabId]);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
   });
 
   test('点页签切换；页签上显示组件给的标题、图标', async ({ page }) => {

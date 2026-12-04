@@ -1,15 +1,37 @@
-import { MIN_CARD_SIZE, type CardId, type JsonValue, type TabId } from '@openatelier/sdk';
+import {
+  MIN_CARD_SIZE,
+  type CardId,
+  type GridSize,
+  type JsonValue,
+  type TabId,
+} from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts';
 import type { PlacedCard } from '../layout/push.ts';
 
-/** 卡片里的一个页签：显示哪个组件、打开时的参数。页签的内容在它的模型里，不在画布状态里。 */
-export interface TabState {
+/**
+ * 空白页签：右键「新增卡片」、卡里「新增页签」加出来的，内容区是卡片类型的宫格，点一格它就原地变成内容页签。
+ * 它是外壳自己的东西，不是组件：没有模型，也没有内容状态。
+ */
+export interface BlankTabState {
   readonly id: TabId;
+  readonly kind: 'blank';
+}
+
+/** 空白卡片的大小：还没选卡片类型，就用跟新建卡片默认一样的 8 列 × 8 行；选了以后也不再变。 */
+export const BLANK_CARD_SIZE: GridSize = { w: 8, h: 8 };
+
+/** 内容页签：显示哪个组件、打开时的参数。页签的内容在它的模型里，不在画布状态里。 */
+export interface ContentTabState {
+  readonly id: TabId;
+  readonly kind: 'content';
   readonly component: string;
   readonly params: JsonValue;
 }
+
+/** 卡片里的一个页签。 */
+export type TabState = BlankTabState | ContentTabState;
 
 /**
  * 卡片的三种状态，决定它的位置怎么算、跟谁互相挤、盖在谁上面：
@@ -88,13 +110,28 @@ const cardPlacementSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('floating'), box: floatBoxSchema }),
 ]);
 
-/** 新页签的 schema：组件 id 和打开时的参数。 */
-export const newTabSchema = z.object({ component: z.string().min(1), params: z.json() });
+const blankTabSchema = z.object({ kind: z.literal('blank') });
 
-/** 新页签：组件 id 和打开时的参数。 */
+/** 内容页签的 schema（不含 id）：组件 id 和打开时的参数。 */
+export const contentTabSchema = z.object({
+  kind: z.literal('content'),
+  component: z.string().min(1),
+  params: z.json(),
+});
+
+/** 新页签的 schema（不含 id）：空白页签，或者组件 id 加打开时的参数。 */
+export const newTabSchema = z.discriminatedUnion('kind', [blankTabSchema, contentTabSchema]);
+
+/** 新页签（不含 id）。 */
 export type NewTab = z.output<typeof newTabSchema>;
 
-const tabStateSchema = newTabSchema.extend({ id: tabIdSchema });
+/** 内容页签（不含 id）。 */
+export type NewContentTab = z.output<typeof contentTabSchema>;
+
+const tabStateSchema = z.discriminatedUnion('kind', [
+  blankTabSchema.extend({ id: tabIdSchema }),
+  contentTabSchema.extend({ id: tabIdSchema }),
+]);
 
 const cardBodySchema = z.object({
   id: cardIdSchema,

@@ -9,29 +9,39 @@ const SETTLE_FRAMES = 30;
 // 卡摆在小数像素上，逐帧量到的左边缘跟算出来的差不到一个多像素
 const FRAME_TOLERANCE_PX = 1.5;
 
-test.describe('卡片：右键新建', () => {
-  test('右键画布空白处弹出「新建卡片」，列出已登记的卡片类型；选一种后卡片出现在画布上', async ({
+test.describe('卡片：右键新增', () => {
+  test('右键画布空白处只有「新增卡片」：点了出一张 8 × 8 的空白卡，宫格里列出已登记的卡片类型，点一格它就变成那种卡片', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const point = await workbench.cellCenter({ col: 5, row: 5 });
     await page.mouse.click(point.x, point.y, { button: 'right' });
-    const menu = page.getByRole('menu', { name: '新建卡片' });
+    const menu = page.getByRole('menu', { name: '新增卡片' });
     await expect(menu).toBeVisible();
-    await expect(menu.getByText('新建卡片', { exact: true })).toBeVisible();
-    await expect(menu.getByRole('menuitem')).toHaveText([
+    await expect(menu.getByRole('menuitem')).toHaveText(['新增卡片']);
+    await menu.getByRole('menuitem', { name: '新增卡片' }).click();
+    await expect(menu).toBeHidden();
+    const { cards } = await workbench.canvas();
+    expect(cards).toHaveLength(1);
+    const [blank] = cards;
+    if (blank === undefined) {
+      throw new Error('没有新建出卡片');
+    }
+    expect(blank.tabs).toEqual([{ id: blank.activeTabId, kind: 'blank' }]);
+    expect(await workbench.rectOf(blank.id)).toMatchObject({ w: 8, h: 8 });
+    await expect(workbench.header(blank.id)).toContainText('新页签');
+    await expect(workbench.cardTypeGrid(blank.id).getByRole('button')).toHaveText([
       '建不起来的卡',
       '计数器',
       '出错卡',
       '便签',
     ]);
-    await menu.getByRole('menuitem', { name: '计数器' }).click();
-    await expect(menu).toBeHidden();
-    const { cards } = await workbench.canvas();
-    expect(cards).toHaveLength(1);
-    const [card] = cards;
-    expect(card?.tabs.map((tab) => tab.component)).toEqual([DEMO.counter]);
+    await workbench.chooseCardType(blank.id, '计数器');
+    expect((await workbench.cardState(blank.id)).tabs).toEqual([
+      { id: blank.activeTabId, kind: 'content', component: DEMO.counter, params: {} },
+    ]);
+    expect(await workbench.rectOf(blank.id)).toMatchObject({ w: 8, h: 8 });
     await expect(page.getByRole('status', { name: '计数器' })).toHaveText('0');
   });
 
@@ -91,13 +101,13 @@ test.describe('卡片：右键新建', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('右键点在卡片上不弹「新建卡片」', async ({ page }) => {
+  test('右键点在卡片上不弹「新增卡片」', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.card(note.cardId).getByRole('textbox').click({ button: 'right' });
-    await expect(page.getByRole('menu', { name: '新建卡片' })).toHaveCount(0);
+    await expect(page.getByRole('menu', { name: '新增卡片' })).toHaveCount(0);
   });
 });
 

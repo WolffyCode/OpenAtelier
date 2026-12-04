@@ -26,6 +26,16 @@
   --oa-chrome: #121414;
   --oa-island: #1a1d1c;
   --oa-field: #151817;
+  /* 卡片类型的颜色（sdk 的 CARD_COLORS），用在空白页签宫格的方块上，白色图标压在上面要看得清 */
+  --oa-card-blue: #2f7cf6;
+  --oa-card-teal: #1fa89c;
+  --oa-card-green: #27a862;
+  --oa-card-yellow: #e5a50a;
+  --oa-card-orange: #ea7a1c;
+  --oa-card-red: #e04444;
+  --oa-card-pink: #d94d92;
+  --oa-card-purple: #8656d3;
+  --oa-card-brown: #7a5240;
   --oa-font-ui:
     system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;

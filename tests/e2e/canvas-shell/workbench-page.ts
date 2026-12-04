@@ -56,6 +56,11 @@ const NORMAL_LAYER: GridLayer = 'normal';
 const DRAG_START_PX = 6;
 // 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
 const BOX_TOLERANCE_PX = 1.5;
+// 中文环境下的文案：本文件的帮手都在中文环境里用
+const NEW_CARD = '新增卡片';
+const NEW_TAB = '新增页签';
+const CARD_TYPE_GRID = '选一种卡片';
+const BLANK_TAB = 'blank';
 
 function rectsOverlap(first: GridRect, second: GridRect): boolean {
   const isApartHorizontally =
@@ -280,8 +285,44 @@ export class WorkbenchPage {
 
   /** 用测试钩子在卡里加一个页签（组件 id 跟示例卡片的卡片类型 id 一样），返回新页签的 id。 */
   async addTab(cardId: string, component: string): Promise<string> {
-    await this.dispatchCanvas('addTab', { cardId, tab: { component, params: {} } });
+    await this.dispatchCanvas('addTab', {
+      cardId,
+      tab: { kind: 'content', component, params: {} },
+    });
     return (await this.cardState(cardId)).activeTabId;
+  }
+
+  /** 卡里每个页签显示的组件 id；空白页签写成 `blank`。 */
+  async componentsOf(cardId: string): Promise<string[]> {
+    return (await this.cardState(cardId)).tabs.map((tab) =>
+      tab.kind === 'content' ? tab.component : BLANK_TAB,
+    );
+  }
+
+  /** 卡里当前那个空白页签的宫格。 */
+  cardTypeGrid(cardId: string): Locator {
+    return this.card(cardId).getByRole('group', { name: CARD_TYPE_GRID });
+  }
+
+  /** 在卡里当前那个空白页签的宫格上点一种卡片，等这个页签变成那种卡片。 */
+  async chooseCardType(cardId: string, cardTypeName: string): Promise<void> {
+    const { activeTabId } = await this.cardState(cardId);
+    await this.cardTypeGrid(cardId)
+      .getByRole('button', { name: cardTypeName, exact: true })
+      .click();
+    await expect
+      .poll(async () => (await this.cardState(cardId)).tabs.find((tab) => tab.id === activeTabId))
+      .toMatchObject({ kind: 'content' });
+  }
+
+  /** 点卡片标题栏上的「新增页签」，再在宫格里选一种卡片；返回新页签的 id。 */
+  async addTabByButton(cardId: string, cardTypeName: string): Promise<string> {
+    const tabCount = (await this.tabIdsOf(cardId)).length;
+    await this.cardButton(cardId, NEW_TAB).click();
+    await expect.poll(async () => (await this.tabIdsOf(cardId)).length).toBe(tabCount + 1);
+    const { activeTabId } = await this.cardState(cardId);
+    await this.chooseCardType(cardId, cardTypeName);
+    return activeTabId;
   }
 
   /** 页签模型的状态；模型没建好时是 `undefined`。 */
@@ -512,21 +553,28 @@ export class WorkbenchPage {
     }, cardId);
   }
 
-  /** 在滚动画布的一格上点右键，从「新建卡片」里选一种，返回新卡的 id。 */
-  async createCardByRightClick(
-    cell: { col: number; row: number },
-    cardTypeName: string,
-  ): Promise<string> {
+  /** 在滚动画布的一格上点右键「新增卡片」，返回新的空白卡的 id。 */
+  async createBlankCardByRightClick(cell: { col: number; row: number }): Promise<string> {
     const before = new Set((await this.canvas()).cards.map((card) => card.id));
     const point = await this.cellCenter(cell);
     await this.page.mouse.click(point.x, point.y, { button: 'right' });
-    await this.menu.getByRole('menuitem', { name: cardTypeName, exact: true }).click();
+    await this.menu.getByRole('menuitem', { name: NEW_CARD, exact: true }).click();
     await expect.poll(async () => (await this.canvas()).cards.length).toBe(before.size + 1);
     const created = (await this.canvas()).cards.find((card) => !before.has(card.id));
     if (created === undefined) {
       throw new Error('没有新建出卡片');
     }
     return created.id;
+  }
+
+  /** 在滚动画布的一格上点右键「新增卡片」，再在空白卡的宫格里选一种，返回新卡的 id。 */
+  async createCardByRightClick(
+    cell: { col: number; row: number },
+    cardTypeName: string,
+  ): Promise<string> {
+    const cardId = await this.createBlankCardByRightClick(cell);
+    await this.chooseCardType(cardId, cardTypeName);
+    return cardId;
   }
 
   /**

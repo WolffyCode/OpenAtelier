@@ -31,13 +31,13 @@ describe('整个工作台', () => {
     await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
     const rail = page.getByRole('navigation').element();
     const railBox = rail.getBoundingClientRect();
-    const cardBox = page.getByRole('group').element().getBoundingClientRect();
+    const cardBox = page.getByRole('group', { name: '这张卡' }).element().getBoundingClientRect();
     expect(railBox.left).toBe(CARD_GAP);
     expect(railBox.top).toBe(CARD_GAP);
     expect(cardBox.left - railBox.right).toBe(CARD_GAP);
     expect(window.innerHeight - railBox.bottom).toBe(CARD_GAP);
     const railStyle = getComputedStyle(rail);
-    const cardInner = page.getByRole('group').element().firstElementChild;
+    const cardInner = page.getByRole('group', { name: '这张卡' }).element().firstElementChild;
     if (!(cardInner instanceof HTMLElement)) {
       throw new Error('卡片没有内层');
     }

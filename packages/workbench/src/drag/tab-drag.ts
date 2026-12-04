@@ -1,4 +1,5 @@
 import {
+  BLANK_CARD_SIZE,
   detachedTabRect,
   isOnGrid,
   rectsOfStatus,
@@ -156,7 +157,9 @@ export function useTabDrag(
   return useCallback(
     (event: PointerEvent<HTMLElement>, tab: TabState) => {
       const preferredSize =
-        runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? sizeOfCard(card);
+        tab.kind === 'blank'
+          ? BLANK_CARD_SIZE
+          : (runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? sizeOfCard(card));
       const context: TabDragContext = { card, tab, environment, preferredSize };
       const label = display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title);
       const effects = {

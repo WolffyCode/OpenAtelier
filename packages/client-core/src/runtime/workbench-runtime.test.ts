@@ -54,6 +54,7 @@ const noteCard = defineCardType({
   id: 'openatelier.test/note',
   title: '便签',
   icon: 'sticky-note',
+  color: 'yellow',
   defaultSize: { w: 6, h: 6 },
   component: 'openatelier.test/note',
 });
@@ -115,14 +116,36 @@ async function readyModel(runtime: WorkbenchRuntime, tabId: TabId): Promise<Mode
   });
 }
 
-async function createNote(context: Awaited<ReturnType<typeof setUp>>, col = 0) {
-  const created = await context.runtime.createCardFromType({
+type TestContext = Awaited<ReturnType<typeof setUp>>;
+
+// 跟用户一样走两步：先新增一张空白卡，再把空白页签换成便签
+async function createNoteTab(context: TestContext, col = 0) {
+  const created = await context.runtime.createBlankCard({
     canvasId: context.canvasId,
-    cardTypeId: noteCard.id,
     at: { col, row: 0 },
     viewCol: 0,
   });
+  await context.runtime.fillBlankTab({
+    canvasId: context.canvasId,
+    tabId: created.tabId,
+    cardTypeId: noteCard.id,
+  });
+  return created;
+}
+
+async function createNote(context: TestContext, col = 0) {
+  const created = await createNoteTab(context, col);
   return { ...created, model: await readyModel(context.runtime, created.tabId) };
+}
+
+async function addNoteTab(context: TestContext, cardId: CardId): Promise<TabId> {
+  const { tabId } = await context.runtime.addBlankTab({ canvasId: context.canvasId, cardId });
+  await context.runtime.fillBlankTab({
+    canvasId: context.canvasId,
+    tabId,
+    cardTypeId: noteCard.id,
+  });
+  return tabId;
 }
 
 describe('工作台运行时', () => {
@@ -134,25 +157,47 @@ describe('工作台运行时', () => {
     expect(canvasOf(runtime, canvasId).getState().cards).toEqual([]);
   });
 
-  test('用卡片类型新建卡片：页签的模型挂在画布模型下面建好', async () => {
+  test('新增空白卡：8 × 8，里面一个空白页签，不建模型；换成便签后它的模型挂在画布模型下面建好', async () => {
     const context = await setUp();
-    const { tabId, model } = await createNote(context);
-    const content = context.runtime.tabContent(tabId);
-    expect(content?.status).toBe('ready');
+    const { runtime, canvasId } = context;
+    const { cardId, tabId } = await runtime.createBlankCard({ canvasId, viewCol: 0 });
+    expect(canvasOf(runtime, canvasId).getState().cards).toEqual([
+      expect.objectContaining({
+        id: cardId,
+        rect: expect.objectContaining({ w: 8, h: 8 }),
+        tabs: [{ id: tabId, kind: 'blank' }],
+      }),
+    ]);
+    expect(runtime.tabContent(tabId)).toBeUndefined();
+    await runtime.fillBlankTab({ canvasId, tabId, cardTypeId: noteCard.id });
+    const model = await readyModel(runtime, tabId);
     expect(model.type).toBe('openatelier.test/note');
-    expect(model.context.fiber.parent.fiber.name).toBe(context.canvasId);
+    expect(model.context.fiber.parent.fiber.name).toBe(canvasId);
+    expect(canvasOf(runtime, canvasId).getState().cards[0]?.tabs).toEqual([
+      { id: tabId, kind: 'content', component: noteCard.component, params: {} },
+    ]);
   });
 
-  test('卡片类型没登记、它指向的组件没登记时，新建卡片报错', async () => {
+  test('在卡里加空白页签：切过去，不建模型', async () => {
     const context = await setUp();
+    const { runtime, canvasId } = context;
+    const { cardId } = await createNote(context);
+    const { tabId } = await runtime.addBlankTab({ canvasId, cardId });
+    const card = canvasOf(runtime, canvasId).getState().cards[0];
+    expect(card?.tabs.map((tab) => tab.kind)).toEqual(['content', 'blank']);
+    expect(card?.activeTabId).toBe(tabId);
+    expect(runtime.tabContent(tabId)).toBeUndefined();
+    expect(runtime.isTabActive(tabId)).toBe(false);
+  });
+
+  test('卡片类型没登记、它指向的组件没登记时，换不过去，页签还是空白页签', async () => {
+    const context = await setUp();
+    const { runtime, canvasId } = context;
+    const { tabId } = await runtime.createBlankCard({ canvasId, viewCol: 0 });
     await expect(
-      context.runtime.createCardFromType({
-        canvasId: context.canvasId,
-        cardTypeId: 'openatelier.test/none',
-        viewCol: 0,
-      }),
+      runtime.fillBlankTab({ canvasId, tabId, cardTypeId: 'openatelier.test/none' }),
     ).rejects.toThrow('卡片类型 openatelier.test/none 没登记');
-    context.runtime.cardTypes.register(
+    runtime.cardTypes.register(
       defineCardType({
         ...noteCard,
         id: 'openatelier.test/orphan',
@@ -160,12 +205,21 @@ describe('工作台运行时', () => {
       }),
     );
     await expect(
-      context.runtime.createCardFromType({
-        canvasId: context.canvasId,
-        cardTypeId: 'openatelier.test/orphan',
-        viewCol: 0,
-      }),
+      runtime.fillBlankTab({ canvasId, tabId, cardTypeId: 'openatelier.test/orphan' }),
     ).rejects.toThrow('指向的组件 openatelier.test/orphan 没登记');
+    expect(canvasOf(runtime, canvasId).getState().cards[0]?.tabs).toEqual([
+      { id: tabId, kind: 'blank' },
+    ]);
+  });
+
+  test('已经不是空白页签的，再换就报错，原来的模型不动', async () => {
+    const context = await setUp();
+    const { runtime, canvasId } = context;
+    const { tabId, model } = await createNote(context);
+    await expect(
+      runtime.fillBlankTab({ canvasId, tabId, cardTypeId: noteCard.id }),
+    ).rejects.toThrow(`页签 ${tabId} 不是空白页签`);
+    expect(await readyModel(runtime, tabId)).toBe(model);
   });
 
   test('技术验证：页签换卡、拖出成新卡后，模型还是同一个实例，状态都在', async () => {
@@ -194,11 +248,7 @@ describe('工作台运行时', () => {
     const context = await setUp();
     const { cardId, tabId } = await createNote(context);
     const canvas = canvasOf(context.runtime, context.canvasId);
-    const { tabId: secondTabId } = await context.runtime.addTabFromType({
-      canvasId: context.canvasId,
-      cardId,
-      cardTypeId: noteCard.id,
-    });
+    const secondTabId = await addNoteTab(context, cardId);
     await readyModel(context.runtime, secondTabId);
     await canvas.dispatch('closeTab', { tabId, viewCol: 0 });
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
@@ -243,11 +293,7 @@ describe('工作台运行时', () => {
     const context = await setUp();
     const { cardId, tabId } = await createNote(context);
     context.runtime.setVisibleCards(context.canvasId, [cardId]);
-    const { tabId: secondTabId } = await context.runtime.addTabFromType({
-      canvasId: context.canvasId,
-      cardId,
-      cardTypeId: noteCard.id,
-    });
+    const secondTabId = await addNoteTab(context, cardId);
     await readyModel(context.runtime, secondTabId);
     expect(context.runtime.isTabActive(tabId)).toBe(false);
     expect(context.runtime.isTabActive(secondTabId)).toBe(true);
@@ -284,11 +330,7 @@ describe('工作台运行时', () => {
   test('模型建失败：页签显示出错、记日志；重试成功后能用', async () => {
     let shouldFail = true;
     const context = await setUp({ shouldFail: () => shouldFail });
-    const { tabId } = await context.runtime.createCardFromType({
-      canvasId: context.canvasId,
-      cardTypeId: noteCard.id,
-      viewCol: 0,
-    });
+    const { tabId } = await createNoteTab(context);
     await vi.waitFor(() => expect(context.runtime.tabContent(tabId)?.status).toBe('failed'));
     const errors = context.root.logger.buffer.filter((message) => message.type === 'error');
     expect(errors.map((message) => String(message.args[0]))).toContain(

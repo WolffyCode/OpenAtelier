@@ -31,14 +31,17 @@ export {
 export type { SetCardStatusInput, TabDestination, ViewColumn } from './models/canvas-commands.ts';
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
+  BLANK_CARD_SIZE,
   cardsBesides,
   isOnGrid,
   rectsOfStatus,
   scrollViewOf,
+  type BlankTabState,
   type CanvasState,
   type CardPlacement,
   type CardState,
   type CardStatus,
+  type ContentTabState,
   type FloatBox,
   type TabState,
 } from './models/canvas-state.ts';
@@ -57,6 +60,7 @@ export {
   createClientRoot,
   startWorkbench,
   WorkbenchRuntime,
-  type CreateCardFromTypeInput,
+  type CreateBlankCardInput,
+  type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';

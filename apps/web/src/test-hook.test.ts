@@ -39,6 +39,7 @@ async function setUp() {
       id: TALLY,
       title: '累加器',
       icon: 'calculator',
+      color: 'blue',
       defaultSize: { w: 5, h: 5 },
       component: TALLY,
     }),

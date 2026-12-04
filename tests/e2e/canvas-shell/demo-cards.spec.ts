@@ -8,9 +8,8 @@ test.describe('示例卡片：便签和计数器', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     expect(await page.evaluate(() => globalThis.openatelierTest !== undefined)).toBe(true);
-    const point = await workbench.cellCenter({ col: 5, row: 5 });
-    await page.mouse.click(point.x, point.y, { button: 'right' });
-    await expect(page.getByRole('menu', { name: '新建卡片' }).getByRole('menuitem')).toHaveText([
+    const cardId = await workbench.createBlankCardByRightClick({ col: 5, row: 5 });
+    await expect(workbench.cardTypeGrid(cardId).getByRole('button')).toHaveText([
       '建不起来的卡',
       '计数器',
       '出错卡',
@@ -251,8 +250,7 @@ test.describe('示例卡片：错误隔离', () => {
     const card = workbench.card(faulty.cardId);
     await card.getByRole('button', { name: '暂停和恢复出错' }).click();
     // 加一个页签：出错卡不再是当前页签，暂停时出错
-    await workbench.cardButton(faulty.cardId, '加一个页签').click();
-    await page.getByRole('menu').getByRole('menuitem', { name: '计数器' }).click();
+    await workbench.addTabByButton(faulty.cardId, '计数器');
     await expect
       .poll(() => workbench.errors())
       .toContainEqual(expect.stringContaining(`模型 ${faulty.tabId} 的 deactivate() 出错了`));

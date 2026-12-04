@@ -1,6 +1,6 @@
 import '@openatelier/ui/theme.css';
 import { createClientRoot, startWorkbench, type GridRect } from '@openatelier/client-core';
-import { defineCardType, type CardId } from '@openatelier/sdk';
+import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { pressAndDrag } from '../pointer-testing.ts';
@@ -20,9 +20,8 @@ import styles from './canvas.module.css';
 
 const SMALL_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
 const EMPTY_HINT = '画布上还没有卡片：在空白处点右键新建';
-const newCardMenu = page.getByRole('menu', { name: '新建卡片' });
-const toast = page.getByRole('status');
-const cards = page.getByRole('group');
+const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
+const cards = page.getByRole('group', { name: '这张卡' });
 const minimap = page.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
 
 function scrollContent(): Element {
@@ -82,34 +81,43 @@ function areaBox(): DOMRect {
   return page.getByRole('region', { name: '画布' }).element().getBoundingClientRect();
 }
 
-describe('右键画布空白处新建卡片', () => {
-  test('菜单列出已登记的卡片类型；选一种后新卡盖住右键点的那一格', async () => {
+describe('右键画布空白处新增卡片', () => {
+  test('菜单里只有「新增卡片」一项；点了在右键点的那一格新建一张 8 × 8 的空白卡', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, SMALL_CARD);
     await rightClickCell(20, 10);
     await expect.element(newCardMenu).toBeInTheDocument();
-    await userEvent.click(page.getByRole('menuitem', { name: '便签' }));
+    expect(
+      newCardMenu
+        .getByRole('menuitem')
+        .elements()
+        .map((item) => item.textContent),
+    ).toEqual(['新增卡片']);
+    await userEvent.click(page.getByRole('menuitem', { name: '新增卡片' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(2);
     const created = activeCanvasOf(runtime).getState().cards[1];
     if (created?.status !== 'normal') {
       throw new Error('新建的卡该是普通卡');
     }
+    expect(created.tabs).toEqual([{ id: created.activeTabId, kind: 'blank' }]);
     const { rect } = created;
-    expect(rect).toMatchObject({ w: 6, h: 6 });
+    expect(rect).toMatchObject({ w: 8, h: 8 });
     const isCoveringColumn = rect.col <= 20 && rect.col + rect.w > 20;
     const isCoveringRow = rect.row <= 10 && rect.row + rect.h > 10;
     expect(isCoveringColumn && isCoveringRow).toBe(true);
-    await expect.poll(() => cards.elements()).toHaveLength(2);
+    await expect
+      .element(cardLocator(created.id).getByRole('group', { name: '选一种卡片' }))
+      .toBeInTheDocument();
   });
 
-  test('画布上第一张卡也按卡片类型想要的大小摆，照样能拖、有缩放把手', async () => {
+  test('画布上第一张卡也是 8 × 8 的空白卡，照样能拖、有缩放把手', async () => {
     const { runtime } = await renderWorkbench();
     await rightClickCell(3, 3);
-    await userEvent.click(page.getByRole('menuitem', { name: '便签' }));
+    await userEvent.click(page.getByRole('menuitem', { name: '新增卡片' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
     expect(activeCanvasOf(runtime).getState().cards[0]).toMatchObject({
       status: 'normal',
-      rect: { w: 6, h: 6 },
+      rect: { w: 8, h: 8 },
     });
     const card = cards.element();
     expect(card.getAttribute('data-movable')).toBe('true');
@@ -117,35 +125,19 @@ describe('右键画布空白处新建卡片', () => {
     expect(page.getByText(EMPTY_HINT).elements()).toHaveLength(0);
   });
 
-  test('一种卡片类型都没登记时，菜单里写着「还没有可用的卡片」，点不了', async () => {
+  test('一种卡片类型都没登记时照样能新增，空白卡里写着「还没有可用的卡片」', async () => {
     const runtime = await startWorkbench({
       root: createClientRoot(),
       firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
     });
     await renderWorkbench({ runtime });
     await rightClickCell(3, 3);
-    await expect.element(page.getByRole('menuitem', { name: '还没有可用的卡片' })).toBeDisabled();
-    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(0);
+    await userEvent.click(page.getByRole('menuitem', { name: '新增卡片' }));
+    await expect.element(cards.getByText('还没有可用的卡片')).toBeInTheDocument();
+    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(1);
   });
 
-  test('卡片类型指向的组件没登记时，新建失败并在底部提示原因', async () => {
-    const { runtime } = await renderWorkbench();
-    runtime.cardTypes.register(
-      defineCardType({
-        id: 'openatelier.test/orphan',
-        title: '没有组件',
-        icon: 'square',
-        defaultSize: { w: 6, h: 6 },
-        component: 'openatelier.test/nobody',
-      }),
-    );
-    await rightClickCell(3, 3);
-    await userEvent.click(page.getByRole('menuitem', { name: '没有组件' }));
-    await expect.element(toast).toMatchTextContent(/^操作没成功：.*openatelier\.test\/nobody/);
-    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(0);
-  });
-
-  test('在卡片上点右键不弹「新建卡片」', async () => {
+  test('在卡片上点右键不弹「新增卡片」', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, SMALL_CARD);
     await userEvent.click(cardLocator(cardId).getByRole('textbox'), { button: 'right' });

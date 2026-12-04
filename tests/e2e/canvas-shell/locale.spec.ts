@@ -14,7 +14,7 @@ test.describe('文案和外观', () => {
     await expect(page.getByRole('region', { name: '画布' })).toBeVisible();
     await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
     const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
-    for (const name of ['加一个页签', '固定', '悬浮', '放大', '关闭这张卡']) {
+    for (const name of ['新增页签', '固定', '悬浮', '放大', '关闭这张卡']) {
       await expect(workbench.cardButton(cardId, name)).toBeVisible();
     }
     await expect(
@@ -49,21 +49,25 @@ test.describe('英文环境', () => {
 
     const point = await workbench.cellCenter({ col: 3, row: 3 });
     await page.mouse.click(point.x, point.y, { button: 'right' });
-    const menu = page.getByRole('menu', { name: 'New card' });
-    await expect(menu.getByRole('menuitem')).toHaveText([
-      'Card that fails to load',
-      'Counter',
-      'Faulty card',
-      'Note',
-    ]);
-    await menu.getByRole('menuitem', { name: 'Note' }).click();
+    const menu = page.getByRole('menu', { name: 'Add card' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Add card']);
+    await menu.getByRole('menuitem', { name: 'Add card' }).click();
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(1);
     const [note] = (await workbench.canvas()).cards;
     if (note === undefined) {
       throw new Error('没有新建出卡片');
     }
     const card = workbench.card(note.id);
-    for (const name of ['Add a tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
+    await expect(workbench.header(note.id)).toContainText('New tab');
+    const grid = card.getByRole('group', { name: 'Choose a card' });
+    await expect(grid.getByRole('button')).toHaveText([
+      'Card that fails to load',
+      'Counter',
+      'Faulty card',
+      'Note',
+    ]);
+    await grid.getByRole('button', { name: 'Note', exact: true }).click();
+    for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
       await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await card.getByRole('textbox', { name: 'Note' }).fill('draft');
@@ -73,11 +77,12 @@ test.describe('英文环境', () => {
     await expect(workbench.header(note.id)).toContainText('Maximized · Esc to restore');
     await card.getByRole('button', { name: 'Restore', exact: true }).click();
 
-    await card.getByRole('button', { name: 'Add a tab', exact: true }).click();
-    await expect(page.getByRole('menu', { name: 'Add a tab' })).toContainText(
-      'Add a tab to “Note”',
+    await card.getByRole('button', { name: 'Add tab', exact: true }).click();
+    await expect(card.getByRole('tab', { name: 'New tab' })).toHaveAttribute(
+      'aria-selected',
+      'true',
     );
-    await page.getByRole('menu').getByRole('menuitem', { name: 'Counter' }).click();
+    await grid.getByRole('button', { name: 'Counter', exact: true }).click();
     await expect(card.getByRole('button', { name: 'Increment' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Close tab “Note”' })).toBeAttached();
 

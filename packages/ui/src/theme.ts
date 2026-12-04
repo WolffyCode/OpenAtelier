@@ -1,3 +1,5 @@
+import type { CardColor } from '@openatelier/sdk';
+
 /** 主题 token：视图拿它给自己的元素配色、定字号和间距；值都是 CSS 变量，换主题时不用重画。 */
 export interface ThemeTokens {
   readonly color: {
@@ -39,3 +41,8 @@ export const darkTheme: ThemeTokens = {
   space: 'var(--oa-space)',
   radius: 'var(--oa-radius)',
 };
+
+/** 卡片类型的颜色对应的主题 token；色值在 `theme.css` 里，换主题时只改那里。 */
+export function cardColorValue(color: CardColor): string {
+  return `var(--oa-card-${color})`;
+}

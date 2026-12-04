@@ -79,7 +79,7 @@ test.describe('图标栏是一张卡的样子', () => {
     const rail = page.getByRole('navigation', { name: '画布列表' });
     await expect(rail.locator('[data-card-header]')).toHaveCount(0);
     await expect(rail.locator('[data-edge]')).toHaveCount(0);
-    for (const name of ['加一个页签', '固定', '悬浮', '放大', '关闭这张卡']) {
+    for (const name of ['新增页签', '固定', '悬浮', '放大', '关闭这张卡']) {
       await expect(rail.getByRole('button', { name, exact: true })).toHaveCount(0);
     }
     const before = await workbench.boxOf(rail);

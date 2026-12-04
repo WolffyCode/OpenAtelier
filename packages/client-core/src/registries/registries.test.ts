@@ -18,7 +18,14 @@ const note = defineComponent({
   tab: { title: () => '便签', icon: () => 'sticky-note', isDirty: () => false },
 });
 function cardType(id: string, component = 'openatelier.test/note') {
-  return defineCardType({ id, title: id, icon: 'square', defaultSize: { w: 6, h: 6 }, component });
+  return defineCardType({
+    id,
+    title: id,
+    icon: 'square',
+    color: 'teal',
+    defaultSize: { w: 6, h: 6 },
+    component,
+  });
 }
 
 function setUp() {

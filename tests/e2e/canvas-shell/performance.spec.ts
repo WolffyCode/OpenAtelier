@@ -40,7 +40,7 @@ async function setUpTwentyCards(workbench: WorkbenchPage): Promise<string[]> {
     for (let tab = 1; tab < TABS_PER_CARD; tab += 1) {
       await workbench.dispatchCanvas('addTab', {
         cardId,
-        tab: { component: 'openatelier.demo/counter', params: {} },
+        tab: { kind: 'content', component: 'openatelier.demo/counter', params: {} },
       });
     }
   }
