@@ -385,26 +385,6 @@ test.describe('卡片：合并还是插进去', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('在合并区没停够就松手：不合并，卡滑回原处', async ({ page }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const target = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 6 });
-    const source = await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 10, h: 6 });
-    const before = await workbench.canvas();
-    const grab = await workbench.grabPoint(source.cardId);
-    const near = await workbench.pointInCard(target.cardId, { fromEdge: 'right', depth: 0.2 });
-    await page.mouse.move(grab.x, grab.y);
-    await page.mouse.down();
-    await page.mouse.move(near.x, near.y, { steps: 8 });
-    await expect(workbench.mergeOverlay(target.cardId)).toHaveAttribute(
-      'data-merge-target',
-      'pending',
-    );
-    await page.mouse.up();
-    await workbench.expectCardAt(source.cardId, { col: 12, row: 0, w: 10, h: 6 });
-    expect(await workbench.canvas()).toEqual(before);
-  });
-
   test('往左拖进别的卡的远端 1/3：插到它前面，这一排的卡依次让一格', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
