@@ -11,6 +11,9 @@ import { createWebLock } from './web-lock.ts';
 
 // WebKit 没有 requestIdleCallback：退回到过一会儿再做
 const IDLE_FALLBACK_MS = 1000;
+// 浏览器也可能一直不给空闲期（实测无头 Chromium 点过按钮后、下一帧画出来之前就不给），
+// 所以带上 timeout：到点了不管忙不忙都要跑，启动清扫不能无限推迟
+const IDLE_TIMEOUT_MS = 2000;
 
 // Scheduler 的浏览器实现：动画帧、计时器、空闲回调
 const browserScheduler: Scheduler = {
@@ -24,7 +27,7 @@ const browserScheduler: Scheduler = {
   },
   whenIdle: (callback) => {
     if (typeof requestIdleCallback === 'function') {
-      const handle = requestIdleCallback(() => callback());
+      const handle = requestIdleCallback(() => callback(), { timeout: IDLE_TIMEOUT_MS });
       return () => cancelIdleCallback(handle);
     }
     const timer = setTimeout(callback, IDLE_FALLBACK_MS);
