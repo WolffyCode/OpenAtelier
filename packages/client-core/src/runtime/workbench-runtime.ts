@@ -4,7 +4,7 @@ import { createCanvasId } from '../ids.ts';
 import type { GridCell } from '../layout/grid.ts';
 import { canvasListModel } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
-import type { TabState } from '../models/canvas-state.ts';
+import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
 import {
   createModelInstance,
   type ModelInstance,
@@ -24,16 +24,30 @@ export interface WorkbenchOptions {
   readonly firstCanvas: { readonly name: string; readonly icon: string };
 }
 
-/** 用一种卡片类型新建卡片的参数。 */
-export interface CreateCardFromTypeInput {
+/** 新建空白卡片的参数。 */
+export interface CreateBlankCardInput {
   readonly canvasId: CanvasId;
-  readonly cardTypeId: string;
-  /** 右键点的那一格（滚动画布坐标）。 */
+  /** 右键点的那一格（滚动画布坐标）；没有就在当前这一屏里找空位。 */
   readonly at?: GridCell | undefined;
   readonly viewCol: number;
 }
 
+/** 把空白页签换成某种卡片的参数。 */
+export interface FillBlankTabInput {
+  readonly canvasId: CanvasId;
+  readonly tabId: TabId;
+  readonly cardTypeId: string;
+}
+
 const EMPTY_CANVAS = { scrollCol: 0, cards: [] };
+
+const BLANK_TAB = { kind: 'blank' } as const;
+
+// 只有内容页签有模型；空白页签没有，运行时不为它记任何东西
+function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
+  const tabs = entry.model?.getState().cards.flatMap((card) => card.tabs) ?? [];
+  return tabs.filter((tab: TabState): tab is ContentTabState => tab.kind === 'content');
+}
 
 /**
  * 工作台运行时：图标栏模型、按需打开的画布模型、每个页签的模型，以及组件和卡片类型的登记表。
@@ -138,45 +152,43 @@ export class WorkbenchRuntime {
     this.changes.notify();
   }
 
-  /**
-   * 用一种卡片类型新建一张卡。
-   * @throws（Promise 失败）卡片类型或它指向的组件没登记、画布没打开时
-   */
-  async createCardFromType(
-    input: CreateCardFromTypeInput,
-  ): Promise<{ cardId: CardId; tabId: TabId }> {
-    const { cardType, canvas } = this.requireCardType(input.canvasId, input.cardTypeId);
-    return canvas.dispatch('createCard', {
-      tab: { component: cardType.component, params: {} },
-      size: cardType.defaultSize,
+  /** 新建一张空白卡片：里面一个空白页签，大小是 {@link BLANK_CARD_SIZE}。 @throws（Promise 失败）画布没打开时 */
+  async createBlankCard(input: CreateBlankCardInput): Promise<{ cardId: CardId; tabId: TabId }> {
+    return this.requireCanvas(input.canvasId).dispatch('createCard', {
+      tab: BLANK_TAB,
+      size: BLANK_CARD_SIZE,
       at: input.at,
       viewCol: input.viewCol,
     });
   }
 
-  /**
-   * 用一种卡片类型在卡里加一个页签。
-   * @throws（Promise 失败）卡片类型或它指向的组件没登记、画布没打开时
-   */
-  async addTabFromType(input: {
+  /** 在卡里加一个空白页签并切过去。 @throws（Promise 失败）画布没打开、没有这张卡时 */
+  async addBlankTab(input: {
     readonly canvasId: CanvasId;
     readonly cardId: CardId;
-    readonly cardTypeId: string;
   }): Promise<{ tabId: TabId }> {
-    const { cardType, canvas } = this.requireCardType(input.canvasId, input.cardTypeId);
-    return canvas.dispatch('addTab', {
+    return this.requireCanvas(input.canvasId).dispatch('addTab', {
       cardId: input.cardId,
-      tab: { component: cardType.component, params: {} },
+      tab: BLANK_TAB,
+    });
+  }
+
+  /**
+   * 把一个空白页签换成某种卡片：页签 id 和位置不变，再按卡片类型指向的组件建它的模型。
+   * @throws（Promise 失败）卡片类型或它指向的组件没登记、画布没打开、这个页签不是空白页签时
+   */
+  async fillBlankTab(input: FillBlankTabInput): Promise<void> {
+    const { cardType, canvas } = this.requireCardType(input.canvasId, input.cardTypeId);
+    await canvas.dispatch('fillBlankTab', {
+      tabId: input.tabId,
+      tab: { kind: 'content', component: cardType.component, params: {} },
     });
   }
 
   /** 页签的模型建失败了，再建一次。 */
   retryTab(tabId: TabId): void {
     for (const entry of this.entries.values()) {
-      const tab = entry.model
-        ?.getState()
-        .cards.flatMap((card) => card.tabs)
-        .find((each) => each.id === tabId);
+      const tab = contentTabsOn(entry).find((each) => each.id === tabId);
       if (tab !== undefined) {
         this.startTab(entry, tab);
       }
@@ -193,6 +205,14 @@ export class WorkbenchRuntime {
     await this.context.fiber.dispose();
   }
 
+  private requireCanvas(canvasId: CanvasId): ModelInstanceOf<typeof canvasModel> {
+    const canvas = this.canvas(canvasId);
+    if (canvas === undefined) {
+      throw new Error(`画布 ${canvasId} 还没打开`);
+    }
+    return canvas;
+  }
+
   private requireCardType(canvasId: CanvasId, cardTypeId: string) {
     const cardType = this.cardTypes.get(cardTypeId);
     if (cardType === undefined) {
@@ -201,11 +221,7 @@ export class WorkbenchRuntime {
     if (this.components.get(cardType.component) === undefined) {
       throw new Error(`卡片类型 ${cardTypeId} 指向的组件 ${cardType.component} 没登记`);
     }
-    const canvas = this.canvas(canvasId);
-    if (canvas === undefined) {
-      throw new Error(`画布 ${canvasId} 还没打开`);
-    }
-    return { cardType, canvas };
+    return { cardType, canvas: this.requireCanvas(canvasId) };
   }
 
   private listen(): void {
@@ -252,10 +268,7 @@ export class WorkbenchRuntime {
   }
 
   private restartTab(entry: CanvasEntry, tabId: TabId): void {
-    const tab = entry.model
-      ?.getState()
-      .cards.flatMap((card) => card.tabs)
-      .find((each) => each.id === tabId);
+    const tab = contentTabsOn(entry).find((each) => each.id === tabId);
     this.removeTab(entry, tabId);
     if (tab !== undefined) {
       this.startTab(entry, tab);
@@ -263,7 +276,7 @@ export class WorkbenchRuntime {
   }
 
   private reconcileTabs(entry: CanvasEntry): void {
-    const tabs = entry.model?.getState().cards.flatMap((card) => card.tabs) ?? [];
+    const tabs = contentTabsOn(entry);
     const presentIds = new Set(tabs.map((tab) => tab.id));
     for (const tabId of entry.tabs.keys()) {
       if (!presentIds.has(tabId)) {
@@ -278,7 +291,7 @@ export class WorkbenchRuntime {
     this.updateActivation(entry);
   }
 
-  private startTab(entry: CanvasEntry, tab: TabState): void {
+  private startTab(entry: CanvasEntry, tab: ContentTabState): void {
     const component = this.components.get(tab.component);
     const parent = entry.model?.context;
     if (component === undefined || parent === undefined) {

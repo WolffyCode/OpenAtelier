@@ -1,5 +1,5 @@
 import type { CardState, CardStatus, TabState, WorkbenchRuntime } from '@openatelier/client-core';
-import { formatMessage, type DisplayText } from '@openatelier/sdk';
+import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { boxOfCard, screenRectOfCard } from '../canvas/card-layers.ts';
@@ -19,6 +19,10 @@ export interface CardActions {
   readonly setCardStatus: (card: CardState, status: CardStatus) => void;
   readonly toggleMaximize: (card: CardState) => void;
   readonly activateTab: (tab: TabState) => void;
+  /** 在卡里加一个空白页签并切过去（标题栏的「+」和「新增页签」）。 */
+  readonly addBlankTab: (card: CardState) => void;
+  /** 空白页签里点了宫格的一格：把它原地换成这种卡片。 */
+  readonly fillBlankTab: (tabId: TabId, cardTypeId: string) => void;
   /** 跑一条命令，失败时提示「操作没成功」。 */
   readonly run: (command: Promise<unknown>) => void;
 }
@@ -57,8 +61,8 @@ function closeAfterConfirming(
 }
 
 function createCardActions(dependencies: ActionDependencies): CardActions {
-  const { environment } = dependencies;
-  const { canvas } = environment;
+  const { environment, runtime } = dependencies;
+  const { canvas, canvasId } = environment;
   const run = (command: Promise<unknown>): void => {
     command.catch(dependencies.reportFailure);
   };
@@ -75,6 +79,8 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
         run(canvas.dispatch('closeCard', { cardId: card.id, viewCol: viewCol() })),
       ),
     activateTab: (tab) => run(canvas.dispatch('activateTab', { tabId: tab.id })),
+    addBlankTab: (card) => run(runtime.addBlankTab({ canvasId, cardId: card.id })),
+    fillBlankTab: (tabId, cardTypeId) => run(runtime.fillBlankTab({ canvasId, tabId, cardTypeId })),
     toggleMaximize: (card) => {
       const isMaximized = canvas.getState().maximizedCardId === card.id;
       run(canvas.dispatch('maximizeCard', { cardId: isMaximized ? null : card.id }));

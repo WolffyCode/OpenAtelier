@@ -1,17 +1,15 @@
 import type { GridCell } from '@openatelier/client-core';
-import type { CardTypeDefinition, DisplayText } from '@openatelier/sdk';
-import { useDisplayText, useText } from '@openatelier/ui';
+import { useText } from '@openatelier/ui';
 import { useCallback, type MouseEvent } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useCardTypes } from '../runtime-hooks.ts';
-import { useUi, type MenuEntry } from '../ui-store.ts';
+import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { isInsideCard } from '../drag/card-element.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { cellAtPoint } from './grid-geometry.ts';
 
-// 新卡先盖住右键点的那一格；画布还没挂好时不给格子，让它在当前这一屏里找空位
+// 新卡的左上角落在右键点的那一格；画布还没挂好时不给格子，让它在当前这一屏里找空位
 function cellUnderPointer(
   event: MouseEvent<HTMLElement>,
   environment: CanvasEnvironment,
@@ -28,27 +26,14 @@ function cellUnderPointer(
   );
 }
 
-function cardTypeEntries(
-  cardTypes: readonly CardTypeDefinition[],
-  display: (text: DisplayText) => string,
-  create: (cardTypeId: string) => void,
-): MenuEntry[] {
-  return cardTypes.map((cardType) => ({
-    kind: 'item',
-    id: cardType.id,
-    label: display(cardType.title),
-    icon: cardType.icon,
-    onSelect: () => create(cardType.id),
-  }));
-}
+const ICON_PLUS = 'plus';
+const NEW_CARD_ENTRY_ID = 'new-card';
 
-/** 右键画布空白处：弹出「新建卡片」，列出已登记的卡片类型；一种都没有时说明没有可用的卡片。 */
+/** 右键画布空白处：菜单里只有「新增卡片」，点了在右键点的地方新建一张空白卡片。 */
 export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
   const { runtime } = useWorkbench();
   const environment = useCanvasEnvironment();
-  const cardTypes = useCardTypes();
   const text = useText(messages);
-  const display = useDisplayText();
   const openMenu = useUi((state) => state.openMenu);
   const reportFailure = useReportFailure();
   return useCallback(
@@ -58,29 +43,26 @@ export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
       }
       event.preventDefault();
       const at = cellUnderPointer(event, environment);
-      const create = (cardTypeId: string): void => {
+      const createBlankCard = (): void => {
         const viewCol = environment.currentViewCol();
         runtime
-          .createCardFromType({ canvasId: environment.canvasId, cardTypeId, at, viewCol })
+          .createBlankCard({ canvasId: environment.canvasId, at, viewCol })
           .catch(reportFailure);
-      };
-      const items = cardTypeEntries(cardTypes, display, create);
-      const empty: MenuEntry = {
-        kind: 'item',
-        id: 'none',
-        label: text.noCardTypes,
-        isDisabled: true,
-        onSelect: () => undefined,
       };
       openMenu({
         anchor: { x: event.clientX, y: event.clientY },
-        label: text.newCardHeading,
+        label: text.newCard,
         entries: [
-          { kind: 'heading', label: text.newCardHeading },
-          ...(items.length === 0 ? [empty] : items),
+          {
+            kind: 'item',
+            id: NEW_CARD_ENTRY_ID,
+            label: text.newCard,
+            icon: ICON_PLUS,
+            onSelect: createBlankCard,
+          },
         ],
       });
     },
-    [runtime, environment, cardTypes, text, display, openMenu, reportFailure],
+    [runtime, environment, text, openMenu, reportFailure],
   );
 }

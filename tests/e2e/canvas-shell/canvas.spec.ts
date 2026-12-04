@@ -82,13 +82,13 @@ test.describe('画布：网格和滚动', () => {
     await workbench.scrollTo(40);
     await expect(floating).toHaveAttribute('data-visible', 'true');
     const track = await workbench.boxOf(minimap);
-    await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2, { steps: 4 });
+    await workbench.mouse.move(track.x + track.width / 2, track.y + track.height / 2, { steps: 4 });
     await page.waitForTimeout(1500);
     await expect(floating).toHaveAttribute('data-visible', 'true');
 
     const scrollWidth = await workbench.viewport.evaluate((element) => element.scrollWidth);
     const clientWidth = await workbench.viewport.evaluate((element) => element.clientWidth);
-    await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
+    await workbench.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
     const afterClick = await workbench.scrollLeft();
     expect(afterClick).toBeCloseTo(scrollWidth / 2 - clientWidth / 2, -1);
 
@@ -99,7 +99,7 @@ test.describe('画布：网格和滚动', () => {
     expect(await workbench.scrollLeft()).toBe(0);
     await expect(floating).toHaveAttribute('data-visible', 'true');
     // 鼠标离开，它就隐去
-    await page.mouse.move(track.x + track.width / 2, track.y - 200);
+    await workbench.mouse.move(track.x + track.width / 2, track.y - 200);
     await expect(floating).toHaveAttribute('data-visible', 'false');
   });
 
@@ -109,8 +109,8 @@ test.describe('画布：网格和滚动', () => {
     await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
     const blank = await workbench.cellCenter({ col: 15, row: 10 });
-    await page.mouse.move(blank.x, blank.y);
-    await page.mouse.wheel(0, 120);
+    await workbench.mouse.move(blank.x, blank.y);
+    await workbench.mouse.wheel(0, 120);
     await expect.poll(() => workbench.scrollLeft()).toBeGreaterThanOrEqual(100);
   });
 
@@ -123,14 +123,14 @@ test.describe('画布：网格和滚动', () => {
     await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
     const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
-    await textbox.fill(lines.join('\n'));
+    await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
     await textbox.evaluate((element) => {
       element.scrollTop = 0;
     });
     const textScrollTop = (): Promise<number> => textbox.evaluate((element) => element.scrollTop);
     const center = await workbench.centerOf(textbox);
-    await page.mouse.move(center.x, center.y);
-    await page.mouse.wheel(0, 100);
+    await workbench.mouse.move(center.x, center.y);
+    await workbench.mouse.wheel(0, 100);
     await expect.poll(textScrollTop).toBeGreaterThan(0);
     expect(await workbench.scrollLeft()).toBe(0);
 
@@ -138,7 +138,7 @@ test.describe('画布：网格和滚动', () => {
       element.scrollTop = element.scrollHeight;
     });
     const bottom = await textScrollTop();
-    await page.mouse.wheel(0, 100);
+    await workbench.mouse.wheel(0, 100);
     await expect.poll(() => workbench.scrollLeft()).toBeGreaterThan(0);
     expect(await textScrollTop()).toBe(bottom);
 
@@ -147,7 +147,7 @@ test.describe('画布：网格和滚动', () => {
     });
     const scrolledBefore = await workbench.scrollLeft();
     await page.keyboard.down('Shift');
-    await page.mouse.wheel(0, 100);
+    await workbench.mouse.wheel(0, 100);
     await page.keyboard.up('Shift');
     await expect.poll(() => workbench.scrollLeft()).toBeGreaterThan(scrolledBefore);
     expect(await textScrollTop()).toBe(0);
@@ -224,22 +224,22 @@ test.describe('画布：网格点', () => {
     const { colPx } = await workbench.cellSize();
 
     const grab = await workbench.grabPoint(card.cardId);
-    await page.mouse.move(grab.x, grab.y);
-    await page.mouse.down();
-    await page.mouse.move(grab.x + 2 * colPx, grab.y, { steps: 4 });
+    await workbench.mouse.move(grab.x, grab.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(grab.x + 2 * colPx, grab.y, { steps: 4 });
     await expect(dots).toHaveAttribute('data-visible', 'true');
     await expect(dots).toHaveCSS('opacity', '1');
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect(dots).toHaveAttribute('data-visible', 'false');
     await expect(dots).toHaveCSS('opacity', '0');
 
     const east = await workbench.centerOf(workbench.resizeHandle(card.cardId, 'e'));
-    await page.mouse.move(east.x, east.y);
-    await page.mouse.down();
-    await page.mouse.move(east.x + colPx, east.y, { steps: 4 });
+    await workbench.mouse.move(east.x, east.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(east.x + colPx, east.y, { steps: 4 });
     await expect(dots).toHaveAttribute('data-visible', 'true');
     await expect(dots).toHaveCSS('opacity', '1');
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect(dots).toHaveAttribute('data-visible', 'false');
     await expect(dots).toHaveCSS('opacity', '0');
   });

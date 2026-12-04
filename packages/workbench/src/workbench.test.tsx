@@ -49,13 +49,13 @@ describe('整个工作台', () => {
     await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
     const rail = page.getByRole('navigation').element();
     const railBox = rail.getBoundingClientRect();
-    const cardBox = page.getByRole('group').element().getBoundingClientRect();
+    const cardBox = page.getByRole('group', { name: '这张卡' }).element().getBoundingClientRect();
     expect(railBox.left).toBe(CARD_GAP);
     expect(railBox.top).toBe(CARD_GAP);
     expect(cardBox.left - railBox.right).toBe(CARD_GAP);
     expect(window.innerHeight - railBox.bottom).toBe(CARD_GAP);
     const railStyle = getComputedStyle(rail);
-    const cardInner = page.getByRole('group').element().firstElementChild;
+    const cardInner = page.getByRole('group', { name: '这张卡' }).element().firstElementChild;
     if (!(cardInner instanceof HTMLElement)) {
       throw new Error('卡片没有内层');
     }
@@ -86,7 +86,7 @@ describe('整个工作台', () => {
     expect(rail.querySelectorAll('[data-card-header]')).toHaveLength(0);
     expect(rail.querySelectorAll('[data-edge]')).toHaveLength(0);
     expect(rail.closest('[data-card-id]')).toBeNull();
-    for (const label of ['固定', '悬浮', '放大', '关闭这张卡', '加一个页签']) {
+    for (const label of ['固定', '悬浮', '放大', '关闭这张卡', '新增页签']) {
       expect(page.getByRole('navigation').getByRole('button', { name: label }).elements()).toEqual(
         [],
       );
@@ -107,13 +107,17 @@ describe('整个工作台', () => {
   test('图标栏的按钮 40 像素见方；画布图标和设置图标都是 20 像素、线宽 1.5；画布图标平时是 #ced0d6，当前画布是白的', async () => {
     const { runtime } = await renderWorkbench();
     await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
-    const idleCanvas = page.getByRole('button', { name: '画布 1' }).element();
-    const activeCanvas = page.getByRole('button', { name: '第二张' }).element();
+    const idleCanvas = page.getByRole('button', { name: '画布 1' });
+    const activeCanvas = page.getByRole('button', { name: '第二张' });
+    await expect.element(activeCanvas).toHaveAttribute('aria-current', 'true');
+    // 悬停的画布图标也是白的。前面跑过的测试可能把鼠标留在图标栏上，新画出来的按钮落在鼠标底下时，
+    // 浏览器要过一会儿才补算悬停，早量晚量结果不一样：先把鼠标挪到画布上，定下没有悬停，再等颜色
+    await userEvent.hover(page.getByRole('region', { name: '画布' }));
     const settings = page
       .getByRole('navigation')
       .element()
       .querySelector(`.${railStyles.settings ?? ''}`);
-    for (const holder of [idleCanvas, activeCanvas, settings]) {
+    for (const holder of [idleCanvas.element(), activeCanvas.element(), settings]) {
       expect(holder?.getBoundingClientRect().width).toBe(RAIL_BUTTON_PX);
       const icon = holder?.querySelector('svg');
       if (icon === null || icon === undefined) {
@@ -122,8 +126,8 @@ describe('整个工作台', () => {
       expect(icon.getBoundingClientRect().width).toBe(RAIL_ICON_PX);
       expect(getComputedStyle(icon).strokeWidth).toBe(RAIL_ICON_STROKE);
     }
-    expect(getComputedStyle(idleCanvas).color).toBe(IDLE_CANVAS_ICON_RGB);
-    expect(getComputedStyle(activeCanvas).color).toBe(ACTIVE_CANVAS_ICON_RGB);
+    await expect.element(idleCanvas).toHaveStyle({ color: IDLE_CANVAS_ICON_RGB });
+    await expect.element(activeCanvas).toHaveStyle({ color: ACTIVE_CANVAS_ICON_RGB });
   });
 
   test('画布多到图标栏放不下时只有画布列表滚动，设置不动', async () => {
@@ -131,6 +135,10 @@ describe('整个工作台', () => {
     for (let index = 0; index < MANY_CANVASES; index++) {
       await runtime.canvasList.dispatch('createCanvas', { name: `第 ${index} 张`, icon: 'code' });
     }
+    // 最后一张画出来了，列表的高度才是 31 张画布的高度
+    await expect
+      .element(page.getByRole('button', { name: `第 ${MANY_CANVASES - 1} 张` }))
+      .toBeInTheDocument();
     const rail = page.getByRole('navigation').element();
     const settings = rail.querySelector(`.${railStyles.settings ?? ''}`);
     const list = page.getByRole('button', { name: '画布 1' }).element().parentElement;

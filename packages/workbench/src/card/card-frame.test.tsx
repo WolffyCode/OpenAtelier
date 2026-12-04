@@ -1,11 +1,6 @@
 import '@openatelier/ui/theme.css';
-import {
-  createClientRoot,
-  startWorkbench,
-  type GridRect,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
-import { defineCardType, type CardId } from '@openatelier/sdk';
+import type { GridRect, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
@@ -21,18 +16,17 @@ import {
   cardElement,
   cardLocator,
   cardStateOf,
+  addTabOfType,
   placeCard,
   renderWorkbench,
   setCardStatus,
   TEST_GRID,
-  testNote,
 } from '../testing.tsx';
 import { CARD_GAP } from '../canvas/grid-geometry.ts';
 import styles from './card.module.css';
 
 const LEFT_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
 const RIGHT_CARD: GridRect = { col: 10, row: 0, w: 6, h: 6 };
-const toast = page.getByRole('status');
 const confirmDialog = page.getByRole('alertdialog');
 
 function headerOf(cardId: CardId): Element {
@@ -45,7 +39,14 @@ function headerOf(cardId: CardId): Element {
 
 function addTab(runtime: WorkbenchRuntime, cardId: CardId, cardTypeId: string) {
   const canvasId = activeCanvasIdOf(runtime);
-  return runtime.addTabFromType({ canvasId, cardId, cardTypeId });
+  return addTabOfType(runtime, { canvasId, cardId, cardTypeId });
+}
+
+function menuItemTexts(): (string | null)[] {
+  return page
+    .getByRole('menuitem')
+    .elements()
+    .map((item) => item.textContent);
 }
 
 /** 两张卡：左边一张便签，右边一张计数器。 */
@@ -62,26 +63,24 @@ async function renderTwoCards(): Promise<{
   return { runtime, note, counter };
 }
 
-describe('加页签的菜单', () => {
-  test('点标题栏的「+」：菜单标题写着当前页签，选一种卡片类型就在这张卡里加一个页签并切过去', async () => {
+describe('新增页签', () => {
+  test('点标题栏的「+」：不弹菜单，直接在这张卡最后加一个空白页签并切过去', async () => {
     const { runtime, note } = await renderTwoCards();
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '加一个页签' }));
-    const menu = page.getByRole('menu', { name: '加一个页签' });
-    await expect.element(menu).toMatchTextContent(/^加一个页签到「便签」/);
-    await userEvent.click(page.getByRole('menuitem', { name: '计数器' }));
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '新增页签' }));
     await expect.element(cardLocator(note).getByRole('tablist')).toBeInTheDocument();
+    expect(page.getByRole('menu').elements()).toHaveLength(0);
     const card = cardStateOf(runtime, note);
-    expect(card.tabs.map((tab) => tab.component)).toEqual([
-      testNote.component.id,
-      testCounter.component.id,
-    ]);
+    expect(card.tabs.map((tab) => tab.kind)).toEqual(['content', 'blank']);
     expect(card.activeTabId).toBe(card.tabs[1]?.id);
+    const blankTab = cardLocator(note).getByRole('tab').nth(1);
+    await expect.element(blankTab).toHaveAttribute('aria-selected', 'true');
+    await expect.element(blankTab).toHaveAttribute('title', '新页签');
     await expect
-      .element(cardLocator(note).getByRole('tab').nth(1))
-      .toHaveAttribute('aria-selected', 'true');
+      .element(cardLocator(note).getByRole('group', { name: '选一种卡片' }))
+      .toBeInTheDocument();
   });
 
-  test('右键标题栏打开同一个菜单，分隔线后面是当前页签的组件加的菜单项', async () => {
+  test('右键标题栏：菜单里是「新增页签」，后面是当前页签的组件加的菜单项', async () => {
     const { runtime, counter } = await renderTwoCards();
     const tabId = cardStateOf(runtime, counter).activeTabId;
     const content = runtime.tabContent(tabId);
@@ -90,44 +89,25 @@ describe('加页签的菜单', () => {
     }
     await content.model.dispatch('increment', {});
     await userEvent.click(headerOf(counter), { button: 'right' });
-    const menu = page.getByRole('menu', { name: '加一个页签' });
-    await expect.element(menu).toMatchTextContent(/^加一个页签到「计数 1」/);
-    expect(menu.element().querySelectorAll('[role="menuitem"]')).toHaveLength(6);
+    await expect.element(page.getByRole('menu', { name: '这张卡' })).toBeInTheDocument();
+    expect(menuItemTexts()).toEqual(['新增页签', '清零']);
     await userEvent.click(page.getByRole('menuitem', { name: '清零' }));
     await expect.element(cardLocator(counter).getByLabelText(COUNTER_LABEL)).toHaveTextContent('0');
-  });
-
-  test('一种卡片类型都没登记时，菜单里写着「还没有可用的卡片」', async () => {
-    const runtime = await startWorkbench({
-      root: createClientRoot(),
-      firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-    });
-    runtime.components.register(testNote.component);
-    await renderWorkbench({ runtime });
-    await activeCanvasOf(runtime).dispatch('createCard', {
-      tab: { component: testNote.component.id, params: {} },
-      size: { w: 6, h: 6 },
-      viewCol: 0,
-    });
-    await userEvent.click(page.getByRole('button', { name: '加一个页签' }));
-    await expect.element(page.getByRole('menuitem', { name: '还没有可用的卡片' })).toBeDisabled();
-  });
-
-  test('加页签失败时在底部提示原因，卡里的页签不变', async () => {
-    const { runtime, note } = await renderTwoCards();
-    runtime.cardTypes.register(
-      defineCardType({
-        id: 'openatelier.test/orphan',
-        title: '没有组件',
-        icon: 'square',
-        defaultSize: { w: 6, h: 6 },
-        component: 'openatelier.test/nobody',
-      }),
+    await userEvent.click(headerOf(counter), { button: 'right' });
+    await userEvent.click(page.getByRole('menuitem', { name: '新增页签' }));
+    await expect
+      .poll(() => cardStateOf(runtime, counter).tabs.map((tab) => tab.kind))
+      .toEqual(['content', 'blank']);
+    expect(cardStateOf(runtime, counter).activeTabId).toBe(
+      cardStateOf(runtime, counter).tabs[1]?.id,
     );
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '加一个页签' }));
-    await userEvent.click(page.getByRole('menuitem', { name: '没有组件' }));
-    await expect.element(toast).toMatchTextContent(/^操作没成功：/);
-    expect(cardStateOf(runtime, note).tabs).toHaveLength(1);
+  });
+
+  test('当前页签的组件没加菜单项时，右键菜单里只有「新增页签」', async () => {
+    const { note } = await renderTwoCards();
+    await userEvent.click(headerOf(note), { button: 'right' });
+    await expect.element(page.getByRole('menu', { name: '这张卡' })).toBeInTheDocument();
+    expect(menuItemTexts()).toEqual(['新增页签']);
   });
 });
 
@@ -236,7 +216,7 @@ describe('放大时的 Esc', () => {
     const { runtime, counter } = await renderTwoCards();
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '放大' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBe(counter);
-    await userEvent.click(cardLocator(counter).getByRole('button', { name: '加一个页签' }));
+    await userEvent.click(headerOf(counter), { button: 'right' });
     await expect.element(page.getByRole('menu')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => page.getByRole('menu').elements()).toHaveLength(0);
@@ -321,8 +301,7 @@ describe('固定和悬浮', () => {
       box: { left: 0.5, top: 0, width: 0.4, height: 0.4 },
     });
     await expect.poll(() => cardStateOf(runtime, counter).status).toBe('floating');
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '加一个页签' }));
-    await userEvent.click(page.getByRole('menuitem', { name: '计数器' }));
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '新增页签' }));
     await expect.poll(() => cardStateOf(runtime, note).tabs).toHaveLength(2);
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '关闭这张卡' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);

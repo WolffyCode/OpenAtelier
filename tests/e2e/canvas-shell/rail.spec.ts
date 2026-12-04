@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CARD_GAP, DEMO, WorkbenchPage } from './workbench-page.ts';
+import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -21,7 +21,7 @@ test.describe('图标栏和多张画布', () => {
     await expect(settings).toBeVisible();
     expect(await page.getByRole('button').count()).toBe(list.canvases.length + 1);
     const before = await page.content();
-    await settings.click({ force: true });
+    await settings.click({ ...WITHOUT_SCROLLING, force: true });
     expect(await page.content()).toBe(before);
     expect(await workbench.canvasList()).toEqual(list);
   });
@@ -32,14 +32,16 @@ test.describe('图标栏和多张画布', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const rail = page.getByRole('navigation', { name: '画布列表' });
-    await rail.getByRole('button', { name: '主页', exact: true }).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: /^删除画布/ }).click();
+    await rail
+      .getByRole('button', { name: '主页', exact: true })
+      .click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await page.getByRole('menuitem', { name: /^删除画布/ }).click(WITHOUT_SCROLLING);
     await expect.poll(() => workbench.canvasList()).toEqual({ canvases: [], activeCanvasId: null });
     await expect(rail.getByRole('button')).toHaveCount(1);
     await expect(rail.getByRole('button', { name: '新建画布', exact: true })).toBeVisible();
     const area = page.getByRole('region', { name: '画布' });
     await expect(area).toContainText('还没有画布');
-    await area.getByRole('button', { name: '新建画布', exact: true }).click();
+    await area.getByRole('button', { name: '新建画布', exact: true }).click(WITHOUT_SCROLLING);
     await expect
       .poll(async () => (await workbench.canvasList()).canvases.map((canvas) => canvas.name))
       .toEqual(['画布 1']);
@@ -98,7 +100,7 @@ test.describe('图标栏是一张卡的样子', () => {
     const rail = page.getByRole('navigation', { name: '画布列表' });
     await expect(rail.locator('[data-card-header]')).toHaveCount(0);
     await expect(rail.locator('[data-edge]')).toHaveCount(0);
-    for (const name of ['加一个页签', '固定', '悬浮', '放大', '关闭这张卡']) {
+    for (const name of ['新增页签', '固定', '悬浮', '放大', '关闭这张卡']) {
       await expect(rail.getByRole('button', { name, exact: true })).toHaveCount(0);
     }
     const before = await workbench.boxOf(rail);
@@ -113,10 +115,10 @@ test.describe('图标栏是一张卡的样子', () => {
   test('点「+」新建画布照常：填好名字回车，图标栏多一张画布并切过去', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await page.getByRole('button', { name: '新建画布', exact: true }).click();
+    await page.getByRole('button', { name: '新建画布', exact: true }).click(WITHOUT_SCROLLING);
     const editor = page.getByRole('dialog', { name: '新建画布' });
-    await editor.getByLabel('名字').fill('第二张');
-    await editor.getByLabel('名字').press('Enter');
+    await workbench.fillWithoutScrolling(editor.getByLabel('名字'), '第二张');
+    await page.keyboard.press('Enter');
     await expect(editor).toHaveCount(0);
     await expect
       .poll(async () => (await workbench.canvasList()).canvases.map((canvas) => canvas.name))

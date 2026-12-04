@@ -1,4 +1,5 @@
 import {
+  BLANK_CARD_SIZE,
   createCardId,
   isOnGrid,
   pushWithinLayer,
@@ -183,7 +184,9 @@ export function useTabDrag(
   return useCallback(
     (event: PointerEvent<HTMLElement>, tab: TabState) => {
       const preferredSize =
-        runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? sizeOfCard(card);
+        tab.kind === 'blank'
+          ? BLANK_CARD_SIZE
+          : (runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? sizeOfCard(card));
       const isLastTab = card.tabs.length === 1;
       const cards = environment.canvas
         .getState()
