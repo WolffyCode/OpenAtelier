@@ -7,7 +7,7 @@ import {
   type CanvasState,
   type CardState,
 } from '@openatelier/client-core';
-import type { CanvasId } from '@openatelier/sdk';
+import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
 import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
@@ -18,6 +18,7 @@ import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
 import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
+import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import {
   cardLayers,
@@ -39,6 +40,7 @@ import styles from './canvas.module.css';
 import { createDragStore, DragStoreContext } from './drag-store.ts';
 import { LayerTransitions } from './layer-transitions.ts';
 import { DragGhost, DropPreview } from './drop-preview.tsx';
+import { FocusedTab } from './focused-tab.tsx';
 import { GridDots } from './grid-dots.tsx';
 import {
   CARD_GAP,
@@ -129,6 +131,11 @@ function floatCardLayoutOf(card: FloatCard, layout: CanvasLayout): CardLayout {
   };
 }
 
+/** 普通卡那一层滚动画布的宽：左右各半个卡片间距，加上所有列。 */
+function scrollCanvasWidth(layout: CanvasLayout): number {
+  return GRID_PAD * HALF + layout.columns * layout.metrics.colPx;
+}
+
 /** 放大的卡在不在这一层：在的话整层抬到最上面，它才盖得住别的层。 */
 function hasMaximizedCard(cards: readonly CardState[], state: CanvasState): boolean {
   return state.maximizedCardId !== null && cards.some((card) => card.id === state.maximizedCardId);
@@ -171,10 +178,7 @@ function ScrollLayer(props: {
       onScroll={props.onScroll}
       onPointerDown={(event) => startPan(event, isMaximized)}
     >
-      <div
-        className={styles.canvas}
-        style={{ width: GRID_PAD * HALF + layout.columns * layout.metrics.colPx }}
-      >
+      <div className={styles.canvas} style={{ width: scrollCanvasWidth(layout) }}>
         <GridDots />
         {layout.layers.normal.map((card) => (
           <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
@@ -228,7 +232,7 @@ function CanvasArea(props: {
   const { layout } = props;
   const text = useText(messages);
   const openNewCardMenu = useNewCardMenu();
-  const { viewportRef, areaRef, canvasId } = useCanvasEnvironment();
+  const { areaRef, canvasId } = useCanvasEnvironment();
   const { runtime } = useWorkbench();
   // 读不出来的画布显示为空白，说一声原数据另外留了一份；空画布的提示就不用再说了
   const isUnreadable = runtime.isCanvasUnreadable(canvasId);
@@ -254,14 +258,42 @@ function CanvasArea(props: {
       {isEmpty && !isUnreadable ? (
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
-      <Minimap
-        cards={layout.layers.normal}
-        columns={layout.columns}
-        viewportRef={viewportRef}
-        centerX={layout.areaSize.width / HALF}
-      />
       <DragGhost />
     </div>
+  );
+}
+
+/** 状态栏：左边是选中的卡，右边依次是缩略图、这一屏是第几列到第几列、画布上一共几张卡（需求 0012）。 */
+function CanvasStatusBar(props: {
+  readonly className: string | undefined;
+  readonly layout: CanvasLayout;
+  readonly viewCol: number;
+}): ReactNode {
+  const { layout, viewCol } = props;
+  const text = useText(messages);
+  const { viewportRef } = useCanvasEnvironment();
+  const focusedCardId = useUi((state) => state.focusedCardId);
+  const columnRange = formatMessage(text.columnRange, {
+    first: viewCol + 1,
+    last: viewCol + VISIBLE_COLS,
+  });
+  return (
+    <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
+      <FocusedTab cards={layout.state.cards} focusedCardId={focusedCardId} />
+      <span className={styles.statusGap} />
+      <span className={styles.statusItems}>
+        <Minimap
+          cards={layout.layers.normal}
+          columns={layout.columns}
+          contentWidth={Math.max(scrollCanvasWidth(layout), layout.areaSize.width)}
+          viewWidth={layout.areaSize.width}
+          focusedCardId={focusedCardId}
+          viewportRef={viewportRef}
+        />
+        <span className={styles.columnRange}>{columnRange}</span>
+        <span>{formatMessage(text.cardCount, { n: layout.state.cards.length })}</span>
+      </span>
+    </footer>
   );
 }
 
@@ -281,11 +313,15 @@ function useViewportReport(
   }, [runtime, canvasId, cards, viewCol]);
 }
 
-/** 一张画布：16 行的网格向右无限延伸；卡片分普通、固定、悬浮三层，位置和页签都来自画布模型。 */
+/**
+ * 一张画布：16 行的网格向右无限延伸；卡片分普通、固定、悬浮三层，位置和页签都来自画布模型。
+ * 画布区和状态栏是外壳网格里的两格，各自带上外壳给的 class。
+ */
 export function CanvasView(props: {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
-  readonly className?: string | undefined;
+  readonly areaClassName?: string | undefined;
+  readonly statusClassName?: string | undefined;
 }): ReactNode {
   const { canvasId, canvas } = props;
   const { runtime } = useWorkbench();
@@ -334,7 +370,8 @@ export function CanvasView(props: {
     <CanvasEnvironmentContext value={environment}>
       <DragStoreContext value={dragStore}>
         <LinkStoreContext value={linkStore}>
-          <CanvasArea className={props.className} layout={layout} onScroll={handleScroll} />
+          <CanvasArea className={props.areaClassName} layout={layout} onScroll={handleScroll} />
+          <CanvasStatusBar className={props.statusClassName} layout={layout} viewCol={viewCol} />
         </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>

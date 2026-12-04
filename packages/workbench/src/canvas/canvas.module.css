@@ -125,31 +125,52 @@
   color: var(--oa-fg);
   transform: translate(12px, 12px);
 }
-.minimapFloat {
-  position: absolute;
-  bottom: 12px;
-  z-index: 35;
-  transform: translateX(-50%);
-  padding: 5px;
-  border-radius: 10px;
-  background: var(--oa-popover);
-  border: 1px solid var(--oa-border);
-  box-shadow: var(--oa-shadow-pop);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.35s var(--oa-ease);
+/* 状态栏（需求 0012）：左边的图标圆心在 x=24，跟红灯、窄条图标一条竖线；右边离窗口一个外框间距，跟画布区右边对齐。
+   窄了先省略左边的名字，再窄就收掉列号 */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 6px 0 17px;
+  white-space: nowrap;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+  container-type: inline-size;
 }
-.minimapFloat[data-visible='true'] {
-  opacity: 1;
-  pointer-events: auto;
-  transition-duration: 0.12s;
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+}
+.crumbName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--oa-fg);
+}
+.statusGap {
+  flex: 1;
+}
+.statusItems {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 560px) {
+  .columnRange {
+    display: none;
+  }
 }
 .minimap {
   position: relative;
-  width: 260px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--oa-page);
+  width: 160px;
+  height: 12px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 28%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 4%);
   cursor: pointer;
   overflow: hidden;
   touch-action: none;
@@ -157,13 +178,22 @@
 .minimapBlock {
   position: absolute;
   background: var(--oa-surface3);
-  border-radius: 1.5px;
+  border-radius: 1px;
 }
+/* 选中的那张卡是亮的：滚远了也知道它在哪 */
+.minimapBlock[data-focused='true'] {
+  background: var(--oa-icon);
+}
+/* 这一屏的范围：淡白框，不用绿色，绿色只留给要你注意的东西 */
 .minimapFrame {
   position: absolute;
   top: 0;
   bottom: 0;
-  border: 1.5px solid var(--oa-accent-bright);
-  border-radius: 4px;
+  border: 1px solid rgb(255 255 255 / 42%);
+  border-radius: 3px;
+  background: rgb(255 255 255 / 5%);
   pointer-events: none;
+}
+.minimap:hover .minimapFrame {
+  border-color: rgb(255 255 255 / 75%);
 }

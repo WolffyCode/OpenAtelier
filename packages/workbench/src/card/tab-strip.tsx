@@ -2,22 +2,19 @@ import type { CardState, TabState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import {
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
-  useSyncExternalStore,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { useDrag } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
-import { useTabContent, useTabNotice } from '../runtime-hooks.ts';
-import { useWorkbench } from '../workbench-context.ts';
+import { useTabNotice } from '../runtime-hooks.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
-import { readTabDisplay } from './tab-display.ts';
+import { useTabDisplay } from './tab-display.ts';
 import { useTabMenu } from './tab-menu.ts';
 
 const TAB_ROLE = 'tab';
@@ -44,20 +41,6 @@ function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
   );
 }
 
-function noSubscription(): () => void {
-  return () => undefined;
-}
-
-function useTabState(tab: TabState): unknown {
-  const content = useTabContent(tab.id);
-  const model = content?.status === 'ready' ? content.model : undefined;
-  const subscribe = useCallback(
-    (listener: () => void) => (model === undefined ? noSubscription() : model.subscribe(listener)),
-    [model],
-  );
-  return useSyncExternalStore(subscribe, () => model?.getState());
-}
-
 function TabButton(props: {
   readonly tab: TabState;
   readonly isActive: boolean;
@@ -65,11 +48,9 @@ function TabButton(props: {
   readonly onTabPointerDown: (event: PointerEvent<HTMLElement>, tab: TabState) => void;
 }): ReactNode {
   const { tab, actions } = props;
-  const { runtime } = useWorkbench();
   const text = useText(messages);
   const display = useDisplayText();
-  const state = useTabState(tab);
-  const tabDisplay = readTabDisplay(runtime, tab, state);
+  const tabDisplay = useTabDisplay(tab);
   const isLifted = useDrag((dragState) => dragState.liftedTabId === tab.id);
   const openTabMenu = useTabMenu(tab, actions);
   const title = display(tabDisplay.title);
@@ -110,11 +91,9 @@ function TabButton(props: {
 
 // 卡里只有一个页签时不画页签条，只显示图标和标题：拖它就是拖整张卡
 function SoleTabTitle(props: { readonly tab: TabState; readonly actions: CardActions }): ReactNode {
-  const { runtime } = useWorkbench();
   const display = useDisplayText();
-  const state = useTabState(props.tab);
   const openTabMenu = useTabMenu(props.tab, props.actions);
-  const tabDisplay = readTabDisplay(runtime, props.tab, state);
+  const tabDisplay = useTabDisplay(props.tab);
   const title = display(tabDisplay.title);
   return (
     <span

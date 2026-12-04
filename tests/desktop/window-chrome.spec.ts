@@ -1,9 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DesktopUnderTest } from './desktop-app.ts';
 
-// 需求 0011：不要系统标题栏，红绿灯浮在页面上，顶上 40 像素那条拖动窗口。这几个值是主进程定的（apps/desktop/src/main.ts）
+// 需求 0011：不要系统标题栏，红绿灯浮在页面上，顶上 40 像素那条拖动窗口。这几个值是主进程定的（apps/desktop/src/main.ts）；
+// 需求 0012 把红绿灯挪到 17，红灯的圆心落在 x=24，跟窄条图标一条竖线
 const TITLEBAR_HEIGHT = 40;
-const TRAFFIC_LIGHTS = { x: 12, y: 13 };
+const TRAFFIC_LIGHTS = { x: 17, y: 13 };
+// 三个灯各 14、间隔 9；画布名离最右边那个灯 12
+const TRAFFIC_LIGHTS_WIDTH = 60;
+const TITLE_GAP = 12;
 const CARD_GAP = 12;
 const NOTE_CARD = 'openatelier.demo/note';
 // 写入一直失败：存储提示条一直浮在窗口顶上正中
@@ -121,7 +125,7 @@ function cardTop(window: Page): Promise<number> {
   });
 }
 
-test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在左上角，图标栏和第一行卡片从它下面开始', async () => {
+test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在顶栏里；画布名从红绿灯右边开始，窄条和画布区从顶栏下面开始', async () => {
   const { app, window } = await desktop.launchWithTestHook();
   const frame = await app.evaluate(({ BrowserWindow }) => {
     const [mainWindow] = BrowserWindow.getAllWindows();
@@ -153,10 +157,13 @@ test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在左上�
   });
   expect(titlebarArea.height).toBe(TITLEBAR_HEIGHT);
   expect(titlebarArea.x).toBeGreaterThan(TRAFFIC_LIGHTS.x);
+  // 画布名固定从红绿灯右边 12 像素开始；titlebar-area-x 进出全屏后会变，不拿它定位置（需求 0012）
+  const canvasTitle = await window.locator('header [data-canvas-title]').boundingBox();
+  expect(canvasTitle?.x).toBe(TRAFFIC_LIGHTS.x + TRAFFIC_LIGHTS_WIDTH + TITLE_GAP);
   const rail = await window.getByRole('navigation').boundingBox();
   expect(rail?.y).toBe(TITLEBAR_HEIGHT);
-  expect(rail?.x).toBe(CARD_GAP);
-  await expect.poll(() => cardTop(window)).toBe(TITLEBAR_HEIGHT);
+  expect(rail?.x).toBe(0);
+  await expect.poll(() => cardTop(window)).toBe(TITLEBAR_HEIGHT + CARD_GAP);
 });
 
 test('顶上那一整条能拖动窗口，伸进去的提示条、菜单和缩放把手都从里面挖了出来', async () => {
@@ -175,7 +182,7 @@ test('顶上那一整条能拖动窗口，伸进去的提示条、菜单和缩�
   const bannerBox = await banner.boundingBox();
   expect(bannerBox?.y).toBeLessThan(TITLEBAR_HEIGHT);
 
-  // 空白处：红绿灯右边、红绿灯和图标栏之间、卡片上方那段原来的画布内边距、最右边
+  // 空白处：红绿灯右边、红绿灯下面、画布名右边、最右边
   const blank: Point[] = [
     { x: 100, y: 20 },
     { x: 40, y: 32 },

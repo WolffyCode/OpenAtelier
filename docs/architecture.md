@@ -133,10 +133,10 @@ plugins/<名字>/
 
 ## Mac 客户端的窗口
 
-需求和实测在 [specs/0011-mac-titlebar.md](specs/0011-mac-titlebar.md)。
+需求和实测在 [specs/0011-mac-titlebar.md](specs/0011-mac-titlebar.md)，顶栏的内容在 [specs/0012-editor-frame.md](specs/0012-editor-frame.md)。
 
-- 窗口没有系统标题栏，红绿灯浮在页面上。窗口参数只在 `apps/desktop/src/main.ts` 里：它打开 Web 标准的 Window Controls Overlay，页面经 CSS 的 `env(titlebar-area-height)` 知道顶上要留多高（Mac 客户端 40，全屏时和浏览器页面里是 0）。`workbench` 只按这个高度留位置，不判断自己在哪个入口里。
-- 顶上那一整条是拖动窗口的区域（`-webkit-app-region: drag`）。Chromium 算拖动区域时不看谁盖在谁上面，所以**会伸进顶上那条的、能点的浮层，自己要标 `-webkit-app-region: no-drag`**，不然按下去就是拖窗口。新加菜单、面板、提示条这类浮层时照做；`tests/desktop/window-chrome.spec.ts` 会查顶上那条里有没有能点的东西落在拖动区域里。
+- 窗口没有系统标题栏，红绿灯浮在页面的顶栏里。窗口参数只在 `apps/desktop/src/main.ts` 里：它打开 Web 标准的 Window Controls Overlay，页面经 CSS 的 `env(titlebar-area-x)` 知道红绿灯占到哪（全屏时和浏览器页面里没有）。`workbench` 的顶栏在哪个入口里都是 40 高，只按这个位置把画布名往右让，不判断自己在哪个入口里；浮层的高也设 40，红绿灯才在顶栏里居中。
+- 顶栏整条是拖动窗口的区域（`-webkit-app-region: drag`）。Chromium 算拖动区域时不看谁盖在谁上面，所以**会伸进顶上那条的、能点的浮层，自己要标 `-webkit-app-region: no-drag`**，不然按下去就是拖窗口。新加菜单、面板、提示条这类浮层时照做；`tests/desktop/window-chrome.spec.ts` 会查顶上那条里有没有能点的东西落在拖动区域里。
 
 ## vendor 里的 cordis
 

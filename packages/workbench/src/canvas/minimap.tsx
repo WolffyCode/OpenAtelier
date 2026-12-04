@@ -1,8 +1,7 @@
-import { GRID_ROWS } from '@openatelier/sdk';
+import { GRID_ROWS, type CardId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import {
-  useEffect,
-  useRef,
+  useLayoutEffect,
   useState,
   type PointerEvent,
   type ReactNode,
@@ -13,62 +12,29 @@ import { messages } from '../messages.ts';
 import type { GridCard } from './card-layers.ts';
 import styles from './canvas.module.css';
 
-const IDLE_MS = 900;
 const PERCENT = 100;
 const HALF = 2;
 const SCROLLBAR_ROLE = 'scrollbar';
 const HORIZONTAL = 'horizontal';
 
-interface ScrollMetrics {
-  readonly scrollLeft: number;
-  readonly scrollWidth: number;
-  readonly clientWidth: number;
-}
-
-const NOT_SCROLLED: ScrollMetrics = { scrollLeft: 0, scrollWidth: 1, clientWidth: 0 };
-
 function percent(part: number, whole: number): string {
   return `${Math.min(PERCENT, (part / whole) * PERCENT)}%`;
 }
 
-// 滚动时浮出来，停下一会儿后隐去；鼠标停在上面时不隐去
-function useScrollReveal(viewportRef: RefObject<HTMLDivElement | null>): {
-  readonly scroll: ScrollMetrics;
-  readonly isVisible: boolean;
-  readonly setHovered: (isHovered: boolean) => void;
-} {
-  const [scroll, setScroll] = useState(NOT_SCROLLED);
-  const [isVisible, setVisible] = useState(false);
-  const isHoveredRef = useRef(false);
-  useEffect(() => {
+// 画布区横着滚到哪了；画布多长、看得见多宽由画布布局给，滚动位置只有视口自己知道
+function useScrollLeft(viewportRef: RefObject<HTMLDivElement | null>): number {
+  const [scrollLeft, setScrollLeft] = useState(0);
+  useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (viewport === null) {
       return undefined;
     }
-    let hideTimer = 0;
-    const handleScroll = (): void => {
-      setScroll({
-        scrollLeft: viewport.scrollLeft,
-        scrollWidth: Math.max(1, viewport.scrollWidth),
-        clientWidth: viewport.clientWidth,
-      });
-      setVisible(true);
-      clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => setVisible(isHoveredRef.current), IDLE_MS);
-    };
-    viewport.addEventListener('scroll', handleScroll, { passive: true });
-    return () => {
-      viewport.removeEventListener('scroll', handleScroll);
-      clearTimeout(hideTimer);
-    };
+    const update = (): void => setScrollLeft(viewport.scrollLeft);
+    update();
+    viewport.addEventListener('scroll', update, { passive: true });
+    return () => viewport.removeEventListener('scroll', update);
   }, [viewportRef]);
-  const setHovered = (isHovered: boolean): void => {
-    isHoveredRef.current = isHovered;
-    if (!isHovered) {
-      setVisible(false);
-    }
-  };
-  return { scroll, isVisible, setHovered };
+  return scrollLeft;
 }
 
 function scrollToPointer(viewport: HTMLElement | null, track: HTMLElement, clientX: number): void {
@@ -80,14 +46,21 @@ function scrollToPointer(viewport: HTMLElement | null, track: HTMLElement, clien
   viewport.scrollLeft = ratio * viewport.scrollWidth - viewport.clientWidth / HALF;
 }
 
-function MinimapTrack(props: {
+/**
+ * 状态栏里的缩略滚动条：画着各张普通卡的位置（选中的那张是亮的）和这一屏的范围，点、拖都能滚动（需求 0012）。
+ * `contentWidth` 是整张滚动画布的宽，`viewWidth` 是画布区看得见的宽，都是像素。
+ */
+export function Minimap(props: {
   readonly cards: readonly GridCard[];
   readonly columns: number;
-  readonly scroll: ScrollMetrics;
+  readonly contentWidth: number;
+  readonly viewWidth: number;
+  readonly focusedCardId: CardId | null;
   readonly viewportRef: RefObject<HTMLDivElement | null>;
 }): ReactNode {
-  const { cards, columns, scroll, viewportRef } = props;
+  const { cards, columns, contentWidth, viewportRef } = props;
   const text = useText(messages);
+  const scrollLeft = useScrollLeft(viewportRef);
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
     const track = event.currentTarget;
     scrollToPointer(viewportRef.current, track, event.clientX);
@@ -103,7 +76,7 @@ function MinimapTrack(props: {
       className={styles.minimap}
       role={SCROLLBAR_ROLE}
       aria-orientation={HORIZONTAL}
-      aria-valuenow={Math.round(scroll.scrollLeft)}
+      aria-valuenow={Math.round(scrollLeft)}
       aria-label={text.minimap}
       title={text.minimap}
       onPointerDown={handlePointerDown}
@@ -112,6 +85,7 @@ function MinimapTrack(props: {
         <i
           key={card.id}
           className={styles.minimapBlock}
+          data-focused={card.id === props.focusedCardId}
           style={{
             left: percent(card.rect.col, columns),
             width: percent(card.rect.w, columns),
@@ -123,35 +97,9 @@ function MinimapTrack(props: {
       <span
         className={styles.minimapFrame}
         style={{
-          left: percent(scroll.scrollLeft, scroll.scrollWidth),
-          width: percent(scroll.clientWidth, scroll.scrollWidth),
+          left: percent(scrollLeft, contentWidth),
+          width: percent(props.viewWidth, contentWidth),
         }}
-      />
-    </div>
-  );
-}
-
-/** 滑动画布时浮出来的缩略滚动条：画着各张卡的位置和当前看到的范围，点、拖都能滚动。 */
-export function Minimap(props: {
-  readonly cards: readonly GridCard[];
-  readonly columns: number;
-  readonly viewportRef: RefObject<HTMLDivElement | null>;
-  readonly centerX: number;
-}): ReactNode {
-  const { scroll, isVisible, setHovered } = useScrollReveal(props.viewportRef);
-  return (
-    <div
-      className={styles.minimapFloat}
-      data-visible={isVisible}
-      style={{ left: props.centerX }}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-    >
-      <MinimapTrack
-        cards={props.cards}
-        columns={props.columns}
-        scroll={scroll}
-        viewportRef={props.viewportRef}
       />
     </div>
   );

@@ -3,10 +3,14 @@ import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-pa
 
 test.use({ locale: 'zh-CN' });
 
-// 图标栏也是一张卡：跟窗口边、跟第一列卡片之间都隔一个卡片间距
+// 编辑器框架的顶栏高度和窄条宽度（需求 0012）
+const TITLEBAR_HEIGHT = 40;
+const RAIL_WIDTH = 48;
+
+// 窄条直接画在外框上：贴着窗口左边，在顶栏下面、状态栏上面（需求 0012）
 
 test.describe('图标栏和多张画布', () => {
-  test('首次打开：只有一张空的「主页」，它是当前画布；设置图标点了没有任何反应', async ({
+  test('首次打开：只有一张空的「主页」，它是当前画布；设置图标悬停提示还没做，点了没有任何反应', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -15,11 +19,13 @@ test.describe('图标栏和多张画布', () => {
     expect(list.canvases).toEqual([expect.objectContaining({ name: '主页', icon: 'house' })]);
     expect(list.activeCanvasId).toBe(list.canvases[0]?.id);
     expect((await workbench.canvas()).cards).toEqual([]);
-    await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
-    // 设置图标只显示：不是按钮，读屏跳过，点了什么都不会发生
+    await expect(page.getByText('画布上还没有卡片：在空白处点右键新增')).toBeVisible();
+    // 设置图标只显示：不是按钮，读屏跳过；悬停提示还没做，点了什么都不会发生
     const settings = page.getByRole('navigation').locator('svg').last();
     await expect(settings).toBeVisible();
     expect(await page.getByRole('button').count()).toBe(list.canvases.length + 1);
+    await settings.hover(WITHOUT_SCROLLING);
+    await expect(page.getByRole('tooltip')).toHaveText('设置还没做');
     const before = await page.content();
     await settings.click({ ...WITHOUT_SCROLLING, force: true });
     expect(await page.content()).toBe(before);
@@ -45,7 +51,7 @@ test.describe('图标栏和多张画布', () => {
     await expect
       .poll(async () => (await workbench.canvasList()).canvases.map((canvas) => canvas.name))
       .toEqual(['画布 1']);
-    await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
+    await expect(page.getByText('画布上还没有卡片：在空白处点右键新增')).toBeVisible();
   });
 
   test('两张画布各摆卡片、各滚到不同位置，来回切换后互不影响', async ({ page }) => {
@@ -68,28 +74,27 @@ test.describe('图标栏和多张画布', () => {
   });
 });
 
-test.describe('图标栏是一张卡的样子', () => {
-  test('四周留着跟卡片一样的间距，不贴窗口边；圆角、边框、底色都跟卡片一样', async ({ page }) => {
+test.describe('窄条的样子', () => {
+  test('直接画在外框上：48 宽、贴着窗口左边，没有底色、边框和圆角；第一个按钮跟第一张卡的顶边对齐', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const card = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     const rail = page.getByRole('navigation', { name: '画布列表' });
     const railBox = await workbench.boxOf(rail);
+    expect(railBox.x).toBe(0);
+    expect(railBox.y).toBe(TITLEBAR_HEIGHT);
+    expect(railBox.width).toBe(RAIL_WIDTH);
+    await expect(rail).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(rail).toHaveCSS('border-top-width', '0px');
+    await expect(rail).toHaveCSS('border-top-left-radius', '0px');
+    const firstButton = await workbench.boxOf(
+      rail.getByRole('button', { name: '主页', exact: true }),
+    );
     const cardBox = await workbench.boxOf(workbench.card(card.cardId));
-    const windowHeight = await page.evaluate(() => window.innerHeight);
-    expect(railBox.x).toBe(CARD_GAP);
-    expect(railBox.y).toBe(CARD_GAP);
-    expect(windowHeight - (railBox.y + railBox.height)).toBe(CARD_GAP);
-    expect(cardBox.x - (railBox.x + railBox.width)).toBeCloseTo(CARD_GAP, 0);
-    // 卡片的外观画在它的内层上
-    const cardInner = workbench.card(card.cardId).locator(':scope > div').first();
-    for (const property of ['border-radius', 'background-color', 'border-top-width']) {
-      const cardValue = await cardInner.evaluate(
-        (element, name) => getComputedStyle(element).getPropertyValue(name),
-        property,
-      );
-      await expect(rail).toHaveCSS(property, cardValue);
-    }
+    expect(firstButton.y).toBeCloseTo(cardBox.y, 0);
+    expect(cardBox.y - (await workbench.areaBox()).y).toBeCloseTo(CARD_GAP, 0);
   });
 
   test('它不是一张真的卡：没有标题栏和那些按钮、没有缩放把手，按住拖动也不会动', async ({

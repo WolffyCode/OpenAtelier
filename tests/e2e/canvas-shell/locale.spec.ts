@@ -1,17 +1,20 @@
 import { expect, test } from '@playwright/test';
-import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
 // 主题 token：页面底色 --oa-chrome，照 One Dark Pro Flat 的外框（#21252b）
 const DARK_PAGE_BACKGROUND = 'rgb(33, 37, 43)';
+// 编辑器框架的顶栏（需求 0012）；浏览器里没有红绿灯，画布名前的小方块从这里开始
+const TITLEBAR_HEIGHT = 40;
+const TILE_LEFT = 14;
 
 test.describe('文案和外观', () => {
   test('中文环境：外壳和示例卡片的文案都用中文', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await expect(page.getByRole('region', { name: '画布' })).toBeVisible();
-    await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
+    await expect(page.getByText('画布上还没有卡片：在空白处点右键新增')).toBeVisible();
     const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
     for (const name of ['新增页签', '固定', '悬浮', '放大', '关闭这张卡']) {
       await expect(workbench.cardButton(cardId, name)).toBeVisible();
@@ -21,15 +24,20 @@ test.describe('文案和外观', () => {
     ).toBeVisible();
   });
 
-  test('深色主题；浏览器页面里不留红绿灯那一条', async ({ page }) => {
+  test('深色主题；浏览器页面里也有 40 高的顶栏，画布名的小方块离窗口左边 14', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
     await expect(page.locator('body')).toHaveCSS('background-color', DARK_PAGE_BACKGROUND);
-    // 页面没有窗口按钮浮层，顶上那条高 0：画布区从页面最顶上开始；图标栏是一张卡，顶上只隔着一个卡片间距，没有红绿灯那一条
-    expect((await workbench.areaBox()).y).toBe(0);
-    const rail = await workbench.boxOf(page.getByRole('navigation', { name: '画布列表' }));
-    expect(rail.y).toBe(CARD_GAP);
+    // 页面没有窗口按钮浮层：顶栏照样 40 高，画布区从它下面开始；没有红绿灯，小方块的圆心落在 x=24
+    const titlebar = await workbench.boxOf(page.getByRole('banner'));
+    expect(titlebar.height).toBe(TITLEBAR_HEIGHT);
+    expect((await workbench.areaBox()).y).toBe(TITLEBAR_HEIGHT);
+    const tile = await workbench.boxOf(
+      page.getByRole('banner').locator('[data-canvas-title] > span').first(),
+    );
+    expect(tile.x).toBe(TILE_LEFT);
+    await expect(page.getByRole('banner')).toHaveText('主页');
   });
 });
 

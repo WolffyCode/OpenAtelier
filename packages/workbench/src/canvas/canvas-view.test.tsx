@@ -20,10 +20,15 @@ import {
 } from '../testing.tsx';
 
 const SMALL_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
-const EMPTY_HINT = '画布上还没有卡片：在空白处点右键新建';
+const EMPTY_HINT = '画布上还没有卡片：在空白处点右键新增';
 const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
 const cards = page.getByRole('group', { name: '这张卡' });
 const minimap = page.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
+const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
+const STATUS_ICON_PX = 14;
+const MINIMAP_SIZE = { width: 160, height: 12 };
+// 状态栏窄到放不下列号的窗口宽度（状态栏 560 像素以下收掉列号）
+const NARROW_WINDOW_PX = 500;
 
 function scrollContent(): Element {
   const content = canvasViewport().firstElementChild;
@@ -48,10 +53,6 @@ function fireWheel(target: Element, init: WheelEventInit): WheelEvent {
   const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
   target.dispatchEvent(event);
   return event;
-}
-
-function isMinimapShown(): string | null | undefined {
-  return minimap.element().parentElement?.getAttribute('data-visible');
 }
 
 function gridDots(): HTMLElement {
@@ -150,9 +151,9 @@ describe('卡片在网格上的位置', () => {
     const second = await placeCard(runtime, { col: 7, row: 2, w: 5, h: 3 });
     const firstBox = cardLocator(first).element().getBoundingClientRect();
     const secondBox = cardLocator(second).element().getBoundingClientRect();
-    const areaLeft = canvasViewport().getBoundingClientRect().left;
-    expect(firstBox.left - areaLeft).toBe(CARD_GAP + TEST_GRID.colPx);
-    expect(firstBox.top).toBe(CARD_GAP + 2 * TEST_GRID.rowPx);
+    const viewportBox = canvasViewport().getBoundingClientRect();
+    expect(firstBox.left - viewportBox.left).toBe(CARD_GAP + TEST_GRID.colPx);
+    expect(firstBox.top - viewportBox.top).toBe(CARD_GAP + 2 * TEST_GRID.rowPx);
     expect(firstBox.width).toBe(6 * TEST_GRID.colPx - CARD_GAP);
     expect(firstBox.height).toBe(4 * TEST_GRID.rowPx - CARD_GAP);
     expect(secondBox.left - firstBox.right).toBe(CARD_GAP);
@@ -347,33 +348,42 @@ describe('视口外的卡暂停', () => {
   });
 });
 
-describe('缩略滚动条', () => {
-  test('滚动时浮出来，画着每张卡的位置；停下约 0.9 秒后隐去', async () => {
+describe('状态栏', () => {
+  test('左边是选中的卡当前页签的图标和名字，没选中时空着；右边是缩略图、这一屏第几列到第几列、一共几张卡', async () => {
     const { runtime } = await renderWorkbench();
-    await placeCard(runtime, SMALL_CARD);
+    const first = await placeCard(runtime, SMALL_CARD);
     await placeCard(runtime, { col: 10, row: 0, w: 6, h: 6 });
-    expect(isMinimapShown()).toBe('false');
-    canvasViewport().scrollLeft = 60;
-    await expect.poll(isMinimapShown).toBe('true');
-    expect(minimap.element().querySelectorAll('i')).toHaveLength(2);
-    await expect.element(minimap).toHaveAttribute('aria-valuenow', '60');
-    await expect.poll(isMinimapShown, { timeout: 2000 }).toBe('false');
+    await expect.element(statusBar).toMatchTextContent(/^第 1–32 列2 张卡$/);
+    expect(statusBar.element().querySelector('[data-status-tab-id]')).toBeNull();
+
+    await userEvent.click(cardLocator(first).getByRole('textbox'));
+    const { activeTabId } = cardStateOf(runtime, first);
+    const tabTitle = cardElement(first).querySelector('[data-sole-tab-id]')?.textContent;
+    const crumb = (): Element | null =>
+      statusBar.element().querySelector(`[data-status-tab-id="${activeTabId}"]`);
+    await expect.poll(() => crumb()?.textContent).toBe(tabTitle);
+    expect(crumb()?.querySelector('svg')?.getBoundingClientRect().width).toBe(STATUS_ICON_PX);
+    const blocks = [...minimap.element().querySelectorAll('i')];
+    expect(blocks.map((block) => block.getAttribute('data-focused'))).toEqual(['true', 'false']);
+
+    canvasViewport().scrollLeft = 2 * TEST_GRID.colPx;
+    await expect.element(statusBar).toMatchTextContent(/第 3–34 列2 张卡$/);
   });
 
-  test('鼠标停在上面时不隐去；点它把画布滚到点的地方，拖动跟着滚；移开后隐去', async () => {
+  test('缩略图常驻在状态栏里，不滚也看得见；点它把画布滚到点的地方，拖动跟着滚', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, SMALL_CARD);
     const viewport = canvasViewport();
-    viewport.scrollLeft = 30;
-    await expect.poll(isMinimapShown).toBe('true');
-    await userEvent.hover(minimap);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
-    expect(isMinimapShown()).toBe('true');
     const track = minimap.element().getBoundingClientRect();
+    expect({ width: track.width, height: track.height }).toEqual(MINIMAP_SIZE);
+    await expect.element(minimap).toBeVisible();
     // 画布右边永远留出一屏，滚过去之后画布会变宽；期望值要按点下去那一刻的宽度算，不能点完再读
     const middle = viewport.scrollWidth / 2 - viewport.clientWidth / 2;
     await userEvent.click(minimap, { position: { x: track.width / 2, y: track.height / 2 } });
     expect(Math.abs(viewport.scrollLeft - middle)).toBeLessThanOrEqual(1);
+    await expect
+      .element(minimap)
+      .toHaveAttribute('aria-valuenow', String(Math.round(viewport.scrollLeft)));
     const trackY = track.top + track.height / 2;
     pressAndDrag(
       minimap.element(),
@@ -381,7 +391,14 @@ describe('缩略滚动条', () => {
       { x: track.left, y: trackY },
     );
     expect(viewport.scrollLeft).toBe(0);
-    await userEvent.unhover(minimap);
-    await expect.poll(isMinimapShown).toBe('false');
+  });
+
+  test('状态栏窄了收掉列号，缩略图和卡数还在', async () => {
+    await renderWorkbench();
+    await expect.element(statusBar.getByText('第 1–32 列')).toBeVisible();
+    await page.viewport(NARROW_WINDOW_PX, window.innerHeight);
+    await expect.element(statusBar.getByText('第 1–32 列')).not.toBeVisible();
+    await expect.element(minimap).toBeVisible();
+    await expect.element(statusBar.getByText('0 张卡')).toBeVisible();
   });
 });
