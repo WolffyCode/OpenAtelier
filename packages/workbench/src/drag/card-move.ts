@@ -1,11 +1,14 @@
 import {
-  isSameGridRect,
+  cardsBesides,
+  insertIntoRow,
   isOnGrid,
-  pushWithinLayer,
+  isSameGridRect,
+  nearestFreeRect,
   VISIBLE_COLS,
   type CardState,
   type DropZone,
   type GridRect,
+  type InsertSide,
 } from '@openatelier/client-core';
 import { GRID_ROWS, type CardId } from '@openatelier/sdk';
 import { useCallback, type PointerEvent } from 'react';
@@ -20,16 +23,22 @@ import {
   type DragState,
 } from '../canvas/drag-store.ts';
 import { cellNearestToCardCorner, rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
-import { closestCardElement, placeCardElement, settleCardElement } from './card-element.ts';
+import { closestCardElement, landCardElement, liftCardElement } from './card-element.ts';
 import { startEdgeAutoScroll } from './auto-scroll.ts';
 import { startZoneTracking } from './drop-targets.ts';
 import { useFloatMove } from './float-move.ts';
+import { MergeDwell } from './merge-dwell.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
 
-/** 松手时这次拖动要做的事：并进别的卡，或者挪到某一块（挤开压住的卡）。 */
-type MoveTarget =
-  | { readonly kind: 'merge'; readonly cardId: CardId }
-  | { readonly kind: 'rect'; readonly rect: GridRect };
+/** 松手时卡落在哪：空白处放得下的一块，或者插进一排后它所在的那一块。 */
+type Landing =
+  | { readonly kind: 'rect'; readonly rect: GridRect }
+  | {
+      readonly kind: 'insert';
+      readonly rect: GridRect;
+      readonly targetCardId: CardId;
+      readonly side: InsertSide;
+    };
 
 /** 一次拖动卡片要用到的东西。 */
 interface MoveContext {
@@ -41,23 +50,27 @@ interface MoveContext {
   readonly dragStore: StoreApi<DragState>;
 }
 
-const NOTHING_TO_SHOW = {
-  mergeTargetCardId: null,
-  preview: null,
-  pushedRects: NO_PUSHED_RECTS,
-} as const;
+/** 空白处的落点压到别的卡时，往四周最多找这么多格。 */
+const FREE_REACH = 2;
 
-// 拖动中只改 DOM 的 transform；指针在哪个区决定做什么，被挤开的卡写进拖动状态，由它们自己带过渡挪过去
+const NOTHING_TO_SHOW = { preview: null, pushedRects: NO_PUSHED_RECTS } as const;
+
+// 拖动中只改 DOM 的 transform，卡按像素跟着指针走；指针在哪个区决定做什么，
+// 落点框和要让位的卡写进拖动状态，让位的卡自己带过渡挪过去
 class CardMoveSession {
-  target: MoveTarget | undefined;
   private pointer: { x: number; y: number };
+  private offset = { x: 0, y: 0 };
   private readonly start: { x: number; y: number; scrollLeft: number };
   private readonly origin: PixelRect;
-  /** 拖起来那一刻的卡：判区、挤占都按它算，不跟着预览跑。 */
+  /** 拖起来那一刻的卡：判区、插入、找空位都按它算，不跟着预览跑。 */
   private readonly cards: readonly CardState[];
   private readonly zoneAt: (clientX: number, clientY: number) => DropZone;
   private readonly isSpaceScrolled: boolean;
-  private lastPlacement: { readonly rect: GridRect } | undefined;
+  private readonly dwell: MergeDwell;
+  private zone: DropZone | undefined;
+  private landing: Landing | undefined;
+  /** 上一次算预览的依据：没变就不再算，指针在同一格里挪动的那几帧什么都不用做。 */
+  private previewKey = '';
   private stopAutoScroll = (): void => undefined;
   private readonly context: MoveContext;
 
@@ -72,10 +85,14 @@ class CardMoveSession {
       cards: this.cards.filter((each) => each.id !== context.card.id),
     });
     this.isSpaceScrolled = context.card.status === 'normal';
+    this.dwell = new MergeDwell((mergeTarget) =>
+      context.dragStore.getState().update({ mergeTarget }),
+    );
   }
 
   begin(): void {
-    const { card, space, dragStore } = this.context;
+    const { card, element, space, dragStore } = this.context;
+    liftCardElement(element);
     dragStore.getState().update({ liftedCardId: card.id, isGridVisible: true });
     if (this.isSpaceScrolled) {
       this.stopAutoScroll = startEdgeAutoScroll(
@@ -91,93 +108,150 @@ class CardMoveSession {
     this.update();
   }
 
-  /** 停下自动滚动；DOM 和拖动状态留着，等命令落地或取消时再收。 */
+  /** 停下自动滚动和合并计时；DOM 和拖动状态留着，等命令落地或取消时再收。 */
   stop(): void {
     this.stopAutoScroll();
+    this.dwell.stop();
   }
 
-  /** 把卡放回拖之前的样子。 */
+  /** 卡从眼前的位置滑回拖之前的地方。 */
   restore(): void {
-    this.context.element.style.transform = '';
-    placeCardElement(this.context.element, this.origin);
+    landCardElement(this.context.element, { from: this.visualPixels(), to: this.origin });
   }
 
-  /** 把这次拖动写进模型；什么都没变、落在卡身上或画布外时返回 `undefined`。 */
+  /** 把这次拖动写进模型；没停够的合并、落在原处、放不下、画布外返回 `undefined`，卡滑回原处。 */
   commit(): Promise<unknown> | undefined {
     const { card, element, environment } = this.context;
-    if (this.target === undefined || isSameRectTarget(this.target, card.rect)) {
-      this.restore();
-      return undefined;
-    }
-    if (this.target.kind === 'merge') {
-      this.restore();
+    const { zone } = this;
+    if (zone?.kind === 'merge' && this.dwell.readyCardId === zone.cardId) {
+      // 卡留在松手的地方，命令落地后它就没了
       return environment.canvas.dispatch('mergeCards', {
         sourceCardId: card.id,
-        targetCardId: this.target.cardId,
+        targetCardId: zone.cardId,
         viewCol: environment.currentViewCol(),
       });
     }
-    // 先把卡摆到落点再发命令：React 随后画出来的位置跟眼前一样，中间不会闪回原处
-    element.style.transform = '';
-    placeCardElement(element, rectToPixels(this.target.rect, environment.metrics));
-    settleCardElement(element);
-    return environment.canvas.dispatch('moveCard', { cardId: card.id, rect: this.target.rect });
+    const landing = this.landingOnDrop();
+    if (landing === undefined) {
+      this.restore();
+      return undefined;
+    }
+    // 先让卡从松手的地方滑到落点再发命令：React 随后画出来的位置跟它停下的一样，中间不会闪回原处
+    const to = rectToPixels(landing.rect, environment.metrics);
+    landCardElement(element, { from: this.visualPixels(), to });
+    if (landing.kind === 'insert') {
+      return environment.canvas.dispatch('insertCard', {
+        cardId: card.id,
+        targetCardId: landing.targetCardId,
+        side: landing.side,
+      });
+    }
+    return environment.canvas.dispatch('moveCard', { cardId: card.id, rect: landing.rect });
+  }
+
+  /** 松手时卡落在哪：在合并区（没停够）、画布外、放不下、落回原处时没有落点。 */
+  private landingOnDrop(): Landing | undefined {
+    const { zone, landing } = this;
+    const isOffTarget = zone === undefined || zone.kind === 'merge' || zone.kind === 'outside';
+    if (isOffTarget || landing === undefined) {
+      return undefined;
+    }
+    return isSameGridRect(landing.rect, this.context.card.rect) ? undefined : landing;
+  }
+
+  /** 卡此刻在眼前的位置：拖之前的位置加上跟着指针挪的距离。 */
+  private visualPixels(): PixelRect {
+    return {
+      ...this.origin,
+      left: this.origin.left + this.offset.x,
+      top: this.origin.top + this.offset.y,
+    };
   }
 
   private update(): void {
-    const { element, space, dragStore } = this.context;
-    const scrolled = this.isSpaceScrolled ? space.scrollLeft - this.start.scrollLeft : 0;
-    const dx = this.pointer.x - this.start.x + scrolled;
-    const dy = this.pointer.y - this.start.y;
-    element.style.transform = `translate(${dx}px, ${dy}px)`;
+    const { element } = this.context;
+    const scrolled = this.isSpaceScrolled
+      ? this.context.space.scrollLeft - this.start.scrollLeft
+      : 0;
+    this.offset = { x: this.pointer.x - this.start.x + scrolled, y: this.pointer.y - this.start.y };
+    element.style.transform = `translate(${String(this.offset.x)}px, ${String(this.offset.y)}px)`;
     const zone = this.zoneAt(this.pointer.x, this.pointer.y);
-    if (zone.kind === 'header') {
-      this.target = { kind: 'merge', cardId: zone.cardId };
-      this.lastPlacement = undefined;
-      dragStore.getState().update({ ...NOTHING_TO_SHOW, mergeTargetCardId: zone.cardId });
+    this.zone = zone;
+    this.dwell.track(zone.kind === 'merge' ? zone.cardId : null);
+    if (zone.kind === 'insert') {
+      this.showInsert(zone);
       return;
     }
-    const rect = this.placementIn(zone, this.followedRect(dx, dy));
-    if (rect === undefined) {
-      this.target = undefined;
-      this.lastPlacement = undefined;
+    if (zone.kind === 'empty') {
+      this.showFree(this.followedRect());
+      return;
+    }
+    this.showNothing();
+  }
+
+  private showNothing(): void {
+    this.landing = undefined;
+    if (this.previewKey !== '') {
+      this.previewKey = '';
+      this.context.dragStore.getState().update(NOTHING_TO_SHOW);
+    }
+  }
+
+  /** 插进一排：落点框在插入的位置，这一排要让的卡动着滑过去。 */
+  private showInsert(zone: Extract<DropZone, { kind: 'insert' }>): void {
+    const key = `insert:${zone.cardId}:${zone.side}`;
+    if (key === this.previewKey) {
+      return;
+    }
+    this.previewKey = key;
+    const { card, dragStore } = this.context;
+    const placed = insertIntoRow({
+      others: cardsBesides(this.cards, card),
+      dragged: { id: card.id, size: { w: card.rect.w, h: card.rect.h }, origin: card.rect },
+      targetId: zone.cardId,
+      side: zone.side,
+    });
+    const [draggedPlaced] = placed ?? [];
+    if (placed === undefined || draggedPlaced === undefined) {
+      this.landing = undefined;
       dragStore.getState().update(NOTHING_TO_SHOW);
       return;
     }
-    this.showPlacement(rect);
+    const { rect } = draggedPlaced;
+    this.landing = { kind: 'insert', rect, targetCardId: zone.cardId, side: zone.side };
+    dragStore.getState().update({
+      preview: { rect, layer: card.status, isBlocked: false },
+      pushedRects: pushedRectsOf(placed, card.id),
+    });
   }
 
-  /** 插进缝时占缝的那一列，行跟着卡；落在空白处就是卡吸附到的格子；卡身上、画布外没有落点。 */
-  private placementIn(zone: DropZone, followed: GridRect): GridRect | undefined {
-    if (zone.kind === 'gap') {
-      return { ...followed, col: zone.col };
-    }
-    return zone.kind === 'empty' ? followed : undefined;
-  }
-
-  // 落点没变就不再算挤占：指针在同一格里挪动的那几帧什么都不用做
-  private showPlacement(rect: GridRect): void {
-    const { card, dragStore } = this.context;
-    if (this.lastPlacement !== undefined && isSameGridRect(this.lastPlacement.rect, rect)) {
+  /** 空白处：落点吸到格子，压到别的卡就吸到附近放得下的地方，谁都不挤；都放不下是红框。 */
+  private showFree(followed: GridRect): void {
+    const key = `free:${String(followed.col)}:${String(followed.row)}`;
+    if (key === this.previewKey) {
       return;
     }
-    this.lastPlacement = { rect };
-    const pushed = pushWithinLayer(this.cards, card, { kind: 'move', rect });
-    const isBlocked = pushed === undefined;
-    this.target = isBlocked ? undefined : { kind: 'rect', rect };
+    this.previewKey = key;
+    const { card, dragStore } = this.context;
+    const free = nearestFreeRect({
+      desired: followed,
+      others: cardsBesides(this.cards, card).map((placed) => placed.rect),
+      reach: FREE_REACH,
+      rightLimit: card.status === 'pinned' ? VISIBLE_COLS : Infinity,
+    });
+    this.landing = free === undefined ? undefined : { kind: 'rect', rect: free };
     dragStore.getState().update({
-      mergeTargetCardId: null,
-      preview: { rect, layer: card.status, isBlocked },
-      pushedRects: isBlocked ? NO_PUSHED_RECTS : pushedRectsOf(pushed, card.id),
+      preview: { rect: free ?? followed, layer: card.status, isBlocked: free === undefined },
+      pushedRects: NO_PUSHED_RECTS,
     });
   }
 
   /** 卡跟着指针走到的地方吸附到最近的格子；固定的卡整张不出画布区右边。 */
-  private followedRect(dx: number, dy: number): GridRect {
+  private followedRect(): GridRect {
     const { card, environment } = this.context;
     const cell = cellNearestToCardCorner(
-      this.origin.left + dx,
-      this.origin.top + dy,
+      this.origin.left + this.offset.x,
+      this.origin.top + this.offset.y,
       environment.metrics,
     );
     const rightmost = card.status === 'pinned' ? VISIBLE_COLS - card.rect.w : Infinity;
@@ -188,10 +262,6 @@ class CardMoveSession {
       h: card.rect.h,
     };
   }
-}
-
-function isSameRectTarget(target: MoveTarget, rect: GridRect): boolean {
-  return target.kind === 'rect' && isSameGridRect(target.rect, rect);
 }
 
 function useGridMove(
@@ -220,7 +290,7 @@ function useGridMove(
             settle();
             return;
           }
-          // 被挤开的卡留在预览位置，等命令落地（位置已经一样）再收，中间不会跳一下
+          // 让位的卡留在预览位置，等命令落地（位置已经一样）再收，中间不会跳一下
           actions.run(
             command
               .catch((error: unknown) => {
@@ -241,7 +311,7 @@ function useGridMove(
   );
 }
 
-/** 拖标题栏移动卡片：普通卡和固定卡吸附到格子并挤开压住的卡，悬浮的卡拖到哪就在哪。 */
+/** 拖标题栏移动卡片：普通卡和固定卡吸附到格子，悬浮的卡拖到哪就在哪。 */
 export function useCardMove(
   card: CardState,
   actions: CardActions,

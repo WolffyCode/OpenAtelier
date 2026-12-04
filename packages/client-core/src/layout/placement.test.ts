@@ -8,7 +8,12 @@ import {
   type ResizeEdge,
   type ScrollView,
 } from './grid.ts';
-import { clampResize, placeNewCard, scrollCanvasColumnCount } from './placement.ts';
+import {
+  clampResize,
+  nearestFreeRect,
+  placeNewCard,
+  scrollCanvasColumnCount,
+} from './placement.ts';
 
 const FULL_VIEW: ScrollView = { firstCol: 0, colCount: VISIBLE_COLS };
 /** 固定的卡按屏幕坐标摆，右边最远到画布区的最右列；普通卡往右无限延伸。 */
@@ -320,5 +325,50 @@ describe('摆放规则的性质', () => {
         expect(misplacedCardsOf(layout, SCREEN_RIGHT_LIMIT)).toEqual([]);
       }
     }
+  });
+});
+
+describe('空白处吸到附近放得下的位置', () => {
+  const others = [
+    { col: 0, row: 0, w: 8, h: 6 },
+    { col: 16, row: 0, w: 8, h: 6 },
+  ];
+
+  test('落点本身放得下就是它', () => {
+    const desired = { col: 8, row: 0, w: 8, h: 6 };
+    expect(nearestFreeRect({ desired, others, reach: 2, rightLimit: Infinity })).toEqual(desired);
+  });
+
+  test('刚往左挪了一格、压到左边那张：吸回右边一格，谁都不挤', () => {
+    const desired = { col: 7, row: 0, w: 8, h: 6 };
+    expect(nearestFreeRect({ desired, others, reach: 2, rightLimit: Infinity })).toEqual({
+      ...desired,
+      col: 8,
+    });
+  });
+
+  test('一样近时先不换行：往下一行和往右一列都放得下时，往右', () => {
+    const blocker = [{ col: 0, row: 0, w: 4, h: 3 }];
+    const desired = { col: 3, row: 2, w: 4, h: 3 };
+    expect(nearestFreeRect({ desired, others: blocker, reach: 2, rightLimit: Infinity })).toEqual({
+      ...desired,
+      col: 4,
+    });
+  });
+
+  test('四周 2 格以内都放不下：返回 undefined', () => {
+    const crowded = [{ col: 0, row: 0, w: 40, h: 16 }];
+    const desired = { col: 10, row: 2, w: 8, h: 6 };
+    expect(
+      nearestFreeRect({ desired, others: crowded, reach: 2, rightLimit: Infinity }),
+    ).toBeUndefined();
+  });
+
+  test('不出画布上下边、左边，也不过右边的界限', () => {
+    const desired = { col: 26, row: 0, w: 8, h: 6 };
+    expect(nearestFreeRect({ desired, others: [], reach: 2, rightLimit: VISIBLE_COLS })).toEqual({
+      ...desired,
+      col: 24,
+    });
   });
 });

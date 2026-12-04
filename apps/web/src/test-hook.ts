@@ -43,10 +43,13 @@ export function installTestHook(runtime: WorkbenchRuntime, errors: () => string[
       }
       return canvas.dispatch(command, input);
     },
-    createCard: (cardTypeId, at) => {
+    // 跟用户点宫格走同一条路：先建空白卡，再把空白页签换成这种卡片
+    createCard: async (cardTypeId, at) => {
       const canvasId = runtime.canvasList.getState().activeCanvasId;
       const viewCol = runtime.canvas(canvasId)?.getState().scrollCol ?? 0;
-      return runtime.createCardFromType({ canvasId, cardTypeId, at, viewCol });
+      const created = await runtime.createBlankCard({ canvasId, at, viewCol });
+      await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId });
+      return created;
     },
     tab: (tabId) => {
       const id = tabIdOf(runtime, tabId);

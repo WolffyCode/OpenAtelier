@@ -11,10 +11,10 @@ import {
 import type { Fiber } from 'cordis';
 import type { canvasModel } from '../models/canvas-model.ts';
 import {
-  newTabSchema,
-  requireTabState,
+  contentTabSchema,
+  requireContentTab,
   type CanvasState,
-  type TabState,
+  type ContentTabState,
 } from '../models/canvas-state.ts';
 import type { ModelInstance, ModelInstanceOf } from '../models/model-instance.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
@@ -88,7 +88,7 @@ export class OpenRouter {
     const { source, canvas } = this.requireSource(fiber);
     const { kind } = request;
     const about = { canvasId: source.canvasId, sourceTabId: source.tabId, kind };
-    const sourceTab = requireTabState(canvas.getState(), source.tabId);
+    const sourceTab = requireContentTab(canvas.getState(), source.tabId);
     const factory = factoryRuleOf(this.host.components.get(sourceTab.component)?.opens ?? {}, kind);
     if (factory === undefined) {
       const error = new Error(`组件 ${sourceTab.component} 没在 opens 里声明会打开 ${kind}`);
@@ -99,7 +99,8 @@ export class OpenRouter {
     if (acceptor === undefined) {
       return this.reject({ ...about, status: 'rejected', reason: 'no-acceptor' });
     }
-    const tab = newTabSchema.parse({
+    const tab = contentTabSchema.parse({
+      kind: 'content',
       component: acceptor.id,
       params: acceptor.model.params.parse(request.target),
     });
@@ -148,6 +149,9 @@ export class OpenRouter {
   private tabsShowing(state: CanvasState, request: OpenRequest): TabId[] {
     return state.cards.flatMap((card) =>
       card.tabs.flatMap((tab) => {
+        if (tab.kind !== 'content') {
+          return [];
+        }
         const component = this.host.components.get(tab.component);
         const isCandidate = component?.accepts.includes(request.kind) === true;
         return isCandidate && this.isShowing(tab, component, request.target) ? [tab.id] : [];
@@ -156,13 +160,17 @@ export class OpenRouter {
   }
 
   // 两边都按这个组件的 params schema 规范化再比；模型还没建好的页签用它打开时的参数比
-  private isShowing(tab: TabState, component: ComponentDefinition, target: JsonValue): boolean {
+  private isShowing(
+    tab: ContentTabState,
+    component: ComponentDefinition,
+    target: JsonValue,
+  ): boolean {
     const shown = component.model.params.safeParse(this.identityOf(tab, component));
     const wanted = component.model.params.safeParse(target);
     return shown.success && wanted.success && isSameJson(shown.data, wanted.data);
   }
 
-  private identityOf(tab: TabState, component: ComponentDefinition): unknown {
+  private identityOf(tab: ContentTabState, component: ComponentDefinition): unknown {
     const content = this.host.tabContent(tab.id);
     const { identity } = component.model;
     if (content?.status !== 'ready' || identity === undefined) {

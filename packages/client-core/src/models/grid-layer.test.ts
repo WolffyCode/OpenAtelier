@@ -5,7 +5,7 @@ import type { GridRect } from '../layout/grid.ts';
 import type { CardState } from './canvas-state.ts';
 import { pushWithinLayer, resizeOnGrid } from './grid-layer.ts';
 
-const NOTE = { component: 'openatelier.test/note', params: {} };
+const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
 
 function cardId(name: string): CardId {
   return cardIdSchema.parse(`card_${name}`);

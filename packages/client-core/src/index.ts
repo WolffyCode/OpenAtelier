@@ -31,6 +31,7 @@ export {
 export type { SetCardStatusInput, TabDestination, ViewColumn } from './models/canvas-commands.ts';
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
+  BLANK_CARD_SIZE,
   boundCardsSchema,
   cardsBesides,
   isOnGrid,
@@ -38,15 +39,18 @@ export {
   jumpRulesSchema,
   rectsOfStatus,
   scrollViewOf,
+  type BlankTabState,
   type CanvasState,
   type CardPlacement,
   type CardState,
   type CardStatus,
+  type ContentTabState,
   type FloatBox,
   type JumpRule,
   type TabState,
 } from './models/canvas-state.ts';
 export type { PushResult } from './layout/push.ts';
+export { insertIntoRow, type InsertSide } from './layout/row-insert.ts';
 export { dropZoneAt, type DropZone, type ZoneTarget } from './models/drop-zone.ts';
 export { pushWithinLayer, resizeOnGrid } from './models/grid-layer.ts';
 export {
@@ -86,6 +90,7 @@ export {
   createClientRoot,
   startWorkbench,
   WorkbenchRuntime,
-  type CreateCardFromTypeInput,
+  type CreateBlankCardInput,
+  type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';

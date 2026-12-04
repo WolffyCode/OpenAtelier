@@ -1,11 +1,11 @@
 import type { CardId, OpensDeclaration } from '@openatelier/sdk';
 import { createGroupId } from '../ids.ts';
-import type { JumpRule, TabState } from '../models/canvas-state.ts';
+import type { ContentTabState, JumpRule } from '../models/canvas-state.ts';
 
 // 页签跳转规则的纯逻辑（需求 0003）：取规则、只存跟出厂默认不一样的、联动设置里的单选和「同一张」多选
 
 /** 页签上跟跳转有关的两样：自己改过的规则、固定住的目标卡。 */
-export type JumpHolder = Pick<TabState, 'jump' | 'bound'>;
+export type JumpHolder = Pick<ContentTabState, 'jump' | 'bound'>;
 
 /** 一个页签自己改过的那套规则：场景 → 规则。 */
 export type JumpRules = Readonly<Record<string, JumpRule>>;

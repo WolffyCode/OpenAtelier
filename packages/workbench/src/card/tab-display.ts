@@ -4,18 +4,23 @@ import {
   type TabState,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
+import { messages } from '../messages.ts';
 
 const FALLBACK_ICON = 'square';
+const BLANK_TAB_ICON = 'layout-grid';
 
 // 同一个页签的同一个回调出错只记一次：页签条每次重画都会再算一遍
 const reportedFailures = new Set<string>();
 
-/** 页签条上显示的标题、图标、未保存标记；组件给不出来时用卡片类型的顶上。 */
+/** 页签条上显示的标题、图标、未保存标记；空白页签由外壳给，组件给不出来时用卡片类型的顶上。 */
 export function readTabDisplay(
   runtime: WorkbenchRuntime,
   tab: TabState,
   state: unknown,
 ): TabDisplay {
+  if (tab.kind === 'blank') {
+    return { title: messages.ref('blankTab'), icon: BLANK_TAB_ICON, isDirty: false };
+  }
   const content = runtime.tabContent(tab.id);
   const cardType = runtime.cardTypes.findByComponent(tab.component);
   return describeTab({

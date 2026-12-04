@@ -64,6 +64,9 @@ function isSameRecord<Value>(
 }
 
 function followTab(tab: TabState, place: TabPlace): TabState {
+  if (tab.kind !== 'content') {
+    return tab;
+  }
   const jump = tab.jump ?? {};
   const bound = tab.bound ?? {};
   const followedJump = Object.fromEntries(

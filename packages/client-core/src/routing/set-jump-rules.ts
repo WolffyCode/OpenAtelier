@@ -1,5 +1,5 @@
 import type { TabId } from '@openatelier/sdk';
-import { requireCard, updateTab, type CanvasState } from '../models/canvas-state.ts';
+import { requireCard, updateContentTab, type CanvasState } from '../models/canvas-state.ts';
 import type { JumpRules } from './jump-rules.ts';
 
 /**
@@ -16,5 +16,5 @@ export function setJumpRules(
       requireCard(state, rule.cardId);
     }
   }
-  return updateTab(state, input.tabId, (tab) => ({ ...tab, jump: input.jump }));
+  return updateContentTab(state, input.tabId, (tab) => ({ ...tab, jump: input.jump }));
 }

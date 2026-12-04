@@ -7,7 +7,7 @@ export interface PlacedCard {
   readonly rect: GridRect;
 }
 
-/** {@link pushAside} 的结果：所有位置变了的卡，包含被拖的那张。 */
+/** {@link pushAside} 的结果：所有位置变了的卡，包含先摆好的那几张。 */
 export type PushResult = readonly PlacedCard[];
 
 // 按列从左到右处理：先被推的卡去推更右边的卡，不会来回推，也不会推两次
@@ -20,14 +20,18 @@ function shiftedRightOf(rect: GridRect, blocker: GridRect): GridRect {
 }
 
 /**
- * 把一张卡摆到 `moving` 的位置，被它压住的卡一律向右让开，让到刚好不重叠为止；
- * 被让开的卡又压住了更右边的卡，就连锁让下去。画布向右无限延伸，所以总能放下。
+ * 先把 `placed` 里的卡摆好（拖着的那张；插进一排时是这一排重排后的几张），被它们压住的卡一律向右让开，
+ * 让到刚好不重叠为止；被让开的卡又压住了更右边的卡，就连锁让下去。画布向右无限延伸，所以总能放下。
  *
  * 只放同一层的卡：普通卡挤普通卡、固定卡挤固定卡，悬浮的卡不参与，调用方不要混进 `others`。
- * @returns 位置变了的卡（含被拖的那张）；`others` 都没被动到时只返回被拖的那张
+ * `placed` 里的卡彼此不能重叠，`others` 里不要再放它们。
+ * @returns 位置变了的卡：先是 `placed` 里的全部，再是被让开的
  */
-export function pushAside(moving: PlacedCard, others: readonly PlacedCard[]): PushResult {
-  const settled: PlacedCard[] = [moving];
+export function pushAside(
+  placed: readonly PlacedCard[],
+  others: readonly PlacedCard[],
+): PushResult {
+  const settled: PlacedCard[] = [...placed];
   const waiting = others.toSorted(byColumn);
   const moved: PlacedCard[] = [];
   for (const card of waiting) {
@@ -35,20 +39,20 @@ export function pushAside(moving: PlacedCard, others: readonly PlacedCard[]): Pu
     // 已经摆好的卡里，凡是压住它的，就把它推到那张卡右边；推完可能又压住下一张，所以要再扫一遍
     let isSettled = false;
     while (!isSettled) {
-      const blocker = settled.find((placed) => rectsOverlap(rect, placed.rect));
+      const blocker = settled.find((each) => rectsOverlap(rect, each.rect));
       if (blocker === undefined) {
         isSettled = true;
       } else {
         rect = shiftedRightOf(rect, blocker.rect);
       }
     }
-    const placed = { id: card.id, rect };
-    settled.push(placed);
+    const settledCard = { id: card.id, rect };
+    settled.push(settledCard);
     if (rect.col !== card.rect.col) {
-      moved.push(placed);
+      moved.push(settledCard);
     }
   }
-  return [moving, ...moved];
+  return [...placed, ...moved];
 }
 
 // 向左挤从右往左处理：先让离被拖的卡最近的那张让开，它再去顶更左边的
@@ -101,7 +105,7 @@ function placedLeftOnce(
     let rect = isBlocked ? narrowedTo(card.rect, widthById.get(card.id) ?? card.rect.w) : card.rect;
     let isSettled = false;
     while (!isSettled) {
-      const blocker = settled.find((placed) => rectsOverlap(rect, placed.rect));
+      const blocker = settled.find((each) => rectsOverlap(rect, each.rect));
       if (blocker === undefined) {
         isSettled = true;
       } else {

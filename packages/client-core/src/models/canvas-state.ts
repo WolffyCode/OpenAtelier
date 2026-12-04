@@ -1,4 +1,10 @@
-import { MIN_CARD_SIZE, type CardId, type JsonValue, type TabId } from '@openatelier/sdk';
+import {
+  MIN_CARD_SIZE,
+  type CardId,
+  type GridSize,
+  type JsonValue,
+  type TabId,
+} from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts';
@@ -13,9 +19,22 @@ export type JumpRule =
   | { readonly target: 'bound'; readonly group: string; readonly autoChanged?: true | undefined }
   | { readonly target: 'existing'; readonly cardId: CardId };
 
-/** 卡片里的一个页签：显示哪个组件、打开时的参数。页签的内容在它的模型里，不在画布状态里。 */
-export interface TabState {
+/**
+ * 空白页签：右键「新增卡片」、卡里「新增页签」加出来的，内容区是卡片类型的宫格，点一格它就原地变成内容页签。
+ * 它是外壳自己的东西，不是组件：没有模型，也没有内容状态。
+ */
+export interface BlankTabState {
   readonly id: TabId;
+  readonly kind: 'blank';
+}
+
+/** 空白卡片的大小：还没选卡片类型，就用跟新建卡片默认一样的 8 列 × 8 行；选了以后也不再变。 */
+export const BLANK_CARD_SIZE: GridSize = { w: 8, h: 8 };
+
+/** 内容页签：显示哪个组件、打开时的参数。页签的内容在它的模型里，不在画布状态里。 */
+export interface ContentTabState {
+  readonly id: TabId;
+  readonly kind: 'content';
   readonly component: string;
   readonly params: JsonValue;
   /** 这个页签自己改过的跳转规则：场景 → 规则，只存跟出厂默认不一样的；没改过就没有这一项。 */
@@ -23,6 +42,9 @@ export interface TabState {
   /** 「新增后固定」固定住的目标卡：组 → 卡；还没固定过就没有这一项。 */
   readonly bound?: Readonly<Record<string, CardId>> | undefined;
 }
+
+/** 卡片里的一个页签。 */
+export type TabState = BlankTabState | ContentTabState;
 
 /**
  * 卡片的三种状态，决定它的位置怎么算、跟谁互相挤、盖在谁上面：
@@ -118,17 +140,33 @@ export const jumpRulesSchema = z.record(z.string().min(1), jumpRuleSchema);
 /** 「新增后固定」固定住的目标卡的 schema：组 → 卡。 */
 export const boundCardsSchema = z.record(z.string().min(1), cardIdSchema);
 
-/** 新页签的 schema：组件 id 和打开时的参数。 */
-export const newTabSchema = z.object({ component: z.string().min(1), params: z.json() });
+const blankTabSchema = z.object({ kind: z.literal('blank') });
 
-/** 新页签：组件 id 和打开时的参数。 */
+/** 内容页签的 schema（不含 id）：组件 id 和打开时的参数。 */
+export const contentTabSchema = z.object({
+  kind: z.literal('content'),
+  component: z.string().min(1),
+  params: z.json(),
+});
+
+/** 新页签的 schema（不含 id）：空白页签，或者组件 id 加打开时的参数。 */
+export const newTabSchema = z.discriminatedUnion('kind', [blankTabSchema, contentTabSchema]);
+
+/** 新页签（不含 id）。 */
 export type NewTab = z.output<typeof newTabSchema>;
 
-const tabStateSchema = newTabSchema.extend({
-  id: tabIdSchema,
-  jump: jumpRulesSchema.optional(),
-  bound: boundCardsSchema.optional(),
-});
+/** 内容页签（不含 id）。 */
+export type NewContentTab = z.output<typeof contentTabSchema>;
+
+// 跳转规则和固定目标只在内容页签上：空白页签不是组件，不会打开东西
+const tabStateSchema = z.discriminatedUnion('kind', [
+  blankTabSchema.extend({ id: tabIdSchema }),
+  contentTabSchema.extend({
+    id: tabIdSchema,
+    jump: jumpRulesSchema.optional(),
+    bound: boundCardsSchema.optional(),
+  }),
+]);
 
 const cardBodySchema = z.object({
   id: cardIdSchema,
@@ -206,24 +244,25 @@ export function requireTab(state: CanvasState, tabId: TabId): TabLocation {
   throw new Error(`画布上没有页签 ${tabId}`);
 }
 
-/** 找页签本身。 @throws 画布上没有这个页签时 */
-export function requireTabState(state: CanvasState, tabId: TabId): TabState {
+/** 找内容页签。 @throws 画布上没有这个页签、它是空白页签时 */
+export function requireContentTab(state: CanvasState, tabId: TabId): ContentTabState {
   const { card, index } = requireTab(state, tabId);
   const tab = card.tabs[index];
-  if (tab === undefined) {
-    throw new Error(`画布上没有页签 ${tabId}`);
+  if (tab?.kind !== 'content') {
+    throw new Error(`页签 ${tabId} 不是内容页签`);
   }
   return tab;
 }
 
-/** 改画布上的一个页签，别的都不动。 @throws 画布上没有这个页签时 */
-export function updateTab(
+/** 改画布上的一个内容页签，别的都不动。 @throws 画布上没有这个页签、它是空白页签时 */
+export function updateContentTab(
   state: CanvasState,
   tabId: TabId,
-  change: (tab: TabState) => TabState,
+  change: (tab: ContentTabState) => ContentTabState,
 ): CanvasState {
   const { card } = requireTab(state, tabId);
-  const tabs = card.tabs.map((tab) => (tab.id === tabId ? change(tab) : tab));
+  const changed = change(requireContentTab(state, tabId));
+  const tabs = card.tabs.map((tab) => (tab.id === tabId ? changed : tab));
   const cards = state.cards.map((each) => (each.id === card.id ? { ...card, tabs } : each));
   return { ...state, cards };
 }

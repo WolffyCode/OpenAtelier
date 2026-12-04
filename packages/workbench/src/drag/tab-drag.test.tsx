@@ -5,9 +5,10 @@ import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import cardStyles from '../card/card.module.css';
 import canvasStyles from '../canvas/canvas.module.css';
-import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
+import { centerOf, movePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import { testCounter, registerTestCards } from '../test-cards.tsx';
 import {
+  addTabOfType,
   activeCanvasOf,
   addIdleCanvas,
   cardElement,
@@ -17,7 +18,6 @@ import {
   cellCenter,
   placeCard,
   renderWorkbench,
-  TEST_GRID,
 } from '../testing.tsx';
 
 const LEFT_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
@@ -36,7 +36,7 @@ async function renderCardWithTwoTabs(): Promise<TwoCards> {
   const left = await placeCard(runtime, LEFT_CARD);
   const right = await placeCard(runtime, RIGHT_CARD);
   const canvasId = runtime.canvasList.getState().activeCanvasId;
-  await runtime.addTabFromType({ canvasId, cardId: left, cardTypeId: testCounter.cardType.id });
+  await addTabOfType(runtime, { canvasId, cardId: left, cardTypeId: testCounter.cardType.id });
   await expect.poll(() => cardLocator(left).getByRole('tab').elements()).toHaveLength(2);
   return { runtime, left, right };
 }
@@ -64,6 +64,15 @@ function ghostLabel(): string | null | undefined {
 
 function insertionCount(cardId: CardId): number {
   return cardElement(cardId).querySelectorAll(`.${cardStyles.tabInsertion}`).length;
+}
+
+/** 等合并的高亮亮满（停够 0.3 秒）。 */
+async function expectMergeReady(cardId: CardId): Promise<void> {
+  await expect
+    .poll(() =>
+      cardElement(cardId).querySelector('[data-merge-target]')?.getAttribute('data-merge-target'),
+    )
+    .toBe('ready');
 }
 
 describe('在自己的标题栏里拖页签调顺序', () => {
@@ -127,7 +136,7 @@ describe('把页签拖到别的卡', () => {
     const counterTab = tabElement(left, 1);
     const target = centerOf(headerOf(right));
     pressAndDrag(counterTab, centerOf(counterTab), target);
-    await expect.poll(() => headerOf(right).getAttribute('data-merge-target')).toBe('true');
+    await expectMergeReady(right);
     releasePointer(target);
     await expect.poll(() => tabIdsOf(runtime, right)).toHaveLength(2);
     expect(tabIdsOf(runtime, left)).toEqual([tabIdsOf(runtime, left)[0]]);
@@ -141,6 +150,7 @@ describe('把页签拖到别的卡', () => {
     const soleTab = cardLocator(left).getByTitle('便签').element();
     const target = centerOf(headerOf(right));
     pressAndDrag(soleTab, centerOf(soleTab), target);
+    await expectMergeReady(right);
     releasePointer(target);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
     expect(cardStateOf(runtime, right).tabs).toHaveLength(2);
@@ -169,28 +179,31 @@ describe('把页签拖到画布空白处', () => {
     expect(cardStateOf(runtime, left).tabs).toHaveLength(1);
   });
 
-  test('拖到两张卡之间的缝上：变成一张新卡插进去，后面的卡往右让', async () => {
+  test('往左拖进一张卡的远端：变成一张新卡插在它前面，它往右让', async () => {
     const { runtime } = await renderWorkbench();
     registerTestCards(runtime);
     const left = await placeCard(runtime, { col: 0, row: 0, w: 10, h: 16 });
-    const right = await placeCard(runtime, { col: 10, row: 0, w: 20, h: 16 });
+    const source = await placeCard(runtime, { col: 12, row: 0, w: 18, h: 16 });
     const canvasId = runtime.canvasList.getState().activeCanvasId;
-    await runtime.addTabFromType({ canvasId, cardId: left, cardTypeId: testCounter.cardType.id });
-    await expect.poll(() => cardLocator(left).getByRole('tab').elements()).toHaveLength(2);
-    const counterTabId = tabIdsOf(runtime, left)[1];
-    const counterTab = tabElement(left, 1);
-    const center = cellCenter(10, 8);
-    const dropPoint = { x: center.x - TEST_GRID.colPx / 2, y: center.y };
-    pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
+    await addTabOfType(runtime, { canvasId, cardId: source, cardTypeId: testCounter.cardType.id });
+    await expect.poll(() => cardLocator(source).getByRole('tab').elements()).toHaveLength(2);
+    const counterTabId = tabIdsOf(runtime, source)[1];
+    const counterTab = tabElement(source, 1);
+    // 页签从右边那张卡往左拖，进左边那张卡：从右边进来，走到它远端（离右边超过 2/3 卡宽）
+    const leftBox = cardElement(left).getBoundingClientRect();
+    const y = leftBox.top + leftBox.height / 2;
+    pressAndDrag(counterTab, centerOf(counterTab), { x: leftBox.right - 10, y });
+    const dropPoint = { x: leftBox.left + 10, y };
+    movePointer(dropPoint);
     await expect.poll(() => document.querySelectorAll('[data-drop-preview]').length).toBe(1);
     releasePointer(dropPoint);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(3);
     const created = activeCanvasOf(runtime)
       .getState()
       .cards.find((card) => card.tabs[0]?.id === counterTabId);
-    expect(created).toMatchObject({ status: 'normal', rect: { col: 10, row: 8, w: 6, h: 4 } });
-    expect(cardRectOf(runtime, right).col).toBe(16);
-    expect(cardStateOf(runtime, left).tabs).toHaveLength(1);
+    expect(created).toMatchObject({ status: 'normal', rect: { col: 0, row: 0, w: 6, h: 4 } });
+    expect(cardRectOf(runtime, left).col).toBe(6);
+    expect(cardStateOf(runtime, source).tabs).toHaveLength(1);
   });
 });
 

@@ -9,11 +9,11 @@ import {
 } from '../models/canvas-commands.ts';
 import {
   requireTab,
-  requireTabState,
-  updateTab,
+  requireContentTab,
+  updateContentTab,
   type CanvasState,
   type JumpRule,
-  type NewTab,
+  type NewContentTab,
 } from '../models/canvas-state.ts';
 import { boundCardIdOf, ownRuleOf } from './jump-rules.ts';
 
@@ -24,7 +24,7 @@ export interface OpenFromTabInput extends ViewColumn {
   /** 发起页签的组件 `opens` 里这种场景的出厂默认；页签自己没改过时用它。 */
   readonly factory: JumpRule;
   /** 要新增页签时，新页签的组件和参数（接收组件按自己的 schema 规范化过的 target）。 */
-  readonly tab: NewTab;
+  readonly tab: NewContentTab;
   /** 要新开卡时想要的大小：接收组件的卡片类型想要的大小。 */
   readonly size: GridSize;
   /** 这张画布上显示的就是要打开的这个东西的页签（按 identity 比出来的）。 */
@@ -54,12 +54,12 @@ function hasCard(state: CanvasState, cardId: CardId | undefined): cardId is Card
 
 // 「选择已有」的卡不在了：这一条改成「新增后固定」单独一组，下次起就按它走（只在打开时改，关卡时不扫规则）
 function resolveRule(state: CanvasState, input: OpenFromTabInput): Resolving {
-  const rule = ownRuleOf(requireTabState(state, input.sourceTabId), input.kind) ?? input.factory;
+  const rule = ownRuleOf(requireContentTab(state, input.sourceTabId), input.kind) ?? input.factory;
   if (rule.target !== 'existing' || hasCard(state, rule.cardId)) {
     return { state, rule, isFallback: false };
   }
   const fallback: JumpRule = { target: 'bound', group: createGroupId(), autoChanged: true };
-  const next = updateTab(state, input.sourceTabId, (each) => ({
+  const next = updateContentTab(state, input.sourceTabId, (each) => ({
     ...each,
     jump: { ...each.jump, [input.kind]: fallback },
   }));
@@ -71,7 +71,7 @@ function liveBoundCardOf(
   input: OpenFromTabInput,
   group: string,
 ): CardId | undefined {
-  const cardId = boundCardIdOf(requireTabState(state, input.sourceTabId), group);
+  const cardId = boundCardIdOf(requireContentTab(state, input.sourceTabId), group);
   return hasCard(state, cardId) ? cardId : undefined;
 }
 
@@ -95,7 +95,7 @@ function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandRe
   const { rule } = resolving;
   const state =
     rule.target === 'bound'
-      ? updateTab(created.state, input.sourceTabId, (tab) => ({
+      ? updateContentTab(created.state, input.sourceTabId, (tab) => ({
           ...tab,
           bound: { ...tab.bound, [rule.group]: cardId },
         }))

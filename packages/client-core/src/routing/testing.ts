@@ -2,10 +2,10 @@ import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import {
   requireTab,
-  requireTabState,
+  requireContentTab,
   type CanvasState,
   type JumpRule,
-  type TabState,
+  type ContentTabState,
 } from '../models/canvas-state.ts';
 
 // 跳转规则单测共用的画布：卡和页签都按名字起 id，规则里的卡也按名字写
@@ -74,11 +74,12 @@ function ruleFrom(spec: JumpRuleSpec): JumpRule {
   return spec.target === 'existing' ? { target: 'existing', cardId: cardId(spec.card) } : spec;
 }
 
-function tabFrom(spec: TabSpec): TabState {
+function tabFrom(spec: TabSpec): ContentTabState {
   const jump = spec.jump === undefined ? {} : { jump: mapValues(spec.jump, ruleFrom) };
   const bound = spec.bound === undefined ? {} : { bound: mapValues(spec.bound, cardId) };
   return {
     id: tabId(spec.name),
+    kind: 'content',
     component: spec.component ?? LINKS,
     params: spec.params ?? {},
     ...jump,
@@ -113,8 +114,8 @@ export function canvasOf(cards: readonly CardSpec[], scrollCol = 0): CanvasState
 }
 
 /** 按名字取页签。 */
-export function tabNamed(state: CanvasState, name: string): TabState {
-  return requireTabState(state, tabId(name));
+export function tabNamed(state: CanvasState, name: string): ContentTabState {
+  return requireContentTab(state, tabId(name));
 }
 
 /** 页签现在在哪张卡里。 */

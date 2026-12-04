@@ -56,7 +56,11 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。
 - **端到端先等到状态再操作、再量。** 不写固定等待，等界面或模型到了要的状态再做下一步；机器忙时一切都变慢，按时间猜的写法就时过时挂：
   - 读卡框、抓取点、页签的位置都经 `WorkbenchPage` 的帮手，它们先等元素和它所在的卡的过渡播完；`expectCardAt` 等卡停在格子上，差一点、还在滑不算到。摆卡、加页签的帮手还等页签的内容建好，页签条的宽度这时才定下来。
-  - 点卡片里的东西（标题栏按钮、页签、内容里的按钮和输入框）带 `WITHOUT_SCROLLING`。元素还在过渡里时 Playwright 会重试点击，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把画布视口滚走，后面按格子算的屏幕位置就全错了。
+  - **不让 Playwright 替用户滚动。** 点、悬停、拖（`click`、`dblclick`、`hover`、`tap`、`check`、`uncheck`、`setChecked`、`dragTo`、`dragAndDrop`）一律带 `WITHOUT_SCROLLING`，点的是卡片里的东西还是菜单、确认框都一样。元素没停稳或被挡住时，Playwright 会重试，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把画布视口滚走，后面按格子算的屏幕位置就全错了。实测过一次：双击缩放把手重试了 3 次，画布滚到 301 像素后停在 22 像素，「伸到这一屏的右边」多出一列。
+  - `fill`、`press`、`focus` 这类会聚焦的操作没有这个选项，它们调的 `focus()` 会把没整个露出来的元素滚进视野。改用 `WorkbenchPage` 的 `fillWithoutScrolling`、`focusWithoutScrolling`，按键用 `page.keyboard`。按坐标操作鼠标不会滚。真要滚画布，显式调 `scrollTo`。〔门禁：`openatelier/e2e-no-auto-scroll`，管 `tests/e2e`、`tests/desktop` 和插件的 `e2e/`。它按方法名查：在 `evaluate` 里直接调 DOM 的 `click()` 也会被拦，改用 `dispatchEvent`；DOM 的 `focus()` 要带 `{ preventScroll: true }`〕
+  - **按坐标操作鼠标走 `workbench.mouse`，不直接用 `page.mouse`。** `page.mouse` 在 WebKit 里不等页面处理完就返回，按下和后面几步移动不到 2 毫秒就全发出去；页面没收到其中哪一下，测试也不知道，要到后面的断言才挂，报的是「拖动没开始」这类看不出原因的错。`workbench.mouse`（`synced-mouse.ts`）用法跟 `page.mouse` 一样，但每发一个事件都等页面在 window 上真的收到了（位置差一个像素以内）再发下一个，没收到就当场报错，附上最近收到的指针事件。量帧率的 `performance.spec.ts` 要的就是连续不停的指针流，不走它。〔门禁：`openatelier/e2e-synced-pointer`，查名字叫 `page` 的对象上的 `.mouse`；页面变量起了别的名字就查不到〕
+  - **已知还没解决：负载尖峰时 WebKit 收不到鼠标输入。** 0007 排查时（2026-12-04）全量端到端跑 10 遍：换同步鼠标之前挂了 4 次，都是「拖动没开始」；换了以后挂了 2 次，报错是「页面一直没收到这次 pointermove」，其中一页从打开起一个指针事件都没收到，而测试往页面里跑的脚本照常执行。每次都在 WebKit，都挤在同一个几十秒的整机负载尖峰里，分在不同的 worker。也就是说 WebKit 有时整整 5 秒以上不把鼠标输入送进页面，跟用例的写法无关。碰到这个报错先看当时的负载，不要改用例去绕。
+  - 结果取决于「这一屏」的用例（伸到这一屏的边、在这一屏里找空位），在那一步之前用 `settledScrollLeft()` 核对画布停在预期的位置，免得错在别处、报在这里。
   - 等画布停止滚动用 `settledScrollLeft()`。核对「停留多久才开始」这类时长时让页面自己记时刻（`recordEdgeScroll()`），不在测试进程里掐表：浏览器和测试进程之间一来一回就能耗掉几百毫秒。
   - WebKit 的指针坐标是整数（实测 100.6 会变成 100）。拖放的目标取格子中心、整列整行的位移，不要落在吸附的分界附近，否则差一个像素就吸到隔壁那格。
 - **测试描述行为。** 测试名写清楚「什么情况下会怎样」；行为改了就改测试，并在需求文档里说明为什么。

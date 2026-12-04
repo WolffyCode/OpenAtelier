@@ -21,7 +21,7 @@ function openInput(spec: OpenSpec): OpenFromTabInput {
     sourceTabId: tabId('links'),
     kind: spec.kind ?? TEXT,
     factory: spec.factory ?? COMPANION,
-    tab: { component: VIEWER, params: { title: spec.title } },
+    tab: { kind: 'content', component: VIEWER, params: { title: spec.title } },
     size: NEW_CARD_SIZE,
     showingTabIds: spec.showing ?? [],
     viewCol: 0,
@@ -29,7 +29,7 @@ function openInput(spec: OpenSpec): OpenFromTabInput {
 }
 
 function titlesIn(state: CanvasState, card: ReturnType<typeof cardId>): unknown[] {
-  return requireCard(state, card).tabs.map((tab) => tab.params);
+  return requireCard(state, card).tabs.map((tab) => (tab.kind === 'content' ? tab.params : null));
 }
 
 const LINKS_ONLY = canvasOf([{ name: 'links', col: 0 }]);

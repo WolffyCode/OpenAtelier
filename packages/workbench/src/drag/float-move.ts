@@ -14,6 +14,7 @@ import {
 } from '../canvas/grid-geometry.ts';
 import { closestCardElement, placeCardElement, settleCardElement } from './card-element.ts';
 import { startZoneTracking } from './drop-targets.ts';
+import { MergeDwell } from './merge-dwell.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
 
 /** 挪动一张悬浮的卡要用到的东西。 */
@@ -37,16 +38,21 @@ function movedPixels(
   };
 }
 
-// 悬浮的卡落在任一层的卡的标题栏上就并进去，跟普通卡、固定卡一样
+// 停够了合并：卡留在松手的地方，命令落地后它就没了；被拒时摆回原处
 function mergeInto(card: FloatCard, targetCardId: CardId, run: FloatMoveRun): void {
   const { element, environment, actions } = run;
-  placeCardElement(element, pixelsOfBox(card.box, environment.areaSize));
+  const origin = pixelsOfBox(card.box, environment.areaSize);
   actions.run(
-    environment.canvas.dispatch('mergeCards', {
-      sourceCardId: card.id,
-      targetCardId,
-      viewCol: environment.currentViewCol(),
-    }),
+    environment.canvas
+      .dispatch('mergeCards', {
+        sourceCardId: card.id,
+        targetCardId,
+        viewCol: environment.currentViewCol(),
+      })
+      .catch((error: unknown) => {
+        placeCardElement(element, origin);
+        throw error;
+      }),
   );
 }
 
@@ -63,9 +69,10 @@ function startFloatMove(
     cards: environment.canvas.getState().cards.filter((each) => each.id !== card.id),
   });
   let pixels = origin;
-  let mergeTargetCardId: CardId | null = null;
+  const dwell = new MergeDwell((mergeTarget) => drag.update({ mergeTarget }));
   const settle = (): void => {
-    drag.update({ liftedCardId: null, isGridVisible: false, mergeTargetCardId: null });
+    dwell.stop();
+    drag.update({ liftedCardId: null, isGridVisible: false, mergeTarget: null });
   };
   const restore = (): void => {
     settle();
@@ -78,10 +85,10 @@ function startFloatMove(
       pixels = movedPixels(origin, delta, environment.areaSize);
       placeCardElement(element, pixels);
       const zone = zoneAt(moveEvent.clientX, moveEvent.clientY);
-      mergeTargetCardId = zone.kind === 'header' ? zone.cardId : null;
-      drag.update({ mergeTargetCardId });
+      dwell.track(zone.kind === 'merge' ? zone.cardId : null);
     },
     drop: () => {
+      const mergeTargetCardId = dwell.readyCardId;
       settle();
       if (mergeTargetCardId !== null) {
         mergeInto(card, mergeTargetCardId, run);

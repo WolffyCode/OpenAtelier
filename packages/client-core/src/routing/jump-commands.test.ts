@@ -57,7 +57,7 @@ describe('画布模型上的跳转命令', () => {
       sourceTabId: tabId('links'),
       kind: TEXT,
       factory: { target: 'bound', group: 'companion' },
-      tab: { component: VIEWER, params: { title: 'a' } },
+      tab: { kind: 'content', component: VIEWER, params: { title: 'a' } },
       size: { w: 6, h: 6 },
       showingTabIds: [],
       viewCol: 0,

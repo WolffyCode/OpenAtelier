@@ -1,7 +1,7 @@
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { closeCard, closeTab, mergeCards, moveTab } from '../models/canvas-commands.ts';
-import type { CanvasState, TabState } from '../models/canvas-state.ts';
+import type { CanvasState, ContentTabState } from '../models/canvas-state.ts';
 import { followMovedTabs } from './follow-tabs.ts';
 import { openFromTab } from './open-delivery.ts';
 import { setJumpRules } from './set-jump-rules.ts';
@@ -140,7 +140,7 @@ function seededPicker(seed: number): (limit: number) => number {
   };
 }
 
-function targetsOf(tab: TabState): CardId[] {
+function targetsOf(tab: ContentTabState): CardId[] {
   const pointed = Object.values(tab.jump ?? {}).flatMap((rule) =>
     rule.target === 'existing' ? [rule.cardId] : [],
   );
@@ -154,7 +154,7 @@ function expectRulesFollowTabs(
 ): void {
   const liveIds = new Set(state.cards.map((card) => card.id));
   for (const card of state.cards) {
-    for (const tab of card.tabs) {
+    for (const tab of card.tabs.filter((each) => each.kind === 'content')) {
       expect(
         Object.values(tab.bound ?? {}),
         `${label}：${tab.id} 固定到了自己所在的卡`,
@@ -190,7 +190,7 @@ const STEP_KINDS: readonly Step[] = [
       sourceTabId: tabId(anyTab(state, pick)),
       kind,
       factory: { target: 'bound', group: 'companion' } as const,
-      tab: { component: VIEWER, params: { title: `${pick(4)}` } },
+      tab: { kind: 'content' as const, component: VIEWER, params: { title: `${pick(4)}` } },
       size: { w: 6, h: 6 },
       showingTabIds: [],
       ...VIEW_COL,

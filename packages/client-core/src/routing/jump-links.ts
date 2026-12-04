@@ -1,5 +1,5 @@
 import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
-import type { CanvasState, CardState, TabState } from '../models/canvas-state.ts';
+import type { CanvasState, CardState, ContentTabState } from '../models/canvas-state.ts';
 import { colorSlotOf, ruleOf, targetCardOf } from './jump-rules.ts';
 
 /** 按组件 id 取它的 `opens`；组件没登记时返回 `undefined`。 */
@@ -27,7 +27,7 @@ export interface CardLinks {
 }
 
 interface LinkSource {
-  readonly tab: TabState;
+  readonly tab: ContentTabState;
   readonly card: CardState;
   readonly opens: OpensDeclaration;
 }
@@ -66,8 +66,11 @@ export function linksOfCanvas(state: CanvasState, opensOf: OpensLookup): JumpLin
   const liveCardIds = new Set(state.cards.map((card) => card.id));
   return state.cards.flatMap((card) =>
     card.tabs.flatMap((tab) => {
-      const opens = opensOf(tab.component);
-      return opens === undefined ? [] : linksFrom({ tab, card, opens }, liveCardIds);
+      // 空白页签不是组件，不会打开东西
+      const opens = tab.kind === 'content' ? opensOf(tab.component) : undefined;
+      return tab.kind !== 'content' || opens === undefined
+        ? []
+        : linksFrom({ tab, card, opens }, liveCardIds);
     }),
   );
 }

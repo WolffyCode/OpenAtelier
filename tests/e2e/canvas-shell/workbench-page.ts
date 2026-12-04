@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestTabSnapshot } from '@openatelier/testkit';
+import { installPointerLog, SyncedMouse } from './synced-mouse.ts';
 
 type CanvasListSnapshot = ReturnType<NonNullable<typeof globalThis.openatelierTest>['canvasList']>;
 type CanvasSnapshot = NonNullable<
@@ -55,8 +56,15 @@ const NORMAL_LAYER: GridLayer = 'normal';
 const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 // 按下后要挪过 4 像素拖动才算开始
 const DRAG_START_PX = 6;
+// 并进别的卡时落在哪：从进来那条边往里走这么多卡宽，稳稳落在近端 2/3 的合并区里
+const MERGE_DEPTH = 0.2;
 // 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
 const BOX_TOLERANCE_PX = 1.5;
+// 中文环境下的文案：本文件的帮手都在中文环境里用
+const NEW_CARD = '新增卡片';
+const NEW_TAB = '新增页签';
+const CARD_TYPE_GRID = '选一种卡片';
+const BLANK_TAB = 'blank';
 
 /**
  * 点卡片里的东西（标题栏按钮、页签、内容里的按钮和输入框）一律带上它：Playwright 照样等元素停稳再点，
@@ -104,12 +112,16 @@ export const DEMO = {
  */
 export class WorkbenchPage {
   readonly page: Page;
+  /** 按坐标操作鼠标一律用它，不直接用 `page.mouse`：每发一个事件都等页面收到了再发下一个，见 synced-mouse.ts。 */
+  readonly mouse: SyncedMouse;
 
   constructor(page: Page) {
     this.page = page;
+    this.mouse = new SyncedMouse(page);
   }
 
   async open(): Promise<void> {
+    await installPointerLog(this.page);
     await this.page.goto('/');
     await expect(this.page.locator('body')).toHaveAttribute('data-ready', 'true');
   }
@@ -358,7 +370,10 @@ export class WorkbenchPage {
 
   /** 用测试钩子在卡里加一个页签（组件 id 跟示例卡片的卡片类型 id 一样），等它的内容建好，返回新页签的 id。 */
   async addTab(cardId: string, component: string): Promise<string> {
-    await this.dispatchCanvas('addTab', { cardId, tab: { component, params: {} } });
+    await this.dispatchCanvas('addTab', {
+      cardId,
+      tab: { kind: 'content', component, params: {} },
+    });
     const { activeTabId } = await this.cardState(cardId);
     await this.expectTabSettled(activeTabId);
     return activeTabId;
@@ -374,6 +389,41 @@ export class WorkbenchPage {
     await expect.poll(isSettled, { message: `页签 ${tabId} 的内容一直没建好` }).toBe(true);
   }
 
+  /** 卡里每个页签显示的组件 id；空白页签写成 `blank`。 */
+  async componentsOf(cardId: string): Promise<string[]> {
+    return (await this.cardState(cardId)).tabs.map((tab) =>
+      tab.kind === 'content' ? tab.component : BLANK_TAB,
+    );
+  }
+
+  /** 卡里当前那个空白页签的宫格。 */
+  cardTypeGrid(cardId: string): Locator {
+    return this.card(cardId).getByRole('group', { name: CARD_TYPE_GRID });
+  }
+
+  /** 在卡里当前那个空白页签的宫格上点一种卡片，等这个页签变成那种卡片、内容建好。 */
+  async chooseCardType(cardId: string, cardTypeName: string): Promise<void> {
+    const { activeTabId } = await this.cardState(cardId);
+    await this.cardTypeGrid(cardId)
+      .getByRole('button', { name: cardTypeName, exact: true })
+      .click(WITHOUT_SCROLLING);
+    await expect
+      .poll(async () => (await this.cardState(cardId)).tabs.find((tab) => tab.id === activeTabId))
+      .toMatchObject({ kind: 'content' });
+    // 换成内容页签以后才有内容状态；空白页签没有，不能等它
+    await this.expectTabSettled(activeTabId);
+  }
+
+  /** 点卡片标题栏上的「新增页签」，再在宫格里选一种卡片；返回新页签的 id。 */
+  async addTabByButton(cardId: string, cardTypeName: string): Promise<string> {
+    const tabCount = (await this.tabIdsOf(cardId)).length;
+    await this.cardButton(cardId, NEW_TAB).click(WITHOUT_SCROLLING);
+    await expect.poll(async () => (await this.tabIdsOf(cardId)).length).toBe(tabCount + 1);
+    const { activeTabId } = await this.cardState(cardId);
+    await this.chooseCardType(cardId, cardTypeName);
+    return activeTabId;
+  }
+
   /** 页签模型的状态；模型没建好时是 `undefined`。 */
   async tabState(tabId: string): Promise<unknown> {
     return (await this.tab(tabId))?.state;
@@ -382,6 +432,35 @@ export class WorkbenchPage {
   /** 页签的模型是不是活动的（没暂停）。 */
   async isTabActive(tabId: string): Promise<boolean> {
     return (await this.tab(tabId))?.isActive ?? false;
+  }
+
+  /**
+   * 聚焦一个元素，但不滚动画布；之后用 `page.keyboard` 按键、输入。Playwright 的 fill、press、focus 聚焦时调的是
+   * 不带 preventScroll 的 focus()，元素没整个露在视口里时浏览器会把画布滚过去，所以端到端里不直接用它们。
+   */
+  async focusWithoutScrolling(target: Locator): Promise<void> {
+    await expect(target).toBeVisible();
+    await target.evaluate((element) => {
+      if (element instanceof HTMLElement) {
+        element.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  /** 把输入框里的内容换成 `text`，不滚动画布：先不滚动地聚焦、全选，再像打字一样输入。 */
+  async fillWithoutScrolling(field: Locator, text: string): Promise<void> {
+    await expect(field).toBeEditable();
+    await this.focusWithoutScrolling(field);
+    await field.evaluate((element) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        element.select();
+      }
+    });
+    if (text === '') {
+      await this.page.keyboard.press('Delete');
+      return;
+    }
+    await this.page.keyboard.insertText(text);
   }
 
   /** 卡片右上角的按钮，按中文名字找。 */
@@ -397,6 +476,32 @@ export class WorkbenchPage {
   /** 拖动时的落点预览框；放不下时它带着 `data-blocked="true"`。 */
   get dropPreview(): Locator {
     return this.areaElement.locator('[data-drop-preview]');
+  }
+
+  /** 一张卡上的合并高亮：指针在它的合并区里时出现，停够 0.3 秒后变成 `ready`。 */
+  mergeOverlay(cardId: string): Locator {
+    return this.card(cardId).locator('[data-merge-target]');
+  }
+
+  /** 等一张卡的合并高亮亮满（停够了，松手就并进去）。 */
+  async expectMergeReady(cardId: string): Promise<void> {
+    await expect(this.mergeOverlay(cardId)).toHaveAttribute('data-merge-target', 'ready');
+  }
+
+  /**
+   * 一张卡上横向的一点：`fromEdge` 是从哪边量，`depth` 是占卡宽的比例（0.2 在合并区里，0.9 在插入区）；
+   * 竖直方向取卡的正中。
+   */
+  async pointInCard(
+    cardId: string,
+    place: { readonly fromEdge: 'left' | 'right'; readonly depth: number },
+  ): Promise<Point> {
+    const box = await this.boxOf(this.card(cardId));
+    const offset = place.depth * box.width;
+    return {
+      x: place.fromEdge === 'right' ? box.x + box.width - offset : box.x + offset,
+      y: box.y + box.height / 2,
+    };
   }
 
   /** 拖动、缩放时浮现的网格点。 */
@@ -449,16 +554,33 @@ export class WorkbenchPage {
 
   /**
    * 把一张卡整张并进另一张卡：按住标题栏，一步落到目标卡的标题栏上再松手。
-   * 只是顺带用到合并的用例用它，不经过中间的挤占；合并本身的手感由专门的用例一点点拖着验。
+   * 只是顺带用到合并的用例用它，不经过中间的插入预览；合并本身的手感由专门的用例一点点拖着验。
    */
   async mergeCardInto(sourceCardId: string, targetCardId: string): Promise<void> {
     const from = await this.grabPoint(sourceCardId);
-    const to = await this.grabPoint(targetCardId);
-    await this.page.mouse.move(from.x, from.y);
-    await this.page.mouse.down();
-    await this.page.mouse.move(from.x + DRAG_START_PX, from.y);
-    await this.page.mouse.move(to.x, to.y);
-    await this.page.mouse.up();
+    await this.dragIntoMergeZone(from, targetCardId);
+  }
+
+  /** 把一个页签并进另一张卡：按住页签，落到那张卡的合并区，等它亮满再松手。 */
+  async mergeTabInto(tabId: string, targetCardId: string): Promise<void> {
+    const from = await this.centerOf(this.tabButton(tabId));
+    await this.dragIntoMergeZone(from, targetCardId);
+  }
+
+  /**
+   * 从 `from` 拖到目标卡的合并区，等整张卡亮满了才松手。落点取「进来那边往里 1/5 卡宽」处：
+   * 近端 2/3 才是合并区，标题栏靠左那点从右边进来时已经越过 2/3，落在插入区了。
+   */
+  private async dragIntoMergeZone(from: Point, targetCardId: string): Promise<void> {
+    const box = await this.boxOf(this.card(targetCardId));
+    const fromEdge = from.x < box.x ? 'left' : 'right';
+    const to = await this.pointInCard(targetCardId, { fromEdge, depth: MERGE_DEPTH });
+    await this.mouse.move(from.x, from.y);
+    await this.mouse.down();
+    await this.mouse.move(from.x + DRAG_START_PX, from.y);
+    await this.mouse.move(to.x, to.y, { steps: 4 });
+    await this.expectMergeReady(targetCardId);
+    await this.mouse.up();
   }
 
   /** 一个元素的中心。 */
@@ -608,21 +730,28 @@ export class WorkbenchPage {
     }, cardId);
   }
 
-  /** 在滚动画布的一格上点右键，从「新建卡片」里选一种，返回新卡的 id。 */
-  async createCardByRightClick(
-    cell: { col: number; row: number },
-    cardTypeName: string,
-  ): Promise<string> {
+  /** 在滚动画布的一格上点右键「新增卡片」，返回新的空白卡的 id。 */
+  async createBlankCardByRightClick(cell: { col: number; row: number }): Promise<string> {
     const before = new Set((await this.canvas()).cards.map((card) => card.id));
     const point = await this.cellCenter(cell);
-    await this.page.mouse.click(point.x, point.y, { button: 'right' });
-    await this.menu.getByRole('menuitem', { name: cardTypeName, exact: true }).click();
+    await this.mouse.click(point.x, point.y, { button: 'right' });
+    await this.menu.getByRole('menuitem', { name: NEW_CARD, exact: true }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await this.canvas()).cards.length).toBe(before.size + 1);
     const created = (await this.canvas()).cards.find((card) => !before.has(card.id));
     if (created === undefined) {
       throw new Error('没有新建出卡片');
     }
     return created.id;
+  }
+
+  /** 在滚动画布的一格上点右键「新增卡片」，再在空白卡的宫格里选一种，返回新卡的 id。 */
+  async createCardByRightClick(
+    cell: { col: number; row: number },
+    cardTypeName: string,
+  ): Promise<string> {
+    const cardId = await this.createBlankCardByRightClick(cell);
+    await this.chooseCardType(cardId, cardTypeName);
+    return cardId;
   }
 
   /**
@@ -664,14 +793,14 @@ export class WorkbenchPage {
   /** 按住拖动：按下、分几步移动、松手，中间每一步都让页面有机会重画。 */
   async drag(from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
     const steps = 8;
-    await this.page.mouse.move(from.x, from.y);
-    await this.page.mouse.down();
+    await this.mouse.move(from.x, from.y);
+    await this.mouse.down();
     for (let step = 1; step <= steps; step += 1) {
-      await this.page.mouse.move(
+      await this.mouse.move(
         from.x + ((to.x - from.x) * step) / steps,
         from.y + ((to.y - from.y) * step) / steps,
       );
     }
-    await this.page.mouse.up();
+    await this.mouse.up();
   }
 }

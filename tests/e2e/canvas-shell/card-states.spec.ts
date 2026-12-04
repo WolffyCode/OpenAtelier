@@ -167,8 +167,7 @@ test.describe('卡片状态：固定', () => {
       .toEqual({ col: 7, row: 3, w: 10, h: 6 });
     await workbench.expectCardAt(pinned.cardId, { col: 7, row: 3, w: 10, h: 6 }, 'pinned');
 
-    await workbench.cardButton(pinned.cardId, '加一个页签').click(WITHOUT_SCROLLING);
-    await page.getByRole('menu').getByRole('menuitem', { name: '计数器' }).click();
+    await workbench.addTabByButton(pinned.cardId, '计数器');
     await expect.poll(async () => (await workbench.tabIdsOf(pinned.cardId)).length).toBe(2);
     await workbench.cardButton(pinned.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.card(pinned.cardId)).toHaveCount(0);
@@ -273,8 +272,7 @@ test.describe('卡片状态：悬浮', () => {
     const box = await workbench.floatBoxOf(floating.cardId);
     await workbench.expectBox(workbench.card(floating.cardId), () => workbench.floatScreenBox(box));
 
-    await workbench.cardButton(floating.cardId, '加一个页签').click(WITHOUT_SCROLLING);
-    await page.getByRole('menu').getByRole('menuitem', { name: '计数器' }).click();
+    await workbench.addTabByButton(floating.cardId, '计数器');
     await expect.poll(async () => (await workbench.tabIdsOf(floating.cardId)).length).toBe(2);
     await workbench.cardButton(floating.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.card(floating.cardId)).toHaveCount(0);
@@ -396,14 +394,14 @@ test.describe('卡片状态：谁盖住谁', () => {
     expect(await zIndexOf(draggedCard)).toBe(await zIndexOf(otherCard));
     const grab = await workbench.grabPoint(dragged.cardId);
     const { colPx } = await workbench.cellSize();
-    await page.mouse.move(grab.x, grab.y);
-    await page.mouse.down();
-    await page.mouse.move(grab.x + 2 * colPx, grab.y, { steps: 4 });
+    await workbench.mouse.move(grab.x, grab.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(grab.x + 2 * colPx, grab.y, { steps: 4 });
     await expect(draggedCard).toHaveAttribute('data-lifted', 'true');
     expect(await zIndexOf(draggedCard)).toBeGreaterThan(await zIndexOf(otherCard));
     // 还在普通卡那一层的容器里：层级在容器之间比，被拖的普通卡不会盖到固定卡上面去
     await expect(workbench.viewport.locator(`[data-card-id="${dragged.cardId}"]`)).toHaveCount(1);
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect(draggedCard).toHaveAttribute('data-lifted', 'false');
     expect(await zIndexOf(draggedCard)).toBe(await zIndexOf(otherCard));
   });

@@ -41,3 +41,36 @@ export function placeCardElement(element: HTMLElement, pixels: PixelRect): void 
 export function settleCardElement(element: HTMLElement): void {
   element.getBoundingClientRect();
 }
+
+/**
+ * 松手后让卡从眼前的位置（`from`）滑到 `to`。拖动中的卡带着 `data-lifted`，过渡是关着的，位置靠 transform 跟着指针：
+ * 先撤掉 transform、把它摆在眼前的位置、读一次布局，再打开落地的过渡（`data-landing`）摆到 `to`，
+ * 浏览器就从松手的地方滑过去，不会先闪回拿起时的位置。
+ *
+ * 滑完了自己把 `data-landing` 撤掉：撤早了（卡还带着 `data-lifted`）过渡会被掐断，卡一下子跳过去。
+ * 没挪过地方时不会有过渡，标记留着，下次拖起来时由 {@link liftCardElement} 清掉。
+ */
+export function landCardElement(
+  element: HTMLElement,
+  move: { readonly from: PixelRect; readonly to: PixelRect },
+): void {
+  element.style.transform = '';
+  placeCardElement(element, move.from);
+  settleCardElement(element);
+  element.dataset.landing = 'true';
+  placeCardElement(element, move.to);
+  const clear = (event: TransitionEvent): void => {
+    // 卡里面的东西也会冒泡上来，只认卡自己的那一次
+    if (event.target !== element) {
+      return;
+    }
+    Reflect.deleteProperty(element.dataset, 'landing');
+    element.removeEventListener('transitionend', clear);
+  };
+  element.addEventListener('transitionend', clear);
+}
+
+/** 拖起来：撤掉上一次落地留下的标记，这次拖动才是跟着指针走、没有过渡。 */
+export function liftCardElement(element: HTMLElement): void {
+  Reflect.deleteProperty(element.dataset, 'landing');
+}

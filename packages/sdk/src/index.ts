@@ -1,6 +1,11 @@
 export type { Context } from 'cordis';
 export { z } from 'zod';
-export { defineCardType, type CardTypeDefinition } from './card-type.ts';
+export {
+  CARD_COLORS,
+  defineCardType,
+  type CardColor,
+  type CardTypeDefinition,
+} from './card-type.ts';
 export {
   defineComponent,
   type CommandInvocation,

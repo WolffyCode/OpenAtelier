@@ -10,6 +10,8 @@ import {
   closeCard,
   closeTab,
   createCard,
+  fillBlankTab,
+  insertCard,
   maximizeCard,
   mergeCards,
   moveCard,
@@ -20,6 +22,7 @@ import {
 } from './canvas-commands.ts';
 import {
   canvasParamsSchema,
+  contentTabSchema,
   floatBoxSchema,
   gridRectSchema,
   jumpRuleSchema,
@@ -44,9 +47,12 @@ const screenRectSchema = z.object({
   w: z.number().int(),
   h: z.number().int(),
 });
+const insertSideSchema = z.enum(['before', 'after']);
+const rowTargetSchema = z.object({ targetCardId: cardIdSchema, side: insertSideSchema });
 const tabDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('card'), cardId: cardIdSchema, index: z.number().int().optional() }),
   z.object({ kind: z.literal('new-card'), rect: gridRectSchema }),
+  rowTargetSchema.extend({ kind: z.literal('insert'), size: gridSizeSchema }),
 ]);
 
 /** 画布的模型 `openatelier.core/canvas`：卡片和页签都是它的状态，每个改布局的操作都是它的一条命令。 */
@@ -63,7 +69,7 @@ export const canvasModel = defineModel({
       }),
       output: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }),
       describe:
-        '新建一张卡，里面一个页签：先盖住 at 那一格，放不下找当前这一屏的空位，再不行接在最右边',
+        '新建一张卡，里面一个页签（空白页签或内容页签）：左上角落在 at 那一格，压住的卡向右让开；没给 at 就在当前这一屏里找空位',
       visibility: 'public',
       risk: 'safe',
     },
@@ -71,6 +77,14 @@ export const canvasModel = defineModel({
       input: cardTarget.extend({ rect: gridRectSchema }),
       output: nothing,
       describe: '把一张占网格的卡挪到 rect，压住的同层卡向右让开；放不下就报错',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    insertCard: {
+      input: cardTarget.extend(rowTargetSchema.shape),
+      output: nothing,
+      describe:
+        '把一张普通卡插到另一张普通卡的前面（before）或后面（after）：那一排从目标卡到它原来位置之间的卡依次让一格，压住的卡向右让开',
       visibility: 'public',
       risk: 'safe',
     },
@@ -130,7 +144,14 @@ export const canvasModel = defineModel({
     addTab: {
       input: cardTarget.extend({ tab: newTabSchema }),
       output: z.object({ tabId: tabIdSchema }),
-      describe: '在卡里新增一个页签并切过去',
+      describe: '在卡里新增一个页签（空白页签或内容页签）并切过去',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    fillBlankTab: {
+      input: tabTarget.extend({ tab: contentTabSchema }),
+      output: nothing,
+      describe: '把一个空白页签换成内容页签：页签 id 和位置不变，切成当前页签；不是空白页签就报错',
       visibility: 'public',
       risk: 'safe',
     },
@@ -152,7 +173,7 @@ export const canvasModel = defineModel({
       input: tabTarget.extend({ to: tabDestinationSchema, viewCol: columnSchema }),
       output: nothing,
       describe:
-        '挪动页签：换到别的卡、在自己的卡里调顺序、拖出来变成新卡；viewCol 是视口此刻看到的第一列',
+        '挪动页签：换到别的卡、在自己的卡里调顺序、拖出来变成新卡放在 rect、或者变成新卡插到一张普通卡的前后（insert）；viewCol 是视口此刻看到的第一列',
       visibility: 'public',
       risk: 'safe',
     },
@@ -169,7 +190,7 @@ export const canvasModel = defineModel({
         sourceTabId: tabIdSchema,
         kind: z.string().min(1),
         factory: jumpRuleSchema,
-        tab: newTabSchema,
+        tab: contentTabSchema,
         size: gridSizeSchema,
         showingTabIds: z.array(tabIdSchema),
         viewCol: columnSchema,
@@ -204,52 +225,39 @@ export const canvasModel = defineModel({
           setState(result.state);
           return result.output;
         },
-        moveCard: ({ cardId, rect }, { getState, setState }) => {
-          setState(moveCard(getState(), cardId, rect));
-        },
-        resizeCard: ({ cardId, rect }, { getState, setState }) => {
-          setState(resizeCard(getState(), cardId, rect));
-        },
-        closeCard: (input, { getState, setState }) => {
-          setState(closeCard(getState(), input));
-        },
-        setCardStatus: (input, { getState, setState }) => {
-          setState(setCardStatus(getState(), input));
-        },
-        floatCard: ({ cardId, box }, { getState, setState }) => {
-          setState(floatCard(getState(), cardId, box));
-        },
-        maximizeCard: ({ cardId }, { getState, setState }) => {
-          setState(maximizeCard(getState(), cardId));
-        },
-        mergeCards: (input, { getState, setState }) => {
-          setState(followMovedTabs(getState(), mergeCards(getState(), input)));
-        },
+        moveCard: ({ cardId, rect }, { getState, setState }) =>
+          setState(moveCard(getState(), cardId, rect)),
+        insertCard: (input, { getState, setState }) => setState(insertCard(getState(), input)),
+        resizeCard: ({ cardId, rect }, { getState, setState }) =>
+          setState(resizeCard(getState(), cardId, rect)),
+        closeCard: (input, { getState, setState }) => setState(closeCard(getState(), input)),
+        setCardStatus: (input, { getState, setState }) =>
+          setState(setCardStatus(getState(), input)),
+        floatCard: ({ cardId, box }, { getState, setState }) =>
+          setState(floatCard(getState(), cardId, box)),
+        maximizeCard: ({ cardId }, { getState, setState }) =>
+          setState(maximizeCard(getState(), cardId)),
+        // 挪页签、并卡之后，规则和固定目标跟着页签走（需求 0003）
+        mergeCards: (input, { getState, setState }) =>
+          setState(followMovedTabs(getState(), mergeCards(getState(), input))),
         addTab: ({ cardId, tab }, { getState, setState }) => {
           const result = addTab(getState(), cardId, tab);
           setState(result.state);
           return result.output;
         },
-        closeTab: (input, { getState, setState }) => {
-          setState(closeTab(getState(), input));
-        },
-        activateTab: ({ tabId }, { getState, setState }) => {
-          setState(activateTab(getState(), tabId));
-        },
-        moveTab: (input, { getState, setState }) => {
-          setState(followMovedTabs(getState(), moveTab(getState(), input)));
-        },
-        setJumpRules: (input, { getState, setState }) => {
-          setState(setJumpRules(getState(), input));
-        },
+        fillBlankTab: (input, { getState, setState }) => setState(fillBlankTab(getState(), input)),
+        closeTab: (input, { getState, setState }) => setState(closeTab(getState(), input)),
+        activateTab: ({ tabId }, { getState, setState }) =>
+          setState(activateTab(getState(), tabId)),
+        moveTab: (input, { getState, setState }) =>
+          setState(followMovedTabs(getState(), moveTab(getState(), input))),
+        setJumpRules: (input, { getState, setState }) => setState(setJumpRules(getState(), input)),
         openFromTab: (input, { getState, setState }) => {
           const result = openFromTab(getState(), input);
           setState(result.state);
           return result.output;
         },
-        scrollTo: ({ col }, { getState, setState }) => {
-          setState({ ...getState(), scrollCol: col });
-        },
+        scrollTo: ({ col }, { getState, setState }) => setState({ ...getState(), scrollCol: col }),
       },
     };
   },

@@ -2,6 +2,7 @@ import { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from '@openatelier/sdk';
 import {
   VISIBLE_COLS,
   clampBetween,
+  isFree,
   rectsOverlap,
   rightEdgeOf,
   type GridCell,
@@ -161,6 +162,45 @@ export function scrollCanvasColumnCount(
 ): number {
   const viewEnd = view.firstCol + view.colCount;
   return Math.max(rightEdgeOf(scrollRects), viewEnd) + VISIBLE_COLS;
+}
+
+/** {@link nearestFreeRect} 的输入。 */
+export interface FreeRectSearch {
+  /** 按指针吸附到的落点。 */
+  readonly desired: GridRect;
+  /** 同一层别的卡。 */
+  readonly others: readonly GridRect[];
+  /** 最多往四周挪几格。 */
+  readonly reach: number;
+  /** 卡的右边最远到第几条竖线：固定的卡不出画布区右边；普通卡所在的画布向右无限延伸。 */
+  readonly rightLimit: number;
+}
+
+// 先比离得多远，一样远时先不换行，再先挪得少的那一维；最后的两项只为了次序固定
+function byDistance(first: GridCell, second: GridCell): number {
+  return (
+    first.col * first.col +
+      first.row * first.row -
+      (second.col * second.col + second.row * second.row) ||
+    Math.abs(first.row) - Math.abs(second.row) ||
+    first.row - second.row ||
+    first.col - second.col
+  );
+}
+
+/**
+ * 拖到空白处时，落点压到了别的卡：在落点四周 `reach` 格以内找离它最近的、放得下的位置，谁都不挤。
+ * 落点本身放得下就是它。
+ *
+ * @returns 放得下的位置；四周都放不下时返回 `undefined`
+ */
+export function nearestFreeRect(search: FreeRectSearch): GridRect | undefined {
+  const { desired, others, reach, rightLimit } = search;
+  const steps = Array.from({ length: reach + reach + 1 }, (_, index) => index - reach);
+  const offsets = steps.flatMap((col) => steps.map((row) => ({ col, row }))).toSorted(byDistance);
+  return offsets
+    .map((offset) => ({ ...desired, col: desired.col + offset.col, row: desired.row + offset.row }))
+    .find((rect) => rect.col + rect.w <= rightLimit && isFree(rect, others));
 }
 
 /**

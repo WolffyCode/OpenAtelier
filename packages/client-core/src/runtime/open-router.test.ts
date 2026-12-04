@@ -89,6 +89,7 @@ const viewerCard = defineCardType({
   id: 'openatelier.test/viewer',
   title: '查看',
   icon: 'file-text',
+  color: 'blue',
   defaultSize: { w: 6, h: 5 },
   component: 'openatelier.test/viewer',
 });
@@ -138,7 +139,7 @@ async function readyModel(runtime: WorkbenchRuntime, tabId: TabId): Promise<Mode
 
 async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
   const created = await requireCanvas(runtime, canvasId).dispatch('createCard', {
-    tab: { component: links.id, params: {} },
+    tab: { kind: 'content', component: links.id, params: {} },
     size: { w: 6, h: 6 },
     at: { col: 0, row: 0 },
     viewCol: 0,
@@ -167,7 +168,7 @@ describe('打开服务 ctx.open', () => {
     ]);
     expect(opened?.status === 'normal' && opened.rect).toMatchObject({ w: 6, h: 5 });
     const sourceTab = state.cards.find((card) => card.id === source.cardId)?.tabs[0];
-    expect(sourceTab?.bound).toEqual({ companion: result.cardId });
+    expect(sourceTab?.kind === 'content' && sourceTab.bound).toEqual({ companion: result.cardId });
     await vi.waitFor(() => expect(reveals).toEqual([{ target: { title: 'a.md' }, hints: null }]));
     expect(events).toMatchObject([
       { canvasId, sourceTabId: source.tabId, kind: TEXT, status: 'opened', isNewCard: true },

@@ -8,7 +8,9 @@ import {
   closeCard,
   closeTab,
   createCard,
+  fillBlankTab,
   floatCard,
+  insertCard,
   maximizeCard,
   mergeCards,
   moveCard,
@@ -26,7 +28,8 @@ import {
   type FloatBox,
 } from './canvas-state.ts';
 
-const NOTE = { component: 'openatelier.test/note', params: {} };
+const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
+const BLANK = { kind: 'blank' } as const;
 
 /** 换状态时界面量到的比例；用例不关心它换算出什么位置时就用这个。 */
 const MEASURED_BOX: FloatBox = { left: 0, top: 0, width: 0.25, height: 0.25 };
@@ -144,6 +147,24 @@ function changeStatus(state: CanvasState, change: StatusChange): CanvasState {
 }
 
 describe('createCard', () => {
+  test('新卡里可以是一个空白页签', () => {
+    const { state, output } = createCard(canvas([]), {
+      tab: BLANK,
+      size: { w: 8, h: 8 },
+      at: { col: 3, row: 2 },
+      viewCol: 0,
+    });
+    expect(state.cards).toEqual([
+      {
+        id: output.cardId,
+        status: 'normal',
+        rect: { col: 3, row: 2, w: 8, h: 8 },
+        tabs: [{ id: output.tabId, kind: 'blank' }],
+        activeTabId: output.tabId,
+      },
+    ]);
+  });
+
   test('空画布上新建时，按想要的大小放在这一屏左上角，滚动位置记成 viewCol', () => {
     const { state, output } = createCard(canvas([]), {
       tab: NOTE,
@@ -326,6 +347,51 @@ describe('moveCard', () => {
     expect(() =>
       moveCard(canvas([left]), cardId('missing'), { col: 0, row: 8, w: 8, h: 6 }),
     ).toThrow('画布上没有卡片 card_missing');
+  });
+});
+
+/** 一排三张 8 列宽的卡，相邻之间空一列。 */
+function rowOfThree(): CanvasState {
+  return canvas([
+    card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+    card({ name: 'b', rect: { col: 9, row: 0, w: 8, h: 6 } }),
+    card({ name: 'c', rect: { col: 18, row: 0, w: 8, h: 6 } }),
+  ]);
+}
+
+describe('insertCard', () => {
+  test('挨着的两张：插到它前面就是互换', () => {
+    const next = insertCard(rowOfThree(), {
+      cardId: cardId('b'),
+      targetCardId: cardId('a'),
+      side: 'before',
+    });
+    expect(colsOf(next)).toEqual({ a: 9, b: 0, c: 18 });
+  });
+
+  test('隔着一张往右插到最后面：中间的往左让一格', () => {
+    const next = insertCard(rowOfThree(), {
+      cardId: cardId('a'),
+      targetCardId: cardId('c'),
+      side: 'after',
+    });
+    expect(colsOf(next)).toEqual({ a: 18, b: 0, c: 9 });
+  });
+
+  test('只有普通卡能插：固定的卡、插到自己旁边都报错，状态不动', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      card({ name: 'pinned', status: 'pinned', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() =>
+      insertCard(before, { cardId: cardId('pinned'), targetCardId: cardId('a'), side: 'before' }),
+    ).toThrow(/只有普通卡/);
+    expect(() =>
+      insertCard(before, { cardId: cardId('a'), targetCardId: cardId('pinned'), side: 'before' }),
+    ).toThrow(/不是普通卡/);
+    expect(() =>
+      insertCard(before, { cardId: cardId('a'), targetCardId: cardId('a'), side: 'after' }),
+    ).toThrow(/只有普通卡/);
   });
 });
 
@@ -821,6 +887,7 @@ describe('addTab', () => {
     const other = card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } });
     const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }), other]);
     const { state, output } = addTab(before, cardId('a'), {
+      kind: 'content',
       component: 'openatelier.test/counter',
       params: { start: 1 },
     });
@@ -828,11 +895,27 @@ describe('addTab', () => {
     expect(output.tabId.startsWith('tab_')).toBe(true);
     expect(updated.tabs).toEqual([
       { id: tabId('a'), ...NOTE },
-      { id: output.tabId, component: 'openatelier.test/counter', params: { start: 1 } },
+      {
+        id: output.tabId,
+        kind: 'content',
+        component: 'openatelier.test/counter',
+        params: { start: 1 },
+      },
     ]);
     expect(updated.activeTabId).toBe(output.tabId);
     expect(rectOf(state, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
     expect(state.cards[1]).toBe(other);
+  });
+
+  test('加空白页签：接在最后并切过去，它只有 id', () => {
+    const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } })]);
+    const { state, output } = addTab(before, cardId('a'), BLANK);
+    const updated = requireCard(state, cardId('a'));
+    expect(updated.tabs).toEqual([
+      { id: tabId('a'), ...NOTE },
+      { id: output.tabId, kind: 'blank' },
+    ]);
+    expect(updated.activeTabId).toBe(output.tabId);
   });
 
   test('悬浮的卡也能加页签，位置不变', () => {
@@ -849,6 +932,48 @@ describe('addTab', () => {
     expect(() => addTab(canvas([]), cardId('missing'), NOTE)).toThrow(
       '画布上没有卡片 card_missing',
     );
+  });
+});
+
+/** 卡 a 里三个页签：便签 a1、空白页签 a2、便签 a3，当前页签是 a3。 */
+function cardWithBlankInTheMiddle(): CanvasState {
+  const base = card({
+    name: 'a',
+    rect: { col: 2, row: 1, w: 8, h: 8 },
+    tabs: ['a1', 'a2', 'a3'],
+    active: 'a3',
+  });
+  const tabs = base.tabs.with(1, { id: tabId('a2'), kind: 'blank' });
+  return canvas([{ ...base, tabs }]);
+}
+
+const COUNTER = { kind: 'content', component: 'openatelier.test/counter', params: {} } as const;
+
+describe('fillBlankTab', () => {
+  test('空白页签原地换成内容页签：id 和在页签条里的位置不变，切成当前页签，卡的位置不变', () => {
+    const before = cardWithBlankInTheMiddle();
+    const state = fillBlankTab(before, { tabId: tabId('a2'), tab: COUNTER });
+    const updated = requireCard(state, cardId('a'));
+    expect(updated.tabs).toEqual([
+      { id: tabId('a1'), ...NOTE },
+      { id: tabId('a2'), ...COUNTER },
+      { id: tabId('a3'), ...NOTE },
+    ]);
+    expect(updated.activeTabId).toBe(tabId('a2'));
+    expect(rectOf(state, 'a')).toEqual({ col: 2, row: 1, w: 8, h: 8 });
+  });
+
+  test('不是空白页签时报错，状态不动', () => {
+    const before = cardWithBlankInTheMiddle();
+    expect(() => fillBlankTab(before, { tabId: tabId('a1'), tab: COUNTER })).toThrow(
+      '页签 tab_a1 不是空白页签',
+    );
+  });
+
+  test('页签不在画布上时报错', () => {
+    expect(() =>
+      fillBlankTab(cardWithBlankInTheMiddle(), { tabId: tabId('missing'), tab: COUNTER }),
+    ).toThrow('画布上没有页签 tab_missing');
   });
 });
 
@@ -1114,6 +1239,51 @@ describe('moveTab 拖出来变成新卡', () => {
       h: 6,
     });
     expect(next.maximizedCardId).toBeNull();
+  });
+
+  test('插进一排：新卡插到目标卡前面，后面的往右让；原卡留下', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
+      card({ name: 'b', rect: { col: 9, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveTab(before, {
+      tabId: tabId('a2'),
+      to: { kind: 'insert', targetCardId: cardId('b'), side: 'before', size: { w: 6, h: 6 } },
+      viewCol: 0,
+    });
+    const { card: newCard } = requireTab(next, tabId('a2'));
+    expect(rectOf(next, newCard.id.replace('card_', ''))).toEqual({ col: 9, row: 0, w: 6, h: 6 });
+    expect(colsOf(next)).toMatchObject({ a: 0, b: 15 });
+  });
+
+  test('插进一排：拖走的是原卡最后一个页签、原卡在这一排，它空出来的位置照样补', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      card({ name: 'b', rect: { col: 9, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveTab(before, {
+      tabId: tabId('b'),
+      to: { kind: 'insert', targetCardId: cardId('a'), side: 'before', size: { w: 8, h: 6 } },
+      viewCol: 0,
+    });
+    const { card: newCard } = requireTab(next, tabId('b'));
+    expect(next.cards).toHaveLength(2);
+    expect(rectOf(next, newCard.id.replace('card_', ''))).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    expect(rectOf(next, 'a')).toEqual({ col: 9, row: 0, w: 8, h: 6 });
+  });
+
+  test('插进一排：目标不是普通卡就报错，状态不动', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
+      card({ name: 'pinned', status: 'pinned', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() =>
+      moveTab(before, {
+        tabId: tabId('a2'),
+        to: { kind: 'insert', targetCardId: cardId('pinned'), side: 'after', size: { w: 6, h: 6 } },
+        viewCol: 0,
+      }),
+    ).toThrow(/不是普通卡/);
   });
 
   test('从固定的卡拖出来的新卡是普通卡，可以放在固定卡的坐标上', () => {
