@@ -121,3 +121,18 @@ tester.run('e2e-no-auto-scroll', plugin.rules['e2e-no-auto-scroll'], {
     },
   ],
 });
+
+tester.run('e2e-synced-pointer', plugin.rules['e2e-synced-pointer'], {
+  valid: [
+    'await workbench.mouse.move(10, 20);',
+    'await this.mouse.down();',
+    'await page.keyboard.press("Escape");',
+    { code: 'const area = page.mouseArea;', name: '只认 mouse 这个名字' },
+  ],
+  invalid: [
+    { code: 'await page.mouse.move(10, 20);', errors: 1 },
+    { code: 'await this.page.mouse.down();', errors: 1 },
+    { code: 'await workbench.page.mouse.click(1, 2);', errors: 1 },
+    { code: 'const { mouse } = page; const raw = page.mouse;', errors: 1 },
+  ],
+});

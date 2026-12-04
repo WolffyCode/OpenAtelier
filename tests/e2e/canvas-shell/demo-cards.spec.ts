@@ -89,7 +89,7 @@ test.describe('示例卡片：便签和计数器', () => {
       '2',
     );
     const grab = await workbench.grabPoint(counter.cardId);
-    await page.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
     await page.getByRole('menu').getByRole('menuitem', { name: '清零' }).click(WITHOUT_SCROLLING);
     await expect(workbench.card(counter.cardId).getByRole('status', { name: '计数器' })).toHaveText(
       '0',

@@ -41,7 +41,7 @@ test.describe('页签：新增和切换', () => {
     const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 8 });
     await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(counter.cardId);
-    await page.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: '这张卡' });
     await expect(menu.getByRole('menuitem')).toHaveText(['新增页签', '清零']);
     await menu.getByRole('menuitem', { name: '新增页签' }).click(WITHOUT_SCROLLING);
@@ -51,7 +51,7 @@ test.describe('页签：新增和切换', () => {
     const card = await workbench.cardState(counter.cardId);
     expect(card.activeTabId).toBe(card.tabs[1]?.id);
     // 当前页签换成了空白页签，菜单里就没有计数器的「清零」了
-    await page.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
     await expect(menu.getByRole('menuitem')).toHaveText(['新增页签']);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
@@ -212,15 +212,15 @@ test.describe('页签：拖动', () => {
     await workbench.dispatchTab(counterTabId, 'increment', {});
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
     const to = await workbench.cellCenter({ col: 12, row: 10 });
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await workbench.mouse.move(from.x, from.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(to.x, to.y, { steps: 8 });
     await expect(workbench.tabButton(counterTabId)).toHaveAttribute('data-lifted', 'true');
     // 计数器想要 8 × 8，落点第 10 行往下只剩 6 行：整张往上挪到第 8 行
     await workbench.expectBox(workbench.dropPreview, () =>
       workbench.screenBoxOf({ col: 12, row: 8, w: 8, h: 8 }),
     );
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
     const newCardId = await workbench.cardIdOfTab(counterTabId);
     if (newCardId === undefined) {
@@ -245,11 +245,11 @@ test.describe('页签：拖动', () => {
     const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
     const gap = await workbench.gridPoint({ col: 10, row: 8 });
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(gap.x, gap.y, { steps: 8 });
+    await workbench.mouse.move(from.x, from.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(gap.x, gap.y, { steps: 8 });
     await workbench.expectCardAt(right.cardId, { col: 18, row: 0, w: 10, h: 16 });
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
     const newCardId = await workbench.cardIdOfTab(counterTabId);
     if (newCardId === undefined) {
@@ -270,11 +270,11 @@ test.describe('页签：拖动', () => {
     await workbench.dispatchTab(movingTabId, 'increment', {});
     const from = await workbench.centerOf(workbench.tabButton(movingTabId));
     const to = await workbench.grabPoint(target.cardId);
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await workbench.mouse.move(from.x, from.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(to.x, to.y, { steps: 8 });
     await expect(workbench.header(target.cardId)).toHaveAttribute('data-merge-target', 'true');
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(movingTabId)).toBe(target.cardId);
     const merged = await workbench.cardState(target.cardId);
     expect(merged.tabs.map((tab) => tab.id)).toEqual([target.tabId, movingTabId]);
@@ -313,11 +313,11 @@ test.describe('页签：拖动', () => {
     const first = await workbench.centerOf(workbench.tabButton(card.tabId));
     const thirdBox = await workbench.boxOf(workbench.tabButton(thirdTabId));
     const lastSlot = { x: thirdBox.x + thirdBox.width * 0.75, y: first.y };
-    await page.mouse.move(first.x, first.y);
-    await page.mouse.down();
-    await page.mouse.move(lastSlot.x, lastSlot.y, { steps: 8 });
+    await workbench.mouse.move(first.x, first.y);
+    await workbench.mouse.down();
+    await workbench.mouse.move(lastSlot.x, lastSlot.y, { steps: 8 });
     await expect(workbench.card(card.cardId).locator('[class*="_tabInsertion_"]')).toHaveCount(1);
-    await page.mouse.up();
+    await workbench.mouse.up();
     await expect
       .poll(() => workbench.tabIdsOf(card.cardId))
       .toEqual([secondTabId, thirdTabId, card.tabId]);

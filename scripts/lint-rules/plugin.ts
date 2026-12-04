@@ -372,12 +372,45 @@ const e2eNoAutoScroll: Rule = {
   },
 };
 
+const PAGE_NAME = 'page';
+const RAW_MOUSE_NAME = 'mouse';
+const SYNCED_POINTER_MESSAGE =
+  '端到端里按坐标操作鼠标用 WorkbenchPage 的 mouse，不直接用 page.mouse：它每发一个事件都等页面收到了再发下一个，见 docs/testing.md「测试纪律」';
+
+// `page`、`this.page`、`workbench.page` 这类名字叫 page 的对象：Playwright 的页面
+function isPageObject(node: unknown): boolean {
+  if (!isAstNode(node)) {
+    return false;
+  }
+  if (node.type === 'MemberExpression' && 'property' in node) {
+    return propertyNameOf(node.property) === PAGE_NAME;
+  }
+  return propertyNameOf(node) === PAGE_NAME;
+}
+
+const e2eSyncedPointer: Rule = {
+  create(context) {
+    return {
+      MemberExpression(node) {
+        const isRawMouse =
+          !node.computed &&
+          propertyNameOf(node.property) === RAW_MOUSE_NAME &&
+          isPageObject(node.object);
+        if (isRawMouse) {
+          context.report({ node, message: SYNCED_POINTER_MESSAGE });
+        }
+      },
+    };
+  },
+};
+
 const plugin = {
   meta: { name: 'openatelier' },
   rules: {
     'boolean-naming': booleanNaming,
     'catch-must-handle': catchMustHandle,
     'e2e-no-auto-scroll': e2eNoAutoScroll,
+    'e2e-synced-pointer': e2eSyncedPointer,
     'no-unknown-cast': noUnknownCast,
     'require-export-jsdoc': requireExportJsdoc,
   },
