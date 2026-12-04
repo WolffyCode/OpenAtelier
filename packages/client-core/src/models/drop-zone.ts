@@ -5,6 +5,12 @@ import type { CardStatus } from './canvas-state.ts';
 // 拖整张卡、拖页签时，指针落在哪个区就做哪件事：合并、插进一排、落在空白处、回原处。
 // 只认几何，单位是像素；界面把模型里的卡换算成像素框交给这里。
 
+/** 画布区里的一点。 */
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
 /** 像素框：左、上、宽、高。 */
 interface PixelBox {
   readonly left: number;
@@ -14,7 +20,7 @@ interface PixelBox {
 }
 
 /** 指针是从目标卡的哪条边进来的。 */
-export type EntrySide = 'left' | 'right' | 'top' | 'bottom';
+type EntrySide = 'left' | 'right' | 'top' | 'bottom';
 
 /** 一张能被指针碰到的卡：在它那一层里占的像素框，标题栏多高。 */
 export interface ZoneTarget {
@@ -29,14 +35,23 @@ export interface ZoneTarget {
   readonly headerHeight: number;
 }
 
-/** 指针落在的区。 */
+/**
+ * 指针落在的区。落在卡上的区带着指针在不在那张卡的标题栏上：拖页签并进去时，在标题栏上就按页签中线插到那里；
+ * 在自己的卡的标题栏上就是调顺序。
+ */
 export type DropZone =
-  | { readonly kind: 'merge'; readonly cardId: CardId; readonly entry: EntrySide }
+  | {
+      readonly kind: 'merge';
+      readonly cardId: CardId;
+      readonly entry: EntrySide;
+      readonly isOnHeader: boolean;
+    }
   | {
       readonly kind: 'insert';
       readonly cardId: CardId;
       readonly side: InsertSide;
       readonly entry: EntrySide;
+      readonly isOnHeader: boolean;
     }
   | { readonly kind: 'empty' }
   | { readonly kind: 'outside' };
@@ -44,7 +59,9 @@ export type DropZone =
 /** {@link dropZoneAt} 的输入。 */
 export interface ZoneSearch {
   /** 指针在画布区里的位置。 */
-  readonly pointer: { readonly x: number; readonly y: number };
+  readonly pointer: Point;
+  /** 上一次指针在哪：用来算是从卡的哪条边进来的。拖起来第一次算时不给。 */
+  readonly from?: Point | undefined;
   readonly areaSize: { readonly width: number; readonly height: number };
   /** 滚动画布此刻滚了多少像素：普通卡的框要减掉它才是画布区里的位置。 */
   readonly scrollLeft: number;
@@ -89,13 +106,31 @@ function boxInArea(target: ZoneTarget, scrollLeft: number): PixelBox {
   return { ...target.box, left: target.box.left - scrollLeft };
 }
 
-/** 指针离框的哪条边最近，就算从哪边进来的。 */
-function nearestEdge(box: PixelBox, x: number, y: number): EntrySide {
+/**
+ * 指针是从框的哪条边进来的：按它进来之前在框外的哪一侧算。左右两侧优先——拖动时按住的是标题栏，
+ * 指针贴着卡的上边走，按「离哪条边近」算会一律判成从上面进来，横着拖就永远走不到插入区。
+ * 没有上一次的位置（拖起来第一帧就在卡上）时，按离哪条边近算。
+ */
+function entrySideOf(box: PixelBox, pointer: Point, from: Point | undefined): EntrySide {
+  if (from !== undefined) {
+    if (from.x < box.left) {
+      return 'left';
+    }
+    if (from.x >= box.left + box.width) {
+      return 'right';
+    }
+    if (from.y < box.top) {
+      return 'top';
+    }
+    if (from.y >= box.top + box.height) {
+      return 'bottom';
+    }
+  }
   const distances: readonly (readonly [EntrySide, number])[] = [
-    ['left', x - box.left],
-    ['right', box.left + box.width - x],
-    ['top', y - box.top],
-    ['bottom', box.top + box.height - y],
+    ['left', pointer.x - box.left],
+    ['right', box.left + box.width - pointer.x],
+    ['top', pointer.y - box.top],
+    ['bottom', box.top + box.height - pointer.y],
   ];
   const [nearest] = distances.toSorted((first, second) => first[1] - second[1]);
   return nearest?.[0] ?? 'left';
@@ -124,21 +159,28 @@ function boundaryShift(before: DropZone | undefined, hysteresis: number): number
  * 插到远端那一边；从上下进来时整张都是合并区。
  */
 function splitZone(
-  target: { readonly id: CardId; readonly box: PixelBox; readonly entry: EntrySide },
+  target: { readonly merge: Extract<DropZone, { kind: 'merge' }>; readonly box: PixelBox },
   search: ZoneSearch,
   before: DropZone | undefined,
 ): DropZone {
-  const { id, box, entry } = target;
+  const { merge, box } = target;
+  const { cardId, entry, isOnHeader } = merge;
   if (entry === 'top' || entry === 'bottom') {
-    return { kind: 'merge', cardId: id, entry };
+    return merge;
   }
   const { x } = search.pointer;
   const depth = entry === 'right' ? box.left + box.width - x : x - box.left;
   const reach = Math.min((box.width * MERGE_PARTS) / ALL_PARTS, search.mergeReach);
   if (depth < reach + boundaryShift(before, search.splitHysteresis)) {
-    return { kind: 'merge', cardId: id, entry };
+    return merge;
   }
-  return { kind: 'insert', cardId: id, side: entry === 'right' ? 'before' : 'after', entry };
+  return {
+    kind: 'insert',
+    cardId,
+    side: entry === 'right' ? 'before' : 'after',
+    entry,
+    isOnHeader,
+  };
 }
 
 /**
@@ -158,15 +200,17 @@ function zoneOnTarget(
   if (!contains(reachBox, x, y)) {
     return undefined;
   }
-  const entry = before === undefined ? nearestEdge(box, x, y) : before.entry;
+  const entry = before?.entry ?? entrySideOf(box, search.pointer, search.from);
+  const header = { ...reachBox, height: box.top + target.headerHeight - reachBox.top };
+  const isOnHeader = contains(header, x, y);
+  const merge = { kind: 'merge', cardId: target.id, entry, isOnHeader } as const;
   if (target.layer !== 'normal') {
-    return { kind: 'merge', cardId: target.id, entry };
+    return merge;
   }
   if (search.layer === 'normal') {
-    return splitZone({ id: target.id, box, entry }, search, before);
+    return splitZone({ merge, box }, search, before);
   }
-  const header = { ...reachBox, height: box.top + target.headerHeight - reachBox.top };
-  return contains(header, x, y) ? { kind: 'merge', cardId: target.id, entry } : undefined;
+  return isOnHeader ? merge : undefined;
 }
 
 /** 按从上到下的次序排好要找的卡：同一层后画的在上面；上一次碰到的那张在它那一层里排最前，迟滞才压得住隔壁。 */

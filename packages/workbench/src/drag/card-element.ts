@@ -41,3 +41,19 @@ export function placeCardElement(element: HTMLElement, pixels: PixelRect): void 
 export function settleCardElement(element: HTMLElement): void {
   element.getBoundingClientRect();
 }
+
+/**
+ * 松手后让卡从眼前的位置（`from`）滑到 `to`。拖动中的卡带着 `data-lifted`，过渡是关着的，位置靠 transform 跟着指针：
+ * 先撤掉 transform、把它摆在眼前的位置、读一次布局，再打开落地的过渡（`data-landing`）摆到 `to`，
+ * 浏览器就从松手的地方滑过去，不会先闪回拿起时的位置。拖动收尾时由调用方撤掉 `data-landing`。
+ */
+export function landCardElement(
+  element: HTMLElement,
+  move: { readonly from: PixelRect; readonly to: PixelRect },
+): void {
+  element.style.transform = '';
+  placeCardElement(element, move.from);
+  settleCardElement(element);
+  element.dataset.landing = 'true';
+  placeCardElement(element, move.to);
+}

@@ -128,6 +128,19 @@ describe('从左右进来：近端 2/3 合并，远端插进去', () => {
     expect(zones).toEqual(['merge:a', 'insert-before:a', 'merge:a']);
   });
 
+  test('按跨过哪条边算，不按离哪条边近算：贴着上边横着拖进来也是从右边进来', () => {
+    // 指针走在标题栏高度上（离上边只有 15 像素，比离右边近），从 A 的右边横着进来
+    const zones = walk(
+      [
+        { x: 290, y: HEADER / 2 },
+        { x: 260, y: HEADER / 2 },
+        { x: 40, y: HEADER / 2 },
+      ],
+      ROW_OF_CARDS,
+    );
+    expect(zones).toEqual(['empty', 'merge:a', 'insert-before:a']);
+  });
+
   test('出去再进来才重新定方向：绕到下面再从左边进来，左 2/3 变成合并区', () => {
     const zones = walk(
       [
@@ -177,6 +190,15 @@ describe('从左右进来：近端 2/3 合并，远端插进去', () => {
         [narrow],
       ),
     ).toEqual(['merge:narrow', 'insert-before:narrow']);
+  });
+});
+
+describe('合并区带着指针在不在标题栏上', () => {
+  test('标题栏上是 true，卡身上是 false', () => {
+    const onHeader = dropZoneAt(search({ x: 260, y: HEADER / 2 }, ROW_OF_CARDS));
+    const onBody = dropZoneAt(search({ x: 260, y: MID_Y }, ROW_OF_CARDS));
+    expect(onHeader).toMatchObject({ kind: 'merge', isOnHeader: true });
+    expect(onBody).toMatchObject({ kind: 'merge', isOnHeader: false });
   });
 });
 
