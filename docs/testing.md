@@ -25,23 +25,23 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 ## 跑法
 
-| 命令                               | 用在                                                      |
-| ---------------------------------- | --------------------------------------------------------- |
-| `pnpm test`                        | 默认的无头模式，`pnpm check:all` 也这样跑                 |
-| `pnpm test --project browser`      | 只跑浏览器项目；`--project node` 只跑 Node 项目           |
-| `pnpm test <路径或文件名的一部分>` | 只跑相关的测试文件                                        |
-| `pnpm test:headed`                 | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程              |
-| `pnpm test:coverage`               | 带覆盖率，门槛见下文                                      |
-| `pnpm test:e2e`                    | 端到端测试，无头模式                                      |
-| `pnpm test:perf`                   | 量帧率：不在 `check:all` 里，合到 `beta` 前在机器空闲时跑 |
-| `pnpm test:e2e:headed`             | 弹出浏览器窗口，每步放慢 300 毫秒                         |
-| `pnpm test:e2e:ui`                 | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM   |
-| `pnpm test:trace`                  | 打开最近一次端到端测试的报告，失败用例的 trace 在里面     |
-| `pnpm test:desktop`                | Mac 客户端测试，会先构建浏览器端页面                      |
+| 命令                          | 用在                                                      |
+| ----------------------------- | --------------------------------------------------------- |
+| `pnpm test`                   | 默认的无头模式，`pnpm check:all` 也这样跑                 |
+| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目           |
+| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁              |
+| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程              |
+| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                      |
+| `pnpm test:e2e`               | 端到端测试，无头模式                                      |
+| `pnpm test:perf`              | 量帧率：不在 `check:all` 里，合到 `beta` 前在机器空闲时跑 |
+| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                         |
+| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM   |
+| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面     |
+| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                      |
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 
-重的测试一台机器同一时间只跑一套：`pnpm check:all` 的测试段（单测带覆盖率、端到端、Mac 客户端）和 `pnpm test:e2e`、`pnpm test:perf` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用；别人拿着时打印「排队中：哪个目录从几点起在跑什么」，等它跑完再开始。拿着锁的进程意外退出没释放，排队的一方发现那个进程已经不在了就把锁接过来。`check:all` 里套着跑的 `test:e2e` 不会自己等自己。
+重的测试一台机器同一时间只跑一套：`pnpm check:all` 的测试段、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。开发时跑一部分（`pnpm test:watch`、`pnpm exec vitest run <路径>`）不拿锁，不用排队。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用；别人拿着时打印「排队中：哪个目录从几点起在跑什么」，等它跑完再开始。拿着锁的进程意外退出没释放，排队的一方发现那个进程已经不在了就把锁接过来。`check:all` 里套着跑的 `test:e2e` 不会自己等自己。
 
 端到端的 worker 数用 Playwright 的默认值，逻辑核数的一半（10 核的机器上是 5 个），不再往下压：有了锁，同一时间只有一套在跑；用例要做到机器再忙也不挂（见下面「测试纪律」），压 worker 数只会让全量跑得更慢。
 
@@ -59,7 +59,8 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
   - **不让 Playwright 替用户滚动。** 点、悬停、拖（`click`、`dblclick`、`hover`、`tap`、`check`、`uncheck`、`setChecked`、`dragTo`、`dragAndDrop`）一律带 `WITHOUT_SCROLLING`，点的是卡片里的东西还是菜单、确认框都一样。元素没停稳或被挡住时，Playwright 会重试，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把画布视口滚走，后面按格子算的屏幕位置就全错了。实测过一次：双击缩放把手重试了 3 次，画布滚到 301 像素后停在 22 像素，「伸到这一屏的右边」多出一列。
   - `fill`、`press`、`focus` 这类会聚焦的操作没有这个选项，它们调的 `focus()` 会把没整个露出来的元素滚进视野。改用 `WorkbenchPage` 的 `fillWithoutScrolling`、`focusWithoutScrolling`，按键用 `page.keyboard`。按坐标操作鼠标不会滚。真要滚画布，显式调 `scrollTo`。〔门禁：`openatelier/e2e-no-auto-scroll`，管 `tests/e2e`、`tests/desktop` 和插件的 `e2e/`。它按方法名查：在 `evaluate` 里直接调 DOM 的 `click()` 也会被拦，改用 `dispatchEvent`；DOM 的 `focus()` 要带 `{ preventScroll: true }`〕
   - **按坐标操作鼠标走 `workbench.mouse`，不直接用 `page.mouse`。** `page.mouse` 在 WebKit 里不等页面处理完就返回，按下和后面几步移动不到 2 毫秒就全发出去；页面没收到其中哪一下，测试也不知道，要到后面的断言才挂，报的是「拖动没开始」这类看不出原因的错。`workbench.mouse`（`synced-mouse.ts`）用法跟 `page.mouse` 一样，但每发一个事件都等页面在 window 上真的收到了（位置差一个像素以内）再发下一个，没收到就当场报错，附上最近收到的指针事件。量帧率的 `performance.spec.ts` 要的就是连续不停的指针流，不走它。〔门禁：`openatelier/e2e-synced-pointer`，查名字叫 `page` 的对象上的 `.mouse`；页面变量起了别的名字就查不到〕
-  - **已知还没解决：负载尖峰时 WebKit 收不到鼠标输入。** 0007 排查时（2026-12-04）全量端到端跑 10 遍：换同步鼠标之前挂了 4 次，都是「拖动没开始」；换了以后挂了 2 次，报错是「页面一直没收到这次 pointermove」，其中一页从打开起一个指针事件都没收到，而测试往页面里跑的脚本照常执行。每次都在 WebKit，都挤在同一个几十秒的整机负载尖峰里，分在不同的 worker。也就是说 WebKit 有时整整 5 秒以上不把鼠标输入送进页面，跟用例的写法无关。碰到这个报错先看当时的负载，不要改用例去绕。
+  - **负载尖峰时 WebKit 收不到鼠标输入：唯一准重跑一次的失败。** 0007 排查时（2026-12-04）全量端到端跑 10 遍：换同步鼠标之前挂了 4 次，都是「拖动没开始」；换了以后挂了 2 次，报错是「页面一直没收到这次 pointermove」，其中一页从打开起一个指针事件都没收到，而测试往页面里跑的脚本照常执行。每次都在 WebKit，都挤在同一个几十秒的整机负载尖峰里，分在不同的 worker。也就是说 WebKit 有时整整 5 秒以上不把鼠标输入送进页面，跟用例的写法无关，改用例绕不过去。
+    对这一种、也只对这一种，`pnpm test:e2e`（`scripts/e2e.ts`）单独把那一条重跑一次：重跑过了算过，再挂就算挂。怎么认：`workbench.mouse` 等不到时会在用例上打一条结构化标注（类型 `openatelier:pointer-stall`，带着这个页面收到过几个指针事件），判定看标注、不看报错文字（`scripts/lib/pointer-stall.ts`）；**只有「一个指针事件都没收到」才算**——同样的报错但页面收到过事件，说明是某一步没等到、位置不对这类真问题，不重跑。别的任何失败一概不重跑，同一条也不会重跑第二次；同一轮里还有别的原因挂的用例，整体照样算挂。每次重跑都会在输出里写明是哪一条、第几次、当时的负载，`check:all` 的日志里也看得到。
   - 结果取决于「这一屏」的用例（伸到这一屏的边、在这一屏里找空位），在那一步之前用 `settledScrollLeft()` 核对画布停在预期的位置，免得错在别处、报在这里。
   - 等画布停止滚动用 `settledScrollLeft()`。核对「停留多久才开始」这类时长时让页面自己记时刻（`recordEdgeScroll()`），不在测试进程里掐表：浏览器和测试进程之间一来一回就能耗掉几百毫秒。
   - WebKit 的指针坐标是整数（实测 100.6 会变成 100）。拖放的目标取格子中心、整列整行的位移，不要落在吸附的分界附近，否则差一个像素就吸到隔壁那格。

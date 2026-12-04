@@ -27,9 +27,15 @@ export default defineConfig({
   outputDir: 'test-results/e2e',
   // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 --grep
   forbidOnly: true,
-  // 不自动重试：只有重试才过的测试是测试本身有问题，要修，不要掩盖
+  // 不自动重试：只有重试才过的测试是测试本身有问题，要修。
+  // 唯一的例外是 WebKit 在负载尖峰时整段不把鼠标输入送进页面，由 scripts/e2e.ts 单独重跑那一条，不要掩盖
   retries: 0,
-  reporter: [['list'], ['html', { outputFolder: 'test-results/e2e-report', open: 'never' }]],
+  // stall 这个报告器记下「页面整段没收到鼠标输入」而挂的用例，scripts/e2e.ts 据此只重跑这一种
+  reporter: [
+    ['list'],
+    ['html', { outputFolder: 'test-results/e2e-report', open: 'never' }],
+    ['./scripts/e2e-stall-reporter.ts'],
+  ],
   // 不同系统的字体渲染不一样，截图基线按平台分开存，各自在本机生成和比对
   snapshotPathTemplate:
     '{testFileDir}/__screenshots__/{platform}/{projectName}/{testFileName}/{arg}{ext}',
