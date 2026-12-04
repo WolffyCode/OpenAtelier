@@ -5,6 +5,9 @@ import { defaultCanvasName } from './messages.ts';
 import { renderWorkbench, TEST_GRID } from './testing.tsx';
 
 const WINDOW_CONTROLS = 'windowControls';
+const OPENIDEA_FRAME_RGB = 'rgb(38, 40, 44)';
+const OPENIDEA_PROJECT_TINT = 'rgba(53, 116, 240, 0.22)';
+const MANY_CANVASES = 30;
 
 describe('整个工作台', () => {
   test('首次打开：左边一列图标栏只有「画布 1」，右边是空画布和提示', async () => {
@@ -20,6 +23,41 @@ describe('整个工作台', () => {
     const areaBox = area.element().getBoundingClientRect();
     expect(railBox.width).toBe(44);
     expect(areaBox.left).toBe(44);
+  });
+
+  test('窗口外框是 openidea 的底色 #26282c，左上角叠一片 600×300 的蓝色径向渐变', async () => {
+    const { container } = await renderWorkbench();
+    const frame = container.firstElementChild;
+    if (!(frame instanceof HTMLElement)) {
+      throw new Error('没找到窗口外框');
+    }
+    const frameStyle = getComputedStyle(frame);
+    expect(frameStyle.backgroundColor).toBe(OPENIDEA_FRAME_RGB);
+    expect(frameStyle.backgroundImage).toMatch(/^radial-gradient\(600px 300px at 0px 0px, /);
+    expect(frameStyle.backgroundImage).toContain(OPENIDEA_PROJECT_TINT);
+  });
+
+  test('画布多到图标栏放不下时只有画布列表滚动，主页和最底下的入口不动', async () => {
+    const { runtime } = await renderWorkbench();
+    for (let index = 0; index < MANY_CANVASES; index++) {
+      await runtime.canvasList.dispatch('createCanvas', { name: `第 ${index} 张`, icon: 'code' });
+    }
+    const rail = page.getByRole('navigation').element();
+    const home = rail.querySelector('[data-rail-entry="home"]');
+    const settings = rail.querySelector('[data-rail-entry="settings"]');
+    const list = page.getByRole('button', { name: '画布 1' }).element().parentElement;
+    if (home === null || settings === null || list === null) {
+      throw new Error('图标栏里少了主页、设置或画布列表');
+    }
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    const homeTop = home.getBoundingClientRect().top;
+    const settingsTop = settings.getBoundingClientRect().top;
+    list.scrollTop = list.scrollHeight;
+    expect(home.getBoundingClientRect().top).toBe(homeTop);
+    expect(settings.getBoundingClientRect().top).toBe(settingsTop);
+    expect(settings.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      rail.getBoundingClientRect().bottom,
+    );
   });
 
   test('画布区按一屏 32 列、16 行分格：测试窗口里一列 30 像素、一行 40 像素', async () => {

@@ -23,6 +23,10 @@
 .list::-webkit-scrollbar {
   display: none;
 }
+/* 线宽照 openidea 侧边栏的 20 像素图标：lucide 默认的 1.7 在 20 像素下偏粗 */
+.rail svg {
+  stroke-width: 1.5;
+}
 .button {
   position: relative;
   width: 32px;
@@ -33,7 +37,7 @@
   background: none;
   border-radius: 8px;
   cursor: pointer;
-  color: var(--oa-fg-muted);
+  color: var(--oa-icon);
   flex: none;
   padding: 0;
 }
@@ -65,8 +69,13 @@
 .spacer {
   flex: 1;
 }
-/* 设置现在只是个样子：不响应指针，读屏也跳过它 */
-.settings {
+.divider {
+  flex: none;
+  width: 20px;
+  height: 1px;
+  background: var(--oa-border);
+}
+.inert {
   width: 32px;
   height: 32px;
   display: grid;
