@@ -171,3 +171,30 @@ describe('卡片类型', () => {
     }
   });
 });
+
+describe('模型的持久化声明', () => {
+  const persisted = z.object({ count: z.number() });
+  const base = {
+    type: 'openatelier.test/saved',
+    params: z.object({}),
+    commands: {},
+    create(_ctx: Context, _params: Record<string, never>) {
+      return { state: {}, commands: {}, snapshot: () => ({ count: 0 }) };
+    },
+  };
+
+  test('persisted 和 persistedVersion 一起写能过；都不写也能过（不存内容）', () => {
+    expect(defineModel({ ...base, persisted, persistedVersion: 1 }).persistedVersion).toBe(1);
+    expect(defineModel(base).persisted).toBeUndefined();
+  });
+
+  test('只写一个、版本不是从 1 开始的整数、不存内容却写了 migrate：都报错', () => {
+    expect(() => defineModel({ ...base, persisted })).toThrow('要一起写');
+    expect(() => defineModel({ ...base, persistedVersion: 1 })).toThrow('要一起写');
+    expect(() => defineModel({ ...base, persisted, persistedVersion: 0 })).toThrow('从 1 开始');
+    expect(() => defineModel({ ...base, persisted, persistedVersion: 1.5 })).toThrow('从 1 开始');
+    expect(() => defineModel({ ...base, migrate: (raw: unknown) => raw })).toThrow(
+      '用不到 migrate',
+    );
+  });
+});

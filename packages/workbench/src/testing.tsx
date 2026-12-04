@@ -11,6 +11,7 @@ import {
   type CreateBlankCardInput,
   type FloatBox,
   type GridRect,
+  type StoragePlatform,
   type WorkbenchOptions,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
@@ -96,14 +97,17 @@ const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
 
 /** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
 /**
- * 工作台测试用的启动参数：每次一个新的根上下文，存储用内存版（写入要手动推进调度，这些测试不看存储）。
+ * 工作台测试用的启动参数：每次一个新的根上下文；存储默认用一份新的内存版（写入要手动推进调度，
+ * 大多数界面测试不看存储），要测存储的界面时传进自己的。
  */
-export function testWorkbenchOptions(): WorkbenchOptions {
+export function testWorkbenchOptions(
+  platform: StoragePlatform = createMemoryPage().platform,
+): WorkbenchOptions {
   return {
     root: createClientRoot(),
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
-    platform: createMemoryPage().platform,
+    platform,
     appVersion: '0.0.0-test',
   };
 }
