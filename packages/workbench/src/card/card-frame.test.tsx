@@ -196,7 +196,10 @@ describe('放大', () => {
 
   test('双击标题栏放大，按 Esc 还原；双击标题栏上的按钮不算', async () => {
     const { runtime, counter } = await renderTwoCards();
-    await userEvent.dblClick(cardLocator(counter).getByRole('button', { name: '放大' }));
+    // 双击一个不动布局的按钮：放大按钮自己会切放大，两下点击之间标题栏一变，第二下就落到别的按钮上了
+    await userEvent.dblClick(
+      cardLocator(counter).getByRole('button', { name: '联动', exact: true }),
+    );
     await expect.poll(() => cardElement(counter).getAttribute('data-maximized')).toBe('false');
     expect(activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
     const title = cardLocator(counter).getByTitle('计数 0');

@@ -13,7 +13,7 @@ import {
 import { webView, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { describe, expect, test } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { locators, page, userEvent, type Locator } from 'vitest/browser';
 import {
   activeCanvasOf,
   addIdleCanvas,
@@ -157,11 +157,21 @@ function contentTab(runtime: WorkbenchRuntime, tabId: TabId): ContentTabState | 
   return tab?.kind === 'content' ? tab : undefined;
 }
 
-const panel = page.getByRole('dialog', { name: '联动' });
-
-function rowOf(kind: string) {
-  return panel.element().querySelector(`[data-link-row="${kind}"]`);
+declare module 'vitest/browser' {
+  interface LocatorSelectors {
+    /** 联动设置里某种场景那一行。 */
+    getByLinkRow(kind: string): Locator;
+  }
 }
+
+// 按场景 id 找行：按文字找的定位器在行里的文字一变就找不到了
+locators.extend({
+  getByLinkRow(kind: string) {
+    return `css=[data-link-row="${kind}"]`;
+  },
+});
+
+const panel = page.getByRole('dialog', { name: '联动' });
 
 async function openPanel(links: CardId): Promise<void> {
   await cardLocator(links).getByRole('button', { name: '联动', exact: true }).click();
@@ -172,21 +182,21 @@ describe('联动设置', () => {
   test('卡片的联动按钮打开整张卡每个页签的设置；每种场景一行，标出出厂默认；改了以后标改过、按钮上有小点', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await openPanel(links);
-    await expect.element(panel).toHaveTextContent('这张卡的 1 个页签');
+    await expect.element(panel).toMatchTextContent('这张卡的 1 个页签');
     expect(panel.element().querySelectorAll('[data-link-row]')).toHaveLength(3);
-    const webRow = page.elementLocator(rowOf(WEB) ?? document.body);
+    const webRow = panel.getByLinkRow(WEB);
     await expect
       .element(webRow.getByRole('button', { name: /新增后固定/ }))
       .toHaveAttribute('aria-pressed', 'true');
     await expect
       .element(webRow.getByRole('button', { name: /新增后固定/ }))
-      .toHaveTextContent('默认');
+      .toMatchTextContent('默认');
     await webRow.getByRole('button', { name: /每次新增/ }).click();
     await expect
       .poll(() => contentTab(runtime, linksTab)?.jump)
       .toEqual({ [WEB]: { target: 'new' } });
-    await expect.element(webRow).toHaveTextContent('改过');
-    await expect.element(webRow).toHaveTextContent('每次新开一张卡');
+    await expect.element(webRow).toMatchTextContent('改过');
+    await expect.element(webRow).toMatchTextContent('每次新开一张卡');
     const button = cardLocator(links).getByRole('button', { name: '联动', exact: true });
     expect(button.element().parentElement?.dataset.changed).toBe('true');
     await panel.getByRole('button', { name: '恢复出厂默认' }).click();
@@ -198,8 +208,8 @@ describe('联动设置', () => {
   test('「同一张」多选：不是新增后固定的灰着；去掉一种它就单独一张，别的行跟着变', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await openPanel(links);
-    const textRow = page.elementLocator(rowOf(TEXT) ?? document.body);
-    await expect.element(textRow).toHaveTextContent('和 网页');
+    const textRow = panel.getByLinkRow(TEXT);
+    await expect.element(textRow).toMatchTextContent('和 网页');
     await textRow.getByRole('button', { name: /和 网页/ }).click();
     const menu = page.getByRole('menu');
     await expect
@@ -207,10 +217,8 @@ describe('联动设置', () => {
       .toBeDisabled();
     await menu.getByRole('menuitemcheckbox', { name: /网页/ }).click();
     await expect.poll(() => Object.keys(contentTab(runtime, linksTab)?.jump ?? {})).toEqual([WEB]);
-    await expect.element(textRow).toHaveTextContent('单独一张');
-    await expect
-      .element(page.elementLocator(rowOf(WEB) ?? document.body))
-      .toHaveTextContent('单独一张');
+    await expect.element(textRow).toMatchTextContent('单独一张');
+    await expect.element(panel.getByLinkRow(WEB)).toMatchTextContent('单独一张');
     await userEvent.keyboard('{Escape}');
     await expect.element(menu).not.toBeInTheDocument();
     await expect.element(panel).toBeInTheDocument();
@@ -220,7 +228,7 @@ describe('联动设置', () => {
     const { runtime, links, linksTab } = await renderLinks();
     const note = await placeCard(runtime, NOTE_RECT);
     await openPanel(links);
-    const textRow = page.elementLocator(rowOf(TEXT) ?? document.body);
+    const textRow = panel.getByLinkRow(TEXT);
     await textRow.getByRole('button', { name: /选择已有/ }).click();
     await expect.element(page.getByRole('button', { name: '开进这张卡自己' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
@@ -231,7 +239,7 @@ describe('联动设置', () => {
     await expect
       .poll(() => contentTab(runtime, linksTab)?.jump)
       .toEqual({ [TEXT]: { target: 'existing', cardId: note } });
-    await expect.element(textRow).toHaveTextContent('开进');
+    await expect.element(textRow).toMatchTextContent('开进');
     await expect.element(panel).toBeInTheDocument();
   });
 
@@ -249,7 +257,7 @@ describe('联动设置', () => {
       new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }),
     );
     await page.getByRole('menuitem', { name: '联动设置…' }).click();
-    await expect.element(panel).toHaveTextContent('只管这个页签');
+    await expect.element(panel).toMatchTextContent('只管这个页签');
     expect(panel.element().querySelectorAll('[data-link-row]')).toHaveLength(3);
     await expect.element(panel.getByRole('button', { name: '恢复出厂默认' })).toBeDisabled();
   });
@@ -285,8 +293,8 @@ describe('打开以后', () => {
       .getByRole('button', { name: '关闭这张卡' })
       .click();
     const dialog = page.getByRole('alertdialog');
-    await expect.element(dialog).toHaveTextContent('被这些关联');
-    await expect.element(dialog).toHaveTextContent('「链接」的「文本」→ 这张卡');
+    await expect.element(dialog).toMatchTextContent('被这些关联');
+    await expect.element(dialog).toMatchTextContent('「链接」的「文本、网页」→ 这张卡');
     await dialog.getByRole('button', { name: '仍然关掉' }).click();
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
     expect(await open(runtime, linksTab, { kind: VIDEO, title: 'x' })).toEqual({

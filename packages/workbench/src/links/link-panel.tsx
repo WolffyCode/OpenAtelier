@@ -326,8 +326,44 @@ interface PanelScope {
   readonly tabs: readonly ContentTabState[];
 }
 
+// 面板里的各行：整张卡的每个页签一段，再列开到这张卡的；只管一个页签时不分段，恢复出厂默认在底下
+function PanelList(props: {
+  readonly scope: PanelScope;
+  readonly onOpenSameCard: (request: SameCardMenuRequest) => void;
+}): ReactNode {
+  const { panel, state, card, tabs } = props.scope;
+  const { runtime } = useWorkbench();
+  const [soleTab] = panel.kind === 'card' ? [] : tabs;
+  if (soleTab !== undefined) {
+    return (
+      <div className={styles.panelList}>
+        <KindRows
+          tab={soleTab}
+          opens={runtime.components.get(soleTab.component)?.opens ?? EMPTY_OPENS}
+          state={state}
+          onOpenSameCard={props.onOpenSameCard}
+        />
+      </div>
+    );
+  }
+  return (
+    <div className={styles.panelList}>
+      {tabs.map((tab) => (
+        <TabSection
+          key={tab.id}
+          tab={tab}
+          state={state}
+          isActive={card.activeTabId === tab.id}
+          onOpenSameCard={props.onOpenSameCard}
+        />
+      ))}
+      <Incoming state={state} cardId={card.id} />
+    </div>
+  );
+}
+
 function OpenPanel(props: PanelScope): ReactNode {
-  const { panel, state, card, tabs } = props;
+  const { panel, card, tabs } = props;
   const text = useText(messages);
   const { runtime } = useWorkbench();
   const focusRow = useLinks((linkState) => linkState.focusRow);
@@ -354,18 +390,7 @@ function OpenPanel(props: PanelScope): ReactNode {
         <div className={styles.panelSub}>
           {isWholeCard ? text.linksCardHint : text.linksTabHint}
         </div>
-        <div className={styles.panelList}>
-          {tabs.map((tab) => (
-            <TabSection
-              key={tab.id}
-              tab={tab}
-              state={state}
-              isActive={isWholeCard && card.activeTabId === tab.id}
-              onOpenSameCard={setMenu}
-            />
-          ))}
-          {isWholeCard ? <Incoming state={state} cardId={card.id} /> : null}
-        </div>
+        <PanelList scope={props} onOpenSameCard={setMenu} />
         {soleTab === undefined ? null : <PanelFoot tab={soleTab} />}
       </div>
       {menu === null || menuTab === undefined ? null : (

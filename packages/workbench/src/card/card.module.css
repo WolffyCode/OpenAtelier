@@ -333,3 +333,15 @@
   color: var(--oa-accent-bright);
   background: color-mix(in srgb, var(--oa-accent-bright) 14%, transparent);
 }
+/* 窄卡的标题栏：六个按钮正常大小时会把标题挤没，窄到放不下时按钮和间距缩小一点，标题至少还露出图标和几个字 */
+@container (max-width: 230px) {
+  .header {
+    gap: 2px;
+    padding: 0 4px;
+  }
+  .header > button,
+  .header > span > button {
+    width: 20px;
+    height: 20px;
+  }
+}
