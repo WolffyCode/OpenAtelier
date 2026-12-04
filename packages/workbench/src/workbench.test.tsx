@@ -1,6 +1,6 @@
 import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { defaultCanvasName } from './messages.ts';
 import { placeCard, renderWorkbench, TEST_GRID } from './testing.tsx';
 
@@ -82,10 +82,14 @@ describe('整个工作台', () => {
   test('图标栏的画布图标和入口都是 20 像素、线宽 1.5；画布图标平时是 #ced0d6，当前画布是白的', async () => {
     const { runtime } = await renderWorkbench();
     await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
-    const idleCanvas = page.getByRole('button', { name: '画布 1' }).element();
-    const activeCanvas = page.getByRole('button', { name: '第二张' }).element();
+    const idleCanvas = page.getByRole('button', { name: '画布 1' });
+    const activeCanvas = page.getByRole('button', { name: '第二张' });
+    await expect.element(activeCanvas).toHaveAttribute('aria-current', 'true');
+    // 悬停的画布图标也是白的。前面跑过的测试可能把鼠标留在图标栏上，新画出来的按钮落在鼠标底下时，
+    // 浏览器要过一会儿才补算悬停，早量晚量结果不一样：先把鼠标挪到画布上，定下没有悬停，再等颜色
+    await userEvent.hover(page.getByRole('region', { name: '画布' }));
     const home = page.getByRole('navigation').element().querySelector('[data-rail-entry="home"]');
-    for (const holder of [idleCanvas, activeCanvas, home]) {
+    for (const holder of [idleCanvas.element(), activeCanvas.element(), home]) {
       const icon = holder?.querySelector('svg');
       if (icon === null || icon === undefined) {
         throw new Error('图标栏里有个位置没画图标');
@@ -93,8 +97,8 @@ describe('整个工作台', () => {
       expect(icon.getBoundingClientRect().width).toBe(RAIL_ICON_PX);
       expect(getComputedStyle(icon).strokeWidth).toBe(RAIL_ICON_STROKE);
     }
-    expect(getComputedStyle(idleCanvas).color).toBe(IDLE_CANVAS_ICON_RGB);
-    expect(getComputedStyle(activeCanvas).color).toBe(ACTIVE_CANVAS_ICON_RGB);
+    await expect.element(idleCanvas).toHaveStyle({ color: IDLE_CANVAS_ICON_RGB });
+    await expect.element(activeCanvas).toHaveStyle({ color: ACTIVE_CANVAS_ICON_RGB });
   });
 
   test('画布多到图标栏放不下时只有画布列表滚动，主页和最底下的入口不动', async () => {
@@ -102,6 +106,10 @@ describe('整个工作台', () => {
     for (let index = 0; index < MANY_CANVASES; index++) {
       await runtime.canvasList.dispatch('createCanvas', { name: `第 ${index} 张`, icon: 'code' });
     }
+    // 最后一张画出来了，列表的高度才是 31 张画布的高度
+    await expect
+      .element(page.getByRole('button', { name: `第 ${MANY_CANVASES - 1} 张` }))
+      .toBeInTheDocument();
     const rail = page.getByRole('navigation').element();
     const home = rail.querySelector('[data-rail-entry="home"]');
     const settings = rail.querySelector('[data-rail-entry="settings"]');
