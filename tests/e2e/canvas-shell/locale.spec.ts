@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -69,11 +69,11 @@ test.describe('英文环境', () => {
     await card.getByRole('textbox', { name: 'Note' }).fill('draft');
     await expect(card.getByRole('button', { name: 'Save' })).toBeEnabled();
 
-    await card.getByRole('button', { name: 'Maximize', exact: true }).click();
+    await card.getByRole('button', { name: 'Maximize', exact: true }).click(WITHOUT_SCROLLING);
     await expect(workbench.header(note.id)).toContainText('Maximized · Esc to restore');
-    await card.getByRole('button', { name: 'Restore', exact: true }).click();
+    await card.getByRole('button', { name: 'Restore', exact: true }).click(WITHOUT_SCROLLING);
 
-    await card.getByRole('button', { name: 'Add a tab', exact: true }).click();
+    await card.getByRole('button', { name: 'Add a tab', exact: true }).click(WITHOUT_SCROLLING);
     await expect(page.getByRole('menu', { name: 'Add a tab' })).toContainText(
       'Add a tab to “Note”',
     );
@@ -81,7 +81,7 @@ test.describe('英文环境', () => {
     await expect(card.getByRole('button', { name: 'Increment' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Close tab “Note”' })).toBeAttached();
 
-    await card.getByRole('button', { name: 'Close card', exact: true }).click();
+    await card.getByRole('button', { name: 'Close card', exact: true }).click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: 'Close tabs with unsaved changes?' });
     await expect(dialog).toContainText('These tabs have unsaved changes that will be lost: Note');
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
@@ -95,12 +95,12 @@ test.describe('英文环境', () => {
     // 固定一张卡会把另一张固定卡挤出画布区：不固定，提示原因。
     // 先固定的那张放低几行，不挡住后一张标题栏上的「固定」按钮
     const pinnedFirst = await workbench.placeCard(DEMO.counter, { col: 26, row: 3, w: 6, h: 6 });
-    await workbench.cardButton(pinnedFirst.cardId, 'Pin').click();
+    await workbench.cardButton(pinnedFirst.cardId, 'Pin').click(WITHOUT_SCROLLING);
     await expect
       .poll(async () => (await workbench.cardState(pinnedFirst.cardId)).status)
       .toBe('pinned');
     const blocked = await workbench.placeCard(DEMO.note, { col: 22, row: 0, w: 6, h: 6 });
-    await workbench.cardButton(blocked.cardId, 'Pin').click();
+    await workbench.cardButton(blocked.cardId, 'Pin').click(WITHOUT_SCROLLING);
     await expect(workbench.toast(/^That didn’t work: /)).toBeVisible();
     expect((await workbench.cardState(blocked.cardId)).status).toBe('normal');
   });

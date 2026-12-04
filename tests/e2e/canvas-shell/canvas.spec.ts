@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -204,7 +204,7 @@ test.describe('画布：新卡的大小', () => {
     const staying = await workbench.placeCard(DEMO.counter, { col: 40, row: 2, w: 6, h: 6 });
     const { colPx } = await workbench.cellSize();
     await workbench.scrollTo(30 * colPx);
-    await workbench.cardButton(closing.cardId, '关闭这张卡').click();
+    await workbench.cardButton(closing.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.card(closing.cardId)).toHaveCount(0);
     expect(await workbench.rectOf(staying.cardId)).toEqual({ col: 40, row: 2, w: 6, h: 6 });
     await workbench.expectCardAt(staying.cardId, { col: 40, row: 2, w: 6, h: 6 });
@@ -251,7 +251,7 @@ test.describe('画布：网格点', () => {
     await workbench.open();
     const pinned = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expect(workbench.card(pinned.cardId)).toHaveAttribute('data-status', 'pinned');
     const { colPx, rowPx } = await workbench.cellSize();
     const backgroundSize = await workbench.gridDots.evaluate(
