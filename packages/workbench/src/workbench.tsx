@@ -7,6 +7,7 @@ import { OpenFeedback } from './links/open-feedback.tsx';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
+import { Titlebar } from './titlebar/titlebar.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import styles from './workbench.module.css';
@@ -19,8 +20,8 @@ export interface WorkbenchProps {
 }
 
 /**
- * 整个工作台：左边一列图标栏，右边是当前画布；存储只读或写不进去时顶上一条提示。
- * 平台在顶上放了窗口按钮时（Mac 客户端的红绿灯），最顶上空出一条拖动窗口用。
+ * 整个工作台：顶栏（也是拖动窗口的区域）、左边的画布窄条、中间嵌进去的画布区、底下的状态栏；
+ * 存储只读或写不进去时顶上一条提示。状态栏的内容都来自当前画布，由画布组件自己画（需求 0012）。
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
@@ -31,9 +32,9 @@ export function Workbench(props: WorkbenchProps): ReactNode {
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
           <div className={styles.window}>
-            <div className={styles.titlebar} />
+            <Titlebar className={styles.titlebar} />
             <Rail className={styles.rail} />
-            <ActiveCanvas className={styles.canvasArea} />
+            <ActiveCanvas areaClassName={styles.canvasArea} statusClassName={styles.status} />
             <PersistenceBanner />
             <OverlayLayer />
             <OpenFeedback />

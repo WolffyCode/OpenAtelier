@@ -3,13 +3,13 @@ import type { CanvasId } from '@openatelier/sdk';
 import { onTestFinished } from 'vitest';
 import { page, type Locator } from 'vitest/browser';
 import { OverlayLayer } from '../overlay/overlay-layer.tsx';
-import { RAIL_COLUMN_PX, renderInWorkbench } from '../testing.tsx';
+import { FRAME, renderInWorkbench } from '../testing.tsx';
 import { Rail } from './rail.tsx';
 
-// 只给图标栏自己的测试用
+// 只给窄条自己的测试用
 
 // 跟工作台里一样宽；不限宽的话图标会居中在整个页面宽度里
-const RAIL_COLUMN = { width: RAIL_COLUMN_PX };
+const RAIL_COLUMN = { width: FRAME.railWidth };
 
 /** 渲染图标栏和浮层（菜单、确认框、提示）；这条测试结束时卸掉界面、关掉运行时。 */
 export async function renderRail(): Promise<WorkbenchRuntime> {

@@ -3,6 +3,9 @@ import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-pa
 
 test.use({ locale: 'zh-CN' });
 
+// 画布区上面的顶栏 40 加下面的状态栏 30（需求 0012）
+const TITLEBAR_AND_STATUS_PX = 70;
+
 test.describe('画布：网格和滚动', () => {
   test('画布 16 行、一屏 32 列，格子大小随窗口变；画布总比最右边的卡和当前看到的地方多出一屏，滚到哪长到哪', async ({
     page,
@@ -28,7 +31,9 @@ test.describe('画布：网格和滚动', () => {
     };
     await expectGrid();
     await page.setViewportSize({ width: 1000, height: 600 });
-    await expect.poll(async () => (await workbench.areaBox()).height).toBe(600);
+    await expect
+      .poll(async () => (await workbench.areaBox()).height)
+      .toBe(600 - TITLEBAR_AND_STATUS_PX);
     await expectGrid();
 
     const { colPx } = await workbench.cellSize();
@@ -44,17 +49,16 @@ test.describe('画布：网格和滚动', () => {
       .toBeCloseTo(8 + (viewCol + 32 + 32) * colPx, -1);
   });
 
-  test('横向滚动时底部浮出缩略滚动条，画着各张卡的位置；停下约 0.9 秒后隐去', async ({ page }) => {
+  test('状态栏里一直有缩略图，画着各张卡在整张画布里的位置；选中的那张卡是亮的', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
-    const minimap = page.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
-    const floating = minimap.locator('..');
-    await expect(floating).toHaveAttribute('data-visible', 'false');
-    await workbench.scrollTo(200);
-    const scrolledAt = Date.now();
-    await expect(floating).toHaveAttribute('data-visible', 'true');
+    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
+    const minimap = statusBar.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
+    await expect(minimap).toBeVisible();
     // 缩略图上的块按卡片在整张画布里的位置画：第 40 列那张卡画在 40 / 总列数 的地方
     const blocks = minimap.locator('i');
     await expect(blocks).toHaveCount(2);
@@ -66,41 +70,38 @@ test.describe('画布：网格和滚动', () => {
     const farBlock = await workbench.boxOf(blocks.nth(1));
     expect(farBlock.x - track.x).toBeCloseTo((40 / columns) * track.width, 0);
     expect(farBlock.width).toBeCloseTo((6 / columns) * track.width, 0);
-    await expect(floating).toHaveAttribute('data-visible', 'false', { timeout: 3000 });
-    const visibleMs = Date.now() - scrolledAt;
-    expect(visibleMs).toBeGreaterThanOrEqual(800);
-    expect(visibleMs).toBeLessThan(2000);
+    await page
+      .getByRole('group', { name: '这张卡' })
+      .first()
+      .getByRole('textbox')
+      .click(WITHOUT_SCROLLING);
+    await expect(blocks.nth(0)).toHaveAttribute('data-focused', 'true');
+    await expect(blocks.nth(1)).toHaveAttribute('data-focused', 'false');
+    await expect(statusBar).toContainText('第 1–32 列');
+    await expect(statusBar).toContainText('2 张卡');
   });
 
-  test('鼠标停在缩略滚动条上时它不隐去；点、拖它都能滚动画布', async ({ page }) => {
+  test('点、拖状态栏里的缩略图都能滚动画布，列号跟着变', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
-    const minimap = page.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
-    const floating = minimap.locator('..');
-    await workbench.scrollTo(40);
-    await expect(floating).toHaveAttribute('data-visible', 'true');
+    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
+    const minimap = statusBar.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
     const track = await workbench.boxOf(minimap);
-    await workbench.mouse.move(track.x + track.width / 2, track.y + track.height / 2, { steps: 4 });
-    await page.waitForTimeout(1500);
-    await expect(floating).toHaveAttribute('data-visible', 'true');
-
     const scrollWidth = await workbench.viewport.evaluate((element) => element.scrollWidth);
     const clientWidth = await workbench.viewport.evaluate((element) => element.clientWidth);
     await workbench.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
     const afterClick = await workbench.scrollLeft();
     expect(afterClick).toBeCloseTo(scrollWidth / 2 - clientWidth / 2, -1);
+    await expect(statusBar).not.toContainText('第 1–32 列');
 
     await workbench.drag(
       { x: track.x + track.width / 2, y: track.y + track.height / 2 },
       { x: track.x + 2, y: track.y + track.height / 2 },
     );
     expect(await workbench.scrollLeft()).toBe(0);
-    await expect(floating).toHaveAttribute('data-visible', 'true');
-    // 鼠标离开，它就隐去
-    await workbench.mouse.move(track.x + track.width / 2, track.y - 200);
-    await expect(floating).toHaveAttribute('data-visible', 'false');
+    await expect(statusBar).toContainText('第 1–32 列');
   });
 
   test('鼠标滚轮在空白处竖着滚，转成画布横滚', async ({ page }) => {

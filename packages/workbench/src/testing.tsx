@@ -118,14 +118,22 @@ export function testWorkbenchOptions(
 
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
-/** 左边图标栏那一列的宽度，跟 workbench.module.css 里的一样。 */
-export const RAIL_COLUMN_PX = 68;
+/** 编辑器框架各部分的尺寸，跟 workbench.module.css 里的一样（需求 0012）。 */
+export const FRAME = {
+  /** 左边窄条那一列。 */
+  railWidth: 48,
+  /** 画布区离窗口右边。 */
+  rightGap: 6,
+  titlebarHeight: 40,
+  statusHeight: 30,
+} as const;
 const BOTH_SIDES = 2;
 
-// 窗口按格子倒推：一屏的列和行，加上画布四周的边，再加左边图标栏那一列
+// 窗口按格子倒推：一屏的列和行加上画布区四周的边是画布区，再加上四周的顶栏、窄条、状态栏和右边的间距
 const WORKBENCH_VIEWPORT = {
-  width: RAIL_COLUMN_PX + VISIBLE_COLS * TEST_GRID.colPx + BOTH_SIDES * GRID_PAD,
-  height: GRID_ROWS * TEST_GRID.rowPx + BOTH_SIDES * GRID_PAD,
+  width: FRAME.railWidth + VISIBLE_COLS * TEST_GRID.colPx + BOTH_SIDES * GRID_PAD + FRAME.rightGap,
+  height:
+    FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + BOTH_SIDES * GRID_PAD + FRAME.statusHeight,
 };
 
 /** 起一个装好测试便签的运行时。 */

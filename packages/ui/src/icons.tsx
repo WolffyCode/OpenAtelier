@@ -161,7 +161,11 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 };
 
 const DEFAULT_ICON_SIZE = 16;
-const STROKE_WIDTH = 1.7;
+// 线宽按屏幕像素算（absoluteStrokeWidth），不跟着图标缩放：同一套图标画成 14、16、20 像素，线条一样粗。
+// 大图标粗一档，照 openidea 侧边栏 20 像素图标的 1.5；需求 0012
+const LARGE_ICON_SIZE = 20;
+const LARGE_STROKE_PX = 1.5;
+const STROKE_PX = 1.25;
 
 /** 有没有这个名字的图标。 */
 export function hasIcon(name: string): boolean {
@@ -171,11 +175,18 @@ export function hasIcon(name: string): boolean {
 /** 按名字画一个图标；没有这个名字时画一个方框，并在 `data-missing-icon` 上标出名字。 */
 export function Icon(props: { readonly name: string; readonly size?: number }): ReactNode {
   const size = props.size ?? DEFAULT_ICON_SIZE;
+  const strokeWidth = size >= LARGE_ICON_SIZE ? LARGE_STROKE_PX : STROKE_PX;
   const Glyph = ICONS[props.name];
   if (Glyph === undefined) {
     return (
-      <Square size={size} strokeWidth={STROKE_WIDTH} aria-hidden data-missing-icon={props.name} />
+      <Square
+        size={size}
+        strokeWidth={strokeWidth}
+        absoluteStrokeWidth
+        aria-hidden
+        data-missing-icon={props.name}
+      />
     );
   }
-  return <Glyph size={size} strokeWidth={STROKE_WIDTH} aria-hidden />;
+  return <Glyph size={size} strokeWidth={strokeWidth} absoluteStrokeWidth aria-hidden />;
 }

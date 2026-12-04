@@ -9,8 +9,8 @@
   --oa-fg: #fafafa;
   --oa-fg-muted: #a1a5a4;
   --oa-fg-xmuted: #717574;
-  /* 图标栏的图标：openidea 深色主题下图标的颜色 */
-  --oa-icon: #ced0d6;
+  /* 窄条图标平时的颜色：比 openidea 深色主题的图标色 #ced0d6 暗一档，悬停和当前画布变白才分得出来（需求 0012） */
+  --oa-icon: #b4b8c0;
   --oa-accent: #20744a;
   --oa-accent-bright: #7ccba0;
   --oa-ring: #3d9b6c;
@@ -32,10 +32,20 @@
   --oa-hover: #323842;
   --oa-selected: #323842;
   --oa-border: #23252c;
+  /* 画布区嵌在外框中间，比外框深一档，一圈很淡的内边线；卡片在更深的底上，边框要亮一点才看得清
+     （需求 0012，取自维护者选的效果稿） */
+  --oa-canvas: #1b1e23;
+  --oa-canvas-edge: #2a2e36;
+  --oa-card-border: #2f333b;
   /* 外框左上角那片项目色渐变照 openidea（Apache-2.0）的 src/workbench/Workbench.module.css 的 .framed
      （提交 272a1834）。它的圆心跟着标题栏的项目控件，没有这个控件时在左上角；我们没有项目控件，
-     用左上角。颜色是它第 5 号项目色 --project-color-5 #3574f0 的 22% */
-  --oa-chrome-wash: radial-gradient(600px 300px at 0 0, rgb(53 116 240 / 22%), transparent);
+     用左上角。颜色是它第 5 号项目色 --project-color-5 的 22%；顶栏画布名前的小方块也用这个项目色（需求 0012） */
+  --oa-project: #3574f0;
+  --oa-chrome-wash: radial-gradient(
+    600px 300px at 0 0,
+    color-mix(in srgb, var(--oa-project) 22%, transparent),
+    transparent
+  );
   /* 卡片类型的颜色（sdk 的 CARD_COLORS），用在空白页签宫格的方块上，白色图标压在上面要看得清 */
   --oa-card-blue: #2f7cf6;
   --oa-card-teal: #1fa89c;

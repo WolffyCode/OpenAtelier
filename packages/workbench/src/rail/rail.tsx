@@ -3,6 +3,7 @@ import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { Icon, useModelState, useText } from '@openatelier/ui';
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent,
@@ -38,6 +39,9 @@ interface Tip {
   readonly top: number;
 }
 
+/** 画布列表哪一头还有挡住的画布。 */
+type HiddenEnds = 'none' | 'top' | 'bottom' | 'both';
+
 interface CanvasButtonEvents {
   readonly onActivate: (canvasId: CanvasId) => void;
   readonly onPointerDown: (event: PointerEvent<HTMLElement>, canvasId: CanvasId) => void;
@@ -57,7 +61,50 @@ const ADD_ICON_SIZE = 16;
 // 面板和悬停提示离图标右边的距离，照界面稿
 const SIDE_GAP_PX = 8;
 const MIDPOINT_DIVISOR = 2;
+// 滚动位置是小数，差不到一个像素算滚到头了
+const SCROLL_END_SLACK_PX = 1;
 const ADD_BUTTON_CLASS = `${styles.button} ${styles.addButton}`;
+
+function hiddenEndsOf(list: HTMLElement): HiddenEnds {
+  const hasHiddenAbove = list.scrollTop > SCROLL_END_SLACK_PX;
+  const hasHiddenBelow =
+    list.scrollTop + list.clientHeight < list.scrollHeight - SCROLL_END_SLACK_PX;
+  if (hasHiddenAbove && hasHiddenBelow) {
+    return 'both';
+  }
+  if (hasHiddenAbove) {
+    return 'top';
+  }
+  if (hasHiddenBelow) {
+    return 'bottom';
+  }
+  return 'none';
+}
+
+// 画布多到要滚动时，列表哪一头还有挡住的画布，那一头就渐隐；滚动、列表变高变矮、画布增减时重算。
+// 列表已经顶到最高时再加画布，列表自己的大小不变，所以还要盯着里面的按钮
+function useHiddenEnds(listRef: RefObject<HTMLDivElement | null>): HiddenEnds {
+  const [hiddenEnds, setHiddenEnds] = useState<HiddenEnds>('none');
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list === null) {
+      return undefined;
+    }
+    const update = (): void => setHiddenEnds(hiddenEndsOf(list));
+    update();
+    list.addEventListener('scroll', update, { passive: true });
+    const resizes = new ResizeObserver(update);
+    resizes.observe(list);
+    const children = new MutationObserver(update);
+    children.observe(list, { childList: true });
+    return () => {
+      list.removeEventListener('scroll', update);
+      resizes.disconnect();
+      children.disconnect();
+    };
+  }, [listRef]);
+  return hiddenEnds;
+}
 
 function sideAnchorOf(element: Element): Point {
   const box = element.getBoundingClientRect();
@@ -135,9 +182,10 @@ function CanvasList(props: {
   const { drag } = props;
   const { runtime } = useWorkbench();
   const { canvases, activeCanvasId } = useModelState(runtime.canvasList);
+  const hiddenEnds = useHiddenEnds(props.listRef);
   const slot = drag?.slot ?? null;
   return (
-    <div ref={props.listRef} className={styles.list}>
+    <div ref={props.listRef} className={styles.list} data-fade={hiddenEnds}>
       {canvases.map((canvas) => (
         <CanvasButton
           key={canvas.id}
@@ -192,7 +240,25 @@ function OpenCanvasEditor(props: {
   );
 }
 
-/** 左侧图标栏：每个图标一张画布，下面是新建画布的「+」，最底下是（暂时不能点的）设置。 */
+// 设置还没做（V3）：只是个样子，悬停提示还没做，点了没反应，读屏跳过它
+function SettingsPlaceholder(props: {
+  readonly onHover: (element: Element, label: string) => void;
+  readonly onLeave: () => void;
+}): ReactNode {
+  const text = useText(messages);
+  return (
+    <div
+      className={styles.settings}
+      aria-hidden
+      onPointerEnter={(event) => props.onHover(event.currentTarget, text.settingsNotReady)}
+      onPointerLeave={props.onLeave}
+    >
+      <Icon name={SETTINGS_ICON} size={RAIL_ICON_SIZE} />
+    </div>
+  );
+}
+
+/** 左边的窄条：每个图标一张画布，紧跟着新建画布的虚线空位，最底下是（暂时不能点的）设置。 */
 export function Rail(props: { readonly className?: string | undefined }): ReactNode {
   const text = useText(messages);
   const commands = useCanvasCommands();
@@ -234,9 +300,7 @@ export function Rail(props: { readonly className?: string | undefined }): ReactN
           <Icon name={ADD_ICON} size={ADD_ICON_SIZE} />
         </button>
         <span className={styles.spacer} />
-        <div className={styles.settings} aria-hidden>
-          <Icon name={SETTINGS_ICON} size={RAIL_ICON_SIZE} />
-        </div>
+        <SettingsPlaceholder onHover={showTip} onLeave={hideTip} />
         <RailTip tip={drag === null ? tip : null} />
       </nav>
       {editor === null ? null : (

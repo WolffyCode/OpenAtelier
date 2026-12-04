@@ -4,7 +4,10 @@ import {
   type TabState,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
+import { useCallback, useSyncExternalStore } from 'react';
 import { messages } from '../messages.ts';
+import { useTabContent } from '../runtime-hooks.ts';
+import { useWorkbench } from '../workbench-context.ts';
 
 const FALLBACK_ICON = 'square';
 const BLANK_TAB_ICON = 'layout-grid';
@@ -41,4 +44,25 @@ export function readTabDisplay(
 export function currentTabState(runtime: WorkbenchRuntime, tab: TabState): unknown {
   const content = runtime.tabContent(tab.id);
   return content?.status === 'ready' ? content.model.getState() : undefined;
+}
+
+function noSubscription(): () => void {
+  return () => undefined;
+}
+
+// 页签模型的状态变了就重画：标题、图标、未保存标记都可能跟着变
+function useTabState(tab: TabState): unknown {
+  const content = useTabContent(tab.id);
+  const model = content?.status === 'ready' ? content.model : undefined;
+  const subscribe = useCallback(
+    (listener: () => void) => (model === undefined ? noSubscription() : model.subscribe(listener)),
+    [model],
+  );
+  return useSyncExternalStore(subscribe, () => model?.getState());
+}
+
+/** 页签现在怎么显示（标题、图标、未保存标记），跟着页签模型的状态变；页签条和状态栏共用。 */
+export function useTabDisplay(tab: TabState): TabDisplay {
+  const { runtime } = useWorkbench();
+  return readTabDisplay(runtime, tab, useTabState(tab));
 }

@@ -1,3 +1,4 @@
+import '@openatelier/ui/theme.css';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderInWorkbench } from '../testing.tsx';
@@ -12,17 +13,23 @@ import {
 import styles from './rail.module.css';
 
 const OUTSIDE_CLASS = 'outside';
+// 当前画布按钮的底色 --oa-selected #323842
+const SELECTED_RGB = 'rgb(50, 56, 66)';
+const TRANSPARENT = 'rgba(0, 0, 0, 0)';
+// 窄条按钮之间隔 4
+const BUTTON_GAP_PX = 4;
 
 function railElement(): Element {
   return page.getByRole('navigation', { name: '画布列表' }).element();
 }
 
-function highlightLineOf(element: Element): string {
+// 按钮上另外画的标记（以前当前画布左边有一条亮线）
+function markOf(element: Element): string {
   return getComputedStyle(element, '::before').content;
 }
 
-describe('图标栏的样子', () => {
-  test('首次打开时只有一张「画布 1」和「+」，「画布 1」是当前画布并带着左边的亮线', async () => {
+describe('窄条的样子', () => {
+  test('首次打开时只有一张「画布 1」和「+」；「画布 1」是当前画布，只填一层底色，没有别的标记', async () => {
     const runtime = await renderRail();
     expect(canvasNamesOf(runtime)).toEqual(['画布 1']);
     const buttons = page.getByRole('navigation').getByRole('button').elements();
@@ -31,11 +38,26 @@ describe('图标栏的样子', () => {
       '新建画布',
     ]);
     await expect.element(railButton('画布 1')).toHaveAttribute('aria-current', 'true');
-    expect(highlightLineOf(railButton('画布 1').element())).not.toBe('none');
-    expect(highlightLineOf(railButton('新建画布').element())).toBe('none');
+    await expect
+      .poll(() => getComputedStyle(railButton('画布 1').element()).backgroundColor)
+      .toBe(SELECTED_RGB);
+    expect(markOf(railButton('画布 1').element())).toBe('none');
   });
 
-  test('设置图标不是按钮、读屏看不到它，点它没有任何反应', async () => {
+  test('新建画布是跟画布按钮一样大的虚线空位，紧跟在最后一个画布下面', async () => {
+    await renderRail();
+    const canvasBox = railButton('画布 1').element().getBoundingClientRect();
+    const add = railButton('新建画布').element();
+    const addBox = add.getBoundingClientRect();
+    expect({ width: addBox.width, height: addBox.height }).toEqual({
+      width: canvasBox.width,
+      height: canvasBox.height,
+    });
+    expect(addBox.top - canvasBox.bottom).toBe(BUTTON_GAP_PX);
+    expect(getComputedStyle(add).borderTopStyle).toBe('dashed');
+  });
+
+  test('设置还没做：不是按钮、读屏看不到它；悬停不变底色，只提示「设置还没做」；点它没有任何反应', async () => {
     const runtime = await renderRail();
     const stateBefore = runtime.canvasList.getState();
     const settings = railElement().querySelector(`.${styles.settings ?? ''}`);
@@ -44,7 +66,9 @@ describe('图标栏的样子', () => {
     }
     expect(settings.getAttribute('aria-hidden')).toBe('true');
     expect(page.getByRole('button', { name: '设置' }).elements()).toHaveLength(0);
-    expect(getComputedStyle(settings).pointerEvents).toBe('none');
+    await userEvent.hover(settings);
+    await expect.element(page.getByRole('tooltip')).toHaveTextContent('设置还没做');
+    expect(getComputedStyle(settings).backgroundColor).toBe(TRANSPARENT);
     await userEvent.click(settings, { force: true });
     expect(runtime.canvasList.getState()).toBe(stateBefore);
     expect(page.getByRole('dialog').elements()).toHaveLength(0);
@@ -90,7 +114,10 @@ describe('切换画布', () => {
     expect(activeCanvasNameOf(runtime)).toBe('画布 1');
     await expect.element(railButton('画布 1')).toHaveAttribute('aria-current', 'true');
     await expect.element(railButton('设计')).toHaveAttribute('aria-current', 'false');
-    expect(highlightLineOf(railButton('设计').element())).toBe('none');
+    await expect
+      .poll(() => getComputedStyle(railButton('画布 1').element()).backgroundColor)
+      .toBe(SELECTED_RGB);
+    expect(getComputedStyle(railButton('设计').element()).backgroundColor).toBe(TRANSPARENT);
   });
 
   test('点已经是当前的画布不发命令', async () => {
