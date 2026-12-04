@@ -1,4 +1,8 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  POINTER_STALL_ANNOTATION,
+  type PointerStallDetail,
+} from '../../../scripts/lib/pointer-stall.ts';
 
 /** 页面在 window 的捕获阶段收到的一个指针事件，只记核对要用的几项。 */
 interface ReceivedPointerEvent {
@@ -163,7 +167,16 @@ export class SyncedMouse {
     try {
       await expect.poll(() => this.hasReceived({ type, after: before, at })).toBe(true);
     } catch (error) {
-      const recent = await this.recentEvents();
+      const events = await this.eventsAfter(0);
+      const recent = events
+        .map((event) => `${event.type}(${Math.round(event.x)}, ${Math.round(event.y)})`)
+        .join(' ');
+      // 打一条结构化的标注：一个指针事件都没收到的那种，由 scripts/e2e.ts 重跑一次（lib/pointer-stall.ts）
+      const detail: PointerStallDetail = { type, receivedCount: events.length };
+      test.info().annotations.push({
+        type: POINTER_STALL_ANNOTATION,
+        description: JSON.stringify(detail),
+      });
       throw new Error(
         `页面一直没收到这次 ${type}${at === undefined ? '' : `（${Math.round(at.x)}, ${Math.round(at.y)}）`}；最近收到的指针事件：${recent}`,
         { cause: error },
@@ -221,12 +234,5 @@ export class SyncedMouse {
       { key: LOG_KEY, after: seq },
     );
     return Array.isArray(received) ? received.filter(isReceivedEvent) : [];
-  }
-
-  private async recentEvents(): Promise<string> {
-    const events = await this.eventsAfter(0);
-    return events
-      .map((event) => `${event.type}(${Math.round(event.x)}, ${Math.round(event.y)})`)
-      .join(' ');
   }
 }

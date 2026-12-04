@@ -28,7 +28,7 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 ## 做完的标准
 
 - 需求文档里的每条验收标准都写明了用哪个测试或怎么验的，记在文档末尾的「验收记录」里；验收截图不入库。修缺陷则是补上的测试在修之前会失败。
-- `pnpm check:all` 在分支上通过（按 [verify-change](.agents/skills/verify-change/SKILL.md) 挑出要重点看的测试）。
+- `pnpm check:merge` 在分支上通过（按 [verify-change](.agents/skills/verify-change/SKILL.md) 挑出要重点看的测试）；合进 alpha 之后跑 `pnpm check:after-merge`，结果用 `pnpm check:last` 看。
 - [合并前自查](docs/development.md#合并前自查)逐条过了，然后按 [merge-to-alpha](.agents/skills/merge-to-alpha/SKILL.md) 合并、推送、清理。
 
 ## 常用命令
@@ -36,10 +36,13 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 ```sh
 pnpm install          # 装依赖，同时装好 Git 钩子、编译 vendor/cordis
 pnpm check            # 格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、密钥、分支约定
-pnpm check:all        # 再加上单测和覆盖率、浏览器端到端测试、Mac 客户端测试
+pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端
+pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：WebKit 端到端、Mac 客户端
+pnpm check:last       # 看最近一次合并后检查的结果
+pnpm check:all        # 全部：合并门槛 + WebKit 端到端 + Mac 客户端；合到 beta 前跑
 pnpm test             # 单测：浏览器项目 + Node 项目
 pnpm test:e2e         # 浏览器端到端测试（Chromium、WebKit）
-pnpm test:perf        # 画布帧率；不在 check:all 里，合到 beta 前在机器空闲时跑
+pnpm test:perf        # 画布帧率；不在上面任何一条里，合到 beta 前在机器空闲时跑
 pnpm test:desktop     # Mac 客户端测试（只在 macOS 上跑）
 pnpm format           # 按 Prettier 改格式
 pnpm lint:fix         # 自动修能修的 lint 问题
