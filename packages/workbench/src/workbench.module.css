@@ -1,30 +1,37 @@
 .window {
+  /* 顶上留给窗口按钮的那一条有多高，由平台给：Mac 客户端的主进程打开了 Window Controls Overlay，是 40；
+     全屏时和浏览器页面里没有，是 0（需求 0011） */
+  --titlebar-height: env(titlebar-area-height, 0px);
+  --frame-gap: 12px;
   position: relative;
   height: 100vh;
   display: grid;
   grid-template-columns: 68px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  /* 图标栏和卡片自己离上边就有一个间距，第一行只补那条比间距多出来的部分 */
+  grid-template-rows: max(0px, var(--titlebar-height) - var(--frame-gap)) minmax(0, 1fr);
   background: var(--oa-chrome-wash), var(--oa-chrome);
   user-select: none;
   overflow: hidden;
 }
-.window[data-has-titlebar='true'] {
-  grid-template-rows: 28px minmax(0, 1fr);
-}
+/* 顶上一整条都是拖动窗口的区域，拖动和双击缩放交给系统。拖动区域只按标了 app-region 的元素算：
+   按文档顺序把 drag 的框并进来、把 no-drag 的框挖掉，不管谁盖在谁上面。所以它排在最前，能伸进这条的、
+   能点的浮层都自己标 no-drag：菜单和确认框、画布编辑框、联动面板和多选菜单、存储提示条、卡片的缩放把手 */
 .titlebar {
-  grid-column: 1 / -1;
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--titlebar-height);
   -webkit-app-region: drag;
 }
-/* 图标栏是一张 56 像素宽的「卡」，左边留 12 像素，跟卡片间距一样；右边那 12 像素由画布区自己的内边距出。
+/* 图标栏是一张 56 像素宽的「卡」，左边留一个卡片间距；右边那个间距由画布区自己的内边距出。
    这一列 68 像素照 openidea 侧边栏显示名字时的总宽：按钮 58 + 外侧 4 + 岛间距 6 */
 .rail {
-  grid-row: -2;
+  grid-row: 2;
   grid-column: 1;
   min-height: 0;
-  margin: 12px 0 12px 12px;
+  margin: var(--frame-gap) 0 var(--frame-gap) var(--frame-gap);
 }
 .canvasArea {
-  grid-row: -2;
+  grid-row: 2;
   grid-column: 2;
   position: relative;
   min-width: 0;

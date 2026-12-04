@@ -205,6 +205,7 @@
 
 /* ---- 联动设置面板（照效果稿） ---- */
 .panel {
+  -webkit-app-region: no-drag;
   position: fixed;
   z-index: 55;
   width: 456px;
@@ -481,6 +482,7 @@
 }
 /* 「同一张」多选 */
 .menu {
+  -webkit-app-region: no-drag;
   position: fixed;
   z-index: 57;
   min-width: 230px;

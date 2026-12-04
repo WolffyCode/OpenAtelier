@@ -26,8 +26,7 @@ test.describe('文案和外观', () => {
     await workbench.open();
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
     await expect(page.locator('body')).toHaveCSS('background-color', DARK_PAGE_BACKGROUND);
-    await expect(page.locator('[data-has-titlebar]')).toHaveAttribute('data-has-titlebar', 'false');
-    // 画布区从页面最顶上开始；图标栏是一张卡，顶上只隔着一个卡片间距，没有红绿灯那一条
+    // 页面没有窗口按钮浮层，顶上那条高 0：画布区从页面最顶上开始；图标栏是一张卡，顶上只隔着一个卡片间距，没有红绿灯那一条
     expect((await workbench.areaBox()).y).toBe(0);
     const rail = await workbench.boxOf(page.getByRole('navigation', { name: '画布列表' }));
     expect(rail.y).toBe(CARD_GAP);

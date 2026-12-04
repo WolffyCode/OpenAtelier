@@ -13,6 +13,13 @@ const DEV_APP_NAME = 'OpenAtelier Dev';
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
 const NOT_FOUND = 404;
+// 不要系统标题栏，红绿灯浮在页面的深色外框上。titleBarOverlay 打开 Web 标准的 Window Controls Overlay：
+// 页面的 CSS 从 env(titlebar-area-height) 拿到顶上要留多高，全屏时红绿灯藏起来，它跟着变成 0（需求 0011）
+const TITLEBAR_HEIGHT = 40;
+// 红绿灯左边跟图标栏对齐：图标栏离窗口左边一个卡片间距
+const TRAFFIC_LIGHTS_LEFT = 12;
+// 红绿灯 14 像素见方（macOS 26 实测），在顶上那条里上下居中；开了浮层高度 Electron 也不会替我们居中
+const TRAFFIC_LIGHTS_TOP = 13;
 
 /** 数据目录：测试时在 OPENATELIER_HOME 下；没打包的开发版用自己的名字和目录，不跟正式版混。 */
 function chooseDataDirectory(): void {
@@ -77,7 +84,12 @@ function closeAfterFlush(window: BrowserWindow): void {
 
 async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
-  const mainWindow = new BrowserWindow({ title: 'OpenAtelier' });
+  const mainWindow = new BrowserWindow({
+    title: 'OpenAtelier',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { height: TITLEBAR_HEIGHT },
+    trafficLightPosition: { x: TRAFFIC_LIGHTS_LEFT, y: TRAFFIC_LIGHTS_TOP },
+  });
   closeAfterFlush(mainWindow);
   await mainWindow.loadURL(PAGE_URL);
 }

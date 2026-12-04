@@ -269,6 +269,7 @@
   color: var(--oa-fg-xmuted);
 }
 .resizeHandle {
+  -webkit-app-region: no-drag;
   position: absolute;
   z-index: 5;
   touch-action: none;

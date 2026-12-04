@@ -14,6 +14,7 @@
   pointer-events: auto;
 }
 .popover {
+  -webkit-app-region: no-drag;
   position: fixed;
   background: var(--oa-popover);
   border: 1px solid var(--oa-border);
@@ -93,6 +94,7 @@
   background: var(--oa-border);
 }
 .scrim {
+  -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.45);
