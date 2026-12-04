@@ -4,7 +4,7 @@
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  background: var(--oa-chrome);
+  background: var(--oa-chrome-wash), var(--oa-chrome);
   user-select: none;
   overflow: hidden;
 }
