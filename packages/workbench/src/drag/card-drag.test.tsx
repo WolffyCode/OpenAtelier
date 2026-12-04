@@ -11,6 +11,7 @@ import {
   releasePointer,
   type Point,
 } from '../pointer-testing.ts';
+import { CARD_GAP } from '../canvas/grid-geometry.ts';
 import {
   activeCanvasOf,
   addIdleCanvas,
@@ -28,7 +29,6 @@ import {
 
 const LEFT_CARD: GridRect = { col: 0, row: 0, w: 6, h: 6 };
 const RIGHT_CARD: GridRect = { col: 10, row: 0, w: 6, h: 6 };
-const CARD_GAP = 8;
 const toast = page.getByRole('status');
 
 interface TwoCards {
