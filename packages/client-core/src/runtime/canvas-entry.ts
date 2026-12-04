@@ -10,6 +10,8 @@ export interface CanvasEntry {
   model: ModelInstanceOf<typeof canvasModel> | undefined;
   readonly tabs: Map<TabId, TabContent>;
   visibleCards: ReadonlySet<CardId>;
+  /** 界面报告的视口此刻看到的第一列；界面还没报告过时用模型里记的滚动位置。 */
+  viewCol: number | undefined;
 }
 
 /** 某张卡现在有没有露在屏幕上：放大时只有放大的那张；固定的和悬浮的总在屏幕上，其余看视口。 */

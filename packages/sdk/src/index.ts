@@ -39,6 +39,14 @@ export {
   type Risk,
   type Visibility,
 } from './model.ts';
+export {
+  REVEAL_COMMAND,
+  type OpenDefault,
+  type OpenRequest,
+  type OpenResult,
+  type OpenService,
+  type OpensDeclaration,
+} from './open.ts';
 export type { PlatformCapabilities } from './platform.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export { assertTypeId } from './type-id.ts';

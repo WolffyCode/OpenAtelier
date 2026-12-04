@@ -30,6 +30,16 @@ export class ComponentRegistryService extends Service implements ComponentRegist
     return this.byId.get(componentId);
   }
 
+  /**
+   * 能接这种场景的组件，按 id 排序：几个都能接时取第一个，每次结果一样（需求 0003）。
+   * 以后交给配置里的打开规则定。
+   */
+  acceptorsOf(kind: string): ComponentDefinition[] {
+    return [...this.byId.values()]
+      .filter((component) => component.accepts.includes(kind))
+      .toSorted((first, second) => first.id.localeCompare(second.id));
+  }
+
   /** 登记表变了（登记、撤掉）就调 `listener`；返回取消订阅的函数。 */
   subscribe(listener: () => void): () => void {
     return this.changes.subscribe(listener);

@@ -1,6 +1,9 @@
 import { defineModel, type Context, type ModelHandleOf } from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
+import { followMovedTabs } from '../routing/follow-tabs.ts';
+import { openFromTab } from '../routing/open-delivery.ts';
+import { setJumpRules } from '../routing/set-jump-rules.ts';
 import {
   activateTab,
   addTab,
@@ -19,6 +22,8 @@ import {
   canvasParamsSchema,
   floatBoxSchema,
   gridRectSchema,
+  jumpRuleSchema,
+  jumpRulesSchema,
   newTabSchema,
   type CanvasParams,
   type CanvasState,
@@ -151,6 +156,36 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    setJumpRules: {
+      input: tabTarget.extend({ jump: jumpRulesSchema }),
+      output: nothing,
+      describe:
+        '把一个页签自己改的跳转规则整套换成 jump（只含跟出厂默认不一样的）；恢复出厂默认就是换成空的；固定住的卡不动',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    openFromTab: {
+      input: z.object({
+        sourceTabId: tabIdSchema,
+        kind: z.string().min(1),
+        factory: jumpRuleSchema,
+        tab: newTabSchema,
+        size: gridSizeSchema,
+        showingTabIds: z.array(tabIdSchema),
+        viewCol: columnSchema,
+      }),
+      output: z.object({
+        status: z.enum(['opened', 'focused']),
+        cardId: cardIdSchema,
+        tabId: tabIdSchema,
+        isNewCard: z.boolean(),
+        isFallback: z.boolean(),
+      }),
+      describe:
+        '按发起页签的跳转规则投递一次打开：定目标卡，开着就切过去，否则新增页签或新开一张卡；factory 是发起组件 opens 里这种场景的出厂默认，showingTabIds 是画布上显示着同一个东西的页签',
+      visibility: 'public',
+      risk: 'safe',
+    },
     scrollTo: {
       input: z.object({ col: columnSchema }),
       output: nothing,
@@ -188,7 +223,7 @@ export const canvasModel = defineModel({
           setState(maximizeCard(getState(), cardId));
         },
         mergeCards: (input, { getState, setState }) => {
-          setState(mergeCards(getState(), input));
+          setState(followMovedTabs(getState(), mergeCards(getState(), input)));
         },
         addTab: ({ cardId, tab }, { getState, setState }) => {
           const result = addTab(getState(), cardId, tab);
@@ -202,7 +237,15 @@ export const canvasModel = defineModel({
           setState(activateTab(getState(), tabId));
         },
         moveTab: (input, { getState, setState }) => {
-          setState(moveTab(getState(), input));
+          setState(followMovedTabs(getState(), moveTab(getState(), input)));
+        },
+        setJumpRules: (input, { getState, setState }) => {
+          setState(setJumpRules(getState(), input));
+        },
+        openFromTab: (input, { getState, setState }) => {
+          const result = openFromTab(getState(), input);
+          setState(result.state);
+          return result.output;
         },
         scrollTo: ({ col }, { getState, setState }) => {
           setState({ ...getState(), scrollCol: col });

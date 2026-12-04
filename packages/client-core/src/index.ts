@@ -31,8 +31,11 @@ export {
 export type { SetCardStatusInput, TabDestination, ViewColumn } from './models/canvas-commands.ts';
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
+  boundCardsSchema,
   cardsBesides,
   isOnGrid,
+  jumpRuleSchema,
+  jumpRulesSchema,
   rectsOfStatus,
   scrollViewOf,
   type CanvasState,
@@ -40,6 +43,7 @@ export {
   type CardState,
   type CardStatus,
   type FloatBox,
+  type JumpRule,
   type TabState,
 } from './models/canvas-state.ts';
 export type { PushResult } from './layout/push.ts';
@@ -51,6 +55,29 @@ export {
   type ModelInstanceOf,
   type ModelInstanceOptions,
 } from './models/model-instance.ts';
+export {
+  hasCardLinks,
+  linksOfCanvas,
+  linksOfCard,
+  type CardLinks,
+  type JumpLink,
+  type OpensLookup,
+} from './routing/jump-links.ts';
+export {
+  boundCardIdOf,
+  boundGroupsOf,
+  colorSlotOf,
+  factoryRuleOf,
+  ownRuleOf,
+  ruleOf,
+  rulesForChoice,
+  rulesForSameCard,
+  type JumpRules,
+  type SameCardToggle,
+  type TargetChoice,
+} from './routing/jump-rules.ts';
+export type { OpenDelivery } from './routing/open-delivery.ts';
+export type { OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { describeTab, type DescribeTabInput, type TabDisplay } from './runtime/tab-display.ts';

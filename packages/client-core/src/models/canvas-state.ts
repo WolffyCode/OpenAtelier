@@ -4,11 +4,24 @@ import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts';
 import type { PlacedCard } from '../layout/push.ts';
 
+/**
+ * 一个页签对一种场景自己改过的跳转规则（需求 0003）：每次新增、新增后固定（同组的进同一张卡）、
+ * 选择已有（同一张画布上指定的卡）。`autoChanged` 标的是「选择已有」的卡不在了、打开时自动改成的。
+ */
+export type JumpRule =
+  | { readonly target: 'new' }
+  | { readonly target: 'bound'; readonly group: string; readonly autoChanged?: true | undefined }
+  | { readonly target: 'existing'; readonly cardId: CardId };
+
 /** 卡片里的一个页签：显示哪个组件、打开时的参数。页签的内容在它的模型里，不在画布状态里。 */
 export interface TabState {
   readonly id: TabId;
   readonly component: string;
   readonly params: JsonValue;
+  /** 这个页签自己改过的跳转规则：场景 → 规则，只存跟出厂默认不一样的；没改过就没有这一项。 */
+  readonly jump?: Readonly<Record<string, JumpRule>> | undefined;
+  /** 「新增后固定」固定住的目标卡：组 → 卡；还没固定过就没有这一项。 */
+  readonly bound?: Readonly<Record<string, CardId>> | undefined;
 }
 
 /**
@@ -88,13 +101,34 @@ const cardPlacementSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('floating'), box: floatBoxSchema }),
 ]);
 
+/** 跳转规则的 schema。 */
+export const jumpRuleSchema = z.discriminatedUnion('target', [
+  z.object({ target: z.literal('new') }),
+  z.object({
+    target: z.literal('bound'),
+    group: z.string().min(1),
+    autoChanged: z.literal(true).optional(),
+  }),
+  z.object({ target: z.literal('existing'), cardId: cardIdSchema }),
+]);
+
+/** 一个页签自己改过的那套跳转规则的 schema：场景 → 规则。 */
+export const jumpRulesSchema = z.record(z.string().min(1), jumpRuleSchema);
+
+/** 「新增后固定」固定住的目标卡的 schema：组 → 卡。 */
+export const boundCardsSchema = z.record(z.string().min(1), cardIdSchema);
+
 /** 新页签的 schema：组件 id 和打开时的参数。 */
 export const newTabSchema = z.object({ component: z.string().min(1), params: z.json() });
 
 /** 新页签：组件 id 和打开时的参数。 */
 export type NewTab = z.output<typeof newTabSchema>;
 
-const tabStateSchema = newTabSchema.extend({ id: tabIdSchema });
+const tabStateSchema = newTabSchema.extend({
+  id: tabIdSchema,
+  jump: jumpRulesSchema.optional(),
+  bound: boundCardsSchema.optional(),
+});
 
 const cardBodySchema = z.object({
   id: cardIdSchema,
@@ -170,4 +204,26 @@ export function requireTab(state: CanvasState, tabId: TabId): TabLocation {
     }
   }
   throw new Error(`画布上没有页签 ${tabId}`);
+}
+
+/** 找页签本身。 @throws 画布上没有这个页签时 */
+export function requireTabState(state: CanvasState, tabId: TabId): TabState {
+  const { card, index } = requireTab(state, tabId);
+  const tab = card.tabs[index];
+  if (tab === undefined) {
+    throw new Error(`画布上没有页签 ${tabId}`);
+  }
+  return tab;
+}
+
+/** 改画布上的一个页签，别的都不动。 @throws 画布上没有这个页签时 */
+export function updateTab(
+  state: CanvasState,
+  tabId: TabId,
+  change: (tab: TabState) => TabState,
+): CanvasState {
+  const { card } = requireTab(state, tabId);
+  const tabs = card.tabs.map((tab) => (tab.id === tabId ? change(tab) : tab));
+  const cards = state.cards.map((each) => (each.id === card.id ? { ...card, tabs } : each));
+  return { ...state, cards };
 }

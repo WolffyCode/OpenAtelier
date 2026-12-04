@@ -1,2 +1,2 @@
 export type { TestHook, TestTabSnapshot } from './test-hook.ts';
-export { createTestModel } from './test-model.ts';
+export { createTestModel, type TestServices } from './test-model.ts';

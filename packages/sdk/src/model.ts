@@ -79,6 +79,11 @@ export interface ModelDefinition<
   /** 打开时的参数的 schema；参数要能序列化。 */
   readonly params: Params;
   readonly commands: Specs;
+  /**
+   * 这个实例正在显示的是哪个东西，跟 `params` 同一个 schema。能被打开的组件（`accepts` 非空）必须实现：
+   * 打开同一个东西时外壳靠它找到已经开着的页签，切过去而不是再开一个。出错时当作「不是同一个东西」。
+   */
+  readonly identity?: BivariantFunction<[state: State], z.input<Params>>;
   /** 按参数建一个模型实例。抛错时框架只让这一个页签显示「内容出错了」。 */
   create(ctx: Context, params: z.output<Params>): ModelParts<State, Specs>;
 }
