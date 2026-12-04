@@ -7,6 +7,7 @@ import {
   type CanvasHandle,
   type CardState,
   type CardStatus,
+  type CreateBlankCardInput,
   type FloatBox,
   type GridRect,
   type WorkbenchRuntime,
@@ -23,6 +24,7 @@ import {
   type Locale,
   type ModelHandleOf,
   type PlatformCapabilities,
+  type TabId,
 } from '@openatelier/sdk';
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
@@ -82,6 +84,7 @@ export const testNote = {
     id: 'openatelier.test/note',
     title: { 'zh-CN': '便签', en: 'Note' },
     icon: 'sticky-note',
+    color: 'yellow',
     defaultSize: { w: 6, h: 6 },
     component: 'openatelier.test/note',
   }),
@@ -203,6 +206,34 @@ export async function addIdleCanvas(
   return created.canvasId;
 }
 
+/** 直接建一张某种卡片的卡：先建空白卡，再把空白页签换成这种卡片，跟用户点宫格走的是同一条路。 */
+export async function createCardOfType(
+  runtime: WorkbenchRuntime,
+  input: CreateBlankCardInput & { readonly cardTypeId: string },
+): Promise<{ cardId: CardId; tabId: TabId }> {
+  const created = await runtime.createBlankCard(input);
+  await runtime.fillBlankTab({
+    canvasId: input.canvasId,
+    tabId: created.tabId,
+    cardTypeId: input.cardTypeId,
+  });
+  return created;
+}
+
+/** 直接在卡里加一个某种卡片的页签：先加空白页签，再换成这种卡片。 */
+export async function addTabOfType(
+  runtime: WorkbenchRuntime,
+  input: { readonly canvasId: CanvasId; readonly cardId: CardId; readonly cardTypeId: string },
+): Promise<{ tabId: TabId }> {
+  const added = await runtime.addBlankTab(input);
+  await runtime.fillBlankTab({
+    canvasId: input.canvasId,
+    tabId: added.tabId,
+    cardTypeId: input.cardTypeId,
+  });
+  return added;
+}
+
 /**
  * 在当前画布上摆一张卡，正好占 `rect` 那一块；返回卡片 id。
  * 等到界面上的大小也变过去了才返回：卡片的位置和大小带过渡动画，不等就量到半路的值。
@@ -214,7 +245,7 @@ export async function placeCard(
 ): Promise<CardId> {
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   const at = { col: rect.col, row: rect.row };
-  const { cardId } = await runtime.createCardFromType({ canvasId, cardTypeId, at, viewCol: 0 });
+  const { cardId } = await createCardOfType(runtime, { canvasId, cardTypeId, at, viewCol: 0 });
   await activeCanvasOf(runtime).dispatch('resizeCard', { cardId, rect });
   await expect
     .poll(() => Math.round(cardElement(cardId).getBoundingClientRect().width))
@@ -223,7 +254,12 @@ export async function placeCard(
 }
 
 function oneNoteTab(): Pick<CardState, 'tabs' | 'activeTabId'> {
-  const tab = { id: createTabId(), component: testNote.component.id, params: {} };
+  const tab = {
+    id: createTabId(),
+    kind: 'content',
+    component: testNote.component.id,
+    params: {},
+  } as const;
   return { tabs: [tab], activeTabId: tab.id };
 }
 

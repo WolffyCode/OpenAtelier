@@ -44,7 +44,7 @@ async function createCardWithComponent(
   componentId: string,
 ): Promise<CardId> {
   const { cardId } = await activeCanvasOf(runtime).dispatch('createCard', {
-    tab: { component: componentId, params: {} },
+    tab: { kind: 'content', component: componentId, params: {} },
     size: { w: 6, h: 6 },
     at: { col: 20, row: 0 },
     viewCol: 0,

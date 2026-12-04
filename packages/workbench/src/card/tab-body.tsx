@@ -6,6 +6,7 @@ import { messages } from '../messages.ts';
 import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { BlankTabBody } from './blank-tab.tsx';
 import styles from './card.module.css';
 
 const ALERT_ROLE = 'alert';
@@ -89,7 +90,7 @@ function ReadyView(props: {
   );
 }
 
-/** 卡片的内容区：画当前页签的视图；建模型中、建失败、组件没登记、模型暂停时显示对应的占位。 */
+/** 卡片的内容区：空白页签画宫格；内容页签画它的视图，建模型中、建失败、组件没登记、模型暂停时显示对应的占位。 */
 export function TabBody(props: {
   readonly card: CardState;
   readonly tabId: TabId;
@@ -99,6 +100,11 @@ export function TabBody(props: {
   const text = useText(messages);
   const content = useTabContent(props.tabId);
   const isActive = useIsTabActive(props.tabId);
+  const tab = props.card.tabs.find((each) => each.id === props.tabId);
+  // 空白页签没有模型，内容区是外壳自己画的宫格
+  if (tab?.kind === 'blank') {
+    return <BlankTabBody tabId={props.tabId} />;
+  }
   if (content === undefined || content.status === 'loading') {
     return null;
   }

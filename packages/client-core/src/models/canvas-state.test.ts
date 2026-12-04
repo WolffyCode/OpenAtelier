@@ -15,7 +15,7 @@ import {
   type GridPlacement,
 } from './canvas-state.ts';
 
-const NOTE = { component: 'openatelier.test/note', params: {} };
+const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
 const BOX: FloatBox = { left: 0.25, top: 0.25, width: 0.5, height: 0.5 };
 
 function cardId(name: string): CardId {
