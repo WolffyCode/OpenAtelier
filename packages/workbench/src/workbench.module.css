@@ -2,7 +2,7 @@
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-columns: 68px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   background: var(--oa-chrome-wash), var(--oa-chrome);
   user-select: none;
@@ -15,12 +15,13 @@
   grid-column: 1 / -1;
   -webkit-app-region: drag;
 }
-/* 图标栏是一张 44 像素宽的「卡」，左边留 8 像素；右边那 8 像素由画布区自己的内边距出 */
+/* 图标栏是一张 56 像素宽的「卡」，左边留 12 像素，跟卡片间距一样；右边那 12 像素由画布区自己的内边距出。
+   这一列 68 像素照 openidea 侧边栏显示名字时的总宽：按钮 58 + 外侧 4 + 岛间距 6 */
 .rail {
   grid-row: -2;
   grid-column: 1;
   min-height: 0;
-  margin: 8px 0 8px 8px;
+  margin: 12px 0 12px 12px;
 }
 .canvasArea {
   grid-row: -2;

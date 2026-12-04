@@ -6,18 +6,14 @@
   --oa-surface2: #272a29;
   --oa-surface3: #434645;
   --oa-surface4: #595b5b;
-  --oa-hover: #252827;
-  --oa-selected: #2f3332;
   --oa-fg: #fafafa;
   --oa-fg-muted: #a1a5a4;
   --oa-fg-xmuted: #717574;
   /* 图标栏的图标：openidea 深色主题下图标的颜色 */
   --oa-icon: #ced0d6;
-  --oa-border: #2a2f2e;
   --oa-accent: #20744a;
   --oa-accent-bright: #7ccba0;
   --oa-ring: #3d9b6c;
-  --oa-popover: #272a29;
   --oa-danger: #f7796d;
   --oa-danger-strong: #b4413a;
   --oa-warning: #db932e;
@@ -25,14 +21,21 @@
   --oa-shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
   --oa-page: #0f1110;
   --oa-highlight: rgba(255, 255, 255, 0.075);
-  /* 窗口外框：底色和左上角那片项目色渐变都照 openidea（Apache-2.0）默认深色主题的外框，
-     见它的 src/styles/tokens.css 的 --bg-frame、--project-color-5 和
-     src/workbench/Workbench.module.css 的 .framed（提交 272a1834）。它的圆心跟着标题栏的项目控件，
-     没有这个控件时在左上角；我们没有项目控件，用左上角。颜色是项目色 #3574f0 的 22% */
-  --oa-chrome: #26282c;
+  /* 外框和卡片的表面色照维护者在 openidea 里用的主题 One Dark Pro Flat（MIT，Binaryify 原作，
+     ffgenius 移植到 openidea 的插件 0.0.3）：外框 --bg-frame，卡片和图标栏 --bg-island，
+     输入框 --bg-field，弹出层 --bg-popup，悬停 --bg-hover，选中 --bg-selected-strong，边框 --border。
+     外框跟卡片取自同一套主题，两者才分得出亮暗 */
+  --oa-chrome: #21252b;
+  --oa-island: #282c34;
+  --oa-field: #21252b;
+  --oa-popover: #21252b;
+  --oa-hover: #323842;
+  --oa-selected: #323842;
+  --oa-border: #23252c;
+  /* 外框左上角那片项目色渐变照 openidea（Apache-2.0）的 src/workbench/Workbench.module.css 的 .framed
+     （提交 272a1834）。它的圆心跟着标题栏的项目控件，没有这个控件时在左上角；我们没有项目控件，
+     用左上角。颜色是它第 5 号项目色 --project-color-5 #3574f0 的 22% */
   --oa-chrome-wash: radial-gradient(600px 300px at 0 0, rgb(53 116 240 / 22%), transparent);
-  --oa-island: #1a1d1c;
-  --oa-field: #151817;
   --oa-font-ui:
     system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;

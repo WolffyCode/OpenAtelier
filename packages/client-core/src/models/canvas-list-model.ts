@@ -12,7 +12,8 @@ export interface CanvasSummary {
 /** 图标栏模型的状态：有哪些画布、顺序、当前是哪张。 */
 export interface CanvasListState {
   readonly canvases: readonly CanvasSummary[];
-  readonly activeCanvasId: CanvasId;
+  /** 一张画布都没有时是 `null`；有画布时一定是其中一张。 */
+  readonly activeCanvasId: CanvasId | null;
 }
 
 const canvasSummarySchema = z.object({
@@ -23,12 +24,16 @@ const canvasSummarySchema = z.object({
 
 const canvasListParamsSchema = z
   .object({
-    canvases: z.array(canvasSummarySchema).min(1),
-    activeCanvasId: canvasIdSchema,
+    canvases: z.array(canvasSummarySchema),
+    activeCanvasId: canvasIdSchema.nullable(),
   })
-  .refine((params) => params.canvases.some((canvas) => canvas.id === params.activeCanvasId), {
-    message: '当前画布要在画布列表里',
-  });
+  .refine(
+    (params) =>
+      params.activeCanvasId === null
+        ? params.canvases.length === 0
+        : params.canvases.some((canvas) => canvas.id === params.activeCanvasId),
+    { message: '有画布时当前画布要在画布列表里，一张都没有时当前画布是 null' },
+  );
 
 const canvasTarget = z.object({ canvasId: canvasIdSchema });
 const nothing = z.void();
@@ -53,14 +58,11 @@ function updateCanvas(
   return { ...state, canvases };
 }
 
-/** 删掉一张画布后该切到哪张：它后面那张，没有就前面那张。 */
-function neighborAfterDelete(state: CanvasListState, canvasId: CanvasId): CanvasId {
+/** 删掉一张画布后该切到哪张：它后面那张，没有就前面那张；一张不剩就是 `null`。 */
+function neighborAfterDelete(state: CanvasListState, canvasId: CanvasId): CanvasId | null {
   const index = state.canvases.findIndex((canvas) => canvas.id === canvasId);
   const neighbor = state.canvases[index + 1] ?? state.canvases[index - 1];
-  if (neighbor === undefined) {
-    throw new Error('至少要留一张画布');
-  }
-  return neighbor.id;
+  return neighbor?.id ?? null;
 }
 
 function deleteCanvas(state: CanvasListState, canvasId: CanvasId): CanvasListState {
@@ -116,7 +118,7 @@ export const canvasListModel = defineModel({
     deleteCanvas: {
       input: canvasTarget,
       output: nothing,
-      describe: '删除画布，连同上面的卡片；至少要留一张。删的是当前画布就切到相邻那张',
+      describe: '删除画布，连同上面的卡片；最后一张也能删。删的是当前画布就切到相邻那张',
       visibility: 'public',
       risk: 'destructive',
     },

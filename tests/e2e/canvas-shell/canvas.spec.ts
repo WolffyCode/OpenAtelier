@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -13,13 +13,13 @@ test.describe('画布：网格和滚动', () => {
     await workbench.placeCard(DEMO.counter, { col: 40, row: 2, w: 4, h: 3 });
     const expectGrid = async (): Promise<void> => {
       const area = await workbench.areaBox();
-      const colPx = (area.width - 8) / 32;
-      // 一张 16 行高的卡从画布区顶上铺到底下，四周各留 4 像素边加半个间距
+      const colPx = (area.width - CARD_GAP) / 32;
+      // 一张 16 行高的卡从画布区顶上铺到底下，四周各留半个间距的边加半个间距
       await workbench.expectBox(workbench.card(tall.cardId), {
-        x: area.x + 8,
-        y: area.y + 8,
-        width: 8 * colPx - 8,
-        height: area.height - 16,
+        x: area.x + CARD_GAP,
+        y: area.y + CARD_GAP,
+        width: 8 * colPx - CARD_GAP,
+        height: area.height - 2 * CARD_GAP,
       });
       // 最右边的卡右边是第 44 列，再多出一屏 32 列
       await expect
@@ -59,7 +59,7 @@ test.describe('画布：网格和滚动', () => {
     const blocks = minimap.locator('i');
     await expect(blocks).toHaveCount(2);
     const columns = Math.round(
-      ((await workbench.viewport.evaluate((element) => element.scrollWidth)) - 8) /
+      ((await workbench.viewport.evaluate((element) => element.scrollWidth)) - CARD_GAP) /
         (await workbench.cellSize()).colPx,
     );
     const track = await workbench.boxOf(minimap);

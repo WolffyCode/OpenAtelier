@@ -46,8 +46,10 @@ export interface Box {
   readonly height: number;
 }
 
-const GRID_PAD = 4;
-const CARD_GAP = 8;
+/** 卡片之间、卡片和画布区边上的间距（像素），跟 workbench 的 CARD_GAP 一样。 */
+export const CARD_GAP = 12;
+// 画布四周留半个间距
+const GRID_PAD = CARD_GAP / 2;
 const VISIBLE_COLS = 32;
 const GRID_ROWS = 16;
 const HALF_CELL = 0.5;

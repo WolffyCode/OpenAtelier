@@ -3,6 +3,7 @@ import {
   defineComponent,
   defineModel,
   z,
+  type CanvasId,
   type CardId,
   type Context,
   type TabId,
@@ -93,13 +94,13 @@ async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boole
     });
   const unregister = options.isRegistered === false ? undefined : await register();
   const canvasId = runtime.canvasList.getState().activeCanvasId;
+  if (canvasId === null) {
+    throw new Error('启动后应该有一张画布');
+  }
   return { root, runtime, spies, canvasId, register, unregister };
 }
 
-function canvasOf(
-  runtime: WorkbenchRuntime,
-  canvasId: ReturnType<WorkbenchRuntime['canvasList']['getState']>['activeCanvasId'],
-) {
+function canvasOf(runtime: WorkbenchRuntime, canvasId: CanvasId) {
   const canvas = runtime.canvas(canvasId);
   if (canvas === undefined) {
     throw new Error('画布还没打开');
@@ -283,6 +284,21 @@ describe('工作台运行时', () => {
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     expect(runtime.canvas(canvasId)).toBeUndefined();
+  });
+
+  test('删掉最后一张画布：它的模型都销毁，之后不打开任何画布；再新建一张就打开它', async () => {
+    const context = await setUp();
+    await createNote(context);
+    const { runtime, canvasId } = context;
+    await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
+    await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
+    expect(runtime.canvasList.getState()).toEqual({ canvases: [], activeCanvasId: null });
+    expect(runtime.canvas(canvasId)).toBeUndefined();
+    const { canvasId: newCanvasId } = await runtime.canvasList.dispatch('createCanvas', {
+      name: '画布 1',
+      icon: 'code',
+    });
+    await vi.waitFor(() => expect(runtime.canvas(newCanvasId)).toBeDefined());
   });
 
   test('模型建失败：页签显示出错、记日志；重试成功后能用', async () => {

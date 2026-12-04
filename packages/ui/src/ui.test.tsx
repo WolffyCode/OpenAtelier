@@ -65,7 +65,7 @@ describe('基础控件', () => {
     );
     const normal = page.getByRole('button', { name: LABELS.normal }).element();
     expect(normal.getAttribute('type')).toBe('button');
-    expect(getComputedStyle(normal).backgroundColor).toBe('rgb(26, 29, 28)');
+    expect(getComputedStyle(normal).backgroundColor).toBe('rgb(40, 44, 52)');
     const primary = page.getByRole('button', { name: '主要' }).element();
     expect(getComputedStyle(primary).backgroundColor).toBe('rgb(32, 116, 74)');
     const danger = page.getByRole('button', { name: '危险' }).element();

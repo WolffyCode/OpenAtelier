@@ -1,10 +1,13 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage, type CardStatus } from './workbench-page.ts';
+import {
+  CARD_GAP,
+  DEMO,
+  WITHOUT_SCROLLING,
+  WorkbenchPage,
+  type CardStatus,
+} from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
-
-// 放大的卡四周跟画布区边上留的空白，跟卡片之间的间距一样
-const CARD_GAP_PX = 8;
 
 /** 等一张卡在界面上和模型里都换成了 `status`。 */
 async function expectStatus(
@@ -369,10 +372,10 @@ test.describe('卡片状态：谁盖住谁', () => {
     await expect(workbench.viewport).toHaveAttribute('data-raised', 'true');
     const area = await workbench.areaBox();
     await workbench.expectBox(workbench.card(normal.cardId), {
-      x: area.x + CARD_GAP_PX,
-      y: area.y + CARD_GAP_PX,
-      width: area.width - CARD_GAP_PX * 2,
-      height: area.height - CARD_GAP_PX * 2,
+      x: area.x + CARD_GAP,
+      y: area.y + CARD_GAP,
+      width: area.width - CARD_GAP * 2,
+      height: area.height - CARD_GAP * 2,
     });
     for (const covered of [pinned.cardId, floating.cardId]) {
       const center = await workbench.centerOf(workbench.card(covered));

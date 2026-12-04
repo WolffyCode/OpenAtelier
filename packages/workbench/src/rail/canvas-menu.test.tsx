@@ -3,7 +3,7 @@ import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { testNote } from '../testing.tsx';
+import { activeCanvasIdOf, testNote } from '../testing.tsx';
 import {
   activeCanvasNameOf,
   addCanvas,
@@ -31,7 +31,7 @@ async function putNoteCards(
 
 /** 第一张画布上放几张卡，再加一张空的「设计」，然后切回第一张。 */
 async function firstCanvasWithCards(runtime: WorkbenchRuntime, count: number): Promise<CanvasId> {
-  const firstCanvasId = runtime.canvasList.getState().activeCanvasId;
+  const firstCanvasId = activeCanvasIdOf(runtime);
   await putNoteCards(runtime, firstCanvasId, count);
   await addCanvas(runtime, { name: '设计' });
   await runtime.canvasList.dispatch('activateCanvas', { canvasId: firstCanvasId });
@@ -71,13 +71,15 @@ describe('画布的右键菜单', () => {
     await expect.element(deleteItem).toBeEnabled();
   });
 
-  test('只剩一张画布时「删除画布」不可用，旁边写着「至少留一张画布」', async () => {
+  test('只剩一张画布时「删除画布」照样能点；删掉后图标栏只剩「+」和设置', async () => {
     const runtime = await renderRail();
     await openCanvasMenu('画布 1');
-    await expect.element(deleteItem).toBeDisabled();
-    await expect.element(deleteItem).toMatchTextContent(/至少留一张画布$/);
-    await userEvent.click(deleteItem, { force: true });
-    expect(canvasNamesOf(runtime)).toEqual(['画布 1']);
+    await expect.element(deleteItem).toBeEnabled();
+    await userEvent.click(deleteItem);
+    await expect.element(toast).toHaveTextContent('已删除画布「画布 1」');
+    expect(runtime.canvasList.getState()).toEqual({ canvases: [], activeCanvasId: null });
+    const buttons = page.getByRole('navigation').getByRole('button').elements();
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['新建画布']);
   });
 
   test('画布上有卡片时，「删除画布」旁边写着有几张卡', async () => {

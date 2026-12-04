@@ -12,7 +12,6 @@ import {
 import styles from './rail.module.css';
 
 const OUTSIDE_CLASS = 'outside';
-const RAIL_ENTRIES = ['home', 'files', 'git', 'terminal', 'browser', 'settings'];
 
 function railElement(): Element {
   return page.getByRole('navigation', { name: '画布列表' }).element();
@@ -36,31 +35,31 @@ describe('图标栏的样子', () => {
     expect(highlightLineOf(railButton('新建画布').element())).toBe('none');
   });
 
-  test('主页在画布上面，文件、git、终端、浏览器、设置在最底下，按这个顺序', async () => {
-    await renderRail();
-    const entries = [...railElement().querySelectorAll('[data-rail-entry]')];
-    expect(entries.map((entry) => entry.getAttribute('data-rail-entry'))).toEqual(RAIL_ENTRIES);
-    const [home, files] = entries;
-    const firstCanvas = railButton('画布 1').element();
-    const addButton = railButton('新建画布').element();
-    expect(home?.compareDocumentPosition(firstCanvas)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(files?.compareDocumentPosition(addButton)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
-  });
-
-  test.each(RAIL_ENTRIES)('「%s」入口不是按钮、读屏看不到它，点它没有任何反应', async (entryId) => {
+  test('设置图标不是按钮、读屏看不到它，点它没有任何反应', async () => {
     const runtime = await renderRail();
     const stateBefore = runtime.canvasList.getState();
-    const entry = railElement().querySelector(`[data-rail-entry="${entryId}"]`);
-    if (!(entry instanceof HTMLDivElement)) {
-      throw new Error(`没找到「${entryId}」入口`);
+    const settings = railElement().querySelector(`.${styles.settings ?? ''}`);
+    if (!(settings instanceof HTMLDivElement)) {
+      throw new Error('没找到设置图标');
     }
-    expect(entry.classList.contains(styles.inert ?? '')).toBe(true);
-    expect(entry.getAttribute('aria-hidden')).toBe('true');
-    expect(getComputedStyle(entry).pointerEvents).toBe('none');
-    await userEvent.click(entry, { force: true });
+    expect(settings.getAttribute('aria-hidden')).toBe('true');
+    expect(page.getByRole('button', { name: '设置' }).elements()).toHaveLength(0);
+    expect(getComputedStyle(settings).pointerEvents).toBe('none');
+    await userEvent.click(settings, { force: true });
     expect(runtime.canvasList.getState()).toBe(stateBefore);
     expect(page.getByRole('dialog').elements()).toHaveLength(0);
     expect(page.getByRole('menu').elements()).toHaveLength(0);
+  });
+
+  test('图标栏里只有画布、「+」和设置，没有别的图标', async () => {
+    await renderRail();
+    const icons = [...railElement().querySelectorAll('svg')];
+    const holders = icons.map((icon) => icon.parentElement);
+    expect(holders).toEqual([
+      railButton('画布 1').element(),
+      railButton('新建画布').element(),
+      railElement().querySelector(`.${styles.settings ?? ''}`),
+    ]);
   });
 
   test('外面给的 className 加在图标栏上，原来的样式还在', async () => {

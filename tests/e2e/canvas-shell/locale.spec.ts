@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 主题 token：页面底色 --oa-chrome，照 openidea 的外框（#26282c）
-const DARK_PAGE_BACKGROUND = 'rgb(38, 40, 44)';
-const RAIL_GAP_PX = 8;
+// 主题 token：页面底色 --oa-chrome，照 One Dark Pro Flat 的外框（#21252b）
+const DARK_PAGE_BACKGROUND = 'rgb(33, 37, 43)';
 
 test.describe('文案和外观', () => {
   test('中文环境：外壳和示例卡片的文案都用中文', async ({ page }) => {
@@ -28,10 +27,10 @@ test.describe('文案和外观', () => {
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
     await expect(page.locator('body')).toHaveCSS('background-color', DARK_PAGE_BACKGROUND);
     await expect(page.locator('[data-has-titlebar]')).toHaveAttribute('data-has-titlebar', 'false');
-    // 画布区从页面最顶上开始；图标栏是一张卡，顶上只隔着卡片之间那 8 像素，没有红绿灯那一条
+    // 画布区从页面最顶上开始；图标栏是一张卡，顶上只隔着一个卡片间距，没有红绿灯那一条
     expect((await workbench.areaBox()).y).toBe(0);
     const rail = await workbench.boxOf(page.getByRole('navigation', { name: '画布列表' }));
-    expect(rail.y).toBe(RAIL_GAP_PX);
+    expect(rail.y).toBe(CARD_GAP);
   });
 });
 
@@ -41,9 +40,7 @@ test.describe('英文环境', () => {
   test('浏览器语言不是中文时，外壳和示例卡片的文案用英文', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    expect((await workbench.canvasList()).canvases.map((canvas) => canvas.name)).toEqual([
-      'Canvas 1',
-    ]);
+    expect((await workbench.canvasList()).canvases.map((canvas) => canvas.name)).toEqual(['Home']);
     await expect(page.getByRole('region', { name: 'Canvas' })).toBeVisible();
     await expect(page.getByText('This canvas is empty. Right-click to add a card.')).toBeVisible();
 

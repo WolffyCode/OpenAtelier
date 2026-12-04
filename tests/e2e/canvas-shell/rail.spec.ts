@@ -1,19 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WorkbenchPage } from './workbench-page.ts';
+import { CARD_GAP, DEMO, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 卡片之间、卡片和画布区边上都隔 8 像素；图标栏也是一张卡，跟窗口边、跟第一列卡片之间同样隔这么多
-const CARD_GAP_PX = 8;
+// 图标栏也是一张卡：跟窗口边、跟第一列卡片之间都隔一个卡片间距
 
 test.describe('图标栏和多张画布', () => {
-  test('首次打开：只有一张空的「画布 1」，它是当前画布；设置图标点了没有任何反应', async ({
+  test('首次打开：只有一张空的「主页」，它是当前画布；设置图标点了没有任何反应', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const list = await workbench.canvasList();
-    expect(list.canvases.map((canvas) => canvas.name)).toEqual(['画布 1']);
+    expect(list.canvases).toEqual([expect.objectContaining({ name: '主页', icon: 'house' })]);
     expect(list.activeCanvasId).toBe(list.canvases[0]?.id);
     expect((await workbench.canvas()).cards).toEqual([]);
     await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
@@ -25,6 +24,26 @@ test.describe('图标栏和多张画布', () => {
     await settings.click({ force: true });
     expect(await page.content()).toBe(before);
     expect(await workbench.canvasList()).toEqual(list);
+  });
+
+  test('「主页」也能删：删掉最后一张，图标栏只剩「+」和设置，画布区写着「还没有画布」；点「新建画布」建「画布 1」', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rail = page.getByRole('navigation', { name: '画布列表' });
+    await rail.getByRole('button', { name: '主页', exact: true }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /^删除画布/ }).click();
+    await expect.poll(() => workbench.canvasList()).toEqual({ canvases: [], activeCanvasId: null });
+    await expect(rail.getByRole('button')).toHaveCount(1);
+    await expect(rail.getByRole('button', { name: '新建画布', exact: true })).toBeVisible();
+    const area = page.getByRole('region', { name: '画布' });
+    await expect(area).toContainText('还没有画布');
+    await area.getByRole('button', { name: '新建画布', exact: true }).click();
+    await expect
+      .poll(async () => (await workbench.canvasList()).canvases.map((canvas) => canvas.name))
+      .toEqual(['画布 1']);
+    await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
   });
 
   test('两张画布各摆卡片、各滚到不同位置，来回切换后互不影响', async ({ page }) => {
@@ -56,10 +75,10 @@ test.describe('图标栏是一张卡的样子', () => {
     const railBox = await workbench.boxOf(rail);
     const cardBox = await workbench.boxOf(workbench.card(card.cardId));
     const windowHeight = await page.evaluate(() => window.innerHeight);
-    expect(railBox.x).toBe(CARD_GAP_PX);
-    expect(railBox.y).toBe(CARD_GAP_PX);
-    expect(windowHeight - (railBox.y + railBox.height)).toBe(CARD_GAP_PX);
-    expect(cardBox.x - (railBox.x + railBox.width)).toBeCloseTo(CARD_GAP_PX, 0);
+    expect(railBox.x).toBe(CARD_GAP);
+    expect(railBox.y).toBe(CARD_GAP);
+    expect(windowHeight - (railBox.y + railBox.height)).toBe(CARD_GAP);
+    expect(cardBox.x - (railBox.x + railBox.width)).toBeCloseTo(CARD_GAP, 0);
     // 卡片的外观画在它的内层上
     const cardInner = workbench.card(card.cardId).locator(':scope > div').first();
     for (const property of ['border-radius', 'background-color', 'border-top-width']) {
@@ -101,7 +120,7 @@ test.describe('图标栏是一张卡的样子', () => {
     await expect(editor).toHaveCount(0);
     await expect
       .poll(async () => (await workbench.canvasList()).canvases.map((canvas) => canvas.name))
-      .toEqual(['画布 1', '第二张']);
+      .toEqual(['主页', '第二张']);
     const list = await workbench.canvasList();
     expect(list.activeCanvasId).toBe(list.canvases[1]?.id);
   });

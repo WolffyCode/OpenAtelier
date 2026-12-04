@@ -222,6 +222,9 @@ export class WorkbenchRuntime {
       }
     }
     this.entries.forEach((entry) => this.updateActivation(entry));
+    if (activeCanvasId === null) {
+      return;
+    }
     this.openCanvas(activeCanvasId).catch((error: unknown) =>
       this.logError(`画布 ${activeCanvasId} 打不开`, error),
     );
