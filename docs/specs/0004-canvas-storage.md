@@ -22,8 +22,9 @@
 
 ### 存下来、读回来
 
-- [ ] 刷新和重启后：图标栏（画布的顺序、名字、图标、当前是哪张）、每张画布的卡片布局和滚动位置、每个页签的内容（便签的文字、计数器的数字）、跳转规则和已固定的目标都恢复。
-- [ ] 首次打开（没有任何存储）：只有一张空的「画布 1」。
+- [ ] 刷新和重启后：图标栏（画布的顺序、名字、图标、当前是哪张）、每张画布的卡片布局（含普通、固定、悬浮三种状态，需求 0005）和滚动位置、每个页签（含空白页签，需求 0007）、每个页签的内容（便签的文字、计数器的数字）、跳转规则和已固定的目标都恢复。
+- [ ] 一张画布都没有（画布删光了，需求 0009）也存得下、读得回：重开还是一张都没有，画布区显示「还没有画布」。
+- [ ] 首次打开（没有任何存储）：只有一张空的「主页」，用主页图标，是一张普通画布（需求 0009）。
 - [ ] 正常关闭、退出不丢改动；页面意外结束（在内容改动后约 300 毫秒内直接结束页面），重开后最多丢最后约 300 毫秒的内容改动和最后一帧的布局改动。
 - [ ] 删除画布时，它的布局和所有页签内容一起删掉，在同一个事务里。关闭页签和卡片时，布局和页签内容在同一个事务里改。
 
@@ -75,6 +76,12 @@
 
 开工时先验这一步真正依赖的三项，写成正式实现的第一批测试，结果记在本节：
 
+> **结果（2026-12-04）：** 第三项（模型的持久化状态迁移）已经验过，写成了正式实现的测试：
+> `packages/sdk/src/sdk.test.ts`「模型的持久化声明」、`packages/client-core/src/storage/tab-state.test.ts`
+> 「页签存下来的内容：校验和迁移」（旧版本按 `migrate` 升上来；迁移出错只影响这一个页签）、
+> `packages/client-core/src/models/model-instance.test.ts`「模型实例的持久化和只读」。`defineModel` 的接口没有要改的地方。
+> 前两项（WebKit 的 Web Locks 和 IndexedDB、Electron 自定义 scheme 下的 IndexedDB）的测试见验收记录那一行。
+
 | 验证什么                              | 通过标准                                                                                                                   | 不通过怎么办                                        |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | WebKit 里的 Web Locks 和 IndexedDB    | 在 `http://127.0.0.1` 上，Playwright 的 WebKit 里 `isSecureContext` 为真、`navigator.locks` 能抢锁和接管、IndexedDB 能读写 | 编辑锁退回用 IndexedDB 里的租约实现，在本文里改设计 |
@@ -119,9 +126,10 @@ defineModel({
 ```ts
 // meta：只有一条，key 是 'main'
 interface MetaRecord {
-  activeCanvasId: CanvasId;
+  activeCanvasId: CanvasId | null; // 一张画布都没有时是 null（需求 0009）
   canvasOrder: CanvasId[]; // 图标栏的顺序
   editorEpoch: number; // 写入权编号，见「多个标签页」
+  isPersistenceGranted?: boolean; // 申请长期保存的结果；还没申请过时没有这一项
 }
 
 // canvases：每张画布一条，keyPath 是 id
@@ -132,15 +140,22 @@ interface CanvasRecord {
   scrollCol: number;
   cards: CardRecord[];
 }
+// 卡片和页签的结构就是画布模型状态里的那一份（client-core 的 CardState、TabState），
+// 存储直接用画布模型自己的 schema 校验，不另写一份；0003 往页签上加的字段自动跟着存下来
 interface CardRecord {
   id: CardId;
-  rect: { col: number; row: number; w: number; h: number }; // 固定的卡按固定区算，其余按画布算
-  pinned: boolean;
+  // 三种状态（需求 0005）：普通和固定按网格算（固定的按固定区），悬浮按画布区里的比例算
+  status: 'normal' | 'pinned' | 'floating';
+  rect?: { col: number; row: number; w: number; h: number };
+  box?: { left: number; top: number; width: number; height: number };
   tabs: TabRecord[]; // 至少一个
   activeTabId: TabId;
 }
-interface TabRecord {
+// 空白页签（需求 0007）：还没选卡片类型，没有模型也没有内容状态，恢复后还是空白页签
+type TabRecord = { id: TabId; kind: 'blank' } | ContentTabRecord;
+interface ContentTabRecord {
   id: TabId;
+  kind: 'content';
   component: string; // 组件 id
   params: JsonValue; // 规范化后的参数
   jump?: Record<string, JumpRule>; // 场景 → 规则，只存跟出厂默认不一样的（0003）
@@ -223,6 +238,22 @@ interface QuarantineRecord {
 - **存在 host 上**：布局是每个客户端自己的，浏览器页面和 Mac 客户端想各摆各的。
 - **用 `localStorage`**：同步阻塞、容量小、没有事务。
 - **多个标签页后写的覆盖先写的**：互相冲掉对方的改动，用户察觉不到。
+
+## 实现时按推荐定的
+
+需求没写明、实现时按推荐定下来的地方，连同为什么：
+
+- **`meta` 多一个 `isPersistenceGranted`**：首次启动申请长期保存的结果要记下来（需求里写了「把结果记下来」），记在 `meta` 里最省事，不另开一张表；设置页以后读它显示。
+- **一张画布都没有时 `activeCanvasId` 是 `null`**：跟 0009 的图标栏模型对齐，不留占位画布。
+- **坏数据的「原数据另外留一份」就是隔离表**：这一步没有查看和恢复界面，隔离表只进不出。
+- **整条读不出来的画布，名字和图标能认出来就用原来的**，认不出来才用「读不出来的画布」加一个警告图标：这样图标栏上还认得出是哪张。
+- **重试的等待是 250、1000、4000 毫秒，连续失败 3 次才提示用户**；连接丢失和空间不够第一次就提示（重试也没用，或者要用户腾空间）。
+- **只读的判断落在模型实例上**：`risk` 不是 `read` 的命令一律拒掉（抛 `ReadOnlyError`），不靠各个视图自觉。视图另外拿到 `isReadOnly` 把输入框禁掉。
+- **图标栏整个换掉用一条内部命令 `loadCanvases`**：别的页面改了图标栏、或者这个页面接管了编辑时，要按存储里的内容整个换掉；做成命令是为了跟别的改动走同一条路（模型驱动），可见性是 `internal`。
+- **关窗口、退出前的冲刷握手不走 preload 和 IPC**：主进程用 `executeJavaScript` 调页面 `globalThis` 上的一个约定好的函数（名字和超时在 `apps/web/src/desktop-bridge.ts`）。页面是同一份浏览器代码，这样 Mac 客户端不用为它单独加一套通道。
+- **测试时 Mac 客户端的数据目录是 `$OPENATELIER_HOME/desktop`**：跟「测试不碰真实用户数据」的规矩一致，一个环境变量就能把整套数据挪到临时目录。
+- **冷启动计时的起点是页面上的 `performance.mark('openatelier:storage-read-start')`**：在读存储之前打标，性能用例从它量到最后一张卡画出来，不用猜页面哪一刻开始算。
+- **关掉了一条 lint 规则**：`unicorn/require-post-message-target-origin` 只为 `window.postMessage` 要 `targetOrigin`，但它分不出 `BroadcastChannel` 的 `postMessage`（没有这个参数）。仓库里不用 `window.postMessage`，页面之间广播存储改动用的是 `BroadcastChannel`，所以按[硬规则 8](../../CLAUDE.md)在这里说明并改规则本身，不加豁免注释。
 
 ## 验收记录
 

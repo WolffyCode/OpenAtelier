@@ -117,6 +117,20 @@ plugins/<名字>/
 
 画布外壳里没有任何跟具体卡片有关的代码：卡片都由插件经 `ctx.components`、`ctx.cardTypes` 登记进来。
 
+## 画布的本地存储
+
+需求和设计在 [specs/0004-canvas-storage.md](specs/0004-canvas-storage.md)，这里只说代码在哪。布局存在客户端本地，不存 host：Mac 客户端一份，每个浏览器页面来源一份。
+
+| 包             | 放什么                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sdk`          | `defineModel` 的 `persisted`、`persistedVersion`、`migrate`，以及 `create` 返回的 `snapshot`                                                                                                                                                                                                                                                                                                        |
+| `client-core`  | `src/storage/`：记录的结构和一批改动（`records.ts`）、坏数据的修复（`repair.ts`、`repair-canvas.ts`）、页签内容的校验和迁移（`tab-state.ts`）、存储结构的版本和迁移（`schema.ts`）、抢编辑权和启动清扫（`editor-claim.ts`）、写入队列（`write-queue.ts`）、盯着模型记改动（`change-tracker.ts`）、整条存储会话（`persistence.ts`）；平台接口（`platform.ts`）和它们的内存版（`memory-platform.ts`） |
+| `apps/web`     | `src/storage/`：四个平台接口的浏览器实现（IndexedDB、Web Locks、动画帧和计时器、页面事件）；`desktop-bridge.ts` 是跟 Mac 客户端主进程之间关窗前冲刷的约定                                                                                                                                                                                                                                           |
+| `apps/desktop` | 从 `openatelier://` 加载页面、开发版和测试用的数据目录、关窗口和退出前的冲刷握手                                                                                                                                                                                                                                                                                                                    |
+| `workbench`    | `src/persistence/`：只读和写失败的提示条、「在这里编辑」；页签上的小提示和「打不开」的占位在卡片那边                                                                                                                                                                                                                                                                                                |
+
+存储、编辑锁、调度、页面生命周期是每个有界面的入口都必须提供的平台能力（`StoragePlatform`），不走 `platform.has()` 判断；`client-core` 只用这四个接口，不碰 DOM。
+
 ## vendor 里的 cordis
 
 cordis 的源码里有只当类型用、却没标 `type` 的导入，也有不能直接擦除的语法，不能原样交给严格的类型检查，也不能直接在 Node 里跑。所以 `pnpm install` 时先把它编译到各包的 `lib/`（JS 和类型声明），其他包用的是编译结果，跟用 npm 上发布的 cordis 一样。版本、上游提交号和本地修改见 [vendor/README.md](../vendor/README.md)。
