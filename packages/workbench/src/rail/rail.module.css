@@ -109,3 +109,15 @@
   white-space: nowrap;
   pointer-events: none;
 }
+/* 不在前台的画布上按规则打开了东西：右上角一个提示点，切过去就消失（需求 0003） */
+.hintDot {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-accent-bright);
+  box-shadow: 0 0 0 2px var(--oa-chrome);
+  pointer-events: none;
+}

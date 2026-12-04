@@ -17,6 +17,7 @@ import { rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
+import { LinkButton } from '../links/link-button.tsx';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
@@ -115,6 +116,7 @@ function CardHeaderButtons(props: {
   const actions = useCardActions();
   return (
     <>
+      <LinkButton card={card} />
       <IconButton icon={ICON_PLUS} label={text.newTab} onClick={() => actions.addBlankTab(card)} />
       <CardStatusButtons card={card} actions={actions} />
       <IconButton

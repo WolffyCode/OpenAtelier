@@ -6,6 +6,7 @@ import { boxOfCard, screenRectOfCard } from '../canvas/card-layers.ts';
 import { cardElementIn } from '../drag/card-element.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useReportFailure } from '../command-feedback.ts';
+import { linkedCloseRequest } from '../links/close-confirmation.ts';
 import { messages } from '../messages.ts';
 import { useUi, type ConfirmRequest } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
@@ -36,17 +37,22 @@ interface ActionDependencies {
   readonly reportFailure: (error: unknown) => void;
 }
 
+function dirtyTitlesOf(dependencies: ActionDependencies, tabs: readonly TabState[]): string[] {
+  const { runtime, display } = dependencies;
+  return tabs
+    .map((tab) => readTabDisplay(runtime, tab, currentTabState(runtime, tab)))
+    .filter((tabDisplay) => tabDisplay.isDirty)
+    .map((tabDisplay) => display(tabDisplay.title));
+}
+
 // 关有未保存改动的页签前先确认：关掉就没了，这是会丢数据的操作
 function closeAfterConfirming(
   dependencies: ActionDependencies,
   tabs: readonly TabState[],
   close: () => void,
 ): void {
-  const { runtime, text, display } = dependencies;
-  const dirtyTitles = tabs
-    .map((tab) => readTabDisplay(runtime, tab, currentTabState(runtime, tab)))
-    .filter((tabDisplay) => tabDisplay.isDirty)
-    .map((tabDisplay) => display(tabDisplay.title));
+  const { text } = dependencies;
+  const dirtyTitles = dirtyTitlesOf(dependencies, tabs);
   if (dirtyTitles.length === 0) {
     close();
     return;
@@ -60,6 +66,28 @@ function closeAfterConfirming(
   });
 }
 
+// 卡要整个没了（点卡的关闭，或者关它最后一个页签）：跟别的卡有联动就先说清楚关联着谁、被谁关联（需求 0003），
+// 未保存的页签在同一个框里一起说；没有联动就只管未保存的
+function closeCardAfterConfirming(
+  dependencies: ActionDependencies,
+  card: CardState,
+  close: () => void,
+): void {
+  const linked = linkedCloseRequest({
+    runtime: dependencies.runtime,
+    state: dependencies.environment.canvas.getState(),
+    card,
+    text: dependencies.text,
+    display: dependencies.display,
+    dirtyTitles: dirtyTitlesOf(dependencies, card.tabs),
+  });
+  if (linked === undefined) {
+    closeAfterConfirming(dependencies, card.tabs, close);
+    return;
+  }
+  dependencies.askToConfirm({ ...linked, onConfirm: close });
+}
+
 function createCardActions(dependencies: ActionDependencies): CardActions {
   const { environment, runtime } = dependencies;
   const { canvas, canvasId } = environment;
@@ -70,12 +98,20 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
   const viewCol = (): number => environment.currentViewCol();
   return {
     run,
-    closeTab: (tab) =>
-      closeAfterConfirming(dependencies, [tab], () =>
-        run(canvas.dispatch('closeTab', { tabId: tab.id, viewCol: viewCol() })),
-      ),
+    closeTab: (tab) => {
+      const close = (): void =>
+        run(canvas.dispatch('closeTab', { tabId: tab.id, viewCol: viewCol() }));
+      const card = canvas
+        .getState()
+        .cards.find((each) => each.tabs.some(({ id }) => id === tab.id));
+      if (card?.tabs.length === 1) {
+        closeCardAfterConfirming(dependencies, card, close);
+        return;
+      }
+      closeAfterConfirming(dependencies, [tab], close);
+    },
     closeCard: (card) =>
-      closeAfterConfirming(dependencies, card.tabs, () =>
+      closeCardAfterConfirming(dependencies, card, () =>
         run(canvas.dispatch('closeCard', { cardId: card.id, viewCol: viewCol() })),
       ),
     activateTab: (tab) => run(canvas.dispatch('activateTab', { tabId: tab.id })),

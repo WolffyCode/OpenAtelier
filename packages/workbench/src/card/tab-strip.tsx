@@ -9,6 +9,7 @@ import { useWorkbench } from '../workbench-context.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
 import { readTabDisplay } from './tab-display.ts';
+import { useTabMenu } from './tab-menu.ts';
 
 const TAB_ROLE = 'tab';
 const TABLIST_ROLE = 'tablist';
@@ -44,6 +45,7 @@ function TabButton(props: {
   const state = useTabState(tab);
   const tabDisplay = readTabDisplay(runtime, tab, state);
   const isLifted = useDrag((dragState) => dragState.liftedTabId === tab.id);
+  const openTabMenu = useTabMenu(tab, actions);
   const title = display(tabDisplay.title);
   return (
     <div
@@ -56,6 +58,7 @@ function TabButton(props: {
       title={title}
       onClick={() => actions.activateTab(tab)}
       onPointerDown={(event) => props.onTabPointerDown(event, tab)}
+      onContextMenu={openTabMenu}
     >
       <span className={styles.tabIcon}>
         <Icon name={tabDisplay.icon} size={TAB_ICON_SIZE} />
@@ -79,14 +82,20 @@ function TabButton(props: {
 }
 
 // 卡里只有一个页签时不画页签条，只显示图标和标题：拖它就是拖整张卡
-function SoleTabTitle(props: { readonly tab: TabState }): ReactNode {
+function SoleTabTitle(props: { readonly tab: TabState; readonly actions: CardActions }): ReactNode {
   const { runtime } = useWorkbench();
   const display = useDisplayText();
   const state = useTabState(props.tab);
+  const openTabMenu = useTabMenu(props.tab, props.actions);
   const tabDisplay = readTabDisplay(runtime, props.tab, state);
   const title = display(tabDisplay.title);
   return (
-    <span className={styles.soleTitle} title={title}>
+    <span
+      className={styles.soleTitle}
+      title={title}
+      data-sole-tab-id={props.tab.id}
+      onContextMenu={openTabMenu}
+    >
       <span className={styles.tabIcon}>
         <Icon name={tabDisplay.icon} size={TAB_ICON_SIZE} />
         {tabDisplay.isDirty ? <span className={styles.dirtyDot} /> : null}
@@ -110,7 +119,7 @@ export function TabStrip(props: {
   if (card.tabs.length === 1 && soleTab !== undefined) {
     return (
       <div className={styles.tabs} data-tab-strip={card.id}>
-        <SoleTabTitle tab={soleTab} />
+        <SoleTabTitle tab={soleTab} actions={props.actions} />
       </div>
     );
   }
