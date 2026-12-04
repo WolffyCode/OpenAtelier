@@ -113,7 +113,8 @@ export function useWheelToHorizontal(
     }
     const handleWheel = (event: WheelEvent): void => {
       const isMostlyVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-      if (!isMostlyVertical) {
+      // 卡里的东西（比如页签条）已经把这一下滚轮用掉了
+      if (!isMostlyVertical || event.defaultPrevented) {
         return;
       }
       if (!event.shiftKey && canScrollVertically(event.target, viewport, event.deltaY)) {

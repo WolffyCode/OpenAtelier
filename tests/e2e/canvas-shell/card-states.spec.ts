@@ -329,7 +329,8 @@ test.describe('卡片状态：谁盖住谁', () => {
     const floating = await workbench.placeCard(DEMO.counter, { col: 24, row: 8, w: 6, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
-    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
+    // 6 列宽的卡标题栏放不下「悬浮」，收在「⋯」里
+    await (await workbench.foldedCardButton(floating.cardId, '悬浮')).click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     const floatBox = await workbench.floatBoxOf(floating.cardId);
 

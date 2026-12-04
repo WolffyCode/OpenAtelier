@@ -1,0 +1,242 @@
+import {
+  defineCardType,
+  defineComponent,
+  defineModel,
+  z,
+  type CanvasId,
+  type Context,
+  type JsonValue,
+  type OpenResult,
+  type TabId,
+} from '@openatelier/sdk';
+import { Context as RootContext } from 'cordis';
+import { describe, expect, test, vi } from 'vitest';
+import type { ModelInstance } from '../models/model-instance.ts';
+import type { OpenEvent } from './open-router.ts';
+import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
+
+const TEXT = 'openatelier.test/text';
+const WEB = 'openatelier.test/web';
+const AGENT = 'openatelier.test/agent';
+const VIEW = { web: { platform: 'web' } } as const;
+const ICON = () => 'link';
+const CLEAN = () => false;
+// 命令的输出就是 ctx.open 交回的结果，原样当作它读
+const openResult = z.custom<OpenResult>();
+
+/** 链接：命令 open 经 ctx.open 打开一种场景的一个东西，把结果原样交回来。 */
+const linksModel = defineModel({
+  type: 'openatelier.test/links',
+  params: z.object({}),
+  commands: {
+    open: {
+      input: z.object({ kind: z.string(), target: z.json() }),
+      output: z.unknown(),
+      describe: '打开一个东西',
+      visibility: 'internal',
+      risk: 'safe',
+    },
+  },
+  create(ctx: Context, _params: Record<string, never>) {
+    return {
+      state: {},
+      commands: { open: (input) => ctx.open.request(input) },
+    };
+  },
+});
+
+const links = defineComponent({
+  model: linksModel,
+  views: VIEW,
+  tab: { title: () => '链接', icon: ICON, isDirty: CLEAN },
+  opens: {
+    [TEXT]: { target: 'bound', group: 'companion' },
+    [WEB]: { target: 'bound', group: 'companion' },
+    [AGENT]: { target: 'new' },
+  },
+});
+
+function viewerComponent(reveals: unknown[]) {
+  const model = defineModel({
+    type: 'openatelier.test/viewer',
+    params: z.object({ title: z.string() }),
+    commands: {
+      reveal: {
+        input: z.object({ target: z.unknown(), hints: z.unknown() }),
+        output: z.void(),
+        describe: '打开到它时调',
+        visibility: 'internal',
+        risk: 'read',
+      },
+    },
+    identity: (state: { title: string }) => ({ title: state.title }),
+    create(_ctx: Context, params: { title: string }) {
+      return {
+        state: { title: params.title },
+        commands: { reveal: (input) => void reveals.push(input) },
+      };
+    },
+  });
+  return defineComponent({
+    model,
+    views: VIEW,
+    tab: { title: (state) => state.title, icon: ICON, isDirty: CLEAN },
+    accepts: [TEXT, WEB],
+  });
+}
+
+const viewerCard = defineCardType({
+  id: 'openatelier.test/viewer',
+  title: '查看',
+  icon: 'file-text',
+  color: 'blue',
+  defaultSize: { w: 6, h: 5 },
+  component: 'openatelier.test/viewer',
+});
+
+async function setUp() {
+  const root = new RootContext();
+  const errors: string[] = [];
+  root.logger.exporter({
+    export: (message) => {
+      if (message.type === 'error') {
+        errors.push(String(message.args[0]));
+      }
+    },
+  });
+  const runtime = await startWorkbench({ root, firstCanvas: { name: '画布 1', icon: 'house' } });
+  const reveals: unknown[] = [];
+  await new Promise<void>((resolve) => {
+    root.plugin({
+      name: 'openatelier.test',
+      inject: ['components', 'cardTypes'],
+      apply(ctx: Context) {
+        ctx.components.register(links);
+        ctx.components.register(viewerComponent(reveals));
+        ctx.cardTypes.register(viewerCard);
+        resolve();
+      },
+    });
+  });
+  const events: OpenEvent[] = [];
+  runtime.subscribeOpens((event) => events.push(event));
+  return { root, runtime, reveals, events, errors };
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+function activeCanvasIdOf(runtime: WorkbenchRuntime): CanvasId {
+  return runtime.canvasList.getState().activeCanvasId ?? fail('没有当前画布');
+}
+
+function requireCanvas(runtime: WorkbenchRuntime, canvasId: CanvasId) {
+  return runtime.canvas(canvasId) ?? fail('画布还没打开');
+}
+
+async function readyModel(runtime: WorkbenchRuntime, tabId: TabId): Promise<ModelInstance> {
+  await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
+  const content = runtime.tabContent(tabId);
+  return content?.status === 'ready' ? content.model : fail(`页签 ${tabId} 没建好`);
+}
+
+async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
+  const created = await requireCanvas(runtime, canvasId).dispatch('createCard', {
+    tab: { kind: 'content', component: links.id, params: {} },
+    size: { w: 6, h: 6 },
+    at: { col: 0, row: 0 },
+    viewCol: 0,
+  });
+  const model = await readyModel(runtime, created.tabId);
+  const send = async (kind: string, target: JsonValue) =>
+    openResult.parse(await model.dispatch('open', { kind, target }));
+  const open = (kind: string, title: string) => send(kind, { title });
+  return { ...created, open, send };
+}
+
+describe('打开服务 ctx.open', () => {
+  test('来源由框架认出：第一次新开一张卡固定住，新页签的参数就是规范化后的 target，再交代 reveal', async () => {
+    const { runtime, reveals, events } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    const result = await source.open(TEXT, 'a.md');
+    expect(result.status).toBe('opened');
+    if (result.status === 'rejected') {
+      throw new Error('应该打开了');
+    }
+    const state = requireCanvas(runtime, canvasId).getState();
+    const opened = state.cards.find((card) => card.id === result.cardId);
+    expect(opened?.tabs).toMatchObject([
+      { component: 'openatelier.test/viewer', params: { title: 'a.md' } },
+    ]);
+    expect(opened?.status === 'normal' && opened.rect).toMatchObject({ w: 6, h: 5 });
+    const sourceTab = state.cards.find((card) => card.id === source.cardId)?.tabs[0];
+    expect(sourceTab?.kind === 'content' && sourceTab.bound).toEqual({ companion: result.cardId });
+    await vi.waitFor(() => expect(reveals).toEqual([{ target: { title: 'a.md' }, hints: null }]));
+    expect(events).toMatchObject([
+      { canvasId, sourceTabId: source.tabId, kind: TEXT, status: 'opened', isNewCard: true },
+    ]);
+  });
+
+  test('同一个东西已经开着：按模型的 identity 认出来，切过去', async () => {
+    const { runtime } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    const first = await source.open(TEXT, 'a.md');
+    await source.open(WEB, 'b.html');
+    const again = await source.open(WEB, 'a.md');
+    expect(again).toEqual({ ...first, status: 'focused' });
+  });
+
+  test('没声明过的场景：拒掉并记错误；没有组件能接的：拒掉；都通知界面', async () => {
+    const { runtime, events, errors } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    expect(await source.open('openatelier.test/other', 'x')).toEqual({
+      status: 'rejected',
+      reason: 'undeclared-kind',
+    });
+    expect(errors.some((message) => message.includes('打开请求被拒了'))).toBe(true);
+    expect(await source.open(AGENT, 'x')).toEqual({ status: 'rejected', reason: 'no-acceptor' });
+    expect(events.map((event) => event.status === 'rejected' && event.reason)).toEqual([
+      'undeclared-kind',
+      'no-acceptor',
+    ]);
+    expect(requireCanvas(runtime, canvasId).getState().cards).toHaveLength(1);
+  });
+
+  test('target 不合接收组件的参数 schema、不在页签模型里调：Promise 失败', async () => {
+    const { root, runtime } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    await expect(source.send(TEXT, { name: 1 })).rejects.toThrow('expected string');
+    const outside = await new Promise<Context>((resolve) => {
+      root.plugin({
+        name: 'openatelier.outside',
+        inject: ['open'],
+        apply: (ctx: Context) => resolve(ctx),
+      });
+    });
+    await expect(outside.open.request({ kind: TEXT, target: { title: 'a' } })).rejects.toThrow(
+      '认不出打开请求是哪个页签发起的',
+    );
+  });
+
+  test('新开的卡放在界面报告的那一屏；后台画布发起的落在它自己那张画布上', async () => {
+    const { runtime, events } = await setUp();
+    const firstCanvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, firstCanvasId);
+    runtime.setViewColumn(firstCanvasId, 40);
+    const opened = await source.open(TEXT, 'far.md');
+    const card = requireCanvas(runtime, firstCanvasId)
+      .getState()
+      .cards.find((each) => opened.status !== 'rejected' && each.id === opened.cardId);
+    expect(card?.status === 'normal' && card.rect.col).toBeGreaterThanOrEqual(40);
+
+    await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
+    expect(activeCanvasIdOf(runtime)).not.toBe(firstCanvasId);
+    await source.open(WEB, 'bg.html');
+    expect(events.at(-1)).toMatchObject({ canvasId: firstCanvasId, status: 'opened' });
+  });
+});

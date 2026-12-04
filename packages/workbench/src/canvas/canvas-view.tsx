@@ -13,6 +13,10 @@ import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactN
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
 import { isInsideCard } from '../drag/card-element.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
+import { LinkLayer } from '../links/link-layer.tsx';
+import { LinkPanelHost } from '../links/link-panel.tsx';
+import { LinkStoreContext } from '../links/link-store.ts';
+import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import {
@@ -235,6 +239,8 @@ function CanvasArea(props: {
       <ScrollLayer layout={layout} onScroll={props.onScroll} />
       <PinnedLayer layout={layout} />
       <FloatingLayer layout={layout} />
+      <LinkLayer state={layout.state} />
+      <LinkPanelHost state={layout.state} />
       {layout.state.cards.length === 0 ? (
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
@@ -247,6 +253,22 @@ function CanvasArea(props: {
       <DragGhost />
     </div>
   );
+}
+
+// 告诉运行时这张画布的视口：看到的第一列（按规则新开的卡先找这一屏）、露在视口里的卡（暂停、恢复页签的模型）
+function useViewportReport(
+  canvasId: CanvasId,
+  viewport: { readonly cards: readonly CardState[]; readonly viewCol: number },
+): void {
+  const { runtime } = useWorkbench();
+  const { cards, viewCol } = viewport;
+  useEffect(() => {
+    runtime.setViewColumn(canvasId, viewCol);
+    runtime.setVisibleCards(
+      canvasId,
+      visibleScrollCardIds(cards, { firstCol: viewCol, colCount: VISIBLE_COLS }),
+    );
+  }, [runtime, canvasId, cards, viewCol]);
 }
 
 /** 一张画布：16 行的网格向右无限延伸；卡片分普通、固定、悬浮三层，位置和页签都来自画布模型。 */
@@ -281,12 +303,7 @@ export function CanvasView(props: {
   useEscapeToRestore(canvas, isMaximized, reportError);
   const layout = layoutOf(state, { metrics, viewCol, areaSize });
   useScrollAlignedWhileMaximized(viewportRef, { isMaximized, viewCol, metrics });
-  useEffect(() => {
-    runtime.setVisibleCards(
-      canvasId,
-      visibleScrollCardIds(state.cards, { firstCol: viewCol, colCount: VISIBLE_COLS }),
-    );
-  }, [runtime, canvasId, state.cards, viewCol]);
+  useViewportReport(canvasId, { cards: state.cards, viewCol });
   const layerTransitions = useMemo(() => new LayerTransitions(), []);
   const environment = useMemo(
     () => ({
@@ -302,10 +319,13 @@ export function CanvasView(props: {
     [canvasId, canvas, metrics, areaSize, currentViewCol, layerTransitions],
   );
   const dragStore = useMemo(() => createDragStore(), []);
+  const linkStore = useCanvasLinks({ runtime, canvasId, environment });
   return (
     <CanvasEnvironmentContext value={environment}>
       <DragStoreContext value={dragStore}>
-        <CanvasArea className={props.className} layout={layout} onScroll={handleScroll} />
+        <LinkStoreContext value={linkStore}>
+          <CanvasArea className={props.className} layout={layout} onScroll={handleScroll} />
+        </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>
   );

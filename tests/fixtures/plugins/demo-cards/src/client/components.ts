@@ -3,10 +3,14 @@ import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { counterModel } from './models/counter.ts';
 import { brokenModel, faultyModel } from './models/faulty.ts';
+import { KINDS, linksModel } from './models/links.ts';
 import { noteModel } from './models/note.ts';
+import { textPageModel, webPageModel } from './models/page.ts';
 import { CounterView } from './views/counter-view.tsx';
 import { FaultyView } from './views/faulty-view.tsx';
+import { LinksView } from './views/links-view.tsx';
 import { NoteView } from './views/note-view.tsx';
+import { PageView } from './views/page-view.tsx';
 
 const TITLE_LENGTH = 24;
 
@@ -66,6 +70,47 @@ export const broken = defineComponent({
   tab: { title: () => messages.ref('broken'), icon: () => 'triangle-alert', isDirty: () => false },
 });
 
+/**
+ * 链接卡：会打开文本、网页，出厂都是「新增后固定」、在同一组 companion，进同一张卡；
+ * 视频每次新增，但没有卡片能显示它，用来验「没有能显示它的卡片」。
+ */
+export const links = defineComponent({
+  model: linksModel,
+  views: { web: webView(LinksView) },
+  tab: { title: () => messages.ref('links'), icon: () => 'link', isDirty: () => false },
+  opens: {
+    [KINDS.text]: { target: 'bound', group: 'companion' },
+    [KINDS.web]: { target: 'bound', group: 'companion' },
+    [KINDS.video]: { target: 'new' },
+  },
+});
+
+const PAGE_TITLE_LENGTH = 24;
+
+/** 文本页：接链接卡打开的文本，标题就是收到的标题。 */
+export const textPage = defineComponent({
+  model: textPageModel,
+  views: { web: webView(PageView) },
+  tab: {
+    title: (state) => state.title.slice(0, PAGE_TITLE_LENGTH) || messages.ref('textPage'),
+    icon: () => 'file-text',
+    isDirty: () => false,
+  },
+  accepts: [KINDS.text],
+});
+
+/** 网页：接链接卡打开的网页。 */
+export const webPage = defineComponent({
+  model: webPageModel,
+  views: { web: webView(PageView) },
+  tab: {
+    title: (state) => state.title.slice(0, PAGE_TITLE_LENGTH) || messages.ref('webPage'),
+    icon: () => 'globe',
+    isDirty: () => false,
+  },
+  accepts: [KINDS.web],
+});
+
 /** 示例卡片包登记的卡片类型。 */
 export const cardTypes = [
   defineCardType({
@@ -91,6 +136,30 @@ export const cardTypes = [
     color: 'red',
     defaultSize: { w: 8, h: 8 },
     component: faulty.id,
+  }),
+  defineCardType({
+    id: 'openatelier.demo/links',
+    title: messages.ref('links'),
+    icon: 'link',
+    color: 'purple',
+    defaultSize: { w: 6, h: 9 },
+    component: links.id,
+  }),
+  defineCardType({
+    id: 'openatelier.demo/text-page',
+    title: messages.ref('textPage'),
+    icon: 'file-text',
+    color: 'teal',
+    defaultSize: { w: 8, h: 7 },
+    component: textPage.id,
+  }),
+  defineCardType({
+    id: 'openatelier.demo/web-page',
+    title: messages.ref('webPage'),
+    icon: 'globe',
+    color: 'green',
+    defaultSize: { w: 9, h: 8 },
+    component: webPage.id,
   }),
   defineCardType({
     id: 'openatelier.demo/broken',

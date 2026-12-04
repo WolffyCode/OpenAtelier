@@ -130,15 +130,22 @@
   flex: 1;
   min-width: 8px;
 }
+/* 页签条放不下时横着滚（不显示滚动条），当前页签总滚进视野里，页签不会被裁得看不见（需求 0003） */
 .tabs {
   display: flex;
   align-items: stretch;
   gap: 1px;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
   height: 100%;
   flex: 0 1 auto;
   position: relative;
+}
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 .tab {
   position: relative;

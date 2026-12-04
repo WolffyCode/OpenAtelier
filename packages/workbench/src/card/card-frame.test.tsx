@@ -25,8 +25,13 @@ import {
 import { CARD_GAP } from '../canvas/grid-geometry.ts';
 import styles from './card.module.css';
 
-const LEFT_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
-const RIGHT_CARD: GridRect = { col: 10, row: 0, w: 6, h: 6 };
+// 这两张卡宽得能把标题栏的按钮全摆出来；窄卡把按钮收进「⋯」另有一组用例
+const LEFT_CARD: GridRect = { col: 0, row: 0, w: 12, h: 8 };
+const RIGHT_CARD: GridRect = { col: 14, row: 0, w: 12, h: 6 };
+// 168 像素：除了「联动」「关闭」，别的按钮都收进「⋯」
+const NARROW_CARD: GridRect = { col: 0, row: 0, w: 6, h: 6 };
+// 228 像素：还能摆出一个「放大」
+const MEDIUM_CARD: GridRect = { col: 8, row: 0, w: 8, h: 6 };
 const confirmDialog = page.getByRole('alertdialog');
 
 function headerOf(cardId: CardId): Element {
@@ -47,6 +52,48 @@ function menuItemTexts(): (string | null)[] {
     .getByRole('menuitem')
     .elements()
     .map((item) => item.textContent);
+}
+
+/** 标题栏右边那排按钮的名字，从左到右；页签条里页签上的关闭按钮不算。 */
+function headerButtonNames(cardId: CardId): (string | null)[] {
+  return [...headerOf(cardId).querySelectorAll('button')]
+    .filter((button) => button.closest('[role="tablist"]') === null)
+    .map((button) => button.getAttribute('aria-label'));
+}
+
+/** 卡里第几个页签整个落在页签条看得见的那一段里。 */
+function isTabInView(cardId: CardId, index: number): boolean {
+  const strip = cardLocator(cardId).getByRole('tablist').element().getBoundingClientRect();
+  const tab = cardLocator(cardId).getByRole('tab').nth(index).element().getBoundingClientRect();
+  return tab.left >= strip.left && tab.right <= strip.right;
+}
+
+async function renderOneCard(rect: GridRect): Promise<{
+  runtime: WorkbenchRuntime;
+  cardId: CardId;
+}> {
+  const { runtime } = await renderWorkbench();
+  registerTestCards(runtime);
+  const cardId = await placeCard(runtime, rect);
+  return { runtime, cardId };
+}
+
+/** 一张窄卡，里面四个页签（便签加三个计数器），当前是最后一个。 */
+async function renderNarrowCardWithFourTabs(): Promise<{
+  runtime: WorkbenchRuntime;
+  cardId: CardId;
+}> {
+  const { runtime, cardId } = await renderOneCard(NARROW_CARD);
+  await addTab(runtime, cardId, testCounter.cardType.id);
+  await addTab(runtime, cardId, testCounter.cardType.id);
+  await addTab(runtime, cardId, testCounter.cardType.id);
+  await expect.poll(() => cardLocator(cardId).getByRole('tab').elements()).toHaveLength(4);
+  return { runtime, cardId };
+}
+
+/** 鼠标滚轮竖着滚一下。 */
+function verticalWheel(deltaY: number): WheelEvent {
+  return new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
 }
 
 /** 两张卡：左边一张便签，右边一张计数器。 */
@@ -200,7 +247,10 @@ describe('放大', () => {
 
   test('双击标题栏放大，按 Esc 还原；双击标题栏上的按钮不算', async () => {
     const { runtime, counter } = await renderTwoCards();
-    await userEvent.dblClick(cardLocator(counter).getByRole('button', { name: '放大' }));
+    // 双击一个不动布局的按钮：放大按钮自己会切放大，两下点击之间标题栏一变，第二下就落到别的按钮上了
+    await userEvent.dblClick(
+      cardLocator(counter).getByRole('button', { name: '联动', exact: true }),
+    );
     await expect.poll(() => cardElement(counter).getAttribute('data-maximized')).toBe('false');
     expect(activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
     const title = cardLocator(counter).getByTitle('计数 0');
@@ -252,10 +302,10 @@ describe('固定和悬浮', () => {
     await expect.poll(() => activeCanvasOf(runtime).getState().scrollCol).toBe(2);
     const before = cardElement(counter).getBoundingClientRect();
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '固定' }));
-    // 画布坐标第 10 列、看到的是第 2 列，所以它此刻在屏幕上是第 8 列
+    // 画布坐标第 14 列、看到的是第 2 列，所以它此刻在屏幕上是第 12 列
     await expect
       .poll(() => cardStateOf(runtime, counter))
-      .toMatchObject({ status: 'pinned', rect: { col: 8, row: 0 } });
+      .toMatchObject({ status: 'pinned', rect: { col: 12, row: 0 } });
     expect(cardElement(counter).getBoundingClientRect().left).toBe(before.left);
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '取消固定' }));
     await expect
@@ -305,6 +355,71 @@ describe('固定和悬浮', () => {
     await expect.poll(() => cardStateOf(runtime, note).tabs).toHaveLength(2);
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '关闭这张卡' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
+  });
+});
+
+describe('窄卡的标题栏', () => {
+  test('宽到都放得下时按钮全摆出来，没有「⋯」', async () => {
+    const { note } = await renderTwoCards();
+    expect(headerButtonNames(note)).toEqual([
+      '联动',
+      '新增页签',
+      '固定',
+      '悬浮',
+      '放大',
+      '关闭这张卡',
+    ]);
+  });
+
+  test('窄到放不下时只留「联动」和「关闭」，别的收进「⋯」，菜单里按标题栏上的顺序列', async () => {
+    const { cardId } = await renderOneCard(NARROW_CARD);
+    expect(headerButtonNames(cardId)).toEqual(['联动', '更多', '关闭这张卡']);
+    await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
+    await expect.element(page.getByRole('menu', { name: '更多' })).toBeInTheDocument();
+    expect(menuItemTexts()).toEqual(['新增页签', '固定', '悬浮', '放大']);
+  });
+
+  test('收进「⋯」的按钮从菜单里点照样管用：固定之后菜单里变成「取消固定」', async () => {
+    const { runtime, cardId } = await renderOneCard(NARROW_CARD);
+    await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
+    await userEvent.click(page.getByRole('menuitem', { name: '固定' }));
+    await expect.poll(() => cardStateOf(runtime, cardId).status).toBe('pinned');
+    await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
+    expect(menuItemTexts()).toEqual(['新增页签', '取消固定', '悬浮', '放大']);
+  });
+
+  test('放得下一个时先摆出最常用的「放大」', async () => {
+    const { cardId } = await renderOneCard(MEDIUM_CARD);
+    expect(headerButtonNames(cardId)).toEqual(['联动', '放大', '更多', '关闭这张卡']);
+  });
+
+  test('页签多到放不下时页签条横着滚，当前页签总在看得见的地方', async () => {
+    const { runtime, cardId } = await renderNarrowCardWithFourTabs();
+    const strip = cardLocator(cardId).getByRole('tablist').element();
+    expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth);
+    await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
+    expect(isTabInView(cardId, 0)).toBe(false);
+    const firstTabId = cardStateOf(runtime, cardId).tabs[0]?.id;
+    if (firstTabId === undefined) {
+      throw new Error('卡里应该有页签');
+    }
+    await activeCanvasOf(runtime).dispatch('activateTab', { tabId: firstTabId });
+    await expect.poll(() => isTabInView(cardId, 0)).toBe(true);
+  });
+
+  test('鼠标滚轮停在页签条上先横着滚页签条，滚到头了再横滚画布', async () => {
+    const { cardId } = await renderNarrowCardWithFourTabs();
+    await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
+    const strip = cardLocator(cardId).getByRole('tablist').element();
+    strip.dispatchEvent(verticalWheel(-strip.scrollWidth));
+    expect(strip.scrollLeft).toBe(0);
+    expect(isTabInView(cardId, 0)).toBe(true);
+    expect(canvasViewport().scrollLeft).toBe(0);
+    strip.dispatchEvent(verticalWheel(strip.scrollWidth));
+    expect(isTabInView(cardId, 3)).toBe(true);
+    expect(canvasViewport().scrollLeft).toBe(0);
+    strip.dispatchEvent(verticalWheel(TEST_GRID.colPx));
+    await expect.poll(() => canvasViewport().scrollLeft).toBeGreaterThan(0);
   });
 });
 

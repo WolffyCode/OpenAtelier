@@ -1,6 +1,8 @@
 import type { z } from 'zod';
 import type { DisplayText } from './messages.ts';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
+import { assertOpensDeclaration, REVEAL_COMMAND, type OpensDeclaration } from './open.ts';
+import { assertTypeId } from './type-id.ts';
 
 /**
  * 一个平台上的视图。sdk 不带 React 和 DOM 的类型，所以它对 sdk 是不透明的：
@@ -38,34 +40,63 @@ export type ShortcutContribution<Specs extends CommandSpecs> = CommandInvocation
   readonly key: string;
 };
 
-/** 一个组件：模型 + 视图 + 页签信息 + 菜单和快捷键。组件 id 就是它模型的类型 id。 */
+/**
+ * 一个组件：模型 + 视图 + 页签信息 + 会打开和能接的场景 + 菜单和快捷键。组件 id 就是它模型的类型 id。
+ */
 export interface ComponentDefinition<State = unknown, Specs extends CommandSpecs = CommandSpecs> {
   readonly id: string;
   readonly model: ModelDefinition<State, Specs>;
   readonly views: { readonly web: ViewSlot };
   readonly tab: TabInfo<State>;
+  /** 会打开哪些场景和出厂默认的跳转；声明的顺序就是联动设置里各行的顺序。 */
+  readonly opens: OpensDeclaration;
+  /** 能接哪些场景（场景 id）。 */
+  readonly accepts: readonly string[];
   readonly menus: readonly MenuContribution<Specs>[];
   readonly shortcuts: readonly ShortcutContribution<Specs>[];
 }
 
-/** {@link defineComponent} 的参数：菜单和快捷键可以不写。 */
+/** {@link defineComponent} 的参数：会打开和能接的场景、菜单和快捷键都可以不写。 */
 export interface ComponentSpec<State, Specs extends CommandSpecs> {
   readonly model: ModelDefinition<State, Specs>;
   readonly views: { readonly web: ViewSlot };
   readonly tab: TabInfo<State>;
+  readonly opens?: OpensDeclaration;
+  /** 非空时模型必须实现 `identity` 和标准命令 `reveal`（{@link REVEAL_COMMAND}）。 */
+  readonly accepts?: readonly string[];
   readonly menus?: readonly MenuContribution<Specs>[];
   readonly shortcuts?: readonly ShortcutContribution<Specs>[];
 }
 
+// 外壳打开到它时要靠 identity 找已经开着的页签、调 reveal 交代提示，缺了就只能在打开的那一刻才出错
+function assertAcceptable<State, Specs extends CommandSpecs>(
+  spec: ComponentSpec<State, Specs>,
+  accepts: readonly string[],
+): void {
+  accepts.forEach((kind) => assertTypeId(kind, `组件 ${spec.model.type} 能接的场景`));
+  const hasReveal = Object.hasOwn(spec.model.commands, REVEAL_COMMAND);
+  const isMissingParts = spec.model.identity === undefined || !hasReveal;
+  if (accepts.length > 0 && isMissingParts) {
+    throw new Error(
+      `组件 ${spec.model.type} 能接场景，它的模型就要实现 identity 和命令 ${REVEAL_COMMAND}`,
+    );
+  }
+}
+
 /**
  * 定义一个组件。外壳管卡片的框、标题栏、页签条和所有布局操作；组件只管内容区里画什么。
- * @throws 菜单项的 id 或快捷键重复、指向不存在的命令时
+ * @throws 菜单项的 id 或快捷键重复、指向不存在的命令时；场景 id、组名写法不对时；
+ *   能接场景的模型没实现 `identity` 或 `reveal` 时
  */
 export function defineComponent<State, Specs extends CommandSpecs>(
   spec: ComponentSpec<State, Specs>,
 ): ComponentDefinition<State, Specs> {
+  const opens = spec.opens ?? {};
+  const accepts = spec.accepts ?? [];
   const menus = spec.menus ?? [];
   const shortcuts = spec.shortcuts ?? [];
+  assertOpensDeclaration(opens, spec.model.type);
+  assertAcceptable(spec, accepts);
   const commandNames = new Set(Object.keys(spec.model.commands));
   const invocations = [...menus, ...shortcuts];
   const unknownCommand = invocations.find((invocation) => !commandNames.has(invocation.command));
@@ -87,6 +118,8 @@ export function defineComponent<State, Specs extends CommandSpecs>(
     model: spec.model,
     views: spec.views,
     tab: spec.tab,
+    opens,
+    accepts,
     menus,
     shortcuts,
   };

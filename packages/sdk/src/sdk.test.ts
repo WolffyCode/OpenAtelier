@@ -11,6 +11,7 @@ import {
   resolveText,
   z,
   type Context,
+  type OpensDeclaration,
 } from './index.ts';
 
 const counter = defineModel({
@@ -132,6 +133,54 @@ describe('组件', () => {
         ],
       }),
     ).toThrow('快捷键重复了：0');
+  });
+});
+
+function componentOpening(opens: OpensDeclaration): () => unknown {
+  return () => defineComponent({ model: counter, views: { web: view }, tab, opens });
+}
+
+describe('组件会打开和能接的场景', () => {
+  // 只看声明：有 identity、有叫 reveal 的命令
+  const viewer = defineModel({
+    ...counter,
+    type: 'openatelier.test/viewer',
+    commands: { reveal: counter.commands.reset },
+    identity: () => ({}),
+    create: () => ({ state: {}, commands: { reveal: () => undefined } }),
+  });
+
+  test('不写就是空的；写了原样留着，声明的顺序不变', () => {
+    expect(defineComponent({ model: counter, views: { web: view }, tab }).opens).toEqual({});
+    const opens = {
+      'openatelier.test/web': { target: 'new' },
+      'openatelier.test/text': { target: 'bound', group: 'companion' },
+    } as const;
+    const component = defineComponent({ model: counter, views: { web: view }, tab, opens });
+    expect(Object.keys(component.opens)).toEqual(['openatelier.test/web', 'openatelier.test/text']);
+    expect(component.accepts).toEqual([]);
+  });
+
+  test('场景 id 写法不对、组名是空的或含 / 时报错', () => {
+    expect(componentOpening({ text: { target: 'new' } })).toThrow('会打开的场景的 id');
+    expect(
+      componentOpening({ 'openatelier.test/text': { target: 'bound', group: 'a/b' } }),
+    ).toThrow('不许含 /');
+    expect(componentOpening({ 'openatelier.test/text': { target: 'bound', group: '' } })).toThrow(
+      '不能是空的',
+    );
+  });
+
+  test('能接场景的模型要有 identity 和 reveal，有就能过', () => {
+    const accepts = ['openatelier.test/text'];
+    expect(() => defineComponent({ model: counter, views: { web: view }, tab, accepts })).toThrow(
+      'identity 和命令 reveal',
+    );
+    const component = defineComponent({ model: viewer, views: { web: view }, tab, accepts });
+    expect(component.accepts).toEqual(accepts);
+    expect(() =>
+      defineComponent({ model: viewer, views: { web: view }, tab, accepts: ['text'] }),
+    ).toThrow('能接的场景的 id');
   });
 });
 

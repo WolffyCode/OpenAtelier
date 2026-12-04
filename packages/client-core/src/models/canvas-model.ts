@@ -1,6 +1,9 @@
 import { defineModel, type Context, type ModelHandleOf } from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
+import { followMovedTabs } from '../routing/follow-tabs.ts';
+import { openFromTab } from '../routing/open-delivery.ts';
+import { setJumpRules } from '../routing/set-jump-rules.ts';
 import {
   activateTab,
   addTab,
@@ -22,6 +25,8 @@ import {
   contentTabSchema,
   floatBoxSchema,
   gridRectSchema,
+  jumpRuleSchema,
+  jumpRulesSchema,
   newTabSchema,
   type CanvasParams,
   type CanvasState,
@@ -172,6 +177,36 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    setJumpRules: {
+      input: tabTarget.extend({ jump: jumpRulesSchema }),
+      output: nothing,
+      describe:
+        '把一个页签自己改的跳转规则整套换成 jump（只含跟出厂默认不一样的）；恢复出厂默认就是换成空的；固定住的卡不动',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    openFromTab: {
+      input: z.object({
+        sourceTabId: tabIdSchema,
+        kind: z.string().min(1),
+        factory: jumpRuleSchema,
+        tab: contentTabSchema,
+        size: gridSizeSchema,
+        showingTabIds: z.array(tabIdSchema),
+        viewCol: columnSchema,
+      }),
+      output: z.object({
+        status: z.enum(['opened', 'focused']),
+        cardId: cardIdSchema,
+        tabId: tabIdSchema,
+        isNewCard: z.boolean(),
+        isFallback: z.boolean(),
+      }),
+      describe:
+        '按发起页签的跳转规则投递一次打开：定目标卡，开着就切过去，否则新增页签或新开一张卡；factory 是发起组件 opens 里这种场景的出厂默认，showingTabIds 是画布上显示着同一个东西的页签',
+      visibility: 'public',
+      risk: 'safe',
+    },
     scrollTo: {
       input: z.object({ col: columnSchema }),
       output: nothing,
@@ -190,50 +225,39 @@ export const canvasModel = defineModel({
           setState(result.state);
           return result.output;
         },
-        moveCard: ({ cardId, rect }, { getState, setState }) => {
-          setState(moveCard(getState(), cardId, rect));
-        },
-        insertCard: (input, { getState, setState }) => {
-          setState(insertCard(getState(), input));
-        },
-        resizeCard: ({ cardId, rect }, { getState, setState }) => {
-          setState(resizeCard(getState(), cardId, rect));
-        },
-        closeCard: (input, { getState, setState }) => {
-          setState(closeCard(getState(), input));
-        },
-        setCardStatus: (input, { getState, setState }) => {
-          setState(setCardStatus(getState(), input));
-        },
-        floatCard: ({ cardId, box }, { getState, setState }) => {
-          setState(floatCard(getState(), cardId, box));
-        },
-        maximizeCard: ({ cardId }, { getState, setState }) => {
-          setState(maximizeCard(getState(), cardId));
-        },
-        mergeCards: (input, { getState, setState }) => {
-          setState(mergeCards(getState(), input));
-        },
+        moveCard: ({ cardId, rect }, { getState, setState }) =>
+          setState(moveCard(getState(), cardId, rect)),
+        insertCard: (input, { getState, setState }) => setState(insertCard(getState(), input)),
+        resizeCard: ({ cardId, rect }, { getState, setState }) =>
+          setState(resizeCard(getState(), cardId, rect)),
+        closeCard: (input, { getState, setState }) => setState(closeCard(getState(), input)),
+        setCardStatus: (input, { getState, setState }) =>
+          setState(setCardStatus(getState(), input)),
+        floatCard: ({ cardId, box }, { getState, setState }) =>
+          setState(floatCard(getState(), cardId, box)),
+        maximizeCard: ({ cardId }, { getState, setState }) =>
+          setState(maximizeCard(getState(), cardId)),
+        // 挪页签、并卡之后，规则和固定目标跟着页签走（需求 0003）
+        mergeCards: (input, { getState, setState }) =>
+          setState(followMovedTabs(getState(), mergeCards(getState(), input))),
         addTab: ({ cardId, tab }, { getState, setState }) => {
           const result = addTab(getState(), cardId, tab);
           setState(result.state);
           return result.output;
         },
-        fillBlankTab: (input, { getState, setState }) => {
-          setState(fillBlankTab(getState(), input));
+        fillBlankTab: (input, { getState, setState }) => setState(fillBlankTab(getState(), input)),
+        closeTab: (input, { getState, setState }) => setState(closeTab(getState(), input)),
+        activateTab: ({ tabId }, { getState, setState }) =>
+          setState(activateTab(getState(), tabId)),
+        moveTab: (input, { getState, setState }) =>
+          setState(followMovedTabs(getState(), moveTab(getState(), input))),
+        setJumpRules: (input, { getState, setState }) => setState(setJumpRules(getState(), input)),
+        openFromTab: (input, { getState, setState }) => {
+          const result = openFromTab(getState(), input);
+          setState(result.state);
+          return result.output;
         },
-        closeTab: (input, { getState, setState }) => {
-          setState(closeTab(getState(), input));
-        },
-        activateTab: ({ tabId }, { getState, setState }) => {
-          setState(activateTab(getState(), tabId));
-        },
-        moveTab: (input, { getState, setState }) => {
-          setState(moveTab(getState(), input));
-        },
-        scrollTo: ({ col }, { getState, setState }) => {
-          setState({ ...getState(), scrollCol: col });
-        },
+        scrollTo: ({ col }, { getState, setState }) => setState({ ...getState(), scrollCol: col }),
       },
     };
   },
