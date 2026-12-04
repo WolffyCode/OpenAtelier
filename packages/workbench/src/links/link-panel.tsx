@@ -45,6 +45,8 @@ const EMPTY_OPENS: OpensDeclaration = {};
 // 量面板高度放位置时，最多按半个窗口高算：面板自己能滚，放不下就往上挪一点，不整个顶到窗口外
 const MAX_HEIGHT_SHARE = 0.5;
 const HIDDEN: CSSProperties = { visibility: 'hidden' };
+// 「同一张」多选是跟面板并排画的另一块，点它不算点在面板外面
+const SAME_CARD_MENU = '[data-same-card-menu]';
 
 /** 面板挂在哪：整张卡的挂在卡的「联动」按钮下面（右对齐），一个页签的挂在那个页签下面。 */
 function anchorOf(root: ParentNode | null, panel: LinkPanel): Element | null {
@@ -232,6 +234,20 @@ function PanelFoot(props: { readonly tab: ContentTabState }): ReactNode {
   );
 }
 
+function isWithin(container: HTMLElement | null, target: EventTarget | null): boolean {
+  return target instanceof Node && container?.contains(target) === true;
+}
+
+// 按在哪：「同一张」多选上，还是画布的空白处（不在面板、多选、卡片上）
+function pressedWhere(
+  target: EventTarget | null,
+  containers: { readonly area: HTMLElement | null; readonly panel: HTMLElement | null },
+): { readonly isOnMenu: boolean; readonly isOnEmptyCanvas: boolean } {
+  const isOnMenu = target instanceof Element && target.closest(SAME_CARD_MENU) !== null;
+  const isOnLinkUi = isOnMenu || isWithin(containers.panel, target) || isInsideCard(target);
+  return { isOnMenu, isOnEmptyCanvas: isWithin(containers.area, target) && !isOnLinkUi };
+}
+
 // Esc 一层层退：先关「同一张」多选，再取消点选，最后关面板；点画布空白处也关面板（点选时不关）
 function useDismissPanel(
   panelRef: { readonly current: HTMLElement | null },
@@ -257,11 +273,14 @@ function useDismissPanel(
       }
     };
     const handlePointerDown = (event: PointerEvent): void => {
-      const isOnCanvas =
-        event.target instanceof Node && areaRef.current?.contains(event.target) === true;
-      const isOnPanel =
-        event.target instanceof Node && panelRef.current?.contains(event.target) === true;
-      if (isOnCanvas && !isOnPanel && !isInsideCard(event.target) && picking === null) {
+      const pressed = pressedWhere(event.target, {
+        area: areaRef.current,
+        panel: panelRef.current,
+      });
+      if (isMenuOpen && !pressed.isOnMenu) {
+        closeMenu();
+      }
+      if (pressed.isOnEmptyCanvas && picking === null) {
         closePanel();
       }
     };

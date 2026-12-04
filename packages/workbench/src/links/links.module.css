@@ -550,10 +550,6 @@
   position: relative;
   display: inline-flex;
 }
-.linkButton > button[aria-expanded='true'] {
-  background: var(--oa-selected);
-  color: var(--oa-fg);
-}
 .linkButton[data-changed='true']::after {
   content: '';
   position: absolute;
