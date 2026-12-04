@@ -1,11 +1,37 @@
-import type { CanvasListState, CanvasState } from '@openatelier/client-core';
+import type {
+  CanvasListState,
+  CanvasState,
+  PersistenceStatus,
+  QuarantineRecord,
+  StorageFailureKind,
+  StoredSnapshot,
+  TabContent,
+  TabNotice,
+} from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 
-/** 页签内容的样子：状态、模型状态、是不是活动的。 */
+/** 页签内容的样子：状态、模型状态、是不是活动的、页签上的小提示。 */
 export interface TestTabSnapshot {
-  readonly status: 'loading' | 'ready' | 'failed' | 'missing-component';
+  readonly status: TabContent['status'];
   readonly state: unknown;
   readonly isActive: boolean;
+  readonly notice: TabNotice | undefined;
+}
+
+/** 测试钩子里管存储的那几样：读真实内容、写成要的样子、注入失败。 */
+export interface TestStorageHook {
+  /** 存储会话现在的状况：能编辑还是只读、写入有没有问题。 */
+  status(): PersistenceStatus;
+  /** 把还没写的布局和内容马上写掉，等写进去。 */
+  flush(): Promise<void>;
+  /** 存储里此刻的原始内容，连同隔离表。 */
+  dump(): Promise<StoredSnapshot & { readonly quarantine: QuarantineRecord[] }>;
+  /** 不经核对把三张表整个换成 `snapshot`（隔离表不动）；之后刷新页面，页面按它启动。 */
+  seed(snapshot: StoredSnapshot): Promise<void>;
+  /** 接下来 `count` 次写都按 `kind` 失败。 */
+  failWrites(kind: StorageFailureKind, count: number): void;
+  /** 把数据库版本加一，模拟更新的版本升级了数据库。 */
+  bumpVersion(): Promise<void>;
 }
 
 /**
@@ -32,6 +58,9 @@ export interface TestHook {
   dispatchTab(tabId: string, command: string, input: unknown): Promise<unknown>;
   /** 工作台日志里的错误。 */
   errors(): string[];
+  /** 工作台日志里的警告（比如修了哪些坏数据）。 */
+  warnings(): string[];
+  readonly storage: TestStorageHook;
 }
 
 declare global {

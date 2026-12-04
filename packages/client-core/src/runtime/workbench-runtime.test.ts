@@ -11,6 +11,7 @@ import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { canvasIdSchema } from '../ids.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
+import { createMemoryPage } from '../storage/memory-platform.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 
 interface Spies {
@@ -77,6 +78,9 @@ async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boole
   const runtime = await startWorkbench({
     root,
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    platform: createMemoryPage().platform,
+    appVersion: '0.0.0-test',
   });
   const spies = createSpies();
   const component = noteComponent(spies, options.shouldFail);

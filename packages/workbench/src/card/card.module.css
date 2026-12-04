@@ -251,6 +251,11 @@
   gap: 8px;
   text-align: center;
 }
+.tabNotice {
+  display: inline-flex;
+  flex: none;
+  color: var(--oa-warning);
+}
 .noticeDetail {
   font-family: var(--oa-font-mono);
   font-size: 11.5px;

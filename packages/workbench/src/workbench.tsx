@@ -4,6 +4,7 @@ import { LocaleProvider } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
+import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
@@ -19,7 +20,7 @@ export interface WorkbenchProps {
 /** Mac 客户端有红绿灯，要在顶上留一条；浏览器页面没有。 */
 const WINDOW_CONTROLS = 'windowControls';
 
-/** 整个工作台：左边一列图标栏，右边是当前画布。 */
+/** 整个工作台：左边一列图标栏，右边是当前画布；存储只读或写不进去时顶上一条提示。 */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
   const uiStore = useMemo(() => createUiStore(), []);
@@ -33,6 +34,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
             {hasTitlebar ? <div className={styles.titlebar} /> : null}
             <Rail className={styles.rail} />
             <ActiveCanvas className={styles.canvasArea} />
+            <PersistenceBanner />
             <OverlayLayer />
           </div>
         </UiStoreContext>

@@ -1,6 +1,7 @@
 import {
   createCardId,
   createClientRoot,
+  createMemoryPage,
   createTabId,
   startWorkbench,
   VISIBLE_COLS,
@@ -10,6 +11,7 @@ import {
   type CreateBlankCardInput,
   type FloatBox,
   type GridRect,
+  type WorkbenchOptions,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -96,14 +98,24 @@ const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
 const WORKBENCH_VIEWPORT = { width: 1020, height: 648 };
 
 /** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
+/**
+ * 工作台测试用的启动参数：每次一个新的根上下文，存储用内存版（写入要手动推进调度，这些测试不看存储）。
+ */
+export function testWorkbenchOptions(): WorkbenchOptions {
+  return {
+    root: createClientRoot(),
+    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    platform: createMemoryPage().platform,
+    appVersion: '0.0.0-test',
+  };
+}
+
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
 /** 起一个装好测试便签的运行时。 */
 async function startTestRuntime(): Promise<WorkbenchRuntime> {
-  const runtime = await startWorkbench({
-    root: createClientRoot(),
-    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-  });
+  const runtime = await startWorkbench(testWorkbenchOptions());
   runtime.components.register(testNote.component);
   runtime.cardTypes.register(testNote.cardType);
   return runtime;

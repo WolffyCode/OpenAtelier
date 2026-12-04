@@ -3,7 +3,7 @@ import type { TabId } from '@openatelier/sdk';
 import { Button, darkTheme, useText, webViewComponentOf, type ContentSize } from '@openatelier/ui';
 import { Component, createElement, useState, type ErrorInfo, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
+import { useIsTabActive, usePersistenceStatus, useTabContent } from '../runtime-hooks.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { BlankTabBody } from './blank-tab.tsx';
@@ -62,6 +62,7 @@ function ReadyView(props: {
   const { runtime, platform } = useWorkbench();
   const text = useText(messages);
   const isFocused = useUi((state) => state.focusedCardId === card.id);
+  const isReadOnly = usePersistenceStatus().mode === 'read-only';
   const [attempt, setAttempt] = useState(0);
   const View = webViewComponentOf(content.component.views.web);
   if (View === undefined) {
@@ -82,7 +83,7 @@ function ReadyView(props: {
         size,
         isFocused,
         isActive: true,
-        isReadOnly: false,
+        isReadOnly,
         theme: darkTheme,
         platform,
       })}
@@ -90,7 +91,10 @@ function ReadyView(props: {
   );
 }
 
-/** 卡片的内容区：空白页签画宫格；内容页签画它的视图，建模型中、建失败、组件没登记、模型暂停时显示对应的占位。 */
+/**
+ * 卡片的内容区：空白页签画宫格；内容页签画它的视图，建模型中、建失败、组件没登记、存下来的内容比组件新、
+ * 模型暂停时显示对应的占位。只读时视图拿到 `isReadOnly`，把输入框禁掉。
+ */
 export function TabBody(props: {
   readonly card: CardState;
   readonly tabId: TabId;
@@ -115,7 +119,8 @@ export function TabBody(props: {
       </Notice>
     );
   }
-  if (content.status === 'missing-component') {
+  // 组件没登记、存下来的内容比组件新：都打不开，内容原样留在存储里
+  if (content.status === 'missing-component' || content.status === 'newer-content') {
     return <Notice title={text.contentMissing} detail={content.componentId} />;
   }
   // 暂停的页签不挂视图：视口外的卡、切走的画布不占渲染

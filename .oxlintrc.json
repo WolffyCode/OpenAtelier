@@ -84,7 +84,10 @@
     "react/react-in-jsx-scope": "off",
     "react/exhaustive-deps": "error",
     // 日志走 logger，不直接打控制台
-    "no-console": "error"
+    "no-console": "error",
+    // 这条只为 window.postMessage 要 targetOrigin，可它分不出 BroadcastChannel、Worker 的 postMessage（它们没有这个参数）。
+    // 仓库里不用 window.postMessage；页面之间广播存储改动用的是 BroadcastChannel（需求 0004）
+    "unicorn/require-post-message-target-origin": "off"
   },
   "overrides": [
     {

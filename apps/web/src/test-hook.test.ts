@@ -1,6 +1,7 @@
-import { createClientRoot, startWorkbench } from '@openatelier/client-core';
+import { createClientRoot, createMemoryPage, startWorkbench } from '@openatelier/client-core';
 import { defineCardType, defineComponent, defineModel, z, type Context } from '@openatelier/sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
 
 const TALLY = 'openatelier.test/tally';
@@ -29,7 +30,13 @@ const tallyModel = defineModel({
 
 async function setUp() {
   const root = createClientRoot();
-  const runtime = await startWorkbench({ root, firstCanvas: { name: '画布 1', icon: 'square' } });
+  const runtime = await startWorkbench({
+    root,
+    firstCanvas: { name: '画布 1', icon: 'square' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    platform: createMemoryPage().platform,
+    appVersion: '0.0.0-test',
+  });
   const tab = { title: () => '累加器', icon: () => 'calculator', isDirty: () => false };
   runtime.components.register(
     defineComponent({ model: tallyModel, views: { web: { platform: 'web' } }, tab }),
@@ -44,7 +51,11 @@ async function setUp() {
       component: TALLY,
     }),
   );
-  installTestHook(runtime, () => ['某个错误']);
+  installTestHook(runtime, {
+    logs: (type) => (type === 'error' ? ['某个错误'] : ['某个警告']),
+    faults: createStorageFaults(),
+    databaseName: 'openatelier-test-hook',
+  });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {
     throw new Error('测试钩子没挂上');
@@ -75,6 +86,8 @@ describe('测试钩子', () => {
     expect(hook.tab(tabId)?.state).toEqual({ total: 3 });
     expect(hook.tab('tab_missing')).toBeUndefined();
     expect(hook.errors()).toEqual(['某个错误']);
+    expect(hook.warnings()).toEqual(['某个警告']);
+    expect(hook.storage.status()).toEqual({ mode: 'editing', problem: null });
   });
 
   test('页签没有能用的模型时报错；指定的画布不存在时用当前画布', async () => {

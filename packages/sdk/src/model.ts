@@ -57,9 +57,14 @@ export type CommandImplementations<State, Specs extends CommandSpecs> = {
 };
 
 /** `create` 返回的模型实例：初始状态、命令的实现，以及暂停、恢复、销毁时要做的事。 */
-export interface ModelParts<State, Specs extends CommandSpecs> {
+export interface ModelParts<State, Specs extends CommandSpecs, Persisted = unknown> {
   readonly state: State;
   readonly commands: CommandImplementations<State, Specs>;
+  /**
+   * 从状态里取出要存下来的那部分，结果再按模型的 `persisted` 校验。模型声明了 `persisted` 就必须有。
+   * 状态变化后约 300 毫秒框架调一次；抛错这次不写，页签上标一个小提示，下次状态变化再试。
+   */
+  readonly snapshot?: BivariantFunction<[state: State], Persisted>;
   /** 恢复：卡片回到视口内、切成当前页签、所在画布切回前台时调用，在这里拿起订阅。 */
   readonly activate?: () => void;
   /** 暂停：视口外、不是当前页签、所在画布被切走时调用，在这里放下订阅；状态留在内存里。 */
@@ -73,27 +78,73 @@ export interface ModelDefinition<
   State = unknown,
   Specs extends CommandSpecs = CommandSpecs,
   Params extends z.ZodType = z.ZodType,
+  Persisted extends z.ZodType = z.ZodType,
 > {
   /** 模型类型 id，`<插件 id>/<名字>`；组件的 id 就是它的模型类型。 */
   readonly type: string;
   /** 打开时的参数的 schema；参数要能序列化。 */
   readonly params: Params;
   readonly commands: Specs;
-  /** 按参数建一个模型实例。抛错时框架只让这一个页签显示「内容出错了」。 */
-  create(ctx: Context, params: z.output<Params>): ModelParts<State, Specs>;
+  /**
+   * 要存下来的那部分内容的 schema，结果要能存成 JSON。不写就不存：页签每次打开都从初始状态开始。
+   * 跟 `persistedVersion` 一起写。
+   */
+  readonly persisted?: Persisted | undefined;
+  /** 存下来的内容的版本，从 1 开始的整数；改了 `persisted` 的结构就加一，并在 `migrate` 里把旧的升上来。 */
+  readonly persistedVersion?: number | undefined;
+  /**
+   * 把 `fromVersion` 版的内容变成当前版本，返回值再按 `persisted` 校验。抛错、或者没写 `migrate`
+   * 却读到了旧版本，都按「迁移失败」处理：原数据另外留一份，这一个页签回到初始状态，别的页签不受影响。
+   */
+  readonly migrate?: ((raw: unknown, fromVersion: number) => unknown) | undefined;
+  /**
+   * 按参数建一个模型实例。`persisted` 是读出来、校验和迁移过的内容；新页签、或者模型不存内容时是
+   * `undefined`。抛错时框架只让这一个页签显示「内容出错了」。
+   */
+  create(
+    ctx: Context,
+    params: z.output<Params>,
+    persisted: z.output<Persisted> | undefined,
+  ): ModelParts<State, Specs, z.input<Persisted>>;
+}
+
+const FIRST_PERSISTED_VERSION = 1;
+
+function assertPersistence(definition: ModelDefinition): void {
+  const hasSchema = definition.persisted !== undefined;
+  const version = definition.persistedVersion;
+  if (hasSchema !== (version !== undefined)) {
+    throw new Error(`模型 ${definition.type} 的 persisted 和 persistedVersion 要一起写`);
+  }
+  const isVersionValid =
+    version === undefined || (Number.isInteger(version) && version >= FIRST_PERSISTED_VERSION);
+  if (!isVersionValid) {
+    throw new Error(`模型 ${definition.type} 的 persistedVersion 要是从 1 开始的整数`);
+  }
+  if (!hasSchema && definition.migrate !== undefined) {
+    throw new Error(`模型 ${definition.type} 不存内容，用不到 migrate`);
+  }
 }
 
 /**
  * 定义一种模型：状态和命令。模型不依赖 React、不碰 DOM，用户的每个操作都是它的一条命令。
+ * 要存下来的内容用 `persisted`、`persistedVersion`、`migrate` 声明，由 `create` 返回的 `snapshot` 取出。
  *
- * `create` 的两个参数要写类型注解（`create(ctx: Context, params: Params)`）：不写的话，
- * TypeScript 推不出状态的类型，命令实现里的 `getState()` 会变成 `unknown`。
- * @throws 类型 id 写法不对时
+ * `create` 的参数要写类型注解（`create(ctx: Context, params: Params, persisted: Saved | undefined)`）：
+ * 不写的话，TypeScript 推不出状态的类型，命令实现里的 `getState()` 会变成 `unknown`。
+ * @throws 类型 id 写法不对；`persisted` 和 `persistedVersion` 没有一起写、版本不是从 1 开始的整数；
+ *   不存内容却写了 `migrate` 时
  */
-export function defineModel<State, const Specs extends CommandSpecs, Params extends z.ZodType>(
-  definition: ModelDefinition<State, Specs, Params>,
-): ModelDefinition<State, Specs, Params> {
+export function defineModel<
+  State,
+  const Specs extends CommandSpecs,
+  Params extends z.ZodType,
+  Persisted extends z.ZodType = z.ZodType,
+>(
+  definition: ModelDefinition<State, Specs, Params, Persisted>,
+): ModelDefinition<State, Specs, Params, Persisted> {
   assertTypeId(definition.type, '模型');
+  assertPersistence(definition);
   return definition;
 }
 

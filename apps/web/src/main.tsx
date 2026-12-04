@@ -1,14 +1,18 @@
-import { createClientRoot, startWorkbench } from '@openatelier/client-core';
+import { createClientRoot, startWorkbench, WORKBENCH_DATABASE } from '@openatelier/client-core';
 import { localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { defaultCanvasName, Workbench } from '@openatelier/workbench';
+import { defaultCanvasName, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import manifest from '../package.json' with { type: 'json' };
+import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 
 // 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
 const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
 const FIRST_CANVAS_ICON = 'layout-dashboard';
 const FIRST_CANVAS_POSITION = 1;
+/** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
+const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
 async function start(): Promise<void> {
   const root = createClientRoot();
@@ -21,25 +25,32 @@ async function start(): Promise<void> {
     },
   });
   const locale = localeFromLanguageTag(navigator.language);
+  // 正式构建里 MODE 是 production，这一段连同示例卡片和测试钩子在打包时整个去掉
+  const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
+  performance.mark(STORAGE_READ_MARK);
+  const platform = await createBrowserStoragePlatform({
+    onError: (error) => root.logger('storage').error('编辑锁出错了', error),
+  });
   const runtime = await startWorkbench({
     root,
     firstCanvas: {
       name: defaultCanvasName(locale, FIRST_CANVAS_POSITION),
       icon: FIRST_CANVAS_ICON,
     },
+    unreadableCanvas: unreadableCanvasOf(locale),
+    platform: testing?.faults.wrap(platform) ?? platform,
+    appVersion: manifest.version,
   });
-  // 正式构建里 MODE 是 production，这一段连同示例卡片和测试钩子在打包时整个去掉
-  if (import.meta.env.MODE !== 'production') {
-    const [demoCards, { installTestHook }] = await Promise.all([
-      import('@openatelier/plugin-demo-cards'),
-      import('./test-hook.ts'),
-    ]);
-    root.plugin(demoCards);
-    installTestHook(runtime, () =>
-      root.logger.buffer
-        .filter((message) => message.type === 'error')
-        .map((message) => String(message.args[0])),
-    );
+  if (testing !== undefined) {
+    root.plugin(testing.demoCards);
+    testing.installTestHook(runtime, {
+      logs: (type) =>
+        root.logger.buffer
+          .filter((message) => message.type === type)
+          .map((message) => String(message.args[0])),
+      faults: testing.faults,
+      databaseName: WORKBENCH_DATABASE,
+    });
   }
   const container = document.querySelector('#root');
   if (container === null) {

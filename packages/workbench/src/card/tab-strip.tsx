@@ -4,7 +4,7 @@ import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
 import { useDrag } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
-import { useTabContent } from '../runtime-hooks.ts';
+import { useTabContent, useTabNotice } from '../runtime-hooks.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
@@ -16,6 +16,23 @@ const PLAIN_BUTTON = 'button';
 const TAB_ICON_SIZE = 14;
 const CLOSE_ICON_SIZE = 12;
 const CLOSE_ICON = 'x';
+const NOTICE_ICON = 'triangle-alert';
+const NOTICE_ICON_SIZE = 12;
+
+// 页签上的小提示：存下来的内容读不出来回到了初始状态，或者这次没能存下来；悬停看原因
+function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
+  const text = useText(messages);
+  const notice = useTabNotice(props.tab.id);
+  if (notice === undefined) {
+    return null;
+  }
+  const reason = notice === 'reset' ? text.tabNoticeReset : text.tabNoticeSnapshotFailed;
+  return (
+    <span className={styles.tabNotice} title={reason} aria-label={reason} data-notice={notice}>
+      <Icon name={NOTICE_ICON} size={NOTICE_ICON_SIZE} />
+    </span>
+  );
+}
 
 function noSubscription(): () => void {
   return () => undefined;
@@ -62,6 +79,7 @@ function TabButton(props: {
         {tabDisplay.isDirty ? <span className={styles.dirtyDot} /> : null}
       </span>
       <span className={styles.tabTitle}>{title}</span>
+      <TabNoticeMark tab={tab} />
       <button
         type={PLAIN_BUTTON}
         className={styles.tabClose}
@@ -92,6 +110,7 @@ function SoleTabTitle(props: { readonly tab: TabState }): ReactNode {
         {tabDisplay.isDirty ? <span className={styles.dirtyDot} /> : null}
       </span>
       <span className={styles.tabTitle}>{title}</span>
+      <TabNoticeMark tab={props.tab} />
     </span>
   );
 }

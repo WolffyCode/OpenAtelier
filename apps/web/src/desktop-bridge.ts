@@ -1,0 +1,14 @@
+/**
+ * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前
+ * 调它，等它返回的 Promise 结束（页面把还没写的改动写进了存储）再关，最多等 {@link FLUSH_TIMEOUT_MS}。
+ * 不用 preload 和 IPC：页面是同一份浏览器代码，主进程用 `executeJavaScript` 调就够了。
+ */
+export const PREPARE_TO_CLOSE = 'openatelierPrepareToClose';
+
+/** 主进程最多等页面冲刷多久。 */
+export const FLUSH_TIMEOUT_MS = 2000;
+
+declare global {
+  // 主进程按名字找它；页面没有 DOM 以外的入口，只能挂在 globalThis 上
+  var openatelierPrepareToClose: (() => Promise<void>) | undefined;
+}

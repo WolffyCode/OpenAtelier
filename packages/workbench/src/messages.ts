@@ -54,6 +54,20 @@ export const messages = defineMessages({
     deleteCanvasBody: '画布上的 {count} 张卡会一起删掉。',
     delete: '删除',
     canvasDeleted: '已删除画布「{name}」',
+    unreadableCanvasName: '读不出来的画布',
+    canvasUnreadable: '这张画布的数据读不出来，原数据另外留了一份，现在显示为空白',
+    readOnlyOtherTab: '画布正在另一个标签页里编辑，这里看到的可能不是最新的',
+    editHere: '在这里编辑',
+    readOnlyNewerData: '数据来自更新的版本，这里只能看，改动不会保存',
+    readOnlyUpgradeBlocked: '请关掉其他打开着的 OpenAtelier 页面，然后刷新',
+    readOnlyUpgradedElsewhere: '另一个页面升级了数据，请刷新',
+    readOnlyUpgradeFailed: '数据升级没成功，原数据没动；这里只能看，改动不会保存',
+    readOnlyUnavailable: '这里用不了本地存储，改动不会保存',
+    saveFailed: '改动没能保存，请刷新页面',
+    saveQuota: '存储空间不够，改动没能保存；腾出空间后刷新页面',
+    reloadPage: '刷新',
+    tabNoticeReset: '存下来的内容读不出来，另外留了一份，现在从头开始',
+    tabNoticeSnapshotFailed: '内容这次没能存下来',
   },
   en: {
     canvasArea: 'Canvas',
@@ -107,10 +121,33 @@ export const messages = defineMessages({
     deleteCanvasBody: 'The {count} cards on it will be deleted too.',
     delete: 'Delete',
     canvasDeleted: 'Deleted canvas “{name}”',
+    unreadableCanvasName: 'Unreadable canvas',
+    canvasUnreadable:
+      'This canvas couldn’t be read. A copy of the original data was kept; it’s shown empty for now.',
+    readOnlyOtherTab:
+      'This canvas is being edited in another tab. What you see here may be out of date.',
+    editHere: 'Edit here',
+    readOnlyNewerData:
+      'This data comes from a newer version. You can look, but changes won’t be saved.',
+    readOnlyUpgradeBlocked: 'Close the other open OpenAtelier pages, then reload.',
+    readOnlyUpgradedElsewhere: 'Another page upgraded the data. Please reload.',
+    readOnlyUpgradeFailed:
+      'The data upgrade failed; the original data is untouched. Changes won’t be saved here.',
+    readOnlyUnavailable: 'Local storage isn’t available here. Changes won’t be saved.',
+    saveFailed: 'Changes couldn’t be saved. Please reload the page.',
+    saveQuota: 'Not enough storage space; changes couldn’t be saved. Free up space, then reload.',
+    reloadPage: 'Reload',
+    tabNoticeReset: 'The saved content couldn’t be read. A copy was kept; starting fresh.',
+    tabNoticeSnapshotFailed: 'The content couldn’t be saved this time',
   },
 });
 
 /** 第几张画布的默认名字，比如「画布 2」。 */
 export function defaultCanvasName(locale: Locale, position: number): string {
   return formatMessage(messages.pick(locale).defaultCanvasName, { n: position });
+}
+
+/** 画布记录读不出来、连名字和图标也认不出来时，图标栏上显示的名字和图标。 */
+export function unreadableCanvasOf(locale: Locale): { name: string; icon: string } {
+  return { name: messages.pick(locale).unreadableCanvasName, icon: 'triangle-alert' };
 }

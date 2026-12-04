@@ -104,7 +104,7 @@ export const floatBoxSchema = z.object({
 });
 
 /** 一张卡摆在哪的 schema。 */
-const cardPlacementSchema = z.discriminatedUnion('status', [
+export const cardPlacementSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('normal'), rect: gridRectSchema }),
   z.object({ status: z.literal('pinned'), rect: gridRectSchema }),
   z.object({ status: z.literal('floating'), box: floatBoxSchema }),
@@ -128,7 +128,8 @@ export type NewTab = z.output<typeof newTabSchema>;
 /** 内容页签（不含 id）。 */
 export type NewContentTab = z.output<typeof contentTabSchema>;
 
-const tabStateSchema = z.discriminatedUnion('kind', [
+/** 页签的 schema：空白页签，或者内容页签。存储读回来的页签也按它校验。 */
+export const tabStateSchema = z.discriminatedUnion('kind', [
   blankTabSchema.extend({ id: tabIdSchema }),
   contentTabSchema.extend({ id: tabIdSchema }),
 ]);
@@ -139,7 +140,8 @@ const cardBodySchema = z.object({
   activeTabId: tabIdSchema,
 });
 
-const cardStateSchema = z.intersection(cardBodySchema, cardPlacementSchema);
+/** 一张卡的 schema：位置、页签、当前页签。存储读回来的卡也按它校验。 */
+export const cardStateSchema = z.intersection(cardBodySchema, cardPlacementSchema);
 
 /** 画布模型打开时的参数：初始布局。 */
 export const canvasParamsSchema = z.object({
