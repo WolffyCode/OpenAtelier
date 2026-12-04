@@ -93,7 +93,12 @@ test.describe('画布：网格和滚动', () => {
     const clientWidth = await workbench.viewport.evaluate((element) => element.clientWidth);
     await workbench.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
     const afterClick = await workbench.scrollLeft();
-    expect(afterClick).toBeCloseTo(scrollWidth / 2 - clientWidth / 2, -1);
+    // 浏览器会把点的坐标取整（WebKit 往下取），缩略图只有 160 宽，差的这不到一个像素在画布上是十几像素：
+    // 允许差缩略图上一个像素对应的画布宽度
+    const canvasPxPerTrackPx = scrollWidth / track.width;
+    expect(Math.abs(afterClick - (scrollWidth / 2 - clientWidth / 2))).toBeLessThanOrEqual(
+      canvasPxPerTrackPx,
+    );
     await expect(statusBar).not.toContainText('第 1–32 列');
 
     await workbench.drag(
