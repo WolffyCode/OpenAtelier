@@ -1,11 +1,20 @@
 /**
  * 一条命令跑完门禁：静态检查并行跑，全部跑完再统一报告，一次看到所有问题。
- * `--all` 再接着依次跑单测（带覆盖率）、浏览器端到端测试，以及（只在 macOS 上）Mac 客户端测试。
+ *
+ * - 不带参数：只跑静态检查。
+ * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端。全过就记一张凭据
+ *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
+ * - `--all`：上面这些再加 WebKit 端到端和（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
+ * - `--after-merge`：只跑移出合并门槛的那两项（WebKit 端到端、Mac 客户端），合进 alpha 之后在后台跑，
+ *   结果写进文件，用 `pnpm check:last` 看（scripts/lib/after-merge.ts）。
+ *
  * 量帧率的性能用例不在这里：它要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
  * 跑测试这一段要先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑全量测试时排队。
  */
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { writeAfterMergeResult } from './lib/after-merge.ts';
+import { describeReceipt, readReceipt, worktreeTree, writeReceipt } from './lib/check-receipt.ts';
 import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
 
 interface Gate {
@@ -30,11 +39,20 @@ const STATIC_GATES: readonly Gate[] = [
   { name: '密钥', script: 'check:secrets' },
   { name: '分支约定', script: 'check:branch' },
 ];
-const TEST_GATES: readonly Gate[] = [
+/** 合并门槛里的测试：快，而且挂了基本都是真问题。 */
+const MERGE_TEST_GATES: readonly Gate[] = [
   { name: '单测和覆盖率', script: 'test:coverage' },
-  { name: '浏览器端到端', script: 'test:e2e' },
+  { name: 'Chromium 端到端', script: 'test:e2e:chromium' },
 ];
-const DESKTOP_GATE: Gate = { name: 'Mac 客户端', script: 'test:desktop' };
+/** 移出合并门槛、合进 alpha 之后再跑的：慢，而且 WebKit 偶发停摆要靠重跑兜（docs/testing.md）。 */
+const AFTER_MERGE_GATES: readonly Gate[] = [
+  { name: 'WebKit 端到端', script: 'test:e2e:webkit' },
+  { name: 'Mac 客户端', script: 'test:desktop' },
+];
+
+/** 合并门槛那一套的名字，凭据按它区分。 */
+const MERGE_SCOPE = 'merge';
+const SHORT_TREE = 8;
 
 function runGate(gate: Gate): Promise<GateResult> {
   return new Promise((resolve) => {
@@ -59,9 +77,12 @@ async function runSequentially(gates: readonly Gate[]): Promise<GateResult[]> {
 }
 
 // 单测、端到端、Mac 客户端测试一台机器同一时间只跑一套：别的 worktree 正在跑就排队等
-async function runHoldingMachineLock(gates: readonly Gate[]): Promise<GateResult[]> {
+async function runHoldingMachineLock(gates: readonly Gate[], label: string): Promise<GateResult[]> {
+  if (gates.length === 0) {
+    return [];
+  }
   const release = await holdMachineLock({
-    label: 'pnpm check:all',
+    label,
     onWait: (holder) => console.log(describeHolder(holder)),
   });
   try {
@@ -85,9 +106,67 @@ function report(results: readonly GateResult[]): boolean {
   return failures.length === 0;
 }
 
-const { values } = parseArgs({ options: { all: { type: 'boolean', default: false } } });
+/** Mac 客户端测试只在 macOS 上跑。 */
+function onThisMachine(gates: readonly Gate[]): Gate[] {
+  return gates.filter((gate) => process.platform === 'darwin' || gate.script !== 'test:desktop');
+}
+
+/** 这一趟要跑哪几项测试。 */
+function testGatesFor(scope: { readonly isMerge: boolean; readonly isAll: boolean }): Gate[] {
+  if (scope.isAll) {
+    return [...MERGE_TEST_GATES, ...onThisMachine(AFTER_MERGE_GATES)];
+  }
+  return scope.isMerge ? [...MERGE_TEST_GATES] : [];
+}
+
+/** 合进 alpha 之后单独跑那两项，结果写进文件给 `pnpm check:last` 看。 */
+async function runAfterMerge(): Promise<boolean> {
+  const results = await runHoldingMachineLock(
+    onThisMachine(AFTER_MERGE_GATES),
+    'pnpm check:after-merge',
+  );
+  const isPassed = report(results);
+  const path = writeAfterMergeResult({
+    isPassed,
+    gates: results.map((result) => ({ name: result.gate.name, isPassed: result.isPassed })),
+    output: results
+      .filter((result) => !result.isPassed)
+      .map((result) => `──── ${result.gate.name} ────\n${result.output}`)
+      .join('\n'),
+  });
+  console.log(`\n结果写在 ${path}，用 pnpm check:last 看。`);
+  return isPassed;
+}
+
+const { values } = parseArgs({
+  options: {
+    all: { type: 'boolean', default: false },
+    merge: { type: 'boolean', default: false },
+    'after-merge': { type: 'boolean', default: false },
+  },
+});
+
+if (values['after-merge']) {
+  process.exit((await runAfterMerge()) ? 0 : 1);
+}
+
+// 刚在分支上跑过、代码一模一样：直接放行，不重跑
+const tree = worktreeTree();
+const reused = values.merge ? readReceipt({ tree, scope: MERGE_SCOPE }) : undefined;
+if (reused !== undefined) {
+  console.log(describeReceipt(reused));
+  process.exit(0);
+}
+
 const staticResults = await Promise.all(STATIC_GATES.map(runGate));
-const testGates = process.platform === 'darwin' ? [...TEST_GATES, DESKTOP_GATE] : TEST_GATES;
-const testResults = values.all ? await runHoldingMachineLock(testGates) : [];
+const testResults = await runHoldingMachineLock(
+  testGatesFor({ isMerge: values.merge, isAll: values.all }),
+  values.all ? 'pnpm check:all' : 'pnpm check:merge',
+);
 const isAllPassed = report([...staticResults, ...testResults]);
+// 跑的中途树可能被改过，所以按跑之前那棵记；对不上就不记，下次照常跑
+if (isAllPassed && (values.merge || values.all) && tree === worktreeTree()) {
+  writeReceipt(MERGE_SCOPE);
+  console.log(`\n记下这次结果：合并时代码没变的话直接放行（树 ${tree.slice(0, SHORT_TREE)}）。`);
+}
 process.exit(isAllPassed ? 0 : 1);

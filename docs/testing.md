@@ -25,23 +25,25 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 ## 跑法
 
-| 命令                          | 用在                                                      |
-| ----------------------------- | --------------------------------------------------------- |
-| `pnpm test`                   | 默认的无头模式，`pnpm check:all` 也这样跑                 |
-| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目           |
-| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁              |
-| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程              |
-| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                      |
-| `pnpm test:e2e`               | 端到端测试，无头模式                                      |
-| `pnpm test:perf`              | 量帧率：不在 `check:all` 里，合到 `beta` 前在机器空闲时跑 |
-| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                         |
-| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM   |
-| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面     |
-| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                      |
+| 命令                          | 用在                                                     |
+| ----------------------------- | -------------------------------------------------------- |
+| `pnpm test`                   | 默认的无头模式，门禁里也这样跑                           |
+| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目          |
+| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁             |
+| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程             |
+| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                     |
+| `pnpm test:e2e`               | 端到端测试，无头模式                                     |
+| `pnpm test:perf`              | 量帧率：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑 |
+| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                        |
+| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM  |
+| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面    |
+| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                     |
+
+哪些进合并门槛：9 项静态检查、单测和覆盖率、**Chromium** 端到端。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 
-重的测试一台机器同一时间只跑一套：`pnpm check:all` 的测试段、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。开发时跑一部分（`pnpm test:watch`、`pnpm exec vitest run <路径>`）不拿锁，不用排队。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用；别人拿着时打印「排队中：哪个目录从几点起在跑什么」，等它跑完再开始。拿着锁的进程意外退出没释放，排队的一方发现那个进程已经不在了就把锁接过来。`check:all` 里套着跑的 `test:e2e` 不会自己等自己。
+重的测试一台机器同一时间只跑一套：门禁（`pnpm check:merge`、`check:all`、`check:after-merge`）的测试段、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。开发时跑一部分（`pnpm test:watch`、`pnpm exec vitest run <路径>`）不拿锁，不用排队。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用；别人拿着时打印「排队中：哪个目录从几点起在跑什么」，等它跑完再开始。拿着锁的进程意外退出没释放，排队的一方发现那个进程已经不在了就把锁接过来。门禁里套着跑的 `test:e2e` 不会自己等自己。
 
 端到端的 worker 数用 Playwright 的默认值，逻辑核数的一半（10 核的机器上是 5 个），不再往下压：有了锁，同一时间只有一套在跑；用例要做到机器再忙也不挂（见下面「测试纪律」），压 worker 数只会让全量跑得更慢。
 
@@ -72,7 +74,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 ## 覆盖率
 
-按包设门槛，`pnpm test:coverage` 会检查，`pnpm check:all` 里包含它：
+按包设门槛，`pnpm test:coverage` 会检查，合并门槛里包含它：
 
 | 范围                                       | 行覆盖率门槛 |
 | ------------------------------------------ | ------------ |
@@ -93,4 +95,4 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。无头浏览器的帧时钟不一定是 60 Hz（无头的 WebKit 连空页面的帧间隔 p95 也在 18 毫秒左右），所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（Chromium 0.1 毫秒，WebKit 1 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。
 
-性能用例要独占机器，所以不在 `pnpm test:e2e` 和 `pnpm check:all` 里，合并钩子也不跑它：跟别的用例、跟另一个浏览器并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个浏览器），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
+性能用例要独占机器，所以不在 `pnpm test:e2e` 和任何一套门禁里，合并钩子也不跑它：跟别的用例、跟另一个浏览器并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个浏览器），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
