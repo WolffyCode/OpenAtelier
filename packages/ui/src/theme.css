@@ -23,7 +23,16 @@
   --oa-shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
   --oa-page: #0f1110;
   --oa-highlight: rgba(255, 255, 255, 0.075);
-  --oa-chrome: #121414;
+  /* 窗口外框：底色和左上角那片项目色渐变都照 openidea（Apache-2.0）默认深色主题的外框，
+     见它的 src/styles/tokens.css 的 --bg-frame、--project-color-5 和
+     src/workbench/Workbench.module.css 的 .framed（提交 272a1834）。它的圆心跟着标题栏的项目控件，
+     没有这个控件时在左上角；我们没有项目控件，用左上角 */
+  --oa-chrome: #26282c;
+  --oa-chrome-wash: radial-gradient(
+    600px 300px at 0 0,
+    color-mix(in srgb, #3574f0 22%, transparent),
+    transparent
+  );
   --oa-island: #1a1d1c;
   --oa-field: #151817;
   --oa-font-ui:
