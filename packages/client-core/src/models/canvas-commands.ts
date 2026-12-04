@@ -8,7 +8,10 @@ import {
   type GridRect,
 } from '../layout/grid.ts';
 import { placeNewCard } from '../layout/placement.ts';
+import type { PushResult } from '../layout/push.ts';
+import { insertIntoRow, type InsertSide } from '../layout/row-insert.ts';
 import {
+  cardsBesides,
   isOnGrid,
   rectsOfStatus,
   requireCard,
@@ -40,10 +43,20 @@ export interface CreateCardInput extends ViewColumn {
   readonly at?: GridCell | undefined;
 }
 
-/** 页签挪到哪：别的卡（或自己这张卡的第 index 个），或者拖出来变成一张新卡。 */
+/** 插进一排：插到哪张普通卡的哪一边。 */
+export interface RowTarget {
+  readonly targetCardId: CardId;
+  readonly side: InsertSide;
+}
+
+/**
+ * 页签挪到哪：别的卡（或自己这张卡的第 index 个）；拖出来变成一张新卡，放在 `rect`，
+ * 或者插进一排（{@link insertIntoRow}），新卡的大小是 `size`。
+ */
 export type TabDestination =
   | { readonly kind: 'card'; readonly cardId: CardId; readonly index?: number | undefined }
-  | { readonly kind: 'new-card'; readonly rect: GridRect };
+  | { readonly kind: 'new-card'; readonly rect: GridRect }
+  | ({ readonly kind: 'insert'; readonly size: GridSize } & RowTarget);
 
 /** 一条命令执行完的新状态，以及命令的输出。 */
 export interface CommandResult<Output> {
@@ -94,6 +107,16 @@ function placeOnGrid(state: CanvasState, card: CardState, change: GridChange): C
   return { ...state, cards };
 }
 
+/** 把插进一排算出来的位置写回去。 */
+function withPlacements(state: CanvasState, placed: PushResult): CanvasState {
+  const rectById = new Map(placed.map((each) => [each.id, each.rect]));
+  const cards = state.cards.map((card) => {
+    const rect = rectById.get(card.id);
+    return rect === undefined || !isOnGrid(card) ? card : { ...card, rect };
+  });
+  return { ...state, cards };
+}
+
 // 落点那一格就是新卡的左上角；高度超出画布底边时往上挪，不让它越界
 function rectAtCell(at: GridCell, size: GridSize): GridRect {
   const h = Math.min(size.h, GRID_ROWS);
@@ -132,6 +155,32 @@ export function createCard(
 /** 把一张占网格的卡挪到 `rect`，压住的卡向右让开。 */
 export function moveCard(state: CanvasState, cardId: CardId, rect: GridRect): CanvasState {
   return placeOnGrid(state, requireCard(state, cardId), { kind: 'move', rect });
+}
+
+/**
+ * 把一张普通卡插到另一张普通卡的前面或后面：这一排依次让一格，压到的卡往右让开（{@link insertIntoRow}）。
+ * @throws 两张卡不都是普通卡、或者是同一张时
+ */
+export function insertCard(
+  state: CanvasState,
+  input: RowTarget & { readonly cardId: CardId },
+): CanvasState {
+  const card = requireCard(state, input.cardId);
+  if (card.status !== 'normal' || card.id === input.targetCardId) {
+    throw new Error(
+      `卡片 ${card.id} 不能插到卡片 ${input.targetCardId} 旁边：只有普通卡能插进别的普通卡那一排`,
+    );
+  }
+  const placed = insertIntoRow({
+    others: cardsBesides(state.cards, card),
+    dragged: { id: card.id, size: { w: card.rect.w, h: card.rect.h }, origin: card.rect },
+    targetId: input.targetCardId,
+    side: input.side,
+  });
+  if (placed === undefined) {
+    throw new Error(`卡片 ${card.id} 不能插到卡片 ${input.targetCardId} 旁边：目标不是普通卡`);
+  }
+  return withPlacements(state, placed);
 }
 
 /**
@@ -344,6 +393,48 @@ function insertTab(
   });
 }
 
+/** 页签拖出来变成一张新卡：原卡（页签已经拿走）、页签、去处。 */
+interface TabAsNewCard {
+  /** 拿走页签之前的原卡：拿走的是它最后一个页签时它已经从 `state` 里消失了。 */
+  readonly source: CardState;
+  readonly tab: CardState['tabs'][number];
+  readonly to: Exclude<TabDestination, { kind: 'card' }>;
+}
+
+/**
+ * 把页签变成一张新的普通卡：放在 `rect`（压住的向右让开），或者插进一排。
+ * 拖走的是原卡最后一个页签、原卡又是普通卡时，原卡在那一排里空出来的位置照样补。
+ * @throws 放不下、插入的目标不是普通卡时
+ */
+function withTabAsNewCard(state: CanvasState, request: TabAsNewCard): CanvasState {
+  const { source, tab, to } = request;
+  const rect = to.kind === 'insert' ? { col: 0, row: 0, ...to.size } : to.rect;
+  const newCard: CardState = {
+    id: createCardId(),
+    status: 'normal',
+    rect,
+    tabs: [tab],
+    activeTabId: tab.id,
+  };
+  const withNewCard = { ...state, cards: [...state.cards, newCard] };
+  if (to.kind === 'new-card') {
+    return placeOnGrid(withNewCard, newCard, { kind: 'move', rect });
+  }
+  const isSourceGone = source.tabs.length === 1 && isOnGrid(source) && source.status === 'normal';
+  const placed = insertIntoRow({
+    others: cardsBesides(state.cards, newCard),
+    dragged: { id: newCard.id, size: to.size, origin: isSourceGone ? source.rect : undefined },
+    targetId: to.targetCardId,
+    side: to.side,
+  });
+  if (placed === undefined) {
+    throw new Error(
+      `页签 ${tab.id} 不能插到卡片 ${to.targetCardId} 旁边：目标不是普通卡，或者是页签拖走后就没了的原卡`,
+    );
+  }
+  return withPlacements(withNewCard, placed);
+}
+
 /**
  * 挪动页签：换到别的卡、在自己的卡里调顺序、拖出来变成新卡。页签 id 不变，所以它的模型还是同一个实例。
  * @throws 目标卡不存在、新卡的位置放不下时
@@ -370,15 +461,5 @@ export function moveTab(
   if (to.kind === 'card') {
     return insertTab(removed, to, tab);
   }
-  const newCard: CardState = {
-    id: createCardId(),
-    status: 'normal',
-    rect: to.rect,
-    tabs: [tab],
-    activeTabId: tab.id,
-  };
-  return placeOnGrid({ ...removed, cards: [...removed.cards, newCard] }, newCard, {
-    kind: 'move',
-    rect: to.rect,
-  });
+  return withTabAsNewCard(removed, { source: card, tab, to });
 }

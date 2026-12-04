@@ -10,8 +10,14 @@ interface DropPreview {
   readonly rect: GridRect;
   /** 悬浮的卡不吸附格子，没有落点预览，所以只会是普通或固定那一层。 */
   readonly layer: GridStatus;
-  /** 固定的卡放在这里会把别的固定卡挤出画布区：画成放不下的样子，松手回原处。 */
+  /** 附近都放不下：画成红框，松手回原处。 */
   readonly isBlocked: boolean;
+}
+
+/** 合并的目标卡，以及停够了没有。 */
+export interface MergeTarget {
+  readonly cardId: CardId;
+  readonly isReady: boolean;
 }
 
 /** 拖动中的临时状态，只在界面上，不进模型。 */
@@ -19,13 +25,15 @@ export interface DragState {
   readonly preview: DropPreview | null;
   /** 拖动、缩放时画布背景浮现网格点。 */
   readonly isGridVisible: boolean;
-  /** 被拖的那张卡会把这些卡挤开；它们按这里的位置画，CSS 过渡让它们动着让开。 */
+  /** 要让开的卡（插进一排时让位、缩放时挤开）：它们按这里的位置画，CSS 过渡让它们动着让开。 */
   readonly pushedRects: ReadonlyMap<CardId, GridRect>;
   /** 被拖起来的卡、页签：画得淡一些。 */
   readonly liftedCardId: CardId | null;
   readonly liftedTabId: TabId | null;
-  /** 指针停在哪张卡的标题栏上，松手就并进去。 */
-  readonly mergeTargetCardId: CardId | null;
+  /**
+   * 指针在哪张卡的合并区里：整张卡亮起，在约 0.3 秒里亮满（`isReady`），亮满了松手才并进去。
+   */
+  readonly mergeTarget: MergeTarget | null;
   /** 页签在自己标题栏里调顺序时的插入位置。 */
   readonly tabInsertion: { readonly cardId: CardId; readonly index: number } | null;
   /** 跟着指针走的页签小标签。 */
@@ -54,7 +62,7 @@ const IDLE = {
   pushedRects: NO_PUSHED_RECTS,
   liftedCardId: null,
   liftedTabId: null,
-  mergeTargetCardId: null,
+  mergeTarget: null,
   tabInsertion: null,
   ghost: null,
 } as const;

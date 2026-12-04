@@ -82,11 +82,8 @@ test.describe('页签：新增和切换', () => {
     expect(await workbench.componentsOf(detachedCardId)).toEqual(['blank']);
     await expect(workbench.cardTypeGrid(detachedCardId)).toBeVisible();
 
-    // 拖进别的卡的标题栏：并进去成为当前页签，原来那张卡没页签了就消失
-    await workbench.drag(
-      await workbench.grabPoint(detachedCardId),
-      await workbench.grabPoint(target.cardId),
-    );
+    // 拖进别的卡：停一下并进去成为当前页签，原来那张卡没页签了就消失
+    await workbench.mergeCardInto(detachedCardId, target.cardId);
     await expect.poll(() => workbench.cardIdOfTab(blankTabId)).toBe(target.cardId);
     await expect(workbench.card(detachedCardId)).toHaveCount(0);
     expect(await workbench.componentsOf(target.cardId)).toEqual([DEMO.counter, 'blank']);
@@ -237,26 +234,28 @@ test.describe('页签：拖动', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('把页签拖到两张卡之间的缝上：变成一张新卡插进去，后面的卡往右让', async ({ page }) => {
+  test('把页签往左拖进一张卡的远端：变成一张新卡插在它前面，它往右让', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 10, h: 16 });
+    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
+    const source = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 10, h: 16 });
     const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
-    const gap = await workbench.gridPoint({ col: 10, row: 8 });
+    const enter = await workbench.pointInCard(left.cardId, { fromEdge: 'right', depth: 0.1 });
+    const far = await workbench.pointInCard(left.cardId, { fromEdge: 'right', depth: 0.9 });
     await workbench.mouse.move(from.x, from.y);
     await workbench.mouse.down();
-    await workbench.mouse.move(gap.x, gap.y, { steps: 8 });
-    await workbench.expectCardAt(right.cardId, { col: 18, row: 0, w: 10, h: 16 });
+    await workbench.mouse.move(enter.x, enter.y, { steps: 8 });
+    await workbench.mouse.move(far.x, far.y, { steps: 4 });
+    await workbench.expectCardAt(left.cardId, { col: 8, row: 0, w: 10, h: 16 });
     await workbench.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
     const newCardId = await workbench.cardIdOfTab(counterTabId);
     if (newCardId === undefined) {
       throw new Error('页签不见了');
     }
-    expect(await workbench.rectOf(newCardId)).toEqual({ col: 10, row: 8, w: 8, h: 8 });
-    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 10, h: 16 });
+    expect(await workbench.rectOf(newCardId)).toEqual({ col: 0, row: 0, w: 8, h: 8 });
+    expect(await workbench.rectOf(left.cardId)).toEqual({ col: 8, row: 0, w: 10, h: 16 });
     await workbench.expectNoOverlap();
   });
 
@@ -268,13 +267,7 @@ test.describe('页签：拖动', () => {
     const movingTabId = await workbench.addTab(source.cardId, DEMO.counter);
     await workbench.dispatchTab(movingTabId, 'increment', {});
     await workbench.dispatchTab(movingTabId, 'increment', {});
-    const from = await workbench.centerOf(workbench.tabButton(movingTabId));
-    const to = await workbench.grabPoint(target.cardId);
-    await workbench.mouse.move(from.x, from.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(to.x, to.y, { steps: 8 });
-    await expect(workbench.header(target.cardId)).toHaveAttribute('data-merge-target', 'true');
-    await workbench.mouse.up();
+    await workbench.mergeTabInto(movingTabId, target.cardId);
     await expect.poll(() => workbench.cardIdOfTab(movingTabId)).toBe(target.cardId);
     const merged = await workbench.cardState(target.cardId);
     expect(merged.tabs.map((tab) => tab.id)).toEqual([target.tabId, movingTabId]);
@@ -397,10 +390,7 @@ test.describe('页签：模型实例和暂停', () => {
     expect(await workbench.tabState(counterTabId)).toEqual(counterState);
 
     // 拖进便签所在的卡
-    await workbench.drag(
-      await workbench.centerOf(workbench.tabButton(counterTabId)),
-      await workbench.grabPoint(detachedCardId),
-    );
+    await workbench.mergeTabInto(counterTabId, detachedCardId);
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).toBe(detachedCardId);
     expect(await workbench.tabState(counterTabId)).toEqual(counterState);
     expect(await workbench.tabState(noteTabId)).toEqual(noteState);
