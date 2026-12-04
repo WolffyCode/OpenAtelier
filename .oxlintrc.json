@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  // 每条规则对应 docs/code-style.md 里的一条规范；改规则时同步改那份文档
+  // 每条规则对应 docs/code-style.md 或 docs/testing.md 里的一条规范；改规则时同步改那份文档
   "plugins": ["typescript", "unicorn", "oxc", "import", "react", "vitest"],
   "jsPlugins": ["./scripts/lint-rules/plugin.ts", "eslint-plugin-sonarjs"],
   "categories": {
@@ -179,6 +179,13 @@
       "files": ["packages/protocol/src/**", "packages/sdk/src/**", "packages/client-core/src/**"],
       "rules": {
         "openatelier/require-export-jsdoc": "error"
+      }
+    },
+    {
+      // 端到端里点、悬停、拖都不让 Playwright 自己滚画布（docs/testing.md「测试纪律」）
+      "files": ["tests/e2e/**", "tests/desktop/**", "plugins/*/e2e/**"],
+      "rules": {
+        "openatelier/e2e-no-auto-scroll": "error"
       }
     },
     {

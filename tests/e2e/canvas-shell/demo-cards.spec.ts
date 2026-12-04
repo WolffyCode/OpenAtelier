@@ -48,12 +48,12 @@ test.describe('示例卡片：便签和计数器', () => {
     await expect(workbench.header(note.cardId)).toContainText('周会纪要');
 
     // 再改一次：又有未保存的改动，关闭要确认；取消后保存，再关就不用确认
-    await textbox.fill('周会纪要\n第二行！');
+    await workbench.fillWithoutScrolling(textbox, '周会纪要\n第二行！');
     await expect(workbench.dirtyMarkers(note.cardId)).toHaveCount(1);
     await workbench.cardButton(note.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toContainText('周会纪要');
-    await dialog.getByRole('button', { name: '取消' }).click();
+    await dialog.getByRole('button', { name: '取消' }).click(WITHOUT_SCROLLING);
     await expect(workbench.card(note.cardId)).toHaveCount(1);
     await save.click(WITHOUT_SCROLLING);
     await workbench.cardButton(note.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
@@ -90,7 +90,7 @@ test.describe('示例卡片：便签和计数器', () => {
     );
     const grab = await workbench.grabPoint(counter.cardId);
     await page.mouse.click(grab.x, grab.y, { button: 'right' });
-    await page.getByRole('menu').getByRole('menuitem', { name: '清零' }).click();
+    await page.getByRole('menu').getByRole('menuitem', { name: '清零' }).click(WITHOUT_SCROLLING);
     await expect(workbench.card(counter.cardId).getByRole('status', { name: '计数器' })).toHaveText(
       '0',
     );
@@ -213,10 +213,10 @@ test.describe('示例卡片：错误隔离', () => {
     await workbench.cardButton(faulty.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toContainText('出错卡');
-    await dialog.getByRole('button', { name: '取消' }).click();
+    await dialog.getByRole('button', { name: '取消' }).click(WITHOUT_SCROLLING);
     await expect(workbench.card(faulty.cardId)).toHaveCount(1);
     await workbench.cardButton(faulty.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
-    await dialog.getByRole('button', { name: '关闭' }).click();
+    await dialog.getByRole('button', { name: '关闭' }).click(WITHOUT_SCROLLING);
     await expect(workbench.card(faulty.cardId)).toHaveCount(0);
   });
 

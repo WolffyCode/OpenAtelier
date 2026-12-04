@@ -123,7 +123,7 @@ test.describe('画布：网格和滚动', () => {
     await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
     const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
-    await textbox.fill(lines.join('\n'));
+    await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
     await textbox.evaluate((element) => {
       element.scrollTop = 0;
     });

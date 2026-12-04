@@ -51,7 +51,7 @@ test.describe('英文环境', () => {
     await page.mouse.click(point.x, point.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: 'Add card' });
     await expect(menu.getByRole('menuitem')).toHaveText(['Add card']);
-    await menu.getByRole('menuitem', { name: 'Add card' }).click();
+    await menu.getByRole('menuitem', { name: 'Add card' }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(1);
     const [note] = (await workbench.canvas()).cards;
     if (note === undefined) {
@@ -70,7 +70,7 @@ test.describe('英文环境', () => {
     for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
       await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
     }
-    await card.getByRole('textbox', { name: 'Note' }).fill('draft');
+    await workbench.fillWithoutScrolling(card.getByRole('textbox', { name: 'Note' }), 'draft');
     await expect(card.getByRole('button', { name: 'Save' })).toBeEnabled();
 
     await card.getByRole('button', { name: 'Maximize', exact: true }).click(WITHOUT_SCROLLING);
@@ -90,7 +90,7 @@ test.describe('英文环境', () => {
     const dialog = page.getByRole('alertdialog', { name: 'Close tabs with unsaved changes?' });
     await expect(dialog).toContainText('These tabs have unsaved changes that will be lost: Note');
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click(WITHOUT_SCROLLING);
     await expect(card).toHaveCount(0);
   });
 

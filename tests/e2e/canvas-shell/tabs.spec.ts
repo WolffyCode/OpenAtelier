@@ -44,7 +44,7 @@ test.describe('页签：新增和切换', () => {
     await page.mouse.click(grab.x, grab.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: '这张卡' });
     await expect(menu.getByRole('menuitem')).toHaveText(['新增页签', '清零']);
-    await menu.getByRole('menuitem', { name: '新增页签' }).click();
+    await menu.getByRole('menuitem', { name: '新增页签' }).click(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.componentsOf(counter.cardId))
       .toEqual([DEMO.counter, 'blank']);
@@ -134,7 +134,7 @@ test.describe('页签：新增和切换', () => {
     );
 
     const textbox = workbench.card(card.cardId).getByRole('textbox', { name: '便签' });
-    await textbox.fill('购物清单\n牛奶');
+    await workbench.fillWithoutScrolling(textbox, '购物清单\n牛奶');
     await workbench
       .card(card.cardId)
       .getByRole('button', { name: '保存' })
@@ -149,7 +149,10 @@ test.describe('页签：关闭', () => {
     await workbench.open();
     const card = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 12, h: 8 });
     await workbench.placeCard(DEMO.counter, { col: 14, row: 0, w: 8, h: 6 });
-    await workbench.card(card.cardId).getByRole('textbox', { name: '便签' }).fill('草稿');
+    await workbench.fillWithoutScrolling(
+      workbench.card(card.cardId).getByRole('textbox', { name: '便签' }),
+      '草稿',
+    );
     const counterTabId = await workbench.addTab(card.cardId, DEMO.counter);
     await expect(workbench.dirtyMarkers(card.cardId)).toHaveCount(1);
     await workbench
@@ -158,7 +161,7 @@ test.describe('页签：关闭', () => {
       .click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toContainText('便签');
-    await dialog.getByRole('button', { name: '取消' }).click();
+    await dialog.getByRole('button', { name: '取消' }).click(WITHOUT_SCROLLING);
     await expect(dialog).toHaveCount(0);
     expect(await workbench.tabIdsOf(card.cardId)).toEqual([card.tabId, counterTabId]);
     expect(await workbench.tabState(card.tabId)).toEqual({ draft: '草稿', saved: '' });
@@ -167,7 +170,7 @@ test.describe('页签：关闭', () => {
       .card(card.cardId)
       .getByRole('button', { name: '关闭页签「便签」' })
       .click(WITHOUT_SCROLLING);
-    await dialog.getByRole('button', { name: '关闭' }).click();
+    await dialog.getByRole('button', { name: '关闭' }).click(WITHOUT_SCROLLING);
     await expect.poll(() => workbench.tabIdsOf(card.cardId)).toEqual([counterTabId]);
     expect(await workbench.tab(card.tabId)).toBeUndefined();
     // 只剩一个页签时不画页签条，只显示图标和标题
@@ -341,7 +344,10 @@ test.describe('页签：模型实例和暂停', () => {
     const home = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 14, h: 8 });
     const other = await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 10, h: 6 });
     const noteTabId = home.tabId;
-    await workbench.card(home.cardId).getByRole('textbox', { name: '便签' }).fill('别弄丢我');
+    await workbench.fillWithoutScrolling(
+      workbench.card(home.cardId).getByRole('textbox', { name: '便签' }),
+      '别弄丢我',
+    );
     const counterTabId = await workbench.addTab(home.cardId, DEMO.counter);
     const plusOne = workbench.card(home.cardId).getByRole('button', { name: '加一', exact: true });
     await plusOne.click(WITHOUT_SCROLLING);

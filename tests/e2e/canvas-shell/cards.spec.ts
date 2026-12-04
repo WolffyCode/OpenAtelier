@@ -35,7 +35,7 @@ test.describe('卡片：右键新增', () => {
     const menu = page.getByRole('menu', { name: '新增卡片' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem')).toHaveText(['新增卡片']);
-    await menu.getByRole('menuitem', { name: '新增卡片' }).click();
+    await menu.getByRole('menuitem', { name: '新增卡片' }).click(WITHOUT_SCROLLING);
     await expect(menu).toBeHidden();
     const { cards } = await workbench.canvas();
     expect(cards).toHaveLength(1);
@@ -564,22 +564,24 @@ test.describe('卡片：缩放', () => {
     await workbench.open();
     const left = await workbench.placeCard(DEMO.note, { col: 0, row: 2, w: 8, h: 6 });
     const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    // 每伸一次都等卡的过渡停下再点下一个把手：把手还在动时去点，Playwright 会为了点中它去滚画布
-    await workbench.resizeHandle(left.cardId, 'e').dblclick();
+    // 每伸一次都等卡的过渡停下再点下一个把手；点把手不让 Playwright 滚画布（WITHOUT_SCROLLING）：
+    // 把手还没停稳、被挡住时它会重试并自己滚动，后面「伸到当前这一屏的右边」就差出一列
+    await workbench.resizeHandle(left.cardId, 'e').dblclick(WITHOUT_SCROLLING);
     await expect.poll(() => workbench.rectOf(left.cardId)).toEqual({ col: 0, row: 2, w: 10, h: 6 });
     await workbench.expectCardAt(left.cardId, { col: 0, row: 2, w: 10, h: 6 });
-    await workbench.resizeHandle(left.cardId, 's').dblclick();
+    await workbench.resizeHandle(left.cardId, 's').dblclick(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.rectOf(left.cardId))
       .toEqual({ col: 0, row: 2, w: 10, h: 14 });
     await workbench.expectCardAt(left.cardId, { col: 0, row: 2, w: 10, h: 14 });
-    await workbench.resizeHandle(left.cardId, 'n').dblclick();
+    await workbench.resizeHandle(left.cardId, 'n').dblclick(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.rectOf(left.cardId))
       .toEqual({ col: 0, row: 0, w: 10, h: 16 });
     await workbench.expectCardAt(left.cardId, { col: 0, row: 0, w: 10, h: 16 });
-    // 右边没有邻居：伸到当前这一屏的右边，不会伸出去几百列
-    await workbench.resizeHandle(right.cardId, 'e').dblclick();
+    // 右边没有邻居：伸到当前这一屏的右边，不会伸出去几百列。「这一屏」从第 0 列开始，先核对画布没滚过
+    expect(await workbench.settledScrollLeft()).toBe(0);
+    await workbench.resizeHandle(right.cardId, 'e').dblclick(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.rectOf(right.cardId))
       .toEqual({ col: 10, row: 0, w: 22, h: 6 });
@@ -722,19 +724,22 @@ test.describe('卡片：关闭', () => {
     const target = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 8 });
     await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
-    await workbench.card(target.cardId).getByRole('textbox', { name: '便签' }).fill('还没保存');
+    await workbench.fillWithoutScrolling(
+      workbench.card(target.cardId).getByRole('textbox', { name: '便签' }),
+      '还没保存',
+    );
     const counterTabId = await workbench.addTab(target.cardId, DEMO.counter);
     await workbench.cardButton(target.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('便签');
-    await dialog.getByRole('button', { name: '取消' }).click();
+    await dialog.getByRole('button', { name: '取消' }).click(WITHOUT_SCROLLING);
     await expect(dialog).toHaveCount(0);
     expect(await workbench.tabIdsOf(target.cardId)).toEqual([target.tabId, counterTabId]);
     expect(await workbench.tabState(target.tabId)).toEqual({ draft: '还没保存', saved: '' });
 
     await workbench.cardButton(target.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
-    await dialog.getByRole('button', { name: '关闭' }).click();
+    await dialog.getByRole('button', { name: '关闭' }).click(WITHOUT_SCROLLING);
     await expect(workbench.card(target.cardId)).toHaveCount(0);
     expect(await workbench.tab(target.tabId)).toBeUndefined();
     expect(await workbench.tab(counterTabId)).toBeUndefined();

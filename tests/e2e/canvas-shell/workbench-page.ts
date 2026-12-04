@@ -427,6 +427,35 @@ export class WorkbenchPage {
     return (await this.tab(tabId))?.isActive ?? false;
   }
 
+  /**
+   * 聚焦一个元素，但不滚动画布；之后用 `page.keyboard` 按键、输入。Playwright 的 fill、press、focus 聚焦时调的是
+   * 不带 preventScroll 的 focus()，元素没整个露在视口里时浏览器会把画布滚过去，所以端到端里不直接用它们。
+   */
+  async focusWithoutScrolling(target: Locator): Promise<void> {
+    await expect(target).toBeVisible();
+    await target.evaluate((element) => {
+      if (element instanceof HTMLElement) {
+        element.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  /** 把输入框里的内容换成 `text`，不滚动画布：先不滚动地聚焦、全选，再像打字一样输入。 */
+  async fillWithoutScrolling(field: Locator, text: string): Promise<void> {
+    await expect(field).toBeEditable();
+    await this.focusWithoutScrolling(field);
+    await field.evaluate((element) => {
+      if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        element.select();
+      }
+    });
+    if (text === '') {
+      await this.page.keyboard.press('Delete');
+      return;
+    }
+    await this.page.keyboard.insertText(text);
+  }
+
   /** 卡片右上角的按钮，按中文名字找。 */
   cardButton(cardId: string, name: string): Locator {
     return this.header(cardId).getByRole('button', { name, exact: true });
@@ -656,7 +685,7 @@ export class WorkbenchPage {
     const before = new Set((await this.canvas()).cards.map((card) => card.id));
     const point = await this.cellCenter(cell);
     await this.page.mouse.click(point.x, point.y, { button: 'right' });
-    await this.menu.getByRole('menuitem', { name: NEW_CARD, exact: true }).click();
+    await this.menu.getByRole('menuitem', { name: NEW_CARD, exact: true }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await this.canvas()).cards.length).toBe(before.size + 1);
     const created = (await this.canvas()).cards.find((card) => !before.has(card.id));
     if (created === undefined) {
