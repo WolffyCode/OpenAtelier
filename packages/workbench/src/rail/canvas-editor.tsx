@@ -28,6 +28,7 @@ const SUBMIT_BUTTON = 'submit';
 const PRIMARY_VARIANT: ButtonVariant = 'primary';
 const AUTOCOMPLETE_OFF = 'off';
 const HEADER_ICON_SIZE = 14;
+const CHOICE_ICON_SIZE = 18;
 
 function IconChoices(props: {
   readonly label: string;
@@ -51,7 +52,7 @@ function IconChoices(props: {
             className={styles.iconChoice}
             onClick={() => props.onChoose(icon)}
           >
-            <Icon name={icon} />
+            <Icon name={icon} size={CHOICE_ICON_SIZE} />
           </button>
         ))}
       </div>

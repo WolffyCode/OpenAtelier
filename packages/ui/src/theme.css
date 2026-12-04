@@ -11,6 +11,8 @@
   --oa-fg: #fafafa;
   --oa-fg-muted: #a1a5a4;
   --oa-fg-xmuted: #717574;
+  /* 图标栏的图标：openidea 深色主题下图标的颜色 */
+  --oa-icon: #ced0d6;
   --oa-border: #2a2f2e;
   --oa-accent: #20744a;
   --oa-accent-bright: #7ccba0;
@@ -23,7 +25,12 @@
   --oa-shadow-pop: 0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55);
   --oa-page: #0f1110;
   --oa-highlight: rgba(255, 255, 255, 0.075);
-  --oa-chrome: #121414;
+  /* 窗口外框：底色和左上角那片项目色渐变都照 openidea（Apache-2.0）默认深色主题的外框，
+     见它的 src/styles/tokens.css 的 --bg-frame、--project-color-5 和
+     src/workbench/Workbench.module.css 的 .framed（提交 272a1834）。它的圆心跟着标题栏的项目控件，
+     没有这个控件时在左上角；我们没有项目控件，用左上角。颜色是项目色 #3574f0 的 22% */
+  --oa-chrome: #26282c;
+  --oa-chrome-wash: radial-gradient(600px 300px at 0 0, rgb(53 116 240 / 22%), transparent);
   --oa-island: #1a1d1c;
   --oa-field: #151817;
   /* 卡片类型的颜色（sdk 的 CARD_COLORS），用在空白页签宫格的方块上，白色图标压在上面要看得清 */

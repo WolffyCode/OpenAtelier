@@ -3,8 +3,8 @@ import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 主题 token：页面底色 --oa-chrome（#121414）
-const DARK_PAGE_BACKGROUND = 'rgb(18, 20, 20)';
+// 主题 token：页面底色 --oa-chrome，照 openidea 的外框（#26282c）
+const DARK_PAGE_BACKGROUND = 'rgb(38, 40, 44)';
 const RAIL_GAP_PX = 8;
 
 test.describe('文案和外观', () => {

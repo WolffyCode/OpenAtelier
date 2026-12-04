@@ -9,6 +9,13 @@ const WINDOW_CONTROLS = 'windowControls';
 const RAIL_WIDTH = 44;
 const RAIL_COLUMN = 52;
 const CARD_GAP = 8;
+const OPENIDEA_FRAME_RGB = 'rgb(38, 40, 44)';
+const OPENIDEA_PROJECT_TINT = 'rgba(53, 116, 240, 0.22)';
+const MANY_CANVASES = 30;
+const RAIL_ICON_PX = 20;
+const RAIL_ICON_STROKE = '1.5px';
+const IDLE_CANVAS_ICON_RGB = 'rgb(206, 208, 214)';
+const ACTIVE_CANVAS_ICON_RGB = 'rgb(250, 250, 250)';
 
 describe('整个工作台', () => {
   test('首次打开：左边一列图标栏只有「画布 1」，右边是空画布和提示', async () => {
@@ -58,6 +65,59 @@ describe('整个工作台', () => {
         [],
       );
     }
+  });
+
+  test('窗口外框是 openidea 的底色 #26282c，左上角叠一片 600×300 的蓝色径向渐变', async () => {
+    const { container } = await renderWorkbench();
+    const frame = container.firstElementChild;
+    if (!(frame instanceof HTMLElement)) {
+      throw new Error('没找到窗口外框');
+    }
+    const frameStyle = getComputedStyle(frame);
+    expect(frameStyle.backgroundColor).toBe(OPENIDEA_FRAME_RGB);
+    expect(frameStyle.backgroundImage).toMatch(/^radial-gradient\(600px 300px at 0px 0px, /);
+    expect(frameStyle.backgroundImage).toContain(OPENIDEA_PROJECT_TINT);
+  });
+
+  test('图标栏的画布图标和入口都是 20 像素、线宽 1.5；画布图标平时是 #ced0d6，当前画布是白的', async () => {
+    const { runtime } = await renderWorkbench();
+    await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+    const idleCanvas = page.getByRole('button', { name: '画布 1' }).element();
+    const activeCanvas = page.getByRole('button', { name: '第二张' }).element();
+    const home = page.getByRole('navigation').element().querySelector('[data-rail-entry="home"]');
+    for (const holder of [idleCanvas, activeCanvas, home]) {
+      const icon = holder?.querySelector('svg');
+      if (icon === null || icon === undefined) {
+        throw new Error('图标栏里有个位置没画图标');
+      }
+      expect(icon.getBoundingClientRect().width).toBe(RAIL_ICON_PX);
+      expect(getComputedStyle(icon).strokeWidth).toBe(RAIL_ICON_STROKE);
+    }
+    expect(getComputedStyle(idleCanvas).color).toBe(IDLE_CANVAS_ICON_RGB);
+    expect(getComputedStyle(activeCanvas).color).toBe(ACTIVE_CANVAS_ICON_RGB);
+  });
+
+  test('画布多到图标栏放不下时只有画布列表滚动，主页和最底下的入口不动', async () => {
+    const { runtime } = await renderWorkbench();
+    for (let index = 0; index < MANY_CANVASES; index++) {
+      await runtime.canvasList.dispatch('createCanvas', { name: `第 ${index} 张`, icon: 'code' });
+    }
+    const rail = page.getByRole('navigation').element();
+    const home = rail.querySelector('[data-rail-entry="home"]');
+    const settings = rail.querySelector('[data-rail-entry="settings"]');
+    const list = page.getByRole('button', { name: '画布 1' }).element().parentElement;
+    if (home === null || settings === null || list === null) {
+      throw new Error('图标栏里少了主页、设置或画布列表');
+    }
+    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+    const homeTop = home.getBoundingClientRect().top;
+    const settingsTop = settings.getBoundingClientRect().top;
+    list.scrollTop = list.scrollHeight;
+    expect(home.getBoundingClientRect().top).toBe(homeTop);
+    expect(settings.getBoundingClientRect().top).toBe(settingsTop);
+    expect(settings.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      rail.getBoundingClientRect().bottom,
+    );
   });
 
   test('画布区按一屏 32 列、16 行分格：测试窗口里一列 30 像素、一行 40 像素', async () => {

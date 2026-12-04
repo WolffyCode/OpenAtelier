@@ -1,9 +1,12 @@
 import { createCanvasId } from '@openatelier/client-core';
+import { hasIcon } from '@openatelier/ui';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CANVAS_ICONS, unusedCanvasIcon } from './canvas-icons.ts';
 import { addCanvas, canvasNamesOf, railButton, renderRail } from './rail-testing.tsx';
 
+const ICON_ROWS = 6;
+const ICONS_PER_ROW = 8;
 const nameBox = page.getByRole('textbox', { name: '名字' });
 const confirmButton = page.getByRole('button', { name: '确定', exact: true });
 
@@ -34,7 +37,7 @@ describe('新建画布', () => {
     await expect.element(nameBox).toHaveValue('');
     await expect.element(nameBox).toHaveFocus();
     await expect.element(nameBox).toHaveAttribute('placeholder', '画布 2');
-    await expect.element(iconChoice('square-dashed')).toHaveAttribute('aria-checked', 'true');
+    await expect.element(iconChoice('code')).toHaveAttribute('aria-checked', 'true');
     await expect.element(iconChoice('layout-dashboard')).toHaveAttribute('aria-checked', 'false');
     expect(page.getByRole('radio').elements()).toHaveLength(CANVAS_ICONS.length);
     await expect.element(railButton('新建画布')).toHaveAttribute('aria-expanded', 'true');
@@ -51,7 +54,7 @@ describe('新建画布', () => {
     await userEvent.keyboard('{Enter}');
     await expect.element(railButton('画布 2')).toHaveAttribute('aria-current', 'true');
     expect(canvasNamesOf(runtime)).toEqual(['画布 1', '画布 2']);
-    expect(runtime.canvasList.getState().canvases[1]?.icon).toBe('square-dashed');
+    expect(runtime.canvasList.getState().canvases[1]?.icon).toBe('code');
     await expect.element(newCanvasPanel()).not.toBeInTheDocument();
   });
 
@@ -150,6 +153,27 @@ describe('改名和换图标', () => {
     await openEditPanelFor('设计', '改名');
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
     await expect.element(editPanel()).not.toBeInTheDocument();
+  });
+});
+
+describe('可选图标', () => {
+  test('6 行、每行 8 个，没有重复，每个都画得出来', () => {
+    expect(CANVAS_ICONS).toHaveLength(ICON_ROWS * ICONS_PER_ROW);
+    expect(new Set(CANVAS_ICONS).size).toBe(CANVAS_ICONS.length);
+    expect(CANVAS_ICONS.filter((icon) => !hasIcon(icon))).toEqual([]);
+  });
+
+  test('有主页和 git 常用的几个，没有虚线方框', () => {
+    expect(CANVAS_ICONS).toEqual(
+      expect.arrayContaining([
+        'house',
+        'git-branch',
+        'git-commit-horizontal',
+        'git-merge',
+        'git-pull-request',
+      ]),
+    );
+    expect(CANVAS_ICONS).not.toContain('square-dashed');
   });
 });
 
