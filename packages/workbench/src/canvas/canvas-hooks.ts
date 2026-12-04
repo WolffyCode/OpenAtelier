@@ -149,3 +149,20 @@ export function useEscapeToRestore(
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [canvas, isMaximized, onError]);
 }
+
+/** 放大时视口不能滚，把它对齐到整列，放大的卡才正好铺满画布区。 */
+export function useScrollAlignedWhileMaximized(
+  viewportRef: RefObject<HTMLDivElement | null>,
+  scroll: {
+    readonly isMaximized: boolean;
+    readonly viewCol: number;
+    readonly metrics: GridMetrics;
+  },
+): void {
+  const { isMaximized, viewCol, metrics } = scroll;
+  useLayoutEffect(() => {
+    if (isMaximized && viewportRef.current !== null) {
+      viewportRef.current.scrollLeft = viewCol * metrics.colPx;
+    }
+  }, [viewportRef, isMaximized, viewCol, metrics]);
+}

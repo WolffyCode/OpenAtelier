@@ -12,7 +12,14 @@ export function DropPreview(props: { readonly layer: GridStatus }): ReactNode {
   if (preview === null || preview.layer !== props.layer) {
     return null;
   }
-  return <div className={styles.preview} style={rectToPixels(preview.rect, metrics)} />;
+  return (
+    <div
+      className={styles.preview}
+      style={rectToPixels(preview.rect, metrics)}
+      data-drop-preview={props.layer}
+      data-blocked={preview.isBlocked}
+    />
+  );
 }
 
 /** 拖页签时跟着指针走的小标签。 */

@@ -1,10 +1,14 @@
 import { GRID_ROWS, MIN_CARD_SIZE, type CardId, type GridSize, type TabId } from '@openatelier/sdk';
 import { createCardId, createTabId } from '../ids.ts';
-import { isInsideCanvas, VISIBLE_COLS, type GridCell, type GridRect } from '../layout/grid.ts';
-import { placeNewCard } from '../layout/placement.ts';
-import { pushAside } from '../layout/push.ts';
 import {
-  cardsBesides,
+  clampBetween,
+  isInsideCanvas,
+  VISIBLE_COLS,
+  type GridCell,
+  type GridRect,
+} from '../layout/grid.ts';
+import { placeNewCard } from '../layout/placement.ts';
+import {
   isOnGrid,
   rectsOfStatus,
   requireCard,
@@ -17,6 +21,7 @@ import {
   type FloatBox,
   type NewTab,
 } from './canvas-state.ts';
+import { pushWithinLayer, type GridChange } from './grid-layer.ts';
 
 // 画布模型每条命令的纯逻辑：输入旧状态，返回新状态；放不下、找不到时抛错，状态不动。
 
@@ -62,20 +67,27 @@ function withoutCard(state: CanvasState, cardId: CardId): CanvasState {
 }
 
 /**
- * 把一张占网格的卡摆到 `rect`：压住的同状态卡一律向右让开，连锁让下去。
- * @throws 卡是悬浮的、`rect` 小于最小尺寸或越出画布上下边时
+ * 把一张占网格的卡挪到或缩放到 `change.rect`，同一层挡路的卡按挤占规则让开（{@link pushWithinLayer}）。
+ * @throws 卡是悬浮的、`rect` 小于最小尺寸或越出画布上下边、挤不下时
  */
-function placeOnGrid(state: CanvasState, card: CardState, rect: GridRect): CanvasState {
+function placeOnGrid(state: CanvasState, card: CardState, change: GridChange): CanvasState {
   if (!isOnGrid(card)) {
     throw new Error(`卡片 ${card.id} 是悬浮的，位置按比例算，不走网格`);
   }
-  const isBigEnough = rect.w >= MIN_CARD_SIZE.w && rect.h >= MIN_CARD_SIZE.h;
-  // 固定的卡按屏幕坐标算，越过画布区右边就看不见了；普通卡所在的画布向右无限延伸，不设右边界
-  const isWithinScreen = card.status !== 'pinned' || rect.col + rect.w <= VISIBLE_COLS;
-  if (!isBigEnough || !isInsideCanvas(rect) || !isWithinScreen) {
+  const { rect } = change;
+  const isPlaceable =
+    rect.w >= MIN_CARD_SIZE.w && rect.h >= MIN_CARD_SIZE.h && isInsideCanvas(rect);
+  if (!isPlaceable) {
     throw new Error(`这里放不下：${JSON.stringify(rect)}`);
   }
-  const pushed = pushAside({ id: card.id, rect }, cardsBesides(state.cards, card));
+  const pushed = pushWithinLayer(state.cards, card, change);
+  if (pushed === undefined) {
+    throw new Error(
+      card.status === 'pinned'
+        ? '固定的卡放不下：会把别的固定卡挤出画布区'
+        : '左边放不下：挡路的卡都缩到最小了',
+    );
+  }
   const rectById = new Map(pushed.map((placed) => [placed.id, placed.rect]));
   const cards = state.cards.map((each) => {
     const moved = rectById.get(each.id);
@@ -114,19 +126,22 @@ export function createCard(
   };
   const seen = { ...state, scrollCol: input.viewCol, cards: [...state.cards, card] };
   return {
-    state: placeOnGrid(seen, card, rect),
+    state: placeOnGrid(seen, card, { kind: 'move', rect }),
     output: { cardId: card.id, tabId: tab.id },
   };
 }
 
 /** 把一张占网格的卡挪到 `rect`，压住的卡向右让开。 */
 export function moveCard(state: CanvasState, cardId: CardId, rect: GridRect): CanvasState {
-  return placeOnGrid(state, requireCard(state, cardId), rect);
+  return placeOnGrid(state, requireCard(state, cardId), { kind: 'move', rect });
 }
 
-/** 把一张占网格的卡缩放成 `rect`，压住的卡向右让开。 */
+/**
+ * 把一张占网格的卡缩放成 `rect`：左边界往左伸时挡路的卡向左顶（顶到墙就由近到远缩小），
+ * 否则压住的卡向右让开。
+ */
 export function resizeCard(state: CanvasState, cardId: CardId, rect: GridRect): CanvasState {
-  return placeOnGrid(state, requireCard(state, cardId), rect);
+  return placeOnGrid(state, requireCard(state, cardId), { kind: 'resize', rect });
 }
 
 /** 把一张悬浮的卡挪到 `box`（画布区里的比例）。 @throws 卡不是悬浮的时候 */
@@ -144,6 +159,11 @@ export interface SetCardStatusInput extends ViewColumn {
   readonly status: CardStatus;
   /** 这张卡此刻在画布区里占的比例，换成悬浮时用它定位置。 */
   readonly box: FloatBox;
+  /**
+   * 这张卡此刻在画布区里吸附到的那几格（屏幕坐标），悬浮的卡回到网格时用它：
+   * 格子和比例之间差着画布四周的边和卡片间距，只有界面知道像素，由界面量好。
+   */
+  readonly screenRect: GridRect;
 }
 
 /**
@@ -152,7 +172,7 @@ export interface SetCardStatusInput extends ViewColumn {
  * - 普通 → 固定：画布坐标减去当前看到的第一列，卡就钉在屏幕上此刻的位置。
  * - 固定 → 普通：加回来，卡回到画布上它此刻对应的位置。
  * - 换成悬浮：用界面量到的比例，脱离网格。
- * - 悬浮 → 网格：按比例换算回格子，压住别人就把别人挤开。
+ * - 悬浮 → 网格：用界面量到的屏幕格子（普通卡再加上当前看到的第一列），压住别人就把别人挤开。
  */
 export function setCardStatus(state: CanvasState, input: SetCardStatusInput): CanvasState {
   const card = requireCard(state, input.cardId);
@@ -170,9 +190,9 @@ export function setCardStatus(state: CanvasState, input: SetCardStatusInput): Ca
         to: input.status,
         viewCol: input.viewCol,
       })
-    : rectFromBox(input.box, input.viewCol, input.status);
+    : rectFromScreen(input.screenRect, input.viewCol, input.status);
   const moved = withPlacement(card, { status: input.status, rect });
-  return placeOnGrid(replaceCard(seen, moved), moved, rect);
+  return placeOnGrid(replaceCard(seen, moved), moved, { kind: 'move', rect });
 }
 
 // 整套换掉位置，不留上一个状态的坐标：换成悬浮的卡不该还带着 rect，回到网格的卡不该还带着 box
@@ -196,14 +216,20 @@ function shiftedForStatus({ rect, from, to, viewCol }: StatusShift): GridRect {
   return { ...rect, col: Math.max(0, col) };
 }
 
-// 悬浮的卡回到网格：比例乘以一屏的列数和行数，就是它在屏幕上盖住的那几格
-function rectFromBox(box: FloatBox, viewCol: number, status: 'normal' | 'pinned'): GridRect {
-  const screenCol = Math.round(box.left * VISIBLE_COLS);
+// 悬浮的卡回到网格：它在屏幕上盖住的那几格先夹回一屏里、不小于最小尺寸，普通卡再换成画布坐标
+function rectFromScreen(
+  screenRect: GridRect,
+  viewCol: number,
+  status: 'normal' | 'pinned',
+): GridRect {
+  const w = clampBetween(screenRect.w, MIN_CARD_SIZE.w, VISIBLE_COLS);
+  const h = clampBetween(screenRect.h, MIN_CARD_SIZE.h, GRID_ROWS);
+  const screenCol = clampBetween(screenRect.col, 0, VISIBLE_COLS - w);
   return {
-    col: Math.max(0, status === 'pinned' ? screenCol : screenCol + viewCol),
-    row: Math.max(0, Math.min(Math.round(box.top * GRID_ROWS), GRID_ROWS - MIN_CARD_SIZE.h)),
-    w: Math.max(MIN_CARD_SIZE.w, Math.round(box.width * VISIBLE_COLS)),
-    h: Math.max(MIN_CARD_SIZE.h, Math.round(box.height * GRID_ROWS)),
+    col: status === 'pinned' ? screenCol : screenCol + viewCol,
+    row: clampBetween(screenRect.row, 0, GRID_ROWS - h),
+    w,
+    h,
   };
 }
 
@@ -332,5 +358,8 @@ export function moveTab(
     tabs: [tab],
     activeTabId: tab.id,
   };
-  return placeOnGrid({ ...removed, cards: [...removed.cards, newCard] }, newCard, to.rect);
+  return placeOnGrid({ ...removed, cards: [...removed.cards, newCard] }, newCard, {
+    kind: 'move',
+    rect: to.rect,
+  });
 }

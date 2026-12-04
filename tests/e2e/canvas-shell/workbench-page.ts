@@ -52,10 +52,30 @@ const VISIBLE_COLS = 32;
 const GRID_ROWS = 16;
 const HALF_CELL = 0.5;
 const NORMAL_LAYER: GridLayer = 'normal';
+const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 // 按下后要挪过 4 像素拖动才算开始
 const DRAG_START_PX = 6;
 // 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
 const BOX_TOLERANCE_PX = 1.5;
+
+/**
+ * 点卡片里的东西（标题栏按钮、页签、内容里的按钮和输入框）一律带上它：Playwright 照样等元素停稳再点，
+ * 只是不替用户滚动。不带的话，元素还在过渡里（刚摆好、刚换状态）时 Playwright 会重试，从第 2 次起
+ * 依次按 end、center、start 对齐调 scrollIntoView，把画布视口滚走（实测「固定」按钮第 4 次按 start
+ * 对齐会滚 190 像素），后面按格子算的屏幕位置就全错了。
+ */
+export const WITHOUT_SCROLLING = { scroll: 'none' } as const;
+
+// 元素自己、或者它所在的卡还有没播完的过渡时，量到的是半路上的位置
+function isMoving(locator: Locator): Promise<boolean> {
+  return locator.evaluate((element) =>
+    [element, element.closest('[data-card-id]')].some(
+      (each) =>
+        each !== null &&
+        each.getAnimations().some((animation) => animation.playState === 'running'),
+    ),
+  );
+}
 
 function rectsOverlap(first: GridRect, second: GridRect): boolean {
   const isApartHorizontally =
@@ -221,6 +241,63 @@ export class WorkbenchPage {
     return this.viewport.evaluate((element) => element.scrollLeft);
   }
 
+  /** 等视口不再滚动（隔两帧滚动位置不变），返回停下时的滚动位置。 */
+  async settledScrollLeft(): Promise<number> {
+    const isStill = (): Promise<boolean> =>
+      this.viewport.evaluate(async (element) => {
+        const before = element.scrollLeft;
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+        return element.scrollLeft === before;
+      });
+    await expect.poll(isStill, { message: '画布一直在滚' }).toBe(true);
+    return this.scrollLeft();
+  }
+
+  /**
+   * 从现在起由页面自己记下指针最后一次移动、视口第一次滚动的时刻，用来核对「拖到边缘要停留一会儿才滚」。
+   * 在测试进程里掐表不准：机器忙时浏览器和测试进程之间一来一回就能耗掉几百毫秒。
+   */
+  async recordEdgeScroll(): Promise<void> {
+    await this.viewport.evaluate((element) => {
+      const timing = { lastMoveAt: 0, firstScrollAt: 0 };
+      Reflect.set(globalThis, 'edgeScrollTiming', timing);
+      const recordMove = (): void => {
+        if (timing.firstScrollAt === 0) {
+          timing.lastMoveAt = performance.now();
+        }
+      };
+      window.addEventListener('pointermove', recordMove, true);
+      element.addEventListener(
+        'scroll',
+        () => {
+          timing.firstScrollAt = performance.now();
+          window.removeEventListener('pointermove', recordMove, true);
+        },
+        { once: true },
+      );
+    });
+  }
+
+  /** 等视口滚起来，返回从指针最后一次移动（停在边缘上）到第一次滚动隔了多少毫秒。 */
+  async edgeScrollDelay(): Promise<number> {
+    const readTiming = (): Promise<{ lastMoveAt: number; firstScrollAt: number }> =>
+      this.page.evaluate(() => {
+        const timing: unknown = Reflect.get(globalThis, 'edgeScrollTiming');
+        if (typeof timing !== 'object' || timing === null) {
+          throw new Error('还没开始记录');
+        }
+        return {
+          lastMoveAt: Number(Reflect.get(timing, 'lastMoveAt')),
+          firstScrollAt: Number(Reflect.get(timing, 'firstScrollAt')),
+        };
+      });
+    await expect.poll(async () => (await readTiming()).firstScrollAt).toBeGreaterThan(0);
+    const timing = await readTiming();
+    return timing.firstScrollAt - timing.lastMoveAt;
+  }
+
   /** 像触控板横滑一样，直接把视口滚到某个位置。 */
   async scrollTo(left: number): Promise<void> {
     await this.viewport.evaluate((element, value) => {
@@ -268,20 +345,33 @@ export class WorkbenchPage {
 
   /**
    * 在滚动画布的给定位置摆一张普通卡：先用测试钩子建卡（不给落点，它自己找空位，不挤任何卡），
-   * 再用缩放命令把它放到位，等界面画出来。缩放命令压住谁就把谁挤开，
+   * 再用缩放命令把它放到位，等界面画出来、页签的内容建好。缩放命令压住谁就把谁挤开，
    * 所以依次摆的几张卡目标位置要互不重叠，前面摆好的卡才不会被挤走。
    */
   async placeCard(cardTypeId: string, rect: GridRect): Promise<CreatedCard> {
     const card = await this.createCard(cardTypeId);
     await this.dispatchCanvas('resizeCard', { cardId: card.cardId, rect });
     await this.expectCardAt(card.cardId, rect);
+    await this.expectTabSettled(card.tabId);
     return card;
   }
 
-  /** 用测试钩子在卡里加一个页签（组件 id 跟示例卡片的卡片类型 id 一样），返回新页签的 id。 */
+  /** 用测试钩子在卡里加一个页签（组件 id 跟示例卡片的卡片类型 id 一样），等它的内容建好，返回新页签的 id。 */
   async addTab(cardId: string, component: string): Promise<string> {
     await this.dispatchCanvas('addTab', { cardId, tab: { component, params: {} } });
-    return (await this.cardState(cardId)).activeTabId;
+    const { activeTabId } = await this.cardState(cardId);
+    await this.expectTabSettled(activeTabId);
+    return activeTabId;
+  }
+
+  // 页签的内容建好之前，页签条上先显示卡片类型的名字，建好后换成内容给的标题（计数器从「计数器」变成「0」），
+  // 页签条会变宽变窄；等它建好（或者建失败）再量页签的位置
+  private async expectTabSettled(tabId: string): Promise<void> {
+    const isSettled = async (): Promise<boolean> => {
+      const status = (await this.tab(tabId))?.status;
+      return status !== undefined && status !== TAB_LOADING;
+    };
+    await expect.poll(isSettled, { message: `页签 ${tabId} 的内容一直没建好` }).toBe(true);
   }
 
   /** 页签模型的状态；模型没建好时是 `undefined`。 */
@@ -304,14 +394,14 @@ export class WorkbenchPage {
     return this.header(cardId).locator('[class*="_dirtyDot_"]');
   }
 
-  /** 拖动时的落点预览框。挤占总能放下，预览框没有「放不下」的样子，只能按样式类找。 */
+  /** 拖动时的落点预览框；放不下时它带着 `data-blocked="true"`。 */
   get dropPreview(): Locator {
-    return this.areaElement.locator('[class*="_preview_"]');
+    return this.areaElement.locator('[data-drop-preview]');
   }
 
   /** 拖动、缩放时浮现的网格点。 */
   get gridDots(): Locator {
-    return this.areaElement.locator('[class*="_gridDots_"]');
+    return this.areaElement.locator('[data-grid-dots]');
   }
 
   /** 弹出的菜单。 */
@@ -325,12 +415,17 @@ export class WorkbenchPage {
   }
 
   /** 底部的一条提示。 */
-  toast(text: string): Locator {
+  toast(text: string | RegExp): Locator {
     return this.page.getByRole('status').filter({ hasText: text });
   }
 
-  /** 一个元素在屏幕上的框。 */
+  /** 一个元素停稳后在屏幕上的框：它自己和它所在的卡的过渡都播完了才量。 */
   async boxOf(locator: Locator): Promise<Box> {
+    await expect.poll(() => isMoving(locator), { message: '元素一直在动' }).toBe(false);
+    return this.currentBoxOf(locator);
+  }
+
+  private async currentBoxOf(locator: Locator): Promise<Box> {
     const box = await locator.boundingBox();
     if (box === null) {
       throw new Error('元素不可见');
@@ -404,11 +499,12 @@ export class WorkbenchPage {
     return this.boxOf(this.areaElement);
   }
 
-  /** 等一个元素在屏幕上的框跟 `expected` 一样（卡片挪动有过渡动画，等它停下）。 */
+  /** 等一个元素停在 `expected` 上：框对上了，过渡也播完了（只差不到一个多像素时它可能还在滑）。 */
   async expectBox(locator: Locator, expected: Box | (() => Promise<Box>)): Promise<void> {
     await expect(async () => {
       const wanted = typeof expected === 'function' ? await expected() : expected;
-      const actual = await this.boxOf(locator);
+      expect(await isMoving(locator), '还在过渡里').toBe(false);
+      const actual = await this.currentBoxOf(locator);
       const gaps = {
         x: Math.abs(actual.x - wanted.x),
         y: Math.abs(actual.y - wanted.y),
@@ -549,8 +645,10 @@ export class WorkbenchPage {
     }
     await expect(async () => {
       for (const { first, second } of pairs) {
-        const firstBox = await this.boxOf(this.card(first.id));
-        const secondBox = await this.boxOf(this.card(second.id));
+        expect(await isMoving(this.card(first.id)), `${first.id} 还在过渡里`).toBe(false);
+        expect(await isMoving(this.card(second.id)), `${second.id} 还在过渡里`).toBe(false);
+        const firstBox = await this.currentBoxOf(this.card(first.id));
+        const secondBox = await this.currentBoxOf(this.card(second.id));
         const overlapWidth =
           Math.min(firstBox.x + firstBox.width, secondBox.x + secondBox.width) -
           Math.max(firstBox.x, secondBox.x);

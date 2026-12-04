@@ -1,5 +1,12 @@
 import { isOnGrid, type CardState, type FloatBox, type GridRect } from '@openatelier/client-core';
-import { boxOfPixels, rectToPixels, type AreaSize, type GridMetrics } from './grid-geometry.ts';
+import {
+  boxOfPixels,
+  pixelsOfBox,
+  rectNearPixels,
+  rectToPixels,
+  type AreaSize,
+  type GridMetrics,
+} from './grid-geometry.ts';
 
 /** 占网格的两种状态：普通和固定。悬浮的卡不占格子。 */
 export type GridStatus = 'normal' | 'pinned';
@@ -55,4 +62,17 @@ export function boxOfCard(card: CardState, viewport: CanvasViewport): FloatBox {
   const onScreen =
     card.status === 'pinned' ? card.rect : { ...card.rect, col: card.rect.col - viewport.viewCol };
   return boxOfPixels(rectToPixels(onScreen, viewport.metrics), viewport.areaSize);
+}
+
+/**
+ * 一张卡此刻在画布区里盖住的格子（屏幕坐标）：悬浮的卡回到网格时模型按它定位置。
+ * 悬浮卡按像素吸附到最近的格子，扣掉了画布四周的边和卡片间距，不是拿比例乘列数。
+ */
+export function screenRectOfCard(card: CardState, viewport: CanvasViewport): GridRect {
+  if (!isOnGrid(card)) {
+    return rectNearPixels(pixelsOfBox(card.box, viewport.areaSize), viewport.metrics);
+  }
+  return card.status === 'pinned'
+    ? card.rect
+    : { ...card.rect, col: card.rect.col - viewport.viewCol };
 }

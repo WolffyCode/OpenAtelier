@@ -82,6 +82,10 @@
     width 0.09s var(--oa-ease),
     height 0.09s var(--oa-ease);
 }
+.preview[data-blocked='true'] {
+  border-color: var(--oa-danger);
+  background: color-mix(in srgb, var(--oa-danger) 13%, transparent);
+}
 .ghost {
   position: fixed;
   z-index: 500;

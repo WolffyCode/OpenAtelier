@@ -18,5 +18,5 @@ export function GridDots(): ReactNode {
     backgroundSize: `${metrics.colPx / HALF}px ${metrics.rowPx / HALF}px`,
     backgroundPosition: `${GRID_PAD - metrics.colPx / QUARTER}px ${GRID_PAD - metrics.rowPx / QUARTER}px`,
   };
-  return <div className={styles.gridDots} data-visible={isVisible} style={dots} />;
+  return <div className={styles.gridDots} data-grid-dots data-visible={isVisible} style={dots} />;
 }

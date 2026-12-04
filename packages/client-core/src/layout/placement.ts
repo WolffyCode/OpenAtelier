@@ -1,8 +1,7 @@
 import { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from '@openatelier/sdk';
 import {
-  NEAR_RADIUS,
   VISIBLE_COLS,
-  isFree,
+  clampBetween,
   rectsOverlap,
   rightEdgeOf,
   type GridCell,
@@ -52,15 +51,6 @@ interface ResizeRequest {
   readonly rightLimit: number;
 }
 
-interface DetachedTabOptions {
-  /** 指针落点换算成的格子；可以越出画布，会先夹回画布里。 */
-  readonly cell: GridCell;
-  /** 页签那种卡想要的大小。 */
-  readonly preferred: GridSize;
-  /** 滚动画布里已有的卡，不含固定的。 */
-  readonly others: readonly GridRect[];
-}
-
 /** 判断第 `col` 列从 `row` 行起往下 `h` 行是不是都空着。 */
 type ColumnSpanCheck = (col: number, row: number, h: number) => boolean;
 
@@ -70,11 +60,6 @@ interface CornerSearch {
   /** 右边最远到哪条竖线（屏幕右边界，或者不限）。 */
   readonly rightLimit: number;
   readonly isColumnSpanFree: ColumnSpanCheck;
-}
-
-function clampBetween(value: number, lower: number, upper: number): number {
-  // 上限比下限还小时取下限：缩放时宁可停在最小尺寸，也不让卡片变得比最小尺寸还小
-  return Math.max(lower, Math.min(upper, value));
 }
 
 function rowsOverlap(first: GridRect, second: GridRect): boolean {
@@ -96,26 +81,6 @@ function largerRect(kept: GridRect | undefined, candidate: GridRect): GridRect {
   }
   return kept;
 }
-
-function ringOf(offset: GridCell): number {
-  return Math.max(Math.abs(offset.col), Math.abs(offset.row));
-}
-
-function offsetsWithinNearRadius(): GridCell[] {
-  const offsets: GridCell[] = [];
-  for (let colShift = -NEAR_RADIUS; colShift <= NEAR_RADIUS; colShift++) {
-    for (let rowShift = -NEAR_RADIUS; rowShift <= NEAR_RADIUS; rowShift++) {
-      offsets.push({ col: colShift, row: rowShift });
-    }
-  }
-  return offsets;
-}
-
-// 一圈一圈往外找，照界面稿里拖出页签的做法（updateTabDrag）。排序是稳定的，一样远的保持
-// 先列后行的顺序，跟界面稿逐格扫描时谁先找到谁赢一致。
-const NEAR_OFFSETS_BY_RING = offsetsWithinNearRadius().toSorted(
-  (first, second) => ringOf(first) - ringOf(second),
-);
 
 /** 左上角定在 `corner`，不超过想要的大小、不小于 `minimum` 时，能放下的面积最大的一块。 */
 function largestRectFrom(corner: GridCell, search: CornerSearch): GridRect | undefined {
@@ -297,37 +262,4 @@ export function clampResize(options: ResizeOptions): GridRect {
     return verticalFirst;
   }
   return horizontalFirst;
-}
-
-/**
- * 页签拖出来、放在画布空白处时新卡的位置：先把 `cell` 夹回画布里，在这一格放下能放下的最大一块
- * （不超过想要的大小、不小于最小尺寸）；放不下就在 2 格以内（`NEAR_RADIUS`）由近到远一圈一圈找，
- * 用第一个放得下的格子。
- *
- * @returns 新卡的位置；附近都放不下时返回 `undefined`，页签回原处。
- */
-export function detachedTabRect({
-  cell,
-  preferred,
-  others,
-}: DetachedTabOptions): GridRect | undefined {
-  const origin = {
-    col: Math.max(0, cell.col),
-    row: clampBetween(cell.row, 0, GRID_ROWS - MIN_CARD_SIZE.h),
-  };
-  const search = {
-    preferred,
-    minimum: MIN_CARD_SIZE,
-    rightLimit: Infinity,
-    isColumnSpanFree: (col: number, row: number, h: number) =>
-      isFree({ col, row, w: 1, h }, others),
-  };
-  for (const offset of NEAR_OFFSETS_BY_RING) {
-    const corner = { col: origin.col + offset.col, row: origin.row + offset.row };
-    const rect = largestRectFrom(corner, search);
-    if (rect !== undefined) {
-      return rect;
-    }
-  }
-  return undefined;
 }
