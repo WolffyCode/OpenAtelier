@@ -12,13 +12,14 @@ export interface CanvasEntry {
   visibleCards: ReadonlySet<CardId>;
 }
 
-/** 某张卡现在有没有露在屏幕上：放大时只有放大的那张；否则固定的卡总在，其余看视口。 */
+/** 某张卡现在有没有露在屏幕上：放大时只有放大的那张；固定的和悬浮的总在屏幕上，其余看视口。 */
 function isCardOnScreen(state: CanvasState, entry: CanvasEntry, cardId: CardId): boolean {
   if (state.maximizedCardId !== null) {
     return state.maximizedCardId === cardId;
   }
   const card = state.cards.find((candidate) => candidate.id === cardId);
-  return card?.isPinned === true || entry.visibleCards.has(cardId);
+  // 固定的卡钉在屏幕上、悬浮的卡浮在画布区里，都不随滚动离开视口
+  return (card !== undefined && card.status !== 'normal') || entry.visibleCards.has(cardId);
 }
 
 /** 这张画布上应该处于活动状态的页签：画布在前台、卡露在屏幕上、是卡里的当前页签。 */

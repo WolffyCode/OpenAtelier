@@ -12,9 +12,7 @@ export {
 export {
   isFree,
   isInsideCanvas,
-  MIN_SCROLL_COLS,
   NEAR_RADIUS,
-  PIN_MAX_COLS,
   rectsOverlap,
   rightEdgeOf,
   VISIBLE_COLS,
@@ -30,17 +28,21 @@ export {
   type CanvasListState,
   type CanvasSummary,
 } from './models/canvas-list-model.ts';
-export type { PinStatus, TabDestination } from './models/canvas-commands.ts';
+export type { SetCardStatusInput, TabDestination, ViewColumn } from './models/canvas-commands.ts';
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
-  rectsBesides,
-  scrollRectsOf,
+  cardsBesides,
+  isOnGrid,
+  rectsOfStatus,
   scrollViewOf,
-  zoneColumnCount,
   type CanvasState,
+  type CardPlacement,
   type CardState,
+  type CardStatus,
+  type FloatBox,
   type TabState,
 } from './models/canvas-state.ts';
+export { pushAside, type PlacedCard, type PushResult } from './layout/push.ts';
 export {
   createModelInstance,
   type ModelInstance,

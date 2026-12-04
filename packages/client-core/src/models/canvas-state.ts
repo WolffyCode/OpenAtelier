@@ -1,7 +1,8 @@
 import { MIN_CARD_SIZE, type CardId, type JsonValue, type TabId } from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import { rightEdgeOf, VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts';
+import { VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts';
+import type { PlacedCard } from '../layout/push.ts';
 
 /** 卡片里的一个页签：显示哪个组件、打开时的参数。页签的内容在它的模型里，不在画布状态里。 */
 export interface TabState {
@@ -10,16 +11,45 @@ export interface TabState {
   readonly params: JsonValue;
 }
 
-/** 画布上的一张卡：位置和大小、是否固定、页签。卡片不是单独的模型，它是画布状态的一部分。 */
-export interface CardState {
-  readonly id: CardId;
-  /** 固定的卡按固定区算，其余按滚动画布算。 */
+/**
+ * 卡片的三种状态，决定它的位置怎么算、跟谁互相挤、盖在谁上面：
+ *
+ * - `normal`：占网格里的位置，跟着画布横向滚动，参与挤占。
+ * - `pinned`：钉在屏幕上此刻的位置，滚动画布时一动不动，普通卡从它下面划过去。
+ * - `floating`：脱离网格，拖到哪停在哪，始终浮在最上面，不参与挤占。
+ */
+export type CardStatus = 'normal' | 'pinned' | 'floating';
+
+/** 画布区里的一块，四个数都是占画布区宽高的比例（0～1）。悬浮的卡用它，不吸附格子。 */
+export interface FloatBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 普通卡和固定卡的位置：网格坐标。普通卡按画布算，固定卡按画布区（屏幕）算。 */
+export interface GridPlacement {
+  readonly status: 'normal' | 'pinned';
   readonly rect: GridRect;
-  readonly isPinned: boolean;
+}
+
+/** 悬浮卡的位置：画布区里的比例，窗口变大变小时跟着缩放。 */
+interface FloatPlacement {
+  readonly status: 'floating';
+  readonly box: FloatBox;
+}
+
+/** 一张卡摆在哪：按状态分两套坐标。 */
+export type CardPlacement = GridPlacement | FloatPlacement;
+
+/** 画布上的一张卡。卡片不是单独的模型，它是画布状态的一部分。 */
+export type CardState = CardPlacement & {
+  readonly id: CardId;
   /** 至少一个。 */
   readonly tabs: readonly TabState[];
   readonly activeTabId: TabId;
-}
+};
 
 /** 画布模型的状态。 */
 export interface CanvasState {
@@ -31,6 +61,7 @@ export interface CanvasState {
 }
 
 const MIN_INDEX = 0;
+const MAX_RATIO = 1;
 
 /** 网格矩形的 schema：不小于卡片的最小尺寸。 */
 export const gridRectSchema = z.object({
@@ -40,6 +71,23 @@ export const gridRectSchema = z.object({
   h: z.number().int().min(MIN_CARD_SIZE.h),
 });
 
+const ratio = z.number().min(MIN_INDEX).max(MAX_RATIO);
+
+/** 悬浮卡位置的 schema：画布区里的比例。 */
+export const floatBoxSchema = z.object({
+  left: ratio,
+  top: ratio,
+  width: z.number().positive().max(MAX_RATIO),
+  height: z.number().positive().max(MAX_RATIO),
+});
+
+/** 一张卡摆在哪的 schema。 */
+const cardPlacementSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('normal'), rect: gridRectSchema }),
+  z.object({ status: z.literal('pinned'), rect: gridRectSchema }),
+  z.object({ status: z.literal('floating'), box: floatBoxSchema }),
+]);
+
 /** 新页签的 schema：组件 id 和打开时的参数。 */
 export const newTabSchema = z.object({ component: z.string().min(1), params: z.json() });
 
@@ -48,13 +96,13 @@ export type NewTab = z.output<typeof newTabSchema>;
 
 const tabStateSchema = newTabSchema.extend({ id: tabIdSchema });
 
-const cardStateSchema = z.object({
+const cardBodySchema = z.object({
   id: cardIdSchema,
-  rect: gridRectSchema,
-  isPinned: z.boolean(),
   tabs: z.array(tabStateSchema).min(1),
   activeTabId: tabIdSchema,
 });
+
+const cardStateSchema = z.intersection(cardBodySchema, cardPlacementSchema);
 
 /** 画布模型打开时的参数：初始布局。 */
 export const canvasParamsSchema = z.object({
@@ -65,26 +113,34 @@ export const canvasParamsSchema = z.object({
 /** 画布模型打开时的参数。 */
 export type CanvasParams = z.output<typeof canvasParamsSchema>;
 
-/** 固定区占几列：由固定的卡算出来，不单独存。 */
-export function zoneColumnCount(cards: readonly CardState[]): number {
-  return rightEdgeOf(cards.filter((card) => card.isPinned).map((card) => card.rect));
+/** 从第 `firstCol` 列看过去的那一屏：看得到的列数就是一整屏，固定的卡不占普通卡的列。 */
+export function scrollViewOf(firstCol: number): ScrollView {
+  return { firstCol, colCount: VISIBLE_COLS };
 }
 
-/** 从第 `firstCol` 列看过去的那一屏滚动画布。 */
-export function scrollViewOf(cards: readonly CardState[], firstCol: number): ScrollView {
-  return { firstCol, colCount: VISIBLE_COLS - zoneColumnCount(cards) };
+/** 是不是占网格的卡（普通或固定）。悬浮的卡按比例摆，不在网格上。 */
+export function isOnGrid(card: CardState): card is CardState & GridPlacement {
+  return card.status !== 'floating';
 }
 
-/** 跟这张卡在同一个区（固定区或滚动画布）里的其他卡的位置。 */
-export function rectsBesides(cards: readonly CardState[], card: CardState): GridRect[] {
-  return cards
-    .filter((other) => other.id !== card.id && other.isPinned === card.isPinned)
-    .map((other) => other.rect);
+/**
+ * 跟这张卡同一层的其他卡：挤占和碰撞只在同一层里算（普通跟普通、固定跟固定），
+ * 悬浮的卡不在网格上，它自己也没有同层的卡。
+ */
+export function cardsBesides(cards: readonly CardState[], card: CardState): PlacedCard[] {
+  return cards.flatMap((other) =>
+    other.id !== card.id && other.status === card.status && isOnGrid(other)
+      ? [{ id: other.id, rect: other.rect }]
+      : [],
+  );
 }
 
-/** 滚动画布里所有卡的位置。 */
-export function scrollRectsOf(cards: readonly CardState[]): GridRect[] {
-  return cards.filter((card) => !card.isPinned).map((card) => card.rect);
+/** 某一状态的卡占的位置，按列从左到右排好。 */
+export function rectsOfStatus(
+  cards: readonly CardState[],
+  status: 'normal' | 'pinned',
+): GridRect[] {
+  return cards.flatMap((card) => (card.status === status ? [card.rect] : []));
 }
 
 /** 找卡片。 @throws 没有这张卡时 */

@@ -135,7 +135,7 @@ describe('把页签拖到别的卡', () => {
     await expect.element(cardLocator(right).getByTitle('计数 1')).toBeInTheDocument();
   });
 
-  test('卡里最后一个页签被拖走，这张卡消失，剩下的卡铺满这一屏', async () => {
+  test('卡里最后一个页签被拖走，这张卡消失，剩下的那张留在原地', async () => {
     const { runtime, left, right } = await renderWorkbenchWithTwoNotes();
     const soleTab = cardLocator(left).getByTitle('便签').element();
     const target = centerOf(headerOf(right));
@@ -143,7 +143,7 @@ describe('把页签拖到别的卡', () => {
     releasePointer(target);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
     expect(cardStateOf(runtime, right).tabs).toHaveLength(2);
-    expect(cardStateOf(runtime, right).rect).toEqual({ col: 0, row: 0, w: 32, h: 16 });
+    expect(cardStateOf(runtime, right)).toMatchObject({ status: 'normal', rect: RIGHT_CARD });
   });
 });
 
@@ -160,8 +160,11 @@ describe('把页签拖到画布空白处', () => {
     const created = activeCanvasOf(runtime)
       .getState()
       .cards.find((card) => card.tabs[0]?.id === counterTabId);
-    expect(created?.rect).toMatchObject({ w: 6, h: 4 });
-    expect(created?.rect.col).toBeGreaterThanOrEqual(20);
+    if (created?.status !== 'normal') {
+      throw new Error('拖出来的页签该变成一张普通卡');
+    }
+    expect(created.rect).toMatchObject({ w: 6, h: 4 });
+    expect(created.rect.col).toBeGreaterThanOrEqual(20);
     expect(cardStateOf(runtime, left).tabs).toHaveLength(1);
   });
 

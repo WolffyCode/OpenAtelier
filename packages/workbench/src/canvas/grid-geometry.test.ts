@@ -1,6 +1,7 @@
-import { createCardId, createTabId, type CardState, type GridRect } from '@openatelier/client-core';
 import { describe, expect, test } from 'vitest';
+import { floatCardState, gridCardState } from '../testing.tsx';
 import {
+  boxOfPixels,
   CARD_GAP,
   cellAtPoint,
   cellNearestToCardCorner,
@@ -8,23 +9,15 @@ import {
   gridLineNearPoint,
   GRID_PAD,
   measureGrid,
+  pixelsOfBox,
+  rectNearPixels,
   rectToPixels,
 } from './grid-geometry.ts';
 import { visibleScrollCardIds } from './visible-cards.ts';
 
-// 一列 30 像素、一行 40 像素：一屏 32 列 × 16 行，画布区 964 × 648
+// 一列 30 像素、一行 40 像素：一屏 32 列 × 16 行，画布区 968 × 648
 const METRICS = { colPx: 30, rowPx: 40 };
-
-function card(rect: GridRect, isPinned = false): CardState {
-  const tabId = createTabId();
-  return {
-    id: createCardId(),
-    rect,
-    isPinned,
-    tabs: [{ id: tabId, component: 'openatelier.test/note', params: {} }],
-    activeTabId: tabId,
-  };
-}
+const AREA = { width: 968, height: 648 };
 
 describe('按画布区的大小分格', () => {
   test('一屏正好 32 列、16 行，四周留半个间距', () => {
@@ -59,6 +52,21 @@ describe('像素位置换成网格', () => {
     expect(cellNearestToCardCorner(8 + 16, 8 + 21, METRICS)).toEqual({ col: 1, row: 1 });
   });
 
+  test('整块像素矩形吸到最近的网格位置：正好是网格换像素的反函数', () => {
+    const rect = { col: 3, row: 2, w: 6, h: 4 };
+    expect(rectNearPixels(rectToPixels(rect, METRICS), METRICS)).toEqual(rect);
+  });
+
+  test('缩放中拖出来的零碎像素，吸到最近的格线上', () => {
+    const pixels = {
+      left: 8 + 3 * 30 + 11,
+      top: 8 + 2 * 40 - 13,
+      width: 6 * 30 - 8 + 9,
+      height: 4 * 40 - 8 - 7,
+    };
+    expect(rectNearPixels(pixels, METRICS)).toEqual({ col: 3, row: 2, w: 6, h: 4 });
+  });
+
   test('缩放时吸到最近的网格线', () => {
     expect(gridLineNearPoint(4 + 2 * 30 + 4, 4 + 3 * 40 - 4, METRICS)).toEqual({ col: 2, row: 3 });
   });
@@ -71,15 +79,45 @@ describe('像素位置换成网格', () => {
   });
 });
 
+describe('悬浮卡的比例和像素', () => {
+  test('比例换成像素：按画布区的宽高放大', () => {
+    expect(pixelsOfBox({ left: 0.5, top: 0.25, width: 0.25, height: 0.5 }, AREA)).toEqual({
+      left: 484,
+      top: 162,
+      width: 242,
+      height: 324,
+    });
+  });
+
+  test('像素换回比例：换过去再换回来还是原来那一块', () => {
+    const pixels = { left: 120, top: 80, width: 300, height: 200 };
+    expect(pixelsOfBox(boxOfPixels(pixels, AREA), AREA)).toEqual(pixels);
+  });
+
+  test('超出画布区的像素夹回去：四个数都落在 0～1，整张卡还在画布区里', () => {
+    const box = boxOfPixels({ left: -50, top: 700, width: 2000, height: 100 }, AREA);
+    expect(box).toEqual({ left: 0, top: (648 - 100) / 648, width: 1, height: 100 / 648 });
+  });
+
+  test('画布区还没量出来时不会除以 0', () => {
+    expect(boxOfPixels({ left: 0, top: 0, width: 0, height: 0 }, { width: 0, height: 0 })).toEqual({
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+    });
+  });
+});
+
 describe('哪些卡要挂视图', () => {
   const view = { firstCol: 10, colCount: 32 };
 
   test('视口里的卡算露着；视口两边各多算 4 列，卡片快滚进来时视图已经挂好', () => {
-    const inside = card({ col: 12, row: 0, w: 6, h: 6 });
-    const justLeft = card({ col: 3, row: 0, w: 4, h: 6 });
-    const farLeft = card({ col: 0, row: 0, w: 2, h: 6 });
-    const justRight = card({ col: 45, row: 0, w: 4, h: 6 });
-    const farRight = card({ col: 50, row: 0, w: 4, h: 6 });
+    const inside = gridCardState({ col: 12, row: 0, w: 6, h: 6 });
+    const justLeft = gridCardState({ col: 3, row: 0, w: 4, h: 6 });
+    const farLeft = gridCardState({ col: 0, row: 0, w: 2, h: 6 });
+    const justRight = gridCardState({ col: 45, row: 0, w: 4, h: 6 });
+    const farRight = gridCardState({ col: 50, row: 0, w: 4, h: 6 });
     expect(visibleScrollCardIds([inside, justLeft, farLeft, justRight, farRight], view)).toEqual([
       inside.id,
       justLeft.id,
@@ -87,8 +125,9 @@ describe('哪些卡要挂视图', () => {
     ]);
   });
 
-  test('固定的卡不在这里算：它们的暂停、恢复由运行时自己管', () => {
-    const pinned = card({ col: 0, row: 0, w: 6, h: 6 }, true);
-    expect(visibleScrollCardIds([pinned], view)).toEqual([]);
+  test('固定的和悬浮的卡不在这里算：它们一直在屏幕上，暂停、恢复由运行时自己管', () => {
+    const pinned = gridCardState({ col: 0, row: 0, w: 6, h: 6 }, 'pinned');
+    const floating = floatCardState({ left: 0.1, top: 0.1, width: 0.2, height: 0.2 });
+    expect(visibleScrollCardIds([pinned, floating], view)).toEqual([]);
   });
 });

@@ -58,6 +58,9 @@ const noteCard = defineCardType({
   component: 'openatelier.test/note',
 });
 
+/** 换状态时界面量到的比例；这些用例不关心它换算出什么位置。 */
+const MEASURED_BOX = { left: 0.25, top: 0.25, width: 0.25, height: 0.25 };
+
 function createSpies() {
   return {
     activate: vi.fn<() => void>(),
@@ -204,20 +207,35 @@ describe('工作台运行时', () => {
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(2));
   });
 
-  test('只有露在屏幕上的卡的当前页签是活动的；固定的卡总是活动的；放大时只有放大的那张', async () => {
+  test('只有露在屏幕上的卡的当前页签是活动的；固定和悬浮的卡总是活动的；放大时只有放大的那张', async () => {
     const context = await setUp();
     const left = await createNote(context, 0);
     const right = await createNote(context, 20);
+    const floater = await createNote(context, 40);
     const { runtime, canvasId } = context;
     const canvas = canvasOf(runtime, canvasId);
     expect(runtime.isTabActive(left.tabId)).toBe(false);
     runtime.setVisibleCards(canvasId, [left.cardId]);
     expect(runtime.isTabActive(left.tabId)).toBe(true);
     expect(runtime.isTabActive(right.tabId)).toBe(false);
-    await canvas.dispatch('pinCard', { cardId: right.cardId, isPinned: true, viewCol: 0 });
+    expect(runtime.isTabActive(floater.tabId)).toBe(false);
+    await canvas.dispatch('setCardStatus', {
+      cardId: right.cardId,
+      status: 'pinned',
+      box: MEASURED_BOX,
+      viewCol: 0,
+    });
     expect(runtime.isTabActive(right.tabId)).toBe(true);
+    await canvas.dispatch('setCardStatus', {
+      cardId: floater.cardId,
+      status: 'floating',
+      box: MEASURED_BOX,
+      viewCol: 0,
+    });
+    expect(runtime.isTabActive(floater.tabId)).toBe(true);
     await canvas.dispatch('maximizeCard', { cardId: left.cardId });
     expect(runtime.isTabActive(right.tabId)).toBe(false);
+    expect(runtime.isTabActive(floater.tabId)).toBe(false);
     expect(runtime.isTabActive(left.tabId)).toBe(true);
   });
 

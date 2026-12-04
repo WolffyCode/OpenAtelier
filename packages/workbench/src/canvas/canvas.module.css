@@ -6,9 +6,8 @@
 }
 .viewport {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
+  inset: 0;
+  z-index: 10;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -24,23 +23,42 @@
   height: 100%;
   min-width: 100%;
 }
-.pinBand {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 10;
-  background: var(--oa-page);
-  border-right: 1px solid var(--oa-surface3);
-}
-.pins {
+/* 网格点：间距半格，只在拖动、缩放时浮现。点本身由 radial-gradient 画，位置在 GridDots 里算 */
+.gridDots {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1.5px);
+  transition: opacity 0.3s var(--oa-ease);
+}
+.gridDots[data-visible='true'] {
+  opacity: 1;
+  transition-duration: 0.08s;
+}
+/* 固定卡那一层铺满画布区、不随滚动移动；悬浮卡那一层再压在它上面 */
+.pins,
+.floats {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
 }
-.pins > * {
+.pins {
+  z-index: 20;
+}
+.floats {
+  z-index: 30;
+}
+.pins > *,
+.floats > * {
   pointer-events: auto;
+}
+/* 放大的卡要盖住所有人：它在哪一层，就把那一层整个抬到最上面 */
+.viewport[data-raised='true'],
+.pins[data-raised='true'],
+.floats[data-raised='true'] {
+  z-index: 40;
 }
 .emptyHint {
   position: absolute;
@@ -64,10 +82,6 @@
     width 0.09s var(--oa-ease),
     height 0.09s var(--oa-ease);
 }
-.preview[data-valid='false'] {
-  border-color: var(--oa-danger);
-  background: color-mix(in srgb, var(--oa-danger) 15%, transparent);
-}
 .ghost {
   position: fixed;
   z-index: 500;
@@ -88,7 +102,7 @@
 .minimapFloat {
   position: absolute;
   bottom: 12px;
-  z-index: 30;
+  z-index: 35;
   transform: translateX(-50%);
   padding: 5px;
   border-radius: 10px;

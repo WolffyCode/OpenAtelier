@@ -12,10 +12,12 @@ import {
   moveCard,
   moveTab,
   resizeCard,
-  setCardPinned,
+  floatCard,
+  setCardStatus,
 } from './canvas-commands.ts';
 import {
   canvasParamsSchema,
+  floatBoxSchema,
   gridRectSchema,
   newTabSchema,
   type CanvasParams,
@@ -28,6 +30,7 @@ const columnSchema = z.number().int().min(MIN_INDEX);
 const cardTarget = z.object({ cardId: cardIdSchema });
 const tabTarget = z.object({ tabId: tabIdSchema });
 const gridCellSchema = z.object({ col: columnSchema, row: columnSchema });
+const cardStatusSchema = z.enum(['normal', 'pinned', 'floating']);
 const gridSizeSchema = gridRectSchema.pick({ w: true, h: true });
 const tabDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('card'), cardId: cardIdSchema, index: z.number().int().optional() }),
@@ -55,14 +58,14 @@ export const canvasModel = defineModel({
     moveCard: {
       input: cardTarget.extend({ rect: gridRectSchema }),
       output: nothing,
-      describe: '把没固定的卡挪到 rect；那里放不下就报错',
+      describe: '把一张占网格的卡挪到 rect，压住的同层卡向右让开；放不下就报错',
       visibility: 'public',
       risk: 'safe',
     },
     resizeCard: {
       input: cardTarget.extend({ rect: gridRectSchema }),
       output: nothing,
-      describe: '把卡缩放成 rect；那里放不下就报错',
+      describe: '把一张占网格的卡缩放成 rect，压住的同层卡向右让开；放不下就报错',
       visibility: 'public',
       risk: 'safe',
     },
@@ -73,11 +76,22 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
-    pinCard: {
-      input: cardTarget.extend({ isPinned: z.boolean(), viewCol: columnSchema }),
-      output: z.enum(['pinned', 'unpinned', 'zone-full']),
+    setCardStatus: {
+      input: cardTarget.extend({
+        status: cardStatusSchema,
+        box: floatBoxSchema,
+        viewCol: columnSchema,
+      }),
+      output: nothing,
       describe:
-        '固定或取消固定一张卡，滚动画布里的其他卡在屏幕上不动；固定区放不下时返回 zone-full',
+        '把一张卡换成普通、固定或悬浮；box 是这张卡此刻在画布区里占的比例，换成悬浮时按它定位；viewCol 是视口此刻看到的第一列',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    floatCard: {
+      input: cardTarget.extend({ box: floatBoxSchema }),
+      output: nothing,
+      describe: '把一张悬浮的卡挪到画布区里的某个比例位置',
       visibility: 'public',
       risk: 'safe',
     },
@@ -155,10 +169,11 @@ export const canvasModel = defineModel({
         closeCard: (input, { getState, setState }) => {
           setState(closeCard(getState(), input));
         },
-        pinCard: (input, { getState, setState }) => {
-          const result = setCardPinned(getState(), input);
-          setState(result.state);
-          return result.output;
+        setCardStatus: (input, { getState, setState }) => {
+          setState(setCardStatus(getState(), input));
+        },
+        floatCard: ({ cardId, box }, { getState, setState }) => {
+          setState(floatCard(getState(), cardId, box));
         },
         maximizeCard: ({ cardId }, { getState, setState }) => {
           setState(maximizeCard(getState(), cardId));
