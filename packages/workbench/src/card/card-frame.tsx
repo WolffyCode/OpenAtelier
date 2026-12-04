@@ -1,6 +1,6 @@
-import type { CardState, CardStatus, ResizeEdge } from '@openatelier/client-core';
+import type { CardState, ResizeEdge } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
-import { IconButton, useText } from '@openatelier/ui';
+import { useText } from '@openatelier/ui';
 import {
   memo,
   useEffect,
@@ -23,19 +23,12 @@ import { useWorkbench } from '../workbench-context.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { useCardMenu } from './card-menu.ts';
 import styles from './card.module.css';
+import { CardHeaderButtons } from './header-buttons.tsx';
 import { TabBody } from './tab-body.tsx';
 import { TabStrip } from './tab-strip.tsx';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const CARD_ROLE = 'group';
-const ICON_PLUS = 'plus';
-const ICON_PIN = 'pin';
-const ICON_FLOAT = 'square-dashed';
-const ICON_MAXIMIZE = 'maximize-2';
-const ICON_RESTORE = 'minimize-2';
-const ICON_CLOSE = 'x';
-const PINNED: CardStatus = 'pinned';
-const FLOATING: CardStatus = 'floating';
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
@@ -51,11 +44,6 @@ export interface CardLayout {
   /** 有卡在放大时谁都不能拖、不能缩放。 */
   readonly isMovable: boolean;
   readonly isResizable: boolean;
-}
-
-/** 按下「固定」或「悬浮」后这张卡该是什么状态：已经是了就变回普通，否则换过去。 */
-function statusAfterPress(card: CardState, pressed: CardStatus): CardStatus {
-  return card.status === pressed ? 'normal' : pressed;
 }
 
 function useContentSize(layout: CardLayout): {
@@ -78,57 +66,6 @@ function useContentSize(layout: CardLayout): {
     return () => observer.disconnect();
   }, []);
   return { bodyRef, size: { ...pixels, cols: layout.cols, rows: layout.rows } };
-}
-
-function CardStatusButtons(props: {
-  readonly card: CardState;
-  readonly actions: CardActions;
-}): ReactNode {
-  const { card, actions } = props;
-  const text = useText(messages);
-  const isPinned = card.status === PINNED;
-  const isFloating = card.status === FLOATING;
-  return (
-    <>
-      <IconButton
-        icon={ICON_PIN}
-        label={isPinned ? text.unpin : text.pin}
-        aria-pressed={isPinned}
-        onClick={() => actions.setCardStatus(card, statusAfterPress(card, PINNED))}
-      />
-      <IconButton
-        icon={ICON_FLOAT}
-        label={isFloating ? text.unfloat : text.float}
-        aria-pressed={isFloating}
-        onClick={() => actions.setCardStatus(card, statusAfterPress(card, FLOATING))}
-      />
-    </>
-  );
-}
-
-function CardHeaderButtons(props: {
-  readonly card: CardState;
-  readonly isMaximized: boolean;
-}): ReactNode {
-  const { card, isMaximized } = props;
-  const text = useText(messages);
-  const actions = useCardActions();
-  return (
-    <>
-      <IconButton icon={ICON_PLUS} label={text.newTab} onClick={() => actions.addBlankTab(card)} />
-      <CardStatusButtons card={card} actions={actions} />
-      <IconButton
-        icon={isMaximized ? ICON_RESTORE : ICON_MAXIMIZE}
-        label={isMaximized ? text.restore : text.maximize}
-        onClick={() => actions.toggleMaximize(card)}
-      />
-      <IconButton
-        icon={ICON_CLOSE}
-        label={text.closeCard}
-        onClick={() => actions.closeCard(card)}
-      />
-    </>
-  );
 }
 
 function runShortcut(
@@ -191,7 +128,7 @@ function CardHeader(props: {
       <TabStrip card={card} actions={actions} onTabPointerDown={startTabDrag} />
       <span className={styles.spacer} />
       {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
-      <CardHeaderButtons card={card} isMaximized={layout.isMaximized} />
+      <CardHeaderButtons card={card} isMaximized={layout.isMaximized} width={layout.pixels.width} />
     </header>
   );
 }

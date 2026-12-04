@@ -7,6 +7,7 @@ const RANDOM_START = 2;
 const CANVAS_PREFIX = 'canvas_';
 const CARD_PREFIX = 'card_';
 const TAB_PREFIX = 'tab_';
+const GROUP_PREFIX = 'group_';
 
 // 只要求在一个客户端里不重复：时间戳加随机数就够，不需要密码学强度，核心代码也拿不到 crypto
 function uniqueSuffix(): string {
@@ -52,6 +53,14 @@ export function createCardId(): CardId {
 /** 生成一个新的页签 id（`tab_` 开头）。 */
 export function createTabId(): TabId {
   return brandedId(`${TAB_PREFIX}${uniqueSuffix()}`, isTabId);
+}
+
+/**
+ * 生成一个新的跳转组 id（`group_` 开头）：用户在联动设置里拆出来、或者打开时自动改出来的组用它。
+ * 不含 `/`，所以跟「没写组的场景用场景 id 当组 id」撞不上。
+ */
+export function createGroupId(): string {
+  return `${GROUP_PREFIX}${uniqueSuffix()}`;
 }
 
 /** 画布 id 的 schema。 */

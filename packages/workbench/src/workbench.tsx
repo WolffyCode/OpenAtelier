@@ -3,6 +3,7 @@ import type { Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { LocaleProvider } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
+import { OpenFeedback } from './links/open-feedback.tsx';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
@@ -36,6 +37,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
             <ActiveCanvas className={styles.canvasArea} />
             <PersistenceBanner />
             <OverlayLayer />
+            <OpenFeedback />
           </div>
         </UiStoreContext>
       </WorkbenchContext>

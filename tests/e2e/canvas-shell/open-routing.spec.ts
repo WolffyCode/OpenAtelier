@@ -1,0 +1,452 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  DEMO,
+  WITHOUT_SCROLLING,
+  WorkbenchPage,
+  type CreatedCard,
+  type GridRect,
+} from './workbench-page.ts';
+
+test.use({ locale: 'zh-CN' });
+
+// 需求 0003 页签跳转规则：链接卡的文本、网页出厂都是「新增后固定」、在同一组；视频每次新增，但没有卡片能显示
+
+const KIND = {
+  text: 'openatelier.demo/text',
+  web: 'openatelier.demo/web',
+  video: 'openatelier.demo/video',
+} as const;
+const LINKS_RECT: GridRect = { col: 0, row: 0, w: 6, h: 9 };
+const NOTE_RECT: GridRect = { col: 20, row: 0, w: 8, h: 8 };
+const LINKS_BUTTON = '联动';
+const CLOSE_CARD = '关闭这张卡';
+const CLOSE_ANYWAY = '仍然关掉';
+const FAR_RIGHT_COL = 60;
+
+interface JumpTab {
+  readonly id: string;
+  readonly kind: string;
+  readonly jump?: Readonly<Record<string, unknown>> | undefined;
+  readonly bound?: Readonly<Record<string, string>> | undefined;
+}
+
+async function openWorkbench(page: Page): Promise<WorkbenchPage> {
+  const workbench = new WorkbenchPage(page);
+  await workbench.open();
+  return workbench;
+}
+
+function linkItem(workbench: WorkbenchPage, cardId: string, title: string): Locator {
+  return workbench.card(cardId).getByRole('button', { name: title, exact: true });
+}
+
+async function clickLink(workbench: WorkbenchPage, cardId: string, title: string): Promise<void> {
+  await linkItem(workbench, cardId, title).click(WITHOUT_SCROLLING);
+}
+
+async function tabNamed(workbench: WorkbenchPage, tabId: string): Promise<JumpTab | undefined> {
+  const { cards } = await workbench.canvas();
+  const tabs: readonly JumpTab[] = cards.flatMap((card) => card.tabs);
+  return tabs.find((tab) => tab.id === tabId);
+}
+
+/** 链接页签这一组固定住的卡；还没固定时是 `undefined`。 */
+async function boundCard(workbench: WorkbenchPage, tabId: string, group: string) {
+  return (await tabNamed(workbench, tabId))?.bound?.[group];
+}
+
+/** 画布上每张卡里的页签显示的是什么（标题），链接卡除外。 */
+async function shownTitles(workbench: WorkbenchPage, linksCardId: string): Promise<string[][]> {
+  const { cards } = await workbench.canvas();
+  return cards
+    .filter((card) => card.id !== linksCardId)
+    .map((card) =>
+      card.tabs.map((tab) => {
+        const params: unknown = tab.kind === 'content' ? tab.params : undefined;
+        return typeof params === 'object' && params !== null && 'title' in params
+          ? String(params.title)
+          : tab.kind;
+      }),
+    );
+}
+
+function panel(page: Page): Locator {
+  return page.getByRole('dialog', { name: LINKS_BUTTON });
+}
+
+function row(page: Page, kind: string): Locator {
+  return panel(page).locator(`[data-link-row="${kind}"]`);
+}
+
+async function openPanel(workbench: WorkbenchPage, cardId: string): Promise<void> {
+  await workbench.cardButton(cardId, LINKS_BUTTON).click(WITHOUT_SCROLLING);
+  await expect(panel(workbench.page)).toBeVisible();
+}
+
+async function placeLinks(workbench: WorkbenchPage): Promise<CreatedCard> {
+  return workbench.placeCard(DEMO.links, LINKS_RECT);
+}
+
+test.describe('页签跳转规则', () => {
+  test('默认新增后固定：第一次新开一张卡固定住，同组的都进这张、各占一个页签；同一个东西开着就切过去', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
+    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    await expect(page.locator('[class*="_cardFlash_"]')).toHaveCount(1);
+    const rect = await workbench.rectOf(companion);
+    expect(rect).toMatchObject({ w: 8, h: 7 });
+    expect(rect.col + rect.w).toBeLessThanOrEqual(32);
+
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect
+      .poll(() => shownTitles(workbench, links.cardId))
+      .toEqual([['README.md', 'openatelier.dev']]);
+    const [readmeTabId, webTabId] = await workbench.tabIdsOf(companion);
+    expect((await workbench.cardState(companion)).activeTabId).toBe(webTabId);
+
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect
+      .poll(async () => (await workbench.cardState(companion)).activeTabId)
+      .toBe(readmeTabId);
+    await expect(page.getByText('已开着 · 切过来了')).toBeVisible();
+    expect(await shownTitles(workbench, links.cardId)).toEqual([['README.md', 'openatelier.dev']]);
+    // 每次按规则打开到它都交代一次 reveal
+    await expect
+      .poll(() => workbench.tabState(readmeTabId ?? ''))
+      .toMatchObject({ revealCount: 2 });
+  });
+
+  test('每次新增：每点一次新开一张卡；点的东西画布上已经开着就切过去', async ({ page }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await openPanel(workbench, links.cardId);
+    await row(page, KIND.web)
+      .getByRole('button', { name: /每次新增/ })
+      .click(WITHOUT_SCROLLING);
+    await expect
+      .poll(async () => (await tabNamed(workbench, links.tabId))?.jump)
+      .toEqual({
+        [KIND.web]: { target: 'new' },
+      });
+    await expect(row(page, KIND.web).getByText('改过')).toBeVisible();
+    await expect(
+      page.locator(`[data-link-button="${links.cardId}"]`).locator('..'),
+    ).toHaveAttribute('data-changed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect.poll(() => shownTitles(workbench, links.cardId)).toEqual([['openatelier.dev']]);
+    await clickLink(workbench, links.cardId, 'cordis.dev');
+    await expect
+      .poll(() => shownTitles(workbench, links.cardId))
+      .toEqual([['openatelier.dev'], ['cordis.dev']]);
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect(page.getByText('已开着 · 切过来了')).toBeVisible();
+    expect(await shownTitles(workbench, links.cardId)).toEqual([
+      ['openatelier.dev'],
+      ['cordis.dev'],
+    ]);
+  });
+
+  test('选择已有：面板不关，点画布上的卡；Esc 只取消点选；指定的卡关掉后再打开，自动改成新增后固定并提示', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    const note = await workbench.placeCard(DEMO.note, NOTE_RECT);
+    await openPanel(workbench, links.cardId);
+    const textRow = row(page, KIND.text);
+    await textRow.getByRole('button', { name: /选择已有/ }).click(WITHOUT_SCROLLING);
+    await expect(page.getByRole('status').filter({ hasText: '点一张卡' })).toBeVisible();
+    await expect(page.locator(`[data-pick-card="${links.cardId}"]`)).toHaveText('开进这张卡自己');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-pick-card]')).toHaveCount(0);
+    await expect(panel(page)).toBeVisible();
+    expect((await tabNamed(workbench, links.tabId))?.jump).toBeUndefined();
+
+    await textRow.getByRole('button', { name: /选择已有/ }).click(WITHOUT_SCROLLING);
+    await page.locator(`[data-pick-card="${note.cardId}"]`).click(WITHOUT_SCROLLING);
+    await expect
+      .poll(async () => (await tabNamed(workbench, links.tabId))?.jump)
+      .toEqual({
+        [KIND.text]: { target: 'existing', cardId: note.cardId },
+      });
+    await expect(panel(page)).toBeVisible();
+    await expect(textRow.getByText('开进')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect
+      .poll(() => workbench.componentsOf(note.cardId))
+      .toEqual([DEMO.note, DEMO.textPage]);
+
+    await workbench.cardButton(note.cardId, CLOSE_CARD).click(WITHOUT_SCROLLING);
+    await workbench.confirmDialog
+      .getByRole('button', { name: CLOSE_ANYWAY })
+      .click(WITHOUT_SCROLLING);
+    await expect(workbench.card(note.cardId)).toHaveCount(0);
+    await clickLink(workbench, links.cardId, 'design.md');
+    await expect(workbench.toast('原来指定的卡已经不在了')).toBeVisible();
+    await expect.poll(() => shownTitles(workbench, links.cardId)).toEqual([['design.md']]);
+    expect((await tabNamed(workbench, links.tabId))?.jump?.[KIND.text]).toMatchObject({
+      target: 'bound',
+      autoChanged: true,
+    });
+    await openPanel(workbench, links.cardId);
+    await expect(row(page, KIND.text).getByText('自动改的')).toBeVisible();
+  });
+
+  test('「同一张」多选：别的行同步；不是新增后固定的灰着；拆开各进各的卡，并回来沿用正在改的那一行的卡', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await openPanel(workbench, links.cardId);
+    const textDropdown = row(page, KIND.text).locator('button[aria-haspopup]');
+    await expect(textDropdown).toHaveText(/和 网页/);
+    await textDropdown.click(WITHOUT_SCROLLING);
+    const menu = page.locator(`[data-same-card-menu="${KIND.text}"]`);
+    const webItem = menu.getByRole('menuitemcheckbox', { name: /网页/ });
+    await expect(webItem).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      menu.getByRole('menuitemcheckbox', { name: /openatelier\.demo\/video/ }),
+    ).toBeDisabled();
+    await expect(menu).toContainText('先设成「新增后固定」');
+    await webItem.click(WITHOUT_SCROLLING);
+    await expect(webItem).toHaveAttribute('aria-checked', 'false');
+    await expect(row(page, KIND.web).locator('button[aria-haspopup]')).toHaveText(/单独一张/);
+    await expect(textDropdown).toHaveText(/单独一张/);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+
+    await clickLink(workbench, links.cardId, 'README.md');
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect
+      .poll(() => shownTitles(workbench, links.cardId))
+      .toEqual([['README.md'], ['openatelier.dev']]);
+    const textCard = await boundCard(workbench, links.tabId, 'companion');
+
+    await openPanel(workbench, links.cardId);
+    await textDropdown.click(WITHOUT_SCROLLING);
+    await webItem.click(WITHOUT_SCROLLING);
+    await expect(webItem).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await clickLink(workbench, links.cardId, 'cordis.dev');
+    await expect.poll(() => workbench.tabIdsOf(textCard ?? '').then((ids) => ids.length)).toBe(2);
+  });
+
+  test('连线：停在联动按钮上画进出这张卡的线、目标卡描边、发起页签亮小点；按住 ⌥ 画全部，松开就没了', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
+    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    const line = page.locator(`[data-link-from="${links.tabId}"][data-link-to="${companion}"]`);
+    // 刚按规则打开过的那条先闪一下，闪完了不画
+    await expect(line).toHaveAttribute('data-flash', 'true');
+    await expect(line).toHaveCount(0);
+
+    await workbench.cardButton(links.cardId, LINKS_BUTTON).hover(WITHOUT_SCROLLING);
+    await expect(line).toHaveCount(1);
+    await expect(page.locator(`[data-link-target="${companion}"]`)).toHaveCount(1);
+    await expect(page.locator(`[data-link-source="${links.tabId}"]`)).toHaveCount(1);
+    await workbench.cardButton(companion, CLOSE_CARD).hover(WITHOUT_SCROLLING);
+    await expect(line).toHaveCount(0);
+
+    await page.keyboard.down('Alt');
+    await expect(line).toHaveCount(1);
+    await page.keyboard.up('Alt');
+    await expect(line).toHaveCount(0);
+  });
+
+  test('关有联动的卡先确认关联着谁、被谁关联；没联动的直接关；只关一个页签不弹', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await clickLink(workbench, links.cardId, 'README.md');
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect
+      .poll(() => shownTitles(workbench, links.cardId))
+      .toEqual([['README.md', 'openatelier.dev']]);
+    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+
+    const [readmeTabId] = await workbench.tabIdsOf(companion);
+    await workbench
+      .tabButton(readmeTabId ?? '')
+      .getByRole('button', { name: /关闭页签/ })
+      .click(WITHOUT_SCROLLING);
+    await expect(workbench.confirmDialog).toHaveCount(0);
+    await expect.poll(() => workbench.tabIdsOf(companion).then((ids) => ids.length)).toBe(1);
+
+    await workbench.cardButton(companion, CLOSE_CARD).click(WITHOUT_SCROLLING);
+    await expect(workbench.confirmDialog).toContainText('被这些关联');
+    await workbench.confirmDialog.getByRole('button', { name: '取消' }).click(WITHOUT_SCROLLING);
+    await expect(workbench.card(companion)).toHaveCount(1);
+
+    await workbench.cardButton(links.cardId, CLOSE_CARD).click(WITHOUT_SCROLLING);
+    await expect(workbench.confirmDialog).toContainText('它关联着');
+    await workbench.confirmDialog
+      .getByRole('button', { name: CLOSE_ANYWAY })
+      .click(WITHOUT_SCROLLING);
+    await expect(workbench.card(links.cardId)).toHaveCount(0);
+
+    // 只剩它自己了，没有联动，直接关
+    await workbench.cardButton(companion, CLOSE_CARD).click(WITHOUT_SCROLLING);
+    await expect(workbench.confirmDialog).toHaveCount(0);
+    await expect(workbench.card(companion)).toHaveCount(0);
+  });
+
+  test('固定住的卡关掉后再打开就新开一张重新固定、不提示；规则跟着页签走；目标卡并进别的卡后改指向接收的卡', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    const note = await workbench.placeCard(DEMO.note, NOTE_RECT);
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
+    const first = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+
+    await workbench.dispatchCanvas('closeCard', { cardId: first, viewCol: 0 });
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).not.toBe(first);
+    await expect(workbench.toast(/./)).toHaveCount(0);
+    const second = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+
+    await workbench.dispatchCanvas('mergeCards', {
+      sourceCardId: second,
+      targetCardId: note.cardId,
+      viewCol: 0,
+    });
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBe(note.cardId);
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect
+      .poll(() => workbench.componentsOf(note.cardId))
+      .toEqual([DEMO.note, DEMO.textPage, DEMO.webPage]);
+
+    // 页签拖进它固定的那张卡：解除固定，不提示
+    await workbench.dispatchCanvas('moveTab', {
+      tabId: links.tabId,
+      to: { kind: 'card', cardId: note.cardId },
+      viewCol: 0,
+    });
+    await expect.poll(async () => (await tabNamed(workbench, links.tabId))?.bound).toEqual({});
+  });
+
+  test('同一张卡里两个链接页签各配各的；页签右键的联动设置只管它自己；恢复出厂默认只清它改过的', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    const secondTabId = await workbench.addTab(links.cardId, DEMO.links);
+
+    await openPanel(workbench, links.cardId);
+    await expect(panel(page).locator('[data-link-section]')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+
+    await workbench.tabButton(secondTabId).click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await workbench.menu.getByRole('menuitem', { name: '联动设置…' }).click(WITHOUT_SCROLLING);
+    await expect(panel(page)).toHaveAttribute('data-link-panel', 'tab');
+    await row(page, KIND.web)
+      .getByRole('button', { name: /每次新增/ })
+      .click(WITHOUT_SCROLLING);
+    await expect
+      .poll(async () => (await tabNamed(workbench, secondTabId))?.jump)
+      .toEqual({
+        [KIND.web]: { target: 'new' },
+      });
+    expect((await tabNamed(workbench, links.tabId))?.jump).toBeUndefined();
+    await panel(page)
+      .getByRole('button', { name: /恢复出厂默认/ })
+      .click(WITHOUT_SCROLLING);
+    await expect.poll(async () => (await tabNamed(workbench, secondTabId))?.jump).toEqual({});
+    await page.keyboard.press('Escape');
+
+    // 两个页签各自固定各自的卡
+    await clickLink(workbench, links.cardId, 'README.md');
+    await workbench.tabButton(links.tabId).click(WITHOUT_SCROLLING);
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
+    await expect.poll(() => boundCard(workbench, secondTabId, 'companion')).toBeDefined();
+    expect(await boundCard(workbench, links.tabId, 'companion')).not.toBe(
+      await boundCard(workbench, secondTabId, 'companion'),
+    );
+  });
+
+  test('没声明过的场景被拒并在控制台报错；没有卡片能显示的提示一下、什么都不开', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    expect(
+      await workbench.dispatchTab(links.tabId, 'open', {
+        kind: 'openatelier.demo/other',
+        title: 'x',
+      }),
+    ).toEqual({
+      status: 'rejected',
+      reason: 'undeclared-kind',
+    });
+    expect((await workbench.errors()).some((message) => message.includes('打开请求被拒了'))).toBe(
+      true,
+    );
+    await clickLink(workbench, links.cardId, 'demo.mp4');
+    await expect(workbench.toast('没有能显示它的卡片')).toBeVisible();
+    expect((await workbench.canvas()).cards).toHaveLength(1);
+  });
+
+  test('后台画布发起的打开落在它自己那张画布上，不切画布，图标栏它的图标上有提示点，切过去就消失', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    const firstCanvasId = (await workbench.canvasList()).activeCanvasId;
+    await workbench.dispatchCanvasList('createCanvas', { name: '画布 2', icon: 'house' });
+    await expect
+      .poll(async () => (await workbench.canvasList()).activeCanvasId)
+      .not.toBe(firstCanvasId);
+    const secondCanvasId = (await workbench.canvasList()).activeCanvasId;
+
+    expect(
+      await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.text, title: 'README.md' }),
+    ).toMatchObject({
+      status: 'opened',
+    });
+    expect((await workbench.canvasList()).activeCanvasId).toBe(secondCanvasId);
+    expect((await workbench.canvas(firstCanvasId ?? undefined)).cards).toHaveLength(2);
+    const hint = page.locator(`[data-canvas-hint="${firstCanvasId}"]`);
+    await expect(hint).toBeVisible();
+    await page.locator(`[data-canvas-id="${firstCanvasId}"]`).click(WITHOUT_SCROLLING);
+    await expect(hint).toHaveCount(0);
+  });
+
+  test('目标卡在视口外时画布滚过去；有卡临时放大着、目标是别的卡时先还原放大', async ({ page }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await clickLink(workbench, links.cardId, 'README.md');
+    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
+    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    const far = { col: FAR_RIGHT_COL, row: 0, w: 8, h: 7 };
+    await workbench.dispatchCanvas('moveCard', { cardId: companion, rect: far });
+    await workbench.expectCardAt(companion, far);
+    expect(await workbench.settledScrollLeft()).toBe(0);
+    await clickLink(workbench, links.cardId, 'openatelier.dev');
+    await expect.poll(() => workbench.settledScrollLeft()).toBeGreaterThan(0);
+    await expect(workbench.card(companion)).toBeInViewport();
+
+    await workbench.dispatchCanvas('maximizeCard', { cardId: companion });
+    await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.text, title: 'README.md' });
+    await workbench.dispatchCanvas('maximizeCard', { cardId: links.cardId });
+    await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.web, title: 'cordis.dev' });
+    await expect.poll(async () => (await workbench.canvas()).maximizedCardId).toBeNull();
+  });
+});

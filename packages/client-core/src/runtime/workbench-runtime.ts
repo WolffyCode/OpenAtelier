@@ -1,5 +1,5 @@
 import type { CanvasId, CardId, ComponentDefinition, TabId } from '@openatelier/sdk';
-import { Context } from 'cordis';
+import { Context, type Fiber } from 'cordis';
 import type { GridCell } from '../layout/grid.ts';
 import { canvasListModel } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
@@ -19,6 +19,8 @@ import {
 } from '../storage/persistence.ts';
 import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
+import { OpenRouter, type OpenEvent, type TabSource } from './open-router.ts';
+import { OpenRequestService } from './open-service.ts';
 import type { TabContent } from './tab-content.ts';
 
 /** {@link startWorkbench} 的参数。 */
@@ -85,6 +87,10 @@ export class WorkbenchRuntime {
   private readonly context: Context;
   private readonly entries = new Map<CanvasId, CanvasEntry>();
   private readonly changes = createChangeNotifier();
+  private readonly router: OpenRouter;
+  private readonly openService: OpenRequestService;
+  // 页签模型的 fiber → 页签在哪：打开服务从调用方的 fiber 往上找发起的页签
+  private readonly tabFibers = new WeakMap<Fiber, TabSource>();
 
   private constructor(
     context: Context,
@@ -96,6 +102,20 @@ export class WorkbenchRuntime {
     this.cardTypes = new CardTypeRegistryService(context);
     this.canvasList = canvasList;
     this.persistence = persistence;
+    this.router = new OpenRouter({
+      components: this.components,
+      cardTypes: this.cardTypes,
+      tabOfFiber: (fiber) => this.tabFibers.get(fiber),
+      canvas: (canvasId) => this.canvas(canvasId),
+      tabContent: (tabId) => this.tabContent(tabId),
+      viewColOf: (canvasId) => this.viewColOf(canvasId),
+      whenTabReady: (tabId) => this.whenTabReady(tabId),
+      // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
+      isReadOnly: () => this.persistence.isReadOnly(),
+      logError: (message, error) => this.logError(message, error),
+    });
+    // 构造时就登记成 ctx.open：页签的模型都挂在这个上下文下面，在 create 里就能用
+    this.openService = new OpenRequestService(context, this.router);
   }
 
   /** 由 {@link startWorkbench} 调用；先读出存储、建好登记表和图标栏模型，再打开当前画布。 */
@@ -176,6 +196,19 @@ export class WorkbenchRuntime {
     this.updateActivation(entry);
   }
 
+  /** 界面报告这张画布的视口此刻看到的第一列；按规则新开的卡先找这一屏的空位。 */
+  setViewColumn(canvasId: CanvasId, col: number): void {
+    const entry = this.entries.get(canvasId);
+    if (entry !== undefined) {
+      entry.viewCol = col;
+    }
+  }
+
+  /** 每次按跳转规则打开（含被拒的）之后调 `listener`：界面据此做到达提示；返回取消订阅的函数。 */
+  subscribeOpens(listener: (event: OpenEvent) => void): () => void {
+    return this.router.subscribe(listener);
+  }
+
   /** 打开一张画布：建它的模型和上面所有页签的模型。已经打开了就直接返回。 */
   async openCanvas(canvasId: CanvasId): Promise<void> {
     if (this.entries.has(canvasId)) {
@@ -188,6 +221,7 @@ export class WorkbenchRuntime {
       visibleCards: new Set(),
       stopTracking: undefined,
       tabTrackers: new Map(),
+      viewCol: undefined,
     };
     this.entries.set(canvasId, entry);
     const model = await createModelInstance({
@@ -262,6 +296,33 @@ export class WorkbenchRuntime {
   async dispose(): Promise<void> {
     this.persistence.close();
     await this.context.fiber.dispose();
+  }
+
+  private viewColOf(canvasId: CanvasId): number {
+    const entry = this.entries.get(canvasId);
+    return entry?.viewCol ?? entry?.model?.getState().scrollCol ?? 0;
+  }
+
+  // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了
+  private whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
+    return new Promise((resolve) => {
+      const settle = (): boolean => {
+        const content = this.tabContent(tabId);
+        if (content?.status === 'loading') {
+          return false;
+        }
+        resolve(content?.status === 'ready' ? content.model : undefined);
+        return true;
+      };
+      if (settle()) {
+        return;
+      }
+      const unsubscribe = this.changes.subscribe(() => {
+        if (settle()) {
+          unsubscribe();
+        }
+      });
+    });
   }
 
   private requireCanvas(canvasId: CanvasId): ModelInstanceOf<typeof canvasModel> {
@@ -445,6 +506,7 @@ export class WorkbenchRuntime {
       request.tabId,
       tracker.trackTab(location, model, request.component.model),
     );
+    this.tabFibers.set(model.context.fiber, location);
     this.setTabContent(entry, request.tabId, content);
     this.updateActivation(entry);
   }
@@ -471,6 +533,7 @@ export class WorkbenchRuntime {
     entry.tabTrackers.get(tabId)?.({ shouldFlush: removal === 'restart' });
     entry.tabTrackers.delete(tabId);
     if (content?.status === 'ready') {
+      this.tabFibers.delete(content.model.context.fiber);
       const dispose = (): void => {
         content.model
           .dispose()

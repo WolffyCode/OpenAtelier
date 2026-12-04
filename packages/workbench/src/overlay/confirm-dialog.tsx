@@ -30,6 +30,22 @@ function OpenDialog(props: {
       >
         <h2 className={styles.dialogTitle}>{request.title}</h2>
         <p className={styles.dialogBody}>{request.body}</p>
+        {request.sections?.map((section) => (
+          <div key={section.heading} className={styles.dialogSection}>
+            <div className={styles.dialogSectionHeading}>{section.heading}</div>
+            {section.rows.map((row) => (
+              <div key={row.text} className={styles.dialogRow}>
+                <i className={styles.dialogDot} style={{ background: row.color }} />
+                {row.text}
+              </div>
+            ))}
+          </div>
+        ))}
+        {request.notes?.map((note) => (
+          <p key={note} className={styles.dialogNote}>
+            {note}
+          </p>
+        ))}
         <div className={styles.dialogActions}>
           <Button onClick={onClose}>{text.cancel}</Button>
           <Button variant={request.isDanger ? 'danger' : 'primary'} onClick={confirm} autoFocus>

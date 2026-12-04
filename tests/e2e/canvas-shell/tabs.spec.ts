@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, DEMO_CARD_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
-
-const CARD_TYPE_NAMES = ['建不起来的卡', '计数器', '出错卡', '便签'];
 
 test.describe('页签：新增和切换', () => {
   test('标题栏的「+」不弹菜单，直接加一个空白页签并切过去；点宫格的一格，它原地变成那种卡片', async ({
@@ -23,7 +21,7 @@ test.describe('页签：新增和切换', () => {
     await expect(selected).toHaveAttribute('data-tab-id', blankTabId);
     await expect(selected).toHaveAttribute('title', '新页签');
     await expect(workbench.cardTypeGrid(note.cardId).getByRole('button')).toHaveText(
-      CARD_TYPE_NAMES,
+      DEMO_CARD_NAMES,
     );
     await workbench.chooseCardType(note.cardId, '计数器');
     expect(await workbench.componentsOf(note.cardId)).toEqual([DEMO.note, DEMO.counter]);
@@ -50,8 +48,10 @@ test.describe('页签：新增和切换', () => {
       .toEqual([DEMO.counter, 'blank']);
     const card = await workbench.cardState(counter.cardId);
     expect(card.activeTabId).toBe(card.tabs[1]?.id);
-    // 当前页签换成了空白页签，菜单里就没有计数器的「清零」了
-    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    // 当前页签换成了空白页签，菜单里就没有计数器的「清零」了。多了一个页签，页签条变长了，
+    // 原来那一点现在落在页签上，右键出来的是页签的菜单，所以重新量一下标题栏的空白处
+    const grabWithTwoTabs = await workbench.grabPoint(counter.cardId);
+    await workbench.mouse.click(grabWithTwoTabs.x, grabWithTwoTabs.y, { button: 'right' });
     await expect(menu.getByRole('menuitem')).toHaveText(['新增页签']);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);

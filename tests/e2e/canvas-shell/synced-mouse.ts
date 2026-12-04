@@ -168,17 +168,23 @@ export class SyncedMouse {
       await expect.poll(() => this.hasReceived({ type, after: before, at })).toBe(true);
     } catch (error) {
       const events = await this.eventsAfter(0);
+      const sinceSend = events.filter((event) => event.seq > before);
       const recent = events
         .map((event) => `${event.type}(${Math.round(event.x)}, ${Math.round(event.y)})`)
         .join(' ');
-      // 打一条结构化的标注：一个指针事件都没收到的那种，由 scripts/e2e.ts 重跑一次（lib/pointer-stall.ts）
-      const detail: PointerStallDetail = { type, receivedCount: events.length };
+      // 打一条结构化的标注：这次发出之后一个事件都没进来的那种，由 scripts/e2e.ts 重跑一次（lib/pointer-stall.ts）
+      const detail: PointerStallDetail = {
+        type,
+        receivedSinceSend: sinceSend.length,
+        receivedTotal: events.length,
+      };
       test.info().annotations.push({
         type: POINTER_STALL_ANNOTATION,
         description: JSON.stringify(detail),
       });
       throw new Error(
-        `页面一直没收到这次 ${type}${at === undefined ? '' : `（${Math.round(at.x)}, ${Math.round(at.y)}）`}；最近收到的指针事件：${recent}`,
+        `页面一直没收到这次 ${type}${at === undefined ? '' : `（${Math.round(at.x)}, ${Math.round(at.y)}）`}；` +
+          `发出之后页面收到 ${String(sinceSend.length)} 个指针事件；最近收到的指针事件：${recent}`,
         { cause: error },
       );
     }

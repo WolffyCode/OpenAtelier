@@ -1,0 +1,70 @@
+import type { CardId, TabId } from './ids.ts';
+import type { JsonValue } from './json.ts';
+import { assertTypeId } from './type-id.ts';
+
+/**
+ * 组件 `opens` 里一种场景的出厂默认跳转：每次新增，或者新增后固定。
+ * 「选择已有」要指定一张卡，只能由用户在联动设置里选，所以不能当出厂默认。
+ */
+export type OpenDefault =
+  | { readonly target: 'new' }
+  | {
+      readonly target: 'bound';
+      /** 同组的场景进同一张固定住的卡；不写就是这个场景单独一组。组名不许含 `/`。 */
+      readonly group?: string;
+    };
+
+/** 组件会打开哪些场景，以及每种的出厂默认跳转。键是场景 id（`<插件 id>/<名字>`）。 */
+export type OpensDeclaration = Readonly<Record<string, OpenDefault>>;
+
+/** 打开请求：打开哪种场景（`kind`）的哪个东西（`target`），以及给接收方的提示（比如跳到第几行）。 */
+export interface OpenRequest {
+  readonly kind: string;
+  /** 要打开的东西；接收它的组件按自己的 `params` schema 规范化后，就是新页签的参数。 */
+  readonly target: JsonValue;
+  readonly hints?: JsonValue | undefined;
+}
+
+/** 打开请求的结果：新开了页签、切到了已经开着的，或者没打开以及为什么。 */
+export type OpenResult =
+  | { readonly status: 'opened' | 'focused'; readonly cardId: CardId; readonly tabId: TabId }
+  | {
+      readonly status: 'rejected';
+      /** 没有组件能接、当前只读、这个场景没在发起页签的组件 `opens` 里声明过。 */
+      readonly reason: 'no-acceptor' | 'read-only' | 'undeclared-kind';
+    };
+
+/**
+ * 打开服务 `ctx.open`：页签的模型要打开别的东西时调它。发起的是哪个页签由框架从调用方的上下文认出来，
+ * 组件不用传；打开到哪张卡按这个页签的跳转规则定。
+ */
+export interface OpenService {
+  /** @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema 时 */
+  request(request: OpenRequest): Promise<OpenResult>;
+}
+
+/** 能接场景的模型必须有的标准命令的名字：打开到它时外壳调它，输入是 `{ target, hints }`。 */
+export const REVEAL_COMMAND = 'reveal';
+
+const GROUP_SEPARATOR = '/';
+
+/**
+ * 检查组件的 `opens`：场景 id 的写法、组名不含 `/`（没写组的场景组 id 就是场景 id，含 `/`，两种才不会撞名）。
+ * @throws 写法不对时，错误信息里带上是哪个组件
+ */
+export function assertOpensDeclaration(opens: OpensDeclaration, componentId: string): void {
+  for (const [kind, rule] of Object.entries(opens)) {
+    assertTypeId(kind, `组件 ${componentId} 会打开的场景`);
+    const group = rule.target === 'bound' ? rule.group : undefined;
+    const isBadGroup = group !== undefined && (group === '' || group.includes(GROUP_SEPARATOR));
+    if (isBadGroup) {
+      throw new Error(`组件 ${componentId} 的场景 ${kind} 的组名「${group}」不能是空的、不许含 /`);
+    }
+  }
+}
+
+declare module 'cordis' {
+  interface Context {
+    open: OpenService;
+  }
+}

@@ -44,6 +44,7 @@
   },
   "devDependencies": {
     "@openatelier/testkit": "workspace:*",
+    "@openatelier/web": "workspace:*",
     "@playwright/test": "^1.65.2",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
     "@types/node": "^24.19.4",

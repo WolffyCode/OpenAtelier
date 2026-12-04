@@ -1,4 +1,4 @@
-import type { CardId } from '@openatelier/sdk';
+import type { CanvasId, CardId } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -24,10 +24,19 @@ export interface MenuRequest {
   readonly entries: readonly MenuEntry[];
 }
 
+/** 确认框里的一组列表（比如关有联动的卡时「它关联着」「被这些关联」），每行可以带一个颜色点。 */
+interface ConfirmSection {
+  readonly heading: string;
+  readonly rows: readonly { readonly text: string; readonly color?: string | undefined }[];
+}
+
 /** 一个确认框。 */
 export interface ConfirmRequest {
   readonly title: string;
   readonly body: string;
+  readonly sections?: readonly ConfirmSection[] | undefined;
+  /** 列表下面的说明，一句一行。 */
+  readonly notes?: readonly string[] | undefined;
   readonly confirmLabel: string;
   readonly isDanger: boolean;
   readonly onConfirm: () => void;
@@ -46,6 +55,8 @@ export interface UiState {
   readonly confirmation: ConfirmRequest | null;
   readonly toasts: readonly Toast[];
   readonly focusedCardId: CardId | null;
+  /** 不在前台、但按规则打开了东西的画布：图标栏它的图标上有个提示点，切过去就消失。 */
+  readonly hintedCanvasIds: ReadonlySet<CanvasId>;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -53,6 +64,8 @@ export interface UiState {
   readonly closeConfirmation: () => void;
   readonly showToast: (text: string, tone?: Toast['tone']) => void;
   readonly focusCard: (cardId: CardId | null) => void;
+  readonly hintCanvas: (canvasId: CanvasId) => void;
+  readonly clearCanvasHint: (canvasId: CanvasId) => void;
 }
 
 const TOAST_MS = 2400;
@@ -78,6 +91,18 @@ export function createUiStore(): StoreApi<UiState> {
       }, TOAST_MS);
     },
     focusCard: (focusedCardId) => set({ focusedCardId }),
+    hintedCanvasIds: new Set(),
+    hintCanvas: (canvasId) =>
+      set((state) => ({ hintedCanvasIds: new Set([...state.hintedCanvasIds, canvasId]) })),
+    clearCanvasHint: (canvasId) =>
+      set((state) => {
+        if (!state.hintedCanvasIds.has(canvasId)) {
+          return state;
+        }
+        const hintedCanvasIds = new Set(state.hintedCanvasIds);
+        hintedCanvasIds.delete(canvasId);
+        return { hintedCanvasIds };
+      }),
   }));
 }
 

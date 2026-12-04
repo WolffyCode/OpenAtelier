@@ -61,7 +61,10 @@ test.describe('英文环境', () => {
       'Card that fails to load',
       'Counter',
       'Faulty card',
+      'Links',
       'Note',
+      'Text',
+      'Web page',
     ]);
     await grid.getByRole('button', { name: 'Note', exact: true }).click(WITHOUT_SCROLLING);
     for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
@@ -95,14 +98,18 @@ test.describe('英文环境', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     // 固定一张卡会把另一张固定卡挤出画布区：不固定，提示原因。
-    // 先固定的那张放低几行，不挡住后一张标题栏上的「固定」按钮
+    // 先固定的那张放低几行，不挡住后一张标题栏上的「⋯」。6 列宽的卡标题栏放不下「固定」，收在「⋯」里
     const pinnedFirst = await workbench.placeCard(DEMO.counter, { col: 26, row: 3, w: 6, h: 6 });
-    await workbench.cardButton(pinnedFirst.cardId, 'Pin').click(WITHOUT_SCROLLING);
+    await (
+      await workbench.foldedCardButton(pinnedFirst.cardId, 'Pin', 'More')
+    ).click(WITHOUT_SCROLLING);
     await expect
       .poll(async () => (await workbench.cardState(pinnedFirst.cardId)).status)
       .toBe('pinned');
     const blocked = await workbench.placeCard(DEMO.note, { col: 22, row: 0, w: 6, h: 6 });
-    await workbench.cardButton(blocked.cardId, 'Pin').click(WITHOUT_SCROLLING);
+    await (
+      await workbench.foldedCardButton(blocked.cardId, 'Pin', 'More')
+    ).click(WITHOUT_SCROLLING);
     await expect(workbench.toast(/^That didn’t work: /)).toBeVisible();
     expect((await workbench.cardState(blocked.cardId)).status).toBe('normal');
   });

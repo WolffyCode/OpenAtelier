@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from 'react';
 import { messages } from '../messages.ts';
+import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';
 import { CanvasEditor } from './canvas-editor.tsx';
@@ -101,6 +102,8 @@ function CanvasButton(props: {
   readonly events: CanvasButtonEvents;
 }): ReactNode {
   const { canvas, events } = props;
+  const text = useText(messages);
+  const isHinted = useUi((state) => state.hintedCanvasIds.has(canvas.id));
   return (
     <button
       type={PLAIN_BUTTON}
@@ -117,6 +120,9 @@ function CanvasButton(props: {
       onPointerLeave={events.onLeave}
     >
       <Icon name={canvas.icon} size={RAIL_ICON_SIZE} />
+      {isHinted ? (
+        <span className={styles.hintDot} data-canvas-hint={canvas.id} title={text.canvasHasNews} />
+      ) : null}
     </button>
   );
 }

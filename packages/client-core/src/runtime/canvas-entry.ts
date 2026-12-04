@@ -14,6 +14,8 @@ export interface CanvasEntry {
   stopTracking: (() => void) | undefined;
   /** 不再让存储盯着某个页签的内容；`shouldFlush` 为真时先把还没写的写掉。 */
   readonly tabTrackers: Map<TabId, (options: { readonly shouldFlush: boolean }) => void>;
+  /** 界面报告的视口此刻看到的第一列；界面还没报告过时用模型里记的滚动位置。 */
+  viewCol: number | undefined;
 }
 
 /** 某张卡现在有没有露在屏幕上：放大时只有放大的那张；固定的和悬浮的总在屏幕上，其余看视口。 */

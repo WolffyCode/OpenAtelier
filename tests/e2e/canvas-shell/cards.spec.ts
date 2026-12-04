@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import {
+  CARD_GAP,
+  DEMO,
+  DEMO_CARD_NAMES,
+  WITHOUT_SCROLLING,
+  WorkbenchPage,
+} from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -46,12 +52,7 @@ test.describe('卡片：右键新增', () => {
     expect(blank.tabs).toEqual([{ id: blank.activeTabId, kind: 'blank' }]);
     expect(await workbench.rectOf(blank.id)).toMatchObject({ w: 8, h: 8 });
     await expect(workbench.header(blank.id)).toContainText('新页签');
-    await expect(workbench.cardTypeGrid(blank.id).getByRole('button')).toHaveText([
-      '建不起来的卡',
-      '计数器',
-      '出错卡',
-      '便签',
-    ]);
+    await expect(workbench.cardTypeGrid(blank.id).getByRole('button')).toHaveText(DEMO_CARD_NAMES);
     await workbench.chooseCardType(blank.id, '计数器');
     expect((await workbench.cardState(blank.id)).tabs).toEqual([
       { id: blank.activeTabId, kind: 'content', component: DEMO.counter, params: {} },

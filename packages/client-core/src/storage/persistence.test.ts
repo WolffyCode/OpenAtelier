@@ -206,6 +206,31 @@ describe('存下来、读回来', () => {
     await vi.waitFor(() => expect(noteText(second.runtime, tabId)).toEqual({ text: '你好' }));
   });
 
+  test('页签上的跳转规则和已固定的目标也存下来、读回来（需求 0003 的字段）', async () => {
+    const shared = createShared();
+    const first = await openPage(shared);
+    const canvasId = activeCanvasOf(first.runtime);
+    const tabId = await addNote(first.runtime, '带规则的页签');
+    const canvas = first.runtime.canvas(canvasId);
+    const [card] = canvas?.getState().cards ?? [];
+    if (canvas === undefined || card === undefined) {
+      throw new Error('画布上没有卡');
+    }
+    // 规则由 0003 的命令写进页签；固定住的目标就用这张卡自己
+    const jump = {
+      'openatelier.test/text': { target: 'bound', group: 'companion' },
+      'openatelier.test/web': { target: 'existing', cardId: card.id },
+    } as const;
+    await canvas.dispatch('setJumpRules', { tabId, jump });
+    await writeEverything(first.page);
+    await first.runtime.dispose();
+
+    const second = await openPage(shared);
+    await vi.waitFor(() => expect(second.runtime.canvas(canvasId)).toBeDefined());
+    const restored = second.runtime.canvas(canvasId)?.getState().cards[0]?.tabs[0];
+    expect(restored?.kind === 'content' && restored.jump).toEqual(jump);
+  });
+
   test('页签内容改完约 300 毫秒才写；页面转成隐藏时马上写掉', async () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);
