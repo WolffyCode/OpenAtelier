@@ -1,11 +1,10 @@
+/* 位置和大小的变化都带过渡：挤占让位、换状态、放大还原看着是动过去的，不是瞬移 */
 .card {
   position: absolute;
   display: flex;
   min-width: 0;
   min-height: 0;
   outline: none;
-}
-.animated .card {
   transition:
     left 0.2s var(--oa-ease),
     top 0.2s var(--oa-ease),
@@ -27,8 +26,12 @@
 .card[data-focused='true'] .inner {
   border-color: var(--oa-surface4);
 }
-.card[data-pinned='true'] .inner {
+.card[data-status='pinned'] .inner {
   border-color: color-mix(in srgb, var(--oa-accent-bright) 40%, var(--oa-border));
+}
+.card[data-status='floating'] .inner {
+  border-color: color-mix(in srgb, var(--oa-accent-bright) 55%, var(--oa-border));
+  box-shadow: var(--oa-shadow-pop);
 }
 .card[data-lifted='true'] {
   z-index: 40;

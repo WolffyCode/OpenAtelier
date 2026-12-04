@@ -1,7 +1,13 @@
-import { VISIBLE_COLS, type GridCell, type GridRect } from '@openatelier/client-core';
+import {
+  VISIBLE_COLS,
+  type FloatBox,
+  type GridCell,
+  type GridRect,
+} from '@openatelier/client-core';
 import { GRID_ROWS } from '@openatelier/sdk';
 
 const HALF = 2;
+const WHOLE = 1;
 
 /** 卡片之间的间距（像素）。 */
 export const CARD_GAP = 8;
@@ -9,7 +15,7 @@ export const CARD_GAP = 8;
 /** 画布四周留的边（像素）：半个间距，卡片贴边时跟相邻两卡的间距一样。 */
 export const GRID_PAD = CARD_GAP / HALF;
 
-/** 网格的像素尺寸：一列多宽、一行多高。格子按整个画布区算，所以固定、取消固定都不会让卡片变大变小。 */
+/** 网格的像素尺寸：一列多宽、一行多高。格子按整个画布区算，所以换状态都不会让卡片变大变小。 */
 export interface GridMetrics {
   readonly colPx: number;
   readonly rowPx: number;
@@ -23,6 +29,12 @@ export interface PixelRect {
   readonly height: number;
 }
 
+/** 画布区的像素大小；悬浮卡的比例按它换算。 */
+export interface AreaSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** 按画布区的像素大小算网格：一屏 32 列、16 行。 */
 export function measureGrid(areaWidth: number, areaHeight: number): GridMetrics {
   return {
@@ -31,7 +43,7 @@ export function measureGrid(areaWidth: number, areaHeight: number): GridMetrics 
   };
 }
 
-/** 网格矩形在它所在区域（滚动画布或固定区）里的像素位置，已经扣掉了间距。 */
+/** 网格矩形在它所在那一层（滚动画布或画布区）里的像素位置，已经扣掉了间距。 */
 export function rectToPixels(rect: GridRect, metrics: GridMetrics): PixelRect {
   return {
     left: GRID_PAD + rect.col * metrics.colPx + CARD_GAP / HALF,
@@ -57,7 +69,18 @@ export function cellNearestToCardCorner(left: number, top: number, metrics: Grid
   };
 }
 
-/** 区域里的一个像素点离哪条网格线最近：缩放时被拖的边或角吸到这里。 */
+/** 一块像素矩形吸到最近的网格位置：四条边各吸到最近的网格线。{@link rectToPixels} 的反函数。 */
+export function rectNearPixels(pixels: PixelRect, metrics: GridMetrics): GridRect {
+  const corner = cellNearestToCardCorner(pixels.left, pixels.top, metrics);
+  return {
+    col: corner.col,
+    row: corner.row,
+    w: Math.round((pixels.width + CARD_GAP) / metrics.colPx),
+    h: Math.round((pixels.height + CARD_GAP) / metrics.rowPx),
+  };
+}
+
+/** 区域里的一个像素点离哪条网格线最近：缩放松手时被拖的边或角吸到这里。 */
 export function gridLineNearPoint(x: number, y: number, metrics: GridMetrics): GridCell {
   return {
     col: Math.round((x - GRID_PAD) / metrics.colPx),
@@ -68,4 +91,48 @@ export function gridLineNearPoint(x: number, y: number, metrics: GridMetrics): G
 /** 滚动位置（像素）对应的第一列。 */
 export function columnAtScroll(scrollLeft: number, metrics: GridMetrics): number {
   return Math.max(0, Math.round(scrollLeft / metrics.colPx));
+}
+
+/** 两块网格矩形是不是一模一样：拖动、缩放松手时用它判断「其实没动过」。 */
+export function isSameGridRect(first: GridRect, second: GridRect): boolean {
+  return (
+    first.col === second.col &&
+    first.row === second.row &&
+    first.w === second.w &&
+    first.h === second.h
+  );
+}
+
+/** 两块像素矩形是不是一模一样：悬浮的卡按像素算，用它判断「其实没动过」。 */
+export function isSamePixelRect(first: PixelRect, second: PixelRect): boolean {
+  return (
+    first.left === second.left &&
+    first.top === second.top &&
+    first.width === second.width &&
+    first.height === second.height
+  );
+}
+
+/** 悬浮卡的比例换成画布区里的像素。 */
+export function pixelsOfBox(box: FloatBox, area: AreaSize): PixelRect {
+  return {
+    left: box.left * area.width,
+    top: box.top * area.height,
+    width: box.width * area.width,
+    height: box.height * area.height,
+  };
+}
+
+/** 画布区里的像素换成悬浮卡的比例；夹在画布区里，保证四个数都落在 0～1。 */
+export function boxOfPixels(pixels: PixelRect, area: AreaSize): FloatBox {
+  const areaWidth = Math.max(1, area.width);
+  const areaHeight = Math.max(1, area.height);
+  const width = Math.min(WHOLE, pixels.width / areaWidth);
+  const height = Math.min(WHOLE, pixels.height / areaHeight);
+  return {
+    left: Math.min(Math.max(0, pixels.left / areaWidth), WHOLE - width),
+    top: Math.min(Math.max(0, pixels.top / areaHeight), WHOLE - height),
+    width,
+    height,
+  };
 }

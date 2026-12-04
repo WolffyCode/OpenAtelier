@@ -18,8 +18,12 @@ const e2ePort = process.env.OPENATELIER_E2E_PORT ?? String(portForWorktree(proce
 const baseUrl = `http://127.0.0.1:${e2ePort}`;
 const HEADED_SLOW_MO_MS = 300;
 
+/** 量帧率的用例：不进合并检查，用 `pnpm test:perf` 在机器空闲时单独跑（docs/testing.md「性能测试」）。 */
+export const PERFORMANCE_SPECS = '**/performance.spec.ts';
+
 export default defineConfig({
   testMatch: ['tests/e2e/**/*.spec.ts', 'plugins/*/e2e/**/*.spec.ts'],
+  testIgnore: PERFORMANCE_SPECS,
   outputDir: 'test-results/e2e',
   // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 --grep
   forbidOnly: true,

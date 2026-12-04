@@ -3,16 +3,10 @@ import { GRID_ROWS } from '@openatelier/sdk';
 /** 一屏的列数：列宽按整个画布区的宽度算，所以固定、取消固定都不会让卡片变大变小。 */
 export const VISIBLE_COLS = 32;
 
-/** 固定区右边至少给滚动画布留的列数。 */
-export const MIN_SCROLL_COLS = 8;
-
-/** 固定区最多占的列数。 */
-export const PIN_MAX_COLS = VISIBLE_COLS - MIN_SCROLL_COLS;
-
 /** 吸附、拖出页签、取消固定时，在落点附近找空位的半径（格）。 */
 export const NEAR_RADIUS = 2;
 
-/** 网格上的一块矩形。固定的卡按固定区算（固定区左边是第 0 列），其余按滚动画布算。 */
+/** 网格上的一块矩形。固定的卡按画布区（屏幕）算，第 0 列是画布区左边；普通卡按画布算。 */
 export interface GridRect {
   readonly col: number;
   readonly row: number;
@@ -26,7 +20,7 @@ export interface GridCell {
   readonly row: number;
 }
 
-/** 滚动画布当前看到的那一屏：从第 `firstCol` 列起，共 `colCount` 列（一屏减去固定区）。 */
+/** 滚动画布当前看到的那一屏：从第 `firstCol` 列起，共 `colCount` 列。 */
 export interface ScrollView {
   readonly firstCol: number;
   readonly colCount: number;

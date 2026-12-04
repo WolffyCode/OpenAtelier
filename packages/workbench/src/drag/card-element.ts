@@ -1,0 +1,36 @@
+import type { PixelRect } from '../canvas/grid-geometry.ts';
+
+// 卡片元素上标 id 的属性由 CardFrame 写（card/card-frame.tsx），要找卡片的元素、
+// 判断某个点是不是落在卡上，都从这里走，别各处再写一遍选择器。
+const CARD_SELECTOR = '[data-card-id]';
+
+/** 从卡里的某个元素往上找到这张卡的元素。 */
+export function closestCardElement(from: Element): HTMLElement | null {
+  return from.closest<HTMLElement>(CARD_SELECTOR);
+}
+
+/** 这个事件目标是不是落在某张卡上（卡外的空白、画布背景都算不是）。 */
+export function isInsideCard(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(CARD_SELECTOR) !== null;
+}
+
+/**
+ * 把一张卡的元素摆在某个像素位置：拖动、缩放中直接改 DOM，不等 React 重画，手感才跟得上指针。
+ * 松手时也用它把卡摆到最终位置，这样 React 随后画出来的位置跟眼前的一样，不会闪一下。
+ */
+export function placeCardElement(element: HTMLElement, pixels: PixelRect): void {
+  element.style.left = `${pixels.left}px`;
+  element.style.top = `${pixels.top}px`;
+  element.style.width = `${pixels.width}px`;
+  element.style.height = `${pixels.height}px`;
+}
+
+/**
+ * 结算刚写进 DOM 的位置：读一次布局，浏览器就把它记成过渡的起点。
+ *
+ * 不读这一下，接下来撤掉 `data-lifted`（恢复过渡）和落点位置会落在同一次样式计算里，
+ * 浏览器还以为卡在拿起时的位置，于是从那儿滑过来——眼睛看到的就是「先闪回原处，再滑到落点」。
+ */
+export function settleCardElement(element: HTMLElement): void {
+  element.getBoundingClientRect();
+}

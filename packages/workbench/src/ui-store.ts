@@ -34,7 +34,7 @@ export interface ConfirmRequest {
 }
 
 /** 底部的一条提示。 */
-export interface Toast {
+interface Toast {
   readonly id: number;
   readonly text: string;
   readonly tone: 'info' | 'warn';

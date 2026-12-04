@@ -1,11 +1,12 @@
-import type { CanvasHandle, CardState, TabState, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CardState, CardStatus, TabState, WorkbenchRuntime } from '@openatelier/client-core';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
-import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { boxOfCard } from '../canvas/card-layers.ts';
+import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
-import { useUi, type ConfirmRequest, type Toast } from '../ui-store.ts';
+import { useUi, type ConfirmRequest } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { currentTabState, readTabDisplay } from './tab-display.ts';
 
@@ -13,7 +14,8 @@ import { currentTabState, readTabDisplay } from './tab-display.ts';
 export interface CardActions {
   readonly closeTab: (tab: TabState) => void;
   readonly closeCard: (card: CardState) => void;
-  readonly togglePin: (card: CardState) => void;
+  /** 把一张卡换成普通、固定或悬浮；位置按它此刻在画布区里占的比例算。 */
+  readonly setCardStatus: (card: CardState, status: CardStatus) => void;
   readonly toggleMaximize: (card: CardState) => void;
   readonly activateTab: (tab: TabState) => void;
   /** 跑一条命令，失败时提示「操作没成功」。 */
@@ -22,12 +24,10 @@ export interface CardActions {
 
 interface ActionDependencies {
   readonly runtime: WorkbenchRuntime;
-  readonly canvas: CanvasHandle;
-  readonly currentViewCol: () => number;
+  readonly environment: CanvasEnvironment;
   readonly text: Readonly<Record<keyof ReturnType<typeof messages.pick>, string>>;
   readonly display: (text: DisplayText) => string;
   readonly askToConfirm: (request: ConfirmRequest) => void;
-  readonly showToast: (text: string, tone?: Toast['tone']) => void;
   readonly reportFailure: (error: unknown) => void;
 }
 
@@ -56,17 +56,13 @@ function closeAfterConfirming(
 }
 
 function createCardActions(dependencies: ActionDependencies): CardActions {
-  const { canvas, text, showToast } = dependencies;
+  const { environment } = dependencies;
+  const { canvas } = environment;
   const run = (command: Promise<unknown>): void => {
     command.catch(dependencies.reportFailure);
   };
   // 滚动位置是滚动停下后才写进模型的，改布局时按视口此刻的位置算
-  const viewCol = (): number => dependencies.currentViewCol();
-  const warnIfZoneFull = (status: string): void => {
-    if (status === 'zone-full') {
-      showToast(text.pinZoneFull, 'warn');
-    }
-  };
+  const viewCol = (): number => environment.currentViewCol();
   return {
     run,
     closeTab: (tab) =>
@@ -82,12 +78,14 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
       const isMaximized = canvas.getState().maximizedCardId === card.id;
       run(canvas.dispatch('maximizeCard', { cardId: isMaximized ? null : card.id }));
     },
-    togglePin: (card) => {
-      run(
-        canvas
-          .dispatch('pinCard', { cardId: card.id, isPinned: !card.isPinned, viewCol: viewCol() })
-          .then(warnIfZoneFull),
-      );
+    setCardStatus: (card, status) => {
+      const currentCol = viewCol();
+      const box = boxOfCard(card, {
+        metrics: environment.metrics,
+        areaSize: environment.areaSize,
+        viewCol: currentCol,
+      });
+      run(canvas.dispatch('setCardStatus', { cardId: card.id, status, box, viewCol: currentCol }));
     },
   };
 }
@@ -95,24 +93,13 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
 /** 卡片标题栏上的操作。关有未保存改动的页签前先确认。 */
 export function useCardActions(): CardActions {
   const { runtime } = useWorkbench();
-  const { canvas, currentViewCol } = useCanvasEnvironment();
+  const environment = useCanvasEnvironment();
   const text = useText(messages);
   const display = useDisplayText();
   const askToConfirm = useUi((state) => state.askToConfirm);
-  const showToast = useUi((state) => state.showToast);
   const reportFailure = useReportFailure();
   return useMemo(
-    () =>
-      createCardActions({
-        runtime,
-        canvas,
-        currentViewCol,
-        text,
-        display,
-        askToConfirm,
-        showToast,
-        reportFailure,
-      }),
-    [runtime, canvas, currentViewCol, text, display, askToConfirm, showToast, reportFailure],
+    () => createCardActions({ runtime, environment, text, display, askToConfirm, reportFailure }),
+    [runtime, environment, text, display, askToConfirm, reportFailure],
   );
 }

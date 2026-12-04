@@ -1,4 +1,4 @@
-import type { CardState, ResizeEdge } from '@openatelier/client-core';
+import type { CardState, CardStatus, ResizeEdge } from '@openatelier/client-core';
 import { IconButton, useText } from '@openatelier/ui';
 import {
   memo,
@@ -10,8 +10,9 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
-import type { PixelRect } from '../canvas/grid-geometry.ts';
+import { rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
@@ -28,24 +29,35 @@ const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se
 const CARD_ROLE = 'group';
 const ICON_PLUS = 'plus';
 const ICON_PIN = 'pin';
+const ICON_FLOAT = 'square-dashed';
 const ICON_MAXIMIZE = 'maximize-2';
 const ICON_RESTORE = 'minimize-2';
 const ICON_CLOSE = 'x';
+const PINNED: CardStatus = 'pinned';
+const FLOATING: CardStatus = 'floating';
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
 
-/** 卡片怎么摆：在哪个区、是不是放大、是不是被放大的卡挡住、能不能拖动位置。 */
-export interface CardPlacement {
+/** 一张卡这一刻怎么画：在哪、占几格、是不是放大、是不是被放大的卡挡住、能不能拖动和缩放。 */
+export interface CardLayout {
   readonly pixels: PixelRect;
+  /** 卡片占的格子数，交给页签的视图当内容尺寸用。 */
+  readonly cols: number;
+  readonly rows: number;
   readonly isMaximized: boolean;
   readonly isHidden: boolean;
+  /** 有卡在放大时谁都不能拖、不能缩放。 */
   readonly isMovable: boolean;
-  /** 画布上只有一张卡、或者有卡在放大时不能缩放。 */
   readonly isResizable: boolean;
 }
 
-function useContentSize(card: CardState): {
+/** 按下「固定」或「悬浮」后这张卡该是什么状态：已经是了就变回普通，否则换过去。 */
+function statusAfterPress(card: CardState, pressed: CardStatus): CardStatus {
+  return card.status === pressed ? 'normal' : pressed;
+}
+
+function useContentSize(layout: CardLayout): {
   readonly bodyRef: RefObject<HTMLDivElement | null>;
   readonly size: { width: number; height: number; cols: number; rows: number };
 } {
@@ -64,7 +76,33 @@ function useContentSize(card: CardState): {
     observer.observe(body);
     return () => observer.disconnect();
   }, []);
-  return { bodyRef, size: { ...pixels, cols: card.rect.w, rows: card.rect.h } };
+  return { bodyRef, size: { ...pixels, cols: layout.cols, rows: layout.rows } };
+}
+
+function CardStatusButtons(props: {
+  readonly card: CardState;
+  readonly actions: CardActions;
+}): ReactNode {
+  const { card, actions } = props;
+  const text = useText(messages);
+  const isPinned = card.status === PINNED;
+  const isFloating = card.status === FLOATING;
+  return (
+    <>
+      <IconButton
+        icon={ICON_PIN}
+        label={isPinned ? text.unpin : text.pin}
+        aria-pressed={isPinned}
+        onClick={() => actions.setCardStatus(card, statusAfterPress(card, PINNED))}
+      />
+      <IconButton
+        icon={ICON_FLOAT}
+        label={isFloating ? text.unfloat : text.float}
+        aria-pressed={isFloating}
+        onClick={() => actions.setCardStatus(card, statusAfterPress(card, FLOATING))}
+      />
+    </>
+  );
 }
 
 function CardHeaderButtons(props: {
@@ -82,12 +120,7 @@ function CardHeaderButtons(props: {
   return (
     <>
       <IconButton icon={ICON_PLUS} label={text.addTab} aria-haspopup onClick={openFromButton} />
-      <IconButton
-        icon={ICON_PIN}
-        label={card.isPinned ? text.unpin : text.pin}
-        aria-pressed={card.isPinned}
-        onClick={() => actions.togglePin(card)}
-      />
+      <CardStatusButtons card={card} actions={actions} />
       <IconButton
         icon={isMaximized ? ICON_RESTORE : ICON_MAXIMIZE}
         label={isMaximized ? text.restore : text.maximize}
@@ -131,10 +164,10 @@ function isOnControl(target: EventTarget, selector: string): boolean {
 
 function CardHeader(props: {
   readonly card: CardState;
-  readonly placement: CardPlacement;
+  readonly layout: CardLayout;
   readonly actions: CardActions;
 }): ReactNode {
-  const { card, placement, actions } = props;
+  const { card, layout, actions } = props;
   const text = useText(messages);
   const openMenu = useCardMenu(card, actions);
   const startMove = useCardMove(card, actions);
@@ -146,7 +179,7 @@ function CardHeader(props: {
       data-card-header={card.id}
       data-merge-target={isMergeTarget}
       onPointerDown={(event) => {
-        if (placement.isMovable && !isOnControl(event.target, HEADER_CONTROLS)) {
+        if (layout.isMovable && !isOnControl(event.target, HEADER_CONTROLS)) {
           startMove(event);
         }
       }}
@@ -164,10 +197,8 @@ function CardHeader(props: {
       <TabStrip card={card} actions={actions} onTabPointerDown={startTabDrag} />
       <span className={styles.spacer} />
       {isMergeTarget ? <span className={styles.mergeHint}>{text.mergeHint}</span> : null}
-      {placement.isMaximized ? (
-        <span className={styles.maximizedTag}>{text.maximizedTag}</span>
-      ) : null}
-      <CardHeaderButtons card={card} isMaximized={placement.isMaximized} onOpenMenu={openMenu} />
+      {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
+      <CardHeaderButtons card={card} isMaximized={layout.isMaximized} onOpenMenu={openMenu} />
     </header>
   );
 }
@@ -193,40 +224,43 @@ function ResizeHandles(props: {
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
 export const CardFrame = memo(function CardFrame(props: {
   readonly card: CardState;
-  readonly placement: CardPlacement;
+  readonly layout: CardLayout;
 }): ReactNode {
-  const { card, placement } = props;
+  const { card, layout } = props;
   const services = useWorkbench();
   const text = useText(messages);
   const actions = useCardActions();
+  const { metrics } = useCanvasEnvironment();
   const focusCard = useUi((state) => state.focusCard);
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
-  const { bodyRef, size } = useContentSize(card);
+  // 别人正拖着的卡把这张挤开了：先按挤开后的位置画，带着过渡让开，松手时模型里也是这个位置
+  const pushedRect = useDrag((state) => state.pushedRects.get(card.id));
+  const { bodyRef, size } = useContentSize(layout);
   return (
     <section
       role={CARD_ROLE}
       aria-label={text.cardMenuHeading}
       tabIndex={-1}
       className={styles.card}
-      style={placement.pixels}
+      style={pushedRect === undefined ? layout.pixels : rectToPixels(pushedRect, metrics)}
       data-card-id={card.id}
-      data-pinned={card.isPinned}
+      data-status={card.status}
       data-focused={isFocused}
       data-lifted={isLifted}
-      data-maximized={placement.isMaximized}
-      data-hidden={placement.isHidden}
-      data-movable={placement.isMovable}
+      data-maximized={layout.isMaximized}
+      data-hidden={layout.isHidden}
+      data-movable={layout.isMovable}
       onPointerDownCapture={() => focusCard(card.id)}
       onKeyDown={(event) => runShortcut(card, event, services)}
     >
       <div className={styles.inner}>
-        <CardHeader card={card} placement={placement} actions={actions} />
+        <CardHeader card={card} layout={layout} actions={actions} />
         <div className={styles.body} ref={bodyRef}>
           <TabBody card={card} tabId={card.activeTabId} size={size} />
         </div>
       </div>
-      {placement.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
+      {layout.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
     </section>
   );
 });

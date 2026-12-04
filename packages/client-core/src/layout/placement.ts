@@ -1,7 +1,6 @@
 import { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from '@openatelier/sdk';
 import {
   NEAR_RADIUS,
-  PIN_MAX_COLS,
   VISIBLE_COLS,
   isFree,
   rectsOverlap,
@@ -32,18 +31,6 @@ interface PlacementContext {
   readonly view: ScrollView;
 }
 
-interface NewCardOptions extends PlacementContext {
-  /** 右键点的那一格；不是右键新建（比如跳转时新开）就不给。 */
-  readonly at?: GridCell | undefined;
-}
-
-interface SnapOptions {
-  /** 按指针算出的落点（左上角）加卡片原来的大小；可以越出画布，会先夹回画布里。 */
-  readonly desired: GridRect;
-  /** 滚动画布里除这张卡以外的卡。 */
-  readonly others: readonly GridRect[];
-}
-
 interface ResizeOptions {
   readonly original: GridRect;
   readonly edge: ResizeEdge;
@@ -52,9 +39,9 @@ interface ResizeOptions {
    * 只取被拖方向的那一维，比如拖 `e` 边只看 `col`。
    */
   readonly target: GridCell;
-  /** 同一边（固定区或滚动画布）里除这张卡以外的卡。 */
+  /** 同一层（跟这张卡状态相同）里除它以外的卡。 */
   readonly others: readonly GridRect[];
-  /** 右边最远到哪条竖线：固定的卡是 `PIN_MAX_COLS`，滚动的卡是 `Infinity`。 */
+  /** 右边最远到哪条竖线：固定的卡是画布区右边，普通卡所在的画布向右无限延伸，给 `Infinity`。 */
   readonly rightLimit: number;
 }
 
@@ -74,51 +61,15 @@ interface DetachedTabOptions {
   readonly others: readonly GridRect[];
 }
 
-interface PinOptions {
-  /** 要固定的卡此刻的位置和大小（滚动画布坐标，只用到行、宽、高）。 */
-  readonly rect: GridRect;
-  /** 已经固定的卡（固定区坐标）。 */
-  readonly pinnedOthers: readonly GridRect[];
-}
-
-interface UnpinOptions {
-  /** 要取消固定的卡此刻的位置（固定区坐标）。 */
-  readonly rect: GridRect;
-  /** 拿掉这张卡之后固定区的宽度（列）。 */
-  readonly zoneColsAfter: number;
-  /** 取消固定之后的那一屏：固定区已经变窄、滚动位置已经按 `scrollShiftForZoneChange` 挪过。 */
-  readonly view: ScrollView;
-  /** 滚动画布里已有的卡，不含这张卡和其他固定的卡。 */
-  readonly scrollOthers: readonly GridRect[];
-}
-
-interface ZoneChangeOptions {
-  readonly zoneColsBefore: number;
-  readonly zoneColsAfter: number;
-}
-
 /** 判断第 `col` 列从 `row` 行起往下 `h` 行是不是都空着。 */
 type ColumnSpanCheck = (col: number, row: number, h: number) => boolean;
 
 interface CornerSearch {
   readonly preferred: GridSize;
   readonly minimum: GridSize;
-  /** 右边最远到哪条竖线。 */
+  /** 右边最远到哪条竖线（屏幕右边界，或者不限）。 */
   readonly rightLimit: number;
   readonly isColumnSpanFree: ColumnSpanCheck;
-}
-
-interface CoveringSearch {
-  readonly cell: GridCell;
-  readonly fromCol: number;
-  readonly toCol: number;
-  readonly others: readonly GridRect[];
-}
-
-interface CoveringRect {
-  readonly rect: GridRect;
-  /** 左上角离右键那一格走几步。 */
-  readonly distance: number;
 }
 
 function clampBetween(value: number, lower: number, upper: number): number {
@@ -146,10 +97,6 @@ function largerRect(kept: GridRect | undefined, candidate: GridRect): GridRect {
   return kept;
 }
 
-function stepsOf(offset: GridCell): number {
-  return Math.abs(offset.col) + Math.abs(offset.row);
-}
-
 function ringOf(offset: GridCell): number {
   return Math.max(Math.abs(offset.col), Math.abs(offset.row));
 }
@@ -164,25 +111,11 @@ function offsetsWithinNearRadius(): GridCell[] {
   return offsets;
 }
 
-// 两种远近都照界面稿：吸附按走几步算（nearestFree），拖出页签一圈一圈往外找（updateTabDrag）。
-// 排序是稳定的，一样远的保持先列后行的顺序，跟界面稿逐格扫描时谁先找到谁赢一致。
-const NEAR_OFFSETS_BY_STEPS = offsetsWithinNearRadius()
-  .filter((offset) => stepsOf(offset) > 0)
-  .toSorted((first, second) => stepsOf(first) - stepsOf(second));
+// 一圈一圈往外找，照界面稿里拖出页签的做法（updateTabDrag）。排序是稳定的，一样远的保持
+// 先列后行的顺序，跟界面稿逐格扫描时谁先找到谁赢一致。
 const NEAR_OFFSETS_BY_RING = offsetsWithinNearRadius().toSorted(
   (first, second) => ringOf(first) - ringOf(second),
 );
-
-function shiftedBy(rect: GridRect, offset: GridCell): GridRect {
-  return { col: rect.col + offset.col, row: rect.row + offset.row, w: rect.w, h: rect.h };
-}
-
-/** `rect` 被占时，2 格以内走的步数最少的空位；一个都没有返回 `undefined`。 */
-function nearestFree(rect: GridRect, others: readonly GridRect[]): GridRect | undefined {
-  return NEAR_OFFSETS_BY_STEPS.map((offset) => shiftedBy(rect, offset)).find((moved) =>
-    isFree(moved, others),
-  );
-}
 
 /** 左上角定在 `corner`，不超过想要的大小、不小于 `minimum` 时，能放下的面积最大的一块。 */
 function largestRectFrom(corner: GridCell, search: CornerSearch): GridRect | undefined {
@@ -251,54 +184,6 @@ function findSpaceInView({ preferred, others, view }: PlacementContext): GridRec
   return best;
 }
 
-/** 大小正好是 `size`、盖住右键那一格、不越出 `fromCol..toCol` 的空位里，左上角离那一格最近的一块。 */
-function closestCoveringRect(size: GridSize, search: CoveringSearch): CoveringRect | undefined {
-  const { cell, fromCol, toCol, others } = search;
-  const lastRow = Math.min(cell.row, GRID_ROWS - size.h);
-  const lastCol = Math.min(cell.col, toCol - size.w);
-  let closest: CoveringRect | undefined;
-  for (let row = Math.max(0, cell.row - size.h + 1); row <= lastRow; row++) {
-    for (let col = Math.max(fromCol, cell.col - size.w + 1); col <= lastCol; col++) {
-      const rect = { col, row, w: size.w, h: size.h };
-      const distance = cell.col - col + (cell.row - row);
-      const isCloser = closest === undefined || distance < closest.distance;
-      if (isCloser && isFree(rect, others)) {
-        closest = { rect, distance };
-      }
-    }
-  }
-  return closest;
-}
-
-/**
- * 盖住右键那一格、在当前这一屏里放得下的最大一块，不超过想要的大小、不小于最小尺寸。
- * 一样大时左上角离那一格越近越好：点哪儿就从哪儿往右下长。
- */
-function freeRectAround(cell: GridCell, context: PlacementContext): GridRect | undefined {
-  const { preferred, others, view } = context;
-  // 右键点的那一格可能只露出一半、不算在看得到的列里，范围放宽到把它包进来
-  const search = {
-    cell,
-    others,
-    fromCol: Math.min(view.firstCol, cell.col),
-    toCol: Math.max(view.firstCol + view.colCount, cell.col + 1),
-  };
-  let best: CoveringRect | undefined;
-  for (let h = Math.min(preferred.h, GRID_ROWS); h >= MIN_CARD_SIZE.h; h--) {
-    for (let w = preferred.w; w >= MIN_CARD_SIZE.w; w--) {
-      const bestArea = best === undefined ? 0 : areaOf(best.rect);
-      const candidate = w * h < bestArea ? undefined : closestCoveringRect({ w, h }, search);
-      const isBetter =
-        candidate !== undefined &&
-        (best === undefined || w * h > bestArea || candidate.distance < best.distance);
-      if (isBetter) {
-        best = candidate;
-      }
-    }
-  }
-  return best?.rect;
-}
-
 /**
  * 滚动画布的总列数：比最右边那张卡、比当前这一屏的右边，都再多出一屏（`VISIBLE_COLS`），滚到哪就长到哪。
  *
@@ -321,37 +206,13 @@ export function scrollCanvasColumnCount(
  *
  * 永远返回一个位置，且不跟 `others` 重叠。
  */
-export function placeNewCard(options: NewCardOptions): GridRect {
-  const { preferred, at, others, view } = options;
-  const context = { preferred, others, view };
-  const aroundClick = at === undefined ? undefined : freeRectAround(at, context);
-  if (aroundClick !== undefined) {
-    return aroundClick;
-  }
+export function placeNewCard(context: PlacementContext): GridRect {
+  const { preferred, others } = context;
   const spaceInView = findSpaceInView(context);
   if (spaceInView !== undefined) {
     return spaceInView;
   }
   return { col: rightEdgeOf(others), row: 0, w: preferred.w, h: Math.min(preferred.h, GRID_ROWS) };
-}
-
-/**
- * 拖动卡片松手时的落点：先把 `desired` 夹回画布里（不越过左边和上下边）；不跟别的卡重叠就用它，
- * 重叠就吸附到 2 格以内（`NEAR_RADIUS`）走的步数最少的空位。
- *
- * @returns 落点；附近都没有空位时返回 `undefined`，卡回原处。
- */
-export function snapMovedCard({ desired, others }: SnapOptions): GridRect | undefined {
-  const dropRect = {
-    col: Math.max(0, desired.col),
-    row: clampBetween(desired.row, 0, GRID_ROWS - desired.h),
-    w: desired.w,
-    h: desired.h,
-  };
-  if (isFree(dropRect, others)) {
-    return dropRect;
-  }
-  return nearestFree(dropRect, others);
 }
 
 function desiredEdgesFor({ original, edge, target }: ResizeOptions): GridEdges {
@@ -469,61 +330,4 @@ export function detachedTabRect({
     }
   }
   return undefined;
-}
-
-/**
- * 固定时在固定区里的位置：保持原来的行和高度，从固定区最左边（第 0 列）往右找第一个放得下的列。
- * 固定区最多 `PIN_MAX_COLS` 列，越靠右能用的宽度越窄，卡片会收窄，但不窄于最小宽度。
- *
- * @returns 固定区坐标下的位置；放不下返回 `undefined`（提示「固定区放不下了」，不固定）。
- */
-export function pinSpot({ rect, pinnedOthers }: PinOptions): GridRect | undefined {
-  for (let col = 0; col + MIN_CARD_SIZE.w <= PIN_MAX_COLS; col++) {
-    const spot = { col, row: rect.row, w: Math.min(rect.w, PIN_MAX_COLS - col), h: rect.h };
-    if (isFree(spot, pinnedOthers)) {
-      return spot;
-    }
-  }
-  return undefined;
-}
-
-/**
- * 取消固定后卡片在滚动画布里的位置：回到它此刻在屏幕上的位置（行不变，列按屏幕位置换算）；
- * 那里被占就找 2 格以内的空位；再不行按 `placeNewCard`（不带右键格子）的规则放。
- *
- * `view` 必须是取消固定**之后**的那一屏：固定区已经去掉这张卡变窄，滚动位置已经按
- * `scrollColAfterZoneChange` 挪过。卡片原来压在新的固定区里的那部分，按滚动画布最左边一列算。
- */
-export function unpinnedRect({ rect, zoneColsAfter, view, scrollOthers }: UnpinOptions): GridRect {
-  const screenCol = Math.max(0, rect.col - zoneColsAfter);
-  const wanted = { col: view.firstCol + screenCol, row: rect.row, w: rect.w, h: rect.h };
-  if (isFree(wanted, scrollOthers)) {
-    return wanted;
-  }
-  return (
-    nearestFree(wanted, scrollOthers) ??
-    placeNewCard({ preferred: rect, others: scrollOthers, view })
-  );
-}
-
-/**
- * 固定区宽度变了以后，滚动位置要加多少列（变窄时是负数）。固定区变宽 n 列，滚动画布的左边就往右挪
- * n 列，滚动位置也加 n 列，滚动画布里的卡在屏幕上才不动。
- *
- * 加完小于 0 时调用方要夹到 0（滚到最左边只能停在那，滚动画布里的卡会跟着挪），
- * 并保证画布够宽、真能滚到新位置（按变化后的那一屏算 `scrollCanvasColumnCount`）。
- */
-export function scrollShiftForZoneChange({
-  zoneColsBefore,
-  zoneColsAfter,
-}: ZoneChangeOptions): number {
-  return zoneColsAfter - zoneColsBefore;
-}
-
-/**
- * 画布上只剩一张没固定的卡时它的位置：铺满当前这一屏，即滚动画布看得到的 `view.colCount` 列、全部行。
- * 界面稿用整屏 32 列；有固定区时滚动画布比一屏窄，所以按看得到的列数算。
- */
-export function fillScreenRect(view: ScrollView): GridRect {
-  return { col: view.firstCol, row: 0, w: view.colCount, h: GRID_ROWS };
 }

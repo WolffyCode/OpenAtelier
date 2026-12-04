@@ -26,8 +26,8 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): {
 }
 
 /**
- * 横向滚动：进画布时还原上次的位置；命令改了滚动位置（固定、取消固定）就跟过去；
- * 滚动停下后把位置记进画布模型。返回当前看到的第一列，以及滚动事件的处理函数。
+ * 横向滚动：进画布时还原上次的位置；命令改了滚动位置就跟过去；滚动停下后把位置记进画布模型。
+ * 返回当前看到的第一列，以及滚动事件的处理函数。
  */
 export function useCanvasScroll(options: {
   readonly viewportRef: RefObject<HTMLDivElement | null>;
@@ -44,7 +44,7 @@ export function useCanvasScroll(options: {
     const viewport = viewportRef.current;
     return viewport === null ? state.scrollCol : columnAtScroll(viewport.scrollLeft, metrics);
   }, [viewportRef, state.scrollCol, metrics]);
-  // 命令改了滚动位置（固定、取消固定），或者网格尺寸变了，就把视口滚过去；随后的滚动事件会更新 viewCol
+  // 命令改了滚动位置，或者网格尺寸变了，就把视口滚过去；随后的滚动事件会更新 viewCol
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
     if (viewport !== null && columnAtScroll(viewport.scrollLeft, metrics) !== state.scrollCol) {

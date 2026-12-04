@@ -1,8 +1,6 @@
 import { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {
-  MIN_SCROLL_COLS,
-  PIN_MAX_COLS,
   VISIBLE_COLS,
   isFree,
   type GridCell,
@@ -13,16 +11,15 @@ import {
 import {
   clampResize,
   detachedTabRect,
-  fillScreenRect,
-  pinSpot,
   placeNewCard,
   scrollCanvasColumnCount,
-  scrollShiftForZoneChange,
-  snapMovedCard,
-  unpinnedRect,
 } from './placement.ts';
 
 const FULL_VIEW: ScrollView = { firstCol: 0, colCount: VISIBLE_COLS };
+/** 固定的卡按屏幕坐标摆，右边最远到画布区的最右列；普通卡往右无限延伸。 */
+const SCREEN_RIGHT_LIMIT = VISIBLE_COLS;
+/** 性质测试里随机取的那一屏最窄多少列。 */
+const MIN_VIEW_COLS = 8;
 
 describe('scrollCanvasColumnCount', () => {
   test('最右边的卡比这一屏更靠右时，按那张卡的右边再多出一屏', () => {
@@ -43,45 +40,6 @@ describe('scrollCanvasColumnCount', () => {
 
 describe('placeNewCard', () => {
   const preferred = { w: 8, h: 6 };
-
-  test('右键点在空白处、周围够大时，按想要的大小从那一格往右下长', () => {
-    const rect = placeNewCard({ preferred, at: { col: 5, row: 3 }, others: [], view: FULL_VIEW });
-    expect(rect).toEqual({ col: 5, row: 3, w: 8, h: 6 });
-  });
-
-  test('右键点在这一屏右边附近时，卡片往左让，不越出这一屏', () => {
-    const rect = placeNewCard({ preferred, at: { col: 30, row: 0 }, others: [], view: FULL_VIEW });
-    expect(rect).toEqual({ col: 24, row: 0, w: 8, h: 6 });
-  });
-
-  test('右键点在底边附近时，卡片往上让', () => {
-    const rect = placeNewCard({ preferred, at: { col: 0, row: 15 }, others: [], view: FULL_VIEW });
-    expect(rect).toEqual({ col: 0, row: 10, w: 8, h: 6 });
-  });
-
-  test('右键点的地方挤时，缩成盖住那一格的最大一块，左上角尽量靠近那一格', () => {
-    const others = [
-      { col: 0, row: 0, w: 3, h: 16 },
-      { col: 8, row: 0, w: 4, h: 16 },
-    ];
-    const rect = placeNewCard({ preferred, at: { col: 5, row: 2 }, others, view: FULL_VIEW });
-    expect(rect).toEqual({ col: 3, row: 2, w: 5, h: 6 });
-  });
-
-  test('右键那一格在这一屏右边外一点时，把它也算进找位置的范围', () => {
-    const view = { firstCol: 0, colCount: 20 };
-    const rect = placeNewCard({ preferred, at: { col: 21, row: 0 }, others: [], view });
-    expect(rect).toEqual({ col: 14, row: 0, w: 8, h: 6 });
-  });
-
-  test('右键那一格周围放不下最小尺寸时，改在这一屏里找够大的空位', () => {
-    const others = [
-      { col: 0, row: 0, w: 10, h: 16 },
-      { col: 13, row: 0, w: 10, h: 16 },
-    ];
-    const rect = placeNewCard({ preferred, at: { col: 11, row: 5 }, others, view: FULL_VIEW });
-    expect(rect).toEqual({ col: 23, row: 0, w: 8, h: 6 });
-  });
 
   test('没有右键格子、这一屏空着时，放在这一屏的左上角', () => {
     const view = { firstCol: 10, colCount: 24 };
@@ -130,41 +88,6 @@ describe('placeNewCard', () => {
   });
 });
 
-describe('snapMovedCard', () => {
-  const others = [{ col: 10, row: 0, w: 4, h: 16 }];
-
-  test('落点空着时原样用', () => {
-    const desired = { col: 2, row: 5, w: 6, h: 4 };
-    expect(snapMovedCard({ desired, others })).toEqual(desired);
-  });
-
-  test('落点越出左边、下边时先夹回画布里', () => {
-    const desired = { col: -3, row: 14, w: 6, h: 4 };
-    expect(snapMovedCard({ desired, others })).toEqual({ col: 0, row: 12, w: 6, h: 4 });
-  });
-
-  test('落点越出上边时夹到第 0 行', () => {
-    const desired = { col: 2, row: -5, w: 6, h: 4 };
-    expect(snapMovedCard({ desired, others })).toEqual({ col: 2, row: 0, w: 6, h: 4 });
-  });
-
-  test('落点被占时，吸附到走一步就到的空位', () => {
-    const desired = { col: 7, row: 0, w: 4, h: 3 };
-    expect(snapMovedCard({ desired, others })).toEqual({ col: 6, row: 0, w: 4, h: 3 });
-  });
-
-  test('走一步的位置都被占时，吸附到走两步的空位', () => {
-    const desired = { col: 8, row: 0, w: 4, h: 3 };
-    expect(snapMovedCard({ desired, others })).toEqual({ col: 6, row: 0, w: 4, h: 3 });
-  });
-
-  test('2 格以内都没有空位时放不下', () => {
-    const crowded = [{ col: 0, row: 0, w: 30, h: 16 }];
-    const desired = { col: 10, row: 5, w: 4, h: 3 };
-    expect(snapMovedCard({ desired, others: crowded })).toBeUndefined();
-  });
-});
-
 describe('clampResize', () => {
   const original = { col: 4, row: 4, w: 6, h: 4 };
 
@@ -186,15 +109,15 @@ describe('clampResize', () => {
     expect(resize('e', { col: 15, row: 0 }, others)).toEqual({ col: 4, row: 4, w: 11, h: 4 });
   });
 
-  test('固定的卡拖右边时不越过固定区的最右列', () => {
+  test('有右边界时拖右边不越过它', () => {
     const rect = clampResize({
       original,
       edge: 'e',
       target: { col: 40, row: 0 },
       others: [],
-      rightLimit: PIN_MAX_COLS,
+      rightLimit: SCREEN_RIGHT_LIMIT,
     });
-    expect(rect).toEqual({ col: 4, row: 4, w: PIN_MAX_COLS - 4, h: 4 });
+    expect(rect).toEqual({ col: 4, row: 4, w: SCREEN_RIGHT_LIMIT - 4, h: 4 });
   });
 
   test('拖右边往里缩时，最窄缩到最小宽度', () => {
@@ -315,123 +238,6 @@ describe('detachedTabRect', () => {
   });
 });
 
-describe('pinSpot', () => {
-  const rect = { col: 40, row: 3, w: 8, h: 5 };
-
-  test('固定区空着时放在第 0 列，行和大小不变', () => {
-    expect(pinSpot({ rect, pinnedOthers: [] })).toEqual({ col: 0, row: 3, w: 8, h: 5 });
-  });
-
-  test('左边被占时往右找第一个放得下的列', () => {
-    const pinnedOthers = [{ col: 0, row: 0, w: 6, h: 10 }];
-    expect(pinSpot({ rect, pinnedOthers })).toEqual({ col: 6, row: 3, w: 8, h: 5 });
-  });
-
-  test('靠近固定区右边时卡片收窄，不越出固定区', () => {
-    const pinnedOthers = [{ col: 0, row: 0, w: 18, h: 16 }];
-    expect(pinSpot({ rect, pinnedOthers })).toEqual({
-      col: 18,
-      row: 3,
-      w: PIN_MAX_COLS - 18,
-      h: 5,
-    });
-  });
-
-  test('比固定区还宽的卡收窄到固定区的宽度', () => {
-    const wide = { col: 0, row: 3, w: 30, h: 5 };
-    expect(pinSpot({ rect: wide, pinnedOthers: [] })).toEqual({
-      col: 0,
-      row: 3,
-      w: PIN_MAX_COLS,
-      h: 5,
-    });
-  });
-
-  test('固定区剩下的不够最小宽度时放不下', () => {
-    const pinnedOthers = [{ col: 0, row: 0, w: PIN_MAX_COLS - MIN_CARD_SIZE.w + 1, h: 16 }];
-    expect(pinSpot({ rect, pinnedOthers })).toBeUndefined();
-  });
-});
-
-describe('unpinnedRect', () => {
-  const view = { firstCol: 40, colCount: VISIBLE_COLS };
-
-  test('屏幕上原来的位置空着时，回到那里', () => {
-    const rect = { col: 2, row: 3, w: 6, h: 4 };
-    expect(unpinnedRect({ rect, zoneColsAfter: 0, view, scrollOthers: [] })).toEqual({
-      col: 42,
-      row: 3,
-      w: 6,
-      h: 4,
-    });
-  });
-
-  test('固定区里还剩别的卡时，屏幕位置从剩下的固定区右边算起', () => {
-    const rect = { col: 10, row: 3, w: 6, h: 4 };
-    const narrowView = { firstCol: 40, colCount: VISIBLE_COLS - 8 };
-    expect(unpinnedRect({ rect, zoneColsAfter: 8, view: narrowView, scrollOthers: [] })).toEqual({
-      col: 42,
-      row: 3,
-      w: 6,
-      h: 4,
-    });
-  });
-
-  test('卡片压在剩下的固定区下面时，从滚动画布最左边一列算', () => {
-    const rect = { col: 0, row: 8, w: 6, h: 4 };
-    const narrowView = { firstCol: 40, colCount: VISIBLE_COLS - 8 };
-    expect(unpinnedRect({ rect, zoneColsAfter: 8, view: narrowView, scrollOthers: [] })).toEqual({
-      col: 40,
-      row: 8,
-      w: 6,
-      h: 4,
-    });
-  });
-
-  test('原来的位置被占时，找 2 格以内的空位', () => {
-    const rect = { col: 2, row: 3, w: 6, h: 4 };
-    const scrollOthers = [{ col: 46, row: 0, w: 4, h: 16 }];
-    expect(unpinnedRect({ rect, zoneColsAfter: 0, view, scrollOthers })).toEqual({
-      col: 40,
-      row: 3,
-      w: 6,
-      h: 4,
-    });
-  });
-
-  test('2 格以内也没有空位时，按新建卡片的规则在这一屏里找', () => {
-    const rect = { col: 2, row: 3, w: 6, h: 4 };
-    const scrollOthers = [{ col: 30, row: 0, w: 30, h: 16 }];
-    expect(unpinnedRect({ rect, zoneColsAfter: 0, view, scrollOthers })).toEqual({
-      col: 60,
-      row: 0,
-      w: 6,
-      h: 4,
-    });
-  });
-});
-
-describe('scrollShiftForZoneChange', () => {
-  test('固定区变宽几列，滚动位置就往右加几列', () => {
-    expect(scrollShiftForZoneChange({ zoneColsBefore: 0, zoneColsAfter: 8 })).toBe(8);
-  });
-
-  test('固定区变窄几列，滚动位置就往左减几列', () => {
-    expect(scrollShiftForZoneChange({ zoneColsBefore: 10, zoneColsAfter: 4 })).toBe(-6);
-  });
-
-  test('固定区宽度没变时滚动位置不动', () => {
-    expect(scrollShiftForZoneChange({ zoneColsBefore: 6, zoneColsAfter: 6 })).toBe(0);
-  });
-});
-
-describe('fillScreenRect', () => {
-  test('铺满滚动画布当前看得到的列和全部行，有固定区时比一屏窄', () => {
-    const view = { firstCol: 12, colCount: VISIBLE_COLS - 8 };
-    expect(fillScreenRect(view)).toEqual({ col: 12, row: 0, w: VISIBLE_COLS - 8, h: GRID_ROWS });
-  });
-});
-
 // ---- 性质测试：随机摆一批不重叠的卡，反复操作，检查整张布局始终放得对 ----
 
 type RandomBetween = (lower: number, upper: number) => number;
@@ -512,19 +318,6 @@ function pickCard(
   return { card, others };
 }
 
-function moveRandomCard(randomBetween: RandomBetween, layout: readonly GridRect[]): GridRect[] {
-  const { card, others } = pickCard(randomBetween, layout);
-  if (card === undefined) {
-    return [...layout];
-  }
-  const desired = { ...randomCell(randomBetween), w: card.w, h: card.h };
-  const moved = snapMovedCard({ desired, others });
-  if (moved === undefined) {
-    return [...layout];
-  }
-  return [...others, moved];
-}
-
 function resizeRandomCard(
   randomBetween: RandomBetween,
   layout: readonly GridRect[],
@@ -542,12 +335,10 @@ function resizeRandomCard(
 function addRandomNewCard(randomBetween: RandomBetween, layout: readonly GridRect[]): GridRect[] {
   const view = {
     firstCol: randomBetween(0, MAX_SCROLL_COL - VISIBLE_COLS),
-    colCount: randomBetween(MIN_SCROLL_COLS, VISIBLE_COLS),
+    colCount: randomBetween(MIN_VIEW_COLS, VISIBLE_COLS),
   };
-  const isRightClick = randomBetween(0, 1) === 1;
-  const at = isRightClick ? randomCell(randomBetween) : undefined;
   const preferred = randomPreferred(randomBetween);
-  return [...layout, placeNewCard({ preferred, at, others: layout, view })];
+  return [...layout, placeNewCard({ preferred, others: layout, view })];
 }
 
 function addRandomDetachedTab(
@@ -567,7 +358,6 @@ function addRandomDetachedTab(
 }
 
 const SCROLL_OPERATIONS = [
-  moveRandomCard,
   (randomBetween: RandomBetween, layout: readonly GridRect[]) =>
     resizeRandomCard(randomBetween, layout, Infinity),
   addRandomNewCard,
@@ -575,7 +365,7 @@ const SCROLL_OPERATIONS = [
 ];
 
 describe('摆放规则的性质', () => {
-  test('滚动画布上随机反复移动、缩放、新建、拖出页签，卡片永远不重叠、在画布里、不小于最小尺寸', () => {
+  test('滚动画布上随机反复缩放、新建、拖出页签，卡片永远不重叠、在画布里、不小于最小尺寸', () => {
     const randomBetween = createRandomBetween(20_261_203);
     for (let round = 0; round < ROUNDS; round++) {
       let layout = randomLayout(randomBetween, MAX_SCROLL_COL);
@@ -587,13 +377,13 @@ describe('摆放规则的性质', () => {
     }
   });
 
-  test('固定区里随机反复缩放，卡片永远不重叠、不越出固定区、不小于最小尺寸', () => {
+  test('有右边界时随机反复缩放，卡片永远不重叠、不越出右边界、不小于最小尺寸', () => {
     const randomBetween = createRandomBetween(42);
     for (let round = 0; round < ROUNDS; round++) {
-      let layout = randomLayout(randomBetween, PIN_MAX_COLS);
+      let layout = randomLayout(randomBetween, SCREEN_RIGHT_LIMIT);
       for (let step = 0; step < STEPS_PER_ROUND; step++) {
-        layout = resizeRandomCard(randomBetween, layout, PIN_MAX_COLS);
-        expect(misplacedCardsOf(layout, PIN_MAX_COLS)).toEqual([]);
+        layout = resizeRandomCard(randomBetween, layout, SCREEN_RIGHT_LIMIT);
+        expect(misplacedCardsOf(layout, SCREEN_RIGHT_LIMIT)).toEqual([]);
       }
     }
   });

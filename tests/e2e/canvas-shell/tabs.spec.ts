@@ -152,10 +152,9 @@ test.describe('页签：拖动', () => {
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 8 });
     await expect(workbench.tabButton(counterTabId)).toHaveAttribute('data-lifted', 'true');
-    await expect(workbench.dropPreview).toHaveAttribute('data-valid', 'true');
-    // 计数器想要 5 × 5，落点那一格往右下放得下
+    // 计数器想要 8 × 8，落点第 10 行往下只剩 6 行：放下 8 × 6
     await workbench.expectBox(workbench.dropPreview, () =>
-      workbench.screenBoxOf({ col: 12, row: 10, w: 5, h: 5 }),
+      workbench.screenBoxOf({ col: 12, row: 10, w: 8, h: 6 }),
     );
     await page.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
@@ -164,12 +163,12 @@ test.describe('页签：拖动', () => {
       throw new Error('页签不见了');
     }
     const newCard = await workbench.cardState(newCardId);
-    expect(newCard.rect).toEqual({ col: 12, row: 10, w: 5, h: 5 });
+    expect(await workbench.rectOf(newCardId)).toEqual({ col: 12, row: 10, w: 8, h: 6 });
     expect(newCard.tabs.map((tab) => tab.id)).toEqual([counterTabId]);
     expect(newCard.activeTabId).toBe(counterTabId);
     expect(await workbench.tabIdsOf(source.cardId)).toEqual([source.tabId]);
     expect(await workbench.tabState(counterTabId)).toEqual({ count: 1 });
-    await workbench.expectCardAt(newCardId, { col: 12, row: 10, w: 5, h: 5 });
+    await workbench.expectCardAt(newCardId, { col: 12, row: 10, w: 8, h: 6 });
     await expect(workbench.card(newCardId).getByRole('status', { name: '计数器' })).toHaveText('1');
     await workbench.expectNoOverlap();
   });
@@ -305,10 +304,7 @@ test.describe('页签：模型实例和暂停', () => {
     );
 
     // 计数器（现在是原卡唯一的页签）整张卡并进别的卡
-    await workbench.drag(
-      await workbench.grabPoint(home.cardId),
-      await workbench.grabPoint(other.cardId),
-    );
+    await workbench.mergeCardInto(home.cardId, other.cardId);
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).toBe(other.cardId);
     expect(await workbench.tab(counterTabId)).toEqual({
       status: 'ready',
