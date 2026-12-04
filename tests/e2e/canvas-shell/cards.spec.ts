@@ -162,9 +162,7 @@ test.describe('卡片：移动和挤占', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('拖到别的卡身上：压住的卡跟着拖动、动着向右让开，刚好不重叠，连锁让下去；松手才写进模型', async ({
-    page,
-  }) => {
+  test('插到别的卡的远端：让位的卡跟着拖动、动着挪过去，松手才写进模型', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const moving = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
@@ -173,42 +171,42 @@ test.describe('卡片：移动和挤占', () => {
     const below = await workbench.placeCard(DEMO.counter, { col: 0, row: 8, w: 8, h: 6 });
     await workbench.recordTransitions();
     const grab = await workbench.grabPoint(moving.cardId);
-    const { colPx } = await workbench.cellSize();
+    // 从左边进中间那张，走到它远端（右 1/3）：插到它后面，两张互换
+    const far = await workbench.pointInCard(middle.cardId, { fromEdge: 'left', depth: 0.9 });
     await workbench.mouse.move(grab.x, grab.y);
     await workbench.mouse.down();
-    await workbench.mouse.move(grab.x + 4 * colPx, grab.y, { steps: 8 });
-    // 还没松手：挪到第 4 列压住中间那张，它让到第 12 列，又压住右边那张，右边那张让到第 20 列
-    await workbench.expectCardAt(middle.cardId, { col: 12, row: 0, w: 8, h: 6 });
-    await workbench.expectCardAt(right.cardId, { col: 20, row: 0, w: 8, h: 6 });
+    await workbench.mouse.move(far.x, far.y, { steps: 8 });
+    // 还没松手：中间那张先在界面上让到第 0 列，模型里还在第 9 列
+    await workbench.expectCardAt(middle.cardId, { col: 0, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(middle.cardId)).toEqual({ col: 9, row: 0, w: 8, h: 6 });
-    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 8, h: 6 });
-    // 让开的卡是过渡过去的；被拖的那张跟着指针走，不加过渡
+    expect(await workbench.rectOf(moving.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    // 让位的卡是过渡过去的；被拖的那张跟着指针走，不加过渡
     expect(await workbench.transitionsOf(middle.cardId)).toContain('left');
-    expect(await workbench.transitionsOf(right.cardId)).toContain('left');
     expect(await workbench.transitionsOf(moving.cardId)).toEqual([]);
     await workbench.mouse.up();
     await expect
       .poll(() => workbench.rectOf(moving.cardId))
-      .toEqual({ col: 4, row: 0, w: 8, h: 6 });
-    expect(await workbench.rectOf(middle.cardId)).toEqual({ col: 12, row: 0, w: 8, h: 6 });
-    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 20, row: 0, w: 8, h: 6 });
+      .toEqual({ col: 9, row: 0, w: 8, h: 6 });
+    expect(await workbench.rectOf(middle.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    // 这一排以外的、没让位的卡都不动
+    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(below.cardId)).toEqual({ col: 0, row: 8, w: 8, h: 6 });
-    await workbench.expectCardAt(moving.cardId, { col: 4, row: 0, w: 8, h: 6 });
+    await workbench.expectCardAt(moving.cardId, { col: 9, row: 0, w: 8, h: 6 });
     await workbench.expectNoOverlap();
   });
 
-  test('拖动中按 Esc 取消：被挤开的卡全部回到原位，模型不变', async ({ page }) => {
+  test('拖动中按 Esc 取消：让位的卡全部回到原位，模型不变', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const moving = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     const middle = await workbench.placeCard(DEMO.counter, { col: 9, row: 0, w: 8, h: 6 });
     const right = await workbench.placeCard(DEMO.counter, { col: 18, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(moving.cardId);
-    const { colPx } = await workbench.cellSize();
+    const far = await workbench.pointInCard(middle.cardId, { fromEdge: 'left', depth: 0.9 });
     await workbench.mouse.move(grab.x, grab.y);
     await workbench.mouse.down();
-    await workbench.mouse.move(grab.x + 4 * colPx, grab.y, { steps: 8 });
-    await workbench.expectCardAt(right.cardId, { col: 20, row: 0, w: 8, h: 6 });
+    await workbench.mouse.move(far.x, far.y, { steps: 8 });
+    await workbench.expectCardAt(middle.cardId, { col: 0, row: 0, w: 8, h: 6 });
     await page.keyboard.press('Escape');
     await workbench.expectCardAt(moving.cardId, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.expectCardAt(middle.cardId, { col: 9, row: 0, w: 8, h: 6 });
@@ -219,6 +217,7 @@ test.describe('卡片：移动和挤占', () => {
     expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 8, h: 6 });
     await expect(workbench.dropPreview).toHaveCount(0);
   });
+
   // 逐帧实测（Chromium）：卡从第 3 列拖到第 7 列，拖动中卡框左边缘跟着指针在 327 像素；松手那一帧
   // 跳回拿起时的 174 像素，再用 0.2 秒滑回 327 像素。放下时改 left 和撤掉 data-lifted（恢复过渡）
   // 落在同一次样式计算里，过渡就从拿起时的 left 开始了
@@ -353,31 +352,35 @@ test.describe('卡片：不重叠', () => {
   });
 });
 
-test.describe('卡片：合并还是挤占', () => {
-  // 这条盯的是「指针进入目标卡标题栏时整个挤占预览要收回去」：一点点拖过去，被拖的卡还没到，
-  // 它的落点就先压住目标卡把它挤开了；指针到了目标卡（拖动开始时所在位置的）标题栏上，
-  // 挤开的卡要全部滑回原位，按合并处理
-  test('一点点拖到别的卡的标题栏上：途中被挤开的卡回到原位，目标卡提示「松手并成页签」；松手后页签都挪过去，被拖的卡消失', async ({
+test.describe('卡片：合并还是插进去', () => {
+  // 这条盯的是「指针进到目标卡的合并区时，插入预览要全收回去」：一点点拖过去，
+  // 指针先经过目标卡的远端（插入区，目标卡让开），再走进近端的合并区，让开的卡要全部滑回原位
+  test('往左拖进别的卡：先看到插进去，走进近端 2/3 停一下变成合并；松手后页签都挪过去，被拖的卡消失', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 6 });
-    const targetRect = { col: 12, row: 0, w: 10, h: 6 };
+    const targetRect = { col: 0, row: 0, w: 10, h: 6 };
     const target = await workbench.placeCard(DEMO.counter, targetRect);
+    const source = await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 10, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 0, row: 8, w: 6, h: 6 });
     const secondTabId = await workbench.addTab(source.cardId, DEMO.counter);
     await workbench.dispatchTab(secondTabId, 'increment', {});
     // 被拖的卡当前页签切回便签：合并后目标卡的当前页签要变成它
     await workbench.dispatchCanvas('activateTab', { tabId: source.tabId });
     const grab = await workbench.grabPoint(source.cardId);
-    const drop = await workbench.grabPoint(target.cardId);
+    const far = await workbench.pointInCard(target.cardId, { fromEdge: 'right', depth: 0.9 });
+    const near = await workbench.pointInCard(target.cardId, { fromEdge: 'right', depth: 0.2 });
     await workbench.mouse.move(grab.x, grab.y);
     await workbench.mouse.down();
-    await workbench.mouse.move(drop.x, drop.y, { steps: 8 });
-    await expect(workbench.header(target.cardId)).toHaveAttribute('data-merge-target', 'true');
-    await expect(workbench.header(target.cardId)).toContainText('松手并成页签');
-    // 合并不挤占：目标卡回到原位，也没有落点预览
+    // 先停在远端：目标卡让开，出现落点框。它让到第 12 列：这一排重排时，两张卡之间原来空的 2 列照留
+    await workbench.mouse.move(far.x, far.y, { steps: 8 });
+    await expect(workbench.dropPreview).toHaveCount(1);
+    await workbench.expectCardAt(target.cardId, { col: 12, row: 0, w: 10, h: 6 });
+    // 再走进近端：让开的卡回原位，整张目标卡亮起
+    await workbench.mouse.move(near.x, near.y, { steps: 4 });
+    await workbench.expectMergeReady(target.cardId);
+    await expect(workbench.mergeOverlay(target.cardId)).toContainText('松手并成页签');
     await workbench.expectCardAt(target.cardId, targetRect);
     await expect(workbench.dropPreview).toHaveCount(0);
     await workbench.mouse.up();
@@ -391,49 +394,41 @@ test.describe('卡片：合并还是挤占', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('指针落在别的卡的卡身上（不在标题栏）：不合并也不挤占，没有落点框；松手回原处', async ({
-    page,
-  }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const target = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    const before = await workbench.canvas();
-    const targetBody = await workbench.cellCenter({ col: 14, row: 3 });
-    const grab = await workbench.grabPoint(source.cardId);
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(targetBody.x, targetBody.y, { steps: 8 });
-    await expect(workbench.header(target.cardId)).toHaveAttribute('data-merge-target', 'false');
-    await expect(workbench.dropPreview).toHaveCount(0);
-    await workbench.expectCardAt(target.cardId, { col: 10, row: 0, w: 8, h: 6 });
-    await workbench.mouse.up();
-    await workbench.expectCardAt(source.cardId, { col: 0, row: 0, w: 8, h: 6 });
-    expect(await workbench.canvas()).toEqual(before);
-  });
-
-  test('指针落在两张挨着的卡之间的缝上：卡插进去占后面那张的列，后面的卡连锁往右让', async ({
-    page,
-  }) => {
+  test('往左拖进别的卡的远端 1/3：插到它前面，这一排的卡依次让一格', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const first = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     const second = await workbench.placeCard(DEMO.counter, { col: 8, row: 0, w: 8, h: 6 });
-    const third = await workbench.placeCard(DEMO.note, { col: 16, row: 0, w: 6, h: 6 });
-    const mover = await workbench.placeCard(DEMO.counter, { col: 4, row: 9, w: 6, h: 6 });
+    const mover = await workbench.placeCard(DEMO.note, { col: 16, row: 0, w: 6, h: 6 });
     const grab = await workbench.grabPoint(mover.cardId);
-    const gap = await workbench.gridPoint({ col: 8, row: 3 });
+    const far = await workbench.pointInCard(first.cardId, { fromEdge: 'right', depth: 0.9 });
     await workbench.mouse.move(grab.x, grab.y);
     await workbench.mouse.down();
-    await workbench.mouse.move(gap.x, gap.y, { steps: 10 });
-    await expect(workbench.header(second.cardId)).toHaveAttribute('data-merge-target', 'false');
-    await workbench.expectCardAt(second.cardId, { col: 14, row: 0, w: 8, h: 6 });
-    await workbench.expectCardAt(third.cardId, { col: 22, row: 0, w: 6, h: 6 });
+    await workbench.mouse.move(far.x, far.y, { steps: 10 });
+    await expect(workbench.dropPreview).toHaveCount(1);
+    await workbench.expectCardAt(first.cardId, { col: 6, row: 0, w: 8, h: 6 });
     await workbench.mouse.up();
-    await expect.poll(() => workbench.rectOf(mover.cardId)).toMatchObject({ col: 8, w: 6, h: 6 });
-    expect(await workbench.rectOf(first.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    await expect.poll(() => workbench.rectOf(mover.cardId)).toEqual({ col: 0, row: 0, w: 6, h: 6 });
+    expect(await workbench.rectOf(first.cardId)).toEqual({ col: 6, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(second.cardId)).toEqual({ col: 14, row: 0, w: 8, h: 6 });
-    expect(await workbench.rectOf(third.cardId)).toEqual({ col: 22, row: 0, w: 6, h: 6 });
+    await workbench.expectNoOverlap();
+  });
+
+  test('空白处落点压到别的卡：吸到附近放得下的地方，谁都不挤', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 6, h: 6 });
+    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const { colPx } = await workbench.cellSize();
+    const grab = await workbench.grabPoint(left.cardId);
+    await workbench.mouse.move(grab.x, grab.y);
+    await workbench.mouse.down();
+    // 往右挪 5 列：第 5～11 列压到右边那张（第 10 列起），落点吸回第 4 列
+    await workbench.mouse.move(grab.x + 5 * colPx, grab.y, { steps: 8 });
+    await workbench.expectCardAt(right.cardId, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.mouse.up();
+    await expect.poll(() => workbench.rectOf(left.cardId)).toEqual({ col: 4, row: 0, w: 6, h: 6 });
+    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 10, row: 0, w: 8, h: 6 });
     await workbench.expectNoOverlap();
   });
 });

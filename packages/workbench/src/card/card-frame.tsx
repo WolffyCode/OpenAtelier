@@ -1,4 +1,5 @@
 import type { CardState, CardStatus, ResizeEdge } from '@openatelier/client-core';
+import type { CardId } from '@openatelier/sdk';
 import { IconButton, useText } from '@openatelier/ui';
 import {
   memo,
@@ -167,12 +168,10 @@ function CardHeader(props: {
   const openMenu = useCardMenu(card, actions);
   const startMove = useCardMove(card, actions);
   const startTabDrag = useTabDrag(card, actions);
-  const isMergeTarget = useDrag((state) => state.mergeTargetCardId === card.id);
   return (
     <header
       className={styles.header}
       data-card-header={card.id}
-      data-merge-target={isMergeTarget}
       onPointerDown={(event) => {
         if (layout.isMovable && !isOnControl(event.target, HEADER_CONTROLS)) {
           startMove(event);
@@ -191,7 +190,6 @@ function CardHeader(props: {
     >
       <TabStrip card={card} actions={actions} onTabPointerDown={startTabDrag} />
       <span className={styles.spacer} />
-      {isMergeTarget ? <span className={styles.mergeHint}>{text.mergeHint}</span> : null}
       {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
       <CardHeaderButtons card={card} isMaximized={layout.isMaximized} />
     </header>
@@ -214,6 +212,30 @@ function ResizeHandles(props: {
       onDoubleClick={() => extendEdge(edge)}
     />
   ));
+}
+
+const MERGE_PENDING = 'pending';
+const MERGE_READY = 'ready';
+
+/** 指针在这张卡的合并区里时盖住整张卡的提示：慢慢亮满，停够了才显示「松手并成页签」。 */
+function MergeOverlay(props: { readonly cardId: CardId }): ReactNode {
+  const text = useText(messages);
+  const mergeState = useDrag((state) => {
+    if (state.mergeTarget?.cardId !== props.cardId) {
+      return null;
+    }
+    return state.mergeTarget.isReady ? MERGE_READY : MERGE_PENDING;
+  });
+  if (mergeState === null) {
+    return null;
+  }
+  return (
+    <div className={styles.mergeOverlay} data-merge-target={mergeState}>
+      {mergeState === MERGE_READY ? (
+        <span className={styles.mergeHint}>{text.mergeHint}</span>
+      ) : null}
+    </div>
+  );
 }
 
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
@@ -262,6 +284,7 @@ export const CardFrame = memo(function CardFrame(props: {
         <div className={styles.body} ref={bodyRef}>
           <TabBody card={card} tabId={card.activeTabId} size={size} />
         </div>
+        <MergeOverlay cardId={card.id} />
       </div>
       {layout.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
     </section>

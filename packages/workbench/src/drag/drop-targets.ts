@@ -11,8 +11,12 @@ import { CARD_GAP, cellBoxOf, pixelsOfBox, rectToPixels } from '../canvas/grid-g
 import { cardElementIn } from './card-element.ts';
 
 const HALF = 2;
-/** 换区要越过交界多少像素：指针停在交界上不会来回跳。 */
-const ZONE_HYSTERESIS_PX = 4;
+/** 宽卡的合并区最多这么多列，再往里就是插入区。 */
+const MERGE_REACH_COLS = 8;
+/** 合并区和插入区的分界要越过多少像素才换：停在分界上不会一会儿合并一会儿插入。 */
+const SPLIT_HYSTERESIS_PX = 8;
+/** 进出一张卡的边要越过多少像素才算。 */
+const EDGE_HYSTERESIS_PX = 4;
 const HEADER_SELECTOR = '[data-card-header]';
 const TAB_SELECTOR = '[data-tab-id]';
 
@@ -45,7 +49,6 @@ function zoneTargetOf(
     layer: card.status,
     box: cellBoxOf(card.rect, environment.metrics),
     headerHeight: CARD_GAP / HALF + headerOffset,
-    rect: card.rect,
   };
 }
 
@@ -69,21 +72,26 @@ export function startZoneTracking(
   const headerOffset = area === null ? 0 : headerOffsetIn(area);
   const targets = tracking.cards.map((card) => zoneTargetOf(card, environment, headerOffset));
   let previous: DropZone | undefined;
+  let from: { x: number; y: number } | undefined;
   return (clientX, clientY) => {
     const bounds = area?.getBoundingClientRect();
+    const pointer = { x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) };
     const zone = dropZoneAt(
       {
-        pointer: { x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) },
+        pointer,
+        from,
         areaSize: environment.areaSize,
         scrollLeft: environment.viewportRef.current?.scrollLeft ?? 0,
         layer: tracking.layer,
         targets,
-        bandWidth: environment.metrics.colPx / HALF,
-        hysteresis: ZONE_HYSTERESIS_PX,
+        mergeReach: MERGE_REACH_COLS * environment.metrics.colPx,
+        splitHysteresis: SPLIT_HYSTERESIS_PX,
+        edgeHysteresis: EDGE_HYSTERESIS_PX,
       },
       previous,
     );
     previous = zone;
+    from = pointer;
     return zone;
   };
 }

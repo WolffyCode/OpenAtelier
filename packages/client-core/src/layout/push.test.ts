@@ -21,7 +21,7 @@ function colsOf(result: readonly PlacedCard[]): Record<string, number> {
 }
 
 function layoutAfter(moving: PlacedCard, others: readonly PlacedCard[]): PlacedCard[] {
-  const byId = new Map(pushAside(moving, others).map((placed) => [placed.id, placed.rect]));
+  const byId = new Map(pushAside([moving], others).map((placed) => [placed.id, placed.rect]));
   return [moving, ...others].map((card) => ({ id: card.id, rect: byId.get(card.id) ?? card.rect }));
 }
 
@@ -33,33 +33,33 @@ function hasOverlap(cards: readonly PlacedCard[]): boolean {
 
 describe('挤占', () => {
   test('没压住谁时谁都不动，只返回被拖的那张', () => {
-    const result = pushAside(at('moving', 0), [at('a', 10), at('b', 20)]);
+    const result = pushAside([at('moving', 0)], [at('a', 10), at('b', 20)]);
     expect(result).toEqual([at('moving', 0)]);
   });
 
   test('压住一张卡时，那张卡向右让到刚好不重叠', () => {
-    const result = pushAside(at('moving', 8), [at('a', 10)]);
+    const result = pushAside([at('moving', 8)], [at('a', 10)]);
     expect(colsOf(result)).toEqual({ moving: 8, a: 12 });
   });
 
   test('被让开的卡压住了更右边的卡，就连锁让下去', () => {
-    const result = pushAside(at('moving', 8), [at('a', 10), at('b', 14), at('c', 30)]);
+    const result = pushAside([at('moving', 8)], [at('a', 10), at('b', 14), at('c', 30)]);
     // a 让到 12，压住 14 的 b；b 让到 16；c 在 30，没被碰到
     expect(colsOf(result)).toEqual({ moving: 8, a: 12, b: 16 });
   });
 
   test('中间有缝隙时，让到缝隙里就停，不再往下推', () => {
-    const result = pushAside(at('moving', 8), [at('a', 10), at('b', 20)]);
+    const result = pushAside([at('moving', 8)], [at('a', 10), at('b', 20)]);
     expect(colsOf(result)).toEqual({ moving: 8, a: 12 });
   });
 
   test('上下错开的卡不受影响', () => {
-    const result = pushAside(at('moving', 8), [at('a', 8, { row: 4 }), at('b', 10)]);
+    const result = pushAside([at('moving', 8)], [at('a', 8, { row: 4 }), at('b', 10)]);
     expect(colsOf(result)).toEqual({ moving: 8, b: 12 });
   });
 
   test('从左往右处理：先被推的卡去推更右边的，不会来回推', () => {
-    const result = pushAside(at('moving', 0, { w: 10 }), [at('b', 14), at('a', 6)]);
+    const result = pushAside([at('moving', 0, { w: 10 })], [at('b', 14), at('a', 6)]);
     // a 在 6 被压住让到 10，又压住 14 的 b，b 让到 14 之后的 14（a 右边界 14），所以 b 让到 14 不变？
     // a: 6 → 10（moving 右边界 10）；a 右边界 14 正好挨着 b，不重叠，所以 b 不动
     expect(colsOf(result)).toEqual({ moving: 0, a: 10 });
@@ -72,7 +72,7 @@ describe('挤占', () => {
 
   test('只向右推：被拖的卡本身的位置一点不变', () => {
     const moving = at('moving', 5, { row: 2, w: 6, h: 8 });
-    const [placed] = pushAside(moving, [at('a', 6), at('b', 7, { row: 10 })]);
+    const [placed] = pushAside([moving], [at('a', 6), at('b', 7, { row: 10 })]);
     expect(placed).toEqual(moving);
   });
 

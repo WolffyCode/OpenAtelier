@@ -62,7 +62,7 @@ function pushedByResize(
 ): PushResult | undefined {
   const { rect } = moving;
   if (rect.col >= from.col) {
-    return pushAside(moving, others);
+    return pushAside([moving], others);
   }
   const leftPart = { ...rect, w: Math.min(from.col + from.w, rect.col + rect.w) - rect.col };
   const pushedLeft = pushLeftAside({ id: moving.id, rect: leftPart }, others);
@@ -70,7 +70,7 @@ function pushedByResize(
     return undefined;
   }
   const afterLeft = afterPush(others, pushedLeft);
-  const afterRight = afterPush(afterLeft, pushAside(moving, afterLeft));
+  const afterRight = afterPush(afterLeft, pushAside([moving], afterLeft));
   const changed = afterRight.filter((placed, index) => {
     const before = others[index]?.rect;
     return before === undefined || !isSameGridRect(before, placed.rect);
@@ -95,7 +95,7 @@ export function pushWithinLayer(
   const pushed =
     change.kind === 'resize'
       ? pushedByResize(card.rect, moving, others)
-      : pushAside(moving, others);
+      : pushAside([moving], others);
   // 固定的卡按屏幕算，挤出画布区右边就看不见了；普通卡所在的画布向右无限延伸
   const isPushedOffScreen =
     card.status === 'pinned' &&
