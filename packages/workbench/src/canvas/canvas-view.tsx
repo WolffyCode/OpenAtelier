@@ -1,8 +1,8 @@
 import {
+  rectsOfStatus,
   scrollCanvasColumnCount,
-  scrollRectsOf,
+  scrollViewOf,
   VISIBLE_COLS,
-  zoneColumnCount,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -18,10 +18,19 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
-import { CardFrame, type CardPlacement } from '../card/card-frame.tsx';
+import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
+import { isInsideCard } from '../drag/card-element.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import {
+  cardLayers,
+  type CanvasViewport,
+  type CardLayers,
+  type FloatCard,
+  type GridCard,
+  type GridStatus,
+} from './card-layers.ts';
 import { CanvasEnvironmentContext, useCanvasEnvironment } from './canvas-environment.ts';
 import {
   useCanvasScroll,
@@ -32,11 +41,15 @@ import {
 import styles from './canvas.module.css';
 import { createDragStore, DragStoreContext } from './drag-store.ts';
 import { DragGhost, DropPreview } from './drop-preview.tsx';
+import { GridDots } from './grid-dots.tsx';
 import {
   CARD_GAP,
   GRID_PAD,
   measureGrid,
+  pixelsOfBox,
+  rectNearPixels,
   rectToPixels,
+  type AreaSize,
   type GridMetrics,
   type PixelRect,
 } from './grid-geometry.ts';
@@ -45,28 +58,23 @@ import { useNewCardMenu } from './new-card-menu.ts';
 import { visibleScrollCardIds } from './visible-cards.ts';
 
 const HALF = 2;
-// 只有一张卡时它铺满这一屏，移动、缩放都没有意义
-const MIN_CARDS_TO_EDIT = 2;
 const REGION_ROLE = 'region';
+const NORMAL_LAYER: GridStatus = 'normal';
+const PINNED_LAYER: GridStatus = 'pinned';
 
-/** 这张画布这一刻怎么摆：固定区多宽、滚动画布多长、放大的卡铺在哪。 */
+/** 这张画布这一刻怎么摆：三层卡片各有哪些、滚动画布多长、放大的卡铺在哪。 */
 interface CanvasLayout {
   readonly state: CanvasState;
   readonly metrics: GridMetrics;
-  readonly zoneWidth: number;
+  readonly areaSize: AreaSize;
   readonly columns: number;
-  readonly scrollCards: readonly CardState[];
-  readonly pinnedCards: readonly CardState[];
-  /** 放大的卡铺满画布区；它还留在原来的区里，滚动画布里的卡要加上滚动位置。 */
-  readonly maximizedPixels: { readonly scroll: PixelRect; readonly pinned: PixelRect };
+  readonly layers: CardLayers;
+  /** 放大的卡铺满画布区；普通卡那一层跟着滚动，所以它那份要加上滚动位置。 */
+  readonly maximizedPixels: { readonly scroll: PixelRect; readonly area: PixelRect };
 }
 
-function layoutOf(
-  state: CanvasState,
-  view: { metrics: GridMetrics; viewCol: number; areaSize: { width: number; height: number } },
-): CanvasLayout {
-  const { metrics, viewCol, areaSize } = view;
-  const zoneCols = state.maximizedCardId === null ? zoneColumnCount(state.cards) : 0;
+function layoutOf(state: CanvasState, viewport: CanvasViewport): CanvasLayout {
+  const { metrics, viewCol, areaSize } = viewport;
   const size = {
     width: areaSize.width - CARD_GAP * HALF,
     height: areaSize.height - CARD_GAP * HALF,
@@ -74,41 +82,61 @@ function layoutOf(
   return {
     state,
     metrics,
-    zoneWidth: zoneCols * metrics.colPx,
-    columns: scrollCanvasColumnCount(scrollRectsOf(state.cards), {
-      firstCol: viewCol,
-      colCount: VISIBLE_COLS - zoneCols,
-    }),
-    scrollCards: state.cards.filter((card) => !card.isPinned),
-    pinnedCards: state.cards.filter((card) => card.isPinned),
+    areaSize,
+    columns: scrollCanvasColumnCount(rectsOfStatus(state.cards, 'normal'), scrollViewOf(viewCol)),
+    layers: cardLayers(state.cards),
     maximizedPixels: {
       scroll: { left: viewCol * metrics.colPx + CARD_GAP, top: CARD_GAP, ...size },
-      pinned: { left: CARD_GAP, top: CARD_GAP, ...size },
+      area: { left: CARD_GAP, top: CARD_GAP, ...size },
     },
   };
 }
 
-function placementOf(card: CardState, layout: CanvasLayout): CardPlacement {
-  const { state } = layout;
-  const isMaximized = state.maximizedCardId === card.id;
-  const isSomethingMaximized = state.maximizedCardId !== null;
-  const isEditable = !isSomethingMaximized && state.cards.length >= MIN_CARDS_TO_EDIT;
-  const maximizedPixels = card.isPinned
-    ? layout.maximizedPixels.pinned
-    : layout.maximizedPixels.scroll;
+function layoutFlagsOf(
+  card: CardState,
+  layout: CanvasLayout,
+): Omit<CardLayout, 'pixels' | 'cols' | 'rows'> {
+  const isMaximized = layout.state.maximizedCardId === card.id;
+  const isSomethingMaximized = layout.state.maximizedCardId !== null;
   return {
-    pixels: isMaximized ? maximizedPixels : rectToPixels(card.rect, layout.metrics),
     isMaximized,
     isHidden: isSomethingMaximized && !isMaximized,
-    isMovable: isEditable && !card.isPinned,
-    isResizable: isEditable,
+    isMovable: !isSomethingMaximized,
+    isResizable: !isSomethingMaximized,
   };
 }
 
+function gridCardLayoutOf(card: GridCard, layout: CanvasLayout): CardLayout {
+  const flags = layoutFlagsOf(card, layout);
+  const maximized =
+    card.status === 'normal' ? layout.maximizedPixels.scroll : layout.maximizedPixels.area;
+  return {
+    ...flags,
+    pixels: flags.isMaximized ? maximized : rectToPixels(card.rect, layout.metrics),
+    cols: card.rect.w,
+    rows: card.rect.h,
+  };
+}
+
+function floatCardLayoutOf(card: FloatCard, layout: CanvasLayout): CardLayout {
+  const flags = layoutFlagsOf(card, layout);
+  const pixels = pixelsOfBox(card.box, layout.areaSize);
+  const span = rectNearPixels(pixels, layout.metrics);
+  return {
+    ...flags,
+    pixels: flags.isMaximized ? layout.maximizedPixels.area : pixels,
+    cols: span.w,
+    rows: span.h,
+  };
+}
+
+/** 放大的卡在不在这一层：在的话整层抬到最上面，它才盖得住别的层。 */
+function hasMaximizedCard(cards: readonly CardState[], state: CanvasState): boolean {
+  return state.maximizedCardId !== null && cards.some((card) => card.id === state.maximizedCardId);
+}
+
 function startPan(event: PointerEvent<HTMLDivElement>, isMaximized: boolean): void {
-  const isOnCard =
-    event.target instanceof Element && event.target.closest('[data-card-id]') !== null;
-  if (isOnCard || isMaximized) {
+  if (isInsideCard(event.target) || isMaximized) {
     return;
   }
   const viewport = event.currentTarget;
@@ -126,6 +154,7 @@ function startPan(event: PointerEvent<HTMLDivElement>, isMaximized: boolean): vo
   });
 }
 
+/** 普通卡那一层：跟着横向滚动，背景是拖动时浮现的网格点。 */
 function ScrollLayer(props: {
   readonly layout: CanvasLayout;
   readonly onScroll: () => void;
@@ -138,8 +167,8 @@ function ScrollLayer(props: {
       ref={viewportRef}
       className={styles.viewport}
       data-canvas-viewport={layout.state.cards.length}
-      style={{ left: layout.zoneWidth }}
       data-maximized={isMaximized}
+      data-raised={hasMaximizedCard(layout.layers.normal, layout.state)}
       onScroll={props.onScroll}
       onPointerDown={(event) => startPan(event, isMaximized)}
     >
@@ -147,37 +176,54 @@ function ScrollLayer(props: {
         className={styles.canvas}
         style={{ width: GRID_PAD * HALF + layout.columns * layout.metrics.colPx }}
       >
-        {layout.scrollCards.map((card) => (
-          <CardFrame key={card.id} card={card} placement={placementOf(card, layout)} />
+        <GridDots />
+        {layout.layers.normal.map((card) => (
+          <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
         ))}
-        <DropPreview isPinnedZone={false} />
+        <DropPreview layer={NORMAL_LAYER} />
       </div>
     </div>
   );
 }
 
+/** 固定卡那一层：铺满画布区、不随滚动移动，卡的 rect 就是屏幕坐标。 */
 function PinnedLayer(props: { readonly layout: CanvasLayout }): ReactNode {
   const { layout } = props;
   const text = useText(messages);
   return (
-    <>
-      {layout.zoneWidth > 0 ? (
-        <div className={styles.pinBand} style={{ width: layout.zoneWidth + GRID_PAD }} />
-      ) : null}
-      <div className={styles.pins} aria-label={text.pinnedArea}>
-        {layout.pinnedCards.map((card) => (
-          <CardFrame key={card.id} card={card} placement={placementOf(card, layout)} />
-        ))}
-        <DropPreview isPinnedZone />
-      </div>
-    </>
+    <div
+      className={styles.pins}
+      aria-label={text.pinnedArea}
+      data-raised={hasMaximizedCard(layout.layers.pinned, layout.state)}
+    >
+      {layout.layers.pinned.map((card) => (
+        <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
+      ))}
+      <DropPreview layer={PINNED_LAYER} />
+    </div>
+  );
+}
+
+/** 悬浮卡那一层：浮在最上面，位置按它在画布区里占的比例换算成像素。 */
+function FloatingLayer(props: { readonly layout: CanvasLayout }): ReactNode {
+  const { layout } = props;
+  const text = useText(messages);
+  return (
+    <div
+      className={styles.floats}
+      aria-label={text.floatingArea}
+      data-raised={hasMaximizedCard(layout.layers.floating, layout.state)}
+    >
+      {layout.layers.floating.map((card) => (
+        <CardFrame key={card.id} card={card} layout={floatCardLayoutOf(card, layout)} />
+      ))}
+    </div>
   );
 }
 
 function CanvasArea(props: {
   readonly className: string | undefined;
   readonly layout: CanvasLayout;
-  readonly areaWidth: number;
   readonly onScroll: () => void;
 }): ReactNode {
   const { layout } = props;
@@ -194,21 +240,22 @@ function CanvasArea(props: {
     >
       <ScrollLayer layout={layout} onScroll={props.onScroll} />
       <PinnedLayer layout={layout} />
+      <FloatingLayer layout={layout} />
       {layout.state.cards.length === 0 ? (
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
       <Minimap
-        cards={layout.scrollCards}
+        cards={layout.layers.normal}
         columns={layout.columns}
         viewportRef={viewportRef}
-        centerX={layout.zoneWidth + (props.areaWidth - layout.zoneWidth) / HALF}
+        centerX={layout.areaSize.width / HALF}
       />
       <DragGhost />
     </div>
   );
 }
 
-/** 一张画布：16 行的网格向右无限延伸，左侧是固定区；卡片的位置、页签都来自画布模型。 */
+/** 一张画布：16 行的网格向右无限延伸；卡片分普通、固定、悬浮三层，位置和页签都来自画布模型。 */
 export function CanvasView(props: {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
@@ -246,26 +293,20 @@ export function CanvasView(props: {
     }
   }, [isMaximized, viewCol, metrics]);
   useEffect(() => {
-    const colCount = VISIBLE_COLS - layout.zoneWidth / metrics.colPx;
     runtime.setVisibleCards(
       canvasId,
-      visibleScrollCardIds(state.cards, { firstCol: viewCol, colCount }),
+      visibleScrollCardIds(state.cards, { firstCol: viewCol, colCount: VISIBLE_COLS }),
     );
-  }, [runtime, canvasId, state.cards, viewCol, layout.zoneWidth, metrics]);
+  }, [runtime, canvasId, state.cards, viewCol]);
   const environment = useMemo(
-    () => ({ canvasId, canvas, metrics, viewportRef, areaRef, currentViewCol }),
-    [canvasId, canvas, metrics, currentViewCol],
+    () => ({ canvasId, canvas, metrics, areaSize, viewportRef, areaRef, currentViewCol }),
+    [canvasId, canvas, metrics, areaSize, currentViewCol],
   );
   const dragStore = useMemo(() => createDragStore(), []);
   return (
     <CanvasEnvironmentContext value={environment}>
       <DragStoreContext value={dragStore}>
-        <CanvasArea
-          className={props.className}
-          layout={layout}
-          areaWidth={areaSize.width}
-          onScroll={handleScroll}
-        />
+        <CanvasArea className={props.className} layout={layout} onScroll={handleScroll} />
       </DragStoreContext>
     </CanvasEnvironmentContext>
   );

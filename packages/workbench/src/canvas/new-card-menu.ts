@@ -7,19 +7,20 @@ import { messages } from '../messages.ts';
 import { useCardTypes } from '../runtime-hooks.ts';
 import { useUi, type MenuEntry } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { isInsideCard } from '../drag/card-element.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { cellAtPoint } from './grid-geometry.ts';
 
-// 右键点在滚动画布上时，新卡先盖住点的那一格；点在固定区上就只在当前这一屏里找空位
+// 新卡先盖住右键点的那一格；画布还没挂好时不给格子，让它在当前这一屏里找空位
 function cellUnderPointer(
   event: MouseEvent<HTMLElement>,
   environment: CanvasEnvironment,
 ): GridCell | undefined {
   const viewport = environment.viewportRef.current;
-  const bounds = viewport?.getBoundingClientRect();
-  if (viewport === null || bounds === undefined || event.clientX < bounds.left) {
+  if (viewport === null) {
     return undefined;
   }
+  const bounds = viewport.getBoundingClientRect();
   return cellAtPoint(
     event.clientX - bounds.left + viewport.scrollLeft,
     event.clientY - bounds.top,
@@ -52,9 +53,7 @@ export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
   const reportFailure = useReportFailure();
   return useCallback(
     (event: MouseEvent<HTMLElement>) => {
-      const isOnCard =
-        event.target instanceof Element && event.target.closest('[data-card-id]') !== null;
-      if (isOnCard) {
+      if (isInsideCard(event.target)) {
         return;
       }
       event.preventDefault();

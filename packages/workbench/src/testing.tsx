@@ -1,8 +1,12 @@
 import {
+  createCardId,
   createClientRoot,
+  createTabId,
   startWorkbench,
   type CanvasHandle,
   type CardState,
+  type CardStatus,
+  type FloatBox,
   type GridRect,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
@@ -21,9 +25,10 @@ import {
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
-import { GRID_PAD } from './canvas/grid-geometry.ts';
+import type { GridStatus } from './canvas/card-layers.ts';
+import { CARD_GAP, GRID_PAD } from './canvas/grid-geometry.ts';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import { Workbench } from './workbench.tsx';
@@ -82,8 +87,8 @@ export const testNote = {
 
 const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
 
-// 一列正好 30 像素、一行正好 40 像素：左边 44 像素的图标栏，画布四周各 4 像素的边
-const WORKBENCH_VIEWPORT = { width: 1012, height: 648 };
+// 一列正好 30 像素、一行正好 40 像素：左边 52 像素的图标栏那一列，画布四周各 4 像素的边
+const WORKBENCH_VIEWPORT = { width: 1020, height: 648 };
 
 /** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
@@ -196,7 +201,10 @@ export async function addIdleCanvas(
   return created.canvasId;
 }
 
-/** 在当前画布上摆一张卡，正好占 `rect` 那一块；返回卡片 id。 */
+/**
+ * 在当前画布上摆一张卡，正好占 `rect` 那一块；返回卡片 id。
+ * 等到界面上的大小也变过去了才返回：卡片的位置和大小带过渡动画，不等就量到半路的值。
+ */
 export async function placeCard(
   runtime: WorkbenchRuntime,
   rect: GridRect,
@@ -206,7 +214,45 @@ export async function placeCard(
   const at = { col: rect.col, row: rect.row };
   const { cardId } = await runtime.createCardFromType({ canvasId, cardTypeId, at, viewCol: 0 });
   await activeCanvasOf(runtime).dispatch('resizeCard', { cardId, rect });
+  await expect
+    .poll(() => Math.round(cardElement(cardId).getBoundingClientRect().width))
+    .toBe(rect.w * TEST_GRID.colPx - CARD_GAP);
   return cardId;
+}
+
+function oneNoteTab(): Pick<CardState, 'tabs' | 'activeTabId'> {
+  const tab = { id: createTabId(), component: testNote.component.id, params: {} };
+  return { tabs: [tab], activeTabId: tab.id };
+}
+
+/** 一张占网格的卡的状态，不经模型，直接拿来喂纯函数。 */
+export function gridCardState(rect: GridRect, status: GridStatus = 'normal'): CardState {
+  return { id: createCardId(), status, rect, ...oneNoteTab() };
+}
+
+/** 一张悬浮卡的状态，不经模型，直接拿来喂纯函数。 */
+export function floatCardState(box: FloatBox): CardState {
+  return { id: createCardId(), status: 'floating', box, ...oneNoteTab() };
+}
+
+/** 整张画布区那么大的一块：换成悬浮又没特别指定位置时用它。 */
+const WHOLE_AREA: FloatBox = { left: 0, top: 0, width: 1, height: 1 };
+
+/**
+ * 直接经模型把一张卡换成普通、固定或悬浮，给用例铺场景用；
+ * 界面上换状态是点标题栏的按钮，那条路要单独测。
+ */
+export async function setCardStatus(
+  runtime: WorkbenchRuntime,
+  cardId: CardId,
+  placement: { readonly status: CardStatus; readonly box?: FloatBox; readonly viewCol?: number },
+): Promise<void> {
+  await activeCanvasOf(runtime).dispatch('setCardStatus', {
+    cardId,
+    status: placement.status,
+    box: placement.box ?? WHOLE_AREA,
+    viewCol: placement.viewCol ?? 0,
+  });
 }
 
 /** 画布上某张卡的元素。 */
@@ -246,6 +292,24 @@ export function cardStateOf(runtime: WorkbenchRuntime, cardId: CardId): CardStat
     throw new Error(`当前画布上没有卡 ${cardId}`);
   }
   return card;
+}
+
+/** 某张卡占的格子；它是悬浮的（位置按比例算，不占格子）时抛错。 */
+export function cardRectOf(runtime: WorkbenchRuntime, cardId: CardId): GridRect {
+  const card = cardStateOf(runtime, cardId);
+  if (card.status === 'floating') {
+    throw new Error(`卡 ${cardId} 是悬浮的，位置按比例算`);
+  }
+  return card.rect;
+}
+
+/** 某张卡在画布区里占的比例；它不是悬浮的时抛错。 */
+export function cardBoxOf(runtime: WorkbenchRuntime, cardId: CardId): FloatBox {
+  const card = cardStateOf(runtime, cardId);
+  if (card.status !== 'floating') {
+    throw new Error(`卡 ${cardId} 不是悬浮的，位置按格子算`);
+  }
+  return card.box;
 }
 
 /** 当前画布横向滚动的那个容器。 */

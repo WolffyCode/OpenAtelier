@@ -3,8 +3,9 @@ import { DEMO, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 主题 token：页面底色 --oa-chrome（#121414）
-const DARK_PAGE_BACKGROUND = 'rgb(18, 20, 20)';
+// 主题 token：页面底色 --oa-chrome，照 openidea 的外框（#26282c）
+const DARK_PAGE_BACKGROUND = 'rgb(38, 40, 44)';
+const RAIL_GAP_PX = 8;
 
 test.describe('文案和外观', () => {
   test('中文环境：外壳和示例卡片的文案都用中文', async ({ page }) => {
@@ -13,7 +14,7 @@ test.describe('文案和外观', () => {
     await expect(page.getByRole('region', { name: '画布' })).toBeVisible();
     await expect(page.getByText('画布上还没有卡片：在空白处点右键新建')).toBeVisible();
     const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
-    for (const name of ['加一个页签', '固定', '放大', '关闭这张卡']) {
+    for (const name of ['加一个页签', '固定', '悬浮', '放大', '关闭这张卡']) {
       await expect(workbench.cardButton(cardId, name)).toBeVisible();
     }
     await expect(
@@ -27,10 +28,10 @@ test.describe('文案和外观', () => {
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
     await expect(page.locator('body')).toHaveCSS('background-color', DARK_PAGE_BACKGROUND);
     await expect(page.locator('[data-has-titlebar]')).toHaveAttribute('data-has-titlebar', 'false');
-    // 图标栏和画布区都从页面最顶上开始
+    // 画布区从页面最顶上开始；图标栏是一张卡，顶上只隔着卡片之间那 8 像素，没有红绿灯那一条
     expect((await workbench.areaBox()).y).toBe(0);
     const rail = await workbench.boxOf(page.getByRole('navigation', { name: '画布列表' }));
-    expect(rail.y).toBe(0);
+    expect(rail.y).toBe(RAIL_GAP_PX);
   });
 });
 
@@ -62,7 +63,7 @@ test.describe('英文环境', () => {
       throw new Error('没有新建出卡片');
     }
     const card = workbench.card(note.id);
-    for (const name of ['Add a tab', 'Pin', 'Maximize', 'Close card']) {
+    for (const name of ['Add a tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
       await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await card.getByRole('textbox', { name: 'Note' }).fill('draft');
@@ -91,11 +92,15 @@ test.describe('英文环境', () => {
   test('英文环境的提示也用英文', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const wide = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 24, h: 16 });
-    const other = await workbench.placeCard(DEMO.counter, { col: 26, row: 0, w: 6, h: 6 });
-    await workbench.header(wide.cardId).getByRole('button', { name: 'Pin', exact: true }).click();
-    await workbench.header(other.cardId).getByRole('button', { name: 'Pin', exact: true }).click();
-    await expect(workbench.toast('Not enough room in the pinned area')).toBeVisible();
+    // 两张卡中间只留 3 列宽的空隙，页签拖出来放不下最小宽度 4 列
+    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
+    await workbench.placeCard(DEMO.counter, { col: 13, row: 0, w: 10, h: 16 });
+    const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
+    await workbench.drag(
+      await workbench.centerOf(workbench.tabButton(counterTabId)),
+      await workbench.cellCenter({ col: 11, row: 8 }),
+    );
+    await expect(workbench.toast('No room here; the tab stayed')).toBeVisible();
   });
 });
 

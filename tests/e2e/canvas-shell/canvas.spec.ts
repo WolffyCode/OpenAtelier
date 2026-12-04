@@ -169,47 +169,35 @@ test.describe('画布：网格和滚动', () => {
   });
 });
 
-test.describe('画布：只剩一张没固定的卡', () => {
-  test('空画布上新建的第一张卡铺满当前这一屏', async ({ page }) => {
+test.describe('画布：新卡的大小', () => {
+  test('空画布上右键新建的第一张卡按卡片类型的默认大小 8 × 8 摆在点的那一格，不铺满这一屏', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '便签');
-    expect(await workbench.rectOf(cardId)).toEqual({ col: 0, row: 0, w: 32, h: 16 });
-    const area = await workbench.areaBox();
-    await workbench.expectBox(workbench.card(cardId), {
-      x: area.x + 8,
-      y: area.y + 8,
-      width: area.width - 16,
-      height: area.height - 16,
-    });
-    // 只有一张卡时没有缩放手柄
-    await expect(workbench.card(cardId).locator('[data-edge]')).toHaveCount(0);
+    expect(await workbench.rectOf(cardId)).toEqual({ col: 3, row: 3, w: 8, h: 8 });
+    await workbench.expectCardAt(cardId, { col: 3, row: 3, w: 8, h: 8 });
   });
 
-  test('滚到别处后关掉一张卡、只剩一张没固定的卡时，它铺满当前这一屏', async ({ page }) => {
+  test('画布上只有一张卡时照样有缩放把手，能拖动、能缩放', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const closing = await workbench.placeCard(DEMO.counter, { col: 30, row: 0, w: 8, h: 6 });
-    const staying = await workbench.placeCard(DEMO.counter, { col: 40, row: 2, w: 6, h: 6 });
+    const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
+    await expect(workbench.card(cardId).locator('[data-edge]')).toHaveCount(8);
+    await workbench.dragCardBy(cardId, { cols: 4, rows: 2 });
+    await expect.poll(() => workbench.rectOf(cardId)).toEqual({ col: 7, row: 5, w: 8, h: 8 });
+    // 等卡落稳再去抓缩放把手，不然抓到的是它还在半路上时的位置
+    await workbench.expectCardAt(cardId, { col: 7, row: 5, w: 8, h: 8 });
     const { colPx } = await workbench.cellSize();
-    await workbench.scrollTo(30 * colPx);
-    await expect.poll(async () => (await workbench.canvas()).scrollCol).toBe(30);
-    await workbench.cardButton(closing.cardId, '关闭这张卡').click();
-    await expect(workbench.card(closing.cardId)).toHaveCount(0);
-    await expect
-      .poll(() => workbench.rectOf(staying.cardId))
-      .toEqual({ col: 30, row: 0, w: 32, h: 16 });
-    const area = await workbench.areaBox();
-    await workbench.expectBox(workbench.card(staying.cardId), {
-      x: area.x + 8,
-      y: area.y + 8,
-      width: area.width - 16,
-      height: area.height - 16,
-    });
+    const east = await workbench.centerOf(workbench.resizeHandle(cardId, 'e'));
+    await workbench.drag(east, { x: east.x + 2 * colPx, y: east.y });
+    await expect.poll(() => workbench.rectOf(cardId)).toEqual({ col: 7, row: 5, w: 10, h: 8 });
+    await workbench.expectCardAt(cardId, { col: 7, row: 5, w: 10, h: 8 });
   });
 
-  // 滚动位置要停下 250 毫秒才记进画布模型，所以改布局的命令都带上视口此刻看到的那一列
-  test('刚滚完就关掉一张卡，剩下那张卡也铺满当前看到的这一屏', async ({ page }) => {
+  // 以前只剩一张卡时它会铺满这一屏；这条规则取消了，关卡片不该再动剩下的卡
+  test('滚到别处后关掉一张卡、只剩一张时，剩下那张的位置和大小都不变', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const closing = await workbench.placeCard(DEMO.counter, { col: 30, row: 0, w: 8, h: 6 });
@@ -218,33 +206,68 @@ test.describe('画布：只剩一张没固定的卡', () => {
     await workbench.scrollTo(30 * colPx);
     await workbench.cardButton(closing.cardId, '关闭这张卡').click();
     await expect(workbench.card(closing.cardId)).toHaveCount(0);
-    await expect
-      .poll(() => workbench.rectOf(staying.cardId))
-      .toEqual({ col: 30, row: 0, w: 32, h: 16 });
+    expect(await workbench.rectOf(staying.cardId)).toEqual({ col: 40, row: 2, w: 6, h: 6 });
+    await workbench.expectCardAt(staying.cardId, { col: 40, row: 2, w: 6, h: 6 });
   });
+});
 
-  test('有固定区时，只剩一张没固定的卡按一屏减去固定区铺满', async ({ page }) => {
+test.describe('画布：网格点', () => {
+  test('平时看不见；拖动卡片、缩放卡片时浮现，松手后淡出', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const pinned = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 6, h: 6 });
-    const closing = await workbench.placeCard(DEMO.counter, { col: 8, row: 0, w: 6, h: 6 });
-    const staying = await workbench.placeCard(DEMO.counter, { col: 16, row: 2, w: 6, h: 6 });
+    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
+    const dots = workbench.gridDots;
+    await expect(dots).toHaveAttribute('data-visible', 'false');
+    await expect(dots).toHaveCSS('opacity', '0');
+    // 浮现和淡出都是 opacity 的过渡，不是一下子出现、消失
+    await expect(dots).toHaveCSS('transition-property', 'opacity');
+    const { colPx } = await workbench.cellSize();
+
+    const grab = await workbench.grabPoint(card.cardId);
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + 2 * colPx, grab.y, { steps: 4 });
+    await expect(dots).toHaveAttribute('data-visible', 'true');
+    await expect(dots).toHaveCSS('opacity', '1');
+    await page.mouse.up();
+    await expect(dots).toHaveAttribute('data-visible', 'false');
+    await expect(dots).toHaveCSS('opacity', '0');
+
+    const east = await workbench.centerOf(workbench.resizeHandle(card.cardId, 'e'));
+    await page.mouse.move(east.x, east.y);
+    await page.mouse.down();
+    await page.mouse.move(east.x + colPx, east.y, { steps: 4 });
+    await expect(dots).toHaveAttribute('data-visible', 'true');
+    await expect(dots).toHaveCSS('opacity', '1');
+    await page.mouse.up();
+    await expect(dots).toHaveAttribute('data-visible', 'false');
+    await expect(dots).toHaveCSS('opacity', '0');
+  });
+
+  test('网格点每半列、半行一个，比格子密一倍；固定区取消了，有固定的卡时也铺满整个画布区', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const pinned = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click();
-    await expect.poll(async () => (await workbench.canvas()).scrollCol).toBe(6);
-    await workbench.cardButton(closing.cardId, '关闭这张卡').click();
-    await expect(workbench.card(closing.cardId)).toHaveCount(0);
-    await expect
-      .poll(() => workbench.rectOf(staying.cardId))
-      .toEqual({ col: 6, row: 0, w: 26, h: 16 });
-    expect(await workbench.rectOf(pinned.cardId)).toEqual({ col: 0, row: 0, w: 6, h: 6 });
+    await expect(workbench.card(pinned.cardId)).toHaveAttribute('data-status', 'pinned');
+    const { colPx, rowPx } = await workbench.cellSize();
+    const backgroundSize = await workbench.gridDots.evaluate(
+      (element) => getComputedStyle(element).backgroundSize,
+    );
+    const [spacingX = 0, spacingY = 0] = backgroundSize
+      .split(' ')
+      .map((part) => Number.parseFloat(part));
+    expect(spacingX).toBeCloseTo(colPx / 2, 1);
+    expect(spacingY).toBeCloseTo(rowPx / 2, 1);
+    await expect(workbench.gridDots).toHaveCSS('background-image', /radial-gradient/);
     const area = await workbench.areaBox();
-    const colPx = (area.width - 8) / 32;
-    await workbench.expectBox(workbench.card(staying.cardId), {
-      x: area.x + 4 + 6 * colPx + 4,
-      y: area.y + 8,
-      width: 26 * colPx - 8,
-      height: area.height - 16,
-    });
-    await workbench.expectNoOverlap();
+    const dots = await workbench.boxOf(workbench.gridDots);
+    expect(dots.x).toBeCloseTo(area.x, 0);
+    expect(dots.y).toBeCloseTo(area.y, 0);
+    expect(dots.height).toBeCloseTo(area.height, 0);
+    expect(dots.x + dots.width).toBeGreaterThanOrEqual(area.x + area.width);
   });
 });

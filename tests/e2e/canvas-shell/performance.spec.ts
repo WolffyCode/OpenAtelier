@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, WorkbenchPage, type GridRect } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -7,6 +7,8 @@ const CARD_COUNT = 20;
 const TABS_PER_CARD = 3;
 const SLOTS_PER_ROW = 6;
 const SLOT = { w: 5, h: 4 };
+// 拖第三行的第一张卡：这一行六张卡挨着排满，往右拖它会把后面的卡一张推一张地挤开
+const CHAIN_CARD_INDEX = SLOTS_PER_ROW * 2;
 const FRAME_COUNT = 300;
 // 60 Hz 下一帧 16.67 毫秒；需求写的是 p95 不超过 16.7 毫秒、最长一帧不超过 50 毫秒
 const P95_LIMIT_MS = 16.7;
@@ -16,10 +18,19 @@ const PERCENTILE = 0.95;
 // 同一帧的间隔会在相邻两个取整值之间跳，所以留两个取整单位的余量；真掉一帧是 33 毫秒以上，照样抓得到
 const TIMESTAMP_QUANTUM_MS = { chromium: 0.1, webkit: 1 } as const;
 const JITTER_QUANTA = 2;
-// 几套端到端测试并行跑时，机器负载会把空闲时的帧间隔也拉高。空闲基线本身就超过指标时，
+// 机器忙时，负载会把空闲时的帧间隔也拉高。空闲基线本身就超过指标时，
 // 比的是「拖动有没有比空着更卡」，这样量到的是我们自己的代码，不是这台机器此刻有多忙
 const LOAD_TOLERANCE_MS = 1;
 const TIMESTAMP_PRECISION = 10;
+
+/** 第 `index` 张卡在这一屏里的格子：每行六张，挨着排满。 */
+function slotOf(index: number): GridRect {
+  return {
+    col: (index % SLOTS_PER_ROW) * SLOT.w,
+    row: Math.floor(index / SLOTS_PER_ROW) * SLOT.h,
+    ...SLOT,
+  };
+}
 
 async function setUpTwentyCards(workbench: WorkbenchPage): Promise<string[]> {
   const cardIds: string[] = [];
@@ -33,15 +44,10 @@ async function setUpTwentyCards(workbench: WorkbenchPage): Promise<string[]> {
       });
     }
   }
-  // 第一张卡新建时铺满了这一屏，其余的接在右边；把它们按格子摆进当前这一屏
+  // 新建的卡按默认大小 8 × 8 散在各处；按顺序缩到 5 × 4 摆进这一屏的格子里，挤满整屏。
+  // 缩放命令压住谁就挤开谁，但被挤开的卡轮到自己时会再摆回自己的格子，格子之间互不重叠
   for (const [index, cardId] of cardIds.entries()) {
-    const rect = {
-      col: (index % SLOTS_PER_ROW) * SLOT.w,
-      row: Math.floor(index / SLOTS_PER_ROW) * SLOT.h,
-      ...SLOT,
-    };
-    const command = index === 0 ? 'resizeCard' : 'moveCard';
-    await workbench.dispatchCanvas(command, { cardId, rect });
+    await workbench.dispatchCanvas('resizeCard', { cardId, rect: slotOf(index) });
   }
   return cardIds;
 }
@@ -106,18 +112,20 @@ test.describe('性能：一张画布 20 张卡、每张 3 个页签', () => {
     );
     const cardIds = await setUpTwentyCards(workbench);
     await expect(page.locator('[data-card-id]')).toHaveCount(CARD_COUNT);
-    const lastCardId = cardIds.at(-1) ?? '';
-    const header = await workbench.header(lastCardId).boundingBox();
-    if (header === null) {
-      throw new Error('最后一张卡的标题栏看不见');
-    }
-    const start = { x: header.x + header.width - 60, y: header.y + header.height / 2 };
+    const draggedCardId = cardIds[CHAIN_CARD_INDEX] ?? '';
+    // 卡缩进格子时带着过渡，等要拖的那张停稳了再量从哪按下
+    await workbench.expectCardAt(draggedCardId, slotOf(CHAIN_CARD_INDEX));
+    // 从页签条右边的空白按下：三个页签挤在窄卡的标题栏里，随便挑一点可能按在页签或按钮上，拖的就不是卡了
+    const start = await workbench.grabPoint(draggedCardId);
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
+    // 往右拖出去再拖回来：这一行后面的卡连锁让开又回来，上下晃动时还会压到下一行，每一步都要重算挤占。
+    // 它在第 0 列，只往右摆，指针才不会被甩出页面
     const dragIntervals = await measureFrames(page, async (frame) => {
-      const swing = Math.sin((frame / FRAME_COUNT) * Math.PI * 4) * 200;
+      const swing = Math.abs(Math.sin((frame / FRAME_COUNT) * Math.PI * 4)) * 200;
       await page.mouse.move(start.x + swing, start.y + (frame % 40));
     });
+    await expect(workbench.card(draggedCardId)).toHaveAttribute('data-lifted', 'true');
     await page.keyboard.press('Escape');
     await page.mouse.up();
     const handle = await workbench

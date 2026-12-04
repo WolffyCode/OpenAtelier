@@ -3,6 +3,9 @@ import { DEMO, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
+// 卡片之间、卡片和画布区边上都隔 8 像素；图标栏也是一张卡，跟窗口边、跟第一列卡片之间同样隔这么多
+const CARD_GAP_PX = 8;
+
 test.describe('图标栏和多张画布', () => {
   test('首次打开：只有一张空的「画布 1」，它是当前画布；设置图标点了没有任何反应', async ({
     page,
@@ -41,5 +44,65 @@ test.describe('图标栏和多张画布', () => {
       .locator('[data-canvas-viewport]')
       .evaluate((element) => element.scrollLeft);
     expect(viewportScroll).toBeGreaterThan(0);
+  });
+});
+
+test.describe('图标栏是一张卡的样子', () => {
+  test('四周留着跟卡片一样的间距，不贴窗口边；圆角、边框、底色都跟卡片一样', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const card = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    const rail = page.getByRole('navigation', { name: '画布列表' });
+    const railBox = await workbench.boxOf(rail);
+    const cardBox = await workbench.boxOf(workbench.card(card.cardId));
+    const windowHeight = await page.evaluate(() => window.innerHeight);
+    expect(railBox.x).toBe(CARD_GAP_PX);
+    expect(railBox.y).toBe(CARD_GAP_PX);
+    expect(windowHeight - (railBox.y + railBox.height)).toBe(CARD_GAP_PX);
+    expect(cardBox.x - (railBox.x + railBox.width)).toBeCloseTo(CARD_GAP_PX, 0);
+    // 卡片的外观画在它的内层上
+    const cardInner = workbench.card(card.cardId).locator(':scope > div').first();
+    for (const property of ['border-radius', 'background-color', 'border-top-width']) {
+      const cardValue = await cardInner.evaluate(
+        (element, name) => getComputedStyle(element).getPropertyValue(name),
+        property,
+      );
+      await expect(rail).toHaveCSS(property, cardValue);
+    }
+  });
+
+  test('它不是一张真的卡：没有标题栏和那些按钮、没有缩放把手，按住拖动也不会动', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rail = page.getByRole('navigation', { name: '画布列表' });
+    await expect(rail.locator('[data-card-header]')).toHaveCount(0);
+    await expect(rail.locator('[data-edge]')).toHaveCount(0);
+    for (const name of ['加一个页签', '固定', '悬浮', '放大', '关闭这张卡']) {
+      await expect(rail.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    const before = await workbench.boxOf(rail);
+    const list = await workbench.canvasList();
+    // 按住图标栏中间的空白处往右下拖
+    const blank = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
+    await workbench.drag(blank, { x: blank.x + 200, y: blank.y + 60 });
+    await workbench.expectBox(rail, before);
+    expect(await workbench.canvasList()).toEqual(list);
+  });
+
+  test('点「+」新建画布照常：填好名字回车，图标栏多一张画布并切过去', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await page.getByRole('button', { name: '新建画布', exact: true }).click();
+    const editor = page.getByRole('dialog', { name: '新建画布' });
+    await editor.getByLabel('名字').fill('第二张');
+    await editor.getByLabel('名字').press('Enter');
+    await expect(editor).toHaveCount(0);
+    await expect
+      .poll(async () => (await workbench.canvasList()).canvases.map((canvas) => canvas.name))
+      .toEqual(['画布 1', '第二张']);
+    const list = await workbench.canvasList();
+    expect(list.activeCanvasId).toBe(list.canvases[1]?.id);
   });
 });

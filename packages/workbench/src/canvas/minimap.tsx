@@ -1,4 +1,3 @@
-import type { CardState } from '@openatelier/client-core';
 import { GRID_ROWS } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import {
@@ -11,6 +10,7 @@ import {
 } from 'react';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
 import { messages } from '../messages.ts';
+import type { GridCard } from './card-layers.ts';
 import styles from './canvas.module.css';
 
 const IDLE_MS = 900;
@@ -81,7 +81,7 @@ function scrollToPointer(viewport: HTMLElement | null, track: HTMLElement, clien
 }
 
 function MinimapTrack(props: {
-  readonly cards: readonly CardState[];
+  readonly cards: readonly GridCard[];
   readonly columns: number;
   readonly scroll: ScrollMetrics;
   readonly viewportRef: RefObject<HTMLDivElement | null>;
@@ -133,7 +133,7 @@ function MinimapTrack(props: {
 
 /** 滑动画布时浮出来的缩略滚动条：画着各张卡的位置和当前看到的范围，点、拖都能滚动。 */
 export function Minimap(props: {
-  readonly cards: readonly CardState[];
+  readonly cards: readonly GridCard[];
   readonly columns: number;
   readonly viewportRef: RefObject<HTMLDivElement | null>;
   readonly centerX: number;

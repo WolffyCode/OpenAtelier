@@ -2,9 +2,13 @@ import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { defaultCanvasName } from './messages.ts';
-import { renderWorkbench, TEST_GRID } from './testing.tsx';
+import { placeCard, renderWorkbench, TEST_GRID } from './testing.tsx';
 
 const WINDOW_CONTROLS = 'windowControls';
+// 图标栏自己 44 像素宽，左边留 8 像素的空白：那一列一共 52 像素
+const RAIL_WIDTH = 44;
+const RAIL_COLUMN = 52;
+const CARD_GAP = 8;
 const OPENIDEA_FRAME_RGB = 'rgb(38, 40, 44)';
 const OPENIDEA_PROJECT_TINT = 'rgba(53, 116, 240, 0.22)';
 const MANY_CANVASES = 30;
@@ -21,8 +25,42 @@ describe('整个工作台', () => {
     expect(runtime.canvasList.getState().canvases).toHaveLength(1);
     const railBox = page.getByRole('navigation').element().getBoundingClientRect();
     const areaBox = area.element().getBoundingClientRect();
-    expect(railBox.width).toBe(44);
-    expect(areaBox.left).toBe(44);
+    expect(railBox.width).toBe(RAIL_WIDTH);
+    expect(areaBox.left).toBe(RAIL_COLUMN);
+  });
+
+  test('图标栏是一张卡的样子：四周留着跟卡片一样的间距，有圆角、边框和一样的底色', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
+    const rail = page.getByRole('navigation').element();
+    const railBox = rail.getBoundingClientRect();
+    const cardBox = page.getByRole('group').element().getBoundingClientRect();
+    expect(railBox.left).toBe(CARD_GAP);
+    expect(railBox.top).toBe(CARD_GAP);
+    expect(cardBox.left - railBox.right).toBe(CARD_GAP);
+    expect(window.innerHeight - railBox.bottom).toBe(CARD_GAP);
+    const railStyle = getComputedStyle(rail);
+    const cardInner = page.getByRole('group').element().firstElementChild;
+    if (!(cardInner instanceof HTMLElement)) {
+      throw new Error('卡片没有内层');
+    }
+    const cardStyle = getComputedStyle(cardInner);
+    expect(railStyle.borderRadius).toBe(cardStyle.borderRadius);
+    expect(railStyle.backgroundColor).toBe(cardStyle.backgroundColor);
+    expect(railStyle.borderTopWidth).toBe(cardStyle.borderTopWidth);
+  });
+
+  test('图标栏没有卡片标题栏上那些按钮，也不能拖动、缩放、关闭', async () => {
+    await renderWorkbench();
+    const rail = page.getByRole('navigation').element();
+    expect(rail.querySelectorAll('[data-card-header]')).toHaveLength(0);
+    expect(rail.querySelectorAll('[data-edge]')).toHaveLength(0);
+    expect(rail.closest('[data-card-id]')).toBeNull();
+    for (const label of ['固定', '悬浮', '放大', '关闭这张卡', '加一个页签']) {
+      expect(page.getByRole('navigation').getByRole('button', { name: label }).elements()).toEqual(
+        [],
+      );
+    }
   });
 
   test('窗口外框是 openidea 的底色 #26282c，左上角叠一片 600×300 的蓝色径向渐变', async () => {
@@ -83,7 +121,7 @@ describe('整个工作台', () => {
     const titlebar = macWindow?.firstElementChild;
     expect(titlebar?.getBoundingClientRect().height).toBe(28);
     const railBox = page.getByRole('navigation').element().getBoundingClientRect();
-    expect(railBox.top).toBe(28);
+    expect(railBox.top).toBe(28 + CARD_GAP);
   });
 
   test('英文环境下外壳文案用英文', async () => {

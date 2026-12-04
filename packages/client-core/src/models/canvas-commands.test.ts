@@ -1,40 +1,56 @@
-import { GRID_ROWS, type CardId, type TabId } from '@openatelier/sdk';
+import { type CardId, type TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import { PIN_MAX_COLS, VISIBLE_COLS, type GridRect } from '../layout/grid.ts';
+import type { GridRect } from '../layout/grid.ts';
 import {
   activateTab,
   addTab,
   closeCard,
   closeTab,
   createCard,
-  fillLoneScrollCard,
+  floatCard,
   maximizeCard,
   mergeCards,
   moveCard,
   moveTab,
   resizeCard,
-  setCardPinned,
+  setCardStatus,
 } from './canvas-commands.ts';
 import {
+  isOnGrid,
   requireCard,
   requireTab,
-  zoneColumnCount,
   type CanvasState,
   type CardState,
+  type CardStatus,
+  type FloatBox,
 } from './canvas-state.ts';
 
 const NOTE = { component: 'openatelier.test/note', params: {} };
 
-interface CardSpec {
+/** 换状态时界面量到的比例；用例不关心它换算出什么位置时就用这个。 */
+const MEASURED_BOX: FloatBox = { left: 0, top: 0, width: 0.25, height: 0.25 };
+
+interface CardTabs {
   readonly name: string;
-  readonly rect: GridRect;
   /** 页签的名字，默认只有一个和卡同名的页签。 */
   readonly tabs?: readonly string[];
   /** 当前页签的名字，默认第一个。 */
   readonly active?: string;
-  readonly isPinned?: boolean;
 }
+
+/** 占网格的卡：普通卡按画布坐标，固定卡按屏幕坐标。默认普通。 */
+interface GridCardSpec extends CardTabs {
+  readonly status?: 'normal' | 'pinned';
+  readonly rect: GridRect;
+}
+
+/** 悬浮的卡：画布区里的比例。 */
+interface FloatCardSpec extends CardTabs {
+  readonly box: FloatBox;
+}
+
+type CardSpec = GridCardSpec | FloatCardSpec;
 
 function cardId(name: string): CardId {
   return cardIdSchema.parse(`card_${name}`);
@@ -46,13 +62,15 @@ function tabId(name: string): TabId {
 
 function card(spec: CardSpec): CardState {
   const tabNames = spec.tabs ?? [spec.name];
-  return {
+  const body = {
     id: cardId(spec.name),
-    rect: spec.rect,
-    isPinned: spec.isPinned ?? false,
     tabs: tabNames.map((name) => ({ id: tabId(name), ...NOTE })),
     activeTabId: tabId(spec.active ?? tabNames[0] ?? spec.name),
   };
+  if ('box' in spec) {
+    return { ...body, status: 'floating', box: spec.box };
+  }
+  return { ...body, status: spec.status ?? 'normal', rect: spec.rect };
 }
 
 function canvas(
@@ -64,7 +82,30 @@ function canvas(
 }
 
 function rectOf(state: CanvasState, name: string): GridRect {
-  return requireCard(state, cardId(name)).rect;
+  const target = requireCard(state, cardId(name));
+  if (!isOnGrid(target)) {
+    throw new Error(`卡片 ${target.id} 是悬浮的，没有网格位置`);
+  }
+  return target.rect;
+}
+
+function boxOf(state: CanvasState, name: string): FloatBox {
+  const target = requireCard(state, cardId(name));
+  if (isOnGrid(target)) {
+    throw new Error(`卡片 ${target.id} 不是悬浮的，没有比例位置`);
+  }
+  return target.box;
+}
+
+/** 占网格的卡各自的左边在第几列，用来一眼看出挤占把谁推到哪。 */
+function colsOf(state: CanvasState): Record<string, number> {
+  const cols: Record<string, number> = {};
+  for (const each of state.cards) {
+    if (isOnGrid(each)) {
+      cols[each.id.replace('card_', '')] = each.rect.col;
+    }
+  }
+  return cols;
 }
 
 function tabNamesOf(state: CanvasState, name: string): string[] {
@@ -79,54 +120,26 @@ function cardNamesOf(state: CanvasState): string[] {
   return state.cards.map((each) => each.id.replace('card_', ''));
 }
 
-/** 卡片左边在屏幕上是第几列：固定的卡按固定区算，其余按滚动画布的左边加上固定区的宽度算。 */
-function screenColOf(state: CanvasState, name: string): number {
-  const target = requireCard(state, cardId(name));
-  if (target.isPinned) {
-    return target.rect.col;
-  }
-  return zoneColumnCount(state.cards) + target.rect.col - state.scrollCol;
+interface StatusChange {
+  readonly name: string;
+  readonly status: CardStatus;
+  /** 视口此刻看到的第一列，默认 0。 */
+  readonly viewCol?: number;
+  /** 界面量到的比例，默认 {@link MEASURED_BOX}。 */
+  readonly box?: FloatBox;
 }
 
-describe('fillLoneScrollCard', () => {
-  test('只剩一张没固定的卡时，它铺满当前这一屏', () => {
-    const state = canvas([card({ name: 'a', rect: { col: 3, row: 2, w: 6, h: 4 } })], {
-      scrollCol: 10,
-    });
-    expect(rectOf(fillLoneScrollCard(state), 'a')).toEqual({
-      col: 10,
-      row: 0,
-      w: VISIBLE_COLS,
-      h: GRID_ROWS,
-    });
+function changeStatus(state: CanvasState, change: StatusChange): CanvasState {
+  return setCardStatus(state, {
+    cardId: cardId(change.name),
+    status: change.status,
+    box: change.box ?? MEASURED_BOX,
+    viewCol: change.viewCol ?? 0,
   });
-
-  test('有固定区时，铺满的宽度是一屏减去固定区，固定的卡不动', () => {
-    const state = canvas([
-      card({ name: 'pinned', rect: { col: 0, row: 0, w: 8, h: 16 }, isPinned: true }),
-      card({ name: 'a', rect: { col: 3, row: 2, w: 6, h: 4 } }),
-    ]);
-    const next = fillLoneScrollCard(state);
-    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: VISIBLE_COLS - 8, h: GRID_ROWS });
-    expect(rectOf(next, 'pinned')).toEqual({ col: 0, row: 0, w: 8, h: 16 });
-  });
-
-  test('没固定的卡有两张或一张都没有时，原样返回', () => {
-    const twoCards = canvas([
-      card({ name: 'a', rect: { col: 0, row: 0, w: 6, h: 4 } }),
-      card({ name: 'b', rect: { col: 10, row: 0, w: 6, h: 4 } }),
-    ]);
-    const onlyPinned = canvas([
-      card({ name: 'p', rect: { col: 0, row: 0, w: 6, h: 4 }, isPinned: true }),
-    ]);
-    expect(fillLoneScrollCard(twoCards)).toBe(twoCards);
-    expect(fillLoneScrollCard(onlyPinned)).toBe(onlyPinned);
-    expect(fillLoneScrollCard(canvas([]))).toEqual(canvas([]));
-  });
-});
+}
 
 describe('createCard', () => {
-  test('空画布上新建时，卡铺满当前这一屏，里面只有新页签且是当前页签，滚动位置记成 viewCol', () => {
+  test('空画布上新建时，按想要的大小放在这一屏左上角，滚动位置记成 viewCol', () => {
     const { state, output } = createCard(canvas([]), {
       tab: NOTE,
       size: { w: 8, h: 6 },
@@ -138,15 +151,15 @@ describe('createCard', () => {
     expect(state.cards).toEqual([
       {
         id: output.cardId,
-        rect: { col: 5, row: 0, w: VISIBLE_COLS, h: GRID_ROWS },
-        isPinned: false,
+        status: 'normal',
+        rect: { col: 5, row: 0, w: 8, h: 6 },
         tabs: [{ id: output.tabId, ...NOTE }],
         activeTabId: output.tabId,
       },
     ]);
   });
 
-  test('已有卡、给了右键那一格时，盖住那一格按想要的大小放，不铺满，别的卡不动', () => {
+  test('给了右键那一格时盖住那一格，放大和别的卡都不动', () => {
     const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 16 } })], {
       maximized: 'a',
     });
@@ -156,19 +169,20 @@ describe('createCard', () => {
       at: { col: 10, row: 2 },
       viewCol: 0,
     });
-    expect(requireCard(state, output.cardId).rect).toEqual({ col: 10, row: 2, w: 8, h: 6 });
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      status: 'normal',
+      rect: { col: 10, row: 2, w: 8, h: 6 },
+    });
     expect(state.cards[0]).toBe(before.cards[0]);
     expect(state.maximizedCardId).toBe(cardId('a'));
   });
 
   test('没给右键那一格时，在当前这一屏里找最大的空位', () => {
     const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 16 } })]);
-    const { state, output } = createCard(before, {
-      tab: NOTE,
-      size: { w: 8, h: 6 },
-      viewCol: 0,
+    const { state, output } = createCard(before, { tab: NOTE, size: { w: 8, h: 6 }, viewCol: 0 });
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      rect: { col: 8, row: 0, w: 8, h: 6 },
     });
-    expect(requireCard(state, output.cardId).rect).toEqual({ col: 8, row: 0, w: 8, h: 6 });
   });
 
   test('当前这一屏没有空位时，接在最右边那张卡后面', () => {
@@ -176,41 +190,54 @@ describe('createCard', () => {
       card({ name: 'a', rect: { col: 0, row: 0, w: 32, h: 16 } }),
       card({ name: 'b', rect: { col: 40, row: 0, w: 6, h: 6 } }),
     ]);
+    const { state, output } = createCard(before, { tab: NOTE, size: { w: 8, h: 6 }, viewCol: 0 });
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      rect: { col: 46, row: 0, w: 8, h: 6 },
+    });
+  });
+
+  test('右键点在挤满的地方时，新卡就下在点的那一格，压住的卡向右让开', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 16 } }),
+      card({ name: 'b', rect: { col: 8, row: 0, w: 8, h: 16 } }),
+    ]);
     const { state, output } = createCard(before, {
       tab: NOTE,
       size: { w: 8, h: 6 },
+      at: { col: 4, row: 4 },
       viewCol: 0,
     });
-    expect(requireCard(state, output.cardId).rect).toEqual({ col: 46, row: 0, w: 8, h: 6 });
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      rect: { col: 4, row: 4, w: 8, h: 6 },
+    });
+    // a 压在 4～8 上，让到新卡右边 12；b 原来在 8 被 a 压住，接着让到 20
+    expect(colsOf(state)).toMatchObject({ a: 12, b: 20 });
   });
 
-  test('有固定区时，这一屏按一屏减去固定区算，固定的卡不挡滚动画布', () => {
-    const pinned = card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 16 }, isPinned: true });
-    const scroll = card({ name: 'a', rect: { col: 30, row: 0, w: 4, h: 3 } });
-    const nearRightEdge = createCard(canvas([pinned, scroll]), {
+  test('右键点在底边附近时，新卡往上挪，不越出画布下边', () => {
+    const { state, output } = createCard(canvas([]), {
       tab: NOTE,
       size: { w: 8, h: 6 },
-      at: { col: 22, row: 0 },
+      at: { col: 2, row: 15 },
       viewCol: 0,
     });
-    expect(requireCard(nearRightEdge.state, nearRightEdge.output.cardId).rect).toEqual({
-      col: 16,
-      row: 0,
-      w: 8,
-      h: 6,
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      rect: { col: 2, row: 10, w: 8, h: 6 },
     });
-    const underPinned = createCard(canvas([pinned, scroll]), {
+  });
+
+  test('固定的卡不占网格位置：新卡可以放在它的坐标上', () => {
+    const pinned = card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 16 } });
+    const { state, output } = createCard(canvas([pinned]), {
       tab: NOTE,
       size: { w: 8, h: 6 },
       at: { col: 0, row: 0 },
       viewCol: 0,
     });
-    expect(requireCard(underPinned.state, underPinned.output.cardId).rect).toEqual({
-      col: 0,
-      row: 0,
-      w: 8,
-      h: 6,
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      rect: { col: 0, row: 0, w: 8, h: 6 },
     });
+    expect(rectOf(state, 'p')).toEqual({ col: 0, row: 0, w: 8, h: 16 });
   });
 
   test('每次新建的卡和页签 id 都不一样', () => {
@@ -233,18 +260,40 @@ describe('moveCard', () => {
     expect(next.cards[1]).toBe(right);
   });
 
-  test('画布上只有这一张卡时，挪完保持原来的大小，不铺满', () => {
+  test('画布上只有一张卡时照样能挪，大小不变', () => {
     const next = moveCard(canvas([left]), cardId('a'), { col: 4, row: 4, w: 8, h: 6 });
     expect(rectOf(next, 'a')).toEqual({ col: 4, row: 4, w: 8, h: 6 });
   });
 
-  test('落点跟别的卡重叠、越出画布上下边或左边、小于最小尺寸时报错，状态不动', () => {
+  test('压住别人时，被压住的卡向右让到刚好不重叠', () => {
+    const next = moveCard(canvas([left, right]), cardId('a'), { col: 8, row: 0, w: 8, h: 6 });
+    expect(colsOf(next)).toEqual({ a: 8, b: 16 });
+    expect(rectOf(next, 'b')).toEqual({ col: 16, row: 0, w: 8, h: 6 });
+  });
+
+  test('被让开的卡又压住更右边的卡时，连锁让下去', () => {
+    const before = canvas([
+      left,
+      right,
+      card({ name: 'c', rect: { col: 20, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveCard(before, cardId('a'), { col: 8, row: 0, w: 8, h: 6 });
+    expect(colsOf(next)).toEqual({ a: 8, b: 16, c: 24 });
+  });
+
+  test('只碰到边不算压住，谁都不让', () => {
+    const next = moveCard(canvas([left, right]), cardId('a'), { col: 2, row: 0, w: 8, h: 6 });
+    expect(rectOf(next, 'a')).toEqual({ col: 2, row: 0, w: 8, h: 6 });
+    expect(next.cards[1]).toBe(right);
+  });
+
+  test('越出画布上下边或左边、小于最小尺寸时报错，状态不动', () => {
     const before = canvas([left, right]);
     const badRects = [
-      { col: 6, row: 0, w: 8, h: 6 },
       { col: 0, row: 12, w: 8, h: 6 },
       { col: -1, row: 8, w: 8, h: 6 },
       { col: 0, row: 8, w: 3, h: 6 },
+      { col: 0, row: 8, w: 8, h: 2 },
     ];
     for (const badRect of badRects) {
       expect(() => moveCard(before, cardId('a'), badRect)).toThrow('这里放不下');
@@ -252,21 +301,19 @@ describe('moveCard', () => {
     expect(rectOf(before, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
   });
 
-  test('紧贴着别的卡（只碰到边）可以放', () => {
-    const next = moveCard(canvas([left, right]), cardId('a'), { col: 2, row: 0, w: 8, h: 6 });
-    expect(rectOf(next, 'a')).toEqual({ col: 2, row: 0, w: 8, h: 6 });
+  test('固定的卡也能挪动，挪的是它在屏幕上的位置', () => {
+    const pinned = card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 6 } });
+    const next = moveCard(canvas([pinned]), cardId('p'), { col: 4, row: 2, w: 8, h: 6 });
+    expect(requireCard(next, cardId('p'))).toMatchObject({
+      status: 'pinned',
+      rect: { col: 4, row: 2, w: 8, h: 6 },
+    });
   });
 
-  test('固定区和滚动画布分开算：滚动画布的卡可以放在跟固定的卡同样的坐标上', () => {
-    const pinned = card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true });
-    const next = moveCard(canvas([pinned, right]), cardId('b'), { col: 0, row: 0, w: 8, h: 6 });
-    expect(rectOf(next, 'b')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
-  });
-
-  test('固定的卡不能拖动', () => {
-    const pinned = card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true });
-    expect(() => moveCard(canvas([pinned]), cardId('p'), { col: 0, row: 8, w: 8, h: 6 })).toThrow(
-      '固定的卡不能拖动，先取消固定',
+  test('悬浮的卡不能按网格挪', () => {
+    const floater = card({ name: 'f', box: MEASURED_BOX });
+    expect(() => moveCard(canvas([floater]), cardId('f'), { col: 0, row: 0, w: 8, h: 6 })).toThrow(
+      '卡片 card_f 是悬浮的，位置按比例算，不走网格',
     );
   });
 
@@ -281,63 +328,45 @@ describe('resizeCard', () => {
   const left = card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } });
   const right = card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } });
 
-  test('缩放到紧贴邻居时可以，别的卡不动', () => {
+  test('缩放到紧贴邻居时谁都不让', () => {
     const next = resizeCard(canvas([left, right]), cardId('a'), { col: 0, row: 0, w: 10, h: 8 });
     expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 10, h: 8 });
     expect(next.cards[1]).toBe(right);
   });
 
-  test('伸进邻居、小于最小尺寸、越出画布底边时报错', () => {
+  test('伸进邻居时把邻居向右挤开', () => {
+    const next = resizeCard(canvas([left, right]), cardId('a'), { col: 0, row: 0, w: 11, h: 6 });
+    expect(colsOf(next)).toEqual({ a: 0, b: 11 });
+  });
+
+  test('伸进两张挨着的卡时，连锁挤开', () => {
+    const before = canvas([
+      left,
+      right,
+      card({ name: 'c', rect: { col: 18, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = resizeCard(before, cardId('a'), { col: 0, row: 0, w: 12, h: 6 });
+    expect(colsOf(next)).toEqual({ a: 0, b: 12, c: 20 });
+  });
+
+  test('往右没有上限', () => {
+    const next = resizeCard(canvas([left, right]), cardId('b'), { col: 10, row: 0, w: 100, h: 6 });
+    expect(rectOf(next, 'b')).toEqual({ col: 10, row: 0, w: 100, h: 6 });
+  });
+
+  test('画布上只有一张卡时照样能缩放，不被重新撑满', () => {
+    const next = resizeCard(canvas([left]), cardId('a'), { col: 0, row: 0, w: 10, h: 8 });
+    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 10, h: 8 });
+  });
+
+  test('小于最小尺寸、越出画布底边时报错', () => {
     const before = canvas([left, right]);
-    expect(() => resizeCard(before, cardId('a'), { col: 0, row: 0, w: 11, h: 6 })).toThrow(
-      '这里放不下',
-    );
     expect(() => resizeCard(before, cardId('a'), { col: 0, row: 0, w: 8, h: 2 })).toThrow(
       '这里放不下',
     );
     expect(() => resizeCard(before, cardId('a'), { col: 0, row: 0, w: 8, h: 17 })).toThrow(
       '这里放不下',
     );
-  });
-
-  test('滚动画布的卡往右没有上限', () => {
-    const next = resizeCard(canvas([left, right]), cardId('b'), { col: 10, row: 0, w: 100, h: 6 });
-    expect(rectOf(next, 'b')).toEqual({ col: 10, row: 0, w: 100, h: 6 });
-  });
-
-  test('固定的卡右边最远到固定区的最大列数，超出就报错', () => {
-    const pinned = card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true });
-    const before = canvas([pinned]);
-    expect(
-      rectOf(resizeCard(before, cardId('p'), { col: 0, row: 0, w: PIN_MAX_COLS, h: 6 }), 'p'),
-    ).toEqual({ col: 0, row: 0, w: PIN_MAX_COLS, h: 6 });
-    expect(() =>
-      resizeCard(before, cardId('p'), { col: 0, row: 0, w: PIN_MAX_COLS + 1, h: 6 }),
-    ).toThrow('这里放不下');
-    expect(() =>
-      resizeCard(before, cardId('p'), { col: PIN_MAX_COLS - 3, row: 0, w: 4, h: 6 }),
-    ).toThrow('这里放不下');
-  });
-
-  test('固定的卡只跟固定的卡比重叠，不管滚动画布的卡', () => {
-    const pinned = card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true });
-    const otherPinned = card({ name: 'q', rect: { col: 0, row: 6, w: 8, h: 6 }, isPinned: true });
-    const before = canvas([pinned, otherPinned, left]);
-    expect(rectOf(resizeCard(before, cardId('p'), { col: 0, row: 0, w: 12, h: 6 }), 'p')).toEqual({
-      col: 0,
-      row: 0,
-      w: 12,
-      h: 6,
-    });
-    expect(() => resizeCard(before, cardId('p'), { col: 0, row: 0, w: 8, h: 7 })).toThrow(
-      '这里放不下',
-    );
-  });
-
-  test('唯一那张卡缩小后保持缩小，不被重新撑满', () => {
-    const filled = card({ name: 'a', rect: { col: 0, row: 0, w: VISIBLE_COLS, h: GRID_ROWS } });
-    const next = resizeCard(canvas([filled]), cardId('a'), { col: 0, row: 0, w: 10, h: 8 });
-    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 10, h: 8 });
   });
 
   test('卡不存在时报错', () => {
@@ -347,8 +376,214 @@ describe('resizeCard', () => {
   });
 });
 
+describe('floatCard', () => {
+  const floater = card({ name: 'f', box: { left: 0.1, top: 0.1, width: 0.2, height: 0.2 } });
+  const neighbor = card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } });
+  const moved: FloatBox = { left: 0.5, top: 0.25, width: 0.3, height: 0.4 };
+
+  test('挪动悬浮的卡只换它的比例位置，谁都不挤', () => {
+    const before = canvas([floater, neighbor]);
+    const next = floatCard(before, cardId('f'), moved);
+    expect(boxOf(next, 'f')).toEqual(moved);
+    expect(requireCard(next, cardId('f')).tabs).toBe(floater.tabs);
+    expect(next.cards[1]).toBe(neighbor);
+  });
+
+  test('普通卡和固定卡都不能按比例挪', () => {
+    const pinned = card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 6 } });
+    const before = canvas([neighbor, pinned]);
+    expect(() => floatCard(before, cardId('a'), moved)).toThrow(
+      '卡片 card_a 不是悬浮的，位置按网格算',
+    );
+    expect(() => floatCard(before, cardId('p'), moved)).toThrow(
+      '卡片 card_p 不是悬浮的，位置按网格算',
+    );
+  });
+
+  test('卡不存在时报错', () => {
+    expect(() => floatCard(canvas([floater]), cardId('missing'), moved)).toThrow(
+      '画布上没有卡片 card_missing',
+    );
+  });
+});
+
+describe('setCardStatus 普通和固定', () => {
+  test('普通 → 固定：画布坐标减去看到的第一列，卡钉在屏幕上此刻的位置', () => {
+    const before = canvas(
+      [
+        card({ name: 'a', rect: { col: 14, row: 2, w: 8, h: 6 } }),
+        card({ name: 'b', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      ],
+      { scrollCol: 0 },
+    );
+    const next = changeStatus(before, { name: 'a', status: 'pinned', viewCol: 10 });
+    expect(requireCard(next, cardId('a'))).toMatchObject({
+      status: 'pinned',
+      rect: { col: 4, row: 2, w: 8, h: 6 },
+    });
+    expect(next.scrollCol).toBe(10);
+    expect(next.cards[1]).toBe(before.cards[1]);
+  });
+
+  test('普通 → 固定：卡的左边在视口左边以外时，钉在第 0 列', () => {
+    const before = canvas([card({ name: 'a', rect: { col: 2, row: 0, w: 8, h: 6 } })]);
+    const next = changeStatus(before, { name: 'a', status: 'pinned', viewCol: 10 });
+    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+  });
+
+  test('固定 → 普通：加回看到的第一列，回到画布上对应的位置', () => {
+    const before = canvas([
+      card({ name: 'p', status: 'pinned', rect: { col: 4, row: 2, w: 8, h: 6 } }),
+    ]);
+    const next = changeStatus(before, { name: 'p', status: 'normal', viewCol: 10 });
+    expect(requireCard(next, cardId('p'))).toMatchObject({
+      status: 'normal',
+      rect: { col: 14, row: 2, w: 8, h: 6 },
+    });
+  });
+
+  test('固定 → 普通后压住普通卡时，把它向右挤开', () => {
+    const before = canvas([
+      card({ name: 'p', status: 'pinned', rect: { col: 4, row: 0, w: 8, h: 6 } }),
+      card({ name: 'b', rect: { col: 14, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = changeStatus(before, { name: 'p', status: 'normal', viewCol: 10 });
+    expect(colsOf(next)).toEqual({ p: 14, b: 22 });
+  });
+
+  test('换状态时清掉放大，并把滚动位置记成 viewCol', () => {
+    const before = canvas([card({ name: 'a', rect: { col: 12, row: 0, w: 8, h: 6 } })], {
+      scrollCol: 0,
+      maximized: 'a',
+    });
+    const next = changeStatus(before, { name: 'a', status: 'pinned', viewCol: 12 });
+    expect(next.maximizedCardId).toBeNull();
+    expect(next.scrollCol).toBe(12);
+  });
+
+  test('换成同一个状态时原样返回', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      card({ name: 'f', box: MEASURED_BOX }),
+    ]);
+    expect(changeStatus(before, { name: 'a', status: 'normal' })).toBe(before);
+    expect(changeStatus(before, { name: 'p', status: 'pinned' })).toBe(before);
+    expect(changeStatus(before, { name: 'f', status: 'floating' })).toBe(before);
+  });
+
+  test('卡不存在时报错', () => {
+    expect(() => changeStatus(canvas([]), { name: 'missing', status: 'pinned' })).toThrow(
+      '画布上没有卡片 card_missing',
+    );
+  });
+});
+
+describe('setCardStatus 悬浮', () => {
+  const box: FloatBox = { left: 0.5, top: 0.25, width: 0.25, height: 0.5 };
+
+  test('换成悬浮：位置就是界面量到的比例，网格位置不再留着', () => {
+    const before = canvas([card({ name: 'a', rect: { col: 4, row: 0, w: 8, h: 6 } })]);
+    const next = changeStatus(before, { name: 'a', status: 'floating', box });
+    expect(requireCard(next, cardId('a'))).toEqual({
+      id: cardId('a'),
+      status: 'floating',
+      box,
+      tabs: [{ id: tabId('a'), ...NOTE }],
+      activeTabId: tabId('a'),
+    });
+    expect(isOnGrid(requireCard(next, cardId('a')))).toBe(false);
+  });
+
+  test('悬浮 → 普通：比例折算成格子，再加上看到的第一列；比例位置不再留着', () => {
+    const before = canvas([card({ name: 'f', box })]);
+    const next = changeStatus(before, { name: 'f', status: 'normal', viewCol: 10, box });
+    expect(requireCard(next, cardId('f'))).toEqual({
+      id: cardId('f'),
+      status: 'normal',
+      rect: { col: 26, row: 4, w: 8, h: 8 },
+      tabs: [{ id: tabId('f'), ...NOTE }],
+      activeTabId: tabId('f'),
+    });
+  });
+
+  test('悬浮 → 固定：比例折算成屏幕上的格子，不加看到的第一列', () => {
+    const before = canvas([card({ name: 'f', box })]);
+    const next = changeStatus(before, { name: 'f', status: 'pinned', viewCol: 10, box });
+    expect(rectOf(next, 'f')).toEqual({ col: 16, row: 4, w: 8, h: 8 });
+  });
+
+  test('悬浮 → 普通压住别人时，把别人向右挤开', () => {
+    const before = canvas([
+      card({ name: 'f', box: { left: 0.25, top: 0, width: 0.25, height: 0.25 } }),
+      card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = changeStatus(before, {
+      name: 'f',
+      status: 'normal',
+      box: { left: 0.25, top: 0, width: 0.25, height: 0.25 },
+    });
+    expect(rectOf(next, 'f')).toEqual({ col: 8, row: 0, w: 8, h: 4 });
+    expect(colsOf(next)).toEqual({ f: 8, b: 16 });
+  });
+
+  test('比例折算出来的卡不小于最小尺寸，也不越出画布底边', () => {
+    const tiny: FloatBox = { left: 0, top: 0.95, width: 0.01, height: 0.01 };
+    const before = canvas([card({ name: 'f', box: tiny })]);
+    const next = changeStatus(before, { name: 'f', status: 'normal', box: tiny });
+    expect(rectOf(next, 'f')).toEqual({ col: 0, row: 13, w: 4, h: 3 });
+  });
+
+  test('悬浮的卡不参与挤占：普通卡挤占时碰不到它', () => {
+    const floater = card({ name: 'f', box: MEASURED_BOX });
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      floater,
+      card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveCard(before, cardId('a'), { col: 8, row: 0, w: 8, h: 6 });
+    expect(colsOf(next)).toEqual({ a: 8, b: 16 });
+    expect(next.cards[1]).toBe(floater);
+  });
+});
+
+describe('只有同状态的卡互相挤占', () => {
+  const normalCard = card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } });
+  const pinnedCard = card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 6 } });
+
+  test('普通卡挪到固定卡的坐标上，两张都不动位置', () => {
+    const next = moveCard(canvas([normalCard, pinnedCard]), cardId('a'), {
+      col: 0,
+      row: 0,
+      w: 8,
+      h: 6,
+    });
+    expect(colsOf(next)).toEqual({ a: 0, p: 0 });
+    expect(next.cards[1]).toBe(pinnedCard);
+  });
+
+  test('固定卡挤开的是固定卡，普通卡不受影响', () => {
+    const before = canvas([
+      pinnedCard,
+      card({ name: 'q', status: 'pinned', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+      card({ name: 'a', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveCard(before, cardId('p'), { col: 8, row: 0, w: 8, h: 6 });
+    expect(colsOf(next)).toEqual({ p: 8, q: 16, a: 10 });
+    expect(next.cards[2]).toBe(before.cards[2]);
+  });
+
+  test('挪动悬浮的卡时，普通卡和固定卡都不动', () => {
+    const floater = card({ name: 'f', box: MEASURED_BOX });
+    const before = canvas([floater, normalCard, pinnedCard]);
+    const next = floatCard(before, cardId('f'), { left: 0.5, top: 0.5, width: 0.2, height: 0.2 });
+    expect(next.cards[1]).toBe(normalCard);
+    expect(next.cards[2]).toBe(pinnedCard);
+  });
+});
+
 describe('closeCard', () => {
-  test('关掉一张卡连同它的页签；还剩两张没固定的卡时，它们位置不变', () => {
+  test('关掉一张卡连同它的页签，别的卡位置不变', () => {
     const before = canvas([
       card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
       card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
@@ -360,7 +595,7 @@ describe('closeCard', () => {
     expect(() => requireTab(next, tabId('a1'))).toThrow('画布上没有页签 tab_a1');
   });
 
-  test('刚滚完还没记进模型时，关卡片按视口此刻看到的那一列铺满，并把滚动位置补上', () => {
+  test('关完只剩一张卡时，它保持原来的位置和大小；滚动位置记成 viewCol', () => {
     const before = canvas(
       [
         card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
@@ -369,35 +604,8 @@ describe('closeCard', () => {
       { scrollCol: 0 },
     );
     const next = closeCard(before, { cardId: cardId('a'), viewCol: 20 });
-    expect(rectOf(next, 'b')).toEqual({ col: 20, row: 0, w: VISIBLE_COLS, h: GRID_ROWS });
+    expect(rectOf(next, 'b')).toEqual({ col: 20, row: 0, w: 8, h: 6 });
     expect(next.scrollCol).toBe(20);
-  });
-
-  test('关完只剩一张没固定的卡时，它铺满视口此刻看到的这一屏', () => {
-    const before = canvas(
-      [
-        card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
-        card({ name: 'b', rect: { col: 20, row: 0, w: 8, h: 6 } }),
-      ],
-      { scrollCol: 10 },
-    );
-    expect(rectOf(closeCard(before, { cardId: cardId('a'), viewCol: 10 }), 'b')).toEqual({
-      col: 10,
-      row: 0,
-      w: VISIBLE_COLS,
-      h: GRID_ROWS,
-    });
-  });
-
-  test('关掉固定的卡后只剩一张没固定的卡时，按变窄后的固定区铺满', () => {
-    const before = canvas([
-      card({ name: 'p', rect: { col: 0, row: 0, w: 10, h: 8 }, isPinned: true }),
-      card({ name: 'q', rect: { col: 0, row: 8, w: 6, h: 8 }, isPinned: true }),
-      card({ name: 'a', rect: { col: 3, row: 0, w: 8, h: 6 } }),
-    ]);
-    const next = closeCard(before, { cardId: cardId('p'), viewCol: 0 });
-    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: VISIBLE_COLS - 6, h: GRID_ROWS });
-    expect(rectOf(next, 'q')).toEqual({ col: 0, row: 8, w: 6, h: 8 });
   });
 
   test('关掉的是放大的卡时清掉放大；关别的卡时放大不变', () => {
@@ -419,232 +627,6 @@ describe('closeCard', () => {
     expect(() => closeCard(canvas([]), { cardId: cardId('missing'), viewCol: 0 })).toThrow(
       '画布上没有卡片 card_missing',
     );
-  });
-});
-
-describe('setCardPinned 固定', () => {
-  test('固定：卡挪进固定区第 0 列，保留行和高；滚动位置加上固定区变宽的列数，其他卡在屏幕上不动', () => {
-    const before = canvas(
-      [
-        card({ name: 'a', rect: { col: 4, row: 2, w: 8, h: 6 } }),
-        card({ name: 'b', rect: { col: 14, row: 0, w: 8, h: 6 } }),
-        card({ name: 'c', rect: { col: 24, row: 8, w: 6, h: 6 } }),
-      ],
-      { scrollCol: 2 },
-    );
-    const { state, output } = setCardPinned(before, {
-      cardId: cardId('a'),
-      isPinned: true,
-      viewCol: 2,
-    });
-    expect(output).toBe('pinned');
-    expect(requireCard(state, cardId('a'))).toMatchObject({
-      isPinned: true,
-      rect: { col: 0, row: 2, w: 8, h: 6 },
-    });
-    expect(state.scrollCol).toBe(10);
-    expect(screenColOf(state, 'b')).toBe(screenColOf(before, 'b'));
-    expect(screenColOf(state, 'c')).toBe(screenColOf(before, 'c'));
-    expect(rectOf(state, 'b')).toEqual({ col: 14, row: 0, w: 8, h: 6 });
-  });
-
-  test('滚动位置按 viewCol 算，不按状态里记的旧滚动位置', () => {
-    const before = canvas(
-      [
-        card({ name: 'a', rect: { col: 4, row: 2, w: 8, h: 6 } }),
-        card({ name: 'b', rect: { col: 14, row: 0, w: 8, h: 6 } }),
-      ],
-      { scrollCol: 0 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('a'), isPinned: true, viewCol: 6 });
-    expect(state.scrollCol).toBe(14);
-  });
-
-  test('固定区里已有卡时，从左往右找第一个放得下的列；固定区只按变宽的部分挪滚动位置', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 0, row: 0, w: 6, h: 16 }, isPinned: true }),
-        card({ name: 'a', rect: { col: 12, row: 0, w: 8, h: 6 } }),
-        card({ name: 'b', rect: { col: 30, row: 0, w: 8, h: 6 } }),
-      ],
-      { scrollCol: 4 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('a'), isPinned: true, viewCol: 4 });
-    expect(rectOf(state, 'a')).toEqual({ col: 6, row: 0, w: 8, h: 6 });
-    expect(state.scrollCol).toBe(4 + 8);
-    expect(screenColOf(state, 'b')).toBe(screenColOf(before, 'b'));
-  });
-
-  test('越靠右能用的宽度越窄：卡收窄到固定区剩下的宽度，但不窄于最小宽度', () => {
-    const before = canvas([
-      card({ name: 'p', rect: { col: 0, row: 0, w: 20, h: 16 }, isPinned: true }),
-      card({ name: 'a', rect: { col: 30, row: 3, w: 8, h: 6 } }),
-    ]);
-    const { state, output } = setCardPinned(before, {
-      cardId: cardId('a'),
-      isPinned: true,
-      viewCol: 0,
-    });
-    expect(output).toBe('pinned');
-    expect(rectOf(state, 'a')).toEqual({ col: 20, row: 3, w: PIN_MAX_COLS - 20, h: 6 });
-  });
-
-  test('比固定区还宽的卡，固定后收窄到固定区最多的列数', () => {
-    const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 30, h: 6 } })]);
-    const { state } = setCardPinned(before, { cardId: cardId('a'), isPinned: true, viewCol: 0 });
-    expect(rectOf(state, 'a')).toEqual({ col: 0, row: 0, w: PIN_MAX_COLS, h: 6 });
-    expect(state.scrollCol).toBe(PIN_MAX_COLS);
-  });
-
-  test('固定区放不下时返回 zone-full，状态原封不动，放大也保留', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 0, row: 0, w: 21, h: 16 }, isPinned: true }),
-        card({ name: 'a', rect: { col: 30, row: 0, w: 8, h: 6 } }),
-      ],
-      { scrollCol: 3, maximized: 'a' },
-    );
-    const { state, output } = setCardPinned(before, {
-      cardId: cardId('a'),
-      isPinned: true,
-      viewCol: 3,
-    });
-    expect(output).toBe('zone-full');
-    expect(state).toBe(before);
-  });
-
-  test('固定成功时清掉放大', () => {
-    const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } })], {
-      maximized: 'a',
-    });
-    const { state } = setCardPinned(before, { cardId: cardId('a'), isPinned: true, viewCol: 0 });
-    expect(state.maximizedCardId).toBeNull();
-  });
-
-  test('固定后滚动画布只剩一张卡时，它不铺满', () => {
-    const before = canvas([
-      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
-      card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
-    ]);
-    const { state } = setCardPinned(before, { cardId: cardId('a'), isPinned: true, viewCol: 0 });
-    expect(rectOf(state, 'b')).toEqual({ col: 10, row: 0, w: 8, h: 6 });
-  });
-
-  test('已经是要的状态时原样返回，放大也不清', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true }),
-        card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
-      ],
-      { maximized: 'a' },
-    );
-    const pinAgain = setCardPinned(before, { cardId: cardId('p'), isPinned: true, viewCol: 0 });
-    const unpinAgain = setCardPinned(before, { cardId: cardId('a'), isPinned: false, viewCol: 0 });
-    expect(pinAgain).toEqual({ state: before, output: 'pinned' });
-    expect(pinAgain.state).toBe(before);
-    expect(unpinAgain).toEqual({ state: before, output: 'unpinned' });
-    expect(unpinAgain.state).toBe(before);
-  });
-
-  test('卡不存在时报错', () => {
-    expect(() =>
-      setCardPinned(canvas([]), { cardId: cardId('missing'), isPinned: true, viewCol: 0 }),
-    ).toThrow('画布上没有卡片 card_missing');
-  });
-});
-
-describe('setCardPinned 取消固定', () => {
-  test('取消固定：卡回到它此刻在屏幕上的位置，滚动位置减去固定区变窄的列数，其他卡在屏幕上不动', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 2, row: 1, w: 8, h: 6 }, isPinned: true }),
-        card({ name: 'b', rect: { col: 20, row: 0, w: 6, h: 6 } }),
-        card({ name: 'c', rect: { col: 30, row: 8, w: 6, h: 6 } }),
-      ],
-      { scrollCol: 15, maximized: 'p' },
-    );
-    const { state, output } = setCardPinned(before, {
-      cardId: cardId('p'),
-      isPinned: false,
-      viewCol: 15,
-    });
-    expect(output).toBe('unpinned');
-    expect(state.scrollCol).toBe(5);
-    expect(requireCard(state, cardId('p'))).toMatchObject({
-      isPinned: false,
-      rect: { col: 7, row: 1, w: 8, h: 6 },
-    });
-    expect(screenColOf(state, 'p')).toBe(screenColOf(before, 'p'));
-    expect(screenColOf(state, 'b')).toBe(screenColOf(before, 'b'));
-    expect(screenColOf(state, 'c')).toBe(screenColOf(before, 'c'));
-    expect(state.maximizedCardId).toBeNull();
-  });
-
-  test('固定区宽度没变（还有更宽的固定卡）时，滚动位置不动', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true }),
-        card({ name: 'q', rect: { col: 0, row: 8, w: 12, h: 8 }, isPinned: true }),
-        card({ name: 'b', rect: { col: 30, row: 0, w: 6, h: 6 } }),
-      ],
-      { scrollCol: 20 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('p'), isPinned: false, viewCol: 20 });
-    expect(state.scrollCol).toBe(20);
-    expect(rectOf(state, 'p')).toEqual({ col: 20, row: 0, w: 8, h: 6 });
-  });
-
-  test('滚动位置减完小于 0 时停在 0', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 2, row: 1, w: 8, h: 6 }, isPinned: true }),
-        card({ name: 'b', rect: { col: 20, row: 0, w: 6, h: 6 } }),
-      ],
-      { scrollCol: 4 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('p'), isPinned: false, viewCol: 4 });
-    expect(state.scrollCol).toBe(0);
-    expect(rectOf(state, 'p')).toEqual({ col: 2, row: 1, w: 8, h: 6 });
-  });
-
-  test('屏幕上原来的位置被占时，找 2 格以内的空位', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 2, row: 0, w: 8, h: 6 }, isPinned: true }),
-        card({ name: 'b', rect: { col: 9, row: 0, w: 6, h: 3 } }),
-      ],
-      { scrollCol: 10 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('p'), isPinned: false, viewCol: 10 });
-    expect(state.scrollCol).toBe(0);
-    expect(rectOf(state, 'p')).toEqual({ col: 1, row: 0, w: 8, h: 6 });
-  });
-
-  test('2 格以内也没有空位时，按新建卡片的规则放', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 16 }, isPinned: true }),
-        card({ name: 'b', rect: { col: 0, row: 0, w: 32, h: 16 } }),
-      ],
-      { scrollCol: 8 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('p'), isPinned: false, viewCol: 8 });
-    expect(state.scrollCol).toBe(0);
-    expect(rectOf(state, 'p')).toEqual({ col: 32, row: 0, w: 8, h: 16 });
-    expect(rectOf(state, 'b')).toEqual({ col: 0, row: 0, w: 32, h: 16 });
-  });
-
-  test('取消固定后它是唯一一张没固定的卡时，按剩下的固定区铺满', () => {
-    const before = canvas(
-      [
-        card({ name: 'p', rect: { col: 3, row: 0, w: 8, h: 6 }, isPinned: true }),
-        card({ name: 'q', rect: { col: 0, row: 8, w: 10, h: 8 }, isPinned: true }),
-      ],
-      { scrollCol: 5 },
-    );
-    const { state } = setCardPinned(before, { cardId: cardId('p'), isPinned: false, viewCol: 5 });
-    expect(state.scrollCol).toBe(4);
-    expect(rectOf(state, 'p')).toEqual({ col: 4, row: 0, w: VISIBLE_COLS - 10, h: GRID_ROWS });
   });
 });
 
@@ -694,44 +676,45 @@ describe('mergeCards', () => {
     expect(next.cards[1]).toBe(bystander);
   });
 
-  test('合并后只剩一张没固定的卡时，它铺满视口此刻看到的这一屏', () => {
-    const next = mergeCards(canvas([source, target], { scrollCol: 3 }), {
+  test('合并后只剩一张卡时，它保持原来的位置和大小；滚动位置记成 viewCol', () => {
+    const next = mergeCards(canvas([source, target], { scrollCol: 0 }), {
       sourceCardId: cardId('a'),
       targetCardId: cardId('b'),
       viewCol: 3,
     });
-    expect(rectOf(next, 'b')).toEqual({ col: 3, row: 0, w: VISIBLE_COLS, h: GRID_ROWS });
+    expect(rectOf(next, 'b')).toEqual({ col: 10, row: 0, w: 8, h: 6 });
+    expect(next.scrollCol).toBe(3);
   });
 
   test('被并掉的是放大的卡时清掉放大；目标卡是放大的卡时保留', () => {
     const cards = [source, target, bystander];
-    const sourceMaximized = canvas(cards, { maximized: 'a' });
-    const targetMaximized = canvas(cards, { maximized: 'b' });
-    expect(
-      mergeCards(sourceMaximized, {
+    const merge = (state: CanvasState): CanvasState =>
+      mergeCards(state, {
         sourceCardId: cardId('a'),
         targetCardId: cardId('b'),
         viewCol: 0,
-      }).maximizedCardId,
-    ).toBeNull();
-    expect(
-      mergeCards(targetMaximized, {
-        sourceCardId: cardId('a'),
-        targetCardId: cardId('b'),
-        viewCol: 0,
-      }).maximizedCardId,
-    ).toBe(cardId('b'));
+      });
+    expect(merge(canvas(cards, { maximized: 'a' })).maximizedCardId).toBeNull();
+    expect(merge(canvas(cards, { maximized: 'b' })).maximizedCardId).toBe(cardId('b'));
   });
 
-  test('固定的卡并进滚动画布的卡时，按变窄后的固定区铺满', () => {
-    const pinned = card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true });
-    const next = mergeCards(canvas([pinned, target]), {
+  test('固定的卡并进普通卡、页签并进悬浮的卡时，目标卡的位置都不变', () => {
+    const pinned = card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 6 } });
+    const intoNormal = mergeCards(canvas([pinned, target]), {
       sourceCardId: cardId('p'),
       targetCardId: cardId('b'),
       viewCol: 0,
     });
-    expect(rectOf(next, 'b')).toEqual({ col: 0, row: 0, w: VISIBLE_COLS, h: GRID_ROWS });
-    expect(tabNamesOf(next, 'b')).toEqual(['b1', 'b2', 'p']);
+    expect(rectOf(intoNormal, 'b')).toEqual({ col: 10, row: 0, w: 8, h: 6 });
+    expect(tabNamesOf(intoNormal, 'b')).toEqual(['b1', 'b2', 'p']);
+    const floater = card({ name: 'f', box: MEASURED_BOX });
+    const intoFloating = mergeCards(canvas([source, floater]), {
+      sourceCardId: cardId('a'),
+      targetCardId: cardId('f'),
+      viewCol: 0,
+    });
+    expect(boxOf(intoFloating, 'f')).toEqual(MEASURED_BOX);
+    expect(tabNamesOf(intoFloating, 'f')).toEqual(['f', 'a1', 'a2']);
   });
 
   test('并进自己、任一张卡不存在时报错', () => {
@@ -771,8 +754,18 @@ describe('addTab', () => {
       { id: output.tabId, component: 'openatelier.test/counter', params: { start: 1 } },
     ]);
     expect(updated.activeTabId).toBe(output.tabId);
-    expect(updated.rect).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    expect(rectOf(state, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
     expect(state.cards[1]).toBe(other);
+  });
+
+  test('悬浮的卡也能加页签，位置不变', () => {
+    const before = canvas([card({ name: 'f', box: MEASURED_BOX })]);
+    const { state, output } = addTab(before, cardId('f'), NOTE);
+    expect(requireCard(state, cardId('f')).tabs.map((tab) => tab.id)).toEqual([
+      tabId('f'),
+      output.tabId,
+    ]);
+    expect(boxOf(state, 'f')).toEqual(MEASURED_BOX);
   });
 
   test('卡不存在时报错', () => {
@@ -802,27 +795,24 @@ describe('closeTab', () => {
     expect(activeTabOf(next, 'a')).toBe(tabId('a2'));
   });
 
-  test('关的不是当前页签时，当前页签不变', () => {
+  test('关的不是当前页签时，当前页签不变；卡的位置也不变', () => {
     const next = closeTab(oneCardWithThreeTabs('a1'), { tabId: tabId('a3'), viewCol: 0 });
     expect(activeTabOf(next, 'a')).toBe(tabId('a1'));
-  });
-
-  test('卡里还有别的页签时，唯一那张卡不被重新撑满', () => {
-    const next = closeTab(oneCardWithThreeTabs('a1'), { tabId: tabId('a1'), viewCol: 0 });
     expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
   });
 
-  test('关掉卡里最后一个页签时卡一起关掉；剩一张没固定的卡就铺满；关掉的是放大的卡就清掉放大', () => {
+  test('关掉卡里最后一个页签时卡一起关掉；剩下那张卡不被撑满；放大的是它就清掉放大', () => {
     const before = canvas(
       [
         card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
         card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
       ],
-      { scrollCol: 7, maximized: 'a' },
+      { scrollCol: 0, maximized: 'a' },
     );
     const next = closeTab(before, { tabId: tabId('a'), viewCol: 7 });
     expect(cardNamesOf(next)).toEqual(['b']);
-    expect(rectOf(next, 'b')).toEqual({ col: 7, row: 0, w: VISIBLE_COLS, h: GRID_ROWS });
+    expect(rectOf(next, 'b')).toEqual({ col: 10, row: 0, w: 8, h: 6 });
+    expect(next.scrollCol).toBe(7);
     expect(next.maximizedCardId).toBeNull();
   });
 
@@ -885,30 +875,19 @@ describe('moveTab 换到别的卡', () => {
   test('不给 index 时接在最后；index 越界时夹到两头', () => {
     const appended = moveTab(threeCardsWithTabs(), {
       tabId: tabId('a1'),
-      to: {
-        kind: 'card',
-        cardId: cardId('b'),
-      },
+      to: { kind: 'card', cardId: cardId('b') },
       viewCol: 0,
     });
     expect(tabNamesOf(appended, 'b')).toEqual(['b1', 'b2', 'a1']);
     const atFront = moveTab(threeCardsWithTabs(), {
       tabId: tabId('a1'),
-      to: {
-        kind: 'card',
-        cardId: cardId('b'),
-        index: -3,
-      },
+      to: { kind: 'card', cardId: cardId('b'), index: -3 },
       viewCol: 0,
     });
     expect(tabNamesOf(atFront, 'b')).toEqual(['a1', 'b1', 'b2']);
     const atEnd = moveTab(threeCardsWithTabs(), {
       tabId: tabId('a1'),
-      to: {
-        kind: 'card',
-        cardId: cardId('b'),
-        index: 99,
-      },
+      to: { kind: 'card', cardId: cardId('b'), index: 99 },
       viewCol: 0,
     });
     expect(tabNamesOf(atEnd, 'b')).toEqual(['b1', 'b2', 'a1']);
@@ -923,13 +902,13 @@ describe('moveTab 换到别的卡', () => {
     expect(activeTabOf(next, 'a')).toBe(tabId('a2'));
   });
 
-  test('原卡只剩这一个页签时原卡消失；放大的是原卡就清掉放大；剩一张没固定的卡就铺满', () => {
+  test('原卡只剩这一个页签时原卡消失；放大的是原卡就清掉放大；剩下那张卡不被撑满', () => {
     const before = canvas(
       [
         card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
         card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
       ],
-      { scrollCol: 2, maximized: 'a' },
+      { scrollCol: 0, maximized: 'a' },
     );
     const next = moveTab(before, {
       tabId: tabId('a'),
@@ -939,21 +918,8 @@ describe('moveTab 换到别的卡', () => {
     expect(cardNamesOf(next)).toEqual(['b']);
     expect(tabNamesOf(next, 'b')).toEqual(['b', 'a']);
     expect(next.maximizedCardId).toBeNull();
-    expect(rectOf(next, 'b')).toEqual({ col: 2, row: 0, w: VISIBLE_COLS, h: GRID_ROWS });
-  });
-
-  test('原卡没消失时，唯一那张没固定的卡不被重新撑满', () => {
-    const before = canvas([
-      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
-      card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, isPinned: true }),
-    ]);
-    const next = moveTab(before, {
-      tabId: tabId('a1'),
-      to: { kind: 'card', cardId: cardId('p') },
-      viewCol: 0,
-    });
-    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
-    expect(tabNamesOf(next, 'p')).toEqual(['p', 'a1']);
+    expect(rectOf(next, 'b')).toEqual({ col: 10, row: 0, w: 8, h: 6 });
+    expect(next.scrollCol).toBe(2);
   });
 
   test('目标卡不存在、页签不存在时报错', () => {
@@ -978,14 +944,10 @@ describe('moveTab 换到别的卡', () => {
 describe('moveTab 在自己的卡里调顺序', () => {
   const lone = card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2', 'a3'] });
 
-  test('挪到第 index 个，它成为当前页签，卡的位置不变、不铺满', () => {
+  test('挪到第 index 个，它成为当前页签，卡的位置不变', () => {
     const next = moveTab(canvas([lone]), {
       tabId: tabId('a1'),
-      to: {
-        kind: 'card',
-        cardId: cardId('a'),
-        index: 2,
-      },
+      to: { kind: 'card', cardId: cardId('a'), index: 2 },
       viewCol: 0,
     });
     expect(tabNamesOf(next, 'a')).toEqual(['a2', 'a3', 'a1']);
@@ -996,11 +958,7 @@ describe('moveTab 在自己的卡里调顺序', () => {
   test('往前挪：挪到第 0 个', () => {
     const next = moveTab(canvas([lone]), {
       tabId: tabId('a3'),
-      to: {
-        kind: 'card',
-        cardId: cardId('a'),
-        index: 0,
-      },
+      to: { kind: 'card', cardId: cardId('a'), index: 0 },
       viewCol: 0,
     });
     expect(tabNamesOf(next, 'a')).toEqual(['a3', 'a1', 'a2']);
@@ -1020,18 +978,15 @@ describe('moveTab 在自己的卡里调顺序', () => {
 });
 
 describe('moveTab 拖出来变成新卡', () => {
-  test('在给的位置建一张新卡，里面只有这个页签；原卡留下其余页签，别的卡不动', () => {
-    const other = card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } });
+  test('在给的位置建一张普通的新卡，里面只有这个页签；原卡留下其余页签', () => {
+    const other = card({ name: 'b', rect: { col: 20, row: 0, w: 8, h: 6 } });
     const before = canvas([
       card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'], active: 'a2' }),
       other,
     ]);
     const next = moveTab(before, {
       tabId: tabId('a2'),
-      to: {
-        kind: 'new-card',
-        rect: { col: 0, row: 8, w: 6, h: 5 },
-      },
+      to: { kind: 'new-card', rect: { col: 0, row: 8, w: 6, h: 5 } },
       viewCol: 0,
     });
     expect(next.cards).toHaveLength(3);
@@ -1039,8 +994,8 @@ describe('moveTab 拖出来变成新卡', () => {
     expect(newCard.id.startsWith('card_')).toBe(true);
     expect([cardId('a'), cardId('b')]).not.toContain(newCard.id);
     expect(newCard).toMatchObject({
+      status: 'normal',
       rect: { col: 0, row: 8, w: 6, h: 5 },
-      isPinned: false,
       tabs: [{ id: tabId('a2'), ...NOTE }],
       activeTabId: tabId('a2'),
     });
@@ -1049,67 +1004,91 @@ describe('moveTab 拖出来变成新卡', () => {
     expect(next.cards[1]).toBe(other);
   });
 
-  test('原卡只有这一个页签时原卡消失、新卡出现；新卡可以压在原卡的位置上，也不铺满', () => {
+  test('新卡压住别人时，把别人向右挤开，连锁让下去', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
+      card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveTab(before, {
+      tabId: tabId('a2'),
+      to: { kind: 'new-card', rect: { col: 4, row: 0, w: 6, h: 6 } },
+      viewCol: 0,
+    });
+    expect(colsOf(next)).toMatchObject({ a: 10, b: 18 });
+    expect(requireTab(next, tabId('a2')).card.id).not.toBe(cardId('a'));
+  });
+
+  test('原卡只有这一个页签时原卡消失、新卡出现；新卡可以放在原卡的位置上', () => {
     const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } })], {
       maximized: 'a',
     });
     const next = moveTab(before, {
       tabId: tabId('a'),
-      to: {
-        kind: 'new-card',
-        rect: { col: 2, row: 2, w: 6, h: 6 },
-      },
+      to: { kind: 'new-card', rect: { col: 2, row: 2, w: 6, h: 6 } },
       viewCol: 0,
     });
     expect(next.cards).toHaveLength(1);
     const { card: newCard } = requireTab(next, tabId('a'));
     expect(newCard.id).not.toBe(cardId('a'));
-    expect(newCard.rect).toEqual({ col: 2, row: 2, w: 6, h: 6 });
+    expect(rectOf(next, newCard.id.replace('card_', ''))).toEqual({
+      col: 2,
+      row: 2,
+      w: 6,
+      h: 6,
+    });
     expect(next.maximizedCardId).toBeNull();
   });
 
-  test('从固定的卡拖出来的新卡在滚动画布里，可以放在跟固定的卡同样的坐标上', () => {
+  test('从固定的卡拖出来的新卡是普通卡，可以放在固定卡的坐标上', () => {
     const before = canvas([
-      card({ name: 'p', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['p1', 'p2'], isPinned: true }),
+      card({
+        name: 'p',
+        status: 'pinned',
+        rect: { col: 0, row: 0, w: 8, h: 6 },
+        tabs: ['p1', 'p2'],
+      }),
     ]);
     const next = moveTab(before, {
       tabId: tabId('p2'),
-      to: {
-        kind: 'new-card',
-        rect: { col: 0, row: 0, w: 8, h: 6 },
-      },
+      to: { kind: 'new-card', rect: { col: 0, row: 0, w: 8, h: 6 } },
       viewCol: 0,
     });
     expect(requireTab(next, tabId('p2')).card).toMatchObject({
-      isPinned: false,
+      status: 'normal',
       rect: { col: 0, row: 0, w: 8, h: 6 },
     });
     expect(tabNamesOf(next, 'p')).toEqual(['p1']);
   });
 
-  test('新卡的位置跟别的卡、跟还留着的原卡重叠，或者小于最小尺寸时报错', () => {
+  test('从悬浮的卡拖出来的新卡是普通卡', () => {
+    const before = canvas([card({ name: 'f', box: MEASURED_BOX, tabs: ['f1', 'f2'] })]);
+    const next = moveTab(before, {
+      tabId: tabId('f2'),
+      to: { kind: 'new-card', rect: { col: 4, row: 0, w: 8, h: 6 } },
+      viewCol: 0,
+    });
+    expect(requireTab(next, tabId('f2')).card).toMatchObject({
+      status: 'normal',
+      rect: { col: 4, row: 0, w: 8, h: 6 },
+    });
+    expect(boxOf(next, 'f')).toEqual(MEASURED_BOX);
+  });
+
+  test('新卡越出画布、小于最小尺寸时报错', () => {
     const before = canvas([
       card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
-      card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 } }),
     ]);
     expect(() =>
       moveTab(before, {
         tabId: tabId('a2'),
-        to: { kind: 'new-card', rect: { col: 12, row: 4, w: 6, h: 6 } },
-        viewCol: 0,
-      }),
-    ).toThrow('这里放不下');
-    expect(() =>
-      moveTab(before, {
-        tabId: tabId('a2'),
-        to: { kind: 'new-card', rect: { col: 4, row: 4, w: 6, h: 6 } },
-        viewCol: 0,
-      }),
-    ).toThrow('这里放不下');
-    expect(() =>
-      moveTab(before, {
-        tabId: tabId('a2'),
         to: { kind: 'new-card', rect: { col: 0, row: 8, w: 3, h: 6 } },
+        viewCol: 0,
+      }),
+    ).toThrow('这里放不下');
+    expect(() =>
+      moveTab(before, {
+        tabId: tabId('a2'),
+        to: { kind: 'new-card', rect: { col: 0, row: 12, w: 6, h: 6 } },
         viewCol: 0,
       }),
     ).toThrow('这里放不下');

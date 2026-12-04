@@ -1,11 +1,14 @@
+/* 跟卡片一个样子：一样的背景、边框和圆角，只是没有标题栏，也不能拖动、缩放、关闭 */
 .rail {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 2px 0 10px;
+  padding: 4px 0 10px;
   min-height: 0;
-  border-right: 1px solid var(--oa-border);
+  background: var(--oa-island);
+  border: 1px solid var(--oa-border);
+  border-radius: 9px;
 }
 /* 上下留 4px：拖到最上、最下时插入线不被裁掉；左右留 6px 给当前画布左边那条亮线 */
 .list {

@@ -22,6 +22,8 @@ import {
   cardStateOf,
   placeCard,
   renderWorkbench,
+  setCardStatus,
+  TEST_GRID,
   testNote,
 } from '../testing.tsx';
 import styles from './card.module.css';
@@ -172,11 +174,11 @@ describe('页签条', () => {
 });
 
 describe('关闭卡片', () => {
-  test('没有未保存的改动时直接关掉，剩下的那张铺满这一屏', async () => {
+  test('没有未保存的改动时直接关掉，剩下的那张留在原地（不再铺满这一屏）', async () => {
     const { runtime, note, counter } = await renderTwoCards();
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '关闭这张卡' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
-    expect(cardStateOf(runtime, note).rect).toEqual({ col: 0, row: 0, w: 32, h: 16 });
+    expect(cardStateOf(runtime, note)).toMatchObject({ status: 'normal', rect: LEFT_CARD });
     expect(confirmDialog.elements()).toHaveLength(0);
   });
 
@@ -204,10 +206,9 @@ describe('放大', () => {
     expect(noteElement.getAttribute('data-movable')).toBe('false');
     await expect.element(cardLocator(note).getByText('临时放大 · Esc 还原')).toBeVisible();
     const areaBox = canvasViewport().getBoundingClientRect();
-    const box = noteElement.getBoundingClientRect();
-    expect(box.width).toBe(areaBox.width - 16);
-    expect(box.height).toBe(areaBox.height - 16);
-    expect(cardStateOf(runtime, note).rect).toEqual(LEFT_CARD);
+    await expect.poll(() => noteElement.getBoundingClientRect().width).toBe(areaBox.width - 16);
+    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height - 16);
+    expect(cardStateOf(runtime, note)).toMatchObject({ status: 'normal', rect: LEFT_CARD });
     await userEvent.click(cardLocator(note).getByRole('button', { name: '还原' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
     expect(cardElement(counter).getAttribute('data-hidden')).toBe('false');
@@ -241,39 +242,86 @@ describe('放大时的 Esc', () => {
   });
 });
 
-describe('固定', () => {
-  test('固定后卡挪进左边的固定区，滚动画布里别的卡在屏幕上不动；取消固定回到原处', async () => {
-    const { runtime, note, counter } = await renderTwoCards();
-    const counterBefore = cardElement(counter).getBoundingClientRect();
-    const pinButton = cardLocator(note).getByRole('button', { name: '固定' });
-    await userEvent.click(pinButton);
-    await expect.poll(() => cardStateOf(runtime, note).isPinned).toBe(true);
+describe('固定和悬浮', () => {
+  test('点「固定」：卡定在屏幕上此刻的位置，画在固定层里；再点一下变回普通卡', async () => {
+    const { runtime, note } = await renderTwoCards();
+    const before = cardElement(note).getBoundingClientRect();
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '固定' }));
+    await expect.poll(() => cardStateOf(runtime, note).status).toBe('pinned');
+    expect(cardStateOf(runtime, note)).toMatchObject({ rect: LEFT_CARD });
     await expect
       .element(cardLocator(note).getByRole('button', { name: '取消固定' }))
       .toHaveAttribute('aria-pressed', 'true');
     const pinnedArea = page.getByLabelText('固定的卡片');
     expect(pinnedArea.element().contains(cardElement(note))).toBe(true);
-    expect(canvasViewport().style.left).toBe(`${LEFT_CARD.w * 30}px`);
-    await expect
-      .poll(() => cardElement(counter).getBoundingClientRect().left)
-      .toBe(counterBefore.left);
-    expect(cardElement(note).getAttribute('data-movable')).toBe('false');
+    expect(cardElement(note).getBoundingClientRect().left).toBe(before.left);
+    expect(cardElement(note).getAttribute('data-movable')).toBe('true');
     await userEvent.click(cardLocator(note).getByRole('button', { name: '取消固定' }));
-    await expect.poll(() => cardStateOf(runtime, note).isPinned).toBe(false);
-    expect(canvasViewport().style.left).toBe('0px');
-    await expect
-      .poll(() => cardElement(counter).getBoundingClientRect().left)
-      .toBe(counterBefore.left);
+    await expect.poll(() => cardStateOf(runtime, note).status).toBe('normal');
+    expect(canvasViewport().contains(cardElement(note))).toBe(true);
+    expect(cardElement(note).getBoundingClientRect().left).toBe(before.left);
   });
 
-  test('固定区放不下时提示「固定区放不下了」，卡不固定', async () => {
-    const { runtime } = await renderWorkbench();
-    const wide = await placeCard(runtime, { col: 0, row: 0, w: 24, h: 16 });
-    const small = await placeCard(runtime, { col: 24, row: 0, w: 6, h: 6 });
-    await activeCanvasOf(runtime).dispatch('pinCard', { cardId: wide, isPinned: true, viewCol: 0 });
-    await userEvent.click(cardLocator(small).getByRole('button', { name: '固定' }));
-    await expect.element(toast).toHaveTextContent('固定区放不下了');
-    expect(cardStateOf(runtime, small).isPinned).toBe(false);
+  test('滚动之后再固定：卡定在屏幕上原地；取消固定回到画布上原来那一列', async () => {
+    const { runtime, counter } = await renderTwoCards();
+    canvasViewport().scrollLeft = 2 * TEST_GRID.colPx;
+    await expect.poll(() => activeCanvasOf(runtime).getState().scrollCol).toBe(2);
+    const before = cardElement(counter).getBoundingClientRect();
+    await userEvent.click(cardLocator(counter).getByRole('button', { name: '固定' }));
+    // 画布坐标第 10 列、看到的是第 2 列，所以它此刻在屏幕上是第 8 列
+    await expect
+      .poll(() => cardStateOf(runtime, counter))
+      .toMatchObject({ status: 'pinned', rect: { col: 8, row: 0 } });
+    expect(cardElement(counter).getBoundingClientRect().left).toBe(before.left);
+    await userEvent.click(cardLocator(counter).getByRole('button', { name: '取消固定' }));
+    await expect
+      .poll(() => cardStateOf(runtime, counter))
+      .toMatchObject({ status: 'normal', rect: RIGHT_CARD });
+    expect(cardElement(counter).getBoundingClientRect().left).toBe(before.left);
+  });
+
+  test('点「悬浮」：卡脱离网格、画在悬浮层里，位置是它此刻占的比例；再点一下吸回格子', async () => {
+    const { runtime, note } = await renderTwoCards();
+    const before = cardElement(note).getBoundingClientRect();
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '悬浮' }));
+    await expect.poll(() => cardStateOf(runtime, note).status).toBe('floating');
+    const floatArea = page.getByLabelText('悬浮的卡片');
+    expect(floatArea.element().contains(cardElement(note))).toBe(true);
+    const floated = cardElement(note).getBoundingClientRect();
+    expect(Math.round(floated.left)).toBe(Math.round(before.left));
+    expect(Math.round(floated.width)).toBe(Math.round(before.width));
+    await expect
+      .element(cardLocator(note).getByRole('button', { name: '取消悬浮' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '取消悬浮' }));
+    await expect.poll(() => cardStateOf(runtime, note).status).toBe('normal');
+    expect(cardStateOf(runtime, note)).toMatchObject({ rect: { col: 0, row: 0 } });
+  });
+
+  test('按另一个开关直接换过去：固定的卡点「悬浮」就变成悬浮，不用先取消固定', async () => {
+    const { runtime, note } = await renderTwoCards();
+    await setCardStatus(runtime, note, { status: 'pinned' });
+    await expect.poll(() => cardStateOf(runtime, note).status).toBe('pinned');
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '悬浮' }));
+    await expect.poll(() => cardStateOf(runtime, note).status).toBe('floating');
+    await expect
+      .element(cardLocator(note).getByRole('button', { name: '固定' }))
+      .toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('固定的卡和悬浮的卡都能关、都能加页签', async () => {
+    const { runtime, note, counter } = await renderTwoCards();
+    await setCardStatus(runtime, note, { status: 'pinned' });
+    await setCardStatus(runtime, counter, {
+      status: 'floating',
+      box: { left: 0.5, top: 0, width: 0.4, height: 0.4 },
+    });
+    await expect.poll(() => cardStateOf(runtime, counter).status).toBe('floating');
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '加一个页签' }));
+    await userEvent.click(page.getByRole('menuitem', { name: '计数器' }));
+    await expect.poll(() => cardStateOf(runtime, note).tabs).toHaveLength(2);
+    await userEvent.click(cardLocator(counter).getByRole('button', { name: '关闭这张卡' }));
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
   });
 });
 

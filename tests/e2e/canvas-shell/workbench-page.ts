@@ -9,16 +9,28 @@ type CanvasSnapshot = NonNullable<
 /** 模型里的一张卡。 */
 type CardSnapshot = CanvasSnapshot['cards'][number];
 
-/** 网格上的一块矩形：列、行、宽（列数）、高（行数）。 */
-export type GridRect = CardSnapshot['rect'];
+/** 占网格的卡（普通或固定）：位置是网格矩形。 */
+type GridCardSnapshot = Extract<CardSnapshot, { readonly rect: unknown }>;
+
+/** 网格上的一块矩形：列、行、宽（列数）、高（行数）。普通卡按画布算，固定卡按画布区（屏幕）算。 */
+export type GridRect = GridCardSnapshot['rect'];
+
+/** 悬浮卡的位置：四个数都是占画布区宽高的比例。 */
+export type FloatBox = Extract<CardSnapshot, { readonly box: unknown }>['box'];
+
+/** 卡片的三种状态：普通、固定、悬浮。 */
+export type CardStatus = CardSnapshot['status'];
+
+/** 占网格的两层：普通卡跟着画布滚动，固定卡钉在画布区上。 */
+type GridLayer = GridCardSnapshot['status'];
 
 /** 屏幕上的一点。 */
-interface Point {
+export interface Point {
   readonly x: number;
   readonly y: number;
 }
 
-/** 网格在屏幕上的样子：滚动画布第 0 列第 0 行网格线的屏幕坐标（已经扣掉横向滚动）、格子大小。 */
+/** 网格在屏幕上的样子：某一层第 0 列第 0 行网格线的屏幕坐标、格子大小。 */
 interface ScreenGrid {
   readonly originX: number;
   readonly originY: number;
@@ -27,7 +39,7 @@ interface ScreenGrid {
 }
 
 /** 屏幕上的一个框。 */
-interface Box {
+export interface Box {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -39,6 +51,9 @@ const CARD_GAP = 8;
 const VISIBLE_COLS = 32;
 const GRID_ROWS = 16;
 const HALF_CELL = 0.5;
+const NORMAL_LAYER: GridLayer = 'normal';
+// 按下后要挪过 4 像素拖动才算开始
+const DRAG_START_PX = 6;
 // 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
 const BOX_TOLERANCE_PX = 1.5;
 
@@ -172,16 +187,13 @@ export class WorkbenchPage {
     return this.page.locator('[role="region"]:has([data-canvas-viewport])');
   }
 
-  private async screenGrid(): Promise<ScreenGrid> {
-    const box = await this.viewport.boundingBox();
-    const area = await this.areaElement.boundingBox();
-    if (box === null || area === null) {
-      throw new Error('画布视口不可见');
-    }
-    const scrollLeft = await this.scrollLeft();
+  // 三层都铺满画布区：普通卡那层跟着横向滚动，要扣掉滚动；固定卡那层不滚，第 0 列就是画布区最左边
+  private async screenGrid(layer: GridLayer = NORMAL_LAYER): Promise<ScreenGrid> {
+    const area = await this.areaBox();
+    const scrolled = layer === NORMAL_LAYER ? await this.scrollLeft() : 0;
     return {
-      originX: box.x + GRID_PAD - scrollLeft,
-      originY: box.y + GRID_PAD,
+      originX: area.x + GRID_PAD - scrolled,
+      originY: area.y + GRID_PAD,
       colPx: (area.width - GRID_PAD * 2) / VISIBLE_COLS,
       rowPx: (area.height - GRID_PAD * 2) / GRID_ROWS,
     };
@@ -225,9 +237,22 @@ export class WorkbenchPage {
     return card;
   }
 
-  /** 一张卡在模型里的位置和大小。 */
+  /** 一张占网格的卡（普通或固定）在模型里的位置和大小。 */
   async rectOf(cardId: string): Promise<GridRect> {
-    return (await this.cardState(cardId)).rect;
+    const card = await this.cardState(cardId);
+    if (card.status === 'floating') {
+      throw new Error(`卡片 ${cardId} 是悬浮的，位置按比例算，没有网格矩形`);
+    }
+    return card.rect;
+  }
+
+  /** 一张悬浮的卡在模型里占画布区的比例。 */
+  async floatBoxOf(cardId: string): Promise<FloatBox> {
+    const card = await this.cardState(cardId);
+    if (card.status !== 'floating') {
+      throw new Error(`卡片 ${cardId} 不是悬浮的，位置按网格算`);
+    }
+    return card.box;
   }
 
   /** 一张卡里各页签的 id，按页签条上的顺序。 */
@@ -242,8 +267,9 @@ export class WorkbenchPage {
   }
 
   /**
-   * 在给定的位置摆一张卡：先用测试钩子建卡，再用缩放命令把它放到位，等界面画出来。
-   * 依次摆几张时，前面的卡都已经在目标位置上，新建的卡总能找到地方，再缩放到不跟它们重叠的目标位置。
+   * 在滚动画布的给定位置摆一张普通卡：先用测试钩子建卡（不给落点，它自己找空位，不挤任何卡），
+   * 再用缩放命令把它放到位，等界面画出来。缩放命令压住谁就把谁挤开，
+   * 所以依次摆的几张卡目标位置要互不重叠，前面摆好的卡才不会被挤走。
    */
   async placeCard(cardTypeId: string, rect: GridRect): Promise<CreatedCard> {
     const card = await this.createCard(cardTypeId);
@@ -278,9 +304,14 @@ export class WorkbenchPage {
     return this.header(cardId).locator('[class*="_dirtyDot_"]');
   }
 
-  /** 拖动时的落点预览框。 */
+  /** 拖动时的落点预览框。挤占总能放下，预览框没有「放不下」的样子，只能按样式类找。 */
   get dropPreview(): Locator {
-    return this.page.locator('[data-valid]');
+    return this.areaElement.locator('[class*="_preview_"]');
+  }
+
+  /** 拖动、缩放时浮现的网格点。 */
+  get gridDots(): Locator {
+    return this.areaElement.locator('[class*="_gridDots_"]');
   }
 
   /** 弹出的菜单。 */
@@ -321,6 +352,20 @@ export class WorkbenchPage {
     await this.drag(from, { x: from.x + offset.cols * colPx, y: from.y + offset.rows * rowPx });
   }
 
+  /**
+   * 把一张卡整张并进另一张卡：按住标题栏，一步落到目标卡的标题栏上再松手。
+   * 只是顺带用到合并的用例用它，不经过中间的挤占；合并本身的手感由专门的用例一点点拖着验。
+   */
+  async mergeCardInto(sourceCardId: string, targetCardId: string): Promise<void> {
+    const from = await this.grabPoint(sourceCardId);
+    const to = await this.grabPoint(targetCardId);
+    await this.page.mouse.move(from.x, from.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(from.x + DRAG_START_PX, from.y);
+    await this.page.mouse.move(to.x, to.y);
+    await this.page.mouse.up();
+  }
+
   /** 一个元素的中心。 */
   async centerOf(locator: Locator): Promise<Point> {
     const box = await this.boxOf(locator);
@@ -332,16 +377,25 @@ export class WorkbenchPage {
     return this.card(cardId).locator(`[data-edge="${edge}"]`);
   }
 
-  /** 网格矩形对应的卡框在屏幕上的位置（扣掉卡片之间的间距）；固定的卡按固定区算。 */
-  async screenBoxOf(rect: GridRect, isPinned = false): Promise<Box> {
-    const grid = await this.screenGrid();
-    const area = await this.boxOf(this.areaElement);
-    const originX = isPinned ? area.x + GRID_PAD : grid.originX;
+  /** 网格矩形对应的卡框在屏幕上的位置（扣掉卡片之间的间距）；`layer` 是卡在哪一层。 */
+  async screenBoxOf(rect: GridRect, layer: GridLayer = NORMAL_LAYER): Promise<Box> {
+    const grid = await this.screenGrid(layer);
     return {
-      x: originX + rect.col * grid.colPx + CARD_GAP / 2,
+      x: grid.originX + rect.col * grid.colPx + CARD_GAP / 2,
       y: grid.originY + rect.row * grid.rowPx + CARD_GAP / 2,
       width: rect.w * grid.colPx - CARD_GAP,
       height: rect.h * grid.rowPx - CARD_GAP,
+    };
+  }
+
+  /** 悬浮卡的比例对应的卡框在屏幕上的位置：按画布区的大小换算，不吸附格子、不扣间距。 */
+  async floatScreenBox(box: FloatBox): Promise<Box> {
+    const area = await this.areaBox();
+    return {
+      x: area.x + box.left * area.width,
+      y: area.y + box.top * area.height,
+      width: box.width * area.width,
+      height: box.height * area.height,
     };
   }
 
@@ -369,9 +423,93 @@ export class WorkbenchPage {
     }).toPass({ timeout: 3000 });
   }
 
-  /** 等一张卡在界面上摆到网格矩形 `rect` 的位置。 */
-  async expectCardAt(cardId: string, rect: GridRect, isPinned = false): Promise<void> {
-    await this.expectBox(this.card(cardId), () => this.screenBoxOf(rect, isPinned));
+  /** 等一张卡在界面上摆到网格矩形 `rect` 的位置；`layer` 是卡在哪一层。 */
+  async expectCardAt(
+    cardId: string,
+    rect: GridRect,
+    layer: GridLayer = NORMAL_LAYER,
+  ): Promise<void> {
+    await this.expectBox(this.card(cardId), () => this.screenBoxOf(rect, layer));
+  }
+
+  /** 屏幕上这一点露在最上面的是哪张卡；没有卡时是 `null`。 */
+  cardIdAtPoint(point: Point): Promise<string | null> {
+    return this.page.evaluate(
+      ({ x, y }) =>
+        document.elementFromPoint(x, y)?.closest('[data-card-id]')?.getAttribute('data-card-id') ??
+        null,
+      point,
+    );
+  }
+
+  /**
+   * 从现在起记下每张卡触发的过渡动画，用来核对「是动过去的，不是瞬移」。
+   * 卡换层时它的元素会重建，所以监听挂在 document 上，不挂在某个元素上。
+   */
+  async recordTransitions(): Promise<void> {
+    await this.page.evaluate(() => {
+      const records: string[] = [];
+      Reflect.set(globalThis, 'cardTransitions', records);
+      document.addEventListener(
+        'transitionrun',
+        (event) => {
+          const cardId =
+            event.target instanceof Element ? event.target.getAttribute('data-card-id') : null;
+          if (cardId !== null) {
+            records.push(`${cardId} ${event.propertyName}`);
+          }
+        },
+        true,
+      );
+    });
+  }
+
+  /** 从现在起逐帧记下一张卡在屏幕上的左边缘，用来抓一闪而过、量一次看不到的位置变化。 */
+  async recordCardFrames(cardId: string): Promise<void> {
+    await this.page.evaluate((id) => {
+      const lefts: number[] = [];
+      Reflect.set(globalThis, 'cardFrameLefts', lefts);
+      const record = (): void => {
+        const element = document.querySelector(`[data-card-id="${id}"]`);
+        if (element !== null) {
+          lefts.push(element.getBoundingClientRect().left);
+        }
+        if (Reflect.get(globalThis, 'cardFrameLefts') === lefts) {
+          requestAnimationFrame(record);
+        }
+      };
+      requestAnimationFrame(record);
+    }, cardId);
+  }
+
+  /** 再等 `frameCount` 帧，停下 {@link recordCardFrames} 的记录，返回每一帧的左边缘。 */
+  recordedCardFrames(frameCount: number): Promise<number[]> {
+    return this.page.evaluate(async (count) => {
+      for (let frame = 0; frame < count; frame += 1) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+      const recorded: unknown = Reflect.get(globalThis, 'cardFrameLefts');
+      Reflect.set(globalThis, 'cardFrameLefts', null);
+      if (!Array.isArray(recorded)) {
+        throw new Error('还没开始逐帧记录');
+      }
+      return recorded.filter((left): left is number => typeof left === 'number');
+    }, frameCount);
+  }
+
+  /** 某张卡从 {@link recordTransitions} 起触发过哪些属性的过渡动画。 */
+  transitionsOf(cardId: string): Promise<string[]> {
+    return this.page.evaluate((id) => {
+      const recorded: unknown = Reflect.get(globalThis, 'cardTransitions');
+      if (!Array.isArray(recorded)) {
+        throw new Error('还没开始记录过渡动画');
+      }
+      const prefix = `${id} `;
+      return recorded
+        .filter((record): record is string => typeof record === 'string')
+        .filter((record) => record.startsWith(prefix))
+        .map((record) => record.slice(prefix.length));
+    }, cardId);
   }
 
   /** 在滚动画布的一格上点右键，从「新建卡片」里选一种，返回新卡的 id。 */
@@ -392,15 +530,16 @@ export class WorkbenchPage {
   }
 
   /**
-   * 检查画布上的卡都不重叠：模型里同一区（固定区或滚动画布）的卡两两不重叠，
-   * 界面上同一区的卡框也不重叠（卡框可能还在过渡动画里，等它停下）。
+   * 检查同一层的卡都不重叠：模型里普通卡之间、固定卡之间两两不重叠，界面上它们的卡框也不重叠
+   * （卡框可能还在过渡动画里，等它停下）。不同层的卡、悬浮的卡本来就可以叠在一起，不查。
    */
   async expectNoOverlap(): Promise<void> {
     const { cards } = await this.canvas();
-    const pairs = cards.flatMap((first, index) =>
-      cards
+    const gridCards = cards.flatMap((card) => (card.status === 'floating' ? [] : [card]));
+    const pairs = gridCards.flatMap((first, index) =>
+      gridCards
         .slice(index + 1)
-        .filter((second) => first.isPinned === second.isPinned)
+        .filter((second) => first.status === second.status)
         .map((second) => ({ first, second })),
     );
     for (const { first, second } of pairs) {

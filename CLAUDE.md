@@ -39,6 +39,7 @@ pnpm check            # 格式、lint、类型、依赖边界、没人用的代�
 pnpm check:all        # 再加上单测和覆盖率、浏览器端到端测试、Mac 客户端测试
 pnpm test             # 单测：浏览器项目 + Node 项目
 pnpm test:e2e         # 浏览器端到端测试（Chromium、WebKit）
+pnpm test:perf        # 画布帧率；不在 check:all 里，合到 beta 前在机器空闲时跑
 pnpm test:desktop     # Mac 客户端测试（只在 macOS 上跑）
 pnpm format           # 按 Prettier 改格式
 pnpm lint:fix         # 自动修能修的 lint 问题

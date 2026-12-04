@@ -2,7 +2,7 @@
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   background: var(--oa-chrome-wash), var(--oa-chrome);
   user-select: none;
@@ -15,10 +15,12 @@
   grid-column: 1 / -1;
   -webkit-app-region: drag;
 }
+/* 图标栏是一张 44 像素宽的「卡」，左边留 8 像素；右边那 8 像素由画布区自己的内边距出 */
 .rail {
   grid-row: -2;
   grid-column: 1;
   min-height: 0;
+  margin: 8px 0 8px 8px;
 }
 .canvasArea {
   grid-row: -2;

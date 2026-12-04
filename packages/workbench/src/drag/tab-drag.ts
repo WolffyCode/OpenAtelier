@@ -1,12 +1,14 @@
 import {
   detachedTabRect,
-  scrollRectsOf,
+  isOnGrid,
+  rectsOfStatus,
   type CanvasHandle,
   type CardState,
   type GridRect,
   type TabDestination,
   type TabState,
 } from '@openatelier/client-core';
+import { MIN_CARD_SIZE, type GridSize } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { CardActions } from '../card/card-actions.ts';
@@ -53,7 +55,7 @@ function detachTarget(context: TabDragContext, pointer: Point): TabTarget {
   const rect = detachedTabRect({
     cell,
     preferred: context.preferredSize,
-    others: scrollRectsOf(remainingCards),
+    others: rectsOfStatus(remainingCards, 'normal'),
   });
   return { kind: 'detach', rect };
 }
@@ -85,10 +87,7 @@ function showTarget(
   store.update({
     tabInsertion: insertion,
     mergeTargetCardId: target?.kind === 'merge' ? target.cardId : null,
-    preview:
-      detachedRect === undefined
-        ? null
-        : { rect: detachedRect, isPinnedZone: false, isValid: true },
+    preview: detachedRect === undefined ? null : { rect: detachedRect, layer: 'normal' },
   });
 }
 
@@ -138,6 +137,11 @@ function dropTab(
   }
 }
 
+// 页签那种卡片类型没登记时，新卡就按原来那张卡的大小来；悬浮的卡不占格子，用最小尺寸
+function sizeOfCard(card: CardState): GridSize {
+  return isOnGrid(card) ? { w: card.rect.w, h: card.rect.h } : MIN_CARD_SIZE;
+}
+
 /** 拖页签：在自己标题栏里调顺序、拖到别的卡的标题栏合并、拖到空白处变成新卡。 */
 export function useTabDrag(
   card: CardState,
@@ -152,7 +156,7 @@ export function useTabDrag(
   return useCallback(
     (event: PointerEvent<HTMLElement>, tab: TabState) => {
       const preferredSize =
-        runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? card.rect;
+        runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? sizeOfCard(card);
       const context: TabDragContext = { card, tab, environment, preferredSize };
       const label = display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title);
       const effects = {

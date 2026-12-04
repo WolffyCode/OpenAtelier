@@ -95,6 +95,8 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 不直接在这三个分支上提交。需求分支合回 `alpha` 由做需求的人或 agent 自己完成；合到 `beta`、`release` 只在维护者说了之后做：要试用时把 `alpha` 合并到 `beta`，在 `beta` 上打包；试用通过后把 `beta` 合并到 `release`。在 `beta` 上发现的问题，同样从 `alpha` 拉 `fix/` 分支修，合进 `alpha` 之后再带到 `beta`。
 
+合到 `beta` 之前，在机器空闲时跑一次 `pnpm test:perf`（量帧率的性能用例，不在 `check:all` 里，见 [testing.md](testing.md#性能测试)），把量到的帧间隔写进这次带进 `beta` 的需求文档的验收记录；没过就先不合。
+
 ## 并发开发
 
 几个插件同时开发时，每个插件是一个单位：一份需求文档、一个分支、一个 worktree，分支名带上范围：
