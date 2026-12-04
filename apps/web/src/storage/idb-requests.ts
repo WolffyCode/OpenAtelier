@@ -83,6 +83,18 @@ export async function applyBatch(transaction: IDBTransaction, batch: WriteBatch)
   }
 }
 
+/**
+ * 不带版本号打开数据库：拿到的是它现在的版本，不会触发升级。
+ * @throws（Promise 失败）打不开时
+ */
+export function openAtCurrentVersion(name: string): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name);
+    request.addEventListener('success', () => resolve(request.result));
+    request.addEventListener('error', () => reject(request.error));
+  });
+}
+
 /** 新建第 1 版的四张表和 `tabStates` 上按画布查的索引。 */
 export function createStores(database: IDBDatabase): void {
   database.createObjectStore(STORE_NAMES.meta);

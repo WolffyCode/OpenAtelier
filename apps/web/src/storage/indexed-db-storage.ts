@@ -20,6 +20,7 @@ import {
   ALL_STORES,
   applyBatch,
   createStores,
+  openAtCurrentVersion,
   readSnapshot,
   requestResult,
   transactionDone,
@@ -161,14 +162,6 @@ function currentVersion(name: string): Promise<number> {
   });
 }
 
-function openCurrent(name: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name);
-    request.addEventListener('success', () => resolve(request.result));
-    request.addEventListener('error', () => reject(request.error));
-  });
-}
-
 /**
  * 打开工作台的 IndexedDB：先不带版本号读出现在的版本。跟程序要的一样就正常打开；比程序要的旧，带新版本号
  * 重新打开，在升级事务里按顺序迁移；比程序要的新，只读打开。升级被别的页面挡住、迁移失败、浏览器不让用
@@ -183,7 +176,7 @@ export async function openIndexedDbStorage(options: IndexedDbOptions): Promise<S
     if (version > options.schema.version) {
       return {
         status: 'newer',
-        storage: new IndexedDbStorage(await openCurrent(options.name), options),
+        storage: new IndexedDbStorage(await openAtCurrentVersion(options.name), options),
       };
     }
     const blocked = Promise.withResolvers<'blocked'>();
@@ -213,7 +206,7 @@ async function openingOfError(error: unknown, options: IndexedDbOptions): Promis
   if (error instanceof OpenError && error.failure === 'version-too-high') {
     return {
       status: 'newer',
-      storage: new IndexedDbStorage(await openCurrent(options.name), options),
+      storage: new IndexedDbStorage(await openAtCurrentVersion(options.name), options),
     };
   }
   if (error instanceof OpenError) {
@@ -230,6 +223,7 @@ class IndexedDbStorage implements WorkbenchStorage {
   private readonly closeListeners = new Set<
     (reason: 'version-change' | 'connection-lost') => void
   >();
+  private isChannelOpen = true;
 
   constructor(database: IDBDatabase, options: IndexedDbOptions) {
     this.database = database;
@@ -335,7 +329,9 @@ class IndexedDbStorage implements WorkbenchStorage {
     try {
       await applyBatch(transaction, decided.batch);
       await done;
-      this.channel.postMessage(changeOf(decided.batch));
+      if (this.isChannelOpen) {
+        this.channel.postMessage(changeOf(decided.batch));
+      }
       return decided.result;
     } catch (error) {
       abortQuietly(transaction);
@@ -351,6 +347,9 @@ class IndexedDbStorage implements WorkbenchStorage {
     database.addEventListener('versionchange', () => {
       database.close();
       this.closeListeners.forEach((listener) => listener('version-change'));
+      // 别的页面升级了数据库，这个页面只能刷新：频道也关掉，不再广播、也不再收别人的改动
+      this.isChannelOpen = false;
+      this.channel.close();
     });
     // 浏览器那边把连接关掉了（比如存储进程被杀）
     database.addEventListener('close', () => {

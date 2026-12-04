@@ -1,7 +1,7 @@
 import type { EditLock, LockMode } from '@openatelier/client-core';
 
-/** 画布编辑锁的名字：同一来源的页面抢的是同一把。 */
-export const EDIT_LOCK_NAME = 'openatelier-workbench-edit';
+// 画布编辑锁的名字：同一来源的页面抢的是同一把（端到端测试里 tests/e2e/storage/platform.spec.ts 也写了这个名字）
+const EDIT_LOCK_NAME = 'openatelier-workbench-edit';
 
 /** {@link createWebLock} 的参数。 */
 interface WebLockOptions {

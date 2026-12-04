@@ -1,5 +1,5 @@
 import { playwright } from '@vitest/browser-playwright';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 
@@ -10,6 +10,9 @@ const BROWSER_TEST_FILES = [
   'plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
   'tests/fixtures/plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
 ];
+// 存储和编辑锁的浏览器实现（IndexedDB、Web Locks）在 WebKit 里再跑一遍（需求 0004）；整个浏览器项目都
+// 加上 WebKit 太重，只加这一个目录
+const WEBKIT_TEST_FILES = ['apps/web/src/storage/**/*.test.ts'];
 // 只在 host 进程（Node）里跑的代码，以及仓库脚本
 const NODE_TEST_FILES = [
   'packages/host-core/src/**/*.test.ts',
@@ -23,24 +26,35 @@ const NODE_TEST_FILES = [
 const CORE_PACKAGE_LINE_COVERAGE = 90;
 const DEFAULT_LINE_COVERAGE = 70;
 
+function browserProject(
+  name: string,
+  include: string[],
+  browser: 'chromium' | 'webkit',
+): TestProjectInlineConfiguration {
+  return {
+    test: {
+      name,
+      include,
+      browser: {
+        enabled: true,
+        provider: playwright(),
+        headless: !isHeaded,
+        instances: [{ browser }],
+        screenshotDirectory: 'test-results/vitest-screenshots',
+      },
+    },
+  };
+}
+
 export default defineConfig({
   test: {
     // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 -t 或文件名过滤
     allowOnly: false,
     projects: [
-      {
-        test: {
-          name: 'browser',
-          include: BROWSER_TEST_FILES,
-          browser: {
-            enabled: true,
-            provider: playwright(),
-            headless: !isHeaded,
-            instances: [{ browser: 'chromium' }],
-            screenshotDirectory: 'test-results/vitest-screenshots',
-          },
-        },
-      },
+      browserProject('browser', BROWSER_TEST_FILES, 'chromium'),
+      // v8 覆盖率只能从 Chromium 里收，所以收覆盖率的那一轮（pnpm test:coverage）只挑 browser 和 node
+      // 两个项目跑；这个项目单独用 pnpm test:webkit 跑，在合并后检查里
+      browserProject('browser-webkit', WEBKIT_TEST_FILES, 'webkit'),
       { test: { name: 'node', include: NODE_TEST_FILES, environment: 'node' } },
     ],
     coverage: {

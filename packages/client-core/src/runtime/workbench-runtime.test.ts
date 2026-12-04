@@ -13,6 +13,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { canvasIdSchema } from '../ids.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
+import { registerTestCards } from './testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 
 interface Spies {
@@ -86,18 +87,7 @@ async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boole
   });
   const spies = createSpies();
   const component = noteComponent(spies, options.shouldFail);
-  const register = () =>
-    new Promise<() => Promise<void>>((resolve) => {
-      const fiber = root.plugin({
-        name: 'openatelier.test',
-        inject: ['components', 'cardTypes'],
-        apply(ctx: Context) {
-          ctx.components.register(component);
-          ctx.cardTypes.register(noteCard);
-          resolve(() => fiber.dispose());
-        },
-      });
-    });
+  const register = () => registerTestCards(root, { component, cardType: noteCard });
   const unregister = options.isRegistered === false ? undefined : await register();
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   if (canvasId === null) {

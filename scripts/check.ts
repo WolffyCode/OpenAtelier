@@ -5,7 +5,7 @@
  * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端。全过就记一张凭据
  *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
  * - `--all`：上面这些再加 WebKit 端到端和（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
- * - `--after-merge`：只跑移出合并门槛的那两项（WebKit 端到端、Mac 客户端），合进 alpha 之后在后台跑，
+ * - `--after-merge`：只跑移出合并门槛的那几项（WebKit 单测和端到端、Mac 客户端），合进 alpha 之后在后台跑，
  *   结果写进文件，用 `pnpm check:last` 看（scripts/lib/after-merge.ts）。
  *
  * 量帧率的性能用例不在这里：它要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
@@ -44,8 +44,10 @@ const MERGE_TEST_GATES: readonly Gate[] = [
   { name: '单测和覆盖率', script: 'test:coverage' },
   { name: 'Chromium 端到端', script: 'test:e2e:chromium' },
 ];
-/** 移出合并门槛、合进 alpha 之后再跑的：慢，而且 WebKit 偶发停摆要靠重跑兜（docs/testing.md）。 */
+/** 移出合并门槛、合进 alpha 之后再跑的：慢，而且 WebKit 偶发停摆要靠重跑兜（docs/testing.md）。
+ * WebKit 单测也在这里：v8 覆盖率只能从 Chromium 里收，带 `--coverage` 的那一轮不能带 WebKit 项目。 */
 const AFTER_MERGE_GATES: readonly Gate[] = [
+  { name: 'WebKit 单测', script: 'test:webkit' },
   { name: 'WebKit 端到端', script: 'test:e2e:webkit' },
   { name: 'Mac 客户端', script: 'test:desktop' },
 ];

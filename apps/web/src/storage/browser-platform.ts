@@ -12,8 +12,8 @@ import { createWebLock } from './web-lock.ts';
 // WebKit 没有 requestIdleCallback：退回到过一会儿再做
 const IDLE_FALLBACK_MS = 1000;
 
-/** {@link Scheduler} 的浏览器实现：动画帧、计时器、空闲回调。 */
-export const browserScheduler: Scheduler = {
+// Scheduler 的浏览器实现：动画帧、计时器、空闲回调
+const browserScheduler: Scheduler = {
   nextFrame: (callback) => {
     const frame = requestAnimationFrame(() => callback());
     return () => cancelAnimationFrame(frame);
@@ -32,11 +32,9 @@ export const browserScheduler: Scheduler = {
   },
 };
 
-/**
- * {@link Lifecycle} 的浏览器实现：`visibilitychange` 转成隐藏、`pageshow` 从往返缓存恢复；
- * 「即将关闭」由 Mac 客户端的主进程调页面上的 {@link PREPARE_TO_CLOSE}。
- */
-export function createBrowserLifecycle(): Lifecycle {
+// Lifecycle 的浏览器实现：visibilitychange 转成隐藏、pageshow 从往返缓存恢复；
+// 「即将关闭」由 Mac 客户端的主进程调页面上的 PREPARE_TO_CLOSE
+function createBrowserLifecycle(): Lifecycle {
   const closingListeners = new Set<() => Promise<void>>();
   globalThis[PREPARE_TO_CLOSE] = async () => {
     await Promise.all([...closingListeners].map((listener) => listener()));

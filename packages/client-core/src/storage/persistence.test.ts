@@ -10,6 +10,7 @@ import {
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { ReadOnlyError } from '../models/model-instance.ts';
+import { registerTestCards } from '../runtime/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { TAB_STATE_DEBOUNCE_MS } from './change-tracker.ts';
 import {
@@ -127,18 +128,7 @@ async function openPage(
     appVersion: '0.0.0-test',
   });
   const component = noteComponent(options);
-  const register = () =>
-    new Promise<() => Promise<void>>((resolve) => {
-      const fiber = root.plugin({
-        name: 'openatelier.test',
-        inject: ['components', 'cardTypes'],
-        apply(ctx: Context) {
-          ctx.components.register(component);
-          ctx.cardTypes.register(noteCard);
-          resolve(() => fiber.dispose());
-        },
-      });
-    });
+  const register = () => registerTestCards(root, { component, cardType: noteCard });
   const unregister = await register();
   return { runtime, page, unregister, register };
 }

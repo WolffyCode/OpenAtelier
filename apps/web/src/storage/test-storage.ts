@@ -8,23 +8,21 @@ import {
   type StoredSnapshot,
   type WorkbenchStorage,
 } from '@openatelier/client-core';
-import { ALL_STORES, readSnapshot, requestResult, transactionDone } from './idb-requests.ts';
+import {
+  ALL_STORES,
+  openAtCurrentVersion,
+  readSnapshot,
+  requestResult,
+  transactionDone,
+} from './idb-requests.ts';
 
 // 只给测试钩子用：端到端测试经它把存储写成要的样子、读出真实内容、注入写失败
-
-function openExisting(name: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name);
-    request.addEventListener('success', () => resolve(request.result));
-    request.addEventListener('error', () => reject(request.error));
-  });
-}
 
 /** 存储里此刻的原始内容，连同隔离表。 */
 export async function dumpDatabase(
   name: string,
 ): Promise<StoredSnapshot & { readonly quarantine: QuarantineRecord[] }> {
-  const database = await openExisting(name);
+  const database = await openAtCurrentVersion(name);
   try {
     const transaction = database.transaction(ALL_STORES, 'readonly');
     const [snapshot, quarantine] = await Promise.all([
@@ -39,7 +37,7 @@ export async function dumpDatabase(
 
 /** 不经核对，把三张表整个换成 `snapshot`（隔离表不动）。写完要刷新页面，页面才会按它启动。 */
 export async function seedDatabase(name: string, snapshot: StoredSnapshot): Promise<void> {
-  const database = await openExisting(name);
+  const database = await openAtCurrentVersion(name);
   try {
     const transaction = database.transaction(ALL_STORES, 'readwrite');
     const done = transactionDone(transaction);
@@ -60,7 +58,7 @@ export async function seedDatabase(name: string, snapshot: StoredSnapshot): Prom
 
 /** 把数据库版本加一：别的页面上的连接会收到 `versionchange`，再打开时数据就「来自更新的版本」。 */
 export async function bumpDatabaseVersion(name: string): Promise<void> {
-  const current = await openExisting(name);
+  const current = await openAtCurrentVersion(name);
   const nextVersion = current.version + 1;
   current.close();
   await new Promise<void>((resolve, reject) => {
