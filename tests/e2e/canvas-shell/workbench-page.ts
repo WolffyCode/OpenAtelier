@@ -399,6 +399,32 @@ export class WorkbenchPage {
     return this.areaElement.locator('[data-drop-preview]');
   }
 
+  /** 一张卡上的合并高亮：指针在它的合并区里时出现，停够 0.3 秒后变成 `ready`。 */
+  mergeOverlay(cardId: string): Locator {
+    return this.card(cardId).locator('[data-merge-target]');
+  }
+
+  /** 等一张卡的合并高亮亮满（停够了，松手就并进去）。 */
+  async expectMergeReady(cardId: string): Promise<void> {
+    await expect(this.mergeOverlay(cardId)).toHaveAttribute('data-merge-target', 'ready');
+  }
+
+  /**
+   * 一张卡上横向的一点：`fromEdge` 是从哪边量，`depth` 是占卡宽的比例（0.2 在合并区里，0.9 在插入区）；
+   * 竖直方向取卡的正中。
+   */
+  async pointInCard(
+    cardId: string,
+    place: { readonly fromEdge: 'left' | 'right'; readonly depth: number },
+  ): Promise<Point> {
+    const box = await this.boxOf(this.card(cardId));
+    const offset = place.depth * box.width;
+    return {
+      x: place.fromEdge === 'right' ? box.x + box.width - offset : box.x + offset,
+      y: box.y + box.height / 2,
+    };
+  }
+
   /** 拖动、缩放时浮现的网格点。 */
   get gridDots(): Locator {
     return this.areaElement.locator('[data-grid-dots]');
@@ -449,7 +475,7 @@ export class WorkbenchPage {
 
   /**
    * 把一张卡整张并进另一张卡：按住标题栏，一步落到目标卡的标题栏上再松手。
-   * 只是顺带用到合并的用例用它，不经过中间的挤占；合并本身的手感由专门的用例一点点拖着验。
+   * 只是顺带用到合并的用例用它，不经过中间的插入预览；合并本身的手感由专门的用例一点点拖着验。
    */
   async mergeCardInto(sourceCardId: string, targetCardId: string): Promise<void> {
     const from = await this.grabPoint(sourceCardId);
@@ -458,6 +484,8 @@ export class WorkbenchPage {
     await this.page.mouse.down();
     await this.page.mouse.move(from.x + DRAG_START_PX, from.y);
     await this.page.mouse.move(to.x, to.y);
+    // 合并要停一会儿，等整张卡亮满了才松手
+    await this.expectMergeReady(targetCardId);
     await this.page.mouse.up();
   }
 

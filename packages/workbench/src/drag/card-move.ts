@@ -23,7 +23,7 @@ import {
   type DragState,
 } from '../canvas/drag-store.ts';
 import { cellNearestToCardCorner, rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
-import { closestCardElement, landCardElement } from './card-element.ts';
+import { closestCardElement, landCardElement, liftCardElement } from './card-element.ts';
 import { startEdgeAutoScroll } from './auto-scroll.ts';
 import { startZoneTracking } from './drop-targets.ts';
 import { useFloatMove } from './float-move.ts';
@@ -91,7 +91,8 @@ class CardMoveSession {
   }
 
   begin(): void {
-    const { card, space, dragStore } = this.context;
+    const { card, element, space, dragStore } = this.context;
+    liftCardElement(element);
     dragStore.getState().update({ liftedCardId: card.id, isGridVisible: true });
     if (this.isSpaceScrolled) {
       this.stopAutoScroll = startEdgeAutoScroll(
@@ -116,12 +117,6 @@ class CardMoveSession {
   /** 卡从眼前的位置滑回拖之前的地方。 */
   restore(): void {
     landCardElement(this.context.element, { from: this.visualPixels(), to: this.origin });
-  }
-
-  /** 拖动彻底结束：撤掉落地用的过渡。 */
-  finish(): void {
-    const { element } = this.context;
-    Reflect.deleteProperty(element.dataset, 'landing');
   }
 
   /** 把这次拖动写进模型；没停够的合并、落在原处、放不下、画布外返回 `undefined`，卡滑回原处。 */
@@ -284,10 +279,7 @@ function useGridMove(
         return;
       }
       const session = new CardMoveSession({ card, element, space, environment, dragStore }, event);
-      const settle = (): void => {
-        session.finish();
-        dragStore.getState().reset();
-      };
+      const settle = (): void => dragStore.getState().reset();
       beginPointerDrag(event, {
         start: () => session.begin(),
         move: (moveEvent) => session.moveTo(moveEvent.clientX, moveEvent.clientY),

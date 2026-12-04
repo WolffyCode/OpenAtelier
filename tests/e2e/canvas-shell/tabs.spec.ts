@@ -188,26 +188,28 @@ test.describe('页签：拖动', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('把页签拖到两张卡之间的缝上：变成一张新卡插进去，后面的卡往右让', async ({ page }) => {
+  test('把页签往左拖进一张卡的远端：变成一张新卡插在它前面，它往右让', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 10, h: 16 });
+    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
+    const source = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 10, h: 16 });
     const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
-    const gap = await workbench.gridPoint({ col: 10, row: 8 });
+    const enter = await workbench.pointInCard(left.cardId, { fromEdge: 'right', depth: 0.1 });
+    const far = await workbench.pointInCard(left.cardId, { fromEdge: 'right', depth: 0.9 });
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    await page.mouse.move(gap.x, gap.y, { steps: 8 });
-    await workbench.expectCardAt(right.cardId, { col: 18, row: 0, w: 10, h: 16 });
+    await page.mouse.move(enter.x, enter.y, { steps: 8 });
+    await page.mouse.move(far.x, far.y, { steps: 4 });
+    await workbench.expectCardAt(left.cardId, { col: 8, row: 0, w: 10, h: 16 });
     await page.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
     const newCardId = await workbench.cardIdOfTab(counterTabId);
     if (newCardId === undefined) {
       throw new Error('页签不见了');
     }
-    expect(await workbench.rectOf(newCardId)).toEqual({ col: 10, row: 8, w: 8, h: 8 });
-    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 10, h: 16 });
+    expect(await workbench.rectOf(newCardId)).toEqual({ col: 0, row: 0, w: 8, h: 8 });
+    expect(await workbench.rectOf(left.cardId)).toEqual({ col: 8, row: 0, w: 10, h: 16 });
     await workbench.expectNoOverlap();
   });
 
@@ -224,7 +226,7 @@ test.describe('页签：拖动', () => {
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 8 });
-    await expect(workbench.header(target.cardId)).toHaveAttribute('data-merge-target', 'true');
+    await workbench.expectMergeReady(target.cardId);
     await page.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(movingTabId)).toBe(target.cardId);
     const merged = await workbench.cardState(target.cardId);

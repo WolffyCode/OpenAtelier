@@ -147,6 +147,28 @@ describe('拖标题栏移动卡片', () => {
     await expect.poll(() => isLifted(left)).toBe('false');
   });
 
+  test('落不下的时候卡是滑回原处的，不是一下子跳回去', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    // 指针停在右边那张卡的合并区里，没停够就松手：卡要滑回原处
+    const dropPoint = dragPointerInto(runtime, left, {
+      target: right,
+      fromEdge: 'left',
+      depth: 0.3,
+    });
+    await expect.poll(() => mergeStateOf(right)).toBe('pending');
+    const liftedBox = cardElement(left).getBoundingClientRect();
+    expect(liftedBox.left).not.toBe(screenLeftOfColumn(LEFT_CARD.col));
+    releasePointer(dropPoint);
+    // 松手那一下还停在眼前的位置，位置的过渡开着：接下来才滑回去
+    const justDropped = cardElement(left).getBoundingClientRect();
+    expect(Math.round(justDropped.left)).toBe(Math.round(liftedBox.left));
+    expect(getComputedStyle(cardElement(left)).transitionProperty).toContain('left');
+    await expect
+      .poll(() => Math.round(cardElement(left).getBoundingClientRect().left))
+      .toBe(Math.round(screenLeftOfColumn(LEFT_CARD.col)));
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+  });
+
   test('移动的命令被拒时，卡回到原处并提示原因', async () => {
     const { runtime, left } = await renderTwoCards();
     vi.spyOn(activeCanvasOf(runtime), 'dispatch').mockRejectedValueOnce(new Error('那里放不下'));
