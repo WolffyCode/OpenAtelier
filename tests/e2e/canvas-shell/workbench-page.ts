@@ -56,6 +56,8 @@ const NORMAL_LAYER: GridLayer = 'normal';
 const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 // 按下后要挪过 4 像素拖动才算开始
 const DRAG_START_PX = 6;
+// 并进别的卡时落在哪：从进来那条边往里走这么多卡宽，稳稳落在近端 2/3 的合并区里
+const MERGE_DEPTH = 0.2;
 // 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
 const BOX_TOLERANCE_PX = 1.5;
 // 中文环境下的文案：本文件的帮手都在中文环境里用
@@ -556,12 +558,27 @@ export class WorkbenchPage {
    */
   async mergeCardInto(sourceCardId: string, targetCardId: string): Promise<void> {
     const from = await this.grabPoint(sourceCardId);
-    const to = await this.grabPoint(targetCardId);
+    await this.dragIntoMergeZone(from, targetCardId);
+  }
+
+  /** 把一个页签并进另一张卡：按住页签，落到那张卡的合并区，等它亮满再松手。 */
+  async mergeTabInto(tabId: string, targetCardId: string): Promise<void> {
+    const from = await this.centerOf(this.tabButton(tabId));
+    await this.dragIntoMergeZone(from, targetCardId);
+  }
+
+  /**
+   * 从 `from` 拖到目标卡的合并区，等整张卡亮满了才松手。落点取「进来那边往里 1/5 卡宽」处：
+   * 近端 2/3 才是合并区，标题栏靠左那点从右边进来时已经越过 2/3，落在插入区了。
+   */
+  private async dragIntoMergeZone(from: Point, targetCardId: string): Promise<void> {
+    const box = await this.boxOf(this.card(targetCardId));
+    const fromEdge = from.x < box.x ? 'left' : 'right';
+    const to = await this.pointInCard(targetCardId, { fromEdge, depth: MERGE_DEPTH });
     await this.mouse.move(from.x, from.y);
     await this.mouse.down();
     await this.mouse.move(from.x + DRAG_START_PX, from.y);
-    await this.mouse.move(to.x, to.y);
-    // 合并要停一会儿，等整张卡亮满了才松手
+    await this.mouse.move(to.x, to.y, { steps: 4 });
     await this.expectMergeReady(targetCardId);
     await this.mouse.up();
   }
