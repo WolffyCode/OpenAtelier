@@ -76,3 +76,5 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 ## 性能测试
 
 画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。无头浏览器的帧时钟不一定是 60 Hz（无头的 WebKit 连空页面的帧间隔 p95 也在 18 毫秒左右），所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（Chromium 0.1 毫秒，WebKit 1 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。
+
+这条用例要独占机器：`playwright.config.ts` 把它单独放在 `chromium-performance`、`webkit-performance` 两个项目里，等别的端到端用例全部跑完，再先 Chromium、后 WebKit 串行跑。跟别的用例并行时，几个 worker 的浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果会跟着别的用例时好时坏。别的用例没过时它不跑。
