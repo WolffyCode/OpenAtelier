@@ -1,6 +1,7 @@
 /**
  * 一条命令跑完门禁：静态检查并行跑，全部跑完再统一报告，一次看到所有问题。
  * `--all` 再接着依次跑单测（带覆盖率）、浏览器端到端测试，以及（只在 macOS 上）Mac 客户端测试。
+ * 量帧率的性能用例不在这里：它要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
  */
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';

@@ -18,7 +18,7 @@ const PERCENTILE = 0.95;
 // 同一帧的间隔会在相邻两个取整值之间跳，所以留两个取整单位的余量；真掉一帧是 33 毫秒以上，照样抓得到
 const TIMESTAMP_QUANTUM_MS = { chromium: 0.1, webkit: 1 } as const;
 const JITTER_QUANTA = 2;
-// 几套端到端测试并行跑时，机器负载会把空闲时的帧间隔也拉高。空闲基线本身就超过指标时，
+// 机器忙时，负载会把空闲时的帧间隔也拉高。空闲基线本身就超过指标时，
 // 比的是「拖动有没有比空着更卡」，这样量到的是我们自己的代码，不是这台机器此刻有多忙
 const LOAD_TOLERANCE_MS = 1;
 const TIMESTAMP_PRECISION = 10;
