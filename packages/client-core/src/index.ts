@@ -43,6 +43,7 @@ export {
   type TabState,
 } from './models/canvas-state.ts';
 export type { PushResult } from './layout/push.ts';
+export { insertIntoRow, type InsertSide } from './layout/row-insert.ts';
 export { dropZoneAt, type DropZone, type ZoneTarget } from './models/drop-zone.ts';
 export { pushWithinLayer, resizeOnGrid } from './models/grid-layer.ts';
 export {

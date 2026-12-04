@@ -7,6 +7,7 @@ import {
   closeCard,
   closeTab,
   createCard,
+  insertCard,
   maximizeCard,
   mergeCards,
   moveCard,
@@ -39,9 +40,12 @@ const screenRectSchema = z.object({
   w: z.number().int(),
   h: z.number().int(),
 });
+const insertSideSchema = z.enum(['before', 'after']);
+const rowTargetSchema = z.object({ targetCardId: cardIdSchema, side: insertSideSchema });
 const tabDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('card'), cardId: cardIdSchema, index: z.number().int().optional() }),
   z.object({ kind: z.literal('new-card'), rect: gridRectSchema }),
+  rowTargetSchema.extend({ kind: z.literal('insert'), size: gridSizeSchema }),
 ]);
 
 /** 画布的模型 `openatelier.core/canvas`：卡片和页签都是它的状态，每个改布局的操作都是它的一条命令。 */
@@ -66,6 +70,14 @@ export const canvasModel = defineModel({
       input: cardTarget.extend({ rect: gridRectSchema }),
       output: nothing,
       describe: '把一张占网格的卡挪到 rect，压住的同层卡向右让开；放不下就报错',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    insertCard: {
+      input: cardTarget.extend(rowTargetSchema.shape),
+      output: nothing,
+      describe:
+        '把一张普通卡插到另一张普通卡的前面（before）或后面（after）：那一排从目标卡到它原来位置之间的卡依次让一格，压住的卡向右让开',
       visibility: 'public',
       risk: 'safe',
     },
@@ -147,7 +159,7 @@ export const canvasModel = defineModel({
       input: tabTarget.extend({ to: tabDestinationSchema, viewCol: columnSchema }),
       output: nothing,
       describe:
-        '挪动页签：换到别的卡、在自己的卡里调顺序、拖出来变成新卡；viewCol 是视口此刻看到的第一列',
+        '挪动页签：换到别的卡、在自己的卡里调顺序、拖出来变成新卡放在 rect、或者变成新卡插到一张普通卡的前后（insert）；viewCol 是视口此刻看到的第一列',
       visibility: 'public',
       risk: 'safe',
     },
@@ -171,6 +183,9 @@ export const canvasModel = defineModel({
         },
         moveCard: ({ cardId, rect }, { getState, setState }) => {
           setState(moveCard(getState(), cardId, rect));
+        },
+        insertCard: (input, { getState, setState }) => {
+          setState(insertCard(getState(), input));
         },
         resizeCard: ({ cardId, rect }, { getState, setState }) => {
           setState(resizeCard(getState(), cardId, rect));

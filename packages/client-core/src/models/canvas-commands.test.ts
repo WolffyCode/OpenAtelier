@@ -9,6 +9,7 @@ import {
   closeTab,
   createCard,
   floatCard,
+  insertCard,
   maximizeCard,
   mergeCards,
   moveCard,
@@ -326,6 +327,51 @@ describe('moveCard', () => {
     expect(() =>
       moveCard(canvas([left]), cardId('missing'), { col: 0, row: 8, w: 8, h: 6 }),
     ).toThrow('画布上没有卡片 card_missing');
+  });
+});
+
+/** 一排三张 8 列宽的卡，相邻之间空一列。 */
+function rowOfThree(): CanvasState {
+  return canvas([
+    card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+    card({ name: 'b', rect: { col: 9, row: 0, w: 8, h: 6 } }),
+    card({ name: 'c', rect: { col: 18, row: 0, w: 8, h: 6 } }),
+  ]);
+}
+
+describe('insertCard', () => {
+  test('挨着的两张：插到它前面就是互换', () => {
+    const next = insertCard(rowOfThree(), {
+      cardId: cardId('b'),
+      targetCardId: cardId('a'),
+      side: 'before',
+    });
+    expect(colsOf(next)).toEqual({ a: 9, b: 0, c: 18 });
+  });
+
+  test('隔着一张往右插到最后面：中间的往左让一格', () => {
+    const next = insertCard(rowOfThree(), {
+      cardId: cardId('a'),
+      targetCardId: cardId('c'),
+      side: 'after',
+    });
+    expect(colsOf(next)).toEqual({ a: 18, b: 0, c: 9 });
+  });
+
+  test('只有普通卡能插：固定的卡、插到自己旁边都报错，状态不动', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      card({ name: 'pinned', status: 'pinned', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() =>
+      insertCard(before, { cardId: cardId('pinned'), targetCardId: cardId('a'), side: 'before' }),
+    ).toThrow(/只有普通卡/);
+    expect(() =>
+      insertCard(before, { cardId: cardId('a'), targetCardId: cardId('pinned'), side: 'before' }),
+    ).toThrow(/不是普通卡/);
+    expect(() =>
+      insertCard(before, { cardId: cardId('a'), targetCardId: cardId('a'), side: 'after' }),
+    ).toThrow(/只有普通卡/);
   });
 });
 
@@ -1114,6 +1160,51 @@ describe('moveTab 拖出来变成新卡', () => {
       h: 6,
     });
     expect(next.maximizedCardId).toBeNull();
+  });
+
+  test('插进一排：新卡插到目标卡前面，后面的往右让；原卡留下', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
+      card({ name: 'b', rect: { col: 9, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveTab(before, {
+      tabId: tabId('a2'),
+      to: { kind: 'insert', targetCardId: cardId('b'), side: 'before', size: { w: 6, h: 6 } },
+      viewCol: 0,
+    });
+    const { card: newCard } = requireTab(next, tabId('a2'));
+    expect(rectOf(next, newCard.id.replace('card_', ''))).toEqual({ col: 9, row: 0, w: 6, h: 6 });
+    expect(colsOf(next)).toMatchObject({ a: 0, b: 15 });
+  });
+
+  test('插进一排：拖走的是原卡最后一个页签、原卡在这一排，它空出来的位置照样补', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } }),
+      card({ name: 'b', rect: { col: 9, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = moveTab(before, {
+      tabId: tabId('b'),
+      to: { kind: 'insert', targetCardId: cardId('a'), side: 'before', size: { w: 8, h: 6 } },
+      viewCol: 0,
+    });
+    const { card: newCard } = requireTab(next, tabId('b'));
+    expect(next.cards).toHaveLength(2);
+    expect(rectOf(next, newCard.id.replace('card_', ''))).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    expect(rectOf(next, 'a')).toEqual({ col: 9, row: 0, w: 8, h: 6 });
+  });
+
+  test('插进一排：目标不是普通卡就报错，状态不动', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 }, tabs: ['a1', 'a2'] }),
+      card({ name: 'pinned', status: 'pinned', rect: { col: 10, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() =>
+      moveTab(before, {
+        tabId: tabId('a2'),
+        to: { kind: 'insert', targetCardId: cardId('pinned'), side: 'after', size: { w: 6, h: 6 } },
+        viewCol: 0,
+      }),
+    ).toThrow(/不是普通卡/);
   });
 
   test('从固定的卡拖出来的新卡是普通卡，可以放在固定卡的坐标上', () => {
