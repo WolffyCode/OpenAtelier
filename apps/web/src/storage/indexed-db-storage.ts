@@ -323,12 +323,20 @@ class IndexedDbStorage implements WorkbenchStorage {
     const done = transactionDone(transaction);
     // 中止时 done 也会失败；先接住，免得在下面抛出之前变成没人处理的失败，真正的错误由下面的 catch 抛
     done.catch(() => undefined);
+    let decided: { batch: WriteBatch; result: Result };
     try {
-      const { batch, result } = await work(transaction);
-      await applyBatch(transaction, batch);
+      decided = await work(transaction);
+    } catch (error) {
+      abortQuietly(transaction);
+      // 存储自己的毛病（读不出来、编号对不上）转成写失败；调用方算要写什么时抛的错原样抛出，
+      // 它不是存储的问题，不该被当成「重试一下就好」
+      throw error instanceof DOMException ? asWriteError(error) : error;
+    }
+    try {
+      await applyBatch(transaction, decided.batch);
       await done;
-      this.channel.postMessage(changeOf(batch));
-      return result;
+      this.channel.postMessage(changeOf(decided.batch));
+      return decided.result;
     } catch (error) {
       abortQuietly(transaction);
       throw asWriteError(error);

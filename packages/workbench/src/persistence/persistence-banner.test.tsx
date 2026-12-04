@@ -22,6 +22,8 @@ import {
 
 const TICKS = 30;
 const DEBOUNCE_MS = 300;
+// 比最长的那次退避还长：手动调度往前走这么多，排着的重试一定放行了
+const LONGEST_RETRY_MS = 5000;
 
 async function settle(): Promise<void> {
   for (let tick = 0; tick < TICKS; tick += 1) {
@@ -100,26 +102,43 @@ describe('存储的提示条', () => {
     const runtime = await startOn({ ...memory.platform, storage: { status: 'blocked' } });
     await renderWorkbench({ runtime });
     await expect
-      .element(page.getByRole('alert'))
-      .toHaveTextContent('请关掉其他打开着的 OpenAtelier 页面，然后刷新');
+      .element(page.getByText('请关掉其他打开着的 OpenAtelier 页面，然后刷新'))
+      .toBeInTheDocument();
     await expect.element(page.getByRole('button', { name: '刷新' })).toBeInTheDocument();
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
   });
 
-  test('写不进去：顶上提示「改动没能保存」并引导刷新；空间满了单独说', async () => {
+  test('空间不够单独提示；退避重试写进去以后提示自己消失', async () => {
     const { storage, first } = sharedPages();
     const runtime = await startOn(first.platform);
     await renderWorkbench({ runtime });
     storage.failWrites('quota', 1);
     await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'code' });
     await settle();
-    await expect.element(page.getByRole('alert')).toHaveTextContent('存储空间不够');
+    await expect
+      .element(page.getByText('存储空间不够，改动没能保存；腾出空间后刷新页面'))
+      .toBeInTheDocument();
+    // 退避的那一下由手动调度放行：这次写进去了，提示就该消失
+    first.scheduler.advance(LONGEST_RETRY_MS);
+    await settle();
+    await expect
+      .element(page.getByText('存储空间不够，改动没能保存；腾出空间后刷新页面'))
+      .not.toBeInTheDocument();
+    expect(storage.read().canvases).toHaveLength(2);
+  });
+
+  test('连接丢了：提示「改动没能保存」并引导刷新', async () => {
+    const { storage, first } = sharedPages();
+    const runtime = await startOn(first.platform);
+    await renderWorkbench({ runtime });
     storage.failWrites('connection-lost', 1);
     await runtime.canvasList.dispatch('renameCanvas', {
       canvasId: activeCanvasIdOf(runtime),
       name: '改名',
     });
     await settle();
-    await expect.element(page.getByRole('alert')).toHaveTextContent('改动没能保存，请刷新页面');
+    await expect.element(page.getByText('改动没能保存，请刷新页面')).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: '刷新' })).toBeInTheDocument();
   });
 });
 

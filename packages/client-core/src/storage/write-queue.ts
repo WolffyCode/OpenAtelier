@@ -162,17 +162,15 @@ export class WriteQueue {
       return;
     }
     const kind = failureKindOf(error);
+    // 失败的这批排回最前面，后来加的改动盖在它上面；编号对不上时也要排回来，
+    // 等着它写完的回调才不会丢（stop() 会把它们都调一遍）
+    this.requeue(failed);
     if (kind === 'editor-changed') {
       this.stop();
       this.options.onEditorLost();
       return;
     }
     this.options.logError('改动没能写进存储，稍后重试', error);
-    // 失败的这批排回最前面，后来加的改动盖在它上面
-    this.pending = {
-      batch: mergeBatches([failed.batch, this.pending.batch]),
-      callbacks: [...failed.callbacks, ...this.pending.callbacks],
-    };
     this.failureCount += 1;
     const shouldTellUser = this.failureCount >= FAILURES_BEFORE_PROBLEM || kind !== 'failed';
     if (shouldTellUser) {
@@ -180,6 +178,13 @@ export class WriteQueue {
       this.stashUnsaved();
     }
     this.scheduleRetry();
+  }
+
+  private requeue(failed: Pending): void {
+    this.pending = {
+      batch: mergeBatches([failed.batch, this.pending.batch]),
+      callbacks: [...failed.callbacks, ...this.pending.callbacks],
+    };
   }
 
   private scheduleRetry(): void {

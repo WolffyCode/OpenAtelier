@@ -45,6 +45,8 @@ import { Workbench } from './workbench.tsx';
 const noteModel = defineModel({
   type: 'openatelier.test/note',
   params: z.object({}),
+  persisted: z.object({ text: z.string() }),
+  persistedVersion: 1,
   commands: {
     write: {
       input: z.object({ text: z.string() }),
@@ -54,10 +56,11 @@ const noteModel = defineModel({
       risk: 'safe',
     },
   },
-  create(_ctx: Context, _params: Record<string, never>) {
+  create(_ctx: Context, _params: Record<string, never>, persisted: { text: string } | undefined) {
     return {
-      state: { text: '' },
+      state: persisted ?? { text: '' },
       commands: { write: ({ text }, { setState }) => setState({ text }) },
+      snapshot: ({ text }) => ({ text }),
     };
   },
 });
@@ -67,6 +70,7 @@ function NoteView(props: ViewProps<ModelHandleOf<typeof noteModel>>): ReactNode 
   return (
     <TextArea
       value={state.text}
+      disabled={props.isReadOnly}
       onChange={(event) => void props.model.dispatch('write', { text: event.target.value })}
     />
   );
