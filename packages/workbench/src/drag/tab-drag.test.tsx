@@ -82,7 +82,12 @@ describe('在自己的标题栏里拖页签调顺序', () => {
     const [noteTabId, counterTabId] = tabIdsOf(runtime, left);
     const counterTab = tabElement(left, 1);
     const noteBox = tabElement(left, 0).getBoundingClientRect();
-    const dropPoint = { x: noteBox.left + 2, y: noteBox.top + noteBox.height / 2 };
+    // 卡窄，页签条横着滚到了当前页签（计数器）那头，便签页签左边一截在看不见的地方：落在它看得见的那一截上
+    const stripLeft = cardLocator(left).getByRole('tablist').element().getBoundingClientRect().left;
+    const dropPoint = {
+      x: Math.max(noteBox.left, stripLeft) + 2,
+      y: noteBox.top + noteBox.height / 2,
+    };
     pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
     await expect.poll(() => tabElement(left, 1).getAttribute('data-lifted')).toBe('true');
     expect(ghostLabel()).toBe('计数 0');

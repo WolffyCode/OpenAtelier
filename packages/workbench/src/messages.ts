@@ -114,6 +114,7 @@ export const messages = defineMessages({
     closeAnyway: '仍然关掉',
     canvasHasNews: '这张画布上有新打开的东西',
     closePanel: '关闭',
+    moreActions: '更多',
   },
   en: {
     canvasArea: 'Canvas',
@@ -230,5 +231,6 @@ export const messages = defineMessages({
     closeAnyway: 'Close anyway',
     canvasHasNews: 'Something new opened on this canvas',
     closePanel: 'Close',
+    moreActions: 'More',
   },
 });
