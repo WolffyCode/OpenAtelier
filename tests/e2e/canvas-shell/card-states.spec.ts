@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { DEMO, WorkbenchPage, type CardStatus } from './workbench-page.ts';
+import { DEMO, WITHOUT_SCROLLING, WorkbenchPage, type CardStatus } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -33,7 +33,7 @@ test.describe('卡片状态：标题栏的两个开关', () => {
     await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
     await expectStatus(workbench, card.cardId, 'normal');
 
-    await workbench.cardButton(card.cardId, '固定').click();
+    await workbench.cardButton(card.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'pinned');
     await expect(workbench.cardButton(card.cardId, '取消固定')).toHaveAttribute(
       'aria-pressed',
@@ -43,16 +43,16 @@ test.describe('卡片状态：标题栏的两个开关', () => {
       'aria-pressed',
       'false',
     );
-    await workbench.cardButton(card.cardId, '取消固定').click();
+    await workbench.cardButton(card.cardId, '取消固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'normal');
     await expect(workbench.cardButton(card.cardId, '固定')).toHaveAttribute(
       'aria-pressed',
       'false',
     );
 
-    await workbench.cardButton(card.cardId, '固定').click();
+    await workbench.cardButton(card.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'pinned');
-    await workbench.cardButton(card.cardId, '悬浮').click();
+    await workbench.cardButton(card.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'floating');
     await expect(workbench.cardButton(card.cardId, '取消悬浮')).toHaveAttribute(
       'aria-pressed',
@@ -62,7 +62,7 @@ test.describe('卡片状态：标题栏的两个开关', () => {
       'aria-pressed',
       'false',
     );
-    await workbench.cardButton(card.cardId, '取消悬浮').click();
+    await workbench.cardButton(card.cardId, '取消悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'normal');
   });
 });
@@ -80,7 +80,7 @@ test.describe('卡片状态：固定', () => {
     // 滚完立刻点固定：滚动位置要停下一会儿才记进模型，固定得按视口此刻看到的那一列换算
     await workbench.scrollTo(4 * colPx);
     const pinnedBox = await workbench.boxOf(workbench.card(pinned.cardId));
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     // 固定的卡按屏幕坐标记：画布第 10 列减去看到的第一列 4
     expect(await workbench.rectOf(pinned.cardId)).toEqual({ col: 6, row: 0, w: 8, h: 6 });
@@ -103,14 +103,14 @@ test.describe('卡片状态：固定', () => {
     await workbench.open();
     const pinned = await workbench.placeCard(DEMO.note, { col: 2, row: 4, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 24, row: 10, w: 6, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     const { colPx } = await workbench.cellSize();
     await workbench.scrollTo(10 * colPx);
     // WebKit 的 scrollLeft 是整数像素，按列比
     await expect.poll(async () => Math.round((await workbench.scrollLeft()) / colPx)).toBe(10);
     const pinnedBox = await workbench.boxOf(workbench.card(pinned.cardId));
-    await workbench.cardButton(pinned.cardId, '取消固定').click();
+    await workbench.cardButton(pinned.cardId, '取消固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'normal');
     // 屏幕上第 2 列，加上看到的第一列 10，就是画布上的第 12 列
     expect(await workbench.rectOf(pinned.cardId)).toEqual({ col: 12, row: 4, w: 8, h: 6 });
@@ -124,7 +124,7 @@ test.describe('卡片状态：固定', () => {
     await workbench.open();
     const pinned = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     const under = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     // 普通卡挪到固定卡底下：两层各管各的，谁也不挤谁
     await workbench.dispatchCanvas('moveCard', {
@@ -133,7 +133,7 @@ test.describe('卡片状态：固定', () => {
     });
     await workbench.expectCardAt(under.cardId, { col: 2, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(pinned.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(pinned.cardId, '取消固定').click();
+    await workbench.cardButton(pinned.cardId, '取消固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'normal');
     expect(await workbench.rectOf(pinned.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(under.cardId)).toEqual({ col: 8, row: 0, w: 8, h: 6 });
@@ -148,7 +148,7 @@ test.describe('卡片状态：固定', () => {
     await workbench.open();
     const pinned = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     const { colPx } = await workbench.cellSize();
     await workbench.scrollTo(6 * colPx);
@@ -169,7 +169,7 @@ test.describe('卡片状态：固定', () => {
 
     await workbench.addTabByButton(pinned.cardId, '计数器');
     await expect.poll(async () => (await workbench.tabIdsOf(pinned.cardId)).length).toBe(2);
-    await workbench.cardButton(pinned.cardId, '关闭这张卡').click();
+    await workbench.cardButton(pinned.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.card(pinned.cardId)).toHaveCount(0);
   });
 });
@@ -183,7 +183,7 @@ test.describe('卡片状态：悬浮', () => {
     const floating = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
     const before = await workbench.boxOf(workbench.card(floating.cardId));
-    await workbench.cardButton(floating.cardId, '悬浮').click();
+    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     // 悬浮的卡只有画布区里的比例，不再带着网格矩形
     expect(Object.keys(await workbench.cardState(floating.cardId))).not.toContain('rect');
@@ -207,14 +207,14 @@ test.describe('卡片状态：悬浮', () => {
     await workbench.open();
     const floating = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     const blocker = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(floating.cardId, '悬浮').click();
+    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     // 往右拖 10 列多一点、往下一行多几像素：最近的格子是第 10 列第 1 行。
     // 指针落在右边那张卡的卡身上，不在标题栏上，所以不会并进去
     const { colPx, rowPx } = await workbench.cellSize();
     const grab = await workbench.grabPoint(floating.cardId);
     await workbench.drag(grab, { x: grab.x + 10 * colPx + 9, y: grab.y + rowPx + 5 });
-    await workbench.cardButton(floating.cardId, '取消悬浮').click();
+    await workbench.cardButton(floating.cardId, '取消悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'normal');
     expect(await workbench.rectOf(floating.cardId)).toEqual({ col: 10, row: 1, w: 8, h: 6 });
     expect(await workbench.rectOf(blocker.cardId)).toEqual({ col: 18, row: 0, w: 8, h: 6 });
@@ -229,28 +229,26 @@ test.describe('卡片状态：悬浮', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
-    await workbench.cardButton(card.cardId, '悬浮').click();
+    await workbench.cardButton(card.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'floating');
     // 挪到格子之间的地方：取消悬浮时要吸到最近的格子，在屏幕上真的要挪
     const { colPx, rowPx } = await workbench.cellSize();
     const grab = await workbench.grabPoint(card.cardId);
     await workbench.drag(grab, { x: grab.x + 3 * colPx + 9, y: grab.y + rowPx + 7 });
     await workbench.recordTransitions();
-    await workbench.cardButton(card.cardId, '取消悬浮').click();
+    await workbench.cardButton(card.cardId, '取消悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'normal');
     await expect.poll(() => workbench.transitionsOf(card.cardId)).toContain('left');
 
-    // 画布滚到半列多的地方：固定、取消固定时卡要对齐到另一套格子，同样要挪一点。
-    // 等滚动位置记进模型、画面停稳再点按钮：刚滚完就点，Playwright 为了点中按钮会自己把画布滚走
+    // 画布滚到半列多的地方：固定、取消固定时卡要对齐到另一套格子，同样要挪一点
     await workbench.expectCardAt(card.cardId, await workbench.rectOf(card.cardId));
     await workbench.scrollTo(colPx * 1.4);
-    await expect.poll(async () => (await workbench.canvas()).scrollCol).toBe(1);
     await workbench.recordTransitions();
-    await workbench.cardButton(card.cardId, '固定').click();
+    await workbench.cardButton(card.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'pinned');
     await expect.poll(() => workbench.transitionsOf(card.cardId)).toContain('left');
     await workbench.recordTransitions();
-    await workbench.cardButton(card.cardId, '取消固定').click();
+    await workbench.cardButton(card.cardId, '取消固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'normal');
     await expect.poll(() => workbench.transitionsOf(card.cardId)).toContain('left');
   });
@@ -260,7 +258,7 @@ test.describe('卡片状态：悬浮', () => {
     await workbench.open();
     const floating = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(floating.cardId, '悬浮').click();
+    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     const before = await workbench.boxOf(workbench.card(floating.cardId));
     const east = await workbench.centerOf(workbench.resizeHandle(floating.cardId, 'e'));
@@ -276,7 +274,7 @@ test.describe('卡片状态：悬浮', () => {
 
     await workbench.addTabByButton(floating.cardId, '计数器');
     await expect.poll(async () => (await workbench.tabIdsOf(floating.cardId)).length).toBe(2);
-    await workbench.cardButton(floating.cardId, '关闭这张卡').click();
+    await workbench.cardButton(floating.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.card(floating.cardId)).toHaveCount(0);
   });
 });
@@ -290,11 +288,11 @@ test.describe('卡片状态：谁盖住谁', () => {
     // 画布没滚，普通卡的格子就是屏幕上的格子：固定卡占第 8～19 列、第 0～7 行，
     // 普通卡占第 0～11 列、第 4～11 行，悬浮卡挪到第 4～11 列、第 6～13 行
     const pinned = await workbench.placeCard(DEMO.note, { col: 8, row: 0, w: 12, h: 8 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     const normal = await workbench.placeCard(DEMO.counter, { col: 0, row: 4, w: 12, h: 8 });
     const floating = await workbench.placeCard(DEMO.counter, { col: 24, row: 0, w: 8, h: 8 });
-    await workbench.cardButton(floating.cardId, '悬浮').click();
+    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     const from = await workbench.boxOf(workbench.card(floating.cardId));
     const to = await workbench.screenBoxOf({ col: 4, row: 6, w: 8, h: 8 });
@@ -326,9 +324,9 @@ test.describe('卡片状态：谁盖住谁', () => {
     const second = await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
     const pinned = await workbench.placeCard(DEMO.note, { col: 10, row: 6, w: 8, h: 8 });
     const floating = await workbench.placeCard(DEMO.counter, { col: 24, row: 8, w: 6, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
-    await workbench.cardButton(floating.cardId, '悬浮').click();
+    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     const floatBox = await workbench.floatBoxOf(floating.cardId);
 
@@ -359,11 +357,11 @@ test.describe('卡片状态：谁盖住谁', () => {
     const normal = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     const pinned = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
     const floating = await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click();
+    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
-    await workbench.cardButton(floating.cardId, '悬浮').click();
+    await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
-    await workbench.cardButton(normal.cardId, '放大').click();
+    await workbench.cardButton(normal.cardId, '放大').click(WITHOUT_SCROLLING);
     await expect(workbench.card(normal.cardId)).toHaveAttribute('data-maximized', 'true');
     // 普通卡那一层整个抬到最上面；等放大的过渡停下，它铺满整个画布区
     await expect(workbench.viewport).toHaveAttribute('data-raised', 'true');
@@ -378,7 +376,7 @@ test.describe('卡片状态：谁盖住谁', () => {
       const center = await workbench.centerOf(workbench.card(covered));
       expect(await workbench.cardIdAtPoint(center)).toBe(normal.cardId);
     }
-    await workbench.cardButton(normal.cardId, '还原').click();
+    await workbench.cardButton(normal.cardId, '还原').click(WITHOUT_SCROLLING);
     await expect(workbench.viewport).toHaveAttribute('data-raised', 'false');
     const floatingCenter = await workbench.centerOf(workbench.card(floating.cardId));
     await expect.poll(() => workbench.cardIdAtPoint(floatingCenter)).toBe(floating.cardId);

@@ -7,6 +7,8 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.ts"],
+      // test:e2e、test:perf 经 scripts/with-machine-lock.ts 转一道再跑 playwright，knip 从脚本里看不出配置文件
+      "playwright": { "config": ["playwright.config.ts", "playwright.perf.config.ts"] },
       "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
     },
     "apps/desktop": {

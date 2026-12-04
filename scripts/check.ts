@@ -2,9 +2,11 @@
  * 一条命令跑完门禁：静态检查并行跑，全部跑完再统一报告，一次看到所有问题。
  * `--all` 再接着依次跑单测（带覆盖率）、浏览器端到端测试，以及（只在 macOS 上）Mac 客户端测试。
  * 量帧率的性能用例不在这里：它要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
+ * 跑测试这一段要先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑全量测试时排队。
  */
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
 
 interface Gate {
   readonly name: string;
@@ -56,6 +58,19 @@ async function runSequentially(gates: readonly Gate[]): Promise<GateResult[]> {
   return results;
 }
 
+// 单测、端到端、Mac 客户端测试一台机器同一时间只跑一套：别的 worktree 正在跑就排队等
+async function runHoldingMachineLock(gates: readonly Gate[]): Promise<GateResult[]> {
+  const release = await holdMachineLock({
+    label: 'pnpm check:all',
+    onWait: (holder) => console.log(describeHolder(holder)),
+  });
+  try {
+    return await runSequentially(gates);
+  } finally {
+    release();
+  }
+}
+
 function report(results: readonly GateResult[]): boolean {
   const failures = results.filter((result) => !result.isPassed);
   for (const failure of failures) {
@@ -73,6 +88,6 @@ function report(results: readonly GateResult[]): boolean {
 const { values } = parseArgs({ options: { all: { type: 'boolean', default: false } } });
 const staticResults = await Promise.all(STATIC_GATES.map(runGate));
 const testGates = process.platform === 'darwin' ? [...TEST_GATES, DESKTOP_GATE] : TEST_GATES;
-const testResults = values.all ? await runSequentially(testGates) : [];
+const testResults = values.all ? await runHoldingMachineLock(testGates) : [];
 const isAllPassed = report([...staticResults, ...testResults]);
 process.exit(isAllPassed ? 0 : 1);

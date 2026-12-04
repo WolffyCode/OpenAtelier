@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -29,7 +29,7 @@ test.describe('示例卡片：便签和计数器', () => {
     const save = card.getByRole('button', { name: '保存' });
     await expect(workbench.dirtyMarkers(note.cardId)).toHaveCount(0);
     await expect(save).toBeDisabled();
-    await textbox.click();
+    await textbox.click(WITHOUT_SCROLLING);
     await page.keyboard.type('周会纪要');
     await page.keyboard.press('Enter');
     await page.keyboard.type('第二行');
@@ -37,7 +37,7 @@ test.describe('示例卡片：便签和计数器', () => {
     expect(await workbench.tabState(note.tabId)).toEqual({ draft: '周会纪要\n第二行', saved: '' });
     await expect(workbench.dirtyMarkers(note.cardId)).toHaveCount(1);
 
-    await save.click();
+    await save.click(WITHOUT_SCROLLING);
     await expect(workbench.dirtyMarkers(note.cardId)).toHaveCount(0);
     await expect(save).toBeDisabled();
     expect(await workbench.tabState(note.tabId)).toEqual({
@@ -50,13 +50,13 @@ test.describe('示例卡片：便签和计数器', () => {
     // 再改一次：又有未保存的改动，关闭要确认；取消后保存，再关就不用确认
     await textbox.fill('周会纪要\n第二行！');
     await expect(workbench.dirtyMarkers(note.cardId)).toHaveCount(1);
-    await workbench.cardButton(note.cardId, '关闭这张卡').click();
+    await workbench.cardButton(note.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toContainText('周会纪要');
     await dialog.getByRole('button', { name: '取消' }).click();
     await expect(workbench.card(note.cardId)).toHaveCount(1);
-    await save.click();
-    await workbench.cardButton(note.cardId, '关闭这张卡').click();
+    await save.click(WITHOUT_SCROLLING);
+    await workbench.cardButton(note.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.confirmDialog).toHaveCount(0);
     await expect(workbench.card(note.cardId)).toHaveCount(0);
   });
@@ -69,10 +69,10 @@ test.describe('示例卡片：便签和计数器', () => {
     const card = workbench.card(counter.cardId);
     const plusOne = card.getByRole('button', { name: '加一', exact: true });
     const minusOne = card.getByRole('button', { name: '减一', exact: true });
-    await plusOne.click();
-    await plusOne.click();
-    await plusOne.click();
-    await minusOne.click();
+    await plusOne.click(WITHOUT_SCROLLING);
+    await plusOne.click(WITHOUT_SCROLLING);
+    await plusOne.click(WITHOUT_SCROLLING);
+    await minusOne.click(WITHOUT_SCROLLING);
     await expect(card.getByRole('status', { name: '计数器' })).toHaveText('2');
     expect(await workbench.tabState(counter.tabId)).toEqual({ count: 2 });
     await expect(workbench.header(counter.cardId)).toContainText('2');
@@ -103,7 +103,7 @@ test.describe('示例卡片：便签和计数器', () => {
     const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
     const note = await workbench.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
     const count = workbench.card(counter.cardId).getByRole('status', { name: '计数器' });
-    await count.click();
+    await count.click(WITHOUT_SCROLLING);
     await expect(workbench.card(counter.cardId)).toHaveAttribute('data-focused', 'true');
     await page.keyboard.type('+');
     await page.keyboard.type('+');
@@ -113,7 +113,7 @@ test.describe('示例卡片：便签和计数器', () => {
     expect(await workbench.tabState(counter.tabId)).toEqual({ count: 2 });
 
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
-    await textbox.click();
+    await textbox.click(WITHOUT_SCROLLING);
     await expect(workbench.card(counter.cardId)).toHaveAttribute('data-focused', 'false');
     await page.keyboard.type('+-');
     await expect(textbox).toHaveValue('+-');
@@ -130,7 +130,7 @@ test.describe('示例卡片：错误隔离', () => {
     const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 10, h: 6 });
     const counter = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
     const card = workbench.card(faulty.cardId);
-    await card.getByRole('button', { name: '视图出错' }).click();
+    await card.getByRole('button', { name: '视图出错' }).click(WITHOUT_SCROLLING);
     const notice = card.getByRole('alert');
     await expect(notice).toContainText('内容出错了');
     await expect(notice.getByRole('button', { name: '重试' })).toBeVisible();
@@ -139,7 +139,7 @@ test.describe('示例卡片：错误隔离', () => {
       .toContainEqual(expect.stringContaining('视图渲染出错了'));
     // 视图还是坏的：重试后照样显示出错，再记一条错误
     const errorCount = (await workbench.errors()).length;
-    await notice.getByRole('button', { name: '重试' }).click();
+    await notice.getByRole('button', { name: '重试' }).click(WITHOUT_SCROLLING);
     await expect(card.getByRole('alert')).toContainText('内容出错了');
     await expect.poll(async () => (await workbench.errors()).length).toBeGreaterThan(errorCount);
 
@@ -150,13 +150,16 @@ test.describe('示例卡片：错误隔离', () => {
       .poll(() => workbench.rectOf(faulty.cardId))
       .toEqual({ col: 0, row: 8, w: 10, h: 6 });
     // 别的卡照常
-    await workbench.card(counter.cardId).getByRole('button', { name: '加一', exact: true }).click();
+    await workbench
+      .card(counter.cardId)
+      .getByRole('button', { name: '加一', exact: true })
+      .click(WITHOUT_SCROLLING);
     await expect(workbench.card(counter.cardId).getByRole('status', { name: '计数器' })).toHaveText(
       '1',
     );
     await expect(workbench.card(counter.cardId).getByRole('alert')).toHaveCount(0);
     // 关闭照常
-    await workbench.cardButton(faulty.cardId, '关闭这张卡').click();
+    await workbench.cardButton(faulty.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.card(faulty.cardId)).toHaveCount(0);
   });
 
@@ -168,8 +171,8 @@ test.describe('示例卡片：错误隔离', () => {
     const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 14, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 6 });
     const card = workbench.card(faulty.cardId);
-    await card.getByRole('button', { name: '标题出错' }).click();
-    await card.getByRole('button', { name: '图标出错' }).click();
+    await card.getByRole('button', { name: '标题出错' }).click(WITHOUT_SCROLLING);
+    await card.getByRole('button', { name: '图标出错' }).click(WITHOUT_SCROLLING);
     expect(await workbench.tabState(faulty.tabId)).toEqual({ brokenParts: ['title', 'icon'] });
     await expect
       .poll(() => workbench.errors())
@@ -187,7 +190,7 @@ test.describe('示例卡片：错误隔离', () => {
     const faultyTab = workbench.tabButton(faulty.tabId);
     await expect(faultyTab).toHaveText('出错卡');
     await expect(faultyTab.locator('svg.lucide-bug')).toHaveCount(1);
-    await faultyTab.click();
+    await faultyTab.click(WITHOUT_SCROLLING);
     await expect(card.getByRole('button', { name: '视图出错' })).toBeEnabled();
   });
 
@@ -199,17 +202,20 @@ test.describe('示例卡片：错误隔离', () => {
     const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 14, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 6 });
     await expect(workbench.dirtyMarkers(faulty.cardId)).toHaveCount(0);
-    await workbench.card(faulty.cardId).getByRole('button', { name: '未保存标记出错' }).click();
+    await workbench
+      .card(faulty.cardId)
+      .getByRole('button', { name: '未保存标记出错' })
+      .click(WITHOUT_SCROLLING);
     await expect(workbench.dirtyMarkers(faulty.cardId)).toHaveCount(1);
     await expect
       .poll(() => workbench.errors())
       .toContainEqual(expect.stringContaining(`页签 ${faulty.tabId} 的 tab.isDirty 出错了`));
-    await workbench.cardButton(faulty.cardId, '关闭这张卡').click();
+    await workbench.cardButton(faulty.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toContainText('出错卡');
     await dialog.getByRole('button', { name: '取消' }).click();
     await expect(workbench.card(faulty.cardId)).toHaveCount(1);
-    await workbench.cardButton(faulty.cardId, '关闭这张卡').click();
+    await workbench.cardButton(faulty.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await dialog.getByRole('button', { name: '关闭' }).click();
     await expect(workbench.card(faulty.cardId)).toHaveCount(0);
   });
@@ -233,12 +239,12 @@ test.describe('示例卡片：错误隔离', () => {
       .toContainEqual(expect.stringContaining(`页签 ${tabId} 的内容建不起来`));
     // 重试还是建不起来，再记一条
     const errorCount = (await workbench.errors()).length;
-    await card.getByRole('button', { name: '重试' }).click();
+    await card.getByRole('button', { name: '重试' }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await workbench.errors()).length).toBe(errorCount + 1);
     await expect(card.getByRole('alert')).toContainText('内容出错了');
     // 别的卡照常
     await expect(page.getByRole('status', { name: '计数器' })).toHaveText('0');
-    await workbench.cardButton(cardId, '关闭这张卡').click();
+    await workbench.cardButton(cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(card).toHaveCount(0);
   });
 
@@ -248,7 +254,7 @@ test.describe('示例卡片：错误隔离', () => {
     const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 14, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 6 });
     const card = workbench.card(faulty.cardId);
-    await card.getByRole('button', { name: '暂停和恢复出错' }).click();
+    await card.getByRole('button', { name: '暂停和恢复出错' }).click(WITHOUT_SCROLLING);
     // 加一个页签：出错卡不再是当前页签，暂停时出错
     await workbench.addTabByButton(faulty.cardId, '计数器');
     await expect
@@ -260,13 +266,13 @@ test.describe('示例卡片：错误隔离', () => {
       isActive: false,
     });
     // 切回来：恢复时出错，页签照常显示、照常能用
-    await workbench.tabButton(faulty.tabId).click();
+    await workbench.tabButton(faulty.tabId).click(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.errors())
       .toContainEqual(expect.stringContaining(`模型 ${faulty.tabId} 的 activate() 出错了`));
     expect(await workbench.isTabActive(faulty.tabId)).toBe(true);
     await expect(card.getByText('点下面的按钮，让这张卡的某一部分出错：')).toBeVisible();
-    await card.getByRole('button', { name: '未保存标记出错' }).click();
+    await card.getByRole('button', { name: '未保存标记出错' }).click(WITHOUT_SCROLLING);
     expect(await workbench.tabState(faulty.tabId)).toEqual({
       brokenParts: ['activate', 'dirty'],
     });
