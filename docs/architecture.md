@@ -131,6 +131,13 @@ plugins/<名字>/
 
 存储、编辑锁、调度、页面生命周期是每个有界面的入口都必须提供的平台能力（`StoragePlatform`），不走 `platform.has()` 判断；`client-core` 只用这四个接口，不碰 DOM。
 
+## Mac 客户端的窗口
+
+需求和实测在 [specs/0011-mac-titlebar.md](specs/0011-mac-titlebar.md)。
+
+- 窗口没有系统标题栏，红绿灯浮在页面上。窗口参数只在 `apps/desktop/src/main.ts` 里：它打开 Web 标准的 Window Controls Overlay，页面经 CSS 的 `env(titlebar-area-height)` 知道顶上要留多高（Mac 客户端 40，全屏时和浏览器页面里是 0）。`workbench` 只按这个高度留位置，不判断自己在哪个入口里。
+- 顶上那一整条是拖动窗口的区域（`-webkit-app-region: drag`）。Chromium 算拖动区域时不看谁盖在谁上面，所以**会伸进顶上那条的、能点的浮层，自己要标 `-webkit-app-region: no-drag`**，不然按下去就是拖窗口。新加菜单、面板、提示条这类浮层时照做；`tests/desktop/window-chrome.spec.ts` 会查顶上那条里有没有能点的东西落在拖动区域里。
+
 ## vendor 里的 cordis
 
 cordis 的源码里有只当类型用、却没标 `type` 的导入，也有不能直接擦除的语法，不能原样交给严格的类型检查，也不能直接在 Node 里跑。所以 `pnpm install` 时先把它编译到各包的 `lib/`（JS 和类型声明），其他包用的是编译结果，跟用 npm 上发布的 cordis 一样。版本、上游提交号和本地修改见 [vendor/README.md](../vendor/README.md)。

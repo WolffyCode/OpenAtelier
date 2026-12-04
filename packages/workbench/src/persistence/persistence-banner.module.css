@@ -1,5 +1,6 @@
 /* 浮在窗口顶上正中，压在画布上面、菜单和确认框下面 */
 .banner {
+  -webkit-app-region: no-drag;
   position: absolute;
   top: 8px;
   left: 50%;

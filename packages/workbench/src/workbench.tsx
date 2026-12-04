@@ -18,21 +18,20 @@ export interface WorkbenchProps {
   readonly platform: PlatformCapabilities;
 }
 
-/** Mac 客户端有红绿灯，要在顶上留一条；浏览器页面没有。 */
-const WINDOW_CONTROLS = 'windowControls';
-
-/** 整个工作台：左边一列图标栏，右边是当前画布；存储只读或写不进去时顶上一条提示。 */
+/**
+ * 整个工作台：左边一列图标栏，右边是当前画布；存储只读或写不进去时顶上一条提示。
+ * 平台在顶上放了窗口按钮时（Mac 客户端的红绿灯），最顶上空出一条拖动窗口用。
+ */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
   const uiStore = useMemo(() => createUiStore(), []);
   const services = useMemo(() => ({ runtime, platform }), [runtime, platform]);
-  const hasTitlebar = platform.has(WINDOW_CONTROLS);
   return (
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
-          <div className={styles.window} data-has-titlebar={hasTitlebar}>
-            {hasTitlebar ? <div className={styles.titlebar} /> : null}
+          <div className={styles.window}>
+            <div className={styles.titlebar} />
             <Rail className={styles.rail} />
             <ActiveCanvas className={styles.canvasArea} />
             <PersistenceBanner />

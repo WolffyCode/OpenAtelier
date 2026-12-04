@@ -13,7 +13,13 @@ import {
   TEST_GRID,
 } from './testing.tsx';
 
-const WINDOW_CONTROLS = 'windowControls';
+// workbench.module.css 里顶上那条的高度，平台经 env(titlebar-area-height) 给；Mac 客户端的主进程定的是 40
+const TITLEBAR_HEIGHT_VARIABLE = '--titlebar-height';
+const MAC_TITLEBAR_PX = 40;
+
+function cardTop(): number {
+  return page.getByRole('group', { name: '这张卡' }).element().getBoundingClientRect().top;
+}
 // 图标栏自己 56 像素宽，左边留一个卡片间距：那一列一共 68 像素
 const RAIL_WIDTH = 56;
 const RAIL_BUTTON_PX = 40;
@@ -161,23 +167,42 @@ describe('整个工作台', () => {
     expect((areaBox.height - BOTH_SIDES * GRID_PAD) / 16).toBe(TEST_GRID.rowPx);
   });
 
-  test('浏览器页面没有红绿灯那一条；有窗口按钮的平台在顶上留一条', async () => {
-    const { container } = await renderWorkbench();
-    const browserWindow = container.firstElementChild;
-    expect(browserWindow?.getAttribute('data-has-titlebar')).toBe('false');
-    expect(browserWindow?.children).toHaveLength(3);
+  test('浏览器页面没有窗口按钮：顶上那条高 0，图标栏和第一行卡片离顶边一个卡片间距', async () => {
+    const { container, runtime } = await renderWorkbench();
+    await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
+    const titlebar = container.firstElementChild?.firstElementChild;
+    expect(titlebar?.getBoundingClientRect().height).toBe(0);
+    expect(page.getByRole('navigation').element().getBoundingClientRect().top).toBe(CARD_GAP);
+    expect(cardTop()).toBe(CARD_GAP);
   });
 
-  test('平台有窗口按钮时，顶上多一条标题栏，图标栏和画布排在它下面', async () => {
-    const { container } = await renderWorkbench({
-      platform: { has: (capability) => capability === WINDOW_CONTROLS },
+  test('平台在顶上给窗口按钮留了一条（Mac 客户端 40 像素）：那一整条空着，图标栏和第一行卡片从它下面开始', async () => {
+    const { container, runtime } = await renderWorkbench();
+    await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
+    const frame = container.firstElementChild;
+    if (!(frame instanceof HTMLElement)) {
+      throw new Error('工作台没有外框');
+    }
+    // 测试浏览器里没有 env(titlebar-area-height)，直接给外框的这个变量一个 Mac 客户端的值；真窗口见 tests/desktop
+    frame.style.setProperty(TITLEBAR_HEIGHT_VARIABLE, `${MAC_TITLEBAR_PX}px`);
+    const titlebarBox = frame.firstElementChild?.getBoundingClientRect();
+    expect(titlebarBox).toMatchObject({
+      top: 0,
+      left: 0,
+      width: frame.clientWidth,
+      height: MAC_TITLEBAR_PX,
     });
-    const macWindow = container.firstElementChild;
-    expect(macWindow?.getAttribute('data-has-titlebar')).toBe('true');
-    const titlebar = macWindow?.firstElementChild;
-    expect(titlebar?.getBoundingClientRect().height).toBe(28);
-    const railBox = page.getByRole('navigation').element().getBoundingClientRect();
-    expect(railBox.top).toBe(28 + CARD_GAP);
+    expect(page.getByRole('navigation').element().getBoundingClientRect().top).toBe(
+      MAC_TITLEBAR_PX,
+    );
+    // 画布区变矮了，卡片按新的行高重新摆
+    await expect.poll(cardTop).toBe(MAC_TITLEBAR_PX);
+
+    // 全屏时平台把这条收起来（高度 0），又回到离顶边一个卡片间距
+    frame.style.setProperty(TITLEBAR_HEIGHT_VARIABLE, '0px');
+    expect(frame.firstElementChild?.getBoundingClientRect().height).toBe(0);
+    expect(page.getByRole('navigation').element().getBoundingClientRect().top).toBe(CARD_GAP);
+    await expect.poll(cardTop).toBe(CARD_GAP);
   });
 
   test('英文环境下外壳文案用英文', async () => {
