@@ -1,6 +1,6 @@
 # 0004 画布本地存储
 
-> **状态：** 进行中（实现和单测已完成，端到端和 Mac 客户端测试在跑）
+> **状态：** 已完成
 > **分支：** `feat/canvas-storage`
 
 ## 背景
@@ -76,11 +76,14 @@
 
 开工时先验这一步真正依赖的三项，写成正式实现的第一批测试，结果记在本节：
 
-> **结果（2026-12-04）：** 第三项（模型的持久化状态迁移）已经验过，写成了正式实现的测试：
-> `packages/sdk/src/sdk.test.ts`「模型的持久化声明」、`packages/client-core/src/storage/tab-state.test.ts`
-> 「页签存下来的内容：校验和迁移」（旧版本按 `migrate` 升上来；迁移出错只影响这一个页签）、
-> `packages/client-core/src/models/model-instance.test.ts`「模型实例的持久化和只读」。`defineModel` 的接口没有要改的地方。
-> 前两项（WebKit 的 Web Locks 和 IndexedDB、Electron 自定义 scheme 下的 IndexedDB）的测试见验收记录那一行。
+> **结果（2026-12-04）：三项都通过，都写成了正式实现的测试，没有一项要改设计。**
+>
+> - **第一项（WebKit 里的 Web Locks 和 IndexedDB）**：`apps/web/src/storage/environment.test.ts`「本机的 http 地址上是安全上下文，有 Web Locks 和 IndexedDB」，加上
+>   `web-lock.test.ts`（抢锁、排队、`steal` 接管、取消排队）和 `indexed-db-storage.test.ts`（读写、事务、编号核对、升级、挡住、暂存）在 Chromium 和 WebKit 两个项目里各跑一遍，26/26 都过。编辑锁不用退回 IndexedDB 租约。
+> - **第二项（Electron 自定义 scheme 下的 IndexedDB）**：`tests/desktop/storage.spec.ts` 第一条——页面从 `openatelier://` 加载、`isSecureContext` 为真、有 `navigator.locks`，内容重启后还在，`$OPENATELIER_HOME/desktop/IndexedDB` 是目录。不用退回本地 HTTP 服务。
+> - **第三项（模型的持久化状态迁移）**：`packages/sdk/src/sdk.test.ts`「模型的持久化声明」、`packages/client-core/src/storage/tab-state.test.ts`
+>   「页签存下来的内容：校验和迁移」（旧版本按 `migrate` 升上来；迁移出错只影响这一个页签）、
+>   `packages/client-core/src/models/model-instance.test.ts`「模型实例的持久化和只读」。`defineModel` 的接口没有要改的地方。
 
 | 验证什么                              | 通过标准                                                                                                                   | 不通过怎么办                                        |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
@@ -294,4 +297,4 @@ interface QuarantineRecord {
 | 布局存在应用数据目录里、重启还在；测试指到临时目录；开发版单独目录                        | 同上一条（核对 `$OPENATELIER_HOME/desktop/IndexedDB` 是目录、重开内容还在）；开发版的应用名和目录只在没打包、也没设 `OPENATELIER_HOME` 时生效，由 `apps/desktop/src/main.ts` 的 `chooseDataDirectory` 一处决定，看代码确认                                                                                                                                          |
 | 关窗口、退出应用前等页面写完，最多等 2 秒                                                 | `tests/desktop/storage.spec.ts`「关窗口要等页面回复」「页面不回复时最多等 2 秒」：在页面里换掉 `openatelierPrepareToClose`，由主进程记时刻，量「关窗口花了多久」——不看「字还在不在」，那个证不了握手（关窗口到页面销毁约 206 毫秒，跟 300 毫秒的防抖只差不到 100 毫秒，防抖自己就写进去了）                                                                         |
 | 两个浏览器里 `isSecureContext` 为真、有 `navigator.locks`；首次启动申请长期保存并记下结果 | `platform.spec.ts`「页面是安全上下文，navigator.locks 能用，编辑的页面拿着画布编辑锁」「首次启动申请长期保存（navigator.storage.persist()），结果记进 meta；之后启动不再申请」；`apps/web/src/storage/environment.test.ts`（Chromium 和 WebKit 两个项目都跑）                                                                                                       |
-| 冷启动 ≤300 毫秒                                                                          | `performance.spec.ts`「一张画布 20 张卡、每张 3 个页签：……不超过 300 毫秒」（不在 `check:all` 里，用 `pnpm test:perf` 在机器空闲时跑；实测值见下文）                                                                                                                                                                                                                |
+| 冷启动 ≤300 毫秒                                                                          | `performance.spec.ts`「一张画布 20 张卡、每张 3 个页签：……不超过 300 毫秒」（不在 `check:all` 里，用 `pnpm test:perf` 在机器空闲时跑）。2026-12-04 实测，刷新 5 次取中位数：Chromium 38.1 毫秒（34.2～38.9），WebKit 67 毫秒（66～77），当时 load average 约 7                                                                                                      |
