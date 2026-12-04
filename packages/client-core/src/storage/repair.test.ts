@@ -162,9 +162,9 @@ describe('坏数据的修复', () => {
     const repaired = repairWorkbench(snapshot, CONTEXT);
     expect(repaired.unreadableCanvasIds.has(canvasIdSchema.parse('canvas_broken'))).toBe(true);
     expect(repaired.canvases).toEqual([{ id: 'canvas_broken', name: '调试', icon: 'bug' }]);
-    expect(repaired.repairs.putCanvases).toEqual([
-      { id: 'canvas_broken', name: '调试', icon: 'bug', scrollCol: 0, cards: [] },
-    ]);
+    // 坏记录留在存储里：每次启动都认得出它读不出来，启动清扫就永远不会清它的页签内容
+    expect(repaired.repairs.putCanvases).toEqual([]);
+    expect(repaired.isClean).toBe(false);
     expect(repaired.repairs.quarantine).toEqual([
       expect.objectContaining({
         store: 'canvases',

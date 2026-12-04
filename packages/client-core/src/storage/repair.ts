@@ -133,7 +133,8 @@ function collectUnreadable(
   };
   collected.canvases.set(blank.id, blank);
   collected.unreadableCanvasIds.add(blank.id);
-  collected.putCanvases.push(recordOf(blank));
+  // 不把空白记录写回去：坏记录留在存储里，每次启动都认得出它读不出来、都显示提示，启动清扫也永远不会跑
+  // （有修复就不清），它那些页签的内容就一直不删（需求 0004「它的页签内容不删」）
   collected.problems.push(`画布 ${raw.key} 的记录读不出来，进了隔离表，先显示为空白`);
 }
 

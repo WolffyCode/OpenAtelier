@@ -442,6 +442,58 @@ describe('多个页面：只有一个能编辑', () => {
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
   });
 
+  test('只读页面看得到别的页面改的画布名字和图标：图标栏跟着换', async () => {
+    const shared = createShared();
+    const editor = await openPage(shared);
+    const canvasId = activeCanvasOf(editor.runtime);
+    const viewer = await openPage(shared);
+    await editor.runtime.canvasList.dispatch('renameCanvas', { canvasId, name: '改过名的' });
+    await editor.runtime.canvasList.dispatch('setCanvasIcon', { canvasId, icon: 'bug' });
+    await writeEverything(editor.page);
+    await vi.waitFor(() =>
+      expect(viewer.runtime.canvasList.getState().canvases).toEqual([
+        { id: canvasId, name: '改过名的', icon: 'bug' },
+      ]),
+    );
+    await editor.runtime.dispose();
+  });
+
+  test('只读时改布局的命令被拒；滚动、切画布、放大照常', async () => {
+    const shared = createShared();
+    const editor = await openPage(shared);
+    const canvasId = activeCanvasOf(editor.runtime);
+    await addNote(editor.runtime, '编辑的页面写的');
+    await writeEverything(editor.page);
+    const viewer = await openPage(shared);
+    await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
+    const canvas = viewer.runtime.canvas(canvasId);
+    const [card] = canvas?.getState().cards ?? [];
+    if (canvas === undefined || card === undefined) {
+      throw new Error('只读页面上没有卡');
+    }
+    await expect(
+      canvas.dispatch('moveCard', { cardId: card.id, rect: { col: 20, row: 0, w: 8, h: 8 } }),
+    ).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(
+      canvas.dispatch('closeCard', { cardId: card.id, viewCol: 0 }),
+    ).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(
+      viewer.runtime.canvasList.dispatch('renameCanvas', { canvasId, name: '改不了' }),
+    ).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(
+      viewer.runtime.canvasList.dispatch('deleteCanvas', { canvasId }),
+    ).rejects.toBeInstanceOf(ReadOnlyError);
+    // 能看、能滚动、能切画布（需求 0004）；放大也只改这个页面看到的东西
+    await expect(canvas.dispatch('scrollTo', { col: SCROLLED_COL })).resolves.toBeUndefined();
+    await expect(canvas.dispatch('maximizeCard', { cardId: card.id })).resolves.toBeUndefined();
+    await expect(
+      viewer.runtime.canvasList.dispatch('activateCanvas', { canvasId }),
+    ).resolves.toBeUndefined();
+    await writeEverything(viewer.page);
+    expect(shared.storage.read().canvases[0]?.value).toMatchObject({ scrollCol: 0 });
+    await editor.runtime.dispose();
+  });
+
   test('只读页面接管：原来那个转成只读，它排着的写入一条都写不进去', async () => {
     const shared = createShared();
     const editor = await openPage(shared);
@@ -493,8 +545,9 @@ describe('多个页面：只有一个能编辑', () => {
       reason: 'upgraded-elsewhere',
     });
     const before = shared.storage.read();
-    // 只读时布局只改内存
-    await runtime.createBlankCard({ canvasId: activeCanvasOf(runtime), viewCol: 0 });
+    await expect(
+      runtime.createBlankCard({ canvasId: activeCanvasOf(runtime), viewCol: 0 }),
+    ).rejects.toBeInstanceOf(ReadOnlyError);
     await writeEverything(page);
     expect(shared.storage.read()).toEqual(before);
   });

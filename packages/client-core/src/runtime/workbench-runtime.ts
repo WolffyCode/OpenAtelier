@@ -38,6 +38,17 @@ export interface WorkbenchOptions {
 /** 页签的模型怎么撤：页签关了（存储写完再销毁）、要重建（先把没写的写掉）、整张画布重新读（直接销毁）。 */
 type TabRemoval = 'closed' | 'restart' | 'reload';
 
+/**
+ * 只读的页面上照常执行的画布命令：只改这个页面看到的东西（滚到哪一列、哪张卡放大着），不动存下来的布局。
+ * 别的画布命令（移动、缩放、新建、关闭、合并、挪页签、改规则）都拒掉，不让用户白改一通又被下一次广播盖掉。
+ */
+const CANVAS_COMMANDS_WHEN_READ_ONLY: ReadonlySet<string> = new Set(['scrollTo', 'maximizeCard']);
+/** 只读的页面上照常执行的图标栏命令：切画布，以及只读页自己按存储重新读出来的图标栏换上去。 */
+const CANVAS_LIST_COMMANDS_WHEN_READ_ONLY: ReadonlySet<string> = new Set([
+  'activateCanvas',
+  'loadCanvases',
+]);
+
 /** 新建空白卡片的参数。 */
 export interface CreateBlankCardInput {
   readonly canvasId: CanvasId;
@@ -111,6 +122,8 @@ export class WorkbenchRuntime {
       id: 'canvas-list',
       definition: canvasListModel,
       params: persistence.workbench.list,
+      isReadOnly: () => persistence.isReadOnly(),
+      readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });
     const runtime = new WorkbenchRuntime(context, canvasList, persistence);
     runtime.listen();
@@ -182,6 +195,8 @@ export class WorkbenchRuntime {
       id: canvasId,
       definition: canvasModel,
       params: this.persistence.layoutOf(canvasId),
+      isReadOnly: () => this.persistence.isReadOnly(),
+      readOnlyAllowed: CANVAS_COMMANDS_WHEN_READ_ONLY,
     });
     if (this.entries.get(canvasId) !== entry) {
       // 建好之前画布已经删掉或者重新读过了，这个实例没人要
@@ -278,33 +293,27 @@ export class WorkbenchRuntime {
     this.persistence.subscribe(() => this.changes.notify());
   }
 
-  // 存储里的数据换了：图标栏换成新读出来的（这个页面正看着的画布还在就留在它上面），画布整张重建
+  /**
+   * 存储里的数据换了（别的页面写了、或者这个页面接管了编辑）：图标栏一律换成新读出来的那一份——画布的名字和
+   * 图标也在画布记录里，只重开画布模型看不到改名和换图标。整个换掉时所有打开的画布都重建；只有几张画布变了
+   * 就只重开那几张。这个页面正看着的画布还在，就留在它上面。
+   */
   private reload(scope: ReloadScope): void {
-    if (scope.kind === 'canvases') {
-      scope.canvasIds.forEach((canvasId) => this.reopenCanvas(canvasId));
-      return;
+    const changed = scope.kind === 'canvases' ? scope.canvasIds : [...this.entries.keys()];
+    for (const canvasId of changed) {
+      const entry = this.entries.get(canvasId);
+      if (entry !== undefined) {
+        this.closeCanvas(entry, 'reload');
+      }
     }
     const loaded = this.persistence.workbench.list;
     const current = this.canvasList.getState().activeCanvasId;
     const isCurrentKept = loaded.canvases.some((canvas) => canvas.id === current);
     const activeCanvasId = isCurrentKept ? current : loaded.activeCanvasId;
-    [...this.entries.values()].forEach((entry) => this.closeCanvas(entry, 'reload'));
+    // 图标栏换掉会引出 handleCanvasListChange，当前画布由它重新打开
     this.canvasList
       .dispatch('loadCanvases', { canvases: [...loaded.canvases], activeCanvasId })
       .catch((error: unknown) => this.logError('图标栏没能换成新读出来的', error));
-  }
-
-  private reopenCanvas(canvasId: CanvasId): void {
-    const entry = this.entries.get(canvasId);
-    if (entry === undefined) {
-      return;
-    }
-    this.closeCanvas(entry, 'reload');
-    if (this.canvasList.getState().activeCanvasId === canvasId) {
-      this.openCanvas(canvasId).catch((error: unknown) =>
-        this.logError(`画布 ${canvasId} 打不开`, error),
-      );
-    }
   }
 
   private handleCanvasListChange(): void {

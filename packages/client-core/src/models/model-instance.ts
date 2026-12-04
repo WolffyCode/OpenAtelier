@@ -51,6 +51,11 @@ export interface ModelInstanceOptions<State, Specs extends CommandSpecs> {
   readonly persisted?: unknown;
   /** 现在是不是只读；只读时 `risk` 不是 `read` 的命令都被拒掉。不给就一直能改。 */
   readonly isReadOnly?: (() => boolean) | undefined;
+  /**
+   * 只读时照常执行的命令名：只改这个页面看到的东西、不动存下来的内容的那些（滚动、切画布、放大），
+   * 以及只读页自己用来刷新的那些。
+   */
+  readonly readOnlyAllowed?: ReadonlySet<string> | undefined;
 }
 
 class Cancellation implements CancelSignal {
@@ -90,17 +95,23 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
   private readonly definition: ModelDefinition<State, Specs>;
   private readonly parts: ModelParts<State, Specs>;
   private readonly isReadOnly: () => boolean;
+  private readonly readOnlyAllowed: ReadonlySet<string>;
 
   constructor(
     context: Context,
     definition: ModelDefinition<State, Specs>,
-    options: { parts: ModelParts<State, Specs>; isReadOnly: () => boolean },
+    options: {
+      parts: ModelParts<State, Specs>;
+      isReadOnly: () => boolean;
+      readOnlyAllowed: ReadonlySet<string>;
+    },
   ) {
     const { parts } = options;
     this.context = context;
     this.definition = definition;
     this.parts = parts;
     this.isReadOnly = options.isReadOnly;
+    this.readOnlyAllowed = options.readOnlyAllowed;
     this.id = context.fiber.name;
     this.type = definition.type;
     this.state = parts.state;
@@ -183,7 +194,8 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     if (spec === undefined || implementation === undefined) {
       throw new Error(`模型 ${this.type} 没有命令 ${name}`);
     }
-    if (spec.risk !== 'read' && this.isReadOnly()) {
+    const isBlocked = spec.risk !== 'read' && !this.readOnlyAllowed.has(name);
+    if (isBlocked && this.isReadOnly()) {
       throw new ReadOnlyError(`现在是只读的，命令 ${name} 不执行`);
     }
     const output: unknown = await implementation(spec.input.parse(input), this.commandContext);
@@ -217,6 +229,7 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
 ): Promise<ModelInstance<State, Specs>> {
   const { parent, id, definition, params } = options;
   const isReadOnly = options.isReadOnly ?? (() => false);
+  const readOnlyAllowed = options.readOnlyAllowed ?? new Set<string>();
   return new Promise((resolve, reject) => {
     const fiber = parent.plugin({
       name: id,
@@ -227,7 +240,11 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
           if (definition.persisted !== undefined && parts.snapshot === undefined) {
             throw new Error(`模型 ${definition.type} 声明了 persisted，create 却没有返回 snapshot`);
           }
-          const model = new RunningModel(context, definition, { parts, isReadOnly });
+          const model = new RunningModel(context, definition, {
+            parts,
+            isReadOnly,
+            readOnlyAllowed,
+          });
           context.effect(() => () => model.tearDown(), 'model');
           resolve(model);
         } catch (error) {
