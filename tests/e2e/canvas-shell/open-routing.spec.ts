@@ -422,7 +422,7 @@ test.describe('页签跳转规则', () => {
       status: 'opened',
     });
     expect((await workbench.canvasList()).activeCanvasId).toBe(secondCanvasId);
-    expect((await workbench.canvas(firstCanvasId)).cards).toHaveLength(2);
+    expect((await workbench.canvas(firstCanvasId ?? undefined)).cards).toHaveLength(2);
     const hint = page.locator(`[data-canvas-hint="${firstCanvasId}"]`);
     await expect(hint).toBeVisible();
     await page.locator(`[data-canvas-id="${firstCanvasId}"]`).click(WITHOUT_SCROLLING);

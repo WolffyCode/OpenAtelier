@@ -15,6 +15,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, test } from 'vitest';
 import { locators, page, userEvent, type Locator } from 'vitest/browser';
 import {
+  activeCanvasIdOf,
   activeCanvasOf,
   addIdleCanvas,
   addTabOfType,
@@ -245,7 +246,7 @@ describe('联动设置', () => {
 
   test('页签右键的「联动设置…」只管这一个页签，底下能恢复出厂默认', async () => {
     const { runtime, links } = await renderLinks();
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const { tabId } = await addTabOfType(runtime, {
       canvasId,
       cardId: links,
@@ -306,7 +307,7 @@ describe('打开以后', () => {
 
   test('落在不在前台的画布上：图标栏它的图标上有提示点，切过去就消失', async () => {
     const { runtime, linksTab } = await renderLinks();
-    const firstCanvasId = runtime.canvasList.getState().activeCanvasId;
+    const firstCanvasId = activeCanvasIdOf(runtime);
     const otherCanvasId = await addIdleCanvas(runtime, { name: '画布 2', icon: 'house' });
     await runtime.canvasList.dispatch('activateCanvas', { canvasId: otherCanvasId });
     await open(runtime, linksTab, { kind: WEB, title: 'b.html' });

@@ -1,4 +1,4 @@
-import { defineMessages, formatMessage, type Locale } from '@openatelier/sdk';
+import { defineMessages } from '@openatelier/sdk';
 
 /** 外壳自己的界面文案。 */
 export const messages = defineMessages({
@@ -43,11 +43,12 @@ export const messages = defineMessages({
     canvasName: '名字',
     canvasIcon: '图标',
     defaultCanvasName: '画布 {n}',
+    homeCanvasName: '主页',
+    noCanvasesHint: '还没有画布',
     canvasMenuHeading: '画布「{name}」',
     rename: '改名',
     changeIcon: '换图标',
     deleteCanvas: '删除画布',
-    keepOneCanvas: '至少留一张画布',
     emptyCanvasMeta: '空画布',
     canvasCardsMeta: '里面有 {count} 张卡',
     deleteCanvasTitle: '删除画布「{name}」？',
@@ -155,11 +156,12 @@ export const messages = defineMessages({
     canvasName: 'Name',
     canvasIcon: 'Icon',
     defaultCanvasName: 'Canvas {n}',
+    homeCanvasName: 'Home',
+    noCanvasesHint: 'No canvases yet',
     canvasMenuHeading: 'Canvas “{name}”',
     rename: 'Rename',
     changeIcon: 'Change icon',
     deleteCanvas: 'Delete canvas',
-    keepOneCanvas: 'Keep at least one canvas',
     emptyCanvasMeta: 'Empty',
     canvasCardsMeta: '{count} cards',
     deleteCanvasTitle: 'Delete canvas “{name}”?',
@@ -230,8 +232,3 @@ export const messages = defineMessages({
     closePanel: 'Close',
   },
 });
-
-/** 第几张画布的默认名字，比如「画布 2」。 */
-export function defaultCanvasName(locale: Locale, position: number): string {
-  return formatMessage(messages.pick(locale).defaultCanvasName, { n: position });
-}

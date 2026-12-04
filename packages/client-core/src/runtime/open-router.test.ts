@@ -127,6 +127,10 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
+function activeCanvasIdOf(runtime: WorkbenchRuntime): CanvasId {
+  return runtime.canvasList.getState().activeCanvasId ?? fail('没有当前画布');
+}
+
 function requireCanvas(runtime: WorkbenchRuntime, canvasId: CanvasId) {
   return runtime.canvas(canvasId) ?? fail('画布还没打开');
 }
@@ -154,7 +158,7 @@ async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
 describe('打开服务 ctx.open', () => {
   test('来源由框架认出：第一次新开一张卡固定住，新页签的参数就是规范化后的 target，再交代 reveal', async () => {
     const { runtime, reveals, events } = await setUp();
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, canvasId);
     const result = await source.open(TEXT, 'a.md');
     expect(result.status).toBe('opened');
@@ -177,7 +181,7 @@ describe('打开服务 ctx.open', () => {
 
   test('同一个东西已经开着：按模型的 identity 认出来，切过去', async () => {
     const { runtime } = await setUp();
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, canvasId);
     const first = await source.open(TEXT, 'a.md');
     await source.open(WEB, 'b.html');
@@ -187,7 +191,7 @@ describe('打开服务 ctx.open', () => {
 
   test('没声明过的场景：拒掉并记错误；没有组件能接的：拒掉；都通知界面', async () => {
     const { runtime, events, errors } = await setUp();
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, canvasId);
     expect(await source.open('openatelier.test/other', 'x')).toEqual({
       status: 'rejected',
@@ -204,7 +208,7 @@ describe('打开服务 ctx.open', () => {
 
   test('target 不合接收组件的参数 schema、不在页签模型里调：Promise 失败', async () => {
     const { root, runtime } = await setUp();
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, canvasId);
     await expect(source.send(TEXT, { name: 1 })).rejects.toThrow('expected string');
     const outside = await new Promise<Context>((resolve) => {
@@ -221,7 +225,7 @@ describe('打开服务 ctx.open', () => {
 
   test('新开的卡放在界面报告的那一屏；后台画布发起的落在它自己那张画布上', async () => {
     const { runtime, events } = await setUp();
-    const firstCanvasId = runtime.canvasList.getState().activeCanvasId;
+    const firstCanvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, firstCanvasId);
     runtime.setViewColumn(firstCanvasId, 40);
     const opened = await source.open(TEXT, 'far.md');
@@ -231,7 +235,7 @@ describe('打开服务 ctx.open', () => {
     expect(card?.status === 'normal' && card.rect.col).toBeGreaterThanOrEqual(40);
 
     await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
-    expect(runtime.canvasList.getState().activeCanvasId).not.toBe(firstCanvasId);
+    expect(activeCanvasIdOf(runtime)).not.toBe(firstCanvasId);
     await source.open(WEB, 'bg.html');
     expect(events.at(-1)).toMatchObject({ canvasId: firstCanvasId, status: 'opened' });
   });

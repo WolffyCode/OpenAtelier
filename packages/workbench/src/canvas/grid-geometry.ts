@@ -9,8 +9,11 @@ import { GRID_ROWS } from '@openatelier/sdk';
 const HALF = 2;
 const WHOLE = 1;
 
-/** 卡片之间的间距（像素）。 */
-export const CARD_GAP = 8;
+/**
+ * 卡片之间的间距（像素）。取 openidea 岛里内容离岛边的距离 `--tree-inset`：它岛与岛之间只隔 6 像素，
+ * 可那是几块大面板；画布上的卡片小而多，隔得太近分不清是几张。
+ */
+export const CARD_GAP = 12;
 
 /** 画布四周留的边（像素）：半个间距，卡片贴边时跟相邻两卡的间距一样。 */
 export const GRID_PAD = CARD_GAP / HALF;

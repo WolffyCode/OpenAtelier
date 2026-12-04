@@ -92,11 +92,18 @@ export const testNote = {
 
 const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
 
-// 一列正好 30 像素、一行正好 40 像素：左边 52 像素的图标栏那一列，画布四周各 4 像素的边
-const WORKBENCH_VIEWPORT = { width: 1020, height: 648 };
-
 /** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
+
+/** 左边图标栏那一列的宽度，跟 workbench.module.css 里的一样。 */
+export const RAIL_COLUMN_PX = 68;
+const BOTH_SIDES = 2;
+
+// 窗口按格子倒推：一屏的列和行，加上画布四周的边，再加左边图标栏那一列
+const WORKBENCH_VIEWPORT = {
+  width: RAIL_COLUMN_PX + VISIBLE_COLS * TEST_GRID.colPx + BOTH_SIDES * GRID_PAD,
+  height: GRID_ROWS * TEST_GRID.rowPx + BOTH_SIDES * GRID_PAD,
+};
 
 /** 起一个装好测试便签的运行时。 */
 async function startTestRuntime(): Promise<WorkbenchRuntime> {
@@ -182,9 +189,18 @@ export async function renderWorkbench(
   return { runtime, ...rendered };
 }
 
+/** 当前画布的 id；一张画布都没有时抛错。 */
+export function activeCanvasIdOf(runtime: WorkbenchRuntime): CanvasId {
+  const { activeCanvasId } = runtime.canvasList.getState();
+  if (activeCanvasId === null) {
+    throw new Error('一张画布都没有');
+  }
+  return activeCanvasId;
+}
+
 /** 当前画布的模型；还没打开时抛错。 */
 export function activeCanvasOf(runtime: WorkbenchRuntime): CanvasHandle {
-  const { activeCanvasId } = runtime.canvasList.getState();
+  const activeCanvasId = activeCanvasIdOf(runtime);
   const canvas = runtime.canvas(activeCanvasId);
   if (canvas === undefined) {
     throw new Error(`当前画布 ${activeCanvasId} 还没打开`);
@@ -200,7 +216,7 @@ export async function addIdleCanvas(
   runtime: WorkbenchRuntime,
   look: { readonly name: string; readonly icon: string },
 ): Promise<CanvasId> {
-  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  const canvasId = activeCanvasIdOf(runtime);
   const created = await runtime.canvasList.dispatch('createCanvas', look);
   await runtime.canvasList.dispatch('activateCanvas', { canvasId });
   return created.canvasId;
@@ -243,7 +259,7 @@ export async function placeCard(
   rect: GridRect,
   cardTypeId: string = testNote.cardType.id,
 ): Promise<CardId> {
-  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  const canvasId = activeCanvasIdOf(runtime);
   const at = { col: rect.col, row: rect.row };
   const { cardId } = await createCardOfType(runtime, { canvasId, cardTypeId, at, viewCol: 0 });
   await activeCanvasOf(runtime).dispatch('resizeCard', { cardId, rect });

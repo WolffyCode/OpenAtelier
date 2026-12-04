@@ -4,14 +4,12 @@ import { useText } from '@openatelier/ui';
 import type { MouseEvent } from 'react';
 import { messages } from '../messages.ts';
 import { useUi, type MenuRequest } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasDeletion } from './canvas-actions.ts';
 
 interface CanvasMenuInput {
   readonly canvas: CanvasSummary;
   readonly anchor: { readonly x: number; readonly y: number };
   readonly text: ReturnType<typeof messages.pick>;
-  readonly isOnlyCanvas: boolean;
   readonly cardCount: number;
   readonly onEdit: () => void;
   readonly onDelete: () => void;
@@ -19,9 +17,6 @@ interface CanvasMenuInput {
 
 function deleteMetaOf(input: CanvasMenuInput): string {
   const { text, cardCount } = input;
-  if (input.isOnlyCanvas) {
-    return text.keepOneCanvas;
-  }
   if (cardCount === 0) {
     return text.emptyCanvasMeta;
   }
@@ -52,7 +47,6 @@ function canvasMenuOf(input: CanvasMenuInput): MenuRequest {
         icon: 'trash-2',
         label: text.deleteCanvas,
         meta: deleteMetaOf(input),
-        isDisabled: input.isOnlyCanvas,
         onSelect: input.onDelete,
       },
     ],
@@ -66,7 +60,6 @@ function canvasMenuOf(input: CanvasMenuInput): MenuRequest {
 export function useCanvasMenu(
   openEditor: (canvasId: CanvasId, anchorElement: Element) => void,
 ): (event: MouseEvent<HTMLElement>, canvas: CanvasSummary) => void {
-  const { runtime } = useWorkbench();
   const text = useText(messages);
   const openMenu = useUi((state) => state.openMenu);
   const deletion = useCanvasDeletion();
@@ -78,7 +71,6 @@ export function useCanvasMenu(
       canvas,
       anchor: { x: event.clientX, y: event.clientY },
       text,
-      isOnlyCanvas: runtime.canvasList.getState().canvases.length <= 1,
       cardCount: deletion.cardCountOf(canvas.id),
       onEdit: () => openEditor(canvas.id, button),
       onDelete: () => deletion.requestDelete(canvas),

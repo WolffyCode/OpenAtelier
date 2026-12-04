@@ -38,12 +38,6 @@ interface Tip {
   readonly top: number;
 }
 
-/** 图标栏上不是画布的入口：`id` 标明是哪个功能，写在 `data-rail-entry` 上。 */
-interface RailEntry {
-  readonly id: string;
-  readonly icon: string;
-}
-
 interface CanvasButtonEvents {
   readonly onActivate: (canvasId: CanvasId) => void;
   readonly onPointerDown: (event: PointerEvent<HTMLElement>, canvasId: CanvasId) => void;
@@ -55,17 +49,9 @@ interface CanvasButtonEvents {
 const PLAIN_BUTTON = 'button';
 const TOOLTIP_ROLE = 'tooltip';
 const ADD_ICON = 'plus';
-const HOME_ENTRY: RailEntry = { id: 'home', icon: 'house' };
-// 这些功能 V2 才有，入口先放着
-const FEATURE_ENTRIES: readonly RailEntry[] = [
-  { id: 'files', icon: 'folder' },
-  { id: 'git', icon: 'git-branch' },
-  { id: 'terminal', icon: 'square-terminal' },
-  { id: 'browser', icon: 'globe' },
-];
-const SETTINGS_ENTRY: RailEntry = { id: 'settings', icon: 'settings' };
+const SETTINGS_ICON = 'settings';
 const NEW_CANVAS_KEY = 'new';
-// 照 openidea 侧边栏的图标大小；「+」不是画布也不是入口，画小一号
+// 照 openidea 侧边栏的图标大小；「+」不是画布，画小一号
 const RAIL_ICON_SIZE = 20;
 const ADD_ICON_SIZE = 16;
 // 面板和悬停提示离图标右边的距离，照界面稿
@@ -105,15 +91,6 @@ function RailTip(props: { readonly tip: Tip | null }): ReactNode {
   return (
     <div role={TOOLTIP_ROLE} className={styles.tip} style={{ left: tip.left, top: tip.top }}>
       {tip.text}
-    </div>
-  );
-}
-
-/** 只显示的入口（主页、文件、git、终端、浏览器、设置）：功能还没有，不响应指针，读屏也跳过它。 */
-function InertEntry(props: { readonly entry: RailEntry }): ReactNode {
-  return (
-    <div className={styles.inert} data-rail-entry={props.entry.id} aria-hidden>
-      <Icon name={props.entry.icon} size={RAIL_ICON_SIZE} />
     </div>
   );
 }
@@ -215,10 +192,7 @@ function OpenCanvasEditor(props: {
   );
 }
 
-/**
- * 左侧图标栏：最上面是主页入口；中间每个图标一张画布，下面是新建画布的「+」；
- * 最底下是文件、git、终端、浏览器和设置。主页和最底下这几个入口现在只显示。
- */
+/** 左侧图标栏：每个图标一张画布，下面是新建画布的「+」，最底下是（暂时不能点的）设置。 */
 export function Rail(props: { readonly className?: string | undefined }): ReactNode {
   const text = useText(messages);
   const commands = useCanvasCommands();
@@ -247,8 +221,6 @@ export function Rail(props: { readonly className?: string | undefined }): ReactN
   return (
     <>
       <nav className={railClassName} aria-label={text.railLabel} onContextMenu={preventNativeMenu}>
-        <InertEntry entry={HOME_ENTRY} />
-        <div className={styles.divider} />
         <CanvasList listRef={listRef} drag={drag} events={events} />
         <button
           type={PLAIN_BUTTON}
@@ -262,10 +234,9 @@ export function Rail(props: { readonly className?: string | undefined }): ReactN
           <Icon name={ADD_ICON} size={ADD_ICON_SIZE} />
         </button>
         <span className={styles.spacer} />
-        {FEATURE_ENTRIES.map((entry) => (
-          <InertEntry key={entry.id} entry={entry} />
-        ))}
-        <InertEntry entry={SETTINGS_ENTRY} />
+        <div className={styles.settings} aria-hidden>
+          <Icon name={SETTINGS_ICON} size={RAIL_ICON_SIZE} />
+        </div>
         <RailTip tip={drag === null ? tip : null} />
       </nav>
       {editor === null ? null : (

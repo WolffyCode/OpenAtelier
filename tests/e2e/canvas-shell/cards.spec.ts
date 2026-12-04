@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, DEMO_CARD_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import {
+  CARD_GAP,
+  DEMO,
+  DEMO_CARD_NAMES,
+  WITHOUT_SCROLLING,
+  WorkbenchPage,
+} from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -595,10 +601,10 @@ test.describe('卡片：放大', () => {
     await expect(workbench.card(other.cardId)).toHaveAttribute('data-hidden', 'true');
     const area = await workbench.areaBox();
     await workbench.expectBox(workbench.card(target.cardId), {
-      x: area.x + 8,
-      y: area.y + 8,
-      width: area.width - 16,
-      height: area.height - 16,
+      x: area.x + CARD_GAP,
+      y: area.y + CARD_GAP,
+      width: area.width - 2 * CARD_GAP,
+      height: area.height - 2 * CARD_GAP,
     });
     const canvas = await workbench.canvas();
     expect(canvas.maximizedCardId).toBe(target.cardId);
@@ -668,10 +674,10 @@ test.describe('卡片：放大', () => {
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
     const area = await workbench.areaBox();
     await workbench.expectBox(workbench.card(target.cardId), {
-      x: area.x + 8,
-      y: area.y + 8,
-      width: area.width - 16,
-      height: area.height - 16,
+      x: area.x + CARD_GAP,
+      y: area.y + CARD_GAP,
+      width: area.width - 2 * CARD_GAP,
+      height: area.height - 2 * CARD_GAP,
     });
     await page.keyboard.press('Escape');
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'false');

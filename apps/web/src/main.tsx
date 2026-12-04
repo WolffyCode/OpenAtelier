@@ -1,14 +1,12 @@
 import { createClientRoot, startWorkbench } from '@openatelier/client-core';
 import { localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { defaultCanvasName, Workbench } from '@openatelier/workbench';
+import { firstCanvasOf, Workbench } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 // 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
 const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
-const FIRST_CANVAS_ICON = 'layout-dashboard';
-const FIRST_CANVAS_POSITION = 1;
 
 async function start(): Promise<void> {
   const root = createClientRoot();
@@ -23,10 +21,7 @@ async function start(): Promise<void> {
   const locale = localeFromLanguageTag(navigator.language);
   const runtime = await startWorkbench({
     root,
-    firstCanvas: {
-      name: defaultCanvasName(locale, FIRST_CANVAS_POSITION),
-      icon: FIRST_CANVAS_ICON,
-    },
+    firstCanvas: firstCanvasOf(locale),
   });
   // 正式构建里 MODE 是 production，这一段连同示例卡片和测试钩子在打包时整个去掉
   if (import.meta.env.MODE !== 'production') {

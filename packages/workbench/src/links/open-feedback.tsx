@@ -40,7 +40,12 @@ export function OpenFeedback(): ReactNode {
     [runtime, text, display, showToast, hintCanvas],
   );
   useEffect(() => {
-    const clearActive = (): void => clearCanvasHint(runtime.canvasList.getState().activeCanvasId);
+    const clearActive = (): void => {
+      const { activeCanvasId } = runtime.canvasList.getState();
+      if (activeCanvasId !== null) {
+        clearCanvasHint(activeCanvasId);
+      }
+    };
     clearActive();
     return runtime.canvasList.subscribe(clearActive);
   }, [runtime, clearCanvasHint]);
