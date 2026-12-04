@@ -1,7 +1,7 @@
 import { createClientRoot, startWorkbench, WORKBENCH_DATABASE } from '@openatelier/client-core';
 import { localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { defaultCanvasName, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
+import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../package.json' with { type: 'json' };
@@ -9,8 +9,6 @@ import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 
 // 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
 const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
-const FIRST_CANVAS_ICON = 'layout-dashboard';
-const FIRST_CANVAS_POSITION = 1;
 /** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
@@ -33,10 +31,7 @@ async function start(): Promise<void> {
   });
   const runtime = await startWorkbench({
     root,
-    firstCanvas: {
-      name: defaultCanvasName(locale, FIRST_CANVAS_POSITION),
-      icon: FIRST_CANVAS_ICON,
-    },
+    firstCanvas: firstCanvasOf(locale),
     unreadableCanvas: unreadableCanvasOf(locale),
     platform: testing?.faults.wrap(platform) ?? platform,
     appVersion: manifest.version,

@@ -80,6 +80,17 @@
   font-size: 13px;
   pointer-events: none;
 }
+.noCanvases {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--oa-fg-muted);
+  font-size: 13px;
+}
 .preview {
   position: absolute;
   z-index: 42;

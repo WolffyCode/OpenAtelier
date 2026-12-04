@@ -152,8 +152,8 @@ export const EMPTY_BATCH: WriteBatch = {
  */
 export function mergeBatches(batches: readonly WriteBatch[]): WriteBatch {
   return batches.reduce((merged, next) => {
-    const putCanvasIds = new Set(next.putCanvases.map((canvas) => canvas.id));
-    const putTabIds = new Set(next.putTabStates.map((record) => record.tabId));
+    const putCanvasIds = new Set<string>(next.putCanvases.map((canvas) => canvas.id));
+    const putTabIds = new Set<string>(next.putTabStates.map((record) => record.tabId));
     const deletedCanvasIds = new Set(next.deleteCanvases);
     const deletedTabIds = new Set(next.deleteTabStates);
     const clearedCanvasIds = new Set(next.deleteTabStatesOfCanvases);

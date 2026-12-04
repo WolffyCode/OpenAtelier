@@ -290,7 +290,7 @@ export class WorkbenchRuntime {
     const activeCanvasId = isCurrentKept ? current : loaded.activeCanvasId;
     [...this.entries.values()].forEach((entry) => this.closeCanvas(entry, 'reload'));
     this.canvasList
-      .dispatch('loadCanvases', { ...loaded, activeCanvasId })
+      .dispatch('loadCanvases', { canvases: [...loaded.canvases], activeCanvasId })
       .catch((error: unknown) => this.logError('图标栏没能换成新读出来的', error));
   }
 
@@ -316,6 +316,9 @@ export class WorkbenchRuntime {
       }
     }
     this.entries.forEach((entry) => this.updateActivation(entry));
+    if (activeCanvasId === null) {
+      return;
+    }
     this.openCanvas(activeCanvasId).catch((error: unknown) =>
       this.logError(`画布 ${activeCanvasId} 打不开`, error),
     );

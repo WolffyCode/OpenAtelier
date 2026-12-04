@@ -4,6 +4,7 @@ import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { pressAndDrag } from '../pointer-testing.ts';
+import { CARD_GAP, GRID_PAD } from './grid-geometry.ts';
 import {
   activeCanvasOf,
   canvasViewport,
@@ -143,19 +144,19 @@ describe('右键画布空白处新增卡片', () => {
 });
 
 describe('卡片在网格上的位置', () => {
-  test('卡片按网格摆：四周留半个间距，相邻两卡之间隔 8 像素', async () => {
+  test('卡片按网格摆：四周留半个间距，相邻两卡之间隔一个间距', async () => {
     const { runtime } = await renderWorkbench();
     const first = await placeCard(runtime, { col: 1, row: 2, w: 6, h: 4 });
     const second = await placeCard(runtime, { col: 7, row: 2, w: 5, h: 3 });
     const firstBox = cardLocator(first).element().getBoundingClientRect();
     const secondBox = cardLocator(second).element().getBoundingClientRect();
     const areaLeft = canvasViewport().getBoundingClientRect().left;
-    expect(firstBox.left - areaLeft).toBe(8 + TEST_GRID.colPx);
-    expect(firstBox.top).toBe(8 + 2 * TEST_GRID.rowPx);
-    expect(firstBox.width).toBe(6 * TEST_GRID.colPx - 8);
-    expect(firstBox.height).toBe(4 * TEST_GRID.rowPx - 8);
-    expect(secondBox.left - firstBox.right).toBe(8);
-    expect(secondBox.height).toBe(3 * TEST_GRID.rowPx - 8);
+    expect(firstBox.left - areaLeft).toBe(CARD_GAP + TEST_GRID.colPx);
+    expect(firstBox.top).toBe(CARD_GAP + 2 * TEST_GRID.rowPx);
+    expect(firstBox.width).toBe(6 * TEST_GRID.colPx - CARD_GAP);
+    expect(firstBox.height).toBe(4 * TEST_GRID.rowPx - CARD_GAP);
+    expect(secondBox.left - firstBox.right).toBe(CARD_GAP);
+    expect(secondBox.height).toBe(3 * TEST_GRID.rowPx - CARD_GAP);
   });
 });
 
@@ -251,7 +252,7 @@ describe('网格点', () => {
     expect(getComputedStyle(dots).opacity).toBe('0');
     expect(dots.style.backgroundSize).toBe(`${TEST_GRID.colPx / 2}px ${TEST_GRID.rowPx / 2}px`);
     expect(dots.style.backgroundPosition).toBe(
-      `${4 - TEST_GRID.colPx / 4}px ${4 - TEST_GRID.rowPx / 4}px`,
+      `${GRID_PAD - TEST_GRID.colPx / 4}px ${GRID_PAD - TEST_GRID.rowPx / 4}px`,
     );
     expect(getComputedStyle(dots).backgroundImage).toContain('radial-gradient');
   });

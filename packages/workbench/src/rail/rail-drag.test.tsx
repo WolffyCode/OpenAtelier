@@ -10,6 +10,7 @@ import {
 } from './rail-testing.tsx';
 import { centerOf, firePointer, pressAndDrag, type Point } from '../pointer-testing.ts';
 import styles from './rail.module.css';
+import { activeCanvasIdOf } from '../testing.tsx';
 
 function insertLine(): Element | null {
   return page.getByRole('navigation').element().querySelector(`.${styles.insertLine}`);
@@ -23,7 +24,7 @@ function opacityOf(canvasName: string): string {
 async function renderThreeCanvases(): Promise<WorkbenchRuntime> {
   const runtime = await renderRail();
   await runtime.canvasList.dispatch('renameCanvas', {
-    canvasId: runtime.canvasList.getState().activeCanvasId,
+    canvasId: activeCanvasIdOf(runtime),
     name: 'A',
   });
   await addCanvas(runtime, { name: 'B' });

@@ -1,4 +1,4 @@
-# 提交和推送时只做快的检查；合进 alpha、beta、release 时在合并结果上跑全部检查和测试。
+# 提交和推送时只做快的检查；合进 alpha、beta、release 时在合并结果上跑合并门槛。
 pre-commit:
   jobs:
     - name: 格式化暂存的文件
@@ -25,10 +25,12 @@ commit-msg:
 
 pre-merge-commit:
   jobs:
-    - name: 合进长期分支前跑全部检查和测试
+    # 合并门槛只拦快的那些；WebKit 端到端和 Mac 客户端测试合进 alpha 之后再跑（docs/development.md）。
+    # 分支上刚跑过、合并结果的代码一模一样时，check:merge 会沿用那次结果，不重跑。
+    - name: 合进长期分支前跑合并门槛
       run: |
         case "$(git branch --show-current)" in
-          alpha | beta | release) pnpm run check:all ;;
+          alpha | beta | release) pnpm run check:merge ;;
         esac
 
 pre-push:

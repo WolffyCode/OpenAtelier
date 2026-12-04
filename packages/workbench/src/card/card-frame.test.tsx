@@ -10,6 +10,7 @@ import {
   testCounter,
 } from '../test-cards.tsx';
 import {
+  activeCanvasIdOf,
   activeCanvasOf,
   canvasViewport,
   cardElement,
@@ -21,6 +22,7 @@ import {
   setCardStatus,
   TEST_GRID,
 } from '../testing.tsx';
+import { CARD_GAP } from '../canvas/grid-geometry.ts';
 import styles from './card.module.css';
 
 const LEFT_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
@@ -36,7 +38,7 @@ function headerOf(cardId: CardId): Element {
 }
 
 function addTab(runtime: WorkbenchRuntime, cardId: CardId, cardTypeId: string) {
-  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  const canvasId = activeCanvasIdOf(runtime);
   return addTabOfType(runtime, { canvasId, cardId, cardTypeId });
 }
 
@@ -186,8 +188,10 @@ describe('放大', () => {
     expect(noteElement.getAttribute('data-movable')).toBe('false');
     await expect.element(cardLocator(note).getByText('临时放大 · Esc 还原')).toBeVisible();
     const areaBox = canvasViewport().getBoundingClientRect();
-    await expect.poll(() => noteElement.getBoundingClientRect().width).toBe(areaBox.width - 16);
-    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height - 16);
+    await expect
+      .poll(() => noteElement.getBoundingClientRect().width)
+      .toBe(areaBox.width - 2 * CARD_GAP);
+    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height - 2 * CARD_GAP);
     expect(cardStateOf(runtime, note)).toMatchObject({ status: 'normal', rect: LEFT_CARD });
     await userEvent.click(cardLocator(note).getByRole('button', { name: '还原' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
