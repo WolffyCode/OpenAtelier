@@ -12,15 +12,16 @@ import {
   addIdleCanvas,
   cardElement,
   cardLocator,
+  cardRectOf,
   cardStateOf,
   cellCenter,
   placeCard,
   renderWorkbench,
+  TEST_GRID,
 } from '../testing.tsx';
 
 const LEFT_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
 const RIGHT_CARD: GridRect = { col: 10, row: 0, w: 8, h: 8 };
-const toast = page.getByRole('status');
 
 interface TwoCards {
   readonly runtime: WorkbenchRuntime;
@@ -154,7 +155,7 @@ describe('把页签拖到画布空白处', () => {
     const counterTab = tabElement(left, 1);
     const dropPoint = cellCenter(22, 4);
     pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
-    await expect.poll(() => document.querySelectorAll(`.${canvasStyles.preview}`).length).toBe(1);
+    await expect.poll(() => document.querySelectorAll('[data-drop-preview]').length).toBe(1);
     releasePointer(dropPoint);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(3);
     const created = activeCanvasOf(runtime)
@@ -168,22 +169,28 @@ describe('把页签拖到画布空白处', () => {
     expect(cardStateOf(runtime, left).tabs).toHaveLength(1);
   });
 
-  test('落点附近放不下时取消，提示「这里放不下，页签留在原处」，页签留在原来那张卡里', async () => {
+  test('拖到两张卡之间的缝上：变成一张新卡插进去，后面的卡往右让', async () => {
     const { runtime } = await renderWorkbench();
     registerTestCards(runtime);
-    // 两张高 16 行的卡之间只留 2 列空白：那里连最小的 4 列 × 3 行都放不下
     const left = await placeCard(runtime, { col: 0, row: 0, w: 10, h: 16 });
-    await placeCard(runtime, { col: 12, row: 0, w: 20, h: 16 });
+    const right = await placeCard(runtime, { col: 10, row: 0, w: 20, h: 16 });
     const canvasId = runtime.canvasList.getState().activeCanvasId;
     await runtime.addTabFromType({ canvasId, cardId: left, cardTypeId: testCounter.cardType.id });
     await expect.poll(() => cardLocator(left).getByRole('tab').elements()).toHaveLength(2);
+    const counterTabId = tabIdsOf(runtime, left)[1];
     const counterTab = tabElement(left, 1);
-    const dropPoint = cellCenter(10, 8);
+    const center = cellCenter(10, 8);
+    const dropPoint = { x: center.x - TEST_GRID.colPx / 2, y: center.y };
     pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
+    await expect.poll(() => document.querySelectorAll('[data-drop-preview]').length).toBe(1);
     releasePointer(dropPoint);
-    await expect.element(toast).toHaveTextContent('这里放不下，页签留在原处');
-    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(2);
-    expect(cardStateOf(runtime, left).tabs).toHaveLength(2);
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(3);
+    const created = activeCanvasOf(runtime)
+      .getState()
+      .cards.find((card) => card.tabs[0]?.id === counterTabId);
+    expect(created).toMatchObject({ status: 'normal', rect: { col: 10, row: 8, w: 6, h: 4 } });
+    expect(cardRectOf(runtime, right).col).toBe(16);
+    expect(cardStateOf(runtime, left).tabs).toHaveLength(1);
   });
 });
 

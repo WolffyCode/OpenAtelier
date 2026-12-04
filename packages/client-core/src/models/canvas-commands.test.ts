@@ -30,6 +30,8 @@ const NOTE = { component: 'openatelier.test/note', params: {} };
 
 /** 换状态时界面量到的比例；用例不关心它换算出什么位置时就用这个。 */
 const MEASURED_BOX: FloatBox = { left: 0, top: 0, width: 0.25, height: 0.25 };
+/** {@link MEASURED_BOX} 在屏幕上盖住的格子。 */
+const MEASURED_CELLS: GridRect = { col: 0, row: 0, w: 8, h: 4 };
 
 interface CardTabs {
   readonly name: string;
@@ -127,6 +129,8 @@ interface StatusChange {
   readonly viewCol?: number;
   /** 界面量到的比例，默认 {@link MEASURED_BOX}。 */
   readonly box?: FloatBox;
+  /** 界面量到的屏幕格子，默认 {@link MEASURED_CELLS}。 */
+  readonly screenRect?: GridRect;
 }
 
 function changeStatus(state: CanvasState, change: StatusChange): CanvasState {
@@ -134,6 +138,7 @@ function changeStatus(state: CanvasState, change: StatusChange): CanvasState {
     cardId: cardId(change.name),
     status: change.status,
     box: change.box ?? MEASURED_BOX,
+    screenRect: change.screenRect ?? MEASURED_CELLS,
     viewCol: change.viewCol ?? 0,
   });
 }
@@ -349,6 +354,44 @@ describe('resizeCard', () => {
     expect(colsOf(next)).toEqual({ a: 0, b: 12, c: 20 });
   });
 
+  test('左边界往左伸进邻居时，邻居整张往左让，宽度不变', () => {
+    const before = canvas([card({ name: 'a', rect: { col: 4, row: 0, w: 6, h: 6 } }), right]);
+    const next = resizeCard(before, cardId('b'), { col: 8, row: 0, w: 10, h: 6 });
+    expect(rectOf(next, 'b')).toEqual({ col: 8, row: 0, w: 10, h: 6 });
+    expect(rectOf(next, 'a')).toEqual({ col: 2, row: 0, w: 6, h: 6 });
+  });
+
+  test('左边顶到墙时由近到远缩小挡路的卡，不挡路的卡不动', () => {
+    const before = canvas([
+      card({ name: 'far', rect: { col: 0, row: 0, w: 6, h: 6 } }),
+      card({ name: 'near', rect: { col: 6, row: 0, w: 6, h: 6 } }),
+      card({ name: 'apart', rect: { col: 8, row: 8, w: 6, h: 6 } }),
+      card({ name: 'b', rect: { col: 12, row: 0, w: 8, h: 6 } }),
+    ]);
+    const next = resizeCard(before, cardId('b'), { col: 9, row: 0, w: 11, h: 6 });
+    expect(rectOf(next, 'near')).toEqual({ col: 5, row: 0, w: 4, h: 6 });
+    expect(rectOf(next, 'far')).toEqual({ col: 0, row: 0, w: 5, h: 6 });
+    expect(next.cards[2]).toBe(before.cards[2]);
+  });
+
+  test('左边挡路的卡全缩到最小还放不下时报错，状态不动', () => {
+    const before = canvas([
+      card({ name: 'far', rect: { col: 0, row: 0, w: 6, h: 6 } }),
+      card({ name: 'near', rect: { col: 6, row: 0, w: 6, h: 6 } }),
+      card({ name: 'b', rect: { col: 12, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() => resizeCard(before, cardId('b'), { col: 7, row: 0, w: 13, h: 6 })).toThrow(
+      '左边放不下',
+    );
+  });
+
+  test('左边界往右退（变窄）时谁都不动', () => {
+    const before = canvas([left, right]);
+    const next = resizeCard(before, cardId('b'), { col: 12, row: 0, w: 6, h: 6 });
+    expect(rectOf(next, 'b')).toEqual({ col: 12, row: 0, w: 6, h: 6 });
+    expect(next.cards[0]).toBe(left);
+  });
+
   test('往右没有上限', () => {
     const next = resizeCard(canvas([left, right]), cardId('b'), { col: 10, row: 0, w: 100, h: 6 });
     expect(rectOf(next, 'b')).toEqual({ col: 10, row: 0, w: 100, h: 6 });
@@ -481,6 +524,7 @@ describe('setCardStatus 普通和固定', () => {
 
 describe('setCardStatus 悬浮', () => {
   const box: FloatBox = { left: 0.5, top: 0.25, width: 0.25, height: 0.5 };
+  const screenRect: GridRect = { col: 16, row: 4, w: 8, h: 8 };
 
   test('换成悬浮：位置就是界面量到的比例，网格位置不再留着', () => {
     const before = canvas([card({ name: 'a', rect: { col: 4, row: 0, w: 8, h: 6 } })]);
@@ -495,9 +539,9 @@ describe('setCardStatus 悬浮', () => {
     expect(isOnGrid(requireCard(next, cardId('a')))).toBe(false);
   });
 
-  test('悬浮 → 普通：比例折算成格子，再加上看到的第一列；比例位置不再留着', () => {
+  test('悬浮 → 普通：用界面量到的屏幕格子，再加上看到的第一列；比例位置不再留着', () => {
     const before = canvas([card({ name: 'f', box })]);
-    const next = changeStatus(before, { name: 'f', status: 'normal', viewCol: 10, box });
+    const next = changeStatus(before, { name: 'f', status: 'normal', viewCol: 10, screenRect });
     expect(requireCard(next, cardId('f'))).toEqual({
       id: cardId('f'),
       status: 'normal',
@@ -507,9 +551,9 @@ describe('setCardStatus 悬浮', () => {
     });
   });
 
-  test('悬浮 → 固定：比例折算成屏幕上的格子，不加看到的第一列', () => {
+  test('悬浮 → 固定：就是界面量到的屏幕格子，不加看到的第一列', () => {
     const before = canvas([card({ name: 'f', box })]);
-    const next = changeStatus(before, { name: 'f', status: 'pinned', viewCol: 10, box });
+    const next = changeStatus(before, { name: 'f', status: 'pinned', viewCol: 10, screenRect });
     expect(rectOf(next, 'f')).toEqual({ col: 16, row: 4, w: 8, h: 8 });
   });
 
@@ -521,17 +565,27 @@ describe('setCardStatus 悬浮', () => {
     const next = changeStatus(before, {
       name: 'f',
       status: 'normal',
-      box: { left: 0.25, top: 0, width: 0.25, height: 0.25 },
+      screenRect: { col: 8, row: 0, w: 8, h: 4 },
     });
     expect(rectOf(next, 'f')).toEqual({ col: 8, row: 0, w: 8, h: 4 });
     expect(colsOf(next)).toEqual({ f: 8, b: 16 });
   });
 
-  test('比例折算出来的卡不小于最小尺寸，也不越出画布底边', () => {
+  test('量到的格子小于最小尺寸、越出一屏时先夹回来：不小于最小尺寸，也不越出画布和屏幕', () => {
     const tiny: FloatBox = { left: 0, top: 0.95, width: 0.01, height: 0.01 };
     const before = canvas([card({ name: 'f', box: tiny })]);
-    const next = changeStatus(before, { name: 'f', status: 'normal', box: tiny });
-    expect(rectOf(next, 'f')).toEqual({ col: 0, row: 13, w: 4, h: 3 });
+    const shrunk = changeStatus(before, {
+      name: 'f',
+      status: 'normal',
+      screenRect: { col: -1, row: 15, w: 1, h: 1 },
+    });
+    expect(rectOf(shrunk, 'f')).toEqual({ col: 0, row: 13, w: 4, h: 3 });
+    const tall = changeStatus(before, {
+      name: 'f',
+      status: 'pinned',
+      screenRect: { col: 30, row: 5, w: 6, h: 20 },
+    });
+    expect(rectOf(tall, 'f')).toEqual({ col: 26, row: 0, w: 6, h: 16 });
   });
 
   test('悬浮的卡不参与挤占：普通卡挤占时碰不到它', () => {
@@ -571,6 +625,29 @@ describe('只有同状态的卡互相挤占', () => {
     const next = moveCard(before, cardId('p'), { col: 8, row: 0, w: 8, h: 6 });
     expect(colsOf(next)).toEqual({ p: 8, q: 16, a: 10 });
     expect(next.cards[2]).toBe(before.cards[2]);
+  });
+
+  test('固定卡挤开别的固定卡时，被挤的那张越出画布区右边就整条命令被拒', () => {
+    const before = canvas([
+      pinnedCard,
+      card({ name: 'q', status: 'pinned', rect: { col: 20, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() => moveCard(before, cardId('p'), { col: 20, row: 0, w: 8, h: 6 })).toThrow(
+      '固定的卡放不下',
+    );
+    expect(() => resizeCard(before, cardId('p'), { col: 0, row: 0, w: 25, h: 6 })).toThrow(
+      '固定的卡放不下',
+    );
+    const pushedToEdge = resizeCard(before, cardId('p'), { col: 0, row: 0, w: 24, h: 6 });
+    expect(colsOf(pushedToEdge)).toEqual({ p: 0, q: 24 });
+  });
+
+  test('固定一张卡会把别的固定卡挤出画布区时被拒', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 20, row: 0, w: 8, h: 6 } }),
+      card({ name: 'q', status: 'pinned', rect: { col: 24, row: 0, w: 8, h: 6 } }),
+    ]);
+    expect(() => changeStatus(before, { name: 'a', status: 'pinned' })).toThrow('固定的卡放不下');
   });
 
   test('挪动悬浮的卡时，普通卡和固定卡都不动', () => {

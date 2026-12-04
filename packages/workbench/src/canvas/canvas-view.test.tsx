@@ -16,7 +16,6 @@ import {
   setCardStatus,
   TEST_GRID,
 } from '../testing.tsx';
-import styles from './canvas.module.css';
 
 const SMALL_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
 const EMPTY_HINT = '画布上还没有卡片：在空白处点右键新建';
@@ -55,7 +54,7 @@ function isMinimapShown(): string | null | undefined {
 }
 
 function gridDots(): HTMLElement {
-  const dots = document.querySelector<HTMLElement>(`.${styles.gridDots}`);
+  const dots = document.querySelector<HTMLElement>('[data-grid-dots]');
   if (dots === null) {
     throw new Error('画布上没有网格点那一层');
   }

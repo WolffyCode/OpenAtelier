@@ -8,12 +8,7 @@ import {
   type ResizeEdge,
   type ScrollView,
 } from './grid.ts';
-import {
-  clampResize,
-  detachedTabRect,
-  placeNewCard,
-  scrollCanvasColumnCount,
-} from './placement.ts';
+import { clampResize, placeNewCard, scrollCanvasColumnCount } from './placement.ts';
 
 const FULL_VIEW: ScrollView = { firstCol: 0, colCount: VISIBLE_COLS };
 /** 固定的卡按屏幕坐标摆，右边最远到画布区的最右列；普通卡往右无限延伸。 */
@@ -194,50 +189,6 @@ describe('clampResize', () => {
   });
 });
 
-describe('detachedTabRect', () => {
-  const preferred = { w: 8, h: 6 };
-
-  test('落点空着时按想要的大小放', () => {
-    const rect = detachedTabRect({ cell: { col: 3, row: 2 }, preferred, others: [] });
-    expect(rect).toEqual({ col: 3, row: 2, w: 8, h: 6 });
-  });
-
-  test('落点右边有邻居时，变窄成能放下的最大一块', () => {
-    const others = [{ col: 8, row: 0, w: 4, h: 16 }];
-    const rect = detachedTabRect({ cell: { col: 3, row: 2 }, preferred, others });
-    expect(rect).toEqual({ col: 3, row: 2, w: 5, h: 6 });
-  });
-
-  test('落点下边有邻居时，变矮成能放下的最大一块', () => {
-    const others = [{ col: 0, row: 6, w: 20, h: 10 }];
-    const rect = detachedTabRect({ cell: { col: 3, row: 2 }, preferred, others });
-    expect(rect).toEqual({ col: 3, row: 2, w: 8, h: 4 });
-  });
-
-  test('落点越出画布时先夹回画布里，贴底边时变矮', () => {
-    const rect = detachedTabRect({ cell: { col: -4, row: 15 }, preferred, others: [] });
-    expect(rect).toEqual({ col: 0, row: GRID_ROWS - MIN_CARD_SIZE.h, w: 8, h: MIN_CARD_SIZE.h });
-  });
-
-  test('落点被占时，在离它一格的那一圈里找第一个放得下的格子', () => {
-    const others = [{ col: 0, row: 0, w: 6, h: 16 }];
-    const rect = detachedTabRect({ cell: { col: 5, row: 4 }, preferred: MIN_CARD_SIZE, others });
-    expect(rect).toEqual({ col: 6, row: 3, w: 4, h: 3 });
-  });
-
-  test('离一格的那一圈都放不下时，到离两格的那一圈里找', () => {
-    const others = [{ col: 0, row: 0, w: 7, h: 16 }];
-    const rect = detachedTabRect({ cell: { col: 5, row: 4 }, preferred: MIN_CARD_SIZE, others });
-    expect(rect).toEqual({ col: 7, row: 2, w: 4, h: 3 });
-  });
-
-  test('2 格以内都放不下时返回 undefined', () => {
-    const others = [{ col: 0, row: 0, w: 30, h: 16 }];
-    const rect = detachedTabRect({ cell: { col: 10, row: 5 }, preferred, others });
-    expect(rect).toBeUndefined();
-  });
-});
-
 // ---- 性质测试：随机摆一批不重叠的卡，反复操作，检查整张布局始终放得对 ----
 
 type RandomBetween = (lower: number, upper: number) => number;
@@ -341,31 +292,14 @@ function addRandomNewCard(randomBetween: RandomBetween, layout: readonly GridRec
   return [...layout, placeNewCard({ preferred, others: layout, view })];
 }
 
-function addRandomDetachedTab(
-  randomBetween: RandomBetween,
-  layout: readonly GridRect[],
-): GridRect[] {
-  const cell = randomCell(randomBetween);
-  const placed = detachedTabRect({
-    cell,
-    preferred: randomPreferred(randomBetween),
-    others: layout,
-  });
-  if (placed === undefined) {
-    return [...layout];
-  }
-  return [...layout, placed];
-}
-
 const SCROLL_OPERATIONS = [
   (randomBetween: RandomBetween, layout: readonly GridRect[]) =>
     resizeRandomCard(randomBetween, layout, Infinity),
   addRandomNewCard,
-  addRandomDetachedTab,
 ];
 
 describe('摆放规则的性质', () => {
-  test('滚动画布上随机反复缩放、新建、拖出页签，卡片永远不重叠、在画布里、不小于最小尺寸', () => {
+  test('滚动画布上随机反复缩放、新建，卡片永远不重叠、在画布里、不小于最小尺寸', () => {
     const randomBetween = createRandomBetween(20_261_203);
     for (let round = 0; round < ROUNDS; round++) {
       let layout = randomLayout(randomBetween, MAX_SCROLL_COL);

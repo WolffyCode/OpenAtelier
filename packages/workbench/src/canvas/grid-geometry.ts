@@ -53,6 +53,19 @@ export function rectToPixels(rect: GridRect, metrics: GridMetrics): PixelRect {
   };
 }
 
+/**
+ * 网格矩形占的整格（含四周半个缝）在它那一层里的像素框：挨着的两张卡的整格正好接上，
+ * 拖动时指针落在缝里也算碰到了卡。{@link rectToPixels} 是扣掉缝之后卡片本身的框。
+ */
+export function cellBoxOf(rect: GridRect, metrics: GridMetrics): PixelRect {
+  return {
+    left: GRID_PAD + rect.col * metrics.colPx,
+    top: GRID_PAD + rect.row * metrics.rowPx,
+    width: rect.w * metrics.colPx,
+    height: rect.h * metrics.rowPx,
+  };
+}
+
 /** 区域里的一个像素点落在哪一格（列不小于 0，行夹在画布里）。 */
 export function cellAtPoint(x: number, y: number, metrics: GridMetrics): GridCell {
   return {
@@ -91,16 +104,6 @@ export function gridLineNearPoint(x: number, y: number, metrics: GridMetrics): G
 /** 滚动位置（像素）对应的第一列。 */
 export function columnAtScroll(scrollLeft: number, metrics: GridMetrics): number {
   return Math.max(0, Math.round(scrollLeft / metrics.colPx));
-}
-
-/** 两块网格矩形是不是一模一样：拖动、缩放松手时用它判断「其实没动过」。 */
-export function isSameGridRect(first: GridRect, second: GridRect): boolean {
-  return (
-    first.col === second.col &&
-    first.row === second.row &&
-    first.w === second.w &&
-    first.h === second.h
-  );
 }
 
 /** 两块像素矩形是不是一模一样：悬浮的卡按像素算，用它判断「其实没动过」。 */

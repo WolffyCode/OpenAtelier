@@ -60,6 +60,8 @@ const noteCard = defineCardType({
 
 /** 换状态时界面量到的比例；这些用例不关心它换算出什么位置。 */
 const MEASURED_BOX = { left: 0.25, top: 0.25, width: 0.25, height: 0.25 };
+/** {@link MEASURED_BOX} 在屏幕上盖住的格子。 */
+const MEASURED_CELLS = { col: 8, row: 4, w: 8, h: 4 };
 
 function createSpies() {
   return {
@@ -223,6 +225,7 @@ describe('工作台运行时', () => {
       cardId: right.cardId,
       status: 'pinned',
       box: MEASURED_BOX,
+      screenRect: MEASURED_CELLS,
       viewCol: 0,
     });
     expect(runtime.isTabActive(right.tabId)).toBe(true);
@@ -230,6 +233,7 @@ describe('工作台运行时', () => {
       cardId: floater.cardId,
       status: 'floating',
       box: MEASURED_BOX,
+      screenRect: MEASURED_CELLS,
       viewCol: 0,
     });
     expect(runtime.isTabActive(floater.tabId)).toBe(true);

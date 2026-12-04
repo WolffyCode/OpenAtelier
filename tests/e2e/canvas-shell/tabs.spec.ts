@@ -137,7 +137,7 @@ test.describe('页签：关闭', () => {
 });
 
 test.describe('页签：拖动', () => {
-  test('把页签拖出标题栏放在画布空白处：在落点放下能放下的最大一块，变成一张新卡', async ({
+  test('把页签拖出标题栏放在画布空白处：新卡的左上角落在指针那一格，按卡片类型想要的大小', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -152,9 +152,9 @@ test.describe('页签：拖动', () => {
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 8 });
     await expect(workbench.tabButton(counterTabId)).toHaveAttribute('data-lifted', 'true');
-    // 计数器想要 8 × 8，落点第 10 行往下只剩 6 行：放下 8 × 6
+    // 计数器想要 8 × 8，落点第 10 行往下只剩 6 行：整张往上挪到第 8 行
     await workbench.expectBox(workbench.dropPreview, () =>
-      workbench.screenBoxOf({ col: 12, row: 10, w: 8, h: 6 }),
+      workbench.screenBoxOf({ col: 12, row: 8, w: 8, h: 8 }),
     );
     await page.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
@@ -163,30 +163,37 @@ test.describe('页签：拖动', () => {
       throw new Error('页签不见了');
     }
     const newCard = await workbench.cardState(newCardId);
-    expect(await workbench.rectOf(newCardId)).toEqual({ col: 12, row: 10, w: 8, h: 6 });
+    expect(await workbench.rectOf(newCardId)).toEqual({ col: 12, row: 8, w: 8, h: 8 });
     expect(newCard.tabs.map((tab) => tab.id)).toEqual([counterTabId]);
     expect(newCard.activeTabId).toBe(counterTabId);
     expect(await workbench.tabIdsOf(source.cardId)).toEqual([source.tabId]);
     expect(await workbench.tabState(counterTabId)).toEqual({ count: 1 });
-    await workbench.expectCardAt(newCardId, { col: 12, row: 10, w: 8, h: 6 });
+    await workbench.expectCardAt(newCardId, { col: 12, row: 8, w: 8, h: 8 });
     await expect(workbench.card(newCardId).getByRole('status', { name: '计数器' })).toHaveText('1');
     await workbench.expectNoOverlap();
   });
 
-  test('拖出页签：落点附近放不下最小尺寸时取消，页签回原处并提示', async ({ page }) => {
+  test('把页签拖到两张卡之间的缝上：变成一张新卡插进去，后面的卡往右让', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    // 两张卡中间只留 3 列宽的空隙，比最小宽度 4 列还窄
     const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
-    await workbench.placeCard(DEMO.counter, { col: 13, row: 0, w: 10, h: 16 });
+    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 10, h: 16 });
     const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
-    const before = await workbench.canvas();
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
-    const to = await workbench.cellCenter({ col: 11, row: 8 });
-    await workbench.drag(from, to);
-    await expect(workbench.toast('这里放不下，页签留在原处')).toBeVisible();
-    expect(await workbench.canvas()).toEqual(before);
-    await expect(workbench.tabButton(counterTabId)).toHaveAttribute('data-lifted', 'false');
+    const gap = await workbench.gridPoint({ col: 10, row: 8 });
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(gap.x, gap.y, { steps: 8 });
+    await workbench.expectCardAt(right.cardId, { col: 18, row: 0, w: 10, h: 16 });
+    await page.mouse.up();
+    await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
+    const newCardId = await workbench.cardIdOfTab(counterTabId);
+    if (newCardId === undefined) {
+      throw new Error('页签不见了');
+    }
+    expect(await workbench.rectOf(newCardId)).toEqual({ col: 10, row: 8, w: 8, h: 8 });
+    expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 10, h: 16 });
+    await workbench.expectNoOverlap();
   });
 
   test('把页签拖到别的卡的标题栏：它挪进那张卡，成为那张卡的当前页签', async ({ page }) => {

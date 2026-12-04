@@ -1,15 +1,17 @@
-import type { GridRect } from '@openatelier/client-core';
+import type { GridRect, PushResult } from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 import type { GridStatus } from './card-layers.ts';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-/** 拖动时落点的预览：画在哪一层、占哪一块。挤占总能放下，所以没有「放不下」这一说。 */
+/** 拖动时落点的预览：画在哪一层、占哪一块、放不放得下。 */
 interface DropPreview {
   readonly rect: GridRect;
   /** 悬浮的卡不吸附格子，没有落点预览，所以只会是普通或固定那一层。 */
   readonly layer: GridStatus;
+  /** 固定的卡放在这里会把别的固定卡挤出画布区：画成放不下的样子，松手回原处。 */
+  readonly isBlocked: boolean;
 }
 
 /** 拖动中的临时状态，只在界面上，不进模型。 */
@@ -34,6 +36,17 @@ export interface DragState {
 
 /** 没有卡被挤开时都用这一个空表：选择器拿到的还是同一个值，别的卡不会跟着重画。 */
 export const NO_PUSHED_RECTS: ReadonlyMap<CardId, GridRect> = new Map();
+
+/** 挤占的结果里，除了正在拖、正在缩放的那张以外被挤开的卡：它们按这里的位置画，带着过渡让开。 */
+export function pushedRectsOf(pushed: PushResult, movingId: CardId): ReadonlyMap<CardId, GridRect> {
+  const rects = new Map<CardId, GridRect>();
+  for (const placed of pushed) {
+    if (placed.id !== movingId) {
+      rects.set(placed.id, placed.rect);
+    }
+  }
+  return rects.size === 0 ? NO_PUSHED_RECTS : rects;
+}
 
 const IDLE = {
   preview: null,
