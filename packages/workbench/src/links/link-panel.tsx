@@ -4,7 +4,7 @@ import {
   type CardState,
   type ContentTabState,
 } from '@openatelier/client-core';
-import { formatMessage, type OpensDeclaration } from '@openatelier/sdk';
+import { formatMessage, type CardId, type OpensDeclaration } from '@openatelier/sdk';
 import { Icon, IconButton, useDisplayText, useText } from '@openatelier/ui';
 import {
   useEffect,
@@ -120,10 +120,7 @@ function TabSection(props: {
   );
 }
 
-function Incoming(props: {
-  readonly state: CanvasState;
-  readonly cardId: ContentTabState['id'] | string;
-}): ReactNode {
+function Incoming(props: { readonly state: CanvasState; readonly cardId: CardId }): ReactNode {
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const display = useDisplayText();

@@ -64,7 +64,10 @@ test.describe('英文环境', () => {
       'Card that fails to load',
       'Counter',
       'Faulty card',
+      'Links',
       'Note',
+      'Text',
+      'Web page',
     ]);
     await grid.getByRole('button', { name: 'Note', exact: true }).click(WITHOUT_SCROLLING);
     for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {

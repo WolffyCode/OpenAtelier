@@ -104,7 +104,21 @@ export const DEMO = {
   counter: 'openatelier.demo/counter',
   faulty: 'openatelier.demo/faulty',
   broken: 'openatelier.demo/broken',
+  links: 'openatelier.demo/links',
+  textPage: 'openatelier.demo/text-page',
+  webPage: 'openatelier.demo/web-page',
 } as const;
+
+/** 空白页签的宫格里示例卡片的名字（中文），按卡片类型 id 排序。 */
+export const DEMO_CARD_NAMES = [
+  '建不起来的卡',
+  '计数器',
+  '出错卡',
+  '链接',
+  '便签',
+  '文本',
+  '网页',
+] as const;
 
 /**
  * 端到端测试操作工作台的入口：打开测试构建的页面，经测试钩子读模型状态、摆卡片，
