@@ -1,0 +1,25 @@
+/* 浮在窗口顶上正中，压在画布上面、菜单和确认框下面 */
+.banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  background: var(--oa-popover);
+  border: 1px solid var(--oa-border);
+  border-radius: 9px;
+  box-shadow: var(--oa-shadow-pop);
+  font-size: 12.5px;
+  color: var(--oa-fg-muted);
+}
+.banner[data-warning='true'] {
+  color: var(--oa-warning);
+}
+.text {
+  color: var(--oa-fg);
+}

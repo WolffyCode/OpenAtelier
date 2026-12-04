@@ -5,10 +5,10 @@
   "type": "module",
   "main": "./src/main.ts",
   "dependencies": {
-    "@openatelier/host": "workspace:*"
+    "@openatelier/host": "workspace:*",
+    "@openatelier/web": "workspace:*"
   },
   "devDependencies": {
-    "@openatelier/web": "workspace:*",
     "electron": "44.2.0",
     "electron-builder": "^26.18.0"
   }

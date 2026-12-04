@@ -24,6 +24,19 @@ export interface ModelInstance<
   deactivate(): void;
   /** 销毁：取消还在执行的命令，调模型的 `dispose()`，连同挂在下面的子模型一起销毁。 */
   dispose(): Promise<void>;
+  /**
+   * 取出要存下来的那部分：调模型的 `snapshot`，结果按模型的 `persisted` 校验；模型不存内容时返回 `undefined`。
+   * @throws 模型的 `snapshot` 抛错，或者结果不合 `persisted` 时
+   */
+  snapshot(): unknown;
+}
+
+/** 只读时被拒掉的命令抛的错：只读时只有 `risk` 是 `read` 的命令能执行。 */
+export class ReadOnlyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReadOnlyError';
+  }
 }
 
 /** {@link createModelInstance} 的参数。 */
@@ -34,6 +47,15 @@ export interface ModelInstanceOptions<State, Specs extends CommandSpecs> {
   readonly definition: ModelDefinition<State, Specs>;
   /** 打开时的参数，按模型的 `params` schema 校验。 */
   readonly params: unknown;
+  /** 读出来、校验和迁移过的内容，交给模型的 `create`；新页签、模型不存内容时不给。 */
+  readonly persisted?: unknown;
+  /** 现在是不是只读；只读时 `risk` 不是 `read` 的命令都被拒掉。不给就一直能改。 */
+  readonly isReadOnly?: (() => boolean) | undefined;
+  /**
+   * 只读时照常执行的命令名：只改这个页面看到的东西、不动存下来的内容的那些（滚动、切画布、放大），
+   * 以及只读页自己用来刷新的那些。
+   */
+  readonly readOnlyAllowed?: ReadonlySet<string> | undefined;
 }
 
 class Cancellation implements CancelSignal {
@@ -72,15 +94,24 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
   readonly context: Context;
   private readonly definition: ModelDefinition<State, Specs>;
   private readonly parts: ModelParts<State, Specs>;
+  private readonly isReadOnly: () => boolean;
+  private readonly readOnlyAllowed: ReadonlySet<string>;
 
   constructor(
     context: Context,
     definition: ModelDefinition<State, Specs>,
-    parts: ModelParts<State, Specs>,
+    options: {
+      parts: ModelParts<State, Specs>;
+      isReadOnly: () => boolean;
+      readOnlyAllowed: ReadonlySet<string>;
+    },
   ) {
+    const { parts } = options;
     this.context = context;
     this.definition = definition;
     this.parts = parts;
+    this.isReadOnly = options.isReadOnly;
+    this.readOnlyAllowed = options.readOnlyAllowed;
     this.id = context.fiber.name;
     this.type = definition.type;
     this.state = parts.state;
@@ -131,6 +162,15 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     await this.context.fiber.dispose();
   }
 
+  snapshot(): unknown {
+    const { persisted } = this.definition;
+    const { snapshot } = this.parts;
+    if (persisted === undefined || snapshot === undefined) {
+      return undefined;
+    }
+    return persisted.parse(snapshot(this.state));
+  }
+
   /** 由 fiber 销毁时调用：先取消命令，再交给模型清理。 */
   tearDown(): void {
     if (this.isDisposed) {
@@ -153,6 +193,10 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     const implementation = implementations[name];
     if (spec === undefined || implementation === undefined) {
       throw new Error(`模型 ${this.type} 没有命令 ${name}`);
+    }
+    const isBlocked = spec.risk !== 'read' && !this.readOnlyAllowed.has(name);
+    if (isBlocked && this.isReadOnly()) {
+      throw new ReadOnlyError(`现在是只读的，命令 ${name} 不执行`);
     }
     const output: unknown = await implementation(spec.input.parse(input), this.commandContext);
     return spec.output.parse(output);
@@ -184,17 +228,23 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
   options: ModelInstanceOptions<State, Specs>,
 ): Promise<ModelInstance<State, Specs>> {
   const { parent, id, definition, params } = options;
+  const isReadOnly = options.isReadOnly ?? (() => false);
+  const readOnlyAllowed = options.readOnlyAllowed ?? new Set<string>();
   return new Promise((resolve, reject) => {
     const fiber = parent.plugin({
       name: id,
       apply(context: Context) {
         try {
           const parsedParams: unknown = definition.params.parse(params);
-          const model = new RunningModel(
-            context,
-            definition,
-            definition.create(context, parsedParams),
-          );
+          const parts = definition.create(context, parsedParams, options.persisted);
+          if (definition.persisted !== undefined && parts.snapshot === undefined) {
+            throw new Error(`模型 ${definition.type} 声明了 persisted，create 却没有返回 snapshot`);
+          }
+          const model = new RunningModel(context, definition, {
+            parts,
+            isReadOnly,
+            readOnlyAllowed,
+          });
           context.effect(() => () => model.tearDown(), 'model');
           resolve(model);
         } catch (error) {

@@ -12,6 +12,8 @@ import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { canvasIdSchema } from '../ids.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
+import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
+import { registerTestCards } from './testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 
 interface Spies {
@@ -75,30 +77,31 @@ function createSpies() {
 
 async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boolean } = {}) {
   const root = new RootContext();
+  const page = createMemoryPage();
   const runtime = await startWorkbench({
     root,
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    platform: page.platform,
+    appVersion: '0.0.0-test',
   });
   const spies = createSpies();
   const component = noteComponent(spies, options.shouldFail);
-  const register = () =>
-    new Promise<() => Promise<void>>((resolve) => {
-      const fiber = root.plugin({
-        name: 'openatelier.test',
-        inject: ['components', 'cardTypes'],
-        apply(ctx: Context) {
-          ctx.components.register(component);
-          ctx.cardTypes.register(noteCard);
-          resolve(() => fiber.dispose());
-        },
-      });
-    });
+  const register = () => registerTestCards(root, { component, cardType: noteCard });
   const unregister = options.isRegistered === false ? undefined : await register();
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   if (canvasId === null) {
     throw new Error('启动后应该有一张画布');
   }
-  return { root, runtime, spies, canvasId, register, unregister };
+  return { root, runtime, spies, canvasId, register, unregister, page };
+}
+
+/**
+ * 关页签、关卡、删画布以后，布局和页签内容的删除要等下一帧写进存储，事务成功了才销毁模型（需求 0004）。
+ * 内存版的调度要手动放行那一帧。
+ */
+function letStorageWrite(context: { readonly page: MemoryPage }): void {
+  context.page.scheduler.runFrame();
 }
 
 function canvasOf(runtime: WorkbenchRuntime, canvasId: CanvasId) {
@@ -254,9 +257,11 @@ describe('工作台运行时', () => {
     const secondTabId = await addNoteTab(context, cardId);
     await readyModel(context.runtime, secondTabId);
     await canvas.dispatch('closeTab', { tabId, viewCol: 0 });
+    letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     expect(context.runtime.tabContent(tabId)).toBeUndefined();
     await canvas.dispatch('closeCard', { cardId, viewCol: 0 });
+    letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(2));
   });
 
@@ -328,6 +333,7 @@ describe('工作台运行时', () => {
     const { runtime, canvasId } = context;
     await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'code' });
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
+    letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     expect(runtime.canvas(canvasId)).toBeUndefined();
   });
@@ -337,6 +343,7 @@ describe('工作台运行时', () => {
     await createNote(context);
     const { runtime, canvasId } = context;
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
+    letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     expect(runtime.canvasList.getState()).toEqual({ canvases: [], activeCanvasId: null });
     expect(runtime.canvas(canvasId)).toBeUndefined();

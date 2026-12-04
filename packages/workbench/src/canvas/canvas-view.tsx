@@ -57,6 +57,7 @@ import { visibleScrollCardIds } from './visible-cards.ts';
 
 const HALF = 2;
 const REGION_ROLE = 'region';
+const ALERT_ROLE = 'alert';
 const NORMAL_LAYER: GridStatus = 'normal';
 const PINNED_LAYER: GridStatus = 'pinned';
 
@@ -227,7 +228,11 @@ function CanvasArea(props: {
   const { layout } = props;
   const text = useText(messages);
   const openNewCardMenu = useNewCardMenu();
-  const { viewportRef, areaRef } = useCanvasEnvironment();
+  const { viewportRef, areaRef, canvasId } = useCanvasEnvironment();
+  const { runtime } = useWorkbench();
+  // 读不出来的画布显示为空白，说一声原数据另外留了一份；空画布的提示就不用再说了
+  const isUnreadable = runtime.isCanvasUnreadable(canvasId);
+  const isEmpty = layout.state.cards.length === 0;
   return (
     <div
       ref={areaRef}
@@ -241,7 +246,12 @@ function CanvasArea(props: {
       <FloatingLayer layout={layout} />
       <LinkLayer state={layout.state} />
       <LinkPanelHost state={layout.state} />
-      {layout.state.cards.length === 0 ? (
+      {isUnreadable ? (
+        <div className={styles.unreadableHint} role={ALERT_ROLE}>
+          {text.canvasUnreadable}
+        </div>
+      ) : null}
+      {isEmpty && !isUnreadable ? (
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
       <Minimap

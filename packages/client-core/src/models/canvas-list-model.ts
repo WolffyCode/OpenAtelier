@@ -129,6 +129,13 @@ export const canvasListModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    loadCanvases: {
+      input: canvasListParamsSchema,
+      output: nothing,
+      describe: '整个换成从存储里重新读出来的图标栏：别的页面改了图标栏，或者这个页面接管了编辑',
+      visibility: 'internal',
+      risk: 'safe',
+    },
   },
   create(_ctx: Context, params: CanvasListState) {
     return {
@@ -155,6 +162,9 @@ export const canvasListModel = defineModel({
         activateCanvas: ({ canvasId }, { getState, setState }) => {
           requireCanvas(getState(), canvasId);
           setState({ ...getState(), activeCanvasId: canvasId });
+        },
+        loadCanvases: (loaded, { setState }) => {
+          setState(loaded);
         },
       },
     };

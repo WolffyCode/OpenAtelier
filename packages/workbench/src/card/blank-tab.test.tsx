@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import { createClientRoot, startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core';
+import { startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core';
 import { defineCardType, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
@@ -14,6 +14,7 @@ import {
   placeCard,
   renderWorkbench,
   testNote,
+  testWorkbenchOptions,
 } from '../testing.tsx';
 
 const GRID_LABEL = '选一种卡片';
@@ -144,10 +145,7 @@ describe('空白页签的宫格', () => {
   });
 
   test('一种卡片类型都没登记时，写着「还没有可用的卡片」', async () => {
-    const runtime = await startWorkbench({
-      root: createClientRoot(),
-      firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-    });
+    const runtime = await startWorkbench(testWorkbenchOptions());
     const { cardId } = await renderBlankCard(runtime);
     await expect.element(cardLocator(cardId).getByText('还没有可用的卡片')).toBeInTheDocument();
     expect(gridOf(cardId).elements()).toHaveLength(0);

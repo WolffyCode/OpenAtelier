@@ -12,6 +12,12 @@ import {
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import type { ModelInstance } from '../models/model-instance.ts';
+import {
+  createMemoryLockHub,
+  createMemoryPage,
+  createMemoryStorageHub,
+  type MemoryPage,
+} from '../storage/memory-platform.ts';
 import type { OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 
@@ -36,11 +42,22 @@ const linksModel = defineModel({
       visibility: 'internal',
       risk: 'safe',
     },
+    // 标成 read 的命令在只读的页面上照常执行：用它验打开请求自己那道只读闸门
+    openAsRead: {
+      input: z.object({ kind: z.string(), target: z.json() }),
+      output: z.unknown(),
+      describe: '打开一个东西，但自称只读',
+      visibility: 'internal',
+      risk: 'read',
+    },
   },
   create(ctx: Context, _params: Record<string, never>) {
     return {
       state: {},
-      commands: { open: (input) => ctx.open.request(input) },
+      commands: {
+        open: (input) => ctx.open.request(input),
+        openAsRead: (input) => ctx.open.request(input),
+      },
     };
   },
 });
@@ -94,7 +111,7 @@ const viewerCard = defineCardType({
   component: 'openatelier.test/viewer',
 });
 
-async function setUp() {
+async function setUp(given?: MemoryPage) {
   const root = new RootContext();
   const errors: string[] = [];
   root.logger.exporter({
@@ -104,7 +121,14 @@ async function setUp() {
       }
     },
   });
-  const runtime = await startWorkbench({ root, firstCanvas: { name: '画布 1', icon: 'house' } });
+  const page = given ?? createMemoryPage();
+  const runtime = await startWorkbench({
+    root,
+    firstCanvas: { name: '画布 1', icon: 'house' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    platform: page.platform,
+    appVersion: '0.0.0-test',
+  });
   const reveals: unknown[] = [];
   await new Promise<void>((resolve) => {
     root.plugin({
@@ -120,7 +144,7 @@ async function setUp() {
   });
   const events: OpenEvent[] = [];
   runtime.subscribeOpens((event) => events.push(event));
-  return { root, runtime, reveals, events, errors };
+  return { root, runtime, reveals, events, errors, page };
 }
 
 function fail(message: string): never {
@@ -187,6 +211,40 @@ describe('打开服务 ctx.open', () => {
     await source.open(WEB, 'b.html');
     const again = await source.open(WEB, 'a.md');
     expect(again).toEqual({ ...first, status: 'focused' });
+  });
+
+  test('只读的页面：打开请求被拒，不新开卡，规则和固定目标都不动（需求 0004）', async () => {
+    const shared = { storage: createMemoryStorageHub(), locks: createMemoryLockHub() };
+    const page = createMemoryPage(shared);
+    const { runtime, events } = await setUp(page);
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    // 先把布局写进存储：转成只读时整张画布会按存储重建
+    page.scheduler.runFrame();
+    await vi.waitFor(() =>
+      expect(JSON.stringify(shared.storage.read().canvases)).toContain(source.cardId),
+    );
+    // 另一个页面把编辑权抢走：这个页面转成只读
+    createMemoryPage(shared);
+    await shared.locks.lock().acquire('steal');
+    await vi.waitFor(() => expect(runtime.persistence.isReadOnly()).toBe(true));
+    const model = await readyModel(runtime, source.tabId);
+    const before = requireCanvas(runtime, canvasId).getState();
+    events.length = 0;
+
+    // 卡片自己那条 safe 的命令先被模型的只读闸门挡下
+    await expect(model.dispatch('open', { kind: TEXT, target: { title: 'a.md' } })).rejects.toThrow(
+      '现在是只读的',
+    );
+    // 标成 read 的命令执行得了，再由打开请求自己拒掉
+    const result = openResult.parse(
+      await model.dispatch('openAsRead', { kind: TEXT, target: { title: 'a.md' } }),
+    );
+    expect(result).toEqual({ status: 'rejected', reason: 'read-only' });
+    expect(requireCanvas(runtime, canvasId).getState().cards).toEqual(before.cards);
+    expect(events).toMatchObject([
+      { canvasId, sourceTabId: source.tabId, kind: TEXT, status: 'rejected', reason: 'read-only' },
+    ]);
   });
 
   test('没声明过的场景：拒掉并记错误；没有组件能接的：拒掉；都通知界面', async () => {

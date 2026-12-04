@@ -1,4 +1,4 @@
-import type { TabContent } from '@openatelier/client-core';
+import type { PersistenceStatus, TabContent, TabNotice } from '@openatelier/client-core';
 import type { CardTypeDefinition, TabId } from '@openatelier/sdk';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useWorkbench } from './workbench-context.ts';
@@ -25,4 +25,24 @@ export function useCardTypes(): readonly CardTypeDefinition[] {
     [runtime],
   );
   return useSyncExternalStore(subscribe, () => runtime.cardTypes.list());
+}
+
+/** 存储会话现在的状况（能编辑还是只读、写入有没有问题）；变了就重画。 */
+export function usePersistenceStatus(): PersistenceStatus {
+  const { runtime } = useWorkbench();
+  const subscribe = useCallback(
+    (listener: () => void) => runtime.persistence.subscribe(listener),
+    [runtime],
+  );
+  return useSyncExternalStore(subscribe, () => runtime.persistence.getStatus());
+}
+
+/** 页签上的小提示（内容读不出来回到了初始状态、这次没能存下来）；变了就重画。 */
+export function useTabNotice(tabId: TabId): TabNotice | undefined {
+  const { runtime } = useWorkbench();
+  const subscribe = useCallback(
+    (listener: () => void) => runtime.persistence.subscribe(listener),
+    [runtime],
+  );
+  return useSyncExternalStore(subscribe, () => runtime.persistence.tabNotice(tabId));
 }

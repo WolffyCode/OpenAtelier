@@ -1,6 +1,7 @@
 import {
   createCardId,
   createClientRoot,
+  createMemoryPage,
   createTabId,
   startWorkbench,
   VISIBLE_COLS,
@@ -10,6 +11,8 @@ import {
   type CreateBlankCardInput,
   type FloatBox,
   type GridRect,
+  type StoragePlatform,
+  type WorkbenchOptions,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import {
@@ -42,6 +45,8 @@ import { Workbench } from './workbench.tsx';
 const noteModel = defineModel({
   type: 'openatelier.test/note',
   params: z.object({}),
+  persisted: z.object({ text: z.string() }),
+  persistedVersion: 1,
   commands: {
     write: {
       input: z.object({ text: z.string() }),
@@ -51,10 +56,11 @@ const noteModel = defineModel({
       risk: 'safe',
     },
   },
-  create(_ctx: Context, _params: Record<string, never>) {
+  create(_ctx: Context, _params: Record<string, never>, persisted: { text: string } | undefined) {
     return {
-      state: { text: '' },
+      state: persisted ?? { text: '' },
       commands: { write: ({ text }, { setState }) => setState({ text }) },
+      snapshot: ({ text }) => ({ text }),
     };
   },
 });
@@ -64,6 +70,7 @@ function NoteView(props: ViewProps<ModelHandleOf<typeof noteModel>>): ReactNode 
   return (
     <TextArea
       value={state.text}
+      disabled={props.isReadOnly}
       onChange={(event) => void props.model.dispatch('write', { text: event.target.value })}
     />
   );
@@ -93,6 +100,22 @@ export const testNote = {
 const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
 
 /** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
+/**
+ * 工作台测试用的启动参数：每次一个新的根上下文；存储默认用一份新的内存版（写入要手动推进调度，
+ * 大多数界面测试不看存储），要测存储的界面时传进自己的。
+ */
+export function testWorkbenchOptions(
+  platform: StoragePlatform = createMemoryPage().platform,
+): WorkbenchOptions {
+  return {
+    root: createClientRoot(),
+    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
+    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
+    platform,
+    appVersion: '0.0.0-test',
+  };
+}
+
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
 /** 左边图标栏那一列的宽度，跟 workbench.module.css 里的一样。 */
@@ -107,10 +130,7 @@ const WORKBENCH_VIEWPORT = {
 
 /** 起一个装好测试便签的运行时。 */
 async function startTestRuntime(): Promise<WorkbenchRuntime> {
-  const runtime = await startWorkbench({
-    root: createClientRoot(),
-    firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-  });
+  const runtime = await startWorkbench(testWorkbenchOptions());
   runtime.components.register(testNote.component);
   runtime.cardTypes.register(testNote.cardType);
   return runtime;

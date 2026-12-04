@@ -1,7 +1,7 @@
 import { defineModel, z, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
-import { createModelInstance } from './model-instance.ts';
+import { createModelInstance, ReadOnlyError } from './model-instance.ts';
 
 interface CounterState {
   readonly count: number;
@@ -233,5 +233,95 @@ describe('技术验证：cordis 在浏览器里跑模型', () => {
     expect(canvasDispose).toHaveBeenCalledTimes(1);
     expect(tabDispose).toHaveBeenCalledTimes(1);
     await expect(tab.dispatch('add', { by: 1 })).rejects.toThrow('已经销毁');
+  });
+});
+
+describe('模型实例的持久化和只读', () => {
+  interface Saved {
+    readonly text: string;
+  }
+
+  function savedModel(snapshot?: (state: Saved) => Saved) {
+    return defineModel({
+      type: 'openatelier.test/saved',
+      params: z.object({}),
+      // 「存不了」这几个字不合 persisted：用来测 snapshot 的结果要校验
+      persisted: z.object({ text: z.string().refine((text) => text !== '存不了') }),
+      persistedVersion: 1,
+      commands: {
+        write: {
+          input: z.object({ text: z.string() }),
+          output: z.void(),
+          describe: '写字',
+          visibility: 'internal',
+          risk: 'safe',
+        },
+        read: {
+          input: z.object({}),
+          output: z.string(),
+          describe: '读字',
+          visibility: 'internal',
+          risk: 'read',
+        },
+      },
+      create(_ctx: Context, _params: Record<string, never>, persisted: Saved | undefined) {
+        const state: Saved = persisted ?? { text: '' };
+        return {
+          state,
+          commands: {
+            write: ({ text }, { setState }) => setState({ text }),
+            read: (_input, { getState }) => getState().text,
+          },
+          ...(snapshot === undefined ? {} : { snapshot }),
+        };
+      },
+    });
+  }
+
+  test('读出来的内容交给 create；snapshot 的结果按 persisted 校验后交出去', async () => {
+    const model = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_saved',
+      definition: savedModel(({ text }) => ({ text })),
+      params: {},
+      persisted: { text: '存过的' },
+    });
+    expect(model.getState()).toEqual({ text: '存过的' });
+    await model.dispatch('write', { text: '新的' });
+    expect(model.snapshot()).toEqual({ text: '新的' });
+  });
+
+  test('snapshot 的结果不合 persisted 时抛错；声明了 persisted 却没返回 snapshot 时建不起来', async () => {
+    const wrong = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_wrong',
+      definition: savedModel(() => ({ text: '存不了' })),
+      params: {},
+    });
+    expect(() => wrong.snapshot()).toThrow('Invalid input');
+    await expect(
+      createModelInstance({
+        parent: new RootContext(),
+        id: 'tab_none',
+        definition: savedModel(),
+        params: {},
+      }),
+    ).rejects.toThrow('建不起来');
+  });
+
+  test('只读时 risk 不是 read 的命令都被拒掉，read 的照常', async () => {
+    let isReadOnly = true;
+    const model = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_read_only',
+      definition: savedModel(({ text }) => ({ text })),
+      params: {},
+      isReadOnly: () => isReadOnly,
+    });
+    await expect(model.dispatch('write', { text: '改不了' })).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(model.dispatch('read', {})).resolves.toBe('');
+    isReadOnly = false;
+    await model.dispatch('write', { text: '能改了' });
+    expect(model.getState()).toEqual({ text: '能改了' });
   });
 });

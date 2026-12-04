@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import { createClientRoot, startWorkbench, type GridRect } from '@openatelier/client-core';
+import { startWorkbench, type GridRect } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -16,6 +16,7 @@ import {
   renderWorkbench,
   setCardStatus,
   TEST_GRID,
+  testWorkbenchOptions,
 } from '../testing.tsx';
 
 const SMALL_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
@@ -126,10 +127,7 @@ describe('右键画布空白处新增卡片', () => {
   });
 
   test('一种卡片类型都没登记时照样能新增，空白卡里写着「还没有可用的卡片」', async () => {
-    const runtime = await startWorkbench({
-      root: createClientRoot(),
-      firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
-    });
+    const runtime = await startWorkbench(testWorkbenchOptions());
     await renderWorkbench({ runtime });
     await rightClickCell(3, 3);
     await userEvent.click(page.getByRole('menuitem', { name: '新增卡片' }));

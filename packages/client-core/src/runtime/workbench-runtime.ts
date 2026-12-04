@@ -1,6 +1,5 @@
 import type { CanvasId, CardId, ComponentDefinition, TabId } from '@openatelier/sdk';
 import { Context, type Fiber } from 'cordis';
-import { createCanvasId } from '../ids.ts';
 import type { GridCell } from '../layout/grid.ts';
 import { canvasListModel } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
@@ -13,6 +12,12 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
+import {
+  WorkbenchPersistence,
+  type PersistenceOptions,
+  type ReloadScope,
+} from '../storage/persistence.ts';
+import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
 import { OpenRouter, type OpenEvent, type TabSource } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
@@ -24,7 +29,27 @@ export interface WorkbenchOptions {
   readonly root: Context;
   /** 第一次打开时那张空画布的名字和图标（名字按界面语言给）。 */
   readonly firstCanvas: { readonly name: string; readonly icon: string };
+  /** 画布记录读不出来、连名字和图标也认不出来时，图标栏上用的名字和图标。 */
+  readonly unreadableCanvas: { readonly name: string; readonly icon: string };
+  /** 存储、编辑锁、调度、页面生命周期：每个有界面的入口都必须提供。 */
+  readonly platform: StoragePlatform;
+  /** 程序版本，记进隔离表。 */
+  readonly appVersion: string;
 }
+
+/** 页签的模型怎么撤：页签关了（存储写完再销毁）、要重建（先把没写的写掉）、整张画布重新读（直接销毁）。 */
+type TabRemoval = 'closed' | 'restart' | 'reload';
+
+/**
+ * 只读的页面上照常执行的画布命令：只改这个页面看到的东西（滚到哪一列、哪张卡放大着），不动存下来的布局。
+ * 别的画布命令（移动、缩放、新建、关闭、合并、挪页签、改规则）都拒掉，不让用户白改一通又被下一次广播盖掉。
+ */
+const CANVAS_COMMANDS_WHEN_READ_ONLY: ReadonlySet<string> = new Set(['scrollTo', 'maximizeCard']);
+/** 只读的页面上照常执行的图标栏命令：切画布，以及只读页自己按存储重新读出来的图标栏换上去。 */
+const CANVAS_LIST_COMMANDS_WHEN_READ_ONLY: ReadonlySet<string> = new Set([
+  'activateCanvas',
+  'loadCanvases',
+]);
 
 /** 新建空白卡片的参数。 */
 export interface CreateBlankCardInput {
@@ -40,8 +65,6 @@ export interface FillBlankTabInput {
   readonly tabId: TabId;
   readonly cardTypeId: string;
 }
-
-const EMPTY_CANVAS = { scrollCol: 0, cards: [] };
 
 const BLANK_TAB = { kind: 'blank' } as const;
 
@@ -59,6 +82,8 @@ export class WorkbenchRuntime {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
+  /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
+  readonly persistence: WorkbenchPersistence;
   private readonly context: Context;
   private readonly entries = new Map<CanvasId, CanvasEntry>();
   private readonly changes = createChangeNotifier();
@@ -67,11 +92,16 @@ export class WorkbenchRuntime {
   // 页签模型的 fiber → 页签在哪：打开服务从调用方的 fiber 往上找发起的页签
   private readonly tabFibers = new WeakMap<Fiber, TabSource>();
 
-  private constructor(context: Context, canvasList: ModelInstanceOf<typeof canvasListModel>) {
+  private constructor(
+    context: Context,
+    canvasList: ModelInstanceOf<typeof canvasListModel>,
+    persistence: WorkbenchPersistence,
+  ) {
     this.context = context;
     this.components = new ComponentRegistryService(context);
     this.cardTypes = new CardTypeRegistryService(context);
     this.canvasList = canvasList;
+    this.persistence = persistence;
     this.router = new OpenRouter({
       components: this.components,
       cardTypes: this.cardTypes,
@@ -80,13 +110,15 @@ export class WorkbenchRuntime {
       tabContent: (tabId) => this.tabContent(tabId),
       viewColOf: (canvasId) => this.viewColOf(canvasId),
       whenTabReady: (tabId) => this.whenTabReady(tabId),
+      // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
+      isReadOnly: () => this.persistence.isReadOnly(),
       logError: (message, error) => this.logError(message, error),
     });
     // 构造时就登记成 ctx.open：页签的模型都挂在这个上下文下面，在 create 里就能用
     this.openService = new OpenRequestService(context, this.router);
   }
 
-  /** 由 {@link startWorkbench} 调用；先建好登记表和图标栏模型，再打开当前画布。 */
+  /** 由 {@link startWorkbench} 调用；先读出存储、建好登记表和图标栏模型，再打开当前画布。 */
   static async start(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
     const { root } = options;
     // 包一层对象再交给 resolve：Context 是代理，Promise 会去读它的 then
@@ -96,16 +128,29 @@ export class WorkbenchRuntime {
         apply: (pluginContext: Context) => resolve({ context: pluginContext }),
       });
     });
-    const canvasId = createCanvasId();
+    const logger = context.logger('storage');
+    const persistenceOptions: PersistenceOptions = {
+      ...options,
+      log: {
+        warn: (message) => logger.warn(message),
+        error: (message, error) => logger.error(message, error),
+      },
+    };
+    const persistence = await WorkbenchPersistence.open(persistenceOptions);
     const canvasList = await createModelInstance({
       parent: context,
       id: 'canvas-list',
       definition: canvasListModel,
-      params: { canvases: [{ id: canvasId, ...options.firstCanvas }], activeCanvasId: canvasId },
+      params: persistence.workbench.list,
+      isReadOnly: () => persistence.isReadOnly(),
+      readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });
-    const runtime = new WorkbenchRuntime(context, canvasList);
+    const runtime = new WorkbenchRuntime(context, canvasList, persistence);
     runtime.listen();
-    await runtime.openCanvas(canvasId);
+    const { activeCanvasId } = canvasList.getState();
+    if (activeCanvasId !== null) {
+      await runtime.openCanvas(activeCanvasId);
+    }
     return runtime;
   }
 
@@ -123,6 +168,11 @@ export class WorkbenchRuntime {
       }
     }
     return undefined;
+  }
+
+  /** 这张画布的记录读不出来、显示为空白（原数据进了隔离表）。 */
+  isCanvasUnreadable(canvasId: CanvasId): boolean {
+    return this.persistence.workbench.unreadableCanvasIds.has(canvasId);
   }
 
   /** 页签的模型现在是不是活动的；只有活动的页签才挂视图。 */
@@ -169,6 +219,8 @@ export class WorkbenchRuntime {
       model: undefined,
       tabs: new Map(),
       visibleCards: new Set(),
+      stopTracking: undefined,
+      tabTrackers: new Map(),
       viewCol: undefined,
     };
     this.entries.set(canvasId, entry);
@@ -176,9 +228,17 @@ export class WorkbenchRuntime {
       parent: this.context,
       id: canvasId,
       definition: canvasModel,
-      params: EMPTY_CANVAS,
+      params: this.persistence.layoutOf(canvasId),
+      isReadOnly: () => this.persistence.isReadOnly(),
+      readOnlyAllowed: CANVAS_COMMANDS_WHEN_READ_ONLY,
     });
+    if (this.entries.get(canvasId) !== entry) {
+      // 建好之前画布已经删掉或者重新读过了，这个实例没人要
+      await model.dispose();
+      return;
+    }
     entry.model = model;
+    entry.stopTracking = this.persistence.changeTracker.trackCanvas(canvasId, model);
     model.subscribe(() => this.reconcileTabs(entry));
     this.reconcileTabs(entry);
     this.changes.notify();
@@ -232,8 +292,9 @@ export class WorkbenchRuntime {
     this.logError(message, error);
   }
 
-  /** 关掉工作台：销毁所有模型，撤掉登记表。 */
+  /** 关掉工作台：关掉存储会话，销毁所有模型，撤掉登记表。 */
   async dispose(): Promise<void> {
+    this.persistence.close();
     await this.context.fiber.dispose();
   }
 
@@ -284,8 +345,36 @@ export class WorkbenchRuntime {
   }
 
   private listen(): void {
+    const tracker = this.persistence.changeTracker;
+    this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
     this.components.subscribe(() => this.handleComponentsChange());
+    this.persistence.onReload((scope) => this.reload(scope));
+    // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
+    this.persistence.subscribe(() => this.changes.notify());
+  }
+
+  /**
+   * 存储里的数据换了（别的页面写了、或者这个页面接管了编辑）：图标栏一律换成新读出来的那一份——画布的名字和
+   * 图标也在画布记录里，只重开画布模型看不到改名和换图标。整个换掉时所有打开的画布都重建；只有几张画布变了
+   * 就只重开那几张。这个页面正看着的画布还在，就留在它上面。
+   */
+  private reload(scope: ReloadScope): void {
+    const changed = scope.kind === 'canvases' ? scope.canvasIds : [...this.entries.keys()];
+    for (const canvasId of changed) {
+      const entry = this.entries.get(canvasId);
+      if (entry !== undefined) {
+        this.closeCanvas(entry, 'reload');
+      }
+    }
+    const loaded = this.persistence.workbench.list;
+    const current = this.canvasList.getState().activeCanvasId;
+    const isCurrentKept = loaded.canvases.some((canvas) => canvas.id === current);
+    const activeCanvasId = isCurrentKept ? current : loaded.activeCanvasId;
+    // 图标栏换掉会引出 handleCanvasListChange，当前画布由它重新打开
+    this.canvasList
+      .dispatch('loadCanvases', { canvases: [...loaded.canvases], activeCanvasId })
+      .catch((error: unknown) => this.logError('图标栏没能换成新读出来的', error));
   }
 
   private handleCanvasListChange(): void {
@@ -293,7 +382,7 @@ export class WorkbenchRuntime {
     const existingIds = new Set(canvases.map((canvas) => canvas.id));
     for (const entry of this.entries.values()) {
       if (!existingIds.has(entry.id)) {
-        this.closeCanvas(entry);
+        this.closeCanvas(entry, 'deleted');
       }
     }
     this.entries.forEach((entry) => this.updateActivation(entry));
@@ -305,12 +394,23 @@ export class WorkbenchRuntime {
     );
   }
 
-  private closeCanvas(entry: CanvasEntry): void {
+  // 删掉的画布等存储写完（删画布的那个事务成功）再销毁模型；重新读的画布直接销毁
+  private closeCanvas(entry: CanvasEntry, reason: 'deleted' | 'reload'): void {
     this.entries.delete(entry.id);
+    entry.stopTracking?.();
+    entry.tabTrackers.forEach((stopTracking) => stopTracking({ shouldFlush: false }));
+    entry.tabTrackers.clear();
     // 页签的模型都挂在画布模型下面，画布模型一销毁它们也跟着销毁
-    entry.model
-      ?.dispose()
-      .catch((error: unknown) => this.logError(`画布 ${entry.id} 没能销毁干净`, error));
+    const dispose = (): void => {
+      entry.model
+        ?.dispose()
+        .catch((error: unknown) => this.logError(`画布 ${entry.id} 没能销毁干净`, error));
+    };
+    if (reason === 'deleted') {
+      this.persistence.changeTracker.afterSaved(dispose);
+    } else {
+      dispose();
+    }
     this.changes.notify();
   }
 
@@ -328,7 +428,7 @@ export class WorkbenchRuntime {
 
   private restartTab(entry: CanvasEntry, tabId: TabId): void {
     const tab = contentTabsOn(entry).find((each) => each.id === tabId);
-    this.removeTab(entry, tabId);
+    this.removeTab(entry, tabId, 'restart');
     if (tab !== undefined) {
       this.startTab(entry, tab);
     }
@@ -339,7 +439,7 @@ export class WorkbenchRuntime {
     const presentIds = new Set(tabs.map((tab) => tab.id));
     for (const tabId of entry.tabs.keys()) {
       if (!presentIds.has(tabId)) {
-        this.removeTab(entry, tabId);
+        this.removeTab(entry, tabId, 'closed');
       }
     }
     for (const tab of tabs) {
@@ -360,6 +460,11 @@ export class WorkbenchRuntime {
       });
       return;
     }
+    const restored = this.persistence.restoreTab(tab.id, component.model);
+    if (restored.kind === 'newer') {
+      this.setTabContent(entry, tab.id, { status: 'newer-content', componentId: tab.component });
+      return;
+    }
     const loading: TabContent = { status: 'loading', componentId: tab.component };
     this.setTabContent(entry, tab.id, loading);
     createModelInstance({
@@ -367,6 +472,8 @@ export class WorkbenchRuntime {
       id: tab.id,
       definition: component.model,
       params: tab.params,
+      persisted: restored.kind === 'restored' ? restored.persisted : undefined,
+      isReadOnly: () => this.persistence.isReadOnly(),
     }).then(
       (model) => this.finishTab(entry, { tabId: tab.id, loading, component }, model),
       (error: unknown) => this.failTab(entry, { tabId: tab.id, loading }, error),
@@ -393,7 +500,13 @@ export class WorkbenchRuntime {
       component: request.component,
       model,
     };
-    this.tabFibers.set(model.context.fiber, { canvasId: entry.id, tabId: request.tabId });
+    const location = { canvasId: entry.id, tabId: request.tabId };
+    const tracker = this.persistence.changeTracker;
+    entry.tabTrackers.set(
+      request.tabId,
+      tracker.trackTab(location, model, request.component.model),
+    );
+    this.tabFibers.set(model.context.fiber, location);
     this.setTabContent(entry, request.tabId, content);
     this.updateActivation(entry);
   }
@@ -413,14 +526,24 @@ export class WorkbenchRuntime {
     }
   }
 
-  private removeTab(entry: CanvasEntry, tabId: TabId): void {
+  // 关掉的页签等存储写完（布局和删内容的那个事务成功）再销毁模型；要重建的先把没写的内容写掉
+  private removeTab(entry: CanvasEntry, tabId: TabId, removal: TabRemoval): void {
     const content = entry.tabs.get(tabId);
     entry.tabs.delete(tabId);
+    entry.tabTrackers.get(tabId)?.({ shouldFlush: removal === 'restart' });
+    entry.tabTrackers.delete(tabId);
     if (content?.status === 'ready') {
       this.tabFibers.delete(content.model.context.fiber);
-      content.model
-        .dispose()
-        .catch((error: unknown) => this.logError(`页签 ${tabId} 的模型没能销毁干净`, error));
+      const dispose = (): void => {
+        content.model
+          .dispose()
+          .catch((error: unknown) => this.logError(`页签 ${tabId} 的模型没能销毁干净`, error));
+      };
+      if (removal === 'closed') {
+        this.persistence.changeTracker.afterSaved(dispose);
+      } else {
+        dispose();
+      }
     }
     this.changes.notify();
   }
@@ -457,8 +580,9 @@ export class WorkbenchRuntime {
 }
 
 /**
- * 在 cordis 根上下文上启动工作台：建组件和卡片类型的登记表（`ctx.components`、`ctx.cardTypes`）、
- * 图标栏模型和第一张画布。插件要等这两个服务就绪，声明 `inject: ['components', 'cardTypes']`。
+ * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
+ * （`ctx.components`、`ctx.cardTypes`）、图标栏模型和当前画布。插件要等这两个服务就绪，声明
+ * `inject: ['components', 'cardTypes']`。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
   return WorkbenchRuntime.start(options);

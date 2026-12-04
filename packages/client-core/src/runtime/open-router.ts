@@ -36,7 +36,11 @@ export type OpenEvent = {
   readonly sourceTabId: TabId;
   readonly kind: string;
 } & (
-  OpenDelivery | { readonly status: 'rejected'; readonly reason: 'no-acceptor' | 'undeclared-kind' }
+  | OpenDelivery
+  | {
+      readonly status: 'rejected';
+      readonly reason: 'no-acceptor' | 'undeclared-kind' | 'read-only';
+    }
 );
 
 /** 打开路由要从工作台运行时拿的东西。 */
@@ -51,6 +55,8 @@ export interface OpenRouterHost {
   viewColOf(canvasId: CanvasId): number;
   /** 等页签的模型建好；建不起来、页签没了时得到 `undefined`。 */
   whenTabReady(tabId: TabId): Promise<ModelInstance | undefined>;
+  /** 这个页面现在是不是只读（需求 0004）：只读时打开请求直接被拒。 */
+  isReadOnly(): boolean;
   logError(message: string, error: unknown): void;
 }
 
@@ -88,6 +94,10 @@ export class OpenRouter {
     const { source, canvas } = this.requireSource(fiber);
     const { kind } = request;
     const about = { canvasId: source.canvasId, sourceTabId: source.tabId, kind };
+    // 只读的页面什么都不写：不新开卡、不新增页签、也不改任何规则和固定目标（需求 0004）
+    if (this.host.isReadOnly()) {
+      return this.reject({ ...about, status: 'rejected', reason: 'read-only' });
+    }
     const sourceTab = requireContentTab(canvas.getState(), source.tabId);
     const factory = factoryRuleOf(this.host.components.get(sourceTab.component)?.opens ?? {}, kind);
     if (factory === undefined) {

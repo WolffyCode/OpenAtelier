@@ -12,7 +12,7 @@
       "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
     },
     "apps/desktop": {
-      "ignoreDependencies": ["@openatelier/host", "@openatelier/web", "electron-builder"],
+      "ignoreDependencies": ["@openatelier/host", "electron-builder"],
     },
     "apps/host": {
       "ignoreDependencies": ["@openatelier/host-core"],

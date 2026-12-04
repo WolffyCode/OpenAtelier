@@ -6,10 +6,14 @@ interface NoteState {
   readonly saved: string;
 }
 
-/** 便签模型：写字、保存。 */
+const notePersisted = z.object({ draft: z.string(), saved: z.string() });
+
+/** 便签模型：写字、保存。正在写的和已保存的都存下来，刷新、重启后照旧。 */
 export const noteModel = defineModel({
   type: 'openatelier.demo/note',
   params: z.object({}),
+  persisted: notePersisted,
+  persistedVersion: 1,
   commands: {
     write: {
       input: z.object({ text: z.string() }),
@@ -26,10 +30,11 @@ export const noteModel = defineModel({
       risk: 'safe',
     },
   },
-  create(_ctx: Context, _params: Record<string, never>) {
-    const state: NoteState = { draft: '', saved: '' };
+  create(_ctx: Context, _params: Record<string, never>, persisted: NoteState | undefined) {
+    const state: NoteState = persisted ?? { draft: '', saved: '' };
     return {
       state,
+      snapshot: ({ draft, saved }) => ({ draft, saved }),
       commands: {
         write: ({ text }, { getState, setState }) => setState({ ...getState(), draft: text }),
         save: (_input, { getState, setState }) =>

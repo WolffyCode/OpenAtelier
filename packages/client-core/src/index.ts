@@ -55,6 +55,7 @@ export { dropZoneAt, type DropZone, type ZoneTarget } from './models/drop-zone.t
 export { pushWithinLayer, resizeOnGrid } from './models/grid-layer.ts';
 export {
   createModelInstance,
+  ReadOnlyError,
   type ModelInstance,
   type ModelInstanceOf,
   type ModelInstanceOptions,
@@ -94,3 +95,59 @@ export {
   type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';
+export type { TabNotice } from './storage/change-tracker.ts';
+export {
+  createManualLifecycle,
+  createManualScheduler,
+  createMemoryLockHub,
+  createMemoryPage,
+  createMemoryStorageHub,
+  type ManualLifecycle,
+  type ManualScheduler,
+  type MemoryLockHub,
+  type MemoryPage,
+  type MemoryStorageHub,
+} from './storage/memory-platform.ts';
+export type {
+  PersistenceStatus,
+  ReadOnlyReason,
+  WorkbenchPersistence,
+} from './storage/persistence.ts';
+export {
+  StorageWriteError,
+  type EditLock,
+  type Lifecycle,
+  type LockMode,
+  type Scheduler,
+  type StashedWrites,
+  type StorageFailureKind,
+  type StorageOpening,
+  type StoragePlatform,
+  type StorageUpdate,
+  type WorkbenchStorage,
+} from './storage/platform.ts';
+export {
+  changeOf,
+  META_KEY,
+  parseStashedWrites,
+  STORE_NAMES,
+  TAB_STATES_BY_CANVAS,
+  WORKBENCH_DATABASE,
+  type CanvasRecord,
+  type MetaRecord,
+  type QuarantineRecord,
+  type StorageChange,
+  type StoredEntry,
+  type StoredSnapshot,
+  type TabStateRecord,
+  type WriteBatch,
+} from './storage/records.ts';
+export {
+  migrateRecords,
+  WORKBENCH_STORAGE_SCHEMA,
+  type StorageMigration,
+  type StorageSchema,
+  type StoredRecords,
+} from './storage/schema.ts';
+export type { SaveProblem } from './storage/write-queue.ts';
+export { epochOf } from './storage/repair.ts';
