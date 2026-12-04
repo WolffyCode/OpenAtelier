@@ -12,7 +12,7 @@ export {
 export {
   isFree,
   isInsideCanvas,
-  NEAR_RADIUS,
+  isSameGridRect,
   rectsOverlap,
   rightEdgeOf,
   VISIBLE_COLS,
@@ -42,7 +42,9 @@ export {
   type FloatBox,
   type TabState,
 } from './models/canvas-state.ts';
-export { pushAside, type PlacedCard, type PushResult } from './layout/push.ts';
+export type { PushResult } from './layout/push.ts';
+export { dropZoneAt, type DropZone, type ZoneTarget } from './models/drop-zone.ts';
+export { pushWithinLayer, resizeOnGrid } from './models/grid-layer.ts';
 export {
   createModelInstance,
   type ModelInstance,

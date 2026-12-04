@@ -1,7 +1,8 @@
+import { MIN_CARD_SIZE } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { cardIdSchema } from '../ids.ts';
 import { rectsOverlap } from './grid.ts';
-import { pushAside, type PlacedCard } from './push.ts';
+import { pushAside, pushLeftAside, type PlacedCard } from './push.ts';
 
 /** 一张摆在第 `col` 列的卡；行和大小不给就用默认的 4 列 3 行。 */
 function at(
@@ -100,5 +101,82 @@ describe('挤占', () => {
       expect(hasOverlap(cards)).toBe(false);
       expect(cards.every((card) => card.rect.col >= 0 && card.rect.row >= 0)).toBe(true);
     }
+  });
+});
+
+function sizesOf(result: readonly PlacedCard[]): Record<string, string> {
+  return Object.fromEntries(
+    result.map((placed) => [
+      placed.id.replace('card_', ''),
+      `${placed.rect.col}..${placed.rect.col + placed.rect.w}`,
+    ]),
+  );
+}
+
+function leftLayoutAfter(moving: PlacedCard, others: readonly PlacedCard[]): PlacedCard[] {
+  const pushed = pushLeftAside(moving, others);
+  if (pushed === undefined) {
+    throw new Error('这一步本该放得下');
+  }
+  const byId = new Map(pushed.map((placed) => [placed.id, placed.rect]));
+  return [moving, ...others].map((card) => ({ id: card.id, rect: byId.get(card.id) ?? card.rect }));
+}
+
+describe('向左挤', () => {
+  test('左边有空地时，挡路的卡整张往左让，宽度不变', () => {
+    const result = pushLeftAside(at('moving', 6, { w: 10 }), [at('a', 10)]);
+    expect(sizesOf(result ?? [])).toEqual({ moving: '6..16', a: '2..6' });
+  });
+
+  test('被顶的卡又压住更左边的卡，就连锁顶下去', () => {
+    const result = pushLeftAside(at('moving', 8, { w: 8 }), [at('a', 8), at('b', 4)]);
+    expect(sizesOf(result ?? [])).toEqual({ moving: '8..16', a: '4..8', b: '0..4' });
+  });
+
+  test('上下错开的卡不受影响', () => {
+    const result = pushLeftAside(at('moving', 0, { w: 10 }), [at('a', 4, { row: 5 })]);
+    expect(result?.map((placed) => placed.id)).toEqual([at('moving', 0).id]);
+  });
+
+  test('顶到第 0 列放不下时，从近到远逐张缩小宽度', () => {
+    const result = pushLeftAside(at('moving', 8, { w: 20 }), [
+      at('a', 8, { w: 8 }),
+      at('b', 0, { w: 8 }),
+    ]);
+    expect(sizesOf(result ?? [])).toEqual({ moving: '8..28', a: '4..8', b: '0..4' });
+  });
+
+  test('近的那张先缩，够了就不动远的那张（没动的卡不在结果里）', () => {
+    const result = pushLeftAside(at('moving', 10, { w: 10 }), [
+      at('a', 8, { w: 8 }),
+      at('b', 0, { w: 6 }),
+    ]);
+    expect(sizesOf(result ?? [])).toEqual({ moving: '10..20', a: '6..10' });
+  });
+
+  test('只缩挡路的那一串：右边的卡、错开行的卡离得再近也不缩', () => {
+    const result = pushLeftAside(at('moving', 8, { w: 20 }), [
+      at('right', 30, { w: 8 }),
+      at('apart', 6, { w: 8, row: 10 }),
+      at('a', 8, { w: 8 }),
+      at('b', 0, { w: 8 }),
+    ]);
+    expect(sizesOf(result ?? [])).toEqual({ moving: '8..28', a: '4..8', b: '0..4' });
+  });
+
+  test('全缩到最小还放不下时放不下，返回 undefined', () => {
+    expect(
+      pushLeftAside(at('moving', 7, { w: 10 }), [at('a', 8, { w: 8 }), at('b', 0, { w: 8 })]),
+    ).toBeUndefined();
+  });
+
+  test('挤完之后整张布局都不重叠，而且都在画布里、不小于最小宽度', () => {
+    const layout = leftLayoutAfter(at('moving', 9, { w: 12 }), [
+      at('a', 9, { w: 7 }),
+      at('b', 2, { w: 7 }),
+      at('c', 16, { w: 5, row: 4 }),
+    ]);
+    expect(hasOverlap(layout)).toBe(false);
+    expect(layout.every((card) => card.rect.col >= 0 && card.rect.w >= MIN_CARD_SIZE.w)).toBe(true);
   });
 });

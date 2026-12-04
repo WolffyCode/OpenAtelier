@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { floatCardState, gridCardState } from '../testing.tsx';
-import { boxOfCard, cardLayers } from './card-layers.ts';
+import { boxOfCard, cardLayers, screenRectOfCard } from './card-layers.ts';
 
 // 一列 30 像素、一行 40 像素，画布区 968 × 648：跟工作台测试里的窗口一样
 const VIEWPORT = { metrics: { colPx: 30, rowPx: 40 }, areaSize: { width: 968, height: 648 } };
@@ -45,5 +45,40 @@ describe('一张卡此刻在画布区里占的比例', () => {
   test('悬浮卡本来就是比例，原样返回', () => {
     const box = { left: 0.3, top: 0.4, width: 0.2, height: 0.25 };
     expect(boxOfCard(floatCardState(box), { ...VIEWPORT, viewCol: 7 })).toEqual(box);
+  });
+});
+
+describe('一张卡此刻在画布区里盖住的格子', () => {
+  test('悬浮卡按像素吸附到最近的格子：扣掉画布四周的边和卡片间距，不是拿比例乘列数', () => {
+    // 卡的左边在 320 像素：扣掉 8 像素是第 10.4 列，吸到第 10 列；拿比例乘 32 列会算成 10.58，偏到第 11 列
+    const box = {
+      left: 320 / 968,
+      top: 8 / 648,
+      width: (6 * 30 - 8) / 968,
+      height: (4 * 40 - 8) / 648,
+    };
+    expect(screenRectOfCard(floatCardState(box), { ...VIEWPORT, viewCol: 7 })).toEqual({
+      col: 10,
+      row: 0,
+      w: 6,
+      h: 4,
+    });
+  });
+
+  test('普通卡减掉滚动位置，固定卡就是它的 rect', () => {
+    const normal = gridCardState({ col: 12, row: 2, w: 6, h: 4 });
+    expect(screenRectOfCard(normal, { ...VIEWPORT, viewCol: 10 })).toEqual({
+      col: 2,
+      row: 2,
+      w: 6,
+      h: 4,
+    });
+    const pinned = gridCardState({ col: 4, row: 2, w: 6, h: 4 }, 'pinned');
+    expect(screenRectOfCard(pinned, { ...VIEWPORT, viewCol: 10 })).toEqual({
+      col: 4,
+      row: 2,
+      w: 6,
+      h: 4,
+    });
   });
 });

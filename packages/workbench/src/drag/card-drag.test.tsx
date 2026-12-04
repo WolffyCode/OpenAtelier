@@ -3,7 +3,6 @@ import type { GridRect, ResizeEdge, WorkbenchRuntime } from '@openatelier/client
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import canvasStyles from '../canvas/canvas.module.css';
 import {
   centerOf,
   firePointer,
@@ -54,7 +53,7 @@ function headerOf(cardId: CardId): Element {
 }
 
 function previewRect(): DOMRect | undefined {
-  const preview = document.querySelector(`.${canvasStyles.preview}`);
+  const preview = document.querySelector('[data-drop-preview]');
   return preview?.getBoundingClientRect();
 }
 
@@ -63,7 +62,7 @@ function isLifted(cardId: CardId): string | null {
 }
 
 function areGridDotsShown(): string | null | undefined {
-  return document.querySelector(`.${canvasStyles.gridDots}`)?.getAttribute('data-visible');
+  return document.querySelector('[data-grid-dots]')?.getAttribute('data-visible');
 }
 
 function handleOf(cardId: CardId, edge: ResizeEdge): Element {
@@ -72,6 +71,11 @@ function handleOf(cardId: CardId, edge: ResizeEdge): Element {
     throw new Error(`卡 ${cardId} 没有 ${edge} 把手`);
   }
   return handle;
+}
+
+/** 第 `row` 行那张卡在屏幕上的上边缘。 */
+function screenTopOfRow(row: number): number {
+  return canvasViewport().getBoundingClientRect().top + CARD_GAP + row * TEST_GRID.rowPx;
 }
 
 /** 滚动画布上第 `col` 列那张卡在屏幕上的左边缘。 */
@@ -166,65 +170,131 @@ describe('拖标题栏移动卡片', () => {
   });
 });
 
-describe('挤占', () => {
-  test('压住别的卡时它向右让开：拖动中就动着让开，松手后两张卡的新位置是一条命令', async () => {
-    const { runtime, left, right } = await renderTwoCards();
+/** 屏幕上第 `col` 列左边那条格线（缝的正中间）。 */
+function screenGridLine(col: number): number {
+  return screenLeftOfColumn(col) - CARD_GAP / 2;
+}
+
+/** 三张卡挨着排：0～6 列、6～12 列，再加一张放在远处等着被拖过来的 6 × 6 的卡。 */
+async function renderRowWithMover(): Promise<TwoCards & { readonly mover: CardId }> {
+  const { runtime } = await renderWorkbench();
+  const left = await placeCard(runtime, LEFT_CARD);
+  const right = await placeCard(runtime, { col: 6, row: 0, w: 6, h: 6 });
+  const mover = await placeCard(runtime, { col: 20, row: 8, w: 6, h: 6 });
+  return { runtime, left, right, mover };
+}
+
+/** 按住一张卡的标题栏，把指针拖到 A、B 之间那条缝上（第 `col` 列左边的格线），卡顶对齐第 `row` 行，不松手。 */
+function dragPointerToGap(
+  runtime: WorkbenchRuntime,
+  cardId: CardId,
+  target: { readonly col: number; readonly row: number },
+): Point {
+  const card = cardStateOf(runtime, cardId);
+  if (card.status === 'floating') {
+    throw new Error('悬浮的卡不按格子算');
+  }
+  const header = headerOf(cardId);
+  const from = centerOf(header);
+  const to = {
+    x: screenGridLine(target.col),
+    y: from.y + (target.row - card.rect.row) * TEST_GRID.rowPx,
+  };
+  pressAndDrag(header, from, to);
+  return to;
+}
+
+describe('插进缝里', () => {
+  test('指针在两张挨着的卡之间的缝上：卡占后面那张的列，后面的卡动着往右让；松手是一条命令', async () => {
+    const { runtime, right, mover } = await renderRowWithMover();
     const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
-    const dropPoint = dragCardToCell(runtime, left, { col: 10, row: 3 });
+    const dropPoint = dragPointerToGap(runtime, mover, { col: 6, row: 3 });
+    await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(6));
     // 被挤开的卡先在界面上让开，模型里还没变
     await expect
       .poll(() => cardElement(right).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(16));
-    expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
+      .toBe(screenLeftOfColumn(12));
+    expect(cardRectOf(runtime, right).col).toBe(6);
     expect(getComputedStyle(cardElement(right)).transitionProperty).toContain('left');
-    expect(getComputedStyle(cardElement(left)).transitionProperty).toBe('none');
+    expect(getComputedStyle(cardElement(mover)).transitionProperty).toBe('none');
     releasePointer(dropPoint);
-    await expect.poll(() => cardRectOf(runtime, right).col).toBe(16);
-    expect(cardRectOf(runtime, left)).toEqual({ col: 10, row: 3, w: 6, h: 6 });
+    await expect.poll(() => cardRectOf(runtime, mover)).toEqual({ col: 6, row: 3, w: 6, h: 6 });
+    expect(cardRectOf(runtime, right).col).toBe(12);
     const moveCommands = dispatch.mock.calls.filter(([command]) => command === 'moveCard');
     expect(moveCommands).toHaveLength(1);
   });
 
-  test('连锁让开：被挤开的卡又压住更右边的卡，就一直让下去', async () => {
-    const { runtime, left, right } = await renderTwoCards();
-    const third = await placeCard(runtime, { col: 17, row: 0, w: 6, h: 6 });
-    const dropPoint = dragCardToCell(runtime, left, { col: 10, row: 3 });
+  test('指针在卡贴着画布左边的那条缝上：卡占第 0 列，原来那张往右让，连锁下去', async () => {
+    const { runtime, left, right, mover } = await renderRowWithMover();
+    const dropPoint = dragPointerToGap(runtime, mover, { col: 0, row: 0 });
     await expect
-      .poll(() => cardElement(third).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(22));
+      .poll(() => cardElement(right).getBoundingClientRect().left)
+      .toBe(screenLeftOfColumn(12));
     releasePointer(dropPoint);
-    await expect.poll(() => cardRectOf(runtime, right).col).toBe(16);
-    expect(cardRectOf(runtime, third).col).toBe(22);
+    await expect.poll(() => cardRectOf(runtime, mover).col).toBe(0);
+    expect(cardRectOf(runtime, left).col).toBe(6);
+    expect(cardRectOf(runtime, right).col).toBe(12);
   });
 
   test('拖动中按 Esc 取消：被挤开的卡全部回原位，不发命令', async () => {
-    const { runtime, left, right } = await renderTwoCards();
+    const { runtime, right, mover } = await renderRowWithMover();
+    const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
     const rightLeftBefore = cardElement(right).getBoundingClientRect().left;
-    dragCardToCell(runtime, left, { col: 10, row: 3 });
+    dragPointerToGap(runtime, mover, { col: 6, row: 3 });
     await expect
       .poll(() => cardElement(right).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(16));
+      .toBe(screenLeftOfColumn(12));
     await userEvent.keyboard('{Escape}');
-    await expect.poll(() => isLifted(left)).toBe('false');
-    expect(cardElement(left).style.transform).toBe('');
-    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+    await expect.poll(() => isLifted(mover)).toBe('false');
+    expect(cardElement(mover).style.transform).toBe('');
     await expect.poll(() => cardElement(right).getBoundingClientRect().left).toBe(rightLeftBefore);
-    expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
-  });
-
-  test('固定的卡不参与挤占：普通卡压上去也不会把它挤开', async () => {
-    const { runtime, left, right } = await renderTwoCards();
-    await setCardStatus(runtime, right, { status: 'pinned' });
-    const pinnedLeft = cardElement(right).getBoundingClientRect().left;
-    const dropPoint = dragCardToCell(runtime, left, { col: 10, row: 3 });
-    expect(cardElement(right).getBoundingClientRect().left).toBe(pinnedLeft);
-    releasePointer(dropPoint);
-    await expect.poll(() => cardRectOf(runtime, left).col).toBe(10);
-    expect(cardStateOf(runtime, right)).toMatchObject({ status: 'pinned', rect: RIGHT_CARD });
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });
 
-describe('挤占和合并怎么分', () => {
+describe('空白处、卡身上', () => {
+  test('指针在两张卡之间的空地里：卡落在跟着指针的格子上，身子压到右边那张就把它挤开', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    // 指针跟着左边那张卡的标题栏中间走到第 8 列：第 6～10 列是空地
+    const dropPoint = dragCardToCell(runtime, left, { col: 5, row: 0 });
+    await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(5));
+    expect(headerOf(right).getAttribute('data-merge-target')).toBe('false');
+    releasePointer(dropPoint);
+    await expect.poll(() => cardRectOf(runtime, left).col).toBe(5);
+    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(2);
+    expect(cardRectOf(runtime, right).col).toBe(11);
+  });
+
+  test('指针在别的卡的卡身上：没有落点框，谁都不挤；松手回原处，不发命令', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
+    const dropPoint = dragCardToCell(runtime, left, { col: 10, row: 3 });
+    await expect.poll(() => isLifted(left)).toBe('true');
+    expect(previewRect()).toBeUndefined();
+    expect(cardElement(right).getBoundingClientRect().left).toBe(screenLeftOfColumn(10));
+    releasePointer(dropPoint);
+    await expect.poll(() => isLifted(left)).toBe('false');
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  test('固定的卡不参与挤占：普通卡的身子压到它也不会把它挤开', async () => {
+    const { runtime, left, right } = await renderTwoCards({ col: 10, row: 8, w: 6, h: 6 });
+    await setCardStatus(runtime, right, { status: 'pinned' });
+    const pinnedLeft = cardElement(right).getBoundingClientRect().left;
+    const dropPoint = dragCardToCell(runtime, left, { col: 10, row: 6 });
+    await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(10));
+    expect(cardElement(right).getBoundingClientRect().left).toBe(pinnedLeft);
+    releasePointer(dropPoint);
+    await expect.poll(() => cardRectOf(runtime, left).col).toBe(10);
+    expect(cardStateOf(runtime, right)).toMatchObject({
+      status: 'pinned',
+      rect: { col: 10, row: 8, w: 6, h: 6 },
+    });
+  });
+});
+
+describe('标题栏上合并', () => {
   test('指针落在目标卡的标题栏上：提示「松手并成页签」，不挤占；松手后并成一张', async () => {
     const { runtime, left, right } = await renderTwoCards();
     const header = headerOf(left);
@@ -241,16 +311,19 @@ describe('挤占和合并怎么分', () => {
     await expect.poll(() => cardLocator(right).getByRole('tab').elements()).toHaveLength(2);
   });
 
-  test('指针落在两张卡的缝隙里：挤占，不合并', async () => {
-    const { runtime, left, right } = await renderTwoCards();
-    // 第 6～10 列是两张卡之间的缝隙，指针落在那里
-    const dropPoint = dragCardToCell(runtime, left, { col: 7, row: 0 });
-    await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(7));
+  test('标题栏两头半列以内算缝：横着扫过去先看到插进去，进到标题栏中间才变成合并', async () => {
+    const { runtime, right, mover } = await renderRowWithMover();
+    const header = headerOf(mover);
+    const from = centerOf(header);
+    const y = centerOf(headerOf(right)).y;
+    pressAndDrag(header, from, { x: screenGridLine(6) + 5, y });
+    await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(6));
     expect(headerOf(right).getAttribute('data-merge-target')).toBe('false');
-    releasePointer(dropPoint);
-    await expect.poll(() => cardRectOf(runtime, left).col).toBe(7);
-    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(2);
-    expect(cardRectOf(runtime, right).col).toBe(13);
+    movePointer({ x: screenGridLine(9), y });
+    await expect.poll(() => headerOf(right).getAttribute('data-merge-target')).toBe('true');
+    expect(previewRect()).toBeUndefined();
+    releasePointer({ x: screenGridLine(9), y });
+    await expect.poll(() => cardStateOf(runtime, right).tabs).toHaveLength(2);
   });
 });
 
@@ -270,6 +343,49 @@ describe('固定的卡和悬浮的卡也能拖', () => {
       .poll(() => cardElement(right).getBoundingClientRect().left)
       .toBe(screenLeftOfColumn(10));
     expect(cardElement(left).getBoundingClientRect().left).toBe(pinnedLeft);
+  });
+
+  test('固定的卡拖到画布区右边以外：整张卡停在画布区右边，不出屏幕', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await setCardStatus(runtime, left, { status: 'pinned' });
+    await expect.poll(() => cardStateOf(runtime, left).status).toBe('pinned');
+    const dropPoint = dragCardToCell(runtime, left, { col: 28, row: 0 });
+    await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(26));
+    releasePointer(dropPoint);
+    await expect.poll(() => cardRectOf(runtime, left).col).toBe(26);
+  });
+
+  test('固定的卡插进缝会把别的固定卡挤出画布区：落点框是放不下的样子，松手回原处', async () => {
+    const { runtime, left, right } = await renderTwoCards({ col: 26, row: 0, w: 6, h: 6 });
+    await setCardStatus(runtime, left, { status: 'pinned' });
+    await setCardStatus(runtime, right, { status: 'pinned' });
+    await expect.poll(() => cardStateOf(runtime, right).status).toBe('pinned');
+    const dropPoint = dragPointerToGap(runtime, left, { col: 26, row: 0 });
+    await expect
+      .poll(() => document.querySelector('[data-drop-preview]')?.getAttribute('data-blocked'))
+      .toBe('true');
+    expect(cardElement(right).getBoundingClientRect().left).toBe(screenLeftOfColumn(26));
+    releasePointer(dropPoint);
+    await expect.poll(() => isLifted(left)).toBe('false');
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+    expect(cardRectOf(runtime, right).col).toBe(26);
+  });
+
+  test('悬浮的卡拖到别的卡的标题栏上：提示「松手并成页签」，松手后并进去', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    await setCardStatus(runtime, left, {
+      status: 'floating',
+      box: { left: 0.4, top: 0.5, width: 0.25, height: 0.3 },
+    });
+    await expect.poll(() => cardStateOf(runtime, left).status).toBe('floating');
+    const header = headerOf(left);
+    const target = centerOf(headerOf(right));
+    pressAndDrag(header, centerOf(header), target);
+    await expect.poll(() => headerOf(right).getAttribute('data-merge-target')).toBe('true');
+    releasePointer(target);
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
+    expect(cardStateOf(runtime, right)).toMatchObject({ status: 'normal', rect: RIGHT_CARD });
+    expect(cardStateOf(runtime, right).tabs).toHaveLength(2);
   });
 
   test('悬浮的卡按像素拖，不吸附格子', async () => {
@@ -413,15 +529,44 @@ describe('缩放卡片', () => {
     expect(cardElement(left).getAttribute('data-resizing')).toBe('false');
   });
 
-  test('拖到邻居上就停住，不动邻居', async () => {
+  test('拖右边伸进邻居：邻居动着往右让开，松手后是一条命令', async () => {
     const { runtime, left, right } = await renderTwoCards();
+    const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
     const handle = handleOf(left, 'e');
     const from = centerOf(handle);
-    const to = { x: from.x + 20 * TEST_GRID.colPx, y: from.y };
+    const to = { x: from.x + 8 * TEST_GRID.colPx, y: from.y };
     pressAndDrag(handle, from, to);
-    releasePointer(to);
-    await expect.poll(() => cardRectOf(runtime, left).w).toBe(10);
+    await expect
+      .poll(() => cardElement(right).getBoundingClientRect().left)
+      .toBe(screenLeftOfColumn(14));
     expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
+    releasePointer(to);
+    await expect.poll(() => cardRectOf(runtime, left).w).toBe(14);
+    expect(cardRectOf(runtime, right).col).toBe(14);
+    const resizeCommands = dispatch.mock.calls.filter(([command]) => command === 'resizeCard');
+    expect(resizeCommands).toHaveLength(1);
+  });
+
+  test('拖左边往左扩：挡路的卡往左让，顶到画布左边就由近到远缩小，缩到最小就停', async () => {
+    const { runtime } = await renderWorkbench();
+    const far = await placeCard(runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const near = await placeCard(runtime, { col: 6, row: 0, w: 6, h: 6 });
+    const grower = await placeCard(runtime, { col: 12, row: 0, w: 6, h: 6 });
+    const handle = handleOf(grower, 'w');
+    const from = centerOf(handle);
+    const to = { x: from.x - 10 * TEST_GRID.colPx, y: from.y };
+    pressAndDrag(handle, from, to);
+    // 两张都缩到 4 列：这张卡的左边最远到第 8 列
+    await expect
+      .poll(() => cardElement(grower).getBoundingClientRect().left)
+      .toBe(screenLeftOfColumn(8));
+    await expect
+      .poll(() => cardElement(near).getBoundingClientRect().width)
+      .toBe(4 * TEST_GRID.colPx - CARD_GAP);
+    releasePointer(to);
+    await expect.poll(() => cardRectOf(runtime, grower)).toEqual({ col: 8, row: 0, w: 10, h: 6 });
+    expect(cardRectOf(runtime, near)).toEqual({ col: 4, row: 0, w: 4, h: 6 });
+    expect(cardRectOf(runtime, far)).toEqual({ col: 0, row: 0, w: 4, h: 6 });
   });
 
   test('拖上边：往上拖到画布顶就停；最小不小于 4 列 × 3 行', async () => {
@@ -464,17 +609,19 @@ describe('缩放卡片', () => {
     await expect.poll(() => cardRectOf(runtime, only)).toEqual({ col: 0, row: 0, w: 7, h: 7 });
   });
 
-  test('拖角碰到邻居就停，长宽比还是原来的', async () => {
-    const { runtime, left, right } = await renderTwoCards();
+  test('拖角：竖着碰到下面的邻居就停，横着照样把右边的卡挤开，长宽比不变', async () => {
+    const { runtime, left, right } = await renderTwoCards({ col: 7, row: 0, w: 6, h: 6 });
+    const below = await placeCard(runtime, { col: 0, row: 8, w: 6, h: 6 });
     const handle = handleOf(left, 'se');
     const from = centerOf(handle);
     const to = { x: from.x + 20 * TEST_GRID.colPx, y: from.y + 10 * TEST_GRID.rowPx };
     pressAndDrag(handle, from, to);
     const box = cardElement(left).getBoundingClientRect();
-    expect(Math.round(box.right)).toBe(Math.round(screenLeftOfColumn(10) - CARD_GAP));
+    expect(Math.round(box.bottom)).toBe(Math.round(screenTopOfRow(8) - CARD_GAP));
     releasePointer(to);
-    await expect.poll(() => cardRectOf(runtime, left).w).toBe(10);
-    expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
+    await expect.poll(() => cardRectOf(runtime, left)).toEqual({ col: 0, row: 0, w: 8, h: 8 });
+    expect(cardRectOf(runtime, right).col).toBe(8);
+    expect(cardRectOf(runtime, below)).toEqual({ col: 0, row: 8, w: 6, h: 6 });
   });
 
   test('拖了一圈又回到原来大小：不发命令', async () => {

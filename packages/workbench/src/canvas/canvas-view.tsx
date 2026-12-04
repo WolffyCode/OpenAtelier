@@ -9,15 +9,7 @@ import {
 } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
 import { isInsideCard } from '../drag/card-element.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
@@ -36,10 +28,12 @@ import {
   useCanvasScroll,
   useElementSize,
   useEscapeToRestore,
+  useScrollAlignedWhileMaximized,
   useWheelToHorizontal,
 } from './canvas-hooks.ts';
 import styles from './canvas.module.css';
 import { createDragStore, DragStoreContext } from './drag-store.ts';
+import { LayerTransitions } from './layer-transitions.ts';
 import { DragGhost, DropPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import {
@@ -286,21 +280,26 @@ export function CanvasView(props: {
   useWheelToHorizontal(viewportRef, isMaximized);
   useEscapeToRestore(canvas, isMaximized, reportError);
   const layout = layoutOf(state, { metrics, viewCol, areaSize });
-  // 放大时视口不能滚，把它对齐到整列，放大的卡才正好铺满画布区
-  useLayoutEffect(() => {
-    if (isMaximized && viewportRef.current !== null) {
-      viewportRef.current.scrollLeft = viewCol * metrics.colPx;
-    }
-  }, [isMaximized, viewCol, metrics]);
+  useScrollAlignedWhileMaximized(viewportRef, { isMaximized, viewCol, metrics });
   useEffect(() => {
     runtime.setVisibleCards(
       canvasId,
       visibleScrollCardIds(state.cards, { firstCol: viewCol, colCount: VISIBLE_COLS }),
     );
   }, [runtime, canvasId, state.cards, viewCol]);
+  const layerTransitions = useMemo(() => new LayerTransitions(), []);
   const environment = useMemo(
-    () => ({ canvasId, canvas, metrics, areaSize, viewportRef, areaRef, currentViewCol }),
-    [canvasId, canvas, metrics, areaSize, currentViewCol],
+    () => ({
+      canvasId,
+      canvas,
+      metrics,
+      areaSize,
+      viewportRef,
+      areaRef,
+      currentViewCol,
+      layerTransitions,
+    }),
+    [canvasId, canvas, metrics, areaSize, currentViewCol, layerTransitions],
   );
   const dragStore = useMemo(() => createDragStore(), []);
   return (

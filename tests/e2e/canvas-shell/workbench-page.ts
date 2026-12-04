@@ -304,14 +304,14 @@ export class WorkbenchPage {
     return this.header(cardId).locator('[class*="_dirtyDot_"]');
   }
 
-  /** 拖动时的落点预览框。挤占总能放下，预览框没有「放不下」的样子，只能按样式类找。 */
+  /** 拖动时的落点预览框；放不下时它带着 `data-blocked="true"`。 */
   get dropPreview(): Locator {
-    return this.areaElement.locator('[class*="_preview_"]');
+    return this.areaElement.locator('[data-drop-preview]');
   }
 
   /** 拖动、缩放时浮现的网格点。 */
   get gridDots(): Locator {
-    return this.areaElement.locator('[class*="_gridDots_"]');
+    return this.areaElement.locator('[data-grid-dots]');
   }
 
   /** 弹出的菜单。 */
@@ -325,7 +325,7 @@ export class WorkbenchPage {
   }
 
   /** 底部的一条提示。 */
-  toast(text: string): Locator {
+  toast(text: string | RegExp): Locator {
     return this.page.getByRole('status').filter({ hasText: text });
   }
 

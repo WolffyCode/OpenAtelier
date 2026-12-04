@@ -1,94 +1,124 @@
-import { isCardId, type CardState } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
-import { boxOfCard, cardLayers, type CanvasViewport } from '../canvas/card-layers.ts';
-import { isInsideCard } from './card-element.ts';
+import {
+  dropZoneAt,
+  isOnGrid,
+  type CardState,
+  type CardStatus,
+  type DropZone,
+  type ZoneTarget,
+} from '@openatelier/client-core';
+import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { CARD_GAP, cellBoxOf, pixelsOfBox, rectToPixels } from '../canvas/grid-geometry.ts';
+import { cardElementIn } from './card-element.ts';
 
 const HALF = 2;
+/** 换区要越过交界多少像素：指针停在交界上不会来回跳。 */
+const ZONE_HYSTERESIS_PX = 4;
+const HEADER_SELECTOR = '[data-card-header]';
+const TAB_SELECTOR = '[data-tab-id]';
 
-/** 指针下面是哪张卡的标题栏。 */
-export function cardHeaderAt(clientX: number, clientY: number): CardId | undefined {
-  const cardId = document
-    .elementFromPoint(clientX, clientY)
-    ?.closest('[data-card-header]')
-    ?.getAttribute('data-card-header');
-  return isCardId(cardId) ? cardId : undefined;
-}
-
-/** 指针下面是哪张卡的页签条，以及该插在第几个页签前面（按页签中线算）。 */
-export function tabStripAt(
-  clientX: number,
-  clientY: number,
-): { cardId: CardId; index: number } | undefined {
-  const strip = document.elementFromPoint(clientX, clientY)?.closest('[data-tab-strip]');
-  const cardId = strip?.getAttribute('data-tab-strip');
-  if (strip === null || strip === undefined || !isCardId(cardId)) {
-    return undefined;
+/** 标题栏底边离卡片框上边多远：所有卡的标题栏一样高，量画布上任意一张就行。 */
+function headerOffsetIn(area: HTMLElement): number {
+  const card = cardElementIn(area);
+  const header = card?.querySelector(HEADER_SELECTOR);
+  if (card === null || header === null || header === undefined) {
+    return 0;
   }
-  const tabs = [...strip.querySelectorAll('[data-tab-id]')];
-  const index = tabs.findIndex((tab) => {
-    const bounds = tab.getBoundingClientRect();
-    return clientX < bounds.left + bounds.width / HALF;
-  });
-  return { cardId, index: index === -1 ? tabs.length : index };
+  return header.getBoundingClientRect().bottom - card.getBoundingClientRect().top;
 }
 
-/** 指针是不是落在滚动画布的空白处（不在任何卡片上）。 */
-export function isOverEmptyCanvas(
-  clientX: number,
-  clientY: number,
-  viewport: HTMLElement,
-): boolean {
-  const element = document.elementFromPoint(clientX, clientY);
-  return element !== null && viewport.contains(element) && !isInsideCard(element);
+// 占网格的卡给整格的框（含四周半个缝），标题栏区要算上上面那半个缝；悬浮的卡就是它自己的框
+function zoneTargetOf(
+  card: CardState,
+  environment: CanvasEnvironment,
+  headerOffset: number,
+): ZoneTarget {
+  if (!isOnGrid(card)) {
+    return {
+      id: card.id,
+      layer: card.status,
+      box: pixelsOfBox(card.box, environment.areaSize),
+      headerHeight: headerOffset,
+    };
+  }
+  return {
+    id: card.id,
+    layer: card.status,
+    box: cellBoxOf(card.rect, environment.metrics),
+    headerHeight: CARD_GAP / HALF + headerOffset,
+    rect: card.rect,
+  };
 }
 
-/** 画布区在屏幕上的位置。 */
-interface AreaOrigin {
-  readonly left: number;
-  readonly top: number;
-}
-
-/** {@link mergeTargetAt} 要知道的东西。 */
-export interface MergeSearch {
-  readonly pointer: { readonly x: number; readonly y: number };
+/** {@link startZoneTracking} 的输入。 */
+export interface ZoneTracking {
+  /** 被拖的东西在哪一层；拖页签按普通层算。 */
+  readonly layer: CardStatus;
+  /** 拖起来那一刻画布上的卡，不含被拖走的那张。 */
   readonly cards: readonly CardState[];
-  /** 格子多大、画布区多大、这一刻看到的是第几列。 */
-  readonly viewport: CanvasViewport;
-  readonly areaOrigin: AreaOrigin;
-  /** 标题栏有多高（像素）。 */
-  readonly headerHeight: number;
-  /** 被拖的那张卡不算自己的标题栏。 */
-  readonly exceptCardId: CardId;
-}
-
-function isPointerOnHeader(card: CardState, search: MergeSearch): boolean {
-  const { areaSize } = search.viewport;
-  const box = boxOfCard(card, search.viewport);
-  const left = search.areaOrigin.left + box.left * areaSize.width;
-  const top = search.areaOrigin.top + box.top * areaSize.height;
-  const { x, y } = search.pointer;
-  return (
-    x >= left && x < left + box.width * areaSize.width && y >= top && y < top + search.headerHeight
-  );
 }
 
 /**
- * 指针瞄着哪张卡的标题栏，用来判断这次拖动是不是要合并。
- *
- * 位置按**模型里的**位置算，不按眼前的 DOM：拖动中挤占预览会把卡挪开、还带着过渡动画，
- * 按 DOM 命中就永远瞄不上它的标题栏。合并一旦认定，挤占预览会整个收回去，
- * 卡滑回原位，眼前看到的也就回到了这里算的位置。
- *
- * 几张卡叠在一起时取最上面那张，顺序跟画面一致：悬浮 > 固定 > 普通。
+ * 一次拖动里按指针判区（规则见 client-core 的 `dropZoneAt`）：拖起来时把卡换算成像素框记下，
+ * 之后每次只传指针，区不跟着挤占预览跑；上一次的区留着做迟滞。
  */
-export function mergeTargetAt(search: MergeSearch): CardId | undefined {
-  const { normal, pinned, floating } = cardLayers(search.cards);
-  const fromBottomUp: readonly CardState[] = [...normal, ...pinned, ...floating];
-  let target: CardId | undefined;
-  for (const card of fromBottomUp) {
-    if (card.id !== search.exceptCardId && isPointerOnHeader(card, search)) {
-      target = card.id;
-    }
+export function startZoneTracking(
+  environment: CanvasEnvironment,
+  tracking: ZoneTracking,
+): (clientX: number, clientY: number) => DropZone {
+  const area = environment.areaRef.current;
+  const headerOffset = area === null ? 0 : headerOffsetIn(area);
+  const targets = tracking.cards.map((card) => zoneTargetOf(card, environment, headerOffset));
+  let previous: DropZone | undefined;
+  return (clientX, clientY) => {
+    const bounds = area?.getBoundingClientRect();
+    const zone = dropZoneAt(
+      {
+        pointer: { x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) },
+        areaSize: environment.areaSize,
+        scrollLeft: environment.viewportRef.current?.scrollLeft ?? 0,
+        layer: tracking.layer,
+        targets,
+        bandWidth: environment.metrics.colPx / HALF,
+        hysteresis: ZONE_HYSTERESIS_PX,
+      },
+      previous,
+    );
+    previous = zone;
+    return zone;
+  };
+}
+
+/** 一张卡（按模型里的位置）的左边在屏幕上的横坐标。 */
+function cardLeftOnScreen(card: CardState, environment: CanvasEnvironment): number {
+  const areaLeft = environment.areaRef.current?.getBoundingClientRect().left ?? 0;
+  if (!isOnGrid(card)) {
+    return areaLeft + pixelsOfBox(card.box, environment.areaSize).left;
   }
-  return target;
+  const left = rectToPixels(card.rect, environment.metrics).left;
+  const scrollLeft =
+    card.status === 'normal' ? (environment.viewportRef.current?.scrollLeft ?? 0) : 0;
+  return areaLeft + left - scrollLeft;
+}
+
+/**
+ * 页签拖到一张卡的标题栏上时插在第几个页签前面：按页签中线算。
+ * 页签的位置量的是它在卡里的偏移，卡正带着过渡滑回原位时也不会算错；指针按卡在模型里的位置换算。
+ */
+export function tabInsertIndex(
+  card: CardState,
+  clientX: number,
+  environment: CanvasEnvironment,
+): number {
+  const element = cardElementIn(environment.areaRef.current, card.id);
+  const tabs = [...(element?.querySelectorAll(TAB_SELECTOR) ?? [])];
+  if (element === null || tabs.length === 0) {
+    return card.tabs.length;
+  }
+  const elementLeft = element.getBoundingClientRect().left;
+  const xInCard = clientX - cardLeftOnScreen(card, environment);
+  const index = tabs.findIndex((tab) => {
+    const bounds = tab.getBoundingClientRect();
+    return xInCard < bounds.left - elementLeft + bounds.width / HALF;
+  });
+  return index === -1 ? tabs.length : index;
 }

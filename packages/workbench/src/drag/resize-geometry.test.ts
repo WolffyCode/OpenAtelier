@@ -1,11 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  edgesOfPixels,
-  pixelsOfEdges,
-  resizedEdges,
-  roomAround,
-  type EdgeBox,
-} from './resize-geometry.ts';
+import { edgesOfPixels, pixelsOfEdges, resizedEdges, type EdgeBox } from './resize-geometry.ts';
 
 // 一块 200 × 100 的卡，四周留着很大的空间；最小 40 × 30
 const ORIGIN: EdgeBox = { left: 100, top: 50, right: 300, bottom: 150 };
@@ -94,35 +88,5 @@ describe('像素矩形和四条边', () => {
   test('换过去再换回来还是原来那一块', () => {
     const pixels = { left: 10, top: 20, width: 300, height: 120 };
     expect(pixelsOfEdges(edgesOfPixels(pixels))).toEqual(pixels);
-  });
-});
-
-describe('一张卡四个方向能伸到哪', () => {
-  const rect = { col: 10, row: 4, w: 6, h: 4 };
-
-  test('没有邻居时：左到第 0 列、上到第 0 行、下到画布底、右到给的上限', () => {
-    expect(roomAround({ rect, others: [], rightLimit: 40 })).toEqual({
-      col: 0,
-      row: 0,
-      w: 40,
-      h: 16,
-    });
-  });
-
-  test('同几行里的邻居挡住左右，同几列里的邻居挡住上下', () => {
-    const left = { col: 4, row: 4, w: 2, h: 4 };
-    const right = { col: 20, row: 6, w: 4, h: 4 };
-    const below = { col: 12, row: 12, w: 2, h: 2 };
-    expect(roomAround({ rect, others: [left, right, below], rightLimit: 40 })).toEqual({
-      col: 6,
-      row: 0,
-      w: 14,
-      h: 12,
-    });
-  });
-
-  test('错开行的邻居不挡：只有跟自己同几行的才算', () => {
-    const apart = { col: 18, row: 12, w: 4, h: 4 };
-    expect(roomAround({ rect, others: [apart], rightLimit: 40 }).w).toBe(40);
   });
 });

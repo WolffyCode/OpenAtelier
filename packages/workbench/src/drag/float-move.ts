@@ -1,4 +1,5 @@
 import { isOnGrid, type CardState } from '@openatelier/client-core';
+import type { CardId } from '@openatelier/sdk';
 import { useCallback, type PointerEvent } from 'react';
 import type { CardActions } from '../card/card-actions.ts';
 import type { FloatCard } from '../canvas/card-layers.ts';
@@ -12,6 +13,7 @@ import {
   type PixelRect,
 } from '../canvas/grid-geometry.ts';
 import { closestCardElement, placeCardElement, settleCardElement } from './card-element.ts';
+import { startZoneTracking } from './drop-targets.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
 
 /** 挪动一张悬浮的卡要用到的东西。 */
@@ -35,6 +37,19 @@ function movedPixels(
   };
 }
 
+// 悬浮的卡落在任一层的卡的标题栏上就并进去，跟普通卡、固定卡一样
+function mergeInto(card: FloatCard, targetCardId: CardId, run: FloatMoveRun): void {
+  const { element, environment, actions } = run;
+  placeCardElement(element, pixelsOfBox(card.box, environment.areaSize));
+  actions.run(
+    environment.canvas.dispatch('mergeCards', {
+      sourceCardId: card.id,
+      targetCardId,
+      viewCol: environment.currentViewCol(),
+    }),
+  );
+}
+
 function startFloatMove(
   event: PointerEvent<HTMLElement>,
   card: FloatCard,
@@ -43,9 +58,17 @@ function startFloatMove(
   const { element, environment, actions, drag } = run;
   const origin = pixelsOfBox(card.box, environment.areaSize);
   const start = { x: event.clientX, y: event.clientY };
+  const zoneAt = startZoneTracking(environment, {
+    layer: card.status,
+    cards: environment.canvas.getState().cards.filter((each) => each.id !== card.id),
+  });
   let pixels = origin;
+  let mergeTargetCardId: CardId | null = null;
+  const settle = (): void => {
+    drag.update({ liftedCardId: null, isGridVisible: false, mergeTargetCardId: null });
+  };
   const restore = (): void => {
-    drag.update({ liftedCardId: null, isGridVisible: false });
+    settle();
     placeCardElement(element, origin);
   };
   beginPointerDrag(event, {
@@ -54,9 +77,16 @@ function startFloatMove(
       const delta = { x: moveEvent.clientX - start.x, y: moveEvent.clientY - start.y };
       pixels = movedPixels(origin, delta, environment.areaSize);
       placeCardElement(element, pixels);
+      const zone = zoneAt(moveEvent.clientX, moveEvent.clientY);
+      mergeTargetCardId = zone.kind === 'header' ? zone.cardId : null;
+      drag.update({ mergeTargetCardId });
     },
     drop: () => {
-      drag.update({ liftedCardId: null, isGridVisible: false });
+      settle();
+      if (mergeTargetCardId !== null) {
+        mergeInto(card, mergeTargetCardId, run);
+        return;
+      }
       if (isSamePixelRect(pixels, origin)) {
         placeCardElement(element, origin);
         return;

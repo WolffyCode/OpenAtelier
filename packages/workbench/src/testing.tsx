@@ -3,6 +3,7 @@ import {
   createClientRoot,
   createTabId,
   startWorkbench,
+  VISIBLE_COLS,
   type CanvasHandle,
   type CardState,
   type CardStatus,
@@ -14,6 +15,7 @@ import {
   defineCardType,
   defineComponent,
   defineModel,
+  GRID_ROWS,
   z,
   type CanvasId,
   type CardId,
@@ -237,6 +239,8 @@ export function floatCardState(box: FloatBox): CardState {
 
 /** 整张画布区那么大的一块：换成悬浮又没特别指定位置时用它。 */
 const WHOLE_AREA: FloatBox = { left: 0, top: 0, width: 1, height: 1 };
+/** {@link WHOLE_AREA} 盖住的格子：一整屏。悬浮的卡经这里回到网格又没特别指定时用它。 */
+const WHOLE_SCREEN: GridRect = { col: 0, row: 0, w: VISIBLE_COLS, h: GRID_ROWS };
 
 /**
  * 直接经模型把一张卡换成普通、固定或悬浮，给用例铺场景用；
@@ -245,12 +249,18 @@ const WHOLE_AREA: FloatBox = { left: 0, top: 0, width: 1, height: 1 };
 export async function setCardStatus(
   runtime: WorkbenchRuntime,
   cardId: CardId,
-  placement: { readonly status: CardStatus; readonly box?: FloatBox; readonly viewCol?: number },
+  placement: {
+    readonly status: CardStatus;
+    readonly box?: FloatBox;
+    readonly screenRect?: GridRect;
+    readonly viewCol?: number;
+  },
 ): Promise<void> {
   await activeCanvasOf(runtime).dispatch('setCardStatus', {
     cardId,
     status: placement.status,
     box: placement.box ?? WHOLE_AREA,
+    screenRect: placement.screenRect ?? WHOLE_SCREEN,
     viewCol: placement.viewCol ?? 0,
   });
 }
