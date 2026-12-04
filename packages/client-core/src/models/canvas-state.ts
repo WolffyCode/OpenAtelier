@@ -164,7 +164,10 @@ export function isOnGrid(card: CardState): card is CardState & GridPlacement {
  * 跟这张卡同一层的其他卡：挤占和碰撞只在同一层里算（普通跟普通、固定跟固定），
  * 悬浮的卡不在网格上，它自己也没有同层的卡。
  */
-export function cardsBesides(cards: readonly CardState[], card: CardState): PlacedCard[] {
+export function cardsBesides(
+  cards: readonly CardState[],
+  card: Pick<CardState, 'id' | 'status'>,
+): PlacedCard[] {
   return cards.flatMap((other) =>
     other.id !== card.id && other.status === card.status && isOnGrid(other)
       ? [{ id: other.id, rect: other.rect }]

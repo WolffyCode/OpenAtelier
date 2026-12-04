@@ -1,5 +1,4 @@
-import { GRID_ROWS } from '@openatelier/sdk';
-import type { GridRect, ResizeEdge } from '@openatelier/client-core';
+import type { ResizeEdge } from '@openatelier/client-core';
 import type { PixelRect } from '../canvas/grid-geometry.ts';
 
 // 缩放的纯几何：拖动中按像素算，所以卡片的边跟着指针走、不是一格一格跳。
@@ -143,63 +142,4 @@ export function edgesOfPixels(pixels: PixelRect): EdgeBox {
 /** 四条边换回像素矩形。 */
 export function pixelsOfEdges(box: EdgeBox): PixelRect {
   return { left: box.left, top: box.top, ...sizeOf(box) };
-}
-
-/** 一条轴上的一段：从 `start` 起 `span` 格。 */
-interface GridSpan {
-  readonly start: number;
-  readonly span: number;
-}
-
-function rowsOf(rect: GridRect): GridSpan {
-  return { start: rect.row, span: rect.h };
-}
-
-function colsOf(rect: GridRect): GridSpan {
-  return { start: rect.col, span: rect.w };
-}
-
-// 两段有没有重叠（只碰到端点不算）：横着看行、竖着看列，判断邻居挡不挡路
-function spansOverlap(first: GridSpan, second: GridSpan): boolean {
-  return first.start < second.start + second.span && second.start < first.start + first.span;
-}
-
-/** {@link roomAround} 的输入。 */
-interface RoomSearch {
-  readonly rect: GridRect;
-  /** 同一层里除这张卡以外的卡。 */
-  readonly others: readonly GridRect[];
-  /** 右边最远到哪条竖线。 */
-  readonly rightLimit: number;
-}
-
-/**
- * 一张占网格的卡四个方向各能伸到哪：横着停在同几行里最近的邻居、画布左边或 `rightLimit`，
- * 竖着停在同几列里最近的邻居或画布上下边。
- *
- * @returns 把这张卡围起来的那一块（含它自己占的格子）。
- */
-export function roomAround({ rect, others, rightLimit }: RoomSearch): GridRect {
-  const rowNeighbors = others.filter((other) => spansOverlap(rowsOf(rect), rowsOf(other)));
-  const colNeighbors = others.filter((other) => spansOverlap(colsOf(rect), colsOf(other)));
-  const rights = rowNeighbors
-    .filter((other) => other.col >= rect.col + rect.w)
-    .map((other) => other.col);
-  const lefts = rowNeighbors
-    .filter((other) => other.col + other.w <= rect.col)
-    .map((other) => other.col + other.w);
-  const bottoms = colNeighbors
-    .filter((other) => other.row >= rect.row + rect.h)
-    .map((other) => other.row);
-  const tops = colNeighbors
-    .filter((other) => other.row + other.h <= rect.row)
-    .map((other) => other.row + other.h);
-  const col = Math.max(0, ...lefts);
-  const row = Math.max(0, ...tops);
-  return {
-    col,
-    row,
-    w: Math.min(rightLimit, ...rights) - col,
-    h: Math.min(GRID_ROWS, ...bottoms) - row,
-  };
 }

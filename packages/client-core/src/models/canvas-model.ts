@@ -34,6 +34,13 @@ const tabTarget = z.object({ tabId: tabIdSchema });
 const gridCellSchema = z.object({ col: columnSchema, row: columnSchema });
 const cardStatusSchema = z.enum(['normal', 'pinned', 'floating']);
 const gridSizeSchema = gridRectSchema.pick({ w: true, h: true });
+// 界面量到的屏幕格子：滚到一半的卡左边可能在屏幕外（负数），模型会把它夹回一屏里
+const screenRectSchema = z.object({
+  col: z.number().int(),
+  row: z.number().int(),
+  w: z.number().int(),
+  h: z.number().int(),
+});
 const tabDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('card'), cardId: cardIdSchema, index: z.number().int().optional() }),
   z.object({ kind: z.literal('new-card'), rect: gridRectSchema }),
@@ -67,7 +74,8 @@ export const canvasModel = defineModel({
     resizeCard: {
       input: cardTarget.extend({ rect: gridRectSchema }),
       output: nothing,
-      describe: '把一张占网格的卡缩放成 rect，压住的同层卡向右让开；放不下就报错',
+      describe:
+        '把一张占网格的卡缩放成 rect：左边界往左伸时挡路的同层卡向左顶，顶到墙就由近到远缩小；否则压住的卡向右让开；放不下就报错',
       visibility: 'public',
       risk: 'safe',
     },
@@ -82,11 +90,12 @@ export const canvasModel = defineModel({
       input: cardTarget.extend({
         status: cardStatusSchema,
         box: floatBoxSchema,
+        screenRect: screenRectSchema,
         viewCol: columnSchema,
       }),
       output: nothing,
       describe:
-        '把一张卡换成普通、固定或悬浮；box 是这张卡此刻在画布区里占的比例，换成悬浮时按它定位；viewCol 是视口此刻看到的第一列',
+        '把一张卡换成普通、固定或悬浮；box 是这张卡此刻在画布区里占的比例，换成悬浮时按它定位；screenRect 是它此刻吸附到的屏幕格子，悬浮的卡回到网格时按它定位；viewCol 是视口此刻看到的第一列',
       visibility: 'public',
       risk: 'safe',
     },

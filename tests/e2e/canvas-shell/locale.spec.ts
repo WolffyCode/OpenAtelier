@@ -97,15 +97,17 @@ test.describe('英文环境', () => {
   test('英文环境的提示也用英文', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    // 两张卡中间只留 3 列宽的空隙，页签拖出来放不下最小宽度 4 列
-    const source = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
-    await workbench.placeCard(DEMO.counter, { col: 13, row: 0, w: 10, h: 16 });
-    const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
-    await workbench.drag(
-      await workbench.centerOf(workbench.tabButton(counterTabId)),
-      await workbench.cellCenter({ col: 11, row: 8 }),
-    );
-    await expect(workbench.toast('No room here; the tab stayed')).toBeVisible();
+    // 固定一张卡会把另一张固定卡挤出画布区：不固定，提示原因。
+    // 先固定的那张放低几行，不挡住后一张标题栏上的「固定」按钮
+    const pinnedFirst = await workbench.placeCard(DEMO.counter, { col: 26, row: 3, w: 6, h: 6 });
+    await workbench.cardButton(pinnedFirst.cardId, 'Pin').click();
+    await expect
+      .poll(async () => (await workbench.cardState(pinnedFirst.cardId)).status)
+      .toBe('pinned');
+    const blocked = await workbench.placeCard(DEMO.note, { col: 22, row: 0, w: 6, h: 6 });
+    await workbench.cardButton(blocked.cardId, 'Pin').click();
+    await expect(workbench.toast(/^That didn’t work: /)).toBeVisible();
+    expect((await workbench.cardState(blocked.cardId)).status).toBe('normal');
   });
 });
 

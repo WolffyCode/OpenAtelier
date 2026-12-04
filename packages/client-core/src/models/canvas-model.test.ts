@@ -25,6 +25,8 @@ const EMPTY_PARAMS = { scrollCol: 0, cards: [] };
 const MISSING_CARD = cardIdSchema.parse('card_missing');
 const MISSING_TAB = tabIdSchema.parse('tab_missing');
 const HALF_BOX: FloatBox = { left: 0.5, top: 0.25, width: 0.25, height: 0.5 };
+/** {@link HALF_BOX} 在屏幕上盖住的格子：界面按像素量好交给模型。 */
+const HALF_BOX_CELLS: GridRect = { col: 16, row: 4, w: 8, h: 8 };
 
 /** 打开参数里的一张卡（id 是普通字符串，由模型按 schema 校验）。 */
 function cardParams(name: string, placement: CardPlacement) {
@@ -243,7 +245,13 @@ describe('画布模型的命令', () => {
     });
     const cardId = cardIdSchema.parse('card_a');
     const change = (status: CardStatus, box: FloatBox = HALF_BOX): Promise<void> =>
-      canvas.dispatch('setCardStatus', { cardId, status, box, viewCol: 10 });
+      canvas.dispatch('setCardStatus', {
+        cardId,
+        status,
+        box,
+        screenRect: HALF_BOX_CELLS,
+        viewCol: 10,
+      });
     await change('pinned');
     expect(placementOf(requireCard(canvas.getState(), cardId))).toEqual({
       status: 'pinned',
@@ -277,14 +285,21 @@ describe('画布模型的命令', () => {
     });
     const cardId = cardIdSchema.parse('card_a');
     await expect(
-      // @ts-expect-error 故意传不存在的状态
-      canvas.dispatch('setCardStatus', { cardId, status: 'hovering', box: HALF_BOX, viewCol: 0 }),
+      canvas.dispatch('setCardStatus', {
+        cardId,
+        // @ts-expect-error 故意传不存在的状态
+        status: 'hovering',
+        box: HALF_BOX,
+        screenRect: HALF_BOX_CELLS,
+        viewCol: 0,
+      }),
     ).rejects.toThrow('Invalid option');
     await expect(
       canvas.dispatch('setCardStatus', {
         cardId,
         status: 'floating',
         box: { ...HALF_BOX, left: 1.5 },
+        screenRect: HALF_BOX_CELLS,
         viewCol: 0,
       }),
     ).rejects.toThrow('expected number to be <=1');
@@ -447,6 +462,8 @@ const STATUSES: readonly CardStatus[] = ['normal', 'pinned', 'floating'];
 /** 被拒是正常的：随机挑的位置放不下、按错的坐标挪卡、并进自己、目标不存在。别的错误都算 bug。 */
 const EXPECTED_REJECTIONS = [
   '这里放不下',
+  '固定的卡放不下',
+  '左边放不下',
   '是悬浮的，位置按比例算，不走网格',
   '不是悬浮的，位置按网格算',
   '不能把卡并进它自己',
@@ -550,6 +567,16 @@ function resizedRect(original: GridRect, random: Random): GridRect {
     row,
     w: random.between(MIN_CARD_SIZE.w, 16),
     h: random.between(MIN_CARD_SIZE.h, GRID_ROWS - row),
+  };
+}
+
+/** 界面量到的屏幕格子：故意让它有时越出一屏、小于最小尺寸，模型要夹回来。 */
+function randomScreenRect(random: Random): GridRect {
+  return {
+    col: random.between(-4, VISIBLE_COLS),
+    row: random.between(-2, GRID_ROWS),
+    w: random.between(1, VISIBLE_COLS + 2),
+    h: random.between(1, GRID_ROWS + 2),
   };
 }
 
@@ -701,6 +728,8 @@ function expectOthersInPlace(transition: Transition, changedCardIds: readonly Ca
 interface Mover {
   readonly cardId: CardId;
   readonly status: 'normal' | 'pinned';
+  /** 缩放时左边界往左伸：挡路的卡往左让，顶到墙还会变窄。默认往右挤。 */
+  readonly isLeftEdgeGrowing?: boolean;
 }
 
 /** 一张卡被挤开只能是：跟挪动的那张同状态、行和大小都不变、沿 +列方向往右让。 */
@@ -719,24 +748,59 @@ function expectPushedRight(change: CardChange, mover: Mover, label: string): voi
   expect(current.rect.col, `${where} 只能往右让`).toBeGreaterThan(previous.rect.col);
 }
 
-/** 这一步里除了 `mover` 自己，别的卡要么没动，要么是被它挤开的。 */
+/** 一张卡被往左顶只能是：跟缩放的那张同状态、行和高度不变、右边界只往左退，宽度只会变窄、不小于最小宽度。 */
+function expectPushedLeft(change: CardChange, mover: Mover, label: string): void {
+  const { previous, current } = change;
+  const where = `${label}：${current.id}`;
+  if (!isOnGrid(previous) || !isOnGrid(current)) {
+    throw new Error(`${where} 的位置变了，但悬浮的卡不参与挤占`);
+  }
+  expect(current.status, `${where} 被顶开不该换状态`).toBe(previous.status);
+  expect(previous.status, `${where} 只有同状态的卡会被顶开`).toBe(mover.status);
+  expect({ row: current.rect.row, h: current.rect.h }, `${where} 被顶开时行和高度都不该变`).toEqual(
+    { row: previous.rect.row, h: previous.rect.h },
+  );
+  expect(current.rect.col + current.rect.w, `${where} 右边界只能往左退`).toBeLessThan(
+    previous.rect.col + previous.rect.w,
+  );
+  expect(current.rect.w, `${where} 只会变窄`).toBeLessThanOrEqual(previous.rect.w);
+  expect(current.rect.w, `${where} 不小于最小宽度`).toBeGreaterThanOrEqual(MIN_CARD_SIZE.w);
+}
+
+/** 这块卡是往左让的：位置往左挪了，或者变窄了。 */
+function isPushedLeftward(change: CardChange): boolean {
+  const { previous, current } = change;
+  if (!isOnGrid(previous) || !isOnGrid(current)) {
+    return false;
+  }
+  return current.rect.col < previous.rect.col || current.rect.w !== previous.rect.w;
+}
+
+/**
+ * 这一步里除了 `mover` 自己，别的卡要么没动，要么是被它挤开的：往右挤的规则对所有命令都成立；
+ * 只有缩放时左边界往左伸，才会有卡往左让、变窄。
+ */
 function expectOnlyPushedAside(transition: Transition, mover: Mover): void {
   for (const change of placementChangesOf(transition, mover.cardId)) {
-    expectPushedRight(change, mover, transition.label);
+    const isLeftward = mover.isLeftEdgeGrowing === true && isPushedLeftward(change);
+    const expectPushed = isLeftward ? expectPushedLeft : expectPushedRight;
+    expectPushed(change, mover, transition.label);
   }
 }
 
-/** 挪动、缩放成功之后：这张卡就在 `rect`，别人只可能被它挤开。 */
+/** 挪动、缩放成功之后：这张卡就在 `rect`，别人只可能被它挤开（缩放时左边界往左伸就是往左顶）。 */
 function verifyPlacedOnGrid(
   transition: Transition,
-  placed: { readonly cardId: CardId; readonly rect: GridRect },
+  placed: { readonly cardId: CardId; readonly rect: GridRect; readonly kind: 'move' | 'resize' },
 ): void {
+  const previous = requireCard(transition.before, placed.cardId);
   const card = requireCard(transition.after, placed.cardId);
-  if (!isOnGrid(card)) {
-    throw new Error(`${transition.label}：${placed.cardId} 摆完应该在网格上`);
+  if (!isOnGrid(card) || !isOnGrid(previous)) {
+    throw new Error(`${transition.label}：${placed.cardId} 摆之前和摆完都应该在网格上`);
   }
   expect(card.rect, `${transition.label}：${placed.cardId} 要摆到想去的位置`).toEqual(placed.rect);
-  expectOnlyPushedAside(transition, { cardId: card.id, status: card.status });
+  const isLeftEdgeGrowing = placed.kind === 'resize' && placed.rect.col < previous.rect.col;
+  expectOnlyPushedAside(transition, { cardId: card.id, status: card.status, isLeftEdgeGrowing });
 }
 
 /** 拿掉了 `removedCardIds` 的命令之后：放大的卡被拿掉就清掉放大，否则放大不变。 */
@@ -753,26 +817,28 @@ function expectMaximizeAfterRemoval(
 
 interface GridStatusRequest {
   readonly status: 'normal' | 'pinned';
-  readonly box: FloatBox;
+  readonly screenRect: GridRect;
   readonly viewCol: number;
 }
 
-/** 悬浮的卡回到网格时该落在哪几格：比例乘以一屏的列数和行数，普通卡再加上看到的第一列。 */
-function rectFromBoxFor(request: GridStatusRequest): GridRect {
-  const screenCol = Math.round(request.box.left * VISIBLE_COLS);
-  const offset = request.status === 'pinned' ? 0 : request.viewCol;
+/** 悬浮的卡回到网格时该落在哪几格：界面量到的屏幕格子夹回一屏里、不小于最小尺寸，普通卡再加上看到的第一列。 */
+function rectFromScreenFor(request: GridStatusRequest): GridRect {
+  const { screenRect } = request;
+  const w = Math.min(Math.max(screenRect.w, MIN_CARD_SIZE.w), VISIBLE_COLS);
+  const h = Math.min(Math.max(screenRect.h, MIN_CARD_SIZE.h), GRID_ROWS);
+  const screenCol = Math.min(Math.max(screenRect.col, 0), VISIBLE_COLS - w);
   return {
-    col: screenCol + offset,
-    row: Math.min(Math.round(request.box.top * GRID_ROWS), GRID_ROWS - MIN_CARD_SIZE.h),
-    w: Math.max(MIN_CARD_SIZE.w, Math.round(request.box.width * VISIBLE_COLS)),
-    h: Math.max(MIN_CARD_SIZE.h, Math.round(request.box.height * GRID_ROWS)),
+    col: request.status === 'pinned' ? screenCol : screenCol + request.viewCol,
+    row: Math.min(Math.max(screenRect.row, 0), GRID_ROWS - h),
+    w,
+    h,
   };
 }
 
-/** 换状态之后该在的网格位置：从网格来的差一个 viewCol，从悬浮来的按比例折算。 */
+/** 换状态之后该在的网格位置：从网格来的差一个 viewCol，从悬浮来的按界面量到的屏幕格子算。 */
 function expectedRectFor(previous: CardState, request: GridStatusRequest): GridRect {
   if (!isOnGrid(previous)) {
-    return rectFromBoxFor(request);
+    return rectFromScreenFor(request);
   }
   const shift = request.status === 'pinned' ? -request.viewCol : request.viewCol;
   return { ...previous.rect, col: Math.max(0, previous.rect.col + shift) };
@@ -782,6 +848,7 @@ interface StatusRequest {
   readonly cardId: CardId;
   readonly status: CardStatus;
   readonly box: FloatBox;
+  readonly screenRect: GridRect;
   readonly viewCol: number;
 }
 
@@ -803,7 +870,7 @@ function verifyStatusChange(transition: Transition, request: StatusRequest): voi
   }
   const wanted = expectedRectFor(previous, {
     status: current.status,
-    box: request.box,
+    screenRect: request.screenRect,
     viewCol: request.viewCol,
   });
   expect(current.rect, `${label}：换状态后的网格位置`).toEqual(wanted);
@@ -920,6 +987,7 @@ const createCardKind: TrialKind = {
 
 interface GridPlacementCommand {
   readonly name: string;
+  readonly kind: 'move' | 'resize';
   readonly send: (
     canvas: CanvasInstance,
     input: { readonly cardId: CardId; readonly rect: GridRect },
@@ -938,7 +1006,7 @@ function gridPlacementKind(command: GridPlacementCommand): TrialKind {
       const rect = command.pickRect(state, random, target);
       return async (canvas) => {
         await command.send(canvas, { cardId, rect });
-        return (transition) => verifyPlacedOnGrid(transition, { cardId, rect });
+        return (transition) => verifyPlacedOnGrid(transition, { cardId, rect, kind: command.kind });
       };
     },
   };
@@ -948,6 +1016,7 @@ const TRIAL_KINDS: readonly TrialKind[] = [
   createCardKind,
   gridPlacementKind({
     name: 'moveCard',
+    kind: 'move',
     send: (canvas, input) => canvas.dispatch('moveCard', input),
     pickRect: (state, random, card) => {
       if (card === undefined || !isOnGrid(card)) {
@@ -958,6 +1027,7 @@ const TRIAL_KINDS: readonly TrialKind[] = [
   }),
   gridPlacementKind({
     name: 'resizeCard',
+    kind: 'resize',
     send: (canvas, input) => canvas.dispatch('resizeCard', input),
     pickRect: (state, random, card) => {
       if (card === undefined || !isOnGrid(card)) {
@@ -990,10 +1060,12 @@ const TRIAL_KINDS: readonly TrialKind[] = [
       const cardId = pickCardId(state, random);
       const status = STATUSES[random.below(STATUSES.length)] ?? 'normal';
       const box = randomBox(random);
+      const screenRect = randomScreenRect(random);
       const viewCol = random.below(4) === 0 ? random.below(48) : state.scrollCol;
+      const request = { cardId, status, box, screenRect, viewCol };
       return async (canvas) => {
-        await canvas.dispatch('setCardStatus', { cardId, status, box, viewCol });
-        return (transition) => verifyStatusChange(transition, { cardId, status, box, viewCol });
+        await canvas.dispatch('setCardStatus', request);
+        return (transition) => verifyStatusChange(transition, request);
       };
     },
   },

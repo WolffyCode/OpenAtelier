@@ -53,7 +53,7 @@ describe('整个工作台', () => {
     expect(rail.querySelectorAll('[data-card-header]')).toHaveLength(0);
     expect(rail.querySelectorAll('[data-edge]')).toHaveLength(0);
     expect(rail.closest('[data-card-id]')).toBeNull();
-    for (const label of ['固定', '悬浮', '放大', '关闭这张卡', '加一个页签']) {
+    for (const label of ['固定', '悬浮', '放大', '关闭这张卡', '新增页签']) {
       expect(page.getByRole('navigation').getByRole('button', { name: label }).elements()).toEqual(
         [],
       );

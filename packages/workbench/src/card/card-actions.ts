@@ -2,7 +2,8 @@ import type { CardState, CardStatus, TabState, WorkbenchRuntime } from '@openate
 import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
-import { boxOfCard } from '../canvas/card-layers.ts';
+import { boxOfCard, screenRectOfCard } from '../canvas/card-layers.ts';
+import { cardElementIn } from '../drag/card-element.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
@@ -86,12 +87,28 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
     },
     setCardStatus: (card, status) => {
       const currentCol = viewCol();
-      const box = boxOfCard(card, {
+      const viewport = {
         metrics: environment.metrics,
         areaSize: environment.areaSize,
         viewCol: currentCol,
+      };
+      const element = cardElementIn(environment.areaRef.current, card.id);
+      if (element !== null) {
+        environment.layerTransitions.remember(card.id, element, status);
+      }
+      const command = canvas.dispatch('setCardStatus', {
+        cardId: card.id,
+        status,
+        box: boxOfCard(card, viewport),
+        screenRect: screenRectOfCard(card, viewport),
+        viewCol: currentCol,
       });
-      run(canvas.dispatch('setCardStatus', { cardId: card.id, status, box, viewCol: currentCol }));
+      run(
+        command.catch((error: unknown) => {
+          environment.layerTransitions.forget(card.id);
+          throw error;
+        }),
+      );
     },
   };
 }

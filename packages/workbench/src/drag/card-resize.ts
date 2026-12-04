@@ -2,7 +2,10 @@ import {
   cardsBesides,
   clampResize,
   isOnGrid,
+  isSameGridRect,
+  pushWithinLayer,
   rectsOfStatus,
+  resizeOnGrid,
   rightEdgeOf,
   VISIBLE_COLS,
   type CardState,
@@ -10,16 +13,20 @@ import {
   type GridRect,
   type ResizeEdge,
 } from '@openatelier/client-core';
-import { GRID_ROWS, MIN_CARD_SIZE } from '@openatelier/sdk';
+import { GRID_ROWS, MIN_CARD_SIZE, type CardId } from '@openatelier/sdk';
 import { useCallback, type PointerEvent } from 'react';
 import type { CardActions } from '../card/card-actions.ts';
 import type { FloatCard, GridCard } from '../canvas/card-layers.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
-import { useDragStore, type DragState } from '../canvas/drag-store.ts';
+import {
+  NO_PUSHED_RECTS,
+  pushedRectsOf,
+  useDragStore,
+  type DragState,
+} from '../canvas/drag-store.ts';
 import {
   boxOfPixels,
   CARD_GAP,
-  isSameGridRect,
   isSamePixelRect,
   pixelsOfBox,
   rectNearPixels,
@@ -33,7 +40,6 @@ import {
   edgesOfPixels,
   pixelsOfEdges,
   resizedEdges,
-  roomAround,
   type BoxSize,
   type ResizeLimits,
 } from './resize-geometry.ts';
@@ -47,6 +53,11 @@ interface ResizeRun {
   readonly origin: PixelRect;
   readonly limits: ResizeLimits;
   readonly edge: ResizeEdge;
+  /**
+   * 拖动中每一步被顶开、被缩小的卡该画在哪；吸附到的格子没变时返回 `undefined`（预览不用动）。
+   * 悬浮的卡不挤别人，总是 `undefined`。
+   */
+  readonly follow: (pixels: PixelRect) => ReadonlyMap<CardId, GridRect> | undefined;
   /** 把最终的像素位置写进模型；大小没变时返回 `undefined`，卡回原样。 */
   readonly commit: (pixels: PixelRect) => Promise<unknown> | undefined;
 }
@@ -58,7 +69,7 @@ function minimumPixels(metrics: GridMetrics): BoxSize {
   };
 }
 
-// 固定的卡按屏幕算，不能伸出画布区；滚动画布往右无限延伸，照界面稿 extendEdge：
+// 双击边或角往空白处伸：固定的卡按屏幕算，不能伸出画布区；滚动画布往右无限延伸，照界面稿 extendEdge：
 // 伸到当前这一屏的右边，或者更右边那张卡的右边
 function rightLimitOf(card: GridCard, environment: CanvasEnvironment): number {
   if (card.status === 'pinned') {
@@ -73,16 +84,30 @@ function neighborsOf(card: GridCard, environment: CanvasEnvironment): GridRect[]
   return cardsBesides(environment.canvas.getState().cards, card).map((other) => other.rect);
 }
 
-/** 占网格的卡能伸到哪：四个方向各停在最近的同层邻居或画布边。 */
-function gridLimits(card: GridCard, environment: CanvasEnvironment): ResizeLimits {
-  const room = roomAround({
-    rect: card.rect,
-    others: neighborsOf(card, environment),
-    rightLimit: rightLimitOf(card, environment),
-  });
+/**
+ * 占网格的卡缩放时边能拖到哪：四个方向各往最远处推一次，看 {@link resizeOnGrid} 停在哪。
+ * 左右按挤占算（普通卡往右没有尽头），上下碰到邻居就停。
+ */
+function gridLimits(
+  card: GridCard,
+  cards: readonly CardState[],
+  metrics: GridMetrics,
+): ResizeLimits {
+  const reach = (edge: ResizeEdge, target: GridCell): GridRect =>
+    resizeOnGrid(cards, card, { edge, target });
+  const left = reach('w', { col: 0, row: 0 }).col;
+  const top = reach('n', { col: 0, row: 0 }).row;
+  const below = reach('s', { col: 0, row: GRID_ROWS });
+  const right = reach('e', { col: Infinity, row: 0 });
+  const room = {
+    col: left,
+    row: top,
+    w: right.col + right.w - left,
+    h: below.row + below.h - top,
+  };
   return {
-    bounds: edgesOfPixels(rectToPixels(room, environment.metrics)),
-    minimum: minimumPixels(environment.metrics),
+    bounds: edgesOfPixels(rectToPixels(room, metrics)),
+    minimum: minimumPixels(metrics),
   };
 }
 
@@ -95,25 +120,13 @@ function floatLimits(environment: CanvasEnvironment): ResizeLimits {
   };
 }
 
-/** 松手时被拖的那条边或那个角吸到最近的格线，再夹进邻居和画布边里。 */
-function snappedRect(
-  card: GridCard,
-  environment: CanvasEnvironment,
-  step: { readonly edge: ResizeEdge; readonly pixels: PixelRect },
-): GridRect {
-  const { edge, pixels } = step;
-  const snapped = rectNearPixels(pixels, environment.metrics);
-  const target: GridCell = {
+/** 被拖的那条边或那个角吸到哪个网格线交点：拖动中算预览、松手发命令都从这里交给 `resizeOnGrid`。 */
+function snappedTarget(edge: ResizeEdge, pixels: PixelRect, metrics: GridMetrics): GridCell {
+  const snapped = rectNearPixels(pixels, metrics);
+  return {
     col: edge.includes('w') ? snapped.col : snapped.col + snapped.w,
     row: edge.includes('n') ? snapped.row : snapped.row + snapped.h,
   };
-  return clampResize({
-    original: card.rect,
-    edge,
-    target,
-    others: neighborsOf(card, environment),
-    rightLimit: rightLimitOf(card, environment),
-  });
 }
 
 function pointerInSpace(
@@ -133,11 +146,15 @@ function runResize(
 ): void {
   const origin = edgesOfPixels(run.origin);
   let pixels = run.origin;
-  const settle = (): void => {
+  const endResizing = (): void => {
     run.element.dataset.resizing = 'false';
-    effects.drag.update({ isGridVisible: false });
+  };
+  // 被顶开、被缩小的卡收回原位或者交给模型：网格点淡出、挤占预览撤掉
+  const settle = (): void => {
+    effects.drag.update({ isGridVisible: false, pushedRects: NO_PUSHED_RECTS });
   };
   const restore = (): void => {
+    endResizing();
     settle();
     placeCardElement(run.element, run.origin);
   };
@@ -150,6 +167,10 @@ function runResize(
       const pointer = pointerInSpace(moveEvent, run);
       pixels = pixelsOfEdges(resizedEdges({ origin, edge: run.edge, pointer, limits: run.limits }));
       placeCardElement(run.element, pixels);
+      const pushedRects = run.follow(pixels);
+      if (pushedRects !== undefined) {
+        effects.drag.update({ pushedRects });
+      }
     },
     drop: () => {
       const command = run.commit(pixels);
@@ -158,16 +179,19 @@ function runResize(
       }
       // 先把眼前的位置结算掉再恢复过渡，卡才不会先闪回按下时的大小
       settleCardElement(run.element);
-      settle();
+      endResizing();
       if (command === undefined) {
+        settle();
         return;
       }
-      // 命令被拒时 React 的位置没变、不会重画，要自己把 DOM 改回去
+      // 被挤开的卡留在预览位置，等命令落地再收；命令被拒时 React 的位置没变、不会重画，要自己把 DOM 改回去
       effects.actions.run(
-        command.catch((error: unknown) => {
-          restore();
-          throw error;
-        }),
+        command
+          .catch((error: unknown) => {
+            placeCardElement(run.element, run.origin);
+            throw error;
+          })
+          .finally(settle),
       );
     },
     cancel: restore,
@@ -205,19 +229,41 @@ function gridResizeRun(
   if (space === null) {
     return undefined;
   }
+  const { metrics } = environment;
+  // 按下那一刻的卡：边界、挤占预览都按它算，跟松手后模型算出来的一样
+  const cards = environment.canvas.getState().cards;
+  const resizedTo = (target: GridCell): GridRect => resizeOnGrid(cards, card, { edge, target });
+  let previewTarget: GridCell | undefined;
+  let previewRect = card.rect;
   return {
     element,
     space,
     isSpaceScrolled: card.status === 'normal',
-    origin: rectToPixels(card.rect, environment.metrics),
-    limits: gridLimits(card, environment),
+    origin: rectToPixels(card.rect, metrics),
+    limits: gridLimits(card, cards, metrics),
     edge,
+    follow: (pixels) => {
+      // 吸到的格线没变就什么都不用算：往左伸时 resizeOnGrid 要逐列试挤占，不值得每次指针移动都跑
+      const target = snappedTarget(edge, pixels, metrics);
+      const isSameTarget = previewTarget?.col === target.col && previewTarget.row === target.row;
+      if (isSameTarget) {
+        return undefined;
+      }
+      previewTarget = target;
+      const rect = resizedTo(target);
+      if (isSameGridRect(rect, previewRect)) {
+        return undefined;
+      }
+      previewRect = rect;
+      const pushed = pushWithinLayer(cards, card, { kind: 'resize', rect });
+      return pushed === undefined ? NO_PUSHED_RECTS : pushedRectsOf(pushed, card.id);
+    },
     commit: (pixels) => {
-      const rect = snappedRect(card, environment, { edge, pixels });
+      const rect = resizedTo(snappedTarget(edge, pixels, metrics));
       if (isSameGridRect(rect, card.rect)) {
         return undefined;
       }
-      placeCardElement(element, rectToPixels(rect, environment.metrics));
+      placeCardElement(element, rectToPixels(rect, metrics));
       return environment.canvas.dispatch('resizeCard', { cardId: card.id, rect });
     },
   };
@@ -239,6 +285,7 @@ function floatResizeRun(
     isSpaceScrolled: false,
     origin,
     limits: floatLimits(environment),
+    follow: () => undefined,
     edge: handle.edge,
     commit: (pixels) => {
       if (isSamePixelRect(pixels, origin)) {

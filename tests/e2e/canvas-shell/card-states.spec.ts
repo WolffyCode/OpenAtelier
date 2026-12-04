@@ -209,17 +209,50 @@ test.describe('卡片状态：悬浮', () => {
     const blocker = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
     await workbench.cardButton(floating.cardId, '悬浮').click();
     await expectStatus(workbench, floating.cardId, 'floating');
-    // 往右拖 10 列多一点、往下几像素：最近的格子是第 10 列第 0 行
-    const { colPx } = await workbench.cellSize();
+    // 往右拖 10 列多一点、往下一行多几像素：最近的格子是第 10 列第 1 行。
+    // 指针落在右边那张卡的卡身上，不在标题栏上，所以不会并进去
+    const { colPx, rowPx } = await workbench.cellSize();
     const grab = await workbench.grabPoint(floating.cardId);
-    await workbench.drag(grab, { x: grab.x + 10 * colPx + 9, y: grab.y + 5 });
+    await workbench.drag(grab, { x: grab.x + 10 * colPx + 9, y: grab.y + rowPx + 5 });
     await workbench.cardButton(floating.cardId, '取消悬浮').click();
     await expectStatus(workbench, floating.cardId, 'normal');
-    expect(await workbench.rectOf(floating.cardId)).toEqual({ col: 10, row: 0, w: 8, h: 6 });
+    expect(await workbench.rectOf(floating.cardId)).toEqual({ col: 10, row: 1, w: 8, h: 6 });
     expect(await workbench.rectOf(blocker.cardId)).toEqual({ col: 18, row: 0, w: 8, h: 6 });
-    await workbench.expectCardAt(floating.cardId, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.expectCardAt(floating.cardId, { col: 10, row: 1, w: 8, h: 6 });
     await workbench.expectCardAt(blocker.cardId, { col: 18, row: 0, w: 8, h: 6 });
     await workbench.expectNoOverlap();
+  });
+
+  test('换状态时卡是滑过去的：取消悬浮、固定、取消固定都起位置过渡，不是在新的一层里瞬移', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
+    await workbench.cardButton(card.cardId, '悬浮').click();
+    await expectStatus(workbench, card.cardId, 'floating');
+    // 挪到格子之间的地方：取消悬浮时要吸到最近的格子，在屏幕上真的要挪
+    const { colPx, rowPx } = await workbench.cellSize();
+    const grab = await workbench.grabPoint(card.cardId);
+    await workbench.drag(grab, { x: grab.x + 3 * colPx + 9, y: grab.y + rowPx + 7 });
+    await workbench.recordTransitions();
+    await workbench.cardButton(card.cardId, '取消悬浮').click();
+    await expectStatus(workbench, card.cardId, 'normal');
+    await expect.poll(() => workbench.transitionsOf(card.cardId)).toContain('left');
+
+    // 画布滚到半列多的地方：固定、取消固定时卡要对齐到另一套格子，同样要挪一点。
+    // 等滚动位置记进模型、画面停稳再点按钮：刚滚完就点，Playwright 为了点中按钮会自己把画布滚走
+    await workbench.expectCardAt(card.cardId, await workbench.rectOf(card.cardId));
+    await workbench.scrollTo(colPx * 1.4);
+    await expect.poll(async () => (await workbench.canvas()).scrollCol).toBe(1);
+    await workbench.recordTransitions();
+    await workbench.cardButton(card.cardId, '固定').click();
+    await expectStatus(workbench, card.cardId, 'pinned');
+    await expect.poll(() => workbench.transitionsOf(card.cardId)).toContain('left');
+    await workbench.recordTransitions();
+    await workbench.cardButton(card.cardId, '取消固定').click();
+    await expectStatus(workbench, card.cardId, 'normal');
+    await expect.poll(() => workbench.transitionsOf(card.cardId)).toContain('left');
   });
 
   test('悬浮的卡能按像素缩放、加页签、关闭', async ({ page }) => {
@@ -299,11 +332,9 @@ test.describe('卡片状态：谁盖住谁', () => {
     await expectStatus(workbench, floating.cardId, 'floating');
     const floatBox = await workbench.floatBoxOf(floating.cardId);
 
-    // 普通卡拖到固定卡身上（指针落在固定卡的卡身上，不是标题栏，所以不是合并）
-    await workbench.dragCardBy(first.cardId, { cols: 10, rows: 7 });
-    await expect
-      .poll(() => workbench.rectOf(first.cardId))
-      .toEqual({ col: 10, row: 7, w: 8, h: 6 });
+    // 普通卡的身子压到固定卡上（指针在固定卡外面：固定卡在上层，指针落在它身上就放不下）
+    await workbench.dragCardBy(first.cardId, { cols: 6, rows: 2 });
+    await expect.poll(() => workbench.rectOf(first.cardId)).toEqual({ col: 6, row: 2, w: 8, h: 6 });
     expect(await workbench.rectOf(pinned.cardId)).toEqual({ col: 10, row: 6, w: 8, h: 8 });
 
     // 固定卡拖到普通卡身上
@@ -313,11 +344,11 @@ test.describe('卡片状态：谁盖住谁', () => {
       .toEqual({ col: 20, row: 1, w: 8, h: 8 });
     expect(await workbench.rectOf(second.cardId)).toEqual({ col: 20, row: 0, w: 8, h: 6 });
 
-    // 普通卡拖到悬浮卡底下
-    await workbench.dragCardBy(second.cardId, { cols: 4, rows: 9 });
+    // 普通卡的身子伸到悬浮卡底下（指针在悬浮卡和固定卡外面）
+    await workbench.dragCardBy(second.cardId, { cols: -2, rows: 9 });
     await expect
       .poll(() => workbench.rectOf(second.cardId))
-      .toEqual({ col: 24, row: 9, w: 8, h: 6 });
+      .toEqual({ col: 18, row: 9, w: 8, h: 6 });
     expect(await workbench.floatBoxOf(floating.cardId)).toEqual(floatBox);
     await workbench.expectNoOverlap();
   });

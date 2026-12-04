@@ -3,6 +3,7 @@ import { IconButton, useText } from '@openatelier/ui';
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -224,15 +225,23 @@ export const CardFrame = memo(function CardFrame(props: {
   const services = useWorkbench();
   const text = useText(messages);
   const actions = useCardActions();
-  const { metrics } = useCanvasEnvironment();
+  const { metrics, layerTransitions } = useCanvasEnvironment();
+  const cardRef = useRef<HTMLElement>(null);
   const focusCard = useUi((state) => state.focusCard);
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
   // 别人正拖着的卡把这张挤开了：先按挤开后的位置画，带着过渡让开，松手时模型里也是这个位置
   const pushedRect = useDrag((state) => state.pushedRects.get(card.id));
   const { bodyRef, size } = useContentSize(layout);
+  // 换状态时卡挪到了另一层，这里是新画出来的元素：从换层前的位置滑过来
+  useLayoutEffect(() => {
+    if (cardRef.current !== null) {
+      layerTransitions.play(card.id, cardRef.current, card.status);
+    }
+  }, [layerTransitions, card.id, card.status]);
   return (
     <section
+      ref={cardRef}
       role={CARD_ROLE}
       aria-label={text.cardMenuHeading}
       tabIndex={-1}
