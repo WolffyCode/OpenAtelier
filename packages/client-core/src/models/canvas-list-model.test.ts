@@ -8,7 +8,7 @@ const first = canvasIdSchema.parse('canvas_first');
 const second = canvasIdSchema.parse('canvas_second');
 const third = canvasIdSchema.parse('canvas_third');
 
-function startList(canvasIds: readonly (typeof first)[], activeCanvasId: typeof first) {
+function startList(canvasIds: readonly (typeof first)[], activeCanvasId: typeof first | null) {
   return createModelInstance({
     parent: new RootContext(),
     id: 'canvas-list',
@@ -65,12 +65,19 @@ describe('图标栏模型', () => {
     });
   });
 
-  test('只剩一张时不能删', async () => {
+  test('最后一张也能删：删完一张不剩，当前画布是 null', async () => {
     const list = await startList([first], first);
-    await expect(list.dispatch('deleteCanvas', { canvasId: first })).rejects.toThrow(
-      '至少要留一张画布',
-    );
-    expect(list.getState().canvases).toHaveLength(1);
+    await list.dispatch('deleteCanvas', { canvasId: first });
+    expect(list.getState()).toEqual({ canvases: [], activeCanvasId: null });
+  });
+
+  test('一张画布都没有时新建：新画布成为当前画布', async () => {
+    const list = await startList([], null);
+    const { canvasId } = await list.dispatch('createCanvas', { name: '画布 1', icon: 'code' });
+    expect(list.getState()).toEqual({
+      canvases: [{ id: canvasId, name: '画布 1', icon: 'code' }],
+      activeCanvasId: canvasId,
+    });
   });
 
   test('切换画布；操作不存在的画布时报错', async () => {
@@ -83,8 +90,9 @@ describe('图标栏模型', () => {
     );
   });
 
-  test('当前画布不在列表里、列表为空时建不起来', async () => {
+  test('当前画布不在列表里、有画布却没有当前画布、没画布却有当前画布，都建不起来', async () => {
     await expect(startList([first], second)).rejects.toThrow('建不起来');
+    await expect(startList([first], null)).rejects.toThrow('建不起来');
     await expect(startList([], first)).rejects.toThrow('建不起来');
   });
 });

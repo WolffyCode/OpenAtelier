@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import {
+  activeCanvasIdOf,
   activeCanvasOf,
   addTabOfType,
   cardLocator,
@@ -32,7 +33,7 @@ interface BlankCard {
 /** 装好测试卡片，在左上角新增一张空白卡。 */
 async function renderBlankCard(runtime?: WorkbenchRuntime): Promise<BlankCard> {
   const rendered = await renderWorkbench(runtime === undefined ? {} : { runtime });
-  const canvasId = rendered.runtime.canvasList.getState().activeCanvasId;
+  const canvasId = activeCanvasIdOf(rendered.runtime);
   const { cardId, tabId } = await rendered.runtime.createBlankCard({
     canvasId,
     at: { col: 0, row: 0 },
@@ -107,7 +108,7 @@ describe('空白页签的宫格', () => {
   test('点一格：空白页签原地变成那种卡片，在页签条里的位置不变，还是当前页签，卡片大小不变', async () => {
     const { runtime } = await renderWorkbench();
     registerTestCards(runtime);
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const note = await placeCard(runtime, { col: 0, row: 0, w: 12, h: 8 });
     const blank = await runtime.addBlankTab({ canvasId, cardId: note });
     await addTabOfType(runtime, { canvasId, cardId: note, cardTypeId: testCounter.cardType.id });
@@ -228,7 +229,7 @@ describe('空白页签的宫格', () => {
 
   test('空白页签没有模型；关掉它不用确认', async () => {
     const { runtime } = await renderWorkbench();
-    const canvasId = runtime.canvasList.getState().activeCanvasId;
+    const canvasId = activeCanvasIdOf(runtime);
     const note = await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
     const blank = await runtime.addBlankTab({ canvasId, cardId: note });
     expect(runtime.tabContent(blank.tabId)).toBeUndefined();
