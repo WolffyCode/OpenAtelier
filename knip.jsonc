@@ -17,7 +17,8 @@
       "ignoreDependencies": ["@openatelier/host", "electron-builder"],
     },
     "apps/host": {
-      "ignoreDependencies": ["@openatelier/host-core"],
+      // 契约测试起的 host 进程跑这个入口，测试里按路径传给 testkit，knip 从 import 里看不出来
+      "entry": ["src/testing/example-host.ts"],
     },
     "packages/client-core": {
       "ignoreDependencies": ["@openatelier/config"],
@@ -32,13 +33,6 @@
         "@cordisjs/hmr",
         "@cordisjs/loader",
         "@openatelier/config",
-        "@openatelier/protocol",
-        "@openatelier/sdk",
-        "@types/ws",
-        "cordis",
-        "ulid",
-        "ws",
-        "zod",
       ],
     },
     "packages/sdk": {
