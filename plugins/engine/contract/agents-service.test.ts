@@ -9,7 +9,7 @@ import type { Agent, ChatItem, Cursor, QueueState } from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { EngineSession } from '../src/host/agents/engine-session.ts';
 import type { TimelineFeed } from '../src/host/agents/timeline-feed.ts';
-import { EngineGateway } from '../src/host/client/engine-gateway.ts';
+import { EngineGateway, MANAGED_LABEL } from '../src/host/client/engine-gateway.ts';
 import { startEngine, type EngineSession as RunningEngine } from './support/engine-session.ts';
 import {
   createIsolatedEnvironment,
@@ -154,6 +154,23 @@ describe('条目流投影', () => {
 });
 
 describe('对话服务的翻译', () => {
+  test('新建对话以 agentId 为幂等键：重放同一个请求拿到同一个对话、不多建；引擎那边带着 oa.managed 标签', async () => {
+    const input = {
+      agentId: randomUUID(),
+      workspaceId,
+      provider: 'claude' as const,
+      message: message('hello replay'),
+    };
+    const first = await session.createAgent(input);
+    const replayed = await session.createAgent(input);
+    expect(replayed.id).toBe(first.id);
+    await waitForIdle(input.agentId);
+    const fetched = await session.fetchTimeline(input.agentId, { direction: 'tail', limit: 200 });
+    expect(fetched.items.filter((item) => item.kind === 'message.user')).toHaveLength(1);
+    const raw: unknown = await engine.client.fetchAgent(input.agentId);
+    expect(raw).toMatchObject({ agent: { labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value } } });
+  });
+
   test('回答待处理请求照引擎直接转发：答两次都不报错，请求处理掉以后从对话上消失', async () => {
     environment.fakeModel.script({
       whenUserSays: 'MARK_TWICE',

@@ -1,0 +1,146 @@
+/**
+ * 不稳定点：内部引擎插件装进真实 host 进程以后的样子，README 关注清单里的「装进 host」：两个服务跟着引擎
+ * 起好、崩掉、恢复改可用状态，host 停的时候引擎整棵进程树跟着退出。起的是 apps/host 的正式入口（main.ts），
+ * 协议帧直接收发。
+ */
+import { hostStatusSchema, type HostFrame, type ServiceStatus } from '@openatelier/sdk';
+import {
+  connectProtocolClient,
+  frameOf,
+  startHostProcess,
+  type HostProcess,
+  type ProtocolClient,
+} from '@openatelier/testkit/node';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { descendantsOf, isProcessAlive, listProcesses } from '../src/host/runtime/process-tree.ts';
+import {
+  createIsolatedEnvironment,
+  type IsolatedEnvironment,
+} from './support/isolated-environment.ts';
+import { waitUntil } from './support/waiting.ts';
+
+type ServiceName = 'agents' | 'workspaces';
+type Statuses = Readonly<Record<string, ServiceStatus>>;
+
+const STATUS_SUBSCRIPTION = 'status';
+const LIST_SUBSCRIPTION = 'agents-list';
+const ENGINE_SERVICES: readonly ServiceName[] = ['agents', 'workspaces'];
+
+let environment: IsolatedEnvironment;
+let host: HostProcess;
+let client: ProtocolClient;
+let requestCount = 0;
+
+beforeAll(async () => {
+  environment = await createIsolatedEnvironment();
+  host = await startHostProcess({
+    home: environment.openatelierHome,
+    env: environment.baseEnvironment,
+  });
+  client = await connectProtocolClient(host.url);
+  await client.hello(host.credential);
+  client.send({ t: 'sub', id: STATUS_SUBSCRIPTION, topic: 'host.status', args: {} });
+});
+
+afterAll(async () => {
+  client?.close();
+  await host?.stop();
+  await environment?.dispose();
+});
+
+/** 到现在为止客户端看到的各服务状态，按先后：`welcome` 里的一份，加上 `host.status` 的开场和每次推送。 */
+function statusHistory(): Statuses[] {
+  return client.frames.flatMap((frame) => statusesIn(frame));
+}
+
+function statusesIn(frame: HostFrame): Statuses[] {
+  if (frame.t === 'welcome') {
+    return [frame.services];
+  }
+  const isStatusFrame =
+    (frame.t === 'sub.open' || frame.t === 'sub.event') && frame.id === STATUS_SUBSCRIPTION;
+  if (!isStatusFrame) {
+    return [];
+  }
+  return [hostStatusSchema.parse(frame.data).services];
+}
+
+async function waitForStatus(
+  check: (status: ServiceStatus) => boolean,
+  label: string,
+): Promise<number> {
+  return waitUntil(async () => {
+    const history = statusHistory();
+    const latest = history.at(-1);
+    const isReached = ENGINE_SERVICES.every((name) => {
+      const status = latest?.[name];
+      return status !== undefined && check(status);
+    });
+    return isReached ? history.length : undefined;
+  }, label);
+}
+
+async function call(method: string, input: unknown): Promise<unknown> {
+  requestCount += 1;
+  const id = `request-${requestCount}`;
+  client.send({ t: 'req', id, method, input });
+  const reply = await client.next(frameOf('res', id));
+  return reply.result;
+}
+
+async function enginePids(): Promise<number[]> {
+  return descendantsOf(await listProcesses(), host.child.pid ?? 0).map((entry) => entry.pid);
+}
+
+describe('装进 host', () => {
+  test('引擎起好之前两个服务标「启动中」，起好以后变成可用，调得通', async () => {
+    const reachedAt = await waitForStatus((status) => status.available, '两个服务可用');
+    // 两个服务一个一个标可用，中间会有一份一个可用、一个还在启动的
+    const unavailableBefore = statusHistory()
+      .slice(0, reachedAt - 1)
+      .flatMap((statuses) => ENGINE_SERVICES.map((name) => statuses[name]))
+      .filter((status) => status?.available !== true);
+    for (const status of unavailableBefore) {
+      expect(status).toEqual({ available: false, reason: 'starting' });
+    }
+    const providers = await call('agents.listProviders', {});
+    expect(providers).toMatchObject({ ok: true });
+    const workspace = await call('workspaces.open', { path: environment.projectDirectory });
+    expect(workspace).toMatchObject({ ok: true, output: { path: environment.projectDirectory } });
+  });
+
+  test('引擎崩了：服务标「崩了」、订阅被关掉、调用回 UNAVAILABLE；重启以后恢复，重订接得上', async () => {
+    client.send({ t: 'sub', id: LIST_SUBSCRIPTION, topic: 'agents.list', args: {} });
+    await client.next(frameOf('sub.open', LIST_SUBSCRIPTION));
+    const [supervisorPid] = (await listProcesses())
+      .filter((entry) => entry.parentPid === host.child.pid)
+      .map((entry) => entry.pid);
+    expect(supervisorPid).toBeDefined();
+
+    process.kill(supervisorPid ?? 0, 'SIGKILL');
+    const closed = await client.next(frameOf('sub.closed', LIST_SUBSCRIPTION));
+    expect(closed.error).toMatchObject({ code: 'UNAVAILABLE' });
+    // 引擎按退避 1 秒后才重起，这时调用一定落在不可用的那段里
+    const duringCrash = await call('agents.listProviders', {});
+    expect(duringCrash).toMatchObject({ ok: false, error: { code: 'UNAVAILABLE' } });
+    await waitForStatus(
+      (status) => !status.available && status.reason === 'crashed',
+      '两个服务标崩了',
+    );
+    await waitForStatus((status) => status.available, '引擎重启后两个服务恢复');
+
+    client.send({ t: 'sub', id: LIST_SUBSCRIPTION, topic: 'agents.list', args: {} });
+    const reopened = await client.next(frameOf('sub.open', LIST_SUBSCRIPTION));
+    expect(reopened.mode).toBe('snapshot');
+  });
+
+  test('host 停：引擎整棵进程树跟着退出，host 正常退出', async () => {
+    const pids = await enginePids();
+    expect(pids.length).toBeGreaterThan(0);
+
+    const exit = await host.stop();
+
+    expect(exit).toEqual({ code: 0, signal: null });
+    expect(pids.filter(isProcessAlive)).toEqual([]);
+  });
+});

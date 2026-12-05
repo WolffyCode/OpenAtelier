@@ -75,7 +75,10 @@ function stopWhenAsked(host: Host, lock: HostLock): void {
   process.stdin.resume();
 }
 
-async function startHostProcess(plugins: readonly HostPlugin[]): Promise<void> {
+/** 按 host 读到的环境变量给出要装的插件。 */
+export type HostPluginsFor = (environment: HostEnvironment) => readonly HostPlugin[];
+
+async function startHostProcess(pluginsFor: HostPluginsFor): Promise<void> {
   const environment = readHostEnvironment(process.env, homedir());
   removeUnusedVariables(process.env);
   const attempt = await acquireHostLock(environment.home);
@@ -85,21 +88,21 @@ async function startHostProcess(plugins: readonly HostPlugin[]): Promise<void> {
     process.stdout.write(`RUNNING ${JSON.stringify({ pid, port, hostId })}\n`);
     return;
   }
-  const { host, port } = await bringUp(environment, plugins, attempt.lock);
+  const { host, port } = await bringUp(environment, pluginsFor(environment), attempt.lock);
   stopWhenAsked(host, attempt.lock);
   host.logger.info(`在 127.0.0.1:${port} 上起好了`);
   process.stdout.write(`READY ${JSON.stringify({ hostId: host.hostId, port })}\n`);
 }
 
 /**
- * 在当前进程里跑一个 host：读环境变量、抢锁、建 host-core、装 `plugins`、监听，在标准输出打一行
+ * 在当前进程里跑一个 host：读环境变量、抢锁、建 host-core、装 `pluginsFor` 按环境变量给出的插件、监听，在标准输出打一行
  * `READY {"hostId":…,"port":…}`；收到 SIGTERM 或者标准输入关闭时先停插件、再关监听、放掉锁，10 秒没停完直接退出。
  * 数据目录上已经有 host 在跑时打一行 `RUNNING {"pid":…,"port":…,"hostId":…}` 后退出。
  * 启动失败时在标准错误打一行原因，退出码 1。
  */
-export async function runHostProcess(plugins: readonly HostPlugin[]): Promise<void> {
+export async function runHostProcess(pluginsFor: HostPluginsFor): Promise<void> {
   try {
-    await startHostProcess(plugins);
+    await startHostProcess(pluginsFor);
   } catch (error) {
     process.stderr.write(`host 启动失败：${describe(error)}\n`);
     process.exit(EXIT_FAILURE);

@@ -19,7 +19,7 @@ plugins/engine/
 │   ├── client/      对话服务的方法对照表：只有这里调引擎客户端（engine-gateway.ts、engine-watchers.ts）
 │   ├── translate/   引擎回复的白名单形状、条目流投影、翻成协议
 │   ├── agents/      对话服务：引擎会话、共用的条目流和排队、目录和对话两个服务的实现、跟着引擎状态走
-│   ├── engine-plugin.ts  插件后台半：起引擎、在 ctx.remote 上提供服务
+│   ├── engine-plugin.ts  插件后台半：起引擎、在 ctx.remote 上提供服务；apps/host 的 builtin-plugins.ts 把它装进 host
 │   └── index.ts     对外导出（@openatelier/plugin-engine/host）
 └── contract/        引擎契约测试，pnpm check:engine 跑
 ```
@@ -113,3 +113,4 @@ git -C <上游仓库> diff v<旧版本>..v<新版本> -- <下表那一行的文�
 | 换提供方的条目 | `packages/server/src/server/agent/provider-switch/`、`packages/protocol/src/agent-types.ts`（`ProviderSwitchTimelineItem`）                                                                                                                                                                                |
 | 排队的翻译     | `packages/protocol/src/messages.ts`（`QueuedAgentMessagePayloadSchema`）、`packages/client/src/sync/`                                                                                                                                                                                                      |
 | 引擎重启后续订 | `packages/server/src/server/agent/timeline/internal/fetch-page.ts`、`packages/client/src/timeline-subscription/index.ts`                                                                                                                                                                                   |
+| 装进 host      | `packages/server/scripts/supervisor-entrypoint.ts`、`packages/server/scripts/supervisor.ts`（引擎崩了以后进程怎么退出、重起后服务恢复靠它们）                                                                                                                                                              |

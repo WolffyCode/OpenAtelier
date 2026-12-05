@@ -35,10 +35,6 @@ function matchesAgentFilter(filter: AgentListFilter = {}): (agent: Agent) => boo
   return (agent) => agent.archivedAt === null || shouldIncludeArchived;
 }
 
-function listReason(cursor: unknown) {
-  return cursor === undefined ? {} : { reason: 'cursor-expired' as const };
-}
-
 function agentMethods(source: SessionSource): ServiceImplementation<AgentsContract>['methods'] {
   return {
     get: async ({ agentId }) => requireSession(source).getAgent(agentId),
@@ -69,7 +65,7 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
 
 function agentTopics(source: SessionSource): ServiceImplementation<AgentsContract>['topics'] {
   return {
-    list: async ({ filter }, { cursor }, sink) => {
+    list: async ({ filter }, _request, sink) => {
       const session = requireSession(source);
       const matches = matchesAgentFilter(filter);
       const dispose = session.agents.subscribe(matches, {
@@ -77,7 +73,7 @@ function agentTopics(source: SessionSource): ServiceImplementation<AgentsContrac
         remove: (agentId) => sink.push({ kind: 'remove', agentId }),
       });
       const data = { items: session.agents.filter(matches) };
-      return { opening: { mode: 'snapshot', ...listReason(cursor), data }, dispose };
+      return { opening: { mode: 'snapshot', data }, dispose };
     },
     timeline: async ({ agentId }, { cursor }, sink) =>
       subscribeTimeline(source, agentId, { cursor, sink }),
@@ -142,7 +138,7 @@ export function workspacesImplementation(
       open: async ({ path }) => requireSession(source).openWorkspace(path),
     },
     topics: {
-      list: async ({ ids }, { cursor }, sink) => {
+      list: async ({ ids }, _request, sink) => {
         const session = requireSession(source);
         const matches = (workspace: Workspace) => ids?.includes(workspace.id) ?? true;
         const dispose = session.workspaces.subscribe(matches, {
@@ -150,7 +146,7 @@ export function workspacesImplementation(
           remove: (workspaceId) => sink.push({ kind: 'remove', workspaceId }),
         });
         const data = { items: session.workspaces.filter(matches) };
-        return { opening: { mode: 'snapshot', ...listReason(cursor), data }, dispose };
+        return { opening: { mode: 'snapshot', data }, dispose };
       },
     },
   };

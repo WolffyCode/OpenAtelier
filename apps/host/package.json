@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@openatelier/host-core": "workspace:*"
+    "@openatelier/host-core": "workspace:*",
+    "@openatelier/plugin-engine": "workspace:*"
   },
   "devDependencies": {
     "@openatelier/sdk": "workspace:*",
