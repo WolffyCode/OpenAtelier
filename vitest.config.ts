@@ -1,5 +1,5 @@
 import { playwright } from '@vitest/browser-playwright';
-import { defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
+import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 
@@ -10,6 +10,8 @@ const BROWSER_TEST_FILES = [
   'plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
   'tests/fixtures/plugins/*/src/{client,shared}/**/*.test.{ts,tsx}',
 ];
+// testkit 的 Node 半边（假模型接口这类）在浏览器目录下，但只能在 Node 里跑
+const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
 // 存储和编辑锁的浏览器实现（IndexedDB、Web Locks）在 WebKit 里再跑一遍（需求 0004）；整个浏览器项目都
 // 加上 WebKit 太重，只加这一个目录
 const WEBKIT_TEST_FILES = ['apps/web/src/storage/**/*.test.ts'];
@@ -20,6 +22,7 @@ const NODE_TEST_FILES = [
   // 浏览器端页面的构建检查：跑的是 Node 里的 vite build
   'apps/web/build.test.ts',
   'plugins/*/src/host/**/*.test.ts',
+  'packages/testkit/src/node/**/*.test.ts',
   'scripts/**/*.test.ts',
 ];
 
@@ -35,6 +38,7 @@ function browserProject(
     test: {
       name,
       include,
+      exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
       browser: {
         enabled: true,
         provider: playwright(),

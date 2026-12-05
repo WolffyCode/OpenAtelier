@@ -18,8 +18,8 @@ export interface RepositoryFile {
   readonly content?: string;
 }
 
-/** 放行到什么程度：全部；只许引擎的包名（含整个 scope 的通配 `<scope>*`）；只许引擎插件自己依赖的那几个引擎包名。 */
-type Allowance = 'everything' | 'engine-packages' | 'engine-plugin-dependencies';
+/** 放行到什么程度：全部；只许引擎的包名（含整个 scope 的通配 `<scope>*`）。 */
+type Allowance = 'everything' | 'engine-packages';
 
 interface AllowedPlace {
   /** 一个文件，或者以 / 结尾的目录。 */
@@ -32,7 +32,6 @@ const ALLOW_LIST: readonly AllowedPlace[] = [
   { path: ENGINE_PLUGIN_DIR, allowance: 'everything' },
   { path: 'pnpm-lock.yaml', allowance: 'everything' },
   { path: 'pnpm-workspace.yaml', allowance: 'engine-packages' },
-  { path: 'knip.jsonc', allowance: 'engine-plugin-dependencies' },
 ];
 // scope 后面跟包名，或者跟 *：pnpm 配置里可以用 `<scope>*` 一行代表引擎的整个包家族
 const PACKAGE_NAME_OR_WILDCARD = String.raw`(?:\*|[a-z0-9][a-z0-9._~-]*)`;
@@ -50,18 +49,10 @@ function allowanceOf(path: string): Allowance | undefined {
 }
 
 /** 抹掉一行里放行的引擎包名，剩下的部分再找引擎的名字。 */
-function maskAllowedPackageNames(
-  line: string,
-  allowance: Allowance,
-  engine: EngineDeclaration,
-): string {
+function maskEnginePackageNames(line: string, engine: EngineDeclaration): string {
   const escapedScope = engine.packageScope.replace(REGEXP_SPECIAL_CHARACTERS, '\\$&');
   const packageNamePattern = new RegExp(`${escapedScope}${PACKAGE_NAME_OR_WILDCARD}`, 'g');
-  return line.replace(packageNamePattern, (packageName) => {
-    const isAllowed =
-      allowance === 'engine-packages' || engine.pluginDependencies.includes(packageName);
-    return isAllowed ? '' : packageName;
-  });
+  return line.replace(packageNamePattern, '');
 }
 
 function findContentViolations(
@@ -76,8 +67,7 @@ function findContentViolations(
   }
   const violations: string[] = [];
   content.split('\n').forEach((line, index) => {
-    const scannedLine =
-      allowance === undefined ? line : maskAllowedPackageNames(line, allowance, engine);
+    const scannedLine = allowance === undefined ? line : maskEnginePackageNames(line, engine);
     if (scannedLine.toLowerCase().includes(engine.name)) {
       violations.push(`${file.path}:${index + 1}：${line.trim()}`);
     }

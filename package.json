@@ -16,6 +16,7 @@
     "check:all": "node scripts/check.ts --all",
     "check:after-merge": "node scripts/check.ts --after-merge",
     "check:last": "node scripts/check-last.ts",
+    "check:engine": "node scripts/check-engine.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint --type-aware",

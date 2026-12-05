@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./headless": "./src/headless-client.ts"
+    "./headless": "./src/headless-client.ts",
+    "./node": "./src/node/index.ts"
   },
   "dependencies": {
     "@openatelier/client-core": "workspace:*",
