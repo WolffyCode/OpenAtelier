@@ -9,6 +9,7 @@ import {
   type TopicArgs,
   type TopicSpec,
 } from '@openatelier/protocol';
+import type { CancelSignal } from '@openatelier/sdk';
 import { z } from 'zod';
 import type { HostConnection } from './host-connection.ts';
 import type { TopicHandle, TopicListener, TopicRequest } from './topic-subscriptions.ts';
@@ -23,6 +24,11 @@ export interface HostRef {
  * `Record<string, never>`，直接跟 `HostRef` 交叉会让 `hostId` 也变成 `never`，所以这时只要 `hostId`。
  */
 type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
+
+/** 调方法时可以带的：调用方不要结果了就取消的信号（比如换了目录，上一次列目录就不用了）。 */
+export interface CallOptions {
+  readonly signal?: CancelSignal | undefined;
+}
 
 /** 订阅时可以带的起始游标：不是话题的参数，带上时从这里续（比如对话看不见以后又看得见了）。 */
 interface ResumeFrom {
@@ -39,11 +45,13 @@ type TopicName<Contract extends ServiceContract> = keyof Contract['topics'] & st
 export interface ServiceProxy<Contract extends ServiceContract> {
   /**
    * 调一个方法。入参不合声明回 `INVALID_INPUT`（不发出去）；这台 host 没登记或不在线回 `UNAVAILABLE`；
-   * 发出后断线回 `UNKNOWN_OUTCOME`；host 回的错误原样抛出。都是 {@link RemoteError}。
+   * 发出后断线回 `UNKNOWN_OUTCOME`；`options.signal` 取消时马上回 `CANCELED`，已经发出去的让 host 也停下（读会停，
+   * 已经交出去的写照常做完，结果不再送回来）；host 回的错误原样抛出。都是 {@link RemoteError}。
    */
   call<Name extends MethodName<Contract>>(
     method: Name,
     input: WithHost<RpcInput<Contract['methods'][Name]>>,
+    options?: CallOptions,
   ): Promise<RpcOutput<Contract['methods'][Name]>>;
   /**
    * 持久订阅一个话题：断线重连、`sub.reset`、序号接不上时自己带游标重订，订阅方只看到开场和增量。
@@ -85,7 +93,7 @@ export function createServiceProxy<Contract extends ServiceContract>(
   router: HostRouter,
 ): ServiceProxy<Contract> {
   return {
-    async call(method, request) {
+    async call(method, request, options) {
       const member = wireName(contract, method);
       const methods: Contract['methods'] = contract.methods;
       const spec = methods[method];
@@ -101,7 +109,11 @@ export function createServiceProxy<Contract extends ServiceContract>(
       if (connection === undefined) {
         throw hostMissing(hostId);
       }
-      const output = await connection.request(member, parsedInput.data);
+      const output = await connection.request({
+        method: member,
+        input: parsedInput.data,
+        signal: options?.signal,
+      });
       // 显式给出类型参数：直接传 spec.output 时 TypeScript 按约束推成 unknown，出参的类型就丢了
       const parsedOutput = z.safeParse<Contract['methods'][typeof method]['output']>(
         spec.output,

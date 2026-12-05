@@ -5,7 +5,8 @@ import { jsonValueSchema, type JsonValue } from './json.ts';
  * 协议的错误码：
  * `NOT_FOUND` 要的东西不存在；`CONFLICT` 跟现状冲突（比如请求已在别处处理）；`UNAVAILABLE` 服务暂时用不了
  * （启动中、崩了、断线时发不出去）；`INVALID_INPUT` 入参不合 schema；`PERMISSION_DENIED` 凭据不够；
- * `UNKNOWN_OUTCOME` 发出去了但不知道执行了没有，调用方先查状态再决定；`TIMEOUT` 超时；`INTERNAL` host 自己出错。
+ * `UNKNOWN_OUTCOME` 发出去了但不知道执行了没有，调用方先查状态再决定；`TIMEOUT` 超时；`CANCELED` 调用方用 `cancel` 帧
+ * 取消了，实现照着停下了；`INTERNAL` host 自己出错。
  */
 export const ERROR_CODES = [
   'NOT_FOUND',
@@ -15,6 +16,7 @@ export const ERROR_CODES = [
   'PERMISSION_DENIED',
   'UNKNOWN_OUTCOME',
   'TIMEOUT',
+  'CANCELED',
   'INTERNAL',
 ] as const;
 
