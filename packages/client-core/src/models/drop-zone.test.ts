@@ -42,7 +42,8 @@ function gridTarget(name: string, layer: CardStatus, rect: GridRect): ZoneTarget
 interface SearchOptions {
   readonly layer?: CardStatus;
   readonly scrollLeft?: number;
-  readonly home?: GridRect;
+  /** 已经让出来的空位和那时的区。 */
+  readonly hold?: { readonly rect: GridRect; readonly zone: DropZone };
 }
 
 function search(
@@ -57,12 +58,15 @@ function search(
     scrollLeft: options.scrollLeft ?? 0,
     layer,
     targets,
-    home: options.home === undefined ? undefined : { box: boxOf(options.home), layer },
+    hold:
+      options.hold === undefined
+        ? undefined
+        : { box: boxOf(options.hold.rect), layer, zone: options.hold.zone },
     reach: REACH,
   };
 }
 
-/** 区的简写：`merge:a`、`insert-left:a`、`home`、`empty`。 */
+/** 区的简写：`merge:a`、`insert-left:a`、`empty`。 */
 function kindOf(zone: DropZone): string {
   if (zone.kind === 'merge') {
     return `merge:${zone.cardId.replace('card_', '')}`;
@@ -157,25 +161,35 @@ describe('上下两道横缝只认缝本身', () => {
   });
 });
 
-describe('原处', () => {
-  // 拿起 a 以后，它右边紧挨着的 b 补到了 a 原来的地方
-  const B_IN_HOME = gridTarget('b', 'normal', { col: 10, row: 0, w: 8, h: 8 });
-  const HOME = { col: 10, row: 0, w: 8, h: 8 };
+describe('让出来的空位站得住', () => {
+  // D 插到 B 左边：B 从第 10 列让到第 18 列，空出来的第 10～18 列是落点框
+  const B_MOVED = gridTarget('b', 'normal', { col: 18, row: 0, w: 8, h: 8 });
+  const SLOT = { col: 10, row: 0, w: 8, h: 8 };
+  const INSERT_BEFORE_B: DropZone = {
+    kind: 'insert',
+    cardId: cardId('b'),
+    side: 'left',
+    isOnHeader: true,
+  };
 
-  test('指针在原来那块中间：回原处，不算并进补过来的卡', () => {
-    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [B_IN_HOME], { home: HOME })).toBe('home');
+  test('指针在落点框里：一直是那个插入，不会变成空白处', () => {
+    const hold = { rect: SLOT, zone: INSERT_BEFORE_B };
+    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [B_MOVED], { hold })).toBe('insert-left:b');
   });
 
-  test('指针在原来那块、又在补过来的卡的缝上：插到那道缝（往右拖过一截就换位）', () => {
-    expect(zoneAt({ x: A_LEFT + 220, y: 120 }, [B_IN_HOME], { home: HOME })).toBe('insert-right:b');
+  test('出了落点框，按卡眼前的位置算：到了让开以后的 B 中间就是并进 B', () => {
+    const hold = { rect: SLOT, zone: INSERT_BEFORE_B };
+    expect(zoneAt({ x: 18 * COL + 120, y: 120 }, [B_MOVED], { hold })).toBe('merge:b');
   });
 
-  test('原来那块没被补上：指针在里面照空白处算，卡能往旁边挪一两格', () => {
-    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [], { home: HOME })).toBe('empty');
+  test('拖起来时指针在原来那块里，跟别的空白处一样', () => {
+    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [])).toBe('empty');
   });
 
-  test('拖页签没有原处：在补过来的卡里面就是合并', () => {
-    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [B_IN_HOME])).toBe('merge:b');
+  test('上层的悬浮卡盖在落点框上：还是悬浮卡优先', () => {
+    const hold = { rect: SLOT, zone: INSERT_BEFORE_B };
+    const floating = gridTarget('f', 'floating', { col: 10, row: 0, w: 4, h: 4 });
+    expect(zoneAt({ x: A_LEFT + 20, y: 40 }, [B_MOVED, floating], { hold })).toBe('merge:f');
   });
 });
 

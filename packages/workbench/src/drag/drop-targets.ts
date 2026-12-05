@@ -34,7 +34,8 @@ const TAB_SELECTOR = '[data-tab-id]';
 
 /**
  * 拿走一张卡以后画布上的卡（需求 0013）：不含它；它是占网格的普通卡时，它那一排紧挨着的普通卡往左补上空位
- * （`closeGap`）。判区、预览、松手的命令都按这个样子算；拖页签时，拖的是原卡最后一个页签才算拿走了原卡。
+ * （`closeGap`）。插到哪、松手的命令按这个样子算（拖动中眼前的样子见 `DragLayout`）；拖页签时，
+ * 拖的是原卡最后一个页签才算拿走了原卡。
  */
 export function liftedCards(cards: readonly CardState[], card: CardState): CardState[] {
   const others = cards.filter((each) => each.id !== card.id);
@@ -88,44 +89,49 @@ function zoneTargetOf(
 export interface ZoneTracking {
   /** 被拖的东西在哪一层；拖页签按普通层算。 */
   readonly layer: CardStatus;
-  /** 拿走被拖的东西以后画布上的卡：不含被拖走的那张，普通卡按补过空位的位置。 */
-  readonly cards: readonly CardState[];
   /** 被拖的东西插进去以后多大：决定各张卡有没有下边那道缝。 */
   readonly draggedSize: GridSize;
-  /** 拖整张占网格的卡时它原来那块：指针还在这里、又不在别的卡的缝上，就是回原处。 */
-  readonly home?: GridRect | undefined;
+}
+
+/** 判区时眼前的样子：被拖的东西以外的卡此刻画在哪，和已经让出来的空位。 */
+export interface ZoneView {
+  readonly cards: readonly CardState[];
+  readonly hold?: { readonly rect: GridRect; readonly zone: DropZone } | undefined;
 }
 
 /**
- * 一次拖动里按指针判区（规则见 client-core 的 `dropZoneAt`）：拖起来时把卡换算成像素框记下，
- * 之后每次只传指针，区不跟着挤占预览跑；上一次的区留着做迟滞。
+ * 一次拖动里按指针判区（规则见 client-core 的 `dropZoneAt`）：每次按眼前的卡算（需求 0014），
+ * 区跟眼睛看到的一致；上一次的区留着做迟滞。
  */
 export function startZoneTracking(
   environment: CanvasEnvironment,
   tracking: ZoneTracking,
-): (clientX: number, clientY: number) => DropZone {
+): (clientX: number, clientY: number, view: ZoneView) => DropZone {
   const area = environment.areaRef.current;
   const measure = {
     headerOffset: area === null ? 0 : headerOffsetIn(area),
     draggedSize: tracking.draggedSize,
   };
-  const targets = tracking.cards.map((card) => zoneTargetOf(card, environment, measure));
-  const home =
-    tracking.home === undefined
-      ? undefined
-      : { box: cellBoxOf(tracking.home, environment.metrics), layer: tracking.layer };
   let previous: DropZone | undefined;
-  return (clientX, clientY) => {
+  return (clientX, clientY, view) => {
     const bounds = area?.getBoundingClientRect();
     const pointer = { x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) };
+    const { hold } = view;
     const zone = dropZoneAt(
       {
         pointer,
         areaSize: environment.areaSize,
         scrollLeft: environment.viewportRef.current?.scrollLeft ?? 0,
         layer: tracking.layer,
-        targets,
-        home,
+        targets: view.cards.map((card) => zoneTargetOf(card, environment, measure)),
+        hold:
+          hold === undefined
+            ? undefined
+            : {
+                box: cellBoxOf(hold.rect, environment.metrics),
+                layer: 'normal',
+                zone: hold.zone,
+              },
         reach: SEAM_REACH,
       },
       previous,
