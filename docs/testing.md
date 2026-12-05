@@ -4,14 +4,14 @@
 
 ## 测试通道
 
-| 通道         | 测什么                                                                                                                                 | 在哪跑                                              | 命令                            |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------- |
-| 浏览器单测   | `protocol`、`config`、`sdk`、`client-core`、`ui`、`workbench`、`testkit`（Node 半边除外）、浏览器端入口，以及插件的 `client`、`shared` | Vitest 浏览器模式，Chromium                         | `pnpm test`（项目名 `browser`） |
-| Node 单测    | `host-core`，host、命令行、Mac 客户端这几个入口，插件的 `host`，`testkit` 的 Node 半边（`src/node/`），仓库脚本                        | Vitest，Node                                        | `pnpm test`（项目名 `node`）    |
-| 引擎契约     | 内部引擎的行为：真实引擎、本机真实的 claude 和 codex、脚本化假模型接口，按引擎没承诺稳定的点分组（`plugins/engine/README.md`）         | Vitest，Node，`vitest.engine.config.ts`             | `pnpm check:engine`             |
-| 浏览器端到端 | 打开真实页面，走完用户能看到的流程                                                                                                     | Playwright Test，Chromium 和 WebKit                 | `pnpm test:e2e`                 |
-| 性能         | 画布拖动、缩放时的帧率                                                                                                                 | Playwright Test，Chromium 和 WebKit，一次一个浏览器 | `pnpm test:perf`                |
-| Mac 客户端   | 窗口、Electron 特有的能力、打包后的应用                                                                                                | Playwright 的 Electron 驱动，只在 macOS 上          | `pnpm test:desktop`             |
+| 通道         | 测什么                                                                                                                                                       | 在哪跑                                              | 命令                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------- |
+| 浏览器单测   | `protocol`、`config`、`sdk`、`client-core`、`ui`、`workbench`、`testkit`（Node 半边除外）、浏览器端入口，以及插件的 `client`、`shared`                       | Vitest 浏览器模式，Chromium                         | `pnpm test`（项目名 `browser`） |
+| Node 单测    | `host-core`，host、命令行、Mac 客户端这几个入口，插件的 `host`，`testkit` 的 Node 半边（`src/node/`），仓库脚本                                              | Vitest，Node                                        | `pnpm test`（项目名 `node`）    |
+| 引擎契约     | 内部引擎的行为，按引擎没承诺稳定的点分组（`plugins/engine/README.md`）；加上对话主链路的无头验收。都是真实引擎、本机真实的 claude 和 codex、脚本化假模型接口 | Vitest，Node，`vitest.engine.config.ts`             | `pnpm check:engine`             |
+| 浏览器端到端 | 打开真实页面，走完用户能看到的流程                                                                                                                           | Playwright Test，Chromium 和 WebKit                 | `pnpm test:e2e`                 |
+| 性能         | 画布拖动、缩放时的帧率                                                                                                                                       | Playwright Test，Chromium 和 WebKit，一次一个浏览器 | `pnpm test:perf`                |
+| Mac 客户端   | 窗口、Electron 特有的能力、打包后的应用                                                                                                                      | Playwright 的 Electron 驱动，只在 macOS 上          | `pnpm test:desktop`             |
 
 Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这只是测试工具的做法，跟产品无关。所以整套前端的流程和性能，都用 Playwright Test 直接打开真实页面来测。
 
@@ -24,26 +24,27 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - host 契约测试（直接收发协议帧验 host）放在 `apps/host/src/`：经 `@openatelier/testkit/node` 的 `startHostProcess` 起真实的 host 进程、`connectProtocolClient` 发帧；测试要多装的插件写一个自己的入口文件传给 `startHostProcess`（照 `apps/host/src/testing/example-host.ts`）。要注入时钟的（握手超时、心跳）在测试进程里直接用 `host-core` 的 `createHost`。
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。
+- 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`）。
 - 示例第三方插件（测替换渲染器、自定义卡片这类场景用）放在 `tests/fixtures/plugins/`。
 
 ## 跑法
 
-| 命令                          | 用在                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------------- |
-| `pnpm test`                   | 默认的无头模式，门禁里也这样跑                                                        |
-| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目                                       |
-| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁                                          |
-| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程                                          |
-| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                                                  |
-| `pnpm test:e2e`               | 端到端测试，无头模式                                                                  |
-| `pnpm test:perf`              | 量帧率：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑                              |
-| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                                                     |
-| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM                               |
-| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面                                 |
-| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                  |
-| `pnpm check:engine`           | 引擎契约测试；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，仓库里的文件不变 |
+| 命令                          | 用在                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `pnpm test`                   | 默认的无头模式，门禁里也这样跑                                                                    |
+| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目                                                   |
+| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁                                                      |
+| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程                                                      |
+| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                                                              |
+| `pnpm test:e2e`               | 端到端测试，无头模式                                                                              |
+| `pnpm test:perf`              | 量帧率：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑                                          |
+| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                                                                 |
+| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM                                           |
+| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面                                             |
+| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                              |
+| `pnpm check:engine`           | 引擎契约测试和主链路验收；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，仓库里的文件不变 |
 
-哪些进合并门槛：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
+哪些进合并门槛：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 

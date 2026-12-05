@@ -2,10 +2,10 @@
  * 一条命令跑完门禁：静态检查并行跑，全部跑完再统一报告，一次看到所有问题。
  *
  * - 不带参数：只跑静态检查。
- * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端；改动碰到引擎插件、假模型接口或锁文件里
- *   引擎的包时，再加上引擎契约测试（需求 0017）。全过就记一张凭据
+ * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端；改动碰到引擎这一套测试要测的东西时
+ *   （scripts/lib/engine-contract.ts），再加上引擎契约测试和对话主链路验收（需求 0017、0021）。全过就记一张凭据
  *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
- * - `--all`：上面这些（引擎契约测试每次都跑）再加 WebKit 端到端和（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
+ * - `--all`：上面这些（引擎契约测试和主链路验收每次都跑）再加 WebKit 端到端和（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
  * - `--after-merge`：只跑移出合并门槛的那几项（WebKit 单测和端到端、Mac 客户端），合进 alpha 之后在后台跑，
  *   结果写进文件，用 `pnpm check:last` 看（scripts/lib/after-merge.ts）。
  *
@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { writeAfterMergeResult } from './lib/after-merge.ts';
 import { describeReceipt, readReceipt, worktreeTree, writeReceipt } from './lib/check-receipt.ts';
-import { branchTouchesEngine } from './lib/engine-contract.ts';
+import { branchTouchesEngineSuite } from './lib/engine-contract.ts';
 import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
 
 interface Gate {
@@ -48,7 +48,7 @@ const MERGE_TEST_GATES: readonly Gate[] = [
   { name: 'Chromium 端到端', script: 'test:e2e:chromium' },
 ];
 /** 真实引擎加真实 CLI，要一两分钟：合并门槛只在改动碰到引擎时带上，check:all 每次都跑。 */
-const ENGINE_CONTRACT_GATE: Gate = { name: '引擎契约', script: 'check:engine' };
+const ENGINE_SUITE_GATE: Gate = { name: '引擎契约和主链路验收', script: 'check:engine' };
 /** 移出合并门槛、合进 alpha 之后再跑的：慢，而且 WebKit 偶发停摆要靠重跑兜（docs/testing.md）。
  * WebKit 单测也在这里：v8 覆盖率只能从 Chromium 里收，带 `--coverage` 的那一轮不能带 WebKit 项目。 */
 const AFTER_MERGE_GATES: readonly Gate[] = [
@@ -121,13 +121,13 @@ function onThisMachine(gates: readonly Gate[]): Gate[] {
 /** 这一趟要跑哪几项测试。 */
 function testGatesFor(scope: { readonly isMerge: boolean; readonly isAll: boolean }): Gate[] {
   if (scope.isAll) {
-    return [...MERGE_TEST_GATES, ENGINE_CONTRACT_GATE, ...onThisMachine(AFTER_MERGE_GATES)];
+    return [...MERGE_TEST_GATES, ENGINE_SUITE_GATE, ...onThisMachine(AFTER_MERGE_GATES)];
   }
   if (!scope.isMerge) {
     return [];
   }
-  return branchTouchesEngine()
-    ? [...MERGE_TEST_GATES, ENGINE_CONTRACT_GATE]
+  return branchTouchesEngineSuite()
+    ? [...MERGE_TEST_GATES, ENGINE_SUITE_GATE]
     : [...MERGE_TEST_GATES];
 }
 

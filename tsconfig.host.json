@@ -12,6 +12,7 @@
     "apps/desktop/src",
     "plugins/*/src/host",
     "packages/testkit/src/node",
-    "plugins/engine/contract"
+    "plugins/engine/contract",
+    "tests/chain"
   ]
 }

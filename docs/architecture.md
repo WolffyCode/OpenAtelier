@@ -60,13 +60,13 @@ plugins/<名字>/
 
 同一个仓库里的代码跑在三种环境里，TypeScript 按环境分成几个程序分别检查，每个程序只带它那个环境有的类型：
 
-| 程序                   | 包含                                                                                                                                       | 带的类型                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/`                                                           | 只有 ES2024，没有 DOM、没有 Node |
-| `tsconfig.client.json` | `ui`、`workbench`、`testkit`（`src/node/` 除外）、`apps/web`，插件的 `client/` 和 `i18n/`                                                  | 加上 DOM、JSX 和 Vite 的类型     |
-| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`，`testkit` 的 `src/node/`，引擎契约测试（`plugins/engine/contract/`） | 加上 Node                        |
-| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                                                                            | 加上 Node                        |
-| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                                                                                  | 加上 Node 和 DOM                 |
+| 程序                   | 包含                                                                                                                                                                     | 带的类型                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/`                                                                                         | 只有 ES2024，没有 DOM、没有 Node |
+| `tsconfig.client.json` | `ui`、`workbench`、`testkit`（`src/node/` 除外）、`apps/web`，插件的 `client/` 和 `i18n/`                                                                                | 加上 DOM、JSX 和 Vite 的类型     |
+| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`，`testkit` 的 `src/node/`，引擎契约测试（`plugins/engine/contract/`）、主链路验收（`tests/chain/`） | 加上 Node                        |
+| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                                                                                                          | 加上 Node                        |
+| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                                                                                                                | 加上 Node 和 DOM                 |
 
 为什么这样分：
 

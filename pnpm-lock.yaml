@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:packages/sdk
       '@openatelier/testkit':
         specifier: workspace:*
         version: link:packages/testkit

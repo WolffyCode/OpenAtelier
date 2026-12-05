@@ -1,5 +1,5 @@
 /**
- * 契约测试的临时环境：临时的 HOME、OPENATELIER_HOME、claude 和 codex 的配置目录、一个测试项目，加一个
+ * 跑真实引擎和 CLI 的测试（引擎契约测试、对话主链路验收）用的临时环境：临时的 HOME、OPENATELIER_HOME、claude 和 codex 的配置目录、一个测试项目，加一个
  * 假模型接口。基础环境从零拼出来，不从测试进程继承：用户正式的引擎数据目录、~/.claude、~/.codex 一个都
  * 碰不到，连 stat 都不会。
  */
@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { startFakeModelServer, type FakeModelServer } from '@openatelier/testkit/node';
+import { startFakeModelServer, type FakeModelServer } from './fake-model-server.ts';
 
 /** 一套跑完就删的临时环境。 */
 export interface IsolatedEnvironment {

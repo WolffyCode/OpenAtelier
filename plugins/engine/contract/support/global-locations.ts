@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import type { IsolatedEnvironment } from './isolated-environment.ts';
+import type { IsolatedEnvironment } from '@openatelier/testkit/node';
 
 /** 快照里的一项。 */
 export interface LocationState {

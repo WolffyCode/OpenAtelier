@@ -1,5 +1,6 @@
 /**
- * 引擎契约测试什么时候跟着合并门槛跑、换版本时怎么改引擎插件的依赖（需求 0017）。
+ * 引擎这一套测试（引擎契约测试和对话主链路验收，都由 `pnpm check:engine` 跑）什么时候跟着合并门槛跑、
+ * 换版本时怎么改引擎插件的依赖（需求 0017、0021）。
  * 哪些包是引擎的，从引擎插件的声明读（engine-declaration.ts），这里不写引擎的名字和包名。
  */
 import { isLongLivedBranch } from './branch.ts';
@@ -12,11 +13,18 @@ export interface BranchChanges {
   readonly lockfileDiff: string;
 }
 
-// 引擎插件本身，加上契约测试依赖的假接口、host 的正式入口（「装进 host」一组起的就是它）、测试配置和入口脚本
-const ENGINE_CONTRACT_PATHS: readonly string[] = [
+// 引擎插件本身；契约测试依赖的假接口、host 的正式入口（「装进 host」一组起的就是它）；主链路验收经过的协议、
+// host-core、客户端的连接和对话、无头客户端和验收本身；测试配置和入口脚本
+const ENGINE_SUITE_PATHS: readonly string[] = [
   ENGINE_PLUGIN_DIR,
   'packages/testkit/src/node/',
   'apps/host/src/',
+  'packages/protocol/src/',
+  'packages/host-core/src/',
+  'packages/client-core/src/hosts/',
+  'packages/client-core/src/conversations/',
+  'packages/testkit/src/headless-client.ts',
+  'tests/chain/',
   'vitest.engine.config.ts',
   'scripts/check-engine.ts',
   'scripts/lib/engine-contract.ts',
@@ -31,10 +39,10 @@ function isDiffBodyLine(line: string): boolean {
   return isChange && !isFileHeader;
 }
 
-/** 改动碰没碰到引擎：引擎插件和契约测试相关的路径，或者锁文件里引擎 scope 下的包。 */
-export function touchesEngine(changes: BranchChanges, packageScope: string): boolean {
+/** 改动碰没碰到引擎这一套测试要测的东西：上面列的路径，或者锁文件里引擎 scope 下的包。 */
+export function touchesEngineSuite(changes: BranchChanges, packageScope: string): boolean {
   const touchesPaths = changes.changedFiles.some((path) =>
-    ENGINE_CONTRACT_PATHS.some((prefix) => path === prefix || path.startsWith(prefix)),
+    ENGINE_SUITE_PATHS.some((prefix) => path === prefix || path.startsWith(prefix)),
   );
   if (touchesPaths) {
     return true;
@@ -62,16 +70,16 @@ export function pinEngineVersion(
 }
 
 /**
- * 这次检查的改动碰没碰到引擎。改动从哪算起：在长期分支上（合并钩子里，工作树就是合并结果）是合并前的
+ * 这次检查的改动碰没碰到引擎这一套测试要测的东西。改动从哪算起：在长期分支上（合并钩子里，工作树就是合并结果）是合并前的
  * HEAD；在需求分支上是跟 alpha 的合并基点。都算到工作树为止，没提交的改动也算。
  */
-export function branchTouchesEngine(): boolean {
+export function branchTouchesEngineSuite(): boolean {
   const base = isLongLivedBranch(currentBranch()) ? 'HEAD' : mergeBase(BASE_BRANCH, 'HEAD');
   const changes = {
     changedFiles: listChangedFilesSince(base),
     lockfileDiff: fileDiffSince(base, LOCKFILE),
   };
-  return touchesEngine(changes, readEngineDeclaration().packageScope);
+  return touchesEngineSuite(changes, readEngineDeclaration().packageScope);
 }
 
 const ALLOW_BUILDS_KEY = 'allowBuilds:';
