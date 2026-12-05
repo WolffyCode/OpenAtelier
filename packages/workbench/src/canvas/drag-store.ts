@@ -1,5 +1,5 @@
-import type { GridRect, PushResult } from '@openatelier/client-core';
-import type { CardId, TabId } from '@openatelier/sdk';
+import type { GridRect, InsertSide, PushResult } from '@openatelier/client-core';
+import type { CardId, GridSize, TabId } from '@openatelier/sdk';
 import type { GridStatus } from './card-layers.ts';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
@@ -20,6 +20,17 @@ export interface MergeTarget {
   readonly isReady: boolean;
 }
 
+/**
+ * 缝里的锚点（需求 0013）：拿走被拖的东西以后各张普通卡在哪，每张卡四条边的缝里画一个小短线；
+ * 正对着的那道缝亮成一整条。
+ */
+export interface SeamAnchors {
+  readonly cards: readonly { readonly id: CardId; readonly rect: GridRect }[];
+  /** 被拖的东西多大：下面放不下它的卡没有下边那道缝。 */
+  readonly draggedSize: GridSize;
+  readonly active: { readonly cardId: CardId; readonly side: InsertSide } | null;
+}
+
 /** 拖动中的临时状态，只在界面上，不进模型。 */
 export interface DragState {
   readonly preview: DropPreview | null;
@@ -31,9 +42,13 @@ export interface DragState {
   readonly liftedCardId: CardId | null;
   readonly liftedTabId: TabId | null;
   /**
-   * 指针在哪张卡的合并区里：整张卡亮起，在约 0.3 秒里亮满（`isReady`），亮满了松手才并进去。
+   * 指针在哪张卡的合并区里：整张卡染绿，在 0.35 秒里亮满（`isReady`），亮满了松手才并进去。
    */
   readonly mergeTarget: MergeTarget | null;
+  /** 合并的提示跟着指针（屏幕坐标），浮在拖着的卡上面：画在目标卡中间会被拖着的卡挡住。 */
+  readonly mergePointer: { readonly x: number; readonly y: number } | null;
+  /** 缝里的锚点；刚拿起来、指针还在原处时，以及拖固定卡、悬浮卡时没有。 */
+  readonly anchors: SeamAnchors | null;
   /** 页签在自己标题栏里调顺序时的插入位置。 */
   readonly tabInsertion: { readonly cardId: CardId; readonly index: number } | null;
   /** 跟着指针走的页签小标签。 */
@@ -63,6 +78,8 @@ const IDLE = {
   liftedCardId: null,
   liftedTabId: null,
   mergeTarget: null,
+  mergePointer: null,
+  anchors: null,
   tabInsertion: null,
   ghost: null,
 } as const;

@@ -28,7 +28,7 @@
   min-width: 0;
   min-height: 0;
   margin-right: var(--frame-gap);
-  border-radius: 10px;
+  border-radius: var(--oa-canvas-radius);
   background: var(--oa-canvas);
 }
 /* 内边线压在所有层上面：卡片滚到边上被裁掉时，切口还是那条线 */

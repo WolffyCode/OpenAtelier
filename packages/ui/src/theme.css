@@ -64,6 +64,8 @@
   --oa-font-size-small: 12px;
   --oa-space: 8px;
   --oa-radius: 7px;
+  /* 画布区的圆角；放大的卡跟画布区合成一个框，用同一个（需求 0013） */
+  --oa-canvas-radius: 10px;
   --oa-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

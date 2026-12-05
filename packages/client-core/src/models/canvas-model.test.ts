@@ -3,8 +3,8 @@ import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { isInsideCanvas, rectsOverlap, VISIBLE_COLS, type GridRect } from '../layout/grid.ts';
-import type { InsertSide } from '../layout/row-insert.ts';
-import type { RowTarget, TabDestination } from './canvas-commands.ts';
+import { closeGap, type InsertSide } from '../layout/insert-beside.ts';
+import type { BesideTarget, TabDestination } from './canvas-commands.ts';
 import { canvasModel } from './canvas-model.ts';
 import {
   isOnGrid,
@@ -471,6 +471,8 @@ const EXPECTED_REJECTIONS = [
   '画布上没有卡片',
   '画布上没有页签',
   '不能插到卡片',
+  '插不到卡片',
+  '是悬浮的，拖它不走网格',
 ];
 
 interface Random {
@@ -931,27 +933,62 @@ function verifyTabDetached(transition: Transition, tabId: TabId, rect: GridRect)
   expectOnlyPushedAside(transition, { cardId: card.id, status: 'normal' });
 }
 
-/** 插进一排之后：插的卡在目标卡要求的那一边、上边跟目标卡对齐（底边放不下就往上挪），大小不变。 */
+/**
+ * 插到缝里之后，插的卡在目标卡要求的那一边，大小不变：左右插入上边跟目标卡对齐（底边放不下就往上挪）；
+ * 插到下面左边对齐、紧贴目标卡底边；插到上面在目标卡上头，或者目标卡往下放不下、让到了右边。
+ */
+function isOnRequestedSide(card: GridRect, target: GridRect, side: InsertSide): boolean {
+  if (side === 'left' || side === 'right') {
+    const isRowAligned = card.row === Math.min(target.row, GRID_ROWS - card.h);
+    const isBeside =
+      side === 'left' ? card.col + card.w <= target.col : card.col === target.col + target.w;
+    return isRowAligned && isBeside;
+  }
+  if (side === 'bottom') {
+    return card.col === target.col && card.row === target.row + target.h;
+  }
+  const isStackedAbove = card.col === target.col && card.row + card.h <= target.row;
+  const isTargetMovedRight = card.row <= target.row && target.col >= card.col + card.w;
+  return isStackedAbove || isTargetMovedRight;
+}
+
 function expectBesideTarget(
   transition: Transition,
-  inserted: { readonly card: CardState; readonly size: GridSize } & RowTarget,
+  inserted: { readonly card: CardState; readonly size: GridSize } & BesideTarget,
 ): void {
   const { after, label } = transition;
   const { card } = inserted;
   const target = requireCard(after, inserted.targetCardId);
   if (!isOnGrid(card) || !isOnGrid(target)) {
-    throw new Error(`${label}：插进一排的卡和目标卡都应该在网格上`);
+    throw new Error(`${label}：插到缝里的卡和目标卡都应该在网格上`);
   }
-  expect(card.status, `${label}：插进一排的是普通卡`).toBe('normal');
+  expect(card.status, `${label}：插到缝里的是普通卡`).toBe('normal');
   expect({ w: card.rect.w, h: card.rect.h }, `${label}：插进去大小不变`).toEqual(inserted.size);
-  expect(card.rect.row, `${label}：上边跟目标卡对齐`).toBe(
-    Math.min(target.rect.row, GRID_ROWS - card.rect.h),
+  expect(
+    isOnRequestedSide(card.rect, target.rect, inserted.side),
+    `${label}：要插在目标卡的 ${inserted.side} 那一边`,
+  ).toBe(true);
+}
+
+/**
+ * 拖走普通卡的最后一个页签时原卡没了，它那一排紧挨着的先往左补上（closeGap 有自己的用例）：
+ * 把补完的样子当作「之前」，再查新卡只挤开了谁。
+ */
+function withGapClosed(transition: Transition, source: CardState): Transition {
+  if (source.tabs.length !== 1 || source.status !== 'normal' || !isOnGrid(source)) {
+    return transition;
+  }
+  const normalOthers = transition.before.cards.flatMap((card) =>
+    card.id !== source.id && card.status === 'normal' && isOnGrid(card)
+      ? [{ id: card.id, rect: card.rect }]
+      : [],
   );
-  const isOnRequestedSide =
-    inserted.side === 'before'
-      ? card.rect.col + card.rect.w <= target.rect.col
-      : card.rect.col >= target.rect.col + target.rect.w;
-  expect(isOnRequestedSide, `${label}：要插在目标卡的 ${inserted.side} 那一边`).toBe(true);
+  const rectById = new Map(closeGap(normalOthers, source.rect).map((each) => [each.id, each.rect]));
+  const cards = transition.before.cards.map((card) => {
+    const rect = rectById.get(card.id);
+    return rect === undefined || !isOnGrid(card) ? card : { ...card, rect };
+  });
+  return { ...transition, before: { ...transition.before, cards } };
 }
 
 function verifyMoveTab(transition: Transition, tabId: TabId, destination: TabDestination): void {
@@ -968,12 +1005,12 @@ function verifyMoveTab(transition: Transition, tabId: TabId, destination: TabDes
   }
   expectMaximizeAfterRemoval(transition, isSourceLastTab ? [source.card.id] : []);
   if (destination.kind === 'new-card') {
-    verifyTabDetached(transition, tabId, destination.rect);
+    verifyTabDetached(withGapClosed(transition, source.card), tabId, destination.rect);
     return;
   }
-  if (destination.kind === 'insert') {
+  if (destination.kind === 'beside') {
     const { card } = requireTab(transition.after, tabId);
-    expect(cardIdsOf(transition.before), `${transition.label}：插进一排的是一张新卡`).not.toContain(
+    expect(cardIdsOf(transition.before), `${transition.label}：插到缝里的是一张新卡`).not.toContain(
       card.id,
     );
     expectBesideTarget(transition, { ...destination, card });
@@ -1070,21 +1107,23 @@ const TRIAL_KINDS: readonly TrialKind[] = [
     },
   }),
   {
-    name: 'insertCard',
+    // 拖整张卡放到空白处、并进别的卡分别由 moveCard、mergeCards 覆盖，这里只随机插到缝里
+    name: 'dropCard',
     prepare(state, random) {
-      const request = {
-        cardId: pickCardId(state, random),
+      const cardId = pickCardId(state, random);
+      const to = {
+        kind: 'beside',
         targetCardId: pickCardId(state, random),
         side: randomSide(random),
-      };
+      } as const;
       return async (canvas) => {
-        await canvas.dispatch('insertCard', request);
+        await canvas.dispatch('dropCard', { cardId, to, viewCol: state.scrollCol });
         return (transition) => {
-          const card = requireCard(transition.after, request.cardId);
-          const before = requireCard(transition.before, request.cardId);
+          const card = requireCard(transition.after, cardId);
+          const before = requireCard(transition.before, cardId);
           const size = isOnGrid(before) ? { w: before.rect.w, h: before.rect.h } : { w: 0, h: 0 };
-          expectBesideTarget(transition, { ...request, card, size });
-          expect(sortedTabIdsOf(transition.after), `${transition.label}：插进一排不动页签`).toEqual(
+          expectBesideTarget(transition, { ...to, card, size });
+          expect(sortedTabIdsOf(transition.after), `${transition.label}：插到缝里不动页签`).toEqual(
             sortedTabIdsOf(transition.before),
           );
         };
@@ -1245,8 +1284,10 @@ const TRIAL_KINDS: readonly TrialKind[] = [
   },
 ];
 
+const INSERT_SIDES: readonly InsertSide[] = ['left', 'right', 'top', 'bottom'];
+
 function randomSide(random: Random): InsertSide {
-  return random.below(2) === 0 ? 'before' : 'after';
+  return INSERT_SIDES[random.below(INSERT_SIDES.length)] ?? 'left';
 }
 
 function randomDestination(state: CanvasState, random: Random): TabDestination {
@@ -1260,7 +1301,7 @@ function randomDestination(state: CanvasState, random: Random): TabDestination {
       h: random.between(MIN_CARD_SIZE.h, GRID_ROWS),
     };
     return {
-      kind: 'insert',
+      kind: 'beside',
       targetCardId: pickCardId(state, random),
       side: randomSide(random),
       size,

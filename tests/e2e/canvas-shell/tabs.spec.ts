@@ -234,19 +234,18 @@ test.describe('页签：拖动', () => {
     await workbench.expectNoOverlap();
   });
 
-  test('把页签往左拖进一张卡的远端：变成一张新卡插在它前面，它往右让', async ({ page }) => {
+  test('把页签拖到一张卡左边那道缝：变成一张新卡插在它前面，它往右让', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 16 });
     const source = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 10, h: 16 });
     const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
-    const enter = await workbench.pointInCard(left.cardId, { fromEdge: 'right', depth: 0.1 });
-    const far = await workbench.pointInCard(left.cardId, { fromEdge: 'right', depth: 0.9 });
+    const seam = await workbench.seamPoint(left.cardId, 'left');
     await workbench.mouse.move(from.x, from.y);
     await workbench.mouse.down();
-    await workbench.mouse.move(enter.x, enter.y, { steps: 8 });
-    await workbench.mouse.move(far.x, far.y, { steps: 4 });
+    await workbench.mouse.move(seam.x, seam.y, { steps: 10 });
+    await expect(workbench.activeSeam).toHaveAttribute('data-active-seam', `${left.cardId}:left`);
     await workbench.expectCardAt(left.cardId, { col: 8, row: 0, w: 10, h: 16 });
     await workbench.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);

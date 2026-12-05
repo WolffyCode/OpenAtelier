@@ -58,8 +58,10 @@ const NORMAL_LAYER: GridLayer = 'normal';
 const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 // 按下后要挪过 4 像素拖动才算开始
 const DRAG_START_PX = 6;
-// 并进别的卡时落在哪：从进来那条边往里走这么多卡宽，稳稳落在近端 2/3 的合并区里
-const MERGE_DEPTH = 0.2;
+// 并进别的卡时落在哪：卡左右的正中，离四道缝都远，稳稳落在合并区里（需求 0013）
+const MERGE_DEPTH = 0.5;
+// 指针落在缝里、往卡这边多少像素：在缝的感应带里，又不碰到别的缝
+const INTO_SEAM_PX = 2;
 // 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
 const BOX_TOLERANCE_PX = 1.5;
 // 中文环境下的文案：本文件的帮手都在中文环境里用
@@ -504,7 +506,7 @@ export class WorkbenchPage {
     return this.areaElement.locator('[data-drop-preview]');
   }
 
-  /** 一张卡上的合并高亮：指针在它的合并区里时出现，停够 0.3 秒后变成 `ready`。 */
+  /** 一张卡上的合并高亮：指针在它中间停 0.15 秒后出现，再停 0.35 秒变成 `ready`。 */
   mergeOverlay(cardId: string): Locator {
     return this.card(cardId).locator('[data-merge-target]');
   }
@@ -515,7 +517,7 @@ export class WorkbenchPage {
   }
 
   /**
-   * 一张卡上横向的一点：`fromEdge` 是从哪边量，`depth` 是占卡宽的比例（0.2 在合并区里，0.9 在插入区）；
+   * 一张卡上横向的一点：`fromEdge` 是从哪边量，`depth` 是占卡宽的比例（0.3～0.7 在合并区里）；
    * 竖直方向取卡的正中。
    */
   async pointInCard(
@@ -528,6 +530,35 @@ export class WorkbenchPage {
       x: place.fromEdge === 'right' ? box.x + box.width - offset : box.x + offset,
       y: box.y + box.height / 2,
     };
+  }
+
+  /**
+   * 一张卡某道缝里、往卡这边 2 像素的一点（卡此刻在屏幕上的位置）：竖缝在标题栏那一高，横缝在卡左右的正中。
+   * 缝在卡框外半个间距处，两张挨着的卡的缝是同一条。
+   */
+  async seamPoint(cardId: string, side: 'left' | 'right' | 'top' | 'bottom'): Promise<Point> {
+    const box = await this.boxOf(this.card(cardId));
+    const header = await this.boxOf(this.header(cardId));
+    const halfGap = CARD_GAP / 2;
+    const headerY = header.y + header.height / 2;
+    const middleX = box.x + box.width / 2;
+    const points = {
+      left: { x: box.x - halfGap + INTO_SEAM_PX, y: headerY },
+      right: { x: box.x + box.width + halfGap - INTO_SEAM_PX, y: headerY },
+      top: { x: middleX, y: box.y - halfGap + INTO_SEAM_PX },
+      bottom: { x: middleX, y: box.y + box.height + halfGap - INTO_SEAM_PX },
+    };
+    return points[side];
+  }
+
+  /** 正对着的那道缝亮成的一整条；`data-active-seam` 是「卡 id:哪一边」。 */
+  get activeSeam(): Locator {
+    return this.areaElement.locator('[data-active-seam]');
+  }
+
+  /** 合并时指针上方的圈和提示：没走满是 `pending`，走满是 `ready`。 */
+  get mergeBadge(): Locator {
+    return this.page.locator('[data-merge-badge]');
   }
 
   /** 拖动、缩放时浮现的网格点。 */
@@ -593,10 +624,7 @@ export class WorkbenchPage {
     await this.dragIntoMergeZone(from, targetCardId);
   }
 
-  /**
-   * 从 `from` 拖到目标卡的合并区，等整张卡亮满了才松手。落点取「进来那边往里 1/5 卡宽」处：
-   * 近端 2/3 才是合并区，标题栏靠左那点从右边进来时已经越过 2/3，落在插入区了。
-   */
+  /** 从 `from` 拖到目标卡左右的正中（合并区），等整张卡亮满了才松手。 */
   private async dragIntoMergeZone(from: Point, targetCardId: string): Promise<void> {
     const box = await this.boxOf(this.card(targetCardId));
     const fromEdge = from.x < box.x ? 'left' : 'right';

@@ -11,7 +11,7 @@ import {
   closeTab,
   createCard,
   fillBlankTab,
-  insertCard,
+  dropCard,
   maximizeCard,
   mergeCards,
   moveCard,
@@ -47,12 +47,17 @@ const screenRectSchema = z.object({
   w: z.number().int(),
   h: z.number().int(),
 });
-const insertSideSchema = z.enum(['before', 'after']);
-const rowTargetSchema = z.object({ targetCardId: cardIdSchema, side: insertSideSchema });
+const insertSideSchema = z.enum(['left', 'right', 'top', 'bottom']);
+const besideTargetSchema = z.object({ targetCardId: cardIdSchema, side: insertSideSchema });
 const tabDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('card'), cardId: cardIdSchema, index: z.number().int().optional() }),
   z.object({ kind: z.literal('new-card'), rect: gridRectSchema }),
-  rowTargetSchema.extend({ kind: z.literal('insert'), size: gridSizeSchema }),
+  besideTargetSchema.extend({ kind: z.literal('beside'), size: gridSizeSchema }),
+]);
+const cardDropSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('rect'), rect: gridRectSchema }),
+  besideTargetSchema.extend({ kind: z.literal('beside') }),
+  z.object({ kind: z.literal('merge'), targetCardId: cardIdSchema }),
 ]);
 
 /** 画布的模型 `openatelier.core/canvas`：卡片和页签都是它的状态，每个改布局的操作都是它的一条命令。 */
@@ -80,11 +85,11 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
-    insertCard: {
-      input: cardTarget.extend(rowTargetSchema.shape),
+    dropCard: {
+      input: cardTarget.extend({ to: cardDropSchema, viewCol: columnSchema }),
       output: nothing,
       describe:
-        '把一张普通卡插到另一张普通卡的前面（before）或后面（after）：那一排从目标卡到它原来位置之间的卡依次让一格，压住的卡向右让开',
+        '拖一张占网格的卡松手：普通卡先让它那一排紧挨着的卡往左补上空位，再放到 to：空白处的 rect（压住的卡向右让开）、插到一张普通卡的 left/right/top/bottom 缝里（压到的卡往下或往右让开）、或并进一张卡',
       visibility: 'public',
       risk: 'safe',
     },
@@ -227,7 +232,8 @@ export const canvasModel = defineModel({
         },
         moveCard: ({ cardId, rect }, { getState, setState }) =>
           setState(moveCard(getState(), cardId, rect)),
-        insertCard: (input, { getState, setState }) => setState(insertCard(getState(), input)),
+        dropCard: (input, { getState, setState }) =>
+          setState(followMovedTabs(getState(), dropCard(getState(), input))),
         resizeCard: ({ cardId, rect }, { getState, setState }) =>
           setState(resizeCard(getState(), cardId, rect)),
         closeCard: (input, { getState, setState }) => setState(closeCard(getState(), input)),

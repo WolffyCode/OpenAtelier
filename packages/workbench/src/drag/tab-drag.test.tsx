@@ -67,7 +67,7 @@ function insertionCount(cardId: CardId): number {
   return cardElement(cardId).querySelectorAll(`.${cardStyles.tabInsertion}`).length;
 }
 
-/** 等合并的高亮亮满（停够 0.3 秒）。 */
+/** 等合并的高亮亮满：先停 0.15 秒算进合并区，再停 0.35 秒。 */
 async function expectMergeReady(cardId: CardId): Promise<void> {
   await expect
     .poll(() =>

@@ -4,7 +4,8 @@ import { cardIdSchema } from '@openatelier/client-core';
 import type { MergeTarget } from '../canvas/drag-store.ts';
 import { MergeDwell } from './merge-dwell.ts';
 
-const DWELL_MS = 300;
+// 跟 merge-dwell.ts 的 MERGE_DWELL_MS 一样
+const DWELL_MS = 350;
 const A = cardIdSchema.parse('card_a');
 const B = cardIdSchema.parse('card_b');
 

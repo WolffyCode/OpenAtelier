@@ -3,13 +3,14 @@ import { createCardId, createTabId } from '../ids.ts';
 import {
   clampBetween,
   isInsideCanvas,
+  isSameGridRect,
   VISIBLE_COLS,
   type GridCell,
   type GridRect,
 } from '../layout/grid.ts';
 import { placeNewCard } from '../layout/placement.ts';
 import type { PushResult } from '../layout/push.ts';
-import { insertIntoRow, type InsertSide } from '../layout/row-insert.ts';
+import { closeGap, insertBeside, type InsertSide } from '../layout/insert-beside.ts';
 import {
   cardsBesides,
   isOnGrid,
@@ -43,20 +44,26 @@ export interface CreateCardInput extends ViewColumn {
   readonly at?: GridCell | undefined;
 }
 
-/** 插进一排：插到哪张普通卡的哪一边。 */
-export interface RowTarget {
+/** 插到缝里：插到哪张普通卡的哪一边。 */
+export interface BesideTarget {
   readonly targetCardId: CardId;
   readonly side: InsertSide;
 }
 
 /**
  * 页签挪到哪：别的卡（或自己这张卡的第 index 个）；拖出来变成一张新卡，放在 `rect`，
- * 或者插进一排（{@link insertIntoRow}），新卡的大小是 `size`。
+ * 或者插到一张卡的缝里（{@link insertBeside}），新卡的大小是 `size`。
  */
 export type TabDestination =
   | { readonly kind: 'card'; readonly cardId: CardId; readonly index?: number | undefined }
   | { readonly kind: 'new-card'; readonly rect: GridRect }
-  | ({ readonly kind: 'insert'; readonly size: GridSize } & RowTarget);
+  | ({ readonly kind: 'beside'; readonly size: GridSize } & BesideTarget);
+
+/** 拖整张占网格的卡松手时去哪：空白处的一块、插到一张卡的缝里、并进一张卡。 */
+export type CardDrop =
+  | { readonly kind: 'rect'; readonly rect: GridRect }
+  | ({ readonly kind: 'beside' } & BesideTarget)
+  | { readonly kind: 'merge'; readonly targetCardId: CardId };
 
 /** 一条命令执行完的新状态，以及命令的输出。 */
 export interface CommandResult<Output> {
@@ -107,12 +114,13 @@ function placeOnGrid(state: CanvasState, card: CardState, change: GridChange): C
   return { ...state, cards };
 }
 
-/** 把插进一排算出来的位置写回去。 */
+/** 把算出来的位置写回去。 */
 function withPlacements(state: CanvasState, placed: PushResult): CanvasState {
   const rectById = new Map(placed.map((each) => [each.id, each.rect]));
   const cards = state.cards.map((card) => {
     const rect = rectById.get(card.id);
-    return rect === undefined || !isOnGrid(card) ? card : { ...card, rect };
+    const isUnchanged = rect === undefined || !isOnGrid(card) || isSameGridRect(rect, card.rect);
+    return isUnchanged ? card : { ...card, rect };
   });
   return { ...state, cards };
 }
@@ -158,29 +166,63 @@ export function moveCard(state: CanvasState, cardId: CardId, rect: GridRect): Ca
 }
 
 /**
- * 把一张普通卡插到另一张普通卡的前面或后面：这一排依次让一格，压到的卡往右让开（{@link insertIntoRow}）。
- * @throws 两张卡不都是普通卡、或者是同一张时
+ * 拿走一张普通卡以后，它那一排紧挨着的卡往左补上（{@link closeGap}）。固定卡、悬浮卡拿走不补。
+ * @returns 补完的状态（拿走的卡还在原处）和补完以后同一层别的卡
  */
-export function insertCard(
+function liftedFrom(
   state: CanvasState,
-  input: RowTarget & { readonly cardId: CardId },
+  card: CardState,
+): { readonly state: CanvasState; readonly others: ReturnType<typeof cardsBesides> } {
+  const others = cardsBesides(state.cards, card);
+  if (card.status !== 'normal' || !isOnGrid(card)) {
+    return { state, others };
+  }
+  const closed = closeGap(others, card.rect);
+  return { state: withPlacements(state, closed), others: closed };
+}
+
+/**
+ * 拖整张占网格的卡松手（需求 0013）：普通卡先让它那一排紧挨着的卡往左补上空位，再放到 `to`：
+ * 空白处的一块（压住的卡向右让开）、插到一张普通卡的缝里（{@link insertBeside}）、并进一张卡。
+ * @throws 卡是悬浮的、插入的两张卡不都是普通卡或是同一张、放不下时
+ */
+export function dropCard(
+  state: CanvasState,
+  input: ViewColumn & { readonly cardId: CardId; readonly to: CardDrop },
 ): CanvasState {
   const card = requireCard(state, input.cardId);
-  if (card.status !== 'normal' || card.id === input.targetCardId) {
+  if (!isOnGrid(card)) {
+    throw new Error(`卡片 ${card.id} 是悬浮的，拖它不走网格`);
+  }
+  const { to } = input;
+  const lifted = liftedFrom(state, card);
+  if (to.kind === 'merge') {
+    return mergeCards(lifted.state, {
+      sourceCardId: card.id,
+      targetCardId: to.targetCardId,
+      viewCol: input.viewCol,
+    });
+  }
+  if (to.kind === 'rect') {
+    return placeOnGrid(lifted.state, card, { kind: 'move', rect: to.rect });
+  }
+  if (card.status !== 'normal' || card.id === to.targetCardId) {
     throw new Error(
-      `卡片 ${card.id} 不能插到卡片 ${input.targetCardId} 旁边：只有普通卡能插进别的普通卡那一排`,
+      `卡片 ${card.id} 不能插到卡片 ${to.targetCardId} 旁边：只有普通卡能插到别的普通卡的缝里`,
     );
   }
-  const placed = insertIntoRow({
-    others: cardsBesides(state.cards, card),
-    dragged: { id: card.id, size: { w: card.rect.w, h: card.rect.h }, origin: card.rect },
-    targetId: input.targetCardId,
-    side: input.side,
+  const placed = insertBeside({
+    others: lifted.others,
+    dragged: { id: card.id, size: { w: card.rect.w, h: card.rect.h } },
+    targetId: to.targetCardId,
+    side: to.side,
   });
   if (placed === undefined) {
-    throw new Error(`卡片 ${card.id} 不能插到卡片 ${input.targetCardId} 旁边：目标不是普通卡`);
+    throw new Error(
+      `卡片 ${card.id} 插不到卡片 ${to.targetCardId} 的 ${to.side} 那一边：目标不是普通卡或者放不下`,
+    );
   }
-  return withPlacements(state, placed);
+  return withPlacements(lifted.state, placed);
 }
 
 /**
@@ -402,13 +444,13 @@ interface TabAsNewCard {
 }
 
 /**
- * 把页签变成一张新的普通卡：放在 `rect`（压住的向右让开），或者插进一排。
- * 拖走的是原卡最后一个页签、原卡又是普通卡时，原卡在那一排里空出来的位置照样补。
+ * 把页签变成一张新的普通卡：放在 `rect`（压住的向右让开），或者插到一张卡的缝里。
+ * 拖走的是原卡最后一个页签、原卡又是普通卡时（原卡已经没了），它那一排紧挨着的卡先往左补上（{@link closeGap}）。
  * @throws 放不下、插入的目标不是普通卡时
  */
 function withTabAsNewCard(state: CanvasState, request: TabAsNewCard): CanvasState {
   const { source, tab, to } = request;
-  const rect = to.kind === 'insert' ? { col: 0, row: 0, ...to.size } : to.rect;
+  const rect = to.kind === 'beside' ? { col: 0, row: 0, ...to.size } : to.rect;
   const newCard: CardState = {
     id: createCardId(),
     status: 'normal',
@@ -416,20 +458,23 @@ function withTabAsNewCard(state: CanvasState, request: TabAsNewCard): CanvasStat
     tabs: [tab],
     activeTabId: tab.id,
   };
-  const withNewCard = { ...state, cards: [...state.cards, newCard] };
+  const isSourceGone = source.tabs.length === 1 && isOnGrid(source) && source.status === 'normal';
+  const others = cardsBesides(state.cards, newCard);
+  const closed = isSourceGone ? closeGap(others, source.rect) : others;
+  const closedState = withPlacements(state, closed);
+  const withNewCard = { ...closedState, cards: [...closedState.cards, newCard] };
   if (to.kind === 'new-card') {
     return placeOnGrid(withNewCard, newCard, { kind: 'move', rect });
   }
-  const isSourceGone = source.tabs.length === 1 && isOnGrid(source) && source.status === 'normal';
-  const placed = insertIntoRow({
-    others: cardsBesides(state.cards, newCard),
-    dragged: { id: newCard.id, size: to.size, origin: isSourceGone ? source.rect : undefined },
+  const placed = insertBeside({
+    others: closed,
+    dragged: { id: newCard.id, size: to.size },
     targetId: to.targetCardId,
     side: to.side,
   });
   if (placed === undefined) {
     throw new Error(
-      `页签 ${tab.id} 不能插到卡片 ${to.targetCardId} 旁边：目标不是普通卡，或者是页签拖走后就没了的原卡`,
+      `页签 ${tab.id} 插不到卡片 ${to.targetCardId} 旁边：目标不是普通卡、放不下，或者是页签拖走后就没了的原卡`,
     );
   }
   return withPlacements(withNewCard, placed);
