@@ -45,10 +45,11 @@
     left 0.2s var(--oa-ease),
     top 0.2s var(--oa-ease);
 }
+/* 拖着的卡几乎不透明：底下卡的字透上来看着乱（需求 0013） */
 .card[data-lifted='true'] .inner {
   box-shadow: var(--oa-shadow-pop);
   border-color: var(--oa-surface4);
-  opacity: 0.78;
+  opacity: 0.94;
 }
 .card[data-resizing='true'] {
   z-index: 30;
@@ -60,8 +61,10 @@
 .card[data-maximized='true'] {
   z-index: 45;
 }
+/* 放大的卡铺满画布区，跟画布区合成一个框：圆角、边线都用画布区的（需求 0013） */
 .card[data-maximized='true'] .inner {
-  box-shadow: var(--oa-shadow-pop);
+  border-radius: var(--oa-canvas-radius);
+  border-color: var(--oa-canvas-edge);
 }
 .card[data-hidden='true'] {
   visibility: hidden;
@@ -93,20 +96,19 @@
 .card[data-movable='false'] .header {
   cursor: default;
 }
-/* 合并提示盖住整张卡：指针进到合并区后在 0.3 秒里慢慢亮满（跟 drag/merge-dwell.ts 的计时一样长），亮满了才显示字 */
+/* 合并时整张卡染绿：合并区生效后在 0.35 秒里慢慢亮满（跟 drag/merge-dwell.ts 的计时一样长）。
+   「松手并成页签」不写在卡中间（会被拖着的卡挡住），跟着指针走，见 canvas.module.css 的 mergeBadge */
 .mergeOverlay {
   position: absolute;
   inset: 0;
   z-index: 5;
-  display: grid;
-  place-items: center;
   border-radius: inherit;
   pointer-events: none;
   background: color-mix(in srgb, var(--oa-accent-bright) 22%, transparent);
   box-shadow: inset 0 0 0 2px var(--oa-accent-bright);
 }
 .mergeOverlay[data-merge-target='pending'] {
-  animation: mergeFill 0.3s linear both;
+  animation: mergeFill 0.35s linear both;
 }
 @keyframes mergeFill {
   from {
@@ -115,16 +117,6 @@
   to {
     opacity: 1;
   }
-}
-.mergeHint {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--oa-fg);
-  background: var(--oa-popover);
-  border: 1px solid var(--oa-border);
-  padding: 2px 10px;
-  border-radius: 6px;
-  white-space: nowrap;
 }
 .spacer {
   flex: 1;

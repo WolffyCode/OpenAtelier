@@ -1,11 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import {
-  CARD_GAP,
-  DEMO,
-  WITHOUT_SCROLLING,
-  WorkbenchPage,
-  type CardStatus,
-} from './workbench-page.ts';
+import { DEMO, WITHOUT_SCROLLING, WorkbenchPage, type CardStatus } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -367,15 +361,9 @@ test.describe('卡片状态：谁盖住谁', () => {
     await expectStatus(workbench, floating.cardId, 'floating');
     await workbench.cardButton(normal.cardId, '放大').click(WITHOUT_SCROLLING);
     await expect(workbench.card(normal.cardId)).toHaveAttribute('data-maximized', 'true');
-    // 普通卡那一层整个抬到最上面；等放大的过渡停下，它铺满整个画布区
+    // 普通卡那一层整个抬到最上面；等放大的过渡停下，它铺满整个画布区，四周不留边
     await expect(workbench.viewport).toHaveAttribute('data-raised', 'true');
-    const area = await workbench.areaBox();
-    await workbench.expectBox(workbench.card(normal.cardId), {
-      x: area.x + CARD_GAP,
-      y: area.y + CARD_GAP,
-      width: area.width - CARD_GAP * 2,
-      height: area.height - CARD_GAP * 2,
-    });
+    await workbench.expectBox(workbench.card(normal.cardId), await workbench.areaBox());
     for (const covered of [pinned.cardId, floating.cardId]) {
       const center = await workbench.centerOf(workbench.card(covered));
       expect(await workbench.cardIdAtPoint(center)).toBe(normal.cardId);

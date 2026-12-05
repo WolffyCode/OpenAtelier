@@ -11,6 +11,7 @@ import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
 import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
+import { tabColorOf } from '../card/tab-display.ts';
 import { isInsideCard } from '../drag/card-element.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
@@ -39,11 +40,10 @@ import {
 import styles from './canvas.module.css';
 import { createDragStore, DragStoreContext } from './drag-store.ts';
 import { LayerTransitions } from './layer-transitions.ts';
-import { DragGhost, DropPreview } from './drop-preview.tsx';
+import { DragGhost, DropPreview, MergeBadge } from './drop-preview.tsx';
 import { FocusedTab } from './focused-tab.tsx';
 import { GridDots } from './grid-dots.tsx';
 import {
-  CARD_GAP,
   GRID_PAD,
   measureGrid,
   pixelsOfBox,
@@ -54,6 +54,7 @@ import {
   type PixelRect,
 } from './grid-geometry.ts';
 import { Minimap } from './minimap.tsx';
+import { SeamAnchors } from './seam-anchors.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
 import { visibleScrollCardIds } from './visible-cards.ts';
 
@@ -70,16 +71,15 @@ interface CanvasLayout {
   readonly areaSize: AreaSize;
   readonly columns: number;
   readonly layers: CardLayers;
-  /** 放大的卡铺满画布区；普通卡那一层跟着滚动，所以它那份要加上滚动位置。 */
+  /**
+   * 放大的卡铺满画布区，跟画布区合成一个框（需求 0013）；普通卡那一层跟着滚动，所以它那份要加上滚动位置。
+   */
   readonly maximizedPixels: { readonly scroll: PixelRect; readonly area: PixelRect };
 }
 
 function layoutOf(state: CanvasState, viewport: CanvasViewport): CanvasLayout {
   const { metrics, viewCol, areaSize } = viewport;
-  const size = {
-    width: areaSize.width - CARD_GAP * HALF,
-    height: areaSize.height - CARD_GAP * HALF,
-  };
+  const size = { width: areaSize.width, height: areaSize.height };
   return {
     state,
     metrics,
@@ -87,8 +87,8 @@ function layoutOf(state: CanvasState, viewport: CanvasViewport): CanvasLayout {
     columns: scrollCanvasColumnCount(rectsOfStatus(state.cards, 'normal'), scrollViewOf(viewCol)),
     layers: cardLayers(state.cards),
     maximizedPixels: {
-      scroll: { left: viewCol * metrics.colPx + CARD_GAP, top: CARD_GAP, ...size },
-      area: { left: CARD_GAP, top: CARD_GAP, ...size },
+      scroll: { left: viewCol * metrics.colPx, top: 0, ...size },
+      area: { left: 0, top: 0, ...size },
     },
   };
 }
@@ -184,6 +184,7 @@ function ScrollLayer(props: {
           <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
         ))}
         <DropPreview layer={NORMAL_LAYER} />
+        <SeamAnchors />
       </div>
     </div>
   );
@@ -259,6 +260,7 @@ function CanvasArea(props: {
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
       <DragGhost />
+      <MergeBadge />
     </div>
   );
 }
@@ -272,7 +274,12 @@ function CanvasStatusBar(props: {
   const { layout, viewCol } = props;
   const text = useText(messages);
   const { viewportRef } = useCanvasEnvironment();
+  const { runtime } = useWorkbench();
   const focusedCardId = useUi((state) => state.focusedCardId);
+  const colorOf = (card: CardState): string => {
+    const activeTab = card.tabs.find((tab) => tab.id === card.activeTabId);
+    return activeTab === undefined ? 'transparent' : tabColorOf(runtime, activeTab);
+  };
   const columnRange = formatMessage(text.columnRange, {
     first: viewCol + 1,
     last: viewCol + VISIBLE_COLS,
@@ -288,6 +295,7 @@ function CanvasStatusBar(props: {
           contentWidth={Math.max(scrollCanvasWidth(layout), layout.areaSize.width)}
           viewWidth={layout.areaSize.width}
           focusedCardId={focusedCardId}
+          colorOf={colorOf}
           viewportRef={viewportRef}
         />
         <span className={styles.columnRange}>{columnRange}</span>

@@ -2,8 +2,9 @@ import {
   BLANK_CARD_SIZE,
   cardsBesides,
   createCardId,
-  insertIntoRow,
+  insertBeside,
   isOnGrid,
+  isSameGridRect,
   nearestFreeRect,
   type CanvasHandle,
   type CardState,
@@ -16,24 +17,21 @@ import {
 import { GRID_ROWS, MIN_CARD_SIZE, type CardId, type GridSize } from '@openatelier/sdk';
 import { useDisplayText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
+import type { StoreApi } from 'zustand/vanilla';
 import type { CardActions } from '../card/card-actions.ts';
 import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
-import {
-  NO_PUSHED_RECTS,
-  pushedRectsOf,
-  useDragStore,
-  type DragState,
-} from '../canvas/drag-store.ts';
+import { NO_PUSHED_RECTS, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { cellAtPoint } from '../canvas/grid-geometry.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import { startZoneTracking, tabInsertIndex } from './drop-targets.ts';
+import { liftedCards, startZoneTracking, tabInsertIndex } from './drop-targets.ts';
 import { MergeDwell } from './merge-dwell.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
+import { ZoneSettle } from './zone-settle.ts';
 
 /**
  * 松手时页签去哪：自己的卡里调顺序；并进别的卡（标题栏上按页签中线插到第几个，别处排到最后）；
- * 变成新卡插进一排；变成新卡落在空白处（放得下的那一块）。
+ * 变成新卡插到一张卡的缝里；变成新卡落在空白处（放得下的那一块）。
  */
 type TabTarget =
   | { readonly kind: 'reorder'; readonly insertIndex: number }
@@ -51,7 +49,9 @@ interface TabDragContext {
   readonly tab: TabState;
   readonly environment: CanvasEnvironment;
   readonly preferredSize: GridSize;
-  /** 拖起来那一刻画布上的卡；卡里只有这一个页签时不含它（拖出去它就没了）。 */
+  /**
+   * 拖起来那一刻画布上的卡；卡里只有这一个页签时不含它（拖出去它就没了），它那一排紧挨着的卡按补上空位的位置。
+   */
   readonly cards: readonly CardState[];
   /** 拖出来的新卡在预览里用的 id：它还没建出来，只用来把自己从要让位的卡里排除。 */
   readonly newCardId: CardId;
@@ -85,21 +85,14 @@ function normalCardsBesidesNewCard(context: TabDragContext): ReturnType<typeof c
   return cardsBesides(context.cards, { id: context.newCardId, status: 'normal' });
 }
 
-// 原卡里只剩这一个页签、原卡又是普通卡时，拖出去它就没了，它在那一排里空出来的位置照样补
-function vacatedRect(context: TabDragContext): GridRect | undefined {
-  const { card } = context;
-  const isSourceGone = card.tabs.length === 1 && isOnGrid(card) && card.status === 'normal';
-  return isSourceGone ? card.rect : undefined;
-}
-
-/** 新卡插进目标卡那一排后，新卡和要让位的卡各在哪（预览和松手后的命令同一套）。 */
-function insertedRow(
+/** 新卡插到目标卡的缝里后，新卡和要让位的卡各在哪（预览和松手后的命令同一套）。 */
+function insertedBeside(
   context: TabDragContext,
   insertion: { readonly targetCardId: CardId; readonly side: InsertSide },
-): ReturnType<typeof insertIntoRow> {
-  return insertIntoRow({
+): ReturnType<typeof insertBeside> {
+  return insertBeside({
     others: normalCardsBesidesNewCard(context),
-    dragged: { id: context.newCardId, size: context.preferredSize, origin: vacatedRect(context) },
+    dragged: { id: context.newCardId, size: context.preferredSize },
     targetId: insertion.targetCardId,
     side: insertion.side,
   });
@@ -135,18 +128,21 @@ function targetOnCard(
   if (zone.kind === 'merge') {
     return { kind: 'merge', cardId: target.id, insertIndex };
   }
-  const rect = insertedRow(context, { targetCardId: zone.cardId, side: zone.side })?.[0]?.rect;
+  const rect = insertedBeside(context, { targetCardId: zone.cardId, side: zone.side })?.[0]?.rect;
   return rect === undefined
     ? undefined
     : { kind: 'insert', targetCardId: zone.cardId, side: zone.side, rect };
 }
 
-function findTarget(context: TabDragContext, pointer: Point): TabTarget | undefined {
-  const zone = context.zoneAt(pointer.x, pointer.y);
-  if (zone.kind === 'outside') {
+function findTarget(
+  context: TabDragContext,
+  zone: DropZone | undefined,
+  pointer: Point,
+): TabTarget | undefined {
+  if (zone === undefined || zone.kind === 'outside') {
     return undefined;
   }
-  return zone.kind === 'empty'
+  return zone.kind === 'empty' || zone.kind === 'home'
     ? detachTarget(context, pointer)
     : targetOnCard(context, zone, pointer);
 }
@@ -168,13 +164,18 @@ function showTarget(
   context: TabDragContext,
   target: TabTarget | undefined,
 ): void {
+  const anchors = {
+    cards: normalCardsBesidesNewCard(context),
+    draggedSize: context.preferredSize,
+    active: null,
+  };
   if (target?.kind === 'insert') {
-    const placed = insertedRow(context, target);
+    const placed = insertedBeside(context, target);
     store.update({
       tabInsertion: null,
       preview: { rect: target.rect, layer: 'normal', isBlocked: false },
-      pushedRects:
-        placed === undefined ? NO_PUSHED_RECTS : pushedRectsOf(placed, context.newCardId),
+      pushedRects: movedRectsOf(context, placed),
+      anchors: { ...anchors, active: { cardId: target.targetCardId, side: target.side } },
     });
     return;
   }
@@ -182,7 +183,8 @@ function showTarget(
     store.update({
       tabInsertion: null,
       preview: { rect: target.rect, layer: 'normal', isBlocked: target.isBlocked },
-      pushedRects: NO_PUSHED_RECTS,
+      pushedRects: movedRectsOf(context, undefined),
+      anchors,
     });
     return;
   }
@@ -191,7 +193,8 @@ function showTarget(
   store.update({
     tabInsertion: index === undefined ? null : { cardId: insertionCardId, index },
     preview: null,
-    pushedRects: NO_PUSHED_RECTS,
+    pushedRects: movedRectsOf(context, undefined),
+    anchors,
   });
 }
 
@@ -212,7 +215,7 @@ function destinationOf(
   }
   if (target.kind === 'insert') {
     const { targetCardId, side } = target;
-    return { kind: 'insert', targetCardId, side, size: context.preferredSize };
+    return { kind: 'beside', targetCardId, side, size: context.preferredSize };
   }
   if (target.kind === 'detach') {
     return target.isBlocked ? undefined : { kind: 'new-card', rect: target.rect };
@@ -253,26 +256,137 @@ function sizeOfCard(card: CardState): GridSize {
   return isOnGrid(card) ? { w: card.rect.w, h: card.rect.h } : MIN_CARD_SIZE;
 }
 
-/** 拖起来那一刻的样子：卡里只有这一个页签时原卡不算在里面（拖出去它就没了），判区按普通层算（拖出来的新卡是普通卡）。 */
+/**
+ * 拖起来那一刻的样子：卡里只有这一个页签时原卡算拿走了（拖出去它就没了，它那一排紧挨着的卡往左补上），
+ * 判区按普通层算（拖出来的新卡是普通卡）。
+ */
 function tabDragContextOf(
   start: Pick<TabDragContext, 'card' | 'tab' | 'environment' | 'preferredSize'>,
 ): TabDragContext {
-  const { card, environment } = start;
-  const isLastTab = card.tabs.length === 1;
-  const cards = environment.canvas
-    .getState()
-    .cards.filter((each) => !isLastTab || each.id !== card.id);
+  const { card, environment, preferredSize } = start;
+  const all = environment.canvas.getState().cards;
+  const cards = card.tabs.length === 1 ? liftedCards(all, card) : all;
   return {
     ...start,
     cards,
     newCardId: createCardId(),
-    zoneAt: startZoneTracking(environment, { layer: 'normal', cards }),
+    zoneAt: startZoneTracking(environment, { layer: 'normal', cards, draggedSize: preferredSize }),
   };
 }
 
 /**
- * 拖页签，跟拖整张卡同一套规则：在自己标题栏里调顺序；拖到别的卡的合并区停一下并进去；
- * 拖到普通卡的远端变成新卡插在那里；拖到空白处变成新卡落在放得下的地方。
+ * 预览里位置跟模型不一样的卡：原卡拿走后补上空位的，加上插进缝里要让位的（`placed` 里除新卡以外的）。
+ */
+function movedRectsOf(
+  context: TabDragContext,
+  placed: ReturnType<typeof insertBeside>,
+): ReadonlyMap<CardId, GridRect> {
+  const before = new Map(
+    context.environment.canvas
+      .getState()
+      .cards.flatMap((each) => (isOnGrid(each) ? [[each.id, each.rect] as const] : [])),
+  );
+  const finalRects = new Map(
+    normalCardsBesidesNewCard(context).map((each) => [each.id, each.rect]),
+  );
+  for (const each of placed ?? []) {
+    if (each.id !== context.newCardId) {
+      finalRects.set(each.id, each.rect);
+    }
+  }
+  const moved = new Map<CardId, GridRect>();
+  for (const [id, rect] of finalRects) {
+    const original = before.get(id);
+    if (original === undefined || !isSameGridRect(original, rect)) {
+      moved.set(id, rect);
+    }
+  }
+  return moved.size === 0 ? NO_PUSHED_RECTS : moved;
+}
+
+/**
+ * 一次拖页签：指针每动一下按区算出页签去哪（区停够了才生效；停在自己的卡上只是调顺序，马上生效），
+ * 把落点、要让位的卡、锚点、跟着指针的小标签写进拖动状态；松手时给出 moveTab 的去向。
+ */
+class TabDragSession {
+  private target: TabTarget | undefined;
+  /** 上一次画预览的依据：没变就不再更新拖动状态。 */
+  private previewKey = '';
+  private lastPointer: Point | undefined;
+  private readonly zoneSettle: ZoneSettle;
+  private readonly dwell: MergeDwell;
+  private readonly context: TabDragContext;
+  private readonly label: string;
+  private readonly dragStore: StoreApi<DragState>;
+
+  constructor(
+    context: TabDragContext,
+    view: { readonly label: string; readonly dragStore: StoreApi<DragState> },
+  ) {
+    this.context = context;
+    this.label = view.label;
+    this.dragStore = view.dragStore;
+    this.dwell = new MergeDwell((mergeTarget) => view.dragStore.getState().update({ mergeTarget }));
+    this.zoneSettle = new ZoneSettle(undefined, () => {
+      if (this.lastPointer !== undefined) {
+        this.follow(this.lastPointer);
+      }
+    });
+  }
+
+  begin(pointer: Point): void {
+    this.dragStore.getState().update({
+      liftedTabId: this.context.tab.id,
+      ghost: { ...pointer, label: this.label },
+    });
+  }
+
+  follow(pointer: Point): void {
+    const { context } = this;
+    this.lastPointer = pointer;
+    const pointedZone = context.zoneAt(pointer.x, pointer.y);
+    const isOnOwnCard = 'cardId' in pointedZone && pointedZone.cardId === context.card.id;
+    const zone = isOnOwnCard
+      ? this.zoneSettle.settleNow(pointedZone)
+      : this.zoneSettle.offer(pointedZone);
+    const target = findTarget(context, zone, pointer);
+    this.target = target;
+    this.dwell.track(target?.kind === 'merge' ? target.cardId : null);
+    this.dragStore.getState().update({
+      ghost: { ...pointer, label: this.label },
+      mergePointer: target?.kind === 'merge' ? pointer : null,
+    });
+    const key = previewKeyOf(target);
+    if (key !== this.previewKey) {
+      this.previewKey = key;
+      showTarget(this.dragStore.getState(), context, target);
+    }
+  }
+
+  /** 松手：收起拖动中的小标签、插入线、锚点（让位的卡留着等命令落地），返回 moveTab 的去向。 */
+  finish(): TabDestination | undefined {
+    const destination = destinationOf(this.context, this.target, this.dwell.readyCardId);
+    this.stop();
+    this.dragStore.getState().update({
+      liftedTabId: null,
+      ghost: null,
+      tabInsertion: null,
+      mergePointer: null,
+      anchors: null,
+    });
+    return destination;
+  }
+
+  /** 停掉区和合并的计时，不再回调。 */
+  stop(): void {
+    this.zoneSettle.stop();
+    this.dwell.stop();
+  }
+}
+
+/**
+ * 拖页签，跟拖整张卡同一套规则（需求 0013）：在自己标题栏里调顺序；拖到别的卡中间停一下并进去；
+ * 拖到普通卡的缝上变成新卡插在那里；拖到空白处变成新卡落在放得下的地方。
  */
 export function useTabDrag(
   card: CardState,
@@ -290,36 +404,16 @@ export function useTabDrag(
           : (runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? sizeOfCard(card));
       const context = tabDragContextOf({ card, tab, environment, preferredSize });
       const label = display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title);
-      const dwell = new MergeDwell((mergeTarget) => dragStore.getState().update({ mergeTarget }));
+      const session = new TabDragSession(context, { label, dragStore });
       const settle = (): void => {
-        dwell.stop();
+        session.stop();
         dragStore.getState().reset();
       };
-      let target: TabTarget | undefined;
-      let previewKey = '';
       beginPointerDrag(event, {
-        start: (startEvent) => {
-          dragStore.getState().update({
-            liftedTabId: tab.id,
-            ghost: { x: startEvent.clientX, y: startEvent.clientY, label },
-          });
-        },
-        move: (moveEvent) => {
-          const pointer = { x: moveEvent.clientX, y: moveEvent.clientY };
-          target = findTarget(context, pointer);
-          dwell.track(target?.kind === 'merge' ? target.cardId : null);
-          dragStore.getState().update({ ghost: { ...pointer, label } });
-          const key = previewKeyOf(target);
-          if (key !== previewKey) {
-            previewKey = key;
-            showTarget(dragStore.getState(), context, target);
-          }
-        },
+        start: (startEvent) => session.begin({ x: startEvent.clientX, y: startEvent.clientY }),
+        move: (moveEvent) => session.follow({ x: moveEvent.clientX, y: moveEvent.clientY }),
         drop: () => {
-          const destination = destinationOf(context, target, dwell.readyCardId);
-          dwell.stop();
-          dragStore.getState().update({ liftedTabId: null, ghost: null, tabInsertion: null });
-          dropTab(context, destination, { canvas: environment.canvas, actions, settle });
+          dropTab(context, session.finish(), { canvas: environment.canvas, actions, settle });
         },
         cancel: settle,
       });

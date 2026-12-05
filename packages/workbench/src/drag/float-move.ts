@@ -1,5 +1,5 @@
 import { isOnGrid, type CardState } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import { MIN_CARD_SIZE, type CardId } from '@openatelier/sdk';
 import { useCallback, type PointerEvent } from 'react';
 import type { CardActions } from '../card/card-actions.ts';
 import type { FloatCard } from '../canvas/card-layers.ts';
@@ -16,6 +16,7 @@ import { closestCardElement, placeCardElement, settleCardElement } from './card-
 import { startZoneTracking } from './drop-targets.ts';
 import { MergeDwell } from './merge-dwell.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
+import { ZoneSettle } from './zone-settle.ts';
 
 /** 挪动一张悬浮的卡要用到的东西。 */
 interface FloatMoveRun {
@@ -56,23 +57,57 @@ function mergeInto(card: FloatCard, targetCardId: CardId, run: FloatMoveRun): vo
   );
 }
 
+// 挪到松手的地方：位置没变就摆回原处；命令被拒时 React 的位置没变、不会重画，要自己把 DOM 改回去
+function floatTo(card: FloatCard, pixels: PixelRect, run: FloatMoveRun): void {
+  const { element, environment, actions } = run;
+  const origin = pixelsOfBox(card.box, environment.areaSize);
+  if (isSamePixelRect(pixels, origin)) {
+    placeCardElement(element, origin);
+    return;
+  }
+  settleCardElement(element);
+  const box = boxOfPixels(pixels, environment.areaSize);
+  actions.run(
+    environment.canvas.dispatch('floatCard', { cardId: card.id, box }).catch((error: unknown) => {
+      placeCardElement(element, origin);
+      throw error;
+    }),
+  );
+}
+
 function startFloatMove(
   event: PointerEvent<HTMLElement>,
   card: FloatCard,
   run: FloatMoveRun,
 ): void {
-  const { element, environment, actions, drag } = run;
+  const { element, environment, drag } = run;
   const origin = pixelsOfBox(card.box, environment.areaSize);
   const start = { x: event.clientX, y: event.clientY };
+  // 悬浮的卡不插缝，只并进别的卡；插进去多大用不上，给最小尺寸
   const zoneAt = startZoneTracking(environment, {
     layer: card.status,
     cards: environment.canvas.getState().cards.filter((each) => each.id !== card.id),
+    draggedSize: MIN_CARD_SIZE,
   });
   let pixels = origin;
+  let pointer = start;
   const dwell = new MergeDwell((mergeTarget) => drag.update({ mergeTarget }));
+  // 停在卡上 0.15 秒才开始合并计时，跟拖整张卡、拖页签一样
+  const follow = (): void => {
+    const zone = zoneSettle.offer(zoneAt(pointer.x, pointer.y));
+    dwell.track(zone?.kind === 'merge' ? zone.cardId : null);
+    drag.update({ mergePointer: zone?.kind === 'merge' ? pointer : null });
+  };
+  const zoneSettle = new ZoneSettle(undefined, follow);
   const settle = (): void => {
+    zoneSettle.stop();
     dwell.stop();
-    drag.update({ liftedCardId: null, isGridVisible: false, mergeTarget: null });
+    drag.update({
+      liftedCardId: null,
+      isGridVisible: false,
+      mergeTarget: null,
+      mergePointer: null,
+    });
   };
   const restore = (): void => {
     settle();
@@ -84,30 +119,17 @@ function startFloatMove(
       const delta = { x: moveEvent.clientX - start.x, y: moveEvent.clientY - start.y };
       pixels = movedPixels(origin, delta, environment.areaSize);
       placeCardElement(element, pixels);
-      const zone = zoneAt(moveEvent.clientX, moveEvent.clientY);
-      dwell.track(zone.kind === 'merge' ? zone.cardId : null);
+      pointer = { x: moveEvent.clientX, y: moveEvent.clientY };
+      follow();
     },
     drop: () => {
       const mergeTargetCardId = dwell.readyCardId;
       settle();
-      if (mergeTargetCardId !== null) {
-        mergeInto(card, mergeTargetCardId, run);
+      if (mergeTargetCardId === null) {
+        floatTo(card, pixels, run);
         return;
       }
-      if (isSamePixelRect(pixels, origin)) {
-        placeCardElement(element, origin);
-        return;
-      }
-      settleCardElement(element);
-      const box = boxOfPixels(pixels, environment.areaSize);
-      const moving = environment.canvas.dispatch('floatCard', { cardId: card.id, box });
-      // 命令被拒时 React 的位置没变、不会重画，要自己把 DOM 改回去
-      actions.run(
-        moving.catch((error: unknown) => {
-          placeCardElement(element, origin);
-          throw error;
-        }),
-      );
+      mergeInto(card, mergeTargetCardId, run);
     },
     cancel: restore,
   });

@@ -22,7 +22,6 @@ import {
   setCardStatus,
   TEST_GRID,
 } from '../testing.tsx';
-import { CARD_GAP } from '../canvas/grid-geometry.ts';
 import styles from './card.module.css';
 
 // 这两张卡宽得能把标题栏的按钮全摆出来；窄卡把按钮收进「⋯」另有一组用例
@@ -224,7 +223,7 @@ describe('关闭卡片', () => {
 });
 
 describe('放大', () => {
-  test('点放大按钮：卡临时铺满画布区，别的卡藏起来，不能拖也不能缩放；再点还原', async () => {
+  test('点放大按钮：卡临时铺满画布区、跟画布区并成一个框，别的卡藏起来，不能拖也不能缩放；再点还原', async () => {
     const { runtime, note, counter } = await renderTwoCards();
     await userEvent.click(cardLocator(note).getByRole('button', { name: '放大' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBe(note);
@@ -235,10 +234,14 @@ describe('放大', () => {
     expect(noteElement.getAttribute('data-movable')).toBe('false');
     await expect.element(cardLocator(note).getByText('临时放大 · Esc 还原')).toBeVisible();
     const areaBox = canvasViewport().getBoundingClientRect();
-    await expect
-      .poll(() => noteElement.getBoundingClientRect().width)
-      .toBe(areaBox.width - 2 * CARD_GAP);
-    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height - 2 * CARD_GAP);
+    await expect.poll(() => noteElement.getBoundingClientRect().width).toBe(areaBox.width);
+    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height);
+    expect(noteElement.getBoundingClientRect().left).toBe(areaBox.left);
+    // 圆角跟画布区一样，只剩一层框
+    const inner = noteElement.querySelector(`.${styles.inner}`);
+    const area = page.getByRole('region', { name: '画布' }).element();
+    const areaRadius = getComputedStyle(area).borderTopLeftRadius;
+    expect(inner === null ? '' : getComputedStyle(inner).borderTopLeftRadius).toBe(areaRadius);
     expect(cardStateOf(runtime, note)).toMatchObject({ status: 'normal', rect: LEFT_CARD });
     await userEvent.click(cardLocator(note).getByRole('button', { name: '还原' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();

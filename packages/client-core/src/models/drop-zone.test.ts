@@ -3,49 +3,66 @@ import { describe, expect, test } from 'vitest';
 import { cardIdSchema } from '../ids.ts';
 import type { GridRect } from '../layout/grid.ts';
 import type { CardStatus } from './canvas-state.ts';
-import { dropZoneAt, type DropZone, type ZoneSearch, type ZoneTarget } from './drop-zone.ts';
+import {
+  dropZoneAt,
+  seamLineOf,
+  type DropZone,
+  type SeamReach,
+  type ZoneSearch,
+  type ZoneTarget,
+} from './drop-zone.ts';
 
-// 一列 30 像素、一行 30 像素、标题栏 30 像素高，画布区 1440 × 480；合并区最宽 8 列
+// 一列 30 像素、一行 30 像素、标题栏 30 像素高，画布区 1440 × 480；缝的感应范围照界面（需求 0013）
 const COL = 30;
 const ROW = 30;
 const HEADER = 30;
 const AREA = { width: 1440, height: 480 };
-const MERGE_REACH = 8 * COL;
-const SPLIT_HYSTERESIS = 8;
-const EDGE_HYSTERESIS = 4;
+const REACH: SeamReach = {
+  sideRatio: 0.22,
+  sideMin: 24,
+  sideMax: 56,
+  lineDepth: 10,
+  outside: 16,
+  hysteresis: 4,
+};
 
 function cardId(name: string): CardId {
   return cardIdSchema.parse(`card_${name}`);
 }
 
-/** 一张占网格的卡：框就是它占的整格。 */
+function boxOf(rect: GridRect): { left: number; top: number; width: number; height: number } {
+  return { left: rect.col * COL, top: rect.row * ROW, width: rect.w * COL, height: rect.h * ROW };
+}
+
+/** 一张占网格的卡：框就是它占的整格；下边那道缝默认有。 */
 function gridTarget(name: string, layer: CardStatus, rect: GridRect): ZoneTarget {
-  return {
-    id: cardId(name),
-    layer,
-    box: { left: rect.col * COL, top: rect.row * ROW, width: rect.w * COL, height: rect.h * ROW },
-    headerHeight: HEADER,
-  };
+  return { id: cardId(name), layer, box: boxOf(rect), headerHeight: HEADER, hasBottomSeam: true };
+}
+
+interface SearchOptions {
+  readonly layer?: CardStatus;
+  readonly scrollLeft?: number;
+  readonly home?: GridRect;
 }
 
 function search(
   pointer: { x: number; y: number },
   targets: readonly ZoneTarget[],
-  options: { readonly layer?: CardStatus; readonly scrollLeft?: number } = {},
+  options: SearchOptions = {},
 ): ZoneSearch {
+  const layer = options.layer ?? 'normal';
   return {
     pointer,
     areaSize: AREA,
     scrollLeft: options.scrollLeft ?? 0,
-    layer: options.layer ?? 'normal',
+    layer,
     targets,
-    mergeReach: MERGE_REACH,
-    splitHysteresis: SPLIT_HYSTERESIS,
-    edgeHysteresis: EDGE_HYSTERESIS,
+    home: options.home === undefined ? undefined : { box: boxOf(options.home), layer },
+    reach: REACH,
   };
 }
 
-/** 区的简写：`merge:a`、`insert-before:a`、`empty`。 */
+/** 区的简写：`merge:a`、`insert-left:a`、`home`、`empty`。 */
 function kindOf(zone: DropZone): string {
   if (zone.kind === 'merge') {
     return `merge:${zone.cardId.replace('card_', '')}`;
@@ -60,7 +77,7 @@ function kindOf(zone: DropZone): string {
 function walk(
   points: readonly { x: number; y: number }[],
   targets: readonly ZoneTarget[],
-  options: { readonly layer?: CardStatus } = {},
+  options: SearchOptions = {},
 ): string[] {
   let previous: DropZone | undefined;
   return points.map((point) => {
@@ -69,230 +86,169 @@ function walk(
   });
 }
 
-// A 在 0～9 列，B 在 9～18 列，C 在 18～27 列；都占 0～8 行。一张卡 270 像素宽，2/3 是 180 像素
-const A = gridTarget('a', 'normal', { col: 0, row: 0, w: 9, h: 8 });
-const B = gridTarget('b', 'normal', { col: 9, row: 0, w: 9, h: 8 });
-const C = gridTarget('c', 'normal', { col: 18, row: 0, w: 9, h: 8 });
-// 拖的是 B：它不在目标里，它原来的地方是空白
-const ROW_OF_CARDS = [A, C];
-const MID_Y = 4 * ROW;
+function zoneAt(
+  point: { x: number; y: number },
+  targets: readonly ZoneTarget[],
+  options: SearchOptions = {},
+): string {
+  return kindOf(dropZoneAt(search(point, targets, options)));
+}
 
-describe('从左右进来：近端 2/3 合并，远端插进去', () => {
-  test('从右边进来（往左拖）：右 2/3 是合并区，左 1/3 插到它前面', () => {
-    const zones = walk(
-      [
-        { x: 280, y: MID_Y },
-        { x: 260, y: MID_Y },
-        { x: 100, y: MID_Y },
-        { x: 80, y: MID_Y },
-      ],
-      ROW_OF_CARDS,
-    );
-    expect(zones).toEqual(['empty', 'merge:a', 'merge:a', 'insert-before:a']);
+// 一张 8 列 × 8 行的卡：框 240 × 240，左右竖缝的感应带 240 × 22% = 52.8 像素
+const A = gridTarget('a', 'normal', { col: 10, row: 0, w: 8, h: 8 });
+const A_LEFT = 300;
+const A_TOP = 0;
+
+describe('左右两道竖缝', () => {
+  test('离左边、右边 22% 以内插到那一边，中间是合并', () => {
+    const y = A_TOP + 120;
+    expect(zoneAt({ x: A_LEFT + 50, y }, [A])).toBe('insert-left:a');
+    expect(zoneAt({ x: A_LEFT + 56, y }, [A])).toBe('merge:a');
+    expect(zoneAt({ x: A_LEFT + 240 - 50, y }, [A])).toBe('insert-right:a');
+    expect(zoneAt({ x: A_LEFT + 120, y }, [A])).toBe('merge:a');
   });
 
-  test('从左边进来（往右拖）：左 2/3 是合并区，右 1/3 插到它后面', () => {
-    // C 在 540～810
-    const zones = walk(
-      [
-        { x: 530, y: MID_Y },
-        { x: 550, y: MID_Y },
-        { x: 710, y: MID_Y },
-        { x: 730, y: MID_Y },
-      ],
-      ROW_OF_CARDS,
-    );
-    expect(zones).toEqual(['empty', 'merge:c', 'merge:c', 'insert-after:c']);
+  test('宽卡的感应带封顶 56 像素，窄卡最少 24 像素', () => {
+    const wide = gridTarget('w', 'normal', { col: 0, row: 0, w: 24, h: 8 });
+    expect(zoneAt({ x: 55, y: 120 }, [wide])).toBe('insert-left:w');
+    expect(zoneAt({ x: 60, y: 120 }, [wide])).toBe('merge:w');
+    const narrow = gridTarget('n', 'normal', { col: 0, row: 0, w: 3, h: 8 });
+    expect(zoneAt({ x: 23, y: 120 }, [narrow])).toBe('insert-left:n');
+    expect(zoneAt({ x: 45, y: 120 }, [narrow])).toBe('merge:n');
   });
 
-  test('标题栏和卡身一样分：标题栏上越过 2/3 也是插入', () => {
-    const zones = walk(
-      [
-        { x: 260, y: HEADER / 2 },
-        { x: 60, y: HEADER / 2 },
-      ],
-      ROW_OF_CARDS,
-    );
-    expect(zones).toEqual(['merge:a', 'insert-before:a']);
-  });
-
-  test('进来的方向一直沿用：从右边进来后在卡里往回走，还是右 2/3 合并', () => {
-    const zones = walk(
-      [
-        { x: 260, y: MID_Y },
-        { x: 40, y: MID_Y },
-        { x: 200, y: MID_Y },
-      ],
-      ROW_OF_CARDS,
-    );
-    expect(zones).toEqual(['merge:a', 'insert-before:a', 'merge:a']);
-  });
-
-  test('按跨过哪条边算，不按离哪条边近算：贴着上边横着拖进来也是从右边进来', () => {
-    // 指针走在标题栏高度上（离上边只有 15 像素，比离右边近），从 A 的右边横着进来
-    const zones = walk(
-      [
-        { x: 290, y: HEADER / 2 },
-        { x: 260, y: HEADER / 2 },
-        { x: 40, y: HEADER / 2 },
-      ],
-      ROW_OF_CARDS,
-    );
-    expect(zones).toEqual(['empty', 'merge:a', 'insert-before:a']);
-  });
-
-  test('出去再进来才重新定方向：绕到下面再从左边进来，左 2/3 变成合并区', () => {
-    const zones = walk(
-      [
-        { x: 260, y: MID_Y },
-        { x: 40, y: MID_Y },
-        { x: 40, y: 8 * ROW + 2 },
-        { x: 40, y: 9 * ROW },
-        { x: 10, y: MID_Y },
-      ],
-      ROW_OF_CARDS,
-    );
-    // 第 3 步还在 A 的框外扩 4 像素以内，第 4 步走到 A 下面才算离开
-    expect(zones).toEqual(['merge:a', 'insert-before:a', 'insert-before:a', 'empty', 'merge:a']);
-  });
-
-  test('宽卡的合并区封顶 8 列：24 列宽的卡从右边进来，右边 8 列合并，再往里都是插入', () => {
-    const wide = gridTarget('wide', 'normal', { col: 0, row: 0, w: 24, h: 8 });
-    const right = 24 * COL;
-    const zones = walk(
-      [
-        { x: right - 10, y: MID_Y },
-        { x: right - MERGE_REACH + 10, y: MID_Y },
-        { x: right - MERGE_REACH - 20, y: MID_Y },
-      ],
-      [wide],
-    );
-    expect(zones).toEqual(['merge:wide', 'merge:wide', 'insert-before:wide']);
-  });
-
-  test('窄卡照旧按 2/3：4 列宽（120 像素）的卡，离进来那边 80 像素以内合并', () => {
-    const narrow = gridTarget('narrow', 'normal', { col: 0, row: 0, w: 4, h: 8 });
-    expect(
-      walk(
-        [
-          { x: 110, y: MID_Y },
-          { x: 50, y: MID_Y },
-        ],
-        [narrow],
-      ),
-    ).toEqual(['merge:narrow', 'merge:narrow']);
-    expect(
-      walk(
-        [
-          { x: 110, y: MID_Y },
-          { x: 30, y: MID_Y },
-        ],
-        [narrow],
-      ),
-    ).toEqual(['merge:narrow', 'insert-before:narrow']);
+  test('框外 16 像素以内还算这张卡的缝：两张卡中间空着一格，靠近哪张算哪张', () => {
+    const b = gridTarget('b', 'normal', { col: 19, row: 0, w: 8, h: 8 });
+    expect(zoneAt({ x: A_LEFT + 240 + 10, y: 120 }, [A, b])).toBe('insert-right:a');
+    expect(zoneAt({ x: 19 * COL - 10, y: 120 }, [A, b])).toBe('insert-left:b');
+    expect(zoneAt({ x: A_LEFT - 20, y: 120 }, [A, b])).toBe('empty');
   });
 });
 
-describe('合并区带着指针在不在标题栏上', () => {
-  test('标题栏上是 true，卡身上是 false', () => {
-    const onHeader = dropZoneAt(search({ x: 260, y: HEADER / 2 }, ROW_OF_CARDS));
-    const onBody = dropZoneAt(search({ x: 260, y: MID_Y }, ROW_OF_CARDS));
-    expect(onHeader).toMatchObject({ kind: 'merge', isOnHeader: true });
-    expect(onBody).toMatchObject({ kind: 'merge', isOnHeader: false });
+describe('上下两道横缝只认缝本身', () => {
+  test('框的上边往里 10 像素以内插到上面，再往里（标题栏上）是合并', () => {
+    expect(zoneAt({ x: A_LEFT + 120, y: A_TOP + 8 }, [A])).toBe('insert-top:a');
+    expect(zoneAt({ x: A_LEFT + 120, y: A_TOP + 14 }, [A])).toBe('merge:a');
+    expect(zoneAt({ x: A_LEFT + 120, y: A_TOP + 240 - 8 }, [A])).toBe('insert-bottom:a');
+  });
+
+  test('按着标题栏横着拖过一张卡：左缝、合并、右缝，不会被当成插到上面', () => {
+    const y = A_TOP + 20;
+    const xs = [A_LEFT - 10, A_LEFT + 30, A_LEFT + 120, A_LEFT + 210, A_LEFT + 250];
+    expect(
+      walk(
+        xs.map((x) => ({ x, y })),
+        [A],
+      ),
+    ).toEqual(['insert-left:a', 'insert-left:a', 'merge:a', 'insert-right:a', 'insert-right:a']);
+  });
+
+  test('下面放不下被拖的东西时没有下边那道缝：底边附近是合并，框外是空白', () => {
+    const full = {
+      ...gridTarget('f', 'normal', { col: 0, row: 0, w: 8, h: 16 }),
+      hasBottomSeam: false,
+    };
+    expect(zoneAt({ x: 120, y: 480 - 6 }, [full])).toBe('merge:f');
+  });
+
+  test('四个角离哪条边近算哪条（按感应带的比例）', () => {
+    expect(zoneAt({ x: A_LEFT + 30, y: A_TOP + 2 }, [A])).toBe('insert-top:a');
+    expect(zoneAt({ x: A_LEFT + 4, y: A_TOP + 8 }, [A])).toBe('insert-left:a');
   });
 });
 
-describe('从上下进来：整张都是合并区', () => {
-  test('从上面进来，一直走到靠左的底边附近也是合并', () => {
-    const below = gridTarget('below', 'normal', { col: 0, row: 8, w: 9, h: 8 });
-    const zones = walk(
-      [
-        { x: 130, y: 8 * ROW + 2 },
-        { x: 130, y: 15 * ROW },
-        { x: 10, y: 15 * ROW },
-      ],
-      [below],
-    );
-    expect(zones).toEqual(['merge:below', 'merge:below', 'merge:below']);
+describe('原处', () => {
+  // 拿起 a 以后，它右边紧挨着的 b 补到了 a 原来的地方
+  const B_IN_HOME = gridTarget('b', 'normal', { col: 10, row: 0, w: 8, h: 8 });
+  const HOME = { col: 10, row: 0, w: 8, h: 8 };
+
+  test('指针在原来那块中间：回原处，不算并进补过来的卡', () => {
+    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [B_IN_HOME], { home: HOME })).toBe('home');
+  });
+
+  test('指针在原来那块、又在补过来的卡的缝上：插到那道缝（往右拖过一截就换位）', () => {
+    expect(zoneAt({ x: A_LEFT + 220, y: 120 }, [B_IN_HOME], { home: HOME })).toBe('insert-right:b');
+  });
+
+  test('原来那块没被补上：指针在里面照空白处算，卡能往旁边挪一两格', () => {
+    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [], { home: HOME })).toBe('empty');
+  });
+
+  test('拖页签没有原处：在补过来的卡里面就是合并', () => {
+    expect(zoneAt({ x: A_LEFT + 120, y: 120 }, [B_IN_HOME])).toBe('merge:b');
   });
 });
 
 describe('迟滞：停在分界上不来回跳', () => {
-  test('合并区和插入区的分界越过 8 像素才换，退回来也要越过 8 像素', () => {
-    // A 从右边进来，分界在离右边 180 像素处，也就是 x = 90
-    const zones = walk(
-      [
-        { x: 260, y: MID_Y },
-        { x: 88, y: MID_Y },
-        { x: 81, y: MID_Y },
-        { x: 92, y: MID_Y },
-        { x: 99, y: MID_Y },
-      ],
-      ROW_OF_CARDS,
-    );
-    expect(zones).toEqual(['merge:a', 'merge:a', 'insert-before:a', 'insert-before:a', 'merge:a']);
+  test('缝的感应带越过 4 像素才换：在缝里待过，往里多走 4 像素还是缝', () => {
+    const y = 120;
+    expect(
+      walk(
+        [
+          { x: A_LEFT + 40, y },
+          { x: A_LEFT + 55, y },
+        ],
+        [A],
+      ),
+    ).toEqual(['insert-left:a', 'insert-left:a']);
+    expect(
+      walk(
+        [
+          { x: A_LEFT + 120, y },
+          { x: A_LEFT + 50, y },
+        ],
+        [A],
+      ),
+    ).toEqual(['merge:a', 'merge:a']);
   });
 
-  test('两张挨着的卡：从 A 走到 B 要越过交界 4 像素才换到 B', () => {
-    const zones = walk(
-      [
-        { x: 260, y: MID_Y },
-        { x: 272, y: MID_Y },
-        { x: 275, y: MID_Y },
-      ],
-      [A, B],
-    );
-    expect(zones).toEqual(['merge:a', 'merge:a', 'merge:b']);
+  test('两张挨着的卡：在 A 的缝上，越过交界 4 像素才换到 B', () => {
+    const b = gridTarget('b', 'normal', { col: 18, row: 0, w: 8, h: 8 });
+    const edge = A_LEFT + 240;
+    expect(
+      walk(
+        [
+          { x: edge - 10, y: 120 },
+          { x: edge + 2, y: 120 },
+          { x: edge + 8, y: 120 },
+        ],
+        [A, b],
+      ),
+    ).toEqual(['insert-right:a', 'insert-right:a', 'insert-left:b']);
   });
 });
 
 describe('别的层的卡', () => {
-  const pinned = gridTarget('pinned', 'pinned', { col: 0, row: 0, w: 9, h: 8 });
-  const floating = gridTarget('floating', 'floating', { col: 0, row: 0, w: 9, h: 8 });
+  const pinned = gridTarget('p', 'pinned', { col: 0, row: 0, w: 8, h: 8 });
+  const floating = gridTarget('f', 'floating', { col: 4, row: 4, w: 8, h: 8 });
 
-  test('固定卡、悬浮卡当目标时整张都是合并区，从右边进来走到左边也不插入', () => {
-    const across = [
-      { x: 260, y: MID_Y },
-      { x: 10, y: MID_Y },
-    ];
-    expect(walk(across, [pinned])).toEqual(['merge:pinned', 'merge:pinned']);
-    expect(walk(across, [floating], { layer: 'pinned' })).toEqual([
-      'merge:floating',
-      'merge:floating',
-    ]);
+  test('固定卡、悬浮卡当目标时整张都是合并，靠边也不插', () => {
+    expect(zoneAt({ x: 4, y: 120 }, [pinned])).toBe('merge:p');
+    expect(zoneAt({ x: 200, y: 200 }, [pinned, floating])).toBe('merge:f');
   });
 
   test('拖固定卡、悬浮卡经过下层的普通卡：标题栏合并，卡身当空白', () => {
-    expect(walk([{ x: 100, y: HEADER / 2 }], [A], { layer: 'pinned' })).toEqual(['merge:a']);
-    expect(walk([{ x: 100, y: MID_Y }], [A], { layer: 'pinned' })).toEqual(['empty']);
-    expect(walk([{ x: 100, y: MID_Y }], [A], { layer: 'floating' })).toEqual(['empty']);
-  });
-
-  test('叠在一起时只认最上面那张：悬浮的盖住普通的', () => {
-    expect(walk([{ x: 100, y: MID_Y }], [A, floating])).toEqual(['merge:floating']);
-  });
-
-  test('悬浮卡互相叠着：后画的那张在上面', () => {
-    const lower = gridTarget('lower', 'floating', { col: 0, row: 0, w: 9, h: 8 });
-    const upper = gridTarget('upper', 'floating', { col: 3, row: 0, w: 9, h: 8 });
-    expect(walk([{ x: 150, y: MID_Y }], [lower, upper])).toEqual(['merge:upper']);
+    expect(zoneAt({ x: A_LEFT + 120, y: A_TOP + 20 }, [A], { layer: 'pinned' })).toBe('merge:a');
+    expect(zoneAt({ x: A_LEFT + 120, y: A_TOP + 120 }, [A], { layer: 'pinned' })).toBe('empty');
+    expect(zoneAt({ x: A_LEFT + 10, y: A_TOP + 120 }, [A], { layer: 'floating' })).toBe('empty');
   });
 });
 
 describe('画布外和滚动', () => {
   test('出了画布区就是画布外', () => {
-    expect(walk([{ x: -5, y: MID_Y }], ROW_OF_CARDS)).toEqual(['outside']);
-    expect(walk([{ x: 100, y: AREA.height + 1 }], ROW_OF_CARDS)).toEqual(['outside']);
+    expect(zoneAt({ x: -1, y: 10 }, [A])).toBe('outside');
+    expect(zoneAt({ x: 10, y: AREA.height }, [A])).toBe('outside');
   });
 
-  test('普通卡跟着滚动：画布滚了 270 像素，A 已经滚出去了，B 在画布区最左边', () => {
-    const zone = dropZoneAt(search({ x: 10, y: MID_Y }, [A, B], { scrollLeft: 270 }));
-    expect(kindOf(zone)).toBe('merge:b');
+  test('普通卡跟着滚动：画布滚了 270 像素，A 的左缝在画布区 30 像素那里', () => {
+    expect(zoneAt({ x: 40, y: 120 }, [A], { scrollLeft: 270 })).toBe('insert-left:a');
   });
+});
 
-  test('固定卡、悬浮卡不跟着滚动', () => {
-    const pinned = gridTarget('pinned', 'pinned', { col: 0, row: 0, w: 9, h: 8 });
-    const zone = dropZoneAt(search({ x: 10, y: MID_Y }, [pinned], { scrollLeft: 270 }));
-    expect(kindOf(zone)).toBe('merge:pinned');
+describe('缝在框上的位置', () => {
+  test('竖缝在框的左右边、竖直居中，横缝在框的上下边、水平居中', () => {
+    const box = { left: 300, top: 0, width: 240, height: 240 };
+    expect(seamLineOf(box, 'left')).toEqual({ x: 300, y: 120, length: 240, isVertical: true });
+    expect(seamLineOf(box, 'bottom')).toEqual({ x: 420, y: 240, length: 240, isVertical: false });
   });
 });

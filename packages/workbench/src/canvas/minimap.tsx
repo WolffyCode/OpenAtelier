@@ -47,8 +47,8 @@ function scrollToPointer(viewport: HTMLElement | null, track: HTMLElement, clien
 }
 
 /**
- * 状态栏里的缩略滚动条：画着各张普通卡的位置（选中的那张是亮的）和这一屏的范围，点、拖都能滚动（需求 0012）。
- * `contentWidth` 是整张滚动画布的宽，`viewWidth` 是画布区看得见的宽，都是像素。
+ * 状态栏里的缩略滚动条：各张普通卡按它的颜色画（选中的那张不透明、带白边），这一屏的范围是一块亮的玻璃框，
+ * 点、拖都能滚动（需求 0012、0013）。`contentWidth` 是整张滚动画布的宽，`viewWidth` 是画布区看得见的宽，都是像素。
  */
 export function Minimap(props: {
   readonly cards: readonly GridCard[];
@@ -56,6 +56,8 @@ export function Minimap(props: {
   readonly contentWidth: number;
   readonly viewWidth: number;
   readonly focusedCardId: CardId | null;
+  /** 一张卡在缩略图里画什么颜色（CSS 值）。 */
+  readonly colorOf: (card: GridCard) => string;
   readonly viewportRef: RefObject<HTMLDivElement | null>;
 }): ReactNode {
   const { cards, columns, contentWidth, viewportRef } = props;
@@ -87,6 +89,7 @@ export function Minimap(props: {
           className={styles.minimapBlock}
           data-focused={card.id === props.focusedCardId}
           style={{
+            backgroundColor: props.colorOf(card),
             left: percent(card.rect.col, columns),
             width: percent(card.rect.w, columns),
             top: percent(card.rect.row, GRID_ROWS),

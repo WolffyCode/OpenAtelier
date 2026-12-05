@@ -154,9 +154,8 @@ function ResizeHandles(props: {
 const MERGE_PENDING = 'pending';
 const MERGE_READY = 'ready';
 
-/** 指针在这张卡的合并区里时盖住整张卡的提示：慢慢亮满，停够了才显示「松手并成页签」。 */
+/** 指针在这张卡的合并区里时整张卡染绿，慢慢亮满；「松手并成页签」跟着指针走（drop-preview.tsx 的 MergeBadge）。 */
 function MergeOverlay(props: { readonly cardId: CardId }): ReactNode {
-  const text = useText(messages);
   const mergeState = useDrag((state) => {
     if (state.mergeTarget?.cardId !== props.cardId) {
       return null;
@@ -166,13 +165,7 @@ function MergeOverlay(props: { readonly cardId: CardId }): ReactNode {
   if (mergeState === null) {
     return null;
   }
-  return (
-    <div className={styles.mergeOverlay} data-merge-target={mergeState}>
-      {mergeState === MERGE_READY ? (
-        <span className={styles.mergeHint}>{text.mergeHint}</span>
-      ) : null}
-    </div>
-  );
+  return <div className={styles.mergeOverlay} data-merge-target={mergeState} />;
 }
 
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
