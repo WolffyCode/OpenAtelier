@@ -163,7 +163,7 @@ ctx.remote.provide(agentsContract, {
   kind: ChatItemKind;  // 下表
   provider: string;    // 这一条出自哪个提供方
   turnId: string | null;
-  at: string;          // 首次出现的时间
+  at: string;          // 最后一次更新的时间（照引擎，合并时取后来那段的）
   position: { epoch: string; seqStart: number; seqEnd: number };
   data: …;             // 按 kind
 }
