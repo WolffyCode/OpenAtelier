@@ -29,20 +29,20 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 ## 跑法
 
-| 命令                          | 用在                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- |
-| `pnpm test`                   | 默认的无头模式，门禁里也这样跑                                                                    |
-| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目                                                   |
-| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁                                                      |
-| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程                                                      |
-| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                                                              |
-| `pnpm test:e2e`               | 端到端测试，无头模式                                                                              |
-| `pnpm test:perf`              | 量帧率：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑                                          |
-| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                                                                 |
-| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM                                           |
-| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面                                             |
-| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                              |
-| `pnpm check:engine`           | 引擎契约测试和主链路验收；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，仓库里的文件不变 |
+| 命令                          | 用在                                                                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm test`                   | 默认的无头模式，门禁里也这样跑                                                                                                                                               |
+| `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目                                                                                                                              |
+| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁                                                                                                                                 |
+| `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程                                                                                                                                 |
+| `pnpm test:coverage`          | 带覆盖率，门槛见下文                                                                                                                                                         |
+| `pnpm test:e2e`               | 端到端测试，无头模式                                                                                                                                                         |
+| `pnpm test:perf`              | 量帧率：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑                                                                                                                     |
+| `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                                                                                                                                            |
+| `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM                                                                                                                      |
+| `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面                                                                                                                        |
+| `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                                                                                                         |
+| `pnpm check:engine`           | 引擎契约测试和主链路验收；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，`--engine-tarballs <目录>` 对着本地打好的引擎包跑（上游还没发版时预演），仓库里的文件都不变 |
 
 哪些进合并门槛：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 

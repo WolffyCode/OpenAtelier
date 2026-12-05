@@ -84,6 +84,21 @@ plugins/engine/
 
 密码哈希用服务端包的子路径 `@getpaseo/server/auth` 的 `hashDaemonPassword`（引擎自己的命令行 `daemon set-password` 也是这样做的）；属于「客户端接口」一组。
 
+## 升级
+
+版本只写在本目录的 `package.json`。升级前先在不改仓库的情况下看新版本会坏在哪：
+
+1. `pnpm check:engine --engine-version <新版本或 latest>`：在临时 worktree 里换上 npm 上的那个版本，先做类型检查（客户端的方法、参数、回执变了在这一步报，报错都在 `src/host/client/` 和契约测试里），再跑引擎契约测试和对话主链路验收（`tests/chain/`）。
+2. 哪一组挂了，按下面「关注清单」看那一组的上游文件改了什么，改本目录里对应的那一块。
+3. 改 `package.json` 里的版本，`pnpm install`，跑 `pnpm check:merge`，按需求合并。
+
+上游还没发版时，可以先对着它的 `main` 预演：
+
+1. 把上游仓库复制到临时目录（研究用的那份不动），检出要试的提交。
+2. 只装、只构建引擎插件用到的几个包：`npm ci -w @getpaseo/protocol -w @getpaseo/relay -w @getpaseo/highlight -w @getpaseo/plugin -w @getpaseo/client -w @getpaseo/server --include-workspace-root --ignore-scripts`，然后 `npm run build:server-deps && npm run build --workspace=@getpaseo/server`。
+3. 这几个包的版本改成一个不会跟 npm 撞的预发布号（比如 `0.19.2-main.<提交号>`），互相依赖的也改成它；`npm pack --ignore-scripts --pack-destination <目录> -w …` 打包。服务端包的 `prepack` 会构建网页界面，我们关着网页界面，所以跳过。
+4. `pnpm check:engine --engine-tarballs <目录>`：引擎插件依赖的包换成这些本地包，所有引擎包（包括间接依赖的）经 pnpm 的 `overrides` 钉到它们上。
+
 ## 关注清单
 
 每组对应契约测试里同名的 `describe`。哪一组挂了，就看那一组的上游文件：

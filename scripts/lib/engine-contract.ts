@@ -52,21 +52,92 @@ export function touchesEngineSuite(changes: BranchChanges, packageScope: string)
     .some((line) => isDiffBodyLine(line) && line.includes(packageScope));
 }
 
-/** 把引擎插件 package.json 里引擎的几个包都换成同一个精确版本；有哪个包不在依赖里就抛错。 */
-export function pinEngineVersion(
-  manifestText: string,
+/**
+ * 换引擎时引擎包的写法：引擎插件直接依赖的那几个包写成什么，以及要不要用 pnpm 的 `overrides` 把所有引擎包
+ * （包括间接依赖的）都钉到同一份上。
+ */
+export interface EngineTarget {
+  /** 引擎的版本，写进步骤名。 */
+  readonly version: string;
+  /** 引擎插件直接依赖的引擎包 → 写法（精确版本，或者 `file:` 本地包）。 */
+  readonly dependencies: Readonly<Record<string, string>>;
+  /** 所有引擎包 → 写法；按 npm 上的版本跑时为空，间接依赖照引擎包自己声明的版本装。 */
+  readonly overrides: Readonly<Record<string, string>>;
+}
+
+/** 一个打好的引擎包：包名、版本、文件的绝对路径。 */
+export interface EngineTarball {
+  readonly name: string;
+  readonly version: string;
+  readonly path: string;
+}
+
+/** 按 npm 上的一个精确版本跑：引擎插件依赖的几个包都换成这个版本。 */
+export function engineTargetForVersion(
   enginePackages: readonly string[],
   version: string,
+): EngineTarget {
+  const dependencies = Object.fromEntries(enginePackages.map((name) => [name, version]));
+  return { version, dependencies, overrides: {} };
+}
+
+/**
+ * 按本地打好的包跑（比如从上游还没发版的代码打出来的）：每个包都得在引擎的 scope 里、版本一致，引擎插件依赖的
+ * 每个包都得有；所有包经 `overrides` 钉住，间接依赖也用本地这份。
+ */
+export function engineTargetForTarballs(
+  tarballs: readonly EngineTarball[],
+  engine: { readonly packageScope: string; readonly pluginDependencies: readonly string[] },
+): EngineTarget {
+  const outsideScope = tarballs.filter((tarball) => !tarball.name.startsWith(engine.packageScope));
+  if (tarballs.length === 0 || outsideScope.length > 0) {
+    const names = outsideScope.map((tarball) => tarball.name).join('、');
+    throw new Error(
+      `要一组 ${engine.packageScope} 下的包${names === '' ? '' : `，这几个不是：${names}`}`,
+    );
+  }
+  const versions = [...new Set(tarballs.map((tarball) => tarball.version))];
+  const [version] = versions;
+  if (version === undefined || versions.length > 1) {
+    throw new Error(`包的版本不一致：${versions.join('、')}`);
+  }
+  const specs = new Map(tarballs.map((tarball) => [tarball.name, `file:${tarball.path}`]));
+  const missing = engine.pluginDependencies.filter((name) => !specs.has(name));
+  if (missing.length > 0) {
+    throw new Error(`缺引擎插件依赖的包：${missing.join('、')}`);
+  }
+  const dependencies = Object.fromEntries(
+    engine.pluginDependencies.map((name) => [name, specs.get(name) ?? '']),
+  );
+  return { version, dependencies, overrides: Object.fromEntries(specs) };
+}
+
+/** 把引擎插件 package.json 里引擎的几个包换成给定的写法；有哪个包不在依赖里就抛错。 */
+export function pinEngineDependencies(
+  manifestText: string,
+  specs: Readonly<Record<string, string>>,
 ): string {
   const manifest: { dependencies?: Record<string, string> } = JSON.parse(manifestText);
   const dependencies = manifest.dependencies ?? {};
-  for (const name of enginePackages) {
+  for (const [name, spec] of Object.entries(specs)) {
     if (dependencies[name] === undefined) {
       throw new Error(`引擎插件没有依赖 ${name}`);
     }
-    dependencies[name] = version;
+    dependencies[name] = spec;
   }
   return `${JSON.stringify({ ...manifest, dependencies }, null, JSON_INDENT)}\n`;
+}
+
+/** 在 pnpm-workspace.yaml 末尾加上 `overrides`；本来就有 `overrides` 时抛错，免得悄悄盖掉。 */
+export function withEngineOverrides(
+  workspaceYaml: string,
+  overrides: Readonly<Record<string, string>>,
+): string {
+  if (/^overrides:/m.test(workspaceYaml)) {
+    throw new Error('pnpm-workspace.yaml 已经有 overrides，换引擎时要先合进去');
+  }
+  const lines = Object.entries(overrides).map(([name, spec]) => `  '${name}': '${spec}'`);
+  return `${workspaceYaml.trimEnd()}\noverrides:\n${lines.join('\n')}\n`;
 }
 
 /**

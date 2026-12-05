@@ -41,7 +41,7 @@ pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium �
 pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：WebKit 端到端、Mac 客户端
 pnpm check:last       # 看最近一次合并后检查的结果
 pnpm check:all        # 全部：合并门槛 + 引擎契约测试和主链路验收 + WebKit 端到端 + Mac 客户端；合到 beta 前跑
-pnpm check:engine     # 引擎契约测试和主链路验收；--engine-version <版本> 对着 npm 上那个引擎版本跑
+pnpm check:engine     # 引擎契约测试和主链路验收；--engine-version <版本> 对着 npm 上那个引擎版本跑，--engine-tarballs <目录> 对着本地打好的引擎包跑
 pnpm test             # 单测：浏览器项目 + Node 项目
 pnpm test:e2e         # 浏览器端到端测试（Chromium、WebKit）
 pnpm test:perf        # 画布帧率；不在上面任何一条里，合到 beta 前在机器空闲时跑

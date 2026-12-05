@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { allowedBuildPackages, pinEngineVersion, touchesEngineSuite } from './engine-contract.ts';
+import {
+  allowedBuildPackages,
+  engineTargetForTarballs,
+  engineTargetForVersion,
+  pinEngineDependencies,
+  touchesEngineSuite,
+  withEngineOverrides,
+} from './engine-contract.ts';
 
 // 编出来的引擎 scope，免得本文件自己被引擎名门禁拦下
 const SCOPE = '@getzorbo/';
@@ -49,7 +56,7 @@ describe('改动碰没碰到引擎这一套测试要测的东西', () => {
   });
 });
 
-describe('换引擎版本', () => {
+describe('换引擎', () => {
   const manifest = JSON.stringify({
     name: '@openatelier/plugin-engine',
     dependencies: {
@@ -58,23 +65,68 @@ describe('换引擎版本', () => {
       '@openatelier/sdk': 'workspace:*',
     },
   });
+  const engine = {
+    packageScope: SCOPE,
+    pluginDependencies: ['@getzorbo/client', '@getzorbo/server'],
+  };
+  const tarball = (name: string, version = '0.20.0-next.1') => ({
+    name: `${SCOPE}${name}`,
+    version,
+    path: `/tmp/next/${name}.tgz`,
+  });
 
-  test('引擎的几个包都换成同一个版本，别的依赖不动', () => {
-    const pinned = JSON.parse(
-      pinEngineVersion(manifest, ['@getzorbo/client', '@getzorbo/server'], '0.20.0'),
-    );
+  test('按 npm 上的版本：引擎的几个包都换成同一个版本，别的依赖不动，不加 overrides', () => {
+    const target = engineTargetForVersion(engine.pluginDependencies, '0.20.0');
+    const pinned = JSON.parse(pinEngineDependencies(manifest, target.dependencies));
 
     expect(pinned.dependencies).toEqual({
       '@getzorbo/client': '0.20.0',
       '@getzorbo/server': '0.20.0',
       '@openatelier/sdk': 'workspace:*',
     });
+    expect(target.overrides).toEqual({});
+  });
+
+  test('按本地打好的包：插件依赖的换成 file:，所有引擎包（含间接依赖的）都进 overrides', () => {
+    const target = engineTargetForTarballs(
+      [tarball('client'), tarball('server'), tarball('protocol')],
+      engine,
+    );
+
+    expect(target.version).toBe('0.20.0-next.1');
+    expect(target.dependencies).toEqual({
+      '@getzorbo/client': 'file:/tmp/next/client.tgz',
+      '@getzorbo/server': 'file:/tmp/next/server.tgz',
+    });
+    expect(target.overrides).toEqual({
+      '@getzorbo/client': 'file:/tmp/next/client.tgz',
+      '@getzorbo/server': 'file:/tmp/next/server.tgz',
+      '@getzorbo/protocol': 'file:/tmp/next/protocol.tgz',
+    });
+  });
+
+  test('本地的包不全、版本不一致、不在引擎的 scope 里、一个都没有：抛错写明哪儿不对', () => {
+    expect(() => engineTargetForTarballs([tarball('server')], engine)).toThrow('@getzorbo/client');
+    expect(() =>
+      engineTargetForTarballs([tarball('client'), tarball('server', '0.20.1')], engine),
+    ).toThrow('0.20.1');
+    const outsider = { name: '@other/server', version: '1.0.0', path: '/tmp/x.tgz' };
+    expect(() => engineTargetForTarballs([outsider], engine)).toThrow('@other/server');
+    expect(() => engineTargetForTarballs([], engine)).toThrow(SCOPE);
   });
 
   test('声明里的包不在依赖里就抛错，不悄悄跳过', () => {
-    expect(() => pinEngineVersion(manifest, ['@getzorbo/relay'], '0.20.0')).toThrow(
+    expect(() => pinEngineDependencies(manifest, { '@getzorbo/relay': '0.20.0' })).toThrow(
       '@getzorbo/relay',
     );
+  });
+
+  test('overrides 加在 pnpm-workspace.yaml 末尾；本来就有 overrides 时抛错', () => {
+    const yaml = 'packages:\n  - apps/*\n';
+    expect(withEngineOverrides(yaml, { '@getzorbo/server': 'file:/tmp/next/server.tgz' })).toBe(
+      "packages:\n  - apps/*\noverrides:\n  '@getzorbo/server': 'file:/tmp/next/server.tgz'\n",
+    );
+    expect(() => withEngineOverrides(`${yaml}overrides:\n  a: '1'\n`, {})).toThrow('overrides');
   });
 });
 
