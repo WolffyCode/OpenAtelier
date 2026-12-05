@@ -199,7 +199,7 @@ describe('条目窗口', () => {
     setup.peer.socket().push({
       t: 'sub.reset',
       id: setup.peer.subscriptions('agents.timeline')[0]?.id ?? '',
-      reason: 'overflow',
+      reason: 'epoch-changed',
     });
     setup.peer.open('agents.timeline', {
       data: pageOf([assistantItem(20, '最后一页')]),

@@ -125,7 +125,7 @@ const subEventFrameSchema = z.object({
 const subResetFrameSchema = z.object({
   t: z.literal('sub.reset'),
   id: requestIdSchema,
-  reason: z.enum(['overflow', 'epoch-changed']),
+  reason: z.literal('epoch-changed'),
 });
 
 const subClosedFrameSchema = z.object({

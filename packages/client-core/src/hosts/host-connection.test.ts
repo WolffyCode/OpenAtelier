@@ -376,7 +376,7 @@ describe('持久订阅', () => {
     const { seen } = watchTimeline(hosts);
     peer.accept();
     const first = peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 4 });
-    peer.socket().push({ t: 'sub.reset', id: first.id, reason: 'overflow' });
+    peer.socket().push({ t: 'sub.reset', id: first.id, reason: 'epoch-changed' });
     expect(peer.socket().received).toContainEqual({ t: 'unsub', id: first.id });
     const second = peer.subscriptions('agents.timeline');
     expect(second).toHaveLength(1);
