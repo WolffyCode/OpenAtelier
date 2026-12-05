@@ -12,7 +12,7 @@ import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
 import { rankRenderers } from './chat-renderer-ranking.ts';
 
-/** 同一个渲染器在一张卡里出错几次就停用（需求 0026）。 */
+/** 同一个渲染器在一张卡里出错几次就停用（需求 0029）。 */
 export const FAILURES_BEFORE_DISABLED = 3;
 
 /**
@@ -193,7 +193,7 @@ class RenderScope implements ChatRenderScope {
     try {
       return control.when(session);
     } catch (error) {
-      // 控件出错只隐藏它自己（需求 0026），记一笔就够了
+      // 控件出错只隐藏它自己（需求 0029），记一笔就够了
       this.registry.logFailure(`输入区控件 ${control.id} 的 when 出错了，先不显示它`, error);
       return false;
     }

@@ -1,6 +1,6 @@
 import type { ChatRendererDefinition, ChatRenderSubject } from '@openatelier/sdk';
 
-/** 本仓库自带插件的 id 前缀：同样具体时，第三方插件的渲染器排在它们前面（需求 0026）。 */
+/** 本仓库自带插件的 id 前缀：同样具体时，第三方插件的渲染器排在它们前面（需求 0029）。 */
 const BUILTIN_PLUGIN_PREFIX = 'openatelier.';
 const WILDCARD = '*';
 // 具体程度先比写了几个限定（toolName、cli），再比 kind 是不是完整的：一个限定要压过 kind 写完整
@@ -54,7 +54,7 @@ function isBuiltin(renderer: ChatRendererDefinition): boolean {
 }
 
 /**
- * 把认这一条的渲染器按优先级排好（需求 0026）：主人指定的 → 更具体的 → 第三方先于自带 →
+ * 把认这一条的渲染器按优先级排好（需求 0029）：主人指定的 → 更具体的 → 第三方先于自带 →
  * `priority` 大的 → id。结果对同样的输入总是一样。只排序，不看数据版本和 `schema`。
  */
 export function rankRenderers(
