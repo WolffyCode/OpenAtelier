@@ -37,10 +37,11 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 ```sh
 pnpm install          # 装依赖，同时装好 Git 钩子、编译 vendor/cordis
 pnpm check            # 格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定
-pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端
+pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端；改动碰到引擎时加上引擎契约测试
 pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：WebKit 端到端、Mac 客户端
 pnpm check:last       # 看最近一次合并后检查的结果
-pnpm check:all        # 全部：合并门槛 + WebKit 端到端 + Mac 客户端；合到 beta 前跑
+pnpm check:all        # 全部：合并门槛 + 引擎契约测试 + WebKit 端到端 + Mac 客户端；合到 beta 前跑
+pnpm check:engine     # 引擎契约测试；--engine-version <版本> 对着 npm 上那个引擎版本跑
 pnpm test             # 单测：浏览器项目 + Node 项目
 pnpm test:e2e         # 浏览器端到端测试（Chromium、WebKit）
 pnpm test:perf        # 画布帧率；不在上面任何一条里，合到 beta 前在机器空闲时跑
