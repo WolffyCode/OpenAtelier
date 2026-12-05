@@ -2,9 +2,9 @@
  * 公开仓库卫生：不提交本机绝对路径。密钥由 CI 里的 gitleaks 扫；公司内部信息写不成规则
  * （名单放进公开仓库本身就是泄露），靠 PR 自查清单。
  */
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
-import { extname } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { listRepositoryFiles } from './lib/git.ts';
+import { isReadableTextFile } from './lib/text-files.ts';
 
 const LOCAL_PATH_PATTERNS: readonly RegExp[] = [
   /\/Users\/[^/\s'"`]+/,
@@ -12,18 +12,6 @@ const LOCAL_PATH_PATTERNS: readonly RegExp[] = [
   /\/Volumes\/[^/\s'"`]+/,
   /\b[A-Za-z]:\\Users\\/,
 ];
-const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
-  '.png',
-  '.jpg',
-  '.jpeg',
-  '.gif',
-  '.ico',
-  '.icns',
-  '.webp',
-  '.woff',
-  '.woff2',
-  '.zip',
-]);
 
 /** 找出一段文本里像本机绝对路径的位置，返回 `行号：内容`。 */
 export function findLocalPaths(content: string): string[] {
@@ -38,13 +26,7 @@ export function findLocalPaths(content: string): string[] {
 }
 
 if (import.meta.main) {
-  const textFiles = listRepositoryFiles().filter(
-    // 软链接不读：它指向的文件本身也在列表里，指向目录的读不了
-    (path) =>
-      existsSync(path) &&
-      lstatSync(path).isFile() &&
-      !BINARY_EXTENSIONS.has(extname(path).toLowerCase()),
-  );
+  const textFiles = listRepositoryFiles().filter(isReadableTextFile);
   const violations = textFiles.flatMap((path) =>
     findLocalPaths(readFileSync(path, 'utf8')).map((finding) => `${path}:${finding}`),
   );

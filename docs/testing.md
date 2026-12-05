@@ -39,7 +39,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面    |
 | `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                     |
 
-哪些进合并门槛：9 项静态检查、单测和覆盖率、**Chromium** 端到端。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
+哪些进合并门槛：10 项静态检查、单测和覆盖率、**Chromium** 端到端。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 
@@ -52,7 +52,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **能用真实实现就不用 mock。** 只 mock 外部的、结果不确定的边界，比如 agent 背后的模型（用引擎的 mock provider）。
 - **断言核对真实结果。** 重新读一遍文件、重新查一遍状态，不信被测对象自己的汇报。
 - **测真实的入口。** 用户能看到的行为，最后都要有一条经过真实页面或真实应用的测试。
-- **不碰真实的用户数据。** host 的数据目录一律用临时的 `OPENATELIER_HOME`，测试结束时删掉；`~/.openatelier` 和用户自己的 Paseo 数据都不能碰。
+- **不碰真实的用户数据。** host 的数据目录一律用临时的 `OPENATELIER_HOME`，测试结束时删掉；`~/.openatelier` 和用户自己装的引擎的数据都不能碰。
 - **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：直接运行 host 进程的入口 `apps/host`，不经命令行；端口、socket 都可配置，测试之间不共享状态。
 - **配对凭据。** 浏览器页面要配对才能连 host。测试用的凭据签发入口放在 `@openatelier/testkit` 里，只在开发和测试构建里存在，正式包里不能有，也不放进命令行。
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。

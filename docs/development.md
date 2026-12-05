@@ -148,7 +148,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 | 合进长期分支前 | 在合并结果上跑 `pnpm check:merge`（代码跟分支上查过的一样就沿用那次结果）；检查合进来的分支：分支名、每个提交的信息、vendor 修改记录、改动范围 |
 | 推送前         | 类型检查                                                                                                                                       |
 
-`pnpm check` 跑的静态检查：格式、lint、类型、依赖边界、没人用的代码和依赖、重复代码、本机路径、密钥、分支约定。
+`pnpm check` 跑的静态检查：格式、lint、类型、依赖边界、没人用的代码和依赖、重复代码、本机路径、引擎名、密钥、分支约定。
 
 ### 合并门槛和合并后检查
 
@@ -156,7 +156,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 | 什么时候                               | 命令                                 | 跑什么                                                   |
 | -------------------------------------- | ------------------------------------ | -------------------------------------------------------- |
-| 合并前（分支上）、合并时（钩子）       | `pnpm check:merge`                   | 9 项静态检查 + 单测和覆盖率 + Chromium 端到端            |
+| 合并前（分支上）、合并时（钩子）       | `pnpm check:merge`                   | 10 项静态检查 + 单测和覆盖率 + Chromium 端到端           |
 | 合并推送之后（`alpha` 上，可以放后台） | `pnpm check:after-merge`             | WebKit 端到端 + Mac 客户端                               |
 | 随时                                   | `pnpm check:last`                    | 最近一次合并后检查的结果：哪个提交、哪一项挂了、挂的输出 |
 | 合到 `beta` 之前                       | `pnpm check:all` 和 `pnpm test:perf` | 全部，一项都不能少                                       |
@@ -168,7 +168,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 ## 依赖
 
 - 第三方依赖在搭骨架时按预计用途一次装好，锁文件一次生成。还没用上的依赖记在 `knip.jsonc` 的 `ignoreDependencies` 里；用上之后 `pnpm check` 会要求把它从那里删掉。
-- Paseo（`@getpaseo/*`）和 Electron 的版本写死，升级要单独写需求，并跑完对应的测试。其他依赖用 `^` 锁主版本，具体版本由锁文件固定。
+- 内部引擎的包和 Electron 的版本写死，升级要单独写需求，并跑完对应的测试。其他依赖用 `^` 锁主版本，具体版本由锁文件固定。
 - 需要运行安装脚本的依赖，要在 `pnpm-workspace.yaml` 的 `allowBuilds` 里明确放行；新出现的会让安装失败，审过再放行。
 - 内部包之间的依赖写 `workspace:*`，方向见 [architecture.md](architecture.md#依赖方向)。
 

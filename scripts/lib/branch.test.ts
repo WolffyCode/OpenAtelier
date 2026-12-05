@@ -6,7 +6,7 @@ describe('分支命名', () => {
     'feat/canvas-scroll',
     'fix/chat-tree-search',
     'chore/dev-workflow',
-    'spike/hosted-paseo',
+    'spike/hosted-engine',
   ])('合规：%s', (branch) => {
     expect(parseWorkBranch(branch)).toBeDefined();
   });
