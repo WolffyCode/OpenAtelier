@@ -32,8 +32,8 @@ const TOOL_KINDS = {
 
 const UNKNOWN_DETAIL: ToolDetail = { type: 'unknown', input: null, output: null };
 
-/** 条目的 id：照协议，`seq:<seqStart>`。 */
-export function chatItemId(seqStart: number): string {
+// 条目的 id 照协议是 `seq:<seqStart>`
+function chatItemId(seqStart: number): string {
   return `seq:${seqStart}`;
 }
 

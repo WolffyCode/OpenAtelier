@@ -331,11 +331,11 @@ describe('服务的实现', () => {
     const args = workspacesContract.topics.list.args.parse({ ids: [opened.id] });
     const subscription = await workspaces.topics.list(
       args,
-      { cursor: { epoch: 'e', seq: 1 } },
+      { cursor: undefined },
       sinkRecorder().sink,
     );
     expect(subscription.opening).toMatchObject({
-      reason: 'cursor-expired',
+      mode: 'snapshot',
       data: { items: [{ path: '/tmp/other' }] },
     });
   });

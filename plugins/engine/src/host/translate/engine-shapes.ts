@@ -2,11 +2,12 @@ import { jsonValueSchema, z } from '@openatelier/sdk';
 
 // 引擎回复里我们读的那部分字段（白名单）。按它们解析，多出来的字段丢掉；引擎改了这些字段，解析报错会写明是哪一个。
 // 每个形状都对照 0.19.1 的 packages/protocol/src/messages.ts、agent-types.ts。
+// 原样往外送的结构（工具细节、待办的每一项、请求自带的按钮）这里写 unknown：形状只在协议里定义一次，翻的时候按协议的 schema 校验
 
 const toolCallStatusSchema = z.enum(['running', 'completed', 'failed', 'canceled']);
 
-/** 引擎的工具调用条目；`detail` 另外按我们的细节 schema 解析，认不出的落到 unknown。 */
-export const engineToolCallSchema = z.object({
+// `detail` 另外按我们的细节 schema 解析，认不出的落到 unknown
+const engineToolCallSchema = z.object({
   type: z.literal('tool_call'),
   callId: z.string(),
   name: z.string(),
@@ -30,18 +31,7 @@ export const engineItemSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('reasoning'), text: z.string() }),
   engineToolCallSchema,
-  z.object({
-    type: z.literal('todo'),
-    items: z.array(
-      z.object({
-        text: z.string(),
-        completed: z.boolean(),
-        id: z.string().optional(),
-        status: z.enum(['pending', 'in_progress', 'completed']).optional(),
-        activeForm: z.string().optional(),
-      }),
-    ),
-  }),
+  z.object({ type: z.literal('todo'), items: z.array(z.unknown()) }),
   z.object({ type: z.literal('error'), message: z.string() }),
   z.object({
     type: z.literal('notification'),
@@ -73,8 +63,8 @@ export const engineItemSchema = z.discriminatedUnion('type', [
 /** 引擎时间线里的一条，见 {@link engineItemSchema}。 */
 export type EngineItem = z.output<typeof engineItemSchema>;
 
-/** 拉回来的历史里的一条（AgentTimelineEntryPayload）：已经按引擎的规则合好，带 seq 区间。 */
-export const engineEntrySchema = z.object({
+// 拉回来的历史里的一条（AgentTimelineEntryPayload）：已经按引擎的规则合好，带 seq 区间
+const engineEntrySchema = z.object({
   provider: z.string(),
   item: z.unknown(),
   turnId: z.string().optional(),
@@ -131,17 +121,7 @@ const enginePermissionSchema = z.object({
   description: z.string().optional(),
   input: z.record(z.string(), jsonValueSchema).optional(),
   detail: z.unknown().optional(),
-  actions: z
-    .array(
-      z.object({
-        id: z.string(),
-        label: z.string(),
-        behavior: z.enum(['allow', 'deny']),
-        variant: z.enum(['primary', 'secondary', 'danger']).optional(),
-        intent: z.enum(['implement', 'implement_resume', 'dismiss']).optional(),
-      }),
-    )
-    .optional(),
+  actions: z.array(z.unknown()).optional(),
 });
 
 /** 引擎的待处理请求（AgentPermissionRequest）。 */
