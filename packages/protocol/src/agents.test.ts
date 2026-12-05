@@ -1,0 +1,445 @@
+import { describe, expect, test } from 'vitest';
+import type { z } from 'zod';
+import { agentsContract } from './agents.ts';
+import { chatItemSchema } from './agents/chat-item.ts';
+import { hostContract } from './host.ts';
+import { workspacesContract } from './workspaces.ts';
+
+const AGENT_ID = '0b9f3a52-6c1e-4f43-9d0a-3f6c2a1b7e90';
+const OTHER_AGENT_ID = '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50';
+const message = { messageId: 'm-1', text: '你好' };
+const position = { epoch: 'ep', seqStart: 3, seqEnd: 5 };
+const itemBase = { provider: 'claude', turnId: 't1', at: '2026-12-04T10:00:00.000Z', position };
+
+const permission = {
+  id: 'perm-1',
+  provider: 'claude',
+  name: 'Bash',
+  kind: 'tool',
+  input: { command: 'ls' },
+  detail: { type: 'shell', command: 'ls' },
+  actions: [{ id: 'allow', label: '允许', behavior: 'allow', variant: 'primary' }],
+};
+
+const agent = {
+  id: AGENT_ID,
+  workspaceId: 'wks_1',
+  cwd: '/tmp/project',
+  provider: 'claude',
+  model: null,
+  thinkingOptionId: null,
+  currentModeId: 'default',
+  availableModes: [{ id: 'default', label: 'Always Ask' }],
+  status: 'running',
+  title: null,
+  createdAt: '2026-12-04T10:00:00.000Z',
+  updatedAt: '2026-12-04T10:00:01.000Z',
+  lastUserMessageAt: '2026-12-04T10:00:00.000Z',
+  archivedAt: null,
+  requiresAttention: false,
+  attentionReason: null,
+  attentionTimestamp: null,
+  pendingPermissions: [permission],
+  lastError: null,
+};
+
+const page = {
+  epoch: 'ep',
+  items: [{ ...itemBase, id: 'seq:3', kind: 'message.assistant', data: { text: '好的' } }],
+  start: { epoch: 'ep', seq: 3 },
+  end: { epoch: 'ep', seq: 5 },
+  hasOlder: false,
+  hasNewer: false,
+  reset: false,
+};
+
+const queue = {
+  held: true,
+  items: [
+    {
+      id: 'q1',
+      enqueuedAt: '2026-12-04T10:00:00.000Z',
+      text: '接着来',
+      held: true,
+      state: 'queued',
+      providerSwitch: { provider: 'codex', model: null },
+    },
+  ],
+};
+
+interface Sample {
+  readonly schema: z.ZodType;
+  readonly valid: readonly unknown[];
+  readonly invalid: readonly unknown[];
+}
+
+const { methods, topics } = agentsContract;
+
+// 每个方法的入参、出参，每个话题的参数、开场、增量：至少一个合法、一个不合法
+const samples: Record<string, Sample> = {
+  'get 的入参': {
+    schema: methods.get.input,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{ agentId: 'not-a-uuid' }],
+  },
+  'get 的出参': {
+    schema: methods.get.output,
+    valid: [agent],
+    invalid: [{ ...agent, status: 'paused' }],
+  },
+  'create 的入参': {
+    schema: methods.create.input,
+    valid: [
+      { agentId: AGENT_ID, workspaceId: 'wks_1', provider: 'claude', message },
+      {
+        agentId: AGENT_ID,
+        workspaceId: 'wks_1',
+        provider: 'codex',
+        model: 'gpt',
+        modeId: null,
+        message,
+      },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, workspaceId: 'wks_1', message },
+      { agentId: AGENT_ID, workspaceId: 'wks_1', provider: 'claude', message: { text: '没有 id' } },
+    ],
+  },
+  'send 的入参': {
+    schema: methods.send.input,
+    valid: [{ agentId: AGENT_ID, message, activeTurnBehavior: 'steer' }],
+    invalid: [
+      { agentId: AGENT_ID, message },
+      { agentId: AGENT_ID, message, activeTurnBehavior: 'later' },
+    ],
+  },
+  'send 的出参': {
+    schema: methods.send.output,
+    valid: [{ deliveryStatus: 'sent' }, { deliveryStatus: 'queued', queuedMessageId: 'q1' }],
+    invalid: [{ deliveryStatus: 'queued' }, { deliveryStatus: 'steered' }],
+  },
+  'switchProvider 的入参': {
+    schema: methods.switchProvider.input,
+    valid: [
+      { agentId: AGENT_ID, provider: 'codex', message },
+      { agentId: AGENT_ID, provider: 'codex', message, activeTurnBehavior: 'queue' },
+    ],
+    invalid: [{ agentId: AGENT_ID, provider: 'codex', message, activeTurnBehavior: 'steer' }],
+  },
+  'switchProvider 的出参': {
+    schema: methods.switchProvider.output,
+    valid: [
+      { deliveryStatus: 'switched', agent },
+      { deliveryStatus: 'queued', queuedMessageId: 'q1' },
+    ],
+    invalid: [{ deliveryStatus: 'switched' }],
+  },
+  'cancel 的入参': { schema: methods.cancel.input, valid: [{ agentId: AGENT_ID }], invalid: [{}] },
+  'respond 的入参': {
+    schema: methods.respond.input,
+    valid: [
+      {
+        agentId: AGENT_ID,
+        requestId: 'perm-1',
+        response: { behavior: 'allow', selectedActionId: 'allow' },
+      },
+      {
+        agentId: AGENT_ID,
+        requestId: 'perm-1',
+        response: { behavior: 'deny', message: '不行', interrupt: true },
+      },
+    ],
+    invalid: [{ agentId: AGENT_ID, requestId: 'perm-1', response: { behavior: 'maybe' } }],
+  },
+  'archive 的出参': {
+    schema: methods.archive.output,
+    valid: [{ archivedAt: 'now' }],
+    invalid: [{}],
+  },
+  'fetchTimeline 的入参': {
+    schema: methods.fetchTimeline.input,
+    valid: [
+      { agentId: AGENT_ID, direction: 'tail' },
+      { agentId: AGENT_ID, direction: 'before', cursor: { epoch: 'ep', seq: 3 }, limit: 40 },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, direction: 'before' },
+      { agentId: AGENT_ID, direction: 'tail', limit: 0 },
+      { agentId: AGENT_ID, direction: 'tail', limit: 201 },
+    ],
+  },
+  'fetchTimeline 的出参': {
+    schema: methods.fetchTimeline.output,
+    valid: [page],
+    invalid: [{ ...page, epoch: '' }],
+  },
+  'listProviders 的出参': {
+    schema: methods.listProviders.output,
+    valid: [
+      {
+        providers: [
+          {
+            id: 'claude',
+            label: 'Claude',
+            status: 'ready',
+            error: null,
+            defaultModeId: 'default',
+            modes: [{ id: 'default', label: 'Always Ask', description: '每次都问' }],
+            models: [
+              {
+                id: 'sonnet',
+                label: 'Sonnet',
+                isDefault: true,
+                thinkingOptions: [{ id: 'high', label: 'High' }],
+                defaultThinkingOptionId: 'high',
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    invalid: [{ providers: [{ id: 'claude', label: 'Claude', status: 'broken' }] }],
+  },
+  'list 的参数': {
+    schema: topics.list.args,
+    valid: [
+      {},
+      { filter: { workspaceIds: ['wks_1'], agentIds: [AGENT_ID], includeArchived: true } },
+    ],
+    invalid: [{ filter: { agentIds: ['x'] } }],
+  },
+  'list 的增量': {
+    schema: topics.list.event,
+    valid: [
+      { kind: 'upsert', agent },
+      { kind: 'remove', agentId: OTHER_AGENT_ID },
+    ],
+    invalid: [{ kind: 'upsert' }, { kind: 'delete', agentId: OTHER_AGENT_ID }],
+  },
+  'timeline 的增量': {
+    schema: topics.timeline.event,
+    valid: [{ kind: 'item', item: page.items[0] }],
+    invalid: [{ kind: 'retire', fromSeq: 1, toSeq: 2 }],
+  },
+  'queue 的开场': {
+    schema: topics.queue.snapshot,
+    valid: [queue, { held: false, items: [] }],
+    invalid: [{ items: [] }],
+  },
+  'workspaces.open 的入参': {
+    schema: workspacesContract.methods.open.input,
+    valid: [{ path: '/tmp/a' }],
+    invalid: [{ path: '' }],
+  },
+  'workspaces.list 的增量': {
+    schema: workspacesContract.topics.list.event,
+    valid: [
+      { kind: 'upsert', workspace: { id: 'wks_1', path: '/tmp/a', name: 'a' } },
+      { kind: 'remove', workspaceId: 'wks_1' },
+    ],
+    invalid: [{ kind: 'upsert', workspace: { id: 'wks_1', path: '', name: 'a' } }],
+  },
+  'host.status 的开场': {
+    schema: hostContract.topics.status.snapshot,
+    valid: [{ services: { agents: { available: false, reason: 'starting' } } }],
+    invalid: [{ services: { agents: { available: 'no' } } }],
+  },
+};
+
+describe.each(Object.entries(samples))('%s', (_name, sample) => {
+  test.each(sample.valid.map((value) => [value]))('合法：%j', (value) => {
+    expect(sample.schema.safeParse(value).success).toBe(true);
+  });
+  test.each(sample.invalid.map((value) => [value]))('不合法：%j', (value) => {
+    expect(sample.schema.safeParse(value).success).toBe(false);
+  });
+});
+
+// 每一类条目的 data 一个合法样例
+const itemSamples: readonly { readonly kind: string; readonly data: unknown }[] = [
+  { kind: 'message.user', data: { text: '你好', messageId: 'm-1' } },
+  { kind: 'message.assistant', data: { text: '好的' } },
+  { kind: 'reasoning', data: { text: '想一想' } },
+  {
+    kind: 'tool.shell',
+    data: {
+      callId: 'c1',
+      name: 'Bash',
+      status: 'running',
+      error: null,
+      detail: { type: 'shell', command: 'ls', exitCode: null },
+    },
+  },
+  {
+    kind: 'tool.read',
+    data: {
+      callId: 'c1',
+      name: 'Read',
+      status: 'completed',
+      error: null,
+      detail: { type: 'read', filePath: '/a', offset: 1 },
+    },
+  },
+  {
+    kind: 'tool.edit',
+    data: {
+      callId: 'c1',
+      name: 'Edit',
+      status: 'completed',
+      error: null,
+      detail: { type: 'edit', filePath: '/a', unifiedDiff: '@@' },
+    },
+  },
+  {
+    kind: 'tool.write',
+    data: {
+      callId: 'c1',
+      name: 'Write',
+      status: 'failed',
+      error: { reason: '没权限' },
+      detail: { type: 'write', filePath: '/a' },
+    },
+  },
+  {
+    kind: 'tool.search',
+    data: {
+      callId: 'c1',
+      name: 'Grep',
+      status: 'completed',
+      error: null,
+      detail: {
+        type: 'search',
+        query: 'x',
+        toolName: 'grep',
+        webResults: [{ title: 't', url: 'u' }],
+      },
+    },
+  },
+  {
+    kind: 'tool.fetch',
+    data: {
+      callId: 'c1',
+      name: 'WebFetch',
+      status: 'completed',
+      error: null,
+      detail: { type: 'fetch', url: 'https://example.com', code: 200 },
+    },
+  },
+  {
+    kind: 'tool.worktreeSetup',
+    data: {
+      callId: 'c1',
+      name: 'setup',
+      status: 'running',
+      error: null,
+      detail: {
+        type: 'worktree_setup',
+        worktreePath: '/w',
+        branchName: 'b',
+        log: '',
+        commands: [
+          { index: 0, command: 'pnpm i', cwd: '/w', log: '', status: 'running', exitCode: null },
+        ],
+      },
+    },
+  },
+  {
+    kind: 'tool.subAgent',
+    data: {
+      callId: 'c1',
+      name: 'Task',
+      status: 'completed',
+      error: null,
+      detail: { type: 'sub_agent', actions: [{ index: 0, toolName: 'Read' }] },
+    },
+  },
+  {
+    kind: 'tool.text',
+    data: {
+      callId: 'c1',
+      name: 'note',
+      status: 'completed',
+      error: null,
+      detail: { type: 'plain_text', text: 'hi' },
+    },
+  },
+  {
+    kind: 'tool.plan',
+    data: {
+      callId: 'c1',
+      name: 'ExitPlanMode',
+      status: 'completed',
+      error: null,
+      detail: { type: 'plan', text: '1. 先做' },
+    },
+  },
+  {
+    kind: 'tool.unknown',
+    data: {
+      callId: 'c1',
+      name: 'Mystery',
+      status: 'canceled',
+      error: null,
+      detail: { type: 'unknown', input: { a: 1 }, output: null },
+    },
+  },
+  { kind: 'todo', data: { items: [{ text: '写测试', completed: false, status: 'in_progress' }] } },
+  { kind: 'error', data: { message: '出错了' } },
+  { kind: 'notification', data: { level: 'warning', message: '注意' } },
+  { kind: 'compaction', data: { status: 'completed', trigger: 'auto', preTokens: 1000 } },
+  {
+    kind: 'providerSwitch',
+    data: {
+      fromProvider: 'claude',
+      toProvider: 'codex',
+      fromModel: null,
+      toModel: 'gpt',
+      context: { includedItems: 4, truncated: false, charCount: 120, budgetChars: 100000 },
+    },
+  },
+];
+
+describe('条目', () => {
+  test.each(itemSamples.map((sample) => [sample.kind, sample.data]))(
+    '%s 的样例合法',
+    (kind, data) => {
+      expect(chatItemSchema.safeParse({ ...itemBase, id: 'x', kind, data }).success).toBe(true);
+    },
+  );
+
+  test('不认识的条目类型校验失败', () => {
+    expect(
+      chatItemSchema.safeParse({ ...itemBase, id: 'x', kind: 'tool.teleport', data: {} }).success,
+    ).toBe(false);
+  });
+
+  test('工具调用的细节跟条目类型对不上时校验失败', () => {
+    const data = {
+      callId: 'c1',
+      name: 'Bash',
+      status: 'running',
+      error: null,
+      detail: { type: 'read', filePath: '/a' },
+    };
+    expect(
+      chatItemSchema.safeParse({ ...itemBase, id: 'x', kind: 'tool.shell', data }).success,
+    ).toBe(false);
+  });
+});
+
+test('三个服务的方法和话题都在', () => {
+  expect(Object.keys(agentsContract.methods).toSorted()).toEqual([
+    'archive',
+    'cancel',
+    'create',
+    'fetchTimeline',
+    'get',
+    'listProviders',
+    'respond',
+    'send',
+    'switchProvider',
+  ]);
+  expect(Object.keys(agentsContract.topics).toSorted()).toEqual(['list', 'queue', 'timeline']);
+  expect(agentsContract.topics.timeline.sequence).toBe('source');
+  expect(agentsContract.methods.respond.risk).toBe('privileged');
+});

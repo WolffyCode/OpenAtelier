@@ -1,5 +1,5 @@
 import type { CardId, TabId } from './ids.ts';
-import type { JsonValue } from './json.ts';
+import type { JsonValue } from '@openatelier/protocol';
 import { assertTypeId } from './type-id.ts';
 
 /**

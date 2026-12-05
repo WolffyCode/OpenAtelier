@@ -39,11 +39,8 @@
         "zod",
       ],
     },
-    "packages/protocol": {
-      "ignoreDependencies": ["zod"],
-    },
     "packages/sdk": {
-      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
+      "ignoreDependencies": ["@openatelier/config"],
     },
     "packages/testkit": {
       "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],

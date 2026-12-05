@@ -1,0 +1,154 @@
+import { z } from 'zod';
+import { agentIdSchema, workspaceIdSchema } from '../ids.ts';
+import { jsonValueSchema } from '../json.ts';
+import { toolDetailSchema } from './tool-detail.ts';
+
+/** 对话的状态，照内部引擎的五档。归档是另外的 `archivedAt`，不是状态。 */
+export const agentStatusSchema = z.enum(['initializing', 'idle', 'running', 'error', 'closed']);
+
+/** 对话的状态，见 {@link agentStatusSchema}。 */
+export type AgentStatus = z.output<typeof agentStatusSchema>;
+
+/** 提供方的一个模式（比如「每次都问」「自动批准编辑」）。照内部引擎，去掉图标和颜色档。 */
+export const agentModeSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  description: z.string().optional(),
+});
+
+/** 提供方的一个模式，见 {@link agentModeSchema}。 */
+export type AgentMode = z.output<typeof agentModeSchema>;
+
+/** 待处理请求的种类：工具权限、计划、提问、切模式、其他。它们走同一个通道。 */
+export const permissionKindSchema = z.enum(['tool', 'plan', 'question', 'mode', 'other']);
+
+/**
+ * agent 等你回答的请求（权限、计划、提问、切模式）。它不是条目：处理掉就没了，历史里留下的是那次工具调用本身。
+ * 照内部引擎的 AgentPermissionRequest，去掉 `suggestions`、`metadata`。
+ */
+export const permissionRequestSchema = z.object({
+  id: z.string().min(1),
+  provider: z.string().min(1),
+  /** 要用的工具名。 */
+  name: z.string(),
+  kind: permissionKindSchema,
+  title: z.string().optional(),
+  description: z.string().optional(),
+  input: z.record(z.string(), jsonValueSchema).optional(),
+  detail: toolDetailSchema.optional(),
+  /** 请求自带的按钮；没有时界面给默认的允许、拒绝。 */
+  actions: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        label: z.string(),
+        behavior: z.enum(['allow', 'deny']),
+        variant: z.enum(['primary', 'secondary', 'danger']).optional(),
+        intent: z.enum(['implement', 'implement_resume', 'dismiss']).optional(),
+      }),
+    )
+    .optional(),
+});
+
+/** 待处理请求，见 {@link permissionRequestSchema}。 */
+export type PermissionRequest = z.output<typeof permissionRequestSchema>;
+
+/**
+ * 对待处理请求的回答：允许（可带选中的按钮、改过的参数），或拒绝（可带理由、可同时停掉这一回合）。
+ * 照内部引擎的 AgentPermissionResponse，去掉 `updatedPermissions`。
+ */
+export const permissionResponseSchema = z.discriminatedUnion('behavior', [
+  z.object({
+    behavior: z.literal('allow'),
+    selectedActionId: z.string().optional(),
+    updatedInput: z.record(z.string(), jsonValueSchema).optional(),
+  }),
+  z.object({
+    behavior: z.literal('deny'),
+    selectedActionId: z.string().optional(),
+    message: z.string().optional(),
+    interrupt: z.boolean().optional(),
+  }),
+]);
+
+/** 对待处理请求的回答，见 {@link permissionResponseSchema}。 */
+export type PermissionResponse = z.output<typeof permissionResponseSchema>;
+
+/**
+ * 一个对话。照内部引擎的 AgentSnapshotPayload：留下主链路要的字段，可选的一律给出（没有就是 `null` 或空数组），
+ * 内部标签、元数据、用量、控件、能力这些不往外露。
+ */
+export const agentSchema = z.object({
+  id: agentIdSchema,
+  workspaceId: workspaceIdSchema,
+  /** 对话跑在哪个目录里，就是它所属目录的路径。 */
+  cwd: z.string(),
+  provider: z.string().min(1),
+  model: z.string().nullable(),
+  thinkingOptionId: z.string().nullable(),
+  currentModeId: z.string().nullable(),
+  availableModes: z.array(agentModeSchema),
+  status: agentStatusSchema,
+  /** 没起名时由内部引擎自动生成，生成之前为 `null`。 */
+  title: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  lastUserMessageAt: z.string().nullable(),
+  archivedAt: z.string().nullable(),
+  /** 照内部引擎：回合完成、出错时标上，不管有没有人在看。 */
+  requiresAttention: z.boolean(),
+  attentionReason: z.enum(['finished', 'error', 'permission']).nullable(),
+  attentionTimestamp: z.string().nullable(),
+  /** 待处理请求的全量：重连后不用重放就知道。 */
+  pendingPermissions: z.array(permissionRequestSchema),
+  lastError: z.string().nullable(),
+});
+
+/** 一个对话，见 {@link agentSchema}。 */
+export type Agent = z.output<typeof agentSchema>;
+
+/** 附带的一张图片：base64 和类型。 */
+export const imageInputSchema = z.object({ data: z.string().min(1), mimeType: z.string().min(1) });
+
+/**
+ * 要发给 agent 的一条消息。`messageId` 由客户端生成：网络重试用同一个，内部引擎按它去重，
+ * 回声的 `message.user` 条目上带着它。
+ */
+export const userMessageInputSchema = z.object({
+  messageId: z.string().min(1),
+  text: z.string(),
+  images: z.array(imageInputSchema).optional(),
+});
+
+/** 要发给 agent 的一条消息，见 {@link userMessageInputSchema}。 */
+export type UserMessageInput = z.input<typeof userMessageInputSchema>;
+
+/** 运行中再发消息时怎么办：打断这一轮再发、插进这一轮、排到这一轮之后。照内部引擎。 */
+export const activeTurnBehaviorSchema = z.enum(['interrupt', 'steer', 'queue']);
+
+/** 运行中再发消息时怎么办，见 {@link activeTurnBehaviorSchema}。 */
+export type ActiveTurnBehavior = z.output<typeof activeTurnBehaviorSchema>;
+
+/** 一个模型：名字、是不是默认、有哪些思考强度。照内部引擎的 AgentModelDefinition。 */
+export const providerModelSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  isDefault: z.boolean(),
+  thinkingOptions: z.array(z.object({ id: z.string().min(1), label: z.string() })),
+  defaultThinkingOptionId: z.string().nullable(),
+});
+
+/** 一个提供方（claude、codex……）现在的情况：能不能用、有哪些模式和模型。照内部引擎的 ProviderSnapshotEntry。 */
+export const providerInfoSchema = z.object({
+  id: z.string().min(1),
+  label: z.string(),
+  status: z.enum(['ready', 'loading', 'error', 'unavailable']),
+  /** 不能用时给人看的原因（没装、没登录），原样。 */
+  error: z.string().nullable(),
+  defaultModeId: z.string().nullable(),
+  modes: z.array(agentModeSchema),
+  models: z.array(providerModelSchema),
+});
+
+/** 一个提供方，见 {@link providerInfoSchema}。 */
+export type ProviderInfo = z.output<typeof providerInfoSchema>;
