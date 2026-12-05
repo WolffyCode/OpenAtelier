@@ -36,6 +36,7 @@ const STATIC_GATES: readonly Gate[] = [
   { name: '没人用的代码和依赖', script: 'check:unused' },
   { name: '重复代码', script: 'check:duplication' },
   { name: '本机路径', script: 'check:hygiene' },
+  { name: '引擎名', script: 'check:engine-name' },
   { name: '密钥', script: 'check:secrets' },
   { name: '分支约定', script: 'check:branch' },
 ];
