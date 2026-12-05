@@ -1,6 +1,6 @@
 # 0016 协议骨架和对话契约
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/contract-core`
 
 ## 背景
@@ -22,16 +22,16 @@ OpenAtelier 的客户端（Mac 窗口、浏览器页面、以后的手机）都�
 
 ## 验收标准
 
-- [ ] `@openatelier/protocol` 导出协议帧的 schema：客户端发的 `hello`、`req`、`sub`、`unsub`、`ping`，host 发的 `welcome`、`hello.rejected`、`res`、`sub.open`、`sub.event`、`sub.reset`、`sub.closed`、`pong`；每种帧都有合法和非法的样例测试。
-- [ ] 错误码 `NOT_FOUND`、`CONFLICT`、`UNAVAILABLE`、`INVALID_INPUT`、`PERMISSION_DENIED`、`UNKNOWN_OUTCOME`、`TIMEOUT`、`INTERNAL` 和带错误码的异常 `RemoteError`：两端都能把它跟帧里的错误互相转换。
-- [ ] `defineService`、`defineRpc`、`defineTopic`：声明出来的方法带入参、出参、风险等级和说明，话题带参数、开场数据、增量和序号来源；方法和话题在线上的名字是 `<服务名>.<名字>`；名字不合规则时声明就报错。
-- [ ] `host` 服务：`status` 话题给出各服务可不可用。
-- [ ] `workspaces` 服务：`open` 按路径打开目录，`list` 话题按 id 列目录并推增量。
-- [ ] `agents` 服务：`get`、`create`、`send`、`switchProvider`、`cancel`、`respond`、`archive`、`fetchTimeline`、`listProviders` 九个方法，`list`、`timeline`、`queue` 三个话题；每个入参、出参、事件都有合法和非法样例。
-- [ ] 条目类型：消息、思考、各类工具调用、待办、错误、通知、压缩、换提供方，每一类的 `data` 都有样例测试；不认识的条目类型校验失败。
-- [ ] 每个对外的类型都在设计一节写明对照的引擎定义（文件和行号）以及删了、改了什么。
-- [ ] `@openatelier/sdk` 给插件后台半用的写法：`ctx.remote.provide(契约, 实现)` 的类型，方法实现和话题实现的签名；插件只依赖 `sdk` 就能拿到全部契约。一个示例的服务实现能通过类型检查，并在测试里经一个最简的 `remote` 跑通一次调用和一次订阅。
-- [ ] `protocol`、`sdk` 的行覆盖率不低于 90%；`pnpm check:merge` 通过。
+- [x] `@openatelier/protocol` 导出协议帧的 schema：客户端发的 `hello`、`req`、`sub`、`unsub`、`ping`，host 发的 `welcome`、`hello.rejected`、`res`、`sub.open`、`sub.event`、`sub.reset`、`sub.closed`、`pong`；每种帧都有合法和非法的样例测试。
+- [x] 错误码 `NOT_FOUND`、`CONFLICT`、`UNAVAILABLE`、`INVALID_INPUT`、`PERMISSION_DENIED`、`UNKNOWN_OUTCOME`、`TIMEOUT`、`INTERNAL` 和带错误码的异常 `RemoteError`：两端都能把它跟帧里的错误互相转换。
+- [x] `defineService`、`defineRpc`、`defineTopic`：声明出来的方法带入参、出参、风险等级和说明，话题带参数、开场数据、增量和序号来源；方法和话题在线上的名字是 `<服务名>.<名字>`；名字不合规则时声明就报错。
+- [x] `host` 服务：`status` 话题给出各服务可不可用。
+- [x] `workspaces` 服务：`open` 按路径打开目录，`list` 话题按 id 列目录并推增量。
+- [x] `agents` 服务：`get`、`create`、`send`、`switchProvider`、`cancel`、`respond`、`archive`、`fetchTimeline`、`listProviders` 九个方法，`list`、`timeline`、`queue` 三个话题；每个入参、出参、事件都有合法和非法样例。
+- [x] 条目类型：消息、思考、各类工具调用、待办、错误、通知、压缩、换提供方，每一类的 `data` 都有样例测试；不认识的条目类型校验失败。
+- [x] 每个对外的类型都在设计一节写明对照的引擎定义（文件和行号）以及删了、改了什么。
+- [x] `@openatelier/sdk` 给插件后台半用的写法：`ctx.remote.provide(契约, 实现)` 的类型，方法实现和话题实现的签名；插件只依赖 `sdk` 就能拿到全部契约。一个示例的服务实现能通过类型检查，并在测试里经一个最简的 `remote` 跑通一次调用和一次订阅。
+- [x] `protocol`、`sdk` 的行覆盖率不低于 90%；`pnpm check:merge` 通过。
 
 ## 设计
 
@@ -207,5 +207,15 @@ ctx.remote.provide(agentsContract, {
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                                                             | 怎么验的                                                                                                                                                              |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 协议帧的 schema，每种帧合法和非法样例                                | `packages/protocol/src/frames.test.ts`：「客户端发的帧」「host 发的帧」两组，每种帧至少一个合法、一个不合法                                                           |
+| 错误码和 `RemoteError` 来回转换                                      | `packages/protocol/src/errors.test.ts`                                                                                                                                |
+| `defineService` 等：带风险、说明、序号来源，线上名，名字不合规则报错 | `packages/protocol/src/contract.test.ts`                                                                                                                              |
+| `host.status`                                                        | `packages/protocol/src/agents.test.ts`「host.status 的开场」                                                                                                          |
+| `workspaces` 的 `open` 和 `list`                                     | `packages/protocol/src/agents.test.ts`「workspaces.open 的入参」「workspaces.list 的增量」                                                                            |
+| `agents` 九个方法三个话题，入参出参事件的样例                        | `packages/protocol/src/agents.test.ts`：按方法、话题分组的合法和不合法样例；「三个服务的方法和话题都在」核对名单                                                      |
+| 每一类条目的 `data` 样例，不认识的类型失败                           | `packages/protocol/src/agents.test.ts`「条目」一组：19 类各一个样例，加不认识的类型、细节跟类型对不上两条                                                             |
+| 每个类型写明对照的引擎定义和删改                                     | 本文「设计」一节：`Agent`、`PermissionRequest`、`PermissionResponse`、`UserMessageInput`、`QueueState`、`ProviderInfo`、`ChatItem`、`TimelinePage` 逐个写了出处和删改 |
+| `sdk` 的后台半写法：类型、示例实现、一次调用一次订阅                 | `packages/sdk/src/remote.test.ts`：示例服务经最简 `remote` 调方法、开订阅；写错出参、增量、漏了方法时 `@ts-expect-error` 守住类型检查                                 |
+| 覆盖率和 `pnpm check:merge`                                          | `pnpm check:merge` 在分支上通过（含 `protocol`、`sdk` 的 90% 行覆盖率门槛）                                                                                           |
