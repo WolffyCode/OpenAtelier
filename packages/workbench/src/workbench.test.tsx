@@ -29,7 +29,7 @@ const RAIL_BUTTON_PX = 36;
 const RAIL_ICON_PX = 20;
 const IDLE_CANVAS_ICON_RGB = 'rgb(180, 184, 192)';
 const ACTIVE_CANVAS_ICON_RGB = 'rgb(250, 250, 250)';
-// 红灯、窄条图标、状态栏图标、顶栏小方块的圆心都在这条竖线上
+// 红灯、窄条图标、顶栏小方块的圆心都在这条竖线上
 const ICON_AXIS_X = 24;
 // 图标画在 24 的画布上，线宽按屏幕像素算：20 像素及以上 1.5，其余 1.25
 const ICON_VIEWBOX = 24;
@@ -175,22 +175,16 @@ describe('整个工作台', () => {
     await expect.element(activeCanvas).toHaveStyle({ color: ACTIVE_CANVAS_ICON_RGB });
   });
 
-  test('图标的线宽按屏幕像素算：窄条的 20 像素图标 1.5，卡片和状态栏的小图标 1.25', async () => {
+  test('图标的线宽按屏幕像素算：窄条的 20 像素图标 1.5，卡片标题栏的小图标 1.25', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
-    await userEvent.click(page.getByRole('group', { name: '这张卡' }).getByRole('textbox'));
     const railIcon = page.getByRole('button', { name: '画布 1' }).element().querySelector('svg');
     const cardIcon = cardElement(cardId).querySelector('[data-card-header] svg');
-    await expect
-      .poll(() => page.getByRole('contentinfo').element().querySelector('svg'))
-      .not.toBeNull();
-    const statusIcon = page.getByRole('contentinfo').element().querySelector('svg');
-    if (railIcon === null || cardIcon === null || statusIcon === null) {
+    if (railIcon === null || cardIcon === null) {
       throw new Error('有个地方没画图标');
     }
     expect(renderedStrokeOf(railIcon)).toBeCloseTo(LARGE_STROKE_PX);
     expect(renderedStrokeOf(cardIcon)).toBeCloseTo(STROKE_PX);
-    expect(renderedStrokeOf(statusIcon)).toBeCloseTo(STROKE_PX);
   });
 
   test('画布多到窄条放不下时只有画布列表滚动，新建画布和设置一直在；还有挡住的画布的那一头渐隐', async () => {
@@ -262,19 +256,12 @@ describe('整个工作台', () => {
     await expect.element(titlebar).toMatchTextContent(/^第二张$/);
   });
 
-  test('浏览器页面里没有红绿灯：顶栏小方块的圆心在 x=24，跟窄条图标、状态栏图标一条竖线', async () => {
-    const { runtime } = await renderWorkbench();
-    await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
-    await userEvent.click(page.getByRole('group', { name: '这张卡' }).getByRole('textbox'));
+  test('浏览器页面里没有红绿灯：顶栏小方块的圆心在 x=24，跟窄条图标一条竖线', async () => {
+    await renderWorkbench();
     const tile = page.getByRole('banner').element().querySelector('[data-canvas-title] > span');
     const railIcon = page.getByRole('button', { name: '画布 1' }).element().querySelector('svg');
-    await expect
-      .poll(() => page.getByRole('contentinfo').element().querySelector('svg'))
-      .not.toBeNull();
-    const statusIcon = page.getByRole('contentinfo').element().querySelector('svg');
     expect(centerX(tile)).toBe(ICON_AXIS_X);
     expect(centerX(railIcon)).toBe(ICON_AXIS_X);
-    expect(centerX(statusIcon)).toBe(ICON_AXIS_X);
   });
 
   test('画布名太长时顶栏省略后半截，最宽 280', async () => {

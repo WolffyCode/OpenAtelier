@@ -25,9 +25,6 @@ const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
 const cards = page.getByRole('group', { name: '这张卡' });
 const minimap = page.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
 const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-// 状态栏左边卡片类型颜色的小方块和里面的图标；缩略图带颜色，跟效果稿方案 A 一样（需求 0013）
-const STATUS_TILE_PX = 18;
-const STATUS_ICON_PX = 11;
 const MINIMAP_SIZE = { width: 180, height: 18 };
 // 状态栏窄到放不下列号的窗口宽度（状态栏 560 像素以下收掉列号）
 const NARROW_WINDOW_PX = 500;
@@ -367,31 +364,23 @@ describe('视口外的卡暂停', () => {
 });
 
 describe('状态栏', () => {
-  test('左边是选中的卡当前页签的图标和名字，没选中时空着；右边是缩略图、这一屏第几列到第几列、一共几张卡', async () => {
+  test('状态栏只有右边：缩略图、这一屏第几列到第几列、一共几张卡；选中一张卡，左边照样空着，缩略图里它是亮的（需求 0024）', async () => {
     const { runtime } = await renderWorkbench();
     const first = await placeCard(runtime, SMALL_CARD);
     await placeCard(runtime, { col: 10, row: 0, w: 6, h: 6 });
     await expect.element(statusBar).toMatchTextContent(/^第 1–32 列2 张卡$/);
-    expect(statusBar.element().querySelector('[data-status-tab-id]')).toBeNull();
 
     await userEvent.click(cardLocator(first).getByRole('textbox'));
-    const { activeTabId } = cardStateOf(runtime, first);
-    const tabTitle = cardElement(first).querySelector('[data-sole-tab-id]')?.textContent;
-    const crumb = (): Element | null =>
-      statusBar.element().querySelector(`[data-status-tab-id="${activeTabId}"]`);
-    await expect.poll(() => crumb()?.textContent).toBe(tabTitle);
-    const tile = crumb()?.querySelector('svg')?.parentElement;
-    expect(tile?.getBoundingClientRect().width).toBe(STATUS_TILE_PX);
-    expect(crumb()?.querySelector('svg')?.getBoundingClientRect().width).toBe(STATUS_ICON_PX);
-    const blocks = [...minimap.element().querySelectorAll('i')];
-    expect(blocks.map((block) => block.getAttribute('data-focused'))).toEqual(['true', 'false']);
-    // 小方块和缩略图里这张卡的小块都是它卡片类型的颜色
-    const tileColor =
-      tile === null || tile === undefined ? '' : getComputedStyle(tile).backgroundColor;
-    expect(tileColor).not.toBe('rgba(0, 0, 0, 0)');
-    expect(blocks[0] === undefined ? '' : getComputedStyle(blocks[0]).backgroundColor).toBe(
-      tileColor,
-    );
+    const blocks = (): Element[] => [...minimap.element().querySelectorAll('i')];
+    await expect
+      .poll(() => blocks().map((block) => block.getAttribute('data-focused')))
+      .toEqual(['true', 'false']);
+    await expect.element(statusBar).toMatchTextContent(/^第 1–32 列2 张卡$/);
+    expect(statusBar.element().firstElementChild).toBe(minimap.element());
+    // 缩略图里每张卡的小块是它卡片类型的颜色（需求 0013）
+    const [firstBlock] = blocks();
+    const blockColor = firstBlock === undefined ? '' : getComputedStyle(firstBlock).backgroundColor;
+    expect(blockColor).not.toBe('rgba(0, 0, 0, 0)');
 
     canvasViewport().scrollLeft = 2 * TEST_GRID.colPx;
     await expect.element(statusBar).toMatchTextContent(/第 3–34 列2 张卡$/);

@@ -17,7 +17,7 @@ const NOT_FOUND = 404;
 // 页面的 CSS 从 env(titlebar-area-x) 知道红绿灯占到哪，画布名从它右边开始；全屏时红绿灯藏起来，它跟着变成 0。
 // 浮层的高跟页面顶栏一样是 40，红绿灯才在顶栏里上下居中（需求 0011、0012）
 const TITLEBAR_HEIGHT = 40;
-// 红灯（14 像素）的圆心在 x=24，跟窄条图标、状态栏图标一条竖线；页面顶栏的画布名按这个位置从 89 开始，
+// 红灯（14 像素）的圆心在 x=24，跟窄条图标一条竖线；页面顶栏的画布名按这个位置从 89 开始，
 // 改它要一起改 packages/workbench/src/titlebar/titlebar.module.css（需求 0012）
 const TRAFFIC_LIGHTS_LEFT = 17;
 // 红绿灯 14 像素见方（macOS 26 实测），在顶上那条里上下居中；开了浮层高度 Electron 也不会替我们居中
