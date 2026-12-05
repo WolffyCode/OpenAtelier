@@ -4,7 +4,7 @@
 
 ## 一句话架构
 
-每台电脑跑一个后台服务 host（Node + cordis，内部用 Paseo 跑 agent）。Mac 客户端、浏览器页面，以及以后的手机端，都只通过我们自己的协议连 host。界面是一张卡片画布，每个卡片组件都是一个标准模型加一个只负责画的视图；卡片全部由插件提供，一个插件有前端、后台两半。
+每台电脑跑一个后台服务 host（Node + cordis，内部用一个内嵌的引擎跑 agent，引擎只在 `plugins/engine` 里）。Mac 客户端、浏览器页面，以及以后的手机端，都只通过我们自己的协议连 host。界面是一张卡片画布，每个卡片组件都是一个标准模型加一个只负责画的视图；卡片全部由插件提供，一个插件有前端、后台两半。
 
 ## 目录
 
@@ -98,9 +98,9 @@ plugins/<名字>/
 另外几条：
 
 - cordis 只有 `sdk`、`client-core`、`host-core`、`testkit` 能直接依赖，插件经 `sdk` 拿。
-- Paseo（`@getpaseo/*`）只能出现在 `plugins/engine`；Electron 只能出现在 `apps/desktop`。
+- 内部引擎的包只能出现在 `plugins/engine`；哪些包算引擎的，由引擎插件在自己 `package.json` 的 `openatelier.engine` 里声明（引擎的名字和包的 scope），依赖边界检查和引擎名门禁都读这一处。Electron 只能出现在 `apps/desktop`。
 - `protocol`、`config`、`client-core`、`host-core`、`apps/host`、`apps/cli`、`plugins/engine` 不依赖 React。
-- 内部包之间的依赖写 `workspace:*`；Paseo 和 Electron 的版本写死。
+- 内部包之间的依赖写 `workspace:*`；内部引擎的包和 Electron 的版本写死。
 
 ## 画布外壳和卡片
 
