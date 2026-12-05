@@ -7,7 +7,6 @@ import {
   type TimelinePage,
   type Workspace,
 } from '@openatelier/sdk';
-import { MANAGED_LABEL } from '../client/engine-client.ts';
 import type {
   EngineCreateInput,
   EngineMessage,
@@ -20,22 +19,16 @@ import { engineItemSchema, type EngineAgent } from '../translate/engine-shapes.t
 import { toAgent, toProviderInfo, toWorkspace } from '../translate/records.ts';
 import { FeedPool } from './feed-pool.ts';
 import { Mirror } from './mirror.ts';
-import { respondOnce, type ReceiptTiming } from './permission-receipt.ts';
 import { QueueFeed } from './queue-feed.ts';
 import { TimelineFeed, type TimelineFeedLog } from './timeline-feed.ts';
 
 /** 会话的选项。 */
 export interface EngineSessionOptions {
   readonly log: TimelineFeedLog;
-  readonly receiptTiming: ReceiptTiming;
 }
 
-function isManaged(agent: EngineAgent): boolean {
-  return agent.labels?.[MANAGED_LABEL.key] === MANAGED_LABEL.value;
-}
-
-function managedAgents(agents: readonly EngineAgent[]): Agent[] {
-  return agents.filter(isManaged).flatMap((agent) => toAgent(agent) ?? []);
+function toAgents(agents: readonly EngineAgent[]): Agent[] {
+  return agents.flatMap((agent) => toAgent(agent) ?? []);
 }
 
 function notFound(what: string, id: string): RemoteError {
@@ -54,7 +47,6 @@ export class EngineSession {
   private readonly port: EnginePort;
   private readonly options: EngineSessionOptions;
   private readonly watches: EngineWatch[] = [];
-  private readonly respondChains = new Map<string, Promise<void>>();
 
   private constructor(port: EnginePort, options: EngineSessionOptions) {
     this.port = port;
@@ -84,9 +76,9 @@ export class EngineSession {
     return workspace;
   }
 
-  /** 取一个我们建的对话；没有或者不是我们建的回 `NOT_FOUND`。 */
+  /** 取一个对话；没有回 `NOT_FOUND`。 */
   async getAgent(agentId: string): Promise<Agent> {
-    const agent = toAgent(await this.readManagedAgent(agentId));
+    const agent = toAgent(await this.readAgent(agentId));
     if (agent === undefined) {
       throw notFound('对话', agentId);
     }
@@ -112,7 +104,7 @@ export class EngineSession {
     message: EngineMessage,
     activeTurnBehavior: 'interrupt' | 'steer' | 'queue',
   ) {
-    await this.readManagedAgent(agentId);
+    await this.readAgent(agentId);
     const { queuedMessageId } = await this.port.sendMessage(agentId, message, activeTurnBehavior);
     if (queuedMessageId === undefined) {
       return { deliveryStatus: 'sent' as const };
@@ -120,7 +112,7 @@ export class EngineSession {
     return { deliveryStatus: 'queued' as const, queuedMessageId };
   }
 
-  /** 换提供方并发出这条消息；运行中只能排到这一轮之后（照引擎）。 */
+  /** 换提供方并发出这条消息。运行中只能排到这一轮之后，这条规则由引擎自己执行。 */
   async switchProvider(
     agentId: string,
     input: EngineProviderChoice & {
@@ -128,18 +120,12 @@ export class EngineSession {
       readonly shouldQueue: boolean;
     },
   ) {
-    const current = await this.readManagedAgent(agentId);
-    if (current.status === 'running' && !input.shouldQueue) {
-      throw new RemoteError({
-        code: 'CONFLICT',
-        message: '对话正在跑，换提供方只能排到这一轮之后',
-      });
-    }
+    await this.readAgent(agentId);
     const result = await this.port.switchProvider(agentId, input);
     if (result.queuedMessageId !== undefined) {
       return { deliveryStatus: 'queued' as const, queuedMessageId: result.queuedMessageId };
     }
-    const agent = toAgent(result.agent ?? (await this.readManagedAgent(agentId)));
+    const agent = toAgent(result.agent ?? (await this.readAgent(agentId)));
     if (agent === undefined) {
       throw notFound('对话', agentId);
     }
@@ -148,34 +134,22 @@ export class EngineSession {
 
   /** 停掉这一回合。 */
   async cancel(agentId: string): Promise<void> {
-    await this.readManagedAgent(agentId);
+    await this.readAgent(agentId);
     await this.port.cancel(agentId);
   }
 
-  /** 回答待处理请求：同一个对话的回答一个一个来，每个只处理一次（见 `respondOnce`）。 */
+  /**
+   * 回答待处理请求：照引擎，直接转发。引擎的回答是单向消息、没有回执；请求处理掉以后，对话的待处理请求跟着更新，
+   * 所有客户端的提示一起消失。两处几乎同时回答时，后到的那次被引擎忽略。
+   */
   async respond(agentId: string, requestId: string, response: PermissionResponse): Promise<void> {
-    const previous = this.respondChains.get(agentId) ?? Promise.resolve();
-    const current = previous.then(() =>
-      respondOnce(
-        {
-          readAgent: (id) => this.readManagedAgent(id),
-          forward: () => this.port.respondToPermission(agentId, requestId, response),
-        },
-        { agentId, requestId },
-        this.options.receiptTiming,
-      ),
-    );
-    const settled = current.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.respondChains.set(agentId, settled);
-    await current;
+    await this.readAgent(agentId);
+    await this.port.respondToPermission(agentId, requestId, response);
   }
 
   /** 归档。 */
   async archive(agentId: string): Promise<string> {
-    await this.readManagedAgent(agentId);
+    await this.readAgent(agentId);
     return this.port.archive(agentId);
   }
 
@@ -188,7 +162,7 @@ export class EngineSession {
       limit?: number | undefined;
     },
   ): Promise<TimelinePage> {
-    await this.readManagedAgent(agentId);
+    await this.readAgent(agentId);
     const page = await this.port.fetchTimeline(agentId, { ...input, projection: 'projected' });
     const items = page.entries.flatMap((entry) => {
       const item = engineItemSchema.safeParse(entry.item);
@@ -214,9 +188,9 @@ export class EngineSession {
     return providers.filter((provider) => provider.enabled !== false).map(toProviderInfo);
   }
 
-  private async readManagedAgent(agentId: string): Promise<EngineAgent> {
+  private async readAgent(agentId: string): Promise<EngineAgent> {
     const agent = await this.port.getAgent(agentId);
-    if (agent === undefined || !isManaged(agent)) {
+    if (agent === undefined) {
       throw notFound('对话', agentId);
     }
     return agent;
@@ -224,9 +198,8 @@ export class EngineSession {
 
   private watchAgentList(): EngineWatch {
     return this.port.watchAgents({
-      snapshot: (agents) => this.agents.replaceAll(managedAgents(agents)),
-      upsert: (agent) =>
-        managedAgents([agent]).forEach((translated) => this.agents.upsert(translated)),
+      snapshot: (agents) => this.agents.replaceAll(toAgents(agents)),
+      upsert: (agent) => toAgents([agent]).forEach((translated) => this.agents.upsert(translated)),
       remove: (agentId) => this.agents.remove(agentId),
     });
   }

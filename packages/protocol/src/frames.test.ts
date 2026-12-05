@@ -59,7 +59,7 @@ const validHostFrames: Record<string, unknown> = {
     id: 'r1',
     result: {
       ok: false,
-      error: { code: 'CONFLICT', message: '已在别处处理', details: { at: 'x' } },
+      error: { code: 'CONFLICT', message: '跟现状冲突', details: { at: 'x' } },
     },
   },
   'sub.open': {

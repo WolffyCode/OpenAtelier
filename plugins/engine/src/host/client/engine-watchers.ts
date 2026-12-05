@@ -11,7 +11,7 @@ import {
   type EngineAgent,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
-import { MANAGED_LABEL, type EngineClient } from './engine-client.ts';
+import type { EngineClient } from './engine-client.ts';
 
 /** 一个订阅：等它第一次建好，放手时调 `release`。 */
 export interface EngineWatch {
@@ -39,12 +39,13 @@ const agentUpdateSchema = z.object({
 });
 
 /**
- * `fetch_agents_request` 带订阅、加 `agent_update` 推送：只订带我们标签的对话，含已归档的
- * （按不按归档过滤由我们自己做）。一页最多 200 个，主链路够用；以后对话多了再翻页。
+ * `fetch_agents_request` 带订阅、加 `agent_update` 推送：订全部对话，含已归档的（各订阅方要不要已归档的，
+ * 在 host 的镜像里按引擎同样的「是否归档」过滤）。我们的引擎里只有 host 建的对话，内部 agent 不公开。
+ * 一页最多 200 个，主链路够用；以后对话多了再翻页。
  */
 export function watchAgents(client: EngineClient, listener: AgentListListener): EngineWatch {
   const subscription = client.observeAgents({
-    filter: { labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value }, includeArchived: true },
+    filter: { includeArchived: true },
     page: { limit: AGENT_PAGE_LIMIT },
   });
   subscription.subscribe({

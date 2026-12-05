@@ -29,15 +29,10 @@ function requireSession(source: SessionSource): EngineSession {
   return session;
 }
 
+// 照引擎：默认不列已归档的
 function matchesAgentFilter(filter: AgentListFilter = {}): (agent: Agent) => boolean {
-  const { workspaceIds, agentIds } = filter;
   const shouldIncludeArchived = filter.includeArchived === true;
-  return (agent) => {
-    const isVisibleArchive = agent.archivedAt === null || shouldIncludeArchived;
-    const isInWorkspaces = workspaceIds === undefined || workspaceIds.includes(agent.workspaceId);
-    const isListed = agentIds === undefined || agentIds.includes(agent.id);
-    return isVisibleArchive && isInWorkspaces && isListed;
-  };
+  return (agent) => agent.archivedAt === null || shouldIncludeArchived;
 }
 
 function listReason(cursor: unknown) {

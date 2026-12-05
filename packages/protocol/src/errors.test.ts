@@ -4,7 +4,7 @@ import { protocolErrorSchema, RemoteError } from './errors.ts';
 test('RemoteError 跟帧里的错误来回转换，细节原样保留', () => {
   const frameError = protocolErrorSchema.parse({
     code: 'CONFLICT',
-    message: '已在别处处理',
+    message: '跟现状冲突',
     details: { by: 'b' },
   });
   const error = new RemoteError(frameError);

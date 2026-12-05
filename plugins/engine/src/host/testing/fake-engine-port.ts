@@ -35,8 +35,6 @@ export class FakeEnginePort implements EnginePort {
   readonly calls: string[] = [];
   readonly responses: EnginePermissionResponse[] = [];
   epoch = 'epoch-1';
-  /** 回答待处理请求以后要不要把它从待处理里去掉（模拟引擎处理掉）。 */
-  shouldResolvePermissions = true;
   providers: EngineProvider[] = [];
   private readonly rows = new Map<string, StoredRow[]>();
   private readonly timelineListeners = new Map<string, TimelineListener>();
@@ -159,7 +157,7 @@ export class FakeEnginePort implements EnginePort {
     this.calls.push(`respondToPermission ${agentId} ${requestId}`);
     this.responses.push(response);
     const agent = this.agents.get(agentId);
-    if (this.shouldResolvePermissions && agent !== undefined) {
+    if (agent !== undefined) {
       const pendingPermissions = agent.pendingPermissions.filter(
         (request) => request.id !== requestId,
       );

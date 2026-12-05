@@ -16,10 +16,7 @@ const AGENT = '0b9f3a52-6c1e-4f43-9d0a-3f6c2a1b7e90';
 const OTHER = '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50';
 const message = { messageId: 'm-1', text: '你好' };
 const logs: string[] = [];
-const options = {
-  log: (text: string) => logs.push(text),
-  receiptTiming: { pollMs: 1, timeoutMs: 30 },
-};
+const options = { log: (text: string) => logs.push(text) };
 
 async function setUp() {
   const port = new FakeEnginePort();
@@ -49,15 +46,13 @@ function collector() {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('对话的方法', () => {
-  test('取对话：我们建的照翻；不是我们建的、没有的都是 NOT_FOUND', async () => {
-    const { port, session } = await setUp();
-    port.putAgent({ ...fakeAgent({ id: OTHER, workspaceId: 'wks_1' }), labels: {} });
+  test('取对话：照翻；引擎里没有的回 NOT_FOUND', async () => {
+    const { session } = await setUp();
     await expect(session.getAgent(AGENT)).resolves.toMatchObject({
       id: AGENT,
       workspaceId: 'wks_1',
     });
     await expectCode(session.getAgent(OTHER), 'NOT_FOUND');
-    await expectCode(session.getAgent('9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4'), 'NOT_FOUND');
   });
 
   test('新建对话用目录的路径当工作目录；目录不存在回 NOT_FOUND；重放同一个 id 得到同一个', async () => {
@@ -88,16 +83,14 @@ describe('对话的方法', () => {
     expect(port.calls).toContain(`sendMessage ${AGENT} steer 你好`);
   });
 
-  test('换提供方：空闲时换好带回新的对话；运行中不排队回 CONFLICT，排队回 queued', async () => {
+  test('换提供方：换好带回新的对话，排到这一轮之后回 queued；运行中能不能换由引擎判断', async () => {
     const { port, session } = await setUp();
     await expect(
       session.switchProvider(AGENT, { provider: 'codex', message, shouldQueue: false }),
     ).resolves.toMatchObject({ deliveryStatus: 'switched', agent: { provider: 'codex' } });
     port.updateAgent(AGENT, { status: 'running' });
-    await expectCode(
-      session.switchProvider(AGENT, { provider: 'claude', message, shouldQueue: false }),
-      'CONFLICT',
-    );
+    await session.switchProvider(AGENT, { provider: 'claude', message, shouldQueue: false });
+    expect(port.calls).toContain(`switchProvider ${AGENT} claude queue=false`);
     await expect(
       session.switchProvider(AGENT, { provider: 'claude', message, shouldQueue: true }),
     ).resolves.toEqual({ deliveryStatus: 'queued', queuedMessageId: 'm-1' });
@@ -125,36 +118,16 @@ describe('对话的方法', () => {
   });
 });
 
-describe('回答待处理请求只处理一次', () => {
-  const permission = { id: 'perm-1', provider: 'claude', name: 'Bash', kind: 'tool' as const };
-
-  test('请求还在：转发，等它从待处理里消失才返回', async () => {
+describe('回答待处理请求', () => {
+  test('照引擎直接转发；同一个请求回答两次，两次都原样交给引擎（后到的由引擎忽略）', async () => {
     const { port, session } = await setUp();
-    port.updateAgent(AGENT, { pendingPermissions: [permission] });
+    port.updateAgent(AGENT, {
+      pendingPermissions: [{ id: 'perm-1', provider: 'claude', name: 'Bash', kind: 'tool' }],
+    });
     await session.respond(AGENT, 'perm-1', { behavior: 'allow' });
-    expect(port.responses).toEqual([{ behavior: 'allow' }]);
-  });
-
-  test('同时回答两次：先到的成功，后到的回 CONFLICT，引擎只收到一次', async () => {
-    const { port, session } = await setUp();
-    port.updateAgent(AGENT, { pendingPermissions: [permission] });
-    const results = await Promise.allSettled([
-      session.respond(AGENT, 'perm-1', { behavior: 'allow' }),
-      session.respond(AGENT, 'perm-1', { behavior: 'deny', message: '不行' }),
-    ]);
-    expect(results[0]?.status).toBe('fulfilled');
-    expect(results[1]).toMatchObject({ status: 'rejected', reason: { code: 'CONFLICT' } });
-    expect(port.responses).toHaveLength(1);
-  });
-
-  test('转发了但请求一直没消失：回 UNKNOWN_OUTCOME，之后的回答照常排队处理', async () => {
-    const { port, session } = await setUp();
-    port.updateAgent(AGENT, { pendingPermissions: [permission] });
-    port.shouldResolvePermissions = false;
-    await expectCode(session.respond(AGENT, 'perm-1', { behavior: 'allow' }), 'UNKNOWN_OUTCOME');
-    port.shouldResolvePermissions = true;
-    await session.respond(AGENT, 'perm-1', { behavior: 'allow' });
-    expect(port.responses).toHaveLength(2);
+    await session.respond(AGENT, 'perm-1', { behavior: 'deny', message: '不行' });
+    expect(port.responses).toEqual([{ behavior: 'allow' }, { behavior: 'deny', message: '不行' }]);
+    expect(port.agents.get(AGENT)?.pendingPermissions).toEqual([]);
   });
 });
 
@@ -295,10 +268,10 @@ describe('服务的实现', () => {
     await expect(agents.methods.get(input, call)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
   });
 
-  test('对话列表按目录、归档过滤，变化按过滤条件推 upsert 或 remove', async () => {
+  test('对话列表照引擎默认不列已归档的：变成归档推 remove；要已归档的时照列', async () => {
     const { port, session } = await setUp();
     const agents = agentsImplementation({ current: () => session });
-    const args = agentsContract.topics.list.args.parse({ filter: { workspaceIds: ['wks_1'] } });
+    const args = agentsContract.topics.list.args.parse({});
     const { events, sink } = sinkRecorder();
     const subscription = await agents.topics.list(args, { cursor: undefined }, sink);
     expect(subscription.opening.data.items.map((agent) => agent.id)).toEqual([AGENT]);
@@ -309,6 +282,11 @@ describe('服务的实现', () => {
       { kind: 'remove', agentId: AGENT },
     ]);
     subscription.dispose();
+    const withArchived = agentsContract.topics.list.args.parse({
+      filter: { includeArchived: true },
+    });
+    const archived = await agents.topics.list(withArchived, { cursor: undefined }, sink);
+    expect(archived.opening.data.items.map((agent) => agent.id)).toEqual([AGENT]);
   });
 
   test('条目流和排队的话题经共用的那一份推送', async () => {

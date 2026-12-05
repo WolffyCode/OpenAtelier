@@ -7,13 +7,13 @@
 
 0016 定了 `workspaces`、`agents` 两组契约，0017 让 host 能起停内部引擎，0019 给了 host 的服务调用入口 `ctx.remote`。还差中间这一层：把我们的契约翻成内部引擎的调用，让客户端经 host 真的能开目录、建对话、收流式回复、回答权限请求、换提供方。
 
-维护者 2026-12-04 定：对话、排队、停止、待处理请求、换提供方这些行为照内部引擎 0.19.1 的实际做法；引擎没有、主链路又非要不可的才在这里补，补的每一项都写明。
+维护者 2026-12-04 定：对话、排队、停止、待处理请求、换提供方这些行为照内部引擎 0.19.1 的实际做法；比引擎多出来的规则这次一条都不做（设计稿里列的那些，以后要做时先问维护者）。这里补的只有我们的结构带出来、非补不可的：引擎那一侧只有 host 一个连接，所以条目流的「快照 + 订阅」、给多个客户端分发、按引擎的规则实时合并条目要在 host 里拼。
 
 ## 用户场景
 
 1. 客户端打开一个目录，在里面新建对话并发第一条消息；断线重发同一个请求，只建出一个对话。
 2. 回复一段一段流过来，客户端看到的是同一条在原地变长；拉回来的历史跟实时收到的长得一样、id 也一样。
-3. agent 要执行命令时弹出权限请求；两个客户端同时点「允许」，先到的生效，后到的被告知「已在别处处理」。
+3. agent 要执行命令时弹出权限请求；在一个客户端里批准，所有客户端的提示一起消失。
 4. 运行中再发消息，可以插话、打断或者排队；停止后排队的消息挂起，下一条消息时一起发出。
 5. 中途从 claude 换到 codex，对话 id 和条目流都不变，时间线里多一条「换提供方」。
 6. 断线、引擎重启以后，客户端带着游标续订，只补缺的那段。
@@ -29,10 +29,10 @@
 ### 方法（每一条对照引擎的哪个请求写在设计里）
 
 - [ ] `workspaces.open` 按路径去重，子目录是另一个目录；`workspaces.list` 按 id 过滤、推增量。
-- [ ] `agents.create` 带客户端生成的 agentId，重放同一个 id 只建出一个；一律带目录 id 建（不让引擎另建工作区、起内部 agent）；建的对话带我们自己的标签，不是我们建的对话在任何方法里都当不存在。
+- [ ] `agents.create` 带客户端生成的 agentId，重放同一个 id 只建出一个；一律带目录 id 建（不让引擎另建工作区、起内部 agent）；建的对话带标签 `oa.managed`（以后引擎桥按它认出我们的对话）。
 - [ ] `agents.send` 的 `activeTurnBehavior` 每次都显式交给引擎；排进队列时回 `queued` 和排队项的 id。
-- [ ] `agents.switchProvider`：空闲时换好、带回新的对话；运行中只能排到这一轮之后，不排队回 `CONFLICT`。
-- [ ] `agents.respond` 只处理一次：按对话串行，先对照引擎当前的待处理请求，已经不在了回 `CONFLICT`；转发后等它从待处理里消失才算成功，10 秒没消失回 `UNKNOWN_OUTCOME`。
+- [ ] `agents.switchProvider`：换好带回新的对话，排到这一轮之后回 `queued`；运行中能不能换由引擎判断（引擎只允许排到这一轮之后）。
+- [ ] `agents.respond` 照引擎直接转发：没有回执，请求处理掉以后对话的待处理请求跟着更新，经 `agents.list` 推给所有客户端；同一个请求回答两次，两次都交给引擎，后到的由引擎忽略。
 - [ ] `agents.cancel`、`agents.archive`、`agents.get`、`agents.listProviders`（引擎配置里关掉的提供方不列）。
 
 ### 条目流
@@ -59,22 +59,22 @@
 
 ### 方法对照表
 
-| 我们的                  | 引擎的                                                                                                                           | 补了什么                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `workspaces.open`       | `open_project_request`                                                                                                           | —                                                                        |
-| `workspaces.list`       | `fetch_workspaces_request` 带订阅 + `workspace_update`                                                                           | 引擎不能按 id 过滤，host 内存里过滤                                      |
-| `agents.get`            | `fetch_agent_request`                                                                                                            | 只认带我们标签的                                                         |
-| `agents.create`         | `agent.create.request`（`agentId`、`idempotencyKey` = agentId、`clientMessageId` = messageId、`workspaceId` + 目录、我们的标签） | —                                                                        |
-| `agents.send`           | `send_agent_message_request`（`messageId`、`activeTurnBehavior` 显式给）                                                         | —                                                                        |
-| `agents.switchProvider` | `agent.provider.switch.request`                                                                                                  | 运行中不排队时先挡下回 `CONFLICT`（引擎同样拒绝，挡在前面错误码才清楚）  |
-| `agents.cancel`         | `cancel_agent_request`                                                                                                           | —                                                                        |
-| `agents.respond`        | `agent_permission_response`                                                                                                      | 引擎没有回执：串行 + 对照 + 等消失（「只处理一次」）                     |
-| `agents.archive`        | `archive_agent_request`                                                                                                          | —                                                                        |
-| `agents.fetchTimeline`  | `fetch_agent_timeline_request`（`projected`，开场和往上翻按整回合）                                                              | —                                                                        |
-| `agents.listProviders`  | `get_providers_snapshot_request`                                                                                                 | 不列配置里关掉的                                                         |
-| `agents.list`           | `fetch_agents_request` 带订阅（按我们的标签、含归档）+ `agent_update`                                                            | 引擎不能按目录过滤：host 镜像一份，按每个订阅方的条件分发                |
-| `agents.timeline`       | `agent.timeline.set_subscription` + `agent_stream`，开场和补缺口用 `fetch_agent_timeline_request`                                | 「快照 + 订阅」一个请求：先订阅、再拉、按 seq 去重；按引擎的规则实时合并 |
-| `agents.queue`          | 引擎的排队同步集合                                                                                                               | —                                                                        |
+| 我们的                  | 引擎的                                                                                                                           | 补了什么                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `workspaces.open`       | `open_project_request`                                                                                                           | —                                                                           |
+| `workspaces.list`       | `fetch_workspaces_request` 带订阅 + `workspace_update`                                                                           | 引擎不能按 id 过滤，host 内存里过滤                                         |
+| `agents.get`            | `fetch_agent_request`                                                                                                            | —                                                                           |
+| `agents.create`         | `agent.create.request`（`agentId`、`idempotencyKey` = agentId、`clientMessageId` = messageId、`workspaceId` + 目录、我们的标签） | —                                                                           |
+| `agents.send`           | `send_agent_message_request`（`messageId`、`activeTurnBehavior` 显式给）                                                         | —                                                                           |
+| `agents.switchProvider` | `agent.provider.switch.request`                                                                                                  | —                                                                           |
+| `agents.cancel`         | `cancel_agent_request`                                                                                                           | —                                                                           |
+| `agents.respond`        | `agent_permission_response`                                                                                                      | —                                                                           |
+| `agents.archive`        | `archive_agent_request`                                                                                                          | —                                                                           |
+| `agents.fetchTimeline`  | `fetch_agent_timeline_request`（`projected`，开场和往上翻按整回合）                                                              | —                                                                           |
+| `agents.listProviders`  | `get_providers_snapshot_request`                                                                                                 | 不列配置里关掉的                                                            |
+| `agents.list`           | `fetch_agents_request` 带订阅（含归档）+ `agent_update`                                                                          | 引擎那一侧只有 host 一个连接：host 镜像一份，按每个订阅方要不要已归档的分发 |
+| `agents.timeline`       | `agent.timeline.set_subscription` + `agent_stream`，开场和补缺口用 `fetch_agent_timeline_request`                                | 「快照 + 订阅」一个请求：先订阅、再拉、按 seq 去重；按引擎的规则实时合并    |
+| `agents.queue`          | 引擎的排队同步集合                                                                                                               | —                                                                           |
 
 ### 条目流的投影
 
