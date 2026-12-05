@@ -5,14 +5,24 @@
  * - `--engine-version <版本或标签>`：在临时 worktree 里把引擎插件依赖的引擎包都换成 npm 上那个版本、装好，
  *   先做类型检查（引擎客户端的接口变了在这一步报），再跑整套测试，最后删掉临时 worktree。
  *   仓库里的文件不变；跑的是当前提交的代码。哪些包是引擎的，从引擎插件的声明读。
+ * - `--engine-tarballs <目录>`：同上，引擎换成目录里用 `npm pack` 打好的包（比如从上游还没发版的代码打的），
+ *   所有引擎包（包括间接依赖的）都经 pnpm 的 overrides 钉到这些本地包上。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ENGINE_PLUGIN_DIR, readEngineDeclaration } from './lib/engine-declaration.ts';
-import { allowedBuildPackages, pinEngineVersion } from './lib/engine-contract.ts';
+import {
+  allowedBuildPackages,
+  engineTargetForTarballs,
+  engineTargetForVersion,
+  pinEngineDependencies,
+  withEngineOverrides,
+  type EngineTarball,
+  type EngineTarget,
+} from './lib/engine-contract.ts';
 import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
 
 const ENGINE_SUITE = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.engine.config.ts'];
@@ -45,25 +55,25 @@ function resolveEngineVersion(enginePackages: readonly string[], spec: string): 
   return version;
 }
 
-function prepareWorktree(
-  directory: string,
-  version: string,
-  enginePackages: readonly string[],
-): boolean {
+function prepareWorktree(directory: string, target: EngineTarget): boolean {
   if (!runStep('建临时 worktree', ['git', 'worktree', 'add', '--detach', directory, 'HEAD'], '.')) {
     return false;
   }
   const manifestPath = join(directory, ENGINE_PLUGIN_DIR, 'package.json');
   writeFileSync(
     manifestPath,
-    pinEngineVersion(readFileSync(manifestPath, 'utf8'), enginePackages, version),
+    pinEngineDependencies(readFileSync(manifestPath, 'utf8'), target.dependencies),
   );
   // 不跑仓库的 prepare：它会把共用的 Git 钩子里 lefthook 的路径写成这个临时目录，删掉后钩子就找不到它。
   // 所以装的时候跳过所有安装脚本，再只重建 allowBuilds 放行的包（rebuild --pending 会把根的 prepare 也跑了）
-  const workspaceYaml = readFileSync(join(directory, 'pnpm-workspace.yaml'), 'utf8');
+  const workspacePath = join(directory, 'pnpm-workspace.yaml');
+  const workspaceYaml = readFileSync(workspacePath, 'utf8');
+  if (Object.keys(target.overrides).length > 0) {
+    writeFileSync(workspacePath, withEngineOverrides(workspaceYaml, target.overrides));
+  }
   return (
     runStep(
-      `装引擎 ${version}`,
+      `装引擎 ${target.version}`,
       ['pnpm', 'install', '--no-frozen-lockfile', '--ignore-scripts'],
       directory,
     ) &&
@@ -76,20 +86,39 @@ function prepareWorktree(
   );
 }
 
-function runAgainstVersion(spec: string): boolean {
-  const enginePackages = readEngineDeclaration().pluginDependencies;
-  const version = resolveEngineVersion(enginePackages, spec);
-  console.log(`对着引擎 ${version}（${spec}）跑契约测试：${enginePackages.join('、')}`);
+// 打好的包里的 package.json 在 package/ 下
+function readTarball(path: string): EngineTarball {
+  const text = execFileSync('tar', ['-xOzf', path, 'package/package.json'], { encoding: 'utf8' });
+  const manifest: unknown = JSON.parse(text);
+  const name: unknown = Reflect.get(Object(manifest), 'name');
+  const version: unknown = Reflect.get(Object(manifest), 'version');
+  if (typeof name !== 'string' || typeof version !== 'string') {
+    throw new Error(`${path} 里的 package.json 没有包名或版本`);
+  }
+  return { name, version, path };
+}
+
+function readTarballs(directory: string): EngineTarball[] {
+  const absolute = resolve(directory);
+  return readdirSync(absolute)
+    .filter((file) => file.endsWith('.tgz'))
+    .map((file) => readTarball(join(absolute, file)));
+}
+
+/** 在临时 worktree 里把引擎换成 target：装好、做类型检查、跑整套测试，最后删掉 worktree。 */
+function runAgainst(target: EngineTarget, source: string): boolean {
+  const packages = Object.keys(target.dependencies).join('、');
+  console.log(`对着引擎 ${target.version}（${source}）跑契约测试和主链路验收：${packages}`);
   const directory = mkdtempSync(join(tmpdir(), 'oa-engine-version-'));
   try {
     return (
-      prepareWorktree(directory, version, enginePackages) &&
+      prepareWorktree(directory, target) &&
       runStep(
         '客户端接口（类型检查）',
         ['pnpm', 'exec', 'tsc', '-p', 'tsconfig.host.json'],
         directory,
       ) &&
-      runStep(`引擎 ${version} 的契约测试和主链路验收`, ENGINE_SUITE, directory)
+      runStep(`引擎 ${target.version} 的契约测试和主链路验收`, ENGINE_SUITE, directory)
     );
   } finally {
     spawnSync('git', ['worktree', 'remove', '--force', directory], { stdio: 'inherit' });
@@ -97,18 +126,47 @@ function runAgainstVersion(spec: string): boolean {
   }
 }
 
-const { values } = parseArgs({ options: { 'engine-version': { type: 'string' } } });
-const spec = values['engine-version'];
+const { values } = parseArgs({
+  options: { 'engine-version': { type: 'string' }, 'engine-tarballs': { type: 'string' } },
+});
+const versionSpec = values['engine-version'];
+const tarballDirectory = values['engine-tarballs'];
+if (versionSpec !== undefined && tarballDirectory !== undefined) {
+  console.error('--engine-version 和 --engine-tarballs 只能给一个');
+  process.exit(1);
+}
+
+// 拿锁之前先把要换成什么定下来：参数不对、包不全时不用排队就报错
+function selectedTarget(): { readonly target: EngineTarget; readonly source: string } | undefined {
+  const engine = readEngineDeclaration();
+  if (versionSpec !== undefined) {
+    const version = resolveEngineVersion(engine.pluginDependencies, versionSpec);
+    return {
+      target: engineTargetForVersion(engine.pluginDependencies, version),
+      source: versionSpec,
+    };
+  }
+  if (tarballDirectory !== undefined) {
+    const target = engineTargetForTarballs(readTarballs(tarballDirectory), engine);
+    return { target, source: tarballDirectory };
+  }
+  return undefined;
+}
+
+const selection = selectedTarget();
 const release = await holdMachineLock({
-  label: spec === undefined ? 'pnpm check:engine' : `pnpm check:engine --engine-version ${spec}`,
+  label:
+    selection === undefined
+      ? 'pnpm check:engine'
+      : `pnpm check:engine（引擎 ${selection.target.version}，${selection.source}）`,
   onWait: (holder) => console.log(describeHolder(holder)),
 });
 let isPassed = false;
 try {
   isPassed =
-    spec === undefined
+    selection === undefined
       ? runStep('引擎契约测试和主链路验收', ENGINE_SUITE, '.')
-      : runAgainstVersion(spec);
+      : runAgainst(selection.target, selection.source);
 } finally {
   release();
 }
