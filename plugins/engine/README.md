@@ -16,6 +16,10 @@ plugins/engine/
 ├── src/host/
 │   ├── config/      生成 config.json（engine-config.ts）、选监听地址、准备数据目录和密码
 │   ├── runtime/     找包、环境变量、起停进程、进程树、EngineRuntime
+│   ├── client/      对话服务的方法对照表：只有这里调引擎客户端（engine-gateway.ts、engine-watchers.ts）
+│   ├── translate/   引擎回复的白名单形状、条目流投影、翻成协议
+│   ├── agents/      对话服务：引擎会话、共用的条目流和排队、目录和对话两个服务的实现、跟着引擎状态走
+│   ├── engine-plugin.ts  插件后台半：起引擎、在 ctx.remote 上提供服务
 │   └── index.ts     对外导出（@openatelier/plugin-engine/host）
 └── contract/        引擎契约测试，pnpm check:engine 跑
 ```
@@ -59,6 +63,25 @@ plugins/engine/
 | `switchAgentProvider`      | 没有                              | 对话中换提供方              | 换提供方     |
 | `waitForFinish`            | 有（`ref().waitForFinish`）       | 等回合结束                  | 各组         |
 
+对话服务（需求 0020）在 `src/host/client/` 里再用到这些，我们的方法跟引擎的一一对应；引擎回复先按 `src/host/translate/engine-shapes.ts` 的白名单解析：
+
+| 我们的                  | 引擎客户端的方法                                                        | 门面里有没有 | 契约测试组                 |
+| ----------------------- | ----------------------------------------------------------------------- | ------------ | -------------------------- |
+| `workspaces.open`       | `openProject`                                                           | 有           | 对话服务的翻译             |
+| `workspaces.list`       | `observeWorkspaces`（`workspace_update` 推送）                          | 没有         | 对话服务的翻译             |
+| `agents.get`            | `fetchAgent`                                                            | 有           | 对话服务的翻译             |
+| `agents.create`         | `createAgent`（agentId、幂等键 = agentId、`oa.managed` 标签）           | 有           | 条目流投影                 |
+| `agents.send`           | `sendAgentMessage`（`activeTurnBehavior` 每次显式给）                   | 有           | 排队的翻译                 |
+| `agents.switchProvider` | `switchAgentProvider`                                                   | 没有         | 换提供方的条目             |
+| `agents.cancel`         | `cancelAgent`                                                           | 没有         | 排队的翻译                 |
+| `agents.respond`        | `respondToPermission`（照引擎直接转发）                                 | 有           | 对话服务的翻译             |
+| `agents.archive`        | `archiveAgent`                                                          | 有           | 对话服务的翻译             |
+| `agents.fetchTimeline`  | `fetchAgentTimeline`（`projected`，开场和往上翻按整回合）               | 有           | 条目流投影                 |
+| `agents.listProviders`  | `getProvidersSnapshot`                                                  | 有           | 对话服务的翻译             |
+| `agents.list`           | `observeAgents`（含归档，`agent_update` 推送）                          | 没有         | 对话服务的翻译             |
+| `agents.timeline`       | `subscribeAgentTimeline` + `fetchAgentTimeline`（补缺口用 `canonical`） | 有           | 条目流投影、引擎重启后续订 |
+| `agents.queue`          | `agentQueue`（同步集合）                                                | 没有         | 排队的翻译                 |
+
 密码哈希用服务端包的子路径 `@getpaseo/server/auth` 的 `hashDaemonPassword`（引擎自己的命令行 `daemon set-password` 也是这样做的）；属于「客户端接口」一组。
 
 ## 关注清单
@@ -69,62 +92,24 @@ plugins/engine/
 git -C <上游仓库> diff v<旧版本>..v<新版本> -- <下表那一行的文件>
 ```
 
-| 组             | 上游要看的文件（`getpaseo/paseo` 仓库内路径）                                                                                                                                                                                              |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 启动入口       | `packages/server/scripts/supervisor-entrypoint.ts`、`packages/server/scripts/supervisor.ts`、`packages/server/src/server/paseo-home.ts`、`packages/server/package.json`                                                                    |
-| 配置文件结构   | `packages/server/src/server/persisted-config.ts`、`packages/server/src/server/config.ts`、`packages/protocol/src/provider-config.ts`、`packages/server/src/server/plugins/builtin/index.ts`                                                |
-| 握手版本       | `packages/protocol/src/messages.ts`（`ServerInfoStatusPayloadSchema`）                                                                                                                                                                     |
-| 客户端接口     | `packages/client/src/daemon-client-core.ts`、`packages/client/src/node/index.ts`、`packages/client/src/index.ts`、`packages/client/package.json`、`packages/server/src/server/auth.ts`                                                     |
-| 全局位置       | `packages/server/src/server/orchestration-skills/internal/paths.ts`、`packages/server/src/server/orchestration-skills/internal/selection-store.ts`、`packages/server/src/terminal/agent-hooks/`、`packages/server/src/server/bootstrap.ts` |
-| 工作区         | `packages/server/src/server/session.ts`（`open_project_request`）、`packages/server/src/server/workspace-registry-bootstrap.ts`                                                                                                            |
-| 建对话         | `packages/server/src/server/creation/index.ts`、`packages/server/src/server/agent/create-agent-lifecycle-dispatch.ts`                                                                                                                      |
-| 条目流         | `docs/timeline-sync.md`、`packages/server/src/server/agent/timeline/`                                                                                                                                                                      |
-| 空闲不起进程   | `docs/agent-lifecycle.md`、`packages/server/src/server/agent/idle-runtime-cleanup/index.ts`                                                                                                                                                |
-| 待处理请求     | `packages/server/src/server/agent/agent-manager.ts`、`packages/server/src/server/agent/permission-response.ts`                                                                                                                             |
-| 插话排队停止   | `packages/server/src/server/agent/agent-messages/`、`packages/server/src/server/session/agent-queue-source.ts`                                                                                                                             |
-| 标签和未读     | `packages/server/src/server/agent-attention-policy.ts`、`packages/server/src/server/agent/agent-manager.ts`                                                                                                                                |
-| 换提供方       | `packages/server/src/server/agent/provider-switch/`                                                                                                                                                                                        |
-| 模型看到的痕迹 | `packages/server/src/server/agent/provider-switch/handoff-context.ts`、`packages/server/src/server/agent/agent-messages/envelope.ts`                                                                                                       |
-
-另外每次都看：跨过的几个版本的 `CHANGELOG.md`，以及 `rg "COMPAT\("` 里新加或到期的兼容代码。
-
-## 已知痕迹
-
-翻译层拦不住、只在内部看得到的引擎名字。模型能看到的两条由契约测试「模型看到的痕迹」按清单（`contract/known-traces.ts`）逐条断言，多一条、少一条、出现在别的场景都失败：
-
-| 痕迹                                                                                                     | 在哪               | 测试                     |
-| -------------------------------------------------------------------------------------------------------- | ------------------ | ------------------------ |
-| 换提供方时交给模型的上下文开头 `Chat history from this Paseo conversation before switching from … to ….` | 模型、CLI 会话记录 | 清单里，场景「换提供方」 |
-| 一次发出两条以上排队消息时，每条后面的 `<paseo-message kind="user-message" …/>`                          | 模型、CLI 会话记录 | 清单里，场景「排队合批」 |
-| 进程标题 `Paseo Supervisor`、`Paseo Daemon`                                                              | 本机进程列表       | 不进清单                 |
-| `$OPENATELIER_HOME/engine/` 里引擎自己的文件（`paseo.db`、`daemon.log` 等）                              | 本机磁盘           | 不进清单                 |
-
-引擎桥那一步会加上 codex 说明快照（`<paseo_instruction_snapshot>`），到时候往清单里加一条。
-
-## 契约测试
-
-```sh
-pnpm check:engine                          # 对着装好的版本跑整套，几分钟
-pnpm check:engine --engine-version latest  # 对着 npm 上某个版本（或标签）跑，仓库里的文件不变
-```
-
-- 真实引擎、本机真实的 claude 和 codex、`@openatelier/testkit/node` 的脚本化假接口；不调真模型。
-- 全部在临时目录里：临时 `OPENATELIER_HOME`、`HOME`、`CLAUDE_CONFIG_DIR`、`CODEX_HOME`，跑完删掉。基础环境从零拼，不从测试进程继承。
-- 实测数字（冷启动、空闲内存、停引擎耗时）打在测试输出里，也追加到 `test-results/engine-contract/metrics.jsonl`。
-- `--engine-version` 在临时 worktree 里把这里两个包改成那个版本、装好，先做类型检查（报「客户端接口（类型检查）」），再跑整套，最后删掉临时 worktree。跑的是当前提交的代码。
-- 分支改了本目录、`packages/testkit/src/node`、引擎契约测试的配置和脚本、或锁文件里引擎的包时，`pnpm check:merge` 自动带上；`pnpm check:all` 每次都跑。
-
-## 升级
-
-1. 读变化：跨过的版本的 `CHANGELOG.md`；按「关注清单」逐组出 diff。
-2. 先不改仓库，跑 `pnpm check:engine --engine-version <新版本>`，看哪几组挂了。
-3. 开分支 `chore/engine-<新版本>`，改本目录 `package.json` 里两个包的版本（必须相同），`pnpm install`。
-4. `pnpm check` 的类型检查和 `pnpm check:engine` 都过；挂了的组在同一个分支里改适配，或者不升。
-5. minor 升级时用真模型冒烟一次：claude、codex 各发一条、换一次提供方。
-6. 合并，在下面加一行升级记录。
-
-## 升级记录
-
-| 日期       | 版本            | 上游提交   | 改了哪几块                   | 用时 |
-| ---------- | --------------- | ---------- | ---------------------------- | ---- |
-| 2026-12-05 | 0.19.0 → 0.19.1 | `a9a803be` | 第一版：进程和隔离、契约测试 | —    |
+| 组             | 上游要看的文件（`getpaseo/paseo` 仓库内路径）                                                                                                                                                                                                                                                              |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 启动入口       | `packages/server/scripts/supervisor-entrypoint.ts`、`packages/server/scripts/supervisor.ts`、`packages/server/src/server/paseo-home.ts`、`packages/server/package.json`                                                                                                                                    |
+| 配置文件结构   | `packages/server/src/server/persisted-config.ts`、`packages/server/src/server/config.ts`、`packages/protocol/src/provider-config.ts`、`packages/server/src/server/plugins/builtin/index.ts`                                                                                                                |
+| 握手版本       | `packages/protocol/src/messages.ts`（`ServerInfoStatusPayloadSchema`）                                                                                                                                                                                                                                     |
+| 客户端接口     | `packages/client/src/daemon-client-core.ts`、`packages/client/src/node/index.ts`、`packages/client/src/index.ts`、`packages/client/package.json`、`packages/server/src/server/auth.ts`                                                                                                                     |
+| 全局位置       | `packages/server/src/server/orchestration-skills/internal/paths.ts`、`packages/server/src/server/orchestration-skills/internal/selection-store.ts`、`packages/server/src/terminal/agent-hooks/`、`packages/server/src/server/bootstrap.ts`                                                                 |
+| 工作区         | `packages/server/src/server/session.ts`（`open_project_request`）、`packages/server/src/server/workspace-registry-bootstrap.ts`                                                                                                                                                                            |
+| 建对话         | `packages/server/src/server/creation/index.ts`、`packages/server/src/server/agent/create-agent-lifecycle-dispatch.ts`                                                                                                                                                                                      |
+| 条目流         | `docs/timeline-sync.md`、`packages/server/src/server/agent/timeline/`                                                                                                                                                                                                                                      |
+| 空闲不起进程   | `docs/agent-lifecycle.md`、`packages/server/src/server/agent/idle-runtime-cleanup/index.ts`                                                                                                                                                                                                                |
+| 待处理请求     | `packages/server/src/server/agent/agent-manager.ts`、`packages/server/src/server/agent/permission-response.ts`                                                                                                                                                                                             |
+| 插话排队停止   | `packages/server/src/server/agent/agent-messages/`、`packages/server/src/server/session/agent-queue-source.ts`                                                                                                                                                                                             |
+| 标签和未读     | `packages/server/src/server/agent-attention-policy.ts`、`packages/server/src/server/agent/agent-manager.ts`                                                                                                                                                                                                |
+| 换提供方       | `packages/server/src/server/agent/provider-switch/`                                                                                                                                                                                                                                                        |
+| 模型看到的痕迹 | `packages/server/src/server/agent/provider-switch/handoff-context.ts`、`packages/server/src/server/agent/agent-messages/envelope.ts`                                                                                                                                                                       |
+| 条目流投影     | `packages/server/src/server/agent/timeline-projection.ts`（`TimelineProjection.appendProjected` 的合并规则，`src/host/translate/projection.ts` 照它重写）、`packages/protocol/src/timeline-identity.ts`、`packages/protocol/src/timeline-turn.ts`、`packages/server/src/server/agent/assistant-message.ts` |
+| 对话服务的翻译 | `packages/protocol/src/messages.ts`（`AgentSnapshotPayloadSchema`、`AgentTimelineEntryPayloadSchema`、`ProviderSnapshotEntrySchema`、`agent_update`、`workspace_update`）、`packages/protocol/src/agent-types.ts`（`AgentTimelineItem`、`ToolCallDetail`、`AgentPermissionRequest`）                       |
+| 换提供方的条目 | `packages/server/src/server/agent/provider-switch/`、`packages/protocol/src/agent-types.ts`（`ProviderSwitchTimelineItem`）                                                                                                                                                                                |
+| 排队的翻译     | `packages/protocol/src/messages.ts`（`QueuedAgentMessagePayloadSchema`）、`packages/client/src/sync/`                                                                                                                                                                                                      |
+| 引擎重启后续订 | `packages/server/src/server/agent/timeline/internal/fetch-page.ts`、`packages/client/src/timeline-subscription/index.ts`                                                                                                                                                                                   |

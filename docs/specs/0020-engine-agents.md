@@ -59,22 +59,7 @@
 
 ### 方法对照表
 
-| 我们的                  | 引擎的                                                                                                                           | 补了什么                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `workspaces.open`       | `open_project_request`                                                                                                           | —                                                                           |
-| `workspaces.list`       | `fetch_workspaces_request` 带订阅 + `workspace_update`                                                                           | 引擎不能按 id 过滤，host 内存里过滤                                         |
-| `agents.get`            | `fetch_agent_request`                                                                                                            | —                                                                           |
-| `agents.create`         | `agent.create.request`（`agentId`、`idempotencyKey` = agentId、`clientMessageId` = messageId、`workspaceId` + 目录、我们的标签） | —                                                                           |
-| `agents.send`           | `send_agent_message_request`（`messageId`、`activeTurnBehavior` 显式给）                                                         | —                                                                           |
-| `agents.switchProvider` | `agent.provider.switch.request`                                                                                                  | —                                                                           |
-| `agents.cancel`         | `cancel_agent_request`                                                                                                           | —                                                                           |
-| `agents.respond`        | `agent_permission_response`                                                                                                      | —                                                                           |
-| `agents.archive`        | `archive_agent_request`                                                                                                          | —                                                                           |
-| `agents.fetchTimeline`  | `fetch_agent_timeline_request`（`projected`，开场和往上翻按整回合）                                                              | —                                                                           |
-| `agents.listProviders`  | `get_providers_snapshot_request`                                                                                                 | 不列配置里关掉的                                                            |
-| `agents.list`           | `fetch_agents_request` 带订阅（含归档）+ `agent_update`                                                                          | 引擎那一侧只有 host 一个连接：host 镜像一份，按每个订阅方要不要已归档的分发 |
-| `agents.timeline`       | `agent.timeline.set_subscription` + `agent_stream`，开场和补缺口用 `fetch_agent_timeline_request`                                | 「快照 + 订阅」一个请求：先订阅、再拉、按 seq 去重；按引擎的规则实时合并    |
-| `agents.queue`          | 引擎的排队同步集合                                                                                                               | —                                                                           |
+我们的每个方法、话题对应引擎的哪个请求，写在 `plugins/engine/README.md` 的「方法对照表」里（那是它唯一的出处，升级时照它核对）。引擎没有、这里补的只有三处，都是我们的结构带出来的：`agents.list` 由 host 镜像一份、按订阅方要不要已归档的分发（引擎那一侧只有 host 一个连接）；`agents.timeline` 的「快照 + 订阅」由 host 拼成一个请求；条目流按引擎的规则实时合并（下一节）。
 
 ### 条目流的投影
 
