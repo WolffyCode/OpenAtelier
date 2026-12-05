@@ -9,3 +9,8 @@ export {
   type EngineRuntimeStatus,
 } from './runtime/engine-runtime.ts';
 export { locateEnginePackage, type EnginePackage } from './runtime/engine-package.ts';
+export {
+  createEnginePlugin,
+  type EnginePlugin,
+  type EnginePluginOptions,
+} from './engine-plugin.ts';

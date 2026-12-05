@@ -3,7 +3,7 @@
  * `translate/engine-shapes.ts` 的白名单解析，解析不了就在这里报错，报错里写明是哪个方法、哪个字段。
  * 引擎客户端的方法名、参数形状是没承诺稳定的那部分，升级时类型检查和契约测试会先在这里报出来。
  */
-import { MANAGED_LABEL, type EngineClient } from './engine-client.ts';
+import type { EngineClient } from '../runtime/engine-runtime.ts';
 import { z } from '@openatelier/sdk';
 import type {
   EngineCreateInput,
@@ -33,6 +33,9 @@ import {
   type EngineProvider,
   type EngineTimelinePage,
 } from '../translate/engine-shapes.ts';
+
+/** 我们建的对话都带这个标签（引擎的标签随对话记录存），以后引擎桥按它认出我们的对话。 */
+export const MANAGED_LABEL = { key: 'oa.managed', value: 'true' } as const;
 
 function parseOrExplain<Schema extends z.ZodType>(
   schema: Schema,

@@ -2,7 +2,7 @@
  * 按脚本回答的假引擎：只给对话服务的单测用，实现方法对照表的全部条目。条目流记成一行行原始条目，
  * 拉历史时按真实的投影规则合好再给，跟真引擎的形状一样。真实引擎上的行为由契约测试验。
  */
-import { MANAGED_LABEL } from '../client/engine-client.ts';
+import { MANAGED_LABEL } from '../client/engine-gateway.ts';
 import type { EnginePermissionResponse, EnginePort } from '../client/engine-port.ts';
 import type {
   AgentListListener,

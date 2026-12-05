@@ -11,7 +11,7 @@ import {
   type EngineAgent,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
-import type { EngineClient } from './engine-client.ts';
+import type { EngineClient } from '../runtime/engine-runtime.ts';
 
 /** 一个订阅：等它第一次建好，放手时调 `release`。 */
 export interface EngineWatch {
