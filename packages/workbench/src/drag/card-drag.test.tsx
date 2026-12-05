@@ -303,6 +303,12 @@ function anchorLayer(): Element | null {
   return document.querySelector('[data-seam-anchors]');
 }
 
+/** 按住一张卡的标题栏拖到某一点，不松手。 */
+function dragOntoPoint(dragged: CardId, to: Point): void {
+  const header = headerOf(dragged);
+  pressAndDrag(header, centerOf(header), to);
+}
+
 function activeSeam(): string | null | undefined {
   return document.querySelector('[data-active-seam]')?.getAttribute('data-active-seam');
 }
@@ -445,6 +451,61 @@ describe('目标不跑、让出来的空位站得住（需求 0014）', () => {
     const bar = document.querySelector('[data-active-seam]');
     const barLayer = bar === null ? 0 : Number(getComputedStyle(bar).zIndex);
     expect(barLayer).toBeGreaterThan(Number(getComputedStyle(cardElement(mover)).zIndex));
+  });
+});
+
+describe('画布区外面的一圈也算边（需求 0023）', () => {
+  test('拖到第一排上面冲进了顶栏：还是插到那张卡上面', async () => {
+    const { runtime } = await renderWorkbench();
+    const top = await placeCard(runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const mover = await placeCard(runtime, { col: 10, row: 8, w: 6, h: 6 });
+    const area = canvasViewport().getBoundingClientRect();
+    const intoTitlebar = { x: seamPoint(runtime, top, 'top').x, y: area.top - 20 };
+    dragOntoPoint(mover, intoTitlebar);
+    await expect.poll(() => activeSeam()).toBe(`${top}:top`);
+  });
+
+  test('拖动中顶栏不当窗口拖动区，松手后恢复：Mac 客户端里指针进了顶栏拖动也不会断', async () => {
+    const { runtime } = await renderWorkbench();
+    const mover = await placeCard(runtime, { col: 10, row: 8, w: 6, h: 6 });
+    const titlebar = page.getByRole('banner').element();
+    const regionOf = (): string => {
+      const style = getComputedStyle(titlebar);
+      return style.getPropertyValue('app-region') || style.getPropertyValue('-webkit-app-region');
+    };
+    expect(regionOf()).toBe('drag');
+    const header = centerOf(headerOf(mover));
+    const point = { x: header.x + 40, y: header.y };
+    dragOntoPoint(mover, point);
+    await expect.poll(regionOf).toBe('no-drag');
+    releasePointer(point);
+    await expect.poll(regionOf).toBe('drag');
+  });
+
+  test('拖到状态栏上：落点贴着画布底边', async () => {
+    const { runtime } = await renderWorkbench();
+    const mover = await placeCard(runtime, { col: 10, row: 2, w: 6, h: 6 });
+    const area = canvasViewport().getBoundingClientRect();
+    const header = centerOf(headerOf(mover));
+    const toStatusBar = { x: header.x, y: area.bottom + 10 };
+    dragOntoPoint(mover, toStatusBar);
+    await expect.poll(() => previewRect()?.bottom).toBe(screenTopOfRow(16) - CARD_GAP);
+  });
+
+  test('拖到左边窄条的按钮上：算画布外，没有落点，松手回原处', async () => {
+    const { runtime, left } = await renderTwoCards();
+    const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
+    const railButton = page
+      .getByRole('button', { name: '画布 1' })
+      .element()
+      .getBoundingClientRect();
+    const onRail = { x: railButton.left + railButton.width / 2, y: centerOf(headerOf(left)).y };
+    dragOntoPoint(left, onRail);
+    await expect.poll(() => isLifted(left)).toBe('true');
+    expect(previewRect()).toBeUndefined();
+    releasePointer(onRail);
+    await expect.poll(() => isLifted(left)).toBe('false');
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });
 

@@ -387,6 +387,19 @@ export class WorkbenchPage {
     return card;
   }
 
+  /**
+   * 在离眼前很远的地方摆一张卡（眼前这一屏左右半屏以外）：画布不画它（需求 0023），所以只等模型里摆好、
+   * 页签的内容建好，不等它出现在页面上。
+   */
+  async placeFarCard(cardTypeId: string, rect: GridRect): Promise<CreatedCard> {
+    const card = await this.createCard(cardTypeId);
+    await this.dispatchCanvas('resizeCard', { cardId: card.cardId, rect });
+    await expect.poll(() => this.rectOf(card.cardId)).toEqual(rect);
+    await expect(this.card(card.cardId)).toHaveCount(0);
+    await this.expectTabSettled(card.tabId);
+    return card;
+  }
+
   /** 用测试钩子在卡里加一个页签（组件 id 跟示例卡片的卡片类型 id 一样），等它的内容建好，返回新页签的 id。 */
   async addTab(cardId: string, component: string): Promise<string> {
     await this.dispatchCanvas('addTab', {

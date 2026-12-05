@@ -71,6 +71,11 @@ function cardIdAtPoint(point: { x: number; y: number }): string | null {
   return element?.closest('[data-card-id]')?.getAttribute('data-card-id') ?? null;
 }
 
+/** 这张卡的框画没画在页面上（需求 0023：离眼前远的卡不画）。 */
+function isDrawn(cardId: CardId): boolean {
+  return document.querySelector(`[data-card-id="${cardId}"]`) !== null;
+}
+
 function cardCenter(cardId: CardId): { x: number; y: number } {
   const box = cardElement(cardId).getBoundingClientRect();
   return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -347,6 +352,17 @@ describe('视口外的卡暂停', () => {
     await expect.poll(() => runtime.isTabActive(farTab)).toBe(true);
     expect(runtime.isTabActive(nearTab)).toBe(false);
     await expect.element(cardLocator(far).getByRole('textbox')).toBeInTheDocument();
+  });
+
+  test('只画眼前这一屏左右的卡：远处的卡连框也不画，滚过去才画出来，滚走了又收掉（需求 0023）', async () => {
+    const { runtime } = await renderWorkbench();
+    const near = await placeCard(runtime, SMALL_CARD);
+    const far = await placeCard(runtime, { col: 60, row: 0, w: 6, h: 6 });
+    expect(isDrawn(near)).toBe(true);
+    expect(isDrawn(far)).toBe(false);
+    canvasViewport().scrollLeft = 40 * TEST_GRID.colPx;
+    await expect.poll(() => isDrawn(far)).toBe(true);
+    await expect.poll(() => isDrawn(near)).toBe(false);
   });
 });
 

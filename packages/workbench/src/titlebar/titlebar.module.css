@@ -13,6 +13,11 @@
   white-space: nowrap;
   -webkit-app-region: drag;
 }
+/* 页面里正拖着东西时顶栏不当窗口拖动区：不然指针一进顶栏，系统就把鼠标拿走，拖动断掉、卡回原处。
+   拖卡时顶栏还算画布区的上边（需求 0023）。标记由 drag/pointer-drag.ts 在拖动开始时加、结束时撤 */
+:global(body[data-pointer-dragging='true']) .titlebar {
+  -webkit-app-region: no-drag;
+}
 .canvasTitle {
   display: inline-flex;
   align-items: center;

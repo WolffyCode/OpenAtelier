@@ -406,7 +406,7 @@ test.describe('页签：模型实例和暂停', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const near = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 6 });
-    const far = await workbench.placeCard(DEMO.counter, { col: 60, row: 0, w: 6, h: 6 });
+    const far = await workbench.placeFarCard(DEMO.counter, { col: 60, row: 0, w: 6, h: 6 });
     const secondTabId = await workbench.addTab(near.cardId, DEMO.counter);
     await expect.poll(() => workbench.isTabActive(secondTabId)).toBe(true);
     expect(await workbench.isTabActive(near.tabId)).toBe(false);

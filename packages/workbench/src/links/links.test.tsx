@@ -20,6 +20,7 @@ import {
   addIdleCanvas,
   addTabOfType,
   cardLocator,
+  cardStateOf,
   placeCard,
   renderWorkbench,
 } from '../testing.tsx';
@@ -284,6 +285,25 @@ describe('打开以后', () => {
     await expect.poll(() => document.querySelector(line)).not.toBeNull();
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
     await expect.poll(() => document.querySelector(line)).toBeNull();
+  });
+
+  test('连到滚出去没画出来的卡：线照样连过去，按它在画布上的位置算（需求 0023）', async () => {
+    const { runtime, links, linksTab } = await renderLinks();
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const bound = contentTab(runtime, linksTab)?.bound?.companion;
+    if (bound === undefined) {
+      throw new Error('没有开出联动的卡');
+    }
+    const boundCard = cardStateOf(runtime, bound);
+    const size = boundCard.status === 'floating' ? { w: 6, h: 6 } : boundCard.rect;
+    await activeCanvasOf(runtime).dispatch('moveCard', {
+      cardId: bound,
+      rect: { col: 80, row: 0, w: size.w, h: size.h },
+    });
+    await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).toBeNull();
+    await cardLocator(links).getByRole('button', { name: '联动', exact: true }).hover();
+    const line = `[data-link-from="${linksTab}"][data-link-to="${bound}"]`;
+    await expect.poll(() => document.querySelector(line)).not.toBeNull();
   });
 
   test('关有联动的卡先说清楚关联着谁、被谁关联；没有组件能接时提示', async () => {

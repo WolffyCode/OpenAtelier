@@ -1,4 +1,4 @@
-import type { CanvasState } from '@openatelier/client-core';
+import type { CanvasState, CardState } from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { linkShape, type AreaBox, type AreaPoint, type LinkShape } from './link-geometry.ts';
 import type { LinkView } from './link-views.ts';
@@ -52,13 +52,28 @@ function boxIn(element: Element, area: DOMRect): AreaBox {
   };
 }
 
-// 放大时被挡住的卡不画：线连到看不见的卡上没有意义
-function measureCards(root: HTMLElement, state: CanvasState, area: DOMRect): Map<CardId, AreaBox> {
+/** 没画出来的卡（滚出视口的普通卡，需求 0023）按模型里的位置算的框；算不了时是 `undefined`。 */
+export type UndrawnCardBox = (card: CardState) => AreaBox | undefined;
+
+// 放大时被挡住的卡不画：线连到看不见的卡上没有意义；滚出去没画的卡按模型里的位置算，线照样连过去
+function measureCards(
+  root: HTMLElement,
+  state: CanvasState,
+  measure: { readonly area: DOMRect; readonly undrawnBox: UndrawnCardBox },
+): Map<CardId, AreaBox> {
   const boxes = new Map<CardId, AreaBox>();
+  const isSomethingMaximized = state.maximizedCardId !== null;
   for (const card of state.cards) {
     const element = root.querySelector(`[data-card-id="${card.id}"]`);
-    if (element instanceof HTMLElement && element.dataset.hidden !== 'true') {
-      boxes.set(card.id, boxIn(element, area));
+    if (element instanceof HTMLElement) {
+      if (element.dataset.hidden !== 'true') {
+        boxes.set(card.id, boxIn(element, measure.area));
+      }
+      continue;
+    }
+    const box = isSomethingMaximized ? undefined : measure.undrawnBox(card);
+    if (box !== undefined) {
+      boxes.set(card.id, box);
     }
   }
   return boxes;
@@ -88,15 +103,19 @@ function countUp(counts: Map<CardId, number>, cardId: CardId): number {
 
 /**
  * 量一遍页面上卡片和页签的位置，算出这一帧要画的线、描边、小点。`root` 是画布区，
- * `tabIds` 是除了线的起点以外还要量的页签（到达提示）。
+ * `tabIds` 是除了线的起点以外还要量的页签（到达提示），`undrawnBox` 给没画出来的卡算框。
  */
 export function drawingOf(
   root: HTMLElement,
   state: CanvasState,
-  wanted: { readonly views: readonly LinkView[]; readonly tabIds: readonly TabId[] },
+  wanted: {
+    readonly views: readonly LinkView[];
+    readonly tabIds: readonly TabId[];
+    readonly undrawnBox: UndrawnCardBox;
+  },
 ): Drawing {
   const area = root.getBoundingClientRect();
-  const cards = measureCards(root, state, area);
+  const cards = measureCards(root, state, { area, undrawnBox: wanted.undrawnBox });
   const tabs = measureTabs(
     root,
     [...wanted.views.map((view) => view.fromTabId), ...wanted.tabIds],

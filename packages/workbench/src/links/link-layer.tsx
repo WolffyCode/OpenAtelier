@@ -1,8 +1,9 @@
-import type { CanvasState } from '@openatelier/client-core';
+import type { CanvasState, CardState } from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { rectToPixels, type GridMetrics } from '../canvas/grid-geometry.ts';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
@@ -173,6 +174,19 @@ function PickTargets(props: {
   ));
 }
 
+/** 滚出视口没画出来的普通卡（需求 0023）：按模型里的位置换算到画布区里。别的层的卡一直画着，量得到。 */
+function undrawnCardBox(
+  card: CardState,
+  view: { readonly metrics: GridMetrics; readonly scrollLeft: number },
+): AreaBox | undefined {
+  if (card.status !== 'normal') {
+    return undefined;
+  }
+  const pixels = rectToPixels(card.rect, view.metrics);
+  const left = pixels.left - view.scrollLeft;
+  return { left, top: pixels.top, right: left + pixels.width, bottom: pixels.top + pixels.height };
+}
+
 /**
  * 盖在三层卡片上面的联动层：连线、目标卡的描边、发起页签上的小点、线上的标签、到达提示、
  * 「选择已有」时每张卡上的「开到这张」。只在要画的时候每帧量一遍卡和页签的位置，位置没变就不重画。
@@ -180,7 +194,7 @@ function PickTargets(props: {
 export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
   const { runtime } = useWorkbench();
-  const { areaRef } = useCanvasEnvironment();
+  const { areaRef, viewportRef, metrics } = useCanvasEnvironment();
   const ui = useLinks((linkState) => linkState);
   const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
   const [drawing, setDrawing] = useState<Drawing>(NOTHING);
@@ -194,7 +208,15 @@ export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
     const next =
       root === null || !isNeeded
         ? NOTHING
-        : drawingOf(root, state, { views, tabIds: arrival === null ? [] : [arrival.tabId] });
+        : drawingOf(root, state, {
+            views,
+            tabIds: arrival === null ? [] : [arrival.tabId],
+            undrawnBox: (card) =>
+              undrawnCardBox(card, {
+                metrics,
+                scrollLeft: viewportRef.current?.scrollLeft ?? 0,
+              }),
+          });
     const signature = signatureOf(next);
     if (signature !== signatureRef.current) {
       signatureRef.current = signature;

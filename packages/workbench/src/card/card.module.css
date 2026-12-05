@@ -40,6 +40,8 @@
   z-index: 40;
   pointer-events: none;
   transition: scale 0.15s var(--oa-ease);
+  /* 单独一层：跟着指针走时只挪这一层，不重画卡里的内容（需求 0023） */
+  will-change: translate, scale;
 }
 /* 松手后从松手的地方滑到落点、变回原来的大小：还带着拿起来时的样子，只把位置和缩小的过渡打开 */
 .card[data-lifted='true'][data-landing='true'] {
