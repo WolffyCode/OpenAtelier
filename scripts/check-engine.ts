@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ENGINE_PLUGIN_DIR, readEngineDeclaration } from './lib/engine-declaration.ts';
-import { pinEngineVersion } from './lib/engine-contract.ts';
+import { allowedBuildPackages, pinEngineVersion } from './lib/engine-contract.ts';
 import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
 
 const CONTRACT_SUITE = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.engine.config.ts'];
@@ -58,14 +58,20 @@ function prepareWorktree(
     manifestPath,
     pinEngineVersion(readFileSync(manifestPath, 'utf8'), enginePackages, version),
   );
-  // 不跑仓库的 prepare：它会把共用的 Git 钩子里 lefthook 的路径写成这个临时目录，删掉后钩子就找不到它
+  // 不跑仓库的 prepare：它会把共用的 Git 钩子里 lefthook 的路径写成这个临时目录，删掉后钩子就找不到它。
+  // 所以装的时候跳过所有安装脚本，再只重建 allowBuilds 放行的包（rebuild --pending 会把根的 prepare 也跑了）
+  const workspaceYaml = readFileSync(join(directory, 'pnpm-workspace.yaml'), 'utf8');
   return (
     runStep(
       `装引擎 ${version}`,
       ['pnpm', 'install', '--no-frozen-lockfile', '--ignore-scripts'],
       directory,
     ) &&
-    runStep('构建要安装脚本的依赖', ['pnpm', 'rebuild', '--pending'], directory) &&
+    runStep(
+      '构建要安装脚本的依赖',
+      ['pnpm', 'rebuild', '-r', ...allowedBuildPackages(workspaceYaml)],
+      directory,
+    ) &&
     runStep('编译 vendor/cordis', ['pnpm', 'run', 'build:vendor'], directory)
   );
 }

@@ -72,3 +72,20 @@ export function branchTouchesEngine(): boolean {
   };
   return touchesEngine(changes, readEngineDeclaration().packageScope);
 }
+
+const ALLOW_BUILDS_KEY = 'allowBuilds:';
+const ALLOWED_BUILD_LINE = /^\s+['"]?([^'":\s]+)['"]?:\s*true\s*$/;
+
+/** pnpm-workspace.yaml 的 `allowBuilds` 里放行（值为 true）的包。 */
+export function allowedBuildPackages(workspaceYaml: string): string[] {
+  const lines = workspaceYaml.split('\n');
+  const start = lines.findIndex((line) => line.trim() === ALLOW_BUILDS_KEY);
+  if (start === -1) {
+    return [];
+  }
+  const block = lines.slice(start + 1);
+  const end = block.findIndex((line) => line.length > 0 && !/^\s/.test(line));
+  return (end === -1 ? block : block.slice(0, end))
+    .map((line) => ALLOWED_BUILD_LINE.exec(line)?.[1])
+    .filter((name): name is string => name !== undefined);
+}

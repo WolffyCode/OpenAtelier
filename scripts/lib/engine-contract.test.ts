@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { pinEngineVersion, touchesEngine } from './engine-contract.ts';
+import { allowedBuildPackages, pinEngineVersion, touchesEngine } from './engine-contract.ts';
 
 // 编出来的引擎 scope，免得本文件自己被引擎名门禁拦下
 const SCOPE = '@getzorbo/';
@@ -69,5 +69,27 @@ describe('换引擎版本', () => {
     expect(() => pinEngineVersion(manifest, ['@getzorbo/relay'], '0.20.0')).toThrow(
       '@getzorbo/relay',
     );
+  });
+});
+
+describe('放行运行安装脚本的包', () => {
+  test('只取 allowBuilds 里值为 true 的，后面别的配置不算', () => {
+    const yaml = [
+      'packages:',
+      '  - apps/*',
+      'allowBuilds:',
+      '  electron-winstaller: false',
+      '  esbuild: true',
+      "  '@scope/native': true",
+      '  lefthook: false',
+      'catalog:',
+      '  esbuild: true',
+    ].join('\n');
+
+    expect(allowedBuildPackages(yaml)).toEqual(['esbuild', '@scope/native']);
+  });
+
+  test('没有 allowBuilds 时一个都不放行', () => {
+    expect(allowedBuildPackages('packages:\n  - apps/*\n')).toEqual([]);
   });
 });
