@@ -8,17 +8,11 @@ import type { ResolvedTopic } from './remote-hub.ts';
 
 /** `sub.open` 帧。 */
 export type SubOpenFrame = Extract<HostFrame, { t: 'sub.open' }>;
-/** `sub.event` 帧。 */
-type SubEventFrame = Extract<HostFrame, { t: 'sub.event' }>;
 
 /** 一条订阅往它所在的连接上发东西的出口。 */
 interface SubscriptionChannel {
-  /** 发 `sub.open`、`sub.reset`、`sub.closed`。 */
+  /** 发这条订阅的帧：`sub.open`、`sub.event`、`sub.reset`、`sub.closed`。 */
   send(frame: HostFrame): void;
-  /** 发一条增量；返回 `false` 表示这条订阅的积压超了，这条没发。 */
-  sendEvent(frame: SubEventFrame): boolean;
-  /** 丢掉这条订阅还排在队列里的增量。 */
-  discardEvents(): void;
   /** 订阅结束了，从连接的订阅表里拿掉它。 */
   ended(): void;
 }
@@ -45,7 +39,7 @@ function hostOpeningReason(
 
 /**
  * 一个客户端的一条订阅：调话题实现拿开场，把实现推的增量编好号发出去，结束时调实现的 `dispose()`（只调一次）。
- * 结束的情形：退订、断线、host 停止、服务不可用、积压超限、实现调 `sink.reset()`、实现没守契约。
+ * 结束的情形：退订、断线、host 停止、服务不可用、实现调 `sink.reset()`、实现没守契约。
  */
 export class HostSubscription {
   readonly serviceName: string;
@@ -115,9 +109,7 @@ export class HostSubscription {
     }
     this.options.channel.send(frame);
     for (const event of this.sequencer.start({ epoch: frame.epoch, seq: frame.seq })) {
-      if (!this.deliver(event)) {
-        return;
-      }
+      this.deliver(event);
     }
   }
 
@@ -179,16 +171,8 @@ export class HostSubscription {
     }
   }
 
-  private deliver(event: SequencedEvent): boolean {
-    const { id, channel } = this.options;
-    const isQueued = channel.sendEvent({ t: 'sub.event', id, ...event });
-    if (isQueued) {
-      return true;
-    }
-    channel.discardEvents();
-    channel.send({ t: 'sub.reset', id, reason: 'overflow' });
-    this.end();
-    return false;
+  private deliver(event: SequencedEvent): void {
+    this.options.channel.send({ t: 'sub.event', id: this.options.id, ...event });
   }
 
   private reset(): void {

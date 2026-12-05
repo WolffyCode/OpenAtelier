@@ -59,13 +59,17 @@ interface ScheduledTimer {
   readonly callback: () => void;
 }
 
-/** 手动推进的计时器：测 5 秒握手超时、45 秒心跳时不真等。 */
+/** 手动推进的时钟和计时器：测 15 秒握手超时、45 秒心跳租约时不真等。 */
 export class ManualTimers implements HostTimers {
-  private now = 0;
+  private current = 0;
   private scheduled: ScheduledTimer[] = [];
 
+  now(): number {
+    return this.current;
+  }
+
   schedule(callback: () => void, delayMs: number): () => void {
-    const timer = { at: this.now + delayMs, callback };
+    const timer = { at: this.current + delayMs, callback };
     this.scheduled.push(timer);
     return () => {
       this.scheduled = this.scheduled.filter((candidate) => candidate !== timer);
@@ -74,7 +78,7 @@ export class ManualTimers implements HostTimers {
 
   /** 往前推 `milliseconds`，到点的按时间顺序调。 */
   advance(milliseconds: number): void {
-    const target = this.now + milliseconds;
+    const target = this.current + milliseconds;
     for (;;) {
       const due = this.scheduled
         .filter((timer) => timer.at <= target)
@@ -83,9 +87,9 @@ export class ManualTimers implements HostTimers {
         break;
       }
       this.scheduled = this.scheduled.filter((timer) => timer !== due);
-      this.now = due.at;
+      this.current = due.at;
       due.callback();
     }
-    this.now = target;
+    this.current = target;
   }
 }

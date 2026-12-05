@@ -3,6 +3,10 @@ import type { AddressInfo } from 'node:net';
 import { WebSocketServer } from 'ws';
 import { describeError } from '../remote/errors.ts';
 import { Connection, type ConnectionContext } from './connection.ts';
+import { SocketLease } from './socket-lease.ts';
+
+/** 服务要用到的 host 部件；心跳租约由服务自己建。 */
+export type ServerContext = Omit<ConnectionContext, 'lease'>;
 
 const LOOPBACK_HOST = '127.0.0.1';
 // 路径照内部引擎（websocket-server.ts）
@@ -10,6 +14,8 @@ const SOCKET_PATH = '/ws';
 const NOT_FOUND_STATUS = 404;
 // 停止时等客户端回关闭帧的最长时间，过了直接掐断：不能让一个不读的客户端拖住 host 退出
 const SHUTDOWN_GRACE_MS = 1_000;
+// 照内部引擎 websocket/physical-socket.ts 的 APPLICATION_SOCKET_LEASE_CHECK_INTERVAL_MS
+const LEASE_CHECK_INTERVAL_MS = 10_000;
 
 function listenOn(server: Server, port: number): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -31,7 +37,8 @@ function listenOn(server: Server, port: number): Promise<number> {
 
 /**
  * host 的 WebSocket 服务：只听本机回环 `ws://127.0.0.1:<端口>/ws`，每条连接一个 {@link Connection}。
- * 服务变成不可用、或者撤掉时，关掉各连接上它的订阅。
+ * 服务变成不可用、或者撤掉时，关掉各连接上它的订阅；每 10 秒查一次心跳租约，到期的连接直接断开（照内部引擎
+ * `websocket-server.ts` 的 `startApplicationSocketLeaseInterval`）。
  */
 export class HostServer {
   private readonly context: ConnectionContext;
@@ -39,8 +46,13 @@ export class HostServer {
   private readonly httpServer: Server;
   private readonly socketServer: WebSocketServer;
   private readonly stopWatchingServices: () => void;
+  private cancelLeaseCheck: () => void;
 
-  constructor(context: ConnectionContext) {
+  constructor(serverContext: ServerContext) {
+    const context: ConnectionContext = {
+      ...serverContext,
+      lease: new SocketLease<Connection>(serverContext.timers),
+    };
     this.context = context;
     this.httpServer = createServer((_request, response) => {
       response.writeHead(NOT_FOUND_STATUS).end();
@@ -58,6 +70,7 @@ export class HostServer {
     this.stopWatchingServices = context.hub.onChange((serviceName) => {
       this.closeSubscriptionsIfUnavailable(serviceName);
     });
+    this.cancelLeaseCheck = this.scheduleLeaseCheck();
   }
 
   /**
@@ -72,10 +85,11 @@ export class HostServer {
   /** 撤掉所有订阅、以 1001 关掉所有连接，再关监听；不回关闭帧的连接过一会儿直接掐断。 */
   async close(): Promise<void> {
     this.stopWatchingServices();
+    this.cancelLeaseCheck();
     const connections = [...this.connections];
     const cancelGrace = this.context.timers.schedule(() => {
       for (const connection of connections) {
-        connection.terminate();
+        connection.terminate('host 停止时客户端没回关闭帧');
       }
     }, SHUTDOWN_GRACE_MS);
     await Promise.all(connections.map((connection) => connection.shutdown()));
@@ -91,6 +105,15 @@ export class HostServer {
     await new Promise<void>((resolve, reject) => {
       this.httpServer.close((error) => (error === undefined ? resolve() : reject(error)));
     });
+  }
+
+  private scheduleLeaseCheck(): () => void {
+    return this.context.timers.schedule(() => {
+      for (const connection of this.context.lease.listExpired()) {
+        connection.terminate('心跳租约到期');
+      }
+      this.cancelLeaseCheck = this.scheduleLeaseCheck();
+    }, LEASE_CHECK_INTERVAL_MS);
   }
 
   private closeSubscriptionsIfUnavailable(serviceName: string): void {

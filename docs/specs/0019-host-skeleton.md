@@ -30,9 +30,9 @@
 
 握手和心跳：
 
-- [x] 连上后 5 秒内没收到 `hello` 就断开。
+- [x] 连上后 15 秒内没收到 `hello` 就断开。
 - [x] 协议版本不一致回 `hello.rejected { reason: 'protocol-mismatch' }`，凭据不对回 `hello.rejected { reason: 'bad-credential' }`，然后断开；通过回 `welcome`：`hostId`、`hostEpoch`、`hostVersion`、`role: 'window'`、各服务的可用状态。
-- [x] 收到 `ping` 回 `pong`；45 秒没收到任何帧就断开（测试用注入的时钟，不真等）。
+- [x] 收到 `ping` 回 `pong`。照引擎的心跳租约：第一次收到 `ping` 后领 45 秒租约，之后收到任何帧都续；每 10 秒查一次，到期的连接直接断开；没 `ping` 过的连接不因心跳断开（测试用注入的时钟，不真等）。
 - [x] 设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 时 host 启动就签一份窗口凭据写进那个文件（权限 0600），`hello` 带它才放行；没设时没有任何凭据能连上。
 
 方法调用：
@@ -45,7 +45,7 @@
 - [x] 订阅回 `sub.open`；开场数据回来之前实现推的事件先攒着，开场之后序号来源是 `source` 的话题丢掉 `seq` 不比开场新的。
 - [x] `source` 话题带游标续订时只补游标之后的；之后每条 `sub.event` 的 `prevSeq` 等于上一条的 `seq`。
 - [x] `host` 话题由 host 编号（`epoch` 是 `hostEpoch`），重订一律回整份。
-- [x] 一个客户端的一条订阅积压超过 1000 个事件或 4 MiB 时，丢掉积压、发 `sub.reset { reason: 'overflow' }`、撤掉这条订阅；实现调 `sink.reset()` 时发 `sub.reset { reason: 'epoch-changed' }`、撤掉这条订阅。
+- [x] 照引擎：一条连接还没写出去的数据超过 64 MiB 时直接断开这条连接（它的订阅随之撤掉，客户端重连后带游标重订）；实现调 `sink.reset()` 时发 `sub.reset { reason: 'epoch-changed' }`、撤掉这条订阅。
 - [x] 退订、断线、host 停止时调订阅的 `dispose()`；服务变成不可用时，它的订阅收到 `sub.closed`（带 `UNAVAILABLE`）。
 - [x] 内置的 `host` 服务的 `status` 话题给出各服务的可用状态，`setStatus` 一变就推。
 
@@ -72,7 +72,7 @@ const host = await createHost({
   port, // 0 = 随机
   hostVersion,
   testCredentialFile, // 可选：签一份窗口凭据写进这个文件
-  timers, // 可选：握手超时、心跳用的计时器，测试注入
+  timers, // 可选：握手超时、心跳租约用的时钟和计时器，测试注入
 });
 host.hostId;
 host.hostEpoch;
@@ -83,7 +83,7 @@ await host.stop(); // 先停插件，再关监听和所有连接，最后关日�
 
 - 插件的后台半是一个 cordis 插件（`{ name, inject, apply }`），类型是 `HostPlugin`。它声明 `inject: ['remote']`，在 `apply` 里调 `ctx.remote.provide`；插件停掉时，它提供的服务随 cordis 的副作用一起撤掉。
 - `apps/host` 不直接碰 cordis（依赖方向不许），装插件、按顺序停都经 `Host`。
-- `HostTimers` 只有 `setTimeout`、`clearTimeout` 两个方法；不给就用 Node 的。
+- `HostTimers` 只有 `now`、`schedule` 两个方法；不给就用 Node 的。
 
 ### `ctx.remote`
 
@@ -103,12 +103,18 @@ await host.stop(); // 先停插件，再关监听和所有连接，最后关日�
 ### 连接
 
 - **地址**：`ws://127.0.0.1:<端口>/ws`，路径照引擎（`websocket-server.ts:1053`）。只监听本机回环。
-- **握手**：照引擎 `websocket-server.ts` 的 `handleHello`。连上后 5 秒内要收到 `hello`，否则以 4001 断开；`hello` 之前收到别的帧或格式不对，以 4002 断开；先查协议版本（不一致回 `hello.rejected { protocol-mismatch }`，以 4003 断开；只要是带着数字版本号的 `hello` 就先看版本，以后的版本 `hello` 长得不一样也能收到这个回复、提示升级），再查凭据（不对回 `hello.rejected { bad-credential }`，以 4401 断开）。断开码都照引擎。
-- **心跳**：收到 `ping` 回 `pong { at }`（`at` 原样带回）。`welcome` 之后每收到一帧就重新计时，45 秒一帧都没收到就直接掐断连接（照引擎租约到期的做法用 `terminate`，不走关闭握手：关闭帧排在积压的数据后面，挡不住一个不读的客户端）。
+- **握手**：照引擎 `websocket-server.ts` 的 `handleHello`。连上后 15 秒内要收到 `hello`（引擎 `packages/server/src/server/websocket-server.ts:568`），否则以 4001 断开；`hello` 之前收到别的帧或格式不对，以 4002 断开；先查协议版本（不一致回 `hello.rejected { protocol-mismatch }`，以 4003 断开；只要是带着数字版本号的 `hello` 就先看版本，以后的版本 `hello` 长得不一样也能收到这个回复、提示升级），再查凭据（不对回 `hello.rejected { bad-credential }`，以 4401 断开）。断开码都照引擎（`websocket-server.ts:176`、`:569`～`:572`）。
+- **心跳**：收到 `ping` 回 `pong { at }`（`at` 原样带回）。租约照内部引擎 v0.19.1（`a9a803be`）：
+  - 握手之后第一次收到 `ping` 时领租约，到期时刻是现在加 45 秒（`websocket-server.ts:3034`～`:3039`）；之后收到任何一帧都续 45 秒，没领过的不续（`websocket-server.ts:2997`，`packages/server/src/server/websocket/physical-socket.ts:12`～`:45` 的 `ApplicationSocketLease`）。没 `ping` 过的连接没有租约，不因心跳断开。
+  - 服务每 10 秒查一次，租约到期的连接直接掐断（`physical-socket.ts:7`～`:8` 的两个常量，`websocket-server.ts:1082`～`:1093`）。所以从最后一帧算起，断开发生在 45～55 秒之间。
+  - 掐断用 `terminate`，不走关闭握手，客户端看到 1006（`websocket-server.ts:1614`～`:1640` 的 `closePhysicalSocket`）。
 - **`welcome` 之后的坏帧**：照引擎，带 `id` 的 `req`、`sub` 分别回 `res { INVALID_INPUT }`、`sub.closed { INVALID_INPUT }`；别的记日志后忽略，不断开（以后加的帧在旧 host 上不会把连接弄断）。
 - **订阅 id 重复**：照引擎旧客户端那一路，先撤掉旧的那条再开新的。
 - **退订**：撤掉订阅，不回帧。
-- **发送和积压**：每条连接一个发送队列，按顺序发；已经交给 WebSocket、还没写进系统的字节最多 64 KiB，超了先排在队列里，写完一批再接着发。队列里某条订阅的 `sub.event` 超过 1000 条或 4 MiB，就把它在队列里的事件全部丢掉，发 `sub.reset { overflow }`，撤掉这条订阅。`sub.open`、`sub.reset`、`sub.closed`、`res` 不算积压。
+- **发送和积压**：照内部引擎 v0.19.1（`a9a803be`）的 `ensureOutboundCapacity`（`websocket-server.ts:1589`～`:1601`）。每发一帧之前：
+  - 连接已经不是打开状态就不发，这一帧丢掉。
+  - 这条连接还没写出去的字节（ws 的 `bufferedAmount`）加上这一帧超过 64 MiB（`physical-socket.ts:1`～`:4` 的 `MAX_PHYSICAL_SOCKET_BUFFERED_BYTES`，判断在 `:89`～`:95`），就不发这一帧，记日志后直接掐断这条连接（`websocket-server.ts:1603`～`:1612` 的 `closeAtOutboundHighWater` 转 `closePhysicalSocket`，用 `terminate`，没有关闭码，客户端看到 1006）。断开后这条连接上的订阅全部撤掉，客户端重连后带游标重订，效果跟按订阅重置一样。
+  - 引擎在这里还加上分块发送的排队字节，我们没有分块发送，只看 `bufferedAmount`。
 - **服务变成不可用、或者撤掉**：它在各连接上的订阅回 `sub.closed { UNAVAILABLE }` 并撤掉。
 - **断线、host 停止**：撤掉这条连接的全部订阅；host 停止时以 1001 关掉每条连接。
 
@@ -158,10 +164,9 @@ await client.closed; // 断开码和原因
 - **`apps/host` 加了两个工作区内的开发依赖**（`@openatelier/sdk`、`@openatelier/testkit`，只给测试和示例插件用），锁文件因此多了几行；没有新的第三方包。
 
 - **`OPENATELIER_PORT` 必须给，没有默认端口。** 引擎有默认端口，但我们的端口跟浏览器页面的地址、以后的配对绑在一起，定一个固定值要主人拍板；现在拉起 host 的只有测试工具，以后是 Mac 客户端，都会显式给。
-- **积压用自己的发送队列，不直接看 WebSocket 的缓冲。** 交给 WebSocket 的数据撤不回来，「丢掉积压」只能丢还在自己手里的；所以只让 64 KiB 进 WebSocket，其余排在队列里。引擎没有按订阅的积压上限，只有每条连接 64 MiB 的兜底断开（`websocket/physical-socket.ts`），那一条这次不做。
+- **积压照引擎按连接封顶、不按订阅。** 设计稿写的是每条订阅最多 1000 个事件或 4 MiB、超了发 `sub.reset { overflow }`；引擎没有这一条，只有每条连接 64 MiB 的兜底断开。照维护者「行为先跟引擎一致」改成引擎的做法：断线后客户端带游标重订，效果等价。`sub.reset` 帧本身还在，实现调 `sink.reset()` 时用。
 - **开场之前攒的事件不设上限**：照引擎，取开场只在订阅刚开时发生一次，时间很短。
-- **心跳从 `welcome` 起算。** 引擎只在收到第一个 `ping` 之后才开始算租约（为了不断开不发 `ping` 的老客户端）；我们的客户端从第一版起就发 `ping`，按设计「45 秒没收到任何帧就断开」。
-- **握手超时 5 秒**：协议（0016）定的；引擎是 15 秒。
+- **心跳和握手超时照引擎**：设计稿写的是「45 秒没收到任何帧就断开」「5 秒内要 `hello`」；照维护者「行为先跟引擎一致」改成引擎的租约（第一次 `ping` 后才算、每 10 秒查一次）和 15 秒握手超时。
 
 ### 这次不做
 
@@ -176,29 +181,28 @@ await client.closed; // 断开码和原因
 | `cancel`、`client.update`、`ui.req` 帧                           | 用到它们的需求，由协议负责人加帧 |
 | 插件装载机制（从目录装插件、热重载）                             | 插件装载机制                     |
 | host 密钥（Ed25519）和由公钥算出的 `hostId`                      | 配对                             |
-| 每条连接 64 MiB 的兜底断开                                       | 需要时单独提                     |
 
 ## 验收记录
 
-| 验收标准                                                               | 怎么验的                                                                                                                                                                                                                         |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 只打一行 `READY`，日志进 `logs/host.log`                               | `apps/host/src/host-process.test.ts`「起好后标准输出只有一行 READY，标准错误是空的，日志写进数据目录的 logs/host.log」                                                                                                           |
-| `hostId` 重启不变、`hostEpoch` 每次换                                  | `apps/host/src/host-process.test.ts`「hostId 存在数据目录里，重启后不变；hostEpoch 每次启动都换」；`packages/host-core/src/identity.test.ts`「hostId」两条                                                                       |
-| 第二个 host 打印地址后退出；锁的主人不在了就接过来                     | `apps/host/src/host-process.test.ts`「同一个数据目录已经有 host 在跑：第二个打印它的地址后退出，第一个照常」「锁里的进程已经不在了：新的 host 接过锁照常启动」；`apps/host/src/host-lock.test.ts` 六条                           |
-| 端口被占直接报错；端口 0 随机、写进 `READY`                            | `apps/host/src/host-process.test.ts`「端口被占时直接报错退出，不换端口」；每个真实进程的用例都用端口 0，从 `READY` 拿端口连上                                                                                                    |
-| SIGTERM、标准输入关闭停干净；10 秒没停完退出码 1                       | `apps/host/src/host-process.test.ts`「收到 SIGTERM：先停插件（订阅随之撤掉）、再关监听和连接、放掉锁，退出码 0」「标准输入关闭（父进程没了）：同样停干净，退出码 0」「插件 10 秒还没停完：记日志后直接退出，退出码 1」           |
-| 删掉不用的 `OPENATELIER_*`；默认数据目录                               | `apps/host/src/host-process.test.ts`「继承来的、这次不用的 OPENATELIER_* 被删掉」；`apps/host/src/environment.test.ts` 三条                                                                                                      |
-| 5 秒没 `hello` 断开                                                    | `apps/host/src/host-process.test.ts`「连上后 5 秒内不发 hello 就断开」（真实进程、真等 5 秒）；`apps/host/src/heartbeat.test.ts`「连上后 5 秒内没收到 hello 就断开（注入的时钟）」                                               |
-| 两种 `hello.rejected`；`welcome` 的内容                                | `apps/host/src/protocol.test.ts`「握手」一组：welcome、bad-credential（4401）、protocol-mismatch（4003，含以后的版本格式不同的 hello）、hello 之前的坏帧（4002）                                                                 |
-| `ping` 回 `pong`；45 秒没帧断开                                        | `apps/host/src/protocol.test.ts`「ping 回 pong，at 原样带回」；`apps/host/src/heartbeat.test.ts`「45 秒没收到任何帧就断开；收到 ping 回 pong 并重新计时（注入的时钟）」                                                          |
-| 测试凭据 0600，只认这一份；没设时谁都连不上                            | `packages/host-core/src/identity.test.ts`「窗口凭据」两条；`apps/host/src/protocol.test.ts`「凭据不对时回 hello.rejected { bad-credential }」                                                                                    |
-| `INVALID_INPUT`、`NOT_FOUND`、`UNAVAILABLE`                            | `apps/host/src/protocol.test.ts`「入参不合 schema 回 INVALID_INPUT」「没有这个方法回 NOT_FOUND，原型上的名字也找不到」「握手之后的坏帧」「服务变成不可用：……」                                                                   |
-| `RemoteError` 原样；别的异常和坏出参回 `INTERNAL`、不外送、进日志      | `apps/host/src/protocol.test.ts`「实现抛 RemoteError 时原样回给客户端」「实现抛别的异常、出参不合 schema 时回 INTERNAL，异常文字不外送、记进日志」                                                                               |
-| 开场前的事件按 seq 去重                                                | `apps/host/src/protocol.test.ts`「开场之前推的事件按 seq 去重：只发比开场新的，prevSeq 接得上」；`packages/host-core/src/remote/event-sequencer.test.ts`                                                                         |
-| 带游标续订只补缺的；`prevSeq` 连续                                     | `apps/host/src/protocol.test.ts`「没带游标：开场是整份……」「带游标续订只补游标之后的；之后每条的 prevSeq 等于上一条的 seq」                                                                                                      |
-| `host` 话题由 host 编号、重订回整份                                    | `apps/host/src/protocol.test.ts`「host 编号的话题：epoch 是 hostEpoch，开场 0、之后每条加一，重订一律回整份」                                                                                                                    |
-| 积压超限发 `sub.reset { overflow }`；`sink.reset()` 发 `epoch-changed` | `apps/host/src/protocol.test.ts`「积压超过 1000 个事件……」「积压超过 4 MiB……」「实现调 sink.reset()……」，都核对了实现的 `dispose()` 被调                                                                                         |
-| 退订、断线、host 停止调 `dispose()`；服务不可用时订阅收到 `sub.closed` | `apps/host/src/protocol.test.ts`「退订和断线都调订阅的 dispose()；退订不回帧」「同一个 id 再订：撤掉旧的、开新的」「服务变成不可用：……」；`apps/host/src/host-process.test.ts`「收到 SIGTERM……」核对日志里订阅撤了在监听关掉之前 |
-| `host.status` 推送变化                                                 | `apps/host/src/protocol.test.ts`「服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，host.status 推送变化；恢复后照常」                                                                                                             |
-| testkit 起真实 host 进程                                               | 上面 `apps/host/src/host-process.test.ts` 和 `apps/host/src/protocol.test.ts`（真实进程）的每一条都经 `startHostProcess`；host 发来的每一帧都被 `connectProtocolClient` 按协议的 schema 校验过                                   |
-| `pnpm check:merge` 通过                                                | 2026-12-04 在提交 `cdb94dd` 上跑：格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定、单测和覆盖率、Chromium 端到端 12 项全过                                                                  |
+| 验收标准                                                               | 怎么验的                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 只打一行 `READY`，日志进 `logs/host.log`                               | `apps/host/src/host-process.test.ts`「起好后标准输出只有一行 READY，标准错误是空的，日志写进数据目录的 logs/host.log」                                                                                                                                                                                                               |
+| `hostId` 重启不变、`hostEpoch` 每次换                                  | `apps/host/src/host-process.test.ts`「hostId 存在数据目录里，重启后不变；hostEpoch 每次启动都换」；`packages/host-core/src/identity.test.ts`「hostId」两条                                                                                                                                                                           |
+| 第二个 host 打印地址后退出；锁的主人不在了就接过来                     | `apps/host/src/host-process.test.ts`「同一个数据目录已经有 host 在跑：第二个打印它的地址后退出，第一个照常」「锁里的进程已经不在了：新的 host 接过锁照常启动」；`apps/host/src/host-lock.test.ts` 六条                                                                                                                               |
+| 端口被占直接报错；端口 0 随机、写进 `READY`                            | `apps/host/src/host-process.test.ts`「端口被占时直接报错退出，不换端口」；每个真实进程的用例都用端口 0，从 `READY` 拿端口连上                                                                                                                                                                                                        |
+| SIGTERM、标准输入关闭停干净；10 秒没停完退出码 1                       | `apps/host/src/host-process.test.ts`「收到 SIGTERM：先停插件（订阅随之撤掉）、再关监听和连接、放掉锁，退出码 0」「标准输入关闭（父进程没了）：同样停干净，退出码 0」「插件 10 秒还没停完：记日志后直接退出，退出码 1」                                                                                                               |
+| 删掉不用的 `OPENATELIER_*`；默认数据目录                               | `apps/host/src/host-process.test.ts`「继承来的、这次不用的 OPENATELIER_* 被删掉」；`apps/host/src/environment.test.ts` 三条                                                                                                                                                                                                          |
+| 15 秒没 `hello` 断开                                                   | `apps/host/src/host-process.test.ts`「连上后 15 秒内不发 hello 就断开」（真实进程、真等 15 秒）；`apps/host/src/heartbeat.test.ts`「连上后 15 秒内没收到 hello 就断开（注入的时钟）」                                                                                                                                                |
+| 两种 `hello.rejected`；`welcome` 的内容                                | `apps/host/src/protocol.test.ts`「握手」一组：welcome、bad-credential（4401）、protocol-mismatch（4003，含以后的版本格式不同的 hello）、hello 之前的坏帧（4002）                                                                                                                                                                     |
+| `ping` 回 `pong`；心跳租约照引擎                                       | `apps/host/src/protocol.test.ts`「ping 回 pong，at 原样带回」；`apps/host/src/heartbeat.test.ts`「没发过 ping 的连接没有心跳租约，多久不说话都不断开（注入的时钟）」「第一次 ping 之后领 45 秒租约，收到任何帧都续；到期后下一次检查（每 10 秒一次）就断开（注入的时钟）」；`packages/host-core/src/connection/socket-lease.test.ts` |
+| 测试凭据 0600，只认这一份；没设时谁都连不上                            | `packages/host-core/src/identity.test.ts`「窗口凭据」两条；`apps/host/src/protocol.test.ts`「凭据不对时回 hello.rejected { bad-credential }」                                                                                                                                                                                        |
+| `INVALID_INPUT`、`NOT_FOUND`、`UNAVAILABLE`                            | `apps/host/src/protocol.test.ts`「入参不合 schema 回 INVALID_INPUT」「没有这个方法回 NOT_FOUND，原型上的名字也找不到」「握手之后的坏帧」「服务变成不可用：……」                                                                                                                                                                       |
+| `RemoteError` 原样；别的异常和坏出参回 `INTERNAL`、不外送、进日志      | `apps/host/src/protocol.test.ts`「实现抛 RemoteError 时原样回给客户端」「实现抛别的异常、出参不合 schema 时回 INTERNAL，异常文字不外送、记进日志」                                                                                                                                                                                   |
+| 开场前的事件按 seq 去重                                                | `apps/host/src/protocol.test.ts`「开场之前推的事件按 seq 去重：只发比开场新的，prevSeq 接得上」；`packages/host-core/src/remote/event-sequencer.test.ts`                                                                                                                                                                             |
+| 带游标续订只补缺的；`prevSeq` 连续                                     | `apps/host/src/protocol.test.ts`「没带游标：开场是整份……」「带游标续订只补游标之后的；之后每条的 prevSeq 等于上一条的 seq」                                                                                                                                                                                                          |
+| `host` 话题由 host 编号、重订回整份                                    | `apps/host/src/protocol.test.ts`「host 编号的话题：epoch 是 hostEpoch，开场 0、之后每条加一，重订一律回整份」                                                                                                                                                                                                                        |
+| 连接积压超过 64 MiB 断开；`sink.reset()` 发 `epoch-changed`            | `apps/host/src/protocol.test.ts`「一条连接没发出去的数据超过 64 MiB：直接断开这条连接、撤掉它的订阅，别的连接照常」（核对了 1006、日志、实现的 `dispose()` 被调）「实现调 sink.reset()：发 sub.reset { epoch-changed }，撤掉这条订阅」                                                                                               |
+| 退订、断线、host 停止调 `dispose()`；服务不可用时订阅收到 `sub.closed` | `apps/host/src/protocol.test.ts`「退订和断线都调订阅的 dispose()；退订不回帧」「同一个 id 再订：撤掉旧的、开新的」「服务变成不可用：……」；`apps/host/src/host-process.test.ts`「收到 SIGTERM……」核对日志里订阅撤了在监听关掉之前                                                                                                     |
+| `host.status` 推送变化                                                 | `apps/host/src/protocol.test.ts`「服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，host.status 推送变化；恢复后照常」                                                                                                                                                                                                                 |
+| testkit 起真实 host 进程                                               | 上面 `apps/host/src/host-process.test.ts` 和 `apps/host/src/protocol.test.ts`（真实进程）的每一条都经 `startHostProcess`；host 发来的每一帧都被 `connectProtocolClient` 按协议的 schema 校验过                                                                                                                                       |
+| `pnpm check:merge` 通过                                                | 见下一次提交前的运行（待填）                                                                                                                                                                                                                                                                                                         |

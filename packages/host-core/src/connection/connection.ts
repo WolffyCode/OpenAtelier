@@ -14,7 +14,7 @@ import { describeError, invalidInput, unavailable } from '../remote/errors.ts';
 import type { RemoteHub } from '../remote/remote-hub.ts';
 import { HostSubscription } from '../remote/subscription.ts';
 import type { HostTimers } from '../timers.ts';
-import { Outbox, type BacklogLimits } from './outbox.ts';
+import type { SocketLease } from './socket-lease.ts';
 
 /** 这台 host 是谁：`welcome` 里给客户端的。 */
 interface HostIdentity {
@@ -30,17 +30,15 @@ export interface ConnectionContext {
   readonly credentials: WindowCredentials;
   readonly timers: HostTimers;
   readonly logger: Logger;
+  /** 心跳租约，由服务按固定节奏查到期。 */
+  readonly lease: SocketLease<Connection>;
 }
 
-const HELLO_TIMEOUT_MS = 5_000;
-const IDLE_TIMEOUT_MS = 45_000;
-const MAX_BACKLOG_EVENTS = 1000;
-// 4 MiB
-const MAX_BACKLOG_BYTES = 4_194_304;
-const BACKLOG_LIMITS: BacklogLimits = {
-  maxEvents: MAX_BACKLOG_EVENTS,
-  maxBytes: MAX_BACKLOG_BYTES,
-};
+// 照内部引擎（websocket-server.ts 的 HELLO_TIMEOUT_MS）
+const HELLO_TIMEOUT_MS = 15_000;
+// 照内部引擎 websocket/physical-socket.ts 的 MAX_PHYSICAL_SOCKET_BUFFERED_BYTES（64 MiB）：客户端不读了，
+// 积压就在这里封顶，断开后客户端重连、带游标重订
+const MAX_BUFFERED_BYTES = 67_108_864;
 
 // 断开码照内部引擎（websocket-server.ts）
 const CLOSE_HELLO_TIMEOUT = 4001;
@@ -90,32 +88,31 @@ function helloProtocolOf(value: unknown): number | undefined {
 }
 
 /**
- * 一条客户端连接：握手、心跳、把请求交给 `ctx.remote`、管这条连接上的订阅。
+ * 一条客户端连接：握手、心跳租约、把请求交给 `ctx.remote`、管这条连接上的订阅、发帧时守积压上限。
  * 握手照内部引擎的 `handleHello`：先查协议版本，再查凭据；`hello` 之前收到别的帧就断开。
  */
 export class Connection {
   private readonly socket: WebSocket;
   private readonly context: ConnectionContext;
-  private readonly outbox: Outbox;
   private readonly subscriptions = new Map<string, HostSubscription>();
+  private readonly cancelHelloTimer: () => void;
   private phase: 'hello' | 'open' | 'closed' = 'hello';
   private clientId: ClientId | undefined;
-  private cancelTimer: () => void;
 
   constructor(socket: WebSocket, context: ConnectionContext) {
     this.socket = socket;
     this.context = context;
-    this.outbox = new Outbox(socket, {
-      limits: BACKLOG_LIMITS,
-      onSendError: (error) => context.logger.debug('发送失败：%s', describeError(error)),
-    });
-    this.cancelTimer = context.timers.schedule(() => {
+    this.cancelHelloTimer = context.timers.schedule(() => {
       context.logger.warn('%d 毫秒内没收到 hello，断开', HELLO_TIMEOUT_MS);
       this.phase = 'closed';
       socket.close(CLOSE_HELLO_TIMEOUT, 'hello timeout');
     }, HELLO_TIMEOUT_MS);
     socket.on('message', (data) => this.receive(textOf(data)));
     socket.on('close', () => this.dispose());
+    // 协议层的错（帧太大、不是合法的 UTF-8）ws 会接着关掉连接；没人听的 error 事件会让整个进程崩掉
+    socket.on('error', (error) => {
+      context.logger.warn('%s 的连接出错：%s', this.clientId, describeError(error));
+    });
   }
 
   /** 这条连接上属于 `serviceName` 的订阅都带着 `UNAVAILABLE` 关掉。 */
@@ -140,8 +137,13 @@ export class Connection {
     return closed;
   }
 
-  /** 不等关闭握手，直接掐断。 */
-  terminate(): void {
+  /**
+   * 不等关闭握手，直接掐断（心跳租约到期、积压超限、host 停止时客户端不回关闭帧）。照内部引擎的
+   * `closePhysicalSocket`：关闭帧排在积压的数据后面，挡不住一个不读的客户端。
+   */
+  terminate(why: string): void {
+    this.context.logger.warn('%s：%s，直接断开', this.clientId, why);
+    this.context.lease.release(this);
     this.socket.terminate();
   }
 
@@ -149,13 +151,13 @@ export class Connection {
     if (this.phase === 'closed') {
       return;
     }
+    this.context.lease.renew(this);
     const json = parseJson(text);
     const frame = clientFrameSchema.safeParse(json);
     if (this.phase === 'hello') {
       this.receiveHello(json, frame.success ? frame.data : undefined);
       return;
     }
-    this.renewIdleTimer();
     if (!frame.success) {
       this.rejectBrokenFrame(json, frame.error.message);
       return;
@@ -164,7 +166,7 @@ export class Connection {
   }
 
   private receiveHello(json: unknown, frame: ClientFrame | undefined): void {
-    this.cancelTimer();
+    this.cancelHelloTimer();
     // 先看版本再看格式：别的版本的 hello 长得可能不一样，也要让它收到 protocol-mismatch、提示升级
     const protocol = helloProtocolOf(json);
     if (protocol !== undefined && protocol !== PROTOCOL_VERSION) {
@@ -202,22 +204,12 @@ export class Connection {
       role: 'window',
       services: hub.statuses(),
     });
-    this.renewIdleTimer();
   }
 
   private rejectHello(reason: 'bad-credential' | 'protocol-mismatch', code: number): void {
     this.send({ t: 'hello.rejected', reason, hostProtocol: PROTOCOL_VERSION });
     this.phase = 'closed';
     this.socket.close(code, reason);
-  }
-
-  private renewIdleTimer(): void {
-    this.cancelTimer();
-    this.cancelTimer = this.context.timers.schedule(() => {
-      this.context.logger.warn('%s %d 毫秒没发任何帧，断开', this.clientId, IDLE_TIMEOUT_MS);
-      // 照内部引擎租约到期的做法直接掐断：关闭帧排在积压的数据后面，挡不住一个不读的客户端
-      this.socket.terminate();
-    }, IDLE_TIMEOUT_MS);
   }
 
   private dispatch(frame: ClientFrame): void {
@@ -232,6 +224,8 @@ export class Connection {
         this.unsubscribe(frame.id);
         return;
       case 'ping':
+        // 照内部引擎：发过 ping 的客户端才有心跳租约
+        this.context.lease.claim(this);
         this.send({ t: 'pong', at: frame.at });
         return;
       case 'hello':
@@ -291,8 +285,6 @@ export class Connection {
       logger,
       channel: {
         send: (hostFrame) => this.send(hostFrame),
-        sendEvent: (eventFrame) => this.outbox.enqueueEvent(eventFrame, subscription),
-        discardEvents: () => this.outbox.discard(subscription),
         ended: () => this.forget(frame.id, subscription),
       },
     });
@@ -307,7 +299,6 @@ export class Connection {
     if (subscription === undefined) {
       return;
     }
-    this.outbox.discard(subscription);
     subscription.end();
   }
 
@@ -322,8 +313,18 @@ export class Connection {
     this.context.logger.error('处理 %s 时 host 出错：%s', what, describeError(error));
   }
 
+  // 照内部引擎的 ensureOutboundCapacity：连接已经在关就不发；发了会让还没写出去的超过 64 MiB，就断开这条连接
   private send(frame: HostFrame): void {
-    this.outbox.enqueue(frame);
+    if (this.socket.readyState !== this.socket.OPEN) {
+      return;
+    }
+    const text = JSON.stringify(frame);
+    const isOverLimit = this.socket.bufferedAmount + Buffer.byteLength(text) > MAX_BUFFERED_BYTES;
+    if (isOverLimit) {
+      this.terminate(`没发出去的数据超过 ${MAX_BUFFERED_BYTES} 字节`);
+      return;
+    }
+    this.socket.send(text);
   }
 
   private requireClientId(): ClientId {
@@ -336,10 +337,10 @@ export class Connection {
   // 断线、host 停止时调；调几次都一样
   private dispose(): void {
     this.phase = 'closed';
-    this.cancelTimer();
+    this.cancelHelloTimer();
+    this.context.lease.release(this);
     for (const subscription of this.subscriptions.values()) {
       subscription.end();
     }
-    this.outbox.close();
   }
 }

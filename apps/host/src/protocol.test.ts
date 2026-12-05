@@ -331,34 +331,23 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
       client.close();
     });
 
-    test('积压超过 1000 个事件：丢掉积压、发 sub.reset { overflow }、撤掉这条订阅', async () => {
+    test('一条连接没发出去的数据超过 64 MiB：直接断开这条连接、撤掉它的订阅，别的连接照常', async () => {
       const { client } = await openClient(host);
-      const tag = nextId('overflow');
-      const open = await openSubscription(client, { topic: 'example.ticks', args: { tag } });
-      await callOk(client, 'example.burst', { count: 5000, size: 0 });
-      expect(await client.next(frameOf('sub.reset', open.id))).toMatchObject({
-        reason: 'overflow',
+      const { client: observer } = await openClient(host);
+      const tag = nextId('flood');
+      await openSubscription(client, { topic: 'example.ticks', args: { tag } });
+      // 一口气推 80 条 1 MiB 的增量：同一轮事件循环里写不出去，全积在这条连接上
+      client.send({
+        t: 'req',
+        id: 'flood',
+        method: 'example.burst',
+        input: { count: 80, size: 1_048_576 },
       });
-      const delivered = client.frames.filter(
-        (frame) => frame.t === 'sub.event' && frame.id === open.id,
-      );
-      expect(delivered.length).toBeLessThan(5000);
-      expect(await stats(client, tag)).toEqual({ live: 0, disposed: 1 });
-      client.close();
-    });
-
-    test('积压超过 4 MiB：同样发 sub.reset { overflow }', async () => {
-      const { client } = await openClient(host);
-      const open = await openSubscription(client, { topic: 'example.ticks' });
-      await callOk(client, 'example.burst', { count: 200, size: 64 * 1024 });
-      expect(await client.next(frameOf('sub.reset', open.id))).toMatchObject({
-        reason: 'overflow',
-      });
-      const delivered = client.frames.filter(
-        (frame) => frame.t === 'sub.event' && frame.id === open.id,
-      );
-      expect(delivered.length).toBeLessThan(200);
-      client.close();
+      expect((await client.closed).code).toBe(1006);
+      await expect.poll(async () => readFile(host.logFile, 'utf8')).toContain('没发出去的数据超过');
+      await expect.poll(async () => stats(observer, tag)).toEqual({ live: 0, disposed: 1 });
+      expect(await callOk(observer, 'example.echo', { text: '照常' })).toEqual({ text: '照常' });
+      observer.close();
     });
 
     test('实现调 sink.reset()：发 sub.reset { epoch-changed }，撤掉这条订阅', async () => {

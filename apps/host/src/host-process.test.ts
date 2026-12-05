@@ -14,9 +14,9 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { deadPid } from './testing/dead-pid.ts';
 
 const EXAMPLE_ENTRY = new URL('testing/example-host.ts', import.meta.url);
-// 起进程、等它退出都要时间；强制退出那一条要等满 10 秒
+// 起进程、等它退出都要时间；握手超时那一条要等满 15 秒，强制退出那一条要等满 10 秒
 const PROCESS_TEST_TIMEOUT_MS = 30_000;
-const HELLO_TIMEOUT_MS = 5_000;
+const HELLO_TIMEOUT_MS = 15_000;
 const STOP_TIMEOUT_MS = 10_000;
 // 计时的误差：进程调度、连接建立
 const TIMING_SLACK_MS = 300;
@@ -199,7 +199,7 @@ describe('host 进程', () => {
   );
 
   test(
-    '连上后 5 秒内不发 hello 就断开',
+    '连上后 15 秒内不发 hello 就断开',
     async () => {
       const host = await start();
       const client = await connectProtocolClient(host.url);
