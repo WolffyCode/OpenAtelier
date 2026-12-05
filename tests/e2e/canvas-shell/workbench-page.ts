@@ -822,8 +822,9 @@ export class WorkbenchPage {
   }
 
   /**
-   * 检查同一层的卡都不重叠：模型里普通卡之间、固定卡之间两两不重叠，界面上它们的卡框也不重叠
-   * （卡框可能还在过渡动画里，等它停下）。不同层的卡、悬浮的卡本来就可以叠在一起，不查。
+   * 检查同一层的卡都不重叠：模型里普通卡之间、固定卡之间两两不重叠，界面上画出来的卡框也不重叠
+   * （卡框可能还在过渡动画里，等它停下）。滚出去没画的卡没有卡框，只查模型（需求 0023）。
+   * 不同层的卡、悬浮的卡本来就可以叠在一起，不查。
    */
   async expectNoOverlap(): Promise<void> {
     const { cards } = await this.canvas();
@@ -841,6 +842,11 @@ export class WorkbenchPage {
     }
     await expect(async () => {
       for (const { first, second } of pairs) {
+        const isBothDrawn =
+          (await this.card(first.id).count()) > 0 && (await this.card(second.id).count()) > 0;
+        if (!isBothDrawn) {
+          continue;
+        }
         expect(await isMoving(this.card(first.id)), `${first.id} 还在过渡里`).toBe(false);
         expect(await isMoving(this.card(second.id)), `${second.id} 还在过渡里`).toBe(false);
         const firstBox = await this.currentBoxOf(this.card(first.id));
