@@ -26,6 +26,7 @@ export const ROW_KEYS = {
   expand: ['ArrowRight'],
   collapse: ['ArrowLeft'],
   open: ['Enter'],
+  openInNewCard: ['Shift+Enter'],
   stop: ['Meta+.'],
   menu: ['Shift+F10', 'ContextMenu'],
 } as const;

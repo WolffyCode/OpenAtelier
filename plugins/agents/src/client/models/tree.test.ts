@@ -1,0 +1,97 @@
+import { agentIdSchema, type OpenRequest, type OpenService } from '@openatelier/sdk';
+import { createTestModel } from '@openatelier/testkit';
+import { describe, expect, test } from 'vitest';
+import { HOST, project } from './test-agents.ts';
+import { CHAT_KIND, treeModel } from './tree.ts';
+import { projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
+
+const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
+
+function recordingOpen(): { readonly service: OpenService; readonly requests: OpenRequest[] } {
+  const requests: OpenRequest[] = [];
+  const service: OpenService = {
+    request: (request) => {
+      requests.push(request);
+      return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
+    },
+  };
+  return { service, requests };
+}
+
+describe('对话树的模型', () => {
+  test('新建的树是空的：没有项目、都展开、不在搜索', async () => {
+    const tree = await createTestModel(treeModel);
+    expect(tree.getState()).toMatchObject({
+      projects: [],
+      collapsedKeys: [],
+      expandedKeys: [],
+      searchQuery: null,
+      selectedKey: null,
+      backend: { phase: 'starting' },
+    });
+  });
+
+  test('收起、展开、显示更多都只记 key，同一个 key 不重复', async () => {
+    const tree = await createTestModel(treeModel);
+    await tree.dispatch('setCollapsed', { key: SECTION_KEYS.chats, isCollapsed: true });
+    await tree.dispatch('setCollapsed', { key: SECTION_KEYS.chats, isCollapsed: true });
+    await tree.dispatch('setExpanded', { key: SECTION_KEYS.chats, isExpanded: true });
+    expect(tree.getState().collapsedKeys).toEqual([SECTION_KEYS.chats]);
+    expect(tree.getState().expandedKeys).toEqual([SECTION_KEYS.chats]);
+    await tree.dispatch('setCollapsed', { key: SECTION_KEYS.chats, isCollapsed: false });
+    await tree.dispatch('setExpanded', { key: SECTION_KEYS.chats, isExpanded: false });
+    expect(tree.getState().collapsedKeys).toEqual([]);
+    expect(tree.getState().expandedKeys).toEqual([]);
+  });
+
+  test('搜索：打开时是空的，改词，退出', async () => {
+    const tree = await createTestModel(treeModel);
+    await tree.dispatch('openSearch', {});
+    expect(tree.getState().searchQuery).toBe('');
+    await tree.dispatch('setSearchQuery', { query: '登录' });
+    await tree.dispatch('openSearch', {});
+    expect(tree.getState().searchQuery).toBe('登录');
+    await tree.dispatch('closeSearch', {});
+    expect(tree.getState().searchQuery).toBeNull();
+  });
+
+  test('键盘走：空树上在两个分区标题之间走', async () => {
+    const tree = await createTestModel(treeModel);
+    await tree.dispatch('moveSelection', { direction: 'next' });
+    expect(tree.getState().selectedKey).toBe(SECTION_KEYS.projects);
+    await tree.dispatch('moveSelection', { direction: 'next' });
+    expect(tree.getState().selectedKey).toBe(SECTION_KEYS.chats);
+    await tree.dispatch('select', { key: null });
+    expect(tree.getState().selectedKey).toBeNull();
+  });
+
+  test('打开对话：选中这一行，经 ctx.open 打开到对话卡；⇧↩ 带上新开一张卡', async () => {
+    const open = recordingOpen();
+    const tree = await createTestModel(treeModel, {}, { open: open.service });
+    await tree.dispatch('openConversation', { hostId: HOST, agentId: AGENT });
+    await tree.dispatch('openConversation', {
+      hostId: HOST,
+      agentId: AGENT,
+      placement: 'new-card',
+    });
+    expect(tree.getState().selectedKey).toBe(`conversation/${HOST}/${AGENT}`);
+    expect(open.requests).toEqual([
+      { kind: CHAT_KIND, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
+      { kind: CHAT_KIND, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
+    ]);
+  });
+
+  test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {
+    const tree = await createTestModel(treeModel);
+    const repo = project('repo');
+    await tree.dispatch('setCollapsed', { key: projectKeyOf(repo), isCollapsed: true });
+    await tree.dispatch('setExpanded', { key: projectKeyOf(repo), isExpanded: true });
+    await tree.dispatch('removeProject', { hostId: repo.hostId, workspaceId: repo.workspaceId });
+    expect(tree.getState().collapsedKeys).toEqual([]);
+    expect(tree.getState().expandedKeys).toEqual([]);
+    await tree.dispatch('setCollapsed', { key: SECTION_KEYS.chats, isCollapsed: true });
+    await tree.dispatch('setCollapsed', { key: SECTION_KEYS.projects, isCollapsed: true });
+    await tree.dispatch('setProjectsCollapsed', { isCollapsed: false });
+    expect(tree.getState().collapsedKeys).toEqual([SECTION_KEYS.chats]);
+  });
+});

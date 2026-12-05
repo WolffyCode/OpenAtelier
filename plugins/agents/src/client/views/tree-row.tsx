@@ -13,6 +13,7 @@ const BUTTON_ICON = 13;
 const PLAIN_BUTTON = 'button';
 const TREE_ITEM_ROLE = 'treeitem';
 const IMAGE_ROLE = 'img';
+const MIDDLE_BUTTON = 1;
 const ICONS = {
   conversation: 'bot',
   chevron: 'chevron-down',
@@ -26,6 +27,8 @@ const ICONS = {
 /** 一行上的操作：点它、右键、悬停按钮；视图把它们转成树模型的命令。 */
 export interface RowHandlers {
   readonly onActivate: (row: TreeRow) => void;
+  /** 中键点对话：在新的对话卡中打开。 */
+  readonly onOpenInNewCard: (row: TreeRow) => void;
   readonly onMenu: (row: TreeRow, anchor: { readonly x: number; readonly y: number }) => void;
   readonly onAddProject: () => void;
   readonly onNewConversation: (row: TreeRow) => void;
@@ -252,6 +255,17 @@ export function TreeRowView(props: {
       tabIndex={props.isFocusTarget ? 0 : -1}
       title={title}
       onClick={() => handlers.onActivate(row)}
+      onMouseDown={(event) => {
+        // 中键按下时浏览器会进自动滚动，先拦掉
+        if (event.button === MIDDLE_BUTTON) {
+          event.preventDefault();
+        }
+      }}
+      onAuxClick={(event) => {
+        if (event.button === MIDDLE_BUTTON) {
+          handlers.onOpenInNewCard(row);
+        }
+      }}
       onContextMenu={(event) => {
         event.preventDefault();
         handlers.onMenu(row, { x: event.clientX, y: event.clientY });

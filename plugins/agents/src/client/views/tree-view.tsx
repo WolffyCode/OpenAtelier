@@ -119,6 +119,12 @@ function rowHandlersOf(
         run(model, call);
       }
     },
+    onOpenInNewCard: (row) => {
+      const call = rowKeyCommand(row, 'openInNewCard', rows);
+      if (call !== undefined) {
+        run(model, call);
+      }
+    },
     onMenu: (row, anchor) => {
       if (menuOfRow(row).length === 0) {
         return;

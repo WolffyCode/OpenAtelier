@@ -4,6 +4,7 @@ import type { TreeRow } from './tree-rows.ts';
 /** 菜单项的名字，视图按它取文案。 */
 export type TreeMenuItemId =
   | 'openConversation'
+  | 'openConversationInNewCard'
   | 'stopConversation'
   | 'newConversationHere'
   | 'removeProject'
@@ -39,8 +40,15 @@ function conversationMenu(
     shortcut: '↩',
     call: { command: 'openConversation', input: ref },
   };
+  const openInNewCard: TreeMenuEntry = {
+    kind: 'item',
+    id: 'openConversationInNewCard',
+    letter: 'N',
+    shortcut: '⇧↩',
+    call: { command: 'openConversation', input: { ...ref, placement: 'new-card' } },
+  };
   if (row.state !== 'running') {
-    return [open];
+    return [open, openInNewCard];
   }
   const stop: TreeMenuEntry = {
     kind: 'item',
@@ -49,7 +57,7 @@ function conversationMenu(
     shortcut: '⌘.',
     call: { command: 'stopConversation', input: ref },
   };
-  return [open, SEPARATOR, stop];
+  return [open, openInNewCard, SEPARATOR, stop];
 }
 
 function projectMenu(row: Extract<TreeRow, { readonly kind: 'project' }>): TreeMenuEntry[] {

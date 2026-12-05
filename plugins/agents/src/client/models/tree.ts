@@ -29,6 +29,9 @@ const projectSchema = z.object({
 
 const workspaceRefSchema = projectSchema.pick({ hostId: true, workspaceId: true });
 const conversationRefSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
+const openConversationSchema = conversationRefSchema.extend({
+  placement: z.enum(['rule', 'new-card']).optional(),
+});
 
 /** 一棵树存下来的东西：加了哪些项目和先后、收起了哪些、哪几处点过「显示更多」、在不在搜索和搜什么。 */
 const persistedSchema = z.object({
@@ -139,9 +142,9 @@ const TREE_COMMANDS = {
     risk: 'safe',
   },
   openConversation: {
-    input: conversationRefSchema,
+    input: openConversationSchema,
     output: emptyOutput,
-    describe: '按这棵树的跳转规则在对话卡里打开一个对话',
+    describe: '在对话卡里打开一个对话：按这棵树的跳转规则，placement 为 new-card 时新开一张卡',
     visibility: 'public',
     risk: 'safe',
   },
@@ -245,9 +248,9 @@ export const treeModel = defineModel({
           });
           return {};
         },
-        openConversation: async (ref, { getState, setState }) => {
-          setState({ ...getState(), selectedKey: conversationKeyOf(ref.hostId, ref.agentId) });
-          await ctx.open.request({ kind: CHAT_KIND, target: ref });
+        openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
+          setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+          await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId }, placement });
           return {};
         },
       },

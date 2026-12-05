@@ -25,8 +25,10 @@ describe('树卡里的键', () => {
     expect(keyActionOf(ROW_KEYS, press('ContextMenu'))).toBe('menu');
   });
 
-  test('按着 Shift 的回车、方向键不当成单按；带 ⌘ 的也不算', () => {
-    expect(keyActionOf(ROW_KEYS, press('Enter', { modifiers: ['Shift'] }))).toBeUndefined();
+  test('⇧↩ 是在新的对话卡中打开，不当成 ↩；按着 Shift 的方向键、带 ⌘ 的方向键都不算', () => {
+    expect(keyActionOf(ROW_KEYS, press('Enter', { code: 'Enter', modifiers: ['Shift'] }))).toBe(
+      'openInNewCard',
+    );
     expect(keyActionOf(ROW_KEYS, press('ArrowDown', { modifiers: ['Shift'] }))).toBeUndefined();
     expect(keyActionOf(ROW_KEYS, press('ArrowDown', { modifiers: ['Meta'] }))).toBeUndefined();
     expect(keyActionOf(ROW_KEYS, press('F10', { code: 'F10' }))).toBeUndefined();

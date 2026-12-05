@@ -1,4 +1,4 @@
-import type { AgentId, HostId, WorkspaceId } from '@openatelier/sdk';
+import type { AgentId, HostId, OpenPlacement, WorkspaceId } from '@openatelier/sdk';
 import type { ROW_KEYS } from './tree-keys.ts';
 import type { TreeRow } from './tree-rows.ts';
 
@@ -24,7 +24,15 @@ export type TreeCommandCall =
       readonly input: { readonly key: string; readonly isExpanded: boolean };
     }
   | {
-      readonly command: 'openConversation' | 'stopConversation';
+      readonly command: 'openConversation';
+      readonly input: {
+        readonly hostId: HostId;
+        readonly agentId: AgentId;
+        readonly placement?: OpenPlacement;
+      };
+    }
+  | {
+      readonly command: 'stopConversation';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }
   | { readonly command: 'removeProject'; readonly input: WorkspaceRef }
@@ -115,6 +123,15 @@ function openCommand(row: TreeRow): TreeCommandCall | undefined {
   return undefined;
 }
 
+// ⇧↩ 在新的对话卡中打开，只对对话有意思
+function openInNewCardCommand(row: TreeRow): TreeCommandCall | undefined {
+  if (row.kind !== 'conversation') {
+    return undefined;
+  }
+  const input = { hostId: row.hostId, agentId: row.agentId, placement: 'new-card' } as const;
+  return { command: 'openConversation', input };
+}
+
 function stopCommand(row: TreeRow): TreeCommandCall | undefined {
   if (row.kind !== 'conversation' || row.state !== 'running') {
     return undefined;
@@ -142,6 +159,9 @@ export function rowKeyCommand(
   }
   if (action === 'open') {
     return openCommand(row);
+  }
+  if (action === 'openInNewCard') {
+    return openInNewCardCommand(row);
   }
   return stopCommand(row);
 }
