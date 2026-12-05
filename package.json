@@ -45,6 +45,7 @@
     "dev:web": "pnpm --filter @openatelier/web run dev"
   },
   "devDependencies": {
+    "@openatelier/sdk": "workspace:*",
     "@openatelier/testkit": "workspace:*",
     "@openatelier/web": "workspace:*",
     "@playwright/test": "^1.65.2",

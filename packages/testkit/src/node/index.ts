@@ -14,6 +14,11 @@ export {
   type HostProcess,
   type HostProcessOptions,
 } from './host-process.ts';
+export {
+  CONFIG_MARKERS,
+  createIsolatedEnvironment,
+  type IsolatedEnvironment,
+} from './isolated-environment.ts';
 export type { ModelApi, RecordedModelRequest } from './model-request.ts';
 export {
   connectProtocolClient,
@@ -22,3 +27,4 @@ export {
   type HelloReply,
   type ProtocolClient,
 } from './protocol-client.ts';
+export { waitUntil } from './waiting.ts';

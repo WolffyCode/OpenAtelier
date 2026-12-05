@@ -13,9 +13,9 @@ import { EngineGateway, MANAGED_LABEL } from '../src/host/client/engine-gateway.
 import { startEngine, type EngineSession as RunningEngine } from './support/engine-session.ts';
 import {
   createIsolatedEnvironment,
+  waitUntil,
   type IsolatedEnvironment,
-} from './support/isolated-environment.ts';
-import { waitUntil } from './support/waiting.ts';
+} from '@openatelier/testkit/node';
 
 let environment: IsolatedEnvironment;
 let engine: RunningEngine;

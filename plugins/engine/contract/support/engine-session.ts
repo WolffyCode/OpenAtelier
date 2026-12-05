@@ -5,7 +5,7 @@ import {
   type EngineClient,
   type EngineRuntimeOptions,
 } from '../../src/host/runtime/engine-runtime.ts';
-import type { IsolatedEnvironment } from './isolated-environment.ts';
+import type { IsolatedEnvironment } from '@openatelier/testkit/node';
 
 /** 起好的引擎。 */
 export interface EngineSession {

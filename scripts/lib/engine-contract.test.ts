@@ -1,25 +1,30 @@
 import { describe, expect, test } from 'vitest';
-import { allowedBuildPackages, pinEngineVersion, touchesEngine } from './engine-contract.ts';
+import { allowedBuildPackages, pinEngineVersion, touchesEngineSuite } from './engine-contract.ts';
 
 // 编出来的引擎 scope，免得本文件自己被引擎名门禁拦下
 const SCOPE = '@getzorbo/';
 
-describe('改动碰没碰到引擎', () => {
-  test('改了引擎插件、假接口、host 的入口、契约测试的配置或入口脚本：碰到了', () => {
+describe('改动碰没碰到引擎这一套测试要测的东西', () => {
+  test('改了引擎插件、假接口、host 的入口、主链路经过的包、主链路验收、测试配置或入口脚本：碰到了', () => {
     for (const path of [
       'plugins/engine/src/host/runtime/engine-runtime.ts',
       'packages/testkit/src/node/fake-model-server.ts',
       'apps/host/src/builtin-plugins.ts',
+      'packages/protocol/src/agents.ts',
+      'packages/host-core/src/remote/subscription.ts',
+      'packages/client-core/src/conversations/conversations-service.ts',
+      'packages/testkit/src/headless-client.ts',
+      'tests/chain/conversation-chain.test.ts',
       'vitest.engine.config.ts',
       'scripts/check-engine.ts',
     ]) {
-      expect(touchesEngine({ changedFiles: [path], lockfileDiff: '' }, SCOPE)).toBe(true);
+      expect(touchesEngineSuite({ changedFiles: [path], lockfileDiff: '' }, SCOPE)).toBe(true);
     }
   });
 
   test('只改了别的目录、名字开头相同的插件：没碰到', () => {
     const changedFiles = ['packages/workbench/src/canvas.ts', 'plugins/engine-extra/index.ts'];
-    expect(touchesEngine({ changedFiles, lockfileDiff: '' }, SCOPE)).toBe(false);
+    expect(touchesEngineSuite({ changedFiles, lockfileDiff: '' }, SCOPE)).toBe(false);
   });
 
   test('锁文件里引擎 scope 下的包有增删：碰到了；只是上下文行、或别的包：没碰到', () => {
@@ -36,10 +41,10 @@ describe('改动碰没碰到引擎', () => {
     ].join('\n');
 
     expect(
-      touchesEngine({ changedFiles: ['pnpm-lock.yaml'], lockfileDiff: engineLine }, SCOPE),
+      touchesEngineSuite({ changedFiles: ['pnpm-lock.yaml'], lockfileDiff: engineLine }, SCOPE),
     ).toBe(true);
     expect(
-      touchesEngine({ changedFiles: ['pnpm-lock.yaml'], lockfileDiff: otherLine }, SCOPE),
+      touchesEngineSuite({ changedFiles: ['pnpm-lock.yaml'], lockfileDiff: otherLine }, SCOPE),
     ).toBe(false);
   });
 });

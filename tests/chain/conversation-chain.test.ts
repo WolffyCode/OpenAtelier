@@ -1,0 +1,371 @@
+/**
+ * 对话主链路的无头验收（需求 0021）：真实的 host 进程（apps/host 的正式入口，装着内部引擎插件）、真实引擎、
+ * 本机的 claude 和 codex，模型走脚本化的假接口。两个无头客户端 A、B 走一遍用户会走的流程，每一步核对两边一致。
+ * 各个用例按顺序接着上一个的对话往下走，前面的挂了后面的跟着挂。
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  agentsContract,
+  workspacesContract,
+  type ChatItem,
+  type Workspace,
+} from '@openatelier/sdk';
+import { startHeadlessClient, type HeadlessClient } from '@openatelier/testkit/headless';
+import {
+  createIsolatedEnvironment,
+  startHostProcess,
+  waitUntil,
+  type HostProcess,
+  type IsolatedEnvironment,
+} from '@openatelier/testkit/node';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { startRelay, type Relay } from './relay.ts';
+
+type Conversations = HeadlessClient['conversations'];
+type Conversation = NonNullable<ReturnType<Conversations['get']>>;
+type ConversationKey = Parameters<Conversations['get']>[0];
+type HostId = ConversationKey['hostId'];
+
+const ENGINE_SERVICES = ['agents', 'workspaces'] as const;
+const FIRST_REPLY = 'the first answer streams in several pieces';
+const HELD_REPLY = 'an answer that never finishes';
+const RECONNECT_REPLY = 'an answer that arrives while B is offline';
+
+let environment: IsolatedEnvironment;
+let host: HostProcess;
+let relay: Relay;
+let clientA: HeadlessClient;
+let clientB: HeadlessClient;
+let hostId: HostId;
+let workspace: Workspace;
+let key: ConversationKey;
+// 放手对话、退订、关订阅，测完一起做
+const releases: (() => void)[] = [];
+
+beforeAll(async () => {
+  environment = await createIsolatedEnvironment();
+  host = await startHostProcess({
+    home: environment.openatelierHome,
+    env: environment.baseEnvironment,
+  });
+  relay = await startRelay(host.port);
+  const credential = host.credential;
+  clientA = startHeadlessClient({ endpoints: [{ address: host.url, credential }] });
+  // B 经转发连同一台 host，断线那一步掐的是它
+  clientB = startHeadlessClient({ endpoints: [{ address: relay.url, credential }] });
+});
+
+afterAll(async () => {
+  for (const release of releases) {
+    release();
+  }
+  await clientA?.close();
+  await clientB?.close();
+  await relay?.close();
+  await host?.stop();
+  await environment?.dispose();
+});
+
+function conversationOf(client: HeadlessClient): Conversation | undefined {
+  return client.conversations.get(key);
+}
+
+async function waitForConversation(
+  client: HeadlessClient,
+  check: (conversation: Conversation) => boolean,
+  label: string,
+): Promise<Conversation> {
+  return waitUntil(async () => {
+    const conversation = conversationOf(client);
+    return conversation !== undefined && check(conversation) ? conversation : undefined;
+  }, label);
+}
+
+/** 两边都等到同一个状态。 */
+async function waitForBoth(
+  check: (conversation: Conversation) => boolean,
+  label: string,
+): Promise<void> {
+  await waitForConversation(clientA, check, `A：${label}`);
+  await waitForConversation(clientB, check, `B：${label}`);
+}
+
+/** host 给的条目；自己刚发、还没回声的本地消息不算。 */
+function hostItems(conversation: Conversation | undefined): ChatItem[] {
+  const items = conversation?.window.items ?? [];
+  return items.filter((item): item is ChatItem => item.position !== null);
+}
+
+function hasPending(conversation: Conversation): boolean {
+  return (conversation.agent?.pendingPermissions.length ?? 0) > 0;
+}
+
+// 跟拉回来的历史比时不比 at：实时推送带的是推送那一刻的时间，拉回来的是存下来那一行的时间（0020 契约测试里同样不比）
+function withoutTime(items: readonly ChatItem[]) {
+  return items.map(({ at: _at, ...rest }) => rest);
+}
+
+function isIdle(conversation: Conversation): boolean {
+  return conversation.agent?.status === 'idle';
+}
+
+function hasAssistantText(conversation: Conversation, text: string): boolean {
+  return hostItems(conversation).some(
+    (item) => item.kind === 'message.assistant' && item.data.text === text,
+  );
+}
+
+function userTexts(conversation: Conversation | undefined): string[] {
+  return hostItems(conversation).flatMap((item) =>
+    item.kind === 'message.user' ? [item.data.text] : [],
+  );
+}
+
+/** 一个客户端看到的对话：对话本身、条目、排队。 */
+function viewOf(client: HeadlessClient) {
+  const conversation = conversationOf(client);
+  return {
+    agent: conversation?.agent ?? null,
+    items: hostItems(conversation),
+    queue: conversation?.queue ?? null,
+  };
+}
+
+async function expectConsistent(label: string): Promise<void> {
+  const isSame = () => JSON.stringify(viewOf(clientA)) === JSON.stringify(viewOf(clientB));
+  // 等不到也不在这里报错：下面的 expect 会把两边差在哪儿打出来
+  await waitUntil(async () => (isSame() ? true : undefined), `A、B 一致：${label}`).catch(
+    () => undefined,
+  );
+  expect(viewOf(clientB)).toEqual(viewOf(clientA));
+}
+
+/** 记下一个客户端看到的每条助手回复先后有过哪些文字。 */
+function recordAssistantTexts(client: HeadlessClient): Map<string, Set<string>> {
+  const texts = new Map<string, Set<string>>();
+  const unsubscribe = client.conversations.subscribe(key, () => {
+    for (const item of hostItems(conversationOf(client))) {
+      if (item.kind === 'message.assistant') {
+        const seen = texts.get(item.id) ?? new Set<string>();
+        seen.add(item.data.text);
+        texts.set(item.id, seen);
+      }
+    }
+  });
+  releases.push(unsubscribe);
+  return texts;
+}
+
+async function send(
+  client: HeadlessClient,
+  text: string,
+  activeTurnBehavior: 'interrupt' | 'queue' = 'interrupt',
+) {
+  client.conversations.setDraft(key, { text });
+  return client.conversations.send(key, { activeTurnBehavior });
+}
+
+function acquireFull(client: HeadlessClient): void {
+  const lease = client.conversations.acquire(key, { isFull: true });
+  releases.push(() => lease.release());
+}
+
+describe('对话主链路', () => {
+  test('两个客户端只给地址和凭据，连上同一台 host，认下同一个 hostId，等到对话服务可用', async () => {
+    hostId = await clientA.hosts.whenOnline(host.url);
+    expect(hostId).toBe(host.hostId);
+    expect(await clientB.hosts.whenOnline(relay.url)).toBe(hostId);
+    for (const client of [clientA, clientB]) {
+      await waitUntil(async () => {
+        const services = client.hosts.get(hostId)?.services ?? {};
+        const isReady = ENGINE_SERVICES.every((name) => services[name]?.available === true);
+        return isReady ? true : undefined;
+      }, '对话服务可用');
+    }
+  });
+
+  test('A 打开项目目录，B 的目录列表里出现同一个目录', async () => {
+    const seenByB = new Map<string, Workspace>();
+    const handle = clientB.hosts.proxy(workspacesContract).watch(
+      'list',
+      { hostId },
+      {
+        onOpening: ({ data }) => {
+          for (const item of data.items) {
+            seenByB.set(item.id, item);
+          }
+        },
+        onEvent: (event) => {
+          if (event.kind === 'upsert') {
+            seenByB.set(event.workspace.id, event.workspace);
+          }
+        },
+      },
+    );
+    releases.push(() => handle.close());
+    workspace = await clientA.hosts
+      .proxy(workspacesContract)
+      .call('open', { hostId, path: environment.projectDirectory });
+    const seen = await waitUntil(async () => seenByB.get(workspace.id), 'B 看到这个目录');
+    expect(seen).toEqual(workspace);
+  });
+
+  test('A 新建对话、发第一条：B 也看到这个对话；回复在两边都是同一条原地变长，最后文字完整', async () => {
+    const reply = environment.fakeModel.script({
+      whenUserSays: 'MARK_FIRST',
+      reply: { kind: 'text', text: FIRST_REPLY },
+      isHeld: true,
+    });
+    const draft = clientA.conversations.createDraft({
+      hostId,
+      workspaceId: workspace.id,
+      choice: { provider: 'claude' },
+    });
+    key = draft.key;
+    releases.push(() => draft.release());
+    acquireFull(clientA);
+    const textsOnA = recordAssistantTexts(clientA);
+
+    expect(await send(clientA, 'please MARK_FIRST')).toBe('created');
+    acquireFull(clientB);
+    const textsOnB = recordAssistantTexts(clientB);
+    await reply.taken;
+    // 回复停在第一段：等两边都订上全文了再放行，两边都看得到它变长
+    await waitForBoth((conversation) => conversation.sync === 'live', '订上全文');
+    reply.release();
+
+    await waitForBoth(
+      (conversation) => isIdle(conversation) && hasAssistantText(conversation, FIRST_REPLY),
+      '第一条回复完整',
+    );
+    for (const texts of [textsOnA, textsOnB]) {
+      expect([...texts.values()].map((seen) => seen.has(FIRST_REPLY))).toEqual([true]);
+      expect([...texts.values()][0]?.size).toBeGreaterThan(1);
+    }
+    await expectConsistent('第一条回复之后');
+  });
+
+  test('模型调写文件的命令：两边都看到权限请求；B 批准后两边的请求一起消失，命令执行了', async () => {
+    const target = join(environment.root, 'chain.txt');
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_TOOL',
+      reply: { kind: 'tool-call', command: `echo chain >> ${target}` },
+    });
+    expect(await send(clientA, 'please MARK_TOOL')).toBe('sent');
+    await waitForBoth(hasPending, '权限请求');
+    const request = conversationOf(clientB)?.agent?.pendingPermissions[0];
+    expect(request).toMatchObject({ kind: 'tool', detail: { type: 'shell' } });
+
+    await clientB.hosts.proxy(agentsContract).call('respond', {
+      hostId,
+      agentId: key.agentId,
+      requestId: request?.id ?? '',
+      response: { behavior: 'allow' },
+    });
+    await waitForBoth(
+      (conversation) => !hasPending(conversation) && isIdle(conversation),
+      '请求消失、回合结束',
+    );
+    const tool = hostItems(conversationOf(clientA)).find((item) => item.kind === 'tool.shell');
+    expect(tool?.data).toMatchObject({ status: 'completed' });
+    expect(await readFile(target, 'utf8')).toBe('chain\n');
+    await expectConsistent('批准之后');
+  });
+
+  test('A 暂存换到 codex 再发一条：两边都看到换了提供方、多一条换提供方的条目和 codex 的回复', async () => {
+    clientA.conversations.stageSwitch(key, { provider: 'codex' });
+    expect(await send(clientA, 'continue on codex')).toBe('switched');
+    await waitForBoth((conversation) => {
+      const items = hostItems(conversation);
+      const isCodex = conversation.agent?.provider === 'codex';
+      const hasSwitch = items.some((item) => item.kind === 'providerSwitch');
+      const hasCodexReply = items.some(
+        (item) => item.kind === 'message.assistant' && item.provider === 'codex',
+      );
+      return isCodex && hasSwitch && hasCodexReply && isIdle(conversation);
+    }, '换到 codex 并回答');
+    const switchItem = hostItems(conversationOf(clientA)).find(
+      (item) => item.kind === 'providerSwitch',
+    );
+    expect(switchItem?.data).toMatchObject({ fromProvider: 'claude', toProvider: 'codex' });
+    await expectConsistent('换提供方之后');
+  });
+
+  test('回合进行中 B 排一条：两边看到排队；A 停止后排队挂起；A 再发一条，挂起的跟着发出', async () => {
+    const held = environment.fakeModel.script({
+      whenUserSays: 'MARK_HOLD',
+      reply: { kind: 'text', text: HELD_REPLY },
+      isHeld: true,
+    });
+    expect(await send(clientA, 'please MARK_HOLD')).toBe('sent');
+    await held.taken;
+    expect(await send(clientB, 'queued from B', 'queue')).toBe('queued');
+    await waitForBoth((conversation) => conversation.queue?.items.length === 1, '排队里有一条');
+
+    await clientA.hosts.proxy(agentsContract).call('cancel', { hostId, agentId: key.agentId });
+    held.release();
+    await waitForBoth(
+      (conversation) => conversation.queue?.held === true && isIdle(conversation),
+      '停止后排队挂起',
+    );
+    expect(conversationOf(clientA)?.queue?.items[0]).toMatchObject({
+      text: 'queued from B',
+      held: true,
+    });
+
+    expect(await send(clientA, 'next after stop')).toBe('sent');
+    await waitForBoth((conversation) => {
+      const texts = userTexts(conversation);
+      const isDrained = conversation.queue?.items.length === 0;
+      const hasBoth = texts.includes('next after stop') && texts.includes('queued from B');
+      return isDrained && hasBoth && isIdle(conversation);
+    }, '挂起的消息跟着发出、排队清空');
+    await expectConsistent('停止和排队之后');
+  });
+
+  test('B 的网络断了一会儿：回合进行中掉线，重连后掉线期间的回复补齐，不重复', async () => {
+    const reply = environment.fakeModel.script({
+      whenUserSays: 'MARK_RECONNECT',
+      reply: { kind: 'text', text: RECONNECT_REPLY },
+      isHeld: true,
+    });
+    expect(await send(clientA, 'please MARK_RECONNECT')).toBe('sent');
+    await reply.taken;
+    relay.cut();
+    await waitUntil(
+      async () => (clientB.hosts.get(hostId)?.state === 'online' ? undefined : true),
+      'B 掉线',
+    );
+
+    reply.release();
+    await waitForConversation(
+      clientA,
+      (conversation) => isIdle(conversation) && hasAssistantText(conversation, RECONNECT_REPLY),
+      'A 收完回复',
+    );
+    const offlineView = conversationOf(clientB);
+    expect(offlineView !== undefined && hasAssistantText(offlineView, RECONNECT_REPLY)).toBe(false);
+
+    relay.restore();
+    await waitForConversation(
+      clientB,
+      (conversation) => isIdle(conversation) && hasAssistantText(conversation, RECONNECT_REPLY),
+      'B 重连后补齐',
+    );
+    const ids = hostItems(conversationOf(clientB)).map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    await expectConsistent('重连之后');
+  });
+
+  test('最后两边的条目跟拉回来的历史逐条一致', async () => {
+    const page = await clientA.hosts.proxy(agentsContract).call('fetchTimeline', {
+      hostId,
+      agentId: key.agentId,
+      direction: 'tail',
+      limit: 200,
+    });
+    expect(withoutTime(hostItems(conversationOf(clientA)))).toEqual(withoutTime(page.items));
+    expect(withoutTime(hostItems(conversationOf(clientB)))).toEqual(withoutTime(page.items));
+  });
+});

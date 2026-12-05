@@ -1,9 +1,9 @@
 /**
- * 引擎契约测试的入口（需求 0017），先拿机器级的锁（scripts/lib/machine-lock.ts）。
+ * 引擎这一套测试（引擎契约测试和对话主链路验收，需求 0017、0021）的入口，先拿机器级的锁（scripts/lib/machine-lock.ts）。
  *
  * - 不带参数：对着装好的引擎跑 vitest.engine.config.ts。
  * - `--engine-version <版本或标签>`：在临时 worktree 里把引擎插件依赖的引擎包都换成 npm 上那个版本、装好，
- *   先做类型检查（引擎客户端的接口变了在这一步报），再跑整套契约测试，最后删掉临时 worktree。
+ *   先做类型检查（引擎客户端的接口变了在这一步报），再跑整套测试，最后删掉临时 worktree。
  *   仓库里的文件不变；跑的是当前提交的代码。哪些包是引擎的，从引擎插件的声明读。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -15,7 +15,7 @@ import { ENGINE_PLUGIN_DIR, readEngineDeclaration } from './lib/engine-declarati
 import { allowedBuildPackages, pinEngineVersion } from './lib/engine-contract.ts';
 import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
 
-const CONTRACT_SUITE = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.engine.config.ts'];
+const ENGINE_SUITE = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.engine.config.ts'];
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
 
 /** 跑一步，输出直接给终端；commandLine 的第一项是命令。 */
@@ -89,7 +89,7 @@ function runAgainstVersion(spec: string): boolean {
         ['pnpm', 'exec', 'tsc', '-p', 'tsconfig.host.json'],
         directory,
       ) &&
-      runStep(`引擎 ${version} 的契约测试`, CONTRACT_SUITE, directory)
+      runStep(`引擎 ${version} 的契约测试和主链路验收`, ENGINE_SUITE, directory)
     );
   } finally {
     spawnSync('git', ['worktree', 'remove', '--force', directory], { stdio: 'inherit' });
@@ -106,7 +106,9 @@ const release = await holdMachineLock({
 let isPassed = false;
 try {
   isPassed =
-    spec === undefined ? runStep('引擎契约测试', CONTRACT_SUITE, '.') : runAgainstVersion(spec);
+    spec === undefined
+      ? runStep('引擎契约测试和主链路验收', ENGINE_SUITE, '.')
+      : runAgainstVersion(spec);
 } finally {
   release();
 }

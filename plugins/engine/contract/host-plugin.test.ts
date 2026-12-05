@@ -6,18 +6,16 @@
 import { hostStatusSchema, type HostFrame, type ServiceStatus } from '@openatelier/sdk';
 import {
   connectProtocolClient,
+  createIsolatedEnvironment,
   frameOf,
   startHostProcess,
+  waitUntil,
   type HostProcess,
+  type IsolatedEnvironment,
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { descendantsOf, isProcessAlive, listProcesses } from '../src/host/runtime/process-tree.ts';
-import {
-  createIsolatedEnvironment,
-  type IsolatedEnvironment,
-} from './support/isolated-environment.ts';
-import { waitUntil } from './support/waiting.ts';
 
 type ServiceName = 'agents' | 'workspaces';
 type Statuses = Readonly<Record<string, ServiceStatus>>;

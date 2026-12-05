@@ -18,7 +18,7 @@ import {
   CONFIG_MARKERS,
   createIsolatedEnvironment,
   type IsolatedEnvironment,
-} from './support/isolated-environment.ts';
+} from '@openatelier/testkit/node';
 
 let environment: IsolatedEnvironment;
 let session: EngineSession;

@@ -18,10 +18,10 @@ import {
 } from './support/engine-session.ts';
 import {
   createIsolatedEnvironment,
+  waitUntil,
   type IsolatedEnvironment,
-} from './support/isolated-environment.ts';
+} from '@openatelier/testkit/node';
 import { cliProcesses } from './support/processes.ts';
-import { waitUntil } from './support/waiting.ts';
 
 let environment: IsolatedEnvironment;
 let session: EngineSession;

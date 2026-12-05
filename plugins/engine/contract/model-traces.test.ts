@@ -22,9 +22,9 @@ import {
 } from './support/engine-session.ts';
 import {
   createIsolatedEnvironment,
+  waitUntil,
   type IsolatedEnvironment,
-} from './support/isolated-environment.ts';
-import { waitUntil } from './support/waiting.ts';
+} from '@openatelier/testkit/node';
 
 let environment: IsolatedEnvironment;
 let session: EngineSession;
