@@ -28,7 +28,10 @@ export const chatItemPositionSchema = z.object({
 export type ChatItemPosition = z.output<typeof chatItemPositionSchema>;
 
 const itemBase = {
-  /** 稳定的 id：工具调用是 `tool:<callId>`，其余是 `seq:<seqStart>`。同一条原地更新时不变。 */
+  /**
+   * 稳定的 id：`seq:<seqStart>`。同一条原地更新时 `seqStart` 不变，所以 id 不变；不用工具调用的 callId，
+   * 因为同一个 callId 在不同回合里可能各成一条。
+   */
   id: z.string().min(1),
   /** 这一条出自哪个提供方。 */
   provider: z.string().min(1),

@@ -159,7 +159,7 @@ ctx.remote.provide(agentsContract, {
 
 ```ts
 {
-  id: string;          // 稳定：工具调用是 tool:<callId>，其余是 seq:<seqStart>
+  id: string;          // 稳定：seq:<seqStart>（callId 在不同回合里可能重复，不用它）
   kind: ChatItemKind;  // 下表
   provider: string;    // 这一条出自哪个提供方
   turnId: string | null;
