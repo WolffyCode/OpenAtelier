@@ -133,6 +133,8 @@ export const messages = defineMessages({
     canvasHasNews: '这张画布上有新打开的东西',
     closePanel: '关闭',
     moreActions: '更多',
+    rawChatItem: '原样显示：{kind}',
+    rawChatData: '原始数据',
   },
   en: {
     canvasArea: 'Canvas',
@@ -272,5 +274,7 @@ export const messages = defineMessages({
     canvasHasNews: 'Something new opened on this canvas',
     closePanel: 'Close',
     moreActions: 'More',
+    rawChatItem: 'Shown as is: {kind}',
+    rawChatData: 'Raw data',
   },
 });

@@ -12,6 +12,7 @@ import {
 } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
+import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import {
   WorkbenchPersistence,
@@ -84,6 +85,7 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 export class WorkbenchRuntime {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
+  readonly chatRenderers: ChatRendererRegistryService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -103,6 +105,7 @@ export class WorkbenchRuntime {
     this.context = context;
     this.components = new ComponentRegistryService(context);
     this.cardTypes = new CardTypeRegistryService(context);
+    this.chatRenderers = new ChatRendererRegistryService(context);
     this.canvasList = canvasList;
     this.persistence = persistence;
     this.router = new OpenRouter({
