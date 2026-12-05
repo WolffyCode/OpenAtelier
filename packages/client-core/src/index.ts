@@ -1,3 +1,41 @@
+export type {
+  Conversation,
+  ConversationDraft,
+  ConversationItem,
+  ConversationKey,
+  ConversationLease,
+  ConversationPhase,
+  ConversationSync,
+  ConversationWindow,
+  DraftImage,
+  LocalUserMessage,
+  SendResult,
+} from './conversations/conversation.ts';
+export {
+  ConversationsService,
+  type ConversationsOptions,
+  type NewDraftInput,
+} from './conversations/conversations-service.ts';
+export type {
+  ClientIdentity,
+  ConnectionPlatform,
+  HostConnectionInfo,
+  HostConnectionOptions,
+  HostConnectionState,
+  HostEndpoint,
+  HostRejection,
+} from './hosts/host-connection.ts';
+export { HostsService } from './hosts/hosts-service.ts';
+export type { HostRef, ServiceProxy } from './hosts/service-proxy.ts';
+export type { TopicHandle, TopicListener, TopicOpeningEvent } from './hosts/topic-subscriptions.ts';
+export {
+  createWebSocketConnector,
+  type HostTransport,
+  type TransportConnector,
+  type TransportEvents,
+  type WebSocketConstructorLike,
+  type WebSocketLike,
+} from './hosts/transport.ts';
 export {
   canvasIdSchema,
   cardIdSchema,
