@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type { DisplayText } from './messages.ts';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
 import { assertOpensDeclaration, REVEAL_COMMAND, type OpensDeclaration } from './open.ts';
+import { isShellShortcut, normalizeShortcut } from './shortcut.ts';
 import { assertTypeId } from './type-id.ts';
 
 /**
@@ -35,7 +36,11 @@ export type MenuContribution<Specs extends CommandSpecs> = CommandInvocation<Spe
   readonly title: DisplayText;
 };
 
-/** 卡片有焦点时按下 `key`（`KeyboardEvent.key` 的值），调一条命令。 */
+/**
+ * 卡片有焦点时按下 `key`，调一条命令。`key` 是单键（`KeyboardEvent.key` 的值，比如 `+`），或者组合键
+ * （`Ctrl+0`、`Alt+Shift+F`、`Meta+K`，写法见 {@link normalizeShortcut}）。单键在卡里的文字框里打字时不算；
+ * 带 ⌘、Ctrl、Alt 的组合键在文字框里也算。外壳占用的键（`SHELL_SHORTCUTS`）不能声明（需求 0025）。
+ */
 export type ShortcutContribution<Specs extends CommandSpecs> = CommandInvocation<Specs> & {
   readonly key: string;
 };
@@ -85,8 +90,8 @@ function assertAcceptable<State, Specs extends CommandSpecs>(
 
 /**
  * 定义一个组件。外壳管卡片的框、标题栏、页签条和所有布局操作；组件只管内容区里画什么。
- * @throws 菜单项的 id 或快捷键重复、指向不存在的命令时；场景 id、组名写法不对时；
- *   能接场景的模型没实现 `identity` 或 `reveal` 时
+ * @throws 菜单项的 id 或快捷键重复、指向不存在的命令时；快捷键写法不对、是外壳占用的键时；
+ *   场景 id、组名写法不对时；能接场景的模型没实现 `identity` 或 `reveal` 时
  */
 export function defineComponent<State, Specs extends CommandSpecs>(
   spec: ComponentSpec<State, Specs>,
@@ -109,9 +114,9 @@ export function defineComponent<State, Specs extends CommandSpecs>(
     menus.map((menu) => menu.id),
     `组件 ${spec.model.type} 的菜单项 id`,
   );
-  assertUnique(
+  assertCardShortcuts(
     shortcuts.map((shortcut) => shortcut.key),
-    `组件 ${spec.model.type} 的快捷键`,
+    spec.model.type,
   );
   return {
     id: spec.model.type,
@@ -123,6 +128,15 @@ export function defineComponent<State, Specs extends CommandSpecs>(
     menus,
     shortcuts,
   };
+}
+
+// 规整完再比重复：`ctrl+0` 和 `Ctrl+0` 是同一个键
+function assertCardShortcuts(keys: readonly string[], componentType: string): void {
+  const reserved = keys.find((key) => isShellShortcut(key));
+  if (reserved !== undefined) {
+    throw new Error(`组件 ${componentType} 的快捷键 ${reserved} 是外壳占用的键，卡片不能用`);
+  }
+  assertUnique(keys.map(normalizeShortcut), `组件 ${componentType} 的快捷键`);
 }
 
 function assertUnique(values: readonly string[], usage: string): void {

@@ -6,6 +6,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../package.json' with { type: 'json' };
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
+import { installFullScreenShortcut } from './window-full-screen.ts';
 
 // 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
 const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
@@ -47,6 +48,7 @@ async function start(): Promise<void> {
       databaseName: WORKBENCH_DATABASE,
     });
   }
+  installFullScreenShortcut((error) => root.logger('window').error('全屏没切成', error));
   const container = document.querySelector('#root');
   if (container === null) {
     throw new Error('页面里没有 #root');

@@ -109,11 +109,16 @@ export function createUiStore(): StoreApi<UiState> {
 /** 工作台的界面临时状态。 */
 export const UiStoreContext = createContext<StoreApi<UiState> | null>(null);
 
-/** 读界面临时状态里的一部分；它变了就重画。 */
-export function useUi<Selected>(select: (state: UiState) => Selected): Selected {
+/** 取界面临时状态的 store：事件处理里要读此刻的值、又不想因为它变了就重画时用。 */
+export function useUiStore(): StoreApi<UiState> {
   const store = useContext(UiStoreContext);
   if (store === null) {
-    throw new Error('useUi 只能在 Workbench 里面用');
+    throw new Error('界面临时状态只能在 Workbench 里面用');
   }
-  return useStore(store, select);
+  return store;
+}
+
+/** 读界面临时状态里的一部分；它变了就重画。 */
+export function useUi<Selected>(select: (state: UiState) => Selected): Selected {
+  return useStore(useUiStore(), select);
 }

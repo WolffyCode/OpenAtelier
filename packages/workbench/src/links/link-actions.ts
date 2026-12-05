@@ -10,7 +10,7 @@ import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-e
 import { useReportFailure } from '../command-feedback.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinks, type LinkRow } from './link-store.ts';
-import { scrollCardIntoView } from './reveal-card.ts';
+import { scrollCardIntoView } from '../canvas/reveal-card.ts';
 
 /** 联动设置里的操作：改规则都是画布模型的一条 `setJumpRules` 命令。 */
 export interface LinkActions {

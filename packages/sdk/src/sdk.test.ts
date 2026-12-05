@@ -134,6 +134,21 @@ describe('组件', () => {
       }),
     ).toThrow('快捷键重复了：0');
   });
+
+  test('快捷键写法不同、其实是同一个键时也算重复；写法不对、用外壳占用的键时报错（需求 0025）', () => {
+    const reset = { command: 'reset', input: {} } as const;
+    const withShortcuts = (keys: readonly string[]) => () =>
+      defineComponent({
+        model: counter,
+        views: { web: view },
+        tab,
+        shortcuts: keys.map((key) => ({ key, ...reset })),
+      });
+    expect(withShortcuts(['ctrl+0', 'Ctrl+0'])).toThrow('快捷键重复了：Ctrl+0');
+    expect(withShortcuts(['Cmd+0'])).toThrow('Cmd 不是修饰键');
+    expect(withShortcuts(['Meta+W'])).toThrow('Meta+W 是外壳占用的键');
+    expect(withShortcuts(['Meta+S', 'Ctrl+D', '+']).bind(null)).not.toThrow();
+  });
 });
 
 function componentOpening(opens: OpensDeclaration): () => unknown {

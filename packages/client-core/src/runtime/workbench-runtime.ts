@@ -1,6 +1,7 @@
 import type { CanvasId, CardId, ComponentDefinition, TabId } from '@openatelier/sdk';
 import { Context, type Fiber } from 'cordis';
 import type { GridCell } from '../layout/grid.ts';
+import type { BesideTarget } from '../models/canvas-commands.ts';
 import { canvasListModel } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
 import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
@@ -56,6 +57,8 @@ export interface CreateBlankCardInput {
   readonly canvasId: CanvasId;
   /** 右键点的那一格（滚动画布坐标）；没有就在当前这一屏里找空位。 */
   readonly at?: GridCell | undefined;
+  /** 插到一张普通卡的缝里（快捷键 ⌘D、⇧⌘D，需求 0025）；给了就不看 `at`。 */
+  readonly beside?: BesideTarget | undefined;
   readonly viewCol: number;
 }
 
@@ -250,6 +253,7 @@ export class WorkbenchRuntime {
       tab: BLANK_TAB,
       size: BLANK_CARD_SIZE,
       at: input.at,
+      beside: input.beside,
       viewCol: input.viewCol,
     });
   }

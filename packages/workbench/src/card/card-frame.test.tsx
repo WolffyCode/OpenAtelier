@@ -447,6 +447,19 @@ describe('焦点和快捷键', () => {
     expect(output.element().textContent).toBe('0');
   });
 
+  test('卡片的组合键在卡里的输入框里也生效，单键在输入框里照旧是打字（需求 0025）', async () => {
+    const { counter } = await renderTwoCards();
+    const output = cardLocator(counter).getByLabelText(COUNTER_LABEL);
+    await userEvent.click(output);
+    await userEvent.keyboard('++');
+    await expect.element(output).toHaveTextContent('2');
+    const input = cardLocator(counter).getByLabelText(COUNTER_NOTE_LABEL);
+    await userEvent.type(input, '+');
+    await userEvent.keyboard('{Control>}0{/Control}');
+    await expect.element(output).toHaveTextContent('0');
+    await expect.element(input).toHaveValue('+');
+  });
+
   test('在卡里的输入框打字时不触发快捷键', async () => {
     const { counter } = await renderTwoCards();
     const input = cardLocator(counter).getByLabelText(COUNTER_NOTE_LABEL);

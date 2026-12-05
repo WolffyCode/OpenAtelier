@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { createLinkStore, type LinkUiState } from './link-store.ts';
-import { scrollCardIntoView } from './reveal-card.ts';
+import { scrollCardIntoView } from '../canvas/reveal-card.ts';
 
 const OPTION_KEY = 'Alt';
 

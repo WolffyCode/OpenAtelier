@@ -52,6 +52,7 @@ export {
   type OpensDeclaration,
 } from './open.ts';
 export type { PlatformCapabilities } from './platform.ts';
+export { matchesShortcut, shellShortcutOf, type KeyPress, type ShellShortcut } from './shortcut.ts';
 export type {
   CallContext,
   MethodImplementation,
