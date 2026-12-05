@@ -13,7 +13,7 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { reconnectDelay } from './backoff.ts';
 import { Heartbeat } from './heartbeat.ts';
-import { PendingRequests } from './pending-requests.ts';
+import { PendingRequests, type OutgoingRequest } from './pending-requests.ts';
 import {
   TopicSubscriptions,
   type TopicHandle,
@@ -160,15 +160,15 @@ export class HostConnection {
   /**
    * 调一个方法，`method` 是线上名。在线时直接发；在连时排着，连上就发，60 秒还没连上回 `UNAVAILABLE`；
    * 断开（等重连）和被拒时直接回 `UNAVAILABLE`；发出后断线回 `UNKNOWN_OUTCOME`；host 回的错误原样变成
-   * `RemoteError`。出参不在这里校验，由调用代理按声明校验。
+   * `RemoteError`。出参不在这里校验，由调用代理按声明校验。`signal` 取消时马上回 `CANCELED`，发出去的再让 host 停下。
    */
-  request(method: string, input: unknown): Promise<unknown> {
+  request(request: OutgoingRequest): Promise<unknown> {
     const { state } = this.info;
     if (state === 'online') {
-      return this.requests.send(method, input);
+      return this.requests.send(request);
     }
     if (state === 'connecting') {
-      return this.requests.enqueue(method, input);
+      return this.requests.enqueue(request);
     }
     return Promise.reject(
       this.requests.unavailable(`跟 host ${this.info.hostId ?? this.endpoint.address} 没连上`),

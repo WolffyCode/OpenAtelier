@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   agentsContract,
   clientIdSchema,
+  createCancellation,
   defineRpc,
   defineService,
   defineTopic,
@@ -18,7 +19,10 @@ function createMemoryRemote(
   contract: ServiceContract,
   implementation: ServiceImplementation<ServiceContract>,
 ) {
-  const call = { clientId: clientIdSchema.parse('test-client') };
+  const call = {
+    clientId: clientIdSchema.parse('test-client'),
+    signal: createCancellation().signal,
+  };
   return {
     async invoke(member: string, input: unknown): Promise<unknown> {
       const spec = contract.methods[member];

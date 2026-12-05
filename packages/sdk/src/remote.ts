@@ -8,11 +8,17 @@ import type {
 } from '@openatelier/protocol';
 import type { z } from 'zod';
 import type { BivariantFunction } from './bivariant.ts';
+import type { CancelSignal } from './model.ts';
 
-/** 一次方法调用的上下文：谁在调。 */
+/** 一次方法调用的上下文：谁在调，以及这次调用被取消了没有。 */
 export interface CallContext {
   /** 调用方连接自报的 id，记日志用。 */
   readonly clientId: ClientId;
+  /**
+   * 调用方发 `cancel` 帧、或者连接断了时取消。读的实现照着停下：取消之后抛什么都行，host 回 `CANCELED`；
+   * 已经交出去停不下的写照常做完，返回结果照常送回。
+   */
+  readonly signal: CancelSignal;
 }
 
 /**

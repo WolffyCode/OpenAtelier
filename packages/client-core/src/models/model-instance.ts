@@ -1,11 +1,11 @@
-import type {
-  CancelSignal,
-  CommandContext,
-  CommandImplementations,
-  CommandSpecs,
-  ModelDefinition,
-  ModelHandle,
-  ModelParts,
+import {
+  createCancellation,
+  type CommandContext,
+  type CommandImplementations,
+  type CommandSpecs,
+  type ModelDefinition,
+  type ModelHandle,
+  type ModelParts,
 } from '@openatelier/sdk';
 import type { Context } from 'cordis';
 import type { z } from 'zod';
@@ -58,26 +58,6 @@ export interface ModelInstanceOptions<State, Specs extends CommandSpecs> {
   readonly readOnlyAllowed?: ReadonlySet<string> | undefined;
 }
 
-class Cancellation implements CancelSignal {
-  isCancelled = false;
-  private readonly listeners = new Set<() => void>();
-
-  onCancel(listener: () => void): () => void {
-    if (this.isCancelled) {
-      listener();
-      return () => undefined;
-    }
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  cancel(): void {
-    this.isCancelled = true;
-    this.listeners.forEach((listener) => listener());
-    this.listeners.clear();
-  }
-}
-
 // 错误已经经命令自己的 Promise 交给了调用方；排队链只关心「上一条结束了」，不关心结果
 function continueQueue(): void {}
 
@@ -89,7 +69,7 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
   private isDisposed = false;
   private queueTail: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
-  private readonly cancellation = new Cancellation();
+  private readonly cancellation = createCancellation();
   private readonly commandContext: CommandContext<State>;
   readonly context: Context;
   private readonly definition: ModelDefinition<State, Specs>;
@@ -118,7 +98,7 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     this.commandContext = {
       getState: () => this.state,
       setState: (next) => this.replaceState(next),
-      signal: this.cancellation,
+      signal: this.cancellation.signal,
     };
   }
 

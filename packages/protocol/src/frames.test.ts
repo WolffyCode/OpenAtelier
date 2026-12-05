@@ -21,6 +21,7 @@ const validClientFrames: Record<string, unknown> = {
     args: {},
     cursor: { epoch: 'e', seq: 3 },
   },
+  cancel: { t: 'cancel', id: 'r1' },
   unsub: { t: 'unsub', id: 's1' },
   ping: { t: 'ping', at: 1 },
 };
@@ -37,6 +38,7 @@ const invalidClientFrames: Record<string, unknown> = {
     args: {},
     cursor: { epoch: 'e', seq: -1 },
   },
+  'cancel 没有 id': { t: 'cancel', id: '' },
   'ping 没有时间': { t: 'ping' },
 };
 
