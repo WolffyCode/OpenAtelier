@@ -23,7 +23,15 @@ export interface OpenRequest {
   /** 要打开的东西；接收它的组件按自己的 `params` schema 规范化后，就是新页签的参数。 */
   readonly target: JsonValue;
   readonly hints?: JsonValue | undefined;
+  /** 打开到哪，不写就是 `'rule'`；见 {@link OpenPlacement}。 */
+  readonly placement?: OpenPlacement | undefined;
 }
+
+/**
+ * 打开到哪：`'rule'` 按发起页签的跳转规则定目标卡；`'new-card'` 这一次总是新开一张卡（「在新卡片中打开」，
+ * 比如 ⇧↩、中键），不看跳转规则、不管别处是不是已经开着同一个东西，也不改规则、不记固定的目标卡（需求 0026）。
+ */
+export type OpenPlacement = 'rule' | 'new-card';
 
 /** 打开请求的结果：新开了页签、切到了已经开着的，或者没打开以及为什么。 */
 export type OpenResult =
@@ -36,7 +44,7 @@ export type OpenResult =
 
 /**
  * 打开服务 `ctx.open`：页签的模型要打开别的东西时调它。发起的是哪个页签由框架从调用方的上下文认出来，
- * 组件不用传；打开到哪张卡按这个页签的跳转规则定。
+ * 组件不用传；打开到哪张卡按这个页签的跳转规则定，请求里说了 `placement: 'new-card'` 就新开一张卡。
  */
 export interface OpenService {
   /** @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema 时 */
