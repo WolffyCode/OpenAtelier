@@ -1,6 +1,6 @@
 import type { Agent, ProviderChoice } from '@openatelier/protocol';
 import { describe, expect, test, vi } from 'vitest';
-import { settle, TEST_ENDPOINT } from '../hosts/testing.ts';
+import { settle, TEST_HOST_ID } from '../hosts/testing.ts';
 import type { ConversationKey } from './conversation.ts';
 import {
   agentIdOf,
@@ -16,7 +16,7 @@ import {
   type TestConversations,
 } from './testing.ts';
 
-const { hostId } = TEST_ENDPOINT;
+const hostId = TEST_HOST_ID;
 const AGENT = agentIdOf(1);
 const KEY: ConversationKey = { hostId, agentId: AGENT };
 const CLAUDE: ProviderChoice = { provider: 'claude' };
@@ -90,7 +90,7 @@ describe('引用计数和订阅', () => {
     openLive(setup);
     setup.peer.socket().drop();
     expect(setup.conversations.get(KEY)?.sync).toBe('offline');
-    setup.scheduler.advance(500);
+    setup.scheduler.advance(1500);
     setup.peer.accept();
     const timeline = setup.peer.subscriptions('agents.timeline')[0];
     setup.peer.socket().push({
@@ -343,7 +343,7 @@ describe('新对话', () => {
       code: 'CONFLICT',
     });
 
-    setup.scheduler.advance(500);
+    setup.scheduler.advance(1500);
     setup.peer.accept();
     expect(setup.peer.requests('agents.get').map((frame) => frame.input)).toEqual([
       { agentId: key.agentId },
@@ -363,7 +363,7 @@ describe('新对话', () => {
     const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
     setup.peer.socket().drop();
     await expect(sending).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
-    setup.scheduler.advance(500);
+    setup.scheduler.advance(1500);
     setup.peer.accept();
     setup.peer.reply('agents.get', { output: agentOf(key.agentId) });
     await settle();
@@ -377,12 +377,12 @@ describe('新对话', () => {
     const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
     setup.peer.socket().drop();
     await expect(sending).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
-    setup.scheduler.advance(500);
+    setup.scheduler.advance(1500);
     setup.peer.accept();
     setup.peer.socket().drop();
     await settle();
     expect(setup.conversations.get(key)?.phase).toBe('creating');
-    setup.scheduler.advance(500);
+    setup.scheduler.advance(1500);
     setup.peer.accept();
     setup.peer.reply('agents.get', { error: { code: 'NOT_FOUND', message: '没有' } });
     await settle();
@@ -429,7 +429,7 @@ describe('已有对话发消息', () => {
     setup.peer.reply('agents.send', { output: { deliveryStatus: 'sent' } });
     await sending;
     setup.peer.socket().drop();
-    setup.scheduler.advance(500);
+    setup.scheduler.advance(1500);
     setup.peer.accept();
     setup.peer.open('agents.timeline', {
       data: pageOf([assistantItem(1, '你好')]),

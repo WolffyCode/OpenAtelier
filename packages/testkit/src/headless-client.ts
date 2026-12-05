@@ -8,7 +8,12 @@ import {
 import { clientIdSchema } from '@openatelier/protocol';
 import type { Context } from '@openatelier/sdk';
 
-/** 没有界面的客户端：只有到各台 host 的连接 `ctx.hosts` 和共享对话数据 `ctx.conversations`。 */
+/**
+ * 没有界面的客户端：只有到各台 host 的连接 `ctx.hosts` 和共享对话数据 `ctx.conversations`。
+ * host 的 id 要等连上以后才知道（照内部引擎，认 host 在 `welcome` 里报的）：
+ * `const hostId = await client.hosts.whenOnline(address)`；也可以 `client.hosts.byAddress(address)?.hostId`、
+ * 或者 `client.hosts.list()` 列出所有连接再看。
+ */
 export interface HeadlessClient {
   readonly root: Context;
   readonly hosts: HostsService;
@@ -17,7 +22,7 @@ export interface HeadlessClient {
   close(): Promise<void>;
 }
 
-/** 起无头客户端的参数：连哪几台 host，以及在 `hello` 里报的版本。 */
+/** 起无头客户端的参数：连哪几个 host 地址（各带凭据），以及在 `hello` 里报的版本。 */
 export interface HeadlessClientOptions {
   readonly endpoints: readonly HostEndpoint[];
   readonly version?: string;
@@ -38,7 +43,6 @@ export function startHeadlessClient(options: HeadlessClientOptions): HeadlessCli
         const timer = setTimeout(callback, delayMs);
         return () => clearTimeout(timer);
       },
-      random: () => Math.random(),
     },
     identity: {
       clientId: clientIdSchema.parse(crypto.randomUUID()),

@@ -7,10 +7,11 @@ import {
   type RpcOutput,
   type ServiceContract,
   type TopicArgs,
+  type TopicSpec,
 } from '@openatelier/protocol';
 import { z } from 'zod';
 import type { HostConnection } from './host-connection.ts';
-import type { TopicHandle, TopicListener } from './topic-subscriptions.ts';
+import type { TopicHandle, TopicListener, TopicRequest } from './topic-subscriptions.ts';
 
 /** 客户端的每个调用都写明调哪台 host：调用代理的入参就是 host 的入参多一个 `hostId`。 */
 export interface HostRef {
@@ -40,8 +41,9 @@ export interface ServiceProxy<Contract extends ServiceContract> {
   ): Promise<RpcOutput<Contract['methods'][Name]>>;
   /**
    * 持久订阅一个话题：断线重连、`sub.reset`、序号接不上时自己带游标重订，订阅方只看到开场和增量。
-   * 参数是话题的参数加 `hostId`，可以再带 `resumeFrom` 从一个游标续。
-   * @throws {@link RemoteError} 参数不合声明（`INVALID_INPUT`），或者这台 host 没登记（`UNAVAILABLE`）
+   * 参数是话题的参数加 `hostId`，可以再带 `resumeFrom` 从一个游标续。还没有连接报过这个 hostId 时（比如刚启动、
+   * 还没连上）先挂着，那台 host 连上了再订。
+   * @throws {@link RemoteError} 参数不合声明（`INVALID_INPUT`）
    */
   watch<Name extends TopicName<Contract>>(
     topic: Name,
@@ -58,13 +60,23 @@ function invalidInput(member: string, error: z.ZodError): RemoteError {
 }
 
 function hostMissing(hostId: HostId): RemoteError {
-  return new RemoteError({ code: 'UNAVAILABLE', message: `没有登记 host ${hostId}` });
+  return new RemoteError({ code: 'UNAVAILABLE', message: `还没有连上 host ${hostId}` });
 }
 
-/** 按契约生成调用代理；`connectionOf` 按 hostId 找连接。 */
+/** 代理怎么找到 host：按 hostId 找连接（调方法用），按 hostId 订话题（还没连上的先挂着）。 */
+export interface HostRouter {
+  connectionOf(hostId: HostId): HostConnection | undefined;
+  watch<Spec extends TopicSpec>(
+    hostId: HostId,
+    request: TopicRequest<Spec>,
+    listener: TopicListener<Spec>,
+  ): TopicHandle;
+}
+
+/** 按契约生成调用代理。 */
 export function createServiceProxy<Contract extends ServiceContract>(
   contract: Contract,
-  connectionOf: (hostId: HostId) => HostConnection | undefined,
+  router: HostRouter,
 ): ServiceProxy<Contract> {
   return {
     async call(method, request) {
@@ -79,7 +91,7 @@ export function createServiceProxy<Contract extends ServiceContract>(
       if (!parsedInput.success) {
         throw invalidInput(member, parsedInput.error);
       }
-      const connection = connectionOf(hostId);
+      const connection = router.connectionOf(hostId);
       if (connection === undefined) {
         throw hostMissing(hostId);
       }
@@ -109,11 +121,8 @@ export function createServiceProxy<Contract extends ServiceContract>(
       if (!parsedArgs.success) {
         throw invalidInput(member, parsedArgs.error);
       }
-      const connection = connectionOf(hostId);
-      if (connection === undefined) {
-        throw hostMissing(hostId);
-      }
-      return connection.watch(
+      return router.watch(
+        hostId,
         { service: contract.name, topic: member, spec, args: parsedArgs.data, cursor: resumeFrom },
         listener,
       );

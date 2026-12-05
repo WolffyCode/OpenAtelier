@@ -2,7 +2,6 @@ import {
   hostContract,
   hostFrameSchema,
   PROTOCOL_VERSION,
-  RemoteError,
   wireName,
   type ClientFrame,
   type ClientId,
@@ -13,6 +12,8 @@ import {
 } from '@openatelier/protocol';
 import { createChangeNotifier } from '../notifier.ts';
 import { reconnectDelay } from './backoff.ts';
+import { Heartbeat } from './heartbeat.ts';
+import { PendingRequests } from './pending-requests.ts';
 import {
   TopicSubscriptions,
   type TopicHandle,
@@ -23,27 +24,27 @@ import type { HostTransport, TransportConnector } from './transport.ts';
 
 /** 开传输以后这么久还没收到 `welcome`，就断开重连。照内部引擎的连接超时。 */
 const CONNECT_TIMEOUT_MS = 15_000;
-/** 心跳间隔：在线时每隔这么久发一次 `ping`。 */
-const PING_INTERVAL_MS = 15_000;
-/** 连着这么多个心跳间隔什么都没收到，就当连接已经死了，断开重连。照内部引擎：错过两次就重连。 */
-const MAX_SILENT_PINGS = 2;
 
 /** 到一台 host 的连接现在怎样：在连、在线、断了（等着重连）、被拒（不再重连）。 */
 export type HostConnectionState = 'connecting' | 'online' | 'offline' | 'rejected';
 
-/** 被拒的原因：凭据不对、协议版本不一致，或者这个地址上的 host 不是要连的那台。 */
-export type HostRejection = 'bad-credential' | 'protocol-mismatch' | 'wrong-host';
+/** 被拒的原因：凭据不对、协议版本不一致。 */
+export type HostRejection = 'bad-credential' | 'protocol-mismatch';
 
-/** 要连的一台 host：它的 id、地址和凭据。由入口给出（Mac 客户端从 preload，浏览器页面从配对时存下的记录）。 */
+/**
+ * 要连的一台 host：地址和凭据。由入口给出（Mac 客户端从 preload，浏览器页面从配对时存下的记录）。
+ * 不用给 hostId：照内部引擎的客户端，连上后认 host 在 `welcome` 里报的那个。
+ */
 export interface HostEndpoint {
-  readonly hostId: HostId;
   readonly address: string;
   readonly credential: string;
 }
 
 /** 一条连接此刻的样子，变化时换一个新对象。 */
 export interface HostConnectionInfo {
-  readonly hostId: HostId;
+  readonly address: string;
+  /** host 在第一次 `welcome` 里报的 id；还没连上过为 `null`。之后不变。 */
+  readonly hostId: HostId | null;
   readonly state: HostConnectionState;
   /** host 这次启动的编号；还没连上过为 `null`。变了说明 host 重启过。 */
   readonly hostEpoch: string | null;
@@ -61,26 +62,18 @@ export interface ClientIdentity {
 }
 
 /**
- * 连接要的平台能力，由入口注入：开传输、定时器、抖动用的随机数。
- * 核心代码没有计时器和 WebSocket，测试里换成假时钟和内存里的假对端。
+ * 连接要的平台能力，由入口注入：开传输、定时器。核心代码没有计时器和 WebSocket，测试里换成假时钟和内存里的假对端。
  */
 export interface ConnectionPlatform {
   readonly connect: TransportConnector;
   /** 过 `delayMs` 毫秒调 `callback`；返回取消的函数。 */
   readonly afterDelay: (delayMs: number, callback: () => void) => () => void;
-  /** [0, 1) 的随机数。 */
-  readonly random: () => number;
 }
 
 /** 建一条连接要的东西：平台能力和 `hello` 里的客户端身份。 */
 export interface HostConnectionOptions {
   readonly platform: ConnectionPlatform;
   readonly identity: ClientIdentity;
-}
-
-interface PendingRequest {
-  readonly resolve: (output: unknown) => void;
-  readonly reject: (error: RemoteError) => void;
 }
 
 // 一帧解析不出来说明两端说的不是一种话：交给调用方断开重连，这里只把它变成「没有这一帧」
@@ -97,20 +90,21 @@ function parseHostFrame(text: string): HostFrame | undefined {
 }
 
 /**
- * 到一台 host 的一条连接：握手、心跳、断线退避重连、请求和持久订阅。请求在不在线时直接回 `UNAVAILABLE`，
- * 发出后断线回 `UNKNOWN_OUTCOME`；订阅登记在这里，断线重连后自己带游标重订。
+ * 到一台 host 的一条连接：握手、心跳、断线退避重连、请求和持久订阅，行为照内部引擎的客户端。
+ * 请求在线时直接发，在连时排着等连上，断开（等重连）和被拒时直接回 `UNAVAILABLE`；发出后断线回 `UNKNOWN_OUTCOME`。
+ * 订阅登记在这里，断线重连后自己带游标重订。
  */
 export class HostConnection {
   private info: HostConnectionInfo;
   private readonly changes = createChangeNotifier();
-  private readonly pending = new Map<string, PendingRequest>();
+  private readonly requests: PendingRequests;
   private readonly subscriptions: TopicSubscriptions;
+  private readonly heartbeat: Heartbeat;
   private transport: HostTransport | undefined;
   private transportToken: object | undefined;
   private frameCounter = 0;
   private reconnectAttempt = 0;
-  private silentPings = 0;
-  private hasHeardSinceLastPing = false;
+  /** 连接超时或者重连的定时器：两者不会同时在跑。 */
   private cancelTimer: (() => void) | undefined;
   private isDisposed = false;
   private readonly endpoint: HostEndpoint;
@@ -120,17 +114,30 @@ export class HostConnection {
     this.endpoint = endpoint;
     this.options = options;
     this.info = {
-      hostId: endpoint.hostId,
+      address: endpoint.address,
+      hostId: null,
       state: 'connecting',
       hostEpoch: null,
       hostVersion: null,
       services: {},
       rejection: null,
     };
+    const { afterDelay } = options.platform;
+    this.requests = new PendingRequests({
+      send: (frame) => this.sendFrame(frame),
+      nextId: () => this.nextFrameId('r'),
+      afterDelay,
+      describeHost: () => `host ${this.info.hostId ?? endpoint.address}`,
+    });
     this.subscriptions = new TopicSubscriptions({
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('s'),
       isServiceAvailable: (service) => this.info.services[service]?.available !== false,
+    });
+    this.heartbeat = new Heartbeat({
+      afterDelay,
+      sendPing: () => this.sendFrame({ t: 'ping', at: Date.now() }),
+      onDead: () => this.closeTransport(),
     });
     this.watchServiceStatus();
   }
@@ -151,18 +158,21 @@ export class HostConnection {
   }
 
   /**
-   * 调一个方法，`method` 是线上名。不在线时直接失败 `UNAVAILABLE`（不排队）；发出后断线失败 `UNKNOWN_OUTCOME`；
-   * host 回的错误原样变成 {@link RemoteError}。出参不在这里校验，由调用代理按声明校验。
+   * 调一个方法，`method` 是线上名。在线时直接发；在连时排着，连上就发，60 秒还没连上回 `UNAVAILABLE`；
+   * 断开（等重连）和被拒时直接回 `UNAVAILABLE`；发出后断线回 `UNKNOWN_OUTCOME`；host 回的错误原样变成
+   * `RemoteError`。出参不在这里校验，由调用代理按声明校验。
    */
   request(method: string, input: unknown): Promise<unknown> {
-    if (this.info.state !== 'online') {
-      return Promise.reject(this.unavailable());
+    const { state } = this.info;
+    if (state === 'online') {
+      return this.requests.send(method, input);
     }
-    const id = this.nextFrameId('r');
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.sendFrame({ t: 'req', id, method, input });
-    });
+    if (state === 'connecting') {
+      return this.requests.enqueue(method, input);
+    }
+    return Promise.reject(
+      this.requests.unavailable(`跟 host ${this.info.hostId ?? this.endpoint.address} 没连上`),
+    );
   }
 
   /** 登记一条持久订阅，见 {@link TopicSubscriptions}。 */
@@ -173,7 +183,7 @@ export class HostConnection {
     return this.subscriptions.add(request, listener);
   }
 
-  /** 断开且不再重连；还没回的请求回 `UNKNOWN_OUTCOME`。 */
+  /** 断开且不再重连；还没回的请求按断线处理。 */
   dispose(): void {
     this.isDisposed = true;
     this.cancelTimer?.();
@@ -249,17 +259,17 @@ export class HostConnection {
       this.closeTransport();
       return;
     }
-    this.hasHeardSinceLastPing = true;
-    this.silentPings = 0;
+    this.heartbeat.heard(frame.t === 'pong');
     switch (frame.t) {
       case 'welcome':
         this.receiveWelcome(frame);
         return;
       case 'hello.rejected':
-        this.reject(frame.reason);
+        this.update({ state: 'rejected', rejection: frame.reason });
+        this.closeTransport();
         return;
       case 'res':
-        this.settle(frame);
+        this.requests.settle(frame);
         return;
       case 'pong':
         return;
@@ -271,52 +281,31 @@ export class HostConnection {
     }
   }
 
+  /**
+   * 第一次连上时认 host 报的 id。照内部引擎：已经认过 id 的连接连到了另一台 host，这条连接不能用，断开、按退避再试，
+   * 不改认新的 id（数据是按 id 存的）。
+   */
   private receiveWelcome(frame: Extract<HostFrame, { t: 'welcome' }>): void {
-    if (frame.hostId !== this.endpoint.hostId) {
-      this.reject('wrong-host');
+    const knownHostId = this.info.hostId;
+    if (knownHostId !== null && knownHostId !== frame.hostId) {
+      this.closeTransport();
       return;
     }
     const isHostEpochChanged =
       this.info.hostEpoch !== null && this.info.hostEpoch !== frame.hostEpoch;
-    this.reconnectAttempt = 0;
     this.cancelTimer?.();
+    this.cancelTimer = undefined;
+    this.reconnectAttempt = 0;
     this.update({
+      hostId: frame.hostId,
       state: 'online',
       hostEpoch: frame.hostEpoch,
       hostVersion: frame.hostVersion,
       services: frame.services,
     });
-    this.scheduleHeartbeat();
+    this.heartbeat.start();
+    this.requests.flush();
     this.subscriptions.resume(isHostEpochChanged);
-  }
-
-  private settle(frame: Extract<HostFrame, { t: 'res' }>): void {
-    const request = this.pending.get(frame.id);
-    if (request === undefined) {
-      return;
-    }
-    this.pending.delete(frame.id);
-    if (frame.result.ok) {
-      request.resolve(frame.result.output);
-      return;
-    }
-    request.reject(new RemoteError(frame.result.error));
-  }
-
-  private scheduleHeartbeat(): void {
-    this.hasHeardSinceLastPing = false;
-    this.cancelTimer = this.options.platform.afterDelay(PING_INTERVAL_MS, () => {
-      this.cancelTimer = undefined;
-      if (!this.hasHeardSinceLastPing) {
-        this.silentPings += 1;
-      }
-      if (this.silentPings >= MAX_SILENT_PINGS) {
-        this.closeTransport();
-        return;
-      }
-      this.sendFrame({ t: 'ping', at: Date.now() });
-      this.scheduleHeartbeat();
-    });
   }
 
   /** 这条传输不要了：关掉它、清掉在路上的请求和订阅，不是被拒、没注销的话排下一次重连。 */
@@ -326,32 +315,18 @@ export class HostConnection {
     this.transportToken = undefined;
     this.cancelTimer?.();
     this.cancelTimer = undefined;
+    this.heartbeat.stop();
     transport?.close();
-    this.failPending();
+    this.requests.failAll();
     this.subscriptions.suspend();
     const shouldReconnect = !this.isDisposed && this.info.state !== 'rejected';
     if (!shouldReconnect) {
       return;
     }
     this.update({ state: 'offline' });
-    const delay = reconnectDelay(this.reconnectAttempt, this.options.platform.random);
+    const delay = reconnectDelay(this.reconnectAttempt);
     this.reconnectAttempt += 1;
     this.cancelTimer = this.options.platform.afterDelay(delay, () => this.openTransport());
-  }
-
-  private reject(reason: HostRejection): void {
-    this.update({ state: 'rejected', rejection: reason });
-    this.closeTransport();
-  }
-
-  private failPending(): void {
-    const requests = [...this.pending.values()];
-    this.pending.clear();
-    const error = new RemoteError({
-      code: 'UNKNOWN_OUTCOME',
-      message: `请求发出后跟 host ${this.endpoint.hostId} 断开了，不知道执行了没有`,
-    });
-    requests.forEach((request) => request.reject(error));
   }
 
   private sendFrame(frame: ClientFrame): boolean {
@@ -365,13 +340,6 @@ export class HostConnection {
   private nextFrameId(prefix: string): string {
     this.frameCounter += 1;
     return `${prefix}${this.frameCounter}`;
-  }
-
-  private unavailable(): RemoteError {
-    return new RemoteError({
-      code: 'UNAVAILABLE',
-      message: `跟 host ${this.endpoint.hostId} 没连上`,
-    });
   }
 
   private update(patch: Partial<HostConnectionInfo>): void {

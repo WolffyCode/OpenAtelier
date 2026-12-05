@@ -19,12 +19,14 @@ import type { TransportConnector } from './transport.ts';
 type ReqFrame = Extract<ClientFrame, { t: 'req' }>;
 type SubFrame = Extract<ClientFrame, { t: 'sub' }>;
 
-/** 测试里的那台 host 的 id、地址和凭据。 */
+/** 测试里的那台 host 的地址和凭据。 */
 export const TEST_ENDPOINT: HostEndpoint = {
-  hostId: hostIdSchema.parse('host-a'),
   address: 'ws://host-a.test/ws',
   credential: 'test-credential',
 };
+
+/** 测试里的那台 host 在 `welcome` 里报的 id。 */
+export const TEST_HOST_ID = hostIdSchema.parse('host-a');
 
 /** 测试里的客户端身份。 */
 export const TEST_IDENTITY: ClientIdentity = {
@@ -58,7 +60,7 @@ interface FakeHost {
   readonly sockets: readonly FakeSocket[];
   /** 最新的那条传输。 @throws 客户端还没开过传输时 */
   socket(): FakeSocket;
-  /** 开传输、回 `welcome`，再给 `host.status` 订阅开场。 */
+  /** 开传输、回 `welcome`（报 {@link TEST_HOST_ID}），再给 `host.status` 订阅开场。 */
   accept(welcome?: {
     readonly hostEpoch?: string;
     readonly services?: Readonly<Record<string, ServiceStatus>>;
@@ -235,7 +237,7 @@ function createFakeHost(): FakeHost {
       socket().push({
         t: 'welcome',
         protocol: PROTOCOL_VERSION,
-        hostId: TEST_ENDPOINT.hostId,
+        hostId: TEST_HOST_ID,
         hostEpoch,
         hostVersion: '0.0.0-test',
         role: 'shell',
@@ -260,15 +262,13 @@ export async function settle(): Promise<void> {
   }
 }
 
-/** 一套连着假 host 的 `ctx.hosts`：假时钟、固定的抖动（取中间，不偏不倚）。 */
+/** 一套连着假 host 的 `ctx.hosts`，用假时钟。 */
 export interface TestHosts {
   readonly root: Context;
   readonly hosts: HostsService;
   readonly peer: FakeHost;
   readonly scheduler: ManualScheduler;
 }
-
-const NO_JITTER = 0.5;
 
 /** 建一套连着假 host 的 `ctx.hosts`，并登记 {@link TEST_ENDPOINT}；还没握手，测试自己 `peer.accept()`。 */
 export function createTestHosts(): TestHosts {
@@ -279,7 +279,6 @@ export function createTestHosts(): TestHosts {
     platform: {
       connect: peer.connector,
       afterDelay: (delayMs, callback) => scheduler.afterDelay(delayMs, callback),
-      random: () => NO_JITTER,
     },
     identity: TEST_IDENTITY,
   });

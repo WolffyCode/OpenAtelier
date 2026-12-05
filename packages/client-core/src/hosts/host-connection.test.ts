@@ -2,8 +2,8 @@ import {
   agentsContract,
   hostIdSchema,
   PROTOCOL_VERSION,
-  RemoteError,
   workspacesContract,
+  type RemoteError,
 } from '@openatelier/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import {
@@ -16,13 +16,13 @@ import {
   TEST_EPOCH,
 } from '../conversations/testing.ts';
 import { reconnectDelay } from './backoff.ts';
-import { createTestHosts, settle, TEST_ENDPOINT, TEST_IDENTITY } from './testing.ts';
+import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID, TEST_IDENTITY } from './testing.ts';
 
 const AGENT = agentIdOf(1);
-const { hostId } = TEST_ENDPOINT;
+const hostId = TEST_HOST_ID;
+const { address } = TEST_ENDPOINT;
 
 const ignore = () => undefined;
-const middle = () => 0.5;
 
 function watchTimeline(hosts: ReturnType<typeof createTestHosts>['hosts']) {
   const seen = {
@@ -44,9 +44,11 @@ function watchTimeline(hosts: ReturnType<typeof createTestHosts>['hosts']) {
 }
 
 describe('握手', () => {
-  test('连上后先发 hello，收到 welcome 变成在线，带 hostEpoch 和各服务的可用状态', () => {
+  test('连上后先发 hello，收到 welcome 变成在线，认下 host 报的 id，带 hostEpoch 和各服务的可用状态', async () => {
     const { hosts, peer } = createTestHosts();
-    expect(hosts.get(hostId)?.state).toBe('connecting');
+    expect(hosts.byAddress(address)).toMatchObject({ state: 'connecting', hostId: null });
+    expect(hosts.get(hostId)).toBeUndefined();
+    const online = hosts.whenOnline(address);
     peer.socket().open();
     expect(peer.socket().received[0]).toEqual({
       t: 'hello',
@@ -59,7 +61,10 @@ describe('握手', () => {
       hostEpoch: 'boot-7',
       services: { agents: { available: false, reason: 'starting' } },
     });
+    await expect(online).resolves.toBe(hostId);
+    await expect(hosts.whenOnline(address)).resolves.toBe(hostId);
     expect(hosts.get(hostId)).toMatchObject({
+      address,
       state: 'online',
       hostEpoch: 'boot-7',
       services: { agents: { available: false, reason: 'starting' } },
@@ -79,31 +84,44 @@ describe('握手', () => {
     expect(hosts.get(hostId)?.services).toEqual({ agents: { available: true } });
   });
 
-  test('hello 被拒：状态是 rejected、写明原因，关掉传输，不再重连', () => {
+  test('hello 被拒：状态是 rejected、写明原因，关掉传输，不再重连', async () => {
     const { hosts, peer, scheduler } = createTestHosts();
+    const online = hosts.whenOnline(address);
     peer.socket().open();
     peer
       .socket()
       .push({ t: 'hello.rejected', reason: 'bad-credential', hostProtocol: PROTOCOL_VERSION });
-    expect(hosts.get(hostId)).toMatchObject({ state: 'rejected', rejection: 'bad-credential' });
+    expect(hosts.byAddress(address)).toMatchObject({
+      state: 'rejected',
+      rejection: 'bad-credential',
+    });
+    await expect(online).rejects.toThrow('bad-credential');
     expect(peer.socket().isClosedByClient()).toBe(true);
     scheduler.advance(60_000);
     expect(peer.sockets).toHaveLength(1);
   });
 
-  test('这个地址上的 host 不是要连的那台：当作被拒', () => {
-    const { hosts, peer } = createTestHosts();
+  test('认过 id 以后这个地址上换了一台 host：这次连接不用、断开按退避再试，不改认新的 id', () => {
+    const { hosts, peer, scheduler } = createTestHosts();
+    peer.accept();
+    peer.socket().drop();
+    scheduler.advance(1500);
     peer.socket().open();
     peer.socket().push({
       t: 'welcome',
       protocol: PROTOCOL_VERSION,
       hostId: hostIdSchema.parse('other-host'),
-      hostEpoch: 'boot-1',
+      hostEpoch: 'boot-2',
       hostVersion: '1',
       role: 'shell',
       services: {},
     });
-    expect(hosts.get(hostId)).toMatchObject({ state: 'rejected', rejection: 'wrong-host' });
+    expect(hosts.byAddress(address)).toMatchObject({ hostId, state: 'offline' });
+    expect(hosts.get(hostIdSchema.parse('other-host'))).toBeUndefined();
+    expect(peer.socket().isClosedByClient()).toBe(true);
+    scheduler.advance(3000);
+    peer.accept();
+    expect(hosts.get(hostId)?.state).toBe('online');
   });
 
   test('收到解析不出来的帧就断开重连', () => {
@@ -112,37 +130,32 @@ describe('握手', () => {
     peer.socket().pushText('不是 JSON');
     expect(hosts.get(hostId)?.state).toBe('offline');
     expect(peer.socket().isClosedByClient()).toBe(true);
-    scheduler.advance(500);
+    scheduler.advance(1500);
     expect(peer.sockets).toHaveLength(2);
   });
 
-  test('撤掉登记就断开，不再重连；同一台 host 不能登记两次', async () => {
+  test('撤掉登记就断开，不再重连；同一个地址不能登记两次', async () => {
     const { hosts, peer, scheduler } = createTestHosts();
-    const otherHost = hostIdSchema.parse('host-b');
-    const remove = hosts.add({
-      ...TEST_ENDPOINT,
-      hostId: otherHost,
-      address: 'ws://host-b.test/ws',
-    });
+    const otherAddress = 'ws://host-b.test/ws';
+    const remove = hosts.add({ ...TEST_ENDPOINT, address: otherAddress });
     expect(() => hosts.add(TEST_ENDPOINT)).toThrow('已经登记过了');
-    expect(hosts.get(otherHost)?.state).toBe('connecting');
+    expect(hosts.byAddress(otherAddress)?.state).toBe('connecting');
+    const online = hosts.whenOnline(otherAddress);
     await remove();
-    expect(hosts.get(otherHost)).toBeUndefined();
-    const otherSocket = peer.sockets.find((socket) => socket.address === 'ws://host-b.test/ws');
+    await expect(online).rejects.toThrow('没有登记');
+    await expect(hosts.whenOnline('ws://nowhere.test')).rejects.toThrow('没有登记');
+    expect(hosts.byAddress(otherAddress)).toBeUndefined();
+    const otherSocket = peer.sockets.find((socket) => socket.address === otherAddress);
     expect(otherSocket?.isClosedByClient()).toBe(true);
     scheduler.advance(60_000);
-    expect(peer.sockets.filter((socket) => socket.address === 'ws://host-b.test/ws')).toHaveLength(
-      1,
-    );
+    expect(peer.sockets.filter((socket) => socket.address === otherAddress)).toHaveLength(1);
   });
 });
 
 describe('断线重连', () => {
-  test('退避是 0.5、1、2、4、8 秒，之后一直 10 秒，每档上下浮动 20%', () => {
-    const delays = [0, 1, 2, 3, 4, 5, 6, 9].map((attempt) => reconnectDelay(attempt, middle));
-    expect(delays).toEqual([500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]);
-    expect(reconnectDelay(0, () => 0)).toBe(400);
-    expect(reconnectDelay(5, () => 0.999_999)).toBe(12_000);
+  test('退避照内部引擎：1.5 秒起每次翻倍，最多 30 秒，不加抖动', () => {
+    const delays = [0, 1, 2, 3, 4, 5, 9].map((attempt) => reconnectDelay(attempt));
+    expect(delays).toEqual([1500, 3000, 6000, 12_000, 24_000, 30_000, 30_000]);
   });
 
   test('断开后按退避重连（假时钟）；连上一次就从头算起', () => {
@@ -150,19 +163,19 @@ describe('断线重连', () => {
     peer.accept();
     peer.socket().drop();
     expect(hosts.get(hostId)?.state).toBe('offline');
-    scheduler.advance(499);
+    scheduler.advance(1499);
     expect(peer.sockets).toHaveLength(1);
     scheduler.advance(1);
     expect(peer.sockets).toHaveLength(2);
     expect(hosts.get(hostId)?.state).toBe('connecting');
     peer.socket().drop();
-    scheduler.advance(999);
+    scheduler.advance(2999);
     expect(peer.sockets).toHaveLength(2);
     scheduler.advance(1);
     expect(peer.sockets).toHaveLength(3);
     peer.accept();
     peer.socket().drop();
-    scheduler.advance(500);
+    scheduler.advance(1500);
     expect(peer.sockets).toHaveLength(4);
   });
 
@@ -170,37 +183,55 @@ describe('断线重连', () => {
     const { hosts, peer, scheduler } = createTestHosts();
     peer.socket().open();
     scheduler.advance(14_999);
-    expect(hosts.get(hostId)?.state).toBe('connecting');
+    expect(hosts.byAddress(address)?.state).toBe('connecting');
     scheduler.advance(1);
-    expect(hosts.get(hostId)?.state).toBe('offline');
+    expect(hosts.byAddress(address)?.state).toBe('offline');
     expect(peer.socket().isClosedByClient()).toBe(true);
-    scheduler.advance(500);
+    scheduler.advance(1500);
     peer.accept();
     scheduler.advance(15_000);
     expect(hosts.get(hostId)?.state).toBe('online');
   });
 
-  test('在线时每 15 秒发一次 ping；连着两个间隔什么都没收到就断开重连', () => {
+  test('心跳照内部引擎：10 秒发一次 ping、等 15 秒，pong 回来 10 秒后再查；连着两次什么都没收到才断开', () => {
     const { hosts, peer, scheduler } = createTestHosts();
     peer.accept();
     const pings = () => peer.socket().received.filter((frame) => frame.t === 'ping');
-    scheduler.advance(15_000);
+    scheduler.advance(9_999);
+    expect(pings()).toHaveLength(0);
+    scheduler.advance(1);
     expect(pings()).toHaveLength(1);
     peer.socket().push({ t: 'pong', at: 1 });
-    scheduler.advance(15_000);
+    scheduler.advance(10_000);
     expect(pings()).toHaveLength(2);
     scheduler.advance(15_000);
+    scheduler.advance(10_000);
     expect(pings()).toHaveLength(3);
     expect(hosts.get(hostId)?.state).toBe('online');
     scheduler.advance(15_000);
-    expect(pings()).toHaveLength(3);
     expect(hosts.get(hostId)?.state).toBe('offline');
     expect(peer.socket().isClosedByClient()).toBe(true);
+  });
+
+  test('等 pong 时收到别的帧也算活着；任何一帧都把连续失败清零', () => {
+    const { hosts, peer, scheduler } = createTestHosts();
+    peer.accept();
+    scheduler.advance(10_000);
+    scheduler.advance(15_000);
+    scheduler.advance(10_000);
+    peer.event('host.status', { data: { services: {} }, epoch: 'boot-1', prevSeq: 0, seq: 1 });
+    scheduler.advance(15_000);
+    scheduler.advance(10_000);
+    scheduler.advance(15_000);
+    expect(hosts.get(hostId)?.state).toBe('online');
+    scheduler.advance(10_000);
+    scheduler.advance(15_000);
+    expect(hosts.get(hostId)?.state).toBe('offline');
   });
 });
 
 describe('请求', () => {
-  test('不在线时直接回 UNAVAILABLE，不发出去', async () => {
+  test('断开等重连时直接回 UNAVAILABLE，不发出去；还没连上过的 host 也是', async () => {
     const { hosts, peer } = createTestHosts();
     const agents = hosts.proxy(agentsContract);
     await expect(agents.call('get', { hostId, agentId: AGENT })).rejects.toMatchObject({
@@ -208,10 +239,30 @@ describe('请求', () => {
     });
     peer.accept();
     peer.socket().drop();
-    await expect(agents.call('get', { hostId, agentId: AGENT })).rejects.toBeInstanceOf(
-      RemoteError,
-    );
+    await expect(agents.call('get', { hostId, agentId: AGENT })).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
     expect(peer.sockets[0]?.received.filter((frame) => frame.t === 'req')).toEqual([]);
+  });
+
+  test('在连时排着，连上就发；这次没连上（含 15 秒连接超时）回 UNAVAILABLE', async () => {
+    const { hosts, peer, scheduler } = createTestHosts();
+    peer.accept();
+    peer.socket().drop();
+    scheduler.advance(1500);
+    const agents = hosts.proxy(agentsContract);
+    const queued = agents.call('get', { hostId, agentId: AGENT });
+    expect(peer.requests()).toEqual([]);
+    peer.accept();
+    expect(peer.requests('agents.get')).toHaveLength(1);
+    peer.reply('agents.get', { output: agentOf(AGENT) });
+    await expect(queued).resolves.toMatchObject({ id: AGENT });
+
+    peer.socket().drop();
+    scheduler.advance(1500);
+    const failed = agents.call('get', { hostId, agentId: AGENT });
+    peer.socket().drop();
+    await expect(failed).rejects.toMatchObject({ code: 'UNAVAILABLE' });
   });
 
   test('发出后断线回 UNKNOWN_OUTCOME', async () => {
@@ -240,7 +291,7 @@ describe('请求', () => {
     await expect(broken).rejects.toMatchObject({ code: 'INTERNAL' });
   });
 
-  test('入参不合声明时回 INVALID_INPUT，不发出去；没登记的 host 回 UNAVAILABLE', async () => {
+  test('入参不合声明时回 INVALID_INPUT，不发出去', async () => {
     const { hosts, peer } = createTestHosts();
     peer.accept();
     const agents = hosts.proxy(agentsContract);
@@ -248,17 +299,6 @@ describe('请求', () => {
       code: 'INVALID_INPUT',
     });
     expect(peer.requests()).toEqual([]);
-    const stranger = hostIdSchema.parse('nowhere');
-    await expect(agents.call('get', { hostId: stranger, agentId: AGENT })).rejects.toMatchObject({
-      code: 'UNAVAILABLE',
-    });
-    expect(() =>
-      agents.watch(
-        'queue',
-        { hostId: stranger, agentId: AGENT },
-        { onOpening: ignore, onEvent: ignore },
-      ),
-    ).toThrow(RemoteError);
     expect(() =>
       agents.watch('queue', { hostId, agentId: 'x' }, { onOpening: ignore, onEvent: ignore }),
     ).toThrow('入参不对');
@@ -305,7 +345,7 @@ describe('持久订阅', () => {
     expect(handle.cursor()).toEqual(cursorOf(2));
 
     peer.socket().drop();
-    scheduler.advance(500);
+    scheduler.advance(1500);
     peer.accept();
     expect(peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(2));
     peer.open('agents.timeline', {
@@ -342,7 +382,7 @@ describe('持久订阅', () => {
     expect(seen.events).toEqual([]);
   });
 
-  test('prevSeq 对不上手里的 seq 时带游标重订；重复的增量丢掉', () => {
+  test('照内部引擎判序号：seq 不比手里新的丢掉；prevSeq 不大于手里的照收；prevSeq 更大（缺了）带游标重订', () => {
     const { hosts, peer } = createTestHosts();
     const { seen } = watchTimeline(hosts);
     peer.accept();
@@ -353,6 +393,13 @@ describe('持久订阅', () => {
       prevSeq: 1,
       seq: 2,
     });
+    peer.event('agents.timeline', {
+      data: { kind: 'item', item: assistantItem(3, '接得上') },
+      epoch: TEST_EPOCH,
+      prevSeq: 1,
+      seq: 3,
+    });
+    expect(seen.events).toEqual([3]);
     expect(peer.subscriptions('agents.timeline')[0]?.id).toBe(first.id);
     peer.event('agents.timeline', {
       data: { kind: 'item', item: assistantItem(6, '跳号') },
@@ -360,10 +407,34 @@ describe('持久订阅', () => {
       prevSeq: 5,
       seq: 6,
     });
-    expect(seen.events).toEqual([]);
+    expect(seen.events).toEqual([3]);
     const resubscribed = peer.subscriptions('agents.timeline');
     expect(resubscribed.map((frame) => frame.id)).not.toContain(first.id);
-    expect(resubscribed[0]?.cursor).toEqual(cursorOf(2));
+    expect(resubscribed[0]?.cursor).toEqual(cursorOf(3));
+  });
+
+  test('还没连上过的 host 上的订阅先挂着，报这个 hostId 的连接连上后接上去', () => {
+    const { hosts, peer } = createTestHosts();
+    const handle = hosts
+      .proxy(agentsContract)
+      .watch(
+        'queue',
+        { hostId: hostIdSchema.parse('host-a'), agentId: AGENT, resumeFrom: cursorOf(4) },
+        { onOpening: ignore, onEvent: ignore },
+      );
+    expect(handle.cursor()).toEqual(cursorOf(4));
+    const stranger = hosts
+      .proxy(agentsContract)
+      .watch(
+        'queue',
+        { hostId: hostIdSchema.parse('nowhere'), agentId: AGENT },
+        { onOpening: ignore, onEvent: ignore },
+      );
+    stranger.close();
+    peer.accept();
+    expect(peer.subscriptions('agents.queue')).toHaveLength(1);
+    handle.close();
+    expect(peer.subscriptions('agents.queue')).toEqual([]);
   });
 
   test('来源换了 epoch 的增量也当作接不上，带游标重订', () => {
@@ -391,13 +462,13 @@ describe('持久订阅', () => {
     peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 9 });
 
     peer.socket().drop();
-    scheduler.advance(500);
+    scheduler.advance(1500);
     peer.accept({ hostEpoch: 'boot-1' });
     expect(peer.subscriptions('agents.queue')[0]?.cursor).toEqual({ epoch: 'boot-1', seq: 9 });
     peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 9 });
 
     peer.socket().drop();
-    scheduler.advance(500);
+    scheduler.advance(1500);
     peer.accept({ hostEpoch: 'boot-2' });
     expect(peer.subscriptions('agents.queue')[0]).not.toHaveProperty('cursor');
     expect(peer.subscriptions('host.status')[0]).not.toHaveProperty('cursor');
@@ -465,7 +536,7 @@ describe('持久订阅', () => {
     expect(seen.closed[0]).toMatchObject({ code: 'NOT_FOUND' });
     expect(peer.subscriptions('agents.timeline')).toEqual([]);
     peer.socket().drop();
-    scheduler.advance(500);
+    scheduler.advance(1500);
     peer.accept();
     expect(peer.subscriptions('agents.timeline')).toHaveLength(1);
   });
