@@ -1,0 +1,156 @@
+import { z } from 'zod';
+import { protocolErrorSchema } from './errors.ts';
+import { clientIdSchema, hostIdSchema } from './ids.ts';
+
+/**
+ * 协议的主版本。两端不一致时 host 回 `hello.rejected`，客户端提示升级；只有不兼容的改动才加一，
+ * 加帧、加字段、加服务都不加。
+ */
+export const PROTOCOL_VERSION = 1;
+
+/** 订阅的游标：`epoch` 是这串推送的身份，`seq` 是客户端手里最后一条的序号。 */
+export const cursorSchema = z.object({
+  epoch: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+});
+
+/** 订阅的游标，见 {@link cursorSchema}。 */
+export type Cursor = z.output<typeof cursorSchema>;
+
+/** 一个服务现在可不可用：不可用时写明原因（启动中、崩了、被关掉）。服务常驻，不会因为不可用就消失。 */
+export const serviceStatusSchema = z.object({
+  available: z.boolean(),
+  reason: z.enum(['starting', 'crashed', 'disabled']).optional(),
+});
+
+/** 一个服务的可用状态，见 {@link serviceStatusSchema}。 */
+export type ServiceStatus = z.output<typeof serviceStatusSchema>;
+
+/** 各服务的可用状态，键是服务名。 */
+export const serviceStatusesSchema = z.record(z.string(), serviceStatusSchema);
+
+const requestIdSchema = z.string().min(1);
+
+const helloFrameSchema = z.object({
+  t: z.literal('hello'),
+  protocol: z.number().int().positive(),
+  credential: z.string().min(1),
+  clientId: clientIdSchema,
+  client: z.object({
+    kind: z.enum(['window', 'page', 'shell']),
+    version: z.string(),
+  }),
+});
+
+const reqFrameSchema = z.object({
+  t: z.literal('req'),
+  id: requestIdSchema,
+  method: z.string().min(1),
+  input: z.unknown().optional(),
+});
+
+const subFrameSchema = z.object({
+  t: z.literal('sub'),
+  id: requestIdSchema,
+  topic: z.string().min(1),
+  args: z.unknown().optional(),
+  cursor: cursorSchema.optional(),
+});
+
+const unsubFrameSchema = z.object({ t: z.literal('unsub'), id: requestIdSchema });
+
+const pingFrameSchema = z.object({ t: z.literal('ping'), at: z.number() });
+
+/**
+ * 客户端发给 host 的帧。连上后第一帧必须是 `hello`；`req` 的 `id`、`sub` 的 `id` 由客户端生成，在这条连接里唯一。
+ * `input`、`args` 在这里不解释，host 按方法、话题的声明再校验。
+ */
+export const clientFrameSchema = z.discriminatedUnion('t', [
+  helloFrameSchema,
+  reqFrameSchema,
+  subFrameSchema,
+  unsubFrameSchema,
+  pingFrameSchema,
+]);
+
+/** 客户端发给 host 的帧，见 {@link clientFrameSchema}。 */
+export type ClientFrame = z.output<typeof clientFrameSchema>;
+
+/** 方法调用的结果：成功带出参，失败带错误。 */
+export const resultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), output: z.unknown() }),
+  z.object({ ok: z.literal(false), error: protocolErrorSchema }),
+]);
+
+/** 方法调用的结果，见 {@link resultSchema}。 */
+export type Result = z.output<typeof resultSchema>;
+
+const welcomeFrameSchema = z.object({
+  t: z.literal('welcome'),
+  protocol: z.number().int().positive(),
+  hostId: hostIdSchema,
+  hostEpoch: z.string().min(1),
+  hostVersion: z.string(),
+  role: z.enum(['window', 'shell']),
+  services: serviceStatusesSchema,
+});
+
+const helloRejectedFrameSchema = z.object({
+  t: z.literal('hello.rejected'),
+  reason: z.enum(['bad-credential', 'protocol-mismatch']),
+  hostProtocol: z.number().int().positive(),
+});
+
+const resFrameSchema = z.object({ t: z.literal('res'), id: requestIdSchema, result: resultSchema });
+
+const subOpenFrameSchema = z.object({
+  t: z.literal('sub.open'),
+  id: requestIdSchema,
+  epoch: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+  mode: z.enum(['snapshot', 'changes']),
+  reason: z.enum(['no-cursor', 'epoch-changed', 'cursor-expired']).optional(),
+  data: z.unknown(),
+});
+
+const subEventFrameSchema = z.object({
+  t: z.literal('sub.event'),
+  id: requestIdSchema,
+  epoch: z.string().min(1),
+  prevSeq: z.number().int().nonnegative(),
+  seq: z.number().int().nonnegative(),
+  data: z.unknown(),
+});
+
+const subResetFrameSchema = z.object({
+  t: z.literal('sub.reset'),
+  id: requestIdSchema,
+  reason: z.enum(['overflow', 'epoch-changed']),
+});
+
+const subClosedFrameSchema = z.object({
+  t: z.literal('sub.closed'),
+  id: requestIdSchema,
+  error: protocolErrorSchema.optional(),
+});
+
+const pongFrameSchema = z.object({ t: z.literal('pong'), at: z.number() });
+
+/**
+ * host 发给客户端的帧。`sub.open` 是开场：`mode` 为 `snapshot` 时 `data` 是整份（不是因为客户端没带游标时写明原因），
+ * 为 `changes` 时只含游标之后缺的那段；`sub.event` 的 `prevSeq` 对不上客户端手里的 `seq`，客户端带自己的游标重订；
+ * 收到 `sub.reset` 也一样。
+ */
+export const hostFrameSchema = z.discriminatedUnion('t', [
+  welcomeFrameSchema,
+  helloRejectedFrameSchema,
+  resFrameSchema,
+  subOpenFrameSchema,
+  subEventFrameSchema,
+  subResetFrameSchema,
+  subClosedFrameSchema,
+  pongFrameSchema,
+]);
+
+/** host 发给客户端的帧，见 {@link hostFrameSchema}。 */
+export type HostFrame = z.output<typeof hostFrameSchema>;

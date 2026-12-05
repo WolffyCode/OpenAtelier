@@ -1,9 +1,8 @@
+import type { Risk } from '@openatelier/protocol';
 import type { Context } from 'cordis';
 import type { z } from 'zod';
+import type { BivariantFunction } from './bivariant.ts';
 import { assertTypeId } from './type-id.ts';
-
-/** 命令的风险等级：只读、只改界面、可能丢数据、等于执行代码或改变信任关系。 */
-export type Risk = 'read' | 'safe' | 'destructive' | 'privileged';
 
 /** 命令的可见性：`public` 别的卡片、插件也能调；`internal` 只有同一个插件自己的视图能调。 */
 export type Visibility = 'public' | 'internal';
@@ -33,12 +32,6 @@ export interface CancelSignal {
   /** 取消时调 `listener`；已经取消了就马上调。返回不再监听的函数。 */
   onCancel(listener: () => void): () => void;
 }
-
-// 用方法签名取出函数类型：方法的参数按双向协变检查，具体模型的东西才能放进统一的登记表；
-// 写成属性而不是方法，命令实现里解构着用（`{ getState, setState }`）才不会被当成丢了 this
-type BivariantFunction<Args extends unknown[], Result> = {
-  method(...args: Args): Result;
-}['method'];
 
 /** 命令实现拿到的上下文：读写这个模型实例的状态，以及实例销毁时会被取消的信号。 */
 export interface CommandContext<State> {

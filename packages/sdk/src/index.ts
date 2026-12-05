@@ -1,3 +1,4 @@
+export * from '@openatelier/protocol';
 export type { Context } from 'cordis';
 export { z } from 'zod';
 export {
@@ -18,7 +19,6 @@ export {
 } from './component.ts';
 export { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from './grid.ts';
 export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
-export type { JsonValue } from './json.ts';
 export {
   defineMessages,
   formatMessage,
@@ -41,7 +41,6 @@ export {
   type ModelHandle,
   type ModelHandleOf,
   type ModelParts,
-  type Risk,
   type Visibility,
 } from './model.ts';
 export {
@@ -53,5 +52,17 @@ export {
   type OpensDeclaration,
 } from './open.ts';
 export type { PlatformCapabilities } from './platform.ts';
+export type {
+  CallContext,
+  MethodImplementation,
+  ProvidedService,
+  RemoteService,
+  ServiceImplementation,
+  SourcePosition,
+  TopicImplementation,
+  TopicOpening,
+  TopicSink,
+  TopicSubscription,
+} from './remote.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export { assertTypeId } from './type-id.ts';
