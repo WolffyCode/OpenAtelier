@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { ENGINE_HOME_VARIABLE } from './engine-environment.ts';
 import { EngineProcess } from './engine-process.ts';
 import { isProcessAlive } from './process-tree.ts';
 
@@ -34,7 +35,7 @@ async function spawnFakeSupervisor(): Promise<{ engine: EngineProcess; grandchil
   const engine = EngineProcess.spawn({
     supervisorEntrypoint: join(workDirectory, 'supervisor.mjs'),
     engineHome: workDirectory,
-    environment: { PATH: process.env.PATH ?? '' },
+    environment: { PATH: process.env.PATH ?? '', [ENGINE_HOME_VARIABLE]: workDirectory },
     outputLogPath,
   });
   for (;;) {
@@ -63,5 +64,16 @@ test('强杀：整个进程组和记下的子孙马上 SIGKILL', async () => {
   await engine.kill();
 
   expect(engine.exitDescription).toBe('信号 SIGKILL');
+  expect(grandchildren.filter(isProcessAlive)).toEqual([]);
+});
+
+test('supervisor 先崩了：没来得及记下的孤儿（换了进程组的孙进程）按继承来的数据目录变量认出来清掉', async () => {
+  const { engine, grandchildren } = await spawnFakeSupervisor();
+  process.kill(engine.pid, 'SIGKILL');
+  await engine.exited;
+  expect(grandchildren.every(isProcessAlive)).toBe(true);
+
+  await engine.kill();
+
   expect(grandchildren.filter(isProcessAlive)).toEqual([]);
 });

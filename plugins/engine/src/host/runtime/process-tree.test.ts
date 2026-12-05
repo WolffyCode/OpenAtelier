@@ -6,6 +6,7 @@ import {
   isProcessAlive,
   isProcessGroupAlive,
   listProcesses,
+  processesWithEnvironment,
   sendSignal,
   type ProcessEntry,
 } from './process-tree.ts';
@@ -48,5 +49,27 @@ describe('进程树', () => {
     expect(isProcessAlive(pid)).toBe(false);
     expect(isProcessGroupAlive(pid)).toBe(false);
     expect(sendSignal(pid, 'SIGTERM')).toBe(false);
+  });
+});
+
+describe('按环境变量找进程', () => {
+  test('找得到环境变量里带着这个值的子进程，值只差一截的不算，不含当前进程', async () => {
+    const value = `/tmp/oa-marker-${process.pid}`;
+    const marked = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      env: { PATH: process.env.PATH ?? '', OA_TEST_MARKER: value },
+    });
+    const longer = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      env: { PATH: process.env.PATH ?? '', OA_TEST_MARKER: `${value}-longer` },
+    });
+    try {
+      const found = await processesWithEnvironment('OA_TEST_MARKER', value);
+
+      expect(found).toContain(marked.pid);
+      expect(found).not.toContain(longer.pid);
+      expect(found).not.toContain(process.pid);
+    } finally {
+      marked.kill('SIGKILL');
+      longer.kill('SIGKILL');
+    }
   });
 });

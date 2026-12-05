@@ -107,7 +107,15 @@ describe('启动入口', () => {
     expect(idleMemoryMb).toBeGreaterThan(0);
   });
 
-  test('引擎崩了按退避重启：1 秒后重起、接回，旧的进程树清干净', async () => {
+  test('引擎崩了按退避重启：1 秒后重起、接回，旧的进程树（含 codex 换了进程组的子进程）清干净', async () => {
+    const { workspace } = await session.client.openProject(environment.projectDirectory);
+    const codexConversation = await createConversation(session.client, {
+      workspaceId: workspace?.id ?? '',
+      cwd: environment.projectDirectory,
+      provider: 'codex',
+      prompt: 'before the crash',
+    });
+    await waitForTurnEnd(session.client, codexConversation);
     const oldSupervisorPid = session.runtime.supervisorPid ?? 0;
     const oldTree = (await engineTree(oldSupervisorPid)).map((entry) => entry.pid);
     const states: EngineRuntimeState[] = [];
@@ -121,6 +129,7 @@ describe('启动入口', () => {
     unsubscribe();
     session = { ...session, client: session.runtime.client };
 
+    expect(oldTree.length).toBeGreaterThan(1);
     expect(states.map((state) => state.status)).toEqual(['restarting', 'starting', 'running']);
     expect(states[0]).toMatchObject({ restartAttempt: 1, restartDelayMs: 1_000 });
     expect(states[0]?.error).toContain('意外退出');

@@ -16,6 +16,9 @@ export interface ProcessEntry {
 
 const runFile = promisify(execFile);
 const PROCESS_TABLE_ARGUMENTS = ['-axo', 'pid=,ppid=,pgid=,command='];
+// -E 把每个进程的环境变量接在命令行后面；只看当前用户的进程（别人的也读不到）
+const ENVIRONMENT_TABLE_ARGUMENTS = ['-E', '-o', 'pid=,command=', '-U'];
+const LEADING_PID_PATTERN = /^\s*(\d+)\s/;
 const PROCESS_LINE_PATTERN = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/;
 const PROCESS_TABLE_BUFFER_BYTES = 16_777_216;
 const NO_SUCH_PROCESS = 'ESRCH';
@@ -53,6 +56,26 @@ export function descendantsOf(processes: readonly ProcessEntry[], rootPid: numbe
     }
   }
   return descendants;
+}
+
+/**
+ * 环境变量里带着 `name=value` 的进程（不含当前进程）。子孙进程的父进程死了以后会被系统接走、离开原来的
+ * 进程树，有的还换了进程组，但环境变量是一路继承下来的，靠它还认得出是谁起的。
+ */
+export async function processesWithEnvironment(name: string, value: string): Promise<number[]> {
+  const { stdout } = await runFile(
+    'ps',
+    [...ENVIRONMENT_TABLE_ARGUMENTS, String(process.getuid?.())],
+    {
+      maxBuffer: PROCESS_TABLE_BUFFER_BYTES,
+    },
+  );
+  const marker = ` ${name}=${value}`;
+  return stdout
+    .split('\n')
+    .filter((line) => line.includes(`${marker} `) || line.endsWith(marker))
+    .map((line) => Number(LEADING_PID_PATTERN.exec(line)?.[1]))
+    .filter((pid) => Number.isInteger(pid) && pid !== process.pid);
 }
 
 function errorCodeOf(error: unknown): unknown {

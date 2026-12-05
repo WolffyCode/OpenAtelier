@@ -39,7 +39,7 @@ host 内部用一个第三方引擎跑 agent，引擎以 npm 包的形式装在 
 - [x] 引擎进程的环境 = 调用方给的基础环境（默认 host 的 `process.env`）删掉所有继承来的引擎变量和 `OPENATELIER_*`，只加引擎的数据目录变量；不往提供方配置里加任何环境变量
 - [x] supervisor 起在独立的进程组里；它的标准输出、标准错误只写进 `$OPENATELIER_HOME/engine/engine-output.log`
 - [x] 崩了按 1、2、4…最长 30 秒退避重启，崩之前已经稳定跑满 30 秒的从 1 秒重新算；状态变化（`starting`、`running`、`restarting`、`stopping`、`stopped`、`failed`）可订阅，带第几次重启、等多久、原因
-- [x] `stop()`：给 supervisor 发 SIGTERM，15 秒内没退就按进程组 SIGKILL；然后把停之前记下的整棵子孙树和进程组里剩下的都清掉（先 SIGTERM，2 秒后 SIGKILL）
+- [x] `stop()`：给 supervisor 发 SIGTERM，15 秒内没退就按进程组 SIGKILL；然后把停之前记下的整棵子孙树、进程组里剩下的、以及环境变量里带着这个引擎数据目录的孤儿都清掉（先 SIGTERM，2 秒后 SIGKILL）；引擎崩了以后重启前也这样清一遍
 
 ### 脚本化假接口（`@openatelier/testkit/node`）
 

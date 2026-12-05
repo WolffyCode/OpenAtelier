@@ -1,15 +1,20 @@
 /**
  * 一次引擎进程：起 supervisor、看它退出、停掉它和它下面的整棵树。
  * supervisor 起在自己的进程组里，标准输出和标准错误只写进引擎目录里的日志文件，不进 host 的日志。
+ * 清理时认三种：停之前记下的子孙、supervisor 的进程组、环境变量里带着这个引擎数据目录的进程。最后一种
+ * 管的是 supervisor 已经崩了的情况：实测 codex 换了进程组，它起的 git 在引擎崩了以后成了孤儿，
+ * 进程树和进程组都找不到它们，只有继承来的数据目录变量还在。
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ENGINE_HOME_VARIABLE } from './engine-environment.ts';
 import {
   descendantsOf,
   isProcessAlive,
   isProcessGroupAlive,
   listProcesses,
+  processesWithEnvironment,
   sendSignal,
 } from './process-tree.ts';
 
@@ -43,10 +48,12 @@ function describeExit(exit: EngineExit): string {
 export class EngineProcess {
   readonly pid: number;
   readonly exited: Promise<EngineExit>;
+  readonly #engineHome: string;
   #exit: EngineExit | undefined;
 
-  private constructor(child: ChildProcess, pid: number) {
-    this.pid = pid;
+  private constructor(child: ChildProcess, spec: { pid: number; engineHome: string }) {
+    this.pid = spec.pid;
+    this.#engineHome = spec.engineHome;
     this.exited = new Promise((resolve) => {
       child.once('exit', (code, signal) => {
         this.#exit = { code, signal };
@@ -70,7 +77,7 @@ export class EngineProcess {
       }
       // 不让 host 的事件循环等它：host 退出时由 host 负责先停引擎
       child.unref();
-      return new EngineProcess(child, child.pid);
+      return new EngineProcess(child, { pid: child.pid, engineHome: spec.engineHome });
     } finally {
       closeSync(output);
     }
@@ -107,22 +114,24 @@ export class EngineProcess {
     return descendantsOf(processes, this.pid).map((entry) => entry.pid);
   }
 
-  // 进程组里剩下的、以及之前记下的子孙里还活着的（可能换了进程组），先 SIGTERM，等一会儿再 SIGKILL
+  // 进程组里剩下的，加上还活着的子孙和孤儿（可能换了进程组），先 SIGTERM，等一会儿再 SIGKILL
   async #clearLeftovers(tree: readonly number[]): Promise<void> {
+    const orphans = await processesWithEnvironment(ENGINE_HOME_VARIABLE, this.#engineHome);
+    const members = [...new Set([...tree, ...orphans])];
     const isAnythingLeft = (): boolean =>
-      isProcessGroupAlive(this.pid) || tree.some((pid) => isProcessAlive(pid));
+      isProcessGroupAlive(this.pid) || members.some((pid) => isProcessAlive(pid));
     if (!isAnythingLeft()) {
       await this.exited;
       return;
     }
     sendSignal(-this.pid, 'SIGTERM');
-    tree.forEach((pid) => sendSignal(pid, 'SIGTERM'));
+    members.forEach((pid) => sendSignal(pid, 'SIGTERM'));
     const deadline = Date.now() + LEFTOVER_GRACE_MS;
     while (isAnythingLeft() && Date.now() < deadline) {
       await sleep(LEFTOVER_POLL_MS);
     }
     sendSignal(-this.pid, 'SIGKILL');
-    tree.forEach((pid) => sendSignal(pid, 'SIGKILL'));
+    members.forEach((pid) => sendSignal(pid, 'SIGKILL'));
     await this.exited;
   }
 }
