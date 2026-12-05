@@ -7,37 +7,37 @@ const { watchDir } = fsContract.topics;
 // 同一套形状在两种系统上都成立：路径、面包屑、上一级、常用位置都由 host 按自己的系统算好
 const PLATFORMS = {
   macOS: {
-    directory: '/Users/me/Projects',
-    child: '/Users/me/Projects/app',
+    directory: '/srv/work/Projects',
+    child: '/srv/work/Projects/app',
     segments: [
       { label: 'Macintosh HD', path: '/' },
-      { label: 'Users', path: '/Users' },
-      { label: 'me', path: '/Users/me' },
-      { label: 'Projects', path: '/Users/me/Projects' },
+      { label: 'srv', path: '/srv' },
+      { label: 'work', path: '/srv/work' },
+      { label: 'Projects', path: '/srv/work/Projects' },
     ],
-    parent: '/Users/me',
+    parent: '/srv/work',
     root: { path: '/', segments: [{ label: 'Macintosh HD', path: '/' }] },
     places: {
       favorites: [
-        { label: '我', path: '/Users/me', kind: 'home' },
-        { label: '桌面', path: '/Users/me/Desktop', kind: 'desktop' },
+        { label: '我', path: '/srv/work', kind: 'home' },
+        { label: '桌面', path: '/srv/work/Desktop', kind: 'desktop' },
       ],
-      locations: [{ label: 'Backup', path: '/Volumes/Backup', kind: 'volume' }],
+      locations: [{ label: 'Backup', path: '/mnt/Backup', kind: 'volume' }],
     },
   },
   Windows: {
-    directory: 'C:\\Users\\me\\Projects',
-    child: 'C:\\Users\\me\\Projects\\app',
+    directory: 'C:\\Work\\me\\Projects',
+    child: 'C:\\Work\\me\\Projects\\app',
     segments: [
       { label: 'C:', path: 'C:\\' },
-      { label: 'Users', path: 'C:\\Users' },
-      { label: 'me', path: 'C:\\Users\\me' },
-      { label: 'Projects', path: 'C:\\Users\\me\\Projects' },
+      { label: 'Work', path: 'C:\\Work' },
+      { label: 'me', path: 'C:\\Work\\me' },
+      { label: 'Projects', path: 'C:\\Work\\me\\Projects' },
     ],
-    parent: 'C:\\Users\\me',
+    parent: 'C:\\Work\\me',
     root: { path: 'D:\\', segments: [{ label: 'D:', path: 'D:\\' }] },
     places: {
-      favorites: [{ label: 'me', path: 'C:\\Users\\me', kind: 'home' }],
+      favorites: [{ label: 'me', path: 'C:\\Work\\me', kind: 'home' }],
       locations: [
         { label: '本地磁盘 (C:)', path: 'C:\\', kind: 'drive' },
         { label: 'Data (D:)', path: 'D:\\', kind: 'drive' },
@@ -204,7 +204,7 @@ describe('fs 的其他方法和话题', () => {
     });
     expect(suggest.input.safeParse({ input: 'x', limit: FS_SUGGEST_MAX + 1 }).success).toBe(false);
     expect(suggest.input.safeParse({ input: 'x', kinds: [] }).success).toBe(false);
-    const items = [{ path: '/Users/me/Projects', label: 'Projects', kind: 'dir', hits: [0, 1, 2] }];
+    const items = [{ path: '/srv/work/Projects', label: 'Projects', kind: 'dir', hits: [0, 1, 2] }];
     expect(suggest.output.parse({ items })).toEqual({ items });
     expect(suggest.output.safeParse({ items: [{ ...items[0], hits: [-1] }] }).success).toBe(false);
   });
