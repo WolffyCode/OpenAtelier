@@ -31,6 +31,7 @@
 - [x] 外壳的快捷键在卡片和文字框之前截下，在文字框里打字时照样生效；⌘C、⌘V、⌘X、⌘Z、⌘A 这些编辑键不是外壳的快捷键。
 - [x] 开着菜单、确认框，或者正拖着卡、页签、缩放把手、画布时，外壳的快捷键不做事，但照样截下，不交给浏览器和 Mac 客户端的默认菜单。
 - [x] 输入法正在组字时按的键都不算快捷键。
+- [x] 放大时按 Esc 还原：卡片里面已经处理过的 Esc（`preventDefault` 过，比如对话树退出搜索框）不还原，按键先归里层。
 
 ### 外壳的快捷键（第一版）
 
@@ -135,6 +136,7 @@ export function shellShortcutOf(press: KeyPress): ShellShortcut | undefined;
 | 先后：输入法 → 外壳 → 焦点卡 → 文字框        | `canvas-shortcuts.test.tsx`「在文字框里打字时外壳的键照样生效……」「输入法正在组字时按的键不算快捷键」；`card-frame.test.tsx`「卡片的组合键在卡里的输入框里也生效……」                                                                                                   |
 | 外壳的键在文字框里照样生效；编辑键不是外壳的 | `canvas-shortcuts.test.tsx`「在文字框里打字时……」；`shortcut.test.ts`「认得出是外壳的哪个快捷键；编辑键、Ctrl+D 不是外壳的」                                                                                                                                           |
 | 开着菜单、确认框、正拖着东西时不做事但截下   | `canvas-shortcuts.test.tsx`「开着菜单时外壳的键不做事，但照样截下……」（拖动中和确认框走同一个判断）                                                                                                                                                                    |
+| 里层处理过的 Esc 不还原放大的卡              | `card-frame.test.tsx`「卡里面已经处理过的 Esc（preventDefault 过）不还原放大的卡」                                                                                                                                                                                     |
 | 输入法组字时不算                             | `canvas-shortcuts.test.tsx`「输入法正在组字时……」；`window-full-screen.test.ts`「别的键、输入法组字时的全屏键都不管」                                                                                                                                                  |
 | ⌘D、⇧⌘D                                      | `canvas-shortcuts.test.tsx`「⌘D：在焦点卡右边插……」「⇧⌘D：插到焦点卡下面……」「没有焦点卡时 ⌘D……」「有放大的卡时 ⌘D 先还原……」；`canvas-commands.test.ts` 的 `createCard` 插缝三条；Mac 客户端里用系统事件按 ⌘D、⇧⌘D（临时脚本）                                        |
 | ⇧⌘↩                                          | `canvas-shortcuts.test.tsx`「⇧⌘↩ 放大焦点卡，再按一次还原」；Mac 客户端里系统事件                                                                                                                                                                                      |
