@@ -1,0 +1,97 @@
+import type {
+  EngineAgent,
+  EngineProvider,
+  EngineTimelinePage,
+  EngineWorkspace,
+} from '../translate/engine-shapes.ts';
+import type {
+  AgentListListener,
+  EngineWatch,
+  QueueListener,
+  TimelineListener,
+  WorkspaceListListener,
+} from './engine-watchers.ts';
+
+/** 发给 agent 的一条消息（已经按协议校验过）。 */
+export interface EngineMessage {
+  readonly messageId: string;
+  readonly text: string;
+  readonly images?: readonly { readonly data: string; readonly mimeType: string }[] | undefined;
+}
+
+/** 提供方和它的设置。 */
+export interface EngineProviderChoice {
+  readonly provider: string;
+  readonly model?: string | null | undefined;
+  readonly modeId?: string | null | undefined;
+  readonly thinkingOptionId?: string | null | undefined;
+}
+
+/** 新建对话的参数。 */
+export interface EngineCreateInput extends EngineProviderChoice {
+  readonly agentId: string;
+  readonly workspaceId: string;
+  readonly cwd: string;
+  readonly message: EngineMessage;
+}
+
+/** 拉一页历史的参数。 */
+export interface EngineFetchInput {
+  readonly direction: 'tail' | 'before' | 'after';
+  readonly cursor?: { readonly epoch: string; readonly seq: number } | undefined;
+  readonly limit?: number | undefined;
+  /** `projected` 按引擎的规则合好（拉历史用）；`canonical` 是一行行原始的（续上缺口用）。 */
+  readonly projection: 'projected' | 'canonical';
+}
+
+/** 对待处理请求的回答，照引擎的形状。 */
+export type EnginePermissionResponse =
+  | {
+      readonly behavior: 'allow';
+      readonly selectedActionId?: string | undefined;
+      readonly updatedInput?: Record<string, unknown> | undefined;
+    }
+  | {
+      readonly behavior: 'deny';
+      readonly selectedActionId?: string | undefined;
+      readonly message?: string | undefined;
+      readonly interrupt?: boolean | undefined;
+    };
+
+/**
+ * 对话服务用到的引擎能力：方法对照表的全部条目。真实的实现是 `EngineGateway`（连着的引擎客户端），
+ * 单测里换成按脚本回答的假引擎。
+ */
+export interface EnginePort {
+  openWorkspace(path: string): Promise<EngineWorkspace>;
+  getAgent(agentId: string): Promise<EngineAgent | undefined>;
+  createAgent(input: EngineCreateInput): Promise<EngineAgent>;
+  sendMessage(
+    agentId: string,
+    message: EngineMessage,
+    activeTurnBehavior: 'interrupt' | 'steer' | 'queue',
+  ): Promise<{ readonly queuedMessageId: string | undefined }>;
+  switchProvider(
+    agentId: string,
+    input: EngineProviderChoice & {
+      readonly message: EngineMessage;
+      readonly shouldQueue: boolean;
+    },
+  ): Promise<{
+    readonly agent: EngineAgent | undefined;
+    readonly queuedMessageId: string | undefined;
+  }>;
+  cancel(agentId: string): Promise<void>;
+  respondToPermission(
+    agentId: string,
+    requestId: string,
+    response: EnginePermissionResponse,
+  ): Promise<void>;
+  archive(agentId: string): Promise<string>;
+  fetchTimeline(agentId: string, input: EngineFetchInput): Promise<EngineTimelinePage>;
+  listProviders(): Promise<EngineProvider[]>;
+  watchAgents(listener: AgentListListener): EngineWatch;
+  watchWorkspaces(listener: WorkspaceListListener): EngineWatch;
+  watchTimeline(agentId: string, listener: TimelineListener): EngineWatch;
+  watchQueue(agentId: string, listener: QueueListener): EngineWatch;
+}
