@@ -5,12 +5,7 @@ packages:
   - tests/fixtures/plugins/*
   - vendor/cordis/*
 minimumReleaseAgeExclude:
-  - '@getpaseo/client@0.19.0'
-  - '@getpaseo/highlight@0.19.0'
-  - '@getpaseo/plugin@0.19.0'
-  - '@getpaseo/protocol@0.19.0'
-  - '@getpaseo/relay@0.19.0'
-  - '@getpaseo/server@0.19.0'
+  - '@getpaseo/*'
   - '@tanstack/react-virtual@3.14.32'
   - '@tanstack/virtual-core@3.19.17'
   - prettier@3.10.2
