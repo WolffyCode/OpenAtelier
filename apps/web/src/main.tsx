@@ -1,4 +1,5 @@
 import { createClientRoot, startWorkbench, WORKBENCH_DATABASE } from '@openatelier/client-core';
+import * as agents from '@openatelier/plugin-agents';
 import { localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
@@ -37,6 +38,7 @@ async function start(): Promise<void> {
     platform: testing?.faults.wrap(platform) ?? platform,
     appVersion: manifest.version,
   });
+  root.plugin(agents);
   if (testing !== undefined) {
     root.plugin(testing.demoCards);
     testing.installTestHook(runtime, {
