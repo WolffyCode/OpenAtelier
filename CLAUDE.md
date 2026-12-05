@@ -20,10 +20,11 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 2. **新功能先写需求文档，维护者确认后才开工。** 需求写在 `docs/specs/`；分支名写成 `<类型>/<简述>`，从最新的 `alpha` 拉出来，一个需求一个 worktree。修缺陷不写需求文档，但要在提交信息里说清楚，并补一个会复现缺陷的测试。
 3. **本地检查和验收都过了，自己用 `git merge --no-ff` 合回 `alpha`**，然后推送；合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 上提交；合到 `beta`、`release` 只在维护者说了之后。
 4. **改在根上。** 写错了就在原处改对、删掉旧写法，不另外叠一层兼容、映射或补丁。
-5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`；Paseo 只能出现在 `plugins/engine`。
-6. **并发开发的分支只改自己的目录，不加依赖。** 要改协议或公共包，走[协议变更](docs/development.md#协议变更)。
-7. **测试不碰真实的用户数据。** 数据目录一律用临时的 `OPENATELIER_HOME`。
-8. **不绕过门禁。** 不用 `--no-verify`，不加 lint 豁免注释来让检查通过。规则确实不适用时，在需求文档里说明，然后改规则本身。
+5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`；内部引擎的包只能出现在 `plugins/engine`。
+6. **内部引擎的名字只许出现在 `plugins/engine` 里**（引入它的包、启动它要设的环境变量）。别的代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。
+7. **并发开发的分支只改自己的目录，不加依赖。** 要改协议或公共包，走[协议变更](docs/development.md#协议变更)。
+8. **测试不碰真实的用户数据。** 数据目录一律用临时的 `OPENATELIER_HOME`。
+9. **不绕过门禁。** 不用 `--no-verify`，不加 lint 豁免注释来让检查通过。规则确实不适用时，在需求文档里说明，然后改规则本身。
 
 ## 做完的标准
 
@@ -35,7 +36,7 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 
 ```sh
 pnpm install          # 装依赖，同时装好 Git 钩子、编译 vendor/cordis
-pnpm check            # 格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、密钥、分支约定
+pnpm check            # 格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定
 pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端
 pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：WebKit 端到端、Mac 客户端
 pnpm check:last       # 看最近一次合并后检查的结果
