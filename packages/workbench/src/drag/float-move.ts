@@ -84,17 +84,17 @@ function startFloatMove(
   const origin = pixelsOfBox(card.box, environment.areaSize);
   const start = { x: event.clientX, y: event.clientY };
   // 悬浮的卡不插缝，只并进别的卡；插进去多大用不上，给最小尺寸
-  const zoneAt = startZoneTracking(environment, {
-    layer: card.status,
+  const zoneAt = startZoneTracking(environment, { layer: card.status, draggedSize: MIN_CARD_SIZE });
+  // 悬浮的卡不插缝，别的卡一直在原处
+  const view = {
     cards: environment.canvas.getState().cards.filter((each) => each.id !== card.id),
-    draggedSize: MIN_CARD_SIZE,
-  });
+  };
   let pixels = origin;
   let pointer = start;
   const dwell = new MergeDwell((mergeTarget) => drag.update({ mergeTarget }));
   // 停在卡上 0.15 秒才开始合并计时，跟拖整张卡、拖页签一样
   const follow = (): void => {
-    const zone = zoneSettle.offer(zoneAt(pointer.x, pointer.y));
+    const zone = zoneSettle.offer(zoneAt(pointer.x, pointer.y, view), pointer);
     dwell.track(zone?.kind === 'merge' ? zone.cardId : null);
     drag.update({ mergePointer: zone?.kind === 'merge' ? pointer : null });
   };

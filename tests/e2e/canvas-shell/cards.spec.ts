@@ -181,9 +181,11 @@ test.describe('卡片：移动和挤占', () => {
     await workbench.expectCardAt(right.cardId, { col: 25, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(right.cardId)).toEqual({ col: 18, row: 0, w: 8, h: 6 });
     expect(await workbench.rectOf(moving.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
-    // 让位的卡是过渡过去的；被拖的那张跟着指针走，不加过渡
+    // 让位的卡是过渡过去的；被拖的那张位置跟着指针走，不加过渡（拿起时缩小那一下是过渡过去的）
     expect(await workbench.transitionsOf(right.cardId)).toContain('left');
-    expect(await workbench.transitionsOf(moving.cardId)).toEqual([]);
+    const movingTransitions = await workbench.transitionsOf(moving.cardId);
+    expect(movingTransitions).not.toContain('left');
+    expect(movingTransitions).not.toContain('translate');
     await workbench.mouse.up();
     await expect
       .poll(() => workbench.rectOf(moving.cardId))
@@ -275,12 +277,13 @@ test.describe('卡片：移动和挤占', () => {
   // 逐帧实测（Chromium）：卡从第 3 列拖到第 7 列，拖动中卡框左边缘跟着指针在 327 像素；松手那一帧
   // 跳回拿起时的 174 像素，再用 0.2 秒滑回 327 像素。放下时改 left 和撤掉 data-lifted（恢复过渡）
   // 落在同一次样式计算里，过渡就从拿起时的 left 开始了
+  // 卡要小到拿起来不缩小（300 × 220 以内，需求 0014），拖动中卡框才正好落在落点框上
   test('松手后卡直接停在落点，不先闪回拿起时的位置', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.counter, { col: 3, row: 3, w: 8, h: 8 });
+    const card = await workbench.placeCard(DEMO.counter, { col: 3, row: 3, w: 8, h: 5 });
     await workbench.placeCard(DEMO.note, { col: 20, row: 0, w: 8, h: 6 });
-    const landedRect = { col: 7, row: 3, w: 8, h: 8 };
+    const landedRect = { col: 7, row: 3, w: 8, h: 5 };
     const grab = await workbench.grabPoint(card.cardId);
     const { colPx } = await workbench.cellSize();
     await workbench.mouse.move(grab.x, grab.y);
@@ -407,9 +410,9 @@ test.describe('卡片：不重叠', () => {
 });
 
 test.describe('卡片：合并还是插进去', () => {
-  // 这条盯的是「指针进到目标卡的合并区时，插入预览要全收回去」：一点点拖过去，
-  // 指针先停在目标卡左边那道缝上（目标卡让开），再走进卡中间的合并区，让开的卡要全部滑回原位
-  test('先停在缝上看到插进去，再走进卡中间停一下变成合并；松手后页签都挪过去，被拖的卡消失', async ({
+  // 这条盯的是「让开的卡并得进去」：指针先停在目标卡左边那道缝上（目标卡让开），再走到让开以后的目标卡中间，
+  // 目标卡留在让开的位置染绿，不滑回来（需求 0014）；松手后才回到原处
+  test('先停在缝上看到插进去，再走到让开以后的卡中间停一下变成合并；松手后页签都挪过去，被拖的卡消失', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -424,19 +427,20 @@ test.describe('卡片：合并还是插进去', () => {
     await workbench.dispatchCanvas('activateTab', { tabId: source.tabId });
     const grab = await workbench.grabPoint(source.cardId);
     const seam = await workbench.seamPoint(target.cardId, 'left');
-    const middle = await workbench.pointInCard(target.cardId, { fromEdge: 'left', depth: 0.5 });
     await workbench.mouse.move(grab.x, grab.y);
     await workbench.mouse.down();
     // 先停在左边那道缝上：目标卡左边没地方，被拖的卡占它的位置，它往右让到第 10 列
     await workbench.mouse.move(seam.x, seam.y, { steps: 8 });
     await expect(workbench.dropPreview).toHaveCount(1);
-    await workbench.expectCardAt(target.cardId, { col: 10, row: 0, w: 10, h: 6 });
-    // 再走进卡中间：让开的卡回原位，目标卡染绿，指针上方的圈走满
+    const movedAside = { col: 10, row: 0, w: 10, h: 6 };
+    await workbench.expectCardAt(target.cardId, movedAside);
+    // 再走到让开以后的目标卡中间：它留在让开的位置染绿，指针上方的圈走满
+    const middle = await workbench.pointInCard(target.cardId, { fromEdge: 'left', depth: 0.5 });
     await workbench.mouse.move(middle.x, middle.y, { steps: 4 });
     await workbench.expectMergeReady(target.cardId);
     await expect(workbench.mergeBadge).toHaveAttribute('data-merge-badge', 'ready');
     await expect(workbench.mergeBadge).toContainText('松手并成页签');
-    await workbench.expectCardAt(target.cardId, targetRect);
+    await workbench.expectCardAt(target.cardId, movedAside);
     await expect(workbench.dropPreview).toHaveCount(0);
     await workbench.mouse.up();
     await expect(workbench.card(source.cardId)).toHaveCount(0);

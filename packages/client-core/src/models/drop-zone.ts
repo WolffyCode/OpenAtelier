@@ -2,7 +2,7 @@ import type { CardId } from '@openatelier/sdk';
 import type { InsertSide } from '../layout/insert-beside.ts';
 import type { CardStatus } from './canvas-state.ts';
 
-// 拖整张卡、拖页签时，指针落在哪个区就做哪件事：插到一张卡的缝里、并进去、回原处、落在空白处（需求 0013）。
+// 拖整张卡、拖页签时，指针落在哪个区就做哪件事：插到一张卡的缝里、并进去、落在空白处（需求 0013、0014）。
 // 只认几何，单位是像素；界面把模型里的卡换算成像素框交给这里。
 
 /** 画布区里的一点。 */
@@ -46,7 +46,6 @@ export type DropZone =
       readonly side: InsertSide;
       readonly isOnHeader: boolean;
     }
-  | { readonly kind: 'home' }
   | { readonly kind: 'empty' }
   | { readonly kind: 'outside' };
 
@@ -76,13 +75,17 @@ export interface ZoneSearch {
   readonly scrollLeft: number;
   /** 被拖的东西在哪一层。拖页签按普通层算：拖出来的新卡是普通卡。 */
   readonly layer: CardStatus;
-  /** 拿走被拖的那张以后的卡（普通卡按补过空位的位置）：区不跟着预览跑。同一层里排在后面的画在上面。 */
+  /**
+   * 被拖的东西以外的卡，按它们此刻画在哪（插入预览让开以后就按让开以后的位置）：区跟眼睛看到的一致。
+   * 同一层里排在后面的画在上面。
+   */
   readonly targets: readonly ZoneTarget[];
   /**
-   * 被拖的卡原来那块（跟它那一层的 `targets` 同一套坐标）；拖页签时没有。只在补过来的卡占了这块时用得上：
-   * 没被占时指针在里面照空白处算，卡能往旁边挪一两格。
+   * 已经让出来的空位（跟它那一层的 `targets` 同一套坐标）：指针在这个框里就一直是 `zone`，不会因为让开的卡
+   * 原来在这里就变成并进那张卡（需求 0014）。上层的固定卡、悬浮卡仍然优先。
    */
-  readonly home?: { readonly box: PixelBox; readonly layer: CardStatus } | undefined;
+  readonly hold?:
+    { readonly box: PixelBox; readonly layer: CardStatus; readonly zone: DropZone } | undefined;
   readonly reach: SeamReach;
 }
 
@@ -193,14 +196,14 @@ function nearestNormal(search: ZoneSearch, previous: DropZone | undefined): Near
   return nearest;
 }
 
-/** 指针在不在被拖的卡原来那块里。 */
-function isAtHome(search: ZoneSearch): boolean {
-  const { home } = search;
-  if (home === undefined) {
-    return false;
+/** 指针在已经让出来的空位里时一直是那个区。 */
+function heldZone(search: ZoneSearch): DropZone | undefined {
+  const { hold } = search;
+  if (hold === undefined) {
+    return undefined;
   }
-  const box = inArea(home.box, home.layer, search.scrollLeft);
-  return contains(box, search.pointer.x, search.pointer.y);
+  const box = inArea(hold.box, hold.layer, search.scrollLeft);
+  return contains(box, search.pointer.x, search.pointer.y) ? hold.zone : undefined;
 }
 
 /** 普通层：拖普通卡、页签时按缝和卡身分插入、合并；拖固定卡、悬浮卡时普通卡只认标题栏。 */
@@ -221,16 +224,12 @@ function zoneOnNormalLayer(search: ZoneSearch, previous: DropZone | undefined): 
   if (seam !== undefined) {
     return { kind: 'insert', cardId: target.id, side: seam, isOnHeader };
   }
-  if (!isInside) {
-    return { kind: 'empty' };
-  }
-  // 补过来的卡占了被拖的卡原来那块，指针还在原来那块里：回原处，不算并进补过来的卡
-  return isAtHome(search) ? { kind: 'home' } : { kind: 'merge', cardId: target.id, isOnHeader };
+  return isInside ? { kind: 'merge', cardId: target.id, isOnHeader } : { kind: 'empty' };
 }
 
 /**
- * 指针落在哪个区（需求 0013）：出了画布区是画布外；先看上层的固定卡、悬浮卡，在框里就整张合并；
- * 再看普通卡：靠近哪张卡就看指针在它哪道缝上（插入）还是在卡里面（合并），在补过来占了原来那块的卡里面是原处；
+ * 指针落在哪个区（需求 0013、0014）：出了画布区是画布外；先看上层的固定卡、悬浮卡，在框里就整张合并；
+ * 在已经让出来的空位里就还是那个插入；再看普通卡：靠近哪张卡就看指针在它哪道缝上（插入）还是在卡里面（合并）；
  * 离所有卡都远是空白。
  *
  * @param previous 上一次算出的区：做迟滞；拖起来第一次算时不给
@@ -241,11 +240,7 @@ export function dropZoneAt(search: ZoneSearch, previous?: DropZone): DropZone {
   if (!contains(area, x, y)) {
     return { kind: 'outside' };
   }
-  const upper = zoneOnUpperLayer(search);
-  if (upper !== undefined) {
-    return upper;
-  }
-  return zoneOnNormalLayer(search, previous);
+  return zoneOnUpperLayer(search) ?? heldZone(search) ?? zoneOnNormalLayer(search, previous);
 }
 
 /** 一道缝在框上的位置：竖缝是框的左边或右边，横缝是上边或下边（像素，跟框同一套坐标）。 */
