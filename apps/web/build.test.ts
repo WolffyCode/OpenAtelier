@@ -9,6 +9,8 @@ const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 示例卡片包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
 const DEMO_MARKER = 'openatelier.demo';
 const TEST_HOOK_MARKER = 'openatelierTest';
+// 对话插件（对话树、对话卡）是产品本身，正式构建里也要装
+const AGENTS_MARKER = 'openatelier.agents';
 const outDirs: string[] = [];
 
 async function buildBundle(mode: 'production' | 'test'): Promise<string> {
@@ -32,8 +34,9 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里没有示例卡片和测试钩子的代码', async () => {
+  test('正式构建的产物里有对话插件，没有示例卡片和测试钩子的代码', async () => {
     const bundle = await buildBundle('production');
+    expect(bundle).toContain(AGENTS_MARKER);
     expect(bundle).not.toContain(DEMO_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
   });

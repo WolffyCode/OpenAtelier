@@ -36,7 +36,11 @@ const linksModel = defineModel({
   params: z.object({}),
   commands: {
     open: {
-      input: z.object({ kind: z.string(), target: z.json() }),
+      input: z.object({
+        kind: z.string(),
+        target: z.json(),
+        placement: z.enum(['rule', 'new-card']).optional(),
+      }),
       output: z.unknown(),
       describe: '打开一个东西',
       visibility: 'internal',
@@ -176,7 +180,11 @@ async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
   const send = async (kind: string, target: JsonValue) =>
     openResult.parse(await model.dispatch('open', { kind, target }));
   const open = (kind: string, title: string) => send(kind, { title });
-  return { ...created, open, send };
+  const openInNewCard = async (kind: string, title: string) =>
+    openResult.parse(
+      await model.dispatch('open', { kind, target: { title }, placement: 'new-card' }),
+    );
+  return { ...created, open, send, openInNewCard };
 }
 
 describe('打开服务 ctx.open', () => {
@@ -211,6 +219,28 @@ describe('打开服务 ctx.open', () => {
     await source.open(WEB, 'b.html');
     const again = await source.open(WEB, 'a.md');
     expect(again).toEqual({ ...first, status: 'focused' });
+  });
+
+  test('placement 是 new-card：已经开着、也固定了目标卡，照样新开一张卡，再交代 reveal（需求 0026）', async () => {
+    const { runtime, reveals, events } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    const first = await source.open(TEXT, 'a.md');
+    const forced = await source.openInNewCard(TEXT, 'a.md');
+    if (first.status === 'rejected' || forced.status === 'rejected') {
+      throw new Error('应该都打开了');
+    }
+    expect(forced.status).toBe('opened');
+    expect(forced.cardId).not.toBe(first.cardId);
+    const state = requireCanvas(runtime, canvasId).getState();
+    const sourceTab = state.cards.find((card) => card.id === source.cardId)?.tabs[0];
+    expect(sourceTab?.kind === 'content' && sourceTab.bound).toEqual({ companion: first.cardId });
+    await vi.waitFor(() => expect(reveals).toHaveLength(2));
+    expect(events.at(-1)).toMatchObject({ status: 'opened', isNewCard: true });
+    expect(await source.openInNewCard('openatelier.test/other', 'x')).toEqual({
+      status: 'rejected',
+      reason: 'undeclared-kind',
+    });
   });
 
   test('只读的页面：打开请求被拒，不新开卡，规则和固定目标都不动（需求 0004）', async () => {

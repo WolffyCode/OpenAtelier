@@ -14,6 +14,7 @@ interface OpenSpec {
   readonly factory?: JumpRule;
   readonly title: string;
   readonly showing?: readonly TabId[];
+  readonly placement?: OpenFromTabInput['placement'];
 }
 
 function openInput(spec: OpenSpec): OpenFromTabInput {
@@ -24,6 +25,7 @@ function openInput(spec: OpenSpec): OpenFromTabInput {
     tab: { kind: 'content', component: VIEWER, params: { title: spec.title } },
     size: NEW_CARD_SIZE,
     showingTabIds: spec.showing ?? [],
+    placement: spec.placement,
     viewCol: 0,
   };
 }
@@ -160,7 +162,43 @@ describe('选择已有', () => {
   });
 });
 
-test('发起的页签不在画布上时报错', () => {
+describe('在新卡片中打开（需求 0026）', () => {
+  test('固定住了目标卡、东西也已经开着，照样新开一张；固定的目标卡不变', () => {
+    const first = openFromTab(LINKS_ONLY, openInput({ title: 'a.md' }));
+    const forced = openFromTab(
+      first.state,
+      openInput({ title: 'a.md', showing: [first.output.tabId], placement: 'new-card' }),
+    );
+    expect(forced.output).toMatchObject({ status: 'opened', isNewCard: true, isFallback: false });
+    expect(forced.output.cardId).not.toBe(first.output.cardId);
+    expect(titlesIn(forced.state, forced.output.cardId)).toEqual([{ title: 'a.md' }]);
+    expect(tabNamed(forced.state, 'links').bound).toEqual({ companion: first.output.cardId });
+  });
+
+  test('规则指定的卡不在了也不改规则：这一次不看规则', () => {
+    const state = canvasOf([
+      {
+        name: 'links',
+        col: 0,
+        tabs: [{ name: 'links', jump: { [TEXT]: { target: 'existing', card: 'gone' } } }],
+      },
+    ]);
+    const { state: next, output } = openFromTab(
+      state,
+      openInput({ title: 'a', placement: 'new-card' }),
+    );
+    expect(output).toMatchObject({ isNewCard: true, isFallback: false });
+    expect(tabNamed(next, 'links').jump?.[TEXT]).toEqual({
+      target: 'existing',
+      cardId: cardId('gone'),
+    });
+  });
+});
+
+test('发起的页签不在画布上时报错，在新卡片中打开也一样', () => {
   const state = canvasOf([{ name: 'note', col: 0 }]);
   expect(() => openFromTab(state, openInput({ title: 'a' }))).toThrow('画布上没有页签');
+  expect(() => openFromTab(state, openInput({ title: 'a', placement: 'new-card' }))).toThrow(
+    '画布上没有页签',
+  );
 });

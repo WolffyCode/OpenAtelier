@@ -199,6 +199,7 @@ export const canvasModel = defineModel({
         tab: contentTabSchema,
         size: gridSizeSchema,
         showingTabIds: z.array(tabIdSchema),
+        placement: z.enum(['rule', 'new-card']).optional(),
         viewCol: columnSchema,
       }),
       output: z.object({
@@ -209,7 +210,7 @@ export const canvasModel = defineModel({
         isFallback: z.boolean(),
       }),
       describe:
-        '按发起页签的跳转规则投递一次打开：定目标卡，开着就切过去，否则新增页签或新开一张卡；factory 是发起组件 opens 里这种场景的出厂默认，showingTabIds 是画布上显示着同一个东西的页签',
+        '按发起页签的跳转规则投递一次打开：定目标卡，开着就切过去，否则新增页签或新开一张卡；factory 是发起组件 opens 里这种场景的出厂默认，showingTabIds 是画布上显示着同一个东西的页签；placement 是 new-card 时不看规则，总是新开一张卡，也不改规则',
       visibility: 'public',
       risk: 'safe',
     },

@@ -47,6 +47,7 @@ export {
 export {
   REVEAL_COMMAND,
   type OpenDefault,
+  type OpenPlacement,
   type OpenRequest,
   type OpenResult,
   type OpenService,

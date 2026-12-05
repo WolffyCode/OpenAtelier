@@ -59,7 +59,6 @@
     },
     "plugins/agents": {
       "ignoreDependencies": [
-        "@openatelier/sdk",
         "@openatelier/testkit",
         "@openatelier/ui",
         "@tanstack/react-virtual",
