@@ -10,6 +10,7 @@
     "apps/host/src",
     "apps/cli/src",
     "apps/desktop/src",
-    "plugins/*/src/host"
+    "plugins/*/src/host",
+    "packages/testkit/src/node"
   ]
 }

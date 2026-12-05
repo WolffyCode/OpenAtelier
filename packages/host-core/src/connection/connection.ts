@@ -1,0 +1,345 @@
+import {
+  clientFrameSchema,
+  PROTOCOL_VERSION,
+  type ClientFrame,
+  type ClientId,
+  type HostFrame,
+  type HostId,
+} from '@openatelier/protocol';
+import type { Logger } from 'cordis';
+import type { RawData, WebSocket } from 'ws';
+import type { WindowCredentials } from '../identity.ts';
+import { callMethod } from '../remote/call-method.ts';
+import { describeError, invalidInput, unavailable } from '../remote/errors.ts';
+import type { RemoteHub } from '../remote/remote-hub.ts';
+import { HostSubscription } from '../remote/subscription.ts';
+import type { HostTimers } from '../timers.ts';
+import { Outbox, type BacklogLimits } from './outbox.ts';
+
+/** 这台 host 是谁：`welcome` 里给客户端的。 */
+interface HostIdentity {
+  readonly hostId: HostId;
+  readonly hostEpoch: string;
+  readonly hostVersion: string;
+}
+
+/** 一条连接要用到的 host 部件。 */
+export interface ConnectionContext {
+  readonly hub: RemoteHub;
+  readonly identity: HostIdentity;
+  readonly credentials: WindowCredentials;
+  readonly timers: HostTimers;
+  readonly logger: Logger;
+}
+
+const HELLO_TIMEOUT_MS = 5_000;
+const IDLE_TIMEOUT_MS = 45_000;
+const MAX_BACKLOG_EVENTS = 1000;
+// 4 MiB
+const MAX_BACKLOG_BYTES = 4_194_304;
+const BACKLOG_LIMITS: BacklogLimits = {
+  maxEvents: MAX_BACKLOG_EVENTS,
+  maxBytes: MAX_BACKLOG_BYTES,
+};
+
+// 断开码照内部引擎（websocket-server.ts）
+const CLOSE_HELLO_TIMEOUT = 4001;
+const CLOSE_INVALID_HELLO = 4002;
+const CLOSE_INCOMPATIBLE_PROTOCOL = 4003;
+const CLOSE_AUTH_FAILED = 4401;
+const CLOSE_HOST_STOPPING = 1001;
+
+type HelloFrame = Extract<ClientFrame, { t: 'hello' }>;
+type RequestFrame = Extract<ClientFrame, { t: 'req' }>;
+type SubscribeFrame = Extract<ClientFrame, { t: 'sub' }>;
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // 不是 JSON 跟不合 schema 一样处理，交给调用方
+    return undefined;
+  }
+}
+
+function textOf(data: RawData): string {
+  if (Array.isArray(data)) {
+    return Buffer.concat(data).toString('utf8');
+  }
+  if (data instanceof ArrayBuffer) {
+    return Buffer.from(data).toString('utf8');
+  }
+  return data.toString('utf8');
+}
+
+// 坏帧里能认出来的 `t` 和 `id`：认得出是哪个请求、哪条订阅，就能回一个错误而不是让对方一直等
+function requestOf(value: unknown): { kind: unknown; id: unknown } {
+  if (typeof value !== 'object' || value === null) {
+    return { kind: undefined, id: undefined };
+  }
+  return { kind: Reflect.get(value, 't'), id: Reflect.get(value, 'id') };
+}
+
+// 看起来是 hello、带着数字版本号时返回那个版本号；不管其余字段合不合这一版的格式
+function helloProtocolOf(value: unknown): number | undefined {
+  if (requestOf(value).kind !== 'hello' || typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  const protocol: unknown = Reflect.get(value, 'protocol');
+  return typeof protocol === 'number' ? protocol : undefined;
+}
+
+/**
+ * 一条客户端连接：握手、心跳、把请求交给 `ctx.remote`、管这条连接上的订阅。
+ * 握手照内部引擎的 `handleHello`：先查协议版本，再查凭据；`hello` 之前收到别的帧就断开。
+ */
+export class Connection {
+  private readonly socket: WebSocket;
+  private readonly context: ConnectionContext;
+  private readonly outbox: Outbox;
+  private readonly subscriptions = new Map<string, HostSubscription>();
+  private phase: 'hello' | 'open' | 'closed' = 'hello';
+  private clientId: ClientId | undefined;
+  private cancelTimer: () => void;
+
+  constructor(socket: WebSocket, context: ConnectionContext) {
+    this.socket = socket;
+    this.context = context;
+    this.outbox = new Outbox(socket, {
+      limits: BACKLOG_LIMITS,
+      onSendError: (error) => context.logger.debug('发送失败：%s', describeError(error)),
+    });
+    this.cancelTimer = context.timers.schedule(() => {
+      context.logger.warn('%d 毫秒内没收到 hello，断开', HELLO_TIMEOUT_MS);
+      this.phase = 'closed';
+      socket.close(CLOSE_HELLO_TIMEOUT, 'hello timeout');
+    }, HELLO_TIMEOUT_MS);
+    socket.on('message', (data) => this.receive(textOf(data)));
+    socket.on('close', () => this.dispose());
+  }
+
+  /** 这条连接上属于 `serviceName` 的订阅都带着 `UNAVAILABLE` 关掉。 */
+  closeSubscriptionsOf(serviceName: string, reason: string | undefined): void {
+    for (const subscription of this.subscriptions.values()) {
+      if (subscription.serviceName === serviceName) {
+        subscription.close(unavailable(serviceName, reason));
+      }
+    }
+  }
+
+  /** host 停止：撤掉全部订阅，以 1001 关掉连接；返回连接真正关上的时候。 */
+  shutdown(): Promise<void> {
+    this.dispose();
+    if (this.socket.readyState === this.socket.CLOSED) {
+      return Promise.resolve();
+    }
+    const closed = new Promise<void>((resolve) => {
+      this.socket.once('close', () => resolve());
+    });
+    this.socket.close(CLOSE_HOST_STOPPING, 'host stopping');
+    return closed;
+  }
+
+  /** 不等关闭握手，直接掐断。 */
+  terminate(): void {
+    this.socket.terminate();
+  }
+
+  private receive(text: string): void {
+    if (this.phase === 'closed') {
+      return;
+    }
+    const json = parseJson(text);
+    const frame = clientFrameSchema.safeParse(json);
+    if (this.phase === 'hello') {
+      this.receiveHello(json, frame.success ? frame.data : undefined);
+      return;
+    }
+    this.renewIdleTimer();
+    if (!frame.success) {
+      this.rejectBrokenFrame(json, frame.error.message);
+      return;
+    }
+    this.dispatch(frame.data);
+  }
+
+  private receiveHello(json: unknown, frame: ClientFrame | undefined): void {
+    this.cancelTimer();
+    // 先看版本再看格式：别的版本的 hello 长得可能不一样，也要让它收到 protocol-mismatch、提示升级
+    const protocol = helloProtocolOf(json);
+    if (protocol !== undefined && protocol !== PROTOCOL_VERSION) {
+      this.context.logger.warn(
+        '客户端的协议版本 %d 跟 host 的 %d 不一致',
+        protocol,
+        PROTOCOL_VERSION,
+      );
+      this.rejectHello('protocol-mismatch', CLOSE_INCOMPATIBLE_PROTOCOL);
+      return;
+    }
+    if (frame?.t !== 'hello') {
+      this.context.logger.warn('hello 之前收到了别的帧或坏帧，断开');
+      this.socket.close(CLOSE_INVALID_HELLO, 'invalid hello');
+      this.phase = 'closed';
+      return;
+    }
+    this.acceptHello(frame);
+  }
+
+  private acceptHello(hello: HelloFrame): void {
+    const { identity, credentials, hub, logger } = this.context;
+    if (!credentials.verify(hello.credential)) {
+      logger.warn('%s 的凭据不对', hello.clientId);
+      this.rejectHello('bad-credential', CLOSE_AUTH_FAILED);
+      return;
+    }
+    this.phase = 'open';
+    this.clientId = hello.clientId;
+    logger.info('%s（%s %s）连上了', hello.clientId, hello.client.kind, hello.client.version);
+    this.send({
+      t: 'welcome',
+      protocol: PROTOCOL_VERSION,
+      ...identity,
+      role: 'window',
+      services: hub.statuses(),
+    });
+    this.renewIdleTimer();
+  }
+
+  private rejectHello(reason: 'bad-credential' | 'protocol-mismatch', code: number): void {
+    this.send({ t: 'hello.rejected', reason, hostProtocol: PROTOCOL_VERSION });
+    this.phase = 'closed';
+    this.socket.close(code, reason);
+  }
+
+  private renewIdleTimer(): void {
+    this.cancelTimer();
+    this.cancelTimer = this.context.timers.schedule(() => {
+      this.context.logger.warn('%s %d 毫秒没发任何帧，断开', this.clientId, IDLE_TIMEOUT_MS);
+      // 照内部引擎租约到期的做法直接掐断：关闭帧排在积压的数据后面，挡不住一个不读的客户端
+      this.socket.terminate();
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  private dispatch(frame: ClientFrame): void {
+    switch (frame.t) {
+      case 'req':
+        this.handleRequest(frame).catch((error: unknown) => this.logFailure(frame.method, error));
+        return;
+      case 'sub':
+        this.subscribe(frame);
+        return;
+      case 'unsub':
+        this.unsubscribe(frame.id);
+        return;
+      case 'ping':
+        this.send({ t: 'pong', at: frame.at });
+        return;
+      case 'hello':
+        this.context.logger.warn('%s 握手之后又发了 hello，忽略', this.clientId);
+        return;
+    }
+  }
+
+  // 照内部引擎：认得出是哪个请求、哪条订阅的坏帧回一个错误，别的记日志后忽略，不断开
+  private rejectBrokenFrame(json: unknown, problem: string): void {
+    const { kind, id } = requestOf(json);
+    this.context.logger.warn('%s 发来的帧不合 schema：%s', this.clientId, problem);
+    if (typeof id !== 'string') {
+      return;
+    }
+    const error = { code: 'INVALID_INPUT', message: `帧不合 schema：${problem}` } as const;
+    if (kind === 'req') {
+      this.send({ t: 'res', id, result: { ok: false, error } });
+    }
+    if (kind === 'sub') {
+      this.send({ t: 'sub.closed', id, error });
+    }
+  }
+
+  private async handleRequest(frame: RequestFrame): Promise<void> {
+    const call = { clientId: this.requireClientId() };
+    const request = { method: frame.method, input: frame.input, call, logger: this.context.logger };
+    const result = await callMethod(this.context.hub, request);
+    this.send({ t: 'res', id: frame.id, result });
+  }
+
+  private subscribe(frame: SubscribeFrame): void {
+    // 同一个 id 再订：照内部引擎旧客户端那一路，先撤掉旧的
+    this.unsubscribe(frame.id);
+    const { hub, identity, logger } = this.context;
+    const topic = hub.findTopic(frame.topic);
+    if (topic === undefined) {
+      const error = { code: 'NOT_FOUND', message: `没有话题 ${frame.topic}` } as const;
+      this.send({ t: 'sub.closed', id: frame.id, error });
+      return;
+    }
+    const args = topic.spec.args.safeParse(frame.args);
+    if (!args.success) {
+      this.send({ t: 'sub.closed', id: frame.id, error: invalidInput(args.error) });
+      return;
+    }
+    const { contract, status } = topic.service;
+    if (!status.available) {
+      const error = unavailable(contract.name, status.reason);
+      this.send({ t: 'sub.closed', id: frame.id, error });
+      return;
+    }
+    const subscription: HostSubscription = new HostSubscription({
+      id: frame.id,
+      topic,
+      hostEpoch: identity.hostEpoch,
+      logger,
+      channel: {
+        send: (hostFrame) => this.send(hostFrame),
+        sendEvent: (eventFrame) => this.outbox.enqueueEvent(eventFrame, subscription),
+        discardEvents: () => this.outbox.discard(subscription),
+        ended: () => this.forget(frame.id, subscription),
+      },
+    });
+    this.subscriptions.set(frame.id, subscription);
+    subscription.start(args.data, frame.cursor).catch((error: unknown) => {
+      this.logFailure(frame.topic, error);
+    });
+  }
+
+  private unsubscribe(id: string): void {
+    const subscription = this.subscriptions.get(id);
+    if (subscription === undefined) {
+      return;
+    }
+    this.outbox.discard(subscription);
+    subscription.end();
+  }
+
+  private forget(id: string, subscription: HostSubscription): void {
+    if (this.subscriptions.get(id) === subscription) {
+      this.subscriptions.delete(id);
+    }
+  }
+
+  // 实现的错误都已经变成结果和帧，走到这里是 host 自己的毛病
+  private logFailure(what: string, error: unknown): void {
+    this.context.logger.error('处理 %s 时 host 出错：%s', what, describeError(error));
+  }
+
+  private send(frame: HostFrame): void {
+    this.outbox.enqueue(frame);
+  }
+
+  private requireClientId(): ClientId {
+    if (this.clientId === undefined) {
+      throw new Error('握手之前不会处理请求');
+    }
+    return this.clientId;
+  }
+
+  // 断线、host 停止时调；调几次都一样
+  private dispose(): void {
+    this.phase = 'closed';
+    this.cancelTimer();
+    for (const subscription of this.subscriptions.values()) {
+      subscription.end();
+    }
+    this.outbox.close();
+  }
+}

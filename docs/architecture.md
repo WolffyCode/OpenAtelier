@@ -24,7 +24,7 @@ OpenAtelier/
 │   ├── ui/               基础控件、主题、Markdown 和只读 diff 等共用组件
 │   ├── workbench/        桌面和浏览器共用的界面：画布外壳、卡片视图的装配
 │   ├── host-core/        host 运行时
-│   └── testkit/          假服务、模型和组件的测试工具
+│   └── testkit/          假服务、模型和组件的测试工具；src/node/ 是只在 Node 里跑的那一半
 ├── plugins/              每个插件一个包，见下文「插件的结构」
 ├── vendor/cordis/        复制进来的 cordis 源码，见 vendor/README.md
 ├── tests/
@@ -60,13 +60,13 @@ plugins/<名字>/
 
 同一个仓库里的代码跑在三种环境里，TypeScript 按环境分成几个程序分别检查，每个程序只带它那个环境有的类型：
 
-| 程序                   | 包含                                                                             | 带的类型                         |
-| ---------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
-| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/` | 只有 ES2024，没有 DOM、没有 Node |
-| `tsconfig.client.json` | `ui`、`workbench`、`testkit`、`apps/web`，插件的 `client/` 和 `i18n/`            | 加上 DOM、JSX 和 Vite 的类型     |
-| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`             | 加上 Node                        |
-| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                  | 加上 Node                        |
-| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                        | 加上 Node 和 DOM                 |
+| 程序                   | 包含                                                                                           | 带的类型                         |
+| ---------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------- |
+| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/`               | 只有 ES2024，没有 DOM、没有 Node |
+| `tsconfig.client.json` | `ui`、`workbench`、`testkit`（除了 `src/node/`）、`apps/web`，插件的 `client/` 和 `i18n/`      | 加上 DOM、JSX 和 Vite 的类型     |
+| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`，`testkit` 的 `src/node/` | 加上 Node                        |
+| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                                | 加上 Node                        |
+| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                                      | 加上 Node 和 DOM                 |
 
 为什么这样分：
 
@@ -116,6 +116,18 @@ plugins/<名字>/
 | `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；开发模式和测试构建再装上示例卡片和测试钩子                                                                     |
 
 画布外壳里没有任何跟具体卡片有关的代码：卡片都由插件经 `ctx.components`、`ctx.cardTypes` 登记进来。
+
+## host 骨架
+
+需求和设计在 [specs/0019-host-skeleton.md](specs/0019-host-skeleton.md)，这里只说代码在哪。
+
+| 位置                | 放什么                                                                                                                                                                                                                                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `host-core`         | `createHost`：cordis 根上下文、日志文件（`log-file.ts`）、`hostId` 和窗口凭据（`identity.ts`）；`src/remote/`：`ctx.remote` 的实现（`remote-hub.ts`）、方法调用（`call-method.ts`）、订阅和按 seq 去重（`subscription.ts`、`event-sequencer.ts`）、内置的 `host` 服务；`src/connection/`：WebSocket 服务、每条连接的握手和心跳、发送队列和积压 |
+| `apps/host`         | 进程入口 `main.ts`；读环境变量（`environment.ts`）、抢锁（`host-lock.ts`）、启动和停止（`run-host.ts`）；内置插件的后台半在 `builtin-plugins.ts` 里静态装配。`src/testing/` 是契约测试用的示例插件和它的进程入口                                                                                                                               |
+| `testkit/src/node/` | 子路径 `@openatelier/testkit/node`：`startHostProcess` 起真实 host 进程，`connectProtocolClient` 直接收发协议帧                                                                                                                                                                                                                                |
+
+插件的后台半是一个 cordis 插件，`inject: ['remote']`，在 `apply` 里调 `ctx.remote.provide(契约, 实现)`；`apps/host` 经 `host.install` 装它们，停的时候倒着停。
 
 ## 画布的本地存储
 
