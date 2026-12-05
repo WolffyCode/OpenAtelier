@@ -211,6 +211,34 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
       client.close();
     });
 
+    test('cancel：还没做完的照着停下回 CANCELED，只回一个 res；已经回过的、不认识的 id 不理，连接照常', async () => {
+      const { client } = await openClient(host);
+      const id = nextId('req');
+      client.send({ t: 'req', id, method: 'example.wait', input: { tag: id } });
+      client.send({ t: 'cancel', id });
+      const response = await client.next(frameOf('res', id));
+      expect(response.result).toMatchObject({ ok: false, error: { code: 'CANCELED' } });
+
+      client.send({ t: 'cancel', id });
+      client.send({ t: 'cancel', id: 'never-sent' });
+      expect(await callOk(client, 'example.echo', { text: '还在' })).toEqual({ text: '还在' });
+      const replies = client.frames.filter((frame) => frame.t === 'res' && frame.id === id);
+      expect(replies).toHaveLength(1);
+      expect(await stats(client, id)).toEqual({ live: 0, disposed: 1 });
+      client.close();
+    });
+
+    test('断线时取消这条连接上还没回复的请求', async () => {
+      const { client } = await openClient(host);
+      const tag = nextId('wait');
+      client.send({ t: 'req', id: nextId('req'), method: 'example.wait', input: { tag } });
+      const { client: observer } = await openClient(host);
+      await expect.poll(async () => stats(observer, tag)).toEqual({ live: 1, disposed: 0 });
+      client.close();
+      await expect.poll(async () => stats(observer, tag)).toEqual({ live: 0, disposed: 1 });
+      observer.close();
+    });
+
     test('握手之后的坏帧：认得出的请求回 INVALID_INPUT，认不出的忽略，连接照常', async () => {
       const { client } = await openClient(host);
       client.send({ t: 'req', id: 'broken-req' });

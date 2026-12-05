@@ -1,0 +1,187 @@
+import { z } from 'zod';
+import { defineRpc, defineService, defineTopic } from './contract.ts';
+
+/** `fs.list` 不给 `limit` 时一页几项：第一页小，界面能先画出来。 */
+export const FS_PAGE_DEFAULT = 200;
+
+/** `fs.list` 一页最多几项：拉整个目录时后面的页用大页。 */
+export const FS_PAGE_MAX = 1000;
+
+/** `fs.suggest` 不给 `limit` 时最多几条。 */
+export const FS_SUGGEST_DEFAULT = 20;
+
+/** `fs.suggest` 最多几条，照内部引擎的目录建议。 */
+export const FS_SUGGEST_MAX = 100;
+
+const pathSchema = z.string().min(1);
+
+/** 选的、建议的是目录还是文件。 */
+export const fsKindSchema = z.enum(['dir', 'file']);
+
+/**
+ * 目录里的一项。`kind` 为 `package` 的是 macOS 的 `.app` 这类包，当文件显示；符号链接的 `linkTarget` 写它指向什么，
+ * 悬空的、成环的照样列出。`size`、`mtime` 只在当前页补，可以没有。没权限的项 `readable` 为假，不让整页失败。
+ */
+export const fsEntrySchema = z.object({
+  /** 原样的名字；比较、排序前由 host 做 NFC 规范化。 */
+  name: z.string().min(1),
+  path: pathSchema,
+  kind: z.enum(['dir', 'file', 'symlink', 'package', 'other']),
+  linkTarget: z.object({ kind: z.enum(['dir', 'file', 'missing', 'loop']) }).optional(),
+  size: z.number().int().nonnegative().optional(),
+  /** 最后修改时间，ISO 8601。 */
+  mtime: z.string().optional(),
+  /** 按系统判定：类 Unix 是点开头，Windows 是隐藏属性。 */
+  hidden: z.boolean(),
+  readable: z.boolean(),
+});
+
+/** 目录里的一项，见 {@link fsEntrySchema}。 */
+export type FsEntry = z.output<typeof fsEntrySchema>;
+
+/** 路径的一段，面包屑用：显示的名字和到这一段为止的完整路径。路径由 host 拆好，界面不自己拆分隔符。 */
+export const fsSegmentSchema = z.object({ label: z.string().min(1), path: pathSchema });
+
+/** 路径的一段，见 {@link fsSegmentSchema}。 */
+export type FsSegment = z.output<typeof fsSegmentSchema>;
+
+/**
+ * 列目录的一页。`segments` 从根（`/`、盘符、卷）到这个目录；`parent` 是上一级，已经是根时为 `null`。
+ * `nextCursor` 为 `null` 表示没有下一页；`total` 是目录里一共几项，还没读完时为 `null`。
+ */
+export const fsPageSchema = z.object({
+  path: pathSchema,
+  segments: z.array(fsSegmentSchema).min(1),
+  parent: pathSchema.nullable(),
+  entries: z.array(fsEntrySchema),
+  nextCursor: z.string().min(1).nullable(),
+  total: z.number().int().nonnegative().nullable(),
+});
+
+/** 列目录的一页，见 {@link fsPageSchema}。 */
+export type FsPage = z.output<typeof fsPageSchema>;
+
+/**
+ * 排序。不管按什么排，文件夹总在前面；名字比较先做 NFC，再按自然顺序（`file2` 在 `file10` 前面，跟访达一样）。
+ * 不给时按名字升序。
+ */
+export const fsSortSchema = z.object({
+  by: z.enum(['name', 'mtime', 'size', 'kind']),
+  dir: z.enum(['asc', 'desc']),
+});
+
+/** 排序，见 {@link fsSortSchema}。 */
+export type FsSort = z.output<typeof fsSortSchema>;
+
+/** 过滤：只要目录或文件、按扩展名（不带点，不分大小写）、名字里含某段文字。几项都给时要同时满足。 */
+export const fsFilterSchema = z.object({
+  kinds: z.array(fsKindSchema).min(1).optional(),
+  extensions: z.array(z.string().min(1)).optional(),
+  query: z.string().optional(),
+});
+
+/** 过滤，见 {@link fsFilterSchema}。 */
+export type FsFilter = z.output<typeof fsFilterSchema>;
+
+/** 常用位置：个人收藏（家目录、桌面、文稿、下载）和位置（卷、盘、最近）。 */
+export const placeSchema = z.object({
+  label: z.string().min(1),
+  path: pathSchema,
+  kind: z.enum(['home', 'desktop', 'documents', 'downloads', 'volume', 'drive', 'recent']),
+});
+
+/** 常用位置，见 {@link placeSchema}。 */
+export type Place = z.output<typeof placeSchema>;
+
+/** 一条建议：完整路径、显示的名字、种类，和 `label` 里命中的字符位置（UTF-16 下标，界面拿来高亮）。 */
+export const fsSuggestionSchema = z.object({
+  path: pathSchema,
+  label: z.string().min(1),
+  kind: fsKindSchema,
+  hits: z.array(z.number().int().nonnegative()),
+});
+
+/** 一条建议，见 {@link fsSuggestionSchema}。 */
+export type FsSuggestion = z.output<typeof fsSuggestionSchema>;
+
+/** `fs.stat` 的出参：这一项，是符号链接且目标在时再带目标。 */
+export const fsStatSchema = fsEntrySchema.extend({ target: fsEntrySchema.optional() });
+
+/** `fs.stat` 的出参，见 {@link fsStatSchema}。 */
+export type FsStat = z.output<typeof fsStatSchema>;
+
+/**
+ * `fs.watchDir` 的推送：这个目录的直接子项新增或变了（`upsert`）、不在了（`remove`），或者变化太多、目录本身被删或改名了
+ * （`reset`，客户端重新 `list`）。客户端先订再 `list`，中间的变化不会漏。
+ */
+export const fsWatchEventSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('upsert'), entry: fsEntrySchema }),
+  z.object({ kind: z.literal('remove'), path: pathSchema }),
+  z.object({ kind: z.literal('reset') }),
+]);
+
+/** `fs.watchDir` 的推送，见 {@link fsWatchEventSchema}。 */
+export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
+
+/**
+ * 文件服务：读 host 所在那台电脑上的文件系统，给文件选择器和以后的文件树用。路径的拆分、上一级、盘符和卷都由 host 算好，
+ * 界面从不自己解析分隔符。引擎的数据目录不出现在任何结果里。读都能用 `cancel` 帧取消。
+ *
+ * 错误：路径不存在或者不是目录回 `NOT_FOUND`；目录本身没权限读回 `PERMISSION_DENIED`；读受系统隐私保护的目录挂住时
+ * 5 秒回 `TIMEOUT`；`mkdir` 同名已存在回 `CONFLICT`，名字是空、`.`、`..` 或者带路径分隔符回 `INVALID_INPUT`。
+ */
+export const fsContract = defineService('fs', {
+  methods: {
+    list: defineRpc({
+      input: z.object({
+        path: pathSchema,
+        cursor: z.string().min(1).optional(),
+        limit: z.number().int().min(1).max(FS_PAGE_MAX).optional(),
+        sort: fsSortSchema.optional(),
+        showHidden: z.boolean().optional(),
+        filter: fsFilterSchema.optional(),
+      }),
+      output: fsPageSchema,
+      risk: 'read',
+      describe: '列一个目录，分页；不给 limit 时一页 200 项，最多 1000',
+    }),
+    stat: defineRpc({
+      input: z.object({ path: pathSchema }),
+      output: fsStatSchema,
+      risk: 'read',
+      describe: '看一项：种类、大小、修改时间；符号链接再带目标',
+    }),
+    places: defineRpc({
+      input: z.object({}),
+      output: z.object({ favorites: z.array(placeSchema), locations: z.array(placeSchema) }),
+      risk: 'read',
+      describe: '常用位置：个人收藏和卷、盘',
+    }),
+    suggest: defineRpc({
+      input: z.object({
+        input: z.string(),
+        kinds: z.array(fsKindSchema).min(1).optional(),
+        limit: z.number().int().min(1).max(FS_SUGGEST_MAX).optional(),
+      }),
+      output: z.object({ items: z.array(fsSuggestionSchema) }),
+      risk: 'read',
+      describe:
+        '边打边出建议：像路径的（以 / ~ 或盘符开头）在上一级里按最后一段补全，别的按名字模糊匹配；默认只要目录、最多 20 条',
+    }),
+    mkdir: defineRpc({
+      input: z.object({ parent: pathSchema, name: z.string().min(1) }),
+      output: fsEntrySchema,
+      risk: 'privileged',
+      describe: '在一个目录下建文件夹',
+    }),
+  },
+  topics: {
+    watchDir: defineTopic({
+      args: z.object({ path: pathSchema }),
+      snapshot: z.object({}),
+      event: fsWatchEventSchema,
+      sequence: 'host',
+      describe: '一个目录的直接子项有增删改时推送',
+    }),
+  },
+});

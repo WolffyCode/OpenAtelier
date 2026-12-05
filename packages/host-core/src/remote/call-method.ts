@@ -35,6 +35,10 @@ export async function callMethod(hub: RemoteHub, request: MethodCall): Promise<R
   try {
     output = await target.implementation(input.data, request.call);
   } catch (error) {
+    // 取消之后实现抛什么都算它照着停下了
+    if (request.call.signal.isCancelled) {
+      return { ok: false, error: { code: 'CANCELED', message: `${method} 已取消` } };
+    }
     return { ok: false, error: errorFromImplementation(error, { logger, what: method }) };
   }
   const parsedOutput = target.spec.output.safeParse(output);

@@ -6,6 +6,7 @@ import {
   type HostFrame,
   type HostId,
 } from '@openatelier/protocol';
+import { createCancellation, type Cancellation } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import type { RawData, WebSocket } from 'ws';
 import type { WindowCredentials } from '../identity.ts';
@@ -95,6 +96,8 @@ export class Connection {
   private readonly socket: WebSocket;
   private readonly context: ConnectionContext;
   private readonly subscriptions = new Map<string, HostSubscription>();
+  // 还没回复的请求：收到 cancel 帧、断线时取消它们
+  private readonly requests = new Map<string, Cancellation>();
   private readonly cancelHelloTimer: () => void;
   private phase: 'hello' | 'open' | 'closed' = 'hello';
   private clientId: ClientId | undefined;
@@ -217,6 +220,9 @@ export class Connection {
       case 'req':
         this.handleRequest(frame).catch((error: unknown) => this.logFailure(frame.method, error));
         return;
+      case 'cancel':
+        this.requests.get(frame.id)?.cancel();
+        return;
       case 'sub':
         this.subscribe(frame);
         return;
@@ -251,10 +257,19 @@ export class Connection {
   }
 
   private async handleRequest(frame: RequestFrame): Promise<void> {
-    const call = { clientId: this.requireClientId() };
+    const cancellation = createCancellation();
+    this.requests.set(frame.id, cancellation);
+    const call = { clientId: this.requireClientId(), signal: cancellation.signal };
     const request = { method: frame.method, input: frame.input, call, logger: this.context.logger };
-    const result = await callMethod(this.context.hub, request);
-    this.send({ t: 'res', id: frame.id, result });
+    try {
+      const result = await callMethod(this.context.hub, request);
+      this.send({ t: 'res', id: frame.id, result });
+    } finally {
+      // 同一个 id 后来又发了一个请求时，表里已经是新的那个，不能删
+      if (this.requests.get(frame.id) === cancellation) {
+        this.requests.delete(frame.id);
+      }
+    }
   }
 
   private subscribe(frame: SubscribeFrame): void {
@@ -342,5 +357,9 @@ export class Connection {
     for (const subscription of this.subscriptions.values()) {
       subscription.end();
     }
+    for (const cancellation of this.requests.values()) {
+      cancellation.cancel();
+    }
+    this.requests.clear();
   }
 }

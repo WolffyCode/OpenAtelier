@@ -26,7 +26,7 @@ export type {
   HostRejection,
 } from './hosts/host-connection.ts';
 export { HostsService } from './hosts/hosts-service.ts';
-export type { HostRef, ServiceProxy } from './hosts/service-proxy.ts';
+export type { CallOptions, HostRef, ServiceProxy } from './hosts/service-proxy.ts';
 export type { TopicHandle, TopicListener, TopicOpeningEvent } from './hosts/topic-subscriptions.ts';
 export {
   createWebSocketConnector,

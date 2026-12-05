@@ -1,0 +1,233 @@
+import { describe, expect, test } from 'vitest';
+import { FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
+
+const { list, stat, places, suggest, mkdir } = fsContract.methods;
+const { watchDir } = fsContract.topics;
+
+// 同一套形状在两种系统上都成立：路径、面包屑、上一级、常用位置都由 host 按自己的系统算好
+const PLATFORMS = {
+  macOS: {
+    directory: '/srv/work/Projects',
+    child: '/srv/work/Projects/app',
+    segments: [
+      { label: 'Macintosh HD', path: '/' },
+      { label: 'srv', path: '/srv' },
+      { label: 'work', path: '/srv/work' },
+      { label: 'Projects', path: '/srv/work/Projects' },
+    ],
+    parent: '/srv/work',
+    root: { path: '/', segments: [{ label: 'Macintosh HD', path: '/' }] },
+    places: {
+      favorites: [
+        { label: '我', path: '/srv/work', kind: 'home' },
+        { label: '桌面', path: '/srv/work/Desktop', kind: 'desktop' },
+      ],
+      locations: [{ label: 'Backup', path: '/mnt/Backup', kind: 'volume' }],
+    },
+  },
+  Windows: {
+    directory: 'C:\\Work\\me\\Projects',
+    child: 'C:\\Work\\me\\Projects\\app',
+    segments: [
+      { label: 'C:', path: 'C:\\' },
+      { label: 'Work', path: 'C:\\Work' },
+      { label: 'me', path: 'C:\\Work\\me' },
+      { label: 'Projects', path: 'C:\\Work\\me\\Projects' },
+    ],
+    parent: 'C:\\Work\\me',
+    root: { path: 'D:\\', segments: [{ label: 'D:', path: 'D:\\' }] },
+    places: {
+      favorites: [{ label: 'me', path: 'C:\\Work\\me', kind: 'home' }],
+      locations: [
+        { label: '本地磁盘 (C:)', path: 'C:\\', kind: 'drive' },
+        { label: 'Data (D:)', path: 'D:\\', kind: 'drive' },
+      ],
+    },
+  },
+} as const;
+
+describe.each(Object.entries(PLATFORMS))('fs 的形状在 %s 上成立', (_name, platform) => {
+  const entry = {
+    name: 'app',
+    path: platform.child,
+    kind: 'dir',
+    hidden: false,
+    readable: true,
+  };
+
+  test('列目录：面包屑从根到这一级，上一级由 host 给；根目录的上一级是 null', () => {
+    const page = {
+      path: platform.directory,
+      segments: platform.segments,
+      parent: platform.parent,
+      entries: [entry],
+      nextCursor: 'opaque-1',
+      total: null,
+    };
+    expect(list.output.parse(page)).toEqual(page);
+    const root = { ...platform.root, parent: null, entries: [], nextCursor: null, total: 0 };
+    expect(list.output.parse(root)).toEqual(root);
+  });
+
+  test('常用位置：个人收藏和卷、盘', () => {
+    expect(places.output.parse(platform.places)).toEqual(platform.places);
+  });
+
+  test('看一项、建文件夹、推送用同一种项', () => {
+    expect(stat.input.parse({ path: platform.child })).toEqual({ path: platform.child });
+    expect(mkdir.input.parse({ parent: platform.directory, name: 'new' })).toEqual({
+      parent: platform.directory,
+      name: 'new',
+    });
+    expect(mkdir.output.parse(entry)).toEqual(entry);
+    expect(watchDir.event.parse({ kind: 'remove', path: platform.child })).toEqual({
+      kind: 'remove',
+      path: platform.child,
+    });
+  });
+});
+
+describe('fs.list', () => {
+  test('入参：分页、排序、隐藏文件、按种类和扩展名过滤；页长 1～1000', () => {
+    const input = {
+      path: '/tmp',
+      cursor: 'opaque-1',
+      limit: FS_PAGE_MAX,
+      sort: { by: 'mtime', dir: 'desc' },
+      showHidden: true,
+      filter: { kinds: ['file'], extensions: ['png', 'JPG'], query: 'shot' },
+    };
+    expect(list.input.parse(input)).toEqual(input);
+    expect(list.input.parse({ path: '/tmp' })).toEqual({ path: '/tmp' });
+    for (const bad of [
+      { path: '' },
+      { path: '/tmp', limit: 0 },
+      { path: '/tmp', limit: FS_PAGE_MAX + 1 },
+      { path: '/tmp', sort: { by: 'color', dir: 'asc' } },
+      { path: '/tmp', filter: { kinds: [] } },
+      { path: '/tmp', filter: { kinds: ['symlink'] } },
+    ]) {
+      expect({ bad, isValid: list.input.safeParse(bad).success }).toEqual({ bad, isValid: false });
+    }
+  });
+
+  test('每种项：符号链接带指向（悬空、成环照样列出），没权限的 readable 为假，大小和时间可以没有', () => {
+    const entries = [
+      {
+        name: 'a.txt',
+        path: '/t/a.txt',
+        kind: 'file',
+        size: 3,
+        mtime: '2026-12-05T00:00:00.000Z',
+        hidden: false,
+        readable: true,
+      },
+      { name: '.env', path: '/t/.env', kind: 'file', hidden: true, readable: true },
+      { name: 'Xcode.app', path: '/t/Xcode.app', kind: 'package', hidden: false, readable: true },
+      {
+        name: 'dangling',
+        path: '/t/dangling',
+        kind: 'symlink',
+        linkTarget: { kind: 'missing' },
+        hidden: false,
+        readable: true,
+      },
+      {
+        name: 'loop',
+        path: '/t/loop',
+        kind: 'symlink',
+        linkTarget: { kind: 'loop' },
+        hidden: false,
+        readable: true,
+      },
+      { name: 'secret', path: '/t/secret', kind: 'dir', hidden: false, readable: false },
+      { name: 'fifo', path: '/t/fifo', kind: 'other', hidden: false, readable: true },
+    ];
+    const page = {
+      path: '/t',
+      segments: [{ label: 't', path: '/t' }],
+      parent: '/',
+      entries,
+      nextCursor: null,
+      total: 7,
+    };
+    expect(list.output.parse(page)).toEqual(page);
+    const badEntries = [
+      { ...entries[0], kind: 'device' },
+      { ...entries[3], linkTarget: { kind: 'socket' } },
+      { ...entries[0], size: -1 },
+      { ...entries[0], readable: undefined },
+    ];
+    for (const bad of badEntries) {
+      const isValid = list.output.safeParse({ ...page, entries: [bad] }).success;
+      expect({ bad, isValid }).toEqual({ bad, isValid: false });
+    }
+  });
+
+  test('页：面包屑至少一段，游标不能是空串，总数未知时为 null', () => {
+    const page = {
+      path: '/t',
+      segments: [{ label: 't', path: '/t' }],
+      parent: '/',
+      entries: [],
+      nextCursor: null,
+      total: null,
+    };
+    expect(list.output.safeParse({ ...page, segments: [] }).success).toBe(false);
+    expect(list.output.safeParse({ ...page, nextCursor: '' }).success).toBe(false);
+    expect(list.output.safeParse({ ...page, total: -1 }).success).toBe(false);
+  });
+});
+
+describe('fs 的其他方法和话题', () => {
+  test('看一项：符号链接带目标', () => {
+    const link = {
+      name: 'l',
+      path: '/t/l',
+      kind: 'symlink',
+      linkTarget: { kind: 'dir' },
+      hidden: false,
+      readable: true,
+    };
+    const target = { name: 'real', path: '/t/real', kind: 'dir', hidden: false, readable: true };
+    expect(stat.output.parse({ ...link, target })).toEqual({ ...link, target });
+  });
+
+  test('建议：只给打的字时其余照默认；条目带命中位置；条数 1～100', () => {
+    expect(suggest.input.parse({ input: '~/Dev' })).toEqual({ input: '~/Dev' });
+    expect(
+      suggest.input.parse({ input: 'proj', kinds: ['dir', 'file'], limit: FS_SUGGEST_MAX }),
+    ).toEqual({
+      input: 'proj',
+      kinds: ['dir', 'file'],
+      limit: FS_SUGGEST_MAX,
+    });
+    expect(suggest.input.safeParse({ input: 'x', limit: FS_SUGGEST_MAX + 1 }).success).toBe(false);
+    expect(suggest.input.safeParse({ input: 'x', kinds: [] }).success).toBe(false);
+    const items = [{ path: '/srv/work/Projects', label: 'Projects', kind: 'dir', hits: [0, 1, 2] }];
+    expect(suggest.output.parse({ items })).toEqual({ items });
+    expect(suggest.output.safeParse({ items: [{ ...items[0], hits: [-1] }] }).success).toBe(false);
+  });
+
+  test('建文件夹要求特权；读的方法和话题都是 read', () => {
+    expect(mkdir.risk).toBe('privileged');
+    for (const spec of [list, stat, places, suggest]) {
+      expect(spec.risk).toBe('read');
+    }
+    expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
+  });
+
+  test('目录推送：新增或变了、不在了、整个重来；host 编号', () => {
+    const entry = { name: 'n', path: '/t/n', kind: 'file', hidden: false, readable: true };
+    for (const event of [
+      { kind: 'upsert', entry },
+      { kind: 'remove', path: '/t/n' },
+      { kind: 'reset' },
+    ]) {
+      expect(watchDir.event.parse(event)).toEqual(event);
+    }
+    expect(watchDir.event.safeParse({ kind: 'rename', path: '/t/n' }).success).toBe(false);
+    expect(watchDir.sequence).toBe('host');
+    expect(watchDir.args.parse({ path: '/t' })).toEqual({ path: '/t' });
+  });
+});

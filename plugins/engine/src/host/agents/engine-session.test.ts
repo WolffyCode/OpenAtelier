@@ -1,6 +1,7 @@
 import {
   agentsContract,
   clientIdSchema,
+  createCancellation,
   RemoteError,
   workspacesContract,
   type ChatItem,
@@ -259,7 +260,7 @@ function sinkRecorder() {
   };
 }
 
-const call = { clientId: clientIdSchema.parse('test-client') };
+const call = { clientId: clientIdSchema.parse('test-client'), signal: createCancellation().signal };
 
 describe('服务的实现', () => {
   test('引擎没连着时方法回 UNAVAILABLE', async () => {

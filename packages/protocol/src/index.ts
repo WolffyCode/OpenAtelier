@@ -7,6 +7,7 @@ export * from './agents.ts';
 export * from './contract.ts';
 export * from './errors.ts';
 export * from './frames.ts';
+export * from './fs.ts';
 export * from './host.ts';
 export * from './ids.ts';
 export * from './json.ts';
