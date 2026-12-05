@@ -125,51 +125,18 @@
   color: var(--oa-fg);
   transform: translate(12px, 12px);
 }
-/* 状态栏（需求 0012）：左边 18 像素的小方块圆心在 x=24，跟红灯、窄条图标一条竖线；右边离窗口一个外框间距，跟画布区右边对齐。
-   窄了先省略左边的名字，再窄就收掉列号 */
+/* 状态栏（需求 0012）：只有右边那几样，离窗口一个外框间距，跟画布区右边对齐；窄了收掉列号。左边不放东西（需求 0024） */
 .status {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 14px;
-  padding: 0 6px 0 15px;
+  padding: 0 6px;
   white-space: nowrap;
   color: var(--oa-fg-muted);
   font-size: var(--oa-font-size-small);
-  container-type: inline-size;
-}
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  overflow: hidden;
-}
-/* 卡片类型颜色的小方块，跟顶栏画布名前的小方块一个样子（需求 0013） */
-.crumbTile {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 5px;
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
-}
-.crumbName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--oa-fg);
-  font-weight: 500;
-}
-.statusGap {
-  flex: 1;
-}
-.statusItems {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: none;
   font-variant-numeric: tabular-nums;
+  container-type: inline-size;
 }
 @container (max-width: 560px) {
   .columnRange {
@@ -178,6 +145,7 @@
 }
 .minimap {
   position: relative;
+  flex: none;
   width: 180px;
   height: 18px;
   border-radius: 5px;

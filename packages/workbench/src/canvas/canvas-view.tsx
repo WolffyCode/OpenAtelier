@@ -41,7 +41,6 @@ import styles from './canvas.module.css';
 import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
 import { LayerTransitions } from './layer-transitions.ts';
 import { DragGhost, DropPreview, MergeBadge } from './drop-preview.tsx';
-import { FocusedTab } from './focused-tab.tsx';
 import { GridDots } from './grid-dots.tsx';
 import {
   GRID_PAD,
@@ -298,7 +297,7 @@ function CanvasArea(props: {
   );
 }
 
-/** 状态栏：左边是选中的卡，右边依次是缩略图、这一屏是第几列到第几列、画布上一共几张卡（需求 0012）。 */
+/** 状态栏：依次是缩略图、这一屏是第几列到第几列、画布上一共几张卡（需求 0012），靠右放，左边空着（需求 0024）。 */
 function CanvasStatusBar(props: {
   readonly className: string | undefined;
   readonly layout: CanvasLayout;
@@ -319,21 +318,17 @@ function CanvasStatusBar(props: {
   });
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
-      <FocusedTab cards={layout.state.cards} focusedCardId={focusedCardId} />
-      <span className={styles.statusGap} />
-      <span className={styles.statusItems}>
-        <Minimap
-          cards={layout.layers.normal}
-          columns={layout.columns}
-          contentWidth={Math.max(scrollCanvasWidth(layout), layout.areaSize.width)}
-          viewWidth={layout.areaSize.width}
-          focusedCardId={focusedCardId}
-          colorOf={colorOf}
-          viewportRef={viewportRef}
-        />
-        <span className={styles.columnRange}>{columnRange}</span>
-        <span>{formatMessage(text.cardCount, { n: layout.state.cards.length })}</span>
-      </span>
+      <Minimap
+        cards={layout.layers.normal}
+        columns={layout.columns}
+        contentWidth={Math.max(scrollCanvasWidth(layout), layout.areaSize.width)}
+        viewWidth={layout.areaSize.width}
+        focusedCardId={focusedCardId}
+        colorOf={colorOf}
+        viewportRef={viewportRef}
+      />
+      <span className={styles.columnRange}>{columnRange}</span>
+      <span>{formatMessage(text.cardCount, { n: layout.state.cards.length })}</span>
     </footer>
   );
 }
