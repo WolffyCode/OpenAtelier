@@ -20,6 +20,23 @@ export function currentBranch(): string {
   return runGit(['branch', '--show-current'])[0] ?? '';
 }
 
+/** 两个引用的合并基点。 */
+export function mergeBase(left: string, right: string): string {
+  return runGit(['merge-base', left, right])[0] ?? '';
+}
+
+/** 从某个提交到工作树改了哪些文件：含没提交的改动和没被忽略的新文件。 */
+export function listChangedFilesSince(base: string): string[] {
+  const changed = runGit(['diff', '--name-only', base]);
+  const untracked = runGit(['ls-files', '--others', '--exclude-standard']);
+  return [...new Set([...changed, ...untracked])];
+}
+
+/** 从某个提交到工作树，一个文件的 diff。 */
+export function fileDiffSince(base: string, path: string): string {
+  return execFileSync('git', ['diff', base, '--', path], { encoding: 'utf8' });
+}
+
 /** 两个提交之间改动的文件，range 写成 `base...head`，按合并基点比较。 */
 export function listChangedFiles(range: string): string[] {
   return runGit(['diff', '--name-only', range]);
