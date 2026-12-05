@@ -1,0 +1,559 @@
+import type { Agent, ProviderChoice } from '@openatelier/protocol';
+import { describe, expect, test, vi } from 'vitest';
+import { settle, TEST_HOST_ID } from '../hosts/testing.ts';
+import type { ConversationKey } from './conversation.ts';
+import {
+  agentIdOf,
+  agentOf,
+  assistantItem,
+  createTestConversations,
+  cursorOf,
+  EMPTY_QUEUE,
+  pageOf,
+  TEST_EPOCH,
+  TEST_WORKSPACE,
+  userItem,
+  type TestConversations,
+} from './testing.ts';
+
+const hostId = TEST_HOST_ID;
+const AGENT = agentIdOf(1);
+const KEY: ConversationKey = { hostId, agentId: AGENT };
+const CLAUDE: ProviderChoice = { provider: 'claude' };
+const CODEX: ProviderChoice = { provider: 'codex', model: 'gpt-5' };
+
+function openList(setup: TestConversations, agents: readonly Agent[]): void {
+  setup.peer.open('agents.list', { data: { items: agents }, epoch: 'boot-1', seq: 1 });
+}
+
+/** 一个后台有的对话，有人要全文，条目流和排队都开过场。 */
+function openLive(setup: TestConversations, agent: Agent = agentOf(AGENT)) {
+  const lease = setup.conversations.acquire(KEY, { isFull: true });
+  openList(setup, [agent]);
+  setup.peer.open('agents.timeline', {
+    data: pageOf([assistantItem(1, '你好')], { hasOlder: true }),
+    epoch: TEST_EPOCH,
+    seq: 1,
+  });
+  setup.peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 1 });
+  return lease;
+}
+
+function itemIds(setup: TestConversations, key: ConversationKey = KEY): string[] {
+  return setup.conversations.get(key)?.window.items.map((item) => item.id) ?? [];
+}
+
+describe('引用计数和订阅', () => {
+  test('两个使用者只有一条订阅；引用计数归零才释放', () => {
+    const setup = createTestConversations();
+    const first = setup.conversations.acquire(KEY, { isFull: true });
+    const second = setup.conversations.acquire(KEY, { isFull: true });
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(1);
+    expect(setup.peer.subscriptions('agents.timeline')).toHaveLength(1);
+    expect(setup.peer.subscriptions('agents.queue')).toHaveLength(1);
+    expect(setup.peer.subscriptions('agents.list')[0]?.args).toEqual({});
+
+    first.release();
+    first.release();
+    expect(setup.peer.subscriptions('agents.timeline')).toHaveLength(1);
+    expect(setup.conversations.get(KEY)).toBeDefined();
+
+    second.release();
+    expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
+    expect(setup.peer.subscriptions('agents.queue')).toEqual([]);
+    expect(setup.peer.subscriptions('agents.list')).toEqual([]);
+    expect(setup.conversations.get(KEY)).toBeUndefined();
+    expect(() => setup.conversations.subscribe(KEY, vi.fn())).toThrow('先 acquire');
+  });
+
+  test('只在有人要全文时订条目流和排队；全文放手后条目留着，再要时从游标续', () => {
+    const setup = createTestConversations();
+    const summary = setup.conversations.acquire(KEY, { isFull: false });
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(1);
+    expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
+    expect(setup.conversations.get(KEY)?.sync).toBe('idle');
+
+    const full = openLive(setup);
+    expect(setup.conversations.get(KEY)?.sync).toBe('live');
+    full.release();
+    expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
+    expect(itemIds(setup)).toEqual(['seq:1']);
+
+    setup.conversations.acquire(KEY, { isFull: true });
+    expect(setup.peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(1));
+    expect(setup.conversations.get(KEY)?.sync).toBe('loading');
+    summary.release();
+  });
+
+  test('同步状态：断线是 offline，被拒是 error', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.peer.socket().drop();
+    expect(setup.conversations.get(KEY)?.sync).toBe('offline');
+    setup.scheduler.advance(1500);
+    setup.peer.accept();
+    const timeline = setup.peer.subscriptions('agents.timeline')[0];
+    setup.peer.socket().push({
+      t: 'sub.closed',
+      id: timeline?.id ?? '',
+      error: { code: 'PERMISSION_DENIED', message: '不让看' },
+    });
+    expect(setup.conversations.get(KEY)?.sync).toBe('error');
+  });
+});
+
+describe('对话本身', () => {
+  test('来自每台 host 一条的列表订阅，变化原地更新', () => {
+    const setup = createTestConversations();
+    const listener = vi.fn<() => void>();
+    setup.conversations.acquire(KEY, { isFull: false });
+    setup.conversations.subscribe(KEY, listener);
+    setup.conversations.acquire({ hostId, agentId: agentIdOf(2) }, { isFull: false });
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(1);
+    openList(setup, [agentOf(AGENT, { title: '旧标题' }), agentOf(agentIdOf(2))]);
+    expect(setup.conversations.get(KEY)?.agent?.title).toBe('旧标题');
+    setup.peer.event('agents.list', {
+      data: { kind: 'upsert', agent: agentOf(AGENT, { title: '新标题', status: 'running' }) },
+      epoch: 'boot-1',
+      prevSeq: 1,
+      seq: 2,
+    });
+    expect(setup.conversations.get(KEY)?.agent).toMatchObject({
+      title: '新标题',
+      status: 'running',
+    });
+    expect(listener).toHaveBeenCalled();
+  });
+
+  test('列表里没有的按 id 查：查到的（比如归档了）用它，查不到就是 missing', async () => {
+    const setup = createTestConversations();
+    const archived = { hostId, agentId: agentIdOf(3) };
+    setup.conversations.acquire(KEY, { isFull: true });
+    setup.conversations.acquire(archived, { isFull: false });
+    openList(setup, []);
+    expect(setup.peer.requests('agents.get').map((frame) => frame.input)).toEqual([
+      { agentId: AGENT },
+      { agentId: archived.agentId },
+    ]);
+    setup.peer.reply('agents.get', { error: { code: 'NOT_FOUND', message: '没有' } });
+    setup.peer.reply('agents.get', {
+      output: agentOf(archived.agentId, { archivedAt: '2026-12-03T00:00:00.000Z' }),
+    });
+    await settle();
+    expect(setup.conversations.get(KEY)?.phase).toBe('missing');
+    expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
+    expect(setup.conversations.get(archived)?.agent?.archivedAt).toBe('2026-12-03T00:00:00.000Z');
+  });
+
+  test('从列表里去掉了（归档）再按 id 查一次；条目流说没有这个对话也是 missing', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.peer.event('agents.list', {
+      data: { kind: 'remove', agentId: AGENT },
+      epoch: 'boot-1',
+      prevSeq: 1,
+      seq: 2,
+    });
+    setup.peer.reply('agents.get', {
+      output: agentOf(AGENT, { archivedAt: '2026-12-04T01:00:00.000Z' }),
+    });
+    await settle();
+    expect(setup.conversations.get(KEY)?.agent?.archivedAt).toBe('2026-12-04T01:00:00.000Z');
+
+    const timeline = setup.peer.subscriptions('agents.timeline')[0];
+    setup.peer.socket().push({
+      t: 'sub.closed',
+      id: timeline?.id ?? '',
+      error: { code: 'NOT_FOUND', message: '删了' },
+    });
+    expect(setup.conversations.get(KEY)?.phase).toBe('missing');
+    await expect(
+      setup.conversations.send(KEY, { activeTurnBehavior: 'queue' }),
+    ).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});
+
+describe('条目窗口', () => {
+  test('按 seqStart 排序、原地更新、整段替换', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.peer.event('agents.timeline', {
+      data: { kind: 'item', item: assistantItem(3, '第三') },
+      epoch: TEST_EPOCH,
+      prevSeq: 1,
+      seq: 3,
+    });
+    setup.peer.event('agents.timeline', {
+      data: { kind: 'item', item: assistantItem(1, '你好，补全了', 4) },
+      epoch: TEST_EPOCH,
+      prevSeq: 3,
+      seq: 4,
+    });
+    expect(itemIds(setup)).toEqual(['seq:1', 'seq:3']);
+    expect(setup.conversations.get(KEY)?.window.items[0]).toMatchObject({
+      data: { text: '你好，补全了' },
+    });
+
+    setup.peer.socket().push({
+      t: 'sub.reset',
+      id: setup.peer.subscriptions('agents.timeline')[0]?.id ?? '',
+      reason: 'overflow',
+    });
+    setup.peer.open('agents.timeline', {
+      data: pageOf([assistantItem(20, '最后一页')]),
+      epoch: TEST_EPOCH,
+      seq: 20,
+      reason: 'cursor-expired',
+    });
+    expect(itemIds(setup)).toEqual(['seq:20']);
+  });
+
+  test('往上翻并进共享窗口：两处同时翻只发一次请求，另一处直接看到', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const other = setup.conversations.acquire(KEY, { isFull: true });
+    const first = setup.conversations.loadOlder(KEY);
+    const second = setup.conversations.loadOlder(other.key);
+    expect(second).toBe(first);
+    expect(setup.conversations.get(KEY)?.window.isLoadingOlder).toBe(true);
+    expect(setup.peer.requests('agents.fetchTimeline').map((frame) => frame.input)).toEqual([
+      { agentId: AGENT, direction: 'before', cursor: cursorOf(1) },
+    ]);
+    setup.peer.reply('agents.fetchTimeline', { output: pageOf([assistantItem(0, '更早')]) });
+    await first;
+    expect(itemIds(setup, other.key)).toEqual(['seq:0', 'seq:1']);
+    expect(setup.conversations.get(KEY)?.window).toMatchObject({
+      isLoadingOlder: false,
+      hasOlder: false,
+    });
+    await setup.conversations.loadOlder(KEY);
+    expect(setup.peer.requests('agents.fetchTimeline')).toEqual([]);
+  });
+});
+
+describe('排队', () => {
+  test('镜像 host 的排队，含挂起状态', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const held = {
+      held: true,
+      items: [
+        {
+          id: 'q-1',
+          enqueuedAt: '2026-12-04T00:00:00.000Z',
+          text: '等会儿',
+          held: true,
+          state: 'queued' as const,
+        },
+      ],
+    };
+    setup.peer.event('agents.queue', { data: held, epoch: 'boot-1', prevSeq: 1, seq: 2 });
+    expect(setup.conversations.get(KEY)?.queue).toEqual(held);
+  });
+});
+
+/** 一份写好了文字、选好了目录和提供方的草稿。 */
+function draftWithText(setup: TestConversations) {
+  const lease = setup.conversations.createDraft({ hostId });
+  setup.conversations.setDraft(lease.key, {
+    text: '  帮我看看  ',
+    workspaceId: TEST_WORKSPACE,
+    choice: CLAUDE,
+  });
+  return lease.key;
+}
+
+describe('新对话', () => {
+  test('草稿：客户端先生成 UUID；没选目录、没选提供方、没有内容时发不出去', async () => {
+    const setup = createTestConversations();
+    const { key } = setup.conversations.createDraft({ hostId });
+    expect(key.agentId).toBe(agentIdOf(101));
+    expect(setup.conversations.get(key)).toMatchObject({
+      phase: 'draft',
+      agent: null,
+      sync: 'idle',
+    });
+    const send = () => setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    await expect(send()).rejects.toThrow('先选一个目录');
+    setup.conversations.setDraft(key, { workspaceId: TEST_WORKSPACE });
+    await expect(send()).rejects.toThrow('先选一个提供方');
+    setup.conversations.setDraft(key, { choice: CLAUDE });
+    await expect(send()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(setup.peer.requests()).toEqual([]);
+    expect(() => setup.conversations.stageSwitch(key, CODEX)).toThrow('草稿直接改 choice');
+  });
+
+  test('建对话失败回到草稿、文字还在；用同一个 agentId 和 messageId 重试，建出来后订条目流', async () => {
+    const setup = createTestConversations();
+    const key = draftWithText(setup);
+    setup.conversations.acquire(key, { isFull: true });
+    const failing = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    expect(setup.conversations.get(key)).toMatchObject({ phase: 'creating', draft: { text: '' } });
+    expect(setup.conversations.get(key)?.window.items[0]).toMatchObject({
+      kind: 'message.user',
+      delivery: 'sending',
+      data: { text: '帮我看看' },
+    });
+    const firstRequest = setup.peer.reply('agents.create', {
+      error: { code: 'INTERNAL', message: '出错了' },
+    });
+    await expect(failing).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(setup.conversations.get(key)).toMatchObject({
+      phase: 'draft',
+      draft: { text: '帮我看看' },
+    });
+    expect(itemIds(setup, key)).toEqual([]);
+    expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
+
+    const retrying = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    const secondRequest = setup.peer.reply('agents.create', { output: agentOf(key.agentId) });
+    await expect(retrying).resolves.toBe('created');
+    expect(secondRequest.input).toEqual(firstRequest.input);
+    expect(firstRequest.input).toEqual({
+      provider: 'claude',
+      agentId: key.agentId,
+      workspaceId: TEST_WORKSPACE,
+      message: { messageId: agentIdOf(102), text: '帮我看看' },
+    });
+    expect(setup.conversations.get(key)).toMatchObject({
+      phase: 'live',
+      agent: { id: key.agentId },
+      draft: { workspaceId: null, choice: null },
+    });
+    expect(setup.conversations.get(key)?.window.items[0]).toMatchObject({ delivery: 'sent' });
+    expect(setup.peer.subscriptions('agents.timeline')).toHaveLength(1);
+    expect(() => setup.conversations.setDraft(key, { workspaceId: TEST_WORKSPACE })).toThrow(
+      '草稿阶段',
+    );
+  });
+
+  test('结果不明时先查：后台没有就用同一份请求重发，只建出一个', async () => {
+    const setup = createTestConversations();
+    const key = draftWithText(setup);
+    const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    const [lost] = setup.peer.requests('agents.create');
+    setup.peer.socket().drop();
+    await expect(sending).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
+    expect(setup.conversations.get(key)?.phase).toBe('creating');
+    await expect(
+      setup.conversations.send(key, { activeTurnBehavior: 'queue' }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+
+    setup.scheduler.advance(1500);
+    setup.peer.accept();
+    expect(setup.peer.requests('agents.get').map((frame) => frame.input)).toEqual([
+      { agentId: key.agentId },
+    ]);
+    setup.peer.reply('agents.get', { error: { code: 'NOT_FOUND', message: '没有' } });
+    await settle();
+    const resent = setup.peer.requests('agents.create');
+    expect(resent.map((frame) => frame.input)).toEqual([lost?.input]);
+    setup.peer.reply('agents.create', { output: agentOf(key.agentId) });
+    await settle();
+    expect(setup.conversations.get(key)?.phase).toBe('live');
+  });
+
+  test('结果不明时先查：后台已经有了就算建成，不再发', async () => {
+    const setup = createTestConversations();
+    const key = draftWithText(setup);
+    const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    setup.peer.socket().drop();
+    await expect(sending).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
+    setup.scheduler.advance(1500);
+    setup.peer.accept();
+    setup.peer.reply('agents.get', { output: agentOf(key.agentId) });
+    await settle();
+    expect(setup.conversations.get(key)?.phase).toBe('live');
+    expect(setup.peer.requests('agents.create')).toEqual([]);
+  });
+
+  test('结果不明后查的时候又断了：等下一次连上再查；重发被拒就回到草稿', async () => {
+    const setup = createTestConversations();
+    const key = draftWithText(setup);
+    const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    setup.peer.socket().drop();
+    await expect(sending).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
+    setup.scheduler.advance(1500);
+    setup.peer.accept();
+    setup.peer.socket().drop();
+    await settle();
+    expect(setup.conversations.get(key)?.phase).toBe('creating');
+    setup.scheduler.advance(1500);
+    setup.peer.accept();
+    setup.peer.reply('agents.get', { error: { code: 'NOT_FOUND', message: '没有' } });
+    await settle();
+    setup.peer.reply('agents.create', { error: { code: 'INVALID_INPUT', message: '目录不在了' } });
+    await settle();
+    expect(setup.conversations.get(key)).toMatchObject({
+      phase: 'draft',
+      draft: { text: '帮我看看' },
+    });
+  });
+});
+
+describe('已有对话发消息', () => {
+  test('自己刚发的消息先显示「发送中」，回声带着同一个 messageId 时原地换掉', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.setDraft(KEY, { text: '再来' });
+    const sending = setup.conversations.send(KEY, { activeTurnBehavior: 'steer' });
+    expect(setup.conversations.get(KEY)?.draft.text).toBe('');
+    const request = setup.peer.reply('agents.send', { output: { deliveryStatus: 'sent' } });
+    expect(request.input).toEqual({
+      agentId: AGENT,
+      message: { messageId: agentIdOf(101), text: '再来' },
+      activeTurnBehavior: 'steer',
+    });
+    await expect(sending).resolves.toBe('sent');
+    expect(itemIds(setup)).toEqual(['seq:1', `local:${agentIdOf(101)}`]);
+    expect(setup.conversations.get(KEY)?.window.items[1]).toMatchObject({ delivery: 'sent' });
+
+    setup.peer.event('agents.timeline', {
+      data: { kind: 'item', item: userItem(2, '再来', agentIdOf(101)) },
+      epoch: TEST_EPOCH,
+      prevSeq: 1,
+      seq: 2,
+    });
+    expect(itemIds(setup)).toEqual(['seq:1', 'seq:2']);
+  });
+
+  test('一直没回声的保留，重订整段替换也不丢', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.setDraft(KEY, { text: '没回声' });
+    const sending = setup.conversations.send(KEY, { activeTurnBehavior: 'interrupt' });
+    setup.peer.reply('agents.send', { output: { deliveryStatus: 'sent' } });
+    await sending;
+    setup.peer.socket().drop();
+    setup.scheduler.advance(1500);
+    setup.peer.accept();
+    setup.peer.open('agents.timeline', {
+      data: pageOf([assistantItem(1, '你好')]),
+      epoch: TEST_EPOCH,
+      seq: 1,
+    });
+    expect(itemIds(setup)).toEqual(['seq:1', `local:${agentIdOf(101)}`]);
+  });
+
+  test('排进队列时去掉本地那条；失败时去掉并把文字放回去，期间改过草稿就不放', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.setDraft(KEY, { text: '排队' });
+    const queued = setup.conversations.send(KEY, { activeTurnBehavior: 'queue' });
+    setup.peer.reply('agents.send', {
+      output: { deliveryStatus: 'queued', queuedMessageId: 'q-1' },
+    });
+    await expect(queued).resolves.toBe('queued');
+    expect(itemIds(setup)).toEqual(['seq:1']);
+
+    setup.conversations.setDraft(KEY, { text: '会失败' });
+    const failing = setup.conversations.send(KEY, { activeTurnBehavior: 'queue' });
+    setup.peer.reply('agents.send', { error: { code: 'CONFLICT', message: '不行' } });
+    await expect(failing).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(itemIds(setup)).toEqual(['seq:1']);
+    expect(setup.conversations.get(KEY)?.draft.text).toBe('会失败');
+
+    const edited = setup.conversations.send(KEY, { activeTurnBehavior: 'queue' });
+    setup.conversations.setDraft(KEY, { text: '新写的' });
+    setup.peer.socket().drop();
+    await expect(edited).rejects.toMatchObject({ code: 'UNKNOWN_OUTCOME' });
+    expect(setup.conversations.get(KEY)?.draft.text).toBe('新写的');
+  });
+
+  test('断线时发不出去：UNAVAILABLE，文字放回草稿', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.peer.socket().drop();
+    setup.conversations.setDraft(KEY, {
+      text: '断着呢',
+      images: [{ data: 'aGk=', mimeType: 'image/png' }],
+    });
+    await expect(
+      setup.conversations.send(KEY, { activeTurnBehavior: 'queue' }),
+    ).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(setup.conversations.get(KEY)?.draft).toMatchObject({
+      text: '断着呢',
+      images: [{ mimeType: 'image/png' }],
+    });
+  });
+});
+
+describe('暂存换提供方', () => {
+  test('暂存、选回现在的提供方就是取消', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.stageSwitch(KEY, CODEX);
+    expect(setup.conversations.get(KEY)?.stagedSwitch).toEqual(CODEX);
+    setup.conversations.stageSwitch(KEY, CLAUDE);
+    expect(setup.conversations.get(KEY)?.stagedSwitch).toBeNull();
+    setup.conversations.stageSwitch(KEY, CODEX);
+    setup.conversations.stageSwitch(KEY, null);
+    expect(setup.conversations.get(KEY)?.stagedSwitch).toBeNull();
+  });
+
+  test('对话在别处已经换到了目标提供方：自动作废', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.stageSwitch(KEY, CODEX);
+    setup.peer.event('agents.list', {
+      data: { kind: 'upsert', agent: agentOf(AGENT, { provider: 'codex' }) },
+      epoch: 'boot-1',
+      prevSeq: 1,
+      seq: 2,
+    });
+    expect(setup.conversations.get(KEY)?.stagedSwitch).toBeNull();
+  });
+
+  test('下一条消息连同切换一起提交；换好后清掉暂存、对话换成新的提供方', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.stageSwitch(KEY, CODEX);
+    setup.conversations.setDraft(KEY, { text: '换你来' });
+    const switching = setup.conversations.send(KEY, { activeTurnBehavior: 'interrupt' });
+    const request = setup.peer.reply('agents.switchProvider', {
+      output: {
+        deliveryStatus: 'switched',
+        agent: agentOf(AGENT, { provider: 'codex', model: 'gpt-5' }),
+      },
+    });
+    expect(request.input).toEqual({
+      provider: 'codex',
+      model: 'gpt-5',
+      agentId: AGENT,
+      message: { messageId: agentIdOf(101), text: '换你来' },
+    });
+    await expect(switching).resolves.toBe('switched');
+    expect(setup.conversations.get(KEY)).toMatchObject({
+      stagedSwitch: null,
+      agent: { provider: 'codex' },
+    });
+  });
+
+  test('运行中提交的切换排到这一轮之后；失败时暂存还在，可以重试', async () => {
+    const setup = createTestConversations();
+    openLive(setup, agentOf(AGENT, { status: 'running' }));
+    setup.conversations.stageSwitch(KEY, CODEX);
+    setup.conversations.setDraft(KEY, { text: '换' });
+    const failing = setup.conversations.send(KEY, { activeTurnBehavior: 'steer' });
+    setup.peer.reply('agents.switchProvider', {
+      error: { code: 'UNAVAILABLE', message: 'codex 没装' },
+    });
+    await expect(failing).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    expect(setup.conversations.get(KEY)?.stagedSwitch).toEqual(CODEX);
+
+    const queued = setup.conversations.send(KEY, { activeTurnBehavior: 'steer' });
+    const request = setup.peer.reply('agents.switchProvider', {
+      output: { deliveryStatus: 'queued', queuedMessageId: 'q-1' },
+    });
+    expect(request.input).toMatchObject({ activeTurnBehavior: 'queue' });
+    await expect(queued).resolves.toBe('queued');
+    expect(setup.conversations.get(KEY)?.stagedSwitch).toBeNull();
+    expect(itemIds(setup)).toEqual(['seq:1']);
+  });
+});
