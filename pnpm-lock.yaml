@@ -108,6 +108,9 @@ importers:
       '@openatelier/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
+      '@openatelier/plugin-agents':
+        specifier: workspace:*
+        version: link:../../plugins/agents
       '@openatelier/plugin-demo-cards':
         specifier: workspace:*
         version: link:../../tests/fixtures/plugins/demo-cards
