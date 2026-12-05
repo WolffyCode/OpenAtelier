@@ -212,15 +212,16 @@
 .minimap:hover .minimapFrame {
   box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 85%);
 }
-/* 缝里的锚点（需求 0013）：每道缝一个小短线，正对着的那道亮成一整条；压在卡上面、拖着的卡（40）下面 */
+/* 缝里的锚点（需求 0013）：每道缝一个小短线，正对着的那道亮成一整条。短线压在卡上面、拖着的卡（40）下面；
+   亮的那条压在拖着的卡上面，不会被它挡住（需求 0014）。外层不设 z-index，两者才能分别排在拖着的卡上下 */
 .anchors {
   position: absolute;
   inset: 0;
-  z-index: 39;
   pointer-events: none;
 }
 .anchorTick {
   position: absolute;
+  z-index: 39;
   width: 3px;
   height: 18px;
   border-radius: 2px;
@@ -237,6 +238,7 @@
 }
 .anchorBar {
   position: absolute;
+  z-index: 41;
   width: 4px;
   border-radius: 3px;
   background: var(--oa-accent-bright);

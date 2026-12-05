@@ -9,7 +9,8 @@
     left 0.2s var(--oa-ease),
     top 0.2s var(--oa-ease),
     width 0.2s var(--oa-ease),
-    height 0.2s var(--oa-ease);
+    height 0.2s var(--oa-ease),
+    scale 0.15s var(--oa-ease);
 }
 .inner {
   position: relative;
@@ -34,16 +35,18 @@
   border-color: color-mix(in srgb, var(--oa-accent-bright) 55%, var(--oa-card-border));
   box-shadow: var(--oa-shadow-pop);
 }
+/* 拖动中位置跟着指针、不带过渡；拿起来时大卡缩小要动过去（需求 0014） */
 .card[data-lifted='true'] {
   z-index: 40;
   pointer-events: none;
-  transition: none;
+  transition: scale 0.15s var(--oa-ease);
 }
-/* 松手后从松手的地方滑到落点：还带着拿起来时的样子，只把位置过渡打开 */
+/* 松手后从松手的地方滑到落点、变回原来的大小：还带着拿起来时的样子，只把位置和缩小的过渡打开 */
 .card[data-lifted='true'][data-landing='true'] {
   transition:
     left 0.2s var(--oa-ease),
-    top 0.2s var(--oa-ease);
+    top 0.2s var(--oa-ease),
+    scale 0.2s var(--oa-ease);
 }
 /* 拖着的卡几乎不透明：底下卡的字透上来看着乱（需求 0013） */
 .card[data-lifted='true'] .inner {
