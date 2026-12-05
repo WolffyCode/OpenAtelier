@@ -69,18 +69,18 @@ export type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }
 /** 一棵树怎么摆：加了哪些项目和先后、收起了什么、哪几处点过「显示更多」、选中了哪一行。 */
 export interface TreeView {
   readonly projects: readonly TreeProject[];
-  readonly collapsedKeys: ReadonlySet<string>;
-  readonly expandedKeys: ReadonlySet<string>;
+  readonly collapsedKeys: readonly string[];
+  readonly expandedKeys: readonly string[];
   readonly selectedKey: string | null;
 }
 
-/** 后台的数据：没归档的对话、知道的目录名字，以及哪些目录是不带目录的对话的私有目录。 */
+/** 后台的数据：没归档的对话、知道的目录名字，以及哪些目录是不带目录的对话的私有目录。都是纯数据，能直接放进模型的状态。 */
 export interface TreeData {
   readonly conversations: readonly TreeConversation[];
   /** 按 {@link projectKeyOf} 查目录的显示名和规范化后的路径；查不到时用树里存的路径。 */
-  readonly workspaces: ReadonlyMap<string, { readonly name: string; readonly path: string }>;
+  readonly workspaces: Readonly<Record<string, { readonly name: string; readonly path: string }>>;
   /** 私有目录，按 {@link projectKeyOf} 认；在这些目录里的对话放进「对话」分区。 */
-  readonly chatWorkspaceKeys: ReadonlySet<string>;
+  readonly chatWorkspaceKeys: readonly string[];
 }
 
 /** 一处先列几条，其余收进「显示更多」。 */
@@ -138,6 +138,7 @@ export function groupConversations(
     view.projects.map((project) => [projectKeyOf(project), []]),
   );
   const chats: TreeConversation[] = [];
+  const chatWorkspaceKeys = new Set(data.chatWorkspaceKeys);
   for (const conversation of data.conversations) {
     if (conversation.agent.archivedAt !== null) {
       continue;
@@ -146,7 +147,7 @@ export function groupConversations(
       hostId: conversation.hostId,
       workspaceId: conversation.agent.workspaceId,
     });
-    if (data.chatWorkspaceKeys.has(workspaceKey)) {
+    if (chatWorkspaceKeys.has(workspaceKey)) {
       chats.push(conversation);
       continue;
     }
@@ -183,7 +184,7 @@ export function rowsOfGroup(
   view: Pick<TreeView, 'expandedKeys' | 'selectedKey'>,
 ): TreeRow[] {
   const rows = group.map((conversation) => conversationRow(conversation, parentKey));
-  const isExpanded = view.expandedKeys.has(parentKey);
+  const isExpanded = view.expandedKeys.includes(parentKey);
   const isShowingAll = rows.length <= FIRST_SHOWN || isExpanded;
   const shownRows = isShowingAll
     ? rows
@@ -215,7 +216,7 @@ interface SectionContent {
 function sectionRows(content: SectionContent, view: TreeView): TreeRow[] {
   const { section, children, state } = content;
   const key = SECTION_KEYS[section];
-  const isCollapsed = view.collapsedKeys.has(key);
+  const isCollapsed = view.collapsedKeys.includes(key);
   const isEmpty = children.length === 0;
   const header: TreeRow = { kind: 'section', key, section, isCollapsed, isEmpty, state };
   if (isCollapsed) {
@@ -234,8 +235,8 @@ function projectRows(
 ): TreeRow[] {
   const { view, data } = layout;
   const key = projectKeyOf(project);
-  const workspace = data.workspaces.get(key);
-  const isCollapsed = view.collapsedKeys.has(key);
+  const workspace = data.workspaces[key];
+  const isCollapsed = view.collapsedKeys.includes(key);
   const header: TreeRow = {
     kind: 'project',
     key,

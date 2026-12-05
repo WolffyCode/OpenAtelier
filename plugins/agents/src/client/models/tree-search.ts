@@ -100,7 +100,7 @@ export function searchTree(
   const { byProject, chats } = groupConversations(view, data);
   const projectGroups = view.projects.map((project) => {
     const key = projectKeyOf(project);
-    const name = data.workspaces.get(key)?.name ?? lastSegmentOf(project.path);
+    const name = data.workspaces[key]?.name ?? lastSegmentOf(project.path);
     return searchGroup({ key, name, conversations: byProject.get(key) ?? [] }, query);
   });
   const chatGroup = searchGroup(

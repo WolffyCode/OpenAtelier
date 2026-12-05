@@ -1,0 +1,256 @@
+import {
+  agentIdSchema,
+  defineModel,
+  hostIdSchema,
+  workspaceIdSchema,
+  z,
+  type CommandImplementations,
+  type CommandSpecs,
+  type Context,
+} from '@openatelier/sdk';
+import { neighborKey } from './tree-navigation.ts';
+import {
+  conversationKeyOf,
+  projectKeyOf,
+  SECTION_KEYS,
+  treeRowsOf,
+  type TreeData,
+  type TreeProject,
+} from './tree-rows.ts';
+
+/** 对话卡的场景：打开一个对话就是打开到这个场景，目标是 `{ hostId, agentId }`。 */
+export const CHAT_KIND = 'openatelier.agents/chat';
+
+const projectSchema = z.object({
+  hostId: hostIdSchema,
+  workspaceId: workspaceIdSchema,
+  path: z.string().min(1),
+});
+
+const workspaceRefSchema = projectSchema.pick({ hostId: true, workspaceId: true });
+const conversationRefSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
+
+/** 一棵树存下来的东西：加了哪些项目和先后、收起了哪些、哪几处点过「显示更多」、在不在搜索和搜什么。 */
+const persistedSchema = z.object({
+  projects: z.array(projectSchema),
+  collapsedKeys: z.array(z.string()),
+  expandedKeys: z.array(z.string()),
+  searchQuery: z.string().nullable(),
+});
+
+type TreePersisted = z.output<typeof persistedSchema>;
+
+/**
+ * 后台怎样：还在连、对话服务还没起好、列表还没到（`starting`）；连着（`online`）；断了，`retryAt` 是下次重试的时刻
+ * （毫秒时间戳，不知道时为 `null`）。
+ */
+export type TreeBackend =
+  | { readonly phase: 'starting' }
+  | { readonly phase: 'online' }
+  | { readonly phase: 'offline'; readonly retryAt: number | null };
+
+/** 树卡的状态。 */
+export interface TreeState {
+  readonly projects: readonly TreeProject[];
+  readonly collapsedKeys: readonly string[];
+  readonly expandedKeys: readonly string[];
+  /** 搜索框里的字；不在搜索时为 `null`。 */
+  readonly searchQuery: string | null;
+  /** 选中的那一行：点开、新建、键盘走到哪就是哪；搜索时是选中的那个结果。 */
+  readonly selectedKey: string | null;
+  /** 刚加进来、要闪一下的项目。 */
+  readonly flashKey: string | null;
+  readonly data: TreeData;
+  readonly backend: TreeBackend;
+}
+
+const EMPTY_DATA: TreeData = { conversations: [], workspaces: {}, chatWorkspaceKeys: [] };
+
+const emptyInput = z.object({});
+const emptyOutput = z.object({});
+
+function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
+  const others = keys.filter((each) => each !== key);
+  return isIncluded ? [...others, key] : others;
+}
+
+const TREE_COMMANDS = {
+  removeProject: {
+    input: workspaceRefSchema,
+    output: emptyOutput,
+    describe: '把一个项目从这棵树移除；目录和它的对话都还在，别的树不受影响',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  setCollapsed: {
+    input: z.object({ key: z.string().min(1), isCollapsed: z.boolean() }),
+    output: emptyOutput,
+    describe: '收起或展开一个分区、一个项目',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setProjectsCollapsed: {
+    input: z.object({ isCollapsed: z.boolean() }),
+    output: emptyOutput,
+    describe: '全部收起或全部展开这棵树的项目',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setExpanded: {
+    input: z.object({ key: z.string().min(1), isExpanded: z.boolean() }),
+    output: emptyOutput,
+    describe: '一处对话多时点「显示更多」全部列出，或者「收起」回到只列最新的几个',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  select: {
+    input: z.object({ key: z.string().min(1).nullable() }),
+    output: emptyOutput,
+    describe: '选中一行；null 是不选',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  moveSelection: {
+    input: z.object({ direction: z.enum(['previous', 'next']) }),
+    output: emptyOutput,
+    describe: '选中上一行、下一行，到头就停',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  openSearch: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '打开搜索框',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setSearchQuery: {
+    input: z.object({ query: z.string() }),
+    output: emptyOutput,
+    describe: '改搜索词',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  closeSearch: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '退出搜索，回到原来的列表',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  openConversation: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe: '按这棵树的跳转规则在对话卡里打开一个对话',
+    visibility: 'public',
+    risk: 'safe',
+  },
+} as const satisfies CommandSpecs;
+
+type TreeCommands = CommandImplementations<TreeState, typeof TREE_COMMANDS>;
+
+/** 收起展开、「显示更多」、选中和键盘走动：只改这棵树自己的样子。 */
+function layoutCommands(): Pick<
+  TreeCommands,
+  'setCollapsed' | 'setProjectsCollapsed' | 'setExpanded' | 'select' | 'moveSelection'
+> {
+  return {
+    setCollapsed: ({ key, isCollapsed }, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, collapsedKeys: withKey(state.collapsedKeys, key, isCollapsed) });
+      return {};
+    },
+    setProjectsCollapsed: ({ isCollapsed }, { getState, setState }) => {
+      const state = getState();
+      const projectKeys = new Set(state.projects.map(projectKeyOf));
+      const others = state.collapsedKeys.filter((key) => !projectKeys.has(key));
+      const collapsedKeys = isCollapsed ? [...others, ...projectKeys] : others;
+      setState({ ...state, collapsedKeys: withKey(collapsedKeys, SECTION_KEYS.projects, false) });
+      return {};
+    },
+    setExpanded: ({ key, isExpanded }, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, expandedKeys: withKey(state.expandedKeys, key, isExpanded) });
+      return {};
+    },
+    select: ({ key }, { getState, setState }) => {
+      setState({ ...getState(), selectedKey: key });
+      return {};
+    },
+    moveSelection: ({ direction }, { getState, setState }) => {
+      const state = getState();
+      const rows = treeRowsOf(state, state.data);
+      setState({ ...state, selectedKey: neighborKey(rows, state.selectedKey, direction) });
+      return {};
+    },
+  };
+}
+
+/** 搜索框：打开、改搜索词、退出。 */
+function searchCommands(): Pick<TreeCommands, 'openSearch' | 'setSearchQuery' | 'closeSearch'> {
+  return {
+    openSearch: (_input, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, searchQuery: state.searchQuery ?? '' });
+      return {};
+    },
+    setSearchQuery: ({ query }, { getState, setState }) => {
+      setState({ ...getState(), searchQuery: query });
+      return {};
+    },
+    closeSearch: (_input, { getState, setState }) => {
+      setState({ ...getState(), searchQuery: null });
+      return {};
+    },
+  };
+}
+
+/** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
+export const treeModel = defineModel({
+  type: 'openatelier.agents/tree',
+  params: z.object({}),
+  persisted: persistedSchema,
+  persistedVersion: 1,
+  commands: TREE_COMMANDS,
+  create(ctx: Context, _params: Record<string, never>, persisted: TreePersisted | undefined) {
+    const initial: TreeState = {
+      projects: persisted?.projects ?? [],
+      collapsedKeys: persisted?.collapsedKeys ?? [],
+      expandedKeys: persisted?.expandedKeys ?? [],
+      searchQuery: persisted?.searchQuery ?? null,
+      selectedKey: null,
+      flashKey: null,
+      data: EMPTY_DATA,
+      backend: { phase: 'starting' },
+    };
+    return {
+      state: initial,
+      snapshot: (state: TreeState): TreePersisted => ({
+        projects: [...state.projects],
+        collapsedKeys: [...state.collapsedKeys],
+        expandedKeys: [...state.expandedKeys],
+        searchQuery: state.searchQuery,
+      }),
+      commands: {
+        ...layoutCommands(),
+        ...searchCommands(),
+        removeProject: (ref, { getState, setState }) => {
+          const state = getState();
+          const key = projectKeyOf(ref);
+          setState({
+            ...state,
+            projects: state.projects.filter((project) => projectKeyOf(project) !== key),
+            collapsedKeys: withKey(state.collapsedKeys, key, false),
+            expandedKeys: withKey(state.expandedKeys, key, false),
+          });
+          return {};
+        },
+        openConversation: async (ref, { getState, setState }) => {
+          setState({ ...getState(), selectedKey: conversationKeyOf(ref.hostId, ref.agentId) });
+          await ctx.open.request({ kind: CHAT_KIND, target: ref });
+          return {};
+        },
+      },
+    };
+  },
+});

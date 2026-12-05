@@ -15,8 +15,8 @@ import {
 function viewOf(projects: readonly TreeProject[], overrides: Partial<TreeView> = {}): TreeView {
   return {
     projects,
-    collapsedKeys: new Set(),
-    expandedKeys: new Set(),
+    collapsedKeys: [],
+    expandedKeys: [],
     selectedKey: null,
     ...overrides,
   };
@@ -70,7 +70,7 @@ describe('对话树的行', () => {
   test('项目按树里的先后；目录记录到了用它的名字和路径', () => {
     const data = {
       ...treeData([]),
-      workspaces: new Map([[projectKeyOf(DOCS), { name: '文档', path: '/real/docs' }]]),
+      workspaces: { [projectKeyOf(DOCS)]: { name: '文档', path: '/real/docs' } },
     };
     const rows = treeRowsOf(viewOf([DOCS, REPO]), data);
     const projects = rows.filter((row) => row.kind === 'project');
@@ -111,7 +111,7 @@ describe('对话树的行', () => {
       ['scratch'],
     );
     const rows = treeRowsOf(
-      viewOf([REPO], { collapsedKeys: new Set([projectKeyOf(REPO), SECTION_KEYS.chats]) }),
+      viewOf([REPO], { collapsedKeys: [projectKeyOf(REPO), SECTION_KEYS.chats] }),
       data,
     );
     expect(rows).toEqual([
@@ -128,7 +128,7 @@ describe('对话树的行', () => {
 
   test('收起的「项目」分区连项目一起藏起来', () => {
     const rows = treeRowsOf(
-      viewOf([REPO], { collapsedKeys: new Set([SECTION_KEYS.projects]) }),
+      viewOf([REPO], { collapsedKeys: [SECTION_KEYS.projects] }),
       treeData([agentIn('repo')]),
     );
     expect(kindsOf(rows)).toEqual(['section', 'section', 'empty']);
@@ -193,7 +193,7 @@ describe('显示更多', () => {
 
   test('点过「显示更多」的那一处全列，最后一行是「收起」；别处照旧', () => {
     const rows = treeRowsOf(
-      viewOf([REPO], { expandedKeys: new Set([projectKeyOf(REPO)]) }),
+      viewOf([REPO], { expandedKeys: [projectKeyOf(REPO)] }),
       treeData([...manyIn('repo'), ...manyIn('scratch')], ['scratch']),
     );
     const repoRows = rows.filter(
@@ -206,10 +206,7 @@ describe('显示更多', () => {
 
   test('刚好 5 个时全列，不出「显示更多」也不出「收起」', () => {
     const five = Array.from({ length: FIRST_SHOWN }, () => agentIn('repo'));
-    const rows = treeRowsOf(
-      viewOf([REPO], { expandedKeys: new Set([projectKeyOf(REPO)]) }),
-      treeData(five),
-    );
+    const rows = treeRowsOf(viewOf([REPO], { expandedKeys: [projectKeyOf(REPO)] }), treeData(five));
     expect(kindsOf(rows).filter((kind) => kind === 'conversation')).toHaveLength(FIRST_SHOWN);
     expect(rows.some((row) => row.kind === 'showMore' || row.kind === 'showLess')).toBe(false);
   });

@@ -77,9 +77,9 @@ export function treeData(
 ): TreeData {
   return {
     conversations,
-    workspaces: new Map(),
-    chatWorkspaceKeys: new Set(
-      chatWorkspaces.map((name) => projectKeyOf({ hostId: HOST, workspaceId: workspaceId(name) })),
+    workspaces: {},
+    chatWorkspaceKeys: chatWorkspaces.map((name) =>
+      projectKeyOf({ hostId: HOST, workspaceId: workspaceId(name) }),
     ),
   };
 }

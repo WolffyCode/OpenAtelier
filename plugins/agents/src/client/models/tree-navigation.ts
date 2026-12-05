@@ -1,0 +1,147 @@
+import type { AgentId, HostId, WorkspaceId } from '@openatelier/sdk';
+import type { ROW_KEYS } from './tree-keys.ts';
+import type { TreeRow } from './tree-rows.ts';
+
+/** 一个目录：哪台 host 上的哪个。 */
+interface WorkspaceRef {
+  readonly hostId: HostId;
+  readonly workspaceId: WorkspaceId;
+}
+
+/** 行上一个键、或者菜单里一项要调的树模型命令。 */
+export type TreeCommandCall =
+  | { readonly command: 'select'; readonly input: { readonly key: string } }
+  | {
+      readonly command: 'setCollapsed';
+      readonly input: { readonly key: string; readonly isCollapsed: boolean };
+    }
+  | {
+      readonly command: 'moveSelection';
+      readonly input: { readonly direction: 'previous' | 'next' };
+    }
+  | {
+      readonly command: 'setExpanded';
+      readonly input: { readonly key: string; readonly isExpanded: boolean };
+    }
+  | {
+      readonly command: 'openConversation' | 'stopConversation';
+      readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
+    }
+  | { readonly command: 'removeProject'; readonly input: WorkspaceRef }
+  | { readonly command: 'newConversation'; readonly input: WorkspaceRef | Record<string, never> }
+  | { readonly command: 'addProject' | 'retryConnection'; readonly input: Record<string, never> }
+  | { readonly command: 'setProjectsCollapsed'; readonly input: { readonly isCollapsed: boolean } };
+
+/** 焦点在行上时按的键对应的动作，见 `ROW_KEYS`。 */
+export type RowKeyAction = keyof typeof ROW_KEYS;
+
+/** 键盘能走到的行：「暂时为空」只是提示，跳过。 */
+export function isNavigable(row: TreeRow): boolean {
+  return row.kind !== 'empty';
+}
+
+/**
+ * ↑↓ 在一串 key 里从 `currentKey` 走到上一个、下一个，到头就停在头上。还没有选中、或者选中的那个不在了，
+ * ↓ 从第一个开始，↑ 从最后一个开始。
+ */
+export function stepKey(
+  keys: readonly string[],
+  currentKey: string | null,
+  direction: 'previous' | 'next',
+): string | null {
+  const index = currentKey === null ? -1 : keys.indexOf(currentKey);
+  if (index < 0) {
+    return (direction === 'next' ? keys[0] : keys.at(-1)) ?? null;
+  }
+  const step = direction === 'next' ? 1 : -1;
+  const nextIndex = Math.min(Math.max(index + step, 0), keys.length - 1);
+  return keys[nextIndex] ?? null;
+}
+
+/** ↑↓ 在列表上走：跳过「暂时为空」，见 {@link stepKey}。 */
+export function neighborKey(
+  rows: readonly TreeRow[],
+  currentKey: string | null,
+  direction: 'previous' | 'next',
+): string | null {
+  const keys = rows.filter(isNavigable).map((row) => row.key);
+  return stepKey(keys, currentKey, direction);
+}
+
+function isFoldable(
+  row: TreeRow,
+): row is Extract<TreeRow, { readonly kind: 'section' | 'project' }> {
+  return row.kind === 'section' || row.kind === 'project';
+}
+
+// → 在收起的项目、分区上展开；已经展开的走到它下面第一行
+function expandCommand(row: TreeRow, rows: readonly TreeRow[]): TreeCommandCall | undefined {
+  if (!isFoldable(row)) {
+    return undefined;
+  }
+  if (row.isCollapsed) {
+    return { command: 'setCollapsed', input: { key: row.key, isCollapsed: false } };
+  }
+  const firstChild = rows.find((each) => 'parentKey' in each && each.parentKey === row.key);
+  if (firstChild === undefined || !isNavigable(firstChild)) {
+    return undefined;
+  }
+  return { command: 'select', input: { key: firstChild.key } };
+}
+
+// ← 在展开的项目、分区上收起；别的行走到它所在的项目或分区
+function collapseCommand(row: TreeRow): TreeCommandCall | undefined {
+  if (isFoldable(row) && !row.isCollapsed) {
+    return { command: 'setCollapsed', input: { key: row.key, isCollapsed: true } };
+  }
+  if ('parentKey' in row) {
+    return { command: 'select', input: { key: row.parentKey } };
+  }
+  return undefined;
+}
+
+// ↩ 打开对话；在项目、分区上展开或收起；在「显示更多」「收起」上就是点它
+function openCommand(row: TreeRow): TreeCommandCall | undefined {
+  if (row.kind === 'conversation') {
+    return { command: 'openConversation', input: { hostId: row.hostId, agentId: row.agentId } };
+  }
+  if (isFoldable(row)) {
+    return { command: 'setCollapsed', input: { key: row.key, isCollapsed: !row.isCollapsed } };
+  }
+  if (row.kind === 'showMore' || row.kind === 'showLess') {
+    const isExpanded = row.kind === 'showMore';
+    return { command: 'setExpanded', input: { key: row.parentKey, isExpanded } };
+  }
+  return undefined;
+}
+
+function stopCommand(row: TreeRow): TreeCommandCall | undefined {
+  if (row.kind !== 'conversation' || row.state !== 'running') {
+    return undefined;
+  }
+  return { command: 'stopConversation', input: { hostId: row.hostId, agentId: row.agentId } };
+}
+
+/**
+ * 焦点在 `row` 上按了 `action`，要调哪条树模型命令；这一行上这个键没有意思时为 `undefined`（按键照旧往外传）。
+ * 菜单键不在这里，由视图打开菜单。
+ */
+export function rowKeyCommand(
+  row: TreeRow,
+  action: Exclude<RowKeyAction, 'menu'>,
+  rows: readonly TreeRow[],
+): TreeCommandCall | undefined {
+  if (action === 'previous' || action === 'next') {
+    return { command: 'moveSelection', input: { direction: action } };
+  }
+  if (action === 'expand') {
+    return expandCommand(row, rows);
+  }
+  if (action === 'collapse') {
+    return collapseCommand(row);
+  }
+  if (action === 'open') {
+    return openCommand(row);
+  }
+  return stopCommand(row);
+}
