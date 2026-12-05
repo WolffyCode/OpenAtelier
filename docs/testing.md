@@ -21,6 +21,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 - 单测跟源码放在一起，文件名是 `<被测文件>.test.ts` 或 `.test.tsx`。归哪个通道由所在目录决定，见上表。
 - 插件自己的端到端测试放在 `plugins/<名字>/e2e/`，跨插件的放在 `tests/e2e/`，文件名以 `.spec.ts` 结尾。
+- host 契约测试（直接收发协议帧验 host）放在 `apps/host/src/`：经 `@openatelier/testkit/node` 的 `startHostProcess` 起真实的 host 进程、`connectProtocolClient` 发帧；测试要多装的插件写一个自己的入口文件传给 `startHostProcess`（照 `apps/host/src/testing/example-host.ts`）。要注入时钟的（握手超时、心跳）在测试进程里直接用 `host-core` 的 `createHost`。
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。
 - 示例第三方插件（测替换渲染器、自定义卡片这类场景用）放在 `tests/fixtures/plugins/`。
@@ -56,8 +57,8 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **断言核对真实结果。** 重新读一遍文件、重新查一遍状态，不信被测对象自己的汇报。
 - **测真实的入口。** 用户能看到的行为，最后都要有一条经过真实页面或真实应用的测试。
 - **不碰真实的用户数据。** host 的数据目录一律用临时的 `OPENATELIER_HOME`，测试结束时删掉；`~/.openatelier` 和用户自己装的引擎的数据都不能碰。
-- **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：直接运行 host 进程的入口 `apps/host`，不经命令行；端口、socket 都可配置，测试之间不共享状态。
-- **配对凭据。** 浏览器页面要配对才能连 host。测试用的凭据签发入口放在 `@openatelier/testkit` 里，只在开发和测试构建里存在，正式包里不能有，也不放进命令行。
+- **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：用 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 host 进程的入口 `apps/host`，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量，`HOME` 也指到临时目录，测试之间不共享状态。
+- **测试凭据。** host 启动时设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 就签一份窗口凭据写进那个文件，`startHostProcess` 读出来交给测试。浏览器页面的配对是以后的需求；正式包里去掉这段代码随打包一起做。
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。
 - **端到端先等到状态再操作、再量。** 不写固定等待，等界面或模型到了要的状态再做下一步；机器忙时一切都变慢，按时间猜的写法就时过时挂：
   - 读卡框、抓取点、页签的位置都经 `WorkbenchPage` 的帮手，它们先等元素和它所在的卡的过渡播完；`expectCardAt` 等卡停在格子上，差一点、还在滑不算到。摆卡、加页签的帮手还等页签的内容建好，页签条的宽度这时才定下来。
