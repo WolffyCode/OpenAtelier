@@ -21,11 +21,6 @@ const ALLOWED_FILES: readonly RepositoryFile[] = [
     content:
       "minimumReleaseAgeExclude:\n  - '@getzorbo/client@0.19.0'\n  - '@getzorbo/relay@0.19.0'",
   },
-  {
-    path: 'knip.jsonc',
-    content:
-      '"plugins/engine": {\n  "ignoreDependencies": ["@getzorbo/client", "@getzorbo/server"],\n}',
-  },
 ];
 
 function violationsIn(files: readonly RepositoryFile[]): string[] {
@@ -116,24 +111,10 @@ describe('放行清单', () => {
     ]);
   });
 
-  test('knip.jsonc 只放行引擎插件自己依赖的那几个引擎包名', () => {
-    const files = [
-      {
-        path: 'knip.jsonc',
-        content: [
-          '"ignoreDependencies": ["@getzorbo/client", "@getzorbo/server"],',
-          '"ignoreDependencies": ["@getzorbo/relay"],',
-          '"ignoreDependencies": ["@getzorbo/client-extra"],',
-          '"ignoreDependencies": ["@getzorbo/*"],',
-          '// zorbo 还没用上',
-        ].join('\n'),
-      },
-    ];
+  test('knip.jsonc 不再放行：引擎插件已经用上引擎的包，那里不该再记引擎的包名（需求 0017）', () => {
+    const files = [{ path: 'knip.jsonc', content: '"ignoreDependencies": ["@getzorbo/client"],' }];
     expect(violationsIn(files)).toEqual([
-      'knip.jsonc:2："ignoreDependencies": ["@getzorbo/relay"],',
-      'knip.jsonc:3："ignoreDependencies": ["@getzorbo/client-extra"],',
-      'knip.jsonc:4："ignoreDependencies": ["@getzorbo/*"],',
-      'knip.jsonc:5：// zorbo 还没用上',
+      'knip.jsonc:1："ignoreDependencies": ["@getzorbo/client"],',
     ]);
   });
 });
@@ -144,13 +125,9 @@ describe('放行过期', () => {
   });
 
   test('文件已经不含引擎的名字、或者文件没了，提示删掉那条放行', () => {
-    const files = [
-      ALLOWED_FILES[0],
-      { path: 'knip.jsonc', content: '"plugins/engine": {}' },
-    ].filter((file) => file !== undefined);
+    const files = [ALLOWED_FILES[0]].filter((file) => file !== undefined);
     expect(findStaleAllowances(files, ENGINE)).toEqual([
       expect.stringMatching(/^pnpm-workspace\.yaml：已经不含引擎的名字/),
-      expect.stringMatching(/^knip\.jsonc：已经不含引擎的名字/),
     ]);
   });
 });

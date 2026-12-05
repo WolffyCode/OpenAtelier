@@ -370,14 +370,18 @@ importers:
   plugins/engine:
     dependencies:
       '@getpaseo/client':
-        specifier: 0.19.0
-        version: 0.19.0
+        specifier: 0.19.1
+        version: 0.19.1
       '@getpaseo/server':
-        specifier: 0.19.0
-        version: 0.19.0(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@7.2.0)
+        specifier: 0.19.1
+        version: 0.19.1(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@7.2.0)
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+    devDependencies:
+      '@openatelier/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
 
   plugins/preset-default:
     dependencies:
@@ -1096,17 +1100,17 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@getpaseo/client@0.19.0':
-    resolution: {integrity: sha512-t+Ra3ENzJPjFTBjB11SFkWQhAWRPr7mArX9QMrcgKpbWETsB6a1l0UkcdE3VuU2K74MXBAXQ/axf5lQ3+JVyug==}
+  '@getpaseo/client@0.19.1':
+    resolution: {integrity: sha512-9ORYPhhG/21dEPnevEN40QPrGx8+cFB2pKhYrNSL39kO7TbWEhLAHlu+eLEzfwdzedPCAGHP3UcmoQRyzscSQw==}
 
-  '@getpaseo/highlight@0.19.0':
-    resolution: {integrity: sha512-JJoyb8qsBDuVrqqfA2NP+lTBxioLR8Iq0a+aLgo9QwT0ciDc/eHDvq+5p8FWKyAoarFnSBWAxtOWzGJn+V60vw==}
+  '@getpaseo/highlight@0.19.1':
+    resolution: {integrity: sha512-iWUh4Goam9Cboz5ushrAbW88K/ccN3HhOljW0gkpHyCwdJT38TaW037Yt5VTFe0rgl4MFhUaG4waYR9Pmjxs/Q==}
 
-  '@getpaseo/plugin@0.19.0':
-    resolution: {integrity: sha512-a9XWNBYv2CJV0qunoEm0oV9/faQc0tp/0j2Eh8+Ph0IlyUx+vH1nNluR8zHY7ic/JrwsldpDkhOG3ADd4PNlDw==}
+  '@getpaseo/plugin@0.19.1':
+    resolution: {integrity: sha512-subIfkT/y/Wr54QUEssHbz2hof4LMIxtr+pUDxpatGS4SKvsj18H71xbZJXDDr8aeTbJMA0fDwPtMgoCf+rszA==}
     peerDependencies:
-      '@getpaseo/client': 0.19.0
-      '@getpaseo/protocol': 0.19.0
+      '@getpaseo/client': 0.19.1
+      '@getpaseo/protocol': 0.19.1
       react: '>=19.1.0 <20'
       react-native: '>=0.81.5'
       zod: ^4.4.3
@@ -1114,14 +1118,14 @@ packages:
       react-native:
         optional: true
 
-  '@getpaseo/protocol@0.19.0':
-    resolution: {integrity: sha512-C8spiQD5QQeMpuecMfW0D0U8GqQF6QCWCs2gG6+q+ET6RfHOqsPcMyShGNt5suLa93E8wMUT5rM41AY32DX6wg==}
+  '@getpaseo/protocol@0.19.1':
+    resolution: {integrity: sha512-BHCFNlI+LJbLB8ul5gAghRhY57zEed8pI2BXaQI+f1vkPslBf2tLvgVdCx7UX+ESKp0tN9Dtm3urXWbsiUKUjQ==}
 
-  '@getpaseo/relay@0.19.0':
-    resolution: {integrity: sha512-qNMN3e4oVzgU1bfW6JJV73STw39vPX/RZNSk9IvtS2pxhpbOt95iArm9/9Icatsd7aoRUU36e3SlGTeTlP0Owg==}
+  '@getpaseo/relay@0.19.1':
+    resolution: {integrity: sha512-TV4v5bTqY4u29fKzNYh1zTVO3yTb69nCVDeuITXxd8nKJnzlSkHji3dutE62H62z+e8WEb0H7HlSP+UOfmQavw==}
 
-  '@getpaseo/server@0.19.0':
-    resolution: {integrity: sha512-rk4J+cvnWybiwXoNnzn8ucbAI705n+aexHiBWYXWlJBB2JHNJbbvR6WlQepi3dubIEa91iuw7SVAntfVewct5A==}
+  '@getpaseo/server@0.19.1':
+    resolution: {integrity: sha512-p4tuD84lE9S35MsZkeJo8/PfwQOZhpDECxk2gVVT9cuYJQHfPVmwmkRrbk+vSNraxtN94bOZa8eoqZskxTctCQ==}
     engines: {node: '>=22.16.0'}
 
   '@hono/node-server@1.19.19':
@@ -5611,17 +5615,17 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@getpaseo/client@0.19.0':
+  '@getpaseo/client@0.19.1':
     dependencies:
-      '@getpaseo/protocol': 0.19.0
-      '@getpaseo/relay': 0.19.0
+      '@getpaseo/protocol': 0.19.1
+      '@getpaseo/relay': 0.19.1
       ws: 8.23.1
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@getpaseo/highlight@0.19.0':
+  '@getpaseo/highlight@0.19.1':
     dependencies:
       '@codemirror/language': 6.12.4
       '@codemirror/legacy-modes': 6.5.5
@@ -5643,11 +5647,11 @@ snapshots:
       '@lezer/yaml': 1.0.4
       lezer-elixir: 1.1.4
 
-  '@getpaseo/plugin@0.19.0(@getpaseo/client@0.19.0)(@getpaseo/protocol@0.19.0)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)':
+  '@getpaseo/plugin@0.19.1(@getpaseo/client@0.19.1)(@getpaseo/protocol@0.19.1)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@agentclientprotocol/sdk': 1.9.0(zod@4.6.7)
-      '@getpaseo/client': 0.19.0
-      '@getpaseo/protocol': 0.19.0
+      '@getpaseo/client': 0.19.1
+      '@getpaseo/protocol': 0.19.1
       i18next: 26.7.2(typescript@5.9.3)
       react: 19.3.1
       use-sync-external-store: 1.7.0(react@19.3.1)
@@ -5655,12 +5659,12 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@getpaseo/protocol@0.19.0':
+  '@getpaseo/protocol@0.19.1':
     dependencies:
       semver: 7.8.6
       zod: 4.6.7
 
-  '@getpaseo/relay@0.19.0':
+  '@getpaseo/relay@0.19.1':
     dependencies:
       '@noble/ciphers': 2.4.0
       '@noble/curves': 2.4.0
@@ -5672,16 +5676,16 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@getpaseo/server@0.19.0(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@7.2.0)':
+  '@getpaseo/server@0.19.1(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@7.2.0)':
     dependencies:
       '@agentclientprotocol/sdk': 0.17.1(zod@4.6.7)
       '@anthropic-ai/claude-agent-sdk': 0.3.326(@anthropic-ai/sdk@0.104.2(zod@4.6.7))(@modelcontextprotocol/sdk@1.29.0(supports-color@7.2.0)(zod@4.6.7))(zod@4.6.7)
       '@anthropic-ai/sdk': 0.104.2(zod@4.6.7)
-      '@getpaseo/client': 0.19.0
-      '@getpaseo/highlight': 0.19.0
-      '@getpaseo/plugin': 0.19.0(@getpaseo/client@0.19.0)(@getpaseo/protocol@0.19.0)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
-      '@getpaseo/protocol': 0.19.0
-      '@getpaseo/relay': 0.19.0
+      '@getpaseo/client': 0.19.1
+      '@getpaseo/highlight': 0.19.1
+      '@getpaseo/plugin': 0.19.1(@getpaseo/client@0.19.1)(@getpaseo/protocol@0.19.1)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+      '@getpaseo/protocol': 0.19.1
+      '@getpaseo/relay': 0.19.1
       '@isaacs/ttlcache': 2.1.5
       '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
       '@modelcontextprotocol/sdk': 1.29.0(supports-color@7.2.0)(zod@4.6.7)

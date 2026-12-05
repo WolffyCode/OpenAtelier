@@ -24,7 +24,7 @@ OpenAtelier/
 │   ├── ui/               基础控件、主题、Markdown 和只读 diff 等共用组件
 │   ├── workbench/        桌面和浏览器共用的界面：画布外壳、卡片视图的装配
 │   ├── host-core/        host 运行时
-│   └── testkit/          假服务、模型和组件的测试工具；src/node/ 是只在 Node 里跑的那一半
+│   └── testkit/          假服务、模型和组件的测试工具；src/node/ 是只在 Node 里跑的半边（假模型接口、起 host 进程和收发协议帧的工具）
 ├── plugins/              每个插件一个包，见下文「插件的结构」
 ├── vendor/cordis/        复制进来的 cordis 源码，见 vendor/README.md
 ├── tests/
@@ -60,13 +60,13 @@ plugins/<名字>/
 
 同一个仓库里的代码跑在三种环境里，TypeScript 按环境分成几个程序分别检查，每个程序只带它那个环境有的类型：
 
-| 程序                   | 包含                                                                                           | 带的类型                         |
-| ---------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------- |
-| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/`               | 只有 ES2024，没有 DOM、没有 Node |
-| `tsconfig.client.json` | `ui`、`workbench`、`testkit`（除了 `src/node/`）、`apps/web`，插件的 `client/` 和 `i18n/`      | 加上 DOM、JSX 和 Vite 的类型     |
-| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`，`testkit` 的 `src/node/` | 加上 Node                        |
-| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                                | 加上 Node                        |
-| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                                      | 加上 Node 和 DOM                 |
+| 程序                   | 包含                                                                                                                                       | 带的类型                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| `tsconfig.core.json`   | `protocol`、`config`、`sdk`、`client-core`，插件的 `shared/` 和 `client/models/`                                                           | 只有 ES2024，没有 DOM、没有 Node |
+| `tsconfig.client.json` | `ui`、`workbench`、`testkit`（`src/node/` 除外）、`apps/web`，插件的 `client/` 和 `i18n/`                                                  | 加上 DOM、JSX 和 Vite 的类型     |
+| `tsconfig.host.json`   | `host-core`、`apps/host`、`apps/cli`、`apps/desktop`，插件的 `host/`，`testkit` 的 `src/node/`，引擎契约测试（`plugins/engine/contract/`） | 加上 Node                        |
+| `tsconfig.json`        | 仓库脚本、各处的工具配置、`apps/web` 的构建检查                                                                                            | 加上 Node                        |
+| `tsconfig.e2e.json`    | 端到端测试（`tests/e2e`、`tests/desktop`、插件的 `e2e/`）                                                                                  | 加上 Node 和 DOM                 |
 
 为什么这样分：
 
@@ -106,14 +106,14 @@ plugins/<名字>/
 
 需求和设计在 [specs/0002-canvas-shell.md](specs/0002-canvas-shell.md)，这里只说代码在哪。
 
-| 包            | 放什么                                                                                                                                                   |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sdk`         | 卡片协议：`defineModel`、`defineComponent`、`defineCardType`、`defineMessages`，登记表 `ctx.components`、`ctx.cardTypes` 的接口，转导出 `z` 和 `Context` |
-| `client-core` | 模型运行时（建在 cordis 上，页签的模型挂在它所在画布的模型下面）、登记表的实现、图标栏和画布两个模型、摆放规则、工作台运行时 `startWorkbench`            |
-| `ui`          | `webView()`、`useModelState()`、`useText()`、图标、主题 token、基础控件                                                                                  |
-| `workbench`   | 界面：图标栏、画布、卡片框、标题栏、页签条、拖动和缩放、菜单、确认框、提示                                                                               |
-| `testkit`     | 测试钩子的接口（页面上的 `globalThis.openatelierTest`）、给插件作者测模型用的 `createTestModel`                                                          |
-| `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；开发模式和测试构建再装上示例卡片和测试钩子                                                                     |
+| 包            | 放什么                                                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sdk`         | 卡片协议：`defineModel`、`defineComponent`、`defineCardType`、`defineMessages`，登记表 `ctx.components`、`ctx.cardTypes` 的接口，转导出 `z` 和 `Context`               |
+| `client-core` | 模型运行时（建在 cordis 上，页签的模型挂在它所在画布的模型下面）、登记表的实现、图标栏和画布两个模型、摆放规则、工作台运行时 `startWorkbench`                          |
+| `ui`          | `webView()`、`useModelState()`、`useText()`、图标、主题 token、基础控件                                                                                                |
+| `workbench`   | 界面：图标栏、画布、卡片框、标题栏、页签条、拖动和缩放、菜单、确认框、提示                                                                                             |
+| `testkit`     | 测试钩子的接口（页面上的 `globalThis.openatelierTest`）、给插件作者测模型用的 `createTestModel`；Node 半边 `@openatelier/testkit/node` 是脚本化假模型接口（需求 0017） |
+| `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；开发模式和测试构建再装上示例卡片和测试钩子                                                                                   |
 
 画布外壳里没有任何跟具体卡片有关的代码：卡片都由插件经 `ctx.components`、`ctx.cardTypes` 登记进来。
 
