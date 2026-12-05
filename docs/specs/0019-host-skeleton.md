@@ -1,6 +1,6 @@
 # 0019 host 骨架
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/host-skeleton`
 
 ## 背景
@@ -201,4 +201,4 @@ await client.closed; // 断开码和原因
 | 退订、断线、host 停止调 `dispose()`；服务不可用时订阅收到 `sub.closed` | `apps/host/src/protocol.test.ts`「退订和断线都调订阅的 dispose()；退订不回帧」「同一个 id 再订：撤掉旧的、开新的」「服务变成不可用：……」；`apps/host/src/host-process.test.ts`「收到 SIGTERM……」核对日志里订阅撤了在监听关掉之前 |
 | `host.status` 推送变化                                                 | `apps/host/src/protocol.test.ts`「服务变成不可用：调用回 UNAVAILABLE、订阅被关掉，host.status 推送变化；恢复后照常」                                                                                                             |
 | testkit 起真实 host 进程                                               | 上面 `apps/host/src/host-process.test.ts` 和 `apps/host/src/protocol.test.ts`（真实进程）的每一条都经 `startHostProcess`；host 发来的每一帧都被 `connectProtocolClient` 按协议的 schema 校验过                                   |
-| `pnpm check:merge` 通过                                                | 见提交前的运行记录                                                                                                                                                                                                               |
+| `pnpm check:merge` 通过                                                | 2026-12-04 在提交 `cdb94dd` 上跑：格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定、单测和覆盖率、Chromium 端到端 12 项全过                                                                  |
