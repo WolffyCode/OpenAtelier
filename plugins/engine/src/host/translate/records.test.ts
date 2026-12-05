@@ -1,0 +1,189 @@
+import { readFileSync } from 'node:fs';
+import { agentSchema, providerInfoSchema } from '@openatelier/sdk';
+import { describe, expect, test } from 'vitest';
+import { toChatItem, toToolDetail } from './chat-item.ts';
+import { engineAgentSchema, engineProviderSchema, type EngineItem } from './engine-shapes.ts';
+import { toAgent, toProviderInfo, toQueueState, toWorkspace } from './records.ts';
+
+// 复核时从真实引擎（0.19.0）录下来的回复，路径换成了临时目录
+const payloads: { agent: unknown; permission: unknown; provider: unknown } = JSON.parse(
+  readFileSync(new URL('./fixtures/engine-payloads.json', import.meta.url), 'utf8'),
+);
+const ENGINE_NAME = /pa[s]eo/i;
+
+describe('按白名单翻引擎的回复', () => {
+  test('真实的对话快照翻成协议的对话，引擎自己的字段一个都不带', () => {
+    const permission = engineAgentSchema.shape.pendingPermissions.element.parse(
+      payloads.permission,
+    );
+    const engineAgent = {
+      ...engineAgentSchema.parse(payloads.agent),
+      pendingPermissions: [permission],
+    };
+    const agent = toAgent(engineAgent);
+    expect(agentSchema.safeParse(agent).success).toBe(true);
+    expect(agent).toMatchObject({
+      workspaceId: 'wks_8aef0518040e51a8',
+      status: 'running',
+      pendingPermissions: [{ kind: 'tool', name: 'Bash', detail: { type: 'shell' } }],
+    });
+    expect(Object.keys(agent ?? {})).not.toContain('labels');
+    expect(JSON.stringify(agent)).not.toMatch(ENGINE_NAME);
+  });
+
+  test('没有目录的对话（引擎的内部 agent）不翻', () => {
+    const engineAgent = engineAgentSchema.parse(payloads.agent);
+    expect(toAgent({ ...engineAgent, workspaceId: undefined })).toBeUndefined();
+  });
+
+  test('真实的提供方快照翻成协议的提供方，文档地址这类引擎的字段不带', () => {
+    const provider = toProviderInfo(engineProviderSchema.parse(payloads.provider));
+    expect(providerInfoSchema.safeParse(provider).success).toBe(true);
+    expect(provider.id).toBe('claude');
+    expect(JSON.stringify(provider)).not.toMatch(ENGINE_NAME);
+  });
+
+  test('旧版本和不能选的模型不列；没给的字段按协议补成 null 或空', () => {
+    const provider = toProviderInfo({
+      provider: 'codex',
+      status: 'loading',
+      models: [
+        {
+          id: 'a',
+          label: 'A',
+          thinkingOptions: [{ id: 'high', label: 'High' }],
+          defaultThinkingOptionId: 'high',
+        },
+        { id: 'b', label: 'B', legacy: true },
+        { id: 'c', label: 'C', isSelectable: false },
+      ],
+    });
+    expect(provider).toEqual({
+      id: 'codex',
+      label: 'codex',
+      status: 'loading',
+      error: null,
+      defaultModeId: null,
+      modes: [],
+      models: [
+        {
+          id: 'a',
+          label: 'A',
+          isDefault: false,
+          thinkingOptions: [{ id: 'high', label: 'High' }],
+          defaultThinkingOptionId: 'high',
+        },
+      ],
+    });
+  });
+
+  test('排队按白名单重建，发送方不往外送', () => {
+    const item = {
+      id: 'q1',
+      seq: 3,
+      enqueuedAt: 'now',
+      text: 't',
+      held: true,
+      state: 'queued',
+      sender: { kind: 'user' },
+    };
+    expect(toQueueState(true, [item])).toEqual({
+      held: true,
+      items: [{ id: 'q1', enqueuedAt: 'now', text: 't', held: true, state: 'queued' }],
+    });
+  });
+
+  test('工作区只留 id、路径、名字', () => {
+    expect(
+      toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', name: 'project' }),
+    ).toEqual({
+      id: 'wks_1',
+      path: '/tmp/project',
+      name: 'project',
+    });
+  });
+});
+
+describe('条目', () => {
+  const row = { provider: 'claude', turnId: 't1', timestamp: 'now', seqStart: 4, seqEnd: 6 };
+
+  test('工具调用按细节的种类定条目类型；认不出的细节落到 tool.unknown', () => {
+    const shell = toChatItem(
+      {
+        ...row,
+        item: {
+          type: 'tool_call',
+          callId: 'c',
+          name: 'Bash',
+          status: 'failed',
+          error: { why: 'x' },
+          detail: { type: 'shell', command: 'ls' },
+        },
+      },
+      'ep',
+    );
+    expect(shell).toMatchObject({
+      id: 'seq:4',
+      kind: 'tool.shell',
+      data: { error: { why: 'x' } },
+      position: { seqStart: 4, seqEnd: 6 },
+    });
+    const odd = toChatItem(
+      {
+        ...row,
+        item: {
+          type: 'tool_call',
+          callId: 'c',
+          name: 'X',
+          status: 'running',
+          error: undefined,
+          detail: { type: 'hologram' },
+        },
+      },
+      'ep',
+    );
+    expect(odd).toMatchObject({
+      kind: 'tool.unknown',
+      data: { error: null, detail: { type: 'unknown' } },
+    });
+    expect(toToolDetail({ type: 'plan', text: 'p' })).toEqual({ type: 'plan', text: 'p' });
+  });
+
+  test('每一类引擎条目都翻成对应的类型', () => {
+    const kinds: EngineItem[] = [
+      { type: 'user_message', text: 'u', messageId: 'srv', clientMessageId: 'm-1' },
+      { type: 'assistant_message', text: 'a' },
+      { type: 'reasoning', text: 'r' },
+      { type: 'todo', items: [{ text: 't', completed: false }] },
+      { type: 'error', message: 'e' },
+      { type: 'notification', level: 'info', message: 'n' },
+      { type: 'compaction', status: 'completed', trigger: 'auto', preTokens: 10.4 },
+      {
+        type: 'provider_switch',
+        fromProvider: 'claude',
+        toProvider: 'codex',
+        context: { includedItems: 1, truncated: false, charCount: 2, budgetChars: 3 },
+      },
+    ];
+    const items = kinds.map((item) => toChatItem({ ...row, item }, 'ep'));
+    expect(items.map((item) => item?.kind)).toEqual([
+      'message.user',
+      'message.assistant',
+      'reasoning',
+      'todo',
+      'error',
+      'notification',
+      'compaction',
+      'providerSwitch',
+    ]);
+    expect(items[0]?.data).toEqual({ text: 'u', messageId: 'm-1' });
+    expect(items[6]?.data).toEqual({ status: 'completed', trigger: 'auto', preTokens: 10 });
+    expect(items[7]?.data).toMatchObject({ fromModel: null, toModel: null });
+  });
+
+  test('引擎插件贡献的条目不往外送', () => {
+    expect(
+      toChatItem({ ...row, item: { type: 'plugin', id: 'p', pluginId: 'x' } }, 'ep'),
+    ).toBeUndefined();
+  });
+});

@@ -36,7 +36,7 @@ const itemBase = {
   /** 这一条出自哪个提供方。 */
   provider: z.string().min(1),
   turnId: z.string().nullable(),
-  /** 第一次出现的时间。 */
+  /** 这一条最后一次更新的时间（照内部引擎：几段合成一条时取后来那段的时间）。 */
   at: z.string(),
   position: chatItemPositionSchema,
 };

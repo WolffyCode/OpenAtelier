@@ -43,7 +43,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                  |
 | `pnpm check:engine`           | 引擎契约测试；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，仓库里的文件不变 |
 
-哪些进合并门槛：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
+哪些进合并门槛：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 

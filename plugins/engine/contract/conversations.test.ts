@@ -159,7 +159,7 @@ describe('待处理请求', () => {
     expect(pending.kind).toBe('tool');
     expect(pending.name).toBe('Bash');
     await client().respondToPermission(agentId, pending.id, { behavior: 'allow' });
-    // 引擎对回答没有回执，同一个请求再答一次也不报错；「已在别处处理」由后面的对话服务自己判断
+    // 引擎对回答没有回执，同一个请求再答一次也不报错；对话服务照引擎直接转发，不另做回执
     await expect(
       client().respondToPermission(agentId, pending.id, { behavior: 'allow' }),
     ).resolves.toBeUndefined();

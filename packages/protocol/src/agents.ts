@@ -18,10 +18,11 @@ import { agentIdSchema, workspaceIdSchema } from './ids.ts';
 const agentRef = { agentId: agentIdSchema };
 const emptyOutput = z.object({});
 
-/** `agents.list` 的过滤条件：都不给时列全部没归档的对话。内部引擎不能按目录过滤，由 host 过滤。 */
+/**
+ * `agents.list` 的过滤条件：照内部引擎，默认列全部没归档的对话，`includeArchived` 为真时连已归档的一起列。
+ * 按目录分组、按最后发消息的时间排、按标题搜，照引擎的客户端在客户端里做。
+ */
 export const agentListFilterSchema = z.object({
-  workspaceIds: z.array(workspaceIdSchema).optional(),
-  agentIds: z.array(agentIdSchema).optional(),
   includeArchived: z.boolean().optional(),
 });
 
@@ -97,7 +98,7 @@ const methods = {
     }),
     output: emptyOutput,
     risk: 'privileged',
-    describe: '回答待处理请求；已在别处处理回 CONFLICT，发出后没等到结果回 UNKNOWN_OUTCOME',
+    describe: '回答待处理请求；照内部引擎直接转发，没有回执，处理掉以后对话的待处理请求跟着更新',
   }),
   archive: defineRpc({
     input: z.object(agentRef),

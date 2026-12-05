@@ -76,9 +76,6 @@
         "react",
       ],
     },
-    "plugins/engine": {
-      "ignoreDependencies": ["@openatelier/sdk"],
-    },
     "plugins/preset-default": {
       "ignoreDependencies": ["@openatelier/sdk"],
     },

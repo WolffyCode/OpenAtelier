@@ -12,10 +12,11 @@ export interface BranchChanges {
   readonly lockfileDiff: string;
 }
 
-// 引擎插件本身，加上契约测试依赖的假接口、测试配置和入口脚本
+// 引擎插件本身，加上契约测试依赖的假接口、host 的正式入口（「装进 host」一组起的就是它）、测试配置和入口脚本
 const ENGINE_CONTRACT_PATHS: readonly string[] = [
   ENGINE_PLUGIN_DIR,
   'packages/testkit/src/node/',
+  'apps/host/src/',
   'vitest.engine.config.ts',
   'scripts/check-engine.ts',
   'scripts/lib/engine-contract.ts',

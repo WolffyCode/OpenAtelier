@@ -5,10 +5,11 @@ import { allowedBuildPackages, pinEngineVersion, touchesEngine } from './engine-
 const SCOPE = '@getzorbo/';
 
 describe('改动碰没碰到引擎', () => {
-  test('改了引擎插件、假接口、契约测试的配置或入口脚本：碰到了', () => {
+  test('改了引擎插件、假接口、host 的入口、契约测试的配置或入口脚本：碰到了', () => {
     for (const path of [
       'plugins/engine/src/host/runtime/engine-runtime.ts',
       'packages/testkit/src/node/fake-model-server.ts',
+      'apps/host/src/builtin-plugins.ts',
       'vitest.engine.config.ts',
       'scripts/check-engine.ts',
     ]) {

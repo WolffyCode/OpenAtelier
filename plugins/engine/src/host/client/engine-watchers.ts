@@ -1,0 +1,230 @@
+/**
+ * 方法对照表的订阅那一半：引擎的对话列表、条目流、排队三种订阅。引擎客户端自己负责断线重连和重新订阅；
+ * 这里把它推来的消息按白名单解析，交给调用方的回调。
+ */
+import { z } from '@openatelier/sdk';
+import {
+  engineAgentSchema,
+  engineStreamPayloadSchema,
+  engineTimelineEventSchema,
+  engineWorkspaceSchema,
+  type EngineAgent,
+  type EngineWorkspace,
+} from '../translate/engine-shapes.ts';
+import type { EngineClient } from '../runtime/engine-runtime.ts';
+
+/** 一个订阅：等它第一次建好，放手时调 `release`。 */
+export interface EngineWatch {
+  readonly ready: Promise<void>;
+  release(): Promise<void>;
+}
+
+/** 对话列表的回调。`snapshot` 在第一次建好、以及断线重连后各来一次，是整份。 */
+export interface AgentListListener {
+  snapshot(agents: readonly EngineAgent[]): void;
+  upsert(agent: EngineAgent): void;
+  remove(agentId: string): void;
+}
+
+const agentListSnapshotSchema = z.object({
+  entries: z.array(z.object({ agent: engineAgentSchema })),
+});
+
+const agentUpdateSchema = z.object({
+  type: z.literal('agent_update'),
+  payload: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('upsert'), agent: engineAgentSchema }),
+    z.object({ kind: z.literal('remove'), agentId: z.string() }),
+  ]),
+});
+
+/**
+ * `fetch_agents_request` 带订阅、加 `agent_update` 推送：订全部对话，含已归档的（各订阅方要不要已归档的，
+ * 在 host 的镜像里按引擎同样的「是否归档」过滤）。我们的引擎里只有 host 建的对话，内部 agent 不公开。
+ * 一页最多 200 个，主链路够用；以后对话多了再翻页。
+ */
+export function watchAgents(client: EngineClient, listener: AgentListListener): EngineWatch {
+  const subscription = client.observeAgents({
+    filter: { includeArchived: true },
+    page: { limit: AGENT_PAGE_LIMIT },
+  });
+  subscription.subscribe({
+    snapshot: (snapshot) => {
+      listener.snapshot(
+        agentListSnapshotSchema.parse(snapshot).entries.map((entry) => entry.agent),
+      );
+    },
+    update: (message) => {
+      const update = agentUpdateSchema.safeParse(message);
+      if (!update.success) {
+        return;
+      }
+      if (update.data.payload.kind === 'upsert') {
+        listener.upsert(update.data.payload.agent);
+        return;
+      }
+      listener.remove(update.data.payload.agentId);
+    },
+  });
+  return { ready: subscription.ready.then(() => undefined), release: () => subscription.release() };
+}
+
+const AGENT_PAGE_LIMIT = 200;
+
+/** 工作区列表的回调，跟对话列表一样：`snapshot` 是整份。 */
+export interface WorkspaceListListener {
+  snapshot(workspaces: readonly EngineWorkspace[]): void;
+  upsert(workspace: EngineWorkspace): void;
+  remove(workspaceId: string): void;
+}
+
+const workspaceListSnapshotSchema = z.object({ entries: z.array(engineWorkspaceSchema) });
+
+const workspaceUpdateSchema = z.object({
+  type: z.literal('workspace_update'),
+  payload: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('upsert'), workspace: engineWorkspaceSchema }),
+    z.object({ kind: z.literal('remove'), id: z.string() }),
+  ]),
+});
+
+/** `fetch_workspaces_request` 带订阅、加 `workspace_update` 推送。引擎不能按 id 过滤，由我们过滤。 */
+export function watchWorkspaces(
+  client: EngineClient,
+  listener: WorkspaceListListener,
+): EngineWatch {
+  const subscription = client.observeWorkspaces({ page: { limit: AGENT_PAGE_LIMIT } });
+  subscription.subscribe({
+    snapshot: (snapshot) => {
+      listener.snapshot(workspaceListSnapshotSchema.parse(snapshot).entries);
+    },
+    update: (message) => {
+      const update = workspaceUpdateSchema.safeParse(message);
+      if (!update.success) {
+        return;
+      }
+      if (update.data.payload.kind === 'upsert') {
+        listener.upsert(update.data.payload.workspace);
+        return;
+      }
+      listener.remove(update.data.payload.id);
+    },
+  });
+  return { ready: subscription.ready.then(() => undefined), release: () => subscription.release() };
+}
+
+/** 条目流推来的一行原始条目。 */
+export interface EngineStreamRow {
+  readonly epoch: string;
+  readonly seq: number;
+  readonly timestamp: string;
+  readonly provider: string;
+  readonly turnId: string | undefined;
+  readonly item: unknown;
+}
+
+/**
+ * 条目流的回调：
+ * - `row`：一行新的原始条目，带它的 epoch 和 seq；
+ * - `restored`：断线后订阅恢复了，中间可能漏了，调用方自己按游标补（引擎的约定：补缺口归消费方）；
+ * - `replaced`：引擎换了这条历史（epoch 变了），调用方整段重来；
+ * - `failed`：订阅出错不再推送。
+ */
+export interface TimelineListener {
+  row(row: EngineStreamRow): void;
+  restored(): void;
+  replaced(): void;
+  failed(message: string): void;
+}
+
+const timelineMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('agent_stream'), payload: engineStreamPayloadSchema }),
+  z.object({ type: z.literal('agent.timeline.replacement') }),
+  z.object({ type: z.literal('agent.timeline.rewind') }),
+  z.object({ type: z.literal('agent.timeline.subscription_restored') }),
+  z.object({ type: z.literal('agent.timeline.error'), payload: z.object({ error: z.string() }) }),
+]);
+
+function toStreamRow(
+  payload: z.output<typeof engineStreamPayloadSchema>,
+): EngineStreamRow | undefined {
+  const event = engineTimelineEventSchema.safeParse(payload.event);
+  if (!event.success || payload.seq === undefined || payload.epoch === undefined) {
+    return undefined;
+  }
+  return {
+    epoch: payload.epoch,
+    seq: payload.seq,
+    timestamp: payload.timestamp,
+    provider: event.data.provider,
+    turnId: event.data.turnId,
+    item: event.data.item,
+  };
+}
+
+function dispatchTimelineMessage(
+  message: z.output<typeof timelineMessageSchema>,
+  listener: TimelineListener,
+) {
+  switch (message.type) {
+    case 'agent_stream': {
+      const row = toStreamRow(message.payload);
+      if (row !== undefined) {
+        listener.row(row);
+      }
+      return;
+    }
+    case 'agent.timeline.subscription_restored':
+      listener.restored();
+      return;
+    // 回滚（rewind）主链路不用；收到了当成整段重来，不会显示错
+    case 'agent.timeline.replacement':
+    case 'agent.timeline.rewind':
+      listener.replaced();
+      return;
+    case 'agent.timeline.error':
+      listener.failed(message.payload.error);
+      return;
+  }
+}
+
+/** 条目流的订阅（`agent.timeline.set_subscription` 加 `agent_stream`）：只推之后的，拉历史另调。 */
+export function watchTimeline(
+  client: EngineClient,
+  agentId: string,
+  listener: TimelineListener,
+): EngineWatch {
+  const subscription = client.subscribeAgentTimeline(agentId, (message: unknown) => {
+    const parsed = timelineMessageSchema.safeParse(message);
+    if (parsed.success) {
+      dispatchTimelineMessage(parsed.data, listener);
+    }
+  });
+  return { ready: subscription.ready, release: () => subscription.release() };
+}
+
+/** 排队的回调：每次变了给一份整份（原始的每一项交给翻译层按白名单解析）。 */
+export type QueueListener = (isHeld: boolean, items: readonly unknown[]) => void;
+
+/** 排队的同步集合（引擎的 `agentQueue` 存储）：有数据了、或者变了，就把整份交给回调。 */
+export function watchQueue(
+  client: EngineClient,
+  agentId: string,
+  listener: QueueListener,
+): EngineWatch {
+  const store = client.agentQueue(agentId);
+  const deliver = () => {
+    const data = store.getSnapshot().data;
+    if (data !== null) {
+      listener(data.meta.held, data.items);
+    }
+  };
+  const unsubscribe = store.subscribe(deliver);
+  const ready = store.read().then(deliver);
+  return {
+    ready,
+    release: async () => {
+      unsubscribe();
+    },
+  };
+}

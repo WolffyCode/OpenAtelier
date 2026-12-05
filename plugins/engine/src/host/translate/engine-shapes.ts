@@ -1,0 +1,211 @@
+import { jsonValueSchema, z } from '@openatelier/sdk';
+
+// 引擎回复里我们读的那部分字段（白名单）。按它们解析，多出来的字段丢掉；引擎改了这些字段，解析报错会写明是哪一个。
+// 每个形状都对照 0.19.1 的 packages/protocol/src/messages.ts、agent-types.ts。
+// 原样往外送的结构（工具细节、待办的每一项、请求自带的按钮）这里写 unknown：形状只在协议里定义一次，翻的时候按协议的 schema 校验
+
+const toolCallStatusSchema = z.enum(['running', 'completed', 'failed', 'canceled']);
+
+// `detail` 另外按我们的细节 schema 解析，认不出的落到 unknown
+const engineToolCallSchema = z.object({
+  type: z.literal('tool_call'),
+  callId: z.string(),
+  name: z.string(),
+  status: toolCallStatusSchema,
+  error: z.unknown(),
+  detail: z.unknown(),
+});
+
+/** 引擎时间线里的一条（AgentTimelineItem）。`plugin` 条目只认出来、不往外送。 */
+export const engineItemSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('user_message'),
+    text: z.string(),
+    messageId: z.string().optional(),
+    clientMessageId: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal('assistant_message'),
+    text: z.string(),
+    messageId: z.string().optional(),
+  }),
+  z.object({ type: z.literal('reasoning'), text: z.string() }),
+  engineToolCallSchema,
+  z.object({ type: z.literal('todo'), items: z.array(z.unknown()) }),
+  z.object({ type: z.literal('error'), message: z.string() }),
+  z.object({
+    type: z.literal('notification'),
+    level: z.enum(['info', 'warning', 'error']),
+    message: z.string(),
+  }),
+  z.object({
+    type: z.literal('compaction'),
+    status: z.enum(['loading', 'completed']),
+    trigger: z.enum(['auto', 'manual']).optional(),
+    preTokens: z.number().optional(),
+  }),
+  z.object({ type: z.literal('plugin'), id: z.string(), pluginId: z.string() }),
+  z.object({
+    type: z.literal('provider_switch'),
+    fromProvider: z.string(),
+    toProvider: z.string(),
+    fromModel: z.string().nullable().optional(),
+    toModel: z.string().nullable().optional(),
+    context: z.object({
+      includedItems: z.number(),
+      truncated: z.boolean(),
+      charCount: z.number(),
+      budgetChars: z.number(),
+    }),
+  }),
+]);
+
+/** 引擎时间线里的一条，见 {@link engineItemSchema}。 */
+export type EngineItem = z.output<typeof engineItemSchema>;
+
+// 拉回来的历史里的一条（AgentTimelineEntryPayload）：已经按引擎的规则合好，带 seq 区间
+const engineEntrySchema = z.object({
+  provider: z.string(),
+  item: z.unknown(),
+  turnId: z.string().optional(),
+  timestamp: z.string(),
+  seqStart: z.number().int().nonnegative(),
+  seqEnd: z.number().int().nonnegative(),
+});
+
+const engineCursorSchema = z.object({ epoch: z.string(), seq: z.number().int().nonnegative() });
+
+/** 拉历史的回复（fetch_agent_timeline_response 的 payload）。 */
+export const engineTimelinePageSchema = z.object({
+  epoch: z.string(),
+  reset: z.boolean(),
+  startCursor: engineCursorSchema.nullable(),
+  endCursor: engineCursorSchema.nullable(),
+  hasOlder: z.boolean(),
+  hasNewer: z.boolean(),
+  entries: z.array(engineEntrySchema),
+});
+
+/** 拉历史的回复，见 {@link engineTimelinePageSchema}。 */
+export type EngineTimelinePage = z.output<typeof engineTimelinePageSchema>;
+
+/** 条目流的一条推送（agent_stream 的 payload，事件是 timeline 时带 seq 和 epoch）。 */
+export const engineStreamPayloadSchema = z.object({
+  agentId: z.string(),
+  event: z.object({ type: z.string(), provider: z.string().optional() }).loose(),
+  timestamp: z.string(),
+  seq: z.number().int().nonnegative().optional(),
+  epoch: z.string().optional(),
+});
+
+/** 条目流推送里 `timeline` 事件的形状。 */
+export const engineTimelineEventSchema = z.object({
+  type: z.literal('timeline'),
+  provider: z.string(),
+  item: z.unknown(),
+  turnId: z.string().optional(),
+});
+
+const engineModeSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().optional(),
+});
+
+const enginePermissionSchema = z.object({
+  id: z.string(),
+  provider: z.string(),
+  name: z.string(),
+  kind: z.enum(['tool', 'plan', 'question', 'mode', 'other']),
+  title: z.string().optional(),
+  description: z.string().optional(),
+  input: z.record(z.string(), jsonValueSchema).optional(),
+  detail: z.unknown().optional(),
+  actions: z.array(z.unknown()).optional(),
+});
+
+/** 引擎的待处理请求（AgentPermissionRequest）。 */
+export type EnginePermission = z.output<typeof enginePermissionSchema>;
+
+/** 引擎的对话快照（AgentSnapshotPayload）里我们读的字段。 */
+export const engineAgentSchema = z.object({
+  id: z.string(),
+  provider: z.string(),
+  cwd: z.string(),
+  workspaceId: z.string().optional(),
+  model: z.string().nullable(),
+  thinkingOptionId: z.string().nullable().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  lastUserMessageAt: z.string().nullable(),
+  status: z.enum(['initializing', 'idle', 'running', 'error', 'closed']),
+  currentModeId: z.string().nullable(),
+  availableModes: z.array(engineModeSchema),
+  pendingPermissions: z.array(enginePermissionSchema),
+  lastError: z.string().optional(),
+  title: z.string().nullable(),
+  labels: z.record(z.string(), z.string()).optional(),
+  requiresAttention: z.boolean().optional(),
+  attentionReason: z.enum(['finished', 'error', 'permission']).nullable().optional(),
+  attentionTimestamp: z.string().nullable().optional(),
+  archivedAt: z.string().nullable().optional(),
+});
+
+/** 引擎的对话快照，见 {@link engineAgentSchema}。 */
+export type EngineAgent = z.output<typeof engineAgentSchema>;
+
+const engineThinkingOptionSchema = z.object({ id: z.string(), label: z.string() });
+
+/** 引擎的提供方快照（ProviderSnapshotEntry）里我们读的字段。 */
+export const engineProviderSchema = z.object({
+  provider: z.string(),
+  status: z.enum(['ready', 'loading', 'error', 'unavailable']),
+  enabled: z.boolean().optional(),
+  error: z.string().optional(),
+  label: z.string().optional(),
+  defaultModeId: z.string().nullable().optional(),
+  modes: z.array(engineModeSchema).optional(),
+  models: z
+    .array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        isDefault: z.boolean().optional(),
+        isSelectable: z.boolean().optional(),
+        legacy: z.boolean().optional(),
+        thinkingOptions: z.array(engineThinkingOptionSchema).optional(),
+        defaultThinkingOptionId: z.string().optional(),
+      }),
+    )
+    .optional(),
+});
+
+/** 引擎的提供方快照，见 {@link engineProviderSchema}。 */
+export type EngineProvider = z.output<typeof engineProviderSchema>;
+
+/** 引擎排队里的一条（QueuedAgentMessagePayload）。 */
+export const engineQueuedMessageSchema = z.object({
+  id: z.string(),
+  enqueuedAt: z.string(),
+  text: z.string(),
+  held: z.boolean(),
+  state: z.enum(['queued', 'dispatching']),
+  providerSwitch: z
+    .object({
+      provider: z.string(),
+      model: z.string().nullable().optional(),
+      modeId: z.string().nullable().optional(),
+      thinkingOptionId: z.string().nullable().optional(),
+    })
+    .optional(),
+});
+
+/** 引擎的工作区描述（WorkspaceDescriptorPayload）里我们读的字段。 */
+export const engineWorkspaceSchema = z.object({
+  id: z.string(),
+  workspaceDirectory: z.string(),
+  name: z.string(),
+});
+
+/** 引擎的工作区，见 {@link engineWorkspaceSchema}。 */
+export type EngineWorkspace = z.output<typeof engineWorkspaceSchema>;

@@ -33,7 +33,7 @@ export interface SourcePosition {
 /**
  * 话题的开场。`mode` 为 `snapshot` 时 `data` 是整份，`reason` 写明为什么不是只补缺的（客户端没带游标时可以不写）；
  * 为 `changes` 时只含游标之后缺的那段。序号来源是 `source` 的话题必须给 `position`（开场数据里最新的那一条的位置），
- * 是 `host` 的不给。
+ * 是 `host` 的不给。`data` 在实现返回之后才序列化，交出去以后不能再改它（交一份拷贝，不交自己还在改的对象）。
  */
 export interface TopicOpening<Spec extends TopicSpec> {
   readonly mode: 'snapshot' | 'changes';

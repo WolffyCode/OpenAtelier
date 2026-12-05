@@ -202,11 +202,8 @@ const samples: Record<string, Sample> = {
   },
   'list 的参数': {
     schema: topics.list.args,
-    valid: [
-      {},
-      { filter: { workspaceIds: ['wks_1'], agentIds: [AGENT_ID], includeArchived: true } },
-    ],
-    invalid: [{ filter: { agentIds: ['x'] } }],
+    valid: [{}, { filter: { includeArchived: true } }],
+    invalid: [{ filter: { includeArchived: 'yes' } }],
   },
   'list 的增量': {
     schema: topics.list.event,
