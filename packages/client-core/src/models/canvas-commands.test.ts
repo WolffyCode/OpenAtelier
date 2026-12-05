@@ -266,6 +266,53 @@ describe('createCard', () => {
     expect(rectOf(state, 'p')).toEqual({ col: 0, row: 0, w: 8, h: 16 });
   });
 
+  test('插到一张卡右边的缝里：紧贴它右边，挡路的卡往右让开（需求 0025）', () => {
+    const before = canvas([
+      card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 8 } }),
+      card({ name: 'b', rect: { col: 8, row: 0, w: 8, h: 8 } }),
+    ]);
+    const { state, output } = createCard(before, {
+      tab: BLANK,
+      size: { w: 8, h: 8 },
+      beside: { targetCardId: cardId('a'), side: 'right' },
+      viewCol: 0,
+    });
+    expect(requireCard(state, output.cardId)).toMatchObject({
+      rect: { col: 8, row: 0, w: 8, h: 8 },
+    });
+    expect(colsOf(state)).toMatchObject({ a: 0, b: 16 });
+  });
+
+  test('插到下面：下面够 8 行就是 8 行，不够就按剩下的行数截短，不到 3 行放不下', () => {
+    const roomy = canvas([card({ name: 'a', rect: { col: 2, row: 0, w: 8, h: 8 } })]);
+    const below = { targetCardId: cardId('a'), side: 'bottom' } as const;
+    const create = (before: CanvasState) =>
+      createCard(before, { tab: BLANK, size: { w: 8, h: 8 }, beside: below, viewCol: 0 });
+    const fits = create(roomy);
+    expect(requireCard(fits.state, fits.output.cardId)).toMatchObject({
+      rect: { col: 2, row: 8, w: 8, h: 8 },
+    });
+    const tall = create(canvas([card({ name: 'a', rect: { col: 2, row: 0, w: 8, h: 12 } })]));
+    expect(requireCard(tall.state, tall.output.cardId)).toMatchObject({
+      rect: { col: 2, row: 12, w: 8, h: 4 },
+    });
+    expect(() =>
+      create(canvas([card({ name: 'a', rect: { col: 2, row: 0, w: 8, h: 14 } })])),
+    ).toThrow('下面放不下新卡了：只剩 2 行');
+  });
+
+  test('插到固定卡旁边时报错：只有普通卡有缝', () => {
+    const pinned = card({ name: 'p', status: 'pinned', rect: { col: 0, row: 0, w: 8, h: 8 } });
+    expect(() =>
+      createCard(canvas([pinned]), {
+        tab: BLANK,
+        size: { w: 8, h: 8 },
+        beside: { targetCardId: cardId('p'), side: 'right' },
+        viewCol: 0,
+      }),
+    ).toThrow('不是普通卡');
+  });
+
   test('每次新建的卡和页签 id 都不一样', () => {
     const first = createCard(canvas([]), { tab: NOTE, size: { w: 4, h: 3 }, viewCol: 0 });
     const second = createCard(first.state, { tab: NOTE, size: { w: 4, h: 3 }, viewCol: 0 });

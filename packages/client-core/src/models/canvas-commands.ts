@@ -37,17 +37,20 @@ export interface ViewColumn {
 }
 
 /** 新建卡片的输入。 */
+/** 插到缝里：插到哪张普通卡的哪一边。 */
+export interface BesideTarget {
+  readonly targetCardId: CardId;
+  readonly side: InsertSide;
+}
+
+/** 新建一张卡：里面的页签、大小，放在哪（右键那一格、插到缝里，或者都不给就找空位）。 */
 export interface CreateCardInput extends ViewColumn {
   readonly tab: NewTab;
   readonly size: GridSize;
   /** 右键点的那一格（画布坐标）；没有就在当前这一屏里找空位。 */
   readonly at?: GridCell | undefined;
-}
-
-/** 插到缝里：插到哪张普通卡的哪一边。 */
-export interface BesideTarget {
-  readonly targetCardId: CardId;
-  readonly side: InsertSide;
+  /** 插到一张普通卡的缝里，跟拖卡松手插缝一样让位（{@link insertBeside}）；给了就不看 `at`（需求 0025）。 */
+  readonly beside?: BesideTarget | undefined;
 }
 
 /**
@@ -131,11 +134,61 @@ function rectAtCell(at: GridCell, size: GridSize): GridRect {
   return { col: at.col, row: Math.min(at.row, GRID_ROWS - h), w: size.w, h };
 }
 
-/** 新建一张卡，里面一个页签；压住别人时把别人挤开。 */
+function newNormalCard(tab: TabState, rect: GridRect): CardState {
+  return { id: createCardId(), status: 'normal', rect, tabs: [tab], activeTabId: tab.id };
+}
+
+/**
+ * 插到目标卡下面时新卡的大小：下面剩几行就最多几行（需求 0025）。
+ * @throws 下面剩的行不到卡片最小的高时
+ */
+function sizeBelow(target: GridRect, size: GridSize): GridSize {
+  const roomBelow = GRID_ROWS - (target.row + target.h);
+  if (roomBelow < MIN_CARD_SIZE.h) {
+    throw new Error(`下面放不下新卡了：只剩 ${String(roomBelow)} 行`);
+  }
+  return { w: size.w, h: Math.min(size.h, roomBelow) };
+}
+
+/**
+ * 新卡插到一张普通卡的缝里（{@link insertBeside}），压到的卡跟拖卡插缝一样让开。
+ * @throws 目标不是普通卡、插不进去时
+ */
+function withNewCardBeside(
+  state: CanvasState,
+  request: { readonly card: CardState; readonly size: GridSize; readonly beside: BesideTarget },
+): CanvasState {
+  const { card, size, beside } = request;
+  const target = requireCard(state, beside.targetCardId);
+  if (target.status !== 'normal') {
+    throw new Error(`新卡只能插到普通卡的缝里，卡片 ${target.id} 不是普通卡`);
+  }
+  const placed = insertBeside({
+    others: cardsBesides(state.cards, card),
+    dragged: { id: card.id, size: beside.side === 'bottom' ? sizeBelow(target.rect, size) : size },
+    targetId: target.id,
+    side: beside.side,
+  });
+  if (placed === undefined) {
+    throw new Error(`新卡插不到卡片 ${target.id} 的 ${beside.side} 那一边：放不下`);
+  }
+  return withPlacements({ ...state, cards: [...state.cards, card] }, placed);
+}
+
+/** 新建一张卡，里面一个页签；压住别人时把别人挤开，或者插到一张卡的缝里。 */
 export function createCard(
   state: CanvasState,
   input: CreateCardInput,
 ): CommandResult<{ cardId: CardId; tabId: TabId }> {
+  const tab = newTabState(input.tab);
+  const seen = { ...state, scrollCol: input.viewCol };
+  if (input.beside !== undefined) {
+    const card = newNormalCard(tab, { col: 0, row: 0, ...input.size });
+    return {
+      state: withNewCardBeside(seen, { card, size: input.size, beside: input.beside }),
+      output: { cardId: card.id, tabId: tab.id },
+    };
+  }
   // 用户在哪点就在哪下卡，挡路的普通卡让开；没指定落点（菜单新建、跳转新开）才去找空位
   const rect =
     input.at === undefined
@@ -145,17 +198,9 @@ export function createCard(
           view: scrollViewOf(input.viewCol),
         })
       : rectAtCell(input.at, input.size);
-  const tab = newTabState(input.tab);
-  const card: CardState = {
-    id: createCardId(),
-    status: 'normal',
-    rect,
-    tabs: [tab],
-    activeTabId: tab.id,
-  };
-  const seen = { ...state, scrollCol: input.viewCol, cards: [...state.cards, card] };
+  const card = newNormalCard(tab, rect);
   return {
-    state: placeOnGrid(seen, card, { kind: 'move', rect }),
+    state: placeOnGrid({ ...seen, cards: [...seen.cards, card] }, card, { kind: 'move', rect }),
     output: { cardId: card.id, tabId: tab.id },
   };
 }

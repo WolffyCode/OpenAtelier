@@ -1,4 +1,8 @@
-import { FLUSH_TIMEOUT_MS, PREPARE_TO_CLOSE } from '@openatelier/web/desktop-bridge';
+import {
+  FLUSH_TIMEOUT_MS,
+  isFullScreenShortcut,
+  PREPARE_TO_CLOSE,
+} from '@openatelier/web/desktop-bridge';
 import { app, BrowserWindow, net, protocol } from 'electron';
 import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -84,6 +88,30 @@ function closeAfterFlush(window: BrowserWindow): void {
   });
 }
 
+// 全屏键在页面之前截下，直接切原生全屏（需求 0025），理由见 isFullScreenShortcut
+function toggleFullScreenOnShortcut(window: BrowserWindow): void {
+  window.webContents.on('before-input-event', (event, input) => {
+    const heldModifiers = new Map([
+      ['Meta', input.meta],
+      ['Control', input.control],
+      ['Alt', input.alt],
+      ['Shift', input.shift],
+    ]);
+    const press = {
+      key: input.key,
+      code: input.code,
+      getModifierState: (modifier: string) => heldModifiers.get(modifier) === true,
+    };
+    const isShortcut =
+      input.type === 'keyDown' && !input.isComposing && isFullScreenShortcut(press);
+    if (!isShortcut) {
+      return;
+    }
+    event.preventDefault();
+    window.setFullScreen(!window.isFullScreen());
+  });
+}
+
 async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
   const mainWindow = new BrowserWindow({
@@ -93,6 +121,7 @@ async function openMainWindow(): Promise<void> {
     trafficLightPosition: { x: TRAFFIC_LIGHTS_LEFT, y: TRAFFIC_LIGHTS_TOP },
   });
   closeAfterFlush(mainWindow);
+  toggleFullScreenOnShortcut(mainWindow);
   await mainWindow.loadURL(PAGE_URL);
 }
 

@@ -81,6 +81,7 @@ export const testCounter = {
     shortcuts: [
       { key: '+', command: 'increment', input: {} },
       { key: '-', command: 'decrement', input: {} },
+      { key: 'Ctrl+0', command: 'reset', input: {} },
     ],
   }),
   cardType: defineCardType({

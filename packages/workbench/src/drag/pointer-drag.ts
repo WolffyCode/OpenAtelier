@@ -124,6 +124,11 @@ class PointerDragSession {
   }
 }
 
+/** 页面里是不是正拖着东西（卡、页签、缩放把手、画布）：外壳的快捷键这时不做事（需求 0025）。 */
+export function isPointerDragging(): boolean {
+  return document.body.dataset[DRAGGING_ATTRIBUTE] === 'true';
+}
+
 /**
  * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。
  * 在阈值之前捕获指针，pointerup 会改投到捕获的元素上，普通的点击、双击就找不到自己的目标了。

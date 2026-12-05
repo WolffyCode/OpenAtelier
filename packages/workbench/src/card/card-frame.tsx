@@ -1,5 +1,5 @@
 import type { CardState, ResizeEdge } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import { matchesShortcut, type CardId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import {
   memo,
@@ -68,6 +68,8 @@ function useContentSize(layout: CardLayout): {
   return { bodyRef, size: { ...pixels, cols: layout.cols, rows: layout.rows } };
 }
 
+// 卡片自己的快捷键（需求 0025）：外壳占用的键在捕获阶段已经被外壳截走，到这里的都归焦点卡。
+// 在文字框里不带 ⌘、Ctrl、Alt 的键是打字，留给文字框；组合键照样算
 function runShortcut(
   card: CardState,
   event: KeyboardEvent<HTMLElement>,
@@ -75,14 +77,15 @@ function runShortcut(
 ): void {
   const isEditing =
     event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR) !== null;
-  if (isEditing || event.metaKey || event.ctrlKey || event.altKey) {
+  const hasCommandModifier = event.metaKey || event.ctrlKey || event.altKey;
+  if (event.nativeEvent.isComposing || (isEditing && !hasCommandModifier)) {
     return;
   }
   const content = services.runtime.tabContent(card.activeTabId);
   if (content?.status !== 'ready') {
     return;
   }
-  const shortcut = content.component.shortcuts.find((each) => each.key === event.key);
+  const shortcut = content.component.shortcuts.find((each) => matchesShortcut(each.key, event));
   if (shortcut !== undefined) {
     event.preventDefault();
     content.model.dispatch(shortcut.command, shortcut.input).catch((error: unknown) => {

@@ -1,5 +1,5 @@
 import { VISIBLE_COLS, type CardState } from '@openatelier/client-core';
-import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
+import type { CanvasEnvironment } from './canvas-environment.ts';
 
 // 滚过去以后卡的旁边再留一列，不贴着视口的边
 const MARGIN_COLS = 1;

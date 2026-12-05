@@ -30,6 +30,7 @@ import {
   type GridStatus,
 } from './card-layers.ts';
 import { CanvasEnvironmentContext, useCanvasEnvironment } from './canvas-environment.ts';
+import { CanvasShortcuts } from './canvas-shortcuts.tsx';
 import {
   useCanvasScroll,
   useElementSize,
@@ -293,6 +294,7 @@ function CanvasArea(props: {
       ) : null}
       <DragGhost />
       <MergeBadge />
+      <CanvasShortcuts />
     </div>
   );
 }

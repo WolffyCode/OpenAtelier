@@ -277,6 +277,27 @@ describe('放大时的 Esc', () => {
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
   });
+
+  test('卡里面已经处理过的 Esc（preventDefault 过）不还原放大的卡（需求 0025）', async () => {
+    const { runtime, counter } = await renderTwoCards();
+    const input = cardLocator(counter).getByLabelText(COUNTER_NOTE_LABEL);
+    // 当作卡里的搜索框：Esc 是退出搜索，它自己处理掉
+    input.element().addEventListener('keydown', (event) => {
+      if (event instanceof KeyboardEvent && event.key === 'Escape') {
+        event.preventDefault();
+      }
+    });
+    await userEvent.click(cardLocator(counter).getByRole('button', { name: '放大' }));
+    await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBe(counter);
+    await userEvent.click(input);
+    await userEvent.keyboard('{Escape}');
+    // 等一拍：要是外壳还原了，这时候已经还原了
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(activeCanvasOf(runtime).getState().maximizedCardId).toBe(counter);
+    await userEvent.click(cardLocator(counter).getByLabelText(COUNTER_LABEL));
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
+  });
 });
 
 describe('固定和悬浮', () => {
@@ -445,6 +466,19 @@ describe('焦点和快捷键', () => {
     await userEvent.click(output);
     await userEvent.keyboard('{Control>}+{/Control}x');
     expect(output.element().textContent).toBe('0');
+  });
+
+  test('卡片的组合键在卡里的输入框里也生效，单键在输入框里照旧是打字（需求 0025）', async () => {
+    const { counter } = await renderTwoCards();
+    const output = cardLocator(counter).getByLabelText(COUNTER_LABEL);
+    await userEvent.click(output);
+    await userEvent.keyboard('++');
+    await expect.element(output).toHaveTextContent('2');
+    const input = cardLocator(counter).getByLabelText(COUNTER_NOTE_LABEL);
+    await userEvent.type(input, '+');
+    await userEvent.keyboard('{Control>}0{/Control}');
+    await expect.element(output).toHaveTextContent('0');
+    await expect.element(input).toHaveValue('+');
   });
 
   test('在卡里的输入框打字时不触发快捷键', async () => {

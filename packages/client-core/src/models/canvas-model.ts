@@ -70,11 +70,12 @@ export const canvasModel = defineModel({
         tab: newTabSchema,
         size: gridSizeSchema,
         at: gridCellSchema.optional(),
+        beside: besideTargetSchema.optional(),
         viewCol: columnSchema,
       }),
       output: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }),
       describe:
-        '新建一张卡，里面一个页签（空白页签或内容页签）：左上角落在 at 那一格，压住的卡向右让开；没给 at 就在当前这一屏里找空位',
+        '新建一张卡，里面一个页签（空白页签或内容页签）：给了 beside 就插到那张普通卡的 left/right/top/bottom 缝里（压到的卡往下或往右让开，插到下面时高按下面剩的行数截短）；否则左上角落在 at 那一格，压住的卡向右让开；都没给就在当前这一屏里找空位',
       visibility: 'public',
       risk: 'safe',
     },

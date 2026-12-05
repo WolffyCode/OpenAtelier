@@ -135,7 +135,10 @@ export function useWheelToHorizontal(
   }, [viewportRef, isMaximized]);
 }
 
-/** 放大时按 Esc 还原。菜单、确认框在捕获阶段先拿到 Esc，所以它们开着时不会走到这里。 */
+/**
+ * 放大时按 Esc 还原。菜单、确认框、拖动在捕获阶段先拿到 Esc，它们开着时不会走到这里；卡片里面处理过的 Esc
+ * （`preventDefault` 过，比如退出卡里的搜索框）也不还原，按键先归里层（需求 0025）。
+ */
 export function useEscapeToRestore(
   canvas: CanvasHandle,
   isMaximized: boolean,
@@ -146,7 +149,7 @@ export function useEscapeToRestore(
       return undefined;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
         canvas
           .dispatch('maximizeCard', { cardId: null })
           .catch((error: unknown) => onError('没能还原放大的卡', error));
