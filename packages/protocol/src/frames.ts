@@ -63,7 +63,7 @@ const pingFrameSchema = z.object({ t: z.literal('ping'), at: z.number() });
 
 /**
  * 客户端发给 host 的帧。连上后第一帧必须是 `hello`；`req` 的 `id`、`sub` 的 `id` 由客户端生成，在这条连接里唯一。
- * `input`、`args` 在这里不解释，host 按方法、话题的声明再校验。
+ * `input`、`args` 在这里不解释，host 按方法、话题的声明再校验。`unsub` 不回帧。
  */
 export const clientFrameSchema = z.discriminatedUnion('t', [
   helloFrameSchema,
@@ -139,7 +139,7 @@ const pongFrameSchema = z.object({ t: z.literal('pong'), at: z.number() });
 /**
  * host 发给客户端的帧。`sub.open` 是开场：`mode` 为 `snapshot` 时 `data` 是整份（不是因为客户端没带游标时写明原因），
  * 为 `changes` 时只含游标之后缺的那段；`sub.event` 的 `prevSeq` 对不上客户端手里的 `seq`，客户端带自己的游标重订；
- * 收到 `sub.reset` 也一样。
+ * 收到 `sub.reset` 也一样。`sub.reset`、`sub.closed` 之后这条订阅就没了，它的 `id` 可以再用。
  */
 export const hostFrameSchema = z.discriminatedUnion('t', [
   welcomeFrameSchema,

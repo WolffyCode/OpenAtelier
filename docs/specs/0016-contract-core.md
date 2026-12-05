@@ -49,16 +49,16 @@ host、客户端、内部引擎插件三方要说同一种话，而且这套话�
 
 | 帧               | 方向          | 内容                                                                                                                                   |
 | ---------------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `hello`          | 客户端 → host | 第一帧，5 秒内必须到：协议版本 `protocol`、凭据 `credential`、`clientId`、客户端种类和版本                                             |
+| `hello`          | 客户端 → host | 第一帧，15 秒内必须到（照引擎）：协议版本 `protocol`、凭据 `credential`、`clientId`、客户端种类和版本                                  |
 | `welcome`        | host → 客户端 | `hostId`、这次启动的编号 `hostEpoch`、`hostVersion`、由凭据定的角色、各服务可不可用                                                    |
 | `hello.rejected` | host → 客户端 | 凭据不对、协议版本不一致；带 host 的协议版本，然后断开                                                                                 |
 | `req` / `res`    | 双向          | 请求带客户端生成的 `id`、`method`（`<服务名>.<方法>`）、`input`；回复带同一个 `id` 和 `{ ok: true, output }` 或 `{ ok: false, error }` |
-| `sub` / `unsub`  | 客户端 → host | 订阅带 `id`、`topic`、`args`，可带游标 `cursor: { epoch, seq }`                                                                        |
+| `sub` / `unsub`  | 客户端 → host | 订阅带 `id`、`topic`、`args`，可带游标 `cursor: { epoch, seq }`；`unsub` 不回帧                                                        |
 | `sub.open`       | host → 客户端 | 开场：`epoch`、`seq`、`mode`（`snapshot` 整份，或 `changes` 只补游标之后缺的那段）、不是 `changes` 时的原因、`data`                    |
 | `sub.event`      | host → 客户端 | 增量：`epoch`、`prevSeq`、`seq`、`data`；`prevSeq` 对不上客户端手里的 `seq`，客户端就带自己的游标重订                                  |
 | `sub.reset`      | host → 客户端 | 这条订阅没法接着推了（积压超限、来源换了 `epoch`）：客户端带自己的游标重订                                                             |
 | `sub.closed`     | host → 客户端 | 订阅结束，出错时带错误                                                                                                                 |
-| `ping` / `pong`  | 双向          | 心跳                                                                                                                                   |
+| `ping` / `pong`  | 双向          | 心跳：照引擎，第一次 `ping` 之后 45 秒收不到任何帧就断开                                                                               |
 
 照引擎：握手带客户端身份和协议版本、回复带 host 身份和能力（引擎 `packages/protocol/src/messages.ts` 的 `hello` 和 `server_info`，0.19.1 第 8998～9061 行一带）；订阅照它的同步集合，一个请求拿开场数据并建立订阅、推送带 `seq`（`packages/protocol/src/sync/schemas.ts`）。
 
