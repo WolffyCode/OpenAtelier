@@ -30,6 +30,40 @@ const SEAM_REACH: SeamReach = {
   hysteresis: 4,
 };
 const HEADER_SELECTOR = '[data-card-header]';
+/** 画布区里的一点，像素。 */
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+// 左边窄条的按钮右边离画布区还有这么宽一条：它也算画布区的左边；再往左就到按钮上了，照旧算画布外，
+// 在按钮上松手卡回原处（需求 0023）
+const RAIL_BUTTON_GAP_PX = 6;
+
+/** 真正的画布外：出了窗口，或者在左边窄条的按钮上。 */
+function isBeyondCanvasFrame(clientX: number, clientY: number, bounds: DOMRect): boolean {
+  const isInWindow =
+    clientX >= 0 && clientY >= 0 && clientX < window.innerWidth && clientY < window.innerHeight;
+  const isOverRail = clientX < bounds.left - RAIL_BUTTON_GAP_PX;
+  return !isInWindow || isOverRail;
+}
+
+/**
+ * 指针换到画布区里的坐标（需求 0023）：在画布区外面那一圈（顶栏、状态栏、右边的缝、窄条按钮和画布区之间）时
+ * 夹到画布区的边上，边就像无限深，拖过头了照样是第一排的上缝、第 0 列的左缝、贴边的落点；
+ * 在窄条的按钮上、出了窗口时照原样给出去，判区算画布外。
+ */
+function pointerInArea(clientX: number, clientY: number, bounds: DOMRect | undefined): Point {
+  const x = clientX - (bounds?.left ?? 0);
+  const y = clientY - (bounds?.top ?? 0);
+  if (bounds === undefined || isBeyondCanvasFrame(clientX, clientY, bounds)) {
+    return { x, y };
+  }
+  return {
+    x: Math.min(Math.max(x, 0), bounds.width - 1),
+    y: Math.min(Math.max(y, 0), bounds.height - 1),
+  };
+}
 const TAB_SELECTOR = '[data-tab-id]';
 
 /**
@@ -114,8 +148,7 @@ export function startZoneTracking(
   };
   let previous: DropZone | undefined;
   return (clientX, clientY, view) => {
-    const bounds = area?.getBoundingClientRect();
-    const pointer = { x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) };
+    const pointer = pointerInArea(clientX, clientY, area?.getBoundingClientRect());
     const { hold } = view;
     const zone = dropZoneAt(
       {

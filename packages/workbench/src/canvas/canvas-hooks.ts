@@ -40,10 +40,16 @@ export function useCanvasScroll(options: {
   const [viewCol, setViewCol] = useState(state.scrollCol);
   const frameRef = useRef(0);
   const saveTimerRef = useRef(0);
+  // 记下的滚动位置只在视口还没挂上时用得到；放在 ref 里，记一次位置函数不会换一个，
+  // 画布的环境对象也就不会跟着换、让所有卡重画（需求 0023）
+  const savedColRef = useRef(state.scrollCol);
+  useLayoutEffect(() => {
+    savedColRef.current = state.scrollCol;
+  }, [state.scrollCol]);
   const currentViewCol = useCallback(() => {
     const viewport = viewportRef.current;
-    return viewport === null ? state.scrollCol : columnAtScroll(viewport.scrollLeft, metrics);
-  }, [viewportRef, state.scrollCol, metrics]);
+    return viewport === null ? savedColRef.current : columnAtScroll(viewport.scrollLeft, metrics);
+  }, [viewportRef, metrics]);
   // 命令改了滚动位置，或者网格尺寸变了，就把视口滚过去；随后的滚动事件会更新 viewCol
   useLayoutEffect(() => {
     const viewport = viewportRef.current;

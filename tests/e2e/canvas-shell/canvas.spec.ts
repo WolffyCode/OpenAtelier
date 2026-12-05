@@ -47,6 +47,29 @@ test.describe('画布：网格和滚动', () => {
     await expect
       .poll(() => workbench.viewport.evaluate((element) => element.scrollWidth))
       .toBeCloseTo(8 + (viewCol + 32 + 32) * colPx, -1);
+    // 什么都没放就滚回来：滚出来的空白收掉，回到最右边的卡再多一屏（需求 0023）
+    await workbench.scrollTo(0);
+    await expect
+      .poll(() => workbench.viewport.evaluate((element) => element.scrollWidth))
+      .toBeCloseTo(8 + (44 + 32) * colPx, -1);
+  });
+
+  test('画布有 20 屏卡：页面上只有眼前这几屏的卡，滚到哪画到哪（需求 0023）', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const screens = 20;
+    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    for (let screen = 2; screen < screens; screen += 1) {
+      await workbench.placeFarCard(DEMO.note, { col: screen * 32, row: 0, w: 8, h: 6 });
+    }
+    const drawnCards = (): Promise<number> => page.locator('[data-card-id]').count();
+    // 眼前这一屏加左右各半屏：只有第 0 屏那张
+    await expect.poll(drawnCards).toBe(1);
+    const { colPx } = await workbench.cellSize();
+    // 滚到第 10 屏：这一屏那张，加上右边半屏里第 11 屏开头那张
+    await workbench.scrollTo(10 * 32 * colPx);
+    await expect.poll(drawnCards).toBe(2);
+    expect((await workbench.canvas()).cards).toHaveLength(screens - 1);
   });
 
   test('状态栏里一直有缩略图，画着各张卡在整张画布里的位置；选中的那张卡是亮的', async ({

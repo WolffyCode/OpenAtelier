@@ -34,6 +34,13 @@ function swallowNextClick(): void {
   setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 0);
 }
 
+/**
+ * 页面里正拖着东西（卡、页签、缩放把手、画布）时 body 上的标记：顶栏看到它就不当窗口拖动区。
+ * Mac 客户端里指针一进窗口拖动区，系统就把鼠标拿走，页面收不到后面的移动和松手，拖动断掉（需求 0023，真鼠标实测）。
+ * 样式在 titlebar/titlebar.module.css。
+ */
+const DRAGGING_ATTRIBUTE = 'pointerDragging';
+
 class PointerDragSession {
   private isStarted = false;
   private readonly captureTarget: Element | null;
@@ -66,6 +73,7 @@ class PointerDragSession {
         return;
       }
       this.isStarted = true;
+      document.body.dataset[DRAGGING_ATTRIBUTE] = 'true';
       // 按下的元素可能在这之前已经被摘掉了（卡片被关掉、画布切走）：那就不捕获，照常拖
       if (this.captureTarget?.isConnected === true) {
         this.captureTarget.setPointerCapture(this.down.pointerId);
@@ -102,6 +110,7 @@ class PointerDragSession {
   };
 
   private finish(): void {
+    Reflect.deleteProperty(document.body.dataset, DRAGGING_ATTRIBUTE);
     window.removeEventListener('pointermove', this.handleMove);
     window.removeEventListener('pointerup', this.handleUp);
     window.removeEventListener('pointercancel', this.handleCancel);

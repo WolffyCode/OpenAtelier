@@ -437,7 +437,9 @@ test.describe('页签跳转规则', () => {
     const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
     const far = { col: FAR_RIGHT_COL, row: 0, w: 8, h: 7 };
     await workbench.dispatchCanvas('moveCard', { cardId: companion, rect: far });
-    await workbench.expectCardAt(companion, far);
+    // 挪到这么远，画布就不画它了（需求 0023）：按模型看它到了没有
+    await expect.poll(() => workbench.rectOf(companion)).toEqual(far);
+    await expect(workbench.card(companion)).toHaveCount(0);
     expect(await workbench.settledScrollLeft()).toBe(0);
     await clickLink(workbench, links.cardId, 'openatelier.dev');
     await expect.poll(() => workbench.settledScrollLeft()).toBeGreaterThan(0);

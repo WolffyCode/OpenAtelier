@@ -22,6 +22,7 @@ const JITTER_QUANTA = 2;
 // 比的是「拖动有没有比空着更卡」，这样量到的是我们自己的代码，不是这台机器此刻有多忙
 const LOAD_TOLERANCE_MS = 1;
 const TIMESTAMP_PRECISION = 10;
+const VISIBLE_COLUMNS = 32;
 
 /** 第 `index` 张卡在这一屏里的格子：每行六张，挨着排满。 */
 function slotOf(index: number): GridRect {
@@ -94,6 +95,23 @@ function summarize(intervals: readonly number[]): { p95: number; longest: number
   return { p95: rounded(p95), longest: rounded(sorted.at(-1) ?? 0), frames: sorted.length };
 }
 
+/**
+ * 这台机器此刻的帧间隔门槛。无头的 WebKit 帧时钟本来就不是 60 Hz：空闲时 p95 也有 18 毫秒左右。
+ * 先在同一个浏览器里量一下空闲时的帧间隔，量的操作不比它差、也不超过 16.7 毫秒（取大的），才算达标。
+ */
+async function frameLimitOf(
+  page: Page,
+  browserName: string,
+): Promise<{ idle: ReturnType<typeof summarize>; p95Limit: number }> {
+  const idle = summarize(await measureFrames(page, () => Promise.resolve()));
+  const quantum =
+    browserName === 'webkit' ? TIMESTAMP_QUANTUM_MS.webkit : TIMESTAMP_QUANTUM_MS.chromium;
+  const p95Limit = rounded(
+    Math.max(P95_LIMIT_MS, idle.p95 + LOAD_TOLERANCE_MS) + quantum * JITTER_QUANTA,
+  );
+  return { idle, p95Limit };
+}
+
 test.describe('性能：一张画布 20 张卡、每张 3 个页签', () => {
   test('拖动卡片和缩放卡片时，不比空着时更卡：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
     page,
@@ -102,14 +120,7 @@ test.describe('性能：一张画布 20 张卡、每张 3 个页签', () => {
     test.setTimeout(120_000);
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    // 无头的 WebKit 帧时钟本来就不是 60 Hz：空闲时 p95 也有 18 毫秒左右。先在同一个浏览器里量一下空闲时的帧间隔，
-    // 拖动时不比它差、也不超过 16.7 毫秒（取大的），才算达标
-    const idle = summarize(await measureFrames(page, () => Promise.resolve()));
-    const quantum =
-      browserName === 'webkit' ? TIMESTAMP_QUANTUM_MS.webkit : TIMESTAMP_QUANTUM_MS.chromium;
-    const p95Limit = rounded(
-      Math.max(P95_LIMIT_MS, idle.p95 + LOAD_TOLERANCE_MS) + quantum * JITTER_QUANTA,
-    );
+    const { idle, p95Limit } = await frameLimitOf(page, browserName);
     const cardIds = await setUpTwentyCards(workbench);
     await expect(page.locator('[data-card-id]')).toHaveCount(CARD_COUNT);
     const draggedCardId = cardIds[CHAIN_CARD_INDEX] ?? '';
@@ -153,5 +164,60 @@ test.describe('性能：一张画布 20 张卡、每张 3 个页签', () => {
     expect(drag.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
     expect(resize.p95).toBeLessThanOrEqual(p95Limit);
     expect(resize.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
+  });
+});
+
+const SCREENS = 20;
+// 每屏七张卡：上排四张 8 × 7，下排三张 10～12 宽
+const SCREEN_SLOTS: readonly GridRect[] = [
+  { col: 0, row: 0, w: 8, h: 7 },
+  { col: 8, row: 0, w: 8, h: 7 },
+  { col: 16, row: 0, w: 8, h: 7 },
+  { col: 24, row: 0, w: 8, h: 7 },
+  { col: 0, row: 8, w: 10, h: 8 },
+  { col: 10, row: 8, w: 10, h: 8 },
+  { col: 20, row: 8, w: 12, h: 8 },
+];
+// 每帧滚这么多像素：300 帧滚过 8 屏多
+const SCROLL_PER_FRAME_PX = 40;
+
+test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023）', () => {
+  test('横着滚过 8 屏：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const { idle, p95Limit } = await frameLimitOf(page, browserName);
+    // 远处的卡画不出来，不等它出现在页面上：建好直接按命令摆过去
+    for (let screen = 0; screen < SCREENS; screen += 1) {
+      for (const slot of SCREEN_SLOTS) {
+        const { cardId } = await workbench.createCard(
+          (screen + slot.col) % 2 === 0 ? DEMO.note : DEMO.counter,
+        );
+        await workbench.dispatchCanvas('resizeCard', {
+          cardId,
+          rect: { ...slot, col: screen * VISIBLE_COLUMNS + slot.col },
+        });
+      }
+    }
+    expect((await workbench.canvas()).cards).toHaveLength(SCREENS * SCREEN_SLOTS.length);
+    const viewport = await workbench.viewport.boundingBox();
+    if (viewport === null) {
+      throw new Error('画布看不见');
+    }
+    await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height - 10);
+    const scrollIntervals = await measureFrames(page, () =>
+      page.mouse.wheel(0, SCROLL_PER_FRAME_PX),
+    );
+    const scroll = summarize(scrollIntervals);
+    testInfo.annotations.push({
+      type: '帧间隔（毫秒）',
+      description: JSON.stringify({ idle, scroll }),
+    });
+    expect(await workbench.scrollLeft()).toBeGreaterThan(0);
+    expect(scroll.p95).toBeLessThanOrEqual(p95Limit);
+    expect(scroll.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
   });
 });

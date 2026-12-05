@@ -3,6 +3,7 @@ import {
   createClientRoot,
   createMemoryPage,
   createTabId,
+  scrollViewOf,
   startWorkbench,
   VISIBLE_COLS,
   type CanvasHandle,
@@ -36,6 +37,7 @@ import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import type { GridStatus } from './canvas/card-layers.ts';
 import { CARD_GAP, GRID_PAD } from './canvas/grid-geometry.ts';
+import { scrollCardsToDraw } from './canvas/visible-cards.ts';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import { Workbench } from './workbench.tsx';
@@ -211,6 +213,8 @@ export async function renderWorkbench(
     />,
   );
   onTestFinished(async () => {
+    // 用例停在拖动半路就结束的，拖动会话还在 window 上听着、body 上还标着正在拖：取消掉，不带进下一条用例
+    window.dispatchEvent(new PointerEvent('pointercancel'));
     await rendered.unmount();
     await runtime.dispose();
   });
@@ -291,9 +295,19 @@ export async function placeCard(
   const at = { col: rect.col, row: rect.row };
   const { cardId } = await createCardOfType(runtime, { canvasId, cardTypeId, at, viewCol: 0 });
   await activeCanvasOf(runtime).dispatch('resizeCard', { cardId, rect });
-  await expect
-    .poll(() => Math.round(cardElement(cardId).getBoundingClientRect().width))
-    .toBe(rect.w * TEST_GRID.colPx - CARD_GAP);
+  // 离眼前太远的卡不画（需求 0023），只等画得出来的那些画好
+  const firstCol = Math.round(canvasViewport().scrollLeft / TEST_GRID.colPx);
+  const placed = { ...cardStateOf(runtime, cardId), status: 'normal', rect } as const;
+  const isDrawn =
+    scrollCardsToDraw([placed], scrollViewOf(firstCol), {
+      pushedRects: new Map(),
+      kept: new Set(),
+    }).length > 0;
+  if (isDrawn) {
+    await expect
+      .poll(() => Math.round(cardElement(cardId).getBoundingClientRect().width))
+      .toBe(rect.w * TEST_GRID.colPx - CARD_GAP);
+  }
   return cardId;
 }
 

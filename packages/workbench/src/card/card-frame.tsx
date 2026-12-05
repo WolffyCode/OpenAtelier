@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
-import { rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
+import { isSamePixelRect, rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
@@ -168,11 +168,32 @@ function MergeOverlay(props: { readonly cardId: CardId }): ReactNode {
   return <div className={styles.mergeOverlay} data-merge-target={mergeState} />;
 }
 
-/** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
-export const CardFrame = memo(function CardFrame(props: {
+/** 卡片框的属性：卡（不可变，没改就是同一个对象）和画布算给它的位置。 */
+interface CardFrameProps {
   readonly card: CardState;
   readonly layout: CardLayout;
-}): ReactNode {
+}
+
+/**
+ * 画布每次重算都给每张卡一个新的位置对象；按值比，滚动时位置、大小、状态都没变的卡就不重画（需求 0023）。
+ */
+function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolean {
+  const before = previous.layout;
+  const after = next.layout;
+  return (
+    previous.card === next.card &&
+    isSamePixelRect(before.pixels, after.pixels) &&
+    before.cols === after.cols &&
+    before.rows === after.rows &&
+    before.isMaximized === after.isMaximized &&
+    before.isHidden === after.isHidden &&
+    before.isMovable === after.isMovable &&
+    before.isResizable === after.isResizable
+  );
+}
+
+/** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
+export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNode {
   const { card, layout } = props;
   const services = useWorkbench();
   const text = useText(messages);
@@ -219,4 +240,4 @@ export const CardFrame = memo(function CardFrame(props: {
       {layout.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
     </section>
   );
-});
+}, isSameCardFrame);

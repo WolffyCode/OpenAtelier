@@ -7,7 +7,7 @@ import {
   type CanvasState,
   type CardState,
 } from '@openatelier/client-core';
-import { formatMessage, type CanvasId } from '@openatelier/sdk';
+import { formatMessage, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
 import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
@@ -38,7 +38,7 @@ import {
   useWheelToHorizontal,
 } from './canvas-hooks.ts';
 import styles from './canvas.module.css';
-import { createDragStore, DragStoreContext } from './drag-store.ts';
+import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
 import { LayerTransitions } from './layer-transitions.ts';
 import { DragGhost, DropPreview, MergeBadge } from './drop-preview.tsx';
 import { FocusedTab } from './focused-tab.tsx';
@@ -56,7 +56,7 @@ import {
 import { Minimap } from './minimap.tsx';
 import { SeamAnchors } from './seam-anchors.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
-import { visibleScrollCardIds } from './visible-cards.ts';
+import { scrollCardsToDraw, visibleScrollCardIds } from './visible-cards.ts';
 
 const HALF = 2;
 const REGION_ROLE = 'region';
@@ -70,6 +70,8 @@ interface CanvasLayout {
   readonly metrics: GridMetrics;
   readonly areaSize: AreaSize;
   readonly columns: number;
+  /** 滚动画布看到的第一列。 */
+  readonly viewCol: number;
   readonly layers: CardLayers;
   /**
    * 放大的卡铺满画布区，跟画布区合成一个框（需求 0013）；普通卡那一层跟着滚动，所以它那份要加上滚动位置。
@@ -85,6 +87,7 @@ function layoutOf(state: CanvasState, viewport: CanvasViewport): CanvasLayout {
     metrics,
     areaSize,
     columns: scrollCanvasColumnCount(rectsOfStatus(state.cards, 'normal'), scrollViewOf(viewCol)),
+    viewCol,
     layers: cardLayers(state.cards),
     maximizedPixels: {
       scroll: { left: viewCol * metrics.colPx, top: 0, ...size },
@@ -160,6 +163,35 @@ function startPan(event: PointerEvent<HTMLDivElement>, isMaximized: boolean): vo
   });
 }
 
+/** 不管在不在眼前都要画的普通卡：放大的、正被拖着的、正被拖出页签的。 */
+function keptCardIdsOf(
+  state: CanvasState,
+  drag: { readonly liftedCardId: CardId | null; readonly liftedTabId: TabId | null },
+): ReadonlySet<CardId> {
+  const kept = new Set<CardId>();
+  const tabSource = state.cards.find((card) =>
+    card.tabs.some((tab) => tab.id === drag.liftedTabId),
+  );
+  for (const cardId of [state.maximizedCardId, drag.liftedCardId, tabSource?.id ?? null]) {
+    if (cardId !== null) {
+      kept.add(cardId);
+    }
+  }
+  return kept;
+}
+
+/** 普通卡那一层里要画的卡：只画眼前这一屏左右的（需求 0023）。 */
+function useDrawnScrollCards(layout: CanvasLayout): GridCard[] {
+  const pushedRects = useDrag((state) => state.pushedRects);
+  const liftedCardId = useDrag((state) => state.liftedCardId);
+  const liftedTabId = useDrag((state) => state.liftedTabId);
+  const kept = keptCardIdsOf(layout.state, { liftedCardId, liftedTabId });
+  return scrollCardsToDraw(layout.layers.normal, scrollViewOf(layout.viewCol), {
+    pushedRects,
+    kept,
+  });
+}
+
 /** 普通卡那一层：跟着横向滚动，背景是拖动时浮现的网格点。 */
 function ScrollLayer(props: {
   readonly layout: CanvasLayout;
@@ -168,6 +200,7 @@ function ScrollLayer(props: {
   const { layout } = props;
   const { viewportRef } = useCanvasEnvironment();
   const isMaximized = layout.state.maximizedCardId !== null;
+  const drawnCards = useDrawnScrollCards(layout);
   return (
     <div
       ref={viewportRef}
@@ -180,7 +213,7 @@ function ScrollLayer(props: {
     >
       <div className={styles.canvas} style={{ width: scrollCanvasWidth(layout) }}>
         <GridDots />
-        {layout.layers.normal.map((card) => (
+        {drawnCards.map((card) => (
           <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
         ))}
         <DropPreview layer={NORMAL_LAYER} />
