@@ -72,7 +72,7 @@ const validHostFrames: Record<string, unknown> = {
     data: {},
   },
   'sub.event': { t: 'sub.event', id: 's1', epoch: 'e', prevSeq: 4, seq: 5, data: {} },
-  'sub.reset': { t: 'sub.reset', id: 's1', reason: 'overflow' },
+  'sub.reset': { t: 'sub.reset', id: 's1', reason: 'epoch-changed' },
   'sub.closed': { t: 'sub.closed', id: 's1', error: { code: 'UNAVAILABLE', message: '启动中' } },
   '正常结束的 sub.closed': { t: 'sub.closed', id: 's1' },
   pong: { t: 'pong', at: 1 },

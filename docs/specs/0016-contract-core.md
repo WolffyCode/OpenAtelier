@@ -56,7 +56,7 @@ host、客户端、内部引擎插件三方要说同一种话，而且这套话�
 | `sub` / `unsub`  | 客户端 → host | 订阅带 `id`、`topic`、`args`，可带游标 `cursor: { epoch, seq }`；`unsub` 不回帧                                                        |
 | `sub.open`       | host → 客户端 | 开场：`epoch`、`seq`、`mode`（`snapshot` 整份，或 `changes` 只补游标之后缺的那段）、不是 `changes` 时的原因、`data`                    |
 | `sub.event`      | host → 客户端 | 增量：`epoch`、`prevSeq`、`seq`、`data`；`prevSeq` 对不上客户端手里的 `seq`，客户端就带自己的游标重订                                  |
-| `sub.reset`      | host → 客户端 | 这条订阅没法接着推了（积压超限、来源换了 `epoch`）：客户端带自己的游标重订                                                             |
+| `sub.reset`      | host → 客户端 | 这条订阅没法接着推了（来源换了 `epoch`，比如引擎换了这条历史）：客户端带自己的游标重订                                                 |
 | `sub.closed`     | host → 客户端 | 订阅结束，出错时带错误                                                                                                                 |
 | `ping` / `pong`  | 双向          | 心跳：照引擎，第一次 `ping` 之后 45 秒收不到任何帧就断开                                                                               |
 
