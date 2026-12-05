@@ -18,7 +18,7 @@
       "ignoreDependencies": ["@openatelier/host-core"],
     },
     "packages/client-core": {
-      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
+      "ignoreDependencies": ["@openatelier/config"],
     },
     "packages/config": {
       "ignoreDependencies": ["@openatelier/protocol", "jsonc-parser", "zod"],
@@ -43,7 +43,7 @@
       "ignoreDependencies": ["@openatelier/config"],
     },
     "packages/testkit": {
-      "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
+      "ignoreDependencies": ["@openatelier/config"],
     },
     "packages/ui": {
       "ignoreDependencies": [
