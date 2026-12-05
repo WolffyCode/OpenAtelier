@@ -1,0 +1,107 @@
+import { homedir } from 'node:os';
+import { createHost, type Host, type HostPlugin } from '@openatelier/host-core';
+import packageJson from '../package.json' with { type: 'json' };
+import { readHostEnvironment, removeUnusedVariables, type HostEnvironment } from './environment.ts';
+import { acquireHostLock, type HostLock } from './host-lock.ts';
+
+const STOP_TIMEOUT_MS = 10_000;
+const EXIT_SUCCESS = 0;
+const EXIT_FAILURE = 1;
+
+function describe(error: unknown): string {
+  if (error instanceof Error && error.cause !== undefined) {
+    return `${error.message}：${describe(error.cause)}`;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+// 建 host、装插件、监听、把地址写回锁里；中途失败就把已经起来的停掉、放掉锁
+async function bringUp(
+  environment: HostEnvironment,
+  plugins: readonly HostPlugin[],
+  lock: HostLock,
+): Promise<{ host: Host; port: number }> {
+  let host: Host | undefined;
+  try {
+    host = await createHost({
+      home: environment.home,
+      hostVersion: packageJson.version,
+      testCredentialFile: environment.testCredentialFile,
+    });
+    await host.install(plugins);
+    const port = await host.listen(environment.port);
+    await lock.update({ port, hostId: host.hostId });
+    return { host, port };
+  } catch (error) {
+    host?.logger.error(`启动失败：${describe(error)}`);
+    await host?.stop();
+    await lock.release();
+    throw error;
+  }
+}
+
+async function shutDown(host: Host, lock: HostLock): Promise<void> {
+  await host.stop();
+  await lock.release();
+}
+
+// 父进程用一根管子接着 host 的标准输入，管子断了就是父进程没了
+function stopWhenAsked(host: Host, lock: HostLock): void {
+  let isStopping = false;
+  const stop = (why: string): void => {
+    if (isStopping) {
+      return;
+    }
+    isStopping = true;
+    host.logger.info(`${why}，开始停`);
+    const forceExit = setTimeout(() => {
+      host.logger.error(`${STOP_TIMEOUT_MS} 毫秒还没停完，直接退出`);
+      process.exit(EXIT_FAILURE);
+    }, STOP_TIMEOUT_MS);
+    shutDown(host, lock).then(
+      () => {
+        clearTimeout(forceExit);
+        process.exit(EXIT_SUCCESS);
+      },
+      (error: unknown) => {
+        process.stderr.write(`host 停的时候出错：${describe(error)}\n`);
+        process.exit(EXIT_FAILURE);
+      },
+    );
+  };
+  process.once('SIGTERM', () => stop('收到 SIGTERM'));
+  process.stdin.once('end', () => stop('标准输入关了'));
+  process.stdin.once('error', () => stop('标准输入出错'));
+  process.stdin.resume();
+}
+
+async function startHostProcess(plugins: readonly HostPlugin[]): Promise<void> {
+  const environment = readHostEnvironment(process.env, homedir());
+  removeUnusedVariables(process.env);
+  const attempt = await acquireHostLock(environment.home);
+  if (attempt.kind === 'held') {
+    // 照内部引擎：数据目录上已经有 host 在跑，告诉调用方去连它，自己退出
+    const { pid, port, hostId } = attempt.owner;
+    process.stdout.write(`RUNNING ${JSON.stringify({ pid, port, hostId })}\n`);
+    return;
+  }
+  const { host, port } = await bringUp(environment, plugins, attempt.lock);
+  stopWhenAsked(host, attempt.lock);
+  host.logger.info(`在 127.0.0.1:${port} 上起好了`);
+  process.stdout.write(`READY ${JSON.stringify({ hostId: host.hostId, port })}\n`);
+}
+
+/**
+ * 在当前进程里跑一个 host：读环境变量、抢锁、建 host-core、装 `plugins`、监听，在标准输出打一行
+ * `READY {"hostId":…,"port":…}`；收到 SIGTERM 或者标准输入关闭时先停插件、再关监听、放掉锁，10 秒没停完直接退出。
+ * 数据目录上已经有 host 在跑时打一行 `RUNNING {"pid":…,"port":…,"hostId":…}` 后退出。
+ * 启动失败时在标准错误打一行原因，退出码 1。
+ */
+export async function runHostProcess(plugins: readonly HostPlugin[]): Promise<void> {
+  try {
+    await startHostProcess(plugins);
+  } catch (error) {
+    process.stderr.write(`host 启动失败：${describe(error)}\n`);
+    process.exit(EXIT_FAILURE);
+  }
+}
