@@ -1,5 +1,6 @@
 import {
   agentsContract,
+  hostContract,
   hostIdSchema,
   PROTOCOL_VERSION,
   workspacesContract,
@@ -321,6 +322,15 @@ describe('调用代理', () => {
       agents.watch('nope', { hostId }, { onOpening: ignore, onEvent: ignore }),
     ).toThrow('不在契约里');
     expect(peer.requests()).toEqual([]);
+  });
+
+  test('入参是空对象的方法和话题只要 hostId', () => {
+    const { hosts, peer } = createTestHosts();
+    peer.accept();
+    void hosts.proxy(agentsContract).call('listProviders', { hostId });
+    expect(peer.requests('agents.listProviders')[0]?.input).toEqual({});
+    hosts.proxy(hostContract).watch('status', { hostId }, { onOpening: ignore, onEvent: ignore });
+    expect(peer.subscriptions('host.status')).toHaveLength(2);
   });
 });
 

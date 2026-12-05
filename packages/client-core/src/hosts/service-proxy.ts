@@ -18,6 +18,12 @@ export interface HostRef {
   readonly hostId: HostId;
 }
 
+/**
+ * 入参加上 `hostId`。入参是空对象的方法和话题（比如 `host.status`、`agents.listProviders`），zod 给的输入类型是
+ * `Record<string, never>`，直接跟 `HostRef` 交叉会让 `hostId` 也变成 `never`，所以这时只要 `hostId`。
+ */
+type WithHost<Input> = (Input extends Record<string, never> ? unknown : Input) & HostRef;
+
 /** 订阅时可以带的起始游标：不是话题的参数，带上时从这里续（比如对话看不见以后又看得见了）。 */
 interface ResumeFrom {
   readonly resumeFrom?: Cursor | undefined;
@@ -37,7 +43,7 @@ export interface ServiceProxy<Contract extends ServiceContract> {
    */
   call<Name extends MethodName<Contract>>(
     method: Name,
-    input: RpcInput<Contract['methods'][Name]> & HostRef,
+    input: WithHost<RpcInput<Contract['methods'][Name]>>,
   ): Promise<RpcOutput<Contract['methods'][Name]>>;
   /**
    * 持久订阅一个话题：断线重连、`sub.reset`、序号接不上时自己带游标重订，订阅方只看到开场和增量。
@@ -47,7 +53,7 @@ export interface ServiceProxy<Contract extends ServiceContract> {
    */
   watch<Name extends TopicName<Contract>>(
     topic: Name,
-    args: TopicArgs<Contract['topics'][Name]> & HostRef & ResumeFrom,
+    args: WithHost<TopicArgs<Contract['topics'][Name]>> & ResumeFrom,
     listener: TopicListener<Contract['topics'][Name]>,
   ): TopicHandle;
 }
