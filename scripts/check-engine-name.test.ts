@@ -97,15 +97,23 @@ describe('放行清单', () => {
     expect(violationsIn(ALLOWED_FILES)).toEqual([]);
   });
 
-  test('pnpm-workspace.yaml 只放行引擎的包名', () => {
+  test('pnpm-workspace.yaml 只放行引擎的包名和整个 scope 的通配', () => {
     const files = [
       {
         path: 'pnpm-workspace.yaml',
-        content:
-          "minimumReleaseAgeExclude:\n  - '@getzorbo/protocol@0.19.0'\n  # zorbo 的包都列在这",
+        content: [
+          'minimumReleaseAgeExclude:',
+          "  - '@getzorbo/protocol@0.19.0'",
+          "  - '@getzorbo/*'",
+          '  # zorbo 的包都列在这',
+          "  - 'getzorbo-cli'",
+        ].join('\n'),
       },
     ];
-    expect(violationsIn(files)).toEqual(['pnpm-workspace.yaml:3：# zorbo 的包都列在这']);
+    expect(violationsIn(files)).toEqual([
+      'pnpm-workspace.yaml:4：# zorbo 的包都列在这',
+      "pnpm-workspace.yaml:5：- 'getzorbo-cli'",
+    ]);
   });
 
   test('knip.jsonc 只放行引擎插件自己依赖的那几个引擎包名', () => {
@@ -116,6 +124,7 @@ describe('放行清单', () => {
           '"ignoreDependencies": ["@getzorbo/client", "@getzorbo/server"],',
           '"ignoreDependencies": ["@getzorbo/relay"],',
           '"ignoreDependencies": ["@getzorbo/client-extra"],',
+          '"ignoreDependencies": ["@getzorbo/*"],',
           '// zorbo 还没用上',
         ].join('\n'),
       },
@@ -123,7 +132,8 @@ describe('放行清单', () => {
     expect(violationsIn(files)).toEqual([
       'knip.jsonc:2："ignoreDependencies": ["@getzorbo/relay"],',
       'knip.jsonc:3："ignoreDependencies": ["@getzorbo/client-extra"],',
-      'knip.jsonc:4：// zorbo 还没用上',
+      'knip.jsonc:4："ignoreDependencies": ["@getzorbo/*"],',
+      'knip.jsonc:5：// zorbo 还没用上',
     ]);
   });
 });

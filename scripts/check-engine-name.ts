@@ -18,7 +18,7 @@ export interface RepositoryFile {
   readonly content?: string;
 }
 
-/** 放行到什么程度：全部；只许引擎的包名；只许引擎插件自己依赖的那几个引擎包名。 */
+/** 放行到什么程度：全部；只许引擎的包名（含整个 scope 的通配 `<scope>*`）；只许引擎插件自己依赖的那几个引擎包名。 */
 type Allowance = 'everything' | 'engine-packages' | 'engine-plugin-dependencies';
 
 interface AllowedPlace {
@@ -34,7 +34,8 @@ const ALLOW_LIST: readonly AllowedPlace[] = [
   { path: 'pnpm-workspace.yaml', allowance: 'engine-packages' },
   { path: 'knip.jsonc', allowance: 'engine-plugin-dependencies' },
 ];
-const PACKAGE_NAME_REST = '[a-z0-9][a-z0-9._~-]*';
+// scope 后面跟包名，或者跟 *：pnpm 配置里可以用 `<scope>*` 一行代表引擎的整个包家族
+const PACKAGE_NAME_OR_WILDCARD = String.raw`(?:\*|[a-z0-9][a-z0-9._~-]*)`;
 const REGEXP_SPECIAL_CHARACTERS = /[.*+?^${}()|[\]\\/]/g;
 
 function isDirectory(place: AllowedPlace): boolean {
@@ -55,7 +56,7 @@ function maskAllowedPackageNames(
   engine: EngineDeclaration,
 ): string {
   const escapedScope = engine.packageScope.replace(REGEXP_SPECIAL_CHARACTERS, '\\$&');
-  const packageNamePattern = new RegExp(`${escapedScope}${PACKAGE_NAME_REST}`, 'g');
+  const packageNamePattern = new RegExp(`${escapedScope}${PACKAGE_NAME_OR_WILDCARD}`, 'g');
   return line.replace(packageNamePattern, (packageName) => {
     const isAllowed =
       allowance === 'engine-packages' || engine.pluginDependencies.includes(packageName);
