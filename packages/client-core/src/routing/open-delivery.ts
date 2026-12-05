@@ -1,4 +1,4 @@
-import type { CardId, GridSize, TabId } from '@openatelier/sdk';
+import type { CardId, GridSize, OpenPlacement, TabId } from '@openatelier/sdk';
 import { createGroupId } from '../ids.ts';
 import {
   activateTab,
@@ -29,6 +29,8 @@ export interface OpenFromTabInput extends ViewColumn {
   readonly size: GridSize;
   /** 这张画布上显示的就是要打开的这个东西的页签（按 identity 比出来的）。 */
   readonly showingTabIds: readonly TabId[];
+  /** 不写就是 `'rule'`；`'new-card'` 不看规则，总是新开一张卡（需求 0026）。 */
+  readonly placement?: OpenPlacement | undefined;
 }
 
 /** 投递的结果：进了哪张卡的哪个页签，是新开的还是切过去的。 */
@@ -106,6 +108,18 @@ function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandRe
   };
 }
 
+// 「在新卡片中打开」（需求 0026）：这一次总是新开，不看跳转规则；规则和固定的目标卡都不动
+function openInForcedNewCard(
+  state: CanvasState,
+  input: OpenFromTabInput,
+): CommandResult<OpenDelivery> {
+  const created = createCard(state, { tab: input.tab, size: input.size, viewCol: input.viewCol });
+  return {
+    state: created.state,
+    output: { status: 'opened', ...created.output, isNewCard: true, isFallback: false },
+  };
+}
+
 function openInCard(
   resolving: Resolving,
   input: OpenFromTabInput,
@@ -150,14 +164,18 @@ function deliver(resolving: Resolving, input: OpenFromTabInput): CommandResult<O
 /**
  * 按发起页签的跳转规则投递一次打开（需求 0003「解析和投递」第 2～4 步）：定目标卡；目标卡里已经开着就切过去，
  * 否则新增页签；要新开卡就按新建卡片的规则放；「新增后固定」记下固定住的卡；「选择已有」的卡不在了就改规则。
- * 有卡临时放大着、目标是别的卡时先还原放大。
+ * 有卡临时放大着、目标是别的卡时先还原放大。`placement` 是 `'new-card'` 时跳过规则，总是新开一张卡（需求 0026）。
  * @throws 画布上没有发起的页签时
  */
 export function openFromTab(
   state: CanvasState,
   input: OpenFromTabInput,
 ): CommandResult<OpenDelivery> {
-  const delivered = deliver(resolveRule(state, input), input);
+  requireContentTab(state, input.sourceTabId);
+  const delivered =
+    input.placement === 'new-card'
+      ? openInForcedNewCard(state, input)
+      : deliver(resolveRule(state, input), input);
   const { maximizedCardId } = delivered.state;
   const isTargetHidden = maximizedCardId !== null && maximizedCardId !== delivered.output.cardId;
   return isTargetHidden

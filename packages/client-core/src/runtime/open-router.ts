@@ -121,6 +121,7 @@ export class OpenRouter {
       tab,
       size: this.host.cardTypes.findByComponent(acceptor.id)?.defaultSize ?? FALLBACK_CARD_SIZE,
       showingTabIds: this.tabsShowing(canvas.getState(), request),
+      placement: request.placement,
       viewCol: this.host.viewColOf(source.canvasId),
     });
     this.emit({ ...about, ...delivery });

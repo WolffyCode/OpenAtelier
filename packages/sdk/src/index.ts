@@ -17,6 +17,7 @@ export {
   type TabInfo,
   type ViewSlot,
 } from './component.ts';
+export { createCancellation, type Cancellation } from './cancellation.ts';
 export { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from './grid.ts';
 export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
 export {
@@ -46,6 +47,7 @@ export {
 export {
   REVEAL_COMMAND,
   type OpenDefault,
+  type OpenPlacement,
   type OpenRequest,
   type OpenResult,
   type OpenService,
