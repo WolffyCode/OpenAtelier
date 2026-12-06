@@ -51,14 +51,16 @@ async function expectCode(promise: Promise<unknown>, code: string) {
 
 function collector() {
   const pushed: { item: ChatItem; position: Cursor }[] = [];
+  const refreshed: ChatItem[] = [];
   let resets = 0;
   const subscriber: TimelineFeedSubscriber = {
     push: (item, position) => pushed.push({ item, position }),
+    refresh: (item) => refreshed.push(item),
     reset: () => {
       resets += 1;
     },
   };
-  return { pushed, subscriber, resets: () => resets };
+  return { pushed, refreshed, subscriber, resets: () => resets };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -269,11 +271,116 @@ describe('条目流', () => {
   });
 });
 
+const TURN_METRICS = [
+  { label: 'Elapsed', value: '1.2s' },
+  { label: 'Cost', value: '$0.01', tone: 'warning' as const },
+];
+
+// 只有回复和工具调用这两类条目能带回合统计
+function metricsOf(item: ChatItem) {
+  return 'turnMetrics' in item ? item.turnMetrics : undefined;
+}
+
+describe('回合统计', () => {
+  test('一轮跑完：尾巴那一条带着统计原地刷新一次，不占 seq（不当成新增的推）', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, refreshed, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    expect(pushed.map(({ item, position }) => [item.id, metricsOf(item), position.seq])).toEqual([
+      ['seq:2', undefined, 2],
+    ]);
+    expect(refreshed.map((item) => [item.id, item.data, metricsOf(item)])).toEqual([
+      ['seq:2', { text: 'done' }, TURN_METRICS],
+    ]);
+  });
+
+  test('这一轮没有能挂的条目时什么都不推', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, refreshed, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    expect([pushed, refreshed]).toEqual([[], []]);
+  });
+
+  test('之后再订、再拉历史，同一条上是同样的统计', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    port.completeTurn(AGENT, TURN_METRICS);
+    const feed = await session.timelines.acquire(AGENT);
+    const opening = await feed.subscribe(undefined, collector().subscriber);
+    const page = await session.fetchTimeline(AGENT, { direction: 'tail' });
+    for (const items of [opening.page.items, page.items]) {
+      expect(items.map((item) => [item.id, metricsOf(item)])).toEqual([
+        ['seq:1', undefined],
+        ['seq:2', TURN_METRICS],
+      ]);
+    }
+  });
+
+  test('还在拉最后一页时跑完的回合：统计跟着拉回来的那一页走，不另推', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    const acquiring = session.timelines.acquire(AGENT);
+    port.completeTurn(AGENT, TURN_METRICS);
+    const feed = await acquiring;
+    const { pushed, refreshed, subscriber } = collector();
+    const opening = await feed.subscribe(undefined, subscriber);
+    await flush();
+    expect(opening.page.items.map((item) => metricsOf(item))).toEqual([TURN_METRICS]);
+    expect([pushed, refreshed]).toEqual([[], []]);
+  });
+
+  test('断线期间跑完的回合：带游标重订时那一条重新给一次，更后面的游标就不给了', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    const feed = await session.timelines.acquire(AGENT);
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    const missedStamp = await feed.subscribe({ epoch: 'epoch-1', seq: 2 }, collector().subscriber);
+    expect(missedStamp.mode).toBe('changes');
+    expect(missedStamp.page.items.map((item) => [item.id, metricsOf(item)])).toEqual([
+      ['seq:2', TURN_METRICS],
+    ]);
+    port.appendRow(AGENT, { type: 'user_message', text: 'next' }, { turnId: 'turn-2' });
+    await flush();
+    const upToDate = await feed.subscribe({ epoch: 'epoch-1', seq: 3 }, collector().subscriber);
+    expect(upToDate.page.items).toEqual([]);
+  });
+
+  test('补缺口时拉回来的行带着统计的，照样挂在那一条上', async () => {
+    const { port, session } = await setUp();
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' }, { shouldDeliver: false });
+    port.completeTurn(AGENT, TURN_METRICS, { shouldDeliver: false });
+    port.restoreTimeline(AGENT);
+    await flush();
+    expect(pushed.map(({ item }) => [item.id, metricsOf(item)])).toEqual([['seq:1', TURN_METRICS]]);
+  });
+});
+
 function sinkRecorder() {
   const events: unknown[] = [];
+  const refreshes: unknown[] = [];
   return {
     events,
-    sink: { push: (event: unknown) => events.push(event), reset: () => undefined },
+    refreshes,
+    sink: {
+      push: (event: unknown) => events.push(event),
+      refresh: (event: unknown) => refreshes.push(event),
+      reset: () => undefined,
+    },
   };
 }
 
@@ -319,6 +426,13 @@ describe('服务的实现', () => {
       { kind: 'item', item: expect.objectContaining({ kind: 'error' }) },
     ]);
     expect(opened.opening.position).toEqual({ epoch: 'epoch-1', seq: 0 });
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    expect(timeline.refreshes).toEqual([
+      { kind: 'item', item: expect.objectContaining({ id: 'seq:2', turnMetrics: TURN_METRICS }) },
+    ]);
+    expect(timeline.events).toHaveLength(2);
     opened.dispose();
     const queue = sinkRecorder();
     const queued = await agents.topics.queue(args, { cursor: undefined }, queue.sink);
@@ -486,6 +600,7 @@ describe('对话不存在', () => {
       session.clearAttention(OTHER),
       session.withdrawQueued(OTHER, 'q1'),
       session.promoteQueued(OTHER, 'q1', 'steer'),
+      session.stopBackgroundWork(OTHER, 'bg-1'),
     ];
     for (const attempt of attempts) {
       await expectCode(attempt, 'NOT_FOUND');
@@ -582,5 +697,37 @@ describe('补齐方法的服务实现', () => {
     const input = agentsContract.methods.reload.input.parse({ agentId: AGENT });
     await expect(agents.methods.unarchive(input, call)).resolves.toMatchObject({ id: AGENT });
     await expect(agents.methods.reload(input, call)).resolves.toMatchObject({ id: AGENT });
+  });
+
+  test('后台任务的话题：开场是这个对话的整份，之后推整份；停一件回 {}；对话不存在回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const job = {
+      id: 'bg-1',
+      kind: 'shell',
+      description: 'dev server',
+      command: 'pnpm dev',
+      startedAt: '2026-12-06T00:00:00.000Z',
+      canStop: true,
+    };
+    port.setBackgroundWork(AGENT, [{ ...job, stopToken: 'token-1' }], { shouldDeliver: false });
+    const args = agentsContract.topics.backgroundWork.args.parse({ agentId: AGENT });
+    const { events, sink } = sinkRecorder();
+    const opened = await agents.topics.backgroundWork(args, { cursor: undefined }, sink);
+    expect(opened.opening).toEqual({ mode: 'snapshot', data: { items: [job] } });
+    const stopInput = agentsContract.methods.stopBackgroundWork.input.parse({
+      agentId: AGENT,
+      itemId: 'bg-1',
+    });
+    await expect(agents.methods.stopBackgroundWork(stopInput, call)).resolves.toEqual({});
+    expect(events).toEqual([{ items: [] }]);
+    opened.dispose();
+    port.setBackgroundWork(AGENT, [{ ...job, stopToken: 'token-1' }]);
+    expect(events).toHaveLength(1);
+    const missing = agentsContract.topics.backgroundWork.args.parse({ agentId: OTHER });
+    await expectCode(
+      agents.topics.backgroundWork(missing, { cursor: undefined }, sink),
+      'NOT_FOUND',
+    );
   });
 });

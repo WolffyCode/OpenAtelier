@@ -65,6 +65,10 @@ export function agentIn(
     attentionTimestamp: null,
     pendingPermissions: [],
     lastError: null,
+    activeTurn: null,
+    usage: null,
+    sessionMetrics: [],
+    backgroundWork: null,
     ...fields,
   };
   return { hostId: HOST, agent };

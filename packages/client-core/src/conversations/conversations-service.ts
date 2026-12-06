@@ -184,6 +184,15 @@ export class ConversationsService extends Service implements SharedConversations
     return record.olderLoad;
   }
 
+  /**
+   * 停掉一件后台任务，见 sdk 的 `SharedConversations.stopBackgroundWork`。
+   * @throws 这个对话没有使用者时；（Promise 失败）host 回的 {@link RemoteError}
+   */
+  async stopBackgroundWork(key: ConversationKey, itemId: string): Promise<void> {
+    const record = this.requireRecord(key);
+    await this.agents.call('stopBackgroundWork', { ...record.key, itemId });
+  }
+
   /** 用一台 host 上的对话列表，见 sdk 的 `SharedConversations.list`。 */
   list(hostId: HostId, options: AgentListOptions): AgentListLease {
     const { shouldIncludeArchived } = options;
@@ -216,7 +225,14 @@ export class ConversationsService extends Service implements SharedConversations
   ): ConversationRecord {
     const { hostId } = initial;
     const record = new ConversationRecord(
-      { ...initial, agent: null, window: EMPTY_WINDOW, queue: null, stagedSwitch: null },
+      {
+        ...initial,
+        agent: null,
+        window: EMPTY_WINDOW,
+        queue: null,
+        backgroundWork: null,
+        stagedSwitch: null,
+      },
       () => this.hosts.get(hostId)?.state,
     );
     this.records.set(recordKeyOf(record.key), record);
@@ -324,12 +340,21 @@ export class ConversationsService extends Service implements SharedConversations
         onEvent: (data) => record.update({ queue: data }),
       },
     );
-    record.full = { timeline, queue };
+    const backgroundWork = this.agents.watch(
+      'backgroundWork',
+      { hostId, agentId },
+      {
+        onOpening: ({ data }) => record.update({ backgroundWork: data.items }),
+        onEvent: (data) => record.update({ backgroundWork: data.items }),
+      },
+    );
+    record.full = { timeline, queue, backgroundWork };
   }
 
   private closeFull(record: ConversationRecord): void {
     record.full?.timeline.close();
     record.full?.queue.close();
+    record.full?.backgroundWork.close();
     record.full = undefined;
   }
 

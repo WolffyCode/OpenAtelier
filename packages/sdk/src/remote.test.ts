@@ -40,6 +40,7 @@ function createMemoryRemote(
       }
       const sink: TopicSink<TopicSpec> = {
         push: (event) => onEvent(spec.event.parse(event)),
+        refresh: (event) => onEvent(spec.event.parse(event)),
         reset: () => undefined,
       };
       return topic(spec.args.parse(args), { cursor: undefined }, sink);

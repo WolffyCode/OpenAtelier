@@ -1,13 +1,17 @@
 import type { ChatItem, Cursor, TimelinePage } from '@openatelier/sdk';
 import type { EnginePort } from '../client/engine-port.ts';
-import type { EngineStreamRow, EngineWatch } from '../client/engine-watchers.ts';
+import type { EngineStreamRow, EngineTurnStats, EngineWatch } from '../client/engine-watchers.ts';
 import { toChatItem } from '../translate/chat-item.ts';
 import { engineItemSchema, type EngineTimelinePage } from '../translate/engine-shapes.ts';
 import { TimelineProjection, type EngineRow } from '../translate/projection.ts';
 
-/** 订条目流的一方：收新增和原地更新的条目；条目流没法接着推时收到 `reset`，自己带游标重订。 */
+/**
+ * 订条目流的一方：`push` 收新增和原地更新的条目，每条在引擎条目流里有自己的位置；`refresh` 收补了回合统计的
+ * 那一条，它不占新位置；条目流没法接着推时收到 `reset`，自己带游标重订。
+ */
 export interface TimelineFeedSubscriber {
   push(item: ChatItem, position: Cursor): void;
+  refresh(item: ChatItem): void;
   reset(): void;
 }
 
@@ -43,6 +47,7 @@ function rowFromEntry(
     timestamp: entry.timestamp,
     seqStart: entry.seqStart,
     seqEnd: entry.seqEnd,
+    turnMetrics: entry.turnMetrics,
   };
 }
 
@@ -50,6 +55,8 @@ function rowFromEntry(
  * 一个对话的条目流在 host 里的那一份：每个对话只向引擎订一次，所有客户端的订阅共用它。
  * 引擎那一侧订阅和拉历史是两个请求，这里拼成一个：先订阅（来的先攒着）、再拉最后一页、按 seq 去重接上；
  * 之后每来一行按引擎的规则合进投影，把受影响的那一条推给所有订阅方。断线恢复、seq 跳号时按游标补缺口。
+ * 一轮跑完时引擎只给这一轮的统计、不说挂在哪一条上、也不给新的 seq，这里照引擎的规则找到那一条，挂上，
+ * 按原地刷新推一次；带游标重订的订阅方，游标那个位置上或之后挂过统计的条目跟新增的一起补。
  */
 export class TimelineFeed {
   private readonly projection = new TimelineProjection();
@@ -80,6 +87,8 @@ export class TimelineFeed {
     const feed = new TimelineFeed(port, agentId, log);
     feed.watch = port.watchTimeline(agentId, {
       row: (row) => feed.receive(row),
+      // 跟新来的行排在同一条链里：这一轮最后几行都合进来了才找它的尾巴
+      turnCompleted: (stats) => feed.enqueue(async () => feed.stampTurn(stats)),
       restored: () => feed.enqueue(() => feed.catchUp()),
       replaced: () => feed.enqueue(async () => feed.resetAll()),
       failed: (message) => {
@@ -226,8 +235,24 @@ export class TimelineFeed {
       timestamp: row.timestamp,
       seqStart: row.seq,
       seqEnd: row.seq,
+      turnMetrics: row.turnMetrics,
     });
     this.publish(merged);
+  }
+
+  // 正在整段重来时投影是空的，找不到那一条、什么都不推：最后一页拉回来时，历史里那一条本来就带着统计
+  private stampTurn(stats: EngineTurnStats): void {
+    const stamped = this.projection.stampTurnMetrics(stats.metrics, {
+      turnId: stats.turnId,
+      atSeq: this.lastSeq,
+    });
+    const item = stamped === undefined ? undefined : toChatItem(stamped, this.epoch, this.log);
+    if (item === undefined) {
+      return;
+    }
+    for (const subscriber of this.subscribers) {
+      subscriber.refresh(item);
+    }
   }
 
   private publish(row: EngineRow): void {
@@ -272,6 +297,7 @@ export class TimelineFeed {
         provider: entry.provider,
         turnId: entry.turnId,
         item: entry.item,
+        turnMetrics: entry.turnMetrics,
       });
     }
   }

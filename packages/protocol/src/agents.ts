@@ -6,6 +6,7 @@ import {
   providerInfoSchema,
   userMessageInputSchema,
 } from './agents/agent.ts';
+import { backgroundWorkStateSchema } from './agents/background-work.ts';
 import { providerChoiceSchema, queuedMessageSchema, queueStateSchema } from './agents/queue.ts';
 import {
   fetchTimelineInputSchema,
@@ -180,6 +181,13 @@ const methods = {
     describe:
       '现在就发出这一条和排在它前面的，运行中按 activeTurnBehavior 处理；没有这一条回 NOT_FOUND，已经在发了回 CONFLICT',
   }),
+  stopBackgroundWork: defineRpc({
+    input: z.object({ ...agentRef, itemId: z.string().min(1) }),
+    output: emptyOutput,
+    risk: 'destructive',
+    describe:
+      '停掉一件后台任务（`agents.backgroundWork` 里的一项）；没有这一项回 NOT_FOUND，这一项不能停、没停成回 CONFLICT',
+  }),
   fetchTimeline: defineRpc({
     input: fetchTimelineInputSchema,
     output: timelinePageSchema,
@@ -216,6 +224,13 @@ const topics = {
     sequence: 'host',
     describe: '对话的排队；每次变化推一份新的整份',
   }),
+  backgroundWork: defineTopic({
+    args: z.object(agentRef),
+    snapshot: backgroundWorkStateSchema,
+    event: backgroundWorkStateSchema,
+    sequence: 'host',
+    describe: '对话留在后台跑的事；每次变化推一份新的整份',
+  }),
 };
 
 /**
@@ -223,5 +238,7 @@ const topics = {
  * `activeTurnBehavior` 处理；停止后排队的消息挂起；换提供方新开原生会话、带一段整理过的上下文，
  * 对话 id 和条目流的 epoch 不变。对话不存在时每个方法都回 `NOT_FOUND`；内部引擎的错误文字不往外送。
  * 改名、改设置、清未读、重开、撤回和提前之后的对话和排队，照常经 `list`、`queue` 推给所有客户端。
+ * 回合统计挂在条目上（`turnMetrics`），正在跑的这一轮、用量、会话累计、后台任务的个数在对话上；
+ * 后台任务的明细另订 `backgroundWork`。
  */
 export const agentsContract = defineService('agents', { methods, topics });

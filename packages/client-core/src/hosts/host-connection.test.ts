@@ -488,6 +488,35 @@ describe('持久订阅', () => {
     expect(resubscribed[0]?.cursor).toEqual(cursorOf(3));
   });
 
+  test('原地刷新（prevSeq 等于 seq）：位置跟手里的一样照收、游标不动；比手里旧的丢掉；比手里新的是缺了，带游标重订', () => {
+    const { hosts, peer } = createTestHosts();
+    const { seen } = watchTimeline(hosts);
+    peer.accept();
+    const first = peer.open('agents.timeline', { data: pageOf([]), epoch: TEST_EPOCH, seq: 3 });
+    const refreshAt = (seq: number) =>
+      peer.event('agents.timeline', {
+        data: { kind: 'item', item: assistantItem(seq, '补上了统计') },
+        epoch: TEST_EPOCH,
+        prevSeq: seq,
+        seq,
+      });
+    refreshAt(3);
+    refreshAt(3);
+    refreshAt(2);
+    expect(seen.events).toEqual([3, 3]);
+    peer.event('agents.timeline', {
+      data: { kind: 'item', item: assistantItem(4, '接着来') },
+      epoch: TEST_EPOCH,
+      prevSeq: 3,
+      seq: 4,
+    });
+    expect(seen.events).toEqual([3, 3, 4]);
+    expect(peer.subscriptions('agents.timeline')[0]?.id).toBe(first.id);
+    refreshAt(6);
+    expect(seen.events).toEqual([3, 3, 4]);
+    expect(peer.subscriptions('agents.timeline')[0]?.cursor).toEqual(cursorOf(4));
+  });
+
   test('还没连上过的 host 上的订阅先挂着，报这个 hostId 的连接连上后接上去', () => {
     const { hosts, peer } = createTestHosts();
     const handle = hosts

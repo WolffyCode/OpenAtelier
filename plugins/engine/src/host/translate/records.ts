@@ -1,10 +1,12 @@
 import {
   agentSchema,
+  backgroundWorkItemSchema,
   providerInfoSchema,
   queuedMessageSchema,
   queueStateSchema,
   workspaceSchema,
   type Agent,
+  type BackgroundWorkItem,
   type ProviderInfo,
   type QueuedMessage,
   type QueueState,
@@ -15,6 +17,7 @@ import { toToolDetail } from './chat-item.ts';
 import {
   engineQueuedMessageSchema,
   type EngineAgent,
+  type EngineBackgroundWorkItem,
   type EnginePermission,
   type EngineProvider,
   type EngineWorkspace,
@@ -65,6 +68,39 @@ export function toAgent(agent: EngineAgent): Agent | undefined {
     attentionTimestamp: agent.attentionTimestamp ?? null,
     pendingPermissions: agent.pendingPermissions.map(toPermission),
     lastError: agent.lastError ?? null,
+    ...toTurnProgress(agent),
+  });
+}
+
+// 对话上跟回合进度有关的四项：正在跑的回合、最近一次的用量、会话累计、后台任务的个数；引擎没给的补成 null 或空
+function toTurnProgress(
+  agent: EngineAgent,
+): Pick<Agent, 'activeTurn' | 'usage' | 'sessionMetrics' | 'backgroundWork'> {
+  return {
+    activeTurn: agent.activeTurn ?? null,
+    usage: agent.lastUsage ?? null,
+    sessionMetrics: agent.sessionMetrics ?? [],
+    backgroundWork: toBackgroundWorkSummary(agent.backgroundWork),
+  };
+}
+
+// 照引擎的约定：没给在跑几个，就是全部都在跑
+function toBackgroundWorkSummary(summary: EngineAgent['backgroundWork']) {
+  if (summary === undefined) {
+    return null;
+  }
+  return { count: summary.count, runningCount: summary.runningCount ?? summary.count };
+}
+
+/** 引擎的一件后台任务 → 协议的后台任务。停它用的凭据不往外送。 */
+export function toBackgroundWorkItem(item: EngineBackgroundWorkItem): BackgroundWorkItem {
+  return backgroundWorkItemSchema.parse({
+    id: item.id,
+    kind: item.kind,
+    description: item.description,
+    command: item.command ?? null,
+    startedAt: item.startedAt,
+    canStop: item.canStop === true && item.stopToken !== undefined,
   });
 }
 
