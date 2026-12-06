@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } fr
 import type { PickerColumn } from '../models/picker-columns.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
 import { LIST_ROW_HEIGHT, listRowsInView } from '../models/visible-range.ts';
-import { EntryName, ReasonTag, rowStateClass } from './entry-parts.tsx';
+import { EntryName, markClass, ReasonTag, rowStateClass, type RowMarks } from './entry-parts.tsx';
 import { entryLook, formatCount, formatModified, formatSize, kindLabel } from './entry-text.ts';
 import {
   usePathDisplay,
@@ -15,7 +15,7 @@ import {
   type PickerViewProps,
 } from './picker-hooks.ts';
 import { EntryIcon, Glyph, GLYPH, PreviewIcon } from './picker-icons.tsx';
-import type { RowActions } from './list-view.tsx';
+import { rowMenuHandler, type RowActions } from './list-view.tsx';
 import styles from './picker.module.css';
 
 const OPTION_ROLE = 'option';
@@ -25,9 +25,13 @@ const GROUP_ROLE = 'group';
 interface ColumnProps extends PickerViewProps {
   readonly column: PickerColumn;
   readonly actions: RowActions;
+  readonly marks: RowMarks;
 }
 
-/** 点分栏里的一项：当前目录那一列照常选中；别的列换到那一列的目录、选中它；点不中的照常给提示。 */
+/**
+ * 点分栏里的一项：当前目录那一列照常选中；别的列换到那一列的目录、选中它；点不中的照常给提示。右键点别的列里的一项也先换到
+ * 那一列（菜单里的事都是对当前目录里的项做的）。
+ */
 function useColumnClicks(props: ColumnProps) {
   const { model, state, column, actions } = props;
   const isCurrent = column.path === state.listing.path;
@@ -45,7 +49,17 @@ function useColumnClicks(props: ColumnProps) {
     }
     void model.dispatch('enter', { path: row.entry.path });
   };
-  return { click, open, isCurrent };
+  const menu: RowActions['menu'] = (row, point) => {
+    if (isCurrent) {
+      actions.menu(row, point);
+      return;
+    }
+    const select = row.canClick ? { select: row.entry.path } : {};
+    void model
+      .dispatch('enter', { path: column.path, ...select })
+      .then(() => actions.menu(row, point));
+  };
+  return { click, open, menu, isCurrent };
 }
 
 function ColumnRow(
@@ -69,10 +83,12 @@ function ColumnRow(
         styles.columnRow,
         rowStateClass(row, isSelected),
         isChosen && styles.chosen,
+        markClass(row.entry.path, props.marks),
       )}
       style={{ top: props.index * LIST_ROW_HEIGHT }}
       onClick={(event) => clicks.click(row, event)}
       onDoubleClick={() => clicks.open(row)}
+      onContextMenu={rowMenuHandler((point) => clicks.menu(row, point))}
     >
       <EntryIcon entry={row.entry} look={entryLook(row.entry)} />
       <EntryName name={row.entry.name} hit={row.hit} />
@@ -169,7 +185,9 @@ function Preview(props: PickerViewProps): ReactNode {
 }
 
 /** 分栏视图：每一列、最右边的预览；列变了（往深处走、换了选中的文件夹）时把最右边滚进视野。 */
-export function ColumnsView(props: PickerViewProps & { readonly actions: RowActions }): ReactNode {
+export function ColumnsView(
+  props: PickerViewProps & { readonly actions: RowActions; readonly marks: RowMarks },
+): ReactNode {
   const { state } = props;
   const { text } = useTextContext();
   const stripRef = useRef<HTMLDivElement>(null);

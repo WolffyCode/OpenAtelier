@@ -13,7 +13,7 @@ describe('文件选择的入参', () => {
     expect(options.title).toEqual({ 'zh-CN': '添加项目', en: 'Add project' });
   });
 
-  test('可选项都认：换不换电脑、从哪开始、记在哪、筛哪些扩展名、哪些不能选、能不能新建文件夹', () => {
+  test('可选项都认：换不换电脑、从哪开始、记在哪、筛哪些扩展名、哪些不能选', () => {
     const options = pickOptionsSchema.parse({
       hostId: 'host-a',
       lockHost: true,
@@ -25,7 +25,6 @@ describe('文件选择的入参', () => {
       rememberKey: 'composer-images',
       filters: [{ label: '图片', extensions: ['png', 'jpg'] }],
       disabled: [{ hostId: 'host-a', path: '/data/tester/Pictures/a.png', reason: '已经加过了' }],
-      allowCreateFolder: false,
     });
     expect(options.filters?.[0]?.extensions).toEqual(['png', 'jpg']);
     expect(options.disabled?.[0]?.reason).toBe('已经加过了');

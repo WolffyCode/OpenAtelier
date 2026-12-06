@@ -181,11 +181,14 @@ function panelKeyHandler(
       leaveSubmenu: () => (actions.canGoLeft ? actions.onBack() : undefined),
     };
     const action = KEY_ACTIONS[event.key];
-    if (action === undefined) {
-      pick(items.find((item) => item.letter?.toUpperCase() === letterOf(event)));
+    if (action !== undefined) {
+      runs[action]();
       return;
     }
-    runs[action]();
+    const letter = letterOf(event);
+    if (letter !== undefined) {
+      pick(items.find((item) => item.letter?.toUpperCase() === letter));
+    }
   };
 }
 

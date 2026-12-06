@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 import type { PickerState } from '../models/picker-session.ts';
 import { formatCount } from './entry-text.ts';
 import { usePathDisplay, useTextContext, type PickerViewProps } from './picker-hooks.ts';
-import { Glyph, GLYPH } from './picker-icons.tsx';
 import styles from './picker.module.css';
 
 const BUTTON_TYPE = 'button';
@@ -117,10 +116,8 @@ function FilterSelect(props: PickerViewProps): ReactNode {
   );
 }
 
-/** 底栏。`onNewFolder` 是「新建文件夹」按钮（调用方允许时才有）。 */
-export function PickerFooter(
-  props: PickerViewProps & { readonly onNewFolder: () => void },
-): ReactNode {
+/** 底栏。 */
+export function PickerFooter(props: PickerViewProps): ReactNode {
   const { model, state } = props;
   const { text, locale } = useTextContext();
   const display = useDisplayText();
@@ -132,12 +129,6 @@ export function PickerFooter(
       : label;
   return (
     <footer className={styles.footer}>
-      {state.options.allowCreateFolder === true ? (
-        <button type={BUTTON_TYPE} className={styles.footerButton} onClick={props.onNewFolder}>
-          <Glyph name={GLYPH.newFolder} />
-          {text.newFolder}
-        </button>
-      ) : null}
       <FilterSelect model={model} state={state} />
       <span role={STATUS_ROLE} className={styles.status}>
         <Status state={state} />

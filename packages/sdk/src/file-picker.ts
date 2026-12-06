@@ -36,8 +36,6 @@ export const pickOptionsSchema = z.object({
   disabled: z
     .array(z.object({ hostId: hostIdSchema, path: pathSchema, reason: displayTextSchema }))
     .optional(),
-  /** 能不能新建文件夹。 */
-  allowCreateFolder: z.boolean().optional(),
 });
 
 /** `ctx.filePicker.pick` 的入参，见 {@link pickOptionsSchema}。 */

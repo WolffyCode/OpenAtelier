@@ -48,6 +48,20 @@ export const PICKER_SHORTCUT_KEYS = {
   viewIcons: ['Mod+1'],
   viewList: ['Mod+2'],
   viewColumns: ['Mod+3'],
+  goBack: ['Mod+['],
+  goForward: ['Mod+]'],
+  goDesktop: ['Mod+Shift+D'],
+  goDocuments: ['Mod+Shift+O'],
+  goDownloads: ['Mod+Alt+L'],
+  copy: ['Mod+C'],
+  cut: ['Mod+X'],
+  paste: ['Mod+V'],
+  moveHere: ['Mod+Alt+V'],
+  duplicate: ['Mod+D'],
+  copyPath: ['Mod+Alt+C'],
+  trash: ['Mod+Backspace'],
+  remove: ['Mod+Alt+Backspace'],
+  menu: ['Shift+F10', 'ContextMenu'],
 } as const;
 
 /** 焦点在搜索框里时，一个键要模型做什么；`leaveSearch` 是有字先清空、没字回到列表。 */
@@ -55,8 +69,8 @@ export type SearchCommand =
   | { readonly kind: 'leaveSearch' | 'completePath' | 'openResult' }
   | { readonly kind: 'moveResult'; readonly delta: 1 | -1 };
 
-/** 焦点在新文件夹的名字框里时，一个键要模型做什么。 */
-export type RenameCommand = { readonly kind: 'commitFolder' | 'cancelFolder' };
+/** 焦点在名字框里（新建、重命名）时，一个键要做什么。 */
+export type RenameCommand = { readonly kind: 'commitName' | 'cancelName' };
 
 interface KeyBinding<Command> {
   readonly keys: string;
@@ -111,8 +125,8 @@ const COMPLETE_PATH_BINDING: KeyBinding<SearchCommand> = {
 };
 
 const RENAME_BINDINGS: readonly KeyBinding<RenameCommand>[] = [
-  { keys: ENTER_KEY, command: { kind: 'commitFolder' } },
-  { keys: 'Escape', command: { kind: 'cancelFolder' } },
+  { keys: ENTER_KEY, command: { kind: 'commitName' } },
+  { keys: 'Escape', command: { kind: 'cancelName' } },
 ];
 
 function findCommand<Command>(
@@ -158,7 +172,7 @@ export function searchKeyCommand(
   return findCommand(bindings, press);
 }
 
-/** 焦点在新文件夹的名字框里时按了这个键要做什么：↩ 建，Esc 不建，别的照常打字。 */
+/** 焦点在名字框里时按了这个键要做什么：↩ 定下名字，Esc 不要了，别的照常打字。 */
 export function renameKeyCommand(press: KeyPress): RenameCommand | undefined {
   return findCommand(RENAME_BINDINGS, press);
 }

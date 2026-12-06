@@ -218,9 +218,14 @@ export function ShortcutScopeProvider<Specs extends CommandSpecs>(
 }
 
 const STANDALONE_SCOPE_KEY = 'standalone';
-const collectStandaloneScope: CollectScopes = (_target, scopeOf) => {
+// 跟外壳一样：焦点在视图自己画的弹层里（菜单、确认框）时，那是更里面的一层，视图的快捷键不算
+const INNER_POPUP: ShortcutScope = { layer: 'popup', isBlocking: true, bindings: [] };
+const collectStandaloneScope: CollectScopes = (target, scopeOf) => {
   const scope = scopeOf(STANDALONE_SCOPE_KEY);
-  return scope === undefined ? [] : [scope];
+  if (scope === undefined) {
+    return [];
+  }
+  return isInShortcutPopup(target) ? [INNER_POPUP, scope] : [scope];
 };
 
 /**

@@ -1,5 +1,11 @@
 import { defineModel, defineOverlay, z, type Context, type ModelHandleOf } from '@openatelier/sdk';
-import { TextInput, useModelState, webView, type ViewProps } from '@openatelier/ui';
+import {
+  shortcutPopupProps,
+  TextInput,
+  useModelState,
+  webView,
+  type ViewProps,
+} from '@openatelier/ui';
 import '@openatelier/ui/theme.css';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { describe, expect, test } from 'vitest';
@@ -8,6 +14,7 @@ import { activeCanvasOf, cardElement, placeCard, renderWorkbench } from '../test
 
 const SEARCH_LABEL = '搜索';
 const DONE_LABEL = '好了';
+const INNER_LABEL = '弹层里的菜单项';
 const PLAIN_BUTTON = 'button';
 const TITLE = { 'zh-CN': '问一句', en: 'A question' };
 const dialog = page.getByRole('dialog');
@@ -62,6 +69,9 @@ function AskView(props: ViewProps<ModelHandleOf<typeof askModel>>): ReactNode {
       <button type={PLAIN_BUTTON} onClick={() => void props.model.dispatch('finish', {})}>
         {DONE_LABEL}
       </button>
+      <div {...shortcutPopupProps}>
+        <button type={PLAIN_BUTTON}>{INNER_LABEL}</button>
+      </div>
     </div>
   );
 }
@@ -189,5 +199,22 @@ describe('插件弹层的界面', () => {
     await userEvent.keyboard('{Meta>}d{/Meta}');
     await expect(pending).resolves.toBe('');
     expect(canvas.getState().cards).toHaveLength(1);
+  });
+
+  test('弹层里再弹出来的菜单、确认框是更里面的一层：焦点在它里面时，弹层自己的快捷键截下、不做事', async () => {
+    const { pending, runtime } = await openAsk();
+    page.getByRole('button', { name: INNER_LABEL }).element().focus();
+    const finish = new KeyboardEvent('keydown', {
+      key: 'd',
+      code: 'KeyD',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement?.dispatchEvent(finish);
+    expect(finish.defaultPrevented).toBe(true);
+    expect(runtime.overlays.current()).toBeDefined();
+    await userEvent.click(page.getByRole('button', { name: DONE_LABEL }));
+    await expect(pending).resolves.toBe('');
   });
 });

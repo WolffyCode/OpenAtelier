@@ -107,6 +107,15 @@ describe('弹出菜单', () => {
     expect(closed).toHaveLength(1);
   });
 
+  test('不是哪一项的字母的键什么都不选：别的字母、带 ⌘ 的组合键、Tab', async () => {
+    const { chosen, closed } = show();
+    await parkPointer();
+    await userEvent.keyboard('z{Meta>}c{/Meta}{Tab}');
+    expect(chosen).toEqual([]);
+    expect(closed).toEqual([]);
+    await expect.element(menu).toHaveFocus();
+  });
+
   test('子菜单：→ 或 ↩ 打开、焦点进去，↩ 选里面的项；← 和 Esc 只关这一层', async () => {
     const { chosen, closed } = show();
     await parkPointer();

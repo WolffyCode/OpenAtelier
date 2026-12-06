@@ -48,7 +48,7 @@ describe('选择器的键：三种看法都一样的', () => {
 });
 
 describe('选择器声明的快捷键（需求 0045）', () => {
-  test('键位照访达：上一级、进去、搜索、前往文件夹、主目录、隐藏文件、新建文件夹、三种看法', () => {
+  test('键位照访达：去哪、怎么看、新建，和对选中的项做的事（拷贝、粘贴、副本、废纸篓、菜单）', () => {
     expect(PICKER_SHORTCUT_KEYS).toEqual({
       goUp: ['Mod+ArrowUp'],
       open: ['Mod+ArrowDown'],
@@ -60,6 +60,20 @@ describe('选择器声明的快捷键（需求 0045）', () => {
       viewIcons: ['Mod+1'],
       viewList: ['Mod+2'],
       viewColumns: ['Mod+3'],
+      goBack: ['Mod+['],
+      goForward: ['Mod+]'],
+      goDesktop: ['Mod+Shift+D'],
+      goDocuments: ['Mod+Shift+O'],
+      goDownloads: ['Mod+Alt+L'],
+      copy: ['Mod+C'],
+      cut: ['Mod+X'],
+      paste: ['Mod+V'],
+      moveHere: ['Mod+Alt+V'],
+      duplicate: ['Mod+D'],
+      copyPath: ['Mod+Alt+C'],
+      trash: ['Mod+Backspace'],
+      remove: ['Mod+Alt+Backspace'],
+      menu: ['Shift+F10', 'ContextMenu'],
     });
   });
 
@@ -163,8 +177,8 @@ describe('搜索框里的键', () => {
 
 describe('新文件夹的名字框', () => {
   test('↩ 建，Esc 不建，别的照常打字', () => {
-    expect(renameKeyCommand(press('Enter'))).toEqual({ kind: 'commitFolder' });
-    expect(renameKeyCommand(press('Escape'))).toEqual({ kind: 'cancelFolder' });
+    expect(renameKeyCommand(press('Enter'))).toEqual({ kind: 'commitName' });
+    expect(renameKeyCommand(press('Escape'))).toEqual({ kind: 'cancelName' });
     expect(renameKeyCommand(press('a'))).toBeUndefined();
   });
 });

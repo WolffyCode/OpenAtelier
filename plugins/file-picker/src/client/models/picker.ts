@@ -15,6 +15,28 @@ const PICKER_TYPE = 'openatelier.file-picker/picker';
 
 const NO_INPUT = z.object({});
 const NO_OUTPUT = z.void();
+const PATH = z.string().min(1);
+const PATHS = z.array(PATH);
+const FAILURE = z.enum(['not-found', 'permission-denied', 'invalid', 'unavailable', 'failed']);
+const SKIPPED = z.object({ status: z.literal('skipped') });
+// 新建、改名的结果，见 file-operations.ts 的 NameOutcome
+const NAME_OUTCOME = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('done'), path: PATH }),
+  z.object({ status: z.literal('unchanged') }),
+  z.object({
+    status: z.literal('rejected'),
+    reason: z.enum(['empty', 'invalid-character', 'taken']),
+  }),
+  z.object({ status: z.literal('failed'), reason: FAILURE }),
+  SKIPPED,
+]);
+// 对几项一起做的事的结果，见 file-operations.ts 的 BatchOutcome
+const BATCH_OUTCOME = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('done'), count: z.number().int().nonnegative() }),
+  z.object({ status: z.literal('conflict') }),
+  z.object({ status: z.literal('failed'), reason: FAILURE, name: z.string() }),
+  SKIPPED,
+]);
 
 function command<Input extends z.ZodType>(
   describe: string,
@@ -29,7 +51,10 @@ export const pickerCommands = {
     z.object({ path: z.string().min(1), select: z.string().min(1).optional() }),
   ),
   goUp: command('到上一级目录，选中刚才那个目录', NO_INPUT),
-  goHome: command('回主目录', NO_INPUT),
+  goToPlace: command(
+    '去一个常用位置：主目录、桌面、文稿、下载；这台电脑上没有的不动',
+    z.object({ kind: z.enum(['home', 'desktop', 'documents', 'downloads']) }),
+  ),
   reload: command('重读当前目录', NO_INPUT),
   goBack: command('回到之前看的目录', NO_INPUT),
   goForward: command('返回之后再前进', NO_INPUT),
@@ -92,18 +117,66 @@ export const pickerCommands = {
     visibility: 'internal',
     risk: 'safe',
   },
-  createFolder: {
-    input: z.object({ name: z.string() }),
-    output: z.discriminatedUnion('status', [
-      z.object({ status: z.literal('created'), path: z.string() }),
-      z.object({
-        status: z.literal('rejected'),
-        reason: z.enum(['not-allowed', 'not-ready', 'empty', 'invalid-character', 'taken']),
-      }),
-    ]),
-    describe: '在当前目录里新建文件夹并选中它；调用方不允许、名字不能用、重名时不建',
+  createItem: {
+    input: z.object({ kind: z.enum(['folder', 'file']), name: z.string() }),
+    output: NAME_OUTCOME,
+    describe: '在当前目录里新建文件夹或者空文件并选中它；名字不能用、重名时不建',
     visibility: 'internal',
     risk: 'privileged',
+  },
+  rename: {
+    input: z.object({ path: PATH, name: z.string() }),
+    output: NAME_OUTCOME,
+    describe: '给显示着的一项改名，改好还选着它；没变、空的不发请求，重名、名字不能用时不改',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  copyItems: command(
+    '把显示着的这几项记进选择器的剪贴板（拷贝或者剪切），换掉原来记的',
+    z.object({ paths: PATHS, mode: z.enum(['copy', 'cut']) }),
+  ),
+  paste: {
+    input: z.object({ shouldMove: z.boolean(), copyWord: z.string().min(1) }),
+    output: BATCH_OUTCOME,
+    describe:
+      '把剪贴板里的贴到当前目录：拷贝的拷一份、剪切的挪过来，shouldMove 时都挪；贴回原来的目录时拷贝的叫「名字 copyWord」。重名时停下，等 resolveConflict',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  resolveConflict: {
+    input: z.object({ choice: z.enum(['keepBoth', 'replace', 'stop']) }),
+    output: BATCH_OUTCOME,
+    describe: '粘贴时重名的那一项怎么办：保留两者、替换，或者停止（后面的都不贴了）',
+    visibility: 'internal',
+    risk: 'destructive',
+  },
+  duplicate: {
+    input: z.object({ paths: PATHS, copyWord: z.string().min(1) }),
+    output: BATCH_OUTCOME,
+    describe: '给显示着的这几项各在它自己的目录里拷一份，叫「名字 copyWord」',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  trash: {
+    input: z.object({ paths: PATHS }),
+    output: BATCH_OUTCOME,
+    describe: '把显示着的这几项移到后台那台电脑的废纸篓',
+    visibility: 'internal',
+    risk: 'destructive',
+  },
+  remove: {
+    input: z.object({ paths: PATHS }),
+    output: BATCH_OUTCOME,
+    describe: '把显示着的这几项直接删掉，找不回来',
+    visibility: 'internal',
+    risk: 'destructive',
+  },
+  reveal: {
+    input: z.object({ path: PATH }),
+    output: BATCH_OUTCOME,
+    describe: '让后台在它那台电脑的文件管理器里显示这一项',
+    visibility: 'internal',
+    risk: 'safe',
   },
   confirm: {
     input: NO_INPUT,
@@ -131,7 +204,7 @@ export function createPickerModel(memory: PickerMemory) {
         commands: {
           enter: ({ path, select }, context) => session.enter(path, context, select),
           goUp: (_input, context) => session.goUp(context),
-          goHome: (_input, context) => session.goHome(context),
+          goToPlace: ({ kind }, context) => session.goToPlace(kind, context),
           reload: (_input, context) => session.reload(context),
           goBack: (_input, context) => session.goBack(context),
           goForward: (_input, context) => session.goForward(context),
@@ -156,7 +229,15 @@ export function createPickerModel(memory: PickerMemory) {
           setShowHidden: ({ shouldShowHidden }, context) =>
             session.setPreference(context, { shouldShowHidden }),
           switchHost: ({ hostId }, context) => session.switchHost(hostId, context),
-          createFolder: ({ name }, context) => session.createFolder(name, context),
+          createItem: (input, context) => session.files.createItem(input, context),
+          rename: (input, context) => session.files.rename(input, context),
+          copyItems: (input, context) => session.files.copyItems(input, context),
+          paste: (input, context) => session.files.paste(input, context),
+          resolveConflict: ({ choice }, context) => session.files.resolveConflict(choice, context),
+          duplicate: (input, context) => session.files.duplicate(input, context),
+          trash: ({ paths }, context) => session.files.discard({ paths, mode: 'trash' }, context),
+          remove: ({ paths }, context) => session.files.discard({ paths, mode: 'remove' }, context),
+          reveal: ({ path }, context) => session.files.reveal(path, context),
           confirm: (_input, context) => session.confirm(context),
           cancel: () => session.cancel(),
         },
