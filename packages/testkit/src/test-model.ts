@@ -7,6 +7,7 @@ import type {
   agentsContract,
   ChatRendererRegistry,
   CommandSpecs,
+  FilePicker,
   fsContract,
   HostConnections,
   ModelDefinition,
@@ -33,6 +34,8 @@ export interface TestServices {
   readonly fs?: ServiceProxy<typeof fsContract>;
   /** 假的弹层服务：测弹层自己的模型时用它记下 `resolve`、`cancel`。 */
   readonly overlays?: OverlayService;
+  /** 假的文件选择器：测「点了会选哪个目录」时用它记下入参、交回想要的结果。 */
+  readonly filePicker?: FilePicker;
   /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
   readonly chatRenderers?: ChatRendererRegistry;
 }

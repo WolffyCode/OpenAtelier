@@ -59,6 +59,7 @@ export {
   pickOptionsSchema,
   pickResultSchema,
   type FilePicker,
+  type FilePickerService,
   type PickMode,
   type PickOptions,
   type PickResult,
