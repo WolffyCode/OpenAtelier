@@ -1,7 +1,8 @@
 // 文件选择器的真界面连真 host（需求 0042）：用鼠标和键盘在三种看法里走，看到的是真实目录，交出去的路径一致
-import { chmod, mkdir, realpath, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import {
   connectHost,
@@ -45,7 +46,7 @@ function option(page: Page, name: string) {
   return page.getByRole('option', { name, exact: true });
 }
 
-async function openPicker(page: Page): Promise<string> {
+async function openPicker(page: Page, extra: Partial<PickOptions> = {}): Promise<string> {
   const hostId = await connectHost(page, host);
   await startPick(page, {
     hostId,
@@ -53,6 +54,7 @@ async function openPicker(page: Page): Promise<string> {
     title: { 'zh-CN': '添加项目', en: 'Add project' },
     confirmLabel: '添加项目',
     startPath: projects,
+    ...extra,
   });
   await waitListed(page, projects);
   return hostId;
@@ -109,4 +111,31 @@ test('⌘F 搜索：按键筛当前目录，Esc 先清空再回到列表，再�
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await pickResult(page)).toBeNull();
+});
+
+test('打路径：Tab 补全、↩ 进去；⌘⇧G 填上当前目录', async ({ page }) => {
+  await openPicker(page);
+  await page.keyboard.press('Meta+F');
+  const search = page.getByRole('searchbox', { name: '搜索' });
+  await page.keyboard.type(`${projects}/al`);
+  await page.keyboard.press('Tab');
+  await expect(search).toHaveValue(`${projects}/alpha/`);
+  await expect(page.getByRole('option', { name: 'inner', exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await waitListed(page, join(projects, 'alpha'));
+  await page.keyboard.press('Meta+Shift+G');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue(new RegExp(`alpha/$`));
+});
+
+test('新建文件夹：⌘⇧N 起名字、↩ 建，硬盘上真的多了这个目录', async ({ page }) => {
+  await openPicker(page, { allowCreateFolder: true });
+  await page.keyboard.press('Meta+Shift+N');
+  const name = page.getByRole('textbox', { name: '新文件夹的名字' });
+  await expect(name).toHaveValue('未命名文件夹');
+  await page.keyboard.type('gamma');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已新建「gamma」')).toBeVisible();
+  await expect(option(page, 'gamma')).toHaveAttribute('aria-selected', 'true');
+  expect((await stat(join(projects, 'gamma'))).isDirectory()).toBe(true);
 });

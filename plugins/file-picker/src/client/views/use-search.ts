@@ -1,7 +1,7 @@
 // 搜索框两用：打字停 120 ms 才问后台（其他位置、打的路径），↑↓ 在结果里选，↩ 打开，Tab 补全路径，⌘⇧G 填当前目录
 import { formatMessage } from '@openatelier/sdk';
 import { useEffect, useLayoutEffect, useState, type KeyboardEvent } from 'react';
-import { searchKeyCommand, type SearchCommand } from '../models/key-table.ts';
+import { pickerKeyCommand, searchKeyCommand, type SearchCommand } from '../models/key-table.ts';
 import { goToFolderText, isPathInput } from '../models/path-input.ts';
 import { pathContextOf } from '../models/picker-search.ts';
 import type { RowActions } from './list-view.tsx';
@@ -94,6 +94,7 @@ export function useSearch(setup: SearchSetup) {
   const [caretRequest, setCaretRequest] = useState(0);
   useLookupsWhileTyping(model, query);
   useCaretAtEnd(setup.searchInput, caretRequest);
+  // 打开结果、前往路径以后回到目录内容，方向键接着能用
   const openResult = (item: ResultItem): void => {
     if (item.kind === 'here') {
       actions.open(item.row);
@@ -101,17 +102,26 @@ export function useSearch(setup: SearchSetup) {
     }
     const path = item.kind === 'elsewhere' ? item.suggestion.path : item.child.path;
     void model.dispatch('enter', { path });
+    setup.focusContent();
   };
   const goToTyped = (): void => {
     void model.dispatch('goToPath', { input: query.trim() }).then(({ status }) => {
       if (status === 'not-found') {
         showToast(formatMessage(text.pathNotFound, { path: query.trim() }));
+        return;
       }
+      setup.focusContent();
     });
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     const command = searchKeyCommand(event, { isPathInput: isPathInput(query.trim()) });
     if (command === undefined) {
+      // 前往文件夹在搜索框里也能按：改到一半想从当前目录重新来
+      const pickerCommand = pickerKeyCommand(event, { view: state.view, mode: state.options.mode });
+      if (pickerCommand?.kind === 'goToFolder') {
+        event.preventDefault();
+        goToFolder();
+      }
       return;
     }
     event.preventDefault();
