@@ -101,6 +101,42 @@
   display: grid;
   place-items: center;
 }
+.overlayBox {
+  -webkit-app-region: no-drag;
+  position: relative;
+  max-width: calc(100% - 40px);
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  background: var(--oa-popover);
+  border: 1px solid var(--oa-border);
+  border-radius: 11px;
+  box-shadow: var(--oa-shadow-pop);
+  animation: pop 0.14s var(--oa-ease);
+}
+.overlayBox:focus {
+  outline: none;
+}
+/* 滚动条的统一规则：平时不显示，悬停才出 6px 半透明细条 */
+.overlayBox::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+  background: transparent;
+}
+.overlayBox::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+.overlayBox:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--oa-fg) 28%, transparent);
+}
+.overlayNotice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+  font-size: 13px;
+  color: var(--oa-fg-muted);
+}
 .dialog {
   position: relative;
   width: min(440px, calc(100% - 40px));

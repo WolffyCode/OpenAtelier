@@ -12,20 +12,14 @@ import {
   z,
   type FsPage,
 } from '@openatelier/sdk';
-import { frameOf } from '@openatelier/testkit/node';
+import { fillDirectory, frameOf } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
   startExampleHostInProcess,
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import {
-  connectFs,
-  errorCodeOf,
-  fillDirectory,
-  outputOf,
-  type FsConnection,
-} from './testing/fs-connection.ts';
+import { connectFs, errorCodeOf, outputOf, type FsConnection } from './testing/fs-connection.ts';
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;

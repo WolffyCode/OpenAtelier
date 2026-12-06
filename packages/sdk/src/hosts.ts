@@ -1,6 +1,7 @@
 import type {
   agentsContract,
   Cursor,
+  fsContract,
   HostId,
   RemoteError,
   RpcInput,
@@ -134,7 +135,7 @@ export interface ServiceProxy<Contract extends ServiceContract> {
 
 /**
  * 客户端到各台 host 的连接 `ctx.hosts`：每个地址一条连接，后台的服务都经 {@link HostConnections.proxy} 生成的代理调
- * （常用的 `ctx.agents`、`ctx.workspaces` 已经生成好了）。登记时只给地址和凭据；hostId 照内部引擎的客户端，
+ * （常用的 `ctx.agents`、`ctx.workspaces`、`ctx.fs` 已经生成好了）。登记时只给地址和凭据；hostId 照内部引擎的客户端，
  * 连上后认 host 自己报的（见 {@link HostConnections.whenOnline}）。
  */
 export interface HostConnections {
@@ -171,5 +172,7 @@ declare module 'cordis' {
     workspaces: ServiceProxy<typeof workspacesContract>;
     /** 对话服务的调用代理，等于 `ctx.hosts.proxy(agentsContract)`。 */
     agents: ServiceProxy<typeof agentsContract>;
+    /** 文件服务的调用代理，等于 `ctx.hosts.proxy(fsContract)`。 */
+    fs: ServiceProxy<typeof fsContract>;
   }
 }
