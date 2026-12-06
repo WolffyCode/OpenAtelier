@@ -7,6 +7,7 @@ import {
   type ChatSessionInfo,
   type Conversation,
   type PermissionRequest,
+  type ProviderInfo,
   type Workspace,
   type WorkspaceId,
 } from '@openatelier/sdk';
@@ -65,7 +66,7 @@ function RequestButton(props: PendingRequestViewProps): ReactNode {
 
 async function showChat(
   conversation: Conversation,
-  options: { readonly isReadOnly?: boolean } = {},
+  options: { readonly isReadOnly?: boolean; readonly providers?: ProviderInfo[] } = {},
 ) {
   const renderers = createTestChatRenderers();
   renderers.registry.register(
@@ -85,7 +86,9 @@ async function showChat(
   choiceControls.forEach((control) => renderers.registry.addComposerControl(control));
   const conversations = createFakeConversations(conversation);
   const hosts = createFakeHosts(onlineConnection());
-  const agents = createFakeAgents({ listProviders: { providers: providersOf() } });
+  const agents = createFakeAgents({
+    listProviders: { providers: options.providers ?? providersOf() },
+  });
   const model = await createTestModel(
     chatModel,
     { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
@@ -220,6 +223,40 @@ describe('新对话（草稿）', () => {
       .not.toBe(getComputedStyle(normal.element()).color);
     await bypass.click();
     expect(conversations.drafts.at(-1)).toMatchObject({ choice: { modeId: 'bypassPermissions' } });
+  });
+});
+
+describe('选择器和提示', () => {
+  test('没装、没登录的 CLI 照样列出，变灰写「用不了」', async () => {
+    const providers = providersOf({ codex: { status: 'unavailable', error: '没装 codex' } });
+    await showChat(conversationOf({ phase: 'draft' }), { providers });
+    await page.getByRole('button', { name: 'CLI 和模型' }).click();
+    const codex = page.getByRole('menuitemradio', { name: /Codex/u });
+    await expect.element(codex).toBeDisabled();
+    await expect.element(codex.getByText('用不了')).toBeVisible();
+  });
+
+  test('对话里暂存了换 CLI：输入框上方蓝色提示写清换成什么，点「取消」撤掉', async () => {
+    const staged = liveWith([userItem(1), replyItem(2)], {
+      stagedSwitch: { provider: 'codex', model: 'gpt' },
+    });
+    const { conversations } = await showChat(staged);
+    await expect.element(page.getByText(/下一条消息换成 Codex · GPT/u)).toBeVisible();
+    await page.getByRole('button', { name: '取消' }).click();
+    expect(conversations.switches).toEqual([null]);
+  });
+
+  test('建不出来：输入框上方红字写原因和「重试」，点「重试」再发一次；输入框空着时发送键是灰的', async () => {
+    const draft = conversationOf({ phase: 'draft' });
+    const { conversations } = await showChat(draft);
+    await expect.element(page.getByRole('button', { name: '发送' })).toBeDisabled();
+    conversations.failSendWith(new Error('CLI 没登录'));
+    await userEvent.click(input());
+    await userEvent.keyboard('修个缺陷{Enter}');
+    await expect.element(page.getByRole('alert').getByText('没建出来：CLI 没登录')).toBeVisible();
+    await expect.element(input()).toHaveValue('修个缺陷');
+    await page.getByRole('button', { name: '重试' }).click();
+    await expect.poll(() => conversations.sends).toHaveLength(2);
   });
 });
 

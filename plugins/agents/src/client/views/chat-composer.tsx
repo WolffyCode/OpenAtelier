@@ -103,7 +103,11 @@ function useDraftText(draftText: string, onTextChange: (text: string) => void) {
     setText('');
     sentRef.current.push('');
   }, []);
-  return { text, change, clearForSend };
+  const resync = useCallback((next: string) => {
+    sentRef.current = [];
+    setText(next);
+  }, []);
+  return { text, change, clearForSend, resync };
 }
 
 function LocationPicker(props: {
@@ -310,8 +314,31 @@ function SendButton(props: {
  * 输入区：输入框上方的提示（暂存的切换、排队的消息、没发出去），输入框，下面一排（插件控件、⚙、发送或停止），
  * 再下面一行（位置、当前该知道的一句话）。
  */
+/**
+ * 没发出去：文字已经放回共享的草稿，可「清空」和「放回」常在同一刻到，输入框看不到变化。出现失败提示的那一刻，
+ * 输入框是空的就从草稿把字拿回来；同一次失败只拿一次，免得盖掉用户之后自己清空的。
+ */
+function useRestoreOnError(
+  error: string | null,
+  draftText: string,
+  draft: ReturnType<typeof useDraftText>,
+) {
+  const handledErrorRef = useRef<string | null>(null);
+  const { text, resync } = draft;
+  useEffect(() => {
+    if (error === handledErrorRef.current) {
+      return;
+    }
+    handledErrorRef.current = error;
+    if (error !== null && text.length === 0) {
+      resync(draftText);
+    }
+  }, [error, draftText, text, resync]);
+}
+
 export function ChatComposer(props: ComposerProps): ReactNode {
   const draft = useDraftText(props.draftText, props.onTextChange);
+  useRestoreOnError(props.error, props.draftText, draft);
   const send = (whileRunning: 'steer' | 'queue') => {
     if (draft.text.trim().length === 0) {
       return;

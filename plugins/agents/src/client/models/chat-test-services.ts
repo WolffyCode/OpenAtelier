@@ -109,6 +109,23 @@ export function onlineConnection(): HostConnectionInfo {
   };
 }
 
+/**
+ * 照真的发送：先把文字从草稿里拿走；排了错误的就把文字放回去再抛。拿走和放回在同一刻，
+ * 是故意的：界面得在看不到中间那个空串时也把字找回来。
+ */
+function sendLikeTheService(
+  conversation: Conversation,
+  push: (patch: Partial<Conversation>) => void,
+  failure: Error | null,
+): void {
+  const { draft } = conversation;
+  push({ draft: { ...draft, text: '' } });
+  if (failure !== null) {
+    push({ draft });
+    throw failure;
+  }
+}
+
 /** 一份不会变的对话列表。 */
 function staticList(agents: readonly Agent[]): AgentListLease {
   return {
@@ -120,7 +137,7 @@ function staticList(agents: readonly Agent[]): AgentListLease {
 
 /**
  * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻和引用。
- * `send` 默认按阶段回结果，排了错误的就抛。
+ * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
  */
 export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
   let conversation = initial;
@@ -159,9 +176,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     },
     send: async (_key, options): Promise<SendResult> => {
       sends.push(options.activeTurnBehavior);
-      if (sendFailure !== null) {
-        throw sendFailure;
-      }
+      sendLikeTheService(conversation, push, sendFailure);
       return conversation.phase === 'draft' ? 'created' : 'sent';
     },
     loadOlder: async () => {
