@@ -1,6 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
 import {
-  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -12,8 +11,8 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
-import { RemoteError } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
+import { codeOf, exists } from './fs-testing.ts';
 import {
   copyPath,
   createFile,
@@ -41,24 +40,6 @@ async function setup(): Promise<{ root: string; context: FileOperationContext }>
     protectedPaths: [join(root, 'home'), join(root, 'host')],
   };
   return { root, context };
-}
-
-async function codeOf(promise: Promise<unknown>): Promise<string> {
-  const error: unknown = await promise.then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-  if (!(error instanceof RemoteError)) {
-    throw new Error(`应该是 RemoteError，实际是 ${String(error)}`);
-  }
-  return error.code;
-}
-
-async function exists(path: string): Promise<boolean> {
-  return lstat(path).then(
-    () => true,
-    () => false,
-  );
 }
 
 describe('建一个空文件', () => {

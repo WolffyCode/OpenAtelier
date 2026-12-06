@@ -1,8 +1,8 @@
-import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RemoteError } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
+import { codeOf, exists } from './fs-testing.ts';
 import { moveToTrash } from './trash.ts';
 
 const leftovers: string[] = [];
@@ -15,24 +15,6 @@ async function temporaryRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-fs-trash-'));
   leftovers.push(root);
   return root;
-}
-
-async function exists(path: string): Promise<boolean> {
-  return lstat(path).then(
-    () => true,
-    () => false,
-  );
-}
-
-async function codeOf(promise: Promise<unknown>): Promise<string> {
-  const error: unknown = await promise.then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-  if (!(error instanceof RemoteError)) {
-    throw new Error(`应该是 RemoteError，实际是 ${String(error)}`);
-  }
-  return error.code;
 }
 
 const isMac = process.platform === 'darwin';
