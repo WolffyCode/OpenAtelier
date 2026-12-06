@@ -1,109 +1,17 @@
-import '@openatelier/ui/theme.css';
 import type { PickOptions } from '@openatelier/sdk';
-import { manyFiles, type FakeEntrySpec } from '@openatelier/testkit';
-import { darkTheme, LocaleProvider, StandaloneShortcutScope } from '@openatelier/ui';
-import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import {
-  DEV,
-  fakeHosts,
-  HOME,
-  hostId,
-  openPicker,
-  otherHostId,
-  settled,
-  type PickerSetup,
-} from '../models/picker-testing.ts';
-import { pickerShortcuts } from '../picker-shortcuts.ts';
-import { PickerView } from './picker-view.tsx';
+import { DEV, fakeHosts, HOME, hostId, otherHostId, settled } from '../models/picker-testing.ts';
+import { HUGE, LIWA, option, showAt, showPicker } from './picker-view-testing.tsx';
 
-const LOCALE = 'zh-CN';
-const BOX = { width: 880, height: 560, cols: 0, rows: 0 };
-const PLATFORM = { has: () => false };
-const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
-const POPUP_LAYER = 'popup';
-const LIWA = `${DEV}/liwa`;
-const HUGE = '/huge';
 const SLOW_READ_MS = 3000;
 const ALREADY_ADDED = '已在这棵树里';
-const ENTRIES: Readonly<Record<string, FakeEntrySpec>> = {
-  [`${HOME}/Desktop/vscode`]: 'dir',
-  [`${LIWA}/src/main.ts`]: 'file',
-  [`${LIWA}/README.md`]: 'file',
-  [`${DEV}/codex`]: 'dir',
-  [`${DEV}/GlassBar`]: 'dir',
-  [`${DEV}/notes.md`]: { kind: 'file', size: 2048 },
-  [`${DEV}/logo.png`]: 'file',
-  [`${DEV}/.env`]: 'file',
-  [`${DEV}/Locked`]: { kind: 'dir', isReadable: false },
-  [`${HOME}/Empty`]: 'dir',
-  [`${HOME}/OnlyHidden/.secret`]: 'file',
-  ...manyFiles(HUGE, 20_000),
-};
 
 const confirmButton = page.getByRole('button', { name: '添加项目', exact: true });
 
 /** 工具栏按钮鼠标停上去的提示。 */
 function titleOf(name: string): string | null {
   return page.getByRole('button', { name, exact: true }).element().getAttribute('title');
-}
-
-function option(name: string) {
-  return page.getByRole('option', { name, exact: true });
-}
-
-/** 起选择器模型、把界面画出来（880 × 560，跟弹层一样大）。 */
-async function showPicker(options: Partial<PickOptions> = {}, setup: PickerSetup = {}) {
-  await page.viewport(1200, 800);
-  const opened = await openPicker(
-    {
-      title: '添加项目',
-      subtitle: '选一个目录，加进对话树 1',
-      confirmLabel: '添加项目',
-      ...options,
-    },
-    { entries: ENTRIES, ...setup },
-  );
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
-  act(() =>
-    root.render(
-      <LocaleProvider locale={LOCALE}>
-        <StandaloneShortcutScope
-          keyboard={MAC_KEYBOARD}
-          owner={opened.model.type}
-          layer={POPUP_LAYER}
-          shortcuts={pickerShortcuts}
-          model={opened.model}
-          onError={() => undefined}
-        >
-          <PickerView
-            model={opened.model}
-            size={BOX}
-            isFocused
-            isActive
-            isReadOnly={false}
-            theme={darkTheme}
-            platform={PLATFORM}
-          />
-        </StandaloneShortcutScope>
-      </LocaleProvider>,
-    ),
-  );
-  onTestFinished(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
-  return opened;
-}
-
-async function showAt(path: string, options: Partial<PickOptions> = {}, setup: PickerSetup = {}) {
-  const opened = await showPicker({ startPath: path, ...options }, setup);
-  await settled(opened.model, path);
-  return opened;
 }
 
 // 2 万项要拉 20 页，比 settled 默认等的 1 秒久
@@ -253,7 +161,8 @@ describe('键盘', () => {
     expect(titleOf('图标')).toBe('图标 ⌘1');
     expect(titleOf('列表')).toBe('列表 ⌘2');
     expect(titleOf('分栏')).toBe('分栏 ⌘3');
-    expect(titleOf('返回')).toBe('返回');
+    expect(titleOf('返回')).toBe('返回 ⌘[');
+    expect(titleOf('前进')).toBe('前进 ⌘]');
   });
 });
 
@@ -333,58 +242,6 @@ describe('前往路径', () => {
     const search = page.getByRole('searchbox');
     await expect.element(search).toHaveValue('~/Developer/');
     await expect.element(search).toHaveFocus();
-  });
-});
-
-describe('新建文件夹', () => {
-  test('⌘⇧N：最前面多一项「未命名文件夹」，改名按 ↩ 建好、提示、选中它', async () => {
-    const { model } = await showAt(DEV, { allowCreateFolder: true });
-    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
-    const name = page.getByRole('textbox', { name: '新文件夹的名字' });
-    await expect.element(name).toHaveValue('未命名文件夹');
-    await expect.element(name).toHaveFocus();
-    await userEvent.keyboard('quartz{Enter}');
-    await expect.element(page.getByText('已新建「quartz」')).toBeVisible();
-    await expect.element(option('quartz')).toHaveAttribute('aria-selected', 'true');
-    expect(model.getState().target.paths).toEqual([`${DEV}/quartz`]);
-  });
-
-  test('Esc 不建；名字带 / 时不建、提示；重名提示', async () => {
-    const { model, files } = await showAt(DEV, { allowCreateFolder: true });
-    await userEvent.click(page.getByRole('button', { name: '新建文件夹' }));
-    await userEvent.keyboard('{Escape}');
-    await expect
-      .element(page.getByRole('textbox', { name: '新文件夹的名字' }))
-      .not.toBeInTheDocument();
-    await userEvent.click(page.getByRole('button', { name: '新建文件夹' }));
-    await userEvent.keyboard('a/b{Enter}');
-    await expect.element(page.getByText('名字不能空，也不能带 / \\ :')).toBeVisible();
-    await userEvent.click(page.getByRole('button', { name: '新建文件夹' }));
-    await userEvent.keyboard('liwa{Enter}');
-    await expect.element(page.getByText('已经有同名的了')).toBeVisible();
-    expect(files.calls.filter((call) => call.method === 'mkdir')).toHaveLength(0);
-    expect(model.getState().listing.path).toBe(DEV);
-  });
-
-  test('图标里也在最前面；分栏里先换成列表；不允许时没有按钮、⌘⇧N 不做事', async () => {
-    const { model } = await showAt(DEV, { allowCreateFolder: true });
-    await userEvent.keyboard('{Meta>}1{/Meta}');
-    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
-    await expect.element(page.getByRole('textbox', { name: '新文件夹的名字' })).toBeVisible();
-    await userEvent.keyboard('{Escape}');
-    await userEvent.keyboard('{Meta>}3{/Meta}');
-    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
-    await expect.element(page.getByText('分栏里没地方改名，先换成列表')).toBeVisible();
-    await expect.poll(() => model.getState().view).toBe('list');
-  });
-
-  test('调用方不允许时没有「新建文件夹」', async () => {
-    await showAt(DEV);
-    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
-    await expect.element(page.getByRole('button', { name: '新建文件夹' })).not.toBeInTheDocument();
-    await expect
-      .element(page.getByRole('textbox', { name: '新文件夹的名字' }))
-      .not.toBeInTheDocument();
   });
 });
 

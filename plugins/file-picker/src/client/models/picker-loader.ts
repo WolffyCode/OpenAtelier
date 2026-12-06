@@ -28,6 +28,11 @@ export interface Listing {
   readonly failure: ReadFailure | null;
 }
 
+/** 目录内容读出来了没有：第一页到了就算，后面的还在拉也算。 */
+export function isListed(listing: Listing): boolean {
+  return listing.status === 'partial' || listing.status === 'complete';
+}
+
 /** 还在问主目录在哪。 */
 export const LOCATING: Listing = {
   status: 'locating',

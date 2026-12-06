@@ -1,4 +1,4 @@
-import type { KeyPress } from '@openatelier/sdk';
+import { formatShortcut, type KeyPress } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {
   PICKER_SHORTCUT_KEYS,
@@ -48,18 +48,39 @@ describe('选择器的键：三种看法都一样的', () => {
 });
 
 describe('选择器声明的快捷键（需求 0045）', () => {
-  test('键位照访达：上一级、进去、搜索、前往文件夹、主目录、隐藏文件、新建文件夹、三种看法', () => {
-    expect(PICKER_SHORTCUT_KEYS).toEqual({
-      goUp: ['Mod+ArrowUp'],
-      open: ['Mod+ArrowDown'],
-      focusSearch: ['Mod+F'],
-      goToFolder: ['Mod+Shift+G'],
-      goHome: ['Mod+Shift+H'],
-      toggleHidden: ['Mod+Shift+.'],
-      newFolder: ['Mod+Shift+N'],
-      viewIcons: ['Mod+1'],
-      viewList: ['Mod+2'],
-      viewColumns: ['Mod+3'],
+  test('键位照访达：去哪、怎么看、新建，和对选中的项做的事（拷贝、粘贴、副本、废纸篓、菜单）', () => {
+    // 按 Mac 菜单里显示的样子核对，一条快捷键有几个键的用空格隔开
+    const shown = Object.fromEntries(
+      Object.entries(PICKER_SHORTCUT_KEYS).map(([id, keys]) => [
+        id,
+        keys.map((key) => formatShortcut(key, 'mac')).join(' '),
+      ]),
+    );
+    expect(shown).toEqual({
+      goUp: '⌘↑',
+      open: '⌘↓',
+      focusSearch: '⌘F',
+      goToFolder: '⇧⌘G',
+      goHome: '⇧⌘H',
+      toggleHidden: '⇧⌘.',
+      newFolder: '⇧⌘N',
+      viewIcons: '⌘1',
+      viewList: '⌘2',
+      viewColumns: '⌘3',
+      goBack: '⌘[',
+      goForward: '⌘]',
+      goDesktop: '⇧⌘D',
+      goDocuments: '⇧⌘O',
+      goDownloads: '⌥⌘L',
+      copy: '⌘C',
+      cut: '⌘X',
+      paste: '⌘V',
+      moveHere: '⌥⌘V',
+      duplicate: '⌘D',
+      copyPath: '⌥⌘C',
+      trash: '⌘⌫',
+      remove: '⌥⌘⌫',
+      menu: '⇧F10 Menu',
     });
   });
 
@@ -163,8 +184,8 @@ describe('搜索框里的键', () => {
 
 describe('新文件夹的名字框', () => {
   test('↩ 建，Esc 不建，别的照常打字', () => {
-    expect(renameKeyCommand(press('Enter'))).toEqual({ kind: 'commitFolder' });
-    expect(renameKeyCommand(press('Escape'))).toEqual({ kind: 'cancelFolder' });
+    expect(renameKeyCommand(press('Enter'))).toEqual({ kind: 'commitName' });
+    expect(renameKeyCommand(press('Escape'))).toEqual({ kind: 'cancelName' });
     expect(renameKeyCommand(press('a'))).toBeUndefined();
   });
 });

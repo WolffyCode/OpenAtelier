@@ -218,9 +218,14 @@ export function ShortcutScopeProvider<Specs extends CommandSpecs>(
 }
 
 const STANDALONE_SCOPE_KEY = 'standalone';
-const collectStandaloneScope: CollectScopes = (_target, scopeOf) => {
+// 跟外壳一样：焦点在视图自己画的弹层里（菜单、确认框）时，那是更里面的一层，视图的快捷键不算
+const INNER_POPUP: ShortcutScope = { layer: 'popup', isBlocking: true, bindings: [] };
+const collectStandaloneScope: CollectScopes = (target, scopeOf) => {
   const scope = scopeOf(STANDALONE_SCOPE_KEY);
-  return scope === undefined ? [] : [scope];
+  if (scope === undefined) {
+    return [];
+  }
+  return isInShortcutPopup(target) ? [INNER_POPUP, scope] : [scope];
 };
 
 /**
@@ -267,6 +272,14 @@ export function useShortcut(id: string, handler: (() => void) | undefined): void
  */
 export function useShortcutLabel(id: string): string | undefined {
   return useViewShortcuts().label(id);
+}
+
+/**
+ * 取快捷键显示用的字的函数，给要一次取好几条的地方用（比如拼菜单的每一项）；一条就用 {@link useShortcutLabel}。
+ */
+export function useShortcutLabeler(): (id: string) => string | undefined {
+  const view = useViewShortcuts();
+  return (id) => view.label(id);
 }
 
 /** 按钮提示上带着快捷键的字（「显示隐藏文件 ⇧⌘.」）；这条快捷键设成「不用」了就只有名字。 */

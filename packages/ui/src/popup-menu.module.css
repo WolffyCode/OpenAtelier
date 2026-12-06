@@ -1,0 +1,98 @@
+/* 弹出菜单（右键菜单、⇧F10 的菜单）。菜单和它的子菜单都摆在同一个定位框里，所以外面这一层不占位置 */
+.layer {
+  display: contents;
+}
+.menu {
+  position: absolute;
+  z-index: 10;
+  min-width: 230px;
+  max-width: calc(100% - 12px);
+  padding: 5px;
+  border: 1px solid #3a3f4a;
+  border-radius: 9px;
+  background: #2b3039;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  outline: none;
+  animation: pop 0.12s var(--oa-ease);
+}
+/* 菜单自己拿着键盘焦点，亮着的那一项就是焦点在哪：不再给整个菜单画全局的焦点框（它还会把圆角改小） */
+.menu:focus-visible {
+  outline: none;
+  border-radius: 9px;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+.item[data-hot='true'] {
+  background: #3574f0;
+}
+.item[aria-disabled='true'] {
+  color: var(--oa-fg-xmuted);
+}
+.item[aria-disabled='true'][data-hot='true'] {
+  background: none;
+}
+.item[data-danger='true'] {
+  color: var(--oa-danger);
+}
+.item[data-danger='true'][data-hot='true'] {
+  background: var(--oa-danger-strong);
+  color: #fff;
+}
+/* 打勾的位置：有一项能打勾时，整个菜单的字都往右让出这一格 */
+.check {
+  width: 12px;
+  flex: none;
+  text-align: center;
+  font-size: 11px;
+}
+.shortcut {
+  margin-left: auto;
+  padding-left: 18px;
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-xmuted);
+}
+.letter {
+  margin-left: auto;
+  padding-left: 18px;
+  font: 11px var(--oa-font-mono);
+  color: #5d6168;
+}
+.shortcut + .letter {
+  margin-left: 8px;
+  padding-left: 0;
+}
+.arrow {
+  margin-left: auto;
+  padding-left: 18px;
+  color: var(--oa-fg-xmuted);
+}
+.item[data-hot='true'] .shortcut,
+.item[data-hot='true'] .letter,
+.item[data-hot='true'] .arrow {
+  color: #fff;
+}
+.separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: #3a3f4a;
+}

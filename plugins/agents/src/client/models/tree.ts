@@ -469,7 +469,6 @@ async function pickProjectFolder(
     title: treeMessages.ref('pickProjectTitle'),
     confirmLabel: treeMessages.ref('pickProjectConfirm'),
     rememberKey: ADD_PROJECT_MEMORY_KEY,
-    allowCreateFolder: true,
     disabled: projects.map((project) => ({
       hostId: project.hostId,
       path: project.path,

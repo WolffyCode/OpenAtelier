@@ -285,33 +285,7 @@ describe('能不能选、交出去什么', () => {
   });
 });
 
-describe('新建文件夹、换电脑', () => {
-  test('允许时建在当前目录并选中它；名字不能用、重名都不建；不允许时不建', async () => {
-    const { model } = await openPicker({ startPath: DEV, allowCreateFolder: true });
-    await settled(model, DEV);
-    expect(await model.dispatch('createFolder', { name: ' 新项目 ' })).toEqual({
-      status: 'created',
-      path: `${DEV}/新项目`,
-    });
-    expect(names(model)).toContain('新项目');
-    expect(model.getState().target.paths).toEqual([`${DEV}/新项目`]);
-    expect(await model.dispatch('createFolder', { name: '新项目' })).toEqual({
-      status: 'rejected',
-      reason: 'taken',
-    });
-    expect(await model.dispatch('createFolder', { name: 'a/b' })).toEqual({
-      status: 'rejected',
-      reason: 'invalid-character',
-    });
-
-    const locked = await openPicker({ startPath: DEV });
-    await settled(locked.model, DEV);
-    expect(await locked.model.dispatch('createFolder', { name: '新项目' })).toEqual({
-      status: 'rejected',
-      reason: 'not-allowed',
-    });
-  });
-
+describe('换电脑', () => {
   test('lockHost 时换电脑不做事；不锁时换过去、从那台的起点读', async () => {
     const locked = await openPicker({ startPath: DEV, lockHost: true });
     expect(await locked.model.dispatch('switchHost', { hostId: otherHostId })).toEqual({

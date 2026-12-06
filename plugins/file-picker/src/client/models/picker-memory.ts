@@ -1,6 +1,7 @@
 // 这一版只记在内存里，刷新就没了：插件还没有自己的存储，等有了再持久化（需求 0035「已定的默认」）
 import type { FsSort, HostId } from '@openatelier/sdk';
 import type { PickerView } from './key-table.ts';
+import type { PickerClipboard } from './picker-clipboard.ts';
 
 /** 全局一份、跟着人走的看法：图标、列表还是分栏，排序，显不显示隐藏文件。 */
 export interface PickerPreferences {
@@ -15,7 +16,10 @@ export interface RecentDirectory {
   readonly name: string;
 }
 
-/** 选择器记住的东西：每种用法（`rememberKey`）在每台电脑上停在哪个目录、每台电脑最近选过的目录，以及全局的看法。 */
+/**
+ * 选择器记住的东西：每种用法（`rememberKey`）在每台电脑上停在哪个目录、每台电脑最近选过的目录、全局的看法，
+ * 以及剪贴板（关了选择器再开还能贴）。
+ */
 export interface PickerMemory {
   lastDirectory(place: {
     readonly hostId: HostId;
@@ -31,6 +35,9 @@ export interface PickerMemory {
   rememberRecent(hostId: HostId, recent: RecentDirectory): void;
   preferences(): PickerPreferences;
   updatePreferences(change: Partial<PickerPreferences>): void;
+  /** 剪贴板里记着的东西，空着是 `null`。 */
+  clipboard(): PickerClipboard | null;
+  setClipboard(clipboard: PickerClipboard | null): void;
 }
 
 // 照界面设计第 3 节：列表是默认的看法，按名称升序，不显示隐藏文件
@@ -53,6 +60,7 @@ export function createPickerMemory(): PickerMemory {
   const directories = new Map<string, string>();
   const recentsByHost = new Map<HostId, readonly RecentDirectory[]>();
   let preferences = DEFAULT_PREFERENCES;
+  let clipboard: PickerClipboard | null = null;
   return {
     lastDirectory: (place) => directories.get(keyOf(place)),
     rememberDirectory: (place, path) => {
@@ -66,6 +74,10 @@ export function createPickerMemory(): PickerMemory {
     preferences: () => preferences,
     updatePreferences: (change) => {
       preferences = { ...preferences, ...change };
+    },
+    clipboard: () => clipboard,
+    setClipboard: (next) => {
+      clipboard = next;
     },
   };
 }

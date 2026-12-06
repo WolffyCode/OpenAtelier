@@ -2,6 +2,7 @@
 import { formatMessage } from '@openatelier/sdk';
 import { useShortcutLabel } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
+import type { PickerBusy } from '../models/file-operations.ts';
 import type { Listing } from '../models/picker-loader.ts';
 import type { PickerState } from '../models/picker-session.ts';
 import { usePathDisplay, useTextContext, type PickerViewProps } from './picker-hooks.ts';
@@ -12,10 +13,19 @@ const STATUS_ROLE = 'status';
 // 选择器声明的「显示隐藏文件」的 id（index.ts）
 const TOGGLE_HIDDEN_SHORTCUT = 'toggleHidden';
 const ALERT_ROLE = 'alert';
+const HOME_PLACE = 'home';
 const BUTTON_TYPE = 'button';
 // 本机读得快就不闪：120 ms 还没回才出骨架；1 秒还没回再写一句「正在读…」（界面设计第 4 节）
 const SKELETON_DELAY_MS = 120;
 const BANNER_DELAY_MS = 1000;
+// 拷一个文件、删一项一般一眨眼就完：400 ms 还没完才写「正在拷贝…」
+const BUSY_DELAY_MS = 400;
+const BUSY_TEXT = {
+  copying: 'busyCopying',
+  moving: 'busyMoving',
+  trashing: 'busyTrashing',
+  removing: 'busyRemoving',
+} as const;
 // 骨架条长短不一，看着像真的行
 const SKELETON_WIDTHS = ['46%', '38%', '52%', '30%', '44%', '36%', '50%', '34%'];
 const SKELETON_ICON_WIDTH = 16;
@@ -28,18 +38,19 @@ function isReading(listing: Listing): boolean {
 }
 
 /**
- * 同一次读（`reading` 是读的那一份目录状态，没在读时是 `null`）持续了 `delayMs` 以后才为真；读完、换了一次读马上变回假。
+ * 同一件要等的事（`pending` 是读的那一份目录状态、正在做的文件操作，没在等时是 `null`）持续了 `delayMs` 以后才为真；
+ * 做完、换了一件马上变回假。
  */
-function useDelayed(reading: Listing | null, delayMs: number): boolean {
-  const [due, setDue] = useState<Listing | null>(null);
+function useDelayed(pending: Listing | PickerBusy | null, delayMs: number): boolean {
+  const [due, setDue] = useState<Listing | PickerBusy | null>(null);
   useEffect(() => {
-    if (reading === null) {
+    if (pending === null) {
       return undefined;
     }
-    const timer = setTimeout(() => setDue(reading), delayMs);
+    const timer = setTimeout(() => setDue(pending), delayMs);
     return () => clearTimeout(timer);
-  }, [reading, delayMs]);
-  return reading !== null && due === reading;
+  }, [pending, delayMs]);
+  return pending !== null && due === pending;
 }
 
 function readingOf(listing: Listing): Listing | null {
@@ -61,6 +72,21 @@ export function ReadingBanner(props: { readonly state: PickerState }): ReactNode
     <div role={STATUS_ROLE} className={styles.banner}>
       <span className={styles.spinner} />
       <span>{formatMessage(text.reading, { name })}</span>
+    </div>
+  );
+}
+
+/** 文件操作（拷贝、移动、删除）做了一会儿还没完时顶上的一条「正在拷贝…」。 */
+export function BusyBanner(props: { readonly busy: PickerBusy | null }): ReactNode {
+  const { text } = useTextContext();
+  const isShown = useDelayed(props.busy, BUSY_DELAY_MS);
+  if (!isShown || props.busy === null) {
+    return null;
+  }
+  return (
+    <div role={STATUS_ROLE} className={styles.banner}>
+      <span className={styles.spinner} />
+      <span>{text[BUSY_TEXT[props.busy]]}</span>
     </div>
   );
 }
@@ -135,7 +161,7 @@ function FailureExit(props: PickerViewProps): ReactNode {
     <button
       type={BUTTON_TYPE}
       className={styles.footerButton}
-      onClick={() => void model.dispatch('goHome', {})}
+      onClick={() => void model.dispatch('goToPlace', { kind: HOME_PLACE })}
     >
       {text.goHome}
     </button>

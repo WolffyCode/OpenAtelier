@@ -10,9 +10,14 @@ import {
   type z,
 } from '@openatelier/sdk';
 import { pathsInside, withExpandedRows } from './expanded-rows.ts';
+import {
+  FileOperations,
+  type FileChange,
+  type OperationHost,
+  type PickerBusy,
+} from './file-operations.ts';
 import { LatestOnly } from './latest-only.ts';
 import { findTypeAheadMatch, typeAhead, type TypeAhead } from './name-match.ts';
-import { checkFolderName } from './new-folder-name.ts';
 import { completePathInput, isPathInput } from './path-input.ts';
 import {
   ancestorPaths,
@@ -20,7 +25,14 @@ import {
   pickerColumns,
   type PickerColumn,
 } from './picker-columns.ts';
-import { DirectoryLoader, LOCATING, type Listing, type ListSink } from './picker-loader.ts';
+import type { PickerClipboard } from './picker-clipboard.ts';
+import {
+  DirectoryLoader,
+  isListed,
+  LOCATING,
+  type Listing,
+  type ListSink,
+} from './picker-loader.ts';
 import type { PickerMemory, PickerPreferences, RecentDirectory } from './picker-memory.ts';
 import { isFolder, PickerRowMaker, type PickerRow, type PickerTarget } from './picker-rows.ts';
 import {
@@ -65,6 +77,7 @@ interface PickerPlaces {
  * 是返回、前进能去的目录，最近的在 `back` 末尾、`forward` 开头。`sideListings` 是当前目录之外读着的目录（分栏左边的上级、
  * 选中的文件夹那一列、列表里展开的文件夹）。`filterIndex` 是用着调用方给的第几个筛选，`null` 是所有文件。
  * `suggestions` 是搜索框里问后台的「其他位置」，`pathLookup` 是打的是路径时看到的样子；不在用时是 `null`。
+ * `clipboard` 是选择器的剪贴板，`conflict` 是粘贴时重名、等用户答怎么办的那一项，`busy` 是正在做的文件操作（需求 0047）。
  */
 export interface PickerState extends PickerPreferences {
   readonly options: PickerParams;
@@ -87,24 +100,21 @@ export interface PickerState extends PickerPreferences {
   readonly rows: readonly PickerRow[];
   readonly columns: readonly PickerColumn[];
   readonly target: PickerTarget;
+  readonly clipboard: PickerClipboard | null;
+  readonly conflict: { readonly name: string } | null;
+  readonly busy: PickerBusy | null;
 }
 
-type PickerContext = CommandContext<PickerState>;
-type StateChange = Partial<Omit<PickerState, 'rows' | 'columns' | 'target'>>;
-type FolderOutcome =
-  | { readonly status: 'created'; readonly path: string }
-  | {
-      readonly status: 'rejected';
-      readonly reason: 'not-allowed' | 'not-ready' | 'empty' | 'invalid-character' | 'taken';
-    };
+/** 选择器的命令拿到的上下文。 */
+export type PickerContext = CommandContext<PickerState>;
+/** 能直接改的那几项状态；行、分栏、主按钮是算出来的。 */
+export type StateChange = Partial<Omit<PickerState, 'rows' | 'columns' | 'target'>>;
+/** 去哪个常用位置：主目录、桌面、文稿、下载。 */
+export type PlaceKind = Extract<Place['kind'], 'home' | 'desktop' | 'documents' | 'downloads'>;
 type PlacesOutcome = { readonly places: PickerPlaces } | { readonly error: unknown };
 
 const NO_COLUMNS: readonly PickerColumn[] = [];
 const ALL_FILES = 'all';
-
-function isListed(listing: Listing): boolean {
-  return listing.status === 'partial' || listing.status === 'complete';
-}
 
 /** 现在这个目录能不能当「什么都没选时交出去的那个」：第一页到了才算定下来，读失败的算读不了。 */
 function directoryOf(listing: Listing): RecentDirectory | null {
@@ -115,8 +125,18 @@ function directoryOf(listing: Listing): RecentDirectory | null {
   return { path: listing.path, name: listing.segments.at(-1)?.label ?? listing.path };
 }
 
-function homeOf(places: PickerPlaces | null): string | undefined {
-  return places?.favorites.find((place) => place.kind === 'home')?.path;
+function placeOf(places: PickerPlaces | null, kind: PlaceKind): string | undefined {
+  return places?.favorites.find((place) => place.kind === kind)?.path;
+}
+
+/** 选中的项里去掉 `removed` 这几个；一个都没去掉就原样。 */
+function withoutRemoved(selection: Selection, removed: ReadonlySet<string>): Selection {
+  const kept = [...selection.selected].filter((path) => !removed.has(path));
+  if (kept.length === selection.selected.size) {
+    return selection;
+  }
+  const last = kept.at(-1);
+  return last === undefined ? EMPTY_SELECTION : { ...selectOnly(last), selected: new Set(kept) };
 }
 
 // 本机在前，其余照登记的先后；还没连上过（没有 hostId）的不列
@@ -139,7 +159,9 @@ function hostsOf(connections: readonly HostConnectionInfo[]): PickerHost[] {
  * 一个开着的选择器背后的东西：读目录的、算行的、记忆，以及每条命令的实现。命令都很快返回，读目录在后台进行，
  * 进展经命令拿到的上下文写回状态（跟 `start` 的 `self` 是同一个），实例销毁时一起停下。
  */
-export class PickerSession {
+export class PickerSession implements OperationHost {
+  /** 动盘上东西的命令（新建、改名、粘贴、删除……）。 */
+  readonly files: FileOperations;
   private readonly ctx: Context;
   private readonly params: PickerParams;
   private readonly memory: PickerMemory;
@@ -160,6 +182,12 @@ export class PickerSession {
     this.params = deps.params;
     this.memory = deps.memory;
     this.loader = new DirectoryLoader({ fs: this.ctx.fs, logError: this.logError });
+    this.files = new FileOperations({
+      fs: this.ctx.fs,
+      memory: this.memory,
+      host: this,
+      logError: this.logError,
+    });
   }
 
   initialState(): PickerState {
@@ -185,6 +213,9 @@ export class PickerSession {
       rows: [],
       columns: NO_COLUMNS,
       target: { paths: [], isCurrentDirectory: false },
+      clipboard: this.memory.clipboard(),
+      conflict: null,
+      busy: null,
     });
   }
 
@@ -239,10 +270,11 @@ export class PickerSession {
     }
   }
 
-  goHome(context: PickerContext): void {
-    const home = homeOf(context.getState().places);
-    if (home !== undefined) {
-      this.enter(home, context);
+  /** 去一个常用位置；这台电脑上没有的不动。 */
+  goToPlace(kind: PlaceKind, context: PickerContext): void {
+    const path = placeOf(context.getState().places, kind);
+    if (path !== undefined) {
+      this.enter(path, context);
     }
   }
 
@@ -499,33 +531,45 @@ export class PickerSession {
     return { status: 'switched' };
   }
 
-  async createFolder(typed: string, context: PickerContext): Promise<FolderOutcome> {
-    if (this.params.allowCreateFolder !== true) {
-      return { status: 'rejected', reason: 'not-allowed' };
+  /**
+   * 一个目录里多了、少了几项（新建、改名、粘贴、删掉以后）：少掉的不再选着；是读完了的当前目录就地改，还在读的重读一遍
+   * （读到一半的页里没有新来的项）；是旁边读着的目录（列表里展开的、分栏的别的列）就丢掉重读。
+   */
+  applyFileChange(context: PickerContext, change: FileChange): void {
+    const state = context.getState();
+    const added = change.added ?? [];
+    const selection = withoutRemoved(state.selection, new Set(change.removed));
+    if (change.directory !== state.listing.path) {
+      this.side?.drop(change.directory);
+      this.update(context, { selection, sideListings: this.side?.snapshot() ?? {} });
+      return;
     }
-    const { listing, hostId } = context.getState();
-    if (listing.path === null || !isListed(listing)) {
-      return { status: 'rejected', reason: 'not-ready' };
+    if (state.listing.status !== 'complete') {
+      this.update(context, { selection });
+      this.load(change.directory, context);
+      return;
     }
-    const check = checkFolderName(
-      typed,
-      listing.entries.map((entry) => entry.name),
-    );
-    if (check.kind !== 'ok') {
-      return { status: 'rejected', reason: check.kind };
+    const replaced = new Set([...(change.removed ?? []), ...added.map((entry) => entry.path)]);
+    const kept = state.listing.entries.filter((entry) => !replaced.has(entry.path));
+    this.update(context, {
+      selection,
+      listing: { ...state.listing, entries: [...kept, ...added] },
+    });
+  }
+
+  /** 选中这几项里显示着、点得中的（不能多选时只选最后一项）；一项都没有就不动。 */
+  select(context: PickerContext, paths: readonly string[]): void {
+    const wanted = new Set(paths);
+    const clickable = context
+      .getState()
+      .rows.filter((row) => wanted.has(row.entry.path) && row.canClick)
+      .map((row) => row.entry.path);
+    const last = clickable.at(-1);
+    if (last === undefined) {
+      return;
     }
-    let created: FsEntry;
-    try {
-      created = await this.ctx.fs.call('mkdir', { hostId, parent: listing.path, name: check.name });
-    } catch (error) {
-      // 大小写不同的重名由后台建的时候报（0028），跟界面挡下的重名一样处理
-      if (error instanceof RemoteError && error.code === 'CONFLICT') {
-        return { status: 'rejected', reason: 'taken' };
-      }
-      throw error;
-    }
-    this.addCreatedFolder(context, { parent: listing.path, entry: created });
-    return { status: 'created', path: created.path };
+    const selected = this.params.mode === 'files' ? clickable : [last];
+    this.update(context, { selection: { ...selectOnly(last), selected: new Set(selected) } });
   }
 
   confirm(context: PickerContext): { status: 'confirmed' | 'blocked' } {
@@ -607,7 +651,7 @@ export class PickerSession {
       this.loader.reportLocateFailure(outcome.error, sink);
       return undefined;
     }
-    const home = homeOf(outcome.places);
+    const home = placeOf(outcome.places, 'home');
     if (home === undefined) {
       const { hostId } = context.getState();
       this.loader.reportLocateFailure(
@@ -801,17 +845,5 @@ export class PickerSession {
     if (state.selection.selected.size === 0 && first !== undefined) {
       this.update(context, { selection: selectOnly(first.entry.path) });
     }
-  }
-
-  private addCreatedFolder(
-    context: PickerContext,
-    created: { readonly parent: string; readonly entry: FsEntry },
-  ): void {
-    const state = context.getState();
-    if (state.listing.path !== created.parent) {
-      return;
-    }
-    const listing = { ...state.listing, entries: [...state.listing.entries, created.entry] };
-    this.update(context, { listing, query: '', selection: selectOnly(created.entry.path) });
   }
 }

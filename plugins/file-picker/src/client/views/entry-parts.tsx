@@ -36,6 +36,20 @@ export function ReasonTag(props: { readonly reason: DisplayText | undefined }): 
   return <span className={styles.tag}>{display(props.reason)}</span>;
 }
 
+/** 行上除了选中以外的记号：被剪切了、还没贴的（变淡），右键菜单正对着的（画一圈）。 */
+export interface RowMarks {
+  readonly cut: ReadonlySet<string>;
+  readonly menuTargets: ReadonlySet<string>;
+}
+
+/** 一项按记号加的样式；三种看法里一样。 */
+export function markClass(path: string, marks: RowMarks): string {
+  return joinClassNames(
+    marks.cut.has(path) && styles.cut,
+    marks.menuTargets.has(path) && styles.menuTarget,
+  );
+}
+
 /** 一行按状态加的样式：选中、点不中、隐藏文件。 */
 export function rowStateClass(row: PickerRow, isSelected: boolean): string {
   return joinClassNames(

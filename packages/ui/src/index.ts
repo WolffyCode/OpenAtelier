@@ -28,6 +28,7 @@ export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boun
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
 export { Markdown } from './markdown.tsx';
+export { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
   KeyCap,
@@ -51,6 +52,7 @@ export {
   useKeyboardSettings,
   useShortcut,
   useShortcutLabel,
+  useShortcutLabeler,
   withShortcutLabel,
   type CollectScopes,
 } from './shortcuts.tsx';

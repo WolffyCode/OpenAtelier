@@ -98,8 +98,10 @@ describe('打开和离开设置（需求 0048）', () => {
     await userEvent.keyboard('{Meta>},{/Meta}');
     await expect.element(canvasRegion).toBeVisible();
 
+    // 点图标打开的，光标不动
     await userEvent.click(settingsButton);
     await expect.element(settingsRegion).toBeVisible();
+    await expect.element(searchBox).not.toHaveFocus();
     await userEvent.keyboard('{Escape}');
     await expect.element(canvasRegion).toBeVisible();
 

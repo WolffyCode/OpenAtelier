@@ -1,4 +1,5 @@
 import type { AgentId, HostId } from '@openatelier/sdk';
+import type { TREE_SHORTCUT_KEYS } from './tree-keys.ts';
 import type { TreeCommandCall } from './tree-navigation.ts';
 import { SECTION_KEYS, type TreeRow } from './tree-rows.ts';
 
@@ -25,8 +26,10 @@ export type TreeMenuEntry =
       readonly id: TreeMenuItemId;
       /** 菜单开着时按这个字母直接选。 */
       readonly letter: string;
-      /** 右边提示的快捷键。 */
-      readonly shortcut?: string;
+      /** 右边写哪条声明的快捷键的键（树卡的 `shortcuts` 里的 id），改了键跟着变。 */
+      readonly shortcutId?: keyof typeof TREE_SHORTCUT_KEYS;
+      /** 右边写的不是声明的快捷键、而是列表自己认的键（↩ 打开）。 */
+      readonly keyHint?: string;
       readonly isDanger?: boolean;
       /** 文案里要填的数，比如「查看已归档（N）」。 */
       readonly count?: number;
@@ -42,7 +45,7 @@ function openItem(ref: { readonly hostId: HostId; readonly agentId: AgentId }): 
     kind: 'item',
     id: 'openConversation',
     letter: 'O',
-    shortcut: '↩',
+    keyHint: '↩',
     call: { command: 'openConversation', input: ref },
   };
 }
@@ -63,7 +66,7 @@ function conversationMenu(row: RowOf<'conversation'>): TreeMenuEntry[] {
     kind: 'item',
     id: 'openConversationInNewCard',
     letter: 'N',
-    shortcut: '⇧↩',
+    shortcutId: 'openInNewCard',
     call: { command: 'openConversation', input: { ...ref, placement: 'new-card' } },
   };
   const rename: TreeMenuEntry = {
@@ -76,7 +79,7 @@ function conversationMenu(row: RowOf<'conversation'>): TreeMenuEntry[] {
     kind: 'item',
     id: 'archiveConversation',
     letter: 'A',
-    shortcut: '⌘⌫',
+    shortcutId: 'archive',
     call: { command: 'archiveConversation', input: ref },
   };
   if (row.state !== 'running') {
@@ -86,7 +89,7 @@ function conversationMenu(row: RowOf<'conversation'>): TreeMenuEntry[] {
     kind: 'item',
     id: 'stopConversation',
     letter: 'S',
-    shortcut: '⌘.',
+    shortcutId: 'stop',
     call: { command: 'stopConversation', input: ref },
   };
   return [open, openInNewCard, SEPARATOR, rename, SEPARATOR, stop, archive];
@@ -150,7 +153,7 @@ function chatsSectionMenu(row: RowOf<'section'>): TreeMenuEntry[] {
       kind: 'item',
       id: 'newConversation',
       letter: 'N',
-      shortcut: '⇧⌘O',
+      shortcutId: 'newConversation',
       call: { command: 'newConversation', input: {} },
     },
     ...viewArchivedItems(SECTION_KEYS.chats, row.archivedCount),

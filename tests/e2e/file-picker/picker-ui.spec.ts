@@ -129,14 +129,115 @@ test('打路径：Tab 补全、↩ 进去；⌘⇧G 填上当前目录', async (
   await expect(search).toHaveValue(new RegExp(`alpha/$`));
 });
 
-test('新建文件夹：⌘⇧N 起名字、↩ 建，硬盘上真的多了这个目录', async ({ page }) => {
-  await openPicker(page, { allowCreateFolder: true });
+const RIGHT_BUTTON = 'right';
+
+function nameBox(page: Page) {
+  return page.getByRole('textbox', { name: '名字' });
+}
+
+// 一项的无障碍名后面还带着它的快捷键：名字后面接着键或者到头才算
+function menuItem(page: Page, name: string) {
+  return page.getByRole('menuitem', { name: new RegExp(`^${name}\\s*([⌃⌥⇧⌘].*)?$`, 'u') });
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    // stat 失败就是不在了（这里的路径都在临时目录里，没有别的原因）
+    return false;
+  }
+}
+
+/** 在目录内容下面的空白处点右键：几行内容下面都是空的。 */
+async function rightClickBlank(page: Page): Promise<void> {
+  const content = page.getByRole('listbox', { name: '目录内容' });
+  const box = await content.boundingBox();
+  if (box === null) {
+    throw new Error('目录内容没画出来');
+  }
+  await content.click({
+    ...WITHOUT_SCROLLING,
+    button: RIGHT_BUTTON,
+    position: { x: box.width / 2, y: box.height - 20 },
+  });
+}
+
+test('新建文件夹：⌘⇧N 起名字、↩ 建，硬盘上真的多了这个目录；底栏没有「新建文件夹」按钮', async ({
+  page,
+}) => {
+  await openPicker(page);
+  await expect(page.getByRole('button', { name: '新建文件夹' })).toHaveCount(0);
   await page.keyboard.press('Meta+Shift+N');
-  const name = page.getByRole('textbox', { name: '新文件夹的名字' });
-  await expect(name).toHaveValue('未命名文件夹');
+  await expect(nameBox(page)).toHaveValue('未命名文件夹');
   await page.keyboard.type('gamma');
   await page.keyboard.press('Enter');
   await expect(page.getByText('已新建「gamma」')).toBeVisible();
   await expect(option(page, 'gamma')).toHaveAttribute('aria-selected', 'true');
   expect((await stat(join(projects, 'gamma'))).isDirectory()).toBe(true);
+});
+
+test('右键空白处「新建 ▸ Markdown」建出空文件；右键它「重命名…」，硬盘上跟着改名', async ({
+  page,
+}) => {
+  await openPicker(page, { mode: 'file' });
+  await rightClickBlank(page);
+  await menuItem(page, '新建').hover(WITHOUT_SCROLLING);
+  await menuItem(page, 'Markdown（.md）').click(WITHOUT_SCROLLING);
+  await expect(nameBox(page)).toHaveValue('未命名.md');
+  await page.keyboard.type('plan');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已新建「plan.md」')).toBeVisible();
+  expect((await stat(join(projects, 'plan.md'))).size).toBe(0);
+
+  await option(page, 'plan.md').click({ ...WITHOUT_SCROLLING, button: RIGHT_BUTTON });
+  await menuItem(page, '重命名…').click(WITHOUT_SCROLLING);
+  await expect(nameBox(page)).toHaveValue('plan.md');
+  await page.keyboard.type('roadmap');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('已改名为「roadmap.md」')).toBeVisible();
+  await expect(option(page, 'roadmap.md')).toHaveAttribute('aria-selected', 'true');
+  expect(await pathExists(join(projects, 'roadmap.md'))).toBe(true);
+  expect(await pathExists(join(projects, 'plan.md'))).toBe(false);
+});
+
+test('⌘C 拷贝、进另一个目录 ⌘V：盘上多一份；再贴一次重名，选「保留两者」多出「名字 2」', async ({
+  page,
+}) => {
+  await openPicker(page);
+  await option(page, 'beta').click(WITHOUT_SCROLLING);
+  await page.keyboard.press('Meta+C');
+  await option(page, 'alpha').dblclick(WITHOUT_SCROLLING);
+  await waitListed(page, join(projects, 'alpha'));
+  await page.keyboard.press('Meta+V');
+  await expect(page.getByText('已粘贴 1 项')).toBeVisible();
+  await expect(option(page, 'beta')).toHaveAttribute('aria-selected', 'true');
+  expect((await stat(join(projects, 'alpha', 'beta'))).isDirectory()).toBe(true);
+  expect(await pathExists(join(projects, 'beta'))).toBe(true);
+
+  await page.keyboard.press('Meta+V');
+  await expect(page.getByRole('alertdialog', { name: '这里已经有「beta」了' })).toBeVisible();
+  await page.getByRole('button', { name: '保留两者' }).click(WITHOUT_SCROLLING);
+  await expect(option(page, 'beta 2')).toBeVisible();
+  expect((await stat(join(projects, 'alpha', 'beta 2'))).isDirectory()).toBe(true);
+});
+
+test('右键「立即删除…」先问，确认了盘上才没有', async ({ page }) => {
+  await mkdir(join(projects, 'doomed', 'inside'), { recursive: true });
+  await openPicker(page);
+  await option(page, 'doomed').click({ ...WITHOUT_SCROLLING, button: RIGHT_BUTTON });
+  await menuItem(page, '立即删除…').click(WITHOUT_SCROLLING);
+  const dialog = page.getByRole('alertdialog', { name: '立即删除「doomed」？' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await pathExists(join(projects, 'doomed'))).toBe(true);
+
+  await option(page, 'doomed').click(WITHOUT_SCROLLING);
+  await page.keyboard.press('Meta+Alt+Backspace');
+  await page.getByRole('button', { name: '立即删除' }).click(WITHOUT_SCROLLING);
+  await expect(page.getByText('已删除')).toBeVisible();
+  await expect(option(page, 'doomed')).toHaveCount(0);
+  expect(await pathExists(join(projects, 'doomed'))).toBe(false);
 });
