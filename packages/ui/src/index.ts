@@ -30,6 +30,19 @@ export { hasIcon, Icon } from './icons.tsx';
 export { Markdown } from './markdown.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
+  KeyCap,
+  SettingsLinkRow,
+  SettingsList,
+  SettingsListItem,
+  SettingsNextProvider,
+  SettingsPane,
+  SettingsRow,
+  SettingsSection,
+  SettingsTitle,
+  Switch,
+  useIsOpenNext,
+} from './settings-parts.tsx';
+export {
   isInShortcutPopup,
   ShortcutRoot,
   ShortcutScopeProvider,
