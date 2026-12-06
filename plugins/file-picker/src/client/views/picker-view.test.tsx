@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import type { PickOptions } from '@openatelier/sdk';
 import { manyFiles, type FakeEntrySpec } from '@openatelier/testkit';
-import { darkTheme, LocaleProvider } from '@openatelier/ui';
+import { darkTheme, LocaleProvider, StandaloneShortcutScope } from '@openatelier/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -16,11 +16,14 @@ import {
   settled,
   type PickerSetup,
 } from '../models/picker-testing.ts';
+import { pickerShortcuts } from '../picker-shortcuts.ts';
 import { PickerView } from './picker-view.tsx';
 
 const LOCALE = 'zh-CN';
 const BOX = { width: 880, height: 560, cols: 0, rows: 0 };
 const PLATFORM = { has: () => false };
+const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
+const POPUP_LAYER = 'popup';
 const LIWA = `${DEV}/liwa`;
 const HUGE = '/huge';
 const SLOW_READ_MS = 3000;
@@ -41,6 +44,11 @@ const ENTRIES: Readonly<Record<string, FakeEntrySpec>> = {
 };
 
 const confirmButton = page.getByRole('button', { name: '添加项目', exact: true });
+
+/** 工具栏按钮鼠标停上去的提示。 */
+function titleOf(name: string): string | null {
+  return page.getByRole('button', { name, exact: true }).element().getAttribute('title');
+}
 
 function option(name: string) {
   return page.getByRole('option', { name, exact: true });
@@ -64,15 +72,24 @@ async function showPicker(options: Partial<PickOptions> = {}, setup: PickerSetup
   act(() =>
     root.render(
       <LocaleProvider locale={LOCALE}>
-        <PickerView
+        <StandaloneShortcutScope
+          keyboard={MAC_KEYBOARD}
+          owner={opened.model.type}
+          layer={POPUP_LAYER}
+          shortcuts={pickerShortcuts}
           model={opened.model}
-          size={BOX}
-          isFocused
-          isActive
-          isReadOnly={false}
-          theme={darkTheme}
-          platform={PLATFORM}
-        />
+          onError={() => undefined}
+        >
+          <PickerView
+            model={opened.model}
+            size={BOX}
+            isFocused
+            isActive
+            isReadOnly={false}
+            theme={darkTheme}
+            platform={PLATFORM}
+          />
+        </StandaloneShortcutScope>
       </LocaleProvider>,
     ),
   );
@@ -215,6 +232,28 @@ describe('键盘', () => {
     await userEvent.click(page.getByRole('button', { name: '显示隐藏文件' }));
     await expect.element(option('.env')).toBeVisible();
     await expect.element(page.getByText('7 项', { exact: true })).toBeVisible();
+  });
+
+  test('⇧⌘. 切显示隐藏文件，光标在搜索框里也管用；⌘↑ 在搜索框里是挪光标，不换目录（需求 0045）', async () => {
+    const { model } = await showAt(DEV);
+    await userEvent.keyboard('{Meta>}{Shift>}.{/Shift}{/Meta}');
+    await expect.element(option('.env')).toBeVisible();
+    await userEvent.keyboard('{Meta>}f{/Meta}');
+    await expect.element(page.getByRole('searchbox', { name: '搜索' })).toHaveFocus();
+    await userEvent.keyboard('{Meta>}{Shift>}.{/Shift}{/Meta}');
+    await expect.element(option('.env')).not.toBeInTheDocument();
+    await userEvent.keyboard('{Meta>}{ArrowUp}{/Meta}');
+    expect(model.getState().listing.path).toBe(DEV);
+  });
+
+  test('工具栏按钮的提示带着快捷键，照 Mac 菜单的写法', async () => {
+    await showAt(DEV);
+    expect(titleOf('显示隐藏文件')).toBe('显示隐藏文件 ⇧⌘.');
+    expect(titleOf('上一级')).toBe('上一级 ⌘↑');
+    expect(titleOf('图标')).toBe('图标 ⌘1');
+    expect(titleOf('列表')).toBe('列表 ⌘2');
+    expect(titleOf('分栏')).toBe('分栏 ⌘3');
+    expect(titleOf('返回')).toBe('返回');
   });
 });
 
@@ -379,7 +418,7 @@ describe('各种情况', () => {
     await model.dispatch('enter', { path: `${HOME}/Empty` });
     await expect.element(page.getByText('这个目录里什么都没有')).toBeVisible();
     await model.dispatch('enter', { path: `${HOME}/OnlyHidden` });
-    await expect.element(page.getByText('只有隐藏文件，⌘⇧. 显示')).toBeVisible();
+    await expect.element(page.getByText('只有隐藏文件，⇧⌘. 显示')).toBeVisible();
   });
 
   test('读得慢：120 ms 后出骨架，1 秒还没回写「正在读」', async () => {

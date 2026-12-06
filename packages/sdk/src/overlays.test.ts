@@ -23,4 +23,26 @@ describe('插件弹层的定义', () => {
     expect(overlay.title({ question: '吃了吗' })).toBe('吃了吗');
     expect(overlay.result.parse({ answer: '吃了' })).toEqual({ answer: '吃了' });
   });
+
+  test('弹层也能声明快捷键：id 重复、指向不存在的命令时报错，没写的是空的（需求 0045）', () => {
+    const base = {
+      model: answerModel,
+      result: z.object({ answer: z.string() }),
+      views: { web: view },
+      title: () => '提问',
+    };
+    expect(defineOverlay(base).shortcuts).toEqual([]);
+    const goUp = { id: 'goUp', title: '上一级', keys: ['Mod+ArrowUp'] };
+    expect(defineOverlay({ ...base, shortcuts: [goUp] }).shortcuts).toEqual([goUp]);
+    expect(() => defineOverlay({ ...base, shortcuts: [goUp, goUp] })).toThrow(
+      '快捷键 id重复了：goUp',
+    );
+    expect(() =>
+      defineOverlay({
+        ...base,
+        // @ts-expect-error 故意指向不存在的命令
+        shortcuts: [{ ...goUp, command: 'missing', input: {} }],
+      }),
+    ).toThrow('不存在的命令 missing');
+  });
 });

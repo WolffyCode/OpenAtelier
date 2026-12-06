@@ -45,8 +45,11 @@ export type TreeCommandCall =
     }
   | { readonly command: 'setProjectsCollapsed'; readonly input: { readonly isCollapsed: boolean } };
 
-/** 焦点在行上时按的键对应的动作，见 `ROW_KEYS`。 */
+/** 焦点在行上时视图自己认的键对应的动作，见 `ROW_KEYS`。 */
 export type RowKeyAction = keyof typeof ROW_KEYS;
+
+/** 作用在选中那一行上、调树模型命令的快捷键（需求 0045），见 `TREE_SHORTCUT_KEYS`；打开菜单那条由视图做。 */
+export type RowShortcutAction = 'openInNewCard' | 'stop' | 'archive';
 
 /** 键盘能走到的行：「暂时为空」、已归档视图里的组名只是提示，跳过。 */
 export function isNavigable(row: TreeRow): boolean {
@@ -149,12 +152,12 @@ function stopCommand(row: TreeRow): TreeCommandCall | undefined {
 }
 
 /**
- * 焦点在 `row` 上按了 `action`，要调哪条树模型命令；这一行上这个键没有意思时为 `undefined`（按键照旧往外传）。
- * 菜单键、返回键不在这里：菜单由视图打开，返回看视图在不在已归档视图里。
+ * 焦点在 `row` 上按了 `action`，要调哪条树模型命令；这一行上这个键没有意思时为 `undefined`。
+ * 返回键不在这里：返回看视图在不在已归档视图里。
  */
 export function rowKeyCommand(
   row: TreeRow,
-  action: Exclude<RowKeyAction, 'menu' | 'back'>,
+  action: Exclude<RowKeyAction, 'back'> | RowShortcutAction,
   rows: readonly TreeRow[],
 ): TreeCommandCall | undefined {
   if (action === 'previous' || action === 'next') {

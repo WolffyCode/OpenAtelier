@@ -1,6 +1,6 @@
 // 工具栏：返回、前进、上一级；当前目录名（点开是一列上级目录）；图标 / 列表 / 分栏；排序菜单；显示隐藏文件；搜索框
 import type { FsSort } from '@openatelier/sdk';
-import { joinClassNames } from '@openatelier/ui';
+import { joinClassNames, useShortcutLabel, withShortcutLabel } from '@openatelier/ui';
 import { useEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import type { PickerView as PickerViewName } from '../models/key-table.ts';
 import { useTextContext, type PickerViewProps } from './picker-hooks.ts';
@@ -15,6 +15,14 @@ const SEARCH_TYPE = 'search';
 const ESCAPE = 'Escape';
 const SORT_KEYS: readonly FsSort['by'][] = ['name', 'mtime', 'size', 'kind'];
 const DIRECTIONS: readonly FsSort['dir'][] = ['asc', 'desc'];
+// 选择器声明的快捷键的 id（index.ts），按钮提示上写它们的键
+const SHORTCUT = {
+  goUp: 'goUp',
+  viewIcons: 'viewIcons',
+  viewList: 'viewList',
+  viewColumns: 'viewColumns',
+  toggleHidden: 'toggleHidden',
+} as const;
 const VIEWS: readonly { readonly view: PickerViewName; readonly glyph: GlyphName }[] = [
   { view: 'icons', glyph: 'grid' },
   { view: 'list', glyph: 'list' },
@@ -55,6 +63,8 @@ function useMenu(anchor: HTMLElement | null) {
 function ToolButton(props: {
   readonly glyph: GlyphName;
   readonly label: string;
+  /** 这个按钮对应的快捷键显示用的字，写进鼠标停上去的提示里。 */
+  readonly shortcutLabel?: string | undefined;
   readonly isDisabled?: boolean | undefined;
   readonly isPressed?: boolean | undefined;
   readonly onPress: () => void;
@@ -65,7 +75,7 @@ function ToolButton(props: {
       tabIndex={-1}
       className={styles.toolButton}
       aria-label={props.label}
-      title={props.label}
+      title={withShortcutLabel(props.label, props.shortcutLabel)}
       aria-pressed={props.isPressed}
       disabled={props.isDisabled}
       onClick={props.onPress}
@@ -253,6 +263,7 @@ function viewLabel(view: PickerViewName, text: Text): string {
 function NavigationButtons(props: PickerViewProps): ReactNode {
   const { model, state } = props;
   const { text } = useTextContext();
+  const upKey = useShortcutLabel(SHORTCUT.goUp);
   const dispatch = (command: 'goBack' | 'goForward' | 'goUp') => () =>
     void model.dispatch(command, {});
   return (
@@ -272,6 +283,7 @@ function NavigationButtons(props: PickerViewProps): ReactNode {
       <ToolButton
         glyph={GLYPH.up}
         label={text.up}
+        shortcutLabel={upKey}
         isDisabled={state.listing.parent === null}
         onPress={dispatch('goUp')}
       />
@@ -288,6 +300,12 @@ export function PickerToolbar(
 ): ReactNode {
   const { model, state } = props;
   const { text } = useTextContext();
+  const viewKeys = {
+    icons: useShortcutLabel(SHORTCUT.viewIcons),
+    list: useShortcutLabel(SHORTCUT.viewList),
+    columns: useShortcutLabel(SHORTCUT.viewColumns),
+  };
+  const hiddenKey = useShortcutLabel(SHORTCUT.toggleHidden);
   return (
     <div role={TOOLBAR_ROLE} className={styles.toolbar}>
       <NavigationButtons model={model} state={state} />
@@ -299,6 +317,7 @@ export function PickerToolbar(
             key={view}
             glyph={glyph}
             label={viewLabel(view, text)}
+            shortcutLabel={viewKeys[view]}
             isPressed={state.view === view}
             onPress={() => void model.dispatch('setView', { view })}
           />
@@ -308,6 +327,7 @@ export function PickerToolbar(
       <ToolButton
         glyph={state.shouldShowHidden ? GLYPH.eye : GLYPH.eyeOff}
         label={state.shouldShowHidden ? text.hideHidden : text.showHidden}
+        shortcutLabel={hiddenKey}
         isPressed={state.shouldShowHidden}
         onPress={() =>
           void model.dispatch('setShowHidden', { shouldShowHidden: !state.shouldShowHidden })

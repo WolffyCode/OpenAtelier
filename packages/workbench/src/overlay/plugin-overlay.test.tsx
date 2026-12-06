@@ -71,6 +71,8 @@ const askOverlay = defineOverlay({
   result: z.string(),
   views: { web: webView(AskView) },
   title: () => TITLE,
+  // 外壳的 ⌘D 是在右边新建卡；弹层开着时归弹层（里层优先，需求 0045）
+  shortcuts: [{ id: 'finish', title: '交回', keys: ['Meta+D'], command: 'finish', input: {} }],
 });
 
 async function openAsk() {
@@ -162,5 +164,30 @@ describe('插件弹层的界面', () => {
     await userEvent.click(page.getByRole('button', { name: DONE_LABEL }));
     await expect(pending).resolves.toBe('');
     expect(document.activeElement).toBe(cardElement(cardId));
+  });
+
+  test('弹层声明的快捷键开着时归它；它没声明的外壳的键截下、不做事（需求 0045）', async () => {
+    const rendered = await renderWorkbench();
+    const cardId = await placeCard(rendered.runtime, { col: 0, row: 0, w: 6, h: 6 });
+    cardElement(cardId).focus();
+    const canvas = activeCanvasOf(rendered.runtime);
+    rendered.runtime.overlays.register(askOverlay);
+    const pending = rendered.runtime.overlays.open(askOverlay, {});
+    await expect.element(dialog).toBeVisible();
+
+    const newTab = new KeyboardEvent('keydown', {
+      key: 't',
+      code: 'KeyT',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement?.dispatchEvent(newTab);
+    expect(newTab.defaultPrevented).toBe(true);
+    expect(canvas.getState().cards[0]?.tabs).toHaveLength(1);
+
+    await userEvent.keyboard('{Meta>}d{/Meta}');
+    await expect(pending).resolves.toBe('');
+    expect(canvas.getState().cards).toHaveLength(1);
   });
 });

@@ -1,4 +1,5 @@
-import { shellShortcutOf } from '@openatelier/sdk';
+import type { KeyboardSettings } from '@openatelier/sdk';
+import { isFullScreenShortcut } from './desktop-bridge.ts';
 
 // 浏览器页面的窗口全屏（需求 0025）。Mac 客户端里主进程在页面之前截下全屏键、切原生全屏，页面收不到，
 // 所以这里只在浏览器页面里起作用。网页全屏时浏览器拿 Esc 退出全屏，页面收不到 Esc（取消拖动、还原放大的卡
@@ -27,9 +28,12 @@ async function toggleFullScreen(): Promise<void> {
 }
 
 /** 浏览器页面里按外壳的全屏键（⌘↩、⌃⌘F）进出网页全屏。返回卸掉它的函数。 */
-export function installFullScreenShortcut(onError: (error: unknown) => void): () => void {
+export function installFullScreenShortcut(
+  keyboard: KeyboardSettings,
+  onError: (error: unknown) => void,
+): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.isComposing || shellShortcutOf(event) !== 'toggleFullScreen') {
+    if (event.isComposing || !isFullScreenShortcut(event, keyboard)) {
       return;
     }
     event.preventDefault();

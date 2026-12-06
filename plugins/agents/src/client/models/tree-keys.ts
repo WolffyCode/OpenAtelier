@@ -1,7 +1,7 @@
 import { matchesShortcut, type KeyPress } from '@openatelier/sdk';
 
-// 树卡里的键分层：焦点在哪一层就只由那一层认，认下的键不再往外传。从里到外是搜索框、弹出的菜单、
-// 树的行、树卡（组件的 shortcuts）、画布和外壳。外壳占用的键在捕获阶段已经被外壳截走，这里不会收到
+// 树卡里视图自己认的键：焦点在哪一层就只由那一层认，认下的键不再往外传。从里到外是搜索框、弹出的菜单、树的行。
+// 声明成快捷键的那些（TREE_SHORTCUT_KEYS）由外壳的按键分发先找，轮不到这里
 
 /** 光标在搜索框里时认的键。 */
 export const SEARCH_BOX_KEYS = {
@@ -28,22 +28,28 @@ export const MENU_KEYS = {
   close: ['Escape'],
 } as const;
 
-/** 焦点在某一行时认的键。 */
+/** 焦点在某一行时视图自己认的键：在行之间走、展开收起、打开；这些是列表本身的操作方式，不进快捷键模型。 */
 export const ROW_KEYS = {
   previous: ['ArrowUp'],
   next: ['ArrowDown'],
   expand: ['ArrowRight'],
   collapse: ['ArrowLeft'],
   open: ['Enter'],
-  openInNewCard: ['Shift+Enter'],
-  stop: ['Meta+.'],
-  archive: ['Meta+Backspace'],
-  menu: ['Shift+F10', 'ContextMenu'],
   back: ['Escape'],
 } as const;
 
-/** 树卡有焦点时认的键，写进组件的 shortcuts。 */
-export const CARD_KEYS = { search: 'Meta+F', newConversation: 'Meta+Shift+O' } as const;
+/**
+ * 树卡声明的快捷键的默认键（需求 0045），焦点在树卡里时算：搜索、新对话；后四条作用在选中的那一行上
+ * （在新的对话卡中打开、停止这一轮回复、归档、打开这一行的菜单）。
+ */
+export const TREE_SHORTCUT_KEYS = {
+  search: ['Mod+F'],
+  newConversation: ['Mod+Shift+O'],
+  openInNewCard: ['Shift+Enter'],
+  stop: ['Mod+.'],
+  archive: ['Mod+Backspace'],
+  rowMenu: ['Shift+F10', 'ContextMenu'],
+} as const;
 
 type KeyTable = Readonly<Record<string, readonly string[]>>;
 

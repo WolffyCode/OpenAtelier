@@ -67,7 +67,7 @@ function CounterView(props: ViewProps<ModelHandleOf<typeof counterModel>>): Reac
   );
 }
 
-/** 计数器：标题栏菜单里有「清零」，卡片有焦点时按 `+`、`-` 加减。 */
+/** 计数器：标题栏菜单里有「清零」，卡片有焦点时按 `+`、`-` 加减，按 Ctrl+0、⌘W 清零。 */
 export const testCounter = {
   component: defineComponent({
     model: counterModel,
@@ -79,9 +79,11 @@ export const testCounter = {
     },
     menus: [{ id: 'reset', title: { 'zh-CN': '清零', en: 'Reset' }, command: 'reset', input: {} }],
     shortcuts: [
-      { key: '+', command: 'increment', input: {} },
-      { key: '-', command: 'decrement', input: {} },
-      { key: 'Ctrl+0', command: 'reset', input: {} },
+      { id: 'increment', title: '加一', keys: ['+'], command: 'increment', input: {} },
+      { id: 'decrement', title: '减一', keys: ['-'], command: 'decrement', input: {} },
+      { id: 'reset', title: '清零', keys: ['Ctrl+0'], command: 'reset', input: {} },
+      // 外壳的 ⌘W 是关页签；计数器有焦点时归它（里层优先，需求 0045）
+      { id: 'resetOverShell', title: '清零', keys: ['Meta+W'], command: 'reset', input: {} },
     ],
   }),
   cardType: defineCardType({

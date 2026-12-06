@@ -1,6 +1,10 @@
 import type { z } from 'zod';
 import type { BivariantFunction } from './bivariant.ts';
-import type { ViewSlot } from './component.ts';
+import {
+  assertShortcutContributions,
+  type ShortcutContribution,
+  type ViewSlot,
+} from './component.ts';
 import type { DisplayText } from './messages.ts';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
 
@@ -20,28 +24,35 @@ export interface OverlayDefinition<
   readonly views: { readonly web: ViewSlot };
   /** 弹层的无障碍名，从模型状态算出来。 */
   readonly title: BivariantFunction<[state: State], DisplayText>;
+  /** 弹层开着时的快捷键（需求 0045）：弹层是最里层，它没声明的键不往外层走。 */
+  readonly shortcuts: readonly ShortcutContribution<Specs>[];
 }
 
-/** {@link defineOverlay} 的参数。 */
+/** {@link defineOverlay} 的参数：快捷键可以不写。 */
 export interface OverlaySpec<State, Specs extends CommandSpecs, Result> {
   readonly model: ModelDefinition<State, Specs>;
   readonly result: z.ZodType<Result>;
   readonly views: { readonly web: ViewSlot };
   readonly title: BivariantFunction<[state: State], DisplayText>;
+  readonly shortcuts?: readonly ShortcutContribution<Specs>[];
 }
 
 /**
  * 定义一个插件弹层。弹层的 id 取模型的类型 id，类型 id 的写法已经由 `defineModel` 查过。
+ * @throws 快捷键的 id 重复、指向不存在的命令、写法不对、重复时
  */
 export function defineOverlay<State, Specs extends CommandSpecs, Result>(
   spec: OverlaySpec<State, Specs, Result>,
 ): OverlayDefinition<State, Specs, Result> {
+  const shortcuts = spec.shortcuts ?? [];
+  assertShortcutContributions(shortcuts, spec.model);
   return {
     id: spec.model.type,
     model: spec.model,
     result: spec.result,
     views: spec.views,
     title: spec.title,
+    shortcuts,
   };
 }
 

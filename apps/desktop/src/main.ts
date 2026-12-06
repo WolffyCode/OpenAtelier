@@ -26,6 +26,11 @@ const DEV_APP_NAME = 'OpenAtelier Dev';
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
 const NOT_FOUND = 404;
+// 主进程按哪个系统认全屏键。用户改过的快捷键这次还没有：设置页和全局配置做好以后跟页面读同一份（需求 0045）
+const KEYBOARD = {
+  platform: process.platform === 'darwin' ? 'mac' : 'other',
+  overrides: {},
+} as const;
 // 不要系统标题栏，红绿灯浮在页面的顶栏里。titleBarOverlay 打开 Web 标准的 Window Controls Overlay：
 // 页面的 CSS 从 env(titlebar-area-x) 知道红绿灯占到哪，画布名从它右边开始；全屏时红绿灯藏起来，它跟着变成 0。
 // 浮层的高跟页面顶栏一样是 40，红绿灯才在顶栏里上下居中（需求 0011、0012）
@@ -132,7 +137,7 @@ function toggleFullScreenOnShortcut(window: BrowserWindow): void {
       getModifierState: (modifier: string) => heldModifiers.get(modifier) === true,
     };
     const isShortcut =
-      input.type === 'keyDown' && !input.isComposing && isFullScreenShortcut(press);
+      input.type === 'keyDown' && !input.isComposing && isFullScreenShortcut(press, KEYBOARD);
     if (!isShortcut) {
       return;
     }

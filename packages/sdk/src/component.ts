@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { DisplayText } from './messages.ts';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
 import { assertOpensDeclaration, REVEAL_COMMAND, type OpensDeclaration } from './open.ts';
-import { isShellShortcut, normalizeShortcut } from './shortcut.ts';
+import { resolveShortcut, type KeyboardPlatform } from './shortcut.ts';
 import { assertTypeId } from './type-id.ts';
 
 /**
@@ -37,13 +37,19 @@ export type MenuContribution<Specs extends CommandSpecs> = CommandInvocation<Spe
 };
 
 /**
- * 卡片有焦点时按下 `key`，调一条命令。`key` 是单键（`KeyboardEvent.key` 的值，比如 `+`），或者组合键
- * （`Ctrl+0`、`Alt+Shift+F`、`Meta+K`，写法见 {@link normalizeShortcut}）。单键在卡里的文字框里打字时不算；
- * 带 ⌘、Ctrl、Alt 的组合键在文字框里也算。外壳占用的键（`SHELL_SHORTCUTS`）不能声明（需求 0025）。
+ * 组件或弹层声明的一条快捷键（需求 0045）。按键从里往外找：弹层 → 页签内容 → 焦点卡 → 全局，第一个声明了这个键的那一层接住；
+ * 组件的快捷键在它的页签有焦点时算，弹层的在它开着时算。外壳的键也能声明，里层优先。
+ * - `id`：在这个组件或弹层里唯一，完整 id 是 `<组件或弹层 id>:<id>`，用户改键、设置页都靠它；
+ * - `title`：设置页、按钮提示上的名字；
+ * - `keys`：默认键，单键（`KeyboardEvent.key` 的值，比如 `+`）或者组合键（`Mod+F`、`Ctrl+0`、`Alt+Shift+F`，写法见
+ *   `normalizeShortcut`）。光标在文字框里时单键是打字、编辑文字的键归文字框，都不算；
+ * - `command`、`input`：写了就调模型的这条命令；不写就交给视图，视图用 `@openatelier/ui` 的 `useShortcut` 接。
  */
-export type ShortcutContribution<Specs extends CommandSpecs> = CommandInvocation<Specs> & {
-  readonly key: string;
-};
+export type ShortcutContribution<Specs extends CommandSpecs> = {
+  readonly id: string;
+  readonly title: DisplayText;
+  readonly keys: readonly string[];
+} & (CommandInvocation<Specs> | { readonly command?: undefined; readonly input?: undefined });
 
 /**
  * 一个组件：模型 + 视图 + 页签信息 + 会打开和能接的场景 + 菜单和快捷键。组件 id 就是它模型的类型 id。
@@ -90,7 +96,7 @@ function assertAcceptable<State, Specs extends CommandSpecs>(
 
 /**
  * 定义一个组件。外壳管卡片的框、标题栏、页签条和所有布局操作；组件只管内容区里画什么。
- * @throws 菜单项的 id 或快捷键重复、指向不存在的命令时；快捷键写法不对、是外壳占用的键时；
+ * @throws 菜单项或快捷键的 id 重复、指向不存在的命令时；快捷键写法不对、重复时；
  *   场景 id、组名写法不对时；能接场景的模型没实现 `identity` 或 `reveal` 时
  */
 export function defineComponent<State, Specs extends CommandSpecs>(
@@ -102,22 +108,12 @@ export function defineComponent<State, Specs extends CommandSpecs>(
   const shortcuts = spec.shortcuts ?? [];
   assertOpensDeclaration(opens, spec.model.type);
   assertAcceptable(spec, accepts);
-  const commandNames = new Set(Object.keys(spec.model.commands));
-  const invocations = [...menus, ...shortcuts];
-  const unknownCommand = invocations.find((invocation) => !commandNames.has(invocation.command));
-  if (unknownCommand !== undefined) {
-    throw new Error(
-      `组件 ${spec.model.type} 的菜单或快捷键指向不存在的命令 ${unknownCommand.command}`,
-    );
-  }
+  assertCommandsExist(menus, spec.model);
   assertUnique(
     menus.map((menu) => menu.id),
     `组件 ${spec.model.type} 的菜单项 id`,
   );
-  assertCardShortcuts(
-    shortcuts.map((shortcut) => shortcut.key),
-    spec.model.type,
-  );
+  assertShortcutContributions(shortcuts, spec.model);
   return {
     id: spec.model.type,
     model: spec.model,
@@ -130,13 +126,42 @@ export function defineComponent<State, Specs extends CommandSpecs>(
   };
 }
 
-// 规整完再比重复：`ctrl+0` 和 `Ctrl+0` 是同一个键
-function assertCardShortcuts(keys: readonly string[], componentType: string): void {
-  const reserved = keys.find((key) => isShellShortcut(key));
-  if (reserved !== undefined) {
-    throw new Error(`组件 ${componentType} 的快捷键 ${reserved} 是外壳占用的键，卡片不能用`);
+function assertCommandsExist<State, Specs extends CommandSpecs>(
+  invocations: readonly { readonly command?: string | undefined }[],
+  model: ModelDefinition<State, Specs>,
+): void {
+  const unknownCommand = invocations.find(
+    (invocation) =>
+      invocation.command !== undefined && !Object.hasOwn(model.commands, invocation.command),
+  );
+  if (unknownCommand?.command !== undefined) {
+    throw new Error(`${model.type} 的菜单或快捷键指向不存在的命令 ${unknownCommand.command}`);
   }
-  assertUnique(keys.map(normalizeShortcut), `组件 ${componentType} 的快捷键`);
+}
+
+const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
+
+/**
+ * 检查组件或弹层声明的快捷键：id 不重复、命令都在、键的写法对；同一个键在哪个系统上都不能声明两次
+ * （`Mod+K` 和 `Meta+K` 在 Mac 上是同一个键）。组件和弹层都用它。
+ * @throws 有一条不合时
+ */
+export function assertShortcutContributions<State, Specs extends CommandSpecs>(
+  shortcuts: readonly ShortcutContribution<Specs>[],
+  model: ModelDefinition<State, Specs>,
+): void {
+  assertCommandsExist(shortcuts, model);
+  assertUnique(
+    shortcuts.map((shortcut) => shortcut.id),
+    `${model.type} 的快捷键 id`,
+  );
+  const keys = shortcuts.flatMap((shortcut) => shortcut.keys);
+  PLATFORMS.forEach((platform) =>
+    assertUnique(
+      keys.map((key) => resolveShortcut(key, platform)),
+      `${model.type} 的快捷键`,
+    ),
+  );
 }
 
 function assertUnique(values: readonly string[], usage: string): void {

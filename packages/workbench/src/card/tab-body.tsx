@@ -4,11 +4,12 @@ import {
   Button,
   darkTheme,
   RenderErrorBoundary,
+  ShortcutScopeProvider,
   useText,
   webViewComponentOf,
   type ContentSize,
 } from '@openatelier/ui';
-import { createElement, useState, type ReactNode } from 'react';
+import { createElement, useCallback, useState, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useIsTabActive, usePersistenceStatus, useTabContent } from '../runtime-hooks.ts';
 import { useUi } from '../ui-store.ts';
@@ -17,6 +18,7 @@ import { BlankTabBody } from './blank-tab.tsx';
 import styles from './card.module.css';
 
 const ALERT_ROLE = 'alert';
+const CONTENT_LAYER = 'content';
 
 function Notice(props: {
   readonly title: string;
@@ -45,6 +47,10 @@ function ReadyView(props: {
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isReadOnly = usePersistenceStatus().mode === 'read-only';
   const [attempt, setAttempt] = useState(0);
+  const reportError = useCallback(
+    (message: string, error: unknown) => runtime.reportError(message, error),
+    [runtime],
+  );
   const View = webViewComponentOf(content.component.views.web);
   if (View === undefined) {
     return <Notice title={text.contentMissing} detail={content.componentId} />;
@@ -60,15 +66,25 @@ function ReadyView(props: {
         </Notice>
       )}
     >
-      {createElement(View, {
-        model: content.model,
-        size,
-        isFocused,
-        isActive: true,
-        isReadOnly,
-        theme: darkTheme,
-        platform,
-      })}
+      {/* 这个页签的组件声明的快捷键：焦点在这张卡里时它们是页签内容那一层（需求 0045） */}
+      <ShortcutScopeProvider
+        scopeKey={content.model.id}
+        owner={content.componentId}
+        layer={CONTENT_LAYER}
+        shortcuts={content.component.shortcuts}
+        model={content.model}
+        onError={reportError}
+      >
+        {createElement(View, {
+          model: content.model,
+          size,
+          isFocused,
+          isActive: true,
+          isReadOnly,
+          theme: darkTheme,
+          platform,
+        })}
+      </ShortcutScopeProvider>
     </RenderErrorBoundary>
   );
 }

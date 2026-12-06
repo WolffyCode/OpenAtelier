@@ -1,6 +1,13 @@
 import type { KeyPress } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { keyActionOf, MENU_KEYS, menuLetterOf, ROW_KEYS, SEARCH_BOX_KEYS } from './tree-keys.ts';
+import {
+  keyActionOf,
+  MENU_KEYS,
+  menuLetterOf,
+  ROW_KEYS,
+  SEARCH_BOX_KEYS,
+  TREE_SHORTCUT_KEYS,
+} from './tree-keys.ts';
 
 interface PressInit {
   readonly code?: string;
@@ -14,28 +21,37 @@ function press(key: string, init: PressInit = {}): KeyPress {
 }
 
 describe('树卡里的键', () => {
-  test('行上：方向键、回车、⌘.、⌘⌫、⇧F10 和菜单键', () => {
+  test('行上：方向键、回车由视图自己认', () => {
     expect(keyActionOf(ROW_KEYS, press('ArrowUp'))).toBe('previous');
     expect(keyActionOf(ROW_KEYS, press('ArrowDown'))).toBe('next');
     expect(keyActionOf(ROW_KEYS, press('ArrowRight'))).toBe('expand');
     expect(keyActionOf(ROW_KEYS, press('ArrowLeft'))).toBe('collapse');
     expect(keyActionOf(ROW_KEYS, press('Enter'))).toBe('open');
-    expect(keyActionOf(ROW_KEYS, press('.', { code: 'Period', modifiers: ['Meta'] }))).toBe('stop');
-    expect(
-      keyActionOf(ROW_KEYS, press('Backspace', { code: 'Backspace', modifiers: ['Meta'] })),
-    ).toBe('archive');
-    expect(keyActionOf(ROW_KEYS, press('Backspace', { code: 'Backspace' }))).toBeUndefined();
-    expect(keyActionOf(ROW_KEYS, press('F10', { code: 'F10', modifiers: ['Shift'] }))).toBe('menu');
-    expect(keyActionOf(ROW_KEYS, press('ContextMenu'))).toBe('menu');
   });
 
-  test('⇧↩ 是在新的对话卡中打开，不当成 ↩；按着 Shift 的方向键、带 ⌘ 的方向键都不算', () => {
-    expect(keyActionOf(ROW_KEYS, press('Enter', { code: 'Enter', modifiers: ['Shift'] }))).toBe(
-      'openInNewCard',
-    );
+  test('按着 Shift 的回车和方向键、带 ⌘ 的方向键不当成单按；⌘.、⌘⌫、⇧F10 是声明的快捷键，不在这张表里（需求 0045）', () => {
+    expect(
+      keyActionOf(ROW_KEYS, press('Enter', { code: 'Enter', modifiers: ['Shift'] })),
+    ).toBeUndefined();
     expect(keyActionOf(ROW_KEYS, press('ArrowDown', { modifiers: ['Shift'] }))).toBeUndefined();
     expect(keyActionOf(ROW_KEYS, press('ArrowDown', { modifiers: ['Meta'] }))).toBeUndefined();
-    expect(keyActionOf(ROW_KEYS, press('F10', { code: 'F10' }))).toBeUndefined();
+    expect(
+      keyActionOf(ROW_KEYS, press('.', { code: 'Period', modifiers: ['Meta'] })),
+    ).toBeUndefined();
+    expect(
+      keyActionOf(ROW_KEYS, press('F10', { code: 'F10', modifiers: ['Shift'] })),
+    ).toBeUndefined();
+  });
+
+  test('树卡声明的快捷键：搜索、新对话，和作用在选中那一行上的四条', () => {
+    expect(TREE_SHORTCUT_KEYS).toEqual({
+      search: ['Mod+F'],
+      newConversation: ['Mod+Shift+O'],
+      openInNewCard: ['Shift+Enter'],
+      stop: ['Mod+.'],
+      archive: ['Mod+Backspace'],
+      rowMenu: ['Shift+F10', 'ContextMenu'],
+    });
   });
 
   test('Esc 在行上是「返回」，只有已归档视图用它，列表上照旧留给外壳还原放大的卡；在搜索框和菜单里认', () => {

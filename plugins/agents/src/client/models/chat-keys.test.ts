@@ -24,10 +24,9 @@ describe('输入框的按键', () => {
     expect(actionOf({ isMeta: true })).toBeNull();
   });
 
-  test('⌃↩ 运行中排队，没在跑时就是发', () => {
-    expect(actionOf({ isControl: true, isRunning: true })).toBe('queue');
-    expect(actionOf({ isControl: true })).toBe('send');
-    expect(actionOf({ isControl: true, isShift: true, isRunning: true })).toBeNull();
+  test('⌃↩ 是对话卡声明的快捷键（排队），不在输入框自己的按键表里（需求 0045）', () => {
+    expect(actionOf({ isControl: true, isRunning: true })).toBeNull();
+    expect(actionOf({ isControl: true })).toBeNull();
   });
 
   test('Esc 先关弹层，再停止，最后离开输入框', () => {

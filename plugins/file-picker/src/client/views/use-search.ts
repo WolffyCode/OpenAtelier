@@ -1,7 +1,7 @@
 // 搜索框两用：打字停 120 ms 才问后台（其他位置、打的路径），↑↓ 在结果里选，↩ 打开，Tab 补全路径，⌘⇧G 填当前目录
 import { formatMessage } from '@openatelier/sdk';
 import { useEffect, useLayoutEffect, useState, type KeyboardEvent } from 'react';
-import { pickerKeyCommand, searchKeyCommand, type SearchCommand } from '../models/key-table.ts';
+import { searchKeyCommand, type SearchCommand } from '../models/key-table.ts';
 import { goToFolderText, isPathInput } from '../models/path-input.ts';
 import { pathContextOf } from '../models/picker-search.ts';
 import type { RowActions } from './list-view.tsx';
@@ -116,12 +116,6 @@ export function useSearch(setup: SearchSetup) {
   const onKeyDown = (event: KeyboardEvent): void => {
     const command = searchKeyCommand(event, { isPathInput: isPathInput(query.trim()) });
     if (command === undefined) {
-      // 前往文件夹在搜索框里也能按：改到一半想从当前目录重新来
-      const pickerCommand = pickerKeyCommand(event, { view: state.view, mode: state.options.mode });
-      if (pickerCommand?.kind === 'goToFolder') {
-        event.preventDefault();
-        goToFolder();
-      }
       return;
     }
     event.preventDefault();

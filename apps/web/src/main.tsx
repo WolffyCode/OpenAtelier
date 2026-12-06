@@ -11,10 +11,16 @@ import * as chatRenderers from '@openatelier/plugin-chat-renderers';
 import * as filePicker from '@openatelier/plugin-file-picker';
 import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
-import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
+import {
+  firstCanvasOf,
+  unreadableCanvasOf,
+  Workbench,
+  type WorkbenchProps,
+} from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../package.json' with { type: 'json' };
+import { browserKeyboard } from './keyboard.ts';
 import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { installFullScreenShortcut } from './window-full-screen.ts';
@@ -23,6 +29,14 @@ import { installFullScreenShortcut } from './window-full-screen.ts';
 const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
 /** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
+
+function mount(container: Element, props: WorkbenchProps): void {
+  createRoot(container).render(
+    <StrictMode>
+      <Workbench {...props} />
+    </StrictMode>,
+  );
+}
 
 // 页面上的 ctx.hosts、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
 // 开发页面从 pnpm dev:web，测试构建从测试钩子
@@ -100,16 +114,13 @@ async function start(): Promise<void> {
       filePicker: runtime.filePicker,
     });
   }
-  installFullScreenShortcut((error) => root.logger('window').error('全屏没切成', error));
+  const keyboard = browserKeyboard(navigator.platform);
+  installFullScreenShortcut(keyboard, (error) => root.logger('window').error('全屏没切成', error));
   const container = document.querySelector('#root');
   if (container === null) {
     throw new Error('页面里没有 #root');
   }
-  createRoot(container).render(
-    <StrictMode>
-      <Workbench runtime={runtime} locale={locale} platform={BROWSER_PLATFORM} />
-    </StrictMode>,
-  );
+  mount(container, { runtime, locale, platform: BROWSER_PLATFORM, keyboard });
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';
 }

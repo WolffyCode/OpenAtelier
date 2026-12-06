@@ -6,6 +6,7 @@ import {
   type ChatItem,
   type ChatSessionInfo,
   type Conversation,
+  type ModelHandle,
   type PermissionRequest,
   type ProviderInfo,
   type Workspace,
@@ -17,6 +18,7 @@ import {
   darkTheme,
   LocaleProvider,
   pendingRequestView,
+  StandaloneShortcutScope,
   type ChatItemViewProps,
   type PendingRequestViewProps,
 } from '@openatelier/ui';
@@ -24,6 +26,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { components } from '../components.ts';
 import { choiceControls } from '../controls/choice-controls.tsx';
 import { chatModel } from '../models/chat.ts';
 import {
@@ -116,7 +119,7 @@ async function showChat(
   const root = createRoot(container);
   act(() =>
     root.render(
-      <LocaleProvider locale={LOCALE}>
+      inCard(
         <ChatView
           model={model}
           size={CARD}
@@ -125,8 +128,9 @@ async function showChat(
           isReadOnly={options.isReadOnly ?? false}
           theme={darkTheme}
           platform={PLATFORM}
-        />
-      </LocaleProvider>,
+        />,
+        model,
+      ),
     ),
   );
   onTestFinished(async () => {
@@ -172,8 +176,34 @@ const COMPOSER_DEFAULTS = {
   onCancelQueued: noop,
 } as const;
 
-function inLocale(child: ReactNode): ReactNode {
-  return <LocaleProvider locale={LOCALE}>{child}</LocaleProvider>;
+const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
+const CONTENT_LAYER = 'content';
+const CHAT_SHORTCUTS = components.find((each) => each.id === chatModel.type)?.shortcuts ?? [];
+// 单独画输入区时没有模型：对话卡的快捷键都交给视图，用不到它
+const NO_MODEL: ModelHandle = {
+  id: 'tab-1',
+  type: chatModel.type,
+  getState: () => ({}),
+  subscribe: () => () => undefined,
+  dispatch: () => Promise.reject(new Error('这个用例没有模型')),
+};
+
+// 对话卡在外壳里是一个页签：语言、它声明的快捷键都由外壳给，这里照样给上
+function inCard(child: ReactNode, model: ModelHandle = NO_MODEL): ReactNode {
+  return (
+    <LocaleProvider locale={LOCALE}>
+      <StandaloneShortcutScope
+        keyboard={MAC_KEYBOARD}
+        owner={chatModel.type}
+        layer={CONTENT_LAYER}
+        shortcuts={CHAT_SHORTCUTS}
+        model={model}
+        onError={noop}
+      >
+        {child}
+      </StandaloneShortcutScope>
+    </LocaleProvider>
+  );
 }
 
 // 单独画一段界面（不经模型），可以换掉重画；用例结束时卸掉
@@ -181,12 +211,12 @@ function showElement(element: ReactNode) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
-  act(() => root.render(inLocale(element)));
+  act(() => root.render(inCard(element)));
   onTestFinished(() => {
     act(() => root.unmount());
     container.remove();
   });
-  return { rerender: (next: ReactNode) => root.render(inLocale(next)) };
+  return { rerender: (next: ReactNode) => root.render(inCard(next)) };
 }
 
 function liveWith(items: readonly ChatItem[], patch: Partial<Conversation> = {}): Conversation {

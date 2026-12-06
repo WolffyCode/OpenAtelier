@@ -1,4 +1,4 @@
-import { useText } from '@openatelier/ui';
+import { shortcutPopupProps, useText } from '@openatelier/ui';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import styles from './chat.module.css';
@@ -46,6 +46,7 @@ export function ChatRenameBar(props: {
         value={draft}
         placeholder={text.renamePlaceholder}
         aria-label={text.rename}
+        {...shortcutPopupProps}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}
         onBlur={props.onCancel}

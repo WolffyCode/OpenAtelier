@@ -5,6 +5,7 @@ import {
   joinClassNames,
   subtleScrollbar,
   useModelState,
+  useShortcut,
   useText,
   type ViewProps,
 } from '@openatelier/ui';
@@ -28,6 +29,7 @@ import {
   rowKeyCommand,
   stepKey,
   type RowKeyAction,
+  type RowShortcutAction,
   type TreeCommandCall,
 } from '../models/tree-navigation.ts';
 import type { TreeRow } from '../models/tree-rows.ts';
@@ -65,6 +67,8 @@ interface SearchView {
 
 /** 行在列表里的 DOM 元素，键盘走到哪一行就把焦点给它。 */
 type RowElements = RefObject<Map<string, HTMLDivElement>>;
+// 连不上后台时列表保留、变暗
+const OFFLINE_PHASE = 'offline';
 
 // 命令的输入已经按模型的 schema 校验，这里按通用的句柄调，免得为每条命令各写一个分支
 function run(model: TreeHandle, call: TreeCommandCall): void {
@@ -174,6 +178,34 @@ function rowHandlersOf(
   };
 }
 
+/** 键盘打开菜单时没有鼠标的位置：开在这一行的左下角。 */
+function openMenuBelow(
+  row: TreeRow | undefined,
+  rowElements: RowElements,
+  onMenu: RowHandlers['onMenu'],
+): void {
+  if (row === undefined) {
+    return;
+  }
+  const box = rowElements.current.get(row.key)?.getBoundingClientRect();
+  onMenu(row, { x: box?.left ?? 0, y: box?.bottom ?? 0 });
+}
+
+/**
+ * 树卡声明的快捷键里作用在选中那一行上的四条（需求 0045）：在新的对话卡中打开、停止、归档、打开这一行的菜单。
+ * `row` 给 `undefined` 是现在不接：搜索时列表换成了搜索结果，没有选中的行。
+ */
+function useRowShortcuts(
+  row:
+    | { readonly run: (action: RowShortcutAction) => void; readonly openMenu: () => void }
+    | undefined,
+): void {
+  useShortcut('openInNewCard', row === undefined ? undefined : () => row.run('openInNewCard'));
+  useShortcut('stop', row === undefined ? undefined : () => row.run('stop'));
+  useShortcut('archive', row === undefined ? undefined : () => row.run('archive'));
+  useShortcut('rowMenu', row?.openMenu);
+}
+
 /**
  * 焦点在行上时的键盘：认下的键转成命令、不往外传；这一行上没意思的键照旧往外传（比如列表上的 Esc 交给外壳，
  * 已归档视图里的 Esc 是 `onBack`）。键盘把选中挪到哪一行，就把焦点给那一行并滚进视野；点鼠标选中的不抢焦点。
@@ -186,9 +218,11 @@ function useListKeyboard(
     readonly handlers: RowHandlers;
     readonly body: RefObject<HTMLDivElement | null>;
     readonly onBack: (() => void) | undefined;
+    /** 列表在不在：搜索时换成搜索结果，行上的键都不认。 */
+    readonly isListening: boolean;
   },
 ): { readonly rowElements: RowElements; readonly onKeyDown: (event: KeyboardEvent) => void } {
-  const { rows, selectedKey, handlers, body, onBack } = list;
+  const { rows, selectedKey, handlers, body, onBack, isListening } = list;
   const rowElements = useRef(new Map<string, HTMLDivElement>());
   const isKeyboardMove = useRef(false);
   useEffect(() => {
@@ -200,13 +234,12 @@ function useListKeyboard(
     element.focus({ preventScroll: true });
     revealInBody(body.current, element);
   }, [selectedKey, body]);
-  const openMenuOn = (row: TreeRow): boolean => {
-    const box = rowElements.current.get(row.key)?.getBoundingClientRect();
-    handlers.onMenu(row, { x: box?.left ?? 0, y: box?.bottom ?? 0 });
-    return true;
-  };
-  const runKey = (row: TreeRow, action: Exclude<RowKeyAction, 'menu' | 'back'>): boolean => {
-    const call = rowKeyCommand(row, action, rows);
+  const focusedRow = (): TreeRow | undefined =>
+    rows.find((each) => each.key === focusKeyOf(rows, selectedKey));
+  const openMenuOnFocused = (): void => openMenuBelow(focusedRow(), rowElements, handlers.onMenu);
+  const runKey = (action: Exclude<RowKeyAction, 'back'> | RowShortcutAction): boolean => {
+    const row = focusedRow();
+    const call = row === undefined ? undefined : rowKeyCommand(row, action, rows);
     if (call === undefined) {
       return false;
     }
@@ -219,12 +252,11 @@ function useListKeyboard(
       onBack?.();
       return onBack !== undefined;
     }
-    const row = rows.find((each) => each.key === focusKeyOf(rows, selectedKey));
-    if (row === undefined) {
-      return false;
-    }
-    return action === 'menu' ? openMenuOn(row) : runKey(row, action);
+    return runKey(action);
   };
+  useRowShortcuts(
+    isListening ? { run: (action) => void runKey(action), openMenu: openMenuOnFocused } : undefined,
+  );
   const onKeyDown = (event: KeyboardEvent): void => {
     const action = keyActionOf(ROW_KEYS, event);
     if (action !== undefined && handleKey(action)) {
@@ -488,20 +520,20 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
   const rowMenu = useRowMenu(model, rows);
   const handlers = rowHandlersOf(model, rows, rowMenu.openMenu);
   const isArchived = state.archivedView !== null;
+  const isSearching = search !== undefined;
   const keyboard = useListKeyboard(model, {
     rows,
     selectedKey: state.selectedKey,
     handlers,
     body: bodyRef,
     onBack: isArchived ? () => void model.dispatch('closeArchived', {}) : undefined,
+    isListening: !isSearching,
   });
   const focus = useTreeFocus(state, rows, {
     body: bodyRef,
     search: searchRef,
     rowElements: keyboard.rowElements,
   });
-  const isSearching = search !== undefined;
-  const isOffline = state.backend.phase === 'offline';
   return (
     <div className={styles.tree}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
@@ -510,7 +542,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         role={isSearching ? undefined : TREE_ROLE}
         aria-label={text.tabTitle}
         className={joinClassNames(styles.body, subtleScrollbar)}
-        data-dim={isOffline}
+        data-dim={state.backend.phase === OFFLINE_PHASE}
         tabIndex={-1}
         onKeyDown={isSearching ? undefined : keyboard.onKeyDown}
         onFocus={focus.onFocus}
