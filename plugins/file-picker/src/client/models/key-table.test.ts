@@ -1,4 +1,4 @@
-import type { KeyPress } from '@openatelier/sdk';
+import { formatShortcut, type KeyPress } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {
   PICKER_SHORTCUT_KEYS,
@@ -49,31 +49,38 @@ describe('选择器的键：三种看法都一样的', () => {
 
 describe('选择器声明的快捷键（需求 0045）', () => {
   test('键位照访达：去哪、怎么看、新建，和对选中的项做的事（拷贝、粘贴、副本、废纸篓、菜单）', () => {
-    expect(PICKER_SHORTCUT_KEYS).toEqual({
-      goUp: ['Mod+ArrowUp'],
-      open: ['Mod+ArrowDown'],
-      focusSearch: ['Mod+F'],
-      goToFolder: ['Mod+Shift+G'],
-      goHome: ['Mod+Shift+H'],
-      toggleHidden: ['Mod+Shift+.'],
-      newFolder: ['Mod+Shift+N'],
-      viewIcons: ['Mod+1'],
-      viewList: ['Mod+2'],
-      viewColumns: ['Mod+3'],
-      goBack: ['Mod+['],
-      goForward: ['Mod+]'],
-      goDesktop: ['Mod+Shift+D'],
-      goDocuments: ['Mod+Shift+O'],
-      goDownloads: ['Mod+Alt+L'],
-      copy: ['Mod+C'],
-      cut: ['Mod+X'],
-      paste: ['Mod+V'],
-      moveHere: ['Mod+Alt+V'],
-      duplicate: ['Mod+D'],
-      copyPath: ['Mod+Alt+C'],
-      trash: ['Mod+Backspace'],
-      remove: ['Mod+Alt+Backspace'],
-      menu: ['Shift+F10', 'ContextMenu'],
+    // 按 Mac 菜单里显示的样子核对，一条快捷键有几个键的用空格隔开
+    const shown = Object.fromEntries(
+      Object.entries(PICKER_SHORTCUT_KEYS).map(([id, keys]) => [
+        id,
+        keys.map((key) => formatShortcut(key, 'mac')).join(' '),
+      ]),
+    );
+    expect(shown).toEqual({
+      goUp: '⌘↑',
+      open: '⌘↓',
+      focusSearch: '⌘F',
+      goToFolder: '⇧⌘G',
+      goHome: '⇧⌘H',
+      toggleHidden: '⇧⌘.',
+      newFolder: '⇧⌘N',
+      viewIcons: '⌘1',
+      viewList: '⌘2',
+      viewColumns: '⌘3',
+      goBack: '⌘[',
+      goForward: '⌘]',
+      goDesktop: '⇧⌘D',
+      goDocuments: '⇧⌘O',
+      goDownloads: '⌥⌘L',
+      copy: '⌘C',
+      cut: '⌘X',
+      paste: '⌘V',
+      moveHere: '⌥⌘V',
+      duplicate: '⌘D',
+      copyPath: '⌥⌘C',
+      trash: '⌘⌫',
+      remove: '⌥⌘⌫',
+      menu: '⇧F10 Menu',
     });
   });
 
