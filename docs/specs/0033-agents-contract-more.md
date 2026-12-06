@@ -160,6 +160,12 @@
 
 `@openatelier/testkit/node` 的 `ScriptedReply` 加一种：`{ kind: 'tool-use', name, input }`，在 Anthropic 接口上回一个指定名字和入参的 `tool_use` 块；请求的工具列表里没有这个工具时回 500，跟现有的命令工具一样让测试看见。OpenAI 接口不支持这种回合，直接报错。
 
+### 跟着契约改的别处
+
+- **测试用的假 host**（0039，`@openatelier/testkit/node`）：七个新方法各给一个最简实现（照引擎插件的规则只改对话的状态，排队总是空的，撤回、提前回 `NOT_FOUND`）；目录照真 host 带 `kind`；`create` 不给目录时同样建私有目录。插件改成 `createFakeAgentsPlugin({ openatelierHome })`，跟引擎插件一样从 host 的数据目录算私有目录的位置。
+- **自带渲染器**（0032）：`tool.question` 有自己的渲染器，工具调用的渲染器只接有细节 `type` 的那几类（补丁由渲染器那条线写）。
+- 私有目录的子目录名 `PRIVATE_WORKSPACES_DIRECTORY` 放在 protocol，引擎插件和假 host 都从这里拿。
+
 ### 没选的做法
 
 - **`applyConfig` 连发三个单项请求**：引擎客户端在服务端不支持整组请求时才这样做（`packages/app/src/composer/provider-switch/store.ts:301`），中间会被打断、跟别的客户端的修改交错；0.19.1 支持整组请求（`packages/server/src/server/websocket-server.ts:2540`）。

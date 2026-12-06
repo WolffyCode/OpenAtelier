@@ -4,13 +4,13 @@
  */
 import { chmod, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
+import { PRIVATE_WORKSPACES_DIRECTORY } from '@openatelier/sdk';
 
-const PRIVATE_DIRECTORY_NAME = 'private';
 const PRIVATE_DIRECTORY_MODE = 0o700;
 
 /** 私有目录的根在哪。 */
 export function privateRootOf(openatelierHome: string): string {
-  return join(openatelierHome, PRIVATE_DIRECTORY_NAME);
+  return join(openatelierHome, PRIVATE_WORKSPACES_DIRECTORY);
 }
 
 // 建好（已有就用已有的），返回真实路径
