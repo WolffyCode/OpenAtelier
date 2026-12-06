@@ -11,6 +11,7 @@ import {
   type ModelInstanceOf,
 } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
+import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -86,6 +87,8 @@ export class WorkbenchRuntime {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
   readonly chatRenderers: ChatRendererRegistryService;
+  /** 插件弹层 `ctx.overlays`：界面从这里拿开着的弹层、订阅开关、在 Esc 和点遮罩时关掉它。 */
+  readonly overlays: OverlayRegistryService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -106,6 +109,7 @@ export class WorkbenchRuntime {
     this.components = new ComponentRegistryService(context);
     this.cardTypes = new CardTypeRegistryService(context);
     this.chatRenderers = new ChatRendererRegistryService(context);
+    this.overlays = new OverlayRegistryService(context);
     this.canvasList = canvasList;
     this.persistence = persistence;
     this.router = new OpenRouter({
@@ -593,8 +597,8 @@ export class WorkbenchRuntime {
 
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
- * （`ctx.components`、`ctx.cardTypes`）、图标栏模型和当前画布。插件要等这两个服务就绪，声明
- * `inject: ['components', 'cardTypes']`。
+ * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、图标栏模型和当前画布。插件要等这些服务就绪，
+ * 声明 `inject: ['components', 'cardTypes']`（登记弹层的再加 `'overlays'`）。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
   return WorkbenchRuntime.start(options);

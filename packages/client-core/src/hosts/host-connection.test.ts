@@ -275,7 +275,7 @@ describe('本机 host 和常用代理', () => {
     expect(hosts.local()).toMatchObject({ address: 'ws://local/ws', isLocal: true });
   });
 
-  test('装上 ctx.hosts 时顺带提供 ctx.agents、ctx.workspaces 两个代理', async () => {
+  test('装上 ctx.hosts 时顺带提供 ctx.agents、ctx.workspaces、ctx.fs 三个代理', async () => {
     const { root, peer } = createTestHosts();
     peer.accept();
     const opened = root.workspaces.call('open', { hostId, path: '/tmp/project' });
@@ -287,6 +287,12 @@ describe('本机 host 和常用代理', () => {
     const fetched = root.agents.call('get', { hostId, agentId: AGENT });
     peer.reply('agents.get', { output: agentOf(AGENT) });
     await expect(fetched).resolves.toMatchObject({ id: AGENT });
+    const stat = root.fs.call('stat', { hostId, path: '/tmp/project' });
+    expect(peer.requests('fs.stat')[0]?.input).toEqual({ path: '/tmp/project' });
+    peer.reply('fs.stat', {
+      output: { name: 'project', path: '/tmp/project', kind: 'dir', hidden: false, readable: true },
+    });
+    await expect(stat).resolves.toMatchObject({ kind: 'dir' });
   });
 });
 

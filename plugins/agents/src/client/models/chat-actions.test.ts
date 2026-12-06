@@ -1,0 +1,118 @@
+import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
+import { describe, expect, test } from 'vitest';
+import { chatModel } from './chat.ts';
+import {
+  agentOf,
+  conversationOf,
+  providersOf,
+  TEST_AGENT_ID,
+  TEST_HOST,
+} from './chat-test-data.ts';
+import {
+  createFakeAgents,
+  createFakeConversations,
+  createFakeHosts,
+  createFakeWorkspaces,
+  onlineConnection,
+  QUEUED,
+} from './chat-test-services.ts';
+
+const REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
+
+async function startChat(conversation = conversationOf({ agent: agentOf() })) {
+  const conversations = createFakeConversations(conversation);
+  const agents = createFakeAgents({ listProviders: { providers: providersOf() } });
+  const model = await createTestModel(chatModel, REF, {
+    conversations: conversations.service,
+    hosts: createFakeHosts(onlineConnection()).hosts,
+    agents: agents.proxy,
+    workspaces: createFakeWorkspaces(),
+    chatRenderers: createTestChatRenderers().registry,
+  });
+  const callsTo = (method: string) =>
+    agents.calls.filter((call) => call.method === method).map((call) => call.input);
+  return { model, conversations, callsTo };
+}
+
+describe('对话卡上直接改这个对话', () => {
+  test('改名：开输入框、交去掉空白的标题、收起；空的不交；取消就收起', async () => {
+    const { model, callsTo } = await startChat();
+    await model.dispatch('startRename', {});
+    expect(model.getState().isRenaming).toBe(true);
+    await model.dispatch('rename', { title: '  新名字 ' });
+    expect(model.getState().isRenaming).toBe(false);
+    await model.dispatch('rename', { title: '   ' });
+    await model.dispatch('startRename', {});
+    await model.dispatch('cancelRename', {});
+    expect(model.getState().isRenaming).toBe(false);
+    expect(callsTo('rename')).toEqual([{ ...REF, title: '新名字' }]);
+  });
+
+  test('同一个 CLI 改模型、强度、模式马上生效：只交改了的那一项，带上对话现在的 CLI', async () => {
+    const { model, callsTo } = await startChat();
+    await model.dispatch('setChoice', {
+      provider: 'claude',
+      model: 'haiku',
+      thinkingOptionId: 'high',
+      modeId: 'default',
+    });
+    await model.dispatch('setChoice', {
+      provider: 'claude',
+      model: 'opus',
+      thinkingOptionId: 'high',
+      modeId: 'bypassPermissions',
+    });
+    await model.dispatch('setChoice', {
+      provider: 'claude',
+      model: 'opus',
+      thinkingOptionId: 'high',
+      modeId: 'default',
+    });
+    expect(callsTo('applyConfig')).toEqual([
+      { ...REF, expectedProvider: 'claude', model: 'haiku' },
+      { ...REF, expectedProvider: 'claude', modeId: 'bypassPermissions' },
+    ]);
+  });
+
+  test('排队的消息：编辑撤回并把文字接在输入框后面；立即发插进这一轮；取消撤回', async () => {
+    const draft = { text: '正在写', images: [], workspaceId: null, choice: null };
+    const { model, conversations, callsTo } = await startChat(
+      conversationOf({ agent: agentOf(), draft }),
+    );
+    await model.dispatch('editQueued', { messageId: QUEUED.id });
+    expect(conversations.drafts.at(-1)).toEqual({ text: '正在写\n排着的那条' });
+    await model.dispatch('promoteQueued', { messageId: 'q-2' });
+    await model.dispatch('cancelQueued', { messageId: 'q-3' });
+    expect(callsTo('withdrawQueued')).toEqual([
+      { ...REF, messageId: QUEUED.id },
+      { ...REF, messageId: 'q-3' },
+    ]);
+    expect(callsTo('promoteQueued')).toEqual([
+      { ...REF, messageId: 'q-2', activeTurnBehavior: 'steer' },
+    ]);
+  });
+
+  test('恢复归档、重新加载调后台', async () => {
+    const { model, callsTo } = await startChat();
+    await model.dispatch('unarchive', {});
+    await model.dispatch('reload', {});
+    expect(callsTo('unarchive')).toEqual([REF]);
+    expect(callsTo('reload')).toEqual([REF]);
+  });
+
+  test('看得见时对话要你看就清未读，同一次提醒只清一次；看不见的不清', async () => {
+    const { model, conversations, callsTo } = await startChat();
+    const remind = (at: string) =>
+      conversations.push({ agent: agentOf({ requiresAttention: true, attentionTimestamp: at }) });
+    remind('2026-12-05T12:01:00Z');
+    expect(callsTo('clearAttention')).toEqual([]);
+    model.activate();
+    expect(callsTo('clearAttention')).toEqual([REF]);
+    remind('2026-12-05T12:01:00Z');
+    remind('2026-12-05T12:02:00Z');
+    expect(callsTo('clearAttention')).toEqual([REF, REF]);
+    model.deactivate();
+    remind('2026-12-05T12:03:00Z');
+    expect(callsTo('clearAttention')).toHaveLength(2);
+  });
+});

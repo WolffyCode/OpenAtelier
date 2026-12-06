@@ -61,16 +61,7 @@
       "ignoreDependencies": ["@openatelier/config", "@openatelier/protocol"],
     },
     "plugins/agents": {
-      "ignoreDependencies": [
-        "@openatelier/testkit",
-        "@openatelier/ui",
-        "@tanstack/react-virtual",
-        "@types/react",
-        "react",
-      ],
-    },
-    "plugins/file-picker": {
-      "ignoreDependencies": ["@openatelier/testkit", "@openatelier/ui", "@types/react", "react"],
+      "ignoreDependencies": ["@tanstack/react-virtual"],
     },
     "plugins/preset-default": {
       "ignoreDependencies": ["@openatelier/sdk"],

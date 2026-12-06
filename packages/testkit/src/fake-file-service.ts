@@ -1,0 +1,442 @@
+import {
+  FS_PAGE_DEFAULT,
+  FS_SUGGEST_DEFAULT,
+  fsContract,
+  RemoteError,
+  z,
+  type CallOptions,
+  type ErrorCode,
+  type FsEntry,
+  type FsFilter,
+  type FsSort,
+  type FsSuggestion,
+  type HostId,
+  type Place,
+  type ServiceContract,
+  type ServiceProxy,
+} from '@openatelier/sdk';
+
+// 选择器模型的测试在核心程序里（没有 DOM、没有 Node 的类型），也导入这个假服务，所以计时器在这里自己声明；
+// 浏览器和 Node 里都有这两个全局函数
+declare function setTimeout(callback: () => void, delayMs: number): unknown;
+declare function clearTimeout(timer: unknown): void;
+
+// 假文件服务只认 Mac、Linux 的路径写法：选择器从不自己拆路径，用它测不到分隔符，Windows 的写法由 host 的单测管
+const SEPARATOR = '/';
+const ROOT = '/';
+const HOME_MARK = '~';
+const HIDDEN_PREFIX = '.';
+const INVALID_FOLDER_NAMES: ReadonlySet<string> = new Set(['.', '..']);
+// 主目录下有这些文件夹时出现在个人收藏里，照 host 的常用位置
+const FAVORITE_FOLDERS: readonly { readonly name: string; readonly kind: Place['kind'] }[] = [
+  { name: 'Desktop', kind: 'desktop' },
+  { name: 'Documents', kind: 'documents' },
+  { name: 'Downloads', kind: 'downloads' },
+];
+const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+// 造出来的大目录里，第 n 个文件在这个时刻之后 n 秒修改
+const GENERATED_MTIME_BASE = Date.parse('2026-01-01T00:00:00Z');
+const MS_PER_SECOND = 1000;
+
+/**
+ * 假文件服务里的一项：`'dir'`、`'file'`，或者写明种类和细节。`listError` 是列这个目录时回的错误，比如受系统隐私保护、
+ * 读不到的目录回 `TIMEOUT`；没权限的写 `isReadable: false`（目录列它回 `PERMISSION_DENIED`）。
+ */
+export type FakeEntrySpec =
+  | 'dir'
+  | 'file'
+  | {
+      readonly kind: FsEntry['kind'];
+      readonly size?: number;
+      readonly mtime?: string;
+      readonly isReadable?: boolean;
+      readonly linkTarget?: 'dir' | 'file' | 'missing' | 'loop';
+      readonly listError?: ErrorCode;
+    };
+
+/** {@link createFakeFileService} 的参数。 */
+export interface FakeFileServiceOptions {
+  /** 只答这台 host 的调用，别的 hostId 回 `UNAVAILABLE`。 */
+  readonly hostId: HostId;
+  /** 主目录：`places` 里的个人目录，`~` 换成它。它和它的上级自动建出来。 */
+  readonly home: string;
+  /** 绝对路径到这一项；上级目录自动建出来。 */
+  readonly entries?: Readonly<Record<string, FakeEntrySpec>>;
+  /** 每次调用等多少毫秒再回；不给时是 0，也要等到下一轮才回，跟真的网络一样不会同步回来。 */
+  readonly delayMs?: number;
+}
+
+/** 假文件服务收到的一次调用：方法、入参（不带 hostId），以及结局。 */
+export interface FakeFsCall {
+  readonly method: string;
+  readonly input: unknown;
+  readonly outcome: 'pending' | 'done' | 'failed' | 'canceled';
+}
+
+/** 假文件服务：给 `ctx.fs` 用的代理，加上改延迟、看收到了哪些调用。 */
+export interface FakeFileService {
+  readonly proxy: ServiceProxy<typeof fsContract>;
+  /** 收到过的调用，按先后。 */
+  readonly calls: readonly FakeFsCall[];
+  /** 改之后每次调用的延迟。 */
+  setDelay(delayMs: number): void;
+}
+
+interface RecordedCall {
+  readonly method: string;
+  readonly input: unknown;
+  outcome: FakeFsCall['outcome'];
+}
+
+interface FakeNode {
+  readonly entry: FsEntry;
+  readonly listError: ErrorCode | undefined;
+}
+
+type MethodName = keyof (typeof fsContract)['methods'];
+
+function joinPath(parent: string, name: string): string {
+  return parent === ROOT ? ROOT + name : parent + SEPARATOR + name;
+}
+
+function parentOf(path: string): string | null {
+  if (path === ROOT) {
+    return null;
+  }
+  const cut = path.lastIndexOf(SEPARATOR);
+  return cut === 0 ? ROOT : path.slice(0, cut);
+}
+
+function nameOf(path: string): string {
+  return path === ROOT ? ROOT : path.slice(path.lastIndexOf(SEPARATOR) + 1);
+}
+
+function remoteError(code: ErrorCode, message: string): RemoteError {
+  return new RemoteError({ code, message });
+}
+
+function nodeOf(path: string, spec: FakeEntrySpec): FakeNode {
+  const detail = typeof spec === 'string' ? { kind: spec } : spec;
+  const name = nameOf(path);
+  const entry: FsEntry = {
+    name,
+    path,
+    kind: detail.kind,
+    hidden: name.startsWith(HIDDEN_PREFIX),
+    readable: detail.isReadable ?? true,
+    ...(detail.size === undefined ? {} : { size: detail.size }),
+    ...(detail.mtime === undefined ? {} : { mtime: detail.mtime }),
+    ...(detail.linkTarget === undefined ? {} : { linkTarget: { kind: detail.linkTarget } }),
+  };
+  return { entry, listError: detail.listError };
+}
+
+function isFolder(entry: FsEntry): boolean {
+  return entry.kind === 'dir' || entry.linkTarget?.kind === 'dir';
+}
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+function byName(left: FsEntry, right: FsEntry): number {
+  return NAME_COLLATOR.compare(left.name.normalize('NFC'), right.name.normalize('NFC'));
+}
+
+function compareBy(sort: FsSort): (left: FsEntry, right: FsEntry) => number {
+  const sign = sort.dir === 'asc' ? 1 : -1;
+  const byNumber = (valueOf: (entry: FsEntry) => number | undefined) => {
+    return (left: FsEntry, right: FsEntry) => {
+      const leftValue = valueOf(left) ?? Number.NEGATIVE_INFINITY;
+      const rightValue = valueOf(right) ?? Number.NEGATIVE_INFINITY;
+      return (leftValue - rightValue) * sign || byName(left, right);
+    };
+  };
+  const comparators: Readonly<Record<FsSort['by'], (left: FsEntry, right: FsEntry) => number>> = {
+    name: (left, right) => byName(left, right) * sign,
+    kind: (left, right) =>
+      extensionOf(left.name).localeCompare(extensionOf(right.name)) * sign || byName(left, right),
+    size: byNumber((entry) => entry.size),
+    mtime: byNumber((entry) => (entry.mtime === undefined ? undefined : Date.parse(entry.mtime))),
+  };
+  const compare = comparators[sort.by];
+  return (left, right) => Number(isFolder(right)) - Number(isFolder(left)) || compare(left, right);
+}
+
+function matchesFilter(entry: FsEntry, filter: FsFilter | undefined): boolean {
+  if (filter === undefined) {
+    return true;
+  }
+  const kind = isFolder(entry) ? 'dir' : 'file';
+  const isKindOk = filter.kinds === undefined || filter.kinds.includes(kind);
+  const extensions = filter.extensions?.map((each) => each.toLowerCase());
+  const isExtensionOk = extensions === undefined || extensions.includes(extensionOf(entry.name));
+  const query = filter.query?.toLowerCase() ?? '';
+  return isKindOk && isExtensionOk && entry.name.toLowerCase().includes(query);
+}
+
+function hitsOf(start: number, length: number): number[] {
+  return Array.from({ length }, (_, index) => start + index);
+}
+
+function parseInput<Schema extends z.ZodType>(schema: Schema, input: unknown): z.output<Schema> {
+  const parsed = z.safeParse(schema, input);
+  if (!parsed.success) {
+    throw remoteError('INVALID_INPUT', `入参不对：${parsed.error.message}`);
+  }
+  return parsed.data;
+}
+
+/** 按给的目录树答文件服务的那几个方法；不管延迟和取消，那些在 {@link createFakeFileService} 里。 */
+class FakeFileTree {
+  private readonly nodes = new Map<string, FakeNode>();
+  private readonly children = new Map<string, Set<string>>();
+  private readonly home: string;
+
+  constructor(home: string, entries: Readonly<Record<string, FakeEntrySpec>>) {
+    this.home = home;
+    this.add(ROOT, 'dir');
+    this.add(home, 'dir');
+    for (const [path, spec] of Object.entries(entries)) {
+      this.add(path, spec);
+    }
+  }
+
+  readonly methods: Readonly<Record<MethodName, (input: unknown) => unknown>> = {
+    list: (input) => this.list(parseInput(fsContract.methods.list.input, input)),
+    stat: (input) => this.requireNode(parseInput(fsContract.methods.stat.input, input).path).entry,
+    places: () => this.places(),
+    suggest: (input) => this.suggest(parseInput(fsContract.methods.suggest.input, input)),
+    mkdir: (input) => this.mkdir(parseInput(fsContract.methods.mkdir.input, input)),
+  };
+
+  private add(path: string, spec: FakeEntrySpec): void {
+    const parent = parentOf(path);
+    if (parent !== null && !this.nodes.has(parent)) {
+      this.add(parent, 'dir');
+    }
+    this.nodes.set(path, nodeOf(path, spec));
+    if (parent !== null) {
+      const siblings = this.children.get(parent) ?? new Set();
+      siblings.add(path);
+      this.children.set(parent, siblings);
+    }
+  }
+
+  private requireNode(path: string): FakeNode {
+    const node = this.nodes.get(path);
+    if (node === undefined) {
+      throw remoteError('NOT_FOUND', `${path} 不存在`);
+    }
+    return node;
+  }
+
+  private requireDirectory(path: string): FakeNode {
+    const node = this.requireNode(path);
+    if (!isFolder(node.entry)) {
+      throw remoteError('NOT_FOUND', `${path} 不是目录`);
+    }
+    if (node.listError !== undefined) {
+      throw remoteError(node.listError, `${path} 读不到`);
+    }
+    if (!node.entry.readable) {
+      throw remoteError('PERMISSION_DENIED', `没有权限读 ${path}`);
+    }
+    return node;
+  }
+
+  private entriesIn(path: string): FsEntry[] {
+    const childPaths = [...(this.children.get(path) ?? [])];
+    return childPaths.flatMap((childPath) => this.nodes.get(childPath)?.entry ?? []);
+  }
+
+  private list(input: z.output<typeof fsContract.methods.list.input>) {
+    this.requireDirectory(input.path);
+    const all = this.entriesIn(input.path);
+    const shouldShowHidden = input.showHidden === true;
+    const shown = all
+      .filter((entry) => shouldShowHidden || !entry.hidden)
+      .filter((entry) => matchesFilter(entry, input.filter))
+      .toSorted(compareBy(input.sort ?? { by: 'name', dir: 'asc' }));
+    const offset = input.cursor === undefined ? 0 : Number(input.cursor);
+    const end = offset + (input.limit ?? FS_PAGE_DEFAULT);
+    const hiddenCount = shouldShowHidden ? 0 : all.filter((entry) => entry.hidden).length;
+    return {
+      path: input.path,
+      segments: this.segmentsOf(input.path),
+      parent: parentOf(input.path),
+      entries: shown.slice(offset, end),
+      nextCursor: end < shown.length ? String(end) : null,
+      total: shown.length,
+      hiddenCount,
+    };
+  }
+
+  private segmentsOf(path: string): { label: string; path: string }[] {
+    const parent = parentOf(path);
+    const own = { label: nameOf(path), path };
+    return parent === null ? [own] : [...this.segmentsOf(parent), own];
+  }
+
+  private places() {
+    const favorites: Place[] = [{ label: nameOf(this.home), path: this.home, kind: 'home' }];
+    for (const folder of FAVORITE_FOLDERS) {
+      const path = joinPath(this.home, folder.name);
+      if (this.nodes.has(path)) {
+        favorites.push({ label: folder.name, path, kind: folder.kind });
+      }
+    }
+    return { favorites, locations: [{ label: ROOT, path: ROOT, kind: 'volume' }] };
+  }
+
+  private suggest(input: z.output<typeof fsContract.methods.suggest.input>) {
+    const kinds = input.kinds ?? ['dir'];
+    const isPath = input.input.startsWith(ROOT) || input.input.startsWith(HOME_MARK);
+    const items = isPath ? this.completePath(input.input) : this.searchNames(input.input);
+    const wanted = items.filter((item) => kinds.includes(item.kind));
+    return { items: wanted.slice(0, input.limit ?? FS_SUGGEST_DEFAULT) };
+  }
+
+  private completePath(typed: string): FsSuggestion[] {
+    const expanded = typed.startsWith(HOME_MARK)
+      ? this.home + typed.slice(HOME_MARK.length)
+      : typed;
+    const cut = expanded.lastIndexOf(SEPARATOR);
+    const parent = cut <= 0 ? ROOT : expanded.slice(0, cut);
+    const fragment = expanded.slice(cut + 1).toLowerCase();
+    return this.entriesIn(parent)
+      .filter((entry) => !entry.hidden && entry.name.toLowerCase().startsWith(fragment))
+      .toSorted(compareBy({ by: 'name', dir: 'asc' }))
+      .map((entry) => this.suggestionOf(entry, hitsOf(0, fragment.length)));
+  }
+
+  private searchNames(typed: string): FsSuggestion[] {
+    const query = typed.toLowerCase();
+    return [...this.nodes.values()]
+      .map((node) => node.entry)
+      .filter((entry) => !entry.hidden && entry.path !== ROOT)
+      .flatMap((entry) => {
+        const start = entry.name.toLowerCase().indexOf(query);
+        return start < 0 ? [] : [this.suggestionOf(entry, hitsOf(start, query.length))];
+      })
+      .toSorted((left, right) => left.path.localeCompare(right.path));
+  }
+
+  private suggestionOf(entry: FsEntry, hits: number[]): FsSuggestion {
+    const kind = isFolder(entry) ? 'dir' : 'file';
+    return { path: entry.path, label: entry.name, kind, hits };
+  }
+
+  private mkdir(input: z.output<typeof fsContract.methods.mkdir.input>): FsEntry {
+    this.requireDirectory(input.parent);
+    const isInvalid = INVALID_FOLDER_NAMES.has(input.name) || input.name.includes(SEPARATOR);
+    if (isInvalid) {
+      throw remoteError('INVALID_INPUT', `文件夹名字不能是「${input.name}」`);
+    }
+    const path = joinPath(input.parent, input.name);
+    if (this.nodes.has(path)) {
+      throw remoteError('CONFLICT', `${path} 已经有了`);
+    }
+    this.add(path, 'dir');
+    return this.requireNode(path).entry;
+  }
+}
+
+/** 按契约校验出参；不合声明说明假服务自己写错了，照真的代理当作 host 出错。 */
+function parseOutput<
+  Contract extends ServiceContract,
+  Name extends keyof Contract['methods'] & string,
+>(
+  contract: Contract,
+  method: Name,
+  output: unknown,
+): z.output<Contract['methods'][Name]['output']> {
+  const methods: Contract['methods'] = contract.methods;
+  const spec = methods[method];
+  if (spec === undefined) {
+    throw remoteError('INTERNAL', `${method} 不在契约里`);
+  }
+  // 显式给出类型参数：直接传 spec.output 时 TypeScript 按约束推成 unknown，出参的类型就丢了
+  const parsed = z.safeParse<Contract['methods'][Name]['output']>(spec.output, output);
+  if (!parsed.success) {
+    throw remoteError('INTERNAL', `${method} 回的出参不合声明：${parsed.error.message}`);
+  }
+  return parsed.data;
+}
+
+function canceled(): RemoteError {
+  return remoteError('CANCELED', '调用方不要结果了');
+}
+
+function waitFor(delayMs: number, options: CallOptions | undefined): Promise<void> {
+  const { signal } = options ?? {};
+  return new Promise((resolve, reject) => {
+    if (signal?.isCancelled === true) {
+      reject(canceled());
+      return;
+    }
+    const stopListening = signal?.onCancel(() => {
+      clearTimeout(timer);
+      reject(canceled());
+    });
+    const timer = setTimeout(() => {
+      stopListening?.();
+      resolve();
+    }, delayMs);
+  });
+}
+
+/**
+ * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`、`mkdir`，入参出参都按
+ * 文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
+ */
+export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {
+  const tree = new FakeFileTree(options.home, options.entries ?? {});
+  const calls: RecordedCall[] = [];
+  let delayMs = options.delayMs ?? 0;
+  const proxy: ServiceProxy<typeof fsContract> = {
+    async call(method, request, callOptions) {
+      const { hostId, ...input } = request;
+      const record: RecordedCall = { method, input, outcome: 'pending' };
+      calls.push(record);
+      try {
+        await waitFor(delayMs, callOptions);
+        if (hostId !== options.hostId) {
+          throw remoteError('UNAVAILABLE', `还没有连上 host ${hostId}`);
+        }
+        const output = parseOutput(fsContract, method, tree.methods[method](input));
+        record.outcome = 'done';
+        return output;
+      } catch (error) {
+        const isCanceled = error instanceof RemoteError && error.code === 'CANCELED';
+        record.outcome = isCanceled ? 'canceled' : 'failed';
+        throw error;
+      }
+    },
+    watch: () => ({ cursor: () => undefined, close: () => undefined }),
+  };
+  return {
+    proxy,
+    calls,
+    setDelay: (next) => {
+      delayMs = next;
+    },
+  };
+}
+
+/**
+ * 造一个有 `count` 个文件的目录（`file-1.txt`、`file-2.txt`……，大小、修改时间都有），交给 {@link createFakeFileService} 的
+ * `entries`。测大目录的性能用。
+ */
+export function manyFiles(directory: string, count: number): Record<string, FakeEntrySpec> {
+  const entries: Record<string, FakeEntrySpec> = {};
+  for (let index = 1; index <= count; index += 1) {
+    entries[joinPath(directory, `file-${String(index)}.txt`)] = {
+      kind: 'file',
+      size: index,
+      mtime: new Date(GENERATED_MTIME_BASE + index * MS_PER_SECOND).toISOString(),
+    };
+  }
+  return entries;
+}
