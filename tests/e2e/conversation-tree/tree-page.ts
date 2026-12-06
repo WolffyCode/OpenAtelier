@@ -42,6 +42,11 @@ export class TreePage extends WorkbenchPage {
       .toBe('online');
   }
 
+  /** 把还没写的布局和页签内容马上写进存储，刷新页面前用。 */
+  async flushStorage(): Promise<void> {
+    await this.page.evaluate(() => globalThis.openatelierTest?.storage.flush());
+  }
+
   /** 这棵树现在选中的那一行的 key；没选中时是 `null`。 */
   async selectedKeyOf(tree: TreeCard): Promise<string | null> {
     const state = await this.tabState(tree.tabId);

@@ -273,3 +273,40 @@ test('收起的项目标题上显示里面最要紧的状态：需要输入 > �
   });
   await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'needsInput');
 });
+
+test('树用掉的 Esc（退出搜索）不还原放大的卡；树没用到的 Esc 照旧交给外壳还原', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  await workbench.cardButton(tree.cardId, '放大').click(WITHOUT_SCROLLING);
+  await expect(tree.card).toHaveAttribute('data-maximized', 'true');
+  await workbench.focusWithoutScrolling(workbench.row(tree, 'section/projects'));
+  await page.keyboard.press('Meta+F');
+  await expect(tree.card.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(tree.card.getByRole('searchbox')).toHaveCount(0);
+  await expect(tree.card).toHaveAttribute('data-maximized', 'true');
+  await page.keyboard.press('Escape');
+  await expect(tree.card).toHaveAttribute('data-maximized', 'false');
+});
+
+test('加了哪些项目、先后、哪些收起存在这个页签里：刷新页面后照旧', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const first = await workbench.addProject(tree, await makeFolder(fakeHost, 'kept-a'));
+  const second = await workbench.addProject(tree, await makeFolder(fakeHost, 'kept-b'));
+  const firstRow = workbench.row(tree, projectKeyOf(first));
+  await firstRow.locator('[data-open]').click(WITHOUT_SCROLLING);
+  await expect(firstRow).toHaveAttribute('aria-expanded', 'false');
+  await workbench.flushStorage();
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  await workbench.connect(fakeHost);
+  await expect(tree.card.locator('[data-kind="project"]')).toHaveText([
+    new RegExp(basename(first.path)),
+    new RegExp(basename(second.path)),
+  ]);
+  await expect(firstRow).toHaveAttribute('aria-expanded', 'false');
+  await expect(workbench.row(tree, projectKeyOf(second))).toHaveAttribute('aria-expanded', 'true');
+});
