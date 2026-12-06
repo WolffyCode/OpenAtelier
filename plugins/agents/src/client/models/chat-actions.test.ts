@@ -82,7 +82,7 @@ describe('对话卡上直接改这个对话', () => {
       conversationOf({ agent: agentOf(), draft }),
     );
     await model.dispatch('editQueued', { messageId: QUEUED.id });
-    expect(conversations.drafts.at(-1)).toEqual({ text: '正在写\n排着的那条' });
+    expect(conversations.drafts.at(-1)).toEqual({ text: '正在写\n排着的那条', attachments: [] });
     await model.dispatch('promoteQueued', { messageId: 'q-2' });
     await model.dispatch('cancelQueued', { messageId: 'q-3' });
     expect(callsTo('withdrawQueued')).toEqual([

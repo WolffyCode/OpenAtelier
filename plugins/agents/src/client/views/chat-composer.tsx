@@ -7,6 +7,7 @@ import {
   type ProviderChoice,
   type ProviderInfo,
   type QueueState,
+  type UploadedFileAttachment,
   type WorkspaceId,
 } from '@openatelier/sdk';
 import {
@@ -32,13 +33,17 @@ import {
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { cliReadinessOf } from '../models/chat-choice.ts';
 import { composerKeyAction } from '../models/chat-keys.ts';
+import type { UploadedImages } from '../models/chat-attachments.ts';
 import type { ChatPlace, ForkNotice } from '../models/chat-view-model.ts';
 import { ROLES } from './aria.ts';
+import { AttachButton } from './attach-button.tsx';
+import { AttachmentChips } from './attachment-chips.tsx';
 import { BackgroundWork } from './background-work.tsx';
 import { FixedPlace, PlaceStrip } from './chat-place.tsx';
 import { ChatStarters } from './chat-starters.tsx';
 import styles from './composer.module.css';
 import { ContextRing } from './context-ring.tsx';
+import { pasteImages, type PastedImage } from './pasted-image.ts';
 import { ForkNoticeView } from './fork-notice.tsx';
 
 /** 输入框上方的红字。`canRetry` 为真时右边有「重试」：只有发送失败能原样再发一次。 */
@@ -89,6 +94,16 @@ export interface ComposerProps {
   readonly onPickWorkspace: () => void;
   /** 草稿上带着的那段历史（分叉来的）；没带时为 `null`。 */
   readonly forkSource: ForkNotice | null;
+  /** 草稿上挑好的图片和文件，按挑的先后。 */
+  readonly attachments: readonly UploadedFileAttachment[];
+  /** 已经从 host 上读回来的图片。 */
+  readonly images: UploadedImages;
+  /** 经文件选择器挑图片（`true`）或文件（`false`）。 */
+  readonly onAttach: (isImage: boolean) => void;
+  /** 粘贴进来的图片。 */
+  readonly onAttachData: (source: PastedImage) => void;
+  readonly onReadImage: (path: string) => void;
+  readonly onDropAttachment: (id: string) => void;
   /** 不带那段历史了。 */
   readonly onDropForkHistory: () => void;
   /** 撤回一条排队的消息，文字放回输入框。 */
@@ -171,6 +186,11 @@ function QueueNotice(props: {
       {items.map((item) => (
         <div key={item.id} className={styles.queueItem}>
           <span className={styles.queueText}>{item.text}</span>
+          {item.attachments === undefined || item.attachments.length === 0 ? null : (
+            <span className={styles.queueFiles}>
+              {formatMessage(text.queueAttachments, { n: item.attachments.length })}
+            </span>
+          )}
           <span className={styles.queueActions}>
             {actions.map((action) => (
               <button
@@ -394,7 +414,8 @@ export function ChatComposer(props: ComposerProps): ReactNode {
   const send = (whileRunning: 'steer' | 'queue') => {
     // 新对话还没有能用的 CLI 时发不出去：字留在输入框里，下面那行写着为什么
     const canSend = cliReadinessOf(props.choice, props.providers) === 'ready';
-    if (draft.text.trim().length === 0 || !canSend) {
+    const isEmpty = draft.text.trim().length === 0 && props.attachments.length === 0;
+    if (isEmpty || !canSend) {
       return;
     }
     draft.clearForSend();
@@ -420,26 +441,12 @@ export function ChatComposer(props: ComposerProps): ReactNode {
     <div className={styles.composer}>
       <Notices {...props} onSend={send} />
       <ComposerControls slot={ABOVE_INPUT} {...controlProps} />
-      <div className={joinClassNames(styles.tray, props.isEmptyDraft && styles.trayOpen)}>
-        {props.isEmptyDraft ? (
-          <PlaceStrip
-            place={props.place}
-            isDisabled={props.isDisabled}
-            onPick={(workspaceId) => {
-              props.onWorkspace(workspaceId);
-              // 选完目录接着打字
-              inputRef.current?.focus({ preventScroll: true });
-            }}
-            onPickOther={props.onPickWorkspace}
-          />
-        ) : null}
-        <InputBox
-          composer={{ ...props, onSend: send }}
-          draft={draft}
-          inputRef={inputRef}
-          controlProps={controlProps}
-        />
-      </div>
+      <Tray
+        composer={{ ...props, onSend: send }}
+        draft={draft}
+        inputRef={inputRef}
+        controlProps={controlProps}
+      />
       <BelowRow {...props} />
       {props.isEmptyDraft ? (
         <ChatStarters
@@ -465,6 +472,33 @@ function AdvancedPlaceholder(): ReactNode {
   );
 }
 
+/** 输入框那一块：还没发过第一条时上沿是电脑和目录，下面是输入框本身。 */
+function Tray(props: {
+  readonly composer: ComposerProps;
+  readonly draft: ReturnType<typeof useDraftText>;
+  readonly inputRef: RefObject<HTMLTextAreaElement | null>;
+  readonly controlProps: ControlProps;
+}): ReactNode {
+  const { composer, inputRef } = props;
+  return (
+    <div className={joinClassNames(styles.tray, composer.isEmptyDraft && styles.trayOpen)}>
+      {composer.isEmptyDraft ? (
+        <PlaceStrip
+          place={composer.place}
+          isDisabled={composer.isDisabled}
+          onPick={(workspaceId) => {
+            composer.onWorkspace(workspaceId);
+            // 选完目录接着打字
+            inputRef.current?.focus({ preventScroll: true });
+          }}
+          onPickOther={composer.onPickWorkspace}
+        />
+      ) : null}
+      <InputBox {...props} />
+    </div>
+  );
+}
+
 /** 输入框本身：附件区、文字、下面一排（插件控件、高级配置、发送或停止）。 */
 function InputBox(props: {
   readonly composer: ComposerProps;
@@ -487,6 +521,12 @@ function InputBox(props: {
       {...INPUT_BOX}
     >
       <div className={styles.attachments}>
+        <AttachmentChips
+          files={composer.attachments}
+          images={composer.images}
+          onRead={composer.onReadImage}
+          onDrop={composer.onDropAttachment}
+        />
         <ComposerControls slot={ATTACHMENTS} {...controlProps} />
       </div>
       <textarea
@@ -499,15 +539,17 @@ function InputBox(props: {
         rows={1}
         onChange={(event) => draft.change(event.target.value)}
         onKeyDown={onKeyDown}
+        onPaste={(event) => void pasteImages(event, composer.onAttachData)}
       />
       <div className={styles.toolbar}>
+        <AttachButton isDisabled={isDisabled} onAttach={composer.onAttach} />
         <ComposerControls slot={TOOLBAR} {...controlProps} />
         <AdvancedPlaceholder />
         <span className={styles.toolbarGap} />
         <ContextRing agent={composer.agent} />
         <SendButton
           isRunning={composer.isRunning}
-          isEmpty={draft.text.trim().length === 0}
+          isEmpty={draft.text.trim().length === 0 && composer.attachments.length === 0}
           isDisabled={isDisabled || composer.choice === null}
           onSend={() => composer.onSend(STEER)}
           onStop={composer.onStop}

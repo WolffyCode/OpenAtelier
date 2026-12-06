@@ -444,3 +444,37 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 输入框下面一排最左边的 ＋ */
+.attachButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+
+.attachButton:hover:not(:disabled),
+.attachButton[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--oa-fg);
+}
+
+.attachButton:disabled {
+  color: var(--oa-fg-xmuted);
+  cursor: default;
+}
+
+/* 排队那一条上「带了几个附件」 */
+.queueFiles {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: 12px;
+}

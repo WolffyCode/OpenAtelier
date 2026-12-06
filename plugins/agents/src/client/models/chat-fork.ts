@@ -69,7 +69,12 @@ export function forkCommands(ctx: Context): ForkCommands {
       return {};
     },
     dropForkHistory: (_input, { getState }) => {
-      ctx.conversations.setDraft(getState().key, { attachments: [] });
+      const { key, conversation } = getState();
+      // 草稿上还可能有挑好的图片和文件，只去掉那一段历史
+      const attachments = (conversation?.draft.attachments ?? []).filter(
+        (each) => each.kind !== 'chatHistory',
+      );
+      ctx.conversations.setDraft(key, { attachments });
       return {};
     },
   };

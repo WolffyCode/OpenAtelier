@@ -104,6 +104,7 @@ async function showChat(
     readonly failures?: FakeAgentOptions['failures'];
     readonly width?: number;
     readonly pickedPath?: string;
+    readonly withdrawQueued?: Parameters<typeof createFakeAgents>[0]['withdrawQueued'];
   } = {},
 ) {
   const renderers = createTestChatRenderers();
@@ -127,10 +128,12 @@ async function showChat(
   const agents = createFakeAgents({
     listProviders: { providers: options.providers ?? providersOf() },
     failures: options.failures ?? {},
+    ...(options.withdrawQueued === undefined ? {} : { withdrawQueued: options.withdrawQueued }),
   });
   const opened = createRecordingOpen();
   const picked =
     options.pickedPath === undefined ? null : { hostId: TEST_HOST, paths: [options.pickedPath] };
+  const filePicker = fakeFilePicker(picked);
   const model = await createTestModel(
     chatModel,
     { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
@@ -141,7 +144,7 @@ async function showChat(
       workspaces: createFakeWorkspaces(WORKSPACES),
       fs: createFakeFs(),
       chatRenderers: renderers.registry,
-      filePicker: fakeFilePicker(picked).service,
+      filePicker: filePicker.service,
       open: opened.open,
     },
   );
@@ -176,7 +179,7 @@ async function showChat(
     container.remove();
     await model.dispose();
   });
-  return { container, conversations, hosts, agents, model, opened };
+  return { container, conversations, hosts, agents, model, opened, filePicker };
 }
 
 const noop = () => undefined;
@@ -1041,5 +1044,130 @@ describe('分叉', () => {
 
     await page.getByRole('button', { name: '不带这段记录' }).click();
     expect(conversations.drafts.at(-1)).toEqual({ attachments: [] });
+  });
+});
+
+const SENT_IMAGE = {
+  id: 'img-1',
+  name: '截图.png',
+  mimeType: 'image/png',
+  size: 2048,
+  path: '/home/uploads/截图.png',
+};
+
+function attachMenu() {
+  return page.getByRole('button', { name: '附件' });
+}
+
+/** 自己发过的、带着一张图的那条消息。 */
+function sentWithImage(): ChatItem {
+  const item = userItem(1, '看看这个');
+  return item.kind === 'message.user'
+    ? { ...item, data: { ...item.data, images: [SENT_IMAGE] } }
+    : item;
+}
+
+describe('附件', () => {
+  test('＋ 挑图片：锁在这台电脑上只让选图片，挑完加进草稿、输入框里出一张缩略图', async () => {
+    const { conversations, filePicker } = await showChat(liveWith([userItem(1)]), {
+      pickedPath: '/home/me/截图.png',
+    });
+    await attachMenu().click();
+    await page.getByRole('button', { name: '从电脑选图片…' }).click();
+    const asked = filePicker.picks.at(-1);
+    expect(asked).toMatchObject({ hostId: TEST_HOST, lockHost: true, mode: 'files' });
+    expect(conversations.uploads.sources).toEqual([[{ kind: 'path', path: '/home/me/截图.png' }]]);
+    await expect.element(page.getByAltText('截图.png')).toBeVisible();
+  });
+
+  test('＋ 挑文件：小块上是名字和大小，✕ 只去掉这一个', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]), {
+      pickedPath: '/home/me/跑崩了.log',
+    });
+    await attachMenu().click();
+    await page.getByRole('button', { name: '从电脑选文件…' }).click();
+    await expect.element(page.getByText('跑崩了.log')).toBeVisible();
+    await expect.element(page.getByText('2 KB')).toBeVisible();
+    await page.getByRole('button', { name: '去掉这个附件' }).click();
+    expect(conversations.drafts.at(-1)).toEqual({ attachments: [] });
+  });
+
+  test('在输入框里粘贴图片：读成内容交上去，粘文字照旧', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const box = input().element();
+    const clipboard = new DataTransfer();
+    clipboard.items.add(new File([new Uint8Array([1, 2, 3])], '截图.png', { type: 'image/png' }));
+    box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true }));
+    await expect.poll(() => conversations.uploads.sources.length).toBe(1);
+    expect(conversations.uploads.sources[0]?.[0]).toMatchObject({
+      kind: 'data',
+      name: '截图.png',
+      mimeType: 'image/png',
+    });
+
+    // 粘的是文字：不拦，也不往上交
+    box.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true }),
+    );
+    expect(conversations.uploads.sources).toHaveLength(1);
+  });
+
+  test('只挑了附件、一个字没写也能发', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]), {
+      pickedPath: '/home/me/截图.png',
+    });
+    const send = page.getByRole('button', { name: '发送' });
+    await expect.element(send).toBeDisabled();
+    await attachMenu().click();
+    await page.getByRole('button', { name: '从电脑选图片…' }).click();
+    await expect.element(send).not.toBeDisabled();
+    await send.click();
+    expect(conversations.sends).toEqual(['steer']);
+  });
+
+  test('分叉来的草稿去掉那段记录时，挑好的附件还在', async () => {
+    const history = {
+      kind: 'chatHistory',
+      title: 'Chat history',
+      text: '…',
+      itemCount: 4,
+      sourceAgentId: TEST_AGENT_ID,
+    } as const;
+    const draft = { ...conversationOf().draft, attachments: [history] };
+    const { conversations } = await showChat(
+      conversationOf({ agent: null, phase: 'draft', draft, sync: 'live' }),
+      { pickedPath: '/home/me/跑崩了.log' },
+    );
+    await attachMenu().click();
+    await page.getByRole('button', { name: '从电脑选文件…' }).click();
+    await page.getByRole('button', { name: '不带这段记录' }).click();
+    const left = conversations.drafts.at(-1)?.attachments ?? [];
+    expect(left.map((each) => each.kind)).toEqual(['uploadedFile']);
+  });
+
+  test('自己发过的图在那条消息上面，点开看大图', async () => {
+    await showChat(liveWith([sentWithImage(), replyItem(2)]));
+    await expect.element(page.getByAltText('截图.png').first()).toBeVisible();
+    await page.getByRole('button', { name: '看大图' }).click();
+    await expect.element(page.getByRole('dialog', { name: '看大图' })).toBeVisible();
+  });
+
+  test('排队的消息带着附件：写明带了几个，撤回来时附件也回到草稿', async () => {
+    const queued = {
+      id: 'q1',
+      enqueuedAt: '2026-12-06T12:00:00Z',
+      text: '排着的那条',
+      held: false,
+      state: 'queued' as const,
+      attachments: [{ ...SENT_IMAGE, kind: 'uploadedFile' as const, role: 'image' as const }],
+    };
+    const queue = { items: [queued], held: false };
+    const { conversations } = await showChat(liveWith([userItem(1)], { queue }), {
+      withdrawQueued: { item: queued },
+    });
+    await expect.element(page.getByText('带了 1 个附件')).toBeVisible();
+    await page.getByRole('button', { name: '编辑' }).click();
+    const restored = conversations.drafts.at(-1)?.attachments ?? [];
+    expect(restored.map((each) => each.kind)).toEqual(['uploadedFile']);
   });
 });

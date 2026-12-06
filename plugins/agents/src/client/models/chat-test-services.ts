@@ -6,6 +6,8 @@ import {
   type Conversation,
   type ConversationDraft,
   type ConversationKey,
+  attachmentRoleOf,
+  type AttachmentSource,
   type ConversationLease,
   type Cursor,
   type HostConnectionInfo,
@@ -16,6 +18,7 @@ import {
   type SendResult,
   type SubagentTimeline,
   type SubagentTimelineLease,
+  type UploadedFileAttachment,
   type ServiceProxy,
   type SharedConversations,
   type TopicHandle,
@@ -57,6 +60,8 @@ function notUsed(name: string): never {
 /** 假的 `ctx.agents`：记下每次调用；没排结果的方法回空对象，排了错误的就抛。 */
 export function createFakeAgents(results: {
   readonly listProviders?: RpcOutput<AgentMethods['listProviders']>;
+  /** 撤回排队项时回哪一条；不给就是那条没带附件的。 */
+  readonly withdrawQueued?: RpcOutput<AgentMethods['withdrawQueued']>;
   readonly failures?: Partial<Record<AgentMethod, Error>>;
 }) {
   const calls: RecordedCall[] = [];
@@ -77,8 +82,9 @@ export function createFakeAgents(results: {
         reload: agentOf(),
         applyConfig: agentOf(),
         clearAttention: {},
-        withdrawQueued: { item: QUEUED },
+        withdrawQueued: results.withdrawQueued ?? { item: QUEUED },
         promoteQueued: {},
+        readUpload: { data: TINY_PNG, mimeType: 'image/png' },
       };
       const output = outputs[method];
       return output ?? notUsed(method);
@@ -211,7 +217,6 @@ function staticList(agents: readonly Agent[]): AgentListLease {
 // 对话卡的测试用不到的那几样：调到就报错
 const UNUSED_CONVERSATION_METHODS = {
   createDraft: () => notUsed('conversations.createDraft'),
-  attach: () => notUsed('conversations.attach'),
 } satisfies Partial<SharedConversations>;
 
 /** 记下每一份引用要不要全文、放没放手。 */
@@ -325,6 +330,66 @@ function recordForks() {
  * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻、撤回、停后台任务和引用。
  * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
  */
+/** 记下交上去的附件：按来源拼出引擎存下的那一份，追加进草稿。 */
+function recordAttachments(read: () => Conversation, push: (patch: Partial<Conversation>) => void) {
+  const sources: AttachmentSource[][] = [];
+  let failure: Error | null = null;
+  const attach = async (_key: ConversationKey, batch: readonly AttachmentSource[]) => {
+    sources.push([...batch]);
+    if (failure !== null) {
+      throw failure;
+    }
+    const added = batch.map((source, index) => uploadedFileOf(source, sources.length, index));
+    push({ draft: { ...read().draft, attachments: [...read().draft.attachments, ...added] } });
+  };
+  return {
+    sources,
+    attach,
+    failWith: (error: Error) => {
+      failure = error;
+    },
+  };
+}
+
+// 1×1 的透明 png：读图片的假结果
+export const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+// 假的上传：每份都算这么大（1.5 KB）
+const UPLOADED_SIZE = 1536;
+const MIME_TYPES: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  md: 'text/markdown',
+  log: 'text/plain',
+};
+const OTHER_MIME_TYPE = 'application/octet-stream';
+
+/** 按扩展名认类型：假服务够用就行。 */
+function mimeTypeOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return MIME_TYPES[dot === -1 ? '' : name.slice(dot + 1).toLowerCase()] ?? OTHER_MIME_TYPE;
+}
+
+/** 假的「引擎存下的那一份」：名字取来源给的，路径按批次编号拼。 */
+function uploadedFileOf(
+  source: AttachmentSource,
+  batch: number,
+  index: number,
+): UploadedFileAttachment {
+  const name = source.kind === 'path' ? (source.path.split('/').at(-1) ?? '') : source.name;
+  const mimeType = source.kind === 'path' ? mimeTypeOf(name) : source.mimeType;
+  return {
+    kind: 'uploadedFile',
+    role: attachmentRoleOf(mimeType),
+    id: `up-${batch}-${index}`,
+    name,
+    mimeType,
+    size: UPLOADED_SIZE,
+    path: `${TEST_HOME}/uploads/${name}`,
+  };
+}
+
 /** 记下改草稿和暂存的换 CLI：两样都照真的写回对话里。 */
 function recordDraftEdits(read: () => Conversation, push: (patch: Partial<Conversation>) => void) {
   const drafts: Partial<ConversationDraft>[] = [];
@@ -356,11 +421,13 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     conversation = { ...conversation, ...patch };
     listeners.forEach((listener) => listener());
   };
+  const uploads = recordAttachments(() => conversation, push);
   const list = staticList(agents);
   const { drafts, switches, methods: draftEdits } = recordDraftEdits(() => conversation, push);
   const service: SharedConversations = {
     ...UNUSED_CONVERSATION_METHODS,
     fork: forks.fork,
+    attach: uploads.attach,
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {
@@ -394,5 +461,6 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     turnTools,
     subagents: subagentWatch,
     forks,
+    uploads,
   };
 }
