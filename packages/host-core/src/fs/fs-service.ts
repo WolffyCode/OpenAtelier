@@ -1,5 +1,6 @@
 import { watch } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
+import { userInfo } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { fsContract, type FsWatchEvent } from '@openatelier/protocol';
 import type { CancelSignal, ServiceImplementation, TopicSink } from '@openatelier/sdk';
@@ -23,8 +24,10 @@ import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
 import { detailsOf, listedEntryOf } from './listed-entry.ts';
 import { makeDirectory, statPath, type PathEntryContext } from './path-entries.ts';
 import { bootVolumeNameOf, placesOf, VOLUMES_DIRECTORY } from './places.ts';
+import { readFinderSidebar } from './finder-sidebar.ts';
 import { revealInFileManager } from './reveal.ts';
 import { runSystemCommand } from './system-command.ts';
+import { taggedEntries } from './tagged.ts';
 import { moveToTrash } from './trash.ts';
 
 /** 建文件服务要的东西。 */
@@ -185,6 +188,33 @@ function operationMethods(
   };
 }
 
+/** 左栏的两个方法（需求 0060）：个人收藏、位置、标签，和按标签找。Mac 上读访达侧栏、问 Spotlight。 */
+function sidebarMethods(system: {
+  readonly platform: NodeJS.Platform;
+  readonly home: string;
+  readonly entries: PathEntryContext;
+}): Pick<FsMethods, 'places' | 'tagged'> {
+  const { platform, entries } = system;
+  // 访达侧栏是登录这台 Mac 的那个人的；host 服务的主目录不是他的（测试把 HOME 指到临时目录）就不读，不列出别处的目录
+  const isAccountHome = system.home === userInfo().homedir;
+  return {
+    places: () =>
+      placesOf({
+        platform,
+        path: entries.rules.path,
+        home: system.home,
+        fileSystem: entries.fileSystem,
+        readFinderSidebar: isAccountHome ? () => readFinderSidebar(runSystemCommand) : undefined,
+      }),
+    tagged: (input, call) =>
+      taggedEntries(
+        input.tag,
+        { platform, run: runSystemCommand, entries },
+        abortSignalOf(call.signal),
+      ),
+  };
+}
+
 /**
  * 在 `hub` 上提供文件服务 `fs`：直接用 Node 读这台电脑的硬盘，不经内部引擎。
  * 由 host-core 自己提供，跟内置的 `host` 服务一样，不经插件。
@@ -227,7 +257,7 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
     methods: {
       list: (input, call) => pages.list(input, abortSignalOf(call.signal)),
       stat: (input) => statPath(input.path, entryContext),
-      places: () => placesOf({ platform, path: rules.path, home: userHome, fileSystem: nodeFs }),
+      ...sidebarMethods({ platform, home: userHome, entries: entryContext }),
       suggest: async (input, call) => ({
         items: await suggestions.suggest(input, abortSignalOf(call.signal)),
       }),

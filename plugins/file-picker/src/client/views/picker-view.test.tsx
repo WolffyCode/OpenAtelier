@@ -27,12 +27,12 @@ async function showHuge(options: Partial<PickOptions> = {}) {
 }
 
 describe('样子', () => {
-  test('标题和说明；左栏是后台给的个人收藏和磁盘；只有一台电脑时不出「电脑」', async () => {
+  test('标题和说明；左栏是后台给的个人收藏和位置；只有一台电脑时不出「电脑」', async () => {
     await showAt(DEV);
     await expect.element(page.getByRole('heading', { name: '添加项目' })).toBeVisible();
     await expect.element(page.getByText('选一个目录，加进对话树 1')).toBeVisible();
     await expect.element(page.getByText('个人收藏')).toBeVisible();
-    await expect.element(page.getByText('磁盘')).toBeVisible();
+    await expect.element(page.getByText('位置', { exact: true })).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Desktop' })).toBeVisible();
     await expect.element(page.getByText('电脑')).not.toBeInTheDocument();
   });

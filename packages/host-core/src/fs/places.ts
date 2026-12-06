@@ -1,14 +1,16 @@
 import type { PlatformPath } from 'node:path';
-import type { Place } from '@openatelier/protocol';
+import type { FsPlaces, FsTag, Place } from '@openatelier/protocol';
 import { mapConcurrently } from './concurrency.ts';
 import type { FileSystem } from './directory-snapshot.ts';
+import type { FinderSidebar } from './finder-sidebar.ts';
 
-/** 这台 host 是什么系统、主目录在哪。 */
+/** 这台 host 是什么系统、主目录在哪；Mac 上还能读访达侧栏的样子（读不到时回 `undefined`）。 */
 export interface PlaceSystem {
   readonly platform: NodeJS.Platform;
   readonly path: PlatformPath;
   readonly home: string;
   readonly fileSystem: FileSystem;
+  readonly readFinderSidebar?: (() => Promise<FinderSidebar | undefined>) | undefined;
 }
 
 /** macOS 上别的盘都挂在这里。 */
@@ -31,6 +33,24 @@ const STANDARD_FAVORITES = [
 ] as const;
 // 常用的开发目录：在主目录下、存在的才列，名字原样（界面设计稿：Mac 有 ~/Developer 再加一个，Windows 加 Projects）
 const DEVELOPMENT_FOLDERS = ['Developer', 'Projects'];
+const MAC_APPLICATIONS = '/Applications';
+// iCloud 云盘在本机的目录，和访达侧栏里它的标识
+const ICLOUD_DRIVE = ['Library', 'Mobile Documents', 'com~apple~CloudDocs'];
+const ICLOUD_DRIVE_SPECIAL = 'IsICloudDrive';
+const ICLOUD_DRIVE_LABEL = 'iCloud 云盘';
+// 云盘提供方（Dropbox、OneDrive……）各占这里的一个目录，访达把它们列在「位置」里
+const CLOUD_STORAGE = ['Library', 'CloudStorage'];
+// 系统标签的编号对应的颜色（NSWorkspace.fileLabels 的顺序），0 是无色
+const LABEL_COLORS: readonly FsTag['color'][] = [
+  'none',
+  'gray',
+  'green',
+  'purple',
+  'blue',
+  'yellow',
+  'red',
+  'orange',
+];
 
 async function isDirectory(path: string, fileSystem: FileSystem): Promise<boolean> {
   try {
@@ -41,7 +61,45 @@ async function isDirectory(path: string, fileSystem: FileSystem): Promise<boolea
   }
 }
 
-async function favoritesOf(system: PlaceSystem): Promise<Place[]> {
+// 访达个人收藏里的一项是哪种：主目录、桌面、文稿、下载、应用程序按路径认，别的是普通文件夹
+function kindOfFavorite(path: string, system: PlaceSystem): Place['kind'] {
+  if (path === system.home) {
+    return 'home';
+  }
+  if (path === MAC_APPLICATIONS) {
+    return 'applications';
+  }
+  const standard = STANDARD_FAVORITES.find(
+    (favorite) => system.path.join(system.home, favorite.name) === path,
+  );
+  return standard?.kind ?? 'folder';
+}
+
+// 访达的个人收藏：照它的顺序和名字，只列存在的文件夹
+async function finderFavorites(sidebar: FinderSidebar, system: PlaceSystem): Promise<Place[]> {
+  const candidates = sidebar.favorites.map((favorite) => ({
+    label: favorite.name === '' ? system.path.basename(favorite.path) : favorite.name,
+    path: favorite.path,
+    kind: kindOfFavorite(favorite.path, system),
+  }));
+  const existing = await Promise.all(
+    candidates.map((place) => isDirectory(place.path, system.fileSystem)),
+  );
+  return candidates.filter((_, index) => existing[index]);
+}
+
+async function favoritesOf(
+  system: PlaceSystem,
+  sidebar: FinderSidebar | undefined,
+): Promise<Place[]> {
+  // 访达那份一项都没有，多半是系统接口没给东西，退回原来那份
+  if (sidebar !== undefined && sidebar.favorites.length > 0) {
+    return finderFavorites(sidebar, system);
+  }
+  return standardFavorites(system);
+}
+
+async function standardFavorites(system: PlaceSystem): Promise<Place[]> {
   const { home, path, fileSystem } = system;
   const isWindows = system.platform === 'win32';
   const candidates: Place[] = [
@@ -136,9 +194,39 @@ async function linuxVolumes(system: PlaceSystem): Promise<Place[]> {
   ];
 }
 
-function locationsOf(system: PlaceSystem): Promise<Place[]> {
+async function iCloudDriveOf(
+  system: PlaceSystem,
+  sidebar: FinderSidebar | undefined,
+): Promise<Place[]> {
+  const path = system.path.join(system.home, ...ICLOUD_DRIVE);
+  const isShown = sidebar?.specials.includes(ICLOUD_DRIVE_SPECIAL) === true;
+  if (!isShown || !(await isDirectory(path, system.fileSystem))) {
+    return [];
+  }
+  return [{ label: ICLOUD_DRIVE_LABEL, path, kind: 'cloud' }];
+}
+
+async function cloudStorageOf(system: PlaceSystem): Promise<Place[]> {
+  const providers = await childDirectories(system.path.join(system.home, ...CLOUD_STORAGE), system);
+  return providers.map((place) => ({ ...place, kind: 'cloud' }));
+}
+
+// Mac 的位置照访达的顺序：iCloud 云盘、盘、云盘提供方
+async function macLocations(
+  system: PlaceSystem,
+  sidebar: FinderSidebar | undefined,
+): Promise<Place[]> {
+  const [iCloud, volumes, cloud] = await Promise.all([
+    iCloudDriveOf(system, sidebar),
+    macVolumes(system),
+    cloudStorageOf(system),
+  ]);
+  return [...iCloud, ...volumes, ...cloud];
+}
+
+function locationsOf(system: PlaceSystem, sidebar: FinderSidebar | undefined): Promise<Place[]> {
   if (system.platform === 'darwin') {
-    return macVolumes(system);
+    return macLocations(system, sidebar);
   }
   if (system.platform === 'win32') {
     return windowsDrives(system);
@@ -146,10 +234,41 @@ function locationsOf(system: PlaceSystem): Promise<Place[]> {
   return linuxVolumes(system);
 }
 
-/** 左栏的个人收藏（主目录、桌面、文稿、下载和常用的开发目录，存在的才列）和磁盘。 */
-export async function placesOf(
-  system: PlaceSystem,
-): Promise<{ readonly favorites: Place[]; readonly locations: Place[] }> {
-  const [favorites, locations] = await Promise.all([favoritesOf(system), locationsOf(system)]);
-  return { favorites, locations };
+// 主目录、桌面、文稿、下载在哪：快捷键和路径框里的 ~ 用，跟左栏里列不列无关；不存在的是 null
+async function knownPlacesOf(system: PlaceSystem): Promise<FsPlaces['known']> {
+  const pathOf = async (name: string) => {
+    const path = system.path.join(system.home, name);
+    return (await isDirectory(path, system.fileSystem)) ? path : null;
+  };
+  const [desktop, documents, downloads] = await Promise.all(
+    STANDARD_FAVORITES.map((favorite) => pathOf(favorite.name)),
+  );
+  return {
+    home: system.home,
+    desktop: desktop ?? null,
+    documents: documents ?? null,
+    downloads: downloads ?? null,
+  };
+}
+
+function tagsOf(sidebar: FinderSidebar | undefined): FsTag[] {
+  return (sidebar?.tags ?? []).map((tag) => ({
+    name: tag.name,
+    color: LABEL_COLORS[tag.labelIndex ?? 0] ?? 'none',
+  }));
+}
+
+/**
+ * 左栏：个人收藏、位置、标签，和主目录、桌面、文稿、下载的路径。Mac 上读得到访达侧栏时个人收藏、标签照它，
+ * 位置多 iCloud 云盘和云盘提供方；读不到、别的系统时个人收藏是主目录、桌面、文稿、下载和常用的开发目录
+ * （存在的才列），没有标签。
+ */
+export async function placesOf(system: PlaceSystem): Promise<FsPlaces> {
+  const sidebar = system.platform === 'darwin' ? await system.readFinderSidebar?.() : undefined;
+  const [favorites, locations, known] = await Promise.all([
+    favoritesOf(system, sidebar),
+    locationsOf(system, sidebar),
+    knownPlacesOf(system),
+  ]);
+  return { favorites, locations, known, tags: tagsOf(sidebar) };
 }
