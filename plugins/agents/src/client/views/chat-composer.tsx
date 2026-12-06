@@ -70,6 +70,8 @@ export interface ComposerProps {
   readonly onTextChange: (text: string) => void;
   readonly onSend: (whileRunning: 'steer' | 'queue') => void;
   readonly onStop: () => void;
+  /** 输入框空着、有请求等着时按的键先交给它；接了返回真。 */
+  readonly onRequestKey: (key: string) => boolean;
   readonly onChoice: (choice: ProviderChoice) => void;
   readonly onCancelSwitch: () => void;
   /** 换目录；`null` 是不放项目。 */
@@ -247,6 +249,13 @@ function useComposerKeys(props: ComposerProps, draft: string, setDraft: (text: s
   const { isRunning, onSend, onStop } = props;
   const isEmpty = draft.trim() === '';
   return (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const hasModifier = event.shiftKey || event.ctrlKey || event.metaKey || event.altKey;
+    const isForRequest = props.hasPending && draft === '' && !hasModifier;
+    if (isForRequest && !event.nativeEvent.isComposing && props.onRequestKey(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const action = composerKeyAction({
       key: event.key,
       isShift: event.shiftKey,
@@ -454,7 +463,14 @@ function InputBox(props: {
   const onKeyDown = useComposerKeys(composer, draft.text, draft.change);
   const placeholder = placeholderOf(composer, text);
   return (
-    <div className={joinClassNames(styles.inputBox, isDisabled && styles.disabled)} {...INPUT_BOX}>
+    <div
+      className={joinClassNames(
+        styles.inputBox,
+        isDisabled && styles.disabled,
+        composer.isRunning && !composer.hasPending && styles.running,
+      )}
+      {...INPUT_BOX}
+    >
       <div className={styles.attachments}>
         <ComposerControls slot={ATTACHMENTS} {...controlProps} />
       </div>

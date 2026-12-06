@@ -289,6 +289,20 @@ describe('提问', () => {
   });
 });
 
+function ownMessage(id: string, text: string): ChatItem {
+  return { ...BASE, id, kind: 'message.user', data: { text, messageId: id } };
+}
+
+test('自己发的话太长先收起，点「展开」看全部；短的没有这个按钮', async () => {
+  const long = Array.from({ length: 12 }, (_, index) => `第 ${index} 行`).join('\n');
+  const { setExpanded } = renderItem(ownMessage('seq:1', long));
+  await page.getByRole('button', { name: '展开' }).click();
+  expect(setExpanded).toHaveBeenCalledWith(true);
+  renderItem(ownMessage('seq:2', '短的'));
+  await expect.element(page.getByText('短的')).toBeVisible();
+  expect(page.getByRole('button', { name: '展开' }).elements()).toHaveLength(1);
+});
+
 describe('别的条目', () => {
   test('任务清单、错误、通知、压缩、换提供方、计划', async () => {
     renderItem({
@@ -387,6 +401,11 @@ describe('待处理请求', () => {
       ],
     });
 
+    const keys = page
+      .getByRole('button')
+      .elements()
+      .map((button) => button.getAttribute('data-request-key'));
+    expect(keys).toEqual(['Escape', '2', 'Enter']);
     await page.getByRole('button', { name: '这个对话里都允许' }).click();
     await page.getByRole('button', { name: '不行' }).click();
     expect(actions.approve).toHaveBeenCalledWith('always');
@@ -451,7 +470,44 @@ describe('待处理请求', () => {
     });
 
     await expect.element(page.getByText('这个提问的格式认不出来')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: '不回答' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: '提交' })).not.toBeInTheDocument();
+  });
+
+  test('几个问题一题一题问：答了才能下一题，能退回上一题，最后一题一起交', async () => {
+    const input = {
+      questions: [
+        {
+          question: '滑动要多快？',
+          options: [{ label: '0.56 秒 (Recommended)' }, { label: '0.35 秒' }],
+          multiSelect: false,
+        },
+        { question: '哪些要动？', options: [{ label: '输入框' }], multiSelect: true },
+      ],
+    };
+    const actions = renderRequest({
+      id: 'p7',
+      provider: 'claude',
+      name: 'AskUserQuestion',
+      kind: 'question',
+      input,
+    });
+
+    await expect
+      .element(page.getByRole('button', { name: /0\.56 秒/u }))
+      .toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: '下一题' }).click();
+    await expect.element(page.getByText('哪些要动？')).toBeVisible();
     await expect.element(page.getByRole('button', { name: '提交' })).toBeDisabled();
+    await page.getByRole('button', { name: '上一题' }).click();
+    await expect.element(page.getByText('滑动要多快？')).toBeVisible();
+    await page.getByRole('button', { name: '下一题' }).click();
+    await page.getByRole('button', { name: /输入框/u }).click();
+    await page.getByRole('button', { name: '提交' }).click();
+    expect(actions.answer).toHaveBeenCalledWith({
+      ...input,
+      answers: { '滑动要多快？': '0.56 秒 (Recommended)', '哪些要动？': '输入框' },
+    });
   });
 
   test('切模式和别的请求用权限卡', async () => {

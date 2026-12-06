@@ -107,7 +107,7 @@ export class OpenRouter {
       kind,
       factory,
       tab,
-      size: this.host.cardTypes.findByComponent(acceptor.id)?.defaultSize ?? FALLBACK_CARD_SIZE,
+      size: this.newCardSizeOf(acceptor),
       showingTabIds: this.locationsShowing(canvas.getState(), request).map(({ tabId }) => tabId),
       placement: request.placement,
       viewCol: this.host.viewColOf(source.canvasId),
@@ -121,6 +121,15 @@ export class OpenRouter {
       void revealIn(model, input, (message, error) => this.host.logError(message, error));
     }
     return { status: delivery.status, cardId: delivery.cardId, tabId: delivery.tabId };
+  }
+
+  // 新开一张卡多大：指向它的卡片类型说了算，没有卡片类型的看组件自己说的
+  private newCardSizeOf(acceptor: {
+    readonly id: string;
+    readonly defaultSize?: GridSize | undefined;
+  }): GridSize {
+    const cardType = this.host.cardTypes.findByComponent(acceptor.id);
+    return cardType?.defaultSize ?? acceptor.defaultSize ?? FALLBACK_CARD_SIZE;
   }
 
   /**

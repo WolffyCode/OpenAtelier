@@ -16,6 +16,7 @@ import {
   darkTheme,
   LocaleProvider,
   pendingRequestView,
+  requestKeyProps,
   StandaloneShortcutScope,
   type ChatItemViewProps,
   type PendingRequestViewProps,
@@ -30,6 +31,7 @@ import { chatModel } from '../models/chat.ts';
 import {
   agentOf,
   conversationOf,
+  localItem,
   providersOf,
   replyItem,
   TEST_AGENT_ID,
@@ -64,9 +66,13 @@ const WORKSPACES: readonly Workspace[] = [
 const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bash', kind: 'tool' };
 const MANY_TURNS = 60;
 const WIDE_CARD = 800;
+const ROOMY_CARD = 900;
 const WIDE_WINDOW_HEIGHT = 900;
 // Vitest 浏览器模式默认的窗口大小，放不下四栏
 const NARROW_WINDOW = { width: 414, height: 896 };
+// 请求卡出来的时刻（用例自己拨的钟），和多久以后才接键
+const ARRIVED_AT = 10_000;
+const REQUEST_GUARD_MS = 400;
 
 // 测试用的渲染器：条目写出种类和文字，请求给一个「允许」按钮
 function ItemText(props: ChatItemViewProps): ReactNode {
@@ -76,7 +82,11 @@ function ItemText(props: ChatItemViewProps): ReactNode {
 }
 
 function RequestButton(props: PendingRequestViewProps): ReactNode {
-  return <button onClick={() => props.actions.approve()}>{ALLOW}</button>;
+  return (
+    <button onClick={() => props.actions.approve()} {...requestKeyProps('Enter')}>
+      {ALLOW}
+    </button>
+  );
 }
 
 type FakeAgentOptions = Parameters<typeof createFakeAgents>[0];
@@ -423,8 +433,16 @@ describe('电脑和目录', () => {
   });
 });
 
+function longTalk(): Conversation {
+  return liveWith(
+    Array.from({ length: MANY_TURNS }, (_, index) =>
+      index % 2 === 0 ? userItem(index + 1) : replyItem(index + 1),
+    ),
+  );
+}
+
 describe('时间线', () => {
-  test('一轮里连续的工具调用合成一行，点开看每一步；每轮底下「复制这一轮」把回复写进剪贴板', async () => {
+  test('一轮里连续的工具调用合成一行，点开看每一步；每轮底下「复制」把回复写进剪贴板，旁边是工作了多久', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     onTestFinished(() => writeText.mockRestore());
     await showChat(
@@ -435,11 +453,12 @@ describe('时间线', () => {
     await expect.element(page.getByText('tool.read')).not.toBeInTheDocument();
     await group.click();
     await expect.element(page.getByText('tool.read')).toBeVisible();
-    await page.getByRole('button', { name: '复制这一轮' }).click();
+    await expect.element(page.getByText('工作了 3 秒')).toBeVisible();
+    await page.getByRole('button', { name: '复制' }).click();
     expect(writeText).toHaveBeenCalledWith('改好了');
   });
 
-  test('滚到顶自动往上翻；不在底部时右下角「回到最新」，点了回到底部；滚动条照统一规则', async () => {
+  test('滚到顶自动往上翻；不在底部时「回到最新」，点了回到底部', async () => {
     const items = Array.from({ length: MANY_TURNS }, (_, index) =>
       index % 2 === 0 ? userItem(index + 1) : replyItem(index + 1),
     );
@@ -454,8 +473,72 @@ describe('时间线', () => {
     await expect.element(toBottom).not.toBeInTheDocument();
     // 贴底要等新露出来的那几行量完：点下去那一刻列表高度还是按估计值算的，量到真高度才贴得住
     await expect.poll(() => distanceToBottom(timeline.element())).toBeLessThanOrEqual(1);
-    expect(getComputedStyle(timeline.element()).scrollbarWidth).toBe('thin');
   });
+
+  test('在跑：底下写此刻在做什么、能停；露出最近几步', async () => {
+    const items = [userItem(1), toolItem(2, 'read'), toolItem(3, 'shell', 'running')];
+    const { agents } = await showChat(liveWith(items, { agent: agentOf({ status: 'running' }) }));
+    await expect.element(page.getByText('在跑命令')).toBeVisible();
+    await expect.element(page.getByText('tool.shell')).toBeVisible();
+    await page.getByRole('button', { name: /停止.*Esc/u }).click();
+    expect(agents.calls.map((call) => call.method)).toContain('cancel');
+  });
+
+  test('右边的细滚动条：拖滑块内容跟着滚；放得下时没有', async () => {
+    const { container } = await showChat(longTalk());
+    const timeline = page.getByTestId('chat-timeline').element();
+    const thumbOf = () => container.querySelector('[class*=track] i');
+    await expect.poll(() => distanceToBottom(timeline)).toBeLessThanOrEqual(1);
+    const thumb = thumbOf();
+    const box = thumb?.getBoundingClientRect() ?? new DOMRect();
+    const before = timeline.scrollTop;
+    const pointer = (type: string, clientY: number) =>
+      thumb?.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: box.x + 1, clientY }),
+      );
+    // 合成的指针没有真的按下，浏览器不让捕获它
+    const capture = vi.spyOn(Element.prototype, 'setPointerCapture').mockReturnValue();
+    onTestFinished(() => capture.mockRestore());
+    act(() => void pointer('pointerdown', box.y + 10));
+    act(() => void pointer('pointermove', box.y - 90));
+    act(() => void pointer('pointerup', box.y - 90));
+    expect(timeline.scrollTop).toBeLessThan(before - 100);
+  });
+
+  test('长对话左边一列小横条：停一下出那句话，点了跳过去；卡窄时没有', async () => {
+    await showChat(longTalk(), { width: ROOMY_CARD });
+    const outline = page.getByRole('navigation', { name: '你说过的话' });
+    const entry = outline.getByRole('button', { name: /^第 3 句/u });
+    await expect.element(entry).toBeVisible();
+    await userEvent.hover(entry);
+    await expect.element(outline.getByText('问题 5')).toBeVisible();
+    await entry.click();
+    await expect.element(entry).toHaveAttribute('aria-current', 'true');
+    await userEvent.unhover(entry);
+    const timeline = page.getByTestId('chat-timeline');
+    const top = timeline.element().getBoundingClientRect().top;
+    await expect
+      .poll(() => timeline.getByText('问题 5').element().getBoundingClientRect().top - top)
+      .toBeLessThan(60);
+  });
+
+  test('打开长对话停在最新；往上翻着时发了一条，回到最新', async () => {
+    const tall = Array.from({ length: 30 }, () => '一行').join('\n\n');
+    const items = Array.from({ length: 24 }, (_, index) =>
+      index % 2 === 0 ? userItem(index + 1) : replyItem(index + 1, tall),
+    );
+    const talk = liveWith(items);
+    const { conversations } = await showChat(talk);
+    const timeline = page.getByTestId('chat-timeline').element();
+    await expect.poll(() => distanceToBottom(timeline)).toBeLessThanOrEqual(1);
+    await expect.element(page.getByRole('button', { name: '回到最新' })).not.toBeInTheDocument();
+    timeline.scrollTop -= 600;
+    await expect.element(page.getByRole('button', { name: '回到最新' })).toBeVisible();
+    const sent = localItem('再问一句');
+    act(() => conversations.push({ window: { ...talk.window, items: [...items, sent] } }));
+    await expect.poll(() => distanceToBottom(timeline)).toBeLessThanOrEqual(1);
+  });
+
   test('往上翻进来更早的以后，看着的那一条不跳', async () => {
     const recent = Array.from({ length: MANY_TURNS }, (_, index) =>
       index % 2 === 0 ? userItem(index + 100) : replyItem(index + 100),
@@ -492,16 +575,41 @@ describe('时间线', () => {
 });
 
 describe('要你处理的', () => {
-  test('请求停在输入框上方，末尾写「等你在下面处理…」，下面那行写直接发消息就是拒绝；点了交给后台', async () => {
+  test('请求停在输入框上方，末尾写「等你在下面处理…」，下面那行写按什么键；点了交给后台', async () => {
     const agent = agentOf({ status: 'running', pendingPermissions: [REQUEST] });
     const { agents } = await showChat(liveWith([userItem(1)], { agent }));
     const dock = page.getByTestId('chat-dock');
     await expect.element(page.getByText('等你在下面处理…')).toBeVisible();
-    await expect.element(page.getByText('直接发消息 = 拒绝上面的请求，按你说的来')).toBeVisible();
+    await expect.element(page.getByText('↩ 同意 · Esc 拒绝 · 打字发出 = 拒绝并说明')).toBeVisible();
     await dock.getByRole('button', { name: ALLOW }).click();
     await expect
       .poll(() => agents.calls.filter((call) => call.method === 'respond'))
       .toHaveLength(1);
+  });
+});
+
+function respondCalls(agents: Awaited<ReturnType<typeof showChat>>['agents']) {
+  return agents.calls.filter((call) => call.method === 'respond');
+}
+
+describe('请求接键', () => {
+  test('输入框空着按 ↩ 就是点主按钮；刚出来的一小会儿不接', async () => {
+    // 时钟由用例拨：真实时间里机器一忙，按键会晚到，落在保护时间外面
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(ARRIVED_AT);
+    onTestFinished(() => clock.mockRestore());
+    const agent = agentOf({ status: 'running', pendingPermissions: [REQUEST] });
+    const { agents } = await showChat(liveWith([userItem(1)], { agent }));
+    await userEvent.click(input());
+    clock.mockReturnValue(ARRIVED_AT + REQUEST_GUARD_MS - 1);
+    await userEvent.keyboard('{Enter}');
+    expect(respondCalls(agents)).toEqual([]);
+
+    clock.mockReturnValue(ARRIVED_AT + REQUEST_GUARD_MS);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => respondCalls(agents).length).toBe(1);
+    expect(respondCalls(agents)[0]).toMatchObject({
+      input: { requestId: REQUEST.id, response: { behavior: 'allow' } },
+    });
   });
 });
 
@@ -567,12 +675,12 @@ describe('状态', () => {
     await expect.element(page.getByText('这个对话不在了')).toBeVisible();
   });
 
-  test('归档的对话：头下面一条「已归档 · 只能看」，没有输入框；点右边的「恢复」调后台', async () => {
+  test('归档的对话：输入框的位置写「已归档，只能看」；点右边的「恢复」调后台', async () => {
     const archived = liveWith([userItem(1), replyItem(2)], {
       agent: agentOf({ archivedAt: '2026-12-05T13:00:00Z' }),
     });
     const { agents } = await showChat(archived);
-    await expect.element(page.getByText('已归档 · 只能看')).toBeVisible();
+    await expect.element(page.getByText('已归档，只能看')).toBeVisible();
     await expect.element(input()).not.toBeInTheDocument();
     await page.getByRole('button', { name: '恢复' }).click();
     expect(agents.calls).toContainEqual({ method: 'unarchive', input: AGENT_REF });

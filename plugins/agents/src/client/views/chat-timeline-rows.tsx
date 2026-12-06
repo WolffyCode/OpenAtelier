@@ -2,6 +2,7 @@ import { formatMessage, type ChatRenderScope, type ChatSessionInfo } from '@open
 import { ChatItemSlot, Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
+import { durationPartsOf, type ChatActivity } from '../models/chat-activity.ts';
 import { chatItemOf } from '../models/chat-session.ts';
 import {
   isLocalMessage,
@@ -26,12 +27,38 @@ export interface RowContext {
 }
 
 const SECOND_MS = 1000;
+const COPIED_MS = 1500;
 const SUMMARY_SEPARATOR = ' · ';
-const DOT_SEPARATOR = '·';
 const PLAIN_BUTTON = 'button';
-const TOOL_ICON = 'wrench';
 const CHEVRON = 'chevron-right';
+const COPY_ICON = 'copy';
+const CHECK_ICON = 'check';
+const STOP_ICON = 'square';
 const ICON_SIZE = 13;
+const KIND_ICON_SIZE = 12;
+const STOP_SIZE = 9;
+const STOP_KEY = 'Esc';
+
+const KIND_ICONS: Readonly<Record<ToolSummaryKind, string>> = {
+  read: 'file-text',
+  search: 'search',
+  edit: 'pencil',
+  shell: 'square-terminal',
+  other: 'wrench',
+};
+
+const ACTIVITY_TEXT: Readonly<Record<ChatActivity, keyof ChatText>> = {
+  starting: 'activityStarting',
+  thinking: 'activityThinking',
+  replying: 'activityReplying',
+  reading: 'activityReading',
+  searching: 'activitySearching',
+  editing: 'activityEditing',
+  running: 'activityRunning',
+  delegating: 'activityDelegating',
+  working: 'activityWorking',
+  waiting: 'waitingBelow',
+};
 
 const SUMMARY_TEXT: Readonly<Record<ToolSummaryKind, keyof ChatText>> = {
   read: 'toolsRead',
@@ -61,10 +88,19 @@ function useNow(isTicking: boolean): number {
   return now;
 }
 
-function secondsBetween(from: number, to: number): number {
-  return Math.max(0, Math.round((to - from) / SECOND_MS));
+function durationText(milliseconds: number, text: ChatText): string {
+  const parts = durationPartsOf(milliseconds);
+  if (parts.unit === 'seconds') {
+    return formatMessage(text.durationSeconds, { seconds: parts.seconds });
+  }
+  if (parts.unit === 'minutes') {
+    const { minutes, seconds } = parts;
+    return formatMessage(text.durationMinutes, { minutes, seconds });
+  }
+  return formatMessage(text.durationHours, { hours: parts.hours, minutes: parts.minutes });
 }
 
+/** 一组工具调用：用到的几类图标、「读了 2 个文件 · 改了 1 个文件」，在跑时字上扫光；点开看每一步。 */
 function ToolsRow(props: {
   readonly row: Extract<TimelineRow, { kind: 'tools' }>;
   readonly onExpand: RowContext['onExpand'];
@@ -78,9 +114,14 @@ function ToolsRow(props: {
       aria-expanded={row.isExpanded}
       onClick={() => props.onExpand(row.key, !row.isExpanded)}
     >
-      <Icon name={TOOL_ICON} size={ICON_SIZE} />
-      {row.isRunning ? <span className={styles.sweep}>{text.toolsRunning}</span> : null}
-      <span>{summaryText(row.summary, text)}</span>
+      {TOOL_SUMMARY_KINDS.filter((kind) => row.summary[kind] !== undefined).map((kind) => (
+        <span key={kind} className={styles.kindIcon}>
+          <Icon name={KIND_ICONS[kind]} size={KIND_ICON_SIZE} />
+        </span>
+      ))}
+      <span className={joinClassNames(row.isRunning && styles.sweep)}>
+        {summaryText(row.summary, text)}
+      </span>
       <span className={styles.chevron}>
         <Icon name={CHEVRON} size={ICON_SIZE} />
       </span>
@@ -88,27 +129,36 @@ function ToolsRow(props: {
   );
 }
 
+/** 还在跑的那一轮底下：此刻在做什么、过了多久、停止。 */
 function RunningFooter(props: {
+  readonly activity: ChatActivity;
   readonly startedAt: number;
   readonly onStop: () => void;
 }): ReactNode {
   const text = useText(chatMessages);
   const now = useNow(true);
+  const isWaiting = props.activity === 'waiting';
   return (
-    <div className={styles.footer}>
-      <span className={styles.dots} aria-hidden>
+    <div className={joinClassNames(styles.footer, isWaiting && styles.waiting)}>
+      <span className={styles.orbit} aria-hidden>
         <i />
         <i />
         <i />
       </span>
-      <span>{formatMessage(text.turnTook, { seconds: secondsBetween(props.startedAt, now) })}</span>
-      <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onStop}>
+      <span className={joinClassNames(!isWaiting && styles.sweep)}>
+        {text[ACTIVITY_TEXT[props.activity]]}
+      </span>
+      <span className={styles.elapsed}>{durationText(now - props.startedAt, text)}</span>
+      <button type={PLAIN_BUTTON} className={styles.footerButton} onClick={props.onStop}>
+        <Icon name={STOP_ICON} size={STOP_SIZE} />
         {text.stop}
+        {isWaiting ? null : <kbd className={styles.key}>{STOP_KEY}</kbd>}
       </button>
     </div>
   );
 }
 
+/** 说完的一轮底下：复制、工作了多久。 */
 function DoneFooter(props: {
   readonly row: Extract<TimelineRow, { kind: 'footer' }>;
   readonly onCopy: (text: string) => void;
@@ -116,22 +166,31 @@ function DoneFooter(props: {
   const text = useText(chatMessages);
   const { row } = props;
   const [isCopied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!isCopied) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [isCopied]);
+  const duration = durationText(row.endedAt - row.startedAt, text);
   return (
-    <div className={styles.footer}>
-      <span>
-        {formatMessage(text.turnTook, { seconds: secondsBetween(row.startedAt, row.endedAt) })}
-      </span>
-      <span aria-hidden>{DOT_SEPARATOR}</span>
-      <button
-        type={PLAIN_BUTTON}
-        className={styles.linkButton}
-        onClick={() => {
-          props.onCopy(row.copyText);
-          setCopied(true);
-        }}
-      >
-        {isCopied ? text.copied : text.copyTurn}
-      </button>
+    <div className={joinClassNames(styles.footer, styles.done)}>
+      {row.copyText === '' ? null : (
+        <button
+          type={PLAIN_BUTTON}
+          className={styles.footerButton}
+          title={text.copyTurnHint}
+          onClick={() => {
+            props.onCopy(row.copyText);
+            setCopied(true);
+          }}
+        >
+          <Icon name={isCopied ? CHECK_ICON : COPY_ICON} size={ICON_SIZE} />
+          {isCopied ? text.copied : text.copyTurn}
+        </button>
+      )}
+      <span className={styles.worked}>{formatMessage(text.turnTook, { duration })}</span>
     </div>
   );
 }
@@ -176,8 +235,10 @@ export function TimelineRowView(props: {
   if (row.kind === 'item') {
     return <ItemRow row={row} context={context} />;
   }
-  if (row.isRunning) {
-    return <RunningFooter startedAt={row.startedAt} onStop={context.onStop} />;
+  if (row.activity !== null) {
+    return (
+      <RunningFooter activity={row.activity} startedAt={row.startedAt} onStop={context.onStop} />
+    );
   }
   return <DoneFooter row={row} onCopy={context.onCopy} />;
 }

@@ -1,4 +1,4 @@
-import { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from './grid.ts';
+import { assertDefaultSize, type GridSize } from './grid.ts';
 import type { DisplayText } from './messages.ts';
 import { assertTypeId } from './type-id.ts';
 
@@ -55,13 +55,6 @@ export function defineCardType(definition: CardTypeDefinition): CardTypeDefiniti
   assertTypeId(definition.id, '卡片类型');
   assertTypeId(definition.component, `卡片类型 ${definition.id} 指向的组件`);
   assertCardColor(definition.color, `卡片类型 ${definition.id}`);
-  const { w, h } = definition.defaultSize;
-  const isTooSmall = w < MIN_CARD_SIZE.w || h < MIN_CARD_SIZE.h;
-  const isTooTall = h > GRID_ROWS;
-  if (isTooSmall || isTooTall || !Number.isInteger(w) || !Number.isInteger(h)) {
-    throw new Error(
-      `卡片类型 ${definition.id} 的 defaultSize 要是整数，至少 ${MIN_CARD_SIZE.w} 列 × ${MIN_CARD_SIZE.h} 行，最多 ${GRID_ROWS} 行`,
-    );
-  }
+  assertDefaultSize(definition.defaultSize, `卡片类型 ${definition.id}`);
   return definition;
 }
