@@ -109,7 +109,7 @@ describe('组件', () => {
     ).toThrow('不存在的命令 missing');
   });
 
-  test('菜单项 id 重复、快捷键重复时报错', () => {
+  test('菜单项 id 重复、快捷键 id 重复时报错', () => {
     const reset = { command: 'reset', input: {} } as const;
     expect(() =>
       defineComponent({
@@ -128,26 +128,51 @@ describe('组件', () => {
         views: { web: view },
         tab,
         shortcuts: [
-          { key: '0', ...reset },
-          { key: '0', ...reset },
+          { id: 'reset', title: '清零', keys: ['Ctrl+0'], ...reset },
+          { id: 'reset', title: '清零', keys: ['Ctrl+9'], ...reset },
         ],
       }),
-    ).toThrow('快捷键重复了：0');
+    ).toThrow('快捷键 id重复了：reset');
   });
 
-  test('快捷键写法不同、其实是同一个键时也算重复；写法不对、用外壳占用的键时报错（需求 0025）', () => {
+  test('快捷键写法不同、在某个系统上其实是同一个键时也算重复；写法不对时报错（需求 0025、0045）', () => {
     const reset = { command: 'reset', input: {} } as const;
-    const withShortcuts = (keys: readonly string[]) => () =>
+    const withShortcuts = (keys: readonly (readonly string[])[]) => () =>
       defineComponent({
         model: counter,
         views: { web: view },
         tab,
-        shortcuts: keys.map((key) => ({ key, ...reset })),
+        shortcuts: keys.map((each, index) => ({
+          id: `key${index}`,
+          title: '清零',
+          keys: each,
+          ...reset,
+        })),
       });
-    expect(withShortcuts(['ctrl+0', 'Ctrl+0'])).toThrow('快捷键重复了：Ctrl+0');
-    expect(withShortcuts(['Cmd+0'])).toThrow('Cmd 不是修饰键');
-    expect(withShortcuts(['Meta+W'])).toThrow('Meta+W 是外壳占用的键');
-    expect(withShortcuts(['Meta+S', 'Ctrl+D', '+']).bind(null)).not.toThrow();
+    expect(withShortcuts([['ctrl+0'], ['Ctrl+0']])).toThrow('快捷键重复了：Ctrl+0');
+    expect(withShortcuts([['Mod+K', 'Meta+K']])).toThrow('快捷键重复了：Meta+K');
+    expect(withShortcuts([['Cmd+0']])).toThrow('Cmd 不是修饰键');
+    expect(withShortcuts([['Meta+S'], ['Ctrl+D', '+']])).not.toThrow();
+  });
+
+  test('外壳的键卡片也能声明：里层优先，卡片有焦点时归卡片（需求 0045）', () => {
+    const component = defineComponent({
+      model: counter,
+      views: { web: view },
+      tab,
+      shortcuts: [{ id: 'reset', title: '清零', keys: ['Meta+W'], command: 'reset', input: {} }],
+    });
+    expect(component.shortcuts.map((shortcut) => shortcut.keys)).toEqual([['Meta+W']]);
+  });
+
+  test('没写命令的快捷键交给视图处理：照样要有 id、名字和键', () => {
+    const component = defineComponent({
+      model: counter,
+      views: { web: view },
+      tab,
+      shortcuts: [{ id: 'openMenu', title: '打开菜单', keys: ['Shift+F10', 'ContextMenu'] }],
+    });
+    expect(component.shortcuts[0]?.command).toBeUndefined();
   });
 });
 

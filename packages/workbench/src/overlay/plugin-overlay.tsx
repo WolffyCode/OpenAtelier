@@ -4,6 +4,7 @@ import {
   Button,
   darkTheme,
   RenderErrorBoundary,
+  ShortcutScopeProvider,
   useDisplayText,
   useModelState,
   useText,
@@ -22,11 +23,13 @@ import {
   type ReactNode,
 } from 'react';
 import { messages } from '../messages.ts';
+import { OVERLAY_SCOPE_KEY } from '../shortcuts/workbench-shortcuts.tsx';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './overlay.module.css';
 
 const DIALOG_ROLE = 'dialog';
 const ALERT_ROLE = 'alert';
+const POPUP_LAYER = 'popup';
 // 弹层不在画布的格子上，没有列数行数
 const OFF_GRID = { cols: 0, rows: 0 } as const;
 const NO_SIZE: ContentSize = { width: 0, height: 0, ...OFF_GRID };
@@ -119,6 +122,10 @@ function OverlayContent(props: {
   const { session, size, onDismiss } = props;
   const { runtime, platform } = useWorkbench();
   const text = useText(messages);
+  const reportError = useCallback(
+    (message: string, error: unknown) => runtime.reportError(message, error),
+    [runtime],
+  );
   const View = webViewComponentOf(session.overlay.views.web);
   const fallback = (
     <div className={styles.overlayNotice} role={ALERT_ROLE}>
@@ -134,16 +141,26 @@ function OverlayContent(props: {
       onError={(error) => runtime.reportError(`弹层 ${session.overlay.id} 的视图渲染出错了`, error)}
       renderFallback={() => fallback}
     >
-      {createElement(View, {
-        model: session.model,
-        size,
-        isFocused: true,
-        isActive: true,
-        // 弹层不写画布，只读的页面上也照常能用，视图不用禁掉输入框
-        isReadOnly: false,
-        theme: darkTheme,
-        platform,
-      })}
+      {/* 弹层声明的快捷键：它开着时是最里层，外层的键不往下走（需求 0045） */}
+      <ShortcutScopeProvider
+        scopeKey={OVERLAY_SCOPE_KEY}
+        owner={session.overlay.id}
+        layer={POPUP_LAYER}
+        shortcuts={session.overlay.shortcuts}
+        model={session.model}
+        onError={reportError}
+      >
+        {createElement(View, {
+          model: session.model,
+          size,
+          isFocused: true,
+          isActive: true,
+          // 弹层不写画布，只读的页面上也照常能用，视图不用禁掉输入框
+          isReadOnly: false,
+          theme: darkTheme,
+          platform,
+        })}
+      </ShortcutScopeProvider>
     </RenderErrorBoundary>
   );
 }

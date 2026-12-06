@@ -1,6 +1,5 @@
 /** 输入框里按的键该做的事；`null` 是交给输入框自己（打字、⇧↩ 换行），不拦。 */
-export type ComposerKeyAction =
-  'send' | 'queue' | 'stop' | 'closePopover' | 'blur' | 'recallLast' | null;
+export type ComposerKeyAction = 'send' | 'stop' | 'closePopover' | 'blur' | 'recallLast' | null;
 
 /** 按键和当时输入区的样子。 */
 export interface ComposerKeyInput {
@@ -16,11 +15,15 @@ export interface ComposerKeyInput {
   readonly hasPopover: boolean;
 }
 
+/**
+ * 对话卡声明的「排队」的默认键（需求 0045）：运行中排到这一轮之后，没在跑时就是发。内部引擎用 ⌘↩，那是外壳的全屏键。
+ */
+export const QUEUE_SHORTCUT_KEYS = ['Ctrl+Enter'] as const;
+
 const ENTER = 'Enter';
 const ESCAPE = 'Escape';
 const ARROW_UP = 'ArrowUp';
 const NO_MODIFIER = '';
-const CONTROL_ONLY = 'Control';
 
 /** 按下的修饰键，写成 `Meta+Control` 这样；没按为空串。 */
 function modifiersOf(input: ComposerKeyInput): string {
@@ -33,17 +36,6 @@ function modifiersOf(input: ComposerKeyInput): string {
   return pressed.filter((name) => name !== false).join('+');
 }
 
-// ⇧↩ 是换行、⌘↩ 是外壳的全屏键，都不拦
-function enterAction(input: ComposerKeyInput, modifiers: string): ComposerKeyAction {
-  if (modifiers === NO_MODIFIER) {
-    return 'send';
-  }
-  if (modifiers !== CONTROL_ONLY) {
-    return null;
-  }
-  return input.isRunning ? 'queue' : 'send';
-}
-
 function escapeAction(input: ComposerKeyInput): ComposerKeyAction {
   if (input.hasPopover) {
     return 'closePopover';
@@ -52,16 +44,17 @@ function escapeAction(input: ComposerKeyInput): ComposerKeyAction {
 }
 
 /**
- * 输入框的按键表，照内部引擎的输入框：↩ 发（运行中是插话），⌃↩ 运行中排队（引擎是 ⌘↩，外壳占了），
- * Esc 先关弹层、再停止、最后离开输入框，输入框空着按 ↑ 翻出上一条发过的。
+ * 输入框自己的按键表，照内部引擎的输入框：↩ 发（运行中是插话），Esc 先关弹层、再停止、最后离开输入框，
+ * 输入框空着按 ↑ 翻出上一条发过的。运行中排队是对话卡声明的快捷键（{@link QUEUE_SHORTCUT_KEYS}），不在这里。
  */
 export function composerKeyAction(input: ComposerKeyInput): ComposerKeyAction {
   if (input.isComposing) {
     return null;
   }
   const modifiers = modifiersOf(input);
+  // ⇧↩ 是换行、⌘↩ 是外壳的全屏键、⌃↩ 是对话卡声明的快捷键（排队），都不拦
   if (input.key === ENTER) {
-    return enterAction(input, modifiers);
+    return modifiers === NO_MODIFIER ? 'send' : null;
   }
   if (input.key === ESCAPE) {
     return escapeAction(input);

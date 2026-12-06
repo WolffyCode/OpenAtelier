@@ -12,6 +12,8 @@ import {
   placeCard,
   renderWorkbench,
 } from '../testing.tsx';
+import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
+import { shortcutPopupProps } from '@openatelier/ui';
 
 const LEFT: GridRect = { col: 0, row: 0, w: 8, h: 8 };
 const NEXT_TO_LEFT: GridRect = { col: 8, row: 0, w: 8, h: 8 };
@@ -185,5 +187,60 @@ describe('先后', () => {
     const before = cardIdsOf(runtime);
     expect(dispatchMetaD({ isComposing: true })).toBe(false);
     expect(cardIdsOf(runtime)).toEqual(before);
+  });
+});
+
+describe('快捷键模型：里层优先、弹层、改键（需求 0045）', () => {
+  test('焦点卡的组件声明了外壳的键：按下时归组件，外壳不再关页签', async () => {
+    const { runtime } = await renderWorkbench();
+    registerTestCards(runtime);
+    const counter = await placeCard(runtime, LEFT, testCounter.cardType.id);
+    const output = cardLocator(counter).getByLabelText(COUNTER_LABEL);
+    await userEvent.click(output);
+    await userEvent.keyboard('++');
+    await expect.element(output).toHaveTextContent('2');
+    await userEvent.keyboard('{Meta>}w{/Meta}');
+    await expect.element(output).toHaveTextContent('0');
+    expect(cardStateOf(runtime, counter).tabs).toHaveLength(1);
+  });
+
+  test('焦点在页签里标了弹层的元素里：外壳的键截下、不做事', async () => {
+    const { runtime } = await renderWorkbench();
+    const left = await placeCard(runtime, LEFT);
+    const popup = cardElement(left).appendChild(document.createElement('div'));
+    Object.entries(shortcutPopupProps).forEach(([name, value]) =>
+      popup.setAttribute(name, String(value)),
+    );
+    const inside = popup.appendChild(document.createElement('button'));
+    inside.focus();
+    const before = cardIdsOf(runtime);
+    const event = new KeyboardEvent('keydown', {
+      key: 'd',
+      code: 'KeyD',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    inside.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(cardIdsOf(runtime)).toEqual(before);
+    popup.remove();
+  });
+
+  test('覆盖表换了外壳的键：新键管用，旧键交回浏览器；设成「不用」的哪个键都不管用', async () => {
+    const { runtime } = await renderWorkbench({
+      keyboard: {
+        platform: 'mac',
+        overrides: { 'shell:newCardRight': ['Meta+K'], 'shell:newCardBelow': [] },
+      },
+    });
+    const before = cardIdsOf(runtime);
+    expect(dispatchMetaD()).toBe(false);
+    expect(cardIdsOf(runtime)).toEqual(before);
+    await userEvent.keyboard('{Meta>}k{/Meta}');
+    await newCardAfter(runtime, before);
+    const after = cardIdsOf(runtime);
+    expect(dispatchMetaD({ shiftKey: true })).toBe(false);
+    expect(cardIdsOf(runtime)).toEqual(after);
   });
 });

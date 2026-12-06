@@ -4,6 +4,7 @@ import { installFullScreenShortcut } from './window-full-screen.ts';
 
 // 测试页面跑在 iframe 里，真进网页全屏要 iframe 允许；这里换掉浏览器的全屏接口，只看什么时候调了什么
 const cleanups: (() => void)[] = [];
+const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
 
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
@@ -12,7 +13,7 @@ afterEach(() => {
 
 function install(): { errors: unknown[] } {
   const errors: unknown[] = [];
-  cleanups.push(installFullScreenShortcut((error) => errors.push(error)));
+  cleanups.push(installFullScreenShortcut(MAC_KEYBOARD, (error) => errors.push(error)));
   return { errors };
 }
 

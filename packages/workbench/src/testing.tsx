@@ -25,6 +25,7 @@ import {
   type CanvasId,
   type CardId,
   type Context,
+  type KeyboardSettings,
   type Locale,
   type ModelHandleOf,
   type PlatformCapabilities,
@@ -38,6 +39,7 @@ import { locators, page, type Locator } from 'vitest/browser';
 import type { GridStatus } from './canvas/card-layers.ts';
 import { CARD_GAP, GRID_PAD } from './canvas/grid-geometry.ts';
 import { scrollCardsToDraw } from './canvas/visible-cards.ts';
+import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import { Workbench } from './workbench.tsx';
@@ -100,6 +102,7 @@ export const testNote = {
 };
 
 const NO_CAPABILITIES: PlatformCapabilities = { has: () => false };
+const MAC_KEYBOARD: KeyboardSettings = { platform: 'mac', overrides: {} };
 
 /** {@link renderWorkbench} 渲染出来的工作台里，网格一格的像素大小。 */
 /**
@@ -185,7 +188,9 @@ export async function renderInWorkbench(
   const rendered = await renderIntoContainer(
     <LocaleProvider locale={options.locale ?? 'zh-CN'}>
       <WorkbenchContext value={{ runtime, platform: NO_CAPABILITIES }}>
-        <UiStoreContext value={createUiStore()}>{children}</UiStoreContext>
+        <UiStoreContext value={createUiStore()}>
+          <WorkbenchShortcuts keyboard={MAC_KEYBOARD}>{children}</WorkbenchShortcuts>
+        </UiStoreContext>
       </WorkbenchContext>
     </LocaleProvider>,
   );
@@ -201,6 +206,7 @@ export async function renderWorkbench(
     readonly runtime?: WorkbenchRuntime;
     readonly locale?: Locale;
     readonly platform?: PlatformCapabilities;
+    readonly keyboard?: KeyboardSettings;
   } = {},
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
@@ -210,6 +216,7 @@ export async function renderWorkbench(
       runtime={runtime}
       locale={options.locale ?? 'zh-CN'}
       platform={options.platform ?? NO_CAPABILITIES}
+      keyboard={options.keyboard ?? MAC_KEYBOARD}
     />,
   );
   onTestFinished(async () => {

@@ -23,7 +23,7 @@ function command<Input extends z.ZodType>(
   return { input, output: NO_OUTPUT, describe, visibility: 'internal', risk: 'safe' };
 }
 
-const pickerCommands = {
+export const pickerCommands = {
   enter: command(
     '进入一个目录；给了 select 时顺带选中里面的这一项',
     z.object({ path: z.string().min(1), select: z.string().min(1).optional() }),

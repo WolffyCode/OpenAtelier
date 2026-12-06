@@ -1,5 +1,6 @@
 // 目录读到哪了给人看的样子：慢了才出骨架和「正在读…」，读失败写原因，空的、只有隐藏文件、搜索没命中各写一句
 import { formatMessage } from '@openatelier/sdk';
+import { useShortcutLabel } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Listing } from '../models/picker-loader.ts';
 import type { PickerState } from '../models/picker-session.ts';
@@ -8,6 +9,8 @@ import { Glyph, type GlyphName } from './picker-icons.tsx';
 import styles from './picker.module.css';
 
 const STATUS_ROLE = 'status';
+// 选择器声明的「显示隐藏文件」的 id（index.ts）
+const TOGGLE_HIDDEN_SHORTCUT = 'toggleHidden';
 const ALERT_ROLE = 'alert';
 const BUTTON_TYPE = 'button';
 // 本机读得快就不闪：120 ms 还没回才出骨架；1 秒还没回再写一句「正在读…」（界面设计第 4 节）
@@ -173,10 +176,15 @@ export function FailureMessage(props: PickerViewProps): ReactNode {
 export function EmptyMessage(props: { readonly state: PickerState }): ReactNode {
   const { state } = props;
   const { text } = useTextContext();
+  const showHiddenKey = useShortcutLabel(TOGGLE_HIDDEN_SHORTCUT);
   if (state.rows.length > 0 || state.listing.status !== 'complete') {
     return null;
   }
-  const detail = state.listing.entries.length === 0 ? text.emptyDirectory : text.onlyHidden;
+  const onlyHidden =
+    showHiddenKey === undefined
+      ? text.onlyHiddenWithoutKey
+      : formatMessage(text.onlyHidden, { key: showHiddenKey });
+  const detail = state.listing.entries.length === 0 ? text.emptyDirectory : onlyHidden;
   return (
     <div className={styles.message}>
       <div role={STATUS_ROLE}>

@@ -1,10 +1,21 @@
 import { isOnGrid, type CardState, type WorkbenchRuntime } from '@openatelier/client-core';
-import { shellShortcutOf, type CardId, type ShellShortcut } from '@openatelier/sdk';
-import { useEffect } from 'react';
+import {
+  effectiveKeys,
+  SHELL_SHORTCUT_OWNER,
+  SHELL_SHORTCUTS,
+  shortcutIdOf,
+  type CardId,
+  type ShellShortcut,
+  type ShortcutBinding,
+  type ShortcutOverrides,
+  type ShortcutScope,
+} from '@openatelier/sdk';
+import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
+import { useMemo } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn } from '../drag/card-element.ts';
-import { isPointerDragging } from '../drag/pointer-drag.ts';
+import { BLOCKING_POPUP, useCanvasScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
@@ -26,9 +37,8 @@ interface ShortcutContext {
   readonly ui: StoreApi<UiState>;
 }
 
-function focusedCardOf(context: ShortcutContext): CardState | undefined {
-  const { focusedCardId } = context.ui.getState();
-  return context.environment.canvas.getState().cards.find((card) => card.id === focusedCardId);
+function cardWithId(context: ShortcutContext, cardId: string | null): CardState | undefined {
+  return context.environment.canvas.getState().cards.find((card) => card.id === cardId);
 }
 
 /** 画布上的顺序：普通卡从左到右、同一列从上到下，再是固定卡，最后是悬浮卡。 */
@@ -72,6 +82,7 @@ function revealAndFocus(context: ShortcutContext, cardId: CardId): void {
  */
 async function createBlankCardBeside(
   context: ShortcutContext,
+  focused: CardState | undefined,
   side: 'right' | 'bottom',
 ): Promise<void> {
   const { runtime, environment } = context;
@@ -79,7 +90,6 @@ async function createBlankCardBeside(
   if (canvas.getState().maximizedCardId !== null) {
     await canvas.dispatch('maximizeCard', { cardId: null });
   }
-  const focused = focusedCardOf(context);
   const beside = focused?.status === 'normal' ? { targetCardId: focused.id, side } : undefined;
   const { cardId } = await runtime.createBlankCard({
     canvasId,
@@ -90,14 +100,17 @@ async function createBlankCardBeside(
 }
 
 /** ⌘]、⌘[：按画布上的顺序换焦点卡，到头了绕回来。有放大的卡时不换。 */
-function focusNeighbor(context: ShortcutContext, step: number): void {
+function focusNeighbor(
+  context: ShortcutContext,
+  focused: CardState | undefined,
+  step: number,
+): void {
   const state = context.environment.canvas.getState();
   if (state.maximizedCardId !== null || state.cards.length === 0) {
     return;
   }
   const ordered = cardsInOrder(state.cards);
-  const { focusedCardId } = context.ui.getState();
-  const current = ordered.findIndex((card) => card.id === focusedCardId);
+  const current = ordered.findIndex((card) => card.id === focused?.id);
   // 没有焦点卡时，往后换到第一张，往前换到最后一张；at() 认负数，往前越过第一张就绕到最后一张
   const indexWithoutFocus = step > 0 ? 0 : -1;
   const nextIndex = current === -1 ? indexWithoutFocus : (current + step) % ordered.length;
@@ -108,72 +121,109 @@ function focusNeighbor(context: ShortcutContext, step: number): void {
 }
 
 /** ⇧⌘↩：放大焦点卡，再按一次还原；没有焦点卡时还原放大着的那张。 */
-function toggleMaximize(context: ShortcutContext): void {
+function toggleMaximize(context: ShortcutContext, focused: CardState | undefined): void {
   const state = context.environment.canvas.getState();
   const maximized = state.cards.find((card) => card.id === state.maximizedCardId);
-  const target = focusedCardOf(context) ?? maximized;
+  const target = focused ?? maximized;
   if (target !== undefined) {
     context.actions.toggleMaximize(target);
   }
 }
 
 /** ⌘T：在焦点卡里加一个空白页签并切过去。 */
-function addBlankTab(context: ShortcutContext): void {
-  const focused = focusedCardOf(context);
+function addBlankTab(context: ShortcutContext, focused: CardState | undefined): void {
   if (focused !== undefined) {
     context.actions.addBlankTab(focused);
   }
 }
 
 /** ⌘W：关掉焦点卡当前的页签，跟点页签上的 × 一样（有未保存的、有联动的先确认）。 */
-function closeActiveTab(context: ShortcutContext): void {
-  const focused = focusedCardOf(context);
+function closeActiveTab(context: ShortcutContext, focused: CardState | undefined): void {
   const activeTab = focused?.tabs.find((tab) => tab.id === focused.activeTabId);
   if (activeTab !== undefined) {
     context.actions.closeTab(activeTab);
   }
 }
 
-const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, (context: ShortcutContext) => void>> = {
-  newCardRight: (context) => context.actions.run(createBlankCardBeside(context, 'right')),
-  newCardBelow: (context) => context.actions.run(createBlankCardBeside(context, 'bottom')),
+type ShortcutAction = (context: ShortcutContext, focused: CardState | undefined) => void;
+
+const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
+  newCardRight: (context, focused) =>
+    context.actions.run(createBlankCardBeside(context, focused, 'right')),
+  newCardBelow: (context, focused) =>
+    context.actions.run(createBlankCardBeside(context, focused, 'bottom')),
   toggleMaximize,
-  nextCard: (context) => focusNeighbor(context, 1),
-  previousCard: (context) => focusNeighbor(context, -1),
+  nextCard: (context, focused) => focusNeighbor(context, focused, 1),
+  previousCard: (context, focused) => focusNeighbor(context, focused, -1),
   newTab: addBlankTab,
   closeTab: closeActiveTab,
 };
 
+const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
+  'newCardRight',
+  'newCardBelow',
+  'toggleMaximize',
+  'nextCard',
+  'previousCard',
+  'newTab',
+  'closeTab',
+];
+
+/** 外壳的一层：焦点卡那一层或者全局那一层的快捷键，作用在 `focused` 上。 */
+function shellScope(
+  layer: 'global' | 'card',
+  overrides: ShortcutOverrides,
+  run: (shortcut: CanvasShortcut) => void,
+): ShortcutScope {
+  const bindings = CANVAS_SHORTCUTS.filter(
+    (shortcut) => SHELL_SHORTCUTS[shortcut].layer === layer,
+  ).map((shortcut): ShortcutBinding => {
+    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, shortcut);
+    const keys = effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, overrides);
+    return { id, keys, run: () => run(shortcut) };
+  });
+  return { layer, isBlocking: false, bindings };
+}
+
+const CARD_SELECTOR = '[data-card-id]';
+
 /**
- * 外壳的快捷键（需求 0025）：在捕获阶段先拿到按键，外壳占用的键截下来不往下传（卡片、文字框、浏览器和
- * Mac 客户端的默认菜单都拿不到），再对焦点卡做事。输入法组字时不算；开着菜单、确认框，或者正拖着东西时
- * 照样截下，但不做事。全屏键不在这里。
+ * 画布那几层（需求 0045），从里到外：焦点所在的卡里组件画的弹层 → 这张卡当前页签的组件 → 焦点卡 → 全局。
+ * 焦点不在卡里时焦点卡是最后点过的那张，这时没有页签内容那一层。
+ */
+function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): CollectScopes {
+  return (target, scopeOf) => {
+    const cardInFocus = cardWithId(
+      context,
+      target?.closest(CARD_SELECTOR)?.getAttribute('data-card-id') ?? null,
+    );
+    const focused = cardInFocus ?? cardWithId(context, context.ui.getState().focusedCardId);
+    const run = (shortcut: CanvasShortcut): void => SHORTCUT_ACTIONS[shortcut](context, focused);
+    const popup = cardInFocus !== undefined && isInShortcutPopup(target) ? [BLOCKING_POPUP] : [];
+    const content = cardInFocus === undefined ? undefined : scopeOf(cardInFocus.activeTabId);
+    return [
+      ...popup,
+      ...(content === undefined ? [] : [content]),
+      shellScope('card', overrides, run),
+      shellScope('global', overrides, run),
+    ];
+  };
+}
+
+/**
+ * 外壳的快捷键（需求 0025、0045）：把画布那几层登记给工作台的按键分发。输入法组字、开着菜单和确认框、拖动中都由分发处理；
+ * 全屏键不在这里。
  */
 export function CanvasShortcuts(): null {
   const { runtime } = useWorkbench();
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
   const ui = useUiStore();
-  useEffect(() => {
-    const context: ShortcutContext = { runtime, environment, actions, ui };
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.isComposing) {
-        return;
-      }
-      const shortcut = shellShortcutOf(event);
-      if (shortcut === undefined || shortcut === 'toggleFullScreen') {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      const { menu, confirmation } = ui.getState();
-      const isBusy = menu !== null || confirmation !== null || isPointerDragging();
-      if (!isBusy) {
-        SHORTCUT_ACTIONS[shortcut](context);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [runtime, environment, actions, ui]);
+  const { overrides } = useKeyboardSettings();
+  const collect = useMemo(
+    () => canvasScopes({ runtime, environment, actions, ui }, overrides),
+    [runtime, environment, actions, ui, overrides],
+  );
+  useCanvasScopes(collect);
   return null;
 }

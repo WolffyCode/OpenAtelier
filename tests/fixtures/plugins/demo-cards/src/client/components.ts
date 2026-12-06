@@ -38,8 +38,20 @@ export const counter = defineComponent({
   tab: { title: (state) => `${state.count}`, icon: () => 'calculator', isDirty: () => false },
   menus: [{ id: 'reset', title: messages.ref('reset'), command: 'reset', input: {} }],
   shortcuts: [
-    { key: '+', command: 'increment', input: {} },
-    { key: '-', command: 'decrement', input: {} },
+    {
+      id: 'increment',
+      title: messages.ref('increment'),
+      keys: ['+'],
+      command: 'increment',
+      input: {},
+    },
+    {
+      id: 'decrement',
+      title: messages.ref('decrement'),
+      keys: ['-'],
+      command: 'decrement',
+      input: {},
+    },
   ],
 });
 

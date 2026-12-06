@@ -1,7 +1,7 @@
-import { shellShortcutOf, type KeyPress } from '@openatelier/sdk';
+import type { KeyPress } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {
-  PICKER_KEY_BINDINGS,
+  PICKER_SHORTCUT_KEYS,
   pickerKeyCommand,
   renameKeyCommand,
   searchKeyCommand,
@@ -34,21 +34,9 @@ const ICONS: PickerKeyContext = { view: 'icons', mode: 'files' };
 const COLUMNS: PickerKeyContext = { view: 'columns', mode: 'file' };
 
 describe('选择器的键：三种看法都一样的', () => {
-  test.each([
-    ['Meta+ArrowUp', { kind: 'goUp' }],
-    ['Meta+ArrowDown', { kind: 'open' }],
-    ['Meta+F', { kind: 'focusSearch' }],
-    ['Meta+Shift+G', { kind: 'goToFolder' }],
-    ['Meta+Shift+H', { kind: 'goHome' }],
-    ['Meta+Shift+.', { kind: 'toggleHidden' }],
-    ['Meta+Shift+N', { kind: 'newFolder' }],
-    ['Meta+1', { kind: 'setView', view: 'icons' }],
-    ['Meta+2', { kind: 'setView', view: 'list' }],
-    ['Meta+3', { kind: 'setView', view: 'columns' }],
-    ['Escape', { kind: 'escape' }],
-  ])('%s', (binding, command) => {
+  test('Esc 交给视图：先清搜索，再取消多选，最后关掉', () => {
     for (const context of [LIST_DIRECTORY, ICONS, COLUMNS]) {
-      expect(pickerKeyCommand(press(binding), context)).toEqual(command);
+      expect(pickerKeyCommand(press('Escape'), context)).toEqual({ kind: 'escape' });
     }
   });
 
@@ -56,6 +44,29 @@ describe('选择器的键：三种看法都一样的', () => {
     expect(pickerKeyCommand(press('Enter'), LIST_DIRECTORY)).toEqual({ kind: 'confirm' });
     expect(pickerKeyCommand(press('Enter'), LIST_FILES)).toEqual({ kind: 'open' });
     expect(pickerKeyCommand(press('Enter'), COLUMNS)).toEqual({ kind: 'open' });
+  });
+});
+
+describe('选择器声明的快捷键（需求 0045）', () => {
+  test('键位照访达：上一级、进去、搜索、前往文件夹、主目录、隐藏文件、新建文件夹、三种看法', () => {
+    expect(PICKER_SHORTCUT_KEYS).toEqual({
+      goUp: ['Mod+ArrowUp'],
+      open: ['Mod+ArrowDown'],
+      focusSearch: ['Mod+F'],
+      goToFolder: ['Mod+Shift+G'],
+      goHome: ['Mod+Shift+H'],
+      toggleHidden: ['Mod+Shift+.'],
+      newFolder: ['Mod+Shift+N'],
+      viewIcons: ['Mod+1'],
+      viewList: ['Mod+2'],
+      viewColumns: ['Mod+3'],
+    });
+  });
+
+  test('声明了的键不在视图自己的按键表里：由外壳的按键分发先找', () => {
+    for (const binding of ['Meta+ArrowUp', 'Meta+F', 'Meta+Shift+G', 'Meta+Shift+.', 'Meta+1']) {
+      expect(pickerKeyCommand(press(binding), LIST_DIRECTORY)).toBeUndefined();
+    }
   });
 });
 
@@ -118,20 +129,6 @@ describe('直接打字', () => {
     expect(pickerKeyCommand(press('Ctrl+g'), LIST_FILES)).toBeUndefined();
     expect(pickerKeyCommand(press('Meta+K'), LIST_FILES)).toBeUndefined();
     expect(pickerKeyCommand(press('F5'), LIST_FILES)).toBeUndefined();
-  });
-});
-
-describe('外壳占用的键', () => {
-  test('表里没有外壳占用的键', () => {
-    const takenByShell = PICKER_KEY_BINDINGS.filter(
-      (binding) => shellShortcutOf(press(binding)) !== undefined,
-    );
-    expect(takenByShell).toEqual([]);
-  });
-
-  test('外壳占用的键在选择器里不做事', () => {
-    expect(pickerKeyCommand(press('Meta+['), LIST_FILES)).toBeUndefined();
-    expect(pickerKeyCommand(press('Meta+Enter'), LIST_FILES)).toBeUndefined();
   });
 });
 

@@ -1,4 +1,4 @@
-import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
+import { joinClassNames, shortcutPopupProps, subtleScrollbar } from '@openatelier/ui';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import styles from './chat.module.css';
 import { ROLES } from './aria.ts';
@@ -50,6 +50,7 @@ export function ChatPopover(props: {
       aria-label={props.label}
       tabIndex={-1}
       className={joinClassNames(styles.popover, subtleScrollbar, props.className)}
+      {...shortcutPopupProps}
       onKeyDown={onKeyDown}
     >
       {props.children}

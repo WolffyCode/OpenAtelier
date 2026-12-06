@@ -1,6 +1,11 @@
-// 选择器开着时它是弹出层，键全归它；外壳占用的键（SHELL_SHORTCUTS）照样被外壳截下，所以这里一个都不用。
-// 键位照访达：返回、前进在访达是 ⌘[ ⌘]，外壳占了，只点按钮
-import { matchesShortcut, type KeyPress, type PickMode } from '@openatelier/sdk';
+// 选择器的键，照访达。分两种：声明成快捷键的（PICKER_SHORTCUT_KEYS，能查能改，由外壳的按键分发先找，需求 0045），
+// 和视图自己认的（方向键、↩、Esc、直接打字：列表本身的操作方式）
+import {
+  hasCommandModifier,
+  matchesShortcut,
+  type KeyPress,
+  type PickMode,
+} from '@openatelier/sdk';
 
 /** 三种看法：图标、列表、分栏，跟访达的 ⌘1 ⌘2 ⌘3 一样。 */
 export type PickerView = 'icons' | 'list' | 'columns';
@@ -18,6 +23,7 @@ export interface PickerKeyContext {
  * - `enterColumn`、`leaveColumn`：分栏里进下一列、回上一列。
  * - `open`：目录进去，能选的文件选它；`confirm`：按主按钮。
  * - `escape`：先清搜索，再取消多选，最后取消关掉。
+ * 上一级、搜索、看法这些是声明的快捷键（{@link PICKER_SHORTCUT_KEYS}），不在这里。
  */
 export type PickerCommand =
   | {
@@ -27,10 +33,22 @@ export type PickerCommand =
       readonly isExtending: boolean;
     }
   | { readonly kind: 'expand' | 'collapse' | 'enterColumn' | 'leaveColumn' }
-  | { readonly kind: 'open' | 'confirm' | 'goUp' | 'goHome' | 'goToFolder' | 'focusSearch' }
-  | { readonly kind: 'toggleHidden' | 'newFolder' | 'escape' }
-  | { readonly kind: 'setView'; readonly view: PickerView }
+  | { readonly kind: 'open' | 'confirm' | 'escape' }
   | { readonly kind: 'typeAhead'; readonly key: string };
+
+/** 选择器声明的快捷键的默认键（需求 0045），选择器开着时算；键位照访达。 */
+export const PICKER_SHORTCUT_KEYS = {
+  goUp: ['Mod+ArrowUp'],
+  open: ['Mod+ArrowDown'],
+  focusSearch: ['Mod+F'],
+  goToFolder: ['Mod+Shift+G'],
+  goHome: ['Mod+Shift+H'],
+  toggleHidden: ['Mod+Shift+.'],
+  newFolder: ['Mod+Shift+N'],
+  viewIcons: ['Mod+1'],
+  viewList: ['Mod+2'],
+  viewColumns: ['Mod+3'],
+} as const;
 
 /** 焦点在搜索框里时，一个键要模型做什么；`leaveSearch` 是有字先清空、没字回到列表。 */
 export type SearchCommand =
@@ -56,19 +74,7 @@ function move(
   ];
 }
 
-const COMMON_BINDINGS: readonly KeyBinding<PickerCommand>[] = [
-  { keys: 'Meta+ArrowUp', command: { kind: 'goUp' } },
-  { keys: 'Meta+ArrowDown', command: { kind: 'open' } },
-  { keys: 'Meta+F', command: { kind: 'focusSearch' } },
-  { keys: 'Meta+Shift+G', command: { kind: 'goToFolder' } },
-  { keys: 'Meta+Shift+H', command: { kind: 'goHome' } },
-  { keys: 'Meta+Shift+.', command: { kind: 'toggleHidden' } },
-  { keys: 'Meta+Shift+N', command: { kind: 'newFolder' } },
-  { keys: 'Meta+1', command: { kind: 'setView', view: 'icons' } },
-  { keys: 'Meta+2', command: { kind: 'setView', view: 'list' } },
-  { keys: 'Meta+3', command: { kind: 'setView', view: 'columns' } },
-  { keys: 'Escape', command: { kind: 'escape' } },
-];
+const ESCAPE_BINDING: KeyBinding<PickerCommand> = { keys: 'Escape', command: { kind: 'escape' } };
 
 const ARROW_BINDINGS: Readonly<Record<PickerView, readonly KeyBinding<PickerCommand>[]>> = {
   icons: [
@@ -109,15 +115,6 @@ const RENAME_BINDINGS: readonly KeyBinding<RenameCommand>[] = [
   { keys: 'Escape', command: { kind: 'cancelFolder' } },
 ];
 
-/** 选择器在目录内容上用到的每一个键的写法，三种看法合起来。 */
-export const PICKER_KEY_BINDINGS: readonly string[] = [
-  ...new Set([
-    ...COMMON_BINDINGS.map((binding) => binding.keys),
-    ...Object.values(ARROW_BINDINGS).flatMap((bindings) => bindings.map((binding) => binding.keys)),
-    ENTER_KEY,
-  ]),
-];
-
 function findCommand<Command>(
   bindings: readonly KeyBinding<Command>[],
   press: KeyPress,
@@ -125,13 +122,10 @@ function findCommand<Command>(
   return bindings.find((binding) => matchesShortcut(binding.keys, press))?.command;
 }
 
-const COMMAND_MODIFIERS = ['Meta', 'Control', 'Alt'];
-
 // 按着 ⌘、Ctrl、Alt 时打的不是字；单个字符按字素数，表情符号是两个码元
 function typedCharacter(press: KeyPress): string | undefined {
-  const isCommand = COMMAND_MODIFIERS.some((modifier) => press.getModifierState(modifier));
   const isSingleCharacter = Array.from(press.key).length === 1;
-  return !isCommand && isSingleCharacter ? press.key : undefined;
+  return !hasCommandModifier(press) && isSingleCharacter ? press.key : undefined;
 }
 
 /** 焦点在目录内容上时按了这个键要做什么；不认识的键是 `undefined`，交给浏览器。 */
@@ -141,7 +135,7 @@ export function pickerKeyCommand(
 ): PickerCommand | undefined {
   const enterCommand: PickerCommand = { kind: context.mode === 'directory' ? 'confirm' : 'open' };
   const bindings = [
-    ...COMMON_BINDINGS,
+    ESCAPE_BINDING,
     ...ARROW_BINDINGS[context.view],
     { keys: ENTER_KEY, command: enterCommand },
   ];

@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { shortcutPopupProps, useText } from '@openatelier/ui';
 import {
   useEffect,
   useLayoutEffect,
@@ -174,6 +174,7 @@ export function TreeMenu(props: {
       tabIndex={-1}
       className={styles.menu}
       style={position}
+      {...shortcutPopupProps}
       onKeyDown={menuKeyHandler(items, { id: hotId, set: setHotId }, { onChoose, onClose })}
       onContextMenu={(event) => event.preventDefault()}
     >

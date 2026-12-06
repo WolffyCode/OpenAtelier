@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, joinClassNames, shortcutPopupProps, useText } from '@openatelier/ui';
 import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { ConversationState } from '../models/conversation-state.ts';
@@ -222,6 +222,7 @@ function RenameBox(props: {
       className={styles.renameBox}
       defaultValue={props.title}
       aria-label={text.renameLabel}
+      {...shortcutPopupProps}
       onKeyDown={(event) => {
         event.stopPropagation();
         const action = keyActionOf(RENAME_BOX_KEYS, event);

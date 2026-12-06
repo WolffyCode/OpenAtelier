@@ -1,5 +1,5 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
-import type { Locale, PlatformCapabilities } from '@openatelier/sdk';
+import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
@@ -8,6 +8,7 @@ import { OpenFeedback } from './links/open-feedback.tsx';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
+import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { Titlebar } from './titlebar/titlebar.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
@@ -18,6 +19,8 @@ export interface WorkbenchProps {
   readonly runtime: WorkbenchRuntime;
   readonly locale: Locale;
   readonly platform: PlatformCapabilities;
+  /** 按哪个系统认键，和用户改过的快捷键（需求 0045）。 */
+  readonly keyboard: KeyboardSettings;
 }
 
 /**
@@ -32,16 +35,18 @@ export function Workbench(props: WorkbenchProps): ReactNode {
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
-          <ChatFallbackProvider view={RawChatItem}>
-            <div className={styles.window}>
-              <Titlebar className={styles.titlebar} />
-              <Rail className={styles.rail} />
-              <ActiveCanvas areaClassName={styles.canvasArea} statusClassName={styles.status} />
-              <PersistenceBanner />
-              <OverlayLayer />
-              <OpenFeedback />
-            </div>
-          </ChatFallbackProvider>
+          <WorkbenchShortcuts keyboard={props.keyboard}>
+            <ChatFallbackProvider view={RawChatItem}>
+              <div className={styles.window}>
+                <Titlebar className={styles.titlebar} />
+                <Rail className={styles.rail} />
+                <ActiveCanvas areaClassName={styles.canvasArea} statusClassName={styles.status} />
+                <PersistenceBanner />
+                <OverlayLayer />
+                <OpenFeedback />
+              </div>
+            </ChatFallbackProvider>
+          </WorkbenchShortcuts>
         </UiStoreContext>
       </WorkbenchContext>
     </LocaleProvider>

@@ -14,6 +14,8 @@ import {
   IconButton,
   joinClassNames,
   subtleScrollbar,
+  useShortcut,
+  useShortcutLabel,
   useText,
 } from '@openatelier/ui';
 import {
@@ -87,6 +89,8 @@ const SMALL_ICON = 12;
 const PLAIN_BUTTON = 'button';
 const STEER = 'steer';
 const QUEUE = 'queue';
+// 对话卡声明的「排队」快捷键的 id（components.ts）
+const QUEUE_SHORTCUT = 'queue';
 
 /**
  * 输入框的文字：打字时先改自己这份，再交给共享的草稿；草稿那边变了（别处的输入框改了、没发出去被放回来）才跟过来。
@@ -299,14 +303,21 @@ function Notices(props: ComposerProps): ReactNode {
   );
 }
 
-function hintOf(props: ComposerProps, text: ReturnType<typeof chatMessages.pick>): string {
+/** 输入框下面那行右边的一句；运行中那句里「排队」的键从快捷键模型取，用户设成不用了就不提它。 */
+function useHint(props: ComposerProps, text: ReturnType<typeof chatMessages.pick>): string {
+  const queueKey = useShortcutLabel(QUEUE_SHORTCUT);
   if (props.session.isDraft) {
     return text.draftHint;
   }
   if (props.hasPending) {
     return text.pendingHint;
   }
-  return props.isRunning ? text.runningHint : '';
+  if (!props.isRunning) {
+    return '';
+  }
+  return queueKey === undefined
+    ? text.runningHintWithoutQueue
+    : formatMessage(text.runningHint, { queue: queueKey });
 }
 
 function placeholderOf(props: ComposerProps, text: ReturnType<typeof chatMessages.pick>): string {
@@ -316,7 +327,7 @@ function placeholderOf(props: ComposerProps, text: ReturnType<typeof chatMessage
   return props.hasPending ? text.placeholderPending : text.placeholderLive;
 }
 
-/** 输入框按键对应的事：发、排队、停止、离开输入框、翻出上一条。 */
+/** 输入框自己的按键对应的事：发、停止、离开输入框、翻出上一条；排队是声明的快捷键，在 ChatComposer 里接。 */
 function useComposerKeys(props: ComposerProps, draft: string, setDraft: (text: string) => void) {
   const { isRunning, onSend, onStop } = props;
   const isEmpty = draft.trim() === '';
@@ -340,7 +351,6 @@ function useComposerKeys(props: ComposerProps, draft: string, setDraft: (text: s
     event.stopPropagation();
     const effects: Record<NonNullable<typeof action>, () => void> = {
       send: () => (isEmpty ? undefined : onSend(STEER)),
-      queue: () => (isEmpty ? undefined : onSend(QUEUE)),
       stop: onStop,
       blur: () => event.currentTarget.blur(),
       recallLast: () => setDraft(props.sentTexts.at(-1) ?? ''),
@@ -411,6 +421,9 @@ export function ChatComposer(props: ComposerProps): ReactNode {
     draft.clearForSend();
     props.onSend(whileRunning);
   };
+  // ⌃↩：运行中排到这一轮之后，没在跑时就是发；焦点在对话卡里哪儿都算（需求 0045）
+  const { isRunning } = props;
+  useShortcut(QUEUE_SHORTCUT, props.isDisabled ? undefined : () => send(isRunning ? QUEUE : STEER));
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const insertText = (inserted: string) => {
     const start = inputRef.current?.selectionStart ?? draft.text.length;
@@ -488,6 +501,7 @@ function InputBox(props: {
 
 function BelowRow(props: ComposerProps): ReactNode {
   const text = useText(chatMessages);
+  const hint = useHint(props, text);
   return (
     <div className={styles.below}>
       <LocationPicker
@@ -498,7 +512,7 @@ function BelowRow(props: ComposerProps): ReactNode {
         isDisabled={props.isDisabled}
         onWorkspace={props.onWorkspace}
       />
-      <span className={styles.hint}>{hintOf(props, text)}</span>
+      <span className={styles.hint}>{hint}</span>
     </div>
   );
 }

@@ -29,6 +29,18 @@ export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
 export { Markdown } from './markdown.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
+export {
+  isInShortcutPopup,
+  ShortcutRoot,
+  ShortcutScopeProvider,
+  shortcutPopupProps,
+  StandaloneShortcutScope,
+  useKeyboardSettings,
+  useShortcut,
+  useShortcutLabel,
+  withShortcutLabel,
+  type CollectScopes,
+} from './shortcuts.tsx';
 export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';
 export { countDiffLines, UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';

@@ -17,6 +17,7 @@ const HOST_ID = hostIdSchema.parse('host-test');
 const HOME = '/data/tester';
 const DEV = `${HOME}/Developer`;
 const NO_CAPABILITIES = { has: () => false };
+const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
 const LOCALE = 'zh-CN';
 const confirmButton = page.getByRole('button', { name: '添加', exact: true });
 const cancelButton = page.getByRole('button', { name: '取消', exact: true });
@@ -56,7 +57,14 @@ async function renderPicker(): Promise<{ root: Context; runtime: WorkbenchRuntim
   container.style.height = '800px';
   document.body.append(container);
   const reactRoot = createRoot(container);
-  reactRoot.render(<Workbench runtime={runtime} locale={LOCALE} platform={NO_CAPABILITIES} />);
+  reactRoot.render(
+    <Workbench
+      runtime={runtime}
+      locale={LOCALE}
+      platform={NO_CAPABILITIES}
+      keyboard={MAC_KEYBOARD}
+    />,
+  );
   onTestFinished(async () => {
     reactRoot.unmount();
     container.remove();

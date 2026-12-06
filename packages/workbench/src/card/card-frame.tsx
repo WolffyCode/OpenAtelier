@@ -1,5 +1,5 @@
 import type { CardState, ResizeEdge } from '@openatelier/client-core';
-import { matchesShortcut, type CardId } from '@openatelier/sdk';
+import type { CardId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import {
   memo,
@@ -7,7 +7,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -19,7 +18,6 @@ import { useCardResize } from '../drag/card-resize.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { useCardMenu } from './card-menu.ts';
 import styles from './card.module.css';
@@ -29,7 +27,6 @@ import { TabStrip } from './tab-strip.tsx';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const CARD_ROLE = 'group';
-const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
 
@@ -66,32 +63,6 @@ function useContentSize(layout: CardLayout): {
     return () => observer.disconnect();
   }, []);
   return { bodyRef, size: { ...pixels, cols: layout.cols, rows: layout.rows } };
-}
-
-// 卡片自己的快捷键（需求 0025）：外壳占用的键在捕获阶段已经被外壳截走，到这里的都归焦点卡。
-// 在文字框里不带 ⌘、Ctrl、Alt 的键是打字，留给文字框；组合键照样算
-function runShortcut(
-  card: CardState,
-  event: KeyboardEvent<HTMLElement>,
-  services: ReturnType<typeof useWorkbench>,
-): void {
-  const isEditing =
-    event.target instanceof Element && event.target.closest(EDITABLE_SELECTOR) !== null;
-  const hasCommandModifier = event.metaKey || event.ctrlKey || event.altKey;
-  if (event.nativeEvent.isComposing || (isEditing && !hasCommandModifier)) {
-    return;
-  }
-  const content = services.runtime.tabContent(card.activeTabId);
-  if (content?.status !== 'ready') {
-    return;
-  }
-  const shortcut = content.component.shortcuts.find((each) => matchesShortcut(each.key, event));
-  if (shortcut !== undefined) {
-    event.preventDefault();
-    content.model.dispatch(shortcut.command, shortcut.input).catch((error: unknown) => {
-      services.runtime.reportError(`快捷键 ${shortcut.key} 的命令出错了`, error);
-    });
-  }
 }
 
 function isOnControl(target: EventTarget, selector: string): boolean {
@@ -198,7 +169,6 @@ function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolea
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
 export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNode {
   const { card, layout } = props;
-  const services = useWorkbench();
   const text = useText(messages);
   const actions = useCardActions();
   const { metrics, layerTransitions } = useCanvasEnvironment();
@@ -231,7 +201,6 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
       data-hidden={layout.isHidden}
       data-movable={layout.isMovable}
       onPointerDownCapture={() => focusCard(card.id)}
-      onKeyDown={(event) => runShortcut(card, event, services)}
     >
       <div className={styles.inner}>
         <CardHeader card={card} layout={layout} actions={actions} />

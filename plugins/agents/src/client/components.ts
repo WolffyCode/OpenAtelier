@@ -8,8 +8,9 @@ import { webView } from '@openatelier/ui';
 import { chatMessages } from '../../i18n/chat-messages.ts';
 import { treeMessages } from '../../i18n/tree-messages.ts';
 import { CHAT_TYPE, chatModel, type ChatState } from './models/chat.ts';
+import { QUEUE_SHORTCUT_KEYS } from './models/chat-keys.ts';
 import { treeModel } from './models/tree.ts';
-import { CARD_KEYS } from './models/tree-keys.ts';
+import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
 import { ChatView } from './views/chat-view.tsx';
 import { ConversationTreeView } from './views/tree-view.tsx';
 
@@ -24,9 +25,42 @@ const conversationTree = defineComponent({
   views: { web: webView(ConversationTreeView) },
   tab: { title: () => treeMessages.ref('tabTitle'), icon: () => TREE_ICON, isDirty: () => false },
   opens: { [CHAT_TYPE]: { target: 'bound' } },
+  // 后四条作用在选中的那一行上：要知道选中的是哪一行、菜单开在哪，交给视图（tree-view 的 useRowShortcuts）
   shortcuts: [
-    { key: CARD_KEYS.search, command: 'openSearch', input: {} },
-    { key: CARD_KEYS.newConversation, command: 'newConversation', input: {} },
+    {
+      id: 'search',
+      title: treeMessages.ref('shortcutSearch'),
+      keys: TREE_SHORTCUT_KEYS.search,
+      command: 'openSearch',
+      input: {},
+    },
+    {
+      id: 'newConversation',
+      title: treeMessages.ref('shortcutNewConversation'),
+      keys: TREE_SHORTCUT_KEYS.newConversation,
+      command: 'newConversation',
+      input: {},
+    },
+    {
+      id: 'openInNewCard',
+      title: treeMessages.ref('menuOpenConversationInNewCard'),
+      keys: TREE_SHORTCUT_KEYS.openInNewCard,
+    },
+    {
+      id: 'stop',
+      title: treeMessages.ref('menuStopConversation'),
+      keys: TREE_SHORTCUT_KEYS.stop,
+    },
+    {
+      id: 'archive',
+      title: treeMessages.ref('menuArchiveConversation'),
+      keys: TREE_SHORTCUT_KEYS.archive,
+    },
+    {
+      id: 'rowMenu',
+      title: treeMessages.ref('shortcutRowMenu'),
+      keys: TREE_SHORTCUT_KEYS.rowMenu,
+    },
   ],
 });
 
@@ -64,6 +98,8 @@ const chat = defineComponent({
       state.conversation?.phase === 'draft' && state.conversation.draft.text !== '',
   },
   accepts: [CHAT_TYPE],
+  // 要输入框里现在的字，交给视图（chat-composer）
+  shortcuts: [{ id: 'queue', title: chatMessages.ref('shortcutQueue'), keys: QUEUE_SHORTCUT_KEYS }],
   menus: [
     { id: 'rename', title: chatMessages.ref('rename'), command: 'startRename', input: {} },
     { id: 'reload', title: chatMessages.ref('reload'), command: 'reload', input: {} },

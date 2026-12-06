@@ -122,7 +122,27 @@ export {
   type OverlaySpec,
 } from './overlays.ts';
 export type { PlatformCapabilities } from './platform.ts';
-export { matchesShortcut, shellShortcutOf, type KeyPress, type ShellShortcut } from './shortcut.ts';
+export {
+  effectiveKeys,
+  formatShortcut,
+  hasCommandModifier,
+  isTextEditingKey,
+  matchesShortcut,
+  resolveKeyPress,
+  SHELL_SHORTCUT_OWNER,
+  SHELL_SHORTCUTS,
+  shortcutIdOf,
+  type KeyboardPlatform,
+  type KeyboardSettings,
+  type KeyPress,
+  type KeyPressContext,
+  type KeyResolution,
+  type ShellShortcut,
+  type ShortcutBinding,
+  type ShortcutLayer,
+  type ShortcutOverrides,
+  type ShortcutScope,
+} from './shortcut.ts';
 export type {
   CallContext,
   MethodImplementation,

@@ -1,7 +1,7 @@
-// 文件选择器的界面（需求 0042）：标题行、左栏、工具栏、按看法画的目录内容、路径栏、底栏。键盘照 0028 的键盘表，
-// 选择器开着时它是弹出层，键全归它；外壳占用的键照样被外壳截下
+// 文件选择器的界面（需求 0042）：标题行、左栏、工具栏、按看法画的目录内容、路径栏、底栏。键盘照 0028 的键盘表：
+// 声明成快捷键的（上一级、搜索、看法……，需求 0045）在 PickerView 里接，方向键、↩、Esc、直接打字在目录内容上认
 import { formatMessage } from '@openatelier/sdk';
-import { useDisplayText, useModelState, type ViewProps } from '@openatelier/ui';
+import { useDisplayText, useModelState, useShortcut, type ViewProps } from '@openatelier/ui';
 import { useLayoutEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { pickerKeyCommand, type PickerCommand } from '../models/key-table.ts';
 import type { PickerState } from '../models/picker-session.ts';
@@ -31,12 +31,9 @@ const TOAST_ROLE = 'status';
 // 照界面设计第 3 节：连了两台以上才在标题行写现在读的是哪台
 const MIN_HOSTS_TO_NAME = 2;
 
-/** 按键要用到的：模型、状态、图标视图一行几格、怎么聚焦搜索框、怎么给提示、按键的时刻。 */
+/** 目录内容上的按键要用到的：模型、状态、图标视图一行几格、怎么打开一项、按键的时刻。 */
 interface KeyContext extends PickerViewProps {
   readonly gridColumns: number;
-  readonly focusSearch: () => void;
-  readonly goToFolder: () => void;
-  readonly startNewFolder: () => void;
   readonly actions: RowActions;
   readonly at: number;
 }
@@ -44,7 +41,7 @@ interface KeyContext extends PickerViewProps {
 type CommandHandler = (command: PickerCommand, context: KeyContext) => boolean;
 
 function run(
-  command: 'expand' | 'collapse' | 'enterColumn' | 'leaveColumn' | 'confirm' | 'goUp' | 'goHome',
+  command: 'expand' | 'collapse' | 'enterColumn' | 'leaveColumn' | 'confirm',
 ): CommandHandler {
   return (_command, context) => {
     void context.model.dispatch(command, {});
@@ -53,7 +50,7 @@ function run(
 }
 
 /** 打开焦点所在的一项，跟双击一样（没权限的目录只给提示）。 */
-function openFocused(context: KeyContext): boolean {
+function openFocused(context: Pick<KeyContext, 'state' | 'actions'>): boolean {
   const { state } = context;
   const row = state.rows.find((each) => each.entry.path === state.selection.focus);
   if (row !== undefined) {
@@ -94,31 +91,7 @@ const HANDLERS: Readonly<Record<PickerCommand['kind'], CommandHandler>> = {
   leaveColumn: run('leaveColumn'),
   open: (_command, context) => openFocused(context),
   confirm: run('confirm'),
-  goUp: run('goUp'),
-  goHome: run('goHome'),
-  goToFolder: (_command, context) => {
-    context.goToFolder();
-    return true;
-  },
-  newFolder: (_command, context) => {
-    context.startNewFolder();
-    return true;
-  },
-  focusSearch: (_command, context) => {
-    context.focusSearch();
-    return true;
-  },
-  toggleHidden: (_command, { model, state }) => {
-    void model.dispatch('setShowHidden', { shouldShowHidden: !state.shouldShowHidden });
-    return true;
-  },
   escape: (_command, context) => escape(context),
-  setView: (command, { model }) => {
-    if (command.kind === 'setView') {
-      void model.dispatch('setView', { view: command.view });
-    }
-    return true;
-  },
   typeAhead: (command, { model, at }) => {
     if (command.kind === 'typeAhead') {
       void model.dispatch('typeAhead', { key: command.key, at });
@@ -262,16 +235,15 @@ export function PickerView(props: ViewProps<PickerHandle>): ReactNode {
   const focusContent = (): void => content?.focus({ preventScroll: true });
   const search = useSearch({ model, state, actions, showToast, searchInput, focusContent });
   const newFolder = useNewFolder({ model, state, showToast, focusContent });
-  const keyContext: KeyContext = {
-    model,
-    state,
-    gridColumns,
-    actions,
-    at: 0,
-    focusSearch: () => searchInput?.focus({ preventScroll: true }),
-    goToFolder: search.goToFolder,
-    startNewFolder: newFolder.start,
-  };
+  const keyContext: KeyContext = { model, state, gridColumns, actions, at: 0 };
+  // 选择器声明的快捷键里交给视图的那几条（需求 0045），选择器开着时焦点在哪儿都算
+  useShortcut('open', () => void openFocused({ state, actions }));
+  useShortcut('focusSearch', () => searchInput?.focus({ preventScroll: true }));
+  useShortcut('goToFolder', search.goToFolder);
+  useShortcut('newFolder', newFolder.start);
+  useShortcut('toggleHidden', () => {
+    void model.dispatch('setShowHidden', { shouldShowHidden: !state.shouldShowHidden });
+  });
   const folderInput =
     newFolder.draft === null ? undefined : (
       <NewFolderInput initialName={newFolder.draft.name} onFinish={newFolder.finish} />

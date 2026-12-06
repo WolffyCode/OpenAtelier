@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { shortcutPopupProps, useText } from '@openatelier/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { TreeNotice } from '../models/tree.ts';
@@ -113,6 +113,7 @@ export function ArchiveConfirmBar(props: {
       className={styles.footerBar}
       role={DIALOG_ROLE}
       data-tone={OFFLINE_TONE}
+      {...shortcutPopupProps}
       onKeyDown={(event) => {
         if (keyActionOf(CONFIRM_BAR_KEYS, event) === 'cancel') {
           event.stopPropagation();

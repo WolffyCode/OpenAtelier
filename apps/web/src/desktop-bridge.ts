@@ -1,4 +1,12 @@
-import { shellShortcutOf, type KeyPress } from '@openatelier/sdk/shortcut';
+import {
+  effectiveKeys,
+  matchesShortcut,
+  SHELL_SHORTCUT_OWNER,
+  SHELL_SHORTCUTS,
+  shortcutIdOf,
+  type KeyboardSettings,
+  type KeyPress,
+} from '@openatelier/sdk/shortcut';
 
 /**
  * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前
@@ -33,10 +41,18 @@ declare global {
   var openatelierLocalHost: LocalHostSource | undefined;
 }
 
+const FULL_SCREEN_SHORTCUT_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggleFullScreen');
+
 /**
  * 这次按键是不是外壳的全屏键（需求 0025）。Mac 客户端主进程在页面之前截下它、切原生全屏：跟点绿灯是同一个状态，
  * 全屏时 Esc 照旧交给页面。不让页面用网页全屏：网页全屏时 Esc 被拿去退出全屏，点绿灯进的全屏页面也看不出来、退不掉。
+ * 它在页面的按键分发之前就被截下，里层的快捷键盖不住它（需求 0045）。
  */
-export function isFullScreenShortcut(press: KeyPress): boolean {
-  return shellShortcutOf(press) === 'toggleFullScreen';
+export function isFullScreenShortcut(press: KeyPress, keyboard: KeyboardSettings): boolean {
+  const keys = effectiveKeys(
+    FULL_SCREEN_SHORTCUT_ID,
+    SHELL_SHORTCUTS.toggleFullScreen.keys,
+    keyboard.overrides,
+  );
+  return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
 }
