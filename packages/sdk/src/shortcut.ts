@@ -1,6 +1,7 @@
 // 快捷键模型的规则（需求 0025、0045）：写法、一次按键对不对得上、生效的键、显示用的字，和外壳自己的快捷键。
 // 外壳、卡片、Mac 客户端主进程、浏览器页面都按这一份认键，所以这个文件不依赖任何东西：主进程经子路径
-// `@openatelier/sdk/shortcut` 只拿它，不用把整个 sdk 拉进去。
+// `@openatelier/sdk/shortcut` 只拿它，不用把整个 sdk 拉进去。类型导入运行时不存在，不算
+import type { LocalizedText } from './messages.ts';
 
 /**
  * 一次按键。浏览器的 `KeyboardEvent`（React 的也是）直接就是；Electron 的 `Input` 包一层。
@@ -30,24 +31,69 @@ export interface KeyboardSettings {
 }
 
 interface ShellShortcutSpec {
+  /** 快捷键清单、按钮提示上的名字。 */
+  readonly title: LocalizedText;
   readonly layer: 'global' | 'card';
   readonly keys: readonly string[];
 }
 
 /**
- * 外壳自己的快捷键（需求 0025）：名字 → 属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
- * ⇧⌘↩ 放大当前分屏、⌘↩ 全屏、⌘] ⌘[ 切分屏、⌘T 新标签、⌘W 关），⌃⌘F 全屏照 macOS 和 openidea。
- * 只写 Mac 的键位：Windows 的键位以后再定，免得 Ctrl+D 撞上终端。
+ * 外壳自己的快捷键（需求 0025、0048）：名字 → 显示名、属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
+ * ⇧⌘↩ 放大当前分屏、⌘↩ 全屏、⌘] ⌘[ 切分屏、⌘T 新标签、⌘W 关），⌃⌘F 全屏照 macOS 和 openidea，⌘, 打开设置照 macOS。
+ * 只写 Mac 的键位：Windows 的键位以后再定，免得 Ctrl+D 撞上终端。快捷键清单按这里的先后列。
  */
 export const SHELL_SHORTCUTS = {
-  newCardRight: { layer: 'global', keys: ['Meta+D'] },
-  newCardBelow: { layer: 'global', keys: ['Meta+Shift+D'] },
-  toggleMaximize: { layer: 'card', keys: ['Meta+Shift+Enter'] },
-  toggleFullScreen: { layer: 'global', keys: ['Meta+Enter', 'Meta+Ctrl+F'] },
-  nextCard: { layer: 'global', keys: ['Meta+]'] },
-  previousCard: { layer: 'global', keys: ['Meta+['] },
-  newTab: { layer: 'card', keys: ['Meta+T'] },
-  closeTab: { layer: 'card', keys: ['Meta+W'] },
+  openSettings: {
+    title: { 'zh-CN': '打开设置，再按一次回来', en: 'Open settings, press again to go back' },
+    layer: 'global',
+    keys: ['Meta+,'],
+  },
+  // 只在设置开着时算：画布上的 ⌘F 归有焦点的卡
+  searchSettings: {
+    title: { 'zh-CN': '在设置里搜索', en: 'Search in settings' },
+    layer: 'global',
+    keys: ['Meta+F'],
+  },
+  newCardRight: {
+    title: { 'zh-CN': '在右边插一张卡', en: 'Insert a card to the right' },
+    layer: 'global',
+    keys: ['Meta+D'],
+  },
+  newCardBelow: {
+    title: { 'zh-CN': '在下面插一张卡', en: 'Insert a card below' },
+    layer: 'global',
+    keys: ['Meta+Shift+D'],
+  },
+  nextCard: {
+    title: { 'zh-CN': '下一张卡', en: 'Next card' },
+    layer: 'global',
+    keys: ['Meta+]'],
+  },
+  previousCard: {
+    title: { 'zh-CN': '上一张卡', en: 'Previous card' },
+    layer: 'global',
+    keys: ['Meta+['],
+  },
+  toggleMaximize: {
+    title: { 'zh-CN': '放大或还原当前卡', en: 'Maximize or restore the current card' },
+    layer: 'card',
+    keys: ['Meta+Shift+Enter'],
+  },
+  newTab: {
+    title: { 'zh-CN': '新页签', en: 'New tab' },
+    layer: 'card',
+    keys: ['Meta+T'],
+  },
+  closeTab: {
+    title: { 'zh-CN': '关页签', en: 'Close tab' },
+    layer: 'card',
+    keys: ['Meta+W'],
+  },
+  toggleFullScreen: {
+    title: { 'zh-CN': '全屏', en: 'Full screen' },
+    layer: 'global',
+    keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+  },
 } as const satisfies Record<string, ShellShortcutSpec>;
 
 /** 外壳的一个快捷键的名字。 */

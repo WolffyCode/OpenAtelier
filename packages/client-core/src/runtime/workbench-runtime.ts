@@ -16,6 +16,9 @@ import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
+import { SettingsPageService } from '../settings/settings-page.ts';
+import { SettingsTabRegistryService } from '../settings/settings-tab-registry.ts';
+import { ShortcutCatalogService } from '../shortcuts/shortcut-catalog.ts';
 import {
   WorkbenchPersistence,
   type PersistenceOptions,
@@ -25,7 +28,7 @@ import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
 import { OpenRouter, type FocusEvent, type OpenEvent, type TabSource } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
-import type { TabContent } from './tab-content.ts';
+import { whenModelReady, type TabContent } from './tab-content.ts';
 
 /** {@link startWorkbench} 的参数。 */
 export interface WorkbenchOptions {
@@ -92,6 +95,12 @@ export class WorkbenchRuntime {
   readonly overlays: OverlayRegistryService;
   /** 文件选择 `ctx.filePicker`：文件选择器插件往里登记实现。 */
   readonly filePicker: FilePickerRegistryService;
+  /** 设置页签 `ctx.settingsTabs`：插件往里登记，界面从这里列出来（需求 0048）。 */
+  readonly settingsTabs: SettingsTabRegistryService;
+  /** 设置页 `ctx.settings`：开着没有、正看哪个页签、开着哪些卡。 */
+  readonly settings: SettingsPageService;
+  /** 快捷键清单 `ctx.shortcuts`。 */
+  readonly shortcuts: ShortcutCatalogService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -114,6 +123,16 @@ export class WorkbenchRuntime {
     this.chatRenderers = new ChatRendererRegistryService(context);
     this.overlays = new OverlayRegistryService(context);
     this.filePicker = new FilePickerRegistryService(context);
+    this.shortcuts = new ShortcutCatalogService(context, {
+      components: this.components,
+      cardTypes: this.cardTypes,
+      overlays: this.overlays,
+    });
+    this.settingsTabs = new SettingsTabRegistryService(context);
+    this.settings = new SettingsPageService(context, {
+      tabs: this.settingsTabs,
+      components: this.components,
+    });
     this.canvasList = canvasList;
     this.persistence = persistence;
     this.router = new OpenRouter({
@@ -129,7 +148,10 @@ export class WorkbenchRuntime {
       logError: (message, error) => this.logError(message, error),
     });
     // 构造时就登记成 ctx.open：页签的模型都挂在这个上下文下面，在 create 里就能用
-    this.openService = new OpenRequestService(context, this.router);
+    this.openService = new OpenRequestService(context, {
+      router: this.router,
+      settings: this.settings,
+    });
   }
 
   /** 由 {@link startWorkbench} 调用；先读出存储、建好登记表和图标栏模型，再打开当前画布。 */
@@ -173,7 +195,7 @@ export class WorkbenchRuntime {
     return this.entries.get(canvasId)?.model;
   }
 
-  /** 页签的内容；页签不在任何已打开的画布上时返回 `undefined`。 */
+  /** 页签的内容，设置里的卡也算；不在任何已打开的画布上、也不在设置里时返回 `undefined`。 */
   tabContent(tabId: TabId): TabContent | undefined {
     for (const entry of this.entries.values()) {
       const content = entry.tabs.get(tabId);
@@ -181,7 +203,7 @@ export class WorkbenchRuntime {
         return content;
       }
     }
-    return undefined;
+    return this.settings.content(tabId);
   }
 
   /** 这张画布的记录读不出来、显示为空白（原数据进了隔离表）。 */
@@ -297,8 +319,9 @@ export class WorkbenchRuntime {
     });
   }
 
-  /** 页签的模型建失败了，再建一次。 */
+  /** 页签、设置里的卡的模型建失败了，再建一次。 */
   retryTab(tabId: TabId): void {
+    this.settings.retry(tabId);
     for (const entry of this.entries.values()) {
       const tab = contentTabsOn(entry).find((each) => each.id === tabId);
       if (tab !== undefined) {
@@ -325,24 +348,10 @@ export class WorkbenchRuntime {
 
   // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了
   private whenTabReady(tabId: TabId): Promise<ModelInstance | undefined> {
-    return new Promise((resolve) => {
-      const settle = (): boolean => {
-        const content = this.tabContent(tabId);
-        if (content?.status === 'loading') {
-          return false;
-        }
-        resolve(content?.status === 'ready' ? content.model : undefined);
-        return true;
-      };
-      if (settle()) {
-        return;
-      }
-      const unsubscribe = this.changes.subscribe(() => {
-        if (settle()) {
-          unsubscribe();
-        }
-      });
-    });
+    return whenModelReady(
+      () => this.tabContent(tabId),
+      (listener) => this.changes.subscribe(listener),
+    );
   }
 
   private requireCanvas(canvasId: CanvasId): ModelInstanceOf<typeof canvasModel> {
@@ -369,6 +378,7 @@ export class WorkbenchRuntime {
     this.canvasList.subscribe(() => tracker.handleListChange(this.canvasList.getState()));
     this.canvasList.subscribe(() => this.handleCanvasListChange());
     this.components.subscribe(() => this.handleComponentsChange());
+    this.settings.subscribe(() => this.handleSettingsChange());
     this.persistence.onReload((scope) => this.reload(scope));
     // 只读和可编辑之间切换时，视图要跟着把输入框禁掉或放开
     this.persistence.subscribe(() => this.changes.notify());
@@ -444,6 +454,12 @@ export class WorkbenchRuntime {
         }
       }
     }
+  }
+
+  // 设置盖着画布时画布上的页签暂停，跟切到别的画布一样
+  private handleSettingsChange(): void {
+    this.entries.forEach((entry) => this.updateActivation(entry));
+    this.changes.notify();
   }
 
   private restartTab(entry: CanvasEntry, tabId: TabId): void {
@@ -574,8 +590,9 @@ export class WorkbenchRuntime {
   }
 
   private updateActivation(entry: CanvasEntry): void {
-    const isCanvasActive = this.canvasList.getState().activeCanvasId === entry.id;
-    const activeTabs = tabsThatShouldBeActive(entry, isCanvasActive);
+    const isActiveCanvas = this.canvasList.getState().activeCanvasId === entry.id;
+    const isCanvasShown = isActiveCanvas && !this.settings.getState().isOpen;
+    const activeTabs = tabsThatShouldBeActive(entry, isCanvasShown);
     let hasChanged = false;
     for (const [tabId, content] of entry.tabs) {
       if (content.status !== 'ready') {
@@ -601,8 +618,9 @@ export class WorkbenchRuntime {
 
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
- * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、图标栏模型和当前画布。插件要等这些服务就绪，
- * 声明 `inject: ['components', 'cardTypes']`（登记弹层的再加 `'overlays'`）。
+ * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
+ * 图标栏模型和当前画布。插件要等这些服务就绪，声明 `inject: ['components', 'cardTypes']`（登记弹层的再加
+ * `'overlays'`，登记设置页签的再加 `'settingsTabs'`）。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
   return WorkbenchRuntime.start(options);

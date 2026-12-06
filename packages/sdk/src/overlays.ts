@@ -18,6 +18,8 @@ export interface OverlayDefinition<
   Result = unknown,
 > {
   readonly id: string;
+  /** 快捷键清单里这一组叫什么（需求 0048）：`title` 要有模型状态才算得出来。不写就用 id。 */
+  readonly name?: DisplayText | undefined;
   readonly model: ModelDefinition<State, Specs>;
   /** `resolve` 交回的结果按它校验，校验后的值就是 `open` 兑现的结果。 */
   readonly result: z.ZodType<Result>;
@@ -28,8 +30,9 @@ export interface OverlayDefinition<
   readonly shortcuts: readonly ShortcutContribution<Specs>[];
 }
 
-/** {@link defineOverlay} 的参数：快捷键可以不写。 */
+/** {@link defineOverlay} 的参数：名字、快捷键可以不写。 */
 export interface OverlaySpec<State, Specs extends CommandSpecs, Result> {
+  readonly name?: DisplayText;
   readonly model: ModelDefinition<State, Specs>;
   readonly result: z.ZodType<Result>;
   readonly views: { readonly web: ViewSlot };
@@ -48,6 +51,7 @@ export function defineOverlay<State, Specs extends CommandSpecs, Result>(
   assertShortcutContributions(shortcuts, spec.model);
   return {
     id: spec.model.type,
+    name: spec.name,
     model: spec.model,
     result: spec.result,
     views: spec.views,

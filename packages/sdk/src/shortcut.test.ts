@@ -87,13 +87,24 @@ describe('一次按键对不对得上', () => {
 
 describe('外壳的快捷键', () => {
   test('0025 那 7 组：全局的、作用在焦点卡上的各归一层', () => {
-    expect(SHELL_SHORTCUTS.newCardRight).toEqual({ layer: 'global', keys: ['Meta+D'] });
-    expect(SHELL_SHORTCUTS.toggleFullScreen).toEqual({
+    expect(SHELL_SHORTCUTS.newCardRight).toMatchObject({ layer: 'global', keys: ['Meta+D'] });
+    expect(SHELL_SHORTCUTS.toggleFullScreen).toMatchObject({
       layer: 'global',
       keys: ['Meta+Enter', 'Meta+Ctrl+F'],
     });
-    expect(SHELL_SHORTCUTS.closeTab).toEqual({ layer: 'card', keys: ['Meta+W'] });
+    expect(SHELL_SHORTCUTS.closeTab).toMatchObject({ layer: 'card', keys: ['Meta+W'] });
     expect(SHELL_SHORTCUTS.toggleMaximize.layer).toBe('card');
+  });
+
+  test('打开设置是 ⌘,，在设置里搜索是 ⌘F（需求 0048）', () => {
+    expect(SHELL_SHORTCUTS.openSettings).toMatchObject({ layer: 'global', keys: ['Meta+,'] });
+    expect(SHELL_SHORTCUTS.searchSettings).toMatchObject({ layer: 'global', keys: ['Meta+F'] });
+  });
+
+  test('每条都有中英文的显示名，互不重名：快捷键清单里列的就是它（需求 0048）', () => {
+    const titles = Object.values(SHELL_SHORTCUTS).map((shortcut) => shortcut.title);
+    expect(new Set(titles.map((title) => title['zh-CN'])).size).toBe(titles.length);
+    expect(new Set(titles.map((title) => title.en)).size).toBe(titles.length);
   });
 
   test('完整 id：外壳的写成 shell:<名字>，组件和弹层的写成 <所属>:<名字>', () => {

@@ -125,6 +125,17 @@ export {
   type FillBlankTabInput,
   type WorkbenchOptions,
 } from './runtime/workbench-runtime.ts';
+export type { SettingsCard, SettingsColumn } from './settings/settings-contents.ts';
+export {
+  SettingsPageService,
+  type SettingsOpenEvent,
+  type SettingsPageState,
+} from './settings/settings-page.ts';
+export {
+  SettingsTabRegistryService,
+  type SettingsTabGroup,
+} from './settings/settings-tab-registry.ts';
+export { ShortcutCatalogService } from './shortcuts/shortcut-catalog.ts';
 export type { TabNotice } from './storage/change-tracker.ts';
 export {
   createManualLifecycle,

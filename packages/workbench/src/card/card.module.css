@@ -25,7 +25,8 @@
   overflow: hidden;
   container-type: inline-size;
 }
-.card[data-focused='true'] .inner {
+/* 框外面那个元素有焦点：画布的卡、设置的卡都这样标 */
+[data-focused='true'] > .inner {
   border-color: var(--oa-surface4);
 }
 .card[data-status='pinned'] .inner {
@@ -240,9 +241,11 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--oa-card-border);
   position: relative;
   overflow: hidden;
+}
+.header + .body {
+  border-top: 1px solid var(--oa-card-border);
 }
 .notice {
   margin: auto;

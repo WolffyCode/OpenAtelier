@@ -1,12 +1,8 @@
 import { isOnGrid, type CardState, type WorkbenchRuntime } from '@openatelier/client-core';
 import {
-  effectiveKeys,
-  SHELL_SHORTCUT_OWNER,
   SHELL_SHORTCUTS,
-  shortcutIdOf,
   type CardId,
   type ShellShortcut,
-  type ShortcutBinding,
   type ShortcutOverrides,
   type ShortcutScope,
 } from '@openatelier/sdk';
@@ -15,14 +11,18 @@ import { useMemo } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn } from '../drag/card-element.ts';
-import { BLOCKING_POPUP, useCanvasScopes } from '../shortcuts/workbench-shortcuts.tsx';
+import { shellBinding } from '../shortcuts/shell-bindings.ts';
+import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { scrollCardIntoView } from './reveal-card.ts';
 
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）
-type CanvasShortcut = Exclude<ShellShortcut, 'toggleFullScreen'>;
+// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
+type CanvasShortcut = Exclude<
+  ShellShortcut,
+  'toggleFullScreen' | 'openSettings' | 'searchSettings'
+>;
 
 // ⌘] ⌘[ 换焦点的顺序：普通卡、固定卡、悬浮卡
 const STATUS_ORDER = ['normal', 'pinned', 'floating'] as const;
@@ -159,7 +159,8 @@ const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
   closeTab: closeActiveTab,
 };
 
-const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
+/** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
+export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'newCardRight',
   'newCardBelow',
   'toggleMaximize',
@@ -177,11 +178,7 @@ function shellScope(
 ): ShortcutScope {
   const bindings = CANVAS_SHORTCUTS.filter(
     (shortcut) => SHELL_SHORTCUTS[shortcut].layer === layer,
-  ).map((shortcut): ShortcutBinding => {
-    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, shortcut);
-    const keys = effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, overrides);
-    return { id, keys, run: () => run(shortcut) };
-  });
+  ).map((shortcut) => shellBinding(shortcut, overrides, () => run(shortcut)));
   return { layer, isBlocking: false, bindings };
 }
 
@@ -224,6 +221,6 @@ export function CanvasShortcuts(): null {
     () => canvasScopes({ runtime, environment, actions, ui }, overrides),
     [runtime, environment, actions, ui, overrides],
   );
-  useCanvasScopes(collect);
+  usePageScopes(collect);
   return null;
 }

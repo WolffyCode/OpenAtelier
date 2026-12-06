@@ -19,7 +19,7 @@ interface ScopesSlot {
   set(collect: CollectScopes | null): void;
 }
 
-const CanvasScopesContext = createContext<ScopesSlot | null>(null);
+const PageScopesContext = createContext<ScopesSlot | null>(null);
 
 function createSlot(): ScopesSlot {
   let current: CollectScopes | null = null;
@@ -38,10 +38,10 @@ export function WorkbenchShortcuts(props: {
 }): ReactNode {
   const { runtime } = useWorkbench();
   const ui = useUiStore();
-  const [canvasScopes] = useState(createSlot);
+  const [pageScopes] = useState(createSlot);
   const collectScopes = useCallback<CollectScopes>(
     (target, scopeOf) => {
-      const canvas = canvasScopes.get()?.(target, scopeOf) ?? [];
+      const canvas = pageScopes.get()?.(target, scopeOf) ?? [];
       if (runtime.overlays.current() !== undefined) {
         return [scopeOf(OVERLAY_SCOPE_KEY) ?? BLOCKING_POPUP, ...canvas];
       }
@@ -49,20 +49,20 @@ export function WorkbenchShortcuts(props: {
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...canvas] : canvas;
     },
-    [runtime, ui, canvasScopes],
+    [runtime, ui, pageScopes],
   );
   return (
     <ShortcutRoot keyboard={props.keyboard} collectScopes={collectScopes}>
-      <CanvasScopesContext value={canvasScopes}>{props.children}</CanvasScopesContext>
+      <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
     </ShortcutRoot>
   );
 }
 
 /** 当前画布登记它那几层：焦点所在的卡里的弹层、页签内容，焦点卡，全局。画布换了、卸掉了就撤掉。 */
-export function useCanvasScopes(collect: CollectScopes): void {
-  const slot = useContext(CanvasScopesContext);
+export function usePageScopes(collect: CollectScopes): void {
+  const slot = useContext(PageScopesContext);
   if (slot === null) {
-    throw new Error('useCanvasScopes 只能在 WorkbenchShortcuts 里面用');
+    throw new Error('usePageScopes 只能在 WorkbenchShortcuts 里面用');
   }
   useEffect(() => {
     slot.set(collect);

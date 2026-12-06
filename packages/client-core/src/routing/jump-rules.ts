@@ -1,4 +1,4 @@
-import type { CardId, OpensDeclaration } from '@openatelier/sdk';
+import type { CardId, OpenDefault, OpensDeclaration } from '@openatelier/sdk';
 import { createGroupId } from '../ids.ts';
 import type { ContentTabState, JumpRule } from '../models/canvas-state.ts';
 
@@ -31,10 +31,18 @@ function ownValue<Value>(
   return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-/** 出厂默认换成规则：「新增后固定」没写组的，组 id 就是场景 id。没声明过这种场景时返回 `undefined`。 */
+/** 组件给这种场景声明的出厂默认跳转，画布上用的、设置里用的都在内；没声明过时返回 `undefined`。 */
+export function declaredOpenOf(opens: OpensDeclaration, kind: string): OpenDefault | undefined {
+  return ownValue(opens, kind);
+}
+
+/**
+ * 出厂默认换成画布上的规则：「新增后固定」没写组的，组 id 就是场景 id。没声明过这种场景、声明的是设置里用的跳转时
+ * 返回 `undefined`。
+ */
 export function factoryRuleOf(opens: OpensDeclaration, kind: string): JumpRule | undefined {
-  const declared = ownValue(opens, kind);
-  if (declared === undefined) {
+  const declared = declaredOpenOf(opens, kind);
+  if (declared === undefined || declared.target === 'next') {
     return undefined;
   }
   if (declared.target === 'new') {

@@ -56,6 +56,8 @@ export type ShortcutContribution<Specs extends CommandSpecs> = {
  */
 export interface ComponentDefinition<State = unknown, Specs extends CommandSpecs = CommandSpecs> {
   readonly id: string;
+  /** 快捷键清单里这一组叫什么（需求 0048）；不写就用指向它的卡片类型的名字，都没有用 id。 */
+  readonly name?: DisplayText | undefined;
   readonly model: ModelDefinition<State, Specs>;
   readonly views: { readonly web: ViewSlot };
   readonly tab: TabInfo<State>;
@@ -67,8 +69,9 @@ export interface ComponentDefinition<State = unknown, Specs extends CommandSpecs
   readonly shortcuts: readonly ShortcutContribution<Specs>[];
 }
 
-/** {@link defineComponent} 的参数：会打开和能接的场景、菜单和快捷键都可以不写。 */
+/** {@link defineComponent} 的参数：名字、会打开和能接的场景、菜单和快捷键都可以不写。 */
 export interface ComponentSpec<State, Specs extends CommandSpecs> {
+  readonly name?: DisplayText;
   readonly model: ModelDefinition<State, Specs>;
   readonly views: { readonly web: ViewSlot };
   readonly tab: TabInfo<State>;
@@ -116,6 +119,7 @@ export function defineComponent<State, Specs extends CommandSpecs>(
   assertShortcutContributions(shortcuts, spec.model);
   return {
     id: spec.model.type,
+    name: spec.name,
     model: spec.model,
     views: spec.views,
     tab: spec.tab,

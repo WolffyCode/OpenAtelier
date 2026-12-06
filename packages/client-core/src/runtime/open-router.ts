@@ -1,30 +1,24 @@
-import {
-  REVEAL_COMMAND,
-  type CanvasId,
-  type CardId,
-  type ComponentDefinition,
-  type FocusResult,
-  type GridSize,
-  type JsonValue,
-  type OpenLocation,
-  type OpenRequest,
-  type OpenResult,
-  type TabId,
+import type {
+  CanvasId,
+  CardId,
+  FocusResult,
+  GridSize,
+  OpenLocation,
+  OpenRequest,
+  OpenResult,
+  OpensDeclaration,
+  TabId,
 } from '@openatelier/sdk';
 import type { Fiber } from 'cordis';
+import { fiberChain } from '../fiber-chain.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
-import {
-  contentTabSchema,
-  requireContentTab,
-  type CanvasState,
-  type ContentTabState,
-} from '../models/canvas-state.ts';
+import { contentTabSchema, requireContentTab, type CanvasState } from '../models/canvas-state.ts';
 import type { ModelInstance, ModelInstanceOf } from '../models/model-instance.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
-import { factoryRuleOf } from '../routing/jump-rules.ts';
+import { declaredOpenOf, factoryRuleOf } from '../routing/jump-rules.ts';
 import type { OpenDelivery } from '../routing/open-delivery.ts';
-import { isSameJson } from '../routing/same-thing.ts';
+import { isShowing, revealIn } from '../routing/shown-thing.ts';
 import type { TabContent } from './tab-content.ts';
 
 /** 打开请求是哪个页签发起的：它在哪张画布上。 */
@@ -38,13 +32,7 @@ export type OpenEvent = {
   readonly canvasId: CanvasId;
   readonly sourceTabId: TabId;
   readonly kind: string;
-} & (
-  | OpenDelivery
-  | {
-      readonly status: 'rejected';
-      readonly reason: 'no-acceptor' | 'undeclared-kind' | 'read-only';
-    }
-);
+} & (OpenDelivery | Extract<OpenResult, { readonly status: 'rejected' }>);
 
 /** `ctx.open.focus` 切过去了：界面把这张卡滚进视口、闪一下。不放进 {@link OpenEvent}，那是给到达提示的连线用的。 */
 export interface FocusEvent {
@@ -73,18 +61,8 @@ export interface OpenRouterHost {
 // 接收组件没有卡片类型时新开的卡用这个大小：跟新建卡片的默认一样
 const FALLBACK_CARD_SIZE: GridSize = { w: 8, h: 8 };
 
-// 从调用方的 fiber 往上找，第一个页签模型的 fiber 就是发起的页签；组件不能自报来源
-function findSource(fiber: Fiber, host: OpenRouterHost): TabSource | undefined {
-  const source = host.tabOfFiber(fiber);
-  if (source !== undefined) {
-    return source;
-  }
-  const parent = fiber.parent.fiber;
-  return parent === fiber ? undefined : findSource(parent, host);
-}
-
 /**
- * 打开路由：`ctx.open` 的实现（需求 0003「解析和投递」、0034）。认出发起的页签，查它的组件有没有声明这种场景、
+ * 打开路由：画布上的页签用 `ctx.open` 时走它（需求 0003「解析和投递」、0034）。认出发起的页签，查它的组件有没有声明这种场景、
  * 有没有组件能接，按 identity 找出画布上已经显示着这个东西的页签，交给画布模型的 `openFromTab` 投递，
  * 再调目标模型的 `reveal`。`locate`、`focus` 用同一套来源和 identity，范围是发起页签那张画布。
  */
@@ -110,11 +88,10 @@ export class OpenRouter {
       return this.reject({ ...about, status: 'rejected', reason: 'read-only' });
     }
     const sourceTab = requireContentTab(canvas.getState(), source.tabId);
-    const factory = factoryRuleOf(this.host.components.get(sourceTab.component)?.opens ?? {}, kind);
+    const opens = this.host.components.get(sourceTab.component)?.opens ?? {};
+    const factory = factoryRuleOf(opens, kind);
     if (factory === undefined) {
-      const error = new Error(`组件 ${sourceTab.component} 没在 opens 里声明会打开 ${kind}`);
-      this.host.logError(`页签 ${source.tabId} 的打开请求被拒了`, error);
-      return this.reject({ ...about, status: 'rejected', reason: 'undeclared-kind' });
+      return this.rejectRule(about, sourceTab.component, opens);
     }
     const [acceptor] = this.host.components.acceptorsOf(kind);
     if (acceptor === undefined) {
@@ -140,8 +117,8 @@ export class OpenRouter {
     // 建不起来也照样回，打开本身是成功的
     const model = await this.host.whenTabReady(delivery.tabId);
     if (model !== undefined) {
-      // 交代提示（比如跳到第几行）不影响打开的结果，它自己的错误记日志
-      void this.reveal(model, { target: tab.params, hints: request.hints ?? null });
+      const input = { target: tab.params, hints: request.hints ?? null };
+      void revealIn(model, input, (message, error) => this.host.logError(message, error));
     }
     return { status: delivery.status, cardId: delivery.cardId, tabId: delivery.tabId };
   }
@@ -191,12 +168,30 @@ export class OpenRouter {
     source: TabSource;
     canvas: ModelInstanceOf<typeof canvasModel>;
   } {
-    const source = findSource(fiber, this.host);
+    const source = fiberChain(fiber)
+      .map((each) => this.host.tabOfFiber(each))
+      .find((each) => each !== undefined);
     const canvas = source === undefined ? undefined : this.host.canvas(source.canvasId);
     if (source === undefined || canvas === undefined) {
       throw new Error('认不出打开请求是哪个页签发起的：ctx.open 要在页签的模型里、模型建好之后用');
     }
     return { source, canvas };
+  }
+
+  /** 没有能在画布上用的规则：没声明过这种场景，或者声明的是设置里用的跳转。 */
+  private rejectRule(
+    about: Pick<OpenEvent, 'canvasId' | 'sourceTabId' | 'kind'>,
+    componentId: string,
+    opens: OpensDeclaration,
+  ): OpenResult {
+    const isForSettings = declaredOpenOf(opens, about.kind) !== undefined;
+    const problem = isForSettings
+      ? `声明的 ${about.kind} 只能在设置里用`
+      : `没在 opens 里声明会打开 ${about.kind}`;
+    const error = new Error(`组件 ${componentId} ${problem}`);
+    this.host.logError(`页签 ${about.sourceTabId} 的打开请求被拒了`, error);
+    const reason = isForSettings ? 'wrong-place' : 'undeclared-kind';
+    return this.reject({ ...about, status: 'rejected', reason });
   }
 
   private reject(event: OpenEvent & { readonly status: 'rejected' }): OpenResult {
@@ -218,48 +213,17 @@ export class OpenRouter {
           return [];
         }
         const component = this.host.components.get(tab.component);
-        const isCandidate = component?.accepts.includes(request.kind) === true;
-        return isCandidate && this.isShowing(tab, component, request.target)
-          ? [{ cardId: card.id, tabId: tab.id }]
-          : [];
+        if (component?.accepts.includes(request.kind) !== true) {
+          return [];
+        }
+        // 模型还没建好的页签用它打开时的参数比
+        const content = this.host.tabContent(tab.id);
+        const shown = { id: tab.id, component, params: tab.params, content };
+        const isShown = isShowing(shown, request.target, (message, error) =>
+          this.host.logError(message, error),
+        );
+        return isShown ? [{ cardId: card.id, tabId: tab.id }] : [];
       }),
     );
-  }
-
-  // 两边都按这个组件的 params schema 规范化再比；模型还没建好的页签用它打开时的参数比
-  private isShowing(
-    tab: ContentTabState,
-    component: ComponentDefinition,
-    target: JsonValue,
-  ): boolean {
-    const shown = component.model.params.safeParse(this.identityOf(tab, component));
-    const wanted = component.model.params.safeParse(target);
-    return shown.success && wanted.success && isSameJson(shown.data, wanted.data);
-  }
-
-  private identityOf(tab: ContentTabState, component: ComponentDefinition): unknown {
-    const content = this.host.tabContent(tab.id);
-    const { identity } = component.model;
-    if (content?.status !== 'ready' || identity === undefined) {
-      return tab.params;
-    }
-    try {
-      return identity(content.model.getState());
-    } catch (error) {
-      // 算不出来就当作「不是同一个东西」，大不了多开一个页签
-      this.host.logError(`页签 ${tab.id} 的 identity 出错了`, error);
-      return undefined;
-    }
-  }
-
-  private async reveal(
-    model: ModelInstance,
-    input: { target: JsonValue; hints: JsonValue },
-  ): Promise<void> {
-    try {
-      await model.dispatch(REVEAL_COMMAND, input);
-    } catch (error) {
-      this.host.logError(`页签 ${model.id} 的 ${REVEAL_COMMAND} 出错了`, error);
-    }
   }
 }

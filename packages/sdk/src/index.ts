@@ -156,4 +156,17 @@ export type {
   TopicSubscription,
 } from './remote.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
+export {
+  defineSettingsTab,
+  SETTINGS_CARD_WIDTHS,
+  type SettingsCardWidth,
+  type SettingsColumnSpec,
+  type SettingsDestination,
+  type SettingsSearchItem,
+  type SettingsService,
+  type SettingsStep,
+  type SettingsTabDefinition,
+  type SettingsTabRegistry,
+} from './settings.ts';
+export type { CatalogedShortcut, ShortcutCatalog, ShortcutGroup } from './shortcut-catalog.ts';
 export { assertTypeId } from './type-id.ts';

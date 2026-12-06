@@ -36,17 +36,25 @@ export interface CardTypeDefinition {
 }
 
 /**
+ * 检查颜色。卡片类型和设置页签用同一组。
+ * @throws 不在 {@link CARD_COLORS} 里时，错误信息里带上用在哪（`usage`）
+ */
+export function assertCardColor(color: CardColor, usage: string): void {
+  // 插件不一定用 TypeScript 写，类型挡不住任意字符串，这里再查一遍
+  const isKnownColor: boolean = CARD_COLORS.some((each) => each === color);
+  if (!isKnownColor) {
+    throw new Error(`${usage} 的 color 要是这几种之一：${CARD_COLORS.join('、')}`);
+  }
+}
+
+/**
  * 定义一种卡片类型。
  * @throws id 或组件 id 写法不对、颜色不在 {@link CARD_COLORS} 里、想要的大小小于最小尺寸或高过画布时
  */
 export function defineCardType(definition: CardTypeDefinition): CardTypeDefinition {
   assertTypeId(definition.id, '卡片类型');
   assertTypeId(definition.component, `卡片类型 ${definition.id} 指向的组件`);
-  // 插件不一定用 TypeScript 写，类型挡不住任意字符串，这里再查一遍
-  const isKnownColor: boolean = CARD_COLORS.some((color) => color === definition.color);
-  if (!isKnownColor) {
-    throw new Error(`卡片类型 ${definition.id} 的 color 要是这几种之一：${CARD_COLORS.join('、')}`);
-  }
+  assertCardColor(definition.color, `卡片类型 ${definition.id}`);
   const { w, h } = definition.defaultSize;
   const isTooSmall = w < MIN_CARD_SIZE.w || h < MIN_CARD_SIZE.h;
   const isTooTall = h > GRID_ROWS;
