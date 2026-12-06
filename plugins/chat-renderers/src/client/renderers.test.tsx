@@ -260,6 +260,35 @@ describe('工具调用', () => {
   });
 });
 
+function questionItem(id: string, answers: (string | null)[] | null): ChatItem {
+  const questions = [{ question: '用哪个库？', header: '库', options: [], multiSelect: false }];
+  return {
+    ...BASE,
+    id,
+    kind: 'tool.question',
+    data: {
+      callId: 'call-q',
+      name: 'AskUserQuestion',
+      status: 'completed',
+      error: null,
+      detail: { questions, answers },
+    },
+  };
+}
+
+describe('提问', () => {
+  test('问过的问题折成一行「问了 N 个问题 · 已回答」，点开看每个问题和回答；还没答的写「还没回答」', async () => {
+    const { setExpanded } = renderItem(questionItem('seq:7', ['zod']), { isExpanded: true });
+    await expect.element(page.getByText('问了 1 个问题 · 已回答')).toBeVisible();
+    await expect.element(page.getByText('用哪个库？')).toBeVisible();
+    await expect.element(page.getByText('zod')).toBeVisible();
+    await page.getByRole('button', { name: /问了 1 个问题/u }).click();
+    expect(setExpanded).toHaveBeenCalledWith(false);
+    renderItem(questionItem('seq:8', null));
+    await expect.element(page.getByText('问了 1 个问题 · 还没回答')).toBeVisible();
+  });
+});
+
 describe('别的条目', () => {
   test('任务清单、错误、通知、压缩、换提供方、计划', async () => {
     renderItem({
