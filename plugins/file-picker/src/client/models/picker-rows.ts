@@ -12,12 +12,17 @@ import {
 import type { Selection } from './selection.ts';
 import { createListingSorter, type ListingView, type SortKey } from './sort-entries.ts';
 
-/** 列表里的一行：这一项、能不能点中、调用方标的不能选的原因、跟过滤词命中的那一段。 */
+/**
+ * 列表里的一行：这一项、能不能点中、调用方标的不能选的原因、跟过滤词命中的那一段。列表里就地展开出来的行带着缩进几层
+ * （`depth`）和它在哪个展开的文件夹里（`container`）；当前目录这一层的不带。
+ */
 export interface PickerRow {
   readonly entry: FsEntry;
   readonly canClick: boolean;
   readonly disabledReason?: DisplayText;
   readonly hit?: NameHit;
+  readonly depth?: number;
+  readonly container?: string;
 }
 
 /** 主按钮为什么不可点；调用方标的原因原样是 `DisplayText`，由视图按当前语言显示。 */
@@ -67,7 +72,7 @@ const NOTHING_PICKED: PickerTarget = {
 };
 
 /** 文件夹包括指向文件夹的链接；Mac 的应用包当文件。 */
-function isFolder(entry: FsEntry): boolean {
+export function isFolder(entry: FsEntry): boolean {
   return entry.kind === 'dir' || entry.linkTarget?.kind === 'dir';
 }
 

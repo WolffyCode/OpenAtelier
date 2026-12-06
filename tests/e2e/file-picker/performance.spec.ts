@@ -1,4 +1,4 @@
-// 文件选择器的性能（需求 0035「端到端」）：真 host 上 5000 项的目录，量最简测试视图上的机制开销（弹层、模型、只画看得见的）。
+// 文件选择器的性能（需求 0035「端到端」）：真 host 上 5000 项的目录，量真界面（需求 0042）上的开销：弹层、模型、只画看得见的列表。
 // 量帧率这类用例要独占机器，不进合并检查，用 pnpm test:perf 在机器空闲时跑（docs/testing.md「性能测试」）。
 // 时刻都由页面自己记：浏览器和测试进程之间一来一回就能耗掉几百毫秒
 import { join } from 'node:path';
@@ -81,7 +81,7 @@ test('5000 项的目录：从 pick 到第一屏画出来不超过 200 ms，过�
 
   // 按键：页面自己记按下的时刻和列表变了的时刻，每一下等列表变了再按下一下
   await page.evaluate(() => {
-    const filter = document.querySelector<HTMLInputElement>('input[aria-label="筛选当前目录"]');
+    const filter = document.querySelector<HTMLInputElement>('input[aria-label="搜索"]');
     const list = document.querySelector('[role="listbox"]');
     if (filter === null || list === null) {
       throw new Error('没找到过滤框或者列表');
