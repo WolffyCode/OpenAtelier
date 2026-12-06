@@ -266,7 +266,7 @@ function draftWithText(setup: TestConversations) {
 }
 
 describe('新对话', () => {
-  test('草稿：客户端先生成 UUID；没选目录、没选提供方、没有内容时发不出去', async () => {
+  test('草稿：客户端先生成 UUID；没选提供方、没有内容时发不出去', async () => {
     const setup = createTestConversations();
     const { key } = setup.conversations.createDraft({ hostId });
     expect(key.agentId).toBe(agentIdOf(101));
@@ -276,13 +276,29 @@ describe('新对话', () => {
       sync: 'idle',
     });
     const send = () => setup.conversations.send(key, { activeTurnBehavior: 'queue' });
-    await expect(send()).rejects.toThrow('先选一个目录');
-    setup.conversations.setDraft(key, { workspaceId: TEST_WORKSPACE });
     await expect(send()).rejects.toThrow('先选一个提供方');
     setup.conversations.setDraft(key, { choice: CLAUDE });
     await expect(send()).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(setup.peer.requests()).toEqual([]);
     expect(() => setup.conversations.stageSwitch(key, CODEX)).toThrow('草稿直接改 choice');
+  });
+
+  test('没选目录也能发：建对话不带 workspaceId，由 host 建这个对话的私有目录（需求 0041）', async () => {
+    const setup = createTestConversations();
+    const { key } = setup.conversations.createDraft({ hostId });
+    setup.conversations.setDraft(key, { text: '不放项目', choice: CLAUDE });
+    const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    const request = setup.peer.reply('agents.create', { output: agentOf(key.agentId) });
+    await expect(sending).resolves.toBe('created');
+    expect(request.input).toEqual({
+      provider: 'claude',
+      agentId: key.agentId,
+      message: { messageId: agentIdOf(102), text: '不放项目' },
+    });
+    expect(setup.conversations.get(key)).toMatchObject({
+      phase: 'live',
+      agent: { id: key.agentId },
+    });
   });
 
   test('建对话失败回到草稿、文字还在；用同一个 agentId 和 messageId 重试，建出来后订条目流', async () => {

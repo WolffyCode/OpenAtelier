@@ -108,9 +108,6 @@ export class ConversationSender {
 
   private async create(record: ConversationRecord): Promise<SendResult> {
     const { workspaceId, choice } = record.current().draft;
-    if (workspaceId === null) {
-      throw refuse('INVALID_INPUT', '先选一个目录');
-    }
     if (choice === null) {
       throw refuse('INVALID_INPUT', '先选一个提供方');
     }
@@ -120,7 +117,8 @@ export class ConversationSender {
     const input: CreateInput = {
       ...choice,
       agentId: record.key.agentId,
-      workspaceId,
+      // 没选目录就不带：host 给这个对话建一个私有目录（需求 0033），对话树把它放进「对话」分区
+      ...(workspaceId === null ? {} : { workspaceId }),
       message: messageOf(record.createMessageId, content),
     };
     record.createAttempt = { input, content };
