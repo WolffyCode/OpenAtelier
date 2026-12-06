@@ -214,7 +214,7 @@ function renameBox() {
 
 const AGENT_REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 
-const DRAFT = { text: '', images: [], workspaceId: null, choice: null };
+const DRAFT = { text: '', images: [], attachments: [], workspaceId: null, choice: null };
 const OPUS = { provider: 'claude', model: 'opus', thinkingOptionId: 'high', modeId: 'default' };
 
 function draftWith(patch: Partial<Conversation['draft']> = {}): Conversation {
@@ -746,5 +746,219 @@ describe('改名、改模型和排队的每一条', () => {
         },
         { method: 'withdrawQueued', input: { ...AGENT_REF, messageId: QUEUED.id } },
       ]);
+  });
+});
+
+const REWIND_ALL = { conversation: true, files: true, both: true };
+
+function rewindButtons() {
+  return page.getByRole('button', { name: '撤回' });
+}
+
+describe('撤回', () => {
+  test('选了撤什么就撤；撤了对话、输入框空着，原来的字放回去', async () => {
+    const agent = agentOf({ rewind: REWIND_ALL });
+    const items = [userItem(1), replyItem(2), userItem(3, '换个说法'), replyItem(4)];
+    const { conversations } = await showChat(liveWith(items, { agent }));
+    expect(rewindButtons().elements()).toHaveLength(2);
+    await rewindButtons().last().click();
+    await expect.element(page.getByText('撤了就找不回来了')).toBeVisible();
+    await page.getByRole('button', { name: '对话和文件都撤' }).click();
+    await expect
+      .poll(() => conversations.turnTools.rewinds)
+      .toEqual([{ messageId: 'm-3', mode: 'both' }]);
+    await expect.element(input()).toHaveValue('换个说法');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('只撤文件的不动输入框；没撤成写原因', async () => {
+    const agent = agentOf({ rewind: REWIND_ALL });
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)], { agent }));
+    conversations.turnTools.failRewindWith(new Error('没撤成'));
+    await rewindButtons().click();
+    await page.getByRole('button', { name: '只把文件改回去' }).click();
+    await expect.element(page.getByRole('alert')).toHaveTextContent('没撤成');
+    await expect.element(input()).toHaveValue('');
+  });
+
+  test('只给这个 CLI 支持的；一种都不支持就没有', async () => {
+    const agent = agentOf({ rewind: { ...REWIND_ALL, files: false, both: false } });
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)], { agent }));
+    await rewindButtons().click();
+    expect(page.getByRole('button', { name: '只撤对话' }).elements()).toHaveLength(1);
+    expect(page.getByRole('button', { name: '只把文件改回去' }).elements()).toHaveLength(0);
+    act(() => conversations.push({ agent: agentOf() }));
+    await expect.element(rewindButtons()).not.toBeInTheDocument();
+  });
+});
+
+describe('统计、用量、后台任务', () => {
+  const TURN_METRICS = [
+    { label: 'Elapsed', value: '1m 05s' },
+    { label: 'Cost', value: '$0.04' },
+    { label: 'Vibes', value: '好' },
+  ];
+
+  test('一轮末尾的统计：认得的写中文，不认得的照原文；「工作了多久」用引擎量的，写成界面的说法', async () => {
+    const reply = replyItem(2, '好了', TURN_METRICS);
+    await showChat(liveWith([userItem(1), reply, userItem(3), replyItem(4)]));
+    await expect.element(page.getByText('工作了 1 分 5 秒')).toBeVisible();
+    await expect.element(page.getByText('工作了 1 秒')).toBeVisible();
+    await page.getByRole('button', { name: '统计' }).click();
+    const stats = page.getByRole('dialog', { name: '统计' });
+    await expect.element(stats.getByText('花费')).toBeVisible();
+    await expect.element(stats.getByText('$0.04')).toBeVisible();
+    await expect.element(stats.getByText('Vibes')).toBeVisible();
+  });
+
+  test('上下文用量：读得出百分比，点开看数目和整个对话的累计；没报过的没有', async () => {
+    const usage = { contextWindowUsedTokens: 150_000, contextWindowMaxTokens: 200_000 };
+    const sessionMetrics = [{ label: 'Tokens', value: '1.2M / 30k' }];
+    const { conversations } = await showChat(
+      liveWith([userItem(1)], { agent: agentOf({ usage, sessionMetrics }) }),
+    );
+    const ring = page.getByRole('button', { name: '上下文用了 75%' });
+    await ring.click();
+    const panel = page.getByRole('dialog', { name: '上下文用了 75%' });
+    await expect.element(panel.getByText('150k / 200k')).toBeVisible();
+    await expect.element(panel.getByText('1.2M / 30k')).toBeVisible();
+    act(() => conversations.push({ agent: agentOf() }));
+    await expect.element(ring).not.toBeInTheDocument();
+  });
+
+  test('后台任务：点开看命令和跑了多久，能停的能停；都没了这一行也没了', async () => {
+    const startedAt = new Date(Date.now() - 65_000).toISOString();
+    const server = { id: 'w1', kind: 'shell', description: null, command: 'pnpm dev', startedAt };
+    const watch = { id: 'w2', kind: 'x', description: '盯着日志', command: null, startedAt };
+    const { conversations } = await showChat(
+      liveWith([userItem(1)], {
+        backgroundWork: [
+          { ...server, canStop: true },
+          { ...watch, canStop: false },
+        ],
+      }),
+    );
+    const head = page.getByRole('button', { name: '2 个后台任务在跑' });
+    await head.click();
+    await expect.element(page.getByText('pnpm dev')).toBeVisible();
+    await expect.element(page.getByText('盯着日志')).toBeVisible();
+    await expect.element(page.getByText(/^1 分 \d 秒$/u).first()).toBeVisible();
+    await page.getByRole('button', { name: '停止' }).click();
+    expect(conversations.turnTools.stoppedWork).toEqual(['w1']);
+    act(() => conversations.push({ backgroundWork: [] }));
+    await expect.element(page.getByText(/个后台任务在跑/u)).not.toBeInTheDocument();
+  });
+
+  test('按 ⌘/ 打开选模型的弹层，停在模型那一栏；Esc 关掉，焦点回到输入框', async () => {
+    await showChat(liveWith([userItem(1), replyItem(2)]));
+    await userEvent.click(input());
+    await userEvent.keyboard('{Meta>}/{/Meta}');
+    await expect.element(page.getByRole('dialog', { name: '模型和强度' })).toBeVisible();
+    await expect.element(optionIn('模型', /Opus/u)).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+    await expect.element(input()).toHaveFocus();
+    await expect.element(input()).toHaveValue('');
+  });
+});
+
+const SUBAGENT = {
+  id: 's1',
+  parentSubagentId: null,
+  provider: 'claude',
+  title: '查 FLIP 怎么做',
+  description: null,
+  subtitle: '读了 3 个网页',
+  status: 'running' as const,
+  createdAt: '2026-12-06T12:00:01Z',
+  updatedAt: '2026-12-06T12:00:02Z',
+  toolCallId: 'call-2',
+};
+
+function subagentCall(): ChatItem {
+  return toolItem(2, 'subAgent');
+}
+
+function subagentLineIn(card: { readonly container: HTMLElement }): Element {
+  const line = card.container.querySelector('[aria-expanded]');
+  if (line === null) {
+    throw new Error('这张卡上没有子 agent 那一行');
+  }
+  return line;
+}
+
+describe('子 agent', () => {
+  test('起它的那条工具调用变成一张卡：标题、补充说明、在跑', async () => {
+    const items = [userItem(1), subagentCall(), replyItem(3)];
+    await showChat(liveWith(items, { subagents: [SUBAGENT] }));
+    await expect.element(page.getByText('查 FLIP 怎么做')).toBeVisible();
+    await expect.element(page.getByText('读了 3 个网页')).toBeVisible();
+    await expect.element(page.getByText('1 个在跑')).toBeVisible();
+  });
+
+  test('点开才订它的过程，内容跟着长；收起就放手', async () => {
+    const items = [userItem(1), subagentCall()];
+    const { conversations } = await showChat(liveWith(items, { subagents: [SUBAGENT] }));
+    const line = page.getByRole('button', { name: /查 FLIP 怎么做/u });
+    expect(conversations.subagents.watched).toEqual([]);
+    await line.click();
+    expect(conversations.subagents.watched).toEqual(['s1']);
+    await expect.element(page.getByText('正在取它做了什么…')).toBeVisible();
+
+    const window = { ...conversationOf().window, items: [replyItem(9, '查到了，用 FLIP')] };
+    act(() => conversations.subagents.push('s1', { window }));
+    await expect.element(page.getByText('查到了，用 FLIP')).toBeVisible();
+
+    await line.click();
+    expect(conversations.subagents.released).toEqual(['s1']);
+    await expect.element(page.getByText('查到了，用 FLIP')).not.toBeInTheDocument();
+  });
+
+  test('它自己起的缩进一层；跑完、失败各有记号', async () => {
+    const child = { ...SUBAGENT, id: 's2', parentSubagentId: 's1', title: '看 Codex 怎么做' };
+    const subagents = [
+      { ...SUBAGENT, status: 'completed' as const },
+      { ...child, status: 'failed' as const },
+    ];
+    const { container } = await showChat(liveWith([userItem(1), subagentCall()], { subagents }));
+    await expect.element(page.getByLabelText('跑完了')).toBeVisible();
+    await expect.element(page.getByLabelText('失败')).toBeVisible();
+    await expect.element(page.getByText('2 个')).toBeVisible();
+    const lines = [...container.querySelectorAll('[aria-expanded]')].filter((each) =>
+      each.textContent?.includes('怎么做'),
+    );
+    const indents = lines.map((line) => line.parentElement?.getAttribute('style'));
+    expect(indents).toEqual(['margin-left: 0px;', 'margin-left: 18px;']);
+  });
+
+  test('列表还没订到时，照旧按普通工具调用画', async () => {
+    await showChat(liveWith([userItem(1), subagentCall()], { subagents: null }));
+    await expect.element(page.getByText('tool.subAgent')).toBeVisible();
+    expect(page.getByText('子 agent', { exact: true }).elements()).toHaveLength(0);
+  });
+  test('被取消的也有记号；过程取不到时写一句，不是空白', async () => {
+    const canceled = { ...SUBAGENT, status: 'canceled' as const };
+    const items = [userItem(1), subagentCall()];
+    const { conversations } = await showChat(liveWith(items, { subagents: [canceled] }));
+    await expect.element(page.getByLabelText('被取消')).toBeVisible();
+    await page.getByRole('button', { name: /查 FLIP 怎么做/u }).click();
+    act(() => conversations.subagents.push('s1', { sync: 'error' }));
+    await expect.element(page.getByText('这个子 agent 不在了')).toBeVisible();
+  });
+
+  test('没给标题时拿工具调用上的说明当标题，补充说明不重复一遍', async () => {
+    const nameless = { ...SUBAGENT, title: null, description: '去查 FLIP', subtitle: null };
+    await showChat(liveWith([userItem(1), subagentCall()], { subagents: [nameless] }));
+    await expect.element(page.getByRole('button', { name: /去查 FLIP/u })).toBeVisible();
+    expect(page.getByText('去查 FLIP').elements()).toHaveLength(1);
+  });
+
+  test('同一个对话开在两处，各记各的展开', async () => {
+    const live = liveWith([userItem(1), subagentCall()], { subagents: [SUBAGENT] });
+    const here = await showChat(live);
+    const there = await showChat(live);
+    await userEvent.click(subagentLineIn(here));
+    expect(subagentLineIn(here).getAttribute('aria-expanded')).toBe('true');
+    expect(subagentLineIn(there).getAttribute('aria-expanded')).toBe('false');
   });
 });

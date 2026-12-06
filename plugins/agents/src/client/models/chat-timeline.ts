@@ -1,5 +1,12 @@
-import type { ChatItem, ConversationItem, LocalUserMessage, ToolDetail } from '@openatelier/sdk';
+import type {
+  AgentMetric,
+  ChatItem,
+  ConversationItem,
+  LocalUserMessage,
+  ToolDetail,
+} from '@openatelier/sdk';
 import { activityOf, type ChatActivity } from './chat-activity.ts';
+import { subagentCallIdOf } from './subagents.ts';
 import { turnChangesOf, type FileChange } from './turn-changes.ts';
 
 /** 工具调用合成一行时按哪几类计数；排的顺序就是摘要里的顺序。 */
@@ -33,6 +40,13 @@ export type TimelineRow =
       readonly isExpanded: boolean;
     }
   | {
+      readonly kind: 'subagents';
+      readonly key: string;
+      /** 起它们的那条工具调用，照旧画一行。 */
+      readonly item: ConversationItem;
+      readonly callId: string;
+    }
+  | {
       readonly kind: 'changes';
       readonly key: string;
       /** 说完的这一轮改过的文件。 */
@@ -48,6 +62,8 @@ export type TimelineRow =
       readonly endedAt: number;
       /** 「复制这一轮」复制的文字：这一轮的回复，按先后接起来。 */
       readonly copyText: string;
+      /** 引擎给的这一轮的统计；没有是空数组。 */
+      readonly metrics: readonly AgentMetric[];
     };
 
 /** 时间线怎么排：对话在不在跑、是不是在等你处理、展开了哪些组。 */
@@ -55,12 +71,18 @@ export interface TimelineInput {
   readonly items: readonly ConversationItem[];
   readonly isRunning: boolean;
   readonly isWaitingForUser?: boolean;
+  /** 引擎说正在跑的这一轮从什么时候开始（毫秒时间戳）；没说就从这一轮的第一条算。 */
+  readonly runningSince?: number | null;
   readonly expandedKeys: readonly string[];
 }
 
 const TOOL_PREFIX = 'tool.';
-/** 计划、提问是工具调用，但各自是一张卡，不合进摘要。 */
-const STANDALONE_TOOLS: ReadonlySet<string> = new Set(['tool.plan', 'tool.question']);
+/** 计划、提问、子 agent 是工具调用，但各自是一张卡，不合进摘要。 */
+const STANDALONE_TOOLS: ReadonlySet<string> = new Set([
+  'tool.plan',
+  'tool.question',
+  'tool.subAgent',
+]);
 const GROUP_KEY_PREFIX = 'tools:';
 const FOOTER_KEY_PREFIX = 'footer:';
 const CHANGES_KEY_PREFIX = 'changes:';
@@ -127,9 +149,15 @@ function timeOf(item: ConversationItem): number {
   return Date.parse(item.at);
 }
 
+function metricsOf(turn: readonly ConversationItem[]): readonly AgentMetric[] {
+  const tail = turn.findLast((item) => 'turnMetrics' in item && item.turnMetrics !== undefined);
+  return tail !== undefined && 'turnMetrics' in tail ? (tail.turnMetrics ?? []) : [];
+}
+
 function footerOf(
   turn: readonly ConversationItem[],
   activity: ChatActivity | null,
+  runningSince: number | null,
 ): TimelineRow | null {
   const [first] = turn;
   const last = turn.at(-1);
@@ -144,9 +172,10 @@ function footerOf(
     kind: 'footer',
     key: `${FOOTER_KEY_PREFIX}${first.id}`,
     activity,
-    startedAt: timeOf(first),
+    startedAt: (activity === null ? null : runningSince) ?? timeOf(first),
     endedAt: timeOf(last),
     copyText: replies.join(TURN_SEPARATOR),
+    metrics: metricsOf(turn),
   };
 }
 
@@ -163,6 +192,17 @@ function changesRow(
   return [{ kind: 'changes', key: `${CHANGES_KEY_PREFIX}${first.id}`, changes }];
 }
 
+// 一条条目：起子 agent 的那条自成一行，别的交给渲染器
+function itemRows(item: ConversationItem, streamingId: string | null): TimelineRow[] {
+  const callId = subagentCallIdOf(item);
+  if (callId !== null) {
+    return [{ kind: 'subagents', key: item.id, item, callId }];
+  }
+  return [
+    { kind: 'item', key: item.id, item, isStreaming: item.id === streamingId, isNested: false },
+  ];
+}
+
 // 一轮里的条目：连续的工具调用合成一组，展开的组后面跟着组里的每一步
 function turnRows(
   turn: readonly ConversationItem[],
@@ -177,13 +217,7 @@ function turnRows(
       break;
     }
     if (!isGroupedTool(item)) {
-      rows.push({
-        kind: 'item',
-        key: item.id,
-        item,
-        isStreaming: item.id === streamingId,
-        isNested: false,
-      });
+      rows.push(...itemRows(item, streamingId));
       index += 1;
       continue;
     }
@@ -192,31 +226,46 @@ function turnRows(
       tools.push(next);
       index += 1;
     }
-    const key = toolGroupKey(item.id);
-    const isExpanded = expanded.has(key);
-    const isRunning = tools.some((tool) => tool.data.status === 'running');
-    rows.push({
-      kind: 'tools',
-      key,
-      summary: summaryOf(tools),
-      failedCount: tools.filter(hasFailed).length,
-      isRunning,
-      isExpanded,
-    });
-    const shownTools = isRunning && !isExpanded ? tools.slice(-LIVE_STEPS) : tools;
-    if (isExpanded || isRunning) {
-      rows.push(
-        ...shownTools.map((tool) => ({
-          kind: 'item' as const,
-          key: tool.id,
-          item: tool,
-          isStreaming: tool.id === streamingId,
-          isNested: true,
-        })),
-      );
-    }
+    rows.push(...toolGroupRows(tools, streamingId, expanded));
   }
   return rows;
+}
+
+// 一组连续的工具调用：一行摘要，展开或者在跑时后面跟着每一步
+function toolGroupRows(
+  tools: readonly ToolItem[],
+  streamingId: string | null,
+  expanded: ReadonlySet<string>,
+): TimelineRow[] {
+  const [first] = tools;
+  if (first === undefined) {
+    return [];
+  }
+  const key = toolGroupKey(first.id);
+  const isExpanded = expanded.has(key);
+  const isRunning = tools.some((tool) => tool.data.status === 'running');
+  const summary = {
+    kind: 'tools' as const,
+    key,
+    summary: summaryOf(tools),
+    failedCount: tools.filter(hasFailed).length,
+    isRunning,
+    isExpanded,
+  };
+  if (!isExpanded && !isRunning) {
+    return [summary];
+  }
+  const shown = isRunning && !isExpanded ? tools.slice(-LIVE_STEPS) : tools;
+  return [
+    summary,
+    ...shown.map((tool) => ({
+      kind: 'item' as const,
+      key: tool.id,
+      item: tool,
+      isStreaming: tool.id === streamingId,
+      isNested: true,
+    })),
+  ];
 }
 
 /**
@@ -231,7 +280,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   return turns.flatMap((turn, index) => {
     const isRunningTurn = input.isRunning && index === turns.length - 1;
     const activity = isRunningTurn ? activityOf(last, input.isWaitingForUser ?? false) : null;
-    const footer = footerOf(turn, activity);
+    const footer = footerOf(turn, activity, input.runningSince ?? null);
     const rows = [...turnRows(turn, streamingId, expanded), ...changesRow(turn, activity)];
     return footer === null ? rows : [...rows, footer];
   });

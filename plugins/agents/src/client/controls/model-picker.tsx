@@ -1,5 +1,11 @@
-import { Icon, joinClassNames, useText, type ComposerControlViewProps } from '@openatelier/ui';
-import type { KeyboardEvent, ReactNode } from 'react';
+import {
+  Icon,
+  joinClassNames,
+  useShortcut,
+  useText,
+  type ComposerControlViewProps,
+} from '@openatelier/ui';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import { cliReadinessOf } from '../models/chat-choice.ts';
 import {
@@ -22,6 +28,9 @@ import { StrengthBars } from './strength-bars.tsx';
 import { useModelPicker } from './use-model-picker.ts';
 
 const PLAIN_BUTTON = 'button';
+// 对话卡声明的「选模型」快捷键的 id（components.ts）
+const PICK_MODEL_SHORTCUT = 'pickModel';
+const MODEL_COLUMN = 'model';
 const CHECK_ICON = 'check';
 const BACK_ICON = 'chevron-left';
 const NOTE_ICON = 'zap';
@@ -227,6 +236,12 @@ export function ModelPicker(props: Props): ReactNode {
   const text = useText(chatMessages);
   const picker = useModelPicker(props);
   const { open, browse } = picker;
+  const segmentsRef = useRef<HTMLDivElement>(null);
+  useShortcut(PICK_MODEL_SHORTCUT, () => {
+    if (segmentsRef.current !== null && open === null) {
+      picker.toggle(MODEL_COLUMN, isRoomTight(segmentsRef.current));
+    }
+  });
   const columns = pickerColumnsOf(browse, text, picker.search);
   if (props.providers === null || props.choice === null) {
     return <NoChoice providers={props.providers} />;
@@ -240,6 +255,7 @@ export function ModelPicker(props: Props): ReactNode {
   };
   return (
     <div
+      ref={segmentsRef}
       role={ROLES.group}
       aria-label={text.agentPicker}
       className={joinClassNames(styles.segments, props.isSwitchStaged && styles.staged)}

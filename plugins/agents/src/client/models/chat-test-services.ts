@@ -10,8 +10,11 @@ import {
   type HostConnectionInfo,
   type HostConnections,
   type ProviderChoice,
+  type RewindTarget,
   type RpcOutput,
   type SendResult,
+  type SubagentTimeline,
+  type SubagentTimelineLease,
   type ServiceProxy,
   type SharedConversations,
   type TopicHandle,
@@ -201,31 +204,108 @@ function staticList(agents: readonly Agent[]): AgentListLease {
   };
 }
 
-/**
- * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻和引用。
- * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
- */
-export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
-  let conversation = initial;
-  const listeners = new Set<() => void>();
+/** 记下每一份引用要不要全文、放没放手。 */
+function recordLeases() {
   const leases: { isFull: boolean; isReleased: boolean }[] = [];
-  const drafts: Partial<ConversationDraft>[] = [];
-  const switches: (ProviderChoice | null)[] = [];
-  const sends: string[] = [];
-  let sendFailure: Error | null = null;
-  let olderLoads = 0;
-  const push = (patch: Partial<Conversation>) => {
-    conversation = { ...conversation, ...patch };
-    listeners.forEach((listener) => listener());
-  };
   const lease = (key: ConversationKey, isFull: boolean): ConversationLease => {
     const record = { isFull, isReleased: false };
     leases.push(record);
     return { key, release: () => (record.isReleased = true) };
   };
+  return { leases, lease };
+}
+
+const EMPTY_WINDOW: SubagentTimeline['window'] = {
+  epoch: null,
+  items: [],
+  start: null,
+  end: null,
+  hasOlder: false,
+  isLoadingOlder: false,
+};
+/** 还没推过内容时：界面写「正在取」。 */
+const LOADING: SubagentTimeline = { window: EMPTY_WINDOW, sync: 'loading' };
+
+/**
+ * 假的子 agent 过程：测试用 `push` 摆它做了什么，用 `watched` 看有几处在看。开场是「正在取」，
+ * 推过一次才算拿到。
+ */
+function fakeSubagentTimelines() {
+  const timelines = new Map<string, SubagentTimeline>();
+  const listeners = new Map<string, Set<() => void>>();
+  const watched: string[] = [];
+  const released: string[] = [];
+  return {
+    watched,
+    released,
+    /** 摆一个子 agent 做了什么；在看的那几处马上跟着变。 */
+    push: (subagentId: string, timeline: Partial<SubagentTimeline>) => {
+      const last = timelines.get(subagentId) ?? LOADING;
+      timelines.set(subagentId, { ...last, sync: 'live', ...timeline });
+      listeners.get(subagentId)?.forEach((listener) => listener());
+    },
+    lease: (subagentId: string): SubagentTimelineLease => {
+      watched.push(subagentId);
+      return {
+        current: () => timelines.get(subagentId) ?? LOADING,
+        subscribe: (listener) => {
+          const forThis = listeners.get(subagentId) ?? new Set();
+          listeners.set(subagentId, forThis);
+          forThis.add(listener);
+          return () => forThis.delete(listener);
+        },
+        loadOlder: async () => undefined,
+        release: () => released.push(subagentId),
+      };
+    },
+  };
+}
+
+/** 记下撤回和停后台任务；排了错误的，撤回照记，再抛。 */
+function recordTurnTools() {
+  const rewinds: RewindTarget[] = [];
+  const stoppedWork: string[] = [];
+  let rewindFailure: Error | null = null;
+  const methods: Pick<SharedConversations, 'rewind' | 'stopBackgroundWork'> = {
+    rewind: async (_key, target) => {
+      rewinds.push(target);
+      if (rewindFailure !== null) {
+        throw rewindFailure;
+      }
+    },
+    stopBackgroundWork: async (_key, itemId) => {
+      stoppedWork.push(itemId);
+    },
+  };
+  const failRewindWith = (error: Error) => {
+    rewindFailure = error;
+  };
+  return { rewinds, stoppedWork, methods, failRewindWith };
+}
+
+/**
+ * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻、撤回、停后台任务和引用。
+ * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
+ */
+export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
+  let conversation = initial;
+  const listeners = new Set<() => void>();
+  const { leases, lease } = recordLeases();
+  const drafts: Partial<ConversationDraft>[] = [];
+  const switches: (ProviderChoice | null)[] = [];
+  const sends: string[] = [];
+  let sendFailure: Error | null = null;
+  let olderLoads = 0;
+  const turnTools = recordTurnTools();
+  const subagentWatch = fakeSubagentTimelines();
+  const push = (patch: Partial<Conversation>) => {
+    conversation = { ...conversation, ...patch };
+    listeners.forEach((listener) => listener());
+  };
   const list = staticList(agents);
   const service: SharedConversations = {
     createDraft: () => notUsed('conversations.createDraft'),
+    fork: () => notUsed('conversations.fork'),
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {
@@ -248,8 +328,8 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     loadOlder: async () => {
       olderLoads += 1;
     },
-    stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
-    rewind: () => notUsed('conversations.rewind'),
+    ...turnTools.methods,
+    watchSubagent: (_key, subagentId) => subagentWatch.lease(subagentId),
     list: () => list,
   };
   return {
@@ -263,5 +343,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
       sendFailure = error;
     },
     olderLoads: () => olderLoads,
+    turnTools,
+    subagents: subagentWatch,
   };
 }

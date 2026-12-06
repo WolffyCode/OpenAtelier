@@ -7,6 +7,7 @@ import type {
   ConversationWindow,
   DraftImage,
   HostConnectionState,
+  MessageAttachment,
   TopicHandle,
 } from '@openatelier/sdk';
 
@@ -17,6 +18,7 @@ export type CreateInput = RpcInput<(typeof agentsContract)['methods']['create']>
 export interface SentContent {
   readonly text: string;
   readonly images: readonly DraftImage[];
+  readonly attachments: readonly MessageAttachment[];
   readonly revision: number;
 }
 
@@ -26,11 +28,12 @@ interface CreateAttempt {
   readonly content: SentContent;
 }
 
-/** 全文那三条订阅：条目流、排队、后台任务。 */
-interface FullSubscriptions {
+/** 全文那四条订阅：条目流、排队、后台任务、子 agent。 */
+export interface FullSubscriptions {
   readonly timeline: TopicHandle;
   readonly queue: TopicHandle;
   readonly backgroundWork: TopicHandle;
+  readonly subagents: TopicHandle;
 }
 
 type ConversationPatch = Partial<Omit<Conversation, 'hostId' | 'agentId' | 'sync'>>;
@@ -42,6 +45,7 @@ const CHANGING_FIELDS = [
   'window',
   'queue',
   'backgroundWork',
+  'subagents',
   'draft',
   'stagedSwitch',
   'sync',

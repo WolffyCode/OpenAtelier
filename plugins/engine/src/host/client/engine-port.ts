@@ -1,9 +1,11 @@
-import type { RewindMode } from '@openatelier/sdk';
+import type { MessageAttachment, RewindMode } from '@openatelier/sdk';
 import type {
   EngineAgent,
   EngineBackgroundWorkItem,
+  EngineForkContext,
   EngineProvider,
   EngineQueueMiss,
+  EngineSubagent,
   EngineTimelinePage,
   EngineWithdrawal,
   EngineWorkspace,
@@ -13,6 +15,7 @@ import type {
   BackgroundWorkListener,
   EngineWatch,
   QueueListener,
+  SubagentListener,
   TimelineListener,
   WorkspaceListListener,
 } from './engine-watchers.ts';
@@ -22,6 +25,7 @@ export interface EngineMessage {
   readonly messageId: string;
   readonly text: string;
   readonly images?: readonly { readonly data: string; readonly mimeType: string }[] | undefined;
+  readonly attachments?: readonly MessageAttachment[] | undefined;
 }
 
 /** 提供方和它的设置。 */
@@ -112,9 +116,26 @@ export interface EnginePort {
     messageId: string,
     activeTurnBehavior: 'interrupt' | 'steer',
   ): Promise<EngineQueueMiss | undefined>;
+  /**
+   * 分叉要带的那段历史：到 `boundary`（一条条目的位置）为止，不给就是到现在为止。引擎取不到时抛错。
+   */
+  forkContext(
+    agentId: string,
+    boundary: { readonly epoch: string; readonly seq: number } | undefined,
+  ): Promise<EngineForkContext>;
   /** 撤回到一条用户消息之前；正在跑的回合引擎自己先停掉。没撤成时抛错。 */
   rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void>;
   fetchTimeline(agentId: string, input: EngineFetchInput): Promise<EngineTimelinePage>;
+  /** 这个对话里 CLI 自己起的子 agent。 */
+  listSubagents(agentId: string): Promise<EngineSubagent[]>;
+  /**
+   * 拉一页子 agent 自己的过程。引擎只给合好的页，`input.projection` 不起作用；没有这个子 agent 时抛错。
+   */
+  fetchSubagentTimeline(
+    agentId: string,
+    subagentId: string,
+    input: EngineFetchInput,
+  ): Promise<EngineTimelinePage>;
   listBackgroundWork(agentId: string): Promise<EngineBackgroundWorkItem[]>;
   /** 停一件后台任务：`item` 要带着引擎给的 `stopToken`。没停成时抛错。 */
   stopBackgroundWork(agentId: string, item: EngineBackgroundWorkItem): Promise<void>;
@@ -124,4 +145,5 @@ export interface EnginePort {
   watchTimeline(agentId: string, listener: TimelineListener): EngineWatch;
   watchQueue(agentId: string, listener: QueueListener): EngineWatch;
   watchBackgroundWork(listener: BackgroundWorkListener): EngineWatch;
+  watchSubagents(listener: SubagentListener): EngineWatch;
 }

@@ -28,10 +28,12 @@ function refuse(code: ErrorCode, message: string): RemoteError {
 }
 
 function messageOf(messageId: string, content: SentContent): UserMessageInput {
-  if (content.images.length === 0) {
-    return { messageId, text: content.text };
-  }
-  return { messageId, text: content.text, images: [...content.images] };
+  return {
+    messageId,
+    text: content.text,
+    ...(content.images.length === 0 ? {} : { images: [...content.images] }),
+    ...(content.attachments.length === 0 ? {} : { attachments: [...content.attachments] }),
+  };
 }
 
 /**
@@ -45,8 +47,13 @@ function takeContent(record: ConversationRecord): SentContent {
     throw refuse('INVALID_INPUT', '没有要发的内容');
   }
   record.draftRevision += 1;
-  record.update({ draft: { ...draft, text: '', images: [] } });
-  return { text, images: draft.images, revision: record.draftRevision };
+  record.update({ draft: { ...draft, text: '', images: [], attachments: [] } });
+  return {
+    text,
+    images: draft.images,
+    attachments: draft.attachments,
+    revision: record.draftRevision,
+  };
 }
 
 /** 没发成：把文字放回草稿。发送期间有人又改过草稿就不放，免得盖掉新写的。 */
@@ -55,7 +62,8 @@ function restoreContent(record: ConversationRecord, content: SentContent): void 
     return;
   }
   const { draft } = record.current();
-  record.update({ draft: { ...draft, text: content.text, images: content.images } });
+  const { text, images, attachments } = content;
+  record.update({ draft: { ...draft, text, images, attachments } });
 }
 
 function showLocalMessage(record: ConversationRecord, message: UserMessageInput): void {

@@ -1,8 +1,14 @@
-import { formatMessage, type ChatRenderScope, type ChatSessionInfo } from '@openatelier/sdk';
+import {
+  formatMessage,
+  type ChatRenderScope,
+  type ChatSessionInfo,
+  type RewindMode,
+  type Subagent,
+} from '@openatelier/sdk';
 import { ChatItemSlot, Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
-import { durationPartsOf, type ChatActivity } from '../models/chat-activity.ts';
+import { engineDurationMs, type ChatActivity } from '../models/chat-activity.ts';
 import { chatItemOf } from '../models/chat-session.ts';
 import {
   isLocalMessage,
@@ -11,8 +17,15 @@ import {
   type ToolSummary,
   type ToolSummaryKind,
 } from '../models/chat-timeline.ts';
+import type { RewindOptions } from '../models/rewind.ts';
+import type { SubagentTimelines } from '../models/subagent-watch.ts';
 import { ChatChanges } from './chat-changes.tsx';
+import { subagentRowsOf } from '../models/subagents.ts';
+import { SubagentCard } from './subagent-card.tsx';
 import styles from './chat.module.css';
+import { durationText, useNow } from './duration.ts';
+import { RewindMenu } from './rewind-menu.tsx';
+import { TurnStats } from './turn-stats.tsx';
 
 /** 画一行要的东西：渲染范围、对话信息，以及展开、复制、停止。 */
 export interface RowContext {
@@ -25,10 +38,20 @@ export interface RowContext {
   readonly onExpand: (key: string, isExpanded: boolean) => void;
   readonly onCopy: (text: string) => void;
   readonly onStop: () => void;
+  /** 哪些消息能撤回、能怎么撤。 */
+  readonly rewind: RewindOptions;
+  readonly onRewind: (messageId: string, mode: RewindMode) => void;
+  /** 这个对话的子 agent；没订到时为 `null`。 */
+  readonly subagents: readonly Subagent[] | null;
+  /** 展开着的子 agent 的 id。 */
+  readonly watchedSubagentIds: readonly string[];
+  readonly subagentTimelines: SubagentTimelines;
+  readonly onWatchSubagent: (subagentId: string, isWatched: boolean) => void;
 }
 
-const SECOND_MS = 1000;
 const COPIED_MS = 1500;
+/** 引擎的回合统计里「用时」那一项的名字。 */
+const ELAPSED = 'Elapsed';
 const SUMMARY_SEPARATOR = ' · ';
 const PLAIN_BUTTON = 'button';
 const CHEVRON = 'chevron-right';
@@ -74,31 +97,6 @@ function summaryText(summary: ToolSummary, text: ChatText): string {
     const count = summary[kind];
     return count === undefined ? [] : [formatMessage(text[SUMMARY_TEXT[kind]], { n: count })];
   }).join(SUMMARY_SEPARATOR);
-}
-
-/** 每秒走一次的「现在」：运行中的计时用。 */
-function useNow(isTicking: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!isTicking) {
-      return undefined;
-    }
-    const timer = setInterval(() => setNow(Date.now()), SECOND_MS);
-    return () => clearInterval(timer);
-  }, [isTicking]);
-  return now;
-}
-
-function durationText(milliseconds: number, text: ChatText): string {
-  const parts = durationPartsOf(milliseconds);
-  if (parts.unit === 'seconds') {
-    return formatMessage(text.durationSeconds, { seconds: parts.seconds });
-  }
-  if (parts.unit === 'minutes') {
-    const { minutes, seconds } = parts;
-    return formatMessage(text.durationMinutes, { minutes, seconds });
-  }
-  return formatMessage(text.durationHours, { hours: parts.hours, minutes: parts.minutes });
 }
 
 /** 一组工具调用：用到的几类图标、「读了 2 个文件 · 改了 1 个文件」，在跑时字上扫光；点开看每一步。 */
@@ -164,7 +162,7 @@ function RunningFooter(props: {
   );
 }
 
-/** 说完的一轮底下：复制、工作了多久。 */
+/** 说完的一轮底下：复制、统计、工作了多久。 */
 function DoneFooter(props: {
   readonly row: Extract<TimelineRow, { kind: 'footer' }>;
   readonly onCopy: (text: string) => void;
@@ -179,7 +177,10 @@ function DoneFooter(props: {
     const timer = setTimeout(() => setCopied(false), COPIED_MS);
     return () => clearTimeout(timer);
   }, [isCopied]);
-  const duration = durationText(row.endedAt - row.startedAt, text);
+  // 引擎量的用时更准：条目的时间是它写出来的时间，不含最后一条写了多久
+  const elapsed = row.metrics.find((metric) => metric.label === ELAPSED)?.value;
+  const measured = elapsed === undefined ? null : engineDurationMs(elapsed);
+  const duration = durationText(measured ?? row.endedAt - row.startedAt, text);
   return (
     <div className={joinClassNames(styles.footer, styles.done)}>
       {row.copyText === '' ? null : (
@@ -196,6 +197,7 @@ function DoneFooter(props: {
           {isCopied ? text.copied : text.copyTurn}
         </button>
       )}
+      <TurnStats metrics={row.metrics} />
       <span className={styles.worked}>{formatMessage(text.turnTook, { duration })}</span>
     </div>
   );
@@ -225,8 +227,35 @@ function ItemRow(props: {
       />
       {isLocalMessage(item) ? <div className={styles.itemNote}>{text.sending}</div> : null}
       {isSteered ? <div className={styles.itemNote}>{text.steered}</div> : null}
+      {messageId !== null && context.rewind.messageIds.has(messageId) ? (
+        <RewindMenu
+          modes={context.rewind.modes}
+          isLatest={messageId === context.rewind.latestMessageId}
+          onRewind={(mode) => context.onRewind(messageId, mode)}
+        />
+      ) : null}
     </div>
   );
+}
+
+/** 起子 agent 的那条工具调用：有子 agent 就画成卡，没有（还没订到、这条没起出来）就照旧画这条调用。 */
+function SubagentRow(props: {
+  readonly row: Extract<TimelineRow, { kind: 'subagents' }>;
+  readonly context: RowContext;
+}): ReactNode {
+  const { row, context } = props;
+  const rows = subagentRowsOf(row.callId, context.subagents);
+  if (rows.length > 0) {
+    return <SubagentCard rows={rows} context={context} />;
+  }
+  const asItem = {
+    kind: 'item' as const,
+    key: row.key,
+    item: row.item,
+    isStreaming: false,
+    isNested: false,
+  };
+  return <ItemRow row={asItem} context={context} />;
 }
 
 /** 时间线上的一行：一条条目（交给渲染器）、一组工具调用的摘要、这一轮改过的文件、或者每轮底下那一行。 */
@@ -240,6 +269,9 @@ export function TimelineRowView(props: {
   }
   if (row.kind === 'item') {
     return <ItemRow row={row} context={context} />;
+  }
+  if (row.kind === 'subagents') {
+    return <SubagentRow row={row} context={context} />;
   }
   if (row.kind === 'changes') {
     return (

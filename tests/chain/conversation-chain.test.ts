@@ -2,7 +2,8 @@
  * 对话主链路的无头验收（需求 0021）：真实的 host 进程（apps/host 的正式入口，装着内部引擎插件）、真实引擎、
  * 本机的 claude 和 codex，模型走脚本化的假接口。两个无头客户端 A、B 走一遍用户会走的流程，每一步核对两边一致。
  * 回合统计和后台任务（需求 0051）跟着这条流程一起验：回复说完带上统计，后台命令两边都看得到、一边停了两边都没了。
- * 撤回（需求 0055）也是：一边撤回一条消息，两边的那一轮一起离开对话。
+ * 撤回（需求 0055）也是：一边撤回一条消息，两边的那一轮一起离开对话。CLI 自己起的子 agent（需求 0057）：两边都看到它，
+ * 一边打开它的过程看得到它的回复。分叉（需求 0059）：从第一轮的尾巴分出一个新对话，模型收到那段历史。
  * 各个用例按顺序接着上一个的对话往下走，前面的挂了后面的跟着挂。
  */
 import { readFile } from 'node:fs/promises';
@@ -38,6 +39,10 @@ const RECONNECT_REPLY = 'an answer that arrives while B is offline';
 const BACKGROUND_COMMAND = 'sleep 300';
 const REWOUND_PROMPT = 'please MARK_REWOUND';
 const REWOUND_REPLY = 'an answer that gets rewound';
+const SUBAGENT_TASK = 'chain sub task';
+const SUBAGENT_REPLY = 'the subagent reports back';
+// claude 起子 agent 的工具，新旧版本叫法不同
+const SUBAGENT_TOOLS = ['Agent', 'Task'];
 const HISTORY_CATCH_UP = { timeout: 30_000, interval: 100 };
 
 let environment: IsolatedEnvironment;
@@ -149,7 +154,19 @@ function messageIdOf(conversation: Conversation | undefined, text: string): stri
   return undefined;
 }
 
-/** 一个客户端看到的对话：对话本身、条目、排队、后台任务。 */
+function spawnToolName(): string {
+  const offered = environment.fakeModel.requests.at(-1)?.toolNames ?? [];
+  return offered.find((tool) => SUBAGENT_TOOLS.includes(tool)) ?? 'Agent';
+}
+
+function hasFinishedSubagent(conversation: Conversation): boolean {
+  const subagents = conversation.subagents ?? [];
+  return subagents.some(
+    (subagent) => subagent.description === SUBAGENT_TASK && subagent.status === 'completed',
+  );
+}
+
+/** 一个客户端看到的对话：对话本身、条目、排队、后台任务、子 agent。 */
 function viewOf(client: HeadlessClient) {
   const conversation = conversationOf(client);
   return {
@@ -157,6 +174,7 @@ function viewOf(client: HeadlessClient) {
     items: hostItems(conversation),
     queue: conversation?.queue ?? null,
     backgroundWork: conversation?.backgroundWork ?? null,
+    subagents: conversation?.subagents ?? null,
   };
 }
 
@@ -374,6 +392,74 @@ describe('对话主链路', () => {
     );
     expect(userTexts(remaining)).toContain('please MARK_FIRST');
     await expectConsistent('撤回之后');
+  });
+
+  test('模型起一个子 agent：两边都看到它跑完；B 打开它的过程，看得到它的回复', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_CHAIN_SUB',
+      reply: { kind: 'text', text: SUBAGENT_REPLY },
+    });
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_CHAIN_SPAWN',
+      reply: {
+        kind: 'tool-use',
+        name: spawnToolName(),
+        input: {
+          description: SUBAGENT_TASK,
+          prompt: 'please MARK_CHAIN_SUB',
+          subagent_type: 'general-purpose',
+        },
+      },
+    });
+    expect(await send(clientA, 'please MARK_CHAIN_SPAWN')).toBe('sent');
+    await waitForBoth(
+      (conversation) => hasFinishedSubagent(conversation) && isIdle(conversation),
+      '子 agent 跑完',
+    );
+    const subagent = conversationOf(clientB)?.subagents?.find(
+      (each) => each.description === SUBAGENT_TASK,
+    );
+    const lease = clientB.conversations.watchSubagent(key, subagent?.id ?? '');
+    releases.push(() => lease.release());
+    await waitUntil(async () => {
+      const replied = lease
+        .current()
+        .window.items.some(
+          (item) => item.kind === 'message.assistant' && item.data.text === SUBAGENT_REPLY,
+        );
+      return replied ? true : undefined;
+    }, 'B 看到子 agent 的回复');
+    expect(lease.current().sync).toBe('live');
+    await expectConsistent('子 agent 之后');
+  });
+
+  test('B 从第一条回复的尾巴分叉：草稿带着那段历史，发出去建出新对话，模型收到那段历史', async () => {
+    const firstReply = hostItems(conversationOf(clientB)).find(
+      (item) => item.kind === 'message.assistant' && item.data.text === FIRST_REPLY,
+    );
+    const boundary =
+      firstReply === undefined
+        ? undefined
+        : {
+            epoch: firstReply.position.epoch,
+            seq: firstReply.position.seqEnd,
+          };
+    const draft = await clientB.conversations.fork(key, boundary);
+    releases.push(() => draft.release());
+    expect(clientB.conversations.get(draft.key)?.draft).toMatchObject({
+      workspaceId: workspace.id,
+      choice: { provider: 'claude' },
+      attachments: [{ kind: 'chatHistory', sourceAgentId: key.agentId }],
+    });
+    clientB.conversations.setDraft(draft.key, { text: 'please MARK_CHAIN_FORKED' });
+    expect(await clientB.conversations.send(draft.key, { activeTurnBehavior: 'queue' })).toBe(
+      'created',
+    );
+    await waitForConversation(clientB, () => true, '新对话');
+    await waitUntil(async () => {
+      const requests = environment.fakeModel.requestsMentioning('MARK_CHAIN_FORKED');
+      return requests.some((request) => request.bodyText.includes(FIRST_REPLY)) ? true : undefined;
+    }, '模型收到分叉带的历史');
   });
 
   test('A 暂存换到 codex 再发一条：两边都看到换了提供方、多一条换提供方的条目和 codex 的回复', async () => {

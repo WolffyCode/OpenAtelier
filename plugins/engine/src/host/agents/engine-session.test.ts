@@ -1,4 +1,5 @@
 import {
+  agentIdSchema,
   agentsContract,
   clientIdSchema,
   createCancellation,
@@ -11,7 +12,7 @@ import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { fakeAgent, FakeEnginePort } from '../testing/fake-engine-port.ts';
+import { fakeAgent, FakeEnginePort, fakeSubagent } from '../testing/fake-engine-port.ts';
 import { EngineSession } from './engine-session.ts';
 import { agentsImplementation, workspacesImplementation } from './services.ts';
 import type { TimelineFeedSubscriber } from './timeline-feed.ts';
@@ -512,14 +513,14 @@ describe('撤回', () => {
 
 function sinkRecorder() {
   const events: unknown[] = [];
-  const positions: unknown[] = [];
+  const positions: (Cursor | undefined)[] = [];
   const refreshes: unknown[] = [];
   return {
     events,
     positions,
     refreshes,
     sink: {
-      push: (event: unknown, position?: unknown) => {
+      push: (event: unknown, position?: Cursor) => {
         events.push(event);
         positions.push(position);
       },
@@ -797,6 +798,176 @@ describe('私有目录', () => {
     await expect(
       session.createAgent({ agentId: '../escape', provider: 'claude', message }),
     ).rejects.toThrow(/私有目录/);
+  });
+});
+
+const SUB_1 = { parentAgentId: AGENT, subagentId: 'sub-1' };
+
+describe('子 agent', () => {
+  const subagentArgs = agentsContract.topics.subagentTimeline.args.parse({
+    agentId: AGENT,
+    subagentId: 'sub-1',
+  });
+
+  test('列表的话题：开场是这个对话现在的子 agent，之后推变化；对话不存在回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    port.putSubagent(fakeSubagent(AGENT, 'sub-1'));
+    const args = agentsContract.topics.subagents.args.parse({ agentId: AGENT });
+    const { events, sink } = sinkRecorder();
+    const opened = await agents.topics.subagents(args, { cursor: undefined }, sink);
+    expect(opened.opening).toMatchObject({ mode: 'snapshot', data: { items: [{ id: 'sub-1' }] } });
+    port.putSubagent(fakeSubagent(AGENT, 'sub-1', { status: 'failed' }));
+    expect(events).toEqual([
+      { kind: 'upsert', subagent: expect.objectContaining({ status: 'failed' }) },
+    ]);
+    opened.dispose();
+    const missing = agentsContract.topics.subagents.args.parse({ agentId: OTHER });
+    await expectCode(agents.topics.subagents(missing, { cursor: undefined }, sink), 'NOT_FOUND');
+  });
+
+  test('过程的话题：开场是最后一页，之后一行行来的照引擎的规则原地合进去', async () => {
+    const { port, session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    port.putSubagent(fakeSubagent(AGENT, 'sub-1'));
+    port.appendSubagentRow(SUB_1, { type: 'user_message', text: '查一下' });
+    const { events, positions, sink } = sinkRecorder();
+    const opened = await agents.topics.subagentTimeline(subagentArgs, { cursor: undefined }, sink);
+    expect(opened.opening.data.items.map((item) => [item.kind, item.data])).toEqual([
+      ['message.user', { text: '查一下', messageId: null }],
+    ]);
+    port.appendSubagentRow(SUB_1, { type: 'assistant_message', text: '查' });
+    port.appendSubagentRow(SUB_1, { type: 'assistant_message', text: '到了' });
+    await flush();
+    expect(events).toEqual([
+      { kind: 'item', item: expect.objectContaining({ id: 'seq:2', data: { text: '查' } }) },
+      { kind: 'item', item: expect.objectContaining({ id: 'seq:2', data: { text: '查到了' } }) },
+    ]);
+    expect(positions.map((position) => position?.seq)).toEqual([2, 3]);
+    opened.dispose();
+  });
+
+  test('过程接不上（跳号）：整段重来，订阅方收到 reset，带游标重订时只补缺的，不丢也不重复', async () => {
+    const { port, session } = await setUp();
+    port.putSubagent(fakeSubagent(AGENT, 'sub-1'));
+    port.appendSubagentRow(SUB_1, { type: 'user_message', text: '查一下' });
+    const feed = await session.subagentTimelines.acquire({ agentId: AGENT, subagentId: 'sub-1' });
+    const first = collector();
+    await feed.subscribe(undefined, first.subscriber);
+    port.appendSubagentRow(
+      SUB_1,
+      { type: 'assistant_message', text: '漏掉的' },
+      { shouldDeliver: false },
+    );
+    port.appendSubagentRow(SUB_1, { type: 'reasoning', text: '想想' });
+    await flush();
+    expect(first.resets()).toBe(1);
+    expect(port.calls.filter((entry) => entry.startsWith('fetchSubagentTimeline'))).toHaveLength(2);
+    const again = await feed.subscribe({ epoch: 'sub-epoch', seq: 1 }, collector().subscriber);
+    expect([again.mode, again.page.items.map((item) => item.id)]).toEqual([
+      'changes',
+      ['seq:2', 'seq:3'],
+    ]);
+  });
+
+  test('拉一页过程：按引擎合好的页翻成条目；没有这个子 agent、没有这个对话都回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    port.putSubagent(fakeSubagent(AGENT, 'sub-1'));
+    port.appendSubagentRow(SUB_1, { type: 'assistant_message', text: 'a' });
+    port.appendSubagentRow(SUB_1, { type: 'assistant_message', text: 'b' });
+    const page = await session.fetchSubagentTimeline(
+      { agentId: AGENT, subagentId: 'sub-1' },
+      { direction: 'tail' },
+    );
+    expect(page.items.map((item) => [item.id, item.data, item.provider])).toEqual([
+      ['seq:1', { text: 'ab' }, 'claude'],
+    ]);
+    await expectCode(
+      session.fetchSubagentTimeline({ agentId: AGENT, subagentId: 'sub-9' }, { direction: 'tail' }),
+      'NOT_FOUND',
+    );
+    await expectCode(
+      session.fetchSubagentTimeline({ agentId: OTHER, subagentId: 'sub-1' }, { direction: 'tail' }),
+      'NOT_FOUND',
+    );
+    const agents = agentsImplementation({ current: () => session });
+    const missing = agentsContract.topics.subagentTimeline.args.parse({
+      agentId: AGENT,
+      subagentId: 'sub-9',
+    });
+    await expectCode(
+      agents.topics.subagentTimeline(missing, { cursor: undefined }, sinkRecorder().sink),
+      'NOT_FOUND',
+    );
+  });
+});
+
+describe('分叉', () => {
+  const chatHistory = {
+    kind: 'chatHistory' as const,
+    title: 'Chat history',
+    text: '<chat-history-summary>两轮</chat-history-summary>',
+    itemCount: 4,
+    sourceAgentId: agentIdSchema.parse(AGENT),
+  };
+
+  test('取一段历史：交给引擎，带着边界；回 chatHistory，来源是这个对话', async () => {
+    const { port, session } = await setUp();
+    await expect(session.forkContext(AGENT, { epoch: 'epoch-1', seq: 6 })).resolves.toEqual(
+      chatHistory,
+    );
+    await session.forkContext(AGENT, undefined);
+    expect(port.calls.filter((entry) => entry.startsWith('forkContext'))).toEqual([
+      `forkContext ${AGENT} epoch-1:6`,
+      `forkContext ${AGENT} now`,
+    ]);
+  });
+
+  test('引擎取不到、或者没给附件：回 CONFLICT（rejected），引擎的错误文字只进日志；对话不存在回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    port.forkContextFailure = 'Selected timeline position is no longer available.';
+    const failing = session.forkContext(AGENT, { epoch: 'epoch-1', seq: 99 });
+    await expectCode(failing, 'CONFLICT');
+    await expect(failing).rejects.toMatchObject({ details: { reason: 'rejected' } });
+    await expect(failing).rejects.not.toMatchObject({
+      message: expect.stringContaining('no longer available'),
+    });
+    expect(logs.some((line) => line.includes('分叉'))).toBe(true);
+    port.forkContextFailure = undefined;
+    port.forkContextAttachment = null;
+    await expectCode(session.forkContext(AGENT, undefined), 'CONFLICT');
+    await expectCode(session.forkContext(OTHER, undefined), 'NOT_FOUND');
+  });
+
+  test('建对话、发消息、换提供方：消息带的附件原样交给引擎', async () => {
+    const { port, session } = await setUp();
+    const withHistory = { ...message, attachments: [chatHistory] };
+    await session.createAgent({
+      agentId: OTHER,
+      workspaceId: 'wks_1',
+      provider: 'claude',
+      message: withHistory,
+    });
+    await session.send(AGENT, withHistory, 'interrupt');
+    await session.switchProvider(AGENT, {
+      provider: 'codex',
+      message: withHistory,
+      shouldQueue: false,
+    });
+    expect(port.sentMessages.map((sent) => sent.attachments)).toEqual([
+      [chatHistory],
+      [chatHistory],
+      [chatHistory],
+    ]);
+  });
+
+  test('服务的实现：forkContext 回 { attachment }', async () => {
+    const { session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const input = agentsContract.methods.forkContext.input.parse({ agentId: AGENT });
+    await expect(agents.methods.forkContext(input, call)).resolves.toEqual({
+      attachment: chatHistory,
+    });
   });
 });
 

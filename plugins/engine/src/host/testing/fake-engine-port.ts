@@ -5,6 +5,7 @@
 import { MANAGED_LABEL } from '../client/engine-gateway.ts';
 import type {
   EngineConfigInput,
+  EngineMessage,
   EnginePermissionResponse,
   EnginePort,
 } from '../client/engine-port.ts';
@@ -13,6 +14,7 @@ import type {
   BackgroundWorkListener,
   EngineWatch,
   QueueListener,
+  SubagentListener,
   TimelineListener,
   WorkspaceListListener,
 } from '../client/engine-watchers.ts';
@@ -22,10 +24,12 @@ import {
   type engineQueuedMessageSchema,
   type EngineAgent,
   type EngineBackgroundWorkItem,
+  type EngineForkContext,
   type EngineMetric,
   type EngineProvider,
   type EngineQueueMiss,
   type EngineRetirement,
+  type EngineSubagent,
   type EngineTimelinePage,
   type EngineWithdrawal,
   type EngineWorkspace,
@@ -38,13 +42,22 @@ export type FakeQueuedMessage = z.input<typeof engineQueuedMessageSchema>;
 interface StoredRow {
   readonly seq: number;
   readonly item: unknown;
-  readonly turnId: string;
+  /** 对话的行都有回合 id；子 agent 的过程没有。 */
+  readonly turnId: string | undefined;
   /** 回合跑完时挂上的统计：照引擎，记在尾巴那一条合到的最后一行上。 */
   turnMetrics?: readonly EngineMetric[];
 }
 
 const READY: EngineWatch = { ready: Promise.resolve(), release: async () => undefined };
 const TIMESTAMP = '2026-12-04T00:00:00.000Z';
+// 没有行时分叉历史报的条数：照测试里常用的「两轮」
+const FAKE_FORK_ITEM_COUNT = 4;
+/** 子 agent 的过程有自己的 epoch，跟所属对话的不是一个。 */
+const SUBAGENT_EPOCH = 'sub-epoch';
+
+function subagentKey(agentId: string, subagentId: string): string {
+  return `${agentId}\n${subagentId}`;
+}
 
 export class FakeEnginePort implements EnginePort {
   readonly agents = new Map<string, EngineAgent>();
@@ -60,6 +73,21 @@ export class FakeEnginePort implements EnginePort {
   private readonly headSeq = new Map<string, number>();
   /** 设了就让下一次撤回失败，错误文字是它。 */
   rewindFailure: string | undefined;
+  /** 建对话、发消息、换提供方时交来的消息，按先后。 */
+  readonly sentMessages: EngineMessage[] = [];
+  /** 设了就让取分叉历史失败，错误文字是它。 */
+  forkContextFailure: string | undefined;
+  /** 取分叉历史时给的附件；设成 `null` 模拟引擎没给。 */
+  forkContextAttachment: EngineForkContext['attachment'] = {
+    type: 'text',
+    mimeType: 'text/plain',
+    contextKind: 'chat_history',
+    title: 'Chat history',
+    text: '<chat-history-summary>两轮</chat-history-summary>',
+  };
+  private readonly subagents = new Map<string, EngineSubagent>();
+  private readonly subagentRows = new Map<string, StoredRow[]>();
+  private subagentListener: SubagentListener | undefined;
   private readonly queued = new Map<string, FakeQueuedMessage[]>();
   private readonly timelineListeners = new Map<string, TimelineListener>();
   private readonly queueListeners = new Map<string, QueueListener>();
@@ -111,6 +139,41 @@ export class FakeEnginePort implements EnginePort {
       });
     }
     return seq;
+  }
+
+  /** 放进或换掉一个子 agent，并照引擎推给订阅方。 */
+  putSubagent(subagent: EngineSubagent): void {
+    this.subagents.set(subagentKey(subagent.parentAgentId, subagent.id), subagent);
+    this.subagentListener?.upsert(subagent);
+  }
+
+  /** 一个子 agent 离开了（起它的工具调用被撤回）。 */
+  removeSubagent(parentAgentId: string, subagentId: string): void {
+    this.subagents.delete(subagentKey(parentAgentId, subagentId));
+    this.subagentListener?.remove({ parentAgentId, subagentId });
+  }
+
+  /** 往一个子 agent 的过程里记一行；`shouldDeliver` 为假时只记不推（模拟漏掉的）。 */
+  appendSubagentRow(
+    ref: { readonly parentAgentId: string; readonly subagentId: string },
+    item: unknown,
+    options: { shouldDeliver?: boolean } = {},
+  ): void {
+    const key = subagentKey(ref.parentAgentId, ref.subagentId);
+    const rows = this.subagentRows.get(key) ?? [];
+    const seq = (rows.at(-1)?.seq ?? 0) + 1;
+    rows.push({ seq, item, turnId: undefined });
+    this.subagentRows.set(key, rows);
+    if (options.shouldDeliver !== false) {
+      this.subagentListener?.row(ref, {
+        epoch: SUBAGENT_EPOCH,
+        seq,
+        timestamp: TIMESTAMP,
+        provider: 'claude',
+        turnId: undefined,
+        item,
+      });
+    }
   }
 
   private takeSeq(agentId: string): number {
@@ -208,6 +271,7 @@ export class FakeEnginePort implements EnginePort {
 
   async createAgent(input: Parameters<EnginePort['createAgent']>[0]): Promise<EngineAgent> {
     this.calls.push(`createAgent ${input.agentId} ${input.cwd}`);
+    this.sentMessages.push(input.message);
     const existing = this.agents.get(input.agentId);
     if (existing !== undefined) {
       return existing;
@@ -222,10 +286,11 @@ export class FakeEnginePort implements EnginePort {
 
   async sendMessage(
     agentId: string,
-    message: { readonly messageId: string; readonly text: string },
+    message: EngineMessage,
     activeTurnBehavior: 'interrupt' | 'steer' | 'queue',
   ) {
     this.calls.push(`sendMessage ${agentId} ${activeTurnBehavior} ${message.text}`);
+    this.sentMessages.push(message);
     const isQueued =
       activeTurnBehavior === 'queue' && this.agents.get(agentId)?.status === 'running';
     return { queuedMessageId: isQueued ? message.messageId : undefined };
@@ -235,6 +300,7 @@ export class FakeEnginePort implements EnginePort {
     this.calls.push(
       `switchProvider ${agentId} ${input.provider} queue=${String(input.shouldQueue)}`,
     );
+    this.sentMessages.push(input.message);
     if (input.shouldQueue) {
       return { agent: undefined, queuedMessageId: input.message.messageId };
     }
@@ -337,6 +403,26 @@ export class FakeEnginePort implements EnginePort {
     return undefined;
   }
 
+  /** 照引擎回到边界为止的历史：这里固定给 `forkContextAttachment`，条数按边界前的行数算。 */
+  async forkContext(
+    agentId: string,
+    boundary: { readonly epoch: string; readonly seq: number } | undefined,
+  ): Promise<EngineForkContext> {
+    const at = boundary === undefined ? 'now' : `${boundary.epoch}:${boundary.seq}`;
+    this.calls.push(`forkContext ${agentId} ${at}`);
+    if (this.forkContextFailure !== undefined) {
+      throw new Error(this.forkContextFailure);
+    }
+    const rows = this.rows.get(agentId) ?? [];
+    const counted = rows.filter((row) => boundary === undefined || row.seq <= boundary.seq);
+    return {
+      attachment: this.forkContextAttachment,
+      itemCount: counted.length === 0 ? FAKE_FORK_ITEM_COUNT : counted.length,
+      boundaryMessageId: null,
+      boundaryCursor: boundary === undefined ? null : { ...boundary },
+    };
+  }
+
   /** 撤对话时照引擎找那条用户消息，从它起退役；只把文件改回去不动条目流。 */
   async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
     this.calls.push(`rewind ${agentId} ${messageId} ${mode}`);
@@ -376,6 +462,36 @@ export class FakeEnginePort implements EnginePort {
 
   private cursorAt(seq: number | undefined): { epoch: string; seq: number } | null {
     return seq === undefined ? null : { epoch: this.epoch, seq };
+  }
+
+  async listSubagents(agentId: string): Promise<EngineSubagent[]> {
+    this.calls.push(`listSubagents ${agentId}`);
+    return [...this.subagents.values()].filter((each) => each.parentAgentId === agentId);
+  }
+
+  /** 照引擎：只给合好的页；没有这个子 agent 报错。 */
+  async fetchSubagentTimeline(
+    agentId: string,
+    subagentId: string,
+    input: Parameters<EnginePort['fetchSubagentTimeline']>[2],
+  ): Promise<EngineTimelinePage> {
+    this.calls.push(`fetchSubagentTimeline ${agentId} ${subagentId} ${input.direction}`);
+    const key = subagentKey(agentId, subagentId);
+    if (!this.subagents.has(key)) {
+      throw new Error('Provider subagent not found');
+    }
+    const rows = this.subagentRows.get(key) ?? [];
+    const selected = rows.filter((row) => row.seq > seqToReadAfter(input));
+    return {
+      epoch: SUBAGENT_EPOCH,
+      reset: false,
+      startCursor:
+        selected[0] === undefined ? null : { epoch: SUBAGENT_EPOCH, seq: selected[0].seq },
+      endCursor: lastCursorOf(rows),
+      hasOlder: false,
+      hasNewer: false,
+      entries: projected(selected),
+    };
   }
 
   async listBackgroundWork(agentId: string): Promise<EngineBackgroundWorkItem[]> {
@@ -432,10 +548,20 @@ export class FakeEnginePort implements EnginePort {
     return READY;
   }
 
+  watchSubagents(listener: SubagentListener): EngineWatch {
+    this.subagentListener = listener;
+    return READY;
+  }
+
   watchBackgroundWork(listener: BackgroundWorkListener): EngineWatch {
     this.backgroundWorkListener = listener;
     return READY;
   }
+}
+
+function lastCursorOf(rows: readonly StoredRow[]): { epoch: string; seq: number } | null {
+  const last = rows.at(-1);
+  return last === undefined ? null : { epoch: SUBAGENT_EPOCH, seq: last.seq };
 }
 
 // 这一页从哪个 seq 之后读：只有「追赶」带着游标往后读，别的都从头
@@ -497,6 +623,28 @@ function projectionOf(rows: readonly StoredRow[]): TimelineProjection {
 
 function projected(rows: readonly StoredRow[]) {
   return projectionOf(rows).list().map(toEntry);
+}
+
+/** 一个在跑的子 agent，照真 claude 的样子：`id` 和 `toolCallId` 都是起它的那条工具调用的 id。 */
+export function fakeSubagent(
+  parentAgentId: string,
+  id: string,
+  fields: Partial<EngineSubagent> = {},
+): EngineSubagent {
+  return {
+    id,
+    parentAgentId,
+    parentSubagentId: null,
+    provider: 'claude',
+    title: 'general-purpose',
+    description: '查一下',
+    status: 'running',
+    createdAt: TIMESTAMP,
+    updatedAt: TIMESTAMP,
+    toolCallId: id,
+    subtitle: 'general-purpose · Opus',
+    ...fields,
+  };
 }
 
 /** 一个我们建的、空闲的对话的引擎快照。 */

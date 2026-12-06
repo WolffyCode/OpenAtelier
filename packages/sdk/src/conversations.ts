@@ -7,8 +7,10 @@ import type {
   Cursor,
   HostId,
   ProviderChoice,
+  MessageAttachment,
   QueueState,
   RewindMode,
+  Subagent,
   UserMessageInput,
   WorkspaceId,
 } from '@openatelier/protocol';
@@ -76,6 +78,8 @@ export type DraftImage = NonNullable<UserMessageInput['images']>[number];
 export interface ConversationDraft {
   readonly text: string;
   readonly images: readonly DraftImage[];
+  /** 随第一条消息带的附件（比如分叉带来的一段历史）；发出去时跟文字一起从草稿里拿走，给空数组就是去掉。 */
+  readonly attachments: readonly MessageAttachment[];
   readonly workspaceId: WorkspaceId | null;
   readonly choice: ProviderChoice | null;
 }
@@ -95,10 +99,36 @@ export interface Conversation {
   readonly queue: QueueState | null;
   /** 留在后台跑的事；没人要全文、还没拿到时为 `null`。 */
   readonly backgroundWork: readonly BackgroundWorkItem[] | null;
+  /** CLI 自己起的子 agent；没人要全文、还没拿到时为 `null`。看其中一个的过程用 `watchSubagent`。 */
+  readonly subagents: readonly Subagent[] | null;
   readonly draft: ConversationDraft;
   /** 暂存的换提供方：只在这个客户端的内存里，下一条消息发出时一起提交。 */
   readonly stagedSwitch: ProviderChoice | null;
   readonly sync: ConversationSync;
+}
+
+/**
+ * 一个子 agent 自己的过程：一个只读的窗口，跟对话的 `window` 一样（条目按先后排、两头的游标、还有没有更老的），
+ * 只是没有本地消息——子 agent 不能发消息。`sync` 没有 `idle`：有人看才有这一份。
+ */
+export interface SubagentTimeline {
+  readonly window: ConversationWindow;
+  readonly sync: Exclude<ConversationSync, 'idle'>;
+}
+
+/** 看一个子 agent 的过程的一份引用：用完调 `release`，最后一处放手时这条订阅就撤掉。 */
+export interface SubagentTimelineLease {
+  /** 现在的样子；变了换一个新对象。 */
+  current(): SubagentTimeline;
+  /** 变了就叫一声；返回退订的函数。 */
+  subscribe(listener: () => void): () => void;
+  /**
+   * 往上翻一页；已经在翻时返回那一次的结果，没有更老的时什么都不做。
+   * @throws（Promise 失败）取历史失败时的 `RemoteError`
+   */
+  loadOlder(): Promise<void>;
+  /** 放手；可以调多次，只算一次。 */
+  release(): void;
 }
 
 /** 使用者手里的一份引用：用完调 `release`，最后一个使用者放手时这个对话的订阅和内存都释放。 */
@@ -116,6 +146,7 @@ export interface NewDraftInput {
   readonly hostId: HostId;
   readonly workspaceId?: WorkspaceId | null;
   readonly choice?: ProviderChoice | null;
+  readonly attachments?: readonly MessageAttachment[];
 }
 
 /** 列表要不要带已归档的对话。 */
@@ -142,7 +173,7 @@ export interface AgentListLease {
 
 /**
  * 共享对话数据 `ctx.conversations`：同一个客户端里每个对话（按 hostId 和 agentId）一份，几处使用者共用，
- * 引用计数，最后一个使用者放手时释放。只在至少一个使用者要全文时才订条目流、排队和后台任务；对话本身来自
+ * 引用计数，最后一个使用者放手时释放。只在至少一个使用者要全文时才订条目流、排队、后台任务和子 agent；对话本身来自
  * 每台 host 一条的 `agents.list` 订阅。草稿、暂存的换提供方只在这个客户端的内存里。
  */
 export interface SharedConversations {
@@ -208,6 +239,20 @@ export interface SharedConversations {
    * `rejected`），以及调用本身的错误
    */
   rewind(key: ConversationKey, target: RewindTarget): Promise<void>;
+  /**
+   * 从这个对话分叉：取到 `boundary`（一条条目的位置：它的 `position.epoch` 和 `position.seqEnd`）为止的历史，
+   * 新建一份草稿——同一台 host、同一个目录，CLI、模型、强度、模式跟这个对话现在的一样，附件是那段历史——
+   * 回这份草稿的引用（由调用方放手）。不给 `boundary` 就是到现在为止，包括正在流出来的回复。
+   * @throws 这个对话没有使用者、还没拿到对话本身时；（Promise 失败）`RemoteError`：取不到历史（`CONFLICT`），
+   * 以及调用本身的错误。失败时不留草稿
+   */
+  fork(key: ConversationKey, boundary: Cursor | undefined): Promise<ConversationLease>;
+  /**
+   * 看一个子 agent 自己的过程（`subagents` 里的一个）：几处看同一个共用一条订阅，开着的时候跟着长。只读。
+   * host 说没有这个子 agent 时那一份的 `sync` 是 `error`。
+   * @throws 这个对话没有使用者时
+   */
+  watchSubagent(key: ConversationKey, subagentId: string): SubagentTimelineLease;
   /**
    * 用一台 host 上的对话列表：不带已归档的那份所有使用者共用（就是每个对话背后的那条订阅），带已归档的另开一条，
    * 也是共用、按引用计数。还没连上过这台 host 时先挂着，连上了再订。
