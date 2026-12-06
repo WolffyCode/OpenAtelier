@@ -76,7 +76,8 @@ export function treeData(
   chatWorkspaces: readonly string[] = [],
 ): TreeData {
   return {
-    conversations,
+    conversations: conversations.filter(({ agent }) => agent.archivedAt === null),
+    archived: conversations.filter(({ agent }) => agent.archivedAt !== null),
     workspaces: {},
     chatWorkspaceKeys: chatWorkspaces.map((name) =>
       projectKeyOf({ hostId: HOST, workspaceId: workspaceId(name) }),

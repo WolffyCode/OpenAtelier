@@ -32,20 +32,25 @@ export type TreeCommandCall =
       };
     }
   | {
-      readonly command: 'stopConversation';
+      readonly command:
+        'stopConversation' | 'startRename' | 'archiveConversation' | 'unarchiveConversation';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }
+  | { readonly command: 'openArchived'; readonly input: { readonly scope: string | null } }
   | { readonly command: 'removeProject'; readonly input: WorkspaceRef }
   | { readonly command: 'newConversation'; readonly input: WorkspaceRef | Record<string, never> }
-  | { readonly command: 'addProject' | 'retryConnection'; readonly input: Record<string, never> }
+  | {
+      readonly command: 'addProject' | 'retryConnection' | 'showMoreArchived';
+      readonly input: Record<string, never>;
+    }
   | { readonly command: 'setProjectsCollapsed'; readonly input: { readonly isCollapsed: boolean } };
 
 /** 焦点在行上时按的键对应的动作，见 `ROW_KEYS`。 */
 export type RowKeyAction = keyof typeof ROW_KEYS;
 
-/** 键盘能走到的行：「暂时为空」只是提示，跳过。 */
+/** 键盘能走到的行：「暂时为空」、已归档视图里的组名只是提示，跳过。 */
 export function isNavigable(row: TreeRow): boolean {
-  return row.kind !== 'empty';
+  return row.kind !== 'empty' && row.kind !== 'archivedGroup';
 }
 
 /**
@@ -108,9 +113,10 @@ function collapseCommand(row: TreeRow): TreeCommandCall | undefined {
   return undefined;
 }
 
-// ↩ 打开对话；在项目、分区上展开或收起；在「显示更多」「收起」上就是点它
+// ↩ 打开对话（归档了的也一样）；在项目、分区上展开或收起；在「显示更多」「收起」「已归档 N ›」
+// 「加载更多」上就是点它
 function openCommand(row: TreeRow): TreeCommandCall | undefined {
-  if (row.kind === 'conversation') {
+  if (row.kind === 'conversation' || row.kind === 'archived') {
     return { command: 'openConversation', input: { hostId: row.hostId, agentId: row.agentId } };
   }
   if (isFoldable(row)) {
@@ -120,7 +126,10 @@ function openCommand(row: TreeRow): TreeCommandCall | undefined {
     const isExpanded = row.kind === 'showMore';
     return { command: 'setExpanded', input: { key: row.parentKey, isExpanded } };
   }
-  return undefined;
+  if (row.kind === 'archivedEntry') {
+    return { command: 'openArchived', input: { scope: null } };
+  }
+  return row.kind === 'loadMore' ? { command: 'showMoreArchived', input: {} } : undefined;
 }
 
 // ⇧↩ 在新的对话卡中打开，只对对话有意思
@@ -141,11 +150,11 @@ function stopCommand(row: TreeRow): TreeCommandCall | undefined {
 
 /**
  * 焦点在 `row` 上按了 `action`，要调哪条树模型命令；这一行上这个键没有意思时为 `undefined`（按键照旧往外传）。
- * 菜单键不在这里，由视图打开菜单。
+ * 菜单键、返回键不在这里：菜单由视图打开，返回看视图在不在已归档视图里。
  */
 export function rowKeyCommand(
   row: TreeRow,
-  action: Exclude<RowKeyAction, 'menu'>,
+  action: Exclude<RowKeyAction, 'menu' | 'back'>,
   rows: readonly TreeRow[],
 ): TreeCommandCall | undefined {
   if (action === 'previous' || action === 'next') {
@@ -162,6 +171,11 @@ export function rowKeyCommand(
   }
   if (action === 'openInNewCard') {
     return openInNewCardCommand(row);
+  }
+  if (action === 'archive') {
+    return row.kind === 'conversation'
+      ? { command: 'archiveConversation', input: { hostId: row.hostId, agentId: row.agentId } }
+      : undefined;
   }
   return stopCommand(row);
 }

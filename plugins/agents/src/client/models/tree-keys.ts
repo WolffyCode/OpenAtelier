@@ -11,6 +11,15 @@ export const SEARCH_BOX_KEYS = {
   escape: ['Escape'],
 } as const;
 
+/** 光标在改名框里时认的键；别的键只管打字。 */
+export const RENAME_BOX_KEYS = {
+  commit: ['Enter'],
+  cancel: ['Escape'],
+} as const;
+
+/** 「停止并归档？」开着时认的键；↩ 由聚焦的按钮自己处理。 */
+export const CONFIRM_BAR_KEYS = { cancel: ['Escape'] } as const;
+
 /** 菜单开着时认的键；按字母选菜单项另外认。 */
 export const MENU_KEYS = {
   previous: ['ArrowUp'],
@@ -28,7 +37,9 @@ export const ROW_KEYS = {
   open: ['Enter'],
   openInNewCard: ['Shift+Enter'],
   stop: ['Meta+.'],
+  archive: ['Meta+Backspace'],
   menu: ['Shift+F10', 'ContextMenu'],
+  back: ['Escape'],
 } as const;
 
 /** 树卡有焦点时认的键，写进组件的 shortcuts。 */

@@ -9,7 +9,7 @@ import type {
   WorkspaceListEvent,
 } from '@openatelier/sdk';
 import { backendOf, type TreeBackend } from './tree-backend.ts';
-import { projectKeyOf, type TreeData } from './tree-rows.ts';
+import { EMPTY_TREE_DATA, projectKeyOf, type TreeData } from './tree-rows.ts';
 
 /** 树要的后台数据此刻的样子：顶上的后台状态，和列表要的对话、目录。 */
 export interface TreeSnapshot {
@@ -33,7 +33,10 @@ export function workspacesAfter(
   return next;
 }
 
-/** 一台 host 上的对话和目录拼成树要的数据；私有目录里的对话（不带目录的）进「对话」分区。 */
+/**
+ * 一台 host 上的对话（连同归档了的）和目录拼成树要的数据：没归档的进列表，归档了的给已归档视图；
+ * 私有目录里的对话（不带目录的）进「对话」分区。
+ */
 export function treeDataOf(
   hostId: HostId,
   agents: readonly Agent[],
@@ -48,17 +51,17 @@ export function treeDataOf(
   const chatWorkspaceKeys = [...workspaces.values()]
     .filter((workspace) => workspace.kind === 'private')
     .map((workspace) => projectKeyOf({ hostId, workspaceId: workspace.id }));
+  const withHost = (agent: Agent) => ({ hostId, agent });
   return {
-    conversations: agents.map((agent) => ({ hostId, agent })),
+    conversations: agents.filter((agent) => agent.archivedAt === null).map(withHost),
+    archived: agents.filter((agent) => agent.archivedAt !== null).map(withHost),
     workspaces: namedWorkspaces,
     chatWorkspaceKeys,
   };
 }
 
-const EMPTY_DATA: TreeData = { conversations: [], workspaces: {}, chatWorkspaceKeys: [] };
-
 /**
- * 树的数据来源：本机 host 的连接，和它上面不带归档的对话列表、整台 host 的目录列表。本机 host 第一次报出 hostId
+ * 树的数据来源：本机 host 的连接，和它上面带归档的对话列表、整台 host 的目录列表。本机 host 第一次报出 hostId
  * 时才订列表和目录；任何一样变了就把新的样子交给 `onChange`。断开以后列表保留上次的内容（来自共享的对话列表）。
  */
 class TreeSources {
@@ -95,7 +98,8 @@ class TreeSources {
 
   private connect(hostId: HostId): void {
     this.hostId = hostId;
-    this.list = this.ctx.conversations.list(hostId, { shouldIncludeArchived: false });
+    // 带归档的那一份：没归档的、归档了的都在里面，一条订阅够用
+    this.list = this.ctx.conversations.list(hostId, { shouldIncludeArchived: true });
     this.stopListWatch = this.list.subscribe(() => this.emit());
     this.workspaceWatch = this.ctx.workspaces.watch(
       'list',
@@ -118,7 +122,7 @@ class TreeSources {
     const backend = backendOf(this.ctx.hosts.local(), view?.isLoaded ?? false);
     const data =
       this.hostId === null || view === undefined
-        ? EMPTY_DATA
+        ? EMPTY_TREE_DATA
         : treeDataOf(this.hostId, view.agents, this.workspaces);
     this.onChange({ backend, data });
   }

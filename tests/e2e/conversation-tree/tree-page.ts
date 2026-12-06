@@ -155,6 +155,16 @@ export function conversationKeyOf(hostId: string, agentId: string): string {
   return `conversation/${hostId}/${agentId}`;
 }
 
+/** 列表最底下「已归档 N ›」那一行的 key，跟树卡模型里的写法一样。 */
+export const ARCHIVED_ENTRY_KEY = 'archived/entry';
+
+const HOUR_MS = 3_600_000;
+
+/** `hours` 小时前的时刻，ISO 写法；摆归档时间用。 */
+export function hoursAgo(hours: number): string {
+  return new Date(Date.now() - hours * HOUR_MS).toISOString();
+}
+
 /** 在假 host 的用户目录下建一个目录，回它的路径。 */
 export async function makeFolder(fakeHost: FakeAgentsHost, name: string): Promise<string> {
   const path = join(fakeHost.userHome, `${name}-${randomUUID().slice(0, 8)}`);
