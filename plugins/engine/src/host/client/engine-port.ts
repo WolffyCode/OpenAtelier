@@ -1,3 +1,4 @@
+import type { RewindMode } from '@openatelier/sdk';
 import type {
   EngineAgent,
   EngineBackgroundWorkItem,
@@ -118,6 +119,8 @@ export interface EnginePort {
     messageId: string,
     activeTurnBehavior: 'interrupt' | 'steer',
   ): Promise<EngineQueueMiss | undefined>;
+  /** 撤回到一条用户消息之前；正在跑的回合引擎自己先停掉。没撤成时抛错。 */
+  rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void>;
   fetchTimeline(agentId: string, input: EngineFetchInput): Promise<EngineTimelinePage>;
   listBackgroundWork(agentId: string): Promise<EngineBackgroundWorkItem[]>;
   /** 停一件后台任务：`item` 要带着引擎给的 `stopToken`。没停成时抛错。 */

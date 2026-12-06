@@ -3,6 +3,15 @@ import { agentIdSchema, workspaceIdSchema } from '../ids.ts';
 import { jsonValueSchema } from '../json.ts';
 import { toolDetailSchema } from './tool-detail.ts';
 
+/**
+ * 撤回的三种：`conversation` 只撤对话（这条消息和它后面的条目离开对话），`files` 只把文件改回这条消息之前，
+ * `both` 两样一起。各家 CLI 支持的不一样，见 `Agent.rewind`。
+ */
+export const rewindModeSchema = z.enum(['conversation', 'files', 'both']);
+
+/** 撤回的三种，见 {@link rewindModeSchema}。 */
+export type RewindMode = z.output<typeof rewindModeSchema>;
+
 /** 对话的状态，照内部引擎的五档。归档是另外的 `archivedAt`，不是状态。 */
 export const agentStatusSchema = z.enum(['initializing', 'idle', 'running', 'error', 'closed']);
 
@@ -141,6 +150,8 @@ export const agentSchema = z.object({
       runningCount: z.number().int().nonnegative(),
     })
     .nullable(),
+  /** 这个对话现在的 CLI 支持哪几种撤回，见 {@link rewindModeSchema}；内部引擎没说的算不支持。 */
+  rewind: z.object({ conversation: z.boolean(), files: z.boolean(), both: z.boolean() }),
 });
 
 /** 一个对话，见 {@link agentSchema}。 */

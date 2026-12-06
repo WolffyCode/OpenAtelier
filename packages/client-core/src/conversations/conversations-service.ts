@@ -20,6 +20,7 @@ import type {
   ConversationKey,
   ConversationLease,
   NewDraftInput,
+  RewindTarget,
   SendResult,
   ServiceProxy,
   SharedConversations,
@@ -28,6 +29,7 @@ import { ConversationRecord } from './conversation-record.ts';
 import { ConversationSender } from './conversation-sender.ts';
 import {
   applyItem,
+  applyRetirement,
   EMPTY_WINDOW,
   mergePage,
   prependOlderPage,
@@ -193,6 +195,15 @@ export class ConversationsService extends Service implements SharedConversations
     await this.agents.call('stopBackgroundWork', { ...record.key, itemId });
   }
 
+  /**
+   * 撤回到一条用户消息之前，见 sdk 的 `SharedConversations.rewind`。
+   * @throws 这个对话没有使用者时；（Promise 失败）host 回的 {@link RemoteError}
+   */
+  async rewind(key: ConversationKey, target: RewindTarget): Promise<void> {
+    const record = this.requireRecord(key);
+    await this.agents.call('rewind', { ...record.key, ...target });
+  }
+
   /** 用一台 host 上的对话列表，见 sdk 的 `SharedConversations.list`。 */
   list(hostId: HostId, options: AgentListOptions): AgentListLease {
     const { shouldIncludeArchived } = options;
@@ -328,7 +339,13 @@ export class ConversationsService extends Service implements SharedConversations
             return mergePage(window, data, openedAt);
           });
         },
-        onEvent: (event, at) => record.updateWindow((window) => applyItem(window, event.item, at)),
+        onEvent: (event, at) =>
+          record.updateWindow((window) => {
+            if (event.kind === 'retire') {
+              return applyRetirement(window, { fromSeq: event.fromSeq, cursor: at });
+            }
+            return applyItem(window, event.item, at);
+          }),
         onClosed: (error) => this.timelineClosed(record, error),
       },
     );

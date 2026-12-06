@@ -413,6 +413,27 @@ function agentBackgroundWorkMethods(data: FakeData): Pick<AgentMethods, 'stopBac
 }
 
 /**
+ * 撤回照引擎插件：这个对话不支持的那一种回 `CONFLICT`（`details.reason` 为 `unsupported`）。
+ * 假 host 的条目流一直是空的，撤了也没有条目可少；测试看调用记录。
+ */
+function agentRewindMethods(data: FakeData): Pick<AgentMethods, 'rewind'> {
+  return {
+    rewind: async (input) => {
+      data.record(AGENTS, 'rewind', input);
+      const agent = data.requireAgent(input.agentId);
+      if (!agent.rewind[input.mode]) {
+        throw new RemoteError({
+          code: 'CONFLICT',
+          message: `这个对话不支持这种撤回 ${input.mode}`,
+          details: { reason: 'unsupported' },
+        });
+      }
+      return {};
+    },
+  };
+}
+
+/**
  * 列表照引擎插件：默认不列已归档的，归档了就从那份里 `remove`；条目流和排队总是空的；
  * 后台任务是测试经控制服务摆的那一份。
  */
@@ -559,6 +580,7 @@ export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAg
           ...agentSettingsMethods(data),
           ...agentQueueMethods(data),
           ...agentBackgroundWorkMethods(data),
+          ...agentRewindMethods(data),
         },
         topics: agentTopics(data),
       });

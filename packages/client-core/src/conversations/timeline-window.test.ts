@@ -5,6 +5,7 @@ import { assistantItem, cursorOf, pageOf, userItem } from './testing.ts';
 import {
   addLocalMessage,
   applyItem,
+  applyRetirement,
   EMPTY_WINDOW,
   markLocalMessageSent,
   mergePage,
@@ -111,6 +112,33 @@ describe('增量', () => {
   test('回声带着同一个 messageId 时把本地那条原地换掉', () => {
     const window = applyItem(sending('m-1'), userItem(7, '在吗', 'm-1'), cursorOf(7));
     expect(idsOf(window)).toEqual(['seq:7']);
+  });
+});
+
+describe('撤回', () => {
+  test('位置在 fromSeq 或之后的条目去掉，前面的和还没回声的本地消息留着；末尾前进到这条增量的位置', () => {
+    const page = pageOf([
+      userItem(1, '一', 'm-1'),
+      assistantItem(2, '答一'),
+      userItem(3, '二', 'm-3'),
+      assistantItem(4, '答二'),
+    ]);
+    const window = applyRetirement(replaceWithPage(sending('m-9'), page, cursorOf(4)), {
+      fromSeq: 3,
+      cursor: cursorOf(5),
+    });
+    expect(idsOf(window)).toEqual(['seq:1', 'seq:2', 'local:m-9']);
+    expect(window.end).toEqual(cursorOf(5));
+    expect(window.start).toEqual(cursorOf(1));
+  });
+
+  test('按条目开始的位置算：从 fromSeq 之前开始、后来才合完的那一条留着', () => {
+    const page = pageOf([assistantItem(2, '一直在长', 6), assistantItem(4, '后来的')]);
+    const window = applyRetirement(replaceWithPage(EMPTY_WINDOW, page, cursorOf(6)), {
+      fromSeq: 3,
+      cursor: cursorOf(7),
+    });
+    expect(idsOf(window)).toEqual(['seq:2']);
   });
 });
 

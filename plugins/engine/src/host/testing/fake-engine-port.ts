@@ -17,7 +17,7 @@ import type {
   TimelineListener,
   WorkspaceListListener,
 } from '../client/engine-watchers.ts';
-import type { z } from '@openatelier/sdk';
+import type { RewindMode, z } from '@openatelier/sdk';
 import {
   engineItemSchema,
   type engineQueuedMessageSchema,
@@ -28,6 +28,7 @@ import {
   type EngineMetric,
   type EngineProvider,
   type EngineQueueMiss,
+  type EngineRetirement,
   type EngineTimelinePage,
   type EngineWithdrawal,
   type EngineWorkspace,
@@ -61,7 +62,13 @@ export class FakeEnginePort implements EnginePort {
   /** 设了就让列命令失败，错误文字是它。 */
   commandsFailure: string | undefined;
   readonly draftCommandRequests: EngineDraftCommandsInput[] = [];
+  // 还在对话里的行；被撤掉的照引擎离开对话（这里直接拿掉），留下一条退役
   private readonly rows = new Map<string, StoredRow[]>();
+  private readonly retirements = new Map<string, EngineRetirement[]>();
+  // 每个对话的条目流走到的 seq：行和退役各占一个
+  private readonly headSeq = new Map<string, number>();
+  /** 设了就让下一次撤回失败，错误文字是它。 */
+  rewindFailure: string | undefined;
   private readonly queued = new Map<string, FakeQueuedMessage[]>();
   private readonly timelineListeners = new Map<string, TimelineListener>();
   private readonly queueListeners = new Map<string, QueueListener>();
@@ -99,7 +106,7 @@ export class FakeEnginePort implements EnginePort {
     options: { turnId?: string; shouldDeliver?: boolean } = {},
   ): number {
     const rows = this.rows.get(agentId) ?? [];
-    const seq = (rows.at(-1)?.seq ?? 0) + 1;
+    const seq = this.takeSeq(agentId);
     rows.push({ seq, item, turnId: options.turnId ?? 'turn-1' });
     this.rows.set(agentId, rows);
     if (options.shouldDeliver !== false) {
@@ -113,6 +120,29 @@ export class FakeEnginePort implements EnginePort {
       });
     }
     return seq;
+  }
+
+  private takeSeq(agentId: string): number {
+    const seq = (this.headSeq.get(agentId) ?? 0) + 1;
+    this.headSeq.set(agentId, seq);
+    return seq;
+  }
+
+  /**
+   * 照引擎撤掉对话：从 `fromSeq` 起的行离开对话，记一条退役（它自己占一个 seq）并推给订阅方；
+   * `shouldDeliver` 为假时只记不推（模拟断线期间漏掉的）。
+   */
+  retireFrom(agentId: string, fromSeq: number, options: { shouldDeliver?: boolean } = {}): void {
+    const rows = this.rows.get(agentId) ?? [];
+    this.rows.set(
+      agentId,
+      rows.filter((row) => row.seq < fromSeq),
+    );
+    const retirement = { seq: this.takeSeq(agentId), retireFromSeq: fromSeq };
+    this.retirements.set(agentId, [...(this.retirements.get(agentId) ?? []), retirement]);
+    if (options.shouldDeliver !== false) {
+      this.timelineListeners.get(agentId)?.rewound({ epoch: this.epoch, ...retirement });
+    }
   }
 
   /**
@@ -316,26 +346,45 @@ export class FakeEnginePort implements EnginePort {
     return undefined;
   }
 
+  /** 撤对话时照引擎找那条用户消息，从它起退役；只把文件改回去不动条目流。 */
+  async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
+    this.calls.push(`rewind ${agentId} ${messageId} ${mode}`);
+    if (this.rewindFailure !== undefined) {
+      throw new Error(this.rewindFailure);
+    }
+    if (mode === 'files') {
+      return;
+    }
+    const target = (this.rows.get(agentId) ?? []).find((row) => isPrompt(row.item, messageId));
+    if (target === undefined) {
+      throw new Error(`Rewind target ${messageId} not found`);
+    }
+    this.retireFrom(agentId, target.seq);
+  }
+
   async fetchTimeline(
     agentId: string,
     input: Parameters<EnginePort['fetchTimeline']>[1],
   ): Promise<EngineTimelinePage> {
     this.calls.push(`fetchTimeline ${agentId} ${input.direction} ${input.projection}`);
-    const rows = this.rows.get(agentId) ?? [];
     const isStale = input.cursor !== undefined && input.cursor.epoch !== this.epoch;
-    const after = input.direction === 'after' && !isStale ? (input.cursor?.seq ?? 0) : 0;
-    const selected = rows.filter((row) => row.seq > after);
-    const entries = input.projection === 'projected' ? projected(selected) : canonical(selected);
-    const last = rows.at(-1);
+    const after = isStale ? 0 : seqToReadAfter(input);
+    const selected = (this.rows.get(agentId) ?? []).filter((row) => row.seq > after);
+    const retirements = (this.retirements.get(agentId) ?? []).filter((each) => each.seq > after);
     return {
       epoch: this.epoch,
       reset: isStale,
-      startCursor: selected[0] === undefined ? null : { epoch: this.epoch, seq: selected[0].seq },
-      endCursor: last === undefined ? null : { epoch: this.epoch, seq: last.seq },
+      startCursor: this.cursorAt(selected[0]?.seq),
+      endCursor: this.cursorAt(this.headSeq.get(agentId)),
       hasOlder: false,
       hasNewer: false,
-      entries,
+      entries: input.projection === 'projected' ? projected(selected) : canonical(selected),
+      retirements,
     };
+  }
+
+  private cursorAt(seq: number | undefined): { epoch: string; seq: number } | null {
+    return seq === undefined ? null : { epoch: this.epoch, seq };
   }
 
   async listBackgroundWork(agentId: string): Promise<EngineBackgroundWorkItem[]> {
@@ -420,6 +469,20 @@ export class FakeEnginePort implements EnginePort {
   }
 }
 
+// 这一页从哪个 seq 之后读：只有「追赶」带着游标往后读，别的都从头
+function seqToReadAfter(input: Parameters<EnginePort['fetchTimeline']>[1]): number {
+  return input.direction === 'after' ? (input.cursor?.seq ?? 0) : 0;
+}
+
+// 是不是这条用户消息：照引擎，客户端发来的 id 和提供方给的 id 都认
+function isPrompt(item: unknown, messageId: string): boolean {
+  const parsed = engineItemSchema.safeParse(item);
+  if (!parsed.success || parsed.data.type !== 'user_message') {
+    return false;
+  }
+  return parsed.data.clientMessageId === messageId || parsed.data.messageId === messageId;
+}
+
 function queueMiss(item: FakeQueuedMessage | undefined): EngineQueueMiss | undefined {
   if (item === undefined) {
     return 'not_found';
@@ -484,5 +547,10 @@ export function fakeAgent(fields: { id: string; workspaceId?: string; cwd?: stri
     pendingPermissions: [],
     title: null,
     labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value },
+    capabilities: {
+      supportsRewindConversation: true,
+      supportsRewindFiles: true,
+      supportsRewindBoth: true,
+    },
   };
 }

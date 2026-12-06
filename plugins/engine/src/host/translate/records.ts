@@ -75,7 +75,17 @@ export function toAgent(agent: EngineAgent): Agent | undefined {
     pendingPermissions: agent.pendingPermissions.map(toPermission),
     lastError: agent.lastError ?? null,
     ...toTurnProgress(agent),
+    rewind: rewindSupportOf(agent),
   });
+}
+
+/** 这个对话现在的 CLI 支持哪几种撤回：照引擎的三个能力开关，没给的算不支持。 */
+export function rewindSupportOf(agent: EngineAgent): Agent['rewind'] {
+  return {
+    conversation: agent.capabilities?.supportsRewindConversation ?? false,
+    files: agent.capabilities?.supportsRewindFiles ?? false,
+    both: agent.capabilities?.supportsRewindBoth ?? false,
+  };
 }
 
 // 对话上跟回合进度有关的四项：正在跑的回合、最近一次的用量、会话累计、后台任务的个数；引擎没给的补成 null 或空

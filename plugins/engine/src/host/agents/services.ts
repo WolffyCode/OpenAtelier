@@ -76,6 +76,10 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
       await requireSession(source).promoteQueued(agentId, messageId, activeTurnBehavior);
       return {};
     },
+    rewind: async ({ agentId, messageId, mode }) => {
+      await requireSession(source).rewind(agentId, { messageId, mode });
+      return {};
+    },
     stopBackgroundWork: async ({ agentId, itemId }) => {
       await requireSession(source).stopBackgroundWork(agentId, itemId);
       return {};
@@ -145,6 +149,7 @@ async function subscribeTimeline(
   const subscriber: TimelineFeedSubscriber = {
     push: (item, position) => request.sink.push({ kind: 'item', item }, position),
     refresh: (item) => request.sink.refresh({ kind: 'item', item }),
+    retire: (fromSeq, position) => request.sink.push({ kind: 'retire', fromSeq }, position),
     reset: () => request.sink.reset(),
   };
   const opening = await feed.subscribe(request.cursor, subscriber);
