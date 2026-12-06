@@ -8,6 +8,7 @@ import {
   engineBackgroundWorkItemSchema,
   engineRetirementSchema,
   engineStreamPayloadSchema,
+  engineSubagentSchema,
   engineTimelineEventSchema,
   engineTurnCompletedSchema,
   engineWorkspaceSchema,
@@ -15,6 +16,7 @@ import {
   type EngineBackgroundWorkItem,
   type EngineMetric,
   type EngineRetirement,
+  type EngineSubagent,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
 import type { EngineClient } from '../runtime/engine-runtime.ts';
@@ -271,6 +273,83 @@ export function watchBackgroundWork(
       const update = backgroundWorkUpdateSchema.safeParse(message);
       if (update.success) {
         listener(update.data.payload.agentId, update.data.payload.items);
+      }
+    },
+  });
+  return { ready: subscription.ready.then(() => undefined), release: () => subscription.release() };
+}
+
+/** 子 agent 的一行过程是哪个对话的哪个子 agent 的。 */
+export interface EngineSubagentRef {
+  readonly parentAgentId: string;
+  readonly subagentId: string;
+}
+
+/**
+ * 子 agent 的回调：`upsert` 新增或变了一个，`remove` 一个离开了（起它的工具调用被撤回），`row` 是某个子 agent
+ * 自己的过程里新的一行（带它自己的 epoch 和 seq）。
+ */
+export interface SubagentListener {
+  upsert(subagent: EngineSubagent): void;
+  remove(ref: EngineSubagentRef): void;
+  row(ref: EngineSubagentRef, row: EngineStreamRow): void;
+}
+
+const subagentRefShape = { parentAgentId: z.string(), subagentId: z.string() };
+
+const subagentUpdateSchema = z.object({
+  type: z.literal('agent.provider_subagents.update'),
+  payload: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('upsert'), subagent: engineSubagentSchema }),
+    z.object({ kind: z.literal('remove'), ...subagentRefShape }),
+    z.object({
+      kind: z.literal('timeline'),
+      ...subagentRefShape,
+      provider: z.string(),
+      item: z.unknown(),
+      timestamp: z.string(),
+      seq: z.number().int().nonnegative(),
+      epoch: z.string(),
+    }),
+  ]),
+});
+
+function dispatchSubagentUpdate(
+  update: z.output<typeof subagentUpdateSchema>['payload'],
+  listener: SubagentListener,
+): void {
+  if (update.kind === 'upsert') {
+    listener.upsert(update.subagent);
+    return;
+  }
+  const ref = { parentAgentId: update.parentAgentId, subagentId: update.subagentId };
+  if (update.kind === 'remove') {
+    listener.remove(ref);
+    return;
+  }
+  listener.row(ref, {
+    epoch: update.epoch,
+    seq: update.seq,
+    timestamp: update.timestamp,
+    provider: update.provider,
+    turnId: undefined,
+    item: update.item,
+  });
+}
+
+/**
+ * 子 agent 的推送（会话事件 `agent.provider_subagents.update`）：整个会话订一次，所有对话的子 agent 和它们的
+ * 过程都从这里来。它没有开场，某个对话现在有哪些子 agent 要另调 `listProviderSubagents`。
+ */
+export function watchSubagents(client: EngineClient, listener: SubagentListener): EngineWatch {
+  const subscription = client.observeEvents(['agent.provider_subagents.update']);
+  subscription.subscribe({
+    // 订会话事件的回复里没有数据
+    snapshot: () => undefined,
+    update: (message) => {
+      const update = subagentUpdateSchema.safeParse(message);
+      if (update.success) {
+        dispatchSubagentUpdate(update.data.payload, listener);
       }
     },
   });

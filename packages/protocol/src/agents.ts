@@ -8,8 +8,10 @@ import {
   userMessageInputSchema,
 } from './agents/agent.ts';
 import { backgroundWorkStateSchema } from './agents/background-work.ts';
+import { subagentEventSchema, subagentListSchema } from './agents/subagent.ts';
 import { providerChoiceSchema, queuedMessageSchema, queueStateSchema } from './agents/queue.ts';
 import {
+  fetchSubagentTimelineInputSchema,
   fetchTimelineInputSchema,
   timelineEventSchema,
   timelinePageSchema,
@@ -69,6 +71,7 @@ const applyConfigInputSchema = providerChoiceSchema
     { message: '模型、思考强度、模式至少给一项' },
   );
 
+const subagentRef = { ...agentRef, subagentId: z.string().min(1) };
 const queuedMessageRef = { ...agentRef, messageId: z.string().min(1) };
 
 const methods = {
@@ -202,6 +205,12 @@ const methods = {
     risk: 'read',
     describe: '拉一页历史：最后一页、往上翻或追赶',
   }),
+  fetchSubagentTimeline: defineRpc({
+    input: fetchSubagentTimelineInputSchema,
+    output: timelinePageSchema,
+    risk: 'read',
+    describe: '拉一页子 agent 自己的过程：最后一页、往上翻或追赶；没有这个子 agent 回 NOT_FOUND',
+  }),
   listProviders: defineRpc({
     input: z.object({}),
     output: z.object({ providers: z.array(providerInfoSchema) }),
@@ -239,6 +248,21 @@ const topics = {
     sequence: 'host',
     describe: '对话留在后台跑的事；每次变化推一份新的整份',
   }),
+  subagents: defineTopic({
+    args: z.object(agentRef),
+    snapshot: subagentListSchema,
+    event: subagentEventSchema,
+    sequence: 'host',
+    describe: '对话里 CLI 自己起的子 agent：开场是现在的整份，之后推新增、变化和离开的',
+  }),
+  subagentTimeline: defineTopic({
+    args: z.object(subagentRef),
+    snapshot: timelinePageSchema,
+    event: timelineEventSchema,
+    sequence: 'source',
+    describe:
+      '一个子 agent 自己的过程，跟对话的条目流一样：开场是最后一页或游标之后缺的那段，之后推新增和原地更新',
+  }),
 };
 
 /**
@@ -247,6 +271,7 @@ const topics = {
  * 对话 id 和条目流的 epoch 不变。对话不存在时每个方法都回 `NOT_FOUND`；内部引擎的错误文字不往外送。
  * 改名、改设置、清未读、重开、撤回和提前之后的对话和排队，照常经 `list`、`queue` 推给所有客户端。
  * 回合统计挂在条目上（`turnMetrics`），正在跑的这一轮、用量、会话累计、后台任务的个数在对话上；
- * 后台任务的明细另订 `backgroundWork`。撤回对话以后，被撤掉的条目经 `timeline` 的 `retire` 增量离开对话。
+ * 后台任务的明细另订 `backgroundWork`。CLI 自己起的子 agent 订 `subagents`，它自己的过程订 `subagentTimeline`；
+ * 子 agent 只读。撤回对话以后，被撤掉的条目经 `timeline` 的 `retire` 增量离开对话。
  */
 export const agentsContract = defineService('agents', { methods, topics });

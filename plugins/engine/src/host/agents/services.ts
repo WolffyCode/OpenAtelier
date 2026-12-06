@@ -10,7 +10,7 @@ import {
   type z,
 } from '@openatelier/sdk';
 import type { EngineSession } from './engine-session.ts';
-import type { TimelineFeedSubscriber } from './timeline-feed.ts';
+import type { TimelineFeed, TimelineFeedSubscriber } from './timeline-feed.ts';
 
 type AgentsContract = typeof agentsContract;
 type WorkspacesContract = typeof workspacesContract;
@@ -86,12 +86,41 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
     },
     fetchTimeline: async ({ agentId, ...input }) =>
       requireSession(source).fetchTimeline(agentId, input),
+    fetchSubagentTimeline: async ({ agentId, subagentId, ...input }) =>
+      requireSession(source).fetchSubagentTimeline({ agentId, subagentId }, input),
     listProviders: async () => ({ providers: await requireSession(source).listProviders() }),
   };
 }
 
-function agentTopics(source: SessionSource): ServiceImplementation<AgentsContract>['topics'] {
+type AgentTopics = ServiceImplementation<AgentsContract>['topics'];
+
+// 子 agent 的两个话题：一个对话的子 agent 列表，和一个子 agent 自己的过程（跟对话的条目流共用同一套）
+function subagentTopics(
+  source: SessionSource,
+): Pick<AgentTopics, 'subagents' | 'subagentTimeline'> {
   return {
+    subagents: async ({ agentId }, _request, sink) => {
+      const session = requireSession(source);
+      await session.getAgent(agentId);
+      const subscriber = (event: z.output<AgentsContract['topics']['subagents']['event']>) =>
+        sink.push(event);
+      const data = await session.subagents.subscribe(agentId, subscriber);
+      const dispose = () => session.subagents.unsubscribe(agentId, subscriber);
+      return { opening: { mode: 'snapshot', data }, dispose };
+    },
+    subagentTimeline: async (ref, { cursor }, sink) => {
+      const session = requireSession(source);
+      await session.requireSubagent(ref);
+      const feed = await session.subagentTimelines.acquire(ref);
+      const release = () => void session.subagentTimelines.releaseIfIdle(ref);
+      return subscribeToFeed({ feed, release }, { cursor, sink });
+    },
+  };
+}
+
+function agentTopics(source: SessionSource): AgentTopics {
+  return {
+    ...subagentTopics(source),
     list: async ({ filter }, _request, sink) => {
       const session = requireSession(source);
       const matches = matchesAgentFilter(filter);
@@ -102,8 +131,13 @@ function agentTopics(source: SessionSource): ServiceImplementation<AgentsContrac
       const data = { items: session.agents.filter(matches) };
       return { opening: { mode: 'snapshot', data }, dispose };
     },
-    timeline: async ({ agentId }, { cursor }, sink) =>
-      subscribeTimeline(source, agentId, { cursor, sink }),
+    timeline: async ({ agentId }, { cursor }, sink) => {
+      const session = requireSession(source);
+      await session.getAgent(agentId);
+      const feed = await session.timelines.acquire(agentId);
+      const release = () => void session.timelines.releaseIfIdle(agentId);
+      return subscribeToFeed({ feed, release }, { cursor, sink });
+    },
     queue: async ({ agentId }, _request, sink) => {
       const session = requireSession(source);
       await session.getAgent(agentId);
@@ -129,17 +163,21 @@ function agentTopics(source: SessionSource): ServiceImplementation<AgentsContrac
   };
 }
 
-async function subscribeTimeline(
-  source: SessionSource,
-  agentId: string,
+/** 池里借来的一份条目流，和订阅方走了以后怎么还。 */
+interface FeedLease {
+  readonly feed: TimelineFeed;
+  release(): void;
+}
+
+// 把一个订阅方接到一份条目流上（对话的，或者子 agent 的过程）
+async function subscribeToFeed(
+  lease: FeedLease,
   request: {
     readonly cursor: Cursor | undefined;
     readonly sink: TopicSink<AgentsContract['topics']['timeline']>;
   },
 ) {
-  const session = requireSession(source);
-  await session.getAgent(agentId);
-  const feed = await session.timelines.acquire(agentId);
+  const { feed } = lease;
   const subscriber: TimelineFeedSubscriber = {
     push: (item, position) => request.sink.push({ kind: 'item', item }, position),
     refresh: (item) => request.sink.refresh({ kind: 'item', item }),
@@ -149,7 +187,7 @@ async function subscribeTimeline(
   const opening = await feed.subscribe(request.cursor, subscriber);
   const dispose = () => {
     feed.unsubscribe(subscriber);
-    void session.timelines.releaseIfIdle(agentId);
+    lease.release();
   };
   return {
     opening: {

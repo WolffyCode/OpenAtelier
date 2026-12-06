@@ -196,6 +196,14 @@ function staticList(agents: readonly Agent[]): AgentListLease {
   };
 }
 
+// 对话卡的测试用不到的那几样：调到就报错
+const UNUSED_CONVERSATION_METHODS = {
+  createDraft: () => notUsed('conversations.createDraft'),
+  stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
+  rewind: () => notUsed('conversations.rewind'),
+  watchSubagent: () => notUsed('conversations.watchSubagent'),
+} satisfies Partial<SharedConversations>;
+
 /**
  * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻和引用。
  * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
@@ -220,7 +228,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   };
   const list = staticList(agents);
   const service: SharedConversations = {
-    createDraft: () => notUsed('conversations.createDraft'),
+    ...UNUSED_CONVERSATION_METHODS,
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {
@@ -243,8 +251,6 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     loadOlder: async () => {
       olderLoads += 1;
     },
-    stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
-    rewind: () => notUsed('conversations.rewind'),
     list: () => list,
   };
   return {

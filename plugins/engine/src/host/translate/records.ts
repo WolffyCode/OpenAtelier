@@ -4,12 +4,14 @@ import {
   providerInfoSchema,
   queuedMessageSchema,
   queueStateSchema,
+  subagentSchema,
   workspaceSchema,
   type Agent,
   type BackgroundWorkItem,
   type ProviderInfo,
   type QueuedMessage,
   type QueueState,
+  type Subagent,
   type Workspace,
   type WorkspaceKind,
 } from '@openatelier/sdk';
@@ -20,6 +22,7 @@ import {
   type EngineBackgroundWorkItem,
   type EnginePermission,
   type EngineProvider,
+  type EngineSubagent,
   type EngineWorkspace,
 } from './engine-shapes.ts';
 
@@ -111,6 +114,22 @@ export function toBackgroundWorkItem(item: EngineBackgroundWorkItem): Background
     command: item.command ?? null,
     startedAt: item.startedAt,
     canStop: item.canStop === true && item.stopToken !== undefined,
+  });
+}
+
+/** 引擎的子 agent → 协议的子 agent。它的工作目录、所属对话不往外送；引擎没给的补成 `null`。 */
+export function toSubagent(subagent: EngineSubagent): Subagent {
+  return subagentSchema.parse({
+    id: subagent.id,
+    parentSubagentId: subagent.parentSubagentId ?? null,
+    provider: subagent.provider,
+    title: subagent.title,
+    description: subagent.description,
+    subtitle: subagent.subtitle ?? null,
+    status: subagent.status,
+    createdAt: subagent.createdAt,
+    updatedAt: subagent.updatedAt,
+    toolCallId: subagent.toolCallId,
   });
 }
 
