@@ -120,6 +120,9 @@ importers:
       '@openatelier/plugin-demo-cards':
         specifier: workspace:*
         version: link:../../tests/fixtures/plugins/demo-cards
+      '@openatelier/plugin-file-picker':
+        specifier: workspace:*
+        version: link:../../plugins/file-picker
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

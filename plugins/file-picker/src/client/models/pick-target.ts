@@ -1,5 +1,4 @@
-/** 选择器的用法：选一个目录、选一个文件、选多个文件。 */
-export type PickMode = 'directory' | 'file' | 'files';
+import type { PickMode } from '@openatelier/sdk';
 
 /**
  * 判断能不能选时要用到的一项。`isFolder` 包括指向文件夹的链接；`isBrokenLink` 是指向的东西不在了的链接。
@@ -20,7 +19,7 @@ export interface PickRules {
 }
 
 /** 主按钮为什么不可点。 */
-type PickBlocker =
+export type PickBlocker =
   | { readonly kind: 'nothing-picked' }
   | { readonly kind: 'unreadable'; readonly name: string }
   | { readonly kind: 'disabled'; readonly name: string; readonly reason: string };

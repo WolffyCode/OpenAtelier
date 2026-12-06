@@ -1,0 +1,206 @@
+import { createCancellation, hostIdSchema } from '@openatelier/sdk';
+import { describe, expect, test } from 'vitest';
+import { createFakeFileService, manyFiles } from './fake-file-service.ts';
+
+const hostId = hostIdSchema.parse('host-a');
+const HOME = '/data/tester';
+
+function setUp(delayMs = 0) {
+  return createFakeFileService({
+    hostId,
+    home: HOME,
+    delayMs,
+    entries: {
+      [`${HOME}/Developer/quartz`]: 'dir',
+      [`${HOME}/Developer/liwa`]: 'dir',
+      [`${HOME}/Developer/file10.md`]: { kind: 'file', size: 10, mtime: '2026-12-01T00:00:00Z' },
+      [`${HOME}/Developer/file2.md`]: { kind: 'file', size: 300, mtime: '2026-12-03T00:00:00Z' },
+      [`${HOME}/Developer/notes.txt`]: 'file',
+      [`${HOME}/Developer/.env`]: 'file',
+      [`${HOME}/Developer/Locked`]: { kind: 'dir', isReadable: false },
+      [`${HOME}/Developer/link`]: { kind: 'symlink', linkTarget: 'dir' },
+      [`${HOME}/Library`]: { kind: 'dir', listError: 'TIMEOUT' },
+      [`${HOME}/Desktop`]: 'dir',
+    },
+  });
+}
+
+describe('假文件服务：列目录', () => {
+  test('文件夹在前，名字按自然顺序；默认不给隐藏的，写明藏了几个', async () => {
+    const files = setUp();
+    const page = await files.proxy.call('list', { hostId, path: `${HOME}/Developer` });
+    expect(page.entries.map((entry) => entry.name)).toEqual([
+      'link',
+      'liwa',
+      'Locked',
+      'quartz',
+      'file2.md',
+      'file10.md',
+      'notes.txt',
+    ]);
+    expect(page).toMatchObject({ total: 7, hiddenCount: 1, nextCursor: null, parent: HOME });
+    expect(page.segments.map((segment) => segment.path)).toEqual([
+      '/',
+      '/data',
+      HOME,
+      `${HOME}/Developer`,
+    ]);
+    expect(page.entries.find((entry) => entry.name === 'Locked')?.readable).toBe(false);
+    expect(page.entries[0]).toMatchObject({ kind: 'symlink', linkTarget: { kind: 'dir' } });
+  });
+
+  test('显示隐藏文件、按大小倒排、按种类和扩展名、名字过滤', async () => {
+    const files = setUp();
+    const path = `${HOME}/Developer`;
+    const shown = await files.proxy.call('list', { hostId, path, showHidden: true });
+    expect(shown.entries.map((entry) => entry.name)).toContain('.env');
+    expect(shown.hiddenCount).toBe(0);
+    const bySize = await files.proxy.call('list', {
+      hostId,
+      path,
+      sort: { by: 'size', dir: 'desc' },
+      filter: { kinds: ['file'] },
+    });
+    expect(bySize.entries.map((entry) => entry.name)).toEqual([
+      'file2.md',
+      'file10.md',
+      'notes.txt',
+    ]);
+    const markdown = await files.proxy.call('list', {
+      hostId,
+      path,
+      filter: { extensions: ['MD'], query: '10' },
+    });
+    expect(markdown.entries.map((entry) => entry.name)).toEqual(['file10.md']);
+  });
+
+  test('分页：第一页按 limit 给，跟着游标往下翻到完', async () => {
+    const files = setUp();
+    const path = `${HOME}/Developer`;
+    const first = await files.proxy.call('list', { hostId, path, limit: 3 });
+    expect(first.entries).toHaveLength(3);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await files.proxy.call('list', {
+      hostId,
+      path,
+      limit: 1000,
+      cursor: first.nextCursor ?? undefined,
+    });
+    expect(second.entries.map((entry) => entry.name)).toEqual([
+      'quartz',
+      'file2.md',
+      'file10.md',
+      'notes.txt',
+    ]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  test('读不了：不存在、不是目录回 NOT_FOUND，没权限回 PERMISSION_DENIED，受保护的回给定的错误', async () => {
+    const files = setUp();
+    const list = (path: string) => files.proxy.call('list', { hostId, path });
+    await expect(list('/nowhere')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(list(`${HOME}/Developer/notes.txt`)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(list(`${HOME}/Developer/Locked`)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    await expect(list(`${HOME}/Library`)).rejects.toMatchObject({ code: 'TIMEOUT' });
+  });
+
+  test('别的 host 回 UNAVAILABLE；入参不合契约回 INVALID_INPUT', async () => {
+    const files = setUp();
+    await expect(
+      files.proxy.call('list', { hostId: hostIdSchema.parse('host-b'), path: HOME }),
+    ).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect(files.proxy.call('list', { hostId, path: '' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  test('能造 5000 项的目录', async () => {
+    const files = createFakeFileService({ hostId, home: HOME, entries: manyFiles('/big', 5000) });
+    const first = await files.proxy.call('list', { hostId, path: '/big' });
+    expect(first.entries).toHaveLength(200);
+    expect(first.total).toBe(5000);
+  });
+});
+
+describe('假文件服务：延迟和取消', () => {
+  test('设了延迟就等这么久再回，记下每次调用和结局', async () => {
+    const files = setUp(30);
+    const startedAt = performance.now();
+    await files.proxy.call('stat', { hostId, path: HOME });
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(25);
+    files.setDelay(0);
+    await files.proxy.call('stat', { hostId, path: HOME });
+    expect(files.calls.map((call) => [call.method, call.outcome])).toEqual([
+      ['stat', 'done'],
+      ['stat', 'done'],
+    ]);
+  });
+
+  test('取消信号一到就停下、回 CANCELED；已经取消的马上回', async () => {
+    const files = setUp(10_000);
+    const cancellation = createCancellation();
+    const pending = files.proxy.call('list', { hostId, path: HOME }, cancellation);
+    cancellation.cancel();
+    await expect(pending).rejects.toMatchObject({ code: 'CANCELED' });
+    await expect(
+      files.proxy.call('list', { hostId, path: HOME }, cancellation),
+    ).rejects.toMatchObject({ code: 'CANCELED' });
+    expect(files.calls.map((call) => call.outcome)).toEqual(['canceled', 'canceled']);
+  });
+});
+
+describe('假文件服务：看一项、常用位置、建议、建文件夹', () => {
+  test('stat 回这一项，不存在回 NOT_FOUND', async () => {
+    const files = setUp();
+    await expect(
+      files.proxy.call('stat', { hostId, path: `${HOME}/Developer/file2.md` }),
+    ).resolves.toMatchObject({ kind: 'file', size: 300 });
+    await expect(files.proxy.call('stat', { hostId, path: '/nowhere' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  test('places 给主目录和家里有的桌面、文稿、下载，位置里有根', async () => {
+    const files = setUp();
+    const places = await files.proxy.call('places', { hostId });
+    expect(places.favorites).toEqual([
+      { label: 'tester', path: HOME, kind: 'home' },
+      { label: 'Desktop', path: `${HOME}/Desktop`, kind: 'desktop' },
+    ]);
+    expect(places.locations).toEqual([{ label: '/', path: '/', kind: 'volume' }]);
+  });
+
+  test('suggest：像路径的按最后一段补全（~ 换成主目录），别的按名字找，默认只要目录', async () => {
+    const files = setUp();
+    const completed = await files.proxy.call('suggest', { hostId, input: '~/Developer/li' });
+    expect(completed.items.map((item) => item.path)).toEqual([
+      `${HOME}/Developer/link`,
+      `${HOME}/Developer/liwa`,
+    ]);
+    expect(completed.items[0]?.hits).toEqual([0, 1]);
+    const searched = await files.proxy.call('suggest', { hostId, input: 'uar' });
+    expect(searched.items).toEqual([
+      { path: `${HOME}/Developer/quartz`, label: 'quartz', kind: 'dir', hits: [1, 2, 3] },
+    ]);
+  });
+
+  test('mkdir 建出文件夹，之后列得到；同名回 CONFLICT，名字不对回 INVALID_INPUT', async () => {
+    const files = setUp();
+    const parent = `${HOME}/Developer`;
+    const created = await files.proxy.call('mkdir', { hostId, parent, name: '新项目' });
+    expect(created).toMatchObject({ name: '新项目', path: `${parent}/新项目`, kind: 'dir' });
+    const page = await files.proxy.call('list', { hostId, path: parent });
+    expect(page.entries.map((entry) => entry.name)).toContain('新项目');
+    await expect(
+      files.proxy.call('mkdir', { hostId, parent, name: '新项目' }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(files.proxy.call('mkdir', { hostId, parent, name: 'a/b' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(files.proxy.call('mkdir', { hostId, parent, name: '..' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+});

@@ -1,6 +1,4 @@
-// 文件服务的契约测试和性能基准共用：握过手的连接按方法名发 fs 的请求，在临时目录里摆一批文件。
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+// 文件服务的契约测试和性能基准共用：握过手的连接按方法名发 fs 的请求。摆一批文件用 testkit/node 的 fillDirectory
 import type { HostFrame, Result, z } from '@openatelier/sdk';
 import { connectProtocolClient, frameOf, type ProtocolClient } from '@openatelier/testkit/node';
 import type { ExampleHost } from './example-hosts.ts';
@@ -18,9 +16,6 @@ export interface FsConnection {
   /** 订阅 `fs.watchDir`，等到 `sub.open`；返回订阅编号和取下一条推送的函数。 */
   watch(path: string): Promise<{ readonly id: string; next(): Promise<WatchFrame> }>;
 }
-
-// 一次建这么多个文件：再多会撞到能同时打开的文件数上限
-const FILL_BATCH = 500;
 
 /**
  * 连上 `host` 并握手。
@@ -73,15 +68,4 @@ export function outputOf<Schema extends z.ZodType>(
 /** 失败的错误码；成功时为 `undefined`。 */
 export function errorCodeOf(result: Result): string | undefined {
   return result.ok ? undefined : result.error.code;
-}
-
-/** 在 `directory` 里建 `count` 个空文件，叫 `file-0.txt`、`file-1.txt`……；目录没有就建。 */
-export async function fillDirectory(directory: string, count: number): Promise<void> {
-  await mkdir(directory, { recursive: true });
-  const names = Array.from({ length: count }, (_, index) => `file-${index}.txt`);
-  for (let start = 0; start < names.length; start += FILL_BATCH) {
-    await Promise.all(
-      names.slice(start, start + FILL_BATCH).map((name) => writeFile(join(directory, name), '')),
-    );
-  }
 }
