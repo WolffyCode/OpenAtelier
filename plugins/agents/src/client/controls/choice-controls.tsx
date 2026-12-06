@@ -44,11 +44,6 @@ function isDangerMode(modeId: string): boolean {
   return DANGER_MODE_WORDS.some((word) => lower.includes(word));
 }
 
-/** 能不能改：只读和连不上由卡禁掉整个输入区；这里管「对话里只能换 CLI」。 */
-function canChange(props: Props, isSwitchable: boolean): boolean {
-  return props.choice !== null && (props.session.isDraft || isSwitchable);
-}
-
 function Trigger(props: {
   readonly icon: string;
   readonly label: string;
@@ -119,7 +114,6 @@ function ModelColumn(props: {
   readonly provider: ProviderInfo | undefined;
   readonly choice: ProviderChoice | null;
   readonly text: ChatText;
-  readonly isDisabled: boolean;
   readonly onPick: (modelId: string) => void;
 }): ReactNode {
   const { provider, choice, text } = props;
@@ -133,7 +127,6 @@ function ModelColumn(props: {
           role={ROLES.menuItemRadio}
           aria-checked={model.id === choice?.model}
           className={joinClassNames(styles.menuItem, model.id === choice?.model && styles.on)}
-          disabled={props.isDisabled}
           onClick={() => props.onPick(model.id)}
         >
           <span>{model.label}</span>
@@ -188,13 +181,7 @@ function AgentPicker(props: Props): ReactNode {
               {text.officialSupplier}
             </div>
           </div>
-          <ModelColumn
-            provider={provider}
-            choice={props.choice}
-            text={text}
-            isDisabled={!props.session.isDraft}
-            onPick={pickModel}
-          />
+          <ModelColumn provider={provider} choice={props.choice} text={text} onPick={pickModel} />
         </div>
         <div className={styles.pickerHint}>
           {props.session.isDraft ? text.pickerHintDraft : text.pickerHintLive}
@@ -210,7 +197,6 @@ function OptionMenu(props: {
   readonly options: readonly { readonly id: string; readonly label: string }[];
   readonly selectedId: string | null | undefined;
   readonly isDisabled: boolean;
-  readonly disabledReason: string | undefined;
   readonly isDanger?: (id: string) => boolean;
   readonly onPick: (id: string) => void;
 }): ReactNode {
@@ -225,7 +211,7 @@ function OptionMenu(props: {
       <Trigger
         icon={isSelectedDanger ? DANGER_MODE_ICON : props.icon}
         label={selected?.label ?? props.title}
-        title={props.disabledReason ?? props.title}
+        title={props.title}
         isOpen={isOpen}
         isDisabled={props.isDisabled}
         isDanger={isSelectedDanger}
@@ -256,7 +242,7 @@ function OptionMenu(props: {
   );
 }
 
-/** 强度：这个模型能用的那几档；对话里这一版只显示。 */
+/** 强度：这个模型能用的那几档；对话里改了马上生效。 */
 function StrengthPicker(props: Props): ReactNode {
   const text = useText(chatMessages);
   const model = providerOf(props)?.models.find((each) => each.id === props.choice?.model);
@@ -267,8 +253,7 @@ function StrengthPicker(props: Props): ReactNode {
       title={text.strength}
       options={model?.thinkingOptions ?? []}
       selectedId={choice?.thinkingOptionId ?? model?.defaultThinkingOptionId}
-      isDisabled={!canChange(props, false)}
-      disabledReason={props.session.isDraft ? undefined : text.liveLocked}
+      isDisabled={props.choice === null}
       onPick={(thinkingOptionId) => {
         if (choice !== null) {
           props.actions.setChoice({ ...choice, thinkingOptionId });
@@ -278,7 +263,7 @@ function StrengthPicker(props: Props): ReactNode {
   );
 }
 
-/** 模式：每个 CLI 自己的；危险的那档字是红的，选上后按钮也是红的。对话里这一版只显示。 */
+/** 模式：每个 CLI 自己的；危险的那档字是红的，选上后按钮也是红的。对话里改了马上生效。 */
 function ModePicker(props: Props): ReactNode {
   const text = useText(chatMessages);
   const choice = props.choice;
@@ -288,8 +273,7 @@ function ModePicker(props: Props): ReactNode {
       title={text.mode}
       options={providerOf(props)?.modes ?? []}
       selectedId={choice?.modeId ?? providerOf(props)?.defaultModeId}
-      isDisabled={!canChange(props, false)}
-      disabledReason={props.session.isDraft ? undefined : text.liveLocked}
+      isDisabled={props.choice === null}
       isDanger={isDangerMode}
       onPick={(modeId) => {
         if (choice !== null) {

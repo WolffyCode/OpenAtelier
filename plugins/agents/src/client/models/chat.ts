@@ -4,11 +4,11 @@ import {
   hostIdSchema,
   jsonValueSchema,
   providerChoiceSchema,
-  RemoteError,
   workspaceIdSchema,
   z,
   type ActiveTurnBehavior,
   type ChatRenderScope,
+  type CommandContext,
   type CommandImplementations,
   type CommandSpecs,
   type Context,
@@ -20,6 +20,7 @@ import {
   type PermissionResponse,
   type ProviderChoice,
 } from '@openatelier/sdk';
+import { applyChoice, CHAT_ACTION_COMMANDS, chatActionCommands } from './chat-actions.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
 
@@ -48,6 +49,8 @@ export interface ChatState {
   readonly sendError: string | null;
   /** 这张卡里运行中插的话（按 messageId）：时间线上写「插话：这一轮里一起处理」。 */
   readonly steeredMessageIds: readonly string[];
+  /** 卡顶上的改名输入框开着没有。 */
+  readonly isRenaming: boolean;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
   readonly renderScope: ChatRenderScope;
 }
@@ -163,6 +166,7 @@ const CHAT_COMMANDS = {
     visibility: 'internal',
     risk: 'read',
   },
+  ...CHAT_ACTION_COMMANDS,
 } as const satisfies CommandSpecs;
 
 type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
@@ -248,7 +252,7 @@ function draftCommands(
       ctx.conversations.setDraft(getState().key, { workspaceId });
       return {};
     },
-    setChoice: (picked, { getState }) => {
+    setChoice: async (picked, { getState }) => {
       const state = getState();
       const choice = completeChoice(picked, state.sources.providers, state.sources.recentAgents);
       const agent = state.conversation?.agent ?? null;
@@ -258,13 +262,11 @@ function draftCommands(
       }
       const isSwitching =
         choice.provider !== agent.provider || state.conversation?.stagedSwitch !== null;
-      if (!isSwitching) {
-        throw new RemoteError({
-          code: 'INVALID_INPUT',
-          message: '对话里改模型、强度、模式还不支持',
-        });
+      if (isSwitching) {
+        ctx.conversations.stageSwitch(state.key, choice);
+      } else {
+        await applyChoice(ctx, state, choice);
       }
-      ctx.conversations.stageSwitch(state.key, choice);
       return {};
     },
     cancelSwitch: (_input, { getState }) => {
@@ -374,6 +376,72 @@ function viewCommands(
 }
 
 /**
+ * 看得见就清未读（照内部引擎）：卡可见、是当前页签时，对话要你看就告诉后台清掉；同一次提醒（按提醒的时间）只清一次。
+ * 清不掉只记日志：下次提醒或者下次看得见时再清。
+ */
+function createAttentionClearer(ctx: Context, key: ConversationKey) {
+  let isVisible = false;
+  let clearedAt: string | null = null;
+  const clearer = {
+    read: (): ChatState | undefined => undefined,
+    check: (state: ChatState) => {
+      const agent = state.conversation?.agent;
+      const isWanted = isVisible && agent?.requiresAttention === true;
+      if (!isWanted || agent.attentionTimestamp === clearedAt) {
+        return;
+      }
+      clearedAt = agent.attentionTimestamp;
+      ctx.agents
+        .call('clearAttention', { hostId: key.hostId, agentId: key.agentId })
+        .catch((error: unknown) => ctx.logger('chat').warn('清未读失败', error));
+    },
+    setVisible: (isNowVisible: boolean) => {
+      isVisible = isNowVisible;
+      const state = clearer.read();
+      if (state !== undefined) {
+        clearer.check(state);
+      }
+    },
+  };
+  return clearer;
+}
+
+/**
+ * 接上外部数据：共享的对话数据、连接、CLI 列表和目录，变了就写进状态；顺手补草稿的默认值、看得见时清未读。
+ * 实例销毁时都放下。
+ */
+function startChat(
+  ctx: Context,
+  key: ConversationKey,
+  links: {
+    readonly sources: { refresh: () => void };
+    readonly attention: ReturnType<typeof createAttentionClearer>;
+  },
+) {
+  return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
+    const { sources, attention } = links;
+    const refresh = (patch: Partial<ChatState>) => {
+      const next = { ...getState(), ...patch };
+      setState(next);
+      fillDraftDefaults(ctx, next);
+      attention.check(next);
+    };
+    attention.read = getState;
+    const stopConversation = ctx.conversations.subscribe(key, () =>
+      refresh({ conversation: ctx.conversations.get(key) }),
+    );
+    const stopHosts = ctx.hosts.subscribe(() => refresh({ connection: ctx.hosts.get(key.hostId) }));
+    const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
+    sources.refresh = () => watched.refreshProviders();
+    signal.onCancel(() => {
+      stopConversation();
+      stopHosts();
+      watched.stop();
+    });
+  };
+}
+
+/**
  * 对话卡：新对话和已有对话是同一张卡。建好时拿一份摘要引用（页签标题、状态点看不见时也跟着变），看得见时换成
  * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」。
  */
@@ -391,6 +459,7 @@ export const chatModel = defineModel({
     const renderScope = ctx.chatRenderers.createScope();
     // start 里接上外部数据以后才有真的；在那之前调到的什么都不做
     const sources = { refresh: () => undefined as void };
+    const attention = createAttentionClearer(ctx, key);
     const initial: ChatState = {
       key,
       conversation: ctx.conversations.get(key),
@@ -399,6 +468,7 @@ export const chatModel = defineModel({
       expandedKeys: persisted?.expandedKeys ?? [],
       sendError: null,
       steeredMessageIds: [],
+      isRenaming: false,
       renderScope,
     };
     return {
@@ -409,33 +479,17 @@ export const chatModel = defineModel({
         ...sendCommands(ctx),
         ...respondCommands(ctx),
         ...viewCommands(ctx, sources),
+        ...chatActionCommands(ctx),
       },
-      start: ({ getState, setState, signal }) => {
-        const refresh = (patch: Partial<ChatState>) => {
-          const next = { ...getState(), ...patch };
-          setState(next);
-          fillDraftDefaults(ctx, next);
-        };
-        const stopConversation = ctx.conversations.subscribe(key, () =>
-          refresh({ conversation: ctx.conversations.get(key) }),
-        );
-        const stopHosts = ctx.hosts.subscribe(() =>
-          refresh({ connection: ctx.hosts.get(key.hostId) }),
-        );
-        const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
-        sources.refresh = () => watched.refreshProviders();
-        signal.onCancel(() => {
-          stopConversation();
-          stopHosts();
-          watched.stop();
-        });
-      },
+      start: startChat(ctx, key, { sources, attention }),
       activate: () => {
         fullLease ??= ctx.conversations.acquire(key, { isFull: true });
+        attention.setVisible(true);
       },
       deactivate: () => {
         fullLease?.release();
         fullLease = null;
+        attention.setVisible(false);
       },
       dispose: () => {
         fullLease?.release();
