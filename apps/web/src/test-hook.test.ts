@@ -1,5 +1,17 @@
-import { createClientRoot, createMemoryPage, startWorkbench } from '@openatelier/client-core';
-import { defineCardType, defineComponent, defineModel, z, type Context } from '@openatelier/sdk';
+import {
+  createClientRoot,
+  createMemoryPage,
+  HostsService,
+  startWorkbench,
+} from '@openatelier/client-core';
+import {
+  clientIdSchema,
+  defineCardType,
+  defineComponent,
+  defineModel,
+  z,
+  type Context,
+} from '@openatelier/sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
@@ -51,10 +63,20 @@ async function setUp() {
       component: TALLY,
     }),
   );
+  // 传输永远连不上：这里只看测试钩子把登记交给了 ctx.hosts
+  const hosts = new HostsService(root, {
+    platform: {
+      connect: () => ({ send: () => undefined, close: () => undefined }),
+      afterDelay: () => () => undefined,
+      now: () => 0,
+    },
+    identity: { clientId: clientIdSchema.parse('test-page'), kind: 'page', version: '0.0.0-test' },
+  });
   installTestHook(runtime, {
     logs: (type) => (type === 'error' ? ['某个错误'] : ['某个警告']),
     faults: createStorageFaults(),
     databaseName: 'openatelier-test-hook',
+    hosts,
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {
@@ -68,6 +90,14 @@ afterEach(() => {
 });
 
 describe('测试钩子', () => {
+  test('登记 host 走 ctx.hosts：登记了就列得出来，在连，标没标本机照登记的', async () => {
+    const { hook } = await setUp();
+    hook.hosts.add({ address: 'ws://127.0.0.1:1/ws', credential: 'c', isLocal: true });
+    expect(hook.hosts.list()).toMatchObject([
+      { address: 'ws://127.0.0.1:1/ws', state: 'connecting', isLocal: true },
+    ]);
+  });
+
   test('读图标栏和当前画布的状态，按名字调它们的命令', async () => {
     const { hook } = await setUp();
     expect(hook.canvasList().canvases).toHaveLength(1);

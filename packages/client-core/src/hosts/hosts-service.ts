@@ -1,14 +1,23 @@
-import type { HostId, ServiceContract, TopicSpec } from '@openatelier/protocol';
+import {
+  agentsContract,
+  workspacesContract,
+  type HostId,
+  type ServiceContract,
+  type TopicSpec,
+} from '@openatelier/protocol';
+import type {
+  HostConnectionInfo,
+  HostConnections,
+  HostEndpoint,
+  ServiceProxy,
+  TopicHandle,
+  TopicListener,
+} from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
-import {
-  HostConnection,
-  type HostConnectionInfo,
-  type HostConnectionOptions,
-  type HostEndpoint,
-} from './host-connection.ts';
-import { createServiceProxy, type ServiceProxy } from './service-proxy.ts';
-import type { TopicHandle, TopicListener, TopicRequest } from './topic-subscriptions.ts';
+import { HostConnection, type HostConnectionOptions } from './host-connection.ts';
+import { createServiceProxy } from './service-proxy.ts';
+import type { TopicRequest } from './topic-subscriptions.ts';
 
 /** 订在一台还没连上过的 host 上的订阅：等报这个 hostId 的连接出现了再接上去。 */
 interface WaitingWatch {
@@ -17,12 +26,10 @@ interface WaitingWatch {
 }
 
 /**
- * 客户端到各台 host 的连接 `ctx.hosts`：每个地址一条连接，后台的服务都经 {@link HostsService.proxy} 生成的代理调。
- * 登记时只给地址和凭据；hostId 照内部引擎的客户端，连上后认 host 自己报的（见 {@link HostsService.whenOnline}）。
- * 叫 `hosts` 而不叫各个服务的名字：host 那边会往自己的 `Context` 上挂 `agents`、`workspaces` 这些服务的实现，
- * 客户端挂同名的东西会让两边的代码读起来分不清在哪一侧。
+ * 客户端到各台 host 的连接 `ctx.hosts` 的实现，接口见 sdk 的 `HostConnections`。装上时顺带提供常用的两个调用代理
+ * `ctx.agents`、`ctx.workspaces`，插件不用自己生成。
  */
-export class HostsService extends Service {
+export class HostsService extends Service implements HostConnections {
   private readonly connections = new Map<string, HostConnection>();
   private readonly changes = createChangeNotifier();
   private readonly waiting = new Set<WaitingWatch>();
@@ -32,6 +39,8 @@ export class HostsService extends Service {
   constructor(ctx: Context, options: HostConnectionOptions) {
     super(ctx, 'hosts');
     this.options = options;
+    ctx.provide('agents', this.proxy(agentsContract));
+    ctx.provide('workspaces', this.proxy(workspacesContract));
   }
 
   /**
@@ -69,6 +78,16 @@ export class HostsService extends Service {
   /** 按登记时的地址找连接此刻的样子（连上过以后 `hostId` 就有了）；没登记时返回 `undefined`。 */
   byAddress(address: string): HostConnectionInfo | undefined {
     return this.connections.get(address)?.current();
+  }
+
+  /** 本机 host 的连接此刻的样子；没有时返回 `undefined`。 */
+  local(): HostConnectionInfo | undefined {
+    return this.list().find((info) => info.isLocal);
+  }
+
+  /** 断开、等着重连的连接马上重试；别的状态什么都不做。 */
+  retryNow(address: string): void {
+    this.connections.get(address)?.retryNow();
   }
 
   /**
@@ -164,11 +183,5 @@ export class HostsService extends Service {
       (connection) => connection.current().hostId === hostId,
     );
     return matching.find((connection) => connection.current().state === 'online') ?? matching[0];
-  }
-}
-
-declare module 'cordis' {
-  interface Context {
-    hosts: HostsService;
   }
 }
