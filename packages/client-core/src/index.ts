@@ -106,6 +106,7 @@ export {
   type TargetChoice,
 } from './routing/jump-rules.ts';
 export type { OpenDelivery } from './routing/open-delivery.ts';
+export { FilePickerRegistryService } from './overlays/file-picker-service.ts';
 export { OverlayRegistryService, type OverlaySession } from './overlays/overlay-service.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';

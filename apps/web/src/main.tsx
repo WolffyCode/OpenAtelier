@@ -97,8 +97,7 @@ async function start(): Promise<void> {
       faults: testing.faults,
       databaseName: WORKBENCH_DATABASE,
       hosts,
-      // 插件装上以后根上才有 ctx.filePicker，用到时再取
-      filePicker: { pick: (options) => root.filePicker.pick(options) },
+      filePicker: runtime.filePicker,
     });
   }
   installFullScreenShortcut((error) => root.logger('window').error('全屏没切成', error));
