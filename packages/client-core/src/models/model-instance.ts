@@ -151,6 +151,11 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     return persisted.parse(snapshot(this.state));
   }
 
+  /** 调模型的 `start`，交给它命令的上下文；实例建好、挂上销毁钩子之后调一次。抛错由调用方当作建失败。 */
+  start(): void {
+    this.parts.start?.(this.commandContext);
+  }
+
   /** 由 fiber 销毁时调用：先取消命令，再交给模型清理。 */
   tearDown(): void {
     if (this.isDisposed) {
@@ -201,8 +206,8 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
 
 /**
  * 按定义建一个模型实例，挂在 `parent` 下面一个新的 cordis fiber 上。参数先按 schema 校验，
- * 再调模型的 `create`。
- * @throws（Promise 失败）参数不合 schema，或者模型的 `create` 抛错时；这时 fiber 已经撤掉
+ * 再调模型的 `create`，建好后调它的 `start`。
+ * @throws（Promise 失败）参数不合 schema，或者模型的 `create`、`start` 抛错时；这时 fiber 已经撤掉
  */
 export function createModelInstance<State, Specs extends CommandSpecs>(
   options: ModelInstanceOptions<State, Specs>,
@@ -225,7 +230,9 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
             isReadOnly,
             readOnlyAllowed,
           });
+          // 先挂上销毁钩子再 start：start 抛错时撤掉 fiber 会取消 self.signal，它拿起的订阅跟着放下
           context.effect(() => () => model.tearDown(), 'model');
+          model.start();
           resolve(model);
         } catch (error) {
           reject(new Error(`模型 ${definition.type}（${id}）建不起来`, { cause: error }));

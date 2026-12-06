@@ -211,6 +211,119 @@ describe('模型实例', () => {
   });
 });
 
+/** 测试里的外部来源：模型在 start 里订阅它，测试推一个值过去。 */
+function createSource(initial: number) {
+  const listeners = new Set<(value: number) => void>();
+  let current = initial;
+  return {
+    current: () => current,
+    subscribe(listener: (value: number) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    push(value: number): void {
+      current = value;
+      listeners.forEach((listener) => listener(value));
+    },
+    listenerCount: () => listeners.size,
+  };
+}
+
+/** 在 start 里先对齐来源现在的值、再订阅，把推来的值写进状态；命令 read 读回状态。 */
+function followerModel(source: ReturnType<typeof createSource>) {
+  return defineModel({
+    type: 'openatelier.test/follower',
+    params: z.object({}),
+    commands: {
+      read: {
+        input: z.object({}),
+        output: z.number(),
+        describe: '读回现在的值',
+        visibility: 'internal',
+        risk: 'read',
+      },
+    },
+    create(_ctx: Context, _params: Record<string, never>) {
+      const state: CounterState = { count: 0 };
+      return {
+        state,
+        commands: { read: (_input, { getState }) => getState().count },
+        start: ({ setState, signal }) => {
+          setState({ count: source.current() });
+          signal.onCancel(source.subscribe((value) => setState({ count: value })));
+        },
+      };
+    },
+  });
+}
+
+describe('模型的 start（需求 0036）', () => {
+  test('建好后调 start：里面能马上改状态，订阅的回调里改状态通知订阅者，命令读到的是同一份', async () => {
+    const source = createSource(3);
+    const model = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_follower',
+      definition: followerModel(source),
+      params: {},
+    });
+    expect(model.getState()).toEqual({ count: 3 });
+    const listener = vi.fn<() => void>();
+    model.subscribe(listener);
+    source.push(7);
+    expect(model.getState()).toEqual({ count: 7 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(await model.dispatch('read', {})).toBe(7);
+  });
+
+  test('销毁时 self.signal 取消：模型放下订阅，之后再改状态不生效、不通知', async () => {
+    const source = createSource(0);
+    const model = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_follower',
+      definition: followerModel(source),
+      params: {},
+    });
+    const listener = vi.fn<() => void>();
+    model.subscribe(listener);
+    expect(source.listenerCount()).toBe(1);
+    await model.dispose();
+    expect(source.listenerCount()).toBe(0);
+    source.push(9);
+    expect(model.getState()).toEqual({ count: 0 });
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  test('start 抛错时建不起来，错误带着原因；它已经拿起的订阅跟着放下，模型的 dispose 照样调', async () => {
+    const source = createSource(0);
+    const dispose = vi.fn<() => void>();
+    const broken = defineModel({
+      type: 'openatelier.test/broken-start',
+      params: z.object({}),
+      commands: {},
+      create(_ctx: Context, _params: Record<string, never>) {
+        return {
+          state: {},
+          commands: {},
+          start: ({ signal }) => {
+            signal.onCancel(source.subscribe(() => undefined));
+            throw new Error('start 坏了');
+          },
+          dispose,
+        };
+      },
+    });
+    const creating = createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_broken_start',
+      definition: broken,
+      params: {},
+    });
+    await expect(creating).rejects.toMatchObject({ cause: new Error('start 坏了') });
+    await vi.waitFor(() => expect(source.listenerCount()).toBe(0));
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('技术验证：cordis 在浏览器里跑模型', () => {
   test('页签模型挂在画布模型下面：画布模型销毁时，它下面的模型一起销毁', async () => {
     const root = new RootContext();
