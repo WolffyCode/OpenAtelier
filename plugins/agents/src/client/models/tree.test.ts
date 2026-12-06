@@ -9,7 +9,7 @@ import {
   fakeLocalHost,
   fakeWorkspaces,
 } from './test-services.ts';
-import { CHAT_TYPE } from './chat.ts';
+import { CHAT_TYPE } from './chat-type.ts';
 import { treeModel, withProjectAdded, withSentDraftsPlaced, type TreeState } from './tree.ts';
 import { ARCHIVED_ENTRY_KEY, conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 

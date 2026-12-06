@@ -7,6 +7,7 @@ import {
   type ConversationDraft,
   type ConversationKey,
   type ConversationLease,
+  type Cursor,
   type HostConnectionInfo,
   type HostConnections,
   type ProviderChoice,
@@ -23,7 +24,7 @@ import {
   type Place,
   type Workspace,
 } from '@openatelier/sdk';
-import { agentOf, TEST_HOME, TEST_HOST } from './chat-test-data.ts';
+import { agentOf, FORKED_AGENT_ID, TEST_HOME, TEST_HOST } from './chat-test-data.ts';
 
 // 对话卡模型单测用的假服务：只做对话卡用到的那几样，记下调用，状态由测试推
 
@@ -286,43 +287,81 @@ function recordTurnTools() {
   return { rewinds, stoppedWork, methods, failRewindWith };
 }
 
+/** 记下分叉：分到哪一条、放没放手；排了错误的照记再抛。 */
+function recordForks() {
+  const boundaries: (Cursor | null)[] = [];
+  let releases = 0;
+  let failure: Error | null = null;
+  const fork = async (_key: ConversationKey, boundary: Cursor | undefined) => {
+    boundaries.push(boundary ?? null);
+    if (failure !== null) {
+      throw failure;
+    }
+    const key = { hostId: TEST_HOST, agentId: FORKED_AGENT_ID };
+    return {
+      key,
+      release: () => {
+        releases += 1;
+      },
+    };
+  };
+  return {
+    boundaries,
+    fork,
+    releases: () => releases,
+    failWith: (error: Error) => {
+      failure = error;
+    },
+  };
+}
+
 /**
  * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻、撤回、停后台任务和引用。
  * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
  */
+/** 记下改草稿和暂存的换 CLI：两样都照真的写回对话里。 */
+function recordDraftEdits(read: () => Conversation, push: (patch: Partial<Conversation>) => void) {
+  const drafts: Partial<ConversationDraft>[] = [];
+  const switches: (ProviderChoice | null)[] = [];
+  const methods: Pick<SharedConversations, 'setDraft' | 'stageSwitch'> = {
+    setDraft: (_key, patch) => {
+      drafts.push(patch);
+      push({ draft: { ...read().draft, ...patch } });
+    },
+    stageSwitch: (_key, choice) => {
+      switches.push(choice);
+      push({ stagedSwitch: choice });
+    },
+  };
+  return { drafts, switches, methods };
+}
+
 export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
   let conversation = initial;
   const listeners = new Set<() => void>();
   const { leases, lease } = recordLeases();
-  const drafts: Partial<ConversationDraft>[] = [];
-  const switches: (ProviderChoice | null)[] = [];
   const sends: string[] = [];
   let sendFailure: Error | null = null;
   let olderLoads = 0;
   const turnTools = recordTurnTools();
   const subagentWatch = fakeSubagentTimelines();
+  const forks = recordForks();
   const push = (patch: Partial<Conversation>) => {
     conversation = { ...conversation, ...patch };
     listeners.forEach((listener) => listener());
   };
   const list = staticList(agents);
+  const { drafts, switches, methods: draftEdits } = recordDraftEdits(() => conversation, push);
   const service: SharedConversations = {
     createDraft: () => notUsed('conversations.createDraft'),
-    fork: () => notUsed('conversations.fork'),
+    fork: forks.fork,
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    setDraft: (_key, patch) => {
-      drafts.push(patch);
-      push({ draft: { ...conversation.draft, ...patch } });
-    },
-    stageSwitch: (_key, choice) => {
-      switches.push(choice);
-      push({ stagedSwitch: choice });
-    },
+    ...draftEdits,
     send: async (_key, options): Promise<SendResult> => {
       sends.push(options.activeTurnBehavior);
       sendLikeTheService(conversation, push, sendFailure);
@@ -348,5 +387,6 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     olderLoads: () => olderLoads,
     turnTools,
     subagents: subagentWatch,
+    forks,
   };
 }
