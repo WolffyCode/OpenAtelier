@@ -11,6 +11,7 @@ import {
 import {
   createFakeAgents,
   createFakeConversations,
+  createFakeFs,
   createFakeHosts,
   createFakeWorkspaces,
   onlineConnection,
@@ -27,6 +28,7 @@ async function startChat(conversation = conversationOf({ agent: agentOf() })) {
     hosts: createFakeHosts(onlineConnection()).hosts,
     agents: agents.proxy,
     workspaces: createFakeWorkspaces(),
+    fs: createFakeFs(),
     chatRenderers: createTestChatRenderers().registry,
   });
   const callsTo = (method: string) =>

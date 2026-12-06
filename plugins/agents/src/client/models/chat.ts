@@ -19,6 +19,7 @@ import {
   type HostConnectionInfo,
   type PermissionResponse,
 } from '@openatelier/sdk';
+import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { applyChoice, CHAT_ACTION_COMMANDS, chatActionCommands } from './chat-actions.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
@@ -48,11 +49,16 @@ export interface ChatState {
   readonly sendError: string | null;
   /** 这张卡里运行中插的话（按 messageId）：时间线上写「插话：这一轮里一起处理」。 */
   readonly steeredMessageIds: readonly string[];
+  /** 刚打开一个新对话，还没把焦点放进输入框。 */
+  readonly isInputWanted: boolean;
   /** 卡顶上的改名输入框开着没有。 */
   readonly isRenaming: boolean;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
   readonly renderScope: ChatRenderScope;
 }
+
+// 选择器按它记「给新对话选目录」上次停在哪，每台电脑分开记
+const PICK_PLACE_MEMORY_KEY = 'openatelier.agents/pick-place';
 
 const emptyOutput = z.object({});
 const requestRef = { requestId: z.string().min(1) };
@@ -61,7 +67,14 @@ const CHAT_COMMANDS = {
   reveal: {
     input: z.object({ target: z.unknown(), hints: z.unknown() }),
     output: emptyOutput,
-    describe: '打开到这个对话时外壳调它；对话卡打开就显示最新的，不用另外做什么',
+    describe: '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  settleInputFocus: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '界面把焦点放进输入框以后调它：同一次打开只放一次，卡片滚走再回来不抢焦点',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -76,6 +89,13 @@ const CHAT_COMMANDS = {
     input: z.object({ workspaceId: workspaceIdSchema.nullable() }),
     output: emptyOutput,
     describe: '草稿时换位置（放进哪个项目目录），null 是不放项目；对话建出来以后不能换',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  pickDraftWorkspace: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '草稿时经文件选择器选一个目录，打开它并把草稿放进去；取消时什么都不变',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -234,7 +254,10 @@ function respondCommands(ctx: Context): Pick<ChatCommands, 'approve' | 'deny' | 
 
 function draftCommands(
   ctx: Context,
-): Pick<ChatCommands, 'setDraftText' | 'setDraftWorkspace' | 'setChoice' | 'cancelSwitch'> {
+): Pick<
+  ChatCommands,
+  'setDraftText' | 'setDraftWorkspace' | 'pickDraftWorkspace' | 'setChoice' | 'cancelSwitch'
+> {
   return {
     setDraftText: ({ text }, { getState }) => {
       ctx.conversations.setDraft(getState().key, { text });
@@ -242,6 +265,26 @@ function draftCommands(
     },
     setDraftWorkspace: ({ workspaceId }, { getState }) => {
       ctx.conversations.setDraft(getState().key, { workspaceId });
+      return {};
+    },
+    pickDraftWorkspace: async (_input, { getState }) => {
+      const { key } = getState();
+      const { hostId } = key;
+      // 草稿建在这台 host 上，换电脑要另开一个草稿，所以只在这台上选
+      const picked = await ctx.filePicker.pick({
+        hostId,
+        lockHost: true,
+        mode: 'directory',
+        title: chatMessages.ref('pickPlaceTitle'),
+        confirmLabel: chatMessages.ref('pickPlaceConfirm'),
+        rememberKey: PICK_PLACE_MEMORY_KEY,
+      });
+      const path = picked?.paths[0];
+      if (path === undefined) {
+        return {};
+      }
+      const workspace = await ctx.workspaces.call('open', { hostId, path });
+      ctx.conversations.setDraft(key, { workspaceId: workspace.id });
       return {};
     },
     setChoice: async (picked, { getState }) => {
@@ -335,14 +378,28 @@ function viewCommands(
   sources: { readonly refresh: () => void },
 ): Pick<
   ChatCommands,
-  'reveal' | 'loadOlder' | 'setExpanded' | 'archive' | 'retryConnection' | 'refreshProviders'
+  | 'reveal'
+  | 'settleInputFocus'
+  | 'loadOlder'
+  | 'setExpanded'
+  | 'archive'
+  | 'retryConnection'
+  | 'refreshProviders'
 > {
   return {
     refreshProviders: () => {
       sources.refresh();
       return {};
     },
-    reveal: () => ({}),
+    reveal: (_input, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, isInputWanted: state.conversation?.phase === 'draft' });
+      return {};
+    },
+    settleInputFocus: (_input, { getState, setState }) => {
+      setState({ ...getState(), isInputWanted: false });
+      return {};
+    },
     loadOlder: async (_input, { getState }) => {
       await ctx.conversations.loadOlder(getState().key);
       return {};
@@ -460,6 +517,7 @@ export const chatModel = defineModel({
       expandedKeys: persisted?.expandedKeys ?? [],
       sendError: null,
       steeredMessageIds: [],
+      isInputWanted: false,
       isRenaming: false,
       renderScope,
     };

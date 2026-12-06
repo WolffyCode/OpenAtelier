@@ -1,0 +1,173 @@
+/* 输入区工具栏里的控件。外面的输入框是容器（名字 chat-input），变窄时按先后收起按钮上的字 */
+
+.anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.control,
+.loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #c5cad3;
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.loading {
+  color: var(--oa-fg-xmuted);
+  cursor: default;
+}
+
+.control:hover,
+.control[aria-expanded='true'] {
+  background: #333943;
+  color: var(--oa-fg);
+}
+
+.danger,
+.danger:hover {
+  background: rgba(247, 121, 109, 0.12);
+  color: #ff9d92;
+}
+
+/* 四段是一个按钮：模型名最亮，别的灰，中间小圆点隔开 */
+.segments {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  transition: background 0.18s;
+}
+
+.segments:hover,
+.segments:has([aria-expanded='true']) {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.segment {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.segment + .segment {
+  margin-left: 7px;
+}
+
+.segment + .segment::before {
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #59616e;
+  content: '';
+  transform: translateY(-50%);
+}
+
+/* 模型名最要紧，不收起，放不下时截短 */
+.model {
+  flex-shrink: 1;
+  color: var(--oa-fg);
+  font-weight: 500;
+}
+
+.strength {
+  color: #c5cad3;
+}
+
+.segment:hover,
+.segment[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.modelName {
+  overflow: hidden;
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
+
+/* 已经选了别的 CLI，等下一条消息换过去 */
+.staged::after {
+  position: absolute;
+  top: 4px;
+  left: 17px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #61afef;
+  box-shadow: 0 0 0 2px #23272e;
+  content: '';
+}
+
+.bars {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 12px;
+}
+
+.bars i {
+  width: 3px;
+  border-radius: 1px;
+  background: #545c68;
+}
+
+.bars .filled {
+  background: var(--bars-color, var(--oa-accent-bright));
+}
+
+@container chat-input (max-width: 545px) {
+  .cliName {
+    display: none;
+  }
+}
+
+@container chat-input (max-width: 460px) {
+  .modeName {
+    display: none;
+  }
+}
+
+@container chat-input (max-width: 405px) {
+  .supplier {
+    display: none;
+  }
+}
+
+@container chat-input (max-width: 350px) {
+  .strengthName {
+    display: none;
+  }
+}

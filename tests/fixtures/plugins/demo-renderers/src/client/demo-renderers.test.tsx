@@ -231,7 +231,9 @@ describe('示例第三方插件静态装上', () => {
           session={SESSION}
           draftText={EMPTY_DRAFT}
           choice={null}
+          isSwitchStaged={false}
           providers={null}
+          recallChoice={() => null}
           actions={{ insertText, setChoice: vi.fn<(choice: ProviderChoice) => void>() }}
         />
       </>,

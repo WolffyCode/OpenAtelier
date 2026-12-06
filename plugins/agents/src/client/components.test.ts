@@ -7,6 +7,7 @@ import { agentOf, conversationOf, TEST_AGENT_ID, TEST_HOST } from './models/chat
 import {
   createFakeAgents,
   createFakeConversations,
+  createFakeFs,
   createFakeHosts,
   createFakeWorkspaces,
   onlineConnection,
@@ -24,6 +25,7 @@ async function startDraft() {
     hosts: createFakeHosts(onlineConnection()).hosts,
     agents: createFakeAgents({}).proxy,
     workspaces: createFakeWorkspaces(),
+    fs: createFakeFs(),
     chatRenderers: createTestChatRenderers().registry,
   });
   return { model, conversations };

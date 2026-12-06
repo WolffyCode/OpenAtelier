@@ -1,5 +1,5 @@
 /**
- * 对话卡的端到端验收（需求 0038、0040）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
+ * 对话卡的端到端验收（需求 0038、0040、0049）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
  * Node 这边用无头客户端建好目录，页面里的对话卡发消息、看回复、批准、停止、改名、改模型、理排队、归档和恢复。
  */
 import {
@@ -23,7 +23,9 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const CHAT = 'openatelier.agents/chat';
+const TREE = 'openatelier.agents/tree';
 const CARD_SIZE = { w: 14, h: 18 };
+const TREE_SIZE = { w: 6, h: 18 };
 const ENGINE_SERVICES = ['agents', 'workspaces'] as const;
 const createdCardSchema = z.object({ cardId: z.string(), tabId: z.string() });
 
@@ -112,6 +114,11 @@ function chatInput(page: Page) {
   return page.getByRole('textbox', { name: /接着聊|也可以直接说/u });
 }
 
+/** 输入框里那个四段按钮的一段。 */
+function modelSegment(page: Page, name: 'CLI' | '模型提供方' | '模型' | '强度'): Locator {
+  return page.getByRole('group', { name: '模型和强度' }).getByTitle(name, { exact: true });
+}
+
 /** 不滚动地聚焦输入框。 */
 async function focusInput(page: Page): Promise<void> {
   const input = chatInput(page);
@@ -158,6 +165,51 @@ async function cardMenu(page: Page, cardId: string, item: string): Promise<void>
 
 test.use({ locale: 'zh-CN' });
 
+test('新对话：在树上开，选一个树里没有的目录，发出第一条；输入框滑到底部，目录自动加进这棵树（需求 0049）', async ({
+  page,
+}) => {
+  environment.fakeModel.script({
+    whenUserSays: 'MARK_DRAFT',
+    reply: { kind: 'text', text: 'the draft answer' },
+  });
+  await openPage(page);
+  const created = await page.evaluate(
+    (input) => globalThis.openatelierTest?.dispatchCanvas('createCard', input),
+    {
+      tab: { kind: 'content', component: TREE, params: {} },
+      size: TREE_SIZE,
+      at: { col: 0, row: 0 },
+      viewCol: 0,
+    },
+  );
+  const tree = page.locator(`[data-card-id="${createdCardSchema.parse(created).cardId}"]`);
+  await tree.getByRole('button', { name: '新对话', exact: true }).first().click(WITHOUT_SCROLLING);
+  await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
+  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  await expect(input).toBeFocused();
+  const before = await boxOf(input, '输入框');
+  await page
+    .getByRole('group', { name: '在哪台电脑的哪个目录' })
+    .getByTitle('目录')
+    .click(WITHOUT_SCROLLING);
+  await page
+    .getByRole('dialog', { name: '在哪台电脑的哪个目录' })
+    .getByRole('menuitemradio', { name: workspace.name })
+    .click(WITHOUT_SCROLLING);
+  await expect(tree.getByText(workspace.name)).toHaveCount(0);
+  await expect(input).toBeFocused();
+  // CLI 列表到了才能发
+  await expect(modelSegment(page, '模型')).toBeVisible();
+  await page.keyboard.insertText('please MARK_DRAFT');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('the draft answer')).toBeVisible();
+  await expect(page.getByTitle('对话开始后不能换位置')).toContainText(workspace.name);
+  await expect
+    .poll(async () => (await boxOf(chatInput(page), '输入框')).y)
+    .toBeGreaterThan(before.y);
+  await expect(tree.getByText(workspace.name)).toBeVisible();
+});
+
 test('已有对话：打开看到回复和每轮底下一行；选择器显示对话现在的 CLI、模型、强度、模式', async ({
   page,
 }) => {
@@ -167,8 +219,9 @@ test('已有对话：打开看到回复和每轮底下一行；选择器显示�
   await expect(page.getByText('the opening answer')).toBeVisible();
   await expect(page.getByText('复制这一轮')).toBeVisible();
   await expect(page.getByText('对话从这里开始')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'CLI 和模型' })).toContainText('Claude · Opus 5.5');
-  await expect(page.getByRole('button', { name: '强度' })).toBeEnabled();
+  await expect(modelSegment(page, 'CLI')).toContainText('Claude');
+  await expect(modelSegment(page, '模型')).toContainText('Opus 5.5');
+  await expect(modelSegment(page, '强度')).toBeEnabled();
   await expect(page.getByRole('button', { name: '模式' })).toBeEnabled();
 });
 
@@ -263,10 +316,10 @@ test('对话里换模型、换模式：马上生效，后台跟着变（需求 0
   await openChat(page, agentId);
   await expect(page.getByText('config ready')).toBeVisible();
   const before = await agentOnHost(agentId);
-  await page.getByRole('button', { name: 'CLI 和模型' }).click(WITHOUT_SCROLLING);
-  await expect(page.getByText(/改模型、强度、模式马上生效/u)).toBeVisible();
+  await modelSegment(page, '模型').click(WITHOUT_SCROLLING);
+  await expect(page.getByText('选了马上生效，下一轮就用新的')).toBeVisible();
   await page
-    .getByRole('group', { name: '模型' })
+    .getByRole('group', { name: '模型', exact: true })
     .getByRole('menuitemradio', { checked: false })
     .first()
     .click(WITHOUT_SCROLLING);

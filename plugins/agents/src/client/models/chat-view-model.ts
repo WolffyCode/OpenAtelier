@@ -4,10 +4,12 @@ import type {
   ProviderChoice,
   ProviderInfo,
   QueueState,
+  Workspace,
   WorkspaceId,
 } from '@openatelier/sdk';
 import { chatBannerOf, type ChatBanner } from './chat-banner.ts';
 import { currentChoiceOf } from './chat-choice.ts';
+import { sessionInfoOf } from './chat-session.ts';
 import type { ChatState } from './chat.ts';
 
 /** 对话卡整体的样子：顶上那一条、归档、草稿空着、要你处理的请求。 */
@@ -49,10 +51,9 @@ export function chatFrameOf(state: ChatState, isReadOnly: boolean): ChatFrame {
   };
 }
 
-/** 输入区要的那几样对话数据：草稿的文字和位置、排队、暂存的切换、现在的选择。 */
+/** 输入区要的那几样对话数据：草稿的文字、排队、暂存的切换、现在的选择。 */
 export interface ComposerData {
   readonly draftText: string;
-  readonly workspaceId: WorkspaceId | null;
   readonly queue: QueueState | null;
   readonly stagedSwitch: ProviderChoice | null;
   readonly choice: ProviderChoice | null;
@@ -60,7 +61,6 @@ export interface ComposerData {
 
 const EMPTY_COMPOSER: ComposerData = {
   draftText: '',
-  workspaceId: null,
   queue: null,
   stagedSwitch: null,
   choice: null,
@@ -74,7 +74,6 @@ export function composerDataOf(state: ChatState): ComposerData {
   }
   return {
     draftText: conversation.draft.text,
-    workspaceId: conversation.draft.workspaceId,
     queue: conversation.queue,
     stagedSwitch: conversation.stagedSwitch,
     choice: currentChoiceOf(conversation),
@@ -94,4 +93,32 @@ export function choiceLabelOf(
     parts.push(modelName);
   }
   return parts.join(NAME_SEPARATOR);
+}
+
+/** 对话在哪：哪台电脑、哪个目录。 */
+export interface ChatPlace {
+  /** 电脑的名字；就是当前这台时为 `null`，界面写「本机」。 */
+  readonly hostName: string | null;
+  readonly isHostOnline: boolean;
+  readonly workspaces: readonly Workspace[];
+  /** 草稿放进哪个目录；`null` 是不放项目。 */
+  readonly workspaceId: WorkspaceId | null;
+  /** 对话跑在哪个目录里；草稿没放项目时为 `null`。 */
+  readonly cwd: string | null;
+  readonly homePath: string | null;
+}
+
+const ONLINE = 'online';
+
+/** 对话在哪，见 {@link ChatPlace}。 */
+export function chatPlaceOf(state: ChatState): ChatPlace {
+  const { connection, sources, conversation } = state;
+  return {
+    hostName: connection?.isLocal === false ? connection.address : null,
+    isHostOnline: connection?.state === ONLINE,
+    workspaces: sources.workspaces,
+    workspaceId: conversation?.draft.workspaceId ?? null,
+    cwd: sessionInfoOf(state).cwd,
+    homePath: sources.homePath,
+  };
 }
