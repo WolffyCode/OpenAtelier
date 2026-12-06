@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { HostId } from '@openatelier/protocol';
 import { Context, type Component, type Fiber } from 'cordis';
 import { HostServer } from './connection/host-server.ts';
+import { provideFsService } from './fs/fs-service.ts';
 import { issueWindowCredential, loadHostId, newHostEpoch } from './identity.ts';
 import { exportLogsToFile, type LogFile } from './log-file.ts';
 import { provideHostService } from './remote/host-service.ts';
@@ -13,6 +14,8 @@ import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
 export interface HostOptions {
   /** 数据目录（`OPENATELIER_HOME`）：`hostId`、日志都在这里。没有就按 0700 建。 */
   readonly home: string;
+  /** 用户的主目录：文件服务的个人收藏、目录建议从这里开始。由入口读环境给出，测试给临时目录。 */
+  readonly userHome: string;
   /** host 自己的版本，`welcome` 里给客户端。 */
   readonly hostVersion: string;
   /** 给了就签一份窗口凭据写进这个文件（0600）；不给时谁都连不上。只给测试和开发用。 */
@@ -116,7 +119,7 @@ class RunningHost implements Host {
 }
 
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、`ctx.remote` 和内置的 `host` 服务、WebSocket 服务。
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、`ctx.remote` 和内置的 `host`、`fs` 服务、WebSocket 服务。
  * 还没装插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了时
  */
@@ -129,13 +132,15 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const hostEpoch = newHostEpoch();
   const credentials = await issueWindowCredential(options.testCredentialFile);
   const hub = new RemoteHub(root);
+  const timers = options.timers ?? SYSTEM_TIMERS;
   provideHostService(hub);
+  await provideFsService(hub, { home, userHome: options.userHome, timers });
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
     identity: { hostId, hostEpoch, hostVersion },
     credentials,
-    timers: options.timers ?? SYSTEM_TIMERS,
+    timers,
     logger,
   });
   logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, hostVersion);
