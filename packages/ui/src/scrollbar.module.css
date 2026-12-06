@@ -1,0 +1,23 @@
+/* 滚动条平时看不见，鼠标在滚动区里才出一条 6px 的半透明细条；所有能滚的界面都用这一条规则 */
+.subtleScrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.subtleScrollbar:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.13) transparent;
+}
+
+.subtleScrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.subtleScrollbar::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+
+.subtleScrollbar:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.13);
+}
