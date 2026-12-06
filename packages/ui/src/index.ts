@@ -32,4 +32,14 @@ export { subtleScrollbar } from './scrollbar.ts';
 export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';
 export { countDiffLines, UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';
+export { KEY_ATTRIBUTE, useVirtualRows, type VirtualRowsOptions } from './use-virtual-rows.ts';
+export {
+  anchorAt,
+  layoutRows,
+  visibleRows,
+  type ListViewport,
+  type RowAnchor,
+  type RowLayout,
+  type RowRange,
+} from './virtual-rows.ts';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';

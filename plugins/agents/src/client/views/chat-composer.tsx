@@ -63,7 +63,8 @@ export interface ComposerProps {
   readonly onStop: () => void;
   readonly onChoice: (choice: ProviderChoice) => void;
   readonly onCancelSwitch: () => void;
-  readonly onWorkspace: (workspaceId: WorkspaceId) => void;
+  /** 换位置；`null` 是不放项目。 */
+  readonly onWorkspace: (workspaceId: WorkspaceId | null) => void;
   /** 撤回一条排队的消息，文字放回输入框。 */
   readonly onEditQueued: (messageId: string) => void;
   /** 现在就发这一条和排在它前面的。 */
@@ -78,6 +79,8 @@ const SETTINGS_ICON = 'settings';
 const SEND_ICON = 'arrow-up';
 const STOP_ICON = 'square';
 const FOLDER_ICON = 'folder';
+const NO_PROJECT_ICON = 'minus';
+const NO_PROJECT_KEY = 'no-project';
 const CHEVRON_ICON = 'chevron-down';
 const ICON_SIZE = 14;
 const SMALL_ICON = 12;
@@ -121,19 +124,38 @@ function useDraftText(draftText: string, onTextChange: (text: string) => void) {
   return { text, change, clearForSend, resync };
 }
 
-function LocationPicker(props: {
+interface LocationProps {
   readonly isDraft: boolean;
   readonly workspaces: readonly Workspace[];
   readonly workspaceId: WorkspaceId | null;
   readonly cwd: string | null;
   readonly isDisabled: boolean;
-  readonly onWorkspace: (workspaceId: WorkspaceId) => void;
-}): ReactNode {
+  readonly onWorkspace: (workspaceId: WorkspaceId | null) => void;
+}
+
+/** 位置下拉里的一项：一个项目目录，或者「不放项目」（`id` 为 `null`）。 */
+interface LocationItem {
+  readonly id: WorkspaceId | null;
+  readonly name: string;
+  readonly path: string | undefined;
+}
+
+// 「不放项目」排在最前：跟选目录对称，放不放都在同一个下拉里
+function locationItemsOf(workspaces: readonly Workspace[], noProject: string): LocationItem[] {
+  const projects = workspaces.map((workspace) => ({
+    id: workspace.id,
+    name: workspace.name,
+    path: workspace.path,
+  }));
+  return [{ id: null, name: noProject, path: undefined }, ...projects];
+}
+
+function LocationPicker(props: LocationProps): ReactNode {
   const text = useText(chatMessages);
   const [isOpen, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const current = props.workspaces.find((workspace) => workspace.id === props.workspaceId);
-  const label = current?.name ?? props.cwd?.split('/').at(-1) ?? text.chooseLocation;
+  const label = current?.name ?? props.cwd?.split('/').at(-1) ?? text.noProject;
   if (!props.isDraft) {
     return (
       <span className={styles.location} title={text.locationLocked}>
@@ -157,24 +179,21 @@ function LocationPicker(props: {
         <Icon name={CHEVRON_ICON} size={SMALL_ICON} />
       </button>
       <ChatPopover isOpen={isOpen} onClose={close} label={text.location} className={styles.menu}>
-        {props.workspaces.map((workspace) => (
+        {locationItemsOf(props.workspaces, text.noProject).map((item) => (
           <button
-            key={workspace.id}
+            key={item.id ?? NO_PROJECT_KEY}
             type={PLAIN_BUTTON}
             role={ROLES.menuItemRadio}
-            aria-checked={workspace.id === props.workspaceId}
-            className={joinClassNames(
-              styles.menuItem,
-              workspace.id === props.workspaceId && styles.on,
-            )}
-            title={workspace.path}
+            aria-checked={item.id === props.workspaceId}
+            className={joinClassNames(styles.menuItem, item.id === props.workspaceId && styles.on)}
+            title={item.path}
             onClick={() => {
-              props.onWorkspace(workspace.id);
+              props.onWorkspace(item.id);
               close();
             }}
           >
-            <Icon name={FOLDER_ICON} size={SMALL_ICON} />
-            {workspace.name}
+            <Icon name={item.id === null ? NO_PROJECT_ICON : FOLDER_ICON} size={SMALL_ICON} />
+            {item.name}
           </button>
         ))}
       </ChatPopover>
