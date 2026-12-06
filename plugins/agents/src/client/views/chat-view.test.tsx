@@ -884,6 +884,8 @@ describe('输入框里的 @ 和 /', () => {
     await userEvent.keyboard('看看 @app');
     await expect.element(suggestions().last().getByText('src/app.ts')).toBeVisible();
     await expect.element(suggestions().last()).toHaveAttribute('aria-selected', 'true');
+    // 打字停一下才查，机器忙时「app」的结果会晚到；等它到了（只剩两项）再按键
+    await expect.poll(() => suggestions().elements()).toHaveLength(2);
     await userEvent.keyboard('{ArrowUp}');
     await expect.element(suggestions().first()).toHaveAttribute('aria-selected', 'true');
     await userEvent.keyboard('{ArrowDown}{Enter}');

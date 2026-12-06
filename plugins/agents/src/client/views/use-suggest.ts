@@ -34,6 +34,13 @@ export interface SuggestSource {
 const SEARCH_DELAY_MS = 180;
 const SKILL = 'skill';
 
+const NOT_FOUND = -1;
+
+// 一项在这一次菜单里的身份：文件是路径，命令是名字
+function optionKeyOf(option: SuggestOption): string {
+  return option.kind === 'file' ? option.file.path : option.command.name;
+}
+
 // 菜单在输入框上面：最匹配的放最下面，离光标最近
 function optionsOf(trigger: ComposerTrigger, lookups: ComposerLookups): readonly SuggestOption[] {
   if (trigger.kind === 'file') {
@@ -143,15 +150,17 @@ export function useSuggest(
 ): Suggest {
   const [cursor, setCursor] = useState(text.length);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
-  const [choice, setChoice] = useState<{ query: string; index: number } | null>(null);
+  const [choice, setChoice] = useState<{ query: string; key: string } | null>(null);
   const found = usableTrigger(composerTriggerOf(text, cursor), source);
   const trigger = found !== null && found.start === dismissedStart ? null : found;
   useLookups(trigger, source);
   const options = trigger === null ? [] : optionsOf(trigger, source.lookups);
-  const isChoiceCurrent = choice !== null && choice.query === trigger?.query;
-  const selectedIndex = isChoiceCurrent
-    ? Math.min(choice.index, options.length - 1)
-    : options.length - 1;
+  // 选中认的是选的那一项本身，不是它排第几：查询结果晚到、重排时，用户选的那项还在就还选着
+  const chosenIndex =
+    choice !== null && choice.query === trigger?.query
+      ? options.findIndex((option) => optionKeyOf(option) === choice.key)
+      : NOT_FOUND;
+  const selectedIndex = chosenIndex === NOT_FOUND ? options.length - 1 : chosenIndex;
   const choose = (option: SuggestOption) => {
     if (trigger === null) {
       return;
@@ -166,7 +175,10 @@ export function useSuggest(
   };
   const move = (step: number) => {
     const index = (selectedIndex + step + options.length) % options.length;
-    setChoice({ query: trigger?.query ?? '', index });
+    const option = options[index];
+    if (option !== undefined) {
+      setChoice({ query: trigger?.query ?? '', key: optionKeyOf(option) });
+    }
   };
   const dismiss = () => setDismissedStart(trigger?.start ?? null);
   const selected = options[selectedIndex];
