@@ -93,8 +93,8 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
 
-- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），装上示例卡片（`tests/fixtures/plugins/demo-cards`）和测试钩子。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。
-- **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），装上示例卡片（`tests/fixtures/plugins/demo-cards`）和测试钩子；示例设置页签（`tests/fixtures/plugins/demo-settings`）也打进去，但平时不装，测试经钩子的 `demoSettings` 装上、卸掉。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。
+- **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，装卸示例设置页签，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
 - **正式构建里没有它们**：`apps/web/build.test.ts`（Node 项目）分别跑正式构建和测试构建，核对产物里有没有示例卡片和测试钩子的代码。
 
 ## 性能测试
