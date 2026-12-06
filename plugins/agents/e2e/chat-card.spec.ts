@@ -1,0 +1,200 @@
+/**
+ * 对话卡的端到端验收（需求 0038）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
+ * Node 这边用无头客户端建好目录，页面里的对话卡发消息、看回复、批准、停止、往上翻。
+ */
+import { workspacesContract, z, type HostId, type Workspace } from '@openatelier/sdk';
+import { startHeadlessClient, type HeadlessClient } from '@openatelier/testkit/headless';
+import {
+  createIsolatedEnvironment,
+  startHostProcess,
+  waitUntil,
+  type HostProcess,
+  type IsolatedEnvironment,
+} from '@openatelier/testkit/node';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+const CHAT = 'openatelier.agents/chat';
+const CARD_SIZE = { w: 14, h: 18 };
+const ENGINE_SERVICES = ['agents', 'workspaces'] as const;
+const createdCardSchema = z.object({ cardId: z.string(), tabId: z.string() });
+
+let environment: IsolatedEnvironment;
+let host: HostProcess;
+let client: HeadlessClient;
+let hostId: HostId;
+let workspace: Workspace;
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async () => {
+  environment = await createIsolatedEnvironment();
+  host = await startHostProcess({
+    home: environment.openatelierHome,
+    env: environment.baseEnvironment,
+  });
+  client = startHeadlessClient({ endpoints: [{ address: host.url, credential: host.credential }] });
+  hostId = await client.hosts.whenOnline(host.url);
+  await waitUntil(async () => {
+    const services = client.hosts.get(hostId)?.services ?? {};
+    return ENGINE_SERVICES.every((name) => services[name]?.available ?? false) ? true : undefined;
+  }, '对话服务可用');
+  workspace = await client.hosts
+    .proxy(workspacesContract)
+    .call('open', { hostId, path: environment.projectDirectory });
+});
+
+test.afterAll(async () => {
+  await client?.close();
+  await host?.stop();
+  await environment?.dispose();
+});
+
+/** 打开测试构建的页面，把这台 host 登记进去，等它连上。 */
+async function openPage(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  await page.evaluate((endpoint) => globalThis.openatelierTest?.hosts.add(endpoint), {
+    address: host.url,
+    credential: host.credential,
+    isLocal: true,
+  });
+  await expect
+    .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
+    .toBe('online');
+}
+
+/** 在画布上开一张对话卡，打开 `agentId` 这个对话。 */
+async function openChat(page: Page, agentId: string): Promise<{ cardId: string; tabId: string }> {
+  const created = await page.evaluate(
+    (input) => globalThis.openatelierTest?.dispatchCanvas('createCard', input),
+    {
+      tab: { kind: 'content', component: CHAT, params: { hostId, agentId } },
+      size: CARD_SIZE,
+      at: { col: 0, row: 0 },
+      viewCol: 0,
+    },
+  );
+  return createdCardSchema.parse(created);
+}
+
+/** 在 Node 这边建一个对话、发第一条，等它回完；返回对话 id。 */
+async function startConversation(marker: string, replyText: string): Promise<string> {
+  const reply = environment.fakeModel.script({
+    whenUserSays: marker,
+    reply: { kind: 'text', text: replyText },
+  });
+  const draft = client.conversations.createDraft({
+    hostId,
+    workspaceId: workspace.id,
+    choice: { provider: 'claude' },
+  });
+  client.conversations.setDraft(draft.key, { text: `please ${marker}` });
+  await client.conversations.send(draft.key, { activeTurnBehavior: 'steer' });
+  await reply.taken;
+  return draft.key.agentId;
+}
+
+// 端到端里不让 Playwright 为了聚焦、点击自己滚画布（docs/testing.md「测试纪律」）
+const WITHOUT_SCROLLING = { scroll: 'none' } as const;
+
+function chatInput(page: Page) {
+  return page.getByRole('textbox', { name: /接着聊|也可以直接说/u });
+}
+
+/** 不滚动地聚焦输入框。 */
+async function focusInput(page: Page): Promise<void> {
+  const input = chatInput(page);
+  await expect(input).toBeEditable();
+  await input.evaluate((element) => {
+    if (element instanceof HTMLElement) {
+      element.focus({ preventScroll: true });
+    }
+  });
+}
+
+/** 在对话卡的输入框里打字，按 `key` 发出去。 */
+async function typeAndSend(page: Page, text: string, key = 'Enter'): Promise<void> {
+  await focusInput(page);
+  await page.keyboard.insertText(text);
+  await page.keyboard.press(key);
+}
+
+test.use({ locale: 'zh-CN' });
+
+test('已有对话：打开看到回复和每轮底下一行；选择器显示对话现在的 CLI、模型、强度、模式', async ({
+  page,
+}) => {
+  const agentId = await startConversation('MARK_OPEN', 'the opening answer');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('the opening answer')).toBeVisible();
+  await expect(page.getByText('复制这一轮')).toBeVisible();
+  await expect(page.getByText('对话从这里开始')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'CLI 和模型' })).toContainText('Claude · Opus 5.5');
+  await expect(
+    page.getByRole('button', { name: '对话里改模型、强度、模式还不支持' }).first(),
+  ).toBeDisabled();
+});
+
+test('在卡里发一条：自己的消息马上出现，回复在卡里一点点长出来', async ({ page }) => {
+  const agentId = await startConversation('MARK_SEND_A', 'answer a');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('answer a')).toBeVisible();
+  environment.fakeModel.script({
+    whenUserSays: 'MARK_SEND_B',
+    reply: { kind: 'text', text: 'the second answer streams in' },
+  });
+  await typeAndSend(page, 'now MARK_SEND_B');
+  await expect(page.getByText('now MARK_SEND_B')).toBeVisible();
+  await expect(page.getByText('the second answer streams in')).toBeVisible();
+  await expect(chatInput(page)).toHaveValue('');
+});
+
+test('要批准时：输入框正上方一张权限卡写着命令；点「允许一次」，命令执行了，卡消失', async ({
+  page,
+}) => {
+  const agentId = await startConversation('MARK_TOOL_A', 'ready');
+  const target = join(environment.root, 'chat-card.txt');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('ready')).toBeVisible();
+  environment.fakeModel.script({
+    whenUserSays: 'MARK_TOOL_B',
+    reply: { kind: 'tool-call', command: `echo card >> ${target}` },
+  });
+  await typeAndSend(page, 'run MARK_TOOL_B');
+  const dock = page.getByTestId('chat-dock');
+  await expect(dock).toContainText('要运行命令');
+  await expect(dock).toContainText(`echo card >> ${target}`);
+  await expect(page.getByText('等你在下面处理…')).toBeVisible();
+  await expect(page.getByText('直接发消息 = 拒绝上面的请求，按你说的来')).toBeVisible();
+  await dock.getByRole('button', { name: '允许一次' }).click(WITHOUT_SCROLLING);
+  await expect(dock).toHaveCount(0);
+  await expect.poll(() => readFile(target, 'utf8').catch(() => '')).toBe('card\n');
+});
+
+test('运行中：发送键变成停止；⌃↩ 排到这一轮之后；Esc 停止，排队的挂起', async ({ page }) => {
+  const agentId = await startConversation('MARK_RUN_A', 'idle now');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('idle now')).toBeVisible();
+  const held = environment.fakeModel.script({
+    whenUserSays: 'MARK_RUN_B',
+    reply: { kind: 'text', text: 'a reply that never finishes' },
+    isHeld: true,
+  });
+  await typeAndSend(page, 'start MARK_RUN_B');
+  await held.taken;
+  await expect(page.getByRole('button', { name: '停止' }).first()).toBeVisible();
+  await expect(page.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')).toBeVisible();
+  await typeAndSend(page, 'queued after this turn', 'Control+Enter');
+  await expect(page.getByText('排队的消息（1）· 这一轮跑完按顺序发')).toBeVisible();
+  await focusInput(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('停止后暂停了，发一条消息就接着发')).toBeVisible();
+  await expect(page.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')).toHaveCount(0);
+  held.release();
+});

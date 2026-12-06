@@ -12,6 +12,7 @@ import {
   type HostId,
   type NewDraftInput,
 } from '@openatelier/sdk';
+import { CHAT_TYPE } from './chat.ts';
 import type { TreeBackend } from './tree-backend.ts';
 import { neighborKey } from './tree-navigation.ts';
 import { connectTreeSources } from './tree-sources.ts';
@@ -23,9 +24,6 @@ import {
   type TreeData,
   type TreeProject,
 } from './tree-rows.ts';
-
-/** 对话卡的场景：打开一个对话就是打开到这个场景，目标是 `{ hostId, agentId }`。 */
-export const CHAT_KIND = 'openatelier.agents/chat';
 
 const projectSchema = z.object({
   hostId: hostIdSchema,
@@ -294,7 +292,7 @@ function conversationCommands(
   return {
     openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
       setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
-      await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId }, placement });
+      await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId }, placement });
       return {};
     },
     newConversation: async (input, { getState, setState }) => {
@@ -302,7 +300,7 @@ function conversationCommands(
       const { hostId, agentId } = draft.key;
       setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
       try {
-        await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId } });
+        await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId } });
       } finally {
         // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
         draft.release();

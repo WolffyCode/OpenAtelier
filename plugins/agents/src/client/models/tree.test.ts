@@ -3,7 +3,8 @@ import { createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project } from './test-agents.ts';
 import { fakeConversations, fakeLocalHost, fakeWorkspaces } from './test-services.ts';
-import { CHAT_KIND, treeModel, withProjectAdded, type TreeState } from './tree.ts';
+import { CHAT_TYPE } from './chat.ts';
+import { treeModel, withProjectAdded, type TreeState } from './tree.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
@@ -98,8 +99,8 @@ describe('对话树的模型', () => {
     });
     expect(tree.getState().selectedKey).toBe(`conversation/${HOST}/${AGENT}`);
     expect(open.requests).toEqual([
-      { kind: CHAT_KIND, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
-      { kind: CHAT_KIND, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
+      { kind: CHAT_TYPE, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
+      { kind: CHAT_TYPE, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
     ]);
   });
 
@@ -116,7 +117,7 @@ describe('对话树的模型', () => {
     expect(conversations.drafts).toEqual([{ hostId: HOST }]);
     const [draftKey] = conversations.releasedKeys;
     expect(draftKey).toBeDefined();
-    expect(open.requests).toEqual([{ kind: CHAT_KIND, target: draftKey }]);
+    expect(open.requests).toEqual([{ kind: CHAT_TYPE, target: draftKey }]);
     expect(releasedWhenOpening).toEqual([0]);
     expect(tree.getState().selectedKey).toBe(
       conversationKeyOf(draftKey?.hostId ?? HOST, draftKey?.agentId ?? AGENT),

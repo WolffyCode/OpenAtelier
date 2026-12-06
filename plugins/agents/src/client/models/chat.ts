@@ -1,0 +1,447 @@
+import {
+  agentIdSchema,
+  defineModel,
+  hostIdSchema,
+  jsonValueSchema,
+  providerChoiceSchema,
+  RemoteError,
+  workspaceIdSchema,
+  z,
+  type ActiveTurnBehavior,
+  type ChatRenderScope,
+  type CommandImplementations,
+  type CommandSpecs,
+  type Context,
+  type Conversation,
+  type ConversationItem,
+  type ConversationKey,
+  type ConversationLease,
+  type HostConnectionInfo,
+  type PermissionResponse,
+  type ProviderChoice,
+} from '@openatelier/sdk';
+import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
+import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
+
+/** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
+export const CHAT_TYPE = 'openatelier.agents/chat';
+
+const paramsSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
+
+type ChatParams = z.output<typeof paramsSchema>;
+
+/** 存下来的只有「自己怎么看」：展开了哪些条目、哪几组工具调用。 */
+const persistedSchema = z.object({ expandedKeys: z.array(z.string()) });
+
+type ChatPersisted = z.output<typeof persistedSchema>;
+
+/** 对话卡的状态。对话数据都来自共享的 `ctx.conversations`，这里只是它此刻的样子。 */
+export interface ChatState {
+  readonly key: ConversationKey;
+  /** 共享的对话数据；拿到之前为 `undefined`。 */
+  readonly conversation: Conversation | undefined;
+  /** 到这台 host 的连接；还没登记时为 `undefined`。 */
+  readonly connection: HostConnectionInfo | undefined;
+  readonly sources: ChatSources;
+  readonly expandedKeys: readonly string[];
+  /** 上一次发送失败的原因，下一次发送或改草稿时清掉。 */
+  readonly sendError: string | null;
+  /** 这张卡里运行中插的话（按 messageId）：时间线上写「插话：这一轮里一起处理」。 */
+  readonly steeredMessageIds: readonly string[];
+  /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
+  readonly renderScope: ChatRenderScope;
+}
+
+const emptyOutput = z.object({});
+const requestRef = { requestId: z.string().min(1) };
+
+const CHAT_COMMANDS = {
+  reveal: {
+    input: z.object({ target: z.unknown(), hints: z.unknown() }),
+    output: emptyOutput,
+    describe: '打开到这个对话时外壳调它；对话卡打开就显示最新的，不用另外做什么',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setDraftText: {
+    input: z.object({ text: z.string() }),
+    output: emptyOutput,
+    describe: '改输入框的文字；同一个对话开在几处共用这一份草稿',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setDraftWorkspace: {
+    input: z.object({ workspaceId: workspaceIdSchema }),
+    output: emptyOutput,
+    describe: '草稿时换位置（放在哪个目录）；对话建出来以后不能换',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setChoice: {
+    input: providerChoiceSchema,
+    output: emptyOutput,
+    describe:
+      '换 CLI、模型、强度、模式：草稿时改草稿；对话里换 CLI 是暂存一次切换，随下一条消息提交',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  cancelSwitch: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '取消暂存的换 CLI',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  send: {
+    input: z.object({ whileRunning: z.enum(['steer', 'queue']) }),
+    output: emptyOutput,
+    describe:
+      '把输入框里的发出去：草稿时建对话；运行中按 whileRunning 插话或排队；有待处理请求时先拒掉它们再插话',
+    visibility: 'public',
+    risk: 'privileged',
+  },
+  stop: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '停掉正在跑的这一轮；排队的消息挂起',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  approve: {
+    input: z.object({ ...requestRef, actionId: z.string().min(1).optional() }),
+    output: emptyOutput,
+    describe: '允许一个待处理请求；请求自带按钮时带上按下的那个。只在用户点了时调',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  deny: {
+    input: z.object({ ...requestRef, reason: z.string().optional() }),
+    output: emptyOutput,
+    describe: '拒绝一个待处理请求。只在用户点了时调',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  answer: {
+    input: z.object({ ...requestRef, input: z.record(z.string(), jsonValueSchema) }),
+    output: emptyOutput,
+    describe: '回答一个提问：按提问工具要的格式写进参数里交回去。只在用户点了时调',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  loadOlder: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '往上翻一页',
+    visibility: 'internal',
+    risk: 'read',
+  },
+  setExpanded: {
+    input: z.object({ key: z.string().min(1), isExpanded: z.boolean() }),
+    output: emptyOutput,
+    describe: '展开或收起一条条目、一组工具调用；只记在这张卡上',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  archive: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '归档这个对话；正在跑时会打断它',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  refreshProviders: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '重新取 CLI 列表：CLI 还在加载时界面隔一会儿调一次',
+    visibility: 'internal',
+    risk: 'read',
+  },
+  retryConnection: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '连不上后台时马上重连，不等退避',
+    visibility: 'internal',
+    risk: 'read',
+  },
+} as const satisfies CommandSpecs;
+
+type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
+  const others = keys.filter((each) => each !== key);
+  return isIncluded ? [...others, key] : others;
+}
+
+type UserMessageItem = Extract<ConversationItem, { kind: 'message.user' }>;
+
+function isUserMessage(item: ConversationItem): item is UserMessageItem {
+  return item.kind === 'message.user';
+}
+
+/**
+ * 草稿还没选 CLI、没定位置时，按「上次用的」补上：CLI 列表和对话列表都到了才补，补过就不再动。
+ * 改的是共享的草稿，几处打开看到同一份。
+ */
+function fillDraftDefaults(ctx: Context, state: ChatState): void {
+  const { conversation, sources } = state;
+  if (conversation?.phase !== 'draft' || sources.providers === null) {
+    return;
+  }
+  const { draft } = conversation;
+  const patch: { choice?: ProviderChoice; workspaceId?: Conversation['draft']['workspaceId'] } = {};
+  if (draft.choice === null) {
+    const choice = defaultChoiceOf(sources.providers, sources.recentAgents);
+    if (choice !== null) {
+      patch.choice = choice;
+    }
+  }
+  const latest = sources.recentAgents.toSorted((left, right) =>
+    right.createdAt.localeCompare(left.createdAt),
+  )[0];
+  if (draft.workspaceId === null && latest !== undefined) {
+    patch.workspaceId = latest.workspaceId;
+  }
+  if (Object.keys(patch).length > 0) {
+    ctx.conversations.setDraft(state.key, patch);
+  }
+}
+
+function respondCommands(ctx: Context): Pick<ChatCommands, 'approve' | 'deny' | 'answer'> {
+  const respond = async (state: ChatState, requestId: string, response: PermissionResponse) => {
+    await ctx.agents.call('respond', {
+      hostId: state.key.hostId,
+      agentId: state.key.agentId,
+      requestId,
+      response,
+    });
+    return {};
+  };
+  return {
+    approve: ({ requestId, actionId }, { getState }) =>
+      respond(getState(), requestId, {
+        behavior: 'allow',
+        ...(actionId === undefined ? {} : { selectedActionId: actionId }),
+      }),
+    deny: ({ requestId, reason }, { getState }) =>
+      respond(getState(), requestId, {
+        behavior: 'deny',
+        ...(reason === undefined ? {} : { message: reason }),
+      }),
+    answer: ({ requestId, input }, { getState }) =>
+      respond(getState(), requestId, { behavior: 'allow', updatedInput: input }),
+  };
+}
+
+function draftCommands(
+  ctx: Context,
+): Pick<ChatCommands, 'setDraftText' | 'setDraftWorkspace' | 'setChoice' | 'cancelSwitch'> {
+  return {
+    setDraftText: ({ text }, { getState }) => {
+      ctx.conversations.setDraft(getState().key, { text });
+      return {};
+    },
+    setDraftWorkspace: ({ workspaceId }, { getState }) => {
+      ctx.conversations.setDraft(getState().key, { workspaceId });
+      return {};
+    },
+    setChoice: (picked, { getState }) => {
+      const state = getState();
+      const choice = completeChoice(picked, state.sources.providers, state.sources.recentAgents);
+      const agent = state.conversation?.agent ?? null;
+      if (agent === null) {
+        ctx.conversations.setDraft(state.key, { choice });
+        return {};
+      }
+      const isSwitching =
+        choice.provider !== agent.provider || state.conversation?.stagedSwitch !== null;
+      if (!isSwitching) {
+        throw new RemoteError({
+          code: 'INVALID_INPUT',
+          message: '对话里改模型、强度、模式还不支持',
+        });
+      }
+      ctx.conversations.stageSwitch(state.key, choice);
+      return {};
+    },
+    cancelSwitch: (_input, { getState }) => {
+      ctx.conversations.stageSwitch(getState().key, null);
+      return {};
+    },
+  };
+}
+
+// 照内部引擎：有挂着的请求时直接发消息 = 先拒掉它们，再把消息插进这一轮
+function denyPending(ctx: Context, key: ConversationKey, conversation: Conversation | undefined) {
+  const pending = conversation?.agent?.pendingPermissions ?? [];
+  return Promise.all(
+    pending.map((request) =>
+      ctx.agents.call('respond', {
+        hostId: key.hostId,
+        agentId: key.agentId,
+        requestId: request.id,
+        response: { behavior: 'deny' },
+      }),
+    ),
+  );
+}
+
+/** 运行中再发怎么办：有挂着的请求时插话；没在跑时直接开一轮；在跑时照用户选的插话或排队。 */
+function behaviorOf(conversation: Conversation | undefined, whileRunning: ActiveTurnBehavior) {
+  const agent = conversation?.agent;
+  const hasPending = (agent?.pendingPermissions.length ?? 0) > 0;
+  if (hasPending || agent?.status !== 'running') {
+    return 'steer';
+  }
+  return whileRunning;
+}
+
+/** 刚插进这一轮的那条消息记下来，时间线上写「插话」。 */
+function rememberSteer(state: ChatState): ChatState {
+  const sent = state.conversation?.window.items.findLast(isUserMessage);
+  const messageId = sent?.data.messageId ?? null;
+  if (messageId === null) {
+    return state;
+  }
+  return { ...state, steeredMessageIds: [...state.steeredMessageIds, messageId] };
+}
+
+function sendCommands(ctx: Context): Pick<ChatCommands, 'send' | 'stop'> {
+  return {
+    send: async ({ whileRunning }, { getState, setState }) => {
+      const { key, conversation } = getState();
+      const behavior = behaviorOf(conversation, whileRunning);
+      const isSteering = behavior === 'steer' && conversation?.agent?.status === 'running';
+      await denyPending(ctx, key, conversation);
+      setState({ ...getState(), sendError: null });
+      try {
+        await ctx.conversations.send(key, { activeTurnBehavior: behavior });
+      } catch (error) {
+        setState({ ...getState(), sendError: errorText(error) });
+        return {};
+      }
+      if (isSteering) {
+        setState(rememberSteer(getState()));
+      }
+      return {};
+    },
+    stop: async (_input, { getState }) => {
+      const { key } = getState();
+      await ctx.agents.call('cancel', { hostId: key.hostId, agentId: key.agentId });
+      return {};
+    },
+  };
+}
+
+function viewCommands(
+  ctx: Context,
+  sources: { readonly refresh: () => void },
+): Pick<
+  ChatCommands,
+  'reveal' | 'loadOlder' | 'setExpanded' | 'archive' | 'retryConnection' | 'refreshProviders'
+> {
+  return {
+    refreshProviders: () => {
+      sources.refresh();
+      return {};
+    },
+    reveal: () => ({}),
+    loadOlder: async (_input, { getState }) => {
+      await ctx.conversations.loadOlder(getState().key);
+      return {};
+    },
+    setExpanded: ({ key, isExpanded }, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, expandedKeys: withKey(state.expandedKeys, key, isExpanded) });
+      return {};
+    },
+    archive: async (_input, { getState }) => {
+      const { key } = getState();
+      await ctx.agents.call('archive', { hostId: key.hostId, agentId: key.agentId });
+      return {};
+    },
+    retryConnection: (_input, { getState }) => {
+      const address = getState().connection?.address;
+      if (address !== undefined) {
+        ctx.hosts.retryNow(address);
+      }
+      return {};
+    },
+  };
+}
+
+/**
+ * 对话卡：新对话和已有对话是同一张卡。建好时拿一份摘要引用（页签标题、状态点看不见时也跟着变），看得见时换成
+ * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」。
+ */
+export const chatModel = defineModel({
+  type: CHAT_TYPE,
+  params: paramsSchema,
+  persisted: persistedSchema,
+  persistedVersion: 1,
+  commands: CHAT_COMMANDS,
+  identity: (state: ChatState) => state.key,
+  create(ctx: Context, params: ChatParams, persisted: ChatPersisted | undefined) {
+    const key: ConversationKey = { hostId: params.hostId, agentId: params.agentId };
+    const summaryLease = ctx.conversations.acquire(key, { isFull: false });
+    let fullLease: ConversationLease | null = null;
+    const renderScope = ctx.chatRenderers.createScope();
+    // start 里接上外部数据以后才有真的；在那之前调到的什么都不做
+    const sources = { refresh: () => undefined as void };
+    const initial: ChatState = {
+      key,
+      conversation: ctx.conversations.get(key),
+      connection: ctx.hosts.get(key.hostId),
+      sources: EMPTY_SOURCES,
+      expandedKeys: persisted?.expandedKeys ?? [],
+      sendError: null,
+      steeredMessageIds: [],
+      renderScope,
+    };
+    return {
+      state: initial,
+      snapshot: (state: ChatState): ChatPersisted => ({ expandedKeys: [...state.expandedKeys] }),
+      commands: {
+        ...draftCommands(ctx),
+        ...sendCommands(ctx),
+        ...respondCommands(ctx),
+        ...viewCommands(ctx, sources),
+      },
+      start: ({ getState, setState, signal }) => {
+        const refresh = (patch: Partial<ChatState>) => {
+          const next = { ...getState(), ...patch };
+          setState(next);
+          fillDraftDefaults(ctx, next);
+        };
+        const stopConversation = ctx.conversations.subscribe(key, () =>
+          refresh({ conversation: ctx.conversations.get(key) }),
+        );
+        const stopHosts = ctx.hosts.subscribe(() =>
+          refresh({ connection: ctx.hosts.get(key.hostId) }),
+        );
+        const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
+        sources.refresh = () => watched.refreshProviders();
+        signal.onCancel(() => {
+          stopConversation();
+          stopHosts();
+          watched.stop();
+        });
+      },
+      activate: () => {
+        fullLease ??= ctx.conversations.acquire(key, { isFull: true });
+      },
+      deactivate: () => {
+        fullLease?.release();
+        fullLease = null;
+      },
+      dispose: () => {
+        fullLease?.release();
+        summaryLease.release();
+        renderScope.dispose();
+      },
+    };
+  },
+});

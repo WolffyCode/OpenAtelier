@@ -4,6 +4,8 @@ import type {
   ChatSessionInfo,
   JsonValue,
   PermissionRequest,
+  ProviderChoice,
+  ProviderInfo,
   ViewSlot,
 } from '@openatelier/sdk';
 import type { ReactNode } from 'react';
@@ -46,6 +48,11 @@ export interface PendingRequestViewProps {
 export interface ComposerActions {
   /** 在输入框的光标处插入一段文字。 */
   insertText(text: string): void;
+  /**
+   * 换 CLI、模型、强度、模式：草稿时改草稿的选择；对话里换 CLI 是暂存一次切换，随下一条消息提交。
+   * 对话里改模型、强度、模式还不支持，控件按 `session.isDraft` 自己禁掉。
+   */
+  setChoice(choice: ProviderChoice): void;
 }
 
 /** 输入区控件拿到的东西。 */
@@ -53,6 +60,10 @@ export interface ComposerControlViewProps {
   readonly session: ChatSessionInfo;
   /** 输入框里现在的文字，只读。 */
   readonly draftText: string;
+  /** 现在的选择：草稿时是草稿的，对话里是对话的（有暂存的切换时是暂存的）；还没选时为 `null`。 */
+  readonly choice: ProviderChoice | null;
+  /** 这台 host 上的 CLI 和它们的模型、强度、模式；还没取到时为 `null`。 */
+  readonly providers: readonly ProviderInfo[] | null;
   readonly actions: ComposerActions;
 }
 

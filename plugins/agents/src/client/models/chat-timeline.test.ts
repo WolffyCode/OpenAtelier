@@ -1,0 +1,106 @@
+import { describe, expect, test } from 'vitest';
+import { localItem, reasoningItem, replyItem, toolItem, userItem } from './chat-test-data.ts';
+import { isLocalMessage, timelineRowsOf, toolGroupKey, type TimelineRow } from './chat-timeline.ts';
+
+function shapeOf(rows: readonly TimelineRow[]): string[] {
+  return rows.map((row) =>
+    row.kind === 'item' ? `${row.item.kind}${row.isNested ? '(内)' : ''}` : row.kind,
+  );
+}
+
+describe('时间线的行', () => {
+  test('一轮里连续的工具调用合成一组，按类计数；思考和回复不合，组后面是回复，每轮底下一行', () => {
+    const items = [
+      userItem(1),
+      reasoningItem(2),
+      toolItem(3, 'read'),
+      toolItem(4, 'read'),
+      toolItem(5, 'edit'),
+      toolItem(6, 'shell'),
+      replyItem(7),
+    ];
+    const rows = timelineRowsOf({ items, isRunning: false, expandedKeys: [] });
+    expect(shapeOf(rows)).toEqual([
+      'message.user',
+      'reasoning',
+      'tools',
+      'message.assistant',
+      'footer',
+    ]);
+    const group = rows[2];
+    expect(group).toMatchObject({
+      kind: 'tools',
+      summary: { read: 2, edit: 1, shell: 1 },
+      isRunning: false,
+    });
+  });
+
+  test('计划不合进工具组，把前后的工具调用隔成两组', () => {
+    const items = [userItem(1), toolItem(2, 'read'), toolItem(3, 'plan'), toolItem(4, 'search')];
+    const rows = timelineRowsOf({ items, isRunning: false, expandedKeys: [] });
+    expect(shapeOf(rows)).toEqual(['message.user', 'tools', 'tool.plan', 'tools', 'footer']);
+  });
+
+  test('展开的组后面跟着组里的每一步，标成组里的；组的键按第一步，组长了也不变', () => {
+    const items = [userItem(1), toolItem(2, 'read'), toolItem(3, 'unknown')];
+    const key = toolGroupKey('seq:2');
+    const rows = timelineRowsOf({ items, isRunning: false, expandedKeys: [key] });
+    expect(shapeOf(rows)).toEqual([
+      'message.user',
+      'tools',
+      'tool.read(内)',
+      'tool.unknown(内)',
+      'footer',
+    ]);
+    expect(rows[1]).toMatchObject({ key, isExpanded: true, summary: { read: 1, other: 1 } });
+    const longer = timelineRowsOf({
+      items: [...items, toolItem(4, 'shell')],
+      isRunning: false,
+      expandedKeys: [key],
+    });
+    expect(longer[1]?.key).toBe(key);
+  });
+
+  test('有一步在跑时组标成在跑；对话在跑时最后一条在长，最后一轮底下是在跑的那种', () => {
+    const items = [userItem(1), replyItem(2), userItem(3), toolItem(4, 'shell', 'running')];
+    const rows = timelineRowsOf({ items, isRunning: true, expandedKeys: [toolGroupKey('seq:4')] });
+    const footers = rows.filter((row) => row.kind === 'footer');
+    expect(footers.map((row) => row.isRunning)).toEqual([false, true]);
+    expect(rows.find((row) => row.kind === 'tools')).toMatchObject({ isRunning: true });
+    const streaming = rows.filter((row) => row.kind === 'item' && row.isStreaming);
+    expect(streaming.map((row) => row.key)).toEqual(['seq:4']);
+  });
+
+  test('只有自己刚发的消息、还没回复：跑着时底下有在跑的一行，没跑时什么都没有', () => {
+    const items = [replyItem(1), localItem('刚发的')];
+    expect(shapeOf(timelineRowsOf({ items, isRunning: true, expandedKeys: [] }))).toEqual([
+      'message.assistant',
+      'footer',
+      'message.user',
+      'footer',
+    ]);
+    expect(
+      shapeOf(timelineRowsOf({ items: [localItem('刚发的')], isRunning: false, expandedKeys: [] })),
+    ).toEqual(['message.user']);
+  });
+
+  test('每轮底下的用时从这一轮第一条算到最后一条，复制这一轮是这一轮的回复接起来', () => {
+    const items = [
+      userItem(1),
+      replyItem(2, '第一段'),
+      toolItem(3, 'read'),
+      replyItem(6, '第二段'),
+    ];
+    const footer = timelineRowsOf({ items, isRunning: false, expandedKeys: [] }).at(-1);
+    expect(footer).toMatchObject({ kind: 'footer', copyText: '第一段\n\n第二段' });
+    if (footer?.kind !== 'footer') {
+      throw new Error('最后一行应该是每轮底下那一行');
+    }
+    expect(footer.endedAt - footer.startedAt).toBe(5000);
+  });
+
+  test('认得出自己刚发、还没回声的消息', () => {
+    expect(isLocalMessage(localItem('a'))).toBe(true);
+    expect(isLocalMessage(userItem(1))).toBe(false);
+  });
+});
