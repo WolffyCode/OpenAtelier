@@ -45,7 +45,13 @@ export interface ConversationsOptions {
   readonly randomUUID: () => string;
 }
 
-const EMPTY_DRAFT: ConversationDraft = { text: '', images: [], workspaceId: null, choice: null };
+const EMPTY_DRAFT: ConversationDraft = {
+  text: '',
+  images: [],
+  attachments: [],
+  workspaceId: null,
+  choice: null,
+};
 
 function recordKeyOf(key: ConversationKey): string {
   return JSON.stringify([key.hostId, key.agentId]);
@@ -98,6 +104,7 @@ export class ConversationsService extends Service implements SharedConversations
         ...EMPTY_DRAFT,
         workspaceId: input.workspaceId ?? null,
         choice: input.choice ?? null,
+        attachments: input.attachments ?? [],
       },
     });
     return this.lease(record, false);
@@ -210,6 +217,33 @@ export class ConversationsService extends Service implements SharedConversations
   async rewind(key: ConversationKey, target: RewindTarget): Promise<void> {
     const record = this.requireRecord(key);
     await this.agents.call('rewind', { ...record.key, ...target });
+  }
+
+  /**
+   * 从这个对话分叉，见 sdk 的 `SharedConversations.fork`。先取历史，取到了才建草稿，失败时不留草稿。
+   * @throws 这个对话没有使用者、还没拿到对话本身时；（Promise 失败）host 回的 {@link RemoteError}
+   */
+  async fork(key: ConversationKey, boundary: Cursor | undefined): Promise<ConversationLease> {
+    const record = this.requireRecord(key);
+    const { agent } = record.current();
+    if (agent === null) {
+      throw new Error(`对话 ${key.hostId}/${key.agentId} 还没拿到，分不了叉`);
+    }
+    const { attachment } = await this.agents.call('forkContext', {
+      ...record.key,
+      ...(boundary === undefined ? {} : { boundary }),
+    });
+    return this.createDraft({
+      hostId: key.hostId,
+      workspaceId: agent.workspaceId,
+      choice: {
+        provider: agent.provider,
+        model: agent.model,
+        thinkingOptionId: agent.thinkingOptionId,
+        modeId: agent.currentModeId,
+      },
+      attachments: [attachment],
+    });
   }
 
   /**

@@ -490,6 +490,81 @@ function draftWithText(setup: TestConversations) {
   return lease.key;
 }
 
+const CHAT_HISTORY = {
+  kind: 'chatHistory' as const,
+  title: 'Chat history',
+  text: '<chat-history-summary>两轮</chat-history-summary>',
+  itemCount: 4,
+  sourceAgentId: AGENT,
+};
+
+describe('分叉', () => {
+  test('取那段历史，新建一份草稿：同一台 host、同一个目录，CLI、模型、强度、模式跟原对话一样，附件是那段历史', async () => {
+    const setup = createTestConversations();
+    openLive(
+      setup,
+      agentOf(AGENT, { model: 'opus', thinkingOptionId: 'high', currentModeId: 'plan' }),
+    );
+    const forking = setup.conversations.fork(KEY, { epoch: TEST_EPOCH, seq: 1 });
+    expect(setup.peer.requests('agents.forkContext')[0]?.input).toEqual({
+      agentId: AGENT,
+      boundary: { epoch: TEST_EPOCH, seq: 1 },
+    });
+    setup.peer.reply('agents.forkContext', { output: { attachment: CHAT_HISTORY } });
+    const lease = await forking;
+    expect(lease.key.agentId).not.toBe(AGENT);
+    expect(setup.conversations.get(lease.key)).toMatchObject({
+      hostId,
+      phase: 'draft',
+      draft: {
+        text: '',
+        workspaceId: agentOf(AGENT).workspaceId,
+        choice: { provider: 'claude', model: 'opus', thinkingOptionId: 'high', modeId: 'plan' },
+        attachments: [CHAT_HISTORY],
+      },
+    });
+  });
+
+  test('取不到历史：失败，不留草稿', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const forking = setup.conversations.fork(KEY, undefined);
+    expect(setup.peer.requests('agents.forkContext')[0]?.input).toEqual({ agentId: AGENT });
+    setup.peer.reply('agents.forkContext', {
+      error: { code: 'CONFLICT', message: '取不到', details: { reason: 'rejected' } },
+    });
+    await expect(forking).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(setup.conversations.get({ hostId, agentId: agentIdOf(101) })).toBeUndefined();
+  });
+
+  test('草稿上的附件随第一条消息交出去，草稿上清掉；没发成放回去；setDraft 能去掉', async () => {
+    const setup = createTestConversations();
+    const lease = setup.conversations.createDraft({
+      hostId,
+      workspaceId: TEST_WORKSPACE,
+      choice: CLAUDE,
+      attachments: [CHAT_HISTORY],
+    });
+    const { key } = lease;
+    setup.conversations.setDraft(key, { text: '接着说' });
+    const failing = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    expect(setup.conversations.get(key)?.draft.attachments).toEqual([]);
+    const request = setup.peer.reply('agents.create', {
+      error: { code: 'INTERNAL', message: '出错了' },
+    });
+    expect(request.input).toMatchObject({
+      message: { text: '接着说', attachments: [CHAT_HISTORY] },
+    });
+    await expect(failing).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(setup.conversations.get(key)?.draft.attachments).toEqual([CHAT_HISTORY]);
+    setup.conversations.setDraft(key, { attachments: [] });
+    const sending = setup.conversations.send(key, { activeTurnBehavior: 'queue' });
+    const plain = setup.peer.reply('agents.create', { output: agentOf(key.agentId) });
+    await sending;
+    expect(plain.input).not.toHaveProperty('message.attachments');
+  });
+});
+
 describe('新对话', () => {
   test('草稿：客户端先生成 UUID；没选提供方、没有内容时发不出去', async () => {
     const setup = createTestConversations();

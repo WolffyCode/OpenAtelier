@@ -3,7 +3,7 @@
  * 本机的 claude 和 codex，模型走脚本化的假接口。两个无头客户端 A、B 走一遍用户会走的流程，每一步核对两边一致。
  * 回合统计和后台任务（需求 0051）跟着这条流程一起验：回复说完带上统计，后台命令两边都看得到、一边停了两边都没了。
  * 撤回（需求 0055）也是：一边撤回一条消息，两边的那一轮一起离开对话。CLI 自己起的子 agent（需求 0057）：两边都看到它，
- * 一边打开它的过程看得到它的回复。
+ * 一边打开它的过程看得到它的回复。分叉（需求 0059）：从第一轮的尾巴分出一个新对话，模型收到那段历史。
  * 各个用例按顺序接着上一个的对话往下走，前面的挂了后面的跟着挂。
  */
 import { readFile } from 'node:fs/promises';
@@ -431,6 +431,35 @@ describe('对话主链路', () => {
     }, 'B 看到子 agent 的回复');
     expect(lease.current().sync).toBe('live');
     await expectConsistent('子 agent 之后');
+  });
+
+  test('B 从第一条回复的尾巴分叉：草稿带着那段历史，发出去建出新对话，模型收到那段历史', async () => {
+    const firstReply = hostItems(conversationOf(clientB)).find(
+      (item) => item.kind === 'message.assistant' && item.data.text === FIRST_REPLY,
+    );
+    const boundary =
+      firstReply === undefined
+        ? undefined
+        : {
+            epoch: firstReply.position.epoch,
+            seq: firstReply.position.seqEnd,
+          };
+    const draft = await clientB.conversations.fork(key, boundary);
+    releases.push(() => draft.release());
+    expect(clientB.conversations.get(draft.key)?.draft).toMatchObject({
+      workspaceId: workspace.id,
+      choice: { provider: 'claude' },
+      attachments: [{ kind: 'chatHistory', sourceAgentId: key.agentId }],
+    });
+    clientB.conversations.setDraft(draft.key, { text: 'please MARK_CHAIN_FORKED' });
+    expect(await clientB.conversations.send(draft.key, { activeTurnBehavior: 'queue' })).toBe(
+      'created',
+    );
+    await waitForConversation(clientB, () => true, '新对话');
+    await waitUntil(async () => {
+      const requests = environment.fakeModel.requestsMentioning('MARK_CHAIN_FORKED');
+      return requests.some((request) => request.bodyText.includes(FIRST_REPLY)) ? true : undefined;
+    }, '模型收到分叉带的历史');
   });
 
   test('A 暂存换到 codex 再发一条：两边都看到换了提供方、多一条换提供方的条目和 codex 的回复', async () => {

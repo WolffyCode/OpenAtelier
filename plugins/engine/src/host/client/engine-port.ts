@@ -1,7 +1,8 @@
-import type { RewindMode } from '@openatelier/sdk';
+import type { MessageAttachment, RewindMode } from '@openatelier/sdk';
 import type {
   EngineAgent,
   EngineBackgroundWorkItem,
+  EngineForkContext,
   EngineProvider,
   EngineQueueMiss,
   EngineSubagent,
@@ -24,6 +25,7 @@ export interface EngineMessage {
   readonly messageId: string;
   readonly text: string;
   readonly images?: readonly { readonly data: string; readonly mimeType: string }[] | undefined;
+  readonly attachments?: readonly MessageAttachment[] | undefined;
 }
 
 /** 提供方和它的设置。 */
@@ -114,6 +116,13 @@ export interface EnginePort {
     messageId: string,
     activeTurnBehavior: 'interrupt' | 'steer',
   ): Promise<EngineQueueMiss | undefined>;
+  /**
+   * 分叉要带的那段历史：到 `boundary`（一条条目的位置）为止，不给就是到现在为止。引擎取不到时抛错。
+   */
+  forkContext(
+    agentId: string,
+    boundary: { readonly epoch: string; readonly seq: number } | undefined,
+  ): Promise<EngineForkContext>;
   /** 撤回到一条用户消息之前；正在跑的回合引擎自己先停掉。没撤成时抛错。 */
   rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void>;
   fetchTimeline(agentId: string, input: EngineFetchInput): Promise<EngineTimelinePage>;

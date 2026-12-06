@@ -119,6 +119,26 @@ export const engineTimelinePageSchema = z.object({
 /** 拉历史的回复，见 {@link engineTimelinePageSchema}。 */
 export type EngineTimelinePage = z.output<typeof engineTimelinePageSchema>;
 
+/** 引擎的文字附件（TextAttachment）：分叉取来的历史就是一段这个，`contextKind` 是 `chat_history`。 */
+const engineTextAttachmentSchema = z.object({
+  type: z.literal('text'),
+  mimeType: z.literal('text/plain'),
+  contextKind: z.string().optional(),
+  title: z.string().nullable().optional(),
+  text: z.string(),
+});
+
+/** 分叉要带的那段历史（agent.fork_context.response 的 payload）。引擎出错时没有附件。 */
+export const engineForkContextSchema = z.object({
+  attachment: engineTextAttachmentSchema.nullable(),
+  itemCount: z.number().int().nonnegative(),
+  boundaryMessageId: z.string().nullable(),
+  boundaryCursor: engineCursorSchema.nullable().optional(),
+});
+
+/** 分叉要带的那段历史，见 {@link engineForkContextSchema}。 */
+export type EngineForkContext = z.output<typeof engineForkContextSchema>;
+
 /** CLI 自己起的子 agent（ProviderSubagentDescriptorPayload）里我们读的字段。 */
 export const engineSubagentSchema = z.object({
   id: z.string(),

@@ -8,6 +8,13 @@ import { workspacesContract } from './workspaces.ts';
 const AGENT_ID = '0b9f3a52-6c1e-4f43-9d0a-3f6c2a1b7e90';
 const OTHER_AGENT_ID = '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50';
 const message = { messageId: 'm-1', text: '你好' };
+const chatHistory = {
+  kind: 'chatHistory',
+  title: 'Chat history',
+  text: '<chat-history-summary>……</chat-history-summary>',
+  itemCount: 4,
+  sourceAgentId: '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50',
+};
 const position = { epoch: 'ep', seqStart: 3, seqEnd: 5 };
 const itemBase = { provider: 'claude', turnId: 't1', at: '2026-12-04T10:00:00.000Z', position };
 
@@ -169,11 +176,38 @@ const samples: Record<string, Sample> = {
   },
   'send 的入参': {
     schema: methods.send.input,
-    valid: [{ agentId: AGENT_ID, message, activeTurnBehavior: 'steer' }],
+    valid: [
+      { agentId: AGENT_ID, message, activeTurnBehavior: 'steer' },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, attachments: [chatHistory] },
+        activeTurnBehavior: 'interrupt',
+      },
+    ],
     invalid: [
       { agentId: AGENT_ID, message },
       { agentId: AGENT_ID, message, activeTurnBehavior: 'later' },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, attachments: [{ ...chatHistory, kind: 'file' }] },
+        activeTurnBehavior: 'steer',
+      },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, attachments: [{ ...chatHistory, itemCount: -1 }] },
+        activeTurnBehavior: 'steer',
+      },
     ],
+  },
+  'forkContext 的入参': {
+    schema: methods.forkContext.input,
+    valid: [{ agentId: AGENT_ID }, { agentId: AGENT_ID, boundary: { epoch: 'ep', seq: 5 } }],
+    invalid: [{}, { agentId: AGENT_ID, boundary: { seq: 5 } }],
+  },
+  'forkContext 的出参': {
+    schema: methods.forkContext.output,
+    valid: [{ attachment: chatHistory }],
+    invalid: [{ attachment: null }, { attachment: { ...chatHistory, sourceAgentId: 'x' } }],
   },
   'send 的出参': {
     schema: methods.send.output,
@@ -759,6 +793,7 @@ test('三个服务的方法和话题都在', () => {
     'create',
     'fetchSubagentTimeline',
     'fetchTimeline',
+    'forkContext',
     'get',
     'listProviders',
     'promoteQueued',
