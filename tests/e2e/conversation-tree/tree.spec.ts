@@ -154,11 +154,17 @@ test('停止这一轮回复：右键运行中的对话选「停止这一轮回�
   await expect(row.getByRole('img')).toHaveAttribute('data-state', 'running');
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
   const menuItems = page.getByRole('menu').getByRole('menuitem');
-  await expect(menuItems).toHaveText([/在对话卡中打开/, /在新的对话卡中打开/, /停止这一轮回复/]);
+  await expect(menuItems).toHaveText([
+    /在对话卡中打开/,
+    /在新的对话卡中打开/,
+    /重命名/,
+    /停止这一轮回复/,
+    /^归档/,
+  ]);
   await page.getByRole('menuitem', { name: /停止这一轮回复/ }).click(WITHOUT_SCROLLING);
   await expect(row.getByRole('img')).toHaveCount(0);
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
-  await expect(menuItems).toHaveText([/在对话卡中打开/, /在新的对话卡中打开/]);
+  await expect(menuItems).toHaveText([/在对话卡中打开/, /在新的对话卡中打开/, /重命名/, /^归档/]);
   await page.keyboard.press('Escape');
   expect(await fakeHost.control.calls()).toContainEqual({
     service: 'agents',
