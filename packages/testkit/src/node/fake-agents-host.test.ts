@@ -359,6 +359,25 @@ describe('假 host：对话服务', () => {
     });
   });
 
+  test('列命令：对话和草稿都回同一份假命令；没有这个对话、这个目录回 NOT_FOUND，归档的回 CONFLICT（需求 0056）', async () => {
+    const workspace = await openedWorkspace('commands-repo');
+    const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(agent);
+    const ref = { hostId, agentId: agent.id };
+    const draft = { hostId, provider: 'claude' };
+    const { commands } = await agents().call('listCommands', ref);
+    expect(commands.map((command) => command.kind).toSorted()).toEqual(['command', 'skill']);
+    await expect(agents().call('listDraftCommands', draft)).resolves.toEqual({ commands });
+    await expect(
+      agents().call('listDraftCommands', { ...draft, workspaceId: 'fake-workspace-404' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(
+      agents().call('listCommands', { hostId, agentId: newAgentId() }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await agents().call('archive', ref);
+    await expect(agents().call('listCommands', ref)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
   test('撤回：这个对话支持的那一种回 {} 并记下调用，不支持的回 CONFLICT（unsupported），没有这个对话回 NOT_FOUND（需求 0055）', async () => {
     const workspace = await openedWorkspace('rewind-repo');
     const agent = fakeAgent({
@@ -533,6 +552,28 @@ describe('假 host：目录服务', () => {
       );
     });
     expect(onlyOther).toEqual([other]);
+  });
+
+  test('searchFiles：在目录里按名字找，路径相对这个目录；没写字给第一层；没有这个目录回 NOT_FOUND（需求 0056）', async () => {
+    const workspace = await openedWorkspace('search-repo');
+    await mkdir(join(workspace.path, 'src'));
+    await writeFile(join(workspace.path, 'src', 'App.tsx'), '');
+    await writeFile(join(workspace.path, 'readme.md'), '');
+    const ref = { hostId, workspaceId: workspace.id };
+    await expect(workspaces().call('searchFiles', { ...ref, query: '' })).resolves.toEqual({
+      items: [
+        { path: 'readme.md', kind: 'file' },
+        { path: 'src', kind: 'dir' },
+      ],
+    });
+    await expect(workspaces().call('searchFiles', { ...ref, query: 'app' })).resolves.toEqual({
+      items: [{ path: 'src/App.tsx', kind: 'file' }],
+    });
+    const limited = await workspaces().call('searchFiles', { ...ref, query: '', limit: 1 });
+    expect(limited.items).toHaveLength(1);
+    await expect(
+      workspaces().call('searchFiles', { hostId, workspaceId: 'fake-workspace-404', query: '' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   test('open：路径不存在、不是目录回 NOT_FOUND', async () => {
