@@ -1,4 +1,5 @@
 import {
+  rewindModeSchema,
   z,
   type Agent,
   type CommandImplementations,
@@ -8,11 +9,12 @@ import {
   type ProviderChoice,
 } from '@openatelier/sdk';
 import type { ChatState } from './chat.ts';
+import { restoredTextOf } from './rewind.ts';
 
 const emptyOutput = z.object({});
 const queuedRef = z.object({ messageId: z.string().min(1) });
 
-/** 对话卡上直接改这个对话的命令：改名、恢复、重新加载、排队消息、对话里改模型强度模式。 */
+/** 对话卡上直接改这个对话的命令：改名、恢复、重新加载、排队消息、撤回、停后台任务、对话里改模型强度模式。 */
 export const CHAT_ACTION_COMMANDS = {
   startRename: {
     input: z.object({}),
@@ -69,6 +71,20 @@ export const CHAT_ACTION_COMMANDS = {
     describe: '撤回一条排队的消息，不要了',
     visibility: 'internal',
     risk: 'safe',
+  },
+  rewind: {
+    input: z.object({ messageId: z.string().min(1), mode: rewindModeSchema }),
+    output: emptyOutput,
+    describe: '撤回到自己发的一条消息之前；撤了对话、输入框又空着时，把那条的字放回输入框',
+    visibility: 'public',
+    risk: 'destructive',
+  },
+  stopBackgroundWork: {
+    input: z.object({ itemId: z.string().min(1) }),
+    output: emptyOutput,
+    describe: '停掉这个对话的一件后台任务',
+    visibility: 'public',
+    risk: 'destructive',
   },
 } as const satisfies CommandSpecs;
 
@@ -130,11 +146,34 @@ function queueCommands(
   };
 }
 
+function sentTextOf(state: ChatState, messageId: string): string {
+  const message = state.conversation?.window.items.find(
+    (item) => item.kind === 'message.user' && item.data.messageId === messageId,
+  );
+  return message?.kind === 'message.user' ? message.data.text : '';
+}
+
 /** 对话卡上直接改这个对话的命令的实现，见 {@link CHAT_ACTION_COMMANDS}。 */
 export function chatActionCommands(ctx: Context): ActionCommands {
   return {
     ...renameCommands(ctx),
     ...queueCommands(ctx),
+    rewind: async ({ messageId, mode }, { getState }) => {
+      const { key } = getState();
+      // 撤完那条就不在窗口里了，字要先拿到手；草稿看撤完那一刻的，中间可能又打了字
+      const messageText = sentTextOf(getState(), messageId);
+      await ctx.conversations.rewind(key, { messageId, mode });
+      const draftText = getState().conversation?.draft.text ?? '';
+      const restored = restoredTextOf(mode, messageText, draftText);
+      if (restored !== null) {
+        ctx.conversations.setDraft(key, { text: restored });
+      }
+      return {};
+    },
+    stopBackgroundWork: async ({ itemId }, { getState }) => {
+      await ctx.conversations.stopBackgroundWork(getState().key, itemId);
+      return {};
+    },
     unarchive: async (_input, { getState }) => {
       await ctx.agents.call('unarchive', agentRef(getState().key));
       return {};

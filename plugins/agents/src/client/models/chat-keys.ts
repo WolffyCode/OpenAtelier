@@ -20,6 +20,9 @@ export interface ComposerKeyInput {
  */
 export const QUEUE_SHORTCUT_KEYS = ['Ctrl+Enter'] as const;
 
+/** 对话卡声明的「选模型」的默认键：打开选模型的弹层，停在模型那一栏。 */
+export const PICK_MODEL_SHORTCUT_KEYS = ['Mod+/'] as const;
+
 const ENTER = 'Enter';
 const ESCAPE = 'Escape';
 const ARROW_UP = 'ArrowUp';

@@ -1,0 +1,275 @@
+/* 弹层按它旁边的按钮摆，按钮和弹层包在一起 */
+.anchor {
+  display: inline-flex;
+}
+
+.quietButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-xmuted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.quietButton:hover {
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--oa-fg);
+}
+
+/* 自己发的一条下面：位置一直留着，出来时不把下面的顶下去 */
+.rewind {
+  display: flex;
+  justify-content: flex-end;
+  margin: 1px -4px -14px 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.shown,
+.rewind:focus-within,
+:hover > .rewind {
+  opacity: 1;
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 5px;
+}
+
+.menuNote {
+  padding: 5px 9px 7px;
+  color: var(--oa-fg-xmuted);
+  font-size: 12px;
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover,
+.menuItem:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.menuItem > svg {
+  color: var(--oa-fg-muted);
+}
+
+.panel {
+  min-width: 190px;
+  max-width: 320px;
+  padding: 11px 14px;
+  font-size: 12.5px;
+}
+
+.panelTitle {
+  font-weight: 500;
+}
+
+.panelNote {
+  color: var(--oa-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.panelSection {
+  margin: 10px 0 4px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--oa-fg-xmuted);
+  font-size: 12px;
+}
+
+.metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.metrics > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.metrics dt {
+  flex: none;
+  color: var(--oa-fg-muted);
+}
+
+.metrics dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ok {
+  color: var(--oa-accent-bright);
+}
+
+.warning {
+  color: var(--oa-warning);
+}
+
+.danger {
+  color: var(--oa-danger);
+}
+
+/* 上下文用量的小圆圈 */
+.ring {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+
+.ring:hover {
+  background: rgba(255, 255, 255, 0.075);
+}
+
+.filling {
+  color: var(--oa-warning);
+}
+
+.full {
+  color: var(--oa-danger);
+}
+
+.ringTrack,
+.ringFill {
+  fill: none;
+  stroke-width: 2.4;
+}
+
+.ringTrack {
+  stroke: #444c58;
+}
+
+.ringFill {
+  stroke: currentColor;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dasharray 0.4s var(--oa-ease);
+}
+
+/* 后台任务 */
+.background {
+  margin-bottom: 6px;
+  border: 1px solid #363c46;
+  border-radius: 11px;
+  background: #2a2e36;
+  font-size: 12.5px;
+}
+
+.backgroundHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  background: none;
+  color: #d6dbe2;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pulse {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--oa-accent-bright);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.chevron {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--oa-fg-xmuted);
+  transition: transform 0.18s var(--oa-ease);
+}
+
+.open .chevron {
+  transform: rotate(90deg);
+}
+
+.works {
+  max-height: 160px;
+  overflow: auto;
+  padding: 0 6px 6px 12px;
+}
+
+.work {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.work > svg {
+  flex: none;
+  color: var(--oa-fg-muted);
+}
+
+.workName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #c9d1dc;
+  font: 12px/1.5 var(--oa-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workTime {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .ringFill {
+    animation: none;
+    transition: none;
+  }
+}
