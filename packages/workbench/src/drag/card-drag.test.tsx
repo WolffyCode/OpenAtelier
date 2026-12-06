@@ -834,10 +834,13 @@ describe('缩放卡片', () => {
     const handle = handleOf(left, 'e');
     const from = centerOf(handle);
     const to = { x: from.x + 8 * TEST_GRID.colPx, y: from.y };
+    const leftBefore = Number.parseFloat(cardElement(right).style.left);
     pressAndDrag(handle, from, to);
+    // 让开的卡带着过渡挪过去：看它要去的位置（style.left），不看动画走到哪了，机器忙时过渡走得慢
     await expect
-      .poll(() => cardElement(right).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(14));
+      .poll(() => Number.parseFloat(cardElement(right).style.left))
+      .toBe(leftBefore + (14 - RIGHT_CARD.col) * TEST_GRID.colPx);
+    expect(getComputedStyle(cardElement(right)).transitionProperty).toContain('left');
     expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
     releasePointer(to);
     await expect.poll(() => cardRectOf(runtime, left).w).toBe(14);
