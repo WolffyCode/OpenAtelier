@@ -64,11 +64,13 @@ test('加项目：按路径打开目录，加到「项目」里、展开、闪�
   await expect(projectRow).toHaveAttribute('aria-expanded', 'true');
   await expect(projectRow).toHaveAttribute('data-flash', 'true');
   await expect(projectRow).toContainText(basename(path));
+  await expect(projectRow).toHaveAttribute('title', project.path);
   await putConversation(fakeHost, project, { title: '旧的对话', minutesAgo: 30 });
   await putConversation(fakeHost, project, { title: '新的对话', minutesAgo: 2 });
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([
-    /新的对话/,
-    /旧的对话/,
+    // 行尾的时间按页面上每隔一会儿才走一下的「现在」算，差一分钟以内都对
+    /新的对话\d+ 分钟/,
+    /旧的对话\d+ 分钟/,
   ]);
 });
 
@@ -143,8 +145,13 @@ test('停止这一轮回复：右键运行中的对话选「停止这一轮回�
   const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
   await expect(row.getByRole('img')).toHaveAttribute('data-state', 'running');
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  const menuItems = page.getByRole('menu').getByRole('menuitem');
+  await expect(menuItems).toHaveText([/在对话卡中打开/, /在新的对话卡中打开/, /停止这一轮回复/]);
   await page.getByRole('menuitem', { name: /停止这一轮回复/ }).click(WITHOUT_SCROLLING);
   await expect(row.getByRole('img')).toHaveCount(0);
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(menuItems).toHaveText([/在对话卡中打开/, /在新的对话卡中打开/]);
+  await page.keyboard.press('Escape');
   expect(await fakeHost.control.calls()).toContainEqual({
     service: 'agents',
     method: 'cancel',
