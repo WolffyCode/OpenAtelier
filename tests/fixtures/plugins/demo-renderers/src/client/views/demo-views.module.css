@@ -1,0 +1,11 @@
+.box {
+  padding: 6px 10px;
+  border: 1px solid var(--oa-card-purple);
+  border-radius: var(--oa-radius);
+}
+
+.diff {
+  margin: 4px 0 0;
+  font-family: var(--oa-font-mono);
+  white-space: pre-wrap;
+}
