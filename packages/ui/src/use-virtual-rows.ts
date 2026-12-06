@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { layoutRows, visibleRows, type ListViewport } from '../models/chat-virtual.ts';
+import { layoutRows, visibleRows, type ListViewport } from './virtual-rows.ts';
 
 /** 虚拟列表要的东西：每行的键、滚动区域、列表本身（滚动区域里列表上面可能还有别的）。 */
 export interface VirtualRowsOptions {
