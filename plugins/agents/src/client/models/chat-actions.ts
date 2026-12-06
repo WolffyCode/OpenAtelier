@@ -131,7 +131,12 @@ function queueCommands(
       const { key, conversation } = getState();
       const { item } = await ctx.agents.call('withdrawQueued', { ...agentRef(key), messageId });
       const current = conversation?.draft.text ?? '';
-      ctx.conversations.setDraft(key, { text: joinDraft(current, item.text) });
+      // 随它排着的附件也放回草稿，接在草稿上已经有的后面
+      const kept = conversation?.draft.attachments ?? [];
+      ctx.conversations.setDraft(key, {
+        text: joinDraft(current, item.text),
+        attachments: [...kept, ...(item.attachments ?? [])],
+      });
       return {};
     },
     promoteQueued: async ({ messageId }, { getState }) => {

@@ -19,6 +19,7 @@ import {
   type ToolSummaryKind,
 } from '../models/chat-timeline.ts';
 import type { RewindOptions } from '../models/rewind.ts';
+import type { UploadedImages } from '../models/chat-attachments.ts';
 import type { SubagentTimelines } from '../models/subagent-watch.ts';
 import { ChatChanges } from './chat-changes.tsx';
 import { subagentRowsOf } from '../models/subagents.ts';
@@ -26,6 +27,7 @@ import { SubagentCard } from './subagent-card.tsx';
 import styles from './chat.module.css';
 import { durationText, useNow } from './duration.ts';
 import { RewindMenu } from './rewind-menu.tsx';
+import { SentImages } from './sent-images.tsx';
 import { TurnFork } from './turn-fork.tsx';
 import { TurnStats } from './turn-stats.tsx';
 
@@ -47,6 +49,9 @@ export interface RowContext {
   readonly onFork: (boundary: Cursor | null, isNewCard: boolean) => Promise<void>;
   /** 已归档、只读的对话上不出分叉。 */
   readonly canFork: boolean;
+  /** 已经读回来的图片，自己发过的图按这个画。 */
+  readonly images: UploadedImages;
+  readonly onReadImage: (path: string) => void;
   /** 这个对话的子 agent；没订到时为 `null`。 */
   readonly subagents: readonly Subagent[] | null;
   /** 展开着的子 agent 的 id。 */
@@ -226,8 +231,11 @@ function ItemRow(props: {
   const { item } = row;
   const messageId = item.kind === 'message.user' ? item.data.messageId : null;
   const isSteered = messageId !== null && context.steeredMessageIds.includes(messageId);
+  // 本地消息（还没回声的）没有这一项
+  const sentImages = item.kind === 'message.user' ? (item.data.images ?? []) : [];
   return (
     <div className={joinClassNames(styles.itemRow, row.isNested && styles.nested)}>
+      <SentImages images={sentImages} loaded={context.images} onRead={context.onReadImage} />
       <ChatItemSlot
         scope={context.scope}
         item={chatItemOf(item, context.provider)}

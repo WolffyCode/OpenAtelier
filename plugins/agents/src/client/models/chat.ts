@@ -21,6 +21,13 @@ import {
 } from '@openatelier/sdk';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { applyChoice, CHAT_ACTION_COMMANDS, chatActionCommands } from './chat-actions.ts';
+import {
+  ATTACHMENT_COMMANDS,
+  attachmentCommands,
+  NO_IMAGES,
+  type ImageLink,
+  type UploadedImages,
+} from './chat-attachments.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
 import { CHAT_TYPE } from './chat-type.ts';
 import {
@@ -79,6 +86,8 @@ export interface ChatState {
   readonly lookups: ComposerLookups;
   /** 草稿上带着那段历史时，原对话现在的标题；没带、还没查到时为 `null`。 */
   readonly forkSourceTitle: string | null;
+  /** 已经从 host 上读回来的图片（草稿上的附件、历史里自己发过的图）。 */
+  readonly images: UploadedImages;
   /** 展开着的子 agent 各自的过程。 */
   readonly subagentTimelines: SubagentTimelines;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
@@ -216,6 +225,7 @@ const CHAT_COMMANDS = {
   ...CHAT_ACTION_COMMANDS,
   ...LOOKUP_COMMANDS,
   ...FORK_COMMANDS,
+  ...ATTACHMENT_COMMANDS,
   ...SUBAGENT_COMMANDS,
 } as const satisfies CommandSpecs;
 
@@ -500,10 +510,11 @@ function startChat(
     readonly subagents: SubagentLink;
     readonly forkSource: ForkSourceWatch;
     readonly forkLink: ForkSourceLink;
+    readonly imageLink: ImageLink;
   },
 ) {
   return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
-    const { sources, attention, lookups, subagents, forkSource, forkLink } = links;
+    const { sources, attention, lookups, subagents, forkSource, forkLink, imageLink } = links;
     const refresh = (patch: Partial<ChatState>) => {
       const next = { ...getState(), ...patch };
       setState(next);
@@ -520,12 +531,14 @@ function startChat(
     sources.refresh = () => watched.refreshProviders();
     lookups.show = (change) => setState({ ...getState(), lookups: change(getState().lookups) });
     forkLink.show = (title) => setState({ ...getState(), forkSourceTitle: title });
+    imageLink.show = (change) => setState({ ...getState(), images: change(getState().images) });
     subagents.show = (change) =>
       setState({ ...getState(), subagentTimelines: change(getState().subagentTimelines) });
     signal.onCancel(() => {
       lookups.show = () => undefined;
       forkSource.stop();
       forkLink.show = () => undefined;
+      imageLink.show = () => undefined;
       subagents.show = () => undefined;
       stopConversation();
       stopHosts();
@@ -552,6 +565,7 @@ function initialChatState(
     isRenaming: false,
     lookups: NO_LOOKUPS,
     forkSourceTitle: null,
+    images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
     renderScope: view.renderScope,
   };
@@ -580,6 +594,7 @@ export const chatModel = defineModel({
     const subagentLink: SubagentLink = { show: () => undefined };
     const watches = subagentWatches(ctx, subagentLink);
     const forkLink: ForkSourceLink = { show: () => undefined };
+    const imageLink: ImageLink = { show: () => undefined };
     const forkSource = watchForkSource(ctx.conversations, forkLink);
     const initial = initialChatState(ctx, key, {
       expandedKeys: persisted?.expandedKeys ?? [],
@@ -596,6 +611,7 @@ export const chatModel = defineModel({
         ...chatActionCommands(ctx),
         ...lookupCommands(ctx, lookups),
         ...forkCommands(ctx),
+        ...attachmentCommands(ctx, imageLink),
         ...watches.commands,
       },
       start: startChat(ctx, key, {
@@ -605,6 +621,7 @@ export const chatModel = defineModel({
         subagents: subagentLink,
         forkSource,
         forkLink,
+        imageLink,
       }),
       activate: () => {
         fullLease ??= ctx.conversations.acquire(key, { isFull: true });

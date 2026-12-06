@@ -9,6 +9,7 @@ import {
 } from '@openatelier/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
+import { uploadedFilesOf } from '../models/chat-attachments.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
 import { completeChoice, currentChoiceOf } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
@@ -202,6 +203,12 @@ function Composer(props: ComposerOwnProps): ReactNode {
       onWorkspace={(workspaceId) => run(model.dispatch('setDraftWorkspace', { workspaceId }))}
       onPickWorkspace={() => run(model.dispatch('pickDraftWorkspace', {}))}
       forkSource={forkNoticeOf(state)}
+      attachments={uploadedFilesOf(state.conversation?.draft.attachments ?? [])}
+      images={state.images}
+      onAttach={(isImage) => run(model.dispatch('attachFiles', { isImage }))}
+      onAttachData={(source) => run(model.dispatch('attachData', source))}
+      onReadImage={(path) => run(model.dispatch('readImage', { path }))}
+      onDropAttachment={(id) => run(model.dispatch('dropAttachment', { id }))}
       onDropForkHistory={() => run(model.dispatch('dropForkHistory', {}))}
       onEditQueued={(messageId) => run(model.dispatch('editQueued', { messageId }))}
       onPromoteQueued={(messageId) => run(model.dispatch('promoteQueued', { messageId }))}
@@ -251,6 +258,8 @@ function rowContextOf(view: {
     onWatchSubagent: (subagentId, isWatched) =>
       run(model.dispatch('watchSubagent', { subagentId, isWatched })),
     canFork: view.canFork,
+    images: state.images,
+    onReadImage: (path) => run(model.dispatch('readImage', { path })),
     onFork: (boundary, isNewCard) =>
       view.runAndWait(model.dispatch('fork', { boundary, isNewCard })),
   };
