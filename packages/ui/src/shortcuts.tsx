@@ -4,14 +4,24 @@ import {
   resolveKeyPress,
   shortcutIdOf,
   type CommandSpecs,
+  type KeyboardPlatform,
   type KeyboardSettings,
+  type KeyPress,
   type ModelHandle,
   type ShortcutBinding,
   type ShortcutContribution,
   type ShortcutOverrides,
   type ShortcutScope,
 } from '@openatelier/sdk';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 
 // 页面上的快捷键（需求 0045）：一个按键分发在 window 的捕获阶段拿到按键，向外壳要焦点所在的各层，
 // 按 sdk 的 resolveKeyPress 找到接住的那一条。组件页签、插件弹层把自己的快捷键登记成一层，视图在里面接没写命令的那些
@@ -21,9 +31,14 @@ interface ScopeEntry {
   scope(): ShortcutScope;
 }
 
+/** 正在录键时拿到每一次按键的函数。 */
+type PressRecorder = (press: KeyPress) => void;
+
 interface ShortcutRegistry {
   readonly keyboard: KeyboardSettings;
   register(scopeKey: string, entry: ScopeEntry): () => void;
+  /** 开始录键；返回停下的函数。 */
+  record(recorder: PressRecorder): () => void;
 }
 
 const RegistryContext = createContext<ShortcutRegistry | null>(null);
@@ -61,34 +76,62 @@ export type CollectScopes = (
   scopeOf: (scopeKey: string) => ShortcutScope | undefined,
 ) => readonly ShortcutScope[];
 
+function claim(event: KeyboardEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+/** 向外壳要焦点所在的各层，找到接住这次按键的那一条。 */
+function dispatchPress(
+  event: KeyboardEvent,
+  context: {
+    readonly platform: KeyboardPlatform;
+    readonly collectScopes: CollectScopes;
+    readonly scopeOf: (scopeKey: string) => ShortcutScope | undefined;
+  },
+): void {
+  const target = event.target instanceof Element ? event.target : null;
+  const isEditing = isInside(target, EDITABLE_SELECTOR);
+  const scopes = context.collectScopes(target, context.scopeOf);
+  const resolution = resolveKeyPress(scopes, event, { platform: context.platform, isEditing });
+  if (resolution.kind === 'pass') {
+    return;
+  }
+  claim(event);
+  if (resolution.kind === 'run') {
+    resolution.binding.run();
+  }
+}
+
 /**
  * 页面上的按键分发（需求 0045）：在 window 的捕获阶段拿到按键，接住了就不再往外传、也不交给浏览器；
  * 输入法正在组字、前面已经有人处理过（`defaultPrevented`，比如浏览器页面的全屏键）的不管。
+ * 有人在录键（{@link useShortcutRecorder}）时按键都交给它；开始录、录完了调 `onRecordingChange`，
+ * 在分发之前就截走按键的（全屏键）据此先放开。
  */
 export function ShortcutRoot(props: {
   readonly keyboard: KeyboardSettings;
   readonly collectScopes: CollectScopes;
+  readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
-  const { keyboard, collectScopes } = props;
+  const { keyboard, collectScopes, onRecordingChange } = props;
   const [entries] = useState(() => new Map<string, ScopeEntry>());
+  const recorderRef = useRef<PressRecorder | null>(null);
   useEffect(() => {
     const scopeOf = (scopeKey: string): ShortcutScope | undefined => entries.get(scopeKey)?.scope();
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.isComposing || event.defaultPrevented) {
         return;
       }
-      const target = event.target instanceof Element ? event.target : null;
-      const isEditing = isInside(target, EDITABLE_SELECTOR);
-      const scopes = collectScopes(target, scopeOf);
-      const resolution = resolveKeyPress(scopes, event, { platform: keyboard.platform, isEditing });
-      if (resolution.kind === 'pass') {
+      if (recorderRef.current === null) {
+        dispatchPress(event, { platform: keyboard.platform, collectScopes, scopeOf });
         return;
       }
-      event.preventDefault();
-      event.stopPropagation();
-      if (resolution.kind === 'run') {
-        resolution.binding.run();
+      claim(event);
+      // 按住不放接着来的不算：用 ↩ 点的「再加一个键」，↩ 还没松开
+      if (!event.repeat) {
+        recorderRef.current(event);
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
@@ -105,8 +148,18 @@ export function ShortcutRoot(props: {
           }
         };
       },
+      record: (recorder) => {
+        recorderRef.current = recorder;
+        onRecordingChange?.(true);
+        return () => {
+          if (recorderRef.current === recorder) {
+            recorderRef.current = null;
+            onRecordingChange?.(false);
+          }
+        };
+      },
     }),
-    [entries, keyboard],
+    [entries, keyboard, onRecordingChange],
   );
   return <RegistryContext value={registry}>{props.children}</RegistryContext>;
 }
@@ -122,6 +175,18 @@ function useRegistry(): ShortcutRegistry {
 /** 按哪个系统认键、用户改过的键：外壳按它算自己的快捷键。 */
 export function useKeyboardSettings(): KeyboardSettings {
   return useRegistry().keyboard;
+}
+
+/**
+ * 录键（需求 0052）：给了 `onPress` 就是正在录，页面上每一次按键都交给它，不触发任何快捷键，也不往外传；
+ * 给 `undefined` 是没在录。用 sdk 的 `shortcutOf` 把按键写成快捷键。
+ */
+export function useShortcutRecorder(onPress: ((press: KeyPress) => void) | undefined): void {
+  const registry = useRegistry();
+  useEffect(
+    () => (onPress === undefined ? undefined : registry.record(onPress)),
+    [registry, onPress],
+  );
 }
 
 /** 一层的样子：谁的、在哪层、声明了哪些快捷键、调哪个模型的命令。 */

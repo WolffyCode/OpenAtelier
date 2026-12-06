@@ -1,0 +1,59 @@
+/* 「快捷键」里改一条的那张卡，和两个页签的提示（需求 0052） */
+.file {
+  font-family: var(--oa-font-mono);
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-muted);
+  user-select: text;
+}
+.where {
+  margin: 0;
+  padding: 0 18px 12px;
+  color: var(--oa-fg-muted);
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 8px;
+}
+.keyChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 5px 0 13px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 8%);
+  font-size: 1.1em;
+  white-space: nowrap;
+}
+.recorder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px dashed rgb(255 255 255 / 20%);
+  border-radius: 8px;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+.recorder:hover {
+  border-color: rgb(255 255 255 / 36%);
+  color: var(--oa-fg);
+}
+.recorder[aria-pressed='true'] {
+  border: 1px solid var(--oa-ring);
+  background: color-mix(in srgb, var(--oa-ring) 14%, transparent);
+  color: var(--oa-fg);
+}
+.overlap {
+  margin: 0;
+  padding: 6px 18px;
+  line-height: 1.6;
+  color: var(--oa-fg-muted);
+}
+.reset {
+  padding: 10px 18px;
+}

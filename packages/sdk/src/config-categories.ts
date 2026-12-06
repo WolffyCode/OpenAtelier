@@ -1,7 +1,8 @@
 import { defineConfig } from '@openatelier/config';
 import { z } from 'zod';
 import { LOCALES } from './messages.ts';
-import { normalizeShortcut } from './shortcut.ts';
+import type { ConfigStore } from './config.ts';
+import { normalizeShortcut, type KeyboardPlatform, type KeyboardSettings } from './shortcut.ts';
 
 /** 打开应用时显示哪张画布：上次看的那张，或者图标栏里的第一张。 */
 export const STARTUP_CANVASES = ['last-canvas', 'first-canvas'] as const;
@@ -49,3 +50,11 @@ export const keybindingsConfig = defineConfig({
       .default({ mac: {}, other: {} }),
   }),
 });
+
+/** 这块键盘现在的设置：哪个系统，和配置里给这个系统改过的键。 */
+export function keyboardSettingsOf(
+  config: ConfigStore,
+  platform: KeyboardPlatform,
+): KeyboardSettings {
+  return { platform, overrides: config.get(keybindingsConfig).overrides[platform] };
+}

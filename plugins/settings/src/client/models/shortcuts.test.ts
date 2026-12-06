@@ -1,6 +1,7 @@
-import type { JsonValue, KeyboardSettings, ShortcutCatalog, ShortcutGroup } from '@openatelier/sdk';
-import { createRecordingOpen, createTestModel } from '@openatelier/testkit';
+import type { ConfigProblem, KeyboardSettings, ShortcutGroup } from '@openatelier/sdk';
+import { createMemoryConfig, createRecordingOpen, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
+import { SHORTCUT_EDIT_KIND } from './shortcut-edit.ts';
 import {
   keyLabelsOf,
   SHORTCUT_GROUP_KIND,
@@ -8,6 +9,7 @@ import {
   shortcutOwnersModel,
   shortcutSearchItems,
 } from './shortcuts.ts';
+import { fakeCatalog } from './testing.ts';
 
 const MAC: KeyboardSettings = { platform: 'mac', overrides: {} };
 const shell: ShortcutGroup = {
@@ -25,28 +27,6 @@ const tree: ShortcutGroup = {
   source: 'component',
   shortcuts: [{ id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'] }],
 };
-
-/** 能换内容的快捷键清单。 */
-function fakeCatalog(initial: readonly ShortcutGroup[]) {
-  let groups = initial;
-  const listeners = new Set<() => void>();
-  const catalog: ShortcutCatalog = {
-    list: () => groups,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-  const change = (next: readonly ShortcutGroup[]): void => {
-    groups = next;
-    listeners.forEach((listener) => listener());
-  };
-  return { catalog, change, listenerCount: () => listeners.size };
-}
-
-function reveal(hints: JsonValue) {
-  return { target: { owner: 'shell' }, hints };
-}
 
 describe('「快捷键」左边按所属分的列表（需求 0048）', () => {
   test('列出清单里的每一处，装上、卸掉插件时跟着变；卡收掉就不再听', async () => {
@@ -68,14 +48,21 @@ describe('「快捷键」左边按所属分的列表（需求 0048）', () => {
   });
 });
 
+async function setupGroup(owner: string) {
+  const { catalog, change } = fakeCatalog([shell, tree]);
+  const config = createMemoryConfig();
+  const { open, requests } = createRecordingOpen();
+  const model = await createTestModel(
+    shortcutGroupModel,
+    { owner },
+    { shortcuts: catalog, config, open },
+  );
+  return { model, config, requests, change };
+}
+
 describe('一处的全部快捷键', () => {
   test('照清单列；这一处跟着插件卸掉了就是空的，装回来又有', async () => {
-    const { catalog, change } = fakeCatalog([shell, tree]);
-    const model = await createTestModel(
-      shortcutGroupModel,
-      { owner: tree.owner },
-      { shortcuts: catalog },
-    );
+    const { model, change } = await setupGroup(tree.owner);
     expect(model.getState()).toMatchObject({ owner: tree.owner, group: tree });
     change([shell]);
     expect(model.getState().group).toBeNull();
@@ -84,17 +71,25 @@ describe('一处的全部快捷键', () => {
     expect(shortcutGroupModel.identity?.(model.getState())).toEqual({ owner: tree.owner });
   });
 
-  test('打开到某一条：记下要露出哪一行', async () => {
-    const { catalog } = fakeCatalog([shell]);
-    const model = await createTestModel(
-      shortcutGroupModel,
-      { owner: 'shell' },
-      { shortcuts: catalog },
-    );
-    await model.dispatch('reveal', reveal({ row: 'shell:closeTab' }));
-    expect(model.getState().revealed).toEqual({ row: 'shell:closeTab', count: 1 });
-    await model.dispatch('reveal', reveal(null));
-    expect(model.getState().revealed).toEqual({ row: 'shell:closeTab', count: 1 });
+  test('点一条：在右边打开改它的卡（需求 0052）', async () => {
+    const { model, requests } = await setupGroup('shell');
+    await model.dispatch('edit', { id: 'shell:closeTab' });
+    expect(requests).toEqual([{ kind: SHORTCUT_EDIT_KIND, target: { id: 'shell:closeTab' } }]);
+  });
+
+  test('存改过的键的文件里有写错的地方：说得出来，改好了就没了', async () => {
+    const { model, config } = await setupGroup('shell');
+    const problem: ConfigProblem = {
+      kind: 'syntax',
+      file: '/data/config/keybindings.json',
+      path: [],
+      position: { line: 3, column: 1 },
+    };
+    expect(model.getState().problems).toEqual([]);
+    config.setProblems('keybindings', [problem]);
+    expect(model.getState().problems).toEqual([problem]);
+    config.setProblems('keybindings', []);
+    expect(model.getState().problems).toEqual([]);
   });
 });
 
@@ -112,28 +107,34 @@ describe('键怎么写、怎么搜', () => {
     expect(keyLabelsOf(fullScreen, { platform: 'mac', overrides })).toEqual([]);
   });
 
-  test('每条都搜得到：写着在哪一处、什么键，点了开到那一处、露出那一行', () => {
+  test('每条都搜得到：写着在哪一处、什么键，点了直接开到改它的那张卡', () => {
     expect(shortcutSearchItems([shell, tree], MAC)).toEqual([
       {
         title: '关页签',
         under: '外壳',
         detail: '⌘W',
-        path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } }],
-        hints: { row: 'shell:closeTab' },
+        path: [
+          { kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } },
+          { kind: SHORTCUT_EDIT_KIND, target: { id: 'shell:closeTab' } },
+        ],
       },
       {
         title: '全屏',
         under: '外壳',
         detail: '⌘↩ ⌃⌘F',
-        path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } }],
-        hints: { row: 'shell:toggleFullScreen' },
+        path: [
+          { kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } },
+          { kind: SHORTCUT_EDIT_KIND, target: { id: 'shell:toggleFullScreen' } },
+        ],
       },
       {
         title: '搜索',
         under: '对话树',
         detail: '⌘F',
-        path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } }],
-        hints: { row: 'openatelier.agents/tree:search' },
+        path: [
+          { kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } },
+          { kind: SHORTCUT_EDIT_KIND, target: { id: 'openatelier.agents/tree:search' } },
+        ],
       },
     ]);
   });

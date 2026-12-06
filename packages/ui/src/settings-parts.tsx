@@ -1,14 +1,19 @@
 import type { JsonValue } from '@openatelier/sdk';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useId,
+  useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { joinClassNames } from './controls.tsx';
 import { Icon } from './icons.tsx';
+import { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
 import { subtleScrollbar } from './scrollbar.ts';
 import styles from './settings-parts.module.css';
 
@@ -17,7 +22,13 @@ import styles from './settings-parts.module.css';
 
 const PLAIN_BUTTON = 'button';
 const SWITCH_ROLE = 'switch';
+const IMAGE_ROLE = 'img';
+const ALERT_ROLE = 'alert';
+const MENU_POPUP = 'menu';
 const CHEVRON_ICON = 'chevron-right';
+const SELECT_ICON = 'chevron-down';
+const SELECT_ICON_SIZE = 13;
+const MENU_GAP = 4;
 const CHEVRON_SIZE = 15;
 const PANE_SELECTOR = '[data-settings-pane]';
 const HALF = 2;
@@ -26,12 +37,59 @@ const REVEAL_MS = 1600;
 const REVEAL_HOLD = 0.45;
 const REVEAL_COLOR = 'color-mix(in srgb, var(--oa-project) 24%, transparent)';
 
-/** 一张卡的内容区：铺满整张卡，放不下时竖着滚。 */
+/** 从一张卡里点开的菜单：谁开的、里面有什么、开在哪。 */
+interface PaneMenu {
+  readonly ownerId: string;
+  readonly opener: HTMLElement;
+  readonly label: string;
+  readonly entries: readonly PopupMenuEntry[];
+  readonly onChoose: (id: string) => void;
+}
+
+interface PaneMenuHost {
+  readonly openOwnerId: string | null;
+  readonly toggle: (menu: PaneMenu) => void;
+}
+
+const PaneMenuContext = createContext<PaneMenuHost | null>(null);
+
+/**
+ * 一张卡的内容区：铺满整张卡，放不下时竖着滚。里面的下拉框点开的菜单也由它放：菜单按整张卡摆，不按所在的那一行，
+ * 也不跟着内容滚、不被内容区裁掉。
+ */
 export function SettingsPane(props: { readonly children: ReactNode }): ReactNode {
+  const [menu, setMenu] = useState<PaneMenu | null>(null);
+  const close = useCallback(() => {
+    setMenu(null);
+    menu?.opener.focus({ preventScroll: true });
+  }, [menu]);
+  const host = useMemo<PaneMenuHost>(
+    () => ({
+      openOwnerId: menu?.ownerId ?? null,
+      toggle: (next) => (menu?.ownerId === next.ownerId ? close() : setMenu(next)),
+    }),
+    [menu, close],
+  );
+  const openerBox = menu?.opener.getBoundingClientRect();
   return (
-    <div className={joinClassNames(styles.pane, subtleScrollbar)} data-settings-pane>
-      {props.children}
-    </div>
+    <PaneMenuContext value={host}>
+      <div className={joinClassNames(styles.pane, subtleScrollbar)} data-settings-pane>
+        {props.children}
+      </div>
+      {menu === null || openerBox === undefined ? null : (
+        <PopupMenu
+          label={menu.label}
+          entries={menu.entries}
+          anchor={{ x: openerBox.left, y: openerBox.bottom + MENU_GAP }}
+          opener={menu.opener}
+          onChoose={(id) => {
+            close();
+            menu.onChoose(id);
+          }}
+          onClose={close}
+        />
+      )}
+    </PaneMenuContext>
   );
 }
 
@@ -124,6 +182,23 @@ export function SettingsRow(props: {
   );
 }
 
+// 从搜索跳过来时这一行可能在很下面；点它、用方向键走到它时本来就看得见，不动
+function useShowWhenCurrent(rowRef: RefObject<HTMLElement | null>, isCurrent: boolean): void {
+  useEffect(() => {
+    const row = rowRef.current;
+    const pane = row?.closest(PANE_SELECTOR) ?? null;
+    if (!isCurrent || row === null || pane === null) {
+      return;
+    }
+    const paneBox = pane.getBoundingClientRect();
+    const rowBox = row.getBoundingClientRect();
+    const isShown = rowBox.top >= paneBox.top && rowBox.bottom <= paneBox.bottom;
+    if (!isShown) {
+      scrollPaneTo(row);
+    }
+  }, [rowRef, isCurrent]);
+}
+
 /** 点了往右开下一张的一行；`isCurrent` 是右边正开着它。 */
 export function SettingsLinkRow(props: {
   readonly title: ReactNode;
@@ -133,8 +208,11 @@ export function SettingsLinkRow(props: {
   /** 箭头左边放的东西。 */
   readonly children?: ReactNode;
 }): ReactNode {
+  const rowRef = useRef<HTMLButtonElement>(null);
+  useShowWhenCurrent(rowRef, props.isCurrent);
   return (
     <button
+      ref={rowRef}
       type={PLAIN_BUTTON}
       className={joinClassNames(styles.row, styles.linkRow)}
       aria-current={props.isCurrent}
@@ -159,6 +237,8 @@ export function SettingsListItem(props: {
   readonly title: string;
   readonly isCurrent: boolean;
   readonly onSelect: () => void;
+  /** 放在最右边的小标记。 */
+  readonly children?: ReactNode;
 }): ReactNode {
   return (
     <button
@@ -169,6 +249,85 @@ export function SettingsListItem(props: {
       onClick={props.onSelect}
     >
       <span className={styles.listItemTitle}>{props.title}</span>
+      {props.children}
+    </button>
+  );
+}
+
+/** 蓝点：这一项用户改过，跟默认不一样；`label` 是悬停提示和给读屏的字。 */
+export function ChangedDot(props: { readonly label: string }): ReactNode {
+  return (
+    <span
+      role={IMAGE_ROLE}
+      aria-label={props.label}
+      title={props.label}
+      className={styles.changedDot}
+    />
+  );
+}
+
+/** 一段要用户看到的话：没改成、有冲突、配置文件写错了；下面可以放按钮。 */
+export function SettingsNotice(props: {
+  readonly text: ReactNode;
+  readonly children?: ReactNode;
+}): ReactNode {
+  return (
+    <div role={ALERT_ROLE} className={styles.notice}>
+      <div className={styles.noticeText}>{props.text}</div>
+      {props.children}
+    </div>
+  );
+}
+
+/** 下拉框里的一个选项。 */
+export interface SettingsOption<Value extends string> {
+  readonly value: Value;
+  readonly label: string;
+}
+
+/**
+ * 下拉框：从几个选项里选一个，放在一行设置的右边。`label` 是给读屏的名字。
+ * @throws 不在 {@link SettingsPane} 里时
+ */
+export function SettingsSelect<Value extends string>(props: {
+  readonly label: string;
+  readonly value: Value;
+  readonly options: readonly SettingsOption<Value>[];
+  readonly onChange: (value: Value) => void;
+}): ReactNode {
+  const { label, value, options, onChange } = props;
+  const ownerId = useId();
+  const menuHost = useContext(PaneMenuContext);
+  if (menuHost === null) {
+    throw new Error('SettingsSelect 只能放在 SettingsPane 里');
+  }
+  const choose = (id: string): void => {
+    const chosen = options.find((option) => option.value === id);
+    if (chosen !== undefined && chosen.value !== value) {
+      onChange(chosen.value);
+    }
+  };
+  const entries = options.map((option) => ({
+    kind: 'item' as const,
+    id: option.value,
+    label: option.label,
+    isChecked: option.value === value,
+  }));
+  const current = options.find((option) => option.value === value)?.label ?? value;
+  const name = `${label} ${current}`;
+  return (
+    <button
+      type={PLAIN_BUTTON}
+      aria-label={name}
+      aria-haspopup={MENU_POPUP}
+      aria-expanded={menuHost.openOwnerId === ownerId}
+      className={styles.select}
+      onClick={(event) =>
+        menuHost.toggle({ ownerId, opener: event.currentTarget, label, entries, onChoose: choose })
+      }
+    >
+      <span>{current}</span>
+      <Icon name={SELECT_ICON} size={SELECT_ICON_SIZE} />
     </button>
   );
 }

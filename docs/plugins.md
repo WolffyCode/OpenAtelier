@@ -29,19 +29,19 @@ export function apply(ctx: Context): void {
 
 ## 能注册到哪些位置
 
-| 位置                             | 怎么注册                                                      | 例子                                    |
-| -------------------------------- | ------------------------------------------------------------- | --------------------------------------- |
-| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                 | `plugins/agents`                        |
-| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                   | `plugins/agents`                        |
-| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里 | `plugins/agents`、`plugins/file-picker` |
-| 卡片标题栏的右键菜单             | 写在组件的 `menus` 里                                         | `plugins/agents` 的对话卡               |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request` | `plugins/agents`                        |
-| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`             | `tests/fixtures/plugins/demo-settings`  |
-| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                     | `plugins/file-picker`                   |
-| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`           | `plugins/chat-renderers`                |
-| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                     | `plugins/agents`                        |
-| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                | `plugins/file-picker`                   |
-| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                  | `plugins/engine`                        |
+| 位置                             | 怎么注册                                                                | 例子                                    |
+| -------------------------------- | ----------------------------------------------------------------------- | --------------------------------------- |
+| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                           | `plugins/agents`                        |
+| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                             | `plugins/agents`                        |
+| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改 | `plugins/agents`、`plugins/file-picker` |
+| 卡片标题栏的右键菜单             | 写在组件的 `menus` 里                                                   | `plugins/agents` 的对话卡               |
+| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`           | `plugins/agents`                        |
+| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                       | `tests/fixtures/plugins/demo-settings`  |
+| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                               | `plugins/file-picker`                   |
+| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                     | `plugins/chat-renderers`                |
+| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                               | `plugins/agents`                        |
+| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                          | `plugins/file-picker`                   |
+| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                            | `plugins/engine`                        |
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
@@ -70,5 +70,7 @@ export function apply(ctx: Context): void {
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。
 
 ## 还没有的
+
+组件还存不了自己的设置：配置现在只有系统的两类（`general`、`keybindings`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
 
 插件现在由入口静态装上（前端在 `apps/web/src/main.tsx`，后台在 `apps/host/src/builtin-plugins.ts`）。插件清单、从目录安装、热重载随插件机制一起做；做好以后换的是怎么装，上面的写法不变。

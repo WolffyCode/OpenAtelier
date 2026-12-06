@@ -33,9 +33,6 @@
         "@cordisjs/loader",
       ],
     },
-    "packages/testkit": {
-      "ignoreDependencies": ["@openatelier/config"],
-    },
     "packages/ui": {
       "ignoreDependencies": [
         "@codemirror/language",

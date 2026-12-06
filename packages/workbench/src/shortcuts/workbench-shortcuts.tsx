@@ -1,4 +1,9 @@
-import type { KeyboardSettings, ShortcutScope } from '@openatelier/sdk';
+import {
+  SHELL_SHORTCUTS,
+  type KeyboardSettings,
+  type ShortcutBinding,
+  type ShortcutScope,
+} from '@openatelier/sdk';
 import { isInShortcutPopup, ShortcutRoot, type CollectScopes } from '@openatelier/ui';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isPointerDragging } from '../drag/pointer-drag.ts';
@@ -15,6 +20,14 @@ export const OVERLAY_SCOPE_KEY = 'openatelier.workbench/overlay';
 
 /** 没有快捷键、只拦住外层的弹层：外壳的菜单、确认框，拖动中，页签里组件画的弹层。 */
 export const BLOCKING_POPUP: ShortcutScope = { layer: 'popup', isBlocking: true, bindings: [] };
+
+// ⌘W 没人用时（关页签的键改掉了）也截下、不做事：落到 Mac 客户端的默认菜单会关掉窗口，最后一个窗口关掉应用就退出，
+// 正在跑的对话跟着停（需求 0052）
+const WINDOW_CLOSE_GUARD: ShortcutBinding = {
+  id: 'openatelier.workbench/window-close-guard',
+  keys: SHELL_SHORTCUTS.closeTab.keys,
+  run: () => undefined,
+};
 
 interface ScopesSlot {
   get(): CollectScopes | null;
@@ -36,6 +49,7 @@ function createSlot(): ScopesSlot {
 /** 工作台的按键分发：弹层、外壳的菜单和拖动、打开设置在这里，中间那几层由正显示的那一页登记。 */
 export function WorkbenchShortcuts(props: {
   readonly keyboard: KeyboardSettings;
+  readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
   const { runtime } = useWorkbench();
@@ -53,7 +67,7 @@ export function WorkbenchShortcuts(props: {
       const outermost: ShortcutScope = {
         layer: 'global',
         isBlocking: false,
-        bindings: [shellBinding('openSettings', overrides, toggleSettings)],
+        bindings: [shellBinding('openSettings', overrides, toggleSettings), WINDOW_CLOSE_GUARD],
       };
       const page = [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost];
       if (runtime.overlays.current() !== undefined) {
@@ -68,7 +82,11 @@ export function WorkbenchShortcuts(props: {
     [runtime, ui, pageScopes, overrides, toggleSettings],
   );
   return (
-    <ShortcutRoot keyboard={props.keyboard} collectScopes={collectScopes}>
+    <ShortcutRoot
+      keyboard={props.keyboard}
+      collectScopes={collectScopes}
+      onRecordingChange={props.onRecordingChange}
+    >
       <PageScopesContext value={pageScopes}>{props.children}</PageScopesContext>
     </ShortcutRoot>
   );

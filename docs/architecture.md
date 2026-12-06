@@ -125,9 +125,9 @@ plugins/<名字>/
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sdk`              | `defineSettingsTab`、登记表 `ctx.settingsTabs`、从别处打开设置的 `ctx.settings`；组件 `opens` 里的 `next`（在右边开下一张，只在设置里有效）；快捷键清单 `ctx.shortcuts`                                                                                   |
 | `client-core`      | `src/settings/`：登记表（`settings-tab-registry.ts`）、开着哪个页签和哪些卡（`settings-page.ts`）、每张卡的模型（`settings-contents.ts`）；`src/shortcuts/`：快捷键清单。`ctx.open` 从调用方认出是设置里的卡还是画布上的页签（`runtime/open-service.ts`） |
-| `ui`               | `settings-parts.tsx`：画设置用的零件（标题、小节、一行设置、列表、开关），和列表用来标出当前项的 `useIsOpenNext`                                                                                                                                          |
+| `ui`               | `settings-parts.tsx`：画设置用的零件（标题、小节、一行设置、列表、开关、下拉框、提示条），和列表用来标出当前项的 `useIsOpenNext`                                                                                                                          |
 | `workbench`        | `src/settings/`：设置页；卡的「框 + 内容区」跟画布共用 `card/card-box.tsx`、`card/tab-content.tsx`                                                                                                                                                        |
-| `plugins/settings` | 系统的两个页签「通用」「快捷键」                                                                                                                                                                                                                          |
+| `plugins/settings` | 系统的两个页签「通用」「快捷键」；改键的规则（哪些不能用、跟谁重、谁盖住谁）在 `models/shortcut-rules.ts`                                                                                                                                                 |
 
 给组件加设置怎么写见 [plugins.md](plugins.md)。设置里的卡不进画布的布局，也不存；设置的值由插件自己读写。
 
@@ -155,6 +155,8 @@ plugins/<名字>/
 | `client-core` | `src/config/`：客户端的 `ctx.config`，跟着本机 host；连上之前用上次留在本地的值（平台接口 `ConfigCache`，浏览器端在 `apps/web/src/storage/config-cache.ts`）                                 |
 
 读写配置文件只经 host 的 `ctx.config`；界面、Mac 客户端的主进程都不自己去读文件。
+
+改了怎么生效（[specs/0052-settings-general-shortcuts.md](specs/0052-settings-general-shortcuts.md)）：`apps/web/src/live-settings.ts` 把配置换成会变的键盘设置和界面语言，变了就把新的交给 `Workbench`（`live-workbench.tsx`），外壳和组件不知道配置的存在；改过的快捷键同时经 preload 的 `openatelierKeyboard` 交给 Mac 客户端的主进程，它在页面之前认全屏键。用户在设置里录键（`@openatelier/ui` 的 `useShortcutRecorder`）时，全屏键先放开，不然录不到。
 
 ## 画布的本地存储
 
