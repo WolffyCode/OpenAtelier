@@ -1,12 +1,12 @@
 import type { KeyboardSettings, ShortcutScope } from '@openatelier/sdk';
-import { ShortcutRoot, type CollectScopes } from '@openatelier/ui';
+import { isInShortcutPopup, ShortcutRoot, type CollectScopes } from '@openatelier/ui';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { isPointerDragging } from '../drag/pointer-drag.ts';
 import { useUiStore } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 
-// 工作台的快捷键分层（需求 0045），从里到外：插件弹层（或外壳的菜单、确认框、拖动中）→ 页签里组件画的弹层
-// → 焦点所在的卡当前页签的组件 → 焦点卡 → 全局。后三层要画布的状态，由画布登记进来
+// 工作台的快捷键分层（需求 0045），从里到外：插件弹层里再弹出来的菜单、确认框 → 插件弹层（或外壳的菜单、确认框、
+// 拖动中）→ 页签里组件画的弹层 → 焦点所在的卡当前页签的组件 → 焦点卡 → 全局。后三层要画布的状态，由画布登记进来
 
 /** 插件弹层登记快捷键用的 key：同一时间只有一个插件弹层。 */
 export const OVERLAY_SCOPE_KEY = 'openatelier.workbench/overlay';
@@ -43,7 +43,11 @@ export function WorkbenchShortcuts(props: {
     (target, scopeOf) => {
       const canvas = canvasScopes.get()?.(target, scopeOf) ?? [];
       if (runtime.overlays.current() !== undefined) {
-        return [scopeOf(OVERLAY_SCOPE_KEY) ?? BLOCKING_POPUP, ...canvas];
+        const overlay = scopeOf(OVERLAY_SCOPE_KEY) ?? BLOCKING_POPUP;
+        // 焦点在插件弹层自己画的弹层里（右键菜单、确认框）：那是更里面的一层，插件弹层的快捷键这时不算
+        return isInShortcutPopup(target)
+          ? [BLOCKING_POPUP, overlay, ...canvas]
+          : [overlay, ...canvas];
       }
       const { menu, confirmation } = ui.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();

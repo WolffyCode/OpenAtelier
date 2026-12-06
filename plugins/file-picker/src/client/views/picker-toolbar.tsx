@@ -17,6 +17,8 @@ const SORT_KEYS: readonly FsSort['by'][] = ['name', 'mtime', 'size', 'kind'];
 const DIRECTIONS: readonly FsSort['dir'][] = ['asc', 'desc'];
 // 选择器声明的快捷键的 id（index.ts），按钮提示上写它们的键
 const SHORTCUT = {
+  goBack: 'goBack',
+  goForward: 'goForward',
   goUp: 'goUp',
   viewIcons: 'viewIcons',
   viewList: 'viewList',
@@ -263,6 +265,8 @@ function viewLabel(view: PickerViewName, text: Text): string {
 function NavigationButtons(props: PickerViewProps): ReactNode {
   const { model, state } = props;
   const { text } = useTextContext();
+  const backKey = useShortcutLabel(SHORTCUT.goBack);
+  const forwardKey = useShortcutLabel(SHORTCUT.goForward);
   const upKey = useShortcutLabel(SHORTCUT.goUp);
   const dispatch = (command: 'goBack' | 'goForward' | 'goUp') => () =>
     void model.dispatch(command, {});
@@ -271,12 +275,14 @@ function NavigationButtons(props: PickerViewProps): ReactNode {
       <ToolButton
         glyph={GLYPH.back}
         label={text.back}
+        shortcutLabel={backKey}
         isDisabled={state.back.length === 0}
         onPress={dispatch('goBack')}
       />
       <ToolButton
         glyph={GLYPH.forward}
         label={text.forward}
+        shortcutLabel={forwardKey}
         isDisabled={state.forward.length === 0}
         onPress={dispatch('goForward')}
       />

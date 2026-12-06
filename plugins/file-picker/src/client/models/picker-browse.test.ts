@@ -162,7 +162,7 @@ describe('换筛选', () => {
 describe('导航的补充', () => {
   test('回主目录', async () => {
     const { model } = await openAt(DEV);
-    await model.dispatch('goHome', {});
+    await model.dispatch('goToPlace', { kind: 'home' });
     await settled(model, HOME);
     expect(model.getState().back).toEqual([DEV]);
   });

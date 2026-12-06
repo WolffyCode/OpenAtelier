@@ -91,6 +91,14 @@ export class SideListings {
     return entry.listing;
   }
 
+  /**
+   * 丢掉一个目录读到的东西（盘上的它变了）；还要它的话下一次 `sync` 重读。跟 {@link adopt} 一样不经 `onChange`。
+   */
+  drop(path: string): void {
+    this.entries.get(path)?.cancellation?.cancel();
+    this.entries.delete(path);
+  }
+
   /** 现在读着、留着的全部目录。 */
   snapshot(): SideListingMap {
     const listings: Record<string, Listing> = {};

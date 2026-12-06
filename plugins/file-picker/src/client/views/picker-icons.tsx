@@ -66,10 +66,6 @@ const GLYPHS = {
     'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6',
     'M9.9 9.9a3 3 0 0 0 4.2 4.2',
   ],
-  newFolder: [
-    'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
-    'M12 10v6M9 13h6',
-  ],
   lock: [
     'M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z',
     'M8 11V7a4 4 0 0 1 8 0v4',
@@ -116,7 +112,6 @@ export const GLYPH = {
   close: 'close',
   eye: 'eye',
   eyeOff: 'eyeOff',
-  newFolder: 'newFolder',
   lock: 'lock',
   link: 'link',
   alert: 'alert',

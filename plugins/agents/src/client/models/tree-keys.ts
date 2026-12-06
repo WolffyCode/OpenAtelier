@@ -1,6 +1,6 @@
 import { matchesShortcut, type KeyPress } from '@openatelier/sdk';
 
-// 树卡里视图自己认的键：焦点在哪一层就只由那一层认，认下的键不再往外传。从里到外是搜索框、弹出的菜单、树的行。
+// 树卡里视图自己认的键：焦点在哪一层就只由那一层认，认下的键不再往外传。从里到外是搜索框、树的行（弹出的菜单是 ui 的 PopupMenu，键归它自己）。
 // 声明成快捷键的那些（TREE_SHORTCUT_KEYS）由外壳的按键分发先找，轮不到这里
 
 /** 光标在搜索框里时认的键。 */
@@ -19,14 +19,6 @@ export const RENAME_BOX_KEYS = {
 
 /** 「停止并归档？」开着时认的键；↩ 由聚焦的按钮自己处理。 */
 export const CONFIRM_BAR_KEYS = { cancel: ['Escape'] } as const;
-
-/** 菜单开着时认的键；按字母选菜单项另外认。 */
-export const MENU_KEYS = {
-  previous: ['ArrowUp'],
-  next: ['ArrowDown'],
-  choose: ['Enter'],
-  close: ['Escape'],
-} as const;
 
 /** 焦点在某一行时视图自己认的键：在行之间走、展开收起、打开；这些是列表本身的操作方式，不进快捷键模型。 */
 export const ROW_KEYS = {
@@ -81,14 +73,4 @@ export function keyActionOf<Table extends KeyTable>(
   return Object.keys(table)
     .filter((action) => isActionOf(table, action))
     .find((action) => (table[action] ?? []).some((binding) => matchesBinding(binding, press)));
-}
-
-/** 菜单开着时按的字母：一个不带 ⌘、Ctrl、Alt 的可见字符，大小写不论；不是时为 `undefined`。 */
-export function menuLetterOf(press: KeyPress): string | undefined {
-  const hasCommandModifier = ['Meta', 'Control', 'Alt'].some((modifier) =>
-    press.getModifierState(modifier),
-  );
-  // 菜单项的字母都是 ASCII，按 UTF-16 长度判断就够了
-  const isSingleCharacter = press.key.length === 1 && press.key.trim() !== '';
-  return !hasCommandModifier && isSingleCharacter ? press.key.toUpperCase() : undefined;
 }
