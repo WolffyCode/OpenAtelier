@@ -117,6 +117,23 @@ export function applyItem(
 }
 
 /**
+ * 撤回了对话：位置（`seqStart`）在 `fromSeq` 或之后的条目离开窗口，照内部引擎按条目开始的位置算；
+ * 还没回声的本地消息没有位置，留着。`cursor` 是这条增量在条目流里的位置。
+ */
+export function applyRetirement(
+  window: ConversationWindow,
+  retirement: { readonly fromSeq: number; readonly cursor: Cursor },
+): ConversationWindow {
+  const kept = hostItemsOf(window).filter((item) => item.position.seqStart < retirement.fromSeq);
+  return {
+    ...window,
+    epoch: retirement.cursor.epoch,
+    items: joinItems(kept, localsOf(window)),
+    end: retirement.cursor,
+  };
+}
+
+/**
  * 往上翻拿到的一页并进窗口。照内部引擎：只接跟现在最老那头接得上的一页；请求发出以后窗口被整段替换过
  * （`start` 变了、`epoch` 变了，或者 host 说游标对不上），这一页就是旧的，返回 `undefined` 扔掉。
  */

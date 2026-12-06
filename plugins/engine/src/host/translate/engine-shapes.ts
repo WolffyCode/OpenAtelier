@@ -89,7 +89,22 @@ const engineEntrySchema = z.object({
 
 const engineCursorSchema = z.object({ epoch: z.string(), seq: z.number().int().nonnegative() });
 
-/** 拉历史的回复（fetch_agent_timeline_response 的 payload）。 */
+/**
+ * 一次「退役」（AgentTimelineRetirement）：撤回对话时引擎不删条目、不换 epoch，记下这一条——位置落在
+ * `[retireFromSeq, seq)` 的条目离开对话，`seq` 是这条退役自己在条目流里的位置。
+ */
+export const engineRetirementSchema = z.object({
+  seq: z.number().int().nonnegative(),
+  retireFromSeq: z.number().int().nonnegative(),
+});
+
+/** 一次退役，见 {@link engineRetirementSchema}。 */
+export type EngineRetirement = z.output<typeof engineRetirementSchema>;
+
+/**
+ * 拉历史的回复（fetch_agent_timeline_response 的 payload）。`retirements` 是位置落在这一页范围里的退役；
+ * 页里的条目都是还在对话里的。
+ */
 export const engineTimelinePageSchema = z.object({
   epoch: z.string(),
   reset: z.boolean(),
@@ -98,6 +113,7 @@ export const engineTimelinePageSchema = z.object({
   hasOlder: z.boolean(),
   hasNewer: z.boolean(),
   entries: z.array(engineEntrySchema),
+  retirements: z.array(engineRetirementSchema).optional(),
 });
 
 /** 拉历史的回复，见 {@link engineTimelinePageSchema}。 */
@@ -186,6 +202,14 @@ export const engineAgentSchema = z.object({
     })
     .optional(),
   sessionMetrics: z.array(engineMetricSchema).optional(),
+  // 提供方的能力开关里我们只读撤回的三个；引擎没给的算不支持
+  capabilities: z
+    .object({
+      supportsRewindConversation: z.boolean().optional(),
+      supportsRewindFiles: z.boolean().optional(),
+      supportsRewindBoth: z.boolean().optional(),
+    })
+    .optional(),
   backgroundWork: z
     .object({
       count: z.number().int().nonnegative(),

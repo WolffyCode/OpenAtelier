@@ -1,7 +1,7 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
  * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
- * 回合统计、后台任务、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
+ * 回合统计、后台任务、撤回、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
  * 引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
@@ -92,6 +92,13 @@ async function watchTimeline(agentId: string, cursor?: Cursor) {
       items.set(item.id, item);
     },
     refresh: (item) => items.set(item.id, item),
+    retire: (fromSeq) => {
+      for (const item of items.values()) {
+        if (item.position.seqStart >= fromSeq) {
+          items.delete(item.id);
+        }
+      }
+    },
     reset: () => undefined,
   });
   for (const item of opening.page.items) {
@@ -410,6 +417,85 @@ describe('后台任务', () => {
     await waitUntil(async () => (latest().items.length === 0 ? true : undefined), '清单空了');
     await waitForAgent(agentId, (agent) => agent.backgroundWork?.count === 0, '个数归零');
     await expectCode(session.stopBackgroundWork(agentId, running.id), 'NOT_FOUND');
+  });
+});
+
+/** 再说一轮：发一条带标记的消息，等这一轮的回复进了条目流、回到空闲。返回这条消息。 */
+async function sayAndWait(agentId: string, marker: string, reply: string) {
+  environment.fakeModel.script({ whenUserSays: marker, reply: { kind: 'text', text: reply } });
+  const sent = message(`please ${marker}`);
+  await session.send(agentId, sent, 'interrupt');
+  await waitUntil(async () => {
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const hasReply = page.items.some(
+      (item) => item.kind === 'message.assistant' && item.data.text === reply,
+    );
+    return hasReply ? true : undefined;
+  }, `${marker} 的回复`);
+  await waitForIdle(agentId);
+  return sent;
+}
+
+describe('撤回', () => {
+  test('支持哪几种：claude 三种都行，codex 只能撤对话', async () => {
+    const claude = await createAgent('hello rewind flags');
+    const codex = await createAgent('hello rewind flags', 'codex');
+    expect((await waitForIdle(claude)).rewind).toEqual({
+      conversation: true,
+      files: true,
+      both: true,
+    });
+    expect((await waitForIdle(codex)).rewind).toEqual({
+      conversation: true,
+      files: false,
+      both: false,
+    });
+    await expectCode(session.rewind(codex, { messageId: 'whatever', mode: 'files' }), 'CONFLICT');
+  });
+
+  test('说两轮以后撤回第二条：实时那份和拉回来的历史都只剩第一轮，之后照常能接着说', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_REWIND_ONE',
+      reply: { kind: 'text', text: 'the first answer' },
+    });
+    const agentId = await createAgent('please MARK_REWIND_ONE');
+    await waitForIdle(agentId);
+    const second = await sayAndWait(agentId, 'MARK_REWIND_TWO', 'the second answer');
+    const live = await watchTimeline(agentId);
+    expect(live.sorted().map((item) => item.kind)).toEqual([
+      'message.user',
+      'message.assistant',
+      'message.user',
+      'message.assistant',
+    ]);
+
+    await session.rewind(agentId, { messageId: second.messageId, mode: 'conversation' });
+    const items = await expectLiveEqualsFetched(agentId, live);
+    expect(items.map((item) => [item.kind, item.data])).toEqual([
+      ['message.user', expect.objectContaining({ text: 'please MARK_REWIND_ONE' })],
+      ['message.assistant', { text: 'the first answer' }],
+    ]);
+
+    await sayAndWait(agentId, 'MARK_REWIND_THREE', 'the third answer');
+    const after = await expectLiveEqualsFetched(agentId, live);
+    expect(after.map((item) => item.kind)).toEqual([
+      'message.user',
+      'message.assistant',
+      'message.user',
+      'message.assistant',
+    ]);
+    expect(after.at(-1)?.data).toEqual({ text: 'the third answer' });
+  });
+
+  test('撤回一条不存在的消息：回 CONFLICT（rejected），对话没变', async () => {
+    const agentId = await createAgent('hello rewind miss');
+    await waitForIdle(agentId);
+    const before = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const attempt = session.rewind(agentId, { messageId: randomUUID(), mode: 'conversation' });
+    await expectCode(attempt, 'CONFLICT');
+    await expect(attempt).rejects.toMatchObject({ details: { reason: 'rejected' } });
+    const after = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    expect(after.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
   });
 });
 

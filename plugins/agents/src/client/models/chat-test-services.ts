@@ -244,6 +244,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
       olderLoads += 1;
     },
     stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
+    rewind: () => notUsed('conversations.rewind'),
     list: () => list,
   };
   return {

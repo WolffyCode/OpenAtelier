@@ -4,7 +4,7 @@
  * 引擎客户端的方法名、参数形状是没承诺稳定的那部分，升级时类型检查和契约测试会先在这里报出来。
  */
 import type { EngineClient } from '../runtime/engine-runtime.ts';
-import { z } from '@openatelier/sdk';
+import { z, type RewindMode } from '@openatelier/sdk';
 import type {
   EngineConfigInput,
   EngineCreateInput,
@@ -289,6 +289,11 @@ export class EngineGateway implements EnginePort {
       ...(input.limit === undefined ? {} : { limit: input.limit }),
     });
     return parseOrExplain(engineTimelinePageSchema, page, 'fetchAgentTimeline');
+  }
+
+  /** `agent.rewind.request`：没撤成时引擎客户端抛错，错误文字就是原因。 */
+  async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
+    await this.client.rewindAgent(agentId, messageId, mode);
   }
 
   /** `agent.background_work.list.request`：这个对话现在留在后台跑的事。 */

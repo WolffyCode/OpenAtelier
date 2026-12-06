@@ -45,6 +45,7 @@ const agent = {
   usage: { inputTokens: 1200, outputTokens: 80, contextWindowMaxTokens: 200000 },
   sessionMetrics: [{ label: 'Cost', value: '$0.12', tone: 'warning' }],
   backgroundWork: { count: 2, runningCount: 1 },
+  rewind: { conversation: true, files: true, both: false },
 };
 
 const idleAgent = {
@@ -130,6 +131,8 @@ const samples: Record<string, Sample> = {
       { ...agent, usage: { inputTokens: '很多' } },
       { ...agent, sessionMetrics: [{ label: 'Cost' }] },
       { ...agent, backgroundWork: { count: 1 } },
+      { ...agent, rewind: { conversation: true } },
+      { ...agent, rewind: undefined },
     ],
   },
   'create 的入参': {
@@ -349,8 +352,11 @@ const samples: Record<string, Sample> = {
   },
   'timeline 的增量': {
     schema: topics.timeline.event,
-    valid: [{ kind: 'item', item: page.items[0] }],
-    invalid: [{ kind: 'retire', fromSeq: 1, toSeq: 2 }],
+    valid: [
+      { kind: 'item', item: page.items[0] },
+      { kind: 'retire', fromSeq: 3 },
+    ],
+    invalid: [{ kind: 'retire' }, { kind: 'retire', fromSeq: -1 }, { kind: 'remove', id: 'seq:1' }],
   },
   'queue 的开场': {
     schema: topics.queue.snapshot,
@@ -381,6 +387,19 @@ const samples: Record<string, Sample> = {
     schema: methods.stopBackgroundWork.input,
     valid: [{ agentId: AGENT_ID, itemId: 'bg-1' }],
     invalid: [{ agentId: AGENT_ID }, { agentId: AGENT_ID, itemId: '' }],
+  },
+  'rewind 的入参': {
+    schema: methods.rewind.input,
+    valid: [
+      { agentId: AGENT_ID, messageId: 'm-1', mode: 'conversation' },
+      { agentId: AGENT_ID, messageId: 'm-1', mode: 'files' },
+      { agentId: AGENT_ID, messageId: 'm-1', mode: 'both' },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, messageId: 'm-1' },
+      { agentId: AGENT_ID, messageId: '', mode: 'both' },
+      { agentId: AGENT_ID, messageId: 'm-1', mode: 'everything' },
+    ],
   },
   'workspaces.open 的入参': {
     schema: workspacesContract.methods.open.input,
@@ -678,6 +697,7 @@ test('三个服务的方法和话题都在', () => {
     'reload',
     'rename',
     'respond',
+    'rewind',
     'send',
     'stopBackgroundWork',
     'switchProvider',
@@ -705,6 +725,7 @@ test('新方法的风险等级', () => {
     withdrawQueued: all.withdrawQueued.risk,
     promoteQueued: all.promoteQueued.risk,
     stopBackgroundWork: all.stopBackgroundWork.risk,
+    rewind: all.rewind.risk,
   }).toEqual({
     rename: 'safe',
     unarchive: 'safe',
@@ -714,6 +735,7 @@ test('新方法的风险等级', () => {
     withdrawQueued: 'safe',
     promoteQueued: 'privileged',
     stopBackgroundWork: 'destructive',
+    rewind: 'destructive',
   });
 });
 
