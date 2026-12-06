@@ -72,6 +72,14 @@
 - **端到端分两层**：「连真 host 选目录」在 Chromium 端到端里，host 用只装示例插件的入口（文件服务是 host-core 自带的，不起内部引擎）；「拿它调 `workspaces.open`」要内部引擎，放进主链路验收（`tests/chain/`）：用 `fs.list` 列出项目目录，拿选择器会交出去的路径（选中项的 `path`、当前目录的 `path`）调 `workspaces.open`，回的路径一致。选择器交出去的路径原样来自 `fs`，两层合起来就是整条链路。
 - **种类排序先按扩展名**：0028 的种类名要按语言翻，模型拿不到语言，选择器模型先按「文件夹在前、再按扩展名」排；换成翻好的种类名是界面那条线的事。
 
+## 补充：`ctx.filePicker` 是核心服务（合并后发现）
+
+0035 合进 alpha 后，对话树卡发现别的插件的页签模型拿不到 `ctx.filePicker`：页签的模型挂在画布模型下面，不在插件的 fiber 下，插件入口声明的 `inject` 管不到它；而插件自己 `ctx.provide` 的服务，cordis 要求访问方 fiber 声明 `inject`。0035 自己的测试都是从根上下文调的，所以没碰到。
+
+改法：`ctx.filePicker` 做成 client-core 的核心服务 `FilePickerRegistryService`（跟 `ctx.overlays`、`ctx.chatRenderers` 一样在 `WorkbenchRuntime` 里建），文件选择器插件把弹出选择器的实现登记进去（`ctx.filePicker.register(implementation)`，插件卸掉自动撤）。`pick` 的入参出参不变；没装插件时 `pick` 失败。
+
+没选「让模型自己声明 inject」：cordis 的 `inject` 是必需依赖，插件没装时模型根本建不起来、插件一重载模型就跟着重建、状态丢掉；而「选目录」只是一条命令要用的东西，不该决定卡片能不能打开。
+
 ## 设计
 
 动到 `sdk`、`client-core`、`workbench`、`testkit` 的公开接口，加 `plugins/file-picker` 的入口，入口 `apps/web` 跟着改装配。

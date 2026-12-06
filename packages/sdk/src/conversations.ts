@@ -101,7 +101,7 @@ export interface ConversationLease {
 /** `send` 的结果：建出了对话、直接发出、排进队列、换好提供方并发出。 */
 export type SendResult = 'created' | 'sent' | 'queued' | 'switched';
 
-/** 新建草稿时可以先给的东西：目录和提供方选择都能先空着，发第一条之前再定。 */
+/** 新建草稿时可以先给的东西：目录和提供方选择都能先空着；提供方发第一条之前要定，目录一直不选就建在私有目录里。 */
 export interface NewDraftInput {
   readonly hostId: HostId;
   readonly workspaceId?: WorkspaceId | null;
@@ -169,7 +169,8 @@ export interface SharedConversations {
   /**
    * 把草稿里的文字和图片发出去。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
    * 有暂存的切换时换提供方；否则直接发，运行中怎么办由 `activeTurnBehavior` 明确给出。
-   * @throws（Promise 失败）`RemoteError`：没有内容、没选目录或提供方（`INVALID_INPUT`），正在建（`CONFLICT`），
+   * 草稿没选目录时建对话不带目录，host 给它建一个私有目录（目录的 `kind` 是 `private`）。
+   * @throws（Promise 失败）`RemoteError`：没有内容、没选提供方（`INVALID_INPUT`），正在建（`CONFLICT`），
    * 以及调用本身的错误（`UNAVAILABLE`、`UNKNOWN_OUTCOME`、host 回的错误）
    */
   send(
