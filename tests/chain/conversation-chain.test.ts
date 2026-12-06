@@ -3,10 +3,11 @@
  * 本机的 claude 和 codex，模型走脚本化的假接口。两个无头客户端 A、B 走一遍用户会走的流程，每一步核对两边一致。
  * 回合统计和后台任务（需求 0051）跟着这条流程一起验：回复说完带上统计，后台命令两边都看得到、一边停了两边都没了。
  * 撤回（需求 0055）也是：一边撤回一条消息，两边的那一轮一起离开对话。CLI 自己起的子 agent（需求 0057）：两边都看到它，
- * 一边打开它的过程看得到它的回复。分叉（需求 0059）：从第一轮的尾巴分出一个新对话，模型收到那段历史。
+ * 一边打开它的过程看得到它的回复。分叉（需求 0059）：从第一轮的尾巴分出一个新对话，模型收到那段历史。附件（需求 0064）：
+ * 拿这台 host 上的一张图随消息发，两边那条消息都带着图片，模型收到图片。
  * 各个用例按顺序接着上一个的对话往下走，前面的挂了后面的跟着挂。
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   agentsContract,
@@ -45,6 +46,9 @@ const SUBAGENT_REPLY = 'the subagent reports back';
 const SUBAGENT_TOOLS = ['Agent', 'Task'];
 const HISTORY_CATCH_UP = { timeout: 30_000, interval: 100 };
 const PROVIDERS_READY = { timeout: 30_000, interval: 200 };
+// 1×1 的 png，引擎按图片收得下
+const PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 let environment: IsolatedEnvironment;
 let host: HostProcess;
@@ -486,6 +490,26 @@ describe('对话主链路', () => {
       const requests = environment.fakeModel.requestsMentioning('MARK_CHAIN_FORKED');
       return requests.some((request) => request.bodyText.includes(FIRST_REPLY)) ? true : undefined;
     }, '模型收到分叉带的历史');
+  });
+
+  test('A 拿这台 host 上的一张图做附件发一条：两边那条消息都带着图片，模型收到图片', async () => {
+    const imagePath = join(workspace.path, 'chain-pixel.png');
+    await writeFile(imagePath, Buffer.from(PIXEL_PNG, 'base64'));
+    await clientA.conversations.attach(key, [{ kind: 'path', path: imagePath }]);
+    expect(clientA.conversations.get(key)?.draft.attachments).toMatchObject([
+      { kind: 'uploadedFile', role: 'image', name: 'chain-pixel.png' },
+    ]);
+    expect(await send(clientA, 'please MARK_CHAIN_IMAGE')).toBe('sent');
+    await waitForBoth((conversation) => {
+      const sent = hostItems(conversation).find(
+        (item) => item.kind === 'message.user' && item.data.text === 'please MARK_CHAIN_IMAGE',
+      );
+      const images = sent?.kind === 'message.user' ? sent.data.images : undefined;
+      return images?.length === 1 && isIdle(conversation);
+    }, '两边那条消息都带着图片');
+    const [request] = environment.fakeModel.requestsMentioning('MARK_CHAIN_IMAGE');
+    expect(request?.bodyText).toContain('"type":"image"');
+    await expectConsistent('附件之后');
   });
 
   test('A 暂存换到 codex 再发一条：两边都看到换了提供方、多一条换提供方的条目和 codex 的回复', async () => {

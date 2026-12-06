@@ -18,6 +18,33 @@ const engineToolCallSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
+/** 引擎存下的一个文件（UploadedImage）：用户消息上的图片就是一份这个。 */
+const engineStoredFileSchema = z.object({
+  id: z.string(),
+  fileName: z.string(),
+  mimeType: z.string(),
+  size: z.number().int().nonnegative(),
+  path: z.string(),
+});
+
+/**
+ * 引擎上传好的文件（UploadedFileAttachment，file.upload.response 里的 `file`）：交给它的文件存到它自己的上传目录里，
+ * 这里是存下的那份。`role` 为 `image` 时它当图片交给模型。
+ */
+export const engineUploadedFileSchema = engineStoredFileSchema.extend({
+  type: z.literal('uploaded_file'),
+  role: z.literal('image').optional(),
+});
+
+/** 引擎上传好的文件，见 {@link engineUploadedFileSchema}。 */
+export type EngineUploadedFile = z.output<typeof engineUploadedFileSchema>;
+
+/** 上传的回复（file.upload.response 的 payload）：成了给文件，没成给一段错误文字。 */
+export const engineUploadResultSchema = z.object({
+  file: engineUploadedFileSchema.nullable(),
+  error: z.string().nullable(),
+});
+
 /** 引擎时间线里的一条（AgentTimelineItem）。`plugin` 条目只认出来、不往外送。 */
 export const engineItemSchema = z.discriminatedUnion('type', [
   z.object({
@@ -25,6 +52,7 @@ export const engineItemSchema = z.discriminatedUnion('type', [
     text: z.string(),
     messageId: z.string().optional(),
     clientMessageId: z.string().optional(),
+    images: z.array(engineStoredFileSchema).optional(),
   }),
   z.object({
     type: z.literal('assistant_message'),
@@ -327,6 +355,8 @@ export const engineQueuedMessageSchema = z.object({
       thinkingOptionId: z.string().nullable().optional(),
     })
     .optional(),
+  // 引擎的附件有好几种（文件、PR、issue、review、文字），翻译时只认文件
+  attachments: z.array(z.unknown()).optional(),
 });
 
 const engineQueueMissSchema = z.enum(['not_found', 'already_dispatching']);

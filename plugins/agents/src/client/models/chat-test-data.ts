@@ -208,7 +208,7 @@ export function conversationOf(patch: Partial<Conversation> = {}): Conversation 
     queue: null,
     backgroundWork: null,
     subagents: null,
-    draft: { text: '', images: [], attachments: [], workspaceId: null, choice: null },
+    draft: { text: '', attachments: [], workspaceId: null, choice: null },
     stagedSwitch: null,
     sync: 'idle',
     ...patch,

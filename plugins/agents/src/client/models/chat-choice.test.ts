@@ -83,7 +83,7 @@ describe('选 CLI、模型、强度、模式', () => {
     expect(currentChoiceOf(undefined)).toBeNull();
     const draft = conversationOf({
       phase: 'draft',
-      draft: { text: '', images: [], attachments: [], workspaceId: null, choice: draftChoice },
+      draft: { text: '', attachments: [], workspaceId: null, choice: draftChoice },
     });
     expect(currentChoiceOf(draft)).toBe(draftChoice);
     const live = conversationOf({ agent: agentOf() });

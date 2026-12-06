@@ -37,8 +37,24 @@ function matchesAgentFilter(filter: AgentListFilter = {}): (agent: Agent) => boo
 
 type AgentMethods = ServiceImplementation<AgentsContract>['methods'];
 
+// 随消息带的附件从哪来：交给引擎存的文件、分叉取来的一段历史
+function attachmentMethods(
+  source: SessionSource,
+): Pick<AgentMethods, 'uploadAttachment' | 'readUpload' | 'forkContext'> {
+  return {
+    uploadAttachment: async (input) => ({
+      attachment: await requireSession(source).uploadAttachment(input.source),
+    }),
+    readUpload: async ({ path }) => requireSession(source).readUpload(path),
+    forkContext: async ({ agentId, boundary }) => ({
+      attachment: await requireSession(source).forkContext(agentId, boundary),
+    }),
+  };
+}
+
 function agentMethods(source: SessionSource): AgentMethods {
   return {
+    ...attachmentMethods(source),
     get: async ({ agentId }) => requireSession(source).getAgent(agentId),
     create: async ({ message, ...input }) =>
       requireSession(source).createAgent({ ...input, message }),
@@ -78,9 +94,6 @@ function agentMethods(source: SessionSource): AgentMethods {
       await requireSession(source).promoteQueued(agentId, messageId, activeTurnBehavior);
       return {};
     },
-    forkContext: async ({ agentId, boundary }) => ({
-      attachment: await requireSession(source).forkContext(agentId, boundary),
-    }),
     rewind: async ({ agentId, messageId, mode }) => {
       await requireSession(source).rewind(agentId, { messageId, mode });
       return {};

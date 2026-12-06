@@ -2,6 +2,7 @@ import { agentsContract, workspacesContract, type Context } from '@openatelier/s
 import { agentsImplementation, workspacesImplementation } from './agents/services.ts';
 import { privateRootOf } from './agents/private-directories.ts';
 import { ServiceLifecycle } from './agents/service-lifecycle.ts';
+import { engineUploadsOf } from './config/engine-home.ts';
 import { EngineGateway } from './client/engine-gateway.ts';
 import { EngineRuntime } from './runtime/engine-runtime.ts';
 
@@ -55,6 +56,7 @@ export function createEnginePlugin(options: EnginePluginOptions): EnginePlugin {
         connect: () => new EngineGateway(runtime.client),
         log,
         privateRoot: privateRootOf(options.openatelierHome),
+        uploadsRoot: engineUploadsOf(options.openatelierHome),
       });
       const unsubscribe = runtime.subscribe((state) => lifecycle.update(state));
       runtime.start().catch((error: unknown) => logger.error('内部引擎没起来', String(error)));

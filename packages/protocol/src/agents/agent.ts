@@ -157,9 +157,6 @@ export const agentSchema = z.object({
 /** 一个对话，见 {@link agentSchema}。 */
 export type Agent = z.output<typeof agentSchema>;
 
-/** 附带的一张图片：base64 和类型。 */
-export const imageInputSchema = z.object({ data: z.string().min(1), mimeType: z.string().min(1) });
-
 /**
  * 随消息带的一段别的对话的历史（分叉时取的）：内部引擎整理成的一段文字、带了几条、从哪个对话来。
  * `text` 是给模型看的，`title` 是引擎给的，都要原样交回引擎；界面上的说明用 `itemCount` 和 `sourceAgentId` 自己写。
@@ -175,20 +172,74 @@ export const chatHistoryAttachmentSchema = z.object({
 /** 一段别的对话的历史，见 {@link chatHistoryAttachmentSchema}。 */
 export type ChatHistoryAttachment = z.output<typeof chatHistoryAttachmentSchema>;
 
-/** 随消息带的附件，按 `kind` 分种类。图片另走 `images`。 */
-export const messageAttachmentSchema = z.discriminatedUnion('kind', [chatHistoryAttachmentSchema]);
+/** 内部引擎存下的一个文件：它给的 id、名字、类型、字节数、在 host 上的路径（它的上传目录里）。 */
+export const storedFileSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  mimeType: z.string().min(1),
+  size: z.number().int().nonnegative(),
+  path: z.string().min(1),
+});
+
+/** 内部引擎存下的一个文件，见 {@link storedFileSchema}。 */
+export type StoredFile = z.output<typeof storedFileSchema>;
+
+/**
+ * 随消息带的一个文件（需求 0064）：先经 `agents.uploadAttachment` 交给内部引擎存一份，这里是存下的那份。
+ * `image` 当图片交给模型，也记进对话历史（`message.user` 的 `images`）；`file` 只把路径、类型、大小写给模型，
+ * 引擎不记进历史。照内部引擎。
+ */
+export const uploadedFileAttachmentSchema = storedFileSchema.extend({
+  kind: z.literal('uploadedFile'),
+  role: z.enum(['image', 'file']),
+});
+
+/** 随消息带的一个文件，见 {@link uploadedFileAttachmentSchema}。 */
+export type UploadedFileAttachment = z.output<typeof uploadedFileAttachmentSchema>;
+
+// 内部引擎能当图片交给模型的四种位图
+const IMAGE_ATTACHMENT_TYPES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+]);
+
+/** 一个文件随消息带时当图片还是当文件：png、jpeg、gif、webp 当图片，别的当文件。 */
+export function attachmentRoleOf(mimeType: string): UploadedFileAttachment['role'] {
+  return IMAGE_ATTACHMENT_TYPES.has(mimeType.toLowerCase()) ? 'image' : 'file';
+}
+
+/** 要交给内部引擎存的文件从哪来：这台 host 上的一个文件（`path`），或者客户端给的 base64（`data`，比如粘贴的图片）。 */
+export const attachmentSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('path'), path: z.string().min(1) }),
+  z.object({
+    kind: z.literal('data'),
+    name: z.string().min(1),
+    mimeType: z.string().min(1),
+    data: z.string().min(1),
+  }),
+]);
+
+/** 要交给内部引擎存的文件从哪来，见 {@link attachmentSourceSchema}。 */
+export type AttachmentSource = z.output<typeof attachmentSourceSchema>;
+
+/** 随消息带的附件，按 `kind` 分种类：一段别的对话的历史、一个文件（图片也是）。 */
+export const messageAttachmentSchema = z.discriminatedUnion('kind', [
+  chatHistoryAttachmentSchema,
+  uploadedFileAttachmentSchema,
+]);
 
 /** 随消息带的附件，见 {@link messageAttachmentSchema}。 */
 export type MessageAttachment = z.output<typeof messageAttachmentSchema>;
 
 /**
  * 要发给 agent 的一条消息。`messageId` 由客户端生成：网络重试用同一个，内部引擎按它去重，
- * 回声的 `message.user` 条目上带着它。`attachments` 只在发送的请求里，回声的条目上不带。
+ * 回声的 `message.user` 条目上带着它。`attachments` 只在发送的请求里；回声的条目上只有引擎记下的图片。
  */
 export const userMessageInputSchema = z.object({
   messageId: z.string().min(1),
   text: z.string(),
-  images: z.array(imageInputSchema).optional(),
   attachments: z.array(messageAttachmentSchema).optional(),
 });
 
