@@ -66,7 +66,11 @@
 - **记住的东西这一版只在内存里**：上次停在哪个目录（每个 `rememberKey`、每台电脑）、看法、排序、显示隐藏文件，刷新就没了。插件还没有自己的存储，等有了再持久化（界面设计第 6 节要的是存在客户端）。「最近使用」归真界面那条线。
 - **`lockHost`、换电脑**：模型里有「换电脑」命令，`lockHost` 时它不做事；第一版只有一台 host，界面不出「电脑」一节。
 - **`PickMode` 归 `sdk`**：0028 在 `plugins/file-picker` 里定义的 `PickMode` 改成从 `sdk` 拿，不留两份。
-- **5000 项的性能用例在最简测试视图上量**：量的是机制（弹层、模型、只画看得见的）的开销，真界面换上以后由界面那条线再量一次。
+- **5000 项的性能用例在最简测试视图上量**：量的是机制（弹层、模型、只画看得见的）的开销，真界面换上以后由界面那条线再量一次。它跟画布帧率一样要独占机器，写成 `performance.spec.ts`，不进合并门槛，用 `pnpm test:perf` 在机器空闲时跑（`docs/testing.md`「性能测试」）。
+- **按 `filters` 筛扩展名是「看得见、点不中」**：不合扩展名的文件留在列表里、标成点不中（照界面设计第 3 节和 0028 的 `canClick`），不从列表里删掉；只用 `filters[0]`，换筛选（含「所有文件」）留给界面那条线。
+- **弹层视图沿用 `webView()` 和 `ViewProps`**：`size` 是弹层框的像素大小，`cols`、`rows` 为 0（弹层不在格子上，`ContentSize` 的说明里写明了）；`isReadOnly` 恒为假（只读的页面也能用弹层）。点遮罩也算取消，跟 Esc、点「取消」一样兑现成 `null`。
+- **端到端分两层**：「连真 host 选目录」在 Chromium 端到端里，host 用只装示例插件的入口（文件服务是 host-core 自带的，不起内部引擎）；「拿它调 `workspaces.open`」要内部引擎，放进主链路验收（`tests/chain/`）：用 `fs.list` 列出项目目录，拿选择器会交出去的路径（选中项的 `path`、当前目录的 `path`）调 `workspaces.open`，回的路径一致。选择器交出去的路径原样来自 `fs`，两层合起来就是整条链路。
+- **种类排序先按扩展名**：0028 的种类名要按语言翻，模型拿不到语言，选择器模型先按「文件夹在前、再按扩展名」排；换成翻好的种类名是界面那条线的事。
 
 ## 设计
 
@@ -117,7 +121,7 @@ interface FilePicker {
 // declare module 'cordis'：overlays、filePicker、fs（ServiceProxy<typeof fsContract>）
 ```
 
-参数的 zod schema（`pickOptionsSchema`）也在 `sdk`，弹层模型的 `params` 直接用它。
+参数的 zod schema（`pickOptionsSchema`）也在 `sdk`，弹层模型的 `params` 直接用它；结果的 schema `pickResultSchema` 也在 `sdk`（`PickResult` 由它推出），选择器弹层的 `result` 用它。`DisplayText` 的 schema `displayTextSchema` 放在它的归属地 `messages.ts`，`pickOptionsSchema` 里的文字都用它。
 
 ### client-core
 
@@ -136,7 +140,7 @@ interface FilePicker {
 
 ### testkit、apps/web
 
-- 假文件服务（给 `ctx.fs` 用的代理）。
+- 假文件服务（给 `ctx.fs` 用的代理）`createFakeFileService`，造大目录的 `manyFiles`；`createTestModel` 的 `TestServices` 多 `fs`、`overlays`。
 - 测试钩子多 `filePicker`、`overlays`。
 - `apps/web` 装上 `plugins/file-picker`。
 
