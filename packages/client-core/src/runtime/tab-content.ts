@@ -14,3 +14,28 @@ export type TabContent =
   | { readonly status: 'missing-component'; readonly componentId: string }
   /** 存下来的内容版本比组件声明的新：打不开，内容原样留着，不写不删。 */
   | { readonly status: 'newer-content'; readonly componentId: string };
+
+/** 等内容的模型建好；建不起来、打不开、页签没了时得到 `undefined`。`subscribe` 在内容变了时调监听者。 */
+export function whenModelReady(
+  readContent: () => TabContent | undefined,
+  subscribe: (listener: () => void) => () => void,
+): Promise<ModelInstance | undefined> {
+  return new Promise((resolve) => {
+    const settle = (): boolean => {
+      const content = readContent();
+      if (content?.status === 'loading') {
+        return false;
+      }
+      resolve(content?.status === 'ready' ? content.model : undefined);
+      return true;
+    };
+    if (settle()) {
+      return;
+    }
+    const unsubscribe = subscribe(() => {
+      if (settle()) {
+        unsubscribe();
+      }
+    });
+  });
+}

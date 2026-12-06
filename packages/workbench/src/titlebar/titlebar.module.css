@@ -18,7 +18,7 @@
 :global(body[data-pointer-dragging='true']) .titlebar {
   -webkit-app-region: no-drag;
 }
-.canvasTitle {
+.pageTitle {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -43,7 +43,11 @@
   );
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%);
 }
-.canvasName {
+/* 设置不是画布，不用项目色 */
+.settingsTile {
+  background: linear-gradient(135deg, #6a707c, #565c67 55%, #474c56);
+}
+.pageName {
   overflow: hidden;
   text-overflow: ellipsis;
 }

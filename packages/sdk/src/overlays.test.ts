@@ -45,4 +45,15 @@ describe('插件弹层的定义', () => {
       }),
     ).toThrow('不存在的命令 missing');
   });
+
+  test('弹层可以起个名字，快捷键清单里这一组用它；标题要有模型状态才算得出来（需求 0048）', () => {
+    const base = {
+      model: answerModel,
+      result: z.object({ answer: z.string() }),
+      views: { web: view },
+      title: () => '吃了吗',
+    };
+    expect(defineOverlay({ ...base, name: '提问' }).name).toBe('提问');
+    expect(defineOverlay(base).name).toBeUndefined();
+  });
 });

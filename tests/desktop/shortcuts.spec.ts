@@ -124,3 +124,17 @@ test('⌘W 由页面截下，窗口还在', async () => {
   expect(await windowCountOf(app)).toBe(1);
   await desktop.quit(app);
 });
+
+test('⌘, 打开设置；设置开着时 ⌘W 由页面截下，窗口还在、设置还在（需求 0048）', async () => {
+  const { app, window } = await desktop.launch();
+  // 设置开着时页面上还有一个列页签的导航；窄条排在前面，设置是它最下面那个按钮
+  const settings = window.getByRole('navigation').first().getByRole('button').last();
+  const receivedKeys = await recordKeys(window);
+  await press(app, { keyCode: ',', modifiers: ['meta'] });
+  await expect(settings).toHaveAttribute('aria-current', 'true');
+  await press(app, { keyCode: 'W', modifiers: ['meta'] });
+  await expect.poll(receivedKeys).toEqual([',:true', 'w:true']);
+  await expect(settings).toHaveAttribute('aria-current', 'true');
+  expect(await windowCountOf(app)).toBe(1);
+  await desktop.quit(app);
+});

@@ -1,5 +1,6 @@
 import type { CommandSpecs, OverlayDefinition, OverlayService } from '@openatelier/sdk';
-import { Service, type Context, type Fiber } from 'cordis';
+import { Service, type Context } from 'cordis';
+import { fiberChain } from '../fiber-chain.ts';
 import { createModelInstance, type ModelInstance } from '../models/model-instance.ts';
 import { createChangeNotifier } from '../notifier.ts';
 
@@ -20,19 +21,6 @@ interface OpenSlot {
   readonly dismiss: () => void;
 }
 
-// 从调用方的 fiber 往上找，碰到弹层模型的 fiber 就是在这个弹层的模型里调的；模型不能自报
-function isInside(fiber: Fiber, ancestor: Fiber): boolean {
-  let current = fiber;
-  while (current !== ancestor) {
-    const parent = current.parent.fiber;
-    if (parent === current) {
-      return false;
-    }
-    current = parent;
-  }
-  return true;
-}
-
 /**
  * 插件弹层 `ctx.overlays` 的实现（需求 0035）：登记表加「当前弹层」这一格。弹层的模型挂在工作台的上下文上，不在哪张画布下面；
  * 是哪个弹层在交回结果，从调用方的 fiber 认，跟 `ctx.open` 认发起页签一样。cordis 调服务方法时 `this.ctx` 是调用方的上下文。
@@ -40,6 +28,7 @@ function isInside(fiber: Fiber, ancestor: Fiber): boolean {
 export class OverlayRegistryService extends Service implements OverlayService {
   private readonly byId = new Map<string, OverlayDefinition>();
   private readonly changes = createChangeNotifier();
+  private readonly registrations = createChangeNotifier();
   // 弹层模型挂在这下面：建这个服务的上下文，不是调 open 的那个插件
   private readonly home: Context;
   private slot: OpenSlot | undefined;
@@ -55,8 +44,10 @@ export class OverlayRegistryService extends Service implements OverlayService {
         throw new Error(`弹层 ${overlay.id} 已经登记过了`);
       }
       this.byId.set(overlay.id, overlay);
+      this.registrations.notify();
       return () => {
         this.byId.delete(overlay.id);
+        this.registrations.notify();
         const { slot } = this;
         if (slot?.overlay === overlay) {
           slot.dismiss();
@@ -121,6 +112,16 @@ export class OverlayRegistryService extends Service implements OverlayService {
     this.close(slot);
   }
 
+  /** 所有登记了的弹层。 */
+  list(): OverlayDefinition[] {
+    return [...this.byId.values()];
+  }
+
+  /** 登记、撤掉了弹层就调 `listener`；返回取消订阅的函数。 */
+  subscribeRegistrations(listener: () => void): () => void {
+    return this.registrations.subscribe(listener);
+  }
+
   /** 开着的弹层；没有、或者模型还在建时是 `undefined`。弹层没变时返回同一个对象。 */
   current(): OverlaySession | undefined {
     return this.slot?.session;
@@ -144,7 +145,8 @@ export class OverlayRegistryService extends Service implements OverlayService {
   private requireCallerSlot(method: 'resolve' | 'cancel'): OpenSlot {
     const { slot } = this;
     const modelFiber = slot?.session?.model.context.fiber;
-    if (slot === undefined || modelFiber === undefined || !isInside(this.ctx.fiber, modelFiber)) {
+    const isInModel = modelFiber !== undefined && fiberChain(this.ctx.fiber).includes(modelFiber);
+    if (slot === undefined || !isInModel) {
       throw new Error(`ctx.overlays.${method} 只能在开着的弹层的模型里调`);
     }
     return slot;

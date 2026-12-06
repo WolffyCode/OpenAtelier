@@ -1,6 +1,6 @@
 # 目录和依赖
 
-本文讲仓库怎么分目录、每个包管什么、哪些代码不能碰哪些平台、包之间谁能依赖谁。协议、插件和卡片的接口定下来之后，再在这里补上对应的说明。
+本文讲仓库怎么分目录、每个包管什么、哪些代码不能碰哪些平台、包之间谁能依赖谁。插件怎么写、能注册到哪些位置见 [plugins.md](plugins.md)。
 
 ## 一句话架构
 
@@ -116,6 +116,20 @@ plugins/<名字>/
 | `apps/web`    | 装配：建 cordis 根、启动工作台、渲染界面；开发模式和测试构建再装上示例卡片和测试钩子                                                                                                                                                                                                                                                                                                                                                |
 
 画布外壳里没有任何跟具体卡片有关的代码：卡片都由插件经 `ctx.components`、`ctx.cardTypes` 登记进来。
+
+## 设置
+
+需求和设计在 [specs/0048-settings-shell.md](specs/0048-settings-shell.md)，这里只说代码在哪。
+
+| 包                 | 放什么                                                                                                                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sdk`              | `defineSettingsTab`、登记表 `ctx.settingsTabs`、从别处打开设置的 `ctx.settings`；组件 `opens` 里的 `next`（在右边开下一张，只在设置里有效）；快捷键清单 `ctx.shortcuts`                                                                                   |
+| `client-core`      | `src/settings/`：登记表（`settings-tab-registry.ts`）、开着哪个页签和哪些卡（`settings-page.ts`）、每张卡的模型（`settings-contents.ts`）；`src/shortcuts/`：快捷键清单。`ctx.open` 从调用方认出是设置里的卡还是画布上的页签（`runtime/open-service.ts`） |
+| `ui`               | `settings-parts.tsx`：画设置用的零件（标题、小节、一行设置、列表、开关），和列表用来标出当前项的 `useIsOpenNext`                                                                                                                                          |
+| `workbench`        | `src/settings/`：设置页；卡的「框 + 内容区」跟画布共用 `card/card-box.tsx`、`card/tab-content.tsx`                                                                                                                                                        |
+| `plugins/settings` | 系统的两个页签「通用」「快捷键」                                                                                                                                                                                                                          |
+
+给组件加设置怎么写见 [plugins.md](plugins.md)。设置里的卡不进画布的布局，也不存；设置的值由插件自己读写。
 
 ## host 骨架
 

@@ -1,11 +1,29 @@
 import * as demoCards from '@openatelier/plugin-demo-cards';
+import * as demoSettings from '@openatelier/plugin-demo-settings';
+import type { Context } from '@openatelier/sdk';
+import type { TestDemoSettingsHook } from '@openatelier/testkit';
 import type { LocalHostSource } from './desktop-bridge.ts';
 import { createStorageFaults } from './storage/test-storage.ts';
 
-// 开发模式和测试构建才加载的东西：示例卡片、测试钩子、写失败注入器。正式构建里整个去掉
+// 开发模式和测试构建才加载的东西：示例卡片、示例设置页签、测试钩子、写失败注入器。正式构建里整个去掉
 
 export { installTestHook } from './test-hook.ts';
 export { demoCards };
+
+/** 按需装上、卸掉示例设置页签，跟装卸一个插件走同一条路。 */
+export function demoSettingsHookOf(root: Context): TestDemoSettingsHook {
+  let installed: ReturnType<Context['plugin']> | undefined;
+  return {
+    install: async () => {
+      installed = root.plugin(demoSettings);
+      await installed;
+    },
+    uninstall: async () => {
+      await installed?.dispose();
+      installed = undefined;
+    },
+  };
+}
 
 /** 这个页面的写失败注入器：先套在存储外面，再交给测试钩子。 */
 export const faults = createStorageFaults();

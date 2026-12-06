@@ -8,6 +8,8 @@ import { OpenFeedback } from './links/open-feedback.tsx';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
+import { useSettingsState } from './runtime-hooks.ts';
+import { SettingsPage } from './settings/settings-page.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { Titlebar } from './titlebar/titlebar.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
@@ -23,9 +25,16 @@ export interface WorkbenchProps {
   readonly keyboard: KeyboardSettings;
 }
 
+/** 中间那一块和底下的状态栏：当前画布，设置开着时换成设置页（需求 0048）。 */
+function ShownPage(): ReactNode {
+  const { isOpen: isSettingsOpen } = useSettingsState();
+  const Page = isSettingsOpen ? SettingsPage : ActiveCanvas;
+  return <Page areaClassName={styles.canvasArea} statusClassName={styles.status} />;
+}
+
 /**
  * 整个工作台：顶栏（也是拖动窗口的区域）、左边的画布窄条、中间嵌进去的画布区、底下的状态栏；
- * 存储只读或写不进去时顶上一条提示。状态栏的内容都来自当前画布，由画布组件自己画（需求 0012）。
+ * 存储只读或写不进去时顶上一条提示。状态栏的内容都来自中间那一页，由它自己画（需求 0012）。
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
@@ -40,7 +49,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
               <div className={styles.window}>
                 <Titlebar className={styles.titlebar} />
                 <Rail className={styles.rail} />
-                <ActiveCanvas areaClassName={styles.canvasArea} statusClassName={styles.status} />
+                <ShownPage />
                 <PersistenceBanner />
                 <OverlayLayer />
                 <OpenFeedback />

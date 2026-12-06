@@ -1,0 +1,162 @@
+/* 画设置用的零件（需求 0048）：提供方自己摆，字号、间距、行高由这里统一 */
+.pane {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-bottom: 16px;
+}
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 18px 18px 8px;
+}
+.title h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.25em;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.aside {
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-font-size-small);
+}
+.sectionTitle {
+  margin: 0;
+  padding: 16px 18px 5px;
+  font-size: var(--oa-font-size-small);
+  font-weight: 400;
+  color: var(--oa-fg-muted);
+}
+.row {
+  position: relative;
+  width: 100%;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 18px;
+}
+/* 行之间的线不顶到卡边 */
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  background: var(--oa-card-border);
+}
+.rowText {
+  flex: 1 1 130px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rowDescription {
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+.rowEnd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+  color: var(--oa-fg-muted);
+}
+.linkRow {
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.linkRow:hover {
+  background: rgb(255 255 255 / 3.5%);
+}
+.linkRow[aria-current='true'] {
+  background: var(--oa-selected);
+}
+.chevron {
+  display: grid;
+  color: var(--oa-fg-xmuted);
+}
+.list {
+  padding: 4px 8px;
+}
+.listItem {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px;
+  margin-bottom: 1px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--oa-icon);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.listItem:hover {
+  background: var(--oa-highlight);
+  color: var(--oa-fg);
+}
+.listItem[aria-current='true'] {
+  background: var(--oa-current-item);
+  color: var(--oa-fg);
+}
+.listItemTitle {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 焦点框画在里面：内容区会滚动，画在外面会被裁掉 */
+.listItem:focus-visible,
+.linkRow:focus-visible {
+  outline-offset: -2px;
+}
+.keyCap {
+  font: inherit;
+  font-size: var(--oa-font-size-small);
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 7%);
+  color: var(--oa-fg);
+  white-space: nowrap;
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--oa-surface4);
+  cursor: pointer;
+  transition: background 0.16s;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.16s var(--oa-ease);
+}
+.switch[aria-checked='true'] {
+  background: var(--oa-ring);
+}
+.switch[aria-checked='true']::after {
+  translate: 14px 0;
+}

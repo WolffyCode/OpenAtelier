@@ -1,5 +1,5 @@
-import { agentIdSchema, type OpenRequest, type OpenService } from '@openatelier/sdk';
-import { createTestModel, type TestServices } from '@openatelier/testkit';
+import { agentIdSchema, type OpenService } from '@openatelier/sdk';
+import { createRecordingOpen, createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { createFakeAgents } from './chat-test-services.ts';
 import { agentIn, HOST, project } from './test-agents.ts';
@@ -14,24 +14,6 @@ import { treeModel, withProjectAdded, type TreeState } from './tree.ts';
 import { ARCHIVED_ENTRY_KEY, conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
-
-/** 记下打开请求的假打开服务；`onRequest` 在每次请求时调，用来看那一刻别的状态。 */
-function recordingOpen(onRequest: () => void = () => undefined): {
-  readonly service: OpenService;
-  readonly requests: OpenRequest[];
-} {
-  const requests: OpenRequest[] = [];
-  const service: OpenService = {
-    request: (request) => {
-      requests.push(request);
-      onRequest();
-      return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
-    },
-    locate: () => [],
-    focus: () => Promise.resolve({ status: 'rejected', reason: 'not-found' }),
-  };
-  return { service, requests };
-}
 
 /** 建一棵树；没给的服务用默认的假服务：本机 host 还没连上过，对话列表、目录列表都是空的。 */
 function createTree(services: TestServices = {}) {
@@ -95,8 +77,8 @@ describe('对话树的模型', () => {
   });
 
   test('打开对话：选中这一行，经 ctx.open 打开到对话卡；⇧↩ 带上新开一张卡', async () => {
-    const open = recordingOpen();
-    const tree = await createTree({ open: open.service });
+    const recording = createRecordingOpen();
+    const tree = await createTree({ open: recording.open });
     await tree.dispatch('openConversation', { hostId: HOST, agentId: AGENT });
     await tree.dispatch('openConversation', {
       hostId: HOST,
@@ -104,7 +86,7 @@ describe('对话树的模型', () => {
       placement: 'new-card',
     });
     expect(tree.getState().selectedKey).toBe(`conversation/${HOST}/${AGENT}`);
-    expect(open.requests).toEqual([
+    expect(recording.requests).toEqual([
       { kind: CHAT_TYPE, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
       { kind: CHAT_TYPE, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
     ]);
@@ -113,9 +95,11 @@ describe('对话树的模型', () => {
   test('新对话不放项目：在本机 host 上建草稿、选中它，按跳转规则打开到对话卡，打开以后才放掉草稿', async () => {
     const conversations = fakeConversations();
     const releasedWhenOpening: number[] = [];
-    const open = recordingOpen(() => releasedWhenOpening.push(conversations.releasedKeys.length));
+    const recording = createRecordingOpen(() =>
+      releasedWhenOpening.push(conversations.releasedKeys.length),
+    );
     const tree = await createTree({
-      open: open.service,
+      open: recording.open,
       conversations: conversations.service,
       hosts: fakeLocalHost(HOST).service,
     });
@@ -123,7 +107,7 @@ describe('对话树的模型', () => {
     expect(conversations.drafts).toEqual([{ hostId: HOST }]);
     const [draftKey] = conversations.releasedKeys;
     expect(draftKey).toBeDefined();
-    expect(open.requests).toEqual([{ kind: CHAT_TYPE, target: draftKey }]);
+    expect(recording.requests).toEqual([{ kind: CHAT_TYPE, target: draftKey }]);
     expect(releasedWhenOpening).toEqual([0]);
     expect(tree.getState().selectedKey).toBe(
       conversationKeyOf(draftKey?.hostId ?? HOST, draftKey?.agentId ?? AGENT),
@@ -134,7 +118,7 @@ describe('对话树的模型', () => {
     const conversations = fakeConversations();
     const repo = project('repo');
     const tree = await createTree({
-      open: recordingOpen().service,
+      open: createRecordingOpen().open,
       conversations: conversations.service,
       hosts: fakeLocalHost(HOST).service,
     });
@@ -145,7 +129,7 @@ describe('对话树的模型', () => {
   test('打开出错时照样放掉草稿，错误交给调用方', async () => {
     const conversations = fakeConversations();
     const failingOpen: OpenService = {
-      ...recordingOpen().service,
+      ...createRecordingOpen().open,
       request: () => Promise.reject(new Error('认不出发起的页签')),
     };
     const tree = await createTree({
@@ -159,15 +143,15 @@ describe('对话树的模型', () => {
 
   test('本机 host 还没连上过：不建草稿，报错', async () => {
     const conversations = fakeConversations();
-    const open = recordingOpen();
+    const recording = createRecordingOpen();
     const tree = await createTree({
-      open: open.service,
+      open: recording.open,
       conversations: conversations.service,
       hosts: fakeLocalHost(null).service,
     });
     await expect(tree.dispatch('newConversation', {})).rejects.toThrow('本机 host 还没连上过');
     expect(conversations.drafts).toEqual([]);
-    expect(open.requests).toEqual([]);
+    expect(recording.requests).toEqual([]);
   });
 
   test('立即重试：让本机 host 的连接马上重连', async () => {

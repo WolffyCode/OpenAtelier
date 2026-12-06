@@ -10,7 +10,7 @@ const RAIL_WIDTH = 48;
 // 窄条直接画在外框上：贴着窗口左边，在顶栏下面、状态栏上面（需求 0012）
 
 test.describe('图标栏和多张画布', () => {
-  test('首次打开：只有一张空的「主页」，它是当前画布；设置图标悬停提示还没做，点了没有任何反应', async ({
+  test('首次打开：只有一张空的「主页」，它是当前画布；窄条上还有「+」和设置，设置悬停写着快捷键', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -20,16 +20,10 @@ test.describe('图标栏和多张画布', () => {
     expect(list.activeCanvasId).toBe(list.canvases[0]?.id);
     expect((await workbench.canvas()).cards).toEqual([]);
     await expect(page.getByText('画布上还没有卡片：在空白处点右键新增')).toBeVisible();
-    // 设置图标只显示：不是按钮，读屏跳过；悬停提示还没做，点了什么都不会发生
-    const settings = page.getByRole('navigation').locator('svg').last();
-    await expect(settings).toBeVisible();
-    expect(await page.getByRole('button').count()).toBe(list.canvases.length + 1);
-    await settings.hover(WITHOUT_SCROLLING);
-    await expect(page.getByRole('tooltip')).toHaveText('设置还没做');
-    const before = await page.content();
-    await settings.click({ ...WITHOUT_SCROLLING, force: true });
-    expect(await page.content()).toBe(before);
-    expect(await workbench.canvasList()).toEqual(list);
+    const rail = page.getByRole('navigation', { name: '画布列表' });
+    await expect(rail.getByRole('button')).toHaveCount(list.canvases.length + 2);
+    await rail.getByRole('button', { name: '设置', exact: true }).hover(WITHOUT_SCROLLING);
+    await expect(page.getByRole('tooltip')).toHaveText('设置 ⌘,');
   });
 
   test('「主页」也能删：删掉最后一张，图标栏只剩「+」和设置，画布区写着「还没有画布」；点「新建画布」建「画布 1」', async ({
@@ -43,8 +37,9 @@ test.describe('图标栏和多张画布', () => {
       .click({ ...WITHOUT_SCROLLING, button: 'right' });
     await page.getByRole('menuitem', { name: /^删除画布/ }).click(WITHOUT_SCROLLING);
     await expect.poll(() => workbench.canvasList()).toEqual({ canvases: [], activeCanvasId: null });
-    await expect(rail.getByRole('button')).toHaveCount(1);
+    await expect(rail.getByRole('button')).toHaveCount(2);
     await expect(rail.getByRole('button', { name: '新建画布', exact: true })).toBeVisible();
+    await expect(rail.getByRole('button', { name: '设置', exact: true })).toBeVisible();
     const area = page.getByRole('region', { name: '画布' });
     await expect(area).toContainText('还没有画布');
     await area.getByRole('button', { name: '新建画布', exact: true }).click(WITHOUT_SCROLLING);

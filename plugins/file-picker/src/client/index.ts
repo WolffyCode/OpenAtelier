@@ -1,5 +1,6 @@
 import { defineOverlay, pickResultSchema, type Context, type FilePicker } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
+import { messages } from '../../i18n/messages.ts';
 import { createPickerMemory } from './models/picker-memory.ts';
 import { createPickerModel } from './models/picker.ts';
 import { pickerShortcuts } from './picker-shortcuts.ts';
@@ -17,6 +18,7 @@ export const inject = ['overlays', 'filePicker'];
  */
 export function apply(ctx: Context): void {
   const overlay = defineOverlay({
+    name: messages.ref('pickerName'),
     model: createPickerModel(createPickerMemory()),
     result: pickResultSchema,
     views: { web: webView(PickerView) },

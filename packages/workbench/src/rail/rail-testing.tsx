@@ -51,7 +51,7 @@ export async function addCanvas(
   return canvasId;
 }
 
-/** 图标栏里的一个按钮：画布图标按画布名字找，「+」按「新建画布」找。 */
+/** 图标栏里的一个按钮：画布图标按画布名字找，「+」按「新建画布」找，设置按「设置」找。 */
 export function railButton(name: string): Locator {
   return page.getByRole('navigation').getByRole('button', { name, exact: true });
 }

@@ -122,6 +122,8 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 ## 插件开发
 
+插件怎么写见 [plugins.md](plugins.md)。
+
 插件用仓库里的两个脚本开发，随插件机制一起实现，不经命令行：
 
 | 脚本                       | 做什么                                                                                                                                               |

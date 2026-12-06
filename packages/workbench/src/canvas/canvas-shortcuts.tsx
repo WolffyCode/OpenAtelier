@@ -1,28 +1,28 @@
 import { isOnGrid, type CardState, type WorkbenchRuntime } from '@openatelier/client-core';
 import {
-  effectiveKeys,
-  SHELL_SHORTCUT_OWNER,
   SHELL_SHORTCUTS,
-  shortcutIdOf,
   type CardId,
   type ShellShortcut,
-  type ShortcutBinding,
   type ShortcutOverrides,
   type ShortcutScope,
 } from '@openatelier/sdk';
 import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn } from '../drag/card-element.ts';
-import { BLOCKING_POPUP, useCanvasScopes } from '../shortcuts/workbench-shortcuts.tsx';
+import { shellBinding } from '../shortcuts/shell-bindings.ts';
+import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { scrollCardIntoView } from './reveal-card.ts';
 
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）
-type CanvasShortcut = Exclude<ShellShortcut, 'toggleFullScreen'>;
+// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
+type CanvasShortcut = Exclude<
+  ShellShortcut,
+  'toggleFullScreen' | 'openSettings' | 'searchSettings'
+>;
 
 // ⌘] ⌘[ 换焦点的顺序：普通卡、固定卡、悬浮卡
 const STATUS_ORDER = ['normal', 'pinned', 'floating'] as const;
@@ -159,7 +159,8 @@ const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
   closeTab: closeActiveTab,
 };
 
-const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
+/** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
+export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'newCardRight',
   'newCardBelow',
   'toggleMaximize',
@@ -177,11 +178,7 @@ function shellScope(
 ): ShortcutScope {
   const bindings = CANVAS_SHORTCUTS.filter(
     (shortcut) => SHELL_SHORTCUTS[shortcut].layer === layer,
-  ).map((shortcut): ShortcutBinding => {
-    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, shortcut);
-    const keys = effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, overrides);
-    return { id, keys, run: () => run(shortcut) };
-  });
+  ).map((shortcut) => shellBinding(shortcut, overrides, () => run(shortcut)));
   return { layer, isBlocking: false, bindings };
 }
 
@@ -211,6 +208,22 @@ function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): C
 }
 
 /**
+ * 画布挂上时（从设置回来、切回这张画布）焦点没落在别处，就还给离开前的那张焦点卡：它的快捷键接着能用，
+ * 不用先点一下（需求 0048）。
+ */
+function useFocusOnReturn(context: ShortcutContext): void {
+  // 只在挂上的那一下做：之后环境换了（改窗口大小）不该再抢焦点
+  const [mounted] = useState(context);
+  useEffect(() => {
+    const { focusedCardId } = mounted.ui.getState();
+    const focusedCard = cardWithId(mounted, focusedCardId);
+    if (focusedCard !== undefined && document.activeElement === document.body) {
+      focusWhenDrawn(mounted.environment, focusedCard.id, FOCUS_WAIT_FRAMES);
+    }
+  }, [mounted]);
+}
+
+/**
  * 外壳的快捷键（需求 0025、0045）：把画布那几层登记给工作台的按键分发。输入法组字、开着菜单和确认框、拖动中都由分发处理；
  * 全屏键不在这里。
  */
@@ -224,6 +237,7 @@ export function CanvasShortcuts(): null {
     () => canvasScopes({ runtime, environment, actions, ui }, overrides),
     [runtime, environment, actions, ui, overrides],
   );
-  useCanvasScopes(collect);
+  usePageScopes(collect);
+  useFocusOnReturn({ runtime, environment, actions, ui });
   return null;
 }

@@ -2,7 +2,6 @@ import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARD_GAP, GRID_PAD } from './canvas/grid-geometry.ts';
-import railStyles from './rail/rail.module.css';
 import { firstCanvasOf } from './rail/first-canvas.ts';
 import { CANVAS_ICONS } from './rail/canvas-icons.ts';
 import {
@@ -50,12 +49,8 @@ function frameOf(container: HTMLElement): HTMLElement {
   return frame;
 }
 
-function settingsOf(rail: Element): Element {
-  const settings = rail.querySelector(`.${railStyles.settings ?? ''}`);
-  if (settings === null) {
-    throw new Error('窄条里没有设置');
-  }
-  return settings;
+function settingsButton(): Element {
+  return page.getByRole('navigation').getByRole('button', { name: '设置' }).element();
 }
 
 function centerX(element: Element | null | undefined): number | undefined {
@@ -118,7 +113,7 @@ describe('整个工作台', () => {
     const cardBox = cardElement(cardId).getBoundingClientRect();
     const firstButton = page.getByRole('button', { name: '画布 1' }).element();
     expect(firstButton.getBoundingClientRect().top).toBe(cardBox.top);
-    expect(settingsOf(rail).getBoundingClientRect().bottom).toBe(cardBox.bottom);
+    expect(settingsButton().getBoundingClientRect().bottom).toBe(cardBox.bottom);
     expect(cardBox.top - canvasArea().getBoundingClientRect().top).toBe(CARD_GAP);
   });
 
@@ -162,7 +157,7 @@ describe('整个工作台', () => {
     // 悬停的画布图标也是白的。前面跑过的测试可能把鼠标留在窄条上，新画出来的按钮落在鼠标底下时，
     // 浏览器要过一会儿才补算悬停，早量晚量结果不一样：先把鼠标挪到画布上，定下没有悬停，再等颜色
     await userEvent.hover(page.getByRole('region', { name: '画布' }));
-    const settings = settingsOf(page.getByRole('navigation').element());
+    const settings = settingsButton();
     for (const holder of [idleCanvas.element(), activeCanvas.element(), settings]) {
       expect(holder.getBoundingClientRect().width).toBe(RAIL_BUTTON_PX);
       const icon = holder.querySelector('svg');
@@ -197,7 +192,7 @@ describe('整个工作台', () => {
       .element(page.getByRole('button', { name: `第 ${MANY_CANVASES - 1} 张` }))
       .toBeInTheDocument();
     const rail = page.getByRole('navigation').element();
-    const settings = settingsOf(rail);
+    const settings = settingsButton();
     const list = page.getByRole('button', { name: '画布 1' }).element().parentElement;
     if (list === null) {
       throw new Error('窄条里没有画布列表');

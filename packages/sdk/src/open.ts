@@ -1,10 +1,11 @@
 import type { CardId, TabId } from './ids.ts';
 import type { JsonValue } from '@openatelier/protocol';
+import { assertSettingsCardWidth, type SettingsCardWidth } from './settings.ts';
 import { assertTypeId } from './type-id.ts';
 
 /**
- * 组件 `opens` 里一种场景的出厂默认跳转：每次新增，或者新增后固定。
- * 「选择已有」要指定一张卡，只能由用户在联动设置里选，所以不能当出厂默认。
+ * 组件 `opens` 里一种场景的出厂默认跳转。画布上用：每次新增（`new`）、新增后固定（`bound`）；「选择已有」要指定一张卡，
+ * 只能由用户在联动设置里选，所以不能当出厂默认。设置里用：在右边开下一张（`next`，需求 0048）。
  */
 export type OpenDefault =
   | { readonly target: 'new' }
@@ -12,6 +13,12 @@ export type OpenDefault =
       readonly target: 'bound';
       /** 同组的场景进同一张固定住的卡；不写就是这个场景单独一组。组名不许含 `/`。 */
       readonly group?: string;
+    }
+  | {
+      /** 只在设置里有效：在发起的卡右边开下一张，原来右边的都收掉。 */
+      readonly target: 'next';
+      /** 新开的那张多宽；不写是 `form`。 */
+      readonly width?: SettingsCardWidth;
     };
 
 /** 组件会打开哪些场景，以及每种的出厂默认跳转。键是场景 id（`<插件 id>/<名字>`）。 */
@@ -38,8 +45,11 @@ export type OpenResult =
   | { readonly status: 'opened' | 'focused'; readonly cardId: CardId; readonly tabId: TabId }
   | {
       readonly status: 'rejected';
-      /** 没有组件能接、当前只读、这个场景没在发起页签的组件 `opens` 里声明过。 */
-      readonly reason: 'no-acceptor' | 'read-only' | 'undeclared-kind';
+      /**
+       * 没有组件能接、当前只读、这个场景没在发起页签的组件 `opens` 里声明过，或者声明的跳转不能用在这儿
+       * （`next` 只能在设置里用，`new`、`bound` 只能在画布上用）。
+       */
+      readonly reason: 'no-acceptor' | 'read-only' | 'undeclared-kind' | 'wrong-place';
     };
 
 /** 画布上显示着某个东西的一个页签：在哪张卡上、是哪个页签。 */
@@ -61,6 +71,9 @@ export type FocusResult =
  * 打开服务 `ctx.open`：页签的模型要打开别的东西时调它。发起的是哪个页签由框架从调用方的上下文认出来，
  * 组件不用传；打开到哪张卡按这个页签的跳转规则定，请求里说了 `placement: 'new-card'` 就新开一张卡。
  * `locate`、`focus` 只看发起页签那张画布。
+ *
+ * 设置里的卡也用它（需求 0048）：按 `opens` 里的 `next` 在自己右边开下一张，右边已经是同一个东西就只交代 `reveal`，
+ * `placement` 不起作用；`locate`、`focus` 只看发起的卡所在的那个设置页签。
  */
 export interface OpenService {
   /**
@@ -88,7 +101,8 @@ export const REVEAL_COMMAND = 'reveal';
 const GROUP_SEPARATOR = '/';
 
 /**
- * 检查组件的 `opens`：场景 id 的写法、组名不含 `/`（没写组的场景组 id 就是场景 id，含 `/`，两种才不会撞名）。
+ * 检查组件的 `opens`：场景 id 的写法、组名不含 `/`（没写组的场景组 id 就是场景 id，含 `/`，两种才不会撞名）、
+ * 设置里往右开的宽度。
  * @throws 写法不对时，错误信息里带上是哪个组件
  */
 export function assertOpensDeclaration(opens: OpensDeclaration, componentId: string): void {
@@ -98,6 +112,9 @@ export function assertOpensDeclaration(opens: OpensDeclaration, componentId: str
     const isBadGroup = group !== undefined && (group === '' || group.includes(GROUP_SEPARATOR));
     if (isBadGroup) {
       throw new Error(`组件 ${componentId} 的场景 ${kind} 的组名「${group}」不能是空的、不许含 /`);
+    }
+    if (rule.target === 'next' && rule.width !== undefined) {
+      assertSettingsCardWidth(rule.width, `组件 ${componentId} 的场景 ${kind} `);
     }
   }
 }

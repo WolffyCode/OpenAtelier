@@ -1,15 +1,7 @@
 import type { CardState, ResizeEdge } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
-import {
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
 import { isSamePixelRect, rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
@@ -19,6 +11,7 @@ import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
+import { CardBox } from './card-box.tsx';
 import { useCardMenu } from './card-menu.ts';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
@@ -41,28 +34,6 @@ export interface CardLayout {
   /** 有卡在放大时谁都不能拖、不能缩放。 */
   readonly isMovable: boolean;
   readonly isResizable: boolean;
-}
-
-function useContentSize(layout: CardLayout): {
-  readonly bodyRef: RefObject<HTMLDivElement | null>;
-  readonly size: { width: number; height: number; cols: number; rows: number };
-} {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [pixels, setPixels] = useState({ width: 0, height: 0 });
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (body === null) {
-      return undefined;
-    }
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry !== undefined) {
-        setPixels({ width: entry.contentRect.width, height: entry.contentRect.height });
-      }
-    });
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, []);
-  return { bodyRef, size: { ...pixels, cols: layout.cols, rows: layout.rows } };
 }
 
 function isOnControl(target: EventTarget, selector: string): boolean {
@@ -178,7 +149,6 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
   // 别人正拖着的卡把这张挤开了：先按挤开后的位置画，带着过渡让开，松手时模型里也是这个位置
   const pushedRect = useDrag((state) => state.pushedRects.get(card.id));
-  const { bodyRef, size } = useContentSize(layout);
   // 换状态时卡挪到了另一层，这里是新画出来的元素：从换层前的位置滑过来
   useLayoutEffect(() => {
     if (cardRef.current !== null) {
@@ -202,13 +172,13 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
       data-movable={layout.isMovable}
       onPointerDownCapture={() => focusCard(card.id)}
     >
-      <div className={styles.inner}>
-        <CardHeader card={card} layout={layout} actions={actions} />
-        <div className={styles.body} ref={bodyRef}>
-          <TabBody card={card} tabId={card.activeTabId} size={size} />
-        </div>
+      <CardBox
+        header={<CardHeader card={card} layout={layout} actions={actions} />}
+        cells={layout}
+        renderContent={(size) => <TabBody card={card} tabId={card.activeTabId} size={size} />}
+      >
         <MergeOverlay cardId={card.id} />
-      </div>
+      </CardBox>
       {layout.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
     </section>
   );

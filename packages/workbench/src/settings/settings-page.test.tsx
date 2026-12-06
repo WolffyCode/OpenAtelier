@@ -1,0 +1,431 @@
+import '@openatelier/ui/theme.css';
+import { describe, expect, test } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import {
+  activeCanvasOf,
+  canvasViewport,
+  cardElement,
+  cardLocator,
+  FRAME,
+  placeCard,
+} from '../testing.tsx';
+import {
+  FORM_FIELD,
+  FORM_ROW,
+  FORM_TITLE,
+  layoutTab,
+  NOWHERE_ITEM,
+  renderWithSettings,
+  searchBox,
+  settingsButton,
+  settingsCard,
+  settingsCardTitles,
+  settingsRegion,
+  settingsTabButton,
+} from './settings-testing.tsx';
+
+const CARD_GAP = 12;
+const NAV_WIDTH = 212;
+const canvasRegion = page.getByRole('region', { name: '画布' });
+const canvasButton = page.getByRole('button', { name: '画布 1' });
+
+async function openSettings() {
+  const rendered = await renderWithSettings();
+  await userEvent.click(settingsButton);
+  await expect.element(settingsRegion).toBeVisible();
+  return rendered;
+}
+
+/** 开到「层级」页签，再点几下往右开。 */
+async function openLevels(...names: readonly string[]) {
+  const rendered = await openSettings();
+  await userEvent.click(settingsTabButton('层级'));
+  await expect.element(settingsCard('甲')).toBeVisible();
+  let path = '甲';
+  for (const name of names) {
+    await userEvent.click(settingsCard(path).getByRole('button', { name, exact: true }));
+    path += name;
+    await expect.element(settingsCard(path)).toBeVisible();
+  }
+  return rendered;
+}
+
+/** 等整排滚到这张最右边的卡：它的右边离页边 12。 */
+async function settledAtLastCard(title: string): Promise<void> {
+  const region = settingsRegion.element().getBoundingClientRect();
+  await expect
+    .poll(() =>
+      Math.round(region.right - settingsCard(title).element().getBoundingClientRect().right),
+    )
+    .toBe(CARD_GAP);
+}
+
+/** 按一个键，返回它有没有被截下（不交给浏览器和 Mac 客户端的默认菜单）。 */
+function isIntercepted(key: string, code: string): boolean {
+  const target = document.activeElement ?? document.body;
+  const event = new KeyboardEvent('keydown', {
+    key,
+    code,
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+describe('打开和离开设置（需求 0048）', () => {
+  test('点设置换成设置页：顶栏写「设置」，窄条上设置是选中的、画布不是；再点一次回来', async () => {
+    const { container } = await openSettings();
+    await expect.element(canvasRegion).not.toBeInTheDocument();
+    expect(container.querySelector('header')?.textContent).toBe('设置');
+    await expect.element(settingsButton).toHaveAttribute('aria-current', 'true');
+    await expect.element(canvasButton).toHaveAttribute('aria-current', 'false');
+    expect(settingsCardTitles()).toEqual([FORM_TITLE]);
+
+    await userEvent.click(settingsButton);
+    await expect.element(canvasRegion).toBeVisible();
+    await expect.element(settingsRegion).not.toBeInTheDocument();
+    expect(container.querySelector('header')?.textContent).toBe('画布 1');
+    await expect.element(canvasButton).toHaveAttribute('aria-current', 'true');
+  });
+
+  test('⌘, 打开、光标在搜索框里，再按一次回来；Esc、点画布也回来', async () => {
+    await renderWithSettings();
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(settingsRegion).toBeVisible();
+    await expect.element(searchBox).toHaveFocus();
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(canvasRegion).toBeVisible();
+
+    // 点图标打开的，光标不动
+    await userEvent.click(settingsButton);
+    await expect.element(settingsRegion).toBeVisible();
+    await expect.element(searchBox).not.toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(canvasRegion).toBeVisible();
+
+    await userEvent.click(settingsButton);
+    await expect.element(settingsRegion).toBeVisible();
+    await userEvent.click(canvasButton);
+    await expect.element(canvasRegion).toBeVisible();
+  });
+
+  test('一张画布都没有时也能打开，回来还是「还没有画布」', async () => {
+    const { runtime } = await renderWithSettings();
+    const { activeCanvasId } = runtime.canvasList.getState();
+    if (activeCanvasId === null) {
+      throw new Error('没有画布');
+    }
+    await runtime.canvasList.dispatch('deleteCanvas', { canvasId: activeCanvasId });
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(settingsRegion).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByText('还没有画布')).toBeVisible();
+  });
+
+  test('在设置里新建画布：回到画布，停在新建的那张', async () => {
+    await openSettings();
+    await userEvent.click(page.getByRole('button', { name: '新建画布' }));
+    await userEvent.keyboard('{Enter}');
+    await expect.element(canvasRegion).toBeVisible();
+    await expect
+      .element(page.getByRole('button', { name: '画布 2' }))
+      .toHaveAttribute('aria-current', 'true');
+  });
+
+  test('回到画布时滚动位置一个像素不差，卡里没发的字都在，焦点还在那张卡上', async () => {
+    const { runtime } = await renderWithSettings();
+    const cardId = await placeCard(runtime, { col: 4, row: 0, w: 8, h: 8 });
+    await placeCard(runtime, { col: 40, row: 0, w: 8, h: 8 });
+    await userEvent.click(cardLocator(cardId).getByRole('textbox'));
+    await userEvent.keyboard('还没发的字');
+    const halfway = 47;
+    canvasViewport().scrollLeft = halfway;
+    // 状态栏跟上了，滚动事件才算处理过
+    await expect.element(page.getByText('第 3–34 列')).toBeVisible();
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(settingsRegion).toBeVisible();
+    await userEvent.keyboard('{Meta>},{/Meta}');
+    await expect.element(cardLocator(cardId).getByRole('textbox')).toHaveValue('还没发的字');
+    expect(canvasViewport().scrollLeft).toBe(halfway);
+    await expect.poll(() => document.activeElement).toBe(cardElement(cardId));
+  });
+
+  test('离开再回来还在原来的页签、开着原来的卡', async () => {
+    await openLevels('乙');
+    await userEvent.click(settingsButton);
+    await expect.element(canvasRegion).toBeVisible();
+    await userEvent.click(settingsButton);
+    await expect.element(settingsCard('甲乙')).toBeVisible();
+    expect(settingsCardTitles()).toEqual(['层级', '甲', '甲乙']);
+    await expect.element(settingsTabButton('层级')).toHaveAttribute('aria-current', 'true');
+  });
+});
+
+describe('左边第一张卡', () => {
+  test('分系统、组件两组；没有组件登记时写「暂时为空」，装上、卸掉插件时跟着变', async () => {
+    const { installPluginTab } = await openSettings();
+    const nav = page.getByRole('navigation', { name: '设置页签' });
+    expect(
+      nav
+        .getByRole('heading')
+        .elements()
+        .map((each) => each.textContent),
+    ).toEqual(['系统', '组件']);
+    const titles = () =>
+      nav
+        .getByRole('button')
+        .elements()
+        .map((each) => each.textContent);
+    expect(titles()).toEqual(['通用', '层级']);
+    await expect.element(nav.getByText('暂时为空')).toBeVisible();
+
+    const uninstall = await installPluginTab(layoutTab);
+    await expect.element(settingsTabButton('需求看板')).toBeVisible();
+    expect(titles()).toEqual(['通用', '层级', '需求看板']);
+    await expect.element(nav.getByText('暂时为空')).not.toBeInTheDocument();
+
+    await userEvent.click(settingsTabButton('需求看板'));
+    await expect.element(settingsTabButton('需求看板')).toHaveAttribute('aria-current', 'true');
+    await uninstall();
+    await expect.element(settingsTabButton('通用')).toHaveAttribute('aria-current', 'true');
+    expect(titles()).toEqual(['通用', '层级']);
+    expect(settingsCardTitles()).toEqual([FORM_TITLE]);
+  });
+});
+
+describe('一排固定的卡', () => {
+  test('跟画布的卡同一个框，离四边和彼此都是 12；没有顶部栏和缩放把手，宽度照档位', async () => {
+    await openSettings();
+    const region = settingsRegion.element().getBoundingClientRect();
+    const card = settingsCard(FORM_TITLE).element();
+    // 卡进场时从左边滑进来一点
+    await expect
+      .poll(() => card.getBoundingClientRect().left - region.left)
+      .toBe(CARD_GAP + NAV_WIDTH + CARD_GAP);
+    const box = card.getBoundingClientRect();
+    expect(box.top - region.top).toBe(CARD_GAP);
+    expect(region.bottom - box.bottom).toBe(CARD_GAP);
+    expect(box.width).toBe(520);
+    expect(region.left).toBe(FRAME.railWidth);
+    expect(card.querySelector('header[data-card-header]')).toBeNull();
+    expect(card.querySelector('[data-edge]')).toBeNull();
+    expect(settingsCard(FORM_TITLE).getByRole('button').elements()).toHaveLength(0);
+  });
+
+  test('左右两列、一列里上下两张，照页签写的摆；视图出错只有那一张提示', async () => {
+    const { installPluginTab } = await openSettings();
+    await installPluginTab(layoutTab);
+    await userEvent.click(settingsTabButton('需求看板'));
+    await expect.element(settingsCard('出错的视图')).toBeVisible();
+    expect(settingsCardTitles()).toEqual([FORM_TITLE, '出错的视图', '层级']);
+    const left = settingsCard(FORM_TITLE).element().getBoundingClientRect();
+    const top = settingsCard('出错的视图').element().getBoundingClientRect();
+    const bottom = settingsCard('层级').element().getBoundingClientRect();
+    expect(top.left).toBe(left.right + CARD_GAP);
+    expect(bottom.left).toBe(top.left);
+    expect(bottom.top).toBe(top.bottom + CARD_GAP);
+    expect(bottom.height).toBe(top.height);
+    await expect.element(settingsCard('出错的视图').getByText('内容出错了')).toBeVisible();
+    expect(page.getByText('内容出错了').elements()).toHaveLength(1);
+    await expect.element(settingsCard('层级').getByRole('button', { name: '甲' })).toBeVisible();
+  });
+
+  test('一直往右开：新开的滚进视野、右边留出 12，第一张卡一直钉在左边；当前项标出来', async () => {
+    await openLevels('乙', '丙', '甲', '乙');
+    await settledAtLastCard('甲乙丙甲乙');
+    const region = settingsRegion.element().getBoundingClientRect();
+    const nav = page.getByRole('navigation', { name: '设置页签' }).element();
+    expect(Math.round(nav.getBoundingClientRect().left - region.left)).toBeLessThanOrEqual(
+      CARD_GAP + 1,
+    );
+    await expect
+      .element(settingsCard('甲').getByRole('button', { name: '乙', exact: true }))
+      .toHaveAttribute('aria-current', 'true');
+    expect(settingsCardTitles()).toHaveLength(6);
+
+    // 前面的卡被第一张盖住了，滚回去再点：后面的全换掉
+    await userEvent.keyboard('{Escape}{Escape}{Escape}');
+    await expect.element(settingsCard('甲乙')).toBeVisible();
+    await userEvent.click(settingsCard('层级').getByRole('button', { name: '丙', exact: true }));
+    await expect.poll(settingsCardTitles).toEqual(['层级', '丙']);
+  });
+
+  test('Esc 从最右边一张张收，收到起始的样子再按就离开设置；画布存的布局没变', async () => {
+    const { runtime } = await openLevels('乙', '丙');
+    const layout = activeCanvasOf(runtime).getState();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(settingsCardTitles).toEqual(['层级', '甲', '甲乙']);
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(settingsCardTitles).toEqual(['层级', '甲']);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(canvasRegion).toBeVisible();
+    expect(activeCanvasOf(runtime).getState()).toBe(layout);
+  });
+
+  test('点了没有组件能接的东西：底部提示，卡不变', async () => {
+    await openLevels();
+    await userEvent.click(settingsCard('甲').getByRole('button', { name: NOWHERE_ITEM }));
+    await expect.element(page.getByText('没有能显示它的卡片')).toBeVisible();
+    expect(settingsCardTitles()).toEqual(['层级', '甲']);
+  });
+
+  test('状态栏的缩略图画的是设置里的卡，点右边就滚过去；写着一共几张', async () => {
+    await openLevels('乙', '丙', '甲');
+    const status = page.getByRole('contentinfo', { name: '状态栏' });
+    await expect.element(status.getByText('6 张卡')).toBeVisible();
+    const minimap = status.getByRole('scrollbar');
+    await settledAtLastCard('甲乙丙甲');
+    expect(minimap.element().querySelectorAll('i')).toHaveLength(5);
+    await userEvent.click(minimap, { position: { x: 2, y: 9 } });
+    const region = settingsRegion.element().getBoundingClientRect();
+    await expect
+      .poll(() => Math.round(settingsCard('层级').element().getBoundingClientRect().left))
+      .toBe(Math.round(region.left) + CARD_GAP + NAV_WIDTH + CARD_GAP);
+  });
+});
+
+describe('设置里的按键', () => {
+  test('画布的键截下、不做事：⌘D、⌘W、⌘T、⌘]', async () => {
+    const { runtime } = await openLevels();
+    const layout = activeCanvasOf(runtime).getState();
+    const keys: readonly (readonly [string, string])[] = [
+      ['d', 'KeyD'],
+      ['w', 'KeyW'],
+      ['t', 'KeyT'],
+      [']', 'BracketRight'],
+    ];
+    expect(keys.map(([key, code]) => isIntercepted(key, code))).toEqual([true, true, true, true]);
+    expect(activeCanvasOf(runtime).getState()).toBe(layout);
+    await expect.element(settingsRegion).toBeVisible();
+  });
+
+  test('焦点所在的卡声明了同一个键就归它', async () => {
+    await openSettings();
+    const field = settingsCard(FORM_TITLE).getByRole('textbox', { name: FORM_FIELD });
+    await userEvent.fill(field, '要清掉的');
+    await userEvent.keyboard('{Meta>}w{/Meta}');
+    await expect.element(field).toHaveValue('');
+  });
+
+  test('↑↓ 在一张卡里走、走到哪开哪，→ 到右边那张，← 回左边；在文字框里是挪光标', async () => {
+    await openLevels();
+    settingsCard('层级').getByRole('button', { name: '甲' }).element().focus();
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.poll(settingsCardTitles).toEqual(['层级', '乙']);
+    const listItem = settingsCard('层级').getByRole('button', { name: '乙' });
+    await expect.element(listItem).toHaveFocus();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.element(settingsCard('乙').getByRole('button', { name: '甲' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(listItem).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(settingsTabButton('层级')).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.poll(settingsCardTitles).toEqual([FORM_TITLE]);
+    await expect.element(settingsTabButton('通用')).toHaveFocus();
+
+    await userEvent.keyboard('{ArrowRight}');
+    const field = settingsCard(FORM_TITLE).getByRole('textbox', { name: FORM_FIELD });
+    await expect.element(field).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(field).toHaveFocus();
+  });
+
+  test('用方向键走到没露全的卡：整排跟着滚过去', async () => {
+    await openLevels('乙', '丙', '甲');
+    await settledAtLastCard('甲乙丙甲');
+    settingsCard('甲乙丙甲').getByRole('button', { name: '甲' }).element().focus();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+    const region = settingsRegion.element().getBoundingClientRect();
+    const firstCardLeft = region.left + CARD_GAP + NAV_WIDTH + CARD_GAP;
+    await expect
+      .poll(() => Math.round(settingsCard('甲').element().getBoundingClientRect().left))
+      .toBeGreaterThanOrEqual(Math.round(firstCardLeft));
+    expect(settingsCard('甲').element().contains(document.activeElement)).toBe(true);
+  });
+
+  test('收掉有焦点的卡，焦点回到左边那张的当前项', async () => {
+    await openLevels('乙');
+    settingsCard('甲乙').getByRole('button', { name: '丙' }).element().focus();
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(settingsCardTitles).toEqual(['层级', '甲']);
+    await expect
+      .poll(() => settingsCard('甲').element().contains(document.activeElement))
+      .toBe(true);
+  });
+
+  test('外壳的菜单开着时 Esc 先关菜单', async () => {
+    await openSettings();
+    await userEvent.click(canvasButton, { button: 'right' });
+    await expect.element(page.getByRole('menu')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
+    await expect.element(settingsRegion).toBeVisible();
+  });
+});
+
+describe('搜索设置', () => {
+  test('⌘F 到搜索框；按名字、键、位置都搜得到，写着在哪；没命中的页签变淡', async () => {
+    await openSettings();
+    await userEvent.keyboard('{Meta>}f{/Meta}');
+    await expect.element(searchBox).toHaveFocus();
+    for (const query of ['关页签', '⌘w', '外壳 层级']) {
+      await userEvent.fill(searchBox, query);
+      const result = settingsCard('搜索结果').getByRole('button');
+      await expect.element(result).toBeVisible();
+      expect(result.elements()).toHaveLength(1);
+      expect(result.element().textContent).toContain('层级 › 外壳');
+      expect(result.element().textContent).toContain('⌘W');
+    }
+    await expect.element(settingsTabButton('通用')).toHaveAttribute('data-dimmed', 'true');
+    await expect.element(settingsTabButton('层级')).toHaveAttribute('data-dimmed', 'false');
+  });
+
+  test('没写搜索内容的页签按页签名搜得到', async () => {
+    const { installPluginTab } = await openSettings();
+    await installPluginTab(layoutTab);
+    await userEvent.fill(searchBox, '看板');
+    await userEvent.click(settingsCard('搜索结果').getByRole('button'));
+    await expect.element(settingsTabButton('需求看板')).toHaveAttribute('aria-current', 'true');
+    await expect.element(searchBox).toHaveValue('');
+  });
+
+  test('↓ 挑下一项、↩ 跳过去：开到那一张，搜索清空', async () => {
+    await openSettings();
+    await userEvent.fill(searchBox, '层级');
+    const results = settingsCard('搜索结果').getByRole('button');
+    await expect.poll(() => results.elements()).toHaveLength(2);
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(results.nth(1)).toHaveAttribute('aria-current', 'true');
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(settingsCardTitles).toEqual(['层级', '乙', '乙丙']);
+    await expect.element(searchBox).toHaveValue('');
+    // 焦点跟到那张卡里，方向键接着能用
+    await expect
+      .poll(() => settingsCard('乙丙').element().contains(document.activeElement))
+      .toBe(true);
+  });
+
+  test('跳到起始的卡里的一行：那一行亮一下', async () => {
+    await openLevels();
+    await userEvent.fill(searchBox, FORM_ROW);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(settingsTabButton('通用')).toHaveAttribute('aria-current', 'true');
+    const row = settingsCard(FORM_TITLE).getByText(FORM_ROW);
+    await expect
+      .poll(() => row.element().closest('[data-settings-row]')?.getAnimations().length)
+      .toBe(1);
+  });
+
+  test('没有结果写「没有找到」；Esc 先清搜索，不离开设置', async () => {
+    await openSettings();
+    await userEvent.fill(searchBox, '不存在的东西');
+    await expect.element(page.getByText('没有找到「不存在的东西」')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(searchBox).toHaveValue('');
+    expect(settingsCardTitles()).toEqual([FORM_TITLE]);
+    await expect.element(settingsRegion).toBeVisible();
+  });
+});

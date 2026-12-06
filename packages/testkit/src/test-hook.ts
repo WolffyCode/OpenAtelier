@@ -53,6 +53,12 @@ export interface TestOverlaysHook {
   dispatch(command: string, input: unknown): Promise<unknown>;
 }
 
+/** 测试钩子里装、卸示例设置页签（`tests/fixtures/plugins/demo-settings`）的那两样：平时不装，「组件」里才是空的。 */
+export interface TestDemoSettingsHook {
+  install(): Promise<void>;
+  uninstall(): Promise<void>;
+}
+
 /**
  * 测试钩子：只在开发模式和测试构建里挂在页面的 `globalThis.openatelierTest` 上，端到端测试经它
  * 直接调模型命令、读模型状态，再从界面核对结果。正式构建里没有它。
@@ -82,6 +88,7 @@ export interface TestHook {
   readonly storage: TestStorageHook;
   readonly hosts: TestHostsHook;
   readonly overlays: TestOverlaysHook;
+  readonly demoSettings: TestDemoSettingsHook;
   /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
   readonly filePicker: FilePicker;
 }

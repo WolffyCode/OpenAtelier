@@ -31,6 +31,19 @@ export { Markdown } from './markdown.tsx';
 export { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
+  KeyCap,
+  SettingsLinkRow,
+  SettingsList,
+  SettingsListItem,
+  SettingsNextProvider,
+  SettingsPane,
+  SettingsRow,
+  SettingsSection,
+  SettingsTitle,
+  Switch,
+  useIsOpenNext,
+} from './settings-parts.tsx';
+export {
   isInShortcutPopup,
   ShortcutRoot,
   ShortcutScopeProvider,

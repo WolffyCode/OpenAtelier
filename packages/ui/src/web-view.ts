@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import type { ThemeTokens } from './theme.ts';
 
 /**
- * 卡片内容区的大小：像素，以及占几列几行。插件弹层里的视图拿到的是弹层框的像素大小，`cols`、`rows` 为 0：
- * 弹层不在画布的格子上，别拿它当格子数去算。
+ * 卡片内容区的大小：像素，以及占几列几行。插件弹层、设置里的卡不在画布的格子上，`cols`、`rows` 为 0，
+ * 别拿它当格子数去算。
  */
 export interface ContentSize {
   readonly width: number;

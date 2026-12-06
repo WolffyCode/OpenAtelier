@@ -7,7 +7,7 @@ import {
   type CanvasState,
   type CardState,
 } from '@openatelier/client-core';
-import { formatMessage, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
+import { formatMessage, GRID_ROWS, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
 import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
@@ -314,6 +314,15 @@ function CanvasStatusBar(props: {
     const activeTab = card.tabs.find((tab) => tab.id === card.activeTabId);
     return activeTab === undefined ? 'transparent' : tabColorOf(runtime, activeTab);
   };
+  const blocks = layout.layers.normal.map((card) => ({
+    key: card.id,
+    color: colorOf(card),
+    isFocused: card.id === focusedCardId,
+    left: card.rect.col / layout.columns,
+    width: card.rect.w / layout.columns,
+    top: card.rect.row / GRID_ROWS,
+    height: card.rect.h / GRID_ROWS,
+  }));
   const columnRange = formatMessage(text.columnRange, {
     first: viewCol + 1,
     last: viewCol + VISIBLE_COLS,
@@ -321,12 +330,10 @@ function CanvasStatusBar(props: {
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
       <Minimap
-        cards={layout.layers.normal}
-        columns={layout.columns}
+        label={text.minimap}
+        blocks={blocks}
         contentWidth={Math.max(scrollCanvasWidth(layout), layout.areaSize.width)}
         viewWidth={layout.areaSize.width}
-        focusedCardId={focusedCardId}
-        colorOf={colorOf}
         viewportRef={viewportRef}
       />
       <span className={styles.columnRange}>{columnRange}</span>

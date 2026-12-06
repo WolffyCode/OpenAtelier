@@ -9,6 +9,7 @@ import {
 import * as agents from '@openatelier/plugin-agents';
 import * as chatRenderers from '@openatelier/plugin-chat-renderers';
 import * as filePicker from '@openatelier/plugin-file-picker';
+import * as settings from '@openatelier/plugin-settings';
 import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import {
@@ -94,6 +95,8 @@ async function start(): Promise<void> {
   root.plugin(agents);
   root.plugin(chatRenderers);
   root.plugin(filePicker);
+  const keyboard = browserKeyboard(navigator.platform);
+  root.plugin(settings, { appVersion: manifest.version, keyboard });
   // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
   const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
   if (localHost !== undefined) {
@@ -112,9 +115,9 @@ async function start(): Promise<void> {
       databaseName: WORKBENCH_DATABASE,
       hosts,
       filePicker: runtime.filePicker,
+      demoSettings: testing.demoSettingsHookOf(root),
     });
   }
-  const keyboard = browserKeyboard(navigator.platform);
   installFullScreenShortcut(keyboard, (error) => root.logger('window').error('全屏没切成', error));
   const container = document.querySelector('#root');
   if (container === null) {
