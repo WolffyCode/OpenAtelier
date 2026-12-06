@@ -48,6 +48,10 @@ test('对话服务还在启动时顶上黄条、不闪「暂时为空」；起�
     await fakeHost.control.setServiceStatus('agents', { available: true });
   }
   await expect(tree.card.getByRole('status')).toHaveCount(0);
+  // 顶上一行「新对话」；两个分区空着时标题右边的 ＋ 常显：「对话」的 ＋ 也叫新对话，「项目」的叫添加项目
+  await expect(tree.card.getByRole('button', { name: '新对话', exact: true })).toHaveCount(2);
+  await expect(tree.card.getByRole('button', { name: '添加项目' })).toBeVisible();
+  await expect(tree.card.getByRole('button', { name: '搜索' })).toBeVisible();
   await expect(workbench.row(tree, 'section/projects')).toBeVisible();
   await expect(workbench.row(tree, 'section/chats')).toBeVisible();
   await expect(tree.card.getByText('暂时为空', { exact: true })).toHaveCount(2);
@@ -65,6 +69,9 @@ test('加项目：按路径打开目录，加到「项目」里、展开、闪�
   await expect(projectRow).toHaveAttribute('data-flash', 'true');
   await expect(projectRow).toContainText(basename(path));
   await expect(projectRow).toHaveAttribute('title', project.path);
+  await projectRow.hover(WITHOUT_SCROLLING);
+  await expect(projectRow.getByRole('button', { name: '在这个目录新建对话' })).toBeVisible();
+  await expect(projectRow.getByRole('button', { name: '更多' })).toBeVisible();
   await putConversation(fakeHost, project, { title: '旧的对话', minutesAgo: 30 });
   await putConversation(fakeHost, project, { title: '新的对话', minutesAgo: 2 });
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([
@@ -217,6 +224,8 @@ test('搜索：⌘F 打开搜索框，按标题和项目名边打边筛、不分
   await expect
     .poll(() => workbench.selectedKeyOf(tree))
     .toBe(conversationKeyOf(project.hostId, logout.id));
+  await page.keyboard.type('zzz');
+  await expect(tree.card.getByText('没有找到「LOGzzz」')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(box).toHaveValue('');
   await page.keyboard.press('Escape');
