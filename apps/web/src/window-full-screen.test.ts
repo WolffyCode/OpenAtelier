@@ -13,7 +13,12 @@ afterEach(() => {
 
 function install(): { errors: unknown[] } {
   const errors: unknown[] = [];
-  cleanups.push(installFullScreenShortcut(MAC_KEYBOARD, (error) => errors.push(error)));
+  cleanups.push(
+    installFullScreenShortcut(
+      () => MAC_KEYBOARD,
+      (error) => errors.push(error),
+    ),
+  );
   return { errors };
 }
 

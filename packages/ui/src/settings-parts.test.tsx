@@ -4,12 +4,15 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
+  ChangedDot,
   SettingsLinkRow,
   SettingsListItem,
   SettingsNextProvider,
+  SettingsNotice,
   SettingsPane,
   SettingsRow,
   SettingsSection,
+  SettingsSelect,
   SettingsTitle,
   Switch,
   useIsOpenNext,
@@ -25,6 +28,15 @@ const LIVE = '边写边匹配';
 const JUMP = '跳过去';
 const PLAIN_BUTTON = 'button';
 const KIND = 'openatelier.test/level';
+const LANGUAGE = '语言';
+const CHANGED = '改过';
+const TROUBLE = '⌘D 已经是「在右边插一张卡」';
+const LANGUAGES = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'zh-CN', label: '简体中文' },
+  { value: 'en', label: 'English' },
+] as const;
+const CARD_BODY = { position: 'relative', width: 400, height: 300, display: 'flex' } as const;
 const ROW_COUNT = 40;
 const SMALL_PANE = { height: 200, display: 'flex' } as const;
 const rowNames = Array.from({ length: ROW_COUNT }, (_, index) => `第 ${index} 行`);
@@ -60,6 +72,50 @@ function LongPane(): ReactNode {
             key={name}
             title={name}
             revealCount={index === ROW_COUNT - 1 ? revealCount : 0}
+          />
+        ))}
+      </SettingsPane>
+    </div>
+  );
+}
+
+/** 一张卡里的一行下拉框；选了什么记在自己这里。 */
+function LanguageRow(props: { readonly onChange: (value: string) => void }): ReactNode {
+  const [language, setLanguage] = useState<(typeof LANGUAGES)[number]['value']>('system');
+  return (
+    <div style={CARD_BODY}>
+      <SettingsPane>
+        <SettingsRow title={LANGUAGE}>
+          <SettingsSelect
+            label={LANGUAGE}
+            value={language}
+            options={LANGUAGES}
+            onChange={(value) => {
+              setLanguage(value);
+              props.onChange(value);
+            }}
+          />
+        </SettingsRow>
+      </SettingsPane>
+    </div>
+  );
+}
+
+/** 很多行能点开的；点按钮把最后一行变成当前的，跟从搜索跳过来一样。 */
+function LongLinkPane(): ReactNode {
+  const [currentName, setCurrentName] = useState<string | undefined>(undefined);
+  return (
+    <div style={SMALL_PANE}>
+      <button type={PLAIN_BUTTON} onClick={() => setCurrentName(rowNames.at(-1))}>
+        {JUMP}
+      </button>
+      <SettingsPane>
+        {rowNames.map((name) => (
+          <SettingsLinkRow
+            key={name}
+            title={name}
+            isCurrent={name === currentName}
+            onSelect={() => undefined}
           />
         ))}
       </SettingsPane>
@@ -149,6 +205,64 @@ describe('画设置用的零件（需求 0048）', () => {
     pane.scrollTop = 0;
     await userEvent.click(page.getByRole('button', { name: JUMP }));
     await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+  });
+
+  test('能点开的一行成了当前的、又不在眼前：滚到它', async () => {
+    render(<LongLinkPane />);
+    const lastRow = page.getByRole('button', { name: rowNames.at(-1) ?? '', exact: true });
+    await expect.element(lastRow).not.toBeInViewport();
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    await expect.element(lastRow).toBeInViewport();
+  });
+
+  test('下拉框：显示现在的，点开打着勾，选了交出去；选现在这个、点外面、再点一下按钮都只是关掉', async () => {
+    const onChange = vi.fn<(value: string) => void>();
+    const container = render(<LanguageRow onChange={onChange} />);
+    const select = page.getByRole('button', { name: new RegExp(`^${LANGUAGE}`) });
+    const menu = page.getByRole('menu', { name: LANGUAGE });
+    await expect.element(select).toHaveTextContent('跟随系统');
+    await userEvent.click(select);
+    await expect.element(select).toHaveAttribute('aria-expanded', 'true');
+    await expect
+      .element(menu.getByRole('menuitemcheckbox', { name: '跟随系统' }))
+      .toHaveAttribute('aria-checked', 'true');
+    // 菜单在按钮下面，没超出这张卡
+    const card = container.firstElementChild?.getBoundingClientRect() ?? new DOMRect();
+    const menuBox = menu.element().getBoundingClientRect();
+    expect(menuBox.top).toBeGreaterThanOrEqual(select.element().getBoundingClientRect().bottom);
+    expect(menuBox.right).toBeLessThanOrEqual(card.right);
+
+    await userEvent.click(menu.getByText('English'));
+    expect(onChange.mock.calls).toEqual([['en']]);
+    await expect.element(select).toHaveTextContent('English');
+    await expect.element(select).toHaveFocus();
+
+    await userEvent.click(select);
+    await userEvent.click(select);
+    await expect.element(menu).not.toBeInTheDocument();
+    await userEvent.click(select);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu).not.toBeInTheDocument();
+    await userEvent.click(select);
+    await userEvent.click(menu.getByText('English'));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  test('提示条是 alert，下面放得了按钮；蓝点有名字', async () => {
+    render(
+      <>
+        <SettingsNotice text={TROUBLE}>
+          <button type={PLAIN_BUTTON}>{JUMP}</button>
+        </SettingsNotice>
+        <SettingsListItem title={TREE} isCurrent={false} onSelect={() => undefined}>
+          <ChangedDot label={CHANGED} />
+        </SettingsListItem>
+      </>,
+    );
+    await expect.element(page.getByRole('alert').getByText(TROUBLE)).toBeVisible();
+    await expect.element(page.getByRole('alert').getByRole('button')).toBeVisible();
+    const item = page.getByRole('button', { name: new RegExp(`^${TREE}`) });
+    await expect.element(item.getByRole('img', { name: CHANGED })).toBeVisible();
   });
 
   test('useIsOpenNext 问外壳右边开着的是不是它；不在设置里时一律不是', async () => {

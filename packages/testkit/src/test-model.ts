@@ -7,6 +7,7 @@ import type {
   agentsContract,
   ChatRendererRegistry,
   CommandSpecs,
+  ConfigStore,
   FilePicker,
   fsContract,
   HostConnections,
@@ -39,6 +40,8 @@ export interface TestServices {
   readonly filePicker?: FilePicker;
   /** 假的快捷键清单：测列快捷键的模型时用。 */
   readonly shortcuts?: ShortcutCatalog;
+  /** 内存里的配置：测读、改设置的模型时用 {@link createMemoryConfig} 建一份。 */
+  readonly config?: ConfigStore;
   /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
   readonly chatRenderers?: ChatRendererRegistry;
 }

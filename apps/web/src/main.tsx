@@ -11,39 +11,50 @@ import * as agents from '@openatelier/plugin-agents';
 import * as chatRenderers from '@openatelier/plugin-chat-renderers';
 import * as filePicker from '@openatelier/plugin-file-picker';
 import * as settings from '@openatelier/plugin-settings';
-import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
-import '@openatelier/ui/theme.css';
 import {
-  firstCanvasOf,
-  unreadableCanvasOf,
-  Workbench,
-  type WorkbenchProps,
-} from '@openatelier/workbench';
+  clientIdSchema,
+  generalConfig,
+  type KeyboardSettings,
+  type Locale,
+  type PlatformCapabilities,
+} from '@openatelier/sdk';
+import '@openatelier/ui/theme.css';
+import { firstCanvasOf, unreadableCanvasOf } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../package.json' with { type: 'json' };
-import { browserKeyboard } from './keyboard.ts';
+import { keyboardPlatformOf } from './keyboard.ts';
+import {
+  follow,
+  fullScreenKeyboardOf,
+  liveKeyboard,
+  liveLocale,
+  type LiveValue,
+} from './live-settings.ts';
+import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
 import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { createConfigCache } from './storage/config-cache.ts';
 import { installFullScreenShortcut } from './window-full-screen.ts';
+
+type ClientRoot = ReturnType<typeof createClientRoot>;
 
 // 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
 const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
 /** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
-function mount(container: Element, props: WorkbenchProps): void {
+function mount(container: Element, props: LiveWorkbenchProps): void {
   createRoot(container).render(
     <StrictMode>
-      <Workbench {...props} />
+      <LiveWorkbench {...props} />
     </StrictMode>,
   );
 }
 
 // 页面上的 ctx.hosts、ctx.config、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
 // 开发页面从 pnpm dev:web，测试构建从测试钩子
-function startHosts(root: ReturnType<typeof createClientRoot>): {
+function startHosts(root: ClientRoot): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
   readonly conversations: ConversationsService;
@@ -71,8 +82,7 @@ function startHosts(root: ReturnType<typeof createClientRoot>): {
   return { hosts, config, conversations };
 }
 
-async function start(): Promise<void> {
-  const root = createClientRoot();
+function logToConsole(root: ClientRoot): void {
   root.logger.exporter({
     export: (message) => {
       const log = message.type === 'error' ? console.error : console.warn;
@@ -81,8 +91,30 @@ async function start(): Promise<void> {
       }
     },
   });
-  const { hosts } = startHosts(root);
-  const locale = localeFromLanguageTag(navigator.language);
+}
+
+// 读屏、浏览器挑中文字形都看它
+function setPageLanguage(locale: Locale): void {
+  document.documentElement.lang = locale;
+}
+
+/** 全屏键交给在页面之前认它的一方：Mac 客户端里是主进程，浏览器页面里是页面自己的监听。 */
+function installFullScreen(root: ClientRoot, keyboard: LiveValue<KeyboardSettings>): void {
+  follow(keyboard, ({ overrides }) => globalThis.openatelierKeyboard?.setOverrides(overrides));
+  installFullScreenShortcut(keyboard.get, (error) =>
+    root.logger('window').error('全屏没切成', error),
+  );
+}
+
+async function start(): Promise<void> {
+  const root = createClientRoot();
+  logToConsole(root);
+  const { hosts, config } = startHosts(root);
+  const keyboardPlatform = keyboardPlatformOf(navigator.platform);
+  const keyboard = liveKeyboard(config, keyboardPlatform);
+  const fullScreen = fullScreenKeyboardOf(keyboard);
+  const locale = liveLocale(config, navigator.language);
+  follow(locale, setPageLanguage);
   // 正式构建里 MODE 是 production，这一段连同示例卡片和测试钩子在打包时整个去掉
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   performance.mark(STORAGE_READ_MARK);
@@ -91,16 +123,16 @@ async function start(): Promise<void> {
   });
   const runtime = await startWorkbench({
     root,
-    firstCanvas: firstCanvasOf(locale),
-    unreadableCanvas: unreadableCanvasOf(locale),
+    firstCanvas: firstCanvasOf(locale.get()),
+    unreadableCanvas: unreadableCanvasOf(locale.get()),
     platform: testing?.faults.wrap(platform) ?? platform,
     appVersion: manifest.version,
+    startupCanvas: config.get(generalConfig).startup,
   });
   root.plugin(agents);
   root.plugin(chatRenderers);
   root.plugin(filePicker);
-  const keyboard = browserKeyboard(navigator.platform);
-  root.plugin(settings, { appVersion: manifest.version, keyboard });
+  root.plugin(settings, { appVersion: manifest.version, keyboardPlatform });
   // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
   const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
   if (localHost !== undefined) {
@@ -122,12 +154,18 @@ async function start(): Promise<void> {
       demoSettings: testing.demoSettingsHookOf(root),
     });
   }
-  installFullScreenShortcut(keyboard, (error) => root.logger('window').error('全屏没切成', error));
+  installFullScreen(root, fullScreen.keyboard);
   const container = document.querySelector('#root');
   if (container === null) {
     throw new Error('页面里没有 #root');
   }
-  mount(container, { runtime, locale, platform: BROWSER_PLATFORM, keyboard });
+  mount(container, {
+    runtime,
+    locale,
+    platform: BROWSER_PLATFORM,
+    keyboard,
+    onRecordingChange: fullScreen.setRecording,
+  });
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';
 }

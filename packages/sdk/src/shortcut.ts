@@ -298,6 +298,37 @@ function matchesParsed(
   return isSameModifiers && physicalKeyOf(press.code) === shortcut.key;
 }
 
+const SPACE_CHARACTER = ' ';
+// 单独按下时 `key` 就是这些名字：还没按完，不是一个快捷键
+const MODIFIER_KEY_NAMES: ReadonlySet<string> = new Set([
+  ...Object.values(DOM_MODIFIER_NAMES),
+  'CapsLock',
+  'Fn',
+]);
+
+/**
+ * 一次按键写成快捷键的写法（录键用），跟 {@link matchesShortcut} 认的是同一次按键：按着 ⌘、Ctrl、Alt 时按物理键位写，
+ * 修饰键写实际按着的、不写 `Mod`；没按着时能打出字的写那个字（`?`、`+`），别的写键名（`F5`、`Shift+Enter`）。
+ * 只按了修饰键、不认识的键是 `undefined`。
+ */
+export function shortcutOf(press: KeyPress): string | undefined {
+  if (MODIFIER_KEY_NAMES.has(press.key)) {
+    return undefined;
+  }
+  const isTypedCharacter = press.key.length === 1 && press.key !== SPACE_CHARACTER;
+  if (isTypedCharacter && !hasCommandModifier(press)) {
+    return press.key;
+  }
+  const key = physicalKeyOf(press.code);
+  if (key === undefined) {
+    return undefined;
+  }
+  const held = PHYSICAL_MODIFIERS.filter((modifier) => isPressed(modifier, press));
+  // 一个修饰键都没按着时只按 `key` 认：死键、输入法占着的键 `key` 不是键名，写出来也对不上
+  const isRecognizable = held.length > 0 || press.key === key;
+  return isRecognizable ? [...held, key].join(PLUS_KEY) : undefined;
+}
+
 /**
  * 这次按键是不是这个快捷键。带修饰键的按物理键位认，修饰键要一个不差，`Mod` 按 `platform` 认；不带的按打出来的字符认。
  * 写法里没有 `Mod` 时（方向键、回车这些控件自己的键）在哪个系统上都一样，可以不给 `platform`。
@@ -312,7 +343,7 @@ export function matchesShortcut(
 }
 
 // 光标在文字框里时归文字框的键：全选、拷贝、粘贴、剪切、撤销、重做、删到行首或删一个词、按词或到头移动光标和选择
-const TEXT_EDITING_KEYS = [
+const TEXT_EDITING_BINDINGS: readonly string[] = [
   'Mod+A',
   'Mod+C',
   'Mod+V',
@@ -327,11 +358,18 @@ const TEXT_EDITING_KEYS = [
     `Alt+${arrow}`,
     `Alt+Shift+${arrow}`,
   ]),
-].map(parseShortcut);
+];
+const TEXT_EDITING_KEYS = TEXT_EDITING_BINDINGS.map(parseShortcut);
 
 /** 这次按键是不是编辑文字的键：光标在文字框里时它归文字框，不算快捷键（需求 0045）。 */
 export function isTextEditingKey(press: KeyPress, platform: KeyboardPlatform): boolean {
   return TEXT_EDITING_KEYS.some((shortcut) => matchesParsed(shortcut, press, platform));
+}
+
+/** 这个快捷键在这个系统上是不是编辑文字的键（⌘C、⌘V 这些）。 @throws 写法不对时 */
+export function isTextEditingShortcut(binding: string, platform: KeyboardPlatform): boolean {
+  const resolved = resolveShortcut(binding, platform);
+  return TEXT_EDITING_BINDINGS.some((each) => resolveShortcut(each, platform) === resolved);
 }
 
 // Mac 菜单里修饰键的写法和先后：⌃⌥⇧⌘

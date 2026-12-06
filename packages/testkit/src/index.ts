@@ -3,6 +3,7 @@ export {
   type TestChatRenderers,
   type TestPlugin,
 } from './chat-renderers.ts';
+export { createMemoryConfig, type MemoryConfig, type MemoryConfigUpdate } from './memory-config.ts';
 export { createRecordingOpen, type RecordingOpen } from './recording-open.ts';
 export type {
   TestDemoSettingsHook,

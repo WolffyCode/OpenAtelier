@@ -1,6 +1,7 @@
 import {
   FLUSH_TIMEOUT_MS,
   isFullScreenShortcut,
+  parseShortcutOverrides,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
 import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
@@ -19,6 +20,7 @@ const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 // 跟 preload.cjs 里的一样，改了要一起改
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
+const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 // host 的数据目录（技术方案「目录与命名」）：正式版和没打包的开发版分开，测试给 OPENATELIER_HOME
 const HOST_HOME_NAME = '.openatelier';
 const DEV_HOST_HOME_NAME = '.openatelier-dev';
@@ -26,11 +28,7 @@ const DEV_APP_NAME = 'OpenAtelier Dev';
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
 const NOT_FOUND = 404;
-// 主进程按哪个系统认全屏键。用户改过的快捷键这次还没有：设置页和全局配置做好以后跟页面读同一份（需求 0045）
-const KEYBOARD = {
-  platform: process.platform === 'darwin' ? 'mac' : 'other',
-  overrides: {},
-} as const;
+const KEYBOARD_PLATFORM = process.platform === 'darwin' ? 'mac' : 'other';
 // 不要系统标题栏，红绿灯浮在页面的顶栏里。titleBarOverlay 打开 Web 标准的 Window Controls Overlay：
 // 页面的 CSS 从 env(titlebar-area-x) 知道红绿灯占到哪，画布名从它右边开始；全屏时红绿灯藏起来，它跟着变成 0。
 // 浮层的高跟页面顶栏一样是 40，红绿灯才在顶栏里上下居中（需求 0011、0012）
@@ -122,6 +120,20 @@ function closeAfterFlush(window: BrowserWindow): void {
   });
 }
 
+// 用户改过的快捷键由页面交过来（配置文件只由 host 读，需求 0052）；交过来之前按默认键
+let shortcutOverrides = parseShortcutOverrides({});
+
+function receiveShortcutOverrides(): void {
+  ipcMain.on(SHORTCUT_OVERRIDES_CHANNEL, (_event, received: unknown) => {
+    try {
+      shortcutOverrides = parseShortcutOverrides(received);
+    } catch (error) {
+      // 在主进程里抛出去会弹一个错误框；照旧用原来的键
+      console.error(error);
+    }
+  });
+}
+
 // 全屏键在页面之前截下，直接切原生全屏（需求 0025），理由见 isFullScreenShortcut
 function toggleFullScreenOnShortcut(window: BrowserWindow): void {
   window.webContents.on('before-input-event', (event, input) => {
@@ -136,8 +148,9 @@ function toggleFullScreenOnShortcut(window: BrowserWindow): void {
       code: input.code,
       getModifierState: (modifier: string) => heldModifiers.get(modifier) === true,
     };
+    const keyboard = { platform: KEYBOARD_PLATFORM, overrides: shortcutOverrides } as const;
     const isShortcut =
-      input.type === 'keyDown' && !input.isComposing && isFullScreenShortcut(press, KEYBOARD);
+      input.type === 'keyDown' && !input.isComposing && isFullScreenShortcut(press, keyboard);
     if (!isShortcut) {
       return;
     }
@@ -159,6 +172,7 @@ function serveLocalHost(): void {
 async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
   serveLocalHost();
+  receiveShortcutOverrides();
   // 不等 host 起好再开窗口：画布从本地存储读，先画出来
   localHost.start().catch((error: unknown) => console.error('本机 host 没起来', error));
   const mainWindow = new BrowserWindow({

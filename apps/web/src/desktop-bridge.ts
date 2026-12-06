@@ -6,6 +6,7 @@ import {
   shortcutIdOf,
   type KeyboardSettings,
   type KeyPress,
+  type ShortcutOverrides,
 } from '@openatelier/sdk/shortcut';
 
 /**
@@ -34,14 +35,41 @@ export interface LocalHostSource {
   onChange(listener: (endpoint: LocalHostEndpoint) => void): () => void;
 }
 
+/**
+ * 用户改过的快捷键怎么到 Mac 客户端的主进程（需求 0052）：preload 放在页面里的 `openatelierKeyboard`，页面拿到覆盖表、
+ * 表变了就交过去，主进程据此认全屏键；交过去之前按默认键。形状同样照写在 `apps/desktop/src/preload.cjs` 里。
+ */
+export interface KeyboardReceiver {
+  setOverrides(overrides: ShortcutOverrides): void;
+}
+
+/**
+ * 主进程收到的覆盖表。
+ * @throws 不是「id → 几个键」时：主进程不能拿它去认键
+ */
+export function parseShortcutOverrides(received: unknown): ShortcutOverrides {
+  const entries: [string, unknown][] =
+    typeof received === 'object' && received !== null ? Object.entries(received) : [];
+  const isTable = typeof received === 'object' && received !== null && !Array.isArray(received);
+  const overrides = entries.flatMap(([id, keys]): [string, readonly string[]][] =>
+    Array.isArray(keys) && keys.every((key) => typeof key === 'string') ? [[id, keys]] : [],
+  );
+  if (!isTable || overrides.length !== entries.length) {
+    throw new Error('页面交过来的快捷键覆盖表不对');
+  }
+  return Object.fromEntries(overrides);
+}
+
 declare global {
   // 主进程按名字找它；页面没有 DOM 以外的入口，只能挂在 globalThis 上
   var openatelierPrepareToClose: (() => Promise<void>) | undefined;
   // Mac 客户端的 preload 经 contextBridge 放进来；浏览器页面里没有
   var openatelierLocalHost: LocalHostSource | undefined;
+  var openatelierKeyboard: KeyboardReceiver | undefined;
 }
 
-const FULL_SCREEN_SHORTCUT_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggleFullScreen');
+/** 外壳全屏键的完整 id。 */
+export const FULL_SCREEN_SHORTCUT_ID = shortcutIdOf(SHELL_SHORTCUT_OWNER, 'toggleFullScreen');
 
 /**
  * 这次按键是不是外壳的全屏键（需求 0025）。Mac 客户端主进程在页面之前截下它、切原生全屏：跟点绿灯是同一个状态，
