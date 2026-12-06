@@ -40,5 +40,5 @@
 | 菜单的位置、先后、按键、标亮     | `match-rank.test.ts`；`chat-view.test.tsx`「打 @ 出目录里的文件……」「点一项也行……Esc 只关菜单，不停对话」；真实页面上看了 claude 的真命令表和目录里的文件 |
 | 选了以后换成什么、光标在哪       | `composer-trigger.test.ts`「选了文件……」「选了命令……」；`chat-view.test.tsx` 同上                                                                         |
 | 正在取、没有、没查成             | `chat-view.test.tsx`「没有对得上的写一句；没取成写原因、能重试……」                                                                                        |
-| 记住取到的命令                   | `chat-actions.test.ts`「取到的命令先用着；草稿换了选择重新取」                                                                                            |
+| 记住取到的命令、只认最后一次     | `chat-actions.test.ts`「取到的命令先用着；草稿换了选择重新取」；`composer-lookups.test.ts`                                                                |
 | 输入法拼字                       | 菜单的按键处理里拼字时一律不接（`use-suggest.ts` 的 `pressMenu`），后面接着是原来输入框的判断（`chat-keys.test.ts` 有用例）                               |
