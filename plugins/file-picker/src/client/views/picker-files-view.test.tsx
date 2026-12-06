@@ -1,5 +1,5 @@
 // 选择器里对文件动手的界面（需求 0047）：右键菜单、新建和重命名的名字框、拷贝粘贴、重名框、删除
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { DEV, fakeHosts, hostId, names } from '../models/picker-testing.ts';
 import { LIWA, option, showAt } from './picker-view-testing.tsx';
@@ -69,6 +69,20 @@ describe('右键菜单', () => {
     await userEvent.click(page.getByRole('menuitemcheckbox', { name: /^图标/u }));
     await expect.poll(() => model.getState().view).toBe('icons');
     await expect.element(blankMenu).not.toBeInTheDocument();
+  });
+
+  test('图标里右键一项也出它的菜单；分栏里右键别的列里的一项，先换到那一列再出菜单', async () => {
+    const { model } = await showAt(LIWA);
+    await userEvent.keyboard('{Meta>}1{/Meta}');
+    await userEvent.click(option('src'), RIGHT_BUTTON);
+    await expect.element(itemMenu('src')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Meta>}3{/Meta}');
+    const parentColumn = page.getByRole('listbox', { name: DEV });
+    await userEvent.click(parentColumn.getByRole('option', { name: 'codex' }), RIGHT_BUTTON);
+    await expect.element(itemMenu('codex')).toBeVisible();
+    expect(model.getState().listing.path).toBe(DEV);
+    expect([...model.getState().selection.selected]).toEqual([`${DEV}/codex`]);
   });
 
   test('连的不是本机时没有「在访达中显示」；搜索结果里没有右键菜单', async () => {
@@ -164,6 +178,16 @@ describe('重命名', () => {
     expect(names(model)).not.toContain('notes.md');
   });
 
+  test('改到一半点别处也是改', async () => {
+    const { model } = await showAt(DEV);
+    await userEvent.click(option('codex'), RIGHT_BUTTON);
+    await userEvent.click(menuItem('重命名…'));
+    await userEvent.keyboard('quartz');
+    await userEvent.click(page.getByRole('heading', { name: '添加项目' }));
+    await expect.element(page.getByText('已改名为「quartz」')).toBeVisible();
+    expect(names(model)).toContain('quartz');
+  });
+
   test('Esc 不改；重名不改、提示；正在改名时 ⌘D 不制作副本', async () => {
     const { model, files } = await showAt(DEV);
     await userEvent.click(option('liwa'), RIGHT_BUTTON);
@@ -227,6 +251,18 @@ describe('拷贝、剪切、粘贴', () => {
     expect(names(model)).toEqual(['README 2.md', 'README.md']);
   });
 
+  test('⌥⌘V：拷贝的也是挪过来，原来的地方没有了', async () => {
+    const { model, files } = await showAt(DEV, { mode: 'file' });
+    await userEvent.click(option('notes.md'));
+    await userEvent.keyboard('{Meta>}c{/Meta}');
+    await userEvent.dblClick(option('codex'));
+    await expect.poll(() => model.getState().listing.path).toBe(`${DEV}/codex`);
+    await userEvent.keyboard('{Meta>}{Alt>}v{/Alt}{/Meta}');
+    await expect.element(page.getByText('已粘贴 1 项')).toBeVisible();
+    expect(files.calls.filter((call) => call.method === 'move')).toHaveLength(1);
+    expect(model.getState().clipboard).toBeNull();
+  });
+
   test('光标在搜索框里时 ⌘C ⌘V 是编辑文字，不动文件', async () => {
     const { model } = await showAt(DEV);
     await userEvent.click(option('liwa'));
@@ -279,6 +315,23 @@ describe('删除', () => {
 });
 
 describe('拷贝路径、在访达中显示、去常用位置', () => {
+  test('右键「拷贝路径」、⌥⌘C 把完整路径放进系统剪贴板；空白处拷的是当前目录', async () => {
+    // 测试页面没有写系统剪贴板的权限：换成只记下写了什么
+    const written: string[] = [];
+    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation((value) => {
+      written.push(value);
+      return Promise.resolve();
+    });
+    await showAt(DEV);
+    await userEvent.click(option('liwa'), RIGHT_BUTTON);
+    await userEvent.click(menuItem('拷贝路径'));
+    await expect.element(page.getByText('已拷贝路径')).toBeVisible();
+    await userEvent.keyboard('{ArrowUp}{Meta>}{Alt>}c{/Alt}{/Meta}');
+    await rightClickBlank();
+    await userEvent.click(menuItem('拷贝当前目录路径'));
+    await expect.poll(() => written).toEqual([LIWA, `${DEV}/GlassBar`, DEV]);
+  });
+
   test('右键「在访达中显示」交给后台；⌘[ 返回、⌘] 前进；⇧⌘D 去桌面', async () => {
     const { model, files } = await showAt(DEV, {}, LOCAL_HOST);
     await userEvent.click(option('liwa'), RIGHT_BUTTON);

@@ -15,6 +15,11 @@
   outline: none;
   animation: pop 0.12s var(--oa-ease);
 }
+/* 菜单自己拿着键盘焦点，亮着的那一项就是焦点在哪：不再给整个菜单画全局的焦点框（它还会把圆角改小） */
+.menu:focus-visible {
+  outline: none;
+  border-radius: 9px;
+}
 @keyframes pop {
   from {
     opacity: 0;
