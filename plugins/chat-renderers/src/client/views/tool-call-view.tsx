@@ -6,7 +6,8 @@ import { Disclosure } from './disclosure.tsx';
 import { OutputBlock } from './output-block.tsx';
 import styles from './views.module.css';
 
-type ToolItem = Extract<ChatItem, { data: { callId: string } }>;
+// 提问的细节是问题和回答，没有 type，另有自己的渲染器
+type ToolItem = Extract<ChatItem, { data: { detail: ToolDetail } }>;
 
 const JSON_INDENT = 2;
 const SEPARATOR = ' · ';
@@ -173,7 +174,7 @@ function DetailBody(props: { readonly detail: ToolDetail }): ReactNode {
 }
 
 function isToolItem(item: ChatItem): item is ToolItem {
-  return 'callId' in item.data;
+  return 'detail' in item.data && 'type' in item.data.detail;
 }
 
 /** 一次工具调用：一行「动词 目标 状态」，点开看这一步（改动看 diff、命令看输出、读写看内容）。 */
