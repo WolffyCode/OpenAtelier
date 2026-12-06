@@ -1,0 +1,437 @@
+import {
+  agentIdSchema,
+  defineModel,
+  hostIdSchema,
+  workspaceIdSchema,
+  z,
+  type CommandContext,
+  type CommandImplementations,
+  type CommandSpecs,
+  type Context,
+  type HostConnections,
+  type HostId,
+  type NewDraftInput,
+} from '@openatelier/sdk';
+import { treeMessages } from '../../../i18n/tree-messages.ts';
+import { CHAT_TYPE } from './chat.ts';
+import type { TreeBackend } from './tree-backend.ts';
+import { neighborKey } from './tree-navigation.ts';
+import { connectTreeSources } from './tree-sources.ts';
+import {
+  conversationKeyOf,
+  projectKeyOf,
+  SECTION_KEYS,
+  treeRowsOf,
+  type TreeData,
+  type TreeProject,
+} from './tree-rows.ts';
+
+const projectSchema = z.object({
+  hostId: hostIdSchema,
+  workspaceId: workspaceIdSchema,
+  path: z.string().min(1),
+});
+
+const workspaceRefSchema = projectSchema.pick({ hostId: true, workspaceId: true });
+const conversationRefSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
+const openConversationSchema = conversationRefSchema.extend({
+  placement: z.enum(['rule', 'new-card']).optional(),
+});
+/** 新对话放进哪个项目；空对象是不放项目。 */
+const newConversationSchema = z.union([workspaceRefSchema, z.strictObject({})]);
+
+type NewConversationInput = z.output<typeof newConversationSchema>;
+
+/** 一棵树存下来的东西：加了哪些项目和先后、收起了哪些、哪几处点过「显示更多」、在不在搜索和搜什么。 */
+const persistedSchema = z.object({
+  projects: z.array(projectSchema),
+  collapsedKeys: z.array(z.string()),
+  expandedKeys: z.array(z.string()),
+  searchQuery: z.string().nullable(),
+});
+
+type TreePersisted = z.output<typeof persistedSchema>;
+
+/** 树卡的状态。 */
+export interface TreeState {
+  readonly projects: readonly TreeProject[];
+  readonly collapsedKeys: readonly string[];
+  readonly expandedKeys: readonly string[];
+  /** 搜索框里的字；不在搜索时为 `null`。 */
+  readonly searchQuery: string | null;
+  /** 选中的那一行：点开、新建、键盘走到哪就是哪；搜索时是选中的那个结果。 */
+  readonly selectedKey: string | null;
+  /** 刚加进来、要闪一下的项目。 */
+  readonly flashKey: string | null;
+  /** 上一次添加项目为什么没成；没有失败、或者用户点了「知道了」时为 `null`。 */
+  readonly addProjectError: string | null;
+  readonly data: TreeData;
+  readonly backend: TreeBackend;
+}
+
+const EMPTY_DATA: TreeData = { conversations: [], workspaces: {}, chatWorkspaceKeys: [] };
+
+// 选择器按它记「添加项目」上次停在哪个目录，每台电脑分开记
+const ADD_PROJECT_MEMORY_KEY = 'openatelier.agents/add-project';
+
+const emptyInput = z.object({});
+const emptyOutput = z.object({});
+
+/**
+ * 本机 host 的 id：不放项目的新对话、添加项目都用本机 host（第一版只有本机一台）。
+ * @throws 本机 host 还没连上过（还不知道它的 hostId）时
+ */
+function requireLocalHostId(hosts: HostConnections): HostId {
+  const localHostId = hosts.local()?.hostId ?? null;
+  if (localHostId === null) {
+    throw new Error('本机 host 还没连上过，还不知道它是哪台');
+  }
+  return localHostId;
+}
+
+/** 新对话的草稿建在哪：给了项目就是那台 host 上的那个目录；没给就是本机 host、不放项目。 */
+function draftInputOf(input: NewConversationInput, hosts: HostConnections): NewDraftInput {
+  if ('workspaceId' in input) {
+    return { hostId: input.hostId, workspaceId: input.workspaceId };
+  }
+  return { hostId: requireLocalHostId(hosts) };
+}
+
+/** 一个目录加进这棵树以后的样子：加到最后（已经在就不重复加），展开它和「项目」分区，选中并闪一下。 */
+export function withProjectAdded(state: TreeState, project: TreeProject): TreeState {
+  const key = projectKeyOf(project);
+  const isAlreadyAdded = state.projects.some((each) => projectKeyOf(each) === key);
+  return {
+    ...state,
+    projects: isAlreadyAdded ? state.projects : [...state.projects, project],
+    collapsedKeys: state.collapsedKeys.filter(
+      (collapsedKey) => collapsedKey !== key && collapsedKey !== SECTION_KEYS.projects,
+    ),
+    selectedKey: key,
+    flashKey: key,
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
+  const others = keys.filter((each) => each !== key);
+  return isIncluded ? [...others, key] : others;
+}
+
+const TREE_COMMANDS = {
+  addProject: {
+    input: z.object({ path: z.string().min(1).optional() }),
+    output: emptyOutput,
+    describe:
+      '把一个目录加成这棵树的项目：给了路径就在本机按路径打开，没给就弹文件选择器选（取消就什么都不变）；同一个路径只有一个目录。打开失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  dismissNotice: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '关掉「没能添加这个目录」的提示',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  removeProject: {
+    input: workspaceRefSchema,
+    output: emptyOutput,
+    describe: '把一个项目从这棵树移除；目录和它的对话都还在，别的树不受影响',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  setCollapsed: {
+    input: z.object({ key: z.string().min(1), isCollapsed: z.boolean() }),
+    output: emptyOutput,
+    describe: '收起或展开一个分区、一个项目',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setProjectsCollapsed: {
+    input: z.object({ isCollapsed: z.boolean() }),
+    output: emptyOutput,
+    describe: '全部收起或全部展开这棵树的项目',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setExpanded: {
+    input: z.object({ key: z.string().min(1), isExpanded: z.boolean() }),
+    output: emptyOutput,
+    describe: '一处对话多时点「显示更多」全部列出，或者「收起」回到只列最新的几个',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  select: {
+    input: z.object({ key: z.string().min(1).nullable() }),
+    output: emptyOutput,
+    describe: '选中一行；null 是不选',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  moveSelection: {
+    input: z.object({ direction: z.enum(['previous', 'next']) }),
+    output: emptyOutput,
+    describe: '选中上一行、下一行，到头就停',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  openSearch: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '打开搜索框',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  setSearchQuery: {
+    input: z.object({ query: z.string() }),
+    output: emptyOutput,
+    describe: '改搜索词',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  closeSearch: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '退出搜索，回到原来的列表',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  openConversation: {
+    input: openConversationSchema,
+    output: emptyOutput,
+    describe: '在对话卡里打开一个对话：按这棵树的跳转规则，placement 为 new-card 时新开一张卡',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  stopConversation: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe: '停掉这个对话正在跑的这一回合；排队的消息留着，等下一条消息时一起发',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  retryConnection: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '连不上本机后台时马上重连，不等下一次自动重试',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  newConversation: {
+    input: newConversationSchema,
+    output: emptyOutput,
+    describe:
+      '开一个新对话：在客户端建一份草稿，按这棵树的跳转规则在对话卡里打开；给了项目就放进这个目录。后台这时什么都不建',
+    visibility: 'public',
+    risk: 'safe',
+  },
+} as const satisfies CommandSpecs;
+
+type TreeCommands = CommandImplementations<TreeState, typeof TREE_COMMANDS>;
+
+/** 收起展开、「显示更多」、选中和键盘走动：只改这棵树自己的样子。 */
+function layoutCommands(): Pick<
+  TreeCommands,
+  'setCollapsed' | 'setProjectsCollapsed' | 'setExpanded' | 'select' | 'moveSelection'
+> {
+  return {
+    setCollapsed: ({ key, isCollapsed }, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, collapsedKeys: withKey(state.collapsedKeys, key, isCollapsed) });
+      return {};
+    },
+    setProjectsCollapsed: ({ isCollapsed }, { getState, setState }) => {
+      const state = getState();
+      const projectKeys = new Set(state.projects.map(projectKeyOf));
+      const others = state.collapsedKeys.filter((key) => !projectKeys.has(key));
+      const collapsedKeys = isCollapsed ? [...others, ...projectKeys] : others;
+      setState({ ...state, collapsedKeys: withKey(collapsedKeys, SECTION_KEYS.projects, false) });
+      return {};
+    },
+    setExpanded: ({ key, isExpanded }, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, expandedKeys: withKey(state.expandedKeys, key, isExpanded) });
+      return {};
+    },
+    select: ({ key }, { getState, setState }) => {
+      setState({ ...getState(), selectedKey: key });
+      return {};
+    },
+    moveSelection: ({ direction }, { getState, setState }) => {
+      const state = getState();
+      const rows = treeRowsOf(state, state.data);
+      setState({ ...state, selectedKey: neighborKey(rows, state.selectedKey, direction) });
+      return {};
+    },
+  };
+}
+
+/** 搜索框：打开、改搜索词、退出。 */
+function searchCommands(): Pick<TreeCommands, 'openSearch' | 'setSearchQuery' | 'closeSearch'> {
+  return {
+    openSearch: (_input, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, searchQuery: state.searchQuery ?? '' });
+      return {};
+    },
+    setSearchQuery: ({ query }, { getState, setState }) => {
+      setState({ ...getState(), searchQuery: query });
+      return {};
+    },
+    closeSearch: (_input, { getState, setState }) => {
+      setState({ ...getState(), searchQuery: null });
+      return {};
+    },
+  };
+}
+
+/** 对一个对话做的事：打开到对话卡、开新对话、停掉正在跑的回合。 */
+function conversationCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'openConversation' | 'newConversation' | 'stopConversation'> {
+  return {
+    openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
+      setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+      await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId }, placement });
+      return {};
+    },
+    newConversation: async (input, { getState, setState }) => {
+      const draft = ctx.conversations.createDraft(draftInputOf(input, ctx.hosts));
+      const { hostId, agentId } = draft.key;
+      setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+      try {
+        await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId } });
+      } finally {
+        // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
+        draft.release();
+      }
+      return {};
+    },
+    stopConversation: async (ref) => {
+      await ctx.agents.call('cancel', ref);
+      return {};
+    },
+  };
+}
+
+/**
+ * 经文件选择器选一个目录：从本机 host 开始，这棵树已有的目录看得见、选不了；同一种用法记住上次停在哪。
+ * 取消时为 `null`。选择器里换了电脑的话，以选好的那台为准。
+ */
+async function pickProjectFolder(
+  ctx: Context,
+  projects: readonly TreeProject[],
+): Promise<{ hostId: HostId; path: string } | null> {
+  const result = await ctx.filePicker.pick({
+    hostId: requireLocalHostId(ctx.hosts),
+    mode: 'directory',
+    title: treeMessages.ref('pickProjectTitle'),
+    confirmLabel: treeMessages.ref('pickProjectConfirm'),
+    rememberKey: ADD_PROJECT_MEMORY_KEY,
+    allowCreateFolder: true,
+    disabled: projects.map((project) => ({
+      hostId: project.hostId,
+      path: project.path,
+      reason: treeMessages.ref('alreadyInTree'),
+    })),
+  });
+  const picked = result?.paths[0];
+  return result === null || picked === undefined ? null : { hostId: result.hostId, path: picked };
+}
+
+/** 这棵树的项目：添加（按路径或者经文件选择器）、移除、关掉添加失败的提示。 */
+function projectCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'addProject' | 'removeProject' | 'dismissNotice'> {
+  return {
+    addProject: async ({ path }, { getState, setState }) => {
+      const folder =
+        path === undefined
+          ? await pickProjectFolder(ctx, getState().projects)
+          : { hostId: requireLocalHostId(ctx.hosts), path };
+      if (folder === null) {
+        return {};
+      }
+      setState({ ...getState(), addProjectError: null });
+      try {
+        const workspace = await ctx.workspaces.call('open', folder);
+        const project = { hostId: folder.hostId, workspaceId: workspace.id, path: workspace.path };
+        setState(withProjectAdded(getState(), project));
+      } catch (error) {
+        setState({ ...getState(), addProjectError: messageOf(error) });
+      }
+      return {};
+    },
+    removeProject: (ref, { getState, setState }) => {
+      const state = getState();
+      const key = projectKeyOf(ref);
+      setState({
+        ...state,
+        projects: state.projects.filter((project) => projectKeyOf(project) !== key),
+        collapsedKeys: withKey(state.collapsedKeys, key, false),
+        expandedKeys: withKey(state.expandedKeys, key, false),
+        flashKey: state.flashKey === key ? null : state.flashKey,
+      });
+      return {};
+    },
+    dismissNotice: (_input, { getState, setState }) => {
+      setState({ ...getState(), addProjectError: null });
+      return {};
+    },
+  };
+}
+
+/** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
+export const treeModel = defineModel({
+  type: 'openatelier.agents/tree',
+  params: z.object({}),
+  persisted: persistedSchema,
+  persistedVersion: 1,
+  commands: TREE_COMMANDS,
+  create(ctx: Context, _params: Record<string, never>, persisted: TreePersisted | undefined) {
+    const initial: TreeState = {
+      projects: persisted?.projects ?? [],
+      collapsedKeys: persisted?.collapsedKeys ?? [],
+      expandedKeys: persisted?.expandedKeys ?? [],
+      searchQuery: persisted?.searchQuery ?? null,
+      selectedKey: null,
+      flashKey: null,
+      addProjectError: null,
+      data: EMPTY_DATA,
+      backend: { phase: 'starting' },
+    };
+    return {
+      state: initial,
+      // 卡片滚出视野、切到别的页签时也接着订：列表是共享的、很便宜，树上的状态点要一直是新的
+      start: (self: CommandContext<TreeState>) => {
+        const disconnect = connectTreeSources(ctx, ({ backend, data }) => {
+          self.setState({ ...self.getState(), backend, data });
+        });
+        self.signal.onCancel(disconnect);
+      },
+      snapshot: (state: TreeState): TreePersisted => ({
+        projects: [...state.projects],
+        collapsedKeys: [...state.collapsedKeys],
+        expandedKeys: [...state.expandedKeys],
+        searchQuery: state.searchQuery,
+      }),
+      commands: {
+        ...layoutCommands(),
+        ...searchCommands(),
+        ...conversationCommands(ctx),
+        ...projectCommands(ctx),
+        retryConnection: () => {
+          const local = ctx.hosts.local();
+          if (local !== undefined) {
+            ctx.hosts.retryNow(local.address);
+          }
+          return {};
+        },
+      },
+    };
+  },
+});

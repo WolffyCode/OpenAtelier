@@ -65,6 +65,7 @@ test.describe('英文环境', () => {
     await expect(workbench.header(note.id)).toContainText('New tab');
     const grid = card.getByRole('group', { name: 'Choose a card' });
     await expect(grid.getByRole('button')).toHaveText([
+      'Conversation tree',
       'Card that fails to load',
       'Counter',
       'Faulty card',

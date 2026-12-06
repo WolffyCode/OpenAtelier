@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, DEMO_CARD_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -9,7 +9,7 @@ test.describe('示例卡片：便签和计数器', () => {
     await workbench.open();
     expect(await page.evaluate(() => globalThis.openatelierTest !== undefined)).toBe(true);
     const cardId = await workbench.createBlankCardByRightClick({ col: 5, row: 5 });
-    await expect(workbench.cardTypeGrid(cardId).getByRole('button')).toHaveText(DEMO_CARD_NAMES);
+    await expect(workbench.cardTypeGrid(cardId).getByRole('button')).toHaveText(CARD_GRID_NAMES);
   });
 
   test('便签：能输入文字；改过没保存时页签上有未保存标记，保存后标记消失，这时关闭要确认', async ({

@@ -1,0 +1,451 @@
+import { formatMessage, type ModelHandle, type ModelHandleOf } from '@openatelier/sdk';
+import {
+  Icon,
+  IconButton,
+  joinClassNames,
+  subtleScrollbar,
+  useModelState,
+  useText,
+  type ViewProps,
+} from '@openatelier/ui';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { treeMessages } from '../../../i18n/tree-messages.ts';
+import type { treeModel, TreeState } from '../models/tree.ts';
+import { keyActionOf, ROW_KEYS } from '../models/tree-keys.ts';
+import { menuOfRow, type TreeMenuEntry } from '../models/tree-menus.ts';
+import {
+  isNavigable,
+  rowKeyCommand,
+  stepKey,
+  type RowKeyAction,
+  type TreeCommandCall,
+} from '../models/tree-navigation.ts';
+import { treeRowsOf, type TreeRow } from '../models/tree-rows.ts';
+import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
+import { AddProjectNotice, BackendBanner, useNow } from './tree-banner.tsx';
+import { TreeMenu } from './tree-menu.tsx';
+import { TreeRowView, type RowHandlers } from './tree-row.tsx';
+import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
+import styles from './tree.module.css';
+
+type TreeHandle = ModelHandleOf<typeof treeModel>;
+type Text = ReturnType<typeof treeMessages.pick>;
+type MenuItem = Extract<TreeMenuEntry, { readonly kind: 'item' }>;
+
+const MINUTE_MS = 60_000;
+const TOP_ICON = 15;
+const SKELETON_WIDTHS = ['62%', '48%', '71%', '55%'];
+const TREE_ROLE = 'tree';
+const PLAIN_BUTTON = 'button';
+const NEW_CONVERSATION_ICON = 'pencil';
+const SEARCH_ICON = 'search';
+
+interface OpenMenu {
+  readonly rowKey: string;
+  readonly anchor: { readonly x: number; readonly y: number };
+}
+
+/** 搜索时的结果和选中的那个结果。 */
+interface SearchView {
+  readonly result: SearchResult;
+  readonly hits: readonly SearchHit[];
+  readonly activeKey: string | null;
+}
+
+/** 行在列表里的 DOM 元素，键盘走到哪一行就把焦点给它。 */
+type RowElements = RefObject<Map<string, HTMLDivElement>>;
+
+// 命令的输入已经按模型的 schema 校验，这里按通用的句柄调，免得为每条命令各写一个分支
+function run(model: TreeHandle, call: TreeCommandCall): void {
+  const handle: ModelHandle = model;
+  void handle.dispatch(call.command, call.input);
+}
+
+/** 在树的滚动区里把这一行滚进视野；不用 scrollIntoView，它会连画布一起滚。 */
+function revealInBody(body: HTMLElement, row: HTMLElement): void {
+  const rowTop = row.offsetTop;
+  const rowBottom = rowTop + row.offsetHeight;
+  if (rowTop < body.scrollTop) {
+    body.scrollTop = rowTop;
+    return;
+  }
+  if (rowBottom > body.scrollTop + body.clientHeight) {
+    body.scrollTop = rowBottom - body.clientHeight;
+  }
+}
+
+/** 能拿键盘焦点的那一行：选中的那一行还在列表里就是它，否则是第一行。 */
+function focusKeyOf(rows: readonly TreeRow[], selectedKey: string | null): string | undefined {
+  const selectedRow = rows.find((row) => row.key === selectedKey);
+  return (selectedRow ?? rows.find(isNavigable))?.key;
+}
+
+function menuLabelOf(row: TreeRow, text: Text): string {
+  if (row.kind === 'project') {
+    return formatMessage(text.menuOf, { name: row.name });
+  }
+  if (row.kind === 'conversation') {
+    return formatMessage(text.menuOf, { name: row.title ?? text.untitled });
+  }
+  const name = row.kind === 'section' && row.section === 'projects' ? text.projects : text.chats;
+  return formatMessage(text.menuOf, { name });
+}
+
+function useSearchView(state: TreeState): SearchView | undefined {
+  return useMemo(() => {
+    if (state.searchQuery === null) {
+      return undefined;
+    }
+    const result = searchTree(state, state.data, state.searchQuery);
+    const hits = result.groups.flatMap((group) => group.hits);
+    const isSelectedHit = hits.some((hit) => hit.key === state.selectedKey);
+    const activeKey = isSelectedHit ? state.selectedKey : (hits[0]?.key ?? null);
+    return { result, hits, activeKey };
+  }, [state]);
+}
+
+function rowHandlersOf(
+  model: TreeHandle,
+  rows: readonly TreeRow[],
+  openMenu: (menu: OpenMenu) => void,
+): RowHandlers {
+  return {
+    onActivate: (row) => {
+      if (isNavigable(row)) {
+        void model.dispatch('select', { key: row.key });
+      }
+      const call = rowKeyCommand(row, 'open', rows);
+      if (call !== undefined) {
+        run(model, call);
+      }
+    },
+    onOpenInNewCard: (row) => {
+      const call = rowKeyCommand(row, 'openInNewCard', rows);
+      if (call !== undefined) {
+        run(model, call);
+      }
+    },
+    onMenu: (row, anchor) => {
+      if (menuOfRow(row).length === 0) {
+        return;
+      }
+      void model.dispatch('select', { key: row.key });
+      openMenu({ rowKey: row.key, anchor });
+    },
+    onAddProject: () => run(model, { command: 'addProject', input: {} }),
+    onNewConversation: (row) => {
+      const input =
+        row.kind === 'project'
+          ? { hostId: row.project.hostId, workspaceId: row.project.workspaceId }
+          : {};
+      run(model, { command: 'newConversation', input });
+    },
+  };
+}
+
+/**
+ * 焦点在行上时的键盘：认下的键转成命令、不往外传；这一行上没意思的键照旧往外传（比如 Esc 交给外壳）。
+ * 键盘把选中挪到哪一行，就把焦点给那一行并滚进视野；点鼠标选中的不抢焦点。
+ */
+function useListKeyboard(
+  model: TreeHandle,
+  list: {
+    readonly rows: readonly TreeRow[];
+    readonly selectedKey: string | null;
+    readonly handlers: RowHandlers;
+    readonly body: RefObject<HTMLDivElement | null>;
+  },
+): { readonly rowElements: RowElements; readonly onKeyDown: (event: KeyboardEvent) => void } {
+  const { rows, selectedKey, handlers, body } = list;
+  const rowElements = useRef(new Map<string, HTMLDivElement>());
+  const isKeyboardMove = useRef(false);
+  useEffect(() => {
+    const element = selectedKey === null ? undefined : rowElements.current.get(selectedKey);
+    if (!isKeyboardMove.current || element === undefined || body.current === null) {
+      return;
+    }
+    isKeyboardMove.current = false;
+    element.focus({ preventScroll: true });
+    revealInBody(body.current, element);
+  }, [selectedKey, body]);
+  const openMenuOn = (row: TreeRow): boolean => {
+    const box = rowElements.current.get(row.key)?.getBoundingClientRect();
+    handlers.onMenu(row, { x: box?.left ?? 0, y: box?.bottom ?? 0 });
+    return true;
+  };
+  const runKey = (row: TreeRow, action: Exclude<RowKeyAction, 'menu'>): boolean => {
+    const call = rowKeyCommand(row, action, rows);
+    if (call === undefined) {
+      return false;
+    }
+    isKeyboardMove.current = true;
+    run(model, call);
+    return true;
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const action = keyActionOf(ROW_KEYS, event);
+    const row = rows.find((each) => each.key === focusKeyOf(rows, selectedKey));
+    if (action === undefined || row === undefined) {
+      return;
+    }
+    const isHandled = action === 'menu' ? openMenuOn(row) : runKey(row, action);
+    if (isHandled) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  return { rowElements, onKeyDown };
+}
+
+/** 右键菜单开在哪一行、在哪；关掉时焦点回到那一行。 */
+function useRowMenu(
+  model: TreeHandle,
+  rows: readonly TreeRow[],
+): {
+  readonly menu: OpenMenu | null;
+  readonly openMenu: (menu: OpenMenu) => void;
+  readonly render: (text: Text, rowElements: RowElements) => ReactNode;
+} {
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const menuRow = rows.find((row) => row.key === menu?.rowKey);
+  const render = (text: Text, rowElements: RowElements): ReactNode => {
+    if (menu === null || menuRow === undefined) {
+      return null;
+    }
+    const close = (): void => {
+      setMenu(null);
+      rowElements.current.get(menuRow.key)?.focus({ preventScroll: true });
+    };
+    return (
+      <TreeMenu
+        label={menuLabelOf(menuRow, text)}
+        entries={menuOfRow(menuRow)}
+        anchor={menu.anchor}
+        onChoose={(item: MenuItem) => {
+          close();
+          run(model, item.call);
+        }}
+        onClose={close}
+      />
+    );
+  };
+  return { menu, openMenu: setMenu, render };
+}
+
+function searchActionsOf(
+  model: TreeHandle,
+  search: SearchView | undefined,
+  query: string | null,
+): SearchBoxActions {
+  const activeHit = search?.hits.find((hit) => hit.key === search.activeKey);
+  return {
+    onQuery: (nextQuery) => void model.dispatch('setSearchQuery', { query: nextQuery }),
+    onStep: (direction) => {
+      const keys = search?.hits.map((hit) => hit.key) ?? [];
+      void model.dispatch('select', { key: stepKey(keys, search?.activeKey ?? null, direction) });
+    },
+    onOpen: () => {
+      if (activeHit !== undefined) {
+        void model.dispatch('openConversation', {
+          hostId: activeHit.hostId,
+          agentId: activeHit.agentId,
+        });
+      }
+    },
+    onEscape: () => {
+      const isEmpty = query === null || query === '';
+      if (isEmpty) {
+        void model.dispatch('closeSearch', {});
+        return;
+      }
+      void model.dispatch('setSearchQuery', { query: '' });
+    },
+  };
+}
+
+function Skeleton(): ReactNode {
+  return SKELETON_WIDTHS.map((width) => (
+    <div key={width} className={styles.skeleton}>
+      <i style={{ width }} />
+    </div>
+  ));
+}
+
+function TopRow(props: { readonly onNew: () => void; readonly onSearch: () => void }): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <div className={styles.top}>
+      <button type={PLAIN_BUTTON} className={styles.topButton} onClick={props.onNew}>
+        <Icon name={NEW_CONVERSATION_ICON} size={TOP_ICON} />
+        <span>{text.newConversation}</span>
+      </button>
+      <IconButton icon={SEARCH_ICON} label={text.search} onClick={props.onSearch} />
+    </div>
+  );
+}
+
+function RowList(props: {
+  readonly rows: readonly TreeRow[];
+  readonly state: TreeState;
+  readonly focusKey: string | undefined;
+  readonly menuRowKey: string | undefined;
+  readonly nowMs: number;
+  readonly handlers: RowHandlers;
+  readonly rowElements: RowElements;
+}): ReactNode {
+  const { state, rowElements } = props;
+  return props.rows.map((row) => (
+    <TreeRowView
+      key={row.key}
+      ref={(element) => {
+        if (element === null) {
+          rowElements.current.delete(row.key);
+          return;
+        }
+        rowElements.current.set(row.key, element);
+      }}
+      row={row}
+      isSelected={row.key === state.selectedKey}
+      isFocusTarget={row.key === props.focusKey}
+      isMenuOpen={row.key === props.menuRowKey}
+      isFlashing={row.key === state.flashKey}
+      nowMs={props.nowMs}
+      handlers={props.handlers}
+    />
+  ));
+}
+
+/**
+ * 对话树卡：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
+ * 焦点在行上时由列表处理，处理过的键不往外传；没用到的（比如行上的 Esc）照旧交给外壳。
+ */
+export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
+  const { model } = props;
+  const state = useModelState(model);
+  const text = useText(treeMessages);
+  const nowMs = useNow(MINUTE_MS);
+  const rows = useMemo(() => treeRowsOf(state, state.data), [state]);
+  const search = useSearchView(state);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const rowMenu = useRowMenu(model, rows);
+  const handlers = rowHandlersOf(model, rows, rowMenu.openMenu);
+  const keyboard = useListKeyboard(model, {
+    rows,
+    selectedKey: state.selectedKey,
+    handlers,
+    body: bodyRef,
+  });
+  const isSearching = search !== undefined;
+  const isOffline = state.backend.phase === 'offline';
+  useEffect(() => {
+    const target = isSearching ? searchRef.current : bodyRef.current;
+    target?.focus({ preventScroll: true });
+  }, [isSearching]);
+  return (
+    <div className={styles.tree}>
+      <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
+      <div
+        ref={bodyRef}
+        role={isSearching ? undefined : TREE_ROLE}
+        aria-label={text.tabTitle}
+        className={joinClassNames(styles.body, subtleScrollbar)}
+        data-dim={isOffline}
+        tabIndex={-1}
+        onKeyDown={isSearching ? undefined : keyboard.onKeyDown}
+      >
+        <TreeBody
+          state={state}
+          search={search}
+          nowMs={nowMs}
+          list={{
+            rows,
+            focusKey: focusKeyOf(rows, state.selectedKey),
+            menuRowKey: rowMenu.menu?.rowKey,
+            handlers,
+            rowElements: keyboard.rowElements,
+          }}
+          onOpenHit={(hit) =>
+            void model.dispatch('openConversation', { hostId: hit.hostId, agentId: hit.agentId })
+          }
+        />
+      </div>
+      {rowMenu.render(text, keyboard.rowElements)}
+    </div>
+  );
+}
+
+function TreeHeader(props: {
+  readonly model: TreeHandle;
+  readonly state: TreeState;
+  readonly search: SearchView | undefined;
+  readonly searchRef: RefObject<HTMLInputElement | null>;
+}): ReactNode {
+  const { model, state, search } = props;
+  return (
+    <>
+      <BackendBanner
+        backend={state.backend}
+        onRetry={() => run(model, { command: 'retryConnection', input: {} })}
+      />
+      {state.addProjectError === null ? null : (
+        <AddProjectNotice
+          reason={state.addProjectError}
+          onDismiss={() => void model.dispatch('dismissNotice', {})}
+        />
+      )}
+      {search === undefined ? (
+        <TopRow
+          onNew={() => run(model, { command: 'newConversation', input: {} })}
+          onSearch={() => void model.dispatch('openSearch', {})}
+        />
+      ) : (
+        <SearchBox
+          query={state.searchQuery ?? ''}
+          actions={searchActionsOf(model, search, state.searchQuery)}
+          ref={props.searchRef}
+        />
+      )}
+    </>
+  );
+}
+
+function TreeBody(props: {
+  readonly state: TreeState;
+  readonly search: SearchView | undefined;
+  readonly nowMs: number;
+  readonly list: {
+    readonly rows: readonly TreeRow[];
+    readonly focusKey: string | undefined;
+    readonly menuRowKey: string | undefined;
+    readonly handlers: RowHandlers;
+    readonly rowElements: RowElements;
+  };
+  readonly onOpenHit: (hit: SearchHit) => void;
+}): ReactNode {
+  const { state, search, nowMs, list } = props;
+  if (search !== undefined) {
+    return (
+      <SearchResults
+        result={search.result}
+        query={state.searchQuery ?? ''}
+        activeKey={search.activeKey}
+        nowMs={nowMs}
+        onOpen={props.onOpenHit}
+      />
+    );
+  }
+  const isLoading = state.backend.phase === 'starting' && state.data.conversations.length === 0;
+  if (isLoading) {
+    return <Skeleton />;
+  }
+  return <RowList state={state} nowMs={nowMs} {...list} />;
+}
