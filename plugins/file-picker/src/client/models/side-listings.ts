@@ -1,7 +1,6 @@
 // 当前目录之外还要看的目录：分栏左边的上级、选中的文件夹那一列，列表里就地展开的文件夹。
 // 每个目录一个读取器，各读各的；不再需要的马上停下、丢掉，读好的留着，换过去时不用再读一遍
 import {
-  createCancellation,
   type CancelSignal,
   type Cancellation,
   type fsContract,
@@ -9,6 +8,7 @@ import {
   type HostId,
   type ServiceProxy,
 } from '@openatelier/sdk';
+import { childCancellation } from './latest-only.ts';
 import { DirectoryLoader, LOCATING, type Listing } from './picker-loader.ts';
 
 /** 读到的别的目录，按路径。 */
@@ -110,9 +110,7 @@ export class SideListings {
   }
 
   private startLoading(path: string, needs: SideNeeds): void {
-    const cancellation = createCancellation();
-    const stopLinking = this.instanceSignal.onCancel(cancellation.cancel);
-    cancellation.signal.onCancel(stopLinking);
+    const cancellation = childCancellation(this.instanceSignal);
     const loader = new DirectoryLoader({ fs: this.fs, logError: this.logError });
     const entry: SideEntry = { listing: { ...LOCATING, status: 'loading', path }, cancellation };
     this.entries.set(path, entry);

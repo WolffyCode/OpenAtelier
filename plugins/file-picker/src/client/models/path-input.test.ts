@@ -4,6 +4,7 @@ import {
   displayPath,
   expandHome,
   goToFolderText,
+  withoutTrailingSeparator,
   isPathInput,
   splitPathInput,
 } from './path-input.ts';
@@ -116,5 +117,16 @@ describe('前往文件夹', () => {
   test('根目录不重复加分隔符', () => {
     expect(goToFolderText('/', MAC_HOME, 'posix')).toBe('/');
     expect(goToFolderText('D:\\', WINDOWS_HOME, 'windows')).toBe('D:\\');
+  });
+});
+
+describe('去掉末尾的分隔符', () => {
+  test('目录写法末尾的分隔符去掉，根目录、盘符根留着', () => {
+    expect(withoutTrailingSeparator('/data/tester/', 'posix')).toBe('/data/tester');
+    expect(withoutTrailingSeparator('/data/tester', 'posix')).toBe('/data/tester');
+    expect(withoutTrailingSeparator('/', 'posix')).toBe('/');
+    expect(withoutTrailingSeparator('C:\\Users\\', 'windows')).toBe('C:\\Users');
+    expect(withoutTrailingSeparator('C:\\', 'windows')).toBe('C:\\');
+    expect(withoutTrailingSeparator('D:/', 'windows')).toBe('D:/');
   });
 });

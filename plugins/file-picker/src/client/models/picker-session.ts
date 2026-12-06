@@ -10,8 +10,10 @@ import {
   type z,
 } from '@openatelier/sdk';
 import { pathsInside, withExpandedRows } from './expanded-rows.ts';
+import { LatestOnly } from './latest-only.ts';
 import { findTypeAheadMatch, typeAhead, type TypeAhead } from './name-match.ts';
 import { checkFolderName } from './new-folder-name.ts';
+import { completePathInput, isPathInput } from './path-input.ts';
 import {
   ancestorPaths,
   nextColumnRoot,
@@ -31,6 +33,14 @@ import {
   type Selection,
   type SelectionScope,
 } from './selection.ts';
+import {
+  destinationOf,
+  lookUpPath,
+  pathContextOf,
+  type LookupCall,
+  type PathLookup,
+  type Suggestions,
+} from './picker-search.ts';
 import { SideListings, type SideListingMap } from './side-listings.ts';
 
 /** 选择器模型的参数：`ctx.filePicker.pick` 的入参校验后的样子。 */
@@ -54,6 +64,7 @@ interface PickerPlaces {
  * （不是分栏时是空的），`target` 是按主按钮会交出去什么；这三样都由其余几项算出来，每次变化时一起换掉。`back`、`forward`
  * 是返回、前进能去的目录，最近的在 `back` 末尾、`forward` 开头。`sideListings` 是当前目录之外读着的目录（分栏左边的上级、
  * 选中的文件夹那一列、列表里展开的文件夹）。`filterIndex` 是用着调用方给的第几个筛选，`null` 是所有文件。
+ * `suggestions` 是搜索框里问后台的「其他位置」，`pathLookup` 是打的是路径时看到的样子；不在用时是 `null`。
  */
 export interface PickerState extends PickerPreferences {
   readonly options: PickerParams;
@@ -67,6 +78,8 @@ export interface PickerState extends PickerPreferences {
   readonly forward: readonly string[];
   readonly selection: Selection;
   readonly query: string;
+  readonly suggestions: Suggestions | null;
+  readonly pathLookup: PathLookup | null;
   readonly typeAhead: TypeAhead | null;
   readonly filterIndex: number | null;
   readonly expanded: readonly string[];
@@ -132,6 +145,8 @@ export class PickerSession {
   private readonly memory: PickerMemory;
   private readonly loader: DirectoryLoader;
   private readonly rowMakers = new Map<number | typeof ALL_FILES, PickerRowMaker>();
+  private readonly suggestCalls = new LatestOnly();
+  private readonly lookupCalls = new LatestOnly();
   private side: SideListings | undefined;
 
   constructor(deps: {
@@ -159,6 +174,8 @@ export class PickerSession {
       forward: [],
       selection: EMPTY_SELECTION,
       query: '',
+      suggestions: null,
+      pathLookup: null,
       typeAhead: null,
       filterIndex: (this.params.filters?.length ?? 0) > 0 ? 0 : null,
       expanded: [],
@@ -382,6 +399,82 @@ export class PickerSession {
     this.enter(folder, context, first?.entry.path);
   }
 
+  /** 问后台「这台电脑上其他位置」里名字像 `input` 的目录；空的、像路径的不问。后发的取消先发的，命令马上返回。 */
+  suggest(input: string, context: PickerContext): void {
+    const query = input.trim();
+    if (query === '' || isPathInput(query)) {
+      this.suggestCalls.stop();
+      this.update(context, { suggestions: null });
+      return;
+    }
+    const signal = this.suggestCalls.next(context.signal);
+    this.update(context, { suggestions: { input, status: 'loading', items: [] } });
+    const { hostId } = context.getState();
+    void this.ctx.fs
+      .call('suggest', { hostId, input: query, kinds: ['dir'] }, { signal })
+      .then(
+        ({ items }) => ({ input, status: 'done', items }) as const,
+        // 问不到「其他位置」只是少一段结果，状态里写明，不打断选择
+        () => ({ input, status: 'failed', items: [] }) as const,
+      )
+      .then((suggestions) => {
+        if (!signal.isCancelled) {
+          this.update(context, { suggestions });
+        }
+      });
+  }
+
+  /** 看打的路径：在不在、上一级里能补全的目录；不是路径时清掉。后发的取消先发的，命令马上返回。 */
+  lookUpPath(input: string, context: PickerContext): void {
+    if (!isPathInput(input.trim())) {
+      this.lookupCalls.stop();
+      this.update(context, { pathLookup: null });
+      return;
+    }
+    const call = this.lookupCall(context);
+    this.update(context, {
+      pathLookup: { input, target: input, status: 'loading', kind: null, children: [] },
+    });
+    void lookUpPath(input, { call, paths: pathContextOf(context.getState().places) }).then(
+      (pathLookup) => {
+        if (!call.signal.isCancelled) {
+          this.update(context, { pathLookup });
+        }
+      },
+    );
+  }
+
+  /** Tab：照 0028 补全打的路径，补好的字写进搜索框，再看一遍补好的路径。 */
+  async completePath(input: string, context: PickerContext): Promise<{ text: string }> {
+    const known = context.getState().pathLookup;
+    const paths = pathContextOf(context.getState().places);
+    const lookup =
+      known?.input === input && known.status === 'done'
+        ? known
+        : await lookUpPath(input, { call: this.lookupCall(context), paths });
+    const names = lookup.children.map((child) => child.name);
+    const text = completePathInput(input, names, paths?.style ?? 'posix');
+    this.update(context, { query: text });
+    this.lookUpPath(text, context);
+    return { text };
+  }
+
+  /** `↩` 前往打的路径：目录进去，文件进它所在的目录并选中它；不在时不动。 */
+  async goToPath(
+    input: string,
+    context: PickerContext,
+  ): Promise<{ status: 'entered' | 'not-found' }> {
+    const destination = await destinationOf(input, {
+      call: this.lookupCall(context),
+      paths: pathContextOf(context.getState().places),
+    });
+    if (destination === null) {
+      return { status: 'not-found' };
+    }
+    this.enter(destination.directory, context, destination.select);
+    return { status: 'entered' };
+  }
+
   switchHost(hostId: HostId, context: PickerContext): { status: 'switched' | 'locked' } {
     if (this.params.lockHost === true) {
       return { status: 'locked' };
@@ -471,6 +564,14 @@ export class PickerSession {
     this.update(context, { listing: LOCATING });
     // 问主目录和读目录都不会悬着报错：失败写进状态（listing.failure）
     void placesAsked.then((outcome) => this.enterHome(outcome, context));
+  }
+
+  private lookupCall(context: PickerContext): LookupCall {
+    return {
+      fs: this.ctx.fs,
+      hostId: context.getState().hostId,
+      signal: this.lookupCalls.next(context.signal),
+    };
   }
 
   private readonly logError = (message: string, error: unknown): void => {
@@ -646,6 +747,8 @@ export class PickerSession {
       forward: history.forward,
       selection: history.select === undefined ? EMPTY_SELECTION : selectOnly(history.select),
       query: '',
+      suggestions: null,
+      pathLookup: null,
       expanded: [],
       typeAhead: null,
       sideListings: this.side?.snapshot() ?? {},

@@ -19,6 +19,8 @@ const SEPARATORS: Readonly<Record<PathStyle, readonly string[]>> = {
 const PRIMARY_SEPARATOR: Readonly<Record<PathStyle, string>> = { posix: '/', windows: '\\' };
 // 以 / ~ 或盘符加分隔符开头的是前往路径，别的是搜索
 const PATH_INPUT_PATTERN = /^(\/|~|[A-Za-z]:[\\/])/;
+// 根目录：Mac 和 Linux 的 /，Windows 的盘符根
+const ROOT_PATTERN = /^(\/|[A-Za-z]:[\\/])$/;
 
 /** 搜索框里打的是不是一个路径（前往路径），不是就是搜索。 */
 export function isPathInput(input: string): boolean {
@@ -103,4 +105,12 @@ export function displayPath(path: string, home: string, style: PathStyle): strin
 export function goToFolderText(currentPath: string, home: string, style: PathStyle): string {
   const shown = displayPath(currentPath, home, style);
   return endsWithSeparator(shown, style) ? shown : shown + PRIMARY_SEPARATOR[style];
+}
+
+/** 用户打的目录写法去掉末尾的分隔符（`~/Developer/` → `~/Developer`），根目录本身（`/`、`C:\\`）留着。 */
+export function withoutTrailingSeparator(path: string, style: PathStyle): string {
+  if (ROOT_PATTERN.test(path) || !endsWithSeparator(path, style)) {
+    return path;
+  }
+  return path.slice(0, -1);
 }
