@@ -26,6 +26,10 @@ const NODE_TEST_FILES = [
   'scripts/**/*.test.ts',
 ];
 
+// 时限只用来抓真的卡死的用例，不用来卡快慢。vitest 给 Node 项目的默认是 5 秒（浏览器项目是 15 秒），几个 worktree 同时
+// 跑门槛时不够：算密码哈希、读大目录、起进程这些纯靠 CPU 的，空闲时半秒，负载 40 时实测 2～6 秒
+const NODE_TEST_TIMEOUT_MS = 30_000;
+
 const CORE_PACKAGE_LINE_COVERAGE = 90;
 const DEFAULT_LINE_COVERAGE = 70;
 
@@ -59,7 +63,15 @@ export default defineConfig({
       // v8 覆盖率只能从 Chromium 里收，所以收覆盖率的那一轮（pnpm test:coverage）只挑 browser 和 node
       // 两个项目跑；这个项目单独用 pnpm test:webkit 跑，在合并后检查里
       browserProject('browser-webkit', WEBKIT_TEST_FILES, 'webkit'),
-      { test: { name: 'node', include: NODE_TEST_FILES, environment: 'node' } },
+      {
+        test: {
+          name: 'node',
+          include: NODE_TEST_FILES,
+          environment: 'node',
+          testTimeout: NODE_TEST_TIMEOUT_MS,
+          hookTimeout: NODE_TEST_TIMEOUT_MS,
+        },
+      },
     ],
     coverage: {
       provider: 'v8',
