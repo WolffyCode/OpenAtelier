@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import type { TimelineRow } from '../models/chat-timeline.ts';
+import { anchorAt, type RowAnchor, type RowLayout } from '../models/chat-virtual.ts';
 import { OlderNotice, TimelineRowView, type RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
 import { KEY_ATTRIBUTE, useVirtualRows } from './use-virtual-rows.ts';
@@ -43,28 +44,34 @@ function isNearBottom(element: HTMLElement): boolean {
 }
 
 /**
- * 滚动的规矩：在底部时内容变多、最后一条在长都跟着滚到底；滚到顶加载更早的，加载进来以后照翻之前离底部的距离
- * 放回去，看着的那一条不跳。
+ * 滚动的规矩：在底部时内容变多、最后一条在长都跟着滚到底；滚到顶加载更早的，加载进来以后按翻之前看着的那一行放回去。
  */
 function useTimelineScroll(
   scrollRef: RefObject<HTMLDivElement | null>,
   listRef: RefObject<HTMLDivElement | null>,
-  props: TimelineProps,
+  input: {
+    readonly props: TimelineProps;
+    readonly layout: RowLayout;
+    readonly keys: readonly string[];
+  },
 ) {
-  const { rows, hasOlder, isLoadingOlder, onLoadOlder } = props;
+  const { props, layout, keys } = input;
+  const { hasOlder, isLoadingOlder, onLoadOlder } = props;
   const isAtBottomRef = useRef(true);
-  const restoreFromBottomRef = useRef<number | null>(null);
+  const anchorRef = useRef<RowAnchor | null>(null);
   const [isAtBottom, setAtBottom] = useState(true);
-  const firstKey = rows[0]?.key;
+  const firstKey = keys[0];
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    const fromBottom = restoreFromBottomRef.current;
-    if (element === null || fromBottom === null || firstKey === undefined) {
+    const anchor = anchorRef.current;
+    const index = anchor === null ? -1 : keys.indexOf(anchor.key);
+    if (element === null || anchor === null || firstKey === anchor.key || index < 0) {
       return;
     }
-    restoreFromBottomRef.current = null;
-    element.scrollTop = element.scrollHeight - fromBottom;
-  }, [scrollRef, firstKey]);
+    anchorRef.current = null;
+    const listTop = listRef.current?.offsetTop ?? 0;
+    element.scrollTop = listTop + (layout.offsets[index] ?? 0) + anchor.depth;
+  }, [scrollRef, listRef, firstKey, keys, layout]);
   // 列表变高（多了行、最后一条在长、量到了真实高度）时，在底部就跟着滚到底
   useEffect(() => {
     const list = listRef.current;
@@ -85,7 +92,8 @@ function useTimelineScroll(
     isAtBottomRef.current = nearBottom;
     setAtBottom(nearBottom);
     if (element.scrollTop <= TOP_LOAD_PX && hasOlder && !isLoadingOlder) {
-      restoreFromBottomRef.current = element.scrollHeight - element.scrollTop;
+      const top = element.scrollTop - (listRef.current?.offsetTop ?? 0);
+      anchorRef.current = anchorAt(layout, keys, top);
       onLoadOlder();
     }
   };
@@ -128,7 +136,7 @@ export function ChatTimeline(props: TimelineProps): ReactNode {
     estimatedHeight: ESTIMATED_ROW_PX,
     overscan: OVERSCAN_PX,
   });
-  const scroll = useTimelineScroll(scrollRef, listRef, props);
+  const scroll = useTimelineScroll(scrollRef, listRef, { props, layout: virtual.layout, keys });
   const { first, end } = virtual.range;
   return (
     <div className={joinClassNames(styles.timelineWrap, props.isDimmed && styles.dimmed)}>

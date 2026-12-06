@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { layoutRows, visibleRows } from './chat-virtual.ts';
+import { anchorAt, layoutRows, visibleRows } from './chat-virtual.ts';
 
 const ESTIMATE = 40;
 const KEYS = Array.from({ length: 5000 }, (_, index) => `row-${index}`);
@@ -35,5 +35,12 @@ describe('时间线只画看得见的那几行', () => {
       first: 0,
       end: 0,
     });
+  });
+
+  test('视口顶边落在哪一行、落在这一行里多深；没有行时为 null', () => {
+    const layout = layoutRows(['a', 'b', 'c'], new Map([['a', 100]]), ESTIMATE);
+    expect(anchorAt(layout, ['a', 'b', 'c'], 120)).toEqual({ key: 'b', depth: 20 });
+    expect(anchorAt(layout, ['a', 'b', 'c'], 0)).toEqual({ key: 'a', depth: 0 });
+    expect(anchorAt(layoutRows([], new Map(), ESTIMATE), [], 0)).toBeNull();
   });
 });

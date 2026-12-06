@@ -203,6 +203,39 @@ describe('时间线', () => {
     expect(element.scrollHeight - element.scrollTop - element.clientHeight).toBeLessThanOrEqual(1);
     expect(getComputedStyle(element).scrollbarWidth).toBe('thin');
   });
+  test('往上翻进来更早的以后，看着的那一条不跳', async () => {
+    const recent = Array.from({ length: MANY_TURNS }, (_, index) =>
+      index % 2 === 0 ? userItem(index + 100) : replyItem(index + 100),
+    );
+    const window = { ...conversationOf().window, items: recent, hasOlder: true };
+    const { conversations } = await showChat(conversationOf({ agent: agentOf(), window }));
+    const timeline = page.getByTestId('chat-timeline');
+    await expect.poll(() => timeline.element().scrollTop).toBeGreaterThan(0);
+    timeline.element().scrollTop = 0;
+    await expect.poll(() => conversations.olderLoads()).toBe(1);
+    const anchor = page.getByText('问题 100');
+    const topBefore = anchor.element().getBoundingClientRect().top;
+    const older = Array.from({ length: 20 }, (_, index) => replyItem(index + 1, `更早的 ${index}`));
+    act(() => conversations.push({ window: { ...window, items: [...older, ...recent] } }));
+    await expect
+      .poll(() => anchor.element().getBoundingClientRect().top)
+      .toBeCloseTo(topBefore, -1);
+  });
+
+  test('自己刚发、还没回声的消息下面写「发送中…」', async () => {
+    const local = {
+      id: 'local:m-1',
+      kind: 'message.user' as const,
+      at: '2026-12-05T12:00:00Z',
+      position: null,
+      data: { text: '刚发的', messageId: 'm-1' },
+      delivery: 'sending' as const,
+    };
+    const window = { ...conversationOf().window, items: [userItem(1), replyItem(2), local] };
+    await showChat(conversationOf({ agent: agentOf(), window }));
+    await expect.element(page.getByText('刚发的')).toBeVisible();
+    await expect.element(page.getByText('发送中…')).toBeVisible();
+  });
 });
 
 describe('要你处理的', () => {

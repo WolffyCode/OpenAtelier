@@ -63,3 +63,23 @@ export function visibleRows(layout: RowLayout, viewport: ListViewport, overscan:
   const last = rowAt(layout.offsets, viewport.scrollTop + viewport.height + overscan);
   return { first, end: Math.min(last + 1, count) };
 }
+
+/** 视口顶边落在哪一行、落在这一行里多深。 */
+export interface RowAnchor {
+  readonly key: string;
+  readonly depth: number;
+}
+
+/**
+ * 视口顶边（离列表顶边 `top`）落在哪一行：往上翻之前记下它，加载进来以后按这一行的新位置滚回去，
+ * 看着的那一条不跳。没有行时为 `null`。
+ */
+export function anchorAt(
+  layout: RowLayout,
+  keys: readonly string[],
+  top: number,
+): RowAnchor | null {
+  const index = rowAt(layout.offsets, top);
+  const key = keys[index];
+  return key === undefined ? null : { key, depth: top - (layout.offsets[index] ?? 0) };
+}
