@@ -120,15 +120,12 @@ describe('对话卡的模型', () => {
     expect(conversations.drafts.at(-1)).toEqual({ workspaceId: TEST_WORKSPACE });
   });
 
-  test('对话里换 CLI 是暂存一次切换，能取消；同一个 CLI 改模型这一版不接受', async () => {
+  test('对话里换 CLI 是暂存一次切换，能取消', async () => {
     const { model, conversations } = await startChat();
     await model.dispatch('setChoice', { provider: 'codex' });
     expect(conversations.switches.at(-1)).toMatchObject({ provider: 'codex', model: 'gpt' });
     await model.dispatch('cancelSwitch', {});
     expect(conversations.switches.at(-1)).toBeNull();
-    await expect(
-      model.dispatch('setChoice', { provider: 'claude', model: 'haiku' }),
-    ).rejects.toThrow('还不支持');
   });
 
   test('发送：没在跑直接开一轮；在跑时照用户选的插话或排队', async () => {

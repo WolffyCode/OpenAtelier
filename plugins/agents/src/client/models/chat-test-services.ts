@@ -16,7 +16,7 @@ import {
   type TopicHandle,
   type Agent,
 } from '@openatelier/sdk';
-import { TEST_HOST } from './chat-test-data.ts';
+import { agentOf, TEST_HOST } from './chat-test-data.ts';
 
 // 对话卡模型单测用的假服务：只做对话卡用到的那几样，记下调用，状态由测试推
 
@@ -28,6 +28,15 @@ interface RecordedCall {
   readonly method: string;
   readonly input: unknown;
 }
+
+/** 撤回排队的消息时后台交回的那一条。 */
+export const QUEUED = {
+  id: 'q-1',
+  enqueuedAt: '2026-12-05T12:00:00Z',
+  text: '排着的那条',
+  held: false,
+  state: 'queued' as const,
+};
 
 function notUsed(name: string): never {
   throw new Error(`对话卡的单测用不到 ${name}`);
@@ -51,6 +60,13 @@ export function createFakeAgents(results: {
         respond: {},
         cancel: {},
         archive: { archivedAt: '2026-12-05T12:00:00Z' },
+        rename: {},
+        unarchive: agentOf(),
+        reload: agentOf(),
+        applyConfig: agentOf(),
+        clearAttention: {},
+        withdrawQueued: { item: QUEUED },
+        promoteQueued: {},
       };
       const output = outputs[method];
       return output ?? notUsed(method);

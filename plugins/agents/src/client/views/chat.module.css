@@ -18,10 +18,33 @@
 }
 
 .archived {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 6px 14px;
   border-bottom: 1px solid var(--oa-border);
   color: var(--oa-fg-muted);
   font-size: var(--oa-font-size-small);
+}
+
+/* 改名：卡顶上临时出来一条，不占页签的位置 */
+.renameBar {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--oa-border);
+}
+
+.renameInput {
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid var(--oa-accent);
+  border-radius: 7px;
+  background: var(--oa-field);
+  color: var(--oa-fg);
+  font: inherit;
+}
+
+.renameInput:focus {
+  outline: none;
 }
 
 /* 顶上那一条 */
@@ -293,8 +316,21 @@
 }
 
 .queueItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.queueText {
+  flex: 1;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.queueActions {
+  display: flex;
+  flex: none;
+  gap: 8px;
 }
 
 .inputBox {

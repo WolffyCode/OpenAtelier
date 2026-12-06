@@ -1,7 +1,7 @@
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { useModelState, useText, type ViewProps } from '@openatelier/ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { chatMessages } from '../../../i18n/chat-messages.ts';
+import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
 import { currentChoiceOf } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
@@ -13,8 +13,9 @@ import {
   type ChatFrame,
 } from '../models/chat-view-model.ts';
 import { ChatBannerView } from './chat-banner.tsx';
-import { ChatComposer } from './chat-composer.tsx';
+import { ChatComposer, type ComposerError } from './chat-composer.tsx';
 import { ChatDock, type RequestHandlers } from './chat-dock.tsx';
+import { ChatRenameBar } from './chat-rename.tsx';
 import { ChatTimeline } from './chat-timeline.tsx';
 import type { RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
@@ -29,6 +30,7 @@ function errorText(error: unknown): string {
 
 const PROVIDER_RETRY_MS = 2000;
 const LOADING = 'loading';
+const PLAIN_BUTTON = 'button';
 
 /** CLI 列表里还有在加载的（刚启动时探测没做完），隔一会儿重新取一次，直到都加载完。 */
 function useProviderRefresh(
@@ -92,20 +94,32 @@ function Timeline(props: {
   );
 }
 
-function Composer(props: {
+interface ComposerOwnProps {
   readonly state: ChatState;
   readonly frame: ChatFrame;
   readonly actionError: string | null;
   readonly run: Run;
   readonly model: ChatHandle;
-}): ReactNode {
+}
+
+/** 输入框上方的红字：命令没成只写原因，发送失败还能原样再发一次。 */
+function composerErrorOf(props: ComposerOwnProps, text: ChatText): ComposerError | null {
+  if (props.actionError !== null) {
+    return { text: props.actionError, canRetry: false };
+  }
+  const { sendError } = props.state;
+  if (sendError === null) {
+    return null;
+  }
+  const template = props.frame.agent === null ? text.createFailed : text.sendFailed;
+  return { text: formatMessage(template, { reason: sendError }), canRetry: true };
+}
+
+function Composer(props: ComposerOwnProps): ReactNode {
   const text = useText(chatMessages);
   const { state, frame, model, run } = props;
   const data = composerDataOf(state);
   const { providers, workspaces } = state.sources;
-  const template = frame.agent === null ? text.createFailed : text.sendFailed;
-  const sendError =
-    state.sendError === null ? null : formatMessage(template, { reason: state.sendError });
   return (
     <ChatComposer
       scope={state.renderScope}
@@ -121,14 +135,30 @@ function Composer(props: {
       workspaceId={data.workspaceId}
       queue={data.queue}
       switchTarget={data.stagedSwitch === null ? null : choiceLabelOf(data.stagedSwitch, providers)}
-      error={props.actionError ?? sendError}
+      error={composerErrorOf(props, text)}
       onTextChange={(draftText) => run(model.dispatch('setDraftText', { text: draftText }))}
       onSend={(whileRunning) => run(model.dispatch('send', { whileRunning }))}
       onStop={() => run(model.dispatch('stop', {}))}
       onChoice={(choice) => run(model.dispatch('setChoice', choice))}
       onCancelSwitch={() => run(model.dispatch('cancelSwitch', {}))}
       onWorkspace={(workspaceId) => run(model.dispatch('setDraftWorkspace', { workspaceId }))}
+      onEditQueued={(messageId) => run(model.dispatch('editQueued', { messageId }))}
+      onPromoteQueued={(messageId) => run(model.dispatch('promoteQueued', { messageId }))}
+      onCancelQueued={(messageId) => run(model.dispatch('cancelQueued', { messageId }))}
     />
+  );
+}
+
+/** 归档的对话：说明只能看，右边一个「恢复」。 */
+function ArchivedBar(props: { readonly onUnarchive: () => void }): ReactNode {
+  const text = useText(chatMessages);
+  return (
+    <div className={styles.archived}>
+      <span>{text.archived}</span>
+      <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onUnarchive}>
+        {text.unarchive}
+      </button>
+    </div>
   );
 }
 
@@ -160,7 +190,16 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
         banner={frame.banner}
         onRetry={() => run(model.dispatch('retryConnection', {}))}
       />
-      {frame.isArchived ? <div className={styles.archived}>{text.archived}</div> : null}
+      {state.isRenaming ? (
+        <ChatRenameBar
+          title={frame.agent?.title ?? ''}
+          onRename={(title) => run(model.dispatch('rename', { title }))}
+          onCancel={() => run(model.dispatch('cancelRename', {}))}
+        />
+      ) : null}
+      {frame.isArchived ? (
+        <ArchivedBar onUnarchive={() => run(model.dispatch('unarchive', {}))} />
+      ) : null}
       {frame.isEmptyDraft ? (
         <div className={styles.empty}>{text.emptyDraft}</div>
       ) : (

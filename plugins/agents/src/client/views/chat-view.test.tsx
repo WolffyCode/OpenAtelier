@@ -42,6 +42,7 @@ import {
   createFakeHosts,
   createFakeWorkspaces,
   onlineConnection,
+  QUEUED,
 } from '../models/chat-test-services.ts';
 import { ChatComposer } from './chat-composer.tsx';
 import { ChatView } from './chat-view.tsx';
@@ -64,9 +65,15 @@ function RequestButton(props: PendingRequestViewProps): ReactNode {
   return <button onClick={() => props.actions.approve()}>{ALLOW}</button>;
 }
 
+type FakeAgentOptions = Parameters<typeof createFakeAgents>[0];
+
 async function showChat(
   conversation: Conversation,
-  options: { readonly isReadOnly?: boolean; readonly providers?: ProviderInfo[] } = {},
+  options: {
+    readonly isReadOnly?: boolean;
+    readonly providers?: ProviderInfo[];
+    readonly failures?: FakeAgentOptions['failures'];
+  } = {},
 ) {
   const renderers = createTestChatRenderers();
   renderers.registry.register(
@@ -88,6 +95,7 @@ async function showChat(
   const hosts = createFakeHosts(onlineConnection());
   const agents = createFakeAgents({
     listProviders: { providers: options.providers ?? providersOf() },
+    failures: options.failures,
   });
   const model = await createTestModel(
     chatModel,
@@ -126,7 +134,7 @@ async function showChat(
     container.remove();
     await model.dispose();
   });
-  return { container, conversations, hosts, agents };
+  return { container, conversations, hosts, agents, model };
 }
 
 // 按协议的 schema 造：协议给目录加字段时这里跟着认
@@ -159,6 +167,9 @@ const COMPOSER_DEFAULTS = {
   onStop: noop,
   onChoice: noop,
   onCancelSwitch: noop,
+  onEditQueued: noop,
+  onPromoteQueued: noop,
+  onCancelQueued: noop,
 } as const;
 
 function inLocale(child: ReactNode): ReactNode {
@@ -184,8 +195,14 @@ function liveWith(items: readonly ChatItem[], patch: Partial<Conversation> = {})
 }
 
 function input() {
-  return page.getByRole('textbox');
+  return page.getByRole('textbox', { name: /说说要做什么|接着聊|也可以直接说/u });
 }
+
+function renameBox() {
+  return page.getByRole('textbox', { name: '重命名' });
+}
+
+const AGENT_REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 
 describe('新对话（草稿）', () => {
   test('中间一句「要做点什么？」，下面一句草稿提示；选择器显示 CLI · 模型，弹层里三列，选 Codex 改草稿', async () => {
@@ -431,12 +448,76 @@ describe('状态', () => {
     await expect.element(page.getByText('这个对话不在了')).toBeVisible();
   });
 
-  test('归档的对话：头下面一条「已归档 · 只能看」，没有输入框', async () => {
+  test('归档的对话：头下面一条「已归档 · 只能看」，没有输入框；点右边的「恢复」调后台', async () => {
     const archived = liveWith([userItem(1), replyItem(2)], {
       agent: agentOf({ archivedAt: '2026-12-05T13:00:00Z' }),
     });
-    await showChat(archived);
+    const { agents } = await showChat(archived);
     await expect.element(page.getByText('已归档 · 只能看')).toBeVisible();
     await expect.element(input()).not.toBeInTheDocument();
+    await page.getByRole('button', { name: '恢复' }).click();
+    expect(agents.calls).toContainEqual({ method: 'unarchive', input: AGENT_REF });
+  });
+});
+
+describe('改名、改模型和排队的每一条', () => {
+  test('对话里换模型被后台拒了：输入框上方写原因，不给「重试」（重试只给发送失败）', async () => {
+    await showChat(liveWith([userItem(1)]), {
+      failures: { applyConfig: new Error('对话在别处换了 CLI') },
+    });
+    await page.getByRole('button', { name: 'CLI 和模型' }).click();
+    await page
+      .getByRole('group', { name: '模型' })
+      .getByRole('menuitemradio', { name: /Haiku/u })
+      .click();
+    await expect.element(page.getByRole('alert').getByText('对话在别处换了 CLI')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: '重试' })).not.toBeInTheDocument();
+  });
+
+  test('菜单的「重命名」：卡顶出一个输入框带着现在的标题，↩ 去掉首尾空白交给后台；Esc 不改', async () => {
+    const { model, agents } = await showChat(liveWith([userItem(1)]));
+    await act(async () => {
+      await model.dispatch('startRename', {});
+    });
+    await expect.element(renameBox()).toHaveValue('修复登录页闪烁');
+    await userEvent.fill(renameBox(), '  登录页不闪了  ');
+    await userEvent.keyboard('{Enter}');
+    expect(agents.calls).toContainEqual({
+      method: 'rename',
+      input: { ...AGENT_REF, title: '登录页不闪了' },
+    });
+    await expect.element(renameBox()).not.toBeInTheDocument();
+    await act(async () => {
+      await model.dispatch('startRename', {});
+    });
+    await userEvent.fill(renameBox(), '不要这个名字');
+    await userEvent.keyboard('{Escape}');
+    await expect.element(renameBox()).not.toBeInTheDocument();
+    expect(agents.calls.filter((call) => call.method === 'rename')).toHaveLength(1);
+  });
+
+  test('排队的每一条：「编辑」撤回来接在输入框已有的字后面，「立即发」插进这一轮，「取消」只撤回', async () => {
+    const running = liveWith([userItem(1)], {
+      agent: agentOf({ status: 'running' }),
+      queue: { held: false, items: [QUEUED] },
+    });
+    const { agents } = await showChat(running);
+    await expect.element(page.getByText('排队的消息（1）· 这一轮跑完按顺序发')).toBeVisible();
+    await userEvent.click(input());
+    await userEvent.keyboard('先写的');
+    await page.getByRole('button', { name: '编辑' }).click();
+    await expect.element(input()).toHaveValue('先写的\n排着的那条');
+    await page.getByRole('button', { name: '立即发' }).click();
+    await page.getByRole('button', { name: '取消' }).click();
+    await expect
+      .poll(() => agents.calls.filter((call) => call.method !== 'listProviders'))
+      .toEqual([
+        { method: 'withdrawQueued', input: { ...AGENT_REF, messageId: QUEUED.id } },
+        {
+          method: 'promoteQueued',
+          input: { ...AGENT_REF, messageId: QUEUED.id, activeTurnBehavior: 'steer' },
+        },
+        { method: 'withdrawQueued', input: { ...AGENT_REF, messageId: QUEUED.id } },
+      ]);
   });
 });

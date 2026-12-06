@@ -1,8 +1,15 @@
 /**
- * 对话卡的端到端验收（需求 0038）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
- * Node 这边用无头客户端建好目录，页面里的对话卡发消息、看回复、批准、停止、往上翻。
+ * 对话卡的端到端验收（需求 0038、0040）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
+ * Node 这边用无头客户端建好目录，页面里的对话卡发消息、看回复、批准、停止、改名、改模型、理排队、归档和恢复。
  */
-import { workspacesContract, z, type HostId, type Workspace } from '@openatelier/sdk';
+import {
+  agentsContract,
+  workspacesContract,
+  z,
+  type Agent,
+  type HostId,
+  type Workspace,
+} from '@openatelier/sdk';
 import { startHeadlessClient, type HeadlessClient } from '@openatelier/testkit/headless';
 import {
   createIsolatedEnvironment,
@@ -13,7 +20,7 @@ import {
 } from '@openatelier/testkit/node';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const CHAT = 'openatelier.agents/chat';
 const CARD_SIZE = { w: 14, h: 18 };
@@ -98,6 +105,8 @@ async function startConversation(marker: string, replyText: string): Promise<str
 
 // 端到端里不让 Playwright 为了聚焦、点击自己滚画布（docs/testing.md「测试纪律」）
 const WITHOUT_SCROLLING = { scroll: 'none' } as const;
+// 右键点在页签条右边这么多像素处：标题栏上的空白，不碰页签也不碰按钮
+const GRAB_INSET = 8;
 
 function chatInput(page: Page) {
   return page.getByRole('textbox', { name: /接着聊|也可以直接说/u });
@@ -121,6 +130,32 @@ async function typeAndSend(page: Page, text: string, key = 'Enter'): Promise<voi
   await page.keyboard.press(key);
 }
 
+/** 这个对话在后台现在的样子。 */
+async function agentOnHost(agentId: string): Promise<Agent> {
+  return client.hosts.proxy(agentsContract).call('get', { hostId, agentId });
+}
+
+async function boxOf(locator: Locator, what: string) {
+  const box = await locator.boundingBox();
+  if (box === null) {
+    throw new Error(`拿不到${what}的位置`);
+  }
+  return box;
+}
+
+/** 在卡片标题栏上右键（页签条右边的空白，不碰页签和按钮），点菜单里的一项。 */
+async function cardMenu(page: Page, cardId: string, item: string): Promise<void> {
+  const strip = await boxOf(page.locator(`[data-tab-strip="${cardId}"]`), '页签条');
+  const headerLocator = page.locator(`[data-card-header="${cardId}"]`);
+  const header = await boxOf(headerLocator, '标题栏');
+  await headerLocator.click({
+    ...WITHOUT_SCROLLING,
+    button: 'right',
+    position: { x: strip.x + strip.width - header.x + GRAB_INSET, y: header.height / 2 },
+  });
+  await page.getByRole('menu').getByRole('menuitem', { name: item }).click(WITHOUT_SCROLLING);
+}
+
 test.use({ locale: 'zh-CN' });
 
 test('已有对话：打开看到回复和每轮底下一行；选择器显示对话现在的 CLI、模型、强度、模式', async ({
@@ -133,9 +168,8 @@ test('已有对话：打开看到回复和每轮底下一行；选择器显示�
   await expect(page.getByText('复制这一轮')).toBeVisible();
   await expect(page.getByText('对话从这里开始')).toBeVisible();
   await expect(page.getByRole('button', { name: 'CLI 和模型' })).toContainText('Claude · Opus 5.5');
-  await expect(
-    page.getByRole('button', { name: '对话里改模型、强度、模式还不支持' }).first(),
-  ).toBeDisabled();
+  await expect(page.getByRole('button', { name: '强度' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '模式' })).toBeEnabled();
 });
 
 test('在卡里发一条：自己的消息马上出现，回复在卡里一点点长出来', async ({ page }) => {
@@ -196,5 +230,80 @@ test('运行中：发送键变成停止；⌃↩ 排到这一轮之后；Esc 停
   await page.keyboard.press('Escape');
   await expect(page.getByText('停止后暂停了，发一条消息就接着发')).toBeVisible();
   await expect(page.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')).toHaveCount(0);
+  held.release();
+});
+
+test('右键菜单：重命名改标题、重新加载不丢记录、归档后能恢复（需求 0040）', async ({ page }) => {
+  const agentId = await startConversation('MARK_MENU', 'menu ready');
+  await openPage(page);
+  const { cardId } = await openChat(page, agentId);
+  await expect(page.getByText('menu ready')).toBeVisible();
+  await cardMenu(page, cardId, '重命名');
+  const renameBox = page.getByRole('textbox', { name: '重命名' });
+  await expect(renameBox).toBeFocused();
+  await page.keyboard.insertText('登录页不闪了');
+  await page.keyboard.press('Enter');
+  await expect(renameBox).toHaveCount(0);
+  await expect(page.locator(`[data-card-header="${cardId}"]`)).toContainText('登录页不闪了');
+  await expect.poll(async () => (await agentOnHost(agentId)).title).toBe('登录页不闪了');
+  await cardMenu(page, cardId, '重新加载');
+  await expect(page.getByText('menu ready')).toBeVisible();
+  await cardMenu(page, cardId, '归档');
+  await expect(page.getByText('已归档 · 只能看')).toBeVisible();
+  await expect(chatInput(page)).toHaveCount(0);
+  await page.getByRole('button', { name: '恢复' }).click(WITHOUT_SCROLLING);
+  await expect(page.getByText('已归档 · 只能看')).toHaveCount(0);
+  await expect(chatInput(page)).toBeEditable();
+  await expect.poll(async () => (await agentOnHost(agentId)).archivedAt).toBeNull();
+});
+
+test('对话里换模型、换模式：马上生效，后台跟着变（需求 0040）', async ({ page }) => {
+  const agentId = await startConversation('MARK_CONFIG', 'config ready');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('config ready')).toBeVisible();
+  const before = await agentOnHost(agentId);
+  await page.getByRole('button', { name: 'CLI 和模型' }).click(WITHOUT_SCROLLING);
+  await expect(page.getByText(/改模型、强度、模式马上生效/u)).toBeVisible();
+  await page
+    .getByRole('group', { name: '模型' })
+    .getByRole('menuitemradio', { checked: false })
+    .first()
+    .click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await agentOnHost(agentId)).model).not.toBe(before.model);
+  await page.getByRole('button', { name: '模式' }).click(WITHOUT_SCROLLING);
+  await page
+    .getByRole('dialog', { name: '模式' })
+    .getByRole('menuitemradio', { checked: false })
+    .first()
+    .click(WITHOUT_SCROLLING);
+  await expect
+    .poll(async () => (await agentOnHost(agentId)).currentModeId)
+    .not.toBe(before.currentModeId);
+});
+
+test('排队的消息：「编辑」撤回来放进输入框，「立即发」插进这一轮（需求 0040）', async ({
+  page,
+}) => {
+  const agentId = await startConversation('MARK_QUEUE_A', 'queue ready');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('queue ready')).toBeVisible();
+  const held = environment.fakeModel.script({
+    whenUserSays: 'MARK_QUEUE_B',
+    reply: { kind: 'text', text: 'a turn that waits' },
+    isHeld: true,
+  });
+  await typeAndSend(page, 'start MARK_QUEUE_B');
+  await held.taken;
+  await typeAndSend(page, 'the edited one', 'Control+Enter');
+  await typeAndSend(page, 'the promoted one', 'Control+Enter');
+  await expect(page.getByText('排队的消息（2）· 这一轮跑完按顺序发')).toBeVisible();
+  await page.getByRole('button', { name: '编辑' }).first().click(WITHOUT_SCROLLING);
+  await expect(page.getByText('排队的消息（1）· 这一轮跑完按顺序发')).toBeVisible();
+  await expect(chatInput(page)).toHaveValue('the edited one');
+  await page.getByRole('button', { name: '立即发' }).click(WITHOUT_SCROLLING);
+  await expect(page.getByText(/排队的消息/u)).toHaveCount(0);
+  await expect(page.getByText('the promoted one')).toBeVisible();
   held.release();
 });
