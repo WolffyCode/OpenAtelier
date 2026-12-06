@@ -5,6 +5,7 @@ import {
 } from '@openatelier/client-core';
 import type {
   agentsContract,
+  ChatRendererRegistry,
   CommandSpecs,
   fsContract,
   HostConnections,
@@ -32,6 +33,8 @@ export interface TestServices {
   readonly fs?: ServiceProxy<typeof fsContract>;
   /** 假的弹层服务：测弹层自己的模型时用它记下 `resolve`、`cancel`。 */
   readonly overlays?: OverlayService;
+  /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
+  readonly chatRenderers?: ChatRendererRegistry;
 }
 
 /**

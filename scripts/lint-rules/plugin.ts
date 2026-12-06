@@ -280,7 +280,6 @@ const NO_SCROLL_OPTIONS_NAME = 'WITHOUT_SCROLLING';
 const SCROLL_OPTION_KEY = 'scroll';
 const NO_SCROLL_VALUE = 'none';
 const PREVENT_SCROLL_KEY = 'preventScroll';
-const STEAL_FOCUS_KEY = 'steal';
 
 function propertyNameOf(node: unknown): string | undefined {
   if (!isAstNode(node)) {
@@ -299,12 +298,10 @@ function isTrueLiteral(node: unknown): boolean {
   return isAstNode(node) && node.type === 'Literal' && 'value' in node && node.value === true;
 }
 
-// 选项对象里哪个键写成什么就算关掉了滚动：scroll: 'none'、DOM 的 focus({ preventScroll: true })；
-// Electron 的 app.focus({ steal: true }) 激活的是整个应用，跟页面元素无关，也算
+// 选项对象里哪个键写成什么就算关掉了滚动：scroll: 'none'、DOM 的 focus({ preventScroll: true })
 const NO_SCROLL_OPTION_CHECKS: Readonly<Record<string, (value: unknown) => boolean>> = {
   [SCROLL_OPTION_KEY]: (value) => propertyNameOf(value) === NO_SCROLL_VALUE,
   [PREVENT_SCROLL_KEY]: isTrueLiteral,
-  [STEAL_FOCUS_KEY]: isTrueLiteral,
 };
 
 // 一个选项对象里关掉了滚动：展开了 WITHOUT_SCROLLING，或者写了上面那几个键
