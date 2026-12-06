@@ -1,0 +1,249 @@
+import type { Conversation, PermissionRequest } from '@openatelier/sdk';
+import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
+import { describe, expect, test } from 'vitest';
+import { chatModel } from './chat.ts';
+import {
+  agentOf,
+  conversationOf,
+  providersOf,
+  TEST_AGENT_ID,
+  TEST_HOST,
+  TEST_WORKSPACE,
+} from './chat-test-data.ts';
+import {
+  createFakeAgents,
+  createFakeConversations,
+  createFakeHosts,
+  createFakeWorkspaces,
+  onlineConnection,
+} from './chat-test-services.ts';
+
+const PARAMS = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
+const EMPTY_DRAFT = { text: '', images: [], workspaceId: null, choice: null };
+const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bash', kind: 'tool' };
+
+interface Setup {
+  readonly conversation?: Conversation;
+  readonly recentAgents?: Parameters<typeof createFakeConversations>[1];
+  readonly providers?: ReturnType<typeof providersOf>;
+  readonly failures?: Parameters<typeof createFakeAgents>[0]['failures'];
+}
+
+// 一张对话卡的模型，接上假的共享对话数据、连接、对话服务和真的渲染器登记表
+async function startChat(setup: Setup = {}) {
+  const conversations = createFakeConversations(
+    setup.conversation ?? conversationOf({ agent: agentOf() }),
+    setup.recentAgents ?? [],
+  );
+  const hosts = createFakeHosts(onlineConnection());
+  const agents = createFakeAgents({
+    listProviders: { providers: setup.providers ?? providersOf() },
+    ...(setup.failures === undefined ? {} : { failures: setup.failures }),
+  });
+  const model = await createTestModel(chatModel, PARAMS, {
+    conversations: conversations.service,
+    hosts: hosts.hosts,
+    agents: agents.proxy,
+    workspaces: createFakeWorkspaces(),
+    chatRenderers: createTestChatRenderers().registry,
+  });
+  // 等 CLI 列表那次调用回来
+  await Promise.resolve();
+  return { model, conversations, hosts, agents };
+}
+
+function draftConversation(): Conversation {
+  return conversationOf({ phase: 'draft', draft: EMPTY_DRAFT });
+}
+
+describe('对话卡的模型', () => {
+  test('建好时拿一份摘要引用；看得见时换成要全文的，看不见时放回；关掉时都放手', async () => {
+    const { model, conversations } = await startChat();
+    expect(conversations.leases).toEqual([{ isFull: false, isReleased: false }]);
+    model.activate();
+    expect(conversations.leases.at(-1)).toEqual({ isFull: true, isReleased: false });
+    model.deactivate();
+    expect(conversations.leases.at(-1)?.isReleased).toBe(true);
+    await model.dispose();
+    expect(conversations.leases.every((lease) => lease.isReleased)).toBe(true);
+  });
+
+  test('共享的对话数据、连接变了，状态跟着变', async () => {
+    const { model, conversations, hosts } = await startChat();
+    conversations.push({ agent: agentOf({ status: 'running' }) });
+    expect(model.getState().conversation?.agent?.status).toBe('running');
+    hosts.set({ state: 'offline', nextRetryAt: 1 });
+    expect(model.getState().connection?.state).toBe('offline');
+    expect(model.getState().sources.providers?.map((provider) => provider.id)).toEqual([
+      'claude',
+      'codex',
+    ]);
+  });
+
+  test('草稿还没选 CLI、没定位置时按这台 host 上最近的对话补上，补过就不再动', async () => {
+    const recent = agentOf({
+      provider: 'codex',
+      model: 'gpt',
+      thinkingOptionId: 'high',
+      currentModeId: 'auto',
+    });
+    const { model, conversations } = await startChat({
+      conversation: draftConversation(),
+      recentAgents: [recent],
+    });
+    expect(conversations.drafts).toEqual([
+      {
+        choice: { provider: 'codex', model: 'gpt', thinkingOptionId: 'high', modeId: 'auto' },
+        workspaceId: TEST_WORKSPACE,
+      },
+    ]);
+    await model.dispatch('setDraftText', { text: '你好' });
+    expect(conversations.drafts.slice(1)).toEqual([{ text: '你好' }]);
+  });
+
+  test('草稿里只交出换成哪个 CLI：按这个 CLI 上次用的补上模型、强度、模式；换位置改草稿', async () => {
+    const recent = agentOf({
+      provider: 'codex',
+      model: 'gpt',
+      thinkingOptionId: 'high',
+      currentModeId: 'auto',
+    });
+    const { model, conversations } = await startChat({
+      conversation: draftConversation(),
+      recentAgents: [recent],
+    });
+    await model.dispatch('setChoice', { provider: 'claude' });
+    expect(conversations.drafts.at(-1)).toEqual({
+      choice: { provider: 'claude', model: 'opus', thinkingOptionId: 'high', modeId: 'default' },
+    });
+    await model.dispatch('setDraftWorkspace', { workspaceId: TEST_WORKSPACE });
+    expect(conversations.drafts.at(-1)).toEqual({ workspaceId: TEST_WORKSPACE });
+  });
+
+  test('对话里换 CLI 是暂存一次切换，能取消；同一个 CLI 改模型这一版不接受', async () => {
+    const { model, conversations } = await startChat();
+    await model.dispatch('setChoice', { provider: 'codex' });
+    expect(conversations.switches.at(-1)).toMatchObject({ provider: 'codex', model: 'gpt' });
+    await model.dispatch('cancelSwitch', {});
+    expect(conversations.switches.at(-1)).toBeNull();
+    await expect(
+      model.dispatch('setChoice', { provider: 'claude', model: 'haiku' }),
+    ).rejects.toThrow('还不支持');
+  });
+
+  test('发送：没在跑直接开一轮；在跑时照用户选的插话或排队', async () => {
+    const { model, conversations } = await startChat();
+    await model.dispatch('send', { whileRunning: 'queue' });
+    expect(conversations.sends).toEqual(['steer']);
+    conversations.push({ agent: agentOf({ status: 'running' }) });
+    await model.dispatch('send', { whileRunning: 'queue' });
+    expect(conversations.sends).toEqual(['steer', 'queue']);
+  });
+
+  test('有挂着的请求时直接发消息：先拒掉它们，再插进这一轮，记下这条是插话', async () => {
+    const running = agentOf({ status: 'running', pendingPermissions: [REQUEST] });
+    const localMessage = {
+      id: 'local:m-9',
+      kind: 'message.user' as const,
+      at: '2026-12-05T12:00:00Z',
+      position: null,
+      data: { text: '换个做法', messageId: 'm-9' },
+      delivery: 'sending' as const,
+    };
+    const { model, conversations, agents } = await startChat({
+      conversation: conversationOf({
+        agent: running,
+        window: { ...conversationOf().window, items: [localMessage] },
+      }),
+    });
+    await model.dispatch('send', { whileRunning: 'queue' });
+    expect(agents.calls.filter((call) => call.method === 'respond')).toEqual([
+      {
+        method: 'respond',
+        input: {
+          hostId: TEST_HOST,
+          agentId: TEST_AGENT_ID,
+          requestId: 'req-1',
+          response: { behavior: 'deny' },
+        },
+      },
+    ]);
+    expect(conversations.sends).toEqual(['steer']);
+    expect(model.getState().steeredMessageIds).toEqual(['m-9']);
+  });
+
+  test('发送失败记下原因，下一次发送先清掉', async () => {
+    const { model, conversations } = await startChat({ conversation: draftConversation() });
+    conversations.failSendWith(new Error('CLI 没登录'));
+    await model.dispatch('send', { whileRunning: 'steer' });
+    expect(model.getState().sendError).toBe('CLI 没登录');
+    conversations.failSendWith(new Error('还是不行'));
+    await model.dispatch('send', { whileRunning: 'steer' });
+    expect(model.getState().sendError).toBe('还是不行');
+  });
+
+  test('批准、拒绝、回答都走 respond：带上按下的按钮、理由、回答的参数', async () => {
+    const { model, agents } = await startChat();
+    await model.dispatch('approve', { requestId: 'a', actionId: 'allow-session' });
+    await model.dispatch('approve', { requestId: 'b' });
+    await model.dispatch('deny', { requestId: 'c', reason: '不要' });
+    await model.dispatch('answer', { requestId: 'd', input: { answers: { 问题: '是' } } });
+    const responses = agents.calls
+      .filter((call) => call.method === 'respond')
+      .map((call) => call.input);
+    expect(responses).toEqual([
+      {
+        hostId: TEST_HOST,
+        agentId: TEST_AGENT_ID,
+        requestId: 'a',
+        response: { behavior: 'allow', selectedActionId: 'allow-session' },
+      },
+      {
+        hostId: TEST_HOST,
+        agentId: TEST_AGENT_ID,
+        requestId: 'b',
+        response: { behavior: 'allow' },
+      },
+      {
+        hostId: TEST_HOST,
+        agentId: TEST_AGENT_ID,
+        requestId: 'c',
+        response: { behavior: 'deny', message: '不要' },
+      },
+      {
+        hostId: TEST_HOST,
+        agentId: TEST_AGENT_ID,
+        requestId: 'd',
+        response: { behavior: 'allow', updatedInput: { answers: { 问题: '是' } } },
+      },
+    ]);
+  });
+
+  test('停止、归档调后台；往上翻交给共享数据；连不上时立即重连', async () => {
+    const { model, conversations, agents, hosts } = await startChat();
+    await model.dispatch('stop', {});
+    await model.dispatch('archive', {});
+    await model.dispatch('loadOlder', {});
+    await model.dispatch('retryConnection', {});
+    expect(agents.calls.map((call) => call.method)).toEqual(['listProviders', 'cancel', 'archive']);
+    expect(conversations.olderLoads()).toBe(1);
+    expect(hosts.retried).toEqual(['ws://host-1.test/ws']);
+  });
+
+  test('展开折叠记在这张卡上，存下来；同一个键再展开不重复', async () => {
+    const { model } = await startChat();
+    await model.dispatch('setExpanded', { key: 'seq:2', isExpanded: true });
+    await model.dispatch('setExpanded', { key: 'tools:seq:3', isExpanded: true });
+    await model.dispatch('setExpanded', { key: 'seq:2', isExpanded: true });
+    await model.dispatch('setExpanded', { key: 'tools:seq:3', isExpanded: false });
+    expect(model.snapshot()).toEqual({ expandedKeys: ['seq:2'] });
+  });
+
+  test('CLI 还在加载时界面叫一次重新取，取回来的换掉旧的', async () => {
+    const loading = providersOf({ codex: { status: 'loading' } });
+    const { model, agents } = await startChat({ providers: loading });
+    await model.dispatch('refreshProviders', {});
+    await Promise.resolve();
+    expect(agents.calls.filter((call) => call.method === 'listProviders')).toHaveLength(2);
+  });
+});

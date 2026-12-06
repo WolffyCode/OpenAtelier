@@ -8,6 +8,7 @@ import {
   type ChatRenderScope,
   type ChatSessionInfo,
   type ComposerControlDefinition,
+  type ProviderChoice,
 } from '@openatelier/sdk';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -201,7 +202,12 @@ describe('输入区插槽', () => {
         slot={TOOLBAR}
         session={SESSION}
         draftText={EMPTY_DRAFT}
-        actions={{ insertText: vi.fn<(text: string) => void>() }}
+        choice={null}
+        providers={null}
+        actions={{
+          insertText: vi.fn<(text: string) => void>(),
+          setChoice: vi.fn<(choice: ProviderChoice) => void>(),
+        }}
       />,
     );
 
