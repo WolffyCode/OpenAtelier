@@ -1,0 +1,239 @@
+// 启动器在真实进程上验（需求 0037）：拉起的是只装示例插件的 host 入口，内部引擎起一次要好几秒，跟启动器无关。
+import { spawn } from 'node:child_process';
+import { createServer, type Server } from 'node:net';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { HostFrame } from '@openatelier/sdk';
+import { connectProtocolClient } from '@openatelier/testkit/node';
+import { afterEach, describe, expect, test } from 'vitest';
+import { isPidRunning } from './host-lock.ts';
+import { LocalHost, type LocalHostEndpoint } from './launcher.ts';
+
+type Welcome = Extract<HostFrame, { t: 'welcome' }>;
+
+const EXAMPLE_HOST_ENTRY = fileURLToPath(new URL('testing/example-host.ts', import.meta.url));
+// 起真实进程、等退避重启，机器忙时要十几秒
+const LAUNCHER_TEST_TIMEOUT_MS = 60_000;
+const RECONNECT_TIMEOUT_MS = 30_000;
+const RETRY_EVERY_MS = 200;
+// 抢端口要赶在启动器 1 秒的退避之前
+const PORT_RETRY_MS = 20;
+// 子进程只带这些：测试机上的 OPENATELIER_* 进不去
+const INHERITED_VARIABLES = ['PATH', 'LANG', 'TMPDIR'];
+
+const roots: string[] = [];
+const launchers: LocalHost[] = [];
+const strays: number[] = [];
+
+afterEach(async () => {
+  await Promise.all(launchers.splice(0).map((launcher) => launcher.stop()));
+  for (const pid of strays.splice(0)) {
+    if (isPidRunning(pid)) {
+      process.kill(pid, 'SIGKILL');
+    }
+  }
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+async function temporaryRoot(): Promise<{ home: string; userHome: string }> {
+  const root = await mkdtemp(join(tmpdir(), 'openatelier-launch-'));
+  roots.push(root);
+  const userHome = join(root, 'user');
+  await mkdir(userHome);
+  return { home: join(root, 'data'), userHome };
+}
+
+function launcherFor(paths: { home: string; userHome: string }): LocalHost {
+  const inherited = Object.fromEntries(
+    INHERITED_VARIABLES.map((name) => [name, process.env[name]]),
+  );
+  const launcher = new LocalHost({
+    home: paths.home,
+    command: {
+      executable: process.execPath,
+      args: [EXAMPLE_HOST_ENTRY],
+      env: { ...inherited, HOME: paths.userHome },
+    },
+  });
+  launchers.push(launcher);
+  return launcher;
+}
+
+/** 用这份地址和凭据握手，拿到 `welcome`；连不上、被拒都抛错。 */
+async function welcomeOf(endpoint: LocalHostEndpoint): Promise<Welcome> {
+  const client = await connectProtocolClient(endpoint.address);
+  try {
+    const reply = await client.hello(endpoint.credential);
+    if (reply.t !== 'welcome') {
+      throw new Error(`握手被拒：${reply.reason}`);
+    }
+    return reply;
+  } finally {
+    client.close();
+  }
+}
+
+/** 一直试到握手成功、而且是满足条件的那一次启动。 */
+async function eventuallyWelcome(
+  endpoint: LocalHostEndpoint,
+  isWanted: (welcome: Welcome) => boolean,
+): Promise<Welcome> {
+  const deadline = Date.now() + RECONNECT_TIMEOUT_MS;
+  for (;;) {
+    const welcome = await welcomeOf(endpoint).catch(() => undefined);
+    if (welcome !== undefined && isWanted(welcome)) {
+      return welcome;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`${RECONNECT_TIMEOUT_MS} 毫秒还没连上想要的那个 host`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_EVERY_MS));
+  }
+}
+
+async function lockOf(home: string): Promise<{ pid: number; version: string | null }> {
+  const lock: unknown = JSON.parse(await readFile(join(home, 'host.lock'), 'utf8'));
+  if (typeof lock !== 'object' || lock === null) {
+    throw new Error('锁文件不对');
+  }
+  return { pid: Number(Reflect.get(lock, 'pid')), version: Reflect.get(lock, 'version') ?? null };
+}
+
+/** 占住本机回环上的这个端口；刚被杀掉的进程放掉端口要一点时间，占不上就再试。 */
+async function occupy(port: number): Promise<Server> {
+  const deadline = Date.now() + RECONNECT_TIMEOUT_MS;
+  for (;;) {
+    const server = createServer();
+    const isListening = await new Promise<boolean>((resolve) => {
+      server.once('error', () => resolve(false));
+      server.listen(port, '127.0.0.1', () => resolve(true));
+    });
+    if (isListening) {
+      return server;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`占不上端口 ${port}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, PORT_RETRY_MS));
+  }
+}
+
+async function exists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+describe('本机 host 的启动器', () => {
+  test(
+    '没有 host 时拉起一个；它被杀掉后重新拉起，地址和凭据不变，换了一次启动',
+    async () => {
+      const paths = await temporaryRoot();
+      const launcher = launcherFor(paths);
+      const endpoint = await launcher.start();
+      const first = await welcomeOf(endpoint);
+      process.kill((await lockOf(paths.home)).pid, 'SIGKILL');
+      const second = await eventuallyWelcome(
+        endpoint,
+        (welcome) => welcome.hostEpoch !== first.hostEpoch,
+      );
+      expect(second.hostId).toBe(first.hostId);
+      expect(launcher.current()).toEqual(endpoint);
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '重新拉起时原来的端口被别人占了：换一个端口，告诉使用方地址变了，凭据不变',
+    async () => {
+      const paths = await temporaryRoot();
+      const launcher = launcherFor(paths);
+      const endpoint = await launcher.start();
+      const moved = new Promise<LocalHostEndpoint>((resolve) => launcher.onEndpointChange(resolve));
+      process.kill((await lockOf(paths.home)).pid, 'SIGKILL');
+      // 重新拉起前要退避 1 秒：趁这段时间占住原来的端口
+      const squatter = await occupy(Number(new URL(endpoint.address).port));
+      try {
+        const next = await moved;
+        expect(next.address).not.toBe(endpoint.address);
+        expect(next.credential).toBe(endpoint.credential);
+        await welcomeOf(next);
+      } finally {
+        await new Promise((resolve) => squatter.close(resolve));
+      }
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '已经有同版本的 host：接上它、登记自己的凭据；它停了由接上的一方拉起自己的；停下时接上的不动、自己拉起的停干净',
+    async () => {
+      const paths = await temporaryRoot();
+      const owner = launcherFor(paths);
+      const ownerEndpoint = await owner.start();
+      const attached = launcherFor(paths);
+      const attachedEndpoint = await attached.start();
+      expect(attachedEndpoint.address).toBe(ownerEndpoint.address);
+      expect(attachedEndpoint.credential).not.toBe(ownerEndpoint.credential);
+      const shared = await welcomeOf(attachedEndpoint);
+
+      await owner.stop();
+      const replacement = await eventuallyWelcome(
+        attachedEndpoint,
+        (welcome) => welcome.hostEpoch !== shared.hostEpoch,
+      );
+      expect(replacement.hostId).toBe(shared.hostId);
+      await expect(welcomeOf(ownerEndpoint)).rejects.toThrow('bad-credential');
+
+      const { pid } = await lockOf(paths.home);
+      await attached.stop();
+      expect(isPidRunning(pid)).toBe(false);
+      expect(await exists(join(paths.home, 'host.lock'))).toBe(false);
+      expect(await exists(join(paths.home, 'host.sock'))).toBe(false);
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '在跑的 host 版本不一样：请它退出（SIGTERM），再拉起自己这一版',
+    async () => {
+      const paths = await temporaryRoot();
+      // 装作一个旧版本的 host：活着的进程拿着锁，锁里记的是旧版本；收到 SIGTERM 就退出
+      const old = spawn(process.execPath, [
+        '-e',
+        "process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);",
+      ]);
+      const oldPid = old.pid ?? 0;
+      strays.push(oldPid);
+      await mkdir(paths.home, { recursive: true });
+      const oldLock = {
+        pid: oldPid,
+        startedAt: new Date().toISOString(),
+        version: '0.0.0-old',
+        port: 1,
+        hostId: 'host_old',
+      };
+      await writeFile(join(paths.home, 'host.lock'), JSON.stringify(oldLock));
+      const endpoint = await launcherFor(paths).start();
+      expect(isPidRunning(oldPid)).toBe(false);
+      expect(old.signalCode ?? old.exitCode).toBe(0);
+      await welcomeOf(endpoint);
+      expect((await lockOf(paths.home)).version).not.toBe('0.0.0-old');
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '起不来时 start 报错，带上 host 的标准错误',
+    async () => {
+      const paths = await temporaryRoot();
+      // 数据目录是个文件：host 建不了目录，打一行原因后退出
+      await writeFile(paths.home, '');
+      await expect(launcherFor(paths).start()).rejects.toThrow('host 启动失败');
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+});

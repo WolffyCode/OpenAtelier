@@ -44,9 +44,11 @@
     "test:perf:host": "node scripts/with-machine-lock.ts vitest run --config vitest.perf.config.ts",
     "test:trace": "playwright show-report test-results/e2e-report",
     "test:desktop": "pnpm --filter @openatelier/web run build:test && playwright test --config tests/desktop/playwright.config.ts",
-    "dev:web": "pnpm --filter @openatelier/web run dev"
+    "dev:web": "node scripts/dev-web.ts",
+    "dev:desktop": "pnpm --filter @openatelier/web run build && pnpm --filter @openatelier/desktop exec electron ."
   },
   "devDependencies": {
+    "@openatelier/host": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/testkit": "workspace:*",
     "@openatelier/web": "workspace:*",

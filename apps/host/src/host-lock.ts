@@ -3,10 +3,12 @@ import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-/** 锁文件里记的：谁拿着锁、什么时候起的、在哪个端口（还没监听好时是 `null`）。 */
+/** 锁文件里记的：谁拿着锁、什么时候起的、什么版本、在哪个端口（还没监听好时是 `null`）。 */
 export interface HostLockInfo {
   readonly pid: number;
   readonly startedAt: string;
+  /** host 的版本：拉起方据此决定接回它还是请它退出。记版本之前的 host 写的锁里没有，是 `null`。 */
+  readonly version: string | null;
   readonly port: number | null;
   readonly hostId: string | null;
 }
@@ -58,12 +60,14 @@ function parseLockInfo(content: string): HostLockInfo | undefined {
   const startedAt: unknown = Reflect.get(value, 'startedAt');
   const port: unknown = Reflect.get(value, 'port');
   const hostId: unknown = Reflect.get(value, 'hostId');
+  const version: unknown = Reflect.get(value, 'version') ?? null;
   const isValid =
     isPositiveInteger(pid) &&
     typeof startedAt === 'string' &&
+    isNullableString(version) &&
     isNullableNumber(port) &&
     isNullableString(hostId);
-  return isValid ? { pid, startedAt, port, hostId } : undefined;
+  return isValid ? { pid, startedAt, version, port, hostId } : undefined;
 }
 
 type LockRead =
@@ -112,7 +116,8 @@ async function readLock(path: string): Promise<HostLockInfo | undefined> {
   throw new Error(`读不出 ${path}`, { cause: lastError });
 }
 
-function isPidRunning(pid: number): boolean {
+/** 这个进程还在不在（在、但不归我们管也算在）。 */
+export function isPidRunning(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -202,7 +207,7 @@ async function removeEmptyLock(path: string): Promise<void> {
  * 数据目录不存在时按 0700 建。
  * @throws 锁文件内容坏了、读写出错时
  */
-export async function acquireHostLock(home: string): Promise<LockAttempt> {
+export async function acquireHostLock(home: string, version: string): Promise<LockAttempt> {
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const path = join(home, LOCK_FILE_NAME);
   const existing = await readLock(path);
@@ -217,6 +222,7 @@ export async function acquireHostLock(home: string): Promise<LockAttempt> {
   const mine: HostLockInfo = {
     pid: process.pid,
     startedAt: new Date().toISOString(),
+    version,
     port: null,
     hostId: null,
   };
