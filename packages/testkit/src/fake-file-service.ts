@@ -26,7 +26,11 @@ const SEPARATOR = '/';
 const ROOT = '/';
 const HOME_MARK = '~';
 const HIDDEN_PREFIX = '.';
-const INVALID_FOLDER_NAMES: ReadonlySet<string> = new Set(['.', '..']);
+const INVALID_NAMES: ReadonlySet<string> = new Set(['.', '..']);
+// 跟 host 一样：名字里不能有 / \\ :
+const FORBIDDEN_NAME_CHARACTERS = /[/\\:]/u;
+const EXTENSION_MARK = '.';
+const SPARE_START = 2;
 // 主目录下有这些文件夹时出现在个人收藏里，照 host 的常用位置
 const FAVORITE_FOLDERS: readonly { readonly name: string; readonly kind: Place['kind'] }[] = [
   { name: 'Desktop', kind: 'desktop' },
@@ -78,6 +82,8 @@ export interface FakeFileService {
   readonly proxy: ServiceProxy<typeof fsContract>;
   /** 收到过的调用，按先后。 */
   readonly calls: readonly FakeFsCall[];
+  /** 移进废纸篓的路径，按先后。 */
+  readonly trashed: readonly string[];
   /** 改之后每次调用的延迟。 */
   setDelay(delayMs: number): void;
 }
@@ -129,6 +135,21 @@ function nodeOf(path: string, spec: FakeEntrySpec): FakeNode {
     ...(detail.linkTarget === undefined ? {} : { linkTarget: { kind: detail.linkTarget } }),
   };
   return { entry, listError: detail.listError };
+}
+
+type PlacementInput = z.output<typeof fsContract.methods.move.input>;
+
+/** `path` 是不是 `directory` 自己或者在它里面。 */
+function isWithin(path: string, directory: string): boolean {
+  return path === directory || path.startsWith(joinPath(directory, ''));
+}
+
+function assertName(name: string): void {
+  const isInvalid =
+    name.trim() === '' || INVALID_NAMES.has(name) || FORBIDDEN_NAME_CHARACTERS.test(name);
+  if (isInvalid) {
+    throw remoteError('INVALID_INPUT', `名字不能是「${name}」`);
+  }
 }
 
 function isFolder(entry: FsEntry): boolean {
@@ -209,7 +230,23 @@ class FakeFileTree {
     places: () => this.places(),
     suggest: (input) => this.suggest(parseInput(fsContract.methods.suggest.input, input)),
     mkdir: (input) => this.mkdir(parseInput(fsContract.methods.mkdir.input, input)),
+    createFile: (input) => this.createFile(parseInput(fsContract.methods.createFile.input, input)),
+    move: (input) => this.place(parseInput(fsContract.methods.move.input, input), 'move'),
+    copy: (input) => this.place(parseInput(fsContract.methods.copy.input, input), 'copy'),
+    trash: (input) => {
+      const { path } = parseInput(fsContract.methods.trash.input, input);
+      this.discard(path);
+      this.trashed.push(path);
+      return {};
+    },
+    remove: (input) => {
+      this.discard(parseInput(fsContract.methods.remove.input, input).path);
+      return {};
+    },
   };
+
+  /** 移进废纸篓的路径，按先后。 */
+  readonly trashed: string[] = [];
 
   private add(path: string, spec: FakeEntrySpec): void {
     const parent = parentOf(path);
@@ -329,17 +366,126 @@ class FakeFileTree {
   }
 
   private mkdir(input: z.output<typeof fsContract.methods.mkdir.input>): FsEntry {
+    return this.create(input, 'dir');
+  }
+
+  private createFile(input: z.output<typeof fsContract.methods.createFile.input>): FsEntry {
+    return this.create(input, 'file');
+  }
+
+  private create(
+    input: { readonly parent: string; readonly name: string },
+    kind: 'dir' | 'file',
+  ): FsEntry {
     this.requireDirectory(input.parent);
-    const isInvalid = INVALID_FOLDER_NAMES.has(input.name) || input.name.includes(SEPARATOR);
-    if (isInvalid) {
-      throw remoteError('INVALID_INPUT', `文件夹名字不能是「${input.name}」`);
-    }
+    assertName(input.name);
     const path = joinPath(input.parent, input.name);
     if (this.nodes.has(path)) {
       throw remoteError('CONFLICT', `${path} 已经有了`);
     }
-    this.add(path, 'dir');
+    this.add(path, kind);
     return this.requireNode(path).entry;
+  }
+
+  /** 这一项和它里面的所有项的路径，自己在最前面。 */
+  private subtreeOf(path: string): string[] {
+    const inside = [...(this.children.get(path) ?? [])].flatMap((child) => this.subtreeOf(child));
+    return [path, ...inside];
+  }
+
+  /** 盘的根目录、主目录和它的上级都不许挪走、删掉，跟 host 一样。 */
+  private assertRemovable(path: string): void {
+    if (path === ROOT || isWithin(this.home, path)) {
+      throw remoteError('INVALID_INPUT', `不能挪走、删掉 ${path}`);
+    }
+  }
+
+  private discard(path: string): void {
+    this.assertRemovable(path);
+    this.requireNode(path);
+    this.detach(path);
+  }
+
+  private detach(path: string): void {
+    for (const each of this.subtreeOf(path)) {
+      this.nodes.delete(each);
+      this.children.delete(each);
+    }
+    const parent = parentOf(path);
+    if (parent !== null) {
+      this.children.get(parent)?.delete(path);
+    }
+  }
+
+  /** 把 `source` 这一项连里面的照样放一份到 `target`。 */
+  private graft(source: string, target: string): void {
+    const paths = this.subtreeOf(source);
+    const copies = paths.map((path) => {
+      const copied = target + path.slice(source.length);
+      const node = this.requireNode(path);
+      const name = nameOf(copied);
+      const entry = { ...node.entry, name, path: copied, hidden: name.startsWith(HIDDEN_PREFIX) };
+      return { path: copied, node: { ...node, entry } };
+    });
+    for (const copy of copies) {
+      this.nodes.set(copy.path, copy.node);
+      const parent = parentOf(copy.path);
+      if (parent !== null) {
+        this.children.set(parent, (this.children.get(parent) ?? new Set()).add(copy.path));
+      }
+    }
+  }
+
+  /** 目录里没人用的名字：`名字 2`、`名字 3`……，文件加在扩展名前面，跟 host 一样。 */
+  private spareName(parent: string, name: string, isDirectory: boolean): string {
+    const dot = isDirectory ? -1 : name.lastIndexOf(EXTENSION_MARK);
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const extension = dot > 0 ? name.slice(dot) : '';
+    const numbers = Array.from({ length: this.nodes.size + 1 }, (_, index) => index + SPARE_START);
+    const free = numbers.find(
+      (number) => !this.nodes.has(joinPath(parent, `${stem} ${String(number)}${extension}`)),
+    );
+    return `${stem} ${String(free)}${extension}`;
+  }
+
+  /** 目标上有同名的一项时照 `onConflict` 定下最后放到哪。 */
+  private settle(input: PlacementInput, target: string): string {
+    const policy = input.onConflict ?? 'fail';
+    if (policy === 'fail') {
+      throw remoteError('CONFLICT', `${target} 已经有了`);
+    }
+    if (policy === 'keepBoth') {
+      const isDirectory = isFolder(this.requireNode(input.source).entry);
+      return joinPath(input.parent, this.spareName(input.parent, input.name, isDirectory));
+    }
+    if (target === input.source) {
+      throw remoteError('INVALID_INPUT', `不能用 ${target} 替换它自己`);
+    }
+    this.discard(target);
+    return target;
+  }
+
+  private place(input: PlacementInput, kind: 'move' | 'copy'): FsEntry {
+    assertName(input.name);
+    this.requireNode(input.source);
+    this.requireDirectory(input.parent);
+    const wanted = joinPath(input.parent, input.name);
+    if (wanted !== input.source && isWithin(wanted, input.source)) {
+      throw remoteError('INVALID_INPUT', `不能把 ${input.source} 放进它自己里面`);
+    }
+    const isSamePlace = wanted === input.source;
+    if (kind === 'move' && isSamePlace) {
+      return this.requireNode(wanted).entry;
+    }
+    if (kind === 'move') {
+      this.assertRemovable(input.source);
+    }
+    const target = this.nodes.has(wanted) ? this.settle(input, wanted) : wanted;
+    this.graft(input.source, target);
+    if (kind === 'move') {
+      this.detach(input.source);
+    }
+    return this.requireNode(target).entry;
   }
 }
 
@@ -388,8 +534,8 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 }
 
 /**
- * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`、`mkdir`，入参出参都按
- * 文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
+ * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`，`mkdir`、`createFile`、
+ * `move`、`copy`、`trash`、`remove` 改的是它内存里的目录树（规则照 host）；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {
   const tree = new FakeFileTree(options.home, options.entries ?? {});
@@ -419,6 +565,7 @@ export function createFakeFileService(options: FakeFileServiceOptions): FakeFile
   return {
     proxy,
     calls,
+    trashed: tree.trashed,
     setDelay: (next) => {
       delayMs = next;
     },

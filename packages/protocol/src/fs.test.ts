@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
-const { list, stat, places, suggest, mkdir } = fsContract.methods;
+const { list, stat, places, suggest, mkdir, createFile, move, copy, trash, remove } =
+  fsContract.methods;
 const { watchDir } = fsContract.topics;
 
 // 同一套形状在两种系统上都成立：路径、面包屑、上一级、常用位置都由 host 按自己的系统算好
@@ -233,6 +234,34 @@ describe('fs 的其他方法和话题', () => {
       expect(spec.risk).toBe('read');
     }
     expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
+  });
+
+  test('建文件、挪、拷要求特权，移到废纸篓、删除是会丢东西的；名字都不能是空的（需求 0046）', () => {
+    for (const spec of [createFile, move, copy]) {
+      expect(spec.risk).toBe('privileged');
+    }
+    for (const spec of [trash, remove]) {
+      expect(spec.risk).toBe('destructive');
+    }
+    expect(createFile.input.parse({ parent: '/t', name: 'a.md' })).toEqual({
+      parent: '/t',
+      name: 'a.md',
+    });
+    expect(createFile.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
+    expect(trash.input.parse({ path: '/t/a' })).toEqual({ path: '/t/a' });
+    expect(remove.input.safeParse({ path: '' }).success).toBe(false);
+  });
+
+  test('挪和拷：给来源、去哪个目录、叫什么；重名时怎么办可以不给，只认 fail、keepBoth、replace', () => {
+    const plain = { source: '/t/a.md', parent: '/u', name: 'b.md' };
+    for (const spec of [move, copy]) {
+      expect(spec.input.parse(plain)).toEqual(plain);
+      for (const onConflict of ['fail', 'keepBoth', 'replace']) {
+        expect(spec.input.parse({ ...plain, onConflict })).toEqual({ ...plain, onConflict });
+      }
+      expect(spec.input.safeParse({ ...plain, onConflict: 'merge' }).success).toBe(false);
+      expect(spec.input.safeParse({ ...plain, name: '' }).success).toBe(false);
+    }
   });
 
   test('目录推送：新增或变了、不在了、整个重来；host 编号', () => {

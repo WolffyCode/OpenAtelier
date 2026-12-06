@@ -134,6 +134,26 @@ export const fsWatchEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('reset') }),
 ]);
 
+/**
+ * `fs.move`、`fs.copy` 的目标已经有同名的一项时怎么办：`fail` 回 `CONFLICT`、两边都不动；`keepBoth` 换一个没人用的名字
+ * （`名字 2`、`名字 3`……，文件加在扩展名前面）；`replace` 先去掉原来那一项再放过去。
+ */
+export const fsConflictPolicySchema = z.enum(['fail', 'keepBoth', 'replace']);
+
+/** 重名时怎么办，见 {@link fsConflictPolicySchema}。 */
+export type FsConflictPolicy = z.output<typeof fsConflictPolicySchema>;
+
+const nameSchema = z.string().min(1);
+// 把一项放到 `parent` 下、叫 `name`：挪和拷的入参一样
+const placementSchema = z.object({
+  source: pathSchema,
+  parent: pathSchema,
+  name: nameSchema,
+  onConflict: fsConflictPolicySchema.optional(),
+});
+const onePathSchema = z.object({ path: pathSchema });
+const nothingSchema = z.object({});
+
 /** `fs.watchDir` 的推送，见 {@link fsWatchEventSchema}。 */
 export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
 
@@ -142,7 +162,11 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  * 界面从不自己解析分隔符。引擎的数据目录不出现在任何结果里。读都能用 `cancel` 帧取消。
  *
  * 错误：路径不存在或者不是目录回 `NOT_FOUND`；目录本身没权限读回 `PERMISSION_DENIED`；读受系统隐私保护的目录挂住时
- * 5 秒回 `TIMEOUT`；`mkdir` 同名已存在回 `CONFLICT`，名字是空、`.`、`..` 或者带路径分隔符回 `INVALID_INPUT`。
+ * 5 秒回 `TIMEOUT`；`mkdir`、`createFile` 同名已存在回 `CONFLICT`，名字是空、`.`、`..` 或者带路径分隔符回 `INVALID_INPUT`。
+ *
+ * 改盘上东西的方法（需求 0046）一次只动一项。`move`、`copy` 的目标重名时照 `onConflict`（不给就是 `fail`，回 `CONFLICT`）；
+ * 把文件夹挪进、拷进它自己里面回 `INVALID_INPUT`。`trash`、`remove`、`move` 不动盘的根目录、用户的主目录和 host 自己的
+ * 数据目录，回 `INVALID_INPUT`。这台电脑的系统还不会移到废纸篓时 `trash` 回 `UNAVAILABLE`。
  */
 export const fsContract = defineService('fs', {
   methods: {
@@ -183,10 +207,40 @@ export const fsContract = defineService('fs', {
         '边打边出建议：像路径的（以 / ~ 或盘符开头）在上一级里按最后一段补全，别的按名字模糊匹配；默认只要目录、最多 20 条',
     }),
     mkdir: defineRpc({
-      input: z.object({ parent: pathSchema, name: z.string().min(1) }),
+      input: z.object({ parent: pathSchema, name: nameSchema }),
       output: fsEntrySchema,
       risk: 'privileged',
       describe: '在一个目录下建文件夹',
+    }),
+    createFile: defineRpc({
+      input: z.object({ parent: pathSchema, name: nameSchema }),
+      output: fsEntrySchema,
+      risk: 'privileged',
+      describe: '在一个目录下建一个空文件；同名已存在回 CONFLICT，不动原来的',
+    }),
+    move: defineRpc({
+      input: placementSchema,
+      output: fsEntrySchema,
+      risk: 'privileged',
+      describe: '把一项挪成 parent 下叫 name 的一项；parent 就是它原来的目录时是改名',
+    }),
+    copy: defineRpc({
+      input: placementSchema,
+      output: fsEntrySchema,
+      risk: 'privileged',
+      describe: '把一项拷成 parent 下叫 name 的一项，文件夹连里面的一起；原来的不动',
+    }),
+    trash: defineRpc({
+      input: onePathSchema,
+      output: nothingSchema,
+      risk: 'destructive',
+      describe: '移到这台电脑的废纸篓',
+    }),
+    remove: defineRpc({
+      input: onePathSchema,
+      output: nothingSchema,
+      risk: 'destructive',
+      describe: '直接删掉，文件夹连里面的一起，不进废纸篓',
     }),
   },
   topics: {
