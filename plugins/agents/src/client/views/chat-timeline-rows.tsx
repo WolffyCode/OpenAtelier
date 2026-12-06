@@ -3,6 +3,7 @@ import {
   type ChatRenderScope,
   type ChatSessionInfo,
   type RewindMode,
+  type Subagent,
 } from '@openatelier/sdk';
 import { ChatItemSlot, Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -17,7 +18,10 @@ import {
   type ToolSummaryKind,
 } from '../models/chat-timeline.ts';
 import type { RewindOptions } from '../models/rewind.ts';
+import type { SubagentTimelines } from '../models/subagent-watch.ts';
 import { ChatChanges } from './chat-changes.tsx';
+import { subagentRowsOf } from '../models/subagents.ts';
+import { SubagentCard } from './subagent-card.tsx';
 import styles from './chat.module.css';
 import { durationText, useNow } from './duration.ts';
 import { RewindMenu } from './rewind-menu.tsx';
@@ -37,6 +41,12 @@ export interface RowContext {
   /** 哪些消息能撤回、能怎么撤。 */
   readonly rewind: RewindOptions;
   readonly onRewind: (messageId: string, mode: RewindMode) => void;
+  /** 这个对话的子 agent；没订到时为 `null`。 */
+  readonly subagents: readonly Subagent[] | null;
+  /** 展开着的子 agent 的 id。 */
+  readonly watchedSubagentIds: readonly string[];
+  readonly subagentTimelines: SubagentTimelines;
+  readonly onWatchSubagent: (subagentId: string, isWatched: boolean) => void;
 }
 
 const COPIED_MS = 1500;
@@ -228,6 +238,26 @@ function ItemRow(props: {
   );
 }
 
+/** 起子 agent 的那条工具调用：有子 agent 就画成卡，没有（还没订到、这条没起出来）就照旧画这条调用。 */
+function SubagentRow(props: {
+  readonly row: Extract<TimelineRow, { kind: 'subagents' }>;
+  readonly context: RowContext;
+}): ReactNode {
+  const { row, context } = props;
+  const rows = subagentRowsOf(row.callId, context.subagents);
+  if (rows.length > 0) {
+    return <SubagentCard rows={rows} context={context} />;
+  }
+  const asItem = {
+    kind: 'item' as const,
+    key: row.key,
+    item: row.item,
+    isStreaming: false,
+    isNested: false,
+  };
+  return <ItemRow row={asItem} context={context} />;
+}
+
 /** 时间线上的一行：一条条目（交给渲染器）、一组工具调用的摘要、这一轮改过的文件、或者每轮底下那一行。 */
 export function TimelineRowView(props: {
   readonly row: TimelineRow;
@@ -239,6 +269,9 @@ export function TimelineRowView(props: {
   }
   if (row.kind === 'item') {
     return <ItemRow row={row} context={context} />;
+  }
+  if (row.kind === 'subagents') {
+    return <SubagentRow row={row} context={context} />;
   }
   if (row.kind === 'changes') {
     return (

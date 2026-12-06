@@ -4,14 +4,13 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 // electron 包导出的是可执行文件的路径；第一次取时会下载二进制
 const desktopRequire = createRequire(new URL('../../apps/desktop/package.json', import.meta.url));
@@ -25,25 +24,19 @@ export const DESKTOP_DATA_DIRECTORY = 'desktop';
 /** 设了 `OPENATELIER_HOME` 时，应用和它拉起的 host 用的 `HOME` 放在它下面的这个子目录（测试自己定的）。 */
 const USER_HOME_DIRECTORY = 'user';
 
-// 等还带着这条用例数据目录的进程退干净：host 最多停 10 秒（apps/host 的 STOP_TIMEOUT_MS），加上余量
-const HOME_RELEASE_TIMEOUT_MS = 30_000;
+// 等 host 放开数据目录：它最多停 10 秒（apps/host 的 STOP_TIMEOUT_MS），加上余量；
+// 要留在 Playwright 的用例超时之内，不然报出来的是「afterEach 超时」，看不到是谁没退
+const HOME_RELEASE_TIMEOUT_MS = 15_000;
 const HOME_POLL_MS = 200;
-const runFile = promisify(execFile);
-const PROCESS_TABLE_BUFFER_BYTES = 16_777_216;
 
 /**
- * 还有没有进程带着这个数据目录。应用拉起的 host 和内部引擎都把它放在环境变量里（`ps -E` 把每个进程的
- * 环境变量接在命令行后面），所以认得出是不是这条用例留下的。
+ * host 还占着这条用例的数据目录没有。`host.lock` 是它占着这个目录的凭据：正常停下会删掉，所以锁没了就是
+ * host 和它拉起的内部引擎都收完了（host 停插件的超时包住了停引擎，见 apps/host 的 STOP_TIMEOUT_MS）。
+ * 不按进程里继承的环境变量认：Electron 自己的 GPU、网络进程也带着 `OPENATELIER_HOME`，但它们写的是
+ * Electron 的用户数据目录，主进程退出后还会滞留几秒。
  */
-async function isHeldByAnyProcess(home: string): Promise<boolean> {
-  const { stdout } = await runFile(
-    'ps',
-    ['-E', '-o', 'command=', '-U', String(process.getuid?.())],
-    {
-      maxBuffer: PROCESS_TABLE_BUFFER_BYTES,
-    },
-  );
-  return stdout.includes(home);
+function isHeldByHost(home: string): boolean {
+  return existsSync(join(home, 'host.lock'));
 }
 
 // 传了 env 就不再继承测试进程的环境变量，要自己带上；Electron 只收字符串的值。
@@ -84,17 +77,17 @@ export class DesktopUnderTest {
   }
 
   /**
-   * 等到没有进程还带着这条用例的数据目录。Playwright 的 `close()` 回来时，应用拉起的 host 和内部引擎
-   * 还在退（它们是独立的进程）：这时候删数据目录，引擎的 schedule 服务会把 `engine/schedules` 建回来，
+   * 等到 host 放开这条用例的数据目录。Playwright 的 `close()` 回来时，应用拉起的 host 和内部引擎还在退
+   * （它们是独立的进程）：这时候删数据目录，引擎的 schedule 服务会把 `engine/schedules` 建回来，
    * 删到最后就报 ENOTEMPTY。
-   * @throws 等满还有人带着它时（那就是真没退干净，别盖过去）
+   * @throws 等满锁还在时（那就是真没退干净，别盖过去）
    */
   private async whenHomeIsReleased(): Promise<void> {
     const deadline = Date.now() + HOME_RELEASE_TIMEOUT_MS;
-    while (await isHeldByAnyProcess(this.home)) {
+    while (isHeldByHost(this.home)) {
       if (Date.now() > deadline) {
         throw new Error(
-          `等了 ${HOME_RELEASE_TIMEOUT_MS} 毫秒，还有进程带着 ${this.home}：应用没退干净`,
+          `等了 ${HOME_RELEASE_TIMEOUT_MS} 毫秒，${this.home} 的 host.lock 还在：host 没停干净`,
         );
       }
       await sleep(HOME_POLL_MS);
