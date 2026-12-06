@@ -266,3 +266,11 @@
   border-color: var(--oa-accent-bright);
   outline: none;
 }
+
+/* 要改、要写的是哪个文件 */
+.path {
+  margin-bottom: 4px;
+  color: #c9d1dc;
+  font: 12px/1.6 var(--oa-font-mono);
+  overflow-wrap: anywhere;
+}

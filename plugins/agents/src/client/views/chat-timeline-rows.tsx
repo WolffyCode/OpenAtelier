@@ -11,6 +11,7 @@ import {
   type ToolSummary,
   type ToolSummaryKind,
 } from '../models/chat-timeline.ts';
+import { ChatChanges } from './chat-changes.tsx';
 import styles from './chat.module.css';
 
 /** 画一行要的东西：渲染范围、对话信息，以及展开、复制、停止。 */
@@ -122,6 +123,11 @@ function ToolsRow(props: {
       <span className={joinClassNames(row.isRunning && styles.sweep)}>
         {summaryText(row.summary, text)}
       </span>
+      {row.failedCount === 0 ? null : (
+        <span className={styles.failedSteps}>
+          {formatMessage(text.toolsFailed, { n: row.failedCount })}
+        </span>
+      )}
       <span className={styles.chevron}>
         <Icon name={CHEVRON} size={ICON_SIZE} />
       </span>
@@ -223,7 +229,7 @@ function ItemRow(props: {
   );
 }
 
-/** 时间线上的一行：一条条目（交给渲染器）、一组工具调用的摘要、或者每轮底下那一行。 */
+/** 时间线上的一行：一条条目（交给渲染器）、一组工具调用的摘要、这一轮改过的文件、或者每轮底下那一行。 */
 export function TimelineRowView(props: {
   readonly row: TimelineRow;
   readonly context: RowContext;
@@ -234,6 +240,17 @@ export function TimelineRowView(props: {
   }
   if (row.kind === 'item') {
     return <ItemRow row={row} context={context} />;
+  }
+  if (row.kind === 'changes') {
+    return (
+      <ChatChanges
+        changes={row.changes}
+        cwd={context.session.cwd}
+        openPaths={context.expandedKeys}
+        keyPrefix={row.key}
+        onExpand={context.onExpand}
+      />
+    );
   }
   if (row.activity !== null) {
     return (

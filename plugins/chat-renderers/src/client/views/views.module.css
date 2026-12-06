@@ -59,23 +59,8 @@
 }
 
 .assistant {
-  overflow-wrap: anywhere;
-}
-
-.caret {
-  display: inline-block;
-  width: 7px;
-  height: 14px;
-  margin-left: 1px;
-  vertical-align: -2px;
-  background: var(--oa-fg-muted);
-  animation: blink 1s steps(2) infinite;
-}
-
-@keyframes blink {
-  50% {
-    opacity: 0;
-  }
+  font-size: 13.5px;
+  line-height: 1.72;
 }
 
 /* 折起来的一行：思考、工具调用 */
@@ -136,10 +121,25 @@
   }
 }
 
+/* 正在想：只露最近三行，从下往上排，上沿渐隐；左边的线在走 */
+.thinkingPeek {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: 62px;
+  overflow: hidden;
+  mask: linear-gradient(transparent, #000 45%);
+}
+
 .thinkingText {
+  line-height: 1.65;
   color: var(--oa-fg-muted);
   font-size: 12.5px;
   white-space: pre-wrap;
+}
+
+.verb {
+  flex: none;
 }
 
 .toolSummary {
@@ -212,24 +212,43 @@
 
 /* 任务清单 */
 .todo {
-  max-width: 360px;
-  padding: 8px 10px;
-  border: 1px solid #33373f;
-  border-radius: 9px;
-  background: #262a31;
+  padding: 10px 13px;
+  border: 1px solid #363c46;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #2d323b, #2a2e36);
 }
 
 .todoTitle {
-  margin-bottom: 4px;
-  color: var(--oa-fg-muted);
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.todoBar {
+  height: 3px;
+  margin: 8px 0 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #3a404b;
+}
+
+.todoBar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--oa-accent-bright), #61afef);
+  transform-origin: left;
+  transition: transform 0.6s var(--oa-ease);
 }
 
 .todoRow {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2px 0;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 3px 0;
+  color: var(--oa-fg-muted);
   font-size: 12.5px;
 }
 
@@ -237,41 +256,68 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 13px;
-  height: 13px;
-  border: 1.5px solid #5d6168;
-  border-radius: 4px;
-  color: #fff;
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  margin-top: 2px;
+  border: 1.5px solid #59616e;
+  border-radius: 5px;
+  color: #10231a;
 }
 
-.todoDone {
+.todoDone > span {
   color: var(--oa-fg-xmuted);
   text-decoration: line-through;
 }
 
 .todoDone .todoBox {
-  border-color: var(--oa-accent);
-  background: var(--oa-accent);
+  border-color: var(--oa-accent-bright);
+  background: var(--oa-accent-bright);
+}
+
+.todoDoing {
+  color: var(--oa-fg);
 }
 
 .todoDoing .todoBox {
   border-color: var(--oa-accent-bright);
+  border-style: dashed;
+  border-radius: 50%;
+  animation: spin 4s linear infinite;
 }
 
 .error {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(247, 121, 109, 0.08);
-  color: #f3b2ab;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(247, 121, 109, 0.35);
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(247, 121, 109, 0.12), rgba(247, 121, 109, 0.04));
   font-size: 12.5px;
 }
 
 .error > svg {
   flex: none;
   margin-top: 2px;
+  color: var(--oa-danger);
+}
+
+.errorBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.errorBody > b {
+  font-weight: 600;
+}
+
+.errorMessage {
+  max-height: 160px;
+  overflow: auto;
+  color: #d6dbe2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .notice {
@@ -322,4 +368,12 @@
 
 .questionText {
   margin-bottom: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sweep,
+  .spinner,
+  .todoDoing .todoBox {
+    animation: none;
+  }
 }
