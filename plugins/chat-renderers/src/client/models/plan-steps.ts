@@ -1,3 +1,5 @@
+import type { PermissionRequest } from '@openatelier/sdk';
+
 /** 计划里的一块：普通文字照 Markdown 显示，步骤能勾掉、能写意见。 */
 export type PlanBlock =
   | { readonly kind: 'text'; readonly markdown: string }
@@ -48,6 +50,15 @@ function isStepOver(line: Line, stepLevel: number | null): boolean {
     return level !== null && level <= stepLevel;
   }
   return !line.isInFence && /^\S/u.test(line.text);
+}
+
+/** 请求里的计划全文：claude、codex 都放在工具参数的 `plan` 里，`detail` 是空的。 */
+export function planTextOf(request: PermissionRequest): string {
+  const plan = request.input?.['plan'];
+  if (typeof plan === 'string') {
+    return plan;
+  }
+  return request.detail?.type === 'plan' ? request.detail.text : (request.description ?? '');
 }
 
 /**

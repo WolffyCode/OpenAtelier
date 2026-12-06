@@ -76,6 +76,7 @@ export {
   type CollectScopes,
 } from './shortcuts.tsx';
 export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';
+export { diffOfEdit, diffOfWrite } from './tool-diff.ts';
 export { UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';
 export { KEY_ATTRIBUTE, useVirtualRows, type VirtualRowsOptions } from './use-virtual-rows.ts';

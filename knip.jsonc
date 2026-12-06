@@ -35,12 +35,9 @@
     },
     "packages/ui": {
       "ignoreDependencies": [
-        "@codemirror/language",
-        "@codemirror/language-data",
         "@codemirror/merge",
         "@codemirror/state",
         "@codemirror/view",
-        "@lezer/highlight",
         "@openatelier/protocol",
       ],
     },

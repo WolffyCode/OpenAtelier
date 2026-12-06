@@ -7,7 +7,7 @@ import styles from './code.module.css';
 export type CodeParser = Language['parser'];
 
 /** 一行代码里颜色相同的一段。 */
-export interface CodeToken {
+interface CodeToken {
   readonly text: string;
   readonly className: string | undefined;
 }

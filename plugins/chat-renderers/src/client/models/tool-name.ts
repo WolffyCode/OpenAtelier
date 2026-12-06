@@ -23,7 +23,8 @@ function parsedOr(text: string): JsonValue {
   }
 }
 
-function isPlainObject(value: JsonValue): value is { readonly [key: string]: JsonValue } {
+/** 是不是普通对象（不是数组、不是 `null`）。 */
+export function isPlainObject(value: JsonValue): value is { readonly [key: string]: JsonValue } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
