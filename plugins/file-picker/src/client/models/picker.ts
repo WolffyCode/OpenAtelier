@@ -24,8 +24,13 @@ function command<Input extends z.ZodType>(
 }
 
 const pickerCommands = {
-  enter: command('进入一个目录', z.object({ path: z.string().min(1) })),
-  goUp: command('到上一级目录', NO_INPUT),
+  enter: command(
+    '进入一个目录；给了 select 时顺带选中里面的这一项',
+    z.object({ path: z.string().min(1), select: z.string().min(1).optional() }),
+  ),
+  goUp: command('到上一级目录，选中刚才那个目录', NO_INPUT),
+  goHome: command('回主目录', NO_INPUT),
+  reload: command('重读当前目录', NO_INPUT),
   goBack: command('回到之前看的目录', NO_INPUT),
   goForward: command('返回之后再前进', NO_INPUT),
   click: command(
@@ -35,6 +40,24 @@ const pickerCommands = {
   moveFocus: command(
     '方向键：走 delta 项（图标里上下走一行的格数），isExtending 是按着 ⇧ 扩选',
     z.object({ delta: z.number().int(), isExtending: z.boolean() }),
+  ),
+  clearSelection: command('什么都不选', NO_INPUT),
+  typeAhead: command(
+    '直接打字：跳到第一个以 0.8 秒内连着打的字开头的项；at 是打字的时刻（毫秒）',
+    z.object({ key: z.string().min(1), at: z.number() }),
+  ),
+  open: command('打开焦点所在的项：目录进去，能选的文件交出去', NO_INPUT),
+  expand: command('列表里展开焦点所在的文件夹', NO_INPUT),
+  collapse: command('列表里收起焦点所在的文件夹，不是展开着的就回到它所在的那个文件夹', NO_INPUT),
+  setExpanded: command(
+    '列表里展开或收起一个文件夹',
+    z.object({ path: z.string().min(1), isExpanded: z.boolean() }),
+  ),
+  enterColumn: command('分栏里进选中的文件夹那一列，选中它的第一项', NO_INPUT),
+  leaveColumn: command('分栏里回上一列，选中刚才那个文件夹', NO_INPUT),
+  setFilter: command(
+    '换筛选：调用方给的第几个，null 是所有文件',
+    z.object({ index: z.number().int().nullable() }),
   ),
   setQuery: command('改过滤词：按名字筛当前目录', z.object({ query: z.string() })),
   setView: command('换看法', z.object({ view: z.enum(['icons', 'list', 'columns']) })),
@@ -84,12 +107,23 @@ export function createPickerModel(memory: PickerMemory) {
       return {
         state: session.initialState(),
         commands: {
-          enter: ({ path }, context) => session.enter(path, context),
+          enter: ({ path, select }, context) => session.enter(path, context, select),
           goUp: (_input, context) => session.goUp(context),
+          goHome: (_input, context) => session.goHome(context),
+          reload: (_input, context) => session.reload(context),
           goBack: (_input, context) => session.goBack(context),
           goForward: (_input, context) => session.goForward(context),
           click: ({ path, gesture }, context) => session.click({ id: path, gesture }, context),
           moveFocus: (input, context) => session.moveFocus(input, context),
+          clearSelection: (_input, context) => session.clearSelection(context),
+          typeAhead: (keystroke, context) => session.typeAhead(keystroke, context),
+          open: (_input, context) => session.open(context),
+          expand: (_input, context) => session.expand(context),
+          collapse: (_input, context) => session.collapse(context),
+          setExpanded: (change, context) => session.setExpanded(change, context),
+          enterColumn: (_input, context) => session.enterColumn(context),
+          leaveColumn: (_input, context) => session.goUp(context),
+          setFilter: ({ index }, context) => session.setFilter(index, context),
           setQuery: ({ query }, context) => session.update(context, { query }),
           setView: ({ view }, context) => session.setPreference(context, { view }),
           setOrder: ({ order }, context) => session.setPreference(context, { order }),
@@ -100,7 +134,10 @@ export function createPickerModel(memory: PickerMemory) {
           confirm: (_input, context) => session.confirm(context),
           cancel: () => session.cancel(),
         },
-        start: (self) => session.start(self),
+        start: (self) => {
+          session.attach(self);
+          session.start(self);
+        },
       };
     },
   });

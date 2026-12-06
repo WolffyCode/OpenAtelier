@@ -39,11 +39,15 @@ export const LOCATING: Listing = {
   failure: null,
 };
 
-/** 读一次要知道的：哪台电脑的哪个目录，按什么排（只影响第一页先拿到哪些）。 */
+/**
+ * 读一次要知道的：哪台电脑的哪个目录，按什么排（只影响第一页先拿到哪些）。`parent` 是已经知道的上一级（从当前目录点进去的），
+ * 读失败时没有页、后台给不了上一级，界面靠它出「回上一级」。
+ */
 export interface ListRequest {
   readonly hostId: HostId;
   readonly path: string;
   readonly order: FsSort;
+  readonly parent?: string | null | undefined;
 }
 
 /** 读的进展交给谁：模型实例的取消信号（实例销毁时停下），每有进展就调 `onUpdate`。 */
@@ -81,15 +85,12 @@ export class DirectoryLoader {
     this.logError = options.logError;
   }
 
-  /** 主目录在哪：常用位置里的个人目录。 @throws（Promise 失败）问不到、或者后台没给个人目录时 */
-  async locateHome(hostId: HostId, sink: ListSink): Promise<string> {
-    const signal = this.restart(sink.signal);
-    const places = await this.fs.call('places', { hostId }, { signal });
-    const home = places.favorites.find((place) => place.kind === 'home');
-    if (home === undefined) {
-      throw new RemoteError({ code: 'NOT_FOUND', message: `${hostId} 没给主目录` });
-    }
-    return home.path;
+  /** 停下还没读完的那一次：换成别处已经读好的目录时用。 */
+  stop(): void {
+    this.current?.cancel();
+    this.stopLinking?.();
+    this.current = undefined;
+    this.stopLinking = undefined;
   }
 
   /**
@@ -97,7 +98,12 @@ export class DirectoryLoader {
    */
   async load(request: ListRequest, sink: ListSink): Promise<void> {
     const signal = this.restart(sink.signal);
-    const base = { ...LOCATING, status: 'loading', path: request.path } as const;
+    const base = {
+      ...LOCATING,
+      status: 'loading',
+      path: request.path,
+      parent: request.parent ?? null,
+    } as const;
     sink.onUpdate(base);
     let listing: Listing = base;
     try {
@@ -159,8 +165,7 @@ export class DirectoryLoader {
 
   // 取消上一次还没读完的，换一个新的信号；模型实例销毁时它也跟着取消
   private restart(instanceSignal: CancelSignal): CancelSignal {
-    this.current?.cancel();
-    this.stopLinking?.();
+    this.stop();
     const cancellation = createCancellation();
     this.stopLinking = instanceSignal.onCancel(cancellation.cancel);
     this.current = cancellation;

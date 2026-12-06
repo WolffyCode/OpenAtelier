@@ -30,7 +30,8 @@ export interface FocusMove {
 /** 什么都没选。 */
 export const EMPTY_SELECTION: Selection = { selected: new Set() };
 
-function selectOnly(id: string): Selection {
+/** 只选这一项，它也是锚点和焦点。 */
+export function selectOnly(id: string): Selection {
   return { selected: new Set([id]), anchor: id, focus: id };
 }
 
