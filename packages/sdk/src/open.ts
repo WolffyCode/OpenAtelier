@@ -42,13 +42,40 @@ export type OpenResult =
       readonly reason: 'no-acceptor' | 'read-only' | 'undeclared-kind';
     };
 
+/** 画布上显示着某个东西的一个页签：在哪张卡上、是哪个页签。 */
+export interface OpenLocation {
+  readonly cardId: CardId;
+  readonly tabId: TabId;
+}
+
+/** 切到一个页签的结果：切过去了，或者没切以及为什么。 */
+export type FocusResult =
+  | ({ readonly status: 'focused' } & OpenLocation)
+  | {
+      readonly status: 'rejected';
+      /** 当前只读、发起页签那张画布上没有这张卡或者卡里没有这个页签。 */
+      readonly reason: 'read-only' | 'not-found';
+    };
+
 /**
  * 打开服务 `ctx.open`：页签的模型要打开别的东西时调它。发起的是哪个页签由框架从调用方的上下文认出来，
  * 组件不用传；打开到哪张卡按这个页签的跳转规则定，请求里说了 `placement: 'new-card'` 就新开一张卡。
+ * `locate`、`focus` 只看发起页签那张画布。
  */
 export interface OpenService {
   /** @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema 时 */
   request(request: OpenRequest): Promise<OpenResult>;
+  /**
+   * 画布上已经显示着这个东西的页签，按画布上卡和页签的顺序；没有时是空数组。认「已经开着」跟 `request` 是同一套
+   * （接收组件的 identity）。只是读：不看发起组件的 `opens` 声明，只读的页面也照常返回。
+   * @throws 认不出发起的页签时
+   */
+  locate(kind: string, target: JsonValue): OpenLocation[];
+  /**
+   * 切到这个页签，界面把画布滚过去并闪一下这张卡；有别的卡临时放大着先还原。只读的页面不切。
+   * @throws（Promise 失败）认不出发起的页签时
+   */
+  focus(cardId: CardId, tabId: TabId): Promise<FocusResult>;
 }
 
 /** 能接场景的模型必须有的标准命令的名字：打开到它时外壳调它，输入是 `{ target, hints }`。 */

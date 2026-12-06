@@ -1,9 +1,12 @@
 import {
   REVEAL_COMMAND,
   type CanvasId,
+  type CardId,
   type ComponentDefinition,
+  type FocusResult,
   type GridSize,
   type JsonValue,
+  type OpenLocation,
   type OpenRequest,
   type OpenResult,
   type TabId,
@@ -43,6 +46,13 @@ export type OpenEvent = {
     }
 );
 
+/** `ctx.open.focus` 切过去了：界面把这张卡滚进视口、闪一下。不放进 {@link OpenEvent}，那是给到达提示的连线用的。 */
+export interface FocusEvent {
+  readonly canvasId: CanvasId;
+  readonly cardId: CardId;
+  readonly tabId: TabId;
+}
+
 /** 打开路由要从工作台运行时拿的东西。 */
 export interface OpenRouterHost {
   readonly components: ComponentRegistryService;
@@ -74,13 +84,14 @@ function findSource(fiber: Fiber, host: OpenRouterHost): TabSource | undefined {
 }
 
 /**
- * 打开路由：`ctx.open.request` 的实现（需求 0003「解析和投递」）。认出发起的页签，查它的组件有没有声明这种场景、
+ * 打开路由：`ctx.open` 的实现（需求 0003「解析和投递」、0034）。认出发起的页签，查它的组件有没有声明这种场景、
  * 有没有组件能接，按 identity 找出画布上已经显示着这个东西的页签，交给画布模型的 `openFromTab` 投递，
- * 再调目标模型的 `reveal`。
+ * 再调目标模型的 `reveal`。`locate`、`focus` 用同一套来源和 identity，范围是发起页签那张画布。
  */
 export class OpenRouter {
   private readonly host: OpenRouterHost;
-  private readonly listeners = new Set<(event: OpenEvent) => void>();
+  private readonly openListeners = new Set<(event: OpenEvent) => void>();
+  private readonly focusListeners = new Set<(event: FocusEvent) => void>();
 
   constructor(host: OpenRouterHost) {
     this.host = host;
@@ -120,7 +131,7 @@ export class OpenRouter {
       factory,
       tab,
       size: this.host.cardTypes.findByComponent(acceptor.id)?.defaultSize ?? FALLBACK_CARD_SIZE,
-      showingTabIds: this.tabsShowing(canvas.getState(), request),
+      showingTabIds: this.locationsShowing(canvas.getState(), request).map(({ tabId }) => tabId),
       placement: request.placement,
       viewCol: this.host.viewColOf(source.canvasId),
     });
@@ -130,10 +141,45 @@ export class OpenRouter {
     return { status: delivery.status, cardId: delivery.cardId, tabId: delivery.tabId };
   }
 
+  /**
+   * 发起页签那张画布上已经显示着这个东西的页签；`fiber` 是调用方所在的 fiber。只是读：不看 `opens` 声明，只读也照常。
+   * @throws 认不出发起的页签时
+   */
+  locate(fiber: Fiber, request: Pick<OpenRequest, 'kind' | 'target'>): OpenLocation[] {
+    const { canvas } = this.requireSource(fiber);
+    return this.locationsShowing(canvas.getState(), request);
+  }
+
+  /**
+   * 切到发起页签那张画布上的一个页签，别的卡放大着先还原，再通知界面滚过去、闪一下；`fiber` 是调用方所在的 fiber。
+   * @throws（Promise 失败）认不出发起的页签、切换的命令失败时
+   */
+  async focus(fiber: Fiber, location: OpenLocation): Promise<FocusResult> {
+    const { source, canvas } = this.requireSource(fiber);
+    if (this.host.isReadOnly()) {
+      return { status: 'rejected', reason: 'read-only' };
+    }
+    const card = canvas.getState().cards.find((each) => each.id === location.cardId);
+    const hasTab = card?.tabs.some((tab) => tab.id === location.tabId) === true;
+    if (!hasTab) {
+      return { status: 'rejected', reason: 'not-found' };
+    }
+    await canvas.dispatch('focusTab', { tabId: location.tabId });
+    const event: FocusEvent = { canvasId: source.canvasId, ...location };
+    this.focusListeners.forEach((listener) => listener(event));
+    return { status: 'focused', ...location };
+  }
+
   /** 每次打开（含被拒的）之后调 `listener`；返回取消订阅的函数。 */
   subscribe(listener: (event: OpenEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    this.openListeners.add(listener);
+    return () => this.openListeners.delete(listener);
+  }
+
+  /** 每次 `focus` 切过去之后调 `listener`（被拒的不调）；返回取消订阅的函数。 */
+  subscribeFocus(listener: (event: FocusEvent) => void): () => void {
+    this.focusListeners.add(listener);
+    return () => this.focusListeners.delete(listener);
   }
 
   private requireSource(fiber: Fiber): {
@@ -154,10 +200,13 @@ export class OpenRouter {
   }
 
   private emit(event: OpenEvent): void {
-    this.listeners.forEach((listener) => listener(event));
+    this.openListeners.forEach((listener) => listener(event));
   }
 
-  private tabsShowing(state: CanvasState, request: OpenRequest): TabId[] {
+  private locationsShowing(
+    state: CanvasState,
+    request: Pick<OpenRequest, 'kind' | 'target'>,
+  ): OpenLocation[] {
     return state.cards.flatMap((card) =>
       card.tabs.flatMap((tab) => {
         if (tab.kind !== 'content') {
@@ -165,7 +214,9 @@ export class OpenRouter {
         }
         const component = this.host.components.get(tab.component);
         const isCandidate = component?.accepts.includes(request.kind) === true;
-        return isCandidate && this.isShowing(tab, component, request.target) ? [tab.id] : [];
+        return isCandidate && this.isShowing(tab, component, request.target)
+          ? [{ cardId: card.id, tabId: tab.id }]
+          : [];
       }),
     );
   }

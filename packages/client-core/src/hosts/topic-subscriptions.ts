@@ -4,42 +4,10 @@ import {
   type Cursor,
   type HostFrame,
   type ProtocolError,
-  type TopicEvent,
-  type TopicSnapshot,
   type TopicSpec,
 } from '@openatelier/protocol';
+import type { TopicHandle, TopicListener } from '@openatelier/sdk';
 import { z } from 'zod';
-
-/** 开场：整份（`snapshot`）或只补游标之后缺的那段（`changes`），以及开场之后手里的游标。 */
-export interface TopicOpeningEvent<Snapshot> {
-  readonly mode: 'snapshot' | 'changes';
-  /** 是整份时写明为什么：没带游标、来源换了 `epoch`、游标太旧。 */
-  readonly reason: 'no-cursor' | 'epoch-changed' | 'cursor-expired' | undefined;
-  readonly data: Snapshot;
-  readonly cursor: Cursor;
-}
-
-/**
- * 订阅方：每次（重新）订上都先收到一次开场，之后是一条条增量。断线重连、`sub.reset`、序号接不上时连接自己带游标重订，
- * 订阅方只会再看到一次开场。
- */
-export interface TopicListener<Spec extends TopicSpec> {
-  onOpening(opening: TopicOpeningEvent<TopicSnapshot<Spec>>): void;
-  onEvent(event: TopicEvent<Spec>, cursor: Cursor): void;
-  /**
-   * host 关掉了这条订阅（带错误时是它拒了，比如对话不存在）。服务不可用（`UNAVAILABLE`）不算：
-   * 服务恢复后连接自己重订。其余的在下一次重连后再订一次。
-   */
-  onClosed?(error: RemoteError | undefined): void;
-}
-
-/** 一条持久订阅的句柄。 */
-export interface TopicHandle {
-  /** 现在手里的游标；还没开过场时为 `undefined`。 */
-  cursor(): Cursor | undefined;
-  /** 退订；之后不再收到任何回调。可以调多次。 */
-  close(): void;
-}
 
 /** 订一个话题要的东西：服务名、线上名、声明、校验过的参数，以及可选的起始游标。 */
 export interface TopicRequest<Spec extends TopicSpec> {
