@@ -92,15 +92,18 @@ export function createFakeWorkspaces(
     readonly [Name in keyof WorkspaceTopics]: TopicSnapshot<WorkspaceTopics[Name]>;
   } = { list: { items: [...workspaces] } };
   return {
-    call: async (method, { path }) => {
-      const opened = workspaces.find((workspace) => workspace.path === path);
+    call: async (method, input) => {
+      if (!('path' in input)) {
+        return notUsed(`workspaces.${method}`);
+      }
+      const opened = workspaces.find((workspace) => workspace.path === input.path);
       if (opened === undefined) {
-        throw new Error(`没有这个目录：${path}`);
+        throw new Error(`没有这个目录：${input.path}`);
       }
       const outputs: {
-        readonly [Name in keyof WorkspaceMethods]: RpcOutput<WorkspaceMethods[Name]>;
+        readonly [Name in keyof WorkspaceMethods]?: RpcOutput<WorkspaceMethods[Name]>;
       } = { open: opened };
-      return outputs[method];
+      return outputs[method] ?? notUsed(`workspaces.${method}`);
     },
     watch: (topic, _args, listener): TopicHandle => {
       const cursor = { epoch: 'e1', seq: 0 };

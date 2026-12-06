@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   activeTurnBehaviorSchema,
+  agentCommandSchema,
   agentSchema,
   permissionResponseSchema,
   providerInfoSchema,
@@ -18,6 +19,7 @@ import { agentIdSchema, workspaceIdSchema } from './ids.ts';
 
 const agentRef = { agentId: agentIdSchema };
 const emptyOutput = z.object({});
+const commandsOutput = z.object({ commands: z.array(agentCommandSchema) });
 
 /**
  * `agents.list` 的过滤条件：照内部引擎，默认列全部没归档的对话，`includeArchived` 为真时连已归档的一起列。
@@ -199,6 +201,22 @@ const methods = {
     output: z.object({ providers: z.array(providerInfoSchema) }),
     risk: 'read',
     describe: '列出能用的提供方，以及它们的模式和模型',
+  }),
+  listCommands: defineRpc({
+    input: z.object(agentRef),
+    output: commandsOutput,
+    risk: 'read',
+    describe: '列这个对话能用的命令和 skill；已归档回 CONFLICT，没列成回 UNAVAILABLE',
+  }),
+  listDraftCommands: defineRpc({
+    input: providerChoiceSchema.extend({
+      /** 不给时只有全局的和 CLI 自己的。 */
+      workspaceId: workspaceIdSchema.optional(),
+    }),
+    output: commandsOutput,
+    risk: 'read',
+    describe:
+      '还没有对话时按选择列命令和 skill，要临时起一次 CLI；没选模型用提供方的默认模型；没有这个提供方或目录回 NOT_FOUND，提供方不能用、没列成回 UNAVAILABLE',
   }),
 };
 

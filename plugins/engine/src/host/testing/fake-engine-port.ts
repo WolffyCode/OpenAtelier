@@ -5,6 +5,7 @@
 import { MANAGED_LABEL } from '../client/engine-gateway.ts';
 import type {
   EngineConfigInput,
+  EngineDraftCommandsInput,
   EnginePermissionResponse,
   EnginePort,
 } from '../client/engine-port.ts';
@@ -22,6 +23,8 @@ import {
   type engineQueuedMessageSchema,
   type EngineAgent,
   type EngineBackgroundWorkItem,
+  type EngineCommand,
+  type EngineFileMatch,
   type EngineMetric,
   type EngineProvider,
   type EngineQueueMiss,
@@ -52,6 +55,12 @@ export class FakeEnginePort implements EnginePort {
   readonly responses: EnginePermissionResponse[] = [];
   epoch = 'epoch-1';
   providers: EngineProvider[] = [];
+  /** 列命令、找文件时回的。 */
+  commands: EngineCommand[] = [];
+  files: EngineFileMatch[] = [];
+  /** 设了就让列命令失败，错误文字是它。 */
+  commandsFailure: string | undefined;
+  readonly draftCommandRequests: EngineDraftCommandsInput[] = [];
   private readonly rows = new Map<string, StoredRow[]>();
   private readonly queued = new Map<string, FakeQueuedMessage[]>();
   private readonly timelineListeners = new Map<string, TimelineListener>();
@@ -351,6 +360,28 @@ export class FakeEnginePort implements EnginePort {
 
   async listProviders(): Promise<EngineProvider[]> {
     return this.providers;
+  }
+
+  async listCommands(agentId: string): Promise<EngineCommand[]> {
+    this.calls.push(`listCommands ${agentId}`);
+    return this.answerCommands();
+  }
+
+  async listDraftCommands(input: EngineDraftCommandsInput): Promise<EngineCommand[]> {
+    this.draftCommandRequests.push(input);
+    return this.answerCommands();
+  }
+
+  private answerCommands(): EngineCommand[] {
+    if (this.commandsFailure !== undefined) {
+      throw new Error(this.commandsFailure);
+    }
+    return this.commands;
+  }
+
+  async searchFiles(cwd: string, query: string, limit: number): Promise<EngineFileMatch[]> {
+    this.calls.push(`searchFiles ${cwd} ${JSON.stringify(query)} ${limit}`);
+    return this.files;
   }
 
   watchAgents(listener: AgentListListener): EngineWatch {

@@ -1,16 +1,20 @@
 import {
+  agentCommandSchema,
   agentSchema,
   backgroundWorkItemSchema,
   providerInfoSchema,
   queuedMessageSchema,
   queueStateSchema,
+  workspaceFileSchema,
   workspaceSchema,
   type Agent,
+  type AgentCommand,
   type BackgroundWorkItem,
   type ProviderInfo,
   type QueuedMessage,
   type QueueState,
   type Workspace,
+  type WorkspaceFile,
   type WorkspaceKind,
 } from '@openatelier/sdk';
 import { toToolDetail } from './chat-item.ts';
@@ -18,6 +22,8 @@ import {
   engineQueuedMessageSchema,
   type EngineAgent,
   type EngineBackgroundWorkItem,
+  type EngineCommand,
+  type EngineFileMatch,
   type EnginePermission,
   type EngineProvider,
   type EngineWorkspace,
@@ -123,6 +129,24 @@ export function toProviderInfo(provider: EngineProvider): ProviderInfo {
       thinkingOptions: (model.thinkingOptions ?? []).map(({ id, label }) => ({ id, label })),
       defaultThinkingOptionId: model.defaultThinkingOptionId ?? null,
     })),
+  });
+}
+
+/** 引擎列出来的一条命令 → 协议的命令。引擎没分类的照它的客户端当命令：只能写在消息开头。 */
+export function toAgentCommand(command: EngineCommand): AgentCommand {
+  return agentCommandSchema.parse({
+    name: command.name,
+    description: command.description,
+    argumentHint: command.argumentHint === '' ? null : command.argumentHint,
+    kind: command.kind ?? 'command',
+  });
+}
+
+/** 引擎在目录里找到的一项 → 协议的。 */
+export function toWorkspaceFile(match: EngineFileMatch): WorkspaceFile {
+  return workspaceFileSchema.parse({
+    path: match.path,
+    kind: match.kind === 'directory' ? 'dir' : 'file',
   });
 }
 

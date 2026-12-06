@@ -83,6 +83,12 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
     fetchTimeline: async ({ agentId, ...input }) =>
       requireSession(source).fetchTimeline(agentId, input),
     listProviders: async () => ({ providers: await requireSession(source).listProviders() }),
+    listCommands: async ({ agentId }) => ({
+      commands: await requireSession(source).listCommands(agentId),
+    }),
+    listDraftCommands: async (input) => ({
+      commands: await requireSession(source).listDraftCommands(input),
+    }),
   };
 }
 
@@ -169,6 +175,9 @@ export function workspacesImplementation(
   return {
     methods: {
       open: async ({ path }) => requireSession(source).openWorkspace(path),
+      searchFiles: async ({ workspaceId, ...input }) => ({
+        items: await requireSession(source).searchFiles(workspaceId, input),
+      }),
     },
     topics: {
       list: async ({ ids }, _request, sink) => {
