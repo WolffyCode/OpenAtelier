@@ -9,7 +9,7 @@
  * - `--after-merge`：只跑移出合并门槛的那几项（WebKit 单测和端到端、Mac 客户端），合进 alpha 之后在后台跑，
  *   结果写进文件，用 `pnpm check:last` 看（scripts/lib/after-merge.ts）。
  *
- * 量帧率的性能用例不在这里：它要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
+ * 性能用例（画布帧率、host 的性能基准）不在这里：它们要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
  * 跑测试这一段要先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑全量测试时排队。
  */
 import { spawn } from 'node:child_process';
