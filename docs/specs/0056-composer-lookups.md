@@ -1,6 +1,6 @@
 # 0056 对话契约：找目录里的文件、列命令
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/composer-lookups`
 
 ## 背景
@@ -21,24 +21,24 @@
 
 ### 找文件
 
-- [ ] `workspaces.searchFiles({ workspaceId, query, limit? })` 在这个目录里找文件和文件夹，回 `{ items: [{ path, kind: 'dir' | 'file' }] }`。`path` 是相对这个目录的路径，最匹配的在前。不给 `limit` 时最多 50 条，上限 100。
-- [ ] `query` 为空时给目录的第一层；`.gitignore` 忽略的、目录范围之外的不给。
-- [ ] 没有这个目录回 `NOT_FOUND`。
+- [x] `workspaces.searchFiles({ workspaceId, query, limit? })` 在这个目录里找文件和文件夹，回 `{ items: [{ path, kind: 'dir' | 'file' }] }`。`path` 是相对这个目录的路径，最匹配的在前。不给 `limit` 时最多 50 条，上限 100。
+- [x] `query` 为空时给目录的第一层；`.gitignore` 忽略的、目录范围之外的不给。
+- [x] 没有这个目录回 `NOT_FOUND`。
 
 ### 列命令
 
-- [ ] `agents.listCommands({ agentId })` 列这个对话能用的命令，回 `{ commands: [{ name, description, argumentHint, kind }] }`。`name` 不带斜杠；没有参数提示时 `argumentHint` 是 `null`；`kind` 是 `command` 或 `skill`。
-- [ ] 对话不存在回 `NOT_FOUND`；已归档回 `CONFLICT`，不为它起 CLI。
-- [ ] `agents.listDraftCommands({ provider, model?, modeId?, thinkingOptionId?, workspaceId? })` 在还没有对话时按选择列。没选模型用这个提供方的默认模型；没选目录时在私有目录的根里列，列完不多出目录和对话。
-- [ ] 没有这个提供方、没有这个目录回 `NOT_FOUND`；提供方现在不能用（没装、没登录、还在加载）回 `UNAVAILABLE`。
-- [ ] 内部引擎没列成回 `UNAVAILABLE`，它给的原因只进 host 的日志。
+- [x] `agents.listCommands({ agentId })` 列这个对话能用的命令，回 `{ commands: [{ name, description, argumentHint, kind }] }`。`name` 不带斜杠；没有参数提示时 `argumentHint` 是 `null`；`kind` 是 `command` 或 `skill`。
+- [x] 对话不存在回 `NOT_FOUND`；已归档回 `CONFLICT`，不为它起 CLI。
+- [x] `agents.listDraftCommands({ provider, model?, modeId?, thinkingOptionId?, workspaceId? })` 在还没有对话时按选择列。没选模型用这个提供方的默认模型；没选目录时在私有目录的根里列，列完不多出目录和对话。
+- [x] 没有这个提供方、没有这个目录回 `NOT_FOUND`；提供方现在不能用（没装、没登录、还在加载）回 `UNAVAILABLE`。
+- [x] 内部引擎没列成回 `UNAVAILABLE`，它给的原因只进 host 的日志。
 
 ### 测试
 
-- [ ] 契约、会话方法的单测；测试用的假后台答新方法。
-- [ ] 引擎契约测试（真引擎、脚本化的假模型）：claude、codex 各列一次（对话、草稿），目录里自己写的 skill 在里面；找文件的几种情况。
-- [ ] 主链路无头验收带上新接口。
-- [ ] `pnpm check:merge` 通过。
+- [x] 契约、会话方法的单测；测试用的假后台答新方法。
+- [x] 引擎契约测试（真引擎、脚本化的假模型）：claude、codex 各列一次（对话、草稿），目录里自己写的 skill 在里面；找文件的几种情况。
+- [x] 主链路无头验收带上新接口。
+- [x] `pnpm check:merge` 通过。
 
 ## 已定的默认
 
@@ -92,5 +92,11 @@ searchFiles: defineRpc({
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准           | 怎么验的                                                                                                                                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 找文件             | `packages/protocol/src/agents.test.ts`（形状、条数上限）；`plugins/engine/src/host/agents/engine-session.test.ts`「找目录里的文件」；引擎契约测试「找目录里的文件」：按名字、按相对路径、没写字给第一层、`.gitignore` 忽略的和目录外面的不给                                |
+| 列命令：已有的对话 | `engine-session.test.ts`「列命令」：没有参数提示给 `null`、不存在回 `NOT_FOUND`、归档回 `CONFLICT` 而且不问引擎、没列成回 `UNAVAILABLE` 而且引擎的文字只进日志；引擎契约测试「列命令」：claude、codex 的对话列出来的跟同样选择的草稿逐条相同，归档以后回 `CONFLICT`         |
+| 列命令：草稿       | `engine-session.test.ts`「列命令」：没选模型用默认的、没选目录在私有目录的根里列、没有的提供方和目录回 `NOT_FOUND`、提供方不能用回 `UNAVAILABLE`；引擎契约测试「列命令」：claude、codex 都有自带的 compact 和全局的 skill，选了目录多出目录里的 skill，列完不多出对话和目录 |
+| 假后台             | `packages/testkit/src/node/fake-agents-host.test.ts`「列命令」「searchFiles」两条                                                                                                                                                                                           |
+| 主链路无头验收     | `tests/chain/conversation-chain.test.ts`：还没有对话时 B 找得到文件、列得出命令；有了对话以后 B 列得出它的命令                                                                                                                                                              |
+| `pnpm check:merge` | 合并前在本分支的 worktree 里跑                                                                                                                                                                                                                                              |
