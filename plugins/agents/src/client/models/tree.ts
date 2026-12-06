@@ -14,7 +14,7 @@ import {
   type NewDraftInput,
 } from '@openatelier/sdk';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
-import { CHAT_TYPE } from './chat.ts';
+import { CHAT_TYPE } from './chat-type.ts';
 import { ARCHIVED_PAGE_SIZE, visibleRowsOf, type ArchivedView } from './tree-archived.ts';
 import type { TreeBackend } from './tree-backend.ts';
 import { neighborKey } from './tree-navigation.ts';

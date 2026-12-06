@@ -273,3 +273,15 @@
     transition: none;
   }
 }
+
+/* 分叉发出去以后、新对话打开之前，图标转着 */
+.forking {
+  display: inline-flex;
+  animation: fork-spin 0.9s linear infinite;
+}
+
+@keyframes fork-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

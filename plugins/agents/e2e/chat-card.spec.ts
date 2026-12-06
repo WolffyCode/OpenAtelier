@@ -415,3 +415,17 @@ test('排队的消息：「编辑」撤回来放进输入框，「立即发」�
   await expect(page.getByText('the promoted one')).toBeVisible();
   held.release();
 });
+
+test('一轮说完分叉：新对话带着原对话的记录（需求 0063）', async ({ page }) => {
+  const agentId = await startConversation('MARK_FORK', '先这样，后面再说');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('先这样，后面再说')).toBeVisible();
+  await page.getByRole('button', { name: '分叉', exact: true }).click(WITHOUT_SCROLLING);
+  // 新对话在新页签里打开：输入框空着，上方写着带了原对话的几条
+  await expect(page.getByText(/带了.*条记录/u)).toBeVisible();
+  await expect(chatInput(page)).toHaveValue('');
+  // 不带了：那一条没了，输入框照常能用
+  await page.getByRole('button', { name: '不带这段记录' }).click(WITHOUT_SCROLLING);
+  await expect(page.getByText(/带了.*条记录/u)).toHaveCount(0);
+});

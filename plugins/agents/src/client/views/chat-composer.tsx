@@ -32,13 +32,14 @@ import {
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { cliReadinessOf } from '../models/chat-choice.ts';
 import { composerKeyAction } from '../models/chat-keys.ts';
-import type { ChatPlace } from '../models/chat-view-model.ts';
+import type { ChatPlace, ForkNotice } from '../models/chat-view-model.ts';
 import { ROLES } from './aria.ts';
 import { BackgroundWork } from './background-work.tsx';
 import { FixedPlace, PlaceStrip } from './chat-place.tsx';
 import { ChatStarters } from './chat-starters.tsx';
-import { ContextRing } from './context-ring.tsx';
 import styles from './composer.module.css';
+import { ContextRing } from './context-ring.tsx';
+import { ForkNoticeView } from './fork-notice.tsx';
 
 /** 输入框上方的红字。`canRetry` 为真时右边有「重试」：只有发送失败能原样再发一次。 */
 export interface ComposerError {
@@ -86,6 +87,10 @@ export interface ComposerProps {
   readonly onWorkspace: (workspaceId: WorkspaceId | null) => void;
   /** 经文件选择器选别的目录。 */
   readonly onPickWorkspace: () => void;
+  /** 草稿上带着的那段历史（分叉来的）；没带时为 `null`。 */
+  readonly forkSource: ForkNotice | null;
+  /** 不带那段历史了。 */
+  readonly onDropForkHistory: () => void;
   /** 撤回一条排队的消息，文字放回输入框。 */
   readonly onEditQueued: (messageId: string) => void;
   /** 现在就发这一条和排在它前面的。 */
@@ -190,6 +195,7 @@ function Notices(props: ComposerProps): ReactNode {
   return (
     <>
       <BackgroundWork items={props.backgroundWork} onStop={props.onStopWork} />
+      <ForkNoticeView notice={props.forkSource} onDrop={props.onDropForkHistory} />
       {switchTarget === null ? null : (
         <div className={styles.switchNotice}>
           <span>{formatMessage(text.switchNotice, { target: switchTarget })}</span>
