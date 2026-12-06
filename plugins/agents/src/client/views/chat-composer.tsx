@@ -1,0 +1,379 @@
+import {
+  formatMessage,
+  type ChatRenderScope,
+  type ChatSessionInfo,
+  type ProviderChoice,
+  type ProviderInfo,
+  type QueueState,
+  type Workspace,
+  type WorkspaceId,
+} from '@openatelier/sdk';
+import {
+  ComposerControls,
+  Icon,
+  IconButton,
+  joinClassNames,
+  subtleScrollbar,
+  useText,
+} from '@openatelier/ui';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { chatMessages } from '../../../i18n/chat-messages.ts';
+import { composerKeyAction } from '../models/chat-keys.ts';
+import { ChatPopover } from './chat-popover.tsx';
+import styles from './chat.module.css';
+import { ROLES } from './aria.ts';
+
+/** 输入区要的东西和能做的事。 */
+export interface ComposerProps {
+  readonly scope: ChatRenderScope;
+  readonly session: ChatSessionInfo;
+  readonly draftText: string;
+  readonly choice: ProviderChoice | null;
+  readonly providers: readonly ProviderInfo[] | null;
+  readonly isRunning: boolean;
+  readonly hasPending: boolean;
+  /** 只读的页面、连不上后台时：能看不能发。 */
+  readonly isDisabled: boolean;
+  /** 这张卡里自己发过的消息，最新的在后。 */
+  readonly sentTexts: readonly string[];
+  readonly workspaces: readonly Workspace[];
+  readonly workspaceId: WorkspaceId | null;
+  readonly queue: QueueState | null;
+  /** 暂存的换 CLI 换成了什么（写在提示里）；没有时为 `null`。 */
+  readonly switchTarget: string | null;
+  /** 上一次发送失败的提示；没有时为 `null`。 */
+  readonly error: string | null;
+  readonly onTextChange: (text: string) => void;
+  readonly onSend: (whileRunning: 'steer' | 'queue') => void;
+  readonly onStop: () => void;
+  readonly onChoice: (choice: ProviderChoice) => void;
+  readonly onCancelSwitch: () => void;
+  readonly onWorkspace: (workspaceId: WorkspaceId) => void;
+}
+
+const TOOLBAR = 'toolbar';
+const ABOVE_INPUT = 'above-input';
+const ATTACHMENTS = 'attachments';
+const SETTINGS_ICON = 'settings';
+const SEND_ICON = 'arrow-up';
+const STOP_ICON = 'square';
+const FOLDER_ICON = 'folder';
+const CHEVRON_ICON = 'chevron-down';
+const ICON_SIZE = 14;
+const SMALL_ICON = 12;
+const PLAIN_BUTTON = 'button';
+const STEER = 'steer';
+const QUEUE = 'queue';
+
+/**
+ * 输入框的文字：打字时先改自己这份，再交给共享的草稿；草稿那边变了（发出去被清空、别处的输入框改了）才跟过来。
+ * 自己交出去的那几份回来时认得出来，不会把刚打的字盖回去。
+ */
+function useDraftText(draftText: string, onTextChange: (text: string) => void) {
+  const [text, setText] = useState(draftText);
+  const sentRef = useRef<string[]>([]);
+  useEffect(() => {
+    const echoAt = sentRef.current.indexOf(draftText);
+    if (echoAt >= 0) {
+      sentRef.current.splice(0, echoAt + 1);
+      return;
+    }
+    sentRef.current = [];
+    setText(draftText);
+  }, [draftText]);
+  const change = useCallback(
+    (next: string) => {
+      setText(next);
+      sentRef.current.push(next);
+      onTextChange(next);
+    },
+    [onTextChange],
+  );
+  return [text, change] as const;
+}
+
+function LocationPicker(props: {
+  readonly isDraft: boolean;
+  readonly workspaces: readonly Workspace[];
+  readonly workspaceId: WorkspaceId | null;
+  readonly cwd: string | null;
+  readonly isDisabled: boolean;
+  readonly onWorkspace: (workspaceId: WorkspaceId) => void;
+}): ReactNode {
+  const text = useText(chatMessages);
+  const [isOpen, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const current = props.workspaces.find((workspace) => workspace.id === props.workspaceId);
+  const label = current?.name ?? props.cwd?.split('/').at(-1) ?? text.chooseLocation;
+  if (!props.isDraft) {
+    return (
+      <span className={styles.location} title={text.locationLocked}>
+        <Icon name={FOLDER_ICON} size={SMALL_ICON} />
+        {label}
+      </span>
+    );
+  }
+  return (
+    <span className={styles.anchor}>
+      <button
+        type={PLAIN_BUTTON}
+        className={joinClassNames(styles.location, styles.locationButton)}
+        aria-label={text.location}
+        aria-expanded={isOpen}
+        disabled={props.isDisabled}
+        onClick={() => setOpen(!isOpen)}
+      >
+        <Icon name={FOLDER_ICON} size={SMALL_ICON} />
+        {label}
+        <Icon name={CHEVRON_ICON} size={SMALL_ICON} />
+      </button>
+      <ChatPopover isOpen={isOpen} onClose={close} label={text.location} className={styles.menu}>
+        {props.workspaces.map((workspace) => (
+          <button
+            key={workspace.id}
+            type={PLAIN_BUTTON}
+            role={ROLES.menuItemRadio}
+            aria-checked={workspace.id === props.workspaceId}
+            className={joinClassNames(
+              styles.menuItem,
+              workspace.id === props.workspaceId && styles.on,
+            )}
+            title={workspace.path}
+            onClick={() => {
+              props.onWorkspace(workspace.id);
+              close();
+            }}
+          >
+            <Icon name={FOLDER_ICON} size={SMALL_ICON} />
+            {workspace.name}
+          </button>
+        ))}
+      </ChatPopover>
+    </span>
+  );
+}
+
+function SettingsButton(props: { readonly isDisabled: boolean }): ReactNode {
+  const text = useText(chatMessages);
+  const [isOpen, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <span className={styles.anchor}>
+      <IconButton
+        icon={SETTINGS_ICON}
+        label={text.settings}
+        iconSize={ICON_SIZE}
+        disabled={props.isDisabled}
+        onClick={() => setOpen(!isOpen)}
+      />
+      <ChatPopover isOpen={isOpen} onClose={close} label={text.settings}>
+        <div className={styles.popoverNote}>{text.settingsLater}</div>
+      </ChatPopover>
+    </span>
+  );
+}
+
+function Notices(props: ComposerProps): ReactNode {
+  const text = useText(chatMessages);
+  const { queue, switchTarget, error } = props;
+  const queued = queue?.items ?? [];
+  return (
+    <>
+      {switchTarget === null ? null : (
+        <div className={styles.switchNotice}>
+          <span>{formatMessage(text.switchNotice, { target: switchTarget })}</span>
+          <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onCancelSwitch}>
+            {text.cancelSwitch}
+          </button>
+        </div>
+      )}
+      {queued.length === 0 ? null : (
+        <div className={joinClassNames(styles.queue, subtleScrollbar)}>
+          <div className={styles.queueTitle}>
+            {formatMessage(text.queueTitle, { n: queued.length })}
+          </div>
+          {queue?.held === true ? <div className={styles.queueHeld}>{text.queueHeld}</div> : null}
+          {queued.map((item) => (
+            <div key={item.id} className={styles.queueItem}>
+              {item.text}
+            </div>
+          ))}
+        </div>
+      )}
+      {error === null ? null : (
+        <div className={styles.sendError} role={ROLES.alert}>
+          <span>{error}</span>
+          <button
+            type={PLAIN_BUTTON}
+            className={styles.linkButton}
+            onClick={() => props.onSend(STEER)}
+          >
+            {text.retry}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function hintOf(props: ComposerProps, text: ReturnType<typeof chatMessages.pick>): string {
+  if (props.session.isDraft) {
+    return text.draftHint;
+  }
+  if (props.hasPending) {
+    return text.pendingHint;
+  }
+  return props.isRunning ? text.runningHint : '';
+}
+
+function placeholderOf(props: ComposerProps, text: ReturnType<typeof chatMessages.pick>): string {
+  if (props.session.isDraft) {
+    return text.placeholderDraft;
+  }
+  return props.hasPending ? text.placeholderPending : text.placeholderLive;
+}
+
+/** 输入框按键对应的事：发、排队、停止、离开输入框、翻出上一条。 */
+function useComposerKeys(props: ComposerProps, draft: string, setDraft: (text: string) => void) {
+  const { isRunning, onSend, onStop } = props;
+  const isEmpty = draft.trim() === '';
+  return (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    const action = composerKeyAction({
+      key: event.key,
+      isShift: event.shiftKey,
+      isControl: event.ctrlKey,
+      isMeta: event.metaKey,
+      isAlt: event.altKey,
+      isComposing: event.nativeEvent.isComposing,
+      isRunning,
+      isTextEmpty: draft === '',
+      hasPopover: false,
+    });
+    if (action === null) {
+      return;
+    }
+    // 处理了的键不往外传：Esc 不会还原放大的卡，↩ 不会被卡片的快捷键接走
+    event.preventDefault();
+    event.stopPropagation();
+    const effects: Record<NonNullable<typeof action>, () => void> = {
+      send: () => (isEmpty ? undefined : onSend(STEER)),
+      queue: () => (isEmpty ? undefined : onSend(QUEUE)),
+      stop: onStop,
+      blur: () => event.currentTarget.blur(),
+      recallLast: () => setDraft(props.sentTexts.at(-1) ?? ''),
+      closePopover: () => undefined,
+    };
+    effects[action]();
+  };
+}
+
+function SendButton(props: {
+  readonly isRunning: boolean;
+  readonly isEmpty: boolean;
+  readonly isDisabled: boolean;
+  readonly onSend: () => void;
+  readonly onStop: () => void;
+}): ReactNode {
+  const text = useText(chatMessages);
+  if (props.isRunning && props.isEmpty) {
+    return (
+      <IconButton icon={STOP_ICON} label={text.stop} iconSize={ICON_SIZE} onClick={props.onStop} />
+    );
+  }
+  return (
+    <IconButton
+      icon={SEND_ICON}
+      label={text.send}
+      iconSize={ICON_SIZE}
+      className={styles.send}
+      disabled={props.isDisabled || props.isEmpty}
+      onClick={props.onSend}
+    />
+  );
+}
+
+/**
+ * 输入区：输入框上方的提示（暂存的切换、排队的消息、没发出去），输入框，下面一排（插件控件、⚙、发送或停止），
+ * 再下面一行（位置、当前该知道的一句话）。
+ */
+export function ChatComposer(props: ComposerProps): ReactNode {
+  const text = useText(chatMessages);
+  const { isDisabled } = props;
+  const [draft, setDraft] = useDraftText(props.draftText, props.onTextChange);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const onKeyDown = useComposerKeys(props, draft, setDraft);
+  const insertText = (inserted: string) => {
+    const start = inputRef.current?.selectionStart ?? draft.length;
+    const end = inputRef.current?.selectionEnd ?? draft.length;
+    setDraft(draft.slice(0, start) + inserted + draft.slice(end));
+  };
+  const controlProps = {
+    scope: props.scope,
+    session: props.session,
+    draftText: draft,
+    choice: props.choice,
+    providers: props.providers,
+    actions: { insertText, setChoice: props.onChoice },
+  };
+  const placeholder = placeholderOf(props, text);
+  const isEmpty = draft.trim().length === 0;
+  return (
+    <div className={styles.composer}>
+      <Notices {...props} />
+      <ComposerControls slot={ABOVE_INPUT} {...controlProps} />
+      <div className={joinClassNames(styles.inputBox, isDisabled && styles.disabled)}>
+        <div className={styles.attachments}>
+          <ComposerControls slot={ATTACHMENTS} {...controlProps} />
+        </div>
+        <textarea
+          ref={inputRef}
+          className={joinClassNames(styles.input, subtleScrollbar)}
+          value={draft}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          disabled={isDisabled}
+          rows={2}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+        <div className={styles.toolbar}>
+          <ComposerControls slot={TOOLBAR} {...controlProps} />
+          <SettingsButton isDisabled={isDisabled} />
+          <span className={styles.toolbarGap} />
+          <SendButton
+            isRunning={props.isRunning}
+            isEmpty={isEmpty}
+            isDisabled={isDisabled}
+            onSend={() => props.onSend(STEER)}
+            onStop={props.onStop}
+          />
+        </div>
+      </div>
+      <BelowRow {...props} />
+    </div>
+  );
+}
+
+function BelowRow(props: ComposerProps): ReactNode {
+  const text = useText(chatMessages);
+  return (
+    <div className={styles.below}>
+      <LocationPicker
+        isDraft={props.session.isDraft}
+        workspaces={props.workspaces}
+        workspaceId={props.workspaceId}
+        cwd={props.session.cwd}
+        isDisabled={props.isDisabled}
+        onWorkspace={props.onWorkspace}
+      />
+      <span className={styles.hint}>{hintOf(props, text)}</span>
+    </div>
+  );
+}

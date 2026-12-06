@@ -1,0 +1,198 @@
+import type { ChatItem, ConversationItem, LocalUserMessage, ToolDetail } from '@openatelier/sdk';
+
+/** 工具调用合成一行时按哪几类计数；排的顺序就是摘要里的顺序。 */
+export const TOOL_SUMMARY_KINDS = ['read', 'search', 'edit', 'shell', 'other'] as const;
+
+/** 摘要里的一类。 */
+export type ToolSummaryKind = (typeof TOOL_SUMMARY_KINDS)[number];
+
+/** 一组连续的工具调用里每一类有几次；没有的类不在里面。 */
+export type ToolSummary = Readonly<Partial<Record<ToolSummaryKind, number>>>;
+
+/** 时间线上的一行。 */
+export type TimelineRow =
+  | {
+      readonly kind: 'item';
+      readonly key: string;
+      readonly item: ConversationItem;
+      /** 这一条还在长：对话在跑、它又是最后一条。 */
+      readonly isStreaming: boolean;
+      /** 是不是一组工具调用展开后里面的一步。 */
+      readonly isNested: boolean;
+    }
+  | {
+      readonly kind: 'tools';
+      readonly key: string;
+      readonly summary: ToolSummary;
+      /** 有没有还在跑的一步。 */
+      readonly isRunning: boolean;
+      readonly isExpanded: boolean;
+    }
+  | {
+      readonly kind: 'footer';
+      readonly key: string;
+      /** 这一轮还在跑：画跳的点、计时和「停止」。 */
+      readonly isRunning: boolean;
+      /** 这一轮从第一条到最后一条的时间（毫秒时间戳）。 */
+      readonly startedAt: number;
+      readonly endedAt: number;
+      /** 「复制这一轮」复制的文字：这一轮的回复，按先后接起来。 */
+      readonly copyText: string;
+    };
+
+/** 时间线怎么排：对话在不在跑、展开了哪些组。 */
+export interface TimelineInput {
+  readonly items: readonly ConversationItem[];
+  readonly isRunning: boolean;
+  readonly expandedKeys: readonly string[];
+}
+
+const TOOL_PREFIX = 'tool.';
+/** 计划、提问是工具调用，但各自是一张卡，不合进摘要。 */
+const STANDALONE_TOOLS: ReadonlySet<string> = new Set(['tool.plan', 'tool.question']);
+const GROUP_KEY_PREFIX = 'tools:';
+const FOOTER_KEY_PREFIX = 'footer:';
+const TURN_SEPARATOR = '\n\n';
+
+const SUMMARY_KIND_BY_DETAIL: Readonly<Partial<Record<ToolDetail['type'], ToolSummaryKind>>> = {
+  read: 'read',
+  search: 'search',
+  fetch: 'search',
+  edit: 'edit',
+  write: 'edit',
+  shell: 'shell',
+};
+
+type ToolItem = Extract<ChatItem, { data: { callId: string } }>;
+
+function isUserMessage(item: ConversationItem): boolean {
+  return item.kind === 'message.user';
+}
+
+function isGroupedTool(item: ConversationItem): item is ToolItem {
+  return (
+    item.kind.startsWith(TOOL_PREFIX) && !STANDALONE_TOOLS.has(item.kind) && 'callId' in item.data
+  );
+}
+
+function summaryOf(tools: readonly ToolItem[]): ToolSummary {
+  const counts: Partial<Record<ToolSummaryKind, number>> = {};
+  for (const tool of tools) {
+    const kind = SUMMARY_KIND_BY_DETAIL[tool.data.detail.type] ?? 'other';
+    counts[kind] = (counts[kind] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/** 一组工具调用的展开键：按组里第一步的 id，组长了也不变。 */
+export function toolGroupKey(firstToolId: string): string {
+  return `${GROUP_KEY_PREFIX}${firstToolId}`;
+}
+
+/** 一轮：从一条自己的消息到下一条之前；对话开头没有自己的消息时，开头那些也算一轮。 */
+function splitTurns(items: readonly ConversationItem[]): ConversationItem[][] {
+  const turns: ConversationItem[][] = [];
+  for (const item of items) {
+    const current = turns.at(-1);
+    if (current === undefined || isUserMessage(item)) {
+      turns.push([item]);
+    } else {
+      current.push(item);
+    }
+  }
+  return turns;
+}
+
+function timeOf(item: ConversationItem): number {
+  return Date.parse(item.at);
+}
+
+function footerOf(turn: readonly ConversationItem[], isRunning: boolean): TimelineRow | null {
+  const [first] = turn;
+  const last = turn.at(-1);
+  const hasReply = turn.some((item) => !isUserMessage(item));
+  if (first === undefined || last === undefined || (!hasReply && !isRunning)) {
+    return null;
+  }
+  const replies = turn.flatMap((item) =>
+    item.kind === 'message.assistant' ? [item.data.text] : [],
+  );
+  return {
+    kind: 'footer',
+    key: `${FOOTER_KEY_PREFIX}${first.id}`,
+    isRunning,
+    startedAt: timeOf(first),
+    endedAt: timeOf(last),
+    copyText: replies.join(TURN_SEPARATOR),
+  };
+}
+
+// 一轮里的条目：连续的工具调用合成一组，展开的组后面跟着组里的每一步
+function turnRows(
+  turn: readonly ConversationItem[],
+  streamingId: string | null,
+  expanded: ReadonlySet<string>,
+): TimelineRow[] {
+  const rows: TimelineRow[] = [];
+  let index = 0;
+  while (index < turn.length) {
+    const item = turn[index];
+    if (item === undefined) {
+      break;
+    }
+    if (!isGroupedTool(item)) {
+      rows.push({
+        kind: 'item',
+        key: item.id,
+        item,
+        isStreaming: item.id === streamingId,
+        isNested: false,
+      });
+      index += 1;
+      continue;
+    }
+    const tools: ToolItem[] = [];
+    for (let next = turn[index]; next !== undefined && isGroupedTool(next); next = turn[index]) {
+      tools.push(next);
+      index += 1;
+    }
+    const key = toolGroupKey(item.id);
+    const isExpanded = expanded.has(key);
+    const isRunning = tools.some((tool) => tool.data.status === 'running');
+    rows.push({ kind: 'tools', key, summary: summaryOf(tools), isRunning, isExpanded });
+    if (isExpanded) {
+      rows.push(
+        ...tools.map((tool) => ({
+          kind: 'item' as const,
+          key: tool.id,
+          item: tool,
+          isStreaming: tool.id === streamingId,
+          isNested: true,
+        })),
+      );
+    }
+  }
+  return rows;
+}
+
+/**
+ * 时间线的行：按一轮一轮排，一轮里连续的工具调用合成一组（计划、提问不合），每轮底下一行用时和复制；
+ * 对话在跑时最后一轮底下是跳的点和停止，最后一条是「还在长」的那条。
+ */
+export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
+  const expanded = new Set(input.expandedKeys);
+  const last = input.items.at(-1);
+  const streamingId = input.isRunning && last !== undefined ? last.id : null;
+  const turns = splitTurns(input.items);
+  return turns.flatMap((turn, index) => {
+    const isLastTurn = index === turns.length - 1;
+    const footer = footerOf(turn, input.isRunning && isLastTurn);
+    const rows = turnRows(turn, streamingId, expanded);
+    return footer === null ? rows : [...rows, footer];
+  });
+}
+
+/** 自己刚发、还没等到回声的那条消息（它没有位置）。 */
+export function isLocalMessage(item: ConversationItem): item is LocalUserMessage {
+  return item.position === null;
+}
