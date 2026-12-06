@@ -52,6 +52,10 @@ export interface TopicOpening<Spec extends TopicSpec> {
  * 话题实现往订阅方推增量的出口。
  * - `push`：推一条增量。序号来源是 `source` 的话题要给它在来源里的位置；开场之前推的先攒着，开场之后 host 丢掉
  *   `seq` 不比开场新的，所以实现可以先订阅来源、再取开场数据，不用自己去重。
+ * - `refresh`：原地刷新。来源里已有的一条数据后来补上了内容、来源却没给它新的位置时用（比如一轮跑完，给它
+ *   最后一条回复补上这一轮的统计）：推一条不占新位置的增量，订阅方照收、游标不动。同一条刷新订阅方可能收到不止
+ *   一次（带游标重订时开场里会再补），所以它的内容必须能重复应用；带游标重订时，实现要把订阅方的游标那个位置上
+ *   或之后刷新过的数据一起补上。序号来源是 `host` 的话题用不着它：它在那里跟 `push` 一样占一个新序号。
  * - `reset`：来源换了 `epoch`、或者没法接着推了。host 发 `sub.reset`，订阅方带自己的游标重订。
  */
 export interface TopicSink<Spec extends TopicSpec> {
@@ -59,6 +63,7 @@ export interface TopicSink<Spec extends TopicSpec> {
     [event: z.input<Spec['event']>, position?: SourcePosition],
     void
   >;
+  readonly refresh: BivariantFunction<[event: z.input<Spec['event']>], void>;
   readonly reset: () => void;
 }
 

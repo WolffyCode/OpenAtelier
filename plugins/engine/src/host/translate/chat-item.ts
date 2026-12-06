@@ -154,5 +154,6 @@ export function toChatItem(row: EngineRow, epoch: string, log: TranslateLog): Ch
     turnId: row.turnId ?? null,
     at: row.timestamp,
     position: { epoch, seqStart: row.seqStart, seqEnd: row.seqEnd },
+    ...(row.turnMetrics === undefined ? {} : { turnMetrics: row.turnMetrics }),
   });
 }

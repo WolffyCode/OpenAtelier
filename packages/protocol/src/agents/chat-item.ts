@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { jsonValueSchema } from '../json.ts';
+import { agentMetricSchema } from './agent.ts';
 import {
   editDetailSchema,
   fetchDetailSchema,
@@ -42,12 +43,19 @@ const itemBase = {
   position: chatItemPositionSchema,
 };
 
+/**
+ * 回合统计只挂在回合的尾巴上：这一轮最后一条回复，没有回复时是最后一条工具调用（照内部引擎的规则）。
+ * 一组排好的显示字（模型、用时、token、花费……各家提供方给的不一样），回合跑完时原地更新到那一条上。
+ */
+const turnFooter = { turnMetrics: z.array(agentMetricSchema).optional() };
+
 /** 工具调用的状态，照内部引擎。 */
 export const toolCallStatusSchema = z.enum(['running', 'completed', 'failed', 'canceled']);
 
 function toolItem<Kind extends string, Detail extends z.ZodType>(kind: Kind, detail: Detail) {
   return z.object({
     ...itemBase,
+    ...turnFooter,
     kind: z.literal(kind),
     data: z.object({
       callId: z.string().min(1),
@@ -58,10 +66,6 @@ function toolItem<Kind extends string, Detail extends z.ZodType>(kind: Kind, det
       detail,
     }),
   });
-}
-
-function textItem<Kind extends string>(kind: Kind) {
-  return z.object({ ...itemBase, kind: z.literal(kind), data: z.object({ text: z.string() }) });
 }
 
 /** 自己发的消息。`messageId` 是发的时候给的那个，客户端按它把「发送中」的那条换成真的。 */
@@ -134,6 +138,23 @@ export const providerSwitchItemSchema = z.object({
   }),
 });
 
+const textData = z.object({ text: z.string() });
+
+/** agent 的回复。 */
+export const assistantMessageItemSchema = z.object({
+  ...itemBase,
+  ...turnFooter,
+  kind: z.literal('message.assistant'),
+  data: textData,
+});
+
+/** agent 的思考。 */
+export const reasoningItemSchema = z.object({
+  ...itemBase,
+  kind: z.literal('reasoning'),
+  data: textData,
+});
+
 /**
  * 条目流里的一条。`kind` 照本仓库的 `<大类>.<小类>` 规范，跟内部引擎的条目一一对应：
  * `message.user` ← `user_message`，`message.assistant` ← `assistant_message`，`reasoning` ← `reasoning`，
@@ -142,8 +163,8 @@ export const providerSwitchItemSchema = z.object({
  */
 export const chatItemSchema = z.discriminatedUnion('kind', [
   userMessageItemSchema,
-  textItem('message.assistant'),
-  textItem('reasoning'),
+  assistantMessageItemSchema,
+  reasoningItemSchema,
   toolItem('tool.shell', shellDetailSchema),
   toolItem('tool.read', readDetailSchema),
   toolItem('tool.edit', editDetailSchema),

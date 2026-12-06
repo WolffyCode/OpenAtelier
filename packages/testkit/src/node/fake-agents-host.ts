@@ -2,6 +2,7 @@ import {
   hostIdSchema,
   type Agent,
   type AgentId,
+  type BackgroundWorkItem,
   type HostId,
   type ServiceStatus,
 } from '@openatelier/sdk';
@@ -29,6 +30,8 @@ export interface FakeAgentsControl {
   patchAgent(agentId: AgentId, patch: AgentPatch): Promise<Agent>;
   /** 删掉一个对话。 */
   removeAgent(agentId: AgentId): Promise<void>;
+  /** 摆一个对话的后台任务（整份换掉），推给订了它的客户端，对话上的个数跟着变。 */
+  setBackgroundWork(agentId: AgentId, items: readonly BackgroundWorkItem[]): Promise<void>;
   /** 改对话服务或目录服务的可用状态。 */
   setServiceStatus(service: (typeof FAKE_SERVICES)[number], status: ServiceStatus): Promise<void>;
   /** 对话服务、目录服务收到过的方法调用，按先后。 */
@@ -71,6 +74,9 @@ export async function startFakeAgentsHost(): Promise<FakeAgentsHost> {
     patchAgent: (agentId, patch) => proxy.call('patchAgent', { hostId, agentId, patch }),
     removeAgent: async (agentId) => {
       await proxy.call('removeAgent', { hostId, agentId });
+    },
+    setBackgroundWork: async (agentId, items) => {
+      await proxy.call('setBackgroundWork', { hostId, agentId, items: [...items] });
     },
     setServiceStatus: async (service, status) => {
       await proxy.call('setServiceStatus', { hostId, service, status });

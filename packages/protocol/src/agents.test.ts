@@ -41,6 +41,45 @@ const agent = {
   attentionTimestamp: null,
   pendingPermissions: [permission],
   lastError: null,
+  activeTurn: { turnId: 't1', startedAt: '2026-12-04T10:00:00.000Z' },
+  usage: { inputTokens: 1200, outputTokens: 80, contextWindowMaxTokens: 200000 },
+  sessionMetrics: [{ label: 'Cost', value: '$0.12', tone: 'warning' }],
+  backgroundWork: { count: 2, runningCount: 1 },
+};
+
+const idleAgent = {
+  ...agent,
+  status: 'idle',
+  activeTurn: null,
+  usage: null,
+  sessionMetrics: [],
+  backgroundWork: null,
+};
+
+const turnMetrics = [
+  { label: 'Elapsed', value: '4s' },
+  { label: 'Tokens', value: '1.2k in · 80 out', tone: 'default' },
+];
+
+const backgroundWork = {
+  items: [
+    {
+      id: 'bg-1',
+      kind: 'shell',
+      description: '起开发服务',
+      command: 'pnpm dev',
+      startedAt: '2026-12-04T10:00:00.000Z',
+      canStop: true,
+    },
+    {
+      id: 'bg-2',
+      kind: 'monitor',
+      description: null,
+      command: null,
+      startedAt: '2026-12-04T10:00:02.000Z',
+      canStop: false,
+    },
+  ],
 };
 
 const page = {
@@ -84,8 +123,14 @@ const samples: Record<string, Sample> = {
   },
   'get 的出参': {
     schema: methods.get.output,
-    valid: [agent],
-    invalid: [{ ...agent, status: 'paused' }],
+    valid: [agent, idleAgent],
+    invalid: [
+      { ...agent, status: 'paused' },
+      { ...agent, activeTurn: undefined },
+      { ...agent, usage: { inputTokens: '很多' } },
+      { ...agent, sessionMetrics: [{ label: 'Cost' }] },
+      { ...agent, backgroundWork: { count: 1 } },
+    ],
   },
   'create 的入参': {
     schema: methods.create.input,
@@ -311,6 +356,31 @@ const samples: Record<string, Sample> = {
     schema: topics.queue.snapshot,
     valid: [queue, { held: false, items: [] }],
     invalid: [{ items: [] }],
+  },
+  'timeline 的增量：带回合统计的条目': {
+    schema: topics.timeline.event,
+    valid: [{ kind: 'item', item: { ...page.items[0], turnMetrics } }],
+    invalid: [{ kind: 'item', item: { ...page.items[0], turnMetrics: [{ label: 'Elapsed' }] } }],
+  },
+  'backgroundWork 的参数': {
+    schema: topics.backgroundWork.args,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{}],
+  },
+  'backgroundWork 的开场': {
+    schema: topics.backgroundWork.snapshot,
+    valid: [backgroundWork, { items: [] }],
+    invalid: [{}, { items: [{ ...backgroundWork.items[0], stopToken: 'secret', canStop: 'yes' }] }],
+  },
+  'backgroundWork 的增量': {
+    schema: topics.backgroundWork.event,
+    valid: [backgroundWork],
+    invalid: [{ items: [{ id: 'bg-1' }] }],
+  },
+  'stopBackgroundWork 的入参': {
+    schema: methods.stopBackgroundWork.input,
+    valid: [{ agentId: AGENT_ID, itemId: 'bg-1' }],
+    invalid: [{ agentId: AGENT_ID }, { agentId: AGENT_ID, itemId: '' }],
   },
   'workspaces.open 的入参': {
     schema: workspacesContract.methods.open.input,
@@ -609,11 +679,17 @@ test('三个服务的方法和话题都在', () => {
     'rename',
     'respond',
     'send',
+    'stopBackgroundWork',
     'switchProvider',
     'unarchive',
     'withdrawQueued',
   ]);
-  expect(Object.keys(agentsContract.topics).toSorted()).toEqual(['list', 'queue', 'timeline']);
+  expect(Object.keys(agentsContract.topics).toSorted()).toEqual([
+    'backgroundWork',
+    'list',
+    'queue',
+    'timeline',
+  ]);
   expect(agentsContract.topics.timeline.sequence).toBe('source');
   expect(agentsContract.methods.respond.risk).toBe('privileged');
 });
@@ -628,6 +704,7 @@ test('新方法的风险等级', () => {
     reload: all.reload.risk,
     withdrawQueued: all.withdrawQueued.risk,
     promoteQueued: all.promoteQueued.risk,
+    stopBackgroundWork: all.stopBackgroundWork.risk,
   }).toEqual({
     rename: 'safe',
     unarchive: 'safe',
@@ -636,6 +713,7 @@ test('新方法的风险等级', () => {
     reload: 'destructive',
     withdrawQueued: 'safe',
     promoteQueued: 'privileged',
+    stopBackgroundWork: 'destructive',
   });
 });
 
@@ -646,4 +724,23 @@ test('改名的标题去掉首尾空白', () => {
     agentId: AGENT_ID,
     title: '新标题',
   });
+});
+
+test('回合统计只挂在回复和工具调用上；后台任务的开场不带停用的凭据', () => {
+  const userItem = {
+    ...itemBase,
+    id: 'seq:1',
+    kind: 'message.user',
+    data: { text: '你好', messageId: 'm-1' },
+  };
+  expect(chatItemSchema.parse({ ...userItem, turnMetrics })).not.toHaveProperty('turnMetrics');
+  expect(chatItemSchema.parse({ ...page.items[0], turnMetrics })).toHaveProperty(
+    'turnMetrics',
+    turnMetrics,
+  );
+  const [first] = backgroundWork.items;
+  const parsed = topics.backgroundWork.snapshot.parse({
+    items: [{ ...first, stopToken: 'secret' }],
+  });
+  expect(parsed.items[0]).not.toHaveProperty('stopToken');
 });

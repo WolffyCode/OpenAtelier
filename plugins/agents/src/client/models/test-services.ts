@@ -115,6 +115,7 @@ export function fakeConversations(): {
     stageSwitch: unused('conversations.stageSwitch'),
     send: unused('conversations.send'),
     loadOlder: unused('conversations.loadOlder'),
+    stopBackgroundWork: unused('conversations.stopBackgroundWork'),
     list: () => {
       openLeases += 1;
       return {

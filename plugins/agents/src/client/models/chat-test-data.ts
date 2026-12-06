@@ -122,6 +122,10 @@ export function agentOf(overrides: Partial<Agent> = {}): Agent {
     attentionTimestamp: null,
     pendingPermissions: [],
     lastError: null,
+    activeTurn: null,
+    usage: null,
+    sessionMetrics: [],
+    backgroundWork: null,
     ...overrides,
   };
 }
@@ -199,6 +203,7 @@ export function conversationOf(patch: Partial<Conversation> = {}): Conversation 
       isLoadingOlder: false,
     },
     queue: null,
+    backgroundWork: null,
     draft: { text: '', images: [], workspaceId: null, choice: null },
     stagedSwitch: null,
     sync: 'idle',

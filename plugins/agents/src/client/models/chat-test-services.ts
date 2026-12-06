@@ -198,6 +198,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     loadOlder: async () => {
       olderLoads += 1;
     },
+    stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
     list: () => list,
   };
   return {

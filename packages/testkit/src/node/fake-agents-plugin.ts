@@ -11,6 +11,8 @@ import {
   workspacesContract,
   type Agent,
   type AgentId,
+  type BackgroundWorkItem,
+  type BackgroundWorkState,
   type Context,
   type ProvidedService,
   type ProviderInfo,
@@ -68,6 +70,11 @@ class FakeData {
   readonly agents = new FilteredTable<Agent>();
   readonly workspaces = new FilteredTable<Workspace>();
   readonly calls: FakeCall[] = [];
+  private readonly backgroundWork = new Map<AgentId, readonly BackgroundWorkItem[]>();
+  private readonly backgroundWorkWatchers = new Map<
+    AgentId,
+    Set<(state: BackgroundWorkState) => void>
+  >();
   private workspaceCount = 0;
   private readonly privateRoot: string;
   private privateRealRoot: Promise<string> | undefined;
@@ -98,6 +105,32 @@ class FakeData {
     });
     this.agents.put(agent);
     return agent;
+  }
+
+  /** 这个对话现在的后台任务。 */
+  backgroundWorkOf(agentId: AgentId): BackgroundWorkState {
+    return { items: [...(this.backgroundWork.get(agentId) ?? [])] };
+  }
+
+  /** 换掉这个对话的后台任务：推给订了它的，对话上的个数跟着变（照内部引擎，清空以后是 0 个，不是 `null`）。 */
+  setBackgroundWork(agentId: AgentId, items: readonly BackgroundWorkItem[]): void {
+    this.requireAgent(agentId);
+    this.backgroundWork.set(agentId, items);
+    this.updateAgent(agentId, {
+      backgroundWork: { count: items.length, runningCount: items.length },
+    });
+    const state = this.backgroundWorkOf(agentId);
+    for (const push of this.backgroundWorkWatchers.get(agentId) ?? []) {
+      push(state);
+    }
+  }
+
+  /** 订这个对话的后台任务；返回退订的函数。 */
+  watchBackgroundWork(agentId: AgentId, push: (state: BackgroundWorkState) => void): () => void {
+    const watchers = this.backgroundWorkWatchers.get(agentId) ?? new Set();
+    watchers.add(push);
+    this.backgroundWorkWatchers.set(agentId, watchers);
+    return () => watchers.delete(push);
   }
 
   /** 照真 host：解析符号链接后同一个路径只有一个目录；不存在或不是目录回 `NOT_FOUND`。 */
@@ -321,7 +354,33 @@ function agentQueueMethods(data: FakeData): Pick<AgentMethods, 'withdrawQueued' 
   };
 }
 
-/** 列表照引擎插件：默认不列已归档的，归档了就从那份里 `remove`；条目流和排队总是空的。 */
+/** 停后台任务照引擎插件：没有这一项回 `NOT_FOUND`，不能停回 `CONFLICT`，停了就从那份里去掉。 */
+function agentBackgroundWorkMethods(data: FakeData): Pick<AgentMethods, 'stopBackgroundWork'> {
+  return {
+    stopBackgroundWork: async (input) => {
+      data.record(AGENTS, 'stopBackgroundWork', input);
+      data.requireAgent(input.agentId);
+      const { items } = data.backgroundWorkOf(input.agentId);
+      const item = items.find((each) => each.id === input.itemId);
+      if (item === undefined) {
+        throw new RemoteError({ code: 'NOT_FOUND', message: `没有这件后台任务 ${input.itemId}` });
+      }
+      if (!item.canStop) {
+        throw new RemoteError({ code: 'CONFLICT', message: `这件后台任务不能停 ${input.itemId}` });
+      }
+      data.setBackgroundWork(
+        input.agentId,
+        items.filter((each) => each.id !== input.itemId),
+      );
+      return {};
+    },
+  };
+}
+
+/**
+ * 列表照引擎插件：默认不列已归档的，归档了就从那份里 `remove`；条目流和排队总是空的；
+ * 后台任务是测试经控制服务摆的那一份。
+ */
 function agentTopics(data: FakeData): AgentTopics {
   return {
     list: async ({ filter }, _request, sink) => {
@@ -349,6 +408,12 @@ function agentTopics(data: FakeData): AgentTopics {
       data.requireAgent(agentId);
       const opening = { mode: 'snapshot' as const, data: { held: false, items: [] } };
       return { opening, dispose: () => undefined };
+    },
+    backgroundWork: async ({ agentId }, _request, sink) => {
+      data.requireAgent(agentId);
+      const dispose = data.watchBackgroundWork(agentId, (state) => sink.push(state));
+      const opening = { mode: 'snapshot' as const, data: data.backgroundWorkOf(agentId) };
+      return { opening, dispose };
     },
   };
 }
@@ -389,6 +454,10 @@ function provideControl(
       patchAgent: async ({ agentId, patch }) => data.updateAgent(agentId, patch),
       removeAgent: async ({ agentId }) => {
         data.agents.delete(agentId);
+        return {};
+      },
+      setBackgroundWork: async ({ agentId, items }) => {
+        data.setBackgroundWork(agentId, items);
         return {};
       },
       setServiceStatus: async ({ service, status }) => {
@@ -434,6 +503,7 @@ export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAg
           ...agentStateMethods(data),
           ...agentSettingsMethods(data),
           ...agentQueueMethods(data),
+          ...agentBackgroundWorkMethods(data),
         },
         topics: agentTopics(data),
       });

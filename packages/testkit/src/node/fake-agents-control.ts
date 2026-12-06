@@ -1,6 +1,7 @@
 import {
   agentIdSchema,
   agentSchema,
+  backgroundWorkItemSchema,
   defineRpc,
   defineService,
   jsonValueSchema,
@@ -49,6 +50,13 @@ export const fakeAgentsControlContract = defineService('fakeAgentsControl', {
       output: z.object({}),
       risk: 'privileged',
       describe: '删掉一个对话，推给订了列表的客户端',
+    }),
+    setBackgroundWork: defineRpc({
+      input: z.object({ agentId: agentIdSchema, items: z.array(backgroundWorkItemSchema) }),
+      output: z.object({}),
+      risk: 'privileged',
+      describe:
+        '摆一个对话的后台任务（整份换掉），推给订了它的客户端，对话上的个数跟着变；没有这个对话回 NOT_FOUND',
     }),
     setServiceStatus: defineRpc({
       input: z.object({ service: z.enum(FAKE_SERVICES), status: serviceStatusSchema }),
