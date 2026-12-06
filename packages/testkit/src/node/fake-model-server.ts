@@ -1,7 +1,7 @@
 /**
  * 脚本化的假模型接口：一个本机 HTTP 进程同时接 Anthropic Messages 和 OpenAI Responses 的流式接口，
  * 让真实的 claude、codex 打它，测试不调真模型。测试按顺序排好每个对话回合怎么回（一段文字、一次执行命令的
- * 工具调用），可以让某个回合停在半路、等测试显式放行；每个请求的请求体都记下来，用来断言模型看到了什么。
+ * 工具调用、按名字调一个工具），可以让某个回合停在半路、等测试显式放行；每个请求的请求体都记下来，用来断言模型看到了什么。
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -15,10 +15,18 @@ import {
   type ReplyTarget,
 } from './reply-streams.ts';
 
-/** 一个回合怎么回：一段文字，或者调一次执行命令的工具（claude 的 Bash、codex 的 shell 类工具）。 */
+/**
+ * 一个回合怎么回：一段文字；调一次执行命令的工具（claude 的 Bash、codex 的 shell 类工具）；或者按名字带着入参调一个
+ * 工具（只有 Anthropic 接口支持，比如让 claude 调 `AskUserQuestion`）。请求给的工具里没有要调的那个时回 500。
+ */
 export type ScriptedReply =
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'tool-call'; readonly command: string };
+  | { readonly kind: 'tool-call'; readonly command: string }
+  | {
+      readonly kind: 'tool-use';
+      readonly name: string;
+      readonly input: Readonly<Record<string, unknown>>;
+    };
 
 /** 排进脚本的一个回合。 */
 export interface ScriptedTurnInput {
@@ -93,6 +101,23 @@ export function splitIntoChunks(text: string, count: number): string[] {
     chunks.push(characters.slice(start, start + size).join(''));
   }
   return chunks.length > 0 ? chunks : [''];
+}
+
+// 造不出回复要在发响应头之前就知道，才能回 500 而不是半截断掉的流
+function assertReplyPossible(reply: ScriptedReply, request: RecordedModelRequest): void {
+  if (reply.kind === 'tool-call' && request.api === 'openai-responses') {
+    responsesShellCall(request.toolNames, reply.command);
+  }
+  if (reply.kind !== 'tool-use') {
+    return;
+  }
+  if (request.api !== 'anthropic-messages') {
+    throw new Error(`按名字调工具的回合只支持 Anthropic 接口，这次是 ${request.api}`);
+  }
+  if (!request.toolNames.includes(reply.name)) {
+    const offered = request.toolNames.length > 0 ? request.toolNames.join('、') : '（无）';
+    throw new Error(`请求里没有工具 ${reply.name}，给的是：${offered}`);
+  }
 }
 
 /** 一个请求是不是对话回合：流式、最后一条是用户说的话（不是工具结果）。 */
@@ -226,10 +251,7 @@ class ScriptedModelServer implements FakeModelServer {
       });
       return;
     }
-    // 造不出工具调用要在发响应头之前就知道，才能回 500 而不是半截断掉的流
-    if (plan.reply.kind === 'tool-call' && request.api === 'openai-responses') {
-      responsesShellCall(request.toolNames, plan.reply.command);
-    }
+    assertReplyPossible(plan.reply, request);
     response.writeHead(OK, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
     const target: ReplyTarget = {
       write: (chunk) => {
@@ -276,6 +298,11 @@ class ScriptedModelServer implements FakeModelServer {
     stream.begin();
     if (plan.reply.kind === 'tool-call') {
       stream.toolCall(plan.reply.command);
+      stream.end();
+      return;
+    }
+    if (plan.reply.kind === 'tool-use') {
+      stream.toolUse(plan.reply.name, plan.reply.input);
       stream.end();
       return;
     }

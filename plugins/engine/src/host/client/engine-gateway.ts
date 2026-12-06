@@ -6,6 +6,7 @@
 import type { EngineClient } from '../runtime/engine-runtime.ts';
 import { z } from '@openatelier/sdk';
 import type {
+  EngineConfigInput,
   EngineCreateInput,
   EngineFetchInput,
   EngineMessage,
@@ -26,12 +27,16 @@ import {
 } from './engine-watchers.ts';
 import {
   engineAgentSchema,
+  enginePromotionSchema,
   engineProviderSchema,
   engineTimelinePageSchema,
+  engineWithdrawalSchema,
   engineWorkspaceSchema,
   type EngineAgent,
   type EngineProvider,
+  type EngineQueueMiss,
   type EngineTimelinePage,
+  type EngineWithdrawal,
 } from '../translate/engine-shapes.ts';
 
 /** 我们建的对话都带这个标签（引擎的标签随对话记录存），以后引擎桥按它认出我们的对话。 */
@@ -209,6 +214,65 @@ export class EngineGateway implements EnginePort {
   async archive(agentId: string): Promise<string> {
     const result: unknown = await this.client.archiveAgent(agentId);
     return parseOrExplain(z.object({ archivedAt: z.string() }), result, 'archiveAgent').archivedAt;
+  }
+
+  /**
+   * `update_agent_request` 带 `name`：引擎去掉首尾空白、空了就拒（我们在入参校验时已经挡掉）；被拒时引擎客户端抛错。
+   */
+  async rename(agentId: string, title: string): Promise<void> {
+    await this.client.updateAgent(agentId, { name: title });
+  }
+
+  /**
+   * `refresh_agent_request`：先清掉归档；对话在内存里就打断正在跑的回合、从磁盘重新载入，不在就按存下的记录恢复。
+   * 引擎回的 `historyDiverged`（重新导入的历史跟原来的对不上）这次不往外送。
+   */
+  async refresh(agentId: string): Promise<void> {
+    await this.client.refreshAgent(agentId);
+  }
+
+  /**
+   * `agent.config.apply.request`：一个请求里按模型 → 模式 → 思考强度改，没给的不动；带上 `expectedProvider`。
+   * 被拒时引擎只给一段错误文字，引擎客户端把它变成普通的异常；引擎回的 `notice` 这次不往外送。
+   */
+  async applyConfig(agentId: string, input: EngineConfigInput): Promise<void> {
+    await this.client.applyAgentConfig(
+      agentId,
+      {
+        ...(input.model === undefined ? {} : { modelId: input.model }),
+        ...(input.modeId === undefined ? {} : { modeId: input.modeId }),
+        ...(input.thinkingOptionId === undefined
+          ? {}
+          : { thinkingOptionId: input.thinkingOptionId }),
+      },
+      { expectedProvider: input.expectedProvider },
+    );
+  }
+
+  /** `clear_agent_attention`：对话不存在时引擎只记日志、不回复，调用方要先确认对话在，不然一直等到超时。 */
+  async clearAttention(agentId: string): Promise<void> {
+    await this.client.clearAgentAttention(agentId);
+  }
+
+  /** `agent.queue.withdraw.request`：回复带 `error` 时引擎客户端抛错。 */
+  async withdrawQueued(agentId: string, messageId: string): Promise<EngineWithdrawal> {
+    const result: unknown = await this.client.withdrawAgentQueueItem(agentId, messageId);
+    return parseOrExplain(engineWithdrawalSchema, result, 'withdrawAgentQueueItem');
+  }
+
+  /** `agent.queue.promote.request`：现在就发出这一条和排在它前面的；运行中怎么办每次显式给。 */
+  async promoteQueued(
+    agentId: string,
+    messageId: string,
+    activeTurnBehavior: 'interrupt' | 'steer',
+  ): Promise<EngineQueueMiss | undefined> {
+    const result: unknown = await this.client.promoteAgentQueueItem(
+      agentId,
+      messageId,
+      activeTurnBehavior,
+    );
+    const parsed = parseOrExplain(enginePromotionSchema, result, 'promoteAgentQueueItem');
+    return parsed.promoted ? undefined : parsed.reason;
   }
 
   /** `fetch_agent_timeline_request`：开场和往上翻按整回合取。 */
