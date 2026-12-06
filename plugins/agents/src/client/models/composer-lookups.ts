@@ -64,8 +64,8 @@ function reasonOf(error: unknown): string {
 
 type ShowLookup<Item> = (change: (last: Lookup<Item> | null) => Lookup<Item>) => void;
 
-// 只认最后发起的那一次：后发的先回来，前一次的结果就不要了
-function createLatestLookup<Item>(show: ShowLookup<Item>) {
+/** 只认最后发起的那一次查询：后发的先回来，前一次的结果就不要了；查的时候留着上一次的结果。 */
+export function createLatestLookup<Item>(show: ShowLookup<Item>) {
   let latest = 0;
   return (load: () => Promise<readonly Item[]>): void => {
     latest += 1;

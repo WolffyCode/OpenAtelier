@@ -120,10 +120,8 @@ describe('对话卡上直接改这个对话', () => {
 });
 
 describe('输入框里查文件、取命令', () => {
-  test('只发起不等：命令马上返回，结果随后写进状态；先查的后回来不算', async () => {
+  test('查文件：结果写进状态，目录外的不给', async () => {
     const { model } = await startChat();
-    await model.dispatch('searchFiles', { query: 'app' });
-    expect(model.getState().lookups.files).toMatchObject({ status: 'loading', items: [] });
     await model.dispatch('searchFiles', { query: 'README' });
     await expect.poll(() => model.getState().lookups.files?.status).toBe('ready');
     const paths = model.getState().lookups.files?.items.map((file) => file.path);
