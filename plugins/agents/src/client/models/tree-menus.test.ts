@@ -18,7 +18,7 @@ describe('右键菜单', () => {
     treeData([agentIn('repo', { status: 'running' }), agentIn('repo', { title: '空闲的' })]),
   );
 
-  test('对话：在对话卡中打开、在新的对话卡中打开、重命名；运行中多一项停止这一轮回复', () => {
+  test('对话：在对话卡中打开、在新的对话卡中打开、重命名、归档；运行中多一项停止这一轮回复', () => {
     const [running, idle] = rows.filter((row) => row.kind === 'conversation');
     expect(idsOf(running)).toEqual([
       'O openConversation',
@@ -27,12 +27,15 @@ describe('右键菜单', () => {
       'R renameConversation',
       '-',
       'S stopConversation',
+      'A archiveConversation',
     ]);
     expect(idsOf(idle)).toEqual([
       'O openConversation',
       'N openConversationInNewCard',
       '-',
       'R renameConversation',
+      '-',
+      'A archiveConversation',
     ]);
   });
 

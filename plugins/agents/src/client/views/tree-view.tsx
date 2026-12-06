@@ -30,7 +30,7 @@ import {
 } from '../models/tree-navigation.ts';
 import { treeRowsOf, type TreeRow } from '../models/tree-rows.ts';
 import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
-import { BackendBanner, NoticeBar, useNow } from './tree-banner.tsx';
+import { ArchiveConfirmBar, BackendBanner, NoticeBar, UndoBar, useNow } from './tree-banner.tsx';
 import { TreeMenu } from './tree-menu.tsx';
 import { TreeRowView, type RowHandlers } from './tree-row.tsx';
 import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
@@ -151,6 +151,11 @@ function rowHandlersOf(
       }
     },
     onCancelRename: () => void model.dispatch('cancelRename', {}),
+    onArchive: (row) => {
+      if (row.kind === 'conversation') {
+        void model.dispatch('archiveConversation', { hostId: row.hostId, agentId: row.agentId });
+      }
+    },
     onNewConversation: (row) => {
       const input =
         row.kind === 'project'
@@ -334,6 +339,43 @@ function RowList(props: {
   ));
 }
 
+function titleIn(
+  state: TreeState,
+  ref: { readonly hostId: string; readonly agentId: string },
+): string | null {
+  const conversation = state.data.conversations.find(
+    ({ hostId, agent }) => hostId === ref.hostId && agent.id === ref.agentId,
+  );
+  return conversation?.agent.title ?? null;
+}
+
+/** 树底下：在跑的对话归档前的「停止并归档？」，归档后一会儿的「撤销」。 */
+function TreeFooter(props: { readonly model: TreeHandle; readonly state: TreeState }): ReactNode {
+  const text = useText(treeMessages);
+  const { model, state } = props;
+  const { pendingArchive, lastArchived } = state;
+  if (pendingArchive !== null) {
+    return (
+      <ArchiveConfirmBar
+        title={titleIn(state, pendingArchive) ?? text.untitled}
+        onConfirm={() => void model.dispatch('confirmArchive', {})}
+        onCancel={() => void model.dispatch('cancelArchive', {})}
+      />
+    );
+  }
+  if (lastArchived === null) {
+    return null;
+  }
+  return (
+    <UndoBar
+      key={lastArchived.agentId}
+      title={lastArchived.title ?? text.untitled}
+      onUndo={() => void model.dispatch('undoArchive', {})}
+      onExpire={() => void model.dispatch('dismissUndo', { agentId: lastArchived.agentId })}
+    />
+  );
+}
+
 /** 改完名（或者取消）后焦点回到那一行，键盘接着走；改名框拿走焦点前它在那一行上。 */
 function useFocusAfterRename(
   renamingKey: string | null,
@@ -406,6 +448,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
           }
         />
       </div>
+      <TreeFooter model={model} state={state} />
       {rowMenu.render(text, keyboard.rowElements)}
     </div>
   );

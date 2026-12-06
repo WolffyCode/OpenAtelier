@@ -7,6 +7,7 @@ export type TreeMenuItemId =
   | 'openConversationInNewCard'
   | 'renameConversation'
   | 'stopConversation'
+  | 'archiveConversation'
   | 'newConversationHere'
   | 'removeProject'
   | 'addProject'
@@ -54,8 +55,15 @@ function conversationMenu(
     letter: 'R',
     call: { command: 'startRename', input: ref },
   };
+  const archive: TreeMenuEntry = {
+    kind: 'item',
+    id: 'archiveConversation',
+    letter: 'A',
+    shortcut: '⌘⌫',
+    call: { command: 'archiveConversation', input: ref },
+  };
   if (row.state !== 'running') {
-    return [open, openInNewCard, SEPARATOR, rename];
+    return [open, openInNewCard, SEPARATOR, rename, SEPARATOR, archive];
   }
   const stop: TreeMenuEntry = {
     kind: 'item',
@@ -64,7 +72,7 @@ function conversationMenu(
     shortcut: '⌘.',
     call: { command: 'stopConversation', input: ref },
   };
-  return [open, openInNewCard, SEPARATOR, rename, SEPARATOR, stop];
+  return [open, openInNewCard, SEPARATOR, rename, SEPARATOR, stop, archive];
 }
 
 function projectMenu(row: Extract<TreeRow, { readonly kind: 'project' }>): TreeMenuEntry[] {

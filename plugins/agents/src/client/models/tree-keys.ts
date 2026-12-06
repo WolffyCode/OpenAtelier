@@ -17,6 +17,9 @@ export const RENAME_BOX_KEYS = {
   cancel: ['Escape'],
 } as const;
 
+/** 「停止并归档？」开着时认的键；↩ 由聚焦的按钮自己处理。 */
+export const CONFIRM_BAR_KEYS = { cancel: ['Escape'] } as const;
+
 /** 菜单开着时认的键；按字母选菜单项另外认。 */
 export const MENU_KEYS = {
   previous: ['ArrowUp'],
@@ -34,6 +37,7 @@ export const ROW_KEYS = {
   open: ['Enter'],
   openInNewCard: ['Shift+Enter'],
   stop: ['Meta+.'],
+  archive: ['Meta+Backspace'],
   menu: ['Shift+F10', 'ContextMenu'],
 } as const;
 

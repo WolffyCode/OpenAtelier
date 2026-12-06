@@ -20,6 +20,7 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId, MessageKey>> = {
   openConversation: 'menuOpenConversation',
   openConversationInNewCard: 'menuOpenConversationInNewCard',
   renameConversation: 'menuRenameConversation',
+  archiveConversation: 'menuArchiveConversation',
   stopConversation: 'menuStopConversation',
   newConversationHere: 'menuNewConversationHere',
   removeProject: 'menuRemoveProject',

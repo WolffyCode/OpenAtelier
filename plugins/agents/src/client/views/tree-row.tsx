@@ -23,6 +23,7 @@ const ICONS = {
   add: 'plus',
   newHere: 'pencil',
   more: 'ellipsis',
+  archive: 'archive',
 } as const;
 
 /** 一行上的操作：点它、右键、悬停按钮；视图把它们转成树模型的命令。 */
@@ -36,6 +37,7 @@ export interface RowHandlers {
   /** 改名框交出了新标题（还没去空白）。 */
   readonly onRename: (row: TreeRow, title: string) => void;
   readonly onCancelRename: () => void;
+  readonly onArchive: (row: TreeRow) => void;
 }
 
 /** 行首的状态：转圈、彩色圆点，已完成不标。 */
@@ -241,6 +243,13 @@ function ConversationLine(props: {
         </span>
       )}
       <TimeLabel time={row.time} nowMs={nowMs} />
+      <span className={styles.hoverActions}>
+        <MiniButton
+          icon={ICONS.archive}
+          label={text.archive}
+          onClick={() => handlers.onArchive(row)}
+        />
+      </span>
     </>
   );
 }

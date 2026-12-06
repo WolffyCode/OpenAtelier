@@ -14,13 +14,17 @@ function press(key: string, init: PressInit = {}): KeyPress {
 }
 
 describe('树卡里的键', () => {
-  test('行上：方向键、回车、⌘.、⇧F10 和菜单键', () => {
+  test('行上：方向键、回车、⌘.、⌘⌫、⇧F10 和菜单键', () => {
     expect(keyActionOf(ROW_KEYS, press('ArrowUp'))).toBe('previous');
     expect(keyActionOf(ROW_KEYS, press('ArrowDown'))).toBe('next');
     expect(keyActionOf(ROW_KEYS, press('ArrowRight'))).toBe('expand');
     expect(keyActionOf(ROW_KEYS, press('ArrowLeft'))).toBe('collapse');
     expect(keyActionOf(ROW_KEYS, press('Enter'))).toBe('open');
     expect(keyActionOf(ROW_KEYS, press('.', { code: 'Period', modifiers: ['Meta'] }))).toBe('stop');
+    expect(
+      keyActionOf(ROW_KEYS, press('Backspace', { code: 'Backspace', modifiers: ['Meta'] })),
+    ).toBe('archive');
+    expect(keyActionOf(ROW_KEYS, press('Backspace', { code: 'Backspace' }))).toBeUndefined();
     expect(keyActionOf(ROW_KEYS, press('F10', { code: 'F10', modifiers: ['Shift'] }))).toBe('menu');
     expect(keyActionOf(ROW_KEYS, press('ContextMenu'))).toBe('menu');
   });

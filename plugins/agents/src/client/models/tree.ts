@@ -9,6 +9,7 @@ import {
   type CommandSpecs,
   type Context,
   type HostConnections,
+  type AgentId,
   type HostId,
   type NewDraftInput,
 } from '@openatelier/sdk';
@@ -54,8 +55,19 @@ type TreePersisted = z.output<typeof persistedSchema>;
 
 /** 树顶上的提示：哪件事没成、原因。 */
 export interface TreeNotice {
-  readonly kind: 'addProjectFailed' | 'renameFailed';
+  readonly kind: 'addProjectFailed' | 'renameFailed' | 'archiveFailed' | 'unarchiveFailed';
   readonly reason: string;
+}
+
+/** 哪台 host 上的哪个对话。 */
+interface ConversationRef {
+  readonly hostId: HostId;
+  readonly agentId: AgentId;
+}
+
+/** 刚归档、还能撤销的那个对话，连同归档时的标题（归档后它就不在列表里了）。 */
+interface ArchivedConversation extends ConversationRef {
+  readonly title: string | null;
 }
 
 /** 树卡的状态。 */
@@ -71,8 +83,12 @@ export interface TreeState {
   readonly flashKey: string | null;
   /** 正在改名的那一行（对话的 key）；没在改名时为 `null`。 */
   readonly renamingKey: string | null;
-  /** 顶上的提示：上一次添加项目、改名为什么没成；没有、或者用户点了「知道了」时为 `null`。 */
+  /** 顶上的提示：上一次添加项目、改名、归档为什么没成；没有、或者用户点了「知道了」时为 `null`。 */
   readonly notice: TreeNotice | null;
+  /** 在跑、要先确认才归档的那个对话；没在等确认时为 `null`。 */
+  readonly pendingArchive: ConversationRef | null;
+  /** 刚归档、底部还能撤销的那个；撤销、过时或者关掉后为 `null`。 */
+  readonly lastArchived: ArchivedConversation | null;
   readonly data: TreeData;
   readonly backend: TreeBackend;
 }
@@ -235,6 +251,42 @@ const TREE_COMMANDS = {
     describe:
       '给对话改名：去掉首尾空白后是空的、或者跟原来一样就不改；改名经后台，所有树、对话卡一起变。失败时树上提示原因',
     visibility: 'public',
+    risk: 'safe',
+  },
+  archiveConversation: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe:
+      '归档一个对话：在跑的先等确认（归档会打断这一轮）；归档后底部能撤销。失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  confirmArchive: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '确认「停止并归档」等着的那个在跑的对话',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  cancelArchive: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '不归档等着确认的那个对话',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  undoArchive: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '撤销刚才的归档：恢复那个对话',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  dismissUndo: {
+    input: z.object({ agentId: agentIdSchema }),
+    output: emptyOutput,
+    describe: '底部的「撤销」过时了：只关掉还是这个对话的那一条',
+    visibility: 'internal',
     risk: 'safe',
   },
   stopConversation: {
@@ -412,6 +464,102 @@ function renameCommands(
   };
 }
 
+// 归档以后选中挪到下一行，没有下一行就上一行；归档的不是选中行时不动
+function selectionAfterArchive(state: TreeState, key: string): string | null {
+  if (state.selectedKey !== key) {
+    return state.selectedKey;
+  }
+  const rows = treeRowsOf(state, state.data);
+  const next = neighborKey(rows, key, 'next');
+  if (next !== key) {
+    return next;
+  }
+  const previous = neighborKey(rows, key, 'previous');
+  return previous === key ? null : previous;
+}
+
+function isRunning(data: TreeData, key: string): boolean {
+  const conversation = data.conversations.find(
+    ({ hostId, agent }) => conversationKeyOf(hostId, agent.id) === key,
+  );
+  return conversation?.agent.status === 'running';
+}
+
+async function archiveNow(
+  ctx: Context,
+  ref: ConversationRef,
+  self: Pick<CommandContext<TreeState>, 'getState' | 'setState'>,
+): Promise<void> {
+  const state = self.getState();
+  const key = conversationKeyOf(ref.hostId, ref.agentId);
+  const archived = { ...ref, title: titleOf(state.data, key) };
+  const selectedKey = selectionAfterArchive(state, key);
+  self.setState({ ...state, pendingArchive: null });
+  try {
+    await ctx.agents.call('archive', ref);
+    self.setState({ ...self.getState(), lastArchived: archived, selectedKey });
+  } catch (error) {
+    self.setState({
+      ...self.getState(),
+      notice: { kind: 'archiveFailed', reason: messageOf(error) },
+    });
+  }
+}
+
+/** 归档：在跑的先确认；归档后底部能撤销一会儿。 */
+function archiveCommands(
+  ctx: Context,
+): Pick<
+  TreeCommands,
+  'archiveConversation' | 'confirmArchive' | 'cancelArchive' | 'undoArchive' | 'dismissUndo'
+> {
+  return {
+    archiveConversation: async (ref, self) => {
+      const { getState, setState } = self;
+      if (isRunning(getState().data, conversationKeyOf(ref.hostId, ref.agentId))) {
+        setState({ ...getState(), pendingArchive: { hostId: ref.hostId, agentId: ref.agentId } });
+        return {};
+      }
+      await archiveNow(ctx, ref, self);
+      return {};
+    },
+    confirmArchive: async (_input, self) => {
+      const { pendingArchive } = self.getState();
+      if (pendingArchive !== null) {
+        await archiveNow(ctx, pendingArchive, self);
+      }
+      return {};
+    },
+    cancelArchive: (_input, { getState, setState }) => {
+      setState({ ...getState(), pendingArchive: null });
+      return {};
+    },
+    undoArchive: async (_input, { getState, setState }) => {
+      const { lastArchived } = getState();
+      if (lastArchived === null) {
+        return {};
+      }
+      setState({ ...getState(), lastArchived: null });
+      try {
+        await ctx.agents.call('unarchive', {
+          hostId: lastArchived.hostId,
+          agentId: lastArchived.agentId,
+        });
+      } catch (error) {
+        setState({ ...getState(), notice: { kind: 'unarchiveFailed', reason: messageOf(error) } });
+      }
+      return {};
+    },
+    dismissUndo: ({ agentId }, { getState, setState }) => {
+      const state = getState();
+      if (state.lastArchived?.agentId === agentId) {
+        setState({ ...state, lastArchived: null });
+      }
+      return {};
+    },
+  };
+}
+
 /** 这棵树的项目：添加（按路径或者经文件选择器）、移除、关掉添加失败的提示。 */
 function projectCommands(
   ctx: Context,
@@ -471,6 +619,8 @@ export const treeModel = defineModel({
       flashKey: null,
       renamingKey: null,
       notice: null,
+      pendingArchive: null,
+      lastArchived: null,
       data: EMPTY_DATA,
       backend: { phase: 'starting' },
     };
@@ -495,6 +645,7 @@ export const treeModel = defineModel({
         ...conversationCommands(ctx),
         ...projectCommands(ctx),
         ...renameCommands(ctx),
+        ...archiveCommands(ctx),
         retryConnection: () => {
           const local = ctx.hosts.local();
           if (local !== undefined) {

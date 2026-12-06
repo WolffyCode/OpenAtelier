@@ -32,7 +32,7 @@ export type TreeCommandCall =
       };
     }
   | {
-      readonly command: 'stopConversation' | 'startRename';
+      readonly command: 'stopConversation' | 'startRename' | 'archiveConversation';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }
   | { readonly command: 'removeProject'; readonly input: WorkspaceRef }
@@ -162,6 +162,11 @@ export function rowKeyCommand(
   }
   if (action === 'openInNewCard') {
     return openInNewCardCommand(row);
+  }
+  if (action === 'archive') {
+    return row.kind === 'conversation'
+      ? { command: 'archiveConversation', input: { hostId: row.hostId, agentId: row.agentId } }
+      : undefined;
   }
   return stopCommand(row);
 }

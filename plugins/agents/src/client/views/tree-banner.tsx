@@ -1,9 +1,10 @@
 import { formatMessage } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { TreeNotice } from '../models/tree.ts';
 import type { TreeBackend } from '../models/tree-backend.ts';
+import { CONFIRM_BAR_KEYS, keyActionOf } from '../models/tree-keys.ts';
 import styles from './tree.module.css';
 
 const SECOND_MS = 1000;
@@ -69,6 +70,8 @@ export function BackendBanner(props: {
 const NOTICE_MESSAGES = {
   addProjectFailed: 'addProjectFailed',
   renameFailed: 'renameFailed',
+  archiveFailed: 'archiveFailed',
+  unarchiveFailed: 'unarchiveFailed',
 } as const satisfies Record<TreeNotice['kind'], keyof ReturnType<typeof treeMessages.pick>>;
 
 /** 顶上的提示：哪件事没成、原因，点「知道了」关掉。 */
@@ -85,6 +88,82 @@ export function NoticeBar(props: {
       </span>
       <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onDismiss}>
         {text.dismiss}
+      </button>
+    </div>
+  );
+}
+
+const UNDO_SECONDS = 6;
+const SECONDS_TO_MS = 1000;
+const DIALOG_ROLE = 'alertdialog';
+
+/** 「「标题」还在跑，停止并归档？」：确认按钮先拿焦点，↩ 就是确认；Esc 和「取消」不归档。 */
+export function ArchiveConfirmBar(props: {
+  readonly title: string;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}): ReactNode {
+  const text = useText(treeMessages);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    confirmRef.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <div
+      className={styles.footerBar}
+      role={DIALOG_ROLE}
+      data-tone={OFFLINE_TONE}
+      onKeyDown={(event) => {
+        if (keyActionOf(CONFIRM_BAR_KEYS, event) === 'cancel') {
+          event.stopPropagation();
+          props.onCancel();
+        }
+      }}
+    >
+      <span className={styles.bannerText}>
+        {formatMessage(text.confirmArchive, { title: props.title })}
+      </span>
+      <button
+        ref={confirmRef}
+        type={PLAIN_BUTTON}
+        className={styles.bannerAction}
+        data-tone={OFFLINE_TONE}
+        onClick={props.onConfirm}
+      >
+        {text.confirmArchiveAction}
+      </button>
+      <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onCancel}>
+        {text.cancel}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * 「已归档「标题」 · 撤销」：出现 6 秒后自己关掉（照内部引擎的客户端）。计时从出现时算，列表刷新、重画不重新计时；
+ * 换了一个归档的对话时由调用方换 `key` 重新挂上。
+ */
+export function UndoBar(props: {
+  readonly title: string;
+  readonly onUndo: () => void;
+  readonly onExpire: () => void;
+}): ReactNode {
+  const text = useText(treeMessages);
+  const onExpire = useRef(props.onExpire);
+  useEffect(() => {
+    onExpire.current = props.onExpire;
+  }, [props.onExpire]);
+  useEffect(() => {
+    const timer = setTimeout(() => onExpire.current(), UNDO_SECONDS * SECONDS_TO_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className={styles.footerBar} role={STATUS_ROLE}>
+      <span className={styles.bannerText}>
+        {formatMessage(text.archivedOne, { title: props.title })}
+      </span>
+      <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onUndo}>
+        {text.undo}
       </button>
     </div>
   );

@@ -469,3 +469,65 @@ test('改名：右键「重命名…」标题原地变成输入框、全选着�
     1,
   );
 });
+
+test('归档：悬停点「归档」，这一行从两棵树里消失、树底出「撤销」，点了回来；不点的话 6 秒后自己消失', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const first = await workbench.openTree();
+  const second = await workbench.openTree();
+  const path = await makeFolder(fakeHost, 'archive');
+  const project = await workbench.addProject(first, path);
+  await workbench.addProject(second, path);
+  const agent = await putConversation(fakeHost, project, { title: '做完的对话' });
+  const other = await putConversation(fakeHost, project, { title: '另一个', minutesAgo: 5 });
+  const key = conversationKeyOf(project.hostId, agent.id);
+  const row = workbench.row(first, key);
+  await row.hover(WITHOUT_SCROLLING);
+  await row.getByRole('button', { name: '归档' }).click(WITHOUT_SCROLLING);
+  for (const tree of [first, second]) {
+    await expect(workbench.row(tree, key)).toHaveCount(0);
+  }
+  const undoBar = first.card.getByRole('status').filter({ hasText: '已归档「做完的对话」' });
+  await expect(undoBar).toBeVisible();
+  await undoBar.getByRole('button', { name: '撤销' }).click(WITHOUT_SCROLLING);
+  for (const tree of [first, second]) {
+    await expect(workbench.row(tree, key)).toContainText('做完的对话');
+  }
+  await expect(undoBar).toHaveCount(0);
+
+  const otherRow = workbench.row(first, conversationKeyOf(project.hostId, other.id));
+  await otherRow.hover(WITHOUT_SCROLLING);
+  await otherRow.getByRole('button', { name: '归档' }).click(WITHOUT_SCROLLING);
+  const otherUndo = first.card.getByRole('status').filter({ hasText: '已归档「另一个」' });
+  await expect(otherUndo).toBeVisible();
+  await expect(otherUndo).toHaveCount(0, { timeout: 10_000 });
+  await expect(otherRow).toHaveCount(0);
+});
+
+test('归档在跑的：⌘⌫ 先问「停止并归档？」，Esc 不归档；确认才归档', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'archive-running'));
+  const agent = await putConversation(fakeHost, project, { title: '还在跑', status: 'running' });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await workbench.focusWithoutScrolling(workbench.row(tree, projectKeyOf(project)));
+  await page.keyboard.press('ArrowDown');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Meta+Backspace');
+  const confirm = tree.card.getByRole('alertdialog');
+  await expect(confirm).toContainText('「还在跑」还在跑，停止并归档？');
+  await expect(confirm.getByRole('button', { name: '停止并归档' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /^归档/ }).click(WITHOUT_SCROLLING);
+  await confirm.getByRole('button', { name: '停止并归档' }).click(WITHOUT_SCROLLING);
+  await expect(row).toHaveCount(0);
+  expect(
+    (await fakeHost.control.calls()).filter(
+      ({ method, input }) => method === 'archive' && JSON.stringify(input).includes(agent.id),
+    ),
+  ).toHaveLength(1);
+});

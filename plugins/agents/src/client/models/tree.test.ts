@@ -288,6 +288,65 @@ describe('对话树的模型', () => {
     expect(tree.getState().notice).toBeNull();
   });
 
+  test('归档没在跑的：直接归档，记下能撤销的那一个，选中挪到下一行；撤销调 agents.unarchive', async () => {
+    const agents = createFakeAgents({});
+    const conversations = fakeConversations();
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    const newer = agentIn('repo', { title: '新的', minutesAgo: 1 });
+    const older = agentIn('repo', { title: '旧的', minutesAgo: 2 });
+    conversations.setList({ isLoaded: true, agents: [newer.agent, older.agent] });
+    const ref = { hostId: HOST, agentId: newer.agent.id };
+    await tree.dispatch('select', { key: conversationKeyOf(HOST, newer.agent.id) });
+    await tree.dispatch('archiveConversation', ref);
+    expect(agents.calls).toEqual([{ method: 'archive', input: ref }]);
+    expect(tree.getState().lastArchived).toEqual({ ...ref, title: '新的' });
+    expect(tree.getState().selectedKey).not.toBe(conversationKeyOf(HOST, newer.agent.id));
+    await tree.dispatch('undoArchive', {});
+    expect(agents.calls.at(-1)).toEqual({ method: 'unarchive', input: ref });
+    expect(tree.getState().lastArchived).toBeNull();
+  });
+
+  test('归档在跑的：先等确认，取消什么都不发；确认才归档', async () => {
+    const agents = createFakeAgents({});
+    const conversations = fakeConversations();
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    const { agent } = agentIn('repo', { status: 'running', title: '在跑的' });
+    conversations.setList({ isLoaded: true, agents: [agent] });
+    const ref = { hostId: HOST, agentId: agent.id };
+    await tree.dispatch('archiveConversation', ref);
+    expect(tree.getState().pendingArchive).toEqual(ref);
+    await tree.dispatch('cancelArchive', {});
+    expect(tree.getState().pendingArchive).toBeNull();
+    expect(agents.calls).toEqual([]);
+    await tree.dispatch('archiveConversation', ref);
+    await tree.dispatch('confirmArchive', {});
+    expect(agents.calls).toEqual([{ method: 'archive', input: ref }]);
+    expect(tree.getState().pendingArchive).toBeNull();
+  });
+
+  test('归档失败：顶上提示原因，没有可撤销的', async () => {
+    const agents = createFakeAgents({ failures: { archive: new Error('host 拒了') } });
+    const conversations = fakeConversations();
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    const { agent } = agentIn('repo');
+    conversations.setList({ isLoaded: true, agents: [agent] });
+    await tree.dispatch('archiveConversation', { hostId: HOST, agentId: agent.id });
+    expect(tree.getState().notice).toEqual({ kind: 'archiveFailed', reason: 'host 拒了' });
+    expect(tree.getState().lastArchived).toBeNull();
+  });
+
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {
     const tree = await createTree();
     const repo = project('repo');
