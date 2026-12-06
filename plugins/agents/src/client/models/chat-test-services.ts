@@ -16,7 +16,7 @@ import {
   type workspacesContract,
   type Agent,
 } from '@openatelier/sdk';
-import { conversationOf, TEST_HOST } from './chat-test-data.ts';
+import { TEST_HOST } from './chat-test-data.ts';
 
 // 对话卡模型单测用的假服务：只做对话卡用到的那几样，记下调用，状态由测试推
 
@@ -24,7 +24,7 @@ type AgentMethods = (typeof agentsContract)['methods'];
 type AgentMethod = keyof AgentMethods;
 
 /** 一次对后台的调用。 */
-export interface RecordedCall {
+interface RecordedCall {
   readonly method: string;
   readonly input: unknown;
 }
@@ -182,6 +182,3 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     olderLoads: () => olderLoads,
   };
 }
-
-/** 一份默认的对话：后台有、空闲。 */
-export const liveConversation = (patch: Partial<Conversation> = {}) => conversationOf(patch);
