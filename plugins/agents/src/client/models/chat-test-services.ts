@@ -202,6 +202,7 @@ const UNUSED_CONVERSATION_METHODS = {
   stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
   rewind: () => notUsed('conversations.rewind'),
   watchSubagent: () => notUsed('conversations.watchSubagent'),
+  fork: () => notUsed('conversations.fork'),
 } satisfies Partial<SharedConversations>;
 
 /**

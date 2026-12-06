@@ -214,7 +214,7 @@ function renameBox() {
 
 const AGENT_REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 
-const DRAFT = { text: '', images: [], workspaceId: null, choice: null };
+const DRAFT = { text: '', images: [], attachments: [], workspaceId: null, choice: null };
 const OPUS = { provider: 'claude', model: 'opus', thinkingOptionId: 'high', modeId: 'default' };
 
 function draftWith(patch: Partial<Conversation['draft']> = {}): Conversation {

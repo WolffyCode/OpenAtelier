@@ -77,7 +77,7 @@ describe('对话卡上直接改这个对话', () => {
   });
 
   test('排队的消息：编辑撤回并把文字接在输入框后面；立即发插进这一轮；取消撤回', async () => {
-    const draft = { text: '正在写', images: [], workspaceId: null, choice: null };
+    const draft = { text: '正在写', images: [], attachments: [], workspaceId: null, choice: null };
     const { model, conversations, callsTo } = await startChat(
       conversationOf({ agent: agentOf(), draft }),
     );

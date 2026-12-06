@@ -5,6 +5,7 @@
  */
 import type { EngineClient } from '../runtime/engine-runtime.ts';
 import { z, type RewindMode } from '@openatelier/sdk';
+import { toEngineAttachments } from '../translate/attachments.ts';
 import type {
   EngineConfigInput,
   EngineCreateInput,
@@ -32,6 +33,7 @@ import {
 import {
   engineAgentSchema,
   engineBackgroundWorkItemSchema,
+  engineForkContextSchema,
   enginePromotionSchema,
   engineProviderSchema,
   engineSubagentSchema,
@@ -41,6 +43,7 @@ import {
   engineWorkspaceSchema,
   type EngineAgent,
   type EngineBackgroundWorkItem,
+  type EngineForkContext,
   type EngineProvider,
   type EngineQueueMiss,
   type EngineSubagent,
@@ -151,6 +154,7 @@ export class EngineGateway implements EnginePort {
       labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value },
       ...createChoice(input),
       ...imagesOf(input.message),
+      ...toEngineAttachments(input.message.attachments),
     });
     return parseOrExplain(engineAgentSchema, created, 'createAgent');
   }
@@ -165,6 +169,7 @@ export class EngineGateway implements EnginePort {
       messageId: message.messageId,
       activeTurnBehavior,
       ...imagesOf(message),
+      ...toEngineAttachments(message.attachments),
     });
     const isQueued = receipt.deliveryStatus === 'queued';
     return { queuedMessageId: isQueued ? (receipt.messageId ?? message.messageId) : undefined };
@@ -187,6 +192,7 @@ export class EngineGateway implements EnginePort {
       messageId: input.message.messageId,
       ...optionalChoice(input),
       ...imagesOf(input.message),
+      ...toEngineAttachments(input.message.attachments),
       ...(input.shouldQueue ? { activeTurnBehavior: 'queue' as const } : {}),
     });
     const parsed = parseOrExplain(
@@ -341,6 +347,18 @@ export class EngineGateway implements EnginePort {
         seqEnd: row.seqEnd ?? row.seq,
       })),
     };
+  }
+
+  /** `agent.fork_context.request`：到边界为止的历史整理成一段文字；引擎取不到时它的客户端抛错。 */
+  async forkContext(
+    agentId: string,
+    boundary: { readonly epoch: string; readonly seq: number } | undefined,
+  ): Promise<EngineForkContext> {
+    const context: unknown = await this.client.buildAgentForkContext(
+      agentId,
+      boundary === undefined ? {} : { boundaryCursor: { ...boundary } },
+    );
+    return parseOrExplain(engineForkContextSchema, context, 'buildAgentForkContext');
   }
 
   /** `agent.rewind.request`：没撤成时引擎客户端抛错，错误文字就是原因。 */

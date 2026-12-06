@@ -82,6 +82,21 @@ export function fakeLocalHost(hostId: HostId | null): {
 // 草稿的对话 id 按序号拼一个合格的 UUID，跟 test-agents 的对话用不同的段，不会撞
 const DRAFT_ID_BASE = 900_000_000_000;
 
+// 树和列表的测试用不到的那些：调到就报错
+const UNUSED_CONVERSATION_METHODS = {
+  acquire: unused('conversations.acquire'),
+  get: unused('conversations.get'),
+  subscribe: unused('conversations.subscribe'),
+  setDraft: unused('conversations.setDraft'),
+  stageSwitch: unused('conversations.stageSwitch'),
+  send: unused('conversations.send'),
+  loadOlder: unused('conversations.loadOlder'),
+  stopBackgroundWork: unused('conversations.stopBackgroundWork'),
+  rewind: unused('conversations.rewind'),
+  watchSubagent: unused('conversations.watchSubagent'),
+  fork: unused('conversations.fork'),
+} satisfies Partial<SharedConversations>;
+
 /**
  * 假的共享对话数据：记下建了哪些草稿、哪些引用放了手；对话列表由测试经 `setList` 换，变了通知订阅方。
  * `listLeases` 是还没放手的列表引用数，`listSubscribers` 是还在听的订阅数。
@@ -108,16 +123,7 @@ export function fakeConversations(): {
       const key = { hostId: input.hostId, agentId };
       return { key, release: () => releasedKeys.push(key) };
     },
-    acquire: unused('conversations.acquire'),
-    get: unused('conversations.get'),
-    subscribe: unused('conversations.subscribe'),
-    setDraft: unused('conversations.setDraft'),
-    stageSwitch: unused('conversations.stageSwitch'),
-    send: unused('conversations.send'),
-    loadOlder: unused('conversations.loadOlder'),
-    stopBackgroundWork: unused('conversations.stopBackgroundWork'),
-    rewind: unused('conversations.rewind'),
-    watchSubagent: unused('conversations.watchSubagent'),
+    ...UNUSED_CONVERSATION_METHODS,
     list: () => {
       openLeases += 1;
       return {

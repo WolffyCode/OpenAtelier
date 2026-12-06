@@ -5,6 +5,7 @@
 import { MANAGED_LABEL } from '../client/engine-gateway.ts';
 import type {
   EngineConfigInput,
+  EngineMessage,
   EnginePermissionResponse,
   EnginePort,
 } from '../client/engine-port.ts';
@@ -23,6 +24,7 @@ import {
   type engineQueuedMessageSchema,
   type EngineAgent,
   type EngineBackgroundWorkItem,
+  type EngineForkContext,
   type EngineMetric,
   type EngineProvider,
   type EngineQueueMiss,
@@ -48,6 +50,8 @@ interface StoredRow {
 
 const READY: EngineWatch = { ready: Promise.resolve(), release: async () => undefined };
 const TIMESTAMP = '2026-12-04T00:00:00.000Z';
+// 没有行时分叉历史报的条数：照测试里常用的「两轮」
+const FAKE_FORK_ITEM_COUNT = 4;
 /** 子 agent 的过程有自己的 epoch，跟所属对话的不是一个。 */
 const SUBAGENT_EPOCH = 'sub-epoch';
 
@@ -69,6 +73,18 @@ export class FakeEnginePort implements EnginePort {
   private readonly headSeq = new Map<string, number>();
   /** 设了就让下一次撤回失败，错误文字是它。 */
   rewindFailure: string | undefined;
+  /** 建对话、发消息、换提供方时交来的消息，按先后。 */
+  readonly sentMessages: EngineMessage[] = [];
+  /** 设了就让取分叉历史失败，错误文字是它。 */
+  forkContextFailure: string | undefined;
+  /** 取分叉历史时给的附件；设成 `null` 模拟引擎没给。 */
+  forkContextAttachment: EngineForkContext['attachment'] = {
+    type: 'text',
+    mimeType: 'text/plain',
+    contextKind: 'chat_history',
+    title: 'Chat history',
+    text: '<chat-history-summary>两轮</chat-history-summary>',
+  };
   private readonly subagents = new Map<string, EngineSubagent>();
   private readonly subagentRows = new Map<string, StoredRow[]>();
   private subagentListener: SubagentListener | undefined;
@@ -255,6 +271,7 @@ export class FakeEnginePort implements EnginePort {
 
   async createAgent(input: Parameters<EnginePort['createAgent']>[0]): Promise<EngineAgent> {
     this.calls.push(`createAgent ${input.agentId} ${input.cwd}`);
+    this.sentMessages.push(input.message);
     const existing = this.agents.get(input.agentId);
     if (existing !== undefined) {
       return existing;
@@ -269,10 +286,11 @@ export class FakeEnginePort implements EnginePort {
 
   async sendMessage(
     agentId: string,
-    message: { readonly messageId: string; readonly text: string },
+    message: EngineMessage,
     activeTurnBehavior: 'interrupt' | 'steer' | 'queue',
   ) {
     this.calls.push(`sendMessage ${agentId} ${activeTurnBehavior} ${message.text}`);
+    this.sentMessages.push(message);
     const isQueued =
       activeTurnBehavior === 'queue' && this.agents.get(agentId)?.status === 'running';
     return { queuedMessageId: isQueued ? message.messageId : undefined };
@@ -282,6 +300,7 @@ export class FakeEnginePort implements EnginePort {
     this.calls.push(
       `switchProvider ${agentId} ${input.provider} queue=${String(input.shouldQueue)}`,
     );
+    this.sentMessages.push(input.message);
     if (input.shouldQueue) {
       return { agent: undefined, queuedMessageId: input.message.messageId };
     }
@@ -382,6 +401,26 @@ export class FakeEnginePort implements EnginePort {
     items.splice(0, index + 1);
     this.pushQueue(agentId, false, items);
     return undefined;
+  }
+
+  /** 照引擎回到边界为止的历史：这里固定给 `forkContextAttachment`，条数按边界前的行数算。 */
+  async forkContext(
+    agentId: string,
+    boundary: { readonly epoch: string; readonly seq: number } | undefined,
+  ): Promise<EngineForkContext> {
+    const at = boundary === undefined ? 'now' : `${boundary.epoch}:${boundary.seq}`;
+    this.calls.push(`forkContext ${agentId} ${at}`);
+    if (this.forkContextFailure !== undefined) {
+      throw new Error(this.forkContextFailure);
+    }
+    const rows = this.rows.get(agentId) ?? [];
+    const counted = rows.filter((row) => boundary === undefined || row.seq <= boundary.seq);
+    return {
+      attachment: this.forkContextAttachment,
+      itemCount: counted.length === 0 ? FAKE_FORK_ITEM_COUNT : counted.length,
+      boundaryMessageId: null,
+      boundaryCursor: boundary === undefined ? null : { ...boundary },
+    };
   }
 
   /** 撤对话时照引擎找那条用户消息，从它起退役；只把文件改回去不动条目流。 */

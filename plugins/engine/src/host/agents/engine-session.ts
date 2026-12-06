@@ -1,7 +1,9 @@
 import {
+  agentIdSchema,
   RemoteError,
   type ActiveTurnBehavior,
   type Agent,
+  type ChatHistoryAttachment,
   type Cursor,
   type PermissionResponse,
   type ProviderInfo,
@@ -18,10 +20,12 @@ import type {
   EngineProviderChoice,
 } from '../client/engine-port.ts';
 import type { EngineWatch } from '../client/engine-watchers.ts';
+import { toChatHistory } from '../translate/attachments.ts';
 import { toChatItem } from '../translate/chat-item.ts';
 import {
   engineItemSchema,
   type EngineAgent,
+  type EngineForkContext,
   type EngineQueueMiss,
   type EngineTimelinePage,
   type EngineWorkspace,
@@ -307,6 +311,32 @@ export class EngineSession {
     if (miss !== undefined) {
       throw queueMiss(miss, messageId);
     }
+  }
+
+  /**
+   * 分叉要带的那段历史，来源是这个对话。引擎取不到时只给一段错误文字，不读它，只进日志。
+   * @throws `RemoteError`：对话不存在（`NOT_FOUND`），引擎取不到（`CONFLICT`，`details.reason` 为 `rejected`）
+   */
+  async forkContext(agentId: string, boundary: Cursor | undefined): Promise<ChatHistoryAttachment> {
+    await this.readAgent(agentId);
+    const rejected = new RemoteError({
+      code: 'CONFLICT',
+      message: `取不到这个对话的历史：${agentId}`,
+      details: { reason: 'rejected' },
+    });
+    let context: EngineForkContext;
+    try {
+      context = await this.port.forkContext(agentId, boundary);
+    } catch (error) {
+      this.options.log('引擎没取到分叉要带的历史', { agentId, error: String(error) });
+      throw rejected;
+    }
+    const attachment = toChatHistory(context, agentIdSchema.parse(agentId));
+    if (attachment === undefined) {
+      this.options.log('引擎没给分叉要带的历史', { agentId });
+      throw rejected;
+    }
+    return attachment;
   }
 
   /**
