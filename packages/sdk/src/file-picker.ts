@@ -53,8 +53,8 @@ export const pickResultSchema = z.object({
 export type PickResult = z.output<typeof pickResultSchema>;
 
 /**
- * 文件选择器 `ctx.filePicker`，由文件选择器插件提供：不弹系统的对话框，读的是 host 那台电脑的文件，所以 A 电脑上也能选
- * B 电脑的目录。别的插件只依赖 sdk 就能调。
+ * 文件选择器：不弹系统的对话框，读的是 host 那台电脑的文件，所以 A 电脑上也能选 B 电脑的目录。
+ * 文件选择器插件实现它，登记到 {@link FilePickerService}。
  */
 export interface FilePicker {
   /**
@@ -64,8 +64,25 @@ export interface FilePicker {
   pick(options: PickOptions): Promise<PickResult | null>;
 }
 
+/**
+ * 文件选择 `ctx.filePicker`：外壳的核心服务，谁都能直接调 `pick`（页签的模型也一样，不用声明 inject）；
+ * 真正弹出选择器的是文件选择器插件登记进来的实现。
+ */
+export interface FilePickerService extends FilePicker {
+  /**
+   * 交给登记了的实现。
+   * @throws（Promise 失败）没有装文件选择器插件时，以及实现自己的错误
+   */
+  pick(options: PickOptions): Promise<PickResult | null>;
+  /**
+   * 登记文件选择器的实现；返回撤掉的函数。登记是调用方 fiber 上的副作用，插件卸掉时自动撤掉。
+   * @throws 已经登记了一个实现时
+   */
+  register(implementation: FilePicker): () => Promise<void>;
+}
+
 declare module 'cordis' {
   interface Context {
-    filePicker: FilePicker;
+    filePicker: FilePickerService;
   }
 }

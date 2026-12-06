@@ -337,6 +337,26 @@ describe('假 host：对话服务', () => {
   });
 });
 
+describe('假 host：共享对话数据发草稿', () => {
+  test('草稿不选目录也能发：建在私有目录里，回来的对话就是这个草稿的 id（需求 0041）', async () => {
+    const lease = client.conversations.createDraft({ hostId });
+    const { key } = lease;
+    try {
+      client.conversations.setDraft(key, { text: '不放项目', choice: { provider: 'claude' } });
+      await expect(client.conversations.send(key, { activeTurnBehavior: 'queue' })).resolves.toBe(
+        'created',
+      );
+      const agent = client.conversations.get(key)?.agent;
+      expect(agent?.id).toBe(key.agentId);
+      expect(agent?.cwd.endsWith(`/private/${key.agentId}`)).toBe(true);
+      const workspace = await workspaces().call('open', { hostId, path: agent?.cwd ?? '' });
+      expect(workspace.kind).toBe('private');
+    } finally {
+      lease.release();
+    }
+  });
+});
+
 describe('假 host：目录服务', () => {
   test('open：解析符号链接后同一个路径只有一个目录，显示名是最后一段；新目录推给列表，带 ids 只列这几个', async () => {
     const seen = new Map<string, Workspace>();

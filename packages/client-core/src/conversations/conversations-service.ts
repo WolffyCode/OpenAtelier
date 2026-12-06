@@ -150,8 +150,9 @@ export class ConversationsService extends Service implements SharedConversations
 
   /**
    * 把草稿里的文字和图片发出去。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
-   * 有暂存的切换时换提供方；否则直接发，运行中怎么办由 `activeTurnBehavior` 明确给出。
-   * @throws（Promise 失败）{@link RemoteError}：没有内容、没选目录或提供方（`INVALID_INPUT`），正在建（`CONFLICT`），
+   * 有暂存的切换时换提供方；否则直接发，运行中怎么办由 `activeTurnBehavior` 明确给出。草稿没选目录时建对话不带目录，
+   * host 给它建私有目录。
+   * @throws（Promise 失败）{@link RemoteError}：没有内容、没选提供方（`INVALID_INPUT`），正在建（`CONFLICT`），
    * 以及调用本身的错误（`UNAVAILABLE`、`UNKNOWN_OUTCOME`、host 回的错误）
    */
   send(
