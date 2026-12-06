@@ -1,13 +1,17 @@
-import { hostIdSchema, type OverlayService, type PickOptions } from '@openatelier/sdk';
-import { createFakeFileService, createTestModel, manyFiles } from '@openatelier/testkit';
-import { describe, expect, test, vi } from 'vitest';
+import { manyFiles } from '@openatelier/testkit';
+import { describe, expect, test } from 'vitest';
 import { createPickerMemory, type PickerMemory } from './picker-memory.ts';
-import { createPickerModel } from './picker.ts';
+import {
+  DEV,
+  HOME,
+  hostId,
+  names,
+  openPicker as openWith,
+  otherHostId,
+  settled,
+} from './picker-testing.ts';
+import type { PickOptions } from '@openatelier/sdk';
 
-const hostId = hostIdSchema.parse('host-a');
-const otherHostId = hostIdSchema.parse('host-b');
-const HOME = '/data/tester';
-const DEV = `${HOME}/Developer`;
 const ALREADY_ADDED = { 'zh-CN': '已在这棵树里', en: 'Already in this tree' };
 
 const ENTRIES = {
@@ -19,64 +23,14 @@ const ENTRIES = {
   [`${DEV}/.cache`]: 'dir',
   [`${DEV}/Locked`]: { kind: 'dir', isReadable: false },
   [`${HOME}/Library`]: { kind: 'dir', listError: 'TIMEOUT' },
+  ...manyFiles('/big', 5000),
 } as const;
 
-/** 假的弹层服务：记下模型交回的结果和取消。 */
-function recordOverlays() {
-  const resolved: unknown[] = [];
-  const cancels: string[] = [];
-  const overlays: OverlayService = {
-    register: () => () => Promise.resolve(),
-    open: () => Promise.resolve(null),
-    resolve: (result) => {
-      resolved.push(result);
-    },
-    cancel: () => {
-      cancels.push('cancel');
-    },
-  };
-  return { overlays, resolved, cancels };
-}
-
-async function openPicker(
+function openPicker(
   options: Partial<PickOptions> = {},
   setup: { readonly memory?: PickerMemory; readonly delayMs?: number } = {},
 ) {
-  const files = createFakeFileService({
-    hostId,
-    home: HOME,
-    entries: { ...ENTRIES, ...manyFiles('/big', 5000) },
-    delayMs: setup.delayMs ?? 0,
-  });
-  const recorded = recordOverlays();
-  const memory = setup.memory ?? createPickerMemory();
-  const params: PickOptions = {
-    hostId,
-    mode: 'directory',
-    title: '添加项目',
-    confirmLabel: '添加',
-    ...options,
-  };
-  const model = await createTestModel(createPickerModel(memory), params, {
-    fs: files.proxy,
-    overlays: recorded.overlays,
-  });
-  return { model, files, memory, ...recorded };
-}
-
-type Picker = Awaited<ReturnType<typeof openPicker>>['model'];
-
-async function settled(model: Picker, path?: string) {
-  await vi.waitFor(() => {
-    const { listing } = model.getState();
-    expect(['complete', 'failed']).toContain(listing.status);
-    expect(listing.path).toBe(path ?? listing.path);
-  });
-  return model.getState();
-}
-
-function names(model: Picker): string[] {
-  return model.getState().rows.map((row) => row.entry.name);
+  return openWith(options, { ...setup, entries: ENTRIES });
 }
 
 describe('打开时从哪开始', () => {

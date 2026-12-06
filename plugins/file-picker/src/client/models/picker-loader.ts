@@ -81,15 +81,12 @@ export class DirectoryLoader {
     this.logError = options.logError;
   }
 
-  /** 主目录在哪：常用位置里的个人目录。 @throws（Promise 失败）问不到、或者后台没给个人目录时 */
-  async locateHome(hostId: HostId, sink: ListSink): Promise<string> {
-    const signal = this.restart(sink.signal);
-    const places = await this.fs.call('places', { hostId }, { signal });
-    const home = places.favorites.find((place) => place.kind === 'home');
-    if (home === undefined) {
-      throw new RemoteError({ code: 'NOT_FOUND', message: `${hostId} 没给主目录` });
-    }
-    return home.path;
+  /** 停下还没读完的那一次：换成别处已经读好的目录时用。 */
+  stop(): void {
+    this.current?.cancel();
+    this.stopLinking?.();
+    this.current = undefined;
+    this.stopLinking = undefined;
   }
 
   /**
@@ -159,8 +156,7 @@ export class DirectoryLoader {
 
   // 取消上一次还没读完的，换一个新的信号；模型实例销毁时它也跟着取消
   private restart(instanceSignal: CancelSignal): CancelSignal {
-    this.current?.cancel();
-    this.stopLinking?.();
+    this.stop();
     const cancellation = createCancellation();
     this.stopLinking = instanceSignal.onCancel(cancellation.cancel);
     this.current = cancellation;

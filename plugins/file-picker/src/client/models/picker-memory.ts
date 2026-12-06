@@ -9,7 +9,13 @@ export interface PickerPreferences {
   readonly shouldShowHidden: boolean;
 }
 
-/** 选择器记住的东西：每种用法（`rememberKey`）在每台电脑上停在哪个目录，以及全局的看法。 */
+/** 最近选过的一个目录：路径和显示的名字。 */
+export interface RecentDirectory {
+  readonly path: string;
+  readonly name: string;
+}
+
+/** 选择器记住的东西：每种用法（`rememberKey`）在每台电脑上停在哪个目录、每台电脑最近选过的目录，以及全局的看法。 */
 export interface PickerMemory {
   lastDirectory(place: {
     readonly hostId: HostId;
@@ -19,6 +25,10 @@ export interface PickerMemory {
     place: { readonly hostId: HostId; readonly rememberKey: string },
     path: string,
   ): void;
+  /** 这台电脑上最近选过的目录，最近的在前。 */
+  recentDirectories(hostId: HostId): readonly RecentDirectory[];
+  /** 在这台电脑上选了一个目录：挪到最近使用的最前面，只留最近的几个。 */
+  rememberRecent(hostId: HostId, recent: RecentDirectory): void;
   preferences(): PickerPreferences;
   updatePreferences(change: Partial<PickerPreferences>): void;
 }
@@ -30,6 +40,9 @@ const DEFAULT_PREFERENCES: PickerPreferences = {
   shouldShowHidden: false,
 };
 
+// 照界面设计第 3 节：左栏的最近使用只列这么多
+const RECENT_LIMIT = 5;
+
 // hostId 和 rememberKey 都不含换行
 function keyOf(place: { readonly hostId: HostId; readonly rememberKey: string }): string {
   return `${place.hostId}\n${place.rememberKey}`;
@@ -38,11 +51,17 @@ function keyOf(place: { readonly hostId: HostId; readonly rememberKey: string })
 /** 建一份选择器的记忆；插件装上时建一份，这个插件开的每个选择器共用。 */
 export function createPickerMemory(): PickerMemory {
   const directories = new Map<string, string>();
+  const recentsByHost = new Map<HostId, readonly RecentDirectory[]>();
   let preferences = DEFAULT_PREFERENCES;
   return {
     lastDirectory: (place) => directories.get(keyOf(place)),
     rememberDirectory: (place, path) => {
       directories.set(keyOf(place), path);
+    },
+    recentDirectories: (hostId) => recentsByHost.get(hostId) ?? [],
+    rememberRecent: (hostId, recent) => {
+      const others = (recentsByHost.get(hostId) ?? []).filter((each) => each.path !== recent.path);
+      recentsByHost.set(hostId, [recent, ...others].slice(0, RECENT_LIMIT));
     },
     preferences: () => preferences,
     updatePreferences: (change) => {
