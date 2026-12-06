@@ -1,12 +1,15 @@
 import {
   agentSchema,
   providerInfoSchema,
+  queuedMessageSchema,
   queueStateSchema,
   workspaceSchema,
   type Agent,
   type ProviderInfo,
+  type QueuedMessage,
   type QueueState,
   type Workspace,
+  type WorkspaceKind,
 } from '@openatelier/sdk';
 import { toToolDetail } from './chat-item.ts';
 import {
@@ -87,29 +90,30 @@ export function toProviderInfo(provider: EngineProvider): ProviderInfo {
   });
 }
 
-/** 引擎的排队 → 协议的排队。每一项按白名单重建，发送方、附件不往外送。 */
-export function toQueueState(isHeld: boolean, items: readonly unknown[]): QueueState {
-  return queueStateSchema.parse({
-    held: isHeld,
-    items: items.map((item) => {
-      const queued = engineQueuedMessageSchema.parse(item);
-      return {
-        id: queued.id,
-        enqueuedAt: queued.enqueuedAt,
-        text: queued.text,
-        held: queued.held,
-        state: queued.state,
-        ...(queued.providerSwitch === undefined ? {} : { providerSwitch: queued.providerSwitch }),
-      };
-    }),
+/** 引擎排队里的一项 → 协议的排队消息。按白名单重建，发送方、附件不往外送。 */
+export function toQueuedMessage(item: unknown): QueuedMessage {
+  const queued = engineQueuedMessageSchema.parse(item);
+  return queuedMessageSchema.parse({
+    id: queued.id,
+    enqueuedAt: queued.enqueuedAt,
+    text: queued.text,
+    held: queued.held,
+    state: queued.state,
+    ...(queued.providerSwitch === undefined ? {} : { providerSwitch: queued.providerSwitch }),
   });
 }
 
-/** 引擎的工作区 → 协议的目录。 */
-export function toWorkspace(workspace: EngineWorkspace): Workspace {
+/** 引擎的排队 → 协议的排队。 */
+export function toQueueState(isHeld: boolean, items: readonly unknown[]): QueueState {
+  return queueStateSchema.parse({ held: isHeld, items: items.map(toQueuedMessage) });
+}
+
+/** 引擎的工作区 → 协议的目录。种类由调用方按路径算好。 */
+export function toWorkspace(workspace: EngineWorkspace, kind: WorkspaceKind): Workspace {
   return workspaceSchema.parse({
     id: workspace.id,
     path: workspace.workspaceDirectory,
     name: workspace.name,
+    kind,
   });
 }

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { realpath, stat } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { mkdir, realpath, stat } from 'node:fs/promises';
+import { basename, join, sep } from 'node:path';
 import {
   agentSchema,
   agentsContract,
   jsonValueSchema,
+  PRIVATE_WORKSPACES_DIRECTORY,
   RemoteError,
   workspaceIdSchema,
   workspacesContract,
@@ -52,6 +53,7 @@ const FAKE_PROVIDER: ProviderInfo = {
   models: [],
 };
 const MISSING_PATH_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR']);
+const PRIVATE_DIRECTORY_MODE = 0o700;
 
 function nowText(): string {
   return new Date().toISOString();
@@ -61,12 +63,18 @@ function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {
   return error instanceof Error && 'code' in error && codes.has(String(error.code));
 }
 
-/** 假 host 的全部数据，三个服务共用这一份；只在内存里。 */
+/** 假 host 的全部数据，三个服务共用这一份；只在内存里。私有目录照引擎插件建在磁盘上。 */
 class FakeData {
   readonly agents = new FilteredTable<Agent>();
   readonly workspaces = new FilteredTable<Workspace>();
   readonly calls: FakeCall[] = [];
   private workspaceCount = 0;
+  private readonly privateRoot: string;
+  private privateRealRoot: Promise<string> | undefined;
+
+  constructor(privateRoot: string) {
+    this.privateRoot = privateRoot;
+  }
 
   record(service: string, method: string, input: object): void {
     // 入参里可能有 undefined 字段，先过一遍 JSON 再按 JSON 值存
@@ -109,9 +117,31 @@ class FakeData {
     }
     this.workspaceCount += 1;
     const id = workspaceIdSchema.parse(`fake-workspace-${this.workspaceCount}`);
-    const workspace: Workspace = { id, path: resolvedPath, name: basename(resolvedPath) };
+    const isPrivate = resolvedPath.startsWith(`${await this.preparePrivateRoot()}${sep}`);
+    const workspace: Workspace = {
+      id,
+      path: resolvedPath,
+      name: basename(resolvedPath),
+      kind: isPrivate ? 'private' : 'project',
+    };
     this.workspaces.put(workspace);
     return workspace;
+  }
+
+  /** 照引擎插件：给不带目录新建的对话建它的私有目录（0700，以对话 id 命名），开成目录。 */
+  async openPrivateWorkspace(agentId: AgentId): Promise<Workspace> {
+    const path = join(await this.preparePrivateRoot(), agentId);
+    await mkdir(path, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+    return this.openWorkspace(path);
+  }
+
+  // 私有目录的根第一次用时建好、取真实路径：目录按真实路径比，路径在它下面就是私有目录
+  private preparePrivateRoot(): Promise<string> {
+    this.privateRealRoot ??= mkdir(this.privateRoot, {
+      recursive: true,
+      mode: PRIVATE_DIRECTORY_MODE,
+    }).then(() => realpath(this.privateRoot));
+    return this.privateRealRoot;
   }
 }
 
@@ -147,7 +177,10 @@ function agentMessageMethods(
       if (existing !== undefined) {
         return existing;
       }
-      const workspace = data.workspaces.get(input.workspaceId);
+      const workspace =
+        input.workspaceId === undefined
+          ? await data.openPrivateWorkspace(input.agentId)
+          : data.workspaces.get(input.workspaceId);
       if (workspace === undefined) {
         throw new RemoteError({ code: 'NOT_FOUND', message: `没有目录 ${input.workspaceId}` });
       }
@@ -212,6 +245,79 @@ function agentStateMethods(data: FakeData): Pick<AgentMethods, 'cancel' | 'respo
       });
       return { archivedAt };
     },
+  };
+}
+
+/** 改名、恢复归档、改设置、清未读、重开：照引擎插件的规则只改对话的状态（需求 0033）。 */
+function agentSettingsMethods(
+  data: FakeData,
+): Pick<AgentMethods, 'rename' | 'unarchive' | 'applyConfig' | 'clearAttention' | 'reload'> {
+  return {
+    rename: async (input) => {
+      data.record(AGENTS, 'rename', input);
+      data.updateAgent(input.agentId, { title: input.title });
+      return {};
+    },
+    unarchive: async (input) => {
+      data.record(AGENTS, 'unarchive', input);
+      const agent = data.requireAgent(input.agentId);
+      return agent.archivedAt === null ? agent : data.updateAgent(agent.id, { archivedAt: null });
+    },
+    applyConfig: async (input) => {
+      data.record(AGENTS, 'applyConfig', input);
+      const agent = data.requireAgent(input.agentId);
+      const isStale = agent.archivedAt !== null || agent.provider !== input.expectedProvider;
+      if (isStale) {
+        throw new RemoteError({ code: 'CONFLICT', message: '对话已归档或者提供方已经变了' });
+      }
+      const patch: AgentPatch = {
+        ...(input.model === undefined ? {} : { model: input.model }),
+        ...(input.thinkingOptionId === undefined
+          ? {}
+          : { thinkingOptionId: input.thinkingOptionId }),
+        ...(input.modeId === undefined ? {} : { currentModeId: input.modeId }),
+      };
+      return data.updateAgent(agent.id, patch);
+    },
+    clearAttention: async (input) => {
+      data.record(AGENTS, 'clearAttention', input);
+      // 已归档的对话照引擎不动
+      if (data.requireAgent(input.agentId).archivedAt === null) {
+        data.updateAgent(input.agentId, {
+          requiresAttention: false,
+          attentionReason: null,
+          attentionTimestamp: null,
+        });
+      }
+      return {};
+    },
+    reload: async (input) => {
+      data.record(AGENTS, 'reload', input);
+      const { status } = data.requireAgent(input.agentId);
+      return data.updateAgent(input.agentId, {
+        archivedAt: null,
+        status: status === 'running' ? 'idle' : status,
+      });
+    },
+  };
+}
+
+// 假 host 的排队总是空的，撤回、提前哪一条都找不到
+function missingQueued(
+  data: FakeData,
+  method: string,
+  input: { agentId: AgentId; messageId: string },
+): never {
+  data.record(AGENTS, method, input);
+  data.requireAgent(input.agentId);
+  throw new RemoteError({ code: 'NOT_FOUND', message: `没有排队的消息 ${input.messageId}` });
+}
+
+/** 排队的撤回、提前：排队总是空的，都回 `NOT_FOUND`。 */
+function agentQueueMethods(data: FakeData): Pick<AgentMethods, 'withdrawQueued' | 'promoteQueued'> {
+  return {
+    withdrawQueued: async (input) => missingQueued(data, 'withdrawQueued', input),
+    promoteQueued: async (input) => missingQueued(data, 'promoteQueued', input),
   };
 }
 
@@ -299,24 +405,40 @@ function provideControl(
   });
 }
 
+/** 建假 host 插件要的：host 的数据目录，不带目录新建的对话照引擎插件放在它的私有目录下。 */
+export interface FakeAgentsPluginOptions {
+  readonly openatelierHome: string;
+}
+
+/** 假 host 的插件，交给 host 入口装。 */
+export interface FakeAgentsPlugin {
+  readonly name: string;
+  readonly inject: readonly string[];
+  apply(ctx: Context): void;
+}
+
 /**
  * 假 host 的插件：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
  * 只给测试用的 host 入口装（`apps/host/src/testing/fake-agents-host.ts`），正式入口不装。
  */
-export const fakeAgentsPlugin = {
-  name: 'openatelier.fakeAgents',
-  inject: ['remote'],
-  apply(ctx: Context): void {
-    const data = new FakeData();
-    const agents = ctx.remote.provide(agentsContract, {
-      methods: {
-        ...agentReadMethods(data),
-        ...agentMessageMethods(data),
-        ...agentStateMethods(data),
-      },
-      topics: agentTopics(data),
-    });
-    const workspaces = ctx.remote.provide(workspacesContract, workspacesImplementation(data));
-    provideControl(ctx, data, { agents, workspaces });
-  },
-};
+export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAgentsPlugin {
+  return {
+    name: 'openatelier.fakeAgents',
+    inject: ['remote'],
+    apply(ctx: Context): void {
+      const data = new FakeData(join(options.openatelierHome, PRIVATE_WORKSPACES_DIRECTORY));
+      const agents = ctx.remote.provide(agentsContract, {
+        methods: {
+          ...agentReadMethods(data),
+          ...agentMessageMethods(data),
+          ...agentStateMethods(data),
+          ...agentSettingsMethods(data),
+          ...agentQueueMethods(data),
+        },
+        topics: agentTopics(data),
+      });
+      const workspaces = ctx.remote.provide(workspacesContract, workspacesImplementation(data));
+      provideControl(ctx, data, { agents, workspaces });
+    },
+  };
+}

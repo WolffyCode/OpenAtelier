@@ -7,7 +7,10 @@
 export interface ReplyStream {
   begin(): void;
   text(delta: string): void;
+  /** 调一次执行命令的工具。 */
   toolCall(command: string): void;
+  /** 按名字带着入参调一个工具。 */
+  toolUse(name: string, input: Readonly<Record<string, unknown>>): void;
   end(): void;
 }
 
@@ -71,21 +74,22 @@ export class AnthropicReplyStream implements ReplyStream {
   }
 
   toolCall(command: string): void {
+    this.toolUse(CLAUDE_SHELL_TOOL, { command, description: TOOL_CALL_DESCRIPTION });
+  }
+
+  toolUse(name: string, input: Readonly<Record<string, unknown>>): void {
     this.#closeTextBlock();
     this.#stopReason = 'tool_use';
     const toolUse = {
       type: 'tool_use',
       id: `toolu_fake_${this.#target.requestIndex}`,
-      name: CLAUDE_SHELL_TOOL,
+      name,
       input: {},
     };
     this.#send('content_block_start', { index: this.#blockIndex, content_block: toolUse });
     this.#send('content_block_delta', {
       index: this.#blockIndex,
-      delta: {
-        type: 'input_json_delta',
-        partial_json: JSON.stringify({ command, description: TOOL_CALL_DESCRIPTION }),
-      },
+      delta: { type: 'input_json_delta', partial_json: JSON.stringify(input) },
     });
     this.#send('content_block_stop', { index: this.#blockIndex });
     this.#blockIndex += 1;
@@ -199,6 +203,10 @@ export class ResponsesReplyStream implements ReplyStream {
     });
     this.#send('response.output_item.done', { output_index: this.#outputIndex, item });
     this.#outputIndex += 1;
+  }
+
+  toolUse(name: string): void {
+    throw new Error(`OpenAI Responses 的回复不支持按名字调工具：${name}`);
   }
 
   end(): void {

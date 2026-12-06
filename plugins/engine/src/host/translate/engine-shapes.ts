@@ -6,7 +6,8 @@ import { jsonValueSchema, z } from '@openatelier/sdk';
 
 const toolCallStatusSchema = z.enum(['running', 'completed', 'failed', 'canceled']);
 
-// `detail` 另外按我们的细节 schema 解析，认不出的落到 unknown
+// `detail` 另外按我们的细节 schema 解析，认不出的落到 unknown。`metadata` 只在 host 里读（codex 提问的问题和答案），
+// 不往外送
 const engineToolCallSchema = z.object({
   type: z.literal('tool_call'),
   callId: z.string(),
@@ -14,6 +15,7 @@ const engineToolCallSchema = z.object({
   status: toolCallStatusSchema,
   error: z.unknown(),
   detail: z.unknown(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 /** 引擎时间线里的一条（AgentTimelineItem）。`plugin` 条目只认出来、不往外送。 */
@@ -199,6 +201,26 @@ export const engineQueuedMessageSchema = z.object({
     })
     .optional(),
 });
+
+const engineQueueMissSchema = z.enum(['not_found', 'already_dispatching']);
+
+/** 撤回、提前没成的原因（AgentQueueMissReason）。 */
+export type EngineQueueMiss = z.output<typeof engineQueueMissSchema>;
+
+/** 撤回排队项的结果（引擎客户端的 AgentQueueWithdrawResult）：成了带回被撤回的那一项。 */
+export const engineWithdrawalSchema = z.discriminatedUnion('withdrawn', [
+  z.object({ withdrawn: z.literal(true), item: z.unknown() }),
+  z.object({ withdrawn: z.literal(false), reason: engineQueueMissSchema }),
+]);
+
+/** 撤回排队项的结果，见 {@link engineWithdrawalSchema}。 */
+export type EngineWithdrawal = z.output<typeof engineWithdrawalSchema>;
+
+/** 提前排队项的结果（引擎客户端的 AgentQueuePromoteResult）。 */
+export const enginePromotionSchema = z.discriminatedUnion('promoted', [
+  z.object({ promoted: z.literal(true) }),
+  z.object({ promoted: z.literal(false), reason: engineQueueMissSchema }),
+]);
 
 /** 引擎的工作区描述（WorkspaceDescriptorPayload）里我们读的字段。 */
 export const engineWorkspaceSchema = z.object({

@@ -57,6 +57,25 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
       return {};
     },
     archive: async ({ agentId }) => ({ archivedAt: await requireSession(source).archive(agentId) }),
+    unarchive: async ({ agentId }) => requireSession(source).unarchive(agentId),
+    rename: async ({ agentId, title }) => {
+      await requireSession(source).rename(agentId, title);
+      return {};
+    },
+    applyConfig: async ({ agentId, ...input }) =>
+      requireSession(source).applyConfig(agentId, input),
+    clearAttention: async ({ agentId }) => {
+      await requireSession(source).clearAttention(agentId);
+      return {};
+    },
+    reload: async ({ agentId }) => requireSession(source).reload(agentId),
+    withdrawQueued: async ({ agentId, messageId }) => ({
+      item: await requireSession(source).withdrawQueued(agentId, messageId),
+    }),
+    promoteQueued: async ({ agentId, messageId, activeTurnBehavior }) => {
+      await requireSession(source).promoteQueued(agentId, messageId, activeTurnBehavior);
+      return {};
+    },
     fetchTimeline: async ({ agentId, ...input }) =>
       requireSession(source).fetchTimeline(agentId, input),
     listProviders: async () => ({ providers: await requireSession(source).listProviders() }),

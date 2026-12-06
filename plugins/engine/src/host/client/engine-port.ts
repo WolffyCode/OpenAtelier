@@ -1,7 +1,9 @@
 import type {
   EngineAgent,
   EngineProvider,
+  EngineQueueMiss,
   EngineTimelinePage,
+  EngineWithdrawal,
   EngineWorkspace,
 } from '../translate/engine-shapes.ts';
 import type {
@@ -33,6 +35,14 @@ export interface EngineCreateInput extends EngineProviderChoice {
   readonly workspaceId: string;
   readonly cwd: string;
   readonly message: EngineMessage;
+}
+
+/** 整组改设置的参数：没给的项不动；`null` 表示恢复提供方的默认。 */
+export interface EngineConfigInput {
+  readonly expectedProvider: string;
+  readonly model?: string | null | undefined;
+  readonly thinkingOptionId?: string | null | undefined;
+  readonly modeId?: string | undefined;
 }
 
 /** 拉一页历史的参数。 */
@@ -88,6 +98,17 @@ export interface EnginePort {
     response: EnginePermissionResponse,
   ): Promise<void>;
   archive(agentId: string): Promise<string>;
+  rename(agentId: string, title: string): Promise<void>;
+  refresh(agentId: string): Promise<void>;
+  applyConfig(agentId: string, input: EngineConfigInput): Promise<void>;
+  clearAttention(agentId: string): Promise<void>;
+  withdrawQueued(agentId: string, messageId: string): Promise<EngineWithdrawal>;
+  /** 没成时返回原因。 */
+  promoteQueued(
+    agentId: string,
+    messageId: string,
+    activeTurnBehavior: 'interrupt' | 'steer',
+  ): Promise<EngineQueueMiss | undefined>;
   fetchTimeline(agentId: string, input: EngineFetchInput): Promise<EngineTimelinePage>;
   listProviders(): Promise<EngineProvider[]>;
   watchAgents(listener: AgentListListener): EngineWatch;
