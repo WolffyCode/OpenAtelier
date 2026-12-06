@@ -377,7 +377,7 @@ function recordAttachments(read: () => Conversation, push: (patch: Partial<Conve
 }
 
 // 1×1 的透明 png：读图片的假结果
-export const TINY_PNG =
+const TINY_PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 // 假的上传：每份都算这么大（1.5 KB）

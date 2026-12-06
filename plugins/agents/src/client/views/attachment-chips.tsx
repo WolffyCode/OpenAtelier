@@ -33,7 +33,7 @@ function iconOf(name: string): string {
 }
 
 /** 字节数写成看得懂的大小。 */
-export function sizeText(size: number): string {
+function sizeText(size: number): string {
   const kb = size / BYTES_IN_KB;
   if (kb < KB_UNTIL_MB) {
     return `${Math.max(Math.round(kb), 1)} KB`;

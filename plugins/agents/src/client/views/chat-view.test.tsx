@@ -1143,7 +1143,7 @@ const SENT_IMAGE = {
   name: '截图.png',
   mimeType: 'image/png',
   size: 2048,
-  path: '/home/uploads/截图.png',
+  path: `${TEST_HOME}/uploads/截图.png`,
 };
 
 function attachMenu() {
@@ -1161,19 +1161,21 @@ function sentWithImage(): ChatItem {
 describe('附件', () => {
   test('＋ 挑图片：锁在这台电脑上只让选图片，挑完加进草稿、输入框里出一张缩略图', async () => {
     const { conversations, filePicker } = await showChat(liveWith([userItem(1)]), {
-      pickedPath: '/home/me/截图.png',
+      pickedPath: `${TEST_HOME}/截图.png`,
     });
     await attachMenu().click();
     await page.getByRole('button', { name: '从电脑选图片…' }).click();
     const asked = filePicker.picks.at(-1);
     expect(asked).toMatchObject({ hostId: TEST_HOST, lockHost: true, mode: 'files' });
-    expect(conversations.uploads.sources).toEqual([[{ kind: 'path', path: '/home/me/截图.png' }]]);
+    expect(conversations.uploads.sources).toEqual([
+      [{ kind: 'path', path: `${TEST_HOME}/截图.png` }],
+    ]);
     await expect.element(page.getByAltText('截图.png')).toBeVisible();
   });
 
   test('＋ 挑文件：小块上是名字和大小，✕ 只去掉这一个', async () => {
     const { conversations } = await showChat(liveWith([userItem(1)]), {
-      pickedPath: '/home/me/跑崩了.log',
+      pickedPath: `${TEST_HOME}/跑崩了.log`,
     });
     await attachMenu().click();
     await page.getByRole('button', { name: '从电脑选文件…' }).click();
@@ -1205,7 +1207,7 @@ describe('附件', () => {
 
   test('只挑了附件、一个字没写也能发', async () => {
     const { conversations } = await showChat(liveWith([userItem(1)]), {
-      pickedPath: '/home/me/截图.png',
+      pickedPath: `${TEST_HOME}/截图.png`,
     });
     const send = page.getByRole('button', { name: '发送' });
     await expect.element(send).toBeDisabled();
@@ -1227,7 +1229,7 @@ describe('附件', () => {
     const draft = { ...conversationOf().draft, attachments: [history] };
     const { conversations } = await showChat(
       conversationOf({ agent: null, phase: 'draft', draft, sync: 'live' }),
-      { pickedPath: '/home/me/跑崩了.log' },
+      { pickedPath: `${TEST_HOME}/跑崩了.log` },
     );
     await attachMenu().click();
     await page.getByRole('button', { name: '从电脑选文件…' }).click();
