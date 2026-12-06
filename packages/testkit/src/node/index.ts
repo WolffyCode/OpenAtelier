@@ -7,6 +7,7 @@ export {
   type ScriptedTurn,
   type ScriptedTurnInput,
 } from './fake-model-server.ts';
+export { fillDirectory } from './fill-directory.ts';
 export {
   startHostProcess,
   HostStartError,

@@ -4,14 +4,8 @@
 import { join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import type { HostProcess } from '@openatelier/testkit/node';
-import {
-  connectHost,
-  fillDirectory,
-  HOST_START_TIMEOUT_MS,
-  startPickerHost,
-  waitListed,
-} from './picker-page.ts';
+import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
+import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost, waitListed } from './picker-page.ts';
 
 const ENTRY_COUNT = 5000;
 const FIRST_SCREEN_BUDGET_MS = 200;

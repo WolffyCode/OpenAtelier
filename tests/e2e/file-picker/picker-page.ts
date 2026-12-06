@@ -1,6 +1,4 @@
 // 文件选择器端到端共用（需求 0035）：每个 worker 起一个真 host，把它接进页面，经测试钩子起选择器、读它的状态
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { pickResultSchema, z, type PickOptions, type PickResult } from '@openatelier/sdk';
 import { startHostProcess, type HostProcess } from '@openatelier/testkit/node';
@@ -10,8 +8,6 @@ import { startHostProcess, type HostProcess } from '@openatelier/testkit/node';
 const HOST_ENTRY = new URL('../../../apps/host/src/testing/example-host.ts', import.meta.url);
 /** 起 host 的 `beforeAll` 要等多久：起真实进程要几百毫秒，机器忙时更久。 */
 export const HOST_START_TIMEOUT_MS = 30_000;
-// 一次建这么多个文件：再多会撞到能同时打开的文件数上限
-const FILL_BATCH = 500;
 const PICK_RESULT_KEY = 'openatelierPickResult';
 
 // 选择器模型状态里端到端要看的那几项；页面里的状态经序列化传回来，按它解出来
@@ -27,17 +23,6 @@ export type PickerSnapshot = z.output<typeof pickerSnapshotSchema>;
 /** 起一个真 host 进程：数据目录、HOME 都是临时的，`stop` 时删掉。一个用例文件起一个，在 `beforeAll` 里。 */
 export function startPickerHost(): Promise<HostProcess> {
   return startHostProcess({ entry: HOST_ENTRY });
-}
-
-/** 在 `directory` 里建 `count` 个空文件 `file-0.txt`、`file-1.txt`……；目录没有就建。 */
-export async function fillDirectory(directory: string, count: number): Promise<void> {
-  await mkdir(directory, { recursive: true });
-  const names = Array.from({ length: count }, (_, index) => `file-${String(index)}.txt`);
-  for (let start = 0; start < names.length; start += FILL_BATCH) {
-    await Promise.all(
-      names.slice(start, start + FILL_BATCH).map((name) => writeFile(join(directory, name), '')),
-    );
-  }
 }
 
 /** 打开测试构建的页面，把 host 接进来，等它在线；返回 host 报的 hostId。 */
