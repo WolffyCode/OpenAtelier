@@ -392,6 +392,25 @@ importers:
         specifier: workspace:*
         version: link:../../packages/testkit
 
+  plugins/file-picker:
+    dependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@openatelier/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@openatelier/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+
   plugins/preset-default:
     dependencies:
       '@openatelier/sdk':
