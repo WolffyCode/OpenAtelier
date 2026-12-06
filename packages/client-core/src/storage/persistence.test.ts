@@ -5,6 +5,7 @@ import {
   z,
   type CanvasId,
   type Context,
+  type StartupCanvas,
   type TabId,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
@@ -116,6 +117,7 @@ async function openPage(
   options: {
     readonly platform?: StoragePlatform;
     readonly shouldSnapshotFail?: () => boolean;
+    readonly startupCanvas?: StartupCanvas;
   } = {},
 ): Promise<OpenedPage> {
   const page = createMemoryPage(shared);
@@ -126,6 +128,7 @@ async function openPage(
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: options.platform ?? page.platform,
     appVersion: '0.0.0-test',
+    startupCanvas: options.startupCanvas,
   });
   const component = noteComponent(options);
   const register = () => registerTestCards(root, { component, cardType: noteCard });
@@ -204,6 +207,30 @@ describe('存下来、读回来', () => {
     expect(second.runtime.canvas(canvasId)?.getState().cards).toEqual(layout);
     expect(second.runtime.canvas(canvasId)?.getState().scrollCol).toBe(SCROLLED_COL);
     await vi.waitFor(() => expect(noteText(second.runtime, tabId)).toEqual({ text: '你好' }));
+  });
+
+  test('打开时显示：默认是上次的画布；选了第一张画布就从它开始，没有画布时照旧（需求 0052）', async () => {
+    const shared = createShared();
+    const first = await openPage(shared);
+    const homeId = activeCanvasOf(first.runtime);
+    await first.runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+    const secondId = activeCanvasOf(first.runtime);
+    await writeEverything(first.page);
+    await first.runtime.dispose();
+
+    const byDefault = await openPage(shared);
+    expect(activeCanvasOf(byDefault.runtime)).toBe(secondId);
+    await byDefault.runtime.dispose();
+    const fromFirst = await openPage(shared, { startupCanvas: 'first-canvas' });
+    expect(activeCanvasOf(fromFirst.runtime)).toBe(homeId);
+    expect(fromFirst.runtime.canvas(homeId)).toBeDefined();
+
+    await fromFirst.runtime.canvasList.dispatch('deleteCanvas', { canvasId: homeId });
+    await fromFirst.runtime.canvasList.dispatch('deleteCanvas', { canvasId: secondId });
+    await writeEverything(fromFirst.page);
+    await fromFirst.runtime.dispose();
+    const empty = await openPage(shared, { startupCanvas: 'first-canvas' });
+    expect(empty.runtime.canvasList.getState().activeCanvasId).toBeNull();
   });
 
   test('页签上的跳转规则和已固定的目标也存下来、读回来（需求 0003 的字段）', async () => {

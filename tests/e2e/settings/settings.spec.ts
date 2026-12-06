@@ -56,7 +56,8 @@ test.describe('设置（需求 0048）', () => {
     await page.keyboard.type('⌘W');
     await expect(settings.card('搜索结果').getByRole('button')).toContainText('快捷键 › 外壳');
     await page.keyboard.press('Enter');
-    await expect(settings.card('外壳')).toBeVisible();
+    await expect(settings.card('关页签')).toContainText('⌘W');
+    await expect(settings.shortcutRow('外壳', '关页签')).toHaveAttribute('aria-current', 'true');
     await expect(settings.searchBox).toHaveValue('');
   });
 

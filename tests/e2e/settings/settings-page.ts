@@ -83,6 +83,39 @@ export class SettingsUnderTest {
       .toBe(true);
   }
 
+  /** 「通用」里一行的下拉框，按行名找（需求 0052）。 */
+  optionButton(title: string): Locator {
+    return this.card('通用').getByRole('button', { name: title });
+  }
+
+  /** 在「通用」的一行里选一个。 */
+  async choose(title: string, option: string): Promise<void> {
+    await this.optionButton(title).click(WITHOUT_SCROLLING);
+    await this.page.getByRole('menuitemcheckbox', { name: option }).click(WITHOUT_SCROLLING);
+  }
+
+  /** 「快捷键」里某一处的一条。 */
+  shortcutRow(owner: string, title: string): Locator {
+    return this.card(owner).getByRole('button', { name: title });
+  }
+
+  /** 打开改一条快捷键的卡，等整排停下。 */
+  async editShortcut(owner: string, title: string): Promise<Locator> {
+    await this.selectTab('快捷键');
+    await this.card('快捷键').getByRole('button', { name: owner }).click(WITHOUT_SCROLLING);
+    await this.shortcutRow(owner, title).click(WITHOUT_SCROLLING);
+    await expect(this.card(title)).toBeVisible();
+    await this.settled();
+    return this.card(title);
+  }
+
+  /** 在改一条快捷键的卡里点「再加一个键」，按下这个键。 */
+  async record(editor: Locator, key: string): Promise<void> {
+    await editor.getByRole('button', { name: '再加一个键' }).click(WITHOUT_SCROLLING);
+    await expect(editor.getByText('按下想用的键，Esc 取消')).toBeVisible();
+    await this.page.keyboard.press(key);
+  }
+
   async installDemoTabs(): Promise<void> {
     await this.page.evaluate(() => globalThis.openatelierTest?.demoSettings.install());
   }
