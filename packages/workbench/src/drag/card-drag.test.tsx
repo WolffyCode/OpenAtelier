@@ -18,6 +18,7 @@ import {
   canvasViewport,
   cardBoxOf,
   cardElement,
+  cardTargetBox,
   cardLocator,
   cardRectOf,
   cardStateOf,
@@ -321,9 +322,7 @@ describe('插到缝里', () => {
     await expect.poll(() => activeSeam()).toBe(`${right}:left`);
     await expect.poll(() => previewRect()?.left).toBe(screenLeftOfColumn(6));
     // 要让位的卡先在界面上挪开，模型里还没变
-    await expect
-      .poll(() => cardElement(right).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(12));
+    await expect.poll(() => cardTargetBox(right).left).toBe(screenLeftOfColumn(12));
     expect(cardRectOf(runtime, right).col).toBe(6);
     expect(getComputedStyle(cardElement(right)).transitionProperty).toContain('left');
     releasePointer(dropPoint);
@@ -345,9 +344,7 @@ describe('插到缝里', () => {
     const dropPoint = dragOntoSeam(runtime, second, { target: below, side: 'left' });
     await expect.poll(() => activeSeam()).toBe(`${below}:left`);
     // 拿起来以后，第一排后面那张往左补上了
-    await expect
-      .poll(() => cardElement(third).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(6));
+    await expect.poll(() => cardTargetBox(third).left).toBe(screenLeftOfColumn(6));
     releasePointer(dropPoint);
     await expect.poll(() => cardRectOf(runtime, second)).toEqual({ col: 0, row: 6, w: 6, h: 6 });
     expect(cardRectOf(runtime, below).col).toBe(6);
@@ -390,12 +387,10 @@ describe('插到缝里', () => {
     const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
     const rightLeftBefore = cardElement(right).getBoundingClientRect().left;
     dragOntoSeam(runtime, mover, { target: right, side: 'left' });
-    await expect
-      .poll(() => cardElement(right).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(12));
+    await expect.poll(() => cardTargetBox(right).left).toBe(screenLeftOfColumn(12));
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => isLifted(mover)).toBe('false');
-    await expect.poll(() => cardElement(right).getBoundingClientRect().left).toBe(rightLeftBefore);
+    await expect.poll(() => cardTargetBox(right).left).toBe(rightLeftBefore);
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
@@ -413,9 +408,7 @@ describe('目标不跑、让出来的空位站得住（需求 0014）', () => {
     const { runtime, right, mover } = await renderRowWithMover();
     dragOntoSeam(runtime, mover, { target: right, side: 'left' });
     await expect.poll(() => activeSeam()).toBe(`${right}:left`);
-    await expect
-      .poll(() => cardElement(right).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(12));
+    await expect.poll(() => cardTargetBox(right).left).toBe(screenLeftOfColumn(12));
     const slot = previewRect();
     if (slot === undefined) {
       throw new Error('没有落点框');
@@ -439,9 +432,7 @@ describe('目标不跑、让出来的空位站得住（需求 0014）', () => {
     expect(cardElement(big).getBoundingClientRect().width).toBeLessThanOrEqual(300);
     releasePointer(dropPoint);
     await expect.poll(() => cardRectOf(runtime, big)).toEqual({ col: 4, row: 2, w: 16, h: 12 });
-    await expect
-      .poll(() => cardElement(big).getBoundingClientRect().width)
-      .toBe(16 * TEST_GRID.colPx - CARD_GAP);
+    await expect.poll(() => cardTargetBox(big).width).toBe(16 * TEST_GRID.colPx - CARD_GAP);
   });
 
   test('亮起来的那道缝画在拖着的卡上面', async () => {
@@ -811,9 +802,7 @@ describe('缩放卡片', () => {
     releasePointer(to);
     await expect.poll(() => cardRectOf(runtime, left).w).toBe(8);
     // 吸附到格线也带过渡，等它走完再量
-    await expect
-      .poll(() => cardElement(left).getBoundingClientRect().width)
-      .toBe(8 * TEST_GRID.colPx - CARD_GAP);
+    await expect.poll(() => cardTargetBox(left).width).toBe(8 * TEST_GRID.colPx - CARD_GAP);
     await expect.poll(areGridDotsShown).toBe('false');
   });
 
@@ -834,12 +823,8 @@ describe('缩放卡片', () => {
     const handle = handleOf(left, 'e');
     const from = centerOf(handle);
     const to = { x: from.x + 8 * TEST_GRID.colPx, y: from.y };
-    const leftBefore = Number.parseFloat(cardElement(right).style.left);
     pressAndDrag(handle, from, to);
-    // 让开的卡带着过渡挪过去：看它要去的位置（style.left），不看动画走到哪了，机器忙时过渡走得慢
-    await expect
-      .poll(() => Number.parseFloat(cardElement(right).style.left))
-      .toBe(leftBefore + (14 - RIGHT_CARD.col) * TEST_GRID.colPx);
+    await expect.poll(() => cardTargetBox(right).left).toBe(screenLeftOfColumn(14));
     expect(getComputedStyle(cardElement(right)).transitionProperty).toContain('left');
     expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
     releasePointer(to);
@@ -859,12 +844,8 @@ describe('缩放卡片', () => {
     const to = { x: from.x - 10 * TEST_GRID.colPx, y: from.y };
     pressAndDrag(handle, from, to);
     // 两张都缩到 4 列：这张卡的左边最远到第 8 列
-    await expect
-      .poll(() => cardElement(grower).getBoundingClientRect().left)
-      .toBe(screenLeftOfColumn(8));
-    await expect
-      .poll(() => cardElement(near).getBoundingClientRect().width)
-      .toBe(4 * TEST_GRID.colPx - CARD_GAP);
+    await expect.poll(() => cardTargetBox(grower).left).toBe(screenLeftOfColumn(8));
+    await expect.poll(() => cardTargetBox(near).width).toBe(4 * TEST_GRID.colPx - CARD_GAP);
     releasePointer(to);
     await expect.poll(() => cardRectOf(runtime, grower)).toEqual({ col: 8, row: 0, w: 10, h: 6 });
     expect(cardRectOf(runtime, near)).toEqual({ col: 4, row: 0, w: 4, h: 6 });
@@ -951,7 +932,7 @@ describe('缩放卡片', () => {
     expect(cardElement(left).getAttribute('data-resizing')).toBe('false');
     // 回弹也带过渡，等它走完再量
     await expect
-      .poll(() => cardElement(left).getBoundingClientRect().width)
+      .poll(() => cardTargetBox(left).width)
       .toBe(LEFT_CARD.w * TEST_GRID.colPx - CARD_GAP);
   });
 
@@ -966,7 +947,7 @@ describe('缩放卡片', () => {
     await expect.element(toast).toHaveTextContent('操作没成功：那里放不下');
     expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
     await expect
-      .poll(() => cardElement(left).getBoundingClientRect().width)
+      .poll(() => cardTargetBox(left).width)
       .toBe(LEFT_CARD.w * TEST_GRID.colPx - CARD_GAP);
   });
 
