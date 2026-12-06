@@ -77,7 +77,7 @@ describe('对话卡上直接改这个对话', () => {
   });
 
   test('排队的消息：编辑撤回并把文字接在输入框后面；立即发插进这一轮；取消撤回', async () => {
-    const draft = { text: '正在写', images: [], workspaceId: null, choice: null };
+    const draft = { text: '正在写', images: [], attachments: [], workspaceId: null, choice: null };
     const { model, conversations, callsTo } = await startChat(
       conversationOf({ agent: agentOf(), draft }),
     );
@@ -130,7 +130,7 @@ describe('输入框里查文件、取命令', () => {
 
   test('取到的命令先用着；草稿换了选择重新取', async () => {
     const choice = { provider: 'claude', model: 'opus' };
-    const draft = { text: '', images: [], workspaceId: null, choice };
+    const draft = { text: '', images: [], attachments: [], workspaceId: null, choice };
     const { model, conversations, callsTo } = await startChat(
       conversationOf({ phase: 'draft', draft }),
     );

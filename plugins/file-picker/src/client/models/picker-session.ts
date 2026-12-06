@@ -1,11 +1,10 @@
 import {
-  RemoteError,
   type CommandContext,
   type Context,
   type FsEntry,
+  type FsPlaces,
   type HostConnectionInfo,
   type HostId,
-  type Place,
   type pickOptionsSchema,
   type z,
 } from '@openatelier/sdk';
@@ -65,11 +64,16 @@ export interface PickerHost {
   readonly isReachable: boolean;
 }
 
-/** 后台给的常用位置：个人收藏，和卷、盘符这些位置。 */
-interface PickerPlaces {
-  readonly favorites: readonly Place[];
-  readonly locations: readonly Place[];
-}
+/** 左栏点了一个标签时内容区列的东西（需求 0060）：在读、读到了（多出 500 项的写明截断了）、读不到。 */
+export type TaggedView =
+  | { readonly tag: string; readonly status: 'loading' }
+  | {
+      readonly tag: string;
+      readonly status: 'done';
+      readonly entries: readonly FsEntry[];
+      readonly isTruncated: boolean;
+    }
+  | { readonly tag: string; readonly status: 'failed' };
 
 /**
  * 选择器的状态。`rows` 是排好、筛好、标好能不能点的当前目录（列表里展开的文件夹里面的行也接在里面），`columns` 是分栏的每一列
@@ -78,12 +82,14 @@ interface PickerPlaces {
  * 选中的文件夹那一列、列表里展开的文件夹）。`filterIndex` 是用着调用方给的第几个筛选，`null` 是所有文件。
  * `suggestions` 是搜索框里问后台的「其他位置」，`pathLookup` 是打的是路径时看到的样子；不在用时是 `null`。
  * `clipboard` 是选择器的剪贴板，`conflict` 是粘贴时重名、等用户答怎么办的那一项，`busy` 是正在做的文件操作（需求 0047）。
+ * `places` 是后台给的左栏（个人收藏、位置、标签和常用目录的路径），还没到是 `null`；`tagged` 是左栏点了的标签和带它的项，
+ * 不看标签时是 `null`。
  */
 export interface PickerState extends PickerPreferences {
   readonly options: PickerParams;
   readonly hostId: HostId;
   readonly hosts: readonly PickerHost[];
-  readonly places: PickerPlaces | null;
+  readonly places: FsPlaces | null;
   readonly recents: readonly RecentDirectory[];
   readonly listing: Listing;
   readonly sideListings: SideListingMap;
@@ -103,6 +109,7 @@ export interface PickerState extends PickerPreferences {
   readonly clipboard: PickerClipboard | null;
   readonly conflict: { readonly name: string } | null;
   readonly busy: PickerBusy | null;
+  readonly tagged: TaggedView | null;
 }
 
 /** 选择器的命令拿到的上下文。 */
@@ -110,8 +117,8 @@ export type PickerContext = CommandContext<PickerState>;
 /** 能直接改的那几项状态；行、分栏、主按钮是算出来的。 */
 export type StateChange = Partial<Omit<PickerState, 'rows' | 'columns' | 'target'>>;
 /** 去哪个常用位置：主目录、桌面、文稿、下载。 */
-export type PlaceKind = Extract<Place['kind'], 'home' | 'desktop' | 'documents' | 'downloads'>;
-type PlacesOutcome = { readonly places: PickerPlaces } | { readonly error: unknown };
+export type PlaceKind = keyof FsPlaces['known'];
+type PlacesOutcome = { readonly places: FsPlaces } | { readonly error: unknown };
 
 const NO_COLUMNS: readonly PickerColumn[] = [];
 const ALL_FILES = 'all';
@@ -125,8 +132,9 @@ function directoryOf(listing: Listing): RecentDirectory | null {
   return { path: listing.path, name: listing.segments.at(-1)?.label ?? listing.path };
 }
 
-function placeOf(places: PickerPlaces | null, kind: PlaceKind): string | undefined {
-  return places?.favorites.find((place) => place.kind === kind)?.path;
+// 后台另给这几个目录的路径，跟左栏的个人收藏里有没有它无关（用户可能在访达里把它拿掉了）
+function placeOf(places: FsPlaces | null, kind: PlaceKind): string | undefined {
+  return places?.known[kind] ?? undefined;
 }
 
 /** 选中的项里去掉 `removed` 这几个；一个都没去掉就原样。 */
@@ -169,6 +177,7 @@ export class PickerSession implements OperationHost {
   private readonly rowMakers = new Map<number | typeof ALL_FILES, PickerRowMaker>();
   private readonly suggestCalls = new LatestOnly();
   private readonly lookupCalls = new LatestOnly();
+  private readonly taggedCalls = new LatestOnly();
   // 分栏里进了一个还没读完的目录：读到第一页时选中它的第一项（访达也这样）
   private selectFirstIn: string | null = null;
   private side: SideListings | undefined;
@@ -216,6 +225,7 @@ export class PickerSession implements OperationHost {
       clipboard: this.memory.clipboard(),
       conflict: null,
       busy: null,
+      tagged: null,
     });
   }
 
@@ -462,6 +472,36 @@ export class PickerSession implements OperationHost {
       });
   }
 
+  /** 左栏点一个标签：内容区换成带它的项，清掉过滤词。后点的取消先点的，命令马上返回。 */
+  showTag(tag: string, context: PickerContext): void {
+    const signal = this.taggedCalls.next(context.signal);
+    this.update(context, { tagged: { tag, status: 'loading' }, query: '' });
+    const { hostId } = context.getState();
+    void this.ctx.fs
+      .call('tagged', { hostId, tag }, { signal })
+      .then(
+        ({ entries, isTruncated }): TaggedView => ({ tag, status: 'done', entries, isTruncated }),
+        (error: unknown): TaggedView => {
+          // 读不到只是这一下没列出来，状态里写明，用户再点一次重试
+          if (!signal.isCancelled) {
+            this.logError(`读不到带标签「${tag}」的项`, error);
+          }
+          return { tag, status: 'failed' };
+        },
+      )
+      .then((tagged) => {
+        if (!signal.isCancelled) {
+          this.update(context, { tagged });
+        }
+      });
+  }
+
+  /** 从标签的列表回到当前目录。 */
+  leaveTag(context: PickerContext): void {
+    this.taggedCalls.stop();
+    this.update(context, { tagged: null });
+  }
+
   /** 看打的路径：在不在、上一级里能补全的目录；不是路径时清掉。后发的取消先发的，命令马上返回。 */
   lookUpPath(input: string, context: PickerContext): void {
     if (!isPathInput(input.trim())) {
@@ -518,11 +558,13 @@ export class PickerSession implements OperationHost {
       return { status: 'locked' };
     }
     this.side?.clear();
+    this.taggedCalls.stop();
     this.update(context, {
       hostId,
       back: [],
       forward: [],
       selection: EMPTY_SELECTION,
+      tagged: null,
       query: '',
       expanded: [],
       columnRoot: null,
@@ -651,19 +693,8 @@ export class PickerSession implements OperationHost {
       this.loader.reportLocateFailure(outcome.error, sink);
       return undefined;
     }
-    const home = placeOf(outcome.places, 'home');
-    if (home === undefined) {
-      const { hostId } = context.getState();
-      this.loader.reportLocateFailure(
-        new RemoteError({ code: 'NOT_FOUND', message: `${hostId} 没给主目录` }),
-        sink,
-      );
-      return undefined;
-    }
-    return this.loader.load(
-      { hostId: context.getState().hostId, path: home, order: context.getState().order },
-      sink,
-    );
+    const { hostId, order } = context.getState();
+    return this.loader.load({ hostId, path: outcome.places.known.home, order }, sink);
   }
 
   private rowMakerFor(filterIndex: number | null): PickerRowMaker {
@@ -777,7 +808,7 @@ export class PickerSession implements OperationHost {
   }
 
   /**
-   * 换到 `path` 这个目录：清掉过滤词、展开、按字母跳拼到一半的字，`select` 给了时选中它。已经读好的（分栏左边的上级、
+   * 换到 `path` 这个目录：清掉过滤词、展开、按字母跳拼到一半的字、标签的列表，`select` 给了时选中它。已经读好的（分栏左边的上级、
    * 右边那一列）直接拿来用，不再读一遍；原来的当前目录读完了的留着，可能还是分栏左边的一列。
    */
   private navigate(
@@ -791,6 +822,7 @@ export class PickerSession implements OperationHost {
   ): void {
     const state = context.getState();
     this.selectFirstIn = null;
+    this.taggedCalls.stop();
     const cached = this.side?.take(path);
     this.side?.adopt(state.listing);
     const change: StateChange = {
@@ -802,6 +834,7 @@ export class PickerSession implements OperationHost {
       pathLookup: null,
       expanded: [],
       typeAhead: null,
+      tagged: null,
       sideListings: this.side?.snapshot() ?? {},
     };
     if (cached !== undefined) {

@@ -32,16 +32,41 @@ export interface EngineExit {
   readonly signal: NodeJS.Signals | null;
 }
 
-// supervisor 收到 SIGTERM 后最多给 daemon 10 秒收尾（引擎源码 packages/server/scripts/supervisor.ts 的
-// WORKER_TERMINATION_GRACE_MS），再多等几秒给它自己清理
-const GRACEFUL_STOP_TIMEOUT_MS = 15_000;
+// supervisor 收到 SIGTERM 后给 daemon 这么久收尾。引擎自己给的是 10 秒（引擎源码
+// packages/server/scripts/supervisor.ts 的 WORKER_TERMINATION_GRACE_MS），我们等不了那么久：停引擎是
+// host 停插件的一步，host 超时会先宣布退出、把引擎留成孤儿接着写数据目录（见 ENGINE_STOP_BUDGET_MS）。
+// 正常停只要几百毫秒，超时是真卡住了，这时强杀整棵树比留孤儿好
+const GRACEFUL_STOP_TIMEOUT_MS = 6_000;
 // supervisor 退了以后进程组里还剩下的（孤儿），先请它们退，等这么久还在就强杀
 const LEFTOVER_GRACE_MS = 2_000;
+
+/**
+ * 停一次引擎最坏要多久。host 停插件的超时必须比它大，不然 host 会在引擎还没停完时宣布退出，
+ * 引擎成了孤儿、接着往数据目录里写（`apps/host/src/builtin-plugins.test.ts` 守着这个关系）。
+ */
+export const ENGINE_STOP_BUDGET_MS = GRACEFUL_STOP_TIMEOUT_MS + LEFTOVER_GRACE_MS;
 const LEFTOVER_POLL_MS = 100;
 const OUTPUT_LOG_MODE = 0o600;
 
 function describeExit(exit: EngineExit): string {
   return exit.signal === null ? `退出码 ${exit.code}` : `信号 ${exit.signal}`;
+}
+
+/**
+ * 清掉还带着这个引擎数据目录的进程。上一个 host 被强杀（崩了、被 kill）时，它起的引擎没人收，会一直留在
+ * 这里：同一个数据目录同时只有一个 host（`host.lock` 保证），所以找到的一定是遗留的，起自己的引擎之前清掉。
+ */
+export async function clearEnginesUnder(engineHome: string): Promise<void> {
+  const leftovers = await processesWithEnvironment(ENGINE_HOME_VARIABLE, engineHome);
+  if (leftovers.length === 0) {
+    return;
+  }
+  leftovers.forEach((pid) => sendSignal(pid, 'SIGTERM'));
+  const deadline = Date.now() + LEFTOVER_GRACE_MS;
+  while (leftovers.some((pid) => isProcessAlive(pid)) && Date.now() < deadline) {
+    await sleep(LEFTOVER_POLL_MS);
+  }
+  leftovers.forEach((pid) => sendSignal(pid, 'SIGKILL'));
 }
 
 /** 正在跑的一次引擎进程。 */
@@ -92,20 +117,17 @@ export class EngineProcess {
     return this.#exit === undefined ? '' : describeExit(this.#exit);
   }
 
-  /** 正常停：给 supervisor 发 SIGTERM，等它收尾；超时就按进程组强杀。最后清掉整棵树里剩下的。 */
+  /**
+   * 停：supervisor 还在就给它 SIGTERM，等它收尾——它起 worker 用的是 detached，worker 换了自己的进程组，
+   * 只有它知道 worker 的进程号，所以这一步不能跳过（直接按进程组强杀只杀到 supervisor，worker 成孤儿）。
+   * 超时才按进程组强杀。最后清掉整棵树里剩下的；supervisor 已经崩了的话就只做这一步。
+   */
   async stop(): Promise<void> {
     const tree = await this.#snapshotTree();
     if (!this.hasExited) {
       sendSignal(this.pid, 'SIGTERM');
       await Promise.race([this.exited, sleep(GRACEFUL_STOP_TIMEOUT_MS)]);
     }
-    await this.#clearLeftovers(tree);
-  }
-
-  /** 马上强杀整棵树：崩溃后收拾残局用。 */
-  async kill(): Promise<void> {
-    const tree = await this.#snapshotTree();
-    sendSignal(-this.pid, 'SIGKILL');
     await this.#clearLeftovers(tree);
   }
 

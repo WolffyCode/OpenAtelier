@@ -110,6 +110,14 @@ export const pickerCommands = {
   setView: command('换看法', z.object({ view: z.enum(['icons', 'list', 'columns']) })),
   setOrder: command('改排序；文件夹总在前面', z.object({ order: fsSortSchema })),
   setShowHidden: command('显示或藏起隐藏文件', z.object({ shouldShowHidden: z.boolean() })),
+  setSize: command(
+    '记下拖出来的弹框大小，下次打开照这个大小；null 回到默认大小',
+    z.object({
+      size: z.object({ width: z.number().positive(), height: z.number().positive() }).nullable(),
+    }),
+  ),
+  showTag: command('左栏点一个标签：内容区换成带它的项', z.object({ tag: z.string().min(1) })),
+  leaveTag: command('从标签的列表回到当前目录', NO_INPUT),
   switchHost: {
     input: z.object({ hostId: hostIdSchema }),
     output: z.object({ status: z.enum(['switched', 'locked']) }),
@@ -228,6 +236,9 @@ export function createPickerModel(memory: PickerMemory) {
           setOrder: ({ order }, context) => session.setPreference(context, { order }),
           setShowHidden: ({ shouldShowHidden }, context) =>
             session.setPreference(context, { shouldShowHidden }),
+          setSize: ({ size }, context) => session.setPreference(context, { size }),
+          showTag: ({ tag }, context) => session.showTag(tag, context),
+          leaveTag: (_input, context) => session.leaveTag(context),
           switchHost: ({ hostId }, context) => session.switchHost(hostId, context),
           createItem: (input, context) => session.files.createItem(input, context),
           rename: (input, context) => session.files.rename(input, context),

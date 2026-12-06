@@ -1,10 +1,11 @@
 import type { ChatItem, Cursor, TimelinePage } from '@openatelier/sdk';
-import type { EnginePort } from '../client/engine-port.ts';
+import type { EngineFetchInput, EnginePort } from '../client/engine-port.ts';
 import type {
   EngineStreamRetirement,
   EngineStreamRow,
   EngineTurnStats,
   EngineWatch,
+  TimelineListener,
 } from '../client/engine-watchers.ts';
 import { toChatItem } from '../translate/chat-item.ts';
 import { engineItemSchema, type EngineTimelinePage } from '../translate/engine-shapes.ts';
@@ -20,6 +21,29 @@ export interface TimelineFeedSubscriber {
   refresh(item: ChatItem): void;
   retire(fromSeq: number, position: Cursor): void;
   reset(): void;
+}
+
+/**
+ * 一条条目流从引擎的哪里来：对话自己的，或者某个子 agent 的过程。两种的推送和拉历史走的是引擎不同的请求，
+ * 合行、按游标补、多个客户端共用一份这些是同一套。
+ */
+export interface TimelineSource {
+  /** 记日志时怎么称呼这条条目流。 */
+  readonly label: Readonly<Record<string, string>>;
+  /** 断线、跳号以后能不能按游标一行行补上。引擎只给合好的页的（子 agent 的过程）补不准，整段重来。 */
+  readonly canCatchUp: boolean;
+  watch(listener: TimelineListener): EngineWatch;
+  fetch(input: EngineFetchInput): Promise<EngineTimelinePage>;
+}
+
+/** 一个对话自己的条目流。 */
+export function agentTimelineSource(port: EnginePort, agentId: string): TimelineSource {
+  return {
+    label: { agentId },
+    canCatchUp: true,
+    watch: (listener) => port.watchTimeline(agentId, listener),
+    fetch: (input) => port.fetchTimeline(agentId, input),
+  };
 }
 
 /** 引擎条目流里占一个 seq 的一件事：新的一行，或者一次退役。 */
@@ -66,7 +90,7 @@ function rowFromEntry(
 }
 
 /**
- * 一个对话的条目流在 host 里的那一份：每个对话只向引擎订一次，所有客户端的订阅共用它。
+ * 一条条目流（一个对话的，或者一个子 agent 的过程）在 host 里的那一份：只向引擎订一次，所有客户端的订阅共用它。
  * 引擎那一侧订阅和拉历史是两个请求，这里拼成一个：先订阅（来的先攒着）、再拉最后一页、按 seq 去重接上；
  * 之后每来一行按引擎的规则合进投影，把受影响的那一条推给所有订阅方。断线恢复、seq 跳号时按游标补缺口。
  * 一轮跑完时引擎只给这一轮的统计、不说挂在哪一条上、也不给新的 seq，这里照引擎的规则找到那一条，挂上，
@@ -77,8 +101,7 @@ function rowFromEntry(
 export class TimelineFeed {
   private readonly projection = new TimelineProjection();
   private readonly subscribers = new Set<TimelineFeedSubscriber>();
-  private readonly port: EnginePort;
-  private readonly agentId: string;
+  private readonly source: TimelineSource;
   private readonly log: TimelineFeedLog;
   private epoch = '';
   private lastSeq = 0;
@@ -90,20 +113,15 @@ export class TimelineFeed {
   private chain: Promise<void> = Promise.resolve();
   private pending: StreamChange[] | undefined = [];
 
-  private constructor(port: EnginePort, agentId: string, log: TimelineFeedLog) {
-    this.port = port;
-    this.agentId = agentId;
+  private constructor(source: TimelineSource, log: TimelineFeedLog) {
+    this.source = source;
     this.log = log;
   }
 
-  /** 建好这个对话的条目流：先订阅引擎，再拉最后一页接上。 */
-  static async open(
-    port: EnginePort,
-    agentId: string,
-    log: TimelineFeedLog,
-  ): Promise<TimelineFeed> {
-    const feed = new TimelineFeed(port, agentId, log);
-    feed.watch = port.watchTimeline(agentId, {
+  /** 建好这条条目流：先订阅引擎，再拉最后一页接上。 */
+  static async open(source: TimelineSource, log: TimelineFeedLog): Promise<TimelineFeed> {
+    const feed = new TimelineFeed(source, log);
+    feed.watch = source.watch({
       row: (row) => feed.receive(row),
       // 跟新来的行排在同一条链里：这一轮最后几行都合进来了才找它的尾巴
       turnCompleted: (stats) => feed.enqueue(async () => feed.stampTurn(stats)),
@@ -111,7 +129,7 @@ export class TimelineFeed {
       restored: () => feed.enqueue(() => feed.catchUp()),
       replaced: () => feed.enqueue(async () => feed.resetAll()),
       failed: (message) => {
-        log('条目流的订阅出错了', { agentId, message });
+        log('条目流的订阅出错了', { ...source.label, message });
         feed.enqueue(async () => feed.resetAll());
       },
     });
@@ -184,7 +202,7 @@ export class TimelineFeed {
   }
 
   private async loadTail(): Promise<void> {
-    const tail = await this.port.fetchTimeline(this.agentId, {
+    const tail = await this.source.fetch({
       direction: 'tail',
       limit: OPENING_PAGE_LIMIT,
       projection: 'projected',
@@ -208,24 +226,29 @@ export class TimelineFeed {
   }
 
   private receive(change: StreamChange): void {
-    if (this.pending !== undefined) {
-      this.pending.push(change);
-      return;
+    if (!this.holdWhileReloading(change)) {
+      this.enqueue(async () => this.apply(change));
     }
-    this.enqueue(async () => this.apply(change));
   }
 
   private enqueue(step: () => Promise<void>): void {
     this.chain = this.chain.then(step).catch((error: unknown) => {
-      this.log('条目流处理出错，让订阅方重订', { agentId: this.agentId, error: String(error) });
+      this.log('条目流处理出错，让订阅方重订', { ...this.source.label, error: String(error) });
       this.resetAll();
     });
   }
 
+  // 正在整段重来时这一件先攒着，等最后一页拉回来再按 seq 接上；返回是不是攒起来了
+  private holdWhileReloading(change: StreamChange): boolean {
+    if (this.pending === undefined) {
+      return false;
+    }
+    this.pending.push(change);
+    return true;
+  }
+
   private async apply(change: StreamChange): Promise<void> {
-    // 正在整段重来：先攒着，等最后一页拉回来再按 seq 接上
-    if (this.pending !== undefined) {
-      this.pending.push(change);
+    if (this.holdWhileReloading(change)) {
       return;
     }
     if (change.epoch !== this.epoch) {
@@ -237,7 +260,8 @@ export class TimelineFeed {
     }
     if (change.seq > this.lastSeq + 1) {
       await this.catchUp();
-      if (change.seq <= this.lastSeq) {
+      // 补不上、整段重来了，这一件跟着攒起来；补上了、里面已经有它，就不用再应用
+      if (this.holdWhileReloading(change) || change.seq <= this.lastSeq) {
         return;
       }
     }
@@ -266,7 +290,7 @@ export class TimelineFeed {
     this.lastSeq = row.seq;
     const item = engineItemSchema.safeParse(row.item);
     if (!item.success) {
-      this.log('条目流里有认不出的条目，跳过', { agentId: this.agentId, seq: row.seq });
+      this.log('条目流里有认不出的条目，跳过', { ...this.source.label, seq: row.seq });
       return;
     }
     const merged = this.projection.append({
@@ -307,11 +331,15 @@ export class TimelineFeed {
     }
   }
 
-  // 断线恢复、seq 跳号：按游标拉之后的原始条目，一行行照常合进来
+  // 断线恢复、seq 跳号：按游标拉之后的原始条目，一行行照常合进来；来源补不了的整段重来
   private async catchUp(): Promise<void> {
+    if (!this.source.canCatchUp) {
+      this.resetAll();
+      return;
+    }
     let hasNewer = true;
     while (hasNewer) {
-      const page = await this.port.fetchTimeline(this.agentId, {
+      const page = await this.source.fetch({
         direction: 'after',
         cursor: { epoch: this.epoch, seq: this.lastSeq },
         limit: CATCH_UP_PAGE_LIMIT,

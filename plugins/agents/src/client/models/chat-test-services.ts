@@ -14,6 +14,8 @@ import {
   type RewindTarget,
   type RpcOutput,
   type SendResult,
+  type SubagentTimeline,
+  type SubagentTimelineLease,
   type ServiceProxy,
   type SharedConversations,
   type TopicHandle,
@@ -150,7 +152,12 @@ export function createFakeFs(): ServiceProxy<typeof fsContract> {
   return {
     call: async (method) => {
       const outputs: { readonly [Name in FsMethod]?: RpcOutput<FsMethods[Name]> } = {
-        places: { favorites: [home], locations: [] },
+        places: {
+          favorites: [home],
+          locations: [],
+          tags: [],
+          known: { home: TEST_HOME, desktop: null, documents: null, downloads: null },
+        },
       };
       return outputs[method] ?? notUsed(`fs.${method}`);
     },
@@ -236,6 +243,52 @@ function recordLeases() {
   return { leases, lease };
 }
 
+const EMPTY_WINDOW: SubagentTimeline['window'] = {
+  epoch: null,
+  items: [],
+  start: null,
+  end: null,
+  hasOlder: false,
+  isLoadingOlder: false,
+};
+/** 还没推过内容时：界面写「正在取」。 */
+const LOADING: SubagentTimeline = { window: EMPTY_WINDOW, sync: 'loading' };
+
+/**
+ * 假的子 agent 过程：测试用 `push` 摆它做了什么，用 `watched` 看有几处在看。开场是「正在取」，
+ * 推过一次才算拿到。
+ */
+function fakeSubagentTimelines() {
+  const timelines = new Map<string, SubagentTimeline>();
+  const listeners = new Map<string, Set<() => void>>();
+  const watched: string[] = [];
+  const released: string[] = [];
+  return {
+    watched,
+    released,
+    /** 摆一个子 agent 做了什么；在看的那几处马上跟着变。 */
+    push: (subagentId: string, timeline: Partial<SubagentTimeline>) => {
+      const last = timelines.get(subagentId) ?? LOADING;
+      timelines.set(subagentId, { ...last, sync: 'live', ...timeline });
+      listeners.get(subagentId)?.forEach((listener) => listener());
+    },
+    lease: (subagentId: string): SubagentTimelineLease => {
+      watched.push(subagentId);
+      return {
+        current: () => timelines.get(subagentId) ?? LOADING,
+        subscribe: (listener) => {
+          const forThis = listeners.get(subagentId) ?? new Set();
+          listeners.set(subagentId, forThis);
+          forThis.add(listener);
+          return () => forThis.delete(listener);
+        },
+        loadOlder: async () => undefined,
+        release: () => released.push(subagentId),
+      };
+    },
+  };
+}
+
 /** 记下撤回和停后台任务；排了错误的，撤回照记，再抛。 */
 function recordTurnTools() {
   const rewinds: RewindTarget[] = [];
@@ -272,6 +325,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   let sendFailure: Error | null = null;
   let olderLoads = 0;
   const turnTools = recordTurnTools();
+  const subagentWatch = fakeSubagentTimelines();
   const push = (patch: Partial<Conversation>) => {
     conversation = { ...conversation, ...patch };
     listeners.forEach((listener) => listener());
@@ -279,6 +333,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   const list = staticList(agents);
   const service: SharedConversations = {
     createDraft: () => notUsed('conversations.createDraft'),
+    fork: () => notUsed('conversations.fork'),
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {
@@ -302,6 +357,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
       olderLoads += 1;
     },
     ...turnTools.methods,
+    watchSubagent: (_key, subagentId) => subagentWatch.lease(subagentId),
     list: () => list,
   };
   return {
@@ -316,5 +372,6 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     },
     olderLoads: () => olderLoads,
     turnTools,
+    subagents: subagentWatch,
   };
 }

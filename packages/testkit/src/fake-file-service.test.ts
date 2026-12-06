@@ -170,6 +170,54 @@ describe('假文件服务：看一项、常用位置、建议、建文件夹', (
       { label: 'Desktop', path: `${HOME}/Desktop`, kind: 'desktop' },
     ]);
     expect(places.locations).toEqual([{ label: '/', path: '/', kind: 'volume' }]);
+    expect(places.known).toEqual({
+      home: HOME,
+      desktop: `${HOME}/Desktop`,
+      documents: null,
+      downloads: null,
+    });
+    expect(places.tags).toEqual([]);
+  });
+
+  test('测试摆的访达侧栏：个人收藏照摆的；标签照摆的顺序，tagged 回带它的、还在的项，文件夹在前', async () => {
+    const files = createFakeFileService({
+      hostId,
+      home: HOME,
+      entries: { [`${HOME}/Desktop`]: 'dir', [`${HOME}/b.md`]: 'file', [`${HOME}/A`]: 'dir' },
+      favorites: [{ label: '桌面', path: `${HOME}/Desktop`, kind: 'desktop' }],
+      tags: [
+        { name: '红色', color: 'red', paths: [`${HOME}/b.md`, `${HOME}/gone`, `${HOME}/A`] },
+        { name: '工作', color: 'none', paths: [] },
+      ],
+    });
+    const places = await files.proxy.call('places', { hostId });
+    expect(places.favorites).toEqual([{ label: '桌面', path: `${HOME}/Desktop`, kind: 'desktop' }]);
+    expect(places.known.home).toBe(HOME);
+    expect(places.tags).toEqual([
+      { name: '红色', color: 'red' },
+      { name: '工作', color: 'none' },
+    ]);
+    const red = await files.proxy.call('tagged', { hostId, tag: '红色' });
+    expect([red.entries.map((entry) => entry.name), red.isTruncated]).toEqual([
+      ['A', 'b.md'],
+      false,
+    ]);
+    const unknown = await files.proxy.call('tagged', { hostId, tag: '没有' });
+    expect(unknown.entries).toEqual([]);
+  });
+
+  test('failWith：之后调这个方法都回那个错误，null 恢复', async () => {
+    const files = setUp();
+    files.failWith('tagged', 'UNAVAILABLE');
+    await expect(files.proxy.call('tagged', { hostId, tag: '红色' })).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(files.calls.at(-1)?.outcome).toBe('failed');
+    files.failWith('tagged', null);
+    await expect(files.proxy.call('tagged', { hostId, tag: '红色' })).resolves.toEqual({
+      entries: [],
+      isTruncated: false,
+    });
   });
 
   test('suggest：像路径的按最后一段补全（~ 换成主目录），别的按名字找，默认只要目录', async () => {

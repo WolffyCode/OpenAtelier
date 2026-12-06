@@ -1,25 +1,14 @@
 import * as nodeFs from 'node:fs/promises';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { SYSTEM_TIMERS } from '../timers.ts';
 import type { FileSystem } from './directory-snapshot.ts';
 import type { FsSuggestion } from '@openatelier/protocol';
 import { DirectorySuggestions } from './directory-suggestions.ts';
+import { temporaryRoots } from './fs-testing.ts';
 
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
-// 临时目录在 macOS 上经过一个链接（/var → /private/var），建议给的是解析过的路径，这里先解析好
-async function temporaryRoot(): Promise<string> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'openatelier-suggest-')));
-  roots.push(root);
-  return root;
-}
+const temporaryRoot = temporaryRoots('openatelier-suggest-');
 
 async function homeTree(): Promise<string> {
   const home = join(await temporaryRoot(), 'home');

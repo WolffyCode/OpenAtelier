@@ -1,7 +1,8 @@
-// 左栏：电脑（两台以上才出）、最近使用、个人收藏、磁盘；点一项进那个目录，当前目录对应的那一项高亮
-import type { Place } from '@openatelier/sdk';
+// 左栏：电脑（两台以上才出）、最近使用、个人收藏、位置、标签（Mac 上跟访达侧栏一样，需求 0060）；点一项进那个目录、
+// 点标签列带它的项，正看着的那一项高亮
+import type { FsTag, Place } from '@openatelier/sdk';
 import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import type { PickerHost } from '../models/picker-session.ts';
 import { useTextContext, type PickerViewProps } from './picker-hooks.ts';
 import { Glyph, type GlyphName } from './picker-icons.tsx';
@@ -17,15 +18,22 @@ const PLACE_GLYPHS: Readonly<Record<Place['kind'], GlyphName>> = {
   desktop: 'desktop',
   documents: 'doc',
   downloads: 'download',
-  folder: 'code',
+  applications: 'app',
+  folder: 'folder',
   volume: 'disk',
   drive: 'disk',
+  cloud: 'cloud',
   recent: 'clock',
 };
 const RECENT_GLYPH: GlyphName = 'clock';
 
+// 左栏的项不拿焦点（也不在 Tab 顺序里）：点完以后键盘接着在目录内容、标签的列表上用
+function keepFocus(event: MouseEvent): void {
+  event.preventDefault();
+}
+
 function SidebarItem(props: {
-  readonly glyph: GlyphName;
+  readonly icon: ReactNode;
   readonly label: string;
   readonly note?: string | undefined;
   readonly isCurrent: boolean;
@@ -42,9 +50,10 @@ function SidebarItem(props: {
       aria-current={props.isCurrent}
       disabled={props.isDisabled}
       title={props.title ?? props.label}
+      onMouseDown={keepFocus}
       onClick={props.onSelect}
     >
-      <Glyph name={props.glyph} />
+      {props.icon}
       <span className={styles.sidebarLabel}>{props.label}</span>
       {props.note === undefined ? null : <span className={styles.sidebarNote}>{props.note}</span>}
     </button>
@@ -81,7 +90,7 @@ function Computers(props: PickerViewProps): ReactNode {
         return (
           <SidebarItem
             key={host.hostId}
-            glyph={host.isLocal ? 'laptop' : 'desktop'}
+            icon={<Glyph name={host.isLocal ? 'laptop' : 'desktop'} />}
             label={host.hostId}
             note={hostNote(host, text)}
             isCurrent={!isOther}
@@ -108,10 +117,31 @@ function PlaceList(
       {places.map((place) => (
         <SidebarItem
           key={place.path}
-          glyph={PLACE_GLYPHS[place.kind]}
+          icon={<Glyph name={PLACE_GLYPHS[place.kind]} />}
           label={place.label}
-          isCurrent={place.path === state.listing.path}
+          isCurrent={state.tagged === null && place.path === state.listing.path}
           onSelect={() => void model.dispatch('enter', { path: place.path })}
+        />
+      ))}
+    </Section>
+  );
+}
+
+function TagList(props: PickerViewProps & { readonly tags: readonly FsTag[] }): ReactNode {
+  const { model, state, tags } = props;
+  const { text } = useTextContext();
+  if (tags.length === 0) {
+    return null;
+  }
+  return (
+    <Section heading={text.tags}>
+      {tags.map((tag) => (
+        <SidebarItem
+          key={tag.name}
+          icon={<span className={styles.tagDot} data-color={tag.color} />}
+          label={tag.name}
+          isCurrent={state.tagged?.tag === tag.name}
+          onSelect={() => void model.dispatch('showTag', { tag: tag.name })}
         />
       ))}
     </Section>
@@ -134,10 +164,10 @@ export function PickerSidebar(props: PickerViewProps): ReactNode {
           {state.recents.map((recent) => (
             <SidebarItem
               key={recent.path}
-              glyph={RECENT_GLYPH}
+              icon={<Glyph name={RECENT_GLYPH} />}
               label={recent.name}
               title={recent.path}
-              isCurrent={recent.path === state.listing.path}
+              isCurrent={state.tagged === null && recent.path === state.listing.path}
               onSelect={() => void model.dispatch('enter', { path: recent.path })}
             />
           ))}
@@ -155,6 +185,7 @@ export function PickerSidebar(props: PickerViewProps): ReactNode {
         heading={text.locations}
         places={state.places?.locations ?? []}
       />
+      <TagList model={model} state={state} tags={state.places?.tags ?? []} />
     </nav>
   );
 }

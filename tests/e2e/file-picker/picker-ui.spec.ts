@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
+import { installPointerLog, SyncedMouse } from '../canvas-shell/synced-mouse.ts';
 import {
   connectHost,
   HOST_START_TIMEOUT_MS,
@@ -44,6 +45,19 @@ test.afterAll(async () => {
 
 function option(page: Page, name: string) {
   return page.getByRole('option', { name, exact: true });
+}
+
+const RESIZE_TITLE = '拖动改大小，双击回到默认大小';
+const DRAG = { x: 60, y: 40 };
+// 弹框在窗口正中：拖右下角时两边一起长
+const CENTERED_GROWTH = 2;
+
+async function dialogSize(page: Page): Promise<{ width: number; height: number }> {
+  const box = await page.getByRole('dialog').boundingBox();
+  if (box === null) {
+    throw new Error('选择器没开着');
+  }
+  return { width: Math.round(box.width), height: Math.round(box.height) };
 }
 
 async function openPicker(page: Page, extra: Partial<PickOptions> = {}): Promise<string> {
@@ -87,6 +101,45 @@ test('列表里双击进目录、⌘↑ 回来；⌘1 ⌘3 换看法，分栏里
   const result = await pickResult(page);
   expect(result).toEqual({ hostId, paths: [join(projects, 'alpha', 'inner')] });
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('拖右下角改大小：两边一起长；关掉再打开还是这么大，双击右下角回到默认大小（需求 0060）', async ({
+  page,
+}) => {
+  await installPointerLog(page);
+  const mouse = new SyncedMouse(page);
+  const hostId = await openPicker(page);
+  const before = await dialogSize(page);
+  const corner = page.getByTitle(RESIZE_TITLE);
+  const handle = await corner.boundingBox();
+  if (handle === null) {
+    throw new Error('右下角的把手没画出来');
+  }
+  const start = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  await mouse.move(start.x, start.y);
+  await mouse.down();
+  await mouse.move(start.x + DRAG.x, start.y + DRAG.y, { steps: 5 });
+  await mouse.up();
+  const grown = {
+    width: before.width + DRAG.x * CENTERED_GROWTH,
+    height: before.height + DRAG.y * CENTERED_GROWTH,
+  };
+  expect(await dialogSize(page)).toEqual(grown);
+
+  await page.keyboard.press('Escape');
+  expect(await pickResult(page)).toBeNull();
+  await startPick(page, {
+    hostId,
+    mode: 'directory',
+    title: '添加项目',
+    confirmLabel: '添加项目',
+    startPath: projects,
+  });
+  await waitListed(page, projects);
+  expect(await dialogSize(page)).toEqual(grown);
+
+  await corner.dblclick(WITHOUT_SCROLLING);
+  await expect.poll(() => dialogSize(page)).toEqual(before);
 });
 
 test('没权限的目录带锁：双击只提示，选中它主按钮不可点、底栏写原因', async ({ page }) => {

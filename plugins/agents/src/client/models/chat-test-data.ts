@@ -64,6 +64,7 @@ const DETAILS = {
   edit: { type: 'edit', filePath: '/repo/a.ts', unifiedDiff: '+a\n-b' },
   shell: { type: 'shell', command: 'pnpm test' },
   plan: { type: 'plan', text: '1. 先读' },
+  subAgent: { type: 'sub_agent', description: '查三家怎么做的' },
   unknown: { type: 'unknown', input: null, output: null },
 } as const satisfies Record<string, ToolDetail>;
 
@@ -75,6 +76,7 @@ const KIND_BY_DETAIL: Readonly<Record<DetailName, ChatItem['kind']>> = {
   edit: 'tool.edit',
   shell: 'tool.shell',
   plan: 'tool.plan',
+  subAgent: 'tool.subAgent',
   unknown: 'tool.unknown',
 };
 
@@ -203,7 +205,8 @@ export function conversationOf(patch: Partial<Conversation> = {}): Conversation 
     },
     queue: null,
     backgroundWork: null,
-    draft: { text: '', images: [], workspaceId: null, choice: null },
+    subagents: null,
+    draft: { text: '', images: [], attachments: [], workspaceId: null, choice: null },
     stagedSwitch: null,
     sync: 'idle',
     ...patch,

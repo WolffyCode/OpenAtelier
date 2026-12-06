@@ -228,6 +228,11 @@ function rowContextOf(state: ChatState, model: ChatHandle, run: Run): RowContext
       state.conversation?.window.items ?? [],
     ),
     onRewind: (messageId, mode) => run(model.dispatch('rewind', { messageId, mode })),
+    subagents: state.conversation?.subagents ?? null,
+    watchedSubagentIds: Object.keys(state.subagentTimelines),
+    subagentTimelines: state.subagentTimelines,
+    onWatchSubagent: (subagentId, isWatched) =>
+      run(model.dispatch('watchSubagent', { subagentId, isWatched })),
   };
 }
 

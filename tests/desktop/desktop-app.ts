@@ -4,10 +4,12 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 // electron 包导出的是可执行文件的路径；第一次取时会下载二进制
@@ -21,6 +23,21 @@ export const DESKTOP_DATA_DIRECTORY = 'desktop';
 
 /** 设了 `OPENATELIER_HOME` 时，应用和它拉起的 host 用的 `HOME` 放在它下面的这个子目录（测试自己定的）。 */
 const USER_HOME_DIRECTORY = 'user';
+
+// 等 host 放开数据目录：它最多停 10 秒（apps/host 的 STOP_TIMEOUT_MS），加上余量；
+// 要留在 Playwright 的用例超时之内，不然报出来的是「afterEach 超时」，看不到是谁没退
+const HOME_RELEASE_TIMEOUT_MS = 15_000;
+const HOME_POLL_MS = 200;
+
+/**
+ * host 还占着这条用例的数据目录没有。`host.lock` 是它占着这个目录的凭据：正常停下会删掉，所以锁没了就是
+ * host 和它拉起的内部引擎都收完了（host 停插件的超时包住了停引擎，见 apps/host 的 STOP_TIMEOUT_MS）。
+ * 不按进程里继承的环境变量认：Electron 自己的 GPU、网络进程也带着 `OPENATELIER_HOME`，但它们写的是
+ * Electron 的用户数据目录，主进程退出后还会滞留几秒。
+ */
+function isHeldByHost(home: string): boolean {
+  return existsSync(join(home, 'host.lock'));
+}
 
 // 传了 env 就不再继承测试进程的环境变量，要自己带上；Electron 只收字符串的值。
 // 应用会拉起 host 和内部引擎（需求 0037），HOME 也指到临时目录，它们碰不到真实用户的配置和登录信息
@@ -55,7 +72,26 @@ export class DesktopUnderTest {
     // 用例中途失败时应用可能还开着：先关掉，数据目录才删得干净
     await Promise.all([...this.running].map((app) => app.close()));
     this.running.clear();
+    await this.whenHomeIsReleased();
     await rm(this.home, { recursive: true, force: true });
+  }
+
+  /**
+   * 等到 host 放开这条用例的数据目录。Playwright 的 `close()` 回来时，应用拉起的 host 和内部引擎还在退
+   * （它们是独立的进程）：这时候删数据目录，引擎的 schedule 服务会把 `engine/schedules` 建回来，
+   * 删到最后就报 ENOTEMPTY。
+   * @throws 等满锁还在时（那就是真没退干净，别盖过去）
+   */
+  private async whenHomeIsReleased(): Promise<void> {
+    const deadline = Date.now() + HOME_RELEASE_TIMEOUT_MS;
+    while (isHeldByHost(this.home)) {
+      if (Date.now() > deadline) {
+        throw new Error(
+          `等了 ${HOME_RELEASE_TIMEOUT_MS} 毫秒，${this.home} 的 host.lock 还在：host 没停干净`,
+        );
+      }
+      await sleep(HOME_POLL_MS);
+    }
   }
 
   /** 启动应用，等页面上的脚本跑完。 */

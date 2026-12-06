@@ -1,5 +1,5 @@
-// 文件选择器的界面（需求 0042、0047）：标题行、左栏、工具栏、按看法画的目录内容、路径栏、底栏，和右键菜单、重名框、
-// 删除确认框。键盘照 0028 的键盘表：声明成快捷键的（上一级、搜索、看法、拷贝、粘贴……，需求 0045）在 PickerView 里接，
+// 文件选择器的界面（需求 0042、0047、0060）：标题行、左栏、工具栏、按看法画的目录内容（或者标签的列表）、路径栏、底栏，
+// 和右键菜单、重名框、删除确认框；弹框能拖着改大小。键盘照 0028 的键盘表：声明成快捷键的（上一级、搜索、看法、拷贝、粘贴……，需求 0045）在 PickerView 里接，
 // 方向键、↩、Esc、直接打字在目录内容上认
 import { formatMessage } from '@openatelier/sdk';
 import { useDisplayText, useModelState, useShortcut, type ViewProps } from '@openatelier/ui';
@@ -30,6 +30,7 @@ import { nameSlotOf, useNaming, type NameSlot } from './name-box.tsx';
 import { PathBar } from './path-bar.tsx';
 import { ConflictDialog, RemoveDialog } from './picker-dialogs.tsx';
 import { PickerFooter } from './picker-footer.tsx';
+import { PickerFrame } from './picker-frame.tsx';
 import {
   useRowActions,
   useTextContext,
@@ -42,6 +43,7 @@ import { PickerMenu, type OpenMenu } from './picker-menu.tsx';
 import { PickerSidebar } from './picker-sidebar.tsx';
 import { PickerToolbar } from './picker-toolbar.tsx';
 import { SearchResults } from './search-results.tsx';
+import { TaggedResults, useTaggedResults } from './tagged-results.tsx';
 import { useSearch } from './use-search.ts';
 import styles from './picker.module.css';
 
@@ -164,6 +166,7 @@ interface ContentProps extends PickerViewProps {
   readonly extras: RowExtras;
   readonly onColumnsChange: (columns: number) => void;
   readonly search: ReturnType<typeof useSearch>;
+  readonly tagged: ReturnType<typeof useTaggedResults>;
 }
 
 function ChosenView(props: ContentProps): ReactNode {
@@ -185,8 +188,26 @@ function ChosenView(props: ContentProps): ReactNode {
   return <ListView model={model} state={state} actions={actions} extras={extras} />;
 }
 
+// 看着标签时打字搜索，搜的还是当前目录和别处，清掉搜索词回到标签的列表
+function isShowingTag(state: PickerState): state is PickerState & {
+  readonly tagged: NonNullable<PickerState['tagged']>;
+} {
+  return state.tagged !== null && state.query.trim() === '';
+}
+
 function ContentView(props: ContentProps): ReactNode {
   const { state } = props;
+  if (isShowingTag(state)) {
+    return (
+      <TaggedResults
+        model={props.model}
+        state={state}
+        tagged={state.tagged}
+        activeIndex={props.tagged.activeIndex}
+        onOpen={props.tagged.open}
+      />
+    );
+  }
   if (state.listing.status === 'failed') {
     return <FailureMessage model={props.model} state={state} />;
   }
@@ -213,7 +234,7 @@ function ContentView(props: ContentProps): ReactNode {
 
 /** 中间一栏：工具栏、「正在读」「正在拷贝」、目录内容（按键、空白处的右键在这里）、路径栏。 */
 function MainColumn(
-  props: ContentProps & {
+  props: Omit<ContentProps, 'tagged'> & {
     readonly keyContext: KeyContext;
     readonly contentRef: Ref<HTMLDivElement>;
     readonly searchRef: Ref<HTMLInputElement>;
@@ -221,6 +242,14 @@ function MainColumn(
   },
 ): ReactNode {
   const { model, state, keyContext } = props;
+  const tagged = useTaggedResults({ model, state });
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (isShowingTag(state)) {
+      tagged.onKeyDown(event);
+      return;
+    }
+    handleContentKey(event, { ...keyContext, at: event.timeStamp });
+  };
   return (
     <div className={styles.main}>
       <PickerToolbar
@@ -235,19 +264,19 @@ function MainColumn(
         ref={props.contentRef}
         tabIndex={-1}
         className={styles.content}
-        onKeyDown={(event) => handleContentKey(event, { ...keyContext, at: event.timeStamp })}
+        onKeyDown={onKeyDown}
         onContextMenu={props.onBlankMenu}
       >
-        <ContentView {...props} />
+        <ContentView {...props} tagged={tagged} />
       </div>
       <PathBar model={model} state={state} />
     </div>
   );
 }
 
-/** 目录内容现在是不是照当前目录画着的（不是读失败的样子、不是搜索结果）：这时才有右键菜单。 */
+/** 目录内容现在是不是照当前目录画着的（不是读失败的样子、不是搜索结果、不是标签的列表）：这时才有右键菜单。 */
 function isBrowsing(state: PickerState): boolean {
-  return state.listing.status !== 'failed' && state.query.trim() === '';
+  return state.listing.status !== 'failed' && state.query.trim() === '' && state.tagged === null;
 }
 
 /**
@@ -451,7 +480,7 @@ export function PickerView(props: ViewProps<PickerHandle>): ReactNode {
   useFileShortcuts({ state, files, isNaming, openMenu: menu.openByKeyboard });
   const extras = extrasOf(state, { menu: menu.menu, nameSlot: nameSlotOf(naming) });
   return (
-    <div className={styles.picker}>
+    <PickerFrame model={model} savedSize={state.size}>
       <Header state={state} />
       <div className={styles.body}>
         <PickerSidebar model={model} state={state} />
@@ -479,6 +508,6 @@ export function PickerView(props: ViewProps<PickerHandle>): ReactNode {
         toast={toast}
         focusContent={focusContent}
       />
-    </div>
+    </PickerFrame>
   );
 }

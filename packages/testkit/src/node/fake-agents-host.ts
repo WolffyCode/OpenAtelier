@@ -5,6 +5,7 @@ import {
   type BackgroundWorkItem,
   type HostId,
   type ServiceStatus,
+  type Subagent,
 } from '@openatelier/sdk';
 import { startHeadlessClient } from '../headless-client.ts';
 import {
@@ -32,6 +33,8 @@ export interface FakeAgentsControl {
   removeAgent(agentId: AgentId): Promise<void>;
   /** 摆一个对话的后台任务（整份换掉），推给订了它的客户端，对话上的个数跟着变。 */
   setBackgroundWork(agentId: AgentId, items: readonly BackgroundWorkItem[]): Promise<void>;
+  /** 摆一个对话的子 agent（整份换掉），变化推给订了它的客户端。 */
+  setSubagents(agentId: AgentId, items: readonly Subagent[]): Promise<void>;
   /** 改对话服务或目录服务的可用状态。 */
   setServiceStatus(service: (typeof FAKE_SERVICES)[number], status: ServiceStatus): Promise<void>;
   /** 对话服务、目录服务收到过的方法调用，按先后。 */
@@ -77,6 +80,9 @@ export async function startFakeAgentsHost(): Promise<FakeAgentsHost> {
     },
     setBackgroundWork: async (agentId, items) => {
       await proxy.call('setBackgroundWork', { hostId, agentId, items: [...items] });
+    },
+    setSubagents: async (agentId, items) => {
+      await proxy.call('setSubagents', { hostId, agentId, items: [...items] });
     },
     setServiceStatus: async (service, status) => {
       await proxy.call('setServiceStatus', { hostId, service, status });

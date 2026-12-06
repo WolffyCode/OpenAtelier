@@ -29,6 +29,13 @@ import {
   type ComposerLookups,
   type LookupLink,
 } from './composer-lookups.ts';
+import {
+  NO_TIMELINES,
+  SUBAGENT_COMMANDS,
+  subagentWatches,
+  type SubagentLink,
+  type SubagentTimelines,
+} from './subagent-watch.ts';
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
 
 /** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
@@ -62,6 +69,8 @@ export interface ChatState {
   readonly isRenaming: boolean;
   /** 输入框里 `@`、`/` 查到的东西。 */
   readonly lookups: ComposerLookups;
+  /** 展开着的子 agent 各自的过程。 */
+  readonly subagentTimelines: SubagentTimelines;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
   readonly renderScope: ChatRenderScope;
 }
@@ -196,6 +205,7 @@ const CHAT_COMMANDS = {
   },
   ...CHAT_ACTION_COMMANDS,
   ...LOOKUP_COMMANDS,
+  ...SUBAGENT_COMMANDS,
 } as const satisfies CommandSpecs;
 
 type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
@@ -476,10 +486,11 @@ function startChat(
     readonly sources: { refresh: () => void };
     readonly attention: ReturnType<typeof createAttentionClearer>;
     readonly lookups: LookupLink;
+    readonly subagents: SubagentLink;
   },
 ) {
   return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
-    const { sources, attention, lookups } = links;
+    const { sources, attention, lookups, subagents } = links;
     const refresh = (patch: Partial<ChatState>) => {
       const next = { ...getState(), ...patch };
       setState(next);
@@ -494,8 +505,11 @@ function startChat(
     const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
     sources.refresh = () => watched.refreshProviders();
     lookups.show = (change) => setState({ ...getState(), lookups: change(getState().lookups) });
+    subagents.show = (change) =>
+      setState({ ...getState(), subagentTimelines: change(getState().subagentTimelines) });
     signal.onCancel(() => {
       lookups.show = () => undefined;
+      subagents.show = () => undefined;
       stopConversation();
       stopHosts();
       watched.stop();
@@ -523,6 +537,8 @@ export const chatModel = defineModel({
     const sources = { refresh: () => undefined as void };
     const attention = createAttentionClearer(ctx, key);
     const lookups: LookupLink = { show: () => undefined };
+    const subagentLink: SubagentLink = { show: () => undefined };
+    const watches = subagentWatches(ctx, subagentLink);
     const initial: ChatState = {
       key,
       conversation: ctx.conversations.get(key),
@@ -534,6 +550,7 @@ export const chatModel = defineModel({
       isInputWanted: false,
       isRenaming: false,
       lookups: NO_LOOKUPS,
+      subagentTimelines: NO_TIMELINES,
       renderScope,
     };
     return {
@@ -546,8 +563,14 @@ export const chatModel = defineModel({
         ...viewCommands(ctx, sources),
         ...chatActionCommands(ctx),
         ...lookupCommands(ctx, lookups),
+        ...watches.commands,
       },
-      start: startChat(ctx, key, { sources, attention, lookups }),
+      start: startChat(ctx, key, {
+        sources,
+        attention,
+        lookups,
+        subagents: subagentLink,
+      }),
       activate: () => {
         fullLease ??= ctx.conversations.acquire(key, { isFull: true });
         attention.setVisible(true);
@@ -558,6 +581,7 @@ export const chatModel = defineModel({
         attention.setVisible(false);
       },
       dispose: () => {
+        watches.releaseAll();
         fullLease?.release();
         summaryLease.release();
         renderScope.dispose();

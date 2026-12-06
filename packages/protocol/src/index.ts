@@ -1,6 +1,7 @@
 export * from './agents/agent.ts';
 export * from './agents/background-work.ts';
 export * from './agents/chat-item.ts';
+export * from './agents/subagent.ts';
 export * from './agents/queue.ts';
 export * from './agents/timeline.ts';
 export * from './agents/tool-detail.ts';
