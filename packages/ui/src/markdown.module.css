@@ -1,0 +1,112 @@
+.markdown {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown table,
+.markdown blockquote {
+  margin: 0 0 8px;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 20px;
+}
+
+.markdown li {
+  margin: 2px 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4,
+.markdown h5,
+.markdown h6 {
+  margin: 4px 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.markdown h1,
+.markdown h2 {
+  font-size: 15px;
+}
+
+.markdown a {
+  color: #8fb8ff;
+}
+
+.markdown code {
+  background: var(--oa-surface2);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: var(--oa-font-mono);
+  font-size: var(--oa-font-size-small);
+}
+
+.markdown blockquote {
+  padding-left: 10px;
+  border-left: 2px solid var(--oa-surface3);
+  color: var(--oa-fg-muted);
+}
+
+.markdown table {
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--oa-surface3);
+  padding: 3px 8px;
+}
+
+.codeBlock {
+  position: relative;
+  margin: 0 0 8px;
+}
+
+.codeBlock pre {
+  margin: 0;
+  background: var(--oa-field);
+  border-radius: 8px;
+  padding: 10px 52px 10px 12px;
+  font: 12px/1.55 var(--oa-font-mono);
+  color: #d6dbe2;
+  overflow: auto;
+}
+
+.codeBlock pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+.copy {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  border: 0;
+  border-radius: 5px;
+  padding: 1px 7px;
+  background: var(--oa-surface2);
+  color: var(--oa-fg-xmuted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.copy:hover {
+  color: var(--oa-fg);
+}

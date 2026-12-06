@@ -8,6 +8,25 @@ export {
   type CardTypeDefinition,
 } from './card-type.ts';
 export {
+  CHAT_DATA_VERSION,
+  chatItemSubject,
+  COMPOSER_SLOTS,
+  defineChatRenderer,
+  defineComposerControl,
+  pendingRequestSubject,
+  type ChatRenderScope,
+  type ChatRenderScopeOptions,
+  type ChatRenderSubject,
+  type ChatRendererDefinition,
+  type ChatRendererMatch,
+  type ChatRendererRegistry,
+  type ChatRendererSpec,
+  type ChatSessionInfo,
+  type ComposerControlDefinition,
+  type ComposerControlSpec,
+  type ComposerSlot,
+} from './chat-renderers.ts';
+export {
   defineComponent,
   type CommandInvocation,
   type ComponentDefinition,

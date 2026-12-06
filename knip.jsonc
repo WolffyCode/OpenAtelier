@@ -17,7 +17,9 @@
       "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
     },
     "apps/desktop": {
-      "ignoreDependencies": ["@openatelier/host", "electron-builder"],
+      // 窗口的 preload 由主进程按路径交给 Electron，knip 从 import 里看不出来
+      "entry": ["src/preload.cjs"],
+      "ignoreDependencies": ["electron-builder"],
     },
     "apps/host": {
       // 契约测试起的 host 进程跑这个入口，测试里按路径传给 testkit，knip 从 import 里看不出来
@@ -53,8 +55,6 @@
         "@codemirror/view",
         "@lezer/highlight",
         "@openatelier/protocol",
-        "react-markdown",
-        "remark-gfm",
       ],
     },
     "packages/workbench": {
@@ -62,15 +62,6 @@
     },
     "plugins/agents": {
       "ignoreDependencies": ["@tanstack/react-virtual"],
-    },
-    "plugins/chat-renderers": {
-      "ignoreDependencies": [
-        "@openatelier/sdk",
-        "@openatelier/testkit",
-        "@openatelier/ui",
-        "@types/react",
-        "react",
-      ],
     },
     "plugins/file-picker": {
       "ignoreDependencies": ["@openatelier/testkit", "@openatelier/ui", "@types/react", "react"],

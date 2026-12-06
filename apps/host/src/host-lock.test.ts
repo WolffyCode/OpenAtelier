@@ -14,8 +14,10 @@ async function freshHome(): Promise<string> {
   return join(root, 'data');
 }
 
+const VERSION = '1.2.3';
+
 async function acquire(home: string): Promise<HostLock> {
-  const attempt = await acquireHostLock(home);
+  const attempt = await acquireHostLock(home, VERSION);
   if (attempt.kind !== 'acquired') {
     throw new Error('锁被别人拿着');
   }
@@ -35,11 +37,16 @@ afterEach(async () => {
 });
 
 describe('抢 host 锁', () => {
-  test('数据目录不存在时按 0700 建出来，锁里记 pid 和启动时间，监听好以后写进端口和 hostId', async () => {
+  test('数据目录不存在时按 0700 建出来，锁里记 pid、启动时间和版本，监听好以后写进端口和 hostId', async () => {
     const home = await freshHome();
     const lock = await acquire(home);
     expect((await stat(home)).mode & 0o777).toBe(0o700);
-    expect(await readLockFile(home)).toMatchObject({ pid: process.pid, port: null, hostId: null });
+    expect(await readLockFile(home)).toMatchObject({
+      pid: process.pid,
+      version: VERSION,
+      port: null,
+      hostId: null,
+    });
     await lock.update({ port: 4321, hostId: 'host_x' });
     expect(await readLockFile(home)).toMatchObject({
       pid: process.pid,
@@ -52,8 +59,20 @@ describe('抢 host 锁', () => {
     const home = await freshHome();
     const lock = await acquire(home);
     await lock.update({ port: 4321, hostId: 'host_x' });
-    const attempt = await acquireHostLock(home);
-    expect(attempt).toMatchObject({ kind: 'held', owner: { pid: process.pid, port: 4321 } });
+    const attempt = await acquireHostLock(home, '9.9.9');
+    expect(attempt).toMatchObject({
+      kind: 'held',
+      owner: { pid: process.pid, version: VERSION, port: 4321 },
+    });
+  });
+
+  test('记版本之前的 host 写的锁没有版本：照样认，版本是 null', async () => {
+    const home = await freshHome();
+    await mkdir(home);
+    const older = { pid: process.pid, startedAt: new Date().toISOString(), port: 1, hostId: null };
+    await writeFile(join(home, 'host.lock'), JSON.stringify(older));
+    const attempt = await acquireHostLock(home, VERSION);
+    expect(attempt).toEqual({ kind: 'held', owner: { ...older, version: null } });
   });
 
   test('释放只删自己的锁：锁已经被别人接过去了就不动', async () => {
@@ -81,7 +100,13 @@ describe('抢 host 锁', () => {
     const otherHome = await freshHome();
     await mkdir(otherHome);
     const beforeBoot = new Date(Date.now() - (uptime() + 3600) * 1000).toISOString();
-    const lockFromLastBoot = { pid: process.pid, startedAt: beforeBoot, port: 1, hostId: null };
+    const lockFromLastBoot = {
+      pid: process.pid,
+      startedAt: beforeBoot,
+      version: null,
+      port: 1,
+      hostId: null,
+    };
     expect(isLockOwnerRunning(lockFromLastBoot)).toBe(false);
     await writeFile(join(otherHome, 'host.lock'), JSON.stringify(lockFromLastBoot));
     await acquire(otherHome);
@@ -102,6 +127,6 @@ describe('抢 host 锁', () => {
     const home = await freshHome();
     await acquire(home);
     await writeFile(join(home, 'host.lock'), '{"pid":"不是数字"}');
-    await expect(acquireHostLock(home)).rejects.toThrow(/host\.lock/);
+    await expect(acquireHostLock(home, VERSION)).rejects.toThrow(/host\.lock/);
   });
 });
