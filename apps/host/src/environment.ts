@@ -8,6 +8,11 @@ export interface HostEnvironment {
   readonly port: number;
   /** `OPENATELIER_TEST_CREDENTIAL_FILE`：给了就签一份窗口凭据写进去。 */
   readonly testCredentialFile: string | undefined;
+  /**
+   * `OPENATELIER_WINDOW_CREDENTIAL`：拉起 host 的一方（Mac 客户端的主进程、开发脚本）给的窗口凭据。
+   * 读完就从环境里删掉，插件拉起的进程看不到。
+   */
+  readonly windowCredential: string | undefined;
   /** 用户的主目录（`HOME`）：文件服务的个人收藏、目录建议从这里开始。 */
   readonly userHome: string;
 }
@@ -15,12 +20,17 @@ export interface HostEnvironment {
 const HOME_VARIABLE = 'OPENATELIER_HOME';
 const PORT_VARIABLE = 'OPENATELIER_PORT';
 const TEST_CREDENTIAL_VARIABLE = 'OPENATELIER_TEST_CREDENTIAL_FILE';
+// 不在 USED_VARIABLES 里：读完由 removeUnusedVariables 删掉
+const WINDOW_CREDENTIAL_VARIABLE = 'OPENATELIER_WINDOW_CREDENTIAL';
 const USED_VARIABLES: ReadonlySet<string> = new Set([
   HOME_VARIABLE,
   PORT_VARIABLE,
   TEST_CREDENTIAL_VARIABLE,
 ]);
 const OWN_PREFIX = 'OPENATELIER_';
+// Mac 客户端为了用 Electron 自带的 Node 跑 host 才设的；往下传，agent 跑的 Electron 应用（比如 VS Code 的命令行）
+// 也会被当成 Node 跑
+const ELECTRON_AS_NODE_VARIABLE = 'ELECTRON_RUN_AS_NODE';
 const DEFAULT_HOME_NAME = '.openatelier';
 const MAX_PORT = 65_535;
 const PORT_PATTERN = /^\d+$/;
@@ -52,14 +62,16 @@ export function readHostEnvironment(
     home: nonEmpty(environment[HOME_VARIABLE]) ?? join(userHome, DEFAULT_HOME_NAME),
     port: parsePort(nonEmpty(environment[PORT_VARIABLE])),
     testCredentialFile: nonEmpty(environment[TEST_CREDENTIAL_VARIABLE]),
+    windowCredential: nonEmpty(environment[WINDOW_CREDENTIAL_VARIABLE]),
     userHome,
   };
 }
 
-/** 删掉继承来的、这次不用的 `OPENATELIER_*`，免得往下传给插件拉起的进程。 */
+/** 删掉继承来的、这次不用的 `OPENATELIER_*` 和 `ELECTRON_RUN_AS_NODE`，免得往下传给插件拉起的进程。 */
 export function removeUnusedVariables(environment: Record<string, string | undefined>): void {
   for (const name of Object.keys(environment)) {
-    if (name.startsWith(OWN_PREFIX) && !USED_VARIABLES.has(name)) {
+    const isUnusedOwnVariable = name.startsWith(OWN_PREFIX) && !USED_VARIABLES.has(name);
+    if (isUnusedOwnVariable || name === ELECTRON_AS_NODE_VARIABLE) {
       Reflect.deleteProperty(environment, name);
     }
   }

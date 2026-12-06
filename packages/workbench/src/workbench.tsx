@@ -1,8 +1,9 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { Locale, PlatformCapabilities } from '@openatelier/sdk';
-import { LocaleProvider } from '@openatelier/ui';
+import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
+import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { OpenFeedback } from './links/open-feedback.tsx';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
@@ -31,14 +32,16 @@ export function Workbench(props: WorkbenchProps): ReactNode {
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
-          <div className={styles.window}>
-            <Titlebar className={styles.titlebar} />
-            <Rail className={styles.rail} />
-            <ActiveCanvas areaClassName={styles.canvasArea} statusClassName={styles.status} />
-            <PersistenceBanner />
-            <OverlayLayer />
-            <OpenFeedback />
-          </div>
+          <ChatFallbackProvider view={RawChatItem}>
+            <div className={styles.window}>
+              <Titlebar className={styles.titlebar} />
+              <Rail className={styles.rail} />
+              <ActiveCanvas areaClassName={styles.canvasArea} statusClassName={styles.status} />
+              <PersistenceBanner />
+              <OverlayLayer />
+              <OpenFeedback />
+            </div>
+          </ChatFallbackProvider>
         </UiStoreContext>
       </WorkbenchContext>
     </LocaleProvider>

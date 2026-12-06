@@ -7,12 +7,14 @@ import {
   WORKBENCH_DATABASE,
 } from '@openatelier/client-core';
 import * as agents from '@openatelier/plugin-agents';
+import * as chatRenderers from '@openatelier/plugin-chat-renderers';
 import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../package.json' with { type: 'json' };
+import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { installFullScreenShortcut } from './window-full-screen.ts';
 
@@ -22,7 +24,7 @@ const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
 // 页面上的 ctx.hosts、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
-// 测试构建从测试钩子
+// 开发页面从 pnpm dev:web，测试构建从测试钩子
 function startHosts(root: ReturnType<typeof createClientRoot>): {
   readonly hosts: HostsService;
   readonly conversations: ConversationsService;
@@ -75,6 +77,14 @@ async function start(): Promise<void> {
     appVersion: manifest.version,
   });
   root.plugin(agents);
+  root.plugin(chatRenderers);
+  // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
+  const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
+  if (localHost !== undefined) {
+    registerLocalHost(hosts, localHost).catch((error: unknown) =>
+      root.logger('hosts').error('本机 host 没登记上', error),
+    );
+  }
   if (testing !== undefined) {
     root.plugin(testing.demoCards);
     testing.installTestHook(runtime, {

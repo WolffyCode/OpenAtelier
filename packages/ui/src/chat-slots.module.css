@@ -1,0 +1,21 @@
+/* 渲染器出错时条目上方那一行小提示：不抢眼，点开看错误 */
+.failure {
+  margin: 0 0 4px;
+  color: var(--oa-warning);
+  font-size: var(--oa-font-size-small);
+}
+
+.failure > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.failureDetail {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border-radius: var(--oa-radius);
+  background: var(--oa-surface2);
+  color: var(--oa-fg-muted);
+  font-family: var(--oa-font-mono);
+  white-space: pre-wrap;
+}

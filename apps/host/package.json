@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./launcher": "./src/launcher.ts"
+  },
   "dependencies": {
     "@openatelier/host-core": "workspace:*",
     "@openatelier/plugin-engine": "workspace:*"

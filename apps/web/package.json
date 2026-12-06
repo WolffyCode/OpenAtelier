@@ -15,6 +15,7 @@
   "dependencies": {
     "@openatelier/client-core": "workspace:*",
     "@openatelier/plugin-agents": "workspace:*",
+    "@openatelier/plugin-chat-renderers": "workspace:*",
     "@openatelier/plugin-demo-cards": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",
