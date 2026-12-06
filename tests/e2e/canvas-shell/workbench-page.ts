@@ -25,6 +25,13 @@ export type CardStatus = CardSnapshot['status'];
 /** 占网格的两层：普通卡跟着画布滚动，固定卡钉在画布区上。 */
 type GridLayer = GridCardSnapshot['status'];
 
+/** 界面上一张卡此刻的样子：还在不在过渡里、卡框在哪。 */
+interface CardFrameSnapshot {
+  readonly id: string;
+  readonly isMoving: boolean;
+  readonly box: Box;
+}
+
 /** 屏幕上的一点。 */
 export interface Point {
   readonly x: number;
@@ -850,16 +857,17 @@ export class WorkbenchPage {
       );
     }
     await expect(async () => {
+      const frames = await this.cardFramesOf(gridCards.map((card) => card.id));
       for (const { first, second } of pairs) {
-        const isBothDrawn =
-          (await this.card(first.id).count()) > 0 && (await this.card(second.id).count()) > 0;
-        if (!isBothDrawn) {
+        const firstFrame = frames.get(first.id);
+        const secondFrame = frames.get(second.id);
+        if (firstFrame === undefined || secondFrame === undefined) {
           continue;
         }
-        expect(await isMoving(this.card(first.id)), `${first.id} 还在过渡里`).toBe(false);
-        expect(await isMoving(this.card(second.id)), `${second.id} 还在过渡里`).toBe(false);
-        const firstBox = await this.currentBoxOf(this.card(first.id));
-        const secondBox = await this.currentBoxOf(this.card(second.id));
+        expect(firstFrame.isMoving, `${first.id} 还在过渡里`).toBe(false);
+        expect(secondFrame.isMoving, `${second.id} 还在过渡里`).toBe(false);
+        const firstBox = firstFrame.box;
+        const secondBox = secondFrame.box;
         const overlapWidth =
           Math.min(firstBox.x + firstBox.width, secondBox.x + secondBox.width) -
           Math.max(firstBox.x, secondBox.x);
@@ -870,6 +878,29 @@ export class WorkbenchPage {
         expect(isOverlapping, `界面上 ${first.id} 和 ${second.id} 的卡框重叠了`).toBe(false);
       }
     }).toPass({ timeout: 3000 });
+  }
+
+  /**
+   * 几张卡此刻在界面上的样子，一次从页面里量完：还在不在过渡里、卡框在哪。滚出去没画的卡没有卡框，不在结果里
+   * （需求 0023）。一张一张问要来回很多趟，机器忙时一轮还没问完就超时了。
+   */
+  private async cardFramesOf(cardIds: readonly string[]): Promise<Map<string, CardFrameSnapshot>> {
+    const frames = await this.page.evaluate(
+      (ids) =>
+        ids.flatMap((id) => {
+          const element = document.querySelector(`[data-card-id="${id}"]`);
+          if (element === null) {
+            return [];
+          }
+          const isAnimating = element
+            .getAnimations()
+            .some((animation) => animation.playState === 'running');
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [{ id, isMoving: isAnimating, box: { x, y, width, height } }];
+        }),
+      [...cardIds],
+    );
+    return new Map(frames.map((frame) => [frame.id, frame]));
   }
 
   /** 按住拖动：按下、分几步移动、松手，中间每一步都让页面有机会重画。 */
