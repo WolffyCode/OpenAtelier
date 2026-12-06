@@ -22,6 +22,15 @@ import {
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { applyChoice, CHAT_ACTION_COMMANDS, chatActionCommands } from './chat-actions.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
+import { CHAT_TYPE } from './chat-type.ts';
+import {
+  FORK_COMMANDS,
+  forkCommands,
+  forkSourceOf,
+  watchForkSource,
+  type ForkSourceLink,
+  type ForkSourceWatch,
+} from './chat-fork.ts';
 import {
   NO_TIMELINES,
   SUBAGENT_COMMANDS,
@@ -32,7 +41,6 @@ import {
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
 
 /** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
-export const CHAT_TYPE = 'openatelier.agents/chat';
 
 const paramsSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
 
@@ -60,6 +68,8 @@ export interface ChatState {
   readonly isInputWanted: boolean;
   /** 卡顶上的改名输入框开着没有。 */
   readonly isRenaming: boolean;
+  /** 草稿上带着那段历史时，原对话现在的标题；没带、还没查到时为 `null`。 */
+  readonly forkSourceTitle: string | null;
   /** 展开着的子 agent 各自的过程。 */
   readonly subagentTimelines: SubagentTimelines;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
@@ -195,6 +205,7 @@ const CHAT_COMMANDS = {
     risk: 'read',
   },
   ...CHAT_ACTION_COMMANDS,
+  ...FORK_COMMANDS,
   ...SUBAGENT_COMMANDS,
 } as const satisfies CommandSpecs;
 
@@ -476,15 +487,18 @@ function startChat(
     readonly sources: { refresh: () => void };
     readonly attention: ReturnType<typeof createAttentionClearer>;
     readonly subagents: SubagentLink;
+    readonly forkSource: ForkSourceWatch;
+    readonly forkLink: ForkSourceLink;
   },
 ) {
   return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
-    const { sources, attention, subagents } = links;
+    const { sources, attention, subagents, forkSource, forkLink } = links;
     const refresh = (patch: Partial<ChatState>) => {
       const next = { ...getState(), ...patch };
       setState(next);
       fillDraftDefaults(ctx, next);
       attention.check(next);
+      forkSource.follow(key.hostId, forkSourceOf(next.conversation?.draft.attachments ?? []));
     };
     attention.read = getState;
     const stopConversation = ctx.conversations.subscribe(key, () =>
@@ -493,14 +507,39 @@ function startChat(
     const stopHosts = ctx.hosts.subscribe(() => refresh({ connection: ctx.hosts.get(key.hostId) }));
     const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
     sources.refresh = () => watched.refreshProviders();
+    forkLink.show = (title) => setState({ ...getState(), forkSourceTitle: title });
     subagents.show = (change) =>
       setState({ ...getState(), subagentTimelines: change(getState().subagentTimelines) });
     signal.onCancel(() => {
+      forkSource.stop();
+      forkLink.show = () => undefined;
       subagents.show = () => undefined;
       stopConversation();
       stopHosts();
       watched.stop();
     });
+  };
+}
+
+/** 卡刚建出来时的状态：对话和连接取共享数据现在的样子，自己怎么看的那几样从存下来的那份来。 */
+function initialChatState(
+  ctx: Context,
+  key: ConversationKey,
+  view: { readonly expandedKeys: readonly string[]; readonly renderScope: ChatRenderScope },
+): ChatState {
+  return {
+    key,
+    conversation: ctx.conversations.get(key),
+    connection: ctx.hosts.get(key.hostId),
+    sources: EMPTY_SOURCES,
+    expandedKeys: view.expandedKeys,
+    sendError: null,
+    steeredMessageIds: [],
+    isInputWanted: false,
+    isRenaming: false,
+    forkSourceTitle: null,
+    subagentTimelines: NO_TIMELINES,
+    renderScope: view.renderScope,
   };
 }
 
@@ -525,19 +564,12 @@ export const chatModel = defineModel({
     const attention = createAttentionClearer(ctx, key);
     const subagentLink: SubagentLink = { show: () => undefined };
     const watches = subagentWatches(ctx, subagentLink);
-    const initial: ChatState = {
-      key,
-      conversation: ctx.conversations.get(key),
-      connection: ctx.hosts.get(key.hostId),
-      sources: EMPTY_SOURCES,
+    const forkLink: ForkSourceLink = { show: () => undefined };
+    const forkSource = watchForkSource(ctx.conversations, forkLink);
+    const initial = initialChatState(ctx, key, {
       expandedKeys: persisted?.expandedKeys ?? [],
-      sendError: null,
-      steeredMessageIds: [],
-      isInputWanted: false,
-      isRenaming: false,
-      subagentTimelines: NO_TIMELINES,
       renderScope,
-    };
+    });
     return {
       state: initial,
       snapshot: (state: ChatState): ChatPersisted => ({ expandedKeys: [...state.expandedKeys] }),
@@ -547,9 +579,16 @@ export const chatModel = defineModel({
         ...respondCommands(ctx),
         ...viewCommands(ctx, sources),
         ...chatActionCommands(ctx),
+        ...forkCommands(ctx),
         ...watches.commands,
       },
-      start: startChat(ctx, key, { sources, attention, subagents: subagentLink }),
+      start: startChat(ctx, key, {
+        sources,
+        attention,
+        subagents: subagentLink,
+        forkSource,
+        forkLink,
+      }),
       activate: () => {
         fullLease ??= ctx.conversations.acquire(key, { isFull: true });
         attention.setVisible(true);
@@ -560,6 +599,7 @@ export const chatModel = defineModel({
         attention.setVisible(false);
       },
       dispose: () => {
+        forkSource.stop();
         watches.releaseAll();
         fullLease?.release();
         summaryLease.release();

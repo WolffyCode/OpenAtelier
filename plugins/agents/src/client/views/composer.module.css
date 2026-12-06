@@ -29,6 +29,7 @@
 
 .switchNotice,
 .sendError,
+.forkNotice,
 .queue {
   border: 1px solid #3a414c;
   border-radius: 13px;
@@ -45,7 +46,8 @@
 }
 
 .switchNotice,
-.sendError {
+.sendError,
+.forkNotice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -428,4 +430,17 @@
   background: #2f343d;
   color: var(--oa-fg);
   transform: translateY(-1px);
+}
+
+/* 分叉来的草稿：带着原对话的一段记录，右边能去掉 */
+.forkNotice {
+  color: var(--oa-fg-muted);
+}
+
+.forkNoticeText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
