@@ -27,6 +27,7 @@ async function bringUp(
       home: environment.home,
       hostVersion: packageJson.version,
       testCredentialFile: environment.testCredentialFile,
+      userHome: environment.userHome,
     });
     await host.install(plugins);
     const port = await host.listen(environment.port);

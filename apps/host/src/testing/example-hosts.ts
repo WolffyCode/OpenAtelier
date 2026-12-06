@@ -1,6 +1,6 @@
 // 契约测试的两种 host：真实进程（经 testkit 起 example-host.ts），和同一个进程里直接用 host-core 建的。
 // 协议行为两种都跑一遍：真实进程验入口，进程内的能注入时钟、能收覆盖率。
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHost, type HostTimers } from '@openatelier/host-core';
@@ -13,6 +13,10 @@ export interface ExampleHost {
   readonly hostId: string;
   readonly credential: string;
   readonly logFile: string;
+  /** 数据目录（`OPENATELIER_HOME`）。 */
+  readonly home: string;
+  /** 用户的主目录：临时目录，测试在里面摆用户的文件。 */
+  readonly userHome: string;
   stop(): Promise<void>;
 }
 
@@ -24,6 +28,8 @@ export async function startExampleHostProcess(): Promise<ExampleHost> {
     hostId: host.hostId,
     credential: host.credential,
     logFile: host.logFile,
+    home: host.home,
+    userHome: host.userHome,
     async stop() {
       await host.stop();
     },
@@ -34,8 +40,11 @@ export async function startExampleHostProcess(): Promise<ExampleHost> {
 export async function startExampleHostInProcess(timers?: HostTimers): Promise<ExampleHost> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-host-core-'));
   const credentialFile = join(root, 'credential');
+  const userHome = join(root, 'home');
+  await mkdir(userHome);
   const host = await createHost({
     home: join(root, 'data'),
+    userHome,
     hostVersion: '0.0.0-test',
     testCredentialFile: credentialFile,
     ...(timers === undefined ? {} : { timers }),
@@ -47,6 +56,8 @@ export async function startExampleHostInProcess(timers?: HostTimers): Promise<Ex
     hostId: host.hostId,
     credential: await readFile(credentialFile, 'utf8'),
     logFile: host.logFile,
+    home: join(root, 'data'),
+    userHome,
     async stop() {
       await host.stop();
       await rm(root, { recursive: true, force: true });
