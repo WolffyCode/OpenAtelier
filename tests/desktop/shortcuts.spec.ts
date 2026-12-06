@@ -1,28 +1,74 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { DesktopUnderTest } from './desktop-app.ts';
 
-// 需求 0025：全屏键在页面之前由主进程截下，切的是原生全屏（跟点绿灯同一个状态）；⌘W 由页面截下，不再关窗口。
-// 按键用 Electron 的 sendInputEvent 发：它跟真按键一样先经过主进程的 before-input-event；
-// Playwright 的 keyboard 走调试协议，直接送进页面，主进程看不到
+// 需求 0025：全屏键由主进程在页面之前截下（before-input-event），切原生全屏；⌘W 由页面截下，不再关窗口。
+// 真进全屏要 macOS 把应用切到最前面，主人正用着这台 Mac 时系统不一定让后台程序抢到前面，所以这里不真进全屏：
+// 把按键直接交给主进程截键的那段，setFullScreen 换成记录。系统那边（进的是原生全屏、全屏时 Esc 不退出）
+// 用系统事件按真键验过，记在需求 0025 的验收记录里
 const desktop = new DesktopUnderTest();
-// macOS 进出全屏有一段动画
-const FULL_SCREEN_TIMEOUT_MS = 5000;
 
 test.beforeEach(() => desktop.setUp());
 test.afterEach(() => desktop.tearDown());
 
-async function press(
+/** 交给主进程截键那段的一次按下，字段跟 Electron 的 Input 一样。 */
+interface KeyDown {
+  readonly key: string;
+  readonly code: string;
+  /** 按着的修饰键。 */
+  readonly held?: readonly ('meta' | 'control')[];
+  readonly isComposing?: boolean;
+}
+
+/** 把几次按下依次交给主进程的 before-input-event：每一次有没有被截下，以及 setFullScreen 被怎么调了。 */
+function interceptionsOf(
   app: ElectronApplication,
-  key: { readonly keyCode: string; readonly modifiers: readonly ('meta' | 'control')[] },
-): Promise<void> {
-  await app.evaluate(({ BrowserWindow, app: electronApp }, { keyCode, modifiers }) => {
+  keys: readonly KeyDown[],
+): Promise<{ readonly prevented: boolean[]; readonly fullScreenCalls: boolean[] }> {
+  return app.evaluate(({ BrowserWindow }, downs) => {
     const [mainWindow] = BrowserWindow.getAllWindows();
     if (mainWindow === undefined) {
       throw new Error('应用没有打开的窗口');
     }
-    // 先把应用激活到最前面：别的应用在前面时，macOS 不让后台应用的窗口进全屏，setFullScreen 不生效；
-    // sendInputEvent 也要窗口有焦点
-    electronApp.focus({ steal: true });
+    const fullScreenCalls: boolean[] = [];
+    mainWindow.setFullScreen = (isFullScreen: boolean) => {
+      fullScreenCalls.push(isFullScreen);
+    };
+    const prevented = downs.map((down) => {
+      const decision = { isPrevented: false };
+      const input = {
+        type: 'keyDown',
+        key: down.key,
+        code: down.code,
+        meta: down.held?.includes('meta') ?? false,
+        control: down.held?.includes('control') ?? false,
+        alt: false,
+        shift: false,
+        isComposing: down.isComposing ?? false,
+        isAutoRepeat: false,
+      };
+      const event = {
+        preventDefault: () => {
+          decision.isPrevented = true;
+        },
+      };
+      mainWindow.webContents.emit('before-input-event', event, input);
+      return decision.isPrevented;
+    });
+    return { prevented, fullScreenCalls };
+  }, keys);
+}
+
+/** 用 Electron 的 sendInputEvent 按一个键：跟真按键一样先经过主进程，再到页面。 */
+async function press(
+  app: ElectronApplication,
+  key: { readonly keyCode: string; readonly modifiers: readonly 'meta'[] },
+): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, { keyCode, modifiers }) => {
+    const [mainWindow] = BrowserWindow.getAllWindows();
+    if (mainWindow === undefined) {
+      throw new Error('应用没有打开的窗口');
+    }
+    // sendInputEvent 要窗口有焦点
     mainWindow.show();
     for (const type of ['keyDown', 'keyUp'] as const) {
       mainWindow.webContents.sendInputEvent({ type, keyCode, modifiers: [...modifiers] });
@@ -30,27 +76,8 @@ async function press(
   }, key);
 }
 
-function windowState(app: ElectronApplication): Promise<{ count: number; isFullScreen: boolean }> {
-  return app.evaluate(({ BrowserWindow }) => {
-    const windows = BrowserWindow.getAllWindows();
-    return { count: windows.length, isFullScreen: windows[0]?.isFullScreen() ?? false };
-  });
-}
-
-/**
- * 记下窗口进出全屏的动画什么时候走完。isFullScreen() 在动画一开始就变了，动画没走完时按的键会打断它，
- * 所以每一步都等动画走完（enter-full-screen、leave-full-screen）再往下按。
- */
-async function recordFullScreenTransitions(
-  app: ElectronApplication,
-): Promise<() => Promise<string[]>> {
-  await app.evaluate(({ BrowserWindow }) => {
-    const [mainWindow] = BrowserWindow.getAllWindows();
-    globalThis.fullScreenTransitions = [];
-    mainWindow?.on('enter-full-screen', () => globalThis.fullScreenTransitions?.push('enter'));
-    mainWindow?.on('leave-full-screen', () => globalThis.fullScreenTransitions?.push('leave'));
-  });
-  return () => app.evaluate(() => globalThis.fullScreenTransitions ?? []);
+function windowCountOf(app: ElectronApplication): Promise<number> {
+  return app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
 }
 
 /** 页面收到的 keydown：键名和有没有被截下。 */
@@ -72,28 +99,20 @@ async function recordKeys(page: Page): Promise<() => Promise<string[]>> {
 declare global {
   // 用例往页面里记它收到的按键
   var receivedKeys: string[] | undefined;
-  // 用例往主进程里记窗口进出全屏的动画走完了几次
-  var fullScreenTransitions: string[] | undefined;
 }
 
-const META_ENTER = { keyCode: 'Enter', modifiers: ['meta'] } as const;
-
-test('⌘↩ 进原生全屏，页面收不到这个键；全屏时 Esc 交给页面，不退出；再按 ⌘↩ 退出', async () => {
-  const { app, window } = await desktop.launch();
-  const receivedKeys = await recordKeys(window);
-  const transitions = await recordFullScreenTransitions(app);
-  await press(app, META_ENTER);
-  await expect.poll(transitions, { timeout: FULL_SCREEN_TIMEOUT_MS }).toEqual(['enter']);
-  expect((await windowState(app)).isFullScreen).toBe(true);
-  // 页面里没有全屏元素：不是网页全屏
-  expect(await window.evaluate(() => document.fullscreenElement)).toBeNull();
-  await press(app, { keyCode: 'Escape', modifiers: [] });
-  await expect.poll(receivedKeys).toEqual(['Escape:false']);
-  // 要是 Esc 让窗口退出全屏，isFullScreen() 在退出动画一开始就变成 false
-  expect((await windowState(app)).isFullScreen).toBe(true);
-  await press(app, META_ENTER);
-  await expect.poll(transitions, { timeout: FULL_SCREEN_TIMEOUT_MS }).toEqual(['enter', 'leave']);
-  expect((await windowState(app)).isFullScreen).toBe(false);
+test('⌘↩、⌃⌘F 由主进程截下、页面收不到，切窗口全屏；Esc、单按 ↩、输入法组字时的 ⌘↩ 不截', async () => {
+  const { app } = await desktop.launch();
+  const { prevented, fullScreenCalls } = await interceptionsOf(app, [
+    { key: 'Enter', code: 'Enter', held: ['meta'] },
+    { key: 'f', code: 'KeyF', held: ['meta', 'control'] },
+    { key: 'Escape', code: 'Escape' },
+    { key: 'Enter', code: 'Enter' },
+    { key: 'Enter', code: 'Enter', held: ['meta'], isComposing: true },
+  ]);
+  expect(prevented).toEqual([true, true, false, false, false]);
+  // 窗口没真进全屏，两次都是「进」
+  expect(fullScreenCalls).toEqual([true, true]);
   await desktop.quit(app);
 });
 
@@ -102,6 +121,6 @@ test('⌘W 由页面截下，窗口还在', async () => {
   const receivedKeys = await recordKeys(window);
   await press(app, { keyCode: 'W', modifiers: ['meta'] });
   await expect.poll(receivedKeys).toEqual(['w:true']);
-  expect((await windowState(app)).count).toBe(1);
+  expect(await windowCountOf(app)).toBe(1);
   await desktop.quit(app);
 });
