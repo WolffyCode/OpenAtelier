@@ -269,10 +269,14 @@ export interface TestHosts {
   readonly hosts: HostsService;
   readonly peer: FakeHost;
   readonly scheduler: ManualScheduler;
+  /** 撤掉登记的那台 host。 */
+  readonly removeEndpoint: () => Promise<void>;
 }
 
-/** 建一套连着假 host 的 `ctx.hosts`，并登记 {@link TEST_ENDPOINT}；还没握手，测试自己 `peer.accept()`。 */
-export function createTestHosts(): TestHosts {
+/**
+ * 建一套连着假 host 的 `ctx.hosts`，并登记 `endpoint`（默认 {@link TEST_ENDPOINT}）；还没握手，测试自己 `peer.accept()`。
+ */
+export function createTestHosts(options: { readonly endpoint?: HostEndpoint } = {}): TestHosts {
   const scheduler = createManualScheduler();
   const peer = createFakeHost();
   const root = new Context();
@@ -284,6 +288,6 @@ export function createTestHosts(): TestHosts {
     },
     identity: TEST_IDENTITY,
   });
-  hosts.add(TEST_ENDPOINT);
-  return { root, hosts, peer, scheduler };
+  const removeEndpoint = hosts.add(options.endpoint ?? TEST_ENDPOINT);
+  return { root, hosts, peer, scheduler, removeEndpoint };
 }

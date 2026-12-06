@@ -37,6 +37,13 @@ export {
   type ViewSlot,
 } from './component.ts';
 export { createCancellation, type Cancellation } from './cancellation.ts';
+export {
+  generalConfig,
+  keybindingsConfig,
+  STARTUP_CANVASES,
+  type StartupCanvas,
+} from './config-categories.ts';
+export type { ConfigStore } from './config.ts';
 export type {
   AgentListLease,
   AgentListOptions,

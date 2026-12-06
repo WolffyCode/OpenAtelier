@@ -1,0 +1,145 @@
+import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
+import { generalConfig, keybindingsConfig } from '@openatelier/sdk';
+import { describe, expect, test, vi } from 'vitest';
+import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
+import { ConfigService } from './config-service.ts';
+
+const TOPIC = 'config.values';
+const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLocal: true };
+const MOVED_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test:2/ws', isLocal: true };
+const SYNTAX_PROBLEM: ConfigProblem = {
+  kind: 'syntax',
+  file: '/data/config/general.json',
+  path: [],
+  position: { line: 2, column: 3 },
+};
+
+/** 内存里的「上次留在本地的值」。 */
+function memoryCache(initial: Readonly<Record<string, unknown>> = {}) {
+  const stored = new Map(Object.entries(initial));
+  return {
+    stored,
+    cache: {
+      read: (category: string) => stored.get(category),
+      write: (category: string, values: unknown) => {
+        stored.set(category, values);
+      },
+    },
+  };
+}
+
+/** 只有本机 host 的一套；`accept` 之后才算连上。 */
+async function setup(cached: Readonly<Record<string, unknown>> = {}) {
+  const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
+  const { cache, stored } = memoryCache(cached);
+  const config = new ConfigService(testHosts.root, { hosts: testHosts.hosts, cache });
+  const open = (values: unknown, problems: readonly ConfigProblem[] = []): void => {
+    testHosts.peer.open(TOPIC, { data: { values, problems }, epoch: 'boot-1', seq: 0 });
+  };
+  return { ...testHosts, config, stored, open };
+}
+
+describe('连上之前', () => {
+  test('没有留过：默认值；留过：上次的值，不合规则的项当没写', async () => {
+    const fresh = await setup();
+    expect(fresh.config.get(generalConfig)).toEqual({ startup: 'last-canvas' });
+    const cached = await setup({ general: { language: 'en', startup: 'blank' } });
+    expect(cached.config.get(generalConfig)).toEqual({ language: 'en', startup: 'last-canvas' });
+    const damaged = await setup({ general: 'not an object' });
+    expect(damaged.config.get(generalConfig)).toEqual({ startup: 'last-canvas' });
+  });
+
+  test('改配置：UNAVAILABLE', async () => {
+    const { config } = await setup();
+    const update = config.update(generalConfig, [{ op: 'remove', path: ['language'] }]);
+    await expect(update).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect(update).rejects.toBeInstanceOf(RemoteError);
+  });
+});
+
+describe('连上以后', () => {
+  test('以 host 的为准，留一份在本地；变了通知，没变不通知', async () => {
+    const { config, peer, open, stored } = await setup({ general: { language: 'en' } });
+    const listener = vi.fn<() => void>();
+    const stop = config.watch(generalConfig, listener);
+    peer.accept();
+    open({ language: 'zh-CN' });
+    expect(config.get(generalConfig).language).toBe('zh-CN');
+    expect(stored.get('general')).toEqual({ language: 'zh-CN' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    const event = { epoch: 'boot-1', data: { values: { language: 'zh-CN' }, problems: [] } };
+    peer.event(TOPIC, { ...event, prevSeq: 0, seq: 1 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+    peer.event(TOPIC, {
+      epoch: 'boot-1',
+      data: { values: {}, problems: [] },
+      prevSeq: 1,
+      seq: 2,
+    });
+    expect(config.get(generalConfig).language).toBeUndefined();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test('文件有问题：说得出来，值照用；好了就没了', async () => {
+    const { config, peer, open } = await setup();
+    const listener = vi.fn<() => void>();
+    config.watch(generalConfig, listener);
+    expect(config.problems(generalConfig)).toEqual([]);
+    peer.accept();
+    open({ language: 'en' }, [SYNTAX_PROBLEM]);
+    expect(config.get(generalConfig).language).toBe('en');
+    expect(config.problems(generalConfig)).toEqual([SYNTAX_PROBLEM]);
+    peer.event(TOPIC, {
+      epoch: 'boot-1',
+      data: { values: { language: 'en' }, problems: [] },
+      prevSeq: 0,
+      seq: 1,
+    });
+    expect(config.problems(generalConfig)).toEqual([]);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  test('只订用到的那几类，一类订一次', async () => {
+    const { config, peer } = await setup();
+    config.get(generalConfig);
+    config.watch(generalConfig, () => undefined);
+    peer.accept();
+    config.get(generalConfig);
+    config.get(keybindingsConfig);
+    config.problems(keybindingsConfig);
+    expect(peer.subscriptions(TOPIC).map(({ args }) => args)).toEqual([
+      { category: 'general' },
+      { category: 'keybindings' },
+    ]);
+  });
+
+  test('改配置：发给本机 host；host 拒了，错误原样交给调用方', async () => {
+    const { config, peer } = await setup();
+    peer.accept();
+    const changes = [{ op: 'set' as const, path: ['language'], value: 'en' }];
+    const accepted = config.update(generalConfig, changes);
+    await settle();
+    const request = peer.reply('config.update', { output: {} });
+    expect(request.input).toEqual({ category: 'general', changes });
+    await expect(accepted).resolves.toBeUndefined();
+    const refused = config.update(generalConfig, changes);
+    await settle();
+    peer.reply('config.update', { error: { code: 'CONFLICT', message: '文件解析不了' } });
+    await expect(refused).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  test('本机 host 换了地址：跟过去重新订；断开期间照旧读得到', async () => {
+    const { config, hosts, peer, open, removeEndpoint } = await setup();
+    config.get(generalConfig);
+    peer.accept();
+    open({ language: 'en' });
+    await removeEndpoint();
+    expect(config.get(generalConfig).language).toBe('en');
+    hosts.add(MOVED_ENDPOINT);
+    peer.accept();
+    expect(hosts.local()?.hostId).toBe(TEST_HOST_ID);
+    open({ language: 'zh-CN' });
+    expect(config.get(generalConfig).language).toBe('zh-CN');
+  });
+});

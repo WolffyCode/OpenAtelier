@@ -1,4 +1,9 @@
 export {
+  ConfigService,
+  type ConfigCache,
+  type ConfigServiceOptions,
+} from './config/config-service.ts';
+export {
   ConversationsService,
   type ConversationsOptions,
 } from './conversations/conversations-service.ts';

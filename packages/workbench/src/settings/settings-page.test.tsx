@@ -60,6 +60,12 @@ async function settledAtLastCard(title: string): Promise<void> {
     .toBe(CARD_GAP);
 }
 
+/** 等卡都进完场：进场时在挪、在变大，量出来的位置是半路上的。 */
+async function cardsArrived(): Promise<void> {
+  const animations = settingsRegion.element().getAnimations({ subtree: true });
+  await Promise.all(animations.map((animation) => animation.finished));
+}
+
 /** 按一个键，返回它有没有被截下（不交给浏览器和 Mac 客户端的默认菜单）。 */
 function isIntercepted(key: string, code: string): boolean {
   const target = document.activeElement ?? document.body;
@@ -201,10 +207,9 @@ describe('一排固定的卡', () => {
     const region = settingsRegion.element().getBoundingClientRect();
     const card = settingsCard(FORM_TITLE).element();
     // 卡进场时从左边滑进来一点
-    await expect
-      .poll(() => card.getBoundingClientRect().left - region.left)
-      .toBe(CARD_GAP + NAV_WIDTH + CARD_GAP);
+    await cardsArrived();
     const box = card.getBoundingClientRect();
+    expect(box.left - region.left).toBe(CARD_GAP + NAV_WIDTH + CARD_GAP);
     expect(box.top - region.top).toBe(CARD_GAP);
     expect(region.bottom - box.bottom).toBe(CARD_GAP);
     expect(box.width).toBe(520);
@@ -220,6 +225,7 @@ describe('一排固定的卡', () => {
     await userEvent.click(settingsTabButton('需求看板'));
     await expect.element(settingsCard('出错的视图')).toBeVisible();
     expect(settingsCardTitles()).toEqual([FORM_TITLE, '出错的视图', '层级']);
+    await cardsArrived();
     const left = settingsCard(FORM_TITLE).element().getBoundingClientRect();
     const top = settingsCard('出错的视图').element().getBoundingClientRect();
     const bottom = settingsCard('层级').element().getBoundingClientRect();

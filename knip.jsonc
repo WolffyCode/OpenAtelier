@@ -25,23 +25,13 @@
       // 契约测试起的 host 进程跑这个入口，测试里按路径传给 testkit，knip 从 import 里看不出来
       "entry": ["src/testing/example-host.ts"],
     },
-    "packages/client-core": {
-      "ignoreDependencies": ["@openatelier/config"],
-    },
-    "packages/config": {
-      "ignoreDependencies": ["@openatelier/protocol", "jsonc-parser", "zod"],
-    },
     "packages/host-core": {
       "ignoreDependencies": [
         "@cordisjs/fs",
         "@cordisjs/fs-node",
         "@cordisjs/hmr",
         "@cordisjs/loader",
-        "@openatelier/config",
       ],
-    },
-    "packages/sdk": {
-      "ignoreDependencies": ["@openatelier/config"],
     },
     "packages/testkit": {
       "ignoreDependencies": ["@openatelier/config"],
