@@ -1,0 +1,186 @@
+// 对话树卡的端到端（需求 0027）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
+// 要真实回合的（回复、跑完）在主链路验收里测；这里的「跑完」是测试把对话的状态改掉。
+import { basename, join } from 'node:path';
+import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
+import { expect, test, type Page } from '@playwright/test';
+import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import {
+  conversationKeyOf,
+  makeFolder,
+  projectKeyOf,
+  putConversation,
+  TreePage,
+} from './tree-page.ts';
+
+test.use({ locale: 'zh-CN' });
+
+// 一个 worker 一台假 host；同一个文件里的用例按顺序跑，各用各的目录和树
+let fakeHost: FakeAgentsHost;
+
+test.beforeAll(async () => {
+  fakeHost = await startFakeAgentsHost();
+});
+
+test.afterAll(async () => {
+  await fakeHost?.stop();
+});
+
+async function openConnected(page: Page): Promise<TreePage> {
+  const workbench = new TreePage(page);
+  await workbench.open();
+  await workbench.connect(fakeHost);
+  return workbench;
+}
+
+test('对话服务还在启动时顶上黄条、不闪「暂时为空」；起好以后黄条消失，「项目」「对话」都写着暂时为空', async ({
+  page,
+}) => {
+  const workbench = new TreePage(page);
+  await workbench.open();
+  const tree = await workbench.openTree();
+  await fakeHost.control.setServiceStatus('agents', { available: false, reason: 'starting' });
+  try {
+    await workbench.connect(fakeHost);
+    await expect(tree.card.getByRole('status')).toHaveText('对话服务启动中…');
+    await expect(tree.card.getByText('暂时为空', { exact: true })).toHaveCount(0);
+  } finally {
+    await fakeHost.control.setServiceStatus('agents', { available: true });
+  }
+  await expect(tree.card.getByRole('status')).toHaveCount(0);
+  await expect(workbench.row(tree, 'section/projects')).toBeVisible();
+  await expect(workbench.row(tree, 'section/chats')).toBeVisible();
+  await expect(tree.card.getByText('暂时为空', { exact: true })).toHaveCount(2);
+});
+
+test('加项目：按路径打开目录，加到「项目」里、展开、闪一下；目录里已有的对话按最后发消息的时间列出来，新的在上', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const path = await makeFolder(fakeHost, 'repo');
+  const project = await workbench.addProject(tree, path);
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  await expect(projectRow).toHaveAttribute('aria-expanded', 'true');
+  await expect(projectRow).toHaveAttribute('data-flash', 'true');
+  await expect(projectRow).toContainText(basename(path));
+  await putConversation(fakeHost, project, { title: '旧的对话', minutesAgo: 30 });
+  await putConversation(fakeHost, project, { title: '新的对话', minutesAgo: 2 });
+  await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([
+    /新的对话/,
+    /旧的对话/,
+  ]);
+});
+
+test('添加失败：路径不存在时树上提示原因，点「知道了」关掉，树上没多出项目', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const missingPath = join(fakeHost.userHome, 'no-such-folder');
+  await workbench.dispatchTab(tree.tabId, 'addProject', { path: missingPath });
+  const notice = tree.card.getByRole('alert');
+  await expect(notice).toContainText('没能添加这个目录：');
+  await notice.getByRole('button', { name: '知道了' }).click(WITHOUT_SCROLLING);
+  await expect(notice).toHaveCount(0);
+  await expect(tree.card.locator('[data-kind="project"]')).toHaveCount(0);
+});
+
+test('状态：在跑时转圈，跑完没看变蓝点；两棵树加同一个目录，列同一批对话、一起变', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const first = await workbench.openTree();
+  const second = await workbench.openTree();
+  const path = await makeFolder(fakeHost, 'shared');
+  const project = await workbench.addProject(first, path);
+  await workbench.addProject(second, path);
+  const agent = await putConversation(fakeHost, project, { status: 'running' });
+  const key = conversationKeyOf(project.hostId, agent.id);
+  for (const tree of [first, second]) {
+    await expect(workbench.row(tree, key).getByRole('img')).toHaveAttribute(
+      'data-state',
+      'running',
+    );
+  }
+  await fakeHost.control.patchAgent(agent.id, {
+    status: 'idle',
+    requiresAttention: true,
+    attentionReason: 'finished',
+  });
+  for (const tree of [first, second]) {
+    await expect(workbench.row(tree, key).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+  }
+});
+
+test('连不上后台：列表保留、变暗，红条倒数到下一次重试；点「立即重试」连回来，红条消失', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'offline'));
+  const agent = await putConversation(fakeHost, project, { title: '断线前的对话' });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await expect(row).toBeVisible();
+  fakeHost.cut();
+  try {
+    await expect(tree.card.getByRole('alert')).toContainText(/连不上后台 · \d+ 秒后重试/);
+    await expect(tree.body).toHaveAttribute('data-dim', 'true');
+    await expect(row).toBeVisible();
+  } finally {
+    fakeHost.restore();
+  }
+  await tree.card.getByRole('button', { name: '立即重试' }).click(WITHOUT_SCROLLING);
+  await expect(tree.card.getByRole('alert')).toHaveCount(0, { timeout: 15_000 });
+  await expect(tree.body).toHaveAttribute('data-dim', 'false');
+});
+
+test('停止这一轮回复：右键运行中的对话选「停止这一轮回复」，后台收到停止，转圈消失', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'stop'));
+  const agent = await putConversation(fakeHost, project, { status: 'running' });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await expect(row.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /停止这一轮回复/ }).click(WITHOUT_SCROLLING);
+  await expect(row.getByRole('img')).toHaveCount(0);
+  expect(await fakeHost.control.calls()).toContainEqual({
+    service: 'agents',
+    method: 'cancel',
+    input: { agentId: agent.id },
+  });
+});
+
+test('移除项目只影响这一棵树：目录和对话都还在，另一棵照旧', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const first = await workbench.openTree();
+  const second = await workbench.openTree();
+  const path = await makeFolder(fakeHost, 'remove');
+  const project = await workbench.addProject(first, path);
+  await workbench.addProject(second, path);
+  const agent = await putConversation(fakeHost, project, { title: '留着的对话' });
+  const key = conversationKeyOf(project.hostId, agent.id);
+  await workbench
+    .row(first, projectKeyOf(project))
+    .click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /从这棵树移除/ }).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(first, projectKeyOf(project))).toHaveCount(0);
+  await expect(workbench.row(second, key)).toContainText('留着的对话');
+});
+
+test('一个项目超过 5 个对话：先列最新的 5 个和要看的，其余收进「显示更多」，点了全部列出', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'many'));
+  for (let index = 1; index <= 7; index += 1) {
+    await putConversation(fakeHost, project, { title: `第 ${index} 个`, minutesAgo: index });
+  }
+  const conversations = tree.card.locator('[data-kind="conversation"]');
+  await expect(conversations).toHaveCount(5);
+  const showMore = tree.card.getByText('显示更多（还有 2 个）');
+  await showMore.click(WITHOUT_SCROLLING);
+  await expect(conversations).toHaveCount(7);
+  await expect(tree.card.getByText('收起', { exact: true })).toBeVisible();
+});

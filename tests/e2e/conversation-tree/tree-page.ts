@@ -1,0 +1,118 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { agentIdSchema, workspaceIdSchema, type Agent } from '@openatelier/sdk';
+import { fakeAgent, type FakeAgentsHost } from '@openatelier/testkit/node';
+import { expect, type Locator } from '@playwright/test';
+import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+
+// 对话树的卡片类型
+const TREE_CARD = 'openatelier.agents/tree';
+
+/** 页面上的一棵对话树：卡片、页签，以及树的根元素。 */
+export interface TreeCard {
+  readonly cardId: string;
+  readonly tabId: string;
+  /** 树的滚动区（不在搜索时是 `role=tree`）。 */
+  readonly body: Locator;
+  /** 整张卡：顶上的状态条、提示、「新对话」都在里面。 */
+  readonly card: Locator;
+}
+
+/** 树卡里存下的一个项目，跟模型状态里的一样。 */
+interface TreeProjectState {
+  readonly hostId: string;
+  readonly workspaceId: string;
+  readonly path: string;
+}
+
+/** 测对话树用的页面：在 `WorkbenchPage` 上加接假 host、开树、加项目、找行这几样。 */
+export class TreePage extends WorkbenchPage {
+  /** 经测试钩子把假 host 登记成本机 host，跟入口登记走同一条路。 */
+  async connect(fakeHost: FakeAgentsHost): Promise<void> {
+    await this.page.evaluate(
+      ({ address, credential }) =>
+        globalThis.openatelierTest?.hosts.add({ address, credential, isLocal: true }),
+      { address: fakeHost.url, credential: fakeHost.credential },
+    );
+  }
+
+  /** 新建一棵对话树。 */
+  async openTree(at?: { col: number; row: number }): Promise<TreeCard> {
+    const { cardId, tabId } = await this.createCard(TREE_CARD, at);
+    const card = this.card(cardId);
+    return { cardId, tabId, card, body: card.getByRole('tree') };
+  }
+
+  /** 树里 key 为 `key` 的那一行。 */
+  row(tree: TreeCard, key: string): Locator {
+    return tree.card.locator(`[data-row-key="${key}"]`);
+  }
+
+  /** 按路径给这棵树加一个项目（文件选择器接上之前，经树的命令给路径），等它出现在树上，回存下来的项目。 */
+  async addProject(tree: TreeCard, path: string): Promise<TreeProjectState> {
+    await this.dispatchTab(tree.tabId, 'addProject', { path });
+    const state = await this.tabState(tree.tabId);
+    const projects = treeProjectsOf(state);
+    const project = projects.at(-1);
+    if (project === undefined) {
+      throw new Error(`没能把 ${path} 加进树里`);
+    }
+    await expect(this.row(tree, projectKeyOf(project))).toBeVisible();
+    return project;
+  }
+}
+
+function treeProjectsOf(state: unknown): readonly TreeProjectState[] {
+  if (typeof state !== 'object' || state === null || !('projects' in state)) {
+    return [];
+  }
+  const { projects } = state;
+  return Array.isArray(projects) ? projects.filter(isTreeProject) : [];
+}
+
+function isTreeProject(value: unknown): value is TreeProjectState {
+  return typeof value === 'object' && value !== null && 'workspaceId' in value && 'path' in value;
+}
+
+/** 项目行的 key，跟树卡模型里的写法一样。 */
+export function projectKeyOf(project: {
+  readonly hostId: string;
+  readonly workspaceId: string;
+}): string {
+  return `project/${project.hostId}/${project.workspaceId}`;
+}
+
+/** 对话行的 key，跟树卡模型里的写法一样。 */
+export function conversationKeyOf(hostId: string, agentId: string): string {
+  return `conversation/${hostId}/${agentId}`;
+}
+
+/** 在假 host 的用户目录下建一个目录，回它的路径。 */
+export async function makeFolder(fakeHost: FakeAgentsHost, name: string): Promise<string> {
+  const path = join(fakeHost.userHome, `${name}-${randomUUID().slice(0, 8)}`);
+  await mkdir(path, { recursive: true });
+  return path;
+}
+
+/** 在假 host 上摆一个放在这个项目里的对话；`minutesAgo` 是最后一次发消息在几分钟前。 */
+export async function putConversation(
+  fakeHost: FakeAgentsHost,
+  project: TreeProjectState,
+  fields: Partial<Agent> & { readonly minutesAgo?: number } = {},
+): Promise<Agent> {
+  const { minutesAgo = 1, ...rest } = fields;
+  const time = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+  const agent = fakeAgent({
+    id: agentIdSchema.parse(randomUUID()),
+    workspaceId: workspaceIdSchema.parse(project.workspaceId),
+    cwd: project.path,
+    title: '对话',
+    createdAt: time,
+    updatedAt: time,
+    lastUserMessageAt: time,
+    ...rest,
+  });
+  await fakeHost.control.putAgent(agent);
+  return agent;
+}
