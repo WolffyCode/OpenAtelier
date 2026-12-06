@@ -1,0 +1,194 @@
+import type {
+  ActiveTurnBehavior,
+  Agent,
+  AgentId,
+  ChatItem,
+  Cursor,
+  HostId,
+  ProviderChoice,
+  QueueState,
+  UserMessageInput,
+  WorkspaceId,
+} from '@openatelier/protocol';
+
+/** 一个对话在客户端里的身份：哪台 host 上的哪个对话。 */
+export interface ConversationKey {
+  readonly hostId: HostId;
+  readonly agentId: AgentId;
+}
+
+/**
+ * 对话处在哪一步：`draft` 草稿（后台还没有）、`creating` 正在建、`live` 后台有、`missing` 后台没有
+ * （没建成过的草稿刷新后、或者对话被删了）。
+ */
+export type ConversationPhase = 'draft' | 'creating' | 'live' | 'missing';
+
+/**
+ * 自己刚发、还没等到回声的消息。照内部引擎的客户端：发出去就先显示；回声的 `message.user` 带着同一个
+ * `messageId` 到了就换成那一条；host 收下了却一直没回声的也留着，不丢。`position` 为 `null` 是它跟条目的区别。
+ */
+export interface LocalUserMessage {
+  /** `local:<messageId>`。 */
+  readonly id: string;
+  readonly kind: 'message.user';
+  /** 发出的时间。 */
+  readonly at: string;
+  readonly position: null;
+  readonly data: { readonly text: string; readonly messageId: string };
+  /** `sending` 请求还没回；`sent` host 收下了，还在等回声。 */
+  readonly delivery: 'sending' | 'sent';
+}
+
+/** 条目窗口里的一行：host 的条目，或者自己刚发的消息。 */
+export type ConversationItem = ChatItem | LocalUserMessage;
+
+/**
+ * 已经拿到的那一段条目。host 的条目按 `position.seqStart` 排，同一条按 `id` 原地替换；自己刚发、还没回声的排在最后。
+ * 同一个客户端里开着这个对话的几处共用这一份：一处往上翻拿到的老条目，别处也直接有。
+ */
+export interface ConversationWindow {
+  /** 条目流的 `epoch`；还没拿到过条目为 `null`。 */
+  readonly epoch: string | null;
+  readonly items: readonly ConversationItem[];
+  /** 最老那一条的游标，往上翻从这里取；没有时为 `null`。 */
+  readonly start: Cursor | null;
+  /** 订阅手里的游标：看不见以后又看得见时从这里续。 */
+  readonly end: Cursor | null;
+  readonly hasOlder: boolean;
+  readonly isLoadingOlder: boolean;
+}
+
+/** 草稿里的一张图片：base64 和类型，跟发消息时的一样。 */
+export type DraftImage = NonNullable<UserMessageInput['images']>[number];
+
+/**
+ * 输入框的草稿：同一个客户端里同一个对话一份，几处的输入框内容同步。目录和提供方选择只在草稿阶段有，
+ * 建出来以后看 `agent`。这一版只放在内存里，刷新就没了。
+ */
+export interface ConversationDraft {
+  readonly text: string;
+  readonly images: readonly DraftImage[];
+  readonly workspaceId: WorkspaceId | null;
+  readonly choice: ProviderChoice | null;
+}
+
+/** 全文同步得怎样：没人要全文（`idle`）、在订（`loading`）、在推（`live`）、断线（`offline`）、被拒（`error`）。 */
+export type ConversationSync = 'idle' | 'loading' | 'live' | 'offline' | 'error';
+
+/** 一个对话的共享数据：只读快照，变了换一个新对象。 */
+export interface Conversation {
+  readonly hostId: HostId;
+  readonly agentId: AgentId;
+  readonly phase: ConversationPhase;
+  /** 对话本身（标题、状态、提供方、待处理请求……）；草稿、还没查到时为 `null`。 */
+  readonly agent: Agent | null;
+  readonly window: ConversationWindow;
+  /** 排队；没人要全文、还没拿到时为 `null`。 */
+  readonly queue: QueueState | null;
+  readonly draft: ConversationDraft;
+  /** 暂存的换提供方：只在这个客户端的内存里，下一条消息发出时一起提交。 */
+  readonly stagedSwitch: ProviderChoice | null;
+  readonly sync: ConversationSync;
+}
+
+/** 使用者手里的一份引用：用完调 `release`，最后一个使用者放手时这个对话的订阅和内存都释放。 */
+export interface ConversationLease {
+  readonly key: ConversationKey;
+  /** 放手；可以调多次，只算一次。 */
+  release(): void;
+}
+
+/** `send` 的结果：建出了对话、直接发出、排进队列、换好提供方并发出。 */
+export type SendResult = 'created' | 'sent' | 'queued' | 'switched';
+
+/** 新建草稿时可以先给的东西：目录和提供方选择都能先空着，发第一条之前再定。 */
+export interface NewDraftInput {
+  readonly hostId: HostId;
+  readonly workspaceId?: WorkspaceId | null;
+  readonly choice?: ProviderChoice | null;
+}
+
+/** 列表要不要带已归档的对话。 */
+export interface AgentListOptions {
+  readonly shouldIncludeArchived: boolean;
+}
+
+/** 一台 host 上的对话列表此刻的样子，变化时换一个新对象。 */
+export interface AgentListView {
+  /** 拿到过整份没有；没拿到之前什么都说不准，界面显示骨架，不显示「没有对话」。 */
+  readonly isLoaded: boolean;
+  /** 按 host 给的顺序；分组、排序、搜索由使用方自己做。 */
+  readonly agents: readonly Agent[];
+}
+
+/** 使用者手里的一份列表引用：看、订变化，用完放手；最后一个使用者放手时撤掉订阅。 */
+export interface AgentListLease {
+  current(): AgentListView;
+  /** 列表变了就调 `listener`；返回取消的函数。 */
+  subscribe(listener: () => void): () => void;
+  /** 放手；可以调多次，只算一次。 */
+  release(): void;
+}
+
+/**
+ * 共享对话数据 `ctx.conversations`：同一个客户端里每个对话（按 hostId 和 agentId）一份，几处使用者共用，
+ * 引用计数，最后一个使用者放手时释放。只在至少一个使用者要全文时才订条目流和排队；对话本身来自每台 host
+ * 一条的 `agents.list` 订阅。草稿、暂存的换提供方只在这个客户端的内存里。
+ */
+export interface SharedConversations {
+  /**
+   * 新建一份草稿：客户端先生成对话的 id（UUID），发第一条消息时连同它一起建出来。返回的引用由调用方放手；
+   * 把 `key` 交给要显示它的地方，那边自己再 {@link SharedConversations.acquire}。
+   */
+  createDraft(input: NewDraftInput): ConversationLease;
+  /**
+   * 用一个对话：拿到一份引用，用完放手。`isFull` 为真表示要全文（条目和排队），比如对话卡看得见时；
+   * 只要标题、状态时给 `false`。客户端没见过的对话当作后台有的打开，查不到时变成 `missing`。
+   */
+  acquire(key: ConversationKey, options: { readonly isFull: boolean }): ConversationLease;
+  /** 一个对话现在的样子；没有使用者时返回 `undefined`。 */
+  get(key: ConversationKey): Conversation | undefined;
+  /**
+   * 对话变了就调 `listener`；返回取消的函数。
+   * @throws 这个对话没有使用者时（先 acquire）
+   */
+  subscribe(key: ConversationKey, listener: () => void): () => void;
+  /**
+   * 改草稿：文字、图片随时能改，几处的输入框共用这一份；目录和提供方选择只在草稿阶段能改。
+   * @throws 这个对话没有使用者，或者不是草稿却要改目录、提供方时
+   */
+  setDraft(key: ConversationKey, patch: Partial<ConversationDraft>): void;
+  /**
+   * 暂存换提供方：不马上换，下一条消息发出时一起提交。给 `null` 或者选回对话现在的提供方就是取消；
+   * 对话在别处已经换到了这个提供方时自动作废。
+   * @throws 这个对话没有使用者，或者还没建出来时（草稿直接改 `choice`）
+   */
+  stageSwitch(key: ConversationKey, choice: ProviderChoice | null): void;
+  /**
+   * 把草稿里的文字和图片发出去。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
+   * 有暂存的切换时换提供方；否则直接发，运行中怎么办由 `activeTurnBehavior` 明确给出。
+   * @throws（Promise 失败）`RemoteError`：没有内容、没选目录或提供方（`INVALID_INPUT`），正在建（`CONFLICT`），
+   * 以及调用本身的错误（`UNAVAILABLE`、`UNKNOWN_OUTCOME`、host 回的错误）
+   */
+  send(
+    key: ConversationKey,
+    options: { readonly activeTurnBehavior: ActiveTurnBehavior },
+  ): Promise<SendResult>;
+  /**
+   * 往上翻一页，并进共享的窗口：几处同时翻只发一次请求。请求发出后窗口被整段替换过，这一页就扔掉。
+   * 没有更老的、或者对话还没建出来时什么都不做。
+   * @throws（Promise 失败）取历史失败时的 `RemoteError`
+   */
+  loadOlder(key: ConversationKey): Promise<void>;
+  /**
+   * 用一台 host 上的对话列表：不带已归档的那份所有使用者共用（就是每个对话背后的那条订阅），带已归档的另开一条，
+   * 也是共用、按引用计数。还没连上过这台 host 时先挂着，连上了再订。
+   */
+  list(hostId: HostId, options: AgentListOptions): AgentListLease;
+}
+
+declare module 'cordis' {
+  interface Context {
+    conversations: SharedConversations;
+  }
+}

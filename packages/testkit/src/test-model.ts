@@ -3,12 +3,29 @@ import {
   createModelInstance,
   type ModelInstance,
 } from '@openatelier/client-core';
-import type { CommandSpecs, ModelDefinition, OpenService } from '@openatelier/sdk';
+import type {
+  agentsContract,
+  CommandSpecs,
+  HostConnections,
+  ModelDefinition,
+  OpenService,
+  ServiceProxy,
+  SharedConversations,
+  workspacesContract,
+} from '@openatelier/sdk';
 
-/** 测模型时替它提供的服务：模型在 `create` 里拿到的 `ctx` 上就有它们。 */
+/** 测模型时替它提供的服务：模型在 `create` 里拿到的 `ctx` 上就有它们。没给的就没有，模型用到时照常报错。 */
 export interface TestServices {
   /** 假的打开服务：测「点了会打开什么」时用它记下请求、交回想要的结果。 */
   readonly open?: OpenService;
+  /** 假的到各台 host 的连接：测连接状态、本机 host 怎么显示时用。 */
+  readonly hosts?: HostConnections;
+  /** 假的对话服务代理：测改名、归档这类直接调后台的命令时用。 */
+  readonly agents?: ServiceProxy<typeof agentsContract>;
+  /** 假的目录服务代理：测加目录、列目录时用。 */
+  readonly workspaces?: ServiceProxy<typeof workspacesContract>;
+  /** 假的共享对话数据：测列表、草稿、发消息时用。 */
+  readonly conversations?: SharedConversations;
 }
 
 /**
@@ -21,8 +38,11 @@ export function createTestModel<State, Specs extends CommandSpecs>(
   services: TestServices = {},
 ): Promise<ModelInstance<State, Specs>> {
   const root = createClientRoot();
-  if (services.open !== undefined) {
-    root.provide('open', services.open);
+  // TestServices 的键就是 ctx 上的服务名
+  for (const [name, service] of Object.entries(services)) {
+    if (service !== undefined) {
+      root.provide(name, service);
+    }
   }
   return createModelInstance({ parent: root, id: 'tab_test', definition, params });
 }

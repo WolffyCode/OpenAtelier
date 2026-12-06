@@ -1,6 +1,6 @@
 # 0029 渲染器登记表
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/chat-renderer-registry`
 
 ## 背景
@@ -20,17 +20,17 @@
 
 ## 验收标准
 
-- [ ] 插件经 `ctx.chatRenderers.register(defineChatRenderer({ id, match, priority?, schema?, view }))` 登记条目或待处理请求的渲染器，经 `addComposerControl(defineComposerControl({ id, slot, order?, when?, view }))` 往输入区的插槽加控件；登记是插件的副作用，插件卸掉时自动撤掉；同一个 id 登记两次报错。
-- [ ] 匹配按 `match.kind`（条目种类，或 `request.<种类>`）、可选的原始工具名 `toolName`、CLI `cli`，三项都能用 `*` 通配。
-- [ ] 候选按这个顺序排，结果对同样的输入总是一样：主人指定的 → 更具体的（写了 `toolName` 或 `cli` 的优先于只写 `kind` 的；同样多时完整的 `kind` 优先于通配）→ 第三方优先于自带（`openatelier.` 开头的插件是自带的）→ `priority` 大的 → id。
-- [ ] 数据版本不在 `match.versions` 里、`schema` 不过的渲染器让给下一个候选。
-- [ ] 画的时候出错，这一条换下一个候选，条目上方一行小提示写明谁出错了、换成了谁，点开看错误；候选用完了用兜底渲染器。日志只记渲染器 id 和种类，不记条目内容。
-- [ ] 同一个渲染器在一张卡里出错 3 次，这张卡里停用它，卡里别的条目跟着重新匹配；别的卡不受影响；重新登记（插件重新加载）后从头计数。
-- [ ] 登记、撤销、主人指定的换了，受影响的卡重新匹配。
-- [ ] 输入区插槽 `toolbar`、`attachments`、`above-input`：同一个插槽里按 `order` 再按 id 排；`when` 不成立的不出现，`when` 抛错当成不出现；控件画的时候出错只隐藏它自己。
-- [ ] 兜底渲染器归外壳，不是插件、不能替换：显示种类、状态、认得出的文字（标题、文字、消息、说明、命令、名字），原始数据能展开。
-- [ ] 示例第三方插件 `tests/fixtures/plugins/demo-renderers` 静态装上：替换 `tool.edit`、新增一个 `request.question` 的渲染器和一个工具栏按钮；主人指定自带的能切回去；让它抛错只影响那一条。
-- [ ] `sdk`、`client-core` 的行覆盖率不低于 90%；`pnpm check:merge` 通过。
+- [x] 插件经 `ctx.chatRenderers.register(defineChatRenderer({ id, match, priority?, schema?, view }))` 登记条目或待处理请求的渲染器，经 `addComposerControl(defineComposerControl({ id, slot, order?, when?, view }))` 往输入区的插槽加控件；登记是插件的副作用，插件卸掉时自动撤掉；同一个 id 登记两次报错。
+- [x] 匹配按 `match.kind`（条目种类，或 `request.<种类>`）、可选的原始工具名 `toolName`、CLI `cli`，三项都能用 `*` 通配。
+- [x] 候选按这个顺序排，结果对同样的输入总是一样：主人指定的 → 更具体的（写了 `toolName` 或 `cli` 的优先于只写 `kind` 的；同样多时完整的 `kind` 优先于通配）→ 第三方优先于自带（`openatelier.` 开头的插件是自带的）→ `priority` 大的 → id。
+- [x] 数据版本不在 `match.versions` 里、`schema` 不过的渲染器让给下一个候选。
+- [x] 画的时候出错，这一条换下一个候选，条目上方一行小提示写明谁出错了、换成了谁，点开看错误；候选用完了用兜底渲染器。日志只记渲染器 id 和种类，不记条目内容。
+- [x] 同一个渲染器在一张卡里出错 3 次，这张卡里停用它，卡里别的条目跟着重新匹配；别的卡不受影响；重新登记（插件重新加载）后从头计数。
+- [x] 登记、撤销、主人指定的换了，受影响的卡重新匹配。
+- [x] 输入区插槽 `toolbar`、`attachments`、`above-input`：同一个插槽里按 `order` 再按 id 排；`when` 不成立的不出现，`when` 抛错当成不出现；控件画的时候出错只隐藏它自己。
+- [x] 兜底渲染器归外壳，不是插件、不能替换：显示种类、状态、认得出的文字（标题、文字、消息、说明、命令、名字），原始数据能展开。
+- [x] 示例第三方插件 `tests/fixtures/plugins/demo-renderers` 静态装上：替换 `tool.edit`、新增一个 `request.question` 的渲染器和一个工具栏按钮；主人指定自带的能切回去；让它抛错只影响那一条。
+- [x] `sdk`、`client-core` 的行覆盖率不低于 90%；`pnpm check:merge` 通过。
 
 ## 已定的默认
 
@@ -151,4 +151,4 @@ interface ChatRenderScope {
 | 输入区插槽的顺序、`when`、出错只隐藏自己              | `chat-renderer-registry.test.ts`「输入区插槽」两条；`chat-slots.test.tsx`「输入区插槽」                                                                                                                                                                                                                               |
 | 兜底渲染器                                            | `packages/workbench/src/chat/raw-chat-item.test.tsx` 没有渲染器认这一类时原样显示……                                                                                                                                                                                                                                   |
 | 示例第三方插件                                        | `demo-renderers.test.tsx`「示例第三方插件静态装上」四条：替换 `tool.edit`、主人指定切回自带的、抛错只影响那一条、请求渲染器的 `answer` 和工具栏按钮的 `insertText`                                                                                                                                                    |
-| 覆盖率、`pnpm check:merge`                            | 见下                                                                                                                                                                                                                                                                                                                  |
+| 覆盖率、`pnpm check:merge`                            | `pnpm check:merge` 在分支上通过（10 项静态检查、单测和覆盖率、Chromium 端到端）；语句覆盖率 `sdk` 100%、`client-core` 97%，新文件 `chat-renderer-registry.ts` 96%、`chat-renderer-ranking.ts` 100%                                                                                                                    |

@@ -1,6 +1,6 @@
 import type { ChatItem } from '@openatelier/protocol';
 import { describe, expect, test } from 'vitest';
-import type { ConversationWindow } from './conversation.ts';
+import type { ConversationWindow } from '@openatelier/sdk';
 import { assistantItem, cursorOf, pageOf, userItem } from './testing.ts';
 import {
   addLocalMessage,

@@ -36,7 +36,39 @@ export {
   type TabInfo,
   type ViewSlot,
 } from './component.ts';
+export { createCancellation, type Cancellation } from './cancellation.ts';
+export type {
+  AgentListLease,
+  AgentListOptions,
+  AgentListView,
+  Conversation,
+  ConversationDraft,
+  ConversationItem,
+  ConversationKey,
+  ConversationLease,
+  ConversationPhase,
+  ConversationSync,
+  ConversationWindow,
+  DraftImage,
+  LocalUserMessage,
+  NewDraftInput,
+  SendResult,
+  SharedConversations,
+} from './conversations.ts';
 export { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from './grid.ts';
+export type {
+  CallOptions,
+  HostConnectionInfo,
+  HostConnections,
+  HostConnectionState,
+  HostEndpoint,
+  HostRef,
+  HostRejection,
+  ServiceProxy,
+  TopicHandle,
+  TopicListener,
+  TopicOpeningEvent,
+} from './hosts.ts';
 export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
 export {
   defineMessages,
@@ -64,7 +96,9 @@ export {
 } from './model.ts';
 export {
   REVEAL_COMMAND,
+  type FocusResult,
   type OpenDefault,
+  type OpenLocation,
   type OpenPlacement,
   type OpenRequest,
   type OpenResult,

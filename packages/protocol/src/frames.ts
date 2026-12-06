@@ -57,6 +57,8 @@ const subFrameSchema = z.object({
   cursor: cursorSchema.optional(),
 });
 
+const cancelFrameSchema = z.object({ t: z.literal('cancel'), id: requestIdSchema });
+
 const unsubFrameSchema = z.object({ t: z.literal('unsub'), id: requestIdSchema });
 
 const pingFrameSchema = z.object({ t: z.literal('ping'), at: z.number() });
@@ -64,10 +66,13 @@ const pingFrameSchema = z.object({ t: z.literal('ping'), at: z.number() });
 /**
  * 客户端发给 host 的帧。连上后第一帧必须是 `hello`；`req` 的 `id`、`sub` 的 `id` 由客户端生成，在这条连接里唯一。
  * `input`、`args` 在这里不解释，host 按方法、话题的声明再校验。`unsub` 不回帧。
+ * `cancel` 取消一个还没回复的 `req`：每个 `req` 照样只回一个 `res`，实现照着停下的回 `CANCELED`，已经做完或者停不下的
+ * 照常回结果；`id` 不认识（已经回过、或者从没发过）的不理，也不回帧。
  */
 export const clientFrameSchema = z.discriminatedUnion('t', [
   helloFrameSchema,
   reqFrameSchema,
+  cancelFrameSchema,
   subFrameSchema,
   unsubFrameSchema,
   pingFrameSchema,

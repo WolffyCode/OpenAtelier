@@ -1,7 +1,14 @@
-import { createClientRoot, startWorkbench, WORKBENCH_DATABASE } from '@openatelier/client-core';
+import {
+  ConversationsService,
+  createClientRoot,
+  createWebSocketConnector,
+  HostsService,
+  startWorkbench,
+  WORKBENCH_DATABASE,
+} from '@openatelier/client-core';
 import * as agents from '@openatelier/plugin-agents';
 import * as chatRenderers from '@openatelier/plugin-chat-renderers';
-import { localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
+import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
 import { StrictMode } from 'react';
@@ -15,6 +22,34 @@ const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
 /** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
+// 页面上的 ctx.hosts、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
+// 测试构建从测试钩子
+function startHosts(root: ReturnType<typeof createClientRoot>): {
+  readonly hosts: HostsService;
+  readonly conversations: ConversationsService;
+} {
+  const hosts = new HostsService(root, {
+    platform: {
+      connect: createWebSocketConnector(WebSocket),
+      afterDelay: (delayMs, callback) => {
+        const timer = setTimeout(callback, delayMs);
+        return () => clearTimeout(timer);
+      },
+      now: () => Date.now(),
+    },
+    identity: {
+      clientId: clientIdSchema.parse(crypto.randomUUID()),
+      kind: 'page',
+      version: manifest.version,
+    },
+  });
+  const conversations = new ConversationsService(root, {
+    hosts,
+    randomUUID: () => crypto.randomUUID(),
+  });
+  return { hosts, conversations };
+}
+
 async function start(): Promise<void> {
   const root = createClientRoot();
   root.logger.exporter({
@@ -25,6 +60,7 @@ async function start(): Promise<void> {
       }
     },
   });
+  const { hosts } = startHosts(root);
   const locale = localeFromLanguageTag(navigator.language);
   // 正式构建里 MODE 是 production，这一段连同示例卡片和测试钩子在打包时整个去掉
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
@@ -50,6 +86,7 @@ async function start(): Promise<void> {
           .map((message) => String(message.args[0])),
       faults: testing.faults,
       databaseName: WORKBENCH_DATABASE,
+      hosts,
     });
   }
   installFullScreenShortcut((error) => root.logger('window').error('全屏没切成', error));

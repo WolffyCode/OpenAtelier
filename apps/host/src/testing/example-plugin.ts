@@ -45,6 +45,12 @@ export const exampleContract = defineService('example', {
       risk: 'safe',
       describe: '条目流换一个 epoch，订阅方收到 sub.reset',
     }),
+    wait: defineRpc({
+      input: z.object({ tag: z.string() }),
+      output: z.object({}),
+      risk: 'read',
+      describe: '一直等到被取消；带这个标签计数，取消一次撤一次',
+    }),
     burst: defineRpc({
       input: z.object({ count: z.number().int().positive(), size: z.number().int().nonnegative() }),
       output: z.object({ count: z.number().int() }),
@@ -199,6 +205,15 @@ function exampleMethods(state: ExampleState): ExampleImplementation['methods'] {
         sink.reset();
       }
       return { epoch: state.epoch };
+    },
+    wait: async ({ tag }, { signal }) => {
+      const untrack = state.track(tag);
+      return new Promise((_resolve, reject) => {
+        signal.onCancel(() => {
+          untrack();
+          reject(new Error('等的时候被取消了'));
+        });
+      });
     },
     burst: async ({ count, size }) => {
       const padding = 'x'.repeat(size);

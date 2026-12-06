@@ -43,11 +43,21 @@ const linksModel = defineModel({
       visibility: 'internal',
       risk: 'safe',
     },
+    focus: {
+      input: z.object({ cardId: z.custom<CardId>(), tabId: z.custom<TabId>() }),
+      output: z.unknown(),
+      describe: '切到一个页签',
+      visibility: 'internal',
+      risk: 'safe',
+    },
   },
   create(ctx: Context, _params: Record<string, never>) {
     return {
       state: {},
-      commands: { open: ({ kind, title }) => ctx.open.request({ kind, target: { title } }) },
+      commands: {
+        open: ({ kind, title }) => ctx.open.request({ kind, target: { title } }),
+        focus: ({ cardId, tabId }) => ctx.open.focus(cardId, tabId),
+      },
     };
   },
 });
@@ -304,6 +314,39 @@ describe('打开以后', () => {
     await cardLocator(links).getByRole('button', { name: '联动', exact: true }).hover();
     const line = `[data-link-from="${linksTab}"][data-link-to="${bound}"]`;
     await expect.poll(() => document.querySelector(line)).not.toBeNull();
+  });
+
+  test('ctx.open.focus 切到滚出去的卡：画布滚过去、卡闪一下，跟「在画布上找到这张卡」一样（需求 0034）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const bound = contentTab(runtime, linksTab)?.bound?.companion;
+    if (bound === undefined) {
+      throw new Error('没有开出联动的卡');
+    }
+    // 新开时那一下闪完了再挪走：卡滚出去时闪的框只是没画，到时间才算完
+    await expect.poll(() => document.querySelectorAll('[class*="cardFlash"]').length).toBe(1);
+    await expect
+      .poll(() => document.querySelectorAll('[class*="cardFlash"]').length, { timeout: 4000 })
+      .toBe(0);
+    const boundCard = cardStateOf(runtime, bound);
+    const size = boundCard.status === 'floating' ? { w: 6, h: 6 } : boundCard.rect;
+    await activeCanvasOf(runtime).dispatch('moveCard', {
+      cardId: bound,
+      rect: { col: 80, row: 0, w: size.w, h: size.h },
+    });
+    await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).toBeNull();
+    const content = runtime.tabContent(linksTab);
+    if (content?.status !== 'ready') {
+      throw new Error('链接页签还没建好');
+    }
+    const boundTab = cardStateOf(runtime, bound).activeTabId;
+    expect(await content.model.dispatch('focus', { cardId: bound, tabId: boundTab })).toEqual({
+      status: 'focused',
+      cardId: bound,
+      tabId: boundTab,
+    });
+    await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).not.toBeNull();
+    await expect.poll(() => document.querySelectorAll('[class*="cardFlash"]').length).toBe(1);
   });
 
   test('关有联动的卡先说清楚关联着谁、被谁关联；没有组件能接时提示', async () => {

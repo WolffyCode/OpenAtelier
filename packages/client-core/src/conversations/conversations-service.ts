@@ -8,19 +8,22 @@ import {
   type Cursor,
   type HostId,
   type ProviderChoice,
-  type WorkspaceId,
 } from '@openatelier/protocol';
 import { Service, type Context } from 'cordis';
 import type { HostsService } from '../hosts/hosts-service.ts';
-import type { ServiceProxy } from '../hosts/service-proxy.ts';
 import { AgentDirectory } from './agent-directory.ts';
 import type {
+  AgentListLease,
+  AgentListOptions,
   Conversation,
   ConversationDraft,
   ConversationKey,
   ConversationLease,
+  NewDraftInput,
   SendResult,
-} from './conversation.ts';
+  ServiceProxy,
+  SharedConversations,
+} from '@openatelier/sdk';
 import { ConversationRecord } from './conversation-record.ts';
 import { ConversationSender } from './conversation-sender.ts';
 import {
@@ -37,27 +40,19 @@ export interface ConversationsOptions {
   readonly randomUUID: () => string;
 }
 
-/** 新建草稿时可以先给的东西：目录和提供方选择都能先空着，发第一条之前再定。 */
-export interface NewDraftInput {
-  readonly hostId: HostId;
-  readonly workspaceId?: WorkspaceId | null;
-  readonly choice?: ProviderChoice | null;
-}
-
 const EMPTY_DRAFT: ConversationDraft = { text: '', images: [], workspaceId: null, choice: null };
 
 function recordKeyOf(key: ConversationKey): string {
   return JSON.stringify([key.hostId, key.agentId]);
 }
 
-/**
- * 共享对话数据 `ctx.conversations`：同一个客户端里每个对话（按 hostId 和 agentId）一份，几处使用者共用，
- * 引用计数，最后一个使用者放手时释放。只在至少一个使用者要全文时才订条目流和排队；对话本身来自每台 host
- * 一条的 `agents.list` 订阅。草稿、暂存的换提供方只在这个客户端的内存里。
- */
-export class ConversationsService extends Service {
+/** 共享对话数据 `ctx.conversations` 的实现，接口见 sdk 的 `SharedConversations`。 */
+export class ConversationsService extends Service implements SharedConversations {
   private readonly records = new Map<string, ConversationRecord>();
+  // 不带已归档的列表：每个对话背后的那条，也给列表的使用者共用
   private readonly directories = new Map<HostId, AgentDirectory>();
+  // 带已归档的列表：只有列表的使用者要（进已归档视图时）
+  private readonly archivedDirectories = new Map<HostId, AgentDirectory>();
   private readonly hosts: HostsService;
   private readonly agents: ServiceProxy<typeof agentsContract>;
   private readonly sender: ConversationSender;
@@ -188,6 +183,24 @@ export class ConversationsService extends Service {
     return record.olderLoad;
   }
 
+  /** 用一台 host 上的对话列表，见 sdk 的 `SharedConversations.list`。 */
+  list(hostId: HostId, options: AgentListOptions): AgentListLease {
+    const { shouldIncludeArchived } = options;
+    const directory = this.useDirectory(hostId, shouldIncludeArchived);
+    let isReleased = false;
+    return {
+      current: () => directory.current(),
+      subscribe: (listener) => directory.subscribe(listener),
+      release: () => {
+        if (isReleased) {
+          return;
+        }
+        isReleased = true;
+        this.releaseDirectory(hostId, shouldIncludeArchived);
+      },
+    };
+  }
+
   private async fetchOlder(record: ConversationRecord, requestedStart: Cursor): Promise<void> {
     const page = await this.agents.call('fetchTimeline', {
       ...record.key,
@@ -206,8 +219,7 @@ export class ConversationsService extends Service {
       () => this.hosts.get(hostId)?.state,
     );
     this.records.set(recordKeyOf(record.key), record);
-    const directory = this.directories.get(hostId) ?? this.openDirectory(hostId);
-    directory.users += 1;
+    this.useDirectory(hostId, false);
     this.resolveAgent(record);
     return record;
   }
@@ -239,14 +251,31 @@ export class ConversationsService extends Service {
     this.closeFull(record);
     record.isDisposed = true;
     this.records.delete(recordKeyOf(record.key));
-    const directory = this.directories.get(record.key.hostId);
+    this.releaseDirectory(record.key.hostId, false);
+  }
+
+  private directoriesOf(shouldIncludeArchived: boolean): Map<HostId, AgentDirectory> {
+    return shouldIncludeArchived ? this.archivedDirectories : this.directories;
+  }
+
+  private useDirectory(hostId: HostId, shouldIncludeArchived: boolean): AgentDirectory {
+    const directory =
+      this.directoriesOf(shouldIncludeArchived).get(hostId) ??
+      this.openDirectory(hostId, shouldIncludeArchived);
+    directory.users += 1;
+    return directory;
+  }
+
+  private releaseDirectory(hostId: HostId, shouldIncludeArchived: boolean): void {
+    const directories = this.directoriesOf(shouldIncludeArchived);
+    const directory = directories.get(hostId);
     if (directory === undefined) {
       return;
     }
     directory.users -= 1;
     if (directory.users === 0) {
       directory.close();
-      this.directories.delete(record.key.hostId);
+      directories.delete(hostId);
     }
   }
 
@@ -317,17 +346,18 @@ export class ConversationsService extends Service {
     this.syncSubscriptions(record);
   }
 
-  private openDirectory(hostId: HostId): AgentDirectory {
-    const directory = new AgentDirectory(this.agents, {
-      hostId,
-      listener: {
-        onLoaded: () => this.recordsOn(hostId).forEach((record) => this.resolveAgent(record)),
-        onUpsert: (agent) =>
-          this.records.get(recordKeyOf({ hostId, agentId: agent.id }))?.setAgent(agent),
-        onRemove: (agentId) => this.agentRemoved({ hostId, agentId }),
-      },
-    });
-    this.directories.set(hostId, directory);
+  // 带已归档的那份只给列表的使用者看，不喂给各个对话：对话里的归档状态由不带归档的那份和按 id 查来定
+  private openDirectory(hostId: HostId, shouldIncludeArchived: boolean): AgentDirectory {
+    const listener = shouldIncludeArchived
+      ? undefined
+      : {
+          onLoaded: () => this.recordsOn(hostId).forEach((record) => this.resolveAgent(record)),
+          onUpsert: (agent: Agent) =>
+            this.records.get(recordKeyOf({ hostId, agentId: agent.id }))?.setAgent(agent),
+          onRemove: (agentId: AgentId) => this.agentRemoved({ hostId, agentId }),
+        };
+    const directory = new AgentDirectory(this.agents, { hostId, shouldIncludeArchived, listener });
+    this.directoriesOf(shouldIncludeArchived).set(hostId, directory);
     return directory;
   }
 
@@ -390,11 +420,5 @@ export class ConversationsService extends Service {
       throw new Error(`对话 ${key.hostId}/${key.agentId} 没有使用者，先 acquire`);
     }
     return record;
-  }
-}
-
-declare module 'cordis' {
-  interface Context {
-    conversations: ConversationsService;
   }
 }

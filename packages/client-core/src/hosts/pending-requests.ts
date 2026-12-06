@@ -1,4 +1,5 @@
 import { RemoteError, type ClientFrame, type HostFrame } from '@openatelier/protocol';
+import type { CancelSignal } from '@openatelier/sdk';
 
 /** 连接中的请求最多排多久，超时回 `UNAVAILABLE`。照内部引擎：等连接的上限就是它一次调用的默认超时 60 秒。 */
 const QUEUE_TIMEOUT_MS = 60_000;
@@ -22,9 +23,35 @@ interface QueuedRequest {
   readonly cancelTimer: () => void;
 }
 
+/** 一个要发的请求：线上名、入参，和调用方不要结果时取消它的信号。 */
+export interface OutgoingRequest {
+  readonly method: string;
+  readonly input: unknown;
+  readonly signal?: CancelSignal | undefined;
+}
+
+function canceled(method: string): RemoteError {
+  return new RemoteError({ code: 'CANCELED', message: `${method} 已取消` });
+}
+
+// 结果出来以后不再听取消
+function settledOnce(waiter: Waiter, stopListening: () => void): Waiter {
+  return {
+    resolve: (output) => {
+      stopListening();
+      waiter.resolve(output);
+    },
+    reject: (error) => {
+      stopListening();
+      waiter.reject(error);
+    },
+  };
+}
+
 /**
  * 一条连接上还没结果的请求：发出去等回复的，和连接中排着等连上的。照内部引擎的客户端：在连的时候请求先排着，
  * 连上就发，最多等 60 秒；连接断了，发出去的回 `UNKNOWN_OUTCOME`（不知道执行了没有），排着的回 `UNAVAILABLE`（没发出去）。
+ * 调用方取消时马上回 `CANCELED`：排着的直接撤掉，发出去的再发一个 `cancel` 帧，之后来的回复不理。
  */
 export class PendingRequests {
   private readonly sent = new Map<string, Waiter>();
@@ -36,28 +63,53 @@ export class PendingRequests {
   }
 
   /** 马上发出去，等回复。 */
-  send(method: string, input: unknown): Promise<unknown> {
+  send(request: OutgoingRequest): Promise<unknown> {
+    const { method, input, signal } = request;
+    if (signal?.isCancelled === true) {
+      return Promise.reject(canceled(method));
+    }
     const id = this.wire.nextId();
     return new Promise((resolve, reject) => {
-      this.sent.set(id, { resolve, reject });
+      const stopListening =
+        signal?.onCancel(() => {
+          if (this.sent.delete(id)) {
+            this.wire.send({ t: 'cancel', id });
+            reject(canceled(method));
+          }
+        }) ?? (() => undefined);
+      this.sent.set(id, settledOnce({ resolve, reject }, stopListening));
       this.wire.send({ t: 'req', id, method, input });
     });
   }
 
   /** 排着，连上就发；60 秒还没连上回 `UNAVAILABLE`。 */
-  enqueue(method: string, input: unknown): Promise<unknown> {
+  enqueue(request: OutgoingRequest): Promise<unknown> {
+    const { method, signal } = request;
+    if (signal?.isCancelled === true) {
+      return Promise.reject(canceled(method));
+    }
     return new Promise((resolve, reject) => {
-      const request: QueuedRequest = {
+      const withdraw = (error: RemoteError) => {
+        this.queued = this.queued.filter((candidate) => candidate !== queued);
+        queued.cancelTimer();
+        reject(error);
+      };
+      const stopListening = signal?.onCancel(() => withdraw(canceled(method))) ?? (() => undefined);
+      const queued: QueuedRequest = {
         dispatch: () => {
-          this.send(method, input).then(resolve, reject);
+          stopListening();
+          this.send(request).then(resolve, reject);
         },
-        fail: reject,
+        fail: (error) => {
+          stopListening();
+          reject(error);
+        },
         cancelTimer: this.wire.afterDelay(QUEUE_TIMEOUT_MS, () => {
-          this.queued = this.queued.filter((candidate) => candidate !== request);
-          reject(this.unavailable(`等了 60 秒还没连上 ${this.wire.describeHost()}`));
+          stopListening();
+          withdraw(this.unavailable(`等了 60 秒还没连上 ${this.wire.describeHost()}`));
         }),
       };
-      this.queued.push(request);
+      this.queued.push(queued);
     });
   }
 
