@@ -166,7 +166,8 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  *
  * 改盘上东西的方法（需求 0046）一次只动一项。`move`、`copy` 的目标重名时照 `onConflict`（不给就是 `fail`，回 `CONFLICT`）；
  * 把文件夹挪进、拷进它自己里面回 `INVALID_INPUT`。`trash`、`remove`、`move` 不动盘的根目录、用户的主目录和 host 自己的
- * 数据目录，回 `INVALID_INPUT`。这台电脑的系统还不会移到废纸篓时 `trash` 回 `UNAVAILABLE`。
+ * 数据目录，回 `INVALID_INPUT`。`reveal` 在 host 那台电脑的文件管理器里显示一项，界面只在 host 就是本机时用它。
+ * 这台电脑的系统还不会移到废纸篓、不会在文件管理器里显示时，`trash`、`reveal` 回 `UNAVAILABLE`。
  */
 export const fsContract = defineService('fs', {
   methods: {
@@ -241,6 +242,12 @@ export const fsContract = defineService('fs', {
       output: nothingSchema,
       risk: 'destructive',
       describe: '直接删掉，文件夹连里面的一起，不进废纸篓',
+    }),
+    reveal: defineRpc({
+      input: onePathSchema,
+      output: nothingSchema,
+      risk: 'safe',
+      describe: '在这台电脑的文件管理器里显示这一项（Mac 上是访达：打开它所在的目录并选中它）',
     }),
   },
   topics: {

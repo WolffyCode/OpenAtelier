@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
-const { list, stat, places, suggest, mkdir, createFile, move, copy, trash, remove } =
+const { list, stat, places, suggest, mkdir, createFile, move, copy, trash, remove, reveal } =
   fsContract.methods;
 const { watchDir } = fsContract.topics;
 
@@ -250,6 +250,11 @@ describe('fs 的其他方法和话题', () => {
     expect(createFile.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
     expect(trash.input.parse({ path: '/t/a' })).toEqual({ path: '/t/a' });
     expect(remove.input.safeParse({ path: '' }).success).toBe(false);
+  });
+
+  test('在文件管理器里显示一项：不改东西', () => {
+    expect(reveal.risk).toBe('safe');
+    expect(reveal.input.parse({ path: '/t/a' })).toEqual({ path: '/t/a' });
   });
 
   test('挪和拷：给来源、去哪个目录、叫什么；重名时怎么办可以不给，只认 fail、keepBoth、replace', () => {

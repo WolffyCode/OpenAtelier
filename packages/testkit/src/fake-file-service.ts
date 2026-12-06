@@ -84,6 +84,8 @@ export interface FakeFileService {
   readonly calls: readonly FakeFsCall[];
   /** 移进废纸篓的路径，按先后。 */
   readonly trashed: readonly string[];
+  /** 要在文件管理器里显示的路径，按先后。 */
+  readonly revealed: readonly string[];
   /** 改之后每次调用的延迟。 */
   setDelay(delayMs: number): void;
 }
@@ -243,10 +245,18 @@ class FakeFileTree {
       this.discard(parseInput(fsContract.methods.remove.input, input).path);
       return {};
     },
+    reveal: (input) => {
+      const { path } = parseInput(fsContract.methods.reveal.input, input);
+      this.requireNode(path);
+      this.revealed.push(path);
+      return {};
+    },
   };
 
   /** 移进废纸篓的路径，按先后。 */
   readonly trashed: string[] = [];
+  /** 要在文件管理器里显示的路径，按先后。 */
+  readonly revealed: string[] = [];
 
   private add(path: string, spec: FakeEntrySpec): void {
     const parent = parentOf(path);
@@ -535,7 +545,7 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 
 /**
  * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`，`mkdir`、`createFile`、
- * `move`、`copy`、`trash`、`remove` 改的是它内存里的目录树（规则照 host）；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
+ * `move`、`copy`、`trash`、`remove` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {
   const tree = new FakeFileTree(options.home, options.entries ?? {});
@@ -566,6 +576,7 @@ export function createFakeFileService(options: FakeFileServiceOptions): FakeFile
     proxy,
     calls,
     trashed: tree.trashed,
+    revealed: tree.revealed,
     setDelay: (next) => {
       delayMs = next;
     },

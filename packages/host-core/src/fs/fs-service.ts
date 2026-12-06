@@ -23,6 +23,8 @@ import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
 import { detailsOf, listedEntryOf } from './listed-entry.ts';
 import { makeDirectory, statPath, type PathEntryContext } from './path-entries.ts';
 import { bootVolumeNameOf, placesOf, VOLUMES_DIRECTORY } from './places.ts';
+import { revealInFileManager } from './reveal.ts';
+import { runSystemCommand } from './system-command.ts';
 import { moveToTrash } from './trash.ts';
 
 /** 建文件服务要的东西。 */
@@ -154,11 +156,13 @@ async function watchDirectory(
 
 type FsMethods = ServiceImplementation<typeof fsContract>['methods'];
 
-/** 改盘上东西的那五个方法（需求 0046）：建空文件、挪、拷、移到废纸篓、直接删。 */
+type OperationMethod = 'createFile' | 'move' | 'copy' | 'trash' | 'remove' | 'reveal';
+
+/** 需求 0046 的方法：改盘上东西的五个（建空文件、挪、拷、移到废纸篓、直接删），和在文件管理器里显示。 */
 function operationMethods(
   operations: FileOperationContext,
   platform: NodeJS.Platform,
-): Pick<FsMethods, 'createFile' | 'move' | 'copy' | 'trash' | 'remove'> {
+): Pick<FsMethods, OperationMethod> {
   return {
     createFile: (input) => createFile(input, operations),
     move: (input) => movePath(input, operations),
@@ -171,6 +175,11 @@ function operationMethods(
     },
     remove: async (input) => {
       await removePath(input.path, operations);
+      return {};
+    },
+    reveal: async (input) => {
+      const { path } = await statPath(input.path, operations);
+      await revealInFileManager(path, { platform, run: runSystemCommand });
       return {};
     },
   };

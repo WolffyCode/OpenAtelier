@@ -1,12 +1,9 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { RemoteError } from '@openatelier/protocol';
 import { unavailable } from './fs-errors.ts';
+import { runSystemCommand } from './system-command.ts';
 
 // 移到废纸篓（需求 0046）。Mac 上用系统的 NSFileManager：移进去以后访达里「放回原处」可用（2026-12-06 实测），
 // 经系统自带的 osascript 调，不用另装东西，也不用「控制访达」的授权。别的系统的后台还没做
-
-const run = promisify(execFile);
 
 const OSASCRIPT = '/usr/bin/osascript';
 // 成功时打印这一项在废纸篓里的路径；失败时抛出「<Cocoa 错误码>:<说明>」，osascript 以非零退出、写进 stderr
@@ -57,7 +54,13 @@ export async function moveToTrash(path: string, platform: NodeJS.Platform): Prom
     throw unavailable('这台电脑的后台还不会移到废纸篓，可以直接删除');
   }
   try {
-    const { stdout } = await run(OSASCRIPT, ['-l', 'JavaScript', '-e', TRASH_SCRIPT, path]);
+    const { stdout } = await runSystemCommand(OSASCRIPT, [
+      '-l',
+      'JavaScript',
+      '-e',
+      TRASH_SCRIPT,
+      path,
+    ]);
     return stdout.trimEnd();
   } catch (error) {
     throw trashErrorOf(error, path);

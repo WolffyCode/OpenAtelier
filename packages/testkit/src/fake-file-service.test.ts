@@ -274,6 +274,15 @@ describe('假文件服务：改盘上的东西（需求 0046）', () => {
     expect(await codeOf(files.proxy.call('move', missing))).toBe('NOT_FOUND');
   });
 
+  test('reveal 只记下要显示哪一项；不存在回 NOT_FOUND', async () => {
+    const files = setUp();
+    await files.proxy.call('reveal', { hostId, path: `${DEV}/liwa` });
+    expect(files.revealed).toEqual([`${DEV}/liwa`]);
+    expect(await codeOf(files.proxy.call('reveal', { hostId, path: `${DEV}/nope` }))).toBe(
+      'NOT_FOUND',
+    );
+  });
+
   test('remove 直接没了；trash 也从目录里没了，记在「废纸篓里有什么」里；主目录不许动', async () => {
     const files = setUp();
     await files.proxy.call('remove', { hostId, path: `${DEV}/liwa` });

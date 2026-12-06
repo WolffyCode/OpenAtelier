@@ -340,11 +340,14 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect(errorCodeOf(await fs.request('remove', { path: box }))).toBe('NOT_FOUND');
   });
 
-  test('不许动的目录：主目录、host 的数据目录、盘的根目录挪不走、删不掉、进不了废纸篓', async () => {
+  test('不许动的目录：主目录、host 的数据目录、盘的根目录挪不走、删不掉、进不了废纸篓；显示不存在的回 NOT_FOUND', async () => {
     for (const path of [host.userHome, host.home, '/']) {
       expect(errorCodeOf(await fs.request('remove', { path }))).toBe('INVALID_INPUT');
       expect(errorCodeOf(await fs.request('trash', { path }))).toBe('INVALID_INPUT');
     }
+    // 能显示的不在这里验：真跑会在这台电脑上弹出访达窗口（命令怎么拼在 host-core 的 reveal.test.ts）
+    const missing = join(host.userHome, 'not-here.md');
+    expect(errorCodeOf(await fs.request('reveal', { path: missing }))).toBe('NOT_FOUND');
     const moving = { source: host.userHome, parent: host.home, name: 'moved' };
     expect(errorCodeOf(await fs.request('move', moving))).toBe('INVALID_INPUT');
     expect((await stat(host.userHome)).isDirectory()).toBe(true);
