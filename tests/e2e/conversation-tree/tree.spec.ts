@@ -372,7 +372,7 @@ test('点一行在对话卡里打开它；再点同一行切到已经开着的�
     .toBe(2);
 });
 
-test('新对话：顶上「新对话」、⇧⌘O 在对话卡里开草稿，项目行 ✎ 开放进这个项目的草稿；发出去之前树上不多一行、后台什么都不建', async ({
+test('新对话：顶上「新对话」、⇧⌘O 在对话卡里开不放项目的草稿，项目行 ✎ 开放进这个项目的草稿；发出去之前树上不多一行、后台什么都不建', async ({
   page,
 }) => {
   // 调用记录是这个 worker 里假 host 的全部记录，先清掉前面用例留下的
@@ -387,6 +387,7 @@ test('新对话：顶上「新对话」、⇧⌘O 在对话卡里开草稿，项
   await expect.poll(async () => (await workbench.chatTabs()).length).toBe(1);
   const [first] = await workbench.chatTabs();
   await expect(workbench.header(first?.cardId ?? '')).toContainText('新对话');
+  await expect.poll(() => workbench.draftWorkspaceOf(first?.tabId ?? '')).toBeNull();
 
   const projectRow = workbench.row(tree, projectKeyOf(project));
   await workbench.focusWithoutScrolling(projectRow);
