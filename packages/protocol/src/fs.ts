@@ -47,7 +47,9 @@ export type FsSegment = z.output<typeof fsSegmentSchema>;
 
 /**
  * 列目录的一页。`segments` 从根（`/`、盘符、卷）到这个目录；`parent` 是上一级，已经是根时为 `null`。
- * `nextCursor` 为 `null` 表示没有下一页；`total` 是目录里一共几项，还没读完时为 `null`。
+ * `nextCursor` 为 `null` 表示没有下一页；同一个游标翻下去看到的是同一次读取的结果，游标过期了 host 重读目录、
+ * 从原来的位置接着往下，不报错。`total` 是目录里一共几项（按这次的过滤），还没读完时为 `null`；
+ * `hiddenCount` 是不显示隐藏文件时被藏掉的项数，显示隐藏文件时为 0，还没读完时为 `null`。
  */
 export const fsPageSchema = z.object({
   path: pathSchema,
@@ -56,6 +58,7 @@ export const fsPageSchema = z.object({
   entries: z.array(fsEntrySchema),
   nextCursor: z.string().min(1).nullable(),
   total: z.number().int().nonnegative().nullable(),
+  hiddenCount: z.number().int().nonnegative().nullable(),
 });
 
 /** 列目录的一页，见 {@link fsPageSchema}。 */
@@ -83,11 +86,22 @@ export const fsFilterSchema = z.object({
 /** 过滤，见 {@link fsFilterSchema}。 */
 export type FsFilter = z.output<typeof fsFilterSchema>;
 
-/** 常用位置：个人收藏（家目录、桌面、文稿、下载）和位置（卷、盘、最近）。 */
+/**
+ * 常用位置：个人收藏（家目录、桌面、文稿、下载，以及常用的开发目录这类普通文件夹 `folder`）和位置（卷、盘、最近）。
+ */
 export const placeSchema = z.object({
   label: z.string().min(1),
   path: pathSchema,
-  kind: z.enum(['home', 'desktop', 'documents', 'downloads', 'volume', 'drive', 'recent']),
+  kind: z.enum([
+    'home',
+    'desktop',
+    'documents',
+    'downloads',
+    'folder',
+    'volume',
+    'drive',
+    'recent',
+  ]),
 });
 
 /** 常用位置，见 {@link placeSchema}。 */
