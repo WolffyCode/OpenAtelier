@@ -11,7 +11,8 @@ import { widthsOf } from './use-arrivals.ts';
 
 // 列着页签的第一张卡也算一张
 const NAV_CARD_COUNT = 1;
-const FULL_HEIGHT = { top: 0, height: 1 } as const;
+// 上下各留一点，不盖住「这一屏」那个玻璃框的边
+const BLOCK_SPAN = { top: 0.12, height: 0.76 } as const;
 // 搜索时右边只有结果那一张；它不属于哪个页签，画成灰的
 const RESULTS_WIDTHS: readonly SettingsCardWidth[] = ['form'];
 const NO_TAB_COLOR = 'var(--oa-surface4)';
@@ -42,7 +43,7 @@ export function SettingsStatusBar(props: {
     isFocused: false,
     left: box.left / wholeWidth,
     width: box.width / wholeWidth,
-    ...FULL_HEIGHT,
+    ...BLOCK_SPAN,
   }));
   return (
     <footer

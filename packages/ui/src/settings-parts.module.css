@@ -82,6 +82,7 @@
   background: var(--oa-selected);
 }
 .chevron {
+  display: grid;
   color: var(--oa-fg-xmuted);
 }
 .list {
