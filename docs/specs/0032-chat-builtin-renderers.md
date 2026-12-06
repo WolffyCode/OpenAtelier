@@ -1,6 +1,6 @@
 # 0032 自带的对话渲染器
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/chat-builtin-renderers`
 
 ## 背景
@@ -23,15 +23,15 @@
 
 ## 验收标准
 
-- [ ] 插件 `openatelier.chat-renderers` 给每一类条目（`message.user`、`message.assistant`、`reasoning`、`tool.*`、`tool.plan`、`todo`、`error`、`notification`、`compaction`、`providerSwitch`）和每一种待处理请求（`request.tool`、`request.mode`、`request.other`、`request.plan`、`request.question`）登记渲染器；浏览器端页面在正式构建里也装上它。
-- [ ] 用户场景 1～6 的样子：消息、回复（Markdown、正在出字的光标）、思考（折叠、在思考、展开看全文）、工具调用（每一类的动词和目标、改动的行数、退出码、转圈、失败、展开的内容）、任务清单、出错、通知、压缩、换提供方。
-- [ ] 展开折叠只经框架给的 `setExpanded`，复制只经 `copy`；渲染器不自己记展开状态，同一个对话开在几处各记各的。
-- [ ] 权限卡：标题按要做的事（运行命令、改文件、写文件、换模式，别的写工具名）、所在目录、命令原文或 diff；没带按钮时「拒绝」「允许一次」，带了按钮照它的，允许的按钮把按钮 id 交回去。
-- [ ] 计划卡：Markdown，「先不做」是拒绝，「开始实施」是允许。
-- [ ] 提问卡：读出问题、选项、是否多选；每个问题都选了或写了才能提交；交回去的是原来的参数加上 `answers`（问题 → 选的项，多选用逗号连起来，自己写的接在后面）；格式认不出来时写明，只能「不回答」；「不回答」是拒绝。
-- [ ] `@openatelier/ui` 有 Markdown 和只读统一 diff 两个共用组件，自带渲染器用它们。
-- [ ] 能滚的地方（代码块、diff、命令输出）滚动条平时看不见，鼠标移进去才出一条 6px 的半透明细条；规则在 `@openatelier/ui` 里只写一份。
-- [ ] `pnpm check:merge` 通过。
+- [x] 插件 `openatelier.chat-renderers` 给每一类条目（`message.user`、`message.assistant`、`reasoning`、`tool.*`、`tool.plan`、`todo`、`error`、`notification`、`compaction`、`providerSwitch`）和每一种待处理请求（`request.tool`、`request.mode`、`request.other`、`request.plan`、`request.question`）登记渲染器；浏览器端页面在正式构建里也装上它。
+- [x] 用户场景 1～6 的样子：消息、回复（Markdown、正在出字的光标）、思考（折叠、在思考、展开看全文）、工具调用（每一类的动词和目标、改动的行数、退出码、转圈、失败、展开的内容）、任务清单、出错、通知、压缩、换提供方。
+- [x] 展开折叠只经框架给的 `setExpanded`，复制只经 `copy`；渲染器不自己记展开状态，同一个对话开在几处各记各的。
+- [x] 权限卡：标题按要做的事（运行命令、改文件、写文件、换模式，别的写工具名）、所在目录、命令原文或 diff；没带按钮时「拒绝」「允许一次」，带了按钮照它的，允许的按钮把按钮 id 交回去。
+- [x] 计划卡：Markdown，「先不做」是拒绝，「开始实施」是允许。
+- [x] 提问卡：读出问题、选项、是否多选；每个问题都选了或写了才能提交；交回去的是原来的参数加上 `answers`（问题 → 选的项，多选用逗号连起来，自己写的接在后面）；格式认不出来时写明，只能「不回答」；「不回答」是拒绝。
+- [x] `@openatelier/ui` 有 Markdown 和只读统一 diff 两个共用组件，自带渲染器用它们。
+- [x] 能滚的地方（代码块、diff、命令输出）滚动条平时看不见，鼠标移进去才出一条 6px 的半透明细条；规则在 `@openatelier/ui` 里只写一份。
+- [x] `pnpm check:merge` 通过。
 
 ## 已定的默认
 
