@@ -5,11 +5,12 @@ import { EngineSession } from './engine-session.ts';
 import type { SessionSource } from './services.ts';
 import type { TimelineFeedLog } from './timeline-feed.ts';
 
-/** 生命周期要用的东西：提供出去的服务、连上引擎时怎么拿到引擎、日志。 */
+/** 生命周期要用的东西：提供出去的服务、连上引擎时怎么拿到引擎、日志、私有目录的根。 */
 export interface ServiceLifecycleOptions {
   readonly services: readonly ProvidedService[];
   readonly connect: () => EnginePort;
   readonly log: TimelineFeedLog;
+  readonly privateRoot: string;
 }
 
 const STARTING: ServiceStatus = { available: false, reason: 'starting' };
@@ -79,7 +80,10 @@ export class ServiceLifecycle implements SessionSource {
       this.setStatus(UNAVAILABLE_STATUS[state.status]);
       return;
     }
-    const session = await EngineSession.start(this.options.connect(), { log: this.options.log });
+    const session = await EngineSession.start(this.options.connect(), {
+      log: this.options.log,
+      privateRoot: this.options.privateRoot,
+    });
     if (generation !== this.generation) {
       await session.close();
       return;

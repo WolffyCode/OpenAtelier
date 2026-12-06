@@ -10,6 +10,7 @@ const payloads: { agent: unknown; permission: unknown; provider: unknown } = JSO
   readFileSync(new URL('./fixtures/engine-payloads.json', import.meta.url), 'utf8'),
 );
 const ENGINE_NAME = /pa[s]eo/i;
+const ignoreLog = () => undefined;
 
 describe('按白名单翻引擎的回复', () => {
   test('真实的对话快照翻成协议的对话，引擎自己的字段一个都不带', () => {
@@ -93,13 +94,14 @@ describe('按白名单翻引擎的回复', () => {
     });
   });
 
-  test('工作区只留 id、路径、名字', () => {
+  test('工作区只留 id、路径、名字，加上调用方算好的种类', () => {
     expect(
-      toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', name: 'project' }),
+      toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', name: 'project' }, 'project'),
     ).toEqual({
       id: 'wks_1',
       path: '/tmp/project',
       name: 'project',
+      kind: 'project',
     });
   });
 });
@@ -121,6 +123,7 @@ describe('条目', () => {
         },
       },
       'ep',
+      ignoreLog,
     );
     expect(shell).toMatchObject({
       id: 'seq:4',
@@ -141,6 +144,7 @@ describe('条目', () => {
         },
       },
       'ep',
+      ignoreLog,
     );
     expect(odd).toMatchObject({
       kind: 'tool.unknown',
@@ -165,7 +169,7 @@ describe('条目', () => {
         context: { includedItems: 1, truncated: false, charCount: 2, budgetChars: 3 },
       },
     ];
-    const items = kinds.map((item) => toChatItem({ ...row, item }, 'ep'));
+    const items = kinds.map((item) => toChatItem({ ...row, item }, 'ep', ignoreLog));
     expect(items.map((item) => item?.kind)).toEqual([
       'message.user',
       'message.assistant',
@@ -183,7 +187,7 @@ describe('条目', () => {
 
   test('引擎插件贡献的条目不往外送', () => {
     expect(
-      toChatItem({ ...row, item: { type: 'plugin', id: 'p', pluginId: 'x' } }, 'ep'),
+      toChatItem({ ...row, item: { type: 'plugin', id: 'p', pluginId: 'x' } }, 'ep', ignoreLog),
     ).toBeUndefined();
   });
 });

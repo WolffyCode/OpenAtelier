@@ -16,12 +16,13 @@ import { startHeadlessClient, type HeadlessClient } from '@openatelier/testkit/h
 import {
   createIsolatedEnvironment,
   startHostProcess,
+  startRelay,
   waitUntil,
   type HostProcess,
   type IsolatedEnvironment,
+  type Relay,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { startRelay, type Relay } from './relay.ts';
 
 type Conversations = HeadlessClient['conversations'];
 type Conversation = NonNullable<ReturnType<Conversations['get']>>;

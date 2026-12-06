@@ -42,11 +42,20 @@ function mergeToolDetail(existing: unknown, incoming: unknown): unknown {
   return incoming;
 }
 
+// 照引擎：两边的 metadata 浅合并，后来的盖掉同名的键（codex 提问的答案在后来那次里）
+function mergeToolMetadata(existing: ToolCall, incoming: ToolCall) {
+  if (existing.metadata === undefined && incoming.metadata === undefined) {
+    return {};
+  }
+  return { metadata: { ...existing.metadata, ...incoming.metadata } };
+}
+
 function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
   const merged = {
     ...existing,
     ...incoming,
     detail: mergeToolDetail(existing.detail, incoming.detail),
+    ...mergeToolMetadata(existing, incoming),
   };
   if (incoming.status === 'completed' || incoming.status === 'canceled') {
     return { ...merged, error: null };

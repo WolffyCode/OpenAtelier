@@ -119,7 +119,7 @@ describe('示例第三方插件静态装上', () => {
           scope={registry.createScope()}
           item={item}
           session={SESSION}
-          isLatest
+          isStreaming
           isExpanded={false}
           actions={itemActions}
         />
@@ -127,7 +127,7 @@ describe('示例第三方插件静态装上', () => {
           scope={registry.createScope({ preferences: { 'tool.edit': BUILTIN_ID } })}
           item={item}
           session={SESSION}
-          isLatest
+          isStreaming
           isExpanded={false}
           actions={itemActions}
         />
@@ -147,7 +147,7 @@ describe('示例第三方插件静态装上', () => {
         scope={scope}
         item={item}
         session={SESSION}
-        isLatest={false}
+        isStreaming={false}
         isExpanded={false}
         actions={itemActions}
       />
@@ -190,7 +190,7 @@ describe('示例第三方插件静态装上', () => {
             scope={scope}
             item={item}
             session={SESSION}
-            isLatest={false}
+            isStreaming={false}
             isExpanded={false}
             actions={itemActions}
           />

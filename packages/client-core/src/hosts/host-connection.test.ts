@@ -281,7 +281,7 @@ describe('本机 host 和常用代理', () => {
     const opened = root.workspaces.call('open', { hostId, path: '/tmp/project' });
     expect(peer.requests('workspaces.open')[0]?.input).toEqual({ path: '/tmp/project' });
     peer.reply('workspaces.open', {
-      output: { id: 'wks_1', path: '/tmp/project', name: 'project' },
+      output: { id: 'wks_1', path: '/tmp/project', name: 'project', kind: 'project' },
     });
     await expect(opened).resolves.toMatchObject({ id: 'wks_1' });
     const fetched = root.agents.call('get', { hostId, agentId: AGENT });
