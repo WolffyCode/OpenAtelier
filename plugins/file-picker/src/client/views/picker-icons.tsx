@@ -79,6 +79,7 @@ const GLYPHS = {
     'M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-2-1.4M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8a15 15 0 0 0-11.3-3.8M12 20h.01',
   ],
   check: ['M20 6 9 17l-5-5'],
+  cloud: ['M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /** 线条图标的名字。 */
@@ -117,6 +118,7 @@ export const GLYPH = {
   alert: 'alert',
   offline: 'offline',
   check: 'check',
+  cloud: 'cloud',
 } as const satisfies { readonly [Name in GlyphName]: Name };
 
 const GLYPH_VIEW_BOX = '0 0 24 24';

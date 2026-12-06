@@ -16,8 +16,11 @@
   --picker-tag-text: #e0b26a;
   --picker-hit: rgba(219, 147, 46, 0.35);
 
-  width: min(880px, calc(100vw - 40px));
-  height: min(560px, calc(100vh - 40px));
+  /* 拖出来的大小经 --picker-width、--picker-height 给（需求 0060）；窗口小了缩到放得下 */
+  width: min(var(--picker-width, 880px), calc(100vw - 40px));
+  height: min(var(--picker-height, 560px), calc(100vh - 40px));
+  min-width: min(640px, calc(100vw - 40px));
+  min-height: min(400px, calc(100vh - 40px));
   display: flex;
   flex-direction: column;
   background: var(--picker-panel);
@@ -135,6 +138,52 @@
 
 .sidebarItem[aria-current='true'] {
   background: var(--picker-selected-muted);
+}
+
+/* 标签的颜色点，照访达的七种颜色；无色的画一个空心圈 */
+.tagDot {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin: 0 2px;
+  border-radius: 50%;
+  border: 1px solid #8e9198;
+}
+
+.tagDot[data-color='gray'] {
+  border: 0;
+  background: #98989d;
+}
+
+.tagDot[data-color='green'] {
+  border: 0;
+  background: #32d74b;
+}
+
+.tagDot[data-color='purple'] {
+  border: 0;
+  background: #bf5af2;
+}
+
+.tagDot[data-color='blue'] {
+  border: 0;
+  background: #0a84ff;
+}
+
+.tagDot[data-color='yellow'] {
+  border: 0;
+  background: #ffd60a;
+}
+
+.tagDot[data-color='red'] {
+  border: 0;
+  background: #ff453a;
+}
+
+.tagDot[data-color='orange'] {
+  border: 0;
+  background: #ff9f0a;
 }
 
 .sidebarItem .glyph {
@@ -1334,4 +1383,37 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* 改大小的把手：右边、下边一条 6px 的看不见的边，右下角一块（需求 0060） */
+.resizeRight,
+.resizeBottom,
+.resizeCorner {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+}
+
+.resizeRight {
+  top: 0;
+  right: 0;
+  bottom: 14px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.resizeBottom {
+  left: 0;
+  right: 14px;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.resizeCorner {
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
 }

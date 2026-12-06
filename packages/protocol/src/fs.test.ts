@@ -1,8 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import { FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
-const { list, stat, places, suggest, mkdir, createFile, move, copy, trash, remove, reveal } =
-  fsContract.methods;
+const {
+  list,
+  stat,
+  places,
+  tagged,
+  suggest,
+  mkdir,
+  createFile,
+  move,
+  copy,
+  trash,
+  remove,
+  reveal,
+} = fsContract.methods;
 const { watchDir } = fsContract.topics;
 
 // 同一套形状在两种系统上都成立：路径、面包屑、上一级、常用位置都由 host 按自己的系统算好
@@ -20,11 +32,23 @@ const PLATFORMS = {
     root: { path: '/', segments: [{ label: 'Macintosh HD', path: '/' }] },
     places: {
       favorites: [
-        { label: '我', path: '/srv/work', kind: 'home' },
+        { label: '应用程序', path: '/Applications', kind: 'applications' },
         { label: '桌面', path: '/srv/work/Desktop', kind: 'desktop' },
         { label: 'Developer', path: '/srv/work/Developer', kind: 'folder' },
       ],
-      locations: [{ label: 'Backup', path: '/mnt/Backup', kind: 'volume' }],
+      locations: [
+        {
+          label: 'iCloud 云盘',
+          path: '/srv/work/Library/Mobile Documents/com~apple~CloudDocs',
+          kind: 'cloud',
+        },
+        { label: 'Backup', path: '/mnt/Backup', kind: 'volume' },
+      ],
+      tags: [
+        { name: '红色', color: 'red' },
+        { name: '工作', color: 'none' },
+      ],
+      known: { home: '/srv/work', desktop: '/srv/work/Desktop', documents: null, downloads: null },
     },
   },
   Windows: {
@@ -47,6 +71,13 @@ const PLATFORMS = {
         { label: '本地磁盘 (C:)', path: 'C:\\', kind: 'drive' },
         { label: 'Data (D:)', path: 'D:\\', kind: 'drive' },
       ],
+      tags: [],
+      known: {
+        home: 'C:\\Work\\me',
+        desktop: 'C:\\Work\\me\\Desktop',
+        documents: 'C:\\Work\\me\\Documents',
+        downloads: null,
+      },
     },
   },
 } as const;
@@ -82,8 +113,17 @@ describe.each(Object.entries(PLATFORMS))('fs 的形状在 %s 上成立', (_name,
     expect(list.output.parse(root)).toEqual(root);
   });
 
-  test('常用位置：个人收藏和卷、盘', () => {
+  test('左栏：个人收藏、位置、标签，和主目录、桌面、文稿、下载的路径（没有的是 null）', () => {
     expect(places.output.parse(platform.places)).toEqual(platform.places);
+    const withoutKnown = { ...platform.places, known: undefined };
+    expect(places.output.safeParse(withoutKnown).success).toBe(false);
+  });
+
+  test('带某个标签的项：同一种项，写明截断了没有；标签名不能是空的（需求 0060）', () => {
+    expect(tagged.input.parse({ tag: '红色' })).toEqual({ tag: '红色' });
+    expect(tagged.input.safeParse({ tag: '' }).success).toBe(false);
+    const result = { entries: [entry], isTruncated: false };
+    expect(tagged.output.parse(result)).toEqual(result);
   });
 
   test('看一项、建文件夹、推送用同一种项', () => {
@@ -230,7 +270,7 @@ describe('fs 的其他方法和话题', () => {
 
   test('建文件夹要求特权；读的方法和话题都是 read', () => {
     expect(mkdir.risk).toBe('privileged');
-    for (const spec of [list, stat, places, suggest]) {
+    for (const spec of [list, stat, places, tagged, suggest]) {
       expect(spec.risk).toBe('read');
     }
     expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
