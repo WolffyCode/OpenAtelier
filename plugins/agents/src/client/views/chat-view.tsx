@@ -1,6 +1,6 @@
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { useModelState, useText, type ViewProps } from '@openatelier/ui';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
 import { currentChoiceOf } from '../models/chat-choice.ts';
@@ -25,6 +25,25 @@ type Run = (action: Promise<unknown>) => void;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+const PROVIDER_RETRY_MS = 2000;
+const LOADING = 'loading';
+
+/** CLI 列表里还有在加载的（刚启动时探测没做完），隔一会儿重新取一次，直到都加载完。 */
+function useProviderRefresh(
+  providers: ChatState['sources']['providers'],
+  refresh: () => void,
+): void {
+  // 每次取回来都是新的一份：还在加载就再约下一次
+  useEffect(() => {
+    const isLoading = providers?.some((provider) => provider.status === LOADING) === true;
+    if (!isLoading) {
+      return undefined;
+    }
+    const timer = setTimeout(refresh, PROVIDER_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [providers, refresh]);
 }
 
 /** 调命令：失败的原因写在输入框上方，下一次操作时清掉。 */
@@ -133,6 +152,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
   const { actionError, run, handlers } = useCommands(model);
+  useProviderRefresh(state.sources.providers, () => run(model.dispatch('refreshProviders', {})));
   const context = rowContextOf(state, model, run);
   return (
     <div className={styles.chat}>

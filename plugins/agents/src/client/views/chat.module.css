@@ -235,18 +235,14 @@
   text-decoration: underline;
 }
 
-/* 要你处理的：输入框正上方，橙色边框，长了自己滚 */
+/* 要你处理的：输入框正上方，长了自己滚；橙色边框是请求卡自己的（渲染器画），这里不再套一层 */
 .dock {
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-height: 45%;
   margin: 0 12px 8px;
-  padding: 10px 12px;
   overflow-y: auto;
-  border: 1px solid rgba(240, 160, 80, 0.55);
-  border-radius: 10px;
-  background: var(--oa-surface1);
 }
 
 /* 输入区 */
@@ -334,6 +330,10 @@
   font: inherit;
   line-height: 1.5;
   field-sizing: content;
+}
+
+.input:focus-visible {
+  outline: none;
 }
 
 .input::placeholder {

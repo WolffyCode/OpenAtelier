@@ -53,24 +53,32 @@ function watchWorkspaces(
   return () => handle.close();
 }
 
+/** 接上的外部数据：重新取一次 CLI 列表、全部放下。 */
+export interface ChatSourcesHandle {
+  /** 重新取 CLI 列表：CLI 还在加载（刚启动时探测没做完）时，界面隔一会儿叫一次。 */
+  refreshProviders(): void;
+  stop(): void;
+}
+
 /**
  * 接上对话卡要的外部数据：CLI 列表（这台 host 一上线就取一次，没取到下次上线再取）、目录列表、对话列表。
- * 任何一样变了都交出新的整份；返回把这些都放下的函数。
+ * 任何一样变了都交出新的整份。
  */
 export function watchChatSources(
   ctx: Context,
   key: ConversationKey,
   onChange: (sources: ChatSources) => void,
-): () => void {
+): ChatSourcesHandle {
   let sources = EMPTY_SOURCES;
   let isFetchingProviders = false;
   const update = (patch: Partial<ChatSources>) => {
     sources = { ...sources, ...patch };
     onChange(sources);
   };
-  const fetchProvidersWhenOnline = () => {
+  const fetchProviders = (isRefresh: boolean) => {
     const isOnline = ctx.hosts.get(key.hostId)?.state === 'online';
-    if (!isOnline || isFetchingProviders || sources.providers !== null) {
+    const hasProviders = sources.providers !== null && !isRefresh;
+    if (!isOnline || isFetchingProviders || hasProviders) {
       return;
     }
     isFetchingProviders = true;
@@ -88,14 +96,17 @@ export function watchChatSources(
   const agentList = ctx.conversations.list(key.hostId, { shouldIncludeArchived: false });
   const readAgents = () => update({ recentAgents: agentList.current().agents });
   const stopAgents = agentList.subscribe(readAgents);
-  const stopHosts = ctx.hosts.subscribe(fetchProvidersWhenOnline);
+  const stopHosts = ctx.hosts.subscribe(() => fetchProviders(false));
   const stopWorkspaces = watchWorkspaces(ctx, key, (workspaces) => update({ workspaces }));
   readAgents();
-  fetchProvidersWhenOnline();
-  return () => {
-    stopAgents();
-    agentList.release();
-    stopHosts();
-    stopWorkspaces();
+  fetchProviders(false);
+  return {
+    refreshProviders: () => fetchProviders(true),
+    stop: () => {
+      stopAgents();
+      agentList.release();
+      stopHosts();
+      stopWorkspaces();
+    },
   };
 }

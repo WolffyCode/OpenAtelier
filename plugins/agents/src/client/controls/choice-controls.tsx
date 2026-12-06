@@ -266,7 +266,7 @@ function StrengthPicker(props: Props): ReactNode {
       icon={STRENGTH_ICON}
       title={text.strength}
       options={model?.thinkingOptions ?? []}
-      selectedId={choice?.thinkingOptionId}
+      selectedId={choice?.thinkingOptionId ?? model?.defaultThinkingOptionId}
       isDisabled={!canChange(props, false)}
       disabledReason={props.session.isDraft ? undefined : text.liveLocked}
       onPick={(thinkingOptionId) => {
@@ -287,7 +287,7 @@ function ModePicker(props: Props): ReactNode {
       icon={MODE_ICON}
       title={text.mode}
       options={providerOf(props)?.modes ?? []}
-      selectedId={choice?.modeId}
+      selectedId={choice?.modeId ?? providerOf(props)?.defaultModeId}
       isDisabled={!canChange(props, false)}
       disabledReason={props.session.isDraft ? undefined : text.liveLocked}
       isDanger={isDangerMode}

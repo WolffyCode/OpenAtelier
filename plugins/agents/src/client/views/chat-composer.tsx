@@ -21,8 +21,10 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { composerKeyAction } from '../models/chat-keys.ts';
@@ -73,8 +75,9 @@ const STEER = 'steer';
 const QUEUE = 'queue';
 
 /**
- * 输入框的文字：打字时先改自己这份，再交给共享的草稿；草稿那边变了（发出去被清空、别处的输入框改了）才跟过来。
- * 自己交出去的那几份回来时认得出来，不会把刚打的字盖回去。
+ * 输入框的文字：打字时先改自己这份，再交给共享的草稿；草稿那边变了（别处的输入框改了、没发出去被放回来）才跟过来。
+ * 自己交出去的那几份回来时认得出来，不会把刚打的字盖回去。发出去时自己先清空，这次清空也算交出去的一份：
+ * 「改成刚打的字」和「发出去被清空」常常在同一刻到，界面只看得到后一个。
  */
 function useDraftText(draftText: string, onTextChange: (text: string) => void) {
   const [text, setText] = useState(draftText);
@@ -96,7 +99,11 @@ function useDraftText(draftText: string, onTextChange: (text: string) => void) {
     },
     [onTextChange],
   );
-  return [text, change] as const;
+  const clearForSend = useCallback(() => {
+    setText('');
+    sentRef.current.push('');
+  }, []);
+  return { text, change, clearForSend };
 }
 
 function LocationPicker(props: {
@@ -304,59 +311,85 @@ function SendButton(props: {
  * 再下面一行（位置、当前该知道的一句话）。
  */
 export function ChatComposer(props: ComposerProps): ReactNode {
-  const text = useText(chatMessages);
-  const { isDisabled } = props;
-  const [draft, setDraft] = useDraftText(props.draftText, props.onTextChange);
+  const draft = useDraftText(props.draftText, props.onTextChange);
+  const send = (whileRunning: 'steer' | 'queue') => {
+    if (draft.text.trim().length === 0) {
+      return;
+    }
+    draft.clearForSend();
+    props.onSend(whileRunning);
+  };
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const onKeyDown = useComposerKeys(props, draft, setDraft);
   const insertText = (inserted: string) => {
-    const start = inputRef.current?.selectionStart ?? draft.length;
-    const end = inputRef.current?.selectionEnd ?? draft.length;
-    setDraft(draft.slice(0, start) + inserted + draft.slice(end));
+    const start = inputRef.current?.selectionStart ?? draft.text.length;
+    const end = inputRef.current?.selectionEnd ?? draft.text.length;
+    draft.change(draft.text.slice(0, start) + inserted + draft.text.slice(end));
   };
   const controlProps = {
     scope: props.scope,
     session: props.session,
-    draftText: draft,
+    draftText: draft.text,
     choice: props.choice,
     providers: props.providers,
     actions: { insertText, setChoice: props.onChoice },
   };
-  const placeholder = placeholderOf(props, text);
-  const isEmpty = draft.trim().length === 0;
   return (
     <div className={styles.composer}>
-      <Notices {...props} />
+      <Notices {...props} onSend={send} />
       <ComposerControls slot={ABOVE_INPUT} {...controlProps} />
-      <div className={joinClassNames(styles.inputBox, isDisabled && styles.disabled)}>
-        <div className={styles.attachments}>
-          <ComposerControls slot={ATTACHMENTS} {...controlProps} />
-        </div>
-        <textarea
-          ref={inputRef}
-          className={joinClassNames(styles.input, subtleScrollbar)}
-          value={draft}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          disabled={isDisabled}
-          rows={2}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <div className={styles.toolbar}>
-          <ComposerControls slot={TOOLBAR} {...controlProps} />
-          <SettingsButton isDisabled={isDisabled} />
-          <span className={styles.toolbarGap} />
-          <SendButton
-            isRunning={props.isRunning}
-            isEmpty={isEmpty}
-            isDisabled={isDisabled}
-            onSend={() => props.onSend(STEER)}
-            onStop={props.onStop}
-          />
-        </div>
-      </div>
+      <InputBox
+        composer={{ ...props, onSend: send }}
+        draft={draft}
+        inputRef={inputRef}
+        controlProps={controlProps}
+      />
       <BelowRow {...props} />
+    </div>
+  );
+}
+
+type ControlProps = Omit<ComponentProps<typeof ComposerControls>, 'slot'>;
+
+/** 输入框本身：附件区、文字、下面一排（插件控件、⚙、发送或停止）。 */
+function InputBox(props: {
+  readonly composer: ComposerProps;
+  readonly draft: ReturnType<typeof useDraftText>;
+  readonly inputRef: RefObject<HTMLTextAreaElement | null>;
+  readonly controlProps: ControlProps;
+}): ReactNode {
+  const text = useText(chatMessages);
+  const { composer, draft, controlProps } = props;
+  const { isDisabled } = composer;
+  const onKeyDown = useComposerKeys(composer, draft.text, draft.change);
+  const placeholder = placeholderOf(composer, text);
+  return (
+    <div className={joinClassNames(styles.inputBox, isDisabled && styles.disabled)}>
+      <div className={styles.attachments}>
+        <ComposerControls slot={ATTACHMENTS} {...controlProps} />
+      </div>
+      <textarea
+        ref={props.inputRef}
+        className={joinClassNames(styles.input, subtleScrollbar)}
+        value={draft.text}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        disabled={isDisabled}
+        rows={2}
+        onChange={(event) => draft.change(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <div className={styles.toolbar}>
+        <ComposerControls slot={TOOLBAR} {...controlProps} />
+        <SettingsButton isDisabled={isDisabled} />
+        <span className={styles.toolbarGap} />
+        <SendButton
+          isRunning={composer.isRunning}
+          isEmpty={draft.text.trim().length === 0}
+          isDisabled={isDisabled}
+          onSend={() => composer.onSend(STEER)}
+          onStop={composer.onStop}
+        />
+      </div>
     </div>
   );
 }

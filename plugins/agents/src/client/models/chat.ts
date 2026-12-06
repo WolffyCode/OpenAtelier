@@ -149,6 +149,13 @@ const CHAT_COMMANDS = {
     visibility: 'public',
     risk: 'safe',
   },
+  refreshProviders: {
+    input: z.object({}),
+    output: emptyOutput,
+    describe: '重新取 CLI 列表：CLI 还在加载时界面隔一会儿调一次',
+    visibility: 'internal',
+    risk: 'read',
+  },
   retryConnection: {
     input: z.object({}),
     output: emptyOutput,
@@ -331,8 +338,16 @@ function sendCommands(ctx: Context): Pick<ChatCommands, 'send' | 'stop'> {
 
 function viewCommands(
   ctx: Context,
-): Pick<ChatCommands, 'reveal' | 'loadOlder' | 'setExpanded' | 'archive' | 'retryConnection'> {
+  sources: { readonly refresh: () => void },
+): Pick<
+  ChatCommands,
+  'reveal' | 'loadOlder' | 'setExpanded' | 'archive' | 'retryConnection' | 'refreshProviders'
+> {
   return {
+    refreshProviders: () => {
+      sources.refresh();
+      return {};
+    },
     reveal: () => ({}),
     loadOlder: async (_input, { getState }) => {
       await ctx.conversations.loadOlder(getState().key);
@@ -374,6 +389,8 @@ export const chatModel = defineModel({
     const summaryLease = ctx.conversations.acquire(key, { isFull: false });
     let fullLease: ConversationLease | null = null;
     const renderScope = ctx.chatRenderers.createScope();
+    // start 里接上外部数据以后才有真的；在那之前调到的什么都不做
+    const sources = { refresh: () => undefined as void };
     const initial: ChatState = {
       key,
       conversation: ctx.conversations.get(key),
@@ -391,7 +408,7 @@ export const chatModel = defineModel({
         ...draftCommands(ctx),
         ...sendCommands(ctx),
         ...respondCommands(ctx),
-        ...viewCommands(ctx),
+        ...viewCommands(ctx, sources),
       },
       start: ({ getState, setState, signal }) => {
         const refresh = (patch: Partial<ChatState>) => {
@@ -405,11 +422,12 @@ export const chatModel = defineModel({
         const stopHosts = ctx.hosts.subscribe(() =>
           refresh({ connection: ctx.hosts.get(key.hostId) }),
         );
-        const stopSources = watchChatSources(ctx, key, (sources) => refresh({ sources }));
+        const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
+        sources.refresh = () => watched.refreshProviders();
         signal.onCancel(() => {
           stopConversation();
           stopHosts();
-          stopSources();
+          watched.stop();
         });
       },
       activate: () => {
