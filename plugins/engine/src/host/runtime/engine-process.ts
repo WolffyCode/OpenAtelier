@@ -52,6 +52,23 @@ function describeExit(exit: EngineExit): string {
   return exit.signal === null ? `退出码 ${exit.code}` : `信号 ${exit.signal}`;
 }
 
+/**
+ * 清掉还带着这个引擎数据目录的进程。上一个 host 被强杀（崩了、被 kill）时，它起的引擎没人收，会一直留在
+ * 这里：同一个数据目录同时只有一个 host（`host.lock` 保证），所以找到的一定是遗留的，起自己的引擎之前清掉。
+ */
+export async function clearEnginesUnder(engineHome: string): Promise<void> {
+  const leftovers = await processesWithEnvironment(ENGINE_HOME_VARIABLE, engineHome);
+  if (leftovers.length === 0) {
+    return;
+  }
+  leftovers.forEach((pid) => sendSignal(pid, 'SIGTERM'));
+  const deadline = Date.now() + LEFTOVER_GRACE_MS;
+  while (leftovers.some((pid) => isProcessAlive(pid)) && Date.now() < deadline) {
+    await sleep(LEFTOVER_POLL_MS);
+  }
+  leftovers.forEach((pid) => sendSignal(pid, 'SIGKILL'));
+}
+
 /** 正在跑的一次引擎进程。 */
 export class EngineProcess {
   readonly pid: number;

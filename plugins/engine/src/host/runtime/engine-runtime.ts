@@ -8,7 +8,7 @@ import { prepareEngineHome, type PreparedEngineHome } from '../config/engine-hom
 import { connectionTarget } from '../config/listen-address.ts';
 import { buildEngineEnvironment } from './engine-environment.ts';
 import { locateEnginePackage, type EnginePackage } from './engine-package.ts';
-import { EngineProcess } from './engine-process.ts';
+import { clearEnginesUnder, EngineProcess } from './engine-process.ts';
 
 /** 引擎的客户端。 */
 export type EngineClient = ReturnType<typeof createHostClient>;
@@ -162,6 +162,7 @@ export class EngineRuntime {
       if (this.#isStopRequested) {
         return;
       }
+      await clearEnginesUnder(prepared.engineHome);
       run = { process: this.#spawn(prepared), client: undefined, connectedAt: undefined };
       this.#run = run;
       const client = await this.#connect(prepared, run.process);

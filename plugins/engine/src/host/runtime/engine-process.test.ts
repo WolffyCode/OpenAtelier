@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ENGINE_HOME_VARIABLE } from './engine-environment.ts';
-import { EngineProcess } from './engine-process.ts';
+import { clearEnginesUnder, EngineProcess } from './engine-process.ts';
 import { isProcessAlive } from './process-tree.ts';
 
 // 一个假的 supervisor：起两个孙进程，一个留在同一个进程组，一个换到自己的进程组；收到 SIGTERM 就自己先退，
@@ -118,4 +118,17 @@ test('supervisor 先崩了：没来得及记下的孤儿（换了进程组的孙
   await engine.stop();
 
   expect(grandchildren.filter(isProcessAlive)).toEqual([]);
+});
+
+test('起自己的引擎之前，上一个 host 留下的引擎（带着同一个数据目录）先清掉', async () => {
+  const { engine, daemon } = await spawnResponsibleSupervisor();
+  // 装作上一个 host 被强杀：我们这边不管它了，supervisor 和它的 daemon 都留着
+  expect(isProcessAlive(engine.pid)).toBe(true);
+  expect(isProcessAlive(daemon)).toBe(true);
+
+  await clearEnginesUnder(workDirectory);
+
+  expect(isProcessAlive(engine.pid)).toBe(false);
+  // supervisor 收到 SIGTERM 时自己带走了 daemon
+  expect(isProcessAlive(daemon)).toBe(false);
 });
