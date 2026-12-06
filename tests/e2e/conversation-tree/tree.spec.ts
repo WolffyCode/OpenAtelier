@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import {
   conversationKeyOf,
+  createLooseConversation,
   makeFolder,
   projectKeyOf,
   putConversation,
@@ -309,4 +310,22 @@ test('加了哪些项目、先后、哪些收起存在这个页签里：刷新�
   ]);
   await expect(firstRow).toHaveAttribute('aria-expanded', 'false');
   await expect(workbench.row(tree, projectKeyOf(second))).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('不带目录的对话出现在每一棵树的「对话」分区里，私有目录不当项目显示', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const first = await workbench.openTree();
+  const second = await workbench.openTree();
+  const agent = await createLooseConversation(fakeHost, '随手问一句');
+  try {
+    const key = conversationKeyOf(fakeHost.hostId, agent.id);
+    for (const tree of [first, second]) {
+      await expect(workbench.row(tree, key)).toContainText('随手问一句');
+      await expect(tree.card.locator('[data-kind="project"]')).toHaveCount(0);
+      await expect(tree.card.getByText('暂时为空', { exact: true })).toHaveCount(1);
+    }
+  } finally {
+    // 假 host 在这个 worker 里一直开着，不删会出现在后面用例的「对话」分区里
+    await fakeHost.control.removeAgent(agent.id);
+  }
 });

@@ -4,8 +4,8 @@ import { agentIn, HOST } from './test-agents.ts';
 import { treeDataOf, workspacesAfter } from './tree-sources.ts';
 import { projectKeyOf } from './tree-rows.ts';
 
-function workspace(name: string): Workspace {
-  return { id: workspaceIdSchema.parse(`ws-${name}`), path: `/repo/${name}`, name };
+function workspace(name: string, kind: Workspace['kind'] = 'project'): Workspace {
+  return { id: workspaceIdSchema.parse(`ws-${name}`), path: `/repo/${name}`, name, kind };
 }
 
 describe('树的数据来源', () => {
@@ -22,6 +22,20 @@ describe('树的数据来源', () => {
     expect(before.get(app.id)).toBe(app);
     const afterRemove = workspacesAfter(afterUpserts, { kind: 'remove', workspaceId: app.id });
     expect([...afterRemove.keys()]).toEqual([docs.id]);
+  });
+
+  test('私有目录（不带目录的对话所在的）记进「对话」分区要的那一份', () => {
+    const app = workspace('app');
+    const loose = workspace('loose', 'private');
+    const data = treeDataOf(
+      HOST,
+      [],
+      new Map([
+        [app.id, app],
+        [loose.id, loose],
+      ]),
+    );
+    expect(data.chatWorkspaceKeys).toEqual([projectKeyOf({ hostId: HOST, workspaceId: loose.id })]);
   });
 
   test('树要的数据：对话带上 host，目录按项目的 key 记显示名和路径', () => {

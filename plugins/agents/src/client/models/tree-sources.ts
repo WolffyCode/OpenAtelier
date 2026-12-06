@@ -33,10 +33,7 @@ export function workspacesAfter(
   return next;
 }
 
-/**
- * 一台 host 上的对话和目录拼成树要的数据。不带目录的对话所在的私有目录要等目录带上种类（需求 0033）才认得出，
- * 在那之前「对话」分区是空的。
- */
+/** 一台 host 上的对话和目录拼成树要的数据；私有目录里的对话（不带目录的）进「对话」分区。 */
 export function treeDataOf(
   hostId: HostId,
   agents: readonly Agent[],
@@ -48,10 +45,13 @@ export function treeDataOf(
       { name: workspace.name, path: workspace.path },
     ]),
   );
+  const chatWorkspaceKeys = [...workspaces.values()]
+    .filter((workspace) => workspace.kind === 'private')
+    .map((workspace) => projectKeyOf({ hostId, workspaceId: workspace.id }));
   return {
     conversations: agents.map((agent) => ({ hostId, agent })),
     workspaces: namedWorkspaces,
-    chatWorkspaceKeys: [],
+    chatWorkspaceKeys,
   };
 }
 

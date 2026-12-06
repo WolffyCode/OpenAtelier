@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { agentIdSchema, workspaceIdSchema, type Agent } from '@openatelier/sdk';
+import { agentIdSchema, agentsContract, workspaceIdSchema, type Agent } from '@openatelier/sdk';
+import { startHeadlessClient } from '@openatelier/testkit/headless';
 import { fakeAgent, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, type Locator } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
@@ -132,4 +133,26 @@ export async function putConversation(
   });
   await fakeHost.control.putAgent(agent);
   return agent;
+}
+
+/** 像另一个客户端那样在假 host 上开一个不带目录的对话（host 给它建私有目录），改上标题、停下来。 */
+export async function createLooseConversation(
+  fakeHost: FakeAgentsHost,
+  title: string,
+): Promise<Agent> {
+  const client = startHeadlessClient({
+    endpoints: [{ address: fakeHost.url, credential: fakeHost.credential }],
+  });
+  try {
+    const hostId = await client.hosts.whenOnline(fakeHost.url);
+    const created = await client.hosts.proxy(agentsContract).call('create', {
+      hostId,
+      agentId: agentIdSchema.parse(randomUUID()),
+      provider: 'claude',
+      message: { messageId: randomUUID(), text: title },
+    });
+    return await fakeHost.control.patchAgent(created.id, { title, status: 'idle' });
+  } finally {
+    await client.close();
+  }
 }
