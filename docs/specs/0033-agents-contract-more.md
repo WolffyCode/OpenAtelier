@@ -29,7 +29,7 @@
 - [ ] `agents.clearAttention({ agentId })` 之后对话的 `requiresAttention` 为假，回 `{}`。
 - [ ] `agents.reload({ agentId })` 从引擎存的记录重开对话，回重开后的 `Agent`；正在跑的回合被打断。
 - [ ] `agents.withdrawQueued({ agentId, messageId })` 撤回一条排队的消息，回 `{ item }`（撤回的那一条，形状跟 `agents.queue` 里的 `QueuedMessage` 一样）；没有这一条回 `NOT_FOUND`，已经在发了回 `CONFLICT`。
-- [ ] `agents.promoteQueued({ agentId, messageId, activeTurnBehavior })` 现在就发出这一条和排在它前面的，回 `{}`；`activeTurnBehavior` 每次显式交给引擎；没有这一条回 `NOT_FOUND`，已经在发了回 `CONFLICT`。
+- [ ] `agents.promoteQueued({ agentId, messageId, activeTurnBehavior })` 现在就发出这一条和排在它前面的，回 `{}`；`activeTurnBehavior` 是 `interrupt` 或 `steer`，每次显式交给引擎；没有这一条回 `NOT_FOUND`，已经在发了回 `CONFLICT`。
 - [ ] 每个新方法的入参、出参在 `packages/protocol` 里有合法和非法样例；对话不存在时都回 `NOT_FOUND`；引擎的错误文字不往外送。
 
 ### 提问条目
@@ -63,6 +63,7 @@
 - **私有目录 0700，归档、删对话时不删**：引擎归档对话时也不删工作区的目录；清理以后单独写需求。
 - **假模型接口多一种回合：按名字调一个工具**（只给 claude 的 Anthropic 接口用），契约测试靠它让 claude 调 `AskUserQuestion`。
 - **`withdrawQueued` 回 `{ item }`**，不回 `{}`：理由见设计。
+- **`promoteQueued` 的 `activeTurnBehavior` 不收 `queue`**：要提前的这一条本来就在队里，再「排到这一轮之后」等于没提前；引擎的请求也只收 `interrupt`、`steer`（见设计）。
 - **`reload`、`unarchive` 只回 `Agent`，不带引擎的 `historyDiverged`**：第一版不弹「历史对不上」的提醒；条目流换了 epoch，订阅方照旧收到 `sub.reset` 整段重来。以后要提醒时在出参上加字段，不改已有的。
 - **client-core 里「没有目录不让发」这次不改**（`packages/client-core/src/conversations/conversation-sender.ts`）：这份只改契约和 host。合进去以后由协议负责人在 client-core 上补：草稿没选目录时 `agents.create` 不带 `workspaceId`。
 - **对话树「对话」分区怎么取**：不带 `ids` 订 `workspaces.list`，拿整台 host 的目录，`kind === 'private'` 的就是不属于任何项目的对话所在的目录；`Agent` 上不加标记，对话按它的 `workspaceId` 找到目录再看 `kind`。私有目录的路径、名字（就是 `agentId`）界面都不显示。
@@ -115,8 +116,8 @@
 #### `withdrawQueued`、`promoteQueued`
 
 - 引擎回 `withdrawn` / `promoted`，没成时带原因 `not_found` 或 `already_dispatching`（`messages.ts:5664`）：`not_found` → `NOT_FOUND`，`already_dispatching` → `CONFLICT`；回复带 `error` 时回 `INTERNAL`。
-- 撤回成功时引擎回被撤回的那一项，host 按 `queuedMessageSchema` 翻好回 `{ item }`：对话卡的「编辑排队消息」靠它把文字、图片和要切换的提供方放回输入框。只有 host 知道撤回那一刻它还在不在队里，客户端自己从排队镜像里找会跟别的客户端的提前、撤回撞上（引擎界面就是这样用的，`packages/app/src/composer/queue/actions.ts:21`）。
-- 「提前」照引擎是**现在就发出这一条和排在它前面的**，不是挪到队头（`packages/server/src/server/agent/agent-messages/delivery.ts:232`、`internal/sqlite-store.ts:422`）。引擎界面的「立即发送」按用户的发送设置传 `steer` 或 `interrupt`（`packages/app/src/composer/queue/actions.ts:47`）。
+- 撤回成功时引擎回被撤回的那一项，host 按 `queuedMessageSchema` 翻好回 `{ item }`：对话卡的「编辑排队消息」靠它把文字和要切换的提供方放回输入框。只有 host 知道撤回那一刻它还在不在队里，客户端自己从排队镜像里找会跟别的客户端的提前、撤回撞上（引擎界面就是这样用的，`packages/app/src/composer/queue/actions.ts:21`）。
+- 「提前」照引擎是**现在就发出这一条和排在它前面的**，不是挪到队头（`packages/server/src/server/agent/agent-messages/delivery.ts:232`、`internal/sqlite-store.ts:422`）。引擎界面的「立即发送」按用户的发送设置传 `steer` 或 `interrupt`（`packages/app/src/composer/queue/actions.ts:47`）。`activeTurnBehavior` 只收这两个：引擎这个请求用的是只有 `interrupt`、`steer` 的 `ActiveTurnBehaviorSchema`（`messages.ts:1469`、`:2334`），不是发消息用的那个带 `queue` 的。
 - 撤回、提前之后排队变了，`agents.queue` 照常推新的整份。
 
 ### 提问条目 `tool.question`
@@ -142,7 +143,7 @@
 ```
 
 - 多选的答案是一个字符串，选项用 `, ` 连起来，照引擎界面交给提供方的写法（`question-form-card-core.ts:106`）；codex 的数组也这样连起来。
-- **怎么认**：工具名是 `AskUserQuestion`（claude）或 `request_user_input`（codex），而且问题列表按上面的形状解析得了；解析不了就照旧落到原来的类型，记日志。
+- **怎么认**：工具名是 `AskUserQuestion`（claude）或 `request_user_input`（codex），而且问题列表按上面的形状解析得了；解析不了就照旧落到原来的类型，工具调用结束时还解析不了才记日志。claude 的入参是一段段流进来的，引擎每收到一段就推一行半截的工具调用（`providers/claude/agent.ts:6906` 的 `handleToolInputDelta`），这几行先照旧落到 `tool.unknown`，入参完整以后同一条变成 `tool.question`。
 - `detail` 没有 `type` 字段：引擎没有这一类细节，它不进 `toolDetailSchema`（待处理请求的 `detail` 不会是它）。
 
 ### 不带目录的对话
@@ -189,7 +190,7 @@
 | `agents.clearAttention`                                      | 单测「清除未读：之后对话的 requiresAttention 为假」；契约「清除未读」：回合结束后 `requiresAttention` 为真、原因 `finished`，清除后列表和重新取的都为假                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `agents.reload`                                              | 单测「重开：不管有没有归档都交给引擎，回重开后的对话」；契约「重开对话」：空闲的对话重开后照常能发消息、前后两条用户消息都在；另加一条「正在跑的对话重开」：停住的回合被打断、那段回复没写完，重开后照常能发消息                                                                                                                                                                                                                                                                                                                                                                |
 | `agents.withdrawQueued`                                      | 单测「撤回回撤回的那一条，按协议的排队消息翻好」「撤回、提前：没有这一条回 NOT_FOUND，已经在发了回 CONFLICT」；契约「排队的撤回和提前」：停住回合、排两条，撤回一条回的 `item` 就是那一条，排队里只剩另一条，再撤回同一条回 `NOT_FOUND`，撤回的那条没发给模型                                                                                                                                                                                                                                                                                                                   |
-| `agents.promoteQueued`                                       | 单测「提前：运行中怎么办原样交给引擎」和上面那条的 `NOT_FOUND`、`CONFLICT`；契约「排队的撤回和提前」：提前另一条后排队清空、那条发给了模型                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `agents.promoteQueued`                                       | 浏览器单测「promoteQueued 的入参」（`activeTurnBehavior` 是 `queue` 不合法）；单测「提前：运行中怎么办原样交给引擎」和上面那条的 `NOT_FOUND`、`CONFLICT`；契约「排队的撤回和提前」：提前另一条后排队清空、那条发给了模型                                                                                                                                                                                                                                                                                                                                                        |
 | 入参出参样例；对话不存在回 `NOT_FOUND`；引擎的错误文字不外送 | 浏览器单测：七个方法各有入参、出参的合法和非法样例，「三个服务的方法和话题都在」核对名单，「新方法的风险等级」；单测「对话不存在 › 每个新方法都回 NOT_FOUND，不交给引擎」；单测「被拒以后按对话的状态分」核对错误里没有引擎的原文、原文进了日志；别的引擎异常照 0019 在 host-core 里回 `INTERNAL`                                                                                                                                                                                                                                                                               |
 | `tool.question`                                              | 浏览器单测「tool.question 的样例合法」（claude 还没答、codex 答完各一个）「提问的细节不合法」（没有问题、答案对不齐、缺短标题）；Node 单测 `question.test.ts`：claude 还没答、答完（问题里带引号和逗号也拆得对）、找不到的那题为 `null`、被拒，codex 还没答、答完（按 id 对上、多选用 `, ` 连起来、`metadata` 不外送）、被拒，投影照引擎浅合并 `metadata`；契约「提问条目」：假模型接口让真实的 claude 调 `AskUserQuestion`，出 `kind: 'question'` 的待处理请求，回答后条目变成 `completed`、答案是 `['Postgres', 'Auth, Search']` 的 `tool.question`，实时的跟拉回来的逐条相同 |
 | 认不出的提问落回原来的类型                                   | 单测「问题列表解析不了：照旧落到 tool.unknown；结束时还认不出才记日志」「运行中入参还在流进来：先落到 tool.unknown，不记日志」「metadata 里没有问题：照旧落到 tool.text，记一条日志」                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -198,10 +199,3 @@
 | 单测                                                         | `pnpm test` 的 browser、node 两个项目里上面列的这些                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 契约测试，组名进 README                                      | `plugins/engine/contract/agents-service.test.ts` 新加七组：改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录；组名写进 `plugins/engine/README.md` 的方法对照表和关注清单，关注清单每组列了上游要看的文件                                                                                                                                                                                                                                                                                                                                         |
 | 主链路验收、`check:merge`                                    | 分支上 `pnpm check:merge` 全过：静态检查、单测和覆盖率、Chromium 端到端，加上改动碰到引擎带上的引擎契约测试和 `tests/chain/` 主链路验收                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-
-### 实现时跟设计的出入
-
-- `agents.promoteQueued` 的 `activeTurnBehavior` 只收 `'interrupt' | 'steer'`：引擎提前排队项的请求用的是只有这两个取值的 `ActiveTurnBehaviorSchema`（`packages/protocol/src/messages.ts:1469`、`:2334`），已经在排队里的消息不能再「排队」。
-- 认不出的提问只在工具调用结束（不是 `running`）时记日志：claude 的入参是一段段流进来的，引擎每收到一段就推一行半截的工具调用（`packages/server/src/server/agent/providers/claude/agent.ts` 的 `handleToolInputDelta`），这几行先照旧落到 `tool.unknown`，入参完整以后同一条变成 `tool.question`。
-- `withdrawQueued` 回的 `item` 就是 `QueuedMessage`，照 0016 不带附件，所以没有图片。
-- 另导出了 `workspaceKindSchema`、`WorkspaceKind`、`questionSchema`、`questionOptionSchema`、`questionDetailSchema`、`QuestionDetail`，给客户端按种类、按提问细节取类型用。
