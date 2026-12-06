@@ -78,6 +78,7 @@ await localHost.stop();
 ### Mac 客户端
 
 - 主进程起来先建窗口，同时用 Electron 自带的 Node（`ELECTRON_RUN_AS_NODE=1`）拉起 `apps/host` 的入口，不等 host 好了才开窗口。
+- 还没有安装包，开发版的客户端用 `pnpm dev:desktop` 打开：先做一次正式构建的页面，再用 Electron 打开 `apps/desktop`，host 的数据在 `~/.openatelier-dev`，跟 `pnpm dev:web` 是同一个 host。
 - preload（`apps/desktop/src/preload.cjs`，开着沙箱，所以是 CommonJS）在页面里放 `openatelierDesktop.localHost()`（等 host 好了给出地址和凭据）和 `onLocalHostChange(listener)`。页面在 `apps/web` 里接：有这个桥就把它登记成本机 host（`isLocal: true`），地址变了先撤旧的再登记新的。
 
 ### 浏览器页面的开发 host
@@ -98,7 +99,7 @@ await localHost.stop();
 
 ## 这次不做
 
-- 打包、签名、正式包里去掉测试凭据的代码：做安装包时一起做。
+- 打包、签名、正式包里去掉测试凭据的代码：做安装包时一起做。从访达打开的应用拿不到登录 shell 的 `PATH`，找不到 claude、codex，到时照内部引擎桌面端的做法先读登录 shell 的环境（`packages/desktop/src/login-shell-env.ts`）；`pnpm dev:desktop` 从终端起，没有这个问题。
 - 菜单、托盘、关窗口后留在后台：以后定。
 - 浏览器页面配对、固定端口：多端时做。
 
@@ -120,4 +121,4 @@ await localHost.stop();
 | 退出客户端时 host 跟着停干净                                                      | Mac 客户端第一条用例；另外 2026-12-05 手动启动开发版客户端（临时 `HOME` 和 `OPENATELIER_HOME`），⌘Q 后 host 进程没了，锁和 `host.sock` 都删掉，没有残留进程                                                                                                                                                                                                                                                      |
 | pnpm dev:web 连上本机开发 host；正式构建里没有这段                                | 2026-12-05 手动：临时 `HOME`、`OPENATELIER_HOME` 下跑 `node scripts/dev-web.ts --port 5391`，用 Playwright 打开开发页面，测试钩子里本机 host 在线，`host`、`fs`、`agents`、`workspaces` 都可用；Ctrl+C 后 host 停干净。读这个变量的代码在 `testing.ts` 里，正式构建本来就不装（`apps/web/build.test.ts` 守着）；变量只有开发服务器会设，别的构建里那段代码还会被当成死代码删掉，所以没法、也不用再加一条产物检查 |
 | pnpm check:merge 通过；合并后 Mac 客户端测试通过                                  | 合并前在分支上跑 `pnpm check:merge`（静态检查、单测和覆盖率、Chromium 端到端、引擎契约和主链路验收），合并钩子在合并结果上核对或重跑；合并后在 `alpha` 上跑 `pnpm check:after-merge`，Mac 客户端测试的结果用 `pnpm check:last` 看。整套 11 条 Mac 客户端测试在分支上用 `playwright test --config tests/desktop/playwright.config.ts` 跑过                                                                        |
-| 亲眼看一遍开发版 Mac 客户端                                                       | 2026-12-05：临时目录下启动开发版客户端，`screencapture -l` 截了窗口：标题栏、红绿灯照旧，画布正常；host 日志里页面连上了。对话树卡还在另一条线上、没合进 `alpha`，画布上暂时看不到对话；连上以后对话服务可用由 `pnpm dev:web` 那次验过                                                                                                                                                                           |
+| 亲眼看一遍开发版 Mac 客户端                                                       | 2026-12-05：临时 `HOME` 和 `OPENATELIER_HOME` 下用 `pnpm dev:desktop` 和直接起 Electron 各开过一次，`screencapture -l` 截了窗口：标题栏、红绿灯照旧，画布正常；host 日志里页面连上了；⌘Q 后 host 和 Electron 的进程都退干净。对话树卡还在另一条线上、没合进 `alpha`，画布上暂时看不到对话；连上以后对话服务可用由 `pnpm dev:web` 那次验过                                                                        |
