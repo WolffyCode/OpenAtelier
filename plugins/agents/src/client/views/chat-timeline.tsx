@@ -1,4 +1,14 @@
-import { Icon, joinClassNames, subtleScrollbar, useText } from '@openatelier/ui';
+import {
+  anchorAt,
+  Icon,
+  joinClassNames,
+  KEY_ATTRIBUTE,
+  subtleScrollbar,
+  useText,
+  useVirtualRows,
+  type RowAnchor,
+  type RowLayout,
+} from '@openatelier/ui';
 import {
   useEffect,
   useLayoutEffect,
@@ -10,10 +20,8 @@ import {
 } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import type { TimelineRow } from '../models/chat-timeline.ts';
-import { anchorAt, type RowAnchor, type RowLayout } from '../models/chat-virtual.ts';
 import { OlderNotice, TimelineRowView, type RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
-import { KEY_ATTRIBUTE, useVirtualRows } from './use-virtual-rows.ts';
 
 /** 时间线要的东西：行、怎么画一行、往上翻；有待处理请求时末尾写一句，连不上时变暗。 */
 export interface TimelineProps {
