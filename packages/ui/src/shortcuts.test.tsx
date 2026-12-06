@@ -1,11 +1,13 @@
-import type {
-  CommandSpecs,
-  KeyboardSettings,
-  ModelHandle,
-  ShortcutContribution,
-  ShortcutScope,
+import {
+  shortcutOf,
+  type CommandSpecs,
+  type KeyboardSettings,
+  type KeyPress,
+  type ModelHandle,
+  type ShortcutContribution,
+  type ShortcutScope,
 } from '@openatelier/sdk';
-import { act, type ReactNode } from 'react';
+import { act, useCallback, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -16,6 +18,7 @@ import {
   shortcutPopupProps,
   useShortcut,
   useShortcutLabel,
+  useShortcutRecorder,
 } from './shortcuts.tsx';
 
 const SCOPE_KEY = 'tab-1';
@@ -58,9 +61,29 @@ function MenuOpener(props: { readonly onOpen: () => void }): ReactNode {
   return <button type={BUTTON_TYPE}>{BUTTON_TEXT}</button>;
 }
 
+/** 点一下开始录，录到第一个键就停。 */
+function Recorder(props: { readonly onRecord: (key: string) => void }): ReactNode {
+  const [isRecording, setIsRecording] = useState(false);
+  const { onRecord } = props;
+  const handlePress = useCallback(
+    (press: KeyPress) => {
+      onRecord(shortcutOf(press) ?? '');
+      setIsRecording(false);
+    },
+    [onRecord],
+  );
+  useShortcutRecorder(isRecording ? handlePress : undefined);
+  return (
+    <button type={BUTTON_TYPE} onClick={() => setIsRecording(true)}>
+      {BUTTON_TEXT}
+    </button>
+  );
+}
+
 interface Setup {
   readonly keyboard?: KeyboardSettings;
   readonly outer?: readonly ShortcutScope[];
+  readonly onRecordingChange?: (isRecording: boolean) => void;
   readonly children: ReactNode;
 }
 
@@ -73,6 +96,7 @@ function render(model: ModelHandle, setup: Setup): void {
     root.render(
       <ShortcutRoot
         keyboard={setup.keyboard ?? MAC}
+        onRecordingChange={setup.onRecordingChange}
         collectScopes={(target, scopeOf) => {
           const own = target?.closest('[data-scope]') === null ? undefined : scopeOf(SCOPE_KEY);
           return [...(own === undefined ? [] : [own]), ...(setup.outer ?? [])];
@@ -166,5 +190,47 @@ describe('快捷键的范围（需求 0045）', () => {
     expect(isInShortcutPopup(inside)).toBe(true);
     expect(isInShortcutPopup(document.body)).toBe(false);
     popup.remove();
+  });
+});
+
+describe('录键（需求 0052）', () => {
+  test('录的时候按键只交给录的一方，不触发快捷键、不往外传；录完照旧', async () => {
+    const model = recordingModel();
+    const recorded: string[] = [];
+    const recordingChanges: boolean[] = [];
+    const leaked: string[] = [];
+    const handleLeak = (event: KeyboardEvent): void => {
+      leaked.push(event.key);
+    };
+    window.addEventListener('keydown', handleLeak);
+    onTestFinished(() => window.removeEventListener('keydown', handleLeak));
+    render(model, {
+      onRecordingChange: (isRecording) => recordingChanges.push(isRecording),
+      children: <Recorder onRecord={(key) => recorded.push(key)} />,
+    });
+    const button = [...document.querySelectorAll('button')].find(
+      (each) => each.textContent === BUTTON_TEXT,
+    );
+    button?.focus();
+    act(() => button?.click());
+    expect(recordingChanges).toEqual([true]);
+    // 用 ↩ 点开的，↩ 还没松开
+    const held = { key: 'Enter', code: 'Enter', repeat: true, bubbles: true, cancelable: true };
+    act(() => {
+      button?.dispatchEvent(new KeyboardEvent('keydown', held));
+    });
+    expect(recorded).toEqual([]);
+    const reset = { key: '0', code: 'Digit0', metaKey: true, bubbles: true, cancelable: true };
+    const press = new KeyboardEvent('keydown', reset);
+    act(() => {
+      button?.dispatchEvent(press);
+    });
+    expect(recorded).toEqual(['Meta+0']);
+    expect(press.defaultPrevented).toBe(true);
+    expect(recordingChanges).toEqual([true, false]);
+    expect(model.calls).toEqual([]);
+    expect(leaked).toEqual([]);
+    await userEvent.keyboard('{Meta>}0{/Meta}');
+    expect(model.calls).toEqual(['reset']);
   });
 });

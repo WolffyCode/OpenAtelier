@@ -15,6 +15,8 @@ import {
 
 /** 测试里的 host。 */
 export const TEST_HOST = hostIdSchema.parse('host-1');
+/** 测试用的主目录。 */
+export const TEST_HOME = '/data/tester';
 /** 测试里的对话。 */
 export const TEST_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-000000000001');
 /** 测试里的目录。 */

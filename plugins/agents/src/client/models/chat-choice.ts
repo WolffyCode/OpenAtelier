@@ -119,3 +119,18 @@ export function completeChoice(
   }
   return choiceForProvider(provider, agents);
 }
+
+/** 新对话能不能发：选好了 CLI 就能；还在加载、一个能用的都没有时不能。 */
+export type CliReadiness = 'ready' | 'loading' | 'none';
+
+/** 现在有没有能用来发的 CLI，见 {@link CliReadiness}。已有的对话总有自己的 CLI。 */
+export function cliReadinessOf(
+  choice: ProviderChoice | null,
+  providers: readonly ProviderInfo[] | null,
+): CliReadiness {
+  if (choice !== null) {
+    return 'ready';
+  }
+  const isLoading = providers === null || providers.some((each) => each.status === 'loading');
+  return isLoading ? 'loading' : 'none';
+}

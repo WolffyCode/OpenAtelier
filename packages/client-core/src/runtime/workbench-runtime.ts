@@ -1,8 +1,8 @@
-import type { CanvasId, CardId, ComponentDefinition, TabId } from '@openatelier/sdk';
+import type { CanvasId, CardId, ComponentDefinition, StartupCanvas, TabId } from '@openatelier/sdk';
 import { Context, type Fiber } from 'cordis';
 import type { GridCell } from '../layout/grid.ts';
 import type { BesideTarget } from '../models/canvas-commands.ts';
-import { canvasListModel } from '../models/canvas-list-model.ts';
+import { canvasListModel, type CanvasListState } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
 import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
 import {
@@ -42,6 +42,8 @@ export interface WorkbenchOptions {
   readonly platform: StoragePlatform;
   /** 程序版本，记进隔离表。 */
   readonly appVersion: string;
+  /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
+  readonly startupCanvas?: StartupCanvas | undefined;
 }
 
 /** 页签的模型怎么撤：页签关了（存储写完再销毁）、要重建（先把没写的写掉）、整张画布重新读（直接销毁）。 */
@@ -76,6 +78,17 @@ export interface FillBlankTabInput {
 }
 
 const BLANK_TAB = { kind: 'blank' } as const;
+
+function listAtStartup(
+  stored: CanvasListState,
+  startupCanvas: StartupCanvas | undefined,
+): CanvasListState {
+  const [firstCanvas] = stored.canvases;
+  if (startupCanvas !== 'first-canvas' || firstCanvas === undefined) {
+    return stored;
+  }
+  return { ...stored, activeCanvasId: firstCanvas.id };
+}
 
 // 只有内容页签有模型；空白页签没有，运行时不为它记任何东西
 function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
@@ -177,7 +190,7 @@ export class WorkbenchRuntime {
       parent: context,
       id: 'canvas-list',
       definition: canvasListModel,
-      params: persistence.workbench.list,
+      params: listAtStartup(persistence.workbench.list, options.startupCanvas),
       isReadOnly: () => persistence.isReadOnly(),
       readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });

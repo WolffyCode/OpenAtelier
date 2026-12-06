@@ -114,6 +114,8 @@ export interface TreeState {
   readonly lastArchived: ArchivedConversation | null;
   /** 已归档视图：只看哪一处、列到第几个；不在已归档视图时为 `null`。 */
   readonly archivedView: ArchivedView | null;
+  /** 从这棵树开出去、还没建出来的新对话；建出来时看它的目录要不要加进树。 */
+  readonly openedDraftKeys: readonly string[];
   readonly data: TreeData;
   readonly backend: TreeBackend;
 }
@@ -157,6 +159,30 @@ export function withProjectAdded(state: TreeState, project: TreeProject): TreeSt
     selectedKey: key,
     flashKey: key,
   };
+}
+
+/**
+ * 从这棵树开出去的新对话建出来了：它的项目目录不在这棵树里就加上，不然对话在树上看不见。目录是在对话卡里选的，
+ * 等发出第一条才加，只选了没发的不会留在树里。目录列表还没推到时先留着，下一次再看；选中的还是那个对话。
+ */
+export function withSentDraftsPlaced(state: TreeState): TreeState {
+  let next = state;
+  for (const { hostId, agent } of state.data.conversations) {
+    const key = conversationKeyOf(hostId, agent.id);
+    const workspaceKey = projectKeyOf({ hostId, workspaceId: agent.workspaceId });
+    const workspace = state.data.workspaces[workspaceKey];
+    if (!state.openedDraftKeys.includes(key) || workspace === undefined) {
+      continue;
+    }
+    const openedDraftKeys = next.openedDraftKeys.filter((each) => each !== key);
+    const isKnownPlace =
+      state.data.chatWorkspaceKeys.includes(workspaceKey) ||
+      next.projects.some((project) => projectKeyOf(project) === workspaceKey);
+    const project = { hostId, workspaceId: agent.workspaceId, path: workspace.path };
+    next = isKnownPlace ? next : withProjectAdded(next, project);
+    next = { ...next, openedDraftKeys, selectedKey: state.selectedKey };
+  }
+  return next;
 }
 
 function messageOf(error: unknown): string {
@@ -439,7 +465,13 @@ function conversationCommands(
     newConversation: async (input, { getState, setState }) => {
       const draft = ctx.conversations.createDraft(draftInputOf(input, ctx.hosts));
       const { hostId, agentId } = draft.key;
-      setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+      const key = conversationKeyOf(hostId, agentId);
+      const { openedDraftKeys } = getState();
+      setState({
+        ...getState(),
+        selectedKey: key,
+        openedDraftKeys: [...openedDraftKeys, key],
+      });
       try {
         await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId } });
       } finally {
@@ -735,6 +767,7 @@ export const treeModel = defineModel({
       pendingArchive: null,
       lastArchived: null,
       archivedView: restoredArchivedView(persisted),
+      openedDraftKeys: [],
       data: EMPTY_TREE_DATA,
       backend: { phase: 'starting' },
     };
@@ -743,7 +776,7 @@ export const treeModel = defineModel({
       // 卡片滚出视野、切到别的页签时也接着订：列表是共享的、很便宜，树上的状态点要一直是新的
       start: (self: CommandContext<TreeState>) => {
         const disconnect = connectTreeSources(ctx, ({ backend, data }) => {
-          self.setState({ ...self.getState(), backend, data });
+          self.setState(withSentDraftsPlaced({ ...self.getState(), backend, data }));
         });
         self.signal.onCancel(disconnect);
       },

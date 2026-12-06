@@ -3,6 +3,7 @@ import {
   effectiveKeys,
   formatShortcut,
   isTextEditingKey,
+  isTextEditingShortcut,
   matchesShortcut,
   normalizeShortcut,
   resolveKeyPress,
@@ -10,6 +11,7 @@ import {
   SHELL_SHORTCUT_OWNER,
   SHELL_SHORTCUTS,
   shortcutIdOf,
+  shortcutOf,
   type KeyPress,
   type ShortcutLayer,
   type ShortcutScope,
@@ -46,6 +48,42 @@ describe('快捷键的写法（需求 0025、0045）', () => {
     expect(resolveShortcut('mod+meta+k', 'mac')).toBe('Meta+K');
     expect(resolveShortcut('+', 'other')).toBe('+');
   });
+});
+
+describe('一次按键写成快捷键（录键，需求 0052）', () => {
+  test.each([
+    ['⌘J', press('j', 'KeyJ', ['Meta']), 'Meta+J'],
+    ['⇧⌘]，打出来的是 }', press('}', 'BracketRight', ['Shift', 'Meta']), 'Meta+Shift+]'],
+    ['⌥D，打出来的是 ∂', press('∂', 'KeyD', ['Alt']), 'Alt+D'],
+    ['⌃⌘↩', press('Enter', 'Enter', ['Control', 'Meta']), 'Meta+Ctrl+Enter'],
+    ['⌘空格', press(' ', 'Space', ['Meta']), 'Meta+Space'],
+    ['⇧↩', press('Enter', 'Enter', ['Shift']), 'Shift+Enter'],
+    ['F5', press('F5', 'F5'), 'F5'],
+    ['↩', press('Enter', 'Enter'), 'Enter'],
+    ['单个字母', press('j', 'KeyJ'), 'j'],
+    ['按着 ⇧ 打出来的字', press('?', 'Slash', ['Shift']), '?'],
+    ['+', press('+', 'Equal', ['Shift']), '+'],
+  ])('%s：写出来的就认得出这次按键', (_label, keyPress, expected) => {
+    expect(shortcutOf(keyPress)).toBe(expected);
+    expect(matchesShortcut(expected, keyPress, 'mac')).toBe(true);
+  });
+
+  test.each([
+    ['只按了修饰键', press('Meta', 'MetaLeft', ['Meta'])],
+    ['大写锁定', press('CapsLock', 'CapsLock')],
+    ['不认识的键', press('AudioVolumeUp', 'AudioVolumeUp')],
+    ['带修饰键但键位不认识', press('§', 'IntlBackslash', ['Meta'])],
+    ['死键', press('Dead', 'BracketLeft')],
+  ])('%s：不是快捷键', (_label, keyPress) => {
+    expect(shortcutOf(keyPress)).toBeUndefined();
+  });
+});
+
+test('一个快捷键是不是编辑文字的键：按系统认', () => {
+  expect(isTextEditingShortcut('Meta+C', 'mac')).toBe(true);
+  expect(isTextEditingShortcut('Ctrl+C', 'mac')).toBe(false);
+  expect(isTextEditingShortcut('Ctrl+C', 'other')).toBe(true);
+  expect(isTextEditingShortcut('Meta+D', 'mac')).toBe(false);
 });
 
 describe('一次按键对不对得上', () => {

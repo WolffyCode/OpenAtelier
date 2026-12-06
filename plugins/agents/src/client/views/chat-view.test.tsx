@@ -4,13 +4,11 @@ import {
   defineChatRenderer,
   workspaceSchema,
   type ChatItem,
-  type ChatSessionInfo,
   type Conversation,
   type ModelHandle,
   type PermissionRequest,
   type ProviderInfo,
   type Workspace,
-  type WorkspaceId,
 } from '@openatelier/sdk';
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
 import {
@@ -35,6 +33,7 @@ import {
   providersOf,
   replyItem,
   TEST_AGENT_ID,
+  TEST_HOME,
   TEST_HOST,
   toolItem,
   userItem,
@@ -42,20 +41,32 @@ import {
 import {
   createFakeAgents,
   createFakeConversations,
+  createFakeFs,
   createFakeHosts,
   createFakeWorkspaces,
   onlineConnection,
   QUEUED,
 } from '../models/chat-test-services.ts';
-import { ChatComposer } from './chat-composer.tsx';
+import { fakeFilePicker } from '../models/test-services.ts';
 import { ChatView } from './chat-view.tsx';
 
 const LOCALE = 'zh-CN';
 const CARD = { width: 420, height: 560, cols: 14, rows: 18 };
 const PLATFORM = { has: () => false };
 const ALLOW = '允许';
+// 按协议的 schema 造：协议给目录加字段时这里跟着认
+const WORKSPACES: readonly Workspace[] = [
+  { id: 'ws-a', path: `${TEST_HOME}/code/alpha`, name: 'alpha', kind: 'project' },
+  { id: 'ws-b', path: `${TEST_HOME}/code/beta`, name: 'beta', kind: 'project' },
+  { id: 'ws-c', path: `${TEST_HOME}/notes`, name: 'notes', kind: 'project' },
+  { id: 'ws-p', path: `${TEST_HOME}/private/chat-1`, name: 'chat-1', kind: 'private' },
+].map((workspace) => workspaceSchema.parse(workspace));
 const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bash', kind: 'tool' };
 const MANY_TURNS = 60;
+const WIDE_CARD = 800;
+const WIDE_WINDOW_HEIGHT = 900;
+// Vitest 浏览器模式默认的窗口大小，放不下四栏
+const NARROW_WINDOW = { width: 414, height: 896 };
 
 // 测试用的渲染器：条目写出种类和文字，请求给一个「允许」按钮
 function ItemText(props: ChatItemViewProps): ReactNode {
@@ -76,6 +87,8 @@ async function showChat(
     readonly isReadOnly?: boolean;
     readonly providers?: ProviderInfo[];
     readonly failures?: FakeAgentOptions['failures'];
+    readonly width?: number;
+    readonly pickedPath?: string;
   } = {},
 ) {
   const renderers = createTestChatRenderers();
@@ -100,6 +113,8 @@ async function showChat(
     listProviders: { providers: options.providers ?? providersOf() },
     failures: options.failures ?? {},
   });
+  const picked =
+    options.pickedPath === undefined ? null : { hostId: TEST_HOST, paths: [options.pickedPath] };
   const model = await createTestModel(
     chatModel,
     { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
@@ -107,15 +122,21 @@ async function showChat(
       conversations: conversations.service,
       hosts: hosts.hosts,
       agents: agents.proxy,
-      workspaces: createFakeWorkspaces(),
+      workspaces: createFakeWorkspaces(WORKSPACES),
+      fs: createFakeFs(),
       chatRenderers: renderers.registry,
+      filePicker: fakeFilePicker(picked).service,
     },
   );
   model.activate();
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.body.appendChild(document.createElement('div'));
   container.style.height = `${CARD.height}px`;
-  container.style.width = `${CARD.width}px`;
+  container.style.width = `${options.width ?? CARD.width}px`;
+  if (options.width !== undefined) {
+    await page.viewport(options.width, WIDE_WINDOW_HEIGHT);
+    onTestFinished(() => page.viewport(NARROW_WINDOW.width, NARROW_WINDOW.height));
+  }
   const root = createRoot(container);
   act(() =>
     root.render(
@@ -141,55 +162,13 @@ async function showChat(
   return { container, conversations, hosts, agents, model };
 }
 
-// 按协议的 schema 造：协议给目录加字段时这里跟着认
-const WORKSPACES: readonly Workspace[] = [
-  workspaceSchema.parse({ id: 'ws-a', path: '/repo/alpha', name: 'alpha', kind: 'project' }),
-  workspaceSchema.parse({ id: 'ws-b', path: '/repo/beta', name: 'beta', kind: 'project' }),
-];
-const SESSION: ChatSessionInfo = {
-  hostId: TEST_HOST,
-  agentId: TEST_AGENT_ID,
-  cli: 'claude',
-  model: 'opus',
-  cwd: null,
-  isDraft: true,
-};
 const noop = () => undefined;
-const COMPOSER_DEFAULTS = {
-  draftText: '',
-  choice: null,
-  providers: null,
-  isRunning: false,
-  hasPending: false,
-  isDisabled: false,
-  sentTexts: [],
-  queue: null,
-  switchTarget: null,
-  error: null,
-  onTextChange: noop,
-  onSend: noop,
-  onStop: noop,
-  onChoice: noop,
-  onCancelSwitch: noop,
-  onEditQueued: noop,
-  onPromoteQueued: noop,
-  onCancelQueued: noop,
-} as const;
 
 const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
 const CONTENT_LAYER = 'content';
 const CHAT_SHORTCUTS = components.find((each) => each.id === chatModel.type)?.shortcuts ?? [];
-// 单独画输入区时没有模型：对话卡的快捷键都交给视图，用不到它
-const NO_MODEL: ModelHandle = {
-  id: 'tab-1',
-  type: chatModel.type,
-  getState: () => ({}),
-  subscribe: () => () => undefined,
-  dispatch: () => Promise.reject(new Error('这个用例没有模型')),
-};
-
 // 对话卡在外壳里是一个页签：语言、它声明的快捷键都由外壳给，这里照样给上
-function inCard(child: ReactNode, model: ModelHandle = NO_MODEL): ReactNode {
+function inCard(child: ReactNode, model: ModelHandle): ReactNode {
   return (
     <LocaleProvider locale={LOCALE}>
       <StandaloneShortcutScope
@@ -204,19 +183,6 @@ function inCard(child: ReactNode, model: ModelHandle = NO_MODEL): ReactNode {
       </StandaloneShortcutScope>
     </LocaleProvider>
   );
-}
-
-// 单独画一段界面（不经模型），可以换掉重画；用例结束时卸掉
-function showElement(element: ReactNode) {
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  const container = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(container);
-  act(() => root.render(inCard(element)));
-  onTestFinished(() => {
-    act(() => root.unmount());
-    container.remove();
-  });
-  return { rerender: (next: ReactNode) => root.render(inCard(next)) };
 }
 
 function liveWith(items: readonly ChatItem[], patch: Partial<Conversation> = {}): Conversation {
@@ -238,35 +204,76 @@ function renameBox() {
 
 const AGENT_REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 
+const DRAFT = { text: '', images: [], workspaceId: null, choice: null };
+const OPUS = { provider: 'claude', model: 'opus', thinkingOptionId: 'high', modeId: 'default' };
+
+function draftWith(patch: Partial<Conversation['draft']> = {}): Conversation {
+  return conversationOf({ phase: 'draft', draft: { ...DRAFT, choice: OPUS, ...patch } });
+}
+
+function segment(name: 'CLI' | '模型提供方' | '模型' | '强度') {
+  return page.getByRole('group', { name: '模型和强度' }).getByTitle(name, { exact: true });
+}
+
+function optionIn(column: string, name: string | RegExp) {
+  return page
+    .getByRole('group', { name: column, exact: true })
+    .getByRole('menuitemradio', { name });
+}
+
 describe('新对话（草稿）', () => {
-  test('中间一句「要做点什么？」，下面一句草稿提示；选择器显示 CLI · 模型，弹层里三列，选 Codex 改草稿', async () => {
-    const draft = conversationOf({ phase: 'draft' });
-    const { conversations } = await showChat(draft);
-    await expect.element(page.getByText('要做点什么？')).toBeVisible();
-    await expect.element(page.getByText('发出第一条，这个对话才出现在对话树里')).toBeVisible();
-    const picker = page.getByRole('button', { name: 'CLI 和模型' });
-    await expect.element(picker).toHaveTextContent('Claude Code · Opus');
-    await picker.click();
+  test('标题、输入框、开头在正中间；点开头把那句话放进输入框，不直接发', async () => {
+    const draft = draftWith({ workspaceId: WORKSPACES[0]?.id ?? null });
+    const { container, conversations } = await showChat(draft);
+    await expect.element(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
+    await expect.element(page.getByText('↩ 发送 · ⇧↩ 换行')).toBeVisible();
+    const card = container.getBoundingClientRect();
+    const box = input().element().getBoundingClientRect();
+    expect(box.bottom).toBeLessThan(card.top + card.height * 0.7);
+    await page.getByRole('button', { name: '讲讲这个项目的结构' }).click();
+    await expect.element(input()).toHaveValue('看看这个项目的结构，给我讲一遍');
+    await expect.element(input()).toHaveFocus();
+    expect(conversations.sends).toEqual([]);
     await expect
-      .element(page.getByRole('group', { name: '供应商' }).getByText('官方'))
-      .toBeVisible();
-    await page.getByRole('menuitemradio', { name: 'Codex' }).click();
-    expect(conversations.drafts.at(-1)).toMatchObject({
-      choice: { provider: 'codex', model: 'gpt' },
+      .element(page.getByRole('button', { name: '讲讲这个项目的结构' }))
+      .not.toBeInTheDocument();
+  });
+
+  test('外壳打开到它时焦点进输入框，只放一次；不放项目时不显示问项目的开头', async () => {
+    const { model } = await showChat(draftWith());
+    await expect.element(input()).not.toHaveFocus();
+    await act(async () => {
+      await model.dispatch('reveal', { target: null, hints: null });
     });
+    await expect.element(input()).toHaveFocus();
+    expect(model.getState().isInputWanted).toBe(false);
+    await expect
+      .element(page.getByRole('button', { name: '最近改了什么' }))
+      .not.toBeInTheDocument();
+  });
+
+  test('发出第一条：输入框到底部，还是同一个；电脑和目录缩到下面，只显示', async () => {
+    const draft = draftWith({ workspaceId: WORKSPACES[0]?.id ?? null });
+    const { container, conversations } = await showChat(draft);
+    const before = input().element();
+    const topBefore = before.getBoundingClientRect().top;
+    act(() =>
+      conversations.push({
+        phase: 'live',
+        agent: agentOf({ cwd: WORKSPACES[0]?.path ?? '' }),
+        window: { ...draft.window, items: [userItem(1)] },
+      }),
+    );
+    await expect.element(page.getByTitle('对话开始后不能换位置')).toBeVisible();
+    await expect.element(page.getByTitle('对话开始后不能换位置').getByText('alpha')).toBeVisible();
+    expect(input().element()).toBe(before);
+    await expect.poll(() => container.getAnimations({ subtree: true }).length).toBeGreaterThan(0);
+    container.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+    expect(before.getBoundingClientRect().top).toBeGreaterThan(topBefore);
   });
 
   test('模式里危险的那档字是红的，选上后按钮也是红的', async () => {
-    const draft = conversationOf({
-      phase: 'draft',
-      draft: {
-        text: '',
-        images: [],
-        workspaceId: null,
-        choice: { provider: 'claude', model: 'opus', modeId: 'default' },
-      },
-    });
-    const { conversations } = await showChat(draft);
+    const { conversations } = await showChat(draftWith());
     await page.getByRole('button', { name: '模式' }).click();
     const bypass = page.getByRole('menuitemradio', { name: '跳过所有权限' });
     const normal = page.getByRole('menuitemradio', { name: '默认权限' });
@@ -278,14 +285,85 @@ describe('新对话（草稿）', () => {
   });
 });
 
-describe('选择器和提示', () => {
-  test('没装、没登录的 CLI 照样列出，变灰写「用不了」', async () => {
+describe('选模型和强度', () => {
+  test('一个按钮四段；点 CLI 只是翻看，点模型才选定，选完不关，点外面才关', async () => {
+    const { conversations } = await showChat(draftWith());
+    await expect.element(segment('CLI')).toHaveTextContent('Claude Code');
+    await expect.element(segment('模型')).toHaveTextContent('Opus');
+    await expect.element(segment('强度')).toHaveTextContent('高');
+    await segment('CLI').click();
+    const draftsBefore = conversations.drafts.length;
+    await optionIn('CLI', 'Codex').click();
+    expect(conversations.drafts).toHaveLength(draftsBefore);
+    // 卡窄，一次一栏：点一栏往里走一栏，顶上能返回
+    await optionIn('模型提供方', '官方').click();
+    await optionIn('模型', /GPT/u).click();
+    expect(conversations.drafts.at(-1)).toMatchObject({
+      choice: { provider: 'codex', model: 'gpt' },
+    });
+    const picker = page.getByRole('dialog', { name: '模型和强度' });
+    await expect.element(picker).toBeVisible();
+    await userEvent.click(page.getByRole('heading', { name: '要做点什么？' }));
+    await expect.element(picker).not.toBeInTheDocument();
+  });
+
+  test('宽的卡里四栏一起出现，用线连着；↑↓ 翻看、↩ 选定；Esc 只关弹层', async () => {
+    const { conversations, agents } = await showChat(draftWith(), { width: WIDE_CARD });
+    await segment('强度').click();
+    const picker = page.getByRole('dialog', { name: '模型和强度' });
+    await expect.element(optionIn('CLI', 'Claude Code')).toBeChecked();
+    await expect.element(optionIn('强度', /高/u)).toBeChecked();
+    // 三段之间各一根亮线，带两个端点
+    await expect.poll(() => picker.element().querySelectorAll('circle').length).toBe(6);
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.element(optionIn('强度', /低/u)).toBeChecked();
+    const draftsBefore = conversations.drafts.length;
+    await userEvent.keyboard('{Enter}');
+    expect(conversations.drafts).toHaveLength(draftsBefore + 1);
+    expect(conversations.drafts.at(-1)).toMatchObject({ choice: { thinkingOptionId: 'low' } });
+    await userEvent.keyboard('{Escape}');
+    await expect.element(picker).not.toBeInTheDocument();
+    expect(agents.calls.map((call) => call.method)).not.toContain('cancel');
+  });
+
+  test('弹层不被卡片裁掉，也不出窗口', async () => {
+    await showChat(draftWith(), { width: WIDE_CARD });
+    await segment('模型').click();
+    const picker = page.getByRole('dialog', { name: '模型和强度' });
+    await expect.element(picker).toBeVisible();
+    const box = picker.element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    const corner = document.elementFromPoint(box.right - 20, box.top + 20);
+    expect(picker.element().contains(corner)).toBe(true);
+  });
+
+  test('没装、没登录的 CLI 照样列出，变灰写「用不了」，悬停写原因', async () => {
     const providers = providersOf({ codex: { status: 'unavailable', error: '没装 codex' } });
-    await showChat(conversationOf({ phase: 'draft' }), { providers });
-    await page.getByRole('button', { name: 'CLI 和模型' }).click();
-    const codex = page.getByRole('menuitemradio', { name: /Codex/u });
+    await showChat(draftWith(), { providers });
+    await segment('CLI').click();
+    const codex = optionIn('CLI', /Codex/u);
     await expect.element(codex).toBeDisabled();
     await expect.element(codex.getByText('用不了')).toBeVisible();
+    await expect.element(codex).toHaveAttribute('title', '没装 codex');
+  });
+});
+
+describe('提示', () => {
+  test('一个能用的 CLI 都没有：发不出去，字还在，下面写为什么', async () => {
+    const unavailable = { status: 'unavailable', error: '没登录' } as const;
+    const providers = providersOf({ claude: unavailable, codex: unavailable });
+    const { conversations } = await showChat(draftWith({ choice: null }), { providers });
+    await expect
+      .element(page.getByText('没有能用的 CLI'))
+      .toHaveAttribute('title', '没登录\n没登录');
+    await expect.element(page.getByText('先装好并登录一个 CLI，才能发')).toBeVisible();
+    await userEvent.click(input());
+    await userEvent.keyboard('修个缺陷{Enter}');
+    await expect.element(input()).toHaveValue('修个缺陷');
+    await expect.element(page.getByRole('button', { name: '发送' })).toBeDisabled();
+    expect(conversations.sends).toEqual([]);
   });
 
   test('对话里暂存了换 CLI：输入框上方蓝色提示写清换成什么，点「取消」撤掉', async () => {
@@ -294,13 +372,13 @@ describe('选择器和提示', () => {
     });
     const { conversations } = await showChat(staged);
     await expect.element(page.getByText(/下一条消息换成 Codex · GPT/u)).toBeVisible();
+    await expect.element(segment('模型')).toHaveTextContent('GPT');
     await page.getByRole('button', { name: '取消' }).click();
     expect(conversations.switches).toEqual([null]);
   });
 
   test('建不出来：输入框上方红字写原因和「重试」，点「重试」再发一次；输入框空着时发送键是灰的', async () => {
-    const draft = conversationOf({ phase: 'draft' });
-    const { conversations } = await showChat(draft);
+    const { conversations } = await showChat(draftWith());
     await expect.element(page.getByRole('button', { name: '发送' })).toBeDisabled();
     conversations.failSendWith(new Error('CLI 没登录'));
     await userEvent.click(input());
@@ -312,31 +390,36 @@ describe('选择器和提示', () => {
   });
 });
 
-describe('位置', () => {
-  test('草稿时位置是下拉：没放项目时写「不放项目」，列出目录，选了交出去，也能选回不放项目；对话里只显示，悬停写不能换', async () => {
-    const onWorkspace = vi.fn<(workspaceId: WorkspaceId | null) => void>();
-    const scope = createTestChatRenderers().registry.createScope();
-    const composer = (isDraft: boolean) => (
-      <ChatComposer
-        {...COMPOSER_DEFAULTS}
-        scope={scope}
-        session={{ ...SESSION, isDraft }}
-        workspaces={WORKSPACES}
-        workspaceId={null}
-        onWorkspace={onWorkspace}
-      />
-    );
-    const shown = showElement(composer(true));
-    await expect.element(page.getByRole('button', { name: '位置' })).toHaveTextContent('不放项目');
-    await page.getByRole('button', { name: '位置' }).click();
-    await page.getByRole('menuitemradio', { name: 'beta' }).click();
-    expect(onWorkspace).toHaveBeenCalledWith(WORKSPACES[1]?.id);
-    await page.getByRole('button', { name: '位置' }).click();
-    await page.getByRole('menuitemradio', { name: '不放项目' }).click();
-    expect(onWorkspace).toHaveBeenLastCalledWith(null);
-    act(() => shown.rerender(composer(false)));
-    await expect.element(page.getByTitle('对话开始后不能换位置')).toBeVisible();
-    await expect.element(page.getByRole('button', { name: '位置' })).not.toBeInTheDocument();
+describe('电脑和目录', () => {
+  const place = page.getByRole('group', { name: '在哪台电脑的哪个目录' });
+  const picker = page.getByRole('dialog', { name: '在哪台电脑的哪个目录' });
+
+  test('目录按上一级归在一起，私有目录不列；能搜；选了就关，也能选回不放项目', async () => {
+    const { conversations } = await showChat(draftWith());
+    await expect.element(place.getByTitle('电脑')).toHaveTextContent('本机');
+    await expect.element(place.getByTitle('目录')).toHaveTextContent('不放项目');
+    await place.getByTitle('目录').click();
+    await expect.element(picker.getByText('~/code')).toBeVisible();
+    await expect.element(picker.getByText('chat-1')).not.toBeInTheDocument();
+    await picker.getByRole('textbox', { name: '搜目录' }).fill('bet');
+    await expect.element(picker.getByText('alpha')).not.toBeInTheDocument();
+    await picker.getByRole('menuitemradio', { name: 'beta' }).click();
+    await expect.element(picker).not.toBeInTheDocument();
+    expect(conversations.drafts.at(-1)).toEqual({ workspaceId: WORKSPACES[1]?.id });
+    await expect.element(input()).toHaveFocus();
+    await expect.element(page.getByText('~/code/beta')).toBeVisible();
+    await place.getByTitle('目录').click();
+    await picker.getByRole('menuitemradio', { name: '不放项目' }).click();
+    expect(conversations.drafts.at(-1)).toEqual({ workspaceId: null });
+  });
+
+  test('「从本机选别的目录…」没成：输入框上方写原因', async () => {
+    await showChat(draftWith(), { pickedPath: '/data/gone' });
+    await place.getByTitle('目录').click();
+    await picker.getByRole('button', { name: '从本机选别的目录…' }).click();
+    await expect
+      .element(page.getByRole('alert').getByText('没有这个目录：/data/gone'))
+      .toBeVisible();
   });
 });
 
@@ -445,17 +528,15 @@ describe('输入区', () => {
     expect(hasEscapeReachedOutside).toBe(false);
   });
 
-  test('输入框空着按 ↑ 翻出上一条自己发的；⚙ 弹出一句「后面再定」，Esc 关弹层', async () => {
+  test('输入框空着按 ↑ 翻出上一条自己发的；高级配置先占位，键盘走不到', async () => {
     await showChat(
       liveWith([userItem(1, '第一句'), replyItem(2), userItem(3, '第二句'), replyItem(4)]),
     );
     await userEvent.click(input());
     await userEvent.keyboard('{ArrowUp}');
     await expect.element(input()).toHaveValue('第二句');
-    await page.getByRole('button', { name: '这个对话的配置' }).click();
-    await expect.element(page.getByText('这个对话的配置后面再定')).toBeVisible();
-    await userEvent.keyboard('{Escape}');
-    await expect.element(page.getByText('这个对话的配置后面再定')).not.toBeInTheDocument();
+    await expect.element(page.getByText('高级配置')).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: '高级配置' })).not.toBeInTheDocument();
   });
 
   test('只读的页面上能看不能发：输入框和发送键都禁掉', async () => {
@@ -503,7 +584,7 @@ describe('改名、改模型和排队的每一条', () => {
     await showChat(liveWith([userItem(1)]), {
       failures: { applyConfig: new Error('对话在别处换了 CLI') },
     });
-    await page.getByRole('button', { name: 'CLI 和模型' }).click();
+    await segment('模型').click();
     await page
       .getByRole('group', { name: '模型' })
       .getByRole('menuitemradio', { name: /Haiku/u })

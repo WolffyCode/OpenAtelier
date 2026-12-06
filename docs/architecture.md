@@ -18,7 +18,7 @@ OpenAtelier/
 │   └── mobile/           给手机端预留，现在只有 README
 ├── packages/             公共核心
 │   ├── protocol/         协议的 schema 和类型（唯一定义）
-│   ├── config/           配置的声明、分层合并、迁移
+│   ├── config/           配置的声明、按项校验、带注释的配置文件按项改写
 │   ├── sdk/              插件和卡片作者用的公开 API
 │   ├── client-core/      客户端核心：连接、模型运行时、画布和卡片模型、打开路由；不依赖 React 和 DOM
 │   ├── ui/               基础控件、主题、Markdown 和只读 diff 等共用组件
@@ -72,7 +72,7 @@ plugins/<名字>/
 
 - **核心代码要能在任何地方跑。** 纯逻辑以后还要给手机端用，所以核心程序里根本没有 DOM 和 Node 的类型，用到了就是类型错误；lint 再补上一道，禁止导入 `node:*` 和 React。
 - **端到端测试两边都碰。** 测试本身跑在 Node 里，`page.evaluate` 的回调跑在浏览器里，所以它这个程序 Node 和 DOM 的类型都有。
-- **host 和客户端不能放进同一个程序。** 两边都会往 cordis 的 `Context` 上用同一个名字挂服务，但挂的是不同的东西（比如 `ctx.config` 在 host 上读写文件，在客户端只做合并），放在一个程序里声明会冲突。
+- **host 和客户端不能放进同一个程序。** 一边只有 Node 的类型，一边只有 DOM 的类型，放在一起就查不出「页面用了 Node」「host 用了 DOM」。
 
 `tests/fixtures/plugins/` 下的示例插件按正式插件的目录归到同样的程序里，不归 `tsconfig.json`。
 
@@ -125,9 +125,9 @@ plugins/<名字>/
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sdk`              | `defineSettingsTab`、登记表 `ctx.settingsTabs`、从别处打开设置的 `ctx.settings`；组件 `opens` 里的 `next`（在右边开下一张，只在设置里有效）；快捷键清单 `ctx.shortcuts`                                                                                   |
 | `client-core`      | `src/settings/`：登记表（`settings-tab-registry.ts`）、开着哪个页签和哪些卡（`settings-page.ts`）、每张卡的模型（`settings-contents.ts`）；`src/shortcuts/`：快捷键清单。`ctx.open` 从调用方认出是设置里的卡还是画布上的页签（`runtime/open-service.ts`） |
-| `ui`               | `settings-parts.tsx`：画设置用的零件（标题、小节、一行设置、列表、开关），和列表用来标出当前项的 `useIsOpenNext`                                                                                                                                          |
+| `ui`               | `settings-parts.tsx`：画设置用的零件（标题、小节、一行设置、列表、开关、下拉框、提示条），和列表用来标出当前项的 `useIsOpenNext`                                                                                                                          |
 | `workbench`        | `src/settings/`：设置页；卡的「框 + 内容区」跟画布共用 `card/card-box.tsx`、`card/tab-content.tsx`                                                                                                                                                        |
-| `plugins/settings` | 系统的两个页签「通用」「快捷键」                                                                                                                                                                                                                          |
+| `plugins/settings` | 系统的两个页签「通用」「快捷键」；改键的规则（哪些不能用、跟谁重、谁盖住谁）在 `models/shortcut-rules.ts`                                                                                                                                                 |
 
 给组件加设置怎么写见 [plugins.md](plugins.md)。设置里的卡不进画布的布局，也不存；设置的值由插件自己读写。
 
@@ -142,6 +142,21 @@ plugins/<名字>/
 | `testkit/src/node/` | 子路径 `@openatelier/testkit/node`：`startHostProcess` 起真实 host 进程，`connectProtocolClient` 直接收发协议帧                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 插件的后台半是一个 cordis 插件，`inject: ['remote']`，在 `apply` 里调 `ctx.remote.provide(契约, 实现)`；`apps/host` 经 `host.install` 装它们，停的时候倒着停。
+
+## 配置
+
+需求和设计在 [specs/0050-config-store.md](specs/0050-config-store.md)，这里只说代码在哪。每类配置是 host 数据目录里的一个文件 `config/<分类>.json`，允许注释，能手改；现在有 `general`、`keybindings` 两类。
+
+| 位置          | 放什么                                                                                                                                                                                       |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `config`      | `defineConfig`、按项校验和补默认值（`valid-items.ts`）；子路径 `@openatelier/config/file` 是文件的文字：读、按项改、导出 JSON Schema，只有 host 用                                           |
+| `sdk`         | `ctx.config` 的接口 `ConfigStore`（host 和客户端同一个）、两类配置的声明（`config-categories.ts`）                                                                                           |
+| `host-core`   | `src/config/`：`ctx.config` 的实现（`host-config.ts`，盯着目录）、一类配置的读和写（`config-category.ts`）、读写盘上的文件（`config-files.ts`）、内置的 `config` 服务（`config-service.ts`） |
+| `client-core` | `src/config/`：客户端的 `ctx.config`，跟着本机 host；连上之前用上次留在本地的值（平台接口 `ConfigCache`，浏览器端在 `apps/web/src/storage/config-cache.ts`）                                 |
+
+读写配置文件只经 host 的 `ctx.config`；界面、Mac 客户端的主进程都不自己去读文件。
+
+改了怎么生效（[specs/0052-settings-general-shortcuts.md](specs/0052-settings-general-shortcuts.md)）：`apps/web/src/live-settings.ts` 把配置换成会变的键盘设置和界面语言，变了就把新的交给 `Workbench`（`live-workbench.tsx`），外壳和组件不知道配置的存在；改过的快捷键同时经 preload 的 `openatelierKeyboard` 交给 Mac 客户端的主进程，它在页面之前认全屏键。用户在设置里录键（`@openatelier/ui` 的 `useShortcutRecorder`）时，全屏键先放开，不然录不到。
 
 ## 画布的本地存储
 

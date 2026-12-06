@@ -1,5 +1,6 @@
 import {
   type agentsContract,
+  type fsContract,
   type workspacesContract,
   type AgentListLease,
   type Conversation,
@@ -14,14 +15,21 @@ import {
   type ServiceProxy,
   type SharedConversations,
   type TopicHandle,
+  type TopicSnapshot,
   type Agent,
+  type Place,
+  type Workspace,
 } from '@openatelier/sdk';
-import { agentOf, TEST_HOST } from './chat-test-data.ts';
+import { agentOf, TEST_HOME, TEST_HOST } from './chat-test-data.ts';
 
 // 对话卡模型单测用的假服务：只做对话卡用到的那几样，记下调用，状态由测试推
 
 type AgentMethods = (typeof agentsContract)['methods'];
 type AgentMethod = keyof AgentMethods;
+type FsMethods = (typeof fsContract)['methods'];
+type FsMethod = keyof FsMethods;
+type WorkspaceMethods = (typeof workspacesContract)['methods'];
+type WorkspaceTopics = (typeof workspacesContract)['topics'];
 
 /** 一次对后台的调用。 */
 interface RecordedCall {
@@ -76,11 +84,48 @@ export function createFakeAgents(results: {
   return { proxy, calls };
 }
 
-/** 假的 `ctx.workspaces`：订得上，但不推目录；位置下拉直接给输入区喂目录来测。 */
-export function createFakeWorkspaces(): ServiceProxy<typeof workspacesContract> {
+/** 假的 `ctx.workspaces`：一订上就推这几个目录；`open` 按路径回其中一个，没有就报错。 */
+export function createFakeWorkspaces(
+  workspaces: readonly Workspace[] = [],
+): ServiceProxy<typeof workspacesContract> {
+  const snapshots: {
+    readonly [Name in keyof WorkspaceTopics]: TopicSnapshot<WorkspaceTopics[Name]>;
+  } = { list: { items: [...workspaces] } };
   return {
-    call: () => notUsed('workspaces.call'),
-    watch: (): TopicHandle => ({ cursor: () => undefined, close: () => undefined }),
+    call: async (method, { path }) => {
+      const opened = workspaces.find((workspace) => workspace.path === path);
+      if (opened === undefined) {
+        throw new Error(`没有这个目录：${path}`);
+      }
+      const outputs: {
+        readonly [Name in keyof WorkspaceMethods]: RpcOutput<WorkspaceMethods[Name]>;
+      } = { open: opened };
+      return outputs[method];
+    },
+    watch: (topic, _args, listener): TopicHandle => {
+      const cursor = { epoch: 'e1', seq: 0 };
+      listener.onOpening({
+        mode: 'snapshot',
+        reason: 'no-cursor',
+        data: snapshots[topic],
+        cursor,
+      });
+      return { cursor: () => cursor, close: () => undefined };
+    },
+  };
+}
+
+/** 假的 `ctx.fs`：只有主目录。 */
+export function createFakeFs(): ServiceProxy<typeof fsContract> {
+  const home: Place = { label: 'tester', path: TEST_HOME, kind: 'home' };
+  return {
+    call: async (method) => {
+      const outputs: { readonly [Name in FsMethod]?: RpcOutput<FsMethods[Name]> } = {
+        places: { favorites: [home], locations: [] },
+      };
+      return outputs[method] ?? notUsed(`fs.${method}`);
+    },
+    watch: () => notUsed('fs.watch'),
   };
 }
 

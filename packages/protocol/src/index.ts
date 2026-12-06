@@ -5,6 +5,7 @@ export * from './agents/queue.ts';
 export * from './agents/timeline.ts';
 export * from './agents/tool-detail.ts';
 export * from './agents.ts';
+export * from './config.ts';
 export * from './contract.ts';
 export * from './errors.ts';
 export * from './frames.ts';

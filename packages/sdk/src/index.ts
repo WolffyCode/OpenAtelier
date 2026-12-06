@@ -37,6 +37,14 @@ export {
   type ViewSlot,
 } from './component.ts';
 export { createCancellation, type Cancellation } from './cancellation.ts';
+export {
+  generalConfig,
+  keybindingsConfig,
+  keyboardSettingsOf,
+  STARTUP_CANVASES,
+  type StartupCanvas,
+} from './config-categories.ts';
+export type { ConfigStore } from './config.ts';
 export type {
   AgentListLease,
   AgentListOptions,
@@ -127,11 +135,14 @@ export {
   formatShortcut,
   hasCommandModifier,
   isTextEditingKey,
+  isTextEditingShortcut,
   matchesShortcut,
   resolveKeyPress,
+  resolveShortcut,
   SHELL_SHORTCUT_OWNER,
   SHELL_SHORTCUTS,
   shortcutIdOf,
+  shortcutOf,
   type KeyboardPlatform,
   type KeyboardSettings,
   type KeyPress,

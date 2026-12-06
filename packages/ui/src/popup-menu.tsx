@@ -249,18 +249,23 @@ function MenuPanel(props: {
   );
 }
 
-/** 在菜单外面按下指针时关掉它。 */
-function useCloseOnOutsidePointer(ref: RefObject<HTMLElement | null>, onClose: () => void): void {
+/** 在菜单外面按下指针时关掉它；按在打开它的按钮上不算，由按钮自己关，不然刚关掉又被这一下点开。 */
+function useCloseOnOutsidePointer(
+  ref: RefObject<HTMLElement | null>,
+  opener: HTMLElement | undefined,
+  onClose: () => void,
+): void {
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent): void => {
-      const isInside = event.target instanceof Node && ref.current?.contains(event.target) === true;
+      const target = event.target instanceof Node ? event.target : null;
+      const isInside = [ref.current, opener].some((element) => element?.contains(target) === true);
       if (!isInside) {
         onClose();
       }
     };
     document.addEventListener('pointerdown', handlePointerDown, true);
     return () => document.removeEventListener('pointerdown', handlePointerDown, true);
-  }, [ref, onClose]);
+  }, [ref, opener, onClose]);
 }
 
 /** 一项打开的子菜单：是哪一项，面板摆在哪。 */
@@ -289,13 +294,15 @@ export function PopupMenu(props: {
   readonly label: string;
   readonly entries: readonly PopupMenuEntry[];
   readonly anchor: Point;
+  /** 点一下开、再点一下关的按钮；右键菜单没有。 */
+  readonly opener?: HTMLElement | undefined;
   readonly onChoose: (id: string) => void;
   readonly onClose: () => void;
 }): ReactNode {
   const { onChoose, onClose } = props;
   const layerRef = useRef<HTMLDivElement>(null);
   const [submenus, setSubmenus] = useState<readonly OpenSubmenu[]>([]);
-  useCloseOnOutsidePointer(layerRef, onClose);
+  useCloseOnOutsidePointer(layerRef, props.opener, onClose);
   const root: Panel = { label: props.label, entries: props.entries, anchor: props.anchor };
   const panels = [root, ...submenus.map((each) => each.panel)];
   const actionsAt = (depth: number): PanelActions & { readonly canGoLeft: boolean } => {

@@ -31,17 +31,21 @@ export { Markdown } from './markdown.tsx';
 export { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
+  ChangedDot,
   KeyCap,
   SettingsLinkRow,
   SettingsList,
   SettingsListItem,
   SettingsNextProvider,
+  SettingsNotice,
   SettingsPane,
   SettingsRow,
   SettingsSection,
+  SettingsSelect,
   SettingsTitle,
   Switch,
   useIsOpenNext,
+  type SettingsOption,
 } from './settings-parts.tsx';
 export {
   isInShortcutPopup,
@@ -53,6 +57,7 @@ export {
   useShortcut,
   useShortcutLabel,
   useShortcutLabeler,
+  useShortcutRecorder,
   withShortcutLabel,
   type CollectScopes,
 } from './shortcuts.tsx';

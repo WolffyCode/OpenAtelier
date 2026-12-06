@@ -23,6 +23,8 @@ export interface WorkbenchProps {
   readonly platform: PlatformCapabilities;
   /** 按哪个系统认键，和用户改过的快捷键（需求 0045）。 */
   readonly keyboard: KeyboardSettings;
+  /** 用户开始在设置里录键、录完了；在页面之前就截走的键（全屏键）录的时候要放开，不然录不到（需求 0052）。 */
+  readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
 }
 
 /** 中间那一块和底下的状态栏：当前画布，设置开着时换成设置页（需求 0048）。 */
@@ -44,7 +46,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
-          <WorkbenchShortcuts keyboard={props.keyboard}>
+          <WorkbenchShortcuts keyboard={props.keyboard} onRecordingChange={props.onRecordingChange}>
             <ChatFallbackProvider view={RawChatItem}>
               <div className={styles.window}>
                 <Titlebar className={styles.titlebar} />
