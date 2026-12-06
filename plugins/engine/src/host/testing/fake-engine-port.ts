@@ -5,6 +5,7 @@
 import { MANAGED_LABEL } from '../client/engine-gateway.ts';
 import type {
   EngineConfigInput,
+  EngineFileUpload,
   EngineMessage,
   EnginePermissionResponse,
   EnginePort,
@@ -31,6 +32,7 @@ import {
   type EngineRetirement,
   type EngineSubagent,
   type EngineTimelinePage,
+  type EngineUploadedFile,
   type EngineWithdrawal,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
@@ -52,6 +54,8 @@ const READY: EngineWatch = { ready: Promise.resolve(), release: async () => unde
 const TIMESTAMP = '2026-12-04T00:00:00.000Z';
 // 没有行时分叉历史报的条数：照测试里常用的「两轮」
 const FAKE_FORK_ITEM_COUNT = 4;
+// 假引擎存文件的目录：只是个名字，不真的写盘
+const FAKE_UPLOADS = '/fake-engine/uploads';
 /** 子 agent 的过程有自己的 epoch，跟所属对话的不是一个。 */
 const SUBAGENT_EPOCH = 'sub-epoch';
 
@@ -85,6 +89,10 @@ export class FakeEnginePort implements EnginePort {
     title: 'Chat history',
     text: '<chat-history-summary>两轮</chat-history-summary>',
   };
+  /** 交来存的文件，按先后；`bytes` 是交来的内容。 */
+  readonly uploads: (EngineUploadedFile & { readonly bytes: Uint8Array })[] = [];
+  /** 设了就让下一次存文件失败，错误文字是它。 */
+  uploadFailure: string | undefined;
   private readonly subagents = new Map<string, EngineSubagent>();
   private readonly subagentRows = new Map<string, StoredRow[]>();
   private subagentListener: SubagentListener | undefined;
@@ -401,6 +409,25 @@ export class FakeEnginePort implements EnginePort {
     items.splice(0, index + 1);
     this.pushQueue(agentId, false, items);
     return undefined;
+  }
+
+  /** 照引擎存一份：id 按先后编，路径在假的上传目录里，大小按交来的内容算。 */
+  async uploadFile(file: EngineFileUpload): Promise<EngineUploadedFile> {
+    this.calls.push(`uploadFile ${file.fileName} ${file.mimeType}`);
+    if (this.uploadFailure !== undefined) {
+      throw new Error(this.uploadFailure);
+    }
+    const id = `upload_${String(this.uploads.length + 1)}`;
+    const stored: EngineUploadedFile = {
+      type: 'uploaded_file',
+      id,
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      size: file.bytes.byteLength,
+      path: `${FAKE_UPLOADS}/${id}/${file.fileName}`,
+    };
+    this.uploads.push({ ...stored, bytes: file.bytes });
+    return stored;
   }
 
   /** 照引擎回到边界为止的历史：这里固定给 `forkContextAttachment`，条数按边界前的行数算。 */

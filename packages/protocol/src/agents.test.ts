@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { z } from 'zod';
 import { agentsContract } from './agents.ts';
+import { attachmentRoleOf } from './agents/agent.ts';
 import { chatItemSchema } from './agents/chat-item.ts';
 import { hostContract } from './host.ts';
 import { workspacesContract } from './workspaces.ts';
@@ -14,6 +15,23 @@ const chatHistory = {
   text: '<chat-history-summary>……</chat-history-summary>',
   itemCount: 4,
   sourceAgentId: '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50',
+};
+const storedImage = {
+  id: 'upload_1',
+  name: 'shot.png',
+  mimeType: 'image/png',
+  size: 2048,
+  path: '/data/oa/engine/uploads/upload_1/shot.png',
+};
+const uploadedImage = { kind: 'uploadedFile', role: 'image', ...storedImage };
+const uploadedFile = {
+  kind: 'uploadedFile',
+  role: 'file',
+  id: 'upload_2',
+  name: 'notes.md',
+  mimeType: 'text/markdown',
+  size: 12,
+  path: '/data/oa/engine/uploads/upload_2/notes.md',
 };
 const position = { epoch: 'ep', seqStart: 3, seqEnd: 5 };
 const itemBase = { provider: 'claude', turnId: 't1', at: '2026-12-04T10:00:00.000Z', position };
@@ -183,10 +201,30 @@ const samples: Record<string, Sample> = {
         message: { ...message, attachments: [chatHistory] },
         activeTurnBehavior: 'interrupt',
       },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, text: '', attachments: [uploadedImage, uploadedFile] },
+        activeTurnBehavior: 'queue',
+      },
     ],
     invalid: [
       { agentId: AGENT_ID, message },
       { agentId: AGENT_ID, message, activeTurnBehavior: 'later' },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, attachments: [{ ...uploadedImage, role: 'video' }] },
+        activeTurnBehavior: 'steer',
+      },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, attachments: [{ ...uploadedFile, size: -1 }] },
+        activeTurnBehavior: 'steer',
+      },
+      {
+        agentId: AGENT_ID,
+        message: { ...message, attachments: [{ ...uploadedFile, path: '' }] },
+        activeTurnBehavior: 'steer',
+      },
       {
         agentId: AGENT_ID,
         message: { ...message, attachments: [{ ...chatHistory, kind: 'file' }] },
@@ -198,6 +236,35 @@ const samples: Record<string, Sample> = {
         activeTurnBehavior: 'steer',
       },
     ],
+  },
+  'uploadAttachment 的入参': {
+    schema: methods.uploadAttachment.input,
+    valid: [
+      { source: { kind: 'path', path: '/data/me/shot.png' } },
+      { source: { kind: 'data', name: 'paste.png', mimeType: 'image/png', data: 'iVBORw0KGgo=' } },
+    ],
+    invalid: [
+      {},
+      { source: { kind: 'path', path: '' } },
+      { source: { kind: 'data', name: '', mimeType: 'image/png', data: 'iVBORw0KGgo=' } },
+      { source: { kind: 'data', name: 'a.png', mimeType: 'image/png', data: '' } },
+      { source: { kind: 'url', url: 'https://example.com/a.png' } },
+    ],
+  },
+  'readUpload 的入参': {
+    schema: methods.readUpload.input,
+    valid: [{ path: storedImage.path }],
+    invalid: [{}, { path: '' }],
+  },
+  'readUpload 的出参': {
+    schema: methods.readUpload.output,
+    valid: [{ data: 'iVBORw0KGgo=', mimeType: 'image/png' }],
+    invalid: [{ data: 'iVBORw0KGgo=' }, { data: 'x', mimeType: '' }],
+  },
+  'uploadAttachment 的出参': {
+    schema: methods.uploadAttachment.output,
+    valid: [{ attachment: uploadedImage }, { attachment: uploadedFile }],
+    invalid: [{ attachment: chatHistory }, { attachment: { ...uploadedFile, id: '' } }],
   },
   'forkContext 的入参': {
     schema: methods.forkContext.input,
@@ -551,6 +618,7 @@ describe.each(Object.entries(samples))('%s', (_name, sample) => {
 // 每一类条目的 data 一个合法样例
 const itemSamples: readonly { readonly kind: string; readonly data: unknown }[] = [
   { kind: 'message.user', data: { text: '你好', messageId: 'm-1' } },
+  { kind: 'message.user', data: { text: '', messageId: null, images: [storedImage] } },
   { kind: 'message.assistant', data: { text: '好的' } },
   { kind: 'reasoning', data: { text: '想一想' } },
   {
@@ -797,6 +865,7 @@ test('三个服务的方法和话题都在', () => {
     'get',
     'listProviders',
     'promoteQueued',
+    'readUpload',
     'reload',
     'rename',
     'respond',
@@ -805,6 +874,7 @@ test('三个服务的方法和话题都在', () => {
     'stopBackgroundWork',
     'switchProvider',
     'unarchive',
+    'uploadAttachment',
     'withdrawQueued',
   ]);
   expect(Object.keys(agentsContract.topics).toSorted()).toEqual([
@@ -832,6 +902,8 @@ test('新方法的风险等级', () => {
     promoteQueued: all.promoteQueued.risk,
     stopBackgroundWork: all.stopBackgroundWork.risk,
     rewind: all.rewind.risk,
+    uploadAttachment: all.uploadAttachment.risk,
+    readUpload: all.readUpload.risk,
   }).toEqual({
     rename: 'safe',
     unarchive: 'safe',
@@ -842,7 +914,20 @@ test('新方法的风险等级', () => {
     promoteQueued: 'privileged',
     stopBackgroundWork: 'destructive',
     rewind: 'destructive',
+    uploadAttachment: 'privileged',
+    readUpload: 'read',
   });
+});
+
+test('png、jpeg、gif、webp 当图片交给模型，别的当文件', () => {
+  expect(
+    ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'IMAGE/PNG'].map(attachmentRoleOf),
+  ).toEqual(['image', 'image', 'image', 'image', 'image']);
+  expect(['image/svg+xml', 'image/heic', 'text/markdown'].map(attachmentRoleOf)).toEqual([
+    'file',
+    'file',
+    'file',
+  ]);
 });
 
 test('改名的标题去掉首尾空白', () => {

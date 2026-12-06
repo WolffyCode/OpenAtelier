@@ -249,6 +249,40 @@ describe('条目', () => {
     expect(items[7]?.data).toMatchObject({ fromModel: null, toModel: null });
   });
 
+  test('自己发的消息带着引擎记下的图片（名字是它存的文件名）；没有图片时不带 images', () => {
+    const image = {
+      id: 'upload_1',
+      fileName: 'shot.png',
+      mimeType: 'image/png',
+      size: 2048,
+      path: '/data/oa/engine/uploads/upload_1/shot.png',
+    };
+    const withImage = toChatItem(
+      { ...row, item: { type: 'user_message', text: '', messageId: 'srv', images: [image] } },
+      'ep',
+      ignoreLog,
+    );
+    expect(withImage?.data).toEqual({
+      text: '',
+      messageId: 'srv',
+      images: [
+        {
+          id: 'upload_1',
+          name: 'shot.png',
+          mimeType: 'image/png',
+          size: 2048,
+          path: '/data/oa/engine/uploads/upload_1/shot.png',
+        },
+      ],
+    });
+    const empty = toChatItem(
+      { ...row, item: { type: 'user_message', text: 'u', images: [] } },
+      'ep',
+      ignoreLog,
+    );
+    expect(empty?.data).toEqual({ text: 'u', messageId: null });
+  });
+
   test('引擎插件贡献的条目不往外送', () => {
     expect(
       toChatItem({ ...row, item: { type: 'plugin', id: 'p', pluginId: 'x' } }, 'ep', ignoreLog),

@@ -10,6 +10,7 @@ import type {
   EngineConfigInput,
   EngineCreateInput,
   EngineFetchInput,
+  EngineFileUpload,
   EngineMessage,
   EnginePermissionResponse,
   EnginePort,
@@ -39,6 +40,7 @@ import {
   engineSubagentSchema,
   engineSubagentTimelineSchema,
   engineTimelinePageSchema,
+  engineUploadResultSchema,
   engineWithdrawalSchema,
   engineWorkspaceSchema,
   type EngineAgent,
@@ -48,6 +50,7 @@ import {
   type EngineQueueMiss,
   type EngineSubagent,
   type EngineTimelinePage,
+  type EngineUploadedFile,
   type EngineWithdrawal,
 } from '../translate/engine-shapes.ts';
 
@@ -104,12 +107,6 @@ function toEngineResponse(response: EnginePermissionResponse) {
   };
 }
 
-function imagesOf(message: EngineMessage) {
-  return message.images === undefined
-    ? {}
-    : { images: message.images.map((image) => ({ ...image })) };
-}
-
 /** 引擎客户端外面的一层：调方法、按白名单解析回复；订阅转给 `engine-watchers.ts`。 */
 export class EngineGateway implements EnginePort {
   readonly client: EngineClient;
@@ -153,7 +150,6 @@ export class EngineGateway implements EnginePort {
       clientMessageId: input.message.messageId,
       labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value },
       ...createChoice(input),
-      ...imagesOf(input.message),
       ...toEngineAttachments(input.message.attachments),
     });
     return parseOrExplain(engineAgentSchema, created, 'createAgent');
@@ -168,7 +164,6 @@ export class EngineGateway implements EnginePort {
     const receipt = await this.client.sendAgentMessage(agentId, message.text, {
       messageId: message.messageId,
       activeTurnBehavior,
-      ...imagesOf(message),
       ...toEngineAttachments(message.attachments),
     });
     const isQueued = receipt.deliveryStatus === 'queued';
@@ -191,7 +186,6 @@ export class EngineGateway implements EnginePort {
       text: input.message.text,
       messageId: input.message.messageId,
       ...optionalChoice(input),
-      ...imagesOf(input.message),
       ...toEngineAttachments(input.message.attachments),
       ...(input.shouldQueue ? { activeTurnBehavior: 'queue' as const } : {}),
     });
@@ -359,6 +353,20 @@ export class EngineGateway implements EnginePort {
       boundary === undefined ? {} : { boundaryCursor: { ...boundary } },
     );
     return parseOrExplain(engineForkContextSchema, context, 'buildAgentForkContext');
+  }
+
+  /** `file.upload.request` 加文件帧：引擎存到它的上传目录里；没存成时回复里只有一段错误文字。 */
+  async uploadFile(file: EngineFileUpload): Promise<EngineUploadedFile> {
+    const result: unknown = await this.client.uploadFile({
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      bytes: file.bytes,
+    });
+    const { file: stored, error } = parseOrExplain(engineUploadResultSchema, result, 'uploadFile');
+    if (stored === null) {
+      throw new Error(error ?? '引擎没说原因');
+    }
+    return stored;
   }
 
   /** `agent.rewind.request`：没撤成时引擎客户端抛错，错误文字就是原因。 */

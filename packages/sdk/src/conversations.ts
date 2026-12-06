@@ -2,6 +2,7 @@ import type {
   ActiveTurnBehavior,
   Agent,
   AgentId,
+  AttachmentSource,
   BackgroundWorkItem,
   ChatItem,
   Cursor,
@@ -10,8 +11,8 @@ import type {
   MessageAttachment,
   QueueState,
   RewindMode,
+  StoredFile,
   Subagent,
-  UserMessageInput,
   WorkspaceId,
 } from '@openatelier/protocol';
 
@@ -44,7 +45,12 @@ export interface LocalUserMessage {
   /** 发出的时间。 */
   readonly at: string;
   readonly position: null;
-  readonly data: { readonly text: string; readonly messageId: string };
+  /** 跟回声的 `message.user` 一样：随它发的图片在 `images` 里（引擎存下的那份），没有图片时不带。 */
+  readonly data: {
+    readonly text: string;
+    readonly messageId: string;
+    readonly images?: readonly StoredFile[];
+  };
   /** `sending` 请求还没回；`sent` host 收下了，还在等回声。 */
   readonly delivery: 'sending' | 'sent';
 }
@@ -68,17 +74,16 @@ export interface ConversationWindow {
   readonly isLoadingOlder: boolean;
 }
 
-/** 草稿里的一张图片：base64 和类型，跟发消息时的一样。 */
-export type DraftImage = NonNullable<UserMessageInput['images']>[number];
-
 /**
  * 输入框的草稿：同一个客户端里同一个对话一份，几处的输入框内容同步。目录和提供方选择只在草稿阶段有，
  * 建出来以后看 `agent`。这一版只放在内存里，刷新就没了。
  */
 export interface ConversationDraft {
   readonly text: string;
-  readonly images: readonly DraftImage[];
-  /** 随第一条消息带的附件（比如分叉带来的一段历史）；发出去时跟文字一起从草稿里拿走，给空数组就是去掉。 */
+  /**
+   * 随下一条消息带的附件：分叉带来的一段历史、交给引擎存好的文件和图片（{@link SharedConversations.attach}）。
+   * 发出去时跟文字一起从草稿里拿走；给空数组就是全去掉，去掉一个就给去掉它以后的那一组。
+   */
   readonly attachments: readonly MessageAttachment[];
   readonly workspaceId: WorkspaceId | null;
   readonly choice: ProviderChoice | null;
@@ -197,10 +202,18 @@ export interface SharedConversations {
    */
   subscribe(key: ConversationKey, listener: () => void): () => void;
   /**
-   * 改草稿：文字、图片随时能改，几处的输入框共用这一份；目录和提供方选择只在草稿阶段能改。
+   * 改草稿：文字、附件随时能改，几处的输入框共用这一份；目录和提供方选择只在草稿阶段能改。
    * @throws 这个对话没有使用者，或者不是草稿却要改目录、提供方时
    */
   setDraft(key: ConversationKey, patch: Partial<ConversationDraft>): void;
+  /**
+   * 把文件交给这个对话所在的 host 上的内部引擎存一份，加到草稿附件的最后（需求 0064）：`path` 是那台 host 上的文件
+   * （用文件选择器在那台上选），`data` 是 base64（比如粘贴的图片）。几个按给的顺序一个个交，都交好了才一起加进草稿；
+   * 有一个失败就整批不加。交的时候对话被放手了就不加。png、jpeg、gif、webp 当图片，别的当文件。
+   * @throws 这个对话没有使用者时；（Promise 失败）`RemoteError`：太大（`INVALID_INPUT`，`details.reason` 为
+   * `tooLarge`）、不是文件（`INVALID_INPUT`，`notFile`）、不存在（`NOT_FOUND`），以及调用本身的错误
+   */
+  attach(key: ConversationKey, sources: readonly AttachmentSource[]): Promise<void>;
   /**
    * 暂存换提供方：不马上换，下一条消息发出时一起提交。给 `null` 或者选回对话现在的提供方就是取消；
    * 对话在别处已经换到了这个提供方时自动作废。
@@ -208,7 +221,7 @@ export interface SharedConversations {
    */
   stageSwitch(key: ConversationKey, choice: ProviderChoice | null): void;
   /**
-   * 把草稿里的文字和图片发出去。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
+   * 把草稿里的文字和附件发出去（有文字或者有附件才发，照内部引擎）。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
    * 有暂存的切换时换提供方；否则直接发，运行中怎么办由 `activeTurnBehavior` 明确给出。
    * 草稿没选目录时建对话不带目录，host 给它建一个私有目录（目录的 `kind` 是 `private`）。
    * @throws（Promise 失败）`RemoteError`：没有内容、没选提供方（`INVALID_INPUT`），正在建（`CONFLICT`），

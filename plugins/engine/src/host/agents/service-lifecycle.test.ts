@@ -49,6 +49,7 @@ function setUp() {
     },
     log: () => undefined,
     privateRoot: join(openatelierHome, 'private'),
+    uploadsRoot: join(openatelierHome, 'uploads'),
   });
   return { lifecycle, statuses, ports };
 }
@@ -105,6 +106,7 @@ describe('服务跟着引擎走', () => {
       },
       log: (message) => logs.push(message),
       privateRoot: join(openatelierHome, 'private'),
+      uploadsRoot: join(openatelierHome, 'uploads'),
     });
     lifecycle.update(state('running'));
     await lifecycle.settled();

@@ -1,8 +1,10 @@
 import {
   agentIdSchema,
+  attachmentRoleOf,
   RemoteError,
   type ActiveTurnBehavior,
   type Agent,
+  type AttachmentSource,
   type ChatHistoryAttachment,
   type Cursor,
   type PermissionResponse,
@@ -10,6 +12,7 @@ import {
   type QueuedMessage,
   type RewindMode,
   type TimelinePage,
+  type UploadedFileAttachment,
   type Workspace,
 } from '@openatelier/sdk';
 import type {
@@ -20,7 +23,7 @@ import type {
   EngineProviderChoice,
 } from '../client/engine-port.ts';
 import type { EngineWatch } from '../client/engine-watchers.ts';
-import { toChatHistory } from '../translate/attachments.ts';
+import { toChatHistory, toUploadedFile } from '../translate/attachments.ts';
 import { toChatItem } from '../translate/chat-item.ts';
 import {
   engineItemSchema,
@@ -37,6 +40,7 @@ import {
   toQueuedMessage,
   toWorkspace,
 } from '../translate/records.ts';
+import { readAttachmentSource, readStoredFile } from './attachment-files.ts';
 import { BackgroundWorkBoard } from './background-work-board.ts';
 import { FeedPool } from './feed-pool.ts';
 import { Mirror } from './mirror.ts';
@@ -63,6 +67,8 @@ export interface EngineSessionOptions {
   readonly log: TimelineFeedLog;
   /** 私有目录的根（`$OPENATELIER_HOME/private`），不用先建好。 */
   readonly privateRoot: string;
+  /** 引擎存上传文件的目录：看图时只认这里面的。还没交过文件时可以不存在。 */
+  readonly uploadsRoot: string;
 }
 
 /** 新建对话的参数：不给目录时建在这个对话的私有目录里。 */
@@ -337,6 +343,37 @@ export class EngineSession {
       throw rejected;
     }
     return attachment;
+  }
+
+  /**
+   * 把一个文件交给引擎存一份，回随消息带的附件（需求 0064）。引擎没存下时只给一段错误文字，不读它，只进日志。
+   * @throws `RemoteError`：读不了这个文件（见 `readAttachmentSource`），引擎没存下（`CONFLICT`，`details.reason` 为
+   * `rejected`）
+   */
+  async uploadAttachment(source: AttachmentSource): Promise<UploadedFileAttachment> {
+    const file = await readAttachmentSource(source);
+    try {
+      const stored = await this.port.uploadFile(file);
+      return toUploadedFile(stored, attachmentRoleOf(file.mimeType));
+    } catch (error) {
+      this.options.log('引擎没存下要随消息带的文件', {
+        fileName: file.fileName,
+        error: String(error),
+      });
+      throw new RemoteError({
+        code: 'CONFLICT',
+        message: `引擎没存下「${file.fileName}」`,
+        details: { reason: 'rejected' },
+      });
+    }
+  }
+
+  /**
+   * 读回引擎存下的一个文件（看图用）：只认引擎上传目录里的，见 `readStoredFile`。
+   * @throws `RemoteError`：不在上传目录里（`INVALID_INPUT`，`details.reason` 为 `notUpload`）、不在了（`NOT_FOUND`）
+   */
+  readUpload(path: string): Promise<{ readonly data: string; readonly mimeType: string }> {
+    return readStoredFile(path, this.options.uploadsRoot);
   }
 
   /**

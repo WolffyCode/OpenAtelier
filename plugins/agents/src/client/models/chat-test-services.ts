@@ -199,6 +199,13 @@ function staticList(agents: readonly Agent[]): AgentListLease {
   };
 }
 
+// 对话卡的测试用不到的那几样：调到就报错
+const UNUSED_CONVERSATION_METHODS = {
+  createDraft: () => notUsed('conversations.createDraft'),
+  fork: () => notUsed('conversations.fork'),
+  attach: () => notUsed('conversations.attach'),
+} satisfies Partial<SharedConversations>;
+
 /** 记下每一份引用要不要全文、放没放手。 */
 function recordLeases() {
   const leases: { isFull: boolean; isReleased: boolean }[] = [];
@@ -299,8 +306,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   };
   const list = staticList(agents);
   const service: SharedConversations = {
-    createDraft: () => notUsed('conversations.createDraft'),
-    fork: () => notUsed('conversations.fork'),
+    ...UNUSED_CONVERSATION_METHODS,
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {

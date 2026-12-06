@@ -5,6 +5,7 @@ import {
   type agentsContract,
   type ErrorCode,
   type HostId,
+  type StoredFile,
   type UserMessageInput,
 } from '@openatelier/protocol';
 import type { SendResult, ServiceProxy } from '@openatelier/sdk';
@@ -31,29 +32,23 @@ function messageOf(messageId: string, content: SentContent): UserMessageInput {
   return {
     messageId,
     text: content.text,
-    ...(content.images.length === 0 ? {} : { images: [...content.images] }),
     ...(content.attachments.length === 0 ? {} : { attachments: [...content.attachments] }),
   };
 }
 
 /**
- * 照内部引擎的输入框：发的时候先把文字从草稿里拿走（界面上输入框马上清空、本地消息马上出现），
- * 文字两头的空白去掉；没有文字也没有图片时不发。
+ * 照内部引擎的输入框：发的时候先把文字和附件从草稿里拿走（界面上输入框马上清空、本地消息马上出现），
+ * 文字两头的空白去掉；没有文字也没有附件时不发。
  */
 function takeContent(record: ConversationRecord): SentContent {
   const { draft } = record.current();
   const text = draft.text.trim();
-  if (text === '' && draft.images.length === 0) {
+  if (text === '' && draft.attachments.length === 0) {
     throw refuse('INVALID_INPUT', '没有要发的内容');
   }
   record.draftRevision += 1;
-  record.update({ draft: { ...draft, text: '', images: [], attachments: [] } });
-  return {
-    text,
-    images: draft.images,
-    attachments: draft.attachments,
-    revision: record.draftRevision,
-  };
+  record.update({ draft: { ...draft, text: '', attachments: [] } });
+  return { text, attachments: draft.attachments, revision: record.draftRevision };
 }
 
 /** 没发成：把文字放回草稿。发送期间有人又改过草稿就不放，免得盖掉新写的。 */
@@ -62,12 +57,28 @@ function restoreContent(record: ConversationRecord, content: SentContent): void 
     return;
   }
   const { draft } = record.current();
-  const { text, images, attachments } = content;
-  record.update({ draft: { ...draft, text, images, attachments } });
+  const { text, attachments } = content;
+  record.update({ draft: { ...draft, text, attachments } });
+}
+
+// 随消息发的图片：引擎存下的那几份（回声上的 images 跟它一样）
+function imagesOf(message: UserMessageInput): StoredFile[] {
+  return (message.attachments ?? []).flatMap((attachment) => {
+    if (attachment.kind !== 'uploadedFile' || attachment.role !== 'image') {
+      return [];
+    }
+    const { id, name, mimeType, size, path } = attachment;
+    return [{ id, name, mimeType, size, path }];
+  });
 }
 
 function showLocalMessage(record: ConversationRecord, message: UserMessageInput): void {
-  const local = { messageId: message.messageId, text: message.text, at: new Date().toISOString() };
+  const local = {
+    messageId: message.messageId,
+    text: message.text,
+    images: imagesOf(message),
+    at: new Date().toISOString(),
+  };
   record.updateWindow((window) => addLocalMessage(window, local));
 }
 

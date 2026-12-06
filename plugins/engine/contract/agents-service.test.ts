@@ -1,12 +1,12 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
  * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
- * 回合统计、后台任务、撤回、子 agent、分叉、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
+ * 回合统计、后台任务、撤回、子 agent、分叉、附件、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
  * 引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
 import { randomUUID } from 'node:crypto';
-import { readdir, realpath } from 'node:fs/promises';
+import { readdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   RemoteError,
@@ -21,6 +21,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { EngineSession } from '../src/host/agents/engine-session.ts';
 import { privateRootOf } from '../src/host/agents/private-directories.ts';
+import { engineUploadsOf } from '../src/host/config/engine-home.ts';
 import type { TimelineFeed } from '../src/host/agents/timeline-feed.ts';
 import { EngineGateway, MANAGED_LABEL } from '../src/host/client/engine-gateway.ts';
 import { startEngine, type EngineSession as RunningEngine } from './support/engine-session.ts';
@@ -42,6 +43,7 @@ function sessionOptions() {
   return {
     log: (text: string) => logs.push(text),
     privateRoot: privateRootOf(environment.openatelierHome),
+    uploadsRoot: engineUploadsOf(environment.openatelierHome),
   };
 }
 
@@ -647,6 +649,67 @@ describe('分叉', () => {
       code: 'CONFLICT',
       details: { reason: 'rejected' },
     });
+  });
+});
+
+// 1×1 的 png，引擎按图片收得下
+const PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+describe('附件（需求 0064）', () => {
+  test('交一张图和一个文件给引擎存，带着发：模型收到图片和那个文件的路径；历史里那条消息记着图片、不记文件', async () => {
+    const imagePath = join(environment.projectDirectory, 'pixel.png');
+    const notesPath = join(environment.projectDirectory, 'notes.md');
+    await writeFile(imagePath, Buffer.from(PIXEL_PNG, 'base64'));
+    await writeFile(notesPath, '# notes');
+    const image = await session.uploadAttachment({ kind: 'path', path: imagePath });
+    const notes = await session.uploadAttachment({ kind: 'path', path: notesPath });
+    expect(image).toMatchObject({ kind: 'uploadedFile', role: 'image', name: 'pixel.png' });
+    expect(notes).toMatchObject({ role: 'file', name: 'notes.md', mimeType: 'text/markdown' });
+    // 引擎存的是一份拷贝，在它自己的上传目录里；看图读回来的就是那张图
+    expect(image.path).not.toBe(imagePath);
+    await expect(session.readUpload(image.path)).resolves.toEqual({
+      data: PIXEL_PNG,
+      mimeType: 'image/png',
+    });
+
+    const agentId = randomUUID();
+    await session.createAgent({
+      agentId,
+      workspaceId,
+      provider: 'claude',
+      message: { ...message('please MARK_ATTACHED'), attachments: [image, notes] },
+    });
+    await waitForIdle(agentId);
+    const [request] = environment.fakeModel.requestsMentioning('MARK_ATTACHED');
+    expect(request?.bodyText).toContain('"type":"image"');
+    expect(request?.bodyText).toContain(notes.path);
+
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 50 });
+    const sent = page.items.find((item) => item.kind === 'message.user');
+    expect(sent?.kind === 'message.user' ? sent.data.images : undefined).toMatchObject([
+      { id: image.id, name: 'pixel.png', mimeType: 'image/png' },
+    ]);
+  });
+
+  test('只有图片、没有文字也能发', async () => {
+    const pasted = await session.uploadAttachment({
+      kind: 'data',
+      name: 'paste.png',
+      mimeType: 'image/png',
+      data: PIXEL_PNG,
+    });
+    const agentId = randomUUID();
+    await session.createAgent({
+      agentId,
+      workspaceId,
+      provider: 'claude',
+      message: { ...message(''), attachments: [pasted] },
+    });
+    await waitForIdle(agentId);
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 50 });
+    const sent = page.items.find((item) => item.kind === 'message.user');
+    expect(sent?.data).toMatchObject({ text: '', images: [{ name: 'paste.png' }] });
   });
 });
 

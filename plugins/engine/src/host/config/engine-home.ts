@@ -33,6 +33,14 @@ export function engineHomeOf(openatelierHome: string): string {
   return join(openatelierHome, ENGINE_DIRECTORY);
 }
 
+// 引擎把交给它的文件存在数据目录下的这里（引擎的 file-upload/index.ts）
+const UPLOADS_DIRECTORY = 'uploads';
+
+/** 引擎存上传文件的目录。 */
+export function engineUploadsOf(openatelierHome: string): string {
+  return join(engineHomeOf(openatelierHome), UPLOADS_DIRECTORY);
+}
+
 /** 引擎配置文件的位置。 */
 export function engineConfigPathOf(engineHome: string): string {
   return join(engineHome, CONFIG_FILE_NAME);

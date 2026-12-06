@@ -8,7 +8,7 @@ import {
   type ChatItem,
   type Cursor,
 } from '@openatelier/sdk';
-import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -37,12 +37,15 @@ async function setUp() {
   const port = new FakeEnginePort();
   port.addWorkspace('wks_1', '/tmp/project');
   port.putAgent(fakeAgent({ id: AGENT, workspaceId: 'wks_1' }));
-  const privateRoot = join(await mkdtemp(join(temporaryRoot, 'home-')), 'private');
+  const home = await mkdtemp(join(temporaryRoot, 'home-'));
+  const privateRoot = join(home, 'private');
+  const uploadsRoot = join(home, 'uploads');
   const session = await EngineSession.start(port, {
     log: (text: string) => logs.push(text),
     privateRoot,
+    uploadsRoot,
   });
-  return { port, session, privateRoot };
+  return { port, session, privateRoot, uploadsRoot };
 }
 
 async function expectCode(promise: Promise<unknown>, code: string) {
@@ -968,6 +971,88 @@ describe('分叉', () => {
     await expect(agents.methods.forkContext(input, call)).resolves.toEqual({
       attachment: chatHistory,
     });
+  });
+});
+
+describe('附件', () => {
+  test('把这台电脑上的文件交给引擎存一份：图片当图片、别的当文件，名字、路径是引擎存下的', async () => {
+    const { port, session } = await setUp();
+    const image = join(temporaryRoot, 'shot.png');
+    const notes = join(temporaryRoot, 'notes.md');
+    await writeFile(image, Buffer.from([1, 2, 3]));
+    await writeFile(notes, '# 笔记');
+    await expect(session.uploadAttachment({ kind: 'path', path: image })).resolves.toEqual({
+      kind: 'uploadedFile',
+      role: 'image',
+      id: 'upload_1',
+      name: 'shot.png',
+      mimeType: 'image/png',
+      size: 3,
+      path: '/fake-engine/uploads/upload_1/shot.png',
+    });
+    await expect(session.uploadAttachment({ kind: 'path', path: notes })).resolves.toMatchObject({
+      role: 'file',
+      mimeType: 'text/markdown',
+      name: 'notes.md',
+    });
+    expect([...(port.uploads[0]?.bytes ?? [])]).toEqual([1, 2, 3]);
+  });
+
+  test('粘贴来的 base64：解出来交给引擎', async () => {
+    const { port, session } = await setUp();
+    const data = Buffer.from('图').toString('base64');
+    await expect(
+      session.uploadAttachment({ kind: 'data', name: 'paste.webp', mimeType: 'image/webp', data }),
+    ).resolves.toMatchObject({ role: 'image', name: 'paste.webp' });
+    expect(Buffer.from(port.uploads[0]?.bytes ?? []).toString()).toBe('图');
+  });
+
+  test('引擎没存下：CONFLICT（rejected），引擎的错误文字只进日志；读不了文件的错误原样回', async () => {
+    const { port, session } = await setUp();
+    port.uploadFailure = 'Upload size mismatch';
+    const data = Buffer.from('x').toString('base64');
+    const failing = session.uploadAttachment({
+      kind: 'data',
+      name: 'a.txt',
+      mimeType: 'text/plain',
+      data,
+    });
+    await expectCode(failing, 'CONFLICT');
+    await expect(failing).rejects.toMatchObject({ details: { reason: 'rejected' } });
+    await expect(failing).rejects.not.toMatchObject({
+      message: expect.stringContaining('mismatch'),
+    });
+    expect(logs.some((line) => line.includes('存'))).toBe(true);
+    await expectCode(
+      session.uploadAttachment({ kind: 'path', path: join(temporaryRoot, 'gone.png') }),
+      'NOT_FOUND',
+    );
+  });
+
+  test('看图：只读引擎上传目录里的文件；服务的实现原样回 { data, mimeType }', async () => {
+    const { session, uploadsRoot } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const stored = join(uploadsRoot, 'upload_1', 'shot.png');
+    await mkdir(join(uploadsRoot, 'upload_1'), { recursive: true });
+    await writeFile(stored, Buffer.from([5]));
+    const input = agentsContract.methods.readUpload.input.parse({ path: stored });
+    await expect(agents.methods.readUpload(input, call)).resolves.toEqual({
+      data: Buffer.from([5]).toString('base64'),
+      mimeType: 'image/png',
+    });
+    await expectCode(session.readUpload(join(temporaryRoot, 'outside.png')), 'NOT_FOUND');
+  });
+
+  test('发消息时文件按引擎的 uploaded_file 交出去；服务的实现回 { attachment }', async () => {
+    const { port, session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const data = Buffer.from('x').toString('base64');
+    const input = agentsContract.methods.uploadAttachment.input.parse({
+      source: { kind: 'data', name: 'a.png', mimeType: 'image/png', data },
+    });
+    const { attachment } = await agents.methods.uploadAttachment(input, call);
+    await session.send(AGENT, { ...message, attachments: [attachment] }, 'queue');
+    expect(port.sentMessages.at(-1)?.attachments).toEqual([attachment]);
   });
 });
 

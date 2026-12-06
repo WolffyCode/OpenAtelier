@@ -7,6 +7,7 @@ import type {
   EngineQueueMiss,
   EngineSubagent,
   EngineTimelinePage,
+  EngineUploadedFile,
   EngineWithdrawal,
   EngineWorkspace,
 } from '../translate/engine-shapes.ts';
@@ -24,8 +25,14 @@ import type {
 export interface EngineMessage {
   readonly messageId: string;
   readonly text: string;
-  readonly images?: readonly { readonly data: string; readonly mimeType: string }[] | undefined;
   readonly attachments?: readonly MessageAttachment[] | undefined;
+}
+
+/** 要交给引擎存的一个文件。 */
+export interface EngineFileUpload {
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly bytes: Uint8Array;
 }
 
 /** 提供方和它的设置。 */
@@ -123,6 +130,8 @@ export interface EnginePort {
     agentId: string,
     boundary: { readonly epoch: string; readonly seq: number } | undefined,
   ): Promise<EngineForkContext>;
+  /** 交给引擎存一个文件（存到它自己的上传目录里），回存下的那份。没存成时抛错，错误文字是引擎给的原因。 */
+  uploadFile(file: EngineFileUpload): Promise<EngineUploadedFile>;
   /** 撤回到一条用户消息之前；正在跑的回合引擎自己先停掉。没撤成时抛错。 */
   rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void>;
   fetchTimeline(agentId: string, input: EngineFetchInput): Promise<EngineTimelinePage>;

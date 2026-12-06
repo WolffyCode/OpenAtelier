@@ -502,6 +502,47 @@ describe('假 host：分叉（需求 0059）', () => {
   });
 });
 
+describe('假 host：附件（需求 0064）', () => {
+  test('交文件：粘贴的图片按类型当图片，按路径交的当文件；只有附件也能发，附件随消息交给 host', async () => {
+    const workspace = await openedWorkspace('attach-repo');
+    const draft = client.conversations.createDraft({
+      hostId,
+      workspaceId: workspace.id,
+      choice: { provider: 'claude', model: null, thinkingOptionId: null, modeId: null },
+    });
+    try {
+      const png = Buffer.from([1, 2, 3]).toString('base64');
+      await client.conversations.attach(draft.key, [
+        { kind: 'data', name: 'paste.png', mimeType: 'image/png', data: png },
+        { kind: 'path', path: join(workspace.path, 'notes.md') },
+      ]);
+      const attachments = client.conversations.get(draft.key)?.draft.attachments;
+      const pastedPath = attachments?.[0]?.kind === 'uploadedFile' ? attachments[0].path : '';
+      await expect(agents().call('readUpload', { hostId, path: pastedPath })).resolves.toEqual({
+        data: png,
+        mimeType: 'image/png',
+      });
+      await expect(
+        agents().call('readUpload', { hostId, path: '/fake-host/uploads/none.png' }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect(attachments).toMatchObject([
+        { kind: 'uploadedFile', role: 'image', name: 'paste.png', size: 3 },
+        { kind: 'uploadedFile', role: 'file', name: 'notes.md' },
+      ]);
+      await fake.control.clearCalls();
+      await expect(
+        client.conversations.send(draft.key, { activeTurnBehavior: 'queue' }),
+      ).resolves.toBe('created');
+      const calls = await fake.control.calls();
+      expect(calls.find((call) => call.method === 'create')?.input).toMatchObject({
+        message: { text: '', attachments },
+      });
+    } finally {
+      draft.release();
+    }
+  });
+});
+
 describe('假 host：目录服务', () => {
   test('open：解析符号链接后同一个路径只有一个目录，显示名是最后一段；新目录推给列表，带 ids 只列这几个', async () => {
     const seen = new Map<string, Workspace>();

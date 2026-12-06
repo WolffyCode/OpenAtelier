@@ -4,6 +4,7 @@ import { basename, join, sep } from 'node:path';
 import {
   agentSchema,
   agentsContract,
+  attachmentRoleOf,
   jsonValueSchema,
   PRIVATE_WORKSPACES_DIRECTORY,
   RemoteError,
@@ -486,6 +487,51 @@ function subagentMethods(data: FakeData): Pick<AgentMethods, 'fetchSubagentTimel
   };
 }
 
+// 假 host 不真的存文件，路径只是个名字
+const FAKE_UPLOADS = '/fake-host/uploads';
+// 假 host 不读文件、认不出类型：按路径交来的都当二进制文件；要测图片用 data
+const UNKNOWN_TYPE = 'application/octet-stream';
+
+/**
+ * 照引擎回一份存下的文件：id 按先后编；当图片还是当文件照契约的规矩按类型定。看图只认交过的：
+ * 按 data 交的回原样的 base64，按路径交的回空内容（假 host 不读文件），没交过的回 NOT_FOUND。
+ */
+function attachmentMethods(data: FakeData): Pick<AgentMethods, 'uploadAttachment' | 'readUpload'> {
+  let uploadCount = 0;
+  const stored = new Map<string, { readonly data: string; readonly mimeType: string }>();
+  return {
+    readUpload: async (input) => {
+      data.record(AGENTS, 'readUpload', input);
+      const file = stored.get(input.path);
+      if (file === undefined) {
+        throw new RemoteError({ code: 'NOT_FOUND', message: `${input.path} 不是交过的文件` });
+      }
+      return file;
+    },
+    uploadAttachment: async (input) => {
+      data.record(AGENTS, 'uploadAttachment', input);
+      const { source } = input;
+      uploadCount += 1;
+      const id = `upload_${String(uploadCount)}`;
+      const file =
+        source.kind === 'data'
+          ? {
+              name: source.name,
+              mimeType: source.mimeType,
+              size: Buffer.from(source.data, 'base64').byteLength,
+            }
+          : { name: basename(source.path), mimeType: UNKNOWN_TYPE, size: 0 };
+      const role = attachmentRoleOf(file.mimeType);
+      const path = `${FAKE_UPLOADS}/${id}/${file.name}`;
+      stored.set(path, {
+        data: source.kind === 'data' ? source.data : '',
+        mimeType: file.mimeType,
+      });
+      return { attachment: { kind: 'uploadedFile', role, id, ...file, path } };
+    },
+  };
+}
+
 function forkMethods(data: FakeData): Pick<AgentMethods, 'forkContext'> {
   return {
     forkContext: async (input) => {
@@ -631,6 +677,7 @@ export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAg
           ...agentRewindMethods(data),
           ...subagentMethods(data),
           ...forkMethods(data),
+          ...attachmentMethods(data),
         },
         topics: agentTopics(data),
       });

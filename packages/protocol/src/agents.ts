@@ -2,7 +2,9 @@ import { z } from 'zod';
 import {
   activeTurnBehaviorSchema,
   agentSchema,
+  attachmentSourceSchema,
   chatHistoryAttachmentSchema,
+  uploadedFileAttachmentSchema,
   permissionResponseSchema,
   providerInfoSchema,
   rewindModeSchema,
@@ -193,6 +195,20 @@ const methods = {
     risk: 'destructive',
     describe:
       '停掉一件后台任务（`agents.backgroundWork` 里的一项）；没有这一项回 NOT_FOUND，这一项不能停、没停成回 CONFLICT',
+  }),
+  uploadAttachment: defineRpc({
+    input: z.object({ source: attachmentSourceSchema }),
+    output: z.object({ attachment: uploadedFileAttachmentSchema }),
+    risk: 'privileged',
+    describe:
+      '把一个文件交给内部引擎存一份，回随消息带的附件：path 是这台 host 上的文件，data 是 base64（粘贴来的）。png、jpeg、gif、webp 当图片，别的当文件。超过 50MB 回 INVALID_INPUT（details.reason 为 tooLarge），不是文件回 INVALID_INPUT（details.reason 为 notFile），不存在回 NOT_FOUND',
+  }),
+  readUpload: defineRpc({
+    input: z.object({ path: z.string().min(1) }),
+    output: z.object({ data: z.string(), mimeType: z.string().min(1) }),
+    risk: 'read',
+    describe:
+      '读回内部引擎存下的一个文件（看图用：附件、消息上 images 里的 path），回 base64 和类型。只认引擎的上传目录，别处的回 INVALID_INPUT（details.reason 为 notUpload），不在了回 NOT_FOUND',
   }),
   forkContext: defineRpc({
     input: z.object({ ...agentRef, boundary: cursorSchema.optional() }),
