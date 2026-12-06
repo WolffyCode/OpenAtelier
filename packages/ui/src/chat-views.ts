@@ -62,8 +62,12 @@ export interface ComposerControlViewProps {
   readonly draftText: string;
   /** 现在的选择：草稿时是草稿的，对话里是对话的（有暂存的切换时是暂存的）；还没选时为 `null`。 */
   readonly choice: ProviderChoice | null;
+  /** `choice` 是暂存的：要换到别的 CLI，跟着下一条消息提交。 */
+  readonly isSwitchStaged: boolean;
   /** 这台 host 上的 CLI 和它们的模型、强度、模式；还没取到时为 `null`。 */
   readonly providers: readonly ProviderInfo[] | null;
+  /** 换到这个 CLI 会用的模型、强度、模式（上次用的，没用过就是默认的）；没有这个 CLI 时为 `null`。翻看时用。 */
+  readonly recallChoice: (providerId: string) => ProviderChoice | null;
   readonly actions: ComposerActions;
 }
 

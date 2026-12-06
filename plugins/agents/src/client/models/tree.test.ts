@@ -10,7 +10,7 @@ import {
   fakeWorkspaces,
 } from './test-services.ts';
 import { CHAT_TYPE } from './chat.ts';
-import { treeModel, withProjectAdded, type TreeState } from './tree.ts';
+import { treeModel, withProjectAdded, withSentDraftsPlaced, type TreeState } from './tree.ts';
 import { ARCHIVED_ENTRY_KEY, conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
@@ -423,5 +423,55 @@ describe('对话树的模型', () => {
     await tree.dispatch('setCollapsed', { key: SECTION_KEYS.projects, isCollapsed: true });
     await tree.dispatch('setProjectsCollapsed', { isCollapsed: false });
     expect(tree.getState().collapsedKeys).toEqual([SECTION_KEYS.chats]);
+  });
+});
+
+describe('从这棵树开出去的新对话', () => {
+  const opened = agentIn('picked');
+  const openedKey = conversationKeyOf(opened.hostId, opened.agent.id);
+  const placeKey = projectKeyOf({ hostId: HOST, workspaceId: opened.agent.workspaceId });
+  const place = { name: 'picked', path: opened.agent.cwd };
+
+  async function treeWith(openedDraftKeys: readonly string[]): Promise<TreeState> {
+    const tree = await createTree();
+    const data = {
+      ...tree.getState().data,
+      conversations: [opened],
+      workspaces: { [placeKey]: place },
+    };
+    return { ...tree.getState(), openedDraftKeys, selectedKey: openedKey, data };
+  }
+
+  test('建出来时目录不在树里就加上，选中的还是那个对话；已经在的不重复加', async () => {
+    const placed = withSentDraftsPlaced(await treeWith([openedKey]));
+    expect(placed.projects.map((each) => each.path)).toEqual([place.path]);
+    expect(placed.selectedKey).toBe(openedKey);
+    expect(placed.openedDraftKeys).toEqual([]);
+    const again = withSentDraftsPlaced({ ...placed, openedDraftKeys: [openedKey] });
+    expect(again.projects).toHaveLength(1);
+  });
+
+  test('别处开的对话、不带目录的对话不加', async () => {
+    expect(withSentDraftsPlaced(await treeWith([])).projects).toEqual([]);
+    const state = await treeWith([openedKey]);
+    const chatOnly = { ...state, data: { ...state.data, chatWorkspaceKeys: [placeKey] } };
+    expect(withSentDraftsPlaced(chatOnly)).toMatchObject({ projects: [], openedDraftKeys: [] });
+  });
+
+  test('目录列表还没推到：先记着，等到了再加', async () => {
+    const state = await treeWith([openedKey]);
+    const early = withSentDraftsPlaced({ ...state, data: { ...state.data, workspaces: {} } });
+    expect(early).toMatchObject({ projects: [], openedDraftKeys: [openedKey] });
+    expect(withSentDraftsPlaced({ ...early, data: state.data }).projects).toHaveLength(1);
+  });
+
+  test('开新对话时记下它', async () => {
+    const tree = await createTree({
+      open: createRecordingOpen().open,
+      conversations: fakeConversations().service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    await tree.dispatch('newConversation', {});
+    expect(tree.getState().openedDraftKeys).toEqual([tree.getState().selectedKey]);
   });
 });

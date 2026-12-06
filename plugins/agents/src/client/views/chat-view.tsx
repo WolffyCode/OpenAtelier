@@ -1,13 +1,14 @@
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
-import { useModelState, useText, type ViewProps } from '@openatelier/ui';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { joinClassNames, useModelState, useText, type ViewProps } from '@openatelier/ui';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
-import { currentChoiceOf } from '../models/chat-choice.ts';
+import { completeChoice, currentChoiceOf } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
 import { timelineRowsOf } from '../models/chat-timeline.ts';
 import {
   chatFrameOf,
+  chatPlaceOf,
   choiceLabelOf,
   composerDataOf,
   type ChatFrame,
@@ -19,6 +20,7 @@ import { ChatRenameBar } from './chat-rename.tsx';
 import { ChatTimeline } from './chat-timeline.tsx';
 import type { RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
+import { useSlideOnLayoutChange } from './use-slide.ts';
 
 type ChatHandle = ModelHandleOf<typeof chatModel>;
 
@@ -30,6 +32,8 @@ function errorText(error: unknown): string {
 
 const PROVIDER_RETRY_MS = 2000;
 const LOADING = 'loading';
+const EMPTY_LAYOUT = 'empty';
+const TALK_LAYOUT = 'talk';
 const PLAIN_BUTTON = 'button';
 
 /** CLI 列表里还有在加载的（刚启动时探测没做完），隔一会儿重新取一次，直到都加载完。 */
@@ -119,7 +123,7 @@ function Composer(props: ComposerOwnProps): ReactNode {
   const text = useText(chatMessages);
   const { state, frame, model, run } = props;
   const data = composerDataOf(state);
-  const { providers, workspaces } = state.sources;
+  const { providers, recentAgents } = state.sources;
   return (
     <ChatComposer
       scope={state.renderScope}
@@ -127,12 +131,15 @@ function Composer(props: ComposerOwnProps): ReactNode {
       draftText={data.draftText}
       choice={data.choice}
       providers={providers}
+      recallChoice={(provider) => completeChoice({ provider }, providers, recentAgents)}
       isRunning={frame.isRunning}
       hasPending={frame.pending.length > 0}
       isDisabled={frame.isInputDisabled}
       sentTexts={sentTextsOf(state)}
-      workspaces={workspaces}
-      workspaceId={data.workspaceId}
+      isEmptyDraft={frame.isEmptyDraft}
+      shouldTakeFocus={state.isInputWanted && !frame.isInputDisabled}
+      onFocusTaken={() => run(model.dispatch('settleInputFocus', {}))}
+      place={chatPlaceOf(state)}
       queue={data.queue}
       switchTarget={data.stagedSwitch === null ? null : choiceLabelOf(data.stagedSwitch, providers)}
       error={composerErrorOf(props, text)}
@@ -142,6 +149,7 @@ function Composer(props: ComposerOwnProps): ReactNode {
       onChoice={(choice) => run(model.dispatch('setChoice', choice))}
       onCancelSwitch={() => run(model.dispatch('cancelSwitch', {}))}
       onWorkspace={(workspaceId) => run(model.dispatch('setDraftWorkspace', { workspaceId }))}
+      onPickWorkspace={() => run(model.dispatch('pickDraftWorkspace', {}))}
       onEditQueued={(messageId) => run(model.dispatch('editQueued', { messageId }))}
       onPromoteQueued={(messageId) => run(model.dispatch('promoteQueued', { messageId }))}
       onCancelQueued={(messageId) => run(model.dispatch('cancelQueued', { messageId }))}
@@ -175,17 +183,34 @@ function rowContextOf(state: ChatState, model: ChatHandle, run: Run): RowContext
   };
 }
 
-/** 对话卡：顶上的横幅、时间线（草稿时是一句「要做点什么？」）、要你处理的请求、输入区。 */
-export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
+/** 中间那一块：空对话是一句标题，发过以后是时间线。 */
+function Body(props: {
+  readonly state: ChatState;
+  readonly frame: ChatFrame;
+  readonly context: RowContext;
+  readonly onLoadOlder: () => void;
+}): ReactNode {
   const text = useText(chatMessages);
-  const { model } = props;
-  const state = useModelState(model);
-  const frame = chatFrameOf(state, props.isReadOnly);
-  const { actionError, run, handlers } = useCommands(model);
-  useProviderRefresh(state.sources.providers, () => run(model.dispatch('refreshProviders', {})));
-  const context = rowContextOf(state, model, run);
+  if (!props.frame.isEmptyDraft) {
+    return <Timeline {...props} />;
+  }
   return (
-    <div className={styles.chat}>
+    <div className={styles.hero}>
+      <h1>{text.emptyDraft}</h1>
+    </div>
+  );
+}
+
+/** 顶上临时出来的：连接和服务的横幅、改名输入框、归档说明。 */
+function TopBars(props: {
+  readonly state: ChatState;
+  readonly frame: ChatFrame;
+  readonly model: ChatHandle;
+  readonly run: Run;
+}): ReactNode {
+  const { state, frame, model, run } = props;
+  return (
+    <>
       <ChatBannerView
         banner={frame.banner}
         onRetry={() => run(model.dispatch('retryConnection', {}))}
@@ -200,25 +225,46 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
       {frame.isArchived ? (
         <ArchivedBar onUnarchive={() => run(model.dispatch('unarchive', {}))} />
       ) : null}
-      {frame.isEmptyDraft ? (
-        <div className={styles.empty}>{text.emptyDraft}</div>
-      ) : (
-        <Timeline
-          state={state}
-          frame={frame}
-          context={context}
-          onLoadOlder={() => run(model.dispatch('loadOlder', {}))}
-        />
-      )}
-      <ChatDock
-        requests={frame.pending}
-        scope={state.renderScope}
-        session={context.session}
-        handlers={handlers}
+    </>
+  );
+}
+
+/**
+ * 对话卡：顶上的横幅、时间线（还没发过时是一句标题）、要你处理的请求、输入区。空对话时标题和输入区在正中间，
+ * 发出第一条后输入区滑到底部，从头到尾是同一个输入框。
+ */
+export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
+  const { model } = props;
+  const state = useModelState(model);
+  const frame = chatFrameOf(state, props.isReadOnly);
+  const { actionError, run, handlers } = useCommands(model);
+  useProviderRefresh(state.sources.providers, () => run(model.dispatch('refreshProviders', {})));
+  const context = rowContextOf(state, model, run);
+  const { isEmptyDraft } = frame;
+  const bottomRef = useRef<HTMLDivElement>(null);
+  useSlideOnLayoutChange(bottomRef, isEmptyDraft ? EMPTY_LAYOUT : TALK_LAYOUT);
+  return (
+    <div className={joinClassNames(styles.chat, isEmptyDraft && styles.isEmpty)}>
+      <div className={styles.aurora} aria-hidden />
+      <TopBars state={state} frame={frame} model={model} run={run} />
+      <Body
+        state={state}
+        frame={frame}
+        context={context}
+        onLoadOlder={() => run(model.dispatch('loadOlder', {}))}
       />
-      {frame.isArchived ? null : (
-        <Composer state={state} frame={frame} actionError={actionError} run={run} model={model} />
-      )}
+      <div ref={bottomRef} className={styles.bottom}>
+        <ChatDock
+          requests={frame.pending}
+          scope={state.renderScope}
+          session={context.session}
+          handlers={handlers}
+        />
+        {frame.isArchived ? null : (
+          <Composer state={state} frame={frame} actionError={actionError} run={run} model={model} />
+        )}
+      </div>
+      {isEmptyDraft ? <div className={styles.heroBelow} /> : null}
     </div>
   );
 }
