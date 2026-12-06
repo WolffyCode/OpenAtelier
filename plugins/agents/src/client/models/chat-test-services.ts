@@ -1,5 +1,6 @@
 import {
   type agentsContract,
+  type workspacesContract,
   type AgentListLease,
   type Conversation,
   type ConversationDraft,
@@ -13,7 +14,6 @@ import {
   type ServiceProxy,
   type SharedConversations,
   type TopicHandle,
-  type workspacesContract,
   type Agent,
 } from '@openatelier/sdk';
 import { TEST_HOST } from './chat-test-data.ts';
@@ -60,7 +60,7 @@ export function createFakeAgents(results: {
   return { proxy, calls };
 }
 
-/** 假的 `ctx.workspaces`：订得上，但不推目录；草稿的默认位置在单测里按对话列表定。 */
+/** 假的 `ctx.workspaces`：订得上，但不推目录；位置下拉直接给输入区喂目录来测。 */
 export function createFakeWorkspaces(): ServiceProxy<typeof workspacesContract> {
   return {
     call: () => notUsed('workspaces.call'),

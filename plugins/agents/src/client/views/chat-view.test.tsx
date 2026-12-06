@@ -2,9 +2,13 @@ import '@openatelier/ui/theme.css';
 import {
   CHAT_DATA_VERSION,
   defineChatRenderer,
+  workspaceIdSchema,
   type ChatItem,
+  type ChatSessionInfo,
   type Conversation,
   type PermissionRequest,
+  type Workspace,
+  type WorkspaceId,
 } from '@openatelier/sdk';
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
 import {
@@ -38,6 +42,7 @@ import {
   createFakeWorkspaces,
   onlineConnection,
 } from '../models/chat-test-services.ts';
+import { ChatComposer } from './chat-composer.tsx';
 import { ChatView } from './chat-view.tsx';
 
 const LOCALE = 'zh-CN';
@@ -121,6 +126,54 @@ async function showChat(
   return { container, conversations, hosts, agents };
 }
 
+const WORKSPACES: readonly Workspace[] = [
+  { id: workspaceIdSchema.parse('ws-a'), path: '/repo/alpha', name: 'alpha' },
+  { id: workspaceIdSchema.parse('ws-b'), path: '/repo/beta', name: 'beta' },
+];
+const SESSION: ChatSessionInfo = {
+  hostId: TEST_HOST,
+  agentId: TEST_AGENT_ID,
+  cli: 'claude',
+  model: 'opus',
+  cwd: null,
+  isDraft: true,
+};
+const noop = () => undefined;
+const COMPOSER_DEFAULTS = {
+  draftText: '',
+  choice: null,
+  providers: null,
+  isRunning: false,
+  hasPending: false,
+  isDisabled: false,
+  sentTexts: [],
+  queue: null,
+  switchTarget: null,
+  error: null,
+  onTextChange: noop,
+  onSend: noop,
+  onStop: noop,
+  onChoice: noop,
+  onCancelSwitch: noop,
+} as const;
+
+function inLocale(child: ReactNode): ReactNode {
+  return <LocaleProvider locale={LOCALE}>{child}</LocaleProvider>;
+}
+
+// 单独画一段界面（不经模型），可以换掉重画；用例结束时卸掉
+function showElement(element: ReactNode) {
+  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  act(() => root.render(inLocale(element)));
+  onTestFinished(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+  return { rerender: (next: ReactNode) => root.render(inLocale(next)) };
+}
+
 function liveWith(items: readonly ChatItem[], patch: Partial<Conversation> = {}): Conversation {
   const window = { ...conversationOf().window, items };
   return conversationOf({ agent: agentOf(), window, ...patch });
@@ -167,6 +220,30 @@ describe('新对话（草稿）', () => {
       .not.toBe(getComputedStyle(normal.element()).color);
     await bypass.click();
     expect(conversations.drafts.at(-1)).toMatchObject({ choice: { modeId: 'bypassPermissions' } });
+  });
+});
+
+describe('位置', () => {
+  test('草稿时位置是下拉，列出这台 host 上的目录，选了交出去；对话里只显示，悬停写不能换', async () => {
+    const onWorkspace = vi.fn<(workspaceId: WorkspaceId) => void>();
+    const scope = createTestChatRenderers().registry.createScope();
+    const composer = (isDraft: boolean) => (
+      <ChatComposer
+        {...COMPOSER_DEFAULTS}
+        scope={scope}
+        session={{ ...SESSION, isDraft }}
+        workspaces={WORKSPACES}
+        workspaceId={null}
+        onWorkspace={onWorkspace}
+      />
+    );
+    const shown = showElement(composer(true));
+    await page.getByRole('button', { name: '位置' }).click();
+    await page.getByRole('menuitemradio', { name: 'beta' }).click();
+    expect(onWorkspace).toHaveBeenCalledWith(WORKSPACES[1]?.id);
+    act(() => shown.rerender(composer(false)));
+    await expect.element(page.getByTitle('对话开始后不能换位置')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: '位置' })).not.toBeInTheDocument();
   });
 });
 
