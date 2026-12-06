@@ -8,6 +8,7 @@ import type {
   HostId,
   ProviderChoice,
   QueueState,
+  RewindMode,
   UserMessageInput,
   WorkspaceId,
 } from '@openatelier/protocol';
@@ -16,6 +17,12 @@ import type {
 export interface ConversationKey {
   readonly hostId: HostId;
   readonly agentId: AgentId;
+}
+
+/** 撤回到哪一条用户消息之前（那条消息条目上的 `messageId`）、撤哪一种。 */
+export interface RewindTarget {
+  readonly messageId: string;
+  readonly mode: RewindMode;
 }
 
 /**
@@ -192,6 +199,15 @@ export interface SharedConversations {
    * 不能停或没停成（`CONFLICT`），以及调用本身的错误
    */
   stopBackgroundWork(key: ConversationKey, itemId: string): Promise<void>;
+  /**
+   * 撤回到一条用户消息之前：只撤对话、只把文件改回去，或者两样一起（这个对话支持哪几种见 `agent.rewind`）。
+   * 正在跑的回合先停掉。撤了对话以后，这条消息和它后面的条目从 `window` 里离开，开在几处的同一个对话一起变；
+   * 把这条消息的文字放回输入框是调用方的事。
+   * @throws 这个对话没有使用者时；（Promise 失败）`RemoteError`：对话不存在（`NOT_FOUND`）、这个 CLI 不支持
+   * 这一种（`CONFLICT`，`details.reason` 为 `unsupported`）、没撤成（`CONFLICT`，`details.reason` 为
+   * `rejected`），以及调用本身的错误
+   */
+  rewind(key: ConversationKey, target: RewindTarget): Promise<void>;
   /**
    * 用一台 host 上的对话列表：不带已归档的那份所有使用者共用（就是每个对话背后的那条订阅），带已归档的另开一条，
    * 也是共用、按引用计数。还没连上过这台 host 时先挂着，连上了再订。

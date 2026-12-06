@@ -102,6 +102,7 @@ function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
  * - 其余的各成一行。
  * 合并时 `seqStart` 不变、`seqEnd` 变大，所以按 `seq:<seqStart>` 起的条目 id 跟拉回来的历史一致。
  * 回合统计照同一个文件的 `stampTurnMetrics`：挂在这一轮最后一条回复上，没有回复时挂在最后一条工具调用上。
+ * 撤回对话时引擎记一条退役，被撤掉的行从这里拿掉（`retire`）。
  */
 export class TimelineProjection {
   private readonly rows: EngineRow[] = [];
@@ -124,6 +125,22 @@ export class TimelineProjection {
   clear(): void {
     this.rows.length = 0;
     this.toolRowIndex.clear();
+  }
+
+  /**
+   * 撤回了对话：位置（`seqStart`）在 `fromSeq` 或之后的行离开对话。照引擎的「退役」按行开始的位置算，
+   * 所以从 `fromSeq` 之前开始、后来才合完的那一行留着。
+   */
+  retire(fromSeq: number): void {
+    const kept = this.rows.filter((row) => row.seqStart < fromSeq);
+    this.rows.length = 0;
+    this.toolRowIndex.clear();
+    for (const row of kept) {
+      if (row.item.type === 'tool_call') {
+        this.toolRowIndex.set(row.item.callId, this.rows.length);
+      }
+      this.rows.push(row);
+    }
   }
 
   /** 全部行，按 `seqStart` 排好。 */

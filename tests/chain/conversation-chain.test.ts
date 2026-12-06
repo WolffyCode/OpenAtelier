@@ -2,6 +2,7 @@
  * 对话主链路的无头验收（需求 0021）：真实的 host 进程（apps/host 的正式入口，装着内部引擎插件）、真实引擎、
  * 本机的 claude 和 codex，模型走脚本化的假接口。两个无头客户端 A、B 走一遍用户会走的流程，每一步核对两边一致。
  * 回合统计和后台任务（需求 0051）跟着这条流程一起验：回复说完带上统计，后台命令两边都看得到、一边停了两边都没了。
+ * 撤回（需求 0055）也是：一边撤回一条消息，两边的那一轮一起离开对话。
  * 各个用例按顺序接着上一个的对话往下走，前面的挂了后面的跟着挂。
  */
 import { readFile } from 'node:fs/promises';
@@ -35,6 +36,8 @@ const FIRST_REPLY = 'the first answer streams in several pieces';
 const HELD_REPLY = 'an answer that never finishes';
 const RECONNECT_REPLY = 'an answer that arrives while B is offline';
 const BACKGROUND_COMMAND = 'sleep 300';
+const REWOUND_PROMPT = 'please MARK_REWOUND';
+const REWOUND_REPLY = 'an answer that gets rewound';
 const HISTORY_CATCH_UP = { timeout: 30_000, interval: 100 };
 
 let environment: IsolatedEnvironment;
@@ -134,6 +137,16 @@ function replyMetricLabels(conversation: Conversation, text: string): string[] |
   );
   const hasMetrics = reply !== undefined && 'turnMetrics' in reply;
   return hasMetrics ? reply.turnMetrics?.map((metric) => metric.label) : undefined;
+}
+
+/** 这句话那条用户消息的 id；对话里没有这句话是 `undefined`。 */
+function messageIdOf(conversation: Conversation | undefined, text: string): string | undefined {
+  for (const item of hostItems(conversation)) {
+    if (item.kind === 'message.user' && item.data.text === text) {
+      return item.data.messageId ?? undefined;
+    }
+  }
+  return undefined;
 }
 
 /** 一个客户端看到的对话：对话本身、条目、排队、后台任务。 */
@@ -329,6 +342,38 @@ describe('对话主链路', () => {
       return isCleared && conversation.agent?.backgroundWork?.count === 0;
     }, '后台任务停掉');
     await expectConsistent('停掉后台任务之后');
+  });
+
+  test('A 再说一轮，B 把这一条撤回：两边的这一轮一起离开对话，前面的还在', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_REWOUND',
+      reply: { kind: 'text', text: REWOUND_REPLY },
+    });
+    expect(await send(clientA, REWOUND_PROMPT)).toBe('sent');
+    await waitForBoth(
+      (conversation) => isIdle(conversation) && hasAssistantText(conversation, REWOUND_REPLY),
+      '要撤的这一轮说完',
+    );
+    expect(conversationOf(clientB)?.agent?.rewind).toEqual({
+      conversation: true,
+      files: true,
+      both: true,
+    });
+    const messageId = messageIdOf(conversationOf(clientB), REWOUND_PROMPT);
+    expect(messageId).toBeDefined();
+
+    await clientB.conversations.rewind(key, { messageId: messageId ?? '', mode: 'conversation' });
+    await waitForBoth((conversation) => {
+      const isPromptGone = !userTexts(conversation).includes(REWOUND_PROMPT);
+      return isPromptGone && !hasAssistantText(conversation, REWOUND_REPLY);
+    }, '撤掉的这一轮离开对话');
+    const remaining = await waitForConversation(
+      clientA,
+      (conversation) => hasAssistantText(conversation, FIRST_REPLY),
+      '前面的回复还在',
+    );
+    expect(userTexts(remaining)).toContain('please MARK_FIRST');
+    await expectConsistent('撤回之后');
   });
 
   test('A 暂存换到 codex 再发一条：两边都看到换了提供方、多一条换提供方的条目和 codex 的回复', async () => {

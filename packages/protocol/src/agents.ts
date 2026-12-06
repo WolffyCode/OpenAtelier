@@ -4,6 +4,7 @@ import {
   agentSchema,
   permissionResponseSchema,
   providerInfoSchema,
+  rewindModeSchema,
   userMessageInputSchema,
 } from './agents/agent.ts';
 import { backgroundWorkStateSchema } from './agents/background-work.ts';
@@ -188,6 +189,13 @@ const methods = {
     describe:
       '停掉一件后台任务（`agents.backgroundWork` 里的一项）；没有这一项回 NOT_FOUND，这一项不能停、没停成回 CONFLICT',
   }),
+  rewind: defineRpc({
+    input: z.object({ ...agentRef, messageId: z.string().min(1), mode: rewindModeSchema }),
+    output: emptyOutput,
+    risk: 'destructive',
+    describe:
+      '撤回到一条用户消息之前（`messageId` 是那条消息条目上的）：只撤对话、只把文件改回去，或者两样一起；正在跑的回合先停掉。这个 CLI 不支持这一种回 CONFLICT（details.reason 为 unsupported），内部引擎没撤成回 CONFLICT（details.reason 为 rejected）',
+  }),
   fetchTimeline: defineRpc({
     input: fetchTimelineInputSchema,
     output: timelinePageSchema,
@@ -239,6 +247,6 @@ const topics = {
  * 对话 id 和条目流的 epoch 不变。对话不存在时每个方法都回 `NOT_FOUND`；内部引擎的错误文字不往外送。
  * 改名、改设置、清未读、重开、撤回和提前之后的对话和排队，照常经 `list`、`queue` 推给所有客户端。
  * 回合统计挂在条目上（`turnMetrics`），正在跑的这一轮、用量、会话累计、后台任务的个数在对话上；
- * 后台任务的明细另订 `backgroundWork`。
+ * 后台任务的明细另订 `backgroundWork`。撤回对话以后，被撤掉的条目经 `timeline` 的 `retire` 增量离开对话。
  */
 export const agentsContract = defineService('agents', { methods, topics });

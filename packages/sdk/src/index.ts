@@ -60,6 +60,7 @@ export type {
   DraftImage,
   LocalUserMessage,
   NewDraftInput,
+  RewindTarget,
   SendResult,
   SharedConversations,
 } from './conversations.ts';

@@ -32,6 +32,7 @@ export function fakeAgent(
     usage: null,
     sessionMetrics: [],
     backgroundWork: null,
+    rewind: { conversation: false, files: false, both: false },
     ...fields,
   };
 }
