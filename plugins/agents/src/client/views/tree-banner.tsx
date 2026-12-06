@@ -2,7 +2,7 @@ import { formatMessage } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
-import type { TreeBackend } from '../models/tree.ts';
+import type { TreeBackend } from '../models/tree-backend.ts';
 import styles from './tree.module.css';
 
 const SECOND_MS = 1000;

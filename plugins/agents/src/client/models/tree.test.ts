@@ -165,6 +165,13 @@ describe('对话树的模型', () => {
     expect(open.requests).toEqual([]);
   });
 
+  test('立即重试：让本机 host 的连接马上重连', async () => {
+    const hosts = fakeLocalHost(HOST);
+    const tree = await createTestModel(treeModel, {}, { hosts: hosts.service });
+    await tree.dispatch('retryConnection', {});
+    expect(hosts.retried).toEqual([hosts.service.local()?.address]);
+  });
+
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {
     const tree = await createTestModel(treeModel);
     const repo = project('repo');

@@ -10,6 +10,7 @@ import {
   type HostConnections,
   type NewDraftInput,
 } from '@openatelier/sdk';
+import type { TreeBackend } from './tree-backend.ts';
 import { neighborKey } from './tree-navigation.ts';
 import {
   conversationKeyOf,
@@ -48,15 +49,6 @@ const persistedSchema = z.object({
 });
 
 type TreePersisted = z.output<typeof persistedSchema>;
-
-/**
- * 后台怎样：还在连、对话服务还没起好、列表还没到（`starting`）；连着（`online`）；断了，`retryAt` 是下次重试的时刻
- * （毫秒时间戳，不知道时为 `null`）。
- */
-export type TreeBackend =
-  | { readonly phase: 'starting' }
-  | { readonly phase: 'online' }
-  | { readonly phase: 'offline'; readonly retryAt: number | null };
 
 /** 树卡的状态。 */
 export interface TreeState {
@@ -169,6 +161,20 @@ const TREE_COMMANDS = {
     visibility: 'public',
     risk: 'safe',
   },
+  stopConversation: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe: '停掉这个对话正在跑的这一回合；排队的消息留着，等下一条消息时一起发',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  retryConnection: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '连不上本机后台时马上重连，不等下一次自动重试',
+    visibility: 'internal',
+    risk: 'safe',
+  },
   newConversation: {
     input: newConversationSchema,
     output: emptyOutput,
@@ -237,6 +243,35 @@ function searchCommands(): Pick<TreeCommands, 'openSearch' | 'setSearchQuery' | 
   };
 }
 
+/** 对一个对话做的事：打开到对话卡、开新对话、停掉正在跑的回合。 */
+function conversationCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'openConversation' | 'newConversation' | 'stopConversation'> {
+  return {
+    openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
+      setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+      await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId }, placement });
+      return {};
+    },
+    newConversation: async (input, { getState, setState }) => {
+      const draft = ctx.conversations.createDraft(draftInputOf(input, ctx.hosts));
+      const { hostId, agentId } = draft.key;
+      setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+      try {
+        await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId } });
+      } finally {
+        // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
+        draft.release();
+      }
+      return {};
+    },
+    stopConversation: async (ref) => {
+      await ctx.agents.call('cancel', ref);
+      return {};
+    },
+  };
+}
+
 /** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
 export const treeModel = defineModel({
   type: 'openatelier.agents/tree',
@@ -277,20 +312,11 @@ export const treeModel = defineModel({
           });
           return {};
         },
-        openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
-          setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
-          await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId }, placement });
-          return {};
-        },
-        newConversation: async (input, { getState, setState }) => {
-          const draft = ctx.conversations.createDraft(draftInputOf(input, ctx.hosts));
-          const { hostId, agentId } = draft.key;
-          setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
-          try {
-            await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId } });
-          } finally {
-            // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
-            draft.release();
+        ...conversationCommands(ctx),
+        retryConnection: () => {
+          const local = ctx.hosts.local();
+          if (local !== undefined) {
+            ctx.hosts.retryNow(local.address);
           }
           return {};
         },
