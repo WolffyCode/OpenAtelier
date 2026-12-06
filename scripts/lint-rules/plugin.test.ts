@@ -98,6 +98,10 @@ tester.run('e2e-no-auto-scroll', plugin.rules['e2e-no-auto-scroll'], {
       name: 'DOM 的 focus 关掉了滚动',
     },
     { code: 'message.type();', name: 'type 跟 ConsoleMessage.type() 撞名，不收' },
+    {
+      code: 'await app.evaluate(({ app: electronApp }) => electronApp.focus({ steal: true }));',
+      name: 'Electron 主进程激活整个应用，不碰页面元素',
+    },
   ],
   invalid: [
     { code: 'await card.getByRole("button").click();', errors: 1 },
@@ -113,6 +117,7 @@ tester.run('e2e-no-auto-scroll', plugin.rules['e2e-no-auto-scroll'], {
     { code: 'await field.press("Enter");', errors: 1 },
     { code: 'await field.pressSequentially("abc");', errors: 1 },
     { code: 'await field.focus();', errors: 1 },
+    { code: 'await field.focus({ steal: false });', errors: 1, name: 'steal 不是 true 照样拦' },
     { code: 'await field.scrollIntoViewIfNeeded();', errors: 1 },
     {
       code: 'await field.evaluate((element) => element.focus());',

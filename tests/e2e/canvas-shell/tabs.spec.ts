@@ -242,9 +242,7 @@ test.describe('页签：拖动', () => {
     const counterTabId = await workbench.addTab(source.cardId, DEMO.counter);
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
     const seam = await workbench.seamPoint(left.cardId, 'left');
-    await workbench.mouse.move(from.x, from.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(seam.x, seam.y, { steps: 10 });
+    await workbench.liftAndMoveTo(from, seam);
     await expect(workbench.activeSeam).toHaveAttribute('data-active-seam', `${left.cardId}:left`);
     await workbench.expectCardAt(left.cardId, { col: 8, row: 0, w: 10, h: 16 });
     await workbench.mouse.up();
