@@ -43,6 +43,8 @@ export function apply(ctx: Context): void {
 | 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                          | `plugins/file-picker`                   |
 | 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                            | `plugins/engine`                        |
 
+不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
+
 设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `demo-settings` 里都有。
 
 ## 每个位置都一样的规矩

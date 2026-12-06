@@ -634,7 +634,7 @@ test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都�
     .poll(async () => (await workbench.chatTabs()).map((tab) => tab.params))
     .toEqual([{ hostId: project.hostId, agentId: second.id }]);
   const [opened] = await workbench.chatTabs();
-  await expect(workbench.card(opened?.cardId ?? '')).toContainText('已归档 · 只能看');
+  await expect(workbench.card(opened?.cardId ?? '')).toContainText('已归档，只能看');
 
   await firstRow.hover(WITHOUT_SCROLLING);
   await firstRow.getByRole('button', { name: '恢复' }).click(WITHOUT_SCROLLING);

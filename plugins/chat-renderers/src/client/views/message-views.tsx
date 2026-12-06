@@ -1,20 +1,38 @@
-import { IconButton, Markdown, useText, type ChatItemViewProps } from '@openatelier/ui';
+import {
+  IconButton,
+  joinClassNames,
+  Markdown,
+  useText,
+  type ChatItemViewProps,
+} from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { Disclosure } from './disclosure.tsx';
 import styles from './views.module.css';
 
+const PLAIN_BUTTON = 'button';
 const COPY_ICON = 'copy';
 const COPY_ICON_SIZE = 12;
 const THINKING_ICON = 'brain';
 
-/** 自己发的消息：右边的气泡，悬停出「复制」。 */
+// 超过这么多行或这么多字就先收起
+const LONG_LINES = 8;
+const LONG_LENGTH = 300;
+
+/** 一句话长到要先收起。 */
+function isLongMessage(value: string): boolean {
+  return value.length > LONG_LENGTH || value.split('\n').length > LONG_LINES;
+}
+
+/** 自己发的消息：右边的气泡，悬停出「复制」；太长的先收起，点「展开」看全部。 */
 export function UserMessageView(props: ChatItemViewProps): ReactNode {
   const text = useText(messages);
-  const { item, actions } = props;
+  const { item, actions, isExpanded } = props;
   if (item.kind !== 'message.user') {
     return null;
   }
+  const isLong = isLongMessage(item.data.text);
+  const isFolded = isLong && !isExpanded;
   return (
     <div className={styles.user}>
       <div className={styles.userActions}>
@@ -25,7 +43,21 @@ export function UserMessageView(props: ChatItemViewProps): ReactNode {
           onClick={() => actions.copy(item.data.text)}
         />
       </div>
-      <div className={styles.bubble}>{item.data.text}</div>
+      <div className={joinClassNames(styles.bubble, isFolded && styles.folded)}>
+        {item.data.text}
+      </div>
+      {isLong ? (
+        <div className={styles.foldLine}>
+          <button
+            type={PLAIN_BUTTON}
+            className={styles.foldButton}
+            aria-expanded={isExpanded}
+            onClick={() => actions.setExpanded(!isExpanded)}
+          >
+            {isExpanded ? text.showLess : text.showAll}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

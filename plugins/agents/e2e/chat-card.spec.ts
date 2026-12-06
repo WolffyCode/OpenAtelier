@@ -217,7 +217,7 @@ test('已有对话：打开看到回复和每轮底下一行；选择器显示�
   await openPage(page);
   await openChat(page, agentId);
   await expect(page.getByText('the opening answer')).toBeVisible();
-  await expect(page.getByText('复制这一轮')).toBeVisible();
+  await expect(page.getByRole('button', { name: '复制', exact: true }).last()).toBeVisible();
   await expect(page.getByText('对话从这里开始')).toBeVisible();
   await expect(modelSegment(page, 'CLI')).toContainText('Claude');
   await expect(modelSegment(page, '模型')).toContainText('Opus 5.5');
@@ -257,10 +257,63 @@ test('要批准时：输入框正上方一张权限卡写着命令；点「允�
   await expect(dock).toContainText('要运行命令');
   await expect(dock).toContainText(`echo card >> ${target}`);
   await expect(page.getByText('等你在下面处理…')).toBeVisible();
-  await expect(page.getByText('直接发消息 = 拒绝上面的请求，按你说的来')).toBeVisible();
+  await expect(page.getByText('↩ 同意 · Esc 拒绝 · 打字发出 = 拒绝并说明')).toBeVisible();
   await dock.getByRole('button', { name: '允许一次' }).click(WITHOUT_SCROLLING);
   await expect(dock).toHaveCount(0);
   await expect.poll(() => readFile(target, 'utf8').catch(() => '')).toBe('card\n');
+});
+
+test('它问问题：一题一题答，数字选、↩ 往下，最后一题提交（需求 0053）', async ({ page }) => {
+  const agentId = await startConversation('MARK_ASK_A', 'ask ready');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('ask ready')).toBeVisible();
+  const questions = [
+    {
+      question: '滑动要多快？',
+      header: '速度',
+      options: [
+        { label: '0.56 秒 (Recommended)', description: '稳' },
+        { label: '0.35 秒', description: '利落' },
+      ],
+      multiSelect: false,
+    },
+    {
+      question: '要不要补测试？',
+      header: '测试',
+      options: [
+        { label: '要', description: '两条单测' },
+        { label: '不要', description: '先不写' },
+      ],
+      multiSelect: false,
+    },
+  ];
+  environment.fakeModel.script({
+    whenUserSays: 'MARK_ASK_B',
+    reply: { kind: 'tool-use', name: 'AskUserQuestion', input: { questions } },
+  });
+  await typeAndSend(page, 'ask me MARK_ASK_B');
+  const dock = page.getByTestId('chat-dock');
+  await expect(dock.getByText('滑动要多快？')).toBeVisible();
+  await focusInput(page);
+  // 卡刚出来的一小会儿不接键，这时按的数字进了输入框：删掉再按，按到它接了为止
+  await expect(async () => {
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('2');
+    await expect(dock.getByRole('button', { name: /0\.35 秒/u })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+      { timeout: 200 },
+    );
+  }).toPass();
+  await page.keyboard.press('Enter');
+  await expect(dock.getByText('要不要补测试？')).toBeVisible();
+  await page.keyboard.press('1');
+  await page.keyboard.press('Enter');
+  await expect(dock).toHaveCount(0);
+  // 时间线上留下问过什么、答了什么
+  await page.getByRole('button', { name: /问了 2 个问题 · 已回答/u }).click(WITHOUT_SCROLLING);
+  await expect(page.getByTestId('chat-timeline').getByText('0.35 秒')).toBeVisible();
 });
 
 test('运行中：发送键变成停止；⌃↩ 排到这一轮之后；Esc 停止，排队的挂起', async ({ page }) => {
@@ -302,10 +355,10 @@ test('右键菜单：重命名改标题、重新加载不丢记录、归档后�
   await cardMenu(page, cardId, '重新加载');
   await expect(page.getByText('menu ready')).toBeVisible();
   await cardMenu(page, cardId, '归档');
-  await expect(page.getByText('已归档 · 只能看')).toBeVisible();
+  await expect(page.getByText('已归档，只能看')).toBeVisible();
   await expect(chatInput(page)).toHaveCount(0);
   await page.getByRole('button', { name: '恢复' }).click(WITHOUT_SCROLLING);
-  await expect(page.getByText('已归档 · 只能看')).toHaveCount(0);
+  await expect(page.getByText('已归档，只能看')).toHaveCount(0);
   await expect(chatInput(page)).toBeEditable();
   await expect.poll(async () => (await agentOnHost(agentId)).archivedAt).toBeNull();
 });

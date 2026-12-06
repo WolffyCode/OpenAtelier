@@ -90,6 +90,16 @@ describe('类型 id', () => {
 });
 
 describe('组件', () => {
+  test('想要的大小跟卡片类型一条规矩；不写就没有', () => {
+    const spec = { model: counter, views: { web: view }, tab };
+    expect(defineComponent(spec).defaultSize).toBeUndefined();
+    const defaultSize = { w: 14, h: 16 };
+    expect(defineComponent({ ...spec, defaultSize }).defaultSize).toEqual(defaultSize);
+    expect(() => defineComponent({ ...spec, defaultSize: { w: 14, h: 17 } })).toThrow(
+      'defaultSize',
+    );
+  });
+
   test('组件 id 就是模型类型；菜单和快捷键默认是空的', () => {
     const component = defineComponent({ model: counter, views: { web: view }, tab });
     expect(component.id).toBe('openatelier.test/counter');

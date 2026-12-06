@@ -3,6 +3,7 @@ import {
   buildAnswerInput,
   isAnswered,
   parseQuestions,
+  recommendedAnswers,
   toggleOption,
   type QuestionAnswers,
 } from './question-form.ts';
@@ -30,8 +31,8 @@ describe('提问的表单', () => {
 
     expect(questions?.map((question) => question.isMultiSelect)).toEqual([false, true]);
     expect(questions?.[0]?.options).toEqual([
-      { label: 'pnpm', description: '快' },
-      { label: 'npm', description: null },
+      { label: 'pnpm', name: 'pnpm', isRecommended: false, description: '快' },
+      { label: 'npm', name: 'npm', isRecommended: false, description: null },
     ]);
     expect(parseQuestions(undefined)).toBeNull();
     expect(parseQuestions({ questions: [] })).toBeNull();
@@ -66,6 +67,23 @@ describe('提问的表单', () => {
     expect(buildAnswerInput(INPUT, questions, answers)).toEqual({
       ...INPUT,
       answers: { '用哪个包管理器？': 'pnpm', '要哪些检查？': 'lint, 类型, 覆盖率' },
+    });
+  });
+
+  test('推荐的那项显示时去掉标记、先替用户选上，交回去还是原样；多选的不替', () => {
+    const options = [{ label: 'npm' }, { label: 'pnpm (Recommended)' }];
+    const questions = parseQuestions({
+      questions: [
+        { question: '单选', header: '', options, multiSelect: false },
+        { question: '多选', header: '', options, multiSelect: true },
+      ],
+    });
+    expect(questions?.[0]?.options[1]).toMatchObject({ name: 'pnpm', isRecommended: true });
+    const answers = recommendedAnswers(questions ?? []);
+    expect(answers.selected).toEqual({ 0: [1] });
+    expect(buildAnswerInput({}, questions ?? [], answers).answers).toEqual({
+      单选: 'pnpm (Recommended)',
+      多选: '',
     });
   });
 });
