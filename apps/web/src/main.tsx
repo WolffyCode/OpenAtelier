@@ -1,4 +1,5 @@
 import {
+  ConfigService,
   ConversationsService,
   createClientRoot,
   createWebSocketConnector,
@@ -24,6 +25,7 @@ import manifest from '../package.json' with { type: 'json' };
 import { browserKeyboard } from './keyboard.ts';
 import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
+import { createConfigCache } from './storage/config-cache.ts';
 import { installFullScreenShortcut } from './window-full-screen.ts';
 
 // 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
@@ -39,10 +41,11 @@ function mount(container: Element, props: WorkbenchProps): void {
   );
 }
 
-// 页面上的 ctx.hosts、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
+// 页面上的 ctx.hosts、ctx.config、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
 // 开发页面从 pnpm dev:web，测试构建从测试钩子
 function startHosts(root: ReturnType<typeof createClientRoot>): {
   readonly hosts: HostsService;
+  readonly config: ConfigService;
   readonly conversations: ConversationsService;
 } {
   const hosts = new HostsService(root, {
@@ -60,11 +63,12 @@ function startHosts(root: ReturnType<typeof createClientRoot>): {
       version: manifest.version,
     },
   });
+  const config = new ConfigService(root, { hosts, cache: createConfigCache() });
   const conversations = new ConversationsService(root, {
     hosts,
     randomUUID: () => crypto.randomUUID(),
   });
-  return { hosts, conversations };
+  return { hosts, config, conversations };
 }
 
 async function start(): Promise<void> {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 
 /** 读出来的文字；没有文件是空的。读不了时说出原因，只给日志用。 */
-export type ConfigFileRead =
+type ConfigFileRead =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'unreadable'; readonly detail: string };
 
