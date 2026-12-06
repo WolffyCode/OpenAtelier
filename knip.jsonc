@@ -9,12 +9,17 @@
       "entry": ["scripts/*.ts"],
       // test:e2e、test:perf 经 scripts/with-machine-lock.ts 转一道再跑 playwright，knip 从脚本里看不出配置文件
       "playwright": { "config": ["playwright.config.ts", "playwright.perf.config.ts"] },
-      // 引擎契约测试用单独的 vitest 配置跑（pnpm check:engine），knip 默认只认 vitest.config.ts
-      "vitest": { "config": ["vitest.config.ts", "vitest.engine.config.ts"] },
+      // 引擎契约测试（pnpm check:engine）、host 的性能基准（pnpm test:perf:host）用单独的 vitest 配置跑，
+      // knip 默认只认 vitest.config.ts
+      "vitest": {
+        "config": ["vitest.config.ts", "vitest.engine.config.ts", "vitest.perf.config.ts"],
+      },
       "ignoreDependencies": ["@secretlint/secretlint-rule-preset-recommend"],
     },
     "apps/desktop": {
-      "ignoreDependencies": ["@openatelier/host", "electron-builder"],
+      // 窗口的 preload 由主进程按路径交给 Electron，knip 从 import 里看不出来
+      "entry": ["src/preload.cjs"],
+      "ignoreDependencies": ["electron-builder"],
     },
     "apps/host": {
       // 契约测试起的 host 进程跑这个入口，测试里按路径传给 testkit，knip 从 import 里看不出来

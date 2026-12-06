@@ -4,14 +4,14 @@
 
 ## 测试通道
 
-| 通道         | 测什么                                                                                                                                                       | 在哪跑                                              | 命令                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ------------------------------- |
-| 浏览器单测   | `protocol`、`config`、`sdk`、`client-core`、`ui`、`workbench`、`testkit`（Node 半边除外）、浏览器端入口，以及插件的 `client`、`shared`                       | Vitest 浏览器模式，Chromium                         | `pnpm test`（项目名 `browser`） |
-| Node 单测    | `host-core`，host、命令行、Mac 客户端这几个入口，插件的 `host`，`testkit` 的 Node 半边（`src/node/`），仓库脚本                                              | Vitest，Node                                        | `pnpm test`（项目名 `node`）    |
-| 引擎契约     | 内部引擎的行为，按引擎没承诺稳定的点分组（`plugins/engine/README.md`）；加上对话主链路的无头验收。都是真实引擎、本机真实的 claude 和 codex、脚本化假模型接口 | Vitest，Node，`vitest.engine.config.ts`             | `pnpm check:engine`             |
-| 浏览器端到端 | 打开真实页面，走完用户能看到的流程                                                                                                                           | Playwright Test，Chromium 和 WebKit                 | `pnpm test:e2e`                 |
-| 性能         | 画布拖动、缩放时的帧率                                                                                                                                       | Playwright Test，Chromium 和 WebKit，一次一个浏览器 | `pnpm test:perf`                |
-| Mac 客户端   | 窗口、Electron 特有的能力、打包后的应用                                                                                                                      | Playwright 的 Electron 驱动，只在 macOS 上          | `pnpm test:desktop`             |
+| 通道         | 测什么                                                                                                                                                       | 在哪跑                                        | 命令                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- | ------------------------------- |
+| 浏览器单测   | `protocol`、`config`、`sdk`、`client-core`、`ui`、`workbench`、`testkit`（Node 半边除外）、浏览器端入口，以及插件的 `client`、`shared`                       | Vitest 浏览器模式，Chromium                   | `pnpm test`（项目名 `browser`） |
+| Node 单测    | `host-core`，host、命令行、Mac 客户端这几个入口，插件的 `host`，`testkit` 的 Node 半边（`src/node/`），仓库脚本                                              | Vitest，Node                                  | `pnpm test`（项目名 `node`）    |
+| 引擎契约     | 内部引擎的行为，按引擎没承诺稳定的点分组（`plugins/engine/README.md`）；加上对话主链路的无头验收。都是真实引擎、本机真实的 claude 和 codex、脚本化假模型接口 | Vitest，Node，`vitest.engine.config.ts`       | `pnpm check:engine`             |
+| 浏览器端到端 | 打开真实页面，走完用户能看到的流程                                                                                                                           | Playwright Test，Chromium 和 WebKit           | `pnpm test:e2e`                 |
+| 性能         | 画布拖动、缩放时的帧率；文件服务列目录、推送变化的延迟和事件循环阻塞                                                                                         | Playwright Test，一次一个浏览器；Vitest，Node | `pnpm test:perf`                |
+| Mac 客户端   | 窗口、Electron 特有的能力、打包后的应用                                                                                                                      | Playwright 的 Electron 驱动，只在 macOS 上    | `pnpm test:desktop`             |
 
 Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这只是测试工具的做法，跟产品无关。所以整套前端的流程和性能，都用 Playwright Test 直接打开真实页面来测。
 
@@ -37,7 +37,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程                                                                                                                                 |
 | `pnpm test:coverage`          | 带覆盖率，门槛见下文                                                                                                                                                         |
 | `pnpm test:e2e`               | 端到端测试，无头模式                                                                                                                                                         |
-| `pnpm test:perf`              | 量帧率：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑                                                                                                                     |
+| `pnpm test:perf`              | 量帧率和文件服务的性能：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑；只跑一半用 `test:perf:canvas`、`test:perf:host`                                                    |
 | `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                                                                                                                                            |
 | `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM                                                                                                                      |
 | `pnpm test:trace`             | 打开最近一次端到端测试的报告，失败用例的 trace 在里面                                                                                                                        |
@@ -92,7 +92,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
 
-- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），装上示例卡片（`tests/fixtures/plugins/demo-cards`）和测试钩子。开发模式（`pnpm dev:web`）也装这两样。端到端测试跑的就是测试构建。
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），装上示例卡片（`tests/fixtures/plugins/demo-cards`）和测试钩子。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。
 - **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
 - **正式构建里没有它们**：`apps/web/build.test.ts`（Node 项目）分别跑正式构建和测试构建，核对产物里有没有示例卡片和测试钩子的代码。
 
@@ -101,3 +101,5 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。无头浏览器的帧时钟不一定是 60 Hz（无头的 WebKit 连空页面的帧间隔 p95 也在 18 毫秒左右），所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（Chromium 0.1 毫秒，WebKit 1 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。
 
 性能用例要独占机器，所以不在 `pnpm test:e2e` 和任何一套门禁里，合并钩子也不跑它：跟别的用例、跟另一个浏览器并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个浏览器），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
+
+host 的性能基准放在 `apps/host/src/` 的 `*.perf.ts`，由 `vitest.perf.config.ts` 跑（`pnpm test:perf:host`，`pnpm test:perf` 里也有）：在测试进程里直接起 host，经协议帧计时，事件循环的阻塞用 `monitorEventLoopDelay` 量的就是 host 自己的。现在有文件服务的一份（`file-service.perf.ts`：列 1 万项、10 万项目录的第一页，翻完 5000 项，`watchDir` 推送）。量到的数打印在输出里，抄进需求文档的验收记录；跟帧率一样要独占机器，同样在合到 `beta` 之前跑。

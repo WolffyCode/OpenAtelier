@@ -170,9 +170,7 @@ test.describe('卡片：移动和挤占', () => {
     const grab = await workbench.grabPoint(moving.cardId);
     // 插到中间那张右边：放在第 17 列，压到右边那张，它往右让到第 25 列
     const seam = await workbench.seamPoint(middle.cardId, 'right');
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(seam.x, seam.y, { steps: 8 });
+    await workbench.liftAndMoveTo(grab, seam);
     await expect(workbench.activeSeam).toHaveAttribute(
       'data-active-seam',
       `${middle.cardId}:right`,
@@ -212,9 +210,7 @@ test.describe('卡片：移动和挤占', () => {
     const g = await workbench.placeCard(DEMO.counter, { col: 16, row: 8, ...size });
     const grab = await workbench.grabPoint(b.cardId);
     const seam = await workbench.seamPoint(e.cardId, 'left');
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(seam.x, seam.y, { steps: 10 });
+    await workbench.liftAndMoveTo(grab, seam);
     await expect(workbench.activeSeam).toHaveAttribute('data-active-seam', `${e.cardId}:left`);
     await workbench.expectCardAt(c.cardId, { col: 8, row: 0, ...size });
     await workbench.expectCardAt(e.cardId, { col: 8, row: 8, ...size });
@@ -241,9 +237,7 @@ test.describe('卡片：移动和挤占', () => {
     const lower = await workbench.placeCard(DEMO.counter, { col: 0, row: 6, w: 8, h: 6 });
     const grab = await workbench.grabPoint(lower.cardId);
     const seam = await workbench.seamPoint(upper.cardId, 'top');
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(seam.x, seam.y, { steps: 8 });
+    await workbench.liftAndMoveTo(grab, seam);
     await expect(workbench.activeSeam).toHaveAttribute('data-active-seam', `${upper.cardId}:top`);
     await workbench.mouse.up();
     await expect.poll(() => workbench.rectOf(lower.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
@@ -259,9 +253,7 @@ test.describe('卡片：移动和挤占', () => {
     const right = await workbench.placeCard(DEMO.counter, { col: 18, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(moving.cardId);
     const seam = await workbench.seamPoint(middle.cardId, 'right');
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(seam.x, seam.y, { steps: 8 });
+    await workbench.liftAndMoveTo(grab, seam);
     await workbench.expectCardAt(right.cardId, { col: 25, row: 0, w: 8, h: 6 });
     await page.keyboard.press('Escape');
     await workbench.expectCardAt(moving.cardId, { col: 0, row: 0, w: 8, h: 6 });
@@ -427,10 +419,8 @@ test.describe('卡片：合并还是插进去', () => {
     await workbench.dispatchCanvas('activateTab', { tabId: source.tabId });
     const grab = await workbench.grabPoint(source.cardId);
     const seam = await workbench.seamPoint(target.cardId, 'left');
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
     // 先停在左边那道缝上：目标卡左边没地方，被拖的卡占它的位置，它往右让到第 10 列
-    await workbench.mouse.move(seam.x, seam.y, { steps: 8 });
+    await workbench.liftAndMoveTo(grab, seam);
     await expect(workbench.dropPreview).toHaveCount(1);
     const movedAside = { col: 10, row: 0, w: 10, h: 6 };
     await workbench.expectCardAt(target.cardId, movedAside);
@@ -461,9 +451,7 @@ test.describe('卡片：合并还是插进去', () => {
     const mover = await workbench.placeCard(DEMO.note, { col: 16, row: 0, w: 6, h: 6 });
     const grab = await workbench.grabPoint(mover.cardId);
     const seam = await workbench.seamPoint(first.cardId, 'left');
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(seam.x, seam.y, { steps: 10 });
+    await workbench.liftAndMoveTo(grab, seam);
     await expect(workbench.dropPreview).toHaveCount(1);
     await workbench.expectCardAt(first.cardId, { col: 6, row: 0, w: 8, h: 6 });
     await workbench.mouse.up();

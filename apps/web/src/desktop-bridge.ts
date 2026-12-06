@@ -10,9 +10,27 @@ export const PREPARE_TO_CLOSE = 'openatelierPrepareToClose';
 /** 主进程最多等页面冲刷多久。 */
 export const FLUSH_TIMEOUT_MS = 2000;
 
+/** 本机 host 的地址和这次会话的窗口凭据。 */
+export interface LocalHostEndpoint {
+  readonly address: string;
+  readonly credential: string;
+}
+
+/**
+ * 本机 host 从哪来：Mac 客户端的 preload 放在页面里的 `openatelierLocalHost`（主进程拉起或接上 host 后给出地址和凭据，
+ * 重新拉起换了端口时通知），或者 `pnpm dev:web` 交给开发页面的那一份。
+ * preload 开着沙箱、只能是 CommonJS，引不了这里，它在 `apps/desktop/src/preload.cjs` 里照这个形状写。
+ */
+export interface LocalHostSource {
+  current(): Promise<LocalHostEndpoint>;
+  onChange(listener: (endpoint: LocalHostEndpoint) => void): () => void;
+}
+
 declare global {
   // 主进程按名字找它；页面没有 DOM 以外的入口，只能挂在 globalThis 上
   var openatelierPrepareToClose: (() => Promise<void>) | undefined;
+  // Mac 客户端的 preload 经 contextBridge 放进来；浏览器页面里没有
+  var openatelierLocalHost: LocalHostSource | undefined;
 }
 
 /**

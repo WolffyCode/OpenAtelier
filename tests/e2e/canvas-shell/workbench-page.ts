@@ -637,15 +637,24 @@ export class WorkbenchPage {
     await this.dragIntoMergeZone(from, targetCardId);
   }
 
+  /**
+   * 在 `from` 按下、挪一点点把东西拿起来，再一步挪到 `to`，不松手。中间不经过别的卡和缝：分好几步挪时，
+   * 机器忙的话两步之间会超过「停住」的 90 毫秒，路过的缝就当成停下了，让出空位并占住（需求 0014），
+   * 最后亮的就不是要测的那道缝。测的是落在哪，不是怎么挪过去的。
+   */
+  async liftAndMoveTo(from: Point, to: Point): Promise<void> {
+    await this.mouse.move(from.x, from.y);
+    await this.mouse.down();
+    await this.mouse.move(from.x + DRAG_START_PX, from.y);
+    await this.mouse.move(to.x, to.y);
+  }
+
   /** 从 `from` 拖到目标卡左右的正中（合并区），等整张卡亮满了才松手。 */
   private async dragIntoMergeZone(from: Point, targetCardId: string): Promise<void> {
     const box = await this.boxOf(this.card(targetCardId));
     const fromEdge = from.x < box.x ? 'left' : 'right';
     const to = await this.pointInCard(targetCardId, { fromEdge, depth: MERGE_DEPTH });
-    await this.mouse.move(from.x, from.y);
-    await this.mouse.down();
-    await this.mouse.move(from.x + DRAG_START_PX, from.y);
-    await this.mouse.move(to.x, to.y, { steps: 4 });
+    await this.liftAndMoveTo(from, to);
     await this.expectMergeReady(targetCardId);
     await this.mouse.up();
   }

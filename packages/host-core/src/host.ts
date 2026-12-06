@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import type { HostId } from '@openatelier/protocol';
 import { Context, type Component, type Fiber } from 'cordis';
 import { HostServer } from './connection/host-server.ts';
-import { issueWindowCredential, loadHostId, newHostEpoch } from './identity.ts';
+import { provideFsService } from './fs/fs-service.ts';
+import {
+  issueWindowCredential,
+  loadHostId,
+  newHostEpoch,
+  type WindowCredentials,
+} from './identity.ts';
 import { exportLogsToFile, type LogFile } from './log-file.ts';
 import { provideHostService } from './remote/host-service.ts';
 import { RemoteHub } from './remote/remote-hub.ts';
@@ -13,10 +19,14 @@ import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
 export interface HostOptions {
   /** 数据目录（`OPENATELIER_HOME`）：`hostId`、日志都在这里。没有就按 0700 建。 */
   readonly home: string;
+  /** 用户的主目录：文件服务的个人收藏、目录建议从这里开始。由入口读环境给出，测试给临时目录。 */
+  readonly userHome: string;
   /** host 自己的版本，`welcome` 里给客户端。 */
   readonly hostVersion: string;
-  /** 给了就签一份窗口凭据写进这个文件（0600）；不给时谁都连不上。只给测试和开发用。 */
+  /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
+  /** 拉起 host 的一方（Mac 客户端的主进程、开发脚本）给的窗口凭据。跟测试凭据一份都没有时谁都连不上。 */
+  readonly windowCredential?: string | undefined;
   /** 握手超时、心跳用的计时器；测试注入一个手动推进的。默认用 Node 的。 */
   readonly timers?: HostTimers;
 }
@@ -54,6 +64,11 @@ export interface Host {
    * @throws 端口被占时：不换端口
    */
   listen(port: number): Promise<number>;
+  /**
+   * 再认一份窗口凭据：接回已经在跑的 host 时，拉起方经 `host.sock` 登记它这次会话的凭据。
+   * @throws 凭据太短时
+   */
+  allowWindowCredential(credential: string): void;
   /** 先停插件（它们提供的服务和订阅随之撤掉），再关掉所有连接和监听，最后关日志。 */
   stop(): Promise<void>;
 }
@@ -68,17 +83,20 @@ class RunningHost implements Host {
   readonly logger: HostLogger;
   private readonly root: Context;
   private readonly server: HostServer;
+  private readonly credentials: WindowCredentials;
   private readonly logs: LogFile;
   private readonly fibers: Fiber[] = [];
 
   constructor(parts: {
     readonly root: Context;
     readonly server: HostServer;
+    readonly credentials: WindowCredentials;
     readonly logs: LogFile;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
   }) {
     this.root = parts.root;
     this.server = parts.server;
+    this.credentials = parts.credentials;
     this.logs = parts.logs;
     this.logFile = parts.logs.path;
     this.hostId = parts.identity.hostId;
@@ -104,6 +122,10 @@ class RunningHost implements Host {
     return this.server.listen(port);
   }
 
+  allowWindowCredential(credential: string): void {
+    this.credentials.allow(credential);
+  }
+
   async stop(): Promise<void> {
     for (const fiber of this.fibers.splice(0).toReversed()) {
       await fiber.dispose();
@@ -116,7 +138,7 @@ class RunningHost implements Host {
 }
 
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、`ctx.remote` 和内置的 `host` 服务、WebSocket 服务。
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、`ctx.remote` 和内置的 `host`、`fs` 服务、WebSocket 服务。
  * 还没装插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了时
  */
@@ -128,16 +150,21 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const hostId = await loadHostId(home);
   const hostEpoch = newHostEpoch();
   const credentials = await issueWindowCredential(options.testCredentialFile);
+  if (options.windowCredential !== undefined) {
+    credentials.allow(options.windowCredential);
+  }
   const hub = new RemoteHub(root);
+  const timers = options.timers ?? SYSTEM_TIMERS;
   provideHostService(hub);
+  await provideFsService(hub, { home, userHome: options.userHome, timers });
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
     identity: { hostId, hostEpoch, hostVersion },
     credentials,
-    timers: options.timers ?? SYSTEM_TIMERS,
+    timers,
     logger,
   });
   logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, hostVersion);
-  return new RunningHost({ root, server, logs, identity: { hostId, hostEpoch } });
+  return new RunningHost({ root, server, credentials, logs, identity: { hostId, hostEpoch } });
 }
