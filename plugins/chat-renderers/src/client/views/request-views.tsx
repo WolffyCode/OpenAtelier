@@ -10,6 +10,7 @@ import {
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
+import { OutputBlock } from './output-block.tsx';
 import styles from './views.module.css';
 
 type RequestAction = NonNullable<PermissionRequest['actions']>[number];
@@ -45,15 +46,13 @@ function titleOf(request: PermissionRequest, text: Text): string {
 // 请求要执行的那次调用能直接看懂的几种：命令原文、改动的 diff、要写的文件；别的返回 null
 function previewOf(detail: ToolDetail | undefined): ReactNode {
   if (detail?.type === 'shell') {
-    return <pre className={styles.output}>{detail.command}</pre>;
+    return <OutputBlock>{detail.command}</OutputBlock>;
   }
   if (detail?.type === 'edit' && detail.unifiedDiff !== undefined) {
     return <UnifiedDiff diff={detail.unifiedDiff} />;
   }
   if (detail?.type === 'write') {
-    return (
-      <pre className={styles.output}>{[detail.filePath, detail.content ?? ''].join('\n\n')}</pre>
-    );
+    return <OutputBlock>{[detail.filePath, detail.content ?? ''].join('\n\n')}</OutputBlock>;
   }
   return null;
 }
@@ -70,7 +69,7 @@ function RequestBody(props: { readonly request: PermissionRequest }): ReactNode 
   if (input === undefined) {
     return null;
   }
-  return <pre className={styles.output}>{JSON.stringify(input, null, JSON_INDENT)}</pre>;
+  return <OutputBlock>{JSON.stringify(input, null, JSON_INDENT)}</OutputBlock>;
 }
 
 // 请求自带按钮就照它的；没带就给默认的拒绝、允许一次

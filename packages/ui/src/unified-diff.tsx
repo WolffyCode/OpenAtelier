@@ -1,4 +1,6 @@
 import { memo, type ReactNode } from 'react';
+import { joinClassNames } from './controls.tsx';
+import { subtleScrollbar } from './scrollbar.ts';
 import styles from './unified-diff.module.css';
 
 const ADDED = '+';
@@ -33,7 +35,7 @@ export function countDiffLines(diff: string): { readonly added: number; readonly
 export const UnifiedDiff = memo(function UnifiedDiff(props: { readonly diff: string }): ReactNode {
   const lines = props.diff.replace(/\n$/u, '').split('\n');
   return (
-    <pre className={styles.diff}>
+    <pre className={joinClassNames(styles.diff, subtleScrollbar)}>
       {lines.map((line, index) => (
         <span key={index} className={lineClassOf(line)}>
           {line}

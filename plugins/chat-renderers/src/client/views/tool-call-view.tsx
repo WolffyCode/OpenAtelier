@@ -1,14 +1,9 @@
 import { formatMessage, type ChatItem, type ToolDetail } from '@openatelier/sdk';
-import {
-  countDiffLines,
-  joinClassNames,
-  UnifiedDiff,
-  useText,
-  type ChatItemViewProps,
-} from '@openatelier/ui';
+import { countDiffLines, UnifiedDiff, useText, type ChatItemViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
 import { Disclosure } from './disclosure.tsx';
+import { OutputBlock } from './output-block.tsx';
 import styles from './views.module.css';
 
 type ToolItem = Extract<ChatItem, { data: { callId: string } }>;
@@ -113,7 +108,7 @@ function StatusTag(props: { readonly item: ToolItem }): ReactNode {
 function Output(props: { readonly value: string | undefined }): ReactNode {
   const text = useText(messages);
   const value = props.value === undefined || props.value === '' ? text.noOutput : props.value;
-  return <pre className={styles.output}>{value}</pre>;
+  return <OutputBlock>{value}</OutputBlock>;
 }
 
 function json(value: unknown): string {
@@ -204,9 +199,7 @@ export function ToolCallView(props: ChatItemViewProps): ReactNode {
       onToggle={(next) => actions.setExpanded(next)}
     >
       <DetailBody detail={item.data.detail} />
-      {item.data.error === null ? null : (
-        <pre className={joinClassNames(styles.output, styles.bad)}>{json(item.data.error)}</pre>
-      )}
+      {item.data.error === null ? null : <OutputBlock isError>{json(item.data.error)}</OutputBlock>}
     </Disclosure>
   );
 }

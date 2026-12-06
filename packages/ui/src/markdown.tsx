@@ -5,6 +5,7 @@ import { joinClassNames } from './controls.tsx';
 import { useText } from './i18n.tsx';
 import styles from './markdown.module.css';
 import { messages } from './messages.ts';
+import { subtleScrollbar } from './scrollbar.ts';
 
 const REMARK_PLUGINS = [remarkGfm];
 // 「已复制」停留多久再变回「复制」
@@ -16,7 +17,7 @@ const LINK_REL = 'noreferrer';
 function CodeBlock(props: ComponentProps<'pre'> & ExtraProps): ReactNode {
   const text = useText(messages);
   const [isCopied, setCopied] = useState(false);
-  const { children, node: _node, ...rest } = props;
+  const { children, node: _node, className, ...rest } = props;
   // 代码块的文字以画出来的为准：语法高亮以后也是同一段
   const copy = (event: MouseEvent<HTMLButtonElement>) => {
     const code = event.currentTarget.parentElement?.querySelector('pre')?.textContent ?? '';
@@ -27,7 +28,9 @@ function CodeBlock(props: ComponentProps<'pre'> & ExtraProps): ReactNode {
   };
   return (
     <div className={styles.codeBlock}>
-      <pre {...rest}>{children}</pre>
+      <pre {...rest} className={joinClassNames(className, subtleScrollbar)}>
+        {children}
+      </pre>
       <button type={PLAIN_BUTTON} className={styles.copy} onClick={copy}>
         {isCopied ? text.copied : text.copy}
       </button>
