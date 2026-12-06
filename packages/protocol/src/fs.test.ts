@@ -21,6 +21,7 @@ const PLATFORMS = {
       favorites: [
         { label: '我', path: '/srv/work', kind: 'home' },
         { label: '桌面', path: '/srv/work/Desktop', kind: 'desktop' },
+        { label: 'Developer', path: '/srv/work/Developer', kind: 'folder' },
       ],
       locations: [{ label: 'Backup', path: '/mnt/Backup', kind: 'volume' }],
     },
@@ -37,7 +38,10 @@ const PLATFORMS = {
     parent: 'C:\\Work\\me',
     root: { path: 'D:\\', segments: [{ label: 'D:', path: 'D:\\' }] },
     places: {
-      favorites: [{ label: 'me', path: 'C:\\Work\\me', kind: 'home' }],
+      favorites: [
+        { label: 'me', path: 'C:\\Work\\me', kind: 'home' },
+        { label: 'Projects', path: 'C:\\Work\\me\\Projects', kind: 'folder' },
+      ],
       locations: [
         { label: '本地磁盘 (C:)', path: 'C:\\', kind: 'drive' },
         { label: 'Data (D:)', path: 'D:\\', kind: 'drive' },
@@ -63,9 +67,17 @@ describe.each(Object.entries(PLATFORMS))('fs 的形状在 %s 上成立', (_name,
       entries: [entry],
       nextCursor: 'opaque-1',
       total: null,
+      hiddenCount: null,
     };
     expect(list.output.parse(page)).toEqual(page);
-    const root = { ...platform.root, parent: null, entries: [], nextCursor: null, total: 0 };
+    const root = {
+      ...platform.root,
+      parent: null,
+      entries: [],
+      nextCursor: null,
+      total: 0,
+      hiddenCount: 0,
+    };
     expect(list.output.parse(root)).toEqual(root);
   });
 
@@ -150,6 +162,7 @@ describe('fs.list', () => {
       entries,
       nextCursor: null,
       total: 7,
+      hiddenCount: 2,
     };
     expect(list.output.parse(page)).toEqual(page);
     const badEntries = [
@@ -164,7 +177,7 @@ describe('fs.list', () => {
     }
   });
 
-  test('页：面包屑至少一段，游标不能是空串，总数未知时为 null', () => {
+  test('页：面包屑至少一段，游标不能是空串，总数和隐藏数没读完时为 null、不能是负数', () => {
     const page = {
       path: '/t',
       segments: [{ label: 't', path: '/t' }],
@@ -172,10 +185,15 @@ describe('fs.list', () => {
       entries: [],
       nextCursor: null,
       total: null,
+      hiddenCount: null,
     };
+    expect(list.output.parse(page)).toEqual(page);
     expect(list.output.safeParse({ ...page, segments: [] }).success).toBe(false);
     expect(list.output.safeParse({ ...page, nextCursor: '' }).success).toBe(false);
     expect(list.output.safeParse({ ...page, total: -1 }).success).toBe(false);
+    expect(list.output.safeParse({ ...page, hiddenCount: -1 }).success).toBe(false);
+    const { hiddenCount: _hiddenCount, ...withoutHiddenCount } = page;
+    expect(list.output.safeParse(withoutHiddenCount).success).toBe(false);
   });
 });
 
