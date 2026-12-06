@@ -13,6 +13,7 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
+import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import {
   WorkbenchPersistence,
@@ -85,6 +86,7 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 export class WorkbenchRuntime {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
+  readonly chatRenderers: ChatRendererRegistryService;
   /** 插件弹层 `ctx.overlays`：界面从这里拿开着的弹层、订阅开关、在 Esc 和点遮罩时关掉它。 */
   readonly overlays: OverlayRegistryService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
@@ -106,6 +108,7 @@ export class WorkbenchRuntime {
     this.context = context;
     this.components = new ComponentRegistryService(context);
     this.cardTypes = new CardTypeRegistryService(context);
+    this.chatRenderers = new ChatRendererRegistryService(context);
     this.overlays = new OverlayRegistryService(context);
     this.canvasList = canvasList;
     this.persistence = persistence;

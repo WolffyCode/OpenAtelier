@@ -11,6 +11,7 @@ import {
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
+import packageJson from '../package.json' with { type: 'json' };
 import { deadPid } from './testing/dead-pid.ts';
 
 const EXAMPLE_ENTRY = new URL('testing/example-host.ts', import.meta.url);
@@ -122,15 +123,19 @@ describe('host 进程', () => {
   );
 
   test(
-    '同一个数据目录已经有 host 在跑：第二个打印它的地址后退出，第一个照常',
+    '同一个数据目录已经有 host 在跑：第二个打印它的版本和地址后退出，第一个照常',
     async () => {
       const home = await temporaryDirectory();
       const first = await start({ home });
       const failure = await startFailure({ home });
       expect(failure.exit.code).toBe(0);
-      expect(failure.stdout).toBe(
-        `RUNNING ${JSON.stringify({ pid: first.child.pid, port: first.port, hostId: first.hostId })}\n`,
-      );
+      const owner = {
+        pid: first.child.pid,
+        version: packageJson.version,
+        port: first.port,
+        hostId: first.hostId,
+      };
+      expect(failure.stdout).toBe(`RUNNING ${JSON.stringify(owner)}\n`);
       const { client, reply } = await welcomeOf(first);
       expect(reply.t).toBe('welcome');
       client.close();

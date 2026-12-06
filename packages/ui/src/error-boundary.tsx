@@ -1,15 +1,22 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
-interface BoundaryProps {
+/** {@link RenderErrorBoundary} 的参数。 */
+export interface RenderErrorBoundaryProps {
+  /** 里面渲染出错时调一次。 */
   readonly onError: (error: unknown, info: ErrorInfo) => void;
+  /** 出错以后画什么。 */
   readonly renderFallback: () => ReactNode;
   readonly children: ReactNode;
 }
 
 /**
- * 插件视图的错误边界：视图渲染出错只影响它自己（一个页签、一个弹层），外壳照常。React 只有类组件能当错误边界。
+ * 错误边界：里面渲染出错只影响这一块，换成 `renderFallback` 画的东西。要重试就换一个 `key` 重新挂上。
+ * React 只有类组件能当错误边界。
  */
-export class ViewErrorBoundary extends Component<BoundaryProps, { readonly hasError: boolean }> {
+export class RenderErrorBoundary extends Component<
+  RenderErrorBoundaryProps,
+  { readonly hasError: boolean }
+> {
   override state = { hasError: false };
 
   static getDerivedStateFromError(): { hasError: boolean } {

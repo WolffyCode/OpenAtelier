@@ -3,6 +3,8 @@ import { createHost, type Host, type HostPlugin } from '@openatelier/host-core';
 import packageJson from '../package.json' with { type: 'json' };
 import { readHostEnvironment, removeUnusedVariables, type HostEnvironment } from './environment.ts';
 import { acquireHostLock, type HostLock } from './host-lock.ts';
+import { formatLaunchLine } from './launch-lines.ts';
+import { listenShellSocket, type ShellSocket } from './shell-socket.ts';
 
 const STOP_TIMEOUT_MS = 10_000;
 const EXIT_SUCCESS = 0;
@@ -15,39 +17,55 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-// 建 host、装插件、监听、把地址写回锁里；中途失败就把已经起来的停掉、放掉锁
+/** 起好的 host 和跟它一起要收拾的东西。 */
+interface RunningProcess {
+  readonly host: Host;
+  readonly shellSocket: ShellSocket;
+  readonly lock: HostLock;
+}
+
+// 建 host、装插件、监听端口和 host.sock、把地址写回锁里；中途失败就把已经起来的停掉、放掉锁
 async function bringUp(
   environment: HostEnvironment,
   plugins: readonly HostPlugin[],
   lock: HostLock,
-): Promise<{ host: Host; port: number }> {
+): Promise<RunningProcess & { readonly port: number }> {
   let host: Host | undefined;
+  let shellSocket: ShellSocket | undefined;
   try {
     host = await createHost({
       home: environment.home,
       hostVersion: packageJson.version,
       testCredentialFile: environment.testCredentialFile,
+      windowCredential: environment.windowCredential,
       userHome: environment.userHome,
     });
     await host.install(plugins);
     const port = await host.listen(environment.port);
+    const started = host;
+    shellSocket = await listenShellSocket(environment.home, (credential) =>
+      started.allowWindowCredential(credential),
+    );
     await lock.update({ port, hostId: host.hostId });
-    return { host, port };
+    return { host, shellSocket, lock, port };
   } catch (error) {
     host?.logger.error(`启动失败：${describe(error)}`);
+    await shellSocket?.close();
     await host?.stop();
     await lock.release();
     throw error;
   }
 }
 
-async function shutDown(host: Host, lock: HostLock): Promise<void> {
-  await host.stop();
-  await lock.release();
+async function shutDown(running: RunningProcess): Promise<void> {
+  await running.shellSocket.close();
+  await running.host.stop();
+  await running.lock.release();
 }
 
 // 父进程用一根管子接着 host 的标准输入，管子断了就是父进程没了
-function stopWhenAsked(host: Host, lock: HostLock): void {
+function stopWhenAsked(running: RunningProcess): void {
+  const { host } = running;
   let isStopping = false;
   const stop = (why: string): void => {
     if (isStopping) {
@@ -59,7 +77,7 @@ function stopWhenAsked(host: Host, lock: HostLock): void {
       host.logger.error(`${STOP_TIMEOUT_MS} 毫秒还没停完，直接退出`);
       process.exit(EXIT_FAILURE);
     }, STOP_TIMEOUT_MS);
-    shutDown(host, lock).then(
+    shutDown(running).then(
       () => {
         clearTimeout(forceExit);
         process.exit(EXIT_SUCCESS);
@@ -82,23 +100,25 @@ export type HostPluginsFor = (environment: HostEnvironment) => readonly HostPlug
 async function startHostProcess(pluginsFor: HostPluginsFor): Promise<void> {
   const environment = readHostEnvironment(process.env, homedir());
   removeUnusedVariables(process.env);
-  const attempt = await acquireHostLock(environment.home);
+  const attempt = await acquireHostLock(environment.home, packageJson.version);
   if (attempt.kind === 'held') {
-    // 照内部引擎：数据目录上已经有 host 在跑，告诉调用方去连它，自己退出
-    const { pid, port, hostId } = attempt.owner;
-    process.stdout.write(`RUNNING ${JSON.stringify({ pid, port, hostId })}\n`);
+    // 照内部引擎：数据目录上已经有 host 在跑，告诉调用方去连它，自己退出；带上版本，调用方据此接回或者请它退出
+    const { pid, version, port, hostId } = attempt.owner;
+    process.stdout.write(formatLaunchLine({ kind: 'running', pid, version, port, hostId }));
     return;
   }
-  const { host, port } = await bringUp(environment, pluginsFor(environment), attempt.lock);
-  stopWhenAsked(host, attempt.lock);
+  const running = await bringUp(environment, pluginsFor(environment), attempt.lock);
+  const { host, port } = running;
+  stopWhenAsked(running);
   host.logger.info(`在 127.0.0.1:${port} 上起好了`);
-  process.stdout.write(`READY ${JSON.stringify({ hostId: host.hostId, port })}\n`);
+  process.stdout.write(formatLaunchLine({ kind: 'ready', hostId: host.hostId, port }));
 }
 
 /**
  * 在当前进程里跑一个 host：读环境变量、抢锁、建 host-core、装 `pluginsFor` 按环境变量给出的插件、监听，在标准输出打一行
  * `READY {"hostId":…,"port":…}`；收到 SIGTERM 或者标准输入关闭时先停插件、再关监听、放掉锁，10 秒没停完直接退出。
- * 数据目录上已经有 host 在跑时打一行 `RUNNING {"pid":…,"port":…,"hostId":…}` 后退出。
+ * 数据目录上已经有 host 在跑时打一行 `RUNNING {"pid":…,"version":…,"port":…,"hostId":…}` 后退出。
+ * 监听好以后在数据目录里开 `host.sock`，拉起方经它给接回的 host 登记窗口凭据。
  * 启动失败时在标准错误打一行原因，退出码 1。
  */
 export async function runHostProcess(pluginsFor: HostPluginsFor): Promise<void> {

@@ -109,6 +109,10 @@ export type { OpenDelivery } from './routing/open-delivery.ts';
 export { OverlayRegistryService, type OverlaySession } from './overlays/overlay-service.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';
+export {
+  ChatRendererRegistryService,
+  FAILURES_BEFORE_DISABLED,
+} from './registries/chat-renderer-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { describeTab, type DescribeTabInput, type TabDisplay } from './runtime/tab-display.ts';
 export type { TabContent } from './runtime/tab-content.ts';

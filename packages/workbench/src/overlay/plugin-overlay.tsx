@@ -3,6 +3,7 @@ import type { DisplayText } from '@openatelier/sdk';
 import {
   Button,
   darkTheme,
+  RenderErrorBoundary,
   useDisplayText,
   useModelState,
   useText,
@@ -21,7 +22,6 @@ import {
   type ReactNode,
 } from 'react';
 import { messages } from '../messages.ts';
-import { ViewErrorBoundary } from '../view-error-boundary.tsx';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './overlay.module.css';
 
@@ -130,7 +130,7 @@ function OverlayContent(props: {
     return fallback;
   }
   return (
-    <ViewErrorBoundary
+    <RenderErrorBoundary
       onError={(error) => runtime.reportError(`弹层 ${session.overlay.id} 的视图渲染出错了`, error)}
       renderFallback={() => fallback}
     >
@@ -144,7 +144,7 @@ function OverlayContent(props: {
         theme: darkTheme,
         platform,
       })}
-    </ViewErrorBoundary>
+    </RenderErrorBoundary>
   );
 }
 

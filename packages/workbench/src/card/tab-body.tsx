@@ -1,11 +1,17 @@
 import type { CardState, TabContent } from '@openatelier/client-core';
 import type { TabId } from '@openatelier/sdk';
-import { Button, darkTheme, useText, webViewComponentOf, type ContentSize } from '@openatelier/ui';
+import {
+  Button,
+  darkTheme,
+  RenderErrorBoundary,
+  useText,
+  webViewComponentOf,
+  type ContentSize,
+} from '@openatelier/ui';
 import { createElement, useState, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useIsTabActive, usePersistenceStatus, useTabContent } from '../runtime-hooks.ts';
 import { useUi } from '../ui-store.ts';
-import { ViewErrorBoundary } from '../view-error-boundary.tsx';
 import { useWorkbench } from '../workbench-context.ts';
 import { BlankTabBody } from './blank-tab.tsx';
 import styles from './card.module.css';
@@ -44,7 +50,8 @@ function ReadyView(props: {
     return <Notice title={text.contentMissing} detail={content.componentId} />;
   }
   return (
-    <ViewErrorBoundary
+    // 视图渲染出错只影响这一个页签，标题栏、拖动、关闭照常
+    <RenderErrorBoundary
       key={attempt}
       onError={(error) => runtime.reportError(`页签 ${content.model.id} 的视图渲染出错了`, error)}
       renderFallback={() => (
@@ -62,7 +69,7 @@ function ReadyView(props: {
         theme: darkTheme,
         platform,
       })}
-    </ViewErrorBoundary>
+    </RenderErrorBoundary>
   );
 }
 

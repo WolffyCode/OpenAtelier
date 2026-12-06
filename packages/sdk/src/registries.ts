@@ -1,4 +1,5 @@
 import type { CardTypeDefinition } from './card-type.ts';
+import type { ChatRendererRegistry } from './chat-renderers.ts';
 import type { ComponentDefinition } from './component.ts';
 
 /** 组件登记表 `ctx.components`。登记是插件的副作用：插件卸掉时自动撤掉。 */
@@ -23,5 +24,6 @@ declare module 'cordis' {
   interface Context {
     components: ComponentRegistry;
     cardTypes: CardTypeRegistry;
+    chatRenderers: ChatRendererRegistry;
   }
 }

@@ -1,3 +1,8 @@
+export {
+  createTestChatRenderers,
+  type TestChatRenderers,
+  type TestPlugin,
+} from './chat-renderers.ts';
 export type {
   TestHook,
   TestHostsHook,
