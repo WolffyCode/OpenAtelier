@@ -19,18 +19,59 @@ process.on('SIGTERM', () => process.exit(0));
 setInterval(() => {}, 1000);
 `;
 
+// 一个像引擎那样负责的 supervisor：daemon 换自己的进程组（引擎用 detached 起 worker），环境里没有数据目录
+// 变量，所以按进程组、按变量都找不到它——只有 supervisor 自己知道它的进程号。收到 SIGTERM 它负责带走 daemon
+const RESPONSIBLE_SUPERVISOR = `
+import { spawn } from 'node:child_process';
+const invisible = { ...process.env };
+delete invisible['${ENGINE_HOME_VARIABLE}'];
+const daemon = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+  stdio: 'ignore',
+  detached: true,
+  env: invisible,
+});
+console.log('daemon ' + daemon.pid);
+process.on('SIGTERM', () => {
+  process.kill(daemon.pid, 'SIGKILL');
+  process.exit(0);
+});
+setInterval(() => {}, 1000);
+`;
+
 let workDirectory = '';
 
 beforeEach(async () => {
   workDirectory = await mkdtemp(join(tmpdir(), 'oa-engine-process-'));
   await writeFile(join(workDirectory, 'supervisor.mjs'), FAKE_SUPERVISOR);
+  await writeFile(join(workDirectory, 'responsible-supervisor.mjs'), RESPONSIBLE_SUPERVISOR);
 });
 
 afterEach(async () => {
   await rm(workDirectory, { recursive: true, force: true });
 });
 
-async function spawnFakeSupervisor(): Promise<{ engine: EngineProcess; grandchildren: number[] }> {
+/** 起那个「daemon 只有它自己知道」的假 supervisor，返回 daemon 的进程号。 */
+async function spawnResponsibleSupervisor(): Promise<{ engine: EngineProcess; daemon: number }> {
+  const outputLogPath = join(workDirectory, 'engine-output.log');
+  const engine = EngineProcess.spawn({
+    supervisorEntrypoint: join(workDirectory, 'responsible-supervisor.mjs'),
+    engineHome: workDirectory,
+    environment: { PATH: process.env.PATH ?? '', [ENGINE_HOME_VARIABLE]: workDirectory },
+    outputLogPath,
+  });
+  for (;;) {
+    const match = /daemon (\d+)/.exec(await readFile(outputLogPath, 'utf8'));
+    if (match !== null) {
+      return { engine, daemon: Number(match[1]) };
+    }
+    await sleep(20);
+  }
+}
+
+async function spawnFakeSupervisor(): Promise<{
+  engine: EngineProcess;
+  grandchildren: number[];
+}> {
   const outputLogPath = join(workDirectory, 'engine-output.log');
   const engine = EngineProcess.spawn({
     supervisorEntrypoint: join(workDirectory, 'supervisor.mjs'),
@@ -58,13 +99,14 @@ test('正常停：supervisor 收到 SIGTERM 退出，留下的孙进程（同组
   expect(grandchildren.filter(isProcessAlive)).toEqual([]);
 });
 
-test('强杀：整个进程组和记下的子孙马上 SIGKILL', async () => {
-  const { engine, grandchildren } = await spawnFakeSupervisor();
+test('supervisor 还在：给它 SIGTERM，让引擎自己带走它起的 daemon，不直接按进程组强杀', async () => {
+  const { engine, daemon } = await spawnResponsibleSupervisor();
+  expect(isProcessAlive(daemon)).toBe(true);
 
-  await engine.kill();
+  await engine.stop();
 
-  expect(engine.exitDescription).toBe('信号 SIGKILL');
-  expect(grandchildren.filter(isProcessAlive)).toEqual([]);
+  expect(engine.exitDescription).toBe('退出码 0');
+  expect(isProcessAlive(daemon)).toBe(false);
 });
 
 test('supervisor 先崩了：没来得及记下的孤儿（换了进程组的孙进程）按继承来的数据目录变量认出来清掉', async () => {
@@ -73,7 +115,7 @@ test('supervisor 先崩了：没来得及记下的孤儿（换了进程组的孙
   await engine.exited;
   expect(grandchildren.every(isProcessAlive)).toBe(true);
 
-  await engine.kill();
+  await engine.stop();
 
   expect(grandchildren.filter(isProcessAlive)).toEqual([]);
 });

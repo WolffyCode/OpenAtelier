@@ -241,7 +241,7 @@ export class EngineRuntime {
       this.#run = undefined;
     }
     await run?.client?.close();
-    await run?.process.kill();
+    await run?.process.stop();
     if (this.#isStopRequested) {
       return;
     }

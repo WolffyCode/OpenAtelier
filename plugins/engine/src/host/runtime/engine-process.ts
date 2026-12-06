@@ -92,20 +92,17 @@ export class EngineProcess {
     return this.#exit === undefined ? '' : describeExit(this.#exit);
   }
 
-  /** 正常停：给 supervisor 发 SIGTERM，等它收尾；超时就按进程组强杀。最后清掉整棵树里剩下的。 */
+  /**
+   * 停：supervisor 还在就给它 SIGTERM，等它收尾——它起 worker 用的是 detached，worker 换了自己的进程组，
+   * 只有它知道 worker 的进程号，所以这一步不能跳过（直接按进程组强杀只杀到 supervisor，worker 成孤儿）。
+   * 超时才按进程组强杀。最后清掉整棵树里剩下的；supervisor 已经崩了的话就只做这一步。
+   */
   async stop(): Promise<void> {
     const tree = await this.#snapshotTree();
     if (!this.hasExited) {
       sendSignal(this.pid, 'SIGTERM');
       await Promise.race([this.exited, sleep(GRACEFUL_STOP_TIMEOUT_MS)]);
     }
-    await this.#clearLeftovers(tree);
-  }
-
-  /** 马上强杀整棵树：崩溃后收拾残局用。 */
-  async kill(): Promise<void> {
-    const tree = await this.#snapshotTree();
-    sendSignal(-this.pid, 'SIGKILL');
     await this.#clearLeftovers(tree);
   }
 
