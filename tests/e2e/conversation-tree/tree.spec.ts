@@ -430,3 +430,42 @@ test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这
   await expect.poll(() => pickerState(page)).toBeUndefined();
   await expect(projects).toHaveCount(1);
 });
+
+test('改名：右键「重命名…」标题原地变成输入框、全选着；↩ 保存，两棵树一起变；Esc 不改', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const first = await workbench.openTree();
+  const second = await workbench.openTree();
+  const path = await makeFolder(fakeHost, 'rename');
+  const project = await workbench.addProject(first, path);
+  await workbench.addProject(second, path);
+  const agent = await putConversation(fakeHost, project, { title: '原来的标题' });
+  const key = conversationKeyOf(project.hostId, agent.id);
+  const row = workbench.row(first, key);
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /重命名/ }).click(WITHOUT_SCROLLING);
+  const box = row.getByRole('textbox', { name: '对话标题' });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue('原来的标题');
+  expect(
+    await box.evaluate((input) => input instanceof HTMLInputElement && input.selectionEnd),
+  ).toBe('原来的标题'.length);
+  await page.keyboard.insertText('新的标题');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  for (const tree of [first, second]) {
+    await expect(workbench.row(tree, key)).toContainText('新的标题');
+  }
+  await expect(row).toBeFocused();
+
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /重命名/ }).click(WITHOUT_SCROLLING);
+  await page.keyboard.insertText('不要这个');
+  await page.keyboard.press('Escape');
+  await expect(row.getByRole('textbox')).toHaveCount(0);
+  await expect(row).toContainText('新的标题');
+  expect((await fakeHost.control.calls()).filter(({ method }) => method === 'rename')).toHaveLength(
+    1,
+  );
+});

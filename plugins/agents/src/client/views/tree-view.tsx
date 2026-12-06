@@ -30,7 +30,7 @@ import {
 } from '../models/tree-navigation.ts';
 import { treeRowsOf, type TreeRow } from '../models/tree-rows.ts';
 import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
-import { AddProjectNotice, BackendBanner, useNow } from './tree-banner.tsx';
+import { BackendBanner, NoticeBar, useNow } from './tree-banner.tsx';
 import { TreeMenu } from './tree-menu.tsx';
 import { TreeRowView, type RowHandlers } from './tree-row.tsx';
 import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
@@ -141,6 +141,16 @@ function rowHandlersOf(
       openMenu({ rowKey: row.key, anchor });
     },
     onAddProject: () => run(model, { command: 'addProject', input: {} }),
+    onRename: (row, title) => {
+      if (row.kind === 'conversation') {
+        void model.dispatch('renameConversation', {
+          hostId: row.hostId,
+          agentId: row.agentId,
+          title,
+        });
+      }
+    },
+    onCancelRename: () => void model.dispatch('cancelRename', {}),
     onNewConversation: (row) => {
       const input =
         row.kind === 'project'
@@ -317,10 +327,27 @@ function RowList(props: {
       isFocusTarget={row.key === props.focusKey}
       isMenuOpen={row.key === props.menuRowKey}
       isFlashing={row.key === state.flashKey}
+      isRenaming={row.key === state.renamingKey}
       nowMs={props.nowMs}
       handlers={props.handlers}
     />
   ));
+}
+
+/** 改完名（或者取消）后焦点回到那一行，键盘接着走；改名框拿走焦点前它在那一行上。 */
+function useFocusAfterRename(
+  renamingKey: string | null,
+  selectedKey: string | null,
+  rowElements: RowElements,
+): void {
+  const wasRenaming = useRef(false);
+  useEffect(() => {
+    const isRenaming = renamingKey !== null;
+    if (wasRenaming.current && !isRenaming && selectedKey !== null) {
+      rowElements.current.get(selectedKey)?.focus({ preventScroll: true });
+    }
+    wasRenaming.current = isRenaming;
+  }, [renamingKey, selectedKey, rowElements]);
 }
 
 /**
@@ -344,6 +371,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     handlers,
     body: bodyRef,
   });
+  useFocusAfterRename(state.renamingKey, state.selectedKey, keyboard.rowElements);
   const isSearching = search !== undefined;
   const isOffline = state.backend.phase === 'offline';
   useEffect(() => {
@@ -396,9 +424,9 @@ function TreeHeader(props: {
         backend={state.backend}
         onRetry={() => run(model, { command: 'retryConnection', input: {} })}
       />
-      {state.addProjectError === null ? null : (
-        <AddProjectNotice
-          reason={state.addProjectError}
+      {state.notice === null ? null : (
+        <NoticeBar
+          notice={state.notice}
           onDismiss={() => void model.dispatch('dismissNotice', {})}
         />
       )}

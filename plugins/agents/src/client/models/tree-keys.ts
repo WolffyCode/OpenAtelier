@@ -11,6 +11,12 @@ export const SEARCH_BOX_KEYS = {
   escape: ['Escape'],
 } as const;
 
+/** 光标在改名框里时认的键；别的键只管打字。 */
+export const RENAME_BOX_KEYS = {
+  commit: ['Enter'],
+  cancel: ['Escape'],
+} as const;
+
 /** 菜单开着时认的键；按字母选菜单项另外认。 */
 export const MENU_KEYS = {
   previous: ['ArrowUp'],

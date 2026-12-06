@@ -52,6 +52,12 @@ const persistedSchema = z.object({
 
 type TreePersisted = z.output<typeof persistedSchema>;
 
+/** 树顶上的提示：哪件事没成、原因。 */
+export interface TreeNotice {
+  readonly kind: 'addProjectFailed' | 'renameFailed';
+  readonly reason: string;
+}
+
 /** 树卡的状态。 */
 export interface TreeState {
   readonly projects: readonly TreeProject[];
@@ -63,8 +69,10 @@ export interface TreeState {
   readonly selectedKey: string | null;
   /** 刚加进来、要闪一下的项目。 */
   readonly flashKey: string | null;
-  /** 上一次添加项目为什么没成；没有失败、或者用户点了「知道了」时为 `null`。 */
-  readonly addProjectError: string | null;
+  /** 正在改名的那一行（对话的 key）；没在改名时为 `null`。 */
+  readonly renamingKey: string | null;
+  /** 顶上的提示：上一次添加项目、改名为什么没成；没有、或者用户点了「知道了」时为 `null`。 */
+  readonly notice: TreeNotice | null;
   readonly data: TreeData;
   readonly backend: TreeBackend;
 }
@@ -133,7 +141,7 @@ const TREE_COMMANDS = {
   dismissNotice: {
     input: emptyInput,
     output: emptyOutput,
-    describe: '关掉「没能添加这个目录」的提示',
+    describe: '关掉顶上「没能添加这个目录」「没能改名」这类提示',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -204,6 +212,28 @@ const TREE_COMMANDS = {
     input: openConversationSchema,
     output: emptyOutput,
     describe: '在对话卡里打开一个对话：按这棵树的跳转规则，placement 为 new-card 时新开一张卡',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  startRename: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe: '让这个对话的标题原地变成输入框，选中这一行',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  cancelRename: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '不改名了，输入框变回标题',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  renameConversation: {
+    input: conversationRefSchema.extend({ title: z.string() }),
+    output: emptyOutput,
+    describe:
+      '给对话改名：去掉首尾空白后是空的、或者跟原来一样就不改；改名经后台，所有树、对话卡一起变。失败时树上提示原因',
     visibility: 'public',
     risk: 'safe',
   },
@@ -343,6 +373,45 @@ async function pickProjectFolder(
   return result === null || picked === undefined ? null : { hostId: result.hostId, path: picked };
 }
 
+function titleOf(data: TreeData, key: string): string | null {
+  const conversation = data.conversations.find(
+    ({ hostId, agent }) => conversationKeyOf(hostId, agent.id) === key,
+  );
+  return conversation?.agent.title ?? null;
+}
+
+/** 改名：原地进、出输入框，交出去时经后台改。 */
+function renameCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'startRename' | 'cancelRename' | 'renameConversation'> {
+  return {
+    startRename: ({ hostId, agentId }, { getState, setState }) => {
+      const key = conversationKeyOf(hostId, agentId);
+      setState({ ...getState(), renamingKey: key, selectedKey: key });
+      return {};
+    },
+    cancelRename: (_input, { getState, setState }) => {
+      setState({ ...getState(), renamingKey: null });
+      return {};
+    },
+    renameConversation: async ({ hostId, agentId, title }, { getState, setState }) => {
+      const state = getState();
+      setState({ ...state, renamingKey: null });
+      const trimmed = title.trim();
+      const isUnchanged = trimmed === titleOf(state.data, conversationKeyOf(hostId, agentId));
+      if (trimmed === '' || isUnchanged) {
+        return {};
+      }
+      try {
+        await ctx.agents.call('rename', { hostId, agentId, title: trimmed });
+      } catch (error) {
+        setState({ ...getState(), notice: { kind: 'renameFailed', reason: messageOf(error) } });
+      }
+      return {};
+    },
+  };
+}
+
 /** 这棵树的项目：添加（按路径或者经文件选择器）、移除、关掉添加失败的提示。 */
 function projectCommands(
   ctx: Context,
@@ -356,13 +425,13 @@ function projectCommands(
       if (folder === null) {
         return {};
       }
-      setState({ ...getState(), addProjectError: null });
+      setState({ ...getState(), notice: null });
       try {
         const workspace = await ctx.workspaces.call('open', folder);
         const project = { hostId: folder.hostId, workspaceId: workspace.id, path: workspace.path };
         setState(withProjectAdded(getState(), project));
       } catch (error) {
-        setState({ ...getState(), addProjectError: messageOf(error) });
+        setState({ ...getState(), notice: { kind: 'addProjectFailed', reason: messageOf(error) } });
       }
       return {};
     },
@@ -379,7 +448,7 @@ function projectCommands(
       return {};
     },
     dismissNotice: (_input, { getState, setState }) => {
-      setState({ ...getState(), addProjectError: null });
+      setState({ ...getState(), notice: null });
       return {};
     },
   };
@@ -400,7 +469,8 @@ export const treeModel = defineModel({
       searchQuery: persisted?.searchQuery ?? null,
       selectedKey: null,
       flashKey: null,
-      addProjectError: null,
+      renamingKey: null,
+      notice: null,
       data: EMPTY_DATA,
       backend: { phase: 'starting' },
     };
@@ -424,6 +494,7 @@ export const treeModel = defineModel({
         ...searchCommands(),
         ...conversationCommands(ctx),
         ...projectCommands(ctx),
+        ...renameCommands(ctx),
         retryConnection: () => {
           const local = ctx.hosts.local();
           if (local !== undefined) {

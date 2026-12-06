@@ -32,7 +32,7 @@ export type TreeCommandCall =
       };
     }
   | {
-      readonly command: 'stopConversation';
+      readonly command: 'stopConversation' | 'startRename';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }
   | { readonly command: 'removeProject'; readonly input: WorkspaceRef }

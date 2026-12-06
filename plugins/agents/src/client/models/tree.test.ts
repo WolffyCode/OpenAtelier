@@ -1,6 +1,7 @@
 import { agentIdSchema, type OpenRequest, type OpenService } from '@openatelier/sdk';
 import { createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
+import { createFakeAgents } from './chat-test-services.ts';
 import { agentIn, HOST, project } from './test-agents.ts';
 import {
   fakeConversations,
@@ -242,6 +243,49 @@ describe('对话树的模型', () => {
       expect.objectContaining({ hostId: HOST, mode: 'directory', disabled: [] }),
     ]);
     expect(tree.getState()).toEqual(before);
+  });
+
+  test('改名：进改名时选中这一行；去掉首尾空白后是空的、跟原来一样就不发；改了调 agents.rename，退出改名', async () => {
+    const agents = createFakeAgents({});
+    const conversations = fakeConversations();
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    const { agent } = agentIn('repo', { title: '旧标题' });
+    conversations.setList({ isLoaded: true, agents: [agent] });
+    const ref = { hostId: HOST, agentId: agent.id };
+    const key = conversationKeyOf(HOST, agent.id);
+    await tree.dispatch('startRename', ref);
+    expect(tree.getState()).toMatchObject({ renamingKey: key, selectedKey: key });
+    await tree.dispatch('renameConversation', { ...ref, title: '  旧标题 ' });
+    await tree.dispatch('startRename', ref);
+    await tree.dispatch('renameConversation', { ...ref, title: '   ' });
+    expect(agents.calls).toEqual([]);
+    await tree.dispatch('startRename', ref);
+    await tree.dispatch('renameConversation', { ...ref, title: ' 新标题 ' });
+    expect(agents.calls).toEqual([{ method: 'rename', input: { ...ref, title: '新标题' } }]);
+    expect(tree.getState().renamingKey).toBeNull();
+    await tree.dispatch('startRename', ref);
+    await tree.dispatch('cancelRename', {});
+    expect(tree.getState().renamingKey).toBeNull();
+  });
+
+  test('改名失败：退出改名，树顶上提示原因', async () => {
+    const agents = createFakeAgents({ failures: { rename: new Error('host 拒了') } });
+    const conversations = fakeConversations();
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    const { agent } = agentIn('repo', { title: '旧标题' });
+    conversations.setList({ isLoaded: true, agents: [agent] });
+    await tree.dispatch('renameConversation', { hostId: HOST, agentId: agent.id, title: '新标题' });
+    expect(tree.getState().notice).toEqual({ kind: 'renameFailed', reason: 'host 拒了' });
+    await tree.dispatch('dismissNotice', {});
+    expect(tree.getState().notice).toBeNull();
   });
 
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {

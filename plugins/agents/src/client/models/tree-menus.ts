@@ -5,6 +5,7 @@ import type { TreeRow } from './tree-rows.ts';
 export type TreeMenuItemId =
   | 'openConversation'
   | 'openConversationInNewCard'
+  | 'renameConversation'
   | 'stopConversation'
   | 'newConversationHere'
   | 'removeProject'
@@ -47,8 +48,14 @@ function conversationMenu(
     shortcut: '⇧↩',
     call: { command: 'openConversation', input: { ...ref, placement: 'new-card' } },
   };
+  const rename: TreeMenuEntry = {
+    kind: 'item',
+    id: 'renameConversation',
+    letter: 'R',
+    call: { command: 'startRename', input: ref },
+  };
   if (row.state !== 'running') {
-    return [open, openInNewCard];
+    return [open, openInNewCard, SEPARATOR, rename];
   }
   const stop: TreeMenuEntry = {
     kind: 'item',
@@ -57,7 +64,7 @@ function conversationMenu(
     shortcut: '⌘.',
     call: { command: 'stopConversation', input: ref },
   };
-  return [open, openInNewCard, SEPARATOR, stop];
+  return [open, openInNewCard, SEPARATOR, rename, SEPARATOR, stop];
 }
 
 function projectMenu(row: Extract<TreeRow, { readonly kind: 'project' }>): TreeMenuEntry[] {

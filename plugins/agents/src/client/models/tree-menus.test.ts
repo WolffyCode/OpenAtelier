@@ -18,15 +18,22 @@ describe('右键菜单', () => {
     treeData([agentIn('repo', { status: 'running' }), agentIn('repo', { title: '空闲的' })]),
   );
 
-  test('对话：在对话卡中打开、在新的对话卡中打开；运行中多一项停止这一轮回复', () => {
+  test('对话：在对话卡中打开、在新的对话卡中打开、重命名；运行中多一项停止这一轮回复', () => {
     const [running, idle] = rows.filter((row) => row.kind === 'conversation');
     expect(idsOf(running)).toEqual([
       'O openConversation',
       'N openConversationInNewCard',
       '-',
+      'R renameConversation',
+      '-',
       'S stopConversation',
     ]);
-    expect(idsOf(idle)).toEqual(['O openConversation', 'N openConversationInNewCard']);
+    expect(idsOf(idle)).toEqual([
+      'O openConversation',
+      'N openConversationInNewCard',
+      '-',
+      'R renameConversation',
+    ]);
   });
 
   test('项目：在这个目录新建对话、从这棵树移除；分区标题各有各的；「暂时为空」没有菜单', () => {

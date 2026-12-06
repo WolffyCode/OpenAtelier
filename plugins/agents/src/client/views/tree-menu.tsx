@@ -19,6 +19,7 @@ type MessageKey = keyof ReturnType<typeof treeMessages.pick>;
 const LABEL_KEYS: Readonly<Record<TreeMenuItemId, MessageKey>> = {
   openConversation: 'menuOpenConversation',
   openConversationInNewCard: 'menuOpenConversationInNewCard',
+  renameConversation: 'menuRenameConversation',
   stopConversation: 'menuStopConversation',
   newConversationHere: 'menuNewConversationHere',
   removeProject: 'menuRemoveProject',

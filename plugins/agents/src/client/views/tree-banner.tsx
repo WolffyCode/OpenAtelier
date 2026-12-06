@@ -2,6 +2,7 @@ import { formatMessage } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
+import type { TreeNotice } from '../models/tree.ts';
 import type { TreeBackend } from '../models/tree-backend.ts';
 import styles from './tree.module.css';
 
@@ -64,16 +65,23 @@ export function BackendBanner(props: {
   );
 }
 
-/** 「没能添加这个目录」的提示：写明原因，点「知道了」关掉。 */
-export function AddProjectNotice(props: {
-  readonly reason: string;
+// 每种提示用哪条文案，文案里的 {reason} 换成原因
+const NOTICE_MESSAGES = {
+  addProjectFailed: 'addProjectFailed',
+  renameFailed: 'renameFailed',
+} as const satisfies Record<TreeNotice['kind'], keyof ReturnType<typeof treeMessages.pick>>;
+
+/** 顶上的提示：哪件事没成、原因，点「知道了」关掉。 */
+export function NoticeBar(props: {
+  readonly notice: TreeNotice;
   readonly onDismiss: () => void;
 }): ReactNode {
   const text = useText(treeMessages);
+  const { notice } = props;
   return (
     <div className={styles.notice} role={ALERT_ROLE}>
       <span className={styles.bannerText}>
-        {formatMessage(text.addProjectFailed, { reason: props.reason })}
+        {formatMessage(text[NOTICE_MESSAGES[notice.kind]], { reason: notice.reason })}
       </span>
       <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onDismiss}>
         {text.dismiss}
