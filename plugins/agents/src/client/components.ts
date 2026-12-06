@@ -64,7 +64,11 @@ const chat = defineComponent({
       state.conversation?.phase === 'draft' && state.conversation.draft.text !== '',
   },
   accepts: [CHAT_TYPE],
-  menus: [{ id: 'archive', title: chatMessages.ref('archive'), command: 'archive', input: {} }],
+  menus: [
+    { id: 'rename', title: chatMessages.ref('rename'), command: 'startRename', input: {} },
+    { id: 'reload', title: chatMessages.ref('reload'), command: 'reload', input: {} },
+    { id: 'archive', title: chatMessages.ref('archive'), command: 'archive', input: {} },
+  ],
 });
 
 /** 这个插件登记的组件。 */

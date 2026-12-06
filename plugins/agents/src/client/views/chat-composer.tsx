@@ -32,6 +32,12 @@ import { ChatPopover } from './chat-popover.tsx';
 import styles from './chat.module.css';
 import { ROLES } from './aria.ts';
 
+/** 输入框上方的红字。`canRetry` 为真时右边有「重试」：只有发送失败能原样再发一次。 */
+export interface ComposerError {
+  readonly text: string;
+  readonly canRetry: boolean;
+}
+
 /** 输入区要的东西和能做的事。 */
 export interface ComposerProps {
   readonly scope: ChatRenderScope;
@@ -50,14 +56,19 @@ export interface ComposerProps {
   readonly queue: QueueState | null;
   /** 暂存的换 CLI 换成了什么（写在提示里）；没有时为 `null`。 */
   readonly switchTarget: string | null;
-  /** 上一次发送失败的提示；没有时为 `null`。 */
-  readonly error: string | null;
+  /** 上一次没成的提示；没有时为 `null`。 */
+  readonly error: ComposerError | null;
   readonly onTextChange: (text: string) => void;
   readonly onSend: (whileRunning: 'steer' | 'queue') => void;
   readonly onStop: () => void;
   readonly onChoice: (choice: ProviderChoice) => void;
   readonly onCancelSwitch: () => void;
   readonly onWorkspace: (workspaceId: WorkspaceId) => void;
+  /** 撤回一条排队的消息，文字放回输入框。 */
+  readonly onEditQueued: (messageId: string) => void;
+  /** 现在就发这一条和排在它前面的。 */
+  readonly onPromoteQueued: (messageId: string) => void;
+  readonly onCancelQueued: (messageId: string) => void;
 }
 
 const TOOLBAR = 'toolbar';
@@ -191,10 +202,48 @@ function SettingsButton(props: { readonly isDisabled: boolean }): ReactNode {
   );
 }
 
+/** 排队的消息：每条右边「编辑 · 立即发 · 取消」。 */
+function QueueNotice(props: {
+  readonly queue: QueueState;
+  readonly onEdit: (messageId: string) => void;
+  readonly onPromote: (messageId: string) => void;
+  readonly onCancel: (messageId: string) => void;
+}): ReactNode {
+  const text = useText(chatMessages);
+  const { items } = props.queue;
+  const actions = [
+    { id: 'edit', label: text.queueEdit, run: props.onEdit },
+    { id: 'promote', label: text.queuePromote, run: props.onPromote },
+    { id: 'cancel', label: text.queueCancel, run: props.onCancel },
+  ];
+  return (
+    <div className={joinClassNames(styles.queue, subtleScrollbar)}>
+      <div className={styles.queueTitle}>{formatMessage(text.queueTitle, { n: items.length })}</div>
+      {props.queue.held ? <div className={styles.queueHeld}>{text.queueHeld}</div> : null}
+      {items.map((item) => (
+        <div key={item.id} className={styles.queueItem}>
+          <span className={styles.queueText}>{item.text}</span>
+          <span className={styles.queueActions}>
+            {actions.map((action) => (
+              <button
+                key={action.id}
+                type={PLAIN_BUTTON}
+                className={styles.linkButton}
+                onClick={() => action.run(item.id)}
+              >
+                {action.label}
+              </button>
+            ))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Notices(props: ComposerProps): ReactNode {
   const text = useText(chatMessages);
   const { queue, switchTarget, error } = props;
-  const queued = queue?.items ?? [];
   return (
     <>
       {switchTarget === null ? null : (
@@ -205,29 +254,26 @@ function Notices(props: ComposerProps): ReactNode {
           </button>
         </div>
       )}
-      {queued.length === 0 ? null : (
-        <div className={joinClassNames(styles.queue, subtleScrollbar)}>
-          <div className={styles.queueTitle}>
-            {formatMessage(text.queueTitle, { n: queued.length })}
-          </div>
-          {queue?.held === true ? <div className={styles.queueHeld}>{text.queueHeld}</div> : null}
-          {queued.map((item) => (
-            <div key={item.id} className={styles.queueItem}>
-              {item.text}
-            </div>
-          ))}
-        </div>
+      {queue === null || queue.items.length === 0 ? null : (
+        <QueueNotice
+          queue={queue}
+          onEdit={props.onEditQueued}
+          onPromote={props.onPromoteQueued}
+          onCancel={props.onCancelQueued}
+        />
       )}
       {error === null ? null : (
         <div className={styles.sendError} role={ROLES.alert}>
-          <span>{error}</span>
-          <button
-            type={PLAIN_BUTTON}
-            className={styles.linkButton}
-            onClick={() => props.onSend(STEER)}
-          >
-            {text.retry}
-          </button>
+          <span>{error.text}</span>
+          {error.canRetry ? (
+            <button
+              type={PLAIN_BUTTON}
+              className={styles.linkButton}
+              onClick={() => props.onSend(STEER)}
+            >
+              {text.retry}
+            </button>
+          ) : null}
         </div>
       )}
     </>
@@ -338,7 +384,7 @@ function useRestoreOnError(
 
 export function ChatComposer(props: ComposerProps): ReactNode {
   const draft = useDraftText(props.draftText, props.onTextChange);
-  useRestoreOnError(props.error, props.draftText, draft);
+  useRestoreOnError(props.error?.text ?? null, props.draftText, draft);
   const send = (whileRunning: 'steer' | 'queue') => {
     if (draft.text.trim().length === 0) {
       return;
