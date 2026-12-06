@@ -9,7 +9,7 @@ import type { RunSystemCommand } from './system-command.ts';
 
 const MDFIND = '/usr/bin/mdfind';
 /** 最多列这么多项；再多的在访达里看。 */
-export const TAGGED_LIMIT = 500;
+const TAGGED_LIMIT = 500;
 // mdfind 的查询串里双引号和反斜杠要转义，不然标签名会拼成别的查询
 const QUERY_SPECIAL = /["\\]/gu;
 // Spotlight 一般一两秒内答完；整台电脑的标签都找一遍也不该等更久

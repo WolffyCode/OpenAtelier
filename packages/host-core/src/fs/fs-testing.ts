@@ -1,7 +1,26 @@
-import { lstat } from 'node:fs/promises';
+import { lstat, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { RemoteError } from '@openatelier/protocol';
+import { afterEach } from 'vitest';
 
-// 文件服务几份单测共用的两个小帮手
+// 文件服务几份单测共用的小帮手
+
+/**
+ * 在测试文件顶层调一次：拿到一个建临时目录的函数，每条用例建的在它结束时删掉。回的是解析过的路径
+ * （macOS 的临时目录经 /var → /private/var 链过去，host 给的路径都是解析过的）。
+ */
+export function temporaryRoots(prefix: string): () => Promise<string> {
+  const roots: string[] = [];
+  afterEach(async () => {
+    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  });
+  return async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), prefix)));
+    roots.push(root);
+    return root;
+  };
+}
 
 /**
  * 一次调用失败时的协议错误码。

@@ -1,25 +1,14 @@
 import * as nodeFs from 'node:fs/promises';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
-import { codeOf } from './fs-testing.ts';
+import { describe, expect, test } from 'vitest';
+import { codeOf, temporaryRoots } from './fs-testing.ts';
 import type { PathEntryContext } from './path-entries.ts';
 import { taggedEntries } from './tagged.ts';
 
 const CONTEXT: PathEntryContext = { fileSystem: nodeFs, rules: { path: posix }, hasPackages: true };
 const NEVER = new AbortController().signal;
-const roots: string[] = [];
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'openatelier-tagged-'));
-  roots.push(root);
-  return root;
-}
+const temporaryRoot = temporaryRoots('openatelier-tagged-');
 
 function finding(paths: readonly string[]) {
   const runs: { file: string; args: readonly string[] }[] = [];

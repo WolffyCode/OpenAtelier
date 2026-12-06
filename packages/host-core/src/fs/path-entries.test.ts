@@ -1,25 +1,15 @@
 import * as nodeFs from 'node:fs/promises';
-import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
-import { codeOf } from './fs-testing.ts';
+import { describe, expect, test } from 'vitest';
+import { codeOf, temporaryRoots } from './fs-testing.ts';
 import type { FileSystem } from './directory-snapshot.ts';
 import { makeDirectory, statPath, type PathEntryContext } from './path-entries.ts';
 import { placesOf } from './places.ts';
 
-const roots: string[] = [];
 const CONTEXT: PathEntryContext = { fileSystem: nodeFs, rules: { path: posix }, hasPackages: true };
-
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
-
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'openatelier-fs-entries-'));
-  roots.push(root);
-  return root;
-}
+const temporaryRoot = temporaryRoots('openatelier-fs-entries-');
 
 describe('stat', () => {
   test('给出这一项；符号链接再给出它指向的那一项', async () => {
