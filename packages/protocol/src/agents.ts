@@ -6,7 +6,7 @@ import {
   providerInfoSchema,
   userMessageInputSchema,
 } from './agents/agent.ts';
-import { providerChoiceSchema, queueStateSchema } from './agents/queue.ts';
+import { providerChoiceSchema, queuedMessageSchema, queueStateSchema } from './agents/queue.ts';
 import {
   fetchTimelineInputSchema,
   timelineEventSchema,
@@ -47,6 +47,28 @@ export const switchProviderOutputSchema = z.discriminatedUnion('deliveryStatus',
   z.object({ deliveryStatus: z.literal('queued'), queuedMessageId: z.string().min(1) }),
 ]);
 
+/**
+ * `agents.applyConfig` 的入参：改模型、思考强度、模式，至少给一项，没给的不动。照内部引擎的整组改设置：
+ * `model`、`thinkingOptionId` 给 `null` 表示恢复提供方的默认；引擎不收空的模式，所以 `modeId` 不能是 `null`。
+ * 对话的提供方跟 `expectedProvider` 对不上时什么都不改。字段名跟 {@link providerChoiceSchema} 一致。
+ */
+const applyConfigInputSchema = providerChoiceSchema
+  .pick({ model: true, thinkingOptionId: true })
+  .extend({
+    ...agentRef,
+    expectedProvider: providerChoiceSchema.shape.provider,
+    modeId: z.string().optional(),
+  })
+  .refine(
+    (input) =>
+      input.model !== undefined ||
+      input.thinkingOptionId !== undefined ||
+      input.modeId !== undefined,
+    { message: '模型、思考强度、模式至少给一项' },
+  );
+
+const queuedMessageRef = { ...agentRef, messageId: z.string().min(1) };
+
 const methods = {
   get: defineRpc({
     input: z.object(agentRef),
@@ -57,12 +79,14 @@ const methods = {
   create: defineRpc({
     input: providerChoiceSchema.extend({
       agentId: agentIdSchema,
-      workspaceId: workspaceIdSchema,
+      /** 不给时 host 给这个对话建一个私有目录（`kind: 'private'`），在里面建对话。 */
+      workspaceId: workspaceIdSchema.optional(),
       message: userMessageInputSchema,
     }),
     output: agentSchema,
     risk: 'privileged',
-    describe: '新建对话并发出第一条消息；同一个 agentId 重放不会建出第二个',
+    describe:
+      '新建对话并发出第一条消息；不给目录时建在私有目录里；同一个 agentId 重放不会建出第二个对话、第二个私有目录',
   }),
   send: defineRpc({
     input: z.object({
@@ -106,6 +130,56 @@ const methods = {
     risk: 'safe',
     describe: '归档对话；正在跑时会打断它',
   }),
+  unarchive: defineRpc({
+    input: z.object(agentRef),
+    output: agentSchema,
+    risk: 'safe',
+    describe: '恢复归档的对话，回恢复后的对话；没归档时原样返回当前的对话，不打断它',
+  }),
+  rename: defineRpc({
+    input: z.object({ ...agentRef, title: z.string().trim().min(1) }),
+    output: emptyOutput,
+    risk: 'safe',
+    describe: '改对话的标题，去掉首尾空白后不能为空；归档的也能改',
+  }),
+  applyConfig: defineRpc({
+    input: applyConfigInputSchema,
+    output: agentSchema,
+    risk: 'privileged',
+    describe:
+      '按模型、模式、思考强度的顺序改设置，回改完的对话；提供方不是 expectedProvider 或对话已归档回 CONFLICT，' +
+      '提供方不接受这个值回 INVALID_INPUT；哪一步被拒就停在那一步，前面改了的保留',
+  }),
+  clearAttention: defineRpc({
+    input: z.object(agentRef),
+    output: emptyOutput,
+    risk: 'safe',
+    describe: '清掉对话的未读标记，所有客户端一起消失；已归档的对话照内部引擎不动',
+  }),
+  reload: defineRpc({
+    input: z.object(agentRef),
+    output: agentSchema,
+    risk: 'destructive',
+    describe: '从内部引擎存的记录重开对话，回重开后的对话；正在跑的回合被打断，归档的一起恢复归档',
+  }),
+  withdrawQueued: defineRpc({
+    input: z.object(queuedMessageRef),
+    output: z.object({ item: queuedMessageSchema }),
+    risk: 'safe',
+    describe:
+      '撤回一条排队的消息，回撤回的那一条（客户端拿它放回输入框）；没有这一条回 NOT_FOUND，已经在发了回 CONFLICT',
+  }),
+  promoteQueued: defineRpc({
+    input: z.object({
+      ...queuedMessageRef,
+      /** 照内部引擎，提前发出时运行中只能打断或插话，不能再排队。 */
+      activeTurnBehavior: activeTurnBehaviorSchema.exclude(['queue']),
+    }),
+    output: emptyOutput,
+    risk: 'privileged',
+    describe:
+      '现在就发出这一条和排在它前面的，运行中按 activeTurnBehavior 处理；没有这一条回 NOT_FOUND，已经在发了回 CONFLICT',
+  }),
   fetchTimeline: defineRpc({
     input: fetchTimelineInputSchema,
     output: timelinePageSchema,
@@ -147,6 +221,7 @@ const topics = {
 /**
  * 对话服务。行为照内部引擎：新建和第一条消息是一个请求、对话 id 由客户端先生成；运行中再发消息按
  * `activeTurnBehavior` 处理；停止后排队的消息挂起；换提供方新开原生会话、带一段整理过的上下文，
- * 对话 id 和条目流的 epoch 不变。
+ * 对话 id 和条目流的 epoch 不变。对话不存在时每个方法都回 `NOT_FOUND`；内部引擎的错误文字不往外送。
+ * 改名、改设置、清未读、重开、撤回和提前之后的对话和排队，照常经 `list`、`queue` 推给所有客户端。
  */
 export const agentsContract = defineService('agents', { methods, topics });

@@ -5,6 +5,7 @@ import {
   fetchDetailSchema,
   plainTextDetailSchema,
   planDetailSchema,
+  questionDetailSchema,
   readDetailSchema,
   searchDetailSchema,
   shellDetailSchema,
@@ -136,7 +137,7 @@ export const providerSwitchItemSchema = z.object({
 /**
  * 条目流里的一条。`kind` 照本仓库的 `<大类>.<小类>` 规范，跟内部引擎的条目一一对应：
  * `message.user` ← `user_message`，`message.assistant` ← `assistant_message`，`reasoning` ← `reasoning`，
- * `tool.*` ← `tool_call`（按细节的 `type`），`todo`、`error`、`notification`、`compaction` 同名，
+ * `tool.*` ← `tool_call`（按细节的 `type`；提问工具的调用另翻成 `tool.question`），`todo`、`error`、`notification`、`compaction` 同名，
  * `providerSwitch` ← `provider_switch`。客户端拿到的永远是合好的整条。
  */
 export const chatItemSchema = z.discriminatedUnion('kind', [
@@ -153,6 +154,7 @@ export const chatItemSchema = z.discriminatedUnion('kind', [
   toolItem('tool.subAgent', subAgentDetailSchema),
   toolItem('tool.text', plainTextDetailSchema),
   toolItem('tool.plan', planDetailSchema),
+  toolItem('tool.question', questionDetailSchema),
   toolItem('tool.unknown', unknownDetailSchema),
   todoItemSchema,
   errorItemSchema,

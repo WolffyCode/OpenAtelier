@@ -7,7 +7,10 @@ import {
   type ChatItem,
   type Cursor,
 } from '@openatelier/sdk';
-import { describe, expect, test } from 'vitest';
+import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { fakeAgent, FakeEnginePort } from '../testing/fake-engine-port.ts';
 import { EngineSession } from './engine-session.ts';
 import { agentsImplementation, workspacesImplementation } from './services.ts';
@@ -17,14 +20,28 @@ const AGENT = '0b9f3a52-6c1e-4f43-9d0a-3f6c2a1b7e90';
 const OTHER = '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50';
 const message = { messageId: 'm-1', text: '你好' };
 const logs: string[] = [];
-const options = { log: (text: string) => logs.push(text) };
+const PRIVATE_DIRECTORY_MODE = 0o700;
+const FILE_MODE_BITS = 0o777;
+let temporaryRoot = '';
+
+beforeAll(async () => {
+  temporaryRoot = await mkdtemp(join(tmpdir(), 'oa-engine-session-'));
+});
+
+afterAll(async () => {
+  await rm(temporaryRoot, { recursive: true, force: true });
+});
 
 async function setUp() {
   const port = new FakeEnginePort();
   port.addWorkspace('wks_1', '/tmp/project');
   port.putAgent(fakeAgent({ id: AGENT, workspaceId: 'wks_1' }));
-  const session = await EngineSession.start(port, options);
-  return { port, session };
+  const privateRoot = join(await mkdtemp(join(temporaryRoot, 'home-')), 'private');
+  const session = await EngineSession.start(port, {
+    log: (text: string) => logs.push(text),
+    privateRoot,
+  });
+  return { port, session, privateRoot };
 }
 
 async function expectCode(promise: Promise<unknown>, code: string) {
@@ -339,5 +356,231 @@ describe('服务的实现', () => {
       mode: 'snapshot',
       data: { items: [{ path: '/tmp/other' }] },
     });
+  });
+});
+
+describe('改名、恢复归档、重开、清除未读', () => {
+  test('改名原样交给引擎，改完经对话列表看到新标题', async () => {
+    const { port, session } = await setUp();
+    await session.rename(AGENT, '新标题');
+    expect(port.calls).toContain(`rename ${AGENT} 新标题`);
+    expect(session.agents.get(AGENT)?.title).toBe('新标题');
+  });
+
+  test('恢复归档：没归档时原样返回、不发请求；归档了才交给引擎，回恢复后的对话', async () => {
+    const { port, session } = await setUp();
+    await expect(session.unarchive(AGENT)).resolves.toMatchObject({ id: AGENT, archivedAt: null });
+    expect(port.calls.filter((entry) => entry.startsWith('refresh'))).toEqual([]);
+    port.updateAgent(AGENT, { archivedAt: '2026-12-04T00:00:01.000Z' });
+    await expect(session.unarchive(AGENT)).resolves.toMatchObject({ archivedAt: null });
+    expect(port.calls).toContain(`refresh ${AGENT}`);
+  });
+
+  test('重开：不管有没有归档都交给引擎，回重开后的对话', async () => {
+    const { port, session } = await setUp();
+    port.updateAgent(AGENT, { status: 'running' });
+    await expect(session.reload(AGENT)).resolves.toMatchObject({ status: 'idle' });
+    port.updateAgent(AGENT, { archivedAt: '2026-12-04T00:00:01.000Z' });
+    await expect(session.reload(AGENT)).resolves.toMatchObject({ archivedAt: null });
+    expect(port.calls.filter((entry) => entry === `refresh ${AGENT}`)).toHaveLength(2);
+  });
+
+  test('清除未读：之后对话的 requiresAttention 为假', async () => {
+    const { port, session } = await setUp();
+    port.updateAgent(AGENT, { requiresAttention: true, attentionReason: 'finished' });
+    await session.clearAttention(AGENT);
+    expect(session.agents.get(AGENT)).toMatchObject({
+      requiresAttention: false,
+      attentionReason: null,
+    });
+  });
+});
+
+describe('改设置', () => {
+  test('一个请求交给引擎，带着 expectedProvider；回改完的对话', async () => {
+    const { port, session } = await setUp();
+    const input = { expectedProvider: 'claude', model: 'opus', thinkingOptionId: 'high' };
+    await expect(session.applyConfig(AGENT, input)).resolves.toMatchObject({
+      model: 'opus',
+      thinkingOptionId: 'high',
+      currentModeId: 'default',
+    });
+    expect(port.calls.filter((entry) => entry.startsWith('applyConfig'))).toEqual([
+      `applyConfig ${AGENT} ${JSON.stringify(input)}`,
+    ]);
+  });
+
+  test('被拒以后按对话的状态分：提供方变了、归档了回 CONFLICT，什么都没改；引擎的错误文字只进日志', async () => {
+    const { port, session } = await setUp();
+    const rejected = session.applyConfig(AGENT, { expectedProvider: 'codex', model: 'gpt' });
+    await expectCode(rejected, 'CONFLICT');
+    await expect(rejected).rejects.not.toThrow(/Agent provider changed/);
+    expect(port.agents.get(AGENT)?.model).toBeNull();
+    expect(logs.some((line) => line.includes('改设置'))).toBe(true);
+    port.updateAgent(AGENT, { archivedAt: '2026-12-04T00:00:01.000Z' });
+    await expectCode(
+      session.applyConfig(AGENT, { expectedProvider: 'claude', model: 'x' }),
+      'CONFLICT',
+    );
+  });
+
+  test('提供方不接受这个值回 INVALID_INPUT；照引擎不回滚，前面那步已经改了', async () => {
+    const { port, session } = await setUp();
+    const input = { expectedProvider: 'claude', model: 'opus', modeId: 'nonexistent' };
+    await expectCode(session.applyConfig(AGENT, input), 'INVALID_INPUT');
+    expect(port.agents.get(AGENT)?.model).toBe('opus');
+  });
+
+  test('被拒时对话已经没了回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    port.applyConfig = async (agentId) => {
+      port.agents.delete(agentId);
+      throw new Error(`Agent not found: ${agentId}`);
+    };
+    await expectCode(
+      session.applyConfig(AGENT, { expectedProvider: 'claude', modeId: 'default' }),
+      'NOT_FOUND',
+    );
+    expect(port.agents.has(AGENT)).toBe(false);
+  });
+});
+
+function queuedItem(id: string, state: 'queued' | 'dispatching' = 'queued') {
+  return { id, enqueuedAt: '2026-12-04T00:00:00.000Z', text: `text ${id}`, held: false, state };
+}
+
+describe('排队的撤回和提前', () => {
+  test('撤回回撤回的那一条，按协议的排队消息翻好（发送方不往外送）', async () => {
+    const { port, session } = await setUp();
+    port.setQueue(AGENT, [queuedItem('q1'), queuedItem('q2')]);
+    await expect(session.withdrawQueued(AGENT, 'q2')).resolves.toEqual(queuedItem('q2'));
+    expect(port.calls).toContain(`withdrawQueued ${AGENT} q2`);
+  });
+
+  test('撤回、提前：没有这一条回 NOT_FOUND，已经在发了回 CONFLICT', async () => {
+    const { port, session } = await setUp();
+    port.setQueue(AGENT, [queuedItem('q1', 'dispatching'), queuedItem('q2')]);
+    await expectCode(session.withdrawQueued(AGENT, 'q9'), 'NOT_FOUND');
+    await expectCode(session.withdrawQueued(AGENT, 'q1'), 'CONFLICT');
+    await expectCode(session.promoteQueued(AGENT, 'q9', 'steer'), 'NOT_FOUND');
+    await expectCode(session.promoteQueued(AGENT, 'q1', 'steer'), 'CONFLICT');
+    await expect(session.withdrawQueued(AGENT, 'q2')).resolves.toEqual(queuedItem('q2'));
+  });
+
+  test('提前：运行中怎么办原样交给引擎', async () => {
+    const { port, session } = await setUp();
+    port.setQueue(AGENT, [queuedItem('q1'), queuedItem('q2')]);
+    await session.promoteQueued(AGENT, 'q2', 'interrupt');
+    expect(port.calls).toContain(`promoteQueued ${AGENT} q2 interrupt`);
+  });
+});
+
+describe('对话不存在', () => {
+  test('每个新方法都回 NOT_FOUND，不交给引擎', async () => {
+    const { port, session } = await setUp();
+    const attempts = [
+      session.rename(OTHER, 't'),
+      session.unarchive(OTHER),
+      session.reload(OTHER),
+      session.applyConfig(OTHER, { expectedProvider: 'claude', model: 'x' }),
+      session.clearAttention(OTHER),
+      session.withdrawQueued(OTHER, 'q1'),
+      session.promoteQueued(OTHER, 'q1', 'steer'),
+    ];
+    for (const attempt of attempts) {
+      await expectCode(attempt, 'NOT_FOUND');
+    }
+    expect(port.calls.filter((entry) => entry.includes(OTHER))).toEqual([]);
+  });
+});
+
+describe('私有目录', () => {
+  test('不带目录新建：建 private/<agentId>/（0700），按真实路径开成私有目录，在里面建对话', async () => {
+    const { port, session, privateRoot } = await setUp();
+    const created = await session.createAgent({ agentId: OTHER, provider: 'claude', message });
+    const directory = await realpath(join(privateRoot, OTHER));
+    expect(created.cwd).toBe(directory);
+    expect(session.workspaces.get(created.workspaceId)).toMatchObject({
+      path: directory,
+      name: OTHER,
+      kind: 'private',
+    });
+    for (const path of [privateRoot, directory]) {
+      expect((await stat(path)).mode & FILE_MODE_BITS).toBe(PRIVATE_DIRECTORY_MODE);
+    }
+    expect(port.calls).toContain(`openWorkspace ${directory}`);
+  });
+
+  test('重放同一个 agentId：只有一个私有目录、一个目录、一个对话', async () => {
+    const { port, session } = await setUp();
+    const input = { agentId: OTHER, provider: 'claude', message };
+    const first = await session.createAgent(input);
+    const replayed = await session.createAgent(input);
+    expect(replayed).toEqual(first);
+    const privateWorkspaces = session.workspaces.filter(
+      (workspace) => workspace.kind === 'private',
+    );
+    expect(privateWorkspaces).toHaveLength(1);
+    expect(port.agents.size).toBe(2);
+  });
+
+  test('项目目录的种类是 project；私有目录的根本身不算私有目录', async () => {
+    const { session, privateRoot } = await setUp();
+    expect(session.workspaces.get('wks_1')?.kind).toBe('project');
+    const root = await session.openWorkspace(await realpath(privateRoot));
+    expect(root.kind).toBe('project');
+  });
+
+  test('对话 id 会跳出私有目录的根时不建', async () => {
+    const { session } = await setUp();
+    await expect(
+      session.createAgent({ agentId: '../escape', provider: 'claude', message }),
+    ).rejects.toThrow(/私有目录/);
+  });
+});
+
+describe('补齐方法的服务实现', () => {
+  test('改名、清除未读、提前回 {}；撤回回 { item }；改设置把 agentId 之外的交给会话', async () => {
+    const { port, session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const { methods } = agentsContract;
+    port.setQueue(AGENT, [
+      { id: 'q1', enqueuedAt: 'now', text: 't', held: false, state: 'queued' },
+      { id: 'q2', enqueuedAt: 'now', text: 'u', held: false, state: 'queued' },
+    ]);
+    const renameInput = methods.rename.input.parse({ agentId: AGENT, title: '  新标题 ' });
+    await expect(agents.methods.rename(renameInput, call)).resolves.toEqual({});
+    expect(port.calls).toContain(`rename ${AGENT} 新标题`);
+    const clearInput = methods.clearAttention.input.parse({ agentId: AGENT });
+    await expect(agents.methods.clearAttention(clearInput, call)).resolves.toEqual({});
+    const withdrawInput = methods.withdrawQueued.input.parse({ agentId: AGENT, messageId: 'q1' });
+    await expect(agents.methods.withdrawQueued(withdrawInput, call)).resolves.toEqual({
+      item: { id: 'q1', enqueuedAt: 'now', text: 't', held: false, state: 'queued' },
+    });
+    const promoteInput = methods.promoteQueued.input.parse({
+      agentId: AGENT,
+      messageId: 'q2',
+      activeTurnBehavior: 'steer',
+    });
+    await expect(agents.methods.promoteQueued(promoteInput, call)).resolves.toEqual({});
+    const configInput = methods.applyConfig.input.parse({
+      agentId: AGENT,
+      expectedProvider: 'claude',
+      modeId: 'default',
+    });
+    await expect(agents.methods.applyConfig(configInput, call)).resolves.toMatchObject({
+      id: AGENT,
+    });
+    expect(port.calls).toContain(
+      `applyConfig ${AGENT} ${JSON.stringify({ expectedProvider: 'claude', modeId: 'default' })}`,
+    );
+  });
+
+  test('恢复归档、重开回对话', async () => {
+    const { session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const input = agentsContract.methods.reload.input.parse({ agentId: AGENT });
+    await expect(agents.methods.unarchive(input, call)).resolves.toMatchObject({ id: AGENT });
+    await expect(agents.methods.reload(input, call)).resolves.toMatchObject({ id: AGENT });
   });
 });

@@ -1,13 +1,22 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
- * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、引擎重启后续订。
+ * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
+ * 改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
 import { randomUUID } from 'node:crypto';
+import { readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Agent, ChatItem, Cursor, QueueState } from '@openatelier/sdk';
+import {
+  RemoteError,
+  type Agent,
+  type ChatItem,
+  type Cursor,
+  type QueueState,
+} from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { EngineSession } from '../src/host/agents/engine-session.ts';
+import { privateRootOf } from '../src/host/agents/private-directories.ts';
 import type { TimelineFeed } from '../src/host/agents/timeline-feed.ts';
 import { EngineGateway, MANAGED_LABEL } from '../src/host/client/engine-gateway.ts';
 import { startEngine, type EngineSession as RunningEngine } from './support/engine-session.ts';
@@ -24,12 +33,17 @@ let workspaceId = '';
 const logs: string[] = [];
 const ENGINE_NAME = /pa[s]eo/i;
 
+function sessionOptions() {
+  return {
+    log: (text: string) => logs.push(text),
+    privateRoot: privateRootOf(environment.openatelierHome),
+  };
+}
+
 beforeAll(async () => {
   environment = await createIsolatedEnvironment();
   engine = await startEngine(environment);
-  session = await EngineSession.start(new EngineGateway(engine.client), {
-    log: (text) => logs.push(text),
-  });
+  session = await EngineSession.start(new EngineGateway(engine.client), sessionOptions());
   workspaceId = (await session.openWorkspace(environment.projectDirectory)).id;
 });
 
@@ -281,6 +295,290 @@ describe('排队的翻译', () => {
   });
 });
 
+async function expectCode(promise: Promise<unknown>, code: string) {
+  await expect(promise).rejects.toBeInstanceOf(RemoteError);
+  await expect(promise).rejects.toMatchObject({ code });
+}
+
+/** 停住一个回合：发一条会停在半路的消息，等假模型接口领走它。返回放行的把手。 */
+async function holdTurn(agentId: string, marker: string) {
+  const held = environment.fakeModel.script({
+    whenUserSays: marker,
+    reply: { kind: 'text', text: 'a long answer' },
+    isHeld: true,
+  });
+  await session.send(agentId, message(marker), 'interrupt');
+  await held.taken;
+  return held;
+}
+
+async function watchQueue(agentId: string) {
+  const feed = await session.queues.acquire(agentId);
+  const states: QueueState[] = [];
+  feed.subscribe((state) => states.push(state));
+  const waitFor = (check: (state: QueueState) => boolean, label: string) =>
+    waitUntil(async () => {
+      const latest = states.at(-1);
+      return latest !== undefined && check(latest) ? latest : undefined;
+    }, label);
+  return { waitFor };
+}
+
+describe('改名和恢复归档', () => {
+  test('改名后列表里的标题变了；归档再恢复，archivedAt 回到 null', async () => {
+    const agentId = await createAgent('hello rename');
+    await waitForIdle(agentId);
+    await session.rename(agentId, '改过的标题');
+    await waitForAgent(agentId, (agent) => agent.title === '改过的标题', '标题改好');
+    await session.archive(agentId);
+    await waitForAgent(agentId, (agent) => agent.archivedAt !== null, '归档');
+    const restored = await session.unarchive(agentId);
+    expect(restored).toMatchObject({ id: agentId, archivedAt: null, title: '改过的标题' });
+    await waitForAgent(agentId, (agent) => agent.archivedAt === null, '列表里恢复');
+  });
+
+  test('没归档的对话恢复归档：原样返回，正在跑的回合不被打断', async () => {
+    const agentId = await createAgent('hello unarchive running');
+    await waitForIdle(agentId);
+    const held = await holdTurn(agentId, 'MARK_UNARCHIVE_RUNNING');
+    const returned = await session.unarchive(agentId);
+    expect(returned).toMatchObject({ archivedAt: null, status: 'running' });
+    expect((await session.getAgent(agentId)).status).toBe('running');
+    held.release();
+    await waitForIdle(agentId);
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const replies = page.items.filter((item) => item.kind === 'message.assistant');
+    expect(replies.at(-1)?.data).toEqual({ text: 'a long answer' });
+  });
+});
+
+/** 这个提供方上跟对话现在不一样的一组模型、思考强度、模式。 */
+async function choicesFor(provider: string, agent: Agent) {
+  const providers = await session.listProviders();
+  const info = providers.find((entry) => entry.id === provider);
+  const model = info?.models.find(
+    (entry) => entry.id !== agent.model && entry.thinkingOptions.length > 0,
+  );
+  const thinking = model?.thinkingOptions.find(
+    (option) => option.id !== model.defaultThinkingOptionId,
+  );
+  const mode = info?.modes.find((entry) => entry.id !== agent.currentModeId);
+  if (model === undefined || thinking === undefined || mode === undefined) {
+    throw new Error(`${provider} 没有可以换的模型、思考强度或模式：${JSON.stringify(info)}`);
+  }
+  return { model: model.id, thinkingOptionId: thinking.id, modeId: mode.id };
+}
+
+describe('改设置', () => {
+  test.each(['claude', 'codex'] as const)(
+    '%s 一次改模型、思考强度、模式，读回的对话对得上',
+    async (provider) => {
+      const agentId = await createAgent(`hello config ${provider}`, provider);
+      const before = await waitForIdle(agentId);
+      const choice = await choicesFor(provider, before);
+      const applied = await session.applyConfig(agentId, { expectedProvider: provider, ...choice });
+      const expected = {
+        model: choice.model,
+        thinkingOptionId: choice.thinkingOptionId,
+        currentModeId: choice.modeId,
+      };
+      expect(applied).toMatchObject(expected);
+      expect(await session.getAgent(agentId)).toMatchObject(expected);
+    },
+  );
+
+  test('expectedProvider 对不上回 CONFLICT，对话没变', async () => {
+    const agentId = await createAgent('hello config conflict');
+    const before = await waitForIdle(agentId);
+    const choice = await choicesFor('claude', before);
+    await expectCode(
+      session.applyConfig(agentId, { expectedProvider: 'codex', ...choice }),
+      'CONFLICT',
+    );
+    const after = await session.getAgent(agentId);
+    expect([after.model, after.thinkingOptionId, after.currentModeId]).toEqual([
+      before.model,
+      before.thinkingOptionId,
+      before.currentModeId,
+    ]);
+  });
+});
+
+describe('清除未读', () => {
+  test('回合结束后 requiresAttention 为真，清除后为假', async () => {
+    const agentId = await createAgent('hello attention');
+    const finished = await waitForAgent(
+      agentId,
+      (agent) => agent.status === 'idle' && agent.requiresAttention,
+      '回合结束标未读',
+    );
+    expect(finished.attentionReason).toBe('finished');
+    await session.clearAttention(agentId);
+    await waitForAgent(agentId, (agent) => !agent.requiresAttention, '未读清掉');
+    expect((await session.getAgent(agentId)).requiresAttention).toBe(false);
+  });
+});
+
+describe('重开对话', () => {
+  test('空闲的对话重开后照常能发消息，历史还在', async () => {
+    const agentId = await createAgent('hello before reload');
+    await waitForIdle(agentId);
+    const reloaded = await session.reload(agentId);
+    expect(reloaded).toMatchObject({ id: agentId, archivedAt: null });
+    await session.send(agentId, message('hello after reload'), 'interrupt');
+    await waitForAgent(
+      agentId,
+      (agent) => agent.status === 'idle' && agent.lastUserMessageAt !== reloaded.lastUserMessageAt,
+      '重开后发的消息跑完',
+    );
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const texts = page.items
+      .filter((item) => item.kind === 'message.user')
+      .map((item) => item.data);
+    expect(texts).toEqual([
+      expect.objectContaining({ text: 'hello before reload' }),
+      expect.objectContaining({ text: 'hello after reload' }),
+    ]);
+  });
+
+  test('正在跑的对话重开：回合被打断、停在半路的回复不再写完，回到空闲后照常能发消息', async () => {
+    const agentId = await createAgent('hello reload running');
+    await waitForIdle(agentId);
+    await holdTurn(agentId, 'MARK_RELOAD_RUNNING');
+    const reloaded = await session.reload(agentId);
+    expect(reloaded.status).not.toBe('running');
+    await session.send(agentId, message('hello after running reload'), 'interrupt');
+    await waitForAgent(
+      agentId,
+      (agent) => agent.status === 'idle' && agent.lastUserMessageAt !== reloaded.lastUserMessageAt,
+      '重开后发的消息跑完',
+    );
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const replies = page.items.filter((item) => item.kind === 'message.assistant');
+    expect(replies.map((item) => item.data)).not.toContainEqual({ text: 'a long answer' });
+  });
+});
+
+describe('排队的撤回和提前', () => {
+  test('撤回一条回那一条、队里只剩另一条；提前发出另一条后排队清空；撤回不存在的回 NOT_FOUND', async () => {
+    const agentId = await createAgent('start withdraw test');
+    await waitForIdle(agentId);
+    const queue = await watchQueue(agentId);
+    const held = await holdTurn(agentId, 'MARK_WITHDRAW_HOLD');
+    const first = await session.send(agentId, message('queued to withdraw'), 'queue');
+    const second = await session.send(agentId, message('MARK_PROMOTED now'), 'queue');
+    if (first.deliveryStatus !== 'queued' || second.deliveryStatus !== 'queued') {
+      throw new Error('两条都应该排进队列');
+    }
+    await queue.waitFor((state) => state.items.length === 2, '排队里有两条');
+    const withdrawn = await session.withdrawQueued(agentId, first.queuedMessageId);
+    expect(withdrawn).toMatchObject({ id: first.queuedMessageId, text: 'queued to withdraw' });
+    const remaining = await queue.waitFor((state) => state.items.length === 1, '只剩一条');
+    expect(remaining.items[0]).toMatchObject({ id: second.queuedMessageId });
+    await expectCode(session.withdrawQueued(agentId, first.queuedMessageId), 'NOT_FOUND');
+    await session.promoteQueued(agentId, second.queuedMessageId, 'interrupt');
+    await queue.waitFor((state) => state.items.length === 0, '排队清空');
+    held.release();
+    await waitUntil(
+      async () =>
+        environment.fakeModel.requestsMentioning('MARK_PROMOTED').length > 0 ? true : undefined,
+      '提前的那条发给了模型',
+    );
+    await waitForIdle(agentId);
+    expect(environment.fakeModel.requestsMentioning('queued to withdraw')).toEqual([]);
+  });
+});
+
+const QUESTIONS = [
+  {
+    question: 'Which database should we use?',
+    header: 'Database',
+    options: [
+      { label: 'Postgres', description: 'Relational' },
+      { label: 'SQLite', description: 'Embedded' },
+    ],
+    multiSelect: false,
+  },
+  {
+    question: 'Which features do you want?',
+    header: 'Features',
+    options: [
+      { label: 'Auth', description: 'Sign in' },
+      { label: 'Search', description: 'Full text' },
+    ],
+    multiSelect: true,
+  },
+];
+
+describe('提问条目', () => {
+  test('claude 调 AskUserQuestion：出提问的待处理请求，回答后条目变成带答案的 tool.question，实时的跟拉回来的一样', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_QUESTION',
+      reply: { kind: 'tool-use', name: 'AskUserQuestion', input: { questions: QUESTIONS } },
+    });
+    const agentId = await createAgent('please MARK_QUESTION');
+    const live = await watchTimeline(agentId);
+    const pending = await waitForAgent(
+      agentId,
+      (agent) => agent.pendingPermissions.length > 0,
+      '提问的待处理请求',
+    );
+    const request = pending.pendingPermissions[0];
+    expect(request).toMatchObject({ kind: 'question', name: 'AskUserQuestion' });
+    const asking = await waitUntil(
+      async () => live.sorted().find((item) => item.kind === 'tool.question'),
+      '还没答的提问条目',
+    );
+    expect(asking.data).toMatchObject({ status: 'running', detail: { answers: null } });
+    await session.respond(agentId, request?.id ?? '', {
+      behavior: 'allow',
+      updatedInput: {
+        answers: {
+          [QUESTIONS[0]?.question ?? '']: 'Postgres',
+          [QUESTIONS[1]?.question ?? '']: 'Auth, Search',
+        },
+      },
+    });
+    const items = await expectLiveEqualsFetched(agentId, live);
+    const question = items.find((item) => item.kind === 'tool.question');
+    expect(question?.data).toEqual({
+      callId: expect.any(String),
+      name: 'AskUserQuestion',
+      status: 'completed',
+      error: null,
+      detail: { questions: QUESTIONS, answers: ['Postgres', 'Auth, Search'] },
+    });
+  });
+});
+
+describe('私有目录', () => {
+  test('不带目录建对话，重放同一个请求：只有一个私有目录、一个目录（private）、一个对话、一条用户消息', async () => {
+    const agentId = randomUUID();
+    const input = { agentId, provider: 'claude' as const, message: message('hello private') };
+    const first = await session.createAgent(input);
+    const replayed = await session.createAgent(input);
+    expect(replayed.id).toBe(first.id);
+    expect(replayed.workspaceId).toBe(first.workspaceId);
+    const privateRoot = privateRootOf(environment.openatelierHome);
+    expect(await readdir(privateRoot)).toContain(agentId);
+    const directory = await realpath(join(privateRoot, agentId));
+    expect(first.cwd).toBe(directory);
+    const privateWorkspaces = session.workspaces.filter(
+      (workspace) => workspace.path === directory,
+    );
+    expect(privateWorkspaces).toEqual([
+      expect.objectContaining({ id: first.workspaceId, kind: 'private', name: agentId }),
+    ]);
+    await waitForIdle(agentId);
+    expect(session.agents.filter((agent) => agent.workspaceId === first.workspaceId)).toHaveLength(
+      1,
+    );
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    expect(page.items.filter((item) => item.kind === 'message.user')).toHaveLength(1);
+    expect(session.workspaces.get(workspaceId)?.kind).toBe('project');
+  });
+});
+
 describe('引擎重启后续订', () => {
   test('带着重启前的游标续订：接得上，只补缺的', async () => {
     const agentId = await createAgent('before restart');
@@ -290,9 +588,7 @@ describe('引擎重启后续订', () => {
     await session.close();
     await engine.runtime.stop();
     await engine.runtime.start();
-    session = await EngineSession.start(new EngineGateway(engine.runtime.client), {
-      log: (text) => logs.push(text),
-    });
+    session = await EngineSession.start(new EngineGateway(engine.runtime.client), sessionOptions());
     const after = await watchTimeline(agentId, cursor);
     expect(after.opening.mode).toBe('changes');
     expect(after.opening.page.items).toEqual([]);
