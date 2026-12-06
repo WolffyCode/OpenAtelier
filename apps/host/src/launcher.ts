@@ -74,6 +74,17 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+// 发信号时进程刚好已经退了（ESRCH）不算错：要的就是它不在
+function signalIfRunning(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(pid, signal);
+  } catch (error) {
+    if (!(error instanceof Error && Reflect.get(error, 'code') === 'ESRCH')) {
+      throw error;
+    }
+  }
+}
+
 async function waitUntilGone(pid: number, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   while (isPidRunning(pid)) {
@@ -250,16 +261,21 @@ export class LocalHost {
       return undefined;
     }
     this.log(`已经在跑的 host 版本是 ${running.version ?? '未知'}，请它退出`);
-    process.kill(running.pid, 'SIGTERM');
+    signalIfRunning(running.pid, 'SIGTERM');
     const isGone = await waitUntilGone(running.pid, EXIT_WAIT_MS);
     if (!isGone) {
-      process.kill(running.pid, 'SIGKILL');
+      signalIfRunning(running.pid, 'SIGKILL');
       await waitUntilGone(running.pid, EXIT_WAIT_MS);
     }
     return undefined;
   }
 
   private adopt(launched: LaunchedHost): void {
+    // 重新拉起的半路上使用方已经停了：这个 host 没人要，让它停
+    if (this.isStopped) {
+      launched.child.stdin.end();
+      return;
+    }
     this.owned = launched.child;
     this.ownedExited = launched.exited;
     this.upSince = Date.now();
@@ -272,6 +288,9 @@ export class LocalHost {
   }
 
   private watchAttached(pid: number): void {
+    if (this.isStopped) {
+      return;
+    }
     this.upSince = Date.now();
     const timer = setInterval(() => {
       if (!isPidRunning(pid)) {
