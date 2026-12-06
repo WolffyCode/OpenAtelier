@@ -10,7 +10,8 @@ import {
   type RefObject,
 } from 'react';
 import { messages } from '../../../i18n/messages.ts';
-import { displayPath, type PathStyle } from '../models/path-input.ts';
+import { displayPath } from '../models/path-input.ts';
+import { pathContextOf } from '../models/picker-search.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
 import type { PickerState } from '../models/picker-session.ts';
 import type { PickerModel } from '../models/picker.ts';
@@ -29,24 +30,19 @@ export interface PickerViewProps {
 const NO_VIEWPORT: Viewport = { scrollTop: 0, width: 0, height: 0 };
 // 照效果稿：提示停这么久自己消失
 const TOAST_MS = 2200;
-const POSIX_ROOT = '/';
 
 /** 当前语言和它的文案。 */
 export function useTextContext(): TextContext {
   return { text: useText(messages), locale: useLocale() };
 }
 
-/**
- * 路径写给人看的样子：Mac、Linux 上主目录下的写成 `~/…`。主目录来自后台给的常用位置；哪种写法看主目录是不是 `/` 开头
- * （后台算好的路径，不是用户打的）。常用位置还没到时照原样。
- */
+/** 路径写给人看的样子：Mac、Linux 上主目录下的写成 `~/…`；主目录和写法从后台给的个人目录认，还没到时照原样。 */
 export function usePathDisplay(state: PickerState): (path: string) => string {
-  const home = state.places?.favorites.find((place) => place.kind === 'home')?.path;
-  if (home === undefined) {
+  const paths = pathContextOf(state.places);
+  if (paths === null) {
     return (path) => path;
   }
-  const style: PathStyle = home.startsWith(POSIX_ROOT) ? 'posix' : 'windows';
-  return (path) => displayPath(path, home, style);
+  return (path) => displayPath(path, paths.home, paths.style);
 }
 
 function viewportOf(element: HTMLElement): Viewport {
@@ -159,7 +155,9 @@ export function useRowActions(
     void model.dispatch('click', { path: row.entry.path, gesture: gestureOf(event) });
   };
   const open = (row: PickerRow): void => {
-    if (!row.canClick) {
+    const refusal = refusalOf(row, { state, text, filterLabel });
+    if (refusal !== undefined) {
+      showToast(refusal);
       return;
     }
     if (isFolder(row.entry) && !row.entry.readable) {

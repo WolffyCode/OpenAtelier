@@ -1,10 +1,8 @@
 // 读目录：先出第一页，界面能马上画；剩下的用大页在后台拉完，排序、按字母跳、筛当前目录都要整份目录在客户端（0028）
 import {
-  createCancellation,
   FS_PAGE_MAX,
   RemoteError,
   type CancelSignal,
-  type Cancellation,
   type FsEntry,
   type FsSegment,
   type FsSort,
@@ -12,6 +10,7 @@ import {
   type HostId,
   type ServiceProxy,
 } from '@openatelier/sdk';
+import { LatestOnly } from './latest-only.ts';
 
 /** 读失败的原因：不存在、没权限、超时（受系统隐私保护的目录读不到）、连不上那台电脑、别的错。 */
 type ReadFailure = 'not-found' | 'permission-denied' | 'timeout' | 'unavailable' | 'failed';
@@ -74,8 +73,7 @@ function failureOf(error: unknown): ReadFailure {
 export class DirectoryLoader {
   private readonly fs: ServiceProxy<typeof fsContract>;
   private readonly logError: (message: string, error: unknown) => void;
-  private current: Cancellation | undefined;
-  private stopLinking: (() => void) | undefined;
+  private readonly reads = new LatestOnly();
 
   constructor(options: {
     readonly fs: ServiceProxy<typeof fsContract>;
@@ -87,17 +85,14 @@ export class DirectoryLoader {
 
   /** 停下还没读完的那一次：换成别处已经读好的目录时用。 */
   stop(): void {
-    this.current?.cancel();
-    this.stopLinking?.();
-    this.current = undefined;
-    this.stopLinking = undefined;
+    this.reads.stop();
   }
 
   /**
    * 读一个目录，先交出第一页，再一页页交出拉到的全部；被下一次读取消、实例销毁时悄悄停下。读失败交出 `failed`，不抛错。
    */
   async load(request: ListRequest, sink: ListSink): Promise<void> {
-    const signal = this.restart(sink.signal);
+    const signal = this.reads.next(sink.signal);
     const base = {
       ...LOCATING,
       status: 'loading',
@@ -161,14 +156,5 @@ export class DirectoryLoader {
       this.logError(`读目录 ${String(context.listing.path)} 出错了`, error);
     }
     context.sink.onUpdate({ ...context.listing, status: 'failed', failure: failureOf(error) });
-  }
-
-  // 取消上一次还没读完的，换一个新的信号；模型实例销毁时它也跟着取消
-  private restart(instanceSignal: CancelSignal): CancelSignal {
-    this.stop();
-    const cancellation = createCancellation();
-    this.stopLinking = instanceSignal.onCancel(cancellation.cancel);
-    this.current = cancellation;
-    return cancellation.signal;
   }
 }

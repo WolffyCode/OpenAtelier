@@ -79,12 +79,13 @@ test('5000 项的目录：从 pick 到第一屏画出来不超过 200 ms，过�
   expect(firstScreenMs).toBeLessThanOrEqual(FIRST_SCREEN_BUDGET_MS);
   await waitListed(page, bigDirectory);
 
-  // 按键：页面自己记按下的时刻和列表变了的时刻，每一下等列表变了再按下一下
+  // 按键：页面自己记按下的时刻和内容区变了的时刻，每一下等内容区变了再按下一下。有搜索词时列表换成搜索结果
+  // （需求 0044），所以看的是装着它们的内容区，不是开头那个列表
   await page.evaluate(() => {
     const filter = document.querySelector<HTMLInputElement>('input[aria-label="搜索"]');
-    const list = document.querySelector('[role="listbox"]');
-    if (filter === null || list === null) {
-      throw new Error('没找到过滤框或者列表');
+    const content = document.querySelector('[role="listbox"]')?.parentElement;
+    if (filter === null || content === null || content === undefined) {
+      throw new Error('没找到搜索框或者内容区');
     }
     const latencies: number[] = [];
     let pressedAt: number | undefined;
@@ -96,7 +97,7 @@ test('5000 项的目录：从 pick 到第一屏画出来不超过 200 ms，过�
         latencies.push(performance.now() - pressedAt);
         pressedAt = undefined;
       }
-    }).observe(list, { childList: true, subtree: true });
+    }).observe(content, { childList: true, subtree: true });
     globalThis.openatelierFilterLatencies = latencies;
     filter.focus({ preventScroll: true });
   });

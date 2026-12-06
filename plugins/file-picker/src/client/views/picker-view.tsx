@@ -1,15 +1,16 @@
 // 文件选择器的界面（需求 0042）：标题行、左栏、工具栏、按看法画的目录内容、路径栏、底栏。键盘照 0028 的键盘表，
 // 选择器开着时它是弹出层，键全归它；外壳占用的键照样被外壳截下
 import { formatMessage } from '@openatelier/sdk';
-import { joinClassNames, useDisplayText, useModelState, type ViewProps } from '@openatelier/ui';
-import { useLayoutEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { pickerKeyCommand, searchKeyCommand, type PickerCommand } from '../models/key-table.ts';
+import { useDisplayText, useModelState, type ViewProps } from '@openatelier/ui';
+import { useLayoutEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { pickerKeyCommand, type PickerCommand } from '../models/key-table.ts';
 import type { PickerState } from '../models/picker-session.ts';
 import { LIST_ROW_HEIGHT } from '../models/visible-range.ts';
 import { ColumnsView } from './columns-view.tsx';
 import { IconsView } from './icons-view.tsx';
 import { ListView, type RowActions } from './list-view.tsx';
 import { EmptyMessage, FailureMessage, ReadingBanner, Skeleton } from './listing-states.tsx';
+import { NewFolderInput, useNewFolder } from './new-folder.tsx';
 import { PathBar } from './path-bar.tsx';
 import { PickerFooter } from './picker-footer.tsx';
 import {
@@ -22,6 +23,8 @@ import {
 import { Glyph, GLYPH } from './picker-icons.tsx';
 import { PickerSidebar } from './picker-sidebar.tsx';
 import { PickerToolbar } from './picker-toolbar.tsx';
+import { SearchResults } from './search-results.tsx';
+import { useSearch } from './use-search.ts';
 import styles from './picker.module.css';
 
 const TOAST_ROLE = 'status';
@@ -32,6 +35,8 @@ const MIN_HOSTS_TO_NAME = 2;
 interface KeyContext extends PickerViewProps {
   readonly gridColumns: number;
   readonly focusSearch: () => void;
+  readonly goToFolder: () => void;
+  readonly startNewFolder: () => void;
   readonly actions: RowActions;
   readonly at: number;
 }
@@ -71,9 +76,6 @@ function escape(context: KeyContext): boolean {
   return false;
 }
 
-// 「前往文件夹」「新建文件夹」是下一份需求：键先占着、不交给浏览器
-const RESERVED: CommandHandler = () => true;
-
 const HANDLERS: Readonly<Record<PickerCommand['kind'], CommandHandler>> = {
   move: (command, context) => {
     if (command.kind !== 'move') {
@@ -94,8 +96,14 @@ const HANDLERS: Readonly<Record<PickerCommand['kind'], CommandHandler>> = {
   confirm: run('confirm'),
   goUp: run('goUp'),
   goHome: run('goHome'),
-  goToFolder: RESERVED,
-  newFolder: RESERVED,
+  goToFolder: (_command, context) => {
+    context.goToFolder();
+    return true;
+  },
+  newFolder: (_command, context) => {
+    context.startNewFolder();
+    return true;
+  },
   focusSearch: (_command, context) => {
     context.focusSearch();
     return true;
@@ -130,34 +138,6 @@ function handleContentKey(event: KeyboardEvent, context: KeyContext): void {
   }
 }
 
-/** 焦点在搜索框里时的按键：`Esc` 有字先清空、没字回到列表；`↑` `↓` 在结果里选，`↩` 打开选中的。 */
-function handleSearchKey(
-  event: KeyboardEvent,
-  context: KeyContext & { readonly focusContent: () => void },
-): void {
-  const command = searchKeyCommand(event, { isPathInput: false });
-  if (command === undefined) {
-    return;
-  }
-  event.preventDefault();
-  const { model, state } = context;
-  if (command.kind === 'leaveSearch') {
-    if (state.query === '') {
-      context.focusContent();
-      return;
-    }
-    void model.dispatch('setQuery', { query: '' });
-    return;
-  }
-  if (command.kind === 'moveResult') {
-    void model.dispatch('moveFocus', { delta: command.delta, isExtending: false });
-    return;
-  }
-  if (command.kind === 'openResult') {
-    openFocused(context);
-  }
-}
-
 function Header(props: { readonly state: PickerState }): ReactNode {
   const { state } = props;
   const display = useDisplayText();
@@ -184,12 +164,14 @@ function Header(props: { readonly state: PickerState }): ReactNode {
 }
 
 /** 按看法画目录内容。 */
-function ChosenView(
-  props: PickerViewProps & {
-    readonly actions: RowActions;
-    readonly onColumnsChange: (columns: number) => void;
-  },
-): ReactNode {
+interface ContentProps extends PickerViewProps {
+  readonly actions: RowActions;
+  readonly onColumnsChange: (columns: number) => void;
+  readonly newFolder: ReactNode | undefined;
+  readonly search: ReturnType<typeof useSearch>;
+}
+
+function ChosenView(props: ContentProps): ReactNode {
   const { model, state, actions } = props;
   if (state.view === 'icons') {
     return (
@@ -198,24 +180,30 @@ function ChosenView(
         state={state}
         actions={actions}
         onColumnsChange={props.onColumnsChange}
+        newFolder={props.newFolder}
       />
     );
   }
   if (state.view === 'columns') {
     return <ColumnsView model={model} state={state} actions={actions} />;
   }
-  return <ListView model={model} state={state} actions={actions} />;
+  return <ListView model={model} state={state} actions={actions} newFolder={props.newFolder} />;
 }
 
-function ContentView(
-  props: PickerViewProps & {
-    readonly actions: RowActions;
-    readonly onColumnsChange: (columns: number) => void;
-  },
-): ReactNode {
+function ContentView(props: ContentProps): ReactNode {
   const { state } = props;
   if (state.listing.status === 'failed') {
     return <FailureMessage model={props.model} state={state} />;
+  }
+  if (state.query.trim() !== '') {
+    return (
+      <SearchResults
+        model={props.model}
+        state={state}
+        activeIndex={props.search.activeIndex}
+        onOpen={props.search.openResult}
+      />
+    );
   }
   return (
     <>
@@ -228,6 +216,37 @@ function ContentView(
   );
 }
 
+/** 中间一栏：工具栏、「正在读」、目录内容（按键在这里）、路径栏。 */
+function MainColumn(
+  props: ContentProps & {
+    readonly keyContext: KeyContext;
+    readonly contentRef: Ref<HTMLDivElement>;
+    readonly searchRef: Ref<HTMLInputElement>;
+  },
+): ReactNode {
+  const { model, state, keyContext } = props;
+  return (
+    <div className={styles.main}>
+      <PickerToolbar
+        model={model}
+        state={state}
+        searchRef={props.searchRef}
+        onSearchKeyDown={props.search.onKeyDown}
+      />
+      <ReadingBanner state={state} />
+      <div
+        ref={props.contentRef}
+        tabIndex={-1}
+        className={styles.content}
+        onKeyDown={(event) => handleContentKey(event, { ...keyContext, at: event.timeStamp })}
+      >
+        <ContentView {...props} />
+      </div>
+      <PathBar model={model} state={state} />
+    </div>
+  );
+}
+
 /** 文件选择器的界面。打开时焦点在目录内容上，键盘马上能用。 */
 export function PickerView(props: ViewProps<PickerHandle>): ReactNode {
   const { model } = props;
@@ -236,51 +255,45 @@ export function PickerView(props: ViewProps<PickerHandle>): ReactNode {
   const actions = useRowActions({ model, state, showToast });
   const [gridColumns, setGridColumns] = useState(1);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
-  const [search, setSearch] = useState<HTMLInputElement | null>(null);
+  const [searchInput, setSearchInput] = useState<HTMLInputElement | null>(null);
   useLayoutEffect(() => {
     content?.focus({ preventScroll: true });
   }, [content]);
+  const focusContent = (): void => content?.focus({ preventScroll: true });
+  const search = useSearch({ model, state, actions, showToast, searchInput, focusContent });
+  const newFolder = useNewFolder({ model, state, showToast, focusContent });
   const keyContext: KeyContext = {
     model,
     state,
     gridColumns,
     actions,
     at: 0,
-    focusSearch: () => search?.focus({ preventScroll: true }),
+    focusSearch: () => searchInput?.focus({ preventScroll: true }),
+    goToFolder: search.goToFolder,
+    startNewFolder: newFolder.start,
   };
-  const focusContent = (): void => content?.focus({ preventScroll: true });
+  const folderInput =
+    newFolder.draft === null ? undefined : (
+      <NewFolderInput initialName={newFolder.draft.name} onFinish={newFolder.finish} />
+    );
   return (
     <div className={styles.picker}>
       <Header state={state} />
       <div className={styles.body}>
         <PickerSidebar model={model} state={state} />
-        <div className={styles.main}>
-          <PickerToolbar
-            model={model}
-            state={state}
-            searchRef={setSearch}
-            onSearchKeyDown={(event) =>
-              handleSearchKey(event, { ...keyContext, at: event.timeStamp, focusContent })
-            }
-          />
-          <ReadingBanner state={state} />
-          <div
-            ref={setContent}
-            tabIndex={-1}
-            className={joinClassNames(styles.content)}
-            onKeyDown={(event) => handleContentKey(event, { ...keyContext, at: event.timeStamp })}
-          >
-            <ContentView
-              model={model}
-              state={state}
-              actions={actions}
-              onColumnsChange={setGridColumns}
-            />
-          </div>
-          <PathBar model={model} state={state} />
-        </div>
+        <MainColumn
+          model={model}
+          state={state}
+          actions={actions}
+          onColumnsChange={setGridColumns}
+          newFolder={folderInput}
+          search={search}
+          keyContext={keyContext}
+          contentRef={setContent}
+          searchRef={setSearchInput}
+        />
       </div>
-      <PickerFooter model={model} state={state} />
+      <PickerFooter model={model} state={state} onNewFolder={newFolder.start} />
       {toast === null ? null : (
         <div role={TOAST_ROLE} className={styles.toast}>
           {toast}
