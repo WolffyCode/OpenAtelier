@@ -15,7 +15,7 @@ const ESCAPE = 'Escape';
 const MANUAL = 'manual';
 
 /** 摆到按钮正上方；弹层变大变小、窗口变了、有东西滚了都重新摆。返回不再跟着的函数。 */
-function keepPlaced(box: HTMLElement, anchor: Element): () => void {
+export function keepPlaced(box: HTMLElement, anchor: Element): () => void {
   const place = () => {
     const size = { width: box.offsetWidth, height: box.offsetHeight };
     const viewport = { width: window.innerWidth, height: window.innerHeight };

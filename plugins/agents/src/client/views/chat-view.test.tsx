@@ -872,6 +872,97 @@ describe('统计、用量、后台任务', () => {
   });
 });
 
+function suggestions() {
+  return page.getByRole('option');
+}
+
+function inDirectory(): Conversation {
+  return liveWith([userItem(1), replyItem(2)]);
+}
+
+describe('输入框里的 @ 和 /', () => {
+  test('打 @ 出目录里的文件，最匹配的在最下面、先选着；↩ 换成带引号的路径，不发送', async () => {
+    const { conversations } = await showChat(inDirectory());
+    await userEvent.click(input());
+    await userEvent.keyboard('看看 @app');
+    await expect.element(suggestions().last().getByText('src/app.ts')).toBeVisible();
+    await expect.element(suggestions().last()).toHaveAttribute('aria-selected', 'true');
+    // 打字停一下才查，机器忙时「app」的结果会晚到；等它到了（只剩两项）再按键
+    await expect.poll(() => suggestions().elements()).toHaveLength(2);
+    await userEvent.keyboard('{ArrowUp}');
+    await expect.element(suggestions().first()).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    await expect.element(input()).toHaveValue('看看 "src/app.ts"');
+    await userEvent.keyboard(' 好');
+    await expect.element(input()).toHaveValue('看看 "src/app.ts" 好');
+    expect(conversations.sends).toEqual([]);
+    await expect.element(suggestions().first()).not.toBeInTheDocument();
+  });
+
+  test('开头打 / 出全部命令，Tab 补全并带空格；句子中间只有 skill', async () => {
+    await showChat(inDirectory());
+    await userEvent.click(input());
+    await userEvent.keyboard('/');
+    await expect.poll(() => suggestions().elements()).toHaveLength(3);
+    await userEvent.keyboard('rev{Tab}');
+    await expect.element(input()).toHaveValue('/review ');
+    await userEvent.keyboard('再 /');
+    await expect.poll(() => suggestions().elements()).toHaveLength(2);
+    expect(page.getByText('/compact').elements()).toHaveLength(0);
+  });
+
+  test('点一项也行，焦点留在输入框；Esc 只关菜单，不停对话', async () => {
+    const running = { agent: agentOf({ status: 'running' }) };
+    const { agents } = await showChat(liveWith([userItem(1)], running));
+    await userEvent.click(input());
+    await userEvent.keyboard('/');
+    await suggestions().getByText('/deploy').click();
+    await expect.element(input()).toHaveValue('/deploy ');
+    await expect.element(input()).toHaveFocus();
+    await userEvent.clear(input());
+    await userEvent.keyboard('/re');
+    await expect.element(suggestions()).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(suggestions()).not.toBeInTheDocument();
+    await userEvent.keyboard('v');
+    await expect.element(input()).toHaveValue('/rev');
+    expect(page.getByRole('option').elements()).toHaveLength(0);
+    expect(agents.calls.map((call) => call.method)).not.toContain('cancel');
+  });
+
+  test('没有对得上的写一句；没取成写原因、能重试；取到过的不再取', async () => {
+    const failures = { listCommands: new Error('CLI 没起来') };
+    const { agents } = await showChat(inDirectory(), { failures });
+    await userEvent.click(input());
+    await userEvent.keyboard('/');
+    await expect.element(page.getByText('取命令没成：CLI 没起来')).toBeVisible();
+    Reflect.deleteProperty(failures, 'listCommands');
+    await page.getByRole('button', { name: '重试' }).click();
+    await expect.poll(() => suggestions().elements()).toHaveLength(3);
+    await userEvent.keyboard('zzz');
+    await expect.element(page.getByText('没有对得上的命令')).toBeVisible();
+    await userEvent.clear(input());
+    await userEvent.keyboard('/');
+    await expect.poll(() => suggestions().elements()).toHaveLength(3);
+    const lookups = agents.calls.filter((call) => call.method === 'listCommands');
+    expect(lookups).toHaveLength(2);
+  });
+
+  test('草稿没选目录：打 @ 不弹；打 / 按选择取命令', async () => {
+    const { agents } = await showChat(draftWith());
+    await userEvent.click(input());
+    await userEvent.keyboard('@app');
+    expect(suggestions().elements()).toHaveLength(0);
+    await userEvent.clear(input());
+    await userEvent.keyboard('/');
+    await expect.poll(() => suggestions().elements()).toHaveLength(3);
+    expect(agents.calls.at(-1)).toMatchObject({
+      method: 'listDraftCommands',
+      input: { provider: 'claude', model: 'opus' },
+    });
+  });
+});
+
 const SUBAGENT = {
   id: 's1',
   parentSubagentId: null,

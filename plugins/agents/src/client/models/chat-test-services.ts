@@ -12,6 +12,7 @@ import {
   type Cursor,
   type HostConnectionInfo,
   type HostConnections,
+  type AgentCommand,
   type ProviderChoice,
   type RewindTarget,
   type RpcOutput,
@@ -23,6 +24,7 @@ import {
   type SharedConversations,
   type TopicHandle,
   type TopicSnapshot,
+  type WorkspaceFile,
   type Agent,
   type Place,
   type Workspace,
@@ -57,6 +59,20 @@ function notUsed(name: string): never {
   throw new Error(`对话卡的单测用不到 ${name}`);
 }
 
+/** 假的命令表：一条管会话的，两条 skill。 */
+const TEST_COMMANDS: AgentCommand[] = [
+  { name: 'compact', description: '压缩上下文', argumentHint: null, kind: 'command' },
+  { name: 'review', description: '审一遍改动', argumentHint: '[分支]', kind: 'skill' },
+  { name: 'deploy', description: '发到测试环境', argumentHint: null, kind: 'skill' },
+];
+
+/** 假的目录里的文件，最匹配的在前。 */
+const TEST_FILES: WorkspaceFile[] = [
+  { path: 'src/app.ts', kind: 'file' },
+  { path: 'src/app', kind: 'dir' },
+  { path: 'README.md', kind: 'file' },
+];
+
 /** 假的 `ctx.agents`：记下每次调用；没排结果的方法回空对象，排了错误的就抛。 */
 export function createFakeAgents(results: {
   readonly listProviders?: RpcOutput<AgentMethods['listProviders']>;
@@ -85,6 +101,8 @@ export function createFakeAgents(results: {
         withdrawQueued: results.withdrawQueued ?? { item: QUEUED },
         promoteQueued: {},
         readUpload: { data: TINY_PNG, mimeType: 'image/png' },
+        listCommands: { commands: TEST_COMMANDS },
+        listDraftCommands: { commands: TEST_COMMANDS },
       };
       const output = outputs[method];
       return output ?? notUsed(method);
@@ -94,7 +112,7 @@ export function createFakeAgents(results: {
   return { proxy, calls };
 }
 
-/** 假的 `ctx.workspaces`：一订上就推这几个目录；`open` 按路径回其中一个，没有就报错。 */
+/** 假的 `ctx.workspaces`：一订上就推这几个目录；`open` 按路径回其中一个，没有就报错；找文件回固定的几个里对得上的。 */
 export function createFakeWorkspaces(
   workspaces: readonly Workspace[] = [],
 ): ServiceProxy<typeof workspacesContract> {
@@ -103,6 +121,13 @@ export function createFakeWorkspaces(
   } = { list: { items: [...workspaces] } };
   return {
     call: async (method, input) => {
+      if ('query' in input) {
+        const items = TEST_FILES.filter((file) => file.path.includes(input.query));
+        const found: {
+          readonly [Name in keyof WorkspaceMethods]?: RpcOutput<WorkspaceMethods[Name]>;
+        } = { searchFiles: { items } };
+        return found[method] ?? notUsed(`workspaces.${method}`);
+      }
       if (!('path' in input)) {
         return notUsed(`workspaces.${method}`);
       }

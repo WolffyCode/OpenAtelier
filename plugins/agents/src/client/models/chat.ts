@@ -39,6 +39,13 @@ import {
   type ForkSourceWatch,
 } from './chat-fork.ts';
 import {
+  LOOKUP_COMMANDS,
+  lookupCommands,
+  NO_LOOKUPS,
+  type ComposerLookups,
+  type LookupLink,
+} from './composer-lookups.ts';
+import {
   NO_TIMELINES,
   SUBAGENT_COMMANDS,
   subagentWatches,
@@ -75,6 +82,8 @@ export interface ChatState {
   readonly isInputWanted: boolean;
   /** 卡顶上的改名输入框开着没有。 */
   readonly isRenaming: boolean;
+  /** 输入框里 `@`、`/` 查到的东西。 */
+  readonly lookups: ComposerLookups;
   /** 草稿上带着那段历史时，原对话现在的标题；没带、还没查到时为 `null`。 */
   readonly forkSourceTitle: string | null;
   /** 已经从 host 上读回来的图片（草稿上的附件、历史里自己发过的图）。 */
@@ -214,6 +223,7 @@ const CHAT_COMMANDS = {
     risk: 'read',
   },
   ...CHAT_ACTION_COMMANDS,
+  ...LOOKUP_COMMANDS,
   ...FORK_COMMANDS,
   ...ATTACHMENT_COMMANDS,
   ...SUBAGENT_COMMANDS,
@@ -496,6 +506,7 @@ function startChat(
   links: {
     readonly sources: { refresh: () => void };
     readonly attention: ReturnType<typeof createAttentionClearer>;
+    readonly lookups: LookupLink;
     readonly subagents: SubagentLink;
     readonly forkSource: ForkSourceWatch;
     readonly forkLink: ForkSourceLink;
@@ -503,7 +514,7 @@ function startChat(
   },
 ) {
   return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
-    const { sources, attention, subagents, forkSource, forkLink, imageLink } = links;
+    const { sources, attention, lookups, subagents, forkSource, forkLink, imageLink } = links;
     const refresh = (patch: Partial<ChatState>) => {
       const next = { ...getState(), ...patch };
       setState(next);
@@ -518,11 +529,13 @@ function startChat(
     const stopHosts = ctx.hosts.subscribe(() => refresh({ connection: ctx.hosts.get(key.hostId) }));
     const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
     sources.refresh = () => watched.refreshProviders();
+    lookups.show = (change) => setState({ ...getState(), lookups: change(getState().lookups) });
     forkLink.show = (title) => setState({ ...getState(), forkSourceTitle: title });
     imageLink.show = (change) => setState({ ...getState(), images: change(getState().images) });
     subagents.show = (change) =>
       setState({ ...getState(), subagentTimelines: change(getState().subagentTimelines) });
     signal.onCancel(() => {
+      lookups.show = () => undefined;
       forkSource.stop();
       forkLink.show = () => undefined;
       imageLink.show = () => undefined;
@@ -550,6 +563,7 @@ function initialChatState(
     steeredMessageIds: [],
     isInputWanted: false,
     isRenaming: false,
+    lookups: NO_LOOKUPS,
     forkSourceTitle: null,
     images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
@@ -576,6 +590,7 @@ export const chatModel = defineModel({
     // start 里接上外部数据以后才有真的；在那之前调到的什么都不做
     const sources = { refresh: () => undefined as void };
     const attention = createAttentionClearer(ctx, key);
+    const lookups: LookupLink = { show: () => undefined };
     const subagentLink: SubagentLink = { show: () => undefined };
     const watches = subagentWatches(ctx, subagentLink);
     const forkLink: ForkSourceLink = { show: () => undefined };
@@ -594,6 +609,7 @@ export const chatModel = defineModel({
         ...respondCommands(ctx),
         ...viewCommands(ctx, sources),
         ...chatActionCommands(ctx),
+        ...lookupCommands(ctx, lookups),
         ...forkCommands(ctx),
         ...attachmentCommands(ctx, imageLink),
         ...watches.commands,
@@ -601,6 +617,7 @@ export const chatModel = defineModel({
       start: startChat(ctx, key, {
         sources,
         attention,
+        lookups,
         subagents: subagentLink,
         forkSource,
         forkLink,

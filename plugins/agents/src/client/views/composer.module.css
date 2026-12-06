@@ -269,6 +269,11 @@
   display: none;
 }
 
+/* 附件在输入框里顶上，跟文字一样往里缩一点 */
+.attachments {
+  padding: 10px 12px 0 14px;
+}
+
 .input {
   min-height: 36px;
   max-height: 190px;
