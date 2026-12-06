@@ -1,5 +1,6 @@
 import { createClientRoot, startWorkbench, WORKBENCH_DATABASE } from '@openatelier/client-core';
 import * as agents from '@openatelier/plugin-agents';
+import * as chatRenderers from '@openatelier/plugin-chat-renderers';
 import { localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
@@ -39,6 +40,7 @@ async function start(): Promise<void> {
     appVersion: manifest.version,
   });
   root.plugin(agents);
+  root.plugin(chatRenderers);
   if (testing !== undefined) {
     root.plugin(testing.demoCards);
     testing.installTestHook(runtime, {

@@ -112,7 +112,7 @@ describe('条目的渲染槽', () => {
         scope={scope}
         item={ITEM}
         session={SESSION}
-        isLatest
+        isStreaming
         isExpanded={false}
         actions={ACTIONS}
       />,
@@ -131,7 +131,7 @@ describe('条目的渲染槽', () => {
         scope={scope}
         item={ITEM}
         session={SESSION}
-        isLatest
+        isStreaming
         isExpanded={false}
         actions={ACTIONS}
       />,
@@ -155,7 +155,7 @@ describe('条目的渲染槽', () => {
         scope={scope}
         item={ITEM}
         session={SESSION}
-        isLatest
+        isStreaming
         isExpanded={false}
         actions={ACTIONS}
       />,

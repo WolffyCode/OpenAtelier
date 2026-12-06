@@ -27,6 +27,8 @@ export {
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
+export { Markdown } from './markdown.tsx';
 export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';
+export { countDiffLines, UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';
 export { webView, webViewComponentOf, type ContentSize, type ViewProps } from './web-view.ts';

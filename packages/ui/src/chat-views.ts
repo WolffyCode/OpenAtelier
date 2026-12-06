@@ -20,8 +20,8 @@ export interface ChatItemViewProps {
   /** 这一条，已经过协议和渲染器自己 `schema` 的校验。 */
   readonly item: ChatItem;
   readonly session: ChatSessionInfo;
-  /** 是不是时间线上最后一条：正在出字的光标这类只画在最后一条上。 */
-  readonly isLatest: boolean;
+  /** 这一条还在长：它是时间线上最后一条，对话正在跑。正在出字的光标、「在思考…」只在这时画。 */
+  readonly isStreaming: boolean;
   readonly isExpanded: boolean;
   readonly actions: ChatItemActions;
 }
