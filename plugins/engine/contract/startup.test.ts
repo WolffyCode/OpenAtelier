@@ -12,7 +12,12 @@ import {
   EngineVersionMismatchError,
   type EngineRuntimeState,
 } from '../src/host/runtime/engine-runtime.ts';
-import { isProcessAlive, listProcesses } from '../src/host/runtime/process-tree.ts';
+import { ENGINE_HOME_VARIABLE } from '../src/host/runtime/engine-environment.ts';
+import {
+  isProcessAlive,
+  listProcesses,
+  processesWithEnvironment,
+} from '../src/host/runtime/process-tree.ts';
 import {
   createConversation,
   startEngine,
@@ -55,13 +60,6 @@ function readListenSetting(openatelierHome: string): string {
     readFileSync(engineConfigPathOf(engineHomeOf(openatelierHome)), 'utf8'),
   );
   return config.daemon.listen;
-}
-
-function engineProcessIds(processes: Awaited<ReturnType<typeof listProcesses>>): number[] {
-  return processes
-    .filter((entry) => /Paseo (Supervisor|Daemon)/.test(entry.command))
-    .map((entry) => entry.pid)
-    .toSorted((left, right) => left - right);
 }
 
 describe('启动入口', () => {
@@ -192,7 +190,6 @@ describe('握手版本', () => {
 
   test('版本对不上就不接：start() 抛 EngineVersionMismatchError，状态 failed，起的进程都清掉，不再重启', async () => {
     const other = await createIsolatedEnvironment();
-    const enginesBefore = engineProcessIds(await listProcesses());
     const runtime = new EngineRuntime({
       openatelierHome: other.openatelierHome,
       baseEnvironment: other.baseEnvironment,
@@ -204,7 +201,13 @@ describe('握手版本', () => {
       expect(runtime.state.status).toBe('failed');
       expect(runtime.state.error).toContain('0.0.0-not-installed');
       expect(runtime.supervisorPid).toBeUndefined();
-      expect(engineProcessIds(await listProcesses())).toEqual(enginesBefore);
+      // 只认这个运行时起的进程（环境里带着它的引擎数据目录）：别的 worktree 同时在跑引擎契约时，
+      // 整台机器的引擎进程会来来去去，拿它前后比会误判
+      const leftovers = await processesWithEnvironment(
+        ENGINE_HOME_VARIABLE,
+        engineHomeOf(other.openatelierHome),
+      );
+      expect(leftovers).toEqual([]);
     } finally {
       await runtime.stop();
       await other.dispose();
