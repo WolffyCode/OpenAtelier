@@ -6,9 +6,11 @@ import {
 import type {
   agentsContract,
   CommandSpecs,
+  fsContract,
   HostConnections,
   ModelDefinition,
   OpenService,
+  OverlayService,
   ServiceProxy,
   SharedConversations,
   workspacesContract,
@@ -26,6 +28,10 @@ export interface TestServices {
   readonly workspaces?: ServiceProxy<typeof workspacesContract>;
   /** 假的共享对话数据：测列表、草稿、发消息时用。 */
   readonly conversations?: SharedConversations;
+  /** 假的文件服务代理：测选目录、选文件时用，见 `createFakeFileService`。 */
+  readonly fs?: ServiceProxy<typeof fsContract>;
+  /** 假的弹层服务：测弹层自己的模型时用它记下 `resolve`、`cancel`。 */
+  readonly overlays?: OverlayService;
 }
 
 /**

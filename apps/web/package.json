@@ -16,6 +16,7 @@
     "@openatelier/client-core": "workspace:*",
     "@openatelier/plugin-agents": "workspace:*",
     "@openatelier/plugin-demo-cards": "workspace:*",
+    "@openatelier/plugin-file-picker": "workspace:*",
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",
     "@openatelier/workbench": "workspace:*",

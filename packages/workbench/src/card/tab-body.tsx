@@ -1,10 +1,11 @@
 import type { CardState, TabContent } from '@openatelier/client-core';
 import type { TabId } from '@openatelier/sdk';
 import { Button, darkTheme, useText, webViewComponentOf, type ContentSize } from '@openatelier/ui';
-import { Component, createElement, useState, type ErrorInfo, type ReactNode } from 'react';
+import { createElement, useState, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useIsTabActive, usePersistenceStatus, useTabContent } from '../runtime-hooks.ts';
 import { useUi } from '../ui-store.ts';
+import { ViewErrorBoundary } from '../view-error-boundary.tsx';
 import { useWorkbench } from '../workbench-context.ts';
 import { BlankTabBody } from './blank-tab.tsx';
 import styles from './card.module.css';
@@ -25,32 +26,6 @@ function Notice(props: {
       {props.children}
     </div>
   );
-}
-
-interface BoundaryProps {
-  readonly onError: (error: unknown, info: ErrorInfo) => void;
-  readonly renderFallback: () => ReactNode;
-  readonly children: ReactNode;
-}
-
-// React 只有类组件能当错误边界；视图渲染出错只影响这一个页签，标题栏、拖动、关闭照常
-class ViewErrorBoundary extends Component<BoundaryProps, { readonly hasError: boolean }> {
-  override state = { hasError: false };
-
-  static getDerivedStateFromError(): { hasError: boolean } {
-    return { hasError: true };
-  }
-
-  override componentDidCatch(error: unknown, info: ErrorInfo): void {
-    this.props.onError(error, info);
-  }
-
-  override render(): ReactNode {
-    if (this.state.hasError) {
-      return this.props.renderFallback();
-    }
-    return this.props.children;
-  }
 }
 
 function ReadyView(props: {

@@ -8,7 +8,7 @@ import type {
   TabContent,
   TabNotice,
 } from '@openatelier/client-core';
-import type { CardId, HostConnectionInfo, HostEndpoint, TabId } from '@openatelier/sdk';
+import type { CardId, FilePicker, HostConnectionInfo, HostEndpoint, TabId } from '@openatelier/sdk';
 
 /** 页签内容的样子：状态、模型状态、是不是活动的、页签上的小提示。 */
 export interface TestTabSnapshot {
@@ -42,6 +42,17 @@ export interface TestHostsHook {
   list(): HostConnectionInfo[];
 }
 
+/** 测试钩子里管插件弹层的那几样：没有界面也能驱动开着的弹层（需求 0035）。 */
+export interface TestOverlaysHook {
+  /** 开着的弹层：弹层 id 和它模型的状态；没有开着的、或者模型还在建时是 `undefined`。 */
+  current(): { readonly id: string; readonly state: unknown } | undefined;
+  /**
+   * 按名字调开着的弹层的模型命令；输入由命令的 schema 校验。
+   * @throws（Promise 失败）没有开着的弹层、命令失败时
+   */
+  dispatch(command: string, input: unknown): Promise<unknown>;
+}
+
 /**
  * 测试钩子：只在开发模式和测试构建里挂在页面的 `globalThis.openatelierTest` 上，端到端测试经它
  * 直接调模型命令、读模型状态，再从界面核对结果。正式构建里没有它。
@@ -70,6 +81,9 @@ export interface TestHook {
   warnings(): string[];
   readonly storage: TestStorageHook;
   readonly hosts: TestHostsHook;
+  readonly overlays: TestOverlaysHook;
+  /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
+  readonly filePicker: FilePicker;
 }
 
 declare global {

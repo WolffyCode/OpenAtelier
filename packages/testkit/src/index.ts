@@ -1,2 +1,16 @@
-export type { TestHook, TestHostsHook, TestStorageHook, TestTabSnapshot } from './test-hook.ts';
+export type {
+  TestHook,
+  TestHostsHook,
+  TestOverlaysHook,
+  TestStorageHook,
+  TestTabSnapshot,
+} from './test-hook.ts';
 export { createTestModel, type TestServices } from './test-model.ts';
+export {
+  createFakeFileService,
+  manyFiles,
+  type FakeEntrySpec,
+  type FakeFileService,
+  type FakeFileServiceOptions,
+  type FakeFsCall,
+} from './fake-file-service.ts';

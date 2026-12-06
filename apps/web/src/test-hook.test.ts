@@ -4,19 +4,25 @@ import {
   HostsService,
   startWorkbench,
 } from '@openatelier/client-core';
+import * as filePicker from '@openatelier/plugin-file-picker';
 import {
   clientIdSchema,
   defineCardType,
   defineComponent,
   defineModel,
   z,
+  hostIdSchema,
   type Context,
+  type PickOptions,
 } from '@openatelier/sdk';
+import { createFakeFileService } from '@openatelier/testkit';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
 
 const TALLY = 'openatelier.test/tally';
+const HOST_ID = hostIdSchema.parse('host-test');
+const HOME = '/data/tester';
 
 const tallyModel = defineModel({
   type: TALLY,
@@ -63,8 +69,8 @@ async function setUp() {
       component: TALLY,
     }),
   );
-  // 传输永远连不上：这里只看测试钩子把登记交给了 ctx.hosts
-  const hosts = new HostsService(root, {
+  // 传输永远连不上：这里只看测试钩子把登记交给了 ctx.hosts。它顺带提供的 ctx.fs 隔开，根上的 ctx.fs 换成下面的假文件服务
+  const hosts = new HostsService(root.isolate('fs'), {
     platform: {
       connect: () => ({ send: () => undefined, close: () => undefined }),
       afterDelay: () => () => undefined,
@@ -72,11 +78,19 @@ async function setUp() {
     },
     identity: { clientId: clientIdSchema.parse('test-page'), kind: 'page', version: '0.0.0-test' },
   });
+  const files = createFakeFileService({
+    hostId: HOST_ID,
+    home: HOME,
+    entries: { [`${HOME}/Developer/liwa`]: 'dir' },
+  });
+  root.provide('fs', files.proxy);
+  root.plugin(filePicker);
   installTestHook(runtime, {
     logs: (type) => (type === 'error' ? ['某个错误'] : ['某个警告']),
     faults: createStorageFaults(),
     databaseName: 'openatelier-test-hook',
     hosts,
+    filePicker: { pick: (options) => root.filePicker.pick(options) },
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {
@@ -129,5 +143,45 @@ describe('测试钩子', () => {
       hook.dispatchCanvas('scrollTo', { col: 1 }, 'canvas_missing'),
     ).resolves.toBeUndefined();
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
+  });
+
+  test('filePicker.pick 起选择器；overlays.current 读它的状态，dispatch 调它的命令，确认时拿到路径', async () => {
+    const { hook } = await setUp();
+    const options: PickOptions = {
+      hostId: HOST_ID,
+      mode: 'directory',
+      title: '添加项目',
+      confirmLabel: '添加',
+    };
+    const pending = hook.filePicker.pick(options);
+    await vi.waitFor(() =>
+      expect(hook.overlays.current()).toMatchObject({
+        id: 'openatelier.file-picker/picker',
+        state: { listing: { path: HOME, status: 'complete' } },
+      }),
+    );
+    await hook.overlays.dispatch('enter', { path: `${HOME}/Developer/liwa` });
+    await vi.waitFor(() =>
+      expect(hook.overlays.current()?.state).toMatchObject({ listing: { status: 'complete' } }),
+    );
+    await hook.overlays.dispatch('confirm', {});
+    await expect(pending).resolves.toEqual({ hostId: HOST_ID, paths: [`${HOME}/Developer/liwa`] });
+    expect(hook.overlays.current()).toBeUndefined();
+  });
+
+  test('取消时拿到 null；没有开着的弹层时 current 是 undefined，dispatch 报错', async () => {
+    const { hook } = await setUp();
+    expect(hook.overlays.current()).toBeUndefined();
+    await expect(hook.overlays.dispatch('cancel', {})).rejects.toThrow('没有开着的弹层');
+    const options: PickOptions = {
+      hostId: HOST_ID,
+      mode: 'file',
+      title: '选文件',
+      confirmLabel: '选',
+    };
+    const pending = hook.filePicker.pick(options);
+    await vi.waitFor(() => expect(hook.overlays.current()).toBeDefined());
+    await hook.overlays.dispatch('cancel', {});
+    await expect(pending).resolves.toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import {
   WORKBENCH_DATABASE,
 } from '@openatelier/client-core';
 import * as agents from '@openatelier/plugin-agents';
+import * as filePicker from '@openatelier/plugin-file-picker';
 import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
@@ -75,6 +76,7 @@ async function start(): Promise<void> {
     appVersion: manifest.version,
   });
   root.plugin(agents);
+  root.plugin(filePicker);
   if (testing !== undefined) {
     root.plugin(testing.demoCards);
     testing.installTestHook(runtime, {
@@ -85,6 +87,8 @@ async function start(): Promise<void> {
       faults: testing.faults,
       databaseName: WORKBENCH_DATABASE,
       hosts,
+      // 插件装上以后根上才有 ctx.filePicker，用到时再取
+      filePicker: { pick: (options) => root.filePicker.pick(options) },
     });
   }
   installFullScreenShortcut((error) => root.logger('window').error('全屏没切成', error));
