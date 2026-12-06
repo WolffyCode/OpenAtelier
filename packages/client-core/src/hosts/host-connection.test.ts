@@ -99,6 +99,7 @@ describe('握手', () => {
     await expect(online).rejects.toThrow('bad-credential');
     expect(peer.socket().isClosedByClient()).toBe(true);
     scheduler.advance(60_000);
+    hosts.retryNow(address);
     expect(peer.sockets).toHaveLength(1);
   });
 
@@ -180,6 +181,39 @@ describe('断线重连', () => {
     expect(peer.sockets).toHaveLength(4);
   });
 
+  test('等着重连时给出下一次重试的时刻；在连、在线时为 null', () => {
+    const { hosts, peer, scheduler } = createTestHosts();
+    expect(hosts.byAddress(address)?.nextRetryAt).toBeNull();
+    peer.accept();
+    scheduler.advance(500);
+    peer.socket().drop();
+    expect(hosts.get(hostId)).toMatchObject({ state: 'offline', nextRetryAt: 2000 });
+    scheduler.advance(1500);
+    expect(hosts.get(hostId)).toMatchObject({ state: 'connecting', nextRetryAt: null });
+    peer.socket().drop();
+    expect(hosts.get(hostId)?.nextRetryAt).toBe(5000);
+  });
+
+  test('立即重试：等着重连的马上开传输，不等退避，退避档位照旧往后排；在线、在连、没登记时什么都不做', () => {
+    const { hosts, peer, scheduler } = createTestHosts();
+    peer.accept();
+    hosts.retryNow(address);
+    expect(peer.sockets).toHaveLength(1);
+    peer.socket().drop();
+    hosts.retryNow(address);
+    expect(peer.sockets).toHaveLength(2);
+    expect(hosts.get(hostId)).toMatchObject({ state: 'connecting', nextRetryAt: null });
+    hosts.retryNow(address);
+    expect(peer.sockets).toHaveLength(2);
+    scheduler.advance(1500);
+    expect(peer.sockets).toHaveLength(2);
+    // 退避没被打回最短：第二次断开等 3 秒，不是 1.5 秒
+    peer.socket().drop();
+    expect(hosts.get(hostId)?.nextRetryAt).toBe(1500 + 3000);
+    hosts.retryNow('ws://nowhere');
+    expect(peer.sockets).toHaveLength(2);
+  });
+
   test('开传输后 15 秒还没收到 welcome 就断开重连；连上了不会被这个计时断开', () => {
     const { hosts, peer, scheduler } = createTestHosts();
     peer.socket().open();
@@ -228,6 +262,31 @@ describe('断线重连', () => {
     scheduler.advance(10_000);
     scheduler.advance(15_000);
     expect(hosts.get(hostId)?.state).toBe('offline');
+  });
+});
+
+describe('本机 host 和常用代理', () => {
+  test('登记时标了 isLocal 的就是本机 host；没标的都不是', async () => {
+    const { hosts, peer } = createTestHosts();
+    peer.accept();
+    expect(hosts.local()).toBeUndefined();
+    expect(hosts.byAddress(address)?.isLocal).toBe(false);
+    hosts.add({ address: 'ws://local/ws', credential: 'c', isLocal: true });
+    expect(hosts.local()).toMatchObject({ address: 'ws://local/ws', isLocal: true });
+  });
+
+  test('装上 ctx.hosts 时顺带提供 ctx.agents、ctx.workspaces 两个代理', async () => {
+    const { root, peer } = createTestHosts();
+    peer.accept();
+    const opened = root.workspaces.call('open', { hostId, path: '/tmp/project' });
+    expect(peer.requests('workspaces.open')[0]?.input).toEqual({ path: '/tmp/project' });
+    peer.reply('workspaces.open', {
+      output: { id: 'wks_1', path: '/tmp/project', name: 'project' },
+    });
+    await expect(opened).resolves.toMatchObject({ id: 'wks_1' });
+    const fetched = root.agents.call('get', { hostId, agentId: AGENT });
+    peer.reply('agents.get', { output: agentOf(AGENT) });
+    await expect(fetched).resolves.toMatchObject({ id: AGENT });
   });
 });
 

@@ -269,6 +269,8 @@ export interface ManualScheduler extends Scheduler {
   runFrame(): void;
   /** 时间往前走 `ms` 毫秒，到点的回调按时间顺序调。 */
   advance(ms: number): void;
+  /** 现在是第几毫秒：从建好时的 0 算起，只随 `advance` 往前走。 */
+  now(): number;
   /** 调排着的空闲回调。 */
   runIdle(): void;
 }
@@ -297,6 +299,7 @@ export function createManualScheduler(): ManualScheduler {
       idle = [];
       runAll(due);
     },
+    now: () => now,
     advance: (ms) => {
       now += ms;
       const due = [...timers]

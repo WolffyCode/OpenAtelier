@@ -1,7 +1,7 @@
 import type { Agent, ProviderChoice } from '@openatelier/protocol';
 import { describe, expect, test, vi } from 'vitest';
 import { settle, TEST_HOST_ID } from '../hosts/testing.ts';
-import type { ConversationKey } from './conversation.ts';
+import type { ConversationKey } from '@openatelier/sdk';
 import {
   agentIdOf,
   agentOf,
@@ -555,5 +555,71 @@ describe('暂存换提供方', () => {
     await expect(queued).resolves.toBe('queued');
     expect(setup.conversations.get(KEY)?.stagedSwitch).toBeNull();
     expect(itemIds(setup)).toEqual(['seq:1']);
+  });
+});
+
+describe('对话列表', () => {
+  test('拿到整份之前 isLoaded 为假；之后推来的新增、变化、移除都反映出来，没变时是同一个对象', () => {
+    const setup = createTestConversations();
+    const lease = setup.conversations.list(hostId, { shouldIncludeArchived: false });
+    const changes = vi.fn<() => void>();
+    lease.subscribe(changes);
+    expect(lease.current()).toEqual({ isLoaded: false, agents: [] });
+
+    openList(setup, [agentOf(AGENT)]);
+    const loaded = lease.current();
+    expect(loaded.isLoaded).toBe(true);
+    expect(loaded.agents.map((agent) => agent.id)).toEqual([AGENT]);
+    expect(lease.current()).toBe(loaded);
+
+    const other = agentIdOf(2);
+    setup.peer.event('agents.list', {
+      data: { kind: 'upsert', agent: agentOf(other, { title: '新的' }) },
+      epoch: 'boot-1',
+      prevSeq: 1,
+      seq: 2,
+    });
+    setup.peer.event('agents.list', {
+      data: { kind: 'remove', agentId: AGENT },
+      epoch: 'boot-1',
+      prevSeq: 2,
+      seq: 3,
+    });
+    expect(lease.current().agents.map((agent) => agent.title)).toEqual(['新的']);
+    expect(changes).toHaveBeenCalledTimes(3);
+  });
+
+  test('不带归档的列表跟对话共用一条订阅；带归档的另开一条，也是共用；最后一个放手才撤', () => {
+    const setup = createTestConversations();
+    const conversation = setup.conversations.acquire(KEY, { isFull: false });
+    const plain = setup.conversations.list(hostId, { shouldIncludeArchived: false });
+    const archivedA = setup.conversations.list(hostId, { shouldIncludeArchived: true });
+    const archivedB = setup.conversations.list(hostId, { shouldIncludeArchived: true });
+    const lists = setup.peer.subscriptions('agents.list').map((frame) => frame.args);
+    expect(lists).toEqual([{}, { filter: { includeArchived: true } }]);
+
+    archivedA.release();
+    archivedA.release();
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(2);
+    archivedB.release();
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(1);
+    conversation.release();
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(1);
+    plain.release();
+    expect(setup.peer.subscriptions('agents.list')).toHaveLength(0);
+  });
+
+  test('带归档的列表不改各个对话：归档的对话照旧按 id 查', async () => {
+    const setup = createTestConversations();
+    const archived = setup.conversations.list(hostId, { shouldIncludeArchived: true });
+    const lease = setup.conversations.acquire(KEY, { isFull: false });
+    const archivedAgent = agentOf(AGENT, { archivedAt: '2026-12-05T00:00:00.000Z' });
+    setup.peer.open('agents.list', { data: { items: [] }, epoch: 'boot-1', seq: 1 });
+    expect(setup.peer.requests('agents.get')).toHaveLength(1);
+    setup.peer.reply('agents.get', { output: archivedAgent });
+    await settle();
+    expect(setup.conversations.get(KEY)?.agent?.archivedAt).not.toBeNull();
+    archived.release();
+    lease.release();
   });
 });

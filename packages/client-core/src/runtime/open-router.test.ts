@@ -5,12 +5,15 @@ import {
   z,
   type CanvasId,
   type Context,
+  type FocusResult,
   type JsonValue,
+  type OpenLocation,
   type OpenResult,
   type TabId,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
+import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
 import {
   createMemoryLockHub,
@@ -18,7 +21,7 @@ import {
   createMemoryStorageHub,
   type MemoryPage,
 } from '../storage/memory-platform.ts';
-import type { OpenEvent } from './open-router.ts';
+import type { FocusEvent, OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 
 const TEXT = 'openatelier.test/text';
@@ -29,6 +32,8 @@ const ICON = () => 'link';
 const CLEAN = () => false;
 // 命令的输出就是 ctx.open 交回的结果，原样当作它读
 const openResult = z.custom<OpenResult>();
+const openLocations = z.custom<OpenLocation[]>();
+const focusResult = z.custom<FocusResult>();
 
 /** 链接：命令 open 经 ctx.open 打开一种场景的一个东西，把结果原样交回来。 */
 const linksModel = defineModel({
@@ -54,6 +59,21 @@ const linksModel = defineModel({
       visibility: 'internal',
       risk: 'read',
     },
+    locate: {
+      input: z.object({ kind: z.string(), target: z.json() }),
+      output: z.unknown(),
+      describe: '找画布上已经显示着这个东西的页签',
+      visibility: 'internal',
+      risk: 'read',
+    },
+    // 也标成 read：只读的页面上照样执行到 ctx.open.focus，验它自己那道只读闸门
+    focus: {
+      input: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }),
+      output: z.unknown(),
+      describe: '切到一个页签',
+      visibility: 'internal',
+      risk: 'read',
+    },
   },
   create(ctx: Context, _params: Record<string, never>) {
     return {
@@ -61,6 +81,8 @@ const linksModel = defineModel({
       commands: {
         open: (input) => ctx.open.request(input),
         openAsRead: (input) => ctx.open.request(input),
+        locate: ({ kind, target }) => ctx.open.locate(kind, target),
+        focus: ({ cardId, tabId }) => ctx.open.focus(cardId, tabId),
       },
     };
   },
@@ -148,7 +170,9 @@ async function setUp(given?: MemoryPage) {
   });
   const events: OpenEvent[] = [];
   runtime.subscribeOpens((event) => events.push(event));
-  return { root, runtime, reveals, events, errors, page };
+  const focuses: FocusEvent[] = [];
+  runtime.subscribeFocus((event) => focuses.push(event));
+  return { root, runtime, reveals, events, focuses, errors, page };
 }
 
 function fail(message: string): never {
@@ -184,7 +208,11 @@ async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
     openResult.parse(
       await model.dispatch('open', { kind, target: { title }, placement: 'new-card' }),
     );
-  return { ...created, open, send, openInNewCard };
+  const locate = async (kind: string, title: string) =>
+    openLocations.parse(await model.dispatch('locate', { kind, target: { title } }));
+  const focus = async (location: OpenLocation) =>
+    focusResult.parse(await model.dispatch('focus', location));
+  return { ...created, open, send, openInNewCard, locate, focus };
 }
 
 describe('打开服务 ctx.open', () => {
@@ -275,6 +303,12 @@ describe('打开服务 ctx.open', () => {
     expect(events).toMatchObject([
       { canvasId, sourceTabId: source.tabId, kind: TEXT, status: 'rejected', reason: 'read-only' },
     ]);
+    // 找已经开着的照常；切过去被拒，画布不动（需求 0034）
+    const located = await model.dispatch('locate', { kind: TEXT, target: { title: 'a.md' } });
+    expect(located).toEqual([]);
+    const focused = await model.dispatch('focus', { cardId: source.cardId, tabId: source.tabId });
+    expect(focused).toEqual({ status: 'rejected', reason: 'read-only' });
+    expect(requireCanvas(runtime, canvasId).getState().cards).toEqual(before.cards);
   });
 
   test('没声明过的场景：拒掉并记错误；没有组件能接的：拒掉；都通知界面', async () => {
@@ -326,5 +360,80 @@ describe('打开服务 ctx.open', () => {
     expect(activeCanvasIdOf(runtime)).not.toBe(firstCanvasId);
     await source.open(WEB, 'bg.html');
     expect(events.at(-1)).toMatchObject({ canvasId: firstCanvasId, status: 'opened' });
+  });
+  test('locate：发起页签那张画布上显示着这个东西的页签，按接收组件的 identity 认，没有时是空数组（需求 0034）', async () => {
+    const { runtime, events } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    const first = await source.open(TEXT, 'a.md');
+    const second = await source.open(WEB, 'b.html');
+    if (first.status === 'rejected' || second.status === 'rejected') {
+      throw new Error('应该都打开了');
+    }
+    const shownA = [{ cardId: first.cardId, tabId: first.tabId }];
+    expect(await source.locate(TEXT, 'a.md')).toEqual(shownA);
+    // 同一个组件也接 WEB：按 identity 认，跟哪种场景打开的无关
+    expect(await source.locate(WEB, 'a.md')).toEqual(shownA);
+    expect(await source.locate(TEXT, 'b.html')).toEqual([
+      { cardId: second.cardId, tabId: second.tabId },
+    ]);
+    expect(await source.locate(TEXT, 'none.md')).toEqual([]);
+    // 没有组件接、没在 opens 里声明的场景：只是找不到，不拒、不通知界面
+    events.length = 0;
+    expect(await source.locate(AGENT, 'a.md')).toEqual([]);
+    expect(await source.locate('openatelier.test/other', 'a.md')).toEqual([]);
+    expect(events).toEqual([]);
+
+    // 另一张画布上开着的不算
+    await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
+    const otherSource = await placeLinks(runtime, activeCanvasIdOf(runtime));
+    expect(await otherSource.locate(TEXT, 'a.md')).toEqual([]);
+  });
+
+  test('focus：切到那个页签，别的卡临时放大着先还原，再通知界面；放大的就是它时不还原（需求 0034）', async () => {
+    const { runtime, focuses } = await setUp();
+    const canvasId = activeCanvasIdOf(runtime);
+    const canvas = requireCanvas(runtime, canvasId);
+    const source = await placeLinks(runtime, canvasId);
+    const first = await source.open(TEXT, 'a.md');
+    const second = await source.open(WEB, 'b.html');
+    if (first.status === 'rejected' || second.status === 'rejected') {
+      throw new Error('应该都打开了');
+    }
+    expect(second.cardId).toBe(first.cardId);
+    await canvas.dispatch('maximizeCard', { cardId: source.cardId });
+
+    const target = { cardId: first.cardId, tabId: first.tabId };
+    expect(await source.focus(target)).toEqual({ status: 'focused', ...target });
+    const state = canvas.getState();
+    expect(state.maximizedCardId).toBeNull();
+    expect(state.cards.find((card) => card.id === first.cardId)?.activeTabId).toBe(first.tabId);
+    expect(focuses).toEqual([{ canvasId, ...target }]);
+
+    await canvas.dispatch('maximizeCard', { cardId: first.cardId });
+    await source.focus({ cardId: second.cardId, tabId: second.tabId });
+    expect(canvas.getState().maximizedCardId).toBe(first.cardId);
+  });
+
+  test('focus：发起页签那张画布上没有这张卡、卡里没有这个页签：拒掉，画布不动，不通知界面（需求 0034）', async () => {
+    const { runtime, focuses } = await setUp();
+    const firstCanvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, firstCanvasId);
+    const opened = await source.open(TEXT, 'a.md');
+    if (opened.status === 'rejected') {
+      throw new Error('应该打开了');
+    }
+    const before = requireCanvas(runtime, firstCanvasId).getState();
+    const notFound = { status: 'rejected', reason: 'not-found' };
+    expect(await source.focus({ cardId: opened.cardId, tabId: source.tabId })).toEqual(notFound);
+    expect(await source.focus({ cardId: source.cardId, tabId: opened.tabId })).toEqual(notFound);
+
+    await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
+    const otherSource = await placeLinks(runtime, activeCanvasIdOf(runtime));
+    expect(await otherSource.focus({ cardId: opened.cardId, tabId: opened.tabId })).toEqual(
+      notFound,
+    );
+    expect(requireCanvas(runtime, firstCanvasId).getState()).toEqual(before);
+    expect(focuses).toEqual([]);
   });
 });
