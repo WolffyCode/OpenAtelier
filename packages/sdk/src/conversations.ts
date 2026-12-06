@@ -138,7 +138,9 @@ export interface AgentListLease {
 export interface SharedConversations {
   /**
    * 新建一份草稿：客户端先生成对话的 id（UUID），发第一条消息时连同它一起建出来。返回的引用由调用方放手；
-   * 把 `key` 交给要显示它的地方，那边自己再 {@link SharedConversations.acquire}。
+   * 把 `key` 交给要显示它的地方，那边在模型的 `create` 或 `start` 里自己 {@link SharedConversations.acquire}。
+   * 用 `ctx.open.request` 打开对话卡时，等它回来再放手：它回来时对话卡的模型已经建好、接住了引用。
+   * 最后一个引用放手时草稿就没了。
    */
   createDraft(input: NewDraftInput): ConversationLease;
   /**

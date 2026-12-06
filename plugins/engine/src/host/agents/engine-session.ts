@@ -1,13 +1,16 @@
 import {
   RemoteError,
+  type ActiveTurnBehavior,
   type Agent,
   type Cursor,
   type PermissionResponse,
   type ProviderInfo,
+  type QueuedMessage,
   type TimelinePage,
   type Workspace,
 } from '@openatelier/sdk';
 import type {
+  EngineConfigInput,
   EngineCreateInput,
   EngineMessage,
   EnginePort,
@@ -15,17 +18,30 @@ import type {
 } from '../client/engine-port.ts';
 import type { EngineWatch } from '../client/engine-watchers.ts';
 import { toChatItem } from '../translate/chat-item.ts';
-import { engineItemSchema, type EngineAgent } from '../translate/engine-shapes.ts';
-import { toAgent, toProviderInfo, toWorkspace } from '../translate/records.ts';
+import {
+  engineItemSchema,
+  type EngineAgent,
+  type EngineQueueMiss,
+  type EngineWorkspace,
+} from '../translate/engine-shapes.ts';
+import { toAgent, toProviderInfo, toQueuedMessage, toWorkspace } from '../translate/records.ts';
 import { FeedPool } from './feed-pool.ts';
 import { Mirror } from './mirror.ts';
+import { PrivateDirectories } from './private-directories.ts';
 import { QueueFeed } from './queue-feed.ts';
 import { TimelineFeed, type TimelineFeedLog } from './timeline-feed.ts';
 
 /** 会话的选项。 */
 export interface EngineSessionOptions {
   readonly log: TimelineFeedLog;
+  /** 私有目录的根（`$OPENATELIER_HOME/private`），不用先建好。 */
+  readonly privateRoot: string;
 }
+
+/** 新建对话的参数：不给目录时建在这个对话的私有目录里。 */
+export type CreateAgentInput = Omit<EngineCreateInput, 'cwd' | 'workspaceId'> & {
+  readonly workspaceId?: string | undefined;
+};
 
 function toAgents(agents: readonly EngineAgent[]): Agent[] {
   return agents.flatMap((agent) => toAgent(agent) ?? []);
@@ -33,6 +49,21 @@ function toAgents(agents: readonly EngineAgent[]): Agent[] {
 
 function notFound(what: string, id: string): RemoteError {
   return new RemoteError({ code: 'NOT_FOUND', message: `没有这个${what}：${id}` });
+}
+
+function conflict(message: string): RemoteError {
+  return new RemoteError({ code: 'CONFLICT', message });
+}
+
+function isArchived(agent: EngineAgent): boolean {
+  return (agent.archivedAt ?? null) !== null;
+}
+
+function queueMiss(reason: EngineQueueMiss, messageId: string): RemoteError {
+  if (reason === 'not_found') {
+    return notFound('排队的消息', messageId);
+  }
+  return conflict(`这条排队的消息已经在发了：${messageId}`);
 }
 
 /**
@@ -46,18 +77,25 @@ export class EngineSession {
   readonly queues: FeedPool<QueueFeed>;
   private readonly port: EnginePort;
   private readonly options: EngineSessionOptions;
+  private readonly privateDirectories: PrivateDirectories;
   private readonly watches: EngineWatch[] = [];
 
-  private constructor(port: EnginePort, options: EngineSessionOptions) {
+  private constructor(
+    port: EnginePort,
+    options: EngineSessionOptions,
+    privateDirectories: PrivateDirectories,
+  ) {
     this.port = port;
     this.options = options;
+    this.privateDirectories = privateDirectories;
     this.timelines = new FeedPool((agentId) => TimelineFeed.open(port, agentId, options.log));
     this.queues = new FeedPool((agentId) => QueueFeed.open(port, agentId));
   }
 
-  /** 开一次会话：订好对话和工作区的列表，等两边的第一份整份到了再返回。 */
+  /** 开一次会话：建好私有目录的根，订好对话和工作区的列表，等两边的第一份整份到了再返回。 */
   static async start(port: EnginePort, options: EngineSessionOptions): Promise<EngineSession> {
-    const session = new EngineSession(port, options);
+    const privateDirectories = await PrivateDirectories.prepare(options.privateRoot);
+    const session = new EngineSession(port, options, privateDirectories);
     session.watches.push(session.watchAgentList(), session.watchWorkspaceList());
     await Promise.all(session.watches.map((watch) => watch.ready));
     return session;
@@ -71,27 +109,25 @@ export class EngineSession {
 
   /** 按路径打开目录。 */
   async openWorkspace(path: string): Promise<Workspace> {
-    const workspace = toWorkspace(await this.port.openWorkspace(path));
+    const workspace = this.translateWorkspace(await this.port.openWorkspace(path));
     this.workspaces.upsert(workspace);
     return workspace;
   }
 
   /** 取一个对话；没有回 `NOT_FOUND`。 */
   async getAgent(agentId: string): Promise<Agent> {
-    const agent = toAgent(await this.readAgent(agentId));
-    if (agent === undefined) {
-      throw notFound('对话', agentId);
-    }
-    return agent;
+    return this.translateAgent(await this.readAgent(agentId));
   }
 
-  /** 新建对话并发第一条消息；同一个 agentId 重放得到同一个对话。 */
-  async createAgent(input: Omit<EngineCreateInput, 'cwd'>): Promise<Agent> {
-    const workspace = this.workspaces.get(input.workspaceId);
-    if (workspace === undefined) {
-      throw notFound('目录', input.workspaceId);
-    }
-    const created = toAgent(await this.port.createAgent({ ...input, cwd: workspace.path }));
+  /**
+   * 新建对话并发第一条消息；同一个 agentId 重放得到同一个对话。不给目录时先建这个对话的私有目录、开成目录：
+   * 建目录是幂等的，同一个路径引擎只开一个目录，所以重放也只有一个私有目录。
+   */
+  async createAgent(input: CreateAgentInput): Promise<Agent> {
+    const workspace = await this.workspaceForNewAgent(input);
+    const created = toAgent(
+      await this.port.createAgent({ ...input, workspaceId: workspace.id, cwd: workspace.path }),
+    );
     if (created === undefined) {
       throw new RemoteError({ code: 'INTERNAL', message: '新建的对话没有归属的目录' });
     }
@@ -99,11 +135,7 @@ export class EngineSession {
   }
 
   /** 发消息；运行中按 `activeTurnBehavior` 处理。 */
-  async send(
-    agentId: string,
-    message: EngineMessage,
-    activeTurnBehavior: 'interrupt' | 'steer' | 'queue',
-  ) {
+  async send(agentId: string, message: EngineMessage, activeTurnBehavior: ActiveTurnBehavior) {
     await this.readAgent(agentId);
     const { queuedMessageId } = await this.port.sendMessage(agentId, message, activeTurnBehavior);
     if (queuedMessageId === undefined) {
@@ -125,10 +157,7 @@ export class EngineSession {
     if (result.queuedMessageId !== undefined) {
       return { deliveryStatus: 'queued' as const, queuedMessageId: result.queuedMessageId };
     }
-    const agent = toAgent(result.agent ?? (await this.readAgent(agentId)));
-    if (agent === undefined) {
-      throw notFound('对话', agentId);
-    }
+    const agent = this.translateAgent(result.agent ?? (await this.readAgent(agentId)));
     return { deliveryStatus: 'switched' as const, agent };
   }
 
@@ -153,6 +182,74 @@ export class EngineSession {
     return this.port.archive(agentId);
   }
 
+  /** 改标题。引擎对运行中、已存起来、归档的对话都能改。 */
+  async rename(agentId: string, title: string): Promise<void> {
+    await this.readAgent(agentId);
+    await this.port.rename(agentId, title);
+  }
+
+  /**
+   * 恢复归档，回恢复后的对话。引擎恢复归档和重开是同一个请求，打到没归档、正在跑的对话上会打断它，
+   * 所以没归档时原样返回当前的对话、不发请求（引擎的界面也只在归档的对话上给「恢复」）。
+   */
+  async unarchive(agentId: string): Promise<Agent> {
+    const agent = await this.readAgent(agentId);
+    if (!isArchived(agent)) {
+      return this.translateAgent(agent);
+    }
+    return this.refresh(agentId);
+  }
+
+  /** 从引擎存的记录重开，回重开后的对话：正在跑的回合被打断，归档的一起恢复归档。 */
+  async reload(agentId: string): Promise<Agent> {
+    await this.readAgent(agentId);
+    return this.refresh(agentId);
+  }
+
+  /**
+   * 整组改模型、模式、思考强度，回改完的对话。中途被拒照引擎停在那一步、不回滚，前面改了的已经经对话列表推出去了。
+   * 引擎被拒时只给一段错误文字、不给原因码，所以不读它，重新取一次对话按状态分错误码，错误文字只进日志。
+   */
+  async applyConfig(agentId: string, input: EngineConfigInput): Promise<Agent> {
+    await this.readAgent(agentId);
+    try {
+      await this.port.applyConfig(agentId, input);
+    } catch (error) {
+      this.options.log('引擎没接受这次改设置', { agentId, error: String(error) });
+      throw await this.explainConfigRejection(agentId, input.expectedProvider);
+    }
+    return this.getAgent(agentId);
+  }
+
+  /** 清掉未读标记；已归档的对话引擎不动它。 */
+  async clearAttention(agentId: string): Promise<void> {
+    await this.readAgent(agentId);
+    await this.port.clearAttention(agentId);
+  }
+
+  /** 撤回一条排队的消息，回撤回的那一条。 */
+  async withdrawQueued(agentId: string, messageId: string): Promise<QueuedMessage> {
+    await this.readAgent(agentId);
+    const result = await this.port.withdrawQueued(agentId, messageId);
+    if (!result.withdrawn) {
+      throw queueMiss(result.reason, messageId);
+    }
+    return toQueuedMessage(result.item);
+  }
+
+  /** 现在就发出这一条和排在它前面的。 */
+  async promoteQueued(
+    agentId: string,
+    messageId: string,
+    activeTurnBehavior: Exclude<ActiveTurnBehavior, 'queue'>,
+  ): Promise<void> {
+    await this.readAgent(agentId);
+    const miss = await this.port.promoteQueued(agentId, messageId, activeTurnBehavior);
+    if (miss !== undefined) {
+      throw queueMiss(miss, messageId);
+    }
+  }
+
   /** 拉一页历史（按引擎的规则合好）。 */
   async fetchTimeline(
     agentId: string,
@@ -169,7 +266,8 @@ export class EngineSession {
       if (!item.success) {
         return [];
       }
-      return toChatItem({ ...entry, turnId: entry.turnId, item: item.data }, page.epoch) ?? [];
+      const row = { ...entry, turnId: entry.turnId, item: item.data };
+      return toChatItem(row, page.epoch, this.options.log) ?? [];
     });
     return {
       epoch: page.epoch,
@@ -186,6 +284,50 @@ export class EngineSession {
   async listProviders(): Promise<ProviderInfo[]> {
     const providers = await this.port.listProviders();
     return providers.filter((provider) => provider.enabled !== false).map(toProviderInfo);
+  }
+
+  private translateAgent(agent: EngineAgent): Agent {
+    const translated = toAgent(agent);
+    if (translated === undefined) {
+      throw notFound('对话', agent.id);
+    }
+    return translated;
+  }
+
+  private translateWorkspace(workspace: EngineWorkspace): Workspace {
+    const isPrivate = this.privateDirectories.contains(workspace.workspaceDirectory);
+    return toWorkspace(workspace, isPrivate ? 'private' : 'project');
+  }
+
+  private async workspaceForNewAgent(input: CreateAgentInput): Promise<Workspace> {
+    if (input.workspaceId === undefined) {
+      return this.openWorkspace(await this.privateDirectories.create(input.agentId));
+    }
+    const workspace = this.workspaces.get(input.workspaceId);
+    if (workspace === undefined) {
+      throw notFound('目录', input.workspaceId);
+    }
+    return workspace;
+  }
+
+  private async refresh(agentId: string): Promise<Agent> {
+    await this.port.refresh(agentId);
+    return this.getAgent(agentId);
+  }
+
+  // 改设置被拒以后按对话现在的状态分：没了、归档了、提供方变了，剩下的基本都是提供方不接受这个值
+  private async explainConfigRejection(
+    agentId: string,
+    expectedProvider: string,
+  ): Promise<RemoteError> {
+    const agent = await this.readAgent(agentId);
+    if (isArchived(agent)) {
+      return conflict(`对话已归档：${agentId}`);
+    }
+    if (agent.provider !== expectedProvider) {
+      return conflict(`对话的提供方已经变了：现在是 ${agent.provider}`);
+    }
+    return new RemoteError({ code: 'INVALID_INPUT', message: '提供方不接受这个设置' });
   }
 
   private async readAgent(agentId: string): Promise<EngineAgent> {
@@ -206,8 +348,11 @@ export class EngineSession {
 
   private watchWorkspaceList(): EngineWatch {
     return this.port.watchWorkspaces({
-      snapshot: (workspaces) => this.workspaces.replaceAll(workspaces.map(toWorkspace)),
-      upsert: (workspace) => this.workspaces.upsert(toWorkspace(workspace)),
+      snapshot: (workspaces) =>
+        this.workspaces.replaceAll(
+          workspaces.map((workspace) => this.translateWorkspace(workspace)),
+        ),
+      upsert: (workspace) => this.workspaces.upsert(this.translateWorkspace(workspace)),
       remove: (workspaceId) => this.workspaces.remove(workspaceId),
     });
   }

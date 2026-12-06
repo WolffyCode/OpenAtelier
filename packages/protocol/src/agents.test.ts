@@ -91,6 +91,7 @@ const samples: Record<string, Sample> = {
     schema: methods.create.input,
     valid: [
       { agentId: AGENT_ID, workspaceId: 'wks_1', provider: 'claude', message },
+      { agentId: AGENT_ID, provider: 'claude', message },
       {
         agentId: AGENT_ID,
         workspaceId: 'wks_1',
@@ -156,6 +157,94 @@ const samples: Record<string, Sample> = {
     valid: [{ archivedAt: 'now' }],
     invalid: [{}],
   },
+  'unarchive 的入参': {
+    schema: methods.unarchive.input,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{}],
+  },
+  'unarchive 的出参': {
+    schema: methods.unarchive.output,
+    valid: [agent],
+    invalid: [{ ...agent, archivedAt: undefined }],
+  },
+  'rename 的入参': {
+    schema: methods.rename.input,
+    valid: [
+      { agentId: AGENT_ID, title: '新标题' },
+      { agentId: AGENT_ID, title: '  前后有空白  ' },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, title: '' },
+      { agentId: AGENT_ID, title: '   ' },
+      { agentId: AGENT_ID },
+    ],
+  },
+  'rename 的出参': { schema: methods.rename.output, valid: [{}], invalid: [null] },
+  'applyConfig 的入参': {
+    schema: methods.applyConfig.input,
+    valid: [
+      { agentId: AGENT_ID, expectedProvider: 'claude', model: 'opus' },
+      { agentId: AGENT_ID, expectedProvider: 'claude', model: null, thinkingOptionId: null },
+      { agentId: AGENT_ID, expectedProvider: 'codex', modeId: 'full-access' },
+      {
+        agentId: AGENT_ID,
+        expectedProvider: 'codex',
+        model: 'gpt',
+        thinkingOptionId: 'high',
+        modeId: 'auto',
+      },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, expectedProvider: 'claude' },
+      { agentId: AGENT_ID, model: 'opus' },
+      { agentId: AGENT_ID, expectedProvider: '', model: 'opus' },
+      { agentId: AGENT_ID, expectedProvider: 'claude', modeId: null },
+    ],
+  },
+  'applyConfig 的出参': {
+    schema: methods.applyConfig.output,
+    valid: [{ ...agent, model: 'opus', thinkingOptionId: 'high' }],
+    invalid: [{ ...agent, thinkingOptionId: undefined }],
+  },
+  'clearAttention 的入参': {
+    schema: methods.clearAttention.input,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{ agentId: 'not-a-uuid' }],
+  },
+  'clearAttention 的出参': { schema: methods.clearAttention.output, valid: [{}], invalid: [null] },
+  'reload 的入参': {
+    schema: methods.reload.input,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{}],
+  },
+  'reload 的出参': {
+    schema: methods.reload.output,
+    valid: [agent],
+    invalid: [{ ...agent, status: 'reloading' }],
+  },
+  'withdrawQueued 的入参': {
+    schema: methods.withdrawQueued.input,
+    valid: [{ agentId: AGENT_ID, messageId: 'q1' }],
+    invalid: [{ agentId: AGENT_ID, messageId: '' }, { agentId: AGENT_ID }],
+  },
+  'withdrawQueued 的出参': {
+    schema: methods.withdrawQueued.output,
+    valid: [{ item: queue.items[0] }],
+    invalid: [{}, { item: { id: 'q1', text: '缺字段' } }],
+  },
+  'promoteQueued 的入参': {
+    schema: methods.promoteQueued.input,
+    valid: [
+      { agentId: AGENT_ID, messageId: 'q1', activeTurnBehavior: 'steer' },
+      { agentId: AGENT_ID, messageId: 'q1', activeTurnBehavior: 'interrupt' },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, messageId: 'q1' },
+      { agentId: AGENT_ID, messageId: 'q1', activeTurnBehavior: 'queue' },
+      { agentId: AGENT_ID, messageId: 'q1', activeTurnBehavior: 'later' },
+    ],
+  },
+  'promoteQueued 的出参': { schema: methods.promoteQueued.output, valid: [{}], invalid: [null] },
   'fetchTimeline 的入参': {
     schema: methods.fetchTimeline.input,
     valid: [
@@ -228,13 +317,30 @@ const samples: Record<string, Sample> = {
     valid: [{ path: '/tmp/a' }],
     invalid: [{ path: '' }],
   },
+  'workspaces.open 的出参': {
+    schema: workspacesContract.methods.open.output,
+    valid: [{ id: 'wks_1', path: '/tmp/a', name: 'a', kind: 'project' }],
+    invalid: [{ id: 'wks_1', path: '/tmp/a', name: 'a' }],
+  },
   'workspaces.list 的增量': {
     schema: workspacesContract.topics.list.event,
     valid: [
-      { kind: 'upsert', workspace: { id: 'wks_1', path: '/tmp/a', name: 'a' } },
+      { kind: 'upsert', workspace: { id: 'wks_1', path: '/tmp/a', name: 'a', kind: 'project' } },
+      {
+        kind: 'upsert',
+        workspace: {
+          id: 'wks_2',
+          path: `/tmp/oa/private/${AGENT_ID}`,
+          name: AGENT_ID,
+          kind: 'private',
+        },
+      },
       { kind: 'remove', workspaceId: 'wks_1' },
     ],
-    invalid: [{ kind: 'upsert', workspace: { id: 'wks_1', path: '', name: 'a' } }],
+    invalid: [
+      { kind: 'upsert', workspace: { id: 'wks_1', path: '', name: 'a', kind: 'project' } },
+      { kind: 'upsert', workspace: { id: 'wks_1', path: '/tmp/a', name: 'a', kind: 'shared' } },
+    ],
   },
   'host.status 的开场': {
     schema: hostContract.topics.status.snapshot,
@@ -371,6 +477,47 @@ const itemSamples: readonly { readonly kind: string; readonly data: unknown }[] 
     },
   },
   {
+    kind: 'tool.question',
+    data: {
+      callId: 'c1',
+      name: 'AskUserQuestion',
+      status: 'running',
+      error: null,
+      detail: {
+        questions: [
+          {
+            question: '用哪个数据库？',
+            header: '数据库',
+            options: [{ label: 'Postgres', description: '关系型' }, { label: 'SQLite' }],
+            multiSelect: false,
+          },
+        ],
+        answers: null,
+      },
+    },
+  },
+  {
+    kind: 'tool.question',
+    data: {
+      callId: 'c1',
+      name: 'request_user_input',
+      status: 'completed',
+      error: null,
+      detail: {
+        questions: [
+          {
+            question: '要哪些？',
+            header: '功能',
+            options: [{ label: 'A' }, { label: 'B' }],
+            multiSelect: true,
+          },
+          { question: '叫什么？', header: '名字', options: [], multiSelect: false },
+        ],
+        answers: ['A, B', null],
+      },
+    },
+  },
+  {
     kind: 'tool.unknown',
     data: {
       callId: 'c1',
@@ -410,6 +557,29 @@ describe('条目', () => {
     ).toBe(false);
   });
 
+  test.each([
+    ['没有问题', { questions: [], answers: null }],
+    [
+      '答案跟问题对不齐',
+      { questions: [{ question: 'q', header: 'h', options: [], multiSelect: false }], answers: [] },
+    ],
+    [
+      '问题缺短标题',
+      { questions: [{ question: 'q', options: [], multiSelect: false }], answers: null },
+    ],
+  ])('提问的细节不合法：%s', (_name, detail) => {
+    const data = {
+      callId: 'c1',
+      name: 'AskUserQuestion',
+      status: 'completed',
+      error: null,
+      detail,
+    };
+    expect(
+      chatItemSchema.safeParse({ ...itemBase, id: 'x', kind: 'tool.question', data }).success,
+    ).toBe(false);
+  });
+
   test('工具调用的细节跟条目类型对不上时校验失败', () => {
     const data = {
       callId: 'c1',
@@ -426,17 +596,54 @@ describe('条目', () => {
 
 test('三个服务的方法和话题都在', () => {
   expect(Object.keys(agentsContract.methods).toSorted()).toEqual([
+    'applyConfig',
     'archive',
     'cancel',
+    'clearAttention',
     'create',
     'fetchTimeline',
     'get',
     'listProviders',
+    'promoteQueued',
+    'reload',
+    'rename',
     'respond',
     'send',
     'switchProvider',
+    'unarchive',
+    'withdrawQueued',
   ]);
   expect(Object.keys(agentsContract.topics).toSorted()).toEqual(['list', 'queue', 'timeline']);
   expect(agentsContract.topics.timeline.sequence).toBe('source');
   expect(agentsContract.methods.respond.risk).toBe('privileged');
+});
+
+test('新方法的风险等级', () => {
+  const { methods: all } = agentsContract;
+  expect({
+    rename: all.rename.risk,
+    unarchive: all.unarchive.risk,
+    applyConfig: all.applyConfig.risk,
+    clearAttention: all.clearAttention.risk,
+    reload: all.reload.risk,
+    withdrawQueued: all.withdrawQueued.risk,
+    promoteQueued: all.promoteQueued.risk,
+  }).toEqual({
+    rename: 'safe',
+    unarchive: 'safe',
+    applyConfig: 'privileged',
+    clearAttention: 'safe',
+    reload: 'destructive',
+    withdrawQueued: 'safe',
+    promoteQueued: 'privileged',
+  });
+});
+
+test('改名的标题去掉首尾空白', () => {
+  expect(
+    agentsContract.methods.rename.input.parse({ agentId: AGENT_ID, title: '  新标题 ' }),
+  ).toEqual({
+    agentId: AGENT_ID,
+    title: '新标题',
+  });
 });

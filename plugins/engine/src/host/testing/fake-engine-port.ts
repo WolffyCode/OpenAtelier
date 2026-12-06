@@ -3,7 +3,11 @@
  * 拉历史时按真实的投影规则合好再给，跟真引擎的形状一样。真实引擎上的行为由契约测试验。
  */
 import { MANAGED_LABEL } from '../client/engine-gateway.ts';
-import type { EnginePermissionResponse, EnginePort } from '../client/engine-port.ts';
+import type {
+  EngineConfigInput,
+  EnginePermissionResponse,
+  EnginePort,
+} from '../client/engine-port.ts';
 import type {
   AgentListListener,
   EngineWatch,
@@ -11,14 +15,21 @@ import type {
   TimelineListener,
   WorkspaceListListener,
 } from '../client/engine-watchers.ts';
+import type { z } from '@openatelier/sdk';
 import {
   engineItemSchema,
+  type engineQueuedMessageSchema,
   type EngineAgent,
   type EngineProvider,
+  type EngineQueueMiss,
   type EngineTimelinePage,
+  type EngineWithdrawal,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
 import { TimelineProjection } from '../translate/projection.ts';
+
+/** 假引擎排队里的一项，照引擎的形状。 */
+export type FakeQueuedMessage = z.input<typeof engineQueuedMessageSchema>;
 
 interface StoredRow {
   readonly seq: number;
@@ -37,6 +48,7 @@ export class FakeEnginePort implements EnginePort {
   epoch = 'epoch-1';
   providers: EngineProvider[] = [];
   private readonly rows = new Map<string, StoredRow[]>();
+  private readonly queued = new Map<string, FakeQueuedMessage[]>();
   private readonly timelineListeners = new Map<string, TimelineListener>();
   private readonly queueListeners = new Map<string, QueueListener>();
   private agentListener: AgentListListener | undefined;
@@ -95,6 +107,12 @@ export class FakeEnginePort implements EnginePort {
 
   pushQueue(agentId: string, isHeld: boolean, items: readonly unknown[]): void {
     this.queueListeners.get(agentId)?.(isHeld, items);
+  }
+
+  /** 往对话的排队里放几条，并推给订阅方。 */
+  setQueue(agentId: string, items: readonly FakeQueuedMessage[]): void {
+    this.queued.set(agentId, [...items]);
+    this.pushQueue(agentId, false, items);
   }
 
   async openWorkspace(path: string): Promise<EngineWorkspace> {
@@ -171,6 +189,75 @@ export class FakeEnginePort implements EnginePort {
     return TIMESTAMP;
   }
 
+  async rename(agentId: string, title: string): Promise<void> {
+    this.calls.push(`rename ${agentId} ${title}`);
+    this.updateAgent(agentId, { title });
+  }
+
+  async refresh(agentId: string): Promise<void> {
+    this.calls.push(`refresh ${agentId}`);
+    this.updateAgent(agentId, { archivedAt: null, status: 'idle' });
+  }
+
+  /** 照引擎：归档、提供方对不上就拒；按模型 → 模式 → 思考强度一步步改，模式不在可选的里面就停在那一步。 */
+  async applyConfig(agentId: string, input: EngineConfigInput): Promise<void> {
+    this.calls.push(`applyConfig ${agentId} ${JSON.stringify(input)}`);
+    const agent = this.agents.get(agentId);
+    if (agent === undefined || (agent.archivedAt ?? null) !== null) {
+      throw new Error(`Agent ${agentId} is not available`);
+    }
+    if (agent.provider !== input.expectedProvider) {
+      throw new Error(`Agent provider changed to ${agent.provider}`);
+    }
+    if (input.model !== undefined) {
+      this.updateAgent(agentId, { model: input.model });
+    }
+    if (input.modeId !== undefined) {
+      if (!agent.availableModes.some((mode) => mode.id === input.modeId)) {
+        throw new Error(`Unknown mode ${input.modeId}`);
+      }
+      this.updateAgent(agentId, { currentModeId: input.modeId });
+    }
+    if (input.thinkingOptionId !== undefined) {
+      this.updateAgent(agentId, { thinkingOptionId: input.thinkingOptionId });
+    }
+  }
+
+  async clearAttention(agentId: string): Promise<void> {
+    this.calls.push(`clearAttention ${agentId}`);
+    this.updateAgent(agentId, { requiresAttention: false, attentionReason: null });
+  }
+
+  async withdrawQueued(agentId: string, messageId: string): Promise<EngineWithdrawal> {
+    this.calls.push(`withdrawQueued ${agentId} ${messageId}`);
+    const items = this.queued.get(agentId) ?? [];
+    const index = items.findIndex((item) => item.id === messageId);
+    const miss = queueMiss(items[index]);
+    if (miss !== undefined) {
+      return { withdrawn: false, reason: miss };
+    }
+    const [item] = items.splice(index, 1);
+    this.pushQueue(agentId, false, items);
+    return { withdrawn: true, item: { ...item, sender: { kind: 'user' } } };
+  }
+
+  async promoteQueued(
+    agentId: string,
+    messageId: string,
+    activeTurnBehavior: 'interrupt' | 'steer',
+  ): Promise<EngineQueueMiss | undefined> {
+    this.calls.push(`promoteQueued ${agentId} ${messageId} ${activeTurnBehavior}`);
+    const items = this.queued.get(agentId) ?? [];
+    const index = items.findIndex((item) => item.id === messageId);
+    const miss = queueMiss(items[index]);
+    if (miss !== undefined) {
+      return miss;
+    }
+    items.splice(0, index + 1);
+    this.pushQueue(agentId, false, items);
+    return undefined;
+  }
+
   async fetchTimeline(
     agentId: string,
     input: Parameters<EnginePort['fetchTimeline']>[1],
@@ -226,6 +313,13 @@ export class FakeEnginePort implements EnginePort {
     listener(false, []);
     return READY;
   }
+}
+
+function queueMiss(item: FakeQueuedMessage | undefined): EngineQueueMiss | undefined {
+  if (item === undefined) {
+    return 'not_found';
+  }
+  return item.state === 'dispatching' ? 'already_dispatching' : undefined;
 }
 
 function toEntry(row: {
