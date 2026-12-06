@@ -7,7 +7,7 @@ import type { z } from 'zod';
  * 客户端的跟着本机 host，连上之前是上次留在本地的值。用配置的声明当键，比如 `ctx.config.get(generalConfig)`。
  */
 export interface ConfigStore {
-  /** 现在的值，没写的是默认值。没变时返回同一个对象。 */
+  /** 现在的值，没写的是默认值。 */
   get<Schema extends z.ZodObject>(config: ConfigDefinition<Schema>): z.output<Schema>;
   /** 配置文件里现在有哪些问题；没有问题是空的。 */
   problems(config: ConfigDefinition): readonly ConfigProblem[];

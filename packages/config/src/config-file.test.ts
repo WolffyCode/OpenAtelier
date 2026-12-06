@@ -102,6 +102,34 @@ describe('改几项', () => {
     });
   });
 
+  test.each([
+    [
+      '第一项：前面的注释留着',
+      '{\n  // 给自己看的\n  "language": "en",\n  "version": 2\n}\n',
+      '{\n  // 给自己看的\n  "version": 2\n}\n',
+    ],
+    [
+      '最后一项：前一项的逗号一起去掉，中间的注释留着',
+      '{\n  "version": 2, // 版本\n  // 语言\n  "language": "en"\n}\n',
+      '{\n  "version": 2 // 版本\n  // 语言\n}\n',
+    ],
+    [
+      '最后一项后面有行尾逗号',
+      '{\n  "version": 2,\n  "language": "en",\n}\n',
+      '{\n  "version": 2,\n}\n',
+    ],
+    ['唯一的一项', '{\n  "language": "en"\n}\n', '{\n}\n'],
+    ['都写在一行里', '{ "language": "en", "version": 2 }', '{ "version": 2 }'],
+    ['写在一行里的最后一项', '{ "version": 2, "language": "en" }', '{ "version": 2 }'],
+    [
+      '同一行后面的注释留着',
+      '{\n  "language": "en", // 先用英文\n  "version": 2\n}\n',
+      '{\n  // 先用英文\n  "version": 2\n}\n',
+    ],
+  ])('去掉%s', (_which, text, expected) => {
+    expect(editConfigText(sample, text, [{ op: 'remove', path: ['language'] }])).toBe(expected);
+  });
+
   test('去掉本来就没有的：什么都不变', () => {
     const changes = [{ op: 'remove' as const, path: ['overrides', 'other', 'x'] }];
     expect(editConfigText(sample, WRITTEN_BY_HAND, changes)).toBe(WRITTEN_BY_HAND);

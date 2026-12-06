@@ -2,6 +2,8 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { HostId } from '@openatelier/protocol';
 import { Context, type Component, type Fiber } from 'cordis';
+import { provideConfigService } from './config/config-service.ts';
+import { HostConfigService } from './config/host-config.ts';
 import { HostServer } from './connection/host-server.ts';
 import { provideFsService } from './fs/fs-service.ts';
 import {
@@ -17,7 +19,7 @@ import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
 
 /** 建 host 要的东西。 */
 export interface HostOptions {
-  /** 数据目录（`OPENATELIER_HOME`）：`hostId`、日志都在这里。没有就按 0700 建。 */
+  /** 数据目录（`OPENATELIER_HOME`）：`hostId`、配置、日志都在这里。没有就按 0700 建。 */
   readonly home: string;
   /** 用户的主目录：文件服务的个人收藏、目录建议从这里开始。由入口读环境给出，测试给临时目录。 */
   readonly userHome: string;
@@ -69,7 +71,7 @@ export interface Host {
    * @throws 凭据太短时
    */
   allowWindowCredential(credential: string): void;
-  /** 先停插件（它们提供的服务和订阅随之撤掉），再关掉所有连接和监听，最后关日志。 */
+  /** 先停插件（它们提供的服务和订阅随之撤掉），再关掉所有连接和监听，等配置写完，最后关日志。 */
   stop(): Promise<void>;
 }
 
@@ -83,6 +85,7 @@ class RunningHost implements Host {
   readonly logger: HostLogger;
   private readonly root: Context;
   private readonly server: HostServer;
+  private readonly config: HostConfigService;
   private readonly credentials: WindowCredentials;
   private readonly logs: LogFile;
   private readonly fibers: Fiber[] = [];
@@ -90,12 +93,14 @@ class RunningHost implements Host {
   constructor(parts: {
     readonly root: Context;
     readonly server: HostServer;
+    readonly config: HostConfigService;
     readonly credentials: WindowCredentials;
     readonly logs: LogFile;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
   }) {
     this.root = parts.root;
     this.server = parts.server;
+    this.config = parts.config;
     this.credentials = parts.credentials;
     this.logs = parts.logs;
     this.logFile = parts.logs.path;
@@ -133,12 +138,14 @@ class RunningHost implements Host {
     this.logger.info('插件都停了');
     await this.server.close();
     this.logger.info('监听和连接都关了');
+    await this.config.close();
     await this.logs.close();
   }
 }
 
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、`ctx.remote` 和内置的 `host`、`fs` 服务、WebSocket 服务。
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、`ctx.remote` 和内置的 `host`、`fs`、`config`
+ * 服务、WebSocket 服务。
  * 还没装插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了时
  */
@@ -157,6 +164,9 @@ export async function createHost(options: HostOptions): Promise<Host> {
   const timers = options.timers ?? SYSTEM_TIMERS;
   provideHostService(hub);
   await provideFsService(hub, { home, userHome: options.userHome, timers });
+  const config = new HostConfigService(root, { home, timers });
+  await config.start();
+  provideConfigService(hub, config);
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
@@ -166,5 +176,6 @@ export async function createHost(options: HostOptions): Promise<Host> {
     logger,
   });
   logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, hostVersion);
-  return new RunningHost({ root, server, credentials, logs, identity: { hostId, hostEpoch } });
+  const identity = { hostId, hostEpoch };
+  return new RunningHost({ root, server, config, credentials, logs, identity });
 }

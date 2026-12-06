@@ -3,11 +3,13 @@
 import type { ConfigChange, ConfigProblem, JsonValue } from '@openatelier/protocol';
 import {
   applyEdits,
+  createScanner,
   findNodeAtLocation,
   getNodeValue,
   modify,
   parseTree,
   printParseErrorCode,
+  type Edit,
   type FormattingOptions,
   type Node,
   type ParseError,
@@ -34,6 +36,8 @@ const JSONC_OPTIONS = { allowTrailingComma: true, allowEmptyContent: true } as c
 const DEFAULT_TAB_SIZE = 2;
 const FIRST_INDENTATION = /^([\t ]+)"/mu;
 const TAB = '\t';
+const COMMA = ',';
+const SPACES = /^[\t ]*/u;
 
 function positionAt(text: string, offset: number): ConfigProblem['position'] {
   const linesBefore = text.slice(0, offset).split('\n');
@@ -108,19 +112,60 @@ function wrongLayerDepth(root: Node, path: readonly string[]): number | undefine
   });
 }
 
+/** `from` 之后的第一个逗号，中间只隔着空白和注释；先碰到别的就没有。 */
+function commaAfter(text: string, from: number): Edit[] {
+  const scanner = createScanner(text, true);
+  scanner.setPosition(from);
+  scanner.scan();
+  const offset = scanner.getTokenOffset();
+  return text[offset] === COMMA ? [{ offset, length: COMMA.length, content: '' }] : [];
+}
+
+/** 去掉 `start` 到 `end`：占着整行就连这一行去掉，不然连它后面的空格去掉。 */
+function cutting(text: string, start: number, end: number): Edit {
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  const spacesAfter = SPACES.exec(text.slice(end))?.[0].length ?? 0;
+  const isLineEnd = text.startsWith('\n', end + spacesAfter);
+  const isWholeLine = isLineEnd && text.slice(lineStart, start).trim() === '';
+  const cutStart = isWholeLine ? lineStart : start;
+  const cutEnd = end + spacesAfter + (isWholeLine ? 1 : 0);
+  return { offset: cutStart, length: cutEnd - cutStart, content: '' };
+}
+
+/**
+ * 去掉一项和它的逗号，别的原样留着。不用 jsonc-parser 自带的删除：它把前一项到这一项之间的注释一起删掉。
+ */
+function removeItem(text: string, value: Node): string {
+  const property = value.parent;
+  const siblings = property?.parent?.children;
+  if (property === undefined || siblings === undefined) {
+    return text;
+  }
+  const end = property.offset + property.length;
+  const [ownComma] = commaAfter(text, end);
+  if (ownComma !== undefined && text.slice(end, ownComma.offset).trim() === '') {
+    return applyEdits(text, [cutting(text, property.offset, ownComma.offset + COMMA.length)]);
+  }
+  const previous = siblings[siblings.indexOf(property) - 1];
+  const previousComma =
+    previous === undefined ? [] : commaAfter(text, previous.offset + previous.length);
+  const comma = ownComma === undefined ? previousComma : [ownComma];
+  return applyEdits(text, [...comma, cutting(text, property.offset, end)]);
+}
+
 function applyChange(text: string, change: ConfigChange): string {
   const root = parseTree(text, [], JSONC_OPTIONS);
   if (root === undefined) {
     throw new Error('没有内容的文件没法按项改');
   }
-  const options = { formattingOptions: formattingOf(text) };
   const path = [...change.path];
   if (change.op === 'remove') {
-    const isWritten = findNodeAtLocation(root, path) !== undefined;
-    return isWritten ? applyEdits(text, modify(text, path, undefined, options)) : text;
+    const written = findNodeAtLocation(root, path);
+    return written === undefined ? text : removeItem(text, written);
   }
   const depth = wrongLayerDepth(root, path) ?? path.length;
   const value = nested(path.slice(depth), change.value);
+  const options = { formattingOptions: formattingOf(text) };
   return applyEdits(text, modify(text, path.slice(0, depth), value, options));
 }
 
