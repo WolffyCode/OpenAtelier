@@ -402,6 +402,8 @@ test('排队的消息：「编辑」撤回来放进输入框，「立即发」�
   });
   await typeAndSend(page, 'start MARK_QUEUE_B');
   await held.taken;
+  // 模型收到请求时，页面上的对话可能还没变成「在跑」，这时按 ⌃↩ 是直接发；等卡上出了「停止」再排
+  await expect(page.getByRole('button', { name: /停止/u }).first()).toBeVisible();
   await typeAndSend(page, 'the edited one', 'Control+Enter');
   await typeAndSend(page, 'the promoted one', 'Control+Enter');
   await expect(page.getByText('排队的消息（2）· 这一轮跑完按顺序发')).toBeVisible();

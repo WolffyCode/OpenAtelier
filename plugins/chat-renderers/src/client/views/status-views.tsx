@@ -2,17 +2,21 @@ import { formatMessage } from '@openatelier/sdk';
 import { Icon, joinClassNames, Markdown, useText, type ChatItemViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
+import { ItemActionsProvider } from './content-tags.tsx';
+import { PanelButton } from './panel.tsx';
+import { REPLY_PARTS } from './reply-parts.tsx';
 import styles from './views.module.css';
 
 const ALERT_ICON = 'triangle-alert';
 const CHECK_ICON = 'check';
 const PLAN_ICON = 'list-checks';
+const TASKS_ICON = 'list-todo';
 const ICON_SIZE = 14;
 const CHECK_SIZE = 9;
 const SEPARATOR = ' · ';
 const TODO_DOING = 'in_progress';
 
-/** 任务清单：「任务 2/3」，做完的打勾划掉，正在做的边框是绿的。 */
+/** 任务清单：「任务 2/3」和进度条，做完的打勾划掉，正在做的转圈。 */
 export function TodoView(props: ChatItemViewProps): ReactNode {
   const text = useText(messages);
   const { item } = props;
@@ -21,10 +25,15 @@ export function TodoView(props: ChatItemViewProps): ReactNode {
   }
   const { items } = item.data;
   const done = items.filter((todo) => todo.completed).length;
+  const share = items.length === 0 ? 0 : done / items.length;
   return (
     <div className={styles.todo}>
       <div className={styles.todoTitle}>
+        <Icon name={TASKS_ICON} size={ICON_SIZE} />
         {formatMessage(text.todoTitle, { done, total: items.length })}
+      </div>
+      <div className={styles.todoBar}>
+        <i style={{ transform: `scaleX(${share})` }} />
       </div>
       {items.map((todo, index) => (
         <div
@@ -38,23 +47,29 @@ export function TodoView(props: ChatItemViewProps): ReactNode {
           <i className={styles.todoBox}>
             {todo.completed ? <Icon name={CHECK_ICON} size={CHECK_SIZE} /> : null}
           </i>
-          {todo.text}
+          <span>{todo.text}</span>
         </div>
       ))}
     </div>
   );
 }
 
-/** 一回合出错：红底一行，写原因。 */
+/** 一轮出错：「这一轮没跑完」、原因、复制错误。 */
 export function ErrorView(props: ChatItemViewProps): ReactNode {
-  const { item } = props;
+  const text = useText(messages);
+  const { item, actions } = props;
   if (item.kind !== 'error') {
     return null;
   }
+  const { message } = item.data;
   return (
     <div className={styles.error}>
       <Icon name={ALERT_ICON} size={ICON_SIZE} />
-      <span>{item.data.message}</span>
+      <div className={styles.errorBody}>
+        <b>{text.turnFailed}</b>
+        <div className={styles.errorMessage}>{message}</div>
+      </div>
+      <PanelButton label={text.copyError} onClick={() => actions.copy(message)} />
     </div>
   );
 }
@@ -113,7 +128,7 @@ export function ProviderSwitchView(props: ChatItemViewProps): ReactNode {
 /** 时间线里留下的计划（批了没批由工具调用的状态看）。 */
 export function PlanItemView(props: ChatItemViewProps): ReactNode {
   const text = useText(messages);
-  const { item } = props;
+  const { item, actions } = props;
   if (item.kind !== 'tool.plan') {
     return null;
   }
@@ -123,7 +138,9 @@ export function PlanItemView(props: ChatItemViewProps): ReactNode {
         <Icon name={PLAN_ICON} size={ICON_SIZE} />
         {text.planTitle}
       </div>
-      <Markdown text={item.data.detail.text} />
+      <ItemActionsProvider value={actions}>
+        <Markdown text={item.data.detail.text} parts={REPLY_PARTS} />
+      </ItemActionsProvider>
     </div>
   );
 }

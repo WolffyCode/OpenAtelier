@@ -277,6 +277,11 @@
   margin-left: 3px;
 }
 
+.failedSteps {
+  flex: none;
+  color: var(--oa-danger);
+}
+
 .toolsRow:hover {
   background: rgba(255, 255, 255, 0.035);
   color: #c5cad3;
