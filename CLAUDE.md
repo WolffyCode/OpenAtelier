@@ -6,13 +6,14 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 
 ## 开工前读
 
-| 文档                                         | 讲什么                                             |
-| -------------------------------------------- | -------------------------------------------------- |
-| [docs/development.md](docs/development.md)   | 从写需求到合回 alpha 的流程、分支、提交、Git 钩子  |
-| [docs/code-style.md](docs/code-style.md)     | 编程规范；每条都标了是由工具强制，还是靠合并前自查 |
-| [docs/testing.md](docs/testing.md)           | 测试通道、测试写在哪、怎么跑、测试纪律             |
-| [docs/architecture.md](docs/architecture.md) | 目录、每个包管什么、类型检查面、依赖方向           |
-| [docs/specs/](docs/specs/README.md)          | 需求文档：每个需求的场景、验收标准、设计和验收记录 |
+| 文档                                         | 讲什么                                                     |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| [docs/development.md](docs/development.md)   | 从写需求到合回 alpha 的流程、分支、提交、Git 钩子          |
+| [docs/code-style.md](docs/code-style.md)     | 编程规范；每条都标了是由工具强制，还是靠合并前自查         |
+| [docs/testing.md](docs/testing.md)           | 测试通道、测试写在哪、怎么跑、测试纪律                     |
+| [docs/architecture.md](docs/architecture.md) | 目录、每个包管什么、类型检查面、依赖方向                   |
+| [docs/plugins.md](docs/plugins.md)           | 插件规范：一个插件怎么写、能注册到哪些位置、怎么加新的位置 |
+| [docs/specs/](docs/specs/README.md)          | 需求文档：每个需求的场景、验收标准、设计和验收记录         |
 
 ## 硬规则
 
@@ -25,6 +26,7 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 7. **并发开发的分支只改自己的目录，不加依赖。** 要改协议或公共包，走[协议变更](docs/development.md#协议变更)。
 8. **测试不碰真实的用户数据。** 数据目录一律用临时的 `OPENATELIER_HOME`。
 9. **不绕过门禁。** 不用 `--no-verify`，不加 lint 豁免注释来让检查通过。规则确实不适用时，在需求文档里说明，然后改规则本身。
+10. **功能组件都做成插件，用同一套规范**（[docs/plugins.md](docs/plugins.md)），自带的也不例外。外壳里不写跟某个组件有关的代码；现有的位置不够用，就加一个谁都能注册的新位置。
 
 ## 做完的标准
 
