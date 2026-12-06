@@ -41,10 +41,14 @@ export interface LocalHostEndpoint {
 
 type HostChild = ChildProcessByStdio<Writable, Readable, Readable>;
 
-interface LaunchedHost {
-  readonly line: LaunchLine;
+/** 自己拉起的一个 host 进程。 */
+interface SpawnedHost {
   readonly child: HostChild;
   readonly exited: Promise<void>;
+}
+
+interface LaunchedHost extends SpawnedHost {
+  readonly line: LaunchLine;
 }
 
 const CREDENTIAL_BYTES = 32;
@@ -160,8 +164,8 @@ export class LocalHost {
   private readonly listeners = new Set<(endpoint: LocalHostEndpoint) => void>();
   private endpoint: LocalHostEndpoint | undefined;
   private starting: Promise<LocalHostEndpoint> | undefined;
-  private owned: HostChild | undefined;
-  private ownedExited: Promise<void> | undefined;
+  // 从拉起那一刻记到它退出：还没起好的也算，停下时才等得到它
+  private spawned: SpawnedHost | undefined;
   private stopWatchingAttached: (() => void) | undefined;
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
   private restartDelayMs = RESTART_DELAY_MIN_MS;
@@ -174,7 +178,7 @@ export class LocalHost {
 
   /**
    * 拉起或接上 host，给出地址和凭据；起好以后再调给的是同一个结果，没起来的下次调重新试。
-   * @throws 起不来时（启动失败、超时、接不上）
+   * @throws 起不来时（启动失败、超时、接不上），或者起好之前就停下了
    */
   start(): Promise<LocalHostEndpoint> {
     this.starting ??= this.bringUp(FREE_PORT).catch((error: unknown) => {
@@ -195,17 +199,18 @@ export class LocalHost {
     return () => this.listeners.delete(listener);
   }
 
-  /** 停下：自己拉起的 host 关掉标准输入让它停干净，15 秒还在就强杀；接上的、别人起的不动。 */
+  /**
+   * 停下：自己拉起的 host 关掉标准输入让它停干净，15 秒还在就强杀；接上的、别人起的不动。
+   * 还没起好的 host 也一样：它起好后看到标准输入关了就停，等它退出了才返回，返回以后没有人再写数据目录。
+   */
   async stop(): Promise<void> {
     this.isStopped = true;
     clearTimeout(this.restartTimer);
     this.stopWatchingAttached?.();
-    const child = this.owned;
-    const exited = this.ownedExited;
-    this.owned = undefined;
-    if (child === undefined || exited === undefined) {
+    if (this.spawned === undefined) {
       return;
     }
+    const { child, exited } = this.spawned;
     child.stdin.end();
     const isGone = await Promise.race([exited.then(() => true), sleep(EXIT_WAIT_MS, false)]);
     if (!isGone) {
@@ -216,7 +221,9 @@ export class LocalHost {
 
   private async bringUp(port: number): Promise<LocalHostEndpoint> {
     for (let attempt = 0; attempt < MAX_LAUNCH_ATTEMPTS; attempt += 1) {
+      this.throwIfStopped();
       const launched = await this.launch(port);
+      this.throwIfStopped();
       if (launched.line.kind === 'ready') {
         this.adopt(launched);
         return this.publish(launched.line.port);
@@ -232,7 +239,14 @@ export class LocalHost {
     );
   }
 
-  private launch(port: number): Promise<LaunchedHost> {
+  // 起到一半使用方停下了：已经拉起的那个由 stop 去停，这里不再往下走
+  private throwIfStopped(): void {
+    if (this.isStopped) {
+      throw new Error('host 还没起好，启动器已经停下了');
+    }
+  }
+
+  private async launch(port: number): Promise<LaunchedHost> {
     const { command, home } = this.options;
     const child = spawn(command.executable, command.args, {
       env: {
@@ -244,7 +258,14 @@ export class LocalHost {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
-    return firstLaunchLine(child, exited).then((line) => ({ line, child, exited }));
+    const spawned = { child, exited };
+    this.spawned = spawned;
+    void exited.then(() => {
+      if (this.spawned === spawned) {
+        this.spawned = undefined;
+      }
+    });
+    return { ...spawned, line: await firstLaunchLine(child, exited) };
   }
 
   // 已经有 host 在跑：同版本、监听好了就接上；还没监听好就等一会儿再试；版本不同就请它退出，再试一次
@@ -271,20 +292,8 @@ export class LocalHost {
   }
 
   private adopt(launched: LaunchedHost): void {
-    // 重新拉起的半路上使用方已经停了：这个 host 没人要，让它停
-    if (this.isStopped) {
-      launched.child.stdin.end();
-      return;
-    }
-    this.owned = launched.child;
-    this.ownedExited = launched.exited;
     this.upSince = Date.now();
-    void launched.exited.then(() => {
-      if (this.owned === launched.child) {
-        this.owned = undefined;
-        this.onHostGone('拉起的 host 退出了');
-      }
-    });
+    void launched.exited.then(() => this.onHostGone('拉起的 host 退出了'));
   }
 
   private watchAttached(pid: number): void {

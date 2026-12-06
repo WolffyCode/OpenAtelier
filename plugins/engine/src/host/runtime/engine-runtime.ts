@@ -87,6 +87,8 @@ export class EngineRuntime {
   readonly #listeners = new Set<(state: EngineRuntimeState) => void>();
   #state = INITIAL_STATE;
   #run: EngineRun | undefined;
+  // 最近一次启动，到连上或者没起成为止
+  #launching: Promise<void> | undefined;
   #restartTimer: NodeJS.Timeout | undefined;
   #isStopRequested = false;
   #firstRunning: PromiseWithResolvers<void> | undefined;
@@ -129,11 +131,14 @@ export class EngineRuntime {
     this.#isStopRequested = false;
     this.#firstRunning = Promise.withResolvers<void>();
     this.#setState({ ...INITIAL_STATE, status: 'starting' });
-    void this.#launch();
+    this.#launching = this.#launch();
     await this.#firstRunning.promise;
   }
 
-  /** 停引擎：SIGTERM 给 supervisor，超时就按进程组强杀，最后清掉整棵树里剩下的。 */
+  /**
+   * 停引擎：SIGTERM 给 supervisor，超时就按进程组强杀，最后清掉整棵树里剩下的。起到一半的那一次也等它收住：
+   * 返回以后没有引擎进程，也没有人再写数据目录。
+   */
   async stop(): Promise<void> {
     this.#isStopRequested = true;
     clearTimeout(this.#restartTimer);
@@ -144,6 +149,7 @@ export class EngineRuntime {
       await run.client?.close();
       await run.process.stop();
     }
+    await this.#launching;
     this.#setState({ ...INITIAL_STATE, status: 'stopped' });
     this.#firstRunning?.reject(new Error('引擎在第一次连上之前就被停了'));
   }
@@ -152,6 +158,10 @@ export class EngineRuntime {
     let run: EngineRun | undefined;
     try {
       const prepared = await prepareEngineHome(this.#options.openatelierHome);
+      // 准备的时候有人调了 stop()：它在等这一次收住，不再起进程
+      if (this.#isStopRequested) {
+        return;
+      }
       run = { process: this.#spawn(prepared), client: undefined, connectedAt: undefined };
       this.#run = run;
       const client = await this.#connect(prepared, run.process);
@@ -257,7 +267,7 @@ export class EngineRuntime {
     });
     this.#restartTimer = setTimeout(() => {
       this.#setState({ ...this.#state, status: 'starting', restartDelayMs: 0 });
-      void this.#launch();
+      this.#launching = this.#launch();
     }, delay);
   }
 
