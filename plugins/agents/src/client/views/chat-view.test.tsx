@@ -198,6 +198,10 @@ function input() {
   return page.getByRole('textbox', { name: /说说要做什么|接着聊|也可以直接说/u });
 }
 
+function distanceToBottom(element: Element): number {
+  return element.scrollHeight - element.scrollTop - element.clientHeight;
+}
+
 function renameBox() {
   return page.getByRole('textbox', { name: '重命名' });
 }
@@ -279,8 +283,8 @@ describe('选择器和提示', () => {
 });
 
 describe('位置', () => {
-  test('草稿时位置是下拉，列出这台 host 上的目录，选了交出去；对话里只显示，悬停写不能换', async () => {
-    const onWorkspace = vi.fn<(workspaceId: WorkspaceId) => void>();
+  test('草稿时位置是下拉：没放项目时写「不放项目」，列出目录，选了交出去，也能选回不放项目；对话里只显示，悬停写不能换', async () => {
+    const onWorkspace = vi.fn<(workspaceId: WorkspaceId | null) => void>();
     const scope = createTestChatRenderers().registry.createScope();
     const composer = (isDraft: boolean) => (
       <ChatComposer
@@ -293,9 +297,13 @@ describe('位置', () => {
       />
     );
     const shown = showElement(composer(true));
+    await expect.element(page.getByRole('button', { name: '位置' })).toHaveTextContent('不放项目');
     await page.getByRole('button', { name: '位置' }).click();
     await page.getByRole('menuitemradio', { name: 'beta' }).click();
     expect(onWorkspace).toHaveBeenCalledWith(WORKSPACES[1]?.id);
+    await page.getByRole('button', { name: '位置' }).click();
+    await page.getByRole('menuitemradio', { name: '不放项目' }).click();
+    expect(onWorkspace).toHaveBeenLastCalledWith(null);
     act(() => shown.rerender(composer(false)));
     await expect.element(page.getByTitle('对话开始后不能换位置')).toBeVisible();
     await expect.element(page.getByRole('button', { name: '位置' })).not.toBeInTheDocument();
@@ -331,9 +339,9 @@ describe('时间线', () => {
     const toBottom = page.getByRole('button', { name: '回到最新' });
     await toBottom.click();
     await expect.element(toBottom).not.toBeInTheDocument();
-    const element = timeline.element();
-    expect(element.scrollHeight - element.scrollTop - element.clientHeight).toBeLessThanOrEqual(1);
-    expect(getComputedStyle(element).scrollbarWidth).toBe('thin');
+    // 贴底要等新露出来的那几行量完：点下去那一刻列表高度还是按估计值算的，量到真高度才贴得住
+    await expect.poll(() => distanceToBottom(timeline.element())).toBeLessThanOrEqual(1);
+    expect(getComputedStyle(timeline.element()).scrollbarWidth).toBe('thin');
   });
   test('往上翻进来更早的以后，看着的那一条不跳', async () => {
     const recent = Array.from({ length: MANY_TURNS }, (_, index) =>

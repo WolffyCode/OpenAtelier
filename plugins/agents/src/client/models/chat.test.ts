@@ -80,7 +80,7 @@ describe('对话卡的模型', () => {
     ]);
   });
 
-  test('草稿还没选 CLI、没定位置时按这台 host 上最近的对话补上，补过就不再动', async () => {
+  test('草稿还没选 CLI 时按这台 host 上最近的对话补上 CLI、模型、强度、模式；位置一概不补', async () => {
     const recent = agentOf({
       provider: 'codex',
       model: 'gpt',
@@ -91,17 +91,15 @@ describe('对话卡的模型', () => {
       conversation: draftConversation(),
       recentAgents: [recent],
     });
+    // 位置不补：树上每个入口都已经说清放不放项目，null 就是「这次明确不放」
     expect(conversations.drafts).toEqual([
-      {
-        choice: { provider: 'codex', model: 'gpt', thinkingOptionId: 'high', modeId: 'auto' },
-        workspaceId: TEST_WORKSPACE,
-      },
+      { choice: { provider: 'codex', model: 'gpt', thinkingOptionId: 'high', modeId: 'auto' } },
     ]);
     await model.dispatch('setDraftText', { text: '你好' });
     expect(conversations.drafts.slice(1)).toEqual([{ text: '你好' }]);
   });
 
-  test('草稿里只交出换成哪个 CLI：按这个 CLI 上次用的补上模型、强度、模式；换位置改草稿', async () => {
+  test('草稿里只交出换成哪个 CLI：按这个 CLI 上次用的补上模型、强度、模式；换位置和取消放项目都改草稿', async () => {
     const recent = agentOf({
       provider: 'codex',
       model: 'gpt',
@@ -118,6 +116,8 @@ describe('对话卡的模型', () => {
     });
     await model.dispatch('setDraftWorkspace', { workspaceId: TEST_WORKSPACE });
     expect(conversations.drafts.at(-1)).toEqual({ workspaceId: TEST_WORKSPACE });
+    await model.dispatch('setDraftWorkspace', { workspaceId: null });
+    expect(conversations.drafts.at(-1)).toEqual({ workspaceId: null });
   });
 
   test('对话里换 CLI 是暂存一次切换，能取消', async () => {

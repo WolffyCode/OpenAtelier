@@ -18,7 +18,6 @@ import {
   type ConversationLease,
   type HostConnectionInfo,
   type PermissionResponse,
-  type ProviderChoice,
 } from '@openatelier/sdk';
 import { applyChoice, CHAT_ACTION_COMMANDS, chatActionCommands } from './chat-actions.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
@@ -74,9 +73,9 @@ const CHAT_COMMANDS = {
     risk: 'safe',
   },
   setDraftWorkspace: {
-    input: z.object({ workspaceId: workspaceIdSchema }),
+    input: z.object({ workspaceId: workspaceIdSchema.nullable() }),
     output: emptyOutput,
-    describe: '草稿时换位置（放在哪个目录）；对话建出来以后不能换',
+    describe: '草稿时换位置（放进哪个项目目录），null 是不放项目；对话建出来以后不能换',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -187,30 +186,23 @@ function isUserMessage(item: ConversationItem): item is UserMessageItem {
 }
 
 /**
- * 草稿还没选 CLI、没定位置时，按「上次用的」补上：CLI 列表和对话列表都到了才补，补过就不再动。
+ * 草稿还没选 CLI 时，按「上次用的」补上：CLI 列表和对话列表都到了才补，补过就不再动。
  * 改的是共享的草稿，几处打开看到同一份。
+ *
+ * 位置不补：对话树上每个入口都已经说清这个草稿放不放项目（顶上「新对话」、⇧⌘O、「对话」分区里新建的不放，
+ * 项目行上新建的放进那个项目），`workspaceId` 是 `null` 就是「这次明确不放项目」，补上反而是替用户改主意。
  */
 function fillDraftDefaults(ctx: Context, state: ChatState): void {
   const { conversation, sources } = state;
   if (conversation?.phase !== 'draft' || sources.providers === null) {
     return;
   }
-  const { draft } = conversation;
-  const patch: { choice?: ProviderChoice; workspaceId?: Conversation['draft']['workspaceId'] } = {};
-  if (draft.choice === null) {
-    const choice = defaultChoiceOf(sources.providers, sources.recentAgents);
-    if (choice !== null) {
-      patch.choice = choice;
-    }
+  if (conversation.draft.choice !== null) {
+    return;
   }
-  const latest = sources.recentAgents.toSorted((left, right) =>
-    right.createdAt.localeCompare(left.createdAt),
-  )[0];
-  if (draft.workspaceId === null && latest !== undefined) {
-    patch.workspaceId = latest.workspaceId;
-  }
-  if (Object.keys(patch).length > 0) {
-    ctx.conversations.setDraft(state.key, patch);
+  const choice = defaultChoiceOf(sources.providers, sources.recentAgents);
+  if (choice !== null) {
+    ctx.conversations.setDraft(state.key, { choice });
   }
 }
 
