@@ -12,6 +12,8 @@ const DEMO_SETTINGS_MARKER = 'openatelier.demo-settings/single-tab';
 const TEST_HOOK_MARKER = 'openatelierTest';
 // 对话插件（对话树、对话卡）、系统的设置页签是产品本身，正式构建里也要装
 const PRODUCT_MARKERS = ['openatelier.agents', 'openatelier.settings/shortcuts-tab'];
+// 平时半秒，几条线同时跑门槛时实测超过 5 秒（默认的时限）
+const BUILD_TIMEOUT_MS = 60_000;
 const outDirs: string[] = [];
 
 async function buildBundle(mode: 'production' | 'test'): Promise<string> {
@@ -34,7 +36,7 @@ afterAll(async () => {
   await Promise.all(outDirs.map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
-describe('浏览器端页面的构建', () => {
+describe('浏览器端页面的构建', { timeout: BUILD_TIMEOUT_MS }, () => {
   test('正式构建的产物里有对话插件和系统的设置页签，没有示例卡片、示例设置页签和测试钩子的代码', async () => {
     const bundle = await buildBundle('production');
     for (const marker of PRODUCT_MARKERS) {
