@@ -8,6 +8,8 @@ export interface HostEnvironment {
   readonly port: number;
   /** `OPENATELIER_TEST_CREDENTIAL_FILE`：给了就签一份窗口凭据写进去。 */
   readonly testCredentialFile: string | undefined;
+  /** 用户的主目录（`HOME`）：文件服务的个人收藏、目录建议从这里开始。 */
+  readonly userHome: string;
 }
 
 const HOME_VARIABLE = 'OPENATELIER_HOME';
@@ -50,6 +52,7 @@ export function readHostEnvironment(
     home: nonEmpty(environment[HOME_VARIABLE]) ?? join(userHome, DEFAULT_HOME_NAME),
     port: parsePort(nonEmpty(environment[PORT_VARIABLE])),
     testCredentialFile: nonEmpty(environment[TEST_CREDENTIAL_VARIABLE]),
+    userHome,
   };
 }
 
