@@ -75,6 +75,9 @@
         "react",
       ],
     },
+    "plugins/file-picker": {
+      "ignoreDependencies": ["@openatelier/testkit", "@openatelier/ui", "@types/react", "react"],
+    },
     "plugins/preset-default": {
       "ignoreDependencies": ["@openatelier/sdk"],
     },
