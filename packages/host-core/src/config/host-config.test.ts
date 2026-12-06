@@ -119,6 +119,15 @@ describe('读', () => {
     );
   });
 
+  test('配置目录刚被删掉就改设置：自己把目录建回来，改的值写进去了', async () => {
+    const config = await startConfig();
+    await rm(join(home, 'config'), { recursive: true });
+    // 不等「目录没了」那一下：监听重建目录之前就改，写的那一步得自己管目录
+    await config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'en' }]);
+    expect(config.get(generalConfig).language).toBe('en');
+    expect(await readFile(fileOf('general'), 'utf8')).toContain('"en"');
+  });
+
   test('解析不了：保留上一次的值，说出文件、行、列；改好了问题就没了', async () => {
     const config = await startConfig();
     await writeByHand('general', '{ "language": "en" }');
