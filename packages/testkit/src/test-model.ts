@@ -5,6 +5,7 @@ import {
 } from '@openatelier/client-core';
 import type {
   agentsContract,
+  ChatRendererRegistry,
   CommandSpecs,
   HostConnections,
   ModelDefinition,
@@ -26,6 +27,8 @@ export interface TestServices {
   readonly workspaces?: ServiceProxy<typeof workspacesContract>;
   /** 假的共享对话数据：测列表、草稿、发消息时用。 */
   readonly conversations?: SharedConversations;
+  /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
+  readonly chatRenderers?: ChatRendererRegistry;
 }
 
 /**
