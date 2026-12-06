@@ -77,11 +77,21 @@ export interface TreeView {
 /** 后台的数据：没归档的对话、知道的目录名字，以及哪些目录是不带目录的对话的私有目录。都是纯数据，能直接放进模型的状态。 */
 export interface TreeData {
   readonly conversations: readonly TreeConversation[];
+  /** 归档了的对话：已归档视图和「已归档 N」用。 */
+  readonly archived: readonly TreeConversation[];
   /** 按 {@link projectKeyOf} 查目录的显示名和规范化后的路径；查不到时用树里存的路径。 */
   readonly workspaces: Readonly<Record<string, { readonly name: string; readonly path: string }>>;
   /** 私有目录，按 {@link projectKeyOf} 认；在这些目录里的对话放进「对话」分区。 */
   readonly chatWorkspaceKeys: readonly string[];
 }
+
+/** 还没拿到后台数据时的样子。 */
+export const EMPTY_TREE_DATA: TreeData = {
+  conversations: [],
+  archived: [],
+  workspaces: {},
+  chatWorkspaceKeys: [],
+};
 
 /** 一处先列几条，其余收进「显示更多」。 */
 export const FIRST_SHOWN = 5;

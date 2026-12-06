@@ -20,6 +20,7 @@ import { neighborKey } from './tree-navigation.ts';
 import { connectTreeSources } from './tree-sources.ts';
 import {
   conversationKeyOf,
+  EMPTY_TREE_DATA,
   projectKeyOf,
   SECTION_KEYS,
   treeRowsOf,
@@ -92,8 +93,6 @@ export interface TreeState {
   readonly data: TreeData;
   readonly backend: TreeBackend;
 }
-
-const EMPTY_DATA: TreeData = { conversations: [], workspaces: {}, chatWorkspaceKeys: [] };
 
 // 选择器按它记「添加项目」上次停在哪个目录，每台电脑分开记
 const ADD_PROJECT_MEMORY_KEY = 'openatelier.agents/add-project';
@@ -621,7 +620,7 @@ export const treeModel = defineModel({
       notice: null,
       pendingArchive: null,
       lastArchived: null,
-      data: EMPTY_DATA,
+      data: EMPTY_TREE_DATA,
       backend: { phase: 'starting' },
     };
     return {
