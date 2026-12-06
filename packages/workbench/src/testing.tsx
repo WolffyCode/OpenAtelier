@@ -368,6 +368,31 @@ export function cardElement(cardId: CardId): HTMLElement {
   return element;
 }
 
+/**
+ * 卡片框要去的地方（屏幕坐标）：按它的 style 和它所在那一层的位置算，不等过渡走完。卡片挪位、改大小都带过渡，
+ * 机器忙时过渡走得慢，按 getBoundingClientRect 等就超时；要量「界面定下来的位置」用它，要量「这一帧画在哪」
+ * （比如拖着的卡跟着指针走）才用 getBoundingClientRect。
+ */
+export function cardTargetBox(cardId: CardId): {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+} {
+  const element = cardElement(cardId);
+  const layer = element.offsetParent;
+  if (layer === null) {
+    throw new Error(`卡 ${cardId} 没有定位用的那一层`);
+  }
+  const origin = layer.getBoundingClientRect();
+  return {
+    left: origin.left + layer.clientLeft + Number.parseFloat(element.style.left),
+    top: origin.top + layer.clientTop + Number.parseFloat(element.style.top),
+    width: Number.parseFloat(element.style.width),
+    height: Number.parseFloat(element.style.height),
+  };
+}
+
 declare module 'vitest/browser' {
   interface LocatorSelectors {
     /** 按卡片 id 找界面上的那张卡。 */
