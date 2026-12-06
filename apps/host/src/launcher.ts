@@ -1,0 +1,342 @@
+// 拉起、接回、守护本机的 host：Mac 客户端的主进程和开发脚本（pnpm dev:web）共用（需求 0037）。
+// 凭据由这里生成，一次会话一份；重新拉起时端口、凭据都不变，页面手里的地址照常重连就回来了。
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { request } from 'node:http';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import type { Readable, Writable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import packageJson from '../package.json' with { type: 'json' };
+import { isPidRunning } from './host-lock.ts';
+import { parseLaunchLine, type LaunchLine, type RunningLine } from './launch-lines.ts';
+import { SHELL_SOCKET_NAME, WINDOW_CREDENTIALS_PATH } from './shell-socket.ts';
+
+/** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
+export interface HostCommand {
+  readonly executable: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string | undefined>>;
+}
+
+/** host 的正式入口：Mac 客户端、开发脚本拉起的就是它。 */
+export const HOST_ENTRY = fileURLToPath(new URL('main.ts', import.meta.url));
+
+/** 建启动器要的东西。 */
+export interface LocalHostOptions {
+  /** 数据目录（`OPENATELIER_HOME`）。 */
+  readonly home: string;
+  /** 怎么跑 host：一般是 {@link HOST_ENTRY}；已经在跑的 host 版本跟这个包不同就请它退出。 */
+  readonly command: HostCommand;
+  /** 启动器自己的事（拉起、接回、重启、host 的标准错误）写到哪；不给就不记。 */
+  readonly log?: ((message: string) => void) | undefined;
+}
+
+/** 本机 host 的地址和这次会话的窗口凭据。 */
+export interface LocalHostEndpoint {
+  readonly address: string;
+  readonly credential: string;
+}
+
+type HostChild = ChildProcessByStdio<Writable, Readable, Readable>;
+
+interface LaunchedHost {
+  readonly line: LaunchLine;
+  readonly child: HostChild;
+  readonly exited: Promise<void>;
+}
+
+const CREDENTIAL_BYTES = 32;
+const FREE_PORT = 0;
+// host 起来只建上下文、装插件、监听，引擎在后台起；机器很忙时也用不了这么久
+const START_TIMEOUT_MS = 30_000;
+// 照内部引擎重启的退避：1、2、4…最长 30 秒，连续跑满 60 秒清零
+const RESTART_DELAY_MIN_MS = 1000;
+const RESTART_DELAY_MAX_MS = 30_000;
+const RESTART_DELAY_GROWTH = 2;
+const STABLE_RUN_MS = 60_000;
+const ATTACHED_POLL_MS = 2000;
+// 请 host 退出后等它这么久，还在就强杀（它自己停插件最多 10 秒）
+const EXIT_WAIT_MS = 15_000;
+const EXIT_POLL_MS = 100;
+// 别的 host 抢到了锁、还没监听好（RUNNING 里没有端口）：等一会儿再看
+const NOT_LISTENING_RETRY_MS = 500;
+const MAX_LAUNCH_ATTEMPTS = 20;
+const STDERR_TAIL_CHARACTERS = 4000;
+const NO_CONTENT = 204;
+
+function addressOf(port: number): string {
+  return `ws://127.0.0.1:${port}/ws`;
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+async function waitUntilGone(pid: number, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (isPidRunning(pid)) {
+    if (Date.now() >= deadline) {
+      return false;
+    }
+    await sleep(EXIT_POLL_MS);
+  }
+  return true;
+}
+
+// 读 host 打的第一行 READY 或 RUNNING；没打就退出、超时都算启动失败，带上它的标准错误
+function firstLaunchLine(child: HostChild, exited: Promise<void>): Promise<LaunchLine> {
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk: string) => {
+    stderr = (stderr + chunk).slice(-STDERR_TAIL_CHARACTERS);
+  });
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`host ${START_TIMEOUT_MS} 毫秒还没起好`));
+    }, START_TIMEOUT_MS);
+    createInterface({ input: child.stdout }).on('line', (text) => {
+      try {
+        const line = parseLaunchLine(text);
+        if (line !== undefined) {
+          clearTimeout(timer);
+          resolve(line);
+        }
+      } catch (error) {
+        reject(error);
+      }
+    });
+    void exited.then(() => {
+      clearTimeout(timer);
+      reject(new Error(`host 没起好就退出了：${stderr.trim()}`));
+    });
+  });
+}
+
+/** 经 `host.sock` 给已经在跑的 host 登记这份凭据。 */
+function registerCredential(home: string, credential: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const sent = request(
+      {
+        socketPath: join(home, SHELL_SOCKET_NAME),
+        path: WINDOW_CREDENTIALS_PATH,
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+      },
+      (response) => {
+        response.resume();
+        if (response.statusCode === NO_CONTENT) {
+          resolve();
+          return;
+        }
+        reject(new Error(`host.sock 没收下凭据：${response.statusCode ?? '没有状态码'}`));
+      },
+    );
+    sent.on('error', reject);
+    sent.end(JSON.stringify({ credential }));
+  });
+}
+
+/**
+ * 本机的 host：数据目录上没有就拉起一个，有同版本的就接上，版本不同就请它退出再拉起自己的。
+ * 拉起的 host 意外退出、接上的 host 不在了，都按退避重新拉起；端口先用原来的，被别人占了才换，换了经 `onEndpointChange` 说。
+ */
+export class LocalHost {
+  private readonly options: LocalHostOptions;
+  private readonly credential = randomBytes(CREDENTIAL_BYTES).toString('base64url');
+  private readonly listeners = new Set<(endpoint: LocalHostEndpoint) => void>();
+  private endpoint: LocalHostEndpoint | undefined;
+  private starting: Promise<LocalHostEndpoint> | undefined;
+  private owned: HostChild | undefined;
+  private ownedExited: Promise<void> | undefined;
+  private stopWatchingAttached: (() => void) | undefined;
+  private restartTimer: ReturnType<typeof setTimeout> | undefined;
+  private restartDelayMs = RESTART_DELAY_MIN_MS;
+  private upSince = 0;
+  private isStopped = false;
+
+  constructor(options: LocalHostOptions) {
+    this.options = options;
+  }
+
+  /**
+   * 拉起或接上 host，给出地址和凭据；起好以后再调给的是同一个结果，没起来的下次调重新试。
+   * @throws 起不来时（启动失败、超时、接不上）
+   */
+  start(): Promise<LocalHostEndpoint> {
+    this.starting ??= this.bringUp(FREE_PORT).catch((error: unknown) => {
+      this.starting = undefined;
+      throw error;
+    });
+    return this.starting;
+  }
+
+  /** 现在的地址和凭据；还没起好时没有。 */
+  current(): LocalHostEndpoint | undefined {
+    return this.endpoint;
+  }
+
+  /** 地址变了（重新拉起时原来的端口被占了）时通知；返回退订的函数。 */
+  onEndpointChange(listener: (endpoint: LocalHostEndpoint) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** 停下：自己拉起的 host 关掉标准输入让它停干净，15 秒还在就强杀；接上的、别人起的不动。 */
+  async stop(): Promise<void> {
+    this.isStopped = true;
+    clearTimeout(this.restartTimer);
+    this.stopWatchingAttached?.();
+    const child = this.owned;
+    const exited = this.ownedExited;
+    this.owned = undefined;
+    if (child === undefined || exited === undefined) {
+      return;
+    }
+    child.stdin.end();
+    const isGone = await Promise.race([exited.then(() => true), sleep(EXIT_WAIT_MS, false)]);
+    if (!isGone) {
+      child.kill('SIGKILL');
+      await exited;
+    }
+  }
+
+  private async bringUp(port: number): Promise<LocalHostEndpoint> {
+    for (let attempt = 0; attempt < MAX_LAUNCH_ATTEMPTS; attempt += 1) {
+      const launched = await this.launch(port);
+      if (launched.line.kind === 'ready') {
+        this.adopt(launched);
+        return this.publish(launched.line.port);
+      }
+      await launched.exited;
+      const endpoint = await this.settleRunning(launched.line);
+      if (endpoint !== undefined) {
+        return endpoint;
+      }
+    }
+    throw new Error(
+      `试了 ${MAX_LAUNCH_ATTEMPTS} 次还是没能拉起或接上 ${this.options.home} 的 host`,
+    );
+  }
+
+  private launch(port: number): Promise<LaunchedHost> {
+    const { command, home } = this.options;
+    const child = spawn(command.executable, command.args, {
+      env: {
+        ...command.env,
+        OPENATELIER_HOME: home,
+        OPENATELIER_PORT: String(port),
+        OPENATELIER_WINDOW_CREDENTIAL: this.credential,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+    return firstLaunchLine(child, exited).then((line) => ({ line, child, exited }));
+  }
+
+  // 已经有 host 在跑：同版本、监听好了就接上；还没监听好就等一会儿再试；版本不同就请它退出，再试一次
+  private async settleRunning(running: RunningLine): Promise<LocalHostEndpoint | undefined> {
+    const isSameVersion = running.version === packageJson.version;
+    if (isSameVersion && running.port !== null) {
+      await registerCredential(this.options.home, this.credential);
+      this.watchAttached(running.pid);
+      this.log(`接上了已经在跑的 host（进程 ${running.pid}，端口 ${running.port}）`);
+      return this.publish(running.port);
+    }
+    if (isSameVersion) {
+      await sleep(NOT_LISTENING_RETRY_MS);
+      return undefined;
+    }
+    this.log(`已经在跑的 host 版本是 ${running.version ?? '未知'}，请它退出`);
+    process.kill(running.pid, 'SIGTERM');
+    const isGone = await waitUntilGone(running.pid, EXIT_WAIT_MS);
+    if (!isGone) {
+      process.kill(running.pid, 'SIGKILL');
+      await waitUntilGone(running.pid, EXIT_WAIT_MS);
+    }
+    return undefined;
+  }
+
+  private adopt(launched: LaunchedHost): void {
+    this.owned = launched.child;
+    this.ownedExited = launched.exited;
+    this.upSince = Date.now();
+    void launched.exited.then(() => {
+      if (this.owned === launched.child) {
+        this.owned = undefined;
+        this.onHostGone('拉起的 host 退出了');
+      }
+    });
+  }
+
+  private watchAttached(pid: number): void {
+    this.upSince = Date.now();
+    const timer = setInterval(() => {
+      if (!isPidRunning(pid)) {
+        this.stopWatchingAttached?.();
+        this.onHostGone(`接上的 host（进程 ${pid}）不在了`);
+      }
+    }, ATTACHED_POLL_MS);
+    this.stopWatchingAttached = () => {
+      clearInterval(timer);
+      this.stopWatchingAttached = undefined;
+    };
+  }
+
+  private onHostGone(why: string): void {
+    if (this.isStopped) {
+      return;
+    }
+    const hasRunStably = Date.now() - this.upSince >= STABLE_RUN_MS;
+    if (hasRunStably) {
+      this.restartDelayMs = RESTART_DELAY_MIN_MS;
+    }
+    const delay = this.restartDelayMs;
+    this.restartDelayMs = Math.min(
+      this.restartDelayMs * RESTART_DELAY_GROWTH,
+      RESTART_DELAY_MAX_MS,
+    );
+    this.log(`${why}，${delay} 毫秒后重新拉起`);
+    this.restartTimer = setTimeout(() => void this.restart(), delay);
+  }
+
+  // 先用原来的端口，页面手里的地址不用换；拉不起来（多半是端口被占了）再用空闲端口；都不行就接着退避
+  private async restart(): Promise<void> {
+    if (this.isStopped) {
+      return;
+    }
+    const previousPort = this.endpoint === undefined ? FREE_PORT : portOf(this.endpoint);
+    try {
+      await this.bringUp(previousPort);
+    } catch (samePortError) {
+      this.log(`用原来的端口没拉起来：${describe(samePortError)}`);
+      try {
+        await this.bringUp(FREE_PORT);
+      } catch (error) {
+        this.onHostGone(`没拉起来：${describe(error)}`);
+      }
+    }
+  }
+
+  private publish(port: number): LocalHostEndpoint {
+    const address = addressOf(port);
+    const hasChanged = this.endpoint !== undefined && this.endpoint.address !== address;
+    this.endpoint = { address, credential: this.credential };
+    if (hasChanged) {
+      for (const listener of this.listeners) {
+        listener(this.endpoint);
+      }
+    }
+    return this.endpoint;
+  }
+
+  private log(message: string): void {
+    this.options.log?.(message);
+  }
+}
+
+function portOf(endpoint: LocalHostEndpoint): number {
+  return Number(new URL(endpoint.address).port);
+}
