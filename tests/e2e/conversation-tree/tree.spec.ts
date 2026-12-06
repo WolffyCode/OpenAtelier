@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
 import {
   conversationKeyOf,
   createLooseConversation,
@@ -399,4 +400,32 @@ test('新对话：顶上「新对话」、⇧⌘O 在对话卡里开草稿，项
   await expect.poll(() => workbench.draftWorkspaceOf(third?.tabId ?? '')).toBe(project.workspaceId);
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveCount(0);
   expect((await fakeHost.control.calls()).filter(({ method }) => method === 'create')).toEqual([]);
+});
+
+test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这棵树已有的目录选不了；取消就什么都不变', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const folder = await makeFolder(fakeHost, 'picked');
+  const enterFolder = async (path: string): Promise<void> => {
+    await tree.card.getByRole('button', { name: '添加项目' }).click(WITHOUT_SCROLLING);
+    await expect.poll(async () => (await pickerState(page)) !== undefined).toBe(true);
+    await dispatchPicker(page, 'enter', { path });
+    await expect.poll(async () => (await pickerState(page))?.listing.status).toBe('complete');
+  };
+  await enterFolder(folder);
+  await dispatchPicker(page, 'confirm', {});
+  await expect.poll(() => pickerState(page)).toBeUndefined();
+  const projects = tree.card.locator('[data-kind="project"]');
+  await expect(projects).toHaveText([new RegExp(basename(folder))]);
+
+  // 树里存的是 host 规范化过的路径（临时目录在 macOS 上是符号链接），选择器按它标「已在这棵树里」
+  const [added] = await workbench.projects(tree);
+  await enterFolder(added?.path ?? folder);
+  await dispatchPicker(page, 'confirm', {});
+  await expect.poll(async () => (await pickerState(page)) !== undefined).toBe(true);
+  await dispatchPicker(page, 'cancel', {});
+  await expect.poll(() => pickerState(page)).toBeUndefined();
+  await expect(projects).toHaveCount(1);
 });

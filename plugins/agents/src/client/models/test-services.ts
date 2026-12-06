@@ -2,10 +2,13 @@ import {
   agentIdSchema,
   type AgentListView,
   type ConversationKey,
+  type FilePicker,
   type HostConnectionInfo,
   type HostConnections,
   type HostId,
   type NewDraftInput,
+  type PickOptions,
+  type PickResult,
   type ServiceProxy,
   type SharedConversations,
   type workspacesContract,
@@ -160,4 +163,19 @@ export function fakeWorkspaces(): {
     },
   };
   return { service, openWatches: () => watches };
+}
+
+/** 假的文件选择器：记下每次弹出时给的选项，交回测试定好的结果（`null` 是用户取消）。 */
+export function fakeFilePicker(result: PickResult | null): {
+  readonly service: FilePicker;
+  readonly picks: PickOptions[];
+} {
+  const picks: PickOptions[] = [];
+  const service: FilePicker = {
+    pick: (options) => {
+      picks.push(options);
+      return Promise.resolve(result);
+    },
+  };
+  return { service, picks };
 }

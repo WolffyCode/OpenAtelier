@@ -44,6 +44,9 @@ export const treeMessages = defineMessages({
     offlineRetryIn: '连不上后台 · {seconds} 秒后重试',
     retryNow: '立即重试',
     addProjectFailed: '没能添加这个目录：{reason}',
+    pickProjectTitle: '添加项目',
+    pickProjectConfirm: '添加',
+    alreadyInTree: '已在这棵树里',
     dismiss: '知道了',
   },
   en: {
@@ -88,6 +91,9 @@ export const treeMessages = defineMessages({
     offlineRetryIn: 'Can’t reach the backend · retrying in {seconds}s',
     retryNow: 'Retry now',
     addProjectFailed: 'Couldn’t add this folder: {reason}',
+    pickProjectTitle: 'Add project',
+    pickProjectConfirm: 'Add',
+    alreadyInTree: 'Already in this tree',
     dismiss: 'OK',
   },
 });

@@ -12,6 +12,7 @@ import {
   type HostId,
   type NewDraftInput,
 } from '@openatelier/sdk';
+import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { CHAT_TYPE } from './chat.ts';
 import type { TreeBackend } from './tree-backend.ts';
 import { neighborKey } from './tree-navigation.ts';
@@ -70,6 +71,9 @@ export interface TreeState {
 
 const EMPTY_DATA: TreeData = { conversations: [], workspaces: {}, chatWorkspaceKeys: [] };
 
+// 选择器按它记「添加项目」上次停在哪个目录，每台电脑分开记
+const ADD_PROJECT_MEMORY_KEY = 'openatelier.agents/add-project';
+
 const emptyInput = z.object({});
 const emptyOutput = z.object({});
 
@@ -122,7 +126,7 @@ const TREE_COMMANDS = {
     input: z.object({ path: z.string().min(1).optional() }),
     output: emptyOutput,
     describe:
-      '把本机的一个目录加成这棵树的项目：给了路径就按路径打开，没给就弹文件选择器选；同一个路径只有一个目录。打开失败时树上提示原因',
+      '把一个目录加成这棵树的项目：给了路径就在本机按路径打开，没给就弹文件选择器选（取消就什么都不变）；同一个路径只有一个目录。打开失败时树上提示原因',
     visibility: 'public',
     risk: 'safe',
   },
@@ -314,20 +318,48 @@ function conversationCommands(
   };
 }
 
+/**
+ * 经文件选择器选一个目录：从本机 host 开始，这棵树已有的目录看得见、选不了；同一种用法记住上次停在哪。
+ * 取消时为 `null`。选择器里换了电脑的话，以选好的那台为准。
+ */
+async function pickProjectFolder(
+  ctx: Context,
+  projects: readonly TreeProject[],
+): Promise<{ hostId: HostId; path: string } | null> {
+  const result = await ctx.filePicker.pick({
+    hostId: requireLocalHostId(ctx.hosts),
+    mode: 'directory',
+    title: treeMessages.ref('pickProjectTitle'),
+    confirmLabel: treeMessages.ref('pickProjectConfirm'),
+    rememberKey: ADD_PROJECT_MEMORY_KEY,
+    allowCreateFolder: true,
+    disabled: projects.map((project) => ({
+      hostId: project.hostId,
+      path: project.path,
+      reason: treeMessages.ref('alreadyInTree'),
+    })),
+  });
+  const picked = result?.paths[0];
+  return result === null || picked === undefined ? null : { hostId: result.hostId, path: picked };
+}
+
 /** 这棵树的项目：添加（按路径或者经文件选择器）、移除、关掉添加失败的提示。 */
 function projectCommands(
   ctx: Context,
 ): Pick<TreeCommands, 'addProject' | 'removeProject' | 'dismissNotice'> {
   return {
     addProject: async ({ path }, { getState, setState }) => {
-      const hostId = requireLocalHostId(ctx.hosts);
-      if (path === undefined) {
-        throw new Error('文件选择器还没接上，先给路径');
+      const folder =
+        path === undefined
+          ? await pickProjectFolder(ctx, getState().projects)
+          : { hostId: requireLocalHostId(ctx.hosts), path };
+      if (folder === null) {
+        return {};
       }
       setState({ ...getState(), addProjectError: null });
       try {
-        const workspace = await ctx.workspaces.call('open', { hostId, path });
-        const project = { hostId, workspaceId: workspace.id, path: workspace.path };
+        const workspace = await ctx.workspaces.call('open', folder);
+        const project = { hostId: folder.hostId, workspaceId: workspace.id, path: workspace.path };
         setState(withProjectAdded(getState(), project));
       } catch (error) {
         setState({ ...getState(), addProjectError: messageOf(error) });

@@ -98,12 +98,15 @@ export class TreePage extends WorkbenchPage {
     return tree.card.locator(`[data-row-key="${key}"]`);
   }
 
-  /** 按路径给这棵树加一个项目（文件选择器接上之前，经树的命令给路径），等它出现在树上，回存下来的项目。 */
+  /** 这棵树存下的项目，按树里的先后；路径是 host 规范化过的。 */
+  async projects(tree: TreeCard): Promise<readonly TreeProjectState[]> {
+    return treeProjectsOf(await this.tabState(tree.tabId));
+  }
+
+  /** 按路径给这棵树加一个项目（经树的命令给路径，不走文件选择器），等它出现在树上，回存下来的项目。 */
   async addProject(tree: TreeCard, path: string): Promise<TreeProjectState> {
     await this.dispatchTab(tree.tabId, 'addProject', { path });
-    const state = await this.tabState(tree.tabId);
-    const projects = treeProjectsOf(state);
-    const project = projects.at(-1);
+    const project = (await this.projects(tree)).at(-1);
     if (project === undefined) {
       throw new Error(`没能把 ${path} 加进树里`);
     }

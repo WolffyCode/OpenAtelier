@@ -2,7 +2,12 @@ import { agentIdSchema, type OpenRequest, type OpenService } from '@openatelier/
 import { createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project } from './test-agents.ts';
-import { fakeConversations, fakeLocalHost, fakeWorkspaces } from './test-services.ts';
+import {
+  fakeConversations,
+  fakeFilePicker,
+  fakeLocalHost,
+  fakeWorkspaces,
+} from './test-services.ts';
 import { CHAT_TYPE } from './chat.ts';
 import { treeModel, withProjectAdded, type TreeState } from './tree.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
@@ -225,10 +230,18 @@ describe('对话树的模型', () => {
     expect(withProjectAdded(added, docs).projects).toEqual([repo, docs]);
   });
 
-  test('没给路径又没有文件选择器时加项目报错，树不变', async () => {
-    const tree = await createTree({ hosts: fakeLocalHost(HOST).service });
-    await expect(tree.dispatch('addProject', {})).rejects.toThrow('文件选择器');
-    expect(tree.getState().projects).toEqual([]);
+  test('没给路径时弹文件选择器选本机 host 上的目录；取消就什么都不变', async () => {
+    const picker = fakeFilePicker(null);
+    const tree = await createTree({
+      hosts: fakeLocalHost(HOST).service,
+      filePicker: picker.service,
+    });
+    const before = tree.getState();
+    await tree.dispatch('addProject', {});
+    expect(picker.picks).toEqual([
+      expect.objectContaining({ hostId: HOST, mode: 'directory', disabled: [] }),
+    ]);
+    expect(tree.getState()).toEqual(before);
   });
 
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {
