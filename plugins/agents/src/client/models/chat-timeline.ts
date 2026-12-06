@@ -2,6 +2,7 @@ import type {
   AgentMetric,
   ChatItem,
   ConversationItem,
+  Cursor,
   LocalUserMessage,
   ToolDetail,
 } from '@openatelier/sdk';
@@ -64,6 +65,8 @@ export type TimelineRow =
       readonly copyText: string;
       /** 引擎给的这一轮的统计；没有是空数组。 */
       readonly metrics: readonly AgentMetric[];
+      /** 分叉到这一轮为止用的位置；最后一条还没有位置（自己刚发的）时为 `null`，那就是分到此刻。 */
+      readonly boundary: Cursor | null;
     };
 
 /** 时间线怎么排：对话在不在跑、是不是在等你处理、展开了哪些组。 */
@@ -149,6 +152,12 @@ function timeOf(item: ConversationItem): number {
   return Date.parse(item.at);
 }
 
+// 分叉的边界是条目的位置：它的 epoch 和 seqEnd（0059）
+function boundaryOf(item: ConversationItem): Cursor | null {
+  const { position } = item;
+  return position === null ? null : { epoch: position.epoch, seq: position.seqEnd };
+}
+
 function metricsOf(turn: readonly ConversationItem[]): readonly AgentMetric[] {
   const tail = turn.findLast((item) => 'turnMetrics' in item && item.turnMetrics !== undefined);
   return tail !== undefined && 'turnMetrics' in tail ? (tail.turnMetrics ?? []) : [];
@@ -176,6 +185,7 @@ function footerOf(
     endedAt: timeOf(last),
     copyText: replies.join(TURN_SEPARATOR),
     metrics: metricsOf(turn),
+    boundary: boundaryOf(last),
   };
 }
 

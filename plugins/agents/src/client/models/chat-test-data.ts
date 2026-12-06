@@ -21,6 +21,8 @@ export const TEST_HOST = hostIdSchema.parse('host-1');
 export const TEST_HOME = '/data/tester';
 /** 测试里的对话。 */
 export const TEST_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-000000000001');
+/** 分叉出来的那个新对话（假的 `fork` 回的草稿）。 */
+export const FORKED_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-000000000042');
 /** 测试里的目录。 */
 export const TEST_WORKSPACE = workspaceIdSchema.parse('ws-repo');
 
