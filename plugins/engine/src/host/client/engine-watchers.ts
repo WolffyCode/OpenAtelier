@@ -6,6 +6,7 @@ import { z } from '@openatelier/sdk';
 import {
   engineAgentSchema,
   engineBackgroundWorkItemSchema,
+  engineRetirementSchema,
   engineStreamPayloadSchema,
   engineTimelineEventSchema,
   engineTurnCompletedSchema,
@@ -13,6 +14,7 @@ import {
   type EngineAgent,
   type EngineBackgroundWorkItem,
   type EngineMetric,
+  type EngineRetirement,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
 import type { EngineClient } from '../runtime/engine-runtime.ts';
@@ -129,6 +131,11 @@ export interface EngineStreamRow {
   readonly turnMetrics?: readonly EngineMetric[] | undefined;
 }
 
+/** 条目流推来的一次退役（撤回了对话）：它的 epoch，和引擎的退役本身。 */
+export interface EngineStreamRetirement extends EngineRetirement {
+  readonly epoch: string;
+}
+
 /** 一轮跑完时引擎给的统计：哪一轮、一组排好的显示字。 */
 export interface EngineTurnStats {
   readonly turnId: string | undefined;
@@ -139,6 +146,7 @@ export interface EngineTurnStats {
  * 条目流的回调：
  * - `row`：一行新的原始条目，带它的 epoch 和 seq；
  * - `turnCompleted`：一轮跑完了，带着这一轮的统计（没有统计的回合不调）；
+ * - `rewound`：撤回了对话，一些条目离开了对话（epoch 不变，它自己占一个 seq）；
  * - `restored`：断线后订阅恢复了，中间可能漏了，调用方自己按游标补（引擎的约定：补缺口归消费方）；
  * - `replaced`：引擎换了这条历史（epoch 变了），调用方整段重来；
  * - `failed`：订阅出错不再推送。
@@ -146,6 +154,7 @@ export interface EngineTurnStats {
 export interface TimelineListener {
   row(row: EngineStreamRow): void;
   turnCompleted(stats: EngineTurnStats): void;
+  rewound(retirement: EngineStreamRetirement): void;
   restored(): void;
   replaced(): void;
   failed(message: string): void;
@@ -154,7 +163,10 @@ export interface TimelineListener {
 const timelineMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('agent_stream'), payload: engineStreamPayloadSchema }),
   z.object({ type: z.literal('agent.timeline.replacement') }),
-  z.object({ type: z.literal('agent.timeline.rewind') }),
+  z.object({
+    type: z.literal('agent.timeline.rewind'),
+    payload: engineRetirementSchema.extend({ epoch: z.string() }),
+  }),
   z.object({ type: z.literal('agent.timeline.subscription_restored') }),
   z.object({ type: z.literal('agent.timeline.error'), payload: z.object({ error: z.string() }) }),
 ]);
@@ -205,9 +217,10 @@ function dispatchTimelineMessage(
     case 'agent.timeline.subscription_restored':
       listener.restored();
       return;
-    // 回滚（rewind）主链路不用；收到了当成整段重来，不会显示错
-    case 'agent.timeline.replacement':
     case 'agent.timeline.rewind':
+      listener.rewound(message.payload);
+      return;
+    case 'agent.timeline.replacement':
       listener.replaced();
       return;
     case 'agent.timeline.error':

@@ -37,7 +37,11 @@ function watchTimeline(hosts: ReturnType<typeof createTestHosts>['hosts']) {
     {
       onOpening: ({ mode, data }) =>
         seen.openings.push({ mode, seqs: data.items.map((item) => item.position.seqStart) }),
-      onEvent: (event) => seen.events.push(event.item.position.seqStart),
+      onEvent: (event) => {
+        if (event.kind === 'item') {
+          seen.events.push(event.item.position.seqStart);
+        }
+      },
       onClosed: (error) => seen.closed.push(error),
     },
   );

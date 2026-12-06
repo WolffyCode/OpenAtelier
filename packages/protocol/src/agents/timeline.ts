@@ -24,11 +24,15 @@ export const timelinePageSchema = z.object({
 export type TimelinePage = z.output<typeof timelinePageSchema>;
 
 /**
- * 条目流的一条增量：新增一条，或者按 `id` 原地替换一条（流式回复合进来、工具调用结束）。
- * `sub.event` 的 `seq` 就是这一条的 `seqEnd`。
+ * 条目流的一条增量：
+ * - `item`：新增一条，或者按 `id` 原地替换一条（流式回复合进来、工具调用结束）。`sub.event` 的 `seq` 就是这一条的
+ *   `seqEnd`；一轮跑完给回合尾巴那一条补统计时是原地刷新，不占新的 `seq`。
+ * - `retire`：撤回了对话。位置（`seqStart`）在 `fromSeq` 或之后的条目都离开对话，照内部引擎的「退役」；
+ *   它在条目流里占一个 `seq`。
  */
 export const timelineEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('item'), item: chatItemSchema }),
+  z.object({ kind: z.literal('retire'), fromSeq: z.number().int().nonnegative() }),
 ]);
 
 /** 条目流的一条增量，见 {@link timelineEventSchema}。 */

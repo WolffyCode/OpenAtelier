@@ -155,7 +155,15 @@ describe('按引擎的规则合并条目', () => {
 // 用例对照内部引擎 0.19.1 的 TimelineProjection.stampTurnMetrics：统计挂在界面放回合尾巴的那一行上
 const METRICS = [{ label: 'Elapsed', value: '1.2s' }];
 const user = (text: string): EngineItem => ({ type: 'user_message', text });
-const runningTool = tool('running', { type: 'unknown', input: null, output: null });
+const runningToolFields = {
+  type: 'tool_call' as const,
+  callId: 'call_1',
+  name: 'shell',
+  status: 'running' as const,
+  error: null,
+  detail: { type: 'unknown', input: null, output: null },
+};
+const runningTool: EngineItem = runningToolFields;
 
 // 从 CLI 的记录重放出来的行：没有回合 id
 function replayed(seq: number, item: EngineItem): EngineRow {
@@ -244,5 +252,41 @@ describe('回合统计挂在哪一行', () => {
     projection.append(row(3, user('next'), 't2'));
     expect(projection.rowsAfter(1).map((each) => each.seqStart)).toEqual([2, 3]);
     expect(projection.rowsAfter(3)).toEqual([]);
+  });
+});
+
+// 对照内部引擎 0.19.1 的「退役」：位置落在 [retireFromSeq, seq) 的活动行离开对话
+describe('撤回', () => {
+  test('从 fromSeq 起的行离开对话，前面的留着；按行开始的位置算，后来才合完的那一行留着', () => {
+    const projection = new TimelineProjection();
+    for (const each of [
+      row(1, user('一')),
+      row(2, runningTool),
+      row(3, user('二'), 't2'),
+      row(4, assistant('答二'), 't2'),
+      row(5, tool('completed', { type: 'shell', command: 'ls' })),
+    ]) {
+      projection.append(each);
+    }
+    projection.retire(3);
+    expect(projection.list().map((each) => [each.seqStart, each.seqEnd])).toEqual([
+      [1, 1],
+      [2, 5],
+    ]);
+  });
+
+  test('被撤掉的工具调用不再认：之后同一个 callId 再来，另起一行；留下的工具调用照常合', () => {
+    const projection = new TimelineProjection();
+    const other: EngineItem = { ...runningToolFields, callId: 'call_2' };
+    projection.append(row(1, runningTool));
+    projection.append(row(2, user('二'), 't2'));
+    projection.append(row(3, other, 't2'));
+    projection.retire(2);
+    projection.append(row(5, other, 't2'));
+    projection.append(row(6, tool('completed', { type: 'shell', command: 'ls' })));
+    expect(projection.list().map((each) => [each.seqStart, each.seqEnd])).toEqual([
+      [1, 6],
+      [5, 5],
+    ]);
   });
 });

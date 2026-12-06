@@ -12,6 +12,7 @@ import {
   type TreeData,
   type TreeProject,
 } from './tree-rows.ts';
+import { QUIET_AGENT_FIELDS } from './quiet-agent-fields.ts';
 
 // 单测用的对话和目录：只填列表要看的字段，其余给个能过 schema 的值
 
@@ -59,16 +60,7 @@ export function agentIn(
     createdAt: time,
     updatedAt: time,
     lastUserMessageAt: time,
-    archivedAt: null,
-    requiresAttention: false,
-    attentionReason: null,
-    attentionTimestamp: null,
-    pendingPermissions: [],
-    lastError: null,
-    activeTurn: null,
-    usage: null,
-    sessionMetrics: [],
-    backgroundWork: null,
+    ...QUIET_AGENT_FIELDS,
     ...fields,
   };
   return { hostId: HOST, agent };

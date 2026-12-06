@@ -40,6 +40,16 @@ function openLive(setup: TestConversations, agent: Agent = agentOf(AGENT)) {
   return lease;
 }
 
+/** 开场那一条（seq 1）之后，host 再推一条 seq 3 的回复。 */
+function pushThirdItem(setup: TestConversations): void {
+  setup.peer.event('agents.timeline', {
+    data: { kind: 'item', item: assistantItem(3, '第三') },
+    epoch: TEST_EPOCH,
+    prevSeq: 1,
+    seq: 3,
+  });
+}
+
 function itemIds(setup: TestConversations, key: ConversationKey = KEY): string[] {
   return setup.conversations.get(key)?.window.items.map((item) => item.id) ?? [];
 }
@@ -194,15 +204,24 @@ describe('条目窗口', () => {
     expect(window?.end).toEqual(cursorOf(1));
   });
 
+  test('撤回的增量：位置在它之后的条目离开窗口，末尾前进', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    pushThirdItem(setup);
+    setup.peer.event('agents.timeline', {
+      data: { kind: 'retire', fromSeq: 3 },
+      epoch: TEST_EPOCH,
+      prevSeq: 3,
+      seq: 4,
+    });
+    expect(itemIds(setup)).toEqual(['seq:1']);
+    expect(setup.conversations.get(KEY)?.window.end).toEqual(cursorOf(4));
+  });
+
   test('按 seqStart 排序、原地更新、整段替换', () => {
     const setup = createTestConversations();
     openLive(setup);
-    setup.peer.event('agents.timeline', {
-      data: { kind: 'item', item: assistantItem(3, '第三') },
-      epoch: TEST_EPOCH,
-      prevSeq: 1,
-      seq: 3,
-    });
+    pushThirdItem(setup);
     setup.peer.event('agents.timeline', {
       data: { kind: 'item', item: assistantItem(1, '你好，补全了', 4) },
       epoch: TEST_EPOCH,
@@ -314,6 +333,30 @@ describe('后台任务', () => {
       error: { code: 'CONFLICT', message: '这件后台任务不能停' },
     });
     await expect(failing).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+describe('撤回', () => {
+  test('交给 host，带着消息的 id 和撤哪一种；host 说不行就照实失败', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const rewinding = setup.conversations.rewind(KEY, { messageId: 'm-1', mode: 'both' });
+    expect(setup.peer.requests('agents.rewind')[0]?.input).toMatchObject({
+      agentId: AGENT,
+      messageId: 'm-1',
+      mode: 'both',
+    });
+    setup.peer.reply('agents.rewind', { output: {} });
+    await expect(rewinding).resolves.toBeUndefined();
+
+    const failing = setup.conversations.rewind(KEY, { messageId: 'm-1', mode: 'files' });
+    setup.peer.reply('agents.rewind', {
+      error: { code: 'CONFLICT', message: '不支持', details: { reason: 'unsupported' } },
+    });
+    await expect(failing).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'unsupported' },
+    });
   });
 });
 

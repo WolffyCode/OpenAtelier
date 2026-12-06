@@ -67,6 +67,22 @@ describe('按白名单翻引擎的回复', () => {
     expect(partlyRunning?.backgroundWork).toEqual({ count: 2, runningCount: 1 });
   });
 
+  test('支持哪几种撤回照引擎的三个开关翻；引擎没说的算不支持', () => {
+    const engineAgent = engineAgentSchema.parse(payloads.agent);
+    expect(toAgent(engineAgent)?.rewind).toEqual({ conversation: true, files: true, both: true });
+    const conversationOnly = { ...engineAgent, capabilities: { supportsRewindConversation: true } };
+    expect(toAgent(conversationOnly)?.rewind).toEqual({
+      conversation: true,
+      files: false,
+      both: false,
+    });
+    expect(toAgent({ ...engineAgent, capabilities: undefined })?.rewind).toEqual({
+      conversation: false,
+      files: false,
+      both: false,
+    });
+  });
+
   test('后台任务：没给命令的补成 null；能停要引擎说能停、还给了凭据，凭据不往外送', () => {
     const item = { id: 'bg-1', kind: 'shell', description: null, startedAt: 'now' };
     expect(toBackgroundWorkItem(item)).toEqual({ ...item, command: null, canStop: false });
