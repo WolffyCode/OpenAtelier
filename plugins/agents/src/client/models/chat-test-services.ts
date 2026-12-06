@@ -127,7 +127,12 @@ export function createFakeFs(): ServiceProxy<typeof fsContract> {
   return {
     call: async (method) => {
       const outputs: { readonly [Name in FsMethod]?: RpcOutput<FsMethods[Name]> } = {
-        places: { favorites: [home], locations: [] },
+        places: {
+          favorites: [home],
+          locations: [],
+          tags: [],
+          known: { home: TEST_HOME, desktop: null, documents: null, downloads: null },
+        },
       };
       return outputs[method] ?? notUsed(`fs.${method}`);
     },

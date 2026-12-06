@@ -3,11 +3,18 @@ import type { FsSort, HostId } from '@openatelier/sdk';
 import type { PickerView } from './key-table.ts';
 import type { PickerClipboard } from './picker-clipboard.ts';
 
-/** 全局一份、跟着人走的看法：图标、列表还是分栏，排序，显不显示隐藏文件。 */
+/** 弹框的大小，像素。 */
+export interface PickerSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** 全局一份、跟着人走的看法：图标、列表还是分栏，排序，显不显示隐藏文件，拖出来的弹框大小（`null` 是默认大小）。 */
 export interface PickerPreferences {
   readonly view: PickerView;
   readonly order: FsSort;
   readonly shouldShowHidden: boolean;
+  readonly size: PickerSize | null;
 }
 
 /** 最近选过的一个目录：路径和显示的名字。 */
@@ -45,6 +52,7 @@ const DEFAULT_PREFERENCES: PickerPreferences = {
   view: 'list',
   order: { by: 'name', dir: 'asc' },
   shouldShowHidden: false,
+  size: null,
 };
 
 // 照界面设计第 3 节：左栏的最近使用只列这么多

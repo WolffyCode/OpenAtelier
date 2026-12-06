@@ -97,15 +97,45 @@ export const placeSchema = z.object({
     'desktop',
     'documents',
     'downloads',
+    'applications',
     'folder',
     'volume',
     'drive',
+    'cloud',
     'recent',
   ]),
 });
 
 /** 常用位置，见 {@link placeSchema}。 */
 export type Place = z.output<typeof placeSchema>;
+
+/** 访达侧栏里的一个标签：名字和颜色（系统标签的七种颜色；自定义标签读不到颜色时是 `none`）。 */
+export const fsTagSchema = z.object({
+  name: z.string().min(1),
+  color: z.enum(['none', 'gray', 'green', 'purple', 'blue', 'yellow', 'red', 'orange']),
+});
+
+/** 访达侧栏里的一个标签，见 {@link fsTagSchema}。 */
+export type FsTag = z.output<typeof fsTagSchema>;
+
+/**
+ * 左栏：个人收藏、位置、标签（Mac 上跟访达侧栏一样，读不到时个人收藏是主目录、桌面、文稿、下载和常用的开发目录，
+ * 没有标签）；`known` 是主目录、桌面、文稿、下载的路径，快捷键和路径里的 `~` 用它，跟左栏里列不列无关。
+ */
+export const fsPlacesSchema = z.object({
+  favorites: z.array(placeSchema),
+  locations: z.array(placeSchema),
+  tags: z.array(fsTagSchema),
+  known: z.object({
+    home: pathSchema,
+    desktop: pathSchema.nullable(),
+    documents: pathSchema.nullable(),
+    downloads: pathSchema.nullable(),
+  }),
+});
+
+/** 左栏，见 {@link fsPlacesSchema}。 */
+export type FsPlaces = z.output<typeof fsPlacesSchema>;
 
 /** 一条建议：完整路径、显示的名字、种类，和 `label` 里命中的字符位置（UTF-16 下标，界面拿来高亮）。 */
 export const fsSuggestionSchema = z.object({
@@ -192,9 +222,17 @@ export const fsContract = defineService('fs', {
     }),
     places: defineRpc({
       input: z.object({}),
-      output: z.object({ favorites: z.array(placeSchema), locations: z.array(placeSchema) }),
+      output: fsPlacesSchema,
       risk: 'read',
-      describe: '常用位置：个人收藏和卷、盘',
+      describe:
+        '左栏：个人收藏、位置、标签（Mac 上跟访达侧栏一样），和主目录、桌面、文稿、下载的路径',
+    }),
+    tagged: defineRpc({
+      input: z.object({ tag: z.string().min(1) }),
+      output: z.object({ entries: z.array(fsEntrySchema), isTruncated: z.boolean() }),
+      risk: 'read',
+      describe:
+        '带这个访达标签的文件和文件夹（Mac 上靠 Spotlight 找），文件夹在前、按名字排，最多 500 项；别的系统回 UNAVAILABLE',
     }),
     suggest: defineRpc({
       input: z.object({
