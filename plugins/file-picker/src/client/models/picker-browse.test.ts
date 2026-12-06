@@ -316,6 +316,18 @@ describe('分栏', () => {
     expect(columnsOf(model).map(([path]) => path)).toEqual([HOME, DEV, LIWA]);
   });
 
+  test('右边那一列还没读完就进去：读到了再选中第一项', async () => {
+    const { model, files } = await openAt(DEV);
+    await model.dispatch('setView', { view: 'columns' });
+    await vi.waitFor(() => expect(columnsOf(model)).toHaveLength(2));
+    files.setDelay(50);
+    await model.dispatch('click', { path: LIWA, gesture: 'single' });
+    await model.dispatch('enterColumn', {});
+    expect(model.getState().listing.path).toBe(LIWA);
+    await settled(model, LIWA);
+    expect(selected(model)).toEqual([`${LIWA}/src`]);
+  });
+
   test('进、回已经读过的列不再读一遍', async () => {
     const { model, files } = await openAt(DEV);
     await model.dispatch('setView', { view: 'columns' });

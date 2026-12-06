@@ -72,7 +72,7 @@ export function pathContextOf(
 }
 
 /** 用户打的路径：`~` 换成主目录，拆出上一级和最后一段；不知道主目录时照原样、按 Mac 的写法拆。 */
-export function resolvePathInput(input: string, context: PathContext | null): ResolvedInput {
+function resolvePathInput(input: string, context: PathContext | null): ResolvedInput {
   const style = context?.style ?? 'posix';
   const expanded = context === null ? input : expandHome(input, context.home, style);
   const { parent, fragment } = splitPathInput(expanded, style);

@@ -147,6 +147,8 @@ export class PickerSession {
   private readonly rowMakers = new Map<number | typeof ALL_FILES, PickerRowMaker>();
   private readonly suggestCalls = new LatestOnly();
   private readonly lookupCalls = new LatestOnly();
+  // 分栏里进了一个还没读完的目录：读到第一页时选中它的第一项（访达也这样）
+  private selectFirstIn: string | null = null;
   private side: SideListings | undefined;
 
   constructor(deps: {
@@ -397,6 +399,10 @@ export class PickerSession {
     const column = state.columns.at(-1);
     const first = column?.path === folder ? column.rows.find((row) => row.canClick) : undefined;
     this.enter(folder, context, first?.entry.path);
+    if (first === undefined) {
+      this.selectFirstIn = folder;
+      this.selectFirstIfWaiting(context);
+    }
   }
 
   /** 问后台「这台电脑上其他位置」里名字像 `input` 的目录；空的、像路径的不问。后发的取消先发的，命令马上返回。 */
@@ -740,6 +746,7 @@ export class PickerSession {
     },
   ): void {
     const state = context.getState();
+    this.selectFirstIn = null;
     const cached = this.side?.take(path);
     this.side?.adopt(state.listing);
     const change: StateChange = {
@@ -773,8 +780,27 @@ export class PickerSession {
   private sinkOf(context: PickerContext): ListSink {
     return {
       signal: context.signal,
-      onUpdate: (listing) => this.update(context, { listing }),
+      onUpdate: (listing) => {
+        this.update(context, { listing });
+        this.selectFirstIfWaiting(context);
+      },
     };
+  }
+
+  /** 等着选第一项的那个目录读到了：还没选中别的，就选中第一个点得中的。 */
+  private selectFirstIfWaiting(context: PickerContext): void {
+    const state = context.getState();
+    if (this.selectFirstIn === null || state.listing.path !== this.selectFirstIn) {
+      return;
+    }
+    if (!isListed(state.listing)) {
+      return;
+    }
+    this.selectFirstIn = null;
+    const first = state.rows.find((row) => row.canClick);
+    if (state.selection.selected.size === 0 && first !== undefined) {
+      this.update(context, { selection: selectOnly(first.entry.path) });
+    }
   }
 
   private addCreatedFolder(

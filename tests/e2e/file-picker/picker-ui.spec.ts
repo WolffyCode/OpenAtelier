@@ -78,7 +78,8 @@ test('列表里双击进目录、⌘↑ 回来；⌘1 ⌘3 换看法，分栏里
   await page.keyboard.press('Meta+1');
   await expect(page.getByRole('button', { name: '图标' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Meta+3');
-  await expect(page.getByRole('listbox', { name: join(projects, 'alpha') })).toBeVisible();
+  const alphaColumn = page.getByRole('listbox', { name: join(projects, 'alpha') });
+  await expect(alphaColumn.getByRole('option', { name: 'inner', exact: true })).toBeVisible();
   await page.keyboard.press('ArrowRight');
   await expect(option(page, 'inner')).toHaveAttribute('aria-selected', 'true');
 
