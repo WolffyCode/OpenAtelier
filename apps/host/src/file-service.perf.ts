@@ -1,0 +1,184 @@
+// 文件服务的性能基准（需求 0031）：在进程内的 host 上经协议帧量 fs.list、fs.watchDir，时间从发请求算到收到回复，
+// 事件循环的阻塞就是 host 自己的。要独占机器，不进 pnpm test 和任何门禁：pnpm test:perf 在机器空闲时跑，
+// 量到的数记在每条用例的注解里（输出里看得到），抄进需求文档的验收记录。
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { fsPageSchema, fsWatchEventSchema } from '@openatelier/sdk';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { startExampleHostInProcess, type ExampleHost } from './testing/example-hosts.ts';
+import { connectFs, fillDirectory, outputOf, type FsConnection } from './testing/fs-connection.ts';
+
+const FIRST_PAGE_P95_MS = 50;
+const HUGE_FIRST_PAGE_MS = 300;
+const EVENT_LOOP_BLOCK_MS = 50;
+const PAGE_P95_MS = 50;
+const WATCH_PUSH_P95_MS = 300;
+
+const LARGE_DIRECTORY_SIZE = 10_000;
+const HUGE_DIRECTORY_SIZE = 100_000;
+const PAGED_DIRECTORY_SIZE = 5000;
+
+const WARMUP_RUNS = 3;
+const LARGE_RUNS = 40;
+const HUGE_RUNS = 5;
+const WATCH_RUNS = 20;
+// 订阅后 host 过 500 毫秒再对一次账，量推送前先等它过去，量到的才只是这一次变化
+const WATCH_SETTLE_MS = 800;
+// 建 10 万个文件在忙的机器上要几十秒
+const SETUP_TIMEOUT_MS = 300_000;
+const NANOSECONDS_PER_MS = 1e6;
+const P50 = 0.5;
+const P95 = 0.95;
+const TENTHS = 10;
+const ANNOTATION_TYPE = '实测';
+
+function percentile(samples: readonly number[], fraction: number): number {
+  const sorted = samples.toSorted((first, second) => first - second);
+  const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1);
+  return sorted[index] ?? Number.NaN;
+}
+
+function rounded(milliseconds: number): number {
+  return Math.round(milliseconds * TENTHS) / TENTHS;
+}
+
+function describeSamples(samples: readonly number[]): string {
+  const p50 = rounded(percentile(samples, P50));
+  const p95 = rounded(percentile(samples, P95));
+  return `p50 ${p50} ms，p95 ${p95} ms，最慢 ${rounded(Math.max(...samples))} ms（${samples.length} 次）`;
+}
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function isUpsertOf(data: unknown, name: string): boolean {
+  const event = fsWatchEventSchema.safeParse(data);
+  return event.success && event.data.kind === 'upsert' && event.data.entry.name === name;
+}
+
+// 往目录里加一项再删掉：目录的修改时间变了，host 认为它变过、从头重读，量到的是没有缓存的第一页
+async function touchDirectory(directory: string): Promise<void> {
+  const marker = join(directory, '.touch');
+  await writeFile(marker, '');
+  await rm(marker);
+}
+
+let host: ExampleHost;
+let fs: FsConnection;
+
+beforeAll(async () => {
+  host = await startExampleHostInProcess();
+  fs = await connectFs(host);
+});
+
+afterAll(async () => {
+  fs.client.close();
+  await host.stop();
+});
+
+/** 重读一次第一页，量用了多久、期间 host 的事件循环最长停了多久。 */
+async function timedFirstPage(
+  directory: string,
+): Promise<{ readonly ms: number; readonly blockMs: number; readonly total: number | null }> {
+  await touchDirectory(directory);
+  const delay = monitorEventLoopDelay({ resolution: 1 });
+  delay.enable();
+  const start = performance.now();
+  const result = await fs.request('list', { path: directory });
+  const ms = performance.now() - start;
+  delay.disable();
+  const page = outputOf(result, fsPageSchema);
+  return { ms, blockMs: delay.max / NANOSECONDS_PER_MS, total: page.total };
+}
+
+test(
+  `1 万项目录的第一页 p95 ≤ ${FIRST_PAGE_P95_MS} 毫秒`,
+  async ({ annotate }) => {
+    const directory = join(host.userHome, 'large');
+    await fillDirectory(directory, LARGE_DIRECTORY_SIZE);
+    for (let run = 0; run < WARMUP_RUNS; run += 1) {
+      await timedFirstPage(directory);
+    }
+    const samples: number[] = [];
+    for (let run = 0; run < LARGE_RUNS; run += 1) {
+      const measured = await timedFirstPage(directory);
+      expect(measured.total).toBe(LARGE_DIRECTORY_SIZE);
+      samples.push(measured.ms);
+    }
+    await annotate(`1 万项第一页：${describeSamples(samples)}`, ANNOTATION_TYPE);
+    expect(percentile(samples, P95)).toBeLessThanOrEqual(FIRST_PAGE_P95_MS);
+  },
+  SETUP_TIMEOUT_MS,
+);
+
+test(
+  `10 万项目录的第一页 ≤ ${HUGE_FIRST_PAGE_MS} 毫秒，期间事件循环单次阻塞 ≤ ${EVENT_LOOP_BLOCK_MS} 毫秒`,
+  async ({ annotate }) => {
+    const directory = join(host.userHome, 'huge');
+    await fillDirectory(directory, HUGE_DIRECTORY_SIZE);
+    await timedFirstPage(directory);
+    const runs: { ms: number; blockMs: number }[] = [];
+    for (let run = 0; run < HUGE_RUNS; run += 1) {
+      const measured = await timedFirstPage(directory);
+      expect(measured.total).toBe(HUGE_DIRECTORY_SIZE);
+      runs.push(measured);
+    }
+    const described = runs.map((run) => `${rounded(run.ms)} ms（阻塞 ${rounded(run.blockMs)} ms）`);
+    await annotate(`10 万项第一页：${described.join('、')}`, ANNOTATION_TYPE);
+    expect(Math.max(...runs.map((run) => run.ms))).toBeLessThanOrEqual(HUGE_FIRST_PAGE_MS);
+    expect(Math.max(...runs.map((run) => run.blockMs))).toBeLessThanOrEqual(EVENT_LOOP_BLOCK_MS);
+  },
+  SETUP_TIMEOUT_MS,
+);
+
+test(
+  `5000 项的目录按默认页长翻完：每项一次，每页 p95 ≤ ${PAGE_P95_MS} 毫秒`,
+  async ({ annotate }) => {
+    const directory = join(host.userHome, 'paged');
+    await fillDirectory(directory, PAGED_DIRECTORY_SIZE);
+    await touchDirectory(directory);
+    const pageTimes: number[] = [];
+    const names = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const start = performance.now();
+      const page = outputOf(await fs.request('list', { path: directory, cursor }), fsPageSchema);
+      pageTimes.push(performance.now() - start);
+      page.entries.forEach((entry) => names.add(entry.name));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    const totalMs = rounded(pageTimes.reduce((sum, time) => sum + time, 0));
+    await annotate(
+      `5000 项翻完：共 ${totalMs} ms；每页 ${describeSamples(pageTimes)}`,
+      ANNOTATION_TYPE,
+    );
+    expect(names.size).toBe(PAGED_DIRECTORY_SIZE);
+    expect(percentile(pageTimes, P95)).toBeLessThanOrEqual(PAGE_P95_MS);
+  },
+  SETUP_TIMEOUT_MS,
+);
+
+test(`watchDir 推送变化 p95 ≤ ${WATCH_PUSH_P95_MS} 毫秒`, async ({ annotate }) => {
+  const directory = join(host.userHome, 'watched');
+  await fillDirectory(directory, 0);
+  const watch = await fs.watch(directory);
+  await sleep(WATCH_SETTLE_MS);
+  const samples: number[] = [];
+  for (let run = 0; run < WATCH_RUNS; run += 1) {
+    const name = `new-${run}.txt`;
+    const start = performance.now();
+    await writeFile(join(directory, name), '');
+    // 同一个文件系统可能连报两次（建、写），前一次的余波不算这一次
+    let frame = await watch.next();
+    while (frame.t === 'sub.event' && !isUpsertOf(frame.data, name)) {
+      frame = await watch.next();
+    }
+    samples.push(performance.now() - start);
+    expect(frame).toMatchObject({ t: 'sub.event', data: { kind: 'upsert', entry: { name } } });
+  }
+  fs.client.send({ t: 'unsub', id: watch.id });
+  await annotate(`watchDir 推送：${describeSamples(samples)}`, ANNOTATION_TYPE);
+  expect(percentile(samples, P95)).toBeLessThanOrEqual(WATCH_PUSH_P95_MS);
+});
