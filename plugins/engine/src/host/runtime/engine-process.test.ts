@@ -1,5 +1,6 @@
+import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -11,6 +12,7 @@ import { isProcessAlive } from './process-tree.ts';
 // 把孙进程留成孤儿。真实的引擎在 codex 起后台 git 时就会这样
 const FAKE_SUPERVISOR = `
 import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
 const keepAlive = ['-e', 'setInterval(() => {}, 1000)'];
 const sameGroup = spawn(process.execPath, keepAlive, { stdio: 'ignore' });
 const ownGroup = spawn(process.execPath, keepAlive, { stdio: 'ignore', detached: true });
@@ -131,4 +133,27 @@ test('起自己的引擎之前，上一个 host 留下的引擎（带着同一�
   expect(isProcessAlive(engine.pid)).toBe(false);
   // supervisor 收到 SIGTERM 时自己带走了 daemon
   expect(isProcessAlive(daemon)).toBe(false);
+});
+
+test('清的只认自己这个引擎数据目录：用户自己那个引擎（~/.paseo）的进程一定不碰', async () => {
+  // 只拿路径当环境变量的值，不碰用户真的 ~/.paseo
+  const theirs = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    env: { PATH: process.env.PATH ?? '', [ENGINE_HOME_VARIABLE]: join(homedir(), '.paseo') },
+  });
+  // 名字跟我们的只差一截、或者在我们底下一层的，也都不碰
+  const nearby = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    env: { PATH: process.env.PATH ?? '', [ENGINE_HOME_VARIABLE]: `${workDirectory}-other` },
+  });
+  const { engine, daemon } = await spawnResponsibleSupervisor();
+  try {
+    await clearEnginesUnder(workDirectory);
+
+    expect(isProcessAlive(engine.pid)).toBe(false);
+    expect(isProcessAlive(daemon)).toBe(false);
+    expect(isProcessAlive(theirs.pid ?? 0)).toBe(true);
+    expect(isProcessAlive(nearby.pid ?? 0)).toBe(true);
+  } finally {
+    theirs.kill('SIGKILL');
+    nearby.kill('SIGKILL');
+  }
 });
