@@ -19,7 +19,7 @@ export interface TreeConversation {
 }
 
 /** 两个分区：「项目」放这棵树加的目录，「对话」放不带目录的对话。 */
-export type TreeSection = 'projects' | 'chats';
+type TreeSection = 'projects' | 'chats';
 
 /** 列表上的一行。`key` 在一棵树里唯一，收起、展开、选中、键盘走到哪都按它认；`parentKey` 是它所在的项目或分区。 */
 export type TreeRow =
@@ -64,7 +64,7 @@ export type TreeRow =
   | { readonly kind: 'empty'; readonly key: string; readonly parentKey: string };
 
 /** 列表上的一个对话。 */
-export type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
+type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
 
 /** 一棵树怎么摆：加了哪些项目和先后、收起了什么、哪几处点过「显示更多」、选中了哪一行。 */
 export interface TreeView {
@@ -108,7 +108,7 @@ export function activityTimeOf(agent: Agent): string {
 }
 
 /** 新的在上；同一时刻按创建时间，再按 id，保证次序稳定。 */
-export function compareByActivity(left: TreeConversation, right: TreeConversation): number {
+function compareByActivity(left: TreeConversation, right: TreeConversation): number {
   const byActivity = activityTimeOf(right.agent).localeCompare(activityTimeOf(left.agent));
   if (byActivity !== 0) {
     return byActivity;
@@ -178,7 +178,7 @@ function conversationRow(conversation: TreeConversation, parentKey: string): Con
  * 一处的对话行：不超过 {@link FIRST_SHOWN} 条、或者点过「显示更多」时全列；否则先列最新的几条，
  * 另外凡是要用户看的（不是已完成）和选中的那一行也列，其余收进「显示更多」。展开后最后一行是「收起」。
  */
-export function rowsOfGroup(
+function rowsOfGroup(
   group: readonly TreeConversation[],
   parentKey: string,
   view: Pick<TreeView, 'expandedKeys' | 'selectedKey'>,

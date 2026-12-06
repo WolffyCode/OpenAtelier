@@ -14,6 +14,8 @@ function recordingOpen(): { readonly service: OpenService; readonly requests: Op
       requests.push(request);
       return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
     },
+    locate: () => [],
+    focus: () => Promise.resolve({ status: 'rejected', reason: 'not-found' }),
   };
   return { service, requests };
 }

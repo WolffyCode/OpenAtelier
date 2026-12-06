@@ -4,7 +4,7 @@ import type { Agent } from '@openatelier/sdk';
  * 对话在列表上的五档状态，从最要紧往下排：需要输入（有待处理请求）、失败（出错了还没看）、运行中、
  * 待查看（跑完了还没看）、已完成。对话树的行、收起的项目和分区、对话卡的页签都用它。
  */
-export const CONVERSATION_STATES = ['needsInput', 'failed', 'running', 'unseen', 'done'] as const;
+const CONVERSATION_STATES = ['needsInput', 'failed', 'running', 'unseen', 'done'] as const;
 
 /** 对话的五档状态，见 {@link CONVERSATION_STATES}。 */
 export type ConversationState = (typeof CONVERSATION_STATES)[number];

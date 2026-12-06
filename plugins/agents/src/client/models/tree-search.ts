@@ -31,7 +31,7 @@ export interface SearchHit {
 }
 
 /** 搜索结果按位置分组：一个项目一组，不带目录的对话一组（`name` 为 `null`，显示成「对话」）。 */
-export interface SearchGroup {
+interface SearchGroup {
   readonly key: string;
   readonly name: string | null;
   readonly nameMatch: TextMatch | null;
