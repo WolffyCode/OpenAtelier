@@ -345,3 +345,58 @@ test('不带目录的对话出现在每一棵树的「对话」分区里，私�
     await fakeHost.control.removeAgent(agent.id);
   }
 });
+
+test('点一行在对话卡里打开它；再点同一行切到已经开着的页签、不重开；右键「在新的对话卡中打开」总是新开一张', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'open'));
+  const agent = await putConversation(fakeHost, project, { title: '要打开的对话' });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  const target = { hostId: project.hostId, agentId: agent.id };
+  await row.click(WITHOUT_SCROLLING);
+  await expect
+    .poll(async () => (await workbench.chatTabs()).map((tab) => tab.params))
+    .toEqual([target]);
+  const [opened] = await workbench.chatTabs();
+  await expect(workbench.header(opened?.cardId ?? '')).toContainText('要打开的对话');
+  await expect(row).toHaveAttribute('aria-selected', 'true');
+  await row.click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.chatTabs()).length).toBe(1);
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /在新的对话卡中打开/ }).click(WITHOUT_SCROLLING);
+  await expect
+    .poll(async () => new Set((await workbench.chatTabs()).map((tab) => tab.cardId)).size)
+    .toBe(2);
+});
+
+test('新对话：顶上「新对话」、⇧⌘O 在对话卡里开草稿，项目行 ✎ 开放进这个项目的草稿；发出去之前树上不多一行、后台什么都不建', async ({
+  page,
+}) => {
+  // 调用记录是这个 worker 里假 host 的全部记录，先清掉前面用例留下的
+  await fakeHost.control.clearCalls();
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'drafts'));
+  await tree.card
+    .getByRole('button', { name: '新对话', exact: true })
+    .first()
+    .click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.chatTabs()).length).toBe(1);
+  const [first] = await workbench.chatTabs();
+  await expect(workbench.header(first?.cardId ?? '')).toContainText('新对话');
+
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  await workbench.focusWithoutScrolling(projectRow);
+  await page.keyboard.press('Meta+Shift+O');
+  await expect.poll(async () => (await workbench.chatTabs()).length).toBe(2);
+
+  await projectRow.hover(WITHOUT_SCROLLING);
+  await projectRow.getByRole('button', { name: '在这个目录新建对话' }).click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.chatTabs()).length).toBe(3);
+  const third = (await workbench.chatTabs()).at(-1);
+  await expect.poll(() => workbench.draftWorkspaceOf(third?.tabId ?? '')).toBe(project.workspaceId);
+  await expect(tree.card.locator('[data-kind="conversation"]')).toHaveCount(0);
+  expect((await fakeHost.control.calls()).filter(({ method }) => method === 'create')).toEqual([]);
+});

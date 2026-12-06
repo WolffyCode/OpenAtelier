@@ -10,6 +10,16 @@ import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 // 对话树的卡片类型
 const TREE_CARD = 'openatelier.agents/tree';
 
+// 对话卡的组件 id（就是它模型的 type）
+const CHAT_COMPONENT = 'openatelier.agents/chat';
+
+/** 画布上一个对话卡页签。 */
+export interface ChatTab {
+  readonly cardId: string;
+  readonly tabId: string;
+  readonly params: unknown;
+}
+
 /** 页面上的一棵对话树：卡片、页签，以及树的根元素。 */
 export interface TreeCard {
   readonly cardId: string;
@@ -41,6 +51,27 @@ export class TreePage extends WorkbenchPage {
         this.page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state ?? null),
       )
       .toBe('online');
+  }
+
+  /** 画布上开着的对话卡页签：在哪张卡、页签 id、打开的是哪个对话。 */
+  async chatTabs(): Promise<ChatTab[]> {
+    const canvas = await this.canvas();
+    return canvas.cards.flatMap((card) =>
+      card.tabs.flatMap((tab) =>
+        tab.kind === 'content' && tab.component === CHAT_COMPONENT
+          ? [{ cardId: card.id, tabId: tab.id, params: tab.params }]
+          : [],
+      ),
+    );
+  }
+
+  /** 对话卡页签里草稿放进的目录（不放项目时是 `null`）；不是草稿、还没拿到对话数据时是 `undefined`。 */
+  async draftWorkspaceOf(tabId: string): Promise<string | null | undefined> {
+    const draft = draftOf(await this.tabState(tabId));
+    if (draft === undefined || !('workspaceId' in draft)) {
+      return undefined;
+    }
+    return typeof draft.workspaceId === 'string' ? draft.workspaceId : null;
   }
 
   /** 把还没写的布局和页签内容马上写进存储，刷新页面前用。 */
@@ -79,6 +110,21 @@ export class TreePage extends WorkbenchPage {
     await expect(this.row(tree, projectKeyOf(project))).toBeVisible();
     return project;
   }
+}
+
+function objectField(value: unknown, field: string): object | undefined {
+  if (typeof value !== 'object' || value === null || !(field in value)) {
+    return undefined;
+  }
+  const fieldValue: unknown = Reflect.get(value, field);
+  return typeof fieldValue === 'object' && fieldValue !== null ? fieldValue : undefined;
+}
+
+// 对话卡模型状态里的草稿：对话还是草稿时才有
+function draftOf(state: unknown): object | undefined {
+  const conversation = objectField(state, 'conversation');
+  const isDraft = conversation !== undefined && Reflect.get(conversation, 'phase') === 'draft';
+  return isDraft ? objectField(conversation, 'draft') : undefined;
 }
 
 function treeProjectsOf(state: unknown): readonly TreeProjectState[] {
