@@ -8,12 +8,16 @@ import {
 } from '@openatelier/sdk';
 import type { EngineItem } from './engine-shapes.ts';
 import type { EngineRow } from './projection.ts';
+import { isQuestionTool, toQuestionDetail } from './question.ts';
 
 type ToolCall = Extract<EngineItem, { type: 'tool_call' }>;
 interface KindAndData {
   readonly kind: ChatItem['kind'];
   readonly data: unknown;
 }
+
+// 翻条目时遇到认不出、只能退回去的情况往哪记（调用方的日志）
+type TranslateLog = (message: string, details: Record<string, unknown>) => void;
 
 // 引擎工具调用细节的 type → 我们的条目类型
 const TOOL_KINDS = {
@@ -64,8 +68,27 @@ function toolItemData(item: ToolCall) {
   };
 }
 
+// 提问工具的调用翻成 tool.question；问题列表解析不了就照旧按细节的 type 翻，不弄坏整条流。
+// 运行中解析不了不记日志：claude 的入参是一段段流进来的，引擎每收到一段就推一行半截的（0.19.1
+// providers/claude/agent.ts 的 handleToolInputDelta），结束时还认不出才是真的认不出
+function toolCallContent(item: ToolCall, log: TranslateLog): KindAndData {
+  const data = toolItemData(item);
+  if (!isQuestionTool(item)) {
+    return { kind: TOOL_KINDS[data.detail.type], data };
+  }
+  const question = toQuestionDetail(item);
+  if (question === undefined) {
+    if (item.status !== 'running') {
+      log('认不出提问工具的问题列表，照普通工具调用翻', { name: item.name, status: item.status });
+    }
+    return { kind: TOOL_KINDS[data.detail.type], data };
+  }
+  return { kind: 'tool.question', data: { ...data, detail: question } };
+}
+
 type Converter<Type extends EngineItem['type']> = (
   item: Extract<EngineItem, { type: Type }>,
+  log: TranslateLog,
 ) => KindAndData | undefined;
 
 // 每一类引擎条目怎么翻：条目类型和 data。引擎的 plugin 条目不往外送
@@ -76,10 +99,7 @@ const CONVERTERS: { readonly [Type in EngineItem['type']]: Converter<Type> } = {
   }),
   assistant_message: (item) => ({ kind: 'message.assistant', data: { text: item.text } }),
   reasoning: (item) => ({ kind: 'reasoning', data: { text: item.text } }),
-  tool_call: (item) => {
-    const data = toolItemData(item);
-    return { kind: TOOL_KINDS[data.detail.type], data };
-  },
+  tool_call: toolCallContent,
   todo: (item) => ({ kind: 'todo', data: { items: item.items } }),
   error: (item) => ({ kind: 'error', data: { message: item.message } }),
   notification: (item) => ({
@@ -91,9 +111,12 @@ const CONVERTERS: { readonly [Type in EngineItem['type']]: Converter<Type> } = {
   plugin: () => undefined,
 };
 
-function kindAndData<Type extends EngineItem['type']>(item: Extract<EngineItem, { type: Type }>) {
+function kindAndData<Type extends EngineItem['type']>(
+  item: Extract<EngineItem, { type: Type }>,
+  log: TranslateLog,
+) {
   const convert: Converter<Type> = CONVERTERS[item.type];
-  return convert(item);
+  return convert(item, log);
 }
 
 function compactionData(item: Extract<EngineItem, { type: 'compaction' }>) {
@@ -116,10 +139,11 @@ function providerSwitchData(item: Extract<EngineItem, { type: 'provider_switch' 
 
 /**
  * 一行合好的引擎条目 → 协议里的条目，按协议的 schema 校验后返回。引擎插件贡献的条目不往外送，返回 `undefined`。
+ * 提问工具的调用翻成 `tool.question`，认不出时照普通工具调用翻、记进 `log`。
  * @throws 翻出来的条目不合协议时（引擎改了我们读的字段）
  */
-export function toChatItem(row: EngineRow, epoch: string): ChatItem | undefined {
-  const content = kindAndData(row.item);
+export function toChatItem(row: EngineRow, epoch: string, log: TranslateLog): ChatItem | undefined {
+  const content = kindAndData(row.item, log);
   if (content === undefined) {
     return undefined;
   }

@@ -140,7 +140,7 @@ export class TimelineFeed {
   }
 
   private page(rows: readonly EngineRow[], isReset: boolean): TimelinePage {
-    const items = rows.flatMap((row) => toChatItem(row, this.epoch) ?? []);
+    const items = rows.flatMap((row) => toChatItem(row, this.epoch, this.log) ?? []);
     const first = rows[0];
     return {
       epoch: this.epoch,
@@ -231,7 +231,7 @@ export class TimelineFeed {
   }
 
   private publish(row: EngineRow): void {
-    const item = toChatItem(row, this.epoch);
+    const item = toChatItem(row, this.epoch, this.log);
     if (item === undefined) {
       return;
     }

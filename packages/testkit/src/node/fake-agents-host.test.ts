@@ -186,6 +186,65 @@ describe('假 host：对话服务', () => {
     });
   });
 
+  test('create 不给目录：建在这个对话的私有目录里，目录的 kind 是 private；重放只有一个；普通目录是 project（需求 0033）', async () => {
+    const agentId = newAgentId();
+    const input = {
+      hostId,
+      agentId,
+      provider: 'claude',
+      message: { messageId: randomUUID(), text: '不放项目' },
+    };
+    const created = await agents().call('create', input);
+    expect(created.cwd.endsWith(`/private/${agentId}`)).toBe(true);
+    const privateWorkspace = await workspaces().call('open', { hostId, path: created.cwd });
+    expect(privateWorkspace).toMatchObject({ id: created.workspaceId, kind: 'private' });
+    await expect(agents().call('create', input)).resolves.toEqual(created);
+    expect((await openedWorkspace('project-repo')).kind).toBe('project');
+  });
+
+  test('改名、恢复归档、改设置、清未读、重开照引擎插件的规则改对话；排队的撤回、提前都回 NOT_FOUND（需求 0033）', async () => {
+    const workspace = await openedWorkspace('settings-repo');
+    const agent = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      requiresAttention: true,
+      attentionReason: 'finished',
+      attentionTimestamp: new Date().toISOString(),
+    });
+    await fake.control.putAgent(agent);
+    const ref = { hostId, agentId: agent.id };
+    await agents().call('rename', { ...ref, title: '新标题' });
+    await agents().call('clearAttention', ref);
+    expect(await agents().call('get', ref)).toMatchObject({
+      title: '新标题',
+      requiresAttention: false,
+    });
+    await expect(
+      agents().call('applyConfig', { ...ref, expectedProvider: 'codex', model: 'm' }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(
+      agents().call('applyConfig', {
+        ...ref,
+        expectedProvider: 'claude',
+        model: 'm',
+        modeId: 'plan',
+      }),
+    ).resolves.toMatchObject({ model: 'm', currentModeId: 'plan' });
+    await expect(agents().call('unarchive', ref)).resolves.toMatchObject({ archivedAt: null });
+    await agents().call('archive', ref);
+    await expect(agents().call('unarchive', ref)).resolves.toMatchObject({ archivedAt: null });
+    await agents().call('archive', ref);
+    await expect(agents().call('reload', ref)).resolves.toMatchObject({ archivedAt: null });
+    const queued = { ...ref, messageId: 'queued-1' };
+    await expect(agents().call('withdrawQueued', queued)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(
+      agents().call('promoteQueued', { ...queued, activeTurnBehavior: 'steer' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   test('cancel：运行中的变回空闲并推出去，不在跑的不变；没有这个对话回 NOT_FOUND', async () => {
     const workspace = await openedWorkspace('cancel-repo');
     const running = fakeAgent({

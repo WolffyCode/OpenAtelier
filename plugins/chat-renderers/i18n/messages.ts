@@ -42,6 +42,10 @@ export const messages = defineMessages({
     submitAnswer: '提交',
     otherAnswer: '其他，自己写',
     questionUnreadable: '这个提问的格式认不出来',
+    questionAsked: '问了 {n} 个问题',
+    questionAnswered: '已回答',
+    questionUnanswered: '还没回答',
+    questionNoAnswer: '没回答',
   },
   en: {
     copy: 'Copy',
@@ -84,6 +88,10 @@ export const messages = defineMessages({
     submitAnswer: 'Submit',
     otherAnswer: 'Other, type your own',
     questionUnreadable: 'This question could not be read',
+    questionAsked: 'Asked {n} questions',
+    questionAnswered: 'answered',
+    questionUnanswered: 'not answered yet',
+    questionNoAnswer: 'No answer',
   },
 });
 
