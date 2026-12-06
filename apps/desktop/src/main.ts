@@ -3,16 +3,25 @@ import {
   isFullScreenShortcut,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
-import { app, BrowserWindow, net, protocol } from 'electron';
+import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
+import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // 页面从注册成 standard、secure 的自定义 scheme 加载：非 standard 的 scheme（包括 file://）用不了
-// IndexedDB，也拿不到 navigator.locks 这类只在安全上下文里有的能力。以后还要拉起、守护 host
+// IndexedDB，也拿不到 navigator.locks 这类只在安全上下文里有的能力
 const SCHEME = 'openatelier';
 const PAGE_URL = `${SCHEME}://app/index.html`;
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
+// 跟 preload.cjs 里的一样，改了要一起改
+const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
+const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
+// host 的数据目录（技术方案「目录与命名」）：正式版和没打包的开发版分开，测试给 OPENATELIER_HOME
+const HOST_HOME_NAME = '.openatelier';
+const DEV_HOST_HOME_NAME = '.openatelier-dev';
 const DEV_APP_NAME = 'OpenAtelier Dev';
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
@@ -39,6 +48,26 @@ function chooseDataDirectory(): void {
     app.setPath('userData', join(app.getPath('appData'), DEV_APP_NAME));
   }
 }
+
+/** host 的数据目录：测试时是 OPENATELIER_HOME；没打包的开发版不跟正式版共用。 */
+function hostHome(): string {
+  const home = process.env.OPENATELIER_HOME;
+  if (home !== undefined && home !== '') {
+    return home;
+  }
+  return join(homedir(), app.isPackaged ? HOST_HOME_NAME : DEV_HOST_HOME_NAME);
+}
+
+// 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节），它直接跑得了入口的 TS 源码
+const localHost = new LocalHost({
+  home: hostHome(),
+  command: {
+    executable: process.execPath,
+    args: [HOST_ENTRY],
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  },
+  log: (message) => console.log(`[host] ${message}`),
+});
 
 // 这两样都只能在应用 ready 之前做
 protocol.registerSchemesAsPrivileged([
@@ -112,31 +141,47 @@ function toggleFullScreenOnShortcut(window: BrowserWindow): void {
   });
 }
 
+// 页面经 preload 要本机 host 的地址和凭据（等 host 起好）；重新拉起换了端口时推给每个窗口
+function serveLocalHost(): void {
+  ipcMain.handle(LOCAL_HOST_CHANNEL, () => localHost.start());
+  localHost.onEndpointChange((endpoint) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(LOCAL_HOST_CHANGED_CHANNEL, endpoint);
+    }
+  });
+}
+
 async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
+  serveLocalHost();
+  // 不等 host 起好再开窗口：画布从本地存储读，先画出来
+  localHost.start().catch((error: unknown) => console.error('本机 host 没起来', error));
   const mainWindow = new BrowserWindow({
     title: 'OpenAtelier',
     titleBarStyle: 'hidden',
     titleBarOverlay: { height: TITLEBAR_HEIGHT },
     trafficLightPosition: { x: TRAFFIC_LIGHTS_LEFT, y: TRAFFIC_LIGHTS_TOP },
+    webPreferences: { preload: PRELOAD },
   });
   closeAfterFlush(mainWindow);
   toggleFullScreenOnShortcut(mainWindow);
   await mainWindow.loadURL(PAGE_URL);
 }
 
-// 退出应用时先让所有窗口写完，再真的退出
+// 退出应用时先让所有窗口写完，再停掉拉起的 host（关掉后要不要留在后台以后再定，现在跟着退出），最后真的退出
 app.on('before-quit', (event) => {
   if (isQuitPrepared) {
     return;
   }
   event.preventDefault();
   const closing = [...openWindows];
-  void Promise.all(closing.map((window) => prepareToClose(window))).then(() => {
-    closing.forEach((window) => preparedWindows.add(window));
-    isQuitPrepared = true;
-    app.quit();
-  });
+  void Promise.all(closing.map((window) => prepareToClose(window)))
+    .then(() => localHost.stop())
+    .then(() => {
+      closing.forEach((window) => preparedWindows.add(window));
+      isQuitPrepared = true;
+      app.quit();
+    });
 });
 
 // 不用顶层 await：模块求值要尽快结束，Playwright 的 Electron 驱动要等它结束才能接管

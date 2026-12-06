@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { issueWindowCredential, loadHostId } from './identity.ts';
+import { issueWindowCredential, loadHostId, MIN_WINDOW_CREDENTIAL_LENGTH } from './identity.ts';
 
 const directories: string[] = [];
 
@@ -35,6 +35,18 @@ describe('窗口凭据', () => {
   test('没给文件时不签，谁都连不上', async () => {
     const credentials = await issueWindowCredential(undefined);
     expect(credentials.verify('anything')).toBe(false);
+  });
+
+  test('再认的凭据跟文件里的一样都能连；太短的不认', async () => {
+    const directory = await temporaryDirectory();
+    const file = join(directory, 'credential');
+    const credentials = await issueWindowCredential(file);
+    const fromLauncher = 'l'.repeat(MIN_WINDOW_CREDENTIAL_LENGTH);
+    credentials.allow(fromLauncher);
+    expect(credentials.verify(fromLauncher)).toBe(true);
+    expect(credentials.verify(await readFile(file, 'utf8'))).toBe(true);
+    expect(() => credentials.allow('short')).toThrow('至少');
+    expect(credentials.verify('short')).toBe(false);
   });
 });
 

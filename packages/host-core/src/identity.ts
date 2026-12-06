@@ -54,30 +54,55 @@ export function newHostEpoch(): string {
   return ulid();
 }
 
-/** 窗口凭据的核对。主链路只有一种窗口凭据。 */
+/** 窗口凭据最短几个字符：跟 host 自己签的一样是 32 字节随机数的 base64url，短了猜得出来。 */
+export const MIN_WINDOW_CREDENTIAL_LENGTH = 43;
+
+/** 窗口凭据的核对。主链路只有一种角色 `window`，凭据可以有几份：测试凭据文件里的、拉起 host 的一方给的。 */
 export interface WindowCredentials {
   /** `hello` 带来的凭据对不对；定长比较，不按长短泄露信息。 */
   verify(credential: string): boolean;
+  /**
+   * 再认一份凭据。
+   * @throws 短于 {@link MIN_WINDOW_CREDENTIAL_LENGTH} 时
+   */
+  allow(credential: string): void;
 }
 
 function digest(value: string): Buffer {
   return createHash('sha256').update(value).digest();
 }
 
+function createWindowCredentials(): WindowCredentials {
+  const allowed: Buffer[] = [];
+  return {
+    verify(candidate) {
+      const candidateDigest = digest(candidate);
+      return allowed.some((expected) => timingSafeEqual(candidateDigest, expected));
+    },
+    allow(credential) {
+      if (credential.length < MIN_WINDOW_CREDENTIAL_LENGTH) {
+        throw new Error(`窗口凭据至少要 ${MIN_WINDOW_CREDENTIAL_LENGTH} 个字符`);
+      }
+      allowed.push(digest(credential));
+    },
+  };
+}
+
 /**
- * 签窗口凭据。给了文件就签一份写进去（0600），只在内存里留一份；不给就不签，谁都连不上。
- * 主链路上只有测试和开发经这个文件拿凭据，配对是以后的需求。
+ * 窗口凭据：给了文件就签一份写进去（0600），只在内存里留一份；之后经 `allow` 再认拉起 host 的一方给的。
+ * 一份都没有时谁都连不上。测试凭据文件只给测试和开发用，配对是以后的需求。
  */
 export async function issueWindowCredential(
   credentialFile: string | undefined,
 ): Promise<WindowCredentials> {
+  const credentials = createWindowCredentials();
   if (credentialFile === undefined) {
-    return { verify: () => false };
+    return credentials;
   }
   const credential = randomBytes(CREDENTIAL_BYTES).toString('base64url');
   await writeFile(credentialFile, credential, { mode: PRIVATE_FILE_MODE });
   // 文件已经存在时 mode 不生效，再设一遍
   await chmod(credentialFile, PRIVATE_FILE_MODE);
-  const expected = digest(credential);
-  return { verify: (candidate) => timingSafeEqual(digest(candidate), expected) };
+  credentials.allow(credential);
+  return credentials;
 }
