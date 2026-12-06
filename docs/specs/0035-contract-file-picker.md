@@ -1,0 +1,146 @@
+# 0035 插件弹层和文件选择接口
+
+> **状态：** 进行中
+> **分支：** `feat/contract-file-picker`
+
+## 背景
+
+文件选择器是独立插件 `plugins/file-picker`（`openatelier.file-picker`），对话树「添加项目」、新对话「选目录」，以后配置里选 skill 目录、选提示词文件、输入区选图片，都调它；Mac 上也不弹系统对话框，因为要能在 A 电脑上选 B 电脑的目录。
+
+现在插件能登记的只有组件和卡片类型，弹层只在 `workbench` 内部（菜单、确认框、提示），插件做不了自己的弹层；别的插件也没有调文件选择器的接口；客户端调 host 的文件服务没有现成的代理。0028 已经把选择器的排序、只画看得见的、键盘表、选中、路径补全、能不能选这些规则做成了纯模型，这份接着补：插件弹层的机制、`ctx.filePicker.pick`、把规则串起来的选择器模型和命令、测试用的假文件服务和最简测试视图。真界面另一条线做，不在这份里。
+
+## 用户场景
+
+1. 对话树卡的模型调 `ctx.filePicker.pick({ hostId, mode: 'directory', title, confirmLabel, disabled })`，选择器弹出来；用户进几层目录、选中一个、点主按钮，Promise 拿到 `{ hostId, paths: [目录] }`，树把它加成项目。
+2. 用户按 Esc 或点取消，Promise 拿到 `null`，焦点回到点「添加项目」之前的地方。
+3. 这棵树已经加过的目录看得见、点得开，但选中时主按钮不可点，底下写原因。
+4. 5000 项的目录，打开到第一屏不超过 200 ms；在过滤框里打字，列表跟着变，每个按键不超过 16 ms。
+5. 没有界面时，端到端测试经测试钩子起选择器、驱动它的命令，拿到选中的路径。
+
+## 验收标准
+
+### 插件弹层
+
+- [ ] 插件经 `ctx.overlays.register(defineOverlay({ model, result, views, title }))` 登记弹层；登记是插件的副作用，插件卸掉时自动撤掉；同一个 id 登记两次报错。
+- [ ] `ctx.overlays.open(overlay, params)` 按弹层模型的 `params` 校验参数，建模型、画出弹层，返回 Promise：模型调 `ctx.overlays.resolve(result)` 时按 `result` 校验后兑现成结果，调 `ctx.overlays.cancel()` 时兑现成 `null`；关掉后模型销毁。没登记的弹层、参数不合 schema 时 Promise 失败。
+- [ ] 同一时间只有一个弹层：已经有一个开着时再 `open`，Promise 失败，开着的那个不受影响。
+- [ ] 弹层里按 Esc 关掉、兑现成 `null`；弹层自己的视图处理了 Esc（`preventDefault`）时不关，外壳也不拿它去还原放大的卡。
+- [ ] 关掉后焦点回到打开之前有焦点的元素。
+- [ ] 弹层开着时它的登记被撤掉，兑现成 `null`。
+- [ ] `resolve` 的结果不合 `result` schema 时 `resolve` 抛错，弹层不关；不在弹层模型里调 `resolve`、`cancel` 时抛错。
+
+### 文件选择接口
+
+- [ ] `ctx.filePicker.pick(options)` 的入参和出参照设计：`hostId`、`lockHost?`、`mode`、`title`、`subtitle?`、`confirmLabel`、`startPath?`、`rememberKey?`、`filters?`、`disabled?`、`allowCreateFolder?`，回 `{ hostId, paths } | null`；接口和类型在 `sdk`，别的插件只依赖 `sdk` 就能调。
+- [ ] 客户端装上 `ctx.hosts` 时顺带提供 `ctx.fs`（`ctx.hosts.proxy(fsContract)`），跟 `ctx.agents`、`ctx.workspaces` 一样。
+
+### 选择器模型
+
+- [ ] 打开时进 `startPath`；同一个 `rememberKey`、同一台电脑上次停在哪就从哪开始；都没有时进主目录（`places` 的 `home`）。
+- [ ] 进目录先出第一页再拉完剩下的；换目录时取消上一次还没读完的（读请求带取消信号）；读失败（不存在、没权限、超时）时状态里写明是哪种，不关弹层。
+- [ ] 命令：进入目录、上一级、返回、前进、选中（点击、⌘ 点击、⇧ 点击、方向键，照 0028 的选中规则）、改过滤词、换看法、改排序、显示隐藏文件、新建文件夹（`allowCreateFolder` 时）、确认、取消。
+- [ ] 列表按 0028 的排序规则排、按过滤词筛（照 0028 的「搜索当前目录」）、按 `filters` 筛扩展名；同一份目录、同样的设置只排一次。
+- [ ] 能不能选、按主按钮会交出去什么照 0028 的规则：`disabled` 里的路径看得见、点得开、不能选；选目录时什么都没选交出去的是当前目录；有阻碍时「确认」不做事。
+- [ ] 确认时 `resolve({ hostId, paths })`；记下这个 `rememberKey` 在这台电脑上停在的目录。
+
+### 测试工具
+
+- [ ] `testkit` 有假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`、`mkdir`，能设延迟、能被取消信号停下，能造 5000 项的目录。
+- [ ] `plugins/file-picker` 里有一个最简测试视图（不是界面稿）：列出当前目录、过滤框、主按钮和取消按钮，够测试用。真界面另一条线做，到时换掉它。
+- [ ] 测试钩子：`openatelierTest.filePicker.pick(options)` 起选择器；`openatelierTest.overlays.current()` 读开着的弹层（id 和模型状态），`openatelierTest.overlays.dispatch(command, input)` 调它的命令。
+
+### 端到端
+
+- [ ] 测试构建连上 testkit 起的真 host，经测试钩子起选择器、进到临时目录下建好的子目录、确认，拿到的路径一致；再拿它调 `workspaces.open`，回的目录路径一致。
+- [ ] 5000 项的目录：从 `pick` 到第一屏画出来 ≤ 200 ms；在过滤框里打字，按键到列表更新 p95 ≤ 16 ms。
+
+## 已定的默认
+
+都按推荐定：
+
+- **`title`、`subtitle`、`confirmLabel`、`filters[].label`、`disabled[].reason` 是 `DisplayText`**（字符串或待翻译的文字）：调用方是模型，拿不到当前语言；弹层的视图按当前语言显示。对话树卡问过这一条。
+- **`open` 拿弹层定义，不拿 id**：类型跟着定义走，结果的类型就是 `result` schema 的输出。跨插件调用不直接开别人的弹层，走对方提供的服务（比如 `ctx.filePicker`）。
+- **弹层模型怎么交回结果**：模型在命令里调 `ctx.overlays.resolve(result)` / `ctx.overlays.cancel()`，是哪个弹层由框架从调用方的 fiber 认，跟 `ctx.open` 认发起页签一样，模型不用、也不能自报。
+- **同一时间只有一个弹层，第二个 `open` 失败**，不排队、不顶掉前一个：弹层是模态的，用户点不到第二个入口；程序里连开两个是调用方的错，要让它马上看见。
+- **只读的页面也能开弹层**：弹层不写画布。选完以后调用方要写的（比如树加项目）照常被只读挡住。
+- **记住的东西这一版只在内存里**：上次停在哪个目录（每个 `rememberKey`、每台电脑）、看法、排序、显示隐藏文件，刷新就没了。插件还没有自己的存储，等有了再持久化（界面设计第 6 节要的是存在客户端）。「最近使用」归真界面那条线。
+- **`lockHost`、换电脑**：模型里有「换电脑」命令，`lockHost` 时它不做事；第一版只有一台 host，界面不出「电脑」一节。
+- **`PickMode` 归 `sdk`**：0028 在 `plugins/file-picker` 里定义的 `PickMode` 改成从 `sdk` 拿，不留两份。
+- **5000 项的性能用例在最简测试视图上量**：量的是机制（弹层、模型、只画看得见的）的开销，真界面换上以后由界面那条线再量一次。
+
+## 设计
+
+动到 `sdk`、`client-core`、`workbench`、`testkit` 的公开接口，加 `plugins/file-picker` 的入口，入口 `apps/web` 跟着改装配。
+
+### sdk
+
+```ts
+// overlays.ts
+interface OverlayDefinition<State, Specs, Result> {
+  readonly id: string; // 就是模型的类型 id
+  readonly model: ModelDefinition<State, Specs>; // params 就是 open 时的参数
+  readonly result: z.ZodType<Result>;
+  readonly views: { readonly web: ViewSlot };
+  readonly title: (state: State) => DisplayText; // 弹层的无障碍名
+}
+function defineOverlay(spec): OverlayDefinition;
+interface OverlayService {
+  register(overlay: OverlayDefinition): () => Promise<void>;
+  open<Result>(
+    overlay: OverlayDefinition<unknown, CommandSpecs, Result>,
+    params: unknown,
+  ): Promise<Result | null>;
+  resolve(result: unknown): void; // 只能在弹层的模型里调
+  cancel(): void; // 同上
+}
+// file-picker.ts
+interface PickOptions {
+  hostId;
+  lockHost?;
+  mode: PickMode;
+  title: DisplayText;
+  subtitle?;
+  confirmLabel: DisplayText;
+  startPath?;
+  rememberKey?;
+  filters?: { label: DisplayText; extensions: string[] }[];
+  disabled?: { hostId; path; reason: DisplayText }[];
+  allowCreateFolder?;
+}
+interface PickResult {
+  hostId: HostId;
+  paths: string[];
+}
+interface FilePicker {
+  pick(options: PickOptions): Promise<PickResult | null>;
+}
+// declare module 'cordis'：overlays、filePicker、fs（ServiceProxy<typeof fsContract>）
+```
+
+参数的 zod schema（`pickOptionsSchema`）也在 `sdk`，弹层模型的 `params` 直接用它。
+
+### client-core
+
+- 弹层登记表和「当前弹层」：登记、撤销、`open` 建模型实例（挂在根上，不挂在哪张画布下）、认调用方 fiber、兑现 Promise、销毁；运行时给界面一个订阅（开了、关了）。
+- `HostsService` 顺带提供 `ctx.fs`。
+
+### workbench
+
+- 浮层里画当前弹层：遮罩、居中、取弹层视图渲染；Esc（视图没处理时）取消；记下打开前的焦点，关掉后还回去。滚动条照统一规则：平时隐藏，悬停才出 6px 半透明细条。
+
+### plugins/file-picker
+
+- `src/client/index.ts`：入口 `apply(ctx)`，登记选择器弹层，提供 `ctx.filePicker`。
+- `src/client/models/picker.ts`：选择器模型，状态和命令见验收标准，数据经 `ctx.fs`，规则用 0028 的那些纯函数。
+- `src/client/views/`：最简测试视图。
+
+### testkit、apps/web
+
+- 假文件服务（给 `ctx.fs` 用的代理）。
+- 测试钩子多 `filePicker`、`overlays`。
+- `apps/web` 装上 `plugins/file-picker`。
+
+## 验收记录
+
+| 验收标准 | 怎么验的 |
+| -------- | -------- |
