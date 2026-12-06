@@ -2,7 +2,7 @@ import { defineOverlay, pickResultSchema, type Context, type FilePicker } from '
 import { webView } from '@openatelier/ui';
 import { createPickerMemory } from './models/picker-memory.ts';
 import { createPickerModel } from './models/picker.ts';
-import { PickerTestView } from './views/picker-test-view.tsx';
+import { PickerView } from './views/picker-view.tsx';
 
 /** 插件 id。 */
 export const name = 'openatelier.file-picker';
@@ -18,7 +18,7 @@ export function apply(ctx: Context): void {
   const overlay = defineOverlay({
     model: createPickerModel(createPickerMemory()),
     result: pickResultSchema,
-    views: { web: webView(PickerTestView) },
+    views: { web: webView(PickerView) },
     title: (state) => state.options.title,
   });
   ctx.overlays.register(overlay);
