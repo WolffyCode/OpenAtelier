@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project, treeData } from './test-agents.ts';
+import { archivedRowsOf } from './tree-archived.ts';
 import { neighborKey, rowKeyCommand, stepKey } from './tree-navigation.ts';
 import {
   projectKeyOf,
@@ -120,5 +121,29 @@ describe('行上的键对应的命令', () => {
       input: { key: projectKeyOf(REPO), isExpanded: false },
     });
     expect(rowKeyCommand(rowOfKind(rows, 'empty'), 'open', rows)).toBeUndefined();
+  });
+
+  test('已归档：↩ 在「已归档 N ›」上进视图、在归档的对话上打开、在「加载更多」上再列；↑↓ 跳过组名', () => {
+    const view = { projects: [REPO], collapsedKeys: [], expandedKeys: [], selectedKey: null };
+    const archived = Array.from({ length: 13 }, (_unused, index) =>
+      agentIn('repo', { archivedAt: `2026-12-05T11:${String(index).padStart(2, '0')}:00Z` }),
+    );
+    const listRows = treeRowsOf(view, treeData(archived));
+    expect(rowKeyCommand(rowOfKind(listRows, 'archivedEntry'), 'open', listRows)).toEqual({
+      command: 'openArchived',
+      input: { scope: null },
+    });
+    const rows = archivedRowsOf(view, treeData(archived), { scope: null, shownCount: 12 });
+    const first = rowOfKind(rows, 'archived');
+    expect(neighborKey(rows, null, 'next')).toBe(first.key);
+    expect(rowKeyCommand(first, 'open', rows)).toMatchObject({
+      command: 'openConversation',
+      input: { hostId: HOST },
+    });
+    expect(rowKeyCommand(first, 'archive', rows)).toBeUndefined();
+    expect(rowKeyCommand(rowOfKind(rows, 'loadMore'), 'open', rows)).toEqual({
+      command: 'showMoreArchived',
+      input: {},
+    });
   });
 });

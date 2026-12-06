@@ -4,8 +4,8 @@ import {
   activityTimeOf,
   conversationKeyOf,
   groupConversations,
-  lastSegmentOf,
   projectKeyOf,
+  projectNameOf,
   SECTION_KEYS,
   type TreeConversation,
   type TreeData,
@@ -100,7 +100,7 @@ export function searchTree(
   const { byProject, chats } = groupConversations(view, data);
   const projectGroups = view.projects.map((project) => {
     const key = projectKeyOf(project);
-    const name = data.workspaces[key]?.name ?? lastSegmentOf(project.path);
+    const name = projectNameOf(project, data);
     return searchGroup({ key, name, conversations: byProject.get(key) ?? [] }, query);
   });
   const chatGroup = searchGroup(

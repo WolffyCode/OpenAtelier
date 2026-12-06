@@ -11,7 +11,7 @@ import {
 } from './test-services.ts';
 import { CHAT_TYPE } from './chat.ts';
 import { treeModel, withProjectAdded, type TreeState } from './tree.ts';
-import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
+import { ARCHIVED_ENTRY_KEY, conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
 
@@ -345,6 +345,86 @@ describe('对话树的模型', () => {
     await tree.dispatch('archiveConversation', { hostId: HOST, agentId: agent.id });
     expect(tree.getState().notice).toEqual({ kind: 'archiveFailed', reason: 'host 拒了' });
     expect(tree.getState().lastArchived).toBeNull();
+  });
+
+  test('已归档视图：进出、只看一处、加载更多；退出时选中进来的那一行；跟搜索一次只开一个', async () => {
+    const tree = await createTree();
+    const repoKey = projectKeyOf(project('repo'));
+    await tree.dispatch('openSearch', {});
+    await tree.dispatch('openArchived', { scope: repoKey });
+    expect(tree.getState()).toMatchObject({
+      archivedView: { scope: repoKey, shownCount: 12 },
+      searchQuery: null,
+    });
+    await tree.dispatch('showMoreArchived', {});
+    expect(tree.getState().archivedView).toEqual({ scope: repoKey, shownCount: 24 });
+    await tree.dispatch('closeArchived', {});
+    expect(tree.getState()).toMatchObject({ archivedView: null, selectedKey: repoKey });
+    await tree.dispatch('openArchived', { scope: null });
+    await tree.dispatch('closeArchived', {});
+    expect(tree.getState().selectedKey).toBe(ARCHIVED_ENTRY_KEY);
+    await tree.dispatch('openArchived', { scope: null });
+    await tree.dispatch('openSearch', {});
+    expect(tree.getState()).toMatchObject({ archivedView: null, searchQuery: '' });
+  });
+
+  test('在已归档视图里恢复：调 agents.unarchive，选中挪到下一个；底部撤销的是它时撤销条收起', async () => {
+    const agents = createFakeAgents({});
+    const conversations = fakeConversations();
+    const repo = project('repo');
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+      workspaces: fakeWorkspaces({
+        id: repo.workspaceId,
+        path: repo.path,
+        name: 'repo',
+        kind: 'project',
+      }).service,
+    });
+    await tree.dispatch('addProject', { path: repo.path });
+    const newer = agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' });
+    const older = agentIn('repo', { archivedAt: '2026-12-04T11:00:00Z' });
+    conversations.setList({ isLoaded: true, agents: [older.agent, newer.agent] });
+    const ref = { hostId: HOST, agentId: newer.agent.id };
+    await tree.dispatch('archiveConversation', ref);
+    await tree.dispatch('openArchived', { scope: null });
+    await tree.dispatch('moveSelection', { direction: 'next' });
+    expect(tree.getState().selectedKey).toBe(conversationKeyOf(HOST, newer.agent.id));
+    await tree.dispatch('unarchiveConversation', ref);
+    expect(agents.calls.at(-1)).toEqual({ method: 'unarchive', input: ref });
+    expect(tree.getState().selectedKey).toBe(conversationKeyOf(HOST, older.agent.id));
+    expect(tree.getState().lastArchived).toBeNull();
+  });
+
+  test('恢复失败：顶上提示原因，选中不动', async () => {
+    const agents = createFakeAgents({ failures: { unarchive: new Error('host 拒了') } });
+    const tree = await createTree({ agents: agents.proxy });
+    const key = conversationKeyOf(HOST, AGENT);
+    await tree.dispatch('select', { key });
+    await tree.dispatch('unarchiveConversation', { hostId: HOST, agentId: AGENT });
+    expect(tree.getState().notice).toEqual({ kind: 'unarchiveFailed', reason: 'host 拒了' });
+    expect(tree.getState().selectedKey).toBe(key);
+  });
+
+  test('存下来的有在不在已归档视图、只看哪一处，不存列到第几个；第 1 版存的升上来是不在已归档视图', async () => {
+    const tree = await createTree();
+    expect(tree.snapshot()).toMatchObject({ archivedView: null });
+    await tree.dispatch('openArchived', { scope: SECTION_KEYS.chats });
+    await tree.dispatch('showMoreArchived', {});
+    expect(tree.snapshot()).toMatchObject({ archivedView: { scope: SECTION_KEYS.chats } });
+    const firstVersion = { projects: [], collapsedKeys: [], expandedKeys: [], searchQuery: null };
+    expect(treeModel.migrate?.(firstVersion, 1)).toEqual({ ...firstVersion, archivedView: null });
+    expect(() => treeModel.migrate?.(firstVersion, 0)).toThrow('认不出第 0 版');
+  });
+
+  test('移除只看着的那个项目：已归档视图改成看全部', async () => {
+    const tree = await createTree();
+    const repo = project('repo');
+    await tree.dispatch('openArchived', { scope: projectKeyOf(repo) });
+    await tree.dispatch('removeProject', { hostId: repo.hostId, workspaceId: repo.workspaceId });
+    expect(tree.getState().archivedView).toBeNull();
   });
 
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {

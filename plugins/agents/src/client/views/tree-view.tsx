@@ -13,12 +13,14 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { treeModel, TreeState } from '../models/tree.ts';
+import { archivedHeaderOf, visibleRowsOf } from '../models/tree-archived.ts';
 import { keyActionOf, ROW_KEYS } from '../models/tree-keys.ts';
 import { menuOfRow, type TreeMenuEntry } from '../models/tree-menus.ts';
 import {
@@ -28,8 +30,9 @@ import {
   type RowKeyAction,
   type TreeCommandCall,
 } from '../models/tree-navigation.ts';
-import { treeRowsOf, type TreeRow } from '../models/tree-rows.ts';
+import type { TreeRow } from '../models/tree-rows.ts';
 import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
+import { ArchivedHeaderBar, NoArchived } from './tree-archived-view.tsx';
 import { ArchiveConfirmBar, BackendBanner, NoticeBar, UndoBar, useNow } from './tree-banner.tsx';
 import { TreeMenu } from './tree-menu.tsx';
 import { TreeRowView, type RowHandlers } from './tree-row.tsx';
@@ -92,7 +95,7 @@ function menuLabelOf(row: TreeRow, text: Text): string {
   if (row.kind === 'project') {
     return formatMessage(text.menuOf, { name: row.name });
   }
-  if (row.kind === 'conversation') {
+  if (row.kind === 'conversation' || row.kind === 'archived') {
     return formatMessage(text.menuOf, { name: row.title ?? text.untitled });
   }
   const name = row.kind === 'section' && row.section === 'projects' ? text.projects : text.chats;
@@ -156,6 +159,11 @@ function rowHandlersOf(
         void model.dispatch('archiveConversation', { hostId: row.hostId, agentId: row.agentId });
       }
     },
+    onUnarchive: (row) => {
+      if (row.kind === 'archived') {
+        void model.dispatch('unarchiveConversation', { hostId: row.hostId, agentId: row.agentId });
+      }
+    },
     onNewConversation: (row) => {
       const input =
         row.kind === 'project'
@@ -167,8 +175,8 @@ function rowHandlersOf(
 }
 
 /**
- * 焦点在行上时的键盘：认下的键转成命令、不往外传；这一行上没意思的键照旧往外传（比如 Esc 交给外壳）。
- * 键盘把选中挪到哪一行，就把焦点给那一行并滚进视野；点鼠标选中的不抢焦点。
+ * 焦点在行上时的键盘：认下的键转成命令、不往外传；这一行上没意思的键照旧往外传（比如列表上的 Esc 交给外壳，
+ * 已归档视图里的 Esc 是 `onBack`）。键盘把选中挪到哪一行，就把焦点给那一行并滚进视野；点鼠标选中的不抢焦点。
  */
 function useListKeyboard(
   model: TreeHandle,
@@ -177,9 +185,10 @@ function useListKeyboard(
     readonly selectedKey: string | null;
     readonly handlers: RowHandlers;
     readonly body: RefObject<HTMLDivElement | null>;
+    readonly onBack: (() => void) | undefined;
   },
 ): { readonly rowElements: RowElements; readonly onKeyDown: (event: KeyboardEvent) => void } {
-  const { rows, selectedKey, handlers, body } = list;
+  const { rows, selectedKey, handlers, body, onBack } = list;
   const rowElements = useRef(new Map<string, HTMLDivElement>());
   const isKeyboardMove = useRef(false);
   useEffect(() => {
@@ -196,7 +205,7 @@ function useListKeyboard(
     handlers.onMenu(row, { x: box?.left ?? 0, y: box?.bottom ?? 0 });
     return true;
   };
-  const runKey = (row: TreeRow, action: Exclude<RowKeyAction, 'menu'>): boolean => {
+  const runKey = (row: TreeRow, action: Exclude<RowKeyAction, 'menu' | 'back'>): boolean => {
     const call = rowKeyCommand(row, action, rows);
     if (call === undefined) {
       return false;
@@ -205,14 +214,20 @@ function useListKeyboard(
     run(model, call);
     return true;
   };
+  const handleKey = (action: RowKeyAction): boolean => {
+    if (action === 'back') {
+      onBack?.();
+      return onBack !== undefined;
+    }
+    const row = rows.find((each) => each.key === focusKeyOf(rows, selectedKey));
+    if (row === undefined) {
+      return false;
+    }
+    return action === 'menu' ? openMenuOn(row) : runKey(row, action);
+  };
   const onKeyDown = (event: KeyboardEvent): void => {
     const action = keyActionOf(ROW_KEYS, event);
-    const row = rows.find((each) => each.key === focusKeyOf(rows, selectedKey));
-    if (action === undefined || row === undefined) {
-      return;
-    }
-    const isHandled = action === 'menu' ? openMenuOn(row) : runKey(row, action);
-    if (isHandled) {
+    if (action !== undefined && handleKey(action)) {
       event.preventDefault();
       event.stopPropagation();
     }
@@ -376,6 +391,51 @@ function TreeFooter(props: { readonly model: TreeHandle; readonly state: TreeSta
   );
 }
 
+/** 树卡里要拿焦点的几处。 */
+interface FocusTargets {
+  readonly body: RefObject<HTMLDivElement | null>;
+  readonly search: RefObject<HTMLInputElement | null>;
+  readonly rowElements: RowElements;
+}
+
+/**
+ * 有焦点的那一行被拿掉了（归档、恢复了）时焦点掉到页面上，键盘就不归树了：这时把焦点交给选中的那一行，
+ * 选中的不在正文里就交给正文。焦点去了别处（比如对话卡的输入框）时不抢；别的树没有拿过焦点，也不抢。
+ */
+function useFocusWhenRowRemoved(
+  targets: FocusTargets,
+  list: { readonly rows: readonly TreeRow[]; readonly selectedKey: string | null },
+): { readonly onFocus: (event: FocusEvent) => void } {
+  const { body, rowElements } = targets;
+  const { rows, selectedKey } = list;
+  const lastFocused = useRef<Element | null>(null);
+  useEffect(() => {
+    const focused = lastFocused.current;
+    const isFocusLost = document.activeElement === null || document.activeElement === document.body;
+    if (focused === null || focused.isConnected || !isFocusLost) {
+      return;
+    }
+    const isSelectedShown = rows.some((row) => row.key === selectedKey);
+    const selectedElement = isSelectedShown
+      ? rowElements.current.get(selectedKey ?? '')
+      : undefined;
+    (selectedElement ?? body.current)?.focus({ preventScroll: true });
+  }, [rows, selectedKey, body, rowElements]);
+  return {
+    onFocus: (event) => {
+      lastFocused.current = event.target;
+    },
+  };
+}
+
+/** 正文现在是哪一块：搜索结果、已归档视图，还是列表。 */
+function bodyKindOf(state: TreeState): 'search' | 'archived' | 'list' {
+  if (state.searchQuery !== null) {
+    return 'search';
+  }
+  return state.archivedView === null ? 'list' : 'archived';
+}
+
 /** 改完名（或者取消）后焦点回到那一行，键盘接着走；改名框拿走焦点前它在那一行上。 */
 function useFocusAfterRename(
   renamingKey: string | null,
@@ -393,6 +453,26 @@ function useFocusAfterRename(
 }
 
 /**
+ * 树卡的焦点：换了整块正文（进出搜索、已归档视图）时交给新的正文，改完名回到那一行，有焦点的行被拿掉时接住。
+ * 回正文要挂的 `onFocus`。
+ */
+function useTreeFocus(
+  state: TreeState,
+  rows: readonly TreeRow[],
+  targets: FocusTargets,
+): { readonly onFocus: (event: FocusEvent) => void } {
+  const bodyKind = bodyKindOf(state);
+  const { body, search } = targets;
+  // 换块时原来有焦点的那一行已经不在了
+  useEffect(() => {
+    const target = bodyKind === 'search' ? search.current : body.current;
+    target?.focus({ preventScroll: true });
+  }, [bodyKind, body, search]);
+  useFocusAfterRename(state.renamingKey, state.selectedKey, targets.rowElements);
+  return useFocusWhenRowRemoved(targets, { rows, selectedKey: state.selectedKey });
+}
+
+/**
  * 对话树卡：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
  * 焦点在行上时由列表处理，处理过的键不往外传；没用到的（比如行上的 Esc）照旧交给外壳。
  */
@@ -401,25 +481,27 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
   const state = useModelState(model);
   const text = useText(treeMessages);
   const nowMs = useNow(MINUTE_MS);
-  const rows = useMemo(() => treeRowsOf(state, state.data), [state]);
+  const rows = useMemo(() => visibleRowsOf(state, state.data), [state]);
   const search = useSearchView(state);
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowMenu = useRowMenu(model, rows);
   const handlers = rowHandlersOf(model, rows, rowMenu.openMenu);
+  const isArchived = state.archivedView !== null;
   const keyboard = useListKeyboard(model, {
     rows,
     selectedKey: state.selectedKey,
     handlers,
     body: bodyRef,
+    onBack: isArchived ? () => void model.dispatch('closeArchived', {}) : undefined,
   });
-  useFocusAfterRename(state.renamingKey, state.selectedKey, keyboard.rowElements);
+  const focus = useTreeFocus(state, rows, {
+    body: bodyRef,
+    search: searchRef,
+    rowElements: keyboard.rowElements,
+  });
   const isSearching = search !== undefined;
   const isOffline = state.backend.phase === 'offline';
-  useEffect(() => {
-    const target = isSearching ? searchRef.current : bodyRef.current;
-    target?.focus({ preventScroll: true });
-  }, [isSearching]);
   return (
     <div className={styles.tree}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
@@ -431,6 +513,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         data-dim={isOffline}
         tabIndex={-1}
         onKeyDown={isSearching ? undefined : keyboard.onKeyDown}
+        onFocus={focus.onFocus}
       >
         <TreeBody
           state={state}
@@ -460,7 +543,7 @@ function TreeHeader(props: {
   readonly search: SearchView | undefined;
   readonly searchRef: RefObject<HTMLInputElement | null>;
 }): ReactNode {
-  const { model, state, search } = props;
+  const { model, state } = props;
   return (
     <>
       <BackendBanner
@@ -473,19 +556,42 @@ function TreeHeader(props: {
           onDismiss={() => void model.dispatch('dismissNotice', {})}
         />
       )}
-      {search === undefined ? (
-        <TopRow
-          onNew={() => run(model, { command: 'newConversation', input: {} })}
-          onSearch={() => void model.dispatch('openSearch', {})}
-        />
-      ) : (
-        <SearchBox
-          query={state.searchQuery ?? ''}
-          actions={searchActionsOf(model, search, state.searchQuery)}
-          ref={props.searchRef}
-        />
-      )}
+      <TopBar {...props} />
     </>
+  );
+}
+
+/** 正文上面那一条：平时是「新对话」和搜索按钮，搜索时是搜索框，已归档视图里是「‹ 已归档 N 个」。 */
+function TopBar(props: {
+  readonly model: TreeHandle;
+  readonly state: TreeState;
+  readonly search: SearchView | undefined;
+  readonly searchRef: RefObject<HTMLInputElement | null>;
+}): ReactNode {
+  const { model, state, search } = props;
+  if (search !== undefined) {
+    return (
+      <SearchBox
+        query={state.searchQuery ?? ''}
+        actions={searchActionsOf(model, search, state.searchQuery)}
+        ref={props.searchRef}
+      />
+    );
+  }
+  if (state.archivedView !== null) {
+    return (
+      <ArchivedHeaderBar
+        header={archivedHeaderOf(state, state.data, state.archivedView.scope)}
+        onBack={() => void model.dispatch('closeArchived', {})}
+        onShowAll={() => void model.dispatch('openArchived', { scope: null })}
+      />
+    );
+  }
+  return (
+    <TopRow
+      onNew={() => run(model, { command: 'newConversation', input: {} })}
+      onSearch={() => void model.dispatch('openSearch', {})}
+    />
   );
 }
 
@@ -517,6 +623,9 @@ function TreeBody(props: {
   const isLoading = state.backend.phase === 'starting' && state.data.conversations.length === 0;
   if (isLoading) {
     return <Skeleton />;
+  }
+  if (state.archivedView !== null && list.rows.length === 0) {
+    return <NoArchived />;
   }
   return <RowList state={state} nowMs={nowMs} {...list} />;
 }

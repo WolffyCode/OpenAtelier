@@ -1,4 +1,4 @@
-// 对话树卡的端到端（需求 0027）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
+// 对话树卡的端到端（需求 0027、0043）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
 // 要真实回合的（回复、跑完）在主链路验收里测；这里的「跑完」是测试把对话的状态改掉。
 import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
@@ -6,8 +6,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
 import {
+  ARCHIVED_ENTRY_KEY,
   conversationKeyOf,
   createLooseConversation,
+  hoursAgo,
   makeFolder,
   projectKeyOf,
   putConversation,
@@ -536,4 +538,145 @@ test('归档在跑的：⌘⌫ 先问「停止并归档？」，Esc 不归档；
       ({ method, input }) => method === 'archive' && JSON.stringify(input).includes(agent.id),
     ),
   ).toHaveLength(1);
+});
+
+const HOURS_PER_DAY = 24;
+// 树上的「现在」一分钟才走一次，归档时间离整点、整天远一点，免得显示差一档
+const HALF = 0.5;
+
+test('已归档视图：树底「已归档 N ›」点进去按项目分组、新归档的在上、写「多久前归档」；一次列 12 个，「加载更多」列其余的；‹ 回到列表', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const app = await workbench.addProject(tree, await makeFolder(fakeHost, 'archived-app'));
+  const docs = await workbench.addProject(tree, await makeFolder(fakeHost, 'archived-docs'));
+  await putConversation(fakeHost, app, { title: '还在做的' });
+  for (let index = 1; index <= 11; index += 1) {
+    await putConversation(fakeHost, app, {
+      title: `应用 ${index}`,
+      archivedAt: hoursAgo(index + HALF),
+    });
+  }
+  await putConversation(fakeHost, docs, {
+    title: '文档新',
+    archivedAt: hoursAgo((3 + HALF) * HOURS_PER_DAY),
+  });
+  await putConversation(fakeHost, docs, {
+    title: '文档旧',
+    archivedAt: hoursAgo((4 + HALF) * HOURS_PER_DAY),
+  });
+  const entry = workbench.row(tree, ARCHIVED_ENTRY_KEY);
+  await expect(entry).toHaveText('已归档 13');
+  await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([/还在做的/]);
+  await entry.click(WITHOUT_SCROLLING);
+  const back = tree.card.getByRole('button', { name: '已归档 13 个' });
+  await expect(back).toBeVisible();
+  await expect(tree.card.locator('[data-kind="archivedGroup"]')).toHaveText([
+    basename(app.path),
+    basename(docs.path),
+  ]);
+  const archivedRows = tree.card.locator('[data-kind="archived"]');
+  await expect(archivedRows).toHaveCount(12);
+  await expect(archivedRows.first()).toContainText('应用 1');
+  await expect(archivedRows.first()).toContainText('1 小时前归档');
+  await expect(archivedRows.last()).toContainText('文档新');
+  await expect(archivedRows.last()).toContainText('3 天前归档');
+  const loadMore = tree.card.locator('[data-kind="loadMore"]');
+  await expect(loadMore).toHaveText('加载更多（还有 1 个）');
+  await tree.body.evaluate((body) => {
+    body.scrollTop = body.scrollHeight;
+  });
+  await loadMore.click(WITHOUT_SCROLLING);
+  await expect(archivedRows).toHaveCount(13);
+  await expect(archivedRows.last()).toContainText('文档旧');
+  await expect(loadMore).toHaveCount(0);
+  await back.click(WITHOUT_SCROLLING);
+  await expect(entry).toBeVisible();
+  await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([/还在做的/]);
+});
+
+test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都行，恢复的回到列表原来的位置；点一行在对话卡里打开它；Esc 回到列表', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'restore'));
+  await putConversation(fakeHost, project, { title: '一直在的', minutesAgo: 45 });
+  const first = await putConversation(fakeHost, project, {
+    title: '先恢复的',
+    minutesAgo: 30,
+    archivedAt: hoursAgo(1),
+  });
+  const second = await putConversation(fakeHost, project, {
+    title: '后恢复的',
+    minutesAgo: 60,
+    archivedAt: hoursAgo(2),
+  });
+  await workbench.row(tree, ARCHIVED_ENTRY_KEY).click(WITHOUT_SCROLLING);
+  const firstRow = workbench.row(tree, conversationKeyOf(project.hostId, first.id));
+  const secondRow = workbench.row(tree, conversationKeyOf(project.hostId, second.id));
+  await secondRow.click(WITHOUT_SCROLLING);
+  await expect
+    .poll(async () => (await workbench.chatTabs()).map((tab) => tab.params))
+    .toEqual([{ hostId: project.hostId, agentId: second.id }]);
+  const [opened] = await workbench.chatTabs();
+  await expect(workbench.card(opened?.cardId ?? '')).toContainText('已归档 · 只能看');
+
+  await firstRow.hover(WITHOUT_SCROLLING);
+  await firstRow.getByRole('button', { name: '恢复' }).click(WITHOUT_SCROLLING);
+  await expect(firstRow).toHaveCount(0);
+  await expect(tree.card.getByRole('button', { name: '已归档 1 个' })).toBeVisible();
+  await workbench.focusWithoutScrolling(secondRow);
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menu').getByRole('menuitem', { name: '恢复' }).waitFor();
+  await page.keyboard.press('u');
+  await expect(secondRow).toHaveCount(0);
+  await expect(tree.card.getByText('没有归档的对话')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([
+    /先恢复的/,
+    /一直在的/,
+    /后恢复的/,
+  ]);
+  await expect(workbench.row(tree, ARCHIVED_ENTRY_KEY)).toHaveCount(0);
+  const unarchived = (await fakeHost.control.calls())
+    .filter(({ method }) => method === 'unarchive')
+    .map(({ input }) => JSON.stringify(input));
+  expect(unarchived.filter((input) => input.includes(first.id))).toHaveLength(1);
+  expect(unarchived.filter((input) => input.includes(second.id))).toHaveLength(1);
+});
+
+test('右键项目「查看已归档（N）」只看这个项目，顶上「只看 xx ×」，点 × 看全部；没有归档的地方没有这一项；在不在已归档视图、只看哪一处，刷新后照旧', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const app = await workbench.addProject(tree, await makeFolder(fakeHost, 'scope-app'));
+  const docs = await workbench.addProject(tree, await makeFolder(fakeHost, 'scope-docs'));
+  await putConversation(fakeHost, app, { title: '应用归档', archivedAt: hoursAgo(1) });
+  await putConversation(fakeHost, docs, { title: '文档归档', archivedAt: hoursAgo(2) });
+  await workbench.row(tree, 'section/chats').click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menuitem', { name: /新建对话/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /查看已归档/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await workbench.row(tree, projectKeyOf(docs)).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /查看已归档（1）/ }).click(WITHOUT_SCROLLING);
+  const archivedRows = tree.card.locator('[data-kind="archived"]');
+  const scopeChip = tree.card.getByText(`只看 ${basename(docs.path)}`);
+  await expect(scopeChip).toBeVisible();
+  await expect(archivedRows).toHaveText([/文档归档/]);
+
+  await workbench.flushStorage();
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  await workbench.connect(fakeHost);
+  await expect(scopeChip).toBeVisible();
+  await expect(archivedRows).toHaveText([/文档归档/]);
+
+  await tree.card.getByRole('button', { name: '看全部' }).click(WITHOUT_SCROLLING);
+  await expect(scopeChip).toHaveCount(0);
+  await expect(archivedRows).toHaveText([/应用归档/, /文档归档/]);
+  await tree.card.getByRole('button', { name: '已归档 2 个' }).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(tree, ARCHIVED_ENTRY_KEY)).toHaveText('已归档 2');
 });

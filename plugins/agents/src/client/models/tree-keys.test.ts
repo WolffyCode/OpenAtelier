@@ -38,8 +38,8 @@ describe('树卡里的键', () => {
     expect(keyActionOf(ROW_KEYS, press('F10', { code: 'F10' }))).toBeUndefined();
   });
 
-  test('Esc 在行上不认，留给外壳还原放大的卡；在搜索框和菜单里认', () => {
-    expect(keyActionOf(ROW_KEYS, press('Escape'))).toBeUndefined();
+  test('Esc 在行上是「返回」，只有已归档视图用它，列表上照旧留给外壳还原放大的卡；在搜索框和菜单里认', () => {
+    expect(keyActionOf(ROW_KEYS, press('Escape'))).toBe('back');
     expect(keyActionOf(SEARCH_BOX_KEYS, press('Escape'))).toBe('escape');
     expect(keyActionOf(MENU_KEYS, press('Escape'))).toBe('close');
   });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { agentIn, project, treeData } from './test-agents.ts';
+import { archivedRowsOf } from './tree-archived.ts';
 import { menuOfRow } from './tree-menus.ts';
 import { treeRowsOf, type TreeRow } from './tree-rows.ts';
 
@@ -54,5 +55,42 @@ describe('右键菜单', () => {
     ]);
     expect(idsOf(chats)).toEqual(['N newConversation']);
     expect(idsOf(rows.find((row) => row.kind === 'empty'))).toEqual([]);
+  });
+
+  test('有归档时项目和「对话」分区多一项「查看已归档（N）」；归档了的对话：在对话卡中打开、恢复', () => {
+    const view = { projects: [project('repo')], collapsedKeys: [], expandedKeys: [] };
+    const data = treeData(
+      [
+        agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' }),
+        agentIn('repo', { archivedAt: '2026-12-05T10:00:00Z' }),
+        agentIn('loose', { archivedAt: '2026-12-05T09:00:00Z' }),
+      ],
+      ['loose'],
+    );
+    const listRows = treeRowsOf({ ...view, selectedKey: null }, data);
+    const projectRow = listRows.find((row) => row.kind === 'project');
+    expect(idsOf(projectRow)).toEqual([
+      'N newConversationHere',
+      'V viewArchived',
+      '-',
+      'X removeProject',
+    ]);
+    expect(projectRow === undefined ? [] : menuOfRow(projectRow)).toContainEqual(
+      expect.objectContaining({
+        id: 'viewArchived',
+        count: 2,
+        call: { command: 'openArchived', input: { scope: projectRow?.key } },
+      }),
+    );
+    const chats = listRows.find((row) => row.kind === 'section' && row.section === 'chats');
+    expect(idsOf(chats)).toEqual(['N newConversation', 'V viewArchived']);
+    expect(idsOf(listRows.find((row) => row.kind === 'archivedEntry'))).toEqual([]);
+    const archivedRows = archivedRowsOf(view, data, { scope: null, shownCount: 12 });
+    expect(idsOf(archivedRows.find((row) => row.kind === 'archived'))).toEqual([
+      'O openConversation',
+      '-',
+      'U unarchiveConversation',
+    ]);
+    expect(idsOf(archivedRows.find((row) => row.kind === 'archivedGroup'))).toEqual([]);
   });
 });

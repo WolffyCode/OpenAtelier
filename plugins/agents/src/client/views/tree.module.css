@@ -306,6 +306,9 @@
 .moreRow:hover {
   color: var(--oa-fg);
 }
+.archivedEntry {
+  margin-top: 10px;
+}
 
 .skeleton {
   display: flex;
@@ -342,6 +345,24 @@
   padding: 0 1px;
   background: rgba(219, 147, 46, 0.32);
   color: var(--oa-fg);
+}
+.scopeChip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  max-width: 55%;
+  height: 22px;
+  padding: 0 2px 0 8px;
+  border-radius: 11px;
+  background: var(--oa-field);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+.scopeChip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .searchFooter {
   padding: 8px 8px 0;

@@ -93,12 +93,12 @@ describe('对话树的行', () => {
     expect(titlesOf(rows)).toEqual(['一分钟前', '刚建的', '十分钟前']);
   });
 
-  test('归档了的对话不出现', () => {
+  test('归档了的对话不在列表里，只记进最底下的「已归档 N ›」', () => {
     const rows = treeRowsOf(
       viewOf([REPO]),
       treeData([agentIn('repo', { archivedAt: '2026-12-05T11:00:00.000Z' })]),
     );
-    expect(kindsOf(rows)).toEqual(['section', 'project', 'section', 'empty']);
+    expect(kindsOf(rows)).toEqual(['section', 'project', 'section', 'empty', 'archivedEntry']);
   });
 
   test('收起的项目、分区不往下展开，标题上是里面最要紧的状态', () => {

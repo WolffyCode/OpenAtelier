@@ -39,6 +39,7 @@ export const ROW_KEYS = {
   stop: ['Meta+.'],
   archive: ['Meta+Backspace'],
   menu: ['Shift+F10', 'ContextMenu'],
+  back: ['Escape'],
 } as const;
 
 /** 树卡有焦点时认的键，写进组件的 shortcuts。 */
