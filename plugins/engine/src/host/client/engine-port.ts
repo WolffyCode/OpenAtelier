@@ -2,6 +2,8 @@ import type { MessageAttachment, RewindMode } from '@openatelier/sdk';
 import type {
   EngineAgent,
   EngineBackgroundWorkItem,
+  EngineCommand,
+  EngineFileMatch,
   EngineForkContext,
   EngineProvider,
   EngineQueueMiss,
@@ -49,6 +51,11 @@ export interface EngineCreateInput extends EngineProviderChoice {
   readonly workspaceId: string;
   readonly cwd: string;
   readonly message: EngineMessage;
+}
+
+/** 还没有对话时列命令的参数。没有模型时引擎直接回空表，所以调用方先定好。 */
+export interface EngineDraftCommandsInput extends EngineProviderChoice {
+  readonly cwd: string;
 }
 
 /** 整组改设置的参数：没给的项不动；`null` 表示恢复提供方的默认。 */
@@ -149,6 +156,12 @@ export interface EnginePort {
   /** 停一件后台任务：`item` 要带着引擎给的 `stopToken`。没停成时抛错。 */
   stopBackgroundWork(agentId: string, item: EngineBackgroundWorkItem): Promise<void>;
   listProviders(): Promise<EngineProvider[]>;
+  /** 没列成时抛错。 */
+  listCommands(agentId: string): Promise<EngineCommand[]>;
+  /** 临时起一次 CLI 来列；没列成时抛错。 */
+  listDraftCommands(input: EngineDraftCommandsInput): Promise<EngineCommand[]>;
+  /** 在一个目录里找文件和文件夹，最匹配的在前。 */
+  searchFiles(cwd: string, query: string, limit: number): Promise<EngineFileMatch[]>;
   watchAgents(listener: AgentListListener): EngineWatch;
   watchWorkspaces(listener: WorkspaceListListener): EngineWatch;
   watchTimeline(agentId: string, listener: TimelineListener): EngineWatch;

@@ -6,8 +6,14 @@ import {
   type HostId,
   type OverlayService,
   type PickOptions,
+  type Place,
 } from '@openatelier/sdk';
-import { createFakeFileService, createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
+import {
+  createFakeFileService,
+  createTestModel,
+  type FakeEntrySpec,
+  type FakeTag,
+} from '@openatelier/testkit';
 import { expect, vi } from 'vitest';
 import { createPickerMemory, type PickerMemory } from './picker-memory.ts';
 import { createPickerModel } from './picker.ts';
@@ -68,9 +74,11 @@ export function fakeHosts(ids: readonly HostId[]): HostConnections {
   };
 }
 
-/** {@link openPicker} 的搭建：目录树、记忆、延迟、连着哪几台电脑。 */
+/** {@link openPicker} 的搭建：目录树、访达侧栏的个人收藏和标签、记忆、延迟、连着哪几台电脑。 */
 export interface PickerSetup {
   readonly entries?: Readonly<Record<string, FakeEntrySpec>>;
+  readonly favorites?: readonly Place[];
+  readonly tags?: readonly FakeTag[];
   readonly memory?: PickerMemory;
   readonly delayMs?: number;
   readonly hosts?: HostConnections;
@@ -83,6 +91,8 @@ export async function openPicker(options: Partial<PickOptions> = {}, setup: Pick
     home: HOME,
     entries: setup.entries ?? {},
     delayMs: setup.delayMs ?? 0,
+    ...(setup.favorites === undefined ? {} : { favorites: setup.favorites }),
+    ...(setup.tags === undefined ? {} : { tags: setup.tags }),
   });
   const recorded = recordOverlays();
   const memory = setup.memory ?? createPickerMemory();

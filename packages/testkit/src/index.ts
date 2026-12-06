@@ -21,4 +21,5 @@ export {
   type FakeFileService,
   type FakeFileServiceOptions,
   type FakeFsCall,
+  type FakeTag,
 } from './fake-file-service.ts';

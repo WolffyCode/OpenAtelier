@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { defineRpc, defineService, defineTopic } from './contract.ts';
+import { fsKindSchema } from './fs.ts';
 import { workspaceIdSchema } from './ids.ts';
+
+/** `workspaces.searchFiles` 不给 `limit` 时最多几条，照内部引擎的客户端。 */
+export const WORKSPACE_SEARCH_DEFAULT = 50;
+
+/** `workspaces.searchFiles` 最多几条，照内部引擎。 */
+export const WORKSPACE_SEARCH_MAX = 100;
 
 /**
  * 目录的种类：`project` 是用户打开的项目目录；`private` 是不带目录新建对话时 host 给那个对话建的私有目录
@@ -31,6 +38,12 @@ export const workspaceSchema = z.object({
 /** 目录，见 {@link workspaceSchema}。 */
 export type Workspace = z.output<typeof workspaceSchema>;
 
+/** 在目录里找到的一项：相对这个目录的路径，是文件夹还是文件。 */
+export const workspaceFileSchema = z.object({ path: z.string().min(1), kind: fsKindSchema });
+
+/** 在目录里找到的一项，见 {@link workspaceFileSchema}。 */
+export type WorkspaceFile = z.output<typeof workspaceFileSchema>;
+
 /** `workspaces.list` 的增量：一个目录新增或变了，或者不在了。 */
 export const workspaceListEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('upsert'), workspace: workspaceSchema }),
@@ -52,6 +65,17 @@ export const workspacesContract = defineService('workspaces', {
       output: workspaceSchema,
       risk: 'safe',
       describe: '按路径打开目录，没有就建；同一个路径只有一个目录',
+    }),
+    searchFiles: defineRpc({
+      input: z.object({
+        workspaceId: workspaceIdSchema,
+        query: z.string(),
+        limit: z.number().int().min(1).max(WORKSPACE_SEARCH_MAX).optional(),
+      }),
+      output: z.object({ items: z.array(workspaceFileSchema) }),
+      risk: 'read',
+      describe:
+        '在一个目录里按名字或相对路径找文件和文件夹，最匹配的在前；query 为空给第一层；不给 .gitignore 忽略的；没有这个目录回 NOT_FOUND',
     }),
   },
   topics: {

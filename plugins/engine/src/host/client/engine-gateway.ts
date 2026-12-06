@@ -3,12 +3,14 @@
  * `translate/engine-shapes.ts` 的白名单解析，解析不了就在这里报错，报错里写明是哪个方法、哪个字段。
  * 引擎客户端的方法名、参数形状是没承诺稳定的那部分，升级时类型检查和契约测试会先在这里报出来。
  */
+import { randomUUID } from 'node:crypto';
 import type { EngineClient } from '../runtime/engine-runtime.ts';
 import { z, type RewindMode } from '@openatelier/sdk';
 import { toEngineAttachments } from '../translate/attachments.ts';
 import type {
   EngineConfigInput,
   EngineCreateInput,
+  EngineDraftCommandsInput,
   EngineFetchInput,
   EngineFileUpload,
   EngineMessage,
@@ -34,6 +36,8 @@ import {
 import {
   engineAgentSchema,
   engineBackgroundWorkItemSchema,
+  engineCommandSchema,
+  engineFileMatchSchema,
   engineForkContextSchema,
   enginePromotionSchema,
   engineProviderSchema,
@@ -45,6 +49,8 @@ import {
   engineWorkspaceSchema,
   type EngineAgent,
   type EngineBackgroundWorkItem,
+  type EngineCommand,
+  type EngineFileMatch,
   type EngineForkContext,
   type EngineProvider,
   type EngineQueueMiss,
@@ -105,6 +111,23 @@ function toEngineResponse(response: EnginePermissionResponse) {
     ...(response.message === undefined ? {} : { message: response.message }),
     ...(response.interrupt === undefined ? {} : { interrupt: response.interrupt }),
   };
+}
+
+// 这两个请求没成时引擎客户端不抛错，原因在回复的 `error` 里
+function throwReplyError(reply: { readonly error: string | null }, method: string): void {
+  if (reply.error !== null) {
+    throw new Error(`引擎 ${method} 没成：${reply.error}`);
+  }
+}
+
+function parseCommands(reply: unknown): EngineCommand[] {
+  const schema = z.object({
+    commands: z.array(engineCommandSchema),
+    error: z.string().nullable(),
+  });
+  const parsed = parseOrExplain(schema, reply, 'listCommands');
+  throwReplyError(parsed, 'listCommands');
+  return parsed.commands;
 }
 
 /** 引擎客户端外面的一层：调方法、按白名单解析回复；订阅转给 `engine-watchers.ts`。 */
@@ -408,6 +431,38 @@ export class EngineGateway implements EnginePort {
       snapshot,
       'getProvidersSnapshot',
     );
+    return parsed.entries;
+  }
+
+  /** `list_commands_request`：问这个对话的会话；不在内存里的先载入。 */
+  async listCommands(agentId: string): Promise<EngineCommand[]> {
+    return parseCommands(await this.client.listCommands({ agentId }));
+  }
+
+  /**
+   * `list_commands_request` 带 `draftConfig`：引擎临时开一次会话来列，列完关掉。请求里一定要有对话 id，
+   * 给一个没人用的。
+   */
+  async listDraftCommands(input: EngineDraftCommandsInput): Promise<EngineCommand[]> {
+    const draftConfig = { provider: input.provider, cwd: input.cwd, ...createChoice(input) };
+    return parseCommands(await this.client.listCommands({ agentId: randomUUID(), draftConfig }));
+  }
+
+  /** `directory_suggestions_request` 带 `cwd`：只在这个目录里找，路径相对它，照 `.gitignore` 过滤。 */
+  async searchFiles(cwd: string, query: string, limit: number): Promise<EngineFileMatch[]> {
+    const reply: unknown = await this.client.getDirectorySuggestions({
+      cwd,
+      query,
+      limit,
+      includeFiles: true,
+      includeDirectories: true,
+    });
+    const schema = z.object({
+      entries: z.array(engineFileMatchSchema),
+      error: z.string().nullable(),
+    });
+    const parsed = parseOrExplain(schema, reply, 'getDirectorySuggestions');
+    throwReplyError(parsed, 'getDirectorySuggestions');
     return parsed.entries;
   }
 
