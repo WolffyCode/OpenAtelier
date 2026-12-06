@@ -1,6 +1,6 @@
 # 0035 插件弹层和文件选择接口
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/contract-file-picker`
 
 ## 背景
@@ -21,38 +21,38 @@
 
 ### 插件弹层
 
-- [ ] 插件经 `ctx.overlays.register(defineOverlay({ model, result, views, title }))` 登记弹层；登记是插件的副作用，插件卸掉时自动撤掉；同一个 id 登记两次报错。
-- [ ] `ctx.overlays.open(overlay, params)` 按弹层模型的 `params` 校验参数，建模型、画出弹层，返回 Promise：模型调 `ctx.overlays.resolve(result)` 时按 `result` 校验后兑现成结果，调 `ctx.overlays.cancel()` 时兑现成 `null`；关掉后模型销毁。没登记的弹层、参数不合 schema 时 Promise 失败。
-- [ ] 同一时间只有一个弹层：已经有一个开着时再 `open`，Promise 失败，开着的那个不受影响。
-- [ ] 弹层里按 Esc 关掉、兑现成 `null`；弹层自己的视图处理了 Esc（`preventDefault`）时不关，外壳也不拿它去还原放大的卡。
-- [ ] 关掉后焦点回到打开之前有焦点的元素。
-- [ ] 弹层开着时它的登记被撤掉，兑现成 `null`。
-- [ ] `resolve` 的结果不合 `result` schema 时 `resolve` 抛错，弹层不关；不在弹层模型里调 `resolve`、`cancel` 时抛错。
+- [x] 插件经 `ctx.overlays.register(defineOverlay({ model, result, views, title }))` 登记弹层；登记是插件的副作用，插件卸掉时自动撤掉；同一个 id 登记两次报错。
+- [x] `ctx.overlays.open(overlay, params)` 按弹层模型的 `params` 校验参数，建模型、画出弹层，返回 Promise：模型调 `ctx.overlays.resolve(result)` 时按 `result` 校验后兑现成结果，调 `ctx.overlays.cancel()` 时兑现成 `null`；关掉后模型销毁。没登记的弹层、参数不合 schema 时 Promise 失败。
+- [x] 同一时间只有一个弹层：已经有一个开着时再 `open`，Promise 失败，开着的那个不受影响。
+- [x] 弹层里按 Esc 关掉、兑现成 `null`；弹层自己的视图处理了 Esc（`preventDefault`）时不关，外壳也不拿它去还原放大的卡。
+- [x] 关掉后焦点回到打开之前有焦点的元素。
+- [x] 弹层开着时它的登记被撤掉，兑现成 `null`。
+- [x] `resolve` 的结果不合 `result` schema 时 `resolve` 抛错，弹层不关；不在弹层模型里调 `resolve`、`cancel` 时抛错。
 
 ### 文件选择接口
 
-- [ ] `ctx.filePicker.pick(options)` 的入参和出参照设计：`hostId`、`lockHost?`、`mode`、`title`、`subtitle?`、`confirmLabel`、`startPath?`、`rememberKey?`、`filters?`、`disabled?`、`allowCreateFolder?`，回 `{ hostId, paths } | null`；接口和类型在 `sdk`，别的插件只依赖 `sdk` 就能调。
-- [ ] 客户端装上 `ctx.hosts` 时顺带提供 `ctx.fs`（`ctx.hosts.proxy(fsContract)`），跟 `ctx.agents`、`ctx.workspaces` 一样。
+- [x] `ctx.filePicker.pick(options)` 的入参和出参照设计：`hostId`、`lockHost?`、`mode`、`title`、`subtitle?`、`confirmLabel`、`startPath?`、`rememberKey?`、`filters?`、`disabled?`、`allowCreateFolder?`，回 `{ hostId, paths } | null`；接口和类型在 `sdk`，别的插件只依赖 `sdk` 就能调。
+- [x] 客户端装上 `ctx.hosts` 时顺带提供 `ctx.fs`（`ctx.hosts.proxy(fsContract)`），跟 `ctx.agents`、`ctx.workspaces` 一样。
 
 ### 选择器模型
 
-- [ ] 打开时进 `startPath`；同一个 `rememberKey`、同一台电脑上次停在哪就从哪开始；都没有时进主目录（`places` 的 `home`）。
-- [ ] 进目录先出第一页再拉完剩下的；换目录时取消上一次还没读完的（读请求带取消信号）；读失败（不存在、没权限、超时）时状态里写明是哪种，不关弹层。
-- [ ] 命令：进入目录、上一级、返回、前进、选中（点击、⌘ 点击、⇧ 点击、方向键，照 0028 的选中规则）、改过滤词、换看法、改排序、显示隐藏文件、新建文件夹（`allowCreateFolder` 时）、确认、取消。
-- [ ] 列表按 0028 的排序规则排、按过滤词筛（照 0028 的「搜索当前目录」）、按 `filters` 筛扩展名；同一份目录、同样的设置只排一次。
-- [ ] 能不能选、按主按钮会交出去什么照 0028 的规则：`disabled` 里的路径看得见、点得开、不能选；选目录时什么都没选交出去的是当前目录；有阻碍时「确认」不做事。
-- [ ] 确认时 `resolve({ hostId, paths })`；记下这个 `rememberKey` 在这台电脑上停在的目录。
+- [x] 打开时进 `startPath`；同一个 `rememberKey`、同一台电脑上次停在哪就从哪开始；都没有时进主目录（`places` 的 `home`）。
+- [x] 进目录先出第一页再拉完剩下的；换目录时取消上一次还没读完的（读请求带取消信号）；读失败（不存在、没权限、超时）时状态里写明是哪种，不关弹层。
+- [x] 命令：进入目录、上一级、返回、前进、选中（点击、⌘ 点击、⇧ 点击、方向键，照 0028 的选中规则）、改过滤词、换看法、改排序、显示隐藏文件、新建文件夹（`allowCreateFolder` 时）、确认、取消。
+- [x] 列表按 0028 的排序规则排、按过滤词筛（照 0028 的「搜索当前目录」）、按 `filters` 筛扩展名；同一份目录、同样的设置只排一次。
+- [x] 能不能选、按主按钮会交出去什么照 0028 的规则：`disabled` 里的路径看得见、点得开、不能选；选目录时什么都没选交出去的是当前目录；有阻碍时「确认」不做事。
+- [x] 确认时 `resolve({ hostId, paths })`；记下这个 `rememberKey` 在这台电脑上停在的目录。
 
 ### 测试工具
 
-- [ ] `testkit` 有假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`、`mkdir`，能设延迟、能被取消信号停下，能造 5000 项的目录。
-- [ ] `plugins/file-picker` 里有一个最简测试视图（不是界面稿）：列出当前目录、过滤框、主按钮和取消按钮，够测试用。真界面另一条线做，到时换掉它。
-- [ ] 测试钩子：`openatelierTest.filePicker.pick(options)` 起选择器；`openatelierTest.overlays.current()` 读开着的弹层（id 和模型状态），`openatelierTest.overlays.dispatch(command, input)` 调它的命令。
+- [x] `testkit` 有假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`、`mkdir`，能设延迟、能被取消信号停下，能造 5000 项的目录。
+- [x] `plugins/file-picker` 里有一个最简测试视图（不是界面稿）：列出当前目录、过滤框、主按钮和取消按钮，够测试用。真界面另一条线做，到时换掉它。
+- [x] 测试钩子：`openatelierTest.filePicker.pick(options)` 起选择器；`openatelierTest.overlays.current()` 读开着的弹层（id 和模型状态），`openatelierTest.overlays.dispatch(command, input)` 调它的命令。
 
 ### 端到端
 
-- [ ] 测试构建连上 testkit 起的真 host，经测试钩子起选择器、进到临时目录下建好的子目录、确认，拿到的路径一致；再拿它调 `workspaces.open`，回的目录路径一致。
-- [ ] 5000 项的目录：从 `pick` 到第一屏画出来 ≤ 200 ms；在过滤框里打字，按键到列表更新 p95 ≤ 16 ms。
+- [x] 测试构建连上 testkit 起的真 host，经测试钩子起选择器、进到临时目录下建好的子目录、确认，拿到的路径一致；再拿它调 `workspaces.open`，回的目录路径一致。
+- [x] 5000 项的目录：从 `pick` 到第一屏画出来 ≤ 200 ms；在过滤框里打字，按键到列表更新 p95 ≤ 16 ms。
 
 ## 已定的默认
 
@@ -146,5 +146,28 @@ interface FilePicker {
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+浏览器单测（`pnpm exec vitest run --project browser <文件>`）、Chromium 端到端（`tests/e2e/file-picker/pick.spec.ts`）、主链路验收（`pnpm check:engine`）、性能（`pnpm test:perf`）：
+
+| 验收标准                                                                                                                      | 怎么验的                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 弹层：登记、插件卸掉时撤掉、同一个 id 登记两次报错                                                                            | `packages/client-core/src/overlays/overlay-service.test.ts`「插件弹层的登记」三条                                                                                                                      |
+| 弹层：`open` 校验参数、建模型、`resolve` 按 `result` 校验后兑现、`cancel` 兑现 `null`、关掉后模型销毁；没登记、参数不合时失败 | `overlay-service.test.ts`「打开和交回结果」前三条（含外壳关掉）、「打不开的情况」两条                                                                                                                  |
+| 弹层：同一时间只有一个                                                                                                        | `overlay-service.test.ts`「同一时间只有一个」三条：开着时再开失败、同一刻连开第二个马上失败、关掉以后能再开                                                                                            |
+| 弹层：Esc 关掉兑现 `null`；视图处理了的 Esc 不关，外壳也不拿它去还原放大的卡                                                  | `packages/workbench/src/overlay/plugin-overlay.test.tsx`「按 Esc 关掉」「视图自己处理了 Esc」「放大着卡时」三条；`apps/web/src/file-picker.test.tsx`「过滤框筛当前目录；有字时 Esc 先清空」            |
+| 弹层：关掉后焦点回到原处                                                                                                      | `plugin-overlay.test.tsx`「按 Esc 关掉、兑现成 null；焦点回到打开之前的地方」「弹层的模型交回结果关掉时，焦点同样回到原处」                                                                            |
+| 弹层：开着时登记被撤，兑现 `null`                                                                                             | `overlay-service.test.ts`「插件卸掉时登记撤掉，开着的弹层关掉、兑现成 null」「模型还在建的时候登记就撤了」                                                                                             |
+| 弹层：`resolve` 的结果不合 schema 时抛错、弹层不关；不在弹层模型里调时抛错                                                    | `overlay-service.test.ts`「结果不合 result schema」「不在弹层的模型里调 resolve、cancel 都抛错」；只读页面照常能开：「只读的页面也能开弹层」                                                           |
+| `ctx.filePicker.pick` 的入参出参，接口和类型在 sdk                                                                            | `packages/sdk/src/file-picker.test.ts` 四条；`apps/web/src/test-hook.test.ts`「filePicker.pick 起选择器……确认时拿到路径」「取消时拿到 null」；插件只依赖 sdk、ui、testkit 由 `pnpm check` 的依赖边界查 |
+| `ctx.hosts` 顺带提供 `ctx.fs`                                                                                                 | `packages/client-core/src/hosts/host-connection.test.ts`「装上 ctx.hosts 时顺带提供 ctx.agents、ctx.workspaces、ctx.fs 三个代理」                                                                      |
+| 选择器：从哪开始（`startPath`、`rememberKey` 记下的、主目录）                                                                 | `plugins/file-picker/src/client/models/picker.test.ts`「打开时从哪开始」三条                                                                                                                           |
+| 选择器：先第一页再拉完、换目录取消上一次、读失败写明是哪种                                                                    | `picker.test.ts`「读目录」三条：5000 项先出 200 项再拉到 5000、上一次的 `list` 结局是 canceled、not-found / permission-denied / timeout 写进状态且弹层不关                                             |
+| 选择器：各条命令                                                                                                              | `picker.test.ts`「导航」两条、「选中」两条、「列表：排序、过滤、看法」三条、「新建文件夹、换电脑」两条、「取消交给弹层服务」                                                                           |
+| 选择器：排序、过滤词、`filters`、只排一次                                                                                     | `picker.test.ts`「按过滤词筛当前目录……只排一次」（过滤词清空后拿回同一个数组）、「改排序、显示隐藏文件、换看法」、「按 filters 筛扩展名」                                                              |
+| 选择器：能不能选、会交出去什么                                                                                                | `picker.test.ts`「能不能选、交出去什么」：当前目录、`disabled` 看得见点得开不能选、没权限、别台电脑的同一路径不算                                                                                      |
+| 选择器：确认时 `resolve`、记下停在哪                                                                                          | `picker.test.ts`「什么都没选时交出去的是当前目录；确认时交回结果、记下停在哪」                                                                                                                         |
+| 假文件服务                                                                                                                    | `packages/testkit/src/fake-file-service.test.ts` 十二条：分页、排序、隐藏、过滤、`stat`、`places`、`suggest`、`mkdir`、延迟、取消、5000 项                                                             |
+| 最简测试视图                                                                                                                  | `apps/web/src/file-picker.test.tsx` 三条：列出目录、双击进目录、过滤框、主按钮和取消、不能选的原因                                                                                                     |
+| 测试钩子 `filePicker`、`overlays`                                                                                             | `apps/web/src/test-hook.test.ts` 两条；端到端经它驱动                                                                                                                                                  |
+| 端到端：连真 host 选目录                                                                                                      | `tests/e2e/file-picker/pick.spec.ts`「连真 host：起选择器、进到建好的子目录、确认，拿到的就是那个目录」                                                                                                |
+| 端到端：拿选到的目录调 `workspaces.open`                                                                                      | 主链路验收 `tests/chain/conversation-chain.test.ts`「文件选择器交出的路径拿去 workspaces.open：回的目录路径跟 fs 给的一致」（见「已定的默认」的端到端分两层）                                          |
+| 端到端：5000 项的目录，第一屏 ≤ 200 ms、按键 p95 ≤ 16 ms                                                                      | `tests/e2e/file-picker/performance.spec.ts`（`pnpm test:perf` 里跑，Chromium，2026-12-05 开跑时一分钟负载 15.1）：从 `pick` 到第一屏画出来 44.3 ms，过滤框按键到列表更新 p95 2.5 ms（24 下）           |
