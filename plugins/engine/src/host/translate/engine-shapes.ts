@@ -304,6 +304,26 @@ export const engineBackgroundWorkItemSchema = z.object({
 /** 引擎的一件后台任务，见 {@link engineBackgroundWorkItemSchema}。 */
 export type EngineBackgroundWorkItem = z.output<typeof engineBackgroundWorkItemSchema>;
 
+/** 引擎列出来的一条命令（list_commands_response 的一项）。它自己补的那条撤回命令不带 `kind`。 */
+export const engineCommandSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  argumentHint: z.string(),
+  kind: z.enum(['command', 'skill']).optional(),
+});
+
+/** 引擎列出来的一条命令，见 {@link engineCommandSchema}。 */
+export type EngineCommand = z.output<typeof engineCommandSchema>;
+
+/** 引擎在目录里找到的一项（directory_suggestions_response 的一项）：相对那个目录的路径。 */
+export const engineFileMatchSchema = z.object({
+  path: z.string(),
+  kind: z.enum(['file', 'directory']),
+});
+
+/** 引擎在目录里找到的一项，见 {@link engineFileMatchSchema}。 */
+export type EngineFileMatch = z.output<typeof engineFileMatchSchema>;
+
 /** 引擎的工作区描述（WorkspaceDescriptorPayload）里我们读的字段。 */
 export const engineWorkspaceSchema = z.object({
   id: z.string(),

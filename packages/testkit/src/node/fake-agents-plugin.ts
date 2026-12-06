@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, realpath, stat } from 'node:fs/promises';
-import { basename, join, sep } from 'node:path';
+import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
+import { basename, join, relative, sep } from 'node:path';
 import {
   agentSchema,
   agentsContract,
   jsonValueSchema,
   PRIVATE_WORKSPACES_DIRECTORY,
   RemoteError,
+  WORKSPACE_SEARCH_DEFAULT,
   workspaceIdSchema,
   workspacesContract,
   type Agent,
+  type AgentCommand,
   type AgentId,
   type BackgroundWorkItem,
   type BackgroundWorkState,
@@ -19,6 +21,8 @@ import {
   type ServiceImplementation,
   type TimelinePage,
   type Workspace,
+  type WorkspaceFile,
+  type WorkspaceId,
 } from '@openatelier/sdk';
 import { FAKE_PROVIDER_ID, fakeAgent } from './fake-agent.ts';
 import {
@@ -54,6 +58,10 @@ const FAKE_PROVIDER: ProviderInfo = {
   modes: [],
   models: [],
 };
+const FAKE_COMMANDS: AgentCommand[] = [
+  { name: 'compact', description: '压缩上下文', argumentHint: '[说明]', kind: 'command' },
+  { name: 'fake-skill', description: '假的 skill', argumentHint: null, kind: 'skill' },
+];
 const MISSING_PATH_CODES: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR']);
 const PRIVATE_DIRECTORY_MODE = 0o700;
 
@@ -95,6 +103,14 @@ class FakeData {
       throw new RemoteError({ code: 'NOT_FOUND', message: `没有对话 ${agentId}` });
     }
     return agent;
+  }
+
+  requireWorkspace(workspaceId: WorkspaceId): Workspace {
+    const workspace = this.workspaces.get(workspaceId);
+    if (workspace === undefined) {
+      throw new RemoteError({ code: 'NOT_FOUND', message: `没有目录 ${workspaceId}` });
+    }
+    return workspace;
   }
 
   updateAgent(agentId: AgentId, patch: AgentPatch): Agent {
@@ -199,6 +215,28 @@ function agentReadMethods(
   };
 }
 
+/** 列命令：总是那一份假命令，会回的错照引擎插件。 */
+function agentCommandMethods(
+  data: FakeData,
+): Pick<AgentMethods, 'listCommands' | 'listDraftCommands'> {
+  return {
+    listCommands: async (input) => {
+      data.record(AGENTS, 'listCommands', input);
+      if (data.requireAgent(input.agentId).archivedAt !== null) {
+        throw new RemoteError({ code: 'CONFLICT', message: `对话已归档 ${input.agentId}` });
+      }
+      return { commands: FAKE_COMMANDS };
+    },
+    listDraftCommands: async (input) => {
+      data.record(AGENTS, 'listDraftCommands', input);
+      if (input.workspaceId !== undefined) {
+        data.requireWorkspace(input.workspaceId);
+      }
+      return { commands: FAKE_COMMANDS };
+    },
+  };
+}
+
 /** 发消息的：新建（连同第一条消息）、发消息、换提供方。假 host 不跑回合，只改对话的状态。 */
 function agentMessageMethods(
   data: FakeData,
@@ -213,10 +251,7 @@ function agentMessageMethods(
       const workspace =
         input.workspaceId === undefined
           ? await data.openPrivateWorkspace(input.agentId)
-          : data.workspaces.get(input.workspaceId);
-      if (workspace === undefined) {
-        throw new RemoteError({ code: 'NOT_FOUND', message: `没有目录 ${input.workspaceId}` });
-      }
+          : data.requireWorkspace(input.workspaceId);
       const agent = fakeAgent({
         id: input.agentId,
         workspaceId: workspace.id,
@@ -439,9 +474,28 @@ function agentTopics(data: FakeData): AgentTopics {
   };
 }
 
+/** 在磁盘上的目录里按名字找：没写字给第一层，写了就往下每一层找名字里含这几个字的；不照 `.gitignore`。 */
+async function searchDirectory(root: string, query: string): Promise<WorkspaceFile[]> {
+  const entries = await readdir(root, { recursive: query !== '', withFileTypes: true });
+  const wanted = query.toLowerCase();
+  return entries
+    .filter((entry) => entry.name.toLowerCase().includes(wanted))
+    .map((entry): WorkspaceFile => ({
+      path: relative(root, join(entry.parentPath, entry.name)),
+      kind: entry.isDirectory() ? 'dir' : 'file',
+    }))
+    .toSorted((left, right) => left.path.localeCompare(right.path));
+}
+
 function workspacesImplementation(data: FakeData): WorkspacesImplementation {
   return {
     methods: {
+      searchFiles: async (input) => {
+        data.record(WORKSPACES, 'searchFiles', input);
+        const { path } = data.requireWorkspace(input.workspaceId);
+        const found = await searchDirectory(path, input.query);
+        return { items: found.slice(0, input.limit ?? WORKSPACE_SEARCH_DEFAULT) };
+      },
       open: async (input) => {
         data.record(WORKSPACES, 'open', input);
         return data.openWorkspace(input.path);
@@ -520,6 +574,7 @@ export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAg
       const agents = ctx.remote.provide(agentsContract, {
         methods: {
           ...agentReadMethods(data),
+          ...agentCommandMethods(data),
           ...agentMessageMethods(data),
           ...agentStateMethods(data),
           ...agentSettingsMethods(data),

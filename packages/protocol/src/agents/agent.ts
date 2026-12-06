@@ -173,6 +173,22 @@ export const userMessageInputSchema = z.object({
 /** 要发给 agent 的一条消息，见 {@link userMessageInputSchema}。 */
 export type UserMessageInput = z.input<typeof userMessageInputSchema>;
 
+/**
+ * 一条能在输入框里用的命令。照内部引擎：`command` 只能写在消息开头，`skill` 写在句子中间也行；
+ * CLI 自带的也会算成 `skill`，它不表示「用户装的」。
+ */
+export const agentCommandSchema = z.object({
+  /** 不带斜杠。 */
+  name: z.string().min(1),
+  description: z.string(),
+  /** 参数怎么写，给人看的；没有为 `null`。 */
+  argumentHint: z.string().nullable(),
+  kind: z.enum(['command', 'skill']),
+});
+
+/** 一条能在输入框里用的命令，见 {@link agentCommandSchema}。 */
+export type AgentCommand = z.output<typeof agentCommandSchema>;
+
 /** 运行中再发消息时怎么办：打断这一轮再发、插进这一轮、排到这一轮之后。照内部引擎。 */
 export const activeTurnBehaviorSchema = z.enum(['interrupt', 'steer', 'queue']);
 

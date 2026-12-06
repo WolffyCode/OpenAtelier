@@ -39,6 +39,7 @@ const BACKGROUND_COMMAND = 'sleep 300';
 const REWOUND_PROMPT = 'please MARK_REWOUND';
 const REWOUND_REPLY = 'an answer that gets rewound';
 const HISTORY_CATCH_UP = { timeout: 30_000, interval: 100 };
+const PROVIDERS_READY = { timeout: 30_000, interval: 200 };
 
 let environment: IsolatedEnvironment;
 let host: HostProcess;
@@ -239,6 +240,22 @@ describe('对话主链路', () => {
     expect(seen).toEqual(workspace);
   });
 
+  // 需求 0056：输入框的 @ 和 / 在发第一条之前就能用
+  test('还没有对话：B 在这个目录里找得到文件，按选的 CLI 列得出命令', async () => {
+    await expect(
+      clientB.hosts
+        .proxy(workspacesContract)
+        .call('searchFiles', { hostId, workspaceId: workspace.id, query: 'claude' }),
+    ).resolves.toEqual({ items: [{ path: 'CLAUDE.md', kind: 'file' }] });
+    // 提供方起来以后才加载完，加载完之前列命令回 UNAVAILABLE
+    await vi.waitFor(async () => {
+      const { commands } = await clientB.hosts
+        .proxy(agentsContract)
+        .call('listDraftCommands', { hostId, provider: 'claude', workspaceId: workspace.id });
+      expect(commands.map((command) => command.name)).toContain('user-skill');
+    }, PROVIDERS_READY);
+  });
+
   test('A 新建对话、发第一条：B 也看到这个对话；回复在两边都是同一条原地变长，最后文字完整', async () => {
     const reply = environment.fakeModel.script({
       whenUserSays: 'MARK_FIRST',
@@ -288,6 +305,15 @@ describe('对话主链路', () => {
       usage: { outputTokens: expect.any(Number) },
     });
     await expectConsistent('回合统计之后');
+  });
+
+  test('B 列得出这个对话能用的命令', async () => {
+    const { commands } = await clientB.hosts
+      .proxy(agentsContract)
+      .call('listCommands', { hostId, agentId: key.agentId });
+    expect(commands.map((command) => command.name)).toEqual(
+      expect.arrayContaining(['compact', 'user-skill']),
+    );
   });
 
   test('模型调写文件的命令：两边都看到权限请求；B 批准后两边的请求一起消失，命令执行了', async () => {
