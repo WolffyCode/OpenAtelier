@@ -20,6 +20,8 @@ const RECONNECT_TIMEOUT_MS = 30_000;
 const RETRY_EVERY_MS = 200;
 // 抢端口要赶在启动器 1 秒的退避之前
 const PORT_RETRY_MS = 20;
+// host 拿到锁到打 READY 只有零点几秒，要在这中间停下
+const LOCK_POLL_MS = 5;
 // 子进程只带这些：测试机上的 OPENATELIER_* 进不去
 const INHERITED_VARIABLES = ['PATH', 'LANG', 'TMPDIR'];
 
@@ -99,6 +101,22 @@ async function lockOf(home: string): Promise<{ pid: number; version: string | nu
     throw new Error('锁文件不对');
   }
   return { pid: Number(Reflect.get(lock, 'pid')), version: Reflect.get(lock, 'version') ?? null };
+}
+
+/** 等到 host 一拿到锁就返回（这时它还没起好）；`previousPid` 是上一个被杀掉的 host，它留下的锁不算。 */
+async function eventuallyLocked(home: string, previousPid?: number): Promise<{ pid: number }> {
+  const deadline = Date.now() + RECONNECT_TIMEOUT_MS;
+  for (;;) {
+    // 锁文件还没有、正写到一半都读不出来，接着等
+    const lock = await lockOf(home).catch(() => undefined);
+    if (lock !== undefined && lock.pid !== previousPid) {
+      return lock;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`${RECONNECT_TIMEOUT_MS} 毫秒还没有 host 拿到锁`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, LOCK_POLL_MS));
+  }
 }
 
 /** 占住本机回环上的这个端口；刚被杀掉的进程放掉端口要一点时间，占不上就再试。 */
@@ -222,6 +240,39 @@ describe('本机 host 的启动器', () => {
       expect(old.signalCode ?? old.exitCode).toBe(0);
       await welcomeOf(endpoint);
       expect((await lockOf(paths.home)).version).not.toBe('0.0.0-old');
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '还没起好就停下：等这个 host 停干净才返回，start 报错',
+    async () => {
+      const paths = await temporaryRoot();
+      const launcher = launcherFor(paths);
+      const startFailure = launcher.start().catch(String);
+      const { pid } = await eventuallyLocked(paths.home);
+      strays.push(pid);
+      await launcher.stop();
+      expect(isPidRunning(pid)).toBe(false);
+      expect(await exists(join(paths.home, 'host.lock'))).toBe(false);
+      expect(await startFailure).toContain('启动器已经停下了');
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '重新拉起的半路上停下：也等那个 host 停干净才返回',
+    async () => {
+      const paths = await temporaryRoot();
+      const launcher = launcherFor(paths);
+      await launcher.start();
+      const first = await lockOf(paths.home);
+      process.kill(first.pid, 'SIGKILL');
+      const second = await eventuallyLocked(paths.home, first.pid);
+      strays.push(second.pid);
+      await launcher.stop();
+      expect(isPidRunning(second.pid)).toBe(false);
+      expect(await exists(join(paths.home, 'host.lock'))).toBe(false);
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );

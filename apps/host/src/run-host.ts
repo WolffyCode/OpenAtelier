@@ -6,7 +6,11 @@ import { acquireHostLock, type HostLock } from './host-lock.ts';
 import { formatLaunchLine } from './launch-lines.ts';
 import { listenShellSocket, type ShellSocket } from './shell-socket.ts';
 
-const STOP_TIMEOUT_MS = 10_000;
+/**
+ * 停下最多等多久，超了直接退出。要比装的插件停下要的时间长：短了就会在插件还没停完时宣布退出，
+ * 它起的进程成了孤儿（见 `builtin-plugins.test.ts`）。
+ */
+export const STOP_TIMEOUT_MS = 10_000;
 const EXIT_SUCCESS = 0;
 const EXIT_FAILURE = 1;
 
