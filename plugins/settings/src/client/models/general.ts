@@ -22,9 +22,9 @@ export const GENERAL_ROWS = {
 } as const;
 
 /** 语言的选项：跟随系统，或者定成一种。 */
-export const LANGUAGE_CHOICES = ['system', ...LOCALES] as const;
+const LANGUAGE_CHOICES = ['system', ...LOCALES] as const;
 
-/** 语言选了什么，见 {@link LANGUAGE_CHOICES}。 */
+/** 语言选了什么，见 `LANGUAGE_CHOICES`。 */
 export type LanguageChoice = 'system' | Locale;
 
 /** 「通用」显示什么。 */
