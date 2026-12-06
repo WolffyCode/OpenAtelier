@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { activityOf, durationPartsOf } from './chat-activity.ts';
+import { activityOf, durationPartsOf, engineDurationMs } from './chat-activity.ts';
 import { localItem, reasoningItem, replyItem, toolItem, userItem } from './chat-test-data.ts';
 
 describe('此刻在做什么', () => {
@@ -28,4 +28,9 @@ test('用时：不到一分钟写秒，到一分钟写分和秒，到一小时�
   expect(durationPartsOf(38_400)).toEqual({ unit: 'seconds', seconds: 38 });
   expect(durationPartsOf(65_000)).toEqual({ unit: 'minutes', minutes: 1, seconds: 5 });
   expect(durationPartsOf(3_725_000)).toEqual({ unit: 'hours', hours: 1, minutes: 2 });
+});
+
+test('引擎写的用时换成毫秒；认不出的不猜', () => {
+  const values = ['<0.1s', '12.3s', '1m 05s', '1h 02m', '', '很久'];
+  expect(values.map(engineDurationMs)).toEqual([100, 12_300, 65_000, 3_720_000, null, null]);
 });

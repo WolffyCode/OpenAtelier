@@ -1,4 +1,10 @@
-import type { ChatItem, ConversationItem, LocalUserMessage, ToolDetail } from '@openatelier/sdk';
+import type {
+  AgentMetric,
+  ChatItem,
+  ConversationItem,
+  LocalUserMessage,
+  ToolDetail,
+} from '@openatelier/sdk';
 import { activityOf, type ChatActivity } from './chat-activity.ts';
 import { turnChangesOf, type FileChange } from './turn-changes.ts';
 
@@ -48,6 +54,8 @@ export type TimelineRow =
       readonly endedAt: number;
       /** 「复制这一轮」复制的文字：这一轮的回复，按先后接起来。 */
       readonly copyText: string;
+      /** 引擎给的这一轮的统计；没有是空数组。 */
+      readonly metrics: readonly AgentMetric[];
     };
 
 /** 时间线怎么排：对话在不在跑、是不是在等你处理、展开了哪些组。 */
@@ -55,6 +63,8 @@ export interface TimelineInput {
   readonly items: readonly ConversationItem[];
   readonly isRunning: boolean;
   readonly isWaitingForUser?: boolean;
+  /** 引擎说正在跑的这一轮从什么时候开始（毫秒时间戳）；没说就从这一轮的第一条算。 */
+  readonly runningSince?: number | null;
   readonly expandedKeys: readonly string[];
 }
 
@@ -127,9 +137,15 @@ function timeOf(item: ConversationItem): number {
   return Date.parse(item.at);
 }
 
+function metricsOf(turn: readonly ConversationItem[]): readonly AgentMetric[] {
+  const tail = turn.findLast((item) => 'turnMetrics' in item && item.turnMetrics !== undefined);
+  return tail !== undefined && 'turnMetrics' in tail ? (tail.turnMetrics ?? []) : [];
+}
+
 function footerOf(
   turn: readonly ConversationItem[],
   activity: ChatActivity | null,
+  runningSince: number | null,
 ): TimelineRow | null {
   const [first] = turn;
   const last = turn.at(-1);
@@ -144,9 +160,10 @@ function footerOf(
     kind: 'footer',
     key: `${FOOTER_KEY_PREFIX}${first.id}`,
     activity,
-    startedAt: timeOf(first),
+    startedAt: (activity === null ? null : runningSince) ?? timeOf(first),
     endedAt: timeOf(last),
     copyText: replies.join(TURN_SEPARATOR),
+    metrics: metricsOf(turn),
   };
 }
 
@@ -231,7 +248,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   return turns.flatMap((turn, index) => {
     const isRunningTurn = input.isRunning && index === turns.length - 1;
     const activity = isRunningTurn ? activityOf(last, input.isWaitingForUser ?? false) : null;
-    const footer = footerOf(turn, activity);
+    const footer = footerOf(turn, activity, input.runningSince ?? null);
     const rows = [...turnRows(turn, streamingId, expanded), ...changesRow(turn, activity)];
     return footer === null ? rows : [...rows, footer];
   });

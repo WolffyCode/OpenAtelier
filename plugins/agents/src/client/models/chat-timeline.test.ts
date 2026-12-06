@@ -47,6 +47,16 @@ describe('时间线的行', () => {
     expect(done[2]).toMatchObject({ changes: [{ filePath: '/repo/a.ts' }] });
   });
 
+  test('末尾带上引擎给的统计；在跑的那一轮从引擎说的时间开始计', () => {
+    const metrics = [{ label: 'Elapsed', value: '3s' }];
+    const items = [userItem(1), replyItem(2, '好了', metrics), userItem(3), replyItem(4)];
+    const runningSince = 12_345;
+    const rows = timelineRowsOf({ items, isRunning: true, runningSince, expandedKeys: [] });
+    const footers = rows.filter((row) => row.kind === 'footer');
+    expect(footers.map((footer) => footer.metrics)).toEqual([metrics, []]);
+    expect(footers.map((footer) => footer.startedAt === runningSince)).toEqual([false, true]);
+  });
+
   test('计划不合进工具组，把前后的工具调用隔成两组', () => {
     const items = [userItem(1), toolItem(2, 'read'), toolItem(3, 'plan'), toolItem(4, 'search')];
     const rows = timelineRowsOf({ items, isRunning: false, expandedKeys: [] });

@@ -10,6 +10,7 @@ import {
   type HostConnectionInfo,
   type HostConnections,
   type ProviderChoice,
+  type RewindTarget,
   type RpcOutput,
   type SendResult,
   type ServiceProxy,
@@ -196,39 +197,61 @@ function staticList(agents: readonly Agent[]): AgentListLease {
   };
 }
 
-// 对话卡的测试用不到的那几样：调到就报错
-const UNUSED_CONVERSATION_METHODS = {
-  createDraft: () => notUsed('conversations.createDraft'),
-  stopBackgroundWork: () => notUsed('conversations.stopBackgroundWork'),
-  rewind: () => notUsed('conversations.rewind'),
-  watchSubagent: () => notUsed('conversations.watchSubagent'),
-} satisfies Partial<SharedConversations>;
-
-/**
- * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻和引用。
- * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
- */
-export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
-  let conversation = initial;
-  const listeners = new Set<() => void>();
+/** 记下每一份引用要不要全文、放没放手。 */
+function recordLeases() {
   const leases: { isFull: boolean; isReleased: boolean }[] = [];
-  const drafts: Partial<ConversationDraft>[] = [];
-  const switches: (ProviderChoice | null)[] = [];
-  const sends: string[] = [];
-  let sendFailure: Error | null = null;
-  let olderLoads = 0;
-  const push = (patch: Partial<Conversation>) => {
-    conversation = { ...conversation, ...patch };
-    listeners.forEach((listener) => listener());
-  };
   const lease = (key: ConversationKey, isFull: boolean): ConversationLease => {
     const record = { isFull, isReleased: false };
     leases.push(record);
     return { key, release: () => (record.isReleased = true) };
   };
+  return { leases, lease };
+}
+
+/** 记下撤回和停后台任务；排了错误的，撤回照记，再抛。 */
+function recordTurnTools() {
+  const rewinds: RewindTarget[] = [];
+  const stoppedWork: string[] = [];
+  let rewindFailure: Error | null = null;
+  const methods: Pick<SharedConversations, 'rewind' | 'stopBackgroundWork'> = {
+    rewind: async (_key, target) => {
+      rewinds.push(target);
+      if (rewindFailure !== null) {
+        throw rewindFailure;
+      }
+    },
+    stopBackgroundWork: async (_key, itemId) => {
+      stoppedWork.push(itemId);
+    },
+  };
+  const failRewindWith = (error: Error) => {
+    rewindFailure = error;
+  };
+  return { rewinds, stoppedWork, methods, failRewindWith };
+}
+
+/**
+ * 假的 `ctx.conversations`：一个对话，样子由测试推；记下草稿、暂存切换、发送、往上翻、撤回、停后台任务和引用。
+ * `send` 照真的先拿走草稿里的文字，默认按阶段回结果；排了错误的就把文字放回去再抛。
+ */
+export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
+  let conversation = initial;
+  const listeners = new Set<() => void>();
+  const { leases, lease } = recordLeases();
+  const drafts: Partial<ConversationDraft>[] = [];
+  const switches: (ProviderChoice | null)[] = [];
+  const sends: string[] = [];
+  let sendFailure: Error | null = null;
+  let olderLoads = 0;
+  const turnTools = recordTurnTools();
+  const push = (patch: Partial<Conversation>) => {
+    conversation = { ...conversation, ...patch };
+    listeners.forEach((listener) => listener());
+  };
   const list = staticList(agents);
   const service: SharedConversations = {
-    ...UNUSED_CONVERSATION_METHODS,
+    createDraft: () => notUsed('conversations.createDraft'),
+    watchSubagent: () => notUsed('conversations.watchSubagent'),
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {
@@ -251,6 +274,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     loadOlder: async () => {
       olderLoads += 1;
     },
+    ...turnTools.methods,
     list: () => list,
   };
   return {
@@ -264,5 +288,6 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
       sendFailure = error;
     },
     olderLoads: () => olderLoads,
+    turnTools,
   };
 }
