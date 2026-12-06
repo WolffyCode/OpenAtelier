@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { anchorAt, layoutRows, visibleRows } from './chat-virtual.ts';
+import { anchorAt, layoutRows, visibleRows } from './virtual-rows.ts';
 
 const ESTIMATE = 40;
 const KEYS = Array.from({ length: 5000 }, (_, index) => `row-${index}`);
 
-describe('时间线只画看得见的那几行', () => {
+describe('行高不一样的长列表只画看得见的那几行', () => {
   test('量过的行按量到的高度排，没量过的按估计的', () => {
     const heights = new Map([
       ['a', 100],
