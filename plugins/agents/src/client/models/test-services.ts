@@ -117,6 +117,7 @@ export function fakeConversations(): {
     loadOlder: unused('conversations.loadOlder'),
     stopBackgroundWork: unused('conversations.stopBackgroundWork'),
     rewind: unused('conversations.rewind'),
+    watchSubagent: unused('conversations.watchSubagent'),
     list: () => {
       openLeases += 1;
       return {

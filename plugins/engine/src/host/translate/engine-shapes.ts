@@ -119,6 +119,47 @@ export const engineTimelinePageSchema = z.object({
 /** 拉历史的回复，见 {@link engineTimelinePageSchema}。 */
 export type EngineTimelinePage = z.output<typeof engineTimelinePageSchema>;
 
+/** CLI 自己起的子 agent（ProviderSubagentDescriptorPayload）里我们读的字段。 */
+export const engineSubagentSchema = z.object({
+  id: z.string(),
+  parentAgentId: z.string(),
+  parentSubagentId: z.string().nullable().optional(),
+  provider: z.string(),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  status: z.enum(['running', 'completed', 'failed', 'canceled']),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  toolCallId: z.string().nullable(),
+  subtitle: z.string().nullable().optional(),
+});
+
+/** 引擎的一个子 agent，见 {@link engineSubagentSchema}。 */
+export type EngineSubagent = z.output<typeof engineSubagentSchema>;
+
+/**
+ * 拉子 agent 过程的回复（agent.provider_subagents.timeline.get.response 的 payload）：只有合好的页，
+ * 每一行带自己的 seq 区间；过程有自己的 epoch 和 seq，跟所属对话的条目流不是一套。
+ */
+export const engineSubagentTimelineSchema = z.object({
+  provider: z.string(),
+  epoch: z.string(),
+  reset: z.boolean(),
+  startCursor: engineCursorSchema.nullable().optional(),
+  endCursor: engineCursorSchema.nullable().optional(),
+  hasOlder: z.boolean(),
+  hasNewer: z.boolean(),
+  rows: z.array(
+    z.object({
+      item: z.unknown(),
+      timestamp: z.string(),
+      seq: z.number().int().nonnegative(),
+      seqStart: z.number().int().nonnegative().optional(),
+      seqEnd: z.number().int().nonnegative().optional(),
+    }),
+  ),
+});
+
 /** 条目流的一条推送（agent_stream 的 payload，事件是 timeline 时带 seq 和 epoch）。 */
 export const engineStreamPayloadSchema = z.object({
   agentId: z.string(),

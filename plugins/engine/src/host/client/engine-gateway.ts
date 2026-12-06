@@ -18,12 +18,14 @@ import {
   watchAgents,
   watchBackgroundWork,
   watchQueue,
+  watchSubagents,
   watchTimeline,
   watchWorkspaces,
   type AgentListListener,
   type BackgroundWorkListener,
   type EngineWatch,
   type QueueListener,
+  type SubagentListener,
   type TimelineListener,
   type WorkspaceListListener,
 } from './engine-watchers.ts';
@@ -32,6 +34,8 @@ import {
   engineBackgroundWorkItemSchema,
   enginePromotionSchema,
   engineProviderSchema,
+  engineSubagentSchema,
+  engineSubagentTimelineSchema,
   engineTimelinePageSchema,
   engineWithdrawalSchema,
   engineWorkspaceSchema,
@@ -39,6 +43,7 @@ import {
   type EngineBackgroundWorkItem,
   type EngineProvider,
   type EngineQueueMiss,
+  type EngineSubagent,
   type EngineTimelinePage,
   type EngineWithdrawal,
 } from '../translate/engine-shapes.ts';
@@ -291,6 +296,53 @@ export class EngineGateway implements EnginePort {
     return parseOrExplain(engineTimelinePageSchema, page, 'fetchAgentTimeline');
   }
 
+  /** `agent.provider_subagents.list.request`：这个对话里 CLI 自己起的子 agent。 */
+  async listSubagents(agentId: string): Promise<EngineSubagent[]> {
+    const listed: unknown = await this.client.listProviderSubagents(agentId);
+    const parsed = parseOrExplain(
+      z.object({ subagents: z.array(engineSubagentSchema) }),
+      listed,
+      'listProviderSubagents',
+    );
+    return parsed.subagents;
+  }
+
+  /**
+   * `agent.provider_subagents.timeline.get.request`：引擎只给合好的页，这里换成跟对话的条目流同一个形状
+   * （每一行的 seq 区间没给时就是它自己的 seq）。子 agent 的过程没有回合 id。
+   */
+  async fetchSubagentTimeline(
+    agentId: string,
+    subagentId: string,
+    input: EngineFetchInput,
+  ): Promise<EngineTimelinePage> {
+    const fetched: unknown = await this.client.fetchProviderSubagentTimeline(agentId, subagentId, {
+      direction: input.direction,
+      ...(input.cursor === undefined ? {} : { cursor: { ...input.cursor } }),
+      ...(input.limit === undefined ? {} : { limit: input.limit }),
+    });
+    const page = parseOrExplain(
+      engineSubagentTimelineSchema,
+      fetched,
+      'fetchProviderSubagentTimeline',
+    );
+    return {
+      epoch: page.epoch,
+      reset: page.reset,
+      startCursor: page.startCursor ?? null,
+      endCursor: page.endCursor ?? null,
+      hasOlder: page.hasOlder,
+      hasNewer: page.hasNewer,
+      entries: page.rows.map((row) => ({
+        provider: page.provider,
+        item: row.item,
+        timestamp: row.timestamp,
+        seqStart: row.seqStart ?? row.seq,
+        seqEnd: row.seqEnd ?? row.seq,
+      })),
+    };
+  }
+
   /** `agent.rewind.request`：没撤成时引擎客户端抛错，错误文字就是原因。 */
   async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
     await this.client.rewindAgent(agentId, messageId, mode);
@@ -347,6 +399,10 @@ export class EngineGateway implements EnginePort {
 
   watchQueue(agentId: string, listener: QueueListener): EngineWatch {
     return watchQueue(this.client, agentId, listener);
+  }
+
+  watchSubagents(listener: SubagentListener): EngineWatch {
+    return watchSubagents(this.client, listener);
   }
 
   watchBackgroundWork(listener: BackgroundWorkListener): EngineWatch {
