@@ -1,4 +1,22 @@
 export {
+  ChatFallbackProvider,
+  ChatItemSlot,
+  ComposerControls,
+  PendingRequestSlot,
+} from './chat-slots.tsx';
+export {
+  chatItemView,
+  composerControlView,
+  pendingRequestView,
+  type ChatFallbackViewProps,
+  type ChatItemActions,
+  type ChatItemViewProps,
+  type ComposerActions,
+  type ComposerControlViewProps,
+  type PendingRequestActions,
+  type PendingRequestViewProps,
+} from './chat-views.ts';
+export {
   Button,
   IconButton,
   joinClassNames,
@@ -6,6 +24,7 @@ export {
   TextInput,
   type ButtonVariant,
 } from './controls.tsx';
+export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
 export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';

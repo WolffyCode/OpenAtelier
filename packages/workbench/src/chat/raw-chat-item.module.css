@@ -1,0 +1,37 @@
+.raw {
+  padding: 6px 10px;
+  border: 1px dashed var(--oa-surface3);
+  border-radius: var(--oa-radius);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+
+.heading {
+  display: flex;
+  gap: var(--oa-space);
+  color: var(--oa-fg-xmuted);
+}
+
+.status {
+  color: var(--oa-fg-muted);
+}
+
+.line {
+  margin: 4px 0 0;
+  color: var(--oa-fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.data {
+  margin: 4px 0 0;
+  max-height: 240px;
+  overflow: auto;
+  font-family: var(--oa-font-mono);
+  white-space: pre-wrap;
+}

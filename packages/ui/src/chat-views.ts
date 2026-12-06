@@ -1,0 +1,103 @@
+import type {
+  ChatItem,
+  ChatRenderSubject,
+  ChatSessionInfo,
+  JsonValue,
+  PermissionRequest,
+  ViewSlot,
+} from '@openatelier/sdk';
+import type { ReactNode } from 'react';
+
+/** 条目渲染器能做的事：都由对话卡绑定好，渲染器自己不调后台。 */
+export interface ChatItemActions {
+  copy(text: string): void;
+  /** 展开或折叠这一条；展开了哪些记在对话卡上，同一个对话开在几处各记各的。 */
+  setExpanded(isExpanded: boolean): void;
+}
+
+/** 条目渲染器拿到的东西。 */
+export interface ChatItemViewProps {
+  /** 这一条，已经过协议和渲染器自己 `schema` 的校验。 */
+  readonly item: ChatItem;
+  readonly session: ChatSessionInfo;
+  /** 是不是时间线上最后一条：正在出字的光标这类只画在最后一条上。 */
+  readonly isLatest: boolean;
+  readonly isExpanded: boolean;
+  readonly actions: ChatItemActions;
+}
+
+/** 待处理请求渲染器能做的事：只在用户真的点了的时候调，后台只接受用户操作发来的回答。 */
+export interface PendingRequestActions {
+  /** 允许；请求自带按钮时带上按下的那个。 */
+  approve(actionId?: string): void;
+  deny(reason?: string): void;
+  /** 提问的回答：按请求的工具要的格式写进参数里交回去。 */
+  answer(input: Readonly<Record<string, JsonValue>>): void;
+}
+
+/** 待处理请求渲染器拿到的东西。 */
+export interface PendingRequestViewProps {
+  readonly request: PermissionRequest;
+  readonly session: ChatSessionInfo;
+  readonly actions: PendingRequestActions;
+}
+
+/** 输入区控件能做的事。 */
+export interface ComposerActions {
+  /** 在输入框的光标处插入一段文字。 */
+  insertText(text: string): void;
+}
+
+/** 输入区控件拿到的东西。 */
+export interface ComposerControlViewProps {
+  readonly session: ChatSessionInfo;
+  /** 输入框里现在的文字，只读。 */
+  readonly draftText: string;
+  readonly actions: ComposerActions;
+}
+
+/** 兜底渲染器拿到的东西：所有候选都不能用、或者没有渲染器认这一类时，原样显示数据。 */
+export interface ChatFallbackViewProps {
+  readonly subject: ChatRenderSubject;
+}
+
+// 用方法签名取函数类型：参数按双向协变检查，各种视图才能放进同一张表
+type ViewComponent<Props> = { render(props: Props): ReactNode }['render'];
+
+function createViewKind<Props>() {
+  const componentsBySlot = new WeakMap<ViewSlot, ViewComponent<Props>>();
+  return {
+    wrap: (component: ViewComponent<Props>): ViewSlot => {
+      const slot: ViewSlot = { platform: 'web' };
+      componentsBySlot.set(slot, component);
+      return slot;
+    },
+    componentOf: (slot: ViewSlot): ViewComponent<Props> | undefined => componentsBySlot.get(slot),
+  };
+}
+
+const itemViews = createViewKind<ChatItemViewProps>();
+const requestViews = createViewKind<PendingRequestViewProps>();
+const composerViews = createViewKind<ComposerControlViewProps>();
+
+/** 把一个 React 组件包成条目渲染器的视图，放进 `defineChatRenderer` 的 `view.web`。 */
+export function chatItemView(component: ViewComponent<ChatItemViewProps>): ViewSlot {
+  return itemViews.wrap(component);
+}
+
+/** 把一个 React 组件包成待处理请求渲染器的视图，放进 `defineChatRenderer` 的 `view.web`。 */
+export function pendingRequestView(component: ViewComponent<PendingRequestViewProps>): ViewSlot {
+  return requestViews.wrap(component);
+}
+
+/** 把一个 React 组件包成输入区控件的视图，放进 `defineComposerControl` 的 `view.web`。 */
+export function composerControlView(component: ViewComponent<ComposerControlViewProps>): ViewSlot {
+  return composerViews.wrap(component);
+}
+
+/** 取出条目渲染器视图里的组件；不是 {@link chatItemView} 产出的返回 `undefined`。 */
+export const chatItemComponentOf = itemViews.componentOf;
+/** 取出待处理请求渲染器视图里的组件；不是 {@link pendingRequestView} 产出的返回 `undefined`。 */
+export const pendingRequestComponentOf = requestViews.componentOf;
+/** 取出输入区控件视图里的组件；不是 {@link composerControlView} 产出的返回 `undefined`。 */
+export const composerControlComponentOf = composerViews.componentOf;
