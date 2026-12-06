@@ -435,6 +435,65 @@ const samples: Record<string, Sample> = {
     valid: [{ agentId: AGENT_ID, itemId: 'bg-1' }],
     invalid: [{ agentId: AGENT_ID }, { agentId: AGENT_ID, itemId: '' }],
   },
+  'listCommands 的入参': {
+    schema: methods.listCommands.input,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{}],
+  },
+  'listCommands 的出参': {
+    schema: methods.listCommands.output,
+    valid: [
+      { commands: [] },
+      {
+        commands: [
+          { name: 'compact', description: '压缩', argumentHint: '[说明]', kind: 'command' },
+          { name: 'hello', description: '', argumentHint: null, kind: 'skill' },
+        ],
+      },
+    ],
+    invalid: [
+      { commands: [{ name: '', description: '', argumentHint: null, kind: 'skill' }] },
+      { commands: [{ name: 'hello', description: '', kind: 'skill' }] },
+      { commands: [{ name: 'hello', description: '', argumentHint: null, kind: 'plugin' }] },
+    ],
+  },
+  'listDraftCommands 的入参': {
+    schema: methods.listDraftCommands.input,
+    valid: [
+      { provider: 'claude' },
+      { provider: 'codex', model: 'm', modeId: null, thinkingOptionId: 'high', workspaceId: 'w' },
+    ],
+    invalid: [{}, { provider: '' }, { provider: 'claude', workspaceId: '' }],
+  },
+  'workspaces.searchFiles 的入参': {
+    schema: workspacesContract.methods.searchFiles.input,
+    valid: [
+      { workspaceId: 'wks_1', query: '' },
+      { workspaceId: 'wks_1', query: 'app', limit: 100 },
+    ],
+    invalid: [
+      { query: 'app' },
+      { workspaceId: 'wks_1' },
+      { workspaceId: 'wks_1', query: 'app', limit: 0 },
+      { workspaceId: 'wks_1', query: 'app', limit: 101 },
+    ],
+  },
+  'workspaces.searchFiles 的出参': {
+    schema: workspacesContract.methods.searchFiles.output,
+    valid: [
+      { items: [] },
+      {
+        items: [
+          { path: 'src', kind: 'dir' },
+          { path: 'src/app.ts', kind: 'file' },
+        ],
+      },
+    ],
+    invalid: [
+      { items: [{ path: '', kind: 'file' }] },
+      { items: [{ path: 'a', kind: 'directory' }] },
+    ],
+  },
   'rewind 的入参': {
     schema: methods.rewind.input,
     valid: [
@@ -795,6 +854,8 @@ test('三个服务的方法和话题都在', () => {
     'fetchTimeline',
     'forkContext',
     'get',
+    'listCommands',
+    'listDraftCommands',
     'listProviders',
     'promoteQueued',
     'reload',
@@ -831,6 +892,8 @@ test('新方法的风险等级', () => {
     withdrawQueued: all.withdrawQueued.risk,
     promoteQueued: all.promoteQueued.risk,
     stopBackgroundWork: all.stopBackgroundWork.risk,
+    listCommands: all.listCommands.risk,
+    listDraftCommands: all.listDraftCommands.risk,
     rewind: all.rewind.risk,
   }).toEqual({
     rename: 'safe',
@@ -841,6 +904,8 @@ test('新方法的风险等级', () => {
     withdrawQueued: 'safe',
     promoteQueued: 'privileged',
     stopBackgroundWork: 'destructive',
+    listCommands: 'read',
+    listDraftCommands: 'read',
     rewind: 'destructive',
   });
 });

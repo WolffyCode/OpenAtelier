@@ -1062,3 +1062,152 @@ describe('补齐方法的服务实现', () => {
     );
   });
 });
+
+describe('列命令', () => {
+  const ENGINE_COMMANDS = [
+    { name: 'compact', description: '压缩', argumentHint: '[说明]', kind: 'command' as const },
+    { name: 'hello', description: '打招呼', argumentHint: '', kind: 'skill' as const },
+    // 引擎自己补的那条不带 kind
+    { name: 'rewind', description: '撤回', argumentHint: '[id]' },
+  ];
+  const COMMANDS = [
+    { name: 'compact', description: '压缩', argumentHint: '[说明]', kind: 'command' },
+    { name: 'hello', description: '打招呼', argumentHint: null, kind: 'skill' },
+    { name: 'rewind', description: '撤回', argumentHint: '[id]', kind: 'command' },
+  ];
+  const CLAUDE = {
+    provider: 'claude',
+    status: 'ready' as const,
+    models: [
+      { id: 'small', label: 'Small' },
+      { id: 'big', label: 'Big', isDefault: true },
+    ],
+  };
+
+  test('已有的对话：没有参数提示的给 null，引擎没分类的当命令', async () => {
+    const { port, session } = await setUp();
+    port.commands = ENGINE_COMMANDS;
+    await expect(session.listCommands(AGENT)).resolves.toEqual(COMMANDS);
+    expect(port.calls).toContain(`listCommands ${AGENT}`);
+  });
+
+  test('对话不存在回 NOT_FOUND，归档的回 CONFLICT，都不问引擎', async () => {
+    const { port, session } = await setUp();
+    await expectCode(session.listCommands(OTHER), 'NOT_FOUND');
+    port.updateAgent(AGENT, { archivedAt: '2026-12-06T00:00:00.000Z' });
+    await expectCode(session.listCommands(AGENT), 'CONFLICT');
+    expect(port.calls.filter((each) => each.startsWith('listCommands'))).toEqual([]);
+  });
+
+  test('引擎没列成回 UNAVAILABLE，它的错误文字只进日志', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commandsFailure = 'spawn failed: secret';
+    for (const listing of [
+      session.listCommands(AGENT),
+      session.listDraftCommands({ provider: 'claude' }),
+    ]) {
+      await expectCode(listing, 'UNAVAILABLE');
+      await expect(listing).rejects.not.toThrow(/secret/);
+    }
+    expect(logs).toContain('引擎没列出命令');
+  });
+
+  test('草稿：没选模型用默认的，选了的原样交给引擎，在选的目录里列', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commands = ENGINE_COMMANDS;
+    await expect(
+      session.listDraftCommands({ provider: 'claude', model: null, workspaceId: 'wks_1' }),
+    ).resolves.toEqual(COMMANDS);
+    await session.listDraftCommands({
+      provider: 'claude',
+      model: 'small',
+      modeId: 'plan',
+      thinkingOptionId: 'high',
+      workspaceId: 'wks_1',
+    });
+    expect(port.draftCommandRequests).toEqual([
+      { provider: 'claude', model: 'big', cwd: '/tmp/project' },
+      {
+        provider: 'claude',
+        model: 'small',
+        modeId: 'plan',
+        thinkingOptionId: 'high',
+        cwd: '/tmp/project',
+      },
+    ]);
+  });
+
+  test('草稿没选目录：在私有目录的根里列，不多开目录', async () => {
+    const { port, session, privateRoot } = await setUp();
+    port.providers = [CLAUDE];
+    await session.listDraftCommands({ provider: 'claude' });
+    expect(port.draftCommandRequests).toEqual([
+      { provider: 'claude', model: 'big', cwd: await realpath(privateRoot) },
+    ]);
+    expect(port.workspaces.size).toBe(1);
+  });
+
+  test('草稿：没有这个提供方、被关掉、没有这个目录回 NOT_FOUND；提供方不能用回 UNAVAILABLE', async () => {
+    const { port, session } = await setUp();
+    port.providers = [
+      CLAUDE,
+      { provider: 'pi', status: 'ready', enabled: false },
+      { provider: 'codex', status: 'loading' },
+    ];
+    await expectCode(session.listDraftCommands({ provider: 'nope' }), 'NOT_FOUND');
+    await expectCode(session.listDraftCommands({ provider: 'pi' }), 'NOT_FOUND');
+    await expectCode(
+      session.listDraftCommands({ provider: 'claude', workspaceId: 'wks_9' }),
+      'NOT_FOUND',
+    );
+    await expectCode(session.listDraftCommands({ provider: 'codex' }), 'UNAVAILABLE');
+    expect(port.draftCommandRequests).toEqual([]);
+  });
+
+  test('服务把两个方法的结果包成 { commands }', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commands = ENGINE_COMMANDS;
+    const { methods } = agentsImplementation({ current: () => session });
+    const agentId = agentsContract.methods.listCommands.input.parse({ agentId: AGENT });
+    await expect(methods.listCommands(agentId, call)).resolves.toEqual({ commands: COMMANDS });
+    await expect(methods.listDraftCommands({ provider: 'claude' }, call)).resolves.toEqual({
+      commands: COMMANDS,
+    });
+  });
+});
+
+describe('找目录里的文件', () => {
+  test('在这个目录的路径里找，翻成协议的种类；不给条数时是 50；没有这个目录回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    port.files = [
+      { path: 'src', kind: 'directory' },
+      { path: 'src/app.ts', kind: 'file' },
+    ];
+    await expect(session.searchFiles('wks_1', { query: 'app' })).resolves.toEqual([
+      { path: 'src', kind: 'dir' },
+      { path: 'src/app.ts', kind: 'file' },
+    ]);
+    await session.searchFiles('wks_1', { query: '', limit: 7 });
+    expect(port.calls.filter((each) => each.startsWith('searchFiles'))).toEqual([
+      'searchFiles /tmp/project "app" 50',
+      'searchFiles /tmp/project "" 7',
+    ]);
+    await expectCode(session.searchFiles('wks_9', { query: 'app' }), 'NOT_FOUND');
+  });
+
+  test('服务把结果包成 { items }', async () => {
+    const { port, session } = await setUp();
+    port.files = [{ path: 'readme.md', kind: 'file' }];
+    const { methods } = workspacesImplementation({ current: () => session });
+    const input = workspacesContract.methods.searchFiles.input.parse({
+      workspaceId: 'wks_1',
+      query: 'read',
+    });
+    await expect(methods.searchFiles(input, call)).resolves.toEqual({
+      items: [{ path: 'readme.md', kind: 'file' }],
+    });
+  });
+});

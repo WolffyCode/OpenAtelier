@@ -1,8 +1,10 @@
 import {
   agentIdSchema,
   RemoteError,
+  WORKSPACE_SEARCH_DEFAULT,
   type ActiveTurnBehavior,
   type Agent,
+  type AgentCommand,
   type ChatHistoryAttachment,
   type Cursor,
   type PermissionResponse,
@@ -11,6 +13,7 @@ import {
   type RewindMode,
   type TimelinePage,
   type Workspace,
+  type WorkspaceFile,
 } from '@openatelier/sdk';
 import type {
   EngineConfigInput,
@@ -25,6 +28,7 @@ import { toChatItem } from '../translate/chat-item.ts';
 import {
   engineItemSchema,
   type EngineAgent,
+  type EngineCommand,
   type EngineForkContext,
   type EngineQueueMiss,
   type EngineTimelinePage,
@@ -33,9 +37,11 @@ import {
 import {
   rewindSupportOf,
   toAgent,
+  toAgentCommand,
   toProviderInfo,
   toQueuedMessage,
   toWorkspace,
+  toWorkspaceFile,
 } from '../translate/records.ts';
 import { BackgroundWorkBoard } from './background-work-board.ts';
 import { FeedPool } from './feed-pool.ts';
@@ -69,6 +75,9 @@ export interface EngineSessionOptions {
 export type CreateAgentInput = Omit<EngineCreateInput, 'cwd' | 'workspaceId'> & {
   readonly workspaceId?: string | undefined;
 };
+
+/** 还没有对话时列命令的参数：不给目录时在私有目录的根里列。 */
+type DraftCommandsInput = EngineProviderChoice & { readonly workspaceId?: string | undefined };
 
 function toAgents(agents: readonly EngineAgent[]): Agent[] {
   return agents.flatMap((agent) => toAgent(agent) ?? []);
@@ -428,6 +437,45 @@ export class EngineSession {
     return providers.filter((provider) => provider.enabled !== false).map(toProviderInfo);
   }
 
+  /** 这个对话能用的命令。引擎不为归档的对话起 CLI，问了只会说没有这个对话，所以先挡掉。 */
+  async listCommands(agentId: string): Promise<AgentCommand[]> {
+    const agent = await this.readAgent(agentId);
+    if (isArchived(agent)) {
+      throw conflict(`对话已归档：${agentId}`);
+    }
+    return this.translateCommands(this.port.listCommands(agentId));
+  }
+
+  /**
+   * 还没有对话时按选择列命令。没选目录的草稿发第一条时才建自己的私有目录，这里不替它建，在私有目录的根里列：
+   * 那里没有目录自己的命令，列出来的就是全局的和 CLI 自己的。
+   */
+  async listDraftCommands({ workspaceId, ...choice }: DraftCommandsInput): Promise<AgentCommand[]> {
+    const cwd =
+      workspaceId === undefined
+        ? this.privateDirectories.root
+        : this.requireWorkspace(workspaceId).path;
+    const provider = (await this.listProviders()).find((each) => each.id === choice.provider);
+    if (provider === undefined) {
+      throw notFound('提供方', choice.provider);
+    }
+    if (provider.status !== 'ready') {
+      throw new RemoteError({ code: 'UNAVAILABLE', message: `${provider.label} 现在不能用` });
+    }
+    const model = choice.model ?? provider.models.find((each) => each.isDefault)?.id;
+    return this.translateCommands(this.port.listDraftCommands({ ...choice, model, cwd }));
+  }
+
+  /** 在一个目录里找文件和文件夹。 */
+  async searchFiles(
+    workspaceId: string,
+    input: { readonly query: string; readonly limit?: number | undefined },
+  ): Promise<WorkspaceFile[]> {
+    const { path } = this.requireWorkspace(workspaceId);
+    const limit = input.limit ?? WORKSPACE_SEARCH_DEFAULT;
+    return (await this.port.searchFiles(path, input.query, limit)).map(toWorkspaceFile);
+  }
+
   private translateAgent(agent: EngineAgent): Agent {
     const translated = toAgent(agent);
     if (translated === undefined) {
@@ -445,11 +493,24 @@ export class EngineSession {
     if (input.workspaceId === undefined) {
       return this.openWorkspace(await this.privateDirectories.create(input.agentId));
     }
-    const workspace = this.workspaces.get(input.workspaceId);
+    return this.requireWorkspace(input.workspaceId);
+  }
+
+  private requireWorkspace(workspaceId: string): Workspace {
+    const workspace = this.workspaces.get(workspaceId);
     if (workspace === undefined) {
-      throw notFound('目录', input.workspaceId);
+      throw notFound('目录', workspaceId);
     }
     return workspace;
+  }
+
+  // 引擎没列成时只给一段错误文字（多半是 CLI 没起来），文字只进日志
+  private async translateCommands(listing: Promise<EngineCommand[]>): Promise<AgentCommand[]> {
+    const commands = await listing.catch((error: unknown) => {
+      this.options.log('引擎没列出命令', { error: String(error) });
+      throw new RemoteError({ code: 'UNAVAILABLE', message: '没能列出命令' });
+    });
+    return commands.map(toAgentCommand);
   }
 
   private async refresh(agentId: string): Promise<Agent> {

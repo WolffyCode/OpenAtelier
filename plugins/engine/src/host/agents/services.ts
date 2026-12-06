@@ -35,7 +35,9 @@ function matchesAgentFilter(filter: AgentListFilter = {}): (agent: Agent) => boo
   return (agent) => agent.archivedAt === null || shouldIncludeArchived;
 }
 
-function agentMethods(source: SessionSource): ServiceImplementation<AgentsContract>['methods'] {
+type AgentMethods = ServiceImplementation<AgentsContract>['methods'];
+
+function agentMethods(source: SessionSource): AgentMethods {
   return {
     get: async ({ agentId }) => requireSession(source).getAgent(agentId),
     create: async ({ message, ...input }) =>
@@ -92,6 +94,21 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
     fetchSubagentTimeline: async ({ agentId, subagentId, ...input }) =>
       requireSession(source).fetchSubagentTimeline({ agentId, subagentId }, input),
     listProviders: async () => ({ providers: await requireSession(source).listProviders() }),
+    ...commandMethods(source),
+  };
+}
+
+// 输入框打 / 时要的两样：问已有的对话，或者按草稿的选择临时起一次 CLI
+function commandMethods(
+  source: SessionSource,
+): Pick<AgentMethods, 'listCommands' | 'listDraftCommands'> {
+  return {
+    listCommands: async ({ agentId }) => ({
+      commands: await requireSession(source).listCommands(agentId),
+    }),
+    listDraftCommands: async (input) => ({
+      commands: await requireSession(source).listDraftCommands(input),
+    }),
   };
 }
 
@@ -215,6 +232,9 @@ export function workspacesImplementation(
   return {
     methods: {
       open: async ({ path }) => requireSession(source).openWorkspace(path),
+      searchFiles: async ({ workspaceId, ...input }) => ({
+        items: await requireSession(source).searchFiles(workspaceId, input),
+      }),
     },
     topics: {
       list: async ({ ids }, _request, sink) => {
