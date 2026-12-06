@@ -22,6 +22,13 @@ import {
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { applyChoice, CHAT_ACTION_COMMANDS, chatActionCommands } from './chat-actions.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
+import {
+  LOOKUP_COMMANDS,
+  lookupCommands,
+  NO_LOOKUPS,
+  type ComposerLookups,
+  type LookupLink,
+} from './composer-lookups.ts';
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
 
 /** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
@@ -53,6 +60,8 @@ export interface ChatState {
   readonly isInputWanted: boolean;
   /** 卡顶上的改名输入框开着没有。 */
   readonly isRenaming: boolean;
+  /** 输入框里 `@`、`/` 查到的东西。 */
+  readonly lookups: ComposerLookups;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
   readonly renderScope: ChatRenderScope;
 }
@@ -186,6 +195,7 @@ const CHAT_COMMANDS = {
     risk: 'read',
   },
   ...CHAT_ACTION_COMMANDS,
+  ...LOOKUP_COMMANDS,
 } as const satisfies CommandSpecs;
 
 type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
@@ -465,10 +475,11 @@ function startChat(
   links: {
     readonly sources: { refresh: () => void };
     readonly attention: ReturnType<typeof createAttentionClearer>;
+    readonly lookups: LookupLink;
   },
 ) {
   return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
-    const { sources, attention } = links;
+    const { sources, attention, lookups } = links;
     const refresh = (patch: Partial<ChatState>) => {
       const next = { ...getState(), ...patch };
       setState(next);
@@ -482,7 +493,9 @@ function startChat(
     const stopHosts = ctx.hosts.subscribe(() => refresh({ connection: ctx.hosts.get(key.hostId) }));
     const watched = watchChatSources(ctx, key, (next) => refresh({ sources: next }));
     sources.refresh = () => watched.refreshProviders();
+    lookups.show = (change) => setState({ ...getState(), lookups: change(getState().lookups) });
     signal.onCancel(() => {
+      lookups.show = () => undefined;
       stopConversation();
       stopHosts();
       watched.stop();
@@ -509,6 +522,7 @@ export const chatModel = defineModel({
     // start 里接上外部数据以后才有真的；在那之前调到的什么都不做
     const sources = { refresh: () => undefined as void };
     const attention = createAttentionClearer(ctx, key);
+    const lookups: LookupLink = { show: () => undefined };
     const initial: ChatState = {
       key,
       conversation: ctx.conversations.get(key),
@@ -519,6 +533,7 @@ export const chatModel = defineModel({
       steeredMessageIds: [],
       isInputWanted: false,
       isRenaming: false,
+      lookups: NO_LOOKUPS,
       renderScope,
     };
     return {
@@ -530,8 +545,9 @@ export const chatModel = defineModel({
         ...respondCommands(ctx),
         ...viewCommands(ctx, sources),
         ...chatActionCommands(ctx),
+        ...lookupCommands(ctx, lookups),
       },
-      start: startChat(ctx, key, { sources, attention }),
+      start: startChat(ctx, key, { sources, attention, lookups }),
       activate: () => {
         fullLease ??= ctx.conversations.acquire(key, { isFull: true });
         attention.setVisible(true);

@@ -118,3 +118,34 @@ describe('对话卡上直接改这个对话', () => {
     expect(callsTo('clearAttention')).toHaveLength(2);
   });
 });
+
+describe('输入框里查文件、取命令', () => {
+  test('只发起不等：命令马上返回，结果随后写进状态；先查的后回来不算', async () => {
+    const { model } = await startChat();
+    await model.dispatch('searchFiles', { query: 'app' });
+    expect(model.getState().lookups.files).toMatchObject({ status: 'loading', items: [] });
+    await model.dispatch('searchFiles', { query: 'README' });
+    await expect.poll(() => model.getState().lookups.files?.status).toBe('ready');
+    const paths = model.getState().lookups.files?.items.map((file) => file.path);
+    expect(paths).toEqual(['README.md']);
+  });
+
+  test('取到的命令先用着；草稿换了选择重新取', async () => {
+    const choice = { provider: 'claude', model: 'opus' };
+    const draft = { text: '', images: [], workspaceId: null, choice };
+    const { model, conversations, callsTo } = await startChat(
+      conversationOf({ phase: 'draft', draft }),
+    );
+    const load = async () => {
+      await model.dispatch('loadCommands', { isRetry: false });
+      await expect.poll(() => model.getState().lookups.commands?.status).toBe('ready');
+    };
+    await load();
+    await load();
+    expect(callsTo('listDraftCommands')).toHaveLength(1);
+    conversations.push({ draft: { ...draft, choice: { provider: 'codex', model: 'gpt' } } });
+    await load();
+    expect(callsTo('listDraftCommands')).toHaveLength(2);
+    expect(callsTo('listDraftCommands').at(-1)).toMatchObject({ provider: 'codex' });
+  });
+});
