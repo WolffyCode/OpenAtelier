@@ -2,7 +2,7 @@ import '@openatelier/ui/theme.css';
 import {
   CHAT_DATA_VERSION,
   defineChatRenderer,
-  workspaceIdSchema,
+  workspaceSchema,
   type ChatItem,
   type ChatSessionInfo,
   type Conversation,
@@ -129,9 +129,10 @@ async function showChat(
   return { container, conversations, hosts, agents };
 }
 
+// 按协议的 schema 造：协议给目录加字段时这里跟着认
 const WORKSPACES: readonly Workspace[] = [
-  { id: workspaceIdSchema.parse('ws-a'), path: '/repo/alpha', name: 'alpha' },
-  { id: workspaceIdSchema.parse('ws-b'), path: '/repo/beta', name: 'beta' },
+  workspaceSchema.parse({ id: 'ws-a', path: '/repo/alpha', name: 'alpha', kind: 'project' }),
+  workspaceSchema.parse({ id: 'ws-b', path: '/repo/beta', name: 'beta', kind: 'project' }),
 ];
 const SESSION: ChatSessionInfo = {
   hostId: TEST_HOST,

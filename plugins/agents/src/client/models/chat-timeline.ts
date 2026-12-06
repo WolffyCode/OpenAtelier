@@ -63,16 +63,16 @@ const SUMMARY_KIND_BY_DETAIL: Readonly<Partial<Record<ToolDetail['type'], ToolSu
   shell: 'shell',
 };
 
-type ToolItem = Extract<ChatItem, { data: { callId: string } }>;
+// 只认细节带 type 的工具调用（读、改、跑……）；提问这类细节不一样的另成一条
+type ToolItem = Extract<ChatItem, { data: { detail: ToolDetail } }>;
 
 function isUserMessage(item: ConversationItem): boolean {
   return item.kind === 'message.user';
 }
 
 function isGroupedTool(item: ConversationItem): item is ToolItem {
-  return (
-    item.kind.startsWith(TOOL_PREFIX) && !STANDALONE_TOOLS.has(item.kind) && 'callId' in item.data
-  );
+  const isTool = item.kind.startsWith(TOOL_PREFIX) && !STANDALONE_TOOLS.has(item.kind);
+  return isTool && 'detail' in item.data && 'type' in item.data.detail;
 }
 
 function summaryOf(tools: readonly ToolItem[]): ToolSummary {
