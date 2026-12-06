@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 /** 读出来的文字；没有文件是空的。读不了时说出原因，只给日志用。 */
 type ConfigFileRead =
@@ -18,6 +19,7 @@ export interface ConfigFiles {
 }
 
 const NEW_FILE_MODE = 0o600;
+const NEW_DIRECTORY_MODE = 0o700;
 const PERMISSION_BITS = 0o777;
 
 function isMissing(error: unknown): boolean {
@@ -40,6 +42,20 @@ function readText(path: string): Promise<string> {
   return unlessMissing(readFile(path, 'utf8'), '');
 }
 
+/**
+ * 要写的文件所在的目录没有就建一个。用户把配置目录删了、紧接着又改设置时会遇到：目录是在监听到「目录没了」
+ * 之后才重建的，不能等那一下。不连上级一起建：数据目录要是没了，不替用户又建出来一个。
+ */
+async function ensureParentDirectory(path: string): Promise<void> {
+  try {
+    await mkdir(dirname(path), { mode: NEW_DIRECTORY_MODE });
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      throw error;
+    }
+  }
+}
+
 /** 直接读写盘上的文件。 */
 export const CONFIG_FILES: ConfigFiles = {
   async read(path) {
@@ -56,6 +72,7 @@ export const CONFIG_FILES: ConfigFiles = {
       NEW_FILE_MODE,
     );
     const temporary = `${target}.${randomUUID()}.tmp`;
+    await ensureParentDirectory(target);
     try {
       await writeFile(temporary, to, { mode });
       // 建文件时的权限会被 umask 去掉几位，再设一遍
