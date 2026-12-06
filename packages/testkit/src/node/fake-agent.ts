@@ -28,6 +28,11 @@ export function fakeAgent(
     attentionTimestamp: null,
     pendingPermissions: [],
     lastError: null,
+    activeTurn: null,
+    usage: null,
+    sessionMetrics: [],
+    backgroundWork: null,
+    rewind: { conversation: false, files: false, both: false },
     ...fields,
   };
 }

@@ -51,14 +51,18 @@ async function expectCode(promise: Promise<unknown>, code: string) {
 
 function collector() {
   const pushed: { item: ChatItem; position: Cursor }[] = [];
+  const refreshed: ChatItem[] = [];
+  const retired: { fromSeq: number; seq: number }[] = [];
   let resets = 0;
   const subscriber: TimelineFeedSubscriber = {
     push: (item, position) => pushed.push({ item, position }),
+    refresh: (item) => refreshed.push(item),
+    retire: (fromSeq, position) => retired.push({ fromSeq, seq: position.seq }),
     reset: () => {
       resets += 1;
     },
   };
-  return { pushed, subscriber, resets: () => resets };
+  return { pushed, refreshed, retired, subscriber, resets: () => resets };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -269,11 +273,259 @@ describe('条目流', () => {
   });
 });
 
+const TURN_METRICS = [
+  { label: 'Elapsed', value: '1.2s' },
+  { label: 'Cost', value: '$0.01', tone: 'warning' as const },
+];
+
+// 只有回复和工具调用这两类条目能带回合统计
+function metricsOf(item: ChatItem) {
+  return 'turnMetrics' in item ? item.turnMetrics : undefined;
+}
+
+describe('回合统计', () => {
+  test('一轮跑完：尾巴那一条带着统计原地刷新一次，不占 seq（不当成新增的推）', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, refreshed, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    expect(pushed.map(({ item, position }) => [item.id, metricsOf(item), position.seq])).toEqual([
+      ['seq:2', undefined, 2],
+    ]);
+    expect(refreshed.map((item) => [item.id, item.data, metricsOf(item)])).toEqual([
+      ['seq:2', { text: 'done' }, TURN_METRICS],
+    ]);
+  });
+
+  test('这一轮没有能挂的条目时什么都不推', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, refreshed, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    expect([pushed, refreshed]).toEqual([[], []]);
+  });
+
+  test('之后再订、再拉历史，同一条上是同样的统计', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    port.completeTurn(AGENT, TURN_METRICS);
+    const feed = await session.timelines.acquire(AGENT);
+    const opening = await feed.subscribe(undefined, collector().subscriber);
+    const page = await session.fetchTimeline(AGENT, { direction: 'tail' });
+    for (const items of [opening.page.items, page.items]) {
+      expect(items.map((item) => [item.id, metricsOf(item)])).toEqual([
+        ['seq:1', undefined],
+        ['seq:2', TURN_METRICS],
+      ]);
+    }
+  });
+
+  test('还在拉最后一页时跑完的回合：统计跟着拉回来的那一页走，不另推', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    const acquiring = session.timelines.acquire(AGENT);
+    port.completeTurn(AGENT, TURN_METRICS);
+    const feed = await acquiring;
+    const { pushed, refreshed, subscriber } = collector();
+    const opening = await feed.subscribe(undefined, subscriber);
+    await flush();
+    expect(opening.page.items.map((item) => metricsOf(item))).toEqual([TURN_METRICS]);
+    expect([pushed, refreshed]).toEqual([[], []]);
+  });
+
+  test('断线期间跑完的回合：带游标重订时那一条重新给一次，更后面的游标就不给了', async () => {
+    const { port, session } = await setUp();
+    port.appendRow(AGENT, { type: 'user_message', text: 'hi' });
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    const feed = await session.timelines.acquire(AGENT);
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    const missedStamp = await feed.subscribe({ epoch: 'epoch-1', seq: 2 }, collector().subscriber);
+    expect(missedStamp.mode).toBe('changes');
+    expect(missedStamp.page.items.map((item) => [item.id, metricsOf(item)])).toEqual([
+      ['seq:2', TURN_METRICS],
+    ]);
+    port.appendRow(AGENT, { type: 'user_message', text: 'next' }, { turnId: 'turn-2' });
+    await flush();
+    const upToDate = await feed.subscribe({ epoch: 'epoch-1', seq: 3 }, collector().subscriber);
+    expect(upToDate.page.items).toEqual([]);
+  });
+
+  test('补缺口时拉回来的行带着统计的，照样挂在那一条上', async () => {
+    const { port, session } = await setUp();
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' }, { shouldDeliver: false });
+    port.completeTurn(AGENT, TURN_METRICS, { shouldDeliver: false });
+    port.restoreTimeline(AGENT);
+    await flush();
+    expect(pushed.map(({ item }) => [item.id, metricsOf(item)])).toEqual([['seq:1', TURN_METRICS]]);
+  });
+});
+
+// 两轮对话：第 1、2 行是第一轮，第 3、4 行是第二轮
+function twoTurns(port: FakeEnginePort) {
+  port.appendRow(AGENT, { type: 'user_message', text: '一', clientMessageId: 'm-1' });
+  port.appendRow(AGENT, { type: 'assistant_message', text: '答一' });
+  port.appendRow(
+    AGENT,
+    { type: 'user_message', text: '二', clientMessageId: 'm-2' },
+    { turnId: 'turn-2' },
+  );
+  port.appendRow(AGENT, { type: 'assistant_message', text: '答二' }, { turnId: 'turn-2' });
+}
+
+describe('撤回', () => {
+  test('撤掉对话：订阅方收到 retire，位置是这条退役自己占的 seq；之后拉历史、再订都没有被撤掉的条目', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, retired, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    await session.rewind(AGENT, { messageId: 'm-2', mode: 'conversation' });
+    await flush();
+    expect(port.calls).toContain(`rewind ${AGENT} m-2 conversation`);
+    expect(retired).toEqual([{ fromSeq: 3, seq: 5 }]);
+    expect(pushed).toEqual([]);
+    const page = await session.fetchTimeline(AGENT, { direction: 'tail' });
+    const reopened = await feed.subscribe(undefined, collector().subscriber);
+    for (const items of [page.items, reopened.page.items]) {
+      expect(items.map((item) => item.id)).toEqual(['seq:1', 'seq:2']);
+    }
+    expect(reopened.position.seq).toBe(5);
+    port.appendRow(AGENT, { type: 'user_message', text: '三' }, { turnId: 'turn-3' });
+    await flush();
+    expect(pushed.map(({ item, position }) => [item.id, position.seq])).toEqual([['seq:6', 6]]);
+  });
+
+  test('只把文件改回去：对话不动，条目流没有变化', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    const feed = await session.timelines.acquire(AGENT);
+    const { retired, subscriber, resets } = collector();
+    await feed.subscribe(undefined, subscriber);
+    await session.rewind(AGENT, { messageId: 'm-2', mode: 'files' });
+    await flush();
+    expect(port.calls).toContain(`rewind ${AGENT} m-2 files`);
+    expect([retired, resets()]).toEqual([[], 0]);
+  });
+
+  test('带着撤回之前的游标来订：回整份并写明 cursor-expired；撤回之后的游标照常只补缺的', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    const feed = await session.timelines.acquire(AGENT);
+    port.retireFrom(AGENT, 3);
+    await flush();
+    const stale = await feed.subscribe({ epoch: 'epoch-1', seq: 4 }, collector().subscriber);
+    expect([stale.mode, stale.reason, stale.page.reset]).toEqual([
+      'snapshot',
+      'cursor-expired',
+      true,
+    ]);
+    expect(stale.page.items.map((item) => item.id)).toEqual(['seq:1', 'seq:2']);
+    const current = await feed.subscribe({ epoch: 'epoch-1', seq: 5 }, collector().subscriber);
+    expect([current.mode, current.page.items]).toEqual(['changes', []]);
+  });
+
+  test('重新载入以后也认得：最后一页带着的退役照样让更早的游标过期', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    port.retireFrom(AGENT, 3);
+    const feed = await session.timelines.acquire(AGENT);
+    const stale = await feed.subscribe({ epoch: 'epoch-1', seq: 4 }, collector().subscriber);
+    expect([stale.mode, stale.reason]).toEqual(['snapshot', 'cursor-expired']);
+    expect(stale.position.seq).toBe(5);
+  });
+
+  test('断线期间撤回过：恢复以后补上，该少的少掉，之后新来的照常接上', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    const feed = await session.timelines.acquire(AGENT);
+    const { pushed, retired, subscriber } = collector();
+    await feed.subscribe(undefined, subscriber);
+    port.retireFrom(AGENT, 3, { shouldDeliver: false });
+    port.appendRow(
+      AGENT,
+      { type: 'user_message', text: '重说' },
+      { turnId: 'turn-3', shouldDeliver: false },
+    );
+    port.restoreTimeline(AGENT);
+    await flush();
+    expect(retired).toEqual([{ fromSeq: 3, seq: 5 }]);
+    expect(pushed.map(({ item, position }) => [item.id, position.seq])).toEqual([['seq:6', 6]]);
+    const reopened = await feed.subscribe(undefined, collector().subscriber);
+    expect(reopened.page.items.map((item) => item.id)).toEqual(['seq:1', 'seq:2', 'seq:6']);
+  });
+
+  test('还在拉最后一页时撤回的：拉回来的已经是撤回之后的，不重复应用', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    const acquiring = session.timelines.acquire(AGENT);
+    port.retireFrom(AGENT, 3);
+    const feed = await acquiring;
+    const { retired, subscriber } = collector();
+    const opening = await feed.subscribe(undefined, subscriber);
+    await flush();
+    expect(opening.page.items.map((item) => item.id)).toEqual(['seq:1', 'seq:2']);
+    expect(retired).toEqual([]);
+  });
+
+  test('正在跑也照交给引擎（引擎自己先停掉这一轮）', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    port.updateAgent(AGENT, { status: 'running' });
+    await session.rewind(AGENT, { messageId: 'm-2', mode: 'both' });
+    expect(port.calls).toContain(`rewind ${AGENT} m-2 both`);
+  });
+
+  test('这个 CLI 不支持的那一种回 CONFLICT（unsupported），不交给引擎', async () => {
+    const { port, session } = await setUp();
+    port.updateAgent(AGENT, { capabilities: { supportsRewindConversation: true } });
+    const attempt = session.rewind(AGENT, { messageId: 'm-2', mode: 'files' });
+    await expectCode(attempt, 'CONFLICT');
+    await expect(attempt).rejects.toMatchObject({ details: { reason: 'unsupported' } });
+    expect(port.calls.filter((entry) => entry.startsWith('rewind'))).toEqual([]);
+  });
+
+  test('引擎没撤成回 CONFLICT（rejected），引擎的错误文字只进日志', async () => {
+    const { port, session } = await setUp();
+    twoTurns(port);
+    port.rewindFailure = 'engine refuses to rewind';
+    const attempt = session.rewind(AGENT, { messageId: 'm-2', mode: 'conversation' });
+    await expectCode(attempt, 'CONFLICT');
+    await expect(attempt).rejects.toMatchObject({ details: { reason: 'rejected' } });
+    await expect(attempt).rejects.not.toMatchObject({
+      message: expect.stringContaining('engine refuses'),
+    });
+    expect(logs.some((line) => line.includes('没撤成'))).toBe(true);
+  });
+});
+
 function sinkRecorder() {
   const events: unknown[] = [];
+  const positions: unknown[] = [];
+  const refreshes: unknown[] = [];
   return {
     events,
-    sink: { push: (event: unknown) => events.push(event), reset: () => undefined },
+    positions,
+    refreshes,
+    sink: {
+      push: (event: unknown, position?: unknown) => {
+        events.push(event);
+        positions.push(position);
+      },
+      refresh: (event: unknown) => refreshes.push(event),
+      reset: () => undefined,
+    },
   };
 }
 
@@ -319,6 +571,13 @@ describe('服务的实现', () => {
       { kind: 'item', item: expect.objectContaining({ kind: 'error' }) },
     ]);
     expect(opened.opening.position).toEqual({ epoch: 'epoch-1', seq: 0 });
+    port.appendRow(AGENT, { type: 'assistant_message', text: 'done' });
+    port.completeTurn(AGENT, TURN_METRICS);
+    await flush();
+    expect(timeline.refreshes).toEqual([
+      { kind: 'item', item: expect.objectContaining({ id: 'seq:2', turnMetrics: TURN_METRICS }) },
+    ]);
+    expect(timeline.events).toHaveLength(2);
     opened.dispose();
     const queue = sinkRecorder();
     const queued = await agents.topics.queue(args, { cursor: undefined }, queue.sink);
@@ -486,6 +745,8 @@ describe('对话不存在', () => {
       session.clearAttention(OTHER),
       session.withdrawQueued(OTHER, 'q1'),
       session.promoteQueued(OTHER, 'q1', 'steer'),
+      session.stopBackgroundWork(OTHER, 'bg-1'),
+      session.rewind(OTHER, { messageId: 'm-1', mode: 'conversation' }),
     ];
     for (const attempt of attempts) {
       await expectCode(attempt, 'NOT_FOUND');
@@ -582,5 +843,51 @@ describe('补齐方法的服务实现', () => {
     const input = agentsContract.methods.reload.input.parse({ agentId: AGENT });
     await expect(agents.methods.unarchive(input, call)).resolves.toMatchObject({ id: AGENT });
     await expect(agents.methods.reload(input, call)).resolves.toMatchObject({ id: AGENT });
+  });
+
+  test('后台任务的话题：开场是这个对话的整份，之后推整份；停一件回 {}；对话不存在回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const job = {
+      id: 'bg-1',
+      kind: 'shell',
+      description: 'dev server',
+      command: 'pnpm dev',
+      startedAt: '2026-12-06T00:00:00.000Z',
+      canStop: true,
+    };
+    port.setBackgroundWork(AGENT, [{ ...job, stopToken: 'token-1' }], { shouldDeliver: false });
+    const args = agentsContract.topics.backgroundWork.args.parse({ agentId: AGENT });
+    const { events, sink } = sinkRecorder();
+    const opened = await agents.topics.backgroundWork(args, { cursor: undefined }, sink);
+    expect(opened.opening).toEqual({ mode: 'snapshot', data: { items: [job] } });
+    const stopInput = agentsContract.methods.stopBackgroundWork.input.parse({
+      agentId: AGENT,
+      itemId: 'bg-1',
+    });
+    await expect(agents.methods.stopBackgroundWork(stopInput, call)).resolves.toEqual({});
+    expect(events).toEqual([{ items: [] }]);
+    opened.dispose();
+    port.setBackgroundWork(AGENT, [{ ...job, stopToken: 'token-1' }]);
+    expect(events).toHaveLength(1);
+    const missing = agentsContract.topics.backgroundWork.args.parse({ agentId: OTHER });
+    twoTurns(port);
+    const timelineArgs = agentsContract.topics.timeline.args.parse({ agentId: AGENT });
+    const timeline = sinkRecorder();
+    const feed = await agents.topics.timeline(timelineArgs, { cursor: undefined }, timeline.sink);
+    const rewindInput = agentsContract.methods.rewind.input.parse({
+      agentId: AGENT,
+      messageId: 'm-2',
+      mode: 'conversation',
+    });
+    await expect(agents.methods.rewind(rewindInput, call)).resolves.toEqual({});
+    await flush();
+    expect(timeline.events).toEqual([{ kind: 'retire', fromSeq: 3 }]);
+    expect(timeline.positions).toEqual([{ epoch: 'epoch-1', seq: 5 }]);
+    feed.dispose();
+    await expectCode(
+      agents.topics.backgroundWork(missing, { cursor: undefined }, sink),
+      'NOT_FOUND',
+    );
   });
 });

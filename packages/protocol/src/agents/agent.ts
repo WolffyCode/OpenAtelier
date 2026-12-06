@@ -3,6 +3,15 @@ import { agentIdSchema, workspaceIdSchema } from '../ids.ts';
 import { jsonValueSchema } from '../json.ts';
 import { toolDetailSchema } from './tool-detail.ts';
 
+/**
+ * 撤回的三种：`conversation` 只撤对话（这条消息和它后面的条目离开对话），`files` 只把文件改回这条消息之前，
+ * `both` 两样一起。各家 CLI 支持的不一样，见 `Agent.rewind`。
+ */
+export const rewindModeSchema = z.enum(['conversation', 'files', 'both']);
+
+/** 撤回的三种，见 {@link rewindModeSchema}。 */
+export type RewindMode = z.output<typeof rewindModeSchema>;
+
 /** 对话的状态，照内部引擎的五档。归档是另外的 `archivedAt`，不是状态。 */
 export const agentStatusSchema = z.enum(['initializing', 'idle', 'running', 'error', 'closed']);
 
@@ -75,8 +84,34 @@ export const permissionResponseSchema = z.discriminatedUnion('behavior', [
 export type PermissionResponse = z.output<typeof permissionResponseSchema>;
 
 /**
- * 一个对话。照内部引擎的 AgentSnapshotPayload：留下主链路要的字段，可选的一律给出（没有就是 `null` 或空数组），
- * 内部标签、元数据、用量、控件、能力这些不往外露。
+ * 一条排好的显示字：名字、值、色调（回合统计、会话累计都是一组这个）。照内部引擎的 AgentMetric：
+ * 内容由提供方定、已经排成给人看的样子，客户端不解析里面的数字。
+ */
+export const agentMetricSchema = z.object({
+  label: z.string(),
+  value: z.string(),
+  tone: z.enum(['default', 'ok', 'warning', 'danger']).optional(),
+});
+
+/** 一条排好的显示字，见 {@link agentMetricSchema}。 */
+export type AgentMetric = z.output<typeof agentMetricSchema>;
+
+/** 最近一次报的用量：token、花费、上下文窗口。照内部引擎的 AgentUsage，提供方没报的项就没有。 */
+export const agentUsageSchema = z.object({
+  inputTokens: z.number().optional(),
+  cachedInputTokens: z.number().optional(),
+  outputTokens: z.number().optional(),
+  totalCostUsd: z.number().optional(),
+  contextWindowMaxTokens: z.number().optional(),
+  contextWindowUsedTokens: z.number().optional(),
+});
+
+/** 最近一次报的用量，见 {@link agentUsageSchema}。 */
+export type AgentUsage = z.output<typeof agentUsageSchema>;
+
+/**
+ * 一个对话。照内部引擎的 AgentSnapshotPayload：留下界面要的字段，可选的一律给出（没有就是 `null` 或空数组），
+ * 内部标签、元数据、控件、能力这些不往外露。
  */
 export const agentSchema = z.object({
   id: agentIdSchema,
@@ -102,6 +137,21 @@ export const agentSchema = z.object({
   /** 待处理请求的全量：重连后不用重放就知道。 */
   pendingPermissions: z.array(permissionRequestSchema),
   lastError: z.string().nullable(),
+  /** 正在跑的这一轮和它开始的时间（界面拿来算已经跑了多久）；没在跑为 `null`。 */
+  activeTurn: z.object({ turnId: z.string(), startedAt: z.string().nullable() }).nullable(),
+  /** 最近一次报的用量；没报过为 `null`。 */
+  usage: agentUsageSchema.nullable(),
+  /** 整个会话的累计（token、花费），一组排好的显示字；没有是空数组。 */
+  sessionMetrics: z.array(agentMetricSchema),
+  /** 后台任务一共几个、在跑几个；没有为 `null`。明细订 `agents.backgroundWork`。 */
+  backgroundWork: z
+    .object({
+      count: z.number().int().nonnegative(),
+      runningCount: z.number().int().nonnegative(),
+    })
+    .nullable(),
+  /** 这个对话现在的 CLI 支持哪几种撤回，见 {@link rewindModeSchema}；内部引擎没说的算不支持。 */
+  rewind: z.object({ conversation: z.boolean(), files: z.boolean(), both: z.boolean() }),
 });
 
 /** 一个对话，见 {@link agentSchema}。 */

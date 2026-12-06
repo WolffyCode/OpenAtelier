@@ -1,14 +1,32 @@
 import type { ChatItem, Cursor, TimelinePage } from '@openatelier/sdk';
 import type { EnginePort } from '../client/engine-port.ts';
-import type { EngineStreamRow, EngineWatch } from '../client/engine-watchers.ts';
+import type {
+  EngineStreamRetirement,
+  EngineStreamRow,
+  EngineTurnStats,
+  EngineWatch,
+} from '../client/engine-watchers.ts';
 import { toChatItem } from '../translate/chat-item.ts';
 import { engineItemSchema, type EngineTimelinePage } from '../translate/engine-shapes.ts';
 import { TimelineProjection, type EngineRow } from '../translate/projection.ts';
 
-/** 订条目流的一方：收新增和原地更新的条目；条目流没法接着推时收到 `reset`，自己带游标重订。 */
+/**
+ * 订条目流的一方：`push` 收新增和原地更新的条目，每条在引擎条目流里有自己的位置；`refresh` 收补了回合统计的
+ * 那一条，它不占新位置；`retire` 是撤回了对话，位置在 `fromSeq` 或之后的条目离开对话，它自己占一个位置；
+ * 条目流没法接着推时收到 `reset`，自己带游标重订。
+ */
 export interface TimelineFeedSubscriber {
   push(item: ChatItem, position: Cursor): void;
+  refresh(item: ChatItem): void;
+  retire(fromSeq: number, position: Cursor): void;
   reset(): void;
+}
+
+/** 引擎条目流里占一个 seq 的一件事：新的一行，或者一次退役。 */
+type StreamChange = EngineStreamRow | EngineStreamRetirement;
+
+function isRetirement(change: StreamChange): change is EngineStreamRetirement {
+  return 'retireFromSeq' in change;
 }
 
 /** 给一个订阅方的开场。 */
@@ -43,6 +61,7 @@ function rowFromEntry(
     timestamp: entry.timestamp,
     seqStart: entry.seqStart,
     seqEnd: entry.seqEnd,
+    turnMetrics: entry.turnMetrics,
   };
 }
 
@@ -50,6 +69,10 @@ function rowFromEntry(
  * 一个对话的条目流在 host 里的那一份：每个对话只向引擎订一次，所有客户端的订阅共用它。
  * 引擎那一侧订阅和拉历史是两个请求，这里拼成一个：先订阅（来的先攒着）、再拉最后一页、按 seq 去重接上；
  * 之后每来一行按引擎的规则合进投影，把受影响的那一条推给所有订阅方。断线恢复、seq 跳号时按游标补缺口。
+ * 一轮跑完时引擎只给这一轮的统计、不说挂在哪一条上、也不给新的 seq，这里照引擎的规则找到那一条，挂上，
+ * 按原地刷新推一次；带游标重订的订阅方，游标那个位置上或之后挂过统计的条目跟新增的一起补。
+ * 撤回对话时引擎不换 epoch，记一次退役：这里把被撤掉的行拿掉、推给订阅方；带着退役之前的游标来订的，
+ * 手里还有被撤掉的条目，回整份让它整段换掉。
  */
 export class TimelineFeed {
   private readonly projection = new TimelineProjection();
@@ -59,11 +82,13 @@ export class TimelineFeed {
   private readonly log: TimelineFeedLog;
   private epoch = '';
   private lastSeq = 0;
+  // 最近一次退役的位置；没撤回过是 0
+  private lastRetirementSeq = 0;
   private hasOlder = false;
   private watch: EngineWatch | undefined;
   // 引擎推来的行、断线恢复后的补缺口，都排进这一条链里一个一个处理，开场读到的永远是处理完的状态
   private chain: Promise<void> = Promise.resolve();
-  private pendingRows: EngineStreamRow[] | undefined = [];
+  private pending: StreamChange[] | undefined = [];
 
   private constructor(port: EnginePort, agentId: string, log: TimelineFeedLog) {
     this.port = port;
@@ -80,6 +105,9 @@ export class TimelineFeed {
     const feed = new TimelineFeed(port, agentId, log);
     feed.watch = port.watchTimeline(agentId, {
       row: (row) => feed.receive(row),
+      // 跟新来的行排在同一条链里：这一轮最后几行都合进来了才找它的尾巴
+      turnCompleted: (stats) => feed.enqueue(async () => feed.stampTurn(stats)),
+      rewound: (retirement) => feed.receive(retirement),
       restored: () => feed.enqueue(() => feed.catchUp()),
       replaced: () => feed.enqueue(async () => feed.resetAll()),
       failed: (message) => {
@@ -128,8 +156,10 @@ export class TimelineFeed {
     if (cursor.epoch !== this.epoch) {
       return { mode: 'snapshot', reason: 'epoch-changed', page: this.page(rows, true), position };
     }
-    const isBridgeable = cursor.seq + 1 >= windowStart && cursor.seq <= this.lastSeq;
-    if (!isBridgeable) {
+    const isWithinWindow = cursor.seq + 1 >= windowStart && cursor.seq <= this.lastSeq;
+    // 游标比最近一次退役还早：订阅方手里可能还有被撤掉的条目，补缺的那一段说不了「少了哪些」
+    const isBeforeRetirement = cursor.seq < this.lastRetirementSeq;
+    if (!isWithinWindow || isBeforeRetirement) {
       return { mode: 'snapshot', reason: 'cursor-expired', page: this.page(rows, true), position };
     }
     return {
@@ -161,26 +191,28 @@ export class TimelineFeed {
     });
     this.epoch = tail.epoch;
     this.hasOlder = tail.hasOlder;
-    this.lastSeq = tail.endCursor?.seq ?? 0;
+    // 页里的条目已经是撤回之后的；页上带的退役只用来记位置
+    this.lastRetirementSeq = Math.max(0, ...(tail.retirements ?? []).map((each) => each.seq));
+    this.lastSeq = Math.max(tail.endCursor?.seq ?? 0, this.lastRetirementSeq);
     for (const entry of tail.entries) {
       const row = rowFromEntry(entry, this.log);
       if (row !== undefined) {
         this.projection.append(row);
       }
     }
-    const waiting = this.pendingRows ?? [];
-    this.pendingRows = undefined;
-    for (const row of waiting) {
-      this.enqueue(async () => this.apply(row));
+    const waiting = this.pending ?? [];
+    this.pending = undefined;
+    for (const change of waiting) {
+      this.enqueue(async () => this.apply(change));
     }
   }
 
-  private receive(row: EngineStreamRow): void {
-    if (this.pendingRows !== undefined) {
-      this.pendingRows.push(row);
+  private receive(change: StreamChange): void {
+    if (this.pending !== undefined) {
+      this.pending.push(change);
       return;
     }
-    this.enqueue(async () => this.apply(row));
+    this.enqueue(async () => this.apply(change));
   }
 
   private enqueue(step: () => Promise<void>): void {
@@ -190,26 +222,44 @@ export class TimelineFeed {
     });
   }
 
-  private async apply(row: EngineStreamRow): Promise<void> {
+  private async apply(change: StreamChange): Promise<void> {
     // 正在整段重来：先攒着，等最后一页拉回来再按 seq 接上
-    if (this.pendingRows !== undefined) {
-      this.pendingRows.push(row);
+    if (this.pending !== undefined) {
+      this.pending.push(change);
       return;
     }
-    if (row.epoch !== this.epoch) {
+    if (change.epoch !== this.epoch) {
       this.resetAll();
       return;
     }
-    if (row.seq <= this.lastSeq) {
+    if (change.seq <= this.lastSeq) {
       return;
     }
-    if (row.seq > this.lastSeq + 1) {
+    if (change.seq > this.lastSeq + 1) {
       await this.catchUp();
-      if (row.seq <= this.lastSeq) {
+      if (change.seq <= this.lastSeq) {
         return;
       }
     }
-    this.appendRow(row);
+    this.commit(change);
+  }
+
+  private commit(change: StreamChange): void {
+    if (isRetirement(change)) {
+      this.retire(change);
+      return;
+    }
+    this.appendRow(change);
+  }
+
+  private retire(retirement: EngineStreamRetirement): void {
+    this.projection.retire(retirement.retireFromSeq);
+    this.lastSeq = retirement.seq;
+    this.lastRetirementSeq = retirement.seq;
+    const position = { epoch: this.epoch, seq: this.lastSeq };
+    for (const subscriber of this.subscribers) {
+      subscriber.retire(retirement.retireFromSeq, position);
+    }
   }
 
   private appendRow(row: EngineStreamRow): void {
@@ -226,8 +276,24 @@ export class TimelineFeed {
       timestamp: row.timestamp,
       seqStart: row.seq,
       seqEnd: row.seq,
+      turnMetrics: row.turnMetrics,
     });
     this.publish(merged);
+  }
+
+  // 正在整段重来时投影是空的，找不到那一条、什么都不推：最后一页拉回来时，历史里那一条本来就带着统计
+  private stampTurn(stats: EngineTurnStats): void {
+    const stamped = this.projection.stampTurnMetrics(stats.metrics, {
+      turnId: stats.turnId,
+      atSeq: this.lastSeq,
+    });
+    const item = stamped === undefined ? undefined : toChatItem(stamped, this.epoch, this.log);
+    if (item === undefined) {
+      return;
+    }
+    for (const subscriber of this.subscribers) {
+      subscriber.refresh(item);
+    }
   }
 
   private publish(row: EngineRow): void {
@@ -260,19 +326,23 @@ export class TimelineFeed {
     }
   }
 
+  // 页里的行和退役各占各的 seq，按 seq 的先后一件件应用：订阅方收到的位置只能往前走
   private applyCatchUpPage(page: EngineTimelinePage): void {
-    for (const entry of page.entries) {
-      if (entry.seqStart <= this.lastSeq) {
-        continue;
+    const rows: StreamChange[] = page.entries.map((entry) => ({
+      epoch: page.epoch,
+      seq: entry.seqStart,
+      timestamp: entry.timestamp,
+      provider: entry.provider,
+      turnId: entry.turnId,
+      item: entry.item,
+      turnMetrics: entry.turnMetrics,
+    }));
+    const retirements = (page.retirements ?? []).map((each) => ({ epoch: page.epoch, ...each }));
+    const changes = [...rows, ...retirements].toSorted((left, right) => left.seq - right.seq);
+    for (const change of changes) {
+      if (change.seq > this.lastSeq) {
+        this.commit(change);
       }
-      this.appendRow({
-        epoch: page.epoch,
-        seq: entry.seqStart,
-        timestamp: entry.timestamp,
-        provider: entry.provider,
-        turnId: entry.turnId,
-        item: entry.item,
-      });
     }
   }
 
@@ -283,7 +353,7 @@ export class TimelineFeed {
     }
     this.subscribers.clear();
     this.projection.clear();
-    this.pendingRows = [];
+    this.pending = [];
     this.enqueue(() => this.loadTail());
   }
 }

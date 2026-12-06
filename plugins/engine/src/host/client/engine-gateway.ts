@@ -4,7 +4,7 @@
  * 引擎客户端的方法名、参数形状是没承诺稳定的那部分，升级时类型检查和契约测试会先在这里报出来。
  */
 import type { EngineClient } from '../runtime/engine-runtime.ts';
-import { z } from '@openatelier/sdk';
+import { z, type RewindMode } from '@openatelier/sdk';
 import type {
   EngineConfigInput,
   EngineCreateInput,
@@ -16,10 +16,12 @@ import type {
 } from './engine-port.ts';
 import {
   watchAgents,
+  watchBackgroundWork,
   watchQueue,
   watchTimeline,
   watchWorkspaces,
   type AgentListListener,
+  type BackgroundWorkListener,
   type EngineWatch,
   type QueueListener,
   type TimelineListener,
@@ -27,12 +29,14 @@ import {
 } from './engine-watchers.ts';
 import {
   engineAgentSchema,
+  engineBackgroundWorkItemSchema,
   enginePromotionSchema,
   engineProviderSchema,
   engineTimelinePageSchema,
   engineWithdrawalSchema,
   engineWorkspaceSchema,
   type EngineAgent,
+  type EngineBackgroundWorkItem,
   type EngineProvider,
   type EngineQueueMiss,
   type EngineTimelinePage,
@@ -287,6 +291,37 @@ export class EngineGateway implements EnginePort {
     return parseOrExplain(engineTimelinePageSchema, page, 'fetchAgentTimeline');
   }
 
+  /** `agent.rewind.request`：没撤成时引擎客户端抛错，错误文字就是原因。 */
+  async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
+    await this.client.rewindAgent(agentId, messageId, mode);
+  }
+
+  /** `agent.background_work.list.request`：这个对话现在留在后台跑的事。 */
+  async listBackgroundWork(agentId: string): Promise<EngineBackgroundWorkItem[]> {
+    const items: unknown = await this.client.listAgentBackgroundWork(agentId);
+    return parseOrExplain(
+      z.array(engineBackgroundWorkItemSchema),
+      items,
+      'listAgentBackgroundWork',
+    );
+  }
+
+  /**
+   * `agent.background_work.stop.request`：带着这一项的 `stopToken`。不能停、没停成时引擎客户端抛错，
+   * 错误文字就是原因。
+   */
+  async stopBackgroundWork(agentId: string, item: EngineBackgroundWorkItem): Promise<void> {
+    await this.client.stopAgentBackgroundWork(agentId, {
+      id: item.id,
+      kind: item.kind,
+      description: item.description,
+      startedAt: item.startedAt,
+      ...(item.command === undefined ? {} : { command: item.command }),
+      ...(item.canStop === undefined ? {} : { canStop: item.canStop }),
+      ...(item.stopToken === undefined ? {} : { stopToken: item.stopToken }),
+    });
+  }
+
   /** `get_providers_snapshot_request`。 */
   async listProviders(): Promise<EngineProvider[]> {
     const snapshot: unknown = await this.client.getProvidersSnapshot({});
@@ -312,5 +347,9 @@ export class EngineGateway implements EnginePort {
 
   watchQueue(agentId: string, listener: QueueListener): EngineWatch {
     return watchQueue(this.client, agentId, listener);
+  }
+
+  watchBackgroundWork(listener: BackgroundWorkListener): EngineWatch {
+    return watchBackgroundWork(this.client, listener);
   }
 }

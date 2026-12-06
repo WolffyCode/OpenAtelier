@@ -76,6 +76,14 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
       await requireSession(source).promoteQueued(agentId, messageId, activeTurnBehavior);
       return {};
     },
+    rewind: async ({ agentId, messageId, mode }) => {
+      await requireSession(source).rewind(agentId, { messageId, mode });
+      return {};
+    },
+    stopBackgroundWork: async ({ agentId, itemId }) => {
+      await requireSession(source).stopBackgroundWork(agentId, itemId);
+      return {};
+    },
     fetchTimeline: async ({ agentId, ...input }) =>
       requireSession(source).fetchTimeline(agentId, input),
     listProviders: async () => ({ providers: await requireSession(source).listProviders() }),
@@ -109,6 +117,15 @@ function agentTopics(source: SessionSource): ServiceImplementation<AgentsContrac
       };
       return { opening: { mode: 'snapshot', data }, dispose };
     },
+    backgroundWork: async ({ agentId }, _request, sink) => {
+      const session = requireSession(source);
+      await session.getAgent(agentId);
+      const subscriber = (state: z.output<AgentsContract['topics']['backgroundWork']['event']>) =>
+        sink.push(state);
+      const data = await session.backgroundWork.subscribe(agentId, subscriber);
+      const dispose = () => session.backgroundWork.unsubscribe(agentId, subscriber);
+      return { opening: { mode: 'snapshot', data }, dispose };
+    },
   };
 }
 
@@ -125,6 +142,8 @@ async function subscribeTimeline(
   const feed = await session.timelines.acquire(agentId);
   const subscriber: TimelineFeedSubscriber = {
     push: (item, position) => request.sink.push({ kind: 'item', item }, position),
+    refresh: (item) => request.sink.refresh({ kind: 'item', item }),
+    retire: (fromSeq, position) => request.sink.push({ kind: 'retire', fromSeq }, position),
     reset: () => request.sink.reset(),
   };
   const opening = await feed.subscribe(request.cursor, subscriber);

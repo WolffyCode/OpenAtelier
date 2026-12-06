@@ -6,6 +6,7 @@ import {
   type PermissionResponse,
   type ProviderInfo,
   type QueuedMessage,
+  type RewindMode,
   type TimelinePage,
   type Workspace,
 } from '@openatelier/sdk';
@@ -24,7 +25,14 @@ import {
   type EngineQueueMiss,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
-import { toAgent, toProviderInfo, toQueuedMessage, toWorkspace } from '../translate/records.ts';
+import {
+  rewindSupportOf,
+  toAgent,
+  toProviderInfo,
+  toQueuedMessage,
+  toWorkspace,
+} from '../translate/records.ts';
+import { BackgroundWorkBoard } from './background-work-board.ts';
 import { FeedPool } from './feed-pool.ts';
 import { Mirror } from './mirror.ts';
 import { PrivateDirectories } from './private-directories.ts';
@@ -75,6 +83,7 @@ export class EngineSession {
   readonly workspaces = new Mirror<Workspace>((workspace) => workspace.id);
   readonly timelines: FeedPool<TimelineFeed>;
   readonly queues: FeedPool<QueueFeed>;
+  readonly backgroundWork: BackgroundWorkBoard;
   private readonly port: EnginePort;
   private readonly options: EngineSessionOptions;
   private readonly privateDirectories: PrivateDirectories;
@@ -90,13 +99,26 @@ export class EngineSession {
     this.privateDirectories = privateDirectories;
     this.timelines = new FeedPool((agentId) => TimelineFeed.open(port, agentId, options.log));
     this.queues = new FeedPool((agentId) => QueueFeed.open(port, agentId));
+    this.backgroundWork = new BackgroundWorkBoard(port, {
+      log: options.log,
+      hasInventory: (agentId) => {
+        const summary = this.agents.get(agentId)?.backgroundWork;
+        return summary !== undefined && summary !== null;
+      },
+    });
   }
 
-  /** 开一次会话：建好私有目录的根，订好对话和工作区的列表，等两边的第一份整份到了再返回。 */
+  /**
+   * 开一次会话：建好私有目录的根，订好对话和工作区的列表、后台任务的推送，等两边的第一份整份到了再返回。
+   */
   static async start(port: EnginePort, options: EngineSessionOptions): Promise<EngineSession> {
     const privateDirectories = await PrivateDirectories.prepare(options.privateRoot);
     const session = new EngineSession(port, options, privateDirectories);
-    session.watches.push(session.watchAgentList(), session.watchWorkspaceList());
+    session.watches.push(
+      session.watchAgentList(),
+      session.watchWorkspaceList(),
+      session.backgroundWork.watch(),
+    );
     await Promise.all(session.watches.map((watch) => watch.ready));
     return session;
   }
@@ -248,6 +270,41 @@ export class EngineSession {
     if (miss !== undefined) {
       throw queueMiss(miss, messageId);
     }
+  }
+
+  /**
+   * 撤回到一条用户消息之前。正在跑的对话引擎自己先停掉这一轮再撤，这里不拦。不支持的那一种引擎也会拒，但对话
+   * 快照上已经写着支持哪几种，在这里就挡掉、给一个能认的原因；引擎没撤成时只给一段错误文字，不读它，只进日志。
+   * @throws `RemoteError`：对话不存在（`NOT_FOUND`），不支持这一种、引擎没撤成（`CONFLICT`，原因在 `details.reason`）
+   */
+  async rewind(
+    agentId: string,
+    target: { readonly messageId: string; readonly mode: RewindMode },
+  ): Promise<void> {
+    const agent = await this.readAgent(agentId);
+    if (!rewindSupportOf(agent)[target.mode]) {
+      throw new RemoteError({
+        code: 'CONFLICT',
+        message: `这个对话用的 CLI 不支持这种撤回：${target.mode}`,
+        details: { reason: 'unsupported' },
+      });
+    }
+    try {
+      await this.port.rewind(agentId, target.messageId, target.mode);
+    } catch (error) {
+      this.options.log('引擎没撤成', { agentId, ...target, error: String(error) });
+      throw new RemoteError({
+        code: 'CONFLICT',
+        message: `没撤成：${target.messageId}`,
+        details: { reason: 'rejected' },
+      });
+    }
+  }
+
+  /** 停一件后台任务。 */
+  async stopBackgroundWork(agentId: string, itemId: string): Promise<void> {
+    await this.readAgent(agentId);
+    await this.backgroundWork.stop(agentId, itemId);
   }
 
   /** 拉一页历史（按引擎的规则合好）。 */

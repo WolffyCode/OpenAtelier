@@ -1,5 +1,5 @@
 import type { Cursor, HostFrame, ProtocolError, TopicSpec } from '@openatelier/protocol';
-import type { SourcePosition, TopicOpening, TopicSink, TopicSubscription } from '@openatelier/sdk';
+import type { TopicOpening, TopicSink, TopicSubscription } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import { prettifyError } from 'zod';
 import { describeError, errorFromImplementation, INTERNAL_ERROR } from './errors.ts';
@@ -54,7 +54,8 @@ export class HostSubscription {
     this.serviceName = options.topic.service.contract.name;
     this.sequencer = new EventSequencer(options.topic.spec.sequence);
     this.sink = {
-      push: (event, position) => this.push(event, position),
+      push: (event, position) => this.push(event, (data) => this.sequencer.accept(data, position)),
+      refresh: (event) => this.push(event, (data) => this.sequencer.refresh(data)),
       reset: () => this.reset(),
     };
   }
@@ -150,7 +151,8 @@ export class HostSubscription {
     return opening.reason === undefined ? frame : { ...frame, reason: opening.reason };
   }
 
-  private push(event: unknown, position: SourcePosition | undefined): void {
+  // 校验一条增量，交给 `sequence` 编号（照常编，或者按原地刷新编），编出来的发出去
+  private push(event: unknown, sequence: (data: unknown) => SequencedEvent | undefined): void {
     if (this.isEnded) {
       return;
     }
@@ -161,7 +163,7 @@ export class HostSubscription {
     }
     let sequenced: SequencedEvent | undefined;
     try {
-      sequenced = this.sequencer.accept(parsed.data, position);
+      sequenced = sequence(parsed.data);
     } catch (error) {
       this.closeForBrokenContract(error);
       return;

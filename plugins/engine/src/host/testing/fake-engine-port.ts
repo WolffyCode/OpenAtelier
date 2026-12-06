@@ -10,18 +10,22 @@ import type {
 } from '../client/engine-port.ts';
 import type {
   AgentListListener,
+  BackgroundWorkListener,
   EngineWatch,
   QueueListener,
   TimelineListener,
   WorkspaceListListener,
 } from '../client/engine-watchers.ts';
-import type { z } from '@openatelier/sdk';
+import type { RewindMode, z } from '@openatelier/sdk';
 import {
   engineItemSchema,
   type engineQueuedMessageSchema,
   type EngineAgent,
+  type EngineBackgroundWorkItem,
+  type EngineMetric,
   type EngineProvider,
   type EngineQueueMiss,
+  type EngineRetirement,
   type EngineTimelinePage,
   type EngineWithdrawal,
   type EngineWorkspace,
@@ -35,6 +39,8 @@ interface StoredRow {
   readonly seq: number;
   readonly item: unknown;
   readonly turnId: string;
+  /** 回合跑完时挂上的统计：照引擎，记在尾巴那一条合到的最后一行上。 */
+  turnMetrics?: readonly EngineMetric[];
 }
 
 const READY: EngineWatch = { ready: Promise.resolve(), release: async () => undefined };
@@ -47,10 +53,20 @@ export class FakeEnginePort implements EnginePort {
   readonly responses: EnginePermissionResponse[] = [];
   epoch = 'epoch-1';
   providers: EngineProvider[] = [];
+  // 还在对话里的行；被撤掉的照引擎离开对话（这里直接拿掉），留下一条退役
   private readonly rows = new Map<string, StoredRow[]>();
+  private readonly retirements = new Map<string, EngineRetirement[]>();
+  // 每个对话的条目流走到的 seq：行和退役各占一个
+  private readonly headSeq = new Map<string, number>();
+  /** 设了就让下一次撤回失败，错误文字是它。 */
+  rewindFailure: string | undefined;
   private readonly queued = new Map<string, FakeQueuedMessage[]>();
   private readonly timelineListeners = new Map<string, TimelineListener>();
   private readonly queueListeners = new Map<string, QueueListener>();
+  private readonly backgroundWork = new Map<string, EngineBackgroundWorkItem[]>();
+  private backgroundWorkListener: BackgroundWorkListener | undefined;
+  /** 设了就让下一次停后台任务失败，错误文字是它。 */
+  stopFailure: string | undefined;
   private agentListener: AgentListListener | undefined;
   private workspaceListener: WorkspaceListListener | undefined;
 
@@ -81,7 +97,7 @@ export class FakeEnginePort implements EnginePort {
     options: { turnId?: string; shouldDeliver?: boolean } = {},
   ): number {
     const rows = this.rows.get(agentId) ?? [];
-    const seq = (rows.at(-1)?.seq ?? 0) + 1;
+    const seq = this.takeSeq(agentId);
     rows.push({ seq, item, turnId: options.turnId ?? 'turn-1' });
     this.rows.set(agentId, rows);
     if (options.shouldDeliver !== false) {
@@ -95,6 +111,69 @@ export class FakeEnginePort implements EnginePort {
       });
     }
     return seq;
+  }
+
+  private takeSeq(agentId: string): number {
+    const seq = (this.headSeq.get(agentId) ?? 0) + 1;
+    this.headSeq.set(agentId, seq);
+    return seq;
+  }
+
+  /**
+   * 照引擎撤掉对话：从 `fromSeq` 起的行离开对话，记一条退役（它自己占一个 seq）并推给订阅方；
+   * `shouldDeliver` 为假时只记不推（模拟断线期间漏掉的）。
+   */
+  retireFrom(agentId: string, fromSeq: number, options: { shouldDeliver?: boolean } = {}): void {
+    const rows = this.rows.get(agentId) ?? [];
+    this.rows.set(
+      agentId,
+      rows.filter((row) => row.seq < fromSeq),
+    );
+    const retirement = { seq: this.takeSeq(agentId), retireFromSeq: fromSeq };
+    this.retirements.set(agentId, [...(this.retirements.get(agentId) ?? []), retirement]);
+    if (options.shouldDeliver !== false) {
+      this.timelineListeners.get(agentId)?.rewound({ epoch: this.epoch, ...retirement });
+    }
+  }
+
+  /**
+   * 一轮跑完：照引擎把统计记到这一轮尾巴那一条上（之后拉历史带着它），并推一次回合结束的事件；
+   * `shouldDeliver` 为假时只记不推。
+   */
+  completeTurn(
+    agentId: string,
+    metrics: readonly EngineMetric[],
+    options: { turnId?: string; shouldDeliver?: boolean } = {},
+  ): void {
+    const turnId = options.turnId ?? 'turn-1';
+    const rows = this.rows.get(agentId) ?? [];
+    const footer = projectionOf(rows).stampTurnMetrics(metrics, { turnId, atSeq: 0 });
+    const stored = rows.find((row) => row.seq === footer?.seqEnd);
+    if (stored !== undefined) {
+      stored.turnMetrics = metrics;
+    }
+    if (options.shouldDeliver !== false) {
+      this.timelineListeners.get(agentId)?.turnCompleted({ turnId, metrics });
+    }
+  }
+
+  /**
+   * 摆这个对话的后台任务清单：照引擎先推一份整份、再把个数记到对话快照上；`shouldDeliver` 为假时只摆不推
+   * （引擎还没推过的样子）。没摆过清单的对话，照引擎向它要清单会报错。
+   */
+  setBackgroundWork(
+    agentId: string,
+    items: readonly EngineBackgroundWorkItem[],
+    options: { shouldDeliver?: boolean } = {},
+  ): void {
+    this.backgroundWork.set(agentId, [...items]);
+    if (options.shouldDeliver !== false) {
+      this.backgroundWorkListener?.(agentId, items);
+    }
+    const agent = this.agents.get(agentId);
+    if (agent !== undefined) {
+      this.putAgent({ ...agent, backgroundWork: { count: items.length } });
+    }
   }
 
   restoreTimeline(agentId: string): void {
@@ -258,26 +337,65 @@ export class FakeEnginePort implements EnginePort {
     return undefined;
   }
 
+  /** 撤对话时照引擎找那条用户消息，从它起退役；只把文件改回去不动条目流。 */
+  async rewind(agentId: string, messageId: string, mode: RewindMode): Promise<void> {
+    this.calls.push(`rewind ${agentId} ${messageId} ${mode}`);
+    if (this.rewindFailure !== undefined) {
+      throw new Error(this.rewindFailure);
+    }
+    if (mode === 'files') {
+      return;
+    }
+    const target = (this.rows.get(agentId) ?? []).find((row) => isPrompt(row.item, messageId));
+    if (target === undefined) {
+      throw new Error(`Rewind target ${messageId} not found`);
+    }
+    this.retireFrom(agentId, target.seq);
+  }
+
   async fetchTimeline(
     agentId: string,
     input: Parameters<EnginePort['fetchTimeline']>[1],
   ): Promise<EngineTimelinePage> {
     this.calls.push(`fetchTimeline ${agentId} ${input.direction} ${input.projection}`);
-    const rows = this.rows.get(agentId) ?? [];
     const isStale = input.cursor !== undefined && input.cursor.epoch !== this.epoch;
-    const after = input.direction === 'after' && !isStale ? (input.cursor?.seq ?? 0) : 0;
-    const selected = rows.filter((row) => row.seq > after);
-    const entries = input.projection === 'projected' ? projected(selected) : canonical(selected);
-    const last = rows.at(-1);
+    const after = isStale ? 0 : seqToReadAfter(input);
+    const selected = (this.rows.get(agentId) ?? []).filter((row) => row.seq > after);
+    const retirements = (this.retirements.get(agentId) ?? []).filter((each) => each.seq > after);
     return {
       epoch: this.epoch,
       reset: isStale,
-      startCursor: selected[0] === undefined ? null : { epoch: this.epoch, seq: selected[0].seq },
-      endCursor: last === undefined ? null : { epoch: this.epoch, seq: last.seq },
+      startCursor: this.cursorAt(selected[0]?.seq),
+      endCursor: this.cursorAt(this.headSeq.get(agentId)),
       hasOlder: false,
       hasNewer: false,
-      entries,
+      entries: input.projection === 'projected' ? projected(selected) : canonical(selected),
+      retirements,
     };
+  }
+
+  private cursorAt(seq: number | undefined): { epoch: string; seq: number } | null {
+    return seq === undefined ? null : { epoch: this.epoch, seq };
+  }
+
+  async listBackgroundWork(agentId: string): Promise<EngineBackgroundWorkItem[]> {
+    this.calls.push(`listBackgroundWork ${agentId}`);
+    const items = this.backgroundWork.get(agentId);
+    if (items === undefined) {
+      throw new Error('Background work inventory is unavailable');
+    }
+    return items;
+  }
+
+  async stopBackgroundWork(agentId: string, item: EngineBackgroundWorkItem): Promise<void> {
+    this.calls.push(`stopBackgroundWork ${agentId} ${item.id} ${String(item.stopToken)}`);
+    if (this.stopFailure !== undefined) {
+      throw new Error(this.stopFailure);
+    }
+    const remaining = (this.backgroundWork.get(agentId) ?? []).filter(
+      (each) => each.id !== item.id,
+    );
+    this.setBackgroundWork(agentId, remaining);
   }
 
   async listProviders(): Promise<EngineProvider[]> {
@@ -313,6 +431,25 @@ export class FakeEnginePort implements EnginePort {
     listener(false, []);
     return READY;
   }
+
+  watchBackgroundWork(listener: BackgroundWorkListener): EngineWatch {
+    this.backgroundWorkListener = listener;
+    return READY;
+  }
+}
+
+// 这一页从哪个 seq 之后读：只有「追赶」带着游标往后读，别的都从头
+function seqToReadAfter(input: Parameters<EnginePort['fetchTimeline']>[1]): number {
+  return input.direction === 'after' ? (input.cursor?.seq ?? 0) : 0;
+}
+
+// 是不是这条用户消息：照引擎，客户端发来的 id 和提供方给的 id 都认
+function isPrompt(item: unknown, messageId: string): boolean {
+  const parsed = engineItemSchema.safeParse(item);
+  if (!parsed.success || parsed.data.type !== 'user_message') {
+    return false;
+  }
+  return parsed.data.clientMessageId === messageId || parsed.data.messageId === messageId;
 }
 
 function queueMiss(item: FakeQueuedMessage | undefined): EngineQueueMiss | undefined {
@@ -327,6 +464,7 @@ function toEntry(row: {
   seqEnd: number;
   item: unknown;
   turnId: string | undefined;
+  turnMetrics?: readonly EngineMetric[] | undefined;
 }) {
   return {
     provider: 'claude',
@@ -335,6 +473,7 @@ function toEntry(row: {
     timestamp: TIMESTAMP,
     seqStart: row.seqStart,
     seqEnd: row.seqEnd,
+    ...(row.turnMetrics === undefined ? {} : { turnMetrics: [...row.turnMetrics] }),
   };
 }
 
@@ -342,7 +481,7 @@ function canonical(rows: readonly StoredRow[]) {
   return rows.map((row) => toEntry({ ...row, seqStart: row.seq, seqEnd: row.seq }));
 }
 
-function projected(rows: readonly StoredRow[]) {
+function projectionOf(rows: readonly StoredRow[]): TimelineProjection {
   const projection = new TimelineProjection();
   for (const row of rows) {
     const item = engineItemSchema.safeParse(row.item);
@@ -353,7 +492,11 @@ function projected(rows: readonly StoredRow[]) {
       });
     }
   }
-  return projection.list().map(toEntry);
+  return projection;
+}
+
+function projected(rows: readonly StoredRow[]) {
+  return projectionOf(rows).list().map(toEntry);
 }
 
 /** 一个我们建的、空闲的对话的引擎快照。 */
@@ -373,5 +516,10 @@ export function fakeAgent(fields: { id: string; workspaceId?: string; cwd?: stri
     pendingPermissions: [],
     title: null,
     labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value },
+    capabilities: {
+      supportsRewindConversation: true,
+      supportsRewindFiles: true,
+      supportsRewindBoth: true,
+    },
   };
 }

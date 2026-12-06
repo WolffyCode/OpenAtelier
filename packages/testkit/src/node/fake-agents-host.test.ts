@@ -321,6 +321,71 @@ describe('假 host：对话服务', () => {
     ]);
   });
 
+  test('后台任务：测试摆的那一份推给订阅方，对话上的个数跟着变；停一件照引擎插件的规则（需求 0051）', async () => {
+    const workspace = await openedWorkspace('background-repo');
+    const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(agent);
+    const ref = { hostId, agentId: agent.id };
+    const job = {
+      id: 'bg-1',
+      kind: 'shell',
+      description: null,
+      command: 'pnpm dev',
+      startedAt: '2026-12-06T00:00:00.000Z',
+      canStop: true,
+    };
+    const states: unknown[] = [];
+    agents().watch('backgroundWork', ref, {
+      onOpening: ({ data }) => states.push(data),
+      onEvent: (data) => states.push(data),
+    });
+    await waitFor(() => states.length === 1, '后台任务的开场');
+    const items = [job, { ...job, id: 'bg-2', canStop: false }];
+    await fake.control.setBackgroundWork(agent.id, items);
+    await waitFor(() => states.length === 2, '摆上去的那一份');
+    expect(states).toEqual([{ items: [] }, { items }]);
+    await expect(agents().call('get', ref)).resolves.toMatchObject({
+      backgroundWork: { count: 2, runningCount: 2 },
+    });
+    const stop = (itemId: string) => agents().call('stopBackgroundWork', { ...ref, itemId });
+    await expect(stop('bg-9')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(stop('bg-2')).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(stop('bg-1')).resolves.toEqual({});
+    await waitFor(() => states.length === 3, '停掉以后的那一份');
+    expect(states.at(-1)).toEqual({ items: [items[1]] });
+    await fake.control.setBackgroundWork(agent.id, []);
+    await expect(agents().call('get', ref)).resolves.toMatchObject({
+      backgroundWork: { count: 0, runningCount: 0 },
+    });
+  });
+
+  test('撤回：这个对话支持的那一种回 {} 并记下调用，不支持的回 CONFLICT（unsupported），没有这个对话回 NOT_FOUND（需求 0055）', async () => {
+    const workspace = await openedWorkspace('rewind-repo');
+    const agent = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      rewind: { conversation: true, files: false, both: false },
+    });
+    await fake.control.putAgent(agent);
+    await fake.control.clearCalls();
+    const target = { hostId, agentId: agent.id, messageId: 'm-1' };
+    await expect(agents().call('rewind', { ...target, mode: 'conversation' })).resolves.toEqual({});
+    await expect(agents().call('rewind', { ...target, mode: 'files' })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'unsupported' },
+    });
+    await expect(
+      agents().call('rewind', { ...target, agentId: newAgentId(), mode: 'conversation' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const calls = await fake.control.calls();
+    expect(calls[0]).toEqual({
+      service: 'agents',
+      method: 'rewind',
+      input: { agentId: agent.id, messageId: 'm-1', mode: 'conversation' },
+    });
+  });
+
   test('调用记录：按先后记下服务、方法、入参；能清空', async () => {
     const workspace = await openedWorkspace('calls-repo');
     const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });

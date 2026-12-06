@@ -3,7 +3,13 @@ import { agentSchema, providerInfoSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { toChatItem, toToolDetail } from './chat-item.ts';
 import { engineAgentSchema, engineProviderSchema, type EngineItem } from './engine-shapes.ts';
-import { toAgent, toProviderInfo, toQueueState, toWorkspace } from './records.ts';
+import {
+  toAgent,
+  toBackgroundWorkItem,
+  toProviderInfo,
+  toQueueState,
+  toWorkspace,
+} from './records.ts';
 
 // 复核时从真实引擎（0.19.0）录下来的回复，路径换成了临时目录
 const payloads: { agent: unknown; permission: unknown; provider: unknown } = JSON.parse(
@@ -30,6 +36,64 @@ describe('按白名单翻引擎的回复', () => {
     });
     expect(Object.keys(agent ?? {})).not.toContain('labels');
     expect(JSON.stringify(agent)).not.toMatch(ENGINE_NAME);
+  });
+
+  test('回合、用量、会话累计、后台任务的个数照翻；引擎没给的补成 null 或空', () => {
+    const engineAgent = engineAgentSchema.parse(payloads.agent);
+    expect(toAgent(engineAgent)).toMatchObject({
+      activeTurn: { turnId: expect.any(String), startedAt: '2026-12-05T04:52:14.700Z' },
+      usage: null,
+      sessionMetrics: [],
+      backgroundWork: null,
+    });
+    expect(toAgent({ ...engineAgent, activeTurn: undefined })?.activeTurn).toBeNull();
+    const busy = engineAgentSchema.parse({
+      ...engineAgent,
+      activeTurn: { turnId: 'turn-7', startedAt: '2026-12-06T00:00:00.000Z', extra: 1 },
+      lastUsage: { inputTokens: 1200, outputTokens: 80, totalCostUsd: 0.02, unknownField: 1 },
+      sessionMetrics: [{ label: 'Cost', value: '$0.10', tone: 'warning' }],
+      backgroundWork: { count: 2 },
+    });
+    const agent = toAgent(busy);
+    expect(agentSchema.safeParse(agent).success).toBe(true);
+    expect(agent).toMatchObject({
+      activeTurn: { turnId: 'turn-7', startedAt: '2026-12-06T00:00:00.000Z' },
+      usage: { inputTokens: 1200, outputTokens: 80, totalCostUsd: 0.02 },
+      sessionMetrics: [{ label: 'Cost', value: '$0.10', tone: 'warning' }],
+      backgroundWork: { count: 2, runningCount: 2 },
+    });
+    expect(JSON.stringify(agent)).not.toMatch(/extra|unknownField/);
+    const partlyRunning = toAgent({ ...busy, backgroundWork: { count: 2, runningCount: 1 } });
+    expect(partlyRunning?.backgroundWork).toEqual({ count: 2, runningCount: 1 });
+  });
+
+  test('支持哪几种撤回照引擎的三个开关翻；引擎没说的算不支持', () => {
+    const engineAgent = engineAgentSchema.parse(payloads.agent);
+    expect(toAgent(engineAgent)?.rewind).toEqual({ conversation: true, files: true, both: true });
+    const conversationOnly = { ...engineAgent, capabilities: { supportsRewindConversation: true } };
+    expect(toAgent(conversationOnly)?.rewind).toEqual({
+      conversation: true,
+      files: false,
+      both: false,
+    });
+    expect(toAgent({ ...engineAgent, capabilities: undefined })?.rewind).toEqual({
+      conversation: false,
+      files: false,
+      both: false,
+    });
+  });
+
+  test('后台任务：没给命令的补成 null；能停要引擎说能停、还给了凭据，凭据不往外送', () => {
+    const item = { id: 'bg-1', kind: 'shell', description: null, startedAt: 'now' };
+    expect(toBackgroundWorkItem(item)).toEqual({ ...item, command: null, canStop: false });
+    expect(toBackgroundWorkItem({ ...item, canStop: true }).canStop).toBe(false);
+    const stoppable = toBackgroundWorkItem({
+      ...item,
+      command: 'ls',
+      canStop: true,
+      stopToken: 's',
+    });
+    expect(stoppable).toEqual({ ...item, command: 'ls', canStop: true });
   });
 
   test('没有目录的对话（引擎的内部 agent）不翻', () => {

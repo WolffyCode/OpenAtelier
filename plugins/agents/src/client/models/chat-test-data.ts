@@ -10,6 +10,7 @@ import {
   type ProviderInfo,
   type ToolDetail,
 } from '@openatelier/sdk';
+import { QUIET_AGENT_FIELDS } from './quiet-agent-fields.ts';
 
 // 单测用的对话、条目和 CLI：只填对话卡要看的字段，其余给个能过 schema 的值
 
@@ -118,12 +119,7 @@ export function agentOf(overrides: Partial<Agent> = {}): Agent {
     createdAt: time,
     updatedAt: time,
     lastUserMessageAt: time,
-    archivedAt: null,
-    requiresAttention: false,
-    attentionReason: null,
-    attentionTimestamp: null,
-    pendingPermissions: [],
-    lastError: null,
+    ...QUIET_AGENT_FIELDS,
     ...overrides,
   };
 }
@@ -201,6 +197,7 @@ export function conversationOf(patch: Partial<Conversation> = {}): Conversation 
       isLoadingOlder: false,
     },
     queue: null,
+    backgroundWork: null,
     draft: { text: '', images: [], workspaceId: null, choice: null },
     stagedSwitch: null,
     sync: 'idle',

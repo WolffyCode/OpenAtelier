@@ -1,6 +1,8 @@
 /**
  * 对话主链路的无头验收（需求 0021）：真实的 host 进程（apps/host 的正式入口，装着内部引擎插件）、真实引擎、
  * 本机的 claude 和 codex，模型走脚本化的假接口。两个无头客户端 A、B 走一遍用户会走的流程，每一步核对两边一致。
+ * 回合统计和后台任务（需求 0051）跟着这条流程一起验：回复说完带上统计，后台命令两边都看得到、一边停了两边都没了。
+ * 撤回（需求 0055）也是：一边撤回一条消息，两边的那一轮一起离开对话。
  * 各个用例按顺序接着上一个的对话往下走，前面的挂了后面的跟着挂。
  */
 import { readFile } from 'node:fs/promises';
@@ -22,7 +24,7 @@ import {
   type IsolatedEnvironment,
   type Relay,
 } from '@openatelier/testkit/node';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 type Conversations = HeadlessClient['conversations'];
 type Conversation = NonNullable<ReturnType<Conversations['get']>>;
@@ -33,6 +35,10 @@ const ENGINE_SERVICES = ['agents', 'workspaces'] as const;
 const FIRST_REPLY = 'the first answer streams in several pieces';
 const HELD_REPLY = 'an answer that never finishes';
 const RECONNECT_REPLY = 'an answer that arrives while B is offline';
+const BACKGROUND_COMMAND = 'sleep 300';
+const REWOUND_PROMPT = 'please MARK_REWOUND';
+const REWOUND_REPLY = 'an answer that gets rewound';
+const HISTORY_CATCH_UP = { timeout: 30_000, interval: 100 };
 
 let environment: IsolatedEnvironment;
 let host: HostProcess;
@@ -124,13 +130,33 @@ function userTexts(conversation: Conversation | undefined): string[] {
   );
 }
 
-/** 一个客户端看到的对话：对话本身、条目、排队。 */
+/** 这条回复带着的回合统计都有哪几项；还没带上、不是回复都是 `undefined`。 */
+function replyMetricLabels(conversation: Conversation, text: string): string[] | undefined {
+  const reply = hostItems(conversation).find(
+    (item) => item.kind === 'message.assistant' && item.data.text === text,
+  );
+  const hasMetrics = reply !== undefined && 'turnMetrics' in reply;
+  return hasMetrics ? reply.turnMetrics?.map((metric) => metric.label) : undefined;
+}
+
+/** 这句话那条用户消息的 id；对话里没有这句话是 `undefined`。 */
+function messageIdOf(conversation: Conversation | undefined, text: string): string | undefined {
+  for (const item of hostItems(conversation)) {
+    if (item.kind === 'message.user' && item.data.text === text) {
+      return item.data.messageId ?? undefined;
+    }
+  }
+  return undefined;
+}
+
+/** 一个客户端看到的对话：对话本身、条目、排队、后台任务。 */
 function viewOf(client: HeadlessClient) {
   const conversation = conversationOf(client);
   return {
     agent: conversation?.agent ?? null,
     items: hostItems(conversation),
     queue: conversation?.queue ?? null,
+    backgroundWork: conversation?.backgroundWork ?? null,
   };
 }
 
@@ -248,6 +274,22 @@ describe('对话主链路', () => {
     await expectConsistent('第一条回复之后');
   });
 
+  test('第一条回复说完：两边那一条回复都带上这一轮的统计，对话上有最近一次的用量，没有正在跑的回合', async () => {
+    await waitForBoth(
+      (conversation) => replyMetricLabels(conversation, FIRST_REPLY) !== undefined,
+      '回复带上回合统计',
+    );
+    const seenByB = conversationOf(clientB);
+    expect(seenByB === undefined ? undefined : replyMetricLabels(seenByB, FIRST_REPLY)).toEqual(
+      expect.arrayContaining(['Model', 'Elapsed', 'Tokens']),
+    );
+    expect(seenByB?.agent).toMatchObject({
+      activeTurn: null,
+      usage: { outputTokens: expect.any(Number) },
+    });
+    await expectConsistent('回合统计之后');
+  });
+
   test('模型调写文件的命令：两边都看到权限请求；B 批准后两边的请求一起消失，命令执行了', async () => {
     const target = join(environment.root, 'chain.txt');
     environment.fakeModel.script({
@@ -273,6 +315,65 @@ describe('对话主链路', () => {
     expect(tool?.data).toMatchObject({ status: 'completed' });
     expect(await readFile(target, 'utf8')).toBe('chain\n');
     await expectConsistent('批准之后');
+  });
+
+  test('模型把命令留在后台跑：两边都看到这一件后台任务和对话上的个数；B 停掉它，两边一起没了', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_BACKGROUND',
+      reply: {
+        kind: 'tool-use',
+        name: 'Bash',
+        input: { command: BACKGROUND_COMMAND, run_in_background: true },
+      },
+    });
+    expect(await send(clientA, 'please MARK_BACKGROUND')).toBe('sent');
+    await waitForBoth((conversation) => {
+      const isListed = conversation.backgroundWork?.[0]?.command === BACKGROUND_COMMAND;
+      const isCounted = conversation.agent?.backgroundWork?.runningCount === 1;
+      return isListed && isCounted && isIdle(conversation);
+    }, '后台任务出现');
+    const job = conversationOf(clientB)?.backgroundWork?.[0];
+    expect(job).toMatchObject({ kind: 'shell', canStop: true });
+    await expectConsistent('后台任务出现之后');
+
+    await clientB.conversations.stopBackgroundWork(key, job?.id ?? '');
+    await waitForBoth((conversation) => {
+      const isCleared = conversation.backgroundWork?.length === 0;
+      return isCleared && conversation.agent?.backgroundWork?.count === 0;
+    }, '后台任务停掉');
+    await expectConsistent('停掉后台任务之后');
+  });
+
+  test('A 再说一轮，B 把这一条撤回：两边的这一轮一起离开对话，前面的还在', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_REWOUND',
+      reply: { kind: 'text', text: REWOUND_REPLY },
+    });
+    expect(await send(clientA, REWOUND_PROMPT)).toBe('sent');
+    await waitForBoth(
+      (conversation) => isIdle(conversation) && hasAssistantText(conversation, REWOUND_REPLY),
+      '要撤的这一轮说完',
+    );
+    expect(conversationOf(clientB)?.agent?.rewind).toEqual({
+      conversation: true,
+      files: true,
+      both: true,
+    });
+    const messageId = messageIdOf(conversationOf(clientB), REWOUND_PROMPT);
+    expect(messageId).toBeDefined();
+
+    await clientB.conversations.rewind(key, { messageId: messageId ?? '', mode: 'conversation' });
+    await waitForBoth((conversation) => {
+      const isPromptGone = !userTexts(conversation).includes(REWOUND_PROMPT);
+      return isPromptGone && !hasAssistantText(conversation, REWOUND_REPLY);
+    }, '撤掉的这一轮离开对话');
+    const remaining = await waitForConversation(
+      clientA,
+      (conversation) => hasAssistantText(conversation, FIRST_REPLY),
+      '前面的回复还在',
+    );
+    expect(userTexts(remaining)).toContain('please MARK_FIRST');
+    await expectConsistent('撤回之后');
   });
 
   test('A 暂存换到 codex 再发一条：两边都看到换了提供方、多一条换提供方的条目和 codex 的回复', async () => {
@@ -360,15 +461,18 @@ describe('对话主链路', () => {
     await expectConsistent('重连之后');
   });
 
-  test('最后两边的条目跟拉回来的历史逐条一致', async () => {
-    const page = await clientA.hosts.proxy(agentsContract).call('fetchTimeline', {
-      hostId,
-      agentId: key.agentId,
-      direction: 'tail',
-      limit: 200,
-    });
-    expect(withoutTime(hostItems(conversationOf(clientA)))).toEqual(withoutTime(page.items));
-    expect(withoutTime(hostItems(conversationOf(clientB)))).toEqual(withoutTime(page.items));
+  // 回合统计是回合结束以后才挂到尾巴那一条上的，实时那份和历史谁先带上不一定：重试到一样，超时报最后一次的差别
+  test('最后两边的条目跟拉回来的历史逐条一致，回合统计也一样', async () => {
+    await vi.waitFor(async () => {
+      const page = await clientA.hosts.proxy(agentsContract).call('fetchTimeline', {
+        hostId,
+        agentId: key.agentId,
+        direction: 'tail',
+        limit: 200,
+      });
+      expect(withoutTime(hostItems(conversationOf(clientA)))).toEqual(withoutTime(page.items));
+      expect(withoutTime(hostItems(conversationOf(clientB)))).toEqual(withoutTime(page.items));
+    }, HISTORY_CATCH_UP);
   });
 
   // 需求 0035：文件选择器交出去的路径原样来自 fs（选中的那一项的 path，什么都没选时是当前目录的 path），
