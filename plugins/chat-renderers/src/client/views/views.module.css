@@ -1,30 +1,61 @@
 /* 自带渲染器的样子照对话卡的界面设计（第二版）：深色主题的 token 来自 @openatelier/ui/theme.css */
 
 .user {
-  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .bubble {
-  max-width: 84%;
-  padding: 7px 11px;
-  border-radius: 12px 12px 4px 12px;
-  background: #2f4466;
+  max-width: 82%;
+  padding: 8px 13px;
+  border-radius: 14px 14px 4px;
+  background: linear-gradient(160deg, #344157, #2f3947);
+  font-size: 13.5px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.userActions {
-  position: absolute;
-  top: -20px;
-  right: 0;
-  display: none;
+.folded {
+  max-height: 168px;
+  overflow: hidden;
+  mask: linear-gradient(#000 70%, transparent);
 }
 
-.user:hover .userActions {
-  display: flex;
+.foldLine {
+  flex-basis: 100%;
+  margin-top: 4px;
+  text-align: right;
+}
+
+.foldButton {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.foldButton:hover {
+  background: rgba(255, 255, 255, 0.075);
+  color: var(--oa-fg);
+}
+
+/* 悬停时复制在气泡左边，不盖住上一条 */
+.userActions {
+  order: -1;
+  align-self: center;
+  margin-right: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.user:hover .userActions,
+.userActions:focus-within {
+  opacity: 1;
 }
 
 .assistant {
@@ -268,21 +299,12 @@
   max-width: 80%;
 }
 
-/* 计划、权限、提问的卡：对话卡把它们放在输入框正上方 */
-.planItem,
-.request {
+/* 时间线里留下的计划 */
+.planItem {
   padding: 12px;
+  border: 1px solid #33373f;
   border-radius: 10px;
   background: #2a2f37;
-}
-
-.planItem {
-  border: 1px solid #33373f;
-}
-
-.request {
-  border: 1px solid #4a4130;
-  box-shadow: 0 0 0 3px rgba(219, 147, 46, 0.06);
 }
 
 .cardTitle {
@@ -293,78 +315,11 @@
   font-weight: 600;
 }
 
-.request .cardTitle > svg {
-  color: var(--oa-warning);
-}
-
-.requestNote {
-  margin-bottom: 8px;
-  color: var(--oa-fg-muted);
-  font-size: 12.5px;
-}
-
-.requestButtons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 10px;
-}
-
+/* 问过的问题 */
 .question + .question {
   margin-top: 10px;
 }
 
 .questionText {
   margin-bottom: 4px;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.option:hover {
-  background: #333944;
-}
-
-.radio,
-.checkbox {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid #6b7079;
-}
-
-.radio {
-  border-radius: 50%;
-}
-
-.checkbox {
-  border-radius: 4px;
-}
-
-.optionOn .radio {
-  border: 4px solid #5b9cf6;
-}
-
-.optionOn .checkbox {
-  border-color: #5b9cf6;
-  background: #5b9cf6;
-}
-
-.other {
-  width: 100%;
-  margin-top: 4px;
 }

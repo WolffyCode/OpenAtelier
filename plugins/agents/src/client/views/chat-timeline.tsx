@@ -3,7 +3,6 @@ import {
   Icon,
   joinClassNames,
   KEY_ATTRIBUTE,
-  subtleScrollbar,
   useText,
   useVirtualRows,
   type RowAnchor,
@@ -19,17 +18,21 @@ import {
   type RefObject,
 } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
-import type { TimelineRow } from '../models/chat-timeline.ts';
+import { currentEntryOf, outlineOf } from '../models/chat-outline.ts';
+import { isLocalMessage, type TimelineRow } from '../models/chat-timeline.ts';
+import type { ScrollState } from '../models/scroll-thumb.ts';
+import { shouldFollowAfterScroll } from '../models/stick-to-bottom.ts';
+import { ChatOutline } from './chat-outline.tsx';
 import { OlderNotice, TimelineRowView, type RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
+import { FineScrollbar } from './fine-scrollbar.tsx';
 
-/** 时间线要的东西：行、怎么画一行、往上翻；有待处理请求时末尾写一句，连不上时变暗。 */
+/** 时间线要的东西：行、怎么画一行、往上翻；连不上时变暗。 */
 export interface TimelineProps {
   readonly rows: readonly TimelineRow[];
   readonly context: RowContext;
   readonly hasOlder: boolean;
   readonly isLoadingOlder: boolean;
-  readonly isWaitingBelow: boolean;
   readonly isDimmed: boolean;
   readonly onLoadOlder: () => void;
 }
@@ -38,17 +41,45 @@ export interface TimelineProps {
 const ESTIMATED_ROW_PX = 44;
 // 看得见的范围上下各多画这么高
 const OVERSCAN_PX = 600;
-// 离底部这么近就算在底部：新内容来了跟着往下
-const BOTTOM_SLACK_PX = 32;
 // 离顶部这么近就加载更早的
 const TOP_LOAD_PX = 240;
 const PLAIN_BUTTON = 'button';
 const ARROW_DOWN = 'arrow-down';
-const ICON_SIZE = 13;
+const ICON_SIZE = 15;
+// 跳到一句话时，它上面留这么多空
+const JUMP_MARGIN_PX = 22;
+// 跳过去的这几次排版里，上面的行量到真实高度会把它顶走，跟着放回去
+const JUMP_SETTLE_MS = 400;
+const FLASH = 'data-flash';
 const TEST_ID = 'chat-timeline';
 
-function isNearBottom(element: HTMLElement): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK_PX;
+function scrollStateOf(element: HTMLElement): ScrollState {
+  const { scrollTop, scrollHeight, clientHeight } = element;
+  return { scrollTop, scrollHeight, clientHeight };
+}
+
+const NOT_SCROLLED: ScrollState = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
+
+/** 列表变高（多了行、最后一条在长、量到了真实高度）时，在底部就跟着滚到底。 */
+function useFollowBottom(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  listRef: RefObject<HTMLDivElement | null>,
+  isAtBottomRef: RefObject<boolean>,
+): void {
+  useEffect(() => {
+    const list = listRef.current;
+    if (list === null) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      const element = scrollRef.current;
+      if (element !== null && isAtBottomRef.current) {
+        element.scrollTop = element.scrollHeight;
+      }
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [listRef, scrollRef, isAtBottomRef]);
 }
 
 /**
@@ -66,6 +97,7 @@ function useTimelineScroll(
   const { props, layout, keys } = input;
   const { hasOlder, isLoadingOlder, onLoadOlder } = props;
   const isAtBottomRef = useRef(true);
+  const lastRef = useRef(NOT_SCROLLED);
   const anchorRef = useRef<RowAnchor | null>(null);
   const [isAtBottom, setAtBottom] = useState(true);
   const firstKey = keys[0];
@@ -80,25 +112,12 @@ function useTimelineScroll(
     const listTop = listRef.current?.offsetTop ?? 0;
     element.scrollTop = listTop + (layout.offsets[index] ?? 0) + anchor.depth;
   }, [scrollRef, listRef, firstKey, keys, layout]);
-  // 列表变高（多了行、最后一条在长、量到了真实高度）时，在底部就跟着滚到底
-  useEffect(() => {
-    const list = listRef.current;
-    if (list === null) {
-      return undefined;
-    }
-    const observer = new ResizeObserver(() => {
-      const element = scrollRef.current;
-      if (element !== null && isAtBottomRef.current) {
-        element.scrollTop = element.scrollHeight;
-      }
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [listRef, scrollRef]);
+  useFollowBottom(scrollRef, listRef, isAtBottomRef);
   const onScroll = (element: HTMLElement) => {
-    const nearBottom = isNearBottom(element);
-    isAtBottomRef.current = nearBottom;
-    setAtBottom(nearBottom);
+    const now = scrollStateOf(element);
+    isAtBottomRef.current = shouldFollowAfterScroll(isAtBottomRef.current, lastRef.current, now);
+    lastRef.current = now;
+    setAtBottom(isAtBottomRef.current);
     if (element.scrollTop <= TOP_LOAD_PX && hasOlder && !isLoadingOlder) {
       const top = element.scrollTop - (listRef.current?.offsetTop ?? 0);
       anchorRef.current = anchorAt(layout, keys, top);
@@ -110,7 +129,63 @@ function useTimelineScroll(
     setAtBottom(true);
     element.scrollTop = element.scrollHeight;
   };
-  return { isAtBottom, onScroll, scrollToBottom };
+  return {
+    isAtBottom,
+    onScroll,
+    scrollToBottom,
+    leaveBottom: () => (isAtBottomRef.current = false),
+  };
+}
+
+/**
+ * 跳到某一行：它可能还没画出来，前面的行也还没量过高度，先按估的位置过去，量到真实高度以后再放准；到了闪一下。
+ */
+function useJump(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  listRef: RefObject<HTMLDivElement | null>,
+  topOf: (key: string) => number,
+) {
+  const [target, setTarget] = useState<string | null>(null);
+  const targetTop = target === null ? null : topOf(target);
+  useLayoutEffect(() => {
+    if (targetTop !== null && scrollRef.current !== null) {
+      const listTop = listRef.current?.offsetTop ?? 0;
+      scrollRef.current.scrollTop = listTop + targetTop - JUMP_MARGIN_PX;
+    }
+  }, [scrollRef, listRef, targetTop]);
+  useEffect(() => {
+    if (target === null) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setTarget(null), JUMP_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [target]);
+  return { target, jumpTo: setTarget };
+}
+
+/** 自己刚发出去的那一条；没有在等回声的为 `null`。 */
+function justSentKeyOf(rows: readonly TimelineRow[]): string | null {
+  const sent = rows.findLast((row) => row.kind === 'item' && isLocalMessage(row.item));
+  return sent?.key ?? null;
+}
+
+/** 往上翻着的时候发了一条：回到最新，看它和回复。 */
+function useFollowOwnMessage(
+  scrollRef: RefObject<HTMLDivElement | null>,
+  rows: readonly TimelineRow[],
+  scrollToBottom: (element: HTMLElement) => void,
+): void {
+  const justSentKey = justSentKeyOf(rows);
+  const handledKeyRef = useRef(justSentKey);
+  useLayoutEffect(() => {
+    if (justSentKey === handledKeyRef.current) {
+      return;
+    }
+    handledKeyRef.current = justSentKey;
+    if (justSentKey !== null && scrollRef.current !== null) {
+      scrollToBottom(scrollRef.current);
+    }
+  }, [scrollRef, justSentKey, scrollToBottom]);
 }
 
 function ToBottomButton(props: { readonly onClick: () => void }): ReactNode {
@@ -128,12 +203,34 @@ function ToBottomButton(props: { readonly onClick: () => void }): ReactNode {
   );
 }
 
+function VisibleRows(props: {
+  readonly rows: readonly TimelineRow[];
+  readonly context: RowContext;
+  readonly virtual: ReturnType<typeof useVirtualRows>;
+  /** 刚跳过来的那一行，闪一下。 */
+  readonly flashKey: string | null;
+}): ReactNode {
+  const { virtual } = props;
+  const { first, end } = virtual.range;
+  return props.rows.slice(first, end).map((row, index) => (
+    <div
+      key={row.key}
+      ref={virtual.measureRef}
+      {...{ [KEY_ATTRIBUTE]: row.key }}
+      {...(row.key === props.flashKey ? { [FLASH]: true } : {})}
+      className={styles.row}
+      style={{ top: virtual.layout.offsets[first + index] ?? 0 }}
+    >
+      <TimelineRowView row={row} context={props.context} />
+    </div>
+  ));
+}
+
 /**
- * 时间线：只画看得见的那几行，每一条交给渲染器。在底部时新内容自动跟着；不在底部时右下角一个「↓」；
- * 滚到顶自动加载更早的。
+ * 时间线：只画看得见的那几行，每一条交给渲染器。在底部时新内容自动跟着；不在底部时正中间一个「↓」；
+ * 滚到顶自动加载更早的。左边是提问大纲，右边是细滚动条。
  */
 export function ChatTimeline(props: TimelineProps): ReactNode {
-  const text = useText(chatMessages);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const keys = useMemo(() => props.rows.map((row) => row.key), [props.rows]);
@@ -145,12 +242,15 @@ export function ChatTimeline(props: TimelineProps): ReactNode {
     overscan: OVERSCAN_PX,
   });
   const scroll = useTimelineScroll(scrollRef, listRef, { props, layout: virtual.layout, keys });
-  const { first, end } = virtual.range;
+  useFollowOwnMessage(scrollRef, props.rows, scroll.scrollToBottom);
+  const outline = useMemo(() => outlineOf(props.rows), [props.rows]);
+  const topOf = (key: string) => virtual.layout.offsets[keys.indexOf(key)] ?? 0;
+  const jump = useJump(scrollRef, listRef, topOf);
   return (
     <div className={joinClassNames(styles.timelineWrap, props.isDimmed && styles.dimmed)}>
       <div
         ref={scrollRef}
-        className={joinClassNames(styles.timeline, subtleScrollbar)}
+        className={styles.timeline}
         data-testid={TEST_ID}
         onScroll={(event) => {
           virtual.onScroll();
@@ -159,20 +259,23 @@ export function ChatTimeline(props: TimelineProps): ReactNode {
       >
         <OlderNotice hasOlder={props.hasOlder} isLoading={props.isLoadingOlder} />
         <div ref={listRef} className={styles.rows} style={{ height: virtual.layout.totalHeight }}>
-          {props.rows.slice(first, end).map((row, index) => (
-            <div
-              key={row.key}
-              ref={virtual.measureRef}
-              {...{ [KEY_ATTRIBUTE]: row.key }}
-              className={styles.row}
-              style={{ top: virtual.layout.offsets[first + index] ?? 0 }}
-            >
-              <TimelineRowView row={row} context={props.context} />
-            </div>
-          ))}
+          <VisibleRows
+            rows={props.rows}
+            context={props.context}
+            virtual={virtual}
+            flashKey={jump.target}
+          />
         </div>
-        {props.isWaitingBelow ? <div className={styles.waiting}>{text.waitingBelow}</div> : null}
       </div>
+      <ChatOutline
+        entries={outline}
+        currentKey={currentEntryOf(outline, topOf, virtual.viewport.scrollTop)}
+        onJump={(key) => {
+          scroll.leaveBottom();
+          jump.jumpTo(key);
+        }}
+      />
+      <FineScrollbar scrollRef={scrollRef} />
       {scroll.isAtBottom ? null : (
         <ToBottomButton
           onClick={() => {

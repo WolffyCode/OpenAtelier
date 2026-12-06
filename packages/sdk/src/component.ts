@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { assertDefaultSize, type GridSize } from './grid.ts';
 import type { DisplayText } from './messages.ts';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
 import { assertOpensDeclaration, REVEAL_COMMAND, type OpensDeclaration } from './open.ts';
@@ -58,6 +59,8 @@ export interface ComponentDefinition<State = unknown, Specs extends CommandSpecs
   readonly id: string;
   /** 快捷键清单里这一组叫什么（需求 0048）；不写就用指向它的卡片类型的名字，都没有用 id。 */
   readonly name?: DisplayText | undefined;
+  /** 打开请求要给它新开一张卡时想要的大小；有卡片类型指向它时用卡片类型的。 */
+  readonly defaultSize?: GridSize | undefined;
   readonly model: ModelDefinition<State, Specs>;
   readonly views: { readonly web: ViewSlot };
   readonly tab: TabInfo<State>;
@@ -72,6 +75,8 @@ export interface ComponentDefinition<State = unknown, Specs extends CommandSpecs
 /** {@link defineComponent} 的参数：名字、会打开和能接的场景、菜单和快捷键都可以不写。 */
 export interface ComponentSpec<State, Specs extends CommandSpecs> {
   readonly name?: DisplayText;
+  /** 不登记卡片类型、只靠打开请求打开的组件用它说想要多大；不写就用外壳的默认大小。 */
+  readonly defaultSize?: GridSize;
   readonly model: ModelDefinition<State, Specs>;
   readonly views: { readonly web: ViewSlot };
   readonly tab: TabInfo<State>;
@@ -100,7 +105,7 @@ function assertAcceptable<State, Specs extends CommandSpecs>(
 /**
  * 定义一个组件。外壳管卡片的框、标题栏、页签条和所有布局操作；组件只管内容区里画什么。
  * @throws 菜单项或快捷键的 id 重复、指向不存在的命令时；快捷键写法不对、重复时；
- *   场景 id、组名写法不对时；能接场景的模型没实现 `identity` 或 `reveal` 时
+ *   场景 id、组名写法不对时；能接场景的模型没实现 `identity` 或 `reveal` 时；想要的大小不合规矩时
  */
 export function defineComponent<State, Specs extends CommandSpecs>(
   spec: ComponentSpec<State, Specs>,
@@ -117,9 +122,13 @@ export function defineComponent<State, Specs extends CommandSpecs>(
     `组件 ${spec.model.type} 的菜单项 id`,
   );
   assertShortcutContributions(shortcuts, spec.model);
+  if (spec.defaultSize !== undefined) {
+    assertDefaultSize(spec.defaultSize, `组件 ${spec.model.type}`);
+  }
   return {
     id: spec.model.type,
     name: spec.name,
+    defaultSize: spec.defaultSize,
     model: spec.model,
     views: spec.views,
     tab: spec.tab,

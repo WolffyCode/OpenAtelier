@@ -2,7 +2,11 @@ import type { JsonValue } from '@openatelier/sdk';
 
 /** 提问里的一个选项。 */
 interface QuestionOption {
+  /** 原样：交回去的答案用它。 */
   readonly label: string;
+  /** 显示的名字：去掉末尾的「(Recommended)」，另标「推荐」。 */
+  readonly name: string;
+  readonly isRecommended: boolean;
   readonly description: string | null;
 }
 
@@ -20,6 +24,9 @@ export interface QuestionAnswers {
   readonly others: Readonly<Record<number, string>>;
 }
 
+// CLI 让模型把推荐的那项写成「… (Recommended)」
+const RECOMMENDED_MARK = /\s*[(（](?:recommended|推荐)[)）]\s*$/iu;
+
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -28,8 +35,11 @@ function parseOption(raw: unknown): QuestionOption | null {
   if (!isRecord(raw) || typeof raw.label !== 'string') {
     return null;
   }
+  const name = raw.label.replace(RECOMMENDED_MARK, '');
   return {
     label: raw.label,
+    name,
+    isRecommended: name !== raw.label,
     description: typeof raw.description === 'string' ? raw.description : null,
   };
 }
@@ -76,9 +86,27 @@ function answerOf(question: FormQuestion, index: number, answers: QuestionAnswer
   return [...labels, ...(other === '' ? [] : [other])].filter((label) => label !== '').join(', ');
 }
 
+/** 先替用户选上推荐的那项：同意就直接往下，交不交还是由用户按。多选的不替。 */
+export function recommendedAnswers(questions: readonly FormQuestion[]): QuestionAnswers {
+  const selected = questions.flatMap((question, index) => {
+    const option = question.options.findIndex((each) => each.isRecommended);
+    return option < 0 || question.isMultiSelect ? [] : [[index, [option]] as const];
+  });
+  return { selected: Object.fromEntries(selected), others: {} };
+}
+
+/** 第几题答了没有：选了至少一项，或者自己写了字。 */
+export function isQuestionAnswered(
+  question: FormQuestion,
+  index: number,
+  answers: QuestionAnswers,
+): boolean {
+  return answerOf(question, index, answers) !== '';
+}
+
 /** 每个问题都答了：选了至少一项，或者自己写了字。 */
 export function isAnswered(questions: readonly FormQuestion[], answers: QuestionAnswers): boolean {
-  return questions.every((question, index) => answerOf(question, index, answers) !== '');
+  return questions.every((question, index) => isQuestionAnswered(question, index, answers));
 }
 
 /**

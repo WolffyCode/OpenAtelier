@@ -1,5 +1,12 @@
 import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
-import { joinClassNames, useModelState, useText, type ViewProps } from '@openatelier/ui';
+import {
+  Button,
+  Icon,
+  joinClassNames,
+  useModelState,
+  useText,
+  type ViewProps,
+} from '@openatelier/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
@@ -15,7 +22,7 @@ import {
 } from '../models/chat-view-model.ts';
 import { ChatBannerView } from './chat-banner.tsx';
 import { ChatComposer, type ComposerError } from './chat-composer.tsx';
-import { ChatDock, type RequestHandlers } from './chat-dock.tsx';
+import { ChatDock, useRequestKeys, type RequestHandlers } from './chat-dock.tsx';
 import { ChatRenameBar } from './chat-rename.tsx';
 import { ChatTimeline } from './chat-timeline.tsx';
 import type { RowContext } from './chat-timeline-rows.tsx';
@@ -34,7 +41,8 @@ const PROVIDER_RETRY_MS = 2000;
 const LOADING = 'loading';
 const EMPTY_LAYOUT = 'empty';
 const TALK_LAYOUT = 'talk';
-const PLAIN_BUTTON = 'button';
+const ARCHIVE_ICON = 'archive';
+const ICON_SIZE = 15;
 
 /** CLI 列表里还有在加载的（刚启动时探测没做完），隔一会儿重新取一次，直到都加载完。 */
 function useProviderRefresh(
@@ -81,9 +89,10 @@ function Timeline(props: {
   const items = state.conversation?.window.items;
   const { expandedKeys } = state;
   const { isRunning } = frame;
+  const isWaitingForUser = frame.pending.length > 0;
   const rows = useMemo(
-    () => timelineRowsOf({ items: items ?? [], isRunning, expandedKeys }),
-    [items, isRunning, expandedKeys],
+    () => timelineRowsOf({ items: items ?? [], isRunning, isWaitingForUser, expandedKeys }),
+    [items, isRunning, isWaitingForUser, expandedKeys],
   );
   return (
     <ChatTimeline
@@ -91,7 +100,6 @@ function Timeline(props: {
       context={props.context}
       hasOlder={state.conversation?.window.hasOlder ?? false}
       isLoadingOlder={state.conversation?.window.isLoadingOlder ?? false}
-      isWaitingBelow={frame.pending.length > 0}
       isDimmed={frame.isTimelineDimmed}
       onLoadOlder={props.onLoadOlder}
     />
@@ -104,6 +112,7 @@ interface ComposerOwnProps {
   readonly actionError: string | null;
   readonly run: Run;
   readonly model: ChatHandle;
+  readonly onRequestKey: (key: string) => boolean;
 }
 
 /** 输入框上方的红字：命令没成只写原因，发送失败还能原样再发一次。 */
@@ -146,6 +155,7 @@ function Composer(props: ComposerOwnProps): ReactNode {
       onTextChange={(draftText) => run(model.dispatch('setDraftText', { text: draftText }))}
       onSend={(whileRunning) => run(model.dispatch('send', { whileRunning }))}
       onStop={() => run(model.dispatch('stop', {}))}
+      onRequestKey={props.onRequestKey}
       onChoice={(choice) => run(model.dispatch('setChoice', choice))}
       onCancelSwitch={() => run(model.dispatch('cancelSwitch', {}))}
       onWorkspace={(workspaceId) => run(model.dispatch('setDraftWorkspace', { workspaceId }))}
@@ -157,15 +167,14 @@ function Composer(props: ComposerOwnProps): ReactNode {
   );
 }
 
-/** 归档的对话：说明只能看，右边一个「恢复」。 */
+/** 归档的对话：输入框的位置说明只能看，右边一个「恢复」。 */
 function ArchivedBar(props: { readonly onUnarchive: () => void }): ReactNode {
   const text = useText(chatMessages);
   return (
     <div className={styles.archived}>
+      <Icon name={ARCHIVE_ICON} size={ICON_SIZE} />
       <span>{text.archived}</span>
-      <button type={PLAIN_BUTTON} className={styles.linkButton} onClick={props.onUnarchive}>
-        {text.unarchive}
-      </button>
+      <Button onClick={props.onUnarchive}>{text.unarchive}</Button>
     </div>
   );
 }
@@ -201,7 +210,7 @@ function Body(props: {
   );
 }
 
-/** 顶上临时出来的：连接和服务的横幅、改名输入框、归档说明。 */
+/** 顶上临时出来的：连接和服务的横幅、改名输入框。 */
 function TopBars(props: {
   readonly state: ChatState;
   readonly frame: ChatFrame;
@@ -222,9 +231,6 @@ function TopBars(props: {
           onCancel={() => run(model.dispatch('cancelRename', {}))}
         />
       ) : null}
-      {frame.isArchived ? (
-        <ArchivedBar onUnarchive={() => run(model.dispatch('unarchive', {}))} />
-      ) : null}
     </>
   );
 }
@@ -242,6 +248,8 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const context = rowContextOf(state, model, run);
   const { isEmptyDraft } = frame;
   const bottomRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const onRequestKey = useRequestKeys(dockRef, frame.pending[0]?.id);
   useSlideOnLayoutChange(bottomRef, isEmptyDraft ? EMPTY_LAYOUT : TALK_LAYOUT);
   return (
     <div className={joinClassNames(styles.chat, isEmptyDraft && styles.isEmpty)}>
@@ -255,13 +263,23 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
       />
       <div ref={bottomRef} className={styles.bottom}>
         <ChatDock
+          dockRef={dockRef}
           requests={frame.pending}
           scope={state.renderScope}
           session={context.session}
           handlers={handlers}
         />
-        {frame.isArchived ? null : (
-          <Composer state={state} frame={frame} actionError={actionError} run={run} model={model} />
+        {frame.isArchived ? (
+          <ArchivedBar onUnarchive={() => run(model.dispatch('unarchive', {}))} />
+        ) : (
+          <Composer
+            state={state}
+            frame={frame}
+            actionError={actionError}
+            run={run}
+            model={model}
+            onRequestKey={onRequestKey}
+          />
         )}
       </div>
       {isEmptyDraft ? <div className={styles.heroBelow} /> : null}

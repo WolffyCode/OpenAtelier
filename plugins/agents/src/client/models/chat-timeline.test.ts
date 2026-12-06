@@ -65,10 +65,28 @@ describe('时间线的行', () => {
     const items = [userItem(1), replyItem(2), userItem(3), toolItem(4, 'shell', 'running')];
     const rows = timelineRowsOf({ items, isRunning: true, expandedKeys: [toolGroupKey('seq:4')] });
     const footers = rows.filter((row) => row.kind === 'footer');
-    expect(footers.map((row) => row.isRunning)).toEqual([false, true]);
+    expect(footers.map((row) => row.activity)).toEqual([null, 'running']);
     expect(rows.find((row) => row.kind === 'tools')).toMatchObject({ isRunning: true });
     const streaming = rows.filter((row) => row.kind === 'item' && row.isStreaming);
     expect(streaming.map((row) => row.key)).toEqual(['seq:4']);
+  });
+
+  test('在跑的一组没点开时露出最近三步，跑完收成一行；在等你处理时底下那行写在等', () => {
+    const steps = [2, 3, 4, 5].map((seq) => toolItem(seq, 'read'));
+    const running = [userItem(1), ...steps, toolItem(6, 'shell', 'running')];
+    const keysOf = (items: typeof running, isRunning: boolean) =>
+      timelineRowsOf({ items, isRunning, isWaitingForUser: true, expandedKeys: [] })
+        .filter((row) => row.kind === 'item' && row.isNested)
+        .map((row) => row.key);
+    expect(keysOf(running, true)).toEqual(['seq:4', 'seq:5', 'seq:6']);
+    expect(keysOf([userItem(1), ...steps], false)).toEqual([]);
+    const rows = timelineRowsOf({
+      items: running,
+      isRunning: true,
+      isWaitingForUser: true,
+      expandedKeys: [],
+    });
+    expect(rows.at(-1)).toMatchObject({ kind: 'footer', activity: 'waiting' });
   });
 
   test('只有自己刚发的消息、还没回复：跑着时底下有在跑的一行，没跑时什么都没有', () => {

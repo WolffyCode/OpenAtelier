@@ -106,6 +106,8 @@ const links = defineComponent({
   },
 });
 
+const VIEWER_SIZE = { w: 14, h: 16 };
+
 function viewerComponent(reveals: unknown[]) {
   const model = defineModel({
     type: 'openatelier.test/viewer',
@@ -128,6 +130,7 @@ function viewerComponent(reveals: unknown[]) {
     },
   });
   return defineComponent({
+    defaultSize: VIEWER_SIZE,
     model,
     views: VIEW,
     tab: { title: (state) => state.title, icon: ICON, isDirty: CLEAN },
@@ -144,7 +147,7 @@ const viewerCard = defineCardType({
   component: 'openatelier.test/viewer',
 });
 
-async function setUp(given?: MemoryPage) {
+async function setUp(given?: MemoryPage, cardTypes = [viewerCard]) {
   const root = new RootContext();
   const errors: string[] = [];
   root.logger.exporter({
@@ -170,7 +173,7 @@ async function setUp(given?: MemoryPage) {
       apply(ctx: Context) {
         ctx.components.register(links);
         ctx.components.register(viewerComponent(reveals));
-        ctx.cardTypes.register(viewerCard);
+        cardTypes.forEach((cardType) => ctx.cardTypes.register(cardType));
         resolve();
       },
     });
@@ -223,6 +226,16 @@ async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
 }
 
 describe('打开服务 ctx.open', () => {
+  test('没有卡片类型指向的组件，新开的卡用组件自己说的大小（需求 0053）', async () => {
+    const { runtime } = await setUp(undefined, []);
+    const canvasId = activeCanvasIdOf(runtime);
+    const source = await placeLinks(runtime, canvasId);
+    const result = await source.open(TEXT, 'a.md');
+    const cards = requireCanvas(runtime, canvasId).getState().cards;
+    const opened = cards.find((card) => result.status !== 'rejected' && card.id === result.cardId);
+    expect(opened).toMatchObject({ rect: VIEWER_SIZE });
+  });
+
   test('来源由框架认出：第一次新开一张卡固定住，新页签的参数就是规范化后的 target，再交代 reveal', async () => {
     const { runtime, reveals, events } = await setUp();
     const canvasId = activeCanvasIdOf(runtime);
