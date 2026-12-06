@@ -4,7 +4,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,12 +19,20 @@ const desktopApp = fileURLToPath(new URL('../../apps/desktop/', import.meta.url)
 /** 设了 `OPENATELIER_HOME` 时，Mac 客户端自己的数据放在它下面的这个子目录（apps/desktop/src/main.ts）。 */
 export const DESKTOP_DATA_DIRECTORY = 'desktop';
 
-// 传了 env 就不再继承测试进程的环境变量，要自己带上；Electron 只收字符串的值
+/** 设了 `OPENATELIER_HOME` 时，应用和它拉起的 host 用的 `HOME` 放在它下面的这个子目录（测试自己定的）。 */
+const USER_HOME_DIRECTORY = 'user';
+
+// 传了 env 就不再继承测试进程的环境变量，要自己带上；Electron 只收字符串的值。
+// 应用会拉起 host 和内部引擎（需求 0037），HOME 也指到临时目录，它们碰不到真实用户的配置和登录信息
 function environmentWithHome(home: string): Record<string, string> {
   const inherited = Object.entries(process.env).filter(
     (entry): entry is [string, string] => entry[1] !== undefined,
   );
-  return { ...Object.fromEntries(inherited), OPENATELIER_HOME: home };
+  return {
+    ...Object.fromEntries(inherited),
+    OPENATELIER_HOME: home,
+    HOME: join(home, USER_HOME_DIRECTORY),
+  };
 }
 
 /**
@@ -39,6 +47,7 @@ export class DesktopUnderTest {
   /** 建临时数据目录；在 `beforeEach` 里调。 */
   async setUp(): Promise<void> {
     this.home = await mkdtemp(join(tmpdir(), 'openatelier-desktop-'));
+    await mkdir(join(this.home, USER_HOME_DIRECTORY));
   }
 
   /** 关掉还开着的应用，删掉临时数据目录；在 `afterEach` 里调。 */

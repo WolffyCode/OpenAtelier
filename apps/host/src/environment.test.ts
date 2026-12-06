@@ -8,6 +8,7 @@ describe('读环境变量', () => {
       home: 'user-home/.openatelier',
       port: 0,
       testCredentialFile: undefined,
+      windowCredential: undefined,
       userHome: 'user-home',
     });
   });
@@ -18,6 +19,7 @@ describe('读环境变量', () => {
         OPENATELIER_HOME: '/data',
         OPENATELIER_PORT: '4321',
         OPENATELIER_TEST_CREDENTIAL_FILE: '',
+        OPENATELIER_WINDOW_CREDENTIAL: 'from-launcher',
       },
       'user-home',
     );
@@ -25,6 +27,7 @@ describe('读环境变量', () => {
       home: '/data',
       port: 4321,
       testCredentialFile: undefined,
+      windowCredential: 'from-launcher',
       userHome: 'user-home',
     });
   });
@@ -43,11 +46,13 @@ describe('读环境变量', () => {
   });
 });
 
-test('删掉这次不用的 OPENATELIER_*，别的变量不动', () => {
+test('删掉这次不用的 OPENATELIER_*、读过的窗口凭据和 ELECTRON_RUN_AS_NODE；别的变量不动', () => {
   const environment: Record<string, string | undefined> = {
     OPENATELIER_HOME: '/data',
     OPENATELIER_PORT: '0',
     OPENATELIER_TEST_CREDENTIAL_FILE: '/credential',
+    OPENATELIER_WINDOW_CREDENTIAL: 'from-launcher',
+    ELECTRON_RUN_AS_NODE: '1',
     OPENATELIER_E2E_PORT: '4173',
     OPENATELIER_HEADED: '1',
     PATH: '/bin',

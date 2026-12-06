@@ -46,6 +46,8 @@ pnpm test             # 单测：浏览器项目 + Node 项目
 pnpm test:e2e         # 浏览器端到端测试（Chromium、WebKit）
 pnpm test:perf        # 画布帧率和文件服务的性能基准；不在上面任何一条里，合到 beta 前在机器空闲时跑
 pnpm test:desktop     # Mac 客户端测试（只在 macOS 上跑）
+pnpm dev:web          # 浏览器开发页面，连本机的开发 host（~/.openatelier-dev）
+pnpm dev:desktop      # 构建页面后打开开发版 Mac 客户端，拉起同一个开发 host
 pnpm format           # 按 Prettier 改格式
 pnpm lint:fix         # 自动修能修的 lint 问题
 ```
