@@ -65,7 +65,18 @@ export const engineItemSchema = z.discriminatedUnion('type', [
 /** 引擎时间线里的一条，见 {@link engineItemSchema}。 */
 export type EngineItem = z.output<typeof engineItemSchema>;
 
-// 拉回来的历史里的一条（AgentTimelineEntryPayload）：已经按引擎的规则合好，带 seq 区间
+/** 一条排好的显示字（AgentMetric）：回合统计、会话累计都是一组这个。 */
+const engineMetricSchema = z.object({
+  label: z.string(),
+  value: z.string(),
+  tone: z.enum(['default', 'ok', 'warning', 'danger']).optional(),
+});
+
+/** 一条排好的显示字，见 {@link engineMetricSchema}。 */
+export type EngineMetric = z.output<typeof engineMetricSchema>;
+
+// 拉回来的历史里的一条（AgentTimelineEntryPayload）：已经按引擎的规则合好，带 seq 区间。
+// `turnMetrics` 只在挂回合尾巴的那一条上有
 const engineEntrySchema = z.object({
   provider: z.string(),
   item: z.unknown(),
@@ -73,6 +84,7 @@ const engineEntrySchema = z.object({
   timestamp: z.string(),
   seqStart: z.number().int().nonnegative(),
   seqEnd: z.number().int().nonnegative(),
+  turnMetrics: z.array(engineMetricSchema).optional(),
 });
 
 const engineCursorSchema = z.object({ epoch: z.string(), seq: z.number().int().nonnegative() });
@@ -106,6 +118,14 @@ export const engineTimelineEventSchema = z.object({
   provider: z.string(),
   item: z.unknown(),
   turnId: z.string().optional(),
+  turnMetrics: z.array(engineMetricSchema).optional(),
+});
+
+/** 条目流推送里回合跑完的事件（`turn_completed`）：这一轮的统计，没有 seq。 */
+export const engineTurnCompletedSchema = z.object({
+  type: z.literal('turn_completed'),
+  turnId: z.string().optional(),
+  metrics: z.array(engineMetricSchema).optional(),
 });
 
 const engineModeSchema = z.object({
@@ -151,6 +171,28 @@ export const engineAgentSchema = z.object({
   attentionReason: z.enum(['finished', 'error', 'permission']).nullable().optional(),
   attentionTimestamp: z.string().nullable().optional(),
   archivedAt: z.string().nullable().optional(),
+  activeTurn: z
+    .object({ turnId: z.string(), startedAt: z.string().nullable() })
+    .nullable()
+    .optional(),
+  lastUsage: z
+    .object({
+      inputTokens: z.number().optional(),
+      cachedInputTokens: z.number().optional(),
+      outputTokens: z.number().optional(),
+      totalCostUsd: z.number().optional(),
+      contextWindowMaxTokens: z.number().optional(),
+      contextWindowUsedTokens: z.number().optional(),
+    })
+    .optional(),
+  sessionMetrics: z.array(engineMetricSchema).optional(),
+  backgroundWork: z
+    .object({
+      count: z.number().int().nonnegative(),
+      // 引擎的约定：没给就是全部都在跑
+      runningCount: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
 });
 
 /** 引擎的对话快照，见 {@link engineAgentSchema}。 */
@@ -221,6 +263,22 @@ export const enginePromotionSchema = z.discriminatedUnion('promoted', [
   z.object({ promoted: z.literal(true) }),
   z.object({ promoted: z.literal(false), reason: engineQueueMissSchema }),
 ]);
+
+/**
+ * 引擎的一件后台任务（AgentBackgroundWorkItem）。`stopToken` 是停它要带回去的凭据，只留在 host 里。
+ */
+export const engineBackgroundWorkItemSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  description: z.string().nullable(),
+  command: z.string().optional(),
+  startedAt: z.string(),
+  canStop: z.boolean().optional(),
+  stopToken: z.string().optional(),
+});
+
+/** 引擎的一件后台任务，见 {@link engineBackgroundWorkItemSchema}。 */
+export type EngineBackgroundWorkItem = z.output<typeof engineBackgroundWorkItemSchema>;
 
 /** 引擎的工作区描述（WorkspaceDescriptorPayload）里我们读的字段。 */
 export const engineWorkspaceSchema = z.object({

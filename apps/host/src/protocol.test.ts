@@ -326,6 +326,26 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
       client.close();
     });
 
+    test('原地刷新：改已有的一条不占新的 seq，发出来的 prevSeq 等于 seq；之后的增量照常接着编', async () => {
+      const { client } = await openClient(host);
+      const appended = await callOk(client, 'example.append', { text: '原来的' });
+      const { seq } = exampleContract.methods.append.output.parse(appended);
+      const open = await openSubscription(client, { topic: 'example.items' });
+      await callOk(client, 'example.revise', { seq, text: '改过的' });
+      expect(await nextEvent(client, open.id)).toMatchObject({
+        epoch: open.epoch,
+        prevSeq: open.seq,
+        seq: open.seq,
+        data: { seq, text: '改过的' },
+      });
+      await callOk(client, 'example.append', { text: '后来的' });
+      expect(await nextEvent(client, open.id)).toMatchObject({
+        prevSeq: open.seq,
+        seq: open.seq + 1,
+      });
+      client.close();
+    });
+
     test('host 编号的话题：epoch 是 hostEpoch，开场 0、之后每条加一，重订一律回整份', async () => {
       const { client, welcome } = await openClient(host);
       const open = await openSubscription(client, { topic: 'example.ticks' });

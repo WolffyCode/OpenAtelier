@@ -2,6 +2,7 @@ import type {
   ActiveTurnBehavior,
   Agent,
   AgentId,
+  BackgroundWorkItem,
   ChatItem,
   Cursor,
   HostId,
@@ -85,6 +86,8 @@ export interface Conversation {
   readonly window: ConversationWindow;
   /** 排队；没人要全文、还没拿到时为 `null`。 */
   readonly queue: QueueState | null;
+  /** 留在后台跑的事；没人要全文、还没拿到时为 `null`。 */
+  readonly backgroundWork: readonly BackgroundWorkItem[] | null;
   readonly draft: ConversationDraft;
   /** 暂存的换提供方：只在这个客户端的内存里，下一条消息发出时一起提交。 */
   readonly stagedSwitch: ProviderChoice | null;
@@ -132,8 +135,8 @@ export interface AgentListLease {
 
 /**
  * 共享对话数据 `ctx.conversations`：同一个客户端里每个对话（按 hostId 和 agentId）一份，几处使用者共用，
- * 引用计数，最后一个使用者放手时释放。只在至少一个使用者要全文时才订条目流和排队；对话本身来自每台 host
- * 一条的 `agents.list` 订阅。草稿、暂存的换提供方只在这个客户端的内存里。
+ * 引用计数，最后一个使用者放手时释放。只在至少一个使用者要全文时才订条目流、排队和后台任务；对话本身来自
+ * 每台 host 一条的 `agents.list` 订阅。草稿、暂存的换提供方只在这个客户端的内存里。
  */
 export interface SharedConversations {
   /**
@@ -183,6 +186,12 @@ export interface SharedConversations {
    * @throws（Promise 失败）取历史失败时的 `RemoteError`
    */
   loadOlder(key: ConversationKey): Promise<void>;
+  /**
+   * 停掉一件后台任务（`backgroundWork` 里的一项）；停了以后那份列表跟着变。
+   * @throws 这个对话没有使用者时；（Promise 失败）`RemoteError`：没有这一项（`NOT_FOUND`）、
+   * 不能停或没停成（`CONFLICT`），以及调用本身的错误
+   */
+  stopBackgroundWork(key: ConversationKey, itemId: string): Promise<void>;
   /**
    * 用一台 host 上的对话列表：不带已归档的那份所有使用者共用（就是每个对话背后的那条订阅），带已归档的另开一条，
    * 也是共用、按引用计数。还没连上过这台 host 时先挂着，连上了再订。

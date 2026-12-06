@@ -151,3 +151,98 @@ describe('按引擎的规则合并条目', () => {
     expect(projection.list()).toEqual([]);
   });
 });
+
+// 用例对照内部引擎 0.19.1 的 TimelineProjection.stampTurnMetrics：统计挂在界面放回合尾巴的那一行上
+const METRICS = [{ label: 'Elapsed', value: '1.2s' }];
+const user = (text: string): EngineItem => ({ type: 'user_message', text });
+const runningTool = tool('running', { type: 'unknown', input: null, output: null });
+
+// 从 CLI 的记录重放出来的行：没有回合 id
+function replayed(seq: number, item: EngineItem): EngineRow {
+  return { ...row(seq, item), turnId: undefined };
+}
+
+function stampAfter(rows: readonly EngineRow[], turnId: string | undefined) {
+  const projection = new TimelineProjection();
+  for (const each of rows) {
+    projection.append(each);
+  }
+  const footer = projection.stampTurnMetrics(METRICS, { turnId, atSeq: rows.length });
+  return { projection, footer };
+}
+
+describe('回合统计挂在哪一行', () => {
+  test('这一轮最后一条回复；它后面还有工具调用也是它', () => {
+    const rows = [row(1, user('q')), row(2, assistant('a', 'm1')), row(3, runningTool)];
+    expect(stampAfter(rows, 't1').footer).toMatchObject({ seqStart: 2, turnMetrics: METRICS });
+    const withLaterReply = [...rows, row(4, assistant('b', 'm2'))];
+    expect(stampAfter(withLaterReply, 't1').footer?.seqStart).toBe(4);
+  });
+
+  test('没有回复时是最后一条工具调用；最后一行不是工具调用就不挂', () => {
+    expect(stampAfter([row(1, user('q')), row(2, runningTool)], 't1').footer?.seqStart).toBe(2);
+    const endsWithReasoning = [row(1, runningTool), row(2, { type: 'reasoning', text: 'r' })];
+    expect(stampAfter(endsWithReasoning, 't1').footer).toBeUndefined();
+  });
+
+  test('只在这一轮里找：上一轮的回复不算，这一轮没写过行就不挂', () => {
+    const rows = [
+      row(1, assistant('old'), 't1'),
+      row(2, user('q'), 't2'),
+      row(3, runningTool, 't2'),
+    ];
+    expect(stampAfter(rows, 't2').footer?.seqStart).toBe(3);
+    expect(stampAfter([row(1, assistant('old'), 't1')], 't2').footer).toBeUndefined();
+    expect(stampAfter([], 't1').footer).toBeUndefined();
+  });
+
+  test('重放出来的行没有回合 id：算末尾那一轮，用户消息、替 agent 送进来的提示各开新的一轮', () => {
+    const afterUser = [
+      replayed(1, assistant('old')),
+      replayed(2, user('q')),
+      replayed(3, runningTool),
+    ];
+    expect(stampAfter(afterUser, 't9').footer?.seqStart).toBe(3);
+    expect(stampAfter(afterUser, undefined).footer?.seqStart).toBe(3);
+    const heartbeat: EngineItem = {
+      type: 'tool_call',
+      callId: 'call_2',
+      name: 'heartbeat',
+      status: 'completed',
+      error: null,
+      detail: { type: 'unknown', input: null, output: null },
+    };
+    const afterPrompt = [replayed(1, assistant('old')), replayed(2, heartbeat)];
+    expect(stampAfter(afterPrompt, undefined).footer?.seqStart).toBe(2);
+    const sameTurn = [
+      replayed(1, user('q')),
+      replayed(2, assistant('a')),
+      replayed(3, runningTool),
+    ];
+    expect(stampAfter(sameTurn, undefined).footer?.seqStart).toBe(2);
+  });
+
+  test('挂上的统计留在那一行上：列表里看得到，后来合进同一行的更新不冲掉它', () => {
+    const { projection } = stampAfter([row(1, user('q')), row(2, runningTool)], 't1');
+    expect(projection.list().map((each) => each.turnMetrics)).toEqual([undefined, METRICS]);
+    const updated = projection.append(row(3, tool('completed', { type: 'shell', command: 'ls' })));
+    expect(updated).toMatchObject({ seqStart: 2, seqEnd: 3, turnMetrics: METRICS });
+  });
+
+  test('历史里带着统计的行照样带着；带统计的后续更新合进来时以它为准', () => {
+    const projection = new TimelineProjection();
+    projection.append({ ...row(1, runningTool), turnMetrics: METRICS });
+    const later = [{ label: 'Elapsed', value: '2.0s' }];
+    const merged = projection.append({ ...row(2, runningTool), turnMetrics: later });
+    expect(merged.turnMetrics).toEqual(later);
+  });
+
+  test('按游标取之后变过的行：条目流走到游标那里或更后面才挂上统计的行也算', () => {
+    const { projection } = stampAfter([row(1, user('q')), row(2, assistant('a'))], 't1');
+    expect(projection.rowsAfter(2).map((each) => each.seqStart)).toEqual([2]);
+    expect(projection.rowsAfter(3)).toEqual([]);
+    projection.append(row(3, user('next'), 't2'));
+    expect(projection.rowsAfter(1).map((each) => each.seqStart)).toEqual([2, 3]);
+    expect(projection.rowsAfter(3)).toEqual([]);
+  });
+});

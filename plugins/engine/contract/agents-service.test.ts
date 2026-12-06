@@ -1,7 +1,8 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
  * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
- * 改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、引擎重启后续订。
+ * 回合统计、后台任务、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
+ * 引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
 import { randomUUID } from 'node:crypto';
@@ -10,11 +11,12 @@ import { join } from 'node:path';
 import {
   RemoteError,
   type Agent,
+  type BackgroundWorkState,
   type ChatItem,
   type Cursor,
   type QueueState,
 } from '@openatelier/sdk';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { EngineSession } from '../src/host/agents/engine-session.ts';
 import { privateRootOf } from '../src/host/agents/private-directories.ts';
 import type { TimelineFeed } from '../src/host/agents/timeline-feed.ts';
@@ -32,6 +34,7 @@ let session: EngineSession;
 let workspaceId = '';
 const logs: string[] = [];
 const ENGINE_NAME = /pa[s]eo/i;
+const LIVE_CATCH_UP = { timeout: 30_000, interval: 100 };
 
 function sessionOptions() {
   return {
@@ -88,6 +91,7 @@ async function watchTimeline(agentId: string, cursor?: Cursor) {
       pushes.push({ item, position });
       items.set(item.id, item);
     },
+    refresh: (item) => items.set(item.id, item),
     reset: () => undefined,
   });
   for (const item of opening.page.items) {
@@ -103,18 +107,17 @@ function comparable(items: readonly ChatItem[]) {
   return items.map(({ at: _at, ...rest }) => rest);
 }
 
+// 回合统计是回到空闲以后才挂到尾巴那一条上的，实时那份和历史谁先带上不一定：重试到两边一样，超时就报最后一次的差别
 async function expectLiveEqualsFetched(
   agentId: string,
   live: Awaited<ReturnType<typeof watchTimeline>>,
 ) {
   await waitForIdle(agentId);
-  const fetched = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
-  await waitUntil(
-    async () => (live.sorted().length === fetched.items.length ? true : undefined),
-    '实时那份追上',
-  );
-  expect(comparable(live.sorted())).toEqual(comparable(fetched.items));
-  return fetched.items;
+  return vi.waitFor(async () => {
+    const fetched = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    expect(comparable(live.sorted())).toEqual(comparable(fetched.items));
+    return fetched.items;
+  }, LIVE_CATCH_UP);
 }
 
 describe('条目流投影', () => {
@@ -323,6 +326,92 @@ async function watchQueue(agentId: string) {
     }, label);
   return { waitFor };
 }
+
+// 只有回复和工具调用这两类条目能带回合统计
+function metricLabelsOf(item: ChatItem): string[] | undefined {
+  return 'turnMetrics' in item ? item.turnMetrics?.map((metric) => metric.label) : undefined;
+}
+
+describe('回合统计', () => {
+  test('一轮跑完：尾巴那一条带上这一轮的统计，实时的跟拉回来的一样；对话上有最近一次的用量和会话累计', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_STATS',
+      reply: { kind: 'text', text: 'stats answer' },
+    });
+    const agentId = await createAgent('please MARK_STATS');
+    const live = await watchTimeline(agentId);
+    const items = await expectLiveEqualsFetched(agentId, live);
+    expect(items.map((item) => [item.kind, metricLabelsOf(item)])).toEqual([
+      ['message.user', undefined],
+      ['message.assistant', expect.arrayContaining(['Model', 'Elapsed', 'Tokens'])],
+    ]);
+    const agent = await session.getAgent(agentId);
+    expect(agent.activeTurn).toBeNull();
+    expect(agent.usage).toMatchObject({
+      inputTokens: expect.any(Number),
+      outputTokens: expect.any(Number),
+    });
+    expect(agent.sessionMetrics.map((metric) => metric.label)).toContain('Tokens');
+  });
+
+  test('回合在跑时对话上有这一轮的 id 和开始时间，跑完变回 null', async () => {
+    const agentId = await createAgent('hello active turn');
+    await waitForIdle(agentId);
+    const held = await holdTurn(agentId, 'MARK_ACTIVE_TURN');
+    const running = await waitForAgent(
+      agentId,
+      (agent) => agent.activeTurn !== null,
+      '正在跑的回合',
+    );
+    expect(running.activeTurn).toEqual({
+      turnId: expect.any(String),
+      startedAt: expect.any(String),
+    });
+    held.release();
+    await waitForAgent(
+      agentId,
+      (agent) => agent.status === 'idle' && agent.activeTurn === null,
+      '回合结束',
+    );
+  });
+});
+
+describe('后台任务', () => {
+  test('claude 把命令留在后台跑：订阅里出现这一件，对话上的个数跟着变；停掉以后清单空了', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_BACKGROUND',
+      reply: {
+        kind: 'tool-use',
+        name: 'Bash',
+        input: { command: 'sleep 300', run_in_background: true },
+      },
+    });
+    const agentId = await createAgent('please MARK_BACKGROUND');
+    const states: BackgroundWorkState[] = [];
+    // 对话刚建时引擎手里还没有它的清单，订得上、开场是空的；后台命令起来以后靠推送拿到
+    const opening = await session.backgroundWork.subscribe(agentId, (state) => states.push(state));
+    const latest = () => states.at(-1) ?? opening;
+    const running = await waitUntil(async () => {
+      const [item] = latest().items;
+      return item?.command === 'sleep 300' ? item : undefined;
+    }, '后台任务出现');
+    expect(running).toMatchObject({ kind: 'shell', canStop: true });
+    expect(Object.keys(running).toSorted()).toEqual([
+      'canStop',
+      'command',
+      'description',
+      'id',
+      'kind',
+      'startedAt',
+    ]);
+    await waitForAgent(agentId, (agent) => agent.backgroundWork?.runningCount === 1, '个数是 1');
+
+    await session.stopBackgroundWork(agentId, running.id);
+    await waitUntil(async () => (latest().items.length === 0 ? true : undefined), '清单空了');
+    await waitForAgent(agentId, (agent) => agent.backgroundWork?.count === 0, '个数归零');
+    await expectCode(session.stopBackgroundWork(agentId, running.id), 'NOT_FOUND');
+  });
+});
 
 describe('改名和恢复归档', () => {
   test('改名后列表里的标题变了；归档再恢复，archivedAt 回到 null', async () => {

@@ -5,10 +5,14 @@
 import { z } from '@openatelier/sdk';
 import {
   engineAgentSchema,
+  engineBackgroundWorkItemSchema,
   engineStreamPayloadSchema,
   engineTimelineEventSchema,
+  engineTurnCompletedSchema,
   engineWorkspaceSchema,
   type EngineAgent,
+  type EngineBackgroundWorkItem,
+  type EngineMetric,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
 import type { EngineClient } from '../runtime/engine-runtime.ts';
@@ -121,17 +125,27 @@ export interface EngineStreamRow {
   readonly provider: string;
   readonly turnId: string | undefined;
   readonly item: unknown;
+  /** 这一行带着的回合统计（引擎补发挂了统计的行时才有）。 */
+  readonly turnMetrics?: readonly EngineMetric[] | undefined;
+}
+
+/** 一轮跑完时引擎给的统计：哪一轮、一组排好的显示字。 */
+export interface EngineTurnStats {
+  readonly turnId: string | undefined;
+  readonly metrics: readonly EngineMetric[];
 }
 
 /**
  * 条目流的回调：
  * - `row`：一行新的原始条目，带它的 epoch 和 seq；
+ * - `turnCompleted`：一轮跑完了，带着这一轮的统计（没有统计的回合不调）；
  * - `restored`：断线后订阅恢复了，中间可能漏了，调用方自己按游标补（引擎的约定：补缺口归消费方）；
  * - `replaced`：引擎换了这条历史（epoch 变了），调用方整段重来；
  * - `failed`：订阅出错不再推送。
  */
 export interface TimelineListener {
   row(row: EngineStreamRow): void;
+  turnCompleted(stats: EngineTurnStats): void;
   restored(): void;
   replaced(): void;
   failed(message: string): void;
@@ -159,7 +173,25 @@ function toStreamRow(
     provider: event.data.provider,
     turnId: event.data.turnId,
     item: event.data.item,
+    turnMetrics: event.data.turnMetrics,
   };
+}
+
+// 条目流推送里我们读两种事件：新的一行，和回合跑完（带统计的才往下交）
+function dispatchStreamEvent(
+  payload: z.output<typeof engineStreamPayloadSchema>,
+  listener: TimelineListener,
+): void {
+  const row = toStreamRow(payload);
+  if (row !== undefined) {
+    listener.row(row);
+    return;
+  }
+  const completed = engineTurnCompletedSchema.safeParse(payload.event);
+  const metrics = completed.success ? (completed.data.metrics ?? []) : [];
+  if (completed.success && metrics.length > 0) {
+    listener.turnCompleted({ turnId: completed.data.turnId, metrics });
+  }
 }
 
 function dispatchTimelineMessage(
@@ -167,13 +199,9 @@ function dispatchTimelineMessage(
   listener: TimelineListener,
 ) {
   switch (message.type) {
-    case 'agent_stream': {
-      const row = toStreamRow(message.payload);
-      if (row !== undefined) {
-        listener.row(row);
-      }
+    case 'agent_stream':
+      dispatchStreamEvent(message.payload, listener);
       return;
-    }
     case 'agent.timeline.subscription_restored':
       listener.restored();
       return;
@@ -201,6 +229,39 @@ export function watchTimeline(
     }
   });
   return { ready: subscription.ready, release: () => subscription.release() };
+}
+
+/** 后台任务的回调：某个对话的后台任务变了，给它的整份。 */
+export type BackgroundWorkListener = (
+  agentId: string,
+  items: readonly EngineBackgroundWorkItem[],
+) => void;
+
+const backgroundWorkUpdateSchema = z.object({
+  type: z.literal('agent.background_work.update'),
+  payload: z.object({ agentId: z.string(), items: z.array(engineBackgroundWorkItemSchema) }),
+});
+
+/**
+ * 后台任务的推送（会话事件 `agent.background_work.update`）：整个引擎会话订一次，所有对话的都从这里来，
+ * 每次给的是那个对话的整份。它没有开场，某个对话现在有什么要另调 `listAgentBackgroundWork`。
+ */
+export function watchBackgroundWork(
+  client: EngineClient,
+  listener: BackgroundWorkListener,
+): EngineWatch {
+  const subscription = client.observeAgentBackgroundWork();
+  subscription.subscribe({
+    // 订会话事件的回复里没有数据
+    snapshot: () => undefined,
+    update: (message) => {
+      const update = backgroundWorkUpdateSchema.safeParse(message);
+      if (update.success) {
+        listener(update.data.payload.agentId, update.data.payload.items);
+      }
+    },
+  });
+  return { ready: subscription.ready.then(() => undefined), release: () => subscription.release() };
 }
 
 /** 排队的回调：每次变了给一份整份（原始的每一项交给翻译层按白名单解析）。 */

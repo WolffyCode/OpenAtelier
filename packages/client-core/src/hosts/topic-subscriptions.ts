@@ -223,11 +223,16 @@ export class TopicSubscriptions {
   /**
    * 照内部引擎的客户端：同一个 `epoch` 里 `seq` 不比手里新的是重复，丢掉；换了 `epoch`、或者 `prevSeq` 比手里的
    * `seq` 还大（中间缺了），带游标重订；其余（`prevSeq` 不大于手里的）照收。
+   * 我们多一种原地刷新（`prevSeq` 等于 `seq`，见 sdk 的 `TopicSink.refresh`）：它不占新位置，所以位置跟手里的
+   * 一样时照收、游标不动，只有比手里旧才丢。
    */
   private receiveEvent(registration: Registration, frame: EventFrame): void {
     const cursor = registration.cursor;
     const isSameEpoch = cursor !== undefined && frame.epoch === cursor.epoch;
-    if (isSameEpoch && frame.seq <= cursor.seq) {
+    const isRefresh = frame.prevSeq === frame.seq;
+    const isBehind = isSameEpoch && frame.seq < cursor.seq;
+    const isDuplicate = isSameEpoch && !isRefresh && frame.seq === cursor.seq;
+    if (isBehind || isDuplicate) {
       return;
     }
     if (!isSameEpoch || frame.prevSeq > cursor.seq) {

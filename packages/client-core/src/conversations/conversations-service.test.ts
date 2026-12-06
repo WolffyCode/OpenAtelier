@@ -36,6 +36,7 @@ function openLive(setup: TestConversations, agent: Agent = agentOf(AGENT)) {
     seq: 1,
   });
   setup.peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 1 });
+  setup.peer.open('agents.backgroundWork', { data: { items: [] }, epoch: 'boot-1', seq: 1 });
   return lease;
 }
 
@@ -51,6 +52,7 @@ describe('引用计数和订阅', () => {
     expect(setup.peer.subscriptions('agents.list')).toHaveLength(1);
     expect(setup.peer.subscriptions('agents.timeline')).toHaveLength(1);
     expect(setup.peer.subscriptions('agents.queue')).toHaveLength(1);
+    expect(setup.peer.subscriptions('agents.backgroundWork')).toHaveLength(1);
     expect(setup.peer.subscriptions('agents.list')[0]?.args).toEqual({});
 
     first.release();
@@ -61,6 +63,7 @@ describe('引用计数和订阅', () => {
     second.release();
     expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
     expect(setup.peer.subscriptions('agents.queue')).toEqual([]);
+    expect(setup.peer.subscriptions('agents.backgroundWork')).toEqual([]);
     expect(setup.peer.subscriptions('agents.list')).toEqual([]);
     expect(setup.conversations.get(KEY)).toBeUndefined();
     expect(() => setup.conversations.subscribe(KEY, vi.fn())).toThrow('先 acquire');
@@ -176,6 +179,21 @@ describe('对话本身', () => {
 });
 
 describe('条目窗口', () => {
+  test('原地刷新（一轮跑完给回复补上统计）：那一条换成带统计的，窗口的末尾位置不动', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const turnMetrics = [{ label: 'Elapsed', value: '1.2s' }];
+    setup.peer.event('agents.timeline', {
+      data: { kind: 'item', item: { ...assistantItem(1, '你好'), turnMetrics } },
+      epoch: TEST_EPOCH,
+      prevSeq: 1,
+      seq: 1,
+    });
+    const window = setup.conversations.get(KEY)?.window;
+    expect(window?.items).toEqual([{ ...assistantItem(1, '你好'), turnMetrics }]);
+    expect(window?.end).toEqual(cursorOf(1));
+  });
+
   test('按 seqStart 排序、原地更新、整段替换', () => {
     const setup = createTestConversations();
     openLive(setup);
@@ -251,6 +269,51 @@ describe('排队', () => {
     };
     setup.peer.event('agents.queue', { data: held, epoch: 'boot-1', prevSeq: 1, seq: 2 });
     expect(setup.conversations.get(KEY)?.queue).toEqual(held);
+  });
+});
+
+describe('后台任务', () => {
+  const devServer = {
+    id: 'bg-1',
+    kind: 'shell',
+    description: '起开发服务',
+    command: 'pnpm dev',
+    startedAt: '2026-12-04T00:00:00.000Z',
+    canStop: true,
+  };
+
+  test('没订到之前是 null；镜像 host 推来的整份', () => {
+    const setup = createTestConversations();
+    setup.conversations.acquire(KEY, { isFull: true });
+    openList(setup, [agentOf(AGENT)]);
+    expect(setup.conversations.get(KEY)?.backgroundWork).toBeNull();
+    setup.peer.open('agents.backgroundWork', { data: { items: [] }, epoch: 'boot-1', seq: 1 });
+    expect(setup.conversations.get(KEY)?.backgroundWork).toEqual([]);
+    setup.peer.event('agents.backgroundWork', {
+      data: { items: [devServer] },
+      epoch: 'boot-1',
+      prevSeq: 1,
+      seq: 2,
+    });
+    expect(setup.conversations.get(KEY)?.backgroundWork).toEqual([devServer]);
+  });
+
+  test('停一件：交给 host；host 说不行就照实失败', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const stopping = setup.conversations.stopBackgroundWork(KEY, 'bg-1');
+    expect(setup.peer.requests('agents.stopBackgroundWork')[0]?.input).toMatchObject({
+      agentId: AGENT,
+      itemId: 'bg-1',
+    });
+    setup.peer.reply('agents.stopBackgroundWork', { output: {} });
+    await expect(stopping).resolves.toBeUndefined();
+
+    const failing = setup.conversations.stopBackgroundWork(KEY, 'bg-2');
+    setup.peer.reply('agents.stopBackgroundWork', {
+      error: { code: 'CONFLICT', message: '这件后台任务不能停' },
+    });
+    await expect(failing).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 });
 

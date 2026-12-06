@@ -1,4 +1,4 @@
-import type { EngineItem } from './engine-shapes.ts';
+import type { EngineItem, EngineMetric } from './engine-shapes.ts';
 
 /** 条目流里合好的一行：引擎的条目，加上它在引擎条目流里占的 seq 区间。 */
 export interface EngineRow {
@@ -9,6 +9,12 @@ export interface EngineRow {
   readonly timestamp: string;
   readonly seqStart: number;
   readonly seqEnd: number;
+  /** 这一轮的统计：只在挂回合尾巴的那一行上有。 */
+  readonly turnMetrics?: readonly EngineMetric[] | undefined;
+  /**
+   * 回合跑完、统计挂上来时条目流走到的 seq。挂统计不占 seq，所以带游标来补的订阅方要靠它知道这一行在游标之后变过。
+   */
+  readonly stampedAtSeq?: number | undefined;
 }
 
 type ToolCall = Extract<EngineItem, { type: 'tool_call' }>;
@@ -32,6 +38,29 @@ function isUnknownDetail(detail: unknown): boolean {
   return (
     typeof detail === 'object' && detail !== null && 'type' in detail && detail.type === 'unknown'
   );
+}
+
+// 引擎投出来的「替 agent 送进来的提示」：定时、别的 agent 的消息和通知。它们跟用户消息一样开一个新回合
+const DELIVERED_PROMPT_TOOLS: ReadonlySet<string> = new Set([
+  'heartbeat',
+  'agent_message',
+  'agent_finished',
+  'agent_errored',
+  'agent_needs_permission',
+  'agent_closed',
+]);
+
+function startsTurn(item: EngineItem): boolean {
+  const isDeliveredPrompt = item.type === 'tool_call' && DELIVERED_PROMPT_TOOLS.has(item.name);
+  return item.type === 'user_message' || item.type === 'provider_switch' || isDeliveredPrompt;
+}
+
+// 后一行是不是还在前一行那一轮里：两边都有回合 id 就看 id；缺了 id 时，后一行是开新回合的那几种就不是
+function continuesTurn(previous: EngineRow, next: EngineRow): boolean {
+  if (previous.turnId !== undefined && next.turnId !== undefined) {
+    return previous.turnId === next.turnId;
+  }
+  return !startsTurn(next.item);
 }
 
 // 认出来的细节不被后来认不出的盖掉
@@ -72,6 +101,7 @@ function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
  * - 思考的下一段接在紧挨着的上一段思考上（seq 连续、同一回合）；
  * - 其余的各成一行。
  * 合并时 `seqStart` 不变、`seqEnd` 变大，所以按 `seq:<seqStart>` 起的条目 id 跟拉回来的历史一致。
+ * 回合统计照同一个文件的 `stampTurnMetrics`：挂在这一轮最后一条回复上，没有回复时挂在最后一条工具调用上。
  */
 export class TimelineProjection {
   private readonly rows: EngineRow[] = [];
@@ -101,9 +131,75 @@ export class TimelineProjection {
     return this.rows;
   }
 
-  /** `seqEnd` 比 `seq` 大的行：游标之后新增或者变过的。 */
+  /** 游标之后新增或者变过的行：`seqEnd` 比 `seq` 大的，和条目流走到 `seq` 或更后面时才挂上统计的。 */
   rowsAfter(seq: number): EngineRow[] {
-    return this.rows.filter((row) => row.seqEnd > seq);
+    return this.rows.filter((row) => row.seqEnd > seq || (row.stampedAtSeq ?? -1) >= seq);
+  }
+
+  /**
+   * 把一轮跑完的统计挂到它的尾巴那一行上，返回挂好的那一行；这一轮没有能挂的行时返回 `undefined`。
+   * `atSeq` 是条目流这时走到的 seq。
+   */
+  stampTurnMetrics(
+    metrics: readonly EngineMetric[],
+    turn: { readonly turnId: string | undefined; readonly atSeq: number },
+  ): EngineRow | undefined {
+    const index = this.turnFooterIndex(turn.turnId);
+    const row = index === undefined ? undefined : this.rows[index];
+    if (index === undefined || row === undefined) {
+      return undefined;
+    }
+    const stamped = { ...row, turnMetrics: metrics, stampedAtSeq: turn.atSeq };
+    this.rows[index] = stamped;
+    return stamped;
+  }
+
+  // 回合的尾巴：这一轮里最后一条回复；没有回复、这一轮最后一行是工具调用，就是它
+  private turnFooterIndex(turnId: string | undefined): number | undefined {
+    const last = this.lastIndexOfTurn(turnId);
+    if (last === undefined) {
+      return undefined;
+    }
+    const first = this.firstIndexOfTurnEndingAt(last);
+    const replyIndex = this.rows.findLastIndex(
+      (row, index) => index >= first && index <= last && row.item.type === 'assistant_message',
+    );
+    if (replyIndex >= 0) {
+      return replyIndex;
+    }
+    return this.rows[last]?.item.type === 'tool_call' ? last : undefined;
+  }
+
+  // 这一轮从哪一行开始：从它的最后一行往回走，走到跟后一行不在同一轮的那一行为止
+  private firstIndexOfTurnEndingAt(last: number): number {
+    let first = last;
+    while (first > 0) {
+      const previous = this.rows[first - 1];
+      const row = this.rows[first];
+      const isSameTurn =
+        previous !== undefined && row !== undefined && continuesTurn(previous, row);
+      if (!isSameTurn) {
+        break;
+      }
+      first -= 1;
+    }
+    return first;
+  }
+
+  // 这一轮的最后一行。从 CLI 的记录重放出来的行没有回合 id，那就是末尾那一轮；末尾是别的回合的，说明这一轮没写过行
+  private lastIndexOfTurn(turnId: string | undefined): number | undefined {
+    const tail = this.rows.length - 1;
+    if (tail < 0) {
+      return undefined;
+    }
+    if (turnId === undefined) {
+      return tail;
+    }
+    const index = this.rows.findLastIndex((row) => row.turnId === turnId);
+    if (index >= 0) {
+      return index;
+    }
+    return this.rows[tail]?.turnId === undefined ? tail : undefined;
   }
 
   private toolIdentityIndex(row: EngineRow): number | undefined {
@@ -169,6 +265,7 @@ export class TimelineProjection {
       item: mergeItems(existing.item, row.item),
       timestamp: row.timestamp,
       seqEnd: Math.max(existing.seqEnd, row.seqEnd),
+      turnMetrics: row.turnMetrics ?? existing.turnMetrics,
     };
     this.rows[index] = merged;
     return merged;

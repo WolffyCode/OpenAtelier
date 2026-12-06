@@ -39,6 +39,12 @@ export const exampleContract = defineService('example', {
       risk: 'safe',
       describe: '往条目流里加一条',
     }),
+    revise: defineRpc({
+      input: z.object({ seq: z.number().int(), text: z.string() }),
+      output: z.object({}),
+      risk: 'safe',
+      describe: '改条目流里已有的一条的文字：不占新的 seq，按原地刷新推给订阅方',
+    }),
     restartItems: defineRpc({
       input: z.object({}),
       output: z.object({ epoch: z.string() }),
@@ -154,6 +160,17 @@ class ExampleState {
     return item.seq;
   }
 
+  revise(seq: number, text: string): void {
+    const item = this.items.find((each) => each.seq === seq);
+    if (item === undefined) {
+      throw new RemoteError({ code: 'NOT_FOUND', message: `没有 seq 是 ${seq} 的条目` });
+    }
+    item.text = text;
+    for (const sink of this.itemSinks) {
+      sink.refresh({ ...item });
+    }
+  }
+
   // 照条目流的规矩：游标接得上只补后面的，接不上回整份并写明原因
   readItems(cursor: Cursor | undefined): ItemsOpening {
     const position = { epoch: this.epoch, seq: this.head };
@@ -198,6 +215,10 @@ function exampleMethods(state: ExampleState): ExampleImplementation['methods'] {
       return { text: '' };
     },
     append: async ({ text }) => ({ seq: state.append(text) }),
+    revise: async ({ seq, text }) => {
+      state.revise(seq, text);
+      return {};
+    },
     restartItems: async () => {
       state.epoch = randomUUID();
       state.items = [];
