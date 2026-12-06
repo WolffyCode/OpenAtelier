@@ -7,10 +7,11 @@ import { page, userEvent } from 'vitest/browser';
 import { Button, IconButton, joinClassNames, TextArea, TextInput } from './controls.tsx';
 import { hasIcon, Icon } from './icons.tsx';
 import { LocaleProvider, useDisplayText, useText } from './i18n.tsx';
-import { Markdown } from './markdown.tsx';
+import type { MarkdownTable } from './markdown-table.ts';
+import { Markdown, type MarkdownCodeProps, type MarkdownParts } from './markdown.tsx';
 import { subtleScrollbar } from './scrollbar.ts';
 import { darkTheme } from './theme.ts';
-import { countDiffLines, UnifiedDiff } from './unified-diff.tsx';
+import { UnifiedDiff } from './unified-diff.tsx';
 import { useModelState } from './use-model-state.ts';
 import { webView, webViewComponentOf, type ViewProps } from './web-view.ts';
 
@@ -44,14 +45,27 @@ const CODE = 'const answer = 42;';
 const LINK = 'https://example.com/';
 const RAW_HTML = '前面 <img src="x" onerror="boom()"> 后面';
 const LINK_TEXT = `看 [这里](${LINK})`;
+const LOCAL_LINK_AND_TABLE = '[本地文件](src/a.ts)\n\n| 列 |\n| - |\n| 一 |';
+const TWO_PARAGRAPHS = '第一段\n\n第二段 with **加粗**';
+const EVERY_PART = [
+  `\`行内\` ![小猫](${LINK}cat.png) [这里](${LINK})`,
+  '',
+  '| 名字 | 值 |',
+  '| - | - |',
+  '| **甲** | 1 |',
+  '',
+  '```ts',
+  CODE,
+].join('\n');
+const DIFF_FILE = 'src/x.ts';
 const DIFF = [
   '--- a/x.ts',
   '+++ b/x.ts',
-  '@@ -1,2 +1,2 @@',
-  ' 不变',
-  '-删掉',
-  '+加上',
-  '+又加',
+  '@@ -1,2 +1,3 @@',
+  ' const a = 1;',
+  '-let b = 2;',
+  '+let b = 3;',
+  '+let c = 4;',
 ].join('\n');
 const DIFF_WITH_NEWLINE = `${DIFF}\n`;
 const LONG_DIFF = Array.from({ length: 60 }, (_, index) => `+第 ${index} 行`).join('\n');
@@ -280,34 +294,82 @@ describe('Markdown', () => {
     await expect.element(link).toHaveAttribute('rel', 'noreferrer');
   });
 
-  test('代码块右上角「复制」把画出来的代码写进剪贴板，过一会儿变回「复制」', async () => {
+  test('不是网页、邮件地址的链接点不开，只显示文字；宽表格自己横着滚', async () => {
+    const container = render(<Markdown text={LOCAL_LINK_AND_TABLE} />);
+    await expect.element(page.getByText('本地文件')).toBeVisible();
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('table')?.parentElement?.className).toContain(subtleScrollbar);
+  });
+
+  test('还在写的：只有最后一块拆成一个个词；写完变回普通文字', () => {
+    const container = render(<Markdown text={TWO_PARAGRAPHS} isLive />);
+    const [first, last] = container.querySelectorAll('p');
+    expect(first?.querySelector('span')).toBeNull();
+    const words = [...(last?.querySelectorAll('span') ?? [])].map((word) => word.textContent);
+    expect(words).toEqual(['第二', '段', 'with', '加粗']);
+    expect(last?.textContent).toBe('第二段 with 加粗');
+
+    const done = render(<Markdown text={TWO_PARAGRAPHS} />);
+    expect(done.querySelector('p span')).toBeNull();
+  });
+
+  test('能按位置换画法：代码块知道语言和写没写完，表格拿到文字和画好的内容', () => {
+    const seenCode: MarkdownCodeProps[] = [];
+    const seenTables: MarkdownTable[] = [];
+    const parts: MarkdownParts = {
+      codeBlock: (code) => {
+        seenCode.push(code);
+        return null;
+      },
+      table: ({ table }) => {
+        seenTables.push(table);
+        return table.rows[0]?.[0]?.content;
+      },
+      inlineCode: (code) => `〔${code.text}〕`,
+      image: (image) => `图：${image.alt}`,
+      link: (link) => `去 ${link.href}`,
+    };
+    const container = render(<Markdown text={EVERY_PART} parts={parts} isLive />);
+    expect(seenCode.at(-1)).toEqual({ code: CODE, language: 'ts', isGrowing: true });
+    expect(seenTables[0]?.head.map((cell) => cell.text)).toEqual(['名字', '值']);
+    expect(seenTables[0]?.rows.map((row) => row.map((cell) => cell.text))).toEqual([['甲', '1']]);
+    expect(container.querySelector('strong')?.textContent).toBe('甲');
+    expect(container.textContent).toContain('〔行内〕');
+    expect(container.textContent).toContain('图：小猫');
+    expect(container.textContent).toContain(`去 ${LINK}`);
+  });
+
+  test('代码块上面写语言，「复制」把代码写进剪贴板，过一会儿变回「复制」', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     onTestFinished(() => writeText.mockRestore());
     const container = render(<Markdown text={['```ts', CODE, '```'].join('\n')} />);
+    await expect.element(page.getByText('ts', { exact: true })).toBeVisible();
     expect(container.querySelector('pre')?.className).toContain(subtleScrollbar);
     await page.getByRole('button', { name: '复制' }).click();
-    expect(writeText).toHaveBeenCalledWith(`${CODE}\n`);
+    expect(writeText).toHaveBeenCalledWith(CODE);
     await expect.element(page.getByRole('button', { name: '已复制' })).toBeVisible();
     await expect.element(page.getByRole('button', { name: '复制' })).toBeVisible();
   });
 });
 
 describe('UnifiedDiff', () => {
-  test('加的行绿、删的行红，文件头和没变的灰；长了自己滚，滚动条照统一规则', () => {
-    const container = render(<UnifiedDiff diff={DIFF_WITH_NEWLINE} />);
-    const lines = [...container.querySelectorAll('pre > span')];
-    expect(lines.map((line) => line.textContent)).toEqual(DIFF.split('\n'));
-    const classOf = (content: string) =>
-      lines.find((line) => line.textContent === content)?.className;
-    expect(classOf('+加上')).toBe(classOf('+又加'));
-    expect(classOf('+加上')).not.toBe(classOf('-删掉'));
-    expect(classOf('+++ b/x.ts')).toBe(classOf(' 不变'));
+  test('左边行号、加减号，代码上色；文件头不显示；长了自己滚', async () => {
+    const container = render(<UnifiedDiff diff={DIFF_WITH_NEWLINE} filePath={DIFF_FILE} />);
+    const lines = [...container.querySelectorAll('pre > div > div')].map(
+      (line) => line.textContent,
+    );
+    expect(lines).toEqual(['1const a = 1;', '2−let b = 2;', '2+let b = 3;', '3+let c = 4;']);
+    const keyword = () => container.querySelector('pre [class*="keyword"]')?.textContent;
+    await expect.poll(keyword).toBe('const');
     expect(container.querySelector('pre')?.className).toContain(subtleScrollbar);
   });
 
-  test('数加了几行、删了几行，不算 +++、--- 两行文件头', () => {
-    expect(countDiffLines(DIFF)).toEqual({ added: 2, removed: 1 });
-    expect(countDiffLines('')).toEqual({ added: 0, removed: 0 });
+  test('只给了改前改后、没带位置的：不编行号', () => {
+    const container = render(<UnifiedDiff diff={['-旧的', '+新的'].join('\n')} />);
+    const lines = [...container.querySelectorAll('pre > div > div')].map(
+      (line) => line.textContent,
+    );
+    expect(lines).toEqual(['−旧的', '+新的']);
   });
 
   test('滚动条平时看不见，鼠标移进去才出一条半透明的细条', async () => {

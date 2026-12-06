@@ -16,6 +16,7 @@ export {
   type PendingRequestActions,
   type PendingRequestViewProps,
 } from './chat-views.ts';
+export { CodeLines } from './code-lines.tsx';
 export {
   Button,
   IconButton,
@@ -24,10 +25,22 @@ export {
   TextInput,
   type ButtonVariant,
 } from './controls.tsx';
+export { countDiffLines } from './diff-rows.ts';
 export { RenderErrorBoundary, type RenderErrorBoundaryProps } from './error-boundary.tsx';
+export { FileBadge } from './file-badge.tsx';
+export { languageOfPath } from './highlight.ts';
 export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
-export { Markdown } from './markdown.tsx';
+export {
+  Markdown,
+  MarkdownCode,
+  MarkdownLink,
+  type MarkdownCodeProps,
+  type MarkdownImageProps,
+  type MarkdownLinkProps,
+  type MarkdownParts,
+} from './markdown.tsx';
+export type { MarkdownCell, MarkdownTable } from './markdown-table.ts';
 export { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { pressRequestKey, requestKeyProps, type RequestKey } from './request-keys.ts';
 export { subtleScrollbar } from './scrollbar.ts';
@@ -63,7 +76,7 @@ export {
   type CollectScopes,
 } from './shortcuts.tsx';
 export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';
-export { countDiffLines, UnifiedDiff } from './unified-diff.tsx';
+export { UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';
 export { KEY_ATTRIBUTE, useVirtualRows, type VirtualRowsOptions } from './use-virtual-rows.ts';
 export {
