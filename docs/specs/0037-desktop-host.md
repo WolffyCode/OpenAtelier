@@ -1,6 +1,6 @@
 # 0037 Mac 客户端拉起 host
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/desktop-host`
 
 ## 背景
@@ -119,5 +119,5 @@ await localHost.stop();
 | 数据目录：测试 OPENATELIER_HOME、开发版 ~/.openatelier-dev、正式版 ~/.openatelier | `apps/desktop/src/main.ts` 的 `hostHome`；测试那一支由两条 Mac 客户端用例验（host 的锁和日志都在用例的 `OPENATELIER_HOME` 里）；开发版、正式版两支没有自动测试（要碰真实的用户目录）                                                                                                                                                                                                                             |
 | 退出客户端时 host 跟着停干净                                                      | Mac 客户端第一条用例；另外 2026-12-05 手动启动开发版客户端（临时 `HOME` 和 `OPENATELIER_HOME`），⌘Q 后 host 进程没了，锁和 `host.sock` 都删掉，没有残留进程                                                                                                                                                                                                                                                      |
 | pnpm dev:web 连上本机开发 host；正式构建里没有这段                                | 2026-12-05 手动：临时 `HOME`、`OPENATELIER_HOME` 下跑 `node scripts/dev-web.ts --port 5391`，用 Playwright 打开开发页面，测试钩子里本机 host 在线，`host`、`fs`、`agents`、`workspaces` 都可用；Ctrl+C 后 host 停干净。读这个变量的代码在 `testing.ts` 里，正式构建本来就不装（`apps/web/build.test.ts` 守着）；变量只有开发服务器会设，别的构建里那段代码还会被当成死代码删掉，所以没法、也不用再加一条产物检查 |
-| pnpm check:merge 通过；合并后 Mac 客户端测试通过                                  | （合并前补）                                                                                                                                                                                                                                                                                                                                                                                                     |
+| pnpm check:merge 通过；合并后 Mac 客户端测试通过                                  | 合并前在分支上跑 `pnpm check:merge`（静态检查、单测和覆盖率、Chromium 端到端、引擎契约和主链路验收），合并钩子在合并结果上核对或重跑；合并后在 `alpha` 上跑 `pnpm check:after-merge`，Mac 客户端测试的结果用 `pnpm check:last` 看。整套 11 条 Mac 客户端测试在分支上用 `playwright test --config tests/desktop/playwright.config.ts` 跑过                                                                        |
 | 亲眼看一遍开发版 Mac 客户端                                                       | 2026-12-05：临时目录下启动开发版客户端，`screencapture -l` 截了窗口：标题栏、红绿灯照旧，画布正常；host 日志里页面连上了。对话树卡还在另一条线上、没合进 `alpha`，画布上暂时看不到对话；连上以后对话服务可用由 `pnpm dev:web` 那次验过                                                                                                                                                                           |
