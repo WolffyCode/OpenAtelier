@@ -26,7 +26,8 @@ async function makePrivateDirectory(path: string): Promise<string> {
  * 真实路径在 `/private/var` 下）；私有目录都按真实路径交给引擎，所以目录的路径在根下面就是私有目录，不另外存。
  */
 export class PrivateDirectories {
-  private readonly root: string;
+  /** 根目录的真实路径。 */
+  readonly root: string;
 
   private constructor(root: string) {
     this.root = root;

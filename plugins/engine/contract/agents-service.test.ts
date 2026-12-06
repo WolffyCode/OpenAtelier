@@ -1,12 +1,13 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
  * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
- * 回合统计、后台任务、撤回、子 agent、分叉、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
- * 引擎重启后续订。
+ * 回合统计、后台任务、撤回、子 agent、分叉、改名和恢复归档、改设置、清除未读、重开对话、
+ * 排队的撤回和提前、提问条目、列命令、找目录里的文件、私有目录、引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readdir, realpath } from 'node:fs/promises';
+import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   RemoteError,
@@ -874,6 +875,95 @@ describe('提问条目', () => {
       error: null,
       detail: { questions: QUESTIONS, answers: ['Postgres', 'Auth, Search'] },
     });
+  });
+});
+
+describe('列命令', () => {
+  const SKILL = '---\nname: project-skill\ndescription: a project level skill\n---\nbody\n';
+  const PROVIDERS = ['claude', 'codex'] as const;
+  let skillWorkspaceId = '';
+
+  beforeAll(async () => {
+    const directory = join(environment.root, 'skills-project');
+    // claude、codex 各自认的项目级 skill 目录
+    for (const parent of ['.claude', '.agents']) {
+      const skillDirectory = join(directory, parent, 'skills/project-skill');
+      await mkdir(skillDirectory, { recursive: true });
+      await writeFile(join(skillDirectory, 'SKILL.md'), SKILL);
+    }
+    skillWorkspaceId = (await session.openWorkspace(directory)).id;
+    await waitUntil(async () => {
+      const providers = await session.listProviders();
+      const ready = providers.filter((provider) => provider.status === 'ready');
+      return ready.length === PROVIDERS.length ? true : undefined;
+    }, '两家提供方都加载完');
+  });
+
+  test.each(PROVIDERS)(
+    '%s 的草稿：有自带的命令、全局的 skill；选了目录多出目录里的 skill；不多出对话和目录',
+    async (provider) => {
+      const agentsBefore = session.agents.filter(() => true).length;
+      const workspacesBefore = session.workspaces.filter(() => true).length;
+      const withoutWorkspace = await session.listDraftCommands({ provider });
+      const inWorkspace = await session.listDraftCommands({
+        provider,
+        workspaceId: skillWorkspaceId,
+      });
+      expect(withoutWorkspace).toContainEqual(
+        expect.objectContaining({ name: 'compact', kind: 'command' }),
+      );
+      const names = withoutWorkspace.map((command) => command.name);
+      expect(names).toContain('user-skill');
+      expect(names).not.toContain('project-skill');
+      expect(inWorkspace).toContainEqual(
+        expect.objectContaining({ name: 'project-skill', kind: 'skill', argumentHint: null }),
+      );
+      expect(session.agents.filter(() => true)).toHaveLength(agentsBefore);
+      expect(session.workspaces.filter(() => true)).toHaveLength(workspacesBefore);
+    },
+  );
+
+  test.each(PROVIDERS)(
+    '%s 的对话：列出来的跟同样选择的草稿一样；归档以后回 CONFLICT',
+    async (provider) => {
+      const agentId = randomUUID();
+      const choice = { provider, workspaceId: skillWorkspaceId };
+      await session.createAgent({ agentId, ...choice, message: message('hello') });
+      await waitForIdle(agentId);
+      await expect(session.listCommands(agentId)).resolves.toEqual(
+        await session.listDraftCommands(choice),
+      );
+      await session.archive(agentId);
+      await expect(session.listCommands(agentId)).rejects.toMatchObject({ code: 'CONFLICT' });
+    },
+  );
+});
+
+describe('找目录里的文件', () => {
+  test('按名字、按相对路径找；没写字给第一层；不给 .gitignore 忽略的和目录外面的', async () => {
+    const directory = join(environment.root, 'search-project');
+    await mkdir(join(directory, 'src/deep'), { recursive: true });
+    await mkdir(join(directory, 'ignored'));
+    for (const file of ['src/deep/apple.ts', 'ignored/apple.log', 'readme.md']) {
+      await writeFile(join(directory, file), '');
+    }
+    await writeFile(join(directory, '.gitignore'), 'ignored\n');
+    execFileSync('git', ['init', '--quiet'], { cwd: directory });
+    const { id } = await session.openWorkspace(directory);
+
+    await expect(session.searchFiles(id, { query: 'app' })).resolves.toEqual([
+      { path: 'src/deep/apple.ts', kind: 'file' },
+    ]);
+    await expect(session.searchFiles(id, { query: 'src/de' })).resolves.toContainEqual({
+      path: 'src/deep',
+      kind: 'dir',
+    });
+    await expect(session.searchFiles(id, { query: '' })).resolves.toEqual([
+      { path: 'src', kind: 'dir' },
+      { path: 'readme.md', kind: 'file' },
+    ]);
+    await expect(session.searchFiles(id, { query: '', limit: 1 })).resolves.toHaveLength(1);
+    await expect(session.searchFiles(id, { query: '../' })).resolves.toEqual([]);
   });
 });
 
