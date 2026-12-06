@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   agentsContract,
+  fsContract,
   workspacesContract,
   type ChatItem,
   type Workspace,
@@ -368,5 +369,20 @@ describe('对话主链路', () => {
     });
     expect(withoutTime(hostItems(conversationOf(clientA)))).toEqual(withoutTime(page.items));
     expect(withoutTime(hostItems(conversationOf(clientB)))).toEqual(withoutTime(page.items));
+  });
+
+  // 需求 0035：文件选择器交出去的路径原样来自 fs（选中的那一项的 path，什么都没选时是当前目录的 path），
+  // 选择器连真 host 的那一半在 tests/e2e/file-picker/pick.spec.ts；这里验拿它调 workspaces.open 回的路径一致
+  test('文件选择器交出的路径拿去 workspaces.open：回的目录路径跟 fs 给的一致', async () => {
+    const listed = await clientA.hosts
+      .proxy(fsContract)
+      .call('list', { hostId, path: environment.projectDirectory });
+    const sub = listed.entries.find((entry) => entry.name === 'sub');
+    expect(sub?.kind).toBe('dir');
+    const workspaces = clientA.hosts.proxy(workspacesContract);
+    for (const picked of [sub?.path ?? '', listed.path]) {
+      const opened = await workspaces.call('open', { hostId, path: picked });
+      expect(opened.path).toBe(picked);
+    }
   });
 });

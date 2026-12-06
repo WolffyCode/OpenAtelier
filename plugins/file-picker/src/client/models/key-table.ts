@@ -1,10 +1,9 @@
 // 选择器开着时它是弹出层，键全归它；外壳占用的键（SHELL_SHORTCUTS）照样被外壳截下，所以这里一个都不用。
 // 键位照访达：返回、前进在访达是 ⌘[ ⌘]，外壳占了，只点按钮
-import { matchesShortcut, type KeyPress } from '@openatelier/sdk';
-import type { PickMode } from './pick-target.ts';
+import { matchesShortcut, type KeyPress, type PickMode } from '@openatelier/sdk';
 
 /** 三种看法：图标、列表、分栏，跟访达的 ⌘1 ⌘2 ⌘3 一样。 */
-type PickerView = 'icons' | 'list' | 'columns';
+export type PickerView = 'icons' | 'list' | 'columns';
 
 /** 同一个键做什么，要看现在是哪种看法、哪种用法。 */
 export interface PickerKeyContext {

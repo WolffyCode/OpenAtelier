@@ -1,0 +1,27 @@
+import { defineOverlay, pickResultSchema, type Context, type FilePicker } from '@openatelier/sdk';
+import { webView } from '@openatelier/ui';
+import { createPickerMemory } from './models/picker-memory.ts';
+import { createPickerModel } from './models/picker.ts';
+import { PickerTestView } from './views/picker-test-view.tsx';
+
+/** 插件 id。 */
+export const name = 'openatelier.file-picker';
+
+/** 要等插件弹层就绪。选择器的模型读目录用的 `ctx.fs` 从它自己的上下文拿（客户端装上 `ctx.hosts` 时就有）。 */
+export const inject = ['overlays'];
+
+/**
+ * 登记文件选择器弹层，提供 `ctx.filePicker`（需求 0035）。别的插件只依赖 sdk，调 `ctx.filePicker.pick` 弹出它；
+ * 插件卸掉时登记和服务都撤掉，开着的选择器关掉、兑现成 `null`。
+ */
+export function apply(ctx: Context): void {
+  const overlay = defineOverlay({
+    model: createPickerModel(createPickerMemory()),
+    result: pickResultSchema,
+    views: { web: webView(PickerTestView) },
+    title: (state) => state.options.title,
+  });
+  ctx.overlays.register(overlay);
+  const filePicker: FilePicker = { pick: (options) => ctx.overlays.open(overlay, options) };
+  ctx.provide('filePicker', filePicker);
+}

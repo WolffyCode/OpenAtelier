@@ -5,9 +5,10 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { fsPageSchema, fsWatchEventSchema } from '@openatelier/sdk';
+import { fillDirectory } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { startExampleHostInProcess, type ExampleHost } from './testing/example-hosts.ts';
-import { connectFs, fillDirectory, outputOf, type FsConnection } from './testing/fs-connection.ts';
+import { connectFs, outputOf, type FsConnection } from './testing/fs-connection.ts';
 
 const FIRST_PAGE_P95_MS = 50;
 const HUGE_FIRST_PAGE_MS = 300;
