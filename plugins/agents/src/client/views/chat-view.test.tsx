@@ -95,7 +95,7 @@ async function showChat(
   const hosts = createFakeHosts(onlineConnection());
   const agents = createFakeAgents({
     listProviders: { providers: options.providers ?? providersOf() },
-    failures: options.failures,
+    failures: options.failures ?? {},
   });
   const model = await createTestModel(
     chatModel,
