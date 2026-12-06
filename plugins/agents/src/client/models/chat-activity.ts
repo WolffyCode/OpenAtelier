@@ -56,6 +56,19 @@ export type DurationParts =
 const SECOND_MS = 1000;
 const SIXTY = 60;
 
+const ENGINE_DURATION = /^<?(?:(?<hours>\d+)h)? ?(?:(?<minutes>\d+)m)? ?(?:(?<seconds>[\d.]+)s)?$/u;
+
+/** 引擎写的一段时间（`<0.1s`、`12.3s`、`1m 05s`、`1h 02m`）是多少毫秒；认不出返回 `null`。 */
+export function engineDurationMs(value: string): number | null {
+  const groups = value === '' ? undefined : ENGINE_DURATION.exec(value)?.groups;
+  if (groups === undefined) {
+    return null;
+  }
+  const numberOf = (name: string) => Number(groups[name] ?? 0);
+  const minutes = numberOf('hours') * SIXTY + numberOf('minutes');
+  return Math.round((minutes * SIXTY + numberOf('seconds')) * SECOND_MS);
+}
+
 /** 一段时间怎么写，见 {@link DurationParts}。 */
 export function durationPartsOf(milliseconds: number): DurationParts {
   const total = Math.max(0, Math.round(milliseconds / SECOND_MS));

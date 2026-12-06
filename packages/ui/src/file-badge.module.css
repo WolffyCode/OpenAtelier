@@ -1,0 +1,38 @@
+.badge {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-block;
+  width: 17px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 3.5px;
+  color: #14171b;
+  font: 700 8.5px/14px var(--oa-font-ui);
+  letter-spacing: -0.02em;
+  text-align: center;
+  user-select: none;
+}
+
+.blue {
+  background: #5aa2e6;
+}
+
+.yellow {
+  background: #e0b85a;
+}
+
+.purple {
+  background: #c987e8;
+}
+
+.gray {
+  background: #9aa4b1;
+}
+
+.green {
+  background: #7ccba0;
+}
+
+.red {
+  background: #f0938a;
+}

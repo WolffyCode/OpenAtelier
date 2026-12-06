@@ -23,6 +23,7 @@ import {
   engineItemSchema,
   type EngineAgent,
   type EngineQueueMiss,
+  type EngineTimelinePage,
   type EngineWorkspace,
 } from '../translate/engine-shapes.ts';
 import {
@@ -37,7 +38,21 @@ import { FeedPool } from './feed-pool.ts';
 import { Mirror } from './mirror.ts';
 import { PrivateDirectories } from './private-directories.ts';
 import { QueueFeed } from './queue-feed.ts';
-import { TimelineFeed, type TimelineFeedLog } from './timeline-feed.ts';
+import { SubagentBoard } from './subagent-board.ts';
+import { agentTimelineSource, TimelineFeed, type TimelineFeedLog } from './timeline-feed.ts';
+
+/** 哪个对话的哪个子 agent。 */
+export interface SubagentRef {
+  readonly agentId: string;
+  readonly subagentId: string;
+}
+
+/** 拉条目流的哪一段：最后一页、往上翻或追赶。 */
+export interface TimelineRange {
+  readonly direction: 'tail' | 'before' | 'after';
+  readonly cursor?: Cursor | undefined;
+  readonly limit?: number | undefined;
+}
 
 /** 会话的选项。 */
 export interface EngineSessionOptions {
@@ -81,9 +96,12 @@ function queueMiss(reason: EngineQueueMiss, messageId: string): RemoteError {
 export class EngineSession {
   readonly agents = new Mirror<Agent>((agent) => agent.id);
   readonly workspaces = new Mirror<Workspace>((workspace) => workspace.id);
-  readonly timelines: FeedPool<TimelineFeed>;
-  readonly queues: FeedPool<QueueFeed>;
+  readonly timelines: FeedPool<string, TimelineFeed>;
+  readonly queues: FeedPool<string, QueueFeed>;
   readonly backgroundWork: BackgroundWorkBoard;
+  readonly subagents: SubagentBoard;
+  /** 正在被看的子 agent 的过程，每个一份。 */
+  readonly subagentTimelines: FeedPool<SubagentRef, TimelineFeed>;
   private readonly port: EnginePort;
   private readonly options: EngineSessionOptions;
   private readonly privateDirectories: PrivateDirectories;
@@ -97,8 +115,22 @@ export class EngineSession {
     this.port = port;
     this.options = options;
     this.privateDirectories = privateDirectories;
-    this.timelines = new FeedPool((agentId) => TimelineFeed.open(port, agentId, options.log));
-    this.queues = new FeedPool((agentId) => QueueFeed.open(port, agentId));
+    this.timelines = new FeedPool({
+      open: (agentId) => TimelineFeed.open(agentTimelineSource(port, agentId), options.log),
+      keyOf: (agentId) => agentId,
+    });
+    this.queues = new FeedPool({
+      open: (agentId) => QueueFeed.open(port, agentId),
+      keyOf: (agentId) => agentId,
+    });
+    this.subagents = new SubagentBoard(port);
+    this.subagentTimelines = new FeedPool({
+      open: ({ agentId, subagentId }) => {
+        const source = this.subagents.timelineSource({ parentAgentId: agentId, subagentId });
+        return TimelineFeed.open(source, options.log);
+      },
+      keyOf: ({ agentId, subagentId }) => `${agentId}\n${subagentId}`,
+    });
     this.backgroundWork = new BackgroundWorkBoard(port, {
       log: options.log,
       hasInventory: (agentId) => {
@@ -109,7 +141,7 @@ export class EngineSession {
   }
 
   /**
-   * 开一次会话：建好私有目录的根，订好对话和工作区的列表、后台任务的推送，等两边的第一份整份到了再返回。
+   * 开一次会话：建好私有目录的根，订好对话和工作区的列表、后台任务和子 agent 的推送，等两边的第一份整份到了再返回。
    */
   static async start(port: EnginePort, options: EngineSessionOptions): Promise<EngineSession> {
     const privateDirectories = await PrivateDirectories.prepare(options.privateRoot);
@@ -118,6 +150,7 @@ export class EngineSession {
       session.watchAgentList(),
       session.watchWorkspaceList(),
       session.backgroundWork.watch(),
+      session.subagents.watch(),
     );
     await Promise.all(session.watches.map((watch) => watch.ready));
     return session;
@@ -125,7 +158,11 @@ export class EngineSession {
 
   /** 关掉这次会话的全部订阅。 */
   async close(): Promise<void> {
-    await Promise.all([this.timelines.closeAll(), this.queues.closeAll()]);
+    await Promise.all([
+      this.timelines.closeAll(),
+      this.queues.closeAll(),
+      this.subagentTimelines.closeAll(),
+    ]);
     await Promise.all(this.watches.map((watch) => watch.release()));
   }
 
@@ -308,16 +345,34 @@ export class EngineSession {
   }
 
   /** 拉一页历史（按引擎的规则合好）。 */
-  async fetchTimeline(
-    agentId: string,
-    input: {
-      direction: 'tail' | 'before' | 'after';
-      cursor?: Cursor | undefined;
-      limit?: number | undefined;
-    },
-  ): Promise<TimelinePage> {
+  async fetchTimeline(agentId: string, input: TimelineRange): Promise<TimelinePage> {
     await this.readAgent(agentId);
     const page = await this.port.fetchTimeline(agentId, { ...input, projection: 'projected' });
+    return this.translatePage(page);
+  }
+
+  /**
+   * 这个对话里有这个子 agent 才往下走。
+   * @throws `RemoteError`：对话不存在、没有这个子 agent（`NOT_FOUND`）
+   */
+  async requireSubagent(ref: SubagentRef): Promise<void> {
+    await this.readAgent(ref.agentId);
+    if (!(await this.subagents.has(ref.agentId, ref.subagentId))) {
+      throw notFound('子 agent', ref.subagentId);
+    }
+  }
+
+  /** 拉一页子 agent 自己的过程（引擎合好的页）。 */
+  async fetchSubagentTimeline(ref: SubagentRef, input: TimelineRange): Promise<TimelinePage> {
+    await this.requireSubagent(ref);
+    const page = await this.port.fetchSubagentTimeline(ref.agentId, ref.subagentId, {
+      ...input,
+      projection: 'projected',
+    });
+    return this.translatePage(page);
+  }
+
+  private translatePage(page: EngineTimelinePage): TimelinePage {
     const items = page.entries.flatMap((entry) => {
       const item = engineItemSchema.safeParse(entry.item);
       if (!item.success) {

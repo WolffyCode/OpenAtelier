@@ -62,6 +62,19 @@ const turnMetrics = [
   { label: 'Tokens', value: '1.2k in · 80 out', tone: 'default' },
 ];
 
+const subagent = {
+  id: 'sub-1',
+  parentSubagentId: null,
+  provider: 'claude',
+  title: '查登录页',
+  description: '找出闪烁的原因',
+  subtitle: 'general-purpose',
+  status: 'running',
+  createdAt: '2026-12-04T10:00:00.000Z',
+  updatedAt: '2026-12-04T10:00:05.000Z',
+  toolCallId: 'call-1',
+};
+
 const backgroundWork = {
   items: [
     {
@@ -401,6 +414,60 @@ const samples: Record<string, Sample> = {
       { agentId: AGENT_ID, messageId: 'm-1', mode: 'everything' },
     ],
   },
+  'subagents 的参数': {
+    schema: topics.subagents.args,
+    valid: [{ agentId: AGENT_ID }],
+    invalid: [{}],
+  },
+  'subagents 的开场': {
+    schema: topics.subagents.snapshot,
+    valid: [
+      { items: [] },
+      { items: [subagent, { ...subagent, id: 'sub-2', parentSubagentId: 'sub-1', title: null }] },
+    ],
+    invalid: [{}, { items: [{ ...subagent, status: 'paused' }] }, { items: [{ id: 'sub-1' }] }],
+  },
+  'subagents 的增量': {
+    schema: topics.subagents.event,
+    valid: [
+      { kind: 'upsert', subagent: { ...subagent, status: 'completed' } },
+      { kind: 'remove', subagentId: 'sub-1' },
+    ],
+    invalid: [{ kind: 'upsert' }, { kind: 'remove' }, { kind: 'timeline', subagentId: 'sub-1' }],
+  },
+  'subagentTimeline 的参数': {
+    schema: topics.subagentTimeline.args,
+    valid: [{ agentId: AGENT_ID, subagentId: 'sub-1' }],
+    invalid: [{ agentId: AGENT_ID }, { agentId: AGENT_ID, subagentId: '' }],
+  },
+  'subagentTimeline 的开场和增量跟对话的条目流一样': {
+    schema: topics.subagentTimeline.snapshot,
+    valid: [page],
+    invalid: [{}],
+  },
+  'fetchSubagentTimeline 的入参': {
+    schema: methods.fetchSubagentTimeline.input,
+    valid: [
+      { agentId: AGENT_ID, subagentId: 'sub-1', direction: 'tail' },
+      {
+        agentId: AGENT_ID,
+        subagentId: 'sub-1',
+        direction: 'before',
+        cursor: { epoch: 'ep', seq: 3 },
+        limit: 40,
+      },
+    ],
+    invalid: [
+      { agentId: AGENT_ID, direction: 'tail' },
+      { agentId: AGENT_ID, subagentId: 'sub-1', direction: 'before' },
+      { agentId: AGENT_ID, subagentId: 'sub-1', direction: 'tail', limit: 201 },
+    ],
+  },
+  'fetchSubagentTimeline 的出参': {
+    schema: methods.fetchSubagentTimeline.output,
+    valid: [page],
+    invalid: [{ items: [] }],
+  },
   'workspaces.open 的入参': {
     schema: workspacesContract.methods.open.input,
     valid: [{ path: '/tmp/a' }],
@@ -690,6 +757,7 @@ test('三个服务的方法和话题都在', () => {
     'cancel',
     'clearAttention',
     'create',
+    'fetchSubagentTimeline',
     'fetchTimeline',
     'get',
     'listProviders',
@@ -708,8 +776,11 @@ test('三个服务的方法和话题都在', () => {
     'backgroundWork',
     'list',
     'queue',
+    'subagentTimeline',
+    'subagents',
     'timeline',
   ]);
+  expect(agentsContract.topics.subagentTimeline.sequence).toBe('source');
   expect(agentsContract.topics.timeline.sequence).toBe('source');
   expect(agentsContract.methods.respond.risk).toBe('privileged');
 });

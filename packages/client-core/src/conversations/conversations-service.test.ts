@@ -37,6 +37,7 @@ function openLive(setup: TestConversations, agent: Agent = agentOf(AGENT)) {
   });
   setup.peer.open('agents.queue', { data: EMPTY_QUEUE, epoch: 'boot-1', seq: 1 });
   setup.peer.open('agents.backgroundWork', { data: { items: [] }, epoch: 'boot-1', seq: 1 });
+  setup.peer.open('agents.subagents', { data: { items: [] }, epoch: 'boot-1', seq: 1 });
   return lease;
 }
 
@@ -63,6 +64,7 @@ describe('引用计数和订阅', () => {
     expect(setup.peer.subscriptions('agents.timeline')).toHaveLength(1);
     expect(setup.peer.subscriptions('agents.queue')).toHaveLength(1);
     expect(setup.peer.subscriptions('agents.backgroundWork')).toHaveLength(1);
+    expect(setup.peer.subscriptions('agents.subagents')).toHaveLength(1);
     expect(setup.peer.subscriptions('agents.list')[0]?.args).toEqual({});
 
     first.release();
@@ -74,6 +76,7 @@ describe('引用计数和订阅', () => {
     expect(setup.peer.subscriptions('agents.timeline')).toEqual([]);
     expect(setup.peer.subscriptions('agents.queue')).toEqual([]);
     expect(setup.peer.subscriptions('agents.backgroundWork')).toEqual([]);
+    expect(setup.peer.subscriptions('agents.subagents')).toEqual([]);
     expect(setup.peer.subscriptions('agents.list')).toEqual([]);
     expect(setup.conversations.get(KEY)).toBeUndefined();
     expect(() => setup.conversations.subscribe(KEY, vi.fn())).toThrow('先 acquire');
@@ -333,6 +336,122 @@ describe('后台任务', () => {
       error: { code: 'CONFLICT', message: '这件后台任务不能停' },
     });
     await expect(failing).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+const SUBAGENT = {
+  id: 'sub-1',
+  parentSubagentId: null,
+  provider: 'claude',
+  title: 'general-purpose',
+  description: '查一下',
+  subtitle: null,
+  status: 'running' as const,
+  createdAt: '2026-12-04T00:00:00.000Z',
+  updatedAt: '2026-12-04T00:00:00.000Z',
+  toolCallId: 'sub-1',
+};
+
+describe('子 agent', () => {
+  test('列表：没订到之前是 null；开场整份，之后按 id 新增、替换、去掉', () => {
+    const setup = createTestConversations();
+    setup.conversations.acquire(KEY, { isFull: true });
+    openList(setup, [agentOf(AGENT)]);
+    expect(setup.conversations.get(KEY)?.subagents).toBeNull();
+    setup.peer.open('agents.subagents', { data: { items: [SUBAGENT] }, epoch: 'boot-1', seq: 1 });
+    expect(setup.conversations.get(KEY)?.subagents).toEqual([SUBAGENT]);
+    const second = { ...SUBAGENT, id: 'sub-2', toolCallId: 'sub-2' };
+    const events = [
+      { kind: 'upsert', subagent: second },
+      { kind: 'upsert', subagent: { ...SUBAGENT, status: 'completed' } },
+      { kind: 'remove', subagentId: 'sub-2' },
+    ] as const;
+    events.forEach((data, index) => {
+      setup.peer.event('agents.subagents', {
+        data,
+        epoch: 'boot-1',
+        prevSeq: index + 1,
+        seq: index + 2,
+      });
+    });
+    expect(setup.conversations.get(KEY)?.subagents).toEqual([{ ...SUBAGENT, status: 'completed' }]);
+  });
+
+  test('看一个子 agent 的过程：开场整份、增量原地更新；两处共用一条订阅，都放手才撤', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const first = setup.conversations.watchSubagent(KEY, 'sub-1');
+    const second = setup.conversations.watchSubagent(KEY, 'sub-1');
+    const subscriptions = setup.peer.subscriptions('agents.subagentTimeline');
+    expect(subscriptions.map((frame) => frame.args)).toEqual([
+      { agentId: AGENT, subagentId: 'sub-1' },
+    ]);
+    expect(first.current().sync).toBe('loading');
+    setup.peer.open('agents.subagentTimeline', {
+      data: pageOf([userItem(1, '查一下', null)]),
+      epoch: TEST_EPOCH,
+      seq: 1,
+    });
+    const changed = vi.fn<() => void>();
+    second.subscribe(changed);
+    setup.peer.event('agents.subagentTimeline', {
+      data: { kind: 'item', item: assistantItem(2, '查到了') },
+      epoch: TEST_EPOCH,
+      prevSeq: 1,
+      seq: 2,
+    });
+    expect(changed).toHaveBeenCalled();
+    expect(second.current()).toMatchObject({ sync: 'live', window: { end: cursorOf(2) } });
+    expect(first.current().window.items.map((item) => item.id)).toEqual(['seq:1', 'seq:2']);
+    first.release();
+    expect(setup.peer.subscriptions('agents.subagentTimeline')).toHaveLength(1);
+    second.release();
+    second.release();
+    expect(setup.peer.subscriptions('agents.subagentTimeline')).toEqual([]);
+  });
+
+  test('往上翻：带最老那头的游标问 host，接得上的一页并到前面；没有更老的就不问', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const lease = setup.conversations.watchSubagent(KEY, 'sub-1');
+    setup.peer.open('agents.subagentTimeline', {
+      data: pageOf([assistantItem(5, '后来的')], { hasOlder: true }),
+      epoch: TEST_EPOCH,
+      seq: 5,
+    });
+    const loading = lease.loadOlder();
+    expect(lease.current().window.isLoadingOlder).toBe(true);
+    expect(setup.peer.requests('agents.fetchSubagentTimeline')[0]?.input).toMatchObject({
+      agentId: AGENT,
+      subagentId: 'sub-1',
+      direction: 'before',
+      cursor: cursorOf(5),
+    });
+    setup.peer.reply('agents.fetchSubagentTimeline', {
+      output: pageOf([assistantItem(2, '早先的')]),
+    });
+    await loading;
+    expect(lease.current().window).toMatchObject({ isLoadingOlder: false, hasOlder: false });
+    expect(lease.current().window.items.map((item) => item.id)).toEqual(['seq:2', 'seq:5']);
+    await lease.loadOlder();
+    // 上一次的请求已经答过了，没有再发新的
+    expect(setup.peer.requests('agents.fetchSubagentTimeline')).toEqual([]);
+  });
+
+  test('host 说没有这个子 agent：sync 是 error；断线时是 offline', () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const lease = setup.conversations.watchSubagent(KEY, 'sub-9');
+    const timeline = setup.peer.subscriptions('agents.subagentTimeline')[0];
+    setup.peer.socket().push({
+      t: 'sub.closed',
+      id: timeline?.id ?? '',
+      error: { code: 'NOT_FOUND', message: '没有子 agent sub-9' },
+    });
+    expect(lease.current().sync).toBe('error');
+    const other = setup.conversations.watchSubagent(KEY, 'sub-1');
+    setup.peer.socket().drop();
+    expect(other.current().sync).toBe('offline');
   });
 });
 

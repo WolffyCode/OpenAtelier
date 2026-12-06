@@ -1,5 +1,7 @@
 import {
   formatMessage,
+  type Agent,
+  type BackgroundWorkItem,
   type ChatRenderScope,
   type ChatSessionInfo,
   type ProviderChoice,
@@ -32,8 +34,10 @@ import { cliReadinessOf } from '../models/chat-choice.ts';
 import { composerKeyAction } from '../models/chat-keys.ts';
 import type { ChatPlace } from '../models/chat-view-model.ts';
 import { ROLES } from './aria.ts';
+import { BackgroundWork } from './background-work.tsx';
 import { FixedPlace, PlaceStrip } from './chat-place.tsx';
 import { ChatStarters } from './chat-starters.tsx';
+import { ContextRing } from './context-ring.tsx';
 import styles from './composer.module.css';
 
 /** 输入框上方的红字。`canRetry` 为真时右边有「重试」：只有发送失败能原样再发一次。 */
@@ -62,6 +66,10 @@ export interface ComposerProps {
   readonly shouldTakeFocus: boolean;
   readonly onFocusTaken: () => void;
   readonly place: ChatPlace;
+  /** 对话本身，用量圈从它取；新对话为 `null`。 */
+  readonly agent: Agent | null;
+  readonly backgroundWork: readonly BackgroundWorkItem[];
+  readonly onStopWork: (itemId: string) => void;
   readonly queue: QueueState | null;
   /** 暂存的换 CLI 换成了什么（写在提示里）；没有时为 `null`。 */
   readonly switchTarget: string | null;
@@ -181,6 +189,7 @@ function Notices(props: ComposerProps): ReactNode {
   const { queue, switchTarget, error } = props;
   return (
     <>
+      <BackgroundWork items={props.backgroundWork} onStop={props.onStopWork} />
       {switchTarget === null ? null : (
         <div className={styles.switchNotice}>
           <span>{formatMessage(text.switchNotice, { target: switchTarget })}</span>
@@ -489,6 +498,7 @@ function InputBox(props: {
         <ComposerControls slot={TOOLBAR} {...controlProps} />
         <AdvancedPlaceholder />
         <span className={styles.toolbarGap} />
+        <ContextRing agent={composer.agent} />
         <SendButton
           isRunning={composer.isRunning}
           isEmpty={draft.text.trim().length === 0}
