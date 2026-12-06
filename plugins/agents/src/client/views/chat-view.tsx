@@ -13,6 +13,7 @@ import type { chatModel, ChatState } from '../models/chat.ts';
 import { completeChoice, currentChoiceOf } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
 import { timelineRowsOf } from '../models/chat-timeline.ts';
+import { workspaceIdOf } from '../models/composer-lookups.ts';
 import { rewindOptionsOf } from '../models/rewind.ts';
 import {
   chatFrameOf,
@@ -30,6 +31,7 @@ import { ChatTimeline } from './chat-timeline.tsx';
 import type { RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
 import { useSlideOnLayoutChange } from './use-slide.ts';
+import type { SuggestSource } from './use-suggest.ts';
 
 type ChatHandle = ModelHandleOf<typeof chatModel>;
 
@@ -145,10 +147,28 @@ function composerErrorOf(props: ComposerOwnProps, text: ChatText): ComposerError
   return { text: formatMessage(template, { reason: sendError }), canRetry: true };
 }
 
+/** `@`、`/` 的菜单要的：发起查询的两个函数不变，免得每次重画都重新查。 */
+function useSuggestSource(state: ChatState, model: ChatHandle): SuggestSource {
+  const actions = useMemo(
+    () => ({
+      onSearchFiles: (query: string) => void model.dispatch('searchFiles', { query }),
+      onLoadCommands: (isRetry: boolean) => void model.dispatch('loadCommands', { isRetry }),
+    }),
+    [model],
+  );
+  return {
+    lookups: state.lookups,
+    hasWorkspace: workspaceIdOf(state) !== null,
+    hasCli: currentChoiceOf(state.conversation) !== null,
+    ...actions,
+  };
+}
+
 function Composer(props: ComposerOwnProps): ReactNode {
   const text = useText(chatMessages);
   const { state, frame, model, run } = props;
   const data = composerDataOf(state);
+  const suggest = useSuggestSource(state, model);
   const { providers, recentAgents } = state.sources;
   return (
     <ChatComposer
@@ -169,6 +189,7 @@ function Composer(props: ComposerOwnProps): ReactNode {
       agent={frame.agent}
       backgroundWork={state.conversation?.backgroundWork ?? NO_WORK}
       onStopWork={(itemId) => run(model.dispatch('stopBackgroundWork', { itemId }))}
+      suggest={suggest}
       queue={data.queue}
       switchTarget={data.stagedSwitch === null ? null : choiceLabelOf(data.stagedSwitch, providers)}
       error={composerErrorOf(props, text)}

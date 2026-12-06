@@ -22,6 +22,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -40,6 +41,8 @@ import { ChatStarters } from './chat-starters.tsx';
 import styles from './composer.module.css';
 import { ContextRing } from './context-ring.tsx';
 import { ForkNoticeView } from './fork-notice.tsx';
+import { SuggestMenu } from './suggest-menu.tsx';
+import { useSuggest, type Suggest, type SuggestSource } from './use-suggest.ts';
 
 /** 输入框上方的红字。`canRetry` 为真时右边有「重试」：只有发送失败能原样再发一次。 */
 export interface ComposerError {
@@ -71,6 +74,8 @@ export interface ComposerProps {
   readonly agent: Agent | null;
   readonly backgroundWork: readonly BackgroundWorkItem[];
   readonly onStopWork: (itemId: string) => void;
+  /** 输入框里 `@`、`/` 的菜单要的。 */
+  readonly suggest: SuggestSource;
   readonly queue: QueueState | null;
   /** 暂存的换 CLI 换成了什么（写在提示里）；没有时为 `null`。 */
   readonly switchTarget: string | null;
@@ -465,6 +470,27 @@ function AdvancedPlaceholder(): ReactNode {
   );
 }
 
+/** 在输入框里用 `@`、`/`：选了一项就换好文字，光标放到它后面。 */
+function useSuggestInInput(
+  draft: ReturnType<typeof useDraftText>,
+  inputRef: RefObject<HTMLTextAreaElement | null>,
+  source: SuggestSource,
+): Suggest {
+  const wantedCursorRef = useRef<number | null>(null);
+  // 文字画进输入框以后光标才放得准
+  useLayoutEffect(() => {
+    const cursor = wantedCursorRef.current;
+    if (cursor !== null) {
+      wantedCursorRef.current = null;
+      inputRef.current?.setSelectionRange(cursor, cursor);
+    }
+  });
+  return useSuggest(draft.text, source, (next) => {
+    wantedCursorRef.current = next.cursor;
+    draft.change(next.text);
+  });
+}
+
 /** 输入框本身：附件区、文字、下面一排（插件控件、高级配置、发送或停止）。 */
 function InputBox(props: {
   readonly composer: ComposerProps;
@@ -475,7 +501,8 @@ function InputBox(props: {
   const text = useText(chatMessages);
   const { composer, draft, controlProps } = props;
   const { isDisabled } = composer;
-  const onKeyDown = useComposerKeys(composer, draft.text, draft.change);
+  const suggest = useSuggestInInput(draft, props.inputRef, composer.suggest);
+  const onComposerKey = useComposerKeys(composer, draft.text, draft.change);
   const placeholder = placeholderOf(composer, text);
   return (
     <div
@@ -497,9 +524,14 @@ function InputBox(props: {
         aria-label={placeholder}
         disabled={isDisabled}
         rows={1}
-        onChange={(event) => draft.change(event.target.value)}
-        onKeyDown={onKeyDown}
+        onChange={(event) => {
+          draft.change(event.target.value);
+          suggest.setCursor(event.target.selectionStart);
+        }}
+        onSelect={(event) => suggest.setCursor(event.currentTarget.selectionStart)}
+        onKeyDown={(event) => (suggest.press(event) ? undefined : onComposerKey(event))}
       />
+      <SuggestMenu suggest={suggest} onRetry={() => composer.suggest.onLoadCommands(true)} />
       <div className={styles.toolbar}>
         <ComposerControls slot={TOOLBAR} {...controlProps} />
         <AdvancedPlaceholder />
