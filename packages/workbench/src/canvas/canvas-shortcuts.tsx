@@ -7,7 +7,7 @@ import {
   type ShortcutScope,
 } from '@openatelier/sdk';
 import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn } from '../drag/card-element.ts';
@@ -208,6 +208,22 @@ function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): C
 }
 
 /**
+ * 画布挂上时（从设置回来、切回这张画布）焦点没落在别处，就还给离开前的那张焦点卡：它的快捷键接着能用，
+ * 不用先点一下（需求 0048）。
+ */
+function useFocusOnReturn(context: ShortcutContext): void {
+  // 只在挂上的那一下做：之后环境换了（改窗口大小）不该再抢焦点
+  const [mounted] = useState(context);
+  useEffect(() => {
+    const { focusedCardId } = mounted.ui.getState();
+    const focusedCard = cardWithId(mounted, focusedCardId);
+    if (focusedCard !== undefined && document.activeElement === document.body) {
+      focusWhenDrawn(mounted.environment, focusedCard.id, FOCUS_WAIT_FRAMES);
+    }
+  }, [mounted]);
+}
+
+/**
  * 外壳的快捷键（需求 0025、0045）：把画布那几层登记给工作台的按键分发。输入法组字、开着菜单和确认框、拖动中都由分发处理；
  * 全屏键不在这里。
  */
@@ -222,5 +238,6 @@ export function CanvasShortcuts(): null {
     [runtime, environment, actions, ui, overrides],
   );
   usePageScopes(collect);
+  useFocusOnReturn({ runtime, environment, actions, ui });
   return null;
 }

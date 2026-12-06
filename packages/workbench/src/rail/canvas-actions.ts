@@ -43,16 +43,19 @@ async function applyLook(
 
 /** 切换、新建、改名换图标、调顺序。 */
 export function useCanvasCommands(): CanvasCommands {
-  const { canvasList } = useWorkbench().runtime;
+  const { canvasList, settings } = useWorkbench().runtime;
   const reportFailure = useReportFailure();
   return {
+    // 设置开着时点画布、新建画布都是要回到画布（需求 0048）
     activate: (canvasId) => {
+      settings.close();
       if (canvasList.getState().activeCanvasId === canvasId) {
         return;
       }
       canvasList.dispatch('activateCanvas', { canvasId }).catch(reportFailure);
     },
     create: (look) => {
+      settings.close();
       canvasList.dispatch('createCanvas', look).catch(reportFailure);
     },
     update: (canvas, look) => {

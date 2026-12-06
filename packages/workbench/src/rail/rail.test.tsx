@@ -36,6 +36,7 @@ describe('窄条的样子', () => {
     expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
       '画布 1',
       '新建画布',
+      '设置',
     ]);
     await expect.element(railButton('画布 1')).toHaveAttribute('aria-current', 'true');
     await expect
@@ -57,22 +58,21 @@ describe('窄条的样子', () => {
     expect(getComputedStyle(add).borderTopStyle).toBe('dashed');
   });
 
-  test('设置还没做：不是按钮、读屏看不到它；悬停不变底色，只提示「设置还没做」；点它没有任何反应', async () => {
+  test('设置是窄条最下面的按钮：悬停提示带着快捷键；点了打开，当前画布的提示变成「回到……」（需求 0048）', async () => {
     const runtime = await renderRail();
-    const stateBefore = runtime.canvasList.getState();
-    const settings = railElement().querySelector(`.${styles.settings ?? ''}`);
-    if (!(settings instanceof HTMLDivElement)) {
-      throw new Error('没找到设置图标');
-    }
-    expect(settings.getAttribute('aria-hidden')).toBe('true');
-    expect(page.getByRole('button', { name: '设置' }).elements()).toHaveLength(0);
-    await userEvent.hover(settings);
-    await expect.element(page.getByRole('tooltip')).toHaveTextContent('设置还没做');
-    expect(getComputedStyle(settings).backgroundColor).toBe(TRANSPARENT);
-    await userEvent.click(settings, { force: true });
-    expect(runtime.canvasList.getState()).toBe(stateBefore);
-    expect(page.getByRole('dialog').elements()).toHaveLength(0);
-    expect(page.getByRole('menu').elements()).toHaveLength(0);
+    await userEvent.hover(railButton('设置'));
+    await expect.element(page.getByRole('tooltip')).toHaveTextContent('设置 ⌘,');
+    await userEvent.click(railButton('设置'));
+    expect(runtime.settings.getState().isOpen).toBe(true);
+    await expect.element(railButton('设置')).toHaveAttribute('aria-current', 'true');
+    await expect
+      .poll(() => getComputedStyle(railButton('设置').element()).backgroundColor)
+      .toBe(SELECTED_RGB);
+    await expect.element(railButton('画布 1')).toHaveAttribute('aria-current', 'false');
+    await userEvent.hover(railButton('画布 1'));
+    await expect.element(page.getByRole('tooltip')).toHaveTextContent('回到「画布 1」 Esc');
+    await userEvent.click(railButton('画布 1'));
+    expect(runtime.settings.getState().isOpen).toBe(false);
   });
 
   test('图标栏里只有画布、「+」和设置，没有别的图标', async () => {
@@ -82,7 +82,7 @@ describe('窄条的样子', () => {
     expect(holders).toEqual([
       railButton('画布 1').element(),
       railButton('新建画布').element(),
-      railElement().querySelector(`.${styles.settings ?? ''}`),
+      railButton('设置').element(),
     ]);
   });
 

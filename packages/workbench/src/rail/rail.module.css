@@ -97,15 +97,6 @@
   flex: 1;
   min-height: 4px;
 }
-/* 设置现在只是个样子：灰的，悬停不变底色，只提示还没做；读屏跳过它 */
-.settings {
-  width: var(--rail-button);
-  height: var(--rail-button);
-  display: grid;
-  place-items: center;
-  color: var(--oa-fg-xmuted);
-  flex: none;
-}
 .insertLine {
   position: absolute;
   left: 6px;

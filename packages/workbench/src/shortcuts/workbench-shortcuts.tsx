@@ -4,9 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { isPointerDragging } from '../drag/pointer-drag.ts';
 import { useUiStore } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { shellBinding } from './shell-bindings.ts';
 
 // 工作台的快捷键分层（需求 0045），从里到外：插件弹层（或外壳的菜单、确认框、拖动中）→ 页签里组件画的弹层
-// → 焦点所在的卡当前页签的组件 → 焦点卡 → 全局。后三层要画布的状态，由画布登记进来
+// → 焦点所在的卡当前页签的组件 → 焦点卡 → 全局。中间那几层由正显示的那一页（画布或者设置，需求 0048）登记进来；
+// 打开设置在哪一页都能用，排在最外面
 
 /** 插件弹层登记快捷键用的 key：同一时间只有一个插件弹层。 */
 export const OVERLAY_SCOPE_KEY = 'openatelier.workbench/overlay';
@@ -31,7 +33,7 @@ function createSlot(): ScopesSlot {
   };
 }
 
-/** 工作台的按键分发：最外面两层（插件弹层、外壳的菜单和拖动）在这里，画布那几层由当前画布登记。 */
+/** 工作台的按键分发：弹层、外壳的菜单和拖动、打开设置在这里，中间那几层由正显示的那一页登记。 */
 export function WorkbenchShortcuts(props: {
   readonly keyboard: KeyboardSettings;
   readonly children: ReactNode;
@@ -39,17 +41,27 @@ export function WorkbenchShortcuts(props: {
   const { runtime } = useWorkbench();
   const ui = useUiStore();
   const [pageScopes] = useState(createSlot);
+  const { overrides } = props.keyboard;
+  const toggleSettings = useCallback(() => {
+    ui.getState().expectSettingsSearch();
+    runtime.settings.toggle();
+  }, [runtime, ui]);
   const collectScopes = useCallback<CollectScopes>(
     (target, scopeOf) => {
-      const canvas = pageScopes.get()?.(target, scopeOf) ?? [];
+      const outermost: ShortcutScope = {
+        layer: 'global',
+        isBlocking: false,
+        bindings: [shellBinding('openSettings', overrides, toggleSettings)],
+      };
+      const page = [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost];
       if (runtime.overlays.current() !== undefined) {
-        return [scopeOf(OVERLAY_SCOPE_KEY) ?? BLOCKING_POPUP, ...canvas];
+        return [scopeOf(OVERLAY_SCOPE_KEY) ?? BLOCKING_POPUP, ...page];
       }
       const { menu, confirmation } = ui.getState();
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
-      return isShellBusy ? [BLOCKING_POPUP, ...canvas] : canvas;
+      return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [runtime, ui, pageScopes],
+    [runtime, ui, pageScopes, overrides, toggleSettings],
   );
   return (
     <ShortcutRoot keyboard={props.keyboard} collectScopes={collectScopes}>
@@ -58,7 +70,7 @@ export function WorkbenchShortcuts(props: {
   );
 }
 
-/** 当前画布登记它那几层：焦点所在的卡里的弹层、页签内容，焦点卡，全局。画布换了、卸掉了就撤掉。 */
+/** 正显示的那一页（画布、设置）登记它那几层：焦点所在的卡里的弹层、页签内容，焦点卡，全局。换了、卸掉了就撤掉。 */
 export function usePageScopes(collect: CollectScopes): void {
   const slot = useContext(PageScopesContext);
   if (slot === null) {

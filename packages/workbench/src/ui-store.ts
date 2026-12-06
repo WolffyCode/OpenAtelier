@@ -57,6 +57,13 @@ export interface UiState {
   readonly focusedCardId: CardId | null;
   /** 不在前台、但按规则打开了东西的画布：图标栏它的图标上有个提示点，切过去就消失。 */
   readonly hintedCanvasIds: ReadonlySet<CanvasId>;
+  /**
+   * 各张画布（模型的 id）滚到第几像素。画布模型只记第一列，切走再回来要一个像素不差就靠它；
+   * 滚动时每帧都写，直接改这张表、不通知谁。
+   */
+  readonly scrollPositions: Map<string, number>;
+  /** 下次打开设置时光标放进搜索框：用键盘打开的才放（需求 0048）。 */
+  readonly isSettingsSearchExpected: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -66,6 +73,8 @@ export interface UiState {
   readonly focusCard: (cardId: CardId | null) => void;
   readonly hintCanvas: (canvasId: CanvasId) => void;
   readonly clearCanvasHint: (canvasId: CanvasId) => void;
+  readonly expectSettingsSearch: () => void;
+  readonly forgetSettingsSearch: () => void;
 }
 
 const TOAST_MS = 2400;
@@ -92,6 +101,10 @@ export function createUiStore(): StoreApi<UiState> {
     },
     focusCard: (focusedCardId) => set({ focusedCardId }),
     hintedCanvasIds: new Set(),
+    scrollPositions: new Map(),
+    isSettingsSearchExpected: false,
+    expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
+    forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
     hintCanvas: (canvasId) =>
       set((state) => ({ hintedCanvasIds: new Set([...state.hintedCanvasIds, canvasId]) })),
     clearCanvasHint: (canvasId) =>

@@ -33,7 +33,9 @@ export function OpenFeedback(): ReactNode {
           const kind = display(kindDisplay(runtime, event.kind).title);
           showToast(formatMessage(text.existingFellBack, { kind }), WARN);
         }
-        if (event.canvasId !== runtime.canvasList.getState().activeCanvasId) {
+        const isActiveCanvas = event.canvasId === runtime.canvasList.getState().activeCanvasId;
+        // 设置盖着时当前画布也看不见
+        if (!isActiveCanvas || runtime.settings.getState().isOpen) {
           hintCanvas(event.canvasId);
         }
       }),
@@ -42,12 +44,17 @@ export function OpenFeedback(): ReactNode {
   useEffect(() => {
     const clearActive = (): void => {
       const { activeCanvasId } = runtime.canvasList.getState();
-      if (activeCanvasId !== null) {
+      if (activeCanvasId !== null && !runtime.settings.getState().isOpen) {
         clearCanvasHint(activeCanvasId);
       }
     };
     clearActive();
-    return runtime.canvasList.subscribe(clearActive);
+    const stopFollowingList = runtime.canvasList.subscribe(clearActive);
+    const stopFollowingSettings = runtime.settings.subscribe(clearActive);
+    return () => {
+      stopFollowingList();
+      stopFollowingSettings();
+    };
   }, [runtime, clearCanvasHint]);
   return null;
 }

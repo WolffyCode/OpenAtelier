@@ -1,6 +1,6 @@
 import type { CanvasSummary } from '@openatelier/client-core';
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
-import { Icon, useModelState, useText } from '@openatelier/ui';
+import { Icon, useModelState, useText, withShortcutLabel } from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -12,6 +12,8 @@ import {
   type RefObject,
 } from 'react';
 import { messages } from '../messages.ts';
+import { useSettingsState } from '../runtime-hooks.ts';
+import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasCommands, type CanvasLook } from './canvas-actions.ts';
@@ -64,6 +66,8 @@ const MIDPOINT_DIVISOR = 2;
 // 滚动位置是小数，差不到一个像素算滚到头了
 const SCROLL_END_SLACK_PX = 1;
 const ADD_BUTTON_CLASS = `${styles.button} ${styles.addButton}`;
+// Esc 不是能改的快捷键，直接写
+const ESCAPE_LABEL = 'Esc';
 
 function hiddenEndsOf(list: HTMLElement): HiddenEnds {
   const hasHiddenAbove = list.scrollTop > SCROLL_END_SLACK_PX;
@@ -145,12 +149,17 @@ function RailTip(props: { readonly tip: Tip | null }): ReactNode {
 function CanvasButton(props: {
   readonly canvas: CanvasSummary;
   readonly isActive: boolean;
+  /** 设置开着，回去就是这张。 */
+  readonly isBehindSettings: boolean;
   readonly isLifting: boolean;
   readonly events: CanvasButtonEvents;
 }): ReactNode {
   const { canvas, events } = props;
   const text = useText(messages);
   const isHinted = useUi((state) => state.hintedCanvasIds.has(canvas.id));
+  const tip = props.isBehindSettings
+    ? withShortcutLabel(formatMessage(text.backToCanvas, { name: canvas.name }), ESCAPE_LABEL)
+    : canvas.name;
   return (
     <button
       type={PLAIN_BUTTON}
@@ -163,7 +172,7 @@ function CanvasButton(props: {
       onClick={() => events.onActivate(canvas.id)}
       onPointerDown={(event) => events.onPointerDown(event, canvas.id)}
       onContextMenu={(event) => events.onContextMenu(event, canvas)}
-      onPointerEnter={(event) => events.onHover(event.currentTarget, canvas.name)}
+      onPointerEnter={(event) => events.onHover(event.currentTarget, tip)}
       onPointerLeave={events.onLeave}
     >
       <Icon name={canvas.icon} size={RAIL_ICON_SIZE} />
@@ -182,6 +191,7 @@ function CanvasList(props: {
   const { drag } = props;
   const { runtime } = useWorkbench();
   const { canvases, activeCanvasId } = useModelState(runtime.canvasList);
+  const { isOpen: isSettingsOpen } = useSettingsState();
   const hiddenEnds = useHiddenEnds(props.listRef);
   const slot = drag?.slot ?? null;
   return (
@@ -190,7 +200,8 @@ function CanvasList(props: {
         <CanvasButton
           key={canvas.id}
           canvas={canvas}
-          isActive={canvas.id === activeCanvasId}
+          isActive={canvas.id === activeCanvasId && !isSettingsOpen}
+          isBehindSettings={canvas.id === activeCanvasId && isSettingsOpen}
           isLifting={drag?.canvasId === canvas.id}
           events={props.events}
         />
@@ -240,25 +251,35 @@ function OpenCanvasEditor(props: {
   );
 }
 
-// 设置还没做（V3）：只是个样子，悬停提示还没做，点了没反应，读屏跳过它
-function SettingsPlaceholder(props: {
+/** 打开设置，再点一次回到画布（需求 0048）。 */
+function SettingsButton(props: {
   readonly onHover: (element: Element, label: string) => void;
   readonly onLeave: () => void;
 }): ReactNode {
+  const { runtime } = useWorkbench();
   const text = useText(messages);
+  const { isOpen } = useSettingsState();
+  const tip = withShortcutLabel(text.settings, useShellShortcutLabel('openSettings'));
   return (
-    <div
-      className={styles.settings}
-      aria-hidden
-      onPointerEnter={(event) => props.onHover(event.currentTarget, text.settingsNotReady)}
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.button}
+      data-active={isOpen}
+      aria-label={text.settings}
+      aria-current={isOpen}
+      onClick={() => {
+        props.onLeave();
+        runtime.settings.toggle();
+      }}
+      onPointerEnter={(event) => props.onHover(event.currentTarget, tip)}
       onPointerLeave={props.onLeave}
     >
       <Icon name={SETTINGS_ICON} size={RAIL_ICON_SIZE} />
-    </div>
+    </button>
   );
 }
 
-/** 左边的窄条：每个图标一张画布，紧跟着新建画布的虚线空位，最底下是（暂时不能点的）设置。 */
+/** 左边的窄条：每个图标一张画布，紧跟着新建画布的虚线空位，最底下是设置。 */
 export function Rail(props: { readonly className?: string | undefined }): ReactNode {
   const text = useText(messages);
   const commands = useCanvasCommands();
@@ -300,7 +321,7 @@ export function Rail(props: { readonly className?: string | undefined }): ReactN
           <Icon name={ADD_ICON} size={ADD_ICON_SIZE} />
         </button>
         <span className={styles.spacer} />
-        <SettingsPlaceholder onHover={showTip} onLeave={hideTip} />
+        <SettingsButton onHover={showTip} onLeave={hideTip} />
         <RailTip tip={drag === null ? tip : null} />
       </nav>
       {editor === null ? null : (

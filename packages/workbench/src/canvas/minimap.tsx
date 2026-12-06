@@ -1,5 +1,3 @@
-import { GRID_ROWS, type CardId } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
 import {
   useLayoutEffect,
   useState,
@@ -8,8 +6,6 @@ import {
   type RefObject,
 } from 'react';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
-import { messages } from '../messages.ts';
-import type { GridCard } from './card-layers.ts';
 import styles from './canvas.module.css';
 
 const PERCENT = 100;
@@ -46,22 +42,31 @@ function scrollToPointer(viewport: HTMLElement | null, track: HTMLElement, clien
   viewport.scrollLeft = ratio * viewport.scrollWidth - viewport.clientWidth / HALF;
 }
 
+/** 缩略图里的一块：位置和大小都是占整张图的比例。 */
+export interface MinimapBlock {
+  readonly key: string;
+  /** CSS 颜色。 */
+  readonly color: string;
+  readonly isFocused: boolean;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
- * 状态栏里的缩略滚动条：各张普通卡按它的颜色画（选中的那张不透明、带白边），这一屏的范围是一块亮的玻璃框，
- * 点、拖都能滚动（需求 0012、0013）。`contentWidth` 是整张滚动画布的宽，`viewWidth` 是画布区看得见的宽，都是像素。
+ * 状态栏里的缩略滚动条：各张卡按它的颜色画（选中的那张不透明、带白边），这一屏的范围是一块亮的玻璃框，
+ * 点、拖都能滚动（需求 0012、0013）。画布和设置共用（需求 0048）。`contentWidth` 是能滚的整个宽，
+ * `viewWidth` 是看得见的宽，都是像素。
  */
 export function Minimap(props: {
-  readonly cards: readonly GridCard[];
-  readonly columns: number;
+  readonly label: string;
+  readonly blocks: readonly MinimapBlock[];
   readonly contentWidth: number;
   readonly viewWidth: number;
-  readonly focusedCardId: CardId | null;
-  /** 一张卡在缩略图里画什么颜色（CSS 值）。 */
-  readonly colorOf: (card: GridCard) => string;
   readonly viewportRef: RefObject<HTMLDivElement | null>;
 }): ReactNode {
-  const { cards, columns, contentWidth, viewportRef } = props;
-  const text = useText(messages);
+  const { label, blocks, contentWidth, viewportRef } = props;
   const scrollLeft = useScrollLeft(viewportRef);
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
     const track = event.currentTarget;
@@ -79,21 +84,21 @@ export function Minimap(props: {
       role={SCROLLBAR_ROLE}
       aria-orientation={HORIZONTAL}
       aria-valuenow={Math.round(scrollLeft)}
-      aria-label={text.minimap}
-      title={text.minimap}
+      aria-label={label}
+      title={label}
       onPointerDown={handlePointerDown}
     >
-      {cards.map((card) => (
+      {blocks.map((block) => (
         <i
-          key={card.id}
+          key={block.key}
           className={styles.minimapBlock}
-          data-focused={card.id === props.focusedCardId}
+          data-focused={block.isFocused}
           style={{
-            backgroundColor: props.colorOf(card),
-            left: percent(card.rect.col, columns),
-            width: percent(card.rect.w, columns),
-            top: percent(card.rect.row, GRID_ROWS),
-            height: percent(card.rect.h, GRID_ROWS),
+            backgroundColor: block.color,
+            left: percent(block.left, 1),
+            width: percent(block.width, 1),
+            top: percent(block.top, 1),
+            height: percent(block.height, 1),
           }}
         />
       ))}
