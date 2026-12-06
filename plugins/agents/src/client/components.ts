@@ -88,6 +88,7 @@ function chatIconOf(state: ChatState): string {
 
 /** 对话卡：新对话和已有对话是同一张卡；对话树按 `{ hostId, agentId }` 打开它。 */
 const chat = defineComponent({
+  name: chatMessages.ref('cardType'),
   model: chatModel,
   views: { web: webView(ChatView) },
   tab: {

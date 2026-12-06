@@ -15,6 +15,7 @@ import type {
   OverlayService,
   ServiceProxy,
   SharedConversations,
+  ShortcutCatalog,
   workspacesContract,
 } from '@openatelier/sdk';
 
@@ -36,6 +37,8 @@ export interface TestServices {
   readonly overlays?: OverlayService;
   /** 假的文件选择器：测「点了会选哪个目录」时用它记下入参、交回想要的结果。 */
   readonly filePicker?: FilePicker;
+  /** 假的快捷键清单：测列快捷键的模型时用。 */
+  readonly shortcuts?: ShortcutCatalog;
   /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
   readonly chatRenderers?: ChatRendererRegistry;
 }

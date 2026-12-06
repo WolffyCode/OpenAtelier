@@ -19,6 +19,7 @@ import { createFakeFileService } from '@openatelier/testkit';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
+import { demoSettingsHookOf } from './testing.ts';
 
 const TALLY = 'openatelier.test/tally';
 const HOST_ID = hostIdSchema.parse('host-test');
@@ -91,6 +92,7 @@ async function setUp() {
     databaseName: 'openatelier-test-hook',
     hosts,
     filePicker: { pick: (options) => root.filePicker.pick(options) },
+    demoSettings: demoSettingsHookOf(root),
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {
@@ -143,6 +145,19 @@ describe('测试钩子', () => {
       hook.dispatchCanvas('scrollTo', { col: 1 }, 'canvas_missing'),
     ).resolves.toBeUndefined();
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
+  });
+
+  test('示例设置页签平时不装；装上就出现在「组件」里，卸掉就没了', async () => {
+    const { hook, runtime } = await setUp();
+    expect(runtime.settingsTabs.list('component')).toEqual([]);
+    await hook.demoSettings.install();
+    expect(runtime.settingsTabs.list('component').map((tab) => tab.id)).toEqual([
+      'openatelier.demo-settings/layout-tab',
+      'openatelier.demo-settings/nested-tab',
+      'openatelier.demo-settings/single-tab',
+    ]);
+    await hook.demoSettings.uninstall();
+    expect(runtime.settingsTabs.list('component')).toEqual([]);
   });
 
   test('filePicker.pick 起选择器；overlays.current 读它的状态，dispatch 调它的命令，确认时拿到路径', async () => {

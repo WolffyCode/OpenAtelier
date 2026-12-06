@@ -1,24 +1,13 @@
-import {
-  createClientRoot,
-  createMemoryPage,
-  startWorkbench,
-  type WorkbenchRuntime,
-} from '@openatelier/client-core';
 import * as filePicker from '@openatelier/plugin-file-picker';
-import { hostIdSchema, type Context, type PickOptions } from '@openatelier/sdk';
+import { hostIdSchema, type PickOptions } from '@openatelier/sdk';
 import { createFakeFileService } from '@openatelier/testkit';
-import '@openatelier/ui/theme.css';
-import { Workbench } from '@openatelier/workbench';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { renderWithPlugins } from './workbench-testing.tsx';
 
 const HOST_ID = hostIdSchema.parse('host-test');
 const HOME = '/data/tester';
 const DEV = `${HOME}/Developer`;
-const NO_CAPABILITIES = { has: () => false };
-const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
-const LOCALE = 'zh-CN';
 const confirmButton = page.getByRole('button', { name: '添加', exact: true });
 const cancelButton = page.getByRole('button', { name: '取消', exact: true });
 const dialog = page.getByRole('dialog', { name: '添加项目' });
@@ -29,48 +18,23 @@ function option(name: string) {
 }
 
 /** 起工作台、装上文件选择器（数据来自假文件服务），把界面画出来。 */
-async function renderPicker(): Promise<{ root: Context; runtime: WorkbenchRuntime }> {
-  await page.viewport(1200, 800);
-  const root = createClientRoot();
-  root.provide(
-    'fs',
-    createFakeFileService({
-      hostId: HOST_ID,
-      home: HOME,
-      entries: {
-        [`${DEV}/liwa`]: 'dir',
-        [`${DEV}/quartz`]: 'dir',
-        [`${DEV}/notes.md`]: 'file',
-        [`${DEV}/todo.md`]: 'file',
-      },
-    }).proxy,
-  );
-  const runtime = await startWorkbench({
-    root,
-    firstCanvas: { name: '画布 1', icon: 'house' },
-    unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
-    platform: createMemoryPage().platform,
-    appVersion: '0.0.0-test',
+function renderPicker(): ReturnType<typeof renderWithPlugins> {
+  return renderWithPlugins((root) => {
+    root.provide(
+      'fs',
+      createFakeFileService({
+        hostId: HOST_ID,
+        home: HOME,
+        entries: {
+          [`${DEV}/liwa`]: 'dir',
+          [`${DEV}/quartz`]: 'dir',
+          [`${DEV}/notes.md`]: 'file',
+          [`${DEV}/todo.md`]: 'file',
+        },
+      }).proxy,
+    );
+    root.plugin(filePicker);
   });
-  root.plugin(filePicker);
-  const container = document.createElement('div');
-  container.style.height = '800px';
-  document.body.append(container);
-  const reactRoot = createRoot(container);
-  reactRoot.render(
-    <Workbench
-      runtime={runtime}
-      locale={LOCALE}
-      platform={NO_CAPABILITIES}
-      keyboard={MAC_KEYBOARD}
-    />,
-  );
-  onTestFinished(async () => {
-    reactRoot.unmount();
-    container.remove();
-    await runtime.dispose();
-  });
-  return { root, runtime };
 }
 
 function pickOptions(extra: Partial<PickOptions> = {}): PickOptions {

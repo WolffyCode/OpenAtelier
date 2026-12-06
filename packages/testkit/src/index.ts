@@ -4,6 +4,7 @@ export {
   type TestPlugin,
 } from './chat-renderers.ts';
 export type {
+  TestDemoSettingsHook,
   TestHook,
   TestHostsHook,
   TestOverlaysHook,

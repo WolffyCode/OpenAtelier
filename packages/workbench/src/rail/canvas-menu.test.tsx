@@ -79,7 +79,10 @@ describe('画布的右键菜单', () => {
     await expect.element(toast).toHaveTextContent('已删除画布「画布 1」');
     expect(runtime.canvasList.getState()).toEqual({ canvases: [], activeCanvasId: null });
     const buttons = page.getByRole('navigation').getByRole('button').elements();
-    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['新建画布']);
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      '新建画布',
+      '设置',
+    ]);
   });
 
   test('画布上有卡片时，「删除画布」旁边写着有几张卡', async () => {

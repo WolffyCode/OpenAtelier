@@ -1,6 +1,11 @@
 import type { ModelInstance, WorkbenchRuntime } from '@openatelier/client-core';
 import type { CanvasId, FilePicker, HostConnections, TabId } from '@openatelier/sdk';
-import type { TestHook, TestOverlaysHook, TestStorageHook } from '@openatelier/testkit';
+import type {
+  TestDemoSettingsHook,
+  TestHook,
+  TestOverlaysHook,
+  TestStorageHook,
+} from '@openatelier/testkit';
 import {
   bumpDatabaseVersion,
   dumpDatabase,
@@ -8,13 +13,14 @@ import {
   type StorageFaults,
 } from './storage/test-storage.ts';
 
-/** {@link installTestHook} 要用的东西：日志、写失败注入器、数据库名、到各台 host 的连接、文件选择器。 */
+/** {@link installTestHook} 要用的东西：日志、写失败注入器、数据库名、到各台 host 的连接、文件选择器、示例设置页签。 */
 export interface TestHookSources {
   readonly logs: (type: 'error' | 'warn') => string[];
   readonly faults: StorageFaults;
   readonly databaseName: string;
   readonly hosts: HostConnections;
   readonly filePicker: FilePicker;
+  readonly demoSettings: TestDemoSettingsHook;
 }
 
 // 没给 id、或者给的 id 不在列表里，就用当前画布；一张画布都没有时是 null
@@ -132,6 +138,7 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
       list: () => sources.hosts.list(),
     },
     overlays: overlaysHookOf(runtime),
+    demoSettings: sources.demoSettings,
     filePicker: sources.filePicker,
   };
   globalThis.openatelierTest = hook;
