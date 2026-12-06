@@ -428,7 +428,8 @@
   text-overflow: ellipsis;
 }
 
-.danger {
+.danger,
+.menuItem.danger {
   color: var(--oa-danger);
 }
 
