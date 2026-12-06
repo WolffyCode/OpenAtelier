@@ -1,8 +1,8 @@
 import { agentIdSchema, type OpenRequest, type OpenService } from '@openatelier/sdk';
-import { createTestModel } from '@openatelier/testkit';
+import { createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { HOST, project } from './test-agents.ts';
-import { fakeConversations, fakeLocalHost } from './test-services.ts';
+import { agentIn, HOST, project } from './test-agents.ts';
+import { fakeConversations, fakeLocalHost, fakeWorkspaces } from './test-services.ts';
 import { CHAT_KIND, treeModel } from './tree.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
@@ -26,9 +26,23 @@ function recordingOpen(onRequest: () => void = () => undefined): {
   return { service, requests };
 }
 
+/** 建一棵树；没给的服务用默认的假服务：本机 host 还没连上过，对话列表、目录列表都是空的。 */
+function createTree(services: TestServices = {}) {
+  return createTestModel(
+    treeModel,
+    {},
+    {
+      hosts: fakeLocalHost(null).service,
+      conversations: fakeConversations().service,
+      workspaces: fakeWorkspaces().service,
+      ...services,
+    },
+  );
+}
+
 describe('对话树的模型', () => {
   test('新建的树是空的：没有项目、都展开、不在搜索', async () => {
-    const tree = await createTestModel(treeModel);
+    const tree = await createTree();
     expect(tree.getState()).toMatchObject({
       projects: [],
       collapsedKeys: [],
@@ -40,7 +54,7 @@ describe('对话树的模型', () => {
   });
 
   test('收起、展开、显示更多都只记 key，同一个 key 不重复', async () => {
-    const tree = await createTestModel(treeModel);
+    const tree = await createTree();
     await tree.dispatch('setCollapsed', { key: SECTION_KEYS.chats, isCollapsed: true });
     await tree.dispatch('setCollapsed', { key: SECTION_KEYS.chats, isCollapsed: true });
     await tree.dispatch('setExpanded', { key: SECTION_KEYS.chats, isExpanded: true });
@@ -53,7 +67,7 @@ describe('对话树的模型', () => {
   });
 
   test('搜索：打开时是空的，改词，退出', async () => {
-    const tree = await createTestModel(treeModel);
+    const tree = await createTree();
     await tree.dispatch('openSearch', {});
     expect(tree.getState().searchQuery).toBe('');
     await tree.dispatch('setSearchQuery', { query: '登录' });
@@ -64,7 +78,7 @@ describe('对话树的模型', () => {
   });
 
   test('键盘走：空树上在两个分区标题之间走', async () => {
-    const tree = await createTestModel(treeModel);
+    const tree = await createTree();
     await tree.dispatch('moveSelection', { direction: 'next' });
     expect(tree.getState().selectedKey).toBe(SECTION_KEYS.projects);
     await tree.dispatch('moveSelection', { direction: 'next' });
@@ -75,7 +89,7 @@ describe('对话树的模型', () => {
 
   test('打开对话：选中这一行，经 ctx.open 打开到对话卡；⇧↩ 带上新开一张卡', async () => {
     const open = recordingOpen();
-    const tree = await createTestModel(treeModel, {}, { open: open.service });
+    const tree = await createTree({ open: open.service });
     await tree.dispatch('openConversation', { hostId: HOST, agentId: AGENT });
     await tree.dispatch('openConversation', {
       hostId: HOST,
@@ -93,15 +107,11 @@ describe('对话树的模型', () => {
     const conversations = fakeConversations();
     const releasedWhenOpening: number[] = [];
     const open = recordingOpen(() => releasedWhenOpening.push(conversations.releasedKeys.length));
-    const tree = await createTestModel(
-      treeModel,
-      {},
-      {
-        open: open.service,
-        conversations: conversations.service,
-        hosts: fakeLocalHost(HOST).service,
-      },
-    );
+    const tree = await createTree({
+      open: open.service,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
     await tree.dispatch('newConversation', {});
     expect(conversations.drafts).toEqual([{ hostId: HOST }]);
     const [draftKey] = conversations.releasedKeys;
@@ -116,15 +126,11 @@ describe('对话树的模型', () => {
   test('新对话放进项目：在项目那台 host 上、带着项目的目录建草稿', async () => {
     const conversations = fakeConversations();
     const repo = project('repo');
-    const tree = await createTestModel(
-      treeModel,
-      {},
-      {
-        open: recordingOpen().service,
-        conversations: conversations.service,
-        hosts: fakeLocalHost(HOST).service,
-      },
-    );
+    const tree = await createTree({
+      open: recordingOpen().service,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
     await tree.dispatch('newConversation', { hostId: repo.hostId, workspaceId: repo.workspaceId });
     expect(conversations.drafts).toEqual([{ hostId: repo.hostId, workspaceId: repo.workspaceId }]);
   });
@@ -135,15 +141,11 @@ describe('对话树的模型', () => {
       ...recordingOpen().service,
       request: () => Promise.reject(new Error('认不出发起的页签')),
     };
-    const tree = await createTestModel(
-      treeModel,
-      {},
-      {
-        open: failingOpen,
-        conversations: conversations.service,
-        hosts: fakeLocalHost(HOST).service,
-      },
-    );
+    const tree = await createTree({
+      open: failingOpen,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
     await expect(tree.dispatch('newConversation', {})).rejects.toThrow('认不出发起的页签');
     expect(conversations.releasedKeys).toHaveLength(1);
   });
@@ -151,15 +153,11 @@ describe('对话树的模型', () => {
   test('本机 host 还没连上过：不建草稿，报错', async () => {
     const conversations = fakeConversations();
     const open = recordingOpen();
-    const tree = await createTestModel(
-      treeModel,
-      {},
-      {
-        open: open.service,
-        conversations: conversations.service,
-        hosts: fakeLocalHost(null).service,
-      },
-    );
+    const tree = await createTree({
+      open: open.service,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(null).service,
+    });
     await expect(tree.dispatch('newConversation', {})).rejects.toThrow('本机 host 还没连上过');
     expect(conversations.drafts).toEqual([]);
     expect(open.requests).toEqual([]);
@@ -167,13 +165,50 @@ describe('对话树的模型', () => {
 
   test('立即重试：让本机 host 的连接马上重连', async () => {
     const hosts = fakeLocalHost(HOST);
-    const tree = await createTestModel(treeModel, {}, { hosts: hosts.service });
+    const tree = await createTree({ hosts: hosts.service });
     await tree.dispatch('retryConnection', {});
     expect(hosts.retried).toEqual([hosts.service.local()?.address]);
   });
 
+  test('接上数据：本机 host 还没连上过是启动中；连上、列表到了变正常，对话跟着列表变', async () => {
+    const hosts = fakeLocalHost(null);
+    const conversations = fakeConversations();
+    const tree = await createTree({ hosts: hosts.service, conversations: conversations.service });
+    expect(tree.getState().backend).toEqual({ phase: 'starting' });
+    expect(conversations.listLeases()).toBe(0);
+    hosts.set({ hostId: HOST, state: 'online' });
+    expect(conversations.listLeases()).toBe(1);
+    expect(tree.getState().backend).toEqual({ phase: 'starting' });
+    const conversation = agentIn('repo');
+    conversations.setList({ isLoaded: true, agents: [conversation.agent] });
+    expect(tree.getState().backend).toEqual({ phase: 'online' });
+    expect(tree.getState().data.conversations).toEqual([conversation]);
+  });
+
+  test('断开：连不上、带下次重试的时刻，列表保留上次的对话；页签关掉放掉列表、退订目录和连接', async () => {
+    const hosts = fakeLocalHost(HOST);
+    const conversations = fakeConversations();
+    const workspaces = fakeWorkspaces();
+    const tree = await createTree({
+      hosts: hosts.service,
+      conversations: conversations.service,
+      workspaces: workspaces.service,
+    });
+    const conversation = agentIn('repo');
+    conversations.setList({ isLoaded: true, agents: [conversation.agent] });
+    hosts.set({ state: 'offline', nextRetryAt: 1_765_000_000_000 });
+    expect(tree.getState().backend).toEqual({ phase: 'offline', retryAt: 1_765_000_000_000 });
+    expect(tree.getState().data.conversations).toEqual([conversation]);
+    expect(workspaces.openWatches()).toBe(1);
+    await tree.dispose();
+    expect(conversations.listLeases()).toBe(0);
+    expect(conversations.listSubscribers()).toBe(0);
+    expect(workspaces.openWatches()).toBe(0);
+    expect(hosts.subscribers()).toBe(0);
+  });
+
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {
-    const tree = await createTestModel(treeModel);
+    const tree = await createTree();
     const repo = project('repo');
     await tree.dispatch('setCollapsed', { key: projectKeyOf(repo), isCollapsed: true });
     await tree.dispatch('setExpanded', { key: projectKeyOf(repo), isExpanded: true });

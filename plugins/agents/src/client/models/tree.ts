@@ -4,6 +4,7 @@ import {
   hostIdSchema,
   workspaceIdSchema,
   z,
+  type CommandContext,
   type CommandImplementations,
   type CommandSpecs,
   type Context,
@@ -12,6 +13,7 @@ import {
 } from '@openatelier/sdk';
 import type { TreeBackend } from './tree-backend.ts';
 import { neighborKey } from './tree-navigation.ts';
+import { connectTreeSources } from './tree-sources.ts';
 import {
   conversationKeyOf,
   projectKeyOf,
@@ -292,6 +294,13 @@ export const treeModel = defineModel({
     };
     return {
       state: initial,
+      // 卡片滚出视野、切到别的页签时也接着订：列表是共享的、很便宜，树上的状态点要一直是新的
+      start: (self: CommandContext<TreeState>) => {
+        const disconnect = connectTreeSources(ctx, ({ backend, data }) => {
+          self.setState({ ...self.getState(), backend, data });
+        });
+        self.signal.onCancel(disconnect);
+      },
       snapshot: (state: TreeState): TreePersisted => ({
         projects: [...state.projects],
         collapsedKeys: [...state.collapsedKeys],
