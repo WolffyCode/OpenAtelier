@@ -57,7 +57,7 @@ export function ReadingBanner(props: { readonly state: PickerState }): ReactNode
   return (
     <div role={STATUS_ROLE} className={styles.banner}>
       <span className={styles.spinner} />
-      {formatMessage(text.reading, { name })}
+      <span>{formatMessage(text.reading, { name })}</span>
     </div>
   );
 }
@@ -102,7 +102,44 @@ function failureCopy(
   return copies[failure];
 }
 
-/** 读失败：写明原因；有上一级时带「回上一级」，连不上、别的错带「重试」。 */
+/** 读失败以后能去哪：知道上一级就回上一级，不然回刚才看的目录，都没有时回主目录。 */
+function FailureExit(props: PickerViewProps): ReactNode {
+  const { model, state } = props;
+  const { text } = useTextContext();
+  if (state.listing.parent !== null) {
+    return (
+      <button
+        type={BUTTON_TYPE}
+        className={styles.footerButton}
+        onClick={() => void model.dispatch('goUp', {})}
+      >
+        {text.goUp}
+      </button>
+    );
+  }
+  if (state.back.length > 0) {
+    return (
+      <button
+        type={BUTTON_TYPE}
+        className={styles.footerButton}
+        onClick={() => void model.dispatch('goBack', {})}
+      >
+        {text.back}
+      </button>
+    );
+  }
+  return (
+    <button
+      type={BUTTON_TYPE}
+      className={styles.footerButton}
+      onClick={() => void model.dispatch('goHome', {})}
+    >
+      {text.goHome}
+    </button>
+  );
+}
+
+/** 读失败：写明原因，带一个能去的地方；连不上、别的错再带「重试」。 */
 export function FailureMessage(props: PickerViewProps): ReactNode {
   const { model, state } = props;
   const { text } = useTextContext();
@@ -114,17 +151,9 @@ export function FailureMessage(props: PickerViewProps): ReactNode {
       <div role={ALERT_ROLE}>
         <Glyph name={copy.glyph} />
         <span className={styles.messageTitle}>{copy.title}</span>
-        {copy.detail}
+        <span>{copy.detail}</span>
         <div className={styles.messageActions}>
-          {state.listing.parent === null ? null : (
-            <button
-              type={BUTTON_TYPE}
-              className={styles.footerButton}
-              onClick={() => void model.dispatch('goUp', {})}
-            >
-              {text.goUp}
-            </button>
-          )}
+          <FailureExit model={model} state={state} />
           {canRetry ? (
             <button
               type={BUTTON_TYPE}
@@ -159,7 +188,7 @@ export function EmptyMessage(props: { readonly state: PickerState }): ReactNode 
     <div className={styles.message}>
       <div role={STATUS_ROLE}>
         <span className={styles.messageTitle}>{text.empty}</span>
-        {detail}
+        <span>{detail}</span>
       </div>
     </div>
   );

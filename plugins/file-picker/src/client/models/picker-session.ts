@@ -656,13 +656,15 @@ export class PickerSession {
       return;
     }
     this.update(context, change);
-    this.load(path, context);
+    // 从当前目录点进去的，上一级就是当前目录：读失败时还能「回上一级」
+    const isChild = state.listing.entries.some((entry) => entry.path === path);
+    this.load(path, context, isChild ? state.listing.path : null);
   }
 
-  private load(path: string, context: PickerContext): void {
+  private load(path: string, context: PickerContext, parent: string | null = null): void {
     const { hostId, order } = context.getState();
     // load 自己把失败写进状态，不会失败
-    void this.loader.load({ hostId, path, order }, this.sinkOf(context));
+    void this.loader.load({ hostId, path, order, parent }, this.sinkOf(context));
   }
 
   private sinkOf(context: PickerContext): ListSink {

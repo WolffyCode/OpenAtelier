@@ -39,11 +39,15 @@ export const LOCATING: Listing = {
   failure: null,
 };
 
-/** 读一次要知道的：哪台电脑的哪个目录，按什么排（只影响第一页先拿到哪些）。 */
+/**
+ * 读一次要知道的：哪台电脑的哪个目录，按什么排（只影响第一页先拿到哪些）。`parent` 是已经知道的上一级（从当前目录点进去的），
+ * 读失败时没有页、后台给不了上一级，界面靠它出「回上一级」。
+ */
 export interface ListRequest {
   readonly hostId: HostId;
   readonly path: string;
   readonly order: FsSort;
+  readonly parent?: string | null | undefined;
 }
 
 /** 读的进展交给谁：模型实例的取消信号（实例销毁时停下），每有进展就调 `onUpdate`。 */
@@ -94,7 +98,12 @@ export class DirectoryLoader {
    */
   async load(request: ListRequest, sink: ListSink): Promise<void> {
     const signal = this.restart(sink.signal);
-    const base = { ...LOCATING, status: 'loading', path: request.path } as const;
+    const base = {
+      ...LOCATING,
+      status: 'loading',
+      path: request.path,
+      parent: request.parent ?? null,
+    } as const;
     sink.onUpdate(base);
     let listing: Listing = base;
     try {

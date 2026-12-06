@@ -189,6 +189,13 @@ describe('导航的补充', () => {
     expect(names(model)).toEqual(DEV_NAMES);
   });
 
+  test('从当前目录点进去的读失败了，照样知道上一级是哪个', async () => {
+    const { model } = await openAt(DEV);
+    await model.dispatch('enter', { path: `${DEV}/Locked` });
+    const failed = await settled(model, `${DEV}/Locked`);
+    expect(failed.listing).toMatchObject({ failure: 'permission-denied', parent: DEV });
+  });
+
   test('打开选中的：目录进去；选文件时能选的文件交出去', async () => {
     const directory = await openAt(DEV);
     await directory.model.dispatch('click', { path: LIWA, gesture: 'single' });

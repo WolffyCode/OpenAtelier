@@ -71,18 +71,18 @@ function Status(props: { readonly state: PickerState }): ReactNode {
   if (state.options.mode === 'directory') {
     return (
       <span className={styles.status}>
-        {formatMessage(text.willPick, { action: display(state.options.confirmLabel) })}
+        <span>{formatMessage(text.willPick, { action: display(state.options.confirmLabel) })}</span>
         <span className={styles.statusName}>{pickedName(state)}</span>
         {SPACE}
         <span className={styles.statusPath}>{showPath(first)}</span>
-        {isCurrentDirectory ? text.currentDirectory : null}
+        {isCurrentDirectory ? <span>{text.currentDirectory}</span> : null}
       </span>
     );
   }
   return (
     <span className={styles.status}>
-      {formatMessage(text.pickedFiles, { count: formatCount(paths.length, locale) })}
-      {paths.length === 1 ? text.pickedFileSeparator : null}
+      <span>{formatMessage(text.pickedFiles, { count: formatCount(paths.length, locale) })}</span>
+      {paths.length === 1 ? <span>{text.pickedFileSeparator}</span> : null}
       {paths.length === 1 ? <span className={styles.statusPath}>{showPath(first)}</span> : null}
     </span>
   );
