@@ -55,6 +55,14 @@ export type {
   SendResult,
   SharedConversations,
 } from './conversations.ts';
+export {
+  pickOptionsSchema,
+  pickResultSchema,
+  type FilePicker,
+  type PickMode,
+  type PickOptions,
+  type PickResult,
+} from './file-picker.ts';
 export { GRID_ROWS, MIN_CARD_SIZE, type GridSize } from './grid.ts';
 export type {
   CallOptions,
@@ -72,6 +80,7 @@ export type {
 export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
 export {
   defineMessages,
+  displayTextSchema,
   formatMessage,
   localeFromLanguageTag,
   LOCALES,
@@ -105,6 +114,12 @@ export {
   type OpenService,
   type OpensDeclaration,
 } from './open.ts';
+export {
+  defineOverlay,
+  type OverlayDefinition,
+  type OverlayService,
+  type OverlaySpec,
+} from './overlays.ts';
 export type { PlatformCapabilities } from './platform.ts';
 export { matchesShortcut, shellShortcutOf, type KeyPress, type ShellShortcut } from './shortcut.ts';
 export type {

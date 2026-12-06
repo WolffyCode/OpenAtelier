@@ -8,6 +8,7 @@ import {
 } from '@openatelier/client-core';
 import * as agents from '@openatelier/plugin-agents';
 import * as chatRenderers from '@openatelier/plugin-chat-renderers';
+import * as filePicker from '@openatelier/plugin-file-picker';
 import { clientIdSchema, localeFromLanguageTag, type PlatformCapabilities } from '@openatelier/sdk';
 import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf, Workbench } from '@openatelier/workbench';
@@ -78,6 +79,7 @@ async function start(): Promise<void> {
   });
   root.plugin(agents);
   root.plugin(chatRenderers);
+  root.plugin(filePicker);
   // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
   const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
   if (localHost !== undefined) {
@@ -95,6 +97,8 @@ async function start(): Promise<void> {
       faults: testing.faults,
       databaseName: WORKBENCH_DATABASE,
       hosts,
+      // 插件装上以后根上才有 ctx.filePicker，用到时再取
+      filePicker: { pick: (options) => root.filePicker.pick(options) },
     });
   }
   installFullScreenShortcut((error) => root.logger('window').error('全屏没切成', error));

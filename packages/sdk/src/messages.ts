@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** 支持的界面语言。 */
 export const LOCALES = ['zh-CN', 'en'] as const;
 
@@ -9,6 +11,12 @@ export type LocalizedText = { readonly [locale in Locale]: string };
 
 /** 外壳显示的文字：字符串是用户自己的内容，原样显示；`LocalizedText` 按当前语言显示。 */
 export type DisplayText = string | LocalizedText;
+
+/** {@link DisplayText} 的 schema：调用方经参数传过来、由界面按当前语言显示的文字（比如弹层的标题）用它校验。 */
+export const displayTextSchema: z.ZodType<DisplayText, DisplayText> = z.union([
+  z.string(),
+  z.object({ 'zh-CN': z.string(), en: z.string() }),
+]);
 
 /** 一份界面文案的字典，见 {@link defineMessages}。 */
 export interface Messages<Key extends string> {
