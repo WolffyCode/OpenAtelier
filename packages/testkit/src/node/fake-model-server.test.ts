@@ -113,6 +113,33 @@ describe('Anthropic Messages', () => {
     expect(server.requests.at(-1)?.lastUserText).toBe('');
   });
 
+  test('按名字调工具：发一个带着指定入参的 tool_use 块，停在 tool_use', async () => {
+    server = await startFakeModelServer();
+    const input = { questions: [{ question: 'Which?', header: 'Pick', options: [] }] };
+    server.script({ reply: { kind: 'tool-use', name: 'AskUserQuestion', input } });
+    const body = {
+      ...anthropicTurn('ask me'),
+      tools: [{ name: 'Bash' }, { name: 'AskUserQuestion' }],
+    };
+    const events = parseSse(await (await post('/v1/messages', body)).text());
+    const start = events.find((event) => event.name === 'content_block_start')?.data;
+    const delta = events.find((event) => event.name === 'content_block_delta')?.data;
+    const stop = events.find((event) => event.name === 'message_delta')?.data;
+
+    expect(start).toMatchObject({ content_block: { type: 'tool_use', name: 'AskUserQuestion' } });
+    expect(delta).toMatchObject({ delta: { partial_json: JSON.stringify(input) } });
+    expect(stop).toMatchObject({ delta: { stop_reason: 'tool_use' } });
+  });
+
+  test('按名字调工具但请求里没有这个工具时回 500，写明给了哪些工具', async () => {
+    server = await startFakeModelServer();
+    server.script({ reply: { kind: 'tool-use', name: 'AskUserQuestion', input: {} } });
+    const response = await post('/v1/messages', anthropicTurn('ask me'));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain('Bash');
+  });
+
   test('只交给带指定文字的回合：别的回合拿默认回复，带那段文字的才领走', async () => {
     server = await startFakeModelServer({ chunkIntervalMs: 1, defaultReply: () => 'fallback' });
     const turn = server.script({ whenUserSays: 'MARK_B', reply: { kind: 'text', text: 'for b' } });
@@ -237,6 +264,15 @@ describe('OpenAI Responses', () => {
 
     expect(response.status).toBe(500);
     expect(await response.text()).toContain('web_search');
+  });
+
+  test('按名字调工具的回合不支持这个接口，回 500', async () => {
+    server = await startFakeModelServer();
+    server.script({ reply: { kind: 'tool-use', name: 'request_user_input', input: {} } });
+    const response = await post('/v1/responses', responsesTurn('a', ['request_user_input']));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain('Anthropic');
   });
 
   test('最后一项是工具输出时不算对话回合', async () => {

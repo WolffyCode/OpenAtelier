@@ -1,5 +1,8 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { ProvidedService, ServiceStatus } from '@openatelier/sdk';
-import { describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { EngineRuntimeState } from '../runtime/engine-runtime.ts';
 import { fakeAgent, FakeEnginePort } from '../testing/fake-engine-port.ts';
 import { ServiceLifecycle } from './service-lifecycle.ts';
@@ -20,6 +23,16 @@ const state = (status: EngineRuntimeState['status']): EngineRuntimeState => ({
   error: undefined,
 });
 
+let openatelierHome = '';
+
+beforeAll(async () => {
+  openatelierHome = await mkdtemp(join(tmpdir(), 'oa-service-lifecycle-'));
+});
+
+afterAll(async () => {
+  await rm(openatelierHome, { recursive: true, force: true });
+});
+
 function setUp() {
   const { service, statuses } = recordingService();
   const ports: FakeEnginePort[] = [];
@@ -35,6 +48,7 @@ function setUp() {
       return port;
     },
     log: () => undefined,
+    privateRoot: join(openatelierHome, 'private'),
   });
   return { lifecycle, statuses, ports };
 }
@@ -90,6 +104,7 @@ describe('服务跟着引擎走', () => {
         throw new Error('连不上');
       },
       log: (message) => logs.push(message),
+      privateRoot: join(openatelierHome, 'private'),
     });
     lifecycle.update(state('running'));
     await lifecycle.settled();

@@ -1,5 +1,6 @@
 import { agentsContract, workspacesContract, type Context } from '@openatelier/sdk';
 import { agentsImplementation, workspacesImplementation } from './agents/services.ts';
+import { privateRootOf } from './agents/private-directories.ts';
 import { ServiceLifecycle } from './agents/service-lifecycle.ts';
 import { EngineGateway } from './client/engine-gateway.ts';
 import { EngineRuntime } from './runtime/engine-runtime.ts';
@@ -22,7 +23,8 @@ export interface EnginePlugin {
 const PLUGIN_NAME = 'openatelier.engine';
 
 /**
- * 内部引擎插件的后台半：起内部引擎，在 `ctx.remote` 上提供 `workspaces`、`agents` 两个服务。
+ * 内部引擎插件的后台半：起内部引擎，在 `ctx.remote` 上提供 `workspaces`、`agents` 两个服务；不带目录新建的对话
+ * 放在 `$OPENATELIER_HOME/private/` 下。
  * 引擎在后台起，没起好之前两个服务标「启动中」，host 照常监听；插件停的时候停掉引擎。
  */
 export function createEnginePlugin(options: EnginePluginOptions): EnginePlugin {
@@ -52,6 +54,7 @@ export function createEnginePlugin(options: EnginePluginOptions): EnginePlugin {
         ],
         connect: () => new EngineGateway(runtime.client),
         log,
+        privateRoot: privateRootOf(options.openatelierHome),
       });
       const unsubscribe = runtime.subscribe((state) => lifecycle.update(state));
       runtime.start().catch((error: unknown) => logger.error('内部引擎没起来', String(error)));
