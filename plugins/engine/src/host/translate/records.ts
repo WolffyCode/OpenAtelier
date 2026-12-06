@@ -19,6 +19,7 @@ import {
   type WorkspaceFile,
   type WorkspaceKind,
 } from '@openatelier/sdk';
+import { fromEngineAttachments } from './attachments.ts';
 import { toToolDetail } from './chat-item.ts';
 import {
   engineQueuedMessageSchema,
@@ -179,9 +180,10 @@ export function toWorkspaceFile(match: EngineFileMatch): WorkspaceFile {
   });
 }
 
-/** 引擎排队里的一项 → 协议的排队消息。按白名单重建，发送方、附件不往外送。 */
+/** 引擎排队里的一项 → 协议的排队消息。按白名单重建：发送方不往外送，附件只送文件。 */
 export function toQueuedMessage(item: unknown): QueuedMessage {
   const queued = engineQueuedMessageSchema.parse(item);
+  const attachments = fromEngineAttachments(queued.attachments ?? []);
   return queuedMessageSchema.parse({
     id: queued.id,
     enqueuedAt: queued.enqueuedAt,
@@ -189,6 +191,7 @@ export function toQueuedMessage(item: unknown): QueuedMessage {
     held: queued.held,
     state: queued.state,
     ...(queued.providerSwitch === undefined ? {} : { providerSwitch: queued.providerSwitch }),
+    ...(attachments.length === 0 ? {} : { attachments }),
   });
 }
 

@@ -855,14 +855,31 @@ describe('排队的撤回和提前', () => {
     await waitForIdle(agentId);
     const queue = await watchQueue(agentId);
     const held = await holdTurn(agentId, 'MARK_WITHDRAW_HOLD');
-    const first = await session.send(agentId, message('queued to withdraw'), 'queue');
+    const pixel = await session.uploadAttachment({
+      kind: 'data',
+      name: 'queued.png',
+      mimeType: 'image/png',
+      data: PIXEL_PNG,
+    });
+    const first = await session.send(
+      agentId,
+      { ...message('queued to withdraw'), attachments: [pixel] },
+      'queue',
+    );
     const second = await session.send(agentId, message('MARK_PROMOTED now'), 'queue');
     if (first.deliveryStatus !== 'queued' || second.deliveryStatus !== 'queued') {
       throw new Error('两条都应该排进队列');
     }
-    await queue.waitFor((state) => state.items.length === 2, '排队里有两条');
+    const both = await queue.waitFor((state) => state.items.length === 2, '排队里有两条');
+    const queuedImage = { kind: 'uploadedFile', role: 'image', id: pixel.id, name: 'queued.png' };
+    expect(both.items[0]?.attachments).toMatchObject([queuedImage]);
     const withdrawn = await session.withdrawQueued(agentId, first.queuedMessageId);
-    expect(withdrawn).toMatchObject({ id: first.queuedMessageId, text: 'queued to withdraw' });
+    // 撤回的那一条带着它的附件，界面能原样放回草稿
+    expect(withdrawn).toMatchObject({
+      id: first.queuedMessageId,
+      text: 'queued to withdraw',
+      attachments: [queuedImage],
+    });
     const remaining = await queue.waitFor((state) => state.items.length === 1, '只剩一条');
     expect(remaining.items[0]).toMatchObject({ id: second.queuedMessageId });
     await expectCode(session.withdrawQueued(agentId, first.queuedMessageId), 'NOT_FOUND');

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { uploadedFileAttachmentSchema } from './agent.ts';
 
 /** 带切换的排队消息要换到的提供方，以及给它选的模型、模式、思考强度。照内部引擎的 QueuedProviderSwitch。 */
 export const providerChoiceSchema = z.object({
@@ -23,6 +24,8 @@ export const queuedMessageSchema = z.object({
   state: z.enum(['queued', 'dispatching']),
   /** 带切换的排队项：它和它后面的消息发给这个提供方。 */
   providerSwitch: providerChoiceSchema.optional(),
+  /** 随它排着的文件（图片也是），撤回时能原样放回草稿；没有时不带。 */
+  attachments: z.array(uploadedFileAttachmentSchema).optional(),
 });
 
 /** 一条排着队的消息，见 {@link queuedMessageSchema}。 */

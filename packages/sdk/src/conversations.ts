@@ -210,8 +210,8 @@ export interface SharedConversations {
    * 把文件交给这个对话所在的 host 上的内部引擎存一份，加到草稿附件的最后（需求 0064）：`path` 是那台 host 上的文件
    * （用文件选择器在那台上选），`data` 是 base64（比如粘贴的图片）。几个按给的顺序一个个交，都交好了才一起加进草稿；
    * 有一个失败就整批不加。交的时候对话被放手了就不加。png、jpeg、gif、webp 当图片，别的当文件。
-   * @throws 这个对话没有使用者时；（Promise 失败）`RemoteError`：太大（`INVALID_INPUT`，`details.reason` 为
-   * `tooLarge`）、不是文件（`INVALID_INPUT`，`notFile`）、不存在（`NOT_FOUND`），以及调用本身的错误
+   * @throws 这个对话没有使用者时；（Promise 失败）`RemoteError`：太大（`path` 的超过 50MB、`data` 的超过 32MB，
+   * `INVALID_INPUT`，`details.reason` 为 `tooLarge`）、不是文件（`INVALID_INPUT`，`notFile`）、不存在（`NOT_FOUND`），以及调用本身的错误
    */
   attach(key: ConversationKey, sources: readonly AttachmentSource[]): Promise<void>;
   /**

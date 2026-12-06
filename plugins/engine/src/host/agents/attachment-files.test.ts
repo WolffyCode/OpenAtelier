@@ -3,7 +3,12 @@ import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { MAX_ATTACHMENT_BYTES, readAttachmentSource, readStoredFile } from './attachment-files.ts';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_INLINE_BYTES,
+  readAttachmentSource,
+  readStoredFile,
+} from './attachment-files.ts';
 
 let root = '';
 
@@ -80,7 +85,7 @@ describe('要交给引擎的文件', () => {
     ).toBe('INVALID_INPUT');
   });
 
-  test('超过 50MB（引擎的上限）：INVALID_INPUT（tooLarge），不读内容', async () => {
+  test('这台电脑上的文件超过 50MB（引擎的上限）：INVALID_INPUT（tooLarge），不读内容', async () => {
     const huge = join(root, 'huge.mov');
     await writeFile(huge, '');
     await truncate(huge, MAX_ATTACHMENT_BYTES + 1);
@@ -88,7 +93,10 @@ describe('要交给引擎的文件', () => {
       code: 'INVALID_INPUT',
       details: { reason: 'tooLarge' },
     });
-    const pasted = Buffer.alloc(MAX_ATTACHMENT_BYTES + 1).toString('base64');
+  });
+
+  test('经连接传来的 base64 超过 32MB：INVALID_INPUT（tooLarge）', async () => {
+    const pasted = Buffer.alloc(MAX_INLINE_BYTES + 1).toString('base64');
     const data = { kind: 'data' as const, name: 'big.png', mimeType: 'image/png', data: pasted };
     expect(await failureOf(readAttachmentSource(data))).toEqual({
       code: 'INVALID_INPUT',
@@ -130,5 +138,17 @@ describe('看引擎存下的文件', () => {
     expect((await failureOf(readStoredFile(outside, join(root, 'no-uploads')))).code).toBe(
       'NOT_FOUND',
     );
+  });
+
+  test('超过 32MB 的不读回来（base64 经连接传会撑断连接）：INVALID_INPUT（tooLarge）', async () => {
+    const uploads = join(root, 'uploads-3');
+    await mkdir(join(uploads, 'upload_1'), { recursive: true });
+    const big = join(uploads, 'upload_1', 'big.png');
+    await writeFile(big, '');
+    await truncate(big, MAX_INLINE_BYTES + 1);
+    expect(await failureOf(readStoredFile(big, uploads))).toEqual({
+      code: 'INVALID_INPUT',
+      details: { reason: 'tooLarge' },
+    });
   });
 });

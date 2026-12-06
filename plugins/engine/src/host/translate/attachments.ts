@@ -4,7 +4,11 @@ import type {
   MessageAttachment,
   UploadedFileAttachment,
 } from '@openatelier/sdk';
-import type { EngineForkContext, EngineUploadedFile } from './engine-shapes.ts';
+import {
+  engineUploadedFileSchema,
+  type EngineForkContext,
+  type EngineUploadedFile,
+} from './engine-shapes.ts';
 
 // 引擎认一段历史的标记：带着它的文字附件，引擎当成「从别的对话带来的历史」交给模型
 const CHAT_HISTORY_CONTEXT = 'chat_history';
@@ -34,6 +38,20 @@ export function toEngineAttachments(attachments: readonly MessageAttachment[] | 
     return {};
   }
   return { attachments: attachments.map(toEngineAttachment) };
+}
+
+/**
+ * 引擎消息上带的附件 → 我们认得的文件附件：引擎带 `role: image` 的当图片，别的文件当文件。PR、issue、review、
+ * 文字这几种我们的契约里没有，不往外送。
+ */
+export function fromEngineAttachments(attachments: readonly unknown[]): UploadedFileAttachment[] {
+  return attachments.flatMap((attachment) => {
+    const parsed = engineUploadedFileSchema.safeParse(attachment);
+    if (!parsed.success) {
+      return [];
+    }
+    return [toUploadedFile(parsed.data, parsed.data.role === 'image' ? 'image' : 'file')];
+  });
 }
 
 /** 引擎存下的文件 → 随消息带的附件；当图片还是当文件由调用方按类型定。 */

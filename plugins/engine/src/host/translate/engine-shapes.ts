@@ -355,6 +355,8 @@ export const engineQueuedMessageSchema = z.object({
       thinkingOptionId: z.string().nullable().optional(),
     })
     .optional(),
+  // 引擎的附件有好几种（文件、PR、issue、review、文字），翻译时只认文件
+  attachments: z.array(z.unknown()).optional(),
 });
 
 const engineQueueMissSchema = z.enum(['not_found', 'already_dispatching']);
