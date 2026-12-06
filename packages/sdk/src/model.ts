@@ -33,7 +33,7 @@ export interface CancelSignal {
   onCancel(listener: () => void): () => void;
 }
 
-/** 命令实现拿到的上下文：读写这个模型实例的状态，以及实例销毁时会被取消的信号。 */
+/** 命令实现（以及模型的 `start`）拿到的上下文：读写这个模型实例的状态，以及实例销毁时会被取消的信号。 */
 export interface CommandContext<State> {
   readonly getState: BivariantFunction<[], State>;
   /** 换成新的状态；跟当前状态是同一个对象时什么都不做，不通知订阅者。 */
@@ -49,7 +49,7 @@ export type CommandImplementations<State, Specs extends CommandSpecs> = {
   >;
 };
 
-/** `create` 返回的模型实例：初始状态、命令的实现，以及暂停、恢复、销毁时要做的事。 */
+/** `create` 返回的模型实例：初始状态、命令的实现，以及建好、暂停、恢复、销毁时要做的事。 */
 export interface ModelParts<State, Specs extends CommandSpecs, Persisted = unknown> {
   readonly state: State;
   readonly commands: CommandImplementations<State, Specs>;
@@ -58,6 +58,11 @@ export interface ModelParts<State, Specs extends CommandSpecs, Persisted = unkno
    * 状态变化后约 300 毫秒框架调一次；抛错这次不写，页签上标一个小提示，下次状态变化再试。
    */
   readonly snapshot?: BivariantFunction<[state: State], Persisted>;
+  /**
+   * 实例建好后马上调一次，交给它 `self`（跟命令拿到的上下文一样）：不经命令的状态变化在这里接，比如订阅共享对话数据、
+   * 连接状态的推送，回调里 `self.setState`。`self.signal` 在实例销毁时取消，订阅挂在它上面放下。抛错时实例建不起来。
+   */
+  readonly start?: BivariantFunction<[self: CommandContext<State>], void>;
   /** 恢复：卡片回到视口内、切成当前页签、所在画布切回前台时调用，在这里拿起订阅。 */
   readonly activate?: () => void;
   /** 暂停：视口外、不是当前页签、所在画布被切走时调用，在这里放下订阅；状态留在内存里。 */
