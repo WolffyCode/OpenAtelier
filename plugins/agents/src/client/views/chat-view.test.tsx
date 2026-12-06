@@ -70,6 +70,9 @@ const ROOMY_CARD = 900;
 const WIDE_WINDOW_HEIGHT = 900;
 // Vitest 浏览器模式默认的窗口大小，放不下四栏
 const NARROW_WINDOW = { width: 414, height: 896 };
+// 请求卡出来的时刻（用例自己拨的钟），和多久以后才接键
+const ARRIVED_AT = 10_000;
+const REQUEST_GUARD_MS = 400;
 
 // 测试用的渲染器：条目写出种类和文字，请求给一个「允许」按钮
 function ItemText(props: ChatItemViewProps): ReactNode {
@@ -590,18 +593,20 @@ function respondCalls(agents: Awaited<ReturnType<typeof showChat>>['agents']) {
 }
 
 describe('请求接键', () => {
-  test('输入框空着按 ↩ 就是点主按钮；刚出来的一小会儿不接；没标键的照旧', async () => {
+  test('输入框空着按 ↩ 就是点主按钮；刚出来的一小会儿不接', async () => {
+    // 时钟由用例拨：真实时间里机器一忙，按键会晚到，落在保护时间外面
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(ARRIVED_AT);
+    onTestFinished(() => clock.mockRestore());
     const agent = agentOf({ status: 'running', pendingPermissions: [REQUEST] });
     const { agents } = await showChat(liveWith([userItem(1)], { agent }));
     await userEvent.click(input());
+    clock.mockReturnValue(ARRIVED_AT + REQUEST_GUARD_MS - 1);
     await userEvent.keyboard('{Enter}');
     expect(respondCalls(agents)).toEqual([]);
-    await expect
-      .poll(async () => {
-        await userEvent.keyboard('{Enter}');
-        return respondCalls(agents).length;
-      })
-      .toBe(1);
+
+    clock.mockReturnValue(ARRIVED_AT + REQUEST_GUARD_MS);
+    await userEvent.keyboard('{Enter}');
+    await expect.poll(() => respondCalls(agents).length).toBe(1);
     expect(respondCalls(agents)[0]).toMatchObject({
       input: { requestId: REQUEST.id, response: { behavior: 'allow' } },
     });
