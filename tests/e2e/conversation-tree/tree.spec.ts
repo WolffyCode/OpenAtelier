@@ -439,7 +439,7 @@ test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这
   await expect(projects).toHaveCount(1);
 });
 
-test('改名：右键「重命名…」标题原地变成输入框、全选着；↩ 保存，两棵树一起变；Esc 不改', async ({
+test('改名：右键「重命名…」标题原地变成输入框、全选着；↩ 保存，两棵树和对话卡的标题一起变；Esc 不改；点别处也保存', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
@@ -451,6 +451,11 @@ test('改名：右键「重命名…」标题原地变成输入框、全选着�
   const agent = await putConversation(fakeHost, project, { title: '原来的标题' });
   const key = conversationKeyOf(project.hostId, agent.id);
   const row = workbench.row(first, key);
+  await row.click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.chatTabs()).length).toBe(1);
+  const [chatTab] = await workbench.chatTabs();
+  const chatHeader = workbench.header(chatTab?.cardId ?? '');
+  await expect(chatHeader).toContainText('原来的标题');
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
   await page.getByRole('menuitem', { name: /重命名/ }).click(WITHOUT_SCROLLING);
   const box = row.getByRole('textbox', { name: '对话标题' });
@@ -465,6 +470,7 @@ test('改名：右键「重命名…」标题原地变成输入框、全选着�
   for (const tree of [first, second]) {
     await expect(workbench.row(tree, key)).toContainText('新的标题');
   }
+  await expect(chatHeader).toContainText('新的标题');
   await expect(row).toBeFocused();
 
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
@@ -476,6 +482,13 @@ test('改名：右键「重命名…」标题原地变成输入框、全选着�
   expect((await fakeHost.control.calls()).filter(({ method }) => method === 'rename')).toHaveLength(
     1,
   );
+
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /重命名/ }).click(WITHOUT_SCROLLING);
+  await page.keyboard.insertText('点别处也保存');
+  await workbench.row(first, projectKeyOf(project)).click(WITHOUT_SCROLLING);
+  await expect(row.getByRole('textbox')).toHaveCount(0);
+  await expect(workbench.row(second, key)).toContainText('点别处也保存');
 });
 
 test('归档：悬停点「归档」，这一行从两棵树里消失、树底出「撤销」，点了回来；不点的话 6 秒后自己消失', async ({
