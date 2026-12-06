@@ -466,6 +466,18 @@ export function activateTab(state: CanvasState, tabId: TabId): CanvasState {
   return replaceCard(state, { ...card, activeTabId: tabId });
 }
 
+/** 让这张卡看得见：别的卡临时放大着就还原放大；没有放大的、放大的就是它，原样返回。 */
+export function uncoverCard(state: CanvasState, cardId: CardId): CanvasState {
+  const isCoveredByOther = state.maximizedCardId !== null && state.maximizedCardId !== cardId;
+  return isCoveredByOther ? { ...state, maximizedCardId: null } : state;
+}
+
+/** 切到某个页签，并让它所在的卡看得见（见 {@link uncoverCard}）。 */
+export function focusTab(state: CanvasState, tabId: TabId): CanvasState {
+  const { card } = requireTab(state, tabId);
+  return uncoverCard(activateTab(state, tabId), card.id);
+}
+
 function insertTab(
   state: CanvasState,
   destination: { cardId: CardId; index?: number | undefined },
