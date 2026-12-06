@@ -85,7 +85,7 @@ function useRowMeasure(scrollRef: RefObject<HTMLDivElement | null>, estimatedHei
 }
 
 /**
- * 只画看得见的那几行：返回要画的范围、每行的位置、整个列表的高度，以及挂在每行上量高度的 ref
+ * 只画看得见的那几行：返回要画的范围、看得见的是哪一段、每行的位置、整个列表的高度，以及挂在每行上量高度的 ref
  * （行上要带 `data-row-key`）。滚动时调 `onScroll` 更新看得见的范围。
  */
 export function useVirtualRows(options: VirtualRowsOptions) {
@@ -111,5 +111,11 @@ export function useVirtualRows(options: VirtualRowsOptions) {
     observer.observe(scroll);
     return () => observer.disconnect();
   }, [scrollRef, onScroll]);
-  return { layout, range: visibleRows(layout, viewport, overscan), measureRef, onScroll };
+  return {
+    layout,
+    viewport,
+    range: visibleRows(layout, viewport, overscan),
+    measureRef,
+    onScroll,
+  };
 }

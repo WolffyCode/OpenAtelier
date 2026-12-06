@@ -12,8 +12,10 @@
 }
 
 .linkButton {
-  padding: 0;
+  flex: none;
+  padding: 2px 7px;
   border: 0;
+  border-radius: 6px;
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
@@ -21,65 +23,129 @@
 }
 
 .linkButton:hover {
+  background: rgba(255, 255, 255, 0.08);
   color: var(--oa-fg);
-  text-decoration: underline;
 }
 
 .switchNotice,
 .sendError,
 .queue {
+  border: 1px solid #3a414c;
+  border-radius: 13px;
+  background: #2c313a;
+  font-size: 12.5px;
+  animation: noticeRise 0.3s var(--oa-ease);
+}
+
+@keyframes noticeRise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.switchNotice,
+.sendError {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: var(--oa-font-size-small);
+  padding: 8px 12px;
+}
+
+.switchNotice > span,
+.sendError > span {
+  flex: 1;
+  min-width: 0;
 }
 
 .switchNotice {
-  background: rgba(110, 160, 255, 0.12);
-  color: #a9c4ff;
+  color: #b9cdf5;
 }
 
 .sendError {
-  background: rgba(247, 121, 109, 0.12);
-  color: var(--oa-danger);
+  border-color: rgba(247, 121, 109, 0.4);
+  background: rgba(247, 121, 109, 0.1);
+  color: #ffb7ae;
 }
 
 .queue {
-  flex-direction: column;
-  align-items: stretch;
-  max-height: 120px;
+  max-height: min(34cqh, 280px);
   overflow-y: auto;
-  background: var(--oa-surface1);
-  color: var(--oa-fg-muted);
+  color: #c5cad3;
 }
 
 .queueTitle {
-  color: var(--oa-fg);
+  padding: 8px 12px;
+  color: var(--oa-fg-muted);
 }
 
 .queueHeld {
-  color: var(--oa-warning);
+  padding: 6px 12px;
+  border-top: 1px solid #363c46;
+  color: #f1c385;
 }
 
 .queueItem {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
+  padding: 5px 12px;
+  border-top: 1px solid #363c46;
 }
 
 .queueText {
   flex: 1;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .queueActions {
   display: flex;
   flex: none;
-  gap: 8px;
+  gap: 2px;
+}
+
+/* 在跑时边上走着一圈光 */
+@property --glow-angle {
+  inherits: false;
+  initial-value: 0deg;
+  syntax: '<angle>';
+}
+
+@keyframes glow {
+  to {
+    --glow-angle: 360deg;
+  }
+}
+
+.inputBox::before {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 17.5px;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--glow-angle),
+    transparent 0 20%,
+    var(--oa-accent-bright) 32%,
+    #61afef 42%,
+    #c678dd 50%,
+    transparent 62%
+  );
+  content: '';
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+
+.running::before {
+  opacity: 1;
+  animation: glow 4s linear infinite;
 }
 
 /* 电脑和目录贴在输入框上沿，跟输入框是一体的 */
@@ -170,6 +236,7 @@
 }
 
 .inputBox {
+  position: relative;
   display: flex;
   flex-direction: column;
   border: 1px solid #3a414c;

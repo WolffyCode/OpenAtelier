@@ -1,0 +1,90 @@
+/* 尺寸照内部引擎客户端的提问大纲：左边 8px，上下各留一成，一条占 8px，多了一起压扁 */
+.outline {
+  position: absolute;
+  top: 10%;
+  bottom: 10%;
+  left: 8px;
+  z-index: 4;
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  width: 36px;
+  pointer-events: none;
+}
+
+/* 内容最宽 720，两边各剩得下一列时才出现 */
+@container chat (min-width: 812px) {
+  .outline {
+    display: flex;
+  }
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  flex: 0 1 8px;
+  align-items: center;
+  width: 36px;
+  min-height: 0;
+  padding: 0 0 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.slot i {
+  display: block;
+  border-radius: 9px;
+  background: #4d5561;
+  transition:
+    width 0.14s ease-out,
+    height 0.14s ease-out,
+    background 0.14s ease-out;
+}
+
+.current i {
+  background: #a8b0bc;
+}
+
+.hot i {
+  background: #fff;
+}
+
+.preview {
+  position: absolute;
+  top: 50%;
+  left: 40px;
+  width: 270px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #343a45;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  color: var(--oa-fg);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: left;
+  pointer-events: none;
+  translate: 0 -50%;
+  animation: show 0.16s var(--oa-ease);
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+    transform: translateX(-5px);
+  }
+}
+
+.previewText {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.previewCount {
+  color: var(--oa-fg-xmuted);
+  font-size: 11px;
+}

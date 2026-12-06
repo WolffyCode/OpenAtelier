@@ -1,4 +1,5 @@
 import type { ChatItem, ConversationItem, LocalUserMessage, ToolDetail } from '@openatelier/sdk';
+import { activityOf, type ChatActivity } from './chat-activity.ts';
 
 /** 工具调用合成一行时按哪几类计数；排的顺序就是摘要里的顺序。 */
 export const TOOL_SUMMARY_KINDS = ['read', 'search', 'edit', 'shell', 'other'] as const;
@@ -31,8 +32,8 @@ export type TimelineRow =
   | {
       readonly kind: 'footer';
       readonly key: string;
-      /** 这一轮还在跑：画跳的点、计时和「停止」。 */
-      readonly isRunning: boolean;
+      /** 这一轮还在跑时此刻在做什么；说完了为 `null`。 */
+      readonly activity: ChatActivity | null;
       /** 这一轮从第一条到最后一条的时间（毫秒时间戳）。 */
       readonly startedAt: number;
       readonly endedAt: number;
@@ -40,10 +41,11 @@ export type TimelineRow =
       readonly copyText: string;
     };
 
-/** 时间线怎么排：对话在不在跑、展开了哪些组。 */
+/** 时间线怎么排：对话在不在跑、是不是在等你处理、展开了哪些组。 */
 export interface TimelineInput {
   readonly items: readonly ConversationItem[];
   readonly isRunning: boolean;
+  readonly isWaitingForUser?: boolean;
   readonly expandedKeys: readonly string[];
 }
 
@@ -53,6 +55,8 @@ const STANDALONE_TOOLS: ReadonlySet<string> = new Set(['tool.plan', 'tool.questi
 const GROUP_KEY_PREFIX = 'tools:';
 const FOOTER_KEY_PREFIX = 'footer:';
 const TURN_SEPARATOR = '\n\n';
+/** 一组工具调用还在跑、没点开时，露出最近这么多步。 */
+const LIVE_STEPS = 3;
 
 const SUMMARY_KIND_BY_DETAIL: Readonly<Partial<Record<ToolDetail['type'], ToolSummaryKind>>> = {
   read: 'read',
@@ -107,11 +111,14 @@ function timeOf(item: ConversationItem): number {
   return Date.parse(item.at);
 }
 
-function footerOf(turn: readonly ConversationItem[], isRunning: boolean): TimelineRow | null {
+function footerOf(
+  turn: readonly ConversationItem[],
+  activity: ChatActivity | null,
+): TimelineRow | null {
   const [first] = turn;
   const last = turn.at(-1);
   const hasReply = turn.some((item) => !isUserMessage(item));
-  if (first === undefined || last === undefined || (!hasReply && !isRunning)) {
+  if (first === undefined || last === undefined || (!hasReply && activity === null)) {
     return null;
   }
   const replies = turn.flatMap((item) =>
@@ -120,7 +127,7 @@ function footerOf(turn: readonly ConversationItem[], isRunning: boolean): Timeli
   return {
     kind: 'footer',
     key: `${FOOTER_KEY_PREFIX}${first.id}`,
-    isRunning,
+    activity,
     startedAt: timeOf(first),
     endedAt: timeOf(last),
     copyText: replies.join(TURN_SEPARATOR),
@@ -160,9 +167,10 @@ function turnRows(
     const isExpanded = expanded.has(key);
     const isRunning = tools.some((tool) => tool.data.status === 'running');
     rows.push({ kind: 'tools', key, summary: summaryOf(tools), isRunning, isExpanded });
-    if (isExpanded) {
+    const shownTools = isRunning && !isExpanded ? tools.slice(-LIVE_STEPS) : tools;
+    if (isExpanded || isRunning) {
       rows.push(
-        ...tools.map((tool) => ({
+        ...shownTools.map((tool) => ({
           kind: 'item' as const,
           key: tool.id,
           item: tool,
@@ -176,8 +184,8 @@ function turnRows(
 }
 
 /**
- * 时间线的行：按一轮一轮排，一轮里连续的工具调用合成一组（计划、提问不合），每轮底下一行用时和复制；
- * 对话在跑时最后一轮底下是跳的点和停止，最后一条是「还在长」的那条。
+ * 时间线的行：按一轮一轮排，一轮里连续的工具调用合成一组（计划、提问不合），在跑的那组露出最近几步，每轮底下一行
+ * 复制和用时；对话在跑时最后一轮底下是此刻在做什么和停止，最后一条是「还在长」的那条。
  */
 export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   const expanded = new Set(input.expandedKeys);
@@ -185,8 +193,9 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   const streamingId = input.isRunning && last !== undefined ? last.id : null;
   const turns = splitTurns(input.items);
   return turns.flatMap((turn, index) => {
-    const isLastTurn = index === turns.length - 1;
-    const footer = footerOf(turn, input.isRunning && isLastTurn);
+    const isRunningTurn = input.isRunning && index === turns.length - 1;
+    const activity = isRunningTurn ? activityOf(last, input.isWaitingForUser ?? false) : null;
+    const footer = footerOf(turn, activity);
     const rows = turnRows(turn, streamingId, expanded);
     return footer === null ? rows : [...rows, footer];
   });
