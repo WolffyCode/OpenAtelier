@@ -28,13 +28,25 @@ interface TreeProjectState {
 
 /** 测对话树用的页面：在 `WorkbenchPage` 上加接假 host、开树、加项目、找行这几样。 */
 export class TreePage extends WorkbenchPage {
-  /** 经测试钩子把假 host 登记成本机 host，跟入口登记走同一条路。 */
+  /** 经测试钩子把假 host 登记成本机 host，跟入口登记走同一条路；等到连上。 */
   async connect(fakeHost: FakeAgentsHost): Promise<void> {
     await this.page.evaluate(
       ({ address, credential }) =>
         globalThis.openatelierTest?.hosts.add({ address, credential, isLocal: true }),
       { address: fakeHost.url, credential: fakeHost.credential },
     );
+    await expect
+      .poll(() =>
+        this.page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state ?? null),
+      )
+      .toBe('online');
+  }
+
+  /** 这棵树现在选中的那一行的 key；没选中时是 `null`。 */
+  async selectedKeyOf(tree: TreeCard): Promise<string | null> {
+    const state = await this.tabState(tree.tabId);
+    const isTreeState = typeof state === 'object' && state !== null && 'selectedKey' in state;
+    return isTreeState && typeof state.selectedKey === 'string' ? state.selectedKey : null;
   }
 
   /** 新建一棵对话树。 */

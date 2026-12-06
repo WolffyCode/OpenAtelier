@@ -184,3 +184,92 @@ test('一个项目超过 5 个对话：先列最新的 5 个和要看的，其�
   await expect(conversations).toHaveCount(7);
   await expect(tree.card.getByText('收起', { exact: true })).toBeVisible();
 });
+
+test('搜索：⌘F 打开搜索框，按标题和项目名边打边筛、不分大小写、命中的字高亮；↑↓ 选、↩ 打开；Esc 先清空再退出', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'search'));
+  const login = await putConversation(fakeHost, project, { title: 'Login page', minutesAgo: 1 });
+  const logout = await putConversation(fakeHost, project, { title: 'Logout flow', minutesAgo: 2 });
+  await putConversation(fakeHost, project, { title: 'Docs', minutesAgo: 3 });
+  await workbench.focusWithoutScrolling(workbench.row(tree, projectKeyOf(project)));
+  await page.keyboard.press('Meta+F');
+  const box = tree.card.getByRole('searchbox');
+  await expect(box).toBeFocused();
+  await page.keyboard.type('LOG');
+  const results = tree.card.getByRole('option');
+  await expect(results).toHaveText([/Login page/, /Logout flow/]);
+  await expect(results.first().locator('mark')).toHaveText('Log');
+  await expect(tree.card.getByText(/2 个结果/)).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(results.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(() => workbench.selectedKeyOf(tree))
+    .toBe(conversationKeyOf(project.hostId, logout.id));
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(workbench.row(tree, conversationKeyOf(project.hostId, login.id))).toBeVisible();
+});
+
+test('键盘：↑↓ 在行之间走，←→ 收起展开，在对话上 ← 回到它的项目；⇧F10 打开这一行的菜单，按字母选、Esc 关', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'keys'));
+  const agent = await putConversation(fakeHost, project, { title: '键盘走到的对话' });
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  const conversationRow = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await expect(conversationRow).toBeVisible();
+  await workbench.focusWithoutScrolling(projectRow);
+  await page.keyboard.press('ArrowDown');
+  await expect(conversationRow).toHaveAttribute('aria-selected', 'true');
+  await expect(conversationRow).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(projectRow).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
+  await expect(conversationRow).toHaveCount(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(projectRow).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Shift+F10');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([/在这个目录新建对话/, /从这棵树移除/]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(projectRow).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await expect(workbench.row(tree, 'section/projects')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Shift+F10');
+  await expect(menu.getByRole('menuitem')).toHaveText([/添加项目/, /全部展开/, /全部收起/]);
+  await page.keyboard.press('c');
+  await expect(menu).toHaveCount(0);
+  await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('收起的项目标题上显示里面最要紧的状态：需要输入 > 失败 > 运行中 > 待查看', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'urgent'));
+  await putConversation(fakeHost, project, {
+    requiresAttention: true,
+    attentionReason: 'finished',
+  });
+  const running = await putConversation(fakeHost, project, { status: 'running' });
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  await expect(tree.card.locator('[data-kind="conversation"]')).toHaveCount(2);
+  await projectRow.locator('[data-open]').click(WITHOUT_SCROLLING);
+  await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
+  await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await fakeHost.control.patchAgent(running.id, {
+    pendingPermissions: [{ id: 'request-1', provider: 'claude', name: 'Bash', kind: 'tool' }],
+  });
+  await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'needsInput');
+});
