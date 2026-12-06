@@ -1,5 +1,5 @@
 import type { ChatItem, Cursor, TimelinePage } from '@openatelier/protocol';
-import type { ConversationItem, ConversationWindow, LocalUserMessage } from './conversation.ts';
+import type { ConversationItem, ConversationWindow, LocalUserMessage } from '@openatelier/sdk';
 
 const LOCAL_ID_PREFIX = 'local:';
 

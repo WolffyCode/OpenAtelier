@@ -39,7 +39,9 @@
     "test:e2e:webkit": "node scripts/e2e.ts --project webkit",
     "test:e2e:headed": "OPENATELIER_HEADED=1 playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
-    "test:perf": "node scripts/with-machine-lock.ts playwright test --config playwright.perf.config.ts",
+    "test:perf": "pnpm run test:perf:canvas && pnpm run test:perf:host",
+    "test:perf:canvas": "node scripts/with-machine-lock.ts playwright test --config playwright.perf.config.ts",
+    "test:perf:host": "node scripts/with-machine-lock.ts vitest run --config vitest.perf.config.ts",
     "test:trace": "playwright show-report test-results/e2e-report",
     "test:desktop": "pnpm --filter @openatelier/web run build:test && playwright test --config tests/desktop/playwright.config.ts",
     "dev:web": "pnpm --filter @openatelier/web run dev"

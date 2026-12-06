@@ -1,4 +1,13 @@
-import type { OpenRequest, OpenResult, OpenService } from '@openatelier/sdk';
+import type {
+  CardId,
+  FocusResult,
+  JsonValue,
+  OpenLocation,
+  OpenRequest,
+  OpenResult,
+  OpenService,
+  TabId,
+} from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import type { OpenRouter } from './open-router.ts';
 
@@ -16,5 +25,13 @@ export class OpenRequestService extends Service implements OpenService {
 
   request(request: OpenRequest): Promise<OpenResult> {
     return this.router.request(this.ctx.fiber, request);
+  }
+
+  locate(kind: string, target: JsonValue): OpenLocation[] {
+    return this.router.locate(this.ctx.fiber, { kind, target });
+  }
+
+  focus(cardId: CardId, tabId: TabId): Promise<FocusResult> {
+    return this.router.focus(this.ctx.fiber, { cardId, tabId });
   }
 }

@@ -1,6 +1,4 @@
 import type { Agent, RpcInput, agentsContract } from '@openatelier/protocol';
-import type { TopicHandle } from '../hosts/topic-subscriptions.ts';
-import type { HostConnectionState } from '../hosts/host-connection.ts';
 import { createChangeNotifier } from '../notifier.ts';
 import type {
   Conversation,
@@ -8,7 +6,9 @@ import type {
   ConversationSync,
   ConversationWindow,
   DraftImage,
-} from './conversation.ts';
+  HostConnectionState,
+  TopicHandle,
+} from '@openatelier/sdk';
 
 /** 建对话的入参（不带 `hostId`）。 */
 export type CreateInput = RpcInput<(typeof agentsContract)['methods']['create']>;
