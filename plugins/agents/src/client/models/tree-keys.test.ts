@@ -1,13 +1,6 @@
 import type { KeyPress } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import {
-  keyActionOf,
-  MENU_KEYS,
-  menuLetterOf,
-  ROW_KEYS,
-  SEARCH_BOX_KEYS,
-  TREE_SHORTCUT_KEYS,
-} from './tree-keys.ts';
+import { keyActionOf, ROW_KEYS, SEARCH_BOX_KEYS, TREE_SHORTCUT_KEYS } from './tree-keys.ts';
 
 interface PressInit {
   readonly code?: string;
@@ -54,17 +47,8 @@ describe('树卡里的键', () => {
     });
   });
 
-  test('Esc 在行上是「返回」，只有已归档视图用它，列表上照旧留给外壳还原放大的卡；在搜索框和菜单里认', () => {
+  test('Esc 在行上是「返回」，只有已归档视图用它，列表上照旧留给外壳还原放大的卡；在搜索框里认', () => {
     expect(keyActionOf(ROW_KEYS, press('Escape'))).toBe('back');
     expect(keyActionOf(SEARCH_BOX_KEYS, press('Escape'))).toBe('escape');
-    expect(keyActionOf(MENU_KEYS, press('Escape'))).toBe('close');
-  });
-
-  test('菜单里按字母：可见的单个字符，统一成大写；带 ⌘ 的、空格、方向键不算', () => {
-    expect(menuLetterOf(press('r'))).toBe('R');
-    expect(menuLetterOf(press('X', { modifiers: ['Shift'] }))).toBe('X');
-    expect(menuLetterOf(press('r', { modifiers: ['Meta'] }))).toBeUndefined();
-    expect(menuLetterOf(press(' '))).toBeUndefined();
-    expect(menuLetterOf(press('ArrowDown'))).toBeUndefined();
   });
 });

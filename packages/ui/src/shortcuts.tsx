@@ -269,6 +269,14 @@ export function useShortcutLabel(id: string): string | undefined {
   return useViewShortcuts().label(id);
 }
 
+/**
+ * 取快捷键显示用的字的函数，给要一次取好几条的地方用（比如拼菜单的每一项）；一条就用 {@link useShortcutLabel}。
+ */
+export function useShortcutLabeler(): (id: string) => string | undefined {
+  const view = useViewShortcuts();
+  return (id) => view.label(id);
+}
+
 /** 按钮提示上带着快捷键的字（「显示隐藏文件 ⇧⌘.」）；这条快捷键设成「不用」了就只有名字。 */
 export function withShortcutLabel(label: string, shortcutLabel: string | undefined): string {
   return shortcutLabel === undefined ? label : `${label} ${shortcutLabel}`;
