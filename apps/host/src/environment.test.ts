@@ -8,6 +8,7 @@ describe('读环境变量', () => {
       home: 'user-home/.openatelier',
       port: 0,
       testCredentialFile: undefined,
+      userHome: 'user-home',
     });
   });
 
@@ -20,7 +21,12 @@ describe('读环境变量', () => {
       },
       'user-home',
     );
-    expect(environment).toEqual({ home: '/data', port: 4321, testCredentialFile: undefined });
+    expect(environment).toEqual({
+      home: '/data',
+      port: 4321,
+      testCredentialFile: undefined,
+      userHome: 'user-home',
+    });
   });
 
   test('OPENATELIER_PORT 没给、不是整数、超出范围都报错，不悄悄用默认端口', () => {
