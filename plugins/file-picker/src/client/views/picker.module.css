@@ -908,6 +908,77 @@
   word-break: break-all;
 }
 
+/* 搜索结果 */
+.results {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 4px;
+  outline: none;
+}
+
+.resultHeading {
+  font-size: 11px;
+  color: var(--oa-fg-xmuted);
+  padding: 8px 10px 4px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.resultRow {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: default;
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.resultRow:hover {
+  background: var(--picker-hover);
+}
+
+.resultNote {
+  flex: none;
+  margin-left: auto;
+  color: var(--oa-fg-xmuted);
+  font-size: 11.5px;
+}
+
+.selected .resultNote {
+  color: var(--picker-selected-text);
+}
+
+.resultEmpty {
+  padding: 10px 12px;
+  color: var(--oa-fg-xmuted);
+  font-size: 12px;
+}
+
+/* 新建文件夹时的名字框 */
+.renameInput {
+  height: 20px;
+  min-width: 160px;
+  max-width: 100%;
+  background: #1e2228;
+  border: 0;
+  outline: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--oa-ring);
+  color: var(--oa-fg);
+  font: inherit;
+  padding: 0 5px;
+}
+
+.tile .renameInput {
+  min-width: 0;
+  width: 94px;
+  text-align: center;
+}
+
 /* 各种情况 */
 .skeleton {
   position: absolute;

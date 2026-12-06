@@ -169,19 +169,12 @@ export function FailureMessage(props: PickerViewProps): ReactNode {
   );
 }
 
-/** 读完了却一行都没有：搜索没命中、目录是空的、只有隐藏文件；有行时什么都不画。 */
+/** 读完了却一行都没有：目录是空的、只有隐藏文件；有行时什么都不画。有搜索词时是搜索结果，不走这里。 */
 export function EmptyMessage(props: { readonly state: PickerState }): ReactNode {
   const { state } = props;
   const { text } = useTextContext();
   if (state.rows.length > 0 || state.listing.status !== 'complete') {
     return null;
-  }
-  if (state.query !== '') {
-    return (
-      <div className={styles.message}>
-        <div role={STATUS_ROLE}>{formatMessage(text.noMatch, { query: state.query })}</div>
-      </div>
-    );
   }
   const detail = state.listing.entries.length === 0 ? text.emptyDirectory : text.onlyHidden;
   return (

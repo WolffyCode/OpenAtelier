@@ -133,16 +133,36 @@ function ListRow(
   );
 }
 
+/** 新建文件夹那一行：选中的样子，文件夹图标后面是名字框。 */
+function NewFolderRow(props: { readonly children: ReactNode }): ReactNode {
+  return (
+    <div className={joinClassNames(styles.row, styles.selected)} style={{ top: 0 }}>
+      <span className={styles.name}>
+        <span className={styles.twistySpace} />
+        <span className={joinClassNames(styles.entryIcon, styles.lookDir)}>
+          <Glyph name={GLYPH.folder} />
+        </span>
+        {props.children}
+      </span>
+    </div>
+  );
+}
+
 /** 列表视图：列头和只画看得见的那几十行；焦点那一行不在视野里时滚进来。 */
-export function ListView(props: PickerViewProps & { readonly actions: RowActions }): ReactNode {
+export function ListView(
+  props: PickerViewProps & { readonly actions: RowActions; readonly newFolder?: ReactNode },
+): ReactNode {
   const { state } = props;
+  // 新建文件夹时最前面多一行名字框，后面的行都往下挪一行
+  const shift = props.newFolder === undefined ? 0 : 1;
   const { text } = useTextContext();
   const scrollerRef = useRef<HTMLDivElement>(null);
   const viewport = useScrollViewport(scrollerRef);
   const [now] = useState(() => Date.now());
   const focusIndex = state.rows.findIndex((row) => row.entry.path === state.selection.focus);
-  useRevealRow(scrollerRef, { index: focusIndex, height: LIST_ROW_HEIGHT });
-  const range = listRowsInView(state.rows.length, viewport);
+  useRevealRow(scrollerRef, { index: focusIndex + shift, height: LIST_ROW_HEIGHT });
+  const range = listRowsInView(state.rows.length + shift, viewport);
+  const first = Math.max(0, range.first - shift);
   return (
     <>
       <ListHeader model={props.model} state={state} />
@@ -154,13 +174,14 @@ export function ListView(props: PickerViewProps & { readonly actions: RowActions
         className={joinClassNames(styles.scroller, subtleScrollbar)}
       >
         <div className={styles.canvas} style={{ height: range.totalHeight }}>
-          {state.rows.slice(range.first, range.end).map((row, offset) => (
+          {shift === 0 ? null : <NewFolderRow>{props.newFolder}</NewFolderRow>}
+          {state.rows.slice(first, range.end - shift).map((row, offset) => (
             <ListRow
               key={row.entry.path}
               model={props.model}
               state={state}
               row={row}
-              index={range.first + offset}
+              index={first + offset + shift}
               actions={props.actions}
               now={now}
             />

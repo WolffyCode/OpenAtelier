@@ -26,7 +26,7 @@ const HUGE = '/huge';
 const SLOW_READ_MS = 3000;
 const ALREADY_ADDED = '已在这棵树里';
 const ENTRIES: Readonly<Record<string, FakeEntrySpec>> = {
-  [`${HOME}/Desktop`]: 'dir',
+  [`${HOME}/Desktop/vscode`]: 'dir',
   [`${LIWA}/src/main.ts`]: 'file',
   [`${LIWA}/README.md`]: 'file',
   [`${DEV}/codex`]: 'dir',
@@ -233,10 +233,119 @@ describe('搜索', () => {
     await expect.element(search).not.toHaveFocus();
   });
 
-  test('没命中写一句', async () => {
+  test('结果分两段：这个目录里的，和后台找到的别处的目录（重复的不列）', async () => {
+    await showAt(DEV);
+    await userEvent.fill(page.getByRole('searchbox'), 'code');
+    const results = page.getByRole('listbox', { name: '搜索结果' });
+    await expect.element(results.getByText('这个目录里（1）')).toBeVisible();
+    await expect.element(results.getByRole('option', { name: 'codex' })).toBeVisible();
+    await expect.element(results.getByText('这台电脑上的其他位置')).toBeVisible();
+    await expect.element(results.getByRole('option', { name: 'vscode' })).toBeVisible();
+    expect(results.getByRole('option', { name: 'codex' }).elements()).toHaveLength(1);
+  });
+
+  test('哪儿都没有时两段各写一句', async () => {
     await showAt(DEV);
     await userEvent.fill(page.getByRole('searchbox'), 'zzz');
-    await expect.element(page.getByText('没有名字里含「zzz」的项')).toBeVisible();
+    await expect.element(page.getByText('没有名字里带「zzz」的')).toBeVisible();
+    await expect.element(page.getByText('别处也没有')).toBeVisible();
+  });
+
+  test('↓ 在结果里选，↩ 打开：目录进去、搜索词清掉', async () => {
+    const { model } = await showAt(DEV);
+    await userEvent.fill(page.getByRole('searchbox'), 'code');
+    await expect.element(option('vscode')).toBeVisible();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    await expect.element(option('vscode')).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{Enter}');
+    await settled(model, `${HOME}/Desktop/vscode`);
+    expect(model.getState().query).toBe('');
+  });
+});
+
+describe('前往路径', () => {
+  test('打 ~/Deve 按 Tab 补成 ~/Developer/；结果是「前往」和「下一级」，↩ 进去', async () => {
+    const { model } = await showAt(HOME);
+    const search = page.getByRole('searchbox');
+    await userEvent.fill(search, '~/Deve');
+    await userEvent.keyboard('{Tab}');
+    await expect.element(search).toHaveValue('~/Developer/');
+    await expect.element(page.getByText('下一级（Tab 补全）')).toBeVisible();
+    await expect.element(option('liwa')).toBeVisible();
+    await expect.element(page.getByText('↩ 前往')).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    await settled(model, DEV);
+  });
+
+  test('前往不存在的路径：提示找不到，留在原处，字留着', async () => {
+    const { model } = await showAt(DEV);
+    const search = page.getByRole('searchbox');
+    await userEvent.fill(search, '~/nope');
+    await expect.element(page.getByText('找不到这个目录')).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByText('找不到 ~/nope')).toBeVisible();
+    expect(model.getState().listing.path).toBe(DEV);
+    await expect.element(search).toHaveValue('~/nope');
+  });
+
+  test('⌘⇧G 在搜索框里填上当前目录、聚焦它', async () => {
+    await showAt(DEV);
+    await userEvent.keyboard('{Meta>}{Shift>}g{/Shift}{/Meta}');
+    const search = page.getByRole('searchbox');
+    await expect.element(search).toHaveValue('~/Developer/');
+    await expect.element(search).toHaveFocus();
+  });
+});
+
+describe('新建文件夹', () => {
+  test('⌘⇧N：最前面多一项「未命名文件夹」，改名按 ↩ 建好、提示、选中它', async () => {
+    const { model } = await showAt(DEV, { allowCreateFolder: true });
+    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
+    const name = page.getByRole('textbox', { name: '新文件夹的名字' });
+    await expect.element(name).toHaveValue('未命名文件夹');
+    await expect.element(name).toHaveFocus();
+    await userEvent.keyboard('quartz{Enter}');
+    await expect.element(page.getByText('已新建「quartz」')).toBeVisible();
+    await expect.element(option('quartz')).toHaveAttribute('aria-selected', 'true');
+    expect(model.getState().target.paths).toEqual([`${DEV}/quartz`]);
+  });
+
+  test('Esc 不建；名字带 / 时不建、提示；重名提示', async () => {
+    const { model, files } = await showAt(DEV, { allowCreateFolder: true });
+    await userEvent.click(page.getByRole('button', { name: '新建文件夹' }));
+    await userEvent.keyboard('{Escape}');
+    await expect
+      .element(page.getByRole('textbox', { name: '新文件夹的名字' }))
+      .not.toBeInTheDocument();
+    await userEvent.click(page.getByRole('button', { name: '新建文件夹' }));
+    await userEvent.keyboard('a/b{Enter}');
+    await expect.element(page.getByText('名字不能空，也不能带 / \\ :')).toBeVisible();
+    await userEvent.click(page.getByRole('button', { name: '新建文件夹' }));
+    await userEvent.keyboard('liwa{Enter}');
+    await expect.element(page.getByText('已经有同名的了')).toBeVisible();
+    expect(files.calls.filter((call) => call.method === 'mkdir')).toHaveLength(0);
+    expect(model.getState().listing.path).toBe(DEV);
+  });
+
+  test('图标里也在最前面；分栏里先换成列表；不允许时没有按钮、⌘⇧N 不做事', async () => {
+    const { model } = await showAt(DEV, { allowCreateFolder: true });
+    await userEvent.keyboard('{Meta>}1{/Meta}');
+    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
+    await expect.element(page.getByRole('textbox', { name: '新文件夹的名字' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Meta>}3{/Meta}');
+    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
+    await expect.element(page.getByText('分栏里没地方改名，先换成列表')).toBeVisible();
+    await expect.poll(() => model.getState().view).toBe('list');
+  });
+
+  test('调用方不允许时没有「新建文件夹」', async () => {
+    await showAt(DEV);
+    await userEvent.keyboard('{Meta>}{Shift>}n{/Shift}{/Meta}');
+    await expect.element(page.getByRole('button', { name: '新建文件夹' })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('textbox', { name: '新文件夹的名字' }))
+      .not.toBeInTheDocument();
   });
 });
 

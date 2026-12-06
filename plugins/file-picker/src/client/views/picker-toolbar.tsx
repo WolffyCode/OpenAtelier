@@ -220,7 +220,7 @@ function SearchBox(
         type={SEARCH_TYPE}
         className={styles.searchInput}
         aria-label={text.search}
-        placeholder={text.search}
+        placeholder={text.searchPlaceholder}
         spellCheck={false}
         autoComplete={OFF}
         value={state.query}
