@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { choiceForProvider, currentChoiceOf, defaultChoiceOf, withModel } from './chat-choice.ts';
+import {
+  choiceForProvider,
+  cliReadinessOf,
+  currentChoiceOf,
+  defaultChoiceOf,
+  withModel,
+} from './chat-choice.ts';
 import { agentOf, conversationOf, providersOf } from './chat-test-data.ts';
 
 const [CLAUDE, CODEX] = providersOf();
@@ -89,4 +95,14 @@ describe('选 CLI、模型、强度、模式', () => {
     });
     expect(currentChoiceOf({ ...live, stagedSwitch: draftChoice })).toBe(draftChoice);
   });
+});
+
+test('新对话能不能发：有选择就能；列表没到、还有在加载的是加载中；都用不了是没有', () => {
+  const unavailable = { status: 'unavailable', error: '没装' } as const;
+  expect(cliReadinessOf({ provider: 'claude' }, null)).toBe('ready');
+  expect(cliReadinessOf(null, null)).toBe('loading');
+  expect(cliReadinessOf(null, providersOf({ codex: { status: 'loading' } }))).toBe('loading');
+  expect(cliReadinessOf(null, providersOf({ claude: unavailable, codex: unavailable }))).toBe(
+    'none',
+  );
 });

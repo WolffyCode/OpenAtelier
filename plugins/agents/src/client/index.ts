@@ -14,6 +14,7 @@ export const inject = [
   'hosts',
   'agents',
   'workspaces',
+  'fs',
 ];
 
 /** 登记对话树、对话卡的组件和卡片类型，以及自带的输入区选择器；插件卸掉时登记自动撤掉。 */

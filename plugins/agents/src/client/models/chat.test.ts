@@ -1,4 +1,9 @@
-import type { Conversation, PermissionRequest } from '@openatelier/sdk';
+import {
+  workspaceSchema,
+  type Conversation,
+  type PermissionRequest,
+  type PickResult,
+} from '@openatelier/sdk';
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { chatModel } from './chat.ts';
@@ -7,16 +12,19 @@ import {
   conversationOf,
   providersOf,
   TEST_AGENT_ID,
+  TEST_HOME,
   TEST_HOST,
   TEST_WORKSPACE,
 } from './chat-test-data.ts';
 import {
   createFakeAgents,
   createFakeConversations,
+  createFakeFs,
   createFakeHosts,
   createFakeWorkspaces,
   onlineConnection,
 } from './chat-test-services.ts';
+import { fakeFilePicker } from './test-services.ts';
 
 const PARAMS = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 const EMPTY_DRAFT = { text: '', images: [], workspaceId: null, choice: null };
@@ -27,7 +35,15 @@ interface Setup {
   readonly recentAgents?: Parameters<typeof createFakeConversations>[1];
   readonly providers?: ReturnType<typeof providersOf>;
   readonly failures?: Parameters<typeof createFakeAgents>[0]['failures'];
+  readonly picked?: PickResult;
 }
+
+const NOTES = workspaceSchema.parse({
+  id: 'ws-notes',
+  path: `${TEST_HOME}/notes`,
+  name: 'notes',
+  kind: 'project',
+});
 
 // 一张对话卡的模型，接上假的共享对话数据、连接、对话服务和真的渲染器登记表
 async function startChat(setup: Setup = {}) {
@@ -40,16 +56,19 @@ async function startChat(setup: Setup = {}) {
     listProviders: { providers: setup.providers ?? providersOf() },
     ...(setup.failures === undefined ? {} : { failures: setup.failures }),
   });
+  const filePicker = fakeFilePicker(setup.picked ?? null);
   const model = await createTestModel(chatModel, PARAMS, {
     conversations: conversations.service,
     hosts: hosts.hosts,
     agents: agents.proxy,
-    workspaces: createFakeWorkspaces(),
+    workspaces: createFakeWorkspaces([NOTES]),
+    fs: createFakeFs(),
+    filePicker: filePicker.service,
     chatRenderers: createTestChatRenderers().registry,
   });
   // 等 CLI 列表那次调用回来
   await Promise.resolve();
-  return { model, conversations, hosts, agents };
+  return { model, conversations, hosts, agents, filePicker };
 }
 
 function draftConversation(): Conversation {
@@ -242,5 +261,38 @@ describe('对话卡的模型', () => {
     await model.dispatch('refreshProviders', {});
     await Promise.resolve();
     expect(agents.calls.filter((call) => call.method === 'listProviders')).toHaveLength(2);
+  });
+});
+
+describe('给新对话选别的目录', () => {
+  test('只能在草稿所在的那台电脑上选；选好就打开它、把草稿放进去', async () => {
+    const { model, conversations, filePicker } = await startChat({
+      conversation: draftConversation(),
+      picked: { hostId: TEST_HOST, paths: [NOTES.path] },
+    });
+    await model.dispatch('pickDraftWorkspace', {});
+    expect(filePicker.picks).toMatchObject([
+      { hostId: TEST_HOST, lockHost: true, mode: 'directory' },
+    ]);
+    expect(conversations.drafts.at(-1)).toEqual({ workspaceId: NOTES.id });
+  });
+
+  test('取消时什么都不变；打不开时把原因交给界面', async () => {
+    const canceled = await startChat({ conversation: draftConversation() });
+    const before = canceled.conversations.drafts.length;
+    await canceled.model.dispatch('pickDraftWorkspace', {});
+    expect(canceled.conversations.drafts).toHaveLength(before);
+    const missing = await startChat({
+      conversation: draftConversation(),
+      picked: { hostId: TEST_HOST, paths: ['/data/gone'] },
+    });
+    await expect(missing.model.dispatch('pickDraftWorkspace', {})).rejects.toThrow(
+      '没有这个目录：/data/gone',
+    );
+  });
+
+  test('主目录从文件服务取，路径里写成 ~ 用', async () => {
+    const { model } = await startChat({ conversation: draftConversation() });
+    await expect.poll(() => model.getState().sources.homePath).toBe(TEST_HOME);
   });
 });

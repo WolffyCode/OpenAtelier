@@ -1,0 +1,326 @@
+/* 输入区的弹层和多栏选择器：安静的底，选中只是浅浅一层，主角是连着选中项的细线 */
+
+.popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  background: #252931;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 24px 70px rgba(0, 0, 0, 0.5);
+  color: var(--oa-fg);
+  font-size: var(--oa-font-size);
+  outline: none;
+  animation: rise 0.2s var(--oa-ease);
+}
+
+.popover:focus-visible {
+  border-radius: 14px;
+  outline: none;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+.columns {
+  position: relative;
+  display: grid;
+  align-items: start;
+  column-gap: 34px;
+  padding: 12px 14px;
+}
+
+.single {
+  grid-template-columns: 262px;
+}
+
+.column {
+  min-width: 0;
+}
+
+.columnTitle {
+  padding: 0 10px 8px;
+  color: var(--oa-fg-xmuted);
+  font-size: 11px;
+  transition: color 0.2s;
+}
+
+.active .columnTitle {
+  color: var(--oa-fg-muted);
+}
+
+.search {
+  width: 100%;
+  margin: 0 0 7px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  font-size: 12.5px;
+}
+
+/* 滚动条有溢出就淡淡地在，看着约 3px；上下还有内容的那一边渐隐 */
+.list {
+  position: relative;
+  height: var(--list-height, 206px);
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  mask: linear-gradient(
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
+}
+
+.search + .list {
+  height: calc(var(--list-height, 206px) - 38px);
+}
+
+.list::-webkit-scrollbar {
+  width: 7px;
+}
+
+.list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.16) padding-box;
+}
+
+.list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3) padding-box;
+}
+
+.highlight {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  left: 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+  transition:
+    transform 0.28s var(--oa-ease),
+    height 0.28s var(--oa-ease),
+    background 0.2s;
+}
+
+.active .highlight {
+  background: rgba(255, 255, 255, 0.115);
+}
+
+.heading {
+  overflow: hidden;
+  padding: 9px 10px 4px;
+  color: var(--oa-fg-xmuted);
+  font: 11px var(--oa-font-mono);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row {
+  --bars-color: #8b939f;
+
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.row:hover:not(:disabled),
+.row[aria-checked='true'] {
+  color: var(--oa-fg);
+}
+
+.row[aria-checked='true'] {
+  --bars-color: var(--oa-accent-bright);
+}
+
+.row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.rowLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.inUse {
+  display: inline-flex;
+  color: var(--oa-accent-bright);
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wires path {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.faintWire {
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 1.2;
+}
+
+.wire {
+  stroke-width: 1.7;
+  filter: drop-shadow(0 0 5px rgba(120, 190, 235, 0.4));
+  transition: d 0.3s var(--oa-ease);
+}
+
+.spark {
+  stroke: #fff;
+  stroke-dasharray: 9 400;
+  stroke-width: 1.7;
+  opacity: 0.85;
+  transition: d 0.3s var(--oa-ease);
+  animation: spark 3.6s linear infinite;
+}
+
+@keyframes spark {
+  from {
+    stroke-dashoffset: 12;
+  }
+
+  33%,
+  to {
+    stroke-dashoffset: -300;
+  }
+}
+
+.wireEnd {
+  fill: #252931;
+  stroke-width: 1.6;
+  transition:
+    cx 0.3s var(--oa-ease),
+    cy 0.3s var(--oa-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spark {
+    display: none;
+  }
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 14px 0 22px;
+  border: 0;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-font-size-small);
+}
+
+.footerButton {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -3px -10px;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.footerButton:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--oa-fg);
+}
+
+.menu {
+  --list-height: auto;
+
+  min-width: 190px;
+  padding: 6px;
+}
+
+.menu .row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.menu .row[aria-checked='true'] {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.menu .danger {
+  color: var(--oa-danger);
+}
+
+.modelColumns:not(.single) {
+  grid-template-columns: 148px 152px 174px 140px;
+}
+
+.placeColumns {
+  --list-height: 214px;
+
+  grid-template-columns: 158px 250px;
+}
+
+.online {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--oa-accent-bright);
+  box-shadow: 0 0 0 3px rgba(124, 203, 160, 0.16);
+}
+
+.offline {
+  background: #6b7280;
+  box-shadow: none;
+}

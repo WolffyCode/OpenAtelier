@@ -5,7 +5,6 @@ import {
   type ProviderChoice,
   type ProviderInfo,
   type QueueState,
-  type Workspace,
   type WorkspaceId,
 } from '@openatelier/sdk';
 import {
@@ -29,10 +28,13 @@ import {
   type RefObject,
 } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
+import { cliReadinessOf } from '../models/chat-choice.ts';
 import { composerKeyAction } from '../models/chat-keys.ts';
-import { ChatPopover } from './chat-popover.tsx';
-import styles from './chat.module.css';
+import type { ChatPlace } from '../models/chat-view-model.ts';
 import { ROLES } from './aria.ts';
+import { FixedPlace, PlaceStrip } from './chat-place.tsx';
+import { ChatStarters } from './chat-starters.tsx';
+import styles from './composer.module.css';
 
 /** 输入框上方的红字。`canRetry` 为真时右边有「重试」：只有发送失败能原样再发一次。 */
 export interface ComposerError {
@@ -47,14 +49,19 @@ export interface ComposerProps {
   readonly draftText: string;
   readonly choice: ProviderChoice | null;
   readonly providers: readonly ProviderInfo[] | null;
+  readonly recallChoice: (providerId: string) => ProviderChoice | null;
   readonly isRunning: boolean;
   readonly hasPending: boolean;
   /** 只读的页面、连不上后台时：能看不能发。 */
   readonly isDisabled: boolean;
   /** 这张卡里自己发过的消息，最新的在后。 */
   readonly sentTexts: readonly string[];
-  readonly workspaces: readonly Workspace[];
-  readonly workspaceId: WorkspaceId | null;
+  /** 还没发过第一条：输入框上沿能换电脑和目录，下面有几个常用的开头。 */
+  readonly isEmptyDraft: boolean;
+  /** 现在该把焦点放进输入框：刚打开一个新对话时。 */
+  readonly shouldTakeFocus: boolean;
+  readonly onFocusTaken: () => void;
+  readonly place: ChatPlace;
   readonly queue: QueueState | null;
   /** 暂存的换 CLI 换成了什么（写在提示里）；没有时为 `null`。 */
   readonly switchTarget: string | null;
@@ -65,8 +72,10 @@ export interface ComposerProps {
   readonly onStop: () => void;
   readonly onChoice: (choice: ProviderChoice) => void;
   readonly onCancelSwitch: () => void;
-  /** 换位置；`null` 是不放项目。 */
+  /** 换目录；`null` 是不放项目。 */
   readonly onWorkspace: (workspaceId: WorkspaceId | null) => void;
+  /** 经文件选择器选别的目录。 */
+  readonly onPickWorkspace: () => void;
   /** 撤回一条排队的消息，文字放回输入框。 */
   readonly onEditQueued: (messageId: string) => void;
   /** 现在就发这一条和排在它前面的。 */
@@ -77,20 +86,18 @@ export interface ComposerProps {
 const TOOLBAR = 'toolbar';
 const ABOVE_INPUT = 'above-input';
 const ATTACHMENTS = 'attachments';
-const SETTINGS_ICON = 'settings';
+const ADVANCED_ICON = 'sliders-horizontal';
 const SEND_ICON = 'arrow-up';
 const STOP_ICON = 'square';
-const FOLDER_ICON = 'folder';
-const NO_PROJECT_ICON = 'minus';
-const NO_PROJECT_KEY = 'no-project';
-const CHEVRON_ICON = 'chevron-down';
-const ICON_SIZE = 14;
-const SMALL_ICON = 12;
+const ICON_SIZE = 15;
+const STOP_SIZE = 12;
 const PLAIN_BUTTON = 'button';
 const STEER = 'steer';
 const QUEUE = 'queue';
 // 对话卡声明的「排队」快捷键的 id（components.ts）
 const QUEUE_SHORTCUT = 'queue';
+// 控件按它找到输入框，量还剩多宽
+const INPUT_BOX = { 'data-chat-input': '' };
 
 /**
  * 输入框的文字：打字时先改自己这份，再交给共享的草稿；草稿那边变了（别处的输入框改了、没发出去被放回来）才跟过来。
@@ -126,103 +133,6 @@ function useDraftText(draftText: string, onTextChange: (text: string) => void) {
     setText(next);
   }, []);
   return { text, change, clearForSend, resync };
-}
-
-interface LocationProps {
-  readonly isDraft: boolean;
-  readonly workspaces: readonly Workspace[];
-  readonly workspaceId: WorkspaceId | null;
-  readonly cwd: string | null;
-  readonly isDisabled: boolean;
-  readonly onWorkspace: (workspaceId: WorkspaceId | null) => void;
-}
-
-/** 位置下拉里的一项：一个项目目录，或者「不放项目」（`id` 为 `null`）。 */
-interface LocationItem {
-  readonly id: WorkspaceId | null;
-  readonly name: string;
-  readonly path: string | undefined;
-}
-
-// 「不放项目」排在最前：跟选目录对称，放不放都在同一个下拉里
-function locationItemsOf(workspaces: readonly Workspace[], noProject: string): LocationItem[] {
-  const projects = workspaces.map((workspace) => ({
-    id: workspace.id,
-    name: workspace.name,
-    path: workspace.path,
-  }));
-  return [{ id: null, name: noProject, path: undefined }, ...projects];
-}
-
-function LocationPicker(props: LocationProps): ReactNode {
-  const text = useText(chatMessages);
-  const [isOpen, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const current = props.workspaces.find((workspace) => workspace.id === props.workspaceId);
-  const label = current?.name ?? props.cwd?.split('/').at(-1) ?? text.noProject;
-  if (!props.isDraft) {
-    return (
-      <span className={styles.location} title={text.locationLocked}>
-        <Icon name={FOLDER_ICON} size={SMALL_ICON} />
-        {label}
-      </span>
-    );
-  }
-  return (
-    <span className={styles.anchor}>
-      <button
-        type={PLAIN_BUTTON}
-        className={joinClassNames(styles.location, styles.locationButton)}
-        aria-label={text.location}
-        aria-expanded={isOpen}
-        disabled={props.isDisabled}
-        onClick={() => setOpen(!isOpen)}
-      >
-        <Icon name={FOLDER_ICON} size={SMALL_ICON} />
-        {label}
-        <Icon name={CHEVRON_ICON} size={SMALL_ICON} />
-      </button>
-      <ChatPopover isOpen={isOpen} onClose={close} label={text.location} className={styles.menu}>
-        {locationItemsOf(props.workspaces, text.noProject).map((item) => (
-          <button
-            key={item.id ?? NO_PROJECT_KEY}
-            type={PLAIN_BUTTON}
-            role={ROLES.menuItemRadio}
-            aria-checked={item.id === props.workspaceId}
-            className={joinClassNames(styles.menuItem, item.id === props.workspaceId && styles.on)}
-            title={item.path}
-            onClick={() => {
-              props.onWorkspace(item.id);
-              close();
-            }}
-          >
-            <Icon name={item.id === null ? NO_PROJECT_ICON : FOLDER_ICON} size={SMALL_ICON} />
-            {item.name}
-          </button>
-        ))}
-      </ChatPopover>
-    </span>
-  );
-}
-
-function SettingsButton(props: { readonly isDisabled: boolean }): ReactNode {
-  const text = useText(chatMessages);
-  const [isOpen, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  return (
-    <span className={styles.anchor}>
-      <IconButton
-        icon={SETTINGS_ICON}
-        label={text.settings}
-        iconSize={ICON_SIZE}
-        disabled={props.isDisabled}
-        onClick={() => setOpen(!isOpen)}
-      />
-      <ChatPopover isOpen={isOpen} onClose={close} label={text.settings}>
-        <div className={styles.popoverNote}>{text.settingsLater}</div>
-      </ChatPopover>
-    </span>
-  );
 }
 
 /** 排队的消息：每条右边「编辑 · 立即发 · 取消」。 */
@@ -306,8 +216,13 @@ function Notices(props: ComposerProps): ReactNode {
 /** 输入框下面那行右边的一句；运行中那句里「排队」的键从快捷键模型取，用户设成不用了就不提它。 */
 function useHint(props: ComposerProps, text: ReturnType<typeof chatMessages.pick>): string {
   const queueKey = useShortcutLabel(QUEUE_SHORTCUT);
-  if (props.session.isDraft) {
-    return text.draftHint;
+  if (props.isEmptyDraft) {
+    const hints = {
+      ready: text.draftHint,
+      loading: text.providersLoadingHint,
+      none: text.noCliAvailableHint,
+    };
+    return hints[cliReadinessOf(props.choice, props.providers)];
   }
   if (props.hasPending) {
     return text.pendingHint;
@@ -370,7 +285,13 @@ function SendButton(props: {
   const text = useText(chatMessages);
   if (props.isRunning && props.isEmpty) {
     return (
-      <IconButton icon={STOP_ICON} label={text.stop} iconSize={ICON_SIZE} onClick={props.onStop} />
+      <IconButton
+        icon={STOP_ICON}
+        label={text.stop}
+        iconSize={STOP_SIZE}
+        className={joinClassNames(styles.send, styles.stop)}
+        onClick={props.onStop}
+      />
     );
   }
   return (
@@ -385,10 +306,6 @@ function SendButton(props: {
   );
 }
 
-/**
- * 输入区：输入框上方的提示（暂存的切换、排队的消息、没发出去），输入框，下面一排（插件控件、⚙、发送或停止），
- * 再下面一行（位置、当前该知道的一句话）。
- */
 /**
  * 没发出去：文字已经放回共享的草稿，可「清空」和「放回」常在同一刻到，输入框看不到变化。出现失败提示的那一刻，
  * 输入框是空的就从草稿把字拿回来；同一次失败只拿一次，免得盖掉用户之后自己清空的。
@@ -411,11 +328,49 @@ function useRestoreOnError(
   }, [error, draftText, text, resync]);
 }
 
+/** 刚打开新对话时把焦点放进输入框，放好了说一声。 */
+function useWantedFocus(
+  inputRef: RefObject<HTMLTextAreaElement | null>,
+  shouldTakeFocus: boolean,
+  onFocusTaken: () => void,
+): void {
+  useEffect(() => {
+    if (shouldTakeFocus) {
+      inputRef.current?.focus({ preventScroll: true });
+      onFocusTaken();
+    }
+  }, [inputRef, shouldTakeFocus, onFocusTaken]);
+}
+
+/** 从外面往输入框里放字：控件在光标处插一段，点开头整句换上。 */
+function useInputText(
+  inputRef: RefObject<HTMLTextAreaElement | null>,
+  draft: ReturnType<typeof useDraftText>,
+) {
+  return {
+    insertText: (inserted: string) => {
+      const start = inputRef.current?.selectionStart ?? draft.text.length;
+      const end = inputRef.current?.selectionEnd ?? draft.text.length;
+      draft.change(draft.text.slice(0, start) + inserted + draft.text.slice(end));
+    },
+    replaceText: (next: string) => {
+      draft.change(next);
+      inputRef.current?.focus({ preventScroll: true });
+    },
+  };
+}
+
+/**
+ * 输入区：输入框上方的提示（暂存的切换、排队的消息、没发出去），输入框，下面一排（插件控件、高级配置、发送或停止），
+ * 再下面一行（当前该知道的一句话）。还没发过第一条时输入框上沿是电脑和目录，发出以后缩到下面那行左边，只显示。
+ */
 export function ChatComposer(props: ComposerProps): ReactNode {
   const draft = useDraftText(props.draftText, props.onTextChange);
   useRestoreOnError(props.error?.text ?? null, props.draftText, draft);
   const send = (whileRunning: 'steer' | 'queue') => {
-    if (draft.text.trim().length === 0) {
+    // 新对话还没有能用的 CLI 时发不出去：字留在输入框里，下面那行写着为什么
+    const canSend = cliReadinessOf(props.choice, props.providers) === 'ready';
+    if (draft.text.trim().length === 0 || !canSend) {
       return;
     }
     draft.clearForSend();
@@ -425,37 +380,68 @@ export function ChatComposer(props: ComposerProps): ReactNode {
   const { isRunning } = props;
   useShortcut(QUEUE_SHORTCUT, props.isDisabled ? undefined : () => send(isRunning ? QUEUE : STEER));
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const insertText = (inserted: string) => {
-    const start = inputRef.current?.selectionStart ?? draft.text.length;
-    const end = inputRef.current?.selectionEnd ?? draft.text.length;
-    draft.change(draft.text.slice(0, start) + inserted + draft.text.slice(end));
-  };
+  useWantedFocus(inputRef, props.shouldTakeFocus, props.onFocusTaken);
+  const { insertText, replaceText } = useInputText(inputRef, draft);
   const controlProps = {
     scope: props.scope,
     session: props.session,
     draftText: draft.text,
     choice: props.choice,
+    isSwitchStaged: props.switchTarget !== null,
     providers: props.providers,
+    recallChoice: props.recallChoice,
     actions: { insertText, setChoice: props.onChoice },
   };
   return (
     <div className={styles.composer}>
       <Notices {...props} onSend={send} />
       <ComposerControls slot={ABOVE_INPUT} {...controlProps} />
-      <InputBox
-        composer={{ ...props, onSend: send }}
-        draft={draft}
-        inputRef={inputRef}
-        controlProps={controlProps}
-      />
+      <div className={joinClassNames(styles.tray, props.isEmptyDraft && styles.trayOpen)}>
+        {props.isEmptyDraft ? (
+          <PlaceStrip
+            place={props.place}
+            isDisabled={props.isDisabled}
+            onPick={(workspaceId) => {
+              props.onWorkspace(workspaceId);
+              // 选完目录接着打字
+              inputRef.current?.focus({ preventScroll: true });
+            }}
+            onPickOther={props.onPickWorkspace}
+          />
+        ) : null}
+        <InputBox
+          composer={{ ...props, onSend: send }}
+          draft={draft}
+          inputRef={inputRef}
+          controlProps={controlProps}
+        />
+      </div>
       <BelowRow {...props} />
+      {props.isEmptyDraft ? (
+        <ChatStarters
+          isHidden={props.place.workspaceId === null || draft.text !== ''}
+          isDisabled={props.isDisabled}
+          onPick={replaceText}
+        />
+      ) : null}
     </div>
   );
 }
 
 type ControlProps = Omit<ComponentProps<typeof ComposerControls>, 'slot'>;
 
-/** 输入框本身：附件区、文字、下面一排（插件控件、⚙、发送或停止）。 */
+/** 高级配置：先占位，有图标和字，点了没反应；放什么以后再定。 */
+function AdvancedPlaceholder(): ReactNode {
+  const text = useText(chatMessages);
+  return (
+    <span className={styles.advanced} title={text.advancedSettingsLater}>
+      <Icon name={ADVANCED_ICON} size={ICON_SIZE} />
+      <span className={styles.advancedName}>{text.advancedSettings}</span>
+    </span>
+  );
+}
+
+/** 输入框本身：附件区、文字、下面一排（插件控件、高级配置、发送或停止）。 */
 function InputBox(props: {
   readonly composer: ComposerProps;
   readonly draft: ReturnType<typeof useDraftText>;
@@ -468,29 +454,29 @@ function InputBox(props: {
   const onKeyDown = useComposerKeys(composer, draft.text, draft.change);
   const placeholder = placeholderOf(composer, text);
   return (
-    <div className={joinClassNames(styles.inputBox, isDisabled && styles.disabled)}>
+    <div className={joinClassNames(styles.inputBox, isDisabled && styles.disabled)} {...INPUT_BOX}>
       <div className={styles.attachments}>
         <ComposerControls slot={ATTACHMENTS} {...controlProps} />
       </div>
       <textarea
         ref={props.inputRef}
-        className={joinClassNames(styles.input, subtleScrollbar)}
+        className={joinClassNames(styles.input, props.composer.isEmptyDraft && styles.roomy)}
         value={draft.text}
         placeholder={placeholder}
         aria-label={placeholder}
         disabled={isDisabled}
-        rows={2}
+        rows={1}
         onChange={(event) => draft.change(event.target.value)}
         onKeyDown={onKeyDown}
       />
       <div className={styles.toolbar}>
         <ComposerControls slot={TOOLBAR} {...controlProps} />
-        <SettingsButton isDisabled={isDisabled} />
+        <AdvancedPlaceholder />
         <span className={styles.toolbarGap} />
         <SendButton
           isRunning={composer.isRunning}
           isEmpty={draft.text.trim().length === 0}
-          isDisabled={isDisabled}
+          isDisabled={isDisabled || composer.choice === null}
           onSend={() => composer.onSend(STEER)}
           onStop={composer.onStop}
         />
@@ -504,14 +490,7 @@ function BelowRow(props: ComposerProps): ReactNode {
   const hint = useHint(props, text);
   return (
     <div className={styles.below}>
-      <LocationPicker
-        isDraft={props.session.isDraft}
-        workspaces={props.workspaces}
-        workspaceId={props.workspaceId}
-        cwd={props.session.cwd}
-        isDisabled={props.isDisabled}
-        onWorkspace={props.onWorkspace}
-      />
+      {props.isEmptyDraft ? null : <FixedPlace place={props.place} />}
       <span className={styles.hint}>{hint}</span>
     </div>
   );
