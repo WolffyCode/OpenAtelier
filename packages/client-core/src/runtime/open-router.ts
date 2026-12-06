@@ -98,7 +98,7 @@ export class OpenRouter {
   }
 
   /**
-   * 处理一次打开请求；`fiber` 是调用方所在的 fiber。
+   * 处理一次打开请求；`fiber` 是调用方所在的 fiber。打开了的，等接收页签的模型建好（或者建失败）再回。
    * @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema、投递的命令失败时
    */
   async request(fiber: Fiber, request: OpenRequest): Promise<OpenResult> {
@@ -136,8 +136,13 @@ export class OpenRouter {
       viewCol: this.host.viewColOf(source.canvasId),
     });
     this.emit({ ...about, ...delivery });
-    // 交代提示（比如跳到第几行）不影响打开的结果，它自己的错误记日志
-    void this.reveal(delivery.tabId, { target: tab.params, hints: request.hints ?? null });
+    // 等接收页签的模型建好再回：调用方拿到结果就能放手交给它的东西（比如刚建的对话草稿），对方已经接住了。
+    // 建不起来也照样回，打开本身是成功的
+    const model = await this.host.whenTabReady(delivery.tabId);
+    if (model !== undefined) {
+      // 交代提示（比如跳到第几行）不影响打开的结果，它自己的错误记日志
+      void this.reveal(model, { target: tab.params, hints: request.hints ?? null });
+    }
     return { status: delivery.status, cardId: delivery.cardId, tabId: delivery.tabId };
   }
 
@@ -248,17 +253,13 @@ export class OpenRouter {
   }
 
   private async reveal(
-    tabId: TabId,
+    model: ModelInstance,
     input: { target: JsonValue; hints: JsonValue },
   ): Promise<void> {
-    const model = await this.host.whenTabReady(tabId);
-    if (model === undefined) {
-      return;
-    }
     try {
       await model.dispatch(REVEAL_COMMAND, input);
     } catch (error) {
-      this.host.logError(`页签 ${tabId} 的 ${REVEAL_COMMAND} 出错了`, error);
+      this.host.logError(`页签 ${model.id} 的 ${REVEAL_COMMAND} 出错了`, error);
     }
   }
 }

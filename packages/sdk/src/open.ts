@@ -63,7 +63,11 @@ export type FocusResult =
  * `locate`、`focus` 只看发起页签那张画布。
  */
 export interface OpenService {
-  /** @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema 时 */
+  /**
+   * 回 `opened`、`focused` 时，接收页签的模型已经建好（建不起来的也照样回）：调用方拿到结果就能放手交给它的东西，
+   * 比如 `ctx.conversations.createDraft` 的引用——接收方在 `create` 或 `start` 里拿起的引用这时已经拿起了。
+   * @throws（Promise 失败）认不出发起的页签、`target` 不合接收组件的参数 schema 时
+   */
   request(request: OpenRequest): Promise<OpenResult>;
   /**
    * 画布上已经显示着这个东西的页签，按画布上卡和页签的顺序；没有时是空数组。认「已经开着」跟 `request` 是同一套

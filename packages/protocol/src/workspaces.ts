@@ -11,6 +11,9 @@ export const workspaceKindSchema = z.enum(['project', 'private']);
 /** 目录的种类，见 {@link workspaceKindSchema}。 */
 export type WorkspaceKind = z.output<typeof workspaceKindSchema>;
 
+/** 私有目录都放在 host 数据目录（`$OPENATELIER_HOME`）下的这个子目录里，每个对话一个，以对话 id 命名。 */
+export const PRIVATE_WORKSPACES_DIRECTORY = 'private';
+
 /**
  * 目录：某台 host 上的一个本地目录（引擎里的工作区）。对话都属于某个目录。
  * 对照引擎的工作区描述，只留 id、目录和显示名，加上 host 按路径算出来的种类。
