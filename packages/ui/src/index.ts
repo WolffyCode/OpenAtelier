@@ -29,6 +29,7 @@ export { LocaleProvider, useDisplayText, useLocale, useText } from './i18n.tsx';
 export { hasIcon, Icon } from './icons.tsx';
 export { Markdown } from './markdown.tsx';
 export { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
+export { pressRequestKey, requestKeyProps, type RequestKey } from './request-keys.ts';
 export { subtleScrollbar } from './scrollbar.ts';
 export {
   KeyCap,

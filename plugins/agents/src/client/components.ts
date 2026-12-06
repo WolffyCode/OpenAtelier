@@ -64,6 +64,9 @@ const conversationTree = defineComponent({
   ],
 });
 
+// 内容最宽 720，加上两边的提问大纲和滚动条；占满画布的高
+const CHAT_SIZE = { w: 14, h: 16 };
+
 const CHAT_ICONS = {
   idle: 'messages-square',
   running: 'sparkles',
@@ -89,6 +92,7 @@ function chatIconOf(state: ChatState): string {
 /** 对话卡：新对话和已有对话是同一张卡；对话树按 `{ hostId, agentId }` 打开它。 */
 const chat = defineComponent({
   name: chatMessages.ref('cardType'),
+  defaultSize: CHAT_SIZE,
   model: chatModel,
   views: { web: webView(ChatView) },
   tab: {

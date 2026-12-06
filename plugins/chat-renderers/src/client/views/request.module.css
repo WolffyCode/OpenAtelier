@@ -1,0 +1,268 @@
+/* 要你处理的卡：橙色边，顶上一道走着的光；内容长了在中间滚，按钮一直在 */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 45cqh;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--oa-warning) 55%, #3a414c);
+  border-radius: 13px;
+  background: #2c313a;
+  box-shadow:
+    0 0 0 4px rgba(219, 147, 46, 0.08),
+    0 18px 40px rgba(0, 0, 0, 0.35);
+  animation: rise 0.36s var(--oa-ease);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+.card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--oa-warning), transparent) 0 / 200%;
+  content: '';
+  animation: sweep 2.4s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    background-position: 120%;
+  }
+
+  to {
+    background-position: -80%;
+  }
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px 8px;
+}
+
+.head > svg {
+  flex: none;
+  color: var(--oa-warning);
+}
+
+.title {
+  font-weight: 600;
+}
+
+.note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oa-fg-xmuted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px;
+}
+
+.reason {
+  padding-top: 7px;
+  color: var(--oa-fg-muted);
+  font-size: 12.5px;
+}
+
+.command {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #1c1f24;
+  font: 12.5px/1.6 var(--oa-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.command::before {
+  color: var(--oa-accent-bright);
+  content: '$ ';
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: #3a424e;
+  color: var(--oa-fg);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.button:hover:not(:disabled) {
+  background: #475161;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button kbd {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  font: 10.5px/16px var(--oa-font-ui);
+  opacity: 0.8;
+}
+
+.primary {
+  background: #2a7a52;
+  color: #effaf3;
+}
+
+.primary:hover:not(:disabled) {
+  background: #329061;
+}
+
+.danger {
+  background: var(--oa-danger-strong);
+}
+
+.quiet {
+  background: none;
+  color: var(--oa-fg-muted);
+}
+
+/* 第一个不显眼的（拒绝、不回答）靠左，别的靠右 */
+.quiet:first-child {
+  margin-right: auto;
+  margin-left: -4px;
+}
+
+.progress {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.progress i {
+  width: 16px;
+  height: 3px;
+  border-radius: 3px;
+  background: #4a515c;
+  transition: background 0.25s;
+}
+
+.progress .passed {
+  background: var(--oa-warning);
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 5px;
+  padding: 8px 11px;
+  border: 1px solid #3b424d;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: 0.15s var(--oa-ease);
+}
+
+.option:hover {
+  border-color: #59616e;
+  background: #323843;
+}
+
+.chosen,
+.chosen:hover {
+  border-color: var(--oa-accent-bright);
+  background: rgba(124, 203, 160, 0.1);
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.6px solid #6b7280;
+  border-radius: 50%;
+  color: transparent;
+}
+
+.manyMark {
+  border-radius: 5px;
+}
+
+.chosen .mark {
+  border-color: var(--oa-accent-bright);
+  background: var(--oa-accent-bright);
+  color: #10231a;
+}
+
+.optionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.optionNote {
+  display: block;
+  color: var(--oa-fg-muted);
+  font-size: 12px;
+}
+
+.recommended {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(124, 203, 160, 0.14);
+  color: var(--oa-accent-bright);
+  font-size: 10.5px;
+}
+
+.optionKey {
+  color: var(--oa-fg-xmuted);
+  font: 11px/20px var(--oa-font-mono);
+}
+
+.other {
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 8px 11px;
+  border: 1px solid #3b424d;
+  border-radius: 9px;
+  background: none;
+}
+
+.other:focus {
+  border-color: var(--oa-accent-bright);
+  outline: none;
+}
