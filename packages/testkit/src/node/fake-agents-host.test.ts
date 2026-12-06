@@ -1,0 +1,347 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  agentIdSchema,
+  agentsContract,
+  hostContract,
+  workspacesContract,
+  type Agent,
+  type AgentId,
+  type HostId,
+  type HostStatus,
+  type Workspace,
+} from '@openatelier/sdk';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { startHeadlessClient, type HeadlessClient } from '../headless-client.ts';
+import { fakeAgent } from './fake-agent.ts';
+import { startFakeAgentsHost, type FakeAgentsHost } from './fake-agents-host.ts';
+import { waitUntil } from './waiting.ts';
+
+// 起 host 进程、等它打 READY 要几秒
+const PROCESS_TEST_TIMEOUT_MS = 30_000;
+const WAIT_TIMEOUT_MS = 10_000;
+
+let fake: FakeAgentsHost;
+let client: HeadlessClient;
+let hostId: HostId;
+
+beforeAll(async () => {
+  fake = await startFakeAgentsHost();
+  client = startHeadlessClient({ endpoints: [{ address: fake.url, credential: fake.credential }] });
+  hostId = await client.hosts.whenOnline(fake.url);
+}, PROCESS_TEST_TIMEOUT_MS);
+
+afterAll(async () => {
+  await client?.close();
+  await fake?.stop();
+});
+
+beforeEach(async () => {
+  await fake.control.clearCalls();
+});
+
+function newAgentId(): AgentId {
+  return agentIdSchema.parse(randomUUID());
+}
+
+function agents() {
+  return client.hosts.proxy(agentsContract);
+}
+
+function workspaces() {
+  return client.hosts.proxy(workspacesContract);
+}
+
+/** 订对话列表，按 id 记下现在看得到的那些；开场换掉整份，增量逐条改。 */
+function watchAgentList(shouldIncludeArchived: boolean): Map<AgentId, Agent> {
+  const seen = new Map<AgentId, Agent>();
+  agents().watch(
+    'list',
+    { hostId, filter: { includeArchived: shouldIncludeArchived } },
+    {
+      onOpening: ({ data }) => {
+        seen.clear();
+        for (const agent of data.items) {
+          seen.set(agent.id, agent);
+        }
+      },
+      onEvent: (event) => {
+        if (event.kind === 'upsert') {
+          seen.set(event.agent.id, event.agent);
+          return;
+        }
+        seen.delete(event.agentId);
+      },
+    },
+  );
+  return seen;
+}
+
+function waitFor(isDone: () => boolean, description: string): Promise<true> {
+  return waitUntil(async () => (isDone() ? true : undefined), description, WAIT_TIMEOUT_MS);
+}
+
+/** 在假 host 的用户目录下建一个目录并按路径打开。 */
+async function openedWorkspace(name: string): Promise<Workspace> {
+  const path = join(fake.userHome, name);
+  await mkdir(path, { recursive: true });
+  return workspaces().call('open', { hostId, path });
+}
+
+describe('假 host：起和服务状态', () => {
+  test('起来以后对话、目录服务都可用；把对话服务标成启动中，客户端经 host.status 看到，标回可用又恢复', async () => {
+    const statuses: HostStatus[] = [];
+    client.hosts.proxy(hostContract).watch(
+      'status',
+      { hostId },
+      {
+        onOpening: ({ data }) => statuses.push(data),
+        onEvent: (status) => statuses.push(status),
+      },
+    );
+    await waitFor(() => statuses.length > 0, '拿到 host.status 的开场');
+    expect(statuses.at(-1)?.services['agents']).toEqual({ available: true });
+    expect(statuses.at(-1)?.services['workspaces']).toEqual({ available: true });
+    await fake.control.setServiceStatus('agents', { available: false, reason: 'starting' });
+    await waitFor(
+      () => statuses.at(-1)?.services['agents']?.reason === 'starting',
+      '对话服务变成启动中',
+    );
+    await expect(agents().call('listProviders', { hostId })).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    await fake.control.setServiceStatus('agents', { available: true });
+    await waitFor(() => statuses.at(-1)?.services['agents']?.available === true, '对话服务恢复');
+  });
+});
+
+describe('假 host：对话服务', () => {
+  test('列表：开场是整份；摆进、改、删推给订阅方；默认不列已归档的，归档后只留在带归档的那份里', async () => {
+    const workspace = await openedWorkspace('list-repo');
+    const existing = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+    });
+    await fake.control.putAgent(existing);
+    const active = watchAgentList(false);
+    const all = watchAgentList(true);
+    await waitFor(() => active.has(existing.id) && all.has(existing.id), '开场里有摆进去的对话');
+
+    const added = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(added);
+    await fake.control.patchAgent(added.id, { status: 'running', title: '登录页' });
+    await waitFor(() => active.get(added.id)?.title === '登录页', '改了的字段推到');
+    expect(active.get(added.id)?.status).toBe('running');
+
+    const { archivedAt } = await agents().call('archive', { hostId, agentId: added.id });
+    await waitFor(() => !active.has(added.id), '归档后从默认的那份里拿掉');
+    await waitFor(() => all.get(added.id)?.archivedAt === archivedAt, '带归档的那份里还在');
+    expect(all.get(added.id)?.status).toBe('idle');
+
+    await fake.control.removeAgent(existing.id);
+    await waitFor(() => !active.has(existing.id) && !all.has(existing.id), '删掉的两份都拿掉');
+  });
+
+  test('get：有就回这个对话，没有回 NOT_FOUND；改不存在的对话也回 NOT_FOUND', async () => {
+    const workspace = await openedWorkspace('get-repo');
+    const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(agent);
+    await expect(agents().call('get', { hostId, agentId: agent.id })).resolves.toEqual(agent);
+    const missing = newAgentId();
+    await expect(agents().call('get', { hostId, agentId: missing })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(fake.control.patchAgent(missing, { title: 'x' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  test('create：建出运行中、没有标题的对话并推给列表；同一个 agentId 重放回同一个；目录不存在回 NOT_FOUND', async () => {
+    const workspace = await openedWorkspace('create-repo');
+    const active = watchAgentList(false);
+    const agentId = newAgentId();
+    const input = {
+      hostId,
+      agentId,
+      workspaceId: workspace.id,
+      provider: 'claude',
+      message: { messageId: randomUUID(), text: '你好' },
+    };
+    const created = await agents().call('create', input);
+    expect(created).toMatchObject({
+      id: agentId,
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      status: 'running',
+      title: null,
+    });
+    expect(created.lastUserMessageAt).not.toBeNull();
+    await waitFor(() => active.has(agentId), '新对话推给列表');
+    await expect(agents().call('create', input)).resolves.toEqual(created);
+    const missingWorkspace = { ...input, agentId: newAgentId(), workspaceId: 'fake-workspace-404' };
+    await expect(agents().call('create', missingWorkspace)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  test('cancel：运行中的变回空闲并推出去，不在跑的不变；没有这个对话回 NOT_FOUND', async () => {
+    const workspace = await openedWorkspace('cancel-repo');
+    const running = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      status: 'running',
+    });
+    await fake.control.putAgent(running);
+    const active = watchAgentList(false);
+    await agents().call('cancel', { hostId, agentId: running.id });
+    await waitFor(() => active.get(running.id)?.status === 'idle', '停掉以后变空闲');
+    await expect(agents().call('cancel', { hostId, agentId: running.id })).resolves.toEqual({});
+    await expect(agents().call('cancel', { hostId, agentId: newAgentId() })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  test('respond：把那一条待处理请求从对话上去掉', async () => {
+    const workspace = await openedWorkspace('respond-repo');
+    const request = { id: 'request-1', provider: 'claude', name: 'Bash', kind: 'tool' as const };
+    const agent = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      pendingPermissions: [request, { ...request, id: 'request-2' }],
+    });
+    await fake.control.putAgent(agent);
+    await agents().call('respond', {
+      hostId,
+      agentId: agent.id,
+      requestId: 'request-1',
+      response: { behavior: 'allow' },
+    });
+    const updated = await agents().call('get', { hostId, agentId: agent.id });
+    expect(updated.pendingPermissions.map(({ id }) => id)).toEqual(['request-2']);
+  });
+
+  test('其余方法和话题给出合乎契约的最简结果', async () => {
+    const workspace = await openedWorkspace('rest-repo');
+    const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(agent);
+    const message = { messageId: randomUUID(), text: '再来' };
+    const ref = { hostId, agentId: agent.id };
+    await expect(
+      agents().call('send', { ...ref, message, activeTurnBehavior: 'queue' }),
+    ).resolves.toEqual({ deliveryStatus: 'sent' });
+    await expect(
+      agents().call('send', { ...ref, message, activeTurnBehavior: 'queue' }),
+    ).resolves.toMatchObject({ deliveryStatus: 'queued' });
+    await expect(
+      agents().call('switchProvider', { ...ref, provider: 'codex', message }),
+    ).resolves.toMatchObject({ deliveryStatus: 'switched', agent: { provider: 'codex' } });
+    await expect(
+      agents().call('fetchTimeline', { ...ref, direction: 'tail' }),
+    ).resolves.toMatchObject({ items: [], hasOlder: false });
+    const timeline = await new Promise((resolve) => {
+      agents().watch('timeline', ref, {
+        onOpening: ({ data }) => resolve(data),
+        onEvent: () => undefined,
+      });
+    });
+    expect(timeline).toMatchObject({ items: [], hasOlder: false });
+    const queue = await new Promise((resolve) => {
+      agents().watch('queue', ref, {
+        onOpening: ({ data }) => resolve(data),
+        onEvent: () => undefined,
+      });
+    });
+    expect(queue).toEqual({ held: false, items: [] });
+    const { providers } = await agents().call('listProviders', { hostId });
+    expect(providers.map(({ id, status }) => ({ id, status }))).toEqual([
+      { id: 'claude', status: 'ready' },
+    ]);
+  });
+
+  test('调用记录：按先后记下服务、方法、入参；能清空', async () => {
+    const workspace = await openedWorkspace('calls-repo');
+    const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(agent);
+    await agents().call('cancel', { hostId, agentId: agent.id });
+    const calls = await fake.control.calls();
+    expect(calls).toEqual([
+      // 记下的是传进去的路径，目录里存的是解析过符号链接的
+      { service: 'workspaces', method: 'open', input: { path: join(fake.userHome, 'calls-repo') } },
+      { service: 'agents', method: 'cancel', input: { agentId: agent.id } },
+    ]);
+    await fake.control.clearCalls();
+    await expect(fake.control.calls()).resolves.toEqual([]);
+  });
+});
+
+describe('假 host：目录服务', () => {
+  test('open：解析符号链接后同一个路径只有一个目录，显示名是最后一段；新目录推给列表，带 ids 只列这几个', async () => {
+    const seen = new Map<string, Workspace>();
+    workspaces().watch(
+      'list',
+      { hostId },
+      {
+        onOpening: ({ data }) => data.items.forEach((item) => seen.set(item.id, item)),
+        onEvent: (event) => {
+          if (event.kind === 'upsert') {
+            seen.set(event.workspace.id, event.workspace);
+          }
+        },
+      },
+    );
+    const workspace = await openedWorkspace('open-repo');
+    expect(workspace.name).toBe('open-repo');
+    const link = join(fake.userHome, 'open-link');
+    await symlink(workspace.path, link);
+    await expect(workspaces().call('open', { hostId, path: link })).resolves.toEqual(workspace);
+    await waitFor(() => seen.has(workspace.id), '新目录推给列表');
+
+    const other = await openedWorkspace('open-other');
+    const onlyOther = await new Promise<Workspace[]>((resolve) => {
+      workspaces().watch(
+        'list',
+        { hostId, ids: [other.id] },
+        { onOpening: ({ data }) => resolve(data.items), onEvent: () => undefined },
+      );
+    });
+    expect(onlyOther).toEqual([other]);
+  });
+
+  test('open：路径不存在、不是目录回 NOT_FOUND', async () => {
+    const file = join(fake.userHome, 'not-a-folder.txt');
+    await writeFile(file, '');
+    for (const path of [join(fake.userHome, 'missing'), file]) {
+      await expect(workspaces().call('open', { hostId, path })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+    }
+  });
+});
+
+describe('假 host：连不上和连回来', () => {
+  test('掐断以后经转发连着的客户端断开、等着重连，控制照常能用；恢复以后自己连回来，数据都在', async () => {
+    const watcher = startHeadlessClient({
+      endpoints: [{ address: fake.url, credential: fake.credential }],
+    });
+    try {
+      await watcher.hosts.whenOnline(fake.url);
+      const workspace = await openedWorkspace('cut-repo');
+      const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+      fake.cut();
+      await waitFor(() => watcher.hosts.byAddress(fake.url)?.state === 'offline', '断开、等重连');
+      expect(watcher.hosts.byAddress(fake.url)?.nextRetryAt).not.toBeNull();
+      await fake.control.putAgent(agent);
+      fake.restore();
+      watcher.hosts.retryNow(fake.url);
+      await waitFor(() => watcher.hosts.byAddress(fake.url)?.state === 'online', '自己连回来');
+      const proxy = watcher.hosts.proxy(agentsContract);
+      await expect(proxy.call('get', { hostId, agentId: agent.id })).resolves.toEqual(agent);
+    } finally {
+      await watcher.close();
+    }
+  });
+});
