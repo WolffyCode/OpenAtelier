@@ -8,7 +8,7 @@ import type {
   TabContent,
   TabNotice,
 } from '@openatelier/client-core';
-import type { CardId, TabId } from '@openatelier/sdk';
+import type { CardId, HostConnectionInfo, HostEndpoint, TabId } from '@openatelier/sdk';
 
 /** 页签内容的样子：状态、模型状态、是不是活动的、页签上的小提示。 */
 export interface TestTabSnapshot {
@@ -32,6 +32,14 @@ export interface TestStorageHook {
   failWrites(kind: StorageFailureKind, count: number): void;
   /** 把数据库版本加一，模拟更新的版本升级了数据库。 */
   bumpVersion(): Promise<void>;
+}
+
+/** 测试钩子里管 host 连接的那几样：端到端测试经它把 testkit 起的 host 接进页面。 */
+export interface TestHostsHook {
+  /** 登记一台 host，跟入口登记走同一条路（`ctx.hosts.add`）。 */
+  add(endpoint: HostEndpoint): void;
+  /** 所有连接此刻的样子。 */
+  list(): HostConnectionInfo[];
 }
 
 /**
@@ -61,6 +69,7 @@ export interface TestHook {
   /** 工作台日志里的警告（比如修了哪些坏数据）。 */
   warnings(): string[];
   readonly storage: TestStorageHook;
+  readonly hosts: TestHostsHook;
 }
 
 declare global {

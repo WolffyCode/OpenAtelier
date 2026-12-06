@@ -3,10 +3,9 @@ import {
   createClientRoot,
   createWebSocketConnector,
   HostsService,
-  type HostEndpoint,
 } from '@openatelier/client-core';
 import { clientIdSchema } from '@openatelier/protocol';
-import type { Context } from '@openatelier/sdk';
+import type { Context, HostEndpoint } from '@openatelier/sdk';
 
 /**
  * 没有界面的客户端：只有到各台 host 的连接 `ctx.hosts` 和共享对话数据 `ctx.conversations`。
@@ -43,6 +42,7 @@ export function startHeadlessClient(options: HeadlessClientOptions): HeadlessCli
         const timer = setTimeout(callback, delayMs);
         return () => clearTimeout(timer);
       },
+      now: () => Date.now(),
     },
     identity: {
       clientId: clientIdSchema.parse(crypto.randomUUID()),

@@ -13,7 +13,8 @@ import {
 import { Context } from 'cordis';
 import { createManualScheduler, type ManualScheduler } from '../storage/memory-platform.ts';
 import { HostsService } from './hosts-service.ts';
-import type { ClientIdentity, HostEndpoint } from './host-connection.ts';
+import type { HostEndpoint } from '@openatelier/sdk';
+import type { ClientIdentity } from './host-connection.ts';
 import type { TransportConnector } from './transport.ts';
 
 type ReqFrame = Extract<ClientFrame, { t: 'req' }>;
@@ -279,6 +280,7 @@ export function createTestHosts(): TestHosts {
     platform: {
       connect: peer.connector,
       afterDelay: (delayMs, callback) => scheduler.afterDelay(delayMs, callback),
+      now: () => scheduler.now(),
     },
     identity: TEST_IDENTITY,
   });

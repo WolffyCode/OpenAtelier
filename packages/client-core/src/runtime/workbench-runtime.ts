@@ -20,7 +20,7 @@ import {
 } from '../storage/persistence.ts';
 import type { StoragePlatform } from '../storage/platform.ts';
 import { tabsThatShouldBeActive, type CanvasEntry } from './canvas-entry.ts';
-import { OpenRouter, type OpenEvent, type TabSource } from './open-router.ts';
+import { OpenRouter, type FocusEvent, type OpenEvent, type TabSource } from './open-router.ts';
 import { OpenRequestService } from './open-service.ts';
 import type { TabContent } from './tab-content.ts';
 
@@ -210,6 +210,11 @@ export class WorkbenchRuntime {
   /** 每次按跳转规则打开（含被拒的）之后调 `listener`：界面据此做到达提示；返回取消订阅的函数。 */
   subscribeOpens(listener: (event: OpenEvent) => void): () => void {
     return this.router.subscribe(listener);
+  }
+
+  /** 每次 `ctx.open.focus` 切过去之后调 `listener`：界面据此把卡滚进视口、闪一下；返回取消订阅的函数。 */
+  subscribeFocus(listener: (event: FocusEvent) => void): () => void {
+    return this.router.subscribeFocus(listener);
   }
 
   /** 打开一张画布：建它的模型和上面所有页签的模型。已经打开了就直接返回。 */

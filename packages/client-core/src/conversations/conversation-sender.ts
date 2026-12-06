@@ -7,8 +7,7 @@ import {
   type HostId,
   type UserMessageInput,
 } from '@openatelier/protocol';
-import type { ServiceProxy } from '../hosts/service-proxy.ts';
-import type { SendResult } from './conversation.ts';
+import type { SendResult, ServiceProxy } from '@openatelier/sdk';
 import type { ConversationRecord, CreateInput, SentContent } from './conversation-record.ts';
 import { addLocalMessage, markLocalMessageSent, removeLocalMessage } from './timeline-window.ts';
 

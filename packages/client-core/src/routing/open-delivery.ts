@@ -4,6 +4,7 @@ import {
   activateTab,
   addTab,
   createCard,
+  uncoverCard,
   type CommandResult,
   type ViewColumn,
 } from '../models/canvas-commands.ts';
@@ -176,9 +177,5 @@ export function openFromTab(
     input.placement === 'new-card'
       ? openInForcedNewCard(state, input)
       : deliver(resolveRule(state, input), input);
-  const { maximizedCardId } = delivered.state;
-  const isTargetHidden = maximizedCardId !== null && maximizedCardId !== delivered.output.cardId;
-  return isTargetHidden
-    ? { ...delivered, state: { ...delivered.state, maximizedCardId: null } }
-    : delivered;
+  return { ...delivered, state: uncoverCard(delivered.state, delivered.output.cardId) };
 }

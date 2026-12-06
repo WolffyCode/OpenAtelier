@@ -10,7 +10,7 @@ const OPTION_KEY = 'Alt';
 
 /**
  * 一张画布的联动界面状态，以及跟它有关的事件：按规则打开到这张画布时做到达提示、把目标卡滚进视口；
- * 按住 ⌥ 画所有联动，松开（或者窗口失去焦点）就不画。
+ * `ctx.open.focus` 切到这张画布上的卡时滚过去、闪一下；按住 ⌥ 画所有联动，松开（或者窗口失去焦点）就不画。
  */
 export function useCanvasLinks(options: {
   readonly runtime: WorkbenchRuntime;
@@ -30,6 +30,22 @@ export function useCanvasLinks(options: {
           scrollCardIntoView(environment, card);
         }
         store.getState().arrive({ ...event, at: performance.now() });
+      }),
+    [runtime, canvasId, environment, store],
+  );
+  // ctx.open.focus 跟联动设置里「在画布上找到这张卡」看起来一样：滚过去，闪一下
+  useEffect(
+    () =>
+      runtime.subscribeFocus((event) => {
+        if (event.canvasId !== canvasId) {
+          return;
+        }
+        const card = environment.canvas.getState().cards.find((each) => each.id === event.cardId);
+        if (card === undefined) {
+          return;
+        }
+        scrollCardIntoView(environment, card);
+        store.getState().flashCard(event.cardId);
       }),
     [runtime, canvasId, environment, store],
   );
