@@ -158,6 +158,35 @@ describe('按白名单翻引擎的回复', () => {
     });
   });
 
+  test('排队项带的文件照引擎往外送（图片带 role image 的当图片）；我们的契约里没有的附件种类不送', () => {
+    const stored = {
+      id: 'upload_1',
+      fileName: 'shot.png',
+      mimeType: 'image/png',
+      size: 2048,
+      path: '/data/oa/engine/uploads/upload_1/shot.png',
+    };
+    const item = {
+      id: 'q1',
+      enqueuedAt: 'now',
+      text: 't',
+      held: false,
+      state: 'queued',
+      attachments: [
+        { type: 'uploaded_file', role: 'image', ...stored },
+        { type: 'uploaded_file', ...stored, id: 'upload_2', fileName: 'notes.md' },
+        { type: 'github_pr', number: 1, title: 'x', url: 'https://example.com/pr/1' },
+        { type: 'text', mimeType: 'text/plain', text: 'review notes' },
+      ],
+    };
+    const [queued] = toQueueState(false, [item]).items;
+    const common = { kind: 'uploadedFile', mimeType: 'image/png', size: 2048, path: stored.path };
+    expect(queued?.attachments).toEqual([
+      { ...common, role: 'image', id: 'upload_1', name: 'shot.png' },
+      { ...common, role: 'file', id: 'upload_2', name: 'notes.md' },
+    ]);
+  });
+
   test('工作区只留 id、路径、名字，加上调用方算好的种类', () => {
     expect(
       toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', name: 'project' }, 'project'),
@@ -247,6 +276,40 @@ describe('条目', () => {
     expect(items[0]?.data).toEqual({ text: 'u', messageId: 'm-1' });
     expect(items[6]?.data).toEqual({ status: 'completed', trigger: 'auto', preTokens: 10 });
     expect(items[7]?.data).toMatchObject({ fromModel: null, toModel: null });
+  });
+
+  test('自己发的消息带着引擎记下的图片（名字是它存的文件名）；没有图片时不带 images', () => {
+    const image = {
+      id: 'upload_1',
+      fileName: 'shot.png',
+      mimeType: 'image/png',
+      size: 2048,
+      path: '/data/oa/engine/uploads/upload_1/shot.png',
+    };
+    const withImage = toChatItem(
+      { ...row, item: { type: 'user_message', text: '', messageId: 'srv', images: [image] } },
+      'ep',
+      ignoreLog,
+    );
+    expect(withImage?.data).toEqual({
+      text: '',
+      messageId: 'srv',
+      images: [
+        {
+          id: 'upload_1',
+          name: 'shot.png',
+          mimeType: 'image/png',
+          size: 2048,
+          path: '/data/oa/engine/uploads/upload_1/shot.png',
+        },
+      ],
+    });
+    const empty = toChatItem(
+      { ...row, item: { type: 'user_message', text: 'u', images: [] } },
+      'ep',
+      ignoreLog,
+    );
+    expect(empty?.data).toEqual({ text: 'u', messageId: null });
   });
 
   test('引擎插件贡献的条目不往外送', () => {

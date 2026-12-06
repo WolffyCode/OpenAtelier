@@ -5,7 +5,6 @@ import type {
   ConversationKey,
   ConversationSync,
   ConversationWindow,
-  DraftImage,
   HostConnectionState,
   MessageAttachment,
   TopicHandle,
@@ -17,7 +16,6 @@ export type CreateInput = RpcInput<(typeof agentsContract)['methods']['create']>
 /** 从草稿里拿走、要发出去的内容，以及拿走时草稿改到第几版：失败时只在这之后没人改过才放回去。 */
 export interface SentContent {
   readonly text: string;
-  readonly images: readonly DraftImage[];
   readonly attachments: readonly MessageAttachment[];
   readonly revision: number;
 }

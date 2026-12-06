@@ -37,7 +37,7 @@ function toolItem(seqStart: number, seqEnd: number, status: 'running' | 'complet
 }
 
 const sending = (messageId: string, text = '在吗') =>
-  addLocalMessage(EMPTY_WINDOW, { messageId, text, at: '2026-12-04T00:00:00.000Z' });
+  addLocalMessage(EMPTY_WINDOW, { messageId, text, images: [], at: '2026-12-04T00:00:00.000Z' });
 
 describe('整段替换和补缺', () => {
   test('整份按 seqStart 排好，两头的游标和「还有更老的」取这一页的', () => {
@@ -51,6 +51,7 @@ describe('整段替换和补缺', () => {
     const withLocals = addLocalMessage(sending('m-1'), {
       messageId: 'm-2',
       text: '还在吗',
+      images: [],
       at: 'x',
     });
     const window = replaceWithPage(

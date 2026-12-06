@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { jsonValueSchema } from '../json.ts';
-import { agentMetricSchema } from './agent.ts';
+import { agentMetricSchema, storedFileSchema } from './agent.ts';
 import {
   editDetailSchema,
   fetchDetailSchema,
@@ -68,11 +68,18 @@ function toolItem<Kind extends string, Detail extends z.ZodType>(kind: Kind, det
   });
 }
 
-/** 自己发的消息。`messageId` 是发的时候给的那个，客户端按它把「发送中」的那条换成真的。 */
+/**
+ * 自己发的消息。`messageId` 是发的时候给的那个，客户端按它把「发送中」的那条换成真的。`images` 是随它发的图片
+ * （内部引擎存下的那份）；随它发的普通文件引擎不记，这里也没有。
+ */
 export const userMessageItemSchema = z.object({
   ...itemBase,
   kind: z.literal('message.user'),
-  data: z.object({ text: z.string(), messageId: z.string().nullable() }),
+  data: z.object({
+    text: z.string(),
+    messageId: z.string().nullable(),
+    images: z.array(storedFileSchema).optional(),
+  }),
 });
 
 /** 待办清单。 */

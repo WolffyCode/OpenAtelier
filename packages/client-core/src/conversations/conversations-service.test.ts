@@ -498,6 +498,93 @@ const CHAT_HISTORY = {
   sourceAgentId: AGENT,
 };
 
+const UPLOADED_IMAGE = {
+  kind: 'uploadedFile' as const,
+  role: 'image' as const,
+  id: 'upload_1',
+  name: 'shot.png',
+  mimeType: 'image/png',
+  size: 2048,
+  path: '/data/oa/engine/uploads/upload_1/shot.png',
+};
+const UPLOADED_FILE = {
+  kind: 'uploadedFile' as const,
+  role: 'file' as const,
+  id: 'upload_2',
+  name: 'notes.md',
+  mimeType: 'text/markdown',
+  size: 12,
+  path: '/data/oa/engine/uploads/upload_2/notes.md',
+};
+
+describe('附件', () => {
+  test('一个个交给这个对话所在的 host，都交好了按顺序加到草稿附件的最后', async () => {
+    const setup = createTestConversations();
+    const { key } = setup.conversations.createDraft({ hostId, attachments: [CHAT_HISTORY] });
+    const attaching = setup.conversations.attach(key, [
+      { kind: 'path', path: '/data/me/shot.png' },
+      { kind: 'data', name: 'notes.md', mimeType: 'text/markdown', data: 'IyDnrJTorrA=' },
+    ]);
+    expect(setup.peer.requests('agents.uploadAttachment').map((each) => each.input)).toEqual([
+      { source: { kind: 'path', path: '/data/me/shot.png' } },
+    ]);
+    setup.peer.reply('agents.uploadAttachment', { output: { attachment: UPLOADED_IMAGE } });
+    await vi.waitFor(() => expect(setup.peer.requests('agents.uploadAttachment')).toHaveLength(1));
+    expect(setup.conversations.get(key)?.draft.attachments).toEqual([CHAT_HISTORY]);
+    setup.peer.reply('agents.uploadAttachment', { output: { attachment: UPLOADED_FILE } });
+    await attaching;
+    expect(setup.conversations.get(key)?.draft.attachments).toEqual([
+      CHAT_HISTORY,
+      UPLOADED_IMAGE,
+      UPLOADED_FILE,
+    ]);
+  });
+
+  test('有一个没交成：整批不加，抛那个错误', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    const attaching = setup.conversations.attach(KEY, [
+      { kind: 'path', path: '/data/me/shot.png' },
+      { kind: 'path', path: '/data/me/huge.mov' },
+    ]);
+    setup.peer.reply('agents.uploadAttachment', { output: { attachment: UPLOADED_IMAGE } });
+    await vi.waitFor(() => expect(setup.peer.requests('agents.uploadAttachment')).toHaveLength(1));
+    setup.peer.reply('agents.uploadAttachment', {
+      error: { code: 'INVALID_INPUT', message: '太大', details: { reason: 'tooLarge' } },
+    });
+    await expect(attaching).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(setup.conversations.get(KEY)?.draft.attachments).toEqual([]);
+  });
+
+  test('交的时候草稿被放手了：不加，也不报错', async () => {
+    const setup = createTestConversations();
+    const lease = setup.conversations.createDraft({ hostId });
+    const attaching = setup.conversations.attach(lease.key, [
+      { kind: 'path', path: '/data/me/shot.png' },
+    ]);
+    lease.release();
+    setup.peer.reply('agents.uploadAttachment', { output: { attachment: UPLOADED_IMAGE } });
+    await expect(attaching).resolves.toBeUndefined();
+    expect(setup.conversations.get(lease.key)).toBeUndefined();
+  });
+
+  test('只有附件没有文字也能发：附件随消息交出去，自己刚发的那条带着图片（文件不带）', async () => {
+    const setup = createTestConversations();
+    openLive(setup);
+    setup.conversations.setDraft(KEY, { attachments: [UPLOADED_IMAGE, UPLOADED_FILE] });
+    const sending = setup.conversations.send(KEY, { activeTurnBehavior: 'queue' });
+    expect(setup.conversations.get(KEY)?.draft.attachments).toEqual([]);
+    const local = setup.conversations.get(KEY)?.window.items.at(-1);
+    const { kind: _kind, role: _role, ...stored } = UPLOADED_IMAGE;
+    expect(local?.data).toMatchObject({ text: '', images: [stored] });
+    const request = setup.peer.reply('agents.send', { output: { deliveryStatus: 'sent' } });
+    await sending;
+    expect(request.input).toMatchObject({
+      message: { text: '', attachments: [UPLOADED_IMAGE, UPLOADED_FILE] },
+    });
+  });
+});
+
 describe('分叉', () => {
   test('取那段历史，新建一份草稿：同一台 host、同一个目录，CLI、模型、强度、模式跟原对话一样，附件是那段历史', async () => {
     const setup = createTestConversations();
@@ -784,10 +871,7 @@ describe('已有对话发消息', () => {
     const setup = createTestConversations();
     openLive(setup);
     setup.peer.socket().drop();
-    setup.conversations.setDraft(KEY, {
-      text: '断着呢',
-      images: [{ data: 'aGk=', mimeType: 'image/png' }],
-    });
+    setup.conversations.setDraft(KEY, { text: '断着呢', attachments: [UPLOADED_IMAGE] });
     await expect(
       setup.conversations.send(KEY, { activeTurnBehavior: 'queue' }),
     ).rejects.toMatchObject({
@@ -795,7 +879,7 @@ describe('已有对话发消息', () => {
     });
     expect(setup.conversations.get(KEY)?.draft).toMatchObject({
       text: '断着呢',
-      images: [{ mimeType: 'image/png' }],
+      attachments: [UPLOADED_IMAGE],
     });
   });
 });

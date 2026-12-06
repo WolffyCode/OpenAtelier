@@ -11,6 +11,8 @@ export interface ServiceLifecycleOptions {
   readonly connect: () => EnginePort;
   readonly log: TimelineFeedLog;
   readonly privateRoot: string;
+  /** 引擎存上传文件的目录（看图时只认这里面的）。 */
+  readonly uploadsRoot: string;
 }
 
 const STARTING: ServiceStatus = { available: false, reason: 'starting' };
@@ -83,6 +85,7 @@ export class ServiceLifecycle implements SessionSource {
     const session = await EngineSession.start(this.options.connect(), {
       log: this.options.log,
       privateRoot: this.options.privateRoot,
+      uploadsRoot: this.options.uploadsRoot,
     });
     if (generation !== this.generation) {
       await session.close();

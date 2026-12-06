@@ -5,9 +5,11 @@ import {
   type ActiveTurnBehavior,
   type Agent,
   type AgentId,
+  type AttachmentSource,
   type Cursor,
   type HostId,
   type ProviderChoice,
+  type UploadedFileAttachment,
 } from '@openatelier/protocol';
 import { Service, type Context } from 'cordis';
 import type { HostsService } from '../hosts/hosts-service.ts';
@@ -47,7 +49,6 @@ export interface ConversationsOptions {
 
 const EMPTY_DRAFT: ConversationDraft = {
   text: '',
-  images: [],
   attachments: [],
   workspaceId: null,
   choice: null,
@@ -135,7 +136,7 @@ export class ConversationsService extends Service implements SharedConversations
   }
 
   /**
-   * 改草稿：文字、图片随时能改，几处的输入框共用这一份；目录和提供方选择只在草稿阶段能改。
+   * 改草稿：文字、附件随时能改，几处的输入框共用这一份；目录和提供方选择只在草稿阶段能改。
    * @throws 这个对话没有使用者，或者不是草稿却要改目录、提供方时
    */
   setDraft(key: ConversationKey, patch: Partial<ConversationDraft>): void {
@@ -147,6 +148,31 @@ export class ConversationsService extends Service implements SharedConversations
     }
     record.draftRevision += 1;
     record.update({ draft: { ...draft, ...patch } });
+  }
+
+  /**
+   * 把文件交给这个对话所在的 host 存一份、加到草稿附件的最后，见 sdk 的 `SharedConversations.attach`。
+   * @throws 这个对话没有使用者时
+   */
+  async attach(key: ConversationKey, sources: readonly AttachmentSource[]): Promise<void> {
+    this.requireRecord(key);
+    const uploaded: UploadedFileAttachment[] = [];
+    // 一个个交：跟内部引擎的客户端一样，大文件不同时占着连接
+    for (const source of sources) {
+      const { attachment } = await this.agents.call('uploadAttachment', {
+        hostId: key.hostId,
+        source,
+      });
+      uploaded.push(attachment);
+    }
+    // 交的时候对话被放手了：草稿已经没了，不加
+    const record = this.records.get(recordKeyOf(key));
+    if (record === undefined) {
+      return;
+    }
+    const { draft } = record.current();
+    record.draftRevision += 1;
+    record.update({ draft: { ...draft, attachments: [...draft.attachments, ...uploaded] } });
   }
 
   /**
@@ -166,7 +192,7 @@ export class ConversationsService extends Service implements SharedConversations
   }
 
   /**
-   * 把草稿里的文字和图片发出去。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
+   * 把草稿里的文字和附件发出去（有文字或者有附件才发）。草稿时建对话（失败回到草稿、文字还在；结果不明时连上后先查再决定）；
    * 有暂存的切换时换提供方；否则直接发，运行中怎么办由 `activeTurnBehavior` 明确给出。草稿没选目录时建对话不带目录，
    * host 给它建私有目录。
    * @throws（Promise 失败）{@link RemoteError}：没有内容、没选提供方（`INVALID_INPUT`），正在建（`CONFLICT`），

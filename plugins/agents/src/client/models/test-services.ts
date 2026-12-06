@@ -95,6 +95,7 @@ const UNUSED_CONVERSATION_METHODS = {
   rewind: unused('conversations.rewind'),
   watchSubagent: unused('conversations.watchSubagent'),
   fork: unused('conversations.fork'),
+  attach: unused('conversations.attach'),
 } satisfies Partial<SharedConversations>;
 
 /**

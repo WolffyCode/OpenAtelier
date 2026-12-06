@@ -1,4 +1,4 @@
-import type { ChatItem, Cursor, TimelinePage } from '@openatelier/protocol';
+import type { ChatItem, Cursor, StoredFile, TimelinePage } from '@openatelier/protocol';
 import type { ConversationItem, ConversationWindow, LocalUserMessage } from '@openatelier/sdk';
 
 const LOCAL_ID_PREFIX = 'local:';
@@ -155,17 +155,23 @@ export function prependOlderPage(
   };
 }
 
-/** 加一条自己刚发的消息（「发送中」）。 */
+/** 加一条自己刚发的消息（「发送中」）；随它发的图片跟回声一样放在 `images`，没有图片时不带。 */
 export function addLocalMessage(
   window: ConversationWindow,
-  message: { readonly messageId: string; readonly text: string; readonly at: string },
+  message: {
+    readonly messageId: string;
+    readonly text: string;
+    readonly images: readonly StoredFile[];
+    readonly at: string;
+  },
 ): ConversationWindow {
+  const { messageId, text, images } = message;
   const local: LocalUserMessage = {
-    id: `${LOCAL_ID_PREFIX}${message.messageId}`,
+    id: `${LOCAL_ID_PREFIX}${messageId}`,
     kind: 'message.user',
     at: message.at,
     position: null,
-    data: { text: message.text, messageId: message.messageId },
+    data: images.length === 0 ? { text, messageId } : { text, messageId, images },
     delivery: 'sending',
   };
   return { ...window, items: joinItems(hostItemsOf(window), [...localsOf(window), local]) };

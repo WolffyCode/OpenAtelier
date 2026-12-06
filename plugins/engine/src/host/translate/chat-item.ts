@@ -93,10 +93,16 @@ type Converter<Type extends EngineItem['type']> = (
 
 // 每一类引擎条目怎么翻：条目类型和 data。引擎的 plugin 条目不往外送
 const CONVERTERS: { readonly [Type in EngineItem['type']]: Converter<Type> } = {
-  user_message: (item) => ({
-    kind: 'message.user',
-    data: { text: item.text, messageId: item.clientMessageId ?? item.messageId ?? null },
-  }),
+  user_message: (item) => {
+    const messageId = item.clientMessageId ?? item.messageId ?? null;
+    const images = (item.images ?? []).map(({ fileName, ...stored }) => ({
+      ...stored,
+      name: fileName,
+    }));
+    const data =
+      images.length === 0 ? { text: item.text, messageId } : { text: item.text, messageId, images };
+    return { kind: 'message.user', data };
+  },
   assistant_message: (item) => ({ kind: 'message.assistant', data: { text: item.text } }),
   reasoning: (item) => ({ kind: 'reasoning', data: { text: item.text } }),
   tool_call: toolCallContent,

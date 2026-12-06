@@ -57,7 +57,6 @@ export type {
   ConversationPhase,
   ConversationSync,
   ConversationWindow,
-  DraftImage,
   LocalUserMessage,
   NewDraftInput,
   RewindTarget,
