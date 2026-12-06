@@ -300,6 +300,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   const list = staticList(agents);
   const service: SharedConversations = {
     createDraft: () => notUsed('conversations.createDraft'),
+    fork: () => notUsed('conversations.fork'),
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {

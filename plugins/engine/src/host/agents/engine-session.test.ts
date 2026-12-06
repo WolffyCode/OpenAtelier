@@ -1,4 +1,5 @@
 import {
+  agentIdSchema,
   agentsContract,
   clientIdSchema,
   createCancellation,
@@ -898,6 +899,75 @@ describe('子 agent', () => {
       agents.topics.subagentTimeline(missing, { cursor: undefined }, sinkRecorder().sink),
       'NOT_FOUND',
     );
+  });
+});
+
+describe('分叉', () => {
+  const chatHistory = {
+    kind: 'chatHistory' as const,
+    title: 'Chat history',
+    text: '<chat-history-summary>两轮</chat-history-summary>',
+    itemCount: 4,
+    sourceAgentId: agentIdSchema.parse(AGENT),
+  };
+
+  test('取一段历史：交给引擎，带着边界；回 chatHistory，来源是这个对话', async () => {
+    const { port, session } = await setUp();
+    await expect(session.forkContext(AGENT, { epoch: 'epoch-1', seq: 6 })).resolves.toEqual(
+      chatHistory,
+    );
+    await session.forkContext(AGENT, undefined);
+    expect(port.calls.filter((entry) => entry.startsWith('forkContext'))).toEqual([
+      `forkContext ${AGENT} epoch-1:6`,
+      `forkContext ${AGENT} now`,
+    ]);
+  });
+
+  test('引擎取不到、或者没给附件：回 CONFLICT（rejected），引擎的错误文字只进日志；对话不存在回 NOT_FOUND', async () => {
+    const { port, session } = await setUp();
+    port.forkContextFailure = 'Selected timeline position is no longer available.';
+    const failing = session.forkContext(AGENT, { epoch: 'epoch-1', seq: 99 });
+    await expectCode(failing, 'CONFLICT');
+    await expect(failing).rejects.toMatchObject({ details: { reason: 'rejected' } });
+    await expect(failing).rejects.not.toMatchObject({
+      message: expect.stringContaining('no longer available'),
+    });
+    expect(logs.some((line) => line.includes('分叉'))).toBe(true);
+    port.forkContextFailure = undefined;
+    port.forkContextAttachment = null;
+    await expectCode(session.forkContext(AGENT, undefined), 'CONFLICT');
+    await expectCode(session.forkContext(OTHER, undefined), 'NOT_FOUND');
+  });
+
+  test('建对话、发消息、换提供方：消息带的附件原样交给引擎', async () => {
+    const { port, session } = await setUp();
+    const withHistory = { ...message, attachments: [chatHistory] };
+    await session.createAgent({
+      agentId: OTHER,
+      workspaceId: 'wks_1',
+      provider: 'claude',
+      message: withHistory,
+    });
+    await session.send(AGENT, withHistory, 'interrupt');
+    await session.switchProvider(AGENT, {
+      provider: 'codex',
+      message: withHistory,
+      shouldQueue: false,
+    });
+    expect(port.sentMessages.map((sent) => sent.attachments)).toEqual([
+      [chatHistory],
+      [chatHistory],
+      [chatHistory],
+    ]);
+  });
+
+  test('服务的实现：forkContext 回 { attachment }', async () => {
+    const { session } = await setUp();
+    const agents = agentsImplementation({ current: () => session });
+    const input = agentsContract.methods.forkContext.input.parse({ agentId: AGENT });
+    await expect(agents.methods.forkContext(input, call)).resolves.toEqual({
+      attachment: chatHistory,
+    });
   });
 });
 

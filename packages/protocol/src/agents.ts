@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   activeTurnBehaviorSchema,
   agentSchema,
+  chatHistoryAttachmentSchema,
   permissionResponseSchema,
   providerInfoSchema,
   rewindModeSchema,
@@ -17,6 +18,7 @@ import {
   timelinePageSchema,
 } from './agents/timeline.ts';
 import { defineRpc, defineService, defineTopic } from './contract.ts';
+import { cursorSchema } from './frames.ts';
 import { agentIdSchema, workspaceIdSchema } from './ids.ts';
 
 const agentRef = { agentId: agentIdSchema };
@@ -191,6 +193,13 @@ const methods = {
     risk: 'destructive',
     describe:
       '停掉一件后台任务（`agents.backgroundWork` 里的一项）；没有这一项回 NOT_FOUND，这一项不能停、没停成回 CONFLICT',
+  }),
+  forkContext: defineRpc({
+    input: z.object({ ...agentRef, boundary: cursorSchema.optional() }),
+    output: z.object({ attachment: chatHistoryAttachmentSchema }),
+    risk: 'read',
+    describe:
+      '分叉要带的那段历史：到 boundary（一条条目的位置，seq 是它的 seqEnd）为止，不给就是到现在为止（包括正在流出来的回复）；取不到回 CONFLICT（details.reason 为 rejected）',
   }),
   rewind: defineRpc({
     input: z.object({ ...agentRef, messageId: z.string().min(1), mode: rewindModeSchema }),

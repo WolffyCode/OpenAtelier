@@ -1,7 +1,7 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
  * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
- * 回合统计、后台任务、撤回、子 agent、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
+ * 回合统计、后台任务、撤回、子 agent、分叉、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、私有目录、
  * 引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
@@ -595,6 +595,58 @@ describe('子 agent', () => {
       { direction: 'tail' },
     );
     await expect(attempt).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('分叉', () => {
+  test('说两轮，从第一轮的尾巴分叉：带了第一轮、没带第二轮；带着它新建对话，模型收到的请求里有那段历史', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_FORK_ONE',
+      reply: { kind: 'text', text: 'the first fork answer' },
+    });
+    const agentId = await createAgent('please MARK_FORK_ONE');
+    await waitForIdle(agentId);
+    await sayAndWait(agentId, 'MARK_FORK_TWO', 'the second fork answer');
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const firstReply = page.items.find(
+      (item) => item.kind === 'message.assistant' && item.data.text === 'the first fork answer',
+    );
+    expect(firstReply).toBeDefined();
+    const boundary = {
+      epoch: firstReply?.position.epoch ?? '',
+      seq: firstReply?.position.seqEnd ?? 0,
+    };
+
+    const attachment = await session.forkContext(agentId, boundary);
+    expect(attachment).toMatchObject({ kind: 'chatHistory', itemCount: 2, sourceAgentId: agentId });
+    expect(attachment.text).toContain('the first fork answer');
+    expect(attachment.text).not.toContain('the second fork answer');
+    const whole = await session.forkContext(agentId, undefined);
+    expect(whole.text).toContain('the second fork answer');
+
+    const forked = message('please MARK_FORKED');
+    const forkedId = randomUUID();
+    await session.createAgent({
+      agentId: forkedId,
+      workspaceId,
+      provider: 'claude',
+      message: { ...forked, attachments: [attachment] },
+    });
+    await waitForIdle(forkedId);
+    const requests = environment.fakeModel.requestsMentioning('MARK_FORKED');
+    expect(requests.some((request) => request.bodyText.includes('the first fork answer'))).toBe(
+      true,
+    );
+  });
+
+  test('边界已经不在对话里：回 CONFLICT（rejected）', async () => {
+    const agentId = await createAgent('hello fork miss');
+    await waitForIdle(agentId);
+    const attempt = session.forkContext(agentId, { epoch: 'another-epoch', seq: 1 });
+    await expect(attempt).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'rejected' },
+    });
   });
 });
 

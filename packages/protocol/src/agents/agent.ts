@@ -161,13 +161,35 @@ export type Agent = z.output<typeof agentSchema>;
 export const imageInputSchema = z.object({ data: z.string().min(1), mimeType: z.string().min(1) });
 
 /**
+ * 随消息带的一段别的对话的历史（分叉时取的）：内部引擎整理成的一段文字、带了几条、从哪个对话来。
+ * `text` 是给模型看的，`title` 是引擎给的，都要原样交回引擎；界面上的说明用 `itemCount` 和 `sourceAgentId` 自己写。
+ */
+export const chatHistoryAttachmentSchema = z.object({
+  kind: z.literal('chatHistory'),
+  title: z.string().nullable(),
+  text: z.string(),
+  itemCount: z.number().int().nonnegative(),
+  sourceAgentId: agentIdSchema,
+});
+
+/** 一段别的对话的历史，见 {@link chatHistoryAttachmentSchema}。 */
+export type ChatHistoryAttachment = z.output<typeof chatHistoryAttachmentSchema>;
+
+/** 随消息带的附件，按 `kind` 分种类。图片另走 `images`。 */
+export const messageAttachmentSchema = z.discriminatedUnion('kind', [chatHistoryAttachmentSchema]);
+
+/** 随消息带的附件，见 {@link messageAttachmentSchema}。 */
+export type MessageAttachment = z.output<typeof messageAttachmentSchema>;
+
+/**
  * 要发给 agent 的一条消息。`messageId` 由客户端生成：网络重试用同一个，内部引擎按它去重，
- * 回声的 `message.user` 条目上带着它。
+ * 回声的 `message.user` 条目上带着它。`attachments` 只在发送的请求里，回声的条目上不带。
  */
 export const userMessageInputSchema = z.object({
   messageId: z.string().min(1),
   text: z.string(),
   images: z.array(imageInputSchema).optional(),
+  attachments: z.array(messageAttachmentSchema).optional(),
 });
 
 /** 要发给 agent 的一条消息，见 {@link userMessageInputSchema}。 */

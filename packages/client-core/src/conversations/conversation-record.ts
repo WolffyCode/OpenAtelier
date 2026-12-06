@@ -7,6 +7,7 @@ import type {
   ConversationWindow,
   DraftImage,
   HostConnectionState,
+  MessageAttachment,
   TopicHandle,
 } from '@openatelier/sdk';
 
@@ -17,6 +18,7 @@ export type CreateInput = RpcInput<(typeof agentsContract)['methods']['create']>
 export interface SentContent {
   readonly text: string;
   readonly images: readonly DraftImage[];
+  readonly attachments: readonly MessageAttachment[];
   readonly revision: number;
 }
 

@@ -7,6 +7,7 @@ import type {
   Cursor,
   HostId,
   ProviderChoice,
+  MessageAttachment,
   QueueState,
   RewindMode,
   Subagent,
@@ -77,6 +78,8 @@ export type DraftImage = NonNullable<UserMessageInput['images']>[number];
 export interface ConversationDraft {
   readonly text: string;
   readonly images: readonly DraftImage[];
+  /** 随第一条消息带的附件（比如分叉带来的一段历史）；发出去时跟文字一起从草稿里拿走，给空数组就是去掉。 */
+  readonly attachments: readonly MessageAttachment[];
   readonly workspaceId: WorkspaceId | null;
   readonly choice: ProviderChoice | null;
 }
@@ -143,6 +146,7 @@ export interface NewDraftInput {
   readonly hostId: HostId;
   readonly workspaceId?: WorkspaceId | null;
   readonly choice?: ProviderChoice | null;
+  readonly attachments?: readonly MessageAttachment[];
 }
 
 /** 列表要不要带已归档的对话。 */
@@ -235,6 +239,14 @@ export interface SharedConversations {
    * `rejected`），以及调用本身的错误
    */
   rewind(key: ConversationKey, target: RewindTarget): Promise<void>;
+  /**
+   * 从这个对话分叉：取到 `boundary`（一条条目的位置：它的 `position.epoch` 和 `position.seqEnd`）为止的历史，
+   * 新建一份草稿——同一台 host、同一个目录，CLI、模型、强度、模式跟这个对话现在的一样，附件是那段历史——
+   * 回这份草稿的引用（由调用方放手）。不给 `boundary` 就是到现在为止，包括正在流出来的回复。
+   * @throws 这个对话没有使用者、还没拿到对话本身时；（Promise 失败）`RemoteError`：取不到历史（`CONFLICT`），
+   * 以及调用本身的错误。失败时不留草稿
+   */
+  fork(key: ConversationKey, boundary: Cursor | undefined): Promise<ConversationLease>;
   /**
    * 看一个子 agent 自己的过程（`subagents` 里的一个）：几处看同一个共用一条订阅，开着的时候跟着长。只读。
    * host 说没有这个子 agent 时那一份的 `sync` 是 `error`。
