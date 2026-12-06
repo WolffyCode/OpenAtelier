@@ -1,0 +1,370 @@
+/* 自带渲染器的样子照对话卡的界面设计（第二版）：深色主题的 token 来自 @openatelier/ui/theme.css */
+
+.user {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.bubble {
+  max-width: 84%;
+  padding: 7px 11px;
+  border-radius: 12px 12px 4px 12px;
+  background: #2f4466;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.userActions {
+  position: absolute;
+  top: -20px;
+  right: 0;
+  display: none;
+}
+
+.user:hover .userActions {
+  display: flex;
+}
+
+.assistant {
+  overflow-wrap: anywhere;
+}
+
+.caret {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  margin-left: 1px;
+  vertical-align: -2px;
+  background: var(--oa-fg-muted);
+  animation: blink 1s steps(2) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* 折起来的一行：思考、工具调用 */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  color: var(--oa-fg);
+}
+
+.row > svg {
+  flex: none;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  transition: transform 0.18s var(--oa-ease);
+}
+
+.open .chevron {
+  transform: rotate(90deg);
+}
+
+.fold {
+  margin: 4px 0 2px 20px;
+  padding-left: 10px;
+  border-left: 1px solid #363b44;
+}
+
+.sweep {
+  background: linear-gradient(90deg, var(--oa-fg-muted) 0%, #fff 50%, var(--oa-fg-muted) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: sweep 1.4s linear infinite;
+}
+
+@keyframes sweep {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.thinkingText {
+  color: var(--oa-fg-muted);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.toolSummary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.target {
+  min-width: 0;
+  overflow: hidden;
+  color: #c9d1dc;
+  font-family: var(--oa-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.counts {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.spinner {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-left: 4px;
+  border: 1.5px solid rgba(124, 203, 160, 0.25);
+  border-top-color: var(--oa-accent-bright);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.good {
+  color: var(--oa-accent-bright);
+}
+
+.bad {
+  color: var(--oa-danger);
+}
+
+.muted {
+  color: var(--oa-fg-xmuted);
+}
+
+.warning {
+  color: var(--oa-warning);
+}
+
+.output {
+  max-height: 220px;
+  margin: 4px 0 6px;
+  padding: 7px 9px;
+  overflow: auto;
+  border-radius: 7px;
+  background: var(--oa-field);
+  color: #c9d1dc;
+  font: 11.5px/1.55 var(--oa-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 任务清单 */
+.todo {
+  max-width: 360px;
+  padding: 8px 10px;
+  border: 1px solid #33373f;
+  border-radius: 9px;
+  background: #262a31;
+}
+
+.todoTitle {
+  margin-bottom: 4px;
+  color: var(--oa-fg-muted);
+  font-size: 12px;
+}
+
+.todoRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  font-size: 12.5px;
+}
+
+.todoBox {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid #5d6168;
+  border-radius: 4px;
+  color: #fff;
+}
+
+.todoDone {
+  color: var(--oa-fg-xmuted);
+  text-decoration: line-through;
+}
+
+.todoDone .todoBox {
+  border-color: var(--oa-accent);
+  background: var(--oa-accent);
+}
+
+.todoDoing .todoBox {
+  border-color: var(--oa-accent-bright);
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(247, 121, 109, 0.08);
+  color: #f3b2ab;
+  font-size: 12.5px;
+}
+
+.error > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.notice {
+  font-size: 12px;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--oa-fg-xmuted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.divider::before,
+.divider::after {
+  flex: 1;
+  height: 1px;
+  background: #363b44;
+  content: '';
+}
+
+.divider > span {
+  max-width: 80%;
+}
+
+/* 计划、权限、提问的卡：对话卡把它们放在输入框正上方 */
+.planItem,
+.request {
+  padding: 12px;
+  border-radius: 10px;
+  background: #2a2f37;
+}
+
+.planItem {
+  border: 1px solid #33373f;
+}
+
+.request {
+  border: 1px solid #4a4130;
+  box-shadow: 0 0 0 3px rgba(219, 147, 46, 0.06);
+}
+
+.cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.request .cardTitle > svg {
+  color: var(--oa-warning);
+}
+
+.requestNote {
+  margin-bottom: 8px;
+  color: var(--oa-fg-muted);
+  font-size: 12.5px;
+}
+
+.requestButtons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.question + .question {
+  margin-top: 10px;
+}
+
+.questionText {
+  margin-bottom: 4px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option:hover {
+  background: #333944;
+}
+
+.radio,
+.checkbox {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #6b7079;
+}
+
+.radio {
+  border-radius: 50%;
+}
+
+.checkbox {
+  border-radius: 4px;
+}
+
+.optionOn .radio {
+  border: 4px solid #5b9cf6;
+}
+
+.optionOn .checkbox {
+  border-color: #5b9cf6;
+  background: #5b9cf6;
+}
+
+.other {
+  width: 100%;
+  margin-top: 4px;
+}
