@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, DEMO_CARD_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { DEMO, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -21,7 +21,7 @@ test.describe('页签：新增和切换', () => {
     await expect(selected).toHaveAttribute('data-tab-id', blankTabId);
     await expect(selected).toHaveAttribute('title', '新页签');
     await expect(workbench.cardTypeGrid(note.cardId).getByRole('button')).toHaveText(
-      DEMO_CARD_NAMES,
+      CARD_GRID_NAMES,
     );
     await workbench.chooseCardType(note.cardId, '计数器');
     expect(await workbench.componentsOf(note.cardId)).toEqual([DEMO.note, DEMO.counter]);
