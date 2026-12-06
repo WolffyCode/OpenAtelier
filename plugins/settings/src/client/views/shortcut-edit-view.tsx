@@ -35,7 +35,7 @@ const ESCAPE = 'Escape';
 const REMOVE_ICON = 'x';
 const ADD_ICON = 'plus';
 const SMALL_ICON = 13;
-const KEY_SEPARATOR = '、';
+const KEY_SEPARATOR = ' ';
 
 /** 一个键按这个系统写给人看的字。 */
 function useKeyLabel(): (key: string) => string {

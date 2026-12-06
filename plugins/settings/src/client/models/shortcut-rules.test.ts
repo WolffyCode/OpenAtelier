@@ -71,6 +71,11 @@ describe('生效的键、改没改过（需求 0052）', () => {
     expect(keysOf(search.shortcut, withOverrides(overrides))).toEqual(['Meta+G', 'F3']);
   });
 
+  test('手改时把一个键写了两遍、两种写法：只算一个', () => {
+    const overrides = { [search.shortcut.id]: ['Mod+F', 'Meta+F', 'F3'] };
+    expect(keysOf(search.shortcut, withOverrides(overrides))).toEqual(['Meta+F', 'F3']);
+  });
+
   test('跟默认键不一样才算改过：手写了一份跟默认一样的不算，「不用」算', () => {
     expect(isChanged(search.shortcut, MAC)).toBe(false);
     const { id } = search.shortcut;

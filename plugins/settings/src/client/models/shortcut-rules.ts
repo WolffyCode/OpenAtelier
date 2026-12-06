@@ -85,11 +85,10 @@ function defaultKeysOf(shortcut: CatalogedShortcut, { platform }: KeyboardSettin
   return shortcut.keys.map((key) => resolveShortcut(key, platform));
 }
 
-/** 生效的键，按这个系统写全（`Mod` 展开），好直接比、直接存。 */
+/** 生效的键，按这个系统写全（`Mod` 展开），好直接比、直接存；手改时写重了的只算一个。 */
 export function keysOf(shortcut: CatalogedShortcut, keyboard: KeyboardSettings): readonly string[] {
-  return effectiveKeys(shortcut.id, shortcut.keys, keyboard.overrides).map((key) =>
-    resolveShortcut(key, keyboard.platform),
-  );
+  const keys = effectiveKeys(shortcut.id, shortcut.keys, keyboard.overrides);
+  return [...new Set(keys.map((key) => resolveShortcut(key, keyboard.platform)))];
 }
 
 /** 这几个键是不是就是默认的那几个，先后也一样。 */
