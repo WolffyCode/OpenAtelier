@@ -1,5 +1,13 @@
 import { formatMessage, type ModelHandle, type ModelHandleOf } from '@openatelier/sdk';
-import { Icon, IconButton, useModelState, useText, type ViewProps } from '@openatelier/ui';
+import {
+  Icon,
+  IconButton,
+  joinClassNames,
+  subtleScrollbar,
+  useModelState,
+  useText,
+  type ViewProps,
+} from '@openatelier/ui';
 import {
   useEffect,
   useMemo,
@@ -349,7 +357,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         ref={bodyRef}
         role={isSearching ? undefined : TREE_ROLE}
         aria-label={text.tabTitle}
-        className={styles.body}
+        className={joinClassNames(styles.body, subtleScrollbar)}
         data-dim={isOffline}
         tabIndex={-1}
         onKeyDown={isSearching ? undefined : keyboard.onKeyDown}

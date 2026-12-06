@@ -106,21 +106,6 @@
   padding-bottom: 14px;
   outline: none;
   transition: opacity 0.25s;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-.body:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.13) transparent;
-}
-.body::-webkit-scrollbar {
-  width: 6px;
-}
-.body::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: transparent;
-}
-.body:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.13);
 }
 .body[data-dim='true'] {
   opacity: 0.45;
