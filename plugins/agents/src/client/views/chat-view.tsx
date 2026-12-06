@@ -1,4 +1,4 @@
-import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
+import { formatMessage, type BackgroundWorkItem, type ModelHandleOf } from '@openatelier/sdk';
 import {
   Button,
   Icon,
@@ -13,6 +13,7 @@ import type { chatModel, ChatState } from '../models/chat.ts';
 import { completeChoice, currentChoiceOf } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
 import { timelineRowsOf } from '../models/chat-timeline.ts';
+import { rewindOptionsOf } from '../models/rewind.ts';
 import {
   chatFrameOf,
   chatPlaceOf,
@@ -43,6 +44,7 @@ const EMPTY_LAYOUT = 'empty';
 const TALK_LAYOUT = 'talk';
 const ARCHIVE_ICON = 'archive';
 const ICON_SIZE = 15;
+const NO_WORK: readonly BackgroundWorkItem[] = [];
 
 /** CLI 列表里还有在加载的（刚启动时探测没做完），隔一会儿重新取一次，直到都加载完。 */
 function useProviderRefresh(
@@ -90,9 +92,17 @@ function Timeline(props: {
   const { expandedKeys } = state;
   const { isRunning } = frame;
   const isWaitingForUser = frame.pending.length > 0;
+  const startedAt = frame.agent?.activeTurn?.startedAt ?? null;
   const rows = useMemo(
-    () => timelineRowsOf({ items: items ?? [], isRunning, isWaitingForUser, expandedKeys }),
-    [items, isRunning, isWaitingForUser, expandedKeys],
+    () =>
+      timelineRowsOf({
+        items: items ?? [],
+        isRunning,
+        isWaitingForUser,
+        runningSince: startedAt === null ? null : Date.parse(startedAt),
+        expandedKeys,
+      }),
+    [items, isRunning, isWaitingForUser, startedAt, expandedKeys],
   );
   return (
     <ChatTimeline
@@ -149,6 +159,9 @@ function Composer(props: ComposerOwnProps): ReactNode {
       shouldTakeFocus={state.isInputWanted && !frame.isInputDisabled}
       onFocusTaken={() => run(model.dispatch('settleInputFocus', {}))}
       place={chatPlaceOf(state)}
+      agent={frame.agent}
+      backgroundWork={state.conversation?.backgroundWork ?? NO_WORK}
+      onStopWork={(itemId) => run(model.dispatch('stopBackgroundWork', { itemId }))}
       queue={data.queue}
       switchTarget={data.stagedSwitch === null ? null : choiceLabelOf(data.stagedSwitch, providers)}
       error={composerErrorOf(props, text)}
@@ -189,6 +202,11 @@ function rowContextOf(state: ChatState, model: ChatHandle, run: Run): RowContext
     onExpand: (key, isExpanded) => run(model.dispatch('setExpanded', { key, isExpanded })),
     onCopy: (copied) => run(navigator.clipboard.writeText(copied)),
     onStop: () => run(model.dispatch('stop', {})),
+    rewind: rewindOptionsOf(
+      state.conversation?.agent ?? null,
+      state.conversation?.window.items ?? [],
+    ),
+    onRewind: (messageId, mode) => run(model.dispatch('rewind', { messageId, mode })),
   };
 }
 

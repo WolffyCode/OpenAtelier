@@ -1,5 +1,12 @@
-import type { ChatItem, ConversationItem, LocalUserMessage, ToolDetail } from '@openatelier/sdk';
+import type {
+  AgentMetric,
+  ChatItem,
+  ConversationItem,
+  LocalUserMessage,
+  ToolDetail,
+} from '@openatelier/sdk';
 import { activityOf, type ChatActivity } from './chat-activity.ts';
+import { turnChangesOf, type FileChange } from './turn-changes.ts';
 
 /** 工具调用合成一行时按哪几类计数；排的顺序就是摘要里的顺序。 */
 export const TOOL_SUMMARY_KINDS = ['read', 'search', 'edit', 'shell', 'other'] as const;
@@ -25,9 +32,17 @@ export type TimelineRow =
       readonly kind: 'tools';
       readonly key: string;
       readonly summary: ToolSummary;
+      /** 有几步没成功：工具报错的，命令退出码不是 0 的。 */
+      readonly failedCount: number;
       /** 有没有还在跑的一步。 */
       readonly isRunning: boolean;
       readonly isExpanded: boolean;
+    }
+  | {
+      readonly kind: 'changes';
+      readonly key: string;
+      /** 说完的这一轮改过的文件。 */
+      readonly changes: readonly FileChange[];
     }
   | {
       readonly kind: 'footer';
@@ -39,6 +54,8 @@ export type TimelineRow =
       readonly endedAt: number;
       /** 「复制这一轮」复制的文字：这一轮的回复，按先后接起来。 */
       readonly copyText: string;
+      /** 引擎给的这一轮的统计；没有是空数组。 */
+      readonly metrics: readonly AgentMetric[];
     };
 
 /** 时间线怎么排：对话在不在跑、是不是在等你处理、展开了哪些组。 */
@@ -46,6 +63,8 @@ export interface TimelineInput {
   readonly items: readonly ConversationItem[];
   readonly isRunning: boolean;
   readonly isWaitingForUser?: boolean;
+  /** 引擎说正在跑的这一轮从什么时候开始（毫秒时间戳）；没说就从这一轮的第一条算。 */
+  readonly runningSince?: number | null;
   readonly expandedKeys: readonly string[];
 }
 
@@ -54,6 +73,7 @@ const TOOL_PREFIX = 'tool.';
 const STANDALONE_TOOLS: ReadonlySet<string> = new Set(['tool.plan', 'tool.question']);
 const GROUP_KEY_PREFIX = 'tools:';
 const FOOTER_KEY_PREFIX = 'footer:';
+const CHANGES_KEY_PREFIX = 'changes:';
 const TURN_SEPARATOR = '\n\n';
 /** 一组工具调用还在跑、没点开时，露出最近这么多步。 */
 const LIVE_STEPS = 3;
@@ -88,6 +108,12 @@ function summaryOf(tools: readonly ToolItem[]): ToolSummary {
   return counts;
 }
 
+function hasFailed(tool: ToolItem): boolean {
+  const { status, detail } = tool.data;
+  const isBadExit = detail.type === 'shell' && (detail.exitCode ?? 0) !== 0;
+  return status === 'failed' || (status === 'completed' && isBadExit);
+}
+
 /** 一组工具调用的展开键：按组里第一步的 id，组长了也不变。 */
 export function toolGroupKey(firstToolId: string): string {
   return `${GROUP_KEY_PREFIX}${firstToolId}`;
@@ -111,9 +137,15 @@ function timeOf(item: ConversationItem): number {
   return Date.parse(item.at);
 }
 
+function metricsOf(turn: readonly ConversationItem[]): readonly AgentMetric[] {
+  const tail = turn.findLast((item) => 'turnMetrics' in item && item.turnMetrics !== undefined);
+  return tail !== undefined && 'turnMetrics' in tail ? (tail.turnMetrics ?? []) : [];
+}
+
 function footerOf(
   turn: readonly ConversationItem[],
   activity: ChatActivity | null,
+  runningSince: number | null,
 ): TimelineRow | null {
   const [first] = turn;
   const last = turn.at(-1);
@@ -128,10 +160,24 @@ function footerOf(
     kind: 'footer',
     key: `${FOOTER_KEY_PREFIX}${first.id}`,
     activity,
-    startedAt: timeOf(first),
+    startedAt: (activity === null ? null : runningSince) ?? timeOf(first),
     endedAt: timeOf(last),
     copyText: replies.join(TURN_SEPARATOR),
+    metrics: metricsOf(turn),
   };
+}
+
+// 说完的一轮改过文件的，末尾列出来；还在跑时不出，免得一边改一边跳
+function changesRow(
+  turn: readonly ConversationItem[],
+  activity: ChatActivity | null,
+): readonly TimelineRow[] {
+  const [first] = turn;
+  const changes = activity === null ? turnChangesOf(turn) : [];
+  if (first === undefined || changes.length === 0) {
+    return [];
+  }
+  return [{ kind: 'changes', key: `${CHANGES_KEY_PREFIX}${first.id}`, changes }];
 }
 
 // 一轮里的条目：连续的工具调用合成一组，展开的组后面跟着组里的每一步
@@ -166,7 +212,14 @@ function turnRows(
     const key = toolGroupKey(item.id);
     const isExpanded = expanded.has(key);
     const isRunning = tools.some((tool) => tool.data.status === 'running');
-    rows.push({ kind: 'tools', key, summary: summaryOf(tools), isRunning, isExpanded });
+    rows.push({
+      kind: 'tools',
+      key,
+      summary: summaryOf(tools),
+      failedCount: tools.filter(hasFailed).length,
+      isRunning,
+      isExpanded,
+    });
     const shownTools = isRunning && !isExpanded ? tools.slice(-LIVE_STEPS) : tools;
     if (isExpanded || isRunning) {
       rows.push(
@@ -184,8 +237,8 @@ function turnRows(
 }
 
 /**
- * 时间线的行：按一轮一轮排，一轮里连续的工具调用合成一组（计划、提问不合），在跑的那组露出最近几步，每轮底下一行
- * 复制和用时；对话在跑时最后一轮底下是此刻在做什么和停止，最后一条是「还在长」的那条。
+ * 时间线的行：按一轮一轮排，一轮里连续的工具调用合成一组（计划、提问不合），在跑的那组露出最近几步；说完的一轮改过文件的
+ * 列出改了哪些，底下一行复制和用时；对话在跑时最后一轮底下是此刻在做什么和停止，最后一条是「还在长」的那条。
  */
 export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   const expanded = new Set(input.expandedKeys);
@@ -195,8 +248,8 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   return turns.flatMap((turn, index) => {
     const isRunningTurn = input.isRunning && index === turns.length - 1;
     const activity = isRunningTurn ? activityOf(last, input.isWaitingForUser ?? false) : null;
-    const footer = footerOf(turn, activity);
-    const rows = turnRows(turn, streamingId, expanded);
+    const footer = footerOf(turn, activity, input.runningSince ?? null);
+    const rows = [...turnRows(turn, streamingId, expanded), ...changesRow(turn, activity)];
     return footer === null ? rows : [...rows, footer];
   });
 }

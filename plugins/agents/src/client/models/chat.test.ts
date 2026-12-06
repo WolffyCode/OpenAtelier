@@ -27,7 +27,7 @@ import {
 import { fakeFilePicker } from './test-services.ts';
 
 const PARAMS = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
-const EMPTY_DRAFT = { text: '', images: [], workspaceId: null, choice: null };
+const EMPTY_DRAFT = { text: '', images: [], attachments: [], workspaceId: null, choice: null };
 const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bash', kind: 'tool' };
 
 interface Setup {

@@ -24,9 +24,12 @@ import type {
   SendResult,
   ServiceProxy,
   SharedConversations,
+  SubagentTimelineLease,
 } from '@openatelier/sdk';
-import { ConversationRecord } from './conversation-record.ts';
+import { ConversationRecord, type FullSubscriptions } from './conversation-record.ts';
 import { ConversationSender } from './conversation-sender.ts';
+import { applySubagentEvent } from './subagent-list.ts';
+import { SubagentTimelines } from './subagent-timelines.ts';
 import {
   applyItem,
   applyRetirement,
@@ -42,7 +45,13 @@ export interface ConversationsOptions {
   readonly randomUUID: () => string;
 }
 
-const EMPTY_DRAFT: ConversationDraft = { text: '', images: [], workspaceId: null, choice: null };
+const EMPTY_DRAFT: ConversationDraft = {
+  text: '',
+  images: [],
+  attachments: [],
+  workspaceId: null,
+  choice: null,
+};
 
 function recordKeyOf(key: ConversationKey): string {
   return JSON.stringify([key.hostId, key.agentId]);
@@ -58,6 +67,7 @@ export class ConversationsService extends Service implements SharedConversations
   private readonly hosts: HostsService;
   private readonly agents: ServiceProxy<typeof agentsContract>;
   private readonly sender: ConversationSender;
+  private readonly subagentTimelines: SubagentTimelines;
   private readonly randomUUID: () => string;
 
   /** 连接断开、恢复时更新各对话的同步状态，连上后接着查结果不明的建对话。 */
@@ -66,6 +76,10 @@ export class ConversationsService extends Service implements SharedConversations
     this.hosts = options.hosts;
     this.randomUUID = options.randomUUID;
     this.agents = options.hosts.proxy(agentsContract);
+    this.subagentTimelines = new SubagentTimelines({
+      agents: this.agents,
+      isOnline: (hostId) => this.hosts.get(hostId)?.state === 'online',
+    });
     this.sender = new ConversationSender({
       agents: this.agents,
       randomUUID: options.randomUUID,
@@ -90,6 +104,7 @@ export class ConversationsService extends Service implements SharedConversations
         ...EMPTY_DRAFT,
         workspaceId: input.workspaceId ?? null,
         choice: input.choice ?? null,
+        attachments: input.attachments ?? [],
       },
     });
     return this.lease(record, false);
@@ -204,6 +219,42 @@ export class ConversationsService extends Service implements SharedConversations
     await this.agents.call('rewind', { ...record.key, ...target });
   }
 
+  /**
+   * 从这个对话分叉，见 sdk 的 `SharedConversations.fork`。先取历史，取到了才建草稿，失败时不留草稿。
+   * @throws 这个对话没有使用者、还没拿到对话本身时；（Promise 失败）host 回的 {@link RemoteError}
+   */
+  async fork(key: ConversationKey, boundary: Cursor | undefined): Promise<ConversationLease> {
+    const record = this.requireRecord(key);
+    const { agent } = record.current();
+    if (agent === null) {
+      throw new Error(`对话 ${key.hostId}/${key.agentId} 还没拿到，分不了叉`);
+    }
+    const { attachment } = await this.agents.call('forkContext', {
+      ...record.key,
+      ...(boundary === undefined ? {} : { boundary }),
+    });
+    return this.createDraft({
+      hostId: key.hostId,
+      workspaceId: agent.workspaceId,
+      choice: {
+        provider: agent.provider,
+        model: agent.model,
+        thinkingOptionId: agent.thinkingOptionId,
+        modeId: agent.currentModeId,
+      },
+      attachments: [attachment],
+    });
+  }
+
+  /**
+   * 看一个子 agent 的过程，见 sdk 的 `SharedConversations.watchSubagent`。
+   * @throws 这个对话没有使用者时
+   */
+  watchSubagent(key: ConversationKey, subagentId: string): SubagentTimelineLease {
+    const record = this.requireRecord(key);
+    return this.subagentTimelines.acquire({ ...record.key, subagentId });
+  }
+
   /** 用一台 host 上的对话列表，见 sdk 的 `SharedConversations.list`。 */
   list(hostId: HostId, options: AgentListOptions): AgentListLease {
     const { shouldIncludeArchived } = options;
@@ -242,6 +293,7 @@ export class ConversationsService extends Service implements SharedConversations
         window: EMPTY_WINDOW,
         queue: null,
         backgroundWork: null,
+        subagents: null,
         stagedSwitch: null,
       },
       () => this.hosts.get(hostId)?.state,
@@ -349,29 +401,35 @@ export class ConversationsService extends Service implements SharedConversations
         onClosed: (error) => this.timelineClosed(record, error),
       },
     );
-    const queue = this.agents.watch(
-      'queue',
-      { hostId, agentId },
-      {
-        onOpening: ({ data }) => record.update({ queue: data }),
-        onEvent: (data) => record.update({ queue: data }),
+    record.full = { timeline, ...this.openSideLists(record) };
+  }
+
+  // 跟着全文一起订的三份小列表：排队、后台任务、子 agent
+  private openSideLists(record: ConversationRecord): Omit<FullSubscriptions, 'timeline'> {
+    const ref = record.key;
+    const queue = this.agents.watch('queue', ref, {
+      onOpening: ({ data }) => record.update({ queue: data }),
+      onEvent: (data) => record.update({ queue: data }),
+    });
+    const backgroundWork = this.agents.watch('backgroundWork', ref, {
+      onOpening: ({ data }) => record.update({ backgroundWork: data.items }),
+      onEvent: (data) => record.update({ backgroundWork: data.items }),
+    });
+    const subagents = this.agents.watch('subagents', ref, {
+      onOpening: ({ data }) => record.update({ subagents: data.items }),
+      onEvent: (event) => {
+        const known = record.current().subagents ?? [];
+        record.update({ subagents: applySubagentEvent(known, event) });
       },
-    );
-    const backgroundWork = this.agents.watch(
-      'backgroundWork',
-      { hostId, agentId },
-      {
-        onOpening: ({ data }) => record.update({ backgroundWork: data.items }),
-        onEvent: (data) => record.update({ backgroundWork: data.items }),
-      },
-    );
-    record.full = { timeline, queue, backgroundWork };
+    });
+    return { queue, backgroundWork, subagents };
   }
 
   private closeFull(record: ConversationRecord): void {
     record.full?.timeline.close();
     record.full?.queue.close();
     record.full?.backgroundWork.close();
+    record.full?.subagents.close();
     record.full = undefined;
   }
 
@@ -455,6 +513,7 @@ export class ConversationsService extends Service implements SharedConversations
       record.update();
       this.sender.checkCreate(record);
     }
+    this.subagentTimelines.connectionChanged();
   }
 
   private requireRecord(key: ConversationKey): ConversationRecord {

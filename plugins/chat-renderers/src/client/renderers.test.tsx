@@ -1,89 +1,7 @@
-import '@openatelier/ui/theme.css';
-import {
-  agentIdSchema,
-  hostIdSchema,
-  type ChatItem,
-  type ChatSessionInfo,
-  type PermissionRequest,
-} from '@openatelier/sdk';
-import { createTestChatRenderers } from '@openatelier/testkit';
-import {
-  ChatItemSlot,
-  LocaleProvider,
-  PendingRequestSlot,
-  type ChatItemActions,
-  type PendingRequestActions,
-} from '@openatelier/ui';
-import { act, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import type { ChatItem } from '@openatelier/sdk';
+import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
-import * as chatRenderers from './index.ts';
-
-const LOCALE = 'zh-CN';
-const SESSION: ChatSessionInfo = {
-  hostId: hostIdSchema.parse('host-a'),
-  agentId: agentIdSchema.parse('00000000-0000-4000-8000-000000000001'),
-  cli: 'claude',
-  model: 'opus',
-  cwd: '/repo',
-  isDraft: false,
-};
-const BASE = {
-  provider: 'claude',
-  turnId: 't1',
-  at: '2026-12-05T00:00:00.000Z',
-  position: { epoch: 'e1', seqStart: 1, seqEnd: 1 },
-} as const;
-
-let scope = createTestChatRenderers().registry.createScope();
-
-beforeEach(async () => {
-  const renderers = createTestChatRenderers();
-  await renderers.install(chatRenderers);
-  scope = renderers.registry.createScope();
-});
-
-// 每个用例画进页面里的一块；用例结束时卸掉
-function show(element: ReactNode): HTMLElement {
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  const host = document.body.appendChild(document.createElement('section'));
-  const root = createRoot(host);
-  act(() => root.render(<LocaleProvider locale={LOCALE}>{element}</LocaleProvider>));
-  onTestFinished(() => act(() => root.unmount()));
-  return host;
-}
-
-function renderItem(item: ChatItem, options: { isStreaming?: boolean; isExpanded?: boolean } = {}) {
-  const copy = vi.fn<ChatItemActions['copy']>();
-  const setExpanded = vi.fn<ChatItemActions['setExpanded']>();
-  const actions: ChatItemActions = { copy, setExpanded };
-  const container = show(
-    <ChatItemSlot
-      scope={scope}
-      item={item}
-      session={SESSION}
-      isStreaming={options.isStreaming ?? false}
-      isExpanded={options.isExpanded ?? false}
-      actions={actions}
-    />,
-  );
-  return { copy, setExpanded, container };
-}
-
-function requestActions() {
-  return {
-    approve: vi.fn<PendingRequestActions['approve']>(),
-    deny: vi.fn<PendingRequestActions['deny']>(),
-    answer: vi.fn<PendingRequestActions['answer']>(),
-  };
-}
-
-function renderRequest(request: PermissionRequest) {
-  const actions = requestActions();
-  show(<PendingRequestSlot scope={scope} request={request} session={SESSION} actions={actions} />);
-  return actions;
-}
+import { BASE, renderItem, renderRequest } from './renderer-testing.tsx';
 
 function toolItem(detail: Extract<ChatItem, { kind: 'tool.edit' }>['data']['detail']): ChatItem {
   return {
@@ -143,10 +61,10 @@ describe('消息和思考', () => {
     expect(container.querySelector('strong')?.textContent).toBe('加项目');
     expect(container.querySelector('code')?.textContent).toBe('pick()');
     expect(container.querySelectorAll('li')).toHaveLength(2);
-    expect(container.querySelector('[class*="caret"]')).not.toBeNull();
+    expect(container.querySelector('[class*="live"]')).not.toBeNull();
   });
 
-  test('思考折成一行；正在想时写「在思考…」；点了交给框架展开', async () => {
+  test('正在想时写「在思考…」，下面露着最近几句；点了交给框架展开；想完只剩一行', async () => {
     const item: ChatItem = {
       ...BASE,
       id: 'seq:1',
@@ -156,9 +74,12 @@ describe('消息和思考', () => {
     const { setExpanded } = renderItem(item, { isStreaming: true });
 
     await expect.element(page.getByText('在思考…')).toBeVisible();
-    expect(page.getByText('先看看代码').elements()).toHaveLength(0);
+    await expect.element(page.getByText('先看看代码')).toBeVisible();
     await page.getByRole('button', { name: '在思考…' }).click();
     expect(setExpanded).toHaveBeenCalledWith(true);
+
+    const done = renderItem({ ...item, id: 'seq:2' });
+    expect(done.container.textContent).toBe('思考过程');
   });
 
   test('展开的思考显示全文', async () => {
@@ -188,7 +109,7 @@ describe('工具调用', () => {
     await expect.element(page.getByText('src/a.ts')).toBeVisible();
     await expect.element(page.getByText('+2')).toBeVisible();
     await expect.element(page.getByText('−1')).toBeVisible();
-    await expect.element(page.getByText('+more')).toBeVisible();
+    await expect.element(page.getByText('more')).toBeVisible();
   });
 
   test('只给了改前改后也能拼出 diff', async () => {
@@ -196,8 +117,8 @@ describe('工具调用', () => {
       isExpanded: true,
     });
 
-    await expect.element(page.getByText('-x')).toBeVisible();
-    await expect.element(page.getByText('+y')).toBeVisible();
+    const lines = [...document.querySelectorAll('pre > div > div')].map((line) => line.textContent);
+    expect(lines).toEqual(['−x', '+y']);
   });
 
   test('跑命令：带退出码，展开看命令和输出；正在跑的转圈，失败的标红', async () => {
@@ -208,7 +129,7 @@ describe('工具调用', () => {
     await expect.element(page.getByText('· 退出码 0')).toBeVisible();
     await expect.element(page.getByText(/\$ pnpm test --completed\n全过了/u)).toBeVisible();
     await expect.element(page.getByText('· 失败')).toBeVisible();
-    await expect.element(page.getByText(/"message": "超时"/u)).toBeVisible();
+    await expect.element(page.getByText('超时', { exact: true })).toBeVisible();
     expect(document.querySelectorAll('[class*="spinner"]')).toHaveLength(1);
   });
 
@@ -252,11 +173,12 @@ describe('工具调用', () => {
     });
 
     await expect.element(page.getByText('README.md')).toBeVisible();
-    await expect.element(page.getByText('# 标题')).toBeVisible();
-    await expect.element(page.getByText(/a\.ts\nb\.ts/u)).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: '标题' })).toBeVisible();
+    await expect.element(page.getByText('a.ts')).toBeVisible();
+    await expect.element(page.getByText('b.ts')).toBeVisible();
     await expect.element(page.getByText('https://example.com')).toBeVisible();
     await expect.element(page.getByText('查资料')).toBeVisible();
-    await expect.element(page.getByText('mcp__x__y')).toBeVisible();
+    await expect.element(page.getByText('x · y')).toBeVisible();
   });
 });
 

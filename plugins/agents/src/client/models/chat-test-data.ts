@@ -4,6 +4,7 @@ import {
   hostIdSchema,
   workspaceIdSchema,
   type Agent,
+  type AgentMetric,
   type ChatItem,
   type Conversation,
   type LocalUserMessage,
@@ -43,9 +44,13 @@ export function userItem(seq: number, text = `问题 ${seq}`): ChatItem {
   return { ...base(seq), kind: 'message.user', data: { text, messageId: `m-${seq}` } };
 }
 
-/** agent 的回复。 */
-export function replyItem(seq: number, text = `回复 ${seq}`): ChatItem {
-  return { ...base(seq), kind: 'message.assistant', data: { text } };
+/** agent 的回复；给了统计就是一轮的尾巴。 */
+export function replyItem(
+  seq: number,
+  text = `回复 ${seq}`,
+  turnMetrics: AgentMetric[] = [],
+): ChatItem {
+  return { ...base(seq), kind: 'message.assistant', data: { text }, turnMetrics };
 }
 
 /** 思考。 */
@@ -198,7 +203,8 @@ export function conversationOf(patch: Partial<Conversation> = {}): Conversation 
     },
     queue: null,
     backgroundWork: null,
-    draft: { text: '', images: [], workspaceId: null, choice: null },
+    subagents: null,
+    draft: { text: '', images: [], attachments: [], workspaceId: null, choice: null },
     stagedSwitch: null,
     sync: 'idle',
     ...patch,

@@ -38,18 +38,29 @@ export const timelineEventSchema = z.discriminatedUnion('kind', [
 /** 条目流的一条增量，见 {@link timelineEventSchema}。 */
 export type TimelineEvent = z.output<typeof timelineEventSchema>;
 
+// 拉哪一段：对话的条目流和子 agent 的过程用同一套
+const timelineRange = {
+  direction: z.enum(['tail', 'before', 'after']),
+  cursor: cursorSchema.optional(),
+  limit: z.number().int().min(1).max(MAX_TIMELINE_PAGE).optional(),
+};
+
+// 往上翻和追赶要带游标；取最后一页不带
+const CURSOR_RULE = { message: '往上翻和追赶要带游标', path: ['cursor'] };
+
+function hasCursorWhenNeeded(input: { direction: string; cursor?: unknown }): boolean {
+  return input.direction === 'tail' || input.cursor !== undefined;
+}
+
 /**
  * 拉历史：`tail` 取最后一页（不带游标）、`before` 往上翻（带这一页的 `start`）、`after` 追赶（带 `end`）。
  * 按整回合取，不把一个回合切成两半。
  */
 export const fetchTimelineInputSchema = z
-  .object({
-    agentId: agentIdSchema,
-    direction: z.enum(['tail', 'before', 'after']),
-    cursor: cursorSchema.optional(),
-    limit: z.number().int().min(1).max(MAX_TIMELINE_PAGE).optional(),
-  })
-  .refine((input) => input.direction === 'tail' || input.cursor !== undefined, {
-    message: '往上翻和追赶要带游标',
-    path: ['cursor'],
-  });
+  .object({ agentId: agentIdSchema, ...timelineRange })
+  .refine(hasCursorWhenNeeded, CURSOR_RULE);
+
+/** 拉一个子 agent 的过程，规则跟 {@link fetchTimelineInputSchema} 一样。 */
+export const fetchSubagentTimelineInputSchema = z
+  .object({ agentId: agentIdSchema, subagentId: z.string().min(1), ...timelineRange })
+  .refine(hasCursorWhenNeeded, CURSOR_RULE);

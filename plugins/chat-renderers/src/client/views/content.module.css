@@ -1,0 +1,241 @@
+/* 文字里的文件、网页小标签 */
+.fileTag,
+.linkTag {
+  position: relative;
+  top: -1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 1px 7px 1px 4px;
+  border: 0;
+  border-radius: 6px;
+  line-height: 1.5;
+  text-decoration: none;
+  vertical-align: middle;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.fileTag {
+  background: rgba(97, 175, 239, 0.1);
+  color: #b7d8f8;
+  font: 12px/1.5 var(--oa-font-mono);
+}
+
+.fileTag:hover:enabled {
+  background: rgba(97, 175, 239, 0.2);
+  color: #fff;
+}
+
+.fileTag:disabled {
+  cursor: default;
+}
+
+a.linkTag {
+  background: rgba(124, 203, 160, 0.1);
+  color: #b4e2ca;
+  font-size: 12.5px;
+}
+
+a.linkTag:hover {
+  background: rgba(124, 203, 160, 0.2);
+  color: #fff;
+}
+
+.tagName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagLine {
+  margin-left: -5px;
+  color: #7fa6cc;
+}
+
+.site {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  color: #fff;
+  font: 700 9px/1 var(--oa-font-ui);
+  user-select: none;
+}
+
+/* 来源、文件清单 */
+.sources {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  margin: 4px 0 6px;
+  overflow: auto;
+  border: 1px solid #2f343d;
+  border-radius: 9px;
+  background: #24282f;
+}
+
+a.source,
+.file {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 11px;
+  color: #d6dbe2;
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.source + .source {
+  border-top: 1px solid #2c3139;
+}
+
+a.source:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+}
+
+.sourceTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceHost {
+  flex: none;
+  margin-left: auto;
+  color: var(--oa-fg-xmuted);
+  font-size: 11.5px;
+}
+
+.files {
+  padding: 4px 0;
+}
+
+.file {
+  padding: 2px 11px;
+  font: 12px/1.6 var(--oa-font-mono);
+}
+
+/* 放不下时省略前面的目录，文件名总看得见 */
+.filePath {
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: plaintext;
+}
+
+/* 文件的一段 */
+.peek {
+  margin: 4px 0 6px;
+  overflow: hidden;
+  border: 1px solid #2f343d;
+  border-radius: 9px;
+  background: #1e2227;
+}
+
+.peekBody {
+  max-height: 440px;
+  padding: 6px 0;
+}
+
+.prose {
+  position: relative;
+  max-height: 440px;
+  padding: 12px 16px;
+  overflow: auto;
+  background: #262a31;
+}
+
+.proseFolded {
+  max-height: 190px;
+  overflow: hidden;
+  mask: linear-gradient(#000 65%, transparent);
+}
+
+.peekFoot {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 6px;
+  border-top: 1px solid #2b3038;
+}
+
+/* 按结构展开的数据 */
+.json {
+  margin: 4px 0 6px;
+  padding: 8px 12px;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid #2f343d;
+  border-radius: 9px;
+  background: #1e2227;
+  color: #c9d1dc;
+  font: 12px/1.75 var(--oa-font-mono);
+}
+
+.jsonTitle {
+  color: var(--oa-fg-xmuted);
+  font-family: var(--oa-font-ui);
+  font-size: 11.5px;
+}
+
+.jsonTitle:not(:first-child) {
+  margin-top: 8px;
+}
+
+.jsonChildren {
+  padding-left: 16px;
+}
+
+.jsonRow {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.jsonToggle {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jsonToggle:hover {
+  color: #fff;
+}
+
+.jsonMark {
+  display: inline-block;
+  width: 14px;
+  color: var(--oa-fg-xmuted);
+}
+
+.jsonKey {
+  color: #56b6c2;
+}
+
+.jsonString {
+  color: #98c379;
+}
+
+.jsonOther {
+  color: #d19a66;
+}
+
+.jsonCount {
+  color: #7f8896;
+}

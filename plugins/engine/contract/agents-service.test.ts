@@ -1,8 +1,8 @@
 /**
  * 不稳定点：对话服务对着真实引擎的行为。每个 describe 的名字是 README 关注清单里的一组：
  * 条目流投影（实时合出来的跟拉回来的历史逐条相同）、对话服务的翻译、换提供方的条目、排队的翻译、
- * 回合统计、后台任务、撤回、改名和恢复归档、改设置、清除未读、重开对话、排队的撤回和提前、提问条目、
- * 列命令、找目录里的文件、私有目录、引擎重启后续订。
+ * 回合统计、后台任务、撤回、子 agent、分叉、改名和恢复归档、改设置、清除未读、重开对话、
+ * 排队的撤回和提前、提问条目、列命令、找目录里的文件、私有目录、引擎重启后续订。
  * 走对话服务自己的会话（`EngineSession`）和方法对照表，不经 host 进程；经 host 的整条链路在无头验收里测。
  */
 import { execFileSync } from 'node:child_process';
@@ -14,6 +14,8 @@ import {
   type Agent,
   type BackgroundWorkState,
   type ChatItem,
+  type Subagent,
+  type SubagentEvent,
   type Cursor,
   type QueueState,
 } from '@openatelier/sdk';
@@ -497,6 +499,155 @@ describe('撤回', () => {
     await expect(attempt).rejects.toMatchObject({ details: { reason: 'rejected' } });
     const after = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
     expect(after.items.map((item) => item.id)).toEqual(before.items.map((item) => item.id));
+  });
+});
+
+/** claude 起子 agent 用的工具名：从它最近一次请求里给模型的工具里找。 */
+function subagentToolName(): string {
+  const offered =
+    environment.fakeModel.requests.findLast(
+      (request) => request.api === 'anthropic-messages' && request.toolNames.length > 0,
+    )?.toolNames ?? [];
+  const name = offered.find((tool) => tool === 'Agent' || tool === 'Task');
+  if (name === undefined) {
+    throw new Error(`claude 没给起子 agent 的工具：${offered.join('、')}`);
+  }
+  return name;
+}
+
+function latestSubagent(events: readonly SubagentEvent[]): Subagent | undefined {
+  const latest = events.findLast((event) => event.kind === 'upsert');
+  return latest?.kind === 'upsert' ? latest.subagent : undefined;
+}
+
+describe('子 agent', () => {
+  test('claude 起一个子 agent：列表里出现、跑完变 completed，toolCallId 对得上 tool.subAgent；它的过程实时那份跟拉回来的一样', async () => {
+    const agentId = await createAgent('hello subagent');
+    await waitForIdle(agentId);
+    const events: SubagentEvent[] = [];
+    const opening = await session.subagents.subscribe(agentId, (event) => events.push(event));
+    expect(opening).toEqual({ items: [] });
+    const subReply = environment.fakeModel.script({
+      whenUserSays: 'MARK_SUB_TASK',
+      reply: { kind: 'text', text: 'the sub answer' },
+      isHeld: true,
+    });
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_SPAWN',
+      reply: {
+        kind: 'tool-use',
+        name: subagentToolName(),
+        input: {
+          description: 'look into it',
+          prompt: 'please MARK_SUB_TASK',
+          subagent_type: 'general-purpose',
+        },
+      },
+    });
+    await session.send(agentId, message('please MARK_SPAWN'), 'interrupt');
+    await subReply.taken;
+    const running = await waitUntil(async () => latestSubagent(events), '子 agent 出现');
+    expect(running).toMatchObject({
+      parentSubagentId: null,
+      provider: 'claude',
+      title: 'general-purpose',
+      description: 'look into it',
+      status: 'running',
+    });
+    const ref = { agentId, subagentId: running.id };
+    const feed = await session.subagentTimelines.acquire(ref);
+    const live = new Map<string, ChatItem>();
+    const subOpening = await feed.subscribe(undefined, {
+      push: (item) => live.set(item.id, item),
+      refresh: (item) => live.set(item.id, item),
+      retire: () => undefined,
+      reset: () => undefined,
+    });
+    for (const item of subOpening.page.items) {
+      live.set(item.id, item);
+    }
+    subReply.release();
+    const completed = await waitUntil(async () => {
+      const latest = latestSubagent(events);
+      return latest?.status === 'completed' ? latest : undefined;
+    }, '子 agent 跑完');
+    await waitForIdle(agentId);
+    const fetched = await session.fetchSubagentTimeline(ref, { direction: 'tail' });
+    expect(fetched.items.map((item) => item.kind)).toEqual(['message.user', 'message.assistant']);
+    await vi.waitFor(() => {
+      const sorted = [...live.values()].toSorted(
+        (a, b) => a.position.seqStart - b.position.seqStart,
+      );
+      expect(comparable(sorted)).toEqual(comparable(fetched.items));
+    }, LIVE_CATCH_UP);
+    const parent = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const spawn = parent.items.find((item) => item.kind === 'tool.subAgent');
+    expect(spawn?.kind === 'tool.subAgent' ? spawn.data.callId : undefined).toBe(
+      completed.toolCallId,
+    );
+    expect(JSON.stringify(completed)).not.toMatch(ENGINE_NAME);
+  });
+
+  test('没有这个子 agent：拉过程回 NOT_FOUND', async () => {
+    const agentId = await createAgent('hello no subagent');
+    await waitForIdle(agentId);
+    const attempt = session.fetchSubagentTimeline(
+      { agentId, subagentId: 'missing' },
+      { direction: 'tail' },
+    );
+    await expect(attempt).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('分叉', () => {
+  test('说两轮，从第一轮的尾巴分叉：带了第一轮、没带第二轮；带着它新建对话，模型收到的请求里有那段历史', async () => {
+    environment.fakeModel.script({
+      whenUserSays: 'MARK_FORK_ONE',
+      reply: { kind: 'text', text: 'the first fork answer' },
+    });
+    const agentId = await createAgent('please MARK_FORK_ONE');
+    await waitForIdle(agentId);
+    await sayAndWait(agentId, 'MARK_FORK_TWO', 'the second fork answer');
+    const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const firstReply = page.items.find(
+      (item) => item.kind === 'message.assistant' && item.data.text === 'the first fork answer',
+    );
+    expect(firstReply).toBeDefined();
+    const boundary = {
+      epoch: firstReply?.position.epoch ?? '',
+      seq: firstReply?.position.seqEnd ?? 0,
+    };
+
+    const attachment = await session.forkContext(agentId, boundary);
+    expect(attachment).toMatchObject({ kind: 'chatHistory', itemCount: 2, sourceAgentId: agentId });
+    expect(attachment.text).toContain('the first fork answer');
+    expect(attachment.text).not.toContain('the second fork answer');
+    const whole = await session.forkContext(agentId, undefined);
+    expect(whole.text).toContain('the second fork answer');
+
+    const forked = message('please MARK_FORKED');
+    const forkedId = randomUUID();
+    await session.createAgent({
+      agentId: forkedId,
+      workspaceId,
+      provider: 'claude',
+      message: { ...forked, attachments: [attachment] },
+    });
+    await waitForIdle(forkedId);
+    const requests = environment.fakeModel.requestsMentioning('MARK_FORKED');
+    expect(requests.some((request) => request.bodyText.includes('the first fork answer'))).toBe(
+      true,
+    );
+  });
+
+  test('边界已经不在对话里：回 CONFLICT（rejected）', async () => {
+    const agentId = await createAgent('hello fork miss');
+    await waitForIdle(agentId);
+    const attempt = session.forkContext(agentId, { epoch: 'another-epoch', seq: 1 });
+    await expect(attempt).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { reason: 'rejected' },
+    });
   });
 });
 

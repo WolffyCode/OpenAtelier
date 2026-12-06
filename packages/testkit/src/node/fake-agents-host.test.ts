@@ -405,6 +405,49 @@ describe('假 host：对话服务', () => {
     });
   });
 
+  test('子 agent：测试摆的那一份推给订阅方（新增、变化、离开）；它的过程是空的；没有这个子 agent 回 NOT_FOUND（需求 0057）', async () => {
+    const workspace = await openedWorkspace('subagent-repo');
+    const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
+    await fake.control.putAgent(agent);
+    const ref = { hostId, agentId: agent.id };
+    const subagent = {
+      id: 'sub-1',
+      parentSubagentId: null,
+      provider: 'claude',
+      title: 'general-purpose',
+      description: '查一下',
+      subtitle: null,
+      status: 'running' as const,
+      createdAt: '2026-12-06T00:00:00.000Z',
+      updatedAt: '2026-12-06T00:00:00.000Z',
+      toolCallId: 'sub-1',
+    };
+    const seen: unknown[] = [];
+    agents().watch('subagents', ref, {
+      onOpening: ({ data }) => seen.push(data),
+      onEvent: (event) => seen.push(event),
+    });
+    await waitFor(() => seen.length === 1, '子 agent 的开场');
+    await fake.control.setSubagents(agent.id, [subagent]);
+    await fake.control.setSubagents(agent.id, [{ ...subagent, status: 'completed' }]);
+    await fake.control.setSubagents(agent.id, []);
+    await waitFor(() => seen.length === 4, '三次变化');
+    expect(seen).toEqual([
+      { items: [] },
+      { kind: 'upsert', subagent },
+      { kind: 'upsert', subagent: { ...subagent, status: 'completed' } },
+      { kind: 'remove', subagentId: 'sub-1' },
+    ]);
+    await fake.control.setSubagents(agent.id, [subagent]);
+    const sub = { ...ref, subagentId: 'sub-1' };
+    await expect(
+      agents().call('fetchSubagentTimeline', { ...sub, direction: 'tail' }),
+    ).resolves.toMatchObject({ items: [], hasOlder: false });
+    await expect(
+      agents().call('fetchSubagentTimeline', { ...ref, subagentId: 'sub-9', direction: 'tail' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   test('调用记录：按先后记下服务、方法、入参；能清空', async () => {
     const workspace = await openedWorkspace('calls-repo');
     const agent = fakeAgent({ id: newAgentId(), workspaceId: workspace.id, cwd: workspace.path });
@@ -437,6 +480,43 @@ describe('假 host：共享对话数据发草稿', () => {
       expect(workspace.kind).toBe('private');
     } finally {
       lease.release();
+    }
+  });
+});
+
+describe('假 host：分叉（需求 0059）', () => {
+  test('从一个对话分叉：新草稿跟原对话同一个目录、同一个 CLI，第一条消息带着那段历史交给 host', async () => {
+    const workspace = await openedWorkspace('fork-repo');
+    const source = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      model: 'opus',
+    });
+    await fake.control.putAgent(source);
+    const sourceKey = { hostId, agentId: source.id };
+    const sourceLease = client.conversations.acquire(sourceKey, { isFull: false });
+    await waitFor(() => client.conversations.get(sourceKey)?.agent !== null, '原对话拿到了');
+    const draft = await client.conversations.fork(sourceKey, undefined);
+    try {
+      const forked = client.conversations.get(draft.key)?.draft;
+      expect(forked).toMatchObject({
+        workspaceId: workspace.id,
+        choice: { provider: 'claude', model: 'opus' },
+        attachments: [{ kind: 'chatHistory', sourceAgentId: source.id }],
+      });
+      await fake.control.clearCalls();
+      client.conversations.setDraft(draft.key, { text: '换个方向' });
+      await expect(
+        client.conversations.send(draft.key, { activeTurnBehavior: 'queue' }),
+      ).resolves.toBe('created');
+      const calls = await fake.control.calls();
+      expect(calls.find((call) => call.method === 'create')?.input).toMatchObject({
+        message: { text: '换个方向', attachments: forked?.attachments },
+      });
+    } finally {
+      draft.release();
+      sourceLease.release();
     }
   });
 });

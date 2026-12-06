@@ -11,9 +11,10 @@ import {
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { AssistantMessageView, ReasoningView, UserMessageView } from './views/message-views.tsx';
+import { PlanRequestView } from './views/plan-request-view.tsx';
 import { QuestionItemView } from './views/question-item-view.tsx';
 import { QuestionRequestView } from './views/question-request-view.tsx';
-import { PermissionRequestView, PlanRequestView } from './views/request-views.tsx';
+import { PermissionRequestView } from './views/request-views.tsx';
 import {
   CompactionView,
   ErrorView,

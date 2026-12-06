@@ -19,6 +19,8 @@ import {
   type ProvidedService,
   type ProviderInfo,
   type ServiceImplementation,
+  type Subagent,
+  type SubagentEvent,
   type TimelinePage,
   type Workspace,
   type WorkspaceFile,
@@ -74,15 +76,33 @@ function hasErrorCode(error: unknown, codes: ReadonlySet<string>): boolean {
 }
 
 /** 假 host 的全部数据，三个服务共用这一份；只在内存里。私有目录照引擎插件建在磁盘上。 */
+/** 按对话分的订阅方：谁订了哪个对话，变了就推给它们。 */
+class AgentWatchers<Update> {
+  private readonly watchers = new Map<AgentId, Set<(update: Update) => void>>();
+
+  /** 订这个对话；返回退订的函数。 */
+  watch(agentId: AgentId, push: (update: Update) => void): () => void {
+    const watchers = this.watchers.get(agentId) ?? new Set();
+    watchers.add(push);
+    this.watchers.set(agentId, watchers);
+    return () => watchers.delete(push);
+  }
+
+  notify(agentId: AgentId, update: Update): void {
+    for (const push of this.watchers.get(agentId) ?? []) {
+      push(update);
+    }
+  }
+}
+
 class FakeData {
   readonly agents = new FilteredTable<Agent>();
   readonly workspaces = new FilteredTable<Workspace>();
   readonly calls: FakeCall[] = [];
   private readonly backgroundWork = new Map<AgentId, readonly BackgroundWorkItem[]>();
-  private readonly backgroundWorkWatchers = new Map<
-    AgentId,
-    Set<(state: BackgroundWorkState) => void>
-  >();
+  private readonly backgroundWorkWatchers = new AgentWatchers<BackgroundWorkState>();
+  private readonly subagents = new Map<AgentId, readonly Subagent[]>();
+  private readonly subagentWatchers = new AgentWatchers<SubagentEvent>();
   private workspaceCount = 0;
   private readonly privateRoot: string;
   private privateRealRoot: Promise<string> | undefined;
@@ -135,18 +155,44 @@ class FakeData {
     this.updateAgent(agentId, {
       backgroundWork: { count: items.length, runningCount: items.length },
     });
-    const state = this.backgroundWorkOf(agentId);
-    for (const push of this.backgroundWorkWatchers.get(agentId) ?? []) {
-      push(state);
-    }
+    this.backgroundWorkWatchers.notify(agentId, this.backgroundWorkOf(agentId));
   }
 
   /** 订这个对话的后台任务；返回退订的函数。 */
   watchBackgroundWork(agentId: AgentId, push: (state: BackgroundWorkState) => void): () => void {
-    const watchers = this.backgroundWorkWatchers.get(agentId) ?? new Set();
-    watchers.add(push);
-    this.backgroundWorkWatchers.set(agentId, watchers);
-    return () => watchers.delete(push);
+    return this.backgroundWorkWatchers.watch(agentId, push);
+  }
+
+  /** 这个对话现在的子 agent。 */
+  subagentsOf(agentId: AgentId): readonly Subagent[] {
+    return this.subagents.get(agentId) ?? [];
+  }
+
+  /** 这个对话里有这个子 agent 才往下走；没有回 `NOT_FOUND`。 */
+  requireSubagent(agentId: AgentId, subagentId: string): void {
+    this.requireAgent(agentId);
+    if (!this.subagentsOf(agentId).some((subagent) => subagent.id === subagentId)) {
+      throw new RemoteError({ code: 'NOT_FOUND', message: `没有子 agent ${subagentId}` });
+    }
+  }
+
+  /** 换掉这个对话的子 agent：这一份里的都推 `upsert`，原来有、现在没有的推 `remove`。 */
+  setSubagents(agentId: AgentId, items: readonly Subagent[]): void {
+    this.requireAgent(agentId);
+    const kept = new Set(items.map((subagent) => subagent.id));
+    const gone = this.subagentsOf(agentId).filter((subagent) => !kept.has(subagent.id));
+    this.subagents.set(agentId, items);
+    for (const subagent of items) {
+      this.subagentWatchers.notify(agentId, { kind: 'upsert', subagent });
+    }
+    for (const subagent of gone) {
+      this.subagentWatchers.notify(agentId, { kind: 'remove', subagentId: subagent.id });
+    }
+  }
+
+  /** 订这个对话的子 agent；返回退订的函数。 */
+  watchSubagents(agentId: AgentId, push: (event: SubagentEvent) => void): () => void {
+    return this.subagentWatchers.watch(agentId, push);
   }
 
   /** 照真 host：解析符号链接后同一个路径只有一个目录；不存在或不是目录回 `NOT_FOUND`。 */
@@ -433,12 +479,65 @@ function agentRewindMethods(data: FakeData): Pick<AgentMethods, 'rewind'> {
   };
 }
 
+/** 子 agent 是测试经控制服务摆的那一份；它们的过程一直是空的。没有这个子 agent 回 `NOT_FOUND`。 */
+function subagentTopics(data: FakeData): Pick<AgentTopics, 'subagents' | 'subagentTimeline'> {
+  return {
+    subagents: async ({ agentId }, _request, sink) => {
+      data.requireAgent(agentId);
+      const dispose = data.watchSubagents(agentId, (event) => sink.push(event));
+      const opening = {
+        mode: 'snapshot' as const,
+        data: { items: [...data.subagentsOf(agentId)] },
+      };
+      return { opening, dispose };
+    },
+    subagentTimeline: async ({ agentId, subagentId }) => {
+      data.requireSubagent(agentId, subagentId);
+      const opening = {
+        mode: 'snapshot' as const,
+        data: EMPTY_TIMELINE,
+        position: { epoch: FAKE_EPOCH, seq: 0 },
+      };
+      return { opening, dispose: () => undefined };
+    },
+  };
+}
+
+// 假 host 的条目流一直是空的，分叉带的历史也是一段空的
+const FAKE_CHAT_HISTORY = {
+  kind: 'chatHistory' as const,
+  title: 'Chat history',
+  text: '<chat-history-summary>No chat history to display.</chat-history-summary>',
+  itemCount: 0,
+};
+
+function subagentMethods(data: FakeData): Pick<AgentMethods, 'fetchSubagentTimeline'> {
+  return {
+    fetchSubagentTimeline: async (input) => {
+      data.record(AGENTS, 'fetchSubagentTimeline', input);
+      data.requireSubagent(input.agentId, input.subagentId);
+      return EMPTY_TIMELINE;
+    },
+  };
+}
+
+function forkMethods(data: FakeData): Pick<AgentMethods, 'forkContext'> {
+  return {
+    forkContext: async (input) => {
+      data.record(AGENTS, 'forkContext', input);
+      data.requireAgent(input.agentId);
+      return { attachment: { ...FAKE_CHAT_HISTORY, sourceAgentId: input.agentId } };
+    },
+  };
+}
+
 /**
  * 列表照引擎插件：默认不列已归档的，归档了就从那份里 `remove`；条目流和排队总是空的；
  * 后台任务是测试经控制服务摆的那一份。
  */
 function agentTopics(data: FakeData): AgentTopics {
   return {
+    ...subagentTopics(data),
     list: async ({ filter }, _request, sink) => {
       const shouldIncludeArchived = filter?.includeArchived === true;
       const matches = (agent: Agent) => agent.archivedAt === null || shouldIncludeArchived;
@@ -535,6 +634,10 @@ function provideControl(
         data.setBackgroundWork(agentId, items);
         return {};
       },
+      setSubagents: async ({ agentId, items }) => {
+        data.setSubagents(agentId, items);
+        return {};
+      },
       setServiceStatus: async ({ service, status }) => {
         services[service].setStatus(status);
         return {};
@@ -581,6 +684,8 @@ export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAg
           ...agentQueueMethods(data),
           ...agentBackgroundWorkMethods(data),
           ...agentRewindMethods(data),
+          ...subagentMethods(data),
+          ...forkMethods(data),
         },
         topics: agentTopics(data),
       });

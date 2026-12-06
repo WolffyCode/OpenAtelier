@@ -8,7 +8,7 @@ import { webView } from '@openatelier/ui';
 import { chatMessages } from '../../i18n/chat-messages.ts';
 import { treeMessages } from '../../i18n/tree-messages.ts';
 import { CHAT_TYPE, chatModel, type ChatState } from './models/chat.ts';
-import { QUEUE_SHORTCUT_KEYS } from './models/chat-keys.ts';
+import { PICK_MODEL_SHORTCUT_KEYS, QUEUE_SHORTCUT_KEYS } from './models/chat-keys.ts';
 import { treeModel } from './models/tree.ts';
 import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
 import { ChatView } from './views/chat-view.tsx';
@@ -103,8 +103,15 @@ const chat = defineComponent({
       state.conversation?.phase === 'draft' && state.conversation.draft.text !== '',
   },
   accepts: [CHAT_TYPE],
-  // 要输入框里现在的字，交给视图（chat-composer）
-  shortcuts: [{ id: 'queue', title: chatMessages.ref('shortcutQueue'), keys: QUEUE_SHORTCUT_KEYS }],
+  // 「排队」要输入框里现在的字，「选模型」开的是控件自己的弹层，都交给视图（chat-composer、model-picker）
+  shortcuts: [
+    { id: 'queue', title: chatMessages.ref('shortcutQueue'), keys: QUEUE_SHORTCUT_KEYS },
+    {
+      id: 'pickModel',
+      title: chatMessages.ref('shortcutPickModel'),
+      keys: PICK_MODEL_SHORTCUT_KEYS,
+    },
+  ],
   menus: [
     { id: 'rename', title: chatMessages.ref('rename'), command: 'startRename', input: {} },
     { id: 'reload', title: chatMessages.ref('reload'), command: 'reload', input: {} },
