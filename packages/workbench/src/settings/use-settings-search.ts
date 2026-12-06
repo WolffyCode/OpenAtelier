@@ -3,7 +3,7 @@ import type {
   SettingsSearchItem,
   SettingsTabDefinition,
 } from '@openatelier/sdk';
-import { useDisplayText } from '@openatelier/ui';
+import { useDisplayText, useKeyboardSettings } from '@openatelier/ui';
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { useSettingsTabs } from '../runtime-hooks.ts';
 import { useWorkbench } from '../workbench-context.ts';
@@ -49,7 +49,8 @@ export function useSettingsSearch(
 ): SettingsSearchSession {
   const [query, setQueryText] = useState('');
   const [pickedIndex, setPickedIndex] = useState(0);
-  const words = useMemo(() => searchWordsOf(query), [query]);
+  const { platform } = useKeyboardSettings();
+  const words = useMemo(() => searchWordsOf(query, platform), [query, platform]);
   const isSearching = words.length > 0;
   const hits = useSearchHits(words);
   const hitCounts = useMemo(() => {

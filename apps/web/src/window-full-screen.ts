@@ -27,13 +27,13 @@ async function toggleFullScreen(): Promise<void> {
   await navigator.keyboard?.lock(KEYS_KEPT_IN_FULL_SCREEN);
 }
 
-/** 浏览器页面里按外壳的全屏键（⌘↩、⌃⌘F）进出网页全屏。返回卸掉它的函数。 */
+/** 浏览器页面里按外壳的全屏键（默认 ⌘↩、⌃⌘F，按键那一刻问 `keyboard`）进出网页全屏。返回卸掉它的函数。 */
 export function installFullScreenShortcut(
-  keyboard: KeyboardSettings,
+  keyboard: () => KeyboardSettings,
   onError: (error: unknown) => void,
 ): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.isComposing || !isFullScreenShortcut(event, keyboard)) {
+    if (event.isComposing || !isFullScreenShortcut(event, keyboard())) {
       return;
     }
     event.preventDefault();

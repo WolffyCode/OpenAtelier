@@ -1,10 +1,11 @@
-// Mac 客户端窗口的 preload：把主进程拉起或接上的本机 host 交给页面（需求 0037）。
+// Mac 客户端窗口的 preload：把主进程拉起或接上的本机 host 交给页面（需求 0037），把页面从配置里拿到的快捷键交给主进程（需求 0052）。
 // 窗口开着沙箱，preload 只能是 CommonJS、只能用 electron 的 contextBridge 和 ipcRenderer，引不了仓库里的 TS：
-// 页面上的名字和形状照 apps/web/src/desktop-bridge.ts 的 LocalHostSource，通道名照 main.ts，改了要一起改。
+// 页面上的名字和形状照 apps/web/src/desktop-bridge.ts 的 LocalHostSource、KeyboardReceiver，通道名照 main.ts，改了要一起改。
 const { contextBridge, ipcRenderer } = require('electron');
 
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
+const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 
 contextBridge.exposeInMainWorld('openatelierLocalHost', {
   current: () => ipcRenderer.invoke(LOCAL_HOST_CHANNEL),
@@ -13,4 +14,8 @@ contextBridge.exposeInMainWorld('openatelierLocalHost', {
     ipcRenderer.on(LOCAL_HOST_CHANGED_CHANNEL, forward);
     return () => ipcRenderer.off(LOCAL_HOST_CHANGED_CHANNEL, forward);
   },
+});
+
+contextBridge.exposeInMainWorld('openatelierKeyboard', {
+  setOverrides: (overrides) => ipcRenderer.send(SHORTCUT_OVERRIDES_CHANNEL, overrides),
 });

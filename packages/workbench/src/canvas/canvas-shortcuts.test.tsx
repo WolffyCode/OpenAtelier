@@ -243,4 +243,21 @@ describe('快捷键模型：里层优先、弹层、改键（需求 0045）', ()
     expect(dispatchMetaD({ shiftKey: true })).toBe(false);
     expect(cardIdsOf(runtime)).toEqual(after);
   });
+
+  test('关页签的键改掉以后，⌘W 也截下、不做事：不落到 Mac 客户端的菜单去关窗口（需求 0052）', async () => {
+    const { runtime } = await renderWorkbench({
+      keyboard: { platform: 'mac', overrides: { 'shell:closeTab': ['Meta+J'] } },
+    });
+    const before = cardIdsOf(runtime);
+    const press = new KeyboardEvent('keydown', {
+      key: 'w',
+      code: 'KeyW',
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    expect(cardIdsOf(runtime)).toEqual(before);
+  });
 });

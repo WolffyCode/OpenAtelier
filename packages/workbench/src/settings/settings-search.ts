@@ -1,5 +1,7 @@
 import {
+  formatShortcut,
   type DisplayText,
+  type KeyboardPlatform,
   type SettingsSearchItem,
   type SettingsTabDefinition,
 } from '@openatelier/sdk';
@@ -18,8 +20,61 @@ const PLACE_SEPARATOR = ' › ';
 // 带一个捕获组的 split：没命中、命中、没命中……两段一轮
 const SPLIT_CYCLE = 2;
 
-/** 搜索词按空格分开，不分大小写；全是空格时没有词。 */
-export function searchWordsOf(query: string): readonly string[] {
+// ⌘ 这些符号用键盘打不出来，搜快捷键时写英文的键名也认（需求 0052）
+const MODIFIERS_BY_NAME: Readonly<Record<string, string>> = {
+  cmd: 'Meta',
+  command: 'Meta',
+  meta: 'Meta',
+  ctrl: 'Ctrl',
+  control: 'Ctrl',
+  opt: 'Alt',
+  option: 'Alt',
+  alt: 'Alt',
+  shift: 'Shift',
+};
+const KEYS_BY_NAME: Readonly<Record<string, string>> = {
+  enter: 'Enter',
+  return: 'Enter',
+  esc: 'Escape',
+  escape: 'Escape',
+  tab: 'Tab',
+  backspace: 'Backspace',
+  delete: 'Backspace',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+};
+const FUNCTION_KEY_NAME = /^f\d{1,2}$/;
+
+/** 整句是不是一个快捷键（`cmd w`、`shift+cmd+o`，先后不论）：是就写成界面上显示的字，不是就是 `undefined`。 */
+function shortcutInQuery(query: string, platform: KeyboardPlatform): string | undefined {
+  const names = query
+    .toLowerCase()
+    .split(/[\s+]+/)
+    .filter((name) => name !== '');
+  const keyName = names.at(-1) ?? '';
+  const modifiers = names.slice(0, -1).map((name) => MODIFIERS_BY_NAME[name]);
+  const isKey = keyName.length === 1 || FUNCTION_KEY_NAME.test(keyName);
+  const key = KEYS_BY_NAME[keyName] ?? (isKey ? keyName.toUpperCase() : undefined);
+  const isShortcut = modifiers.length > 0 && !modifiers.includes(undefined) && key !== undefined;
+  if (!isShortcut) {
+    return undefined;
+  }
+  try {
+    return formatShortcut([...new Set(modifiers), key].join('+'), platform);
+  } catch {
+    // 最后那个字不是键（`cmd 关`）：照普通的词搜
+    return undefined;
+  }
+}
+
+/** 搜索词按空格分开，不分大小写；全是空格时没有词；整句是一个快捷键时只有一个词，是它显示的字。 */
+export function searchWordsOf(query: string, platform: KeyboardPlatform): readonly string[] {
+  const shortcut = shortcutInQuery(query, platform);
+  if (shortcut !== undefined) {
+    return [shortcut.toLowerCase()];
+  }
   return query
     .toLowerCase()
     .split(/\s+/)

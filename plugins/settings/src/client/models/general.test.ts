@@ -1,18 +1,79 @@
-import { createTestModel } from '@openatelier/testkit';
+import { RemoteError, type ConfigProblem } from '@openatelier/sdk';
+import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { createGeneralModel } from './general.ts';
 
-describe('「通用」（需求 0048）', () => {
+const PROBLEM: ConfigProblem = {
+  kind: 'invalid',
+  file: '/data/config/general.json',
+  path: ['language'],
+  position: { line: 2, column: 15 },
+};
+
+async function setup(appVersion = '1.2.0') {
+  const config = createMemoryConfig();
+  const model = await createTestModel(createGeneralModel(appVersion), {}, { config });
+  return { config, model };
+}
+
+describe('「通用」（需求 0048、0052）', () => {
   test('版本由入口给；还没发过版（0.0.0）时没有版本号，界面写「开发版」', async () => {
-    const released = await createTestModel(createGeneralModel('1.2.0'));
+    const { model: released } = await setup();
     expect(released.getState()).toMatchObject({ version: '1.2.0', license: 'Apache-2.0' });
-    const unreleased = await createTestModel(createGeneralModel('0.0.0'));
+    const { model: unreleased } = await setup('0.0.0');
     expect(unreleased.getState().version).toBeNull();
   });
 
   test('从搜索跳过来：记下要露出哪一行', async () => {
-    const model = await createTestModel(createGeneralModel('1.2.0'));
+    const { model } = await setup();
     await model.dispatch('reveal', { target: {}, hints: { row: 'license' } });
     expect(model.getState().revealed).toEqual({ row: 'license', count: 1 });
+  });
+
+  test('没设过：语言跟随系统，打开时显示上次的画布', async () => {
+    const { model } = await setup();
+    expect(model.getState()).toMatchObject({ language: 'system', startup: 'last-canvas' });
+  });
+
+  test('选了就存；选回默认的就从配置里去掉', async () => {
+    const { config, model } = await setup();
+    await model.dispatch('setLanguage', { language: 'en' });
+    await model.dispatch('setStartup', { startup: 'first-canvas' });
+    expect(model.getState()).toMatchObject({ language: 'en', startup: 'first-canvas' });
+    await model.dispatch('setLanguage', { language: 'system' });
+    await model.dispatch('setStartup', { startup: 'last-canvas' });
+    expect(model.getState()).toMatchObject({ language: 'system', startup: 'last-canvas' });
+    expect(config.updates.flatMap(({ changes }) => changes)).toEqual([
+      { op: 'set', path: ['language'], value: 'en' },
+      { op: 'set', path: ['startup'], value: 'first-canvas' },
+      { op: 'remove', path: ['language'] },
+      { op: 'remove', path: ['startup'] },
+    ]);
+  });
+
+  test('手改了文件、文件里有写错的：跟着变；卡收掉就不再听', async () => {
+    const { config, model } = await setup();
+    config.write('general', { language: 'zh-CN' });
+    expect(model.getState().language).toBe('zh-CN');
+    config.setProblems('general', [PROBLEM]);
+    expect(model.getState().problems).toEqual([PROBLEM]);
+    config.setProblems('general', []);
+    expect(model.getState().problems).toEqual([]);
+    const last = model.getState();
+    await model.dispose();
+    config.write('general', { language: 'en' });
+    expect(model.getState()).toBe(last);
+  });
+
+  test('没改成：值不变，说出为什么；下一次改成了就没了', async () => {
+    const { config, model } = await setup();
+    config.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '没连上' }));
+    await model.dispatch('setLanguage', { language: 'en' });
+    expect(model.getState()).toMatchObject({ language: 'system', failure: 'offline' });
+    config.failNextUpdate(new RemoteError({ code: 'CONFLICT', message: '文件坏了' }));
+    await model.dispatch('setLanguage', { language: 'en' });
+    expect(model.getState().failure).toBe('file');
+    await model.dispatch('setLanguage', { language: 'en' });
+    expect(model.getState()).toMatchObject({ language: 'en', failure: null });
   });
 });

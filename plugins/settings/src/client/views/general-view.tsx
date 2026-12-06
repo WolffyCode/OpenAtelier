@@ -1,27 +1,75 @@
-import type { ModelHandleOf } from '@openatelier/sdk';
+import type { ModelHandleOf, StartupCanvas } from '@openatelier/sdk';
 import {
   SettingsPane,
   SettingsRow,
   SettingsSection,
+  SettingsSelect,
   SettingsTitle,
   useModelState,
   useText,
+  type SettingsOption,
   type ViewProps,
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
-import { GENERAL_ROWS, type createGeneralModel } from '../models/general.ts';
+import { GENERAL_ROWS, type createGeneralModel, type LanguageChoice } from '../models/general.ts';
 import { revealCountOf } from '../models/revealed-row.ts';
+import { ConfigProblems, SaveFailureNotice } from './config-notices.tsx';
 
-/** 「通用」：现在只有版本和许可证，别的等能存设置了再加。 */
-export function GeneralView(
-  props: ViewProps<ModelHandleOf<ReturnType<typeof createGeneralModel>>>,
-): ReactNode {
-  const { version, license, revealed } = useModelState(props.model);
+type GeneralHandle = ModelHandleOf<ReturnType<typeof createGeneralModel>>;
+
+// 每种语言写它自己的名字：界面换成了看不懂的语言也找得回来
+const CHINESE_NAME = '简体中文';
+const ENGLISH_NAME = 'English';
+
+function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode {
+  const { model } = props;
+  const { language, startup, revealed } = useModelState(model);
+  const text = useText(messages);
+  const languages: readonly SettingsOption<LanguageChoice>[] = [
+    { value: 'system', label: text.languageSystem },
+    { value: 'zh-CN', label: CHINESE_NAME },
+    { value: 'en', label: ENGLISH_NAME },
+  ];
+  const startups: readonly SettingsOption<StartupCanvas>[] = [
+    { value: 'last-canvas', label: text.startupLastCanvas },
+    { value: 'first-canvas', label: text.startupFirstCanvas },
+  ];
+  return (
+    <SettingsSection title={text.startupAndLanguage}>
+      <SettingsRow
+        title={text.language}
+        revealCount={revealCountOf(revealed, GENERAL_ROWS.language)}
+      >
+        <SettingsSelect
+          label={text.language}
+          value={language}
+          options={languages}
+          onChange={(next) => void model.dispatch('setLanguage', { language: next })}
+        />
+      </SettingsRow>
+      <SettingsRow title={text.startup} revealCount={revealCountOf(revealed, GENERAL_ROWS.startup)}>
+        <SettingsSelect
+          label={text.startup}
+          value={startup}
+          options={startups}
+          onChange={(next) => void model.dispatch('setStartup', { startup: next })}
+        />
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
+
+/** 「通用」：语言、打开时显示、版本和许可证。有功能接的才放上来。 */
+export function GeneralView(props: ViewProps<GeneralHandle>): ReactNode {
+  const { version, license, revealed, problems, failure } = useModelState(props.model);
   const text = useText(messages);
   return (
     <SettingsPane>
       <SettingsTitle title={text.general} />
+      <ConfigProblems problems={problems} />
+      <SaveFailureNotice failure={failure} />
+      <StartupAndLanguage model={props.model} />
       <SettingsSection title={text.about}>
         <SettingsRow
           title={text.version}
