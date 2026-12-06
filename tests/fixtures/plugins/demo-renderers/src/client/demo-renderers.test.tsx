@@ -5,6 +5,7 @@ import {
   type ChatItem,
   type ChatSessionInfo,
   type PermissionRequest,
+  type ProviderChoice,
 } from '@openatelier/sdk';
 import { createTestChatRenderers } from '@openatelier/testkit';
 import {
@@ -229,7 +230,9 @@ describe('示例第三方插件静态装上', () => {
           slot={TOOLBAR}
           session={SESSION}
           draftText={EMPTY_DRAFT}
-          actions={{ insertText }}
+          choice={null}
+          providers={null}
+          actions={{ insertText, setChoice: vi.fn<(choice: ProviderChoice) => void>() }}
         />
       </>,
     );
