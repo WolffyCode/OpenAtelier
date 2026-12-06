@@ -4,9 +4,9 @@ import {
   FS_PAGE_MAX,
   type CancelSignal,
   type fsContract,
+  type FsPlaces,
   type FsSuggestion,
   type HostId,
-  type Place,
   type ServiceProxy,
 } from '@openatelier/sdk';
 import { foldName } from './name-match.ts';
@@ -60,14 +60,12 @@ const MAX_PATH_CHILDREN = 40;
 const POSIX_ROOT = '/';
 const ONLY_FOLDERS = ['dir'] as const;
 
-/** 主目录和路径写法；后台给的常用位置还没到、或者没给个人目录时是 `null`。 */
-export function pathContextOf(
-  places: { readonly favorites: readonly Place[] } | null,
-): PathContext | null {
-  const home = places?.favorites.find((place) => place.kind === 'home')?.path;
-  if (home === undefined) {
+/** 主目录和路径写法；后台给的左栏还没到时是 `null`。 */
+export function pathContextOf(places: Pick<FsPlaces, 'known'> | null): PathContext | null {
+  if (places === null) {
     return null;
   }
+  const { home } = places.known;
   return { home, style: home.startsWith(POSIX_ROOT) ? 'posix' : 'windows' };
 }
 

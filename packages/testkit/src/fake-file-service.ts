@@ -10,6 +10,7 @@ import {
   type FsFilter,
   type FsSort,
   type FsSuggestion,
+  type FsTag,
   type HostId,
   type Place,
   type ServiceContract,
@@ -58,6 +59,11 @@ export type FakeEntrySpec =
       readonly listError?: ErrorCode;
     };
 
+/** 假文件服务里访达侧栏的一个标签：名字、颜色，和带它的那些路径（路径要在 `entries` 里，不在的不列）。 */
+export interface FakeTag extends FsTag {
+  readonly paths: readonly string[];
+}
+
 /** {@link createFakeFileService} 的参数。 */
 export interface FakeFileServiceOptions {
   /** 只答这台 host 的调用，别的 hostId 回 `UNAVAILABLE`。 */
@@ -66,6 +72,10 @@ export interface FakeFileServiceOptions {
   readonly home: string;
   /** 绝对路径到这一项；上级目录自动建出来。 */
   readonly entries?: Readonly<Record<string, FakeEntrySpec>>;
+  /** 访达侧栏的个人收藏；不给时是主目录和它下面存在的桌面、文稿、下载（跟 host 读不到访达侧栏时一样）。 */
+  readonly favorites?: readonly Place[];
+  /** 访达侧栏的标签，`places` 照这个顺序回，`tagged` 回带它的那些项。 */
+  readonly tags?: readonly FakeTag[];
   /** 每次调用等多少毫秒再回；不给时是 0，也要等到下一轮才回，跟真的网络一样不会同步回来。 */
   readonly delayMs?: number;
 }
@@ -88,6 +98,8 @@ export interface FakeFileService {
   readonly revealed: readonly string[];
   /** 改之后每次调用的延迟。 */
   setDelay(delayMs: number): void;
+  /** 之后调 `method` 都回 `code` 这个错误；`null` 恢复正常。 */
+  failWith(method: MethodName, code: ErrorCode | null): void;
 }
 
 interface RecordedCall {
@@ -216,12 +228,16 @@ class FakeFileTree {
   private readonly nodes = new Map<string, FakeNode>();
   private readonly children = new Map<string, Set<string>>();
   private readonly home: string;
+  private readonly favorites: readonly Place[] | undefined;
+  private readonly tags: readonly FakeTag[];
 
-  constructor(home: string, entries: Readonly<Record<string, FakeEntrySpec>>) {
-    this.home = home;
+  constructor(options: FakeFileServiceOptions) {
+    this.home = options.home;
+    this.favorites = options.favorites;
+    this.tags = options.tags ?? [];
     this.add(ROOT, 'dir');
-    this.add(home, 'dir');
-    for (const [path, spec] of Object.entries(entries)) {
+    this.add(options.home, 'dir');
+    for (const [path, spec] of Object.entries(options.entries ?? {})) {
       this.add(path, spec);
     }
   }
@@ -230,6 +246,7 @@ class FakeFileTree {
     list: (input) => this.list(parseInput(fsContract.methods.list.input, input)),
     stat: (input) => this.requireNode(parseInput(fsContract.methods.stat.input, input).path).entry,
     places: () => this.places(),
+    tagged: (input) => this.tagged(parseInput(fsContract.methods.tagged.input, input).tag),
     suggest: (input) => this.suggest(parseInput(fsContract.methods.suggest.input, input)),
     mkdir: (input) => this.mkdir(parseInput(fsContract.methods.mkdir.input, input)),
     createFile: (input) => this.createFile(parseInput(fsContract.methods.createFile.input, input)),
@@ -327,14 +344,36 @@ class FakeFileTree {
   }
 
   private places() {
-    const favorites: Place[] = [{ label: nameOf(this.home), path: this.home, kind: 'home' }];
+    const standard: Place[] = [{ label: nameOf(this.home), path: this.home, kind: 'home' }];
     for (const folder of FAVORITE_FOLDERS) {
       const path = joinPath(this.home, folder.name);
       if (this.nodes.has(path)) {
-        favorites.push({ label: folder.name, path, kind: folder.kind });
+        standard.push({ label: folder.name, path, kind: folder.kind });
       }
     }
-    return { favorites, locations: [{ label: ROOT, path: ROOT, kind: 'volume' }] };
+    const pathOf = (name: string) => {
+      const path = joinPath(this.home, name);
+      return this.nodes.has(path) ? path : null;
+    };
+    return {
+      favorites: this.favorites ?? standard,
+      locations: [{ label: ROOT, path: ROOT, kind: 'volume' }],
+      tags: this.tags.map(({ name, color }) => ({ name, color })),
+      known: {
+        home: this.home,
+        desktop: pathOf('Desktop'),
+        documents: pathOf('Documents'),
+        downloads: pathOf('Downloads'),
+      },
+    };
+  }
+
+  private tagged(name: string) {
+    const paths = this.tags.find((tag) => tag.name === name)?.paths ?? [];
+    const entries = paths
+      .flatMap((path) => this.nodes.get(path)?.entry ?? [])
+      .toSorted(compareBy({ by: 'name', dir: 'asc' }));
+    return { entries, isTruncated: false };
   }
 
   private suggest(input: z.output<typeof fsContract.methods.suggest.input>) {
@@ -544,12 +583,13 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 }
 
 /**
- * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`suggest`，`mkdir`、`createFile`、
+ * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`suggest`，`mkdir`、`createFile`、
  * `move`、`copy`、`trash`、`remove` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {
-  const tree = new FakeFileTree(options.home, options.entries ?? {});
+  const tree = new FakeFileTree(options);
   const calls: RecordedCall[] = [];
+  const failures = new Map<MethodName, ErrorCode>();
   let delayMs = options.delayMs ?? 0;
   const proxy: ServiceProxy<typeof fsContract> = {
     async call(method, request, callOptions) {
@@ -560,6 +600,10 @@ export function createFakeFileService(options: FakeFileServiceOptions): FakeFile
         await waitFor(delayMs, callOptions);
         if (hostId !== options.hostId) {
           throw remoteError('UNAVAILABLE', `还没有连上 host ${hostId}`);
+        }
+        const failure = failures.get(method);
+        if (failure !== undefined) {
+          throw remoteError(failure, `测试让 ${method} 回 ${failure}`);
         }
         const output = parseOutput(fsContract, method, tree.methods[method](input));
         record.outcome = 'done';
@@ -579,6 +623,13 @@ export function createFakeFileService(options: FakeFileServiceOptions): FakeFile
     revealed: tree.revealed,
     setDelay: (next) => {
       delayMs = next;
+    },
+    failWith: (method, code) => {
+      if (code === null) {
+        failures.delete(method);
+        return;
+      }
+      failures.set(method, code);
     },
   };
 }
