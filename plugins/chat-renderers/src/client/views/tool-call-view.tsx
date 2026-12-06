@@ -1,16 +1,24 @@
 import { formatMessage, type ChatItem, type ToolDetail } from '@openatelier/sdk';
-import { countDiffLines, UnifiedDiff, useText, type ChatItemViewProps } from '@openatelier/ui';
-import type { ReactNode } from 'react';
+import { countDiffLines, diffOfEdit, useText, type ChatItemViewProps } from '@openatelier/ui';
+import { useMemo, type ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
+import { lastLines, plainTerminalText } from '../models/terminal-text.ts';
+import { testReportOf } from '../models/test-report.ts';
+import { commandResultOf } from '../models/tool-error.ts';
+import { toolTitleOf } from '../models/tool-name.ts';
+import { testSummaryText } from './command-result.tsx';
+import { ItemActionsProvider } from './content-tags.tsx';
 import { Disclosure } from './disclosure.tsx';
 import { OutputBlock } from './output-block.tsx';
+import { ToolDetailView } from './tool-details.tsx';
 import styles from './views.module.css';
 
 // 提问的细节是问题和回答，没有 type，另有自己的渲染器
 type ToolItem = Extract<ChatItem, { data: { detail: ToolDetail } }>;
 
-const JSON_INDENT = 2;
 const SEPARATOR = ' · ';
+/** 命令在跑、没点开时露出最后这么多行。 */
+const LIVE_LINES = 8;
 
 type MessageKey = keyof Text;
 
@@ -39,13 +47,19 @@ function verbOf(detail: ToolDetail, name: string, text: Text): string {
   if (verb !== null) {
     return text[verb];
   }
-  return detail.type === 'plain_text' ? (detail.label ?? name) : name;
+  const title = toolTitleOf(name);
+  return detail.type === 'plain_text' ? (detail.label ?? title) : title;
+}
+
+// 在工作目录里的文件只写相对路径
+function shortPath(path: string, cwd: string | null): string {
+  return cwd !== null && path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path;
 }
 
 // 一行里动词后面跟的目标：文件、命令的第一行、查询、网址、分支、子 agent 的说明
-function targetOf(detail: ToolDetail): string {
+function targetOf(detail: ToolDetail, cwd: string | null): string {
   if ('filePath' in detail) {
-    return detail.filePath;
+    return shortPath(detail.filePath, cwd);
   }
   if ('command' in detail) {
     return firstLine(detail.command);
@@ -65,142 +79,102 @@ function targetOf(detail: ToolDetail): string {
   return '';
 }
 
-// 改动的 diff：引擎给了统一 diff 就用它，只给了改前改后就拼一个（删的行、加的行）
-function diffOf(detail: Extract<ToolDetail, { type: 'edit' }>): string {
-  if (detail.unifiedDiff !== undefined) {
-    return detail.unifiedDiff;
+// 跑完的命令：认得出测试结果写几条过了、几条没过，认不出写退出码，连退出码都没有的看 `fallback`
+function ShellResult(props: {
+  readonly item: Extract<ChatItem, { kind: 'tool.shell' }>;
+  readonly fallback: ReactNode;
+}): ReactNode {
+  const text = useText(messages);
+  const { detail, error } = props.item.data;
+  const { output, exitCode } = useMemo(() => commandResultOf(detail, error), [detail, error]);
+  const report = useMemo(() => testReportOf(output), [output]);
+  if (report !== null) {
+    const tone = report.failed === 0 ? styles.good : styles.bad;
+    return <span className={tone}>{SEPARATOR + testSummaryText(report, text)}</span>;
   }
-  const removed = (detail.oldString ?? '').split('\n').map((line) => `-${line}`);
-  const added = (detail.newString ?? '').split('\n').map((line) => `+${line}`);
-  return [...removed, ...added].join('\n');
+  if (exitCode === null) {
+    return props.fallback;
+  }
+  const tone = exitCode === 0 ? styles.good : styles.bad;
+  return (
+    <span className={tone}>{SEPARATOR + formatMessage(text.exitCode, { code: exitCode })}</span>
+  );
+}
+
+function EditCounts(props: { readonly diff: string }): ReactNode {
+  const text = useText(messages);
+  const counts = useMemo(() => countDiffLines(props.diff), [props.diff]);
+  return (
+    <span className={styles.counts}>
+      {counts.added === 0 ? null : (
+        <span className={styles.good}>{formatMessage(text.linesAdded, { n: counts.added })}</span>
+      )}
+      {counts.removed === 0 ? null : (
+        <span className={styles.bad}>
+          {formatMessage(text.linesRemoved, { n: counts.removed })}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function StatusTag(props: { readonly item: ToolItem }): ReactNode {
   const text = useText(messages);
-  const { status, detail } = props.item.data;
+  const { item } = props;
+  const { status, detail } = item.data;
   if (status === 'running') {
     return <span className={styles.spinner} />;
-  }
-  if (status === 'failed') {
-    return <span className={styles.bad}>{SEPARATOR + text.toolFailed}</span>;
   }
   if (status === 'canceled') {
     return <span className={styles.muted}>{SEPARATOR + text.toolCanceled}</span>;
   }
-  if (detail.type === 'shell' && typeof detail.exitCode === 'number') {
-    const isSuccess = detail.exitCode === 0;
-    const label = SEPARATOR + formatMessage(text.exitCode, { code: detail.exitCode });
-    return <span className={isSuccess ? styles.good : styles.bad}>{label}</span>;
+  const failure =
+    status === 'failed' ? <span className={styles.bad}>{SEPARATOR + text.toolFailed}</span> : null;
+  if (item.kind === 'tool.shell') {
+    return <ShellResult item={item} fallback={failure} />;
   }
-  if (detail.type === 'edit') {
-    const counts = countDiffLines(diffOf(detail));
-    return (
-      <span className={styles.counts}>
-        <span className={styles.good}>{formatMessage(text.linesAdded, { n: counts.added })}</span>
-        <span className={styles.bad}>
-          {formatMessage(text.linesRemoved, { n: counts.removed })}
-        </span>
-      </span>
-    );
-  }
-  return null;
+  const isEdited = detail.type === 'edit' && failure === null;
+  return isEdited ? <EditCounts diff={diffOfEdit(detail)} /> : failure;
 }
 
-function Output(props: { readonly value: string | undefined }): ReactNode {
-  const text = useText(messages);
-  const value = props.value === undefined || props.value === '' ? text.noOutput : props.value;
-  return <OutputBlock>{value}</OutputBlock>;
-}
-
-function json(value: unknown): string {
-  return JSON.stringify(value, null, JSON_INDENT);
-}
-
-function searchResultOf(detail: Extract<ToolDetail, { type: 'search' }>): string | undefined {
-  if (detail.filePaths !== undefined) {
-    return detail.filePaths.join('\n');
-  }
-  if (detail.webResults !== undefined) {
-    return detail.webResults.map((result) => `${result.title}\n${result.url}`).join('\n\n');
-  }
-  return detail.content;
-}
-
-function subAgentLogOf(detail: Extract<ToolDetail, { type: 'sub_agent' }>): string | undefined {
-  if (detail.actions === undefined) {
-    return detail.log;
-  }
-  return detail.actions
-    .map((action) => [action.toolName, action.summary].filter(Boolean).join(SEPARATOR))
-    .join('\n');
-}
-
-function shellOutputOf(detail: Extract<ToolDetail, { type: 'shell' }>): string {
-  return [`$ ${detail.command}`, detail.output ?? ''].join('\n');
-}
-
-// 展开后显示的文字（改动另画 diff）：命令和输出、读写的内容、搜到的、取到的、日志、原始数据
-function outputOf(detail: ToolDetail): string | undefined {
-  if (detail.type === 'shell') {
-    return shellOutputOf(detail);
-  }
-  if (detail.type === 'search') {
-    return searchResultOf(detail);
-  }
-  if (detail.type === 'sub_agent') {
-    return subAgentLogOf(detail);
-  }
-  if (detail.type === 'unknown') {
-    return json({ input: detail.input, output: detail.output });
-  }
-  if ('content' in detail) {
-    return detail.content;
-  }
-  if ('text' in detail) {
-    return detail.text;
-  }
-  if ('result' in detail) {
-    return detail.result;
-  }
-  return 'log' in detail ? detail.log : undefined;
-}
-
-function DetailBody(props: { readonly detail: ToolDetail }): ReactNode {
-  const { detail } = props;
-  if (detail.type === 'edit') {
-    return <UnifiedDiff diff={diffOf(detail)} />;
-  }
-  return <Output value={outputOf(detail)} />;
+// 命令在跑：最后几行输出，新的一行来了就往上顶
+function liveOutputOf(item: ToolItem): string {
+  const { status, detail } = item.data;
+  const isLive = status === 'running' && detail.type === 'shell';
+  return isLive ? lastLines(plainTerminalText(detail.output ?? ''), LIVE_LINES) : '';
 }
 
 function isToolItem(item: ChatItem): item is ToolItem {
   return 'detail' in item.data && 'type' in item.data.detail;
 }
 
-/** 一次工具调用：一行「动词 目标 状态」，点开看这一步（改动看 diff、命令看输出、读写看内容）。 */
+/** 一次工具调用：一行「动词 目标 结果」，点开看这一步；命令在跑时下面露着最后几行输出。 */
 export function ToolCallView(props: ChatItemViewProps): ReactNode {
   const text = useText(messages);
-  const { item, isExpanded, actions } = props;
+  const { item, session, isExpanded, actions } = props;
   if (!isToolItem(item)) {
     return null;
   }
-  const { detail, name } = item.data;
+  const { detail, name, error } = item.data;
+  const liveOutput = liveOutputOf(item);
   const summary = (
     <span className={styles.toolSummary}>
-      <span>{verbOf(detail, name, text)}</span>
-      <span className={styles.target}>{targetOf(detail)}</span>
+      <span className={styles.verb}>{verbOf(detail, name, text)}</span>
+      <span className={styles.target}>{targetOf(detail, session.cwd)}</span>
       <StatusTag item={item} />
     </span>
   );
   return (
-    <Disclosure
-      icon={TOOL_KINDS[detail.type].icon}
-      summary={summary}
-      isExpanded={isExpanded}
-      onToggle={(next) => actions.setExpanded(next)}
-    >
-      <DetailBody detail={item.data.detail} />
-      {item.data.error === null ? null : <OutputBlock isError>{json(item.data.error)}</OutputBlock>}
-    </Disclosure>
+    <ItemActionsProvider value={actions}>
+      <Disclosure
+        icon={TOOL_KINDS[detail.type].icon}
+        summary={summary}
+        peek={liveOutput === '' ? null : <OutputBlock>{liveOutput}</OutputBlock>}
+        isExpanded={isExpanded}
+        onToggle={(next) => actions.setExpanded(next)}
+      >
+        <ToolDetailView detail={detail} error={error} cwd={session.cwd} />
+      </Disclosure>
+    </ItemActionsProvider>
   );
 }

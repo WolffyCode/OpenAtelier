@@ -25,14 +25,36 @@ describe('时间线的行', () => {
       'reasoning',
       'tools',
       'message.assistant',
+      'changes',
       'footer',
     ]);
     const group = rows[2];
     expect(group).toMatchObject({
       kind: 'tools',
       summary: { read: 2, edit: 1, shell: 1 },
+      failedCount: 0,
       isRunning: false,
     });
+  });
+
+  test('改过文件的一轮，说完才在末尾列出来；没成功的步数记在摘要上', () => {
+    const items = [userItem(1), toolItem(2, 'edit'), toolItem(3, 'read', 'failed')];
+    const running = timelineRowsOf({ items, isRunning: true, expandedKeys: [] });
+    expect(shapeOf(running)).toEqual(['message.user', 'tools', 'footer']);
+    const done = timelineRowsOf({ items, isRunning: false, expandedKeys: [] });
+    expect(shapeOf(done)).toEqual(['message.user', 'tools', 'changes', 'footer']);
+    expect(done[1]).toMatchObject({ failedCount: 1 });
+    expect(done[2]).toMatchObject({ changes: [{ filePath: '/repo/a.ts' }] });
+  });
+
+  test('末尾带上引擎给的统计；在跑的那一轮从引擎说的时间开始计', () => {
+    const metrics = [{ label: 'Elapsed', value: '3s' }];
+    const items = [userItem(1), replyItem(2, '好了', metrics), userItem(3), replyItem(4)];
+    const runningSince = 12_345;
+    const rows = timelineRowsOf({ items, isRunning: true, runningSince, expandedKeys: [] });
+    const footers = rows.filter((row) => row.kind === 'footer');
+    expect(footers.map((footer) => footer.metrics)).toEqual([metrics, []]);
+    expect(footers.map((footer) => footer.startedAt === runningSince)).toEqual([false, true]);
   });
 
   test('计划不合进工具组，把前后的工具调用隔成两组', () => {
