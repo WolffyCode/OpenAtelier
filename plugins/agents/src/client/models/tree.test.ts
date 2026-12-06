@@ -2,16 +2,22 @@ import { agentIdSchema, type OpenRequest, type OpenService } from '@openatelier/
 import { createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { HOST, project } from './test-agents.ts';
+import { fakeConversations, fakeLocalHost } from './test-services.ts';
 import { CHAT_KIND, treeModel } from './tree.ts';
-import { projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
+import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
 
-function recordingOpen(): { readonly service: OpenService; readonly requests: OpenRequest[] } {
+/** 记下打开请求的假打开服务；`onRequest` 在每次请求时调，用来看那一刻别的状态。 */
+function recordingOpen(onRequest: () => void = () => undefined): {
+  readonly service: OpenService;
+  readonly requests: OpenRequest[];
+} {
   const requests: OpenRequest[] = [];
   const service: OpenService = {
     request: (request) => {
       requests.push(request);
+      onRequest();
       return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
     },
     locate: () => [],
@@ -81,6 +87,82 @@ describe('对话树的模型', () => {
       { kind: CHAT_KIND, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
       { kind: CHAT_KIND, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
     ]);
+  });
+
+  test('新对话不放项目：在本机 host 上建草稿、选中它，按跳转规则打开到对话卡，打开以后才放掉草稿', async () => {
+    const conversations = fakeConversations();
+    const releasedWhenOpening: number[] = [];
+    const open = recordingOpen(() => releasedWhenOpening.push(conversations.releasedKeys.length));
+    const tree = await createTestModel(
+      treeModel,
+      {},
+      {
+        open: open.service,
+        conversations: conversations.service,
+        hosts: fakeLocalHost(HOST).service,
+      },
+    );
+    await tree.dispatch('newConversation', {});
+    expect(conversations.drafts).toEqual([{ hostId: HOST }]);
+    const [draftKey] = conversations.releasedKeys;
+    expect(draftKey).toBeDefined();
+    expect(open.requests).toEqual([{ kind: CHAT_KIND, target: draftKey }]);
+    expect(releasedWhenOpening).toEqual([0]);
+    expect(tree.getState().selectedKey).toBe(
+      conversationKeyOf(draftKey?.hostId ?? HOST, draftKey?.agentId ?? AGENT),
+    );
+  });
+
+  test('新对话放进项目：在项目那台 host 上、带着项目的目录建草稿', async () => {
+    const conversations = fakeConversations();
+    const repo = project('repo');
+    const tree = await createTestModel(
+      treeModel,
+      {},
+      {
+        open: recordingOpen().service,
+        conversations: conversations.service,
+        hosts: fakeLocalHost(HOST).service,
+      },
+    );
+    await tree.dispatch('newConversation', { hostId: repo.hostId, workspaceId: repo.workspaceId });
+    expect(conversations.drafts).toEqual([{ hostId: repo.hostId, workspaceId: repo.workspaceId }]);
+  });
+
+  test('打开出错时照样放掉草稿，错误交给调用方', async () => {
+    const conversations = fakeConversations();
+    const failingOpen: OpenService = {
+      ...recordingOpen().service,
+      request: () => Promise.reject(new Error('认不出发起的页签')),
+    };
+    const tree = await createTestModel(
+      treeModel,
+      {},
+      {
+        open: failingOpen,
+        conversations: conversations.service,
+        hosts: fakeLocalHost(HOST).service,
+      },
+    );
+    await expect(tree.dispatch('newConversation', {})).rejects.toThrow('认不出发起的页签');
+    expect(conversations.releasedKeys).toHaveLength(1);
+  });
+
+  test('本机 host 还没连上过：不建草稿，报错', async () => {
+    const conversations = fakeConversations();
+    const open = recordingOpen();
+    const tree = await createTestModel(
+      treeModel,
+      {},
+      {
+        open: open.service,
+        conversations: conversations.service,
+        hosts: fakeLocalHost(null).service,
+      },
+    );
+    await expect(tree.dispatch('newConversation', {})).rejects.toThrow('本机 host 还没连上过');
+    expect(conversations.drafts).toEqual([]);
+    expect(open.requests).toEqual([]);
   });
 
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {

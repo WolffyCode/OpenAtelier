@@ -7,6 +7,8 @@ import {
   type CommandImplementations,
   type CommandSpecs,
   type Context,
+  type HostConnections,
+  type NewDraftInput,
 } from '@openatelier/sdk';
 import { neighborKey } from './tree-navigation.ts';
 import {
@@ -32,6 +34,10 @@ const conversationRefSchema = z.object({ hostId: hostIdSchema, agentId: agentIdS
 const openConversationSchema = conversationRefSchema.extend({
   placement: z.enum(['rule', 'new-card']).optional(),
 });
+/** 新对话放进哪个项目；空对象是不放项目。 */
+const newConversationSchema = z.union([workspaceRefSchema, z.strictObject({})]);
+
+type NewConversationInput = z.output<typeof newConversationSchema>;
 
 /** 一棵树存下来的东西：加了哪些项目和先后、收起了哪些、哪几处点过「显示更多」、在不在搜索和搜什么。 */
 const persistedSchema = z.object({
@@ -71,6 +77,21 @@ const EMPTY_DATA: TreeData = { conversations: [], workspaces: {}, chatWorkspaceK
 
 const emptyInput = z.object({});
 const emptyOutput = z.object({});
+
+/**
+ * 新对话的草稿建在哪：给了项目就是那台 host 上的那个目录；没给就是本机 host、不放项目（第一版只有本机一台）。
+ * @throws 没给项目、本机 host 又还没连上过（不知道它的 hostId）时
+ */
+function draftInputOf(input: NewConversationInput, hosts: HostConnections): NewDraftInput {
+  if ('workspaceId' in input) {
+    return { hostId: input.hostId, workspaceId: input.workspaceId };
+  }
+  const localHostId = hosts.local()?.hostId ?? null;
+  if (localHostId === null) {
+    throw new Error('本机 host 还没连上过，不知道把新对话建在哪');
+  }
+  return { hostId: localHostId };
+}
 
 function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
   const others = keys.filter((each) => each !== key);
@@ -145,6 +166,14 @@ const TREE_COMMANDS = {
     input: openConversationSchema,
     output: emptyOutput,
     describe: '在对话卡里打开一个对话：按这棵树的跳转规则，placement 为 new-card 时新开一张卡',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  newConversation: {
+    input: newConversationSchema,
+    output: emptyOutput,
+    describe:
+      '开一个新对话：在客户端建一份草稿，按这棵树的跳转规则在对话卡里打开；给了项目就放进这个目录。后台这时什么都不建',
     visibility: 'public',
     risk: 'safe',
   },
@@ -251,6 +280,18 @@ export const treeModel = defineModel({
         openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
           setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
           await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId }, placement });
+          return {};
+        },
+        newConversation: async (input, { getState, setState }) => {
+          const draft = ctx.conversations.createDraft(draftInputOf(input, ctx.hosts));
+          const { hostId, agentId } = draft.key;
+          setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
+          try {
+            await ctx.open.request({ kind: CHAT_KIND, target: { hostId, agentId } });
+          } finally {
+            // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
+            draft.release();
+          }
           return {};
         },
       },
