@@ -59,6 +59,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **测真实的入口。** 用户能看到的行为，最后都要有一条经过真实页面或真实应用的测试。
 - **不碰真实的用户数据。** host 的数据目录一律用临时的 `OPENATELIER_HOME`，测试结束时删掉；`~/.openatelier` 和用户自己装的引擎的数据都不能碰。
 - **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：用 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 host 进程的入口 `apps/host`，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量，`HOME` 也指到临时目录，测试之间不共享状态。
+- **要对话和目录服务的端到端用假 host。** `@openatelier/testkit/node` 的 `startFakeAgentsHost` 起一台真实的 host 进程（入口 `apps/host/src/testing/fake-agents-host.ts`），只装内存里的假 `agents`、`workspaces`，不带内部引擎；测试经它的 `control` 摆对话、推状态、改服务的可用状态、读调用记录，经 `cut`、`restore` 掐断和恢复页面的连接（控制用的连接不受影响）。页面经测试钩子 `openatelierTest.hosts.add` 接上它。假 host 不跑回合、不出回复：要真实回合的验收（回复、跑完、停止）放主链路验收（`tests/chain/`），不进每次合并都跑的端到端。
 - **测试凭据。** host 启动时设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 就签一份窗口凭据写进那个文件，`startHostProcess` 读出来交给测试。浏览器页面的配对是以后的需求；正式包里去掉这段代码随打包一起做。
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。
 - **端到端先等到状态再操作、再量。** 不写固定等待，等界面或模型到了要的状态再做下一步；机器忙时一切都变慢，按时间猜的写法就时过时挂：
