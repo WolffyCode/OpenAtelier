@@ -9,6 +9,7 @@ import type {
 } from '@openatelier/sdk';
 import { chatBannerOf, type ChatBanner } from './chat-banner.ts';
 import { currentChoiceOf } from './chat-choice.ts';
+import { forkSourceOf } from './chat-fork.ts';
 import { sessionInfoOf } from './chat-session.ts';
 import type { ChatState } from './chat.ts';
 
@@ -49,6 +50,21 @@ export function chatFrameOf(state: ChatState, isReadOnly: boolean): ChatFrame {
     isInputDisabled: isReadOnly || banner !== null,
     isTimelineDimmed: banner !== null && banner.kind !== 'missing',
   };
+}
+
+/** 分叉来的草稿，输入框上方那一条：带了原对话的几条记录，原对话现在叫什么（查不到为 `null`）。 */
+export interface ForkNotice {
+  readonly itemCount: number;
+  readonly title: string | null;
+}
+
+/** 草稿上带着那段历史时输入框上方写什么；没带为 `null`。 */
+export function forkNoticeOf(state: ChatState): ForkNotice | null {
+  const source = forkSourceOf(state.conversation?.draft.attachments ?? []);
+  if (source === null) {
+    return null;
+  }
+  return { itemCount: source.itemCount, title: state.forkSourceTitle };
 }
 
 /** 输入区要的那几样对话数据：草稿的文字、排队、暂存的切换、现在的选择。 */

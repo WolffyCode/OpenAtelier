@@ -10,7 +10,11 @@ import {
   type ProviderInfo,
   type Workspace,
 } from '@openatelier/sdk';
-import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
+import {
+  createRecordingOpen,
+  createTestChatRenderers,
+  createTestModel,
+} from '@openatelier/testkit';
 import {
   chatItemView,
   darkTheme,
@@ -31,6 +35,7 @@ import { chatModel } from '../models/chat.ts';
 import {
   agentOf,
   conversationOf,
+  FORKED_AGENT_ID,
   localItem,
   providersOf,
   replyItem,
@@ -123,6 +128,7 @@ async function showChat(
     listProviders: { providers: options.providers ?? providersOf() },
     failures: options.failures ?? {},
   });
+  const opened = createRecordingOpen();
   const picked =
     options.pickedPath === undefined ? null : { hostId: TEST_HOST, paths: [options.pickedPath] };
   const model = await createTestModel(
@@ -136,6 +142,7 @@ async function showChat(
       fs: createFakeFs(),
       chatRenderers: renderers.registry,
       filePicker: fakeFilePicker(picked).service,
+      open: opened.open,
     },
   );
   model.activate();
@@ -169,7 +176,7 @@ async function showChat(
     container.remove();
     await model.dispose();
   });
-  return { container, conversations, hosts, agents, model };
+  return { container, conversations, hosts, agents, model, opened };
 }
 
 const noop = () => undefined;
@@ -1049,5 +1056,79 @@ describe('子 agent', () => {
     await userEvent.click(subagentLineIn(here));
     expect(subagentLineIn(here).getAttribute('aria-expanded')).toBe('true');
     expect(subagentLineIn(there).getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+function forkButton() {
+  return page.getByRole('button', { name: /分叉/u });
+}
+
+describe('分叉', () => {
+  const EPOCH = 'epoch-1';
+  const HISTORY = {
+    kind: 'chatHistory',
+    title: 'Chat history',
+    text: '<chat-history-summary>…</chat-history-summary>',
+    itemCount: 12,
+    sourceAgentId: TEST_AGENT_ID,
+  } as const;
+
+  test('一轮说完，底下的「分叉」分到这一轮最后一条，新对话在新页签里打开', async () => {
+    const items = [userItem(1), replyItem(2)];
+    const { conversations, opened } = await showChat(liveWith(items));
+    await forkButton().click();
+    expect(conversations.forks.boundaries).toEqual([{ epoch: EPOCH, seq: 2 }]);
+    expect(opened.requests).toEqual([
+      {
+        kind: 'openatelier.agents/chat',
+        target: { hostId: TEST_HOST, agentId: FORKED_AGENT_ID },
+        placement: undefined,
+      },
+    ]);
+    // 新卡接住草稿以后才放手
+    expect(conversations.forks.releases()).toBe(1);
+  });
+
+  test('按住 ⌥ 点是在旁边新开一张卡', async () => {
+    const { opened } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    await forkButton().click({ modifiers: ['Alt'] });
+    expect(opened.requests.map((request) => request.placement)).toEqual(['new-card']);
+  });
+
+  test('还在跑的那一轮底下是「分叉到现在」，带的是到此刻为止', async () => {
+    const agent = agentOf({ status: 'running' });
+    const { conversations } = await showChat(liveWith([userItem(1)], { agent }));
+    await page.getByRole('button', { name: '分叉到现在' }).click();
+    expect(conversations.forks.boundaries).toEqual([null]);
+  });
+
+  test('分叉没成时卡上说一句，不留下什么', async () => {
+    const { conversations, opened } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    expect(opened.requests).toEqual([]);
+  });
+
+  test('已归档的对话上不出分叉', async () => {
+    const agent = agentOf({ archivedAt: '2026-12-06T12:00:00Z' });
+    await showChat(liveWith([userItem(1), replyItem(2)], { agent }));
+    expect(forkButton().elements()).toHaveLength(0);
+  });
+
+  test('分叉来的草稿：输入框上方写带了几条，✕ 去掉', async () => {
+    const draft = { ...conversationOf().draft, attachments: [HISTORY] };
+    const source = agentOf({ title: '给输入框加 @' });
+    const { conversations } = await showChat(
+      conversationOf({ agent: null, phase: 'draft', draft }),
+    );
+    await expect.element(page.getByText('带了原对话的 12 条记录')).toBeVisible();
+
+    // 原对话查到了标题就写上
+    act(() => conversations.push({ agent: source }));
+    await expect.element(page.getByText('带了「给输入框加 @」的 12 条记录')).toBeVisible();
+
+    await page.getByRole('button', { name: '不带这段记录' }).click();
+    expect(conversations.drafts.at(-1)).toEqual({ attachments: [] });
   });
 });

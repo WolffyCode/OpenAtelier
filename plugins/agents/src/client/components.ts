@@ -7,7 +7,8 @@ import {
 import { webView } from '@openatelier/ui';
 import { chatMessages } from '../../i18n/chat-messages.ts';
 import { treeMessages } from '../../i18n/tree-messages.ts';
-import { CHAT_TYPE, chatModel, type ChatState } from './models/chat.ts';
+import { chatModel, type ChatState } from './models/chat.ts';
+import { CHAT_TYPE } from './models/chat-type.ts';
 import { PICK_MODEL_SHORTCUT_KEYS, QUEUE_SHORTCUT_KEYS } from './models/chat-keys.ts';
 import { treeModel } from './models/tree.ts';
 import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
@@ -103,6 +104,8 @@ const chat = defineComponent({
       state.conversation?.phase === 'draft' && state.conversation.draft.text !== '',
   },
   accepts: [CHAT_TYPE],
+  // 分叉出来的新对话出厂默认进同一张固定住的卡（一次一个新页签）；⌥ 点是在旁边新开一张
+  opens: { [CHAT_TYPE]: { target: 'bound' } },
   // 「排队」要输入框里现在的字，「选模型」开的是控件自己的弹层，都交给视图（chat-composer、model-picker）
   shortcuts: [
     { id: 'queue', title: chatMessages.ref('shortcutQueue'), keys: QUEUE_SHORTCUT_KEYS },

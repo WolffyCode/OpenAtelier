@@ -2,6 +2,7 @@ import {
   formatMessage,
   type ChatRenderScope,
   type ChatSessionInfo,
+  type Cursor,
   type RewindMode,
   type Subagent,
 } from '@openatelier/sdk';
@@ -25,6 +26,7 @@ import { SubagentCard } from './subagent-card.tsx';
 import styles from './chat.module.css';
 import { durationText, useNow } from './duration.ts';
 import { RewindMenu } from './rewind-menu.tsx';
+import { TurnFork } from './turn-fork.tsx';
 import { TurnStats } from './turn-stats.tsx';
 
 /** 画一行要的东西：渲染范围、对话信息，以及展开、复制、停止。 */
@@ -41,6 +43,10 @@ export interface RowContext {
   /** 哪些消息能撤回、能怎么撤。 */
   readonly rewind: RewindOptions;
   readonly onRewind: (messageId: string, mode: RewindMode) => void;
+  /** 从这一轮分叉出一个新对话；不给边界就是分到此刻。 */
+  readonly onFork: (boundary: Cursor | null, isNewCard: boolean) => Promise<void>;
+  /** 已归档、只读的对话上不出分叉。 */
+  readonly canFork: boolean;
   /** 这个对话的子 agent；没订到时为 `null`。 */
   readonly subagents: readonly Subagent[] | null;
   /** 展开着的子 agent 的 id。 */
@@ -138,6 +144,7 @@ function RunningFooter(props: {
   readonly activity: ChatActivity;
   readonly startedAt: number;
   readonly onStop: () => void;
+  readonly context: RowContext;
 }): ReactNode {
   const text = useText(chatMessages);
   const now = useNow(true);
@@ -158,6 +165,9 @@ function RunningFooter(props: {
         {text.stop}
         {isWaiting ? null : <kbd className={styles.key}>{STOP_KEY}</kbd>}
       </button>
+      {props.context.canFork ? (
+        <TurnFork boundary={null} isRunning onFork={props.context.onFork} />
+      ) : null}
     </div>
   );
 }
@@ -166,6 +176,7 @@ function RunningFooter(props: {
 function DoneFooter(props: {
   readonly row: Extract<TimelineRow, { kind: 'footer' }>;
   readonly onCopy: (text: string) => void;
+  readonly context: RowContext;
 }): ReactNode {
   const text = useText(chatMessages);
   const { row } = props;
@@ -198,6 +209,9 @@ function DoneFooter(props: {
         </button>
       )}
       <TurnStats metrics={row.metrics} />
+      {props.context.canFork ? (
+        <TurnFork boundary={row.boundary} isRunning={false} onFork={props.context.onFork} />
+      ) : null}
       <span className={styles.worked}>{formatMessage(text.turnTook, { duration })}</span>
     </div>
   );
@@ -286,10 +300,15 @@ export function TimelineRowView(props: {
   }
   if (row.activity !== null) {
     return (
-      <RunningFooter activity={row.activity} startedAt={row.startedAt} onStop={context.onStop} />
+      <RunningFooter
+        activity={row.activity}
+        startedAt={row.startedAt}
+        onStop={context.onStop}
+        context={context}
+      />
     );
   }
-  return <DoneFooter row={row} onCopy={context.onCopy} />;
+  return <DoneFooter row={row} onCopy={context.onCopy} context={context} />;
 }
 
 /** 时间线顶上：还有更早的、正在加载、或者对话从这里开始。 */

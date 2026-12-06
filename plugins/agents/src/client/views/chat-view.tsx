@@ -20,6 +20,7 @@ import {
   chatPlaceOf,
   choiceLabelOf,
   composerDataOf,
+  forkNoticeOf,
   type ChatFrame,
 } from '../models/chat-view-model.ts';
 import { ChatBannerView } from './chat-banner.tsx';
@@ -35,6 +36,8 @@ import type { SuggestSource } from './use-suggest.ts';
 type ChatHandle = ModelHandleOf<typeof chatModel>;
 
 type Run = (action: Promise<unknown>) => void;
+/** 调一条命令并等它跑完：要让按钮转到跑完的（分叉）用这一份，失败了也不往外抛。 */
+type RunAndWait = (action: Promise<unknown>) => Promise<void>;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -67,10 +70,14 @@ function useProviderRefresh(
 /** 调命令：失败的原因写在输入框上方，下一次操作时清掉。 */
 function useCommands(model: ChatHandle) {
   const [actionError, setActionError] = useState<string | null>(null);
-  const run: Run = (action) => {
+  const runAndWait: RunAndWait = (action) => {
     setActionError(null);
-    action.catch((error: unknown) => setActionError(errorText(error)));
+    return action.then(
+      () => undefined,
+      (error: unknown) => setActionError(errorText(error)),
+    );
   };
+  const run: Run = (action) => void runAndWait(action);
   const handlers: RequestHandlers = {
     approve: (requestId, actionId) =>
       run(
@@ -80,7 +87,7 @@ function useCommands(model: ChatHandle) {
       run(model.dispatch('deny', reason === undefined ? { requestId } : { requestId, reason })),
     answer: (requestId, input) => run(model.dispatch('answer', { requestId, input: { ...input } })),
   };
-  return { actionError, run, handlers };
+  return { actionError, run, runAndWait, handlers };
 }
 
 function Timeline(props: {
@@ -194,6 +201,8 @@ function Composer(props: ComposerOwnProps): ReactNode {
       onCancelSwitch={() => run(model.dispatch('cancelSwitch', {}))}
       onWorkspace={(workspaceId) => run(model.dispatch('setDraftWorkspace', { workspaceId }))}
       onPickWorkspace={() => run(model.dispatch('pickDraftWorkspace', {}))}
+      forkSource={forkNoticeOf(state)}
+      onDropForkHistory={() => run(model.dispatch('dropForkHistory', {}))}
       onEditQueued={(messageId) => run(model.dispatch('editQueued', { messageId }))}
       onPromoteQueued={(messageId) => run(model.dispatch('promoteQueued', { messageId }))}
       onCancelQueued={(messageId) => run(model.dispatch('cancelQueued', { messageId }))}
@@ -213,7 +222,15 @@ function ArchivedBar(props: { readonly onUnarchive: () => void }): ReactNode {
   );
 }
 
-function rowContextOf(state: ChatState, model: ChatHandle, run: Run): RowContext {
+function rowContextOf(view: {
+  readonly state: ChatState;
+  readonly model: ChatHandle;
+  readonly run: Run;
+  readonly runAndWait: RunAndWait;
+  /** 已归档、只读、连不上时不出分叉。 */
+  readonly canFork: boolean;
+}): RowContext {
+  const { state, model, run } = view;
   return {
     scope: state.renderScope,
     session: sessionInfoOf(state),
@@ -233,6 +250,9 @@ function rowContextOf(state: ChatState, model: ChatHandle, run: Run): RowContext
     subagentTimelines: state.subagentTimelines,
     onWatchSubagent: (subagentId, isWatched) =>
       run(model.dispatch('watchSubagent', { subagentId, isWatched })),
+    canFork: view.canFork,
+    onFork: (boundary, isNewCard) =>
+      view.runAndWait(model.dispatch('fork', { boundary, isNewCard })),
   };
 }
 
@@ -287,9 +307,15 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const { model } = props;
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
-  const { actionError, run, handlers } = useCommands(model);
+  const { actionError, run, runAndWait, handlers } = useCommands(model);
   useProviderRefresh(state.sources.providers, () => run(model.dispatch('refreshProviders', {})));
-  const context = rowContextOf(state, model, run);
+  const context = rowContextOf({
+    state,
+    model,
+    run,
+    runAndWait,
+    canFork: !frame.isArchived && !frame.isInputDisabled,
+  });
   const { isEmptyDraft } = frame;
   const bottomRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
