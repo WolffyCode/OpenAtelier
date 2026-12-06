@@ -115,6 +115,7 @@ describe('样子', () => {
   test('连着两台时出「电脑」；只能在这台上选时另一台变灰', async () => {
     await showAt(DEV, { lockHost: true }, { hosts: fakeHosts([hostId, otherHostId]) });
     await expect.element(page.getByText('电脑', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('host-a · 本机')).toBeVisible();
     await expect.element(page.getByRole('button', { name: /host-b/ })).toBeDisabled();
     await expect.element(page.getByRole('button', { name: /host-a/ })).toBeEnabled();
   });
@@ -177,6 +178,7 @@ describe('三种看法', () => {
       (tile) => tile.style.top === '0px',
     ).length;
     expect(columns).toBeGreaterThan(1);
+    expect(document.querySelectorAll('[role="option"]').length).toBeLessThan(80);
     await userEvent.keyboard('{ArrowDown}');
     await expect
       .poll(() => model.getState().selection.focus)
@@ -288,6 +290,14 @@ describe('各种情况', () => {
     expect(document.querySelectorAll('[role="option"]').length).toBeLessThan(60);
     await expect.element(page.getByText('20,000 项')).toBeVisible();
   });
+
+  test('选中的项不在视野里时滚进来', async () => {
+    await showHuge({ mode: 'files' });
+    await userEvent.click(option('file-1.txt'));
+    await userEvent.keyboard('file-9999');
+    await expect.element(option('file-9999.txt')).toHaveAttribute('aria-selected', 'true');
+    await expect.element(option('file-1.txt')).not.toBeInTheDocument();
+  });
 });
 
 describe('选文件', () => {
@@ -312,6 +322,21 @@ describe('选文件', () => {
 });
 
 describe('左栏和路径栏', () => {
+  test('工具栏：没有可去的变灰；当前目录名点开是上级目录，点一级进那一级', async () => {
+    const { model } = await showAt(DEV);
+    await expect.element(page.getByRole('button', { name: '返回' })).toBeDisabled();
+    await expect.element(page.getByRole('button', { name: '前进' })).toBeDisabled();
+    await userEvent.click(page.getByRole('button', { name: '上一级' }));
+    await settled(model, HOME);
+    await expect.element(page.getByRole('button', { name: '返回' })).toBeEnabled();
+    await userEvent.click(page.getByRole('button', { name: '上级目录' }));
+    const ancestors = page.getByRole('menu', { name: '上级目录' });
+    await expect.element(ancestors.getByRole('menuitemradio', { name: 'data' })).toBeVisible();
+    await userEvent.click(ancestors.getByRole('menuitemradio', { name: '/' }));
+    await settled(model, '/');
+    await expect.element(page.getByRole('button', { name: '上一级' })).toBeDisabled();
+  });
+
   test('点左栏一项进那个目录、它高亮；点路径栏的一段进那一级', async () => {
     const { model } = await showAt(DEV);
     const desktop = page.getByRole('navigation').getByRole('button', { name: 'Desktop' });

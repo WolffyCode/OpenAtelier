@@ -121,6 +121,18 @@ describe('文件选择器装在工作台的弹层里', () => {
     await expect(pending).resolves.toBeNull();
   });
 
+  test('窗口小时弹层跟着缩，不超出窗口', async () => {
+    const { root } = await renderPicker();
+    await page.viewport(700, 480);
+    const pending = root.filePicker.pick(pickOptions());
+    await expect.element(option('liwa')).toBeVisible();
+    const box = dialog.element().getBoundingClientRect();
+    expect(box.width).toBeLessThanOrEqual(700);
+    expect(box.height).toBeLessThanOrEqual(480);
+    await userEvent.click(cancelButton);
+    await expect(pending).resolves.toBeNull();
+  });
+
   test('点取消兑现成 null', async () => {
     const { root } = await renderPicker();
     const pending = root.filePicker.pick(pickOptions());

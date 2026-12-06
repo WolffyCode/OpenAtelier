@@ -44,7 +44,7 @@ export interface PickerHost {
 }
 
 /** 后台给的常用位置：个人收藏，和卷、盘符这些位置。 */
-export interface PickerPlaces {
+interface PickerPlaces {
   readonly favorites: readonly Place[];
   readonly locations: readonly Place[];
 }
