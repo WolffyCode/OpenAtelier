@@ -32,11 +32,19 @@ export interface EngineExit {
   readonly signal: NodeJS.Signals | null;
 }
 
-// supervisor 收到 SIGTERM 后最多给 daemon 10 秒收尾（引擎源码 packages/server/scripts/supervisor.ts 的
-// WORKER_TERMINATION_GRACE_MS），再多等几秒给它自己清理
-const GRACEFUL_STOP_TIMEOUT_MS = 15_000;
+// supervisor 收到 SIGTERM 后给 daemon 这么久收尾。引擎自己给的是 10 秒（引擎源码
+// packages/server/scripts/supervisor.ts 的 WORKER_TERMINATION_GRACE_MS），我们等不了那么久：停引擎是
+// host 停插件的一步，host 超时会先宣布退出、把引擎留成孤儿接着写数据目录（见 ENGINE_STOP_BUDGET_MS）。
+// 正常停只要几百毫秒，超时是真卡住了，这时强杀整棵树比留孤儿好
+const GRACEFUL_STOP_TIMEOUT_MS = 6_000;
 // supervisor 退了以后进程组里还剩下的（孤儿），先请它们退，等这么久还在就强杀
 const LEFTOVER_GRACE_MS = 2_000;
+
+/**
+ * 停一次引擎最坏要多久。host 停插件的超时必须比它大，不然 host 会在引擎还没停完时宣布退出，
+ * 引擎成了孤儿、接着往数据目录里写（`apps/host/src/builtin-plugins.test.ts` 守着这个关系）。
+ */
+export const ENGINE_STOP_BUDGET_MS = GRACEFUL_STOP_TIMEOUT_MS + LEFTOVER_GRACE_MS;
 const LEFTOVER_POLL_MS = 100;
 const OUTPUT_LOG_MODE = 0o600;
 
