@@ -46,7 +46,7 @@ const revealCommand = {
 /** 测试组件做过什么：建过、收到过的 reveal、暂停、恢复、销毁，按先后。 */
 export type Journal = string[];
 
-/** 起始的列表：没有参数；`reveal` 可有可无由 `type` 定，`list-plain` 没有。 */
+/** 起始的列表：没有参数，点一项往右开一层。 */
 export function listComponent(journal: Journal): ComponentDefinition {
   return defineComponent({
     model: defineModel({
@@ -77,7 +77,7 @@ export function listComponent(journal: Journal): ComponentDefinition {
 }
 
 /** 一层：`{ name }`，能接着往右开下一层；名字是「坏的」时模型建不起来。 */
-export function levelComponent(journal: Journal): ComponentDefinition {
+function levelComponent(journal: Journal): ComponentDefinition {
   return defineComponent({
     model: defineModel({
       type: 'openatelier.test/level-card',
@@ -107,7 +107,7 @@ export function levelComponent(journal: Journal): ComponentDefinition {
 }
 
 /** 什么都没有的一张卡：没有命令，也就没有 `reveal`。 */
-export const plainComponent = defineComponent({
+const plainComponent = defineComponent({
   model: defineModel({
     type: 'openatelier.test/plain',
     params: z.object({}),

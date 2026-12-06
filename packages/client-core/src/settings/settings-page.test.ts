@@ -51,6 +51,14 @@ describe('设置页：打开和离开（需求 0048）', () => {
     expect(runtime.settings.getState().columns[0]?.width).toBe('detail');
   });
 
+  test('没开着时再关一次什么都不做，不惊动界面', async () => {
+    const { runtime } = await setUp();
+    const listener = vi.fn<() => void>();
+    runtime.settings.subscribe(listener);
+    runtime.settings.close();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   test('一个页签都没登记也能打开；后来登记了就停在第一个上', async () => {
     const { root, runtime } = await startSettingsWorkbench();
     runtime.settings.show();
@@ -327,13 +335,16 @@ describe('设置页：起始的样子和路径', () => {
     expect(runtime.settings.getState().isOpen).toBe(false);
   });
 
-  test('路径里有一步走不通：记日志，停在它前面；initialPath 抛错也只是不往右开', async () => {
-    const { root, runtime, errors } = await setUp();
+  test('路径里有一步走不通：记日志，停在它前面，提示不交给中间那张；initialPath 抛错也只是不往右开', async () => {
+    const { root, runtime, errors, journal } = await setUp();
     await runtime.settings.open(GENERAL, {
       path: [level('一'), { kind: NOWHERE, target: {} }, level('二')],
+      hints: { row: 'second' },
     });
     expect(shownCards(runtime)).toEqual([['list {}'], [levelCard('一')]]);
     expect(errors).toHaveLength(1);
+    expect(journal).toContain('一 reveal null');
+    expect(journal.filter((line) => line.includes('second'))).toEqual([]);
 
     await installSettings(root, {
       name: 'bob.build',
@@ -350,11 +361,13 @@ describe('设置页：起始的样子和路径', () => {
     expect(errors).toHaveLength(2);
   });
 
-  test('路径里的 target 不合接收组件的参数：跟走不通一样', async () => {
-    const { runtime, errors } = await setUp();
-    await runtime.settings.open(GENERAL, { path: [{ kind: LEVEL, target: { name: 1 } }] });
+  test('路径里的 target 不合接收组件的参数：跟走不通一样，一步都没走成时提示也不交给起始的卡', async () => {
+    const { runtime, errors, journal } = await setUp();
+    const path = [{ kind: LEVEL, target: { name: 1 } }];
+    await runtime.settings.open(GENERAL, { path, hints: { row: 'second' } });
     expect(shownCards(runtime)).toEqual([['list {}']]);
     expect(errors).toHaveLength(1);
+    expect(journal.filter((line) => line.includes('second'))).toEqual([]);
   });
 });
 

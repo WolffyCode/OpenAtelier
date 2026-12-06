@@ -1,12 +1,5 @@
-import type {
-  JsonValue,
-  KeyboardSettings,
-  OpenRequest,
-  OpenService,
-  ShortcutCatalog,
-  ShortcutGroup,
-} from '@openatelier/sdk';
-import { createTestModel } from '@openatelier/testkit';
+import type { JsonValue, KeyboardSettings, ShortcutCatalog, ShortcutGroup } from '@openatelier/sdk';
+import { createRecordingOpen, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import {
   keyLabelsOf,
@@ -51,19 +44,6 @@ function fakeCatalog(initial: readonly ShortcutGroup[]) {
   return { catalog, change, listenerCount: () => listeners.size };
 }
 
-function recordingOpen() {
-  const requests: OpenRequest[] = [];
-  const open: OpenService = {
-    request: (request) => {
-      requests.push(request);
-      return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
-    },
-    locate: () => [],
-    focus: () => Promise.resolve({ status: 'rejected', reason: 'not-found' }),
-  };
-  return { open, requests };
-}
-
 function reveal(hints: JsonValue) {
   return { target: { owner: 'shell' }, hints };
 }
@@ -80,7 +60,7 @@ describe('「快捷键」左边按所属分的列表（需求 0048）', () => {
   });
 
   test('点一处：在右边打开它', async () => {
-    const { open, requests } = recordingOpen();
+    const { open, requests } = createRecordingOpen();
     const { catalog } = fakeCatalog([shell, tree]);
     const model = await createTestModel(shortcutOwnersModel, {}, { shortcuts: catalog, open });
     await model.dispatch('open', { owner: tree.owner });

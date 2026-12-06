@@ -331,6 +331,19 @@ describe('设置里的按键', () => {
     await expect.element(field).toHaveFocus();
   });
 
+  test('用方向键走到没露全的卡：整排跟着滚过去', async () => {
+    await openLevels('乙', '丙', '甲');
+    await settledAtLastCard('甲乙丙甲');
+    settingsCard('甲乙丙甲').getByRole('button', { name: '甲' }).element().focus();
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+    const region = settingsRegion.element().getBoundingClientRect();
+    const firstCardLeft = region.left + CARD_GAP + NAV_WIDTH + CARD_GAP;
+    await expect
+      .poll(() => Math.round(settingsCard('甲').element().getBoundingClientRect().left))
+      .toBeGreaterThanOrEqual(Math.round(firstCardLeft));
+    expect(settingsCard('甲').element().contains(document.activeElement)).toBe(true);
+  });
+
   test('收掉有焦点的卡，焦点回到左边那张的当前项', async () => {
     await openLevels('乙');
     settingsCard('甲乙').getByRole('button', { name: '丙' }).element().focus();
@@ -387,6 +400,10 @@ describe('搜索设置', () => {
     await userEvent.keyboard('{Enter}');
     await expect.poll(settingsCardTitles).toEqual(['层级', '乙', '乙丙']);
     await expect.element(searchBox).toHaveValue('');
+    // 焦点跟到那张卡里，方向键接着能用
+    await expect
+      .poll(() => settingsCard('乙丙').element().contains(document.activeElement))
+      .toBe(true);
   });
 
   test('跳到起始的卡里的一行：那一行亮一下', async () => {

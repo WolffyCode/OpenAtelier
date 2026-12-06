@@ -5,7 +5,7 @@ import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './
 export const GENERAL_ROWS = { version: 'version', license: 'license' } as const;
 
 /** 「通用」显示什么。 */
-export interface GeneralState {
+interface GeneralState {
   /** 还没发过版时是 `null`。 */
   readonly version: string | null;
   readonly license: string;

@@ -30,7 +30,7 @@ import { renderWorkbench, testNote, testWorkbenchOptions } from '../testing.tsx'
 const LEVEL_KIND = 'openatelier.test/level';
 const NOWHERE_KIND = 'openatelier.test/nowhere';
 /** 每一层列出的几项。 */
-export const LEVEL_ITEMS = ['甲', '乙', '丙'] as const;
+const LEVEL_ITEMS = ['甲', '乙', '丙'] as const;
 /** 点了没有组件能接的那一项。 */
 export const NOWHERE_ITEM = '打不开的';
 export const FORM_TITLE = '通用';

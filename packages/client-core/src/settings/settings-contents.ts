@@ -138,7 +138,7 @@ export class SettingsContents {
     this.set(card, content);
   }
 
-  // 组件卸掉了，开着的变成打不开；又装上了就重新建
+  // 组件卸掉了，开着的变成打不开；又装上了就重新建。重建的那张会排到表的最后、再走到一次，那时状态已经对上，不会再建
   private handleComponentsChange(): void {
     for (const { card, content } of this.entries.values()) {
       const isRegistered = this.components.get(card.component) !== undefined;

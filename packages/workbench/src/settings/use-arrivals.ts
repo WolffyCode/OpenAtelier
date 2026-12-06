@@ -31,11 +31,16 @@ function revealColumn(
   }
 }
 
-/** 焦点跟着界面走：原来有焦点的东西没了（收掉的卡、清掉的搜索结果），放到最右边那列的当前项上。 */
-export function keepFocusInDeck(deck: HTMLElement): void {
-  if (document.activeElement === document.body) {
-    focusInto([...deck.querySelectorAll(COLUMN_SELECTOR)].at(-1) ?? null);
-  }
+/** 焦点放进最右边那列。 */
+export function focusLastColumn(deck: HTMLElement): void {
+  focusInto([...deck.querySelectorAll(COLUMN_SELECTOR)].at(-1) ?? null);
+}
+
+/** 用方向键走到了没露全的一列：整排滚过去。第一张卡一直露着，不用滚。 */
+export function revealFocusedColumn(deck: HTMLElement, widths: readonly SettingsCardWidth[]): void {
+  const columns = [...deck.querySelectorAll(COLUMN_SELECTOR)];
+  const focusedIndex = columns.findIndex((column) => column.contains(document.activeElement));
+  revealColumn(deck, widths, { index: focusedIndex - 1, behavior: SMOOTH });
 }
 
 /** 往右开了一张就滚过去；没有组件能接就在底部提示。换页签从最左边看起；重新打开设置时停在最右边那张。 */
@@ -86,6 +91,5 @@ export function useArrivals(
       column.cards.some((card) => card.id === arrival.cardId),
     );
     revealColumn(deck, widthsOf(latestRef.current), { index, behavior: SMOOTH });
-    keepFocusInDeck(deck);
   }, [deckRef, arrival]);
 }

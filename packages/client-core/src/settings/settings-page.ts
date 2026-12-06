@@ -87,8 +87,10 @@ export class SettingsPageService extends Service implements SettingsService {
 
   async open(tabId: string, destination: SettingsDestination = {}): Promise<void> {
     const opened = this.openedTab(tabId);
-    const { path = [], hints } = destination;
+    const { path = [] } = destination;
     const reached = this.follow(opened, path);
+    // 没走到头时提示不交出去：它说的是最后那张卡里的事
+    const hints = reached.length === path.length ? destination.hints : undefined;
     this.publish({ isOpen: true, activeTabId: tabId });
     const last = reached.at(-1);
     if (last !== undefined) {
@@ -115,6 +117,9 @@ export class SettingsPageService extends Service implements SettingsService {
 
   /** 离开设置：卡都留着，模型暂停。 */
   close(): void {
+    if (!this.state.isOpen) {
+      return;
+    }
     this.publish({ isOpen: false, activeTabId: this.state.activeTabId });
   }
 

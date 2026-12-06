@@ -1,5 +1,5 @@
 import type { SettingsColumn, SettingsPageState } from '@openatelier/client-core';
-import type { CardId, SettingsDestination } from '@openatelier/sdk';
+import type { CardId, SettingsCardWidth, SettingsDestination } from '@openatelier/sdk';
 import { joinClassNames, useText } from '@openatelier/ui';
 import {
   useCallback,
@@ -18,13 +18,13 @@ import { useUiStore } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { handleArrowKey } from './card-navigation.ts';
 import { SettingsColumnView } from './settings-card.tsx';
-import { NAV_WIDTH } from './settings-geometry.ts';
+import { NAV_WIDTH, RESULTS_WIDTHS } from './settings-geometry.ts';
 import { useEscapeToStepOut, useSettingsScopes } from './settings-keys.ts';
 import { SettingsNav } from './settings-nav.tsx';
 import { SettingsResults } from './settings-results.tsx';
 import { SettingsStatusBar } from './settings-status.tsx';
 import styles from './settings.module.css';
-import { keepFocusInDeck, useArrivals } from './use-arrivals.ts';
+import { focusLastColumn, revealFocusedColumn, useArrivals, widthsOf } from './use-arrivals.ts';
 import { useSettingsSearch, type SettingsSearchSession } from './use-settings-search.ts';
 
 const REGION_ROLE = 'region';
@@ -33,10 +33,14 @@ function columnKey(column: SettingsColumn): string {
   return column.cards.map((card) => card.id).join(' ');
 }
 
-function moveByArrows(event: KeyboardEvent<HTMLElement>): void {
+function moveByArrows(
+  event: KeyboardEvent<HTMLElement>,
+  widths: readonly SettingsCardWidth[],
+): void {
   const isPlainKey = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
   if (isPlainKey && !event.defaultPrevented && handleArrowKey(event.key, event.target)) {
     event.preventDefault();
+    revealFocusedColumn(event.currentTarget, widths);
   }
 }
 
@@ -57,7 +61,9 @@ function SettingsDeck(props: {
       ref={props.deckRef}
       className={styles.deck}
       onScroll={(event) => setIsCovering(event.currentTarget.scrollLeft > 0)}
-      onKeyDown={moveByArrows}
+      onKeyDown={(event) =>
+        moveByArrows(event, search.isSearching ? RESULTS_WIDTHS : widthsOf(state))
+      }
     >
       <div
         className={styles.navColumn}
@@ -89,27 +95,39 @@ function SettingsDeck(props: {
   );
 }
 
+/** 最右边那列换了以后焦点怎么办：`always` 一定跟过去，`if-lost` 原来有焦点的东西没了才跟过去。 */
+type FocusFollowing = 'always' | 'if-lost';
+
+/** 等界面换好了再挪焦点；返回的函数在换之前调。 */
+function useFocusFollowing(
+  deckRef: RefObject<HTMLDivElement | null>,
+): (following: FocusFollowing) => void {
+  // 每次都是新对象：连着收两张也各挪一次
+  const [request, setRequest] = useState<{ readonly following: FocusFollowing } | null>(null);
+  useEffect(() => {
+    const isLost = document.activeElement === document.body;
+    const shouldFollow = request?.following === 'always' || isLost;
+    if (request !== null && shouldFollow && deckRef.current !== null) {
+      focusLastColumn(deckRef.current);
+    }
+  }, [deckRef, request]);
+  return useCallback((following) => setRequest({ following }), []);
+}
+
 /** Esc 从里往外退一步：先清搜索，再收最右边那张后来点开的卡，都没有就离开设置。 */
 function useStepOut(
-  deckRef: RefObject<HTMLDivElement | null>,
   search: SettingsSearchSession,
+  followFocus: (following: FocusFollowing) => void,
 ): void {
   const { runtime } = useWorkbench();
   const { query, setQuery } = search;
-  // 收掉过几张：每收一张，等它从界面上没了再看焦点有没有跟着没
-  const [closedCount, setClosedCount] = useState(0);
-  useEffect(() => {
-    if (closedCount > 0 && deckRef.current !== null) {
-      keepFocusInDeck(deckRef.current);
-    }
-  }, [deckRef, closedCount]);
   useEscapeToStepOut(() => {
     if (query !== '') {
       setQuery('');
       return;
     }
     if (runtime.settings.closeLastCard()) {
-      setClosedCount((count) => count + 1);
+      followFocus('if-lost');
     } else {
       runtime.settings.close();
     }
@@ -146,7 +164,11 @@ export function SettingsPage(props: {
   const openTab = (tabId: string, destination?: SettingsDestination): void => {
     runtime.settings.open(tabId, destination).catch(reportFailure);
   };
-  const search = useSettingsSearch(openTab);
+  const followFocus = useFocusFollowing(deckRef);
+  const search = useSettingsSearch((tabId, destination) => {
+    openTab(tabId, destination);
+    followFocus('always');
+  });
   const focusSearch = useCallback(() => {
     searchRef.current?.focus();
     searchRef.current?.select();
@@ -155,7 +177,7 @@ export function SettingsPage(props: {
   useArrivals(deckRef, state);
   useSettingsScopes(focusSearch);
   useSearchFocusOnEntry(focusSearch);
-  useStepOut(deckRef, search);
+  useStepOut(search, followFocus);
   const selectTab = (tabId: string): void => {
     search.setQuery('');
     openTab(tabId);

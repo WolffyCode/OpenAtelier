@@ -1,20 +1,19 @@
 import type { SettingsPageState } from '@openatelier/client-core';
-import { formatMessage, type SettingsCardWidth } from '@openatelier/sdk';
+import { formatMessage } from '@openatelier/sdk';
 import { cardColorValue, joinClassNames, useText } from '@openatelier/ui';
 import type { ReactNode, RefObject } from 'react';
 import canvasStyles from '../canvas/canvas.module.css';
 import { Minimap } from '../canvas/minimap.tsx';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import { layoutColumns } from './settings-geometry.ts';
+import { layoutColumns, RESULTS_WIDTHS } from './settings-geometry.ts';
 import { widthsOf } from './use-arrivals.ts';
 
 // 列着页签的第一张卡也算一张
 const NAV_CARD_COUNT = 1;
 // 上下各留一点，不盖住「这一屏」那个玻璃框的边
 const BLOCK_SPAN = { top: 0.12, height: 0.76 } as const;
-// 搜索时右边只有结果那一张；它不属于哪个页签，画成灰的
-const RESULTS_WIDTHS: readonly SettingsCardWidth[] = ['form'];
+// 搜索结果不属于哪个页签，画成灰的
 const NO_TAB_COLOR = 'var(--oa-surface4)';
 
 /** 设置开着时的状态栏：缩略图画的是这一排卡，颜色是页签的；第一张卡一直钉着，不画。 */

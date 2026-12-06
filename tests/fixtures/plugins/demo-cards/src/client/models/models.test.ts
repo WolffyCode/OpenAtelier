@@ -1,5 +1,4 @@
-import type { OpenRequest, OpenService } from '@openatelier/sdk';
-import { createTestModel } from '@openatelier/testkit';
+import { createRecordingOpen, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { counterModel } from './counter.ts';
 import { brokenModel, faultyModel } from './faulty.ts';
@@ -40,15 +39,7 @@ describe('示例卡片的模型', () => {
   });
 
   test('链接卡：点一条链接经 ctx.open 打开它，交回打开的结果', async () => {
-    const requests: OpenRequest[] = [];
-    const open: OpenService = {
-      request: (request) => {
-        requests.push(request);
-        return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
-      },
-      locate: () => [],
-      focus: () => Promise.resolve({ status: 'rejected', reason: 'not-found' }),
-    };
+    const { open, requests } = createRecordingOpen();
     const links = await createTestModel(linksModel, {}, { open });
     const result = await links.dispatch('open', { kind: KINDS.video, title: 'demo.mp4' });
     expect(requests).toEqual([{ kind: KINDS.video, target: { title: 'demo.mp4' } }]);
