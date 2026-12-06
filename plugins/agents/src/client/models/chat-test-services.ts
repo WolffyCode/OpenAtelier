@@ -252,6 +252,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   const service: SharedConversations = {
     createDraft: () => notUsed('conversations.createDraft'),
     watchSubagent: () => notUsed('conversations.watchSubagent'),
+    fork: () => notUsed('conversations.fork'),
     acquire: (key, options) => lease(key, options.isFull),
     get: () => conversation,
     subscribe: (_key, listener) => {

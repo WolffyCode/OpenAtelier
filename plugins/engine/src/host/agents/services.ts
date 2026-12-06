@@ -76,6 +76,9 @@ function agentMethods(source: SessionSource): ServiceImplementation<AgentsContra
       await requireSession(source).promoteQueued(agentId, messageId, activeTurnBehavior);
       return {};
     },
+    forkContext: async ({ agentId, boundary }) => ({
+      attachment: await requireSession(source).forkContext(agentId, boundary),
+    }),
     rewind: async ({ agentId, messageId, mode }) => {
       await requireSession(source).rewind(agentId, { messageId, mode });
       return {};

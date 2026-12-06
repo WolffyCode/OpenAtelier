@@ -465,6 +465,43 @@ describe('假 host：共享对话数据发草稿', () => {
   });
 });
 
+describe('假 host：分叉（需求 0059）', () => {
+  test('从一个对话分叉：新草稿跟原对话同一个目录、同一个 CLI，第一条消息带着那段历史交给 host', async () => {
+    const workspace = await openedWorkspace('fork-repo');
+    const source = fakeAgent({
+      id: newAgentId(),
+      workspaceId: workspace.id,
+      cwd: workspace.path,
+      model: 'opus',
+    });
+    await fake.control.putAgent(source);
+    const sourceKey = { hostId, agentId: source.id };
+    const sourceLease = client.conversations.acquire(sourceKey, { isFull: false });
+    await waitFor(() => client.conversations.get(sourceKey)?.agent !== null, '原对话拿到了');
+    const draft = await client.conversations.fork(sourceKey, undefined);
+    try {
+      const forked = client.conversations.get(draft.key)?.draft;
+      expect(forked).toMatchObject({
+        workspaceId: workspace.id,
+        choice: { provider: 'claude', model: 'opus' },
+        attachments: [{ kind: 'chatHistory', sourceAgentId: source.id }],
+      });
+      await fake.control.clearCalls();
+      client.conversations.setDraft(draft.key, { text: '换个方向' });
+      await expect(
+        client.conversations.send(draft.key, { activeTurnBehavior: 'queue' }),
+      ).resolves.toBe('created');
+      const calls = await fake.control.calls();
+      expect(calls.find((call) => call.method === 'create')?.input).toMatchObject({
+        message: { text: '换个方向', attachments: forked?.attachments },
+      });
+    } finally {
+      draft.release();
+      sourceLease.release();
+    }
+  });
+});
+
 describe('假 host：目录服务', () => {
   test('open：解析符号链接后同一个路径只有一个目录，显示名是最后一段；新目录推给列表，带 ids 只列这几个', async () => {
     const seen = new Map<string, Workspace>();

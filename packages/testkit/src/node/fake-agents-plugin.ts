@@ -468,12 +468,30 @@ function subagentTopics(data: FakeData): Pick<AgentTopics, 'subagents' | 'subage
   };
 }
 
+// 假 host 的条目流一直是空的，分叉带的历史也是一段空的
+const FAKE_CHAT_HISTORY = {
+  kind: 'chatHistory' as const,
+  title: 'Chat history',
+  text: '<chat-history-summary>No chat history to display.</chat-history-summary>',
+  itemCount: 0,
+};
+
 function subagentMethods(data: FakeData): Pick<AgentMethods, 'fetchSubagentTimeline'> {
   return {
     fetchSubagentTimeline: async (input) => {
       data.record(AGENTS, 'fetchSubagentTimeline', input);
       data.requireSubagent(input.agentId, input.subagentId);
       return EMPTY_TIMELINE;
+    },
+  };
+}
+
+function forkMethods(data: FakeData): Pick<AgentMethods, 'forkContext'> {
+  return {
+    forkContext: async (input) => {
+      data.record(AGENTS, 'forkContext', input);
+      data.requireAgent(input.agentId);
+      return { attachment: { ...FAKE_CHAT_HISTORY, sourceAgentId: input.agentId } };
     },
   };
 }
@@ -612,6 +630,7 @@ export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAg
           ...agentBackgroundWorkMethods(data),
           ...agentRewindMethods(data),
           ...subagentMethods(data),
+          ...forkMethods(data),
         },
         topics: agentTopics(data),
       });
