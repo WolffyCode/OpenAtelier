@@ -203,7 +203,9 @@ describe('输入区插槽', () => {
         session={SESSION}
         draftText={EMPTY_DRAFT}
         choice={null}
+        isSwitchStaged={false}
         providers={null}
+        recallChoice={() => null}
         actions={{
           insertText: vi.fn<(text: string) => void>(),
           setChoice: vi.fn<(choice: ProviderChoice) => void>(),
