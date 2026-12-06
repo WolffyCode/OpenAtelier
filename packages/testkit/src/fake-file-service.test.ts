@@ -204,3 +204,97 @@ describe('假文件服务：看一项、常用位置、建议、建文件夹', (
     });
   });
 });
+
+/** 一个目录里所有项的名字，隐藏的也算。 */
+async function namesIn(files: ReturnType<typeof setUp>, path: string): Promise<string[]> {
+  const page = await files.proxy.call('list', { hostId, path, showHidden: true });
+  return page.entries.map((entry) => entry.name);
+}
+
+/** 一次调用失败时的错误码；成了是 `undefined`。 */
+async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
+  return promise.then(
+    () => undefined,
+    (error: unknown) => (error instanceof Error ? String(Reflect.get(error, 'code')) : undefined),
+  );
+}
+
+describe('假文件服务：改盘上的东西（需求 0046）', () => {
+  const DEV = `${HOME}/Developer`;
+
+  test('createFile 建出一个文件，之后列得到；同名回 CONFLICT，名字不对回 INVALID_INPUT', async () => {
+    const files = setUp();
+    const created = await files.proxy.call('createFile', { hostId, parent: DEV, name: 'new.md' });
+    expect(created).toMatchObject({ name: 'new.md', path: `${DEV}/new.md`, kind: 'file' });
+    expect(await namesIn(files, DEV)).toContain('new.md');
+    const again = files.proxy.call('createFile', { hostId, parent: DEV, name: 'new.md' });
+    expect(await codeOf(again)).toBe('CONFLICT');
+    const invalid = files.proxy.call('createFile', { hostId, parent: DEV, name: 'a/b' });
+    expect(await codeOf(invalid)).toBe('INVALID_INPUT');
+  });
+
+  test('move：同一个目录里是改名；挪进别的目录后原处没有了，文件夹里面的跟着走', async () => {
+    const files = setUp();
+    await files.proxy.call('mkdir', { hostId, parent: `${DEV}/quartz`, name: 'src' });
+    const renamed = await files.proxy.call('move', {
+      hostId,
+      source: `${DEV}/notes.txt`,
+      parent: DEV,
+      name: 'todo.txt',
+    });
+    expect(renamed.path).toBe(`${DEV}/todo.txt`);
+    const moved = await files.proxy.call('move', {
+      hostId,
+      source: `${DEV}/quartz`,
+      parent: `${DEV}/liwa`,
+      name: 'quartz',
+    });
+    expect(moved.path).toBe(`${DEV}/liwa/quartz`);
+    expect(await namesIn(files, DEV)).not.toContain('quartz');
+    expect(await namesIn(files, `${DEV}/liwa/quartz`)).toEqual(['src']);
+  });
+
+  test('copy：原来的不动；重名回 CONFLICT，keepBoth 换个名字，replace 只剩新拷的', async () => {
+    const files = setUp();
+    const request = { hostId, source: `${DEV}/file2.md`, parent: DEV, name: 'file10.md' };
+    expect(await codeOf(files.proxy.call('copy', request))).toBe('CONFLICT');
+    const kept = await files.proxy.call('copy', { ...request, onConflict: 'keepBoth' });
+    expect(kept.name).toBe('file10 2.md');
+    const replaced = await files.proxy.call('copy', { ...request, onConflict: 'replace' });
+    expect(replaced).toMatchObject({ name: 'file10.md', size: 300 });
+    expect(await namesIn(files, DEV)).toContain('file2.md');
+  });
+
+  test('把文件夹挪进、拷进它自己里面回 INVALID_INPUT；来源不存在回 NOT_FOUND', async () => {
+    const files = setUp();
+    const into = { hostId, source: `${DEV}/quartz`, parent: `${DEV}/quartz`, name: 'quartz' };
+    expect(await codeOf(files.proxy.call('move', into))).toBe('INVALID_INPUT');
+    expect(await codeOf(files.proxy.call('copy', into))).toBe('INVALID_INPUT');
+    const missing = { hostId, source: `${DEV}/nope`, parent: DEV, name: 'x' };
+    expect(await codeOf(files.proxy.call('move', missing))).toBe('NOT_FOUND');
+  });
+
+  test('reveal 只记下要显示哪一项；不存在回 NOT_FOUND', async () => {
+    const files = setUp();
+    await files.proxy.call('reveal', { hostId, path: `${DEV}/liwa` });
+    expect(files.revealed).toEqual([`${DEV}/liwa`]);
+    expect(await codeOf(files.proxy.call('reveal', { hostId, path: `${DEV}/nope` }))).toBe(
+      'NOT_FOUND',
+    );
+  });
+
+  test('remove 直接没了；trash 也从目录里没了，记在「废纸篓里有什么」里；主目录不许动', async () => {
+    const files = setUp();
+    await files.proxy.call('remove', { hostId, path: `${DEV}/liwa` });
+    await files.proxy.call('trash', { hostId, path: `${DEV}/notes.txt` });
+    const names = await namesIn(files, DEV);
+    expect(names).not.toContain('liwa');
+    expect(names).not.toContain('notes.txt');
+    expect(files.trashed).toEqual([`${DEV}/notes.txt`]);
+    expect(await codeOf(files.proxy.call('remove', { hostId, path: HOME }))).toBe('INVALID_INPUT');
+    expect(await codeOf(files.proxy.call('trash', { hostId, path: '/' }))).toBe('INVALID_INPUT');
+    expect(await codeOf(files.proxy.call('remove', { hostId, path: `${DEV}/nope` }))).toBe(
+      'NOT_FOUND',
+    );
+  });
+});

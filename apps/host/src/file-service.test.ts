@@ -1,8 +1,19 @@
 // 文件服务的 host 契约测试（需求 0031）：经协议帧调 fs 的每个方法和话题，真实进程、进程内各跑一遍，
 // 在临时的主目录里摆好目录树再核对。翻页时目录变了、缓存过期、超时、取消时停下读盘、几个请求共用一次读这些
 // 要卡住读盘或推进时钟的细节，由 host-core 里 fs/ 的单测验。
-import { chmod, mkdir, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import {
+  chmod,
+  mkdir,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 import {
   fsEntrySchema,
   fsPageSchema,
@@ -284,6 +295,82 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect(await errorOf(host.userHome, '..')).toBe('INVALID_INPUT');
     expect(await errorOf(join(host.userHome, 'missing'), 'x')).toBe('NOT_FOUND');
   });
+
+  test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪、直接删，盘上真的变了；订着的目录收到推送', async () => {
+    const directory = join(host.userHome, 'operations');
+    await mkdir(join(directory, 'box'), { recursive: true });
+    const watch = await fs.watch(directory);
+    const created = outputOf(
+      await fs.request('createFile', { parent: directory, name: '草稿.md' }),
+      fsEntrySchema,
+    );
+    expect(created).toMatchObject({ name: '草稿.md', kind: 'file', size: 0 });
+    // 订阅前刚建的 box 也可能推过来（系统的监听有延迟），等到说新文件的那一条
+    await expect
+      .poll(() => watch.next())
+      .toMatchObject({ t: 'sub.event', data: { kind: 'upsert', entry: { name: '草稿.md' } } });
+    const draft = join(directory, '草稿.md');
+    expect(
+      errorCodeOf(await fs.request('createFile', { parent: directory, name: '草稿.md' })),
+    ).toBe('CONFLICT');
+    const renamed = outputOf(
+      await fs.request('move', { source: draft, parent: directory, name: '定稿.md' }),
+      fsEntrySchema,
+    );
+    expect(renamed.path).toBe(join(directory, '定稿.md'));
+    const final = join(directory, '定稿.md');
+    const box = join(directory, 'box');
+    const copied = outputOf(
+      await fs.request('copy', { source: final, parent: box, name: '定稿.md' }),
+      fsEntrySchema,
+    );
+    expect(copied.path).toBe(join(box, '定稿.md'));
+    const again = { source: final, parent: box, name: '定稿.md' };
+    expect(errorCodeOf(await fs.request('copy', again))).toBe('CONFLICT');
+    const kept = outputOf(
+      await fs.request('copy', { ...again, onConflict: 'keepBoth' }),
+      fsEntrySchema,
+    );
+    expect(kept.name).toBe('定稿 2.md');
+    outputOf(await fs.request('move', { ...again, onConflict: 'replace' }), fsEntrySchema);
+    expect((await readdir(directory)).toSorted()).toEqual(['box']);
+    expect((await readdir(box)).toSorted()).toEqual(['定稿 2.md', '定稿.md']);
+    expect(errorCodeOf(await fs.request('remove', { path: box }))).toBeUndefined();
+    expect(await readdir(directory)).toEqual([]);
+    expect(errorCodeOf(await fs.request('remove', { path: box }))).toBe('NOT_FOUND');
+  });
+
+  test('不许动的目录：主目录、host 的数据目录、盘的根目录挪不走、删不掉、进不了废纸篓；显示不存在的回 NOT_FOUND', async () => {
+    for (const path of [host.userHome, host.home, '/']) {
+      expect(errorCodeOf(await fs.request('remove', { path }))).toBe('INVALID_INPUT');
+      expect(errorCodeOf(await fs.request('trash', { path }))).toBe('INVALID_INPUT');
+    }
+    // 能显示的不在这里验：真跑会在这台电脑上弹出访达窗口（命令怎么拼在 host-core 的 reveal.test.ts）
+    const missing = join(host.userHome, 'not-here.md');
+    expect(errorCodeOf(await fs.request('reveal', { path: missing }))).toBe('NOT_FOUND');
+    const moving = { source: host.userHome, parent: host.home, name: 'moved' };
+    expect(errorCodeOf(await fs.request('move', moving))).toBe('INVALID_INPUT');
+    expect((await stat(host.userHome)).isDirectory()).toBe(true);
+  });
+
+  // 真的移进这台电脑的废纸篓：移进去的是测试自己建的文件，名字带着这次的临时目录名，验完从废纸篓里清掉
+  test.runIf(process.platform === 'darwin')(
+    'trash：移到废纸篓，原处没有了、废纸篓里有；不存在回 NOT_FOUND',
+    async () => {
+      const name = `openatelier-trash-${basename(host.userHome)}-${Date.now()}.md`;
+      const file = join(host.userHome, name);
+      await writeFile(file, 'x');
+      const trashed = join(homedir(), '.Trash', name);
+      try {
+        expect(errorCodeOf(await fs.request('trash', { path: file }))).toBeUndefined();
+        await expect(stat(file)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect((await stat(trashed)).isFile()).toBe(true);
+        expect(errorCodeOf(await fs.request('trash', { path: file }))).toBe('NOT_FOUND');
+      } finally {
+        await rm(trashed, { force: true });
+      }
+    },
+  );
 
   test('watchDir：先订再改，增推 upsert、删推 remove，目录本身删掉推 reset；不存在的目录订不上', async () => {
     const directory = join(host.userHome, 'watched');

@@ -1,4 +1,4 @@
-import type { Dir, Stats } from 'node:fs';
+import type { CopyOptions, Dir, RmOptions, Stats } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { mapConcurrently, yieldToEventLoop } from './concurrency.ts';
 import { extensionOf, sortKeyOf, type SortableEntry } from './entry-order.ts';
@@ -15,6 +15,10 @@ export interface FileSystem {
   mkdir(path: string): Promise<unknown>;
   readdir(path: string): Promise<string[]>;
   realpath(path: string): Promise<string>;
+  writeFile(path: string, data: string, options: { readonly flag: string }): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
+  cp(from: string, to: string, options: CopyOptions): Promise<void>;
+  rm(path: string, options: RmOptions): Promise<void>;
 }
 
 /** 一项是什么：`package` 是 macOS 的应用包这类目录，当文件显示。 */

@@ -2,7 +2,7 @@ import { watch } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { posix, win32 } from 'node:path';
 import { fsContract, type FsWatchEvent } from '@openatelier/protocol';
-import type { CancelSignal, TopicSink } from '@openatelier/sdk';
+import type { CancelSignal, ServiceImplementation, TopicSink } from '@openatelier/sdk';
 import type { RemoteHub } from '../remote/remote-hub.ts';
 import type { HostTimers } from '../timers.ts';
 import { DirectoryCache, type DirectorySnapshot } from './directory-cache.ts';
@@ -10,11 +10,22 @@ import { DirectoryPages } from './directory-pages.ts';
 import { entryAt, type FileSystem } from './directory-snapshot.ts';
 import { DirectorySuggestions } from './directory-suggestions.ts';
 import { changeOfNames, DirectoryWatches, type DirectoryChange } from './directory-watches.ts';
+import {
+  assertRemovable,
+  copyPath,
+  createFile,
+  movePath,
+  removePath,
+  type FileOperationContext,
+} from './file-operations.ts';
 import { remoteErrorOf } from './fs-errors.ts';
 import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
 import { detailsOf, listedEntryOf } from './listed-entry.ts';
 import { makeDirectory, statPath, type PathEntryContext } from './path-entries.ts';
 import { bootVolumeNameOf, placesOf, VOLUMES_DIRECTORY } from './places.ts';
+import { revealInFileManager } from './reveal.ts';
+import { runSystemCommand } from './system-command.ts';
+import { moveToTrash } from './trash.ts';
 
 /** 建文件服务要的东西。 */
 export interface FsServiceOptions {
@@ -143,6 +154,37 @@ async function watchDirectory(
   };
 }
 
+type FsMethods = ServiceImplementation<typeof fsContract>['methods'];
+
+type OperationMethod = 'createFile' | 'move' | 'copy' | 'trash' | 'remove' | 'reveal';
+
+/** 需求 0046 的方法：改盘上东西的五个（建空文件、挪、拷、移到废纸篓、直接删），和在文件管理器里显示。 */
+function operationMethods(
+  operations: FileOperationContext,
+  platform: NodeJS.Platform,
+): Pick<FsMethods, OperationMethod> {
+  return {
+    createFile: (input) => createFile(input, operations),
+    move: (input) => movePath(input, operations),
+    copy: (input) => copyPath(input, operations),
+    trash: async (input) => {
+      const path = normalizeAbsolutePath(input.path, operations.rules);
+      assertRemovable(path, operations);
+      await moveToTrash(path, platform);
+      return {};
+    },
+    remove: async (input) => {
+      await removePath(input.path, operations);
+      return {};
+    },
+    reveal: async (input) => {
+      const { path } = await statPath(input.path, operations);
+      await revealInFileManager(path, { platform, run: runSystemCommand });
+      return {};
+    },
+  };
+}
+
 /**
  * 在 `hub` 上提供文件服务 `fs`：直接用 Node 读这台电脑的硬盘，不经内部引擎。
  * 由 host-core 自己提供，跟内置的 `host` 服务一样，不经插件。
@@ -179,6 +221,7 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
     startWatcher: (path) => watch(path, { persistent: false }),
   });
   const entryContext: PathEntryContext = { fileSystem: nodeFs, rules, hasPackages };
+  const operations = { ...entryContext, protectedPaths: [userHome, options.home] };
   const watchContext: WatchContext = { entries: entryContext, excludedPaths };
   hub.provide(fsContract, {
     methods: {
@@ -189,6 +232,7 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
         items: await suggestions.suggest(input, abortSignalOf(call.signal)),
       }),
       mkdir: (input) => makeDirectory(input, entryContext),
+      ...operationMethods(operations, platform),
     },
     topics: {
       watchDir: async (args, _request, sink) => {

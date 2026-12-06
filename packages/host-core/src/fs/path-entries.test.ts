@@ -2,8 +2,8 @@ import * as nodeFs from 'node:fs/promises';
 import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
-import { RemoteError } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
+import { codeOf } from './fs-testing.ts';
 import type { FileSystem } from './directory-snapshot.ts';
 import { makeDirectory, statPath, type PathEntryContext } from './path-entries.ts';
 import { placesOf } from './places.ts';
@@ -19,17 +19,6 @@ async function temporaryRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-fs-entries-'));
   roots.push(root);
   return root;
-}
-
-async function codeOf(promise: Promise<unknown>): Promise<string> {
-  const error: unknown = await promise.then(
-    () => undefined,
-    (reason: unknown) => reason,
-  );
-  if (!(error instanceof RemoteError)) {
-    throw new Error(`应该是 RemoteError，实际是 ${String(error)}`);
-  }
-  return error.code;
 }
 
 describe('stat', () => {
