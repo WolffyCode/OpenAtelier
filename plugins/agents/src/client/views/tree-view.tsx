@@ -30,7 +30,7 @@ import {
 } from '../models/tree-navigation.ts';
 import { treeRowsOf, type TreeRow } from '../models/tree-rows.ts';
 import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
-import { BackendBanner, useNow } from './tree-banner.tsx';
+import { AddProjectNotice, BackendBanner, useNow } from './tree-banner.tsx';
 import { TreeMenu } from './tree-menu.tsx';
 import { TreeRowView, type RowHandlers } from './tree-row.tsx';
 import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
@@ -396,6 +396,12 @@ function TreeHeader(props: {
         backend={state.backend}
         onRetry={() => run(model, { command: 'retryConnection', input: {} })}
       />
+      {state.addProjectError === null ? null : (
+        <AddProjectNotice
+          reason={state.addProjectError}
+          onDismiss={() => void model.dispatch('dismissNotice', {})}
+        />
+      )}
       {search === undefined ? (
         <TopRow
           onNew={() => run(model, { command: 'newConversation', input: {} })}

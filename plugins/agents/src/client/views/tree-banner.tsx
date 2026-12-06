@@ -63,3 +63,21 @@ export function BackendBanner(props: {
     </div>
   );
 }
+
+/** 「没能添加这个目录」的提示：写明原因，点「知道了」关掉。 */
+export function AddProjectNotice(props: {
+  readonly reason: string;
+  readonly onDismiss: () => void;
+}): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <div className={styles.notice} role={ALERT_ROLE}>
+      <span className={styles.bannerText}>
+        {formatMessage(text.addProjectFailed, { reason: props.reason })}
+      </span>
+      <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onDismiss}>
+        {text.dismiss}
+      </button>
+    </div>
+  );
+}

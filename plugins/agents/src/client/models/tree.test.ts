@@ -3,7 +3,7 @@ import { createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project } from './test-agents.ts';
 import { fakeConversations, fakeLocalHost, fakeWorkspaces } from './test-services.ts';
-import { CHAT_KIND, treeModel } from './tree.ts';
+import { CHAT_KIND, treeModel, withProjectAdded, type TreeState } from './tree.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
@@ -205,6 +205,29 @@ describe('对话树的模型', () => {
     expect(conversations.listSubscribers()).toBe(0);
     expect(workspaces.openWatches()).toBe(0);
     expect(hosts.subscribers()).toBe(0);
+  });
+
+  test('加进项目：加到最后、展开它和「项目」分区、选中并闪一下；已经在树里的不重复加', async () => {
+    const tree = await createTree();
+    const repo = project('repo');
+    const docs = project('docs');
+    const collapsed: TreeState = {
+      ...tree.getState(),
+      projects: [repo],
+      collapsedKeys: [SECTION_KEYS.projects, projectKeyOf(docs), SECTION_KEYS.chats],
+    };
+    const added = withProjectAdded(collapsed, docs);
+    expect(added.projects).toEqual([repo, docs]);
+    expect(added.collapsedKeys).toEqual([SECTION_KEYS.chats]);
+    expect(added.selectedKey).toBe(projectKeyOf(docs));
+    expect(added.flashKey).toBe(projectKeyOf(docs));
+    expect(withProjectAdded(added, docs).projects).toEqual([repo, docs]);
+  });
+
+  test('没给路径又没有文件选择器时加项目报错，树不变', async () => {
+    const tree = await createTree({ hosts: fakeLocalHost(HOST).service });
+    await expect(tree.dispatch('addProject', {})).rejects.toThrow('文件选择器');
+    expect(tree.getState().projects).toEqual([]);
   });
 
   test('移除项目连同它的收起、显示更多一起忘掉；全部收起、全部展开只动项目', async () => {

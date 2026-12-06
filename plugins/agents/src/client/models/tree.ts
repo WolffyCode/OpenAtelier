@@ -9,6 +9,7 @@ import {
   type CommandSpecs,
   type Context,
   type HostConnections,
+  type HostId,
   type NewDraftInput,
 } from '@openatelier/sdk';
 import type { TreeBackend } from './tree-backend.ts';
@@ -63,6 +64,8 @@ export interface TreeState {
   readonly selectedKey: string | null;
   /** 刚加进来、要闪一下的项目。 */
   readonly flashKey: string | null;
+  /** 上一次添加项目为什么没成；没有失败、或者用户点了「知道了」时为 `null`。 */
+  readonly addProjectError: string | null;
   readonly data: TreeData;
   readonly backend: TreeBackend;
 }
@@ -73,18 +76,42 @@ const emptyInput = z.object({});
 const emptyOutput = z.object({});
 
 /**
- * 新对话的草稿建在哪：给了项目就是那台 host 上的那个目录；没给就是本机 host、不放项目（第一版只有本机一台）。
- * @throws 没给项目、本机 host 又还没连上过（不知道它的 hostId）时
+ * 本机 host 的 id：不放项目的新对话、添加项目都用本机 host（第一版只有本机一台）。
+ * @throws 本机 host 还没连上过（还不知道它的 hostId）时
  */
+function requireLocalHostId(hosts: HostConnections): HostId {
+  const localHostId = hosts.local()?.hostId ?? null;
+  if (localHostId === null) {
+    throw new Error('本机 host 还没连上过，还不知道它是哪台');
+  }
+  return localHostId;
+}
+
+/** 新对话的草稿建在哪：给了项目就是那台 host 上的那个目录；没给就是本机 host、不放项目。 */
 function draftInputOf(input: NewConversationInput, hosts: HostConnections): NewDraftInput {
   if ('workspaceId' in input) {
     return { hostId: input.hostId, workspaceId: input.workspaceId };
   }
-  const localHostId = hosts.local()?.hostId ?? null;
-  if (localHostId === null) {
-    throw new Error('本机 host 还没连上过，不知道把新对话建在哪');
-  }
-  return { hostId: localHostId };
+  return { hostId: requireLocalHostId(hosts) };
+}
+
+/** 一个目录加进这棵树以后的样子：加到最后（已经在就不重复加），展开它和「项目」分区，选中并闪一下。 */
+export function withProjectAdded(state: TreeState, project: TreeProject): TreeState {
+  const key = projectKeyOf(project);
+  const isAlreadyAdded = state.projects.some((each) => projectKeyOf(each) === key);
+  return {
+    ...state,
+    projects: isAlreadyAdded ? state.projects : [...state.projects, project],
+    collapsedKeys: state.collapsedKeys.filter(
+      (collapsedKey) => collapsedKey !== key && collapsedKey !== SECTION_KEYS.projects,
+    ),
+    selectedKey: key,
+    flashKey: key,
+  };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
@@ -93,6 +120,21 @@ function withKey(keys: readonly string[], key: string, isIncluded: boolean): str
 }
 
 const TREE_COMMANDS = {
+  addProject: {
+    input: z.object({ path: z.string().min(1).optional() }),
+    output: emptyOutput,
+    describe:
+      '把本机的一个目录加成这棵树的项目：给了路径就按路径打开，没给就弹文件选择器选；同一个路径只有一个目录。打开失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  dismissNotice: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '关掉「没能添加这个目录」的提示',
+    visibility: 'internal',
+    risk: 'safe',
+  },
   removeProject: {
     input: workspaceRefSchema,
     output: emptyOutput,
@@ -274,6 +316,45 @@ function conversationCommands(
   };
 }
 
+/** 这棵树的项目：添加（按路径或者经文件选择器）、移除、关掉添加失败的提示。 */
+function projectCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'addProject' | 'removeProject' | 'dismissNotice'> {
+  return {
+    addProject: async ({ path }, { getState, setState }) => {
+      const hostId = requireLocalHostId(ctx.hosts);
+      if (path === undefined) {
+        throw new Error('文件选择器还没接上，先给路径');
+      }
+      setState({ ...getState(), addProjectError: null });
+      try {
+        const workspace = await ctx.workspaces.call('open', { hostId, path });
+        const project = { hostId, workspaceId: workspace.id, path: workspace.path };
+        setState(withProjectAdded(getState(), project));
+      } catch (error) {
+        setState({ ...getState(), addProjectError: messageOf(error) });
+      }
+      return {};
+    },
+    removeProject: (ref, { getState, setState }) => {
+      const state = getState();
+      const key = projectKeyOf(ref);
+      setState({
+        ...state,
+        projects: state.projects.filter((project) => projectKeyOf(project) !== key),
+        collapsedKeys: withKey(state.collapsedKeys, key, false),
+        expandedKeys: withKey(state.expandedKeys, key, false),
+        flashKey: state.flashKey === key ? null : state.flashKey,
+      });
+      return {};
+    },
+    dismissNotice: (_input, { getState, setState }) => {
+      setState({ ...getState(), addProjectError: null });
+      return {};
+    },
+  };
+}
+
 /** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
 export const treeModel = defineModel({
   type: 'openatelier.agents/tree',
@@ -289,6 +370,7 @@ export const treeModel = defineModel({
       searchQuery: persisted?.searchQuery ?? null,
       selectedKey: null,
       flashKey: null,
+      addProjectError: null,
       data: EMPTY_DATA,
       backend: { phase: 'starting' },
     };
@@ -310,18 +392,8 @@ export const treeModel = defineModel({
       commands: {
         ...layoutCommands(),
         ...searchCommands(),
-        removeProject: (ref, { getState, setState }) => {
-          const state = getState();
-          const key = projectKeyOf(ref);
-          setState({
-            ...state,
-            projects: state.projects.filter((project) => projectKeyOf(project) !== key),
-            collapsedKeys: withKey(state.collapsedKeys, key, false),
-            expandedKeys: withKey(state.expandedKeys, key, false),
-          });
-          return {};
-        },
         ...conversationCommands(ctx),
+        ...projectCommands(ctx),
         retryConnection: () => {
           const local = ctx.hosts.local();
           if (local !== undefined) {
