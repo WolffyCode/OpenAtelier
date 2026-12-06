@@ -1,0 +1,207 @@
+import { watch } from 'node:fs';
+import * as nodeFs from 'node:fs/promises';
+import { posix, win32 } from 'node:path';
+import { fsContract, type FsWatchEvent } from '@openatelier/protocol';
+import type { CancelSignal, TopicSink } from '@openatelier/sdk';
+import type { RemoteHub } from '../remote/remote-hub.ts';
+import type { HostTimers } from '../timers.ts';
+import { DirectoryCache, type DirectorySnapshot } from './directory-cache.ts';
+import { DirectoryPages } from './directory-pages.ts';
+import { entryAt, type FileSystem } from './directory-snapshot.ts';
+import { DirectorySuggestions } from './directory-suggestions.ts';
+import { changeOfNames, DirectoryWatches, type DirectoryChange } from './directory-watches.ts';
+import { remoteErrorOf } from './fs-errors.ts';
+import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
+import { detailsOf, listedEntryOf } from './listed-entry.ts';
+import { makeDirectory, statPath, type PathEntryContext } from './path-entries.ts';
+import { bootVolumeNameOf, placesOf, VOLUMES_DIRECTORY } from './places.ts';
+
+/** 建文件服务要的东西。 */
+export interface FsServiceOptions {
+  /** host 的数据目录：里面内部引擎的数据目录不出现在任何结果里。 */
+  readonly home: string;
+  /** 用户的主目录：个人收藏和目录建议从这里开始。 */
+  readonly userHome: string;
+  readonly timers: HostTimers;
+}
+
+type WatchSink = TopicSink<typeof fsContract.topics.watchDir>;
+
+/** 内部引擎的数据目录在 host 数据目录下的名字。 */
+const ENGINE_DIRECTORY_NAME = 'engine';
+// 系统的监听起来以后再对一次账；比 macOS 上实测的启动时间长得多，机器忙时也够
+const WATCH_CATCH_UP_MS = 500;
+const NEVER = new AbortController().signal;
+// macOS 的这个目录受隐私保护，后台进程读它会挂住读盘线程（照内部引擎的目录建议）
+const MAC_LIBRARY_DIRECTORY_NAME = 'Library';
+
+// 协议给的取消信号不依赖平台；Node 的文件接口、Promise 等待都认 AbortSignal，在这里接上
+function abortSignalOf(signal: CancelSignal): AbortSignal {
+  const controller = new AbortController();
+  signal.onCancel(() => controller.abort(new Error('调用方取消了')));
+  return controller.signal;
+}
+
+async function pathRulesOf(platform: NodeJS.Platform, fileSystem: FileSystem): Promise<PathRules> {
+  if (platform === 'win32') {
+    return { path: win32 };
+  }
+  if (platform !== 'darwin') {
+    return { path: posix };
+  }
+  return {
+    path: posix,
+    rootVolumeName: await bootVolumeNameOf(fileSystem),
+    volumesDirectory: VOLUMES_DIRECTORY,
+  };
+}
+
+interface WatchContext {
+  readonly entries: PathEntryContext;
+  readonly excludedPaths: ReadonlySet<string>;
+}
+
+async function watchEventAt(path: string, entries: PathEntryContext): Promise<FsWatchEvent> {
+  try {
+    const entry = await entryAt(path, entries);
+    const details = await detailsOf(path, entry, entries.fileSystem);
+    return { kind: 'upsert', entry: listedEntryOf(path, entry, details) };
+  } catch {
+    // 看不到这一项就是它不在了（删了、改名走了）
+    return { kind: 'remove', path };
+  }
+}
+
+// 一批变化逐项去看现在的样子：还在的推 upsert，不在了的推 remove；太多、或者目录本身没了推 reset
+async function pushChanges(
+  change: DirectoryChange,
+  target: { readonly directory: string; readonly sink: WatchSink },
+  context: WatchContext,
+): Promise<void> {
+  const { directory, sink } = target;
+  if (change.kind !== 'names') {
+    sink.push({ kind: 'reset' });
+    return;
+  }
+  const { path } = context.entries.rules;
+  for (const name of change.names) {
+    const entryPath = path.join(directory, name);
+    if (context.excludedPaths.has(entryPath)) {
+      continue;
+    }
+    const event = await watchEventAt(entryPath, context.entries);
+    // macOS 在目录自己的信息变了时报的是目录自己的名字：里面没有这一项就不是真的删了什么
+    const isOwnNameEcho = event.kind === 'remove' && name === path.basename(directory);
+    if (!isOwnNameEcho) {
+      sink.push(event);
+    }
+  }
+}
+
+// 两次读取结果之间多了、少了的名字
+function namesChangedBetween(before: DirectorySnapshot, after: DirectorySnapshot): string[] {
+  const beforeNames = new Set(before.entries.map((entry) => entry.name));
+  const afterNames = new Set(after.entries.map((entry) => entry.name));
+  const added = [...afterNames].filter((name) => !beforeNames.has(name));
+  const removed = [...beforeNames].filter((name) => !afterNames.has(name));
+  return [...added, ...removed];
+}
+
+/**
+ * 开始看一个目录，返回停止的函数。系统的监听是异步起来的（macOS 实测通常 1 毫秒，机器忙时更久），起来之前的变化收不到：
+ * 订阅时先记下目录里有哪些项，过一会儿再读一次，对不上的当成一批变化补上，「先订再列」才真的不漏。
+ * @throws `RemoteError`：不存在、不是目录 `NOT_FOUND`，没权限 `PERMISSION_DENIED`
+ */
+async function watchDirectory(
+  directory: string,
+  parts: {
+    readonly cache: DirectoryCache;
+    readonly watches: DirectoryWatches;
+    readonly timers: HostTimers;
+  },
+  listener: (change: DirectoryChange) => void,
+): Promise<() => void> {
+  const baseline = await parts.cache.open(directory, NEVER);
+  let stopWatching: () => void;
+  try {
+    stopWatching = parts.watches.watch(directory, listener);
+  } catch (error) {
+    throw remoteErrorOf(error, directory);
+  }
+  let isStopped = false;
+  const cancelCatchUp = parts.timers.schedule(() => {
+    void parts.cache.open(directory, NEVER).then(
+      (current) => !isStopped && listener(changeOfNames(namesChangedBetween(baseline, current))),
+      // 再读不出来多半是目录没了，让订阅方重读去看
+      () => !isStopped && listener({ kind: 'overflow' }),
+    );
+  }, WATCH_CATCH_UP_MS);
+  return () => {
+    isStopped = true;
+    cancelCatchUp();
+    stopWatching();
+  };
+}
+
+/**
+ * 在 `hub` 上提供文件服务 `fs`：直接用 Node 读这台电脑的硬盘，不经内部引擎。
+ * 由 host-core 自己提供，跟内置的 `host` 服务一样，不经插件。
+ */
+export async function provideFsService(hub: RemoteHub, options: FsServiceOptions): Promise<void> {
+  const { timers, userHome } = options;
+  const platform = process.platform;
+  const rules = await pathRulesOf(platform, nodeFs);
+  const engineDirectory = rules.path.join(options.home, ENGINE_DIRECTORY_NAME);
+  const excludedPaths = new Set([engineDirectory]);
+  const hasPackages = platform === 'darwin';
+  const cache = new DirectoryCache({
+    fileSystem: nodeFs,
+    timers,
+    hasPackages,
+    // Windows 上目录的修改时间不一定随里面的增删变（照内部引擎的目录建议）
+    canTrustDirectoryTimes: platform !== 'win32',
+    excludedPaths,
+  });
+  const pages = new DirectoryPages({ cache, fileSystem: nodeFs, rules });
+  const suggestions = new DirectorySuggestions({
+    fileSystem: nodeFs,
+    rules,
+    home: userHome,
+    timers,
+    excludedPaths: hasPackages
+      ? [engineDirectory, rules.path.join(userHome, MAC_LIBRARY_DIRECTORY_NAME)]
+      : [engineDirectory],
+  });
+  const watches = new DirectoryWatches({
+    fileSystem: nodeFs,
+    timers,
+    // 监听不拖住进程退出
+    startWatcher: (path) => watch(path, { persistent: false }),
+  });
+  const entryContext: PathEntryContext = { fileSystem: nodeFs, rules, hasPackages };
+  const watchContext: WatchContext = { entries: entryContext, excludedPaths };
+  hub.provide(fsContract, {
+    methods: {
+      list: (input, call) => pages.list(input, abortSignalOf(call.signal)),
+      stat: (input) => statPath(input.path, entryContext),
+      places: () => placesOf({ platform, path: rules.path, home: userHome, fileSystem: nodeFs }),
+      suggest: async (input, call) => ({
+        items: await suggestions.suggest(input, abortSignalOf(call.signal)),
+      }),
+      mkdir: (input) => makeDirectory(input, entryContext),
+    },
+    topics: {
+      watchDir: async (args, _request, sink) => {
+        const directory = normalizeAbsolutePath(args.path, rules);
+        // 一批一批按顺序推：前一批还在逐项看时来了下一批，排在它后面；推不下去了让订阅方重订
+        let pushing = Promise.resolve();
+        const stop = await watchDirectory(directory, { cache, watches, timers }, (change) => {
+          pushing = pushing
+            .then(() => pushChanges(change, { directory, sink }, watchContext))
+            .catch(() => sink.reset());
+        });
+        return { opening: { mode: 'snapshot', data: {} }, dispose: stop };
+      },
+    },
+  });
+}

@@ -34,6 +34,8 @@ export interface HostProcess {
   readonly credential: string;
   /** 它的数据目录。 */
   readonly home: string;
+  /** 它的 `HOME`：临时目录，测试在里面摆用户的文件（个人收藏、目录建议从这里开始）。 */
+  readonly userHome: string;
   /** 它的日志文件。 */
   readonly logFile: string;
   /** 子进程本身：测信号、标准输入关闭时用。 */
@@ -175,6 +177,7 @@ export async function startHostProcess(options: HostProcessOptions = {}): Promis
     hostId: ready.hostId,
     credential: await readFile(credentialFile, 'utf8'),
     home,
+    userHome,
     logFile: join(home, 'logs', 'host.log'),
     child,
     exited,
