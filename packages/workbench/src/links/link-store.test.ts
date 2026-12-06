@@ -11,6 +11,7 @@ test('开面板时清掉点选和停留的行；到达提示、找卡闪一下�
   store.getState().startPicking({ tabId: TAB, kind: 'openatelier.test/text' });
   store.getState().openPanel({ kind: 'card', cardId: CARD });
   expect(store.getState()).toMatchObject({ panel: { kind: 'card', cardId: CARD }, picking: null });
+  // 到达提示和找卡的闪用同一个时钟：页面开得久了，performance.now() 早就超过亮着的时长，写死 0 会先被撤掉
   store.getState().arrive({
     sourceTabId: TAB,
     kind: 'k',
@@ -18,7 +19,7 @@ test('开面板时清掉点选和停留的行；到达提示、找卡闪一下�
     tabId: TAB,
     status: 'opened',
     isNewCard: true,
-    at: 0,
+    at: performance.now(),
   });
   store.getState().flashCard(CARD);
   const flashedAt = store.getState().flash?.at ?? 0;
