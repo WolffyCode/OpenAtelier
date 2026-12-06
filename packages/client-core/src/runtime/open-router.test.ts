@@ -35,6 +35,9 @@ const openResult = z.custom<OpenResult>();
 const openLocations = z.custom<OpenLocation[]>();
 const focusResult = z.custom<FocusResult>();
 
+/** 打开请求刚回来的那一刻要做的检查（在命令里、命令还没返回时做）：测「回来时对方已经建好」用。 */
+let checkRightAfterOpen: ((result: OpenResult) => void) | undefined;
+
 /** 链接：命令 open 经 ctx.open 打开一种场景的一个东西，把结果原样交回来。 */
 const linksModel = defineModel({
   type: 'openatelier.test/links',
@@ -79,7 +82,11 @@ const linksModel = defineModel({
     return {
       state: {},
       commands: {
-        open: (input) => ctx.open.request(input),
+        open: async (input) => {
+          const result = await ctx.open.request(input);
+          checkRightAfterOpen?.(result);
+          return result;
+        },
         openAsRead: (input) => ctx.open.request(input),
         locate: ({ kind, target }) => ctx.open.locate(kind, target),
         focus: ({ cardId, tabId }) => ctx.open.focus(cardId, tabId),
@@ -237,6 +244,25 @@ describe('打开服务 ctx.open', () => {
     expect(events).toMatchObject([
       { canvasId, sourceTabId: source.tabId, kind: TEXT, status: 'opened', isNewCard: true },
     ]);
+  });
+
+  test('回 opened、focused 时接收页签的模型已经建好：调用方拿到结果就能放手交给它的东西', async () => {
+    const { runtime } = await setUp();
+    const source = await placeLinks(runtime, activeCanvasIdOf(runtime));
+    const statuses: (string | undefined)[] = [];
+    checkRightAfterOpen = (result) => {
+      statuses.push(
+        result.status === 'rejected' ? result.reason : runtime.tabContent(result.tabId)?.status,
+      );
+    };
+    try {
+      await source.open(TEXT, 'a.md');
+      await source.openInNewCard(TEXT, 'b.md');
+      await source.open(TEXT, 'a.md');
+    } finally {
+      checkRightAfterOpen = undefined;
+    }
+    expect(statuses).toEqual(['ready', 'ready', 'ready']);
   });
 
   test('同一个东西已经开着：按模型的 identity 认出来，切过去', async () => {
