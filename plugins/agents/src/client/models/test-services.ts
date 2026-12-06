@@ -9,8 +9,10 @@ import {
   type NewDraftInput,
   type PickOptions,
   type PickResult,
+  type RpcOutput,
   type ServiceProxy,
   type SharedConversations,
+  type Workspace,
   type workspacesContract,
 } from '@openatelier/sdk';
 
@@ -142,14 +144,24 @@ export function fakeConversations(): {
   };
 }
 
-/** 假的目录服务代理：订目录列表时什么都不推，只记还有几条订阅没退。 */
-export function fakeWorkspaces(): {
+type WorkspaceMethods = (typeof workspacesContract)['methods'];
+
+/**
+ * 假的目录服务代理：`open` 不管给什么路径都回 `opened`（没给时调到就报错）；订目录列表时什么都不推，
+ * 只记还有几条订阅没退。
+ */
+export function fakeWorkspaces(opened?: Workspace): {
   readonly service: ServiceProxy<typeof workspacesContract>;
   openWatches(): number;
 } {
   let watches = 0;
   const service: ServiceProxy<typeof workspacesContract> = {
-    call: unused('workspaces.call'),
+    call: async (method) => {
+      const outputs: {
+        readonly [Name in keyof WorkspaceMethods]?: RpcOutput<WorkspaceMethods[Name]>;
+      } = opened === undefined ? {} : { open: opened };
+      return outputs[method] ?? unused(`workspaces.${method}`)();
+    },
     watch: () => {
       watches += 1;
       let isClosed = false;

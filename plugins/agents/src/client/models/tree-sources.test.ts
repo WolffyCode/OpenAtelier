@@ -38,11 +38,13 @@ describe('树的数据来源', () => {
     expect(data.chatWorkspaceKeys).toEqual([projectKeyOf({ hostId: HOST, workspaceId: loose.id })]);
   });
 
-  test('树要的数据：对话带上 host，目录按项目的 key 记显示名和路径', () => {
+  test('树要的数据：对话带上 host，没归档的、归档了的分开；目录按项目的 key 记显示名和路径', () => {
     const app = workspace('app');
     const { agent } = agentIn('app');
-    expect(treeDataOf(HOST, [agent], new Map([[app.id, app]]))).toEqual({
+    const { agent: archived } = agentIn('app', { archivedAt: '2026-12-05T10:00:00Z' });
+    expect(treeDataOf(HOST, [agent, archived], new Map([[app.id, app]]))).toEqual({
       conversations: [{ hostId: HOST, agent }],
+      archived: [{ hostId: HOST, agent: archived }],
       workspaces: {
         [projectKeyOf({ hostId: HOST, workspaceId: app.id })]: { name: 'app', path: '/repo/app' },
       },

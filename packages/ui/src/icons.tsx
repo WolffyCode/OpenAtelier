@@ -87,6 +87,9 @@ import {
   Paperclip,
   Shield,
   ShieldAlert,
+  Archive,
+  ArchiveRestore,
+  ChevronLeft,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -182,6 +185,9 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   shield: Shield,
   'shield-alert': ShieldAlert,
   x: X,
+  archive: Archive,
+  'archive-restore': ArchiveRestore,
+  'chevron-left': ChevronLeft,
 };
 
 const DEFAULT_ICON_SIZE = 16;

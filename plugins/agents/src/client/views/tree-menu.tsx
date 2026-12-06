@@ -1,3 +1,4 @@
+import { formatMessage } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import {
   useEffect,
@@ -19,6 +20,10 @@ type MessageKey = keyof ReturnType<typeof treeMessages.pick>;
 const LABEL_KEYS: Readonly<Record<TreeMenuItemId, MessageKey>> = {
   openConversation: 'menuOpenConversation',
   openConversationInNewCard: 'menuOpenConversationInNewCard',
+  renameConversation: 'menuRenameConversation',
+  archiveConversation: 'menuArchiveConversation',
+  unarchiveConversation: 'menuUnarchiveConversation',
+  viewArchived: 'menuViewArchived',
   stopConversation: 'menuStopConversation',
   newConversationHere: 'menuNewConversationHere',
   removeProject: 'menuRemoveProject',
@@ -123,6 +128,7 @@ function MenuItemButton(props: {
 }): ReactNode {
   const { item } = props;
   const text = useText(treeMessages);
+  const label = text[LABEL_KEYS[item.id]];
   return (
     <button
       type={PLAIN_BUTTON}
@@ -134,7 +140,7 @@ function MenuItemButton(props: {
       onPointerEnter={() => props.onHover(item.id)}
       onClick={() => props.onChoose(item)}
     >
-      <span>{text[LABEL_KEYS[item.id]]}</span>
+      <span>{item.count === undefined ? label : formatMessage(label, { count: item.count })}</span>
       {item.shortcut === undefined ? null : (
         <span className={styles.menuShortcut}>{item.shortcut}</span>
       )}

@@ -1,9 +1,10 @@
 import { formatMessage } from '@openatelier/sdk';
 import { Icon, joinClassNames, useText } from '@openatelier/ui';
-import type { MouseEvent, ReactNode, Ref } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { ConversationState } from '../models/conversation-state.ts';
 import { relativeTimeOf } from '../models/relative-time.ts';
+import { keyActionOf, RENAME_BOX_KEYS } from '../models/tree-keys.ts';
 import { SECTION_KEYS, type TreeRow } from '../models/tree-rows.ts';
 import styles from './tree.module.css';
 
@@ -22,7 +23,12 @@ const ICONS = {
   add: 'plus',
   newHere: 'pencil',
   more: 'ellipsis',
+  archive: 'archive',
+  restore: 'archive-restore',
+  enter: 'chevron-right',
 } as const;
+
+type Text = ReturnType<typeof treeMessages.pick>;
 
 /** 一行上的操作：点它、右键、悬停按钮；视图把它们转成树模型的命令。 */
 export interface RowHandlers {
@@ -32,6 +38,11 @@ export interface RowHandlers {
   readonly onMenu: (row: TreeRow, anchor: { readonly x: number; readonly y: number }) => void;
   readonly onAddProject: () => void;
   readonly onNewConversation: (row: TreeRow) => void;
+  /** 改名框交出了新标题（还没去空白）。 */
+  readonly onRename: (row: TreeRow, title: string) => void;
+  readonly onCancelRename: () => void;
+  readonly onArchive: (row: TreeRow) => void;
+  readonly onUnarchive: (row: TreeRow) => void;
 }
 
 /** 行首的状态：转圈、彩色圆点，已完成不标。 */
@@ -59,14 +70,30 @@ export function StateMark(props: { readonly state: ConversationState }): ReactNo
   );
 }
 
+function relativeLabelOf(time: string, nowMs: number, text: Text): string {
+  const relative = relativeTimeOf(time, nowMs);
+  if (relative.unit === 'justNow' || relative.unit === 'yesterday') {
+    return text[relative.unit];
+  }
+  return formatMessage(text[relative.unit], { count: relative.count });
+}
+
+// 「刚刚归档」「昨天归档」「N 天前归档」
+function archivedLabelOf(archivedAt: string, nowMs: number, text: Text): string {
+  const { unit } = relativeTimeOf(archivedAt, nowMs);
+  if (unit === 'justNow') {
+    return text.archivedJustNow;
+  }
+  if (unit === 'yesterday') {
+    return text.archivedYesterday;
+  }
+  return formatMessage(text.archivedAgo, { time: relativeLabelOf(archivedAt, nowMs, text) });
+}
+
 /** 行尾的时间：刚刚、N 分钟、N 小时、昨天、N 天。 */
 export function TimeLabel(props: { readonly time: string; readonly nowMs: number }): ReactNode {
   const text = useText(treeMessages);
-  const relative = relativeTimeOf(props.time, props.nowMs);
-  const label =
-    relative.unit === 'justNow' || relative.unit === 'yesterday'
-      ? text[relative.unit]
-      : formatMessage(text[relative.unit], { count: relative.count });
+  const label = relativeLabelOf(props.time, props.nowMs, text);
   return <span className={joinClassNames(styles.meta, styles.swap)}>{label}</span>;
 }
 
@@ -160,11 +187,64 @@ function ProjectLine(props: {
   );
 }
 
+// 改名框里的键、点击都只归它：不让列表的键盘走动，也不让点一下变成打开对话
+function stopPropagation(event: { stopPropagation: () => void }): void {
+  event.stopPropagation();
+}
+
+/** 原地改名：内容是现在的标题、全选着；↩ 和失去焦点交出去，Esc 不改。只交一次。 */
+function RenameBox(props: {
+  readonly title: string;
+  readonly onCommit: (title: string) => void;
+  readonly onCancel: () => void;
+}): ReactNode {
+  const text = useText(treeMessages);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isFinished = useRef(false);
+  useEffect(() => {
+    inputRef.current?.focus({ preventScroll: true });
+    inputRef.current?.select();
+  }, []);
+  const finish = (shouldCommit: boolean): void => {
+    if (isFinished.current) {
+      return;
+    }
+    isFinished.current = true;
+    if (shouldCommit) {
+      props.onCommit(inputRef.current?.value ?? props.title);
+      return;
+    }
+    props.onCancel();
+  };
+  return (
+    <input
+      ref={inputRef}
+      className={styles.renameBox}
+      defaultValue={props.title}
+      aria-label={text.renameLabel}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        const action = keyActionOf(RENAME_BOX_KEYS, event);
+        if (action !== undefined) {
+          event.preventDefault();
+          finish(action === 'commit');
+        }
+      }}
+      onBlur={() => finish(true)}
+      onClick={stopPropagation}
+      onDoubleClick={stopPropagation}
+      onContextMenu={stopPropagation}
+    />
+  );
+}
+
 function ConversationLine(props: {
   readonly row: RowOf<'conversation'>;
   readonly nowMs: number;
+  readonly isRenaming: boolean;
+  readonly handlers: RowHandlers;
 }): ReactNode {
-  const { row, nowMs } = props;
+  const { row, nowMs, handlers } = props;
   const text = useText(treeMessages);
   return (
     <>
@@ -172,17 +252,96 @@ function ConversationLine(props: {
       <span className={styles.icon}>
         <Icon name={ICONS.conversation} size={ROW_ICON} />
       </span>
+      {props.isRenaming ? (
+        <RenameBox
+          title={row.title ?? ''}
+          onCommit={(title) => handlers.onRename(row, title)}
+          onCancel={handlers.onCancelRename}
+        />
+      ) : (
+        <span className={styles.title} data-untitled={row.title === null}>
+          {row.title ?? text.untitled}
+        </span>
+      )}
+      <TimeLabel time={row.time} nowMs={nowMs} />
+      <span className={styles.hoverActions}>
+        <MiniButton
+          icon={ICONS.archive}
+          label={text.archive}
+          onClick={() => handlers.onArchive(row)}
+        />
+      </span>
+    </>
+  );
+}
+
+function ArchivedLine(props: {
+  readonly row: RowOf<'archived'>;
+  readonly nowMs: number;
+  readonly handlers: RowHandlers;
+}): ReactNode {
+  const { row, nowMs, handlers } = props;
+  const text = useText(treeMessages);
+  return (
+    <>
+      <span className={styles.state} />
+      <span className={styles.icon}>
+        <Icon name={ICONS.conversation} size={ROW_ICON} />
+      </span>
       <span className={styles.title} data-untitled={row.title === null}>
         {row.title ?? text.untitled}
       </span>
-      <TimeLabel time={row.time} nowMs={nowMs} />
+      <span className={joinClassNames(styles.meta, styles.swap)}>
+        {archivedLabelOf(row.archivedAt, nowMs, text)}
+      </span>
+      <span className={styles.hoverActions}>
+        <MiniButton
+          icon={ICONS.restore}
+          label={text.unarchive}
+          onClick={() => handlers.onUnarchive(row)}
+        />
+      </span>
     </>
   );
+}
+
+function ArchivedEntryLine(props: { readonly row: RowOf<'archivedEntry'> }): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <>
+      <span className={styles.icon}>
+        <Icon name={ICONS.archive} size={ROW_ICON} />
+      </span>
+      <span className={styles.title}>
+        {formatMessage(text.archivedEntry, { count: props.row.count })}
+      </span>
+      <span className={styles.icon}>
+        <Icon name={ICONS.enter} size={SMALL_ICON} />
+      </span>
+    </>
+  );
+}
+
+type HintRow = RowOf<'showMore' | 'showLess' | 'empty' | 'archivedGroup' | 'loadMore'>;
+
+// 只有一行字的行：「显示更多」「收起」「暂时为空」、已归档视图的组名和「加载更多」
+function hintTextOf(row: HintRow, text: Text): string {
+  if (row.kind === 'showMore') {
+    return formatMessage(text.showMore, { count: row.hiddenCount });
+  }
+  if (row.kind === 'loadMore') {
+    return formatMessage(text.loadMore, { count: row.remaining });
+  }
+  if (row.kind === 'archivedGroup') {
+    return row.name ?? text.chats;
+  }
+  return row.kind === 'showLess' ? text.showLess : text.empty;
 }
 
 function LineOf(props: {
   readonly row: TreeRow;
   readonly nowMs: number;
+  readonly isRenaming: boolean;
   readonly handlers: RowHandlers;
 }): ReactNode {
   const { row, nowMs, handlers } = props;
@@ -194,18 +353,17 @@ function LineOf(props: {
     return <ProjectLine row={row} handlers={handlers} />;
   }
   if (row.kind === 'conversation') {
-    return <ConversationLine row={row} nowMs={nowMs} />;
-  }
-  if (row.kind === 'showMore') {
     return (
-      <span className={styles.title}>
-        {formatMessage(text.showMore, { count: row.hiddenCount })}
-      </span>
+      <ConversationLine row={row} nowMs={nowMs} isRenaming={props.isRenaming} handlers={handlers} />
     );
   }
-  return (
-    <span className={styles.title}>{row.kind === 'showLess' ? text.showLess : text.empty}</span>
-  );
+  if (row.kind === 'archived') {
+    return <ArchivedLine row={row} nowMs={nowMs} handlers={handlers} />;
+  }
+  if (row.kind === 'archivedEntry') {
+    return <ArchivedEntryLine row={row} />;
+  }
+  return <span className={styles.title}>{hintTextOf(row, text)}</span>;
 }
 
 function depthOf(row: TreeRow): number {
@@ -223,6 +381,10 @@ const CLASS_BY_KIND: Readonly<Record<TreeRow['kind'], string>> = {
   showMore: joinClassNames(styles.row, styles.moreRow),
   showLess: joinClassNames(styles.row, styles.moreRow),
   empty: joinClassNames(styles.row, styles.emptyRow),
+  archivedEntry: joinClassNames(styles.row, styles.moreRow, styles.archivedEntry),
+  archivedGroup: joinClassNames(styles.groupHeader),
+  archived: joinClassNames(styles.row),
+  loadMore: joinClassNames(styles.row, styles.moreRow),
 };
 
 /** 列表上的一行。选中的那一行能拿到键盘焦点（其余的 tabIndex 是 -1），键盘在整个列表上处理。 */
@@ -232,6 +394,7 @@ export function TreeRowView(props: {
   readonly isFocusTarget: boolean;
   readonly isMenuOpen: boolean;
   readonly isFlashing: boolean;
+  readonly isRenaming: boolean;
   readonly nowMs: number;
   readonly handlers: RowHandlers;
   readonly ref: Ref<HTMLDivElement>;
@@ -271,7 +434,7 @@ export function TreeRowView(props: {
         handlers.onMenu(row, { x: event.clientX, y: event.clientY });
       }}
     >
-      <LineOf row={row} nowMs={props.nowMs} handlers={handlers} />
+      <LineOf row={row} nowMs={props.nowMs} isRenaming={props.isRenaming} handlers={handlers} />
     </div>
   );
 }
