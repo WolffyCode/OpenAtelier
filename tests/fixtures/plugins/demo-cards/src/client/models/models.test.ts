@@ -46,6 +46,8 @@ describe('示例卡片的模型', () => {
         requests.push(request);
         return Promise.resolve({ status: 'rejected', reason: 'no-acceptor' });
       },
+      locate: () => [],
+      focus: () => Promise.resolve({ status: 'rejected', reason: 'not-found' }),
     };
     const links = await createTestModel(linksModel, {}, { open });
     const result = await links.dispatch('open', { kind: KINDS.video, title: 'demo.mp4' });

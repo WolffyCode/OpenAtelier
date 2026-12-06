@@ -6,53 +6,24 @@ import {
   type ClientFrame,
   type ClientId,
   type HostFrame,
-  type HostId,
   type ServiceStatus,
   type TopicSpec,
 } from '@openatelier/protocol';
+import type {
+  HostConnectionInfo,
+  HostEndpoint,
+  TopicHandle,
+  TopicListener,
+} from '@openatelier/sdk';
 import { createChangeNotifier } from '../notifier.ts';
 import { reconnectDelay } from './backoff.ts';
 import { Heartbeat } from './heartbeat.ts';
 import { PendingRequests, type OutgoingRequest } from './pending-requests.ts';
-import {
-  TopicSubscriptions,
-  type TopicHandle,
-  type TopicListener,
-  type TopicRequest,
-} from './topic-subscriptions.ts';
+import { TopicSubscriptions, type TopicRequest } from './topic-subscriptions.ts';
 import type { HostTransport, TransportConnector } from './transport.ts';
 
 /** 开传输以后这么久还没收到 `welcome`，就断开重连。照内部引擎的连接超时。 */
 const CONNECT_TIMEOUT_MS = 15_000;
-
-/** 到一台 host 的连接现在怎样：在连、在线、断了（等着重连）、被拒（不再重连）。 */
-export type HostConnectionState = 'connecting' | 'online' | 'offline' | 'rejected';
-
-/** 被拒的原因：凭据不对、协议版本不一致。 */
-export type HostRejection = 'bad-credential' | 'protocol-mismatch';
-
-/**
- * 要连的一台 host：地址和凭据。由入口给出（Mac 客户端从 preload，浏览器页面从配对时存下的记录）。
- * 不用给 hostId：照内部引擎的客户端，连上后认 host 在 `welcome` 里报的那个。
- */
-export interface HostEndpoint {
-  readonly address: string;
-  readonly credential: string;
-}
-
-/** 一条连接此刻的样子，变化时换一个新对象。 */
-export interface HostConnectionInfo {
-  readonly address: string;
-  /** host 在第一次 `welcome` 里报的 id；还没连上过为 `null`。之后不变。 */
-  readonly hostId: HostId | null;
-  readonly state: HostConnectionState;
-  /** host 这次启动的编号；还没连上过为 `null`。变了说明 host 重启过。 */
-  readonly hostEpoch: string | null;
-  readonly hostVersion: string | null;
-  /** 各服务可不可用：`welcome` 里一份，之后跟着 `host.status` 话题变。 */
-  readonly services: Readonly<Record<string, ServiceStatus>>;
-  readonly rejection: HostRejection | null;
-}
 
 /** `hello` 里的客户端身份。`clientId` 在同一个客户端里不变，重连时也一样。 */
 export interface ClientIdentity {
@@ -62,12 +33,14 @@ export interface ClientIdentity {
 }
 
 /**
- * 连接要的平台能力，由入口注入：开传输、定时器。核心代码没有计时器和 WebSocket，测试里换成假时钟和内存里的假对端。
+ * 连接要的平台能力，由入口注入：开传输、定时器、时钟。核心代码没有计时器和 WebSocket，测试里换成假时钟和内存里的假对端。
  */
 export interface ConnectionPlatform {
   readonly connect: TransportConnector;
   /** 过 `delayMs` 毫秒调 `callback`；返回取消的函数。 */
   readonly afterDelay: (delayMs: number, callback: () => void) => () => void;
+  /** 现在的时刻，毫秒时间戳，跟 `afterDelay` 同一个钟；算下一次重试的时刻用。 */
+  readonly now: () => number;
 }
 
 /** 建一条连接要的东西：平台能力和 `hello` 里的客户端身份。 */
@@ -117,6 +90,8 @@ export class HostConnection {
       address: endpoint.address,
       hostId: null,
       state: 'connecting',
+      isLocal: endpoint.isLocal === true,
+      nextRetryAt: null,
       hostEpoch: null,
       hostVersion: null,
       services: {},
@@ -183,13 +158,23 @@ export class HostConnection {
     return this.subscriptions.add(request, listener);
   }
 
+  /** 断开、等着重连时马上重试，不等退避时间到；别的状态什么都不做。退避的档位不清零，再失败照常往后排。 */
+  retryNow(): void {
+    if (this.isDisposed || this.info.state !== 'offline') {
+      return;
+    }
+    this.cancelTimer?.();
+    this.cancelTimer = undefined;
+    this.openTransport();
+  }
+
   /** 断开且不再重连；还没回的请求按断线处理。 */
   dispose(): void {
     this.isDisposed = true;
     this.cancelTimer?.();
     this.closeTransport();
     if (this.info.state !== 'rejected') {
-      this.update({ state: 'offline' });
+      this.update({ state: 'offline', nextRetryAt: null });
     }
   }
 
@@ -219,7 +204,7 @@ export class HostConnection {
     });
     const token = {};
     this.transportToken = token;
-    this.update({ state: 'connecting' });
+    this.update({ state: 'connecting', nextRetryAt: null });
     const isCurrent = () => this.transportToken === token;
     this.transport = this.options.platform.connect(this.endpoint.address, {
       onOpen: () => {
@@ -323,9 +308,9 @@ export class HostConnection {
     if (!shouldReconnect) {
       return;
     }
-    this.update({ state: 'offline' });
     const delay = reconnectDelay(this.reconnectAttempt);
     this.reconnectAttempt += 1;
+    this.update({ state: 'offline', nextRetryAt: this.options.platform.now() + delay });
     this.cancelTimer = this.options.platform.afterDelay(delay, () => this.openTransport());
   }
 

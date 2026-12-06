@@ -6,6 +6,7 @@ import { openFromTab } from '../routing/open-delivery.ts';
 import { setJumpRules } from '../routing/set-jump-rules.ts';
 import {
   activateTab,
+  focusTab,
   addTab,
   closeCard,
   closeTab,
@@ -175,6 +176,13 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    focusTab: {
+      input: tabTarget,
+      output: nothing,
+      describe: '切到某个页签，并让它所在的卡看得见：别的卡临时放大着就先还原放大',
+      visibility: 'public',
+      risk: 'safe',
+    },
     moveTab: {
       input: tabTarget.extend({ to: tabDestinationSchema, viewCol: columnSchema }),
       output: nothing,
@@ -257,6 +265,7 @@ export const canvasModel = defineModel({
         closeTab: (input, { getState, setState }) => setState(closeTab(getState(), input)),
         activateTab: ({ tabId }, { getState, setState }) =>
           setState(activateTab(getState(), tabId)),
+        focusTab: ({ tabId }, { getState, setState }) => setState(focusTab(getState(), tabId)),
         moveTab: (input, { getState, setState }) =>
           setState(followMovedTabs(getState(), moveTab(getState(), input))),
         setJumpRules: (input, { getState, setState }) => setState(setJumpRules(getState(), input)),
