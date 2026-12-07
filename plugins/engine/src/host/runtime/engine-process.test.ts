@@ -1,5 +1,6 @@
-import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -199,5 +200,59 @@ test('清的只认自己这个引擎数据目录：用户自己那个引擎（~/
   } finally {
     theirs.kill('SIGKILL');
     nearby.kill('SIGKILL');
+  }
+});
+
+const KEEP_ALIVE = ['-e', 'setInterval(() => {}, 1000)'];
+
+/** 在 `cwd` 里起一个不该被清的进程，环境里不带引擎数据目录变量；等它真起来了再返回。 */
+async function startBystander(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+): Promise<ChildProcess> {
+  const bystander = spawn(command, args, {
+    cwd,
+    stdio: 'ignore',
+    env: { PATH: process.env.PATH ?? '' },
+  });
+  await once(bystander, 'spawn');
+  return bystander;
+}
+
+test('按工作目录认的只认整个相等、程序是起引擎的 node：~/.paseo 那样别的数据目录里的、工作目录不同的、程序不同的都不碰', async () => {
+  // 用户自己那个引擎的数据目录：在临时目录里摆一个同名的，不碰用户真的 ~/.paseo；进程标题也跟我们的引擎一样
+  const theirHome = join(`${workDirectory}-home`, '.paseo');
+  const nearbyHome = `${workDirectory}-other`;
+  const insideHome = join(workDirectory, 'inside');
+  await Promise.all(
+    [theirHome, nearbyHome, insideHome].map((directory) => mkdir(directory, { recursive: true })),
+  );
+  const bystanders = await Promise.all([
+    startBystander(
+      process.execPath,
+      ['-e', "process.title = 'Paseo Daemon'; setInterval(() => {}, 1000)"],
+      theirHome,
+    ),
+    startBystander(process.execPath, KEEP_ALIVE, nearbyHome),
+    startBystander(process.execPath, KEEP_ALIVE, insideHome),
+    // 工作目录正好是这个引擎数据目录，可跑的不是起引擎的 node
+    startBystander('/bin/sleep', ['60'], workDirectory),
+  ]);
+  const { engine, daemon } = await spawnResponsibleSupervisor('titled-supervisor.mjs');
+  try {
+    await clearEnginesUnder(workDirectory);
+
+    expect([engine.pid, daemon].filter(isProcessAlive)).toEqual([]);
+    expect(bystanders.map((bystander) => isProcessAlive(bystander.pid ?? 0))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+  } finally {
+    bystanders.forEach((bystander) => bystander.kill('SIGKILL'));
+    await rm(`${workDirectory}-home`, { recursive: true, force: true });
+    await rm(nearbyHome, { recursive: true, force: true });
   }
 });
