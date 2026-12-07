@@ -2,6 +2,7 @@ import {
   formatMessage,
   type Agent,
   type BackgroundWorkItem,
+  type Subagent,
   type ChatRenderScope,
   type ChatSessionInfo,
   type ProviderChoice,
@@ -39,10 +40,10 @@ import type { ChatPlace, ForkNotice } from '../models/chat-view-model.ts';
 import { ROLES } from './aria.ts';
 import { AttachButton } from './attach-button.tsx';
 import { AttachmentChips } from './attachment-chips.tsx';
-import { BackgroundWork } from './background-work.tsx';
 import { FixedPlace, PlaceStrip } from './chat-place.tsx';
 import { ChatStarters } from './chat-starters.tsx';
 import styles from './composer.module.css';
+import { ComposerTracks } from './composer-tracks.tsx';
 import { ContextRing } from './context-ring.tsx';
 import { pasteImages, type PastedImage } from './pasted-image.ts';
 import { ForkNoticeView } from './fork-notice.tsx';
@@ -80,6 +81,9 @@ export interface ComposerProps {
   readonly agent: Agent | null;
   readonly backgroundWork: readonly BackgroundWorkItem[];
   readonly onStopWork: (itemId: string) => void;
+  /** 这个对话的子 agent，收走了的不算。 */
+  readonly subagents: readonly Subagent[];
+  readonly onDismissSubagents: (subagentIds: readonly string[]) => void;
   /** 输入框里 `@`、`/` 的菜单要的。 */
   readonly suggest: SuggestSource;
   readonly queue: QueueState | null;
@@ -220,7 +224,12 @@ function Notices(props: ComposerProps): ReactNode {
   const { queue, switchTarget, error } = props;
   return (
     <>
-      <BackgroundWork items={props.backgroundWork} onStop={props.onStopWork} />
+      <ComposerTracks
+        subagents={props.subagents}
+        onDismissSubagents={props.onDismissSubagents}
+        backgroundWork={props.backgroundWork}
+        onStopWork={props.onStopWork}
+      />
       <ForkNoticeView notice={props.forkSource} onDrop={props.onDropForkHistory} />
       {switchTarget === null ? null : (
         <div className={styles.switchNotice}>

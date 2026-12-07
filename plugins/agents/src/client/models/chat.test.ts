@@ -252,7 +252,14 @@ describe('对话卡的模型', () => {
     await model.dispatch('setExpanded', { key: 'tools:seq:3', isExpanded: true });
     await model.dispatch('setExpanded', { key: 'seq:2', isExpanded: true });
     await model.dispatch('setExpanded', { key: 'tools:seq:3', isExpanded: false });
-    expect(model.snapshot()).toEqual({ expandedKeys: ['seq:2'] });
+    expect(model.snapshot()).toEqual({ expandedKeys: ['seq:2'], dismissedSubagentIds: [] });
+  });
+
+  test('收走干完的子 agent 记在这张卡上，存下来；同一个再收不重复', async () => {
+    const { model } = await startChat();
+    await model.dispatch('dismissSubagents', { subagentIds: ['s1', 's2'] });
+    await model.dispatch('dismissSubagents', { subagentIds: ['s2'] });
+    expect(model.snapshot()).toMatchObject({ dismissedSubagentIds: ['s1', 's2'] });
   });
 
   test('CLI 还在加载时界面叫一次重新取，取回来的换掉旧的', async () => {
