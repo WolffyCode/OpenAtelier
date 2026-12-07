@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { bundledPluginsSchema, readPluginManifest } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 
-// 仓库里有前端半的插件、示例插件的清单（页面的加载器要读），和出厂清单（需求 0106）；
-// 只有后台半的插件由 host 那边读，全部插件的清单以后由插件合规检查接手
+// 仓库里插件、示例插件的清单（页面的加载器读前端半的，host 读后台半的，需求 0106、0107），和出厂清单；
+// 全部插件的清单以后由插件合规检查接手
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PLUGIN_ROOTS = ['plugins', join('tests', 'fixtures', 'plugins')];
@@ -14,12 +14,12 @@ async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, 'utf8'));
 }
 
-async function hasClientHalf(directory: string): Promise<boolean> {
+async function hasHalf(directory: string, half: 'client' | 'host'): Promise<boolean> {
   try {
-    await access(join(REPO_ROOT, directory, 'src', 'client', 'index.ts'));
+    await access(join(REPO_ROOT, directory, 'src', half, 'index.ts'));
     return true;
   } catch {
-    // 没有前端半：只有后台半的插件
+    // 没有这一半
     return false;
   }
 }
@@ -56,10 +56,11 @@ function problemsOf(directory: string, raw: unknown): string[] {
 }
 
 describe('仓库里的插件清单（需求 0106）', () => {
-  test('有前端半的插件都有 plugin.json：能装、没有诊断，id 的名字段就是目录名，版本从 0.0.0 起', async () => {
+  test('有前端半或后台半的插件都有 plugin.json：能装、没有诊断，id 的名字段就是目录名，版本从 0.0.0 起', async () => {
     const problems: string[] = [];
     for (const directory of await pluginDirectories()) {
-      if (await hasClientHalf(directory)) {
+      const hasCode = (await hasHalf(directory, 'client')) || (await hasHalf(directory, 'host'));
+      if (hasCode) {
         const raw = await readJson(join(REPO_ROOT, directory, 'plugin.json'));
         problems.push(...problemsOf(directory, raw));
       }
