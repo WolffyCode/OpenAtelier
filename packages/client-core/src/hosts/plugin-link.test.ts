@@ -4,6 +4,7 @@ import {
   defineTopic,
   hostContract,
   type PluginInfo,
+  type Context,
   z,
 } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
@@ -47,9 +48,8 @@ const plugin: PluginInfo = {
   failures: 0,
 };
 
-async function setup() {
-  const environment = createTestHosts();
-  const installed = new InstalledPluginsService(environment.root, {
+async function installCounter(root: Context): Promise<void> {
+  const installed = new InstalledPluginsService(root, {
     roster: new PluginRoster(),
     app: TEST_APP,
   });
@@ -61,6 +61,11 @@ async function setup() {
       load: () => Promise.resolve({ inject: [], apply: () => undefined }),
     },
   ]);
+}
+
+async function setup() {
+  const environment = createTestHosts();
+  await installCounter(environment.root);
   return { ...environment, proxy: environment.hosts.proxy(counter) };
 }
 
@@ -151,18 +156,7 @@ describe('插件服务在发帧前核对两半', () => {
       },
     );
     expect(peer.subscriptions(`${counter.name}.count`)).toHaveLength(1);
-    const installed = new InstalledPluginsService(root, {
-      roster: new PluginRoster(),
-      app: TEST_APP,
-    });
-    await installed.install([
-      {
-        id: pluginId,
-        role: 'third-party',
-        manifest: { ...testManifestOf(pluginId), contract: 1 },
-        load: () => Promise.resolve({ inject: [], apply: () => undefined }),
-      },
-    ]);
+    await installCounter(root);
     await vi.waitFor(() => expect(peer.subscriptions(`${counter.name}.count`)).toHaveLength(0));
     handle.close();
   });
