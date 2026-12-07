@@ -226,15 +226,19 @@ describe('「外观」页签（需求 0104）', () => {
     await expect.element(resetAll).toBeDisabled();
   });
 
-  test('字号到了范围的头那一头的按钮灰掉；输了范围外的数改成边界存', async () => {
+  test('字号到了范围的头那一头的按钮灰掉；输了范围外的数改成边界存、框抖一下；不是数回到原来的', async () => {
     const { config } = await showTab();
     act(() => config.write('appearance', { codeFontSize: 22 }));
     await expect.poll(() => buttonIn('codeFontSize', '大一号').disabled).toBe(true);
     expect(buttonIn('codeFontSize', '小一号').disabled).toBe(false);
     const input = page.getByRole('textbox', { name: '界面字号' });
     await userEvent.click(input);
+    await userEvent.keyboard('abc{Enter}');
+    await expect.element(input).toHaveValue('16');
+    expect(config.updates).toHaveLength(0);
     await userEvent.keyboard('30{Enter}');
     await expect.element(input).toHaveValue('21');
+    expect(input.element().parentElement?.getAnimations()).toHaveLength(1);
     await expect.poll(() => buttonIn('uiFontSize', '大一号').disabled).toBe(true);
     expect(config.updates.at(-1)?.changes).toEqual([
       { op: 'set', path: ['uiFontSize'], value: 21 },

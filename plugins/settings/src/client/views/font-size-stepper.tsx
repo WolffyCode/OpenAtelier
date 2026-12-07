@@ -77,6 +77,8 @@ function useTypedSize(props: FontSizeStepperProps, stepperRef: RefObject<HTMLEle
       change(clamp(value + step));
     } else if (event.key === 'Enter') {
       commit();
+      // 存完全选上：接着敲就是换一个数，不是接在后面
+      event.currentTarget.select();
     } else if (event.key === 'Escape' && typed !== null) {
       event.preventDefault();
       setTyped(null);
