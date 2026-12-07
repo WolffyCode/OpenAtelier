@@ -28,14 +28,14 @@ export const lightTheme = defineTheme({
     'code-surface': '#f6f8fa', // canvas.inset
     'code-border': '#d0d7de',
     'code-gap': '#eaeef2',
-    border: '#d8dee4', // border.muted
+    border: '#d0d7deb3', // border.muted
     'border-strong': '#afb8c1', // gray.3
     outline: '#8c959f', // gray.4
-    guide: '#d8dee4',
+    guide: '#d0d7deb3',
     fg: '#1f2328', // fg.default
-    'fg-muted': '#656d76', // fg.muted
+    'fg-muted': '#636c76', // fg.muted
     'fg-xmuted': '#6e7781', // fg.subtle
-    icon: '#656d76',
+    icon: '#636c76',
     link: '#0969da', // accent.fg
     'on-accent': '#ffffff', // fg.onEmphasis
     hover: 'rgba(208, 215, 222, 0.32)',
@@ -89,7 +89,7 @@ export const lightTheme = defineTheme({
     'syntax-function': '#6639ba', // prettylights.syntax.entity
     'syntax-property': '#0550ae',
     'syntax-tag': '#116329', // prettylights.syntax.entityTag
-    'diff-added': '#e6ffec', // diffBlob.addition.lineBg
+    'diff-added': '#dafbe1', // diffBlob.addition.lineBg
     'diff-removed': '#ffebe9', // diffBlob.deletion.lineBg
     'diff-added-fg': '#116329', // prettylights markup.inserted.text
     'diff-removed-fg': '#82071e', // prettylights markup.deleted.text
