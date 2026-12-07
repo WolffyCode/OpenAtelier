@@ -1,21 +1,19 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { codeOf, exists } from './fs-testing.ts';
+import { codeOf, exists, trashableRoots } from './fs-testing.ts';
 import { moveToTrash } from './trash.ts';
 
-const leftovers: string[] = [];
+// 移进废纸篓的东西，验完从废纸篓里清掉
+const trashedItems: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(leftovers.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+  await Promise.all(
+    trashedItems.splice(0).map((path) => rm(path, { recursive: true, force: true })),
+  );
 });
 
-async function temporaryRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'openatelier-fs-trash-'));
-  leftovers.push(root);
-  return root;
-}
+const temporaryRoot = trashableRoots();
 
 const isMac = process.platform === 'darwin';
 
@@ -31,7 +29,7 @@ describe('移到废纸篓', () => {
       await mkdir(join(folder, 'inner'), { recursive: true });
       const trashedFile = await moveToTrash(file, 'darwin');
       const trashedFolder = await moveToTrash(folder, 'darwin');
-      leftovers.push(trashedFile, trashedFolder);
+      trashedItems.push(trashedFile, trashedFolder);
       expect(await exists(file)).toBe(false);
       expect(await exists(folder)).toBe(false);
       expect(await exists(trashedFile)).toBe(true);

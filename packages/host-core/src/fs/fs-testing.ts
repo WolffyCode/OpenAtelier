@@ -1,5 +1,6 @@
+import { statSync } from 'node:fs';
 import { lstat, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RemoteError } from '@openatelier/protocol';
 import { afterEach } from 'vitest';
@@ -9,18 +10,34 @@ import type { HostTimers } from '../timers.ts';
 
 /**
  * 在测试文件顶层调一次：拿到一个建临时目录的函数，每条用例建的在它结束时删掉。回的是解析过的路径
- * （macOS 的临时目录经 /var → /private/var 链过去，host 给的路径都是解析过的）。
+ * （macOS 的临时目录经 /var → /private/var 链过去，host 给的路径都是解析过的）。`parent` 不给就建在系统临时目录里。
  */
-export function temporaryRoots(prefix: string): () => Promise<string> {
+export function temporaryRoots(prefix: string, parent = tmpdir()): () => Promise<string> {
   const roots: string[] = [];
   afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
   });
   return async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), prefix)));
+    const root = await realpath(await mkdtemp(join(parent, prefix)));
     roots.push(root);
     return root;
   };
+}
+
+/** 两个路径在不在同一个卷上：设备号一样就是。 */
+export function isSameVolume(first: string, second: string): boolean {
+  return statSync(first).dev === statSync(second).dev;
+}
+
+/**
+ * 跟 {@link temporaryRoots} 一样，但建在废纸篓所在的卷上：要真移进废纸篓的文件跨卷时系统不让移（报 512）。
+ * 系统临时目录跟家目录同卷就用系统临时目录；不同卷（家目录在外置卷上）就建成家目录下的隐藏目录。
+ * apps/host 的契约测试也要同样的东西，host-core 不能依赖它那边，那边另有一份。
+ */
+export function trashableRoots(): () => Promise<string> {
+  const home = homedir();
+  const parent = isSameVolume(home, tmpdir()) ? tmpdir() : home;
+  return temporaryRoots('.oa-test-trash-', parent);
 }
 
 /**
