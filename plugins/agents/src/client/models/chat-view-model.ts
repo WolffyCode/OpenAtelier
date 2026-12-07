@@ -4,6 +4,7 @@ import type {
   ProviderChoice,
   ProviderInfo,
   QueueState,
+  Subagent,
   Workspace,
   WorkspaceId,
 } from '@openatelier/sdk';
@@ -12,6 +13,7 @@ import { currentChoiceOf } from './chat-choice.ts';
 import { forkSourceOf } from './chat-fork.ts';
 import { sessionInfoOf } from './chat-session.ts';
 import type { ChatState } from './chat.ts';
+import { visibleSubagentsOf } from './subagents.ts';
 
 /** 对话卡整体的样子：顶上那一条、归档、草稿空着、要你处理的请求。 */
 export interface ChatFrame {
@@ -67,12 +69,14 @@ export function forkNoticeOf(state: ChatState): ForkNotice | null {
   return { itemCount: source.itemCount, title: state.forkSourceTitle };
 }
 
-/** 输入区要的那几样对话数据：草稿的文字、排队、暂存的切换、现在的选择。 */
+/** 输入区要的那几样对话数据：草稿的文字、排队、暂存的切换、现在的选择、上沿列的子 agent。 */
 export interface ComposerData {
   readonly draftText: string;
   readonly queue: QueueState | null;
   readonly stagedSwitch: ProviderChoice | null;
   readonly choice: ProviderChoice | null;
+  /** 这个对话的子 agent，收走了的不算。 */
+  readonly subagents: readonly Subagent[];
 }
 
 const EMPTY_COMPOSER: ComposerData = {
@@ -80,6 +84,7 @@ const EMPTY_COMPOSER: ComposerData = {
   queue: null,
   stagedSwitch: null,
   choice: null,
+  subagents: [],
 };
 
 /** 输入区要的对话数据，见 {@link ComposerData}；对话还没拿到时都是空的。 */
@@ -93,6 +98,7 @@ export function composerDataOf(state: ChatState): ComposerData {
     queue: conversation.queue,
     stagedSwitch: conversation.stagedSwitch,
     choice: currentChoiceOf(conversation),
+    subagents: visibleSubagentsOf(conversation.subagents, state.dismissedSubagentIds),
   };
 }
 

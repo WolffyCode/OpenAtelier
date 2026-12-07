@@ -10,7 +10,6 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import { uploadedFilesOf } from '../models/chat-attachments.ts';
-import { visibleSubagentsOf } from '../models/subagents.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
 import { completeChoice, currentChoiceOf, recallCliChoice } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
@@ -211,10 +210,7 @@ function Composer(props: ComposerOwnProps): ReactNode {
       agent={frame.agent}
       backgroundWork={state.conversation?.backgroundWork ?? NO_WORK}
       onStopWork={(itemId) => run(model.dispatch('stopBackgroundWork', { itemId }))}
-      subagents={visibleSubagentsOf(
-        state.conversation?.subagents ?? null,
-        state.dismissedSubagentIds,
-      )}
+      subagents={data.subagents}
       onDismissSubagents={(subagentIds) =>
         run(model.dispatch('dismissSubagents', { subagentIds: [...subagentIds] }))
       }
