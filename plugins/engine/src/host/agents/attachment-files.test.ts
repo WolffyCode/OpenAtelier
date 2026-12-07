@@ -1,14 +1,9 @@
-import { RemoteError } from '@openatelier/sdk';
+import { MAX_INLINE_ATTACHMENT_BYTES, RemoteError } from '@openatelier/sdk';
 import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import {
-  MAX_ATTACHMENT_BYTES,
-  MAX_INLINE_BYTES,
-  readAttachmentSource,
-  readStoredFile,
-} from './attachment-files.ts';
+import { MAX_ATTACHMENT_BYTES, readAttachmentSource, readStoredFile } from './attachment-files.ts';
 
 let root = '';
 
@@ -96,7 +91,7 @@ describe('要交给引擎的文件', () => {
   });
 
   test('经连接传来的 base64 超过 32MB：INVALID_INPUT（tooLarge）', async () => {
-    const pasted = Buffer.alloc(MAX_INLINE_BYTES + 1).toString('base64');
+    const pasted = Buffer.alloc(MAX_INLINE_ATTACHMENT_BYTES + 1).toString('base64');
     const data = { kind: 'data' as const, name: 'big.png', mimeType: 'image/png', data: pasted };
     expect(await failureOf(readAttachmentSource(data))).toEqual({
       code: 'INVALID_INPUT',
@@ -145,7 +140,7 @@ describe('看引擎存下的文件', () => {
     await mkdir(join(uploads, 'upload_1'), { recursive: true });
     const big = join(uploads, 'upload_1', 'big.png');
     await writeFile(big, '');
-    await truncate(big, MAX_INLINE_BYTES + 1);
+    await truncate(big, MAX_INLINE_ATTACHMENT_BYTES + 1);
     expect(await failureOf(readStoredFile(big, uploads))).toEqual({
       code: 'INVALID_INPUT',
       details: { reason: 'tooLarge' },

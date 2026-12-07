@@ -37,6 +37,30 @@ describe('时间线的行', () => {
     });
   });
 
+  test('连着起的子 agent 合成一张卡，按调用的先后；中间隔了别的就各算一批', () => {
+    const items = [
+      userItem(1),
+      toolItem(2, 'subAgent'),
+      toolItem(3, 'subAgent'),
+      reasoningItem(4),
+      toolItem(5, 'subAgent'),
+      replyItem(6),
+    ];
+    const rows = timelineRowsOf({ items, isRunning: false, expandedKeys: [] });
+    expect(shapeOf(rows)).toEqual([
+      'message.user',
+      'subagents',
+      'reasoning',
+      'subagents',
+      'message.assistant',
+      'footer',
+    ]);
+    const batches = rows.flatMap((row) =>
+      row.kind === 'subagents' ? [row.calls.map((call) => call.data.callId)] : [],
+    );
+    expect(batches).toEqual([['call-2', 'call-3'], ['call-5']]);
+  });
+
   test('改过文件的一轮，说完才在末尾列出来；没成功的步数记在摘要上', () => {
     const items = [userItem(1), toolItem(2, 'edit'), toolItem(3, 'read', 'failed')];
     const running = timelineRowsOf({ items, isRunning: true, expandedKeys: [] });

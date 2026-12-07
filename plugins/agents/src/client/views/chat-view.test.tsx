@@ -1,6 +1,7 @@
 import '@openatelier/ui/theme.css';
 import {
   CHAT_DATA_VERSION,
+  MAX_INLINE_ATTACHMENT_BYTES,
   defineChatRenderer,
   workspaceSchema,
   type Agent,
@@ -1044,12 +1045,66 @@ function subagentLineIn(card: { readonly container: HTMLElement }): Element {
 }
 
 describe('子 agent', () => {
-  test('起它的那条工具调用变成一张卡：标题、补充说明、在跑', async () => {
+  test('起它的那条工具调用变成一张卡：这一批怎么样了、名字、补充说明', async () => {
     const items = [userItem(1), subagentCall(), replyItem(3)];
     await showChat(liveWith(items, { subagents: [SUBAGENT] }));
+    await expect.element(page.getByText('派了 1 个子 agent，同时在干')).toBeVisible();
     await expect.element(page.getByText('查 FLIP 怎么做')).toBeVisible();
     await expect.element(page.getByText('读了 3 个网页')).toBeVisible();
-    await expect.element(page.getByText('1 个在跑')).toBeVisible();
+  });
+
+  test('同一批连着起的几个合成一张卡；有任务就拿任务当名字，CLI 还没给补充说明时灰字写类型', async () => {
+    const items = [userItem(1), subagentCall(), toolItem(3, 'subAgent')];
+    const glm = 'general-purpose · glm-5.4 · High · 8.7k tokens';
+    const subagents = [
+      { ...SUBAGENT, title: 'general-purpose', description: '总结 README.md', subtitle: glm },
+      {
+        ...SUBAGENT,
+        id: 's2',
+        title: 'general-purpose',
+        description: '统计 notes.txt 行数',
+        subtitle: null,
+        toolCallId: 'call-3',
+      },
+    ];
+    await showChat(liveWith(items, { subagents }));
+    await expect.element(page.getByText('派了 2 个子 agent，同时在干')).toBeVisible();
+    expect(page.getByText(/个子 agent，同时在干/u).elements()).toHaveLength(1);
+    await expect.element(page.getByText('总结 README.md')).toBeVisible();
+    await expect.element(page.getByText(glm)).toBeVisible();
+    await expect.element(page.getByText('统计 notes.txt 行数')).toBeVisible();
+    await expect.element(page.getByText('general-purpose', { exact: true })).toBeVisible();
+  });
+
+  test('点开看过程：主 agent 交给它的任务写在「任务」那一行，不画成自己说的话', async () => {
+    const items = [userItem(1), subagentCall()];
+    const { conversations } = await showChat(liveWith(items, { subagents: [SUBAGENT] }));
+    await page.getByRole('button', { name: /查 FLIP 怎么做/u }).click();
+    const steps = [userItem(9, '读几篇讲 FLIP 的文章'), replyItem(10, '查到了，用 FLIP')];
+    act(() =>
+      conversations.subagents.push('s1', { window: { ...conversationOf().window, items: steps } }),
+    );
+    await expect
+      .element(page.getByRole('button', { name: /任务\s*读几篇讲 FLIP 的文章/u }))
+      .toBeVisible();
+    await expect.element(page.getByText('查到了，用 FLIP')).toBeVisible();
+  });
+
+  test('输入框上沿写着几个子 agent、几个在干；点开一个一行，收走干完的以后只剩在干的', async () => {
+    const subagents = [
+      SUBAGENT,
+      { ...SUBAGENT, id: 's2', title: '看 Codex 怎么做', status: 'completed' as const },
+    ];
+    await showChat(liveWith([userItem(1), subagentCall()], { subagents }));
+    const pill = page.getByRole('button', { name: /2 个子 agent\s*1 个在干/u });
+    await pill.click();
+    await page.getByRole('button', { name: '收走干完的' }).click();
+    await expect
+      .element(page.getByRole('button', { name: /1 个子 agent\s*1 个在干/u }))
+      .toBeVisible();
+    // 时间线里照旧两个都在
+    await expect.element(page.getByText('还有 1 个子 agent 在干')).toBeVisible();
+    await expect.element(page.getByText('看 Codex 怎么做')).toBeVisible();
   });
 
   test('点开才订它的过程，内容跟着长；收起就放手', async () => {
@@ -1077,14 +1132,16 @@ describe('子 agent', () => {
       { ...child, status: 'failed' as const },
     ];
     const { container } = await showChat(liveWith([userItem(1), subagentCall()], { subagents }));
-    await expect.element(page.getByLabelText('跑完了')).toBeVisible();
-    await expect.element(page.getByLabelText('失败')).toBeVisible();
-    await expect.element(page.getByText('2 个')).toBeVisible();
+    await expect.element(page.getByLabelText('跑完了').first()).toBeVisible();
+    await expect.element(page.getByLabelText('失败').first()).toBeVisible();
+    await expect.element(page.getByText('1 个干完，1 个停下了')).toBeVisible();
     const lines = [...container.querySelectorAll('[aria-expanded]')].filter((each) =>
       each.textContent?.includes('怎么做'),
     );
-    const indents = lines.map((line) => line.parentElement?.getAttribute('style'));
-    expect(indents).toEqual(['margin-left: 0px;', 'margin-left: 18px;']);
+    const indents = lines.map((line) =>
+      line.parentElement instanceof HTMLElement ? line.parentElement.style.marginLeft : null,
+    );
+    expect(indents).toEqual(['0px', '18px']);
   });
 
   test('列表还没订到时，照旧按普通工具调用画', async () => {
@@ -1213,6 +1270,24 @@ function sentWithImage(): ChatItem {
     : item;
 }
 
+const PNG_FILE = new File([new Uint8Array([1, 2, 3])], '截图.png', { type: 'image/png' });
+
+function filesTransfer(files: readonly File[]): DataTransfer {
+  const transfer = new DataTransfer();
+  files.forEach((file) => transfer.items.add(file));
+  return transfer;
+}
+
+/** 在卡里某处发一个拖放事件，回它有没有被拦下。 */
+function dragOn(target: Element, type: string, transfer: DataTransfer): boolean {
+  const event = new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true });
+  return !target.dispatchEvent(event);
+}
+
+function dropHint() {
+  return page.getByText('松开就加进来');
+}
+
 describe('附件', () => {
   test('＋ 挑图片：锁在这台电脑上只让选图片，挑完加进草稿、输入框里出一张缩略图', async () => {
     const { conversations, filePicker } = await showChat(liveWith([userItem(1)]), {
@@ -1258,6 +1333,99 @@ describe('附件', () => {
       new ClipboardEvent('paste', { clipboardData: new DataTransfer(), bubbles: true }),
     );
     expect(conversations.uploads.sources).toHaveLength(1);
+  });
+
+  test('把文件拖进对话卡：盖一层「松开就加进来」，松开后按顺序一次交上去', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const target = page.getByText('问题 1').element();
+    const transfer = filesTransfer([PNG_FILE, new File(['崩了'], '跑崩了.log', { type: '' })]);
+    expect(dragOn(target, 'dragenter', transfer)).toBe(true);
+    // 拦下 dragover 才放得下；不拦的话浏览器会去打开这个文件
+    expect(dragOn(target, 'dragover', transfer)).toBe(true);
+    await expect.element(dropHint()).toBeVisible();
+    expect(dragOn(target, 'drop', transfer)).toBe(true);
+    await expect.poll(() => conversations.uploads.sources.length).toBe(1);
+    // 系统没给类型的当二进制交
+    expect(conversations.uploads.sources[0]).toMatchObject([
+      { kind: 'data', name: '截图.png', mimeType: 'image/png' },
+      { kind: 'data', name: '跑崩了.log', mimeType: 'application/octet-stream' },
+    ]);
+    await expect.element(dropHint()).not.toBeVisible();
+    await expect.element(page.getByAltText('截图.png')).toBeVisible();
+  });
+
+  test('拖进来又拖出去：经过卡里的几层时那一层一直在，真拖出去才退掉，什么都不加', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const message = page.getByText('问题 1').element();
+    const box = input().element();
+    const transfer = filesTransfer([PNG_FILE]);
+    dragOn(message, 'dragenter', transfer);
+    // 从消息挪到输入框：先进输入框、再离开消息
+    dragOn(box, 'dragenter', transfer);
+    dragOn(message, 'dragleave', transfer);
+    await expect.element(dropHint()).toBeVisible();
+    dragOn(box, 'dragleave', transfer);
+    await expect.element(dropHint()).not.toBeVisible();
+    expect(conversations.uploads.sources).toEqual([]);
+  });
+
+  test('拖的是一段文字：不盖、不拦，照浏览器原来的样子', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const box = input().element();
+    const transfer = new DataTransfer();
+    transfer.setData('text/plain', '一段字');
+    expect(dragOn(box, 'dragenter', transfer)).toBe(false);
+    expect(dragOn(box, 'dragover', transfer)).toBe(false);
+    expect(dragOn(box, 'drop', transfer)).toBe(false);
+    await expect.element(dropHint()).not.toBeVisible();
+    expect(conversations.uploads.sources).toEqual([]);
+  });
+
+  test('只拖了空文件：拦下来，但什么都不交', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const target = page.getByText('问题 1').element();
+    const transfer = filesTransfer([new File([], '空的.txt', { type: 'text/plain' })]);
+    dragOn(target, 'dragenter', transfer);
+    expect(dragOn(target, 'drop', transfer)).toBe(true);
+    await expect.element(dropHint()).not.toBeVisible();
+    expect(conversations.uploads.sources).toEqual([]);
+  });
+
+  test('已归档的对话：拖上来显示不能放，松开也不收', async () => {
+    const agent = agentOf({ archivedAt: '2026-12-06T12:00:00Z' });
+    const { conversations } = await showChat(liveWith([userItem(1)], { agent }));
+    const target = page.getByText('问题 1').element();
+    const transfer = filesTransfer([PNG_FILE]);
+    dragOn(target, 'dragenter', transfer);
+    dragOn(target, 'dragover', transfer);
+    expect(transfer.dropEffect).toBe('none');
+    await expect.element(dropHint()).not.toBeVisible();
+    dragOn(target, 'drop', transfer);
+    expect(conversations.uploads.sources).toEqual([]);
+  });
+
+  test('拖进来的超过 32MB：读之前就挡住，写明哪个太大，整批都不交', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const target = page.getByText('问题 1').element();
+    const huge = new File([new Uint8Array(MAX_INLINE_ATTACHMENT_BYTES + 1)], '录屏.mov', {
+      type: 'video/quicktime',
+    });
+    const transfer = filesTransfer([PNG_FILE, huge]);
+    dragOn(target, 'dragenter', transfer);
+    dragOn(target, 'drop', transfer);
+    await expect.element(page.getByText('加附件没成：「录屏.mov」超过 32MB')).toBeVisible();
+    expect(conversations.uploads.sources).toEqual([]);
+  });
+
+  test('拖进来的传不上去：输入框上方写「加附件没成」和原因，草稿不变', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    conversations.uploads.failWith(new Error('「录屏.mov」超过 32MB'));
+    const target = page.getByText('问题 1').element();
+    const transfer = filesTransfer([new File(['x'], '录屏.mov', { type: 'video/quicktime' })]);
+    dragOn(target, 'dragenter', transfer);
+    dragOn(target, 'drop', transfer);
+    await expect.element(page.getByText('加附件没成：「录屏.mov」超过 32MB')).toBeVisible();
+    expect(conversations.drafts).toEqual([]);
   });
 
   test('只挑了附件、一个字没写也能发', async () => {
