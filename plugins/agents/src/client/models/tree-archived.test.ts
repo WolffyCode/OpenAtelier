@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project, treeData } from './test-agents.ts';
-import { ARCHIVED_PAGE_SIZE, archivedRowsOf } from './tree-archived.ts';
+import { ARCHIVED_PAGE_SIZE, archivedHeaderOf, archivedRowsOf } from './tree-archived.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS, treeRowsOf } from './tree-rows.ts';
 
 const VIEW = {
   projects: [project('app'), project('docs')],
   collapsedKeys: [],
   expandedKeys: [],
+  pinnedKeys: [],
   selectedKey: null,
 };
 
@@ -76,7 +77,7 @@ describe('已归档视图', () => {
     expect(all.some((row) => row.kind === 'loadMore')).toBe(false);
   });
 
-  test('列表最底下「已归档 N ›」只在这棵树看得见的有归档时出；项目、「对话」分区记着各自归档了几个', () => {
+  test('顶上「已归档」的个数只算这棵树看得见的；项目、「对话」分区记着各自归档了几个', () => {
     const data = treeData(
       [
         agentIn('app', { title: '在做的' }),
@@ -87,13 +88,12 @@ describe('已归档视图', () => {
       ['loose'],
     );
     const rows = treeRowsOf(VIEW, data);
-    expect(rows.at(-1)).toEqual({ kind: 'archivedEntry', key: 'archived/entry', count: 2 });
+    expect(archivedHeaderOf(VIEW, data, null).count).toBe(2);
     const app = rows.find((row) => row.kind === 'project' && row.name === 'app');
     expect(app).toMatchObject({ archivedCount: 1 });
     const chats = rows.find((row) => row.kind === 'section' && row.section === 'chats');
     expect(chats).toMatchObject({ archivedCount: 1 });
-    const withoutArchived = treeRowsOf(VIEW, treeData([agentIn('app')], []));
-    expect(withoutArchived.some((row) => row.kind === 'archivedEntry')).toBe(false);
+    expect(archivedHeaderOf(VIEW, treeData([agentIn('app')], []), null).count).toBe(0);
   });
 
   test('归档了的对话的 key 跟列表上的一样：选中、打开按同一个认', () => {

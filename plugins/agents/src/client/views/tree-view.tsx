@@ -23,7 +23,7 @@ import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { treeModel, TreeState } from '../models/tree.ts';
 import { archivedHeaderOf, visibleRowsOf } from '../models/tree-archived.ts';
 import { keyActionOf, ROW_KEYS } from '../models/tree-keys.ts';
-import { menuOfRow, type TreeMenuEntry } from '../models/tree-menus.ts';
+import { menuOfRow } from '../models/tree-menus.ts';
 import {
   isNavigable,
   rowKeyCommand,
@@ -36,14 +36,13 @@ import type { TreeRow } from '../models/tree-rows.ts';
 import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
 import { ArchivedHeaderBar, NoArchived } from './tree-archived-view.tsx';
 import { ArchiveConfirmBar, BackendBanner, NoticeBar, UndoBar, useNow } from './tree-banner.tsx';
-import { TreeMenu } from './tree-menu.tsx';
+import { TreeMenu, type ChosenMenuEntry } from './tree-menu.tsx';
 import { TreeRowView, type RowHandlers } from './tree-row.tsx';
 import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
 import styles from './tree.module.css';
 
 type TreeHandle = ModelHandleOf<typeof treeModel>;
 type Text = ReturnType<typeof treeMessages.pick>;
-type MenuItem = Extract<TreeMenuEntry, { readonly kind: 'item' }>;
 
 const MINUTE_MS = 60_000;
 const TOP_ICON = 15;
@@ -52,6 +51,8 @@ const TREE_ROLE = 'tree';
 const PLAIN_BUTTON = 'button';
 const NEW_CONVERSATION_ICON = 'pencil';
 const SEARCH_ICON = 'search';
+const ARCHIVED_ICON = 'archive';
+const ARCHIVED_ICON_SIZE = 14;
 
 interface OpenMenu {
   readonly rowKey: string;
@@ -95,6 +96,8 @@ function focusKeyOf(rows: readonly TreeRow[], selectedKey: string | null): strin
   return (selectedRow ?? rows.find(isNavigable))?.key;
 }
 
+const SECTION_NAME_KEYS = { pinned: 'pinned', projects: 'projects', chats: 'chats' } as const;
+
 function menuLabelOf(row: TreeRow, text: Text): string {
   if (row.kind === 'project') {
     return formatMessage(text.menuOf, { name: row.name });
@@ -102,7 +105,7 @@ function menuLabelOf(row: TreeRow, text: Text): string {
   if (row.kind === 'conversation' || row.kind === 'archived') {
     return formatMessage(text.menuOf, { name: row.title ?? text.untitled });
   }
-  const name = row.kind === 'section' && row.section === 'projects' ? text.projects : text.chats;
+  const name = row.kind === 'section' ? text[SECTION_NAME_KEYS[row.section]] : text.chats;
   return formatMessage(text.menuOf, { name });
 }
 
@@ -117,6 +120,39 @@ function useSearchView(state: TreeState): SearchView | undefined {
     const activeKey = isSelectedHit ? state.selectedKey : (hits[0]?.key ?? null);
     return { result, hits, activeKey };
   }, [state]);
+}
+
+/** 对话行上的改名框和悬停按钮（归档、取消置顶）、已归档视图里的「恢复」。 */
+function conversationHandlersOf(
+  model: TreeHandle,
+): Pick<RowHandlers, 'onRename' | 'onCancelRename' | 'onArchive' | 'onUnarchive' | 'onSetPinned'> {
+  return {
+    onRename: (row, title) => {
+      if (row.kind === 'conversation') {
+        void model.dispatch('renameConversation', {
+          hostId: row.hostId,
+          agentId: row.agentId,
+          title,
+        });
+      }
+    },
+    onCancelRename: () => void model.dispatch('cancelRename', {}),
+    onArchive: (row) => {
+      if (row.kind === 'conversation') {
+        void model.dispatch('archiveConversation', { hostId: row.hostId, agentId: row.agentId });
+      }
+    },
+    onUnarchive: (row) => {
+      if (row.kind === 'archived') {
+        void model.dispatch('unarchiveConversation', { hostId: row.hostId, agentId: row.agentId });
+      }
+    },
+    onSetPinned: (row, isPinned) => {
+      if (row.kind === 'conversation') {
+        void model.dispatch('setPinned', { hostId: row.hostId, agentId: row.agentId, isPinned });
+      }
+    },
+  };
 }
 
 function rowHandlersOf(
@@ -140,34 +176,14 @@ function rowHandlersOf(
         run(model, call);
       }
     },
+    // 右键、「⋯」只对着这一行开菜单，选中不变（需求 0075）
     onMenu: (row, anchor) => {
-      if (menuOfRow(row).length === 0) {
-        return;
+      if (menuOfRow(row).length > 0) {
+        openMenu({ rowKey: row.key, anchor });
       }
-      void model.dispatch('select', { key: row.key });
-      openMenu({ rowKey: row.key, anchor });
     },
     onAddProject: () => run(model, { command: 'addProject', input: {} }),
-    onRename: (row, title) => {
-      if (row.kind === 'conversation') {
-        void model.dispatch('renameConversation', {
-          hostId: row.hostId,
-          agentId: row.agentId,
-          title,
-        });
-      }
-    },
-    onCancelRename: () => void model.dispatch('cancelRename', {}),
-    onArchive: (row) => {
-      if (row.kind === 'conversation') {
-        void model.dispatch('archiveConversation', { hostId: row.hostId, agentId: row.agentId });
-      }
-    },
-    onUnarchive: (row) => {
-      if (row.kind === 'archived') {
-        void model.dispatch('unarchiveConversation', { hostId: row.hostId, agentId: row.agentId });
-      }
-    },
+    ...conversationHandlersOf(model),
     onNewConversation: (row) => {
       const input =
         row.kind === 'project'
@@ -267,7 +283,16 @@ function useListKeyboard(
   return { rowElements, onKeyDown };
 }
 
-/** 右键菜单开在哪一行、在哪；关掉时焦点回到那一行。 */
+// 选了菜单里的一项：调命令的派给模型；拷贝不经模型（模型碰不到剪贴板），直接写，没写进去让模型提示
+function runMenuEntry(model: TreeHandle, entry: ChosenMenuEntry): void {
+  if (entry.kind === 'item') {
+    run(model, entry.call);
+    return;
+  }
+  navigator.clipboard.writeText(entry.text).catch(() => model.dispatch('copyFailed', {}));
+}
+
+/** 右键菜单开在哪一行、在哪；开着时那一行描一圈线，关掉时焦点回到那一行。 */
 function useRowMenu(
   model: TreeHandle,
   rows: readonly TreeRow[],
@@ -282,18 +307,20 @@ function useRowMenu(
     if (menu === null || menuRow === undefined) {
       return null;
     }
+    const rowElement = rowElements.current.get(menuRow.key);
     const close = (): void => {
       setMenu(null);
-      rowElements.current.get(menuRow.key)?.focus({ preventScroll: true });
+      rowElement?.focus({ preventScroll: true });
     };
     return (
       <TreeMenu
         label={menuLabelOf(menuRow, text)}
         entries={menuOfRow(menuRow)}
         anchor={menu.anchor}
-        onChoose={(item: MenuItem) => {
+        target={rowElement}
+        onChoose={(entry) => {
           close();
-          run(model, item.call);
+          runMenuEntry(model, entry);
         }}
         onClose={close}
       />
@@ -342,7 +369,33 @@ function Skeleton(): ReactNode {
   ));
 }
 
-function TopRow(props: { readonly onNew: () => void; readonly onSearch: () => void }): ReactNode {
+/** 顶上的「已归档」：归档图标加个数，进这棵树全部归档了的对话；没有归档的对话时不出。 */
+function ArchivedButton(props: { readonly count: number; readonly onOpen: () => void }): ReactNode {
+  const text = useText(treeMessages);
+  if (props.count === 0) {
+    return null;
+  }
+  const label = formatMessage(text.archivedButton, { count: props.count });
+  return (
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.archivedButton}
+      aria-label={label}
+      title={label}
+      onClick={props.onOpen}
+    >
+      <Icon name={ARCHIVED_ICON} size={ARCHIVED_ICON_SIZE} />
+      <span>{props.count}</span>
+    </button>
+  );
+}
+
+function TopRow(props: {
+  readonly archivedCount: number;
+  readonly onNew: () => void;
+  readonly onArchived: () => void;
+  readonly onSearch: () => void;
+}): ReactNode {
   const text = useText(treeMessages);
   return (
     <div className={styles.top}>
@@ -350,6 +403,7 @@ function TopRow(props: { readonly onNew: () => void; readonly onSearch: () => vo
         <Icon name={NEW_CONVERSATION_ICON} size={TOP_ICON} />
         <span>{text.newConversation}</span>
       </button>
+      <ArchivedButton count={props.archivedCount} onOpen={props.onArchived} />
       <IconButton icon={SEARCH_ICON} label={text.search} onClick={props.onSearch} />
     </div>
   );
@@ -622,7 +676,9 @@ function TopBar(props: {
   }
   return (
     <TopRow
+      archivedCount={archivedHeaderOf(state, state.data, null).count}
       onNew={() => run(model, { command: 'newConversation', input: {} })}
+      onArchived={() => void model.dispatch('openArchived', { scope: null })}
       onSearch={() => void model.dispatch('openSearch', {})}
     />
   );
