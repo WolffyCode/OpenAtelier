@@ -8,7 +8,6 @@ import {
   type ClientFrame,
   type HostFrame,
   type ProtocolError,
-  type ServiceStatus,
 } from '@openatelier/protocol';
 import { Context } from 'cordis';
 import { createManualScheduler, type ManualScheduler } from '../storage/memory-platform.ts';
@@ -62,10 +61,7 @@ interface FakeHost {
   /** 最新的那条传输。 @throws 客户端还没开过传输时 */
   socket(): FakeSocket;
   /** 开传输、回 `welcome`（报 {@link TEST_HOST_ID}），再给 `host.status` 订阅开场。 */
-  accept(welcome?: {
-    readonly hostEpoch?: string;
-    readonly services?: Readonly<Record<string, ServiceStatus>>;
-  }): void;
+  accept(welcome?: Partial<Extract<HostFrame, { t: 'welcome' }>>): void;
   /** 还没回的请求；给了 `method` 只看这个方法的。 */
   requests(method?: string): ReqFrame[];
   /** 回最早一个还没回的 `method` 请求：给出参，或者给错误。 @throws 没有这样的请求时 */
@@ -243,6 +239,7 @@ function createFakeHost(): FakeHost {
         hostVersion: '0.0.0-test',
         role: 'shell',
         services,
+        ...welcome,
       });
       subscriptions.open(wireName(hostContract, 'status'), {
         data: { services },
