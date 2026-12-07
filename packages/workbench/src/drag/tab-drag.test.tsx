@@ -21,8 +21,9 @@ import {
   renderWorkbench,
 } from '../testing.tsx';
 
-const LEFT_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
-const RIGHT_CARD: GridRect = { col: 10, row: 0, w: 8, h: 8 };
+// 左卡要宽到两个页签都摆得下，页签条不用横着滚（界面字号 16 时）
+const LEFT_CARD: GridRect = { col: 0, row: 0, w: 10, h: 8 };
+const RIGHT_CARD: GridRect = { col: 12, row: 0, w: 8, h: 8 };
 
 interface TwoCards {
   readonly runtime: WorkbenchRuntime;
@@ -82,12 +83,7 @@ describe('在自己的标题栏里拖页签调顺序', () => {
     const [noteTabId, counterTabId] = tabIdsOf(runtime, left);
     const counterTab = tabElement(left, 1);
     const noteBox = tabElement(left, 0).getBoundingClientRect();
-    // 卡窄，页签条横着滚到了当前页签（计数器）那头，便签页签左边一截在看不见的地方：落在它看得见的那一截上
-    const stripLeft = cardLocator(left).getByRole('tablist').element().getBoundingClientRect().left;
-    const dropPoint = {
-      x: Math.max(noteBox.left, stripLeft) + 2,
-      y: noteBox.top + noteBox.height / 2,
-    };
+    const dropPoint = { x: noteBox.left + 2, y: noteBox.top + noteBox.height / 2 };
     pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
     await expect.poll(() => tabElement(left, 1).getAttribute('data-lifted')).toBe('true');
     expect(ghostLabel()).toBe('计数 0');

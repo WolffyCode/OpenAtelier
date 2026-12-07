@@ -35,17 +35,17 @@
 .markdown h5,
 .markdown h6 {
   margin: 4px 0 6px;
-  font-size: 13.5px;
+  font-size: var(--oa-text-content);
   font-weight: 600;
 }
 
 .markdown h1,
 .markdown h2 {
-  font-size: 15px;
+  font-size: var(--oa-text-content-lg);
 }
 
 .markdown a {
-  color: #8fb8ff;
+  color: var(--oa-link);
 }
 
 .markdown code {
@@ -90,9 +90,9 @@
 .codeBlock {
   margin: 2px 0 10px;
   overflow: hidden;
-  border: 1px solid #2b3038;
+  border: 1px solid var(--oa-code-border);
   border-radius: 10px;
-  background: #1e2227;
+  background: var(--oa-code-surface);
 }
 
 .codeHead {
@@ -101,9 +101,9 @@
   justify-content: space-between;
   min-height: 27px;
   padding: 0 6px 0 12px;
-  border-bottom: 1px solid #282c33;
+  border-bottom: 1px solid var(--oa-code-border);
   color: var(--oa-fg-xmuted);
-  font-size: 11.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .codeBody {
@@ -121,7 +121,7 @@
 }
 
 .copy:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 
@@ -146,7 +146,7 @@
   height: 1.05em;
   margin-left: 3px;
   border-radius: 2px;
-  background: linear-gradient(var(--oa-accent-bright), #61afef);
+  background: linear-gradient(var(--oa-accent-bright), var(--oa-link));
   vertical-align: -2px;
   content: '';
   animation: caret-blink 1s infinite;

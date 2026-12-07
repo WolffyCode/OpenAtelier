@@ -1,9 +1,8 @@
 // 外观跟着配置文件、系统深浅走，首屏不闪（需求 0103）：接真 host 进程，数据目录是临时的
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { writeConfigFile } from './config-files.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -27,11 +26,6 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await host.stop();
 });
-
-async function writeAppearance(values: Record<string, unknown>): Promise<void> {
-  await mkdir(join(host.home, 'config'), { recursive: true });
-  await writeFile(join(host.home, 'config', 'appearance.json'), JSON.stringify(values));
-}
 
 /** 页面根上现在的 color-scheme、外框色、界面和代码字号，和外观 `<style>` 有几个。 */
 function appearanceOf(page: Page): Promise<Record<string, string | number>> {
@@ -57,7 +51,11 @@ test('手改 appearance.json：开着的两个页面 1 秒内都整块换；写�
   const dark = { colorScheme: 'dark', chrome: DARK_CHROME, textBase: '16px', styles: 1 };
   await expect.poll(() => appearanceOf(page)).toMatchObject(dark);
 
-  await writeAppearance({ theme: LIGHT_THEME_ID, uiFontSize: 30, codeFontSize: 13 });
+  await writeConfigFile(
+    host,
+    'appearance',
+    JSON.stringify({ theme: LIGHT_THEME_ID, uiFontSize: 30, codeFontSize: 13 }),
+  );
   const light = { colorScheme: 'light', chrome: LIGHT_CHROME, textBase: '16px', textCode: '13px' };
   for (const opened of [page, otherPage]) {
     await expect
@@ -72,7 +70,7 @@ test('手改 appearance.json：开着的两个页面 1 秒内都整块换；写�
 });
 
 test('跟随系统：系统浅色用浅色、深色用深色，切换时马上跟着换', async ({ page }) => {
-  await writeAppearance({ theme: 'system' });
+  await writeConfigFile(host, 'appearance', JSON.stringify({ theme: 'system' }));
   await page.emulateMedia({ colorScheme: 'light' });
   await connectHost(page, host);
   await expect

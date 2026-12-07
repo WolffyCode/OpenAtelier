@@ -1,42 +1,42 @@
-/* 代码的颜色和行：颜色照 One Dark Pro，跟外壳同一套主题 */
+/* 代码的颜色和行：颜色是当前主题的代码令牌，字号是外观设置里的代码字号 */
 .comment {
-  color: #7f8896;
+  color: var(--oa-syntax-comment);
   font-style: italic;
 }
 
 .string {
-  color: #98c379;
+  color: var(--oa-syntax-string);
 }
 
 .number {
-  color: #d19a66;
+  color: var(--oa-syntax-number);
 }
 
 .keyword {
-  color: #c678dd;
+  color: var(--oa-syntax-keyword);
 }
 
 .type {
-  color: #e5c07b;
+  color: var(--oa-syntax-type);
 }
 
 .function {
-  color: #61afef;
+  color: var(--oa-syntax-function);
 }
 
 .property {
-  color: #56b6c2;
+  color: var(--oa-syntax-property);
 }
 
 .tag {
-  color: #e06c75;
+  color: var(--oa-syntax-tag);
 }
 
 .lines {
   margin: 0;
   overflow: auto;
-  color: #c9d1dc;
-  font: 12px/1.65 var(--oa-font-code);
+  color: var(--oa-code-fg);
+  font: var(--oa-text-code) / 1.65 var(--oa-font-code);
   tab-size: 2;
 }
 
@@ -56,7 +56,7 @@
   box-sizing: border-box;
   min-width: 42px;
   padding-right: 12px;
-  color: #59616e;
+  color: var(--oa-code-line-number);
   text-align: right;
   user-select: none;
 }
@@ -86,32 +86,32 @@
 }
 
 .added {
-  background: rgba(152, 195, 121, 0.12);
+  background: var(--oa-diff-added);
 }
 
 .added .sign {
-  color: #98c379;
+  color: var(--oa-diff-added-fg);
 }
 
 .removed {
-  background: rgba(224, 108, 117, 0.12);
+  background: var(--oa-diff-removed);
 }
 
 .removed .sign {
-  color: #e06c75;
+  color: var(--oa-diff-removed-fg);
 }
 
 .gap {
   padding: 2px 14px;
-  background: #23272e;
-  color: #7f8896;
+  background: var(--oa-code-gap);
+  color: var(--oa-syntax-comment);
 }
 
 .diff {
   max-height: 320px;
   margin: 4px 0 6px;
   padding: 6px 0;
-  border: 1px solid #2b3038;
+  border: 1px solid var(--oa-code-border);
   border-radius: 8px;
-  background: #1e2227;
+  background: var(--oa-code-surface);
 }
