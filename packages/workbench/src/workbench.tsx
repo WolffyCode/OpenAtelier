@@ -1,11 +1,12 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { OpenFeedback } from './links/open-feedback.tsx';
 import { useNoBrowserMenu } from './overlay/browser-menu.ts';
+import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
@@ -35,6 +36,13 @@ function ShownPage(): ReactNode {
   return <Page areaClassName={styles.canvasArea} statusClassName={styles.status} />;
 }
 
+// 工作台对右键的兜底：文字框和事先选中的文字出编辑菜单，没人接的不弹浏览器的菜单。要用文案、键位和界面状态，所以挂在那几层里面
+function RightClickFallbacks(props: { readonly rootRef: RefObject<HTMLElement | null> }): null {
+  useEditMenu(props.rootRef);
+  useNoBrowserMenu(props.rootRef);
+  return null;
+}
+
 /**
  * 整个工作台：顶栏（也是拖动窗口的区域）、左边的画布窄条、中间嵌进去的画布区、底下的状态栏；
  * 存储只读或写不进去时顶上一条提示。状态栏的内容都来自中间那一页，由它自己画（需求 0012）。
@@ -44,7 +52,6 @@ export function Workbench(props: WorkbenchProps): ReactNode {
   const uiStore = useMemo(() => createUiStore(), []);
   const services = useMemo(() => ({ runtime, platform }), [runtime, platform]);
   const windowRef = useRef<HTMLDivElement>(null);
-  useNoBrowserMenu(windowRef);
   return (
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
@@ -58,6 +65,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
                 <PersistenceBanner />
                 <OverlayLayer />
                 <OpenFeedback />
+                <RightClickFallbacks rootRef={windowRef} />
               </div>
             </ChatFallbackProvider>
           </WorkbenchShortcuts>

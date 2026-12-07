@@ -236,6 +236,8 @@
   background: var(--oa-accent-bright);
   pointer-events: none;
 }
+/* 内容区里的字默认能用鼠标选、能拷贝（需求 0077）；外壳的边框、标题栏照旧不能选（.window 上的 user-select: none）。
+   组件里不想被选的（树的行、按钮）自己设回 none */
 .body {
   flex: 1;
   min-height: 0;
@@ -243,6 +245,7 @@
   flex-direction: column;
   position: relative;
   overflow: hidden;
+  user-select: text;
 }
 .header + .body {
   border-top: 1px solid var(--oa-card-border);
