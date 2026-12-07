@@ -31,6 +31,25 @@ function createTree(services: TestServices = {}) {
   );
 }
 
+/** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。 */
+async function treeWithRepo(agents: ReturnType<typeof createFakeAgents>) {
+  const conversations = fakeConversations();
+  const repo = project('repo');
+  const tree = await createTree({
+    agents: agents.proxy,
+    conversations: conversations.service,
+    hosts: fakeLocalHost(HOST).service,
+    workspaces: fakeWorkspaces({
+      id: repo.workspaceId,
+      path: repo.path,
+      name: 'repo',
+      kind: 'project',
+    }).service,
+  });
+  await tree.dispatch('addProject', { path: repo.path });
+  return { tree, conversations };
+}
+
 describe('对话树的模型', () => {
   test('新建的树是空的：没有项目、都展开、不在搜索', async () => {
     const tree = await createTree();
@@ -356,20 +375,7 @@ describe('对话树的模型', () => {
 
   test('在已归档视图里恢复：调 agents.unarchive，选中挪到下一个；底部撤销的是它时撤销条收起', async () => {
     const agents = createFakeAgents({});
-    const conversations = fakeConversations();
-    const repo = project('repo');
-    const tree = await createTree({
-      agents: agents.proxy,
-      conversations: conversations.service,
-      hosts: fakeLocalHost(HOST).service,
-      workspaces: fakeWorkspaces({
-        id: repo.workspaceId,
-        path: repo.path,
-        name: 'repo',
-        kind: 'project',
-      }).service,
-    });
-    await tree.dispatch('addProject', { path: repo.path });
+    const { tree, conversations } = await treeWithRepo(agents);
     const newer = agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' });
     const older = agentIn('repo', { archivedAt: '2026-12-04T11:00:00Z' });
     conversations.setList({ isLoaded: true, agents: [older.agent, newer.agent] });
@@ -443,20 +449,7 @@ async function treeWithConversations(
   agents: ReturnType<typeof createFakeAgents>,
   fields: readonly Parameters<typeof agentIn>[1][],
 ) {
-  const conversations = fakeConversations();
-  const repo = project('repo');
-  const tree = await createTree({
-    agents: agents.proxy,
-    conversations: conversations.service,
-    hosts: fakeLocalHost(HOST).service,
-    workspaces: fakeWorkspaces({
-      id: repo.workspaceId,
-      path: repo.path,
-      name: 'repo',
-      kind: 'project',
-    }).service,
-  });
-  await tree.dispatch('addProject', { path: repo.path });
+  const { tree, conversations } = await treeWithRepo(agents);
   const listed = fields.map((each, index) => agentIn('repo', { minutesAgo: index + 1, ...each }));
   conversations.setList({ isLoaded: true, agents: listed.map((each) => each.agent) });
   const keys = listed.map((each) => conversationKeyOf(HOST, each.agent.id));
