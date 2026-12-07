@@ -18,7 +18,7 @@ import {
 } from './lib/batch-run.ts';
 import { cacheDir } from './lib/cache-dir.ts';
 import { readReceipt } from './lib/check-receipt.ts';
-import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
+import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
 
 const BATCH_WORKTREE = 'OpenAtelier-batch';
 const BATCH_LOCK_PATH = join(tmpdir(), 'openatelier-merge-batch.lock');
@@ -171,7 +171,7 @@ function report(result: BatchResult): void {
   }
 }
 
-/** 快进 alpha、推送、跑一次合并后检查；回能不能算合成了。alpha 动了回 `undefined`，由调用方重攒。 */
+/** 快进 alpha、推送；回能不能算合成了。alpha 动了回 `undefined`，由调用方重攒。 */
 function land(result: BatchResult, deps: BatchDeps): boolean | undefined {
   gitOrExit(['fetch', '-q', 'origin'], deps.repo);
   const landed = landBatch({ tip: result.tip ?? '', base: result.base }, deps);
@@ -180,17 +180,20 @@ function land(result: BatchResult, deps: BatchDeps): boolean | undefined {
     return landed.reason.includes('动过') ? undefined : false;
   }
   gitOrExit(['push', '-q', 'origin', 'alpha'], deps.repo);
-  console.log(
-    `\nalpha 已快进到 ${result.tip?.slice(0, SHORT_COMMIT) ?? ''} 并推送；接着跑合并后检查（结果用 pnpm check:last 看）`,
-  );
+  console.log(`\nalpha 已快进到 ${result.tip?.slice(0, SHORT_COMMIT) ?? ''} 并推送`);
+  return true;
+}
+
+/** 合进去以后跑一次合并后检查：它在自己的 worktree 里跑，主检出和批次锁这时已经空出来了（需求 0099）。 */
+function runAfterMerge(repo: string): void {
+  console.log('接着跑合并后检查（结果用 pnpm check:last 看）');
   const afterMerge = spawnSync('pnpm', ['run', '--silent', 'check:after-merge'], {
-    cwd: deps.repo,
+    cwd: repo,
     stdio: 'inherit',
   });
   console.log(
     afterMerge.status === 0 ? '合并后检查过了' : '合并后检查没过，挂的那几项看 pnpm check:last',
   );
-  return true;
 }
 
 async function main(): Promise<number> {
@@ -206,39 +209,50 @@ async function main(): Promise<number> {
   const release = await holdMachineLock({
     label: 'pnpm merge:batch',
     lockPath: BATCH_LOCK_PATH,
-    onWait: (holder) => console.log(describeHolder(holder)),
+    onWait: (queue) => console.log(describeQueue(queue)),
   });
   const deps = depsFor(repo, { id: batchId(), baseRef: args.baseRef });
+  let outcome: BatchOutcome = { exitCode: 1, isLanded: false };
   try {
-    return await batchRounds(args.entries, { deps, isDryRun: args.isDryRun });
+    outcome = await batchRounds(args.entries, { deps, isDryRun: args.isDryRun });
   } finally {
     git(['checkout', '-q', '--detach'], deps.worktree);
     git(['branch', '-D', deps.batchBranch], repo);
     release();
   }
+  if (outcome.isLanded) {
+    runAfterMerge(repo);
+  }
+  return outcome.exitCode;
+}
+
+/** 攒批的结局：退出码（有踢出的、没合成的是 1），以及 alpha 有没有快进。 */
+interface BatchOutcome {
+  readonly exitCode: number;
+  readonly isLanded: boolean;
 }
 
 /** 攒批、合进去；alpha 在这期间动了就在新的 alpha 上把合上去的那几份重攒，最多 {@link MAX_REBUILDS} 次。 */
 async function batchRounds(
   initial: readonly BatchEntry[],
   run: { readonly deps: BatchDeps; readonly isDryRun: boolean },
-): Promise<number> {
+): Promise<BatchOutcome> {
   let entries = initial;
   for (let round = 0; round <= MAX_REBUILDS; round += 1) {
     const result = await runBatch(entries, run.deps);
     report(result);
     const hasKicked = result.kicked.length > 0;
     if (run.isDryRun || result.tip === null) {
-      return hasKicked || result.tip === null ? 1 : 0;
+      return { exitCode: hasKicked || result.tip === null ? 1 : 0, isLanded: false };
     }
     const isLanded = land(result, run.deps);
     if (isLanded !== undefined) {
-      return isLanded && !hasKicked ? 0 : 1;
+      return { exitCode: isLanded && !hasKicked ? 0 : 1, isLanded };
     }
     entries = result.merged.map(({ branch, title }) => ({ branch, title }));
     console.log('alpha 动过，在新的 alpha 上重攒合上去的这几份');
   }
-  return 1;
+  return { exitCode: 1, isLanded: false };
 }
 
 try {
