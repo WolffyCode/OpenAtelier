@@ -185,9 +185,31 @@ pnpm install
 
 `isPluginLinkUsable(link)` 统一判断 `linked` 和 `unknown` 是否允许调用；模型另结合连接状态算出按钮可用性，视图直接画模型状态。调用 `<插件 id>/<服务>` 时，连接层统一使用这条规则。方法遇到没装、没运行、不匹配时不发请求，回 `UNAVAILABLE`，详情包含 `reason`、`plugin` 及已有的双方级别；话题保留登记、等待恢复，不把这种等待当关闭。核心短名服务、老 host 的未知状态照常走原有流程。卡片用同一个纯函数显示原因，示例见 `tests/fixtures/plugins/demo-backend`。
 
-## 还没有的
+## 插件自己的配置
 
-组件还存不了自己的设置：配置现在只有系统的三类（`general`、`keybindings`、`models`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
+用户要查看、手改和同步的设置放进配置。一个插件一类，在 `src/shared/index.ts` 导出 `config`，分类名必须等于插件 id：
+
+```ts
+import { defineConfig, z } from '@openatelier/sdk';
+
+export const config = defineConfig({
+  category: 'carol.regex',
+  version: 1,
+  schema: z.object({ isLive: z.boolean().default(false) }),
+});
+```
+
+模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。完整例子见 `tests/fixtures/plugins/demo-settings` 的「一张卡」。
+
+host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
+
+插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类；加载 shared 失败同样只影响配置，插件仍照常加载。
+
+权限由发起调用的一端按真实插件身份检查，组件模型也认到登记它的插件名下：所有插件能读核心分类（`general`、`keybindings`、`models`、`appearance`、`plugins`），只有出厂角色为 `system` 的插件能写；插件分类仅其自己能读写，越界抛 `PERMISSION_DENIED`。核心调用不限制。这是受信任插件之间防误用的约定，不是恶意代码隔离。
+
+插件自己记的临时状态、最近打开等机器相关数据不放进配置，状态存储另行实现。
+
+## 还没有的
 
 从目录安装、按版本加载、热重载随插件机制往后做；做好以后换的是怎么装，上面的写法不变。
 

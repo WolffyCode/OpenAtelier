@@ -4,6 +4,7 @@ import { defineMessages } from '@openatelier/sdk';
 export const messages = defineMessages({
   'zh-CN': {
     single: '一张卡',
+    saveFailed: '设置没有保存',
     nested: '往右开',
     layout: '自己摆',
     live: '边写边匹配',
@@ -15,6 +16,7 @@ export const messages = defineMessages({
   },
   en: {
     single: 'One card',
+    saveFailed: 'Setting was not saved',
     nested: 'Opens to the right',
     layout: 'Own layout',
     live: 'Match while typing',

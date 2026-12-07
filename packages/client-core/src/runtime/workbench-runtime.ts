@@ -22,7 +22,7 @@ import { createChangeNotifier } from '../notifier.ts';
 import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { InstalledPluginsService } from '../plugins/installed-plugins-service.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -53,6 +53,8 @@ export interface WorkbenchOptions {
   readonly platform: StoragePlatform;
   /** 软件自己的信息：插件经 `ctx.app` 拿，完整版本号也记进隔离表（需求 0106）。 */
   readonly app: AppInfo;
+  /** 跟配置、状态服务共用的身份表，由入口创建并显式传入。 */
+  readonly roster: PluginRoster;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
   readonly startupCanvas?: StartupCanvas | undefined;
 }
@@ -109,6 +111,7 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 
 /** 运行时建好以后交给构造函数的几样。 */
 interface RuntimeParts {
+  readonly roster: PluginRoster;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   readonly persistence: WorkbenchPersistence;
   readonly app: AppInfo;
@@ -119,6 +122,8 @@ interface RuntimeParts {
  * 页签的模型挂在它所在画布模型的 fiber 下面，所以页签换卡时模型不变，删画布时一起销毁。
  */
 export class WorkbenchRuntime {
+  /** 框架内部共用的插件归属表；配置、状态服务通过 identityOf 识别调用方。 */
+  readonly roster: PluginRoster;
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
   readonly chatRenderers: ChatRendererRegistryService;
@@ -151,7 +156,8 @@ export class WorkbenchRuntime {
     const { canvasList, persistence, app } = parts;
     this.context = context;
     // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
-    const roster = new PluginRoster();
+    const { roster } = parts;
+    this.roster = roster;
     context.provide('app', app);
     this.components = new ComponentRegistryService(context, roster);
     this.cardTypes = new CardTypeRegistryService(context, roster);
@@ -169,6 +175,7 @@ export class WorkbenchRuntime {
     this.installedPlugins = new InstalledPluginsService(context, { roster, app });
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
+      roster,
       tabs: this.settingsTabs,
       components: this.components,
     });
@@ -221,7 +228,12 @@ export class WorkbenchRuntime {
       isReadOnly: () => persistence.isReadOnly(),
       readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });
-    const runtime = new WorkbenchRuntime(context, { canvasList, persistence, app: options.app });
+    const runtime = new WorkbenchRuntime(context, {
+      canvasList,
+      persistence,
+      app: options.app,
+      roster: options.roster,
+    });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();
     if (activeCanvasId !== null) {
@@ -548,6 +560,7 @@ export class WorkbenchRuntime {
       id: tab.id,
       definition: component.model,
       params: tab.params,
+      prepareContext: (context) => this.roster.adopt(context, component.id),
       persisted: restored.kind === 'restored' ? restored.persisted : undefined,
       isReadOnly: () => this.persistence.isReadOnly(),
     }).then(

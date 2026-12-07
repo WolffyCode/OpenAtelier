@@ -106,7 +106,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
 
-- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），按 `tests/fixtures/plugins/test-build.json` 当第三方装上示例卡片（`alice.demo-cards`）、挂上测试钩子；示例设置页签（`alice.demo-settings`）也装上，但一开始停着，测试经钩子的 `plugins.setEnabled` 启用、停用。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），按 `tests/fixtures/plugins/test-build.json` 当第三方装上示例卡片（`alice.demo-cards`）、挂上测试钩子；示例设置页签（`alice.demo-settings`）也装上，但一开始停着，测试经钩子的 `plugins.setEnabled` 启用、停用。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。示例设置的配置仅由测试 host 登记，开发 host 只装出厂清单；开发模式下「一张卡」的开关不能持久化，写失败会在卡内提示，其他布局示例只改内存状态。
 - **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，装卸示例设置页签，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
 - **正式构建里没有它们**：`apps/web/build.test.ts`（Node 项目）分别跑正式构建和测试构建，核对产物里有没有示例卡片和测试钩子的代码。
 

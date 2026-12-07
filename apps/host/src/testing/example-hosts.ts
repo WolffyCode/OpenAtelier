@@ -3,7 +3,13 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHost, type HostTimers, type PluginCandidate } from '@openatelier/host-core';
+import { fileURLToPath } from 'node:url';
+import {
+  createHost,
+  readPluginDirectory,
+  type HostTimers,
+  type PluginCandidate,
+} from '@openatelier/host-core';
 import { startHostProcess } from '@openatelier/testkit/node';
 import * as examplePlugin from './example-plugin.ts';
 import { exampleContract, exampleControlContract } from './example-plugin.ts';
@@ -18,6 +24,14 @@ export const EXAMPLE_PLUGINS: readonly PluginCandidate[] = [
     module: examplePlugin,
   }),
 ];
+
+/** 测试入口共用的候选：示例服务作为出厂项，设置示例走真实第三方目录加载。 */
+export async function examplePlugins(): Promise<readonly PluginCandidate[]> {
+  const directory = fileURLToPath(
+    new URL('../../../../tests/fixtures/plugins/demo-settings/', import.meta.url),
+  );
+  return [...EXAMPLE_PLUGINS, await readPluginDirectory(directory)];
+}
 
 /** 装了示例插件、正在跑的 host。 */
 export interface ExampleHost {
@@ -58,7 +72,7 @@ export async function startExampleHostInProcess(timers?: HostTimers): Promise<Ex
     home: join(root, 'data'),
     userHome,
     appVersion: '0.0.0-alpha',
-    plugins: EXAMPLE_PLUGINS,
+    plugins: await examplePlugins(),
     isSafeMode: false,
     testCredentialFile: credentialFile,
     ...(timers === undefined ? {} : { timers }),

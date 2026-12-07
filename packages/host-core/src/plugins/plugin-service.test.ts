@@ -3,12 +3,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineService, RemoteError, type PluginInfo } from '@openatelier/protocol';
 import {
+  defineConfig,
+  generalConfig,
+  z,
   PLUGIN_API_LEVEL,
   PLUGIN_MANIFEST_FORMAT,
   readPluginManifest,
   type BundledPlugin,
   type Context,
   type PluginSelf,
+  type PluginRole,
 } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -55,6 +59,7 @@ class RecordingTimers implements HostTimers {
 interface PluginShape {
   readonly id: string;
   readonly module?: unknown;
+  readonly loadShared?: () => Promise<unknown>;
   readonly bundled?: Omit<BundledPlugin, 'id'>;
   readonly manifest?: Readonly<Record<string, unknown>>;
   readonly hasClient?: boolean;
@@ -64,6 +69,7 @@ function candidateOf(plugin: PluginShape): PluginCandidate {
   const { id, module } = plugin;
   return {
     id,
+    ...(plugin.loadShared === undefined ? {} : { loadShared: plugin.loadShared }),
     reading: readPluginManifest({
       formatVersion: PLUGIN_MANIFEST_FORMAT,
       id,
@@ -113,23 +119,34 @@ afterEach(async () => {
 
 async function startPlugins(
   shapes: readonly PluginShape[],
-  options: { readonly isSafeMode?: boolean } = {},
+  options: { readonly isSafeMode?: boolean; readonly disabled?: string } = {},
 ): Promise<Running> {
   const home = await mkdtemp(join(tmpdir(), 'oa-plugins-'));
   const root = new CordisContext();
   const timers = new RecordingTimers();
   // 配置的目录监听靠计时器去抖，用真的；插件的退避用记账的，测试手动触发
-  const config = new HostConfigService(root, { home, timers: SYSTEM_TIMERS });
-  await config.start();
+  const config = new HostConfigService(root, {
+    home,
+    timers: SYSTEM_TIMERS,
+    ownerOf: (fiber) => plugins.identityOf(fiber),
+  });
   const plugins = new PluginService({
     root,
     home,
     candidates: shapes.map(candidateOf),
     release: { channel: 'alpha', build: 'abc12345' },
     isSafeMode: options.isSafeMode ?? false,
-    config,
     timers,
+    config,
   });
+  await config.start();
+  if (options.disabled !== undefined) {
+    await writeFile(
+      join(home, 'config', 'plugins.json'),
+      JSON.stringify({ plugins: { [options.disabled]: { enabled: false } } }),
+    );
+    await config.category('plugins').reload();
+  }
   const hub = new RemoteHub(root, (ctx, name) => plugins.assertCanProvide(ctx, name));
   await plugins.start();
   cleanups.push(async () => {
@@ -511,4 +528,248 @@ describe('服务名归属', () => {
     hub.provide(serviceNamed('anything'), { methods: {}, topics: {} });
     expect(hub.isAvailable('anything')).toBe(true);
   });
+});
+
+const pluginConfig = defineConfig({
+  category: 'alice.configured',
+  version: 1,
+  schema: z.object({ isOn: z.boolean().default(false) }),
+});
+const configured = {
+  id: pluginConfig.category,
+  hasClient: true,
+  loadShared: async () => ({ config: pluginConfig }),
+};
+
+async function startConfigCaller(role: PluginRole) {
+  const seen = Promise.withResolvers<Context>();
+  const running = await startPlugins([
+    {
+      ...configured,
+      ...(role === 'third-party' ? {} : { bundled: { role, update: 'separate' as const } }),
+      module: {
+        inject: ['config'],
+        apply(ctx: Context) {
+          seen.resolve(ctx);
+        },
+      },
+    },
+  ]);
+  return { ...running, caller: await seen.promise };
+}
+
+describe('插件配置登记（0109）', () => {
+  test('只有前端半也登记，停用撤掉且文件保留，启用读回', async () => {
+    const { root, plugins, home, info } = await startPlugins([configured]);
+    expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
+    await root.config.update(pluginConfig, [{ op: 'set', path: ['isOn'], value: true }]);
+    const file = join(home, 'config', 'plugins', `${configured.id}.json`);
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({
+      isOn: true,
+      version: 1,
+      $schema: '../../schemas/alice.configured.schema.json',
+    });
+    await plugins.setEnabled(configured.id, false);
+    await vi.waitFor(() => expect(info(configured.id).state).toBe('disabled'));
+    expect(() => root.config.get(pluginConfig)).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+    expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ isOn: true });
+    await plugins.setEnabled(configured.id, true);
+    await vi.waitFor(() => expect(info(configured.id).state).toBe('running'));
+    await vi.waitFor(() => expect(root.config.get(pluginConfig)).toEqual({ isOn: true }));
+  });
+
+  test.each(['停用', '安全模式', '不兼容', '清单错误'])(
+    '%s 的插件不加载 shared',
+    async (reason) => {
+      const loadShared = vi.fn<typeof configured.loadShared>(configured.loadShared);
+      const manifest = reason === '不兼容' ? { engines: { api: PLUGIN_API_LEVEL + 1 } } : {};
+      const badManifest = reason === '清单错误' ? { version: 'bad' } : {};
+      await startPlugins(
+        [{ ...configured, loadShared, manifest: { ...manifest, ...badManifest } }],
+        {
+          isSafeMode: reason === '安全模式',
+          ...(reason === '停用' ? { disabled: configured.id } : {}),
+        },
+      );
+      expect(loadShared).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([
+    { config: generalConfig, message: '配置分类 general 不等于插件 id alice.configured' },
+    { config: { ...pluginConfig }, message: '配置声明必须由 defineConfig 创建' },
+    {
+      config: defineConfig({ category: 'bob.other', version: 1, schema: z.object({}) }),
+      message: '配置分类 bob.other 不等于插件 id alice.configured',
+    },
+  ])('错误声明只记 config 诊断，插件照常起', async ({ config, message }) => {
+    const { info } = await startPlugins([{ ...configured, loadShared: async () => ({ config }) }]);
+    expect(info(configured.id)).toMatchObject({
+      state: 'running',
+      diagnostics: [{ code: 'invalid-manifest', params: { field: 'config', message } }],
+    });
+  });
+
+  test('shared 加载失败只记诊断；后台半失败、重起不清掉配置诊断', async () => {
+    let shouldFail = true;
+    const { info, plugins } = await startPlugins([
+      {
+        ...configured,
+        loadShared: async () => {
+          throw new Error('共享声明读不出');
+        },
+        module: {
+          inject: [],
+          apply: () => {
+            if (shouldFail) {
+              shouldFail = false;
+              throw new Error('后台首次失败');
+            }
+          },
+        },
+      },
+    ]);
+    expect(info(configured.id)).toMatchObject({
+      state: 'failed',
+      diagnostics: [{ code: 'load-failed', params: { field: 'config' } }, { code: 'apply-failed' }],
+    });
+    await plugins.reload(configured.id);
+    expect(info(configured.id)).toMatchObject({
+      state: 'running',
+      failures: 0,
+      diagnostics: [
+        { code: 'load-failed', params: { field: 'config', message: '共享声明读不出' } },
+      ],
+    });
+  });
+
+  test('后台半失败和重新加载期间配置一直可读，shared 不重复加载', async () => {
+    const loadShared = vi.fn<typeof configured.loadShared>(configured.loadShared);
+    const { root, plugins, timers } = await startPlugins([
+      {
+        ...configured,
+        loadShared,
+        module: {
+          inject: ['config'],
+          apply(ctx: Context) {
+            expect(ctx.config.get(pluginConfig)).toEqual({ isOn: false });
+            throw new Error('后台失败');
+          },
+        },
+      },
+    ]);
+    expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
+    timers.fire(FIRST_RETRY_MS);
+    await plugins.reload(configured.id);
+    expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
+    expect(loadShared).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['system', 'builtin', 'third-party'] as const)(
+    '%s 后台半和子 fiber 的配置权限来自框架身份',
+    async (role) => {
+      const { plugins, caller: ctx } = await startConfigCaller(role);
+      expect(plugins.identityOf(ctx.fiber)).toEqual({ id: configured.id, role });
+      expect(ctx.config.get(generalConfig)).toBeDefined();
+      expect(ctx.config.get(pluginConfig)).toEqual({ isOn: false });
+      await ctx.config.update(pluginConfig, [{ op: 'set', path: ['isOn'], value: true }]);
+      const other = defineConfig({ category: 'bob.other', version: 1, schema: z.object({}) });
+      for (const read of [
+        () => ctx.config.get(other),
+        () => ctx.config.problems(other),
+        () => ctx.config.watch(other, () => undefined),
+      ]) {
+        expect(read).toThrow(expect.objectContaining({ code: 'PERMISSION_DENIED' }));
+      }
+      await expect(ctx.config.update(other, [])).rejects.toMatchObject({
+        code: 'PERMISSION_DENIED',
+      });
+      const child = ctx.plugin({
+        inject: ['config'],
+        apply(childCtx: Context) {
+          expect(plugins.identityOf(childCtx.fiber)).toEqual({ id: configured.id, role });
+          expect(() => childCtx.config.get(other)).toThrow(
+            expect.objectContaining({ code: 'PERMISSION_DENIED' }),
+          );
+        },
+      });
+      await child;
+    },
+  );
+});
+
+test('重新启用时配置尚未登记完不能先报告 running', async () => {
+  let loads = 0;
+  const pending = Promise.withResolvers<void>();
+  const { plugins, info, root } = await startPlugins([
+    {
+      ...configured,
+      loadShared: async () => {
+        loads += 1;
+        if (loads > 1) {
+          await pending.promise;
+        }
+        return { config: pluginConfig };
+      },
+    },
+  ]);
+  await plugins.setEnabled(configured.id, false);
+  await vi.waitFor(() => expect(() => root.config.get(pluginConfig)).toThrow('没有'));
+  await plugins.setEnabled(configured.id, true);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  expect(info(configured.id).state).toBe('waiting');
+  pending.resolve();
+  await vi.waitFor(() => expect(info(configured.id).state).toBe('running'));
+  expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
+});
+
+test('等待 shared 时又停用，不得继续启动后台半或留下分类', async () => {
+  let loads = 0;
+  let starts = 0;
+  const pending = Promise.withResolvers<void>();
+  const { plugins, root } = await startPlugins([
+    {
+      ...configured,
+      loadShared: async () => {
+        loads += 1;
+        if (loads > 1) {
+          await pending.promise;
+        }
+        return { config: pluginConfig };
+      },
+      module: {
+        inject: [],
+        apply: () => {
+          starts += 1;
+        },
+      },
+    },
+  ]);
+  await plugins.setEnabled(configured.id, false);
+  await vi.waitFor(() => expect(() => root.config.get(pluginConfig)).toThrow('没有'));
+  await plugins.setEnabled(configured.id, true);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  await plugins.setEnabled(configured.id, false);
+  pending.resolve();
+  await plugins.stop();
+  expect(starts).toBe(1);
+  expect(() => root.config.get(pluginConfig)).toThrow('没有');
+});
+
+test('system 后台调用能写核心配置', async () => {
+  const { caller, root } = await startConfigCaller('system');
+  await expect(
+    caller.config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'en' }]),
+  ).resolves.toBeUndefined();
+  expect(root.config.get(generalConfig).language).toBe('en');
+});
+
+test.each(['builtin', 'third-party'] as const)('%s 后台调用不能写核心配置', async (role) => {
+  const { caller, root } = await startConfigCaller(role);
+  await expect(
+    caller.config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'en' }]),
+  ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  expect(root.config.get(generalConfig).language).toBeUndefined();
 });

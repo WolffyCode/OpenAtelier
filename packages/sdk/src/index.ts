@@ -1,3 +1,4 @@
+export { configPaths, defineConfig, type ConfigDefinition } from '@openatelier/config';
 export * from '@openatelier/protocol';
 export type { Context } from 'cordis';
 export { z } from 'zod';
@@ -61,6 +62,7 @@ export {
   type BundledPlugins,
 } from './bundled-plugins.ts';
 export { createCancellation, type Cancellation } from './cancellation.ts';
+export { assertConfigAccess } from './config-access.ts';
 export {
   appearanceConfig,
   generalConfig,
@@ -171,12 +173,14 @@ export {
   type PluginDiagnostic,
   type PluginDiagnosticCode,
   type PluginRole,
+  type PluginCaller,
   type PluginSelf,
   type PluginServiceInfo,
   type PluginServiceName,
   type PluginSide,
   type PluginState,
 } from './plugin-api.ts';
+export { isPluginLinkUsable, pluginLinkOf, type PluginLink } from './plugin-link.ts';
 export {
   apiCompatibilityOf,
   CONTRIBUTION_KINDS,
@@ -298,5 +302,3 @@ export {
   type ReleaseChannel,
   type Version,
 } from './version.ts';
-
-export { isPluginLinkUsable, pluginLinkOf, type PluginLink } from './plugin-link.ts';

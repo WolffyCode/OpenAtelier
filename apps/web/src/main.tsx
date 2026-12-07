@@ -6,6 +6,7 @@ import {
   createClientRoot,
   createWebSocketConnector,
   HostsService,
+  PluginRoster,
   startWorkbench,
   WORKBENCH_DATABASE,
   type WorkbenchRuntime,
@@ -56,7 +57,10 @@ function mount(container: Element, props: LiveWorkbenchProps): void {
 
 // 页面上的 ctx.hosts、ctx.config、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
 // 开发页面从 pnpm dev:web，测试构建从测试钩子
-function startHosts(root: ClientRoot): {
+function startHosts(
+  root: ClientRoot,
+  roster: PluginRoster,
+): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
   readonly conversations: ConversationsService;
@@ -76,7 +80,7 @@ function startHosts(root: ClientRoot): {
       version: appVersion,
     },
   });
-  const config = new ConfigService(root, { hosts, cache: createConfigCache() });
+  const config = new ConfigService(root, { hosts, cache: createConfigCache(), roster });
   const conversations = new ConversationsService(root, {
     hosts,
     randomUUID: () => crypto.randomUUID(),
@@ -139,7 +143,8 @@ function connectLocalHost(
 async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
-  const { hosts, config } = startHosts(root);
+  const roster = new PluginRoster();
+  const { hosts, config } = startHosts(root, roster);
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
   const keyboard = liveKeyboard(config, keyboardPlatform);
   const fullScreen = fullScreenKeyboardOf(keyboard);
@@ -153,6 +158,7 @@ async function start(): Promise<void> {
   });
   const runtime = await startWorkbench({
     root,
+    roster,
     firstCanvas: firstCanvasOf(locale.get()),
     unreadableCanvas: unreadableCanvasOf(locale.get()),
     platform: testing?.faults.wrap(platform) ?? platform,

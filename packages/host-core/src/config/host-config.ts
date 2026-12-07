@@ -1,19 +1,27 @@
 import { watch } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { resolveConfig, type ConfigDefinition } from '@openatelier/config';
+import { basename, dirname, join } from 'node:path';
+import {
+  configPaths,
+  isConfigDefinition,
+  resolveConfig,
+  type ConfigDefinition,
+} from '@openatelier/config';
 import { configJsonSchema } from '@openatelier/config/file';
 import { RemoteError, type ConfigChange, type ConfigProblem } from '@openatelier/protocol';
 import {
   appearanceConfig,
+  assertConfigAccess,
+  isPluginId,
+  type PluginCaller,
   generalConfig,
   keybindingsConfig,
   modelsConfig,
   pluginsConfig,
   type ConfigStore,
 } from '@openatelier/sdk';
-import { Service, type Context, type Logger } from 'cordis';
+import { Service, type Context, type Fiber, type Logger } from 'cordis';
 import type { z } from 'zod';
 import {
   DirectoryWatches,
@@ -30,6 +38,8 @@ import { CONFIG_FILES, type ConfigFiles } from './config-files.ts';
 export interface HostConfigOptions {
   /** 数据目录（`OPENATELIER_HOME`）：配置在它下面的 `config/`，给编辑器用的 schema 在 `schemas/`。 */
   readonly home: string;
+  /** 只在配置访问时查询已建好的插件服务，不在构造或启动时调用。 */
+  readonly ownerOf: (fiber: Fiber) => PluginCaller | undefined;
   readonly timers: HostTimers;
   /** 换配置文件的读写，只给测试用。 */
   readonly files?: ConfigFiles;
@@ -37,7 +47,7 @@ export interface HostConfigOptions {
   readonly startWatcher?: StartWatcher;
 }
 
-// 现在有哪几类；插件登记自己的一类等第一个要用的需求来做
+// 核心分类由 SDK 声明；插件分类由加载器按插件运行条件动态登记。
 const CONFIGS: readonly ConfigDefinition[] = [
   generalConfig,
   keybindingsConfig,
@@ -53,10 +63,6 @@ const JSON_INDENT = 2;
 const WATCH_CATCH_UP_MS = 500;
 // 监听不拖住进程退出
 const watchWithNode: StartWatcher = (path) => watch(path, { persistent: false });
-
-function fileNameOf(category: string): string {
-  return `${category}.json`;
-}
 
 // 不连上级一起建：数据目录要是没了，不能替用户又建出来一个
 async function ensureDirectory(path: string): Promise<void> {
@@ -82,11 +88,18 @@ async function writeIfDifferent(path: string, text: string): Promise<void> {
  */
 export class HostConfigService extends Service implements ConfigStore {
   private readonly directory: string;
+  private readonly home: string;
+  private readonly files: ConfigFiles;
+  private readonly ownerOf: (fiber: Fiber) => PluginCaller | undefined;
   private readonly schemasDirectory: string;
   private readonly timers: HostTimers;
   private readonly watches: DirectoryWatches;
   private readonly logger: Logger;
-  private readonly categories: ReadonlyMap<string, ConfigCategory>;
+  private readonly categories = new Map<string, ConfigCategory>();
+  private readonly pendingNames = new Set<string>();
+  private readonly registrations = new Set<Promise<void>>();
+  private readonly retired = new Set<Promise<void>>();
+  private readonly removals = new Set<(name: string) => void>();
   private stopWatching: (() => void) | undefined;
   private cancelCatchUp: (() => void) | undefined;
   private isClosed = false;
@@ -94,22 +107,17 @@ export class HostConfigService extends Service implements ConfigStore {
   constructor(ctx: Context, options: HostConfigOptions) {
     super(ctx, 'config');
     const { home, timers, files = CONFIG_FILES, startWatcher = watchWithNode } = options;
+    this.home = home;
+    this.files = files;
+    this.ownerOf = options.ownerOf;
     this.directory = join(home, CONFIG_DIRECTORY_NAME);
     this.schemasDirectory = join(home, SCHEMAS_DIRECTORY_NAME);
     this.timers = timers;
     this.watches = new DirectoryWatches({ fileSystem: nodeFs, timers, startWatcher });
     this.logger = ctx.logger('config');
-    this.categories = new Map(
-      CONFIGS.map((config) => [
-        config.category,
-        new ConfigCategory({
-          config,
-          file: join(this.directory, fileNameOf(config.category)),
-          files,
-          logger: this.logger,
-        }),
-      ]),
-    );
+    for (const config of CONFIGS) {
+      this.categories.set(config.category, this.createCategory(config));
+    }
   }
 
   /**
@@ -119,7 +127,7 @@ export class HostConfigService extends Service implements ConfigStore {
   async start(): Promise<void> {
     await ensureDirectory(this.schemasDirectory);
     for (const config of CONFIGS) {
-      const path = join(this.schemasDirectory, `${config.category}.schema.json`);
+      const path = join(this.home, configPaths(config.category).schema);
       await writeIfDifferent(
         path,
         `${JSON.stringify(configJsonSchema(config), null, JSON_INDENT)}\n`,
@@ -134,23 +142,30 @@ export class HostConfigService extends Service implements ConfigStore {
     this.isClosed = true;
     this.stopWatching?.();
     this.cancelCatchUp?.();
-    // 读排在前面收到的写后面，读完就是都写完了
-    await this.reload([...this.categories.values()]);
+    await Promise.allSettled(this.registrations);
+    await Promise.all([
+      ...this.retired,
+      ...[...this.categories.values()].map((category) => category.close()),
+    ]);
   }
 
   get<Schema extends z.ZodObject>(config: ConfigDefinition<Schema>): z.output<Schema> {
+    this.assertAccess(config, 'read');
     return resolveConfig(config, this.category(config.category).state().values);
   }
 
   problems(config: ConfigDefinition): readonly ConfigProblem[] {
+    this.assertAccess(config, 'read');
     return this.category(config.category).state().problems;
   }
 
   watch(config: ConfigDefinition, listener: () => void): () => void {
+    this.assertAccess(config, 'read');
     return this.category(config.category).subscribe(listener);
   }
 
-  update(config: ConfigDefinition, changes: readonly ConfigChange[]): Promise<void> {
+  async update(config: ConfigDefinition, changes: readonly ConfigChange[]): Promise<void> {
+    this.assertAccess(config, 'write');
     return this.category(config.category).update(changes);
   }
 
@@ -166,12 +181,93 @@ export class HostConfigService extends Service implements ConfigStore {
     return category;
   }
 
+  /**
+   * 加载器登记插件的一类配置：写 schema、读已有文件，返回异步撤销函数；撤销保留文件并等已受理的写入结束。
+   * @throws 声明不是插件分类、重复登记、服务已关闭或文件系统操作失败时。
+   */
+  async register(config: ConfigDefinition): Promise<() => Promise<void>> {
+    if (!isConfigDefinition(config) || !isPluginId(config.category)) {
+      throw new Error('动态登记只接受 defineConfig 声明的插件分类');
+    }
+    if (
+      this.isClosed ||
+      this.categories.has(config.category) ||
+      this.pendingNames.has(config.category)
+    ) {
+      throw new Error(`配置分类 ${config.category} 已登记或配置服务已关闭`);
+    }
+    const category = this.createCategory(config);
+    this.pendingNames.add(config.category);
+    const registration = (async () => {
+      await writeIfDifferent(
+        join(this.home, configPaths(config.category).schema),
+        `${JSON.stringify(configJsonSchema(config), null, JSON_INDENT)}\n`,
+      );
+      await category.reload();
+      if (this.isClosed) {
+        await category.close();
+        throw new Error('配置服务已关闭');
+      }
+      this.categories.set(config.category, category);
+    })();
+    this.registrations.add(registration);
+    try {
+      await registration;
+    } finally {
+      this.pendingNames.delete(config.category);
+      this.registrations.delete(registration);
+    }
+    return () => this.unregister(config.category, category);
+  }
+
+  /** 分类被撤销时通知协议层 reset；返回取消监听的函数。 */
+  onRemoved(listener: (name: string) => void): () => void {
+    this.removals.add(listener);
+    return () => {
+      this.removals.delete(listener);
+    };
+  }
+
+  private createCategory(config: ConfigDefinition): ConfigCategory {
+    return new ConfigCategory({
+      config,
+      file: join(this.home, configPaths(config.category).file),
+      files: this.files,
+      logger: this.logger,
+    });
+  }
+
+  private assertAccess(config: ConfigDefinition, operation: 'read' | 'write'): void {
+    assertConfigAccess(config.category, operation, this.ownerOf(this.ctx.fiber));
+  }
+
+  private async unregister(name: string, category: ConfigCategory): Promise<void> {
+    if (this.categories.get(name) !== category) {
+      return;
+    }
+    this.categories.delete(name);
+    const closing = category.close();
+    this.retired.add(closing);
+    this.removals.forEach((listener) => listener(name));
+    try {
+      await closing;
+    } finally {
+      this.retired.delete(closing);
+    }
+  }
+
   private async watchDirectory(): Promise<void> {
     await ensureDirectory(this.directory);
+    const pluginDirectory = join(this.directory, 'plugins');
+    await ensureDirectory(pluginDirectory);
     if (this.isClosed) {
       return;
     }
-    this.stopWatching = this.watches.watch(this.directory, (change) => this.handleChange(change));
+    this.stopWatching?.();
+    const stops = [this.directory, pluginDirectory].map((directory) =>
+      this.watches.watch(directory, (change) => this.handleChange(directory, change)),
+    );
+    this.stopWatching = () => stops.forEach((stop) => stop());
     this.cancelCatchUp?.();
     this.cancelCatchUp = this.timers.schedule(
       () => this.inBackground(() => this.reload([...this.categories.values()])),
@@ -179,10 +275,14 @@ export class HostConfigService extends Service implements ConfigStore {
     );
   }
 
-  private handleChange(change: DirectoryChange): void {
-    const changed = [...this.categories].filter(
-      ([name]) => change.kind !== 'names' || change.names.includes(fileNameOf(name)),
-    );
+  private handleChange(directory: string, change: DirectoryChange): void {
+    const changed = [...this.categories].filter(([name]) => {
+      const file = join(this.home, configPaths(name).file);
+      return (
+        dirname(file) === directory &&
+        (change.kind !== 'names' || change.names.includes(basename(file)))
+      );
+    });
     this.inBackground(() => this.reload(changed.map(([, category]) => category)));
     if (change.kind === 'gone') {
       // 用户把整个目录删了，监听也跟着没了：重新建一个盯着，之后放回来的文件照样读得到

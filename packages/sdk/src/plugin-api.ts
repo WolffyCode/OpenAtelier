@@ -248,6 +248,12 @@ export type PluginState = (typeof PLUGIN_STATES)[number];
  */
 export type PluginRole = 'system' | 'builtin' | 'third-party';
 
+/** 框架按调用方 fiber 识别出的插件身份；服务权限检查共用，插件不能自报。 */
+export interface PluginCaller {
+  readonly id: string;
+  readonly role: PluginRole;
+}
+
 /**
  * 诊断的种类，只追加；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
  * 清单的：
