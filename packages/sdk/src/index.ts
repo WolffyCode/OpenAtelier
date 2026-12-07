@@ -203,5 +203,10 @@ export {
   type SettingsTabDefinition,
   type SettingsTabRegistry,
 } from './settings.ts';
-export type { CatalogedShortcut, ShortcutCatalog, ShortcutGroup } from './shortcut-catalog.ts';
+export type {
+  CatalogedShortcut,
+  GlobalShortcut,
+  ShortcutCatalog,
+  ShortcutGroup,
+} from './shortcut-catalog.ts';
 export { assertTypeId } from './type-id.ts';

@@ -8,6 +8,10 @@ export function fakeCatalog(initial: readonly ShortcutGroup[]) {
   const listeners = new Set<() => void>();
   const catalog: ShortcutCatalog = {
     list: () => groups,
+    // 设置的模型只读清单，不登记
+    register: () => {
+      throw new Error('设置的模型测试不登记全局快捷键');
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
