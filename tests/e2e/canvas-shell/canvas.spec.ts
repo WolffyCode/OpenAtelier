@@ -132,18 +132,27 @@ test.describe('画布：网格和滚动', () => {
     await expect(statusBar).toContainText('第 1–32 列');
   });
 
-  test('鼠标滚轮在空白处竖着滚，转成画布横滚', async ({ page }) => {
+  test('没按 Shift 时滚轮不挪画布：空白处、标题栏上滚都不动；按住 Shift 在哪滚都横着走（需求 0082）', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
     await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
     const blank = await workbench.cellCenter({ col: 15, row: 10 });
     await workbench.mouse.move(blank.x, blank.y);
     await workbench.mouse.wheel(0, 120);
-    await expect.poll(() => workbench.scrollLeft()).toBeGreaterThanOrEqual(100);
+    const header = await workbench.centerOf(workbench.header(note.cardId));
+    await workbench.mouse.move(header.x, header.y);
+    await workbench.mouse.wheel(0, 120);
+    // 再按住 Shift 滚同样一下：画布正好走这一下，说明前面两下都没带动画布
+    await page.keyboard.down('Shift');
+    await workbench.mouse.wheel(0, 120);
+    await page.keyboard.up('Shift');
+    await expect.poll(() => workbench.scrollLeft()).toBe(120);
   });
 
-  test('滚轮停在卡片内容上竖着滚只滚内容：滚到底再滚画布也不动；移到标题栏上滚、按住 Shift 滚，画布才横着走', async ({
+  test('滚轮停在卡片内容上只滚内容，滚到底再滚画布也不动；按住 Shift 画布横着走、内容不动（需求 0082）', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -161,25 +170,39 @@ test.describe('画布：网格和滚动', () => {
     await workbench.mouse.move(center.x, center.y);
     await workbench.mouse.wheel(0, 100);
     await expect.poll(textScrollTop).toBeGreaterThan(0);
-
     await textbox.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
     const bottom = await textScrollTop();
     await workbench.mouse.wheel(0, 100);
-    // 再到标题栏上滚同样一下：画布正好走这一下，说明滚到底的那一下没带动画布
-    const header = await workbench.centerOf(workbench.header(note.cardId));
-    await workbench.mouse.move(header.x, header.y);
-    await workbench.mouse.wheel(0, 100);
-    await expect.poll(() => workbench.scrollLeft()).toBe(100);
-    expect(await textScrollTop()).toBe(bottom);
-
-    await workbench.mouse.move(center.x, center.y);
     await page.keyboard.down('Shift');
     await workbench.mouse.wheel(0, 100);
     await page.keyboard.up('Shift');
-    await expect.poll(() => workbench.scrollLeft()).toBe(200);
+    await expect.poll(() => workbench.scrollLeft()).toBe(100);
     expect(await textScrollTop()).toBe(bottom);
+  });
+
+  test('拖着卡、指针停在别的卡上直接滚：画布横着走，那张卡的内容不动（需求 0082）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const dragged = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(DEMO.note, { col: 8, row: 0, w: 8, h: 8 });
+    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
+    await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
+    await textbox.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    const over = await workbench.centerOf(textbox);
+    await workbench.liftAndMoveTo(await workbench.grabPoint(dragged.cardId), over);
+    await workbench.mouse.wheel(0, 100);
+    await expect.poll(() => workbench.scrollLeft()).toBeGreaterThanOrEqual(100);
+    expect(await textbox.evaluate((element) => element.scrollTop)).toBe(0);
+    await page.keyboard.press('Escape');
+    await workbench.mouse.up();
   });
 
   test('按住画布空白处拖动，平移画布', async ({ page }) => {

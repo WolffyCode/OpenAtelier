@@ -143,9 +143,12 @@ test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023）',
       throw new Error('画布看不见');
     }
     await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height - 10);
+    // 滚轮按住 Shift 才横着挪画布（需求 0082）
+    await page.keyboard.down('Shift');
     const scrollIntervals = await measureFrames(page, () =>
       page.mouse.wheel(0, SCROLL_PER_FRAME_PX),
     );
+    await page.keyboard.up('Shift');
     const scroll = summarize(scrollIntervals);
     testInfo.annotations.push({
       type: '帧间隔（毫秒）',

@@ -1,31 +1,14 @@
-import { isInsideCardBody } from '../drag/card-element.ts';
+import { isPointerDragging } from '../drag/pointer-drag.ts';
 
 /**
- * 横着排的一片区域（画布、设置里那一排卡）上，这一下滚轮归谁（需求 0073）：
- * - `content`：指针下有滚得动的东西，浏览器照常滚它；
- * - `stop`：不该动任何东西——滚得动的东西滚到头了，或者指针在卡片内容上竖着滚。拦下，免得浏览器把这一下传给外面那片区域；
- * - `canvas`：竖着的滚轮（或者按住 Shift 滚）在卡片内容以外，变成这片区域横滚；
- * - `browser`：触控板横着扫，交给浏览器横着滚这片区域。
+ * 横着排的一片区域（画布、设置里那一排卡）上，这一下滚轮归谁（需求 0082）：
+ * - `content`：没按 Shift、不在拖动，指针下有往这个方向滚得动的东西（卡片内容、放不下的页签条），浏览器照常滚它；
+ * - `stop`：没按 Shift、不在拖动，指针下没有滚得动的东西（滚到头了、空白处、标题栏）。拦下，这片区域不动；
+ * - `area`：按着 Shift，或者正拖着卡、页签、缩放把手：这片区域横着走，指针下的内容不动。
  */
-export type WheelOwner = 'content' | 'stop' | 'canvas' | 'browser';
+export type WheelOwner = 'content' | 'stop' | 'area';
 
 type Axis = 'x' | 'y';
-
-interface WheelIntent {
-  readonly axis: Axis;
-  readonly delta: number;
-  /** 触控板横着扫：横的比竖的多。 */
-  readonly isSwipe: boolean;
-}
-
-function intentOf(event: WheelEvent): WheelIntent {
-  const isSwipe = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-  if (isSwipe) {
-    return { axis: 'x', delta: event.deltaX, isSwipe };
-  }
-  // 按住 Shift 竖着滚是想横着滚
-  return { axis: event.shiftKey ? 'x' : 'y', delta: event.deltaY, isSwipe };
-}
 
 function isScroller(element: Element, axis: Axis): boolean {
   const style = getComputedStyle(element);
@@ -39,43 +22,42 @@ function isScroller(element: Element, axis: Axis): boolean {
   return element.scrollHeight > element.clientHeight + 1;
 }
 
-function canScrollFurther(element: Element, intent: WheelIntent): boolean {
-  const isX = intent.axis === 'x';
+function canScrollFurther(element: Element, axis: Axis, delta: number): boolean {
+  const isX = axis === 'x';
   const position = isX ? element.scrollLeft : element.scrollTop;
   const room = isX
     ? element.scrollWidth - element.clientWidth
     : element.scrollHeight - element.clientHeight;
-  if (intent.delta > 0) {
+  if (delta > 0) {
     return position < room - 1;
   }
-  return intent.delta < 0 && position > 0;
+  return delta < 0 && position > 0;
 }
 
-/** 从指针下的元素往上到这片区域（不含）之间，在这个方向上放不下、能滚的那些元素。 */
-function scrollersUnder(target: EventTarget | null, area: HTMLElement, axis: Axis): Element[] {
-  const scrollers: Element[] = [];
-  let element = target instanceof Element ? target : null;
-  while (element !== null && element !== area) {
-    if (isScroller(element, axis)) {
-      scrollers.push(element);
+/** 这一下主要是往哪个方向滚、滚多少：横的比竖的多就是横着（触控板横扫、Mac 上按着 Shift 的鼠标滚轮）。 */
+export function dominantDelta(event: WheelEvent): { readonly axis: Axis; readonly delta: number } {
+  return Math.abs(event.deltaX) > Math.abs(event.deltaY)
+    ? { axis: 'x', delta: event.deltaX }
+    : { axis: 'y', delta: event.deltaY };
+}
+
+// 从指针下的元素往上，到这片区域自己滚动的那一层为止（不含）：它自己就是要被挪的那片，不算「指针下的内容」
+function canContentScroll(event: WheelEvent, scroller: HTMLElement): boolean {
+  const { axis, delta } = dominantDelta(event);
+  let element = event.target instanceof Element ? event.target : null;
+  while (element !== null && element !== scroller) {
+    if (isScroller(element, axis) && canScrollFurther(element, axis, delta)) {
+      return true;
     }
     element = element.parentElement;
   }
-  return scrollers;
+  return false;
 }
 
-/** `area` 是横着排的那片区域本身（画布的视口、设置里那一排卡）。 */
-export function wheelOwner(event: WheelEvent, area: HTMLElement): WheelOwner {
-  const intent = intentOf(event);
-  const scrollers = scrollersUnder(event.target, area, intent.axis);
-  if (scrollers.some((element) => canScrollFurther(element, intent))) {
-    return 'content';
+/** `scroller` 是横着排、要被挪的那片区域自己滚动的那一层（画布的视口、设置里那一排卡）。 */
+export function wheelOwner(event: WheelEvent, scroller: HTMLElement): WheelOwner {
+  if (event.shiftKey || isPointerDragging()) {
+    return 'area';
   }
-  if (scrollers.length > 0) {
-    return 'stop';
-  }
-  if (intent.axis === 'y' && isInsideCardBody(event.target)) {
-    return 'stop';
-  }
-  return intent.isSwipe ? 'browser' : 'canvas';
+  return canContentScroll(event, scroller) ? 'content' : 'stop';
 }
