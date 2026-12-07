@@ -1,0 +1,49 @@
+import { RemoteError, stateContract } from '@openatelier/protocol';
+import { parseStateValue } from '@openatelier/sdk';
+import type { RemoteHub } from '../remote/remote-hub.ts';
+import type { HostStateService } from './host-state.ts';
+
+/**
+ * host 的 `state` 服务（需求 0110）：`get`、`update`、`changes` 都按「插件 id + 状态名」找登记着的条目，没登记的
+ * （没装、不该跑、没声明这个名字）回 `NOT_FOUND`。`plugin` 是客户端的框架按调用方填的，这里不看是哪条连接。
+ */
+export function provideStateService(hub: RemoteHub, state: HostStateService): void {
+  hub.provide(stateContract, {
+    methods: {
+      get: async ({ plugin, name }) => state.entry(plugin, name).snapshot(),
+      update: async ({ plugin, name, value, expectedRevision }) => {
+        const entry = state.entry(plugin, name);
+        const { revision } = await entry.change((current) => {
+          if (current.revision !== expectedRevision) {
+            throw new RemoteError({
+              code: 'CONFLICT',
+              message: `状态 ${entry.id} 刚被别人改过：现在是第 ${current.revision} 次改动，拿来改的是第 ${expectedRevision} 次的`,
+              details: { expectedRevision, revision: current.revision },
+            });
+          }
+          return parseStateValue(entry.definition(), value);
+        });
+        return { revision };
+      },
+    },
+    topics: {
+      changes: async ({ plugin, name }, _request, sink) => {
+        // 先听着撤销再找条目：中间被撤了，entry 就找不到，这条订阅带着 NOT_FOUND 关掉
+        const stopRemoval = state.onRemoved((owner, removed) => {
+          if (owner === plugin && removed === name) {
+            sink.reset();
+          }
+        });
+        const entry = state.entry(plugin, name);
+        const stopWatching = entry.subscribe(() => sink.push(entry.snapshot()));
+        return {
+          opening: { mode: 'snapshot', data: entry.snapshot() },
+          dispose: () => {
+            stopWatching();
+            stopRemoval();
+          },
+        };
+      },
+    },
+  });
+}

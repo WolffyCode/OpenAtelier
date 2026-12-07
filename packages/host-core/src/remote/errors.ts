@@ -25,6 +25,11 @@ export function unavailable(serviceName: string, reason: string | undefined): Pr
   };
 }
 
+/** 异常的一句话说明：只要它的 message，不带调用栈。写进诊断、拼进给人看的原因时用它。 */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /**
  * 异常写进日志的样子：有调用栈带调用栈，有 `cause` 接着写。cordis 的 logger 会把多出来的对象参数转成 JSON，
  * 异常转出来是 `{}`，所以先变成文字。

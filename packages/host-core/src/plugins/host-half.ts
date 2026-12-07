@@ -1,6 +1,7 @@
 import { isPluginServiceName, type PluginDiagnostic } from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostTimers } from '../timers.ts';
+import { messageOf } from '../remote/errors.ts';
 import { ServiceNotOwnedError } from './service-ownership.ts';
 
 /** 后台半这会儿在哪一步。`starting` 是在加载模块、等 `apply` 跑完。 */
@@ -38,10 +39,6 @@ const RETRY_BASE_MS = 1000;
 const RETRY_GROWTH = 2;
 // 起好以后跑满这么久，失败次数清零：照启动器重启 host 的做法
 const STABLE_RUN_MS = 60_000;
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function isStringArray(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
