@@ -838,7 +838,7 @@ test('标为已读：跑完没看的右键「标为已读」，蓝点消失；�
   }
 });
 
-test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值（长的中间省略）；选「对话 ID」拷进剪贴板', async ({
+test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值；选「对话 ID」拷进剪贴板', async ({
   page,
   browserName,
 }) => {
@@ -855,10 +855,12 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
     /^对话 ID/,
     /^目录路径/,
   ]);
-  await expect(submenu.getByRole('menuitem', { name: /对话 ID/ })).toContainText(
-    agent.id.slice(-10),
+  // 值原样交给菜单，放不下时由菜单自己省略（需求 0086）
+  await expect(submenu.getByRole('menuitem', { name: /对话 ID/ })).toContainText(agent.id);
+  const [added] = await workbench.projects(tree);
+  await expect(submenu.getByRole('menuitem', { name: /目录路径/ })).toContainText(
+    added?.path ?? project.path,
   );
-  await expect(submenu.getByRole('menuitem', { name: /目录路径/ })).toContainText('…');
   if (browserName === 'chromium') {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   }
