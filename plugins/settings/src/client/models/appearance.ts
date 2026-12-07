@@ -59,7 +59,7 @@ const FONT_SIZE_ITEMS = [
 export type FontSizeItem = (typeof FONT_SIZE_ITEMS)[number];
 
 /** 三个字号各自能设多大。 */
-export const FONT_SIZE_RANGES: Readonly<Record<FontSizeItem, FontSizeLimits>> = {
+const FONT_SIZE_RANGES: Readonly<Record<FontSizeItem, FontSizeLimits>> = {
   uiFontSize: FONT_SIZE_LIMITS.ui,
   contentFontSize: FONT_SIZE_LIMITS.content,
   codeFontSize: FONT_SIZE_LIMITS.code,

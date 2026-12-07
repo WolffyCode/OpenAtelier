@@ -1,10 +1,10 @@
 import './theme.css';
 import { DEFAULT_UI_FONT_STACK } from '@openatelier/sdk';
-import { act, useState, type CSSProperties, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { PopupMenu } from './popup-menu.tsx';
+import { renderForTest as render } from './render-testing.tsx';
 import { SettingsFontPicker, type SettingsFontPickerProps } from './settings-font-picker.tsx';
 
 const LABEL = '界面字体';
@@ -42,22 +42,6 @@ function looksOf(element: Element): readonly string[] {
 
 function noChange(): (value: string) => void {
   return vi.fn<(value: string) => void>();
-}
-
-/** 把一段界面渲染出来；测试结束时自己卸掉。 */
-function render(element: ReactNode): void {
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => root.render(element));
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
-  onTestFinished(() => {
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-    act(() => root.unmount());
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
-    container.remove();
-  });
 }
 
 /** 一个字体下拉框，跟真的设置一样：选了就存，存了框里换成新的值。 */
