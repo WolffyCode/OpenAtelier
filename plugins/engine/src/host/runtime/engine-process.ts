@@ -1,9 +1,8 @@
 /**
  * 一次引擎进程：起 supervisor、看它退出、停掉它和它下面的整棵树。
  * supervisor 起在自己的进程组里，标准输出和标准错误只写进引擎目录里的日志文件，不进 host 的日志。
- * 清理时认三种：停之前记下的子孙、supervisor 的进程组、环境变量里带着这个引擎数据目录的进程。最后一种
- * 管的是 supervisor 已经崩了的情况：实测 codex 换了进程组，它起的 git 在引擎崩了以后成了孤儿，
- * 进程树和进程组都找不到它们，只有继承来的数据目录变量还在。
+ * 清理时认三种：停之前记下的子孙、supervisor 的进程组、这个引擎数据目录上的进程（{@link processesOfEngine}）。
+ * 最后一种管的是 supervisor 已经崩了的情况：进程树和进程组都找不到成了孤儿的进程。
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
@@ -14,6 +13,7 @@ import {
   isProcessAlive,
   isProcessGroupAlive,
   listProcesses,
+  processesRunningIn,
   processesWithEnvironment,
   sendSignal,
 } from './process-tree.ts';
@@ -53,11 +53,27 @@ function describeExit(exit: EngineExit): string {
 }
 
 /**
- * 清掉还带着这个引擎数据目录的进程。上一个 host 被强杀（崩了、被 kill）时，它起的引擎没人收，会一直留在
- * 这里：同一个数据目录同时只有一个 host（`host.lock` 保证），所以找到的一定是遗留的，起自己的引擎之前清掉。
+ * 这个引擎数据目录上的进程。认两种，都要整个相等，不是前缀（用户自己那个引擎在 ~/.paseo，一定不能碰到）：
+ * - 环境变量里的引擎数据目录是它：CLI、终端这些子孙。实测 codex 换了进程组，它起的 git 在引擎崩了以后成了
+ *   孤儿，只有继承来的这个变量还在；
+ * - 工作目录是它、跑的是起引擎用的那个程序：supervisor 和 daemon。它们改了进程标题，macOS 上读不到环境变量
+ *   （2026-12-07 调试客户端就这样留下了孤儿引擎，新 host 连上去密码对不上，一直不可用）。
+ */
+async function processesOfEngine(engineHome: string): Promise<number[]> {
+  const [byEnvironment, byDirectory] = await Promise.all([
+    processesWithEnvironment(ENGINE_HOME_VARIABLE, engineHome),
+    processesRunningIn(engineHome, process.execPath),
+  ]);
+  return [...new Set([...byEnvironment, ...byDirectory])];
+}
+
+/**
+ * 清掉上一个 host 留在这个引擎数据目录上的进程。上一个 host 被强杀（崩了、被 kill）时，它起的引擎没人收，会一直
+ * 留在这里占着 socket：同一个数据目录同时只有一个 host（`host.lock` 保证），所以找到的一定是遗留的，起自己的
+ * 引擎之前清掉。
  */
 export async function clearEnginesUnder(engineHome: string): Promise<void> {
-  const leftovers = await processesWithEnvironment(ENGINE_HOME_VARIABLE, engineHome);
+  const leftovers = await processesOfEngine(engineHome);
   if (leftovers.length === 0) {
     return;
   }
@@ -138,7 +154,7 @@ export class EngineProcess {
 
   // 进程组里剩下的，加上还活着的子孙和孤儿（可能换了进程组），先 SIGTERM，等一会儿再 SIGKILL
   async #clearLeftovers(tree: readonly number[]): Promise<void> {
-    const orphans = await processesWithEnvironment(ENGINE_HOME_VARIABLE, this.#engineHome);
+    const orphans = await processesOfEngine(this.#engineHome);
     const members = [...new Set([...tree, ...orphans])];
     const isAnythingLeft = (): boolean =>
       isProcessGroupAlive(this.pid) || members.some((pid) => isProcessAlive(pid));
