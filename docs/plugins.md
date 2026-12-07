@@ -135,6 +135,8 @@ export function apply(ctx: Context): void {
 
 入口不 import 任何插件，只把两张表交给加载器 `ctx.installedPlugins`（需求 0106）：构建时 Vite 按 `plugins/bundled.json` 生成出厂插件表（每个有前端半的插件：清单内联、按包名 import 前端半），开发和测试构建另按 `tests/fixtures/plugins/test-build.json` 生成示例插件表，当第三方装。加载器对每个插件读清单、查格式和接口级别、查命名空间，import 前端半，起一个名字就是插件 id 的 fiber，挂上 `ctx.self`；import 失败、`apply` 抛错只有它不起，状态和原因在 `ctx.installedPlugins.list()` 里。
 
+对本机 host，`ctx.installedPlugins` 跟着它的插件表走（需求 0111，只读 `ctx.hosts.local()` 的 `plugins`，不另订话题）：`list()` 把页面装着的和只有 host 报的（比如只有后台半的）合成一份，每一项带 host 的原样报告（`host`）和页面前端半自己的状态（`clientState`），`state` 取两边里更差的；host 对某个插件报 `disabled`、`safe-mode`，页面就停它的前端半（登记撤掉，卡变占位），其余状态不动前端半；装插件之前先读本地缓存的 `plugins` 配置，写了停用的一开始就不起。`setEnabled`、`reload` 经本机 host 的 `plugins` 服务，状态等 host 推回来，不另有只改页面的路。设置的「插件」页签读的就是它。
+
 测试里装插件也走加载器：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 收清单和入口模块，跟页面上一样起名、挂身份。
 
 ### host

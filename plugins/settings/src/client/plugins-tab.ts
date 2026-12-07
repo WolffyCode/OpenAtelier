@@ -46,8 +46,8 @@ export function registerPluginsTab(ctx: Context): void {
       title: messages.ref('plugins'),
       icon: PLUGINS_ICON,
       color: 'orange',
-      // 一打开只有已安装的列表，点一个插件再往右开它的详情
-      columns: [{ width: 'list', components: [pluginsList.id] }],
+      // 一打开只有已安装的列表（一行里放名字、版本、角色、状态和开关，要比导航那一档宽），点一个插件再往右开它的详情
+      columns: [{ width: 'preview', components: [pluginsList.id] }],
       search: () => pluginSearchItems(ctx.installedPlugins.list()),
     }),
   );

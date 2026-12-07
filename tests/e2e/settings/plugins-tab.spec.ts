@@ -19,6 +19,7 @@ test.use({ locale: 'zh-CN' });
 
 const OPEN_SETTINGS_KEY = 'Meta+,';
 const NOTE_RECT = { col: 0, row: 0, w: 10, h: 8 };
+const LIST_MIN_WIDTH = 380;
 // 版本号里 + 后面的提交号是 8 位十六进制
 const COMMIT_PATTERN = /[0-9a-f]{8}/;
 
@@ -60,7 +61,9 @@ function switchOf(list: Locator, name: string): Locator {
 }
 
 test('已安装：页面装着的和只有后台半的各一行，版本号加通道小标、角色、状态', async ({ page }) => {
-  const { list } = await openPluginsTab(page);
+  const { settings, list } = await openPluginsTab(page);
+  // 一行要放名字、版本、角色、状态和开关，列表卡不能窄成导航那一档
+  expect((await settings.workbench.boxOf(list)).width).toBeGreaterThanOrEqual(LIST_MIN_WIDTH);
   await expect(list.getByText(/^\d+ 个 · 软件 0\.0\.0-alpha/)).toBeVisible();
   for (const name of ['设置', '对话', '目录树', '文件选择器', '对话内容显示', '假对话']) {
     await expect(nameButton(list, name)).toBeVisible();

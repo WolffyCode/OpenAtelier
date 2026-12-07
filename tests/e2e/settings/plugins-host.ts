@@ -14,8 +14,6 @@ export const DEMO_CARDS_PLUGIN = 'alice.demo-cards';
 export const DEMO_SETTINGS_PLUGIN = 'alice.demo-settings';
 /** 后台半起不来的第三方插件，和它的后台半抛的错。 */
 export const BROKEN_PLUGIN = { id: 'alice.broken', message: '示例：后台半起不来' };
-/** 要的插件接口级别比本机高的第三方插件。 */
-export const FUTURE_PLUGIN = 'alice.future';
 /** 手改文件存盘后，host 报出新状态、页面跟上要等多久。 */
 export const PLUGIN_STATE_WAIT = { timeout: 5000 };
 
@@ -37,7 +35,7 @@ export function disablePluginsInFile(
 }
 
 /** 页面上这个插件现在的状态（`ctx.installedPlugins`）。 */
-export function pluginStateOf(page: Page, pluginId: string): Promise<string | undefined> {
+function pluginStateOf(page: Page, pluginId: string): Promise<string | undefined> {
   return page.evaluate(
     (id) => globalThis.openatelierTest?.plugins.list().find((plugin) => plugin.id === id)?.state,
     pluginId,

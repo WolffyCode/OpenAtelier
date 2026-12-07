@@ -164,7 +164,7 @@ export function servicesOf(plugin: InstalledPlugin): readonly string[] {
 }
 
 /** 两半的状态不一样时分开写：前端是页面这边的，host 是本机 host 报的。 */
-export interface HalvesState {
+interface HalvesState {
   readonly client: string;
   readonly host: string;
 }

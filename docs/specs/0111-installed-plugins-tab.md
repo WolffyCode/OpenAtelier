@@ -30,12 +30,12 @@
 - [ ] A2：合起来的 `state`：本机 host 报 `disabled`、`safe-mode` 的以 host 的为准，压过别的；否则取页面和 host 两边里更差的一个（`failed` > `incompatible` > `waiting` > `running`）；host 报了不认识的状态，原样保留在 `state` 里。`state`、`role` 是 `string`，`sdk` 有 `isPluginState`、`isPluginRole` 判断认不认识。
 - [ ] A3：页面的前端半跟着本机 host：host 对某个插件报 `disabled` 或 `safe-mode`，页面停它的前端半（登记撤掉、开着的卡变占位）；改报 `running` 就重新起；host 报 `failed`、`waiting`、`incompatible` 时前端半不动，页面照自己的判断起；host 没报的插件（老 host、页面独有的示例插件）用页面自己的默认；`system` 角色的插件不会被停。
 - [ ] A4：页面装插件之前先读 `ctx.config` 里 `plugins` 分类（连上 host 之前是上次留在本地的值），写了 `enabled: false` 的非 `system` 插件一开始就不起；连上 host 以后以 host 报的为准。
-- [ ] A5：`ctx.installedPlugins` 有 `setEnabled(pluginId, isEnabled)` 和 `reload(pluginId)`，都经本机 host 的 `plugins` 服务；没有本机 host 时抛错，host 回的 `NOT_FOUND`、`CONFLICT` 原样抛出；`setEnabled` 不自己改页面的状态，等 host 推；`reload` 同时让页面重起这个插件的前端半。
+- [ ] A5：`ctx.installedPlugins` 有 `setEnabled(pluginId, isEnabled)` 和 `reload(pluginId)`，都经本机 host 的 `plugins` 服务；`setEnabled` 没有本机 host 时抛错，host 回的 `NOT_FOUND`、`CONFLICT` 原样抛出，也不自己改页面的状态，等 host 推；`reload`：host 报了这个插件就让 host 重起后台半，页面有它的前端半就重起前端半，两边都没有时抛错。
 - [ ] A6：`InstalledPluginsService` 里只改页面、不经 host 的停用路删掉，测试钩子的 `plugins` 只剩 `list()`；原来靠它停用插件的单测、端到端改成让（假）host 报停用，走跟正式一样的路。
 
 ### 界面零件
 
-- [ ] B1：`@openatelier/ui` 有通道小标：`alpha` 橙、`beta` 蓝、`release` 灰，同一通道里的序号写在小标里（`alpha.3`）；比软件的通道更前的小标描边突出（beta 软件上的 alpha 插件），更稳的不突出；颜色只用外观令牌。
+- [ ] B1：`@openatelier/ui` 有版本小标 `VersionTag`：三段号加通道小标：`alpha` 橙、`beta` 蓝、`release` 灰，同一通道里的序号写在小标里（`alpha.3`）；比软件的通道更前的小标描边突出（beta 软件上的 alpha 插件），更稳的不突出；颜色只用外观令牌。
 - [ ] B2：设置里的开关能灰掉（不可点），读屏读得出。
 
 ### 「插件」页签
@@ -73,6 +73,8 @@ host 的插件表只在 0112 的连接层维护一份（`HostConnectionInfo.plug
 ```ts
 readonly state: string;          // 原来是 PluginState；host 可能报更新的值
 readonly role: string;           // 原来是 PluginRole
+readonly diagnostics: readonly PluginDiagnosticInfo[];  // 原来是 PluginDiagnostic[]；码也是开放的字符串
+readonly icon?: string | undefined;          // 页面清单的 icon；页面没有它的清单时不写
 readonly requiredApi?: number | undefined;   // 页面清单的 engines.api；页面没有它的清单时不写
 readonly clientState: string | null;         // 页面前端半自己的状态；页面没有它的前端半时 null
 readonly host: PluginInfo | null;            // 本机 host 对它的原样报告，没报告 null
@@ -80,7 +82,7 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 
 页面和 host 都有的插件，`name`、`version`、`role`、`declared`、`registered`、`inject`、`contract` 取页面的（页面真正跑的、登记表按它分组的），后台这一半的事实（`hasHost`、`failures`、后台契约、host 的状态）只在 `host` 里，不复制一份；只有 host 报的插件，这些从 `host` 里取（`declared` 由 `components` 换成清单的写法，`registered`、`inject` 是空）。诊断是两边合起来、按「码加参数」去重。`state` 的合并规则见 A2，纯函数 `mergedStateOf` 单测。
 
-`sdk` 加 `isPluginState`、`isPluginRole`（跟 `isPluginServiceName` 并排），`PluginRole` 由常量表 `PLUGIN_ROLES` 推出。`InstalledPlugins` 接口加 `setEnabled`、`reload`。
+`sdk` 加 `isPluginState`、`isPluginRole`、`isPluginDiagnosticCode`（跟 `isPluginServiceName` 并排），`PluginRole` 由常量表 `PLUGIN_ROLES` 推出。`InstalledPlugins` 接口加 `setEnabled`、`reload`。host 起后台半连着失败的上限 `PLUGIN_MAX_FAILURES`（3）原来是 `host-core` 里的私有常量，现在放进 `sdk`：host 靠它停、详情卡靠它写「本次运行不再自动重试」，是同一个数，`host-core` 改成从 `sdk` 取。
 
 ### 前端半跟着 host
 
@@ -92,7 +94,7 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 
 ### 通道小标和「比软件更前」
 
-`ui` 的 `ChannelBadge`：入参是插件的完整版本号和软件的通道；由 `parseVersion` 取通道和序号，`RELEASE_CHANNELS` 的先后判断更前。颜色只用现有令牌：alpha 用 `warning`，beta 用 `link` 和 `info-soft`，release 用 `fg-muted` 和 `wash-2`。
+`ui` 的 `VersionTag`：入参是插件的完整版本号和软件的通道，写三段号加通道小标；由 `parseVersion` 取通道和序号，`isChannelAheadOf` 判断更前（通道的先后只在 `sdk` 的 `RELEASE_CHANNELS` 里写一处）。host 报来的版本号不一定合规，先用不抛错的 `isFullVersion` 判断，不是完整版本号的原样写出、空串不画。颜色只用现有令牌：alpha 用 `warning`，beta 用 `link` 和 `info-soft`，release 用 `fg-muted` 和 `wash-2`。设置的 `Switch` 加 `isDisabled`，用原生的 `disabled`，读屏读得出。
 
 ### 「插件」页签的结构
 
@@ -116,6 +118,7 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 
 ## 不在这一份里
 
+- 日志位置：设计的失败提示写「原因和日志位置」，页面不知道 host 的日志文件在哪（没有这条数据），只写原因和失败次数。
 - 内部引擎版本：设计要求「关于」画这一行，但 `welcome`、`PluginInfo` 里没有这个字段，引擎插件也没报；等协议加了字段再做（要改协议和引擎插件，不在 0111）。
 - 出厂版本、上一个版本、更新通道、存的东西、种类、列表上的过滤小条、构建日期：第 ② 步没有数据来源，设计也定了不画。
 - 安装、更新、回滚、卸载、插件商店；多 host 的切换（列表只管本机 host）；外壳级的全局安全模式提示条（需要新开登记位置）。
@@ -137,11 +140,16 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 
 实现里定的：
 
-| 默认                                                                          | 理由                                                               |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| 页面和 host 都有的插件，名字、版本、角色取页面的，host 的原样放在 `host`      | 一份事实只有一个出处；页面真正跑的是页面这份                       |
-| `setEnabled` 在没有本机 host 时抛错，host 不在线由调用代理回 `UNAVAILABLE`    | 调用方的界面据此把开关灰掉、写原因                                 |
-| 来源表里的 `isDisabled` 保留，意思是「host 还没报告这个插件时页面自己的默认」 | 测试构建里的示例设置插件要一开始停着，别的端到端才不会多出示例页签 |
+| 默认                                                                                                                                                         | 理由                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| 页面和 host 都有的插件，名字、版本、角色取页面的，host 的原样放在 `host`                                                                                     | 一份事实只有一个出处；页面真正跑的是页面这份                                                                   |
+| `setEnabled` 在没有本机 host 时抛错，host 不在线由调用代理回 `UNAVAILABLE`                                                                                   | 调用方的界面据此把开关灰掉、写原因                                                                             |
+| 插件的图标取页面清单的 `icon`（`InstalledPlugin.icon`），没写或图标表里没有、以及只有后台半的，用拼图                                                        | 清单里本来就有这个字段，不用再造一份                                                                           |
+| 列表只有开关能开关：系统插件写「锁定」；安全模式下第三方的开关灰着，但仍显示开着                                                                             | 安全模式下配置里仍是启用，只是这次运行没起                                                                     |
+| 详情卡里「会加的东西」每种取「实际登记的」和「清单声明的」里多的那个数；「用到的服务」是 `inject` 的，有后台半的再加「在 host 上跑代码」                     | 起着的按实际登记算，停着的也看得到声明的组件；`inject` 是页面这边看得到的，host 后台半 inject 了什么 host 不报 |
+| 「通用」的模型 `createGeneralModel` 收 `{ version, api }`（`ctx.app` 的两项），本机 host 报的最老一级由模型自己从 `ctx.hosts` 读，没有到 host 的连接时当没报 | 模型测试不用凑整个 `ctx.app`                                                                                   |
+| 测试里「卸掉一个插件」就是让假本机 host 报它停用，页面把前端半停掉（`createTestLocalHost`、`createTestInstalledPlugins`）                                    | 跟正式一样走 host 的状态，不留只给测试的路                                                                     |
+| 来源表里的 `isDisabled` 保留，意思是「host 还没报告这个插件时页面自己的默认」                                                                                | 测试构建里的示例设置插件要一开始停着，别的端到端才不会多出示例页签                                             |
 
 ## 验收记录
 
