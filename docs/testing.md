@@ -44,7 +44,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                                                                                                         |
 | `pnpm check:engine`           | 引擎契约测试和主链路验收；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，`--engine-tarballs <目录>` 对着本地打好的引擎包跑（上游还没发版时预演），仓库里的文件都不变 |
 
-快检（`pnpm check:quick`，交给攒批之前在分支上跑）：11 项静态检查、单测（不带覆盖率，比合并门槛少了覆盖率和端到端）。快检和合并门槛都按改动挑着跑，见下面「按改动挑测试」。哪些进合并门槛（攒批时在批次分支上一批跑一遍）：11 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后跑 `pnpm check:after-merge`（它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出刚合的提交跑，主检出马上能接着合；攒批一批跑一次），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
+快检（`pnpm check:quick`，交给攒批之前在分支上跑）：12 项静态检查、单测（不带覆盖率，比合并门槛少了覆盖率和端到端）。快检和合并门槛都按改动挑着跑，见下面「按改动挑测试」。哪些进合并门槛（攒批时在批次分支上一批跑一遍）：12 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后跑 `pnpm check:after-merge`（它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出刚合的提交跑，主检出马上能接着合；攒批一批跑一次），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
 
@@ -54,7 +54,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **只改了插件**：单测跑这个插件和照工作区依赖图依赖它的应用（不带覆盖率）；Chromium 端到端跑这个插件对应的几组（表在 `affected.ts` 里，表里没有的插件端到端跑全量）加两条冒烟（页面能打开且控制台没报错、英文界面列出所有插件登记的卡片）；lint 查同样的包，格式只查改到的文件。
 - **只改了端到端用例**：跑它所在的那一组加冒烟；改到端到端共用的辅助代码就跑全量端到端。Mac 客户端和主链路验收的用例门槛里本来就不跑。
 - **只改了文档**：只跑静态检查，不跑单测和端到端。
-- 类型检查、依赖边界、没人用的代码、重复代码、本机路径、引擎名、写死的颜色和字号、密钥、分支约定这 9 项静态检查一直查整个仓库；引擎契约测试和主链路验收照上面的规则跟着跑。
+- 类型检查、依赖边界、没人用的代码、重复代码、本机路径、引擎名、写死的颜色和字号、密钥、分支约定、插件合规这 10 项静态检查一直查整个仓库；引擎契约测试和主链路验收照上面的规则跟着跑。
 
 挑选只看 `package.json` 里写的依赖，运行时才连上的关系看不到，会漏：两个插件登记了同一个快捷键或命令、外壳的用例里出现某个插件登记的菜单项、用例在运行时读别的包的文件、覆盖率掉到门槛以下。冒烟用例接住注册时报错和卡片清单这两类；其余的由合并后检查接住：凭据里记着这一轮是不是挑着跑的，挑着跑的树（或者找不到凭据的）合进 `alpha` 以后，`pnpm check:after-merge` 再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端，挂了照常马上拉 `fix/` 分支修。怀疑挑漏了，随时 `pnpm check:merge --full`。
 
@@ -107,7 +107,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
 
-- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），按 `tests/fixtures/plugins/test-build.json` 当第三方装上示例卡片（`alice.demo-cards`）、挂上测试钩子；示例设置页签（`alice.demo-settings`）也装上，但页面自己的默认是停着；没有 host 时它一直停着，接上报了它的 host（`apps/host/src/testing/installed-plugins-host.ts`）以后跟着 host 走，启用、停用经 host 写 `config/plugins.json`：端到端里手改这个文件（`tests/e2e/settings/plugins-host.ts`）或点设置里的开关，跟用户一样（需求 0111）。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），按 `tests/fixtures/plugins/test-build.json` 当第三方装上示例卡片（`alice.demo-cards`）、挂上测试钩子；示例设置页签（`alice.demo-settings`）也装上，但页面自己的默认是停着；没有 host 时它一直停着，接上报了它的 host（`apps/host/src/testing/installed-plugins-host.ts`）以后跟着 host 走，启用、停用经 host 写 `config/plugins.json`：端到端里手改这个文件（`tests/e2e/settings/plugins-host.ts`）或点设置里的开关，跟用户一样（需求 0111）。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。示例设置的配置仅由测试 host 登记，开发 host 只装出厂清单；开发模式下「一张卡」的开关不能持久化，写失败会在卡内提示，其他布局示例只改内存状态。
 - **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读页面上插件的状态，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
 - **正式构建里没有它们**：`apps/web/build.test.ts`（Node 项目）分别跑正式构建和测试构建，核对产物里有没有示例卡片和测试钩子的代码。
 

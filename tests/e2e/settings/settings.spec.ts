@@ -97,6 +97,7 @@ test.describe('设置（需求 0048）', () => {
       ]);
       await settings.selectTab('一张卡');
       const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
       await toggle.click(WITHOUT_SCROLLING);
       await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
@@ -178,4 +179,29 @@ test.describe('设置（需求 0048）', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByText('还没有画布')).toBeVisible();
   });
+});
+
+// 示例设置的开关要写进 host 的配置：host 没了就写不进去，失败写在卡内、不冒成没人接的错误（需求 0109）
+test('示例设置写入失败显示在卡内，不产生未处理错误', async ({ page }) => {
+  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const host = await startPluginsHost();
+  try {
+    const settings = await openConnectedSettings(page, host);
+    await settings.enableDemoTabs(host);
+    await settings.selectTab('一张卡');
+    await host.stop();
+    await expect
+      .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
+      .toBe('offline');
+    const card = settings.card('一张卡');
+    const toggle = card.getByRole('switch', { name: '边写边匹配' });
+    await toggle.click(WITHOUT_SCROLLING);
+    await expect(card.getByRole('alert')).toContainText('设置没有保存');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(errors).toEqual([]);
+  } finally {
+    await host.stop();
+  }
 });

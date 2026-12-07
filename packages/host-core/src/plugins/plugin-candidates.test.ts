@@ -149,3 +149,18 @@ describe('第三方插件的目录', () => {
     await expect(readPluginDirectory(directory)).rejects.toThrow(/id/);
   });
 });
+
+test('发现 shared 只保存加载入口，不提前执行模块', async () => {
+  const directory = join(root, 'configured');
+  await writePlugin(directory, { manifest: manifestOf('alice.configured'), halves: ['client'] });
+  await mkdir(join(directory, 'src', 'shared'));
+  await writeFile(
+    join(directory, 'src', 'shared', 'index.ts'),
+    "throw new Error('shared 尚不可执行');",
+  );
+  const candidate = await readPluginDirectory(directory);
+  expect(candidate.hasClient).toBe(true);
+  expect(candidate.loadHost).toBeUndefined();
+  expect(candidate.loadShared).toBeTypeOf('function');
+  await expect(candidate.loadShared?.()).rejects.toThrow('shared 尚不可执行');
+});

@@ -29,6 +29,60 @@ export function apply(ctx: Context): void {
 
 后台半也是一个插件，`inject: ['remote']`，在 `apply` 里提供服务。
 
+## 插件目录规范
+
+```text
+plugins/<名字>/                  名字是插件 id 中点后面的部分
+├── plugin.json                  清单是 id、版本的唯一出处
+├── package.json                 @openatelier/plugin-<名字>，不写 version
+├── README.md                    职责和需求文档入口
+├── src/
+│   ├── client/index.ts          前端半，只导出 inject、apply
+│   │   ├── models/              纯模型，单测写在源码旁
+│   │   └── views/               视图和 CSS Modules
+│   ├── host/index.ts            后台半，只导出 inject、apply
+│   └── shared/index.ts          两半共用的契约和声明
+├── i18n/                        defineMessages，中英文键相同
+├── assets/                      有静态资源才建，通过 import 引用
+└── e2e/                         插件自己的端到端测试
+```
+
+只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。打包第三方资源时把许可写在 `THIRD_PARTY_NOTICES.md`。
+
+- **插件状态在 `apply` 内创建，跟着 fiber 走**，不放模块顶层；需长期保留的状态用配置或状态服务。
+- **登记都在 `apply` 里一次完成**，不等 host 连接、不延迟到回调。以后构建只调用 `apply` 来记录登记，晚登记会让确认页和插件详情缺项。这两条由作者自查。
+- 一插件只有一个前端入口、一个后台入口；要单独区分版本的功能拆成插件。
+- `inject` 是字符串字面量数组，名字来自 SDK 的 `PLUGIN_SERVICES`；该半模型、视图用到的必需服务也写进去。用到了却没声明报错，声明了没用报警告。
+- 配置从 `src/shared/index.ts` 导出 `config`，分类名等于自己的完整插件 id；核心短名只能由核心声明。当前未接入配置加载的插件不必建这一项。声明必须能静态核对：入口直接导出、按名字导出本地定义或导入值、从 shared 内的相对文件按名字重导出都支持（含别名）；值必须直接调用 `defineConfig({ … })`，顶层 `category` 用字面量或同文件顶层 const 字面量，允许 `as const`。不执行工厂函数、计算或跨文件分类名常量；核对不了时报「无法静态核对 config」。不支持星号导出；分类只在 shared 声明，一个插件只有一类，嵌套 schema 的 category 字段不受此规则约束。
+
+### 检查和存量基线
+
+`pnpm check:plugins` 随 `pnpm check` 和快检运行：复用 SDK 严格检查清单、核对目录和入口，查深路径导入、入口全局、浏览器存储、平台信息、剪贴板、组件类型和配置分类。导入只能用公开入口，合法子路径取自包的 `exports`。依赖方向和模型的平台隔离仍由依赖门禁、lint、类型检查负责。
+
+| 规则              | 检查内容                                                                     |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `bundled-plugin`  | 每个出厂项必须对应 `plugins/<名字>/plugin.json`，且清单 id 与出厂项一致。    |
+| `initial-version` | 第一次送 beta 前插件版本必须是 `0.0.0`；发版脚本升版本时要同时替换这条规则。 |
+
+源码检查不执行插件：通过词法扫描排除注释，字符串中的示例代码不算能力访问；服务对照只认名为 `ctx` 的变量（含可选链）和从 ctx 解构服务；参数改名或直接在参数位置解构不参与对照。组件检查模型声明的 type，以及符合类型 id 格式的 type 字面量，不把 MIME 当组件。动态拼接、别名传播、从 navigator 解构属性仍需自查，不把静态检查当隔离机制。词法扫描依赖 `typescript/unstable/ast`，升级 TypeScript 时要复验源码扫描测试。
+
+公共层检查只扫 `packages/*/src`、`apps/*/src` 的 TS/TSX 字符串和导入，禁止写实际清单中的插件 id、其类型 id 和插件包名。测试、测试夹具、testkit、注释不扫描；核心类型 id 和单独的命名空间前缀不算插件。入口的包依赖收紧留给后续构建需求。
+
+现存违规在 `scripts/plugins-baseline.json` 按「规则|文件 → 处数」登记，仅允许下降。新增、增多报错；修掉后运行 `pnpm check:plugins --lower-baseline` 下调，命令不会增加额度。具体存量以基线文件为准；每个额外导出各计一处，后续迁移在各自需求内完成。
+
+目前没有废弃项。第一次废弃服务、贡献或清单字段时，同一份需求在 SDK 的唯一声明上加 `deprecated: { since; use? }` 并补检查；移除声明后按未知项报错，不另建一份废弃名单。
+
+### 创建骨架
+
+```sh
+pnpm new:plugin sample --author alice --spec 0120
+pnpm install
+```
+
+作者必须显式指定，生成 `plugins/sample/`，插件 id 为 `alice.sample`。`--spec` 可选，给了才创建需求文档空模板；已有目录、已占用的编号不会覆盖；名称沿用 SDK 的插件 id 规则，`openatelier.core` 是核心保留身份，不能生成插件。骨架含当前接口级别、`0.0.0` 清单、最小卡片、字典、模型单测、类型检查配置和可入库的 e2e 说明；全部生成文件使用工作区 Prettier 配置格式化；按提示更新锁文件，和骨架一起提交，再交给组件开发分支。
+
+作者写 `openatelier` 时脚本仅提示向出厂清单登记，不修改 `plugins/bundled.json`；登记前 `check:plugins` 会报 `reserved-namespace`；出厂清单由维护者通过独立需求修改。
+
 ## 清单 plugin.json
 
 每个插件根目录一份，手写、入库；`packages/sdk/plugin.schema.json` 是它的 JSON Schema，`$schema` 指过去编辑器就有补全（改了 `sdk` 里清单的声明跑 `pnpm write:plugin-schema`）。
@@ -123,9 +177,31 @@ export function apply(ctx: Context): void {
 
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。
 
-## 还没有的
+## 插件自己的配置
 
-组件还存不了自己的设置：配置现在只有系统的三类（`general`、`keybindings`、`models`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
+用户要查看、手改和同步的设置放进配置。一个插件一类，在 `src/shared/index.ts` 导出 `config`，分类名必须等于插件 id：
+
+```ts
+import { defineConfig, z } from '@openatelier/sdk';
+
+export const config = defineConfig({
+  category: 'carol.regex',
+  version: 1,
+  schema: z.object({ isLive: z.boolean().default(false) }),
+});
+```
+
+模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。完整例子见 `tests/fixtures/plugins/demo-settings` 的「一张卡」。
+
+host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
+
+插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类；加载 shared 失败同样只影响配置，插件仍照常加载。
+
+权限由发起调用的一端按真实插件身份检查，组件模型也认到登记它的插件名下：所有插件能读核心分类（`general`、`keybindings`、`models`、`appearance`、`plugins`），只有出厂角色为 `system` 的插件能写；插件分类仅其自己能读写，越界抛 `PERMISSION_DENIED`。核心调用不限制。这是受信任插件之间防误用的约定，不是恶意代码隔离。
+
+插件自己记的临时状态、最近打开等机器相关数据不放进配置，状态存储另行实现。
+
+## 还没有的
 
 从目录安装、按版本加载、热重载随插件机制往后做；做好以后换的是怎么装，上面的写法不变。
 

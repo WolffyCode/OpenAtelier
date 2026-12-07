@@ -6,7 +6,7 @@ import {
   type PluginManifest,
   type PluginRole,
 } from '@openatelier/sdk';
-import type { Fiber } from 'cordis';
+import type { Context, Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
 import { createChangeNotifier } from '../notifier.ts';
 
@@ -35,6 +35,7 @@ interface MutableActivity extends PluginActivity {
  */
 export class PluginRoster {
   private readonly byFiber = new WeakMap<Fiber, MutableActivity>();
+  private readonly byComponent = new Map<string, MutableActivity>();
   private readonly changes = createChangeNotifier();
 
   /** 加载器起插件时调：这个 fiber 和它下面的都算这个插件。返回这一次攒下的东西，插件重起时换一份新的。 */
@@ -59,14 +60,43 @@ export class PluginRoster {
       return () => undefined;
     }
     this.assertDeclared(activity, kindName, id);
+    if (kindName === 'components') {
+      if (this.byComponent.has(id)) {
+        throw new Error(`组件 ${id} 已经有插件归属，不能重复登记`);
+      }
+      this.byComponent.set(id, activity);
+    }
     const ids = activity.registered.get(kindName) ?? [];
     activity.registered.set(kindName, [...ids, id]);
     this.changes.notify();
     return () => {
+      if (kindName === 'components') {
+        this.byComponent.delete(id);
+      }
       const remaining = (activity.registered.get(kindName) ?? []).filter((each) => each !== id);
       activity.registered.set(kindName, remaining);
       this.changes.notify();
     };
+  }
+
+  /**
+   * 外壳在模型 create 之前调用：按实际组件登记认领模型及其子 fiber，不按类型名前缀猜身份。
+   * 不是插件登记的组件不认领；归属随模型上下文销毁而撤销，已有直接归属时拒绝覆盖。
+   */
+  adopt(context: Context, componentId: string): void {
+    const activity = this.byComponent.get(componentId);
+    if (activity === undefined) {
+      return;
+    }
+    if (this.byFiber.has(context.fiber)) {
+      throw new Error(`模型 ${context.fiber.name} 已经有插件归属，不能再次认领`);
+    }
+    context.effect(() => {
+      this.byFiber.set(context.fiber, activity);
+      return () => {
+        this.byFiber.delete(context.fiber);
+      };
+    }, `plugin ownership: ${componentId}`);
   }
 
   /** 有插件登记或撤掉了什么、记了诊断就调 `listener`；返回取消订阅的函数。 */

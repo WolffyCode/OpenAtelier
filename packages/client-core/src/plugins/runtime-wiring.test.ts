@@ -7,6 +7,7 @@ import { createTestHosts, TEST_ENDPOINT, TEST_HOST_ID, type TestHosts } from '..
 import { createClientRoot, startWorkbench } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import { TEST_APP } from './app-info.ts';
+import { PluginRoster } from './plugin-roster.ts';
 import { testHostReport, testSourceOf } from './testing.ts';
 
 const BOARD = 'alice.board';
@@ -34,6 +35,7 @@ async function startWired(order: Order) {
   };
   const early = order === 'hosts-first' ? connect() : undefined;
   const runtime = await startWorkbench({
+    roster: new PluginRoster(),
     root,
     firstCanvas: { name: '画布 1', icon: 'square' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
