@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from 'react';
 import { useDrag } from '../canvas/drag-store.ts';
+import { isPointerDragging } from '../drag/pointer-drag.ts';
 import { messages } from '../messages.ts';
 import { useTabNotice } from '../runtime-hooks.ts';
 import type { CardActions } from './card-actions.ts';
@@ -161,7 +162,7 @@ function isStripOverflowing(strip: HTMLElement): boolean {
 
 // 鼠标滚轮是竖着滚的，画布会把它转成画布横滚（useWheelToHorizontal）。页签条放不下时，停在它上面的滚轮整个归它：
 // 不然只有鼠标的人看不到滚出去的页签；滚到头了也停住，不带动画布（需求 0073）。放得下时它就是标题栏的一部分，照旧交给画布。
-// 触控板横扫由浏览器滚页签条，到头了由 overscroll-behavior 拦住
+// 触控板横扫由浏览器滚页签条，到头了由 overscroll-behavior 拦住。按着 Shift、正拖着东西时归画布（需求 0082）
 function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStrip: boolean): void {
   useEffect(() => {
     const strip = stripRef.current;
@@ -170,7 +171,8 @@ function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStr
     }
     const handleWheel = (event: WheelEvent): void => {
       const isMostlyVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-      if (!isMostlyVertical || !isStripOverflowing(strip)) {
+      const isForArea = event.shiftKey || isPointerDragging();
+      if (!isMostlyVertical || isForArea || !isStripOverflowing(strip)) {
         return;
       }
       event.preventDefault();
