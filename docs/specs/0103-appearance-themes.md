@@ -226,3 +226,8 @@ export interface AppearanceService {
 | 令牌命名、`theme.css` 只留常量                           | `THEME_COLOR_NAMES` 是唯一来源，`define-theme.test.ts` 查主题给全；`theme.css` 里一个颜色、字号都没有（门禁基线里没有它）                                                                                                                               |
 | 改名一次做完                                             | `git grep -E -- '--oa-(font-size                                                                                                                                                                                                                        | font-mono | highlight | surface[0-4] | page)'` 只剩本文档里的改名说明；浏览器单测全量跑过（贴默认外观后，深色下断言颜色的组件测试照旧过） |
 | `check:style-tokens` 门禁和基线                          | `scripts/check-style-tokens.test.ts` 17 条（查哪些文件、颜色、字号、注释和选择器不算、放行、TS 字符串、多了少了新文件、改小不改大、基线表格式）；`scripts/lib/gate-plan.test.ts` 11 项；分支上 `pnpm check:style-tokens` 通过（49 个文件、723 处）      |
+
+另外两处：
+
+- 维护者的 Mac mini 上家目录和废纸篓在外置卷上，`packages/host-core/src/fs/trash.test.ts`、`apps/host/src/file-service.test.ts` 里真移进废纸篓的用例原来把文件建在系统盘的临时目录里，跨卷移不进去。这份分支顺手修了测试（把这类文件建在废纸篓所在的卷上），这台机器上的门槛靠它通过；产品代码没动。
+- 端到端 `tests/e2e/file-tree/file-tree.spec.ts` 的 0087 那条改了：默认界面字号 16 以后，没打开文件夹的目录树卡在默认大小下装不下「最近打开」列表，第二项的 × 在卡的下边外面，不滚动的点击点不到。改成先只在卡里滚到它（不动画布）再点；卡里的占位本来就能滚。
