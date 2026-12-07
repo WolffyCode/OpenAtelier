@@ -330,6 +330,21 @@ describe('设置里的按键', () => {
     await expect.element(settingsRegion).toBeVisible();
   });
 
+  test('插件登记的全局快捷键也截下、不做事（需求 0089）', async () => {
+    const { runtime } = await openLevels();
+    const presses: string[] = [];
+    runtime.shortcuts.register({
+      id: 'openatelier.files/quick-open',
+      title: '快速打开文件',
+      keys: ['Meta+P'],
+      run: () => {
+        presses.push('quick-open');
+      },
+    });
+    expect(isIntercepted('p', 'KeyP')).toBe(true);
+    expect(presses).toEqual([]);
+  });
+
   test('焦点所在的卡声明了同一个键就归它', async () => {
     await openSettings();
     const field = settingsCard(FORM_TITLE).getByRole('textbox', { name: FORM_FIELD });

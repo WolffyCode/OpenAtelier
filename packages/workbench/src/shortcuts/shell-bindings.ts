@@ -8,6 +8,7 @@ import {
   type ShortcutBinding,
   type ShortcutOverrides,
 } from '@openatelier/sdk';
+import type { WorkbenchRuntime } from '@openatelier/client-core';
 import { useKeyboardSettings } from '@openatelier/ui';
 
 /** 外壳的一条快捷键放进某一层：生效的键按覆盖表算，接住时做 `run`。 */
@@ -18,6 +19,20 @@ export function shellBinding(
 ): ShortcutBinding {
   const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, shortcut);
   return { id, keys: effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, overrides), run };
+}
+
+/**
+ * 插件登记的全局快捷键（需求 0089），跟外壳的全局键放在同一层：生效的键按覆盖表算，接住时调登记的 `run`（出错只记日志）。
+ */
+export function pluginGlobalBindings(
+  runtime: WorkbenchRuntime,
+  overrides: ShortcutOverrides,
+): ShortcutBinding[] {
+  return runtime.shortcuts.globalShortcuts().map((shortcut) => ({
+    id: shortcut.id,
+    keys: effectiveKeys(shortcut.id, shortcut.keys, overrides),
+    run: () => shortcut.run(),
+  }));
 }
 
 /**

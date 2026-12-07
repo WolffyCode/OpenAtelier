@@ -2,8 +2,9 @@ import type { ShortcutScope } from '@openatelier/sdk';
 import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@openatelier/ui';
 import { useCallback, useEffect } from 'react';
 import { CANVAS_SHORTCUTS } from '../canvas/canvas-shortcuts.tsx';
-import { shellBinding } from '../shortcuts/shell-bindings.ts';
+import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
+import { useWorkbench } from '../workbench-context.ts';
 import { CARD_SELECTOR } from './card-navigation.ts';
 
 const ESCAPE = 'Escape';
@@ -12,9 +13,11 @@ function doNothing(): void {}
 
 /**
  * 设置开着时的按键分层（需求 0048），从里到外：焦点所在的卡里组件画的弹层 → 这张卡的组件 → 设置页自己（⌘F 搜索）。
- * 画布的键在最外面截下、不做事：画布卸掉了，没人截的话 Mac 客户端里 ⌘W 会落到默认菜单去关窗口。
+ * 画布的键（连同插件登记的全局快捷键，需求 0089）在最外面截下、不做事：画布卸掉了，没人截的话 Mac 客户端里 ⌘W 会落到
+ * 默认菜单去关窗口。
  */
 export function useSettingsScopes(focusSearch: () => void): void {
+  const { runtime } = useWorkbench();
   const { overrides } = useKeyboardSettings();
   const collect = useCallback<CollectScopes>(
     (target, scopeOf) => {
@@ -30,7 +33,13 @@ export function useSettingsScopes(focusSearch: () => void): void {
       const hiddenCanvas: ShortcutScope = {
         layer: 'global',
         isBlocking: false,
-        bindings: CANVAS_SHORTCUTS.map((name) => shellBinding(name, overrides, doNothing)),
+        bindings: [
+          ...CANVAS_SHORTCUTS.map((name) => shellBinding(name, overrides, doNothing)),
+          ...pluginGlobalBindings(runtime, overrides).map((binding) => ({
+            ...binding,
+            run: doNothing,
+          })),
+        ],
       };
       return [
         ...(isInCardPopup ? [BLOCKING_POPUP] : []),
@@ -39,7 +48,7 @@ export function useSettingsScopes(focusSearch: () => void): void {
         hiddenCanvas,
       ];
     },
-    [overrides, focusSearch],
+    [runtime, overrides, focusSearch],
   );
   usePageScopes(collect);
 }
