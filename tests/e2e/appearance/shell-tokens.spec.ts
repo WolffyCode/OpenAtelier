@@ -1,11 +1,10 @@
 // 外壳、菜单、设置页、示例卡片的样式都跟着外观走（需求 0105）：接真 host 进程，数据目录是临时的
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { THEME_COLOR_NAMES } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { writeConfigFile } from '../settings/config-files.ts';
 import { SettingsUnderTest } from '../settings/settings-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -39,11 +38,6 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await host.stop();
 });
-
-async function writeAppearance(values: Record<string, unknown>): Promise<void> {
-  await mkdir(join(host.home, 'config'), { recursive: true });
-  await writeFile(join(host.home, 'config', 'appearance.json'), JSON.stringify(values));
-}
 
 /** 等页面贴上这个界面字号、这种明暗的外观。 */
 async function expectAppearance(page: Page, expected: { scheme: string; uiFontSize: number }) {
@@ -260,7 +254,7 @@ function clippedTexts(page: Page): Promise<string[]> {
 test('浅色：外壳、菜单、联动、设置页、示例卡片的颜色都来自主题令牌，没有写死的残留', async ({
   page,
 }) => {
-  await writeAppearance({ theme: LIGHT_THEME_ID });
+  await writeConfigFile(host, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
   await connectHost(page, host);
   await expectAppearance(page, { scheme: 'light', uiFontSize: DEFAULT_UI_FONT_SIZE });
   const findings: string[] = [];
@@ -276,7 +270,11 @@ for (const uiFontSize of [SMALLEST_UI_FONT_SIZE, LARGEST_UI_FONT_SIZE]) {
   test(`界面字号 ${uiFontSize}：外壳、菜单、联动、设置页、示例卡片里的字都不被切`, async ({
     page,
   }) => {
-    await writeAppearance({ theme: LIGHT_THEME_ID, uiFontSize });
+    await writeConfigFile(
+      host,
+      'appearance',
+      JSON.stringify({ theme: LIGHT_THEME_ID, uiFontSize }),
+    );
     await connectHost(page, host);
     await expectAppearance(page, { scheme: 'light', uiFontSize });
     const findings: string[] = [];
