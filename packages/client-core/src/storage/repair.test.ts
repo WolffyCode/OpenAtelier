@@ -12,7 +12,7 @@ const CONTEXT: RepairContext = {
   unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
 };
 
-const NOTE = { kind: 'content', component: 'openatelier.demo/note', params: {} } as const;
+const NOTE = { kind: 'content', component: 'alice.demo-cards/note', params: {} } as const;
 
 function cardOf(name: string, rect: { col: number; row: number; w: number; h: number }) {
   return {

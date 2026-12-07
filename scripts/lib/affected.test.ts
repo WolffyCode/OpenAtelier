@@ -9,7 +9,7 @@ const PACKAGES: readonly WorkspacePackage[] = [
   { dir: 'plugins/agents', dependencies: ['packages/sdk', 'packages/ui'] },
   { dir: 'plugins/files', dependencies: ['packages/sdk', 'packages/ui'] },
   { dir: 'plugins/engine', dependencies: ['packages/sdk'] },
-  { dir: 'plugins/preset-default', dependencies: ['packages/sdk'] },
+  { dir: 'plugins/word-count', dependencies: ['packages/sdk'] },
   { dir: 'apps/web', dependencies: ['plugins/agents', 'plugins/files', 'packages/ui'] },
   { dir: 'apps/host', dependencies: ['plugins/engine', 'packages/sdk'] },
   { dir: 'apps/desktop', dependencies: ['apps/host', 'apps/web'] },
@@ -61,10 +61,10 @@ describe('只改了插件：挑这个插件和依赖它的包', () => {
   });
 
   test('表里没有对应端到端用例组的插件：端到端跑全量，单测照样挑', () => {
-    const selection = selectTests(changed('plugins/preset-default/src/index.ts'), PACKAGES);
+    const selection = selectTests(changed('plugins/word-count/src/index.ts'), PACKAGES);
     expect(selection).toMatchObject({
       isFull: false,
-      unitDirs: ['plugins/preset-default'],
+      unitDirs: ['plugins/word-count'],
       e2eTargets: 'all',
     });
   });

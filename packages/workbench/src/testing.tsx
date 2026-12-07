@@ -1,18 +1,19 @@
 import {
-  createCardId,
-  createClientRoot,
-  createMemoryPage,
-  createTabId,
-  scrollViewOf,
-  startWorkbench,
-  VISIBLE_COLS,
   type CanvasHandle,
   type CardState,
   type CardStatus,
   type CreateBlankCardInput,
+  createCardId,
+  createClientRoot,
+  createMemoryPage,
+  createTabId,
   type FloatBox,
   type GridRect,
+  scrollViewOf,
+  startWorkbench,
   type StoragePlatform,
+  TEST_APP,
+  VISIBLE_COLS,
   type WorkbenchOptions,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
@@ -117,7 +118,7 @@ export function testWorkbenchOptions(
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
   };
 }
 

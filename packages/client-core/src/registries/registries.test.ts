@@ -1,6 +1,7 @@
 import { defineCardType, defineComponent, defineModel, z, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import { CardTypeRegistryService } from './card-type-registry.ts';
 import { ComponentRegistryService } from './component-registry.ts';
 
@@ -30,10 +31,11 @@ function cardType(id: string, component = 'openatelier.test/note') {
 
 function setUp() {
   const root = new RootContext();
+  const roster = new PluginRoster();
   return {
     root,
-    components: new ComponentRegistryService(root),
-    cardTypes: new CardTypeRegistryService(root),
+    components: new ComponentRegistryService(root, roster),
+    cardTypes: new CardTypeRegistryService(root, roster),
   };
 }
 

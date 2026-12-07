@@ -1,4 +1,5 @@
 import * as filePicker from '@openatelier/plugin-file-picker';
+import filePickerManifest from '@openatelier/plugin-file-picker/plugin.json' with { type: 'json' };
 import { hostIdSchema, type PickOptions } from '@openatelier/sdk';
 import { createFakeFileService } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
@@ -19,21 +20,22 @@ function option(name: string) {
 
 /** 起工作台、装上文件选择器（数据来自假文件服务），把界面画出来。 */
 function renderPicker(): ReturnType<typeof renderWithPlugins> {
-  return renderWithPlugins((root) => {
-    root.provide(
-      'fs',
-      createFakeFileService({
-        hostId: HOST_ID,
-        home: HOME,
-        entries: {
-          [`${DEV}/liwa`]: 'dir',
-          [`${DEV}/quartz`]: 'dir',
-          [`${DEV}/notes.md`]: 'file',
-          [`${DEV}/todo.md`]: 'file',
-        },
-      }).proxy,
-    );
-    root.plugin(filePicker);
+  return renderWithPlugins({
+    services: (root) =>
+      root.provide(
+        'fs',
+        createFakeFileService({
+          hostId: HOST_ID,
+          home: HOME,
+          entries: {
+            [`${DEV}/liwa`]: 'dir',
+            [`${DEV}/quartz`]: 'dir',
+            [`${DEV}/notes.md`]: 'file',
+            [`${DEV}/todo.md`]: 'file',
+          },
+        }).proxy,
+      ),
+    plugins: [{ manifest: filePickerManifest, module: filePicker, role: 'builtin' }],
   });
 }
 

@@ -1,17 +1,18 @@
 import type { TabContent } from '@openatelier/client-core';
-import type { TabId } from '@openatelier/sdk';
+import { formatMessage, type PluginState, type TabId } from '@openatelier/sdk';
 import {
   Button,
   themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
+  useDisplayText,
   useText,
   webViewComponentOf,
   type ContentSize,
 } from '@openatelier/ui';
 import { createElement, useCallback, useState, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { useIsTabActive, useTabContent } from '../runtime-hooks.ts';
+import { useDeclaringPlugin, useIsTabActive, useTabContent } from '../runtime-hooks.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './card.module.css';
 
@@ -40,6 +41,31 @@ function Notice(props: {
       {props.children}
     </div>
   );
+}
+
+// 插件的状态在占位上怎么说：按状态取文案的键
+const PLUGIN_STATE_TEXT = {
+  running: 'pluginRunning',
+  disabled: 'pluginDisabled',
+  incompatible: 'pluginIncompatible',
+  failed: 'pluginFailed',
+  waiting: 'pluginWaiting',
+  'safe-mode': 'pluginSafeMode',
+} as const satisfies Record<PluginState, keyof ReturnType<typeof messages.pick>>;
+
+/** 组件没登记：按清单查出是哪个插件的、它现在怎么了（需求 0106）；查不到就只说打不开。 */
+function MissingComponentNotice(props: { readonly componentId: string }): ReactNode {
+  const text = useText(messages);
+  const display = useDisplayText();
+  const plugin = useDeclaringPlugin(props.componentId);
+  if (plugin === undefined) {
+    return <Notice title={text.contentMissing} detail={props.componentId} />;
+  }
+  const title = formatMessage(text.needsPlugin, {
+    name: display(plugin.name),
+    state: text[PLUGIN_STATE_TEXT[plugin.state]],
+  });
+  return <Notice title={title} detail={props.componentId} />;
 }
 
 function ReadyView(
@@ -112,7 +138,10 @@ export function TabContentView(props: ContentSituation & { readonly tabId: TabId
     );
   }
   // 组件没登记、存下来的内容比组件新：都打不开，内容原样留在存储里
-  if (content.status === 'missing-component' || content.status === 'newer-content') {
+  if (content.status === 'missing-component') {
+    return <MissingComponentNotice componentId={content.componentId} />;
+  }
+  if (content.status === 'newer-content') {
     return <Notice title={text.contentMissing} detail={content.componentId} />;
   }
   // 暂停的页签不挂视图：视口外的卡、切走的画布不占渲染

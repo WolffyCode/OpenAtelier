@@ -1,15 +1,18 @@
 import type { ThemeDefinition, ThemeRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 
 /** 主题登记表 `ctx.themes` 的实现（需求 0103）：登记是登记方 fiber 上的副作用，插件卸掉时自动撤掉。 */
 export class ThemeRegistryService extends Service implements ThemeRegistry {
   private readonly byId = new Map<string, ThemeDefinition>();
   private readonly changes = createChangeNotifier();
   private sortedCache: readonly ThemeDefinition[] | undefined;
+  private readonly roster: PluginRoster;
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, roster: PluginRoster) {
     super(ctx, 'themes');
+    this.roster = roster;
   }
 
   register(theme: ThemeDefinition): () => Promise<void> {
@@ -17,10 +20,12 @@ export class ThemeRegistryService extends Service implements ThemeRegistry {
       if (this.byId.has(theme.id)) {
         throw new Error(`主题 ${theme.id} 已经登记过了`);
       }
+      const forget = this.roster.note(this.ctx.fiber, 'themes', theme.id);
       this.byId.set(theme.id, theme);
       this.handleChange();
       return () => {
         this.byId.delete(theme.id);
+        forget();
         this.handleChange();
       };
     }, `ctx.themes.register(${theme.id})`);

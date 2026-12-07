@@ -90,7 +90,7 @@ export function GeneralView(props: ViewProps<GeneralHandle>): ReactNode {
             description={text.versionDescription}
             revealCount={revealCountOf(revealed, GENERAL_ROWS.version)}
           >
-            {version ?? text.unreleased}
+            {version}
           </SettingsRow>
           <SettingsRow
             title={text.license}

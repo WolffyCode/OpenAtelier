@@ -1,0 +1,46 @@
+{
+  "$schema": "../../../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "alice.demo-cards",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "示例卡片",
+    "en": "Demo cards"
+  },
+  "description": {
+    "zh-CN": "测试画布外壳用的示例卡片",
+    "en": "Demo cards for testing the canvas shell"
+  },
+  "icon": "sticky-note",
+  "engines": {
+    "api": 1
+  },
+  "contributes": {
+    "components": [
+      {
+        "type": "alice.demo-cards/note"
+      },
+      {
+        "type": "alice.demo-cards/counter"
+      },
+      {
+        "type": "alice.demo-cards/faulty"
+      },
+      {
+        "type": "alice.demo-cards/broken"
+      },
+      {
+        "type": "alice.demo-cards/links"
+      },
+      {
+        "type": "alice.demo-cards/text-page"
+      },
+      {
+        "type": "alice.demo-cards/web-page"
+      }
+    ]
+  },
+  "categories": ["cards", "dev"],
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

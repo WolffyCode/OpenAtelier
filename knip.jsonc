@@ -21,6 +21,16 @@
       "entry": ["src/preload.cjs"],
       "ignoreDependencies": ["electron-builder"],
     },
+    "apps/web": {
+      // 出厂插件、示例插件由 vite.config.ts 按 plugins/bundled.json、tests/fixtures/plugins/test-build.json 现生成的模块
+      // 按包名 import（需求 0106），knip 从源码里看不出来；别的插件包有测试直接 import，不用列
+      "ignoreDependencies": [
+        "@openatelier/plugin-agents",
+        "@openatelier/plugin-chat-renderers",
+        "@openatelier/plugin-demo-cards",
+        "@openatelier/plugin-files",
+      ],
+    },
     "apps/host": {
       // 契约测试起的 host 进程跑这个入口，测试里按路径传给 testkit，knip 从 import 里看不出来
       "entry": ["src/testing/example-host.ts"],
@@ -46,9 +56,6 @@
     },
     "plugins/agents": {
       "ignoreDependencies": ["@tanstack/react-virtual"],
-    },
-    "plugins/preset-default": {
-      "ignoreDependencies": ["@openatelier/sdk"],
     },
   },
 }

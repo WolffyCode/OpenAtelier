@@ -10,7 +10,7 @@ const notePersisted = z.object({ draft: z.string(), saved: z.string() });
 
 /** 便签模型：写字、保存。正在写的和已保存的都存下来，刷新、重启后照旧。 */
 export const noteModel = defineModel({
-  type: 'openatelier.demo/note',
+  type: 'alice.demo-cards/note',
   params: z.object({}),
   persisted: notePersisted,
   persistedVersion: 1,

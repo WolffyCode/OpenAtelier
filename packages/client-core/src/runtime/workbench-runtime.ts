@@ -1,4 +1,11 @@
-import type { CanvasId, CardId, ComponentDefinition, StartupCanvas, TabId } from '@openatelier/sdk';
+import type {
+  AppInfo,
+  CanvasId,
+  CardId,
+  ComponentDefinition,
+  StartupCanvas,
+  TabId,
+} from '@openatelier/sdk';
 import { Context, type Fiber } from 'cordis';
 import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
 import type { GridCell } from '../layout/grid.ts';
@@ -14,6 +21,8 @@ import {
 import { createChangeNotifier } from '../notifier.ts';
 import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
+import { InstalledPluginsService } from '../plugins/installed-plugins-service.ts';
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -42,8 +51,8 @@ export interface WorkbenchOptions {
   readonly unreadableCanvas: { readonly name: string; readonly icon: string };
   /** 存储、编辑锁、调度、页面生命周期：每个有界面的入口都必须提供。 */
   readonly platform: StoragePlatform;
-  /** 程序版本，记进隔离表。 */
-  readonly appVersion: string;
+  /** 软件自己的信息：插件经 `ctx.app` 拿，完整版本号也记进隔离表（需求 0106）。 */
+  readonly app: AppInfo;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
   readonly startupCanvas?: StartupCanvas | undefined;
 }
@@ -98,6 +107,13 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
   return tabs.filter((tab: TabState): tab is ContentTabState => tab.kind === 'content');
 }
 
+/** 运行时建好以后交给构造函数的几样。 */
+interface RuntimeParts {
+  readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
+  readonly persistence: WorkbenchPersistence;
+  readonly app: AppInfo;
+}
+
 /**
  * 工作台运行时：图标栏模型、按需打开的画布模型、每个页签的模型，以及组件和卡片类型的登记表。
  * 页签的模型挂在它所在画布模型的 fiber 下面，所以页签换卡时模型不变，删画布时一起销毁。
@@ -118,6 +134,8 @@ export class WorkbenchRuntime {
   readonly shortcuts: ShortcutCatalogService;
   /** 主题 `ctx.themes`：外壳自带的两套在这里登记，插件的主题也登记在这里（需求 0103）。 */
   readonly themes: ThemeRegistryService;
+  /** 插件加载器 `ctx.installedPlugins`：入口把出厂清单交给它装插件（需求 0106）。 */
+  readonly installedPlugins: InstalledPluginsService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -129,24 +147,26 @@ export class WorkbenchRuntime {
   // 页签模型的 fiber → 页签在哪：打开服务从调用方的 fiber 往上找发起的页签
   private readonly tabFibers = new WeakMap<Fiber, TabSource>();
 
-  private constructor(
-    context: Context,
-    canvasList: ModelInstanceOf<typeof canvasListModel>,
-    persistence: WorkbenchPersistence,
-  ) {
+  private constructor(context: Context, parts: RuntimeParts) {
+    const { canvasList, persistence, app } = parts;
     this.context = context;
-    this.components = new ComponentRegistryService(context);
-    this.cardTypes = new CardTypeRegistryService(context);
-    this.chatRenderers = new ChatRendererRegistryService(context);
-    this.overlays = new OverlayRegistryService(context);
+    // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
+    const roster = new PluginRoster();
+    context.provide('app', app);
+    this.components = new ComponentRegistryService(context, roster);
+    this.cardTypes = new CardTypeRegistryService(context, roster);
+    this.chatRenderers = new ChatRendererRegistryService(context, roster);
+    this.overlays = new OverlayRegistryService(context, roster);
     this.filePicker = new FilePickerRegistryService(context);
     this.shortcuts = new ShortcutCatalogService(context, {
       components: this.components,
       cardTypes: this.cardTypes,
       overlays: this.overlays,
+      roster,
     });
-    this.settingsTabs = new SettingsTabRegistryService(context);
-    this.themes = new ThemeRegistryService(context);
+    this.settingsTabs = new SettingsTabRegistryService(context, roster);
+    this.themes = new ThemeRegistryService(context, roster);
+    this.installedPlugins = new InstalledPluginsService(context, { roster, app });
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
       tabs: this.settingsTabs,
@@ -186,6 +206,7 @@ export class WorkbenchRuntime {
     const logger = context.logger('storage');
     const persistenceOptions: PersistenceOptions = {
       ...options,
+      appVersion: options.app.version,
       log: {
         warn: (message) => logger.warn(message),
         error: (message, error) => logger.error(message, error),
@@ -200,7 +221,7 @@ export class WorkbenchRuntime {
       isReadOnly: () => persistence.isReadOnly(),
       readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });
-    const runtime = new WorkbenchRuntime(context, canvasList, persistence);
+    const runtime = new WorkbenchRuntime(context, { canvasList, persistence, app: options.app });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();
     if (activeCanvasId !== null) {
@@ -638,17 +659,14 @@ export class WorkbenchRuntime {
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
  * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
- * 图标栏模型和当前画布。插件要等这些服务就绪，声明 `inject: ['components', 'cardTypes']`（登记弹层的再加
- * `'overlays'`，登记设置页签的再加 `'settingsTabs'`）。
+ * 图标栏模型和当前画布，以及 `ctx.app` 和插件加载器 `ctx.installedPlugins`。插件由入口经
+ * `runtime.installedPlugins.install(来源)` 按清单装，要等的服务写在各自的 `inject` 里。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
   return WorkbenchRuntime.start(options);
 }
 
-/**
- * 建客户端的 cordis 根上下文。入口和界面不直接依赖 cordis，经这里拿根，
- * 再用 `root.plugin(插件)` 装插件。
- */
+/** 建客户端的 cordis 根上下文。入口和界面不直接依赖 cordis，经这里拿根。 */
 export function createClientRoot(): Context {
   return new Context();
 }

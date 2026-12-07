@@ -3,10 +3,16 @@ import {
   createClientRoot,
   createMemoryPage,
   startWorkbench,
+  TEST_APP,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
-import type { Context } from '@openatelier/sdk';
-import { createMemoryConfig, type MemoryConfig } from '@openatelier/testkit';
+import type { AppInfo, Context } from '@openatelier/sdk';
+import {
+  createMemoryConfig,
+  installTestPlugins,
+  type MemoryConfig,
+  type TestPlugin,
+} from '@openatelier/testkit';
 import '@openatelier/ui/theme.css';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
@@ -23,11 +29,22 @@ const WINDOW = { width: 1200, height: 800 };
 // 系统固定是深色，不跟着跑测试的这台机器
 const DARK_SYSTEM = { current: () => 'dark' as const, subscribe: () => () => {} };
 
+/** {@link renderWithPlugins} 装什么。 */
+export interface PluginsToRender {
+  /** 插件要的、工作台不提供的服务（比如假文件服务），在装插件之前放到根上。 */
+  readonly services?: (root: Context) => void;
+  /** 经加载器按清单装的插件，跟真的入口一样起名、挂身份（需求 0106）。 */
+  readonly plugins: readonly TestPlugin[];
+  /** `ctx.app`；不写是测试用的那份。 */
+  readonly app?: AppInfo;
+}
+
 /**
  * 起工作台、装上插件，把界面画出来；这条测试结束时卸掉。配置是内存里的一份，语言和快捷键跟着它变，跟真的入口一样；
  * 系统是中文的 Mac。
+ * @throws 有插件没起来时，带上它的诊断
  */
-export async function renderWithPlugins(install: (root: Context) => void): Promise<{
+export async function renderWithPlugins(setup: PluginsToRender): Promise<{
   root: Context;
   runtime: WorkbenchRuntime;
   config: MemoryConfig;
@@ -42,7 +59,7 @@ export async function renderWithPlugins(install: (root: Context) => void): Promi
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: createMemoryPage().platform,
-    appVersion: '0.0.0-test',
+    app: setup.app ?? TEST_APP,
   });
   // 跟真的入口一样有 ctx.appearance（需求 0103），要它的插件（设置）才装得上；样式由测试的 setupFiles 贴好了默认的
   const appearance = new AppearanceRuntimeService(root, {
@@ -50,7 +67,8 @@ export async function renderWithPlugins(install: (root: Context) => void): Promi
     themes: runtime.themes,
     colorScheme: DARK_SYSTEM,
   });
-  install(root);
+  setup.services?.(root);
+  await installTestPlugins(runtime.installedPlugins, setup.plugins);
   const container = document.createElement('div');
   container.style.height = `${WINDOW.height}px`;
   document.body.append(container);

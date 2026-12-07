@@ -17,6 +17,7 @@ import {
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, onTestFinished, vi } from 'vitest';
+import manifest from '../../plugin.json' with { type: 'json' };
 import * as chatRenderers from './index.ts';
 
 const LOCALE = 'zh-CN';
@@ -41,7 +42,7 @@ let scope = createTestChatRenderers().registry.createScope();
 // 每个用例一份登记了自带渲染器的登记表
 beforeEach(async () => {
   const renderers = createTestChatRenderers();
-  await renderers.install(chatRenderers);
+  await renderers.install({ manifest, module: chatRenderers, role: 'builtin' });
   scope = renderers.registry.createScope();
 });
 

@@ -1,15 +1,13 @@
-export {
-  createTestChatRenderers,
-  type TestChatRenderers,
-  type TestPlugin,
-} from './chat-renderers.ts';
+export { createTestChatRenderers, type TestChatRenderers } from './chat-renderers.ts';
+export { installTestPlugins, type TestPlugin, type TestPluginModule } from './test-plugins.ts';
+export { testManifestOf } from '@openatelier/client-core';
 export { createMemoryConfig, type MemoryConfig, type MemoryConfigUpdate } from './memory-config.ts';
 export { createRecordingOpen, type RecordingOpen } from './recording-open.ts';
 export type {
-  TestDemoSettingsHook,
   TestHook,
   TestHostsHook,
   TestOverlaysHook,
+  TestPluginsHook,
   TestStorageHook,
   TestTabSnapshot,
 } from './test-hook.ts';

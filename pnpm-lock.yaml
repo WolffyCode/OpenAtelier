@@ -481,12 +481,6 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
-  plugins/preset-default:
-    dependencies:
-      '@openatelier/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-
   plugins/settings:
     dependencies:
       '@openatelier/sdk':

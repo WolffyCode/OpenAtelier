@@ -7,7 +7,7 @@ import {
   type PermissionRequest,
   type ProviderChoice,
 } from '@openatelier/sdk';
-import { createTestChatRenderers } from '@openatelier/testkit';
+import { createTestChatRenderers, testManifestOf } from '@openatelier/testkit';
 import {
   ChatFallbackProvider,
   chatItemView,
@@ -23,9 +23,11 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import manifest from '../../plugin.json' with { type: 'json' };
 import * as demoRenderers from './index.ts';
 import { DEMO_ANSWER, FAULTY_FILE_SUFFIX } from './views/demo-views.tsx';
 
+const BUILTIN_PLUGIN_ID = 'openatelier.chat-renderers';
 const BUILTIN_ID = 'openatelier.chat-renderers/edit';
 const BUILTIN_TEXT = '自带的 diff';
 const FALLBACK_TEXT = '兜底';
@@ -49,7 +51,7 @@ function TestFallback(props: ChatFallbackViewProps): ReactNode {
   return <div>{[FALLBACK_TEXT, props.subject.kind].join(' ')}</div>;
 }
 
-// 自带插件里的 tool.edit 渲染器还没写（对话卡那份需求做），这里登记一个同 id 的替身，当「自带的」
+// 出厂插件里的 tool.edit 渲染器还没写（对话卡那份需求做），这里经加载器装一个出厂角色的替身插件，当「自带的」
 const builtinEdit = defineChatRenderer({
   id: BUILTIN_ID,
   match: { kind: 'tool.edit', versions: [1] },
@@ -104,8 +106,12 @@ const requestActions = (answer: PendingRequestActions['answer']): PendingRequest
 
 async function setUp() {
   const renderers = createTestChatRenderers();
-  renderers.registry.register(builtinEdit);
-  const uninstall = await renderers.install(demoRenderers);
+  await renderers.install({
+    manifest: testManifestOf(BUILTIN_PLUGIN_ID),
+    module: { inject: ['chatRenderers'], apply: (ctx) => ctx.chatRenderers.register(builtinEdit) },
+    role: 'builtin',
+  });
+  const uninstall = await renderers.install({ manifest, module: demoRenderers });
   return { ...renderers, uninstall };
 }
 

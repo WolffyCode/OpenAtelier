@@ -52,6 +52,14 @@ export {
   type ResolvedAppearance,
   type TextSizeName,
 } from './appearance.ts';
+export {
+  BUNDLED_PLUGIN_ROLES,
+  BUNDLED_PLUGINS_FORMAT,
+  BUNDLED_UPDATE_MODES,
+  bundledPluginsSchema,
+  type BundledPlugin,
+  type BundledPlugins,
+} from './bundled-plugins.ts';
 export { createCancellation, type Cancellation } from './cancellation.ts';
 export {
   appearanceConfig,
@@ -154,6 +162,46 @@ export {
   type OverlaySpec,
 } from './overlays.ts';
 export type { PlatformCapabilities } from './platform.ts';
+export type { InstalledPlugin, InstalledPlugins } from './installed-plugins.ts';
+export {
+  isPluginServiceName,
+  PLUGIN_API_LEVEL,
+  PLUGIN_API_MIN_LEVEL,
+  PLUGIN_DIAGNOSTIC_CODES,
+  PLUGIN_SERVICES,
+  PLUGIN_STATES,
+  type AppInfo,
+  type PluginDiagnostic,
+  type PluginDiagnosticCode,
+  type PluginRole,
+  type PluginSelf,
+  type PluginServiceInfo,
+  type PluginServiceName,
+  type PluginSide,
+  type PluginState,
+} from './plugin-api.ts';
+export {
+  apiCompatibilityOf,
+  CONTRIBUTION_KINDS,
+  contributionIdsOf,
+  CUSTOM_FIELD_PREFIX,
+  DECLARED_CONTRIBUTION_KINDS,
+  isReservedPluginId,
+  MAX_PLUGIN_CATEGORIES,
+  PLUGIN_CATEGORIES,
+  PLUGIN_MANIFEST_FORMAT,
+  pluginManifestJsonSchema,
+  readPluginManifest,
+  RESERVED_MANIFEST_FIELDS,
+  RESERVED_PLUGIN_NAMESPACE,
+  type ContributionItem,
+  type ContributionKind,
+  type ContributionKindName,
+  type ManifestReading,
+  type PluginCategory,
+  type PluginContributions,
+  type PluginManifest,
+} from './plugin-manifest.ts';
 export {
   effectiveKeys,
   formatShortcut,
@@ -239,4 +287,16 @@ export {
   type ThemeRegistry,
   type ThemeShadows,
 } from './theme.ts';
-export { assertTypeId } from './type-id.ts';
+export { assertTypeId, isPluginId, isTypeId } from './type-id.ts';
+export {
+  compareVersions,
+  formatVersion,
+  fullVersionOf,
+  isCoreVersion,
+  isReleaseChannel,
+  parseVersion,
+  RELEASE_CHANNELS,
+  releaseChannelOfBranch,
+  type ReleaseChannel,
+  type Version,
+} from './version.ts';

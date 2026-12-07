@@ -10,6 +10,7 @@ import {
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
 import { ShortcutCatalogService } from './shortcut-catalog.ts';
@@ -40,10 +41,11 @@ function component(type: string, options: { name?: string; hasShortcuts?: boolea
 
 function setUp() {
   const root = new RootContext();
-  const components = new ComponentRegistryService(root);
-  const cardTypes = new CardTypeRegistryService(root);
-  const overlays = new OverlayRegistryService(root);
-  const catalog = new ShortcutCatalogService(root, { components, cardTypes, overlays });
+  const roster = new PluginRoster();
+  const components = new ComponentRegistryService(root, roster);
+  const cardTypes = new CardTypeRegistryService(root, roster);
+  const overlays = new OverlayRegistryService(root, roster);
+  const catalog = new ShortcutCatalogService(root, { components, cardTypes, overlays, roster });
   return { root, components, cardTypes, overlays, catalog };
 }
 
@@ -124,20 +126,20 @@ describe('快捷键清单（需求 0048）', () => {
 
   test('组件没起名字：用指向它的卡片类型的名字，也没有就用 id', () => {
     const { catalog, components, cardTypes } = setUp();
-    components.register(component('openatelier.demo/counter'));
-    components.register(component('openatelier.demo/loose'));
+    components.register(component('alice.demo-cards/counter'));
+    components.register(component('alice.demo-cards/loose'));
     cardTypes.register(
       defineCardType({
-        id: 'openatelier.demo/counter',
+        id: 'alice.demo-cards/counter',
         title: '计数器',
         icon: 'calculator',
         color: 'blue',
         defaultSize: { w: 6, h: 4 },
-        component: 'openatelier.demo/counter',
+        component: 'alice.demo-cards/counter',
       }),
     );
     const titles = catalog.list().map((group) => group.title);
-    expect(titles.slice(1)).toEqual(['计数器', 'openatelier.demo/loose']);
+    expect(titles.slice(1)).toEqual(['计数器', 'alice.demo-cards/loose']);
   });
 
   test('装上、卸掉组件和弹层、补上卡片类型都通知订阅者；没变时两次拿到同一个数组', async () => {

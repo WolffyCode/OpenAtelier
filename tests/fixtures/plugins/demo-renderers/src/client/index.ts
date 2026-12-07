@@ -2,9 +2,6 @@ import { defineChatRenderer, defineComposerControl, type Context } from '@openat
 import { chatItemView, composerControlView, pendingRequestView } from '@openatelier/ui';
 import { DemoEditView, DemoQuestionView, DemoTemplateButton } from './views/demo-views.tsx';
 
-/** 插件 id：不是 `openatelier.` 开头，登记表把它当第三方。 */
-export const name = 'alice.demo-renderers';
-
 /** 要等渲染器登记表就绪。 */
 export const inject = ['chatRenderers'];
 

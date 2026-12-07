@@ -23,6 +23,7 @@ import {
   type MemoryStorageHub,
 } from './memory-platform.ts';
 import type { StoragePlatform } from './platform.ts';
+import { TEST_APP } from '../plugins/app-info.ts';
 
 const NOTE = 'openatelier.test/note';
 const TICKS = 30;
@@ -127,7 +128,7 @@ async function openPage(
     firstCanvas: { name: '主页', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: options.platform ?? page.platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
     startupCanvas: options.startupCanvas,
   });
   const component = noteComponent(options);

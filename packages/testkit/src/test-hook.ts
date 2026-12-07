@@ -8,7 +8,14 @@ import type {
   TabContent,
   TabNotice,
 } from '@openatelier/client-core';
-import type { CardId, FilePicker, HostConnectionInfo, HostEndpoint, TabId } from '@openatelier/sdk';
+import type {
+  CardId,
+  FilePicker,
+  HostConnectionInfo,
+  HostEndpoint,
+  InstalledPlugin,
+  TabId,
+} from '@openatelier/sdk';
 
 /** 页签内容的样子：状态、模型状态、是不是活动的、页签上的小提示。 */
 export interface TestTabSnapshot {
@@ -53,10 +60,13 @@ export interface TestOverlaysHook {
   dispatch(command: string, input: unknown): Promise<unknown>;
 }
 
-/** 测试钩子里装、卸示例设置页签（`tests/fixtures/plugins/demo-settings`）的那两样：平时不装，「组件」里才是空的。 */
-export interface TestDemoSettingsHook {
-  install(): Promise<void>;
-  uninstall(): Promise<void>;
+/**
+ * 测试钩子里的插件：这页上的插件和状态（`ctx.installedPlugins`），以及停用、启用某个插件（需求 0106）。示例设置页签
+ * （`alice.demo-settings`）平时停着，「组件」里才是空的。
+ */
+export interface TestPluginsHook {
+  list(): readonly InstalledPlugin[];
+  setEnabled(pluginId: string, isEnabled: boolean): Promise<void>;
 }
 
 /**
@@ -88,7 +98,7 @@ export interface TestHook {
   readonly storage: TestStorageHook;
   readonly hosts: TestHostsHook;
   readonly overlays: TestOverlaysHook;
-  readonly demoSettings: TestDemoSettingsHook;
+  readonly plugins: TestPluginsHook;
   /** 起文件选择器，跟别的插件调 `ctx.filePicker.pick` 走同一条路；用 `overlays` 驱动它。 */
   readonly filePicker: FilePicker;
 }

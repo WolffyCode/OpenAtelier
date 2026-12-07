@@ -68,12 +68,12 @@ describe('界面文案', () => {
 
 describe('类型 id', () => {
   test('<作者>.<插件名>/<名字> 的写法能过，别的写法报错并说明用在哪', () => {
-    expect(() => assertTypeId('openatelier.demo/note', '组件')).not.toThrow();
+    expect(() => assertTypeId('alice.demo-cards/note', '组件')).not.toThrow();
     expect(() => assertTypeId('alice.req-board/kanban-2', '组件')).not.toThrow();
     expect(() => assertTypeId('Note', '组件')).toThrow('组件的 id「Note」');
     expect(() => assertTypeId('openatelier/note', '组件')).toThrow('组件的 id「openatelier/note」');
-    expect(() => assertTypeId('openatelier.demo/Note', '组件')).toThrow(
-      '组件的 id「openatelier.demo/Note」',
+    expect(() => assertTypeId('alice.demo-cards/Note', '组件')).toThrow(
+      '组件的 id「alice.demo-cards/Note」',
     );
   });
 

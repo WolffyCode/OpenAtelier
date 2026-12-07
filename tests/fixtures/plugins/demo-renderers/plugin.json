@@ -1,0 +1,21 @@
+{
+  "$schema": "../../../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "alice.demo-renderers",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "示例渲染器",
+    "en": "Demo renderers"
+  },
+  "description": {
+    "zh-CN": "盖过自带渲染器、加输入区控件的示例",
+    "en": "Overrides a built-in renderer and adds a composer control"
+  },
+  "icon": "puzzle",
+  "engines": {
+    "api": 1
+  },
+  "categories": ["chat", "dev"],
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

@@ -1,6 +1,6 @@
 import '@openatelier/ui/theme.css';
-import type { GridRect, WorkbenchRuntime } from '@openatelier/client-core';
-import { defineComponent, type CardId } from '@openatelier/sdk';
+import { testManifestOf, type GridRect, type WorkbenchRuntime } from '@openatelier/client-core';
+import { defineComponent, type CardId, type Context } from '@openatelier/sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
@@ -21,6 +21,8 @@ import {
 } from '../testing.tsx';
 
 const NOTE_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
+const LATER_PLUGIN = 'alice.later';
+const LATER_TYPE = 'alice.later/note';
 const OTHER_CARD: GridRect = { col: 10, row: 0, w: 8, h: 8 };
 const confirmDialog = page.getByRole('alertdialog');
 
@@ -142,6 +144,34 @@ describe('组件打不开', () => {
         tab: testNote.component.tab,
       }),
     );
+    await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
+  });
+
+  test('组件是某个插件声明的：写出需要哪个插件、它现在怎么了；启用以后自己显示出来（需求 0106）', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NOTE_CARD);
+    const later = defineComponent({
+      model: { ...testNote.component.model, type: LATER_TYPE },
+      views: testNote.component.views,
+      tab: testNote.component.tab,
+    });
+    await runtime.installedPlugins.install([
+      {
+        id: LATER_PLUGIN,
+        role: 'third-party',
+        manifest: { ...testManifestOf(LATER_PLUGIN, [LATER_TYPE]), name: '晚到的卡' },
+        load: () =>
+          Promise.resolve({
+            inject: ['components'],
+            apply: (ctx: Context) => ctx.components.register(later),
+          }),
+        isDisabled: true,
+      },
+    ]);
+    const card = await createCardWithComponent(runtime, LATER_TYPE);
+    const notice = cardLocator(card).getByRole('alert');
+    await expect.element(notice).toMatchTextContent(`需要插件「晚到的卡」（已停用）${LATER_TYPE}`);
+    await runtime.installedPlugins.setEnabled(LATER_PLUGIN, true);
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 

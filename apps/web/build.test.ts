@@ -8,8 +8,8 @@ import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/app
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 示例卡片包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
-const DEMO_MARKER = 'openatelier.demo';
-const DEMO_SETTINGS_MARKER = 'openatelier.demo-settings/single-tab';
+const DEMO_MARKER = 'alice.demo-cards';
+const DEMO_SETTINGS_MARKER = 'alice.demo-settings/single-tab';
 const TEST_HOOK_MARKER = 'openatelierTest';
 // 对话插件（对话树、对话卡）、目录树、系统的设置页签是产品本身，正式构建里也要装
 const PRODUCT_MARKERS = [
@@ -17,6 +17,12 @@ const PRODUCT_MARKERS = [
   'openatelier.files',
   'openatelier.settings/shortcuts-tab',
 ];
+// 出厂表内联了 plugin.json；版本号是根 package.json 的三段加通道，在 Git 仓库里还带 8 位提交号
+// （压缩以后对象的键不带引号，字符串可能换成模板字面量）
+const INLINED_MANIFEST_PATTERN = /formatVersion:1,id:["'`]openatelier\.settings["'`]/;
+const FULL_VERSION_PATTERN = /["'`]\d+\.\d+\.\d+-(alpha|beta|release)(\+[0-9a-f]{8})?["'`]/;
+// 测试用的 ctx.app 不该打进正式构建
+const TEST_APP_MARKER = '0.0.0-alpha+test';
 const outDirs: string[] = [];
 
 interface BuiltPage {
@@ -61,6 +67,13 @@ describe('浏览器端页面的构建', () => {
     expect(firstTag).toContain(APPEARANCE_STYLE_KEY);
     expect(firstTag).toContain(APPEARANCE_STYLE_ATTRIBUTE);
     expect(firstTag.indexOf('</script>')).toBeLessThan(firstTag.indexOf('<link'));
+  });
+
+  test('插件按出厂清单装：产物里内联着各插件的清单，软件版本号带通道和提交号（需求 0106）', async () => {
+    const { bundle } = await buildPage('production');
+    expect(bundle).toMatch(INLINED_MANIFEST_PATTERN);
+    expect(bundle).toMatch(FULL_VERSION_PATTERN);
+    expect(bundle).not.toContain(TEST_APP_MARKER);
   });
 
   // 反过来守住上面那条：测试构建里找得到，说明这两个标记确实能认出它们
