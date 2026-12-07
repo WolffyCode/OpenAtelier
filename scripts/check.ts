@@ -8,8 +8,9 @@
  *   （scripts/lib/engine-contract.ts），再加上引擎契约测试和对话主链路验收（需求 0017、0021）。全过就记一张凭据
  *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
  * - `--all`：上面这些（引擎契约测试和主链路验收每次都跑）再加 WebKit 端到端和（只在 macOS 上）Mac 客户端测试，合到 beta 之前跑。
- * - `--after-merge`：只跑移出合并门槛的那几项（WebKit 单测和端到端、Mac 客户端），合进 alpha 之后在后台跑，
- *   结果写进文件，用 `pnpm check:last` 看（scripts/lib/after-merge.ts）。这棵树的门槛是按改动挑着跑的（或者找不到凭据），
+ * - `--after-merge`：只跑移出合并门槛的那几项（WebKit 单测和端到端、Mac 客户端），合进 alpha 之后由
+ *   `pnpm check:after-merge`（scripts/run-after-merge.ts）在单独的 worktree 里调起，结果写进文件，用 `pnpm check:last` 看
+ *   （scripts/lib/after-merge.ts）。这棵树的门槛是按改动挑着跑的（或者找不到凭据），
  *   再把门槛里没跑全的几项补跑全量。
  * - 快检和合并门槛按改动挑测试（需求 0098，scripts/lib/affected.ts）：只改了插件、文档、个别测试时，格式、lint、单测、
  *   端到端只跑受影响的那部分；改到大家都依赖的东西就跑全量。`--full` 强制跑全量。
@@ -32,7 +33,7 @@ import {
   type GateMode,
 } from './lib/gate-plan.ts';
 import { changeBase, listChangesSince } from './lib/git.ts';
-import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
+import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
 import { readWorkspacePackages } from './lib/workspace.ts';
 
 interface GateResult {
@@ -75,7 +76,7 @@ async function runHoldingMachineLock(gates: readonly Gate[], label: string): Pro
   }
   const release = await holdMachineLock({
     label,
-    onWait: (holder) => console.log(describeHolder(holder)),
+    onWait: (queue) => console.log(describeQueue(queue)),
   });
   try {
     return await runSequentially(gates);
@@ -119,6 +120,7 @@ async function runAfterMerge(): Promise<boolean> {
   const isPassed = report(results);
   const path = writeAfterMergeResult({
     isPassed,
+    branch: values.branch,
     gates: results.map((result) => ({ name: result.gate.name, isPassed: result.isPassed })),
     output: results
       .filter((result) => !result.isPassed)
@@ -136,6 +138,8 @@ const { values } = parseArgs({
     quick: { type: 'boolean', default: false },
     full: { type: 'boolean', default: false },
     'after-merge': { type: 'boolean', default: false },
+    // 合并后检查：被检查的提交是哪个分支上的（scripts/run-after-merge.ts 传进来）
+    branch: { type: 'string', default: '' },
   },
 });
 

@@ -23,7 +23,7 @@ import {
   type EngineTarball,
   type EngineTarget,
 } from './lib/engine-contract.ts';
-import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
+import { describeQueue, holdMachineLock } from './lib/machine-lock.ts';
 
 const ENGINE_SUITE = ['pnpm', 'exec', 'vitest', 'run', '--config', 'vitest.engine.config.ts'];
 const EXACT_VERSION_PATTERN = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
@@ -159,7 +159,7 @@ const release = await holdMachineLock({
     selection === undefined
       ? 'pnpm check:engine'
       : `pnpm check:engine（引擎 ${selection.target.version}，${selection.source}）`,
-  onWait: (holder) => console.log(describeHolder(holder)),
+  onWait: (queue) => console.log(describeQueue(queue)),
 });
 let isPassed = false;
 try {

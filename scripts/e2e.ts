@@ -9,7 +9,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { StallReport, StalledTest } from './e2e-stall-reporter.ts';
 import { STALL_REPORT_ENV } from './e2e-stall-reporter.ts';
-import { describeHolder, holdMachineLock } from './lib/machine-lock.ts';
+import { describeQueue, holdMachineLock, lockPathFor } from './lib/machine-lock.ts';
 import { withStallReporter } from './lib/pointer-stall.ts';
 
 const PASSED = 0;
@@ -104,12 +104,15 @@ async function runAll(args: readonly string[], reportDir: string): Promise<numbe
 }
 
 const reportDir = mkdtempSync(join(tmpdir(), 'openatelier-e2e-'));
+const playwrightArgs = process.argv.slice(ARGUMENTS_START);
+// 只跑一部分（带了用例文件或目录）的拿轻锁，不挡门槛（需求 0099）
 const release = await holdMachineLock({
-  label: 'pnpm test:e2e',
-  onWait: (holder) => console.log(describeHolder(holder)),
+  label: ['pnpm test:e2e', ...playwrightArgs].join(' '),
+  lockPath: lockPathFor(playwrightArgs, process.cwd()),
+  onWait: (queue) => console.log(describeQueue(queue)),
 });
 try {
-  process.exitCode = await runAll(process.argv.slice(ARGUMENTS_START), reportDir);
+  process.exitCode = await runAll(playwrightArgs, reportDir);
 } finally {
   release();
   rmSync(reportDir, { recursive: true, force: true });

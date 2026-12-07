@@ -11,6 +11,7 @@ import { cacheDir } from './cache-dir.ts';
 /**
  * 凭据的格式版本。门禁的组成（跑哪几项）或者凭据的字段变了就加一，旧凭据随之全部失效。
  * 门禁脚本本身的改动不用动它：那些文件在树里，树指纹已经跟着变了。
+ * 加了一的那份分支要单合：攒批命令跑的是 alpha 上的旧代码，认不得新格式的凭据（docs/development.md「合回 alpha」）。
  */
 const RECEIPT_VERSION = 2;
 /** 打印时树指纹取前几位。 */

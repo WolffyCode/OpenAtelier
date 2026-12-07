@@ -69,7 +69,7 @@ git switch alpha
 git pull --ff-only origin alpha
 git merge --no-ff <分支> -m "<类型>: <描述>" -m "需求：docs/specs/<编号>-<简述>.md"
 git push origin alpha
-pnpm check:after-merge        # WebKit 端到端、Mac 客户端；可以放后台，挂了用 pnpm check:last 看
+pnpm check:after-merge        # WebKit 端到端、Mac 客户端；在 ../OpenAtelier-after-merge 里跑，不占当前目录；挂了用 pnpm check:last 看
 ```
 
 - 合并提交的标题跟普通提交一样写成 `<类型>: <描述>`，commit-msg 钩子会检查。

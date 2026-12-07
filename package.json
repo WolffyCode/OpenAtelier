@@ -15,7 +15,7 @@
     "check:quick": "node scripts/check.ts --quick",
     "check:merge": "node scripts/check.ts --merge",
     "check:all": "node scripts/check.ts --all",
-    "check:after-merge": "node scripts/check.ts --after-merge",
+    "check:after-merge": "node scripts/run-after-merge.ts",
     "check:last": "node scripts/check-last.ts",
     "merge:batch": "node scripts/merge-batch.ts",
     "check:engine": "node scripts/check-engine.ts",
