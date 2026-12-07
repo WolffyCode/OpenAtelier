@@ -15,6 +15,9 @@ function localHost(patch: Partial<HostConnectionInfo>): HostConnectionInfo {
     hostEpoch: null,
     hostVersion: null,
     services: {},
+    plugins: null,
+    pluginApi: null,
+    safeMode: null,
     rejection: null,
     ...patch,
   };

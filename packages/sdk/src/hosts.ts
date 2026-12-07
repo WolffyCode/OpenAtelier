@@ -3,6 +3,8 @@ import type {
   Cursor,
   fsContract,
   HostId,
+  PluginInfo,
+  PluginApiLevels,
   RemoteError,
   RpcInput,
   RpcOutput,
@@ -47,6 +49,12 @@ export interface HostConnectionInfo {
   readonly hostVersion: string | null;
   /** 各服务可不可用：`welcome` 里一份，之后跟着 `host.status` 话题变。 */
   readonly services: Readonly<Record<string, ServiceStatus>>;
+  /** 这台 host 报的插件表：握手后跟着 plugins.installed 变；未握手或老 host 不报时为 null，空表为 []。断线保留。 */
+  readonly plugins: readonly PluginInfo[] | null;
+  /** 这次握手报告的插件接口级别；未报告时为 null。 */
+  readonly pluginApi: PluginApiLevels | null;
+  /** 这次启动是否处于安全模式；未报告时为 null。 */
+  readonly safeMode: boolean | null;
   readonly rejection: HostRejection | null;
 }
 
@@ -112,6 +120,8 @@ export interface TopicHandle {
 export interface ServiceProxy<Contract extends ServiceContract> {
   /**
    * 调一个方法。入参不合声明回 `INVALID_INPUT`（不发出去）；这台 host 没登记或不在线回 `UNAVAILABLE`；
+   * 插件命名空间服务先按 pluginLinkOf 核对这台 host：没装、没运行或契约不匹配时不发，回 UNAVAILABLE，
+   * details 带 reason、plugin 和已有的 hostContract、pageContract；核心短名及老 host 不受此检查影响。
    * 发出后断线回 `UNKNOWN_OUTCOME`；`options.signal` 取消时马上回 `CANCELED`，已经发出去的让 host 也停下（读会停，
    * 已经交出去的写照常做完，结果不再送回来，所以只给读带）；host 回的错误原样抛出。都是 {@link RemoteError}。
    */
@@ -123,7 +133,8 @@ export interface ServiceProxy<Contract extends ServiceContract> {
   /**
    * 持久订阅一个话题：断线重连、`sub.reset`、序号接不上时自己带游标重订，订阅方只看到开场和增量。
    * 参数是话题的参数加 `hostId`，可以再带 `resumeFrom` 从一个游标续。还没有连接报过这个 hostId 时（比如刚启动、
-   * 还没连上）先挂着，那台 host 连上了再订。
+   * 还没连上）先挂着，那台 host 连上了再订。插件没装、没运行或契约不匹配时也先挂着，不回调 onClosed；
+   * 插件恢复且契约匹配后自动重新订，已有订阅也跟随状态变化。
    * @throws {@link RemoteError} 参数不合声明（`INVALID_INPUT`）
    */
   watch<Name extends TopicName<Contract>>(

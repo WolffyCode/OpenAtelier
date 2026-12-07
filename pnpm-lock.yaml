@@ -114,6 +114,9 @@ importers:
       '@openatelier/plugin-chat-renderers':
         specifier: workspace:*
         version: link:../../plugins/chat-renderers
+      '@openatelier/plugin-demo-backend':
+        specifier: workspace:*
+        version: link:../../tests/fixtures/plugins/demo-backend
       '@openatelier/plugin-demo-cards':
         specifier: workspace:*
         version: link:../../tests/fixtures/plugins/demo-cards
@@ -508,6 +511,19 @@ importers:
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../../../packages/sdk
+      '@openatelier/ui':
+        specifier: workspace:*
+        version: link:../../../../packages/ui
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@openatelier/testkit':
+        specifier: workspace:*
+        version: link:../../../../packages/testkit
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
 
   tests/fixtures/plugins/demo-cards:
     dependencies:

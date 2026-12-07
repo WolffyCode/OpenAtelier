@@ -87,7 +87,7 @@ describe('插件机制（真实 host 进程）', () => {
       role: 'third-party',
       state: 'running',
       contract: 1,
-      hasClient: false,
+      hasClient: true,
       hasHost: true,
       failures: 0,
     });

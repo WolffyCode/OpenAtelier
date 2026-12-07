@@ -68,6 +68,20 @@ function stateOf(plugins: ReturnType<typeof setUp>['plugins'], id: string) {
 }
 
 describe('按清单装插件（需求 0106）', () => {
+  test('页面契约取自本地清单，停用后保留；未声明或清单无效时没有契约', async () => {
+    const { plugins } = setUp();
+    await plugins.install([
+      boardSource({ manifest: { ...testManifestOf('alice.board', [BOARD]), contract: 3 } }),
+      testSourceOf({ id: 'bob.no-contract', inject: [], apply: doNothing }),
+      { ...testSourceOf({ id: 'carol.invalid', inject: [], apply: doNothing }), manifest: {} },
+    ]);
+    expect(stateOf(plugins, 'alice.board')?.contract).toBe(3);
+    expect(stateOf(plugins, 'bob.no-contract')?.contract).toBeUndefined();
+    expect(stateOf(plugins, 'carol.invalid')?.contract).toBeUndefined();
+    await plugins.setEnabled('alice.board', false);
+    expect(stateOf(plugins, 'alice.board')).toMatchObject({ state: 'disabled', contract: 3 });
+  });
+
   test('起好了：状态、完整版本、清单声明的和实际登记的；fiber 名字就是插件 id', async () => {
     const { plugins, components } = setUp();
     await plugins.install([boardSource()]);

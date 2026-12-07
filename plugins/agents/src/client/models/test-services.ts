@@ -50,6 +50,9 @@ export function fakeLocalHost(hostId: HostId | null): {
     hostEpoch: null,
     hostVersion: null,
     services: {},
+    plugins: null,
+    pluginApi: null,
+    safeMode: null,
     rejection: null,
   };
   const listeners = new Set<() => void>();

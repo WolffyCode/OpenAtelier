@@ -50,6 +50,9 @@ function connectionOf(id: HostId, isLocal: boolean): HostConnectionInfo {
     hostEpoch: 'epoch',
     hostVersion: '0.0.0',
     services: {},
+    plugins: null,
+    pluginApi: null,
+    safeMode: null,
     rejection: null,
   };
 }

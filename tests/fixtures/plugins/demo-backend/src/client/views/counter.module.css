@@ -1,0 +1,13 @@
+.counter {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-base);
+}
+.count {
+  font-size: var(--oa-text-2xl);
+  font-family: var(--oa-font-code);
+}

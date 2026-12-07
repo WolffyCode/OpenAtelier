@@ -44,6 +44,9 @@ function connectionOf(state: HostConnectionInfo['state']): HostConnectionInfo {
     hostEpoch: 'e1',
     hostVersion: '0.0.0',
     services: { fs: { available: true } },
+    plugins: null,
+    pluginApi: null,
+    safeMode: null,
     rejection: null,
   };
 }

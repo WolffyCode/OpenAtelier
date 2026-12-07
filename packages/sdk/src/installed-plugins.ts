@@ -9,6 +9,8 @@ export interface InstalledPlugin {
   readonly name: DisplayText;
   /** 完整版本号；清单读不出来时是空串。 */
   readonly version: string;
+  /** 页面这份清单声明的两半契约级别；没声明或清单读不出时没有。 */
+  readonly contract?: number | undefined;
   readonly role: PluginRole;
   readonly state: PluginState;
   /** 读清单、起插件、核对登记时记下的诊断，按发生的先后。 */

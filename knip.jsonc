@@ -27,6 +27,7 @@
       "ignoreDependencies": [
         "@openatelier/plugin-agents",
         "@openatelier/plugin-chat-renderers",
+        "@openatelier/plugin-demo-backend",
         "@openatelier/plugin-demo-cards",
         "@openatelier/plugin-files",
       ],
