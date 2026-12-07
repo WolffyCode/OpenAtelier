@@ -1,7 +1,11 @@
 import { RemoteError, type ConfigProblem } from '@openatelier/sdk';
-import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
+import {
+  createMemoryConfig,
+  createTestInstalledPlugins,
+  createTestModel,
+} from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { createGeneralModel } from './general.ts';
+import { createGeneralModel, generalSearchItems, GENERAL_ROWS } from './general.ts';
 
 const PROBLEM: ConfigProblem = {
   kind: 'invalid',
@@ -10,9 +14,9 @@ const PROBLEM: ConfigProblem = {
   position: { line: 2, column: 15 },
 };
 
-async function setup(appVersion = '1.2.0-release') {
+async function setup(version = '1.2.0-release', api = 3) {
   const config = createMemoryConfig();
-  const model = await createTestModel(createGeneralModel(appVersion), {}, { config });
+  const model = await createTestModel(createGeneralModel({ version, api }), {}, { config });
   return { config, model };
 }
 
@@ -22,6 +26,36 @@ describe('「通用」（需求 0048、0052）', () => {
     expect(released.getState()).toMatchObject({ version: '1.2.0-release', license: 'Apache-2.0' });
     const { model: local } = await setup('0.0.0-alpha+1a2b3c4d');
     expect(local.getState().version).toBe('0.0.0-alpha+1a2b3c4d');
+  });
+
+  test('通道和构建的提交号从完整版本号里取；插件接口级别是软件自己的（需求 0111）', async () => {
+    const { model } = await setup('0.5.0-beta+1a2b3c4d', 3);
+    expect(model.getState()).toMatchObject({
+      channel: 'beta',
+      build: '1a2b3c4d',
+      api: 3,
+      minApi: null,
+    });
+    const { model: released } = await setup();
+    expect(released.getState()).toMatchObject({ channel: 'release', build: null });
+  });
+
+  test('本机 host 报了它还认最老第几级插件接口：记下来', async () => {
+    const plugins = createTestInstalledPlugins();
+    const model = await createTestModel(
+      createGeneralModel({ version: '1.2.0-release', api: 3 }),
+      {},
+      { config: createMemoryConfig(), hosts: plugins.hosts },
+    );
+    expect(model.getState().minApi).toBe(1);
+  });
+
+  test('搜得到「插件接口」；「构建」只在版本号带提交号（本机开发构建）时搜得到', () => {
+    const released = generalSearchItems('1.2.0-release').map((item) => item.hints);
+    expect(released).toContainEqual({ row: GENERAL_ROWS.api });
+    expect(released).not.toContainEqual({ row: GENERAL_ROWS.build });
+    const local = generalSearchItems('0.0.0-alpha+1a2b3c4d').map((item) => item.hints);
+    expect(local).toContainEqual({ row: GENERAL_ROWS.build });
   });
 
   test('从搜索跳过来：记下要露出哪一行', async () => {

@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
+import type { HostProcess } from '@openatelier/testkit/node';
 import { CARD_GAP, DEMO, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { SettingsUnderTest } from './settings-page.ts';
+import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
+import { startPluginsHost } from './plugins-host.ts';
+import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -36,12 +39,12 @@ test.describe('设置（需求 0048）', () => {
     expect(await workbench.errors()).toEqual([]);
   });
 
-  test('系统组是「通用」「外观」「快捷键」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
+  test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
     page,
   }) => {
     const settings = new SettingsUnderTest(page);
     await settings.open();
-    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
+    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键', '插件']);
     await expect(settings.tabs.getByText('暂时为空')).toBeVisible();
     await expect(settings.card('通用').getByText('Apache-2.0')).toBeVisible();
 
@@ -65,83 +68,103 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.searchBox).toHaveValue('');
   });
 
-  test('装上一个登记了设置的插件：三种页签都照写的摆；卸掉就没了，正看着的回到「通用」', async ({
-    page,
-  }) => {
-    const settings = new SettingsUnderTest(page);
-    await settings.open();
-    await settings.installDemoTabs();
-    await expect(settings.tabs.getByRole('button')).toHaveText([
-      '通用',
-      '外观',
-      '快捷键',
-      '自己摆',
-      '往右开',
-      '一张卡',
-    ]);
-    await settings.selectTab('一张卡');
-    const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  // 示例设置页签插件要经本机 host 启用、停用（需求 0111）：接上测试 host，手改 config/plugins.json
+  test.describe('插件登记的设置页签', () => {
+    let pluginsHost: HostProcess;
 
-    await settings.selectTab('自己摆');
-    await settings.settled();
-    expect(await settings.cardTitles()).toEqual(['左边', '右上', '右下']);
-    const left = await settings.workbench.boxOf(settings.card('左边'));
-    const top = await settings.workbench.boxOf(settings.card('右上'));
-    const bottom = await settings.workbench.boxOf(settings.card('右下'));
-    expect(top.x).toBeCloseTo(left.x + left.width + CARD_GAP, 0);
-    expect(bottom.x).toBe(top.x);
-    expect(bottom.y).toBeCloseTo(top.y + top.height + CARD_GAP, 0);
+    test.beforeEach(async () => {
+      test.setTimeout(HOST_START_TIMEOUT_MS * 2);
+      pluginsHost = await startPluginsHost();
+    });
 
-    // 一张卡的视图出错，只有那一张提示
-    await settings
-      .card('右下')
-      .getByRole('button', { name: '弄坏这张卡' })
-      .click(WITHOUT_SCROLLING);
-    await expect(settings.card('右下').getByRole('alert')).toContainText('内容出错了');
-    await expect(settings.card('右上').getByRole('switch')).toBeVisible();
+    test.afterEach(async () => {
+      await pluginsHost.stop();
+    });
 
-    await settings.uninstallDemoTabs();
-    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
-    await expect(settings.tab('通用')).toHaveAttribute('aria-current', 'true');
-    expect(await settings.cardTitles()).toEqual(['通用']);
-  });
+    test('装上一个登记了设置的插件：三种页签都照写的摆；停用就没了，正看着的回到「通用」', async ({
+      page,
+    }) => {
+      const settings = await openConnectedSettings(page, pluginsHost);
+      await settings.enableDemoTabs(pluginsHost);
+      await expect(settings.tabs.getByRole('button')).toHaveText([
+        '通用',
+        '外观',
+        '快捷键',
+        '插件',
+        '自己摆',
+        '往右开',
+        '一张卡',
+      ]);
+      await settings.selectTab('一张卡');
+      const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
+      await toggle.click(WITHOUT_SCROLLING);
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
-  test('往右开五张：最后一张露全、右边留出间距，第一张钉在左边；Esc 一张张收，收完离开', async ({
-    page,
-  }) => {
-    const settings = new SettingsUnderTest(page);
-    const { workbench } = settings;
-    await settings.open();
-    await settings.installDemoTabs();
-    await settings.selectTab('往右开');
-    const navBefore = await workbench.boxOf(settings.tabs);
-    let path = 'A';
-    for (const item of DEEP_PATH) {
-      await settings.openNext(path, item);
-      path += item;
-    }
-    const region = await workbench.boxOf(settings.region);
-    const last = await workbench.boxOf(settings.card(path));
-    expect(region.x + region.width - (last.x + last.width)).toBeCloseTo(CARD_GAP, 0);
-    expect(await workbench.boxOf(settings.tabs)).toEqual(navBefore);
+      await settings.selectTab('自己摆');
+      await settings.settled();
+      expect(await settings.cardTitles()).toEqual(['左边', '右上', '右下']);
+      const left = await settings.workbench.boxOf(settings.card('左边'));
+      const top = await settings.workbench.boxOf(settings.card('右上'));
+      const bottom = await settings.workbench.boxOf(settings.card('右下'));
+      expect(top.x).toBeCloseTo(left.x + left.width + CARD_GAP, 0);
+      expect(bottom.x).toBe(top.x);
+      expect(bottom.y).toBeCloseTo(top.y + top.height + CARD_GAP, 0);
 
-    // 点前面卡里的另一项，后面的都换掉
-    await settings
-      .card('ABC')
-      .getByRole('button', { name: 'C', exact: true })
-      .click(WITHOUT_SCROLLING);
-    await expect.poll(() => settings.cardTitles()).toEqual(['往右开', 'A', 'AB', 'ABC', 'ABCC']);
-    for (const expected of [
-      ['往右开', 'A', 'AB', 'ABC'],
-      ['往右开', 'A', 'AB'],
-      ['往右开', 'A'],
-    ]) {
+      // 一张卡的视图出错，只有那一张提示
+      await settings
+        .card('右下')
+        .getByRole('button', { name: '弄坏这张卡' })
+        .click(WITHOUT_SCROLLING);
+      await expect(settings.card('右下').getByRole('alert')).toContainText('内容出错了');
+      await expect(settings.card('右上').getByRole('switch')).toBeVisible();
+
+      await settings.disableDemoTabs(pluginsHost);
+      await expect(settings.tabs.getByRole('button')).toHaveText([
+        '通用',
+        '外观',
+        '快捷键',
+        '插件',
+      ]);
+      await expect(settings.tab('通用')).toHaveAttribute('aria-current', 'true');
+      expect(await settings.cardTitles()).toEqual(['通用']);
+    });
+
+    test('往右开五张：最后一张露全、右边留出间距，第一张钉在左边；Esc 一张张收，收完离开', async ({
+      page,
+    }) => {
+      const settings = await openConnectedSettings(page, pluginsHost);
+      const { workbench } = settings;
+      await settings.enableDemoTabs(pluginsHost);
+      await settings.selectTab('往右开');
+      const navBefore = await workbench.boxOf(settings.tabs);
+      let path = 'A';
+      for (const item of DEEP_PATH) {
+        await settings.openNext(path, item);
+        path += item;
+      }
+      const region = await workbench.boxOf(settings.region);
+      const last = await workbench.boxOf(settings.card(path));
+      expect(region.x + region.width - (last.x + last.width)).toBeCloseTo(CARD_GAP, 0);
+      expect(await workbench.boxOf(settings.tabs)).toEqual(navBefore);
+
+      // 点前面卡里的另一项，后面的都换掉
+      await settings
+        .card('ABC')
+        .getByRole('button', { name: 'C', exact: true })
+        .click(WITHOUT_SCROLLING);
+      await expect.poll(() => settings.cardTitles()).toEqual(['往右开', 'A', 'AB', 'ABC', 'ABCC']);
+      for (const expected of [
+        ['往右开', 'A', 'AB', 'ABC'],
+        ['往右开', 'A', 'AB'],
+        ['往右开', 'A'],
+      ]) {
+        await page.keyboard.press('Escape');
+        await expect.poll(() => settings.cardTitles()).toEqual(expected);
+      }
       await page.keyboard.press('Escape');
-      await expect.poll(() => settings.cardTitles()).toEqual(expected);
-    }
-    await page.keyboard.press('Escape');
-    await expect(workbench.canvasArea).toBeVisible();
+      await expect(workbench.canvasArea).toBeVisible();
+    });
   });
 
   test('一张画布都没有时也能打开设置', async ({ page }) => {
@@ -158,17 +181,27 @@ test.describe('设置（需求 0048）', () => {
   });
 });
 
+// 示例设置的开关要写进 host 的配置：host 没了就写不进去，失败写在卡内、不冒成没人接的错误（需求 0109）
 test('示例设置写入失败显示在卡内，不产生未处理错误', async ({ page }) => {
+  test.setTimeout(HOST_START_TIMEOUT_MS * 2);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const settings = new SettingsUnderTest(page);
-  await settings.open();
-  await settings.installDemoTabs();
-  await settings.selectTab('一张卡');
-  const card = settings.card('一张卡');
-  const toggle = card.getByRole('switch', { name: '边写边匹配' });
-  await toggle.click(WITHOUT_SCROLLING);
-  await expect(card.getByRole('alert')).toContainText('设置没有保存');
-  await expect(toggle).toHaveAttribute('aria-checked', 'false');
-  expect(errors).toEqual([]);
+  const host = await startPluginsHost();
+  try {
+    const settings = await openConnectedSettings(page, host);
+    await settings.enableDemoTabs(host);
+    await settings.selectTab('一张卡');
+    await host.stop();
+    await expect
+      .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
+      .toBe('offline');
+    const card = settings.card('一张卡');
+    const toggle = card.getByRole('switch', { name: '边写边匹配' });
+    await toggle.click(WITHOUT_SCROLLING);
+    await expect(card.getByRole('alert')).toContainText('设置没有保存');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(errors).toEqual([]);
+  } finally {
+    await host.stop();
+  }
 });

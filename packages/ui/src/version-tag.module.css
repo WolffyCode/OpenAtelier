@@ -1,0 +1,41 @@
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.number {
+  color: var(--oa-fg-muted);
+  font-family: var(--oa-font-code);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-xs);
+  letter-spacing: 0.02em;
+}
+
+.alpha {
+  background: var(--oa-warning-soft);
+  color: var(--oa-warning);
+}
+
+.beta {
+  background: var(--oa-info-soft);
+  color: var(--oa-link);
+}
+
+.release {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg-muted);
+}
+
+/* 比软件的通道更前：描一圈线，一眼看出这个插件比软件更激进 */
+.ahead {
+  box-shadow: inset 0 0 0 1px currentColor;
+}

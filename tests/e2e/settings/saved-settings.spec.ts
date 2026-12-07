@@ -144,7 +144,7 @@ test('没连上后台：值不变，说一句为什么', async ({ page }) => {
 test('插件设置开关落盘，重开读回，手改文件同步到页面（0109）', async ({ page }) => {
   const category = 'alice.demo-settings';
   const settings = await openConnectedSettings(page, host);
-  await settings.installDemoTabs();
+  await settings.enableDemoTabs(host);
   await settings.selectTab('一张卡');
   const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -162,7 +162,7 @@ test('插件设置开关落盘，重开读回，手改文件同步到页面（01
   await page.evaluate(() => localStorage.clear());
   await connectHost(page, host);
   await settings.railButton.click(WITHOUT_SCROLLING);
-  await settings.installDemoTabs();
+  await settings.enableDemoTabs(host);
   await settings.selectTab('一张卡');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(newConnections).toBe(1);

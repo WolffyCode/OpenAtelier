@@ -9,7 +9,7 @@ import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { appearanceModel } from './models/appearance.ts';
 import { appearanceSearchItems } from './models/appearance-search.ts';
-import { createGeneralModel, GENERAL_ROWS } from './models/general.ts';
+import { createGeneralModel, generalSearchItems } from './models/general.ts';
 import {
   createShortcutGroupModel,
   SHORTCUT_GROUP_KIND,
@@ -18,9 +18,13 @@ import {
 } from './models/shortcuts.ts';
 import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
+import { registerPluginsTab } from './plugins-tab.ts';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
-/** 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观就绪；版本号、键盘按哪个系统认从 `ctx.app` 拿。 */
+/**
+ * 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观、页面的插件加载器就绪；版本号、插件接口级别、键盘按哪个系统认
+ * 从 `ctx.app` 拿。
+ */
 export const inject = [
   'components',
   'settingsTabs',
@@ -28,6 +32,7 @@ export const inject = [
   'config',
   'themes',
   'appearance',
+  'installedPlugins',
   'app',
 ];
 
@@ -58,11 +63,11 @@ const shortcutOwners = defineComponent({
   opens: { [SHORTCUT_GROUP_KIND]: { target: 'next', width: 'wide' } },
 });
 
-/** 登记系统的三个设置页签：「通用」「外观」「快捷键」，按这个先后；插件卸掉时登记自动撤掉。 */
+/** 登记系统的四个设置页签：「通用」「外观」「快捷键」「插件」，按这个先后；插件卸掉时登记自动撤掉。 */
 export function apply(ctx: Context): void {
-  const { version, keyboardPlatform } = ctx.app;
+  const { version, api, keyboardPlatform } = ctx.app;
   const general = defineComponent({
-    model: createGeneralModel(version),
+    model: createGeneralModel({ version, api }),
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });
@@ -88,12 +93,7 @@ export function apply(ctx: Context): void {
       icon: GENERAL_ICON,
       color: 'teal',
       columns: [{ width: 'form', components: [general.id] }],
-      search: () => [
-        { title: messages.ref('language'), path: [], hints: { row: GENERAL_ROWS.language } },
-        { title: messages.ref('startup'), path: [], hints: { row: GENERAL_ROWS.startup } },
-        { title: messages.ref('version'), path: [], hints: { row: GENERAL_ROWS.version } },
-        { title: messages.ref('license'), path: [], hints: { row: GENERAL_ROWS.license } },
-      ],
+      search: () => generalSearchItems(version),
     }),
   );
   ctx.settingsTabs.register(
@@ -118,4 +118,5 @@ export function apply(ctx: Context): void {
         shortcutSearchItems(ctx.shortcuts.list(), keyboardSettingsOf(ctx.config, keyboardPlatform)),
     }),
   );
+  registerPluginsTab(ctx);
 }

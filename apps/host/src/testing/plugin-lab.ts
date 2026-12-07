@@ -35,12 +35,15 @@ const broken = {
   },
 };
 
+/** 后台半 `apply` 一定抛错的第三方插件的候选。 */
+export const brokenCandidate = testCandidate({ id: BROKEN.id, name: '坏插件', module: broken });
+
 /** 读出这几个插件的候选。 */
 export async function pluginLabCandidates(): Promise<readonly PluginCandidate[]> {
   return [
     ...EXAMPLE_PLUGINS,
     await readPluginDirectory(DEMO_BACKEND_DIRECTORY),
     testCandidate({ id: IMPOSTOR_ID, name: '冒名的插件', module: impostor }),
-    testCandidate({ id: BROKEN.id, name: '坏插件', module: broken }),
+    brokenCandidate,
   ];
 }

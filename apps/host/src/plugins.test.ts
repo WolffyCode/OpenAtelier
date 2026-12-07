@@ -2,6 +2,7 @@
 import {
   PLUGIN_API_LEVEL,
   PLUGIN_API_MIN_LEVEL,
+  PLUGIN_MAX_FAILURES,
   pluginsContract,
   z,
   type PluginInfo,
@@ -21,7 +22,6 @@ const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
 const EXAMPLE_ID = 'openatelier.example';
-const MAX_FAILURES = 3;
 const INSTALLED_TOPIC = 'plugins.installed';
 const installedTopic = pluginsContract.topics.installed;
 const countSchema = z.object({ count: z.number() });
@@ -158,11 +158,11 @@ describe('插件机制（真实 host 进程）', () => {
       state: 'failed',
       diagnostics: [{ code: 'apply-failed', params: { message: BROKEN.message } }],
     });
-    if ((current?.failures ?? 0) < MAX_FAILURES) {
+    if ((current?.failures ?? 0) < PLUGIN_MAX_FAILURES) {
       await nextChange(
         client,
         installed.id,
-        (plugin) => plugin.id === BROKEN.id && plugin.failures === MAX_FAILURES,
+        (plugin) => plugin.id === BROKEN.id && plugin.failures === PLUGIN_MAX_FAILURES,
       );
     }
 

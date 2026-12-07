@@ -5,6 +5,7 @@ import {
 } from '@openatelier/client-core';
 import type {
   agentsContract,
+  AppInfo,
   AppearanceService,
   ChatRendererRegistry,
   CommandSpecs,
@@ -12,6 +13,7 @@ import type {
   FilePicker,
   fsContract,
   HostConnections,
+  InstalledPlugins,
   ModelDefinition,
   OpenService,
   OverlayService,
@@ -50,6 +52,10 @@ export interface TestServices {
   readonly themes?: ThemeRegistry;
   /** 外观：测读外观的模型时用 {@link createTestAppearance} 建一份真的，跟它的 `themes` 一起给。 */
   readonly appearance?: AppearanceService;
+  /** 软件的版本、通道和插件接口级别：测读 `ctx.app` 的模型时用。 */
+  readonly app?: AppInfo;
+  /** 页面的插件加载器：测列插件的模型时用 {@link createTestInstalledPlugins} 建一份真的，跟它的 `hosts` 一起给。 */
+  readonly installedPlugins?: InstalledPlugins;
 }
 
 /**

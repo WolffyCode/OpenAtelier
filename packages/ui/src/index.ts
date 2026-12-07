@@ -92,6 +92,7 @@ export { cardColorValue, themeTokens, type ThemeTokens } from './theme.ts';
 export { diffOfEdit, diffOfWrite } from './tool-diff.ts';
 export { UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';
+export { VersionTag } from './version-tag.tsx';
 export { KEY_ATTRIBUTE, useVirtualRows, type VirtualRowsOptions } from './use-virtual-rows.ts';
 export {
   anchorAt,

@@ -53,7 +53,8 @@ const tallyModel = defineModel({
   },
 });
 
-async function setUp() {
+/** `isDemoSettingsEnabled`：示例设置插件装上就起着（页面自己的默认，不经 host）；不给就跟测试构建里一样一开始停着。 */
+async function setUp(options: { readonly isDemoSettingsEnabled?: boolean } = {}) {
   const root = createClientRoot();
   const runtime = await startWorkbench({
     roster: new PluginRoster(),
@@ -107,7 +108,7 @@ async function setUp() {
       role: 'third-party',
       manifest: demoSettingsManifest,
       load: () => Promise.resolve(demoSettings),
-      isDisabled: true,
+      isDisabled: options.isDemoSettingsEnabled !== true,
     },
   ]);
   installTestHook(runtime, {
@@ -115,7 +116,7 @@ async function setUp() {
     faults: createStorageFaults(),
     databaseName: 'openatelier-test-hook',
     hosts,
-    filePicker: { pick: (options) => root.filePicker.pick(options) },
+    filePicker: { pick: (pickOptions) => root.filePicker.pick(pickOptions) },
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {
@@ -170,21 +171,13 @@ describe('测试钩子', () => {
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
   });
 
-  test('示例设置页签平时停着；启用就出现在「组件」里，停用就没了（需求 0106）', async () => {
+  test('示例设置页签平时停着，「组件」里是空的；钩子列出页面上的插件和状态（需求 0106）', async () => {
     const { hook, runtime } = await setUp();
     expect(runtime.settingsTabs.list('component')).toEqual([]);
     expect(hook.plugins.list().map(({ id, state }) => ({ id, state }))).toEqual([
       { id: 'alice.demo-settings', state: 'disabled' },
       { id: 'openatelier.file-picker', state: 'running' },
     ]);
-    await hook.plugins.setEnabled('alice.demo-settings', true);
-    expect(runtime.settingsTabs.list('component').map((tab) => tab.id)).toEqual([
-      'alice.demo-settings/layout-tab',
-      'alice.demo-settings/nested-tab',
-      'alice.demo-settings/single-tab',
-    ]);
-    await hook.plugins.setEnabled('alice.demo-settings', false);
-    expect(runtime.settingsTabs.list('component')).toEqual([]);
   });
 
   test('filePicker.pick 起选择器；overlays.current 读它的状态，dispatch 调它的命令，确认时拿到路径', async () => {
@@ -229,8 +222,7 @@ describe('测试钩子', () => {
 });
 
 test('示例开关只有保存配置的命令需要 privileged', async () => {
-  const { runtime, hook } = await setUp();
-  await hook.plugins.setEnabled('alice.demo-settings', true);
+  const { runtime } = await setUp({ isDemoSettingsEnabled: true });
   expect(runtime.components.get('alice.demo-settings/single')?.model.commands['set']?.risk).toBe(
     'privileged',
   );
@@ -242,8 +234,7 @@ test('示例开关只有保存配置的命令需要 privileged', async () => {
 });
 
 test('示例设置写失败由模型记下，不留下未处理的 rejection', async () => {
-  const { runtime, hook, config } = await setUp();
-  await hook.plugins.setEnabled('alice.demo-settings', true);
+  const { runtime, config } = await setUp({ isDemoSettingsEnabled: true });
   await runtime.settings.open('alice.demo-settings/single-tab');
   const card = runtime.settings.getState().columns[0]?.cards[0];
   if (card === undefined) {

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import { TEST_APP } from './app-info.ts';
-import { testSourceOf } from './testing.ts';
+import { createTestLocalHost, testHostReport, testSourceOf } from './testing.ts';
 
 const PLUGIN = 'alice.owner';
 const COMPONENT = `${PLUGIN}/card`;
@@ -40,6 +40,8 @@ function probeModel(type: string, runtime: WorkbenchRuntime, contexts: Context[]
 async function setup() {
   const root = new RootContext();
   roots.push(root);
+  // 停用、启用这个插件经假本机 host 报（页面跟着 host 起停前端半，需求 0111）
+  const host = createTestLocalHost({ root });
   const runtime = await startWorkbench({
     roster: new PluginRoster(),
     root,
@@ -91,7 +93,7 @@ async function setup() {
       },
     }),
   ]);
-  return { root, runtime, contexts, overlay };
+  return { root, runtime, contexts, overlay, host };
 }
 
 describe('模型归属（0109）', () => {
@@ -128,7 +130,7 @@ describe('模型归属（0109）', () => {
   });
 
   test('模型销毁和组件撤销都清理归属，重启插件后模型使用新的身份', async () => {
-    const { root, runtime, overlay, contexts } = await setup();
+    const { root, runtime, overlay, contexts, host } = await setup();
     const first = root.overlays.open(overlay, {});
     await vi.waitFor(() => expect(runtime.overlays.current()).toBeDefined());
     const oldContext = contexts[0];
@@ -138,10 +140,12 @@ describe('模型归属（0109）', () => {
     runtime.overlays.dismiss();
     await first;
     await vi.waitFor(() => expect(runtime.roster.identityOf(oldContext.fiber)).toBeUndefined());
-    await runtime.installedPlugins.setEnabled(PLUGIN, false);
+    host.report([testHostReport(PLUGIN, 'disabled')]);
+    await runtime.installedPlugins.whenReconciled();
     runtime.roster.adopt(root, COMPONENT);
     expect(runtime.roster.identityOf(root.fiber)).toBeUndefined();
-    await runtime.installedPlugins.setEnabled(PLUGIN, true);
+    host.report([testHostReport(PLUGIN, 'running')]);
+    await runtime.installedPlugins.whenReconciled();
     const reopened = root.overlays.open(overlay, {});
     await vi.waitFor(() =>
       expect(runtime.overlays.current()?.model.getState()).toMatchObject({ owner: PLUGIN }),

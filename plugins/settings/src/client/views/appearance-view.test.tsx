@@ -13,17 +13,14 @@ import {
   createTestModel,
   createTestTheme,
 } from '@openatelier/testkit';
-import { LocaleProvider, themeTokens } from '@openatelier/ui';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { appearanceModel } from '../models/appearance.ts';
 import { AppearanceView } from './appearance-view.tsx';
+import { mountView, viewProps } from './view-testing.tsx';
 
-const LOCALE = 'zh-CN';
 const BOX = { width: 1100, height: 900, cols: 0, rows: 0 };
-const PLATFORM = { has: () => false };
 const PAPER_ID = 'alice.themes/paper';
 const TOO_BIG: ConfigProblem = {
   kind: 'invalid',
@@ -40,32 +37,7 @@ async function showTab(systemKind: ThemeKind = 'dark') {
     {},
     { config, themes: services.themes, appearance: services.appearance },
   );
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  const container = document.body.appendChild(document.createElement('div'));
-  container.style.height = `${String(BOX.height)}px`;
-  container.style.display = 'flex';
-  const root = createRoot(container);
-  act(() =>
-    root.render(
-      <LocaleProvider locale={LOCALE}>
-        <AppearanceView
-          model={model}
-          size={BOX}
-          isFocused
-          isActive
-          isReadOnly={false}
-          theme={themeTokens}
-          platform={PLATFORM}
-        />
-      </LocaleProvider>,
-    ),
-  );
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
-  onTestFinished(() => {
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-    act(() => root.unmount());
-    container.remove();
-  });
+  mountView(<AppearanceView {...viewProps(model, BOX)} />, { height: BOX.height });
   return { config, model, ...services };
 }
 

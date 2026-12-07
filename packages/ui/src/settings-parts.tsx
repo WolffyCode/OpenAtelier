@@ -395,13 +395,15 @@ export function ChangedDot(props: { readonly label: string }): ReactNode {
   );
 }
 
-/** 一段要用户看到的话：没改成、有冲突、配置文件写错了；下面可以放按钮。 */
+/** 一段要用户看到的话：没改成、有冲突、配置文件写错了；下面可以放按钮。`tone` 默认是提醒（橙），`danger` 是出了错（红）。 */
 export function SettingsNotice(props: {
   readonly text: ReactNode;
+  readonly tone?: 'warning' | 'danger';
   readonly children?: ReactNode;
 }): ReactNode {
+  const className = joinClassNames(styles.notice, props.tone === 'danger' && styles.noticeDanger);
   return (
-    <div role={ALERT_ROLE} className={styles.notice}>
+    <div role={ALERT_ROLE} className={className}>
       <div className={styles.noticeText}>{props.text}</div>
       {props.children}
     </div>
@@ -466,10 +468,11 @@ export function KeyCap(props: { readonly children: ReactNode }): ReactNode {
   return <kbd className={styles.keyCap}>{props.children}</kbd>;
 }
 
-/** 开关；`label` 是给读屏的名字。 */
+/** 开关；`label` 是给读屏的名字；`isDisabled` 时灰着、点不动（这会儿改不了，比如没连上后台）。 */
 export function Switch(props: {
   readonly label: string;
   readonly isOn: boolean;
+  readonly isDisabled?: boolean | undefined;
   readonly onChange: (isOn: boolean) => void;
 }): ReactNode {
   return (
@@ -478,6 +481,7 @@ export function Switch(props: {
       role={SWITCH_ROLE}
       aria-label={props.label}
       aria-checked={props.isOn}
+      disabled={props.isDisabled}
       className={styles.switch}
       onClick={() => props.onChange(!props.isOn)}
     />

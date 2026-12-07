@@ -1,4 +1,4 @@
-import { isPluginServiceName, type PluginDiagnostic } from '@openatelier/sdk';
+import { isPluginServiceName, PLUGIN_MAX_FAILURES, type PluginDiagnostic } from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostTimers } from '../timers.ts';
 import { ServiceNotOwnedError } from './service-ownership.ts';
@@ -32,8 +32,7 @@ interface HostPluginModule {
   readonly apply: (ctx: Context) => unknown;
 }
 
-// 连着失败 3 次停下；两次之间等 1 秒、2 秒（需求 0107「已定的默认」）
-const MAX_FAILURES = 3;
+// 连着失败 `PLUGIN_MAX_FAILURES` 次（3 次）停下；两次之间等 1 秒、2 秒（需求 0107「已定的默认」）
 const RETRY_BASE_MS = 1000;
 const RETRY_GROWTH = 2;
 // 起好以后跑满这么久，失败次数清零：照启动器重启 host 的做法
@@ -231,7 +230,7 @@ export class HostHalf {
       JSON.stringify(diagnostic),
     );
     this.update('failed');
-    if (this.failures >= MAX_FAILURES) {
+    if (this.failures >= PLUGIN_MAX_FAILURES) {
       return;
     }
     const delay = RETRY_BASE_MS * RETRY_GROWTH ** (this.failures - 1);

@@ -27,6 +27,17 @@ const TITLE = '通用';
 const SECTION = '关于';
 const VERSION = '版本';
 const VERSION_DETAIL = '装着的是哪一版';
+// 提示条的描边是「令牌色 32% 混透明」，这里用同样的写法算出这个令牌在这一页上的样子
+function ringOfToken(token: string): string {
+  const element = document.body.appendChild(document.createElement('i'));
+  element.style.boxShadow = `inset 0 0 0 1px color-mix(in srgb, var(${token}) 32%, transparent)`;
+  const value = getComputedStyle(element).boxShadow;
+  element.remove();
+  return value;
+}
+
+const DANGER = '出错了';
+const DANGER_TONE = 'danger';
 const VERSION_VALUE = '开发版';
 const TREE = '对话树';
 const LIVE = '边写边匹配';
@@ -208,6 +219,32 @@ describe('画设置用的零件（需求 0048）', () => {
     await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
     await userEvent.click(toggle);
     expect(onChange.mock.calls).toEqual([[true]]);
+  });
+
+  test('开关灰着时点不动，读屏读得出是不可用的', async () => {
+    const onChange = vi.fn<(isOn: boolean) => void>();
+    render(<Switch label={LIVE} isOn isDisabled onChange={onChange} />);
+    const toggle = page.getByRole('switch', { name: LIVE });
+    await expect.element(toggle).toBeDisabled();
+    await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(toggle, { force: true });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('提示条有两种语气：提醒是橙的，危险是红的，各用自己的令牌', async () => {
+    render(
+      <>
+        <SettingsNotice text={TROUBLE} />
+        <SettingsNotice text={DANGER} tone={DANGER_TONE} />
+      </>,
+    );
+    const warning = page.getByText(TROUBLE).element().closest('[role="alert"]');
+    const danger = page.getByText(DANGER).element().closest('[role="alert"]');
+    if (warning === null || danger === null) {
+      throw new Error('提示条没画出来');
+    }
+    expect(getComputedStyle(warning).boxShadow).toBe(ringOfToken('--oa-warning'));
+    expect(getComputedStyle(danger).boxShadow).toBe(ringOfToken('--oa-danger'));
   });
 
   test('列表项、能点开的一行：当前项标出来，点了调 onSelect', async () => {

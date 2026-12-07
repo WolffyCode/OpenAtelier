@@ -163,10 +163,16 @@ export {
 export type { PlatformCapabilities } from './platform.ts';
 export type { InstalledPlugin, InstalledPlugins } from './installed-plugins.ts';
 export {
+  isPluginDiagnosticCode,
+  isPluginRole,
   isPluginServiceName,
+  isPluginState,
+  isStoppedByHost,
   PLUGIN_API_LEVEL,
   PLUGIN_API_MIN_LEVEL,
   PLUGIN_DIAGNOSTIC_CODES,
+  PLUGIN_MAX_FAILURES,
+  PLUGIN_ROLES,
   PLUGIN_SERVICES,
   PLUGIN_STATES,
   type AppInfo,
@@ -294,7 +300,9 @@ export {
   compareVersions,
   formatVersion,
   fullVersionOf,
+  isChannelAheadOf,
   isCoreVersion,
+  isFullVersion,
   isReleaseChannel,
   parseVersion,
   RELEASE_CHANNELS,

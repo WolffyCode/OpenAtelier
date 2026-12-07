@@ -2,7 +2,7 @@
 
 给自己的组件加设置怎么写，看 `src/client/index.ts`：先照画布卡片那样登记组件，再登记设置页签（需求 0048）。
 
-测试构建和开发模式里装着它（`tests/fixtures/plugins/test-build.json`），但一开始停着：端到端测试经测试钩子 `openatelierTest.plugins.setEnabled('alice.demo-settings', …)` 启用、停用，用来验证插件启停时「组件」那一组跟着变。正式构建里没有。
+测试构建和开发模式里装着它（`tests/fixtures/plugins/test-build.json`），页面自己的默认是停着：没有 host 时一直停着，接上报了它的 host 以后跟着 host 走（需求 0111）。端到端测试经 host 启用、停用它：手改 `config/plugins.json`，或者点设置「插件」页签里的开关，用来验证插件启停时「组件」那一组跟着变。正式构建里没有。
 
 | 页签   | 用来验证                                                                 |
 | ------ | ------------------------------------------------------------------------ |
