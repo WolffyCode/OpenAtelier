@@ -1,4 +1,5 @@
 import type { CopyOptions, Dir, RmOptions, Stats } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { mapConcurrently, yieldToEventLoop } from './concurrency.ts';
 import { extensionOf, sortKeyOf, type SortableEntry } from './entry-order.ts';
@@ -19,6 +20,7 @@ export interface FileSystem {
   rename(from: string, to: string): Promise<void>;
   cp(from: string, to: string, options: CopyOptions): Promise<void>;
   rm(path: string, options: RmOptions): Promise<void>;
+  open(path: string, flags: string): Promise<FileHandle>;
 }
 
 /** 一项是什么：`package` 是 macOS 的应用包这类目录，当文件显示。 */

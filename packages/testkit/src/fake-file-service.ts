@@ -7,6 +7,7 @@ import {
   type CallOptions,
   type ErrorCode,
   type FsEntry,
+  type FsFileContent,
   type FsFilter,
   type FsSort,
   type FsSuggestion,
@@ -67,6 +68,7 @@ const MS_PER_SECOND = 1000;
 /**
  * 假文件服务里的一项：`'dir'`、`'file'`，或者写明种类和细节。`listError` 是列这个目录时回的错误，比如受系统隐私保护、
  * 读不到的目录回 `TIMEOUT`；没权限的写 `isReadable: false`（目录列它回 `PERMISSION_DENIED`）。
+ * 文件的内容（需求 0072）：`text` 是 `read` 回的文字，不给时是空文件；`isBinary` 时 `read` 回它不是文本。
  */
 export type FakeEntrySpec =
   | 'dir'
@@ -78,6 +80,8 @@ export type FakeEntrySpec =
       readonly isReadable?: boolean;
       readonly linkTarget?: 'dir' | 'file' | 'missing' | 'loop';
       readonly listError?: ErrorCode;
+      readonly text?: string;
+      readonly isBinary?: boolean;
     };
 
 /** 假文件服务里访达侧栏的一个标签：名字、颜色，和带它的那些路径（路径要在 `entries` 里，不在的不列）。 */
@@ -134,6 +138,8 @@ interface RecordedCall {
 interface FakeNode {
   readonly entry: FsEntry;
   readonly listError: ErrorCode | undefined;
+  readonly text: string;
+  readonly isBinary: boolean;
 }
 
 type MethodName = keyof (typeof fsContract)['methods'];
@@ -171,7 +177,12 @@ function nodeOf(path: string, spec: FakeEntrySpec): FakeNode {
     ...(detail.mtime === undefined ? {} : { mtime: detail.mtime }),
     ...(detail.linkTarget === undefined ? {} : { linkTarget: { kind: detail.linkTarget } }),
   };
-  return { entry, listError: detail.listError };
+  return {
+    entry,
+    listError: detail.listError,
+    text: detail.text ?? '',
+    isBinary: detail.isBinary ?? false,
+  };
 }
 
 type PlacementInput = z.output<typeof fsContract.methods.move.input>;
@@ -273,6 +284,7 @@ class FakeFileTree {
     places: () => this.places(),
     tagged: (input) => this.tagged(parseInput(fsContract.methods.tagged.input, input).tag),
     icons: (input) => this.icons(parseInput(fsContract.methods.icons.input, input).paths),
+    read: (input) => this.read(parseInput(fsContract.methods.read.input, input).path),
     suggest: (input) => this.suggest(parseInput(fsContract.methods.suggest.input, input)),
     mkdir: (input) => this.mkdir(parseInput(fsContract.methods.mkdir.input, input)),
     createFile: (input) => this.createFile(parseInput(fsContract.methods.createFile.input, input)),
@@ -406,6 +418,24 @@ class FakeFileTree {
     });
     const images = [...new Set(drawn.filter((image) => image !== null))];
     return { images, icons: drawn.map((image) => (image === null ? null : images.indexOf(image))) };
+  }
+
+  /** 跟 host 一样：不是文件回 `NOT_FOUND`，读不了回 `PERMISSION_DENIED`；不给大小时按字数算。 */
+  private read(path: string): FsFileContent {
+    const node = this.requireNode(path);
+    const isFile = node.entry.kind === 'file' || node.entry.linkTarget?.kind === 'file';
+    if (!isFile) {
+      throw remoteError('NOT_FOUND', `${path} 不是文件`);
+    }
+    if (!node.entry.readable) {
+      throw remoteError('PERMISSION_DENIED', `没有权限读 ${path}`);
+    }
+    const size = node.entry.size ?? node.text.length;
+    const mtime = node.entry.mtime ?? new Date(GENERATED_MTIME_BASE).toISOString();
+    if (node.isBinary) {
+      return { kind: 'binary', size, mtime };
+    }
+    return { kind: 'text', text: node.text, isTruncated: false, size, mtime };
   }
 
   private suggest(input: z.output<typeof fsContract.methods.suggest.input>) {
@@ -617,7 +647,7 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 }
 
 /**
- * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`icons`（要打开）、`suggest`，`mkdir`、`createFile`、
+ * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`icons`（要打开）、`read`、`suggest`，`mkdir`、`createFile`、
  * `move`、`copy`、`trash` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {

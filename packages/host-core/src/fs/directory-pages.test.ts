@@ -9,6 +9,7 @@ import type { HostTimers } from '../timers.ts';
 import { DirectoryCache, READ_TIMEOUT_MS } from './directory-cache.ts';
 import { DirectoryPages, type ListQuery } from './directory-pages.ts';
 import type { FileSystem } from './directory-snapshot.ts';
+import { manualTimers } from './fs-testing.ts';
 
 const roots: string[] = [];
 
@@ -34,30 +35,6 @@ async function fillDirectory(directory: string, count: number): Promise<void> {
       names.slice(start, start + 500).map((name) => writeFile(join(directory, name), '')),
     );
   }
-}
-
-/** 手动推进的时钟：`advance` 到点的计时器按顺序调。 */
-function manualTimers(): HostTimers & { advance(milliseconds: number): void } {
-  let current = 0;
-  let pending: { at: number; callback: () => void }[] = [];
-  return {
-    now: () => current,
-    schedule(callback, delayMs) {
-      const timer = { at: current + delayMs, callback };
-      pending.push(timer);
-      return () => {
-        pending = pending.filter((candidate) => candidate !== timer);
-      };
-    },
-    advance(milliseconds) {
-      current += milliseconds;
-      const due = pending.filter((timer) => timer.at <= current);
-      pending = pending.filter((timer) => timer.at > current);
-      for (const timer of due) {
-        timer.callback();
-      }
-    },
-  };
 }
 
 /** 包一层真实的文件接口：记下查回了几次目录信息、开了几次目录、读出了几项、句柄关没关；能在读到第几项时停住，等测试放行。 */
