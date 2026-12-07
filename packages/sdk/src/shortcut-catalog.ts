@@ -1,10 +1,13 @@
 import type { DisplayText } from './messages.ts';
+import type { ShortcutLayer } from './shortcut.ts';
 
-/** 快捷键清单里的一条：完整 id、显示名、默认键。生效的键用 `effectiveKeys` 按覆盖表算。 */
+/** 快捷键清单里的一条：完整 id、显示名、默认键、在哪一层生效。生效的键用 `effectiveKeys` 按覆盖表算。 */
 export interface CatalogedShortcut {
   readonly id: string;
   readonly title: DisplayText;
   readonly keys: readonly string[];
+  /** 外壳的是它声明的层（全局、卡），组件的是内容层，弹层的是弹层层。 */
+  readonly layer: ShortcutLayer;
 }
 
 /**

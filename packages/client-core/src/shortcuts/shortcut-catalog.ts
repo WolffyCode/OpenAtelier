@@ -11,6 +11,7 @@ import {
   type LocalizedText,
   type ShortcutCatalog,
   type ShortcutGroup,
+  type ShortcutLayer,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
@@ -32,11 +33,18 @@ export interface GlobalShortcutBinding extends CatalogedShortcut {
 
 const SHELL_TITLE: LocalizedText = { 'zh-CN': '外壳', en: 'Shell' };
 const PLATFORMS: readonly KeyboardPlatform[] = ['mac', 'other'];
+// 插件登记的全局快捷键跟外壳的全局键在同一层（需求 0089）
+const GLOBAL_LAYER: ShortcutLayer = 'global';
 // 报错信息里写快捷键的名字用中文
 const ERROR_LOCALE = 'zh-CN';
 
 const SHELL_OWN_SHORTCUTS: readonly CatalogedShortcut[] = Object.entries(SHELL_SHORTCUTS).map(
-  ([name, { title, keys }]) => ({ id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name), title, keys }),
+  ([name, { title, keys, layer }]) => ({
+    id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name),
+    title,
+    keys,
+    layer,
+  }),
 );
 
 /**
@@ -64,12 +72,18 @@ function assertKeysFree(shortcut: GlobalShortcut, taken: readonly CatalogedShort
   }
 }
 
-// 组件和弹层的声明里 id 是自己里面的，清单里都是完整 id
-function withFullIds(
+// 组件和弹层的声明里 id 是自己里面的，清单里都是完整 id；层由声明在哪定
+function catalogedOf(
   owner: string,
-  shortcuts: readonly CatalogedShortcut[],
+  layer: ShortcutLayer,
+  shortcuts: readonly Omit<CatalogedShortcut, 'layer'>[],
 ): readonly CatalogedShortcut[] {
-  return shortcuts.map(({ id, title, keys }) => ({ id: shortcutIdOf(owner, id), title, keys }));
+  return shortcuts.map(({ id, title, keys }) => ({
+    id: shortcutIdOf(owner, id),
+    title,
+    keys,
+    layer,
+  }));
 }
 
 /**
@@ -119,6 +133,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       id,
       title: shortcut.title,
       keys: shortcut.keys,
+      layer: GLOBAL_LAYER,
       run: () => this.runLogged(shortcut),
     }));
   }
@@ -148,7 +163,12 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
   }
 
   private shellShortcuts(): readonly CatalogedShortcut[] {
-    const registered = [...this.globals].map(([id, { title, keys }]) => ({ id, title, keys }));
+    const registered = [...this.globals].map(([id, { title, keys }]) => ({
+      id,
+      title,
+      keys,
+      layer: GLOBAL_LAYER,
+    }));
     return [...SHELL_OWN_SHORTCUTS, ...registered];
   }
 
@@ -169,7 +189,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       owner: id,
       title: name ?? cardTypes.findByComponent(id)?.title ?? id,
       source: 'component',
-      shortcuts: withFullIds(id, shortcuts),
+      shortcuts: catalogedOf(id, 'content', shortcuts),
     }));
   }
 
@@ -178,7 +198,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       owner: id,
       title: name ?? id,
       source: 'overlay',
-      shortcuts: withFullIds(id, shortcuts),
+      shortcuts: catalogedOf(id, 'popup', shortcuts),
     }));
   }
 }

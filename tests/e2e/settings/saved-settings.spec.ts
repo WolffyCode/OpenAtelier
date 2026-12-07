@@ -94,7 +94,7 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
   expect(text).toContain('// 我的快捷键');
   expect(text).toContain('"shell:nextCard"');
 
-  await otherSettings.selectTab('快捷键');
+  await otherSettings.openShortcuts('外壳');
   await expect(otherSettings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
   await page.keyboard.press('Meta+,');
   await expect(settings.region).toHaveCount(0);
@@ -116,7 +116,7 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
 
   await connectHost(page, host);
   await settings.railButton.click(WITHOUT_SCROLLING);
-  await settings.selectTab('快捷键');
+  await settings.openShortcuts('外壳');
   await expect(settings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
 });
 
@@ -137,7 +137,11 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
   const row = settings.shortcutRow('外壳', NEXT_CARD);
   await expect(row).toContainText('⌘J');
   await writeConfig('keybindings', '{\n  "overrides": {\n}');
-  const problems = settings.card('外壳').getByRole('alert');
+  // 表上面说配置文件写错的那一条；改键没存成的提示在展开的那一段里，不算
+  const problems = settings
+    .card('外壳')
+    .getByRole('alert')
+    .filter({ hasText: configFile('keybindings') });
   await expect(problems).toContainText(configFile('keybindings'));
   await expect(problems).toContainText('第 3 行第');
   await expect(row).toContainText('⌘J');

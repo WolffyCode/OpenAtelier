@@ -199,3 +199,77 @@
 .switch[aria-checked='true']::after {
   translate: 14px 0;
 }
+/* 几块面板（需求 0081）：卡够宽时并排，窄了上下排 */
+.panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 6px 18px 18px;
+}
+.panel {
+  overflow: hidden;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 2%);
+}
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--oa-card-border);
+}
+.panelHead h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+.configKey {
+  font-family: var(--oa-font-mono);
+  font-size: 11.5px;
+  color: var(--oa-fg-xmuted);
+}
+/* 表（需求 0081）：列头钉在上面，行之间细线，展开的一段跟它那一行连着 */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--oa-card-border);
+  background: var(--oa-island);
+  text-align: left;
+  font-weight: 400;
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-xmuted);
+}
+.table td {
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgb(255 255 255 / 4%);
+  vertical-align: middle;
+}
+.table th:first-child,
+.table td:first-child {
+  padding-left: 18px;
+}
+.tableRow:hover {
+  background: rgb(255 255 255 / 3%);
+}
+.tableRow[aria-current='true'] {
+  background: color-mix(in srgb, var(--oa-ring) 9%, transparent);
+}
+.tableDetail td {
+  height: auto;
+  padding: 4px 18px 14px;
+  background: color-mix(in srgb, var(--oa-ring) 9%, transparent);
+}
+/* 提示条平时离卡边 18；在展开的一段里，这一段自己已经留了边 */
+.tableDetail .notice {
+  margin-inline: 0;
+}
