@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { connectHost } from '../file-picker/picker-page.ts';
 
 /** 端到端测试操作设置页的入口（需求 0048）；按中文名字找，只在中文页面里能用。 */
 export class SettingsUnderTest {
@@ -132,4 +134,16 @@ export class SettingsUnderTest {
   async uninstallDemoTabs(): Promise<void> {
     await this.page.evaluate(() => globalThis.openatelierTest?.demoSettings.uninstall());
   }
+}
+
+/** 打开页面、接上测试 host、点开设置：要真的存进配置文件的用例从这里开始。 */
+export async function openConnectedSettings(
+  page: Page,
+  host: HostProcess,
+): Promise<SettingsUnderTest> {
+  await connectHost(page, host);
+  const settings = new SettingsUnderTest(page);
+  await settings.railButton.click(WITHOUT_SCROLLING);
+  await expect(settings.region).toBeVisible();
+  return settings;
 }

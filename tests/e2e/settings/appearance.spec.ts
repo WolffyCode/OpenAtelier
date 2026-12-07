@@ -2,12 +2,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
-import { writeConfigFile } from './config-files.ts';
+import { FILE_CHANGE_WAIT, writeConfigFile } from './config-files.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 手改存盘后 1 秒内生效（需求 0050）
-const FILE_CHANGE_WAIT = { timeout: 1000 };
 const LIGHT_THEME_ID = 'openatelier.core/light';
 // 两套内置主题的外框色（packages/client-core/src/appearance/themes/）
 const LIGHT_CHROME = '#f6f8fa';

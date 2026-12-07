@@ -1,6 +1,9 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { HostProcess } from '@openatelier/testkit/node';
+
+/** 手改配置文件存盘后，开着的页面 1 秒内跟着变（需求 0050）。 */
+export const FILE_CHANGE_WAIT = { timeout: 1000 };
 
 /** 测试 host 数据目录里一类配置的文件，比如 `general`、`appearance`。 */
 export function configFileOf(host: HostProcess, category: string): string {
@@ -15,4 +18,9 @@ export async function writeConfigFile(
 ): Promise<void> {
   await mkdir(join(host.home, 'config'), { recursive: true });
   await writeFile(configFileOf(host, category), text);
+}
+
+/** 读回测试 host 里一类配置文件，按 JSON 解出来：核对设置页真的存进了文件。 */
+export async function readConfigFile(host: HostProcess, category: string): Promise<unknown> {
+  return JSON.parse(await readFile(configFileOf(host, category), 'utf8'));
 }
