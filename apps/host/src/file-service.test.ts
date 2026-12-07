@@ -16,6 +16,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import {
   fsEntrySchema,
+  fsFileContentSchema,
   fsPageSchema,
   fsStatSchema,
   fsSuggestionSchema,
@@ -248,6 +249,20 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect(errorCodeOf(await fs.request('stat', { path: join(host.userHome, 'gone') }))).toBe(
       'NOT_FOUND',
     );
+  });
+
+  test('read（需求 0072）：文本给文字和大小，二进制只给大小；是目录、不存在 NOT_FOUND', async () => {
+    const text = join(host.userHome, 'read-me.md');
+    await writeFile(text, '# 你好\n');
+    const binary = join(host.userHome, 'read-me.bin');
+    await writeFile(binary, new Uint8Array([0x89, 0x00, 0x01]));
+    const readText = outputOf(await fs.request('read', { path: text }), fsFileContentSchema);
+    expect(readText).toMatchObject({ kind: 'text', text: '# 你好\n', isTruncated: false, size: 9 });
+    const readBinary = outputOf(await fs.request('read', { path: binary }), fsFileContentSchema);
+    expect(readBinary).toMatchObject({ kind: 'binary', size: 3 });
+    expect(errorCodeOf(await fs.request('read', { path: host.userHome }))).toBe('NOT_FOUND');
+    const missing = join(host.userHome, 'gone.md');
+    expect(errorCodeOf(await fs.request('read', { path: missing }))).toBe('NOT_FOUND');
   });
 
   test('places：个人收藏从用户的主目录开始，存在的才列，有开发目录时加上；磁盘不是空的', async () => {

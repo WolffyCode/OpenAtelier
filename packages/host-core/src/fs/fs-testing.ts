@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RemoteError } from '@openatelier/protocol';
 import { afterEach } from 'vitest';
+import type { HostTimers } from '../timers.ts';
 
 // 文件服务几份单测共用的小帮手
 
@@ -43,4 +44,28 @@ export async function exists(path: string): Promise<boolean> {
     () => true,
     () => false,
   );
+}
+
+/** 手动推进的时钟：`advance` 到点的计时器按顺序调。 */
+export function manualTimers(): HostTimers & { advance(milliseconds: number): void } {
+  let current = 0;
+  let pending: { at: number; callback: () => void }[] = [];
+  return {
+    now: () => current,
+    schedule(callback, delayMs) {
+      const timer = { at: current + delayMs, callback };
+      pending.push(timer);
+      return () => {
+        pending = pending.filter((candidate) => candidate !== timer);
+      };
+    },
+    advance(milliseconds) {
+      current += milliseconds;
+      const due = pending.filter((timer) => timer.at <= current);
+      pending = pending.filter((timer) => timer.at > current);
+      for (const timer of due) {
+        timer.callback();
+      }
+    },
+  };
 }

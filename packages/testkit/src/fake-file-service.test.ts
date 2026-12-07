@@ -238,6 +238,34 @@ describe('假文件服务：看一项、常用位置、建议、建文件夹', (
     });
   });
 
+  test('read：按摆的文字回，没摆的是空文件，标了二进制的不给内容；不是文件 NOT_FOUND（需求 0072）', async () => {
+    const mtime = '2026-12-01T00:00:00Z';
+    const files = createFakeFileService({
+      hostId,
+      home: HOME,
+      entries: {
+        [`${HOME}/README.md`]: { kind: 'file', text: '# 你好', mtime },
+        [`${HOME}/empty.txt`]: 'file',
+        [`${HOME}/logo.png`]: { kind: 'file', size: 2048, mtime, isBinary: true },
+        [`${HOME}/Locked.txt`]: { kind: 'file', isReadable: false },
+        [`${HOME}/Folder`]: 'dir',
+      },
+    });
+    const read = (name: string) => files.proxy.call('read', { hostId, path: `${HOME}/${name}` });
+    expect(await read('README.md')).toEqual({
+      kind: 'text',
+      text: '# 你好',
+      isTruncated: false,
+      size: 4,
+      mtime,
+    });
+    expect(await read('empty.txt')).toMatchObject({ kind: 'text', text: '', size: 0 });
+    expect(await read('logo.png')).toEqual({ kind: 'binary', size: 2048, mtime });
+    await expect(read('Locked.txt')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(read('Folder')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(read('gone.md')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   test('failWith：之后调这个方法都回那个错误，null 恢复', async () => {
     const files = setUp();
     files.failWith('tagged', 'UNAVAILABLE');

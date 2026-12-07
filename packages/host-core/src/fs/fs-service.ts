@@ -18,6 +18,7 @@ import {
   movePath,
   type FileOperationContext,
 } from './file-operations.ts';
+import { readFileContent } from './file-content.ts';
 import { iconsOf } from './file-icons.ts';
 import { remoteErrorOf } from './fs-errors.ts';
 import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
@@ -218,6 +219,25 @@ function sidebarMethods(system: {
   };
 }
 
+/** 读一项里面的东西：系统给它的图标（需求 0070）、文件内容（需求 0072）。 */
+function itemMethods(system: {
+  readonly platform: NodeJS.Platform;
+  readonly rules: PathRules;
+  readonly timers: HostTimers;
+}): Pick<FsMethods, 'icons' | 'read'> {
+  const { platform, rules, timers } = system;
+  return {
+    icons: (input, call) =>
+      iconsOf(input, { platform, run: runSystemCommand, rules }, abortSignalOf(call.signal)),
+    read: (input, call) =>
+      readFileContent(
+        input.path,
+        { fileSystem: nodeFs, rules, timers },
+        abortSignalOf(call.signal),
+      ),
+  };
+}
+
 /**
  * 在 `hub` 上提供文件服务 `fs`：直接用 Node 读这台电脑的硬盘，不经内部引擎。
  * 由 host-core 自己提供，跟内置的 `host` 服务一样，不经插件。
@@ -261,8 +281,7 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
       list: (input, call) => pages.list(input, abortSignalOf(call.signal)),
       stat: (input) => statPath(input.path, entryContext),
       ...sidebarMethods({ platform, home: userHome, entries: entryContext }),
-      icons: (input, call) =>
-        iconsOf(input, { platform, run: runSystemCommand, rules }, abortSignalOf(call.signal)),
+      ...itemMethods({ platform, rules, timers }),
       suggest: async (input, call) => ({
         items: await suggestions.suggest(input, abortSignalOf(call.signal)),
       }),
