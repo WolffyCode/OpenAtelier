@@ -713,3 +713,36 @@ test('重新启用时配置尚未登记完不能先报告 running', async () => 
   await vi.waitFor(() => expect(info(configured.id).state).toBe('running'));
   expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
 });
+
+test('等待 shared 时又停用，不得继续启动后台半或留下分类', async () => {
+  let loads = 0;
+  let starts = 0;
+  const pending = Promise.withResolvers<void>();
+  const { plugins, root } = await startPlugins([
+    {
+      ...configured,
+      loadShared: async () => {
+        loads += 1;
+        if (loads > 1) {
+          await pending.promise;
+        }
+        return { config: pluginConfig };
+      },
+      module: {
+        inject: [],
+        apply: () => {
+          starts += 1;
+        },
+      },
+    },
+  ]);
+  await plugins.setEnabled(configured.id, false);
+  await vi.waitFor(() => expect(() => root.config.get(pluginConfig)).toThrow('没有'));
+  await plugins.setEnabled(configured.id, true);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  await plugins.setEnabled(configured.id, false);
+  pending.resolve();
+  await plugins.stop();
+  expect(starts).toBe(1);
+  expect(() => root.config.get(pluginConfig)).toThrow('没有');
+});

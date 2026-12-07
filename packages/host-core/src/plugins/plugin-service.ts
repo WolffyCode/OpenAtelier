@@ -132,11 +132,10 @@ export class PluginService {
    */
   async reload(id: string): Promise<void> {
     const { entry, half, configuration } = this.find(id);
-    if (!this.shouldRun(entry)) {
-      throw new RemoteError({ code: 'CONFLICT', message: `插件 ${id} 现在没在用，不能重新加载` });
-    }
     await this.enqueue(async () => {
+      this.assertCanReload(entry);
       await configuration.retry();
+      this.assertCanReload(entry);
       await half?.reload();
       this.notifyChanges();
     });
@@ -222,6 +221,15 @@ export class PluginService {
     return entry.blocked === undefined && !isHeldBySafeMode && !isStoppedByOwner;
   }
 
+  private assertCanReload(entry: PluginEntry): void {
+    if (this.isStopped || !this.shouldRun(entry)) {
+      throw new RemoteError({
+        code: 'CONFLICT',
+        message: `插件 ${entry.candidate.id} 现在没在用，不能重新加载`,
+      });
+    }
+  }
+
   private enqueue(task: () => Promise<void>): Promise<void> {
     const next = this.queue.then(task);
     // 每次调用的错误交给自己的调用方，不挡住后续启停。
@@ -237,11 +245,14 @@ export class PluginService {
       for (const { entry, half, configuration } of this.installed) {
         if (this.shouldRun(entry)) {
           await configuration.start();
-          await half?.start();
-        } else {
-          await half?.stop();
-          await configuration.stop();
+          // import 期间用户可能停用插件或关闭 host，不能按开始等待时的条件继续启动。
+          if (!this.isStopped && this.shouldRun(entry)) {
+            await half?.start();
+            continue;
+          }
         }
+        await half?.stop();
+        await configuration.stop();
       }
       this.notifyChanges();
     });
