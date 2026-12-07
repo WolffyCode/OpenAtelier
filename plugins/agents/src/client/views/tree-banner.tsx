@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { shortcutPopupProps, useText } from '@openatelier/ui';
+import { IconButton, shortcutPopupProps, useText } from '@openatelier/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { TreeNotice } from '../models/tree.ts';
@@ -13,6 +13,8 @@ const ALERT_ROLE = 'alert';
 const PLAIN_BUTTON = 'button';
 const STARTING_TONE = 'starting';
 const OFFLINE_TONE = 'offline';
+const SELECTION_TONE = 'selection';
+const TOOLBAR_ROLE = 'toolbar';
 
 /** 现在的时刻，每 `intervalMs` 毫秒更新一次；倒数、行尾的「N 分钟」靠它往前走。 */
 export function useNow(intervalMs: number): number {
@@ -102,9 +104,12 @@ const UNDO_SECONDS = 6;
 const SECONDS_TO_MS = 1000;
 const DIALOG_ROLE = 'alertdialog';
 
-/** 「「标题」还在跑，停止并归档？」：确认按钮先拿焦点，↩ 就是确认；Esc 和「取消」不归档。 */
+/**
+ * 「「标题」还在跑，停止并归档？」（几个时是「选中的 N 个里有 M 个在跑…」，由调用方给好）：确认按钮先拿焦点，
+ * ↩ 就是确认；Esc 和「取消」不归档。
+ */
 export function ArchiveConfirmBar(props: {
-  readonly title: string;
+  readonly message: string;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }): ReactNode {
@@ -126,9 +131,7 @@ export function ArchiveConfirmBar(props: {
         }
       }}
     >
-      <span className={styles.bannerText}>
-        {formatMessage(text.confirmArchive, { title: props.title })}
-      </span>
+      <span className={styles.bannerText}>{props.message}</span>
       <button
         ref={confirmRef}
         type={PLAIN_BUTTON}
@@ -146,11 +149,11 @@ export function ArchiveConfirmBar(props: {
 }
 
 /**
- * 「已归档「标题」 · 撤销」：出现 6 秒后自己关掉（照内部引擎的客户端）。计时从出现时算，列表刷新、重画不重新计时；
- * 换了一个归档的对话时由调用方换 `key` 重新挂上。
+ * 「已归档「标题」 · 撤销」（几个时是「已归档 N 个对话」，由调用方给好）：出现 6 秒后自己关掉（照内部引擎的客户端）。
+ * 计时从出现时算，列表刷新、重画不重新计时；换了一批归档的对话时由调用方换 `key` 重新挂上。
  */
 export function UndoBar(props: {
-  readonly title: string;
+  readonly message: string;
   readonly onUndo: () => void;
   readonly onExpire: () => void;
 }): ReactNode {
@@ -165,12 +168,57 @@ export function UndoBar(props: {
   }, []);
   return (
     <div className={styles.footerBar} role={STATUS_ROLE}>
-      <span className={styles.bannerText}>
-        {formatMessage(text.archivedOne, { title: props.title })}
-      </span>
+      <span className={styles.bannerText}>{props.message}</span>
       <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onUndo}>
         {text.undo}
       </button>
+    </div>
+  );
+}
+
+const CLOSE_ICON = 'x';
+const CLOSE_ICON_SIZE = 14;
+
+/**
+ * 选择模式的那一条：「已选 N 项」「归档」「×」（需求 0088，照内部引擎客户端侧栏的选择条）。一项都没选时「归档」灰着；
+ * 焦点在这一条上按 Esc 也是退出。
+ */
+export function SelectionBar(props: {
+  readonly count: number;
+  readonly onArchive: () => void;
+  readonly onExit: () => void;
+}): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <div
+      className={styles.footerBar}
+      data-tone={SELECTION_TONE}
+      role={TOOLBAR_ROLE}
+      aria-label={text.selectionBar}
+      onKeyDown={(event) => {
+        if (keyActionOf(CONFIRM_BAR_KEYS, event) === 'cancel') {
+          event.stopPropagation();
+          props.onExit();
+        }
+      }}
+    >
+      <span className={styles.bannerText}>
+        {formatMessage(text.selectedCount, { count: props.count })}
+      </span>
+      <button
+        type={PLAIN_BUTTON}
+        className={styles.selectionArchive}
+        disabled={props.count === 0}
+        onClick={props.onArchive}
+      >
+        {text.archive}
+      </button>
+      <IconButton
+        icon={CLOSE_ICON}
+        iconSize={CLOSE_ICON_SIZE}
+        label={text.exitSelection}
+        onClick={props.onExit}
+      />
     </div>
   );
 }

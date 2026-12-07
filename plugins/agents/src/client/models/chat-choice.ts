@@ -3,6 +3,8 @@ import type { Agent, Conversation, ProviderChoice, ProviderInfo } from '@openate
 type ProviderModel = ProviderInfo['models'][number];
 
 const READY = 'ready';
+const UNAVAILABLE = 'unavailable';
+const OFFICIAL = 'official';
 
 function newestFirst(agents: readonly Agent[]): Agent[] {
   return agents.toSorted((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
@@ -52,6 +54,26 @@ export function choiceForProvider(
     thinkingOptionId: thinkingFor(model, last?.thinkingOptionId),
     modeId: modeFor(provider, last?.currentModeId),
   };
+}
+
+/**
+ * 换到某个 CLI 时停在哪：照内部引擎的客户端，每个 CLI 记上次用的模型提供方，这里按这台 host 上最近建的、用这个 CLI 的对话；
+ * 没用过、或者那个模型提供方现在用不了，就是 CLI 官方那一项。模型、强度、模式再按那个模型提供方上次的补上。
+ * 这个 CLI 不在列表里时为 `null`。
+ */
+export function recallCliChoice(
+  cli: string,
+  providers: readonly ProviderInfo[] | null,
+  agents: readonly Agent[],
+): ProviderChoice | null {
+  const usable = (providers ?? []).filter(
+    (provider) => provider.cli === cli && provider.status !== UNAVAILABLE,
+  );
+  const lastUsed = newestFirst(agents)
+    .map((agent) => usable.find((provider) => provider.id === agent.provider))
+    .find((provider) => provider !== undefined);
+  const provider = lastUsed ?? usable.find((each) => each.source === OFFICIAL);
+  return provider === undefined ? null : choiceForProvider(provider, agents);
 }
 
 /**

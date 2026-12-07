@@ -26,13 +26,20 @@ const ICONS = {
   restore: 'archive-restore',
   pin: 'pin',
   unpin: 'pin-off',
+  checked: 'check',
 } as const;
 
 type Text = ReturnType<typeof treeMessages.pick>;
 
+/** 点一行时按着的键：⇧ 是连选，⌘（Ctrl）不进选择模式。 */
+export interface RowPress {
+  readonly isRange: boolean;
+  readonly hasCommandKey: boolean;
+}
+
 /** 一行上的操作：点它、右键、悬停按钮；视图把它们转成树模型的命令。 */
 export interface RowHandlers {
-  readonly onActivate: (row: TreeRow) => void;
+  readonly onActivate: (row: TreeRow, press: RowPress) => void;
   /** 中键点对话：在新的对话卡中打开。 */
   readonly onOpenInNewCard: (row: TreeRow) => void;
   readonly onMenu: (row: TreeRow, anchor: { readonly x: number; readonly y: number }) => void;
@@ -316,6 +323,9 @@ function ConversationLine(props: {
         ) : null}
         <MoreButton row={row} handlers={handlers} />
       </span>
+      <span className={styles.checkMark}>
+        <Icon name={ICONS.checked} size={ROW_ICON} />
+      </span>
     </>
   );
 }
@@ -419,6 +429,8 @@ export function TreeRowView(props: {
   readonly isMenuOpen: boolean;
   readonly isFlashing: boolean;
   readonly isRenaming: boolean;
+  /** 选择模式里选上了。 */
+  readonly isChecked: boolean;
   readonly nowMs: number;
   readonly handlers: RowHandlers;
   readonly ref: Ref<HTMLDivElement>;
@@ -438,12 +450,18 @@ export function TreeRowView(props: {
       data-selected={props.isSelected}
       data-menu-open={props.isMenuOpen}
       data-flash={props.isFlashing}
+      data-checked={props.isChecked}
       aria-selected={props.isSelected}
       aria-expanded={isFoldable ? !row.isCollapsed : undefined}
       data-section={row.kind === 'section' ? row.section : undefined}
       tabIndex={props.isFocusTarget ? 0 : -1}
       title={title}
-      onClick={() => handlers.onActivate(row)}
+      onClick={(event) =>
+        handlers.onActivate(row, {
+          isRange: event.shiftKey,
+          hasCommandKey: event.metaKey || event.ctrlKey,
+        })
+      }
       onMouseDown={(event) => {
         // 中键按下时浏览器会进自动滚动，先拦掉
         if (event.button === MIDDLE_BUTTON) {

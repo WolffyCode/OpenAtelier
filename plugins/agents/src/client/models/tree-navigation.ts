@@ -10,7 +10,7 @@ interface WorkspaceRef {
 
 /** 行上一个键、或者菜单里一项要调的树模型命令。 */
 export type TreeCommandCall =
-  | { readonly command: 'select'; readonly input: { readonly key: string } }
+  | { readonly command: 'select' | 'startSelection'; readonly input: { readonly key: string } }
   | {
       readonly command: 'setCollapsed';
       readonly input: { readonly key: string; readonly isCollapsed: boolean };
@@ -57,8 +57,18 @@ export type TreeCommandCall =
   | { readonly command: 'removeProject' | 'markProjectRead'; readonly input: WorkspaceRef }
   | { readonly command: 'newConversation'; readonly input: WorkspaceRef | Record<string, never> }
   | {
-      readonly command: 'addProject' | 'retryConnection' | 'showMoreArchived' | 'unpinAll';
+      readonly command:
+        | 'addProject'
+        | 'retryConnection'
+        | 'showMoreArchived'
+        | 'unpinAll'
+        | 'archiveSelected'
+        | 'exitSelection';
       readonly input: Record<string, never>;
+    }
+  | {
+      readonly command: 'pressInSelection';
+      readonly input: { readonly key: string; readonly isRange: boolean };
     }
   | { readonly command: 'setProjectsCollapsed'; readonly input: { readonly isCollapsed: boolean } };
 
@@ -196,4 +206,25 @@ export function rowKeyCommand(
       : undefined;
   }
   return stopCommand(row);
+}
+
+/**
+ * 选择模式里焦点在 `row` 上按了 `action`（需求 0088）：对话上 ↩ 是选上或去掉，归档的快捷键归档选上的；
+ * 在新的对话卡中打开、停止不做事；走动、展开收起照常，见 {@link rowKeyCommand}。
+ */
+export function selectingKeyCommand(
+  row: TreeRow,
+  action: Exclude<RowKeyAction, 'back'> | RowShortcutAction,
+  rows: readonly TreeRow[],
+): TreeCommandCall | undefined {
+  if (action === 'archive') {
+    return { command: 'archiveSelected', input: {} };
+  }
+  if (action === 'openInNewCard' || action === 'stop') {
+    return undefined;
+  }
+  if (action === 'open' && row.kind === 'conversation') {
+    return { command: 'pressInSelection', input: { key: row.key, isRange: false } };
+  }
+  return rowKeyCommand(row, action, rows);
 }

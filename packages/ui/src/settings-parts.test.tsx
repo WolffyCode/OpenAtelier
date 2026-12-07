@@ -164,6 +164,30 @@ function LongTable(): ReactNode {
   );
 }
 
+/** 很多行的一张表；点按钮在最后一行下面展开一段，跟点开最后一行的改键一样。 */
+function TableWithDetail(): ReactNode {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div style={SMALL_PANE}>
+      <button type={PLAIN_BUTTON} onClick={() => setIsOpen(true)}>
+        {JUMP}
+      </button>
+      <SettingsPane>
+        <SettingsTable label={TREE} columns={TABLE_COLUMNS}>
+          {rowNames.map((name) => (
+            <SettingsTableRow key={name}>
+              <td>{name}</td>
+              <td>{KEY_LABEL}</td>
+              <td>{CHANGED}</td>
+            </SettingsTableRow>
+          ))}
+          {isOpen ? <SettingsTableDetail>{TROUBLE}</SettingsTableDetail> : null}
+        </SettingsTable>
+      </SettingsPane>
+    </div>
+  );
+}
+
 function OpenedMark(props: { readonly name: string }): ReactNode {
   const isOpenNext = useIsOpenNext();
   return (
@@ -263,6 +287,23 @@ describe('画设置用的零件（需求 0048）', () => {
       .element()
       .closest('tr');
     expect(row?.getAnimations()).toHaveLength(1);
+  });
+
+  test('表里在靠下的一行下面展开一段：只滚这张卡的内容，让展开的那段整个露出来', async () => {
+    const container = render(<TableWithDetail />);
+    const pane = container.querySelector('[data-settings-pane]');
+    if (pane === null) {
+      throw new Error('没有能滚的内容区');
+    }
+    expect(pane.scrollTop).toBe(0);
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    const detail = page.getByText(TROUBLE);
+    await expect.element(detail).toBeVisible();
+    await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+    const paneBox = pane.getBoundingClientRect();
+    const detailBox = detail.element().getBoundingClientRect();
+    expect(detailBox.bottom).toBeLessThanOrEqual(paneBox.bottom);
+    expect(detailBox.top).toBeGreaterThanOrEqual(paneBox.top);
   });
 
   test('面板（需求 0081）：够宽时并排，窄了上下排；一行设置能写出它在配置文件里的名字', async () => {
