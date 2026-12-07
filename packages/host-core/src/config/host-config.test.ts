@@ -2,7 +2,13 @@ import { EventEmitter } from 'node:events';
 import { chmod, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appearanceConfig, generalConfig, keybindingsConfig } from '@openatelier/sdk';
+import {
+  appearanceConfig,
+  defineConfig,
+  generalConfig,
+  keybindingsConfig,
+  z,
+} from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DirectoryWatcher } from '../fs/directory-watches.ts';
@@ -296,3 +302,69 @@ describe('写', () => {
     expect(await readFile(fileOf('general'), 'utf8')).toBe(text);
   });
 });
+
+const dynamicConfig = defineConfig({
+  category: 'alice.dynamic',
+  version: 1,
+  schema: z.object({ isOn: z.boolean().default(false) }),
+});
+
+test('动态分类的文件热加载、按项校验和 schema 沿用核心配置规则', async () => {
+  const config = await startConfig();
+  const unregister = await config.register(dynamicConfig);
+  const file = join(home, 'config', 'plugins', 'alice.dynamic.json');
+  await writeFile(file, '{ "isOn": true }');
+  await vi.waitFor(
+    () => expect(config.get(dynamicConfig)).toEqual({ isOn: true }),
+    SYSTEM_EVENT_WAIT,
+  );
+  await writeFile(file, '{ "isOn": "错误" }');
+  await vi.waitFor(
+    () =>
+      expect(config.problems(dynamicConfig)).toMatchObject([{ kind: 'invalid', path: ['isOn'] }]),
+    SYSTEM_EVENT_WAIT,
+  );
+  expect(config.get(dynamicConfig)).toEqual({ isOn: false });
+  const schema = JSON.parse(
+    await readFile(join(home, 'schemas', 'alice.dynamic.schema.json'), 'utf8'),
+  );
+  expect(schema).toMatchObject({ properties: { isOn: { type: 'boolean' } } });
+  await expect(config.register(dynamicConfig)).rejects.toThrow('已登记');
+  await unregister();
+  expect(() => config.get(dynamicConfig)).toThrow('没有');
+});
+
+test.each(['撤销分类', '关闭服务'])(
+  '%s 等动态分类已经受理的写落盘，拒绝撤销后的写',
+  async (action) => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const config = await startConfig({
+      startWatcher: silentWatcher,
+      files: {
+        ...CONFIG_FILES,
+        replace: async (file, change) => {
+          entered.resolve();
+          await release.promise;
+          return CONFIG_FILES.replace(file, change);
+        },
+      },
+    });
+    const unregister = await config.register(dynamicConfig);
+    const category = config.category(dynamicConfig.category);
+    const writing = config.update(dynamicConfig, [{ op: 'set', path: ['isOn'], value: true }]);
+    await entered.promise;
+    let isClosed = false;
+    const closing = (action === '撤销分类' ? unregister() : config.close()).then(() => {
+      isClosed = true;
+    });
+    await Promise.resolve();
+    expect(isClosed).toBe(false);
+    await expect(category.update([])).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    release.resolve();
+    await Promise.all([writing, closing]);
+    expect(
+      JSON.parse(await readFile(join(home, 'config', 'plugins', 'alice.dynamic.json'), 'utf8')),
+    ).toMatchObject({ isOn: true });
+  },
+);

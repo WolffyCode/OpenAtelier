@@ -171,6 +171,7 @@ export {
   type PluginDiagnostic,
   type PluginDiagnosticCode,
   type PluginRole,
+  type PluginCaller,
   type PluginSelf,
   type PluginServiceInfo,
   type PluginServiceName,
@@ -298,3 +299,6 @@ export {
   type ReleaseChannel,
   type Version,
 } from './version.ts';
+
+export { assertConfigAccess } from './config-access.ts';
+export { configPaths, defineConfig, type ConfigDefinition } from '@openatelier/config';

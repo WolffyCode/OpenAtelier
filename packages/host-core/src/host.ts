@@ -183,8 +183,12 @@ export async function createHost(options: HostOptions): Promise<Host> {
     credentials.allow(options.windowCredential);
   }
   const timers = options.timers ?? SYSTEM_TIMERS;
-  const config = new HostConfigService(root, { home, timers });
-  await config.start();
+  // 归属解析只在插件调用配置时执行；先把两项服务完整建好，再开始加载插件。
+  const config = new HostConfigService(root, {
+    home,
+    timers,
+    ownerOf: (fiber) => plugins.identityOf(fiber),
+  });
   root.provide('app', app);
   const { build } = parseVersion(appVersion);
   const plugins = new PluginService({
@@ -196,6 +200,7 @@ export async function createHost(options: HostOptions): Promise<Host> {
     config,
     timers,
   });
+  await config.start();
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
   provideHostService(hub);
   await provideFsService(hub, { home, userHome: options.userHome, timers });

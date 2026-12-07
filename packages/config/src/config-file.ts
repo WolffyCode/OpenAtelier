@@ -15,6 +15,7 @@ import {
   type ParseError,
 } from 'jsonc-parser';
 import { z } from 'zod';
+import { configPaths } from './paths.ts';
 import { FILE_KEYS, type ConfigDefinition } from './definition.ts';
 import { keepValidItems, type ConfigItems } from './valid-items.ts';
 
@@ -171,7 +172,7 @@ function applyChange(text: string, change: ConfigChange): string {
 
 function newFileText(config: ConfigDefinition): string {
   const content = {
-    [FILE_KEYS.schema]: `../schemas/${config.category}.schema.json`,
+    [FILE_KEYS.schema]: configPaths(config.category).schemaReference,
     [FILE_KEYS.version]: config.version,
   };
   return `${JSON.stringify(content, null, DEFAULT_TAB_SIZE)}\n`;

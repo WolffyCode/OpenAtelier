@@ -24,6 +24,8 @@ export interface PluginCandidate {
   readonly bundled: BundledPlugin | undefined;
   readonly hasClient: boolean;
   /** 加载后台半的模块；没有后台半是 undefined。 */
+  /** 只有允许该插件运行时才加载共用声明；没有 shared 入口时省略。 */
+  readonly loadShared?: () => Promise<unknown>;
   readonly loadHost: (() => Promise<unknown>) | undefined;
 }
 
@@ -38,6 +40,7 @@ export interface PluginLocations {
 const MANIFEST_FILE = 'plugin.json';
 // 第 ② 步从源码装：入口按目录约定（插件机制设计第 3.1 节）
 const HOST_ENTRY = join('src', 'host', 'index.ts');
+const SHARED_ENTRY = join('src', 'shared', 'index.ts');
 const CLIENT_ENTRY = join('src', 'client', 'index.ts');
 const ID_SEPARATOR = '.';
 
@@ -80,11 +83,15 @@ async function isFile(path: string): Promise<boolean> {
 
 async function halvesIn(
   directory: string,
-): Promise<Pick<PluginCandidate, 'hasClient' | 'loadHost'>> {
+): Promise<Pick<PluginCandidate, 'hasClient' | 'loadHost' | 'loadShared'>> {
   const hostEntry = join(directory, HOST_ENTRY);
   const hasHost = await isFile(hostEntry);
   const hostUrl = pathToFileURL(hostEntry).href;
+  const sharedEntry = join(directory, SHARED_ENTRY);
+  const hasShared = await isFile(sharedEntry);
+  const sharedUrl = pathToFileURL(sharedEntry).href;
   return {
+    ...(hasShared ? { loadShared: () => import(sharedUrl) } : {}),
     hasClient: await isFile(join(directory, CLIENT_ENTRY)),
     loadHost: hasHost ? () => import(hostUrl) : undefined,
   };

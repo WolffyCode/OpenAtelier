@@ -5,13 +5,15 @@ import {
   contributionIdsOf,
   isPluginDisabledIn,
   pluginsConfig,
-  type ConfigStore,
+  type PluginCaller,
   type PluginDiagnostic,
   type PluginSelf,
   type PluginState,
 } from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
+import type { HostConfigService } from '../config/host-config.ts';
 import type { HostTimers } from '../timers.ts';
+import { PluginConfig } from './plugin-config.ts';
 import { HostHalf, type HostHalfPhase } from './host-half.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
 import { entryOf, type PluginEntry, type ReleaseInfo } from './plugin-entry.ts';
@@ -26,12 +28,13 @@ export interface PluginServiceParts {
   readonly release: ReleaseInfo;
   /** 安全模式：第三方插件一个都不起，配置不动。 */
   readonly isSafeMode: boolean;
-  readonly config: ConfigStore;
+  readonly config: HostConfigService;
   readonly timers: HostTimers;
 }
 
 interface Installed {
   readonly entry: PluginEntry;
+  readonly configuration: PluginConfig;
   /** 有后台半、清单也能装的才有。 */
   readonly half: HostHalf | undefined;
 }
@@ -64,6 +67,8 @@ export class PluginService {
   private readonly installed: readonly Installed[];
   private readonly listeners = new Set<(plugin: PluginInfo) => void>();
   private readonly reported = new Map<string, string>();
+  private queue: Promise<void> = Promise.resolve();
+  private isStopped = false;
   private stopWatching: (() => void) | undefined;
 
   constructor(parts: PluginServiceParts) {
@@ -78,23 +83,22 @@ export class PluginService {
 
   /** 按顺序起要起的后台半，等它们都有了结果（起好、在等服务、失败）；之后跟着配置起停。单个插件失败不抛。 */
   async start(): Promise<void> {
-    for (const { entry, half } of this.installed) {
-      if (half !== undefined && this.shouldRun(entry)) {
-        await half.start();
-      }
-    }
     this.stopWatching = this.parts.config.watch(pluginsConfig, () => {
       this.reconcile().catch((error: unknown) => this.logger.error('%s', String(error)));
     });
-    this.notifyChanges();
+    await this.reconcile();
   }
 
   /** 不再跟着配置，倒着停掉所有后台半。 */
   async stop(): Promise<void> {
     this.stopWatching?.();
-    for (const { half } of this.installed.toReversed()) {
-      await half?.stop();
-    }
+    this.isStopped = true;
+    await this.enqueue(async () => {
+      for (const { half, configuration } of this.installed.toReversed()) {
+        await half?.stop();
+        await configuration.stop();
+      }
+    });
   }
 
   /** 每个插件现在的信息，按候选的顺序。 */
@@ -127,11 +131,15 @@ export class PluginService {
    * @throws `RemoteError`：没有这个插件 `NOT_FOUND`；停用着、安全模式下没起、清单不能装的 `CONFLICT`
    */
   async reload(id: string): Promise<void> {
-    const { entry, half } = this.find(id);
+    const { entry, half, configuration } = this.find(id);
     if (!this.shouldRun(entry)) {
       throw new RemoteError({ code: 'CONFLICT', message: `插件 ${id} 现在没在用，不能重新加载` });
     }
-    await half?.reload();
+    await this.enqueue(async () => {
+      await configuration.retry();
+      await half?.reload();
+      this.notifyChanges();
+    });
   }
 
   /**
@@ -148,10 +156,19 @@ export class PluginService {
     );
   }
 
+  /** 框架服务识别调用方插件的唯一入口；核心调用返回 undefined，子 fiber 沿用后台半归属。 */
+  identityOf(fiber: Fiber): PluginCaller | undefined {
+    const owner = this.ownerOf(fiber);
+    return owner === undefined
+      ? undefined
+      : { id: owner.entry.candidate.id, role: owner.entry.role };
+  }
+
   private install(candidate: PluginCandidate): Installed {
     const entry = entryOf(candidate, this.parts.release);
+    const configuration = new PluginConfig(candidate, this.parts.config);
     if (candidate.loadHost === undefined || entry.blocked !== undefined) {
-      return { entry, half: undefined };
+      return { entry, half: undefined, configuration };
     }
     const dataDir = dataDirOf(this.parts.home, entry);
     const self: PluginSelf = { id: candidate.id, version: entry.version, dataDir };
@@ -170,7 +187,7 @@ export class PluginService {
       logger: this.logger,
       onChange: () => this.notifyChanges(),
     });
-    return { entry, half };
+    return { entry, half, configuration };
   }
 
   private find(id: string): Installed {
@@ -205,14 +222,29 @@ export class PluginService {
     return entry.blocked === undefined && !isHeldBySafeMode && !isStoppedByOwner;
   }
 
-  private async reconcile(): Promise<void> {
-    for (const { entry, half } of this.installed) {
-      if (half === undefined) {
-        continue;
+  private enqueue(task: () => Promise<void>): Promise<void> {
+    const next = this.queue.then(task);
+    // 每次调用的错误交给自己的调用方，不挡住后续启停。
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  private reconcile(): Promise<void> {
+    return this.enqueue(async () => {
+      if (this.isStopped) {
+        return;
       }
-      await (this.shouldRun(entry) ? half.start() : half.stop());
-    }
-    this.notifyChanges();
+      for (const { entry, half, configuration } of this.installed) {
+        if (this.shouldRun(entry)) {
+          await configuration.start();
+          await half?.start();
+        } else {
+          await half?.stop();
+          await configuration.stop();
+        }
+      }
+      this.notifyChanges();
+    });
   }
 
   private stateOf({ entry, half }: Installed): PluginState {
@@ -228,8 +260,8 @@ export class PluginService {
     return half === undefined ? 'running' : STATE_OF_PHASE[half.snapshot().phase];
   }
 
-  private diagnosticsOf({ entry, half }: Installed): PluginDiagnostic[] {
-    const diagnostics = [...entry.diagnostics];
+  private diagnosticsOf({ entry, half, configuration }: Installed): PluginDiagnostic[] {
+    const diagnostics = [...entry.diagnostics, ...configuration.diagnostics()];
     const isIgnoredStop = entry.role === 'system' && this.isDisabled(entry);
     if (isIgnoredStop) {
       diagnostics.push({ code: 'system-cannot-disable' });
