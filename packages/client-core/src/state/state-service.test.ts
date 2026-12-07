@@ -46,6 +46,11 @@ const LOCAL_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test/ws', isLoca
 const MOVED_ENDPOINT = { ...TEST_ENDPOINT, address: 'ws://local.test:2/ws', isLocal: true };
 const OTHER_HOST = hostIdSchema.parse('host-b');
 const PERMISSION_DENIED = expect.objectContaining({ code: 'PERMISSION_DENIED' });
+const NOT_FOUND = expect.objectContaining({ code: 'NOT_FOUND' });
+// 断线后第一次重连要等的退避
+const RECONNECT_DELAY_MS = 1500;
+// 被拒几次以后再看有没有泄漏
+const REFUSALS = 3;
 
 type Peer = ReturnType<typeof createTestHosts>['peer'];
 
@@ -65,8 +70,12 @@ interface Window {
   readonly runtime: WorkbenchRuntime;
   readonly state: StateService;
   readonly cache: MemoryCache;
+  /** 连接用的假时钟：断线以后推进退避才会重连。 */
+  readonly scheduler: ReturnType<typeof createTestHosts>['scheduler'];
   /** 状态服务记的警告。 */
   readonly warnings: string[];
+  /** 状态服务记的错误。 */
+  readonly errors: string[];
   /** 插件前端半 `apply` 里拿到的 ctx。 */
   readonly ctx: Context;
   /** 页签里模型的 ctx，按打开的先后。 */
@@ -132,6 +141,10 @@ function fakeStateHost() {
   };
   return {
     current: (): StateSnapshot => current,
+    /** 换掉 host 上现在的值，但不推（比如那边的文件被删过、重新从 0 数了）。 */
+    reset: (snapshot: StateSnapshot): void => {
+      current = snapshot;
+    },
     /** 别的地方改了它（比如后台半）：每条订阅都收到。 */
     set: (snapshot: StateSnapshot): void => {
       current = snapshot;
@@ -147,8 +160,19 @@ function fakeStateHost() {
         peer.reply('state.get', { output: current });
       }
     },
-    /** 回这个连接上最早一个还没回的 `update`：对得上就写、推增量；对不上（或者让它一律拒）回 CONFLICT。 */
-    write: (peer: Peer, options: { readonly isRefusing?: boolean } = {}): void => {
+    /**
+     * 回这个连接上最早一个还没回的 `update`：对不上（或者让它一律拒）回 CONFLICT；对得上就写。真 host 写成功后
+     * 是先给订阅方推变化、再回请求的（增量在写的那一步就发出去了，回答要等那一步做完），这里照同样的顺序；
+     * `isReplyingFirst` 是反过来的顺序（先回后推），`isHoldingReply` 是只推不回、留着测试在中间插一手。
+     */
+    write: (
+      peer: Peer,
+      options: {
+        readonly isRefusing?: boolean;
+        readonly isReplyingFirst?: boolean;
+        readonly isHoldingReply?: boolean;
+      } = {},
+    ): void => {
       const request = peer.requests('state.update')[0];
       if (request === undefined) {
         throw new Error('没有还没回的 state.update');
@@ -160,8 +184,22 @@ function fakeStateHost() {
         return;
       }
       current = { value: input.value, revision: current.revision + 1 };
-      peer.reply('state.update', { output: { revision: current.revision } });
+      const reply = (): void => {
+        peer.reply('state.update', { output: { revision: current.revision } });
+      };
+      if (options.isReplyingFirst === true) {
+        reply();
+        push();
+        return;
+      }
       push();
+      if (options.isHoldingReply !== true) {
+        reply();
+      }
+    },
+    /** 回这个连接上最早一个还没回的 `update`（`isHoldingReply` 之后调）。 */
+    answerUpdate: (peer: Peer): void => {
+      peer.reply('state.update', { output: { revision: current.revision } });
     },
   };
 }
@@ -188,6 +226,35 @@ function acceptAs(peer: Peer, hostId: HostId): void {
 /** 这个连接上订 `changes` 的次数。 */
 function countChangeWatchers(socket: { readonly received: readonly ClientFrame[] }): number {
   return socket.received.filter((frame) => frame.t === 'sub' && frame.topic === CHANGES).length;
+}
+
+/** host 关掉这个连接最新的那条 `changes` 订阅（那边的插件停用了、没声明这份状态）。 */
+function refuseLatestWatch(peer: Peer): void {
+  const subscription = peer.subscriptions(CHANGES).at(-1);
+  if (subscription === undefined) {
+    throw new Error('没有开着的 state.changes 订阅');
+  }
+  peer.socket().push({
+    t: 'sub.closed',
+    id: subscription.id,
+    error: { code: 'NOT_FOUND', message: '插件停用了' },
+  });
+}
+
+/**
+ * 一笔调用的结局。`isSettled()` 说它这会儿回没回（核心类型检查面里没有计时器，所以配 `settle()` 用，不掐表）：
+ * 该马上回的调用在几轮微任务之后还没回，就是被攒着了。
+ */
+function tracked(promise: Promise<unknown>): {
+  readonly isSettled: () => boolean;
+  readonly outcome: Promise<unknown>;
+} {
+  let isSettled = false;
+  const outcome = outcomeOf(promise).then((result: unknown) => {
+    isSettled = true;
+    return result;
+  });
+  return { isSettled: () => isSettled, outcome };
 }
 
 /** 这个连接到现在一共发过几次某个方法。 */
@@ -223,10 +290,14 @@ async function openWindow(
   const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
   roots.push(testHosts.root);
   const warnings: string[] = [];
+  const errors: string[] = [];
   testHosts.root.logger.exporter({
     export: (message) => {
       if (message.type === 'warn') {
         warnings.push(String(message.args.at(-1)));
+      }
+      if (message.type === 'error') {
+        errors.push(String(message.args[0]));
       }
     },
   });
@@ -296,7 +367,9 @@ async function openWindow(
     runtime,
     state,
     cache,
+    scheduler: testHosts.scheduler,
     warnings,
+    errors,
     ctx,
     models,
     peer: testHosts.peer,
@@ -515,6 +588,82 @@ describe('连上以后', () => {
     expect(served.current()).toEqual({ value: ['x'], revision: 1 });
   });
 
+  test('监听抛错不影响写的结果：update 照常成功，别的监听照常收到，错误记进日志', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    window.ctx.state.watch(recent, () => {
+      throw new Error('监听写错了');
+    });
+    const second = vi.fn<() => void>();
+    window.ctx.state.watch(recent, second);
+    served.open(window.peer);
+
+    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+    await settle();
+    served.write(window.peer);
+
+    expect(await outcome).toBeUndefined();
+    expect(window.ctx.state.get(recent)).toEqual(['x']);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(window.errors).toEqual([expect.stringContaining(`${PLUGIN}/recent`)]);
+  });
+
+  test('值没变时 get 每次是同一个对象：开场跟缓存一样不换；变化先到、自己的回答后到也只换一次', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow({
+      isConnecting: false,
+      seed: (cache) => {
+        cache.cache.setLastHostId(TEST_HOST_ID);
+        cache.seed(keyOf(TEST_HOST_ID, 'recent'), { version: 1, value: ['旧的'] });
+      },
+    });
+    const seen: unknown[] = [];
+    window.ctx.state.watch(recent, () => {
+      seen.push(window.ctx.state.get(recent));
+    });
+    const cached = window.ctx.state.get(recent);
+    served.reset({ value: ['旧的'], revision: 4 });
+    acceptAs(window.peer, TEST_HOST_ID);
+    await settle();
+    served.open(window.peer);
+    expect(window.ctx.state.get(recent)).toBe(cached);
+    expect(seen).toEqual([]);
+
+    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, '新的']));
+    await settle();
+    // 真 host 的顺序：先推变化，再回请求
+    served.write(window.peer, { isHoldingReply: true });
+    const afterChange = window.ctx.state.get(recent);
+    expect(afterChange).toEqual(['旧的', '新的']);
+    served.answerUpdate(window.peer);
+
+    expect(await outcome).toBeUndefined();
+    expect(window.ctx.state.get(recent)).toBe(afterChange);
+    expect(seen).toEqual([afterChange]);
+  });
+
+  test('回答比变化先到（反过来的顺序）：也只通知一次，get 的引用也只换一次', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    const seen: unknown[] = [];
+    window.ctx.state.watch(recent, () => {
+      seen.push(window.ctx.state.get(recent));
+    });
+    served.open(window.peer);
+    const before = window.ctx.state.get(recent);
+
+    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, '新的']));
+    await settle();
+    served.write(window.peer, { isReplyingFirst: true });
+    await settle();
+
+    expect(await outcome).toBeUndefined();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBe(window.ctx.state.get(recent));
+    expect(window.ctx.state.get(recent)).not.toBe(before);
+    expect(served.current()).toEqual({ value: ['新的'], revision: 1 });
+  });
+
   test('两个窗口同时往列表里各加一项：一项都不丢，两边都看到对方加的；后台半改了也一样', async () => {
     const served = fakeStateHost();
     const first = await openWindow();
@@ -669,5 +818,121 @@ describe('watch', () => {
     served.open(window.peer);
     served.set({ value: ['启用回来了'], revision: 1 });
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  test('连续被拒再 watch 后断线重连，只剩当前一条 changes 订阅', async () => {
+    const window = await openWindow();
+    window.ctx.state.watch(recent, () => undefined);
+    for (let refusal = 0; refusal < REFUSALS; refusal += 1) {
+      refuseLatestWatch(window.peer);
+      await settle();
+      expect(window.peer.subscriptions(CHANGES)).toHaveLength(0);
+      window.ctx.state.watch(recent, () => undefined);
+    }
+    expect(window.peer.subscriptions(CHANGES)).toHaveLength(1);
+
+    window.peer.socket().drop();
+    window.scheduler.advance(RECONNECT_DELAY_MS);
+    acceptAs(window.peer, TEST_HOST_ID);
+    await settle();
+    expect(window.peer.subscriptions(CHANGES)).toHaveLength(1);
+  });
+});
+
+describe('断线重连', () => {
+  test('重连以后 expectedRevision 只来自新连接：新开场没到就先 get 一次', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    window.ctx.state.watch(recent, () => undefined);
+    served.set({ value: ['上次的'], revision: 5 });
+    served.open(window.peer);
+    await settle();
+    expect(window.ctx.state.get(recent)).toEqual(['上次的']);
+
+    window.peer.socket().drop();
+    await settle();
+    window.scheduler.advance(RECONNECT_DELAY_MS);
+    acceptAs(window.peer, TEST_HOST_ID);
+    await settle();
+    // 连接层重连后自己重订了，新开场还没到；host 那边这份状态已经没了、从 0 重新数
+    served.reset({ value: [], revision: 0 });
+    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+    await settle();
+    expect(sent(window.peer, 'state.get')).toBe(1);
+    expect(sent(window.peer, 'state.update')).toBe(0);
+
+    served.answerGets(window.peer);
+    await settle();
+    served.write(window.peer);
+    expect(await outcome).toBeUndefined();
+    // updater 是在 host 现在的值（空的）上跑的，不是断线前的
+    expect(served.current()).toEqual({ value: ['x'], revision: 1 });
+    expect(window.ctx.state.get(recent)).toEqual(['x']);
+  });
+
+  test('断开的期间、正在重连的时候 update：马上回 UNAVAILABLE，一个请求都不发', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    window.ctx.state.watch(recent, () => undefined);
+    served.open(window.peer);
+
+    window.peer.socket().drop();
+    await settle();
+    expect(window.hosts.local()?.state).toBe('offline');
+    const offline = tracked(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+    await settle();
+    expect(offline.isSettled()).toBe(true);
+    expect(await offline.outcome).toMatchObject({ code: 'UNAVAILABLE' });
+
+    window.scheduler.advance(RECONNECT_DELAY_MS);
+    await settle();
+    expect(window.hosts.local()?.state).toBe('connecting');
+    const connecting = tracked(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+    await settle();
+    expect(connecting.isSettled()).toBe(true);
+    expect(await connecting.outcome).toMatchObject({ code: 'UNAVAILABLE' });
+    expect(sent(window.peer, 'state.update')).toBe(0);
+    expect(sent(window.peer, 'state.get')).toBe(0);
+  });
+});
+
+describe('声明', () => {
+  test('同一个状态名拿来另一份声明（版本或规则不一样）：NOT_FOUND，不读不写', async () => {
+    const window = await openWindow();
+    expect(window.ctx.state.get(recent)).toEqual([]);
+    const differentSchema = defineState({
+      name: recent.name,
+      version: recent.version,
+      schema: z.array(z.string()).default(['别的']),
+    });
+    const differentVersion = defineState({
+      name: recent.name,
+      version: recent.version + 1,
+      schema: recent.schema,
+    });
+    for (const other of [differentSchema, differentVersion]) {
+      expect(() => window.ctx.state.get(other)).toThrow(NOT_FOUND);
+      expect(() => window.ctx.state.watch(other, () => undefined)).toThrow(NOT_FOUND);
+      const outcome = await outcomeOf(
+        window.ctx.state.update(other, (folders) => [...folders, 'x']),
+      );
+      expect(outcome).toMatchObject({ code: 'NOT_FOUND' });
+    }
+    expect(sent(window.peer, 'state.update')).toBe(0);
+    // 原来那份照常用
+    expect(window.ctx.state.get(recent)).toEqual([]);
+  });
+
+  test('内容相同、只是不是同一个对象（比如热重载以后的声明）：照常用', async () => {
+    const window = await openWindow();
+    expect(window.ctx.state.get(recent)).toEqual([]);
+    const reloaded = defineState({
+      name: recent.name,
+      version: recent.version,
+      schema: recent.schema,
+    });
+    expect(window.ctx.state.get(reloaded)).toEqual([]);
+    window.ctx.state.watch(reloaded, () => undefined);
+    expect(window.peer.subscriptions(CHANGES)).toHaveLength(1);
   });
 });

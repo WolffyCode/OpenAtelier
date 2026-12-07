@@ -188,6 +188,14 @@ export function isStatesDeclaration(value: unknown): value is readonly StateDefi
   return new Set(names).size === names.length;
 }
 
+/**
+ * 两份声明说的是不是同一份状态：同一个对象，或者版本和值的规则都一样（比如热重载以后同一个 `shared/` 模块重新
+ * 加载出来的）。只看这两样，不看名字：调用方是按名字找到登记的那一份，再拿它来比。
+ */
+export function isSameState(first: StateDefinition, second: StateDefinition): boolean {
+  return first === second || (first.version === second.version && first.schema === second.schema);
+}
+
 /** 声明的默认值：冻结的，每次是同一个对象。 */
 export function defaultStateValue<Schema extends z.ZodType>(
   definition: StateDefinition<Schema>,

@@ -262,6 +262,7 @@ export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {
   defineState,
   defaultStateValue,
+  isSameState,
   isStateDefinition,
   isStatesDeclaration,
   parseStateJson,
