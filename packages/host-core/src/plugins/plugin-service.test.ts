@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { defineService, RemoteError, type PluginInfo } from '@openatelier/protocol';
 import {
   defineConfig,
+  defineState,
   generalConfig,
   z,
   PLUGIN_API_LEVEL,
@@ -17,6 +18,7 @@ import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { HostConfigService } from '../config/host-config.ts';
 import { RemoteHub } from '../remote/remote-hub.ts';
+import { HostStateService } from '../state/host-state.ts';
 import { SYSTEM_TIMERS, type HostTimers } from '../timers.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
 import { PluginService } from './plugin-service.ts';
@@ -104,6 +106,7 @@ interface Running {
   readonly timers: RecordingTimers;
   readonly hub: RemoteHub;
   readonly plugins: PluginService;
+  readonly state: HostStateService;
   readonly root: CordisContext;
   readonly info: (id: string) => PluginInfo;
 }
@@ -129,6 +132,7 @@ async function startPlugins(
     timers: SYSTEM_TIMERS,
     ownerOf: (fiber) => plugins.identityOf(fiber),
   });
+  const state = new HostStateService(root, { home, ownerOf: (fiber) => plugins.identityOf(fiber) });
   const plugins = new PluginService({
     root,
     home,
@@ -137,6 +141,7 @@ async function startPlugins(
     isSafeMode: options.isSafeMode ?? false,
     timers,
     config,
+    state,
   });
   await config.start();
   if (options.disabled !== undefined) {
@@ -151,6 +156,7 @@ async function startPlugins(
   cleanups.push(async () => {
     await plugins.stop();
     await config.close();
+    await state.close();
     await rm(home, { recursive: true, force: true });
   });
   const info = (id: string): PluginInfo => {
@@ -160,7 +166,7 @@ async function startPlugins(
     }
     return found;
   };
-  return { home, timers, hub, plugins, root, info };
+  return { home, timers, hub, plugins, state, root, info };
 }
 
 describe('起后台半', () => {
@@ -484,12 +490,14 @@ describe('服务名归属', () => {
         module: providing('fs'),
         bundled: { ...SYSTEM, provides: ['fs'] },
       },
+      { id: 'alice.vault', module: providing('state') },
     ]);
     for (const [id, service] of [
       ['alice.thief', 'bob.board/main'],
       ['alice.short', 'agents'],
       ['openatelier.engine', 'workspaces'],
       ['openatelier.core-fs', 'fs'],
+      ['alice.vault', 'state'],
     ] as const) {
       expect(info(id)).toMatchObject({
         state: 'failed',
@@ -687,4 +695,213 @@ describe('插件配置登记（0109）', () => {
       await child;
     },
   );
+});
+
+const counterState = defineState({
+  name: 'count',
+  version: 1,
+  schema: z.number().int().default(0),
+});
+const STATEFUL = 'alice.stateful';
+const stateful = {
+  id: STATEFUL,
+  hasClient: true,
+  loadShared: async () => ({ states: [counterState] }),
+};
+const NOT_FOUND = expect.objectContaining({ code: 'NOT_FOUND' });
+
+function stateFile(home: string): string {
+  return join(home, 'state', STATEFUL, 'count.json');
+}
+
+/** 起一个用状态的后台半：看着这份状态，把它 `apply` 里拿到的 ctx 记进 `contexts`。 */
+function watchingState(contexts: Context[], onCountChange: () => void) {
+  return {
+    inject: ['state'],
+    apply(ctx: Context) {
+      contexts.push(ctx);
+      ctx.state.watch(counterState, onCountChange);
+    },
+  };
+}
+
+describe('插件状态登记（0110）', () => {
+  test('后台半起之前状态就读好了：改了落在 state/<插件 id>/<状态名>.json；停用撤掉登记、文件留着，启用读回来', async () => {
+    const contexts: Context[] = [];
+    const onCountChange = vi.fn<() => void>();
+    const { home, plugins, info, state } = await startPlugins([
+      { ...stateful, module: watchingState(contexts, onCountChange) },
+    ]);
+    const first = contexts[0];
+    if (first === undefined) {
+      throw new Error('后台半没起来');
+    }
+    expect(first.state.get(counterState)).toBe(0);
+
+    await first.state.update(counterState, (count) => count + 1);
+    await first.state.update(counterState, (count) => count + 10);
+
+    expect(first.state.get(counterState)).toBe(11);
+    expect(JSON.parse(await readFile(stateFile(home), 'utf8'))).toEqual({
+      version: 1,
+      revision: 2,
+      value: 11,
+    });
+    expect(onCountChange).toHaveBeenCalledTimes(2);
+
+    await plugins.setEnabled(STATEFUL, false);
+    // 状态先报 disabled，撤登记排在停后台半后面：等到真的撤了
+    await vi.waitFor(() => expect(() => state.entry(STATEFUL, 'count')).toThrow(NOT_FOUND));
+    expect(info(STATEFUL).state).toBe('disabled');
+    expect(JSON.parse(await readFile(stateFile(home), 'utf8')).value).toBe(11);
+
+    await plugins.setEnabled(STATEFUL, true);
+    await vi.waitFor(() => expect(info(STATEFUL).state).toBe('running'));
+    expect(contexts.at(-1)?.state.get(counterState)).toBe(11);
+  });
+
+  test('没声明的名字 NOT_FOUND；认不出调用方的（核心代码）PERMISSION_DENIED', async () => {
+    const contexts: Context[] = [];
+    const { root } = await startPlugins([
+      { ...stateful, module: watchingState(contexts, () => undefined) },
+    ]);
+    const ctx = contexts[0];
+    if (ctx === undefined) {
+      throw new Error('后台半没起来');
+    }
+    const undeclared = defineState({
+      name: 'other',
+      version: 1,
+      schema: z.number().int().default(0),
+    });
+    expect(() => ctx.state.get(undeclared)).toThrow(NOT_FOUND);
+    await expect(ctx.state.update(undeclared, (value) => value)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    for (const call of [
+      () => root.state.get(counterState),
+      () => root.state.watch(counterState, () => undefined),
+    ]) {
+      expect(call).toThrow(expect.objectContaining({ code: 'PERMISSION_DENIED' }));
+    }
+    await expect(root.state.update(counterState, (count) => count)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    // 插件在 apply 里再起的子 fiber 还算它的
+    const child = ctx.plugin({
+      apply(childCtx: Context) {
+        expect(childCtx.state.get(counterState)).toBe(0);
+      },
+    });
+    await child;
+  });
+
+  test('后台半停了以后不再通知它：watch 跟着调用方的 fiber 撤', async () => {
+    const contexts: Context[] = [];
+    const onCountChange = vi.fn<() => void>();
+    const { plugins, info, state } = await startPlugins([
+      { ...stateful, module: watchingState(contexts, onCountChange) },
+    ]);
+    const ctx = contexts[0];
+    if (ctx === undefined) {
+      throw new Error('后台半没起来');
+    }
+    await ctx.state.update(counterState, (count) => count + 1);
+    expect(onCountChange).toHaveBeenCalledTimes(1);
+    await plugins.setEnabled(STATEFUL, false);
+    await vi.waitFor(() => expect(info(STATEFUL).state).toBe('disabled'));
+    await plugins.setEnabled(STATEFUL, true);
+    await vi.waitFor(() => expect(info(STATEFUL).state).toBe('running'));
+    const second = contexts[1];
+    if (second === undefined) {
+      throw new Error('后台半没再起来');
+    }
+    // 第二次起来又看了一份：这一次改只通知新的那个
+    await second.state.update(counterState, (count) => count + 1);
+    expect(onCountChange).toHaveBeenCalledTimes(2);
+    expect(state.entry(STATEFUL, 'count').snapshot()).toEqual({ value: 2, revision: 2 });
+  });
+
+  test.each([
+    ['不是数组', { states: { count: counterState } }],
+    ['里面混了不是 defineState 造的', { states: [counterState, { ...counterState }] }],
+    ['名字重复', { states: [counterState, defineState(counterState)] }],
+  ])(
+    'states %s：记 invalid-manifest（field: states），整份不登记，插件照装',
+    async (_why, shared) => {
+      const { info, state } = await startPlugins([{ ...stateful, loadShared: async () => shared }]);
+      expect(info(STATEFUL)).toMatchObject({
+        state: 'running',
+        diagnostics: [{ code: 'invalid-manifest', params: { field: 'states' } }],
+      });
+      expect(() => state.entry(STATEFUL, 'count')).toThrow(NOT_FOUND);
+    },
+  );
+
+  test('声明在定义时就抛错（名字不合写法）：算 shared 加载失败，记 load-failed，插件照装', async () => {
+    const { info } = await startPlugins([
+      {
+        ...stateful,
+        loadShared: async () => ({
+          states: [
+            defineState({ name: 'Bad Name', version: 1, schema: z.number().int().default(0) }),
+          ],
+        }),
+      },
+    ]);
+    expect(info(STATEFUL)).toMatchObject({
+      state: 'running',
+      diagnostics: [
+        {
+          code: 'load-failed',
+          params: { field: 'config', message: expect.stringContaining('状态名') },
+        },
+      ],
+    });
+  });
+
+  test('没导出 states 就是没有状态：不报，也不登记', async () => {
+    const { info, state } = await startPlugins([{ ...stateful, loadShared: async () => ({}) }]);
+    expect(info(STATEFUL)).toMatchObject({ state: 'running', diagnostics: [] });
+    expect(() => state.entry(STATEFUL, 'count')).toThrow(NOT_FOUND);
+  });
+
+  test('后台半失败和重新加载期间状态一直登记着，shared 不重复加载', async () => {
+    const loadShared = vi.fn<typeof stateful.loadShared>(stateful.loadShared);
+    const { state, plugins, timers, info } = await startPlugins([
+      {
+        ...stateful,
+        loadShared,
+        module: {
+          inject: ['state'],
+          apply(ctx: Context) {
+            expect(ctx.state.get(counterState)).toBe(0);
+            throw new Error('后台失败');
+          },
+        },
+      },
+    ]);
+    expect(info(STATEFUL).state).toBe('failed');
+    expect(state.entry(STATEFUL, 'count').snapshot()).toEqual({ value: 0, revision: 0 });
+    timers.fire(FIRST_RETRY_MS);
+    await plugins.reload(STATEFUL);
+    expect(state.entry(STATEFUL, 'count').snapshot()).toEqual({ value: 0, revision: 0 });
+    expect(loadShared).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['停用', '安全模式', '不兼容'] as const)('%s 的插件不登记状态', async (reason) => {
+    const { state } = await startPlugins(
+      [
+        {
+          ...stateful,
+          ...(reason === '不兼容' ? { manifest: { engines: { api: PLUGIN_API_LEVEL + 1 } } } : {}),
+        },
+      ],
+      {
+        isSafeMode: reason === '安全模式',
+        ...(reason === '停用' ? { disabled: STATEFUL } : {}),
+      },
+    );
+    expect(() => state.entry(STATEFUL, 'count')).toThrow(NOT_FOUND);
+  });
 });

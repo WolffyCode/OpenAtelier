@@ -10,7 +10,9 @@ import {
   PLUGIN_API_LEVEL,
   PLUGIN_API_MIN_LEVEL,
   type AppInfo,
+  type PluginCaller,
 } from '@openatelier/sdk';
+import type { Fiber } from 'cordis';
 import { Context } from 'cordis';
 import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
@@ -26,6 +28,8 @@ import { exportLogsToFile, type LogFile } from './log-file.ts';
 import type { PluginCandidate } from './plugins/plugin-candidates.ts';
 import { PluginService } from './plugins/plugin-service.ts';
 import { providePluginsService } from './plugins/plugins-remote.ts';
+import { HostStateService } from './state/host-state.ts';
+import { provideStateService } from './state/state-service.ts';
 import { provideHostService } from './remote/host-service.ts';
 import { RemoteHub } from './remote/remote-hub.ts';
 import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
@@ -82,7 +86,7 @@ export interface Host {
    * @throws 凭据太短时
    */
   allowWindowCredential(credential: string): void;
-  /** 先停插件（它们提供的服务和订阅随之撤掉），再关掉所有连接和监听，等配置写完，最后关日志。 */
+  /** 先停插件（它们提供的服务和订阅随之撤掉），再关掉所有连接和监听，等配置和状态写完，最后关日志。 */
   stop(): Promise<void>;
 }
 
@@ -97,6 +101,7 @@ class RunningHost implements Host {
   readonly logger: HostLogger;
   private readonly server: HostServer;
   private readonly config: HostConfigService;
+  private readonly state: HostStateService;
   private readonly credentials: WindowCredentials;
   private readonly logs: LogFile;
   private readonly plugins: PluginService;
@@ -105,6 +110,7 @@ class RunningHost implements Host {
     readonly root: Context;
     readonly server: HostServer;
     readonly config: HostConfigService;
+    readonly state: HostStateService;
     readonly credentials: WindowCredentials;
     readonly logs: LogFile;
     readonly plugins: PluginService;
@@ -112,6 +118,7 @@ class RunningHost implements Host {
   }) {
     this.server = parts.server;
     this.config = parts.config;
+    this.state = parts.state;
     this.credentials = parts.credentials;
     this.logs = parts.logs;
     this.plugins = parts.plugins;
@@ -145,6 +152,7 @@ class RunningHost implements Host {
     await this.server.close();
     this.logger.info('监听和连接都关了');
     await this.config.close();
+    await this.state.close();
     await this.logs.close();
   }
 }
@@ -164,9 +172,76 @@ function appInfoOf(home: string, appVersion: string): AppInfo {
   };
 }
 
+/** 建配置、状态、插件这三个服务要的东西。 */
+interface CoreServiceParts {
+  readonly root: Context;
+  readonly home: string;
+  readonly app: AppInfo;
+  readonly timers: HostTimers;
+  readonly candidates: readonly PluginCandidate[];
+  readonly isSafeMode: boolean;
+}
+
+/** host 上按调用方认插件的那三个服务。 */
+interface CoreServices {
+  readonly config: HostConfigService;
+  readonly state: HostStateService;
+  readonly plugins: PluginService;
+}
+
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、`ctx.app`、`ctx.remote` 和内置的 `host`、
- * `fs`、`config`、`plugins` 服务、WebSocket 服务。
+ * 配置、状态、插件三个服务：前两个按调用方认插件，认法只有插件服务一个出处，所以一起建。归属解析只在插件调用
+ * 配置、状态时才执行，那时插件服务早就建好了；三个都建完整了才开始加载插件。
+ */
+function createCoreServices(parts: CoreServiceParts): CoreServices {
+  const { root, home, app, timers } = parts;
+  const ownerOf = (fiber: Fiber): PluginCaller | undefined => plugins.identityOf(fiber);
+  const config = new HostConfigService(root, { home, timers, ownerOf });
+  const state = new HostStateService(root, { home, ownerOf });
+  root.provide('app', app);
+  const { build } = parseVersion(app.version);
+  const plugins = new PluginService({
+    root,
+    home,
+    candidates: parts.candidates,
+    release: { channel: app.channel, build },
+    isSafeMode: parts.isSafeMode,
+    config,
+    state,
+    timers,
+  });
+  return { config, state, plugins };
+}
+
+/**
+ * host 自己提供的服务，不经插件：`host`、`fs`、`config`、`state`、`plugins`，都登记在同一个 hub 上。
+ * `fs` 要先读一遍目录才可用，所以是异步的。
+ */
+async function provideCoreServices(
+  hub: RemoteHub,
+  services: {
+    readonly home: string;
+    readonly userHome: string;
+    readonly timers: HostTimers;
+    readonly config: HostConfigService;
+    readonly state: HostStateService;
+    readonly plugins: PluginService;
+  },
+): Promise<void> {
+  provideHostService(hub);
+  await provideFsService(hub, {
+    home: services.home,
+    userHome: services.userHome,
+    timers: services.timers,
+  });
+  provideConfigService(hub, services.config);
+  provideStateService(hub, services.state);
+  providePluginsService(hub, services.plugins);
+}
+
+/**
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、状态 `ctx.state`、`ctx.app`、`ctx.remote`
+ * 和内置的 `host`、`fs`、`config`、`state`、`plugins` 服务、WebSocket 服务。
  * 还没起插件、没监听。
  * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
@@ -183,29 +258,18 @@ export async function createHost(options: HostOptions): Promise<Host> {
     credentials.allow(options.windowCredential);
   }
   const timers = options.timers ?? SYSTEM_TIMERS;
-  // 归属解析只在插件调用配置时执行；先把两项服务完整建好，再开始加载插件。
-  const config = new HostConfigService(root, {
-    home,
-    timers,
-    ownerOf: (fiber) => plugins.identityOf(fiber),
-  });
-  root.provide('app', app);
-  const { build } = parseVersion(appVersion);
-  const plugins = new PluginService({
+  const services = createCoreServices({
     root,
     home,
-    candidates: options.plugins,
-    release: { channel: app.channel, build },
-    isSafeMode: options.isSafeMode,
-    config,
+    app,
     timers,
+    candidates: options.plugins,
+    isSafeMode: options.isSafeMode,
   });
+  const { config, state, plugins } = services;
   await config.start();
   const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
-  provideHostService(hub);
-  await provideFsService(hub, { home, userHome: options.userHome, timers });
-  provideConfigService(hub, config);
-  providePluginsService(hub, plugins);
+  await provideCoreServices(hub, { home, userHome: options.userHome, timers, ...services });
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
@@ -221,5 +285,14 @@ export async function createHost(options: HostOptions): Promise<Host> {
   });
   logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, appVersion);
   const identity = { hostId, hostEpoch };
-  return new RunningHost({ server, config, credentials, logs, plugins, identity, root });
+  return new RunningHost({
+    server,
+    config,
+    state,
+    credentials,
+    logs,
+    plugins,
+    identity,
+    root,
+  });
 }
