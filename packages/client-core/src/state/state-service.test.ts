@@ -53,6 +53,7 @@ const RECONNECT_DELAY_MS = 1500;
 const REFUSALS = 3;
 
 type Peer = ReturnType<typeof createTestHosts>['peer'];
+type ServedState = ReturnType<typeof fakeStateHost>;
 
 const recent = defineState({
   name: 'recent',
@@ -204,6 +205,21 @@ function fakeStateHost() {
   };
 }
 
+/** 把状态服务记的警告、错误各收成一列，给断言用。 */
+function collectStateLogs(root: Context): { warnings: string[]; errors: string[] } {
+  const warnings: string[] = [];
+  const errors: string[] = [];
+  const buckets: Partial<Record<string, string[]>> = { warn: warnings, error: errors };
+  root.logger.exporter({
+    export: (message) => {
+      // 警告的文字在最后一个参数里（前面是格式串），错误的说明在第一个
+      const text = message.type === 'warn' ? message.args.at(-1) : message.args[0];
+      buckets[message.type]?.push(String(text));
+    },
+  });
+  return { warnings, errors };
+}
+
 /** 握手：`welcome` 里报 `hostId`（假 host 自带的 `accept` 只会报固定的一台）。 */
 function acceptAs(peer: Peer, hostId: HostId): void {
   peer.socket().open();
@@ -271,6 +287,24 @@ async function outcomeOf(promise: Promise<unknown>): Promise<unknown> {
   );
 }
 
+/**
+ * 连接刚恢复、这条连接的开场还没到的时候改一次。host 那边这份状态已经没了、从 0 重新数：update 应该先向 host 要
+ * 现在的样子（发一次 get、先不发 update），updater 在 host 现在的值（空的）上跑，再写成功。交回写完以后 host 上的样子。
+ */
+async function updateBeforeNewOpening(window: Window, served: ServedState): Promise<StateSnapshot> {
+  served.reset({ value: [], revision: 0 });
+  const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+  await settle();
+  expect(sent(window.peer, 'state.get')).toBe(1);
+  expect(sent(window.peer, 'state.update')).toBe(0);
+
+  served.answerGets(window.peer);
+  await settle();
+  served.write(window.peer);
+  expect(await outcome).toBeUndefined();
+  return served.current();
+}
+
 /** 这个插件的某份状态在某台 host 上的缓存位置。 */
 function keyOf(hostId: HostId, name: string): StateCacheKey {
   return { hostId, pluginId: PLUGIN, name };
@@ -289,18 +323,7 @@ async function openWindow(
 ): Promise<Window> {
   const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
   roots.push(testHosts.root);
-  const warnings: string[] = [];
-  const errors: string[] = [];
-  testHosts.root.logger.exporter({
-    export: (message) => {
-      if (message.type === 'warn') {
-        warnings.push(String(message.args.at(-1)));
-      }
-      if (message.type === 'error') {
-        errors.push(String(message.args[0]));
-      }
-    },
-  });
+  const logs = collectStateLogs(testHosts.root);
   const roster = new PluginRoster();
   const runtime = await startWorkbench({
     root: testHosts.root,
@@ -368,8 +391,8 @@ async function openWindow(
     state,
     cache,
     scheduler: testHosts.scheduler,
-    warnings,
-    errors,
+    warnings: logs.warnings,
+    errors: logs.errors,
     ctx,
     models,
     peer: testHosts.peer,
@@ -855,19 +878,9 @@ describe('断线重连', () => {
     window.scheduler.advance(RECONNECT_DELAY_MS);
     acceptAs(window.peer, TEST_HOST_ID);
     await settle();
-    // 连接层重连后自己重订了，新开场还没到；host 那边这份状态已经没了、从 0 重新数
-    served.reset({ value: [], revision: 0 });
-    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
-    await settle();
-    expect(sent(window.peer, 'state.get')).toBe(1);
-    expect(sent(window.peer, 'state.update')).toBe(0);
-
-    served.answerGets(window.peer);
-    await settle();
-    served.write(window.peer);
-    expect(await outcome).toBeUndefined();
+    // 连接层重连后自己重订了，新开场还没到
     // updater 是在 host 现在的值（空的）上跑的，不是断线前的
-    expect(served.current()).toEqual({ value: ['x'], revision: 1 });
+    expect(await updateBeforeNewOpening(window, served)).toEqual({ value: ['x'], revision: 1 });
     expect(window.ctx.state.get(recent)).toEqual(['x']);
   });
 
@@ -883,18 +896,8 @@ describe('断线重连', () => {
     window.hosts.add(MOVED_ENDPOINT);
     acceptAs(window.peer, TEST_HOST_ID);
     await settle();
-    // 新连接上刚订、开场还没到；host 那边这份状态已经没了、从 0 重新数
-    served.reset({ value: [], revision: 0 });
-    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
-    await settle();
-    expect(sent(window.peer, 'state.get')).toBe(1);
-    expect(sent(window.peer, 'state.update')).toBe(0);
-
-    served.answerGets(window.peer);
-    await settle();
-    served.write(window.peer);
-    expect(await outcome).toBeUndefined();
-    expect(served.current()).toEqual({ value: ['x'], revision: 1 });
+    // 新连接上刚订、开场还没到
+    expect(await updateBeforeNewOpening(window, served)).toEqual({ value: ['x'], revision: 1 });
   });
 
   test('断开的期间、正在重连的时候 update：马上回 UNAVAILABLE，一个请求都不发', async () => {

@@ -206,7 +206,7 @@ export const config = defineConfig({
 
 host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
 
-插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类；加载 shared 失败同样只影响配置，插件仍照常加载。
+插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类。`shared` 本身加载失败（import 抛错，`defineConfig`、`defineState` 在定义时就抛错都算）记 `load-failed`（`field: shared`），配置和状态都登记不上，插件仍照常加载。重新加载只重来登记失败的那一样，登记好了的不撤。
 
 权限由发起调用的一端按真实插件身份检查，组件模型也认到登记它的插件名下：所有插件能读核心分类（`general`、`keybindings`、`models`、`appearance`、`plugins`），只有出厂角色为 `system` 的插件能写；插件分类仅其自己能读写，越界抛 `PERMISSION_DENIED`。核心调用不限制。这是受信任插件之间防误用的约定，不是恶意代码隔离。
 
@@ -228,7 +228,7 @@ host 在插件启用、清单兼容且允许运行时加载 shared，登记配�
 import { defineState, z } from '@openatelier/sdk';
 
 export const recentFolders = defineState({
-  name: 'recent-folders', // 插件里唯一，也是 host 上的文件名
+  name: 'recent-folders', // 插件里唯一，也是 host 上的文件名：最多 200 个字符
   version: 1, // 值的规则变了就加一
   schema: z.array(z.string()).default([]), // 顶层要写默认值
 });

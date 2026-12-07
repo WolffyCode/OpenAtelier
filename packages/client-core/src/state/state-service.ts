@@ -66,6 +66,9 @@ interface Held {
   readonly revision: number | undefined;
 }
 
+/** updater：拿到现在的值，交回新的值。 */
+type StateUpdater<Schema extends z.ZodType> = (current: z.output<Schema>) => StateUpdate<Schema>;
+
 /** 协议请求里指明是哪一份。 */
 interface StateRef {
   readonly hostId: HostId;
@@ -172,20 +175,26 @@ export class StateService extends Service implements StateStore {
   watch(state: StateDefinition, listener: () => void): () => void {
     const entry = this.entryFor(state);
     this.ensureSubscribed(entry);
-    const cancel = this.ctx.effect(() => {
-      entry.listeners.add(listener);
-      return () => {
-        entry.listeners.delete(listener);
-      };
-    }, `ctx.state.watch(${entry.id})`);
+    const cancel = this.ctx.effect(
+      () => this.listen(entry, listener),
+      `ctx.state.watch(${entry.id})`,
+    );
     return () => {
       void cancel();
     };
   }
 
+  /** 在这一份上登记一个监听，交回取消的函数。 */
+  private listen(entry: Entry, listener: () => void): () => void {
+    entry.listeners.add(listener);
+    return () => {
+      entry.listeners.delete(listener);
+    };
+  }
+
   async update<Schema extends z.ZodType>(
     state: StateDefinition<Schema>,
-    updater: (current: z.output<Schema>) => StateUpdate<Schema>,
+    updater: StateUpdater<Schema>,
   ): Promise<void> {
     const entry = this.entryFor(state);
     const hostId = this.followedHostId;
