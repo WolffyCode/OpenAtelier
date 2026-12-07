@@ -15,7 +15,18 @@ export function provideConfigService(hub: RemoteHub, config: HostConfigService):
       values: async (args, _request, sink) => {
         const category = config.category(args.category);
         const stopWatching = category.subscribe(() => sink.push(category.state()));
-        return { opening: { mode: 'snapshot', data: category.state() }, dispose: stopWatching };
+        const stopRemoval = config.onRemoved((name) => {
+          if (name === args.category) {
+            sink.reset();
+          }
+        });
+        return {
+          opening: { mode: 'snapshot', data: category.state() },
+          dispose: () => {
+            stopWatching();
+            stopRemoval();
+          },
+        };
       },
     },
   });
