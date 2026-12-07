@@ -174,7 +174,8 @@ function liveTicketsAhead(ticketPath: string): number {
 /** 轮到自己（前面没有活着的号）且锁空着就拿下；锁在死了的进程手里就清掉。回拿没拿到、这一轮看到的排队情况。 */
 function tryTurn(lockPath: string, ticketPath: string, holder: LockHolder): QueueView | undefined {
   const ahead = liveTicketsAhead(ticketPath);
-  if (ahead === 0 && tryCreate(lockPath, holder)) {
+  // 锁文件里记的是拿到锁的时刻，排队的人看到的「从几点起在跑」才对
+  if (ahead === 0 && tryCreate(lockPath, { ...holder, startedAt: new Date().toISOString() })) {
     return undefined;
   }
   const current = readHolder(lockPath);

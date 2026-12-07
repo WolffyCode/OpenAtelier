@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -155,4 +163,19 @@ describe('只跑一部分（带了仓库里的文件或目录）走轻锁', () =
   ])('%j → %s', (args, isPartial) => {
     expect(hasPartialTarget(args, process.cwd())).toBe(isPartial);
   });
+});
+
+test('锁文件里记的是拿到锁的时刻，不是开始排队的时刻', async () => {
+  ticketOf(ALIVE_PID, 1);
+  const acquiring = holdMachineLock({ label: 'pnpm check:merge', lockPath, pollMs: FAST_POLL_MS });
+  await new Promise((resolve) => setTimeout(resolve, FAST_POLL_MS * 5));
+  const queued = Date.now();
+  for (const name of queueNames().slice(0, 1)) {
+    rmSync(join(`${lockPath}.queue`, name));
+  }
+  const release = await acquiring;
+  const holder: { label?: string; startedAt?: string } = JSON.parse(readFileSync(lockPath, 'utf8'));
+  expect(holder.label).toBe('pnpm check:merge');
+  expect(Date.parse(holder.startedAt ?? '')).toBeGreaterThanOrEqual(queued);
+  release();
 });
