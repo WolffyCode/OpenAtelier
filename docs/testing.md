@@ -105,4 +105,4 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 性能用例要独占机器，所以不在 `pnpm test:e2e` 和任何一套门禁里，合并钩子也不跑它：跟别的用例、跟另一个浏览器并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个浏览器），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
 
-host 的性能基准放在 `apps/host/src/` 的 `*.perf.ts`，由 `vitest.perf.config.ts` 跑（`pnpm test:perf:host`，`pnpm test:perf` 里也有）：在测试进程里直接起 host，经协议帧计时，事件循环的阻塞用 `monitorEventLoopDelay` 量的就是 host 自己的。现在有文件服务的一份（`file-service.perf.ts`：列 1 万项、10 万项目录的第一页，翻完 5000 项，`watchDir` 推送）。量到的数打印在输出里，抄进需求文档的验收记录；跟帧率一样要独占机器，同样在合到 `beta` 之前跑。
+host 的性能基准放在 `apps/host/src/` 的 `*.perf.ts`，由 `vitest.perf.config.ts` 跑（`pnpm test:perf:host`，`pnpm test:perf` 里也有）：在测试进程里直接起 host，经协议帧计时，事件循环的阻塞用 `monitorEventLoopDelay` 量的就是 host 自己的。现在有文件服务的一份（`file-service.perf.ts`：列 1 万项、10 万项目录的第一页，翻完 5000 项，`watchDir` 推送，10 万个文件建清单、按名字找、清单占的内存）。量到的数打印在输出里，抄进需求文档的验收记录；跟帧率一样要独占机器，同样在合到 `beta` 之前跑。

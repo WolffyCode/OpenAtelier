@@ -1,4 +1,6 @@
 import {
+  FS_FIND_DEFAULT,
+  FS_HIDDEN_NAMES,
   FS_PAGE_DEFAULT,
   FS_SUGGEST_DEFAULT,
   fsContract,
@@ -8,6 +10,7 @@ import {
   type ErrorCode,
   type FsEntry,
   type FsFileContent,
+  type FsFoundItem,
   type FsFilter,
   type FsSort,
   type FsSuggestion,
@@ -286,6 +289,7 @@ class FakeFileTree {
     icons: (input) => this.icons(parseInput(fsContract.methods.icons.input, input).paths),
     read: (input) => this.read(parseInput(fsContract.methods.read.input, input).path),
     suggest: (input) => this.suggest(parseInput(fsContract.methods.suggest.input, input)),
+    findFiles: (input) => this.findFiles(parseInput(fsContract.methods.findFiles.input, input)),
     mkdir: (input) => this.mkdir(parseInput(fsContract.methods.mkdir.input, input)),
     createFile: (input) => this.createFile(parseInput(fsContract.methods.createFile.input, input)),
     move: (input) => this.place(parseInput(fsContract.methods.move.input, input), 'move'),
@@ -436,6 +440,43 @@ class FakeFileTree {
       return { kind: 'binary', size, mtime };
     }
     return { kind: 'text', text: node.text, isTruncated: false, size, mtime };
+  }
+
+  /**
+   * 跟 host 一样在文件夹下面按名字找、不进 `FS_HIDDEN_NAMES`；假服务只认名字里连续出现的字（不分大小写），按路径排，
+   * 没有驼峰匹配和打分。
+   */
+  private findFiles(input: z.output<typeof fsContract.methods.findFiles.input>) {
+    this.requireDirectory(input.root);
+    const query = input.query.toLowerCase();
+    const kinds = input.kinds ?? ['file', 'dir'];
+    const found = [...this.nodes.keys()]
+      .filter((path) => isWithin(path, input.root) && path !== input.root)
+      .toSorted()
+      .flatMap((path) => this.foundItemOf(path, { root: input.root, query, kinds }));
+    const limit = input.limit ?? FS_FIND_DEFAULT;
+    return { items: found.slice(0, limit), isTruncated: found.length > limit };
+  }
+
+  private foundItemOf(
+    path: string,
+    search: { readonly root: string; readonly query: string; readonly kinds: readonly string[] },
+  ): FsFoundItem[] {
+    const parts = path.slice(joinPath(search.root, '').length).split(SEPARATOR);
+    if (parts.some((part) => FS_HIDDEN_NAMES.includes(part))) {
+      return [];
+    }
+    const entry = this.requireNode(path).entry;
+    const kind = isFolder(entry) ? 'dir' : 'file';
+    const start = entry.name.toLowerCase().indexOf(search.query);
+    if (start < 0 || !search.kinds.includes(kind)) {
+      return [];
+    }
+    const segments = parts.map((label, index) => ({
+      label,
+      path: joinPath(search.root, parts.slice(0, index + 1).join(SEPARATOR)),
+    }));
+    return [{ path, kind, segments, hits: hitsOf(start, search.query.length) }];
   }
 
   private suggest(input: z.output<typeof fsContract.methods.suggest.input>) {
@@ -647,7 +688,7 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 }
 
 /**
- * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`icons`（要打开）、`read`、`suggest`，`mkdir`、`createFile`、
+ * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`icons`（要打开）、`read`、`suggest`、`findFiles`，`mkdir`、`createFile`、
  * `move`、`copy`、`trash` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {

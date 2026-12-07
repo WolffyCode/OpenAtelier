@@ -1,0 +1,98 @@
+import * as nodeFs from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
+import { describe, expect, test, vi } from 'vitest';
+import { FileIndexes } from './file-indexes.ts';
+import { codeOf, manualTimers, temporaryRoots } from './fs-testing.ts';
+
+const temporaryRoot = temporaryRoots('openatelier-fs-indexes-');
+const NEVER = new AbortController().signal;
+const IDLE_MS = 600_000;
+const BATCH_MS = 100;
+const MAX_INDEXES = 8;
+
+function setUp() {
+  const timers = manualTimers();
+  const watchers = new Map<string, (relative: string | null) => void>();
+  const stopped: string[] = [];
+  const indexes = new FileIndexes({
+    entries: { fileSystem: nodeFs, rules: { path: posix }, hasPackages: false },
+    timers,
+    excludedPaths: new Set(),
+    startWatcher: (root, onChange) => {
+      watchers.set(root, onChange);
+      return () => stopped.push(root);
+    },
+  });
+  const names = async (root: string, query: string) =>
+    (await indexes.find({ root, query }, NEVER)).items.map((item) => item.segments.at(-1)?.label);
+  return { timers, watchers, stopped, indexes, names };
+}
+
+async function folderWith(...files: string[]): Promise<string> {
+  const root = await temporaryRoot();
+  for (const file of files) {
+    await mkdir(join(root, file, '..'), { recursive: true });
+    await writeFile(join(root, file), '');
+  }
+  return root;
+}
+
+describe('各个文件夹的文件清单', () => {
+  test('第一次找时建清单、订整个文件夹；之后同一个文件夹共用一份', async () => {
+    const { watchers, names } = setUp();
+    const root = await folderWith('a/alpha.ts', 'beta.ts');
+    expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
+    expect(await names(root, 'beta')).toEqual(['beta.ts']);
+    expect([...watchers.keys()]).toEqual([root]);
+  });
+
+  test('盘上变了攒 100 毫秒一批改进清单；说不清哪里变了就整个重建', async () => {
+    const { timers, watchers, names } = setUp();
+    const root = await folderWith('a/alpha.ts');
+    await names(root, 'alpha');
+    await writeFile(join(root, 'a', 'gamma.ts'), '');
+    watchers.get(root)?.('a/gamma.ts');
+    expect(await names(root, 'gamma')).toEqual([]);
+    timers.advance(BATCH_MS);
+    await vi.waitFor(async () => expect(await names(root, 'gamma')).toEqual(['gamma.ts']));
+    await writeFile(join(root, 'delta.ts'), '');
+    watchers.get(root)?.(null);
+    timers.advance(BATCH_MS);
+    await vi.waitFor(async () => expect(await names(root, 'delta')).toEqual(['delta.ts']));
+  });
+
+  test('10 分钟没人找就放掉、退订；最多留 8 份，多了先放最久没用的', async () => {
+    const { timers, stopped, names } = setUp();
+    const roots = await Promise.all(
+      Array.from({ length: MAX_INDEXES + 1 }, (_unused, index) =>
+        folderWith(`f${String(index)}.ts`),
+      ),
+    );
+    for (const [index, root] of roots.entries()) {
+      timers.advance(1);
+      await names(root, `f${String(index)}`);
+    }
+    expect(stopped).toEqual([roots[0]]);
+    timers.advance(IDLE_MS);
+    expect(stopped.toSorted()).toEqual(roots.toSorted());
+  });
+
+  test('文件夹不存在、是文件回 NOT_FOUND，相对路径 INVALID_INPUT', async () => {
+    const { indexes } = setUp();
+    const root = await folderWith('only.ts');
+    const find = (path: string) => indexes.find({ root: path, query: 'x' }, NEVER);
+    expect(await codeOf(find(join(root, 'nope')))).toBe('NOT_FOUND');
+    expect(await codeOf(find(join(root, 'only.ts')))).toBe('NOT_FOUND');
+    expect(await codeOf(find('relative'))).toBe('INVALID_INPUT');
+  });
+
+  test('调用方取消时不再等清单建好', async () => {
+    const { indexes } = setUp();
+    const root = await folderWith('a.ts');
+    const controller = new AbortController();
+    const finding = indexes.find({ root, query: 'a' }, controller.signal);
+    controller.abort(new Error('不要了'));
+    await expect(finding).rejects.toThrow('不要了');
+  });
+});

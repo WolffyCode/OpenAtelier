@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FS_ICONS_MAX, FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
+import { FS_FIND_MAX, FS_ICONS_MAX, FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
 const {
   list,
@@ -8,6 +8,7 @@ const {
   tagged,
   icons,
   read,
+  findFiles,
   suggest,
   mkdir,
   createFile,
@@ -271,7 +272,7 @@ describe('fs 的其他方法和话题', () => {
 
   test('建文件夹要求特权；读的方法和话题都是 read', () => {
     expect(mkdir.risk).toBe('privileged');
-    for (const spec of [list, stat, places, tagged, icons, read, suggest]) {
+    for (const spec of [list, stat, places, tagged, icons, read, findFiles, suggest]) {
       expect(spec.risk).toBe('read');
     }
     expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
@@ -318,6 +319,38 @@ describe('fs 的其他方法和话题', () => {
     expect(read.output.parse(binary)).toEqual(binary);
     expect(read.output.safeParse({ kind: 'binary', size: -1, mtime }).success).toBe(false);
     expect(read.output.safeParse({ kind: 'image', size: 1, mtime }).success).toBe(false);
+  });
+
+  test('按名字找：查询不能空，条数 1～500；每条带各级和名字里命中的位置（需求 0076）', () => {
+    const input = {
+      root: '/t',
+      query: 'fpm',
+      kinds: ['file'],
+      isContiguous: true,
+      limit: FS_FIND_MAX,
+    };
+    expect(findFiles.input.parse(input)).toEqual(input);
+    expect(findFiles.input.safeParse({ root: '/t', query: '' }).success).toBe(false);
+    expect(
+      findFiles.input.safeParse({ root: '/t', query: 'a', limit: FS_FIND_MAX + 1 }).success,
+    ).toBe(false);
+    const item = {
+      path: '/t/src/a.ts',
+      kind: 'file',
+      segments: [
+        { label: 'src', path: '/t/src' },
+        { label: 'a.ts', path: '/t/src/a.ts' },
+      ],
+      hits: [0],
+    };
+    expect(findFiles.output.parse({ items: [item], isTruncated: false })).toEqual({
+      items: [item],
+      isTruncated: false,
+    });
+    expect(
+      findFiles.output.safeParse({ items: [{ ...item, segments: [] }], isTruncated: false })
+        .success,
+    ).toBe(false);
   });
 
   test('在文件管理器里显示一项：不改东西', () => {
