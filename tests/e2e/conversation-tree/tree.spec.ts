@@ -1,4 +1,4 @@
-// 对话树卡的端到端（需求 0027、0043）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
+// 对话树卡的端到端（需求 0027、0043、0085）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
 // 要真实回合的（回复、跑完）在主链路验收里测；这里的「跑完」是测试把对话的状态改掉。
 import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
@@ -6,7 +6,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
 import {
-  ARCHIVED_ENTRY_KEY,
   conversationKeyOf,
   createLooseConversation,
   hoursAgo,
@@ -145,7 +144,7 @@ test('连不上后台：列表保留、变暗，红条倒数到下一次重试�
   await expect(tree.body).toHaveAttribute('data-dim', 'false');
 });
 
-test('停止这一轮回复：右键运行中的对话选「停止这一轮回复」，后台收到停止，转圈消失', async ({
+test('右键在跑的对话：这一行描一圈线、选中不变，菜单分组照效果稿；选「停止这一轮回复」后台收到停止，转圈消失，「停止并归档…」变回「归档」', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
@@ -153,20 +152,32 @@ test('停止这一轮回复：右键运行中的对话选「停止这一轮回�
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'stop'));
   const agent = await putConversation(fakeHost, project, { status: 'running' });
   const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  const projectRow = workbench.row(tree, projectKeyOf(project));
   await expect(row.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await workbench.dispatchTab(tree.tabId, 'select', { key: projectKeyOf(project) });
+  await expect(projectRow).toHaveAttribute('aria-selected', 'true');
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
-  const menuItems = page.getByRole('menu').getByRole('menuitem');
-  await expect(menuItems).toHaveText([
+  await expect(row).toHaveAttribute('data-menu-target', 'true');
+  await expect(projectRow).toHaveAttribute('aria-selected', 'true');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([
     /在对话卡中打开/,
     /在新的对话卡中打开/,
-    /重命名/,
+    /置顶/,
+    /分叉成新对话…/,
+    /拷贝/,
+    /在访达中显示工作目录/,
+    /重命名…/,
     /停止这一轮回复/,
-    /^归档/,
+    /停止并归档…/,
   ]);
+  await expect(menu.getByRole('separator')).toHaveCount(4);
   await page.getByRole('menuitem', { name: /停止这一轮回复/ }).click(WITHOUT_SCROLLING);
+  await expect(row).not.toHaveAttribute('data-menu-target', 'true');
   await expect(row.getByRole('img')).toHaveCount(0);
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
-  await expect(menuItems).toHaveText([/在对话卡中打开/, /在新的对话卡中打开/, /重命名/, /^归档/]);
+  await expect(page.getByRole('menuitem', { name: /停止这一轮回复/ })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: /^归档/ })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await fakeHost.control.calls()).toContainEqual({
     service: 'agents',
@@ -285,7 +296,12 @@ test('键盘：↑↓ 在行之间走，←→ 收起展开，在对话上 ← �
   await expect(projectRow).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Shift+F10');
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText([/在这个目录新建对话/, /从这棵树移除/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    /在这个目录新建对话/,
+    /在访达中显示/,
+    /拷贝路径/,
+    /从这棵树移除/,
+  ]);
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(projectRow).toBeVisible();
@@ -563,7 +579,7 @@ test('归档在跑的：⌘⌫ 先问「停止并归档？」，Esc 不归档；
   await expect(confirm).toHaveCount(0);
   await expect(row).toBeVisible();
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
-  await page.getByRole('menuitem', { name: /^归档/ }).click(WITHOUT_SCROLLING);
+  await page.getByRole('menuitem', { name: /停止并归档…/ }).click(WITHOUT_SCROLLING);
   await confirm.getByRole('button', { name: '停止并归档' }).click(WITHOUT_SCROLLING);
   await expect(row).toHaveCount(0);
   expect(
@@ -577,7 +593,7 @@ const HOURS_PER_DAY = 24;
 // 树上的「现在」一分钟才走一次，归档时间离整点、整天远一点，免得显示差一档
 const HALF = 0.5;
 
-test('已归档视图：树底「已归档 N ›」点进去按项目分组、新归档的在上、写「多久前归档」；一次列 12 个，「加载更多」列其余的；‹ 回到列表', async ({
+test('已归档视图：顶上「已归档」按钮写着个数，点进去按项目分组、新归档的在上、写「多久前归档」；一次列 12 个，「加载更多」列其余的；‹ 回到列表', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
@@ -599,9 +615,10 @@ test('已归档视图：树底「已归档 N ›」点进去按项目分组、�
     title: '文档旧',
     archivedAt: hoursAgo((4 + HALF) * HOURS_PER_DAY),
   });
-  const entry = workbench.row(tree, ARCHIVED_ENTRY_KEY);
-  await expect(entry).toHaveText('已归档 13');
+  const entry = tree.card.getByRole('button', { name: '已归档（13）' });
+  await expect(entry).toHaveText('13');
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([/还在做的/]);
+  await expect(tree.card.locator('[data-kind="archivedEntry"]')).toHaveCount(0);
   await entry.click(WITHOUT_SCROLLING);
   const back = tree.card.getByRole('button', { name: '已归档 13 个' });
   await expect(back).toBeVisible();
@@ -646,7 +663,7 @@ test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都�
     minutesAgo: 60,
     archivedAt: hoursAgo(2),
   });
-  await workbench.row(tree, ARCHIVED_ENTRY_KEY).click(WITHOUT_SCROLLING);
+  await tree.card.getByRole('button', { name: '已归档（2）' }).click(WITHOUT_SCROLLING);
   const firstRow = workbench.row(tree, conversationKeyOf(project.hostId, first.id));
   const secondRow = workbench.row(tree, conversationKeyOf(project.hostId, second.id));
   await secondRow.click(WITHOUT_SCROLLING);
@@ -662,7 +679,10 @@ test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都�
   await expect(tree.card.getByRole('button', { name: '已归档 1 个' })).toBeVisible();
   await workbench.focusWithoutScrolling(secondRow);
   await page.keyboard.press('Shift+F10');
-  await page.getByRole('menu').getByRole('menuitem', { name: '恢复' }).waitFor();
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+    /只读打开/,
+    /恢复到原位置/,
+  ]);
   await page.keyboard.press('u');
   await expect(secondRow).toHaveCount(0);
   await expect(tree.card.getByText('没有归档的对话')).toBeVisible();
@@ -672,7 +692,7 @@ test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都�
     /一直在的/,
     /后恢复的/,
   ]);
-  await expect(workbench.row(tree, ARCHIVED_ENTRY_KEY)).toHaveCount(0);
+  await expect(tree.card.getByRole('button', { name: /^已归档（/ })).toHaveCount(0);
   const unarchived = (await fakeHost.control.calls())
     .filter(({ method }) => method === 'unarchive')
     .map(({ input }) => JSON.stringify(input));
@@ -711,5 +731,184 @@ test('右键项目「查看已归档（N）」只看这个项目，顶上「只�
   await expect(scopeChip).toHaveCount(0);
   await expect(archivedRows).toHaveText([/应用归档/, /文档归档/]);
   await tree.card.getByRole('button', { name: '已归档 2 个' }).click(WITHOUT_SCROLLING);
-  await expect(workbench.row(tree, ARCHIVED_ENTRY_KEY)).toHaveText('已归档 2');
+  await expect(tree.card.getByRole('button', { name: '已归档（2）' })).toBeVisible();
+});
+
+test('悬停按钮：对话是「归档」「⋯」，在跑的只有「⋯」，置顶了是「取消置顶」「⋯」；「项目」标题是「添加项目」「⋯」；点「⋯」出这一行的菜单、描一圈线', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'hover'));
+  const idle = await putConversation(fakeHost, project, { title: '空闲的' });
+  const running = await putConversation(fakeHost, project, {
+    title: '在跑的',
+    status: 'running',
+    minutesAgo: 2,
+  });
+  const idleRow = workbench.row(tree, conversationKeyOf(project.hostId, idle.id));
+  const runningRow = workbench.row(tree, conversationKeyOf(project.hostId, running.id));
+  const labelsOf = (row: typeof idleRow) =>
+    row
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('title')));
+  await idleRow.hover(WITHOUT_SCROLLING);
+  expect(await labelsOf(idleRow)).toEqual(['归档', '更多']);
+  await runningRow.hover(WITHOUT_SCROLLING);
+  expect(await labelsOf(runningRow)).toEqual(['更多']);
+  const projectsSection = workbench.row(tree, 'section/projects');
+  await projectsSection.hover(WITHOUT_SCROLLING);
+  expect(await labelsOf(projectsSection)).toEqual(['添加项目', '更多']);
+
+  await idleRow.hover(WITHOUT_SCROLLING);
+  await idleRow.getByRole('button', { name: '更多' }).click(WITHOUT_SCROLLING);
+  await expect(idleRow).toHaveAttribute('data-menu-target', 'true');
+  await page.getByRole('menuitem', { name: /^置顶/ }).click(WITHOUT_SCROLLING);
+  await idleRow.hover(WITHOUT_SCROLLING);
+  expect(await labelsOf(idleRow)).toEqual(['取消置顶', '更多']);
+  await idleRow.getByRole('button', { name: '取消置顶' }).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(tree, 'section/pinned')).toHaveCount(0);
+});
+
+test('置顶：挪进最上面的「置顶」一组、不在项目里再列，刷新后还在；「置顶」标题右键「全部取消置顶」回到原处', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'pin'));
+  const pinned = await putConversation(fakeHost, project, { title: '要置顶的' });
+  await putConversation(fakeHost, project, { title: '留在项目里的', minutesAgo: 3 });
+  const pinnedKey = conversationKeyOf(project.hostId, pinned.id);
+  const rowKeys = () =>
+    tree.card
+      .locator('[data-row-key]')
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row-key')));
+  await workbench.row(tree, pinnedKey).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /^置顶/ }).click(WITHOUT_SCROLLING);
+  const pinnedOrder = ['section/pinned', pinnedKey, 'section/projects', projectKeyOf(project)];
+  await expect.poll(async () => (await rowKeys()).slice(0, 4)).toEqual(pinnedOrder);
+  await expect(workbench.row(tree, projectKeyOf(project))).toContainText('1');
+
+  await workbench.flushStorage();
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  await workbench.connect(fakeHost);
+  await expect.poll(async () => (await rowKeys()).slice(0, 4)).toEqual(pinnedOrder);
+
+  await workbench.row(tree, 'section/pinned').click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([/全部取消置顶/]);
+  await page.getByRole('menuitem', { name: /全部取消置顶/ }).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(tree, 'section/pinned')).toHaveCount(0);
+  await expect
+    .poll(async () => (await rowKeys()).slice(0, 3))
+    .toEqual(['section/projects', projectKeyOf(project), pinnedKey]);
+});
+
+test('标为已读：跑完没看的右键「标为已读」，蓝点消失；项目右键「这个目录全部标为已读」，里面没看的都标上', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'read'));
+  const unseen = { requiresAttention: true, attentionReason: 'finished' } as const;
+  const first = await putConversation(fakeHost, project, { title: '第一个', ...unseen });
+  const second = await putConversation(fakeHost, project, { title: '第二个', ...unseen });
+  const third = await putConversation(fakeHost, project, { title: '第三个', ...unseen });
+  const rowOf = (agentId: string) =>
+    workbench.row(tree, conversationKeyOf(project.hostId, agentId));
+  await expect(rowOf(first.id).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+  await rowOf(first.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /^标为已读/ }).click(WITHOUT_SCROLLING);
+  await expect(rowOf(first.id).getByRole('img')).toHaveCount(0);
+  await expect(rowOf(second.id).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+
+  await workbench.row(tree, projectKeyOf(project)).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /这个目录全部标为已读/ }).click(WITHOUT_SCROLLING);
+  for (const agentId of [second.id, third.id]) {
+    await expect(rowOf(agentId).getByRole('img')).toHaveCount(0);
+  }
+  const cleared = (await fakeHost.control.calls())
+    .filter(({ method }) => method === 'clearAttention')
+    .map(({ input }) => JSON.stringify(input));
+  for (const agentId of [first.id, second.id, third.id]) {
+    expect(cleared.filter((input) => input.includes(agentId))).toHaveLength(1);
+  }
+});
+
+test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值（长的中间省略）；选「对话 ID」拷进剪贴板', async ({
+  page,
+  browserName,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy'));
+  const agent = await putConversation(fakeHost, project, { title: '要拷的' });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.keyboard.press('c');
+  const submenu = page.getByRole('menu').last();
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    /^对话标题.*要拷的/,
+    /^对话 ID/,
+    /^目录路径/,
+  ]);
+  await expect(submenu.getByRole('menuitem', { name: /对话 ID/ })).toContainText(
+    agent.id.slice(-10),
+  );
+  await expect(submenu.getByRole('menuitem', { name: /目录路径/ })).toContainText('…');
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  await page.keyboard.press('i');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(tree.card.getByRole('alert')).toHaveCount(0);
+  // 只有 Chromium 能在测试里给读剪贴板的权限；WebKit 只看没出「没能拷到剪贴板」
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(agent.id);
+  }
+});
+
+test('分叉成新对话…：在对话卡里开出带着这段历史的新草稿，在同一个目录', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'fork'));
+  const agent = await putConversation(fakeHost, project, { title: '要分叉的' });
+  await workbench
+    .row(tree, conversationKeyOf(project.hostId, agent.id))
+    .click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /分叉成新对话/ }).click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.chatTabs()).length).toBe(1);
+  const [draftTab] = await workbench.chatTabs();
+  await expect
+    .poll(() => workbench.draftWorkspaceOf(draftTab?.tabId ?? ''))
+    .toBe(project.workspaceId);
+  expect(await fakeHost.control.calls()).toContainEqual({
+    service: 'agents',
+    method: 'forkContext',
+    input: { agentId: agent.id },
+  });
+});
+
+test('页签菜单中间那段：新对话、在对话树里搜索、添加项目…；有项目时多全部展开、全部收起，有归档的多查看已归档', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const ownItems = ['新对话', '在对话树里搜索', '添加项目…', '全部展开', '全部收起', '查看已归档'];
+  const shownOwnItems = async () => {
+    const grab = await workbench.grabPoint(tree.cardId);
+    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    const items = await page.getByRole('menu').getByRole('menuitem').allTextContents();
+    await page.keyboard.press('Escape');
+    return ownItems.filter((item) => items.some((text) => text.startsWith(item)));
+  };
+  expect(await shownOwnItems()).toEqual(['新对话', '在对话树里搜索', '添加项目…']);
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'tab-menu'));
+  await putConversation(fakeHost, project, { title: '归档的', archivedAt: hoursAgo(1) });
+  await expect(tree.card.getByRole('button', { name: '已归档（1）' })).toBeVisible();
+  expect(await shownOwnItems()).toEqual(ownItems);
+  const grab = await workbench.grabPoint(tree.cardId);
+  await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+  await page.getByRole('menuitem', { name: /在对话树里搜索/ }).click(WITHOUT_SCROLLING);
+  await expect(tree.card.getByRole('searchbox')).toBeFocused();
 });

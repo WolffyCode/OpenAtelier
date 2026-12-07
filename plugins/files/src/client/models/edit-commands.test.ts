@@ -2,20 +2,18 @@ import { describe, expect, test, vi } from 'vitest';
 import { FILE_SCENE } from './file-scene.ts';
 import { TEST_HOST } from './files-testing.ts';
 import { DRAFT_KEY } from './tree-rows.ts';
-import { expandSrc, openFolder, openTree, ROOT, SRC, type Tree } from './tree-testing.ts';
+import {
+  expandSrc,
+  openFolder,
+  openTree,
+  ROOT,
+  select,
+  SRC,
+  writes,
+  type Tree,
+} from './tree-testing.ts';
 
 const README = `${ROOT}/README.md`;
-
-function writes(tree: Tree): [string, unknown][] {
-  const writeMethods = new Set(['mkdir', 'createFile', 'move', 'trash']);
-  return tree.files.fake.calls
-    .filter((call) => writeMethods.has(call.method))
-    .map((call) => [call.method, call.input]);
-}
-
-async function select(tree: Tree, path: string, isToggle = false): Promise<void> {
-  await tree.model.dispatch('clickRow', { path, isToggle, isRange: false });
-}
 
 async function typeAndCommit(tree: Tree, name: string): Promise<void> {
   await tree.model.dispatch('setEditingName', { name });
@@ -98,7 +96,7 @@ describe('就地新建', () => {
     await typeAndCommit(tree, 'locked.md');
     const state = tree.model.getState();
     expect(state.editing).toMatchObject({ problem: 'failed' });
-    expect(state.notice).toEqual({ action: 'create', failure: 'permission' });
+    expect(state.notice).toEqual({ kind: 'failed', action: 'create', failure: 'permission' });
   });
 
   test('搜着时不新建', async () => {
@@ -151,7 +149,11 @@ describe('移到废纸篓、在访达中显示、拷贝路径没成', () => {
     tree.files.fake.failWith('trash', 'PERMISSION_DENIED');
     await select(tree, README);
     await tree.model.dispatch('trashSelected', {});
-    expect(tree.model.getState().notice).toEqual({ action: 'trash', failure: 'permission' });
+    expect(tree.model.getState().notice).toEqual({
+      kind: 'failed',
+      action: 'trash',
+      failure: 'permission',
+    });
     await tree.model.dispatch('dismissNotice', {});
     expect(tree.model.getState().notice).toBeNull();
   });
@@ -170,7 +172,11 @@ describe('移到废纸篓、在访达中显示、拷贝路径没成', () => {
     await openFolder(tree);
     await tree.model.dispatch('copyFailed', {});
     await vi.waitFor(() =>
-      expect(tree.model.getState().notice).toEqual({ action: 'copy', failure: 'other' }),
+      expect(tree.model.getState().notice).toEqual({
+        kind: 'failed',
+        action: 'copyPath',
+        failure: 'other',
+      }),
     );
   });
 });

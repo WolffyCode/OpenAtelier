@@ -180,6 +180,15 @@ export {
   type EntryNameCheck,
   type Naming,
 } from './file-names.ts';
+export {
+  pasteModeOf,
+  pasteStepOf,
+  type ClipboardMode,
+  type FileItem,
+  type PasteMode,
+  type PasteStep,
+  type PasteTarget,
+} from './file-paste.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {
   defineSettingsTab,

@@ -2,60 +2,123 @@ import { formatMessage } from '@openatelier/sdk';
 import { PopupMenu, useShortcutLabeler, useText, type PopupMenuEntry } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
-import type { TreeMenuEntry, TreeMenuItemId } from '../models/tree-menus.ts';
+import type { TreeCopyItemId, TreeMenuEntry, TreeMenuItemId } from '../models/tree-menus.ts';
 
-type MenuItem = Extract<TreeMenuEntry, { readonly kind: 'item' }>;
+/** 菜单里能选的一项：调命令的，或者拷一段字的。 */
+export type ChosenMenuEntry = Extract<TreeMenuEntry, { readonly kind: 'item' | 'copy' }>;
 type MessageKey = keyof ReturnType<typeof treeMessages.pick>;
+type Text = ReturnType<typeof treeMessages.pick>;
 
-const LABEL_KEYS: Readonly<Record<TreeMenuItemId, MessageKey>> = {
+const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', MessageKey>> = {
   openConversation: 'menuOpenConversation',
   openConversationInNewCard: 'menuOpenConversationInNewCard',
+  openArchivedConversation: 'menuOpenArchivedConversation',
+  pinConversation: 'menuPinConversation',
+  unpinConversation: 'menuUnpinConversation',
+  markRead: 'menuMarkRead',
+  forkConversation: 'menuForkConversation',
+  copy: 'menuCopy',
+  copyTitle: 'menuCopyTitle',
+  copyConversationId: 'menuCopyConversationId',
+  copyFolderPath: 'menuCopyFolderPath',
+  copyProjectPath: 'menuCopyProjectPath',
+  revealWorkingFolder: 'menuRevealWorkingFolder',
   renameConversation: 'menuRenameConversation',
-  archiveConversation: 'menuArchiveConversation',
-  unarchiveConversation: 'menuUnarchiveConversation',
-  viewArchived: 'menuViewArchived',
   stopConversation: 'menuStopConversation',
+  archiveConversation: 'menuArchiveConversation',
+  stopAndArchiveConversation: 'menuStopAndArchiveConversation',
+  unarchiveConversation: 'menuUnarchiveConversation',
   newConversationHere: 'menuNewConversationHere',
+  revealProject: 'menuRevealProject',
+  markProjectRead: 'menuMarkProjectRead',
+  viewArchived: 'menuViewArchived',
   removeProject: 'menuRemoveProject',
   addProject: 'menuAddProject',
   expandAllProjects: 'menuExpandAllProjects',
   collapseAllProjects: 'menuCollapseAllProjects',
   newConversation: 'menuNewConversation',
+  unpinAll: 'menuUnpinAll',
 };
+
+// 子菜单里拷贝的值写在右边：太长的留头尾、中间省略，菜单不会被一条路径撑宽（窄的树卡里也放得下）
+const HINT_MAX_CHARS = 24;
+const HINT_TAIL_CHARS = 10;
+const ELLIPSIS = '…';
+
+function shortHintOf(value: string): string {
+  if (value.length <= HINT_MAX_CHARS) {
+    return value;
+  }
+  const headLength = HINT_MAX_CHARS - HINT_TAIL_CHARS - ELLIPSIS.length;
+  return `${value.slice(0, headLength)}${ELLIPSIS}${value.slice(-HINT_TAIL_CHARS)}`;
+}
+
+/** 把树的菜单项配上文案和右边的字，交给公共的弹出菜单；`isInSubmenu` 时拷贝的项右边写要拷的值。 */
+function popupEntriesOf(
+  entries: readonly TreeMenuEntry[],
+  labels: { readonly text: Text; readonly shortcutLabelOf: (id: string) => string | undefined },
+  isInSubmenu: boolean,
+): PopupMenuEntry[] {
+  const { text, shortcutLabelOf } = labels;
+  return entries.map((entry): PopupMenuEntry => {
+    if (entry.kind === 'separator') {
+      return entry;
+    }
+    const label = text[LABEL_KEYS[entry.id]];
+    const common = { kind: 'item', id: entry.id, label, letter: entry.letter } as const;
+    if (entry.kind === 'submenu') {
+      return { ...common, submenu: popupEntriesOf(entry.entries, labels, true) };
+    }
+    if (entry.kind === 'copy') {
+      return { ...common, hint: isInSubmenu ? shortHintOf(entry.text) : undefined };
+    }
+    const shortcutLabel =
+      entry.shortcutId === undefined ? entry.keyHint : shortcutLabelOf(entry.shortcutId);
+    return {
+      ...common,
+      label: entry.count === undefined ? label : formatMessage(label, { count: entry.count }),
+      shortcutLabel,
+    };
+  });
+}
+
+/** 在菜单（连同子菜单）里按 id 找选中的那一项。 */
+function chosenEntryOf(entries: readonly TreeMenuEntry[], id: string): ChosenMenuEntry | undefined {
+  for (const entry of entries) {
+    if (entry.kind === 'submenu') {
+      const inner = chosenEntryOf(entry.entries, id);
+      if (inner !== undefined) {
+        return inner;
+      }
+      continue;
+    }
+    const isChosen = entry.kind !== 'separator' && entry.id === id;
+    if (isChosen) {
+      return entry;
+    }
+  }
+  return undefined;
+}
 
 /**
  * 树卡里的右键菜单：把这一行的菜单项配上文案和右边的键（声明成快捷键的从快捷键模型取，改了键跟着变），交给公共的弹出菜单画。
+ * `target` 是菜单对着的那一行，开着时描一圈线（需求 0075）。
  */
 export function TreeMenu(props: {
   readonly label: string;
   readonly entries: readonly TreeMenuEntry[];
   readonly anchor: { readonly x: number; readonly y: number };
-  readonly onChoose: (item: MenuItem) => void;
+  readonly target: HTMLElement | undefined;
+  readonly onChoose: (entry: ChosenMenuEntry) => void;
   readonly onClose: () => void;
 }): ReactNode {
   const text = useText(treeMessages);
   const shortcutLabelOf = useShortcutLabeler();
-  const entries = props.entries.map((entry): PopupMenuEntry => {
-    if (entry.kind === 'separator') {
-      return entry;
-    }
-    const label = text[LABEL_KEYS[entry.id]];
-    return {
-      kind: 'item',
-      id: entry.id,
-      label: entry.count === undefined ? label : formatMessage(label, { count: entry.count }),
-      letter: entry.letter,
-      isDanger: entry.isDanger,
-      shortcutLabel:
-        entry.shortcutId === undefined ? entry.keyHint : shortcutLabelOf(entry.shortcutId),
-    };
-  });
+  const entries = popupEntriesOf(props.entries, { text, shortcutLabelOf }, false);
   const choose = (id: string): void => {
-    const item = props.entries.find(
-      (entry): entry is MenuItem => entry.kind === 'item' && entry.id === id,
-    );
-    if (item !== undefined) {
-      props.onChoose(item);
+    const entry = chosenEntryOf(props.entries, id);
+    if (entry !== undefined) {
+      props.onChoose(entry);
     }
   };
   return (
@@ -63,6 +126,7 @@ export function TreeMenu(props: {
       label={props.label}
       entries={entries}
       anchor={props.anchor}
+      target={props.target}
       onChoose={choose}
       onClose={props.onClose}
     />

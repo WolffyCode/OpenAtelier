@@ -6,14 +6,16 @@ import { agentIn, HOST, project } from './test-agents.ts';
 import {
   fakeConversations,
   fakeFilePicker,
+  fakeFs,
   fakeLocalHost,
   fakeWorkspaces,
 } from './test-services.ts';
 import { CHAT_TYPE } from './chat-type.ts';
 import { treeModel, withProjectAdded, withSentDraftsPlaced, type TreeState } from './tree.ts';
-import { ARCHIVED_ENTRY_KEY, conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
+import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
+const OTHER_AGENT = '00000000-0000-4000-8000-0000000000bb';
 
 /** 建一棵树；没给的服务用默认的假服务：本机 host 还没连上过，对话列表、目录列表都是空的。 */
 function createTree(services: TestServices = {}) {
@@ -331,7 +333,7 @@ describe('对话树的模型', () => {
     expect(tree.getState().lastArchived).toBeNull();
   });
 
-  test('已归档视图：进出、只看一处、加载更多；退出时选中进来的那一行；跟搜索一次只开一个', async () => {
+  test('已归档视图：进出、只看一处、加载更多；退出时选中进来的那一行（从顶上进来的不选）；跟搜索一次只开一个', async () => {
     const tree = await createTree();
     const repoKey = projectKeyOf(project('repo'));
     await tree.dispatch('openSearch', {});
@@ -346,7 +348,7 @@ describe('对话树的模型', () => {
     expect(tree.getState()).toMatchObject({ archivedView: null, selectedKey: repoKey });
     await tree.dispatch('openArchived', { scope: null });
     await tree.dispatch('closeArchived', {});
-    expect(tree.getState().selectedKey).toBe(ARCHIVED_ENTRY_KEY);
+    expect(tree.getState().selectedKey).toBeNull();
     await tree.dispatch('openArchived', { scope: null });
     await tree.dispatch('openSearch', {});
     expect(tree.getState()).toMatchObject({ archivedView: null, searchQuery: '' });
@@ -392,14 +394,20 @@ describe('对话树的模型', () => {
     expect(tree.getState().selectedKey).toBe(key);
   });
 
-  test('存下来的有在不在已归档视图、只看哪一处，不存列到第几个；第 1 版存的升上来是不在已归档视图', async () => {
+  test('存下来的有在不在已归档视图、只看哪一处，不存列到第几个；旧版存的升上来是不在已归档视图、没有置顶', async () => {
     const tree = await createTree();
-    expect(tree.snapshot()).toMatchObject({ archivedView: null });
+    expect(tree.snapshot()).toMatchObject({ archivedView: null, pinnedKeys: [] });
     await tree.dispatch('openArchived', { scope: SECTION_KEYS.chats });
     await tree.dispatch('showMoreArchived', {});
     expect(tree.snapshot()).toMatchObject({ archivedView: { scope: SECTION_KEYS.chats } });
     const firstVersion = { projects: [], collapsedKeys: [], expandedKeys: [], searchQuery: null };
-    expect(treeModel.migrate?.(firstVersion, 1)).toEqual({ ...firstVersion, archivedView: null });
+    expect(treeModel.migrate?.(firstVersion, 1)).toEqual({
+      ...firstVersion,
+      archivedView: null,
+      pinnedKeys: [],
+    });
+    const secondVersion = { ...firstVersion, archivedView: { scope: SECTION_KEYS.chats } };
+    expect(treeModel.migrate?.(secondVersion, 2)).toEqual({ ...secondVersion, pinnedKeys: [] });
     expect(() => treeModel.migrate?.(firstVersion, 0)).toThrow('认不出第 0 版');
   });
 
@@ -423,6 +431,115 @@ describe('对话树的模型', () => {
     await tree.dispatch('setCollapsed', { key: SECTION_KEYS.projects, isCollapsed: true });
     await tree.dispatch('setProjectsCollapsed', { isCollapsed: false });
     expect(tree.getState().collapsedKeys).toEqual([SECTION_KEYS.chats]);
+  });
+});
+
+describe('置顶、标为已读', () => {
+  test('置顶加到最后、同一个不重复；取消置顶、全部取消置顶；存下来，重开还在', async () => {
+    const tree = await createTree();
+    const first = { hostId: HOST, agentId: AGENT };
+    const second = { hostId: HOST, agentId: agentIdSchema.parse(OTHER_AGENT) };
+    await tree.dispatch('setPinned', { ...first, isPinned: true });
+    await tree.dispatch('setPinned', { ...second, isPinned: true });
+    await tree.dispatch('setPinned', { ...first, isPinned: true });
+    const firstKey = conversationKeyOf(HOST, first.agentId);
+    const secondKey = conversationKeyOf(HOST, second.agentId);
+    expect(tree.getState().pinnedKeys).toEqual([firstKey, secondKey]);
+    expect(tree.snapshot()).toMatchObject({ pinnedKeys: [firstKey, secondKey] });
+    await tree.dispatch('setPinned', { ...first, isPinned: false });
+    expect(tree.getState().pinnedKeys).toEqual([secondKey]);
+    await tree.dispatch('unpinAll', {});
+    expect(tree.getState().pinnedKeys).toEqual([]);
+  });
+
+  test('标为已读调 agents.clearAttention；项目全部标为已读只标跑完了没看、出错了没看的', async () => {
+    const agents = createFakeAgents({});
+    const conversations = fakeConversations();
+    const tree = await createTree({
+      agents: agents.proxy,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    const unseen = agentIn('repo', { requiresAttention: true, attentionReason: 'finished' });
+    const failed = agentIn('repo', { requiresAttention: true, attentionReason: 'error' });
+    const asking = agentIn('repo', { requiresAttention: true, attentionReason: 'permission' });
+    const elsewhere = agentIn('docs', { requiresAttention: true, attentionReason: 'finished' });
+    const agentsInList = [unseen, failed, asking, agentIn('repo'), elsewhere].map(
+      (each) => each.agent,
+    );
+    conversations.setList({ isLoaded: true, agents: agentsInList });
+    await tree.dispatch('markRead', { hostId: HOST, agentId: elsewhere.agent.id });
+    const repo = project('repo');
+    await tree.dispatch('markProjectRead', { hostId: HOST, workspaceId: repo.workspaceId });
+    expect(agents.calls).toEqual([
+      { method: 'clearAttention', input: { hostId: HOST, agentId: elsewhere.agent.id } },
+      { method: 'clearAttention', input: { hostId: HOST, agentId: unseen.agent.id } },
+      { method: 'clearAttention', input: { hostId: HOST, agentId: failed.agent.id } },
+    ]);
+  });
+
+  test('标为已读失败：顶上提示原因', async () => {
+    const agents = createFakeAgents({ failures: { clearAttention: new Error('host 拒了') } });
+    const tree = await createTree({ agents: agents.proxy });
+    await tree.dispatch('markRead', { hostId: HOST, agentId: AGENT });
+    expect(tree.getState().notice).toEqual({ kind: 'markReadFailed', reason: 'host 拒了' });
+  });
+});
+
+describe('分叉、在访达中显示、拷贝', () => {
+  test('分叉：拿着这个对话分叉出一份草稿，分完放掉这个对话；选中草稿、在对话卡里打开，打开后放手', async () => {
+    const conversations = fakeConversations();
+    const recording = createRecordingOpen();
+    const tree = await createTree({
+      open: recording.open,
+      conversations: conversations.service,
+      hosts: fakeLocalHost(HOST).service,
+    });
+    await tree.dispatch('forkConversation', { hostId: HOST, agentId: AGENT });
+    expect(conversations.forked).toEqual([{ hostId: HOST, agentId: AGENT }]);
+    const [draftKey] = conversations.forkDrafts;
+    expect(recording.requests).toEqual([{ kind: CHAT_TYPE, target: draftKey }]);
+    expect(tree.getState().selectedKey).toBe(
+      conversationKeyOf(draftKey?.hostId ?? HOST, draftKey?.agentId ?? AGENT),
+    );
+    expect(conversations.releasedKeys).toEqual([{ hostId: HOST, agentId: AGENT }, draftKey]);
+  });
+
+  test('分叉的那个对话取不到（不在了）：不分叉，顶上提示原因，放掉拿着的对话', async () => {
+    const conversations = fakeConversations({ missing: [AGENT] });
+    const tree = await createTree({ conversations: conversations.service });
+    await tree.dispatch('forkConversation', { hostId: HOST, agentId: AGENT });
+    expect(conversations.forked).toEqual([]);
+    expect(tree.getState().notice).toMatchObject({ kind: 'forkFailed' });
+    expect(conversations.releasedKeys).toEqual([{ hostId: HOST, agentId: AGENT }]);
+  });
+
+  test('分叉失败：顶上提示原因，放掉拿着的对话', async () => {
+    const conversations = fakeConversations({ forkFailure: new Error('取不到历史') });
+    const tree = await createTree({ conversations: conversations.service });
+    await tree.dispatch('forkConversation', { hostId: HOST, agentId: AGENT });
+    expect(tree.getState().notice).toEqual({ kind: 'forkFailed', reason: '取不到历史' });
+    expect(conversations.releasedKeys).toEqual([{ hostId: HOST, agentId: AGENT }]);
+  });
+
+  test('在访达中显示调 fs.reveal；没做成时顶上提示原因', async () => {
+    const files = fakeFs();
+    const tree = await createTree({ fs: files.service });
+    await tree.dispatch('revealFolder', { hostId: HOST, path: '/repo/repo' });
+    expect(files.reveals).toEqual([{ hostId: HOST, path: '/repo/repo' }]);
+    const failing = fakeFs(new Error('这台电脑暂时不能在访达中显示'));
+    const failingTree = await createTree({ fs: failing.service });
+    await failingTree.dispatch('revealFolder', { hostId: HOST, path: '/repo/repo' });
+    expect(failingTree.getState().notice).toEqual({
+      kind: 'revealFailed',
+      reason: '这台电脑暂时不能在访达中显示',
+    });
+  });
+
+  test('拷不进剪贴板时顶上说一声', async () => {
+    const tree = await createTree();
+    await tree.dispatch('copyFailed', {});
+    expect(tree.getState().notice).toEqual({ kind: 'copyFailed' });
   });
 });
 

@@ -10,16 +10,18 @@ import {
   type CreateEditing,
   type RenameEditing,
 } from './tree-edit.ts';
-import { DRAFT_KEY, isFolderEntry, type EntryRow } from './tree-rows.ts';
+import { DRAFT_KEY, isFolderEntry } from './tree-rows.ts';
+import { folderTargetOf, parentPathOf, targetRow } from './tree-targets.ts';
 import { selectOnly } from './tree-selection.ts';
 import {
   selectedEntryPaths,
   withExpanded,
+  withFailure,
   withRows,
   type FileTreeState,
-  type TreeNotice,
 } from './tree-state.ts';
 import type { TreeStore } from './tree-store.ts';
+import { withUndo } from './tree-undo.ts';
 import type { Context, HostId } from '@openatelier/sdk';
 
 type EditCommandName =
@@ -32,38 +34,6 @@ type EditCommandName =
   | 'revealInFileManager'
   | 'copyFailed'
   | 'dismissNotice';
-
-const NOT_FOUND = -1;
-
-// 对着哪一行：右键菜单给了路径就是那一行，快捷键没给就是键盘停着的那一行
-function targetRow(
-  state: FileTreeState,
-  path: string | undefined,
-): { readonly row: EntryRow; readonly index: number } | null {
-  const key = path ?? state.selection.focus;
-  const index = state.rows.findIndex((row) => row.key === key);
-  const row = state.rows[index];
-  return row?.kind === 'entry' ? { row, index } : null;
-}
-
-// 一行在哪个文件夹里：上一级那一行，最外层的是根文件夹
-function parentPathOf(state: FileTreeState, index: number, rootPath: string): string {
-  const parentIndex = state.rows[index]?.parentIndex ?? NOT_FOUND;
-  return state.rows[parentIndex]?.key ?? rootPath;
-}
-
-// 新建建在哪：对着文件夹就建在它里面（顺手展开），对着文件就建在它旁边，没对着哪一行就建在根文件夹里
-function createTargetOf(state: FileTreeState, near: string | undefined, rootPath: string): string {
-  const target = targetRow(state, near);
-  if (target === null) {
-    return rootPath;
-  }
-  return target.row.isFolder ? target.row.key : parentPathOf(state, target.index, rootPath);
-}
-
-function withNotice(state: FileTreeState, notice: TreeNotice): FileTreeState {
-  return { ...state, notice };
-}
 
 /** 照名字框里的字一层层建：中间的段是文件夹（第一段是已有的文件夹就进去），最后一段照要建的种类。返回建出来的每一项的路径。 */
 async function createParts(
@@ -107,6 +77,8 @@ async function commitCreate(
     const path = created.at(-1) ?? editing.parentPath;
     const expanded = new Set([...state.expanded, editing.parentPath, ...created.slice(0, -1)]);
     const current = store.current() ?? state;
+    // 撤销新建是把建出来的最外层那一项移到废纸篓（a/b/c.ts 一起建的就是 a）
+    const outermost = created[0] ?? path;
     store.commit(
       withRows({
         ...current,
@@ -114,6 +86,10 @@ async function commitCreate(
         expanded,
         selection: selectOnly(path),
         pendingReveal: path,
+        undoStack: withUndo(current.undoStack, {
+          kind: 'steps',
+          steps: [{ kind: 'trash', path: outermost }],
+        }),
       }),
     );
     if (!editing.isFolder) {
@@ -123,7 +99,7 @@ async function commitCreate(
   } catch (error) {
     const current = store.current() ?? state;
     store.commit(
-      withNotice(
+      withFailure(
         { ...current, editing: { ...editing, problem: 'failed' } },
         { action: 'create', failure: failureOf(error) },
       ),
@@ -150,11 +126,18 @@ async function commitRename(
       name,
     });
     const current = store.current() ?? state;
+    const undoStep = {
+      kind: 'move',
+      path: moved.path,
+      parent: editing.parentPath,
+      name: editing.originalName,
+    } as const;
     const next = withRows({
       ...current,
       editing: null,
       selection: selectOnly(moved.path),
       pendingReveal: moved.path,
+      undoStack: withUndo(current.undoStack, { kind: 'steps', steps: [undoStep] }),
     });
     store.commit(next);
     // 搜索结果是一次找出来的，不跟着盘上变；改了名重新找一遍
@@ -162,7 +145,7 @@ async function commitRename(
   } catch (error) {
     const current = store.current() ?? state;
     store.commit(
-      withNotice(
+      withFailure(
         { ...current, editing: { ...editing, problem: 'failed' } },
         { action: 'rename', failure: failureOf(error) },
       ),
@@ -178,7 +161,7 @@ function beginCommands(store: TreeStore): Pick<TreeCommands, 'beginCreate' | 'be
       if (state.folder === null || state.search !== null) {
         return {};
       }
-      const parentPath = createTargetOf(state, near, state.folder.path);
+      const parentPath = folderTargetOf(state, near, state.folder.path);
       const editing = { kind: 'create', parentPath, isFolder, name: '', problem: null } as const;
       const opened =
         parentPath === state.folder.path
@@ -268,12 +251,19 @@ function fileCommands(
       if (hostId === undefined) {
         return {};
       }
+      let trashedCount = 0;
       try {
         for (const path of paths) {
           await ctx.fs.call('trash', { hostId, path });
+          trashedCount += 1;
         }
       } catch (error) {
-        self.setState(withNotice(self.getState(), { action: 'trash', failure: failureOf(error) }));
+        self.setState(withFailure(self.getState(), { action: 'trash', failure: failureOf(error) }));
+      }
+      if (trashedCount > 0) {
+        const current = self.getState();
+        const entry = { kind: 'irreversible', reason: 'trash' } as const;
+        self.setState({ ...current, undoStack: withUndo(current.undoStack, entry) });
       }
       store.search(self.getState());
       return {};
@@ -288,12 +278,14 @@ function fileCommands(
       try {
         await ctx.fs.call('reveal', { hostId, path: target.row.entry.path });
       } catch (error) {
-        self.setState(withNotice(self.getState(), { action: 'reveal', failure: failureOf(error) }));
+        self.setState(
+          withFailure(self.getState(), { action: 'reveal', failure: failureOf(error) }),
+        );
       }
       return {};
     },
     copyFailed: (_input, { getState, setState }) => {
-      setState(withNotice(getState(), { action: 'copy', failure: 'other' }));
+      setState(withFailure(getState(), { action: 'copyPath', failure: 'other' }));
       return {};
     },
     dismissNotice: (_input, { getState, setState }) => {
