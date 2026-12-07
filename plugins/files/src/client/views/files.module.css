@@ -532,3 +532,96 @@
   line-height: 18px;
   white-space: pre;
 }
+
+/* ⌘P 的弹层（需求 0092）：宽 600，结果最多一屏，搜索框在顶上 */
+.quickOpen {
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 86vw);
+  max-height: min(480px, 70vh);
+  color: var(--oa-fg);
+  font-family: var(--oa-font-ui);
+  font-size: var(--oa-font-size);
+}
+.quickNoFolder {
+  padding: 18px 20px;
+  color: var(--oa-fg-muted);
+}
+.quickInputRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--oa-border);
+  color: var(--oa-icon);
+}
+.quickInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  font-size: 14px;
+}
+.quickInput:focus-visible {
+  outline: 0;
+}
+.quickScope {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quickList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px;
+}
+.quickRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+  cursor: default;
+}
+.quickRow[aria-selected='true'] {
+  background: rgba(53, 116, 240, 0.32);
+}
+.quickDir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+  text-overflow: ellipsis;
+}
+.quickRecent {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-font-size-small);
+}
+.quickFooter {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--oa-border);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+.quickStatus {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
