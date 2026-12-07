@@ -15,6 +15,9 @@ function connectionOf(patch: Partial<HostConnectionInfo> = {}): HostConnectionIn
     hostEpoch: 'e1',
     hostVersion: '0.0.0',
     services: { agents: { available: true } },
+    plugins: null,
+    pluginApi: null,
+    safeMode: null,
     rejection: null,
     ...patch,
   };

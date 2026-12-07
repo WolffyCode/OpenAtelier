@@ -3,6 +3,8 @@ import type {
   Cursor,
   fsContract,
   HostId,
+  PluginInfo,
+  PluginApiLevels,
   RemoteError,
   RpcInput,
   RpcOutput,
@@ -47,6 +49,12 @@ export interface HostConnectionInfo {
   readonly hostVersion: string | null;
   /** 各服务可不可用：`welcome` 里一份，之后跟着 `host.status` 话题变。 */
   readonly services: Readonly<Record<string, ServiceStatus>>;
+  /** 这台 host 报的插件表：握手后跟着 plugins.installed 变；未握手或老 host 不报时为 null，空表为 []。断线保留。 */
+  readonly plugins: readonly PluginInfo[] | null;
+  /** 这次握手报告的插件接口级别；未报告时为 null。 */
+  readonly pluginApi: PluginApiLevels | null;
+  /** 这次启动是否处于安全模式；未报告时为 null。 */
+  readonly safeMode: boolean | null;
   readonly rejection: HostRejection | null;
 }
 

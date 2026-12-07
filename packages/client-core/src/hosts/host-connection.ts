@@ -1,11 +1,13 @@
 import {
   hostContract,
   hostFrameSchema,
+  pluginsContract,
   PROTOCOL_VERSION,
   wireName,
   type ClientFrame,
   type ClientId,
   type HostFrame,
+  type PluginInfo,
   type ServiceStatus,
   type TopicSpec,
 } from '@openatelier/protocol';
@@ -80,6 +82,7 @@ export class HostConnection {
   /** 连接超时或者重连的定时器：两者不会同时在跑。 */
   private cancelTimer: (() => void) | undefined;
   private isDisposed = false;
+  private pluginWatch: TopicHandle | undefined;
   private readonly endpoint: HostEndpoint;
   private readonly options: HostConnectionOptions;
 
@@ -95,6 +98,9 @@ export class HostConnection {
       hostEpoch: null,
       hostVersion: null,
       services: {},
+      plugins: null,
+      pluginApi: null,
+      safeMode: null,
       rejection: null,
     };
     const { afterDelay } = options.platform;
@@ -197,6 +203,36 @@ export class HostConnection {
     );
   }
 
+  private watchPlugins(): void {
+    this.pluginWatch = undefined;
+    if (this.info.plugins === null) {
+      return;
+    }
+    const applyPlugins = (plugins: readonly PluginInfo[]) => this.update({ plugins });
+    // 每次握手给了新基线，重新取整份，不能把旧游标后的增量重复应用到新表。
+    this.pluginWatch = this.subscriptions.add(
+      {
+        service: pluginsContract.name,
+        topic: wireName(pluginsContract, 'installed'),
+        spec: pluginsContract.topics.installed,
+        args: {},
+      },
+      {
+        onOpening: ({ data }) => applyPlugins(data.plugins),
+        onEvent: ({ changed, removed }) => {
+          const plugins = new Map(this.info.plugins?.map((plugin) => [plugin.id, plugin]));
+          for (const plugin of changed) {
+            plugins.set(plugin.id, plugin);
+          }
+          for (const id of removed) {
+            plugins.delete(id);
+          }
+          applyPlugins([...plugins.values()]);
+        },
+      },
+    );
+  }
+
   private openTransport(): void {
     this.cancelTimer = this.options.platform.afterDelay(CONNECT_TIMEOUT_MS, () => {
       this.cancelTimer = undefined;
@@ -281,13 +317,18 @@ export class HostConnection {
     this.cancelTimer?.();
     this.cancelTimer = undefined;
     this.reconnectAttempt = 0;
+    this.pluginWatch?.close();
     this.update({
       hostId: frame.hostId,
       state: 'online',
       hostEpoch: frame.hostEpoch,
       hostVersion: frame.hostVersion,
       services: frame.services,
+      plugins: frame.plugins ?? null,
+      pluginApi: frame.pluginApi ?? null,
+      safeMode: frame.safeMode ?? null,
     });
+    this.watchPlugins();
     this.heartbeat.start();
     this.requests.flush();
     this.subscriptions.resume(isHostEpochChanged);
