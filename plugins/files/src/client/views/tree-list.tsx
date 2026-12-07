@@ -1,5 +1,6 @@
-// 树的行：只画看得见的那几十行；滚动时上级文件夹贴在顶上；方向键在行之间走；新建、改名时那一行是名字框，右键出这一行的菜单
-import type { ModelHandleOf } from '@openatelier/sdk';
+// 树的行：只画看得见的那几十行；滚动时上级文件夹贴在顶上；方向键在行之间走；新建、改名时那一行是名字框，右键出这一行的菜单；
+// 剪切了的行画淡一点，能拖到别的文件夹里
+import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import {
   Icon,
   joinClassNames,
@@ -14,6 +15,7 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -24,10 +26,12 @@ import type { EntryRow, TreeRow } from '../models/tree-rows.ts';
 import type { FileTreeState } from '../models/tree-state.ts';
 import { ROW_HEIGHT, rowsInView, scrollTopToReveal, stickyRows } from '../models/visible-range.ts';
 import type { TreeEditing } from '../models/tree-edit.ts';
+import { isCutPath } from '../models/tree-transfer.ts';
 import { FileIcon } from './file-icon.tsx';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
 import { NameBox } from './name-box.tsx';
+import { useRowDrag, type DragView } from './row-drag.ts';
 import { copySelectedPaths, RowMenu, type OpenRowMenu } from './row-menu.tsx';
 
 /** 目录树模型的句柄。 */
@@ -48,6 +52,8 @@ const CHEVRON_ICON = 'chevron-right';
 const STICKY_TEST_ID = 'sticky-row';
 const CHEVRON_SIZE = 14;
 const NOT_FOUND = -1;
+// 跟着指针的标签离指针这么远，不挡住指针下面那一行
+const GHOST_OFFSET_PX = 12;
 
 // 要滚到眼前的那一行（键盘走到的、打字定位到的、退出搜索时定位的）出现在行里时滚过去（让出贴在顶上的那几层），报一声；
 // 点出来的本来就看得见，盘上变了也不追着滚
@@ -194,9 +200,38 @@ function isSelectedAt(state: FileTreeState, index: number): boolean {
   return row !== undefined && state.selection.selected.has(row.key);
 }
 
-function clickHandler(model: FileTreeHandle, row: TreeRow): (event: MouseEvent) => void {
+/** 行上的事：右键出菜单、按下开始拖、拖完松手那一下点击要不要吞掉。 */
+interface RowHandlers {
+  readonly openMenu: (menu: OpenRowMenu) => void;
+  readonly onPointerDown: (event: PointerEvent<HTMLElement>, row: TreeRow) => void;
+  readonly shouldSwallowClick: () => boolean;
+}
+
+/** 拖着时要放进的那个文件夹在第几行到第几行（它自己和它下面看得见的那些行，不含 `end`）。 */
+interface DropRange {
+  readonly first: number;
+  readonly end: number;
+}
+
+function dropRangeOf(rows: readonly TreeRow[], drag: DragView | null): DropRange | null {
+  const target = drag === null ? undefined : rows[drag.targetIndex];
+  if (drag === null || !drag.isAllowed || target === undefined) {
+    return null;
+  }
+  const after = rows.findIndex(
+    (row, index) => index > drag.targetIndex && row.depth <= target.depth,
+  );
+  return { first: drag.targetIndex, end: after === NOT_FOUND ? rows.length : after };
+}
+
+function clickHandler(
+  model: FileTreeHandle,
+  row: TreeRow,
+  shouldSwallowClick: () => boolean,
+): (event: MouseEvent) => void {
   return (event) => {
-    if (row.kind !== 'entry') {
+    // 拖完松手不算点了这一行
+    if (row.kind !== 'entry' || shouldSwallowClick()) {
       return;
     }
     const isToggle = event.metaKey || event.ctrlKey;
@@ -229,19 +264,39 @@ function contextMenuHandler(
   };
 }
 
+/** 一行画成什么样：选中（相邻的连成一块）、键盘停着、剪切了、拖着时在不在要放进的那个文件夹里。 */
+function rowLookOf(
+  state: FileTreeState,
+  place: { readonly row: TreeRow; readonly index: number; readonly dropRange: DropRange | null },
+): Readonly<Record<`data-${string}`, boolean | string | undefined>> {
+  const { row, index, dropRange } = place;
+  const isSelected = isSelectedAt(state, index);
+  const isDropInside = dropRange !== null && index >= dropRange.first && index < dropRange.end;
+  return {
+    'data-selected': isSelected,
+    'data-join-previous': isSelected && isSelectedAt(state, index - 1),
+    'data-join-next': isSelected && isSelectedAt(state, index + 1),
+    'data-cursor': state.selection.focus === row.key && !isSelected,
+    'data-path': row.kind === 'entry' ? row.key : undefined,
+    'data-cut': isCutPath(state.clipboard, row.key),
+    'data-drop-target': dropRange?.first === index,
+    'data-drop-inside': isDropInside,
+  };
+}
+
 function TreeRowView(
   props: TreeProps & {
     readonly index: number;
-    readonly openMenu: (menu: OpenRowMenu) => void;
+    readonly handlers: RowHandlers;
+    readonly dropRange: DropRange | null;
   },
 ): ReactNode {
-  const { model, state, index, openMenu } = props;
+  const { model, state, index, handlers, dropRange } = props;
   const row = state.rows[index];
   if (row === undefined) {
     return null;
   }
   const isSelected = isSelectedAt(state, index);
-  const isCursor = state.selection.focus === row.key && !isSelected;
   return (
     <div
       role={ITEM_ROLE}
@@ -250,15 +305,12 @@ function TreeRowView(
       aria-level={row.depth + 1}
       aria-selected={isSelected}
       aria-expanded={row.kind === 'entry' && row.isFolder ? row.isExpanded : undefined}
-      data-selected={isSelected}
-      data-join-previous={isSelected && isSelectedAt(state, index - 1)}
-      data-join-next={isSelected && isSelectedAt(state, index + 1)}
-      data-cursor={isCursor}
-      data-path={row.kind === 'entry' ? row.key : undefined}
+      {...rowLookOf(state, { row, index, dropRange })}
       // ⇧ 点连选时浏览器会顺手选中一段文字，按下时拦掉
       onMouseDown={(event) => event.shiftKey && event.preventDefault()}
-      onClick={clickHandler(model, row)}
-      onContextMenu={contextMenuHandler(model, state, { row, openMenu })}
+      onPointerDown={(event) => handlers.onPointerDown(event, row)}
+      onClick={clickHandler(model, row, handlers.shouldSwallowClick)}
+      onContextMenu={contextMenuHandler(model, state, { row, openMenu: handlers.openMenu })}
     >
       <Guides depth={row.depth} />
       <RowContent row={row} naming={namingOf(model, state, row)} />
@@ -314,6 +366,7 @@ const KEY_ACTIONS: Readonly<Record<string, KeyAction>> = {
   [ROW_KEYS.collapse]: (model) => model.dispatch('collapseOrLeave', {}),
   [ROW_KEYS.open]: (model) => model.dispatch('openFocused', { placement: 'rule' }),
   [ROW_KEYS.rename]: (model) => model.dispatch('beginRename', {}),
+  [ROW_KEYS.clearCut]: (model) => model.dispatch('clearCut', {}),
 };
 
 /** 打字定位攒着的字和最后一次打字的时刻。 */
@@ -360,7 +413,49 @@ function handleKey(
   void action(model, event.shiftKey, pageSize);
 }
 
-/** 树：只画看得见的行，上级文件夹贴在顶上；方向键、Home、End、翻页在行之间走。 */
+// 由视图接的快捷键：拷贝路径要写系统剪贴板，粘贴要带界面语言里的「副本」，模型都碰不到。没选中、剪贴板空着时不接，
+// 按键照旧往外走
+function useViewShortcuts(model: FileTreeHandle, state: FileTreeState, copyWord: string): void {
+  const hasSelection = state.selection.selected.size > 0;
+  const canPaste = state.clipboard !== null;
+  const copyPaths = (form: 'absolute' | 'relative') =>
+    hasSelection ? () => copySelectedPaths(model, state, form) : undefined;
+  const paste = (shouldMove: boolean) =>
+    canPaste ? () => void model.dispatch('paste', { shouldMove, copyWord }) : undefined;
+  useShortcut('copyPath', copyPaths('absolute'));
+  useShortcut('copyRelativePath', copyPaths('relative'));
+  useShortcut('paste', paste(false));
+  useShortcut('pasteMove', paste(true));
+}
+
+function indexesIn(range: { readonly first: number; readonly end: number }): number[] {
+  return Array.from({ length: range.end - range.first }, (_unused, offset) => range.first + offset);
+}
+
+/** 拖着时跟着指针的标签：一项写它的名字，几项写几项；拷的时候带个加号。 */
+function DragGhost(props: { readonly drag: DragView }): ReactNode {
+  const { drag } = props;
+  const text = useText(messages);
+  const [first] = drag.items;
+  const label =
+    drag.items.length === 1 && first !== undefined
+      ? first.name
+      : formatMessage(text.dragCount, { count: drag.items.length });
+  return (
+    <div
+      className={styles.dragGhost}
+      data-copy={drag.isCopy}
+      data-allowed={drag.isAllowed}
+      style={{ left: drag.point.x + GHOST_OFFSET_PX, top: drag.point.y + GHOST_OFFSET_PX }}
+    >
+      {label}
+    </div>
+  );
+}
+
+/**
+ * 树：只画看得见的行，上级文件夹贴在顶上；方向键、Home、End、翻页在行之间走；右键出行菜单，按住能拖到别的文件夹里。
+ */
 export function TreeList(props: TreeProps): ReactNode {
   const { model, state } = props;
   const text = useText(messages);
@@ -370,40 +465,45 @@ export function TreeList(props: TreeProps): ReactNode {
   const sticky = stickyRows(state.rows, viewport.scrollTop);
   const typedTextRef = useRef<TypedText>({ typed: '', at: 0 });
   const [menu, setMenu] = useState<OpenRowMenu | null>(null);
+  const { drag, ...dragHandlers } = useRowDrag(model, state, {
+    scrollerRef,
+    copyWord: text.copyWord,
+  });
   useReveal(model, state, scrollerRef);
-  // 没选中时不接，按键照旧往外走
-  const hasSelection = state.selection.selected.size > 0;
-  useShortcut('copyPath', hasSelection ? () => copySelectedPaths(model, state) : undefined);
+  useViewShortcuts(model, state, text.copyWord);
   const pageSize = Math.max(1, Math.floor(viewport.height / ROW_HEIGHT) - 1);
-  const indexes = Array.from(
-    { length: range.end - range.first },
-    (_unused, offset) => range.first + offset,
-  );
+  const handlers: RowHandlers = { ...dragHandlers, openMenu: setMenu };
+  const dropRange = dropRangeOf(state.rows, drag);
   return (
     <>
-      <div
-        ref={scrollerRef}
-        role={TREE_ROLE}
-        aria-label={text.treeLabel}
-        aria-multiselectable
-        tabIndex={0}
-        className={joinClassNames(styles.scroller, subtleScrollbar)}
-        onKeyDown={(event) =>
-          handleKey(event, { model, pageSize, typedText: typedTextRef.current })
-        }
-      >
-        <StickyRows model={model} state={state} indexes={sticky} scrollerRef={scrollerRef} />
-        <div className={styles.canvas} style={{ height: range.totalHeight }}>
-          {indexes.map((index) => (
-            <TreeRowView
-              key={state.rows[index]?.key ?? index}
-              model={model}
-              state={state}
-              index={index}
-              openMenu={setMenu}
-            />
-          ))}
+      <div className={styles.listArea}>
+        <div
+          ref={scrollerRef}
+          role={TREE_ROLE}
+          aria-label={text.treeLabel}
+          aria-multiselectable
+          tabIndex={0}
+          className={joinClassNames(styles.scroller, subtleScrollbar)}
+          data-drop-root={drag?.isAllowed === true && drag.targetIndex === NOT_FOUND}
+          onKeyDown={(event) =>
+            handleKey(event, { model, pageSize, typedText: typedTextRef.current })
+          }
+        >
+          <StickyRows model={model} state={state} indexes={sticky} scrollerRef={scrollerRef} />
+          <div className={styles.canvas} style={{ height: range.totalHeight }}>
+            {indexesIn(range).map((index) => (
+              <TreeRowView
+                key={state.rows[index]?.key ?? index}
+                model={model}
+                state={state}
+                index={index}
+                handlers={handlers}
+                dropRange={dropRange}
+              />
+            ))}
+          </div>
         </div>
+        {drag === null ? null : <DragGhost drag={drag} />}
       </div>
       {/* 菜单放在滚动区外面，不跟着行滚、不被滚动区裁掉 */}
       {menu === null ? null : (

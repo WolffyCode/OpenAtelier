@@ -16,11 +16,12 @@ export const ROW_KEYS = {
   collapse: 'ArrowLeft',
   open: ' ',
   rename: 'Enter',
+  clearCut: 'Escape',
 } as const;
 
 /**
- * 目录树声明的快捷键的默认键（需求 0074、0078、0079）：打开文件夹、在目录树里搜、新建、移到废纸篓、在访达中显示、拷贝路径、
- * 打开键盘停着的那一行（空格在 ROW_KEYS 里）、在新卡片中打开。
+ * 目录树声明的快捷键的默认键（需求 0074、0078、0079、0083）：打开文件夹、在目录树里搜、新建、移到废纸篓、在访达中显示、
+ * 拷贝路径、拷贝剪切粘贴、撤销、打开键盘停着的那一行（空格在 ROW_KEYS 里）、在新卡片中打开。
  */
 export const TREE_SHORTCUT_KEYS = {
   openFolder: ['Mod+O'],
@@ -30,6 +31,12 @@ export const TREE_SHORTCUT_KEYS = {
   trash: ['Mod+Backspace'],
   reveal: ['Alt+Mod+R'],
   copyPath: ['Alt+Mod+C'],
+  copyRelativePath: ['Alt+Shift+Mod+C'],
+  copy: ['Mod+C'],
+  cut: ['Mod+X'],
+  paste: ['Mod+V'],
+  pasteMove: ['Alt+Mod+V'],
+  undo: ['Mod+Z'],
   open: ['Mod+ArrowDown'],
   openInNewCard: ['Shift+Enter'],
 } as const;
