@@ -76,18 +76,13 @@ export function StateText(props: { readonly state: string }): ReactNode {
 export function ActionFailureNotice(props: {
   readonly failure: PluginActionFailure | null;
 }): ReactNode {
-  const text = useText(messages);
   const display = useDisplayText();
-  const { failureText } = usePluginText();
+  const { failureSentence } = usePluginText();
   const { failure } = props;
   if (failure === null) {
     return null;
   }
-  const sentence = formatMessage(text.pluginActionFailed, {
-    name: display(failure.name),
-    reason: failureText(failure.reason),
-  });
-  return <SettingsNotice text={sentence} />;
+  return <SettingsNotice text={failureSentence(failure, display(failure.name))} />;
 }
 
 function PluginRowItem(props: {

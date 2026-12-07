@@ -167,6 +167,7 @@ export {
   isPluginRole,
   isPluginServiceName,
   isPluginState,
+  isStoppedByHost,
   PLUGIN_API_LEVEL,
   PLUGIN_API_MIN_LEVEL,
   PLUGIN_DIAGNOSTIC_CODES,

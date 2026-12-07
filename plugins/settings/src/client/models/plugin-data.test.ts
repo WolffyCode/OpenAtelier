@@ -51,7 +51,7 @@ describe('列表里的一行（需求 0111）', () => {
       isLocked: false,
       canToggle: true,
     });
-    expect(rowOf(pluginOf({ state: 'disabled' })).isOn).toBe(false);
+    expect(rowOf(pluginOf({ state: 'disabled' }), true, ['alice.board']).isOn).toBe(false);
   });
 
   test('系统插件没有开关；本机 host 不在线时开关点不了', () => {
@@ -78,18 +78,50 @@ describe('列表里的一行（需求 0111）', () => {
     expect(rowOf(safe, false, ['alice.board'])).toMatchObject({ isOn: false, canToggle: false });
   });
 
-  test('只看合并状态是不是安全模式：照常运行的（自带、系统）不读配置，看自己的状态', () => {
-    const running = pluginOf({ role: 'builtin', state: 'running' });
-    expect(rowOf(running, true, ['alice.board']).isOn).toBe(true);
-    expect(rowOf(pluginOf({ state: 'disabled' }), true, []).isOn).toBe(false);
-  });
-
   test('不认识的状态、角色原样带着，不当成系统插件', () => {
     expect(rowOf(pluginOf({ state: 'upgrading', role: 'partner' }))).toMatchObject({
       state: 'upgrading',
       role: 'partner',
       isLocked: false,
     });
+  });
+});
+
+const STATES_HOST_MAY_REPORT = [
+  'running',
+  'waiting',
+  'failed',
+  'incompatible',
+  'disabled',
+  'safe-mode',
+  'upgrading',
+] as const;
+
+describe('开关一律显示配置里的值，不按状态推（需求 0111，设计 P85）', () => {
+  // 开关是「主人选没选用它」，状态是「它现在实际怎样」：不兼容、清单装不了、安全模式下 host 不看配置就先报状态
+  test.each(STATES_HOST_MAY_REPORT)('第三方插件 %s：配置里没写是开着，写了停用是关着', (state) => {
+    const plugin = pluginOf({ state, host: testHostReport('alice.board', state) });
+    expect(rowOf(plugin).isOn).toBe(true);
+    expect(rowOf(plugin, true, ['alice.board'])).toMatchObject({ isOn: false, canToggle: true });
+  });
+
+  test.each(['builtin', 'partner'])('%s 角色的插件也一样，不论状态', (role) => {
+    const plugin = pluginOf({ role, state: 'incompatible' });
+    expect(rowOf(plugin).isOn).toBe(true);
+    expect(rowOf(plugin, true, ['alice.board']).isOn).toBe(false);
+  });
+
+  test('系统插件锁定，没有开关可显示', () => {
+    expect(rowOf(pluginOf({ role: 'system' }), true, ['alice.board'])).toMatchObject({
+      isLocked: true,
+      canToggle: false,
+    });
+  });
+
+  test('host 没报的插件（页面独有的）：不看配置，看页面自己的状态', () => {
+    const stopped = pluginOf({ host: null, state: 'disabled' });
+    expect(rowOf(stopped).isOn).toBe(false);
+    expect(rowOf(pluginOf({ host: null }), true, ['alice.board']).isOn).toBe(true);
   });
 });
 
@@ -234,12 +266,76 @@ describe('详情卡要画的（需求 0111）', () => {
     expect(detailOf(pluginOf({ clientState: null, host })).halves).toBeNull();
   });
 
-  test('重新加载：停用着、安全模式下、没连上 host 时点不了；安全模式下说明是安全模式', () => {
-    expect(detailOf(pluginOf()).canReload).toBe(true);
-    expect(detailOf(pluginOf({ state: 'disabled' })).canReload).toBe(false);
-    const safe = detailOf(pluginOf({ state: 'safe-mode' }));
-    expect(safe).toMatchObject({ canReload: false, isInSafeMode: true });
-    expect(detailOf(pluginOf()).isInSafeMode).toBe(false);
-    expect(detailOf(pluginOf(), false).canReload).toBe(false);
+  test('没连上本机 host 时，host 报了的插件重新加载点不了，不写灰掉的原因', () => {
+    const offline = detailOf(pluginOf(), false);
+    expect(offline).toMatchObject({ canReload: false, reloadBlock: null });
+  });
+});
+
+// 后台半连着失败了几次的失败插件
+const failed = (failures: number) =>
+  pluginOf({ state: 'failed', host: { ...testHostReport('alice.board', 'failed'), failures } });
+
+describe('重新加载灰掉的四种，第一条成立的就灰掉并写原因（需求 0111，设计 8.11）', () => {
+  test('1 配置里是停用', () => {
+    expect(detailOf(pluginOf({ state: 'disabled' }), true, ['alice.board'])).toMatchObject({
+      canReload: false,
+      reloadBlock: 'disabled',
+    });
+  });
+
+  test('1 系统插件不看配置', () => {
+    const system = pluginOf({ role: 'system', host: testHostReport('alice.board', 'running') });
+    expect(detailOf(system, true, ['alice.board'])).toMatchObject({
+      canReload: true,
+      reloadBlock: null,
+    });
+  });
+
+  test('2 安全模式', () => {
+    expect(detailOf(pluginOf({ state: 'safe-mode' }))).toMatchObject({
+      canReload: false,
+      reloadBlock: 'safe-mode',
+    });
+  });
+
+  test('3 不兼容', () => {
+    expect(detailOf(pluginOf({ state: 'incompatible' }))).toMatchObject({
+      canReload: false,
+      reloadBlock: 'incompatible',
+    });
+  });
+
+  test('4 没装上（失败、后台半一次都没跑过）灰掉；跑起来以后失败的亮着，重新加载就是给它用的', () => {
+    expect(detailOf(failed(0))).toMatchObject({ canReload: false, reloadBlock: 'not-installed' });
+    expect(detailOf(failed(1))).toMatchObject({ canReload: true, reloadBlock: null });
+    expect(detailOf(failed(3))).toMatchObject({ canReload: true, reloadBlock: null });
+  });
+
+  test('顺序：停用着又不兼容，写的是停用；安全模式下配置是停用，写的也是停用', () => {
+    const both = pluginOf({ state: 'incompatible' });
+    expect(detailOf(both, true, ['alice.board']).reloadBlock).toBe('disabled');
+    const safe = pluginOf({ state: 'safe-mode' });
+    expect(detailOf(safe, true, ['alice.board']).reloadBlock).toBe('disabled');
+    expect(detailOf(safe).reloadBlock).toBe('safe-mode');
+  });
+
+  test.each(['running', 'waiting', 'upgrading'])(
+    '%s：亮着（不认识的状态交给 host 判）',
+    (state) => {
+      const plugin = pluginOf({ state, host: testHostReport('alice.board', state) });
+      expect(detailOf(plugin)).toMatchObject({ canReload: true, reloadBlock: null });
+    },
+  );
+
+  test('host 没报的插件（页面独有的）：页面自己停着的灰掉，别的亮着，不要 host 在线', () => {
+    expect(detailOf(pluginOf({ host: null, state: 'disabled' }), false)).toMatchObject({
+      canReload: false,
+      reloadBlock: 'disabled',
+    });
+    expect(detailOf(pluginOf({ host: null }), false)).toMatchObject({
+      canReload: true,
+      reloadBlock: null,
+    });
   });
 });

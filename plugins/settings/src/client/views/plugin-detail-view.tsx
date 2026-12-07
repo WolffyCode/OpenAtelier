@@ -19,7 +19,7 @@ import type { ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import type { PluginDetail } from '../models/plugin-data.ts';
 import type { pluginDetailModel } from '../models/plugins.ts';
-import { usePluginText } from './plugin-text.ts';
+import { useAlertLines, usePluginText } from './plugin-text.ts';
 import { ActionFailureNotice, PluginIcon, StateText } from './plugins-view.tsx';
 import styles from './plugins-view.module.css';
 
@@ -97,7 +97,7 @@ function Facts(props: { readonly detail: PluginDetail }): ReactNode {
 }
 
 function Alerts(props: { readonly detail: PluginDetail }): ReactNode {
-  const { alertLines } = usePluginText();
+  const alertLines = useAlertLines();
   return props.detail.alerts.map((alert) => (
     <SettingsNotice
       key={alert.kind}
@@ -119,6 +119,7 @@ function Actions(props: {
 }): ReactNode {
   const { detail, model } = props;
   const text = useText(messages);
+  const { reloadBlockText } = usePluginText();
   return (
     <div className={styles.actions}>
       {detail.isLocked ? null : (
@@ -132,7 +133,9 @@ function Actions(props: {
       <Button disabled={!detail.canReload} onClick={() => void model.dispatch('reload', {})}>
         {text.actionReload}
       </Button>
-      {detail.isInSafeMode ? <span className={styles.note}>{text.reloadInSafeMode}</span> : null}
+      {detail.reloadBlock === null ? null : (
+        <span className={styles.note}>{reloadBlockText(detail.reloadBlock)}</span>
+      )}
     </div>
   );
 }

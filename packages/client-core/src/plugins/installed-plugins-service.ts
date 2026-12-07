@@ -7,6 +7,7 @@ import {
   fullVersionOf,
   isPluginServiceName,
   isReservedPluginId,
+  isStoppedByHost,
   parseVersion,
   pluginsConfig,
   readPluginManifest,
@@ -21,12 +22,7 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
-import {
-  installedPluginOfHost,
-  isStoppedByHost,
-  mergedDiagnostics,
-  mergedStateOf,
-} from './plugin-merge.ts';
+import { installedPluginOfHost, mergedDiagnostics, mergedStateOf } from './plugin-merge.ts';
 import type { PluginActivity, PluginIdentity, PluginRoster } from './plugin-roster.ts';
 
 /** 一个要装的插件从哪来：出厂表、示例表里的一项，或者测试给的。 */

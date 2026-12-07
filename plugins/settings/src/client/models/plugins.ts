@@ -32,9 +32,10 @@ const ONLINE_STATE = 'online';
  */
 export type PluginActionFailureReason = 'offline' | 'not-found' | 'conflict' | 'unknown';
 
-/** 启用、停用、重新加载没成功：哪个插件、为什么。 */
+/** 启用、停用（`toggle`）或重新加载（`reload`）没成功：哪个插件、为什么。 */
 export interface PluginActionFailure {
   readonly name: PluginName;
+  readonly action: 'toggle' | 'reload';
   readonly reason: PluginActionFailureReason;
 }
 
@@ -88,15 +89,17 @@ function followChanges(ctx: Context, update: () => void): readonly (() => void)[
 /** 做一件要经本机 host 的事：成了是 `null`，没成说出是哪个插件、为什么，原因记进日志。 */
 async function attempt(
   ctx: Context,
-  id: string,
-  action: () => Promise<void>,
+  target: { readonly id: string; readonly action: PluginActionFailure['action'] },
+  run: () => Promise<void>,
 ): Promise<PluginActionFailure | null> {
+  const { id, action } = target;
   try {
-    await action();
+    await run();
     return null;
   } catch (error) {
     ctx.logger('settings').warn(`插件 ${id} 的操作没成功`, error);
-    return { name: pluginOf(ctx, id)?.name ?? id, reason: actionFailureReasonOf(error) };
+    const name = pluginOf(ctx, id)?.name ?? id;
+    return { name, action, reason: actionFailureReasonOf(error) };
   }
 }
 
@@ -164,7 +167,7 @@ export const pluginsListModel = defineModel({
           await ctx.open.request({ kind: PLUGIN_DETAIL_KIND, target: { id } });
         },
         setEnabled: async ({ id, isEnabled }, { getState, setState }) => {
-          const failure = await attempt(ctx, id, () =>
+          const failure = await attempt(ctx, { id, action: 'toggle' }, () =>
             ctx.installedPlugins.setEnabled(id, isEnabled),
           );
           setState({ ...getState(), failure });
@@ -228,13 +231,15 @@ export const pluginDetailModel = defineModel({
         // 搜索、别处打开到这个插件只是开到这张卡，卡里没有要亮一下的行
         reveal: () => undefined,
         setEnabled: async ({ isEnabled }, { getState, setState }) => {
-          const failure = await attempt(ctx, id, () =>
+          const failure = await attempt(ctx, { id, action: 'toggle' }, () =>
             ctx.installedPlugins.setEnabled(id, isEnabled),
           );
           setState({ ...getState(), failure });
         },
         reload: async (_input, { getState, setState }) => {
-          const failure = await attempt(ctx, id, () => ctx.installedPlugins.reload(id));
+          const failure = await attempt(ctx, { id, action: 'reload' }, () =>
+            ctx.installedPlugins.reload(id),
+          );
           setState({ ...getState(), failure });
         },
       },

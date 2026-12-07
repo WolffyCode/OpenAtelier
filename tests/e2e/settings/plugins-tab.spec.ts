@@ -13,6 +13,7 @@ import {
   DEMO_CARDS_PLUGIN,
   disablePluginsInFile,
   expectPluginState,
+  FUTURE_PLUGIN,
   PLUGIN_STATE_WAIT,
   startPluginsHost,
 } from './plugins-host.ts';
@@ -181,6 +182,45 @@ test('要的插件接口级别比本机高：列表里是不兼容，详情顶�
   await expect(settings.card('未来的插件').getByRole('alert')).toContainText(
     '要第 2 级，本机第 1 级。更新软件以后会自动用上。',
   );
+});
+
+test('不兼容的插件：开关显示配置里的值（没写是开着），点了只改配置，状态还是不兼容；再点写回启用', async ({
+  page,
+}) => {
+  const { list } = await openPluginsTab(page);
+  const future = switchOf(list, '未来的插件');
+  await expect(future).toHaveAttribute('aria-checked', 'true');
+  await future.click(WITHOUT_SCROLLING);
+  await expect(future).toHaveAttribute('aria-checked', 'false', PLUGIN_STATE_WAIT);
+  expect(await readConfigFile(host, 'plugins')).toMatchObject({
+    plugins: { [FUTURE_PLUGIN]: { enabled: false } },
+  });
+  await expect(rowOf(list, '未来的插件')).toContainText('不兼容');
+  await future.click(WITHOUT_SCROLLING);
+  await expect(future).toHaveAttribute('aria-checked', 'true', PLUGIN_STATE_WAIT);
+  expect(await readConfigFile(host, 'plugins')).toMatchObject({
+    plugins: { [FUTURE_PLUGIN]: { enabled: true } },
+  });
+  await expect(rowOf(list, '未来的插件')).toContainText('不兼容');
+});
+
+test('重新加载：不兼容的灰着并写原因；跑起来以后失败的亮着，点了让 host 重起、不报没成功', async ({
+  page,
+}) => {
+  const { settings, list } = await openPluginsTab(page);
+  await nameButton(list, '未来的插件').click(WITHOUT_SCROLLING);
+  const future = settings.card('未来的插件');
+  await expect(future.getByRole('button', { name: '重新加载' })).toBeDisabled();
+  await expect(future.getByText('跟这个版本的软件不兼容，重新加载没有用')).toBeVisible();
+
+  await nameButton(list, '坏插件').click(WITHOUT_SCROLLING);
+  const broken = settings.card('坏插件');
+  await expect(broken.getByText('已经连续失败 3 次。')).toBeVisible(PLUGIN_STATE_WAIT);
+  const reload = broken.getByRole('button', { name: '重新加载' });
+  await expect(reload).toBeEnabled();
+  await reload.click(WITHOUT_SCROLLING);
+  await expect(broken.getByText('没能重新加载', { exact: false })).toHaveCount(0);
+  await expect(reload).toBeEnabled();
 });
 
 test('「通用」的「关于」：软件版本和通道小标、插件接口级别、构建的提交号', async ({ page }) => {

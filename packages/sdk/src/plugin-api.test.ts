@@ -3,6 +3,7 @@ import {
   isPluginDiagnosticCode,
   isPluginRole,
   isPluginState,
+  isStoppedByHost,
   PLUGIN_DIAGNOSTIC_CODES,
   PLUGIN_MAX_FAILURES,
   PLUGIN_ROLES,
@@ -18,6 +19,14 @@ describe('认不认识 host 报来的值（需求 0111）', () => {
     expect(isPluginRole('partner')).toBe(false);
     expect(isPluginDiagnosticCode('quota-exceeded')).toBe(false);
     expect(isPluginState('')).toBe(false);
+  });
+
+  test('host 让插件停着的只有停用和安全模式，别的状态（含不认识的）不算', () => {
+    expect(isStoppedByHost('disabled')).toBe(true);
+    expect(isStoppedByHost('safe-mode')).toBe(true);
+    for (const state of ['running', 'failed', 'waiting', 'incompatible', 'upgrading', 'toString']) {
+      expect(isStoppedByHost(state)).toBe(false);
+    }
   });
 
   test('原型上的名字不当成认得的值', () => {

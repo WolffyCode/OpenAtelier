@@ -248,6 +248,18 @@ export const PLUGIN_STATES = [
 /** 插件的状态，见 {@link PLUGIN_STATES}。 */
 export type PluginState = (typeof PLUGIN_STATES)[number];
 
+// host 让插件的前端半停着的状态：主人停用了，或者安全模式下第三方插件不起
+const STOPPED_BY_HOST: readonly string[] = ['disabled', 'safe-mode'];
+
+/**
+ * host 报的这个状态是不是它让插件停着：`disabled`、`safe-mode`。页面看到这两种就停插件的前端半，其余状态（`failed`、
+ * `waiting`、`incompatible`）后台半的毛病不拖垮前端半；界面也据此认出「前端停着是 host 让的」，不当成两边对不上。
+ * 状态是 host 报来的任意字符串，不认识的不算。
+ */
+export function isStoppedByHost(state: string): boolean {
+  return STOPPED_BY_HOST.includes(state);
+}
+
 /** 是不是本机认得的插件状态；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
 export function isPluginState(value: string): value is PluginState {
   return PLUGIN_STATES.some((state) => state === value);

@@ -1,8 +1,5 @@
 import type { PluginDiagnosticInfo, PluginInfo } from '@openatelier/protocol';
-import { isPluginState, type InstalledPlugin } from '@openatelier/sdk';
-
-// 本机 host 报这两种，是它决定了这个插件不跑：压过页面这边的一切判断，页面照它停前端半
-const HOST_DECIDES: readonly string[] = ['disabled', 'safe-mode'];
+import { isPluginState, isStoppedByHost, type InstalledPlugin } from '@openatelier/sdk';
 
 // 从好到坏。停着的（`disabled`、`safe-mode`）排在最前：页面自己停着、host 报了别的，就是别的。host 报了本机不认识的
 // 状态（更新的 host），排在「等服务」和「不兼容」之间：比没毛病的醒目，但不盖过页面自己明确的失败和不兼容
@@ -19,11 +16,6 @@ const STATE_SEVERITY = [
 
 function severityOf(state: string): number {
   return STATE_SEVERITY.indexOf(isPluginState(state) ? state : UNKNOWN_STATE);
-}
-
-/** host 报的状态是不是让页面停这个插件的前端半。 */
-export function isStoppedByHost(hostState: string): boolean {
-  return HOST_DECIDES.includes(hostState);
 }
 
 /**

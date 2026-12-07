@@ -102,7 +102,7 @@ describe('「已安装」列表（需求 0111）', () => {
     await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
     plugins.peer.reply('plugins.setEnabled', { error: { code: 'INTERNAL', message: '写不进去' } });
     await refused;
-    expect(model.getState().failure).toEqual({ name: BOARD, reason: 'unknown' });
+    expect(model.getState().failure).toEqual({ name: BOARD, action: 'toggle', reason: 'unknown' });
     expect(model.getState().rows[0]).toMatchObject({ state: 'safe-mode', isOn: true });
   });
 
@@ -117,9 +117,12 @@ describe('「已安装」列表（需求 0111）', () => {
   });
 
   test('host 报的状态变了，行跟着变；卡收掉就不再听', async () => {
-    const { services, plugins } = await setUp();
+    const { services, plugins, config } = await setUp();
     const model = await createTestModel(pluginsListModel, {}, services);
     plugins.report([testHostReport(BOARD, 'disabled')]);
+    // 开关显示配置里的值：host 停它的时候配置里已经写了停用
+    expect(model.getState().rows[0]).toMatchObject({ state: 'disabled', isOn: true });
+    config.write('plugins', { plugins: { [BOARD]: { enabled: false } } });
     expect(model.getState().rows[0]).toMatchObject({ state: 'disabled', isOn: false });
     await model.dispose();
     const last = model.getState();
@@ -157,7 +160,11 @@ describe('「已安装」列表（需求 0111）', () => {
       error: { code: 'CONFLICT', message: '系统插件不能停用' },
     });
     await refused;
-    expect(model.getState().failure).toEqual({ name: ENGINE, reason: 'conflict' });
+    expect(model.getState().failure).toEqual({
+      name: ENGINE,
+      action: 'toggle',
+      reason: 'conflict',
+    });
     const accepted = model.dispatch('setEnabled', { id: BOARD, isEnabled: false });
     await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
     plugins.peer.reply('plugins.setEnabled', { output: {} });
@@ -225,7 +232,11 @@ describe('插件的详情卡（需求 0111）', () => {
       error: { code: 'CONFLICT', message: '先启用它' },
     });
     await reloading;
-    expect(model.getState().failure).toEqual({ name: BOARD, reason: 'conflict' });
+    expect(model.getState().failure).toEqual({
+      name: BOARD,
+      action: 'reload',
+      reason: 'conflict',
+    });
   });
 
   test('停用：经本机 host 的 plugins.setEnabled', async () => {

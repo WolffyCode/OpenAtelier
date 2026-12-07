@@ -1,10 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  installedPluginOfHost,
-  isStoppedByHost,
-  mergedDiagnostics,
-  mergedStateOf,
-} from './plugin-merge.ts';
+import { installedPluginOfHost, mergedDiagnostics, mergedStateOf } from './plugin-merge.ts';
 import { testHostReport } from './testing.ts';
 
 describe('页面和 host 合出一个状态（需求 0111）', () => {
@@ -16,9 +11,6 @@ describe('页面和 host 合出一个状态（需求 0111）', () => {
     expect(mergedStateOf('running', 'disabled')).toBe('disabled');
     expect(mergedStateOf('failed', 'disabled')).toBe('disabled');
     expect(mergedStateOf('failed', 'safe-mode')).toBe('safe-mode');
-    expect(isStoppedByHost('disabled')).toBe(true);
-    expect(isStoppedByHost('safe-mode')).toBe(true);
-    expect(isStoppedByHost('failed')).toBe(false);
   });
 
   test.each([

@@ -115,11 +115,12 @@ describe('「已安装」列表', () => {
     await expect.element(page.getByText('不兼容', { exact: true })).toBeVisible();
   });
 
-  test('系统插件没有开关，写「锁定」；第三方的开关跟着状态：停用后是关的', async () => {
-    const { plugins } = await showList();
+  test('系统插件没有开关，写「锁定」；第三方的开关显示配置里的值：写了停用就是关的，状态写已停用', async () => {
+    const { plugins, config } = await showList();
     await expect.element(page.getByText('锁定')).toBeVisible();
     expect(page.getByRole('switch').elements()).toHaveLength(3);
     await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'true');
+    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
     act(() => plugins.report([testHostReport(BOARD, 'disabled')]));
     await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'false');
     await expect.element(page.getByText('已停用', { exact: true })).toBeVisible();
@@ -141,13 +142,7 @@ describe('「已安装」列表', () => {
     await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
     plugins.peer.reply('plugins.setEnabled', { error: { code: 'CONFLICT', message: '先别停' } });
     await expect
-      .element(
-        page
-          .getByRole('alert')
-          .getByText(
-            `「${BOARD_NAME}」没成功：这个插件现在不能这样改：系统插件不能停用，停用着的不能重新加载。`,
-          ),
-      )
+      .element(page.getByRole('alert').getByText(`「${BOARD_NAME}」没成功：系统插件不能停用。`))
       .toBeVisible();
     expect(page.getByText('先别停').elements()).toHaveLength(0);
   });
@@ -189,6 +184,19 @@ describe('「已安装」列表', () => {
     expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
       input: { id: BOARD, enabled: true },
     });
+  });
+
+  test('不兼容的插件：开关显示配置里的值，不是按状态推；点了改配置，状态还是不兼容', async () => {
+    const { plugins, config } = await showList();
+    await expect.element(switchOf('未来的插件')).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(switchOf('未来的插件'));
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
+    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
+      input: { id: FUTURE, enabled: false },
+    });
+    act(() => config.write('plugins', { plugins: { [FUTURE]: { enabled: false } } }));
+    await expect.element(switchOf('未来的插件')).toHaveAttribute('aria-checked', 'false');
+    await expect.element(page.getByText('不兼容', { exact: true })).toBeVisible();
   });
 
   test('host 断线：卡顶说没连上、开关都灰着，列表还是断开前最后的状态', async () => {
@@ -316,7 +324,8 @@ describe('插件的详情卡', () => {
   });
 
   test('停用着：顶上说已停用，按钮是「启用」，重新加载灰着', async () => {
-    const { plugins } = await showDetail(BOARD);
+    const { plugins, config } = await showDetail(BOARD);
+    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
     act(() => plugins.report([testHostReport(BOARD, 'disabled')]));
     await expect.element(page.getByRole('alert').getByText(/已停用。/)).toBeVisible();
     await expect.element(page.getByRole('button', { name: '启用' })).toBeEnabled();
@@ -371,6 +380,70 @@ describe('插件的详情卡', () => {
     expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
       input: { id: BOARD, enabled: true },
     });
+  });
+
+  test.each([
+    ['disabled', '已停用，启用后才能重新加载'],
+    ['safe-mode', '安全模式下第三方插件不启动'],
+    ['incompatible', '跟这个版本的软件不兼容，重新加载没有用'],
+    ['not-installed', '插件没装上，重新加载没有用，原因见上面的提示'],
+  ] as const)('重新加载灰掉的原因 %s：按钮旁写「%s」', async (block, note) => {
+    const { plugins, config } = await showDetail(BOARD);
+    if (block === 'disabled') {
+      act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
+    } else if (block === 'not-installed') {
+      act(() => plugins.report([{ ...testHostReport(BOARD, 'failed'), failures: 0 }]));
+    } else {
+      act(() => plugins.report([testHostReport(BOARD, block)]));
+    }
+    await expect.element(page.getByRole('button', { name: '重新加载' })).toBeDisabled();
+    await expect.element(page.getByText(note, { exact: true })).toBeVisible();
+  });
+
+  test('重新加载灰掉的原因在英文界面也是英文', async () => {
+    const { plugins } = await showDetail(BOARD, 'en');
+    act(() => plugins.report([testHostReport(BOARD, 'incompatible')]));
+    await expect
+      .element(
+        page.getByText('Not compatible with this version of the app; reloading won’t help.', {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+  });
+
+  test('跑起来以后失败的（失败次数大于 0）：重新加载亮着，点了让 host 重起', async () => {
+    const { plugins } = await showDetail(BROKEN);
+    const button = page.getByRole('button', { name: '重新加载' });
+    await expect.element(button).toBeEnabled();
+    await userEvent.click(button);
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
+    expect(plugins.peer.requests('plugins.reload')[0]).toMatchObject({ input: { id: BROKEN } });
+  });
+
+  test('重新加载被 host 回 CONFLICT（兜底）：写「没能重新加载」，不借用停用那句', async () => {
+    const { plugins } = await showDetail(BROKEN);
+    await userEvent.click(page.getByRole('button', { name: '重新加载' }));
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
+    plugins.peer.reply('plugins.reload', { error: { code: 'CONFLICT', message: '停用着' } });
+    await expect
+      .element(page.getByRole('alert').getByText('没能重新加载：现在不能重新加载这个插件。'))
+      .toBeVisible();
+    expect(page.getByText('系统插件不能停用').elements()).toHaveLength(0);
+  });
+
+  test('重新加载没成功，英文界面：Couldn’t reload: …', async () => {
+    const { plugins } = await showDetail(BROKEN, 'en');
+    await userEvent.click(page.getByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
+    plugins.peer.reply('plugins.reload', { error: { code: 'CONFLICT', message: '停用着' } });
+    await expect
+      .element(
+        page
+          .getByRole('alert')
+          .getByText('Couldn’t reload: This plugin can’t be reloaded right now.'),
+      )
+      .toBeVisible();
   });
 
   test('这个插件没有了：写一句', async () => {

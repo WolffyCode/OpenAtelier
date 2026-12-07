@@ -3,6 +3,7 @@ import {
   isChannelAheadOf,
   isFullVersion,
   isPluginDiagnosticCode,
+  isStoppedByHost,
   parseVersion,
   PLUGIN_MAX_FAILURES,
   type ContributionKindName,
@@ -20,7 +21,7 @@ export type PluginName = InstalledPlugin['name'];
 export type PluginReason = InstalledPlugin['diagnostics'][number];
 
 /** 软件这一边的事实：通道（比较「比软件更前」）和插件接口级别。 */
-export interface AppFacts {
+interface AppFacts {
   readonly channel: ReleaseChannel;
   readonly api: number;
 }
@@ -29,12 +30,12 @@ export interface AppFacts {
 export interface ListFacts {
   /** 本机 host 现在在不在线：启用、停用都要经它写配置。 */
   readonly isHostOnline: boolean;
-  /** 配置（`config/plugins.json`）里这个插件写了停用没有：安全模式下的第三方插件没起，开关显示的是配置里的值。 */
+  /** 配置（`config/plugins.json`）里这个插件写了停用没有：开关显示的就是它，不按状态推。 */
   readonly isDisabledInConfig: (pluginId: string) => boolean;
 }
 
 /** 画详情要知道的：同一行的那些，加上软件这一边的。 */
-export interface DetailFacts extends ListFacts {
+interface DetailFacts extends ListFacts {
   readonly app: AppFacts;
 }
 
@@ -48,8 +49,6 @@ const STATE = {
   disabled: 'disabled',
   safeMode: 'safe-mode',
 } as const;
-// host 让前端半停着的状态：前端自己的状态跟它一致，不是两边对不上
-const STOPPED_BY_HOST: readonly string[] = [STATE.disabled, STATE.safeMode];
 const HOST_SERVICE = 'remote';
 
 /** 列表里的一行。 */
@@ -61,15 +60,16 @@ export interface PluginRow {
   readonly role: string;
   readonly state: string;
   /**
-   * 开关是开的：没停用就是开着；安全模式下的第三方插件这次运行没起，开关显示的是配置里的值（改了下次正常启动才
-   * 生效），配置里没写就是开着。
+   * 开关是开的。开关是「主人选没选用它」，状态是「它现在实际怎样」：host 报了的非系统插件，不论什么状态，开关都显示
+   * 配置里的值（没写就是开着）——不兼容、清单装不了、安全模式下，host 不看配置就先报状态，按状态推会推错。host 没报的
+   * 插件（页面独有的）没有配置可看，按页面自己的状态。
    */
   readonly isOn: boolean;
   /** 系统插件不能停用：没有开关，画一个「锁定」。 */
   readonly isLocked: boolean;
   /**
-   * 开关现在点得动：本机 host 报了它、host 在线，不是系统插件。安全模式下也点得动：host 照样写配置，只是这次运行里不
-   * 起也不停什么；host 没报的插件（页面独有的）没处写配置，点了只会回「没有这个插件」。
+   * 开关现在点得动：本机 host 报了它、host 在线，不是系统插件。不论什么状态都点得动：host 照样写配置，起不起、停不停
+   * 看当时的状态（安全模式、不兼容的只改配置）；host 没报的插件（页面独有的）没处写配置，点了只会回「没有这个插件」。
    */
   readonly canToggle: boolean;
 }
@@ -77,7 +77,7 @@ export interface PluginRow {
 /** 列表里的一行。 */
 export function pluginRowOf(plugin: InstalledPlugin, facts: ListFacts): PluginRow {
   const isLocked = plugin.role === SYSTEM_ROLE;
-  const isInSafeMode = plugin.state === STATE.safeMode;
+  const isShownFromConfig = plugin.host !== null && !isLocked;
   return {
     id: plugin.id,
     name: plugin.name,
@@ -85,7 +85,9 @@ export function pluginRowOf(plugin: InstalledPlugin, facts: ListFacts): PluginRo
     version: plugin.version,
     role: plugin.role,
     state: plugin.state,
-    isOn: isInSafeMode ? !facts.isDisabledInConfig(plugin.id) : plugin.state !== STATE.disabled,
+    isOn: isShownFromConfig
+      ? !facts.isDisabledInConfig(plugin.id)
+      : plugin.state !== STATE.disabled,
     isLocked,
     canToggle: facts.isHostOnline && plugin.host !== null && !isLocked,
   };
@@ -196,11 +198,18 @@ interface HalvesState {
   readonly host: string;
 }
 
+/**
+ * 重新加载为什么灰着：`disabled` 停用着（配置里是停用），`safe-mode` 安全模式下第三方插件不启动，`incompatible` 跟这个
+ * 版本的软件不兼容，`not-installed` 没装上（清单读不出、冒用命名空间这类，后台半一次都没跑过）。
+ */
+export type ReloadBlock = 'disabled' | 'safe-mode' | 'incompatible' | 'not-installed';
+
 /** 详情卡要画的。 */
 export interface PluginDetail extends PluginRow {
+  /** 重新加载点得动：没有灰掉的原因，host 报了它的还要 host 在线（页面独有的只重起前端半，不经 host）。 */
   readonly canReload: boolean;
-  /** 安全模式下没起的第三方插件：重新加载灰着，旁边写为什么。 */
-  readonly isInSafeMode: boolean;
+  /** 重新加载灰着的原因；按「停用、安全模式、不兼容、没装上」的顺序，第一条成立的；没有就是 `null`。 */
+  readonly reloadBlock: ReloadBlock | null;
   /** 版本号的通道比软件的更前（描边突出，旁边写一句）。 */
   readonly isAheadOfApp: boolean;
   /** 清单里写的要第几级插件接口；页面没有它的清单（只有后台半的）时没有，这一行不画。 */
@@ -233,26 +242,44 @@ function isAheadOfApp(version: string, app: AppFacts): boolean {
 
 function halvesOf(plugin: InstalledPlugin): HalvesState | null {
   const { clientState, host } = plugin;
-  const isStoppedByHost = host !== null && STOPPED_BY_HOST.includes(host.state);
-  if (clientState === null || host === null || isStoppedByHost || clientState === host.state) {
+  const isHostStopping = host !== null && isStoppedByHost(host.state);
+  if (clientState === null || host === null || isHostStopping || clientState === host.state) {
     return null;
   }
   return { client: clientState, host: host.state };
+}
+
+/**
+ * 重新加载灰掉的原因，按顺序判，第一条成立的就是。host 没报的插件（页面独有的）只看页面自己是不是停着；其余状态
+ * （运行中、等服务、跑起来以后失败的、不认识的）都亮着，交给 host 判。「没装上」看 host 报的连续失败次数：跑起来失败过
+ * 的至少是 1，清单装不了的从来没跑过。
+ */
+function reloadBlockOf(plugin: InstalledPlugin, facts: ListFacts): ReloadBlock | null {
+  const { host } = plugin;
+  if (host === null) {
+    return plugin.state === STATE.disabled ? 'disabled' : null;
+  }
+  if (plugin.role !== SYSTEM_ROLE && facts.isDisabledInConfig(plugin.id)) {
+    return 'disabled';
+  }
+  if (plugin.state === STATE.safeMode) {
+    return 'safe-mode';
+  }
+  if (plugin.state === STATE.incompatible) {
+    return 'incompatible';
+  }
+  return host.state === STATE.failed && host.failures === 0 ? 'not-installed' : null;
 }
 
 /** 详情卡要画的：行上有的，加上版本、接口级别、会加的东西、用到的服务、来源和顶上的提示。 */
 export function pluginDetailOf(plugin: InstalledPlugin, facts: DetailFacts): PluginDetail {
   const { app, isHostOnline } = facts;
   const row = pluginRowOf(plugin, facts);
+  const reloadBlock = reloadBlockOf(plugin, facts);
   return {
     ...row,
-    // 停用着的重新加载没有意义，host 也会拒（CONFLICT）；安全模式下没起；host 报了它的要 host 在线，页面独有的只重起
-    // 前端半、不经 host
-    canReload:
-      plugin.state !== STATE.disabled &&
-      plugin.state !== STATE.safeMode &&
-      (plugin.host === null || isHostOnline),
-    isInSafeMode: plugin.state === STATE.safeMode,
+    canReload: reloadBlock === null && (plugin.host === null || isHostOnline),
+    reloadBlock,
     isAheadOfApp: isAheadOfApp(plugin.version, app),
     requiredApi: plugin.requiredApi,
     appChannel: app.channel,
