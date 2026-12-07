@@ -271,10 +271,7 @@ export class StateService extends Service implements StateStore {
     const hostId = this.hosts.local()?.hostId ?? null;
     if (hostId === null) {
       this.followedHostId = null;
-      this.entries.forEach((entry) => {
-        entry.subscription?.close();
-        entry.subscription = undefined;
-      });
+      this.entries.forEach((entry) => this.closeSubscription(entry));
       return;
     }
     if (hostId === this.followedHostId) {
@@ -289,9 +286,15 @@ export class StateService extends Service implements StateStore {
       if (shownHostId !== hostId) {
         this.loadCached(entry);
       }
-      entry.subscription?.close();
+      this.closeSubscription(entry);
       this.ensureSubscribed(entry);
     }
+  }
+
+  // 关掉还要把句柄清掉：不然下一次以为什么都不用订
+  private closeSubscription(entry: Entry): void {
+    entry.subscription?.close();
+    entry.subscription = undefined;
   }
 
   private ensureSubscribed(entry: Entry): void {

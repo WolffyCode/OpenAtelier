@@ -4,6 +4,7 @@ import {
   PROTOCOL_VERSION,
   stateContract,
   wireName,
+  type ClientFrame,
   type HostId,
   type StateSnapshot,
 } from '@openatelier/protocol';
@@ -182,6 +183,11 @@ function acceptAs(peer: Peer, hostId: HostId): void {
     epoch: EPOCH,
     seq: FIRST_SEQ,
   });
+}
+
+/** 这个连接上订 `changes` 的次数。 */
+function countChangeWatchers(socket: { readonly received: readonly ClientFrame[] }): number {
+  return socket.received.filter((frame) => frame.t === 'sub' && frame.topic === CHANGES).length;
 }
 
 /** 这个连接到现在一共发过几次某个方法。 */
@@ -571,6 +577,28 @@ describe('按 host 分', () => {
     expect(window.ctx.state.get(recent)).toEqual(['乙台上的']);
     expect(window.cache.cache.lastHostId()).toBe(OTHER_HOST);
     expect(window.cache.writes).toEqual([{ version: 1, value: ['乙台上的'] }]);
+  });
+
+  test('后一台先登记、前一台才撤掉（中间没有空档）：直接跟到后一台，原来那条订阅退掉', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    const listener = vi.fn<() => void>();
+    window.ctx.state.watch(recent, listener);
+    served.open(window.peer);
+
+    window.hosts.add(MOVED_ENDPOINT);
+    acceptAs(window.peer, OTHER_HOST);
+    await settle();
+    // 先登记的那台还在：仍然跟它
+    expect(window.ctx.state.get(recent)).toEqual([]);
+    await window.removeEndpoint();
+    served.open(window.peer);
+    served.set({ value: ['乙台上的'], revision: 3 });
+    // 直接跟到了乙台：它的变化收得到，缓存也记到乙台名下
+    expect(window.ctx.state.get(recent)).toEqual(['乙台上的']);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(window.cache.cache.lastHostId()).toBe(OTHER_HOST);
+    expect(countChangeWatchers(window.peer.socket())).toBe(1);
   });
 
   test('断开的期间 get 还是上次的值，update 回 UNAVAILABLE', async () => {
