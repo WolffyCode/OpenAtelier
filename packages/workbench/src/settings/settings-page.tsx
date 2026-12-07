@@ -18,7 +18,7 @@ import { useUiStore } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { handleArrowKey } from './card-navigation.ts';
 import { SettingsColumnView } from './settings-card.tsx';
-import { NAV_WIDTH, RESULTS_WIDTHS } from './settings-geometry.ts';
+import { layoutColumns, NAV_WIDTH, RESULTS_WIDTHS, type ColumnBox } from './settings-geometry.ts';
 import { useEscapeToStepOut, useSettingsScopes } from './settings-keys.ts';
 import { SettingsNav } from './settings-nav.tsx';
 import { SettingsResults } from './settings-results.tsx';
@@ -44,15 +44,16 @@ function moveByArrows(
   }
 }
 
-/** 一排卡：左边第一张是搜索和页签，后面是这个页签开着的卡，搜索时换成结果。 */
+/** 一排卡：左边第一张是搜索和页签，后面是这个页签开着的卡，搜索时换成结果。`boxes` 是后面各列排在哪、多宽。 */
 function SettingsDeck(props: {
   readonly deckRef: RefObject<HTMLDivElement | null>;
   readonly searchRef: RefObject<HTMLInputElement | null>;
   readonly state: SettingsPageState;
   readonly search: SettingsSearchSession;
+  readonly boxes: readonly ColumnBox[];
   readonly onSelectTab: (tabId: string) => void;
 }): ReactNode {
-  const { state, search } = props;
+  const { state, search, boxes } = props;
   const [focusedCardId, setFocusedCardId] = useState<CardId | null>(null);
   // 第一张卡底下压着别的卡时，右边画一道影子
   const [isCovering, setIsCovering] = useState(false);
@@ -80,12 +81,13 @@ function SettingsDeck(props: {
         />
       </div>
       {search.isSearching ? (
-        <SettingsResults {...search} onGo={search.go} />
+        <SettingsResults {...search} width={boxes[0]?.width ?? 0} onGo={search.go} />
       ) : (
-        state.columns.map((column) => (
+        state.columns.map((column, index) => (
           <SettingsColumnView
             key={columnKey(column)}
             column={column}
+            width={boxes[index]?.width ?? 0}
             focusedCardId={focusedCardId}
             onFocus={setFocusedCardId}
           />
@@ -169,6 +171,7 @@ export function SettingsPage(props: {
     openTab(tabId, destination);
     followFocus('always');
   });
+  const { boxes } = layoutColumns(search.isSearching ? RESULTS_WIDTHS : widthsOf(state), viewWidth);
   const focusSearch = useCallback(() => {
     searchRef.current?.focus();
     searchRef.current?.select();
@@ -194,6 +197,7 @@ export function SettingsPage(props: {
           searchRef={searchRef}
           state={state}
           search={search}
+          boxes={boxes}
           onSelectTab={selectTab}
         />
       </div>

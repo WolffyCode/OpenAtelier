@@ -10,7 +10,6 @@ import {
 import { useEffect, useRef, type ReactNode } from 'react';
 import { CardBox } from '../card/card-box.tsx';
 import { messages } from '../messages.ts';
-import { CARD_WIDTH_PX } from './settings-geometry.ts';
 import { splitByWords, type SearchHit } from './settings-search.ts';
 import styles from './settings.module.css';
 
@@ -36,9 +35,10 @@ function Highlighted(props: {
   });
 }
 
-/** 搜索结果那张卡：每项写着名字、在哪、右边的字；`pickedIndex` 是键盘挑中的那项。 */
+/** 搜索结果那张卡：每项写着名字、在哪、右边的字；`pickedIndex` 是键盘挑中的那项，`width` 由外框排好。 */
 export function SettingsResults(props: {
   readonly query: string;
+  readonly width: number;
   readonly words: readonly string[];
   readonly hits: readonly SearchHit[];
   readonly pickedIndex: number;
@@ -82,7 +82,7 @@ export function SettingsResults(props: {
     </p>
   );
   return (
-    <div className={styles.column} style={{ width: CARD_WIDTH_PX.form }} data-settings-column>
+    <div className={styles.column} style={{ width: props.width }} data-settings-column>
       <section
         ref={cardRef}
         role={CARD_ROLE}

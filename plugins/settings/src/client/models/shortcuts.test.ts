@@ -17,15 +17,22 @@ const shell: ShortcutGroup = {
   title: '外壳',
   source: 'shell',
   shortcuts: [
-    { id: 'shell:closeTab', title: '关页签', keys: ['Meta+W'] },
-    { id: 'shell:toggleFullScreen', title: '全屏', keys: ['Meta+Enter', 'Meta+Ctrl+F'] },
+    { id: 'shell:closeTab', title: '关页签', keys: ['Meta+W'], layer: 'global' },
+    {
+      id: 'shell:toggleFullScreen',
+      title: '全屏',
+      keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+      layer: 'global',
+    },
   ],
 };
 const tree: ShortcutGroup = {
   owner: 'openatelier.agents/tree',
   title: '对话树',
   source: 'component',
-  shortcuts: [{ id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'] }],
+  shortcuts: [
+    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'], layer: 'content' },
+  ],
 };
 
 describe('「快捷键」左边按所属分的列表（需求 0048）', () => {

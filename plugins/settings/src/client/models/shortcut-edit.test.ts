@@ -9,16 +9,23 @@ const shell: ShortcutGroup = {
   title: '外壳',
   source: 'shell',
   shortcuts: [
-    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'] },
+    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'], layer: 'global' },
     { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'] },
-    { id: 'shell:toggleFullScreen', title: '全屏', keys: ['Meta+Enter', 'Meta+Ctrl+F'] },
+    {
+      id: 'shell:toggleFullScreen',
+      title: '全屏',
+      keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+      layer: 'global',
+    },
   ],
 };
 const tree: ShortcutGroup = {
   owner: 'openatelier.agents/tree',
   title: '对话树',
   source: 'component',
-  shortcuts: [{ id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'] }],
+  shortcuts: [
+    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'], layer: 'content' },
+  ],
 };
 const NEXT_CARD = 'shell:nextCard';
 const NEW_CARD = 'shell:newCardRight';

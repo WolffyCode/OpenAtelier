@@ -15,10 +15,15 @@ const shell: ShortcutGroup = {
   title: '外壳',
   source: 'shell',
   shortcuts: [
-    { id: 'shell:searchSettings', title: '在设置里搜索', keys: ['Meta+F'] },
-    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'] },
+    { id: 'shell:searchSettings', title: '在设置里搜索', keys: ['Meta+F'], layer: 'global' },
+    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'], layer: 'global' },
     { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'] },
-    { id: 'shell:toggleFullScreen', title: '全屏', keys: ['Meta+Enter', 'Meta+Ctrl+F'] },
+    {
+      id: 'shell:toggleFullScreen',
+      title: '全屏',
+      keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+      layer: 'global',
+    },
   ],
 };
 const tree: ShortcutGroup = {
@@ -26,15 +31,22 @@ const tree: ShortcutGroup = {
   title: '对话树',
   source: 'component',
   shortcuts: [
-    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'] },
-    { id: 'openatelier.agents/tree:archive', title: '归档', keys: ['Mod+Backspace'] },
+    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'], layer: 'content' },
+    {
+      id: 'openatelier.agents/tree:archive',
+      title: '归档',
+      keys: ['Mod+Backspace'],
+      layer: 'content',
+    },
   ],
 };
 const picker: ShortcutGroup = {
   owner: 'openatelier.file-picker/picker',
   title: '文件选择器',
   source: 'overlay',
-  shortcuts: [{ id: 'openatelier.file-picker/picker:search', title: '搜索', keys: ['Mod+F'] }],
+  shortcuts: [
+    { id: 'openatelier.file-picker/picker:search', title: '搜索', keys: ['Mod+F'], layer: 'popup' },
+  ],
 };
 const groups = [shell, tree, picker];
 
