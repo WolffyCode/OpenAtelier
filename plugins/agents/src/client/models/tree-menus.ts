@@ -14,6 +14,7 @@ export type TreeMenuItemId =
   | 'pinConversation'
   | 'unpinConversation'
   | 'markRead'
+  | 'selectConversation'
   | 'forkConversation'
   | 'revealWorkingFolder'
   | 'renameConversation'
@@ -116,15 +117,19 @@ function copySubmenu(row: RowOf<'conversation'>): TreeMenuEntry {
   return { kind: 'submenu', id: 'copy', letter: 'C', entries: [...title, id, ...folder] };
 }
 
-// 置顶或取消置顶、标为已读（跑完了没看、出错了没看的才有）
+// 置顶或取消置顶、标为已读（跑完了没看、出错了没看的才有）、选择（进选择模式，需求 0088）
 function markGroup(row: RowOf<'conversation'>, ref: ConversationRef): TreeMenuEntry[] {
   const pin = row.isPinned
     ? item('unpinConversation', 'P', { command: 'setPinned', input: { ...ref, isPinned: false } })
     : item('pinConversation', 'P', { command: 'setPinned', input: { ...ref, isPinned: true } });
-  if (!isUnread(row.state)) {
-    return [pin];
-  }
-  return [pin, item('markRead', 'U', { command: 'markRead', input: ref })];
+  const markRead: TreeMenuEntry[] = isUnread(row.state)
+    ? [item('markRead', 'U', { command: 'markRead', input: ref })]
+    : [];
+  const select = item('selectConversation', 'V', {
+    command: 'startSelection',
+    input: { key: row.key },
+  });
+  return [pin, ...markRead, select];
 }
 
 // 改名、停止这一轮回复（在跑时）、归档（在跑时是停止并归档…，要先确认）

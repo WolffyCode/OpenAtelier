@@ -104,7 +104,11 @@ test('关页签的键去掉以后按 ⌘W：窗口还在', async () => {
   const editor = await editShellShortcut(window, '关页签');
   await editor.getByRole('button', { name: '去掉 ⌘W' }).click(WITHOUT_SCROLLING);
   await expect(editor.getByRole('button', { name: '设一个键' })).toBeVisible();
+  // Esc 一层层退（需求 0081）：先收起改键，再收掉外壳的表，再离开设置
   await window.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await window.keyboard.press('Escape');
+  await expect(cardOf(window, '外壳')).toHaveCount(0);
   await window.keyboard.press('Escape');
   await expect(window.getByRole('region', { name: '设置' })).toHaveCount(0);
   await press(app, { keyCode: 'W', modifiers: ['meta'] });
