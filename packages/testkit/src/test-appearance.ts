@@ -1,8 +1,8 @@
 import {
-  PluginRoster,
   AppearanceRuntimeService,
   BUILT_IN_THEMES,
   createClientRoot,
+  PluginRoster,
   ThemeRegistryService,
   type ColorSchemeSource,
 } from '@openatelier/client-core';

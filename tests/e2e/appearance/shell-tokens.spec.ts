@@ -57,9 +57,9 @@ async function expectAppearance(page: Page, expected: { scheme: string; uiFontSi
  */
 async function visitScenes(page: Page, inspect: (scene: string) => Promise<void>): Promise<void> {
   const workbench = new WorkbenchPage(page);
-  const links = await workbench.placeCard('openatelier.demo/links', LINKS_RECT);
-  const note = await workbench.placeCard('openatelier.demo/note', NOTE_RECT);
-  await workbench.placeCard('openatelier.demo/counter', COUNTER_RECT);
+  const links = await workbench.placeCard('alice.demo-cards/links', LINKS_RECT);
+  const note = await workbench.placeCard('alice.demo-cards/note', NOTE_RECT);
+  await workbench.placeCard('alice.demo-cards/counter', COUNTER_RECT);
   await workbench
     .card(links.cardId)
     .getByRole('button', { name: LINK_TITLE, exact: true })

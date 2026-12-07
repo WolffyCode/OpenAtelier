@@ -20,9 +20,7 @@ import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
-/**
- * 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观就绪；版本号、键盘按哪个系统认从 `ctx.app` 拿。
- */
+/** 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观就绪；版本号、键盘按哪个系统认从 `ctx.app` 拿。 */
 export const inject = [
   'components',
   'settingsTabs',
