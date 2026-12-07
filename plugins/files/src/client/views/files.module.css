@@ -132,6 +132,14 @@
 }
 
 /* 树：只画看得见的行，行绝对定位在整个高度里 */
+/* 树和拖着时跟着指针的标签：标签按这一块定位 */
+.listArea {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
 .scroller {
   position: relative;
   flex: 1;
@@ -235,6 +243,53 @@
   color: var(--oa-danger);
 }
 
+/* 剪切了、还没贴的行画淡一点（需求 0083） */
+.row[data-cut='true'] {
+  opacity: 0.5;
+}
+/* 拖着时要放进的那个文件夹：它和它下面看得见的行铺一层底色；放进根文件夹时整个树铺 */
+.row[data-drop-inside='true'] {
+  border-radius: 0;
+  background: rgba(53, 116, 240, 0.12);
+}
+.row[data-drop-target='true'] {
+  box-shadow: inset 0 0 0 1px rgba(91, 156, 246, 0.7);
+}
+.scroller[data-drop-root='true'] {
+  background: rgba(53, 116, 240, 0.08);
+}
+.dragGhost {
+  position: absolute;
+  z-index: 3;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--oa-popover);
+  box-shadow: var(--oa-shadow-pop);
+  color: var(--oa-fg);
+  font-size: var(--oa-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dragGhost[data-allowed='false'] {
+  opacity: 0.6;
+}
+.dragGhost[data-copy='true']::before {
+  content: '+ ';
+  color: var(--oa-success);
+}
+/* 拷、挪得快时不闪「正在拷…」：过 300 毫秒还在做才显示 */
+.busyStatus {
+  flex: none;
+  padding: 2px 12px 6px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+  opacity: 0;
+  animation: appear 0s linear 0.3s forwards;
+}
+
 /* 新建、改名时的名字框（需求 0079）：占满这一行剩下的宽，名字不能用时框变红、下面一个小气泡说为什么 */
 .nameSlot {
   position: relative;
@@ -294,6 +349,24 @@
 .noticeText {
   flex: 1;
   min-width: 0;
+}
+/* 粘贴、拖动撞上重名时问怎么办：是问话不是报错，用蓝底；话占一整行，按钮排在下面靠右，窄卡里不挤 */
+.question {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0 6px 4px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 5px;
+  background: rgba(53, 116, 240, 0.14);
+  color: var(--oa-fg);
+  font-size: var(--oa-font-size-small);
+}
+.questionText {
+  flex-basis: 100%;
+  user-select: text;
 }
 
 /* 滚动时贴在顶上的上级文件夹：不占位置，盖在行上面 */

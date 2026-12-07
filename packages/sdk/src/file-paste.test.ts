@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { pasteModeOf, pasteStepOf, type FileItem, type PasteTarget } from './picker-clipboard.ts';
-import { hostId } from './picker-testing.ts';
+import { pasteModeOf, pasteStepOf, type FileItem, type PasteTarget } from './file-paste.ts';
 
 const NOTES: FileItem = { path: '/a/notes.md', name: 'notes.md', parent: '/a', isFolder: false };
 const ELSEWHERE: PasteTarget = {
@@ -13,11 +12,9 @@ const SAME_PLACE: PasteTarget = { ...ELSEWHERE, directory: '/a' };
 
 describe('粘贴是拷还是挪', () => {
   test('拷贝的拷一份，剪切的挪过来；⌥⌘V 不管哪种都挪', () => {
-    const copied = { hostId, mode: 'copy', items: [NOTES] } as const;
-    const cut = { hostId, mode: 'cut', items: [NOTES] } as const;
-    expect(pasteModeOf(copied, false)).toBe('copy');
-    expect(pasteModeOf(cut, false)).toBe('move');
-    expect(pasteModeOf(copied, true)).toBe('move');
+    expect(pasteModeOf('copy', false)).toBe('copy');
+    expect(pasteModeOf('cut', false)).toBe('move');
+    expect(pasteModeOf('copy', true)).toBe('move');
   });
 });
 

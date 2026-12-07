@@ -10,6 +10,7 @@ import {
 import { messages } from '../../../i18n/messages.ts';
 import { FILE_SCENE } from './file-scene.ts';
 import { editCommands } from './edit-commands.ts';
+import { transferCommands } from './transfer-commands.ts';
 import { closedSearch, searchCommands } from './search-commands.ts';
 import { TREE_COMMANDS, type TreeCommands } from './tree-commands.ts';
 import type { EntryRow } from './tree-rows.ts';
@@ -269,6 +270,7 @@ export const fileTreeModel = defineModel({
         ...arrowCommands(store),
         ...searchCommands(store),
         ...editCommands(ctx, store),
+        ...transferCommands(ctx, store),
       },
     };
   },

@@ -5,7 +5,8 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
 import type { TreeSearch } from '../models/tree-search.ts';
-import type { FileTreeState, TreeNotice } from '../models/tree-state.ts';
+import type { FileTreeState, TreeAction, TreeNotice } from '../models/tree-state.ts';
+import type { TreeTransfer } from '../models/tree-transfer.ts';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
 import { TreeList, type FileTreeHandle } from './tree-list.tsx';
@@ -19,6 +20,9 @@ const SEARCH_INPUT_TYPE = 'search';
 const FOLDER_ICON = 'folder-open';
 const PLACEHOLDER_ICON_SIZE = 28;
 const ALERT_ROLE = 'alert';
+const ALERT_DIALOG_ROLE = 'alertdialog';
+
+type Text = ReturnType<typeof messages.pick>;
 
 interface TreeViewProps {
   readonly model: FileTreeHandle;
@@ -145,27 +149,61 @@ function SearchStatus(props: { readonly search: TreeSearch }): ReactNode {
   return message === null ? null : <div className={styles.searchStatus}>{message}</div>;
 }
 
-/** 顶上一条：上一件事为什么没成，带「知道了」。 */
+function noticeTextOf(notice: TreeNotice, text: Text): string {
+  if (notice.kind === 'irreversible') {
+    return notice.reason === 'trash' ? text.cannotUndoTrash : text.cannotUndoReplace;
+  }
+  const templates: Readonly<Record<TreeAction, string>> = {
+    create: text.noticeCreate,
+    rename: text.noticeRename,
+    trash: text.noticeTrash,
+    reveal: text.noticeReveal,
+    copyPath: text.noticeCopyPath,
+    copyItems: text.noticeCopyItems,
+    moveItems: text.noticeMoveItems,
+    undo: text.noticeUndo,
+  };
+  return formatMessage(templates[notice.action], { reason: failureText(notice.failure, text) });
+}
+
+/** 顶上一条：上一件事为什么没成，或者上一步为什么不能撤销，带「知道了」。 */
 function NoticeBar(props: {
   readonly model: FileTreeHandle;
   readonly notice: TreeNotice;
 }): ReactNode {
   const { model, notice } = props;
   const text = useText(messages);
-  const templates: Readonly<Record<TreeNotice['action'], string>> = {
-    create: text.noticeCreate,
-    rename: text.noticeRename,
-    trash: text.noticeTrash,
-    reveal: text.noticeReveal,
-    copy: text.noticeCopy,
-  };
-  const reason = failureText(notice.failure, text);
   return (
     <div role={ALERT_ROLE} className={styles.notice}>
-      <span className={styles.noticeText}>
-        {formatMessage(templates[notice.action], { reason })}
-      </span>
+      <span className={styles.noticeText}>{noticeTextOf(notice, text)}</span>
       <Button onClick={() => void model.dispatch('dismissNotice', {})}>{text.dismiss}</Button>
+    </div>
+  );
+}
+
+/** 粘贴、拖动停在重名上时顶上一条：问保留两者、替换还是停止（需求 0083）；正在拷、挪时写一句在做什么。 */
+function TransferBar(props: {
+  readonly model: FileTreeHandle;
+  readonly transfer: TreeTransfer;
+}): ReactNode {
+  const { model, transfer } = props;
+  const text = useText(messages);
+  if (transfer.conflict === null) {
+    const doing = transfer.mode === 'copy' ? text.copying : text.moving;
+    return <div className={styles.busyStatus}>{doing}</div>;
+  }
+  const answer = (choice: 'keepBoth' | 'replace' | 'stop') => () =>
+    void model.dispatch('resolveConflict', { choice });
+  return (
+    <div role={ALERT_DIALOG_ROLE} className={styles.question}>
+      <span className={styles.questionText}>
+        {formatMessage(text.conflictTitle, { name: transfer.conflict })}
+      </span>
+      <Button variant={PRIMARY} onClick={answer('keepBoth')}>
+        {text.keepBoth}
+      </Button>
+      <Button onClick={answer('replace')}>{text.replace}</Button>
+      <Button onClick={answer('stop')}>{text.stop}</Button>
     </div>
   );
 }
@@ -242,6 +280,7 @@ export function FileTreeView(props: ViewProps<FileTreeHandle>): ReactNode {
       ) : (
         <SearchBar model={model} search={state.search} />
       )}
+      {state.transfer === null ? null : <TransferBar model={model} transfer={state.transfer} />}
       {state.notice === null ? null : <NoticeBar model={model} notice={state.notice} />}
       <TreeBody model={model} state={state} />
     </div>
