@@ -147,7 +147,7 @@ function fakeConversationRecords(missing: readonly AgentId[]): Pick<
   const listeners = new Map<AgentId, Set<() => void>>();
   return {
     load: (key) => {
-      queueMicrotask(() => {
+      void Promise.resolve().then(() => {
         loadedIds.add(key.agentId);
         for (const listener of listeners.get(key.agentId) ?? []) {
           listener();
