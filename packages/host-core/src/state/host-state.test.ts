@@ -193,7 +193,7 @@ describe('认调用方', () => {
     });
   });
 
-  test('同一个状态名拿来另一份声明（版本或规则不一样）：NOT_FOUND，不读不写', async () => {
+  test('同一个状态名拿来版本不同的另一份声明：NOT_FOUND，不读不写', async () => {
     const { ctx, state } = await setup();
     await state.register(PLUGIN, [count]);
     const differentVersion = defineState({
