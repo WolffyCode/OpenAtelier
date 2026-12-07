@@ -1,4 +1,10 @@
 export {
+  AppearanceRuntimeService,
+  type AppearanceServiceOptions,
+  type ColorSchemeSource,
+} from './appearance/appearance-service.ts';
+export { appearanceStyleText } from './appearance/appearance-style.ts';
+export {
   ConfigService,
   type ConfigCache,
   type ConfigServiceOptions,
@@ -120,6 +126,7 @@ export {
   FAILURES_BEFORE_DISABLED,
 } from './registries/chat-renderer-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
+export { ThemeRegistryService } from './registries/theme-registry.ts';
 export { describeTab, type DescribeTabInput, type TabDisplay } from './runtime/tab-display.ts';
 export {
   listTabMenuItems,

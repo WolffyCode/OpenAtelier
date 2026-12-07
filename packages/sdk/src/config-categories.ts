@@ -1,5 +1,6 @@
 import { defineConfig } from '@openatelier/config';
 import { z } from 'zod';
+import { DARK_THEME_ID, FONT_SIZE_LIMITS, MAX_FONT_NAME_LENGTH } from './appearance.ts';
 import { LOCALES } from './messages.ts';
 import type { ConfigStore } from './config.ts';
 import { normalizeShortcut, type KeyboardPlatform, type KeyboardSettings } from './shortcut.ts';
@@ -22,6 +23,48 @@ export const generalConfig = defineConfig({
       .describe('打开时显示：last-canvas 上次的画布，first-canvas 第一张画布'),
   }),
 });
+
+function fontSizeSchema(limits: (typeof FONT_SIZE_LIMITS)[keyof typeof FONT_SIZE_LIMITS]) {
+  return z.number().int().min(limits.min).max(limits.max).default(limits.fallback);
+}
+
+/**
+ * 外观（需求 0103）：文件是 `config/appearance.json`。写错的项只这一项不算、用默认，不悄悄夹到范围里。
+ * 字体留空是默认的字体栈；填了的后面自动接上默认栈。
+ */
+export const appearanceConfig = defineConfig({
+  category: 'appearance',
+  version: 1,
+  schema: z.object({
+    theme: z
+      .string()
+      .min(1)
+      .default(DARK_THEME_ID)
+      .describe('主题的 id；system 是跟随系统：系统浅色用浅色，深色用深色'),
+    uiFont: z
+      .string()
+      .max(MAX_FONT_NAME_LENGTH)
+      .default('')
+      .describe('界面字体，几个用逗号隔开；空是系统字体'),
+    uiFontSize: fontSizeSchema(FONT_SIZE_LIMITS.ui).describe(
+      '界面字号：导航、列表、按钮和标签，小字和标题按比例跟着变',
+    ),
+    contentFontSize: fontSizeSchema(FONT_SIZE_LIMITS.content).describe(
+      '内容字号：对话正文和渲染后的 Markdown',
+    ),
+    codeFont: z
+      .string()
+      .max(MAX_FONT_NAME_LENGTH)
+      .default('')
+      .describe('代码字体，几个用逗号隔开；空是 Mac 上 Monaco、别的系统用系统等宽字体'),
+    codeFontSize: fontSizeSchema(FONT_SIZE_LIMITS.code).describe(
+      '代码字号：代码块、diff 和终端输出',
+    ),
+  }),
+});
+
+/** 外观配置的值，见 {@link appearanceConfig}。 */
+export type AppearanceValues = z.output<typeof appearanceConfig.schema>;
 
 /** 一个模型的一档强度。照内部引擎的自定义提供方。 */
 const thinkingOptionSchema = z.object({
