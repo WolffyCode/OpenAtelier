@@ -1,3 +1,4 @@
+import { MAX_INLINE_ATTACHMENT_BYTES } from '@openatelier/sdk';
 import type { ClipboardEvent } from 'react';
 
 /** 客户端读出来、要交给内部引擎的一个文件：名字、类型和 base64 内容（粘贴的图片、拖进来的文件）。 */
@@ -14,6 +15,7 @@ const BINARY_TYPE = 'application/octet-stream';
 const DATA_URL_PARTS = 2;
 // 拖动里带着文件时 types 里有这一项；拖的是一段文字就没有
 const FILES_TYPE = 'Files';
+const BYTES_PER_MEGABYTE = 1_048_576;
 
 /** 粘贴板里给的名字；截图没有名字时按类型拼一个。 */
 function pastedNameOf(file: File): string {
@@ -41,11 +43,19 @@ function base64Of(file: File): Promise<string> {
   });
 }
 
-/** 一起读，按给的顺序交出去。 */
+/**
+ * 一起读，按给的顺序交出去。有一个超过契约的上限就整批不读：读进来要占一份内存，发出去还会撑断连接，
+ * 跟引擎那边一批一起成或一起不成一致。
+ */
 function readEach(
   files: readonly File[],
   nameOf: (file: File) => string,
 ): Promise<readonly ClientFile[]> {
+  const oversized = files.find((file) => file.size > MAX_INLINE_ATTACHMENT_BYTES);
+  if (oversized !== undefined) {
+    const limit = MAX_INLINE_ATTACHMENT_BYTES / BYTES_PER_MEGABYTE;
+    return Promise.reject(new Error(`「${nameOf(oversized)}」超过 ${String(limit)}MB`));
+  }
   return Promise.all(
     files.map(async (file) => ({
       name: nameOf(file),

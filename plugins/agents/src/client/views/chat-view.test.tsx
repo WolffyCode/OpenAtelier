@@ -1,6 +1,7 @@
 import '@openatelier/ui/theme.css';
 import {
   CHAT_DATA_VERSION,
+  MAX_INLINE_ATTACHMENT_BYTES,
   defineChatRenderer,
   workspaceSchema,
   type ChatItem,
@@ -1326,6 +1327,19 @@ describe('附件', () => {
     expect(transfer.dropEffect).toBe('none');
     await expect.element(dropHint()).not.toBeVisible();
     dragOn(target, 'drop', transfer);
+    expect(conversations.uploads.sources).toEqual([]);
+  });
+
+  test('拖进来的超过 32MB：读之前就挡住，写明哪个太大，整批都不交', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1)]));
+    const target = page.getByText('问题 1').element();
+    const huge = new File([new Uint8Array(MAX_INLINE_ATTACHMENT_BYTES + 1)], '录屏.mov', {
+      type: 'video/quicktime',
+    });
+    const transfer = filesTransfer([PNG_FILE, huge]);
+    dragOn(target, 'dragenter', transfer);
+    dragOn(target, 'drop', transfer);
+    await expect.element(page.getByText('加附件没成：「录屏.mov」超过 32MB')).toBeVisible();
     expect(conversations.uploads.sources).toEqual([]);
   });
 
