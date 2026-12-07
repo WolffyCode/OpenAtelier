@@ -871,6 +871,32 @@ describe('断线重连', () => {
     expect(window.ctx.state.get(recent)).toEqual(['x']);
   });
 
+  test('本机 host 撤掉又登记回来（比如换了地址）：新开场没到就 update，也先 get 一次', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    window.ctx.state.watch(recent, () => undefined);
+    served.set({ value: ['上次的'], revision: 5 });
+    served.open(window.peer);
+    await settle();
+
+    await window.removeEndpoint();
+    window.hosts.add(MOVED_ENDPOINT);
+    acceptAs(window.peer, TEST_HOST_ID);
+    await settle();
+    // 新连接上刚订、开场还没到；host 那边这份状态已经没了、从 0 重新数
+    served.reset({ value: [], revision: 0 });
+    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+    await settle();
+    expect(sent(window.peer, 'state.get')).toBe(1);
+    expect(sent(window.peer, 'state.update')).toBe(0);
+
+    served.answerGets(window.peer);
+    await settle();
+    served.write(window.peer);
+    expect(await outcome).toBeUndefined();
+    expect(served.current()).toEqual({ value: ['x'], revision: 1 });
+  });
+
   test('断开的期间、正在重连的时候 update：马上回 UNAVAILABLE，一个请求都不发', async () => {
     const served = fakeStateHost();
     const window = await openWindow();
