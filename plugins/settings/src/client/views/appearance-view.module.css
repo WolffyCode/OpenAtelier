@@ -1,0 +1,333 @@
+/* 「外观」页签（需求 0104）：只用外观令牌，换主题、换字号都跟着变 */
+
+/* 一行名字后面的标记 */
+.tagChanged,
+.tagBad {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 8px;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: var(--oa-text-xs);
+  font-weight: 400;
+  vertical-align: middle;
+}
+.tagChanged {
+  color: var(--oa-accent-bright);
+  background: var(--oa-wash-2);
+}
+.tagBad {
+  color: var(--oa-danger-soft-fg);
+  background: var(--oa-danger-soft);
+}
+/* 没改过时占着位置不显示，几行的控件才对得齐 */
+.reset[data-shown='false'] {
+  visibility: hidden;
+}
+.linkButton {
+  padding: 2px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-link);
+  font-size: var(--oa-text-sm);
+  cursor: pointer;
+}
+.linkButton:hover:not(:disabled) {
+  background: var(--oa-wash-2);
+}
+.linkButton:disabled {
+  color: var(--oa-fg-xmuted);
+  cursor: default;
+}
+
+/* 字号的「− 数 +」 */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  height: var(--oa-row);
+  overflow: hidden;
+  border: 1px solid var(--oa-field-border);
+  border-radius: 8px;
+  background: var(--oa-field);
+  box-shadow: inset 0 0 0 1px var(--oa-wash-1);
+}
+.stepper:focus-within {
+  border-color: var(--oa-ring);
+}
+.stepper button {
+  width: 30px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+.stepper button:hover:not(:disabled) {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+.stepper button:active:not(:disabled) {
+  background: var(--oa-wash-3);
+}
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stepper input {
+  width: 40px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* 整个框已经描了焦点色，全局的焦点框不再画 */
+.stepper input:focus-visible,
+.stepper button:focus-visible {
+  outline: none;
+}
+.unit {
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-sm);
+}
+
+/* 主题：说明一行，下面一排缩略图 */
+.themeBlock {
+  padding: 12px 18px 14px;
+}
+.themeHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+.themeDescription {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.configKey {
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--oa-wash-3);
+  border-radius: 11px;
+  background: var(--oa-wash-1);
+  color: var(--oa-fg);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.18s var(--oa-ease),
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
+}
+.tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--oa-wash-4);
+  background: var(--oa-wash-2);
+}
+.tile[aria-checked='true'] {
+  border-color: var(--oa-ring);
+  box-shadow:
+    0 0 0 1px var(--oa-ring),
+    0 6px 18px var(--oa-shade);
+}
+.tileCheck {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--oa-accent);
+  color: var(--oa-on-accent);
+  box-shadow: 0 2px 6px var(--oa-shade);
+  transform: scale(0);
+  transition: transform 0.22s var(--oa-ease);
+}
+.tile[aria-checked='true'] .tileCheck {
+  transform: scale(1);
+}
+.tileName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+.inUse {
+  margin-left: auto;
+  font-size: var(--oa-text-xs);
+  font-weight: 400;
+  color: var(--oa-accent-bright);
+}
+.tileAbout,
+.tileNote {
+  padding: 0 2px;
+  font-size: var(--oa-text-xs);
+  line-height: 1.35;
+}
+.tileAbout {
+  min-height: 1.35em;
+  color: var(--oa-fg-xmuted);
+}
+.tileNote {
+  margin-top: -4px;
+  color: var(--oa-warning);
+}
+.moreHint {
+  margin: 10px 0 0;
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}
+
+/* 缩略图：里面的 var(--oa-…) 取的是这一格那套主题的颜色（视图把它们放在 .thumb 上） */
+.thumbFrame {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.thumb {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--oa-chrome);
+  box-shadow: inset 0 0 0 1px var(--oa-wash-3);
+}
+.thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 60% at 0 0, var(--oa-project-tint), transparent);
+}
+/* 跟随系统那一格：深色那一张斜着盖住右半边 */
+.thumbHalf {
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}
+.thumbTitle {
+  position: absolute;
+  left: 22%;
+  top: 3.5%;
+  width: 26%;
+  height: 4%;
+  border-radius: 2px;
+  background: var(--oa-fg-muted);
+  opacity: 0.45;
+}
+.thumbRail {
+  position: absolute;
+  left: 0;
+  top: 13%;
+  bottom: 9%;
+  width: 12%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7%;
+  padding-top: 3%;
+}
+.thumbRail i {
+  width: 46%;
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--oa-icon);
+  opacity: 0.45;
+}
+.thumbRail i:first-child {
+  background: var(--oa-current-item);
+  opacity: 1;
+}
+.thumbCanvas {
+  position: absolute;
+  left: 12%;
+  top: 13%;
+  right: 0;
+  bottom: 9%;
+  display: flex;
+  gap: 5%;
+  padding: 6% 5% 0 6%;
+  border: 1px solid var(--oa-canvas-edge);
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 6px;
+  background: var(--oa-canvas);
+}
+.thumbCard {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 9%;
+  padding: 7% 8%;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 4px;
+  background: var(--oa-island);
+}
+.thumbCard:last-child {
+  flex: 1.4;
+}
+.thumbLine,
+.thumbSelected,
+.thumbKeyword,
+.thumbString,
+.thumbAccent {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+}
+.thumbLine {
+  background: var(--oa-fg-muted);
+  opacity: 0.5;
+}
+.thumbShort {
+  width: 60%;
+}
+.thumbSelected {
+  height: 7px;
+  margin: 0 -8%;
+  border-radius: 0;
+  background: var(--oa-selected-focus);
+}
+.thumbKeyword {
+  width: 70%;
+  background: var(--oa-syntax-keyword);
+}
+.thumbString {
+  width: 45%;
+  background: var(--oa-syntax-string);
+}
+.thumbAccent {
+  width: 34%;
+  height: 5px;
+  background: var(--oa-accent);
+}

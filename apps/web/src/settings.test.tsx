@@ -77,11 +77,11 @@ async function openSettings(appVersion = '1.2.0') {
 }
 
 describe('系统的两个设置页签（需求 0048）', () => {
-  test('只有「通用」「快捷键」，「组件」暂时为空；「通用」写着版本和许可证', async () => {
+  test('系统组是「通用」「外观」「快捷键」，「组件」暂时为空；「通用」写着版本和许可证', async () => {
     await openSettings();
     const nav = page.getByRole('navigation', { name: '设置页签' });
     const tabs = nav.getByRole('button').elements();
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '快捷键']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '外观', '快捷键']);
     await expect.element(nav.getByText('暂时为空')).toBeVisible();
     await expect.element(card('通用').getByText('版本')).toBeVisible();
     expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0');

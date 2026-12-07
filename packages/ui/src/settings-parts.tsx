@@ -122,13 +122,17 @@ export function SettingsSection(props: {
 
 function RowText(props: {
   readonly title: ReactNode;
+  readonly tags?: ReactNode;
   readonly description?: ReactNode;
   readonly configKey?: string | undefined;
 }): ReactNode {
   const hasDescription = props.description !== undefined && props.description !== '';
   return (
     <span className={styles.rowText}>
-      <span>{props.title}</span>
+      <span>
+        {props.title}
+        {props.tags}
+      </span>
       {hasDescription ? <span className={styles.rowDescription}>{props.description}</span> : null}
       {props.configKey === undefined ? null : (
         <code className={styles.configKey}>{props.configKey}</code>
@@ -164,7 +168,14 @@ function scrollPaneToShow(element: HTMLElement): void {
   }
 }
 
-function useReveal(rowRef: RefObject<HTMLElement | null>, revealCount: number): void {
+/**
+ * 搜索跳过来、别处打开到这一块时滚到它、亮一下：`revealCount` 变了（不是 0）就来一次。{@link SettingsRow} 用的就是它，
+ * 不是一行设置的块（比如一排缩略图）自己用。
+ */
+export function useSettingsReveal(
+  rowRef: RefObject<HTMLElement | null>,
+  revealCount: number,
+): void {
   useEffect(() => {
     const row = rowRef.current;
     if (row === null || revealCount === 0) {
@@ -188,16 +199,23 @@ function useReveal(rowRef: RefObject<HTMLElement | null>, revealCount: number): 
  */
 export function SettingsRow(props: {
   readonly title: string;
+  /** 名字后面的小标记，比如「改过」。 */
+  readonly tags?: ReactNode;
   readonly description?: string | undefined;
   readonly configKey?: string | undefined;
   readonly revealCount?: number | undefined;
   readonly children?: ReactNode;
 }): ReactNode {
   const rowRef = useRef<HTMLDivElement>(null);
-  useReveal(rowRef, props.revealCount ?? 0);
+  useSettingsReveal(rowRef, props.revealCount ?? 0);
   return (
     <div ref={rowRef} className={styles.row} data-settings-row>
-      <RowText title={props.title} description={props.description} configKey={props.configKey} />
+      <RowText
+        title={props.title}
+        tags={props.tags}
+        description={props.description}
+        configKey={props.configKey}
+      />
       <span className={styles.rowEnd}>{props.children}</span>
     </div>
   );
@@ -208,10 +226,10 @@ export function SettingsPanels(props: { readonly children: ReactNode }): ReactNo
   return <div className={styles.panels}>{props.children}</div>;
 }
 
-/** 一块面板：带框，标题在上，右边可以放一小段说明；里面放一行行设置。 */
+/** 一块面板：带框，标题在上，右边可以放一小段说明或者几个按钮（比如「全部恢复默认」）；里面放一行行设置。 */
 export function SettingsPanel(props: {
   readonly title: string;
-  readonly aside?: string | undefined;
+  readonly aside?: ReactNode;
   readonly children: ReactNode;
 }): ReactNode {
   const titleId = useId();
@@ -261,7 +279,7 @@ export function SettingsTableRow(props: {
   readonly children: ReactNode;
 }): ReactNode {
   const rowRef = useRef<HTMLTableRowElement>(null);
-  useReveal(rowRef, props.revealCount ?? 0);
+  useSettingsReveal(rowRef, props.revealCount ?? 0);
   return (
     <tr
       ref={rowRef}

@@ -1,7 +1,6 @@
 import './theme.css';
-import { act, useState, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { useState, type ReactNode } from 'react';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   ChangedDot,
@@ -22,6 +21,7 @@ import {
   Switch,
   useIsOpenNext,
 } from './settings-parts.tsx';
+import { renderForTest as render } from './render-testing.tsx';
 
 const TITLE = '通用';
 const SECTION = '关于';
@@ -45,23 +45,6 @@ const CARD_BODY = { position: 'relative', width: 400, height: 300, display: 'fle
 const ROW_COUNT = 40;
 const SMALL_PANE = { height: 200, display: 'flex' } as const;
 const rowNames = Array.from({ length: ROW_COUNT }, (_, index) => `第 ${index} 行`);
-
-/** 把一段界面渲染出来；测试结束时自己卸掉。 */
-function render(element: ReactNode): HTMLElement {
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-  const container = document.createElement('div');
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => root.render(element));
-  Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
-  onTestFinished(() => {
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-    act(() => root.unmount());
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', false);
-    container.remove();
-  });
-  return container;
-}
 
 /** 很多行的一张卡；点按钮让最后一行露出来，每点一次算一次。 */
 function LongPane(): ReactNode {
