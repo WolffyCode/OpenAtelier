@@ -50,7 +50,7 @@
 
 ### 搜索
 
-- [ ] 设置搜索能搜到主题和五项字体字号：「在哪」写「外观 › 主题」或「外观 › 字体」，「现在的值」写现在用的（主题名、字体名或「系统默认」、字号）；点了打开外观页签、滚到那一行亮一下。
+- [ ] 设置搜索能搜到主题和五项字体字号：「在哪」写「外观」（字体字号写「外观 › 字体」），「现在的值」写现在用的（主题名或「跟随系统」、字体名或「系统默认」、字号）；点了打开外观页签、滚到那一行亮一下。
 
 ### 测试
 
@@ -99,8 +99,9 @@
 
   弹层和高亮的样子跟 `PopupMenu` 共用一份样式：直接用它的菜单、项、打勾、说明、分隔线的样式类，不另写一套。焦点一直在输入框里，弹层不拿焦点，所以不用 `PopupMenu` 本身（它开着时拿着键盘焦点）。
 
-- **ui 的 `SettingsRow` 多一个可选的 `tags`**：名字后面放的小标记（「改过」「文件里写错了」）。另导出 `useSettingsReveal(ref, revealCount)`：`SettingsRow` 里「搜索跳过来滚到这一行、亮一下」的那段，主题那一块不是一行设置，也要用。
-- **testkit**：`TestServices` 多 `themes`、`appearance` 两项；`createTestAppearance({ config, systemKind, themes })` 用 `client-core` 真的主题登记表和外观服务建这两项，系统深浅由测试换；`createTestTheme(id, kind)` 给一套每个令牌颜色都不一样的测试主题。
+- **ui 的 `SettingsRow` 多一个可选的 `tags`**：名字后面放的小标记（「改过」「文件里写错了」）；**`SettingsPanel` 的 `aside` 能放按钮**（「全部恢复默认」），原来只能是一段字。另导出 `useSettingsReveal(ref, revealCount)`：`SettingsRow` 里「搜索跳过来滚到这一行、亮一下」的那段，主题那一块不是一行设置，也要用。
+- **testkit**：`TestServices` 多 `themes`、`appearance` 两项；`createTestAppearance({ config, systemKind, themes })` 用 `client-core` 真的主题登记表和外观服务建这两项（默认登记外壳自带的两套），系统深浅由测试换；`createTestTheme(id, kind)` 给一套每个令牌颜色都不一样的测试主题，当插件的主题用。
+- **设置插件多等两样服务**：`inject` 加 `themes`、`appearance`。它的视图测试要 `react-dom`，开发依赖照别的插件加上 `react-dom`、`@types/react-dom`。
 - **`plugins/settings`**：「外观」的模型（`openatelier.settings/appearance`，命令 `setTheme`、`setFont`、`setFontSize`、`resetItems`、`reveal`）和视图，登记在「通用」「快捷键」之间，搜索项六条。
 
 考虑过、没选的：
