@@ -15,7 +15,7 @@
   border: 1px solid var(--oa-border);
   border-radius: 9px;
   box-shadow: var(--oa-shadow-pop);
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   color: var(--oa-fg-muted);
 }
 .banner[data-warning='true'] {

@@ -18,11 +18,11 @@
   overflow: hidden;
   border: 1px solid var(--oa-card-border);
   border-radius: 10px;
-  background: rgb(255 255 255 / 2%);
+  background: var(--oa-wash-1);
   transition: border-color 0.15s;
 }
 .block:hover {
-  border-color: rgb(255 255 255 / 14%);
+  border-color: var(--oa-wash-4);
 }
 .blockHead,
 .blockRow {
@@ -37,12 +37,12 @@
   cursor: pointer;
 }
 .blockHead {
-  height: 44px;
+  height: calc(var(--oa-row) + 18px);
   border-bottom: 1px solid var(--oa-card-border);
 }
 .blockHead h3 {
   margin: 0;
-  font-size: 1em;
+  font-size: inherit;
   font-weight: 600;
 }
 .blockWhen {
@@ -65,15 +65,15 @@
   color: var(--oa-fg);
 }
 .blockRow {
-  height: 38px;
+  height: calc(var(--oa-row) + 12px);
   justify-content: space-between;
 }
 .blockRow + .blockRow {
-  border-top: 1px solid rgb(255 255 255 / 3.5%);
+  border-top: 1px solid var(--oa-wash-1);
 }
 .blockHead:hover,
 .blockRow:hover {
-  background: rgb(255 255 255 / 3%);
+  background: var(--oa-wash-1);
 }
 .blockRowTitle {
   display: inline-flex;
@@ -87,7 +87,7 @@
 }
 .more {
   padding: 9px 14px;
-  border-top: 1px solid rgb(255 255 255 / 3.5%);
+  border-top: 1px solid var(--oa-wash-1);
   font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
 }
@@ -107,7 +107,7 @@
 }
 .keysCell:hover,
 .keysCell[aria-expanded='true'] {
-  border-color: rgb(255 255 255 / 16%);
+  border-color: var(--oa-wash-4);
 }
 .muted {
   color: var(--oa-fg-muted);
@@ -118,7 +118,7 @@
   color: var(--oa-fg-xmuted);
 }
 .sourceChanged {
-  color: color-mix(in srgb, var(--oa-ring), white 30%);
+  color: color-mix(in srgb, var(--oa-ring), var(--oa-fg) 30%);
 }
 
 /* 表里展开的改键 */
@@ -137,27 +137,27 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 34px;
+  height: calc(var(--oa-row) + 8px);
   padding: 0 5px 0 13px;
   border-radius: 8px;
-  background: rgb(255 255 255 / 8%);
-  font-size: 1.1em;
+  background: var(--oa-wash-2);
+  font-size: var(--oa-text-lg);
   white-space: nowrap;
 }
 .recorder {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: calc(var(--oa-row) + 8px);
   padding: 0 13px;
-  border: 1px dashed rgb(255 255 255 / 20%);
+  border: 1px dashed var(--oa-wash-4);
   border-radius: 8px;
   background: none;
   color: var(--oa-fg-muted);
   cursor: pointer;
 }
 .recorder:hover {
-  border-color: rgb(255 255 255 / 36%);
+  border-color: color-mix(in srgb, var(--oa-fg) 36%, transparent);
   color: var(--oa-fg);
 }
 .recorder[aria-pressed='true'] {

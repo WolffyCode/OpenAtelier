@@ -6,33 +6,33 @@
   height: 14px;
   overflow: hidden;
   border-radius: 3.5px;
-  color: #14171b;
-  font: 700 8.5px/14px var(--oa-font-ui);
+  color: var(--oa-on-file);
+  font: 700 8.5px/14px var(--oa-font-ui); /* style-tokens: 角标是图标，字跟着角标的大小，不随界面字号变 */
   letter-spacing: -0.02em;
   text-align: center;
   user-select: none;
 }
 
 .blue {
-  background: #5aa2e6;
+  background: var(--oa-file-blue);
 }
 
 .yellow {
-  background: #e0b85a;
+  background: var(--oa-file-yellow);
 }
 
 .purple {
-  background: #c987e8;
+  background: var(--oa-file-purple);
 }
 
 .gray {
-  background: #9aa4b1;
+  background: var(--oa-file-gray);
 }
 
 .green {
-  background: #7ccba0;
+  background: var(--oa-file-green);
 }
 
 .red {
-  background: #f0938a;
+  background: var(--oa-file-red);
 }

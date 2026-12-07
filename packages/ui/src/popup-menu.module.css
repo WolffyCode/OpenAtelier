@@ -17,10 +17,10 @@
   overscroll-behavior: contain;
   color: inherit;
   padding: 5px;
-  border: 1px solid #3a3f4a;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 9px;
-  background: #2b3039;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  background: var(--oa-menu);
+  box-shadow: var(--oa-shadow-pop);
   outline: none;
   animation: pop 0.12s var(--oa-ease);
 }
@@ -40,7 +40,7 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 26px;
+  height: var(--oa-row);
   padding: 0 8px;
   border: 0;
   border-radius: 5px;
@@ -52,7 +52,8 @@
   cursor: default;
 }
 .item[data-hot='true'] {
-  background: #3574f0;
+  background: var(--oa-select);
+  color: var(--oa-on-select);
 }
 .item[aria-disabled='true'] {
   color: var(--oa-fg-xmuted);
@@ -65,14 +66,14 @@
 }
 .item[data-danger='true'][data-hot='true'] {
   background: var(--oa-danger-strong);
-  color: #fff;
+  color: var(--oa-on-accent);
 }
 /* 打勾的位置：有一项能打勾时，整个菜单的字都往右让出这一格 */
 .check {
   width: 12px;
   flex: none;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
 }
 .icon {
   width: 14px;
@@ -82,7 +83,7 @@
   color: var(--oa-fg-muted);
 }
 .item[data-hot='true'] .icon {
-  color: #fff;
+  color: var(--oa-on-select);
 }
 /* 名字、说明太长时省略，菜单不跟着变宽；说明先让，至少留几个字，快捷键、字母、箭头不让 */
 .label {
@@ -105,7 +106,7 @@
   padding-left: 0;
 }
 .item[data-hot='true'] .hint {
-  color: #fff;
+  color: var(--oa-on-select);
 }
 .shortcut {
   flex: none;
@@ -118,8 +119,8 @@
   flex: none;
   margin-left: auto;
   padding-left: 18px;
-  font: 11px var(--oa-font-code);
-  color: #5d6168;
+  font: var(--oa-text-xs) var(--oa-font-code);
+  color: var(--oa-fg-xmuted);
 }
 .shortcut + .letter {
   margin-left: 8px;
@@ -134,10 +135,10 @@
 .item[data-hot='true'] .shortcut,
 .item[data-hot='true'] .letter,
 .item[data-hot='true'] .arrow {
-  color: #fff;
+  color: var(--oa-on-select);
 }
 .separator {
   height: 1px;
   margin: 4px 6px;
-  background: #3a3f4a;
+  background: var(--oa-menu-border);
 }

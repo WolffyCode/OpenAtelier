@@ -86,6 +86,16 @@ const BLANK_TAB = 'blank';
  */
 export const WITHOUT_SCROLLING = { scroll: 'none' } as const;
 
+/**
+ * 点一个可能在滚动区外面的东西：先只把它滚进它所在的滚动区（`block: 'nearest'`，已经看得见就一点不动；
+ * 所在的卡整张在画布视口里时也不会滚画布），再不滚动地点。卡里、设置里的行跟着界面字号变高（需求 0103），
+ * 用例不能假设某一行在窗口里看得见。
+ */
+export async function clickInView(locator: Locator): Promise<void> {
+  await locator.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
+  await locator.click(WITHOUT_SCROLLING);
+}
+
 // 元素自己、或者它所在的卡还有没播完的过渡时，量到的是半路上的位置
 function isMoving(locator: Locator): Promise<boolean> {
   return locator.evaluate((element) =>
