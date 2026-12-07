@@ -20,7 +20,13 @@ import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { CHAT_TYPE } from './chat-type.ts';
 import { ARCHIVED_PAGE_SIZE, visibleRowsOf, type ArchivedView } from './tree-archived.ts';
 import type { TreeBackend } from './tree-backend.ts';
-import { neighborKey } from './tree-navigation.ts';
+import { isNavigable, neighborKey } from './tree-navigation.ts';
+import {
+  pressedSelection,
+  selectionKeysIn,
+  startedSelection,
+  type TreeSelection,
+} from './tree-selection.ts';
 import { connectTreeSources } from './tree-sources.ts';
 import { isUnread, conversationState } from './conversation-state.ts';
 import {
@@ -30,6 +36,7 @@ import {
   SECTION_KEYS,
   type TreeData,
   type TreeProject,
+  type TreeRow,
 } from './tree-rows.ts';
 
 const projectSchema = z.object({
@@ -126,10 +133,12 @@ export interface TreeState {
   readonly renamingKey: string | null;
   /** 顶上的提示：上一次添加项目、改名、归档为什么没成；没有、或者用户点了「知道了」时为 `null`。 */
   readonly notice: TreeNotice | null;
-  /** 在跑、要先确认才归档的那个对话；没在等确认时为 `null`。 */
-  readonly pendingArchive: ConversationRef | null;
-  /** 刚归档、底部还能撤销的那个；撤销、过时或者关掉后为 `null`。 */
-  readonly lastArchived: ArchivedConversation | null;
+  /** 选择模式：选上了哪些对话；不在选择模式时为 `null`。 */
+  readonly selection: TreeSelection | null;
+  /** 要归档、里面有在跑的、要先确认的那一批对话；没在等确认时为 `null`。 */
+  readonly pendingArchive: readonly ConversationRef[] | null;
+  /** 刚归档、底部还能撤销的那一批（归档成了的）；撤销、过时或者关掉后为 `null`。 */
+  readonly lastArchived: readonly ArchivedConversation[] | null;
   /** 已归档视图：只看哪一处、列到第几个；不在已归档视图时为 `null`。 */
   readonly archivedView: ArchivedView | null;
   /** 从这棵树开出去、还没建出来的新对话；建出来时看它的目录要不要加进树。 */
@@ -330,31 +339,61 @@ const TREE_COMMANDS = {
     visibility: 'public',
     risk: 'safe',
   },
+  startSelection: {
+    input: z.object({ key: z.string().min(1) }),
+    output: emptyOutput,
+    describe: '进选择模式，只选上这一个对话',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  pressInSelection: {
+    input: z.object({ key: z.string().min(1), isRange: z.boolean() }),
+    output: emptyOutput,
+    describe:
+      '选择模式里点一个对话：不按 ⇧ 是加上或去掉，按着 ⇧ 是从起点连选看得见的对话；不在选择模式时进选择模式、只选上它',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  exitSelection: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '退出选择模式，选的都不动',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  archiveSelected: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe:
+      '归档选择模式里选上的、还在列表上的对话：有在跑的先等确认；归档一开始就退出选择模式，归档后底部能一起撤销',
+    visibility: 'internal',
+    risk: 'safe',
+  },
   confirmArchive: {
     input: emptyInput,
     output: emptyOutput,
-    describe: '确认「停止并归档」等着的那个在跑的对话',
+    describe: '确认「停止并归档」等着的那一批对话',
     visibility: 'internal',
     risk: 'safe',
   },
   cancelArchive: {
     input: emptyInput,
     output: emptyOutput,
-    describe: '不归档等着确认的那个对话',
+    describe: '不归档等着确认的那一批；在选择模式里的话选的不动',
     visibility: 'internal',
     risk: 'safe',
   },
   undoArchive: {
     input: emptyInput,
     output: emptyOutput,
-    describe: '撤销刚才的归档：恢复那个对话',
+    describe: '撤销刚才的归档：恢复那一批对话',
     visibility: 'internal',
     risk: 'safe',
   },
   dismissUndo: {
-    input: z.object({ agentId: agentIdSchema }),
+    input: z.object({ agentIds: z.array(agentIdSchema) }),
     output: emptyOutput,
-    describe: '底部的「撤销」过时了：只关掉还是这个对话的那一条',
+    describe: '底部的「撤销」过时了：只关掉还是这一批对话的那一条',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -510,7 +549,12 @@ function searchCommands(): Pick<TreeCommands, 'openSearch' | 'setSearchQuery' | 
   return {
     openSearch: (_input, { getState, setState }) => {
       const state = getState();
-      setState({ ...state, searchQuery: state.searchQuery ?? '', archivedView: null });
+      setState({
+        ...state,
+        searchQuery: state.searchQuery ?? '',
+        archivedView: null,
+        selection: null,
+      });
       return {};
     },
     setSearchQuery: ({ query }, { getState, setState }) => {
@@ -627,42 +671,68 @@ function renameCommands(
   };
 }
 
-// 一行（归档、恢复后）从正文里拿掉以后选中挪到下一行，没有下一行就上一行；拿掉的不是选中行时不动
-function selectionAfterRemoving(state: TreeState, key: string): string | null {
-  if (state.selectedKey !== key) {
-    return state.selectedKey;
+// 几行（归档、恢复后）从正文里拿掉以后，选中挪到它们之外的下一行，没有就上一行；选中的不在里面时不动
+function selectionAfterRemoving(state: TreeState, keys: readonly string[]): string | null {
+  const { selectedKey } = state;
+  if (selectedKey === null || !keys.includes(selectedKey)) {
+    return selectedKey;
   }
-  const rows = visibleRowsOf(state, state.data);
-  const next = neighborKey(rows, key, 'next');
-  if (next !== key) {
-    return next;
-  }
-  const previous = neighborKey(rows, key, 'previous');
-  return previous === key ? null : previous;
+  const rows = visibleRowsOf(state, state.data).filter(isNavigable);
+  const index = rows.findIndex((row) => row.key === selectedKey);
+  const isKept = (row: TreeRow): boolean => !keys.includes(row.key);
+  const after = rows.slice(index + 1).find(isKept);
+  const before = rows.slice(0, index).toReversed().find(isKept);
+  return (after ?? before)?.key ?? null;
 }
 
-function isRunning(data: TreeData, key: string): boolean {
+function isRunning(data: TreeData, ref: ConversationRef): boolean {
   const conversation = data.conversations.find(
-    ({ hostId, agent }) => conversationKeyOf(hostId, agent.id) === key,
+    ({ hostId, agent }) => hostId === ref.hostId && agent.id === ref.agentId,
   );
   return conversation?.agent.status === 'running';
 }
 
-async function archiveNow(ctx: Context, ref: ConversationRef, self: StateAccess): Promise<void> {
-  const state = self.getState();
-  const key = conversationKeyOf(ref.hostId, ref.agentId);
-  const archived = { ...ref, title: titleOf(state.data, key) };
-  const selectedKey = selectionAfterRemoving(state, key);
-  self.setState({ ...state, pendingArchive: null });
-  try {
-    await ctx.agents.call('archive', ref);
-    self.setState({ ...self.getState(), lastArchived: archived, selectedKey });
-  } catch (error) {
-    self.setState({
-      ...self.getState(),
-      notice: { kind: 'archiveFailed', reason: messageOf(error) },
-    });
+/** 一个个经后台归档；没成的在树上提示原因、其余照归档。底部的撤销只管归档成了的。 */
+async function archiveNow(
+  ctx: Context,
+  refs: readonly ConversationRef[],
+  self: StateAccess,
+): Promise<void> {
+  const before = self.getState();
+  self.setState({ ...before, pendingArchive: null, selection: null });
+  const archived: ArchivedConversation[] = [];
+  for (const ref of refs) {
+    try {
+      await ctx.agents.call('archive', ref);
+      const title = titleOf(before.data, conversationKeyOf(ref.hostId, ref.agentId));
+      archived.push({ hostId: ref.hostId, agentId: ref.agentId, title });
+    } catch (error) {
+      self.setState({
+        ...self.getState(),
+        notice: { kind: 'archiveFailed', reason: messageOf(error) },
+      });
+    }
   }
+  if (archived.length === 0) {
+    return;
+  }
+  const archivedKeys = archived.map((each) => conversationKeyOf(each.hostId, each.agentId));
+  const selectedKey = selectionAfterRemoving(before, archivedKeys);
+  self.setState({ ...self.getState(), lastArchived: archived, selectedKey });
+}
+
+/** 归档一批：里面有在跑的先等确认（归档会打断它们这一轮），都没在跑就直接归档。 */
+async function requestArchive(
+  ctx: Context,
+  refs: readonly ConversationRef[],
+  self: StateAccess,
+): Promise<void> {
+  const state = self.getState();
+  if (refs.some((ref) => isRunning(state.data, ref))) {
+    self.setState({ ...state, pendingArchive: refs });
+    return;
+  }
+  await archiveNow(ctx, refs, self);
 }
 
 /** 经后台恢复一个对话；失败时树上提示原因。回成没成。 */
@@ -683,7 +753,15 @@ async function unarchiveNow(
   }
 }
 
-/** 归档：在跑的先确认；归档后底部能撤销一会儿。 */
+function isSameBatch(
+  archived: readonly ArchivedConversation[],
+  agentIds: readonly AgentId[],
+): boolean {
+  const isSameLength = archived.length === agentIds.length;
+  return isSameLength && archived.every((each, index) => each.agentId === agentIds[index]);
+}
+
+/** 归档：一个或者一批，在跑的先确认；归档后底部能撤销一会儿。 */
 function archiveCommands(
   ctx: Context,
 ): Pick<
@@ -692,12 +770,7 @@ function archiveCommands(
 > {
   return {
     archiveConversation: async (ref, self) => {
-      const { getState, setState } = self;
-      if (isRunning(getState().data, conversationKeyOf(ref.hostId, ref.agentId))) {
-        setState({ ...getState(), pendingArchive: { hostId: ref.hostId, agentId: ref.agentId } });
-        return {};
-      }
-      await archiveNow(ctx, ref, self);
+      await requestArchive(ctx, [{ hostId: ref.hostId, agentId: ref.agentId }], self);
       return {};
     },
     confirmArchive: async (_input, self) => {
@@ -717,14 +790,82 @@ function archiveCommands(
         return {};
       }
       self.setState({ ...self.getState(), lastArchived: null });
-      await unarchiveNow(ctx, { hostId: lastArchived.hostId, agentId: lastArchived.agentId }, self);
+      for (const { hostId, agentId } of lastArchived) {
+        await unarchiveNow(ctx, { hostId, agentId }, self);
+      }
       return {};
     },
-    dismissUndo: ({ agentId }, { getState, setState }) => {
+    dismissUndo: ({ agentIds }, { getState, setState }) => {
       const state = getState();
-      if (state.lastArchived?.agentId === agentId) {
+      if (state.lastArchived !== null && isSameBatch(state.lastArchived, agentIds)) {
         setState({ ...state, lastArchived: null });
       }
+      return {};
+    },
+  };
+}
+
+/** 树上列着的对话的 key：先是看得见的、按从上到下，再是收起、藏在「显示更多」里的。 */
+function listedConversationKeys(state: TreeState): string[] {
+  const shown = visibleConversationKeys(state);
+  const all = state.data.conversations.map(({ hostId, agent }) =>
+    conversationKeyOf(hostId, agent.id),
+  );
+  return [...shown, ...all.filter((key) => !shown.includes(key))];
+}
+
+function visibleConversationKeys(state: TreeState): string[] {
+  const rows = visibleRowsOf(state, state.data);
+  return rows.filter((row) => row.kind === 'conversation').map((row) => row.key);
+}
+
+function refOfKey(data: TreeData, key: string): ConversationRef | undefined {
+  const conversation = data.conversations.find(
+    ({ hostId, agent }) => conversationKeyOf(hostId, agent.id) === key,
+  );
+  return conversation === undefined
+    ? undefined
+    : { hostId: conversation.hostId, agentId: conversation.agent.id };
+}
+
+/** 选择模式：进、点、退出，归档选上的（照内部引擎客户端侧栏的选择，需求 0088）。 */
+function selectionCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'startSelection' | 'pressInSelection' | 'exitSelection' | 'archiveSelected'> {
+  return {
+    startSelection: ({ key }, { getState, setState }) => {
+      setState({ ...getState(), selection: startedSelection(key), renamingKey: null });
+      return {};
+    },
+    pressInSelection: ({ key, isRange }, { getState, setState }) => {
+      const state = getState();
+      const selection =
+        state.selection === null
+          ? startedSelection(key)
+          : pressedSelection(state.selection, key, {
+              isRange,
+              visibleKeys: visibleConversationKeys(state),
+            });
+      setState({ ...state, selection, renamingKey: null });
+      return {};
+    },
+    exitSelection: (_input, { getState, setState }) => {
+      setState({ ...getState(), selection: null });
+      return {};
+    },
+    // 选上的都不在列表上了（别处归档了）：没有可归档的，退出选择模式（照内部引擎的客户端）
+    archiveSelected: async (_input, self) => {
+      const state = self.getState();
+      if (state.selection === null) {
+        return {};
+      }
+      const keys = selectionKeysIn(state.selection, listedConversationKeys(state));
+      const refs = keys.map((key) => refOfKey(state.data, key)).filter((ref) => ref !== undefined);
+      if (refs.length === 0) {
+        self.setState({ ...state, selection: null });
+        return {};
+      }
+      await requestArchive(ctx, refs, self);
       return {};
     },
   };
@@ -889,7 +1030,13 @@ function archivedViewCommands(
   return {
     openArchived: ({ scope }, { getState, setState }) => {
       const archivedView = { scope, shownCount: ARCHIVED_PAGE_SIZE };
-      setState({ ...getState(), archivedView, searchQuery: null, renamingKey: null });
+      setState({
+        ...getState(),
+        archivedView,
+        searchQuery: null,
+        renamingKey: null,
+        selection: null,
+      });
       return {};
     },
     closeArchived: (_input, { getState, setState }) => {
@@ -908,15 +1055,14 @@ function archivedViewCommands(
       return {};
     },
     unarchiveConversation: async (ref, self) => {
-      const selectedKey = selectionAfterRemoving(
-        self.getState(),
+      const selectedKey = selectionAfterRemoving(self.getState(), [
         conversationKeyOf(ref.hostId, ref.agentId),
-      );
+      ]);
       if (await unarchiveNow(ctx, ref, self)) {
         const state = self.getState();
-        // 底部「撤销」要撤的就是这个对话的话，它已经恢复了，撤销没意思了
-        const isUndoStale = state.lastArchived?.agentId === ref.agentId;
-        const lastArchived = isUndoStale ? null : state.lastArchived;
+        // 底部「撤销」那一批里有这个对话的话，它已经恢复了，从那一批里拿掉；拿空了撤销就没意思了
+        const rest = (state.lastArchived ?? []).filter((each) => each.agentId !== ref.agentId);
+        const lastArchived = rest.length === 0 ? null : rest;
         self.setState({ ...state, selectedKey, lastArchived });
       }
       return {};
@@ -995,6 +1141,7 @@ function initialStateOf(persisted: TreePersisted | undefined): TreeState {
     flashKey: null,
     renamingKey: null,
     notice: null,
+    selection: null,
     pendingArchive: null,
     lastArchived: null,
     archivedView: restoredArchivedView(saved),
@@ -1038,6 +1185,7 @@ export const treeModel = defineModel({
         ...projectCommands(ctx),
         ...renameCommands(ctx),
         ...archiveCommands(ctx),
+        ...selectionCommands(ctx),
         ...archivedViewCommands(ctx),
         ...pinCommands(),
         ...readCommands(ctx),
