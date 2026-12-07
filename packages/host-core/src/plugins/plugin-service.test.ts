@@ -872,6 +872,25 @@ describe('插件状态登记（0110）', () => {
     });
   });
 
+  test('config 和 states 都写坏：两条诊断都记，按登记的先后排', async () => {
+    const { info } = await startPlugins([
+      {
+        ...configured,
+        loadShared: async () => ({
+          config: { ...pluginConfig },
+          states: { count: counterState },
+        }),
+      },
+    ]);
+    expect(info(configured.id)).toMatchObject({
+      state: 'running',
+      diagnostics: [
+        { code: 'invalid-manifest', params: { field: 'config' } },
+        { code: 'invalid-manifest', params: { field: 'states' } },
+      ],
+    });
+  });
+
   test('重新加载只重来失败的那一样：config 写坏、states 正常，状态不被撤、shared 不重读', async () => {
     const declarations = {
       // 不是 defineConfig 造的：配置这一样登记不上

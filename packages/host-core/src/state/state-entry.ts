@@ -7,7 +7,7 @@ import {
 } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
 import { remoteErrorOf } from '../fs/fs-errors.ts';
-import { messageOf } from '../remote/errors.ts';
+import { describeError, messageOf } from '../remote/errors.ts';
 import type { StateFiles } from './state-files.ts';
 
 /**
@@ -163,7 +163,8 @@ export class StateEntry {
     try {
       listener();
     } catch (error) {
-      this.options.logger.error(`状态 ${this.id} 的监听出错了`, error);
+      // 错误要先变成文字：cordis 的 logger 把多出来的 Error 参数转成 JSON，日志里只剩一个 {}
+      this.options.logger.error('状态 %s 的监听出错了：%s', this.id, describeError(error));
     }
   }
 

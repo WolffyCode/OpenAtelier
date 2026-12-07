@@ -5,6 +5,7 @@ import {
   defineState,
   defaultStateValue,
   isStateDefinition,
+  isSameStateVersion,
   isStatesDeclaration,
   parseStateJson,
   parseStateValue,
@@ -131,6 +132,19 @@ describe('声明一份状态', () => {
 });
 
 describe('读存下来的那份', () => {
+  test('两份声明是不是同一个状态只比版本：规则是新的对象不算不同，版本不同才算', () => {
+    // 模块重新执行一遍（热重载、换代数）：规则是重新建出来的对象，版本不变
+    const sameVersion = defineState({
+      name: 'recent',
+      version: 1,
+      schema: z.array(z.string()).default([]),
+    });
+    const nextVersion = defineState({ name: 'recent', version: 2, schema: recent.schema });
+    expect(isSameStateVersion(recent, recent)).toBe(true);
+    expect(isSameStateVersion(recent, sameVersion)).toBe(true);
+    expect(isSameStateVersion(recent, nextVersion)).toBe(false);
+  });
+
   test('没存过：默认值、revision 是 0，不算错、不记日志', () => {
     const warn = vi.fn<(message: string) => void>();
     expect(readStoredState(counter, undefined, warn)).toEqual({ value: 0, json: 0, revision: 0 });

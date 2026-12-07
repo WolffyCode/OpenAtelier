@@ -8,6 +8,7 @@ import {
   stateValueBytes,
   type JsonValue,
 } from '@openatelier/protocol';
+import type { Context } from 'cordis';
 import { prettifyError, z } from 'zod';
 
 /** 写一份声明时给的：名字、版本、值的规则。用 {@link defineState} 变成声明。 */
@@ -194,11 +195,12 @@ export function isStatesDeclaration(value: unknown): value is readonly StateDefi
 }
 
 /**
- * 两份声明说的是不是同一份状态：同一个对象，或者版本和值的规则都一样（比如热重载以后同一个 `shared/` 模块重新
- * 加载出来的）。只看这两样，不看名字：调用方是按名字找到登记的那一份，再拿它来比。
+ * 调用方拿来的声明跟登记的那一份是不是同一个状态：只比版本。名字不用比：调用方是按「插件 id + 状态名」找到登记的
+ * 那一份，再拿它来比。规则（schema）是不是同一个对象也不用比：契约本来就是「值的规则变了就把 `version` 加一」，
+ * 而模块重新执行一遍（热重载、换代数）会建出新的规则对象，版本不变就还是同一个状态。
  */
-export function isSameState(first: StateDefinition, second: StateDefinition): boolean {
-  return first === second || (first.version === second.version && first.schema === second.schema);
+export function isSameStateVersion(first: StateDefinition, second: StateDefinition): boolean {
+  return first.version === second.version;
 }
 
 /** 声明的默认值：冻结的，每次是同一个对象。 */
@@ -323,6 +325,26 @@ export function parseStateValue<Schema extends z.ZodType>(
 /** updater 交回的新值的类型：声明收的输入，不能是 `undefined`。 */
 export type StateUpdate<Schema extends z.ZodType> = Exclude<z.input<Schema>, undefined>;
 
+/** updater：拿到现在的值，交回新的值。接口、host、客户端用同一个。 */
+export type StateUpdater<Schema extends z.ZodType> = (
+  current: z.output<Schema>,
+) => StateUpdate<Schema>;
+
+/**
+ * 两端 `watch` 共用的一段：把一次登记挂成调用方 fiber 上的副作用，调用方的上下文销毁（插件卸掉、模型销毁）时
+ * 自动取消；交回的取消函数可以调多次。`register` 登记监听，交回取消它的函数。
+ */
+export function registerOnCaller(
+  ctx: Context,
+  label: string,
+  register: () => () => void,
+): () => void {
+  const cancel = ctx.effect(register, label);
+  return () => {
+    void cancel();
+  };
+}
+
 /**
  * 插件状态 `ctx.state`（需求 0110）：插件自己记的东西，存在 host 上，重开还在，别的窗口改了也通知。host 和客户端是
  * 同一个接口，归哪个插件由框架从调用方认。用 {@link defineState} 的声明当键。
@@ -349,6 +371,6 @@ export interface StateStore {
    */
   update<Schema extends z.ZodType>(
     state: StateDefinition<Schema>,
-    updater: (current: z.output<Schema>) => StateUpdate<Schema>,
+    updater: StateUpdater<Schema>,
   ): Promise<void>;
 }

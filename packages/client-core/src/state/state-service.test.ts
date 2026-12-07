@@ -927,20 +927,15 @@ describe('断线重连', () => {
 });
 
 describe('声明', () => {
-  test('同一个状态名拿来另一份声明（版本或规则不一样）：NOT_FOUND，不读不写', async () => {
+  test('同一个状态名拿来版本不同的另一份声明：NOT_FOUND，不读不写', async () => {
     const window = await openWindow();
     expect(window.ctx.state.get(recent)).toEqual([]);
-    const differentSchema = defineState({
-      name: recent.name,
-      version: recent.version,
-      schema: z.array(z.string()).default(['别的']),
-    });
     const differentVersion = defineState({
       name: recent.name,
       version: recent.version + 1,
       schema: recent.schema,
     });
-    for (const other of [differentSchema, differentVersion]) {
+    for (const other of [differentVersion]) {
       expect(() => window.ctx.state.get(other)).toThrow(NOT_FOUND);
       expect(() => window.ctx.state.watch(other, () => undefined)).toThrow(NOT_FOUND);
       const outcome = await outcomeOf(
@@ -953,16 +948,32 @@ describe('声明', () => {
     expect(window.ctx.state.get(recent)).toEqual([]);
   });
 
-  test('内容相同、只是不是同一个对象（比如热重载以后的声明）：照常用', async () => {
+  test('重新执行一遍同样写法的声明（规则是新的对象、版本不变，比如热重载以后）：照常用，读写的还是同一份', async () => {
+    const served = fakeStateHost();
     const window = await openWindow();
     expect(window.ctx.state.get(recent)).toEqual([]);
+    // 模块重新执行时规则是重新建出来的，不会还是原来那个对象
     const reloaded = defineState({
-      name: recent.name,
-      version: recent.version,
-      schema: recent.schema,
+      name: 'recent',
+      version: 1,
+      schema: z.array(z.string()).default([]),
     });
-    expect(window.ctx.state.get(reloaded)).toEqual([]);
+    expect(reloaded.schema).not.toBe(recent.schema);
+
     window.ctx.state.watch(reloaded, () => undefined);
+    served.open(window.peer);
+    served.set({ value: ['热重载以后'], revision: 1 });
+    expect(window.ctx.state.get(reloaded)).toEqual(['热重载以后']);
+
+    // 经新声明改，host 上还是那一份状态；旧声明读到的也跟着变
+    const outcome = outcomeOf(
+      window.ctx.state.update(reloaded, (folders) => [...folders, '再加一项']),
+    );
+    await settle();
+    served.write(window.peer);
+    expect(await outcome).toBeUndefined();
+    expect(window.ctx.state.get(recent)).toEqual(['热重载以后', '再加一项']);
+    expect(served.current()).toEqual({ value: ['热重载以后', '再加一项'], revision: 2 });
     expect(window.peer.subscriptions(CHANGES)).toHaveLength(1);
   });
 });

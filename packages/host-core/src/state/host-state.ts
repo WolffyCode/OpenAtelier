@@ -1,13 +1,14 @@
 import { join } from 'node:path';
 import { isPluginId, isStateName, RemoteError } from '@openatelier/protocol';
 import {
-  isSameState,
+  isSameStateVersion,
   parseStateJson,
   parseStateValue,
+  registerOnCaller,
   type PluginCaller,
   type StateDefinition,
   type StateStore,
-  type StateUpdate,
+  type StateUpdater,
   type z,
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber, type Logger } from 'cordis';
@@ -74,15 +75,14 @@ export class HostStateService extends Service implements StateStore {
 
   watch(state: StateDefinition, listener: () => void): () => void {
     const entry = this.entryFor(state);
-    const cancel = this.ctx.effect(() => entry.subscribe(listener), `ctx.state.watch(${entry.id})`);
-    return () => {
-      void cancel();
-    };
+    return registerOnCaller(this.ctx, `ctx.state.watch(${entry.id})`, () =>
+      entry.subscribe(listener),
+    );
   }
 
   async update<Schema extends z.ZodType>(
     state: StateDefinition<Schema>,
-    updater: (current: z.output<Schema>) => StateUpdate<Schema>,
+    updater: StateUpdater<Schema>,
   ): Promise<void> {
     const entry = this.entryFor(state);
     const definition = entry.definition();
@@ -184,11 +184,11 @@ export class HostStateService extends Service implements StateStore {
       });
     }
     const entry = this.entry(pluginId, state.name);
-    // 一个状态名在一个插件里只能有一份声明：另拿来一份版本或规则不一样的，读按调用方的、写按登记的，对不上
-    if (!isSameState(entry.definition(), state)) {
+    // 一个状态名在一个插件里只能有一份声明：另拿来一份版本不一样的，读按调用方的、写按登记的，对不上
+    if (!isSameStateVersion(entry.definition(), state)) {
       throw new RemoteError({
         code: 'NOT_FOUND',
-        message: `插件 ${pluginId} 的状态 ${state.name} 登记的是另一份声明（版本或规则不一样）`,
+        message: `插件 ${pluginId} 的状态 ${state.name} 登记的是版本 ${entry.definition().version} 的声明，拿来的不是这个版本`,
       });
     }
     return entry;

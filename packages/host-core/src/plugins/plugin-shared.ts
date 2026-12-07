@@ -19,7 +19,8 @@ interface Half {
   problem: PluginDiagnostic | undefined;
 }
 
-// 撤的时候后登记的先撤
+// 按登记的先后；撤、重来的时候倒着走
+const FIELDS: readonly SharedField[] = ['config', 'states'];
 const FIELDS_IN_REVERSE: readonly SharedField[] = ['states', 'config'];
 
 function newHalves(): Record<SharedField, Half> {
@@ -61,7 +62,7 @@ export class PluginShared {
   }
 
   diagnostics(): readonly PluginDiagnostic[] {
-    const halves = FIELDS_IN_REVERSE.map((field) => this.halves[field].problem);
+    const halves = FIELDS.map((field) => this.halves[field].problem);
     return [this.loadFailure, ...halves].filter(
       (problem): problem is PluginDiagnostic => problem !== undefined,
     );
@@ -91,8 +92,9 @@ export class PluginShared {
     }
     this.shared = shared;
     try {
-      await this.registerHalf('config', id, shared);
-      await this.registerHalf('states', id, shared);
+      for (const field of FIELDS) {
+        await this.registerHalf(field, id, shared);
+      }
     } finally {
       this.isLoading = false;
     }

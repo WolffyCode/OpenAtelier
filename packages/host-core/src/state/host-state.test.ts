@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { clientIdSchema, RemoteError } from '@openatelier/protocol';
 import { createCancellation, defineState, z, type Context } from '@openatelier/sdk';
-import { Context as CordisContext, type Fiber } from 'cordis';
+import { Context as CordisContext, Logger, type Exporter, type Fiber } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { RemoteHub } from '../remote/remote-hub.ts';
 import { HostStateService, type HostStateOptions } from './host-state.ts';
@@ -59,13 +59,15 @@ async function setup(options: Partial<HostStateOptions> = {}): Promise<Harness> 
   const root = new CordisContext();
   const warnings: string[] = [];
   const errors: string[] = [];
+  const logExporter: Exporter = { colors: false, export: () => undefined };
   root.logger.exporter({
     export: (message) => {
       if (message.type === 'warn') {
         warnings.push(String(message.args.at(-1)));
       }
       if (message.type === 'error') {
-        errors.push(String(message.args[0]));
+        // 跟写日志文件同一个排版：多出来的对象参数会被转成 JSON，错误原文要靠文字带出来
+        errors.push(Logger.format(logExporter, message));
       }
     },
   });
@@ -207,6 +209,23 @@ describe('认调用方', () => {
     expect(outcome).toMatchObject({ code: 'NOT_FOUND' });
     // 登记的那一份照常用
     expect(ctx.state.get(count)).toBe(0);
+  });
+
+  test('重新执行一遍同样写法的声明（规则是新的对象、版本不变，比如热重载以后）：照常用，读的是同一份', async () => {
+    const { ctx, state } = await setup();
+    await state.register(PLUGIN, [count]);
+    await ctx.state.update(count, (value) => value + 3);
+    // 模块重新执行时规则是重新建出来的，不会还是原来那个对象
+    const reloaded = defineState({
+      name: 'count',
+      version: 1,
+      schema: z.number().int().default(0),
+    });
+    expect(reloaded.schema).not.toBe(count.schema);
+
+    expect(ctx.state.get(reloaded)).toBe(3);
+    expect(ctx.state.get(reloaded)).toBe(ctx.state.get(count));
+    expect(state.entry(PLUGIN, 'count').snapshot()).toEqual({ value: 3, revision: 1 });
   });
 
   test('没登记的状态（插件没声明这个名字、不是这个插件）NOT_FOUND', async () => {
@@ -534,6 +553,7 @@ describe('协议服务', () => {
     expect(untouched).toHaveBeenCalledTimes(1);
     expect(subscriber.events).toEqual([{ value: 5, revision: 1 }]);
     expect(errors).toEqual([expect.stringContaining(`${PLUGIN}/count`)]);
+    expect(errors[0]).toContain('监听写错了');
   });
 
   test('update 的值不合这个插件的声明：INVALID_INPUT，不落盘', async () => {

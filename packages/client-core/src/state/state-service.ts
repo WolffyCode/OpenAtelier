@@ -6,17 +6,18 @@ import {
   type StateSnapshot,
 } from '@openatelier/protocol';
 import {
-  isSameState,
+  isSameStateVersion,
   parseStateJson,
   parseStateValue,
   readStateValue,
   readStoredState,
+  registerOnCaller,
   storedStateSchema,
   type HostConnections,
   type ServiceProxy,
   type StateDefinition,
   type StateStore,
-  type StateUpdate,
+  type StateUpdater,
   type TopicHandle,
   type z,
 } from '@openatelier/sdk';
@@ -65,9 +66,6 @@ interface Held {
   readonly value: JsonValue;
   readonly revision: number | undefined;
 }
-
-/** updater：拿到现在的值，交回新的值。 */
-type StateUpdater<Schema extends z.ZodType> = (current: z.output<Schema>) => StateUpdate<Schema>;
 
 /** 协议请求里指明是哪一份。 */
 interface StateRef {
@@ -175,21 +173,12 @@ export class StateService extends Service implements StateStore {
   watch(state: StateDefinition, listener: () => void): () => void {
     const entry = this.entryFor(state);
     this.ensureSubscribed(entry);
-    const cancel = this.ctx.effect(
-      () => this.listen(entry, listener),
-      `ctx.state.watch(${entry.id})`,
-    );
-    return () => {
-      void cancel();
-    };
-  }
-
-  /** 在这一份上登记一个监听，交回取消的函数。 */
-  private listen(entry: Entry, listener: () => void): () => void {
-    entry.listeners.add(listener);
-    return () => {
-      entry.listeners.delete(listener);
-    };
+    return registerOnCaller(this.ctx, `ctx.state.watch(${entry.id})`, () => {
+      entry.listeners.add(listener);
+      return () => {
+        entry.listeners.delete(listener);
+      };
+    });
   }
 
   async update<Schema extends z.ZodType>(
@@ -262,14 +251,14 @@ export class StateService extends Service implements StateStore {
     return entry;
   }
 
-  // 一个状态名在一个插件里只能有一份声明：另拿来一份版本或规则不一样的，读出来、写进去的对不上
+  // 一个状态名在一个插件里只能有一份声明：另拿来一份版本不一样的，读出来、写进去的对不上
   private assertSameDeclaration(entry: Entry, state: StateDefinition): void {
-    if (isSameState(entry.definition, state)) {
+    if (isSameStateVersion(entry.definition, state)) {
       return;
     }
     throw new RemoteError({
       code: ERROR_CODE_NOT_FOUND,
-      message: `插件 ${entry.pluginId} 的状态 ${state.name} 已经按另一份声明在用，不能又拿来一份版本或规则不一样的`,
+      message: `插件 ${entry.pluginId} 的状态 ${state.name} 已经按版本 ${entry.definition.version} 的声明在用，拿来的不是这个版本`,
     });
   }
 
