@@ -334,7 +334,7 @@ describe('假文件服务：改盘上的东西（需求 0046）', () => {
     expect(await namesIn(files, `${DEV}/liwa/quartz`)).toEqual(['src']);
   });
 
-  test('copy：原来的不动；重名回 CONFLICT，keepBoth 换个名字，replace 只剩新拷的', async () => {
+  test('copy：原来的不动；重名回 CONFLICT，keepBoth 换个名字，replace 只剩新拷的、被盖掉的进废纸篓', async () => {
     const files = setUp();
     const request = { hostId, source: `${DEV}/file2.md`, parent: DEV, name: 'file10.md' };
     expect(await codeOf(files.proxy.call('copy', request))).toBe('CONFLICT');
@@ -343,6 +343,7 @@ describe('假文件服务：改盘上的东西（需求 0046）', () => {
     const replaced = await files.proxy.call('copy', { ...request, onConflict: 'replace' });
     expect(replaced).toMatchObject({ name: 'file10.md', size: 300 });
     expect(await namesIn(files, DEV)).toContain('file2.md');
+    expect(files.trashed).toEqual([`${DEV}/file10.md`]);
   });
 
   test('把文件夹挪进、拷进它自己里面回 INVALID_INPUT；来源不存在回 NOT_FOUND', async () => {
@@ -363,17 +364,17 @@ describe('假文件服务：改盘上的东西（需求 0046）', () => {
     );
   });
 
-  test('remove 直接没了；trash 也从目录里没了，记在「废纸篓里有什么」里；主目录不许动', async () => {
+  test('trash 从目录里没了，记在「废纸篓里有什么」里；根目录、主目录不许动，不存在的回 NOT_FOUND', async () => {
     const files = setUp();
-    await files.proxy.call('remove', { hostId, path: `${DEV}/liwa` });
     await files.proxy.call('trash', { hostId, path: `${DEV}/notes.txt` });
+    await files.proxy.call('trash', { hostId, path: `${DEV}/liwa` });
     const names = await namesIn(files, DEV);
     expect(names).not.toContain('liwa');
     expect(names).not.toContain('notes.txt');
-    expect(files.trashed).toEqual([`${DEV}/notes.txt`]);
-    expect(await codeOf(files.proxy.call('remove', { hostId, path: HOME }))).toBe('INVALID_INPUT');
+    expect(files.trashed).toEqual([`${DEV}/notes.txt`, `${DEV}/liwa`]);
+    expect(await codeOf(files.proxy.call('trash', { hostId, path: HOME }))).toBe('INVALID_INPUT');
     expect(await codeOf(files.proxy.call('trash', { hostId, path: '/' }))).toBe('INVALID_INPUT');
-    expect(await codeOf(files.proxy.call('remove', { hostId, path: `${DEV}/nope` }))).toBe(
+    expect(await codeOf(files.proxy.call('trash', { hostId, path: `${DEV}/nope` }))).toBe(
       'NOT_FOUND',
     );
   });

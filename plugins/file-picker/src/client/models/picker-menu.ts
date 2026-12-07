@@ -30,7 +30,6 @@ type PlainAction =
   | 'copyPath'
   | 'reveal'
   | 'trash'
-  | 'remove'
   | 'toggleHidden'
   | 'copyDirectoryPath'
   | 'revealDirectory';
@@ -54,7 +53,6 @@ export type PickerMenuEntry =
       readonly shortcutId?: ShortcutId;
       readonly isDisabled?: boolean;
       readonly isChecked?: boolean;
-      readonly isDanger?: boolean;
     }
   | {
       readonly kind: 'group';
@@ -128,7 +126,6 @@ export function itemMenu(input: ItemMenuInput): readonly PickerMenuEntry[] {
     SEPARATOR,
     ...reveal,
     { kind: 'item', action: { kind: 'trash' }, shortcutId: 'trash' },
-    { kind: 'item', action: { kind: 'remove' }, shortcutId: 'remove', isDanger: true },
   ];
 }
 

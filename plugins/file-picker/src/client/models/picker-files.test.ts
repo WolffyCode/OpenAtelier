@@ -1,7 +1,9 @@
-// 选择器动盘上东西的命令（需求 0047）：新建、改名、剪贴板和粘贴、制作副本、移到废纸篓、立即删除、在访达中显示
+// 选择器动盘上东西的命令（需求 0047）：新建、改名、剪贴板和粘贴、制作副本、移到废纸篓、在访达中显示。
+// 删除只有移到废纸篓（需求 0071）
 import type { FakeEntrySpec } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
 import { createPickerMemory } from './picker-memory.ts';
+import { pickerCommands } from './picker.ts';
 import { DEV, HOME, names, openPicker, selected, settled } from './picker-testing.ts';
 
 const COPY_WORD = '副本';
@@ -230,7 +232,7 @@ describe('拷贝、剪切、粘贴', () => {
   test('源头不在了：贴不了，说明是哪一项、为什么', async () => {
     const { model } = await openAt(DEV);
     await model.dispatch('copyItems', { paths: [NOTES], mode: 'copy' });
-    await model.dispatch('remove', { paths: [NOTES] });
+    await model.dispatch('trash', { paths: [NOTES] });
     await model.dispatch('enter', { path: `${DEV}/codex` });
     await settled(model, `${DEV}/codex`);
     expect(await model.dispatch('paste', { shouldMove: false, copyWord: COPY_WORD })).toEqual({
@@ -263,14 +265,8 @@ describe('删除', () => {
     expect(selected(model)).toEqual([]);
   });
 
-  test('立即删除：目录里没有了，没进废纸篓', async () => {
-    const { model, files } = await openAt(DEV);
-    expect(await model.dispatch('remove', { paths: [NOTES, LIWA] })).toEqual({
-      status: 'done',
-      count: 2,
-    });
-    expect(names(model)).toEqual(['codex']);
-    expect(files.trashed).toEqual([]);
+  test('没有立即删除这条命令：删东西只有移到废纸篓（需求 0071）', () => {
+    expect(Object.keys(pickerCommands)).not.toContain('remove');
   });
 
   test('主目录这样的地方删不了：东西不动，说明原因', async () => {

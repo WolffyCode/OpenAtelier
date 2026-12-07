@@ -19,7 +19,7 @@ function goTo(
   };
 }
 
-// 对选中的项做的事（需求 0047）：要看选中了哪些、要提示结果、要弹确认框，都由 PickerView 接
+// 对选中的项做的事（需求 0047）：要看选中了哪些、要提示结果，都由 PickerView 接
 const FILE_SHORTCUTS: readonly PickerShortcut[] = [
   { id: 'copy', title: messages.ref('menuCopy'), keys: PICKER_SHORTCUT_KEYS.copy },
   { id: 'cut', title: messages.ref('menuCut'), keys: PICKER_SHORTCUT_KEYS.cut },
@@ -28,7 +28,6 @@ const FILE_SHORTCUTS: readonly PickerShortcut[] = [
   { id: 'duplicate', title: messages.ref('menuDuplicate'), keys: PICKER_SHORTCUT_KEYS.duplicate },
   { id: 'copyPath', title: messages.ref('menuCopyPath'), keys: PICKER_SHORTCUT_KEYS.copyPath },
   { id: 'trash', title: messages.ref('menuTrash'), keys: PICKER_SHORTCUT_KEYS.trash },
-  { id: 'remove', title: messages.ref('menuRemove'), keys: PICKER_SHORTCUT_KEYS.remove },
   { id: 'menu', title: messages.ref('menuOpenMenu'), keys: PICKER_SHORTCUT_KEYS.menu },
 ];
 

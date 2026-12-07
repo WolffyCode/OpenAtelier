@@ -41,12 +41,11 @@ function find(entries: readonly PickerMenuEntry[], action: PickerMenuAction): It
 }
 
 describe('一项上的菜单', () => {
-  test('打开｜新建｜重命名、制作副本｜剪切、拷贝、粘贴、拷贝路径｜在访达中显示｜移到废纸篓、立即删除', () => {
+  test('打开｜新建｜重命名、制作副本｜剪切、拷贝、粘贴、拷贝路径｜在访达中显示｜移到废纸篓（没有立即删除，需求 0071）', () => {
     const menu = itemMenu({ selectedCount: 1, canPaste: true, isLocalHost: true });
     expect(kindsOf(menu).join(' ')).toBe(
-      'open | new ▸ | rename duplicate | cut copy paste copyPath | reveal | trash remove',
+      'open | new ▸ | rename duplicate | cut copy paste copyPath | reveal | trash',
     );
-    expect(find(menu, { kind: 'remove' })?.isDanger).toBe(true);
     expect(itemsOf(menu).filter((item) => item.isDisabled === true)).toEqual([]);
   });
 

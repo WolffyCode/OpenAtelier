@@ -9,12 +9,15 @@ import {
   type PathEntryContext,
 } from './path-entries.ts';
 
-// 改盘上的东西（需求 0046）：建空文件、挪（含改名）、拷、直接删。一次只动一项；移到废纸篓在 trash.ts
+// 改盘上的东西（需求 0046）：建空文件、挪（含改名）、拷。一次只动一项；移到废纸篓在 trash.ts。
+// 软件里不做找不回来的删除（需求 0071）：重名时替换，原来那一项也是移到废纸篓
 
-/** 改盘上的东西要的：读盘那一套，加上不许挪、不许删的目录。 */
+/** 改盘上的东西要的：读盘那一套，加上不许挪、不许删的目录，和怎么把一项移到废纸篓。 */
 export interface FileOperationContext extends PathEntryContext {
   /** 用户的主目录、host 的数据目录：它们自己、它们的上级、盘的根目录都不许挪走、删掉。 */
   readonly protectedPaths: readonly string[];
+  /** 把一项移到这台电脑的废纸篓；替换时被盖掉的那一项走这里。 */
+  readonly moveToTrash: (path: string) => Promise<unknown>;
 }
 
 /** 把 `source` 放到 `parent` 下、叫 `name`；重名时照 `onConflict`，不给就是 `fail`。 */
@@ -169,7 +172,7 @@ async function settleConflict(
     throw invalidArgument(`不能用 ${plan.source} 替换它自己`);
   }
   assertRemovable(plan.target, context);
-  await context.fileSystem.rm(plan.target, { recursive: true });
+  await context.moveToTrash(plan.target);
   return plan.target;
 }
 
@@ -238,20 +241,5 @@ export async function copyPath(
     return await listedEntryAt(target, context);
   } catch (error) {
     throw remoteErrorOf(error, plan.target);
-  }
-}
-
-/**
- * 直接删掉一项，文件夹连里面的一起，不进废纸篓；符号链接只删链接本身。
- * @throws `RemoteError`：不存在 `NOT_FOUND`；是不许删的目录 `INVALID_INPUT`；没权限 `PERMISSION_DENIED`
- */
-export async function removePath(target: string, context: FileOperationContext): Promise<void> {
-  const path = normalizeAbsolutePath(target, context.rules);
-  assertRemovable(path, context);
-  await existingInfoAt(path, context);
-  try {
-    await context.fileSystem.rm(path, { recursive: true });
-  } catch (error) {
-    throw remoteErrorOf(error, path);
   }
 }

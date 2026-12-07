@@ -179,13 +179,6 @@ export const pickerCommands = {
     visibility: 'internal',
     risk: 'destructive',
   },
-  remove: {
-    input: z.object({ paths: PATHS }),
-    output: BATCH_OUTCOME,
-    describe: '把显示着的这几项直接删掉，找不回来',
-    visibility: 'internal',
-    risk: 'destructive',
-  },
   reveal: {
     input: z.object({ path: PATH }),
     output: BATCH_OUTCOME,
@@ -211,10 +204,9 @@ type FileCommand =
   | 'resolveConflict'
   | 'duplicate'
   | 'trash'
-  | 'remove'
   | 'reveal';
 
-/** 动盘上东西的命令（需求 0047）：新建、改名、拷贝剪切粘贴、复制一份、移到废纸篓、删除、在文件管理器里显示。 */
+/** 动盘上东西的命令（需求 0047）：新建、改名、拷贝剪切粘贴、复制一份、移到废纸篓、在文件管理器里显示。 */
 function fileCommands(
   files: FileOperations,
 ): Pick<CommandImplementations<PickerState, typeof pickerCommands>, FileCommand> {
@@ -225,8 +217,7 @@ function fileCommands(
     paste: (input, context) => files.paste(input, context),
     resolveConflict: ({ choice }, context) => files.resolveConflict(choice, context),
     duplicate: (input, context) => files.duplicate(input, context),
-    trash: ({ paths }, context) => files.discard({ paths, mode: 'trash' }, context),
-    remove: ({ paths }, context) => files.discard({ paths, mode: 'remove' }, context),
+    trash: ({ paths }, context) => files.trash(paths, context),
     reveal: ({ path }, context) => files.reveal(path, context),
   };
 }

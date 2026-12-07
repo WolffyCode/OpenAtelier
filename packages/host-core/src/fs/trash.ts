@@ -51,7 +51,7 @@ function trashErrorOf(error: unknown, path: string): unknown {
  */
 export async function moveToTrash(path: string, platform: NodeJS.Platform): Promise<string> {
   if (platform !== 'darwin') {
-    throw unavailable('这台电脑的后台还不会移到废纸篓，可以直接删除');
+    throw unavailable('这台电脑暂时不能移到废纸篓');
   }
   try {
     const { stdout } = await runSystemCommand(OSASCRIPT, [

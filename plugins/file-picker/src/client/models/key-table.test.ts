@@ -79,7 +79,6 @@ describe('选择器声明的快捷键（需求 0045）', () => {
       duplicate: '⌘D',
       copyPath: '⌥⌘C',
       trash: '⌘⌫',
-      remove: '⌥⌘⌫',
       menu: '⇧F10 Menu',
     });
   });
