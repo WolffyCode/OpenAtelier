@@ -9,6 +9,7 @@ import {
   testHostReport,
   testManifestOf,
 } from '@openatelier/testkit';
+import { SettingsNextProvider } from '@openatelier/ui';
 import { act } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -18,6 +19,7 @@ import { PluginsListView } from './plugins-view.tsx';
 import { mountView, viewProps } from './view-testing.tsx';
 
 const BOARD = 'alice.board';
+const DETAIL_KIND = 'openatelier.settings/plugin-detail';
 const ENGINE = 'openatelier.engine';
 const BROKEN = 'alice.broken';
 const FUTURE = 'alice.future';
@@ -78,6 +80,11 @@ async function showDetail(
   const model = await createTestModel(pluginDetailModel, { id }, set.services);
   mountView(<PluginDetailView {...viewProps(model)} />, { locale });
   return { ...set, model };
+}
+
+// 右边开着的详情是看板的：选中的是它那一行
+function isTarget(target: unknown): boolean {
+  return typeof target === 'object' && target !== null && Reflect.get(target, 'id') === BOARD;
 }
 
 const boxShadowOf = (element: Element): string => getComputedStyle(element).boxShadow;
@@ -213,6 +220,27 @@ describe('「已安装」列表', () => {
     expect(requests).toEqual([
       { kind: 'openatelier.settings/plugin-detail', target: { id: BOARD } },
     ]);
+  });
+
+  test('选中的那一行底色铺满整行：状态和开关也在里面，跟悬停的底色一致', async () => {
+    const set = await setUp();
+    const model = await createTestModel(pluginsListModel, {}, set.services);
+    mountView(
+      <SettingsNextProvider isOpenNext={(kind, target) => kind === DETAIL_KIND && isTarget(target)}>
+        <PluginsListView {...viewProps(model)} />
+      </SettingsNextProvider>,
+    );
+    const switchElement = switchOf(BOARD_NAME);
+    await expect.element(switchElement).toBeVisible();
+    const row = switchElement.element().closest('[class*="row"]');
+    if (row === null) {
+      throw new Error('找不到开关所在的那一行');
+    }
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.backgroundColor = 'var(--oa-current-item)';
+    const current = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    expect(getComputedStyle(row).backgroundColor).toBe(current);
   });
 
   test('不认识的状态、角色显示「未知（值）」，不当成系统插件', async () => {

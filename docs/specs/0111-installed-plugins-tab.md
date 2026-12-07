@@ -20,7 +20,7 @@
 3. 主人关掉「目录树」的开关：写进本机 host 的 `config/plugins.json`；页面上目录树的前端半马上停下，画布上它的卡变成「需要插件「目录树」（已停用）」，设置里它的页签没了；打开开关，一切恢复。手改 `config/plugins.json` 同样生效。重新打开应用时，停用的插件从一开始就不起，不会先画出来再变成占位。
 4. 某个插件要的插件接口级别比本机高：列表里写「不兼容」，详情顶上写「要第 N 级，本机第 M 级」；更新软件以后自动用上。
 5. 主人打开「通用」，「关于」里看到软件版本和通道小标、插件接口级别、（开发构建上）构建的提交号。
-6. 用安全模式起的 host：列表顶上一条提示「安全模式：第三方插件没有启动」，第三方插件的状态是「安全模式」，开关点不了。
+6. 用安全模式起的 host：列表顶上一条提示「安全模式：第三方插件没有启动，开关的改动下次正常启动后生效」，第三方插件的状态是「安全模式」。主人在这里把一个出了问题的第三方插件停掉：开关显示的是配置里的值（配置里没写就是开着），点了写进 `config/plugins.json`，这次运行里状态还是「安全模式」，下次正常启动它就是「已停用」。自带、系统插件在安全模式下照常运行，开关照平时。
 
 ## 验收标准
 
@@ -43,12 +43,14 @@
 ### 「插件」页签
 
 - [x] C1：「系统」组里有「插件」页签（由 `openatelier.settings` 登记），起始一张「已安装」列表卡，卡顶写「N 个 · 软件 <版本>」；每行：图标、名字、三段版本号和通道小标、角色、状态，右边开关；`system` 的没有开关。
-- [x] C2：点开关经 `setEnabled` 启用、停用；开关和状态只跟着 host 推回来的状态变；没有本机 host 或 host 不在线时开关灰着；`setEnabled` 抛错时在列表卡顶上写没成功的原因。
-- [x] C3：本机 host 是安全模式时，列表卡顶上有一条提示「安全模式：第三方插件没有启动」（英文 "Safe mode: third-party plugins are not running"）。
+- [x] C2：点开关经 `setEnabled` 启用、停用；开关和状态只跟着 host 推回来的状态变；没有本机 host 或 host 不在线时开关灰着；host 没报的插件（页面独有的，比如开发 host 上的示例插件）没处写配置，开关也灰着；`setEnabled` 抛错时在列表卡顶上写没成功的原因，原因按 host 回的错误码查字典（没连上本机 host、host 上没有这个插件、host 不让这样改、别的原因记在日志里），英文界面也是英文，不把 host 回的话原样搬出来。
+- [x] C3：本机 host 是安全模式时，列表卡顶上有一条提示「安全模式：第三方插件没有启动，开关的改动下次正常启动后生效」（英文 "Safe mode: third-party plugins are not running. Switch changes take effect after the next normal start."）。合起来的状态是 `safe-mode` 的第三方插件：开关显示 `config/plugins.json` 里的值（没有条目或没有 `enabled` 当启用），点得动；点了走跟平时同一条路写配置，不做乐观更新，开关跟着配置的变化翻；没改成时卡顶写原因、开关留在原值；本机 host 不在线时灰着。自带、系统插件照常运行，开关照平时的规矩。详情卡里「停用」「启用」按钮跟开关同一套逻辑，「重新加载」灰着、旁边写「安全模式下第三方插件不启动」。
 - [x] C4：点一行往右开详情卡：名字、id、状态；版本（三段加通道小标，比软件通道更前的写「比软件（beta）的通道更前」）；插件接口（「要第 N 级，本机第 M 级」；页面没有它的清单的插件不画）；会加的东西（卡片类型、组件、弹层、快捷键等各几个）；用到的服务（`PLUGIN_SERVICES` 里的大白话）；来源（`system`、`builtin` 写「出厂」，第三方写「本地」）；页面和 host 两边状态不一样时多一行「前端：<状态> · host：<状态>」；没有数据的不画行。
-- [x] C5：详情顶上的提示：`failed` 写原因（`apply-failed`、`load-failed`、`invalid-manifest` 等诊断的内容，host 报的连续失败次数）；`incompatible` 写「要第 N 级，本机第 M 级」（取 `api-too-new` 诊断的 `required`、`available`）；`disabled` 写「已停用……」；`waiting` 写在等哪个服务；不认识的诊断码和状态原样显示。
+- [x] C5：详情顶上的提示：`failed` 写原因（`apply-failed`、`load-failed`、`invalid-manifest` 等诊断的内容，host 报的连续失败次数）、用危险色（红）；`incompatible` 写「要第 N 级，本机第 M 级」（取 `api-too-new` 诊断的 `required`、`available`）、`waiting` 写在等哪个服务，用提醒色（橙）；没记下原因的也写一句「没有记下原因」，不让提示只剩标题；`disabled`、`safe-mode` 写清怎么回事；不认识的诊断码和状态原样显示。
 - [x] C6：详情底下的按钮：停用或启用（`system` 的没有）、重新加载（停用着的灰着）；点了经 `setEnabled`、`reload`，没成功时写原因。
 - [x] C7：列表和详情里所有文字走字典，中英两份；状态、角色、诊断不认识的显示「未知（<值>）」。
+- [x] C8：本机 host 不在线时，列表卡顶有一条提示「没连上本机 host，开关暂时不能用，下面是断开前最后的状态」；列表保留断线前最后的状态，开关都灰着。
+- [x] C9：列表里选中的那一行，底色铺满整行（名字、状态、开关都在底色里），跟悬停的底色一致、不在状态前面断开。
 
 ### 「通用」的「关于」
 
@@ -60,11 +62,11 @@
 - [x] E2（场景 4）：要的插件接口级别比本机高的插件，列表里是「不兼容」，详情顶上写「要第 N 级，本机第 M 级」。
 - [x] E3（场景 5）：关掉示例卡片插件的开关：它的卡变「需要插件「示例卡片」（已停用）」；打开开关卡恢复；`system` 的没有开关；手改 `config/plugins.json` 同样生效；设置页签随停用、启用出现和消失。
 - [x] E4（场景 7）：「关于」显示 `0.0.0` 和 `alpha` 小标和提交号；列表里每个插件的版本和通道小标。
-- [x] E5：安全模式的 host：列表顶上有提示，第三方插件状态是「安全模式」。
+- [x] E5（场景 8）：安全模式的 host：列表顶上有提示，第三方插件状态是「安全模式」、开关点得动；在安全模式下停掉一个第三方示例插件，`config/plugins.json` 改了、状态还是「安全模式」；再换成正常模式、同一个数据目录起 host，它是「已停用」。
 
 ## 设计
 
-动到 `sdk`、`client-core`、`ui` 的公开接口，按[协议变更](../development.md#协议变更)的做法写在这里；不改协议帧，不改 `host-core`。
+动到 `sdk`、`client-core`、`ui` 的公开接口，按[协议变更](../development.md#协议变更)的做法写在这里；不改协议帧；`host-core` 只有一处挪动：后台半连着失败的上限从它的私有常量改成从 `sdk` 取（`PLUGIN_MAX_FAILURES`），行为不变。
 
 ### 数据：本机 host 是插件表的唯一来源
 
@@ -104,11 +106,11 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 
 `openatelier.settings` 新增模型 `plugins-list`（列表卡）、`plugin-detail`（详情卡）：
 
-- 列表卡的模型读 `ctx.installedPlugins`、`ctx.app`、本机 host 的 `safeMode`，状态里放排好的一行行数据（纯函数 `pluginRowOf`）；命令 `setEnabled`、`open`（往右开详情，跟「快捷键」同一个场景写法）。
+- 列表卡的模型读 `ctx.installedPlugins`、`ctx.app`、本机 host 的 `safeMode` 和在线与否、`plugins` 配置里每个插件写没写停用（安全模式下的第三方插件，开关显示它），状态里放排好的一行行数据（纯函数 `pluginRowOf`）；命令 `setEnabled`、`open`（往右开详情，跟「快捷键」同一个场景写法）。
 - 详情卡的模型按插件 id 取同一份数据，状态里是排好的行（纯函数 `pluginDetailOf`）和提示；命令 `setEnabled`、`reload`。
 - 「会加的东西」从 `registered`（运行时）取，没起的从 `declared` 取；「用到的服务」从 `inject` 取，有后台半的再加 `remote`；这两样都是页面这边看得到的，不是 host 报的。
 
-页签靠 `inject` 加上 `installedPlugins`、`hosts`；「关于」的模型读本机 host 的 `pluginApi`。
+页签的 `inject` 加上 `installedPlugins`；`ctx.hosts`、`ctx.config` 是可有可无的服务，模型里用 `ctx.get` 取，没有（只测页面的）就当本机 host 不在、配置里什么都没写；「关于」的模型读本机 host 的 `pluginApi`。
 
 ### 没选的做法
 
@@ -150,7 +152,6 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 | 页面和 host 都有的插件，名字、版本、角色取页面的，host 的原样放在 `host`                                                                                     | 一份事实只有一个出处；页面真正跑的是页面这份                                                                                                                                                           |
 | `setEnabled` 在没有本机 host 时抛错，host 不在线由调用代理回 `UNAVAILABLE`                                                                                   | 调用方的界面据此把开关灰掉、写原因                                                                                                                                                                     |
 | 插件的图标取页面清单的 `icon`（`InstalledPlugin.icon`），没写或图标表里没有、以及只有后台半的，用拼图                                                        | 清单里本来就有这个字段，不用再造一份                                                                                                                                                                   |
-| 列表只有开关能开关：系统插件写「锁定」；安全模式下第三方的开关灰着，但仍显示开着                                                                             | 安全模式下配置里仍是启用，只是这次运行没起                                                                                                                                                             |
 | 详情卡里「会加的东西」每种取「实际登记的」和「清单声明的」里多的那个数；「用到的服务」是 `inject` 的，有后台半的再加「在 host 上跑代码」                     | 起着的按实际登记算，停着的也看得到声明的组件；`inject` 是页面这边看得到的，host 后台半 inject 了什么 host 不报                                                                                         |
 | 「通用」的模型 `createGeneralModel` 收 `{ version, api }`（`ctx.app` 的两项），本机 host 报的最老一级由模型自己从 `ctx.hosts` 读，没有到 host 的连接时当没报 | 模型测试不用凑整个 `ctx.app`                                                                                                                                                                           |
 | 测试里「卸掉一个插件」就是让假本机 host 报它停用，页面把前端半停掉（`createTestLocalHost`、`createTestInstalledPlugins`）                                    | 跟正式一样走 host 的状态，不留只给测试的路                                                                                                                                                             |
