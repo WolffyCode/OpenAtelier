@@ -1,11 +1,15 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import {
   descendantsOf,
   isProcessAlive,
   isProcessGroupAlive,
   listProcesses,
+  processesRunningIn,
   processesWithEnvironment,
   sendSignal,
   type ProcessEntry,
@@ -81,6 +85,44 @@ describe('按环境变量找进程', () => {
       for (const child of [marked, longer, inside, outside]) {
         child.kill('SIGKILL');
       }
+    }
+  });
+});
+
+describe('按工作目录和可执行文件找进程', () => {
+  // 引擎的 supervisor、daemon 起来以后会改自己的进程标题；macOS 上这一改把环境变量那块内存也盖了，
+  // ps -E 读不到它们的环境变量，只能靠工作目录认（engine-process.ts 的 clearEnginesUnder）
+  test('工作目录正好是它、可执行文件也对上才算：改了标题的照样找得到；目录差一截、在底下一层、可执行文件不同的都不算', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'oa-cwd-'));
+    await mkdir(join(directory, 'inside'));
+    await mkdir(`${directory}-other`);
+    const keepAlive = 'setInterval(() => {}, 1000)';
+    const node = (cwd: string, title?: string) =>
+      spawn(
+        process.execPath,
+        ['-e', title === undefined ? keepAlive : `process.title = '${title}'; ${keepAlive}`],
+        { cwd },
+      );
+    const titled = node(directory, 'Fake Supervisor');
+    const plain = node(directory);
+    const longer = node(`${directory}-other`);
+    const inside = node(join(directory, 'inside'));
+    const otherProgram = spawn('/bin/sleep', ['60'], { cwd: directory });
+    try {
+      await expect
+        .poll(() => processesRunningIn(directory, process.execPath))
+        .toEqual(expect.arrayContaining([titled.pid, plain.pid]));
+      const found = await processesRunningIn(directory, process.execPath);
+      expect(found).not.toContain(longer.pid);
+      expect(found).not.toContain(inside.pid);
+      expect(found).not.toContain(otherProgram.pid);
+      expect(found).not.toContain(process.pid);
+    } finally {
+      for (const child of [titled, plain, longer, inside, otherProgram]) {
+        child.kill('SIGKILL');
+      }
+      await rm(directory, { recursive: true, force: true });
+      await rm(`${directory}-other`, { recursive: true, force: true });
     }
   });
 });

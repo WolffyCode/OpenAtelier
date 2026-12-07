@@ -40,23 +40,45 @@ process.on('SIGTERM', () => {
 setInterval(() => {}, 1000);
 `;
 
+// 跟真引擎一样改进程标题的 supervisor 和 daemon：macOS 上改了标题，ps -E 就读不到它们的环境变量，
+// 只剩工作目录（起在引擎数据目录里）认得出。2026-12-07 调试客户端里就这样留下了孤儿引擎。
+// daemon 改好标题才报进程号：报早了它的环境变量还读得到，用例就测不到要测的
+const TITLED_SUPERVISOR = `
+import { spawn } from 'node:child_process';
+process.title = 'Fake Supervisor';
+const daemon = spawn(
+  process.execPath,
+  ['-e', "process.title = 'Fake Daemon'; console.log('titled'); setInterval(() => {}, 1000)"],
+  { stdio: ['ignore', 'pipe', 'ignore'], detached: true },
+);
+daemon.stdout.once('data', () => console.log('daemon ' + daemon.pid));
+process.on('SIGTERM', () => {
+  process.kill(daemon.pid, 'SIGKILL');
+  process.exit(0);
+});
+setInterval(() => {}, 1000);
+`;
+
 let workDirectory = '';
 
 beforeEach(async () => {
   workDirectory = await mkdtemp(join(tmpdir(), 'oa-engine-process-'));
   await writeFile(join(workDirectory, 'supervisor.mjs'), FAKE_SUPERVISOR);
   await writeFile(join(workDirectory, 'responsible-supervisor.mjs'), RESPONSIBLE_SUPERVISOR);
+  await writeFile(join(workDirectory, 'titled-supervisor.mjs'), TITLED_SUPERVISOR);
 });
 
 afterEach(async () => {
   await rm(workDirectory, { recursive: true, force: true });
 });
 
-/** 起那个「daemon 只有它自己知道」的假 supervisor，返回 daemon 的进程号。 */
-async function spawnResponsibleSupervisor(): Promise<{ engine: EngineProcess; daemon: number }> {
+/** 起一个会自己带走 daemon 的假 supervisor（默认是「daemon 只有它自己知道」那个），返回 daemon 的进程号。 */
+async function spawnResponsibleSupervisor(
+  script = 'responsible-supervisor.mjs',
+): Promise<{ engine: EngineProcess; daemon: number }> {
   const outputLogPath = join(workDirectory, 'engine-output.log');
   const engine = EngineProcess.spawn({
-    supervisorEntrypoint: join(workDirectory, 'responsible-supervisor.mjs'),
+    supervisorEntrypoint: join(workDirectory, script),
     engineHome: workDirectory,
     environment: { PATH: process.env.PATH ?? '', [ENGINE_HOME_VARIABLE]: workDirectory },
     outputLogPath,
@@ -132,6 +154,28 @@ test('起自己的引擎之前，上一个 host 留下的引擎（带着同一�
 
   expect(isProcessAlive(engine.pid)).toBe(false);
   // supervisor 收到 SIGTERM 时自己带走了 daemon
+  expect(isProcessAlive(daemon)).toBe(false);
+});
+
+test('上一个 host 留下的引擎改了进程标题、读不到环境变量：按工作目录认出来，supervisor 和 daemon 都清掉', async () => {
+  const { engine, daemon } = await spawnResponsibleSupervisor('titled-supervisor.mjs');
+  expect(isProcessAlive(engine.pid)).toBe(true);
+  expect(isProcessAlive(daemon)).toBe(true);
+
+  await clearEnginesUnder(workDirectory);
+
+  expect(isProcessAlive(engine.pid)).toBe(false);
+  expect(isProcessAlive(daemon)).toBe(false);
+});
+
+test('supervisor 崩了、留下改了标题的 daemon：停的时候按工作目录认出来清掉', async () => {
+  const { engine, daemon } = await spawnResponsibleSupervisor('titled-supervisor.mjs');
+  process.kill(engine.pid, 'SIGKILL');
+  await engine.exited;
+  expect(isProcessAlive(daemon)).toBe(true);
+
+  await engine.stop();
+
   expect(isProcessAlive(daemon)).toBe(false);
 });
 
