@@ -44,7 +44,7 @@ function setUp() {
   const cardTypes = new CardTypeRegistryService(root);
   const overlays = new OverlayRegistryService(root);
   const catalog = new ShortcutCatalogService(root, { components, cardTypes, overlays });
-  return { components, cardTypes, overlays, catalog };
+  return { root, components, cardTypes, overlays, catalog };
 }
 
 describe('快捷键清单（需求 0048）', () => {
@@ -154,5 +154,99 @@ describe('快捷键清单（需求 0048）', () => {
     unsubscribe();
     components.register(component('openatelier.agents/chat'));
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+});
+
+const QUICK_OPEN = {
+  id: 'openatelier.files/quick-open',
+  title: '快速打开文件',
+  keys: ['Meta+P'],
+  run: () => undefined,
+};
+
+describe('插件登记的全局快捷键（需求 0089）', () => {
+  test('登记了就列在外壳那一组最后，完整 id 是 shell:<id>；撤掉就不列；前后都通知订阅者', async () => {
+    const { catalog } = setUp();
+    const listener = vi.fn<() => void>();
+    catalog.subscribe(listener);
+    const unregister = catalog.register(QUICK_OPEN);
+    expect(listener).toHaveBeenCalledTimes(1);
+    const [shell] = catalog.list();
+    expect(shell?.shortcuts.at(-1)).toEqual({
+      id: 'shell:openatelier.files/quick-open',
+      title: '快速打开文件',
+      keys: ['Meta+P'],
+      layer: 'global',
+    });
+    expect(shell?.shortcuts).toHaveLength(Object.keys(SHELL_SHORTCUTS).length + 1);
+    await unregister();
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(catalog.list()[0]?.shortcuts).toHaveLength(Object.keys(SHELL_SHORTCUTS).length);
+  });
+
+  test('插件在 apply 里经 ctx.shortcuts 登记：插件卸掉时自动撤掉', async () => {
+    const { catalog, root } = setUp();
+    const installed = await new Promise<{ dispose: () => Promise<void> }>((resolve) => {
+      const fiber = root.plugin({
+        name: 'openatelier.files',
+        inject: ['shortcuts'],
+        apply(ctx: Context) {
+          ctx.shortcuts.register(QUICK_OPEN);
+          resolve({ dispose: () => fiber.dispose() });
+        },
+      });
+    });
+    expect(catalog.globalShortcuts().map((shortcut) => shortcut.id)).toEqual([
+      'shell:openatelier.files/quick-open',
+    ]);
+    await installed.dispose();
+    expect(catalog.globalShortcuts()).toEqual([]);
+  });
+
+  test('按键分发拿到的：完整 id、默认键和登记时给的 run', () => {
+    const { catalog } = setUp();
+    const run = vi.fn<() => void>();
+    catalog.register({ ...QUICK_OPEN, run });
+    const [global] = catalog.globalShortcuts();
+    expect(global).toMatchObject({ id: 'shell:openatelier.files/quick-open', keys: ['Meta+P'] });
+    global?.run();
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  test('run 抛错、返回的 Promise 失败：只记日志，不往按键分发里抛', async () => {
+    const { catalog } = setUp();
+    catalog.register({
+      ...QUICK_OPEN,
+      run: () => {
+        throw new Error('坏了');
+      },
+    });
+    catalog.register({
+      ...QUICK_OPEN,
+      id: 'openatelier.files/later',
+      keys: ['Meta+Shift+P'],
+      run: () => Promise.reject(new Error('也坏了')),
+    });
+    const [throwing, rejecting] = catalog.globalShortcuts();
+    expect(() => throwing?.run()).not.toThrow();
+    expect(() => rejecting?.run()).not.toThrow();
+    await Promise.resolve();
+  });
+
+  test('id 不是类型 id 的写法、登记过了、键写法不对、默认键跟外壳或别人的全局键撞了，都登记不上', () => {
+    const { catalog } = setUp();
+    catalog.register(QUICK_OPEN);
+    expect(() => catalog.register({ ...QUICK_OPEN, id: 'quickOpen' })).toThrow(/quickOpen/u);
+    expect(() => catalog.register(QUICK_OPEN)).toThrow(/已经登记过了/u);
+    expect(() =>
+      catalog.register({ ...QUICK_OPEN, id: 'openatelier.files/broken', keys: ['Meta+Nope'] }),
+    ).toThrow(/写得不对/u);
+    expect(() =>
+      catalog.register({ ...QUICK_OPEN, id: 'openatelier.files/insert', keys: ['Mod+D'] }),
+    ).toThrow(/Meta\+D/u);
+    expect(() =>
+      catalog.register({ ...QUICK_OPEN, id: 'openatelier.agents/quick', keys: ['Meta+P'] }),
+    ).toThrow(/快速打开文件/u);
+    expect(catalog.globalShortcuts()).toHaveLength(1);
   });
 });

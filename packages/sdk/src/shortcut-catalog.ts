@@ -10,7 +10,22 @@ export interface CatalogedShortcut {
   readonly layer: ShortcutLayer;
 }
 
-/** 同一处声明的快捷键：外壳、一个组件、或者一个弹层。 */
+/**
+ * 插件登记的全局快捷键（需求 0089）：在画布上，焦点在哪都能按，跟外壳的键一样排在最外层，焦点所在页签的组件声明了
+ * 同一个键时归组件。开着菜单、确认框、插件弹层、拖动中、设置开着时不调 `run`。列在外壳那一组里，跟外壳的键一起查冲突，
+ * 用户能在设置里改键。
+ */
+export interface GlobalShortcut {
+  /** 类型 id 的写法（`openatelier.files/quick-open`）；完整 id 是 `shell:<id>`，用户改的键按完整 id 存。 */
+  readonly id: string;
+  readonly title: DisplayText;
+  /** 默认键，写法跟组件的快捷键一样（`Mod+P`）。 */
+  readonly keys: readonly string[];
+  /** 按下时调。抛错或返回的 Promise 失败时外壳只记日志，要提示用户自己提示。 */
+  run(): void | Promise<void>;
+}
+
+/** 同一处声明的快捷键：外壳（连同插件登记的全局快捷键）、一个组件、或者一个弹层。 */
 export interface ShortcutGroup {
   /** 所属：外壳是 `shell`，组件、弹层是它们的类型 id。 */
   readonly owner: string;
@@ -22,8 +37,13 @@ export interface ShortcutGroup {
 
 /** 快捷键清单 `ctx.shortcuts`（需求 0048）：现在能用的全部快捷键，都从声明来，不另存一份。 */
 export interface ShortcutCatalog {
-  /** 外壳排第一，其余按所属的 id 排；没声明快捷键的组件、弹层不在里面。 */
+  /** 外壳排第一（插件登记的全局快捷键按登记先后排在外壳自己的后面），其余按所属的 id 排；没声明快捷键的组件、弹层不在里面。 */
   list(): readonly ShortcutGroup[];
+  /**
+   * 登记一条全局快捷键；返回撤掉登记的函数。登记是调用方 fiber 上的副作用，插件卸掉时自动撤掉。
+   * @throws id 不是类型 id 的写法、登记过了，键写法不对，默认键跟外壳的或已登记的全局快捷键撞了时
+   */
+  register(shortcut: GlobalShortcut): () => Promise<void>;
   /** 装上、卸掉了组件或弹层就调 `listener`；返回取消订阅的函数。 */
   subscribe(listener: () => void): () => void;
 }
