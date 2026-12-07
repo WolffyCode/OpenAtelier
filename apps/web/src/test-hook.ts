@@ -134,7 +134,6 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
     overlays: overlaysHookOf(runtime),
     plugins: {
       list: () => runtime.installedPlugins.list(),
-      setEnabled: (pluginId, isEnabled) => runtime.installedPlugins.setEnabled(pluginId, isEnabled),
     },
     filePicker: sources.filePicker,
   };

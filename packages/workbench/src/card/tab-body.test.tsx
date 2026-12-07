@@ -1,5 +1,12 @@
 import '@openatelier/ui/theme.css';
-import { testManifestOf, type GridRect, type WorkbenchRuntime } from '@openatelier/client-core';
+import {
+  createTestLocalHost,
+  startWorkbench,
+  testHostReport,
+  testManifestOf,
+  type GridRect,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
 import { defineComponent, type CardId, type Context } from '@openatelier/sdk';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -18,6 +25,7 @@ import {
   placeCard,
   renderWorkbench,
   testNote,
+  testWorkbenchOptions,
 } from '../testing.tsx';
 
 const NOTE_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
@@ -147,8 +155,13 @@ describe('组件打不开', () => {
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 
-  test('组件是某个插件声明的：写出需要哪个插件、它现在怎么了；启用以后自己显示出来（需求 0106）', async () => {
-    const { runtime } = await renderWorkbench();
+  test('组件是某个插件声明的：写出需要哪个插件、它现在怎么了；本机 host 报它运行以后自己显示出来（需求 0106、0111）', async () => {
+    const options = testWorkbenchOptions();
+    const host = createTestLocalHost({ root: options.root });
+    const runtime = await startWorkbench(options);
+    runtime.components.register(testNote.component);
+    runtime.cardTypes.register(testNote.cardType);
+    await renderWorkbench({ runtime });
     await placeCard(runtime, NOTE_CARD);
     const later = defineComponent({
       model: { ...testNote.component.model, type: LATER_TYPE },
@@ -171,7 +184,7 @@ describe('组件打不开', () => {
     const card = await createCardWithComponent(runtime, LATER_TYPE);
     const notice = cardLocator(card).getByRole('alert');
     await expect.element(notice).toMatchTextContent(`需要插件「晚到的卡」（已停用）${LATER_TYPE}`);
-    await runtime.installedPlugins.setEnabled(LATER_PLUGIN, true);
+    host.report([testHostReport(LATER_PLUGIN, 'running')]);
     await expect.element(cardLocator(card).getByRole('textbox')).toBeInTheDocument();
   });
 

@@ -1,5 +1,5 @@
 import type { TabContent } from '@openatelier/client-core';
-import { formatMessage, type PluginState, type TabId } from '@openatelier/sdk';
+import { formatMessage, isPluginState, type PluginState, type TabId } from '@openatelier/sdk';
 import {
   Button,
   themeTokens,
@@ -61,10 +61,11 @@ function MissingComponentNotice(props: { readonly componentId: string }): ReactN
   if (plugin === undefined) {
     return <Notice title={text.contentMissing} detail={props.componentId} />;
   }
-  const title = formatMessage(text.needsPlugin, {
-    name: display(plugin.name),
-    state: text[PLUGIN_STATE_TEXT[plugin.state]],
-  });
+  // host 可能报更新的状态，不认识的原样写出来
+  const stateText = isPluginState(plugin.state)
+    ? text[PLUGIN_STATE_TEXT[plugin.state]]
+    : formatMessage(text.pluginUnknown, { state: plugin.state });
+  const title = formatMessage(text.needsPlugin, { name: display(plugin.name), state: stateText });
   return <Notice title={title} detail={props.componentId} />;
 }
 

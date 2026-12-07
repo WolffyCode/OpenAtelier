@@ -127,7 +127,12 @@ export {
   type PluginSource,
 } from './plugins/installed-plugins-service.ts';
 export { PluginRoster, type PluginActivity, type PluginIdentity } from './plugins/plugin-roster.ts';
-export { testManifestOf } from './plugins/testing.ts';
+export {
+  createTestLocalHost,
+  testHostReport,
+  testManifestOf,
+  type TestLocalHost,
+} from './plugins/testing.ts';
 export { OverlayRegistryService, type OverlaySession } from './overlays/overlay-service.ts';
 export type { FocusEvent, OpenEvent, TabSource } from './runtime/open-router.ts';
 export { CardTypeRegistryService } from './registries/card-type-registry.ts';

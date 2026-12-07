@@ -148,6 +148,11 @@
   background: color-mix(in srgb, var(--oa-warning) 11%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-warning) 32%, transparent);
 }
+/* 出了错：同一个样子，换成红色的令牌 */
+.noticeDanger {
+  background: color-mix(in srgb, var(--oa-danger) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-danger) 32%, transparent);
+}
 .noticeText {
   flex-basis: 100%;
   line-height: 1.55;
@@ -198,6 +203,10 @@
 }
 .switch[aria-checked='true']::after {
   translate: 14px 0;
+}
+.switch:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 /* 几块面板（需求 0081）：卡够宽时并排，窄了上下排 */
 .panels {

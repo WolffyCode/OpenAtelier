@@ -128,7 +128,7 @@ plugins/<名字>/
 | `client-core`      | `src/settings/`：登记表（`settings-tab-registry.ts`）、开着哪个页签和哪些卡（`settings-page.ts`）、每张卡的模型（`settings-contents.ts`）；`src/shortcuts/`：快捷键清单。`ctx.open` 从调用方认出是设置里的卡还是画布上的页签（`runtime/open-service.ts`） |
 | `ui`               | `settings-parts.tsx`：画设置用的零件（标题、小节、一行设置、列表、开关、下拉框、提示条），和列表用来标出当前项的 `useIsOpenNext`                                                                                                                          |
 | `workbench`        | `src/settings/`：设置页；卡的「框 + 内容区」跟画布共用 `card/card-box.tsx`、`card/tab-content.tsx`                                                                                                                                                        |
-| `plugins/settings` | 系统的两个页签「通用」「快捷键」；改键的规则（哪些不能用、跟谁重、谁盖住谁）在 `models/shortcut-rules.ts`                                                                                                                                                 |
+| `plugins/settings` | 系统的四个页签「通用」（含「关于」）「外观」「快捷键」「插件」；改键的规则（哪些不能用、跟谁重、谁盖住谁）在 `models/shortcut-rules.ts`；「插件」页签（需求 0111）的列表、详情要画什么是 `models/plugin-data.ts` 里的纯函数                               |
 
 给组件加设置怎么写见 [plugins.md](plugins.md)。设置里的卡不进画布的布局，也不存；设置的值由插件自己读写。
 

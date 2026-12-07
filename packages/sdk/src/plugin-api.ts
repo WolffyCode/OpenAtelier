@@ -14,6 +14,12 @@ export const PLUGIN_API_LEVEL = 1;
 /** 还认的最老一级：插件构建时的级别低于它，用到的接口已经被删改，不装。 */
 export const PLUGIN_API_MIN_LEVEL = 1;
 
+/**
+ * host 起一个插件的后台半，连着失败这么多次就停下，不再自动重起，等主人「重新加载」或改启用配置（需求 0107）。
+ * host 靠它停、「已安装」靠它写「本次运行不再自动重试」，是同一个数。
+ */
+export const PLUGIN_MAX_FAILURES = 3;
+
 /** 插件的两半各跑在哪：前端半在页面里，后台半在 host 进程里。 */
 export type PluginSide = 'client' | 'host';
 
@@ -251,11 +257,36 @@ export const PLUGIN_STATES = [
 /** 插件的状态，见 {@link PLUGIN_STATES}。 */
 export type PluginState = (typeof PLUGIN_STATES)[number];
 
+// host 让插件的前端半停着的状态：主人停用了，或者安全模式下第三方插件不起
+const STOPPED_BY_HOST: readonly string[] = ['disabled', 'safe-mode'];
+
+/**
+ * host 报的这个状态是不是它让插件停着：`disabled`、`safe-mode`。页面看到这两种就停插件的前端半，其余状态（`failed`、
+ * `waiting`、`incompatible`）后台半的毛病不拖垮前端半；界面也据此认出「前端停着是 host 让的」，不当成两边对不上。
+ * 状态是 host 报来的任意字符串，不认识的不算。
+ */
+export function isStoppedByHost(state: string): boolean {
+  return STOPPED_BY_HOST.includes(state);
+}
+
+/** 是不是本机认得的插件状态；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
+export function isPluginState(value: string): value is PluginState {
+  return PLUGIN_STATES.some((state) => state === value);
+}
+
 /**
  * 插件的角色：出厂清单里写的 `system`（设置分在「系统」，不能停用）、`builtin`（随软件出厂，能停用），
  * 不在出厂清单里的是 `third-party`。是软件认的，插件不能自报。
  */
-export type PluginRole = 'system' | 'builtin' | 'third-party';
+export const PLUGIN_ROLES = ['system', 'builtin', 'third-party'] as const;
+
+/** 插件的角色，见 {@link PLUGIN_ROLES}。 */
+export type PluginRole = (typeof PLUGIN_ROLES)[number];
+
+/** 是不是本机认得的插件角色；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
+export function isPluginRole(value: string): value is PluginRole {
+  return PLUGIN_ROLES.some((role) => role === value);
+}
 
 /** 框架按调用方 fiber 识别出的插件身份；服务权限检查共用，插件不能自报。 */
 export interface PluginCaller {
@@ -313,6 +344,11 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */
 export type PluginDiagnosticCode = (typeof PLUGIN_DIAGNOSTIC_CODES)[number];
+
+/** 是不是本机认得的诊断码；host 可能报更新的码，界面碰到不认识的原样显示。 */
+export function isPluginDiagnosticCode(value: string): value is PluginDiagnosticCode {
+  return PLUGIN_DIAGNOSTIC_CODES.some((code) => code === value);
+}
 
 /** 给插件记的一条诊断：「已安装」详情里列出来。 */
 export interface PluginDiagnostic {
