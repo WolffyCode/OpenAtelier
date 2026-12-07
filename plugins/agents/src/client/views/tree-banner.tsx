@@ -72,6 +72,10 @@ const NOTICE_MESSAGES = {
   renameFailed: 'renameFailed',
   archiveFailed: 'archiveFailed',
   unarchiveFailed: 'unarchiveFailed',
+  markReadFailed: 'markReadFailed',
+  forkFailed: 'forkFailed',
+  revealFailed: 'revealFailed',
+  copyFailed: 'copyFailed',
 } as const satisfies Record<TreeNotice['kind'], keyof ReturnType<typeof treeMessages.pick>>;
 
 /** 顶上的提示：哪件事没成、原因，点「知道了」关掉。 */
@@ -81,10 +85,11 @@ export function NoticeBar(props: {
 }): ReactNode {
   const text = useText(treeMessages);
   const { notice } = props;
+  const values = 'reason' in notice ? { reason: notice.reason } : {};
   return (
     <div className={styles.notice} role={ALERT_ROLE}>
       <span className={styles.bannerText}>
-        {formatMessage(text[NOTICE_MESSAGES[notice.kind]], { reason: notice.reason })}
+        {formatMessage(text[NOTICE_MESSAGES[notice.kind]], values)}
       </span>
       <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onDismiss}>
         {text.dismiss}

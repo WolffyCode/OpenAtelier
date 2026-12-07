@@ -1,6 +1,7 @@
 import type { Agent, AgentId, HostId, WorkspaceId } from '@openatelier/sdk';
 import {
   conversationState,
+  isUnread,
   mostUrgentState,
   type ConversationState,
 } from './conversation-state.ts';
@@ -18,8 +19,8 @@ export interface TreeConversation {
   readonly agent: Agent;
 }
 
-/** 两个分区：「项目」放这棵树加的目录，「对话」放不带目录的对话。 */
-type TreeSection = 'projects' | 'chats';
+/** 三个分区：「置顶」放置顶的对话（有才出），「项目」放这棵树加的目录，「对话」放不带目录的对话。 */
+type TreeSection = 'pinned' | 'projects' | 'chats';
 
 /** 列表上的一行。`key` 在一棵树里唯一，收起、展开、选中、键盘走到哪都按它认；`parentKey` 是它所在的项目或分区。 */
 export type TreeRow =
@@ -46,6 +47,8 @@ export type TreeRow =
       readonly state: ConversationState;
       /** 这个项目里归档了几个对话。 */
       readonly archivedCount: number;
+      /** 这个项目里跑完了没看、出错了没看的有几个。 */
+      readonly unreadCount: number;
     }
   | {
       readonly kind: 'conversation';
@@ -57,6 +60,9 @@ export type TreeRow =
       readonly state: ConversationState;
       /** 行尾显示的时间：最后一次发消息的时间，没发过用创建时间。 */
       readonly time: string;
+      readonly isPinned: boolean;
+      /** 它所在项目的路径；不带目录的对话为 `null`。 */
+      readonly folderPath: string | null;
     }
   | {
       readonly kind: 'showMore';
@@ -66,8 +72,6 @@ export type TreeRow =
     }
   | { readonly kind: 'showLess'; readonly key: string; readonly parentKey: string }
   | { readonly kind: 'empty'; readonly key: string; readonly parentKey: string }
-  /** 列表最底下的「已归档 N ›」，点了进已归档视图。 */
-  | { readonly kind: 'archivedEntry'; readonly key: string; readonly count: number }
   /** 已归档视图里一组的标题：项目名；`name` 为 `null` 是不带目录的对话，显示成「对话」。 */
   | { readonly kind: 'archivedGroup'; readonly key: string; readonly name: string | null }
   /** 已归档视图里的一个对话。 */
@@ -85,11 +89,12 @@ export type TreeRow =
 /** 列表上的一个对话。 */
 type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
 
-/** 一棵树怎么摆：加了哪些项目和先后、收起了什么、哪几处点过「显示更多」、选中了哪一行。 */
+/** 一棵树怎么摆：加了哪些项目和先后、收起了什么、哪几处点过「显示更多」、置顶了哪些对话和先后、选中了哪一行。 */
 export interface TreeView {
   readonly projects: readonly TreeProject[];
   readonly collapsedKeys: readonly string[];
   readonly expandedKeys: readonly string[];
+  readonly pinnedKeys: readonly string[];
   readonly selectedKey: string | null;
 }
 
@@ -116,10 +121,11 @@ export const EMPTY_TREE_DATA: TreeData = {
 export const FIRST_SHOWN = 5;
 
 /** 分区的 key。 */
-export const SECTION_KEYS = { projects: 'section/projects', chats: 'section/chats' } as const;
-
-/** 列表最底下「已归档 N ›」那一行的 key。 */
-export const ARCHIVED_ENTRY_KEY = 'archived/entry';
+export const SECTION_KEYS = {
+  pinned: 'section/pinned',
+  projects: 'section/projects',
+  chats: 'section/chats',
+} as const;
 
 /** 一个目录在树里的 key，收起、展开、选中都按它认。 */
 export function projectKeyOf(ref: {
@@ -207,12 +213,22 @@ export function groupConversations(
   return { byProject, chats };
 }
 
-function conversationRow(conversation: TreeConversation, parentKey: string): ConversationRow {
+/** 一个对话放在哪：所在的项目或分区（行的 `parentKey`），它所在项目的路径（不带目录的为 `null`）。 */
+interface ConversationPlace {
+  readonly parentKey: string;
+  readonly folderPath: string | null;
+  readonly isPinned: boolean;
+}
+
+function conversationRow(
+  conversation: TreeConversation,
+  place: ConversationPlace,
+): ConversationRow {
   const { hostId, agent } = conversation;
   return {
     kind: 'conversation',
     key: conversationKeyOf(hostId, agent.id),
-    parentKey,
+    ...place,
     hostId,
     agentId: agent.id,
     title: agent.title,
@@ -227,10 +243,13 @@ function conversationRow(conversation: TreeConversation, parentKey: string): Con
  */
 function rowsOfGroup(
   group: readonly TreeConversation[],
-  parentKey: string,
+  place: Omit<ConversationPlace, 'isPinned'>,
   view: Pick<TreeView, 'expandedKeys' | 'selectedKey'>,
 ): TreeRow[] {
-  const rows = group.map((conversation) => conversationRow(conversation, parentKey));
+  const { parentKey } = place;
+  const rows = group.map((conversation) =>
+    conversationRow(conversation, { ...place, isPinned: false }),
+  );
   const isExpanded = view.expandedKeys.includes(parentKey);
   const isShowingAll = rows.length <= FIRST_SHOWN || isExpanded;
   const shownRows = isShowingAll
@@ -253,8 +272,74 @@ function stateOfGroup(group: readonly TreeConversation[]): ConversationState {
   return mostUrgentState(group.map((conversation) => conversationState(conversation.agent)));
 }
 
+function unreadCountOf(group: readonly TreeConversation[]): number {
+  return group.filter((conversation) => isUnread(conversationState(conversation.agent))).length;
+}
+
+/** 项目的路径：目录记录里规范化后的，还没拿到时用树里存的。 */
+function projectPathOf(project: TreeProject, data: TreeData): string {
+  return data.workspaces[projectKeyOf(project)]?.path ?? project.path;
+}
+
+/** 一个置顶的对话，连同它所在项目的路径（不带目录的为 `null`）。 */
+interface PinnedConversation {
+  readonly conversation: TreeConversation;
+  readonly folderPath: string | null;
+}
+
+/**
+ * 从分好的对话里拿出置顶的：按置顶的先后排，只要这棵树里的（项目移除了、对话归档了的不要）；
+ * 剩下的是各处照常列的。
+ */
+function splitPinned(
+  view: Pick<TreeView, 'projects' | 'pinnedKeys'>,
+  data: TreeData,
+  active: ConversationsByPlace,
+): { readonly pinned: PinnedConversation[]; readonly rest: ConversationsByPlace } {
+  const pinnedKeys = new Set(view.pinnedKeys);
+  const isPinned = ({ hostId, agent }: TreeConversation) =>
+    pinnedKeys.has(conversationKeyOf(hostId, agent.id));
+  const found = new Map<string, PinnedConversation>();
+  const remember = (conversation: TreeConversation, folderPath: string | null): void => {
+    found.set(conversationKeyOf(conversation.hostId, conversation.agent.id), {
+      conversation,
+      folderPath,
+    });
+  };
+  for (const project of view.projects) {
+    const group = active.byProject.get(projectKeyOf(project)) ?? [];
+    group.filter(isPinned).forEach((each) => remember(each, projectPathOf(project, data)));
+  }
+  active.chats.filter(isPinned).forEach((each) => remember(each, null));
+  const pinned = view.pinnedKeys.map((key) => found.get(key)).filter((each) => each !== undefined);
+  const byProject = new Map(
+    [...active.byProject].map(([key, group]) => [key, group.filter((each) => !isPinned(each))]),
+  );
+  return { pinned, rest: { byProject, chats: active.chats.filter((each) => !isPinned(each)) } };
+}
+
+// 「置顶」一组：不能收起，没有置顶的对话时整组不出
+function pinnedRows(pinned: readonly PinnedConversation[]): TreeRow[] {
+  if (pinned.length === 0) {
+    return [];
+  }
+  const header: TreeRow = {
+    kind: 'section',
+    key: SECTION_KEYS.pinned,
+    section: 'pinned',
+    isCollapsed: false,
+    isEmpty: false,
+    state: stateOfGroup(pinned.map((each) => each.conversation)),
+    archivedCount: 0,
+  };
+  const rows = pinned.map(({ conversation, folderPath }) =>
+    conversationRow(conversation, { parentKey: SECTION_KEYS.pinned, folderPath, isPinned: true }),
+  );
+  return [header, ...rows];
+}
+
 interface SectionContent {
-  readonly section: TreeSection;
+  readonly section: Exclude<TreeSection, 'pinned'>;
   readonly children: readonly TreeRow[];
   /** 里面最要紧的状态。 */
   readonly state: ConversationState;
@@ -284,28 +369,40 @@ function sectionRows(content: SectionContent, view: TreeView): TreeRow[] {
   return [header, ...children];
 }
 
+/** 分好处的对话：`all` 是没归档的全部，`shown` 是拿掉置顶后各处照常列的，`archived` 是归档了的。 */
+interface Places {
+  readonly all: ConversationsByPlace;
+  readonly shown: ConversationsByPlace;
+  readonly archived: ConversationsByPlace;
+}
+
 function projectRows(
   project: TreeProject,
   layout: { readonly view: TreeView; readonly data: TreeData },
-  places: { readonly active: ConversationsByPlace; readonly archived: ConversationsByPlace },
+  places: Places,
 ): TreeRow[] {
   const { view, data } = layout;
   const key = projectKeyOf(project);
-  const group = places.active.byProject.get(key) ?? [];
+  const group = places.shown.byProject.get(key) ?? [];
   const isCollapsed = view.collapsedKeys.includes(key);
+  const path = projectPathOf(project, data);
   const header: TreeRow = {
     kind: 'project',
     key,
     parentKey: SECTION_KEYS.projects,
     project,
     name: projectNameOf(project, data),
-    path: data.workspaces[key]?.path ?? project.path,
+    path,
     conversationCount: group.length,
     isCollapsed,
     state: stateOfGroup(group),
     archivedCount: places.archived.byProject.get(key)?.length ?? 0,
+    unreadCount: unreadCountOf(places.all.byProject.get(key) ?? []),
   };
-  return isCollapsed ? [header] : [header, ...rowsOfGroup(group, key, view)];
+  if (isCollapsed) {
+    return [header];
+  }
+  return [header, ...rowsOfGroup(group, { parentKey: key, folderPath: path }, view)];
 }
 
 function countOf(groups: Iterable<readonly TreeConversation[]>): number {
@@ -313,39 +410,40 @@ function countOf(groups: Iterable<readonly TreeConversation[]>): number {
 }
 
 /**
- * 整棵树从上到下的行：「项目」分区（每个项目和它下面的对话）、「对话」分区（不带目录的对话）。
- * 收起的不往下展开；空的分区多一行「暂时为空」。这两处有归档的对话时，最底下一行「已归档 N ›」。
+ * 整棵树从上到下的行：有置顶的对话时最上面是「置顶」一组，然后「项目」分区（每个项目和它下面的对话）、
+ * 「对话」分区（不带目录的对话）。置顶的对话不在原来的地方再列；收起的不往下展开；空的分区多一行「暂时为空」。
  */
 export function treeRowsOf(view: TreeView, data: TreeData): TreeRow[] {
-  const active = groupConversations(view, data);
-  const archived = groupByPlace(view, data, data.archived);
+  const all = groupConversations(view, data);
+  const { pinned, rest: shown } = splitPinned(view, data, all);
+  const places = { all, shown, archived: groupByPlace(view, data, data.archived) };
   const projectChildren = view.projects.flatMap((project) =>
-    projectRows(project, { view, data }, { active, archived }),
+    projectRows(project, { view, data }, places),
   );
-  const projectsArchivedCount = countOf(archived.byProject.values());
-  const archivedCount = projectsArchivedCount + archived.chats.length;
-  const rows = [
+  const chatChildren = rowsOfGroup(
+    shown.chats,
+    { parentKey: SECTION_KEYS.chats, folderPath: null },
+    view,
+  );
+  return [
+    ...pinnedRows(pinned),
     ...sectionRows(
       {
         section: 'projects',
         children: projectChildren,
-        state: mostUrgentState([...active.byProject.values()].map(stateOfGroup)),
-        archivedCount: projectsArchivedCount,
+        state: mostUrgentState([...shown.byProject.values()].map(stateOfGroup)),
+        archivedCount: countOf(places.archived.byProject.values()),
       },
       view,
     ),
     ...sectionRows(
       {
         section: 'chats',
-        children: rowsOfGroup(active.chats, SECTION_KEYS.chats, view),
-        state: stateOfGroup(active.chats),
-        archivedCount: archived.chats.length,
+        children: chatChildren,
+        state: stateOfGroup(shown.chats),
+        archivedCount: places.archived.chats.length,
       },
       view,
     ),
   ];
-  if (archivedCount === 0) {
-    return rows;
-  }
-  return [...rows, { kind: 'archivedEntry', key: ARCHIVED_ENTRY_KEY, count: archivedCount }];
 }

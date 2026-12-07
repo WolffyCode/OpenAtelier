@@ -1,76 +1,158 @@
 import { describe, expect, test } from 'vitest';
-import { agentIn, project, treeData } from './test-agents.ts';
+import { agentIn, HOST, project, treeData } from './test-agents.ts';
 import { archivedRowsOf } from './tree-archived.ts';
-import { menuOfRow } from './tree-menus.ts';
-import { treeRowsOf, type TreeRow } from './tree-rows.ts';
+import { menuOfRow, type TreeMenuEntry } from './tree-menus.ts';
+import { conversationKeyOf, treeRowsOf, type TreeRow, type TreeView } from './tree-rows.ts';
 
-function idsOf(row: TreeRow | undefined): string[] {
+function namesOf(entries: readonly TreeMenuEntry[]): string[] {
+  return entries.map((entry) => {
+    if (entry.kind === 'separator') {
+      return '-';
+    }
+    if (entry.kind === 'submenu') {
+      return `${entry.letter} ${entry.id} › ${namesOf(entry.entries).join(' ')}`;
+    }
+    return `${entry.letter} ${entry.id}`;
+  });
+}
+
+function requireRow(row: TreeRow | undefined): TreeRow {
   if (row === undefined) {
     throw new Error('少了一行');
   }
-  return menuOfRow(row).map((entry) =>
-    entry.kind === 'item' ? `${entry.letter} ${entry.id}` : '-',
-  );
+  return row;
 }
 
-describe('右键菜单', () => {
-  const rows = treeRowsOf(
-    { projects: [project('repo')], collapsedKeys: [], expandedKeys: [], selectedKey: null },
-    treeData([agentIn('repo', { status: 'running' }), agentIn('repo', { title: '空闲的' })]),
-  );
+function menuNamesOf(row: TreeRow | undefined): string[] {
+  return namesOf(menuOfRow(requireRow(row)));
+}
 
-  test('对话：在对话卡中打开、在新的对话卡中打开、重命名、归档；运行中多一项停止这一轮回复', () => {
-    const [running, idle] = rows.filter((row) => row.kind === 'conversation');
-    expect(idsOf(running)).toEqual([
+const VIEW: TreeView = {
+  projects: [project('repo')],
+  collapsedKeys: [],
+  expandedKeys: [],
+  pinnedKeys: [],
+  selectedKey: null,
+};
+
+function conversationsOf(rows: readonly TreeRow[]): TreeRow[] {
+  return rows.filter((row) => row.kind === 'conversation');
+}
+
+describe('对话的菜单', () => {
+  test('项目里的空闲对话：打开｜置顶｜分叉、拷贝 ›｜在访达中显示工作目录｜重命名、归档', () => {
+    const rows = treeRowsOf(VIEW, treeData([agentIn('repo', { title: '空闲的' })]));
+    expect(menuNamesOf(conversationsOf(rows)[0])).toEqual([
       'O openConversation',
       'N openConversationInNewCard',
       '-',
-      'R renameConversation',
+      'P pinConversation',
       '-',
-      'S stopConversation',
-      'A archiveConversation',
-    ]);
-    expect(idsOf(idle)).toEqual([
-      'O openConversation',
-      'N openConversationInNewCard',
+      'D forkConversation',
+      'C copy › T copyTitle I copyConversationId P copyFolderPath',
+      '-',
+      'F revealWorkingFolder',
       '-',
       'R renameConversation',
-      '-',
       'A archiveConversation',
     ]);
   });
 
-  test('项目：在这个目录新建对话、从这棵树移除；分区标题各有各的；「暂时为空」没有菜单', () => {
-    expect(idsOf(rows.find((row) => row.kind === 'project'))).toEqual([
+  test('在跑的：多一项停止这一轮回复，归档叫停止并归档', () => {
+    const rows = treeRowsOf(VIEW, treeData([agentIn('repo', { status: 'running' })]));
+    expect(menuNamesOf(conversationsOf(rows)[0]).slice(-3)).toEqual([
+      'R renameConversation',
+      'S stopConversation',
+      'A stopAndArchiveConversation',
+    ]);
+  });
+
+  test('跑完了没看、出错了没看的多一项标为已读；要输入的、看过的没有', () => {
+    const rows = treeRowsOf(
+      VIEW,
+      treeData([
+        agentIn('repo', { requiresAttention: true, attentionReason: 'finished' }),
+        agentIn('repo', { requiresAttention: true, attentionReason: 'error' }),
+        agentIn('repo', { requiresAttention: true, attentionReason: 'permission' }),
+        agentIn('repo'),
+      ]),
+    );
+    const secondGroups = conversationsOf(rows).map((row) => menuNamesOf(row).slice(3, 5));
+    expect(secondGroups).toEqual([
+      ['P pinConversation', 'U markRead'],
+      ['P pinConversation', 'U markRead'],
+      ['P pinConversation', '-'],
+      ['P pinConversation', '-'],
+    ]);
+  });
+
+  test('不带目录的、没标题的：拷贝里没有目录路径、对话标题，也没有在访达中显示', () => {
+    const rows = treeRowsOf(VIEW, treeData([agentIn('scratch', { title: null })], ['scratch']));
+    expect(menuNamesOf(conversationsOf(rows)[0])).toEqual([
+      'O openConversation',
+      'N openConversationInNewCard',
+      '-',
+      'P pinConversation',
+      '-',
+      'D forkConversation',
+      'C copy › I copyConversationId',
+      '-',
+      'R renameConversation',
+      'A archiveConversation',
+    ]);
+  });
+
+  test('置顶了的是取消置顶；拷贝的值是标题、对话 ID 和目录路径', () => {
+    const pinned = agentIn('repo', { title: '修登录' });
+    const rows = treeRowsOf(
+      { ...VIEW, pinnedKeys: [conversationKeyOf(HOST, pinned.agent.id)] },
+      treeData([pinned]),
+    );
+    const menu = menuOfRow(requireRow(conversationsOf(rows)[0]));
+    expect(namesOf(menu)[3]).toBe('P unpinConversation');
+    const copy = menu.find((entry) => entry.kind === 'submenu');
+    expect(copy?.kind === 'submenu' ? copy.entries : []).toEqual([
+      { kind: 'copy', id: 'copyTitle', letter: 'T', text: '修登录' },
+      { kind: 'copy', id: 'copyConversationId', letter: 'I', text: pinned.agent.id },
+      { kind: 'copy', id: 'copyFolderPath', letter: 'P', text: '/repo/repo' },
+    ]);
+  });
+
+  test('已归档视图里的：只读打开｜恢复到原位置', () => {
+    const data = treeData([agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' })]);
+    const rows = archivedRowsOf(VIEW, data, { scope: null, shownCount: 12 });
+    expect(menuNamesOf(rows.find((row) => row.kind === 'archived'))).toEqual([
+      'O openArchivedConversation',
+      '-',
+      'U unarchiveConversation',
+    ]);
+    expect(menuNamesOf(rows.find((row) => row.kind === 'archivedGroup'))).toEqual([]);
+  });
+});
+
+describe('项目和分区的菜单', () => {
+  test('项目：新建｜在访达中显示、拷贝路径｜从这棵树移除；没有没看的、没有归档的时中间那组不出', () => {
+    const rows = treeRowsOf(VIEW, treeData([agentIn('repo')]));
+    expect(menuNamesOf(rows.find((row) => row.kind === 'project'))).toEqual([
       'N newConversationHere',
+      '-',
+      'F revealProject',
+      'C copyProjectPath',
       '-',
       'X removeProject',
     ]);
-    const [projects, chats] = rows.filter((row) => row.kind === 'section');
-    expect(idsOf(projects)).toEqual([
-      'A addProject',
-      '-',
-      'E expandAllProjects',
-      'C collapseAllProjects',
-    ]);
-    expect(idsOf(chats)).toEqual(['N newConversation']);
-    expect(idsOf(rows.find((row) => row.kind === 'empty'))).toEqual([]);
   });
 
-  test('有归档时项目和「对话」分区多一项「查看已归档（N）」；归档了的对话：在对话卡中打开、恢复', () => {
-    const view = { projects: [project('repo')], collapsedKeys: [], expandedKeys: [] };
-    const data = treeData(
-      [
-        agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' }),
-        agentIn('repo', { archivedAt: '2026-12-05T10:00:00Z' }),
-        agentIn('loose', { archivedAt: '2026-12-05T09:00:00Z' }),
-      ],
-      ['loose'],
-    );
-    const listRows = treeRowsOf({ ...view, selectedKey: null }, data);
-    const projectRow = listRows.find((row) => row.kind === 'project');
-    expect(idsOf(projectRow)).toEqual([
-      'N newConversationHere',
+  test('项目有没看的、有归档的：多一组全部标为已读、查看已归档（N）', () => {
+    const data = treeData([
+      agentIn('repo', { requiresAttention: true, attentionReason: 'finished' }),
+      agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' }),
+      agentIn('repo', { archivedAt: '2026-12-05T10:00:00Z' }),
+    ]);
+    const projectRow = treeRowsOf(VIEW, data).find((row) => row.kind === 'project');
+    expect(menuNamesOf(projectRow).slice(4)).toEqual([
+      '-',
+      'R markProjectRead',
       'V viewArchived',
       '-',
       'X removeProject',
@@ -82,15 +164,27 @@ describe('右键菜单', () => {
         call: { command: 'openArchived', input: { scope: projectRow?.key } },
       }),
     );
-    const chats = listRows.find((row) => row.kind === 'section' && row.section === 'chats');
-    expect(idsOf(chats)).toEqual(['N newConversation', 'V viewArchived']);
-    expect(idsOf(listRows.find((row) => row.kind === 'archivedEntry'))).toEqual([]);
-    const archivedRows = archivedRowsOf(view, data, { scope: null, shownCount: 12 });
-    expect(idsOf(archivedRows.find((row) => row.kind === 'archived'))).toEqual([
-      'O openConversation',
+  });
+
+  test('分区：「项目」添加、全部展开收起；「对话」新建、有归档时查看已归档；「置顶」全部取消置顶；「暂时为空」没有菜单', () => {
+    const pinned = agentIn('repo');
+    const data = treeData(
+      [pinned, agentIn('loose', { archivedAt: '2026-12-05T09:00:00Z' })],
+      ['loose'],
+    );
+    const rows = treeRowsOf(
+      { ...VIEW, pinnedKeys: [conversationKeyOf(HOST, pinned.agent.id)] },
+      data,
+    );
+    const [pinnedSection, projects, chats] = rows.filter((row) => row.kind === 'section');
+    expect(menuNamesOf(pinnedSection)).toEqual(['U unpinAll']);
+    expect(menuNamesOf(projects)).toEqual([
+      'A addProject',
       '-',
-      'U unarchiveConversation',
+      'E expandAllProjects',
+      'C collapseAllProjects',
     ]);
-    expect(idsOf(archivedRows.find((row) => row.kind === 'archivedGroup'))).toEqual([]);
+    expect(menuNamesOf(chats)).toEqual(['N newConversation', 'V viewArchived']);
+    expect(menuNamesOf(rows.find((row) => row.kind === 'empty'))).toEqual([]);
   });
 });
