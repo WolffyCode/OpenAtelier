@@ -16,4 +16,5 @@ export * from './host.ts';
 export * from './ids.ts';
 export * from './json.ts';
 export * from './plugins.ts';
+export * from './state.ts';
 export * from './workspaces.ts';
