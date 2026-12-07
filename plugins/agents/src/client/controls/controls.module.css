@@ -160,8 +160,9 @@
   }
 }
 
+/* 窄了收起模型提供方那一段，出状况的不收 */
 @container chat-input (max-width: 405px) {
-  .supplier {
+  .supplier:not(.danger, .warning) {
     display: none;
   }
 }
@@ -170,4 +171,10 @@
   .strengthName {
     display: none;
   }
+}
+
+/* 「模型提供方」那一段：自己配的出了状况标橙；列表里找不到了用上面的 .danger 标红 */
+.warning,
+.warning:hover {
+  color: var(--oa-warning);
 }
