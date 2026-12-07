@@ -13,6 +13,13 @@ export type {
   TestStorageHook,
   TestTabSnapshot,
 } from './test-hook.ts';
+export {
+  createTestAppearance,
+  createTestTheme,
+  TEST_BUILT_IN_THEMES,
+  type TestAppearance,
+  type TestAppearanceOptions,
+} from './test-appearance.ts';
 export { createTestModel, type TestServices } from './test-model.ts';
 export {
   createFakeFileService,
