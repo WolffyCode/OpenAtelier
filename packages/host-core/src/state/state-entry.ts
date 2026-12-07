@@ -155,7 +155,16 @@ export class StateEntry {
       return;
     }
     this.current = next;
-    this.listeners.forEach((listener) => listener());
+    this.listeners.forEach((listener) => this.notifySafely(listener));
+  }
+
+  // 一个监听抛错只影响它自己：这时候文件已经写了，不能让它把这一次改动报成失败，后面的监听也照常收到
+  private notifySafely(listener: () => void): void {
+    try {
+      listener();
+    } catch (error) {
+      this.options.logger.error(`状态 ${this.id} 的监听出错了`, error);
+    }
   }
 
   private enqueue(task: () => Promise<StateSnapshot>): Promise<StateSnapshot> {

@@ -28,13 +28,14 @@ export function provideStateService(hub: RemoteHub, state: HostStateService): vo
     },
     topics: {
       changes: async ({ plugin, name }, _request, sink) => {
-        // 先听着撤销再找条目：中间被撤了，entry 就找不到，这条订阅带着 NOT_FOUND 关掉
+        // 先找条目再听撤销。没登记的在这里就带着 NOT_FOUND 关掉，不给撤销监听添东西；
+        // 找到以后到听上撤销之间没有 await，中间撤不了
+        const entry = state.entry(plugin, name);
         const stopRemoval = state.onRemoved((owner, removed) => {
           if (owner === plugin && removed === name) {
             sink.reset();
           }
         });
-        const entry = state.entry(plugin, name);
         const stopWatching = entry.subscribe(() => sink.push(entry.snapshot()));
         return {
           opening: { mode: 'snapshot', data: entry.snapshot() },

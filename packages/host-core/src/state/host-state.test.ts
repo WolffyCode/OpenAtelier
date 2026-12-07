@@ -16,6 +16,9 @@ const NOT_FOUND = expect.objectContaining({ code: 'NOT_FOUND' });
 const LOCKED = 0o000;
 const READABLE = 0o600;
 const WRITE_DELAY_MS = 20;
+// 订几次没登记的状态，看撤销监听里会不会留下东西
+const REFUSED_SUBSCRIPTIONS = 5;
+const NO_RESETS = 0;
 
 const count = defineState({ name: 'count', version: 1, schema: z.number().int().default(0) });
 const recent = defineState({ name: 'recent', version: 1, schema: z.array(z.string()).default([]) });
@@ -31,6 +34,8 @@ interface Harness {
   readonly ctx: Context;
   /** 状态服务记的警告。 */
   readonly warnings: string[];
+  /** 状态服务记的错误。 */
+  readonly errors: string[];
 }
 
 /** 订着 `changes` 的一份记录：开场、之后的增量、被 reset 了几次、被拒时的错误。 */
@@ -53,10 +58,14 @@ async function setup(options: Partial<HostStateOptions> = {}): Promise<Harness> 
   const home = await mkdtemp(join(tmpdir(), 'openatelier-state-'));
   const root = new CordisContext();
   const warnings: string[] = [];
+  const errors: string[] = [];
   root.logger.exporter({
     export: (message) => {
       if (message.type === 'warn') {
         warnings.push(String(message.args.at(-1)));
+      }
+      if (message.type === 'error') {
+        errors.push(String(message.args[0]));
       }
     },
   });
@@ -78,7 +87,15 @@ async function setup(options: Partial<HostStateOptions> = {}): Promise<Harness> 
     await state.close();
     await rm(home, { recursive: true, force: true });
   });
-  return { home, file: join(home, 'state', PLUGIN, 'count.json'), root, state, ctx, warnings };
+  return {
+    home,
+    file: join(home, 'state', PLUGIN, 'count.json'),
+    root,
+    state,
+    ctx,
+    warnings,
+    errors,
+  };
 }
 
 /** 跟手改文件一样先把一份摆进去：所在的目录没有就建。 */
@@ -452,6 +469,45 @@ describe('协议服务', () => {
       { revision: 2 },
     );
     expect(await peer.call('get', ref)).toEqual({ value: 6, revision: 2 });
+  });
+
+  test('changes 订一个没登记的状态被拒：不在撤销监听里留下东西', async () => {
+    const { state } = await setup();
+    const peer = peerOf(state);
+    const refused = await Promise.all(
+      [...Array(REFUSED_SUBSCRIPTIONS)].map(() => peer.watch(PLUGIN, 'count')),
+    );
+    for (const watch of refused) {
+      expect(watch.closed).toMatchObject({ code: 'NOT_FOUND' });
+    }
+    // 之后这份状态登记了又撤销：被拒的那些订阅不该再被碰到
+    const unregister = await state.register(PLUGIN, [count]);
+    await unregister();
+    expect(refused.map((watch) => watch.resets)).toEqual(
+      [...Array(REFUSED_SUBSCRIPTIONS)].fill(NO_RESETS),
+    );
+  });
+
+  test('监听抛错不影响写的结果：调用方拿到成功、文件已换、别的订阅方照常收到，错误记进日志', async () => {
+    const { file, ctx, state, errors } = await setup();
+    await state.register(PLUGIN, [count]);
+    ctx.state.watch(count, () => {
+      throw new Error('监听写错了');
+    });
+    const untouched = vi.fn<() => void>();
+    ctx.state.watch(count, untouched);
+    const peer = peerOf(state);
+    const subscriber = await peer.watch(PLUGIN, 'count');
+
+    const outcome = await outcomeOf(
+      peer.call('update', { plugin: PLUGIN, name: 'count', value: 5, expectedRevision: 0 }),
+    );
+
+    expect(outcome).toEqual({ revision: 1 });
+    expect(await readCountFile(file)).toEqual({ version: 1, revision: 1, value: 5 });
+    expect(untouched).toHaveBeenCalledTimes(1);
+    expect(subscriber.events).toEqual([{ value: 5, revision: 1 }]);
+    expect(errors).toEqual([expect.stringContaining(`${PLUGIN}/count`)]);
   });
 
   test('update 的值不合这个插件的声明：INVALID_INPUT，不落盘', async () => {
