@@ -181,45 +181,6 @@
   transition: stroke-dasharray 0.4s var(--oa-ease);
 }
 
-/* 后台任务 */
-.background {
-  margin-bottom: 6px;
-  border: 1px solid #363c46;
-  border-radius: 11px;
-  background: #2a2e36;
-  font-size: 12.5px;
-}
-
-.backgroundHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 12px;
-  border: 0;
-  background: none;
-  color: #d6dbe2;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.pulse {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 0 3px;
-  border-radius: 50%;
-  background: var(--oa-accent-bright);
-  animation: pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
 .chevron {
   display: inline-flex;
   margin-left: auto;
@@ -231,6 +192,7 @@
   transform: rotate(90deg);
 }
 
+/* 后台任务的列表 */
 .works {
   max-height: 160px;
   overflow: auto;

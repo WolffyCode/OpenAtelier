@@ -1045,12 +1045,66 @@ function subagentLineIn(card: { readonly container: HTMLElement }): Element {
 }
 
 describe('子 agent', () => {
-  test('起它的那条工具调用变成一张卡：标题、补充说明、在跑', async () => {
+  test('起它的那条工具调用变成一张卡：这一批怎么样了、名字、补充说明', async () => {
     const items = [userItem(1), subagentCall(), replyItem(3)];
     await showChat(liveWith(items, { subagents: [SUBAGENT] }));
+    await expect.element(page.getByText('派了 1 个子 agent，同时在干')).toBeVisible();
     await expect.element(page.getByText('查 FLIP 怎么做')).toBeVisible();
     await expect.element(page.getByText('读了 3 个网页')).toBeVisible();
-    await expect.element(page.getByText('1 个在跑')).toBeVisible();
+  });
+
+  test('同一批连着起的几个合成一张卡；有任务就拿任务当名字，CLI 还没给补充说明时灰字写类型', async () => {
+    const items = [userItem(1), subagentCall(), toolItem(3, 'subAgent')];
+    const glm = 'general-purpose · glm-5.4 · High · 8.7k tokens';
+    const subagents = [
+      { ...SUBAGENT, title: 'general-purpose', description: '总结 README.md', subtitle: glm },
+      {
+        ...SUBAGENT,
+        id: 's2',
+        title: 'general-purpose',
+        description: '统计 notes.txt 行数',
+        subtitle: null,
+        toolCallId: 'call-3',
+      },
+    ];
+    await showChat(liveWith(items, { subagents }));
+    await expect.element(page.getByText('派了 2 个子 agent，同时在干')).toBeVisible();
+    expect(page.getByText(/个子 agent，同时在干/u).elements()).toHaveLength(1);
+    await expect.element(page.getByText('总结 README.md')).toBeVisible();
+    await expect.element(page.getByText(glm)).toBeVisible();
+    await expect.element(page.getByText('统计 notes.txt 行数')).toBeVisible();
+    await expect.element(page.getByText('general-purpose', { exact: true })).toBeVisible();
+  });
+
+  test('点开看过程：主 agent 交给它的任务写在「任务」那一行，不画成自己说的话', async () => {
+    const items = [userItem(1), subagentCall()];
+    const { conversations } = await showChat(liveWith(items, { subagents: [SUBAGENT] }));
+    await page.getByRole('button', { name: /查 FLIP 怎么做/u }).click();
+    const steps = [userItem(9, '读几篇讲 FLIP 的文章'), replyItem(10, '查到了，用 FLIP')];
+    act(() =>
+      conversations.subagents.push('s1', { window: { ...conversationOf().window, items: steps } }),
+    );
+    await expect
+      .element(page.getByRole('button', { name: /任务\s*读几篇讲 FLIP 的文章/u }))
+      .toBeVisible();
+    await expect.element(page.getByText('查到了，用 FLIP')).toBeVisible();
+  });
+
+  test('输入框上沿写着几个子 agent、几个在干；点开一个一行，收走干完的以后只剩在干的', async () => {
+    const subagents = [
+      SUBAGENT,
+      { ...SUBAGENT, id: 's2', title: '看 Codex 怎么做', status: 'completed' as const },
+    ];
+    await showChat(liveWith([userItem(1), subagentCall()], { subagents }));
+    const pill = page.getByRole('button', { name: /2 个子 agent\s*1 个在干/u });
+    await pill.click();
+    await page.getByRole('button', { name: '收走干完的' }).click();
+    await expect
+      .element(page.getByRole('button', { name: /1 个子 agent\s*1 个在干/u }))
+      .toBeVisible();
+    // 时间线里照旧两个都在
+    await expect.element(page.getByText('还有 1 个子 agent 在干')).toBeVisible();
+    await expect.element(page.getByText('看 Codex 怎么做')).toBeVisible();
   });
 
   test('点开才订它的过程，内容跟着长；收起就放手', async () => {
@@ -1078,14 +1132,16 @@ describe('子 agent', () => {
       { ...child, status: 'failed' as const },
     ];
     const { container } = await showChat(liveWith([userItem(1), subagentCall()], { subagents }));
-    await expect.element(page.getByLabelText('跑完了')).toBeVisible();
-    await expect.element(page.getByLabelText('失败')).toBeVisible();
-    await expect.element(page.getByText('2 个')).toBeVisible();
+    await expect.element(page.getByLabelText('跑完了').first()).toBeVisible();
+    await expect.element(page.getByLabelText('失败').first()).toBeVisible();
+    await expect.element(page.getByText('1 个干完，1 个停下了')).toBeVisible();
     const lines = [...container.querySelectorAll('[aria-expanded]')].filter((each) =>
       each.textContent?.includes('怎么做'),
     );
-    const indents = lines.map((line) => line.parentElement?.getAttribute('style'));
-    expect(indents).toEqual(['margin-left: 0px;', 'margin-left: 18px;']);
+    const indents = lines.map((line) =>
+      line.parentElement instanceof HTMLElement ? line.parentElement.style.marginLeft : null,
+    );
+    expect(indents).toEqual(['0px', '18px']);
   });
 
   test('列表还没订到时，照旧按普通工具调用画', async () => {

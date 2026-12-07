@@ -260,24 +260,24 @@ function ItemRow(props: {
   );
 }
 
-/** 起子 agent 的那条工具调用：有子 agent 就画成卡，没有（还没订到、这条没起出来）就照旧画这条调用。 */
+/** 同一批起子 agent 的那几条工具调用：有子 agent 就画成一张卡，没有（还没订到、没起出来）就照旧一条画一行。 */
 function SubagentRow(props: {
   readonly row: Extract<TimelineRow, { kind: 'subagents' }>;
   readonly context: RowContext;
 }): ReactNode {
   const { row, context } = props;
-  const rows = subagentRowsOf(row.callId, context.subagents);
+  const callIds = row.calls.map((call) => call.data.callId);
+  const rows = subagentRowsOf(callIds, context.subagents);
   if (rows.length > 0) {
     return <SubagentCard rows={rows} context={context} />;
   }
-  const asItem = {
-    kind: 'item' as const,
-    key: row.key,
-    item: row.item,
-    isStreaming: false,
-    isNested: false,
-  };
-  return <ItemRow row={asItem} context={context} />;
+  return row.calls.map((call) => (
+    <ItemRow
+      key={call.id}
+      row={{ kind: 'item', key: call.id, item: call, isStreaming: false, isNested: false }}
+      context={context}
+    />
+  ));
 }
 
 /** 时间线上的一行：一条条目（交给渲染器）、一组工具调用的摘要、这一轮改过的文件、或者每轮底下那一行。 */
