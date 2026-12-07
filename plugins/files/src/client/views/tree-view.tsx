@@ -278,7 +278,7 @@ function TreeBody(props: TreeViewProps): ReactNode {
 export function FileTreeView(props: ViewProps<FileTreeHandle>): ReactNode {
   const { model, isFocused } = props;
   const state = useModelState(model);
-  // 得到焦点的目录树卡是 ⌘P 先搜的那张（需求 0090）
+  // 得到焦点的目录树卡是 ⌘P 先搜的那张（需求 0092）
   useEffect(() => {
     if (isFocused) {
       void model.dispatch('noteFocused', {});

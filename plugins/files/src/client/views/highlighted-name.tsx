@@ -1,4 +1,4 @@
-// 名字里命中的字标出来：目录树搜着时的行、⌘P 的结果都用它（需求 0078、0090）
+// 名字里命中的字标出来：目录树搜着时的行、⌘P 的结果都用它（需求 0078、0092）
 import type { ReactNode } from 'react';
 import styles from './files.module.css';
 

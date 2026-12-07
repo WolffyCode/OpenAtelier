@@ -60,7 +60,7 @@ export class TreeStore {
     this.sync(self.getState());
   }
 
-  /** 这张卡得到焦点了：⌘P 先搜它的文件夹（需求 0090）。 */
+  /** 这张卡得到焦点了：⌘P 先搜它的文件夹（需求 0092）。 */
   touchActive(): void {
     activeTreesOf().touch(this);
   }

@@ -73,7 +73,7 @@ export function canDropInto(
 }
 
 /**
- * 看得见的一项写成文件清单里找到的样子：从打开的文件夹下面第一层到它自己的每一段（⌘P 的最近打开、在树里定位用，需求 0090）；
+ * 看得见的一项写成文件清单里找到的样子：从打开的文件夹下面第一层到它自己的每一段（⌘P 的最近打开、在树里定位用，需求 0092）；
  * 不在看得见的行里时为 `null`。
  */
 export function foundItemOf(state: FileTreeState, path: string): FsFoundItem | null {

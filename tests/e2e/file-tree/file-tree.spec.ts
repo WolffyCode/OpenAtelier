@@ -422,7 +422,7 @@ test('没打开文件夹的卡列最近打开的文件夹，新的在前；点�
   await expect(empty.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
 });
 
-test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ 打开、在树里定位；再按 ⌘P 空着时列最近打开的（需求 0090）', async ({
+test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ 打开、在树里定位；再按 ⌘P 空着时列最近打开的（需求 0092）', async ({
   page,
 }) => {
   const folder = await makeProject('quick-open');
@@ -449,7 +449,7 @@ test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ �
   await expect(box).toHaveCount(0);
 });
 
-test('⌘P：还没有目录树卡打开文件夹时，弹层里写明先去打开一个（需求 0090）', async ({ page }) => {
+test('⌘P：还没有目录树卡打开文件夹时，弹层里写明先去打开一个（需求 0092）', async ({ page }) => {
   const workbench = await openConnected(page);
   const opened = await workbench.openTree();
   await workbench.focusWithoutScrolling(opened.card.getByRole('button', { name: '打开文件夹…' }));
