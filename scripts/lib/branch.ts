@@ -28,6 +28,14 @@ const SCOPE_ROOTS: Readonly<Record<string, string>> = {
 };
 const ALWAYS_ALLOWED_PREFIX = 'docs/specs/';
 
+// 攒批命令（scripts/merge-batch.ts，需求 0096）建的批次分支：合进来的各分支在攒批时已经逐个查过
+const BATCH_BRANCH_PREFIX = 'batch/';
+
+/** 是不是攒批命令建的批次分支（`batch/<时刻>`）。 */
+export function isBatchBranch(branch: string): boolean {
+  return branch.startsWith(BATCH_BRANCH_PREFIX);
+}
+
 /** 是不是 alpha、beta、release 这三个长期分支。 */
 export function isLongLivedBranch(branch: string): boolean {
   return LONG_LIVED_BRANCHES.has(branch);

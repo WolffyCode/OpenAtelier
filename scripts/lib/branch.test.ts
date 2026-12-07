@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { findOutOfScopeChanges, parseWorkBranch, scopeOfBranch } from './branch.ts';
+import { findOutOfScopeChanges, isBatchBranch, parseWorkBranch, scopeOfBranch } from './branch.ts';
 
 describe('分支命名', () => {
   test.each([
@@ -52,4 +52,10 @@ describe('并发单位的改动范围', () => {
       findOutOfScopeChanges('feat/contract-chat-items', ['packages/sdk/src/index.ts']),
     ).toEqual([]);
   });
+});
+
+test('攒批的批次分支是 batch/<时刻>，不当需求分支查', () => {
+  expect(isBatchBranch('batch/20261207-013000')).toBe(true);
+  expect(isBatchBranch('feat/batch-merge')).toBe(false);
+  expect(parseWorkBranch('batch/20261207-013000')).toBeUndefined();
 });

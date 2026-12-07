@@ -2,12 +2,13 @@
  * 需求分支合回 alpha 之前要满足的约定：分支名合规则，分支上每个提交的信息合规范，
  * 改了 vendor 源码就更新了修改记录，并发单位只改了自己的目录。
  * 在需求分支上，对比 --base（默认 alpha）检查当前分支；在长期分支上执行 git merge 时（pre-merge-commit 钩子），
- * 检查正在合进来的分支；其余情况不查。
+ * 检查正在合进来的分支；给了 --branch 时查那个分支（攒批时用）；批次分支和其余情况不查。
  */
 import { parseArgs } from 'node:util';
 import {
   BRANCH_TYPES,
   findOutOfScopeChanges,
+  isBatchBranch,
   isLongLivedBranch,
   parseWorkBranch,
 } from './lib/branch.ts';
@@ -29,7 +30,7 @@ interface BranchUnderCheck {
 
 function resolveBranchUnderCheck(base: string): BranchUnderCheck | undefined {
   const branch = currentBranch();
-  if (branch === '') {
+  if (branch === '' || isBatchBranch(branch)) {
     return undefined;
   }
   if (!isLongLivedBranch(branch)) {
@@ -73,10 +74,22 @@ function findProblems(target: BranchUnderCheck): string[] {
   return problems;
 }
 
-const { values } = parseArgs({ options: { base: { type: 'string', default: 'alpha' } } });
-const target = resolveBranchUnderCheck(values.base);
+const { values } = parseArgs({
+  options: { base: { type: 'string', default: 'alpha' }, branch: { type: 'string' } },
+});
+// --branch：攒批时对着批次的基点逐个查要合进来的分支（scripts/merge-batch.ts）
+const target =
+  values.branch === undefined
+    ? resolveBranchUnderCheck(values.base)
+    : {
+        name: values.branch,
+        commitRange: `${values.base}..${values.branch}`,
+        diffRange: `${values.base}...${values.branch}`,
+      };
 if (target === undefined) {
-  console.log('当前不在需求分支上，也没有需求分支正在合进来，不做分支检查');
+  console.log(
+    '当前不在需求分支上，也没有需求分支正在合进来，不做分支检查（批次分支上的各分支在攒批时已经查过）',
+  );
   process.exit(0);
 }
 const problems = findProblems(target);

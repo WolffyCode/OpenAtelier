@@ -2,6 +2,8 @@
  * 一条命令跑完门禁：静态检查并行跑，全部跑完再统一报告，一次看到所有问题。
  *
  * - 不带参数：只跑静态检查。
+ * - `--quick`：快检——静态检查加单测（不带覆盖率），要号、攒批之前在自己的 worktree 跑（需求 0096）。全过记一张快检凭据，
+ *   攒批命令（scripts/merge-batch.ts）只收分支最新代码有凭据的。
  * - `--merge`：合并门槛——静态检查、单测和覆盖率、Chromium 端到端；改动碰到引擎这一套测试要测的东西时
  *   （scripts/lib/engine-contract.ts），再加上引擎契约测试和对话主链路验收（需求 0017、0021）。全过就记一张凭据
  *   （scripts/lib/check-receipt.ts）；合并钩子发现合并结果的代码跟凭据里那棵树一模一样，就直接放行不再重跑。
@@ -42,6 +44,8 @@ const STATIC_GATES: readonly Gate[] = [
   { name: '密钥', script: 'check:secrets' },
   { name: '分支约定', script: 'check:branch' },
 ];
+/** 快检里的测试：单测，不带覆盖率（需求 0096）。 */
+const QUICK_TEST_GATES: readonly Gate[] = [{ name: '单测', script: 'test:unit' }];
 /** 合并门槛里的测试：快，而且挂了基本都是真问题。 */
 const MERGE_TEST_GATES: readonly Gate[] = [
   { name: '单测和覆盖率', script: 'test:coverage' },
@@ -57,8 +61,9 @@ const AFTER_MERGE_GATES: readonly Gate[] = [
   { name: 'Mac 客户端', script: 'test:desktop' },
 ];
 
-/** 合并门槛那一套的名字，凭据按它区分。 */
+/** 合并门槛、快检各记各的凭据，按名字区分；快检能沿用合并门槛的（合并门槛查得比快检多）。 */
 const MERGE_SCOPE = 'merge';
+const QUICK_SCOPE = 'quick';
 const SHORT_TREE = 8;
 
 function runGate(gate: Gate): Promise<GateResult> {
@@ -119,9 +124,16 @@ function onThisMachine(gates: readonly Gate[]): Gate[] {
 }
 
 /** 这一趟要跑哪几项测试。 */
-function testGatesFor(scope: { readonly isMerge: boolean; readonly isAll: boolean }): Gate[] {
+function testGatesFor(scope: {
+  readonly isMerge: boolean;
+  readonly isAll: boolean;
+  readonly isQuick: boolean;
+}): Gate[] {
   if (scope.isAll) {
     return [...MERGE_TEST_GATES, ENGINE_SUITE_GATE, ...onThisMachine(AFTER_MERGE_GATES)];
+  }
+  if (scope.isQuick) {
+    return [...QUICK_TEST_GATES];
   }
   if (!scope.isMerge) {
     return [];
@@ -154,6 +166,7 @@ const { values } = parseArgs({
   options: {
     all: { type: 'boolean', default: false },
     merge: { type: 'boolean', default: false },
+    quick: { type: 'boolean', default: false },
     'after-merge': { type: 'boolean', default: false },
   },
 });
@@ -162,9 +175,33 @@ if (values['after-merge']) {
   process.exit((await runAfterMerge()) ? 0 : 1);
 }
 
-// 刚在分支上跑过、代码一模一样：直接放行，不重跑
+/** 这一趟记哪一种凭据：合并门槛和 check:all 记合并门槛的，快检记快检的，只跑静态检查的不记。 */
+function receiptScopeOf(options: typeof values): string | undefined {
+  if (options.merge || options.all) {
+    return MERGE_SCOPE;
+  }
+  return options.quick ? QUICK_SCOPE : undefined;
+}
+
+// 刚跑过、代码一模一样：直接放行，不重跑。快检也认合并门槛的凭据
+function reusableReceipt(tree: string, scope: string | undefined) {
+  if (scope === undefined || values.all) {
+    return undefined;
+  }
+  const own = readReceipt({ tree, scope });
+  return own ?? (scope === QUICK_SCOPE ? readReceipt({ tree, scope: MERGE_SCOPE }) : undefined);
+}
+
+function lockLabelOf(options: typeof values): string {
+  if (options.all) {
+    return 'pnpm check:all';
+  }
+  return options.quick ? 'pnpm check:quick' : 'pnpm check:merge';
+}
+
 const tree = worktreeTree();
-const reused = values.merge ? readReceipt({ tree, scope: MERGE_SCOPE }) : undefined;
+const scope = receiptScopeOf(values);
+const reused = reusableReceipt(tree, scope);
 if (reused !== undefined) {
   console.log(describeReceipt(reused));
   process.exit(0);
@@ -172,13 +209,15 @@ if (reused !== undefined) {
 
 const staticResults = await Promise.all(STATIC_GATES.map(runGate));
 const testResults = await runHoldingMachineLock(
-  testGatesFor({ isMerge: values.merge, isAll: values.all }),
-  values.all ? 'pnpm check:all' : 'pnpm check:merge',
+  testGatesFor({ isMerge: values.merge, isAll: values.all, isQuick: values.quick }),
+  lockLabelOf(values),
 );
 const isAllPassed = report([...staticResults, ...testResults]);
 // 跑的中途树可能被改过，所以按跑之前那棵记；对不上就不记，下次照常跑
-if (isAllPassed && (values.merge || values.all) && tree === worktreeTree()) {
-  writeReceipt(MERGE_SCOPE);
-  console.log(`\n记下这次结果：合并时代码没变的话直接放行（树 ${tree.slice(0, SHORT_TREE)}）。`);
+if (isAllPassed && scope !== undefined && tree === worktreeTree()) {
+  writeReceipt(scope);
+  console.log(
+    `\n记下这次结果：代码没变的话直接放行（${scope === QUICK_SCOPE ? '快检' : '合并门槛'}，树 ${tree.slice(0, SHORT_TREE)}）。`,
+  );
 }
 process.exit(isAllPassed ? 0 : 1);
