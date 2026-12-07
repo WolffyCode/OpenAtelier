@@ -23,6 +23,7 @@ import {
 } from '../storage/memory-platform.ts';
 import type { FocusEvent, OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
+import { TEST_APP } from '../plugins/app-info.ts';
 
 const TEXT = 'openatelier.test/text';
 const WEB = 'openatelier.test/web';
@@ -163,7 +164,7 @@ async function setUp(given?: MemoryPage, cardTypes = [viewerCard]) {
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: page.platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
   });
   const reveals: unknown[] = [];
   await new Promise<void>((resolve) => {

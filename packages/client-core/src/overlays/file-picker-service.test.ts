@@ -12,6 +12,7 @@ import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
+import { TEST_APP } from '../plugins/app-info.ts';
 
 const HOST = hostIdSchema.parse('host-1');
 const OPTIONS: PickOptions = {
@@ -66,7 +67,7 @@ async function setUp() {
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: createMemoryPage().platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
   });
   await installPlugin(root, ['components'], (ctx) => ctx.components.register(pickerUser));
   return { root, runtime };

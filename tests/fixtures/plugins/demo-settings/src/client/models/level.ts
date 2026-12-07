@@ -1,7 +1,7 @@
 import { defineModel, z, type Context } from '@openatelier/sdk';
 
 /** 场景：打开一层。 */
-export const LEVEL_KIND = 'openatelier.demo-settings/level';
+export const LEVEL_KIND = 'alice.demo-settings/level';
 
 /** 每一层列出的几项。 */
 export const LEVEL_ITEMS = ['A', 'B', 'C'] as const;

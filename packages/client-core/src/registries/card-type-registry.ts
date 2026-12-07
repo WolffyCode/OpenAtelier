@@ -1,15 +1,18 @@
 import type { CardTypeDefinition, CardTypeRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 
 /** 卡片类型登记表 `ctx.cardTypes` 的实现：登记是登记方 fiber 上的副作用，插件卸掉时自动撤掉。 */
 export class CardTypeRegistryService extends Service implements CardTypeRegistry {
   private readonly byId = new Map<string, CardTypeDefinition>();
   private readonly changes = createChangeNotifier();
   private sortedCache: readonly CardTypeDefinition[] | undefined;
+  private readonly roster: PluginRoster;
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, roster: PluginRoster) {
     super(ctx, 'cardTypes');
+    this.roster = roster;
   }
 
   register(cardType: CardTypeDefinition): () => Promise<void> {
@@ -17,10 +20,12 @@ export class CardTypeRegistryService extends Service implements CardTypeRegistry
       if (this.byId.has(cardType.id)) {
         throw new Error(`卡片类型 ${cardType.id} 已经登记过了`);
       }
+      const forget = this.roster.note(this.ctx.fiber, 'cardTypes', cardType.id);
       this.byId.set(cardType.id, cardType);
       this.handleChange();
       return () => {
         this.byId.delete(cardType.id);
+        forget();
         this.handleChange();
       };
     }, `ctx.cardTypes.register(${cardType.id})`);

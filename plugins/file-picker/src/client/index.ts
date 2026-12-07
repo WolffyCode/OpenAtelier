@@ -6,9 +6,6 @@ import { createPickerModel } from './models/picker.ts';
 import { pickerShortcuts } from './picker-shortcuts.ts';
 import { PickerView } from './views/picker-view.tsx';
 
-/** 插件 id。 */
-export const name = 'openatelier.file-picker';
-
 /** 要等插件弹层和文件选择就绪。选择器的模型读目录用的 `ctx.fs` 从它自己的上下文拿（客户端装上 `ctx.hosts` 时就有）。 */
 export const inject = ['overlays', 'filePicker'];
 

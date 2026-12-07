@@ -23,7 +23,7 @@ const OTHER = 'canvas_seed_other';
 const GRID_ROWS = 16;
 const CANNOT_OPEN = '这个内容现在打不开';
 const RESET_NOTICE = '存下来的内容读不出来，另外留了一份，现在从头开始';
-const UNREGISTERED = 'openatelier.demo/uninstalled';
+const UNREGISTERED = 'alice.demo-cards/uninstalled';
 const SEMVER = /^\d+\.\d+\.\d+/;
 // 页面和测试进程读的是同一个系统时钟；ISO 时间只到毫秒，留一点余量
 const CLOCK_SLACK_MS = 1000;

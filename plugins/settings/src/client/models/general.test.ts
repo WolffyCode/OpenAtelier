@@ -10,18 +10,18 @@ const PROBLEM: ConfigProblem = {
   position: { line: 2, column: 15 },
 };
 
-async function setup(appVersion = '1.2.0') {
+async function setup(appVersion = '1.2.0-release') {
   const config = createMemoryConfig();
   const model = await createTestModel(createGeneralModel(appVersion), {}, { config });
   return { config, model };
 }
 
 describe('「通用」（需求 0048、0052）', () => {
-  test('版本由入口给；还没发过版（0.0.0）时没有版本号，界面写「开发版」', async () => {
+  test('版本是软件的完整版本号，带通道和构建信息，原样显示（需求 0106）', async () => {
     const { model: released } = await setup();
-    expect(released.getState()).toMatchObject({ version: '1.2.0', license: 'Apache-2.0' });
-    const { model: unreleased } = await setup('0.0.0');
-    expect(unreleased.getState().version).toBeNull();
+    expect(released.getState()).toMatchObject({ version: '1.2.0-release', license: 'Apache-2.0' });
+    const { model: local } = await setup('0.0.0-alpha+1a2b3c4d');
+    expect(local.getState().version).toBe('0.0.0-alpha+1a2b3c4d');
   });
 
   test('从搜索跳过来：记下要露出哪一行', async () => {

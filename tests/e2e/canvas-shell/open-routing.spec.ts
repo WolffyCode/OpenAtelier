@@ -12,9 +12,9 @@ test.use({ locale: 'zh-CN' });
 // 需求 0003 页签跳转规则：链接卡的文本、网页出厂都是「新增后固定」、在同一组；视频每次新增，但没有卡片能显示
 
 const KIND = {
-  text: 'openatelier.demo/text',
-  web: 'openatelier.demo/web',
-  video: 'openatelier.demo/video',
+  text: 'alice.demo-cards/text',
+  web: 'alice.demo-cards/web',
+  video: 'alice.demo-cards/video',
 } as const;
 const LINKS_RECT: GridRect = { col: 0, row: 0, w: 6, h: 9 };
 const NOTE_RECT: GridRect = { col: 20, row: 0, w: 8, h: 8 };
@@ -214,7 +214,7 @@ test.describe('页签跳转规则', () => {
     const webItem = menu.getByRole('menuitemcheckbox', { name: /网页/ });
     await expect(webItem).toHaveAttribute('aria-checked', 'true');
     await expect(
-      menu.getByRole('menuitemcheckbox', { name: /openatelier\.demo\/video/ }),
+      menu.getByRole('menuitemcheckbox', { name: /alice\.demo-cards\/video/ }),
     ).toBeDisabled();
     await expect(menu).toContainText('先设成「新增后固定」');
     await webItem.click(WITHOUT_SCROLLING);
@@ -397,7 +397,7 @@ test.describe('页签跳转规则', () => {
     const links = await placeLinks(workbench);
     expect(
       await workbench.dispatchTab(links.tabId, 'open', {
-        kind: 'openatelier.demo/other',
+        kind: 'alice.demo-cards/other',
         title: 'x',
       }),
     ).toEqual({

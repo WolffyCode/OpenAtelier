@@ -368,3 +368,46 @@ export function apiCompatibilityOf(levels: {
 export function isReservedPluginId(id: string): boolean {
   return id.startsWith(RESERVED_PLUGIN_NAMESPACE);
 }
+
+// 写清单时的严格写法：只认本机认得的字段、声明的贡献种类和分类，跟仓库里的合规检查一致；运行时不用它
+function authoringSchema() {
+  const contributes = z.strictObject(
+    Object.fromEntries(
+      DECLARED_CONTRIBUTION_KINDS.map((kindName) => [
+        kindName,
+        z.array(z.strictObject(CONTRIBUTION_KINDS[kindName].item.shape)).optional(),
+      ]),
+    ),
+  );
+  return z.strictObject({
+    ...manifestFieldsSchema.shape,
+    formatVersion: z.literal(PLUGIN_MANIFEST_FORMAT),
+    engines: z.strictObject(enginesSchema.shape),
+    contributes: contributes.optional(),
+    categories: z.array(z.enum(PLUGIN_CATEGORIES)).max(MAX_PLUGIN_CATEGORIES).optional(),
+  });
+}
+
+// 不许多字段的对象都放过 x- 开头的字段
+function allowCustomFields(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(allowCustomFields);
+  }
+  if (!isRawObject(node)) {
+    return node;
+  }
+  const entries = Object.entries(node).map(([key, value]) => [key, allowCustomFields(value)]);
+  const result: Record<string, unknown> = Object.fromEntries(entries);
+  if (result['additionalProperties'] === false) {
+    result['patternProperties'] = { [`^${CUSTOM_FIELD_PREFIX}`]: {} };
+  }
+  return result;
+}
+
+/**
+ * 给编辑器补全、提示用的 JSON Schema（仓库里的 `packages/sdk/plugin.schema.json` 就是它，清单的 `$schema` 指过去）：
+ * 按写清单时的严格写法，不认识的字段算错、`x-` 开头的放过。
+ */
+export function pluginManifestJsonSchema(): unknown {
+  return allowCustomFields(z.toJSONSchema(authoringSchema(), { io: 'input' }));
+}

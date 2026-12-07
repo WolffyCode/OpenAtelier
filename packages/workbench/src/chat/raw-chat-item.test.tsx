@@ -1,5 +1,9 @@
 import '@openatelier/ui/theme.css';
-import { ChatRendererRegistryService, createClientRoot } from '@openatelier/client-core';
+import {
+  ChatRendererRegistryService,
+  createClientRoot,
+  PluginRoster,
+} from '@openatelier/client-core';
 import { agentIdSchema, hostIdSchema, type PermissionRequest } from '@openatelier/sdk';
 import {
   ChatFallbackProvider,
@@ -31,7 +35,10 @@ const REQUEST: PermissionRequest = {
 
 describe('兜底渲染器', () => {
   test('没有渲染器认这一类时原样显示：种类、认得出的文字，原始数据能展开', async () => {
-    const scope = new ChatRendererRegistryService(createClientRoot()).createScope();
+    const scope = new ChatRendererRegistryService(
+      createClientRoot(),
+      new PluginRoster(),
+    ).createScope();
     Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
     const container = document.createElement('div');
     document.body.append(container);

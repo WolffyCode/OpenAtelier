@@ -11,9 +11,6 @@ import { LEVEL_KIND, levelModel } from './models/level.ts';
 import { createToggleModel } from './models/toggle.ts';
 import { createToggleView, FragileView, LevelView } from './views/demo-settings-views.tsx';
 
-/** 插件 id。 */
-export const name = 'openatelier.demo-settings';
-
 /** 要等组件和设置页签的登记表就绪。 */
 export const inject = ['components', 'settingsTabs'];
 
@@ -27,11 +24,11 @@ function toggleCard(type: string, titleKey: 'single' | 'left' | 'top'): Componen
   });
 }
 
-const single = toggleCard('openatelier.demo-settings/single', 'single');
-const left = toggleCard('openatelier.demo-settings/left', 'left');
-const top = toggleCard('openatelier.demo-settings/top', 'top');
+const single = toggleCard('alice.demo-settings/single', 'single');
+const left = toggleCard('alice.demo-settings/left', 'left');
+const top = toggleCard('alice.demo-settings/top', 'top');
 const fragile = defineComponent({
-  model: createToggleModel('openatelier.demo-settings/fragile'),
+  model: createToggleModel('alice.demo-settings/fragile'),
   views: { web: webView(FragileView) },
   tab: { title: () => messages.ref('fragile'), icon: () => ICON, isDirty: () => false },
 });
@@ -50,7 +47,7 @@ const level = defineComponent({
 const tabs: readonly SettingsTabDefinition[] = [
   // 最少的写法：一张卡
   defineSettingsTab({
-    id: 'openatelier.demo-settings/single-tab',
+    id: 'alice.demo-settings/single-tab',
     title: messages.ref('single'),
     icon: 'braces',
     color: 'purple',
@@ -58,7 +55,7 @@ const tabs: readonly SettingsTabDefinition[] = [
   }),
   // 点一项往右开，点开页签先停在 A
   defineSettingsTab({
-    id: 'openatelier.demo-settings/nested-tab',
+    id: 'alice.demo-settings/nested-tab',
     title: messages.ref('nested'),
     icon: 'layers',
     color: 'orange',
@@ -67,7 +64,7 @@ const tabs: readonly SettingsTabDefinition[] = [
   }),
   // 自己摆：左右两列，右边一列上下两张
   defineSettingsTab({
-    id: 'openatelier.demo-settings/layout-tab',
+    id: 'alice.demo-settings/layout-tab',
     title: messages.ref('layout'),
     icon: 'kanban',
     color: 'pink',

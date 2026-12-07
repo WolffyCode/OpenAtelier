@@ -1,0 +1,34 @@
+{
+  "$schema": "../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "openatelier.files",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "目录树",
+    "en": "Files"
+  },
+  "description": {
+    "zh-CN": "按文件夹浏览、搜索、整理文件；⌘P 按名字打开",
+    "en": "Browse, search and organize files; ⌘P to open by name"
+  },
+  "icon": "folder",
+  "engines": {
+    "api": 1
+  },
+  "contributes": {
+    "components": [
+      {
+        "type": "openatelier.files/tree"
+      },
+      {
+        "type": "openatelier.files/text"
+      },
+      {
+        "type": "openatelier.files/quick-open"
+      }
+    ]
+  },
+  "categories": ["files", "cards"],
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

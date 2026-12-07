@@ -16,6 +16,7 @@ import {
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
 import type { OverlayRegistryService } from '../overlays/overlay-service.ts';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 import type { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import type { ComponentRegistryService } from '../registries/component-registry.ts';
 
@@ -24,6 +25,8 @@ interface ShortcutSources {
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
   readonly overlays: OverlayRegistryService;
+  /** 插件身份表：记下哪个插件登记了哪个全局快捷键（需求 0106）。 */
+  readonly roster: PluginRoster;
 }
 
 /** 按键分发要的一条全局快捷键：完整 id、默认键，按下时做什么；`run` 出错只记日志，不往外抛。 */
@@ -118,10 +121,12 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
         throw new Error(`全局快捷键 ${shortcut.id} 已经登记过了`);
       }
       assertKeysFree(shortcut, this.shellShortcuts());
+      const forget = this.sources.roster.note(this.ctx.fiber, 'shortcuts', shortcut.id);
       this.globals.set(id, shortcut);
       this.handleChange();
       return () => {
         this.globals.delete(id);
+        forget();
         this.handleChange();
       };
     }, `ctx.shortcuts.register(${shortcut.id})`);

@@ -2,6 +2,7 @@ import {
   AppearanceRuntimeService,
   ConfigService,
   ConversationsService,
+  createClientAppInfo,
   createClientRoot,
   createWebSocketConnector,
   HostsService,
@@ -9,16 +10,9 @@ import {
   WORKBENCH_DATABASE,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
-import * as agents from '@openatelier/plugin-agents';
-import * as chatRenderers from '@openatelier/plugin-chat-renderers';
-import * as filePicker from '@openatelier/plugin-file-picker';
-import * as files from '@openatelier/plugin-files';
-import * as settings from '@openatelier/plugin-settings';
 import {
   clientIdSchema,
   generalConfig,
-  type Context,
-  type KeyboardPlatform,
   type KeyboardSettings,
   type Locale,
   type PlatformCapabilities,
@@ -27,8 +21,10 @@ import '@openatelier/ui/theme.css';
 import { firstCanvasOf, unreadableCanvasOf } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import manifest from '../package.json' with { type: 'json' };
+import { appVersion } from 'virtual:openatelier/app-version';
+import { bundledPlugins } from 'virtual:openatelier/bundled-plugins';
 import { colorSchemeOf, followAppearance } from './appearance.ts';
+import type { LocalHostSource } from './desktop-bridge.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
 import {
   follow,
@@ -77,7 +73,7 @@ function startHosts(root: ClientRoot): {
     identity: {
       clientId: clientIdSchema.parse(crypto.randomUUID()),
       kind: 'page',
-      version: manifest.version,
+      version: appVersion,
     },
   });
   const config = new ConfigService(root, { hosts, cache: createConfigCache() });
@@ -125,13 +121,19 @@ function installFullScreen(root: ClientRoot, keyboard: LiveValue<KeyboardSetting
   );
 }
 
-/** 产品自带的插件：对话、渲染器、文件选择器、目录树、系统的设置页签。正式构建和测试构建都装。 */
-function installProductPlugins(root: Context, keyboardPlatform: KeyboardPlatform): void {
-  root.plugin(agents);
-  root.plugin(chatRenderers);
-  root.plugin(filePicker);
-  root.plugin(files);
-  root.plugin(settings, { appVersion: manifest.version, keyboardPlatform });
+/** 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的（`devHost`）。 */
+function connectLocalHost(
+  root: ClientRoot,
+  hosts: HostsService,
+  devHost: LocalHostSource | undefined,
+): void {
+  const localHost = globalThis.openatelierLocalHost ?? devHost;
+  if (localHost === undefined) {
+    return;
+  }
+  registerLocalHost(hosts, localHost).catch((error: unknown) =>
+    root.logger('hosts').error('本机 host 没登记上', error),
+  );
 }
 
 async function start(): Promise<void> {
@@ -154,20 +156,15 @@ async function start(): Promise<void> {
     firstCanvas: firstCanvasOf(locale.get()),
     unreadableCanvas: unreadableCanvasOf(locale.get()),
     platform: testing?.faults.wrap(platform) ?? platform,
-    appVersion: manifest.version,
+    app: createClientAppInfo({ version: appVersion, keyboardPlatform }),
     startupCanvas: config.get(generalConfig).startup,
   });
   startAppearance(root, config, runtime);
-  installProductPlugins(root, keyboardPlatform);
-  // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
-  const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
-  if (localHost !== undefined) {
-    registerLocalHost(hosts, localHost).catch((error: unknown) =>
-      root.logger('hosts').error('本机 host 没登记上', error),
-    );
-  }
+  // 出厂插件按出厂清单装（需求 0106）；开发和测试构建另装示例插件，当第三方。等它们都有了结果再画界面，
+  // 页签不会先闪一下「打不开」
+  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.demoPlugins ?? [])]);
+  connectLocalHost(root, hosts, testing?.devLocalHost());
   if (testing !== undefined) {
-    root.plugin(testing.demoCards);
     testing.installTestHook(runtime, {
       logs: (type) =>
         root.logger.buffer
@@ -177,7 +174,6 @@ async function start(): Promise<void> {
       databaseName: WORKBENCH_DATABASE,
       hosts,
       filePicker: runtime.filePicker,
-      demoSettings: testing.demoSettingsHookOf(root),
     });
   }
   installFullScreen(root, fullScreen.keyboard);

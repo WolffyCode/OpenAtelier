@@ -4,7 +4,6 @@ import {
   defineSettingsTab,
   keyboardSettingsOf,
   type Context,
-  type KeyboardPlatform,
 } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
@@ -21,18 +20,18 @@ import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
-/** 插件 id。它登记的设置页签归「系统」，别的插件登记的归「组件」（需求 0048）。 */
-export const name = 'openatelier.settings';
-
-/** 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观就绪。 */
-export const inject = ['components', 'settingsTabs', 'shortcuts', 'config', 'themes', 'appearance'];
-
-/** 只有入口知道的事，装插件时给。 */
-export interface SettingsPluginConfig {
-  readonly appVersion: string;
-  /** 这块键盘按哪个系统认，改快捷键改的也是这个系统的那张表。 */
-  readonly keyboardPlatform: KeyboardPlatform;
-}
+/**
+ * 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观就绪；版本号、键盘按哪个系统认从 `ctx.app` 拿。
+ */
+export const inject = [
+  'components',
+  'settingsTabs',
+  'shortcuts',
+  'config',
+  'themes',
+  'appearance',
+  'app',
+];
 
 const GENERAL_ICON = 'sliders-horizontal';
 const APPEARANCE_ICON = 'palette';
@@ -62,15 +61,16 @@ const shortcutOwners = defineComponent({
 });
 
 /** 登记系统的三个设置页签：「通用」「外观」「快捷键」，按这个先后；插件卸掉时登记自动撤掉。 */
-export function apply(ctx: Context, config: SettingsPluginConfig): void {
+export function apply(ctx: Context): void {
+  const { version, keyboardPlatform } = ctx.app;
   const general = defineComponent({
-    model: createGeneralModel(config.appVersion),
+    model: createGeneralModel(version),
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });
   // 改键在一处的表里展开，要知道键盘按哪个系统认（需求 0081）
   const shortcutGroup = defineComponent({
-    model: createShortcutGroupModel(config.keyboardPlatform),
+    model: createShortcutGroupModel(keyboardPlatform),
     views: { web: webView(ShortcutGroupView) },
     tab: {
       title: (state) => state.group?.title ?? state.owner,
@@ -117,10 +117,7 @@ export function apply(ctx: Context, config: SettingsPluginConfig): void {
       // 一打开只有速查，点一处再往右开它的表（需求 0081）
       columns: [{ width: 'list', components: [shortcutOwners.id] }],
       search: () =>
-        shortcutSearchItems(
-          ctx.shortcuts.list(),
-          keyboardSettingsOf(ctx.config, config.keyboardPlatform),
-        ),
+        shortcutSearchItems(ctx.shortcuts.list(), keyboardSettingsOf(ctx.config, keyboardPlatform)),
     }),
   );
 }

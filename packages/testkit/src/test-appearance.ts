@@ -1,4 +1,5 @@
 import {
+  PluginRoster,
   AppearanceRuntimeService,
   BUILT_IN_THEMES,
   createClientRoot,
@@ -94,7 +95,7 @@ export function createTestAppearance(options: TestAppearanceOptions): TestAppear
     },
   };
   const root = createClientRoot();
-  const themes = new ThemeRegistryService(root);
+  const themes = new ThemeRegistryService(root, new PluginRoster());
   (options.themes ?? BUILT_IN_THEMES).forEach((theme) => themes.register(theme));
   const appearance = new AppearanceRuntimeService(root, {
     config: options.config,

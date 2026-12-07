@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "alice.demo-settings",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "示例设置",
+    "en": "Demo settings"
+  },
+  "description": {
+    "zh-CN": "三种设置页签的写法",
+    "en": "The three ways to lay out a settings tab"
+  },
+  "icon": "flask-conical",
+  "engines": {
+    "api": 1
+  },
+  "contributes": {
+    "components": [
+      {
+        "type": "alice.demo-settings/single"
+      },
+      {
+        "type": "alice.demo-settings/left"
+      },
+      {
+        "type": "alice.demo-settings/top"
+      },
+      {
+        "type": "alice.demo-settings/fragile"
+      },
+      {
+        "type": "alice.demo-settings/level"
+      }
+    ]
+  },
+  "categories": ["dev"],
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

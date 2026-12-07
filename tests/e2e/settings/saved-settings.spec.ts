@@ -74,13 +74,13 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
   await expect(otherSettings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
   await page.keyboard.press('Meta+,');
   await expect(settings.region).toHaveCount(0);
-  const left = await settings.workbench.placeCard('openatelier.demo/note', {
+  const left = await settings.workbench.placeCard('alice.demo-cards/note', {
     col: 0,
     row: 0,
     w: 8,
     h: 8,
   });
-  const right = await settings.workbench.placeCard('openatelier.demo/note', {
+  const right = await settings.workbench.placeCard('alice.demo-cards/note', {
     col: 8,
     row: 0,
     w: 8,

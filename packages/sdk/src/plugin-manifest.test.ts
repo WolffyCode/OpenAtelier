@@ -8,8 +8,10 @@ import {
   DECLARED_CONTRIBUTION_KINDS,
   isReservedPluginId,
   PLUGIN_MANIFEST_FORMAT,
+  pluginManifestJsonSchema,
   readPluginManifest,
 } from './plugin-manifest.ts';
+import schemaFile from '../plugin.schema.json' with { type: 'json' };
 
 const NEXT_FORMAT = PLUGIN_MANIFEST_FORMAT + 1;
 
@@ -223,5 +225,20 @@ describe('出厂清单（需求 0106）', () => {
     for (const raw of cases) {
       expect(bundledPluginsSchema.safeParse(raw).success).toBe(false);
     }
+  });
+});
+
+describe('给编辑器的 JSON Schema（需求 0106）', () => {
+  test('仓库里的 packages/sdk/plugin.schema.json 跟清单的声明一致：不一致就跑 pnpm write:plugin-schema', () => {
+    expect(schemaFile).toEqual(pluginManifestJsonSchema());
+  });
+
+  test('写清单时的严格写法：不认识的字段算错，x- 开头的放过', () => {
+    const schema = pluginManifestJsonSchema();
+    expect(schema).toMatchObject({
+      additionalProperties: false,
+      patternProperties: { '^x-': {} },
+      required: expect.arrayContaining(['formatVersion', 'id', 'version', 'name', 'engines']),
+    });
   });
 });

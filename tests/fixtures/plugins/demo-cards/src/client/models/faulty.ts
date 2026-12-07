@@ -13,7 +13,7 @@ interface FaultyState {
 
 /** 出错卡：用来验证组件的回调出错时只影响这一个页签。 */
 export const faultyModel = defineModel({
-  type: 'openatelier.demo/faulty',
+  type: 'alice.demo-cards/faulty',
   params: z.object({}),
   commands: {
     breakPart: {
@@ -48,7 +48,7 @@ export const faultyModel = defineModel({
 
 /** 建不起来的卡：模型的 create 总是抛错。 */
 export const brokenModel = defineModel({
-  type: 'openatelier.demo/broken',
+  type: 'alice.demo-cards/broken',
   params: z.object({}),
   commands: {},
   create(_ctx: Context, _params: Record<string, never>): never {

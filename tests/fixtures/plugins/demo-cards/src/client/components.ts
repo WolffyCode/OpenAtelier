@@ -126,7 +126,7 @@ export const webPage = defineComponent({
 /** 示例卡片包登记的卡片类型。 */
 export const cardTypes = [
   defineCardType({
-    id: 'openatelier.demo/note',
+    id: 'alice.demo-cards/note',
     title: messages.ref('note'),
     icon: 'sticky-note',
     color: 'yellow',
@@ -134,7 +134,7 @@ export const cardTypes = [
     component: note.id,
   }),
   defineCardType({
-    id: 'openatelier.demo/counter',
+    id: 'alice.demo-cards/counter',
     title: messages.ref('counter'),
     icon: 'calculator',
     color: 'blue',
@@ -142,7 +142,7 @@ export const cardTypes = [
     component: counter.id,
   }),
   defineCardType({
-    id: 'openatelier.demo/faulty',
+    id: 'alice.demo-cards/faulty',
     title: messages.ref('faulty'),
     icon: 'bug',
     color: 'red',
@@ -150,7 +150,7 @@ export const cardTypes = [
     component: faulty.id,
   }),
   defineCardType({
-    id: 'openatelier.demo/links',
+    id: 'alice.demo-cards/links',
     title: messages.ref('links'),
     icon: 'link',
     color: 'purple',
@@ -158,7 +158,7 @@ export const cardTypes = [
     component: links.id,
   }),
   defineCardType({
-    id: 'openatelier.demo/text-page',
+    id: 'alice.demo-cards/text-page',
     title: messages.ref('textPage'),
     icon: 'file-text',
     color: 'teal',
@@ -166,7 +166,7 @@ export const cardTypes = [
     component: textPage.id,
   }),
   defineCardType({
-    id: 'openatelier.demo/web-page',
+    id: 'alice.demo-cards/web-page',
     title: messages.ref('webPage'),
     icon: 'globe',
     color: 'green',
@@ -174,7 +174,7 @@ export const cardTypes = [
     component: webPage.id,
   }),
   defineCardType({
-    id: 'openatelier.demo/broken',
+    id: 'alice.demo-cards/broken',
     title: messages.ref('broken'),
     icon: 'triangle-alert',
     color: 'brown',

@@ -14,7 +14,7 @@ const nothing = {
 
 /** 计数器模型：加一、减一、清零。数字存下来，刷新、重启后照旧。 */
 export const counterModel = defineModel({
-  type: 'openatelier.demo/counter',
+  type: 'alice.demo-cards/counter',
   params: z.object({}),
   persisted: z.object({ count: z.number().int() }),
   persistedVersion: 1,
