@@ -79,6 +79,10 @@ const FIXED_COLOR_NAMES = [
   'file-green',
   'file-red',
   'on-file',
+  // 彩色方块（画布名前、设置页签、空白页签宫格）：方块是固定色，压在上面的图标和高光、暗的那一端跟页面明暗无关
+  'on-tile',
+  'tile-shadow',
+  'tile-neutral',
   // 代码
   'code-fg',
   'code-line-number',
@@ -92,6 +96,8 @@ const FIXED_COLOR_NAMES = [
   'syntax-tag',
   'diff-added',
   'diff-removed',
+  'diff-added-fg',
+  'diff-removed-fg',
 ] as const;
 
 /** 一种卡片类型的颜色令牌名。 */

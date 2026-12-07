@@ -93,6 +93,9 @@ const PAIRS: readonly Pair[] = [
   ['syntax-property', 'code-surface', LARGE],
   ['syntax-tag', 'code-surface', LARGE],
   ['syntax-comment', 'code-surface', COMMENT],
+  ['diff-added-fg', 'diff-added', LARGE],
+  ['diff-removed-fg', 'diff-removed', LARGE],
+  ['on-tile', 'tile-neutral', LARGE],
 ];
 // 深色是维护者认可的原样，这两对差一点，不改色，单列下限
 const DARK_EXCEPTIONS: ReadonlyMap<string, number> = new Map([
@@ -109,6 +112,11 @@ describe('内置主题（需求 0103）', () => {
         floor,
       );
     }
+  });
+
+  test('彩色方块上的图标、高光和暗端跟页面明暗无关：两套一样', () => {
+    expect(lightTheme.colors['on-tile']).toBe(darkTheme.colors['on-tile']);
+    expect(lightTheme.colors['tile-shadow']).toBe(darkTheme.colors['tile-shadow']);
   });
 
   test('深色就是原来 theme.css 里那一套：原来有的令牌值一个没改', () => {
