@@ -1,7 +1,17 @@
 {
   "formatVersion": 1,
   "plugins": [
-    { "id": "alice.demo-cards", "isDisabled": false },
-    { "id": "alice.demo-settings", "isDisabled": true }
+    {
+      "id": "alice.demo-cards",
+      "isDisabled": false
+    },
+    {
+      "id": "alice.demo-settings",
+      "isDisabled": true
+    },
+    {
+      "id": "alice.demo-backend",
+      "isDisabled": false
+    }
   ]
 }

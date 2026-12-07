@@ -24,7 +24,8 @@
     "@openatelier/ui": "workspace:*",
     "@openatelier/workbench": "workspace:*",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@openatelier/plugin-demo-backend": "workspace:*"
   },
   "devDependencies": {
     "@openatelier/testkit": "workspace:*",
