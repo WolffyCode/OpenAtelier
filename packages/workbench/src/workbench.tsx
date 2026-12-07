@@ -5,6 +5,7 @@ import { useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { OpenFeedback } from './links/open-feedback.tsx';
+import { useNoBrowserDrop } from './overlay/browser-drop.ts';
 import { useNoBrowserMenu } from './overlay/browser-menu.ts';
 import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
@@ -36,10 +37,12 @@ function ShownPage(): ReactNode {
   return <Page areaClassName={styles.canvasArea} statusClassName={styles.status} />;
 }
 
-// 工作台对右键的兜底：文字框和事先选中的文字出编辑菜单，没人接的不弹浏览器的菜单。要用文案、键位和界面状态，所以挂在那几层里面
-function RightClickFallbacks(props: { readonly rootRef: RefObject<HTMLElement | null> }): null {
+// 工作台对浏览器默认行为的兜底：右键时文字框和事先选中的文字出编辑菜单，没人接的不弹浏览器的菜单；没人接的拖放不打开。
+// 编辑菜单要用文案、键位和界面状态，所以挂在那几层里面
+function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | null> }): null {
   useEditMenu(props.rootRef);
   useNoBrowserMenu(props.rootRef);
+  useNoBrowserDrop();
   return null;
 }
 
@@ -65,7 +68,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
                 <PersistenceBanner />
                 <OverlayLayer />
                 <OpenFeedback />
-                <RightClickFallbacks rootRef={windowRef} />
+                <BrowserFallbacks rootRef={windowRef} />
               </div>
             </ChatFallbackProvider>
           </WorkbenchShortcuts>

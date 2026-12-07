@@ -66,8 +66,13 @@ export interface ComposerControlViewProps {
   readonly isSwitchStaged: boolean;
   /** 这台 host 上的 CLI 和它们的模型、强度、模式；还没取到时为 `null`。 */
   readonly providers: readonly ProviderInfo[] | null;
-  /** 换到这个 CLI 会用的模型、强度、模式（上次用的，没用过就是默认的）；没有这个 CLI 时为 `null`。翻看时用。 */
+  /** 换到这个模型提供方会用的模型、强度、模式（上次用的，没用过就是默认的）；没有这个模型提供方时为 `null`。翻看时用。 */
   readonly recallChoice: (providerId: string) => ProviderChoice | null;
+  /**
+   * 换到这个 CLI 会停在哪：它上次用的模型提供方（没用过、或者现在用不了就是它官方那一项），连同那个模型提供方上次的模型、强度、模式；
+   * 没有这个 CLI 时为 `null`。翻看时用。
+   */
+  readonly recallCli: (cli: string) => ProviderChoice | null;
   readonly actions: ComposerActions;
 }
 

@@ -16,6 +16,7 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   pinConversation: 'menuPinConversation',
   unpinConversation: 'menuUnpinConversation',
   markRead: 'menuMarkRead',
+  selectConversation: 'menuSelectConversation',
   forkConversation: 'menuForkConversation',
   copy: 'menuCopy',
   copyTitle: 'menuCopyTitle',
@@ -40,19 +41,6 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   unpinAll: 'menuUnpinAll',
 };
 
-// 子菜单里拷贝的值写在右边：太长的留头尾、中间省略，菜单不会被一条路径撑宽（窄的树卡里也放得下）
-const HINT_MAX_CHARS = 24;
-const HINT_TAIL_CHARS = 10;
-const ELLIPSIS = '…';
-
-function shortHintOf(value: string): string {
-  if (value.length <= HINT_MAX_CHARS) {
-    return value;
-  }
-  const headLength = HINT_MAX_CHARS - HINT_TAIL_CHARS - ELLIPSIS.length;
-  return `${value.slice(0, headLength)}${ELLIPSIS}${value.slice(-HINT_TAIL_CHARS)}`;
-}
-
 /** 把树的菜单项配上文案和右边的字，交给公共的弹出菜单；`isInSubmenu` 时拷贝的项右边写要拷的值。 */
 function popupEntriesOf(
   entries: readonly TreeMenuEntry[],
@@ -70,7 +58,8 @@ function popupEntriesOf(
       return { ...common, submenu: popupEntriesOf(entry.entries, labels, true) };
     }
     if (entry.kind === 'copy') {
-      return { ...common, hint: isInSubmenu ? shortHintOf(entry.text) : undefined };
+      // 放不下时菜单自己省略，鼠标停上去看全文（需求 0086）
+      return { ...common, hint: isInSubmenu ? entry.text : undefined };
     }
     const shortcutLabel =
       entry.shortcutId === undefined ? entry.keyHint : shortcutLabelOf(entry.shortcutId);

@@ -11,6 +11,8 @@ import { messages } from '../../../i18n/messages.ts';
 import { FILE_SCENE } from './file-scene.ts';
 import { editCommands } from './edit-commands.ts';
 import { transferCommands } from './transfer-commands.ts';
+import { recentFilesOf } from './recent-files.ts';
+import { foundItemOf } from './tree-targets.ts';
 import { closedSearch, searchCommands } from './search-commands.ts';
 import { TREE_COMMANDS, type TreeCommands } from './tree-commands.ts';
 import type { EntryRow } from './tree-rows.ts';
@@ -103,6 +105,10 @@ async function openEntry(
     return;
   }
   const fileTarget = { hostId: state.folder.hostId, path: row.entry.path, name: row.entry.name };
+  const found = foundItemOf(state, row.key);
+  if (found !== null) {
+    recentFilesOf().remember(state.folder.path, found);
+  }
   await ctx.open.request({ kind: FILE_SCENE, target: fileTarget, placement });
 }
 
@@ -128,7 +134,7 @@ function folderCommands(
   store: TreeStore,
 ): Pick<
   TreeCommands,
-  'openFolder' | 'refresh' | 'collapseAll' | 'setExpanded' | 'forgetRecentFolder'
+  'openFolder' | 'refresh' | 'collapseAll' | 'setExpanded' | 'forgetRecentFolder' | 'noteFocused'
 > {
   return {
     openFolder: async ({ path }, { getState }) => {
@@ -156,6 +162,10 @@ function folderCommands(
     },
     forgetRecentFolder: async ({ path }) => {
       await store.forgetRecent(path);
+      return {};
+    },
+    noteFocused: () => {
+      store.touchActive();
       return {};
     },
   };

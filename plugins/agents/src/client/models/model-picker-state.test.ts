@@ -11,7 +11,11 @@ import {
 
 const OPUS: ProviderChoice = { provider: 'claude', model: 'opus', thinkingOptionId: 'high' };
 const GPT: ProviderChoice = { provider: 'codex', model: 'gpt', thinkingOptionId: null };
-const CONTEXT: ModelPickerContext = { used: OPUS, providers: providersOf(), recall: () => GPT };
+const CONTEXT: ModelPickerContext = {
+  used: OPUS,
+  providers: providersOf(),
+  recall: { provider: () => GPT, cli: () => GPT },
+};
 
 function openAt(
   column: OpenModelPicker['column'],

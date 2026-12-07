@@ -31,6 +31,25 @@ function createTree(services: TestServices = {}) {
   );
 }
 
+/** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。 */
+async function treeWithRepo(agents: ReturnType<typeof createFakeAgents>) {
+  const conversations = fakeConversations();
+  const repo = project('repo');
+  const tree = await createTree({
+    agents: agents.proxy,
+    conversations: conversations.service,
+    hosts: fakeLocalHost(HOST).service,
+    workspaces: fakeWorkspaces({
+      id: repo.workspaceId,
+      path: repo.path,
+      name: 'repo',
+      kind: 'project',
+    }).service,
+  });
+  await tree.dispatch('addProject', { path: repo.path });
+  return { tree, conversations };
+}
+
 describe('对话树的模型', () => {
   test('新建的树是空的：没有项目、都展开、不在搜索', async () => {
     const tree = await createTree();
@@ -289,7 +308,7 @@ describe('对话树的模型', () => {
     await tree.dispatch('select', { key: conversationKeyOf(HOST, newer.agent.id) });
     await tree.dispatch('archiveConversation', ref);
     expect(agents.calls).toEqual([{ method: 'archive', input: ref }]);
-    expect(tree.getState().lastArchived).toEqual({ ...ref, title: '新的' });
+    expect(tree.getState().lastArchived).toEqual([{ ...ref, title: '新的' }]);
     expect(tree.getState().selectedKey).not.toBe(conversationKeyOf(HOST, newer.agent.id));
     await tree.dispatch('undoArchive', {});
     expect(agents.calls.at(-1)).toEqual({ method: 'unarchive', input: ref });
@@ -308,7 +327,7 @@ describe('对话树的模型', () => {
     conversations.setList({ isLoaded: true, agents: [agent] });
     const ref = { hostId: HOST, agentId: agent.id };
     await tree.dispatch('archiveConversation', ref);
-    expect(tree.getState().pendingArchive).toEqual(ref);
+    expect(tree.getState().pendingArchive).toEqual([ref]);
     await tree.dispatch('cancelArchive', {});
     expect(tree.getState().pendingArchive).toBeNull();
     expect(agents.calls).toEqual([]);
@@ -356,20 +375,7 @@ describe('对话树的模型', () => {
 
   test('在已归档视图里恢复：调 agents.unarchive，选中挪到下一个；底部撤销的是它时撤销条收起', async () => {
     const agents = createFakeAgents({});
-    const conversations = fakeConversations();
-    const repo = project('repo');
-    const tree = await createTree({
-      agents: agents.proxy,
-      conversations: conversations.service,
-      hosts: fakeLocalHost(HOST).service,
-      workspaces: fakeWorkspaces({
-        id: repo.workspaceId,
-        path: repo.path,
-        name: 'repo',
-        kind: 'project',
-      }).service,
-    });
-    await tree.dispatch('addProject', { path: repo.path });
+    const { tree, conversations } = await treeWithRepo(agents);
     const newer = agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' });
     const older = agentIn('repo', { archivedAt: '2026-12-04T11:00:00Z' });
     conversations.setList({ isLoaded: true, agents: [older.agent, newer.agent] });
@@ -431,6 +437,116 @@ describe('对话树的模型', () => {
     await tree.dispatch('setCollapsed', { key: SECTION_KEYS.projects, isCollapsed: true });
     await tree.dispatch('setProjectsCollapsed', { isCollapsed: false });
     expect(tree.getState().collapsedKeys).toEqual([SECTION_KEYS.chats]);
+  });
+});
+
+function byText(left: string | undefined, right: string | undefined): number {
+  return (left ?? '').localeCompare(right ?? '');
+}
+
+/** 一棵加了项目 repo 的树，项目里按给的顺序列着这几个对话（新的在上）。 */
+async function treeWithConversations(
+  agents: ReturnType<typeof createFakeAgents>,
+  fields: readonly Parameters<typeof agentIn>[1][],
+) {
+  const { tree, conversations } = await treeWithRepo(agents);
+  const listed = fields.map((each, index) => agentIn('repo', { minutesAgo: index + 1, ...each }));
+  conversations.setList({ isLoaded: true, agents: listed.map((each) => each.agent) });
+  const keys = listed.map((each) => conversationKeyOf(HOST, each.agent.id));
+  const refs = listed.map((each) => ({ hostId: HOST, agentId: each.agent.id }));
+  return { tree, keys, refs };
+}
+
+describe('选几个对话一起归档', () => {
+  test('进选择模式只选上那一个；点一下加上或去掉，⇧ 点按看得见的行连选；退出时都不动', async () => {
+    const { tree, keys } = await treeWithConversations(createFakeAgents({}), [{}, {}, {}, {}]);
+    const [first, second, third, fourth] = keys;
+    await tree.dispatch('startSelection', { key: first ?? '' });
+    expect(tree.getState().selection?.keys).toEqual([first]);
+    await tree.dispatch('pressInSelection', { key: third ?? '', isRange: false });
+    await tree.dispatch('pressInSelection', { key: first ?? '', isRange: false });
+    expect(tree.getState().selection?.keys).toEqual([third]);
+    await tree.dispatch('pressInSelection', { key: fourth ?? '', isRange: false });
+    await tree.dispatch('pressInSelection', { key: second ?? '', isRange: true });
+    const sortedKeys = () => (tree.getState().selection?.keys ?? []).toSorted(byText);
+    expect(sortedKeys()).toEqual([second, third, fourth].toSorted(byText));
+    await tree.dispatch('pressInSelection', { key: third ?? '', isRange: true });
+    expect(sortedKeys()).toEqual([third, fourth].toSorted(byText));
+    await tree.dispatch('exitSelection', {});
+    expect(tree.getState().selection).toBeNull();
+  });
+
+  test('不在选择模式时 ⇧ 点进选择模式、只选上它；进搜索、已归档视图时退出选择模式', async () => {
+    const { tree, keys } = await treeWithConversations(createFakeAgents({}), [{}, {}]);
+    await tree.dispatch('pressInSelection', { key: keys[1] ?? '', isRange: true });
+    expect(tree.getState().selection?.keys).toEqual([keys[1]]);
+    await tree.dispatch('openSearch', {});
+    expect(tree.getState().selection).toBeNull();
+    await tree.dispatch('closeSearch', {});
+    await tree.dispatch('startSelection', { key: keys[0] ?? '' });
+    await tree.dispatch('openArchived', { scope: null });
+    expect(tree.getState().selection).toBeNull();
+  });
+
+  test('归档选上的：都没在跑就按列表的先后一个个归档，退出选择模式，撤销全部恢复', async () => {
+    const agents = createFakeAgents({});
+    const { tree, keys, refs } = await treeWithConversations(agents, [
+      { title: '一' },
+      { title: '二' },
+      { title: '三' },
+    ]);
+    await tree.dispatch('startSelection', { key: keys[2] ?? '' });
+    await tree.dispatch('pressInSelection', { key: keys[0] ?? '', isRange: false });
+    await tree.dispatch('archiveSelected', {});
+    expect(agents.calls).toEqual([
+      { method: 'archive', input: refs[0] },
+      { method: 'archive', input: refs[2] },
+    ]);
+    expect(tree.getState().selection).toBeNull();
+    expect(tree.getState().lastArchived).toEqual([
+      { ...refs[0], title: '一' },
+      { ...refs[2], title: '三' },
+    ]);
+    await tree.dispatch('undoArchive', {});
+    expect(agents.calls.slice(-2)).toEqual([
+      { method: 'unarchive', input: refs[0] },
+      { method: 'unarchive', input: refs[2] },
+    ]);
+    expect(tree.getState().lastArchived).toBeNull();
+  });
+
+  test('选上的里有在跑的先等确认：取消回到选择模式、选的不动；确认才归档', async () => {
+    const agents = createFakeAgents({});
+    const { tree, keys, refs } = await treeWithConversations(agents, [{ status: 'running' }, {}]);
+    await tree.dispatch('startSelection', { key: keys[0] ?? '' });
+    await tree.dispatch('pressInSelection', { key: keys[1] ?? '', isRange: false });
+    await tree.dispatch('archiveSelected', {});
+    expect(tree.getState().pendingArchive).toEqual(refs);
+    await tree.dispatch('cancelArchive', {});
+    expect(tree.getState().pendingArchive).toBeNull();
+    expect(tree.getState().selection?.keys).toEqual([keys[0], keys[1]]);
+    expect(agents.calls).toEqual([]);
+    await tree.dispatch('archiveSelected', {});
+    await tree.dispatch('confirmArchive', {});
+    expect(agents.calls.map((call) => call.input)).toEqual(refs);
+    expect(tree.getState().selection).toBeNull();
+  });
+
+  test('别处归档了、不在列表里的不去归档；一个没成就提示原因，撤销只恢复成了的', async () => {
+    const agents = createFakeAgents({});
+    const { tree, keys, refs } = await treeWithConversations(agents, [{}, {}]);
+    await tree.dispatch('startSelection', { key: keys[0] ?? '' });
+    await tree.dispatch('pressInSelection', { key: keys[1] ?? '', isRange: false });
+    await tree.dispatch('pressInSelection', { key: 'conversation/host-1/gone', isRange: false });
+    await tree.dispatch('archiveSelected', {});
+    expect(agents.calls.map((call) => call.input)).toEqual(refs);
+
+    const failing = createFakeAgents({ failures: { archive: new Error('host 拒了') } });
+    const other = await treeWithConversations(failing, [{}]);
+    await other.tree.dispatch('startSelection', { key: other.keys[0] ?? '' });
+    await other.tree.dispatch('archiveSelected', {});
+    expect(other.tree.getState().notice).toEqual({ kind: 'archiveFailed', reason: 'host 拒了' });
+    expect(other.tree.getState().lastArchived).toBeNull();
   });
 });
 
