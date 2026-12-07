@@ -37,10 +37,21 @@ const definitions = new WeakSet<object>();
 const NO_REVISION = 0;
 const FIRST_VERSION = 1;
 
-/** 一份状态现在的读数：值（读不懂时是默认值）和它的 revision；没存过、读不出来时 revision 是 0。 */
+/**
+ * 一份状态现在的读数。`value` 是给插件用的：按声明解析过、冻结的，读不懂时是默认值；`json` 是存着、传着的原样，
+ * 读不懂时是默认值的 JSON；`revision` 没存过、读不出来时是 0。
+ */
 export interface StateReading<Schema extends z.ZodType = z.ZodType> {
   readonly value: z.output<Schema>;
+  readonly json: JsonValue;
   readonly revision: number;
+}
+
+/** 默认值的 JSON：没存过、读不懂时传出去、当现在的样子报给客户端的就是它。 */
+function defaultStateJson<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+): JsonValue {
+  return jsonValueSchema.parse(JSON.parse(JSON.stringify(defaultStateValue(definition))));
 }
 
 /** 值的 JSON 文字；`undefined` 表示存不成 JSON（顶层是 `undefined`、函数，或者里面有循环、BigInt）。 */
@@ -159,17 +170,29 @@ export function defaultStateValue<Schema extends z.ZodType>(
  * 存着的一份值按声明读出来：读得懂的给冻结的值；读不懂的记一条日志、给默认值。host 读文件、客户端读缓存和 host 的
  * 快照都走它。`warn` 收的是说明原因的一句话。
  */
-export function readStateValue<Schema extends z.ZodType>(
+function parsedStateValue<Schema extends z.ZodType>(
   definition: StateDefinition<Schema>,
   stored: unknown,
   warn: (message: string) => void,
-): z.output<Schema> {
+): z.output<Schema> | undefined {
   const parsed = definition.schema.safeParse(stored);
   if (parsed.success) {
     return deepFreeze(parsed.data);
   }
   warn(`状态 ${definition.name} 存着的值不合声明（${prettifyError(parsed.error)}），先用默认值`);
-  return defaultStateValue(definition);
+  return undefined;
+}
+
+/**
+ * 存着的一份值按声明读出来：读得懂的给冻结的值；读不懂的记一条日志、给默认值。客户端读缓存和 host 的快照走它，
+ * host 读文件走 {@link readStoredState}。`warn` 收的是说明原因的一句话。
+ */
+export function readStateValue<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+  stored: unknown,
+  warn: (message: string) => void,
+): z.output<Schema> {
+  return parsedStateValue(definition, stored, warn) ?? defaultStateValue(definition);
 }
 
 /** 存下来的一份状态，host 文件里的样子：声明的版本、写成功的次数（revision）、值。 */
@@ -190,26 +213,32 @@ export function readStoredState<Schema extends z.ZodType>(
   stored: unknown,
   warn: (message: string) => void,
 ): StateReading<Schema> {
+  const unreadable = (revision: number): StateReading<Schema> => ({
+    value: defaultStateValue(definition),
+    json: defaultStateJson(definition),
+    revision,
+  });
   if (stored === undefined) {
-    return { value: defaultStateValue(definition), revision: NO_REVISION };
+    return unreadable(NO_REVISION);
   }
   const record = storedStateSchema.safeParse(stored);
   if (!record.success) {
     warn(
       `状态 ${definition.name} 存下来的不是一份状态（要有 version、revision、value），先用默认值`,
     );
-    return { value: defaultStateValue(definition), revision: NO_REVISION };
+    return unreadable(NO_REVISION);
   }
   if (record.data.version !== definition.version) {
     warn(
       `状态 ${definition.name} 存下来的版本是 ${record.data.version}，声明的是 ${definition.version}，先用默认值`,
     );
-    return { value: defaultStateValue(definition), revision: record.data.revision };
+    return unreadable(record.data.revision);
   }
-  return {
-    value: readStateValue(definition, record.data.value, warn),
-    revision: record.data.revision,
-  };
+  const value = parsedStateValue(definition, record.data.value, warn);
+  if (value === undefined) {
+    return unreadable(record.data.revision);
+  }
+  return { value, json: record.data.value, revision: record.data.revision };
 }
 
 /**

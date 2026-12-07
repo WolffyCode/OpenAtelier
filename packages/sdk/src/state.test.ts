@@ -111,22 +111,29 @@ describe('声明一份状态', () => {
 describe('读存下来的那份', () => {
   test('没存过：默认值、revision 是 0，不算错、不记日志', () => {
     const warn = vi.fn<(message: string) => void>();
-    expect(readStoredState(counter, undefined, warn)).toEqual({
-      value: defaultStateValue(counter),
-      revision: 0,
-    });
+    expect(readStoredState(counter, undefined, warn)).toEqual({ value: 0, json: 0, revision: 0 });
+    expect(readStoredState(recent, undefined, warn)).toEqual({ value: [], json: [], revision: 0 });
     expect(warn).not.toHaveBeenCalled();
   });
 
-  test('读得懂：按声明解析、冻结，缺的项补默认值，revision 照文件里的', () => {
+  test('读得懂：value 按声明解析、冻结，json 是存着的原样，revision 照文件里的', () => {
     const warn = vi.fn<(message: string) => void>();
     expect(readStoredState(counter, { version: 2, revision: 5, value: 5 }, warn)).toEqual({
       value: 5,
+      json: 5,
       revision: 5,
     });
-    const stored = { version: 1, revision: 7, value: { note: '留着' } };
-    const reading = readStoredState(settings, stored, warn);
-    expect(reading).toEqual({ value: { limit: 5, note: '留着' }, revision: 7 });
+    const reading = readStoredState(
+      settings,
+      { version: 1, revision: 7, value: { note: '留着' } },
+      warn,
+    );
+    // 缺的项补上默认值给插件；传出去、存着的还是原样
+    expect(reading).toEqual({
+      value: { limit: 5, note: '留着' },
+      json: { note: '留着' },
+      revision: 7,
+    });
     expect(Object.isFrozen(reading.value)).toBe(true);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -137,12 +144,9 @@ describe('读存下来的那份', () => {
     ['版本不是正整数', { version: '2', revision: 3, value: 5 }],
     ['值的里面有存不下的东西', { version: 2, revision: 3, value: { a: undefined } }],
     ['整份都不是对象', '写坏了'],
-  ])('%s：当读不懂，记日志、用默认值，revision 当 0', (_why, stored) => {
+  ])('%s：当读不懂，记日志、value 和 json 都是默认值，revision 当 0', (_why, stored) => {
     const warn = vi.fn<(message: string) => void>();
-    expect(readStoredState(counter, stored, warn)).toEqual({
-      value: defaultStateValue(counter),
-      revision: 0,
-    });
+    expect(readStoredState(counter, stored, warn)).toEqual({ value: 0, json: 0, revision: 0 });
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
@@ -152,6 +156,7 @@ describe('读存下来的那份', () => {
       const warn = vi.fn<(message: string) => void>();
       expect(readStoredState(counter, { version, revision: 7, value: 5 }, warn)).toEqual({
         value: 0,
+        json: 0,
         revision: 7,
       });
       expect(warn).toHaveBeenCalledTimes(1);
@@ -161,8 +166,9 @@ describe('读存下来的那份', () => {
 
   test('值不合声明：用默认值、revision 照文件里的', () => {
     const warn = vi.fn<(message: string) => void>();
-    expect(readStoredState(counter, { version: 2, revision: 4, value: 'bad' }, warn)).toEqual({
-      value: 0,
+    expect(readStoredState(settings, { version: 1, revision: 4, value: 'bad' }, warn)).toEqual({
+      value: { limit: 5 },
+      json: { limit: 5 },
       revision: 4,
     });
     expect(warn).toHaveBeenCalledTimes(1);
