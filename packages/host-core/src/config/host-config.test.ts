@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { chmod, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { generalConfig, keybindingsConfig } from '@openatelier/sdk';
+import { appearanceConfig, generalConfig, keybindingsConfig } from '@openatelier/sdk';
 import { Context } from 'cordis';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { DirectoryWatcher } from '../fs/directory-watches.ts';
@@ -62,6 +62,18 @@ describe('读', () => {
       await readFile(join(home, 'schemas', 'keybindings.schema.json'), 'utf8'),
     );
     expect(schema).toMatchObject({ properties: { overrides: { type: 'object' } } });
+  });
+
+  test('外观也是一类配置：没写是深色、界面 16（需求 0103），有给编辑器用的 schema', async () => {
+    const config = await startConfig();
+    expect(config.get(appearanceConfig)).toMatchObject({
+      theme: 'openatelier.core/dark',
+      uiFontSize: 16,
+    });
+    const schema: unknown = JSON.parse(
+      await readFile(join(home, 'schemas', 'appearance.schema.json'), 'utf8'),
+    );
+    expect(schema).toMatchObject({ properties: { uiFontSize: { type: 'integer' } } });
   });
 
   test('启动时就有文件：读出来', async () => {
