@@ -19,6 +19,7 @@ import {
   type FileOperationContext,
 } from './file-operations.ts';
 import { readFileContent } from './file-content.ts';
+import { FileIndexes } from './file-indexes.ts';
 import { iconsOf } from './file-icons.ts';
 import { remoteErrorOf } from './fs-errors.ts';
 import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
@@ -160,6 +161,18 @@ async function watchDirectory(
 
 type FsMethods = ServiceImplementation<typeof fsContract>['methods'];
 
+/**
+ * 对整个文件夹开一个递归监听（macOS 上是 FSEvents，一个文件夹一个），给文件清单用（需求 0076）。
+ * 系统说不清哪里变了、或者监听出错（比如文件夹被删）时交 `null`，清单整个重建。
+ */
+function watchFolderTree(root: string, onChange: (relative: string | null) => void): () => void {
+  const watcher = watch(root, { persistent: false, recursive: true }, (_event, filename) =>
+    onChange(filename),
+  );
+  watcher.on('error', () => onChange(null));
+  return () => watcher.close();
+}
+
 type OperationMethod = 'createFile' | 'move' | 'copy' | 'trash' | 'reveal';
 
 /**
@@ -239,6 +252,42 @@ function itemMethods(system: {
 }
 
 /**
+ * 往下走一大片目录找东西的两个方法：边打边出的目录建议，和在一个文件夹里按名字找文件（需求 0076）。
+ * 两个都绕开内部引擎的数据目录和受隐私保护的目录（macOS 读 `~/Library` 会挂住读盘线程）。
+ */
+function searchMethods(system: {
+  readonly entries: PathEntryContext;
+  readonly timers: HostTimers;
+  readonly userHome: string;
+  readonly engineDirectory: string;
+}): Pick<FsMethods, 'suggest' | 'findFiles'> {
+  const { entries, timers, userHome, engineDirectory } = system;
+  const { rules } = entries;
+  const excludedPaths = entries.hasPackages
+    ? [engineDirectory, rules.path.join(userHome, MAC_LIBRARY_DIRECTORY_NAME)]
+    : [engineDirectory];
+  const suggestions = new DirectorySuggestions({
+    fileSystem: nodeFs,
+    rules,
+    home: userHome,
+    timers,
+    excludedPaths,
+  });
+  const fileIndexes = new FileIndexes({
+    entries,
+    timers,
+    excludedPaths: new Set(excludedPaths),
+    startWatcher: watchFolderTree,
+  });
+  return {
+    suggest: async (input, call) => ({
+      items: await suggestions.suggest(input, abortSignalOf(call.signal)),
+    }),
+    findFiles: (input, call) => fileIndexes.find(input, abortSignalOf(call.signal)),
+  };
+}
+
+/**
  * 在 `hub` 上提供文件服务 `fs`：直接用 Node 读这台电脑的硬盘，不经内部引擎。
  * 由 host-core 自己提供，跟内置的 `host` 服务一样，不经插件。
  */
@@ -258,15 +307,6 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
     excludedPaths,
   });
   const pages = new DirectoryPages({ cache, fileSystem: nodeFs, rules });
-  const suggestions = new DirectorySuggestions({
-    fileSystem: nodeFs,
-    rules,
-    home: userHome,
-    timers,
-    excludedPaths: hasPackages
-      ? [engineDirectory, rules.path.join(userHome, MAC_LIBRARY_DIRECTORY_NAME)]
-      : [engineDirectory],
-  });
   const watches = new DirectoryWatches({
     fileSystem: nodeFs,
     timers,
@@ -282,9 +322,7 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
       stat: (input) => statPath(input.path, entryContext),
       ...sidebarMethods({ platform, home: userHome, entries: entryContext }),
       ...itemMethods({ platform, rules, timers }),
-      suggest: async (input, call) => ({
-        items: await suggestions.suggest(input, abortSignalOf(call.signal)),
-      }),
+      ...searchMethods({ entries: entryContext, timers, userHome, engineDirectory }),
       mkdir: (input) => makeDirectory(input, entryContext),
       ...operationMethods(operations, platform),
     },
