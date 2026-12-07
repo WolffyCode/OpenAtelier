@@ -27,12 +27,18 @@ export class PluginShared {
   private readonly candidate: PluginCandidate;
   private readonly stores: PluginSharedStores;
   private hasLoaded = false;
+  private isLoading = false;
   private unregister: (() => Promise<void>)[] = [];
   private problems: readonly PluginDiagnostic[] = [];
 
   constructor(candidate: PluginCandidate, stores: PluginSharedStores) {
     this.candidate = candidate;
     this.stores = stores;
+  }
+
+  /** 声明已经有了确定结果（包括失败或者没声明）：客户端这时才能开始用。 */
+  isReady(): boolean {
+    return this.hasLoaded && !this.isLoading;
   }
 
   diagnostics(): readonly PluginDiagnostic[] {
@@ -48,30 +54,29 @@ export class PluginShared {
     if (loadShared === undefined) {
       return;
     }
-    let shared: unknown;
+    this.isLoading = true;
     try {
-      shared = await loadShared();
+      const shared: unknown = await loadShared();
+      const config = await this.registerConfig(id, shared);
+      const states = await this.registerStates(id, shared);
+      this.problems = [...config, ...states];
     } catch (error) {
       this.problems = [
         { code: 'load-failed', params: { field: 'config', message: messageOf(error) } },
       ];
-      return;
+    } finally {
+      this.isLoading = false;
     }
-    const config = await this.registerConfig(id, shared);
-    const states = await this.registerStates(id, shared);
-    this.problems = [...config, ...states];
   }
 
   async stop(): Promise<void> {
+    // 先记下「没加载」：撤到一半的时候又该跑了，下一次 start 会重新读 shared
+    this.hasLoaded = false;
+    this.problems = [];
     const undo = this.unregister.toReversed();
     this.unregister = [];
-    try {
-      for (const dispose of undo) {
-        await dispose();
-      }
-    } finally {
-      this.hasLoaded = false;
-      this.problems = [];
+    for (const dispose of undo) {
+      await dispose();
     }
   }
 

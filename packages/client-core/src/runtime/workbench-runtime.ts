@@ -54,6 +54,8 @@ export interface WorkbenchOptions {
   /** 软件自己的信息：插件经 `ctx.app` 拿，完整版本号也记进隔离表（需求 0106）。 */
   readonly app: AppInfo;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
+  /** 跟配置、状态服务共用的身份表；入口未提供时由工作台创建。 */
+  readonly roster?: PluginRoster;
   readonly startupCanvas?: StartupCanvas | undefined;
 }
 
@@ -109,6 +111,7 @@ function contentTabsOn(entry: CanvasEntry): ContentTabState[] {
 
 /** 运行时建好以后交给构造函数的几样。 */
 interface RuntimeParts {
+  readonly roster: PluginRoster;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   readonly persistence: WorkbenchPersistence;
   readonly app: AppInfo;
@@ -153,7 +156,7 @@ export class WorkbenchRuntime {
     const { canvasList, persistence, app } = parts;
     this.context = context;
     // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
-    const roster = new PluginRoster();
+    const { roster } = parts;
     this.roster = roster;
     context.provide('app', app);
     this.components = new ComponentRegistryService(context, roster);
@@ -225,7 +228,12 @@ export class WorkbenchRuntime {
       isReadOnly: () => persistence.isReadOnly(),
       readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });
-    const runtime = new WorkbenchRuntime(context, { canvasList, persistence, app: options.app });
+    const runtime = new WorkbenchRuntime(context, {
+      canvasList,
+      persistence,
+      app: options.app,
+      roster: options.roster ?? new PluginRoster(),
+    });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();
     if (activeCanvasId !== null) {

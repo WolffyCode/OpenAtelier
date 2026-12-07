@@ -135,11 +135,10 @@ export class PluginService {
    */
   async reload(id: string): Promise<void> {
     const { entry, half, shared } = this.find(id);
-    if (!this.shouldRun(entry)) {
-      throw new RemoteError({ code: 'CONFLICT', message: `插件 ${id} 现在没在用，不能重新加载` });
-    }
     await this.enqueue(async () => {
+      this.assertCanReload(entry);
       await shared.retry();
+      this.assertCanReload(entry);
       await half?.reload();
       this.notifyChanges();
     });
@@ -228,6 +227,15 @@ export class PluginService {
     return entry.blocked === undefined && !isHeldBySafeMode && !isStoppedByOwner;
   }
 
+  private assertCanReload(entry: PluginEntry): void {
+    if (this.isStopped || !this.shouldRun(entry)) {
+      throw new RemoteError({
+        code: 'CONFLICT',
+        message: `插件 ${entry.candidate.id} 现在没在用，不能重新加载`,
+      });
+    }
+  }
+
   private enqueue(task: () => Promise<void>): Promise<void> {
     const next = this.queue.then(task);
     // 每次调用的错误交给自己的调用方，不挡住后续启停。
@@ -243,17 +251,20 @@ export class PluginService {
       for (const { entry, half, shared } of this.installed) {
         if (this.shouldRun(entry)) {
           await shared.start();
-          await half?.start();
-        } else {
-          await half?.stop();
-          await shared.stop();
+          // import 期间用户可能停用插件或关闭 host，不能按开始等待时的条件继续启动。
+          if (!this.isStopped && this.shouldRun(entry)) {
+            await half?.start();
+            continue;
+          }
         }
+        await half?.stop();
+        await shared.stop();
       }
       this.notifyChanges();
     });
   }
 
-  private stateOf({ entry, half }: Installed): PluginState {
+  private stateOf({ entry, half, shared }: Installed): PluginState {
     if (entry.blocked !== undefined) {
       return entry.blocked;
     }
@@ -262,6 +273,9 @@ export class PluginService {
     }
     if (!this.shouldRun(entry)) {
       return 'disabled';
+    }
+    if (!shared.isReady()) {
+      return 'waiting';
     }
     return half === undefined ? 'running' : STATE_OF_PHASE[half.snapshot().phase];
   }

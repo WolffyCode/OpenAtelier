@@ -19,6 +19,7 @@ import { LEVEL_ITEMS, LEVEL_KIND, type levelModel } from '../models/level.ts';
 import type { createToggleModel } from '../models/toggle.ts';
 
 type ToggleViewProps = ViewProps<ModelHandleOf<ReturnType<typeof createToggleModel>>>;
+const CONFIG_KEY = 'isOn';
 type TitleKey = 'single' | 'left' | 'top';
 
 /** 一个标题、一行带开关的设置。 */
@@ -30,7 +31,11 @@ export function createToggleView(titleKey: TitleKey): (props: ToggleViewProps) =
       <SettingsPane>
         <SettingsTitle title={text[titleKey]} />
         <SettingsSection>
-          <SettingsRow title={text.live} description={text.liveDescription}>
+          <SettingsRow
+            title={text.live}
+            description={text.liveDescription}
+            {...(titleKey === 'single' ? { configKey: CONFIG_KEY } : {})}
+          >
             <Switch
               label={text.live}
               isOn={isOn}

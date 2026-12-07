@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/client/index.ts",
+    "./shared": "./src/shared/index.ts",
     "./plugin.json": "./plugin.json"
   },
   "dependencies": {

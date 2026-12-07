@@ -600,15 +600,28 @@ describe('插件配置登记（0109）', () => {
   });
 
   test('shared 加载失败只记诊断；后台半失败、重起不清掉配置诊断', async () => {
+    let shouldFail = true;
     const { info, plugins } = await startPlugins([
       {
         ...configured,
         loadShared: async () => {
           throw new Error('共享声明读不出');
         },
-        module: { inject: [], apply: () => undefined },
+        module: {
+          inject: [],
+          apply: () => {
+            if (shouldFail) {
+              shouldFail = false;
+              throw new Error('后台首次失败');
+            }
+          },
+        },
       },
     ]);
+    expect(info(configured.id)).toMatchObject({
+      state: 'failed',
+      diagnostics: [{ code: 'load-failed', params: { field: 'config' } }, { code: 'apply-failed' }],
+    });
     await plugins.reload(configured.id);
     expect(info(configured.id)).toMatchObject({
       state: 'running',
@@ -904,4 +917,62 @@ describe('插件状态登记（0110）', () => {
     );
     expect(() => state.entry(STATEFUL, 'count')).toThrow(NOT_FOUND);
   });
+});
+
+test('重新启用时配置尚未登记完不能先报告 running', async () => {
+  let loads = 0;
+  const pending = Promise.withResolvers<void>();
+  const { plugins, info, root } = await startPlugins([
+    {
+      ...configured,
+      loadShared: async () => {
+        loads += 1;
+        if (loads > 1) {
+          await pending.promise;
+        }
+        return { config: pluginConfig };
+      },
+    },
+  ]);
+  await plugins.setEnabled(configured.id, false);
+  await vi.waitFor(() => expect(() => root.config.get(pluginConfig)).toThrow('没有'));
+  await plugins.setEnabled(configured.id, true);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  expect(info(configured.id).state).toBe('waiting');
+  pending.resolve();
+  await vi.waitFor(() => expect(info(configured.id).state).toBe('running'));
+  expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
+});
+
+test('等待 shared 时又停用，不得继续启动后台半或留下分类', async () => {
+  let loads = 0;
+  let starts = 0;
+  const pending = Promise.withResolvers<void>();
+  const { plugins, root } = await startPlugins([
+    {
+      ...configured,
+      loadShared: async () => {
+        loads += 1;
+        if (loads > 1) {
+          await pending.promise;
+        }
+        return { config: pluginConfig };
+      },
+      module: {
+        inject: [],
+        apply: () => {
+          starts += 1;
+        },
+      },
+    },
+  ]);
+  await plugins.setEnabled(configured.id, false);
+  await vi.waitFor(() => expect(() => root.config.get(pluginConfig)).toThrow('没有'));
+  await plugins.setEnabled(configured.id, true);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  await plugins.setEnabled(configured.id, false);
+  pending.resolve();
+  await plugins.stop();
+  expect(starts).toBe(1);
+  expect(() => root.config.get(pluginConfig)).toThrow('没有');
 });

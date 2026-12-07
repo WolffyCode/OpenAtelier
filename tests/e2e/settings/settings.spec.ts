@@ -81,8 +81,7 @@ test.describe('设置（需求 0048）', () => {
     ]);
     await settings.selectTab('一张卡');
     const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
-    await toggle.click(WITHOUT_SCROLLING);
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
     await settings.selectTab('自己摆');
     await settings.settled();

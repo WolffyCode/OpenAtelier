@@ -8,9 +8,16 @@ import {
   type ConfigState,
   type HostId,
 } from '@openatelier/protocol';
-import type { ConfigStore, HostConnections, ServiceProxy, TopicHandle } from '@openatelier/sdk';
+import {
+  assertConfigAccess,
+  type ConfigStore,
+  type HostConnections,
+  type ServiceProxy,
+  type TopicHandle,
+} from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import type { z } from 'zod';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 import { createChangeNotifier, type ChangeNotifier } from '../notifier.ts';
 
 /**
@@ -25,6 +32,7 @@ export interface ConfigCache {
 
 /** {@link ConfigService} 要用的东西。 */
 export interface ConfigServiceOptions {
+  readonly roster: PluginRoster;
   readonly hosts: HostConnections;
   readonly cache: ConfigCache;
 }
@@ -46,6 +54,7 @@ function isSameState(first: ConfigState, second: ConfigState): boolean {
  * 客户端的 `ctx.config`（需求 0050）：跟着本机 host 的配置，用到哪一类订哪一类；连上之前是上次留在本地的值。
  */
 export class ConfigService extends Service implements ConfigStore {
+  private readonly roster: PluginRoster;
   private readonly hosts: HostConnections;
   private readonly cache: ConfigCache;
   private readonly remote: ServiceProxy<typeof configContract>;
@@ -55,6 +64,7 @@ export class ConfigService extends Service implements ConfigStore {
 
   constructor(ctx: Context, options: ConfigServiceOptions) {
     super(ctx, 'config');
+    this.roster = options.roster;
     this.hosts = options.hosts;
     this.cache = options.cache;
     this.remote = options.hosts.proxy(configContract);
@@ -69,25 +79,44 @@ export class ConfigService extends Service implements ConfigStore {
   }
 
   get<Schema extends z.ZodObject>(config: ConfigDefinition<Schema>): z.output<Schema> {
+    this.assertAccess(config, 'read');
     return resolveConfig(config, this.category(config).state.values);
   }
 
   problems(config: ConfigDefinition): readonly ConfigProblem[] {
+    this.assertAccess(config, 'read');
     return this.category(config).state.problems;
   }
 
   watch(config: ConfigDefinition, listener: () => void): () => void {
-    return this.category(config).changes.subscribe(listener);
+    this.assertAccess(config, 'read');
+    return this.observe(config).changes.subscribe(listener);
   }
 
   async update(config: ConfigDefinition, changes: readonly ConfigChange[]): Promise<void> {
+    this.assertAccess(config, 'write');
     const hostId = this.followedHostId;
     if (hostId === null) {
       throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，配置改不了' });
     }
     // 先订上：返回时 get 要已经是新值
-    this.category(config);
+    this.observe(config);
     await this.remote.call('update', { hostId, category: config.category, changes: [...changes] });
+  }
+
+  private assertAccess(config: ConfigDefinition, operation: 'read' | 'write'): void {
+    const identity = this.roster.identityOf(this.ctx.fiber);
+    const owner =
+      identity === undefined ? undefined : { id: identity.manifest.id, role: identity.role };
+    assertConfigAccess(config.category, operation, owner);
+  }
+
+  private observe(config: ConfigDefinition): Category {
+    const category = this.category(config);
+    if (category.subscription === undefined) {
+      this.subscribe(config.category, category);
+    }
+    return category;
   }
 
   private category({ category: name }: ConfigDefinition): Category {
@@ -126,7 +155,13 @@ export class ConfigService extends Service implements ConfigStore {
     category.subscription = this.remote.watch(
       'values',
       { hostId, category: name },
-      { onOpening: ({ data }) => handleState(data), onEvent: handleState },
+      {
+        onOpening: ({ data }) => handleState(data),
+        onEvent: handleState,
+        onClosed: () => {
+          category.subscription = undefined;
+        },
+      },
     );
   }
 

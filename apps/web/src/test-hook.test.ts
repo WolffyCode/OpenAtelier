@@ -1,4 +1,5 @@
 import {
+  ConfigService,
   createClientRoot,
   createMemoryPage,
   HostsService,
@@ -82,6 +83,11 @@ async function setUp() {
     },
     identity: { clientId: clientIdSchema.parse('test-page'), kind: 'page', version: '0.0.0-test' },
   });
+  const config = new ConfigService(root, {
+    hosts,
+    roster: runtime.roster,
+    cache: { read: () => undefined, write: () => undefined },
+  });
   const files = createFakeFileService({
     hostId: HOST_ID,
     home: HOME,
@@ -112,7 +118,7 @@ async function setUp() {
   if (hook === undefined) {
     throw new Error('测试钩子没挂上');
   }
-  return { runtime, hook };
+  return { runtime, hook, config };
 }
 
 afterEach(() => {

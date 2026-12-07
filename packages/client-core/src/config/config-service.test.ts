@@ -2,6 +2,7 @@ import { RemoteError, type ConfigProblem } from '@openatelier/protocol';
 import { generalConfig, keybindingsConfig } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import { ConfigService } from './config-service.ts';
 
 const TOPIC = 'config.values';
@@ -32,7 +33,11 @@ function memoryCache(initial: Readonly<Record<string, unknown>> = {}) {
 async function setup(cached: Readonly<Record<string, unknown>> = {}) {
   const testHosts = createTestHosts({ endpoint: LOCAL_ENDPOINT });
   const { cache, stored } = memoryCache(cached);
-  const config = new ConfigService(testHosts.root, { hosts: testHosts.hosts, cache });
+  const config = new ConfigService(testHosts.root, {
+    hosts: testHosts.hosts,
+    cache,
+    roster: new PluginRoster(),
+  });
   const open = (values: unknown, problems: readonly ConfigProblem[] = []): void => {
     testHosts.peer.open(TOPIC, { data: { values, problems }, epoch: 'boot-1', seq: 0 });
   };
@@ -142,4 +147,55 @@ describe('连上以后', () => {
     open({ language: 'zh-CN' });
     expect(config.get(generalConfig).language).toBe('zh-CN');
   });
+});
+
+function closeCategory(peer: ReturnType<typeof createTestHosts>['peer']): void {
+  const subscription = peer.subscriptions(TOPIC)[0];
+  if (subscription === undefined) {
+    throw new Error('没有订阅');
+  }
+  peer.socket().push({
+    t: 'sub.closed',
+    id: subscription.id,
+    error: { code: 'NOT_FOUND', message: '分类已撤销' },
+  });
+}
+
+test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅', async () => {
+  const { config, peer, open } = await setup();
+  const stop = config.watch(generalConfig, () => undefined);
+  peer.accept();
+  open({ language: 'en' });
+  closeCategory(peer);
+  const count = peer.socket().received.length;
+  expect(config.get(generalConfig).language).toBe('en');
+  expect(config.get(generalConfig).language).toBe('en');
+  expect(peer.socket().received).toHaveLength(count);
+  stop();
+  config.watch(generalConfig, () => undefined);
+  expect(peer.subscriptions(TOPIC)).toHaveLength(1);
+  open({ language: 'zh-CN' });
+  expect(config.get(generalConfig).language).toBe('zh-CN');
+});
+
+test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get 已是新值', async () => {
+  const { config, peer, open } = await setup();
+  config.get(generalConfig);
+  peer.accept();
+  open({ language: 'en' });
+  closeCategory(peer);
+  const refused = config.update(generalConfig, [{ op: 'remove', path: ['language'] }]);
+  await settle();
+  closeCategory(peer);
+  peer.reply('config.update', { error: { code: 'NOT_FOUND', message: '分类已撤销' } });
+  await expect(refused).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  expect(peer.subscriptions(TOPIC)).toHaveLength(0);
+  expect(config.get(generalConfig).language).toBe('en');
+  const writing = config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'zh-CN' }]);
+  await settle();
+  expect(peer.subscriptions(TOPIC)).toHaveLength(1);
+  open({ language: 'zh-CN' });
+  peer.reply('config.update', { output: {} });
+  await writing;
+  expect(config.get(generalConfig).language).toBe('zh-CN');
 });

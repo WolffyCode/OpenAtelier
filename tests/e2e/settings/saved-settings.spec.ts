@@ -140,3 +140,26 @@ test('没连上后台：值不变，说一句为什么', async ({ page }) => {
   await expect(settings.card('通用').getByRole('alert')).toContainText('没连上后台，没改成。');
   await expect(settings.optionButton('语言')).toContainText('跟随系统');
 });
+
+test('插件设置开关落盘，重开读回，手改文件同步到页面（0109）', async ({ page }) => {
+  const category = 'alice.demo-settings';
+  const settings = await openConnectedSettings(page, host);
+  await settings.installDemoTabs();
+  await settings.selectTab('一张卡');
+  const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click(WITHOUT_SCROLLING);
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(await readConfigFile(host, category)).toEqual({
+    $schema: '../../schemas/alice.demo-settings.schema.json',
+    version: 1,
+    isOn: true,
+  });
+  await settings.uninstallDemoTabs();
+  await settings.installDemoTabs();
+  await settings.selectTab('一张卡');
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await writeConfigFile(host, category, '{\n  // 用户手改\n  "isOn": false\n}\n');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false', FILE_CHANGE_WAIT);
+  expect(await settings.workbench.errors()).toEqual([]);
+});
