@@ -43,12 +43,9 @@ export function createTestInstalledPlugins(
   options: TestInstalledPluginsOptions = {},
 ): TestInstalledPlugins {
   const app = options.app ?? TEST_APP;
-  const host = createTestLocalHost({ isSafeMode: options.isSafeMode ?? false });
-  const installedPlugins = new InstalledPluginsService(createClientRoot(), {
-    roster: new PluginRoster(),
-    app,
-    hosts: host.hosts,
-  });
+  const root = createClientRoot();
+  const host = createTestLocalHost({ root, isSafeMode: options.isSafeMode ?? false });
+  const installedPlugins = new InstalledPluginsService(root, { roster: new PluginRoster(), app });
   return {
     installedPlugins,
     hosts: host.hosts,

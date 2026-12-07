@@ -29,8 +29,8 @@ export function createTestChatRenderers(): TestChatRenderers {
   const root = createClientRoot();
   const roster = new PluginRoster();
   const registry = new ChatRendererRegistryService(root, roster);
-  const host = createTestLocalHost();
-  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP, hosts: host.hosts });
+  const host = createTestLocalHost({ root });
+  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
   return {
     registry,
     async install(plugin) {

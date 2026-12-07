@@ -166,13 +166,8 @@ export class WorkbenchRuntime {
     });
     this.settingsTabs = new SettingsTabRegistryService(context, roster);
     this.themes = new ThemeRegistryService(context, roster);
-    // 入口先建好到 host 的连接和配置：它们在，加载器就跟着本机 host 的插件表起停前端半，装插件前先读缓存的启用配置
-    this.installedPlugins = new InstalledPluginsService(context, {
-      roster,
-      app,
-      hosts: context.get('hosts'),
-      config: context.get('config'),
-    });
+    // 到 host 的连接和配置由入口放在根上：它们在，加载器就跟着本机 host 的插件表起停前端半、装插件前先读缓存的启用配置
+    this.installedPlugins = new InstalledPluginsService(context, { roster, app });
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
       tabs: this.settingsTabs,

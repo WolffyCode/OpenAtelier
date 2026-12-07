@@ -119,8 +119,8 @@ export function testHostReport(
 export function createTestPlugins() {
   const root = new RootContext();
   const roster = new PluginRoster();
-  const host = createTestLocalHost();
-  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP, hosts: host.hosts });
+  const host = createTestLocalHost({ root });
+  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
   // 「卸掉」一个插件就是让假 host 报它停用，等页面把它的前端半停完
   const install = async (spec: TestPluginSpec): Promise<() => Promise<void>> => {
     await plugins.install([testSourceOf(spec)]);

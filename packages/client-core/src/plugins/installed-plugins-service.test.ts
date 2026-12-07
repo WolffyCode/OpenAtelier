@@ -228,7 +228,7 @@ describe('按清单装插件（需求 0106）', () => {
     await plugins.install([
       testSourceOf({
         id: 'alice.patient',
-        inject: ['components', 'fs', 'teleport'],
+        inject: ['components', 'overlays', 'teleport'],
         apply: () => 0,
       }),
     ]);
@@ -236,7 +236,7 @@ describe('按清单装插件（需求 0106）', () => {
       state: 'waiting',
       diagnostics: [
         { code: 'missing-service', params: { service: 'teleport' } },
-        { code: 'waiting-for-service', params: { services: 'fs' } },
+        { code: 'waiting-for-service', params: { services: 'overlays' } },
       ],
     });
   });
@@ -463,14 +463,9 @@ describe('跟着本机 host 的插件表（需求 0111）', () => {
   test('装插件之前先读缓存的启用配置：写了停用的不起（系统插件除外），连上 host 以后以 host 为准', async () => {
     const root = new RootContext();
     const roster = new PluginRoster();
-    const host = createTestLocalHost();
-    const config = fakePluginsConfig(['alice.board', SETTINGS]);
-    const plugins = new InstalledPluginsService(root, {
-      roster,
-      app: TEST_APP,
-      hosts: host.hosts,
-      config,
-    });
+    const host = createTestLocalHost({ root });
+    root.provide('config', fakePluginsConfig(['alice.board', SETTINGS]));
+    const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
     const components = new ComponentRegistryService(root, roster);
     const cardTypes = new CardTypeRegistryService(root, roster);
     const applied = vi.fn<() => void>();

@@ -11,8 +11,6 @@ import {
   pluginsConfig,
   readPluginManifest,
   type AppInfo,
-  type ConfigStore,
-  type HostConnections,
   type InstalledPlugin,
   type InstalledPlugins,
   type PluginDiagnostic,
@@ -72,10 +70,6 @@ export interface InstalledPluginsOptions {
   readonly roster: PluginRoster;
   /** 软件的版本和通道：插件的完整版本号用同一个通道和构建信息。 */
   readonly app: AppInfo;
-  /** 到各台 host 的连接：本机 host 的插件表决定哪些前端半该起、列表怎么合；不给就只看页面自己的默认。 */
-  readonly hosts?: HostConnections | undefined;
-  /** 配置：装插件之前读 `plugins` 分类里上次留下的启用配置；不给就不读。 */
-  readonly config?: ConfigStore | undefined;
 }
 
 function messageOf(error: unknown): string {
@@ -126,9 +120,6 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
   private readonly home: Context;
   private readonly roster: PluginRoster;
   private readonly release: { readonly channel: AppInfo['channel']; readonly build: string | null };
-  private readonly hosts: HostConnections | undefined;
-  private readonly hostPlugins: ServiceProxy<typeof pluginsContract> | undefined;
-  private readonly config: ConfigStore | undefined;
   private readonly entries = new Map<string, PluginEntry>();
   private readonly changes = createChangeNotifier();
   private listCache: readonly InstalledPlugin[] | undefined;
@@ -140,17 +131,19 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
     this.home = ctx;
     this.roster = options.roster;
     this.release = { channel: options.app.channel, build: parseVersion(options.app.version).build };
-    this.hosts = options.hosts;
-    this.hostPlugins = options.hosts?.proxy(pluginsContract);
-    this.config = options.config;
     ctx.effect(
       () => options.roster.subscribe(() => this.handleChange()),
       'installedPlugins.roster',
     );
-    const { hosts } = options;
-    if (hosts !== undefined) {
-      ctx.effect(() => hosts.subscribe(() => this.handleHostChange()), 'installedPlugins.hosts');
-    }
+    // 到各台 host 的连接和配置是别的服务：谁先建都行，这边不等它们才建好自己；`ctx.hosts` 在了才跟着它的插件表走，
+    // 没有（只测页面的）就只看页面自己的默认
+    ctx.inject(['hosts'], (scope) => {
+      scope.effect(
+        () => scope.hosts.subscribe(() => this.handleHostChange()),
+        'installedPlugins.hosts',
+      );
+      this.handleHostChange();
+    });
   }
 
   /**
@@ -422,7 +415,7 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
   // 页面装着的，加上只有本机 host 报的（比如只有后台半的）
   private buildList(): readonly InstalledPlugin[] {
     const installed = [...this.entries.values()].map((entry) => this.describe(entry));
-    const hostOnly = (this.hosts?.local()?.plugins ?? [])
+    const hostOnly = (this.home.get('hosts')?.local()?.plugins ?? [])
       .filter((report) => !this.entries.has(report.id))
       .map(installedPluginOfHost);
     return [...installed, ...hostOnly].toSorted((first, second) =>
@@ -495,7 +488,7 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
 
   // 装的时候本机 host 的报告多半还没到：先看上次留在本地的启用配置，没写再看来源表里页面自己的默认
   private isDisabledByDefault(source: PluginSource): boolean {
-    const configured = this.config?.get(pluginsConfig).plugins[source.id]?.enabled;
+    const configured = this.home.get('config')?.get(pluginsConfig).plugins[source.id]?.enabled;
     return configured === false || source.isDisabled === true;
   }
 
@@ -510,7 +503,7 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
 
   /** 本机 host 对这个插件的原样报告；没有本机 host、host 没报插件表、没报这个插件时是 `null`。 */
   private hostReportOf(pluginId: string): PluginInfo | null {
-    const plugins = this.hosts?.local()?.plugins ?? null;
+    const plugins = this.home.get('hosts')?.local()?.plugins ?? null;
     return plugins?.find((plugin) => plugin.id === pluginId) ?? null;
   }
 
@@ -518,11 +511,12 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
     readonly plugins: ServiceProxy<typeof pluginsContract>;
     readonly hostId: HostId;
   } {
-    const hostId = this.hosts?.local()?.hostId ?? null;
-    if (this.hostPlugins === undefined || hostId === null) {
+    const hosts = this.home.get('hosts');
+    const hostId = hosts?.local()?.hostId ?? null;
+    if (hosts === undefined || hostId === null) {
       throw new Error('没有连上本机 host：启用、停用、重新加载都要经它');
     }
-    return { plugins: this.hostPlugins, hostId };
+    return { plugins: hosts.proxy(pluginsContract), hostId };
   }
 
   private async restart(entry: PluginEntry): Promise<void> {
