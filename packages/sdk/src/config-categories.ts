@@ -1,7 +1,7 @@
 import { defineConfig } from '@openatelier/config';
 import { z } from 'zod';
 import { DARK_THEME_ID, FONT_SIZE_LIMITS, MAX_FONT_NAME_LENGTH } from './appearance.ts';
-import { LOCALES } from './messages.ts';
+import { LOCALES } from '@openatelier/protocol';
 import type { ConfigStore } from './config.ts';
 import { normalizeShortcut, type KeyboardPlatform, type KeyboardSettings } from './shortcut.ts';
 

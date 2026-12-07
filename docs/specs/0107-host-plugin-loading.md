@@ -20,7 +20,7 @@
 2. 某个插件的后台半起不来：host 照常监听，别的插件照常；这个插件标「失败」并写明原因，1 秒、2 秒后自动重起，连着 3 次都失败就停下，等主人「重新加载」。
 3. 主人在 `config/plugins.json` 里停用一个插件（以后在设置的「插件」页签里点开关，需求 0111）：它的后台半停掉、提供的服务撤掉；启用回来又起好。系统插件（内部引擎、设置）写了停用不生效，并标出来。
 4. 装的某个第三方插件把应用弄坏了：设 `OPENATELIER_SAFE_MODE=1` 起 host，第三方插件一个都不起，`config/plugins.json` 不动；出厂插件照常，客户端知道现在是安全模式。
-5. 第三方作者写一个带后台的插件：服务名写成 `<插件 id>/<名字>`，只能提供自己 id 下的；后台半从 `ctx.self` 拿自己的 id、版本、私有数据目录，从 `ctx.app` 拿软件版本；前端半调自己的服务之前比对两半的契约级别，对不上就不调；单测前端半时用 testkit 的假服务。
+5. 第三方作者写一个带后台的插件：服务名写成 `<插件 id>/<名字>`，只能提供自己 id 下的；后台半从 `ctx.self` 拿自己的 id、版本、私有数据目录，从 `ctx.app` 拿软件版本；单测前端半时用 testkit 的假服务顶替后台。
 
 ## 验收标准
 
@@ -52,13 +52,19 @@
 
 ### 示例插件和测试工具
 
-- [ ] 示例第三方插件 `alice.demo-backend`（`tests/fixtures/plugins/demo-backend/`）：后台半提供 `alice.demo-backend/counter`（方法加一、话题当前计数），契约级别 1；前端半一张卡显示计数、能点加一。在 host 上装得上、停用后服务撤掉、冒用别人的服务名被拒。
-- [ ] testkit 的 `createFakeService(契约, 实现)`：插件作者用它在单测里给前端半一个假的后台服务，`demo-backend` 前端半的单测用它。
-- [ ] 前端半调某台 host 上自己插件的服务之前，比对那台 host 报的同一插件的 `contract` 跟自己的：对不上不调、回 `UNAVAILABLE`（写明版本不匹配）；那台 host 没装这个插件也一样（写明未安装）。
+- [ ] 示例第三方插件 `alice.demo-backend`（`tests/fixtures/plugins/demo-backend/`）：后台半提供 `alice.demo-backend/counter`（方法加一、话题当前计数），契约级别 1。在 host 上当第三方插件装得上、服务调得通，停用后服务撤掉，冒用别人的服务名被拒。
+- [ ] testkit 的 `createFakeService(契约, 实现)`：插件作者用它在单测里给前端半一个假的后台服务，入参出参照契约校验，话题照实现推，能改可用状态。
 
 ### 版本
 
 - [ ] host 锁和启动器认「同一版 host」只比三段加通道，不比 `+` 后面的提交号：同一个号、不同提交的开发 host 不会互相请退。
+
+## 不在这一份里
+
+- 前端半调服务前比对两半的契约级别、`demo-backend` 的前端卡、两个 host 的端到端：归需求 0112。
+- 设置里的「插件」页签、页面按 host 报的状态起停前端半、安全模式的提示条：归需求 0111。
+- 插件自己的配置分类、`ctx.state`、合规检查：归需求 0109、0110、0108。
+- 构建产物、按版本加载、安装、更新、回滚、卸载：插件机制的后面一段。
 
 ## 已定的默认
 
@@ -79,13 +85,13 @@
 
 ## 设计
 
-这一份动 `protocol`、`sdk`、`host-core`、`client-core`、`testkit` 的公开接口，按[协议变更](../development.md#协议变更)走：受影响的插件（内部引擎、testkit 的假对话插件）在这个分支里一起改完。
+这一份动 `protocol`、`sdk`、`host-core`、`testkit` 的公开接口，按[协议变更](../development.md#协议变更)走：受影响的插件（内部引擎、testkit 的假对话插件）在这个分支里一起改完。
 
 ### protocol
 
-**插件 id 和服务名**（`plugins.ts`、`contract.ts`）
+**插件 id 和服务名**（`ids.ts`、`contract.ts`）
 
-- `pluginIdSchema`：`<作者>.<名字>`，两段都是小写字母开头、小写字母和数字、短横线连词（`openatelier.files`、`alice.req-board`），品牌类型 `PluginId`。放在 `protocol` 是因为服务名和 `welcome` 都要用它；`sdk` 的清单声明用同一个。
+- 插件 id、类型 id 的写法（`isPluginId`、`isTypeId`，0106 写在 `sdk` 的）挪到 `protocol` 的 `ids.ts`：服务名和 `welcome` 都要认插件 id，`protocol` 不能依赖 `sdk`。`sdk` 照常转导出，`assertTypeId` 留在 `sdk`。插件 id 是给人看的名字，不做品牌类型。
 - 服务名：核心和出厂插件的短名照旧是小驼峰（`agents`）；插件自己的写成 `<插件 id>/<小驼峰>`（`alice.demo-backend/counter`）。`defineService` 两种都收，别的报错。
 - 线上名照旧是 `<服务名>.<方法或话题>`：`alice.demo-backend/counter.increment`。方法、话题名里没有点，host 按最后一个点拆。
 
@@ -96,14 +102,14 @@
 ```ts
 pluginDiagnosticSchema = z.object({
   code: z.string().min(1),
-  params: z.record(z.string(), z.string()).optional(),
+  params: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 pluginInfoSchema = z.object({
-  id: pluginIdSchema,
+  id: z.string().refine(isPluginId),
   name: displayTextSchema,
   version: z.string().min(1), // 完整版本号
-  role: z.string().min(1), // 现在的取值见 PLUGIN_ROLES
-  state: z.string().min(1), // 现在的取值见 PLUGIN_STATES
+  role: z.string().min(1), // 现在 system、builtin、third-party
+  state: z.string().min(1), // 现在的取值是 sdk 的 PLUGIN_STATES
   contract: z.number().int().positive().optional(),
   hasClient: z.boolean(),
   hasHost: z.boolean(),
@@ -113,10 +119,8 @@ pluginInfoSchema = z.object({
 });
 ```
 
-- `PLUGIN_ROLES`：`system`、`builtin`、`third-party`。
-- `PLUGIN_STATES`：`running`（后台半起好了；没有后台半的是启用着）、`disabled`、`incompatible`、`failed`、`waiting`（等服务）、`safe-mode`。
-- `PLUGIN_DIAGNOSTIC_CODES`：`unknown-field`、`unknown-contribution-kind`、`unknown-value`、`format-too-new`、`api-too-new`、`api-too-old`、`missing-service`、`reserved-namespace`、`apply-failed`、`system-cannot-disable`、`undeclared-component`、`declared-not-registered`、`invalid-manifest`、`service-not-owned`。`params` 里的值都是字符串（错误信息、服务名、要第几级），界面按码查字典、填参数，不认识的码原样显示。
-- 状态、角色、诊断码都会长，所以协议里写成字符串、另列现在的取值：老客户端碰到新值显示「未知（<值>）」，不会整帧解析失败。
+- 状态（`PLUGIN_STATES`）、角色（`PluginRole`）、诊断码（`PLUGIN_DIAGNOSTIC_CODES`）的取值表只在 `sdk` 写一份（0106），是本机产出的那一套；协议里收的是字符串。这几样都会长：老客户端碰到新值显示「未知（<值>）」，不会整帧解析失败。
+- host 产出的状态：`running`（后台半起好了；没有后台半的是启用着）、`disabled`、`incompatible`、`failed`、`waiting`、`safe-mode`。host 产出的诊断码：清单的那些（`readPluginManifest` 给的）、`api-too-new`、`reserved-namespace`、`load-failed`、`apply-failed`、`waiting-for-service`、`missing-service`、`service-not-owned`、`system-cannot-disable`。界面按码查字典、把 `params` 填进去，不认识的码原样显示。
 
 **`plugins` 服务**（核心服务，host-core 提供）
 
@@ -132,7 +136,7 @@ pluginInfoSchema = z.object({
 
 - **`pluginsConfig`**：核心配置分类 `plugins`，文件 `config/plugins.json`，`{ plugins: { [id]: { enabled?: boolean } } }`；顶层留给以后总的更新通道、商店地址，每一项以后还会有 `channel`。
 - **`ctx.app`、`ctx.self`** 的接口由 0106 定在 `sdk`，host 上多两样：`ctx.app.paths`（`privateWorkspaces` 不带目录新建的对话的私有目录的根，`secrets` 放密钥文件的目录，都是核心约定的位置）、`ctx.self.dataDir`。前端没有这两样。
-- **`HOST_STOP_TIMEOUT_MS`**（10 秒）：host 停的时候最多等这么久，插件的清理要在这之内做完；从 `apps/host` 挪来。
+- **`HOST_STOP_TIMEOUT_MS`**（10 秒，在 `remote.ts`）：host 停的时候最多等这么久，插件的清理要在这之内做完；从 `apps/host` 挪来。
 - 清单的声明、出厂清单的声明（加两个只有出厂项能写的字段：`dataDir` 相对数据目录、不许 `..` 和绝对路径；`provides` 能提供的核心短名）、版本的拼法、`PLUGIN_API_LEVEL`、`PLUGIN_SERVICES` 都用 0106 在 `sdk` 里的那一份，这一份不另写。
 
 ### host-core
@@ -179,19 +183,14 @@ host.startPlugins(): Promise<void>      // 代替 install：按候选逐个起�
 - 引擎的数据目录 = `ctx.self.dataDir`，上传文件的目录在它下面；私有目录的根 = `ctx.app.paths.privateWorkspaces`；模型密钥文件 = `ctx.app.paths.secrets` 下的 `model-providers.json`。
 - 插件目录加 `plugin.json`（随 0106 给每个插件加的那一批，引擎那份在这里对上 `inject`）。
 
-### client-core
-
-- 连上 host 时把 `welcome` 里的 `plugins`、`pluginApi`、`safeMode` 记进这台 host 的连接信息（`HostConnectionInfo`），老 host 没发的记成没有。
-- 调服务名是 `<插件 id>/<名字>` 的服务之前，比对这台 host 报的同一插件的 `contract` 跟调用方插件自己清单里的：对不上回 `UNAVAILABLE`，`details` 写 `{ reason: 'contract-mismatch' }`；这台 host 没报这个插件回 `{ reason: 'not-installed' }`。核心的短名服务不比。调用方插件是谁由 0106 的加载器挂的身份认。
-
 ### testkit
 
-- `createFakeService(contract, implementation, options?)`：给一个契约和它的实现，返回一个跟 `ctx.hosts.proxy(契约)` 同样接口的假代理——入参、出参照契约校验，话题的开场和增量照实现推，测试能改它的可用状态。浏览器和 Node 里都能用（不碰 DOM 和 Node）。
+- `createFakeService(contract, implementation)`：给一个契约和它的实现，返回一个跟 `ctx.hosts.proxy(契约)` 同样接口的假代理——入参、出参照契约校验，话题的开场和增量照实现推，测试能改它的可用状态。插件作者单测前端半时用它顶替后台；浏览器和 Node 里都能用（不碰 DOM 和 Node）。
 - 假对话插件改成模块形状（`inject` + `apply`），私有目录的根从 `ctx.app.paths.privateWorkspaces` 拿。
 
 ### 示例插件 `alice.demo-backend`
 
-`tests/fixtures/plugins/demo-backend/`：`plugin.json`（`contract: 1`）；`src/shared/index.ts` 导出契约 `alice.demo-backend/counter`（方法 `increment`，话题 `count`）；`src/host/index.ts` 提供它，计数放在内存里；`src/client/index.ts` 登记一张卡（模型持有计数，命令 `increment`），单测用 `createFakeService`。前端半由 0106 的加载器当第三方插件装，端到端在 0106 合进来以后补。
+`tests/fixtures/plugins/demo-backend/`：`plugin.json`（`contract: 1`）；`src/shared/index.ts` 导出契约 `alice.demo-backend/counter`（方法 `increment`，话题 `count`）；`src/host/index.ts` 提供它，计数放在内存里。它是第二个用 `ctx.remote` 的插件，也是第一个服务名带插件 id 的。
 
 ### 留的扩展口子
 
@@ -222,8 +221,7 @@ host.startPlugins(): Promise<void>      // 代替 install：按候选逐个起�
 - `host-core` 插件服务的单测（进程内建 host，手动推进计时器）：起好、`apply` 抛错和退避、3 次停、`reload`、60 秒清零、缺服务等待和自动起、清单格式太新、接口级别太高、`system` 不能停用、手改配置停用和启用、安全模式、服务名归属的每一行。
 - `apps/host` 的 host 契约测试（真进程）：`welcome` 里的 `plugins`、`pluginApi`、`safeMode`、完整版本号；`installed` 话题的开场和增量；`setEnabled`、`reload`；`demo-backend` 的服务能调、停用后撤掉；冒用服务名被拒；正式入口按出厂清单装上内部引擎（引擎契约测试和主链路验收由合并门槛跑）。
 - `protocol` 的单测：服务名两种写法、线上名按最后一个点拆、`welcome` 不带新字段也能解析、状态和角色不认识的值照样解析。
-- `client-core` 的单测：契约级别对不上、未安装时不发请求。
-- `testkit` 的 `createFakeService` 单测；`demo-backend` 前端半的单测。
+- `testkit` 的 `createFakeService` 单测。
 
 ## 验收记录
 

@@ -1,4 +1,4 @@
-import type { DisplayText } from './messages.ts';
+import type { DisplayText } from '@openatelier/protocol';
 import type { ShortcutLayer } from './shortcut.ts';
 
 /** 快捷键清单里的一条：完整 id、显示名、默认键、在哪一层生效。生效的键用 `effectiveKeys` 按覆盖表算。 */

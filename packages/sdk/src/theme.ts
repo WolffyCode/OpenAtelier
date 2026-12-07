@@ -1,5 +1,5 @@
 import { CARD_COLORS, type CardColor } from './card-type.ts';
-import type { DisplayText } from './messages.ts';
+import type { DisplayText } from '@openatelier/protocol';
 import { assertTypeId } from './type-id.ts';
 
 /** 主题的明暗：决定 `color-scheme`、跟随系统时归哪边、主题不在了回到哪一套（需求 0103）。 */

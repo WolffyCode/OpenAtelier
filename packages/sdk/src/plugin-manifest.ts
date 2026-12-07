@@ -1,12 +1,11 @@
+import { displayTextSchema, isPluginId, isTypeId } from '@openatelier/protocol';
 import { z } from 'zod';
-import { displayTextSchema } from './messages.ts';
 import {
   PLUGIN_API_LEVEL,
   PLUGIN_API_MIN_LEVEL,
   type PluginDiagnostic,
   type PluginState,
 } from './plugin-api.ts';
-import { isPluginId, isTypeId } from './type-id.ts';
 import { isCoreVersion } from './version.ts';
 
 /**

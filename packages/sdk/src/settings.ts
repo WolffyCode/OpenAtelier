@@ -1,6 +1,5 @@
-import type { JsonValue } from '@openatelier/protocol';
+import type { DisplayText, JsonValue } from '@openatelier/protocol';
 import { assertCardColor, type CardColor } from './card-type.ts';
-import type { DisplayText } from './messages.ts';
 import { assertTypeId } from './type-id.ts';
 
 /**

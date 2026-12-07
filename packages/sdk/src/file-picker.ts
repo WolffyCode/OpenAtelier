@@ -1,6 +1,5 @@
-import { hostIdSchema } from '@openatelier/protocol';
+import { displayTextSchema, hostIdSchema } from '@openatelier/protocol';
 import { z } from 'zod';
-import { displayTextSchema } from './messages.ts';
 
 const pathSchema = z.string().min(1);
 

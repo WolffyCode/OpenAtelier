@@ -5,7 +5,7 @@ import {
   type ShortcutContribution,
   type ViewSlot,
 } from './component.ts';
-import type { DisplayText } from './messages.ts';
+import type { DisplayText } from '@openatelier/protocol';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
 
 /**

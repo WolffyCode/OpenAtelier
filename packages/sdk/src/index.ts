@@ -121,14 +121,9 @@ export type {
 export type { BrandedId, CanvasId, CardId, TabId } from './ids.ts';
 export {
   defineMessages,
-  displayTextSchema,
   formatMessage,
   localeFromLanguageTag,
-  LOCALES,
   resolveText,
-  type DisplayText,
-  type Locale,
-  type LocalizedText,
   type Messages,
 } from './messages.ts';
 export {
@@ -285,7 +280,7 @@ export {
   type ThemeRegistry,
   type ThemeShadows,
 } from './theme.ts';
-export { assertTypeId, isPluginId, isTypeId } from './type-id.ts';
+export { assertTypeId } from './type-id.ts';
 export {
   compareVersions,
   formatVersion,
