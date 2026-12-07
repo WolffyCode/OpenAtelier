@@ -14,6 +14,8 @@ export interface InstalledPlugin {
   readonly version: string;
   /** 页面这份清单声明的两半契约级别；没声明或清单读不出时没有。 */
   readonly contract?: number | undefined;
+  /** 清单里的图标名（`@openatelier/ui` 的图标表里的）；页面没有它的清单时没有。 */
+  readonly icon?: string | undefined;
   /** 页面清单声明的 `engines.api`：要第几级插件接口；页面没有它的清单时没有。 */
   readonly requiredApi?: number | undefined;
   /** 角色，现在是 `system`、`builtin`、`third-party`（`isPluginRole`）；本机 host 可能报更新的值。 */

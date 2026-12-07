@@ -8,8 +8,8 @@
     "en": "Settings"
   },
   "description": {
-    "zh-CN": "系统的设置页签：通用、外观、快捷键",
-    "en": "The system settings tabs: General, Appearance and Shortcuts"
+    "zh-CN": "系统的设置页签：通用、外观、快捷键、插件",
+    "en": "The system settings tabs: General, Appearance, Shortcuts and Plugins"
   },
   "icon": "settings",
   "engines": {
@@ -28,6 +28,12 @@
       },
       {
         "type": "openatelier.settings/shortcut-group"
+      },
+      {
+        "type": "openatelier.settings/plugins-list"
+      },
+      {
+        "type": "openatelier.settings/plugin-detail"
       }
     ]
   },

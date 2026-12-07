@@ -433,7 +433,7 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
   // 清单读不出来的插件没有显示名、版本和声明：显示名用 id
   private manifestFieldsOf(
     entry: PluginEntry,
-  ): Pick<InstalledPlugin, 'name' | 'version' | 'declared' | 'contract' | 'requiredApi'> {
+  ): Pick<InstalledPlugin, 'name' | 'version' | 'declared' | 'contract' | 'requiredApi' | 'icon'> {
     const { identity } = entry;
     if (identity === null) {
       return { name: entry.source.id, version: '', declared: {} };
@@ -443,6 +443,7 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
       version: identity.version,
       contract: identity.manifest.contract,
       requiredApi: identity.manifest.engines.api,
+      icon: identity.manifest.icon,
       declared: identity.manifest.contributes,
     };
   }

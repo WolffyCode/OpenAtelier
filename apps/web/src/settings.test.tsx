@@ -83,22 +83,25 @@ async function openSettings(appVersion = '1.2.0-release') {
   return rendered;
 }
 
-describe('系统的两个设置页签（需求 0048）', () => {
-  test('系统组是「通用」「外观」「快捷键」，「组件」暂时为空；「通用」写着版本和许可证', async () => {
+describe('系统的设置页签（需求 0048）', () => {
+  test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；「通用」的「关于」写着版本、接口级别和许可证', async () => {
     await openSettings();
     const nav = page.getByRole('navigation', { name: '设置页签' });
     const tabs = nav.getByRole('button').elements();
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '外观', '快捷键']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '外观', '快捷键', '插件']);
     await expect.element(nav.getByText('暂时为空')).toBeVisible();
     await expect.element(card('通用').getByText('版本')).toBeVisible();
-    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0-release');
+    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0release');
+    expect(rowText('通用', '插件接口')).toBe('插件接口软件认第几级的插件接口。第 1 级');
+    expect(card('通用').getByText('构建', { exact: true }).elements()).toHaveLength(0);
     expect(rowText('通用', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
     expect(rowText('通用', '语言')).toContain('general.language');
   });
 
   test('本机构建写完整版本号：三段、通道、提交号（需求 0106）', async () => {
     await openSettings('0.0.0-alpha+1a2b3c4d');
-    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。0.0.0-alpha+1a2b3c4d');
+    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。0.0.0alpha');
+    expect(rowText('通用', '构建')).toBe('构建这一版是从哪个提交构建的。1a2b3c4d');
   });
 
   test('「快捷键」一打开是速查：各处一块、最多 6 条，写着 Mac 的键；点一处往右开它的表，速查缩成列表（需求 0081）', async () => {

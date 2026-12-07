@@ -53,7 +53,7 @@ export interface TestLocalHost {
   /** 假 host 那一头：看加载器发来的请求、回复。 */
   readonly peer: TestHosts['peer'];
   /** host 报这几个插件现在的样子（一个插件整条换掉，别的不动）。 */
-  report(plugins: readonly PluginInfo[]): void;
+  readonly report: (plugins: readonly PluginInfo[]) => void;
 }
 
 /** {@link createTestLocalHost} 的选项。 */

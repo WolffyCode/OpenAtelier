@@ -14,6 +14,12 @@ export const PLUGIN_API_LEVEL = 1;
 /** 还认的最老一级：插件构建时的级别低于它，用到的接口已经被删改，不装。 */
 export const PLUGIN_API_MIN_LEVEL = 1;
 
+/**
+ * host 起一个插件的后台半，连着失败这么多次就停下，不再自动重起，等主人「重新加载」或改启用配置（需求 0107）。
+ * host 靠它停、「已安装」靠它写「本次运行不再自动重试」，是同一个数。
+ */
+export const PLUGIN_MAX_FAILURES = 3;
+
 /** 插件的两半各跑在哪：前端半在页面里，后台半在 host 进程里。 */
 export type PluginSide = 'client' | 'host';
 
