@@ -25,12 +25,12 @@ export const TEST_ENDPOINT: HostEndpoint = {
   credential: 'test-credential',
 };
 
-/** 测试里的那台 host 在 `welcome` 里报的 id。 */
-export const TEST_HOST_ID = hostIdSchema.parse('host-a');
+/** 测试里的那台 host 在 `welcome` 里报的 id。标成没有副作用：client-core 的入口带着测试帮手，正式构建里没人用就摇掉。 */
+export const TEST_HOST_ID = /* @__PURE__ */ hostIdSchema.parse('host-a');
 
 /** 测试里的客户端身份。 */
 export const TEST_IDENTITY: ClientIdentity = {
-  clientId: clientIdSchema.parse('client-1'),
+  clientId: /* @__PURE__ */ clientIdSchema.parse('client-1'),
   kind: 'shell',
   version: '0.0.0-test',
 };
@@ -272,11 +272,14 @@ export interface TestHosts {
 
 /**
  * 建一套连着假 host 的 `ctx.hosts`，并登记 `endpoint`（默认 {@link TEST_ENDPOINT}）；还没握手，测试自己 `peer.accept()`。
+ * 给了 `root` 就装在它上面（工作台的测试要让 `ctx.hosts` 在工作台之前就位），不给就建一个新的。
  */
-export function createTestHosts(options: { readonly endpoint?: HostEndpoint } = {}): TestHosts {
+export function createTestHosts(
+  options: { readonly endpoint?: HostEndpoint; readonly root?: Context } = {},
+): TestHosts {
   const scheduler = createManualScheduler();
   const peer = createFakeHost();
-  const root = new Context();
+  const root = options.root ?? new Context();
   const hosts = new HostsService(root, {
     platform: {
       connect: peer.connector,

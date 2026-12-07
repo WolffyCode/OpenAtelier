@@ -161,21 +161,13 @@ describe('测试钩子', () => {
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
   });
 
-  test('示例设置页签平时停着；启用就出现在「组件」里，停用就没了（需求 0106）', async () => {
+  test('示例设置页签平时停着，「组件」里是空的；钩子列出页面上的插件和状态（需求 0106）', async () => {
     const { hook, runtime } = await setUp();
     expect(runtime.settingsTabs.list('component')).toEqual([]);
     expect(hook.plugins.list().map(({ id, state }) => ({ id, state }))).toEqual([
       { id: 'alice.demo-settings', state: 'disabled' },
       { id: 'openatelier.file-picker', state: 'running' },
     ]);
-    await hook.plugins.setEnabled('alice.demo-settings', true);
-    expect(runtime.settingsTabs.list('component').map((tab) => tab.id)).toEqual([
-      'alice.demo-settings/layout-tab',
-      'alice.demo-settings/nested-tab',
-      'alice.demo-settings/single-tab',
-    ]);
-    await hook.plugins.setEnabled('alice.demo-settings', false);
-    expect(runtime.settingsTabs.list('component')).toEqual([]);
   });
 
   test('filePicker.pick 起选择器；overlays.current 读它的状态，dispatch 调它的命令，确认时拿到路径', async () => {

@@ -1,9 +1,11 @@
 import {
   ChatRendererRegistryService,
   createClientRoot,
+  createTestLocalHost,
   InstalledPluginsService,
   PluginRoster,
   TEST_APP,
+  testHostReport,
 } from '@openatelier/client-core';
 import type { ChatRendererRegistry } from '@openatelier/sdk';
 import { installTestPlugins, type TestPlugin } from './test-plugins.ts';
@@ -27,13 +29,16 @@ export function createTestChatRenderers(): TestChatRenderers {
   const root = createClientRoot();
   const roster = new PluginRoster();
   const registry = new ChatRendererRegistryService(root, roster);
-  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
+  const host = createTestLocalHost();
+  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP, hosts: host.hosts });
   return {
     registry,
     async install(plugin) {
       const ids = await installTestPlugins(plugins, [plugin]);
+      // 卸掉就是让假本机 host 报它们停用，页面把前端半停掉，登记跟着撤掉（需求 0111）
       return async () => {
-        await Promise.all(ids.map((id) => plugins.setEnabled(id, false)));
+        host.report(ids.map((id) => testHostReport(id, 'disabled', plugin.role)));
+        await plugins.whenReconciled();
       };
     },
   };

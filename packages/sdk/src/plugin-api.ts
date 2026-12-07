@@ -242,11 +242,24 @@ export const PLUGIN_STATES = [
 /** 插件的状态，见 {@link PLUGIN_STATES}。 */
 export type PluginState = (typeof PLUGIN_STATES)[number];
 
+/** 是不是本机认得的插件状态；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
+export function isPluginState(value: string): value is PluginState {
+  return PLUGIN_STATES.some((state) => state === value);
+}
+
 /**
  * 插件的角色：出厂清单里写的 `system`（设置分在「系统」，不能停用）、`builtin`（随软件出厂，能停用），
  * 不在出厂清单里的是 `third-party`。是软件认的，插件不能自报。
  */
-export type PluginRole = 'system' | 'builtin' | 'third-party';
+export const PLUGIN_ROLES = ['system', 'builtin', 'third-party'] as const;
+
+/** 插件的角色，见 {@link PLUGIN_ROLES}。 */
+export type PluginRole = (typeof PLUGIN_ROLES)[number];
+
+/** 是不是本机认得的插件角色；host 可能报更新的值，界面碰到不认识的显示「未知（<值>）」。 */
+export function isPluginRole(value: string): value is PluginRole {
+  return PLUGIN_ROLES.some((role) => role === value);
+}
 
 /**
  * 诊断的种类，只追加；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
@@ -298,6 +311,11 @@ export const PLUGIN_DIAGNOSTIC_CODES = [
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */
 export type PluginDiagnosticCode = (typeof PLUGIN_DIAGNOSTIC_CODES)[number];
+
+/** 是不是本机认得的诊断码；host 可能报更新的码，界面碰到不认识的原样显示。 */
+export function isPluginDiagnosticCode(value: string): value is PluginDiagnosticCode {
+  return PLUGIN_DIAGNOSTIC_CODES.some((code) => code === value);
+}
 
 /** 给插件记的一条诊断：「已安装」详情里列出来。 */
 export interface PluginDiagnostic {
