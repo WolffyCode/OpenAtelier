@@ -34,7 +34,8 @@ export function SettingsStatusBar(props: {
   const color = activeTab === undefined ? NO_TAB_COLOR : cardColorValue(activeTab.color);
   const openedCardCount = state.columns.reduce((count, { cards }) => count + cards.length, 0);
   const cardCount = isSearching ? RESULTS_WIDTHS.length : openedCardCount;
-  const { boxes, contentWidth } = layoutColumns(isSearching ? RESULTS_WIDTHS : widthsOf(state));
+  const widths = isSearching ? RESULTS_WIDTHS : widthsOf(state);
+  const { boxes, contentWidth } = layoutColumns(widths, viewWidth);
   const wholeWidth = Math.max(contentWidth, viewWidth);
   const blocks = boxes.map((box) => ({
     key: String(box.left),

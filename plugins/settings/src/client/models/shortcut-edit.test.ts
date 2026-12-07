@@ -1,41 +1,62 @@
-import { RemoteError, type ShortcutGroup } from '@openatelier/sdk';
+import { RemoteError } from '@openatelier/sdk';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { createShortcutEditModel } from './shortcut-edit.ts';
-import { fakeCatalog } from './testing.ts';
+import { createShortcutGroupModel } from './shortcuts.ts';
+import { fakeCatalog, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
 
-const shell: ShortcutGroup = {
-  owner: 'shell',
-  title: '外壳',
-  source: 'shell',
-  shortcuts: [
-    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'] },
-    { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'] },
-    { id: 'shell:toggleFullScreen', title: '全屏', keys: ['Meta+Enter', 'Meta+Ctrl+F'] },
-  ],
-};
-const tree: ShortcutGroup = {
-  owner: 'openatelier.agents/tree',
-  title: '对话树',
-  source: 'component',
-  shortcuts: [{ id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'] }],
-};
+const { newCardRight, nextCard, toggleFullScreen, treeSearch } = SAMPLE_SHORTCUTS;
+const shell = shellGroupOf([newCardRight, nextCard, toggleFullScreen]);
+const tree = treeGroupOf([treeSearch]);
 const NEXT_CARD = 'shell:nextCard';
 const NEW_CARD = 'shell:newCardRight';
 const SEARCH = 'openatelier.agents/tree:search';
 
+// 改键在一处的表里展开（需求 0081）：先打开这一条所在的那一处，再展开这一条
 async function setup(id: string) {
   const config = createMemoryConfig();
   const { catalog, change } = fakeCatalog([shell, tree]);
-  const model = await createTestModel(
-    createShortcutEditModel('mac'),
-    { id },
+  const owner = id.startsWith('shell:') ? shell.owner : tree.owner;
+  const group = await createTestModel(
+    createShortcutGroupModel('mac'),
+    { owner },
     { config, shortcuts: catalog },
   );
-  return { config, model, changeCatalog: change };
+  await group.dispatch('edit', { id });
+  const model = {
+    getState: () => {
+      const { editing } = group.getState();
+      if (editing === null) {
+        throw new Error('没展开改键');
+      }
+      return editing;
+    },
+    dispatch: group.dispatch.bind(group),
+  };
+  return { config, model, group, changeCatalog: change };
 }
 
-describe('改一条快捷键（需求 0052）', () => {
+describe('在表里展开改一条快捷键（需求 0052、0081）', () => {
+  test('同一时间只展开一条；再点同一条、收起都是收回去', async () => {
+    const { group } = await setup(NEXT_CARD);
+    expect(group.getState().editing).toMatchObject({ id: NEXT_CARD, keys: ['Meta+]'] });
+    await group.dispatch('edit', { id: NEW_CARD });
+    expect(group.getState().editing).toMatchObject({ id: NEW_CARD, keys: ['Meta+D'] });
+    await group.dispatch('edit', { id: NEW_CARD });
+    expect(group.getState().editing).toBeNull();
+    await group.dispatch('edit', { id: NEXT_CARD });
+    await group.dispatch('closeEdit', {});
+    expect(group.getState().editing).toBeNull();
+  });
+
+  test('没展开时改键的命令什么都不做', async () => {
+    const { config, group } = await setup(NEXT_CARD);
+    await group.dispatch('closeEdit', {});
+    await group.dispatch('tryKey', { key: 'Meta+J' });
+    await group.dispatch('reset', {});
+    expect(config.updates).toEqual([]);
+    expect(group.getState().editing).toBeNull();
+  });
+
   test('录到一个没人用的键：加在后面，存的是写全的键；改过了', async () => {
     const { config, model } = await setup(SEARCH);
     expect(model.getState()).toMatchObject({ keys: ['Meta+F'], isChanged: false });

@@ -1,5 +1,4 @@
 import {
-  defineModel,
   keybindingsConfig,
   keyboardSettingsOf,
   z,
@@ -8,7 +7,6 @@ import {
   type Context,
   type KeyboardPlatform,
 } from '@openatelier/sdk';
-import { revealCommand } from './revealed-row.ts';
 import { saveFailureOf, type SaveFailure } from './saving.ts';
 import {
   areDefaultKeys,
@@ -22,9 +20,6 @@ import {
   type RefusalReason,
   type ShortcutContext,
 } from './shortcut-rules.ts';
-
-/** 场景：改一条快捷键。 */
-export const SHORTCUT_EDIT_KIND = 'openatelier.settings/shortcut-edit';
 
 /** 加键加到哪一步：没在加、等用户按、按的不能用、按的在同一处有人用。 */
 export type KeyAttempt =
@@ -42,7 +37,7 @@ interface ShownShortcut {
   readonly overlaps: readonly KeyOverlap[];
 }
 
-/** 改一条快捷键的那张卡显示什么。 */
+/** 表里展开改的那一条显示什么（需求 0052；0081 起在一处的表里展开，不单独开卡）。 */
 export interface ShortcutEditState extends ShownShortcut {
   readonly id: string;
   readonly attempt: KeyAttempt;
@@ -57,13 +52,15 @@ interface KeysChange {
 }
 
 const IDLE: KeyAttempt = { kind: 'idle' };
-const LISTENING: KeyAttempt = { kind: 'listening' };
+/** 开始等用户按键。 */
+export const LISTENING: KeyAttempt = { kind: 'listening' };
 const NOTHING_SHOWN: ShownShortcut = { located: null, keys: [], isChanged: false, overlaps: [] };
 const noInput = z.object({});
 const keyInput = z.object({ key: z.string() });
 const nothing = z.void();
 
-function shownShortcutOf(id: string, context: ShortcutContext): ShownShortcut {
+/** 这一条现在在清单里的样子、生效的键、跟别处撞上的；别处改了、手改了文件时重算。 */
+export function shownShortcutOf(id: string, context: ShortcutContext): ShownShortcut {
   const located = findShortcut(context.groups, id);
   if (located === undefined) {
     return NOTHING_SHOWN;
@@ -76,8 +73,27 @@ function shownShortcutOf(id: string, context: ShortcutContext): ShownShortcut {
   };
 }
 
-const EDIT_COMMANDS = {
-  reveal: revealCommand,
+/** 展开一条开始改：还没开始录。 */
+export function startEditing(id: string, context: ShortcutContext): ShortcutEditState {
+  return { id, ...shownShortcutOf(id, context), attempt: IDLE, failure: null };
+}
+
+/** 改键的命令：展开、收起，和原来改键卡的那几个；没展开时都不做事。 */
+export const EDIT_COMMANDS = {
+  edit: {
+    input: z.object({ id: z.string() }),
+    output: nothing,
+    describe: '在这一条下面展开改键；已经展开的是它就收起',
+    visibility: 'internal',
+    risk: 'read',
+  },
+  closeEdit: {
+    input: noInput,
+    output: nothing,
+    describe: '收起改键',
+    visibility: 'internal',
+    risk: 'read',
+  },
   listen: {
     input: noInput,
     output: nothing,
@@ -122,14 +138,14 @@ const EDIT_COMMANDS = {
   },
 } as const;
 
-/** 这张卡的状态，命令都经它读、改。 */
-interface EditSelf {
+/** 正在改的那一条的状态，命令都经它读、改。 */
+export interface EditSelf {
   getState(): ShortcutEditState;
   setState(next: ShortcutEditState): void;
 }
 
 /** 改一条快捷键的那几个命令做的事：查、存、把没改成的原因记给用户看。 */
-class KeyEditor {
+export class KeyEditor {
   private readonly ctx: Context;
   private readonly platform: KeyboardPlatform;
 
@@ -211,46 +227,4 @@ class KeyEditor {
       ? { op: 'remove', path }
       : { op: 'set', path, value: [...keys] };
   }
-}
-
-/** 改一条快捷键的模型；`platform` 是这块键盘按哪个系统认，改的也是这个系统的那张表。 */
-export function createShortcutEditModel(platform: KeyboardPlatform) {
-  return defineModel({
-    type: SHORTCUT_EDIT_KIND,
-    params: z.object({ id: z.string() }),
-    commands: EDIT_COMMANDS,
-    identity: (state: ShortcutEditState) => ({ id: state.id }),
-    create(ctx: Context, { id }: { id: string }) {
-      const editor = new KeyEditor(ctx, platform);
-      const state: ShortcutEditState = {
-        id,
-        ...shownShortcutOf(id, editor.context()),
-        attempt: IDLE,
-        failure: null,
-      };
-      return {
-        state,
-        commands: {
-          // 一张卡就是一条快捷键，打开了就看得见
-          reveal: () => undefined,
-          listen: (_input, { getState, setState }) => {
-            setState({ ...getState(), attempt: LISTENING, failure: null });
-          },
-          stop: (_input, { getState, setState }) => {
-            setState({ ...getState(), attempt: IDLE });
-          },
-          tryKey: ({ key }, self) => editor.tryKey(self, key),
-          takeOver: (_input, self) => editor.takeOver(self),
-          removeKey: ({ key }, self) => editor.removeKey(self, key),
-          reset: (_input, self) => editor.reset(self),
-        },
-        start: (self) => {
-          const update = (): void =>
-            self.setState({ ...self.getState(), ...shownShortcutOf(id, editor.context()) });
-          self.signal.onCancel(ctx.shortcuts.subscribe(update));
-          self.signal.onCancel(ctx.config.watch(keybindingsConfig, update));
-        },
-      };
-    },
-  });
 }

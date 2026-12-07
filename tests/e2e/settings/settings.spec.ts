@@ -46,18 +46,22 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.card('通用').getByText('Apache-2.0')).toBeVisible();
 
     await settings.selectTab('快捷键');
-    await expect(settings.card('外壳')).toContainText('关页签⌘W');
-    await settings.card('快捷键').getByRole('button', { name: '对话树' }).click(WITHOUT_SCROLLING);
+    await expect(settings.card('快捷键').getByRole('region', { name: '外壳' })).toContainText(
+      '在右边插一张卡⌘D',
+    );
+    await settings.openShortcuts('对话树');
     await expect(settings.card('对话树')).toContainText('归档');
     await expect(settings.card('外壳')).toHaveCount(0);
 
     await page.keyboard.press(MAC_KEYS.search);
     await expect(settings.searchBox).toBeFocused();
     await page.keyboard.type('⌘W');
-    await expect(settings.card('搜索结果').getByRole('button')).toContainText('快捷键 › 外壳');
+    await expect(
+      settings.card('搜索结果').getByRole('row').filter({ hasText: '关页签' }),
+    ).toContainText('快捷键 › 外壳');
     await page.keyboard.press('Enter');
-    await expect(settings.card('关页签')).toContainText('⌘W');
-    await expect(settings.shortcutRow('外壳', '关页签')).toHaveAttribute('aria-current', 'true');
+    await expect(settings.shortcutRow('外壳', '关页签')).toContainText('⌘W');
+    await expect(settings.shortcutRow('外壳', '关页签')).toBeInViewport();
     await expect(settings.searchBox).toHaveValue('');
   });
 

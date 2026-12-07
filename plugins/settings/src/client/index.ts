@@ -2,22 +2,19 @@ import {
   defineComponent,
   defineSettingsTab,
   keyboardSettingsOf,
-  SHELL_SHORTCUT_OWNER,
   type Context,
   type KeyboardPlatform,
 } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { createGeneralModel, GENERAL_ROWS } from './models/general.ts';
-import { createShortcutEditModel, SHORTCUT_EDIT_KIND } from './models/shortcut-edit.ts';
 import {
+  createShortcutGroupModel,
   SHORTCUT_GROUP_KIND,
-  shortcutGroupModel,
   shortcutOwnersModel,
   shortcutSearchItems,
 } from './models/shortcuts.ts';
 import { GeneralView } from './views/general-view.tsx';
-import { ShortcutEditView } from './views/shortcut-edit-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
 /** 插件 id。它登记的设置页签归「系统」，别的插件登记的归「组件」（需求 0048）。 */
@@ -45,19 +42,8 @@ const shortcutOwners = defineComponent({
     icon: () => SHORTCUTS_ICON,
     isDirty: isNeverDirty,
   },
-  opens: { [SHORTCUT_GROUP_KIND]: { target: 'next', width: 'form' } },
-});
-
-const shortcutGroup = defineComponent({
-  model: shortcutGroupModel,
-  views: { web: webView(ShortcutGroupView) },
-  tab: {
-    title: (state) => state.group?.title ?? state.owner,
-    icon: () => SHORTCUTS_ICON,
-    isDirty: isNeverDirty,
-  },
-  accepts: [SHORTCUT_GROUP_KIND],
-  opens: { [SHORTCUT_EDIT_KIND]: { target: 'next', width: 'detail' } },
+  // 一处的表至少要宽表那一档，撑满时更宽（需求 0081）
+  opens: { [SHORTCUT_GROUP_KIND]: { target: 'next', width: 'wide' } },
 });
 
 /** 登记系统的两个设置页签：「通用」「快捷键」；插件卸掉时登记自动撤掉。 */
@@ -67,20 +53,20 @@ export function apply(ctx: Context, config: SettingsPluginConfig): void {
     views: { web: webView(GeneralView) },
     tab: { title: () => messages.ref('general'), icon: () => GENERAL_ICON, isDirty: isNeverDirty },
   });
-  const shortcutEdit = defineComponent({
-    model: createShortcutEditModel(config.keyboardPlatform),
-    views: { web: webView(ShortcutEditView) },
+  // 改键在一处的表里展开，要知道键盘按哪个系统认（需求 0081）
+  const shortcutGroup = defineComponent({
+    model: createShortcutGroupModel(config.keyboardPlatform),
+    views: { web: webView(ShortcutGroupView) },
     tab: {
-      title: (state) => state.located?.shortcut.title ?? state.id,
+      title: (state) => state.group?.title ?? state.owner,
       icon: () => SHORTCUTS_ICON,
       isDirty: isNeverDirty,
     },
-    accepts: [SHORTCUT_EDIT_KIND],
+    accepts: [SHORTCUT_GROUP_KIND],
   });
   ctx.components.register(general);
   ctx.components.register(shortcutOwners);
   ctx.components.register(shortcutGroup);
-  ctx.components.register(shortcutEdit);
   ctx.settingsTabs.register(
     defineSettingsTab({
       id: 'openatelier.settings/general-tab',
@@ -102,8 +88,8 @@ export function apply(ctx: Context, config: SettingsPluginConfig): void {
       title: messages.ref('shortcuts'),
       icon: SHORTCUTS_ICON,
       color: 'blue',
+      // 一打开只有速查，点一处再往右开它的表（需求 0081）
       columns: [{ width: 'list', components: [shortcutOwners.id] }],
-      initialPath: () => [{ kind: SHORTCUT_GROUP_KIND, target: { owner: SHELL_SHORTCUT_OWNER } }],
       search: () =>
         shortcutSearchItems(
           ctx.shortcuts.list(),

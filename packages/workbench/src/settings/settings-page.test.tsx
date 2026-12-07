@@ -202,7 +202,7 @@ describe('左边第一张卡', () => {
 });
 
 describe('一排固定的卡', () => {
-  test('跟画布的卡同一个框，离四边和彼此都是 12；没有顶部栏和缩放把手，宽度照档位', async () => {
+  test('跟画布的卡同一个框，离四边和彼此都是 12；没有顶部栏和缩放把手，最右边那张撑到右边（需求 0081）', async () => {
     await openSettings();
     const region = settingsRegion.element().getBoundingClientRect();
     const card = settingsCard(FORM_TITLE).element();
@@ -212,7 +212,7 @@ describe('一排固定的卡', () => {
     expect(box.left - region.left).toBe(CARD_GAP + NAV_WIDTH + CARD_GAP);
     expect(box.top - region.top).toBe(CARD_GAP);
     expect(region.bottom - box.bottom).toBe(CARD_GAP);
-    expect(box.width).toBe(520);
+    expect(region.right - box.right).toBe(CARD_GAP);
     expect(region.left).toBe(FRAME.railWidth);
     expect(card.querySelector('header[data-card-header]')).toBeNull();
     expect(card.querySelector('[data-edge]')).toBeNull();
@@ -420,8 +420,10 @@ describe('搜索设置', () => {
       const result = settingsCard('搜索结果').getByRole('button');
       await expect.element(result).toBeVisible();
       expect(result.elements()).toHaveLength(1);
-      expect(result.element().textContent).toContain('层级 › 外壳');
-      expect(result.element().textContent).toContain('⌘W');
+      // 搜索结果是一张表（需求 0081）：名字是按钮，在哪、键在同一行的别的格里
+      const row = result.element().closest('tr');
+      expect(row?.textContent).toContain('层级 › 外壳');
+      expect(row?.textContent).toContain('⌘W');
     }
     await expect.element(settingsTabButton('通用')).toHaveAttribute('data-dimmed', 'true');
     await expect.element(settingsTabButton('层级')).toHaveAttribute('data-dimmed', 'false');
@@ -442,7 +444,9 @@ describe('搜索设置', () => {
     const results = settingsCard('搜索结果').getByRole('button');
     await expect.poll(() => results.elements()).toHaveLength(2);
     await userEvent.keyboard('{ArrowDown}');
-    await expect.element(results.nth(1)).toHaveAttribute('aria-current', 'true');
+    await expect
+      .poll(() => results.elements()[1]?.closest('tr')?.getAttribute('aria-current'))
+      .toBe('true');
     await userEvent.keyboard('{Enter}');
     await expect.poll(settingsCardTitles).toEqual(['层级', '乙', '乙丙']);
     await expect.element(searchBox).toHaveValue('');
