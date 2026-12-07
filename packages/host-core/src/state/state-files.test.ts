@@ -8,6 +8,9 @@ const PERMISSION_BITS = 0o777;
 const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
 const LOCKED = 0o000;
+const MISSING = 'ENOENT';
+const FIRST_TEXT = '{ "version": 1, "revision": 1, "value": 1 }';
+const SECOND_TEXT = '{ "version": 1, "revision": 2, "value": 2 }';
 
 let home: string;
 let file: string;
@@ -46,4 +49,27 @@ test('整份换掉：不留写了一半的，也不留临时文件', async () =>
   await STATE_FILES.write(file, '{ "version": 1, "value": ["a", "b"] }');
   expect(await readFile(file, 'utf8')).toBe('{ "version": 1, "value": ["a", "b"] }');
   expect(await readdir(join(home, 'state', 'alice.demo'))).toEqual(['recent-folders.json']);
+});
+
+test('写是先写同目录的临时文件、再改名：每写一次文件换一个 inode', async () => {
+  await STATE_FILES.write(file, FIRST_TEXT);
+  const firstInode = (await stat(file)).ino;
+  await STATE_FILES.write(file, SECOND_TEXT);
+  const secondInode = (await stat(file)).ino;
+  // 直接往原文件里写的话 inode 不变；改名换上来的临时文件跟原文件同时存在过，inode 一定不同
+  expect(secondInode).not.toBe(firstInode);
+  expect(await readFile(file, 'utf8')).toBe(SECOND_TEXT);
+});
+
+test('所在的目录没有就建（0700），但不连更上级一起建：数据目录没了不替用户建出来', async () => {
+  await STATE_FILES.write(file, '{}');
+  const stateDirectory = join(home, 'state');
+  const pluginDirectory = join(stateDirectory, 'alice.demo');
+  expect((await stat(stateDirectory)).mode & PERMISSION_BITS).toBe(PRIVATE_DIRECTORY);
+  expect((await stat(pluginDirectory)).mode & PERMISSION_BITS).toBe(PRIVATE_DIRECTORY);
+
+  const missingHome = join(home, 'gone');
+  const underMissingHome = join(missingHome, 'state', 'alice.demo', 'recent-folders.json');
+  await expect(STATE_FILES.write(underMissingHome, '{}')).rejects.toMatchObject({ code: MISSING });
+  await expect(stat(missingHome)).rejects.toMatchObject({ code: MISSING });
 });

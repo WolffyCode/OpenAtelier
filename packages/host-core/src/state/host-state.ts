@@ -11,7 +11,7 @@ import {
 } from '@openatelier/sdk';
 import { Service, type Context, type Fiber, type Logger } from 'cordis';
 import { StateEntry } from './state-entry.ts';
-import { STATE_FILES, type StateFiles } from './state-files.ts';
+import { STATE_FILES, stateFileOf, type StateFiles } from './state-files.ts';
 
 /** 建 host 的状态服务要的东西。 */
 export interface HostStateOptions {
@@ -30,7 +30,6 @@ export interface HostStateOptions {
 export type StateRemovalListener = (pluginId: string, name: string) => void;
 
 const STATE_DIRECTORY_NAME = 'state';
-const FILE_SUFFIX = '.json';
 const ID_SEPARATOR = '/';
 
 function idOf(pluginId: string, name: string): string {
@@ -145,7 +144,7 @@ export class HostStateService extends Service implements StateStore {
     return new StateEntry({
       id,
       definition: state,
-      file: join(this.directory, pluginId, `${state.name}${FILE_SUFFIX}`),
+      file: stateFileOf(this.directory, pluginId, state.name),
       files: this.files,
       logger: this.logger,
     });
