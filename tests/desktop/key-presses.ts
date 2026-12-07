@@ -59,8 +59,8 @@ export async function press(
     if (mainWindow === undefined) {
       throw new Error('应用没有打开的窗口');
     }
-    // sendInputEvent 要窗口有焦点
-    mainWindow.show();
+    // 键盘事件要送到拿着焦点的页面：只在应用里给页面焦点，不显示窗口、不激活应用，不抢用户的焦点
+    mainWindow.focusOnWebView();
     for (const type of ['keyDown', 'keyUp'] as const) {
       mainWindow.webContents.sendInputEvent({ type, keyCode, modifiers: [...modifiers] });
     }

@@ -5,7 +5,7 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   outputDir: '../../test-results/desktop',
   forbidOnly: true,
-  // 一次只开一个应用：窗口焦点是整台机器共享的，几个应用同时开会互相抢；用例里用 sendInputEvent 按键要窗口有焦点（需求 0025）
+  // 一次只开一个应用：每个应用都拉起 host 和内部引擎。按键不再要系统焦点（需求 0069），但并行没验过，先不开
   workers: 1,
   reporter: [
     ['list'],
