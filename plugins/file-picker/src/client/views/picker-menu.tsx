@@ -65,7 +65,6 @@ const PLAIN_LABELS = {
   copyPath: 'menuCopyPath',
   reveal: 'menuReveal',
   trash: 'menuTrash',
-  remove: 'menuRemove',
   toggleHidden: 'showHidden',
   copyDirectoryPath: 'menuCopyDirectoryPath',
   revealDirectory: 'menuRevealDirectory',
@@ -129,7 +128,6 @@ function runAction(
     copyPath: () => files.copyPath(first),
     reveal: () => files.reveal(first),
     trash: () => files.trash(paths),
-    remove: () => files.askRemove(paths),
     copyDirectoryPath: () => files.copyPath(directory),
     revealDirectory: () => files.reveal(directory),
     toggleHidden: () =>
@@ -192,7 +190,6 @@ export function PickerMenu(
       label: context.text[labelKeyOf(entry.action)],
       isDisabled: entry.isDisabled,
       isChecked: entry.isChecked,
-      isDanger: entry.isDanger,
       shortcutLabel: entry.shortcutId === undefined ? undefined : shortcutLabelOf(entry.shortcutId),
     };
   };

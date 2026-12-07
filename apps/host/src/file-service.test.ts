@@ -296,7 +296,7 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect(await errorOf(join(host.userHome, 'missing'), 'x')).toBe('NOT_FOUND');
   });
 
-  test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪、直接删，盘上真的变了；订着的目录收到推送', async () => {
+  test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪，盘上真的变了；订着的目录收到推送', async () => {
     const directory = join(host.userHome, 'operations');
     await mkdir(join(directory, 'box'), { recursive: true });
     const watch = await fs.watch(directory);
@@ -335,14 +335,17 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     outputOf(await fs.request('move', { ...again, onConflict: 'replace' }), fsEntrySchema);
     expect((await readdir(directory)).toSorted()).toEqual(['box']);
     expect((await readdir(box)).toSorted()).toEqual(['定稿 2.md', '定稿.md']);
-    expect(errorCodeOf(await fs.request('remove', { path: box }))).toBeUndefined();
-    expect(await readdir(directory)).toEqual([]);
-    expect(errorCodeOf(await fs.request('remove', { path: box }))).toBe('NOT_FOUND');
   });
 
-  test('不许动的目录：主目录、host 的数据目录、盘的根目录挪不走、删不掉、进不了废纸篓；显示不存在的回 NOT_FOUND', async () => {
+  test('没有直接删（需求 0071）：调 remove 回「没有这个方法」，盘上不动', async () => {
+    const box = join(host.userHome, 'kept', 'box');
+    await mkdir(box, { recursive: true });
+    expect(errorCodeOf(await fs.request('remove', { path: box }))).toBe('NOT_FOUND');
+    expect(await readdir(join(host.userHome, 'kept'))).toEqual(['box']);
+  });
+
+  test('不许动的目录：主目录、host 的数据目录、盘的根目录挪不走、进不了废纸篓；显示不存在的回 NOT_FOUND', async () => {
     for (const path of [host.userHome, host.home, '/']) {
-      expect(errorCodeOf(await fs.request('remove', { path }))).toBe('INVALID_INPUT');
       expect(errorCodeOf(await fs.request('trash', { path }))).toBe('INVALID_INPUT');
     }
     // 能显示的不在这里验：真跑会在这台电脑上弹出访达窗口（命令怎么拼在 host-core 的 reveal.test.ts）

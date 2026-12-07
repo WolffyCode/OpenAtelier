@@ -1,5 +1,5 @@
-// 选择器动盘上东西的那一半（需求 0047）：新建、改名、剪贴板和粘贴、制作副本、移到废纸篓、立即删除、在访达中显示。
-// 都经文件服务做（0046），做完把目录里多了、少了哪几项交给选择器的另一半去改状态
+// 选择器动盘上东西的那一半（需求 0047）：新建、改名、剪贴板和粘贴、制作副本、移到废纸篓、在访达中显示。
+// 删东西只有移到废纸篓（需求 0071）。都经文件服务做（0046），做完把目录里多了、少了哪几项交给选择器的另一半去改状态
 import {
   RemoteError,
   type FsConflictPolicy,
@@ -25,7 +25,7 @@ export type OperationFailure =
   'not-found' | 'permission-denied' | 'invalid' | 'unavailable' | 'failed';
 
 /** 正在做的、可能要等一会儿的事；这时候别的文件操作不接。 */
-export type PickerBusy = 'copying' | 'moving' | 'trashing' | 'removing';
+export type PickerBusy = 'copying' | 'moving' | 'trashing';
 
 /** 新建、改名的结果：做好了（这一项现在的路径）、名字没变、名字不能用、没做成，或者现在不接。 */
 export type NameOutcome =
@@ -252,21 +252,18 @@ export class FileOperations {
     return this.runJob(context, choice);
   }
 
-  /** 把显示着的这几项移到废纸篓（`trash`）或者直接删掉（`remove`），一项没做成就停下。 */
-  async discard(
-    input: { readonly paths: readonly string[]; readonly mode: 'trash' | 'remove' },
-    context: PickerContext,
-  ): Promise<BatchOutcome> {
+  /** 把显示着的这几项移到废纸篓，一项没做成就停下。 */
+  async trash(paths: readonly string[], context: PickerContext): Promise<BatchOutcome> {
     const state = context.getState();
-    const items = itemsOf(state, input.paths);
+    const items = itemsOf(state, paths);
     if (items.length === 0 || !this.isFree(state)) {
       return SKIPPED;
     }
-    this.host.update(context, { busy: input.mode === 'trash' ? 'trashing' : 'removing' });
+    this.host.update(context, { busy: 'trashing' });
     let count = 0;
     let outcome: BatchOutcome | undefined;
     for (const item of items) {
-      outcome = await this.discardOne(context, { item, mode: input.mode });
+      outcome = await this.trashOne(context, item);
       if (outcome !== undefined) {
         break;
       }
@@ -326,14 +323,13 @@ export class FileOperations {
     return { status: 'done', path: entry.path };
   }
 
-  private async discardOne(
+  private async trashOne(
     context: PickerContext,
-    target: { readonly item: FileItem; readonly mode: 'trash' | 'remove' },
+    item: FileItem,
   ): Promise<BatchOutcome | undefined> {
-    const { item } = target;
     const { hostId } = context.getState();
     try {
-      await this.fs.call(target.mode, { hostId, path: item.path }, { signal: context.signal });
+      await this.fs.call('trash', { hostId, path: item.path }, { signal: context.signal });
     } catch (error) {
       return { status: 'failed', reason: this.failureOf(error), name: item.name };
     }

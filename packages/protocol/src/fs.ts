@@ -175,7 +175,7 @@ export const fsWatchEventSchema = z.discriminatedUnion('kind', [
 
 /**
  * `fs.move`、`fs.copy` 的目标已经有同名的一项时怎么办：`fail` 回 `CONFLICT`、两边都不动；`keepBoth` 换一个没人用的名字
- * （`名字 2`、`名字 3`……，文件加在扩展名前面）；`replace` 先去掉原来那一项再放过去。
+ * （`名字 2`、`名字 3`……，文件加在扩展名前面）；`replace` 先把原来那一项移到废纸篓再放过去（需求 0071）。
  */
 export const fsConflictPolicySchema = z.enum(['fail', 'keepBoth', 'replace']);
 
@@ -203,10 +203,11 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  * 错误：路径不存在或者不是目录回 `NOT_FOUND`；目录本身没权限读回 `PERMISSION_DENIED`；读受系统隐私保护的目录挂住时
  * 5 秒回 `TIMEOUT`；`mkdir`、`createFile` 同名已存在回 `CONFLICT`，名字是空、`.`、`..` 或者带路径分隔符回 `INVALID_INPUT`。
  *
- * 改盘上东西的方法（需求 0046）一次只动一项。`move`、`copy` 的目标重名时照 `onConflict`（不给就是 `fail`，回 `CONFLICT`）；
- * 把文件夹挪进、拷进它自己里面回 `INVALID_INPUT`。`trash`、`remove`、`move` 不动盘的根目录、用户的主目录和 host 自己的
+ * 改盘上东西的方法（需求 0046）一次只动一项。删东西只有 `trash`：软件里不做找不回来的删除（需求 0071）。
+ * `move`、`copy` 的目标重名时照 `onConflict`（不给就是 `fail`，回 `CONFLICT`；`replace` 把原来那一项移到废纸篓）；
+ * 把文件夹挪进、拷进它自己里面回 `INVALID_INPUT`。`trash`、`move` 不动盘的根目录、用户的主目录和 host 自己的
  * 数据目录，回 `INVALID_INPUT`。`reveal` 在 host 那台电脑的文件管理器里显示一项，界面只在 host 就是本机时用它。
- * 这台电脑的系统还不会移到废纸篓、不会在文件管理器里显示时，`trash`、`reveal` 回 `UNAVAILABLE`。
+ * 这台电脑的系统还不会移到废纸篓、不会在文件管理器里显示时，`trash`、`reveal`（和要替换的 `move`、`copy`）回 `UNAVAILABLE`。
  *
  * `icons`（需求 0070）按路径给系统里的图标：问的是一批，其中一项不在了只是那一项为 `null`，不让整批失败；
  * 路径不是绝对路径回 `INVALID_INPUT`，这台电脑的系统还给不了图标时回 `UNAVAILABLE`。
@@ -301,12 +302,6 @@ export const fsContract = defineService('fs', {
       output: nothingSchema,
       risk: 'destructive',
       describe: '移到这台电脑的废纸篓',
-    }),
-    remove: defineRpc({
-      input: onePathSchema,
-      output: nothingSchema,
-      risk: 'destructive',
-      describe: '直接删掉，文件夹连里面的一起，不进废纸篓',
     }),
     reveal: defineRpc({
       input: onePathSchema,

@@ -51,5 +51,8 @@ describe('移到废纸篓', () => {
     expect(await codeOf(moveToTrash(file, 'win32'))).toBe('UNAVAILABLE');
     expect(await codeOf(moveToTrash(file, 'linux'))).toBe('UNAVAILABLE');
     expect(await exists(file)).toBe(true);
+    // 需求 0071：软件里没有直接删除，不提它
+    await expect(moveToTrash(file, 'linux')).rejects.toThrow('这台电脑暂时不能移到废纸篓');
+    await expect(moveToTrash(file, 'linux')).rejects.not.toThrow('直接删除');
   });
 });

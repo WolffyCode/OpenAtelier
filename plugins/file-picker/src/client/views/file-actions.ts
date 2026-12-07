@@ -1,18 +1,10 @@
 // 对目录里的项动手的那几件事（需求 0047）：右键菜单和快捷键都走这里，做完用一句提示告诉用户结果
 import { formatMessage } from '@openatelier/sdk';
-import { useState } from 'react';
 import type { PickerText } from '../../../i18n/messages.ts';
 import type { BatchOutcome } from '../models/file-operations.ts';
 import { formatCount } from './entry-text.ts';
 import { failureText } from './operation-text.ts';
 import { useTextContext, type PickerViewProps } from './picker-hooks.ts';
-
-/** 等用户确认要不要立即删除的那几项。 */
-export interface PendingRemoval {
-  readonly paths: readonly string[];
-  /** 只删一项时它的名字，写在确认框的标题里。 */
-  readonly name: string | undefined;
-}
 
 /** 带个数的一句话：`{count}` 换成按当前语言写的个数。 */
 type Counted = (message: string, count: number) => string;
@@ -108,35 +100,8 @@ function systemActions(deps: ActionDeps) {
   };
 }
 
-/** 立即删除：先记下要删哪几项、等用户在确认框里答，确认了才删。 */
-function useRemoval(deps: ActionDeps) {
-  const { model, state, text, report } = deps;
-  const [removal, setRemoval] = useState<PendingRemoval | null>(null);
-  return {
-    removal,
-    askRemove: (paths: readonly string[]) => {
-      const [first] = paths;
-      if (first === undefined) {
-        return;
-      }
-      const row = state.rows.find((each) => each.entry.path === first);
-      setRemoval({ paths, name: paths.length === 1 ? row?.entry.name : undefined });
-    },
-    cancelRemove: () => setRemoval(null),
-    confirmRemove: () => {
-      if (removal === null) {
-        return;
-      }
-      setRemoval(null);
-      void model
-        .dispatch('remove', { paths: [...removal.paths] })
-        .then((outcome) => report(outcome, () => text.removed));
-    },
-  };
-}
-
 /**
- * 对目录里的项动手：拷贝、剪切、粘贴、制作副本、移到废纸篓、立即删除（先确认）、拷贝路径、在访达中显示。
+ * 对目录里的项动手：拷贝、剪切、粘贴、制作副本、移到废纸篓、拷贝路径、在访达中显示。删东西只有移到废纸篓（需求 0071）。
  * 给的路径都是显示着的行；空的不做事。
  */
 export function useFileActions(
@@ -158,7 +123,7 @@ export function useFileActions(
       }
     },
   };
-  return { ...transferActions(deps), ...systemActions(deps), ...useRemoval(deps) };
+  return { ...transferActions(deps), ...systemActions(deps) };
 }
 
 /** {@link useFileActions} 给出来的那组动作。 */

@@ -1,16 +1,13 @@
-// 选择器里要用户答一句的两个框（需求 0047）：粘贴时重名怎么办，要不要立即删除。盖在选择器上面，是比选择器更里面的一层：
-// 开着时选择器的快捷键不算，键盘只在框里
+// 选择器里要用户答一句的框（需求 0047）：粘贴时重名怎么办。删东西只有移到废纸篓，不用问（需求 0071）。
+// 盖在选择器上面，是比选择器更里面的一层：开着时选择器的快捷键不算，键盘只在框里
 import { formatMessage } from '@openatelier/sdk';
 import { Button, shortcutPopupProps } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import type { PendingRemoval } from './file-actions.ts';
-import { formatCount } from './entry-text.ts';
 import { useTextContext } from './picker-hooks.ts';
 import styles from './picker.module.css';
 
 const DIALOG_ROLE = 'alertdialog';
 const DEFAULT_BUTTON = '[data-default]';
-const DANGER = 'danger';
 const PRIMARY = 'primary';
 
 /** Tab 只在框里的按钮之间转；Esc 是 `onDismiss`。键都不往外传，选择器不会跟着关。 */
@@ -76,30 +73,6 @@ export function ConflictDialog(props: {
       <Button onClick={() => onResolve('replace')}>{text.conflictReplace}</Button>
       <Button variant={PRIMARY} data-default onClick={() => onResolve('keepBoth')}>
         {text.conflictKeepBoth}
-      </Button>
-    </PickerDialog>
-  );
-}
-
-/** 立即删除前问一句：写着名字（或者几项）和「删了找不回来」，红色的按钮才删；焦点先在「取消」上。 */
-export function RemoveDialog(props: {
-  readonly removal: PendingRemoval;
-  readonly onConfirm: () => void;
-  readonly onCancel: () => void;
-}): ReactNode {
-  const { text, locale } = useTextContext();
-  const { removal } = props;
-  const title =
-    removal.name === undefined
-      ? formatMessage(text.removeManyTitle, { count: formatCount(removal.paths.length, locale) })
-      : formatMessage(text.removeTitle, { name: removal.name });
-  return (
-    <PickerDialog title={title} detail={text.removeDetail} onDismiss={props.onCancel}>
-      <Button data-default onClick={props.onCancel}>
-        {text.cancel}
-      </Button>
-      <Button variant={DANGER} onClick={props.onConfirm}>
-        {text.removeConfirm}
       </Button>
     </PickerDialog>
   );

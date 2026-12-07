@@ -276,21 +276,19 @@ test('⌘C 拷贝、进另一个目录 ⌘V：盘上多一份；再贴一次重�
   expect((await stat(join(projects, 'alpha', 'beta 2'))).isDirectory()).toBe(true);
 });
 
-test('右键「立即删除…」先问，确认了盘上才没有', async ({ page }) => {
-  await mkdir(join(projects, 'doomed', 'inside'), { recursive: true });
+test('没有立即删除（需求 0071）：右键菜单里只有「移到废纸篓」；⌥⌘⌫ 不动盘上的东西', async ({
+  page,
+}) => {
+  await mkdir(join(projects, 'kept', 'inside'), { recursive: true });
   await openPicker(page);
-  await option(page, 'doomed').click({ ...WITHOUT_SCROLLING, button: RIGHT_BUTTON });
-  await menuItem(page, '立即删除…').click(WITHOUT_SCROLLING);
-  const dialog = page.getByRole('alertdialog', { name: '立即删除「doomed」？' });
-  await expect(dialog).toBeVisible();
+  await option(page, 'kept').click({ ...WITHOUT_SCROLLING, button: RIGHT_BUTTON });
+  await expect(menuItem(page, '移到废纸篓')).toBeVisible();
+  await expect(menuItem(page, '立即删除…')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
-  expect(await pathExists(join(projects, 'doomed'))).toBe(true);
 
-  await option(page, 'doomed').click(WITHOUT_SCROLLING);
+  await option(page, 'kept').click(WITHOUT_SCROLLING);
   await page.keyboard.press('Meta+Alt+Backspace');
-  await page.getByRole('button', { name: '立即删除' }).click(WITHOUT_SCROLLING);
-  await expect(page.getByText('已删除')).toBeVisible();
-  await expect(option(page, 'doomed')).toHaveCount(0);
-  expect(await pathExists(join(projects, 'doomed'))).toBe(false);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  await expect(option(page, 'kept')).toBeVisible();
+  expect(await pathExists(join(projects, 'kept', 'inside'))).toBe(true);
 });

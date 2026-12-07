@@ -60,7 +60,6 @@ export const PICKER_SHORTCUT_KEYS = {
   duplicate: ['Mod+D'],
   copyPath: ['Mod+Alt+C'],
   trash: ['Mod+Backspace'],
-  remove: ['Mod+Alt+Backspace'],
   menu: ['Shift+F10', 'ContextMenu'],
 } as const;
 

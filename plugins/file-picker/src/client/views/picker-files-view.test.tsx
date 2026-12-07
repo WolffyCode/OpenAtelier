@@ -45,7 +45,6 @@ describe('右键菜单', () => {
     await expect.element(menuItem('打开')).toHaveTextContent('打开⌘↓');
     await expect.element(menuItem('拷贝')).toHaveTextContent('拷贝⌘C');
     await expect.element(menuItem('移到废纸篓')).toHaveTextContent('移到废纸篓⌘⌫');
-    await expect.element(menuItem('立即删除…')).toHaveTextContent('立即删除…⌥⌘⌫');
     await expect.element(menuItem('在访达中显示')).toBeVisible();
     await expect.element(menuItem('粘贴')).toHaveAttribute('aria-disabled', 'true');
   });
@@ -282,25 +281,16 @@ describe('删除', () => {
     expect(names(model)).not.toContain('codex');
   });
 
-  test('立即删除先问：写着名字和找不回来，焦点在「取消」上；取消不删，点红色的「立即删除」才删', async () => {
+  test('没有立即删除（需求 0071）：菜单里没有这一项，⌥⌘⌫ 不删东西、不问', async () => {
     const { model, files } = await showAt(DEV);
-    await userEvent.click(option('codex'));
-    await userEvent.keyboard('{Meta>}{Alt>}{Backspace}{/Alt}{/Meta}');
-    const dialog = page.getByRole('alertdialog', { name: '立即删除「codex」？' });
-    await expect.element(dialog).toBeVisible();
-    await expect.element(dialog.getByText('删了找不回来，不经过废纸篓。')).toBeVisible();
-    await expect.element(page.getByRole('button', { name: '取消' }).last()).toHaveFocus();
-    await userEvent.keyboard('{Enter}');
-    await expect.element(dialog).not.toBeInTheDocument();
-    expect(names(model)).toContain('codex');
-
     await userEvent.click(option('codex'), RIGHT_BUTTON);
-    await userEvent.click(menuItem('立即删除…'));
-    await userEvent.click(page.getByRole('button', { name: '立即删除' }));
-    await expect.element(page.getByText('已删除')).toBeVisible();
-    expect(names(model)).not.toContain('codex');
+    await expect.element(menuItem('移到废纸篓')).toBeVisible();
+    await expect.element(menuItem('立即删除…')).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Meta>}{Alt>}{Backspace}{/Alt}{/Meta}');
+    await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+    expect(names(model)).toContain('codex');
     expect(files.trashed).toEqual([]);
-    expect(files.calls.filter((call) => call.method === 'remove')).toHaveLength(1);
   });
 
   test('删不了的（没做成）照实提示', async () => {

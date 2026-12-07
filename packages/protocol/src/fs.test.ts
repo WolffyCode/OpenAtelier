@@ -1,21 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { FS_ICONS_MAX, FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
-const {
-  list,
-  stat,
-  places,
-  tagged,
-  icons,
-  suggest,
-  mkdir,
-  createFile,
-  move,
-  copy,
-  trash,
-  remove,
-  reveal,
-} = fsContract.methods;
+const { list, stat, places, tagged, icons, suggest, mkdir, createFile, move, copy, trash, reveal } =
+  fsContract.methods;
 const { watchDir } = fsContract.topics;
 
 // 同一套形状在两种系统上都成立：路径、面包屑、上一级、常用位置都由 host 按自己的系统算好
@@ -277,20 +264,22 @@ describe('fs 的其他方法和话题', () => {
     expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
   });
 
-  test('建文件、挪、拷要求特权，移到废纸篓、删除是会丢东西的；名字都不能是空的（需求 0046）', () => {
+  test('建文件、挪、拷要求特权，移到废纸篓是会丢东西的；名字都不能是空的（需求 0046）', () => {
     for (const spec of [createFile, move, copy]) {
       expect(spec.risk).toBe('privileged');
     }
-    for (const spec of [trash, remove]) {
-      expect(spec.risk).toBe('destructive');
-    }
+    expect(trash.risk).toBe('destructive');
     expect(createFile.input.parse({ parent: '/t', name: 'a.md' })).toEqual({
       parent: '/t',
       name: 'a.md',
     });
     expect(createFile.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
     expect(trash.input.parse({ path: '/t/a' })).toEqual({ path: '/t/a' });
-    expect(remove.input.safeParse({ path: '' }).success).toBe(false);
+    expect(trash.input.safeParse({ path: '' }).success).toBe(false);
+  });
+
+  test('删东西只有移到废纸篓：没有直接删掉、找不回来的方法（需求 0071）', () => {
+    expect(Object.keys(fsContract.methods)).not.toContain('remove');
   });
 
   test('图标：一批 1～200 项，两档大小；去重后的图和每一项用第几张，给不出的是 null（需求 0070）', () => {

@@ -16,7 +16,6 @@ import {
   copyPath,
   createFile,
   movePath,
-  removePath,
   type FileOperationContext,
 } from './file-operations.ts';
 import { iconsOf } from './file-icons.ts';
@@ -160,13 +159,20 @@ async function watchDirectory(
 
 type FsMethods = ServiceImplementation<typeof fsContract>['methods'];
 
-type OperationMethod = 'createFile' | 'move' | 'copy' | 'trash' | 'remove' | 'reveal';
+type OperationMethod = 'createFile' | 'move' | 'copy' | 'trash' | 'reveal';
 
-/** 需求 0046 的方法：改盘上东西的五个（建空文件、挪、拷、移到废纸篓、直接删），和在文件管理器里显示。 */
+/**
+ * 需求 0046 的方法：改盘上东西的四个（建空文件、挪、拷、移到废纸篓），和在文件管理器里显示。
+ * 删东西只有移到废纸篓（需求 0071）。
+ */
 function operationMethods(
-  operations: FileOperationContext,
+  entries: PathEntryContext & Pick<FileOperationContext, 'protectedPaths'>,
   platform: NodeJS.Platform,
 ): Pick<FsMethods, OperationMethod> {
+  const operations: FileOperationContext = {
+    ...entries,
+    moveToTrash: (path) => moveToTrash(path, platform),
+  };
   return {
     createFile: (input) => createFile(input, operations),
     move: (input) => movePath(input, operations),
@@ -174,11 +180,7 @@ function operationMethods(
     trash: async (input) => {
       const path = normalizeAbsolutePath(input.path, operations.rules);
       assertRemovable(path, operations);
-      await moveToTrash(path, platform);
-      return {};
-    },
-    remove: async (input) => {
-      await removePath(input.path, operations);
+      await operations.moveToTrash(path);
       return {};
     },
     reveal: async (input) => {

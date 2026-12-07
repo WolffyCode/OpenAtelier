@@ -18,13 +18,12 @@ const BUTTON_TYPE = 'button';
 // 本机读得快就不闪：120 ms 还没回才出骨架；1 秒还没回再写一句「正在读…」（界面设计第 4 节）
 const SKELETON_DELAY_MS = 120;
 const BANNER_DELAY_MS = 1000;
-// 拷一个文件、删一项一般一眨眼就完：400 ms 还没完才写「正在拷贝…」
+// 拷一个文件、移一项到废纸篓一般一眨眼就完：400 ms 还没完才写「正在拷贝…」
 const BUSY_DELAY_MS = 400;
 const BUSY_TEXT = {
   copying: 'busyCopying',
   moving: 'busyMoving',
   trashing: 'busyTrashing',
-  removing: 'busyRemoving',
 } as const;
 // 骨架条长短不一，看着像真的行
 const SKELETON_WIDTHS = ['46%', '38%', '52%', '30%', '44%', '36%', '50%', '34%'];

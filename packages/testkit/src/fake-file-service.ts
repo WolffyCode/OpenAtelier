@@ -279,13 +279,7 @@ class FakeFileTree {
     move: (input) => this.place(parseInput(fsContract.methods.move.input, input), 'move'),
     copy: (input) => this.place(parseInput(fsContract.methods.copy.input, input), 'copy'),
     trash: (input) => {
-      const { path } = parseInput(fsContract.methods.trash.input, input);
-      this.discard(path);
-      this.trashed.push(path);
-      return {};
-    },
-    remove: (input) => {
-      this.discard(parseInput(fsContract.methods.remove.input, input).path);
+      this.moveToTrash(parseInput(fsContract.methods.trash.input, input).path);
       return {};
     },
     reveal: (input) => {
@@ -487,10 +481,12 @@ class FakeFileTree {
     }
   }
 
-  private discard(path: string): void {
+  /** 跟 host 一样，删东西只有移到废纸篓：重名替换时被盖掉的那一项也是（需求 0071）。 */
+  private moveToTrash(path: string): void {
     this.assertRemovable(path);
     this.requireNode(path);
     this.detach(path);
+    this.trashed.push(path);
   }
 
   private detach(path: string): void {
@@ -548,7 +544,7 @@ class FakeFileTree {
     if (target === input.source) {
       throw remoteError('INVALID_INPUT', `不能用 ${target} 替换它自己`);
     }
-    this.discard(target);
+    this.moveToTrash(target);
     return target;
   }
 
@@ -622,7 +618,7 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 
 /**
  * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`icons`（要打开）、`suggest`，`mkdir`、`createFile`、
- * `move`、`copy`、`trash`、`remove` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
+ * `move`、`copy`、`trash` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {
   const tree = new FakeFileTree(options);

@@ -22,7 +22,7 @@ const ENTRIES: readonly PopupMenuEntry[] = [
     ],
   },
   { kind: 'item', id: 'hidden', label: '显示隐藏文件', isChecked: true },
-  { kind: 'item', id: 'remove', label: '立即删除…', isDanger: true },
+  { kind: 'item', id: 'trash', label: '移到废纸篓', isDanger: true },
 ];
 
 const PARKING_TEST_ID = 'pointer-parking';
@@ -98,11 +98,11 @@ describe('弹出菜单', () => {
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(item('新建')).toHaveAttribute('data-hot', 'true');
     await userEvent.keyboard('{ArrowUp}{ArrowUp}');
-    await expect.element(item('立即删除…')).toHaveAttribute('data-hot', 'true');
+    await expect.element(item('移到废纸篓')).toHaveAttribute('data-hot', 'true');
     await userEvent.keyboard('{Enter}');
-    expect(chosen).toEqual(['remove']);
+    expect(chosen).toEqual(['trash']);
     await userEvent.keyboard('o');
-    expect(chosen).toEqual(['remove', 'open']);
+    expect(chosen).toEqual(['trash', 'open']);
     await userEvent.keyboard('{Escape}');
     expect(closed).toHaveLength(1);
   });

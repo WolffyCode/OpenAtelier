@@ -28,7 +28,7 @@ import {
 } from './listing-states.tsx';
 import { nameSlotOf, useNaming, type NameSlot } from './name-box.tsx';
 import { PathBar } from './path-bar.tsx';
-import { ConflictDialog, RemoveDialog } from './picker-dialogs.tsx';
+import { ConflictDialog } from './picker-dialogs.tsx';
 import { PickerFooter } from './picker-footer.tsx';
 import { PickerFrame } from './picker-frame.tsx';
 import {
@@ -363,7 +363,6 @@ function fileShortcutHandlers(
     duplicate: () => files.duplicate(selected),
     copyPath: () => files.copyPath(selected.length === 1 ? first : undefined),
     trash: () => files.trash(selected),
-    remove: () => files.askRemove(selected),
     menu: context.openMenu,
   };
 }
@@ -391,11 +390,10 @@ function useFileShortcuts(props: {
   useShortcut('duplicate', handlerOf('duplicate'));
   useShortcut('copyPath', handlerOf('copyPath'));
   useShortcut('trash', handlerOf('trash'));
-  useShortcut('remove', handlerOf('remove'));
   useShortcut('menu', handlerOf('menu'));
 }
 
-/** 盖在选择器上面的几样：右键菜单、重名框、删除确认框、小提示。 */
+/** 盖在选择器上面的几样：右键菜单、重名框、小提示。 */
 function Layers(
   props: PickerViewProps & {
     readonly menu: ReturnType<typeof useMenu>;
@@ -434,13 +432,6 @@ function Layers(
         <ConflictDialog
           name={state.conflict.name}
           onResolve={(choice) => thenFocus(() => files.resolveConflict(choice))()}
-        />
-      )}
-      {files.removal === null ? null : (
-        <RemoveDialog
-          removal={files.removal}
-          onConfirm={thenFocus(files.confirmRemove)}
-          onCancel={thenFocus(files.cancelRemove)}
         />
       )}
       {props.toast === null ? null : (

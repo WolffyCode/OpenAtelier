@@ -5,21 +5,17 @@ import {
   readdir,
   readFile,
   readlink,
+  rename,
   rm,
   symlink,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, posix } from 'node:path';
+import { basename, join, posix } from 'node:path';
+import { RemoteError } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import { codeOf, exists } from './fs-testing.ts';
-import {
-  copyPath,
-  createFile,
-  movePath,
-  removePath,
-  type FileOperationContext,
-} from './file-operations.ts';
+import { copyPath, createFile, movePath, type FileOperationContext } from './file-operations.ts';
 
 const roots: string[] = [];
 
@@ -27,19 +23,34 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
-/** 一个临时目录当「盘」，里面的 `home` 当用户的主目录、`host` 当 host 的数据目录。 */
-async function setup(): Promise<{ root: string; context: FileOperationContext }> {
+/**
+ * 一个临时目录当「盘」，里面的 `home` 当用户的主目录、`host` 当 host 的数据目录、`trash` 当废纸篓：
+ * 移到废纸篓的按先后记在 `trashed`，不碰这台电脑真的废纸篓。
+ */
+async function setup(): Promise<{
+  root: string;
+  context: FileOperationContext;
+  trashed: string[];
+}> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-fs-operations-'));
   roots.push(root);
   await mkdir(join(root, 'home/work'), { recursive: true });
   await mkdir(join(root, 'host'));
+  await mkdir(join(root, 'trash'));
+  const trashed: string[] = [];
   const context: FileOperationContext = {
     fileSystem: nodeFs,
     rules: { path: posix },
     hasPackages: true,
     protectedPaths: [join(root, 'home'), join(root, 'host')],
+    moveToTrash: async (path) => {
+      const inTrash = join(root, 'trash', `${String(trashed.length)} ${basename(path)}`);
+      await rename(path, inTrash);
+      trashed.push(path);
+      return inTrash;
+    },
   };
-  return { root, context };
+  return { root, context, trashed };
 }
 
 describe('建一个空文件', () => {
@@ -101,8 +112,8 @@ describe('挪', () => {
     expect(await readFile(join(work, 'a.md'), 'utf8')).toBe('a');
   });
 
-  test('重名：不说怎么办回 CONFLICT、两边都不动；keepBoth 换个名字；replace 只剩挪过来的', async () => {
-    const { root, context } = await setup();
+  test('重名：不说怎么办回 CONFLICT、两边都不动；keepBoth 换个名字；replace 只剩挪过来的，原来的进废纸篓', async () => {
+    const { root, context, trashed } = await setup();
     const work = join(root, 'home/work');
     await mkdir(join(work, 'box'));
     await writeFile(join(work, 'a.txt'), '新的');
@@ -121,6 +132,8 @@ describe('挪', () => {
     expect(replaced.name).toBe('a.txt');
     expect(await readFile(join(work, 'box/a.txt'), 'utf8')).toBe('更新的');
     expect(await exists(join(work, 'a.txt'))).toBe(false);
+    expect(trashed).toEqual([join(work, 'box/a.txt')]);
+    expect(await readFile(join(root, 'trash', '0 a.txt'), 'utf8')).toBe('原来的');
   });
 
   test('只换大小写的改名照常改：不分大小写的盘上目标「已经有了」，其实就是它自己', async () => {
@@ -206,8 +219,8 @@ describe('拷', () => {
     expect((await readdir(work)).toSorted()).toEqual(['a 副本.md', 'a.md']);
   });
 
-  test('重名：不说怎么办回 CONFLICT；keepBoth 往后排，文件夹的数字加在最后；replace 只剩新拷的', async () => {
-    const { root, context } = await setup();
+  test('重名：不说怎么办回 CONFLICT；keepBoth 往后排，文件夹的数字加在最后；replace 只剩新拷的，原来的进废纸篓', async () => {
+    const { root, context, trashed } = await setup();
     const work = join(root, 'home/work');
     await mkdir(join(work, 'box'));
     await writeFile(join(work, 'a.txt'), '新的');
@@ -221,6 +234,7 @@ describe('拷', () => {
     expect(replaced.name).toBe('a.txt');
     expect(await readFile(join(work, 'box/a.txt'), 'utf8')).toBe('新的');
     expect(await readFile(join(work, 'a.txt'), 'utf8')).toBe('新的');
+    expect(trashed).toEqual([join(work, 'box/a.txt')]);
 
     await mkdir(join(work, 'v1.0'));
     await mkdir(join(work, 'box/v1.0'));
@@ -256,24 +270,24 @@ describe('拷', () => {
   });
 });
 
-describe('直接删掉', () => {
-  test('文件夹连里面的一起删；符号链接只删链接本身', async () => {
+describe('没有直接删（需求 0071）', () => {
+  test('移不到废纸篓时替换不了：回那个错误，两边都不动', async () => {
     const { root, context } = await setup();
     const work = join(root, 'home/work');
-    await mkdir(join(work, 'box/inner'), { recursive: true });
-    await writeFile(join(work, 'keep.md'), '留着');
-    await symlink(join(work, 'keep.md'), join(work, 'link'));
-    await removePath(join(work, 'box'), context);
-    await removePath(join(work, 'link'), context);
-    expect(await readdir(work)).toEqual(['keep.md']);
-  });
-
-  test('不存在回 NOT_FOUND；盘的根目录、主目录、host 的数据目录和它们的上级都不许删', async () => {
-    const { root, context } = await setup();
-    expect(await codeOf(removePath(join(root, 'home/work/nope'), context))).toBe('NOT_FOUND');
-    for (const path of ['/', root, join(root, 'home'), join(root, 'host')]) {
-      expect(await codeOf(removePath(path, context))).toBe('INVALID_INPUT');
-    }
-    expect(await exists(join(root, 'home/work'))).toBe(true);
+    await mkdir(join(work, 'box'));
+    await writeFile(join(work, 'a.txt'), '新的');
+    await writeFile(join(work, 'box/a.txt'), '原来的');
+    const noTrash: FileOperationContext = {
+      ...context,
+      moveToTrash: () =>
+        Promise.reject(
+          new RemoteError({ code: 'UNAVAILABLE', message: '这台电脑暂时不能移到废纸篓' }),
+        ),
+    };
+    const request = { source: join(work, 'a.txt'), parent: join(work, 'box'), name: 'a.txt' };
+    const replacing = movePath({ ...request, onConflict: 'replace' }, noTrash);
+    expect(await codeOf(replacing)).toBe('UNAVAILABLE');
+    expect(await readFile(join(work, 'a.txt'), 'utf8')).toBe('新的');
+    expect(await readFile(join(work, 'box/a.txt'), 'utf8')).toBe('原来的');
   });
 });
