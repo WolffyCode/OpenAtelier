@@ -26,13 +26,14 @@ import {
   type FsPage,
 } from '@openatelier/sdk';
 import { fillDirectory, frameOf } from '@openatelier/testkit/node';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import {
   startExampleHostInProcess,
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
 import { connectFs, errorCodeOf, outputOf, type FsConnection } from './testing/fs-connection.ts';
+import { makeTrashableDirectory } from './testing/trashable-directory.ts';
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
@@ -338,8 +339,10 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
   });
 
   test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪，盘上真的变了；订着的目录收到推送', async () => {
-    const directory = join(host.userHome, 'operations');
-    await mkdir(join(directory, 'box'), { recursive: true });
+    // 挪的时候选「替换」会把原来那份移进废纸篓，所以建在废纸篓所在的卷上
+    const directory = await makeTrashableDirectory();
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    await mkdir(join(directory, 'box'));
     const watch = await fs.watch(directory);
     const created = outputOf(
       await fs.request('createFile', { parent: directory, name: '草稿.md' }),
@@ -402,7 +405,8 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     'trash：移到废纸篓，原处没有了、废纸篓里有；不存在回 NOT_FOUND',
     async () => {
       const name = `openatelier-trash-${basename(host.userHome)}-${Date.now()}.md`;
-      const file = join(host.userHome, name);
+      const directory = await makeTrashableDirectory();
+      const file = join(directory, name);
       await writeFile(file, 'x');
       const trashed = join(homedir(), '.Trash', name);
       try {
@@ -412,6 +416,7 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
         expect(errorCodeOf(await fs.request('trash', { path: file }))).toBe('NOT_FOUND');
       } finally {
         await rm(trashed, { force: true });
+        await rm(directory, { recursive: true, force: true });
       }
     },
   );

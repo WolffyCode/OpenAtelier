@@ -413,9 +413,10 @@ test('没打开文件夹的卡列最近打开的文件夹，新的在前；点�
   const empty = await workbench.openTree();
   const recents = empty.card.getByRole('region', { name: '最近打开' });
   await expect(recents.getByRole('listitem')).toHaveText([/recent-b.*刚刚/, /recent-a.*刚刚/]);
-  await recents
-    .getByRole('button', { name: '从最近打开里去掉「recent-a」' })
-    .click(WITHOUT_SCROLLING);
+  const removeFirst = recents.getByRole('button', { name: '从最近打开里去掉「recent-a」' });
+  // 界面字号 16 时卡里放不下整个列表（需求 0103），只在卡里滚到它，不动画布
+  await removeFirst.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
+  await removeFirst.click(WITHOUT_SCROLLING);
   await expect(recents.getByRole('listitem')).toHaveCount(1);
   await recents.getByTitle(second).click(WITHOUT_SCROLLING);
   await expect(workbench.row(empty, 'README.md')).toBeVisible();
