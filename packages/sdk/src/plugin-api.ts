@@ -155,13 +155,25 @@ export const PLUGIN_SERVICES = {
     since: 1,
     side: BOTH_SIDES,
     risk: 'read',
-    title: { 'zh-CN': '读软件的版本和通道', en: 'Read the app version and channel' },
+    title: {
+      'zh-CN': '读软件的版本和通道；后台半还能拿到私有工作目录和密钥文件的位置',
+      en: 'Read the app version and channel; on the host, also where private workspaces and secrets are',
+    },
   },
   self: {
     since: 1,
     side: BOTH_SIDES,
     risk: 'read',
     title: { 'zh-CN': '读插件自己的 id 和版本', en: 'Read its own id and version' },
+  },
+  installedPlugins: {
+    since: 1,
+    side: CLIENT,
+    risk: 'read',
+    title: {
+      'zh-CN': '看这页上装了哪些插件、各在什么状态',
+      en: 'See the plugins on this page and their states',
+    },
   },
   remote: {
     since: 1,
@@ -194,6 +206,11 @@ export interface AppInfo {
   readonly api: number;
   /** 这一半跑在的系统按哪种键盘认：页面里是用户这台电脑，host 上是 host 那台。改快捷键改的是这个系统的那张表。 */
   readonly keyboardPlatform: KeyboardPlatform;
+  /**
+   * 核心约定的两个位置：私有工作目录和密钥文件。只有后台半有：前端半读它会抛错。`secrets` 以后有了 `ctx.secrets`
+   * 按废弃流程撤掉。
+   */
+  readonly paths: { readonly privateWorkspaces: string; readonly secrets: string };
 }
 
 /** `ctx.self`：插件自己是谁。由加载器按清单挂到插件的 fiber 上，插件不能自报。 */
@@ -232,33 +249,51 @@ export type PluginState = (typeof PLUGIN_STATES)[number];
 export type PluginRole = 'system' | 'builtin' | 'third-party';
 
 /**
- * 诊断的种类，只追加。界面按 `code` 选文案、把 `params` 填进去，所以这里不放写好的句子。
- * - `unknown-field`：清单里本机不认识的字段，跳过了（`path`）
+ * 诊断的种类，只追加；协议里收的是开放字符串，页面按码选文案、把 `params` 填进去，不认识的码原样显示。
+ * 清单的：
+ * - `unknown-field`：本机不认识的字段，跳过了（`field`）
  * - `unknown-contribution-kind`：本机不认识的贡献种类，跳过了（`kind`）
  * - `undeclarable-contribution-kind`：这一类由运行时记下，不在源清单里写，跳过了（`kind`）
  * - `contribution-above-api`：用了第 `since` 级才有的贡献种类，`engines.api` 却没提上去（`kind`、`since`）
- * - `unknown-category`：本机不认识的分类，跳过了（`category`）
- * - `invalid-manifest`：清单写错了（`path`、`message`）
- * - `reserved-field`：用了保留的字段名（`field`）
+ * - `unknown-value`：开放集合里本机不认识的值，跳过了（`field`、`value`）
+ * - `invalid-manifest`：清单写错了：读不出、用了保留字段、认识的字段或贡献项不合 schema（`field`、`message`）
  * - `format-too-new`：清单格式比软件新，要更新软件（`format`、`supported`）
  * - `format-too-old`：清单格式太老、本机没有转换（`format`）
+ * 兼容和身份：
  * - `api-too-new`：要的插件接口级别比本机高，要更新软件（`required`、`available`）
  * - `api-too-old`：构建时的插件接口级别低于本机还认的最老一级，要更新插件（`built`、`minimum`）
  * - `reserved-namespace`：不在出厂清单里，却用了 `openatelier.` 开头的 id（`id`）
+ * 起的时候：
+ * - `load-failed`：代码 import 失败、模块形状不对（`message`）
+ * - `apply-failed`：`apply` 抛错（`message`）
+ * - `missing-service`：`inject` 了本机没有的服务，可能要更新软件（`service`）
+ * - `waiting-for-service`：要的服务本机有、现在没人提供（`services`，逗号分开）
+ * - `service-not-owned`：后台半提供了不归它的服务名（`service`）
+ * - `system-cannot-disable`：`system` 角色的插件写了停用，不生效
+ * 登记的：
+ * - `undeclared-component`：登记了清单里没声明的组件，被拒了（`type`）
+ * - `declared-not-registered`：清单里声明了、起好后没登记的组件（`type`）
  */
 export const PLUGIN_DIAGNOSTIC_CODES = [
   'unknown-field',
   'unknown-contribution-kind',
   'undeclarable-contribution-kind',
   'contribution-above-api',
-  'unknown-category',
+  'unknown-value',
   'invalid-manifest',
-  'reserved-field',
   'format-too-new',
   'format-too-old',
   'api-too-new',
   'api-too-old',
   'reserved-namespace',
+  'load-failed',
+  'apply-failed',
+  'missing-service',
+  'waiting-for-service',
+  'service-not-owned',
+  'system-cannot-disable',
+  'undeclared-component',
+  'declared-not-registered',
 ] as const;
 
 /** 诊断的种类，见 {@link PLUGIN_DIAGNOSTIC_CODES}。 */

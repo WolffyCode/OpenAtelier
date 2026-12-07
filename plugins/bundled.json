@@ -1,0 +1,17 @@
+{
+  "formatVersion": 1,
+  "plugins": [
+    {
+      "id": "openatelier.engine",
+      "role": "system",
+      "update": "with-app",
+      "dataDir": "engine",
+      "provides": ["agents", "workspaces"]
+    },
+    { "id": "openatelier.settings", "role": "system", "update": "separate" },
+    { "id": "openatelier.agents", "role": "builtin", "update": "separate" },
+    { "id": "openatelier.chat-renderers", "role": "builtin", "update": "separate" },
+    { "id": "openatelier.files", "role": "builtin", "update": "separate" },
+    { "id": "openatelier.file-picker", "role": "builtin", "update": "separate" }
+  ]
+}

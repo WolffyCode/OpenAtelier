@@ -5,6 +5,7 @@ import {
   fullVersionOf,
   isCoreVersion,
   parseVersion,
+  releaseChannelOfBranch,
 } from './version.ts';
 
 describe('版本号（需求 0106）', () => {
@@ -66,5 +67,15 @@ describe('版本号（需求 0106）', () => {
     expect(() => fullVersionOf('0.4.0-alpha', { channel: 'beta', build: null })).toThrow(
       /只写三段/,
     );
+  });
+});
+
+describe('通道按分支定（需求 0106）', () => {
+  test('三个长期分支原样，别的分支和拿不到分支都是 alpha', () => {
+    expect(releaseChannelOfBranch('alpha')).toBe('alpha');
+    expect(releaseChannelOfBranch('beta')).toBe('beta');
+    expect(releaseChannelOfBranch('release')).toBe('release');
+    expect(releaseChannelOfBranch('feat/client-plugin-manifest')).toBe('alpha');
+    expect(releaseChannelOfBranch(null)).toBe('alpha');
   });
 });
