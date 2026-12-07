@@ -16,6 +16,7 @@ test.describe('按清单装插件（需求 0106）', () => {
         .map(({ id, role, state }) => ({ id, role, state })),
     );
     expect(plugins).toEqual([
+      { id: 'alice.demo-backend', role: 'third-party', state: 'running' },
       { id: 'alice.demo-cards', role: 'third-party', state: 'running' },
       { id: 'alice.demo-settings', role: 'third-party', state: 'disabled' },
       { id: 'openatelier.agents', role: 'builtin', state: 'running' },

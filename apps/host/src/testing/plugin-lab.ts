@@ -6,7 +6,8 @@ import { defineService, type Context } from '@openatelier/sdk';
 import { EXAMPLE_PLUGINS } from './example-hosts.ts';
 import { testCandidate } from './test-candidates.ts';
 
-const DEMO_BACKEND_DIRECTORY = fileURLToPath(
+/** 示例后台的源码目录，多个测试入口共用。 */
+export const DEMO_BACKEND_DIRECTORY = fileURLToPath(
   new URL('../../../../tests/fixtures/plugins/demo-backend/', import.meta.url),
 );
 

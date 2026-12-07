@@ -1,0 +1,106 @@
+import {
+  defineModel,
+  hostIdSchema,
+  isPluginLinkUsable,
+  RemoteError,
+  pluginLinkOf,
+  z,
+  type CommandContext,
+  type Context,
+  type HostRef,
+  type HostConnectionState,
+  type PluginLink,
+} from '@openatelier/sdk';
+import manifest from '../../../plugin.json' with { type: 'json' };
+import { counterContract } from '../../shared/index.ts';
+
+/** 计数来自后台话题；连接与两半关系来自这张卡指定的 host。 */
+export interface CounterState {
+  readonly count: number | null;
+  readonly link: PluginLink;
+  readonly connectionState: HostConnectionState;
+  readonly canIncrement: boolean;
+  readonly pageContract: number;
+  readonly hostContract: number | null;
+  readonly hasFailure: boolean;
+}
+
+function connectionStateOf(ctx: Context, params: HostRef) {
+  const host = ctx.hosts.get(params.hostId);
+  const plugins = host?.plugins ?? null;
+  const connectionState = host?.state ?? 'connecting';
+  const link = pluginLinkOf(plugins, manifest.id, manifest.contract);
+  const isOnline = connectionState === 'online';
+  return {
+    link,
+    connectionState,
+    canIncrement: isOnline && isPluginLinkUsable(link),
+    pageContract: manifest.contract,
+    hostContract: plugins?.find((plugin) => plugin.id === manifest.id)?.contract ?? null,
+  };
+}
+
+/** 带后台的计数模型：同一个前端插件可开多张卡，每张明确指定 hostId。 */
+export const counterModel = defineModel({
+  type: counterContract.name,
+  params: z.object({ hostId: hostIdSchema }),
+  commands: {
+    increment: {
+      input: z.object({}),
+      output: z.object({}),
+      visibility: 'public',
+      risk: 'safe',
+      describe: '让这张卡指定的 host 把计数加一',
+    },
+  },
+  create(ctx: Context, params: HostRef) {
+    const proxy = ctx.hosts.proxy(counterContract);
+    const state: CounterState = {
+      count: null,
+      hasFailure: false,
+      ...connectionStateOf(ctx, params),
+    };
+    return {
+      state,
+      start(self: CommandContext<CounterState>) {
+        const stopWatching = ctx.hosts.subscribe(() => {
+          const connection = connectionStateOf(ctx, params);
+          const previous = self.getState();
+          const hasOnlineChanged =
+            (connection.connectionState === 'online') !== (previous.connectionState === 'online');
+          const hasConnectionChanged = connection.link !== previous.link || hasOnlineChanged;
+          self.setState({
+            ...previous,
+            ...connection,
+            hasFailure: hasConnectionChanged ? false : previous.hasFailure,
+            count: connection.canIncrement ? previous.count : null,
+          });
+        });
+        const receive = ({ count }: { count: number }) =>
+          self.setState({ ...self.getState(), count, hasFailure: false });
+        const handle = proxy.watch('count', params, {
+          onOpening: ({ data }) => receive(data),
+          onEvent: receive,
+          onClosed: () => self.setState({ ...self.getState(), hasFailure: true }),
+        });
+        self.signal.onCancel(() => {
+          stopWatching();
+          handle.close();
+        });
+      },
+      commands: {
+        increment: async (_input, self) => {
+          try {
+            await proxy.call('increment', params);
+          } catch (error) {
+            if (!(error instanceof RemoteError)) {
+              throw error;
+            }
+            self.setState({ ...self.getState(), hasFailure: true });
+          }
+          return {};
+        },
+      },
+    };
+  },
+});

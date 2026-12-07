@@ -2,6 +2,9 @@ import {
   hostContract,
   hostFrameSchema,
   pluginsContract,
+  pluginIdOfService,
+  RemoteError,
+  splitWireName,
   PROTOCOL_VERSION,
   wireName,
   type ClientFrame,
@@ -11,6 +14,7 @@ import {
   type ServiceStatus,
   type TopicSpec,
 } from '@openatelier/protocol';
+import { isPluginLinkUsable, pluginLinkOf } from '@openatelier/sdk';
 import type {
   HostConnectionInfo,
   HostEndpoint,
@@ -85,10 +89,16 @@ export class HostConnection {
   private pluginWatch: TopicHandle | undefined;
   private readonly endpoint: HostEndpoint;
   private readonly options: HostConnectionOptions;
+  private readonly pageContractOf: (pluginId: string) => number | undefined;
 
-  constructor(endpoint: HostEndpoint, options: HostConnectionOptions) {
+  constructor(
+    endpoint: HostEndpoint,
+    options: HostConnectionOptions,
+    pageContractOf: (pluginId: string) => number | undefined,
+  ) {
     this.endpoint = endpoint;
     this.options = options;
+    this.pageContractOf = pageContractOf;
     this.info = {
       address: endpoint.address,
       hostId: null,
@@ -108,12 +118,18 @@ export class HostConnection {
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('r'),
       afterDelay,
+      unavailableReason: (method) => {
+        const target = splitWireName(method);
+        return target === undefined ? undefined : this.pluginUnavailable(target.service);
+      },
       describeHost: () => `host ${this.info.hostId ?? endpoint.address}`,
     });
     this.subscriptions = new TopicSubscriptions({
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('s'),
-      isServiceAvailable: (service) => this.info.services[service]?.available !== false,
+      isServiceAvailable: (service) =>
+        this.info.services[service]?.available !== false &&
+        this.pluginUnavailable(service) === undefined,
     });
     this.heartbeat = new Heartbeat({
       afterDelay,
@@ -184,6 +200,34 @@ export class HostConnection {
     }
   }
 
+  /** 页面或 host 的插件信息变了，重新核对持久订阅。 */
+  pluginsChanged(): void {
+    this.subscriptions.servicesChanged();
+  }
+
+  private pluginUnavailable(service: string): RemoteError | undefined {
+    const plugin = pluginIdOfService(service);
+    if (plugin === undefined) {
+      return undefined;
+    }
+    const pageContract = this.pageContractOf(plugin);
+    const reason = pluginLinkOf(this.info.plugins, plugin, pageContract);
+    if (isPluginLinkUsable(reason)) {
+      return undefined;
+    }
+    const hostContractLevel = this.info.plugins?.find((entry) => entry.id === plugin)?.contract;
+    return new RemoteError({
+      code: 'UNAVAILABLE',
+      message: `插件 ${plugin} 在这台 host 上不可用：${reason}`,
+      details: {
+        reason,
+        plugin,
+        ...(hostContractLevel === undefined ? {} : { hostContract: hostContractLevel }),
+        ...(pageContract === undefined ? {} : { pageContract }),
+      },
+    });
+  }
+
   private watchServiceStatus(): void {
     const applyStatus = (services: Readonly<Record<string, ServiceStatus>>) => {
       this.update({ services });
@@ -208,7 +252,10 @@ export class HostConnection {
     if (this.info.plugins === null) {
       return;
     }
-    const applyPlugins = (plugins: readonly PluginInfo[]) => this.update({ plugins });
+    const applyPlugins = (plugins: readonly PluginInfo[]) => {
+      this.update({ plugins });
+      this.pluginsChanged();
+    };
     // 每次握手给了新基线，重新取整份，不能把旧游标后的增量重复应用到新表。
     this.pluginWatch = this.subscriptions.add(
       {
