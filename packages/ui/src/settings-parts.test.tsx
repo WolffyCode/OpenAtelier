@@ -299,7 +299,7 @@ describe('画设置用的零件（需求 0048）', () => {
 
   test('下拉框：显示现在的，点开打着勾，选了交出去；选现在这个、点外面、再点一下按钮都只是关掉', async () => {
     const onChange = vi.fn<(value: string) => void>();
-    const container = render(<LanguageRow onChange={onChange} />);
+    render(<LanguageRow onChange={onChange} />);
     const select = page.getByRole('button', { name: new RegExp(`^${LANGUAGE}`) });
     const menu = page.getByRole('menu', { name: LANGUAGE });
     await expect.element(select).toHaveTextContent('跟随系统');
@@ -308,11 +308,10 @@ describe('画设置用的零件（需求 0048）', () => {
     await expect
       .element(menu.getByRole('menuitemcheckbox', { name: '跟随系统' }))
       .toHaveAttribute('aria-checked', 'true');
-    // 菜单在按钮下面，没超出这张卡
-    const card = container.firstElementChild?.getBoundingClientRect() ?? new DOMRect();
+    // 菜单在按钮下面，整个在窗口里；可以伸出这张卡（需求 0084）
     const menuBox = menu.element().getBoundingClientRect();
     expect(menuBox.top).toBeGreaterThanOrEqual(select.element().getBoundingClientRect().bottom);
-    expect(menuBox.right).toBeLessThanOrEqual(card.right);
+    expect(menuBox.right).toBeLessThanOrEqual(window.innerWidth);
 
     await userEvent.click(menu.getByText('English'));
     expect(onChange.mock.calls).toEqual([['en']]);

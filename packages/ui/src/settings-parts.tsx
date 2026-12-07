@@ -55,8 +55,8 @@ interface PaneMenuHost {
 const PaneMenuContext = createContext<PaneMenuHost | null>(null);
 
 /**
- * 一张卡的内容区：铺满整张卡，放不下时竖着滚。里面的下拉框点开的菜单也由它放：菜单按整张卡摆，不按所在的那一行，
- * 也不跟着内容滚、不被内容区裁掉。
+ * 一张卡的内容区：铺满整张卡，放不下时竖着滚。里面的下拉框点开的菜单也由它放：同一时间只开一个，
+ * 画在浏览器的顶层、按窗口摆，不跟着内容滚、不被内容区裁掉（需求 0084）。
  */
 export function SettingsPane(props: { readonly children: ReactNode }): ReactNode {
   const [menu, setMenu] = useState<PaneMenu | null>(null);

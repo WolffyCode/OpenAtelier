@@ -13,7 +13,8 @@ import styles from './popup-menu.module.css';
 import { shortcutPopupProps } from './shortcuts.tsx';
 
 // 弹出菜单：右键菜单、⇧F10 打开的菜单。开着时它拿着键盘焦点，是快捷键的弹层（外层的键不往下走，需求 0045）；
-// 子菜单是摆在旁边的又一块面板，焦点在最里面那一块上
+// 子菜单是摆在旁边的又一块面板，焦点在最里面那一块上。每块面板画在浏览器的顶层（popover），不被卡片裁掉，
+// 节点还留在原处：焦点在菜单里时往外找得到它所在的卡（需求 0084）
 
 /** 菜单里的一项：能点的，或者一条分隔线。 */
 export type PopupMenuEntry =
@@ -66,25 +67,32 @@ const EDGE_MARGIN = 6;
 const SUBMENU_OVERLAP = 4;
 const ICON_SIZE = 13;
 const MENU_TARGET_ATTRIBUTE = 'data-menu-target';
+// 开关由菜单自己管：不要浏览器的点外面就关、Esc 就关
+const MANUAL_POPOVER = 'manual';
+const POPOVER_OPEN = ':popover-open';
 
 function isSelectable(entry: PopupMenuEntry): entry is Item {
   return entry.kind === 'item' && entry.isDisabled !== true;
 }
 
-/** 面板的左上角（相对定位它的那个框）：放在 anchor 上，超出框就往回挪；挨着别的面板、右边放不下时放到它左边。 */
+/** 面板在窗口里的左上角：放在 anchor 上，超出窗口就往回挪；挨着别的面板、右边放不下时放到它左边。 */
 function placeOf(panel: Panel, menu: HTMLElement): { left: number; top: number } {
-  const bounds = menu.offsetParent?.getBoundingClientRect() ?? new DOMRect();
-  const maxLeft = bounds.width - menu.offsetWidth - EDGE_MARGIN;
-  const maxTop = bounds.height - menu.offsetHeight - EDGE_MARGIN;
-  const wantedLeft = panel.anchor.x - bounds.left;
-  const isFlipped = panel.beside !== undefined && wantedLeft > maxLeft;
+  const maxLeft = window.innerWidth - menu.offsetWidth - EDGE_MARGIN;
+  const maxTop = window.innerHeight - menu.offsetHeight - EDGE_MARGIN;
+  const isFlipped = panel.beside !== undefined && panel.anchor.x > maxLeft;
   const left = isFlipped
-    ? (panel.beside?.left ?? 0) - bounds.left - menu.offsetWidth + SUBMENU_OVERLAP
-    : Math.min(wantedLeft, maxLeft);
+    ? (panel.beside?.left ?? 0) - menu.offsetWidth + SUBMENU_OVERLAP
+    : Math.min(panel.anchor.x, maxLeft);
   return {
     left: Math.max(EDGE_MARGIN, left),
-    top: Math.max(EDGE_MARGIN, Math.min(panel.anchor.y - bounds.top, maxTop)),
+    top: Math.max(EDGE_MARGIN, Math.min(panel.anchor.y, maxTop)),
   };
+}
+
+function itemElementIn(menu: HTMLElement, item: Item | undefined): HTMLElement | null {
+  return item === undefined
+    ? null
+    : menu.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(item.id)}"]`);
 }
 
 /** 菜单开着时按的字母：一个不带 ⌘、Ctrl、Alt 的可见字符，大小写不论。 */
@@ -207,9 +215,7 @@ function panelKeyHandler(
     event.stopPropagation();
     const menu = event.currentTarget;
     const pick = (item: Item | undefined): void => {
-      const element = menu.querySelector<HTMLElement>(
-        `[data-item-id="${CSS.escape(item?.id ?? '')}"]`,
-      );
+      const element = itemElementIn(menu, item);
       if (item !== undefined && element !== null) {
         hot.set(item.id);
         actions.onPick(item, element);
@@ -217,8 +223,12 @@ function panelKeyHandler(
     };
     const hotIndex = items.findIndex((item) => item.id === hot.id);
     const hotItem = items[hotIndex];
-    const step = (delta: number): void =>
-      hot.set(items[(hotIndex + delta + items.length) % items.length]?.id);
+    // 菜单比窗口高、里面滚着时，键盘走到的项要露出来
+    const step = (delta: number): void => {
+      const next = items[(hotIndex + delta + items.length) % items.length];
+      hot.set(next?.id);
+      itemElementIn(menu, next)?.scrollIntoView({ block: 'nearest' });
+    };
     const runs: Readonly<Record<KeyAction, () => void>> = {
       previous: () => step(-1),
       next: () => step(1),
@@ -249,10 +259,16 @@ function MenuPanel(props: {
   const items = panel.entries.filter(isSelectable);
   const [hotId, setHotId] = useState(items[0]?.id);
   const [position, setPosition] = useState({ left: 0, top: 0 });
+  // 先放进顶层再量：没打开的 popover 不占地方，量出来是 0
   useLayoutEffect(() => {
-    if (ref.current !== null) {
-      setPosition(placeOf(panel, ref.current));
+    const menu = ref.current;
+    if (menu === null) {
+      return;
     }
+    if (!menu.matches(POPOVER_OPEN)) {
+      menu.showPopover();
+    }
+    setPosition(placeOf(panel, menu));
   }, [panel]);
   // 焦点在最里面那一块上：子菜单关掉时回到这一块
   useLayoutEffect(() => {
@@ -267,6 +283,7 @@ function MenuPanel(props: {
       role={MENU_ROLE}
       aria-label={panel.label}
       tabIndex={-1}
+      popover={MANUAL_POPOVER}
       className={styles.menu}
       style={position}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
@@ -360,7 +377,7 @@ function submenuOf(item: Item, element: HTMLElement): OpenSubmenu | undefined {
 }
 
 /**
- * 弹出菜单，摆在 `anchor`（屏幕上的位置）上、不超出定位它的那个框。开着时拿着键盘焦点：↑↓ 选，→ 进子菜单、← 回上一级，
+ * 弹出菜单，摆在 `anchor`（窗口里的位置）上、不超出窗口；比窗口还高时里面能滚。开着时拿着键盘焦点：↑↓ 选，→ 进子菜单、← 回上一级，
  * ↩ 确定，按一项的字母直接选，Esc 关一层；别的键都吞掉。在菜单外面按下鼠标也关。选了一项调 `onChoose`，
  * 关不关由调用方定（一般是关）。
  */
