@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import type { TestSelection } from './affected.ts';
 import { afterMergeGatesFor, staticGatesFor, testGatesFor, type GateMode } from './gate-plan.ts';
@@ -123,4 +124,11 @@ describe('合并后检查', () => {
       'Chromium 端到端',
     ]);
   });
+});
+
+test('挑出来的用例接在端到端脚本后面：脚本里的 --project 要写成 --project=…，不然 playwright 把后面的路径都当成项目名', () => {
+  const manifest: { scripts: Record<string, string> } = JSON.parse(
+    readFileSync('package.json', 'utf8'),
+  );
+  expect(manifest.scripts['test:e2e:chromium']).toMatch(/--project=chromium$/);
 });

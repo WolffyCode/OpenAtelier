@@ -1,7 +1,7 @@
 /**
  * 不稳定点：内部引擎插件装进真实 host 进程以后的样子，README 关注清单里的「装进 host」：两个服务跟着引擎
- * 起好、崩掉、恢复改可用状态，host 停的时候引擎整棵进程树跟着退出。起的是 apps/host 的正式入口（main.ts），
- * 协议帧直接收发。
+ * 起好、崩掉、恢复改可用状态，host 停的时候引擎整棵进程树跟着退出，host 被强杀留下的引擎由下一个 host 清掉。
+ * 起的是 apps/host 的正式入口（main.ts），协议帧直接收发。
  */
 import { hostStatusSchema, type HostFrame, type ServiceStatus } from '@openatelier/sdk';
 import {
@@ -31,10 +31,7 @@ let requestCount = 0;
 
 beforeAll(async () => {
   environment = await createIsolatedEnvironment();
-  host = await startHostProcess({
-    home: environment.openatelierHome,
-    env: environment.baseEnvironment,
-  });
+  host = await startHostIn(environment);
   client = await connectProtocolClient(host.url);
   await client.hello(host.credential);
   client.send({ t: 'sub', id: STATUS_SUBSCRIPTION, topic: 'host.status', args: {} });
@@ -78,12 +75,31 @@ async function waitForStatus(
   }, label);
 }
 
-async function call(method: string, input: unknown): Promise<unknown> {
+async function call(method: string, input: unknown, on = client): Promise<unknown> {
   requestCount += 1;
   const id = `request-${requestCount}`;
-  client.send({ t: 'req', id, method, input });
-  const reply = await client.next(frameOf('res', id));
+  on.send({ t: 'req', id, method, input });
+  const reply = await on.next(frameOf('res', id));
   return reply.result;
+}
+
+function isOk(result: unknown): boolean {
+  return typeof result === 'object' && result !== null && 'ok' in result && result.ok === true;
+}
+
+/** 连上这个 host，等到引擎起好、`agents.listProviders` 调得通。 */
+async function connectWhenEngineReady(target: HostProcess): Promise<ProtocolClient> {
+  const connected = await connectProtocolClient(target.url);
+  await connected.hello(target.credential);
+  await waitUntil(async () => {
+    const isReady = isOk(await call('agents.listProviders', {}, connected));
+    return isReady ? true : undefined;
+  }, '引擎起好、agents.listProviders 调得通');
+  return connected;
+}
+
+function startHostIn(target: IsolatedEnvironment): Promise<HostProcess> {
+  return startHostProcess({ home: target.openatelierHome, env: target.baseEnvironment });
 }
 
 async function enginePids(): Promise<number[]> {
@@ -140,5 +156,33 @@ describe('装进 host', () => {
 
     expect(exit).toEqual({ code: 0, signal: null });
     expect(pids.filter(isProcessAlive)).toEqual([]);
+  });
+
+  // 2026-12-07 调试客户端：旧 host 被强杀，它的 supervisor、daemon 留下来占着 socket，新 host 连上去密码对不上，
+  // 两个服务一直不可用
+  test('host 被强杀：引擎成了孤儿；同一个数据目录上再起 host，先清掉孤儿，引擎照样连得上', async () => {
+    const own = await createIsolatedEnvironment();
+    const killedHost = await startHostIn(own);
+    (await connectWhenEngineReady(killedHost)).close();
+    const orphans = descendantsOf(await listProcesses(), killedHost.child.pid ?? 0).map(
+      (entry) => entry.pid,
+    );
+
+    killedHost.child.kill('SIGKILL');
+    await killedHost.exited;
+    expect(orphans.filter(isProcessAlive)).not.toEqual([]);
+
+    const nextHost = await startHostIn(own);
+    try {
+      (await connectWhenEngineReady(nextHost)).close();
+      expect(orphans.filter(isProcessAlive)).toEqual([]);
+    } finally {
+      await nextHost.stop();
+      // 用例没过时孤儿还在：这些是本用例起的，收掉
+      for (const pid of orphans.filter(isProcessAlive)) {
+        process.kill(pid, 'SIGKILL');
+      }
+      await own.dispose();
+    }
   });
 });
