@@ -10,7 +10,7 @@
   inset: auto;
   margin: 0;
   min-width: 230px;
-  max-width: calc(100vw - 12px);
+  max-width: min(400px, calc(100vw - 12px));
   max-height: calc(100vh - 12px);
   overflow-x: hidden;
   overflow-y: auto;
@@ -84,7 +84,17 @@
 .item[data-hot='true'] .icon {
   color: #fff;
 }
+/* 名字、说明太长时省略，菜单不跟着变宽；说明先让，至少留几个字，快捷键、字母、箭头不让 */
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .hint {
+  flex-shrink: 1000;
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
   margin-left: auto;
   padding-left: 18px;
   font-size: var(--oa-font-size-small);
@@ -98,12 +108,14 @@
   color: #fff;
 }
 .shortcut {
+  flex: none;
   margin-left: auto;
   padding-left: 18px;
   font-size: var(--oa-font-size-small);
   color: var(--oa-fg-xmuted);
 }
 .letter {
+  flex: none;
   margin-left: auto;
   padding-left: 18px;
   font: 11px var(--oa-font-mono);
@@ -114,6 +126,7 @@
   padding-left: 0;
 }
 .arrow {
+  flex: none;
   margin-left: auto;
   padding-left: 18px;
   color: var(--oa-fg-xmuted);
