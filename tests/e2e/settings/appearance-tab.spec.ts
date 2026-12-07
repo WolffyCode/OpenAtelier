@@ -1,11 +1,11 @@
 // 设置「外观」页签（需求 0104）：在页签里改的真的存进 appearance.json、整页马上跟着变；手改文件页签跟着变。
 // 接真 host 进程，数据目录是临时的
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { configFileOf, writeConfigFile } from './config-files.ts';
 import { SettingsUnderTest } from './settings-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -28,17 +28,8 @@ test.afterEach(async () => {
   await host.stop();
 });
 
-function appearanceFile(): string {
-  return join(host.home, 'config', 'appearance.json');
-}
-
 async function readAppearance(): Promise<unknown> {
-  return JSON.parse(await readFile(appearanceFile(), 'utf8'));
-}
-
-async function writeAppearance(text: string): Promise<void> {
-  await mkdir(join(host.home, 'config'), { recursive: true });
-  await writeFile(appearanceFile(), text);
+  return JSON.parse(await readFile(configFileOf(host, 'appearance'), 'utf8'));
 }
 
 /** 接上 host、打开设置的「外观」页签，返回那张卡。 */
@@ -61,6 +52,24 @@ function rowOf(tab: Locator, item: string): Locator {
 
 function bodyBackground(page: Page): Promise<string> {
   return page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+}
+
+/** 一个颜色令牌在这一页现在算出来是什么（rgb 写法），跟取到的样式比。 */
+function tokenColor(page: Page, name: string): Promise<string> {
+  return page.evaluate((token) => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.backgroundColor = `var(${token})`;
+    const value = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return value;
+  }, name);
+}
+
+function colorsOf(target: Locator): Promise<{ background: string; text: string }> {
+  return target.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { background: style.backgroundColor, text: style.color };
+  });
 }
 
 function rootToken(page: Page, name: string): Promise<string> {
@@ -146,18 +155,40 @@ test('在下拉框和缩略图上按方向键、Esc：归它们自己，设置�
   await expect.poll(() => readAppearance()).not.toHaveProperty('theme');
 });
 
+test('浅色下字体下拉框：弹层是浅色的菜单底，键盘高亮那一行是浅色的选中底和字', async ({ page }) => {
+  const { settings, tab } = await openAppearance(page);
+  await tab.getByRole('radio', { name: /^浅色/ }).click(WITHOUT_SCROLLING);
+  await expect.poll(() => bodyBackground(page)).toBe(LIGHT_CHROME);
+  const codeFont = tab.getByRole('combobox', { name: '代码字体' });
+  await settings.workbench.focusWithoutScrolling(codeFont);
+  await page.keyboard.press('ArrowDown');
+  const list = page.getByRole('listbox', { name: '代码字体' });
+  await expect(list).toBeVisible();
+  const hot = list.locator('[data-hot="true"]');
+  await expect(hot).toHaveCount(1);
+  expect((await colorsOf(list)).background).toBe(await tokenColor(page, '--oa-menu'));
+  expect(await colorsOf(hot)).toEqual({
+    background: await tokenColor(page, '--oa-select'),
+    text: await tokenColor(page, '--oa-on-select'),
+  });
+});
+
 test('手改 appearance.json：页签跟着变；写错的顶上说出文件和第几行，那一项先用默认', async ({
   page,
 }) => {
   const { tab } = await openAppearance(page);
-  await writeAppearance('{\n  "theme": "system",\n  "contentFontSize": 18\n}\n');
+  await writeConfigFile(
+    host,
+    'appearance',
+    '{\n  "theme": "system",\n  "contentFontSize": 18\n}\n',
+  );
   await expect(tab.getByRole('textbox', { name: '内容字号' })).toHaveValue('18', FILE_CHANGE_WAIT);
   await expect(tab.getByRole('radio', { name: /^跟随系统/ })).toHaveAttribute(
     'aria-checked',
     'true',
   );
 
-  await writeAppearance('{\n  // 手改的\n  "uiFontSize": 30\n}\n');
+  await writeConfigFile(host, 'appearance', '{\n  // 手改的\n  "uiFontSize": 30\n}\n');
   await expect(tab.getByRole('alert').filter({ hasText: 'appearance.json' })).toContainText(
     '第 3 行的 uiFontSize 写得不对，当没写。',
     FILE_CHANGE_WAIT,
