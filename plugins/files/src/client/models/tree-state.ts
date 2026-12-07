@@ -1,5 +1,7 @@
 // 目录树卡的状态和它怎么变：换文件夹、读到的东西变了、展开收起。每次变都重新拍平看得见的行，选中只留看得见的
 import type { HostId } from '@openatelier/sdk';
+import type { ReadFailure } from './read-failure.ts';
+import { withDraftRow, type TreeEditing } from './tree-edit.ts';
 import type { TreeSearch } from './tree-search.ts';
 import { flattenRows, type Listing, type TreeRow } from './tree-rows.ts';
 import { keepVisible, NO_SELECTION, type TreeSelection } from './tree-selection.ts';
@@ -28,6 +30,16 @@ export interface FileTreeState {
   readonly search: TreeSearch | null;
   /** 要滚到眼前的那一行（退出搜索时选中的那一项）：它出现在行里时界面滚过去、报一声；没有时为 `null`。 */
   readonly pendingReveal: string | null;
+  /** 正在起名字的那一行（新建、改名，需求 0079）；没在起时为 `null`。 */
+  readonly editing: TreeEditing | null;
+  /** 顶上的提示：上一次新建、改名、移到废纸篓、在访达中显示、拷贝路径为什么没成；没有时为 `null`。 */
+  readonly notice: TreeNotice | null;
+}
+
+/** 一件事没成：哪件事（新建、改名、移到废纸篓、在访达中显示、拷贝路径）、为什么。 */
+export interface TreeNotice {
+  readonly action: 'create' | 'rename' | 'trash' | 'reveal' | 'copy';
+  readonly failure: ReadFailure;
 }
 
 /** 还没打开文件夹时。 */
@@ -40,7 +52,16 @@ export const NO_FOLDER_STATE: FileTreeState = {
   selection: NO_SELECTION,
   search: null,
   pendingReveal: null,
+  editing: null,
+  notice: null,
 };
+
+/** 选中的项的路径，按行的顺序（移到废纸篓、拷贝路径对着它们）。 */
+export function selectedEntryPaths(state: FileTreeState): string[] {
+  return state.rows.flatMap((row) =>
+    row.kind === 'entry' && state.selection.selected.has(row.key) ? [row.entry.path] : [],
+  );
+}
 
 /** 看得见的行的键，按顺序。 */
 export function rowKeysOf(state: FileTreeState): string[] {
@@ -60,7 +81,10 @@ export function withRows(state: FileTreeState, fallback: string | null = null): 
     return state;
   }
   const treeRows = flattenRows(state.folder.path, state.listings, state.expanded);
-  const rows = isSearching(state.search) ? state.search.rows : treeRows;
+  const { editing } = state;
+  const shownTree =
+    editing?.kind === 'create' ? withDraftRow(treeRows, editing, state.folder.path) : treeRows;
+  const rows = isSearching(state.search) ? state.search.rows : shownTree;
   const visible = new Set(rows.map((row) => row.key));
   // 要滚到眼前的那一行可能还在读它的上级，先当它看得见，选中别丢
   if (state.pendingReveal !== null) {

@@ -5,7 +5,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
 import type { TreeSearch } from '../models/tree-search.ts';
-import type { FileTreeState } from '../models/tree-state.ts';
+import type { FileTreeState, TreeNotice } from '../models/tree-state.ts';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
 import { TreeList, type FileTreeHandle } from './tree-list.tsx';
@@ -18,6 +18,7 @@ const CLOSE_ICON = 'x';
 const SEARCH_INPUT_TYPE = 'search';
 const FOLDER_ICON = 'folder-open';
 const PLACEHOLDER_ICON_SIZE = 28;
+const ALERT_ROLE = 'alert';
 
 interface TreeViewProps {
   readonly model: FileTreeHandle;
@@ -144,6 +145,31 @@ function SearchStatus(props: { readonly search: TreeSearch }): ReactNode {
   return message === null ? null : <div className={styles.searchStatus}>{message}</div>;
 }
 
+/** 顶上一条：上一件事为什么没成，带「知道了」。 */
+function NoticeBar(props: {
+  readonly model: FileTreeHandle;
+  readonly notice: TreeNotice;
+}): ReactNode {
+  const { model, notice } = props;
+  const text = useText(messages);
+  const templates: Readonly<Record<TreeNotice['action'], string>> = {
+    create: text.noticeCreate,
+    rename: text.noticeRename,
+    trash: text.noticeTrash,
+    reveal: text.noticeReveal,
+    copy: text.noticeCopy,
+  };
+  const reason = failureText(notice.failure, text);
+  return (
+    <div role={ALERT_ROLE} className={styles.notice}>
+      <span className={styles.noticeText}>
+        {formatMessage(templates[notice.action], { reason })}
+      </span>
+      <Button onClick={() => void model.dispatch('dismissNotice', {})}>{text.dismiss}</Button>
+    </div>
+  );
+}
+
 function EmptyFolder(): ReactNode {
   const text = useText(messages);
   return (
@@ -216,6 +242,7 @@ export function FileTreeView(props: ViewProps<FileTreeHandle>): ReactNode {
       ) : (
         <SearchBar model={model} search={state.search} />
       )}
+      {state.notice === null ? null : <NoticeBar model={model} notice={state.notice} />}
       <TreeBody model={model} state={state} />
     </div>
   );

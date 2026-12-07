@@ -172,6 +172,14 @@ export type {
   TopicSink,
   TopicSubscription,
 } from './remote.ts';
+export {
+  checkEntryName,
+  copyName,
+  spareName,
+  stemLength,
+  type EntryNameCheck,
+  type Naming,
+} from './file-names.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {
   defineSettingsTab,

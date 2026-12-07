@@ -1,0 +1,313 @@
+// 改盘上东西的命令（需求 0079）：就地新建文件、文件夹（名字里写 a/b/c.ts 中间的一起建）、改名、移到废纸篓、在访达中显示。
+// 都经文件服务做；做完盘上的变化由监听推回来，树跟着变。删东西只有移到废纸篓（需求 0071）
+import { FILE_SCENE } from './file-scene.ts';
+import { failureOf } from './read-failure.ts';
+import type { TreeCommands } from './tree-commands.ts';
+import {
+  createPartsOf,
+  nameProblemOf,
+  siblingsIn,
+  type CreateEditing,
+  type RenameEditing,
+} from './tree-edit.ts';
+import { DRAFT_KEY, isFolderEntry, type EntryRow } from './tree-rows.ts';
+import { selectOnly } from './tree-selection.ts';
+import {
+  selectedEntryPaths,
+  withExpanded,
+  withRows,
+  type FileTreeState,
+  type TreeNotice,
+} from './tree-state.ts';
+import type { TreeStore } from './tree-store.ts';
+import type { Context, HostId } from '@openatelier/sdk';
+
+type EditCommandName =
+  | 'beginCreate'
+  | 'beginRename'
+  | 'setEditingName'
+  | 'commitEditing'
+  | 'cancelEditing'
+  | 'trashSelected'
+  | 'revealInFileManager'
+  | 'copyFailed'
+  | 'dismissNotice';
+
+const NOT_FOUND = -1;
+
+// 对着哪一行：右键菜单给了路径就是那一行，快捷键没给就是键盘停着的那一行
+function targetRow(
+  state: FileTreeState,
+  path: string | undefined,
+): { readonly row: EntryRow; readonly index: number } | null {
+  const key = path ?? state.selection.focus;
+  const index = state.rows.findIndex((row) => row.key === key);
+  const row = state.rows[index];
+  return row?.kind === 'entry' ? { row, index } : null;
+}
+
+// 一行在哪个文件夹里：上一级那一行，最外层的是根文件夹
+function parentPathOf(state: FileTreeState, index: number, rootPath: string): string {
+  const parentIndex = state.rows[index]?.parentIndex ?? NOT_FOUND;
+  return state.rows[parentIndex]?.key ?? rootPath;
+}
+
+// 新建建在哪：对着文件夹就建在它里面（顺手展开），对着文件就建在它旁边，没对着哪一行就建在根文件夹里
+function createTargetOf(state: FileTreeState, near: string | undefined, rootPath: string): string {
+  const target = targetRow(state, near);
+  if (target === null) {
+    return rootPath;
+  }
+  return target.row.isFolder ? target.row.key : parentPathOf(state, target.index, rootPath);
+}
+
+function withNotice(state: FileTreeState, notice: TreeNotice): FileTreeState {
+  return { ...state, notice };
+}
+
+/** 照名字框里的字一层层建：中间的段是文件夹（第一段是已有的文件夹就进去），最后一段照要建的种类。返回建出来的每一项的路径。 */
+async function createParts(
+  ctx: Context,
+  editing: CreateEditing,
+  place: { readonly hostId: HostId; readonly state: FileTreeState },
+): Promise<string[]> {
+  const parts = createPartsOf(editing.name);
+  const existing = place.state.listings.get(editing.parentPath)?.entries ?? [];
+  const created: string[] = [];
+  let parent = editing.parentPath;
+  for (const [index, name] of parts.entries()) {
+    const isLast = index === parts.length - 1;
+    const reused =
+      index === 0 && !isLast
+        ? existing.find((entry) => entry.name === name && isFolderEntry(entry))
+        : undefined;
+    if (reused !== undefined) {
+      parent = reused.path;
+      continue;
+    }
+    const request = { hostId: place.hostId, parent, name };
+    const entry =
+      isLast && !editing.isFolder
+        ? await ctx.fs.call('createFile', request)
+        : await ctx.fs.call('mkdir', request);
+    created.push(entry.path);
+    parent = entry.path;
+  }
+  return created;
+}
+
+async function commitCreate(
+  ctx: Context,
+  editing: CreateEditing,
+  self: { readonly store: TreeStore; readonly state: FileTreeState; readonly hostId: HostId },
+): Promise<void> {
+  const { store, state, hostId } = self;
+  try {
+    const created = await createParts(ctx, editing, { hostId, state });
+    const path = created.at(-1) ?? editing.parentPath;
+    const expanded = new Set([...state.expanded, editing.parentPath, ...created.slice(0, -1)]);
+    const current = store.current() ?? state;
+    store.commit(
+      withRows({
+        ...current,
+        editing: null,
+        expanded,
+        selection: selectOnly(path),
+        pendingReveal: path,
+      }),
+    );
+    if (!editing.isFolder) {
+      const name = createPartsOf(editing.name).at(-1) ?? path;
+      await ctx.open.request({ kind: FILE_SCENE, target: { hostId, path, name } });
+    }
+  } catch (error) {
+    const current = store.current() ?? state;
+    store.commit(
+      withNotice(
+        { ...current, editing: { ...editing, problem: 'failed' } },
+        { action: 'create', failure: failureOf(error) },
+      ),
+    );
+  }
+}
+
+async function commitRename(
+  ctx: Context,
+  editing: RenameEditing,
+  self: { readonly store: TreeStore; readonly state: FileTreeState; readonly hostId: HostId },
+): Promise<void> {
+  const { store, state, hostId } = self;
+  const name = editing.name.trim();
+  if (name === editing.originalName) {
+    store.commit(withRows({ ...state, editing: null }));
+    return;
+  }
+  try {
+    const moved = await ctx.fs.call('move', {
+      hostId,
+      source: editing.path,
+      parent: editing.parentPath,
+      name,
+    });
+    const current = store.current() ?? state;
+    const next = withRows({
+      ...current,
+      editing: null,
+      selection: selectOnly(moved.path),
+      pendingReveal: moved.path,
+    });
+    store.commit(next);
+    // 搜索结果是一次找出来的，不跟着盘上变；改了名重新找一遍
+    store.search(next);
+  } catch (error) {
+    const current = store.current() ?? state;
+    store.commit(
+      withNotice(
+        { ...current, editing: { ...editing, problem: 'failed' } },
+        { action: 'rename', failure: failureOf(error) },
+      ),
+    );
+  }
+}
+
+/** 开始起名字：新建时在上级下面多一行名字框，改名时那一行的名字变成名字框；两种都滚到名字框那一行。 */
+function beginCommands(store: TreeStore): Pick<TreeCommands, 'beginCreate' | 'beginRename'> {
+  return {
+    beginCreate: ({ isFolder, near }, { getState }) => {
+      const state = getState();
+      if (state.folder === null || state.search !== null) {
+        return {};
+      }
+      const parentPath = createTargetOf(state, near, state.folder.path);
+      const editing = { kind: 'create', parentPath, isFolder, name: '', problem: null } as const;
+      const opened =
+        parentPath === state.folder.path
+          ? state
+          : withExpanded(state, { path: parentPath, isExpanded: true });
+      store.commit(withRows({ ...opened, editing, notice: null, pendingReveal: DRAFT_KEY }));
+      return {};
+    },
+    beginRename: ({ path }, { getState }) => {
+      const state = getState();
+      const target = targetRow(state, path);
+      if (state.folder === null || target === null) {
+        return {};
+      }
+      const { row, index } = target;
+      const parentPath = parentPathOf(state, index, state.folder.path);
+      const editing = {
+        kind: 'rename',
+        path: row.key,
+        originalName: row.entry.name,
+        parentPath,
+        isFolder: row.isFolder,
+        name: row.entry.name,
+        problem: null,
+      } as const;
+      store.commit(withRows({ ...state, editing, notice: null, pendingReveal: row.key }));
+      return {};
+    },
+  };
+}
+
+/** 名字框里的事：打字时当场查名字能不能用，定下来时建或改，不要了就收起。 */
+function editingCommands(
+  ctx: Context,
+  store: TreeStore,
+): Pick<TreeCommands, 'setEditingName' | 'commitEditing' | 'cancelEditing'> {
+  return {
+    setEditingName: ({ name }, { getState, setState }) => {
+      const state = getState();
+      if (state.editing === null) {
+        return {};
+      }
+      const typed = { ...state.editing, name };
+      const problem = nameProblemOf(typed, siblingsIn(state.listings.get(typed.parentPath)));
+      // 打字的时候名字还空着不算错，定下来时再说
+      setState({ ...state, editing: { ...typed, problem: problem === 'empty' ? null : problem } });
+      return {};
+    },
+    commitEditing: async ({ isLeaving }, { getState, setState }) => {
+      const state = getState();
+      const { editing, folder } = state;
+      if (editing === null || folder === null) {
+        return {};
+      }
+      const problem = nameProblemOf(editing, siblingsIn(state.listings.get(editing.parentPath)));
+      // 点了别处时名字不能用就不要了（照 VS Code），名字框不留着没人管
+      if (problem !== null && isLeaving === true) {
+        store.commit(withRows({ ...state, editing: null }));
+        return {};
+      }
+      if (problem !== null) {
+        setState({ ...state, editing: { ...editing, problem } });
+        return {};
+      }
+      const self = { store, state, hostId: folder.hostId };
+      await (editing.kind === 'create'
+        ? commitCreate(ctx, editing, self)
+        : commitRename(ctx, editing, self));
+      return {};
+    },
+    cancelEditing: (_input, { getState }) => {
+      store.commit(withRows({ ...getState(), editing: null }));
+      return {};
+    },
+  };
+}
+
+function fileCommands(
+  ctx: Context,
+  store: TreeStore,
+): Pick<TreeCommands, 'trashSelected' | 'revealInFileManager' | 'copyFailed' | 'dismissNotice'> {
+  return {
+    trashSelected: async (_input, self) => {
+      const state = self.getState();
+      const hostId = state.folder?.hostId;
+      const paths = selectedEntryPaths(state);
+      if (hostId === undefined) {
+        return {};
+      }
+      try {
+        for (const path of paths) {
+          await ctx.fs.call('trash', { hostId, path });
+        }
+      } catch (error) {
+        self.setState(withNotice(self.getState(), { action: 'trash', failure: failureOf(error) }));
+      }
+      store.search(self.getState());
+      return {};
+    },
+    revealInFileManager: async ({ path }, self) => {
+      const state = self.getState();
+      const hostId = state.folder?.hostId;
+      const target = targetRow(state, path);
+      if (hostId === undefined || target === null) {
+        return {};
+      }
+      try {
+        await ctx.fs.call('reveal', { hostId, path: target.row.entry.path });
+      } catch (error) {
+        self.setState(withNotice(self.getState(), { action: 'reveal', failure: failureOf(error) }));
+      }
+      return {};
+    },
+    copyFailed: (_input, { getState, setState }) => {
+      setState(withNotice(getState(), { action: 'copy', failure: 'other' }));
+      return {};
+    },
+    dismissNotice: (_input, { getState, setState }) => {
+      setState({ ...getState(), notice: null });
+      return {};
+    },
+  };
+}
+
+/** 改盘上东西的命令。 */
+export function editCommands(ctx: Context, store: TreeStore): Pick<TreeCommands, EditCommandName> {
+  return {
+    ...beginCommands(store),
+    ...editingCommands(ctx, store),
+    ...fileCommands(ctx, store),
+  };
+}

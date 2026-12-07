@@ -23,6 +23,11 @@ function hasFolder(state: FileTreeState): boolean {
   return state.folder !== null;
 }
 
+// 名字框只能插在树里，搜着时不新建
+function canCreate(state: FileTreeState): boolean {
+  return state.folder !== null && state.search === null;
+}
+
 /** 目录树：一张卡显示一个文件夹。打开的文件出厂默认进同一张固定住的看文件的卡。 */
 const fileTree = defineComponent({
   model: fileTreeModel,
@@ -49,6 +54,36 @@ const fileTree = defineComponent({
       input: {},
     },
     {
+      id: 'newFile',
+      title: messages.ref('shortcutNewFile'),
+      keys: TREE_SHORTCUT_KEYS.newFile,
+      command: 'beginCreate',
+      input: { isFolder: false },
+    },
+    {
+      id: 'newFolder',
+      title: messages.ref('shortcutNewFolder'),
+      keys: TREE_SHORTCUT_KEYS.newFolder,
+      command: 'beginCreate',
+      input: { isFolder: true },
+    },
+    {
+      id: 'trash',
+      title: messages.ref('moveToTrash'),
+      keys: TREE_SHORTCUT_KEYS.trash,
+      command: 'trashSelected',
+      input: {},
+    },
+    {
+      id: 'reveal',
+      title: messages.ref('revealInFinder'),
+      keys: TREE_SHORTCUT_KEYS.reveal,
+      command: 'revealInFileManager',
+      input: {},
+    },
+    // 拷贝路径要写剪贴板，模型碰不到，由视图接
+    { id: 'copyPath', title: messages.ref('copyPath'), keys: TREE_SHORTCUT_KEYS.copyPath },
+    {
       id: 'open',
       title: messages.ref('shortcutOpen'),
       keys: TREE_SHORTCUT_KEYS.open,
@@ -63,7 +98,7 @@ const fileTree = defineComponent({
       input: { placement: 'new-card' },
     },
   ],
-  // 没打开文件夹时只列「打开文件夹…」（需求 0075 的规矩）
+  // 没打开文件夹时只列「打开文件夹…」（需求 0075 的规矩）；打开了是新建、搜、看法三组
   menus: [
     {
       id: 'openFolder',
@@ -73,11 +108,30 @@ const fileTree = defineComponent({
       shortcut: 'openFolder',
     },
     {
+      id: 'newFile',
+      title: messages.ref('newFile'),
+      command: 'beginCreate',
+      input: { isFolder: false },
+      shortcut: 'newFile',
+      group: 'create',
+      when: canCreate,
+    },
+    {
+      id: 'newFolder',
+      title: messages.ref('newFolder'),
+      command: 'beginCreate',
+      input: { isFolder: true },
+      shortcut: 'newFolder',
+      group: 'create',
+      when: canCreate,
+    },
+    {
       id: 'search',
       title: messages.ref('searchInTree'),
       command: 'openSearch',
       input: {},
       shortcut: 'search',
+      group: 'find',
       when: hasFolder,
     },
     {

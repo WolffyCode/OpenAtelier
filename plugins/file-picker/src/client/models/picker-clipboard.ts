@@ -1,6 +1,5 @@
 // 选择器的剪贴板和粘贴的规则（需求 0047）。剪贴板是选择器自己记的，不碰系统剪贴板：后台不一定在这台电脑上
-import type { FsConflictPolicy, HostId } from '@openatelier/sdk';
-import { copyName } from './entry-name.ts';
+import { copyName, type FsConflictPolicy, type HostId } from '@openatelier/sdk';
 
 /** 要动的一项：路径、名字、它在哪个目录里、是不是文件夹。路径由后台给，界面不自己拆，所以所在的目录一起记下。 */
 export interface FileItem {

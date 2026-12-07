@@ -10,6 +10,8 @@ export function failureText(failure: ReadFailure, text: Text): string {
     permission: text.failedPermission,
     timeout: text.failedTimeout,
     offline: text.failedOffline,
+    conflict: text.failedConflict,
+    invalid: text.failedInvalid,
     other: text.failedOther,
   };
   return texts[failure];
@@ -22,6 +24,8 @@ export function fileFailureText(failure: ReadFailure, text: Text): string {
     permission: text.fileFailedPermission,
     timeout: text.fileFailedTimeout,
     offline: text.fileFailedOffline,
+    conflict: text.failedConflict,
+    invalid: text.failedInvalid,
     other: text.fileFailedOther,
   };
   return texts[failure];

@@ -2,7 +2,7 @@ import { watch } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { posix, win32 } from 'node:path';
-import { fsContract, type FsWatchEvent } from '@openatelier/protocol';
+import { fsContract, type FsEntry, type FsWatchEvent } from '@openatelier/protocol';
 import type { CancelSignal, ServiceImplementation, TopicSink } from '@openatelier/sdk';
 import type { RemoteHub } from '../remote/remote-hub.ts';
 import type { HostTimers } from '../timers.ts';
@@ -173,28 +173,36 @@ function watchFolderTree(root: string, onChange: (relative: string | null) => vo
   return () => watcher.close();
 }
 
-type OperationMethod = 'createFile' | 'move' | 'copy' | 'trash' | 'reveal';
+type OperationMethod = 'mkdir' | 'createFile' | 'move' | 'copy' | 'trash' | 'reveal';
 
 /**
- * 需求 0046 的方法：改盘上东西的四个（建空文件、挪、拷、移到废纸篓），和在文件管理器里显示。
- * 删东西只有移到废纸篓（需求 0071）。
+ * 改盘上东西的五个方法（建文件夹、建空文件、挪、拷、移到废纸篓，需求 0046），和在文件管理器里显示。
+ * 删东西只有移到废纸篓（需求 0071）。改完马上记进文件清单，下一次找就对得上，不等监听报（需求 0079）。
  */
 function operationMethods(
   entries: PathEntryContext & Pick<FileOperationContext, 'protectedPaths'>,
-  platform: NodeJS.Platform,
+  system: { readonly platform: NodeJS.Platform; readonly fileIndexes: FileIndexes },
 ): Pick<FsMethods, OperationMethod> {
+  const { platform, fileIndexes } = system;
   const operations: FileOperationContext = {
     ...entries,
     moveToTrash: (path) => moveToTrash(path, platform),
   };
+  const noted = async (writing: Promise<FsEntry>, before: readonly string[] = []) => {
+    const entry = await writing;
+    fileIndexes.noteChanged([...before, entry.path]);
+    return entry;
+  };
   return {
-    createFile: (input) => createFile(input, operations),
-    move: (input) => movePath(input, operations),
-    copy: (input) => copyPath(input, operations),
+    mkdir: (input) => noted(makeDirectory(input, entries)),
+    createFile: (input) => noted(createFile(input, operations)),
+    move: (input) => noted(movePath(input, operations), [input.source]),
+    copy: (input) => noted(copyPath(input, operations)),
     trash: async (input) => {
       const path = normalizeAbsolutePath(input.path, operations.rules);
       assertRemovable(path, operations);
       await operations.moveToTrash(path);
+      fileIndexes.noteChanged([path]);
       return {};
     },
     reveal: async (input) => {
@@ -251,16 +259,19 @@ function itemMethods(system: {
   };
 }
 
-/**
- * 往下走一大片目录找东西的两个方法：边打边出的目录建议，和在一个文件夹里按名字找文件（需求 0076）。
- * 两个都绕开内部引擎的数据目录和受隐私保护的目录（macOS 读 `~/Library` 会挂住读盘线程）。
- */
-function searchMethods(system: {
+/** 往下走一大片目录找东西的两样：边打边出的目录建议，和各个文件夹的文件清单（需求 0076）。 */
+interface Searchers {
+  readonly suggestions: DirectorySuggestions;
+  readonly fileIndexes: FileIndexes;
+}
+
+/** 两样都绕开内部引擎的数据目录和受隐私保护的目录（macOS 读 `~/Library` 会挂住读盘线程）。 */
+function searchersOf(system: {
   readonly entries: PathEntryContext;
   readonly timers: HostTimers;
   readonly userHome: string;
   readonly engineDirectory: string;
-}): Pick<FsMethods, 'suggest' | 'findFiles'> {
+}): Searchers {
   const { entries, timers, userHome, engineDirectory } = system;
   const { rules } = entries;
   const excludedPaths = entries.hasPackages
@@ -279,6 +290,11 @@ function searchMethods(system: {
     excludedPaths: new Set(excludedPaths),
     startWatcher: watchFolderTree,
   });
+  return { suggestions, fileIndexes };
+}
+
+function searchMethods(searchers: Searchers): Pick<FsMethods, 'suggest' | 'findFiles'> {
+  const { suggestions, fileIndexes } = searchers;
   return {
     suggest: async (input, call) => ({
       items: await suggestions.suggest(input, abortSignalOf(call.signal)),
@@ -316,15 +332,15 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
   const entryContext: PathEntryContext = { fileSystem: nodeFs, rules, hasPackages };
   const operations = { ...entryContext, protectedPaths: [userHome, options.home] };
   const watchContext: WatchContext = { entries: entryContext, excludedPaths };
+  const searchers = searchersOf({ entries: entryContext, timers, userHome, engineDirectory });
   hub.provide(fsContract, {
     methods: {
       list: (input, call) => pages.list(input, abortSignalOf(call.signal)),
       stat: (input) => statPath(input.path, entryContext),
       ...sidebarMethods({ platform, home: userHome, entries: entryContext }),
       ...itemMethods({ platform, rules, timers }),
-      ...searchMethods({ entries: entryContext, timers, userHome, engineDirectory }),
-      mkdir: (input) => makeDirectory(input, entryContext),
-      ...operationMethods(operations, platform),
+      ...searchMethods(searchers),
+      ...operationMethods(operations, { platform, fileIndexes: searchers.fileIndexes }),
     },
     topics: {
       watchDir: async (args, _request, sink) => {

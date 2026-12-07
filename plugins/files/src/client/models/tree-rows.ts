@@ -38,8 +38,20 @@ interface FailureRow {
   readonly failure: ReadFailure;
 }
 
+/** 新建文件、文件夹时名字框占的那一行（需求 0079）。 */
+export interface DraftRow {
+  readonly kind: 'draft';
+  readonly key: string;
+  readonly depth: number;
+  readonly parentIndex: number;
+  readonly isFolder: boolean;
+}
+
+/** 新建时名字框那一行的键。 */
+export const DRAFT_KEY = '\u0000draft';
+
 /** 树里的一行。 */
-export type TreeRow = EntryRow | FailureRow;
+export type TreeRow = EntryRow | FailureRow | DraftRow;
 
 // 版本库的数据目录、.DS_Store 这些：跟文件清单同一份名单，在文件契约里
 const HIDDEN_NAMES: ReadonlySet<string> = new Set(FS_HIDDEN_NAMES);
