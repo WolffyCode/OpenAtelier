@@ -76,6 +76,19 @@ describe('读', () => {
     expect(schema).toMatchObject({ properties: { uiFontSize: { type: 'integer' } } });
   });
 
+  test('外观写错的项只这一项用默认，报出是哪一项（需求 0103）', async () => {
+    await startConfig();
+    await writeByHand('appearance', '{ "theme": "openatelier.core/light", "uiFontSize": 30 }');
+    const config = await startConfig();
+    expect(config.get(appearanceConfig)).toMatchObject({
+      theme: 'openatelier.core/light',
+      uiFontSize: 16,
+    });
+    expect(config.problems(appearanceConfig)).toMatchObject([
+      { kind: 'invalid', path: ['uiFontSize'] },
+    ]);
+  });
+
   test('启动时就有文件：读出来', async () => {
     await startConfig();
     await writeByHand('general', '{ "language": "en" }');
