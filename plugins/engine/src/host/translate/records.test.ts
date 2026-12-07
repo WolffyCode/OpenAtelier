@@ -104,8 +104,21 @@ describe('按白名单翻引擎的回复', () => {
   test('真实的提供方快照翻成协议的提供方，文档地址这类引擎的字段不带', () => {
     const provider = toProviderInfo(engineProviderSchema.parse(payloads.provider));
     expect(providerInfoSchema.safeParse(provider).success).toBe(true);
-    expect(provider.id).toBe('claude');
+    expect(provider).toMatchObject({ id: 'claude', cli: 'claude', source: 'official' });
     expect(JSON.stringify(provider)).not.toMatch(ENGINE_NAME);
+  });
+
+  test('自己配的提供方：属于哪个 CLI 由调用方给，来源是 custom，带上说明', () => {
+    const provider = toProviderInfo(
+      { provider: 'my-glm', status: 'ready', source: 'custom', description: '走别家的服务' },
+      'claude',
+    );
+    expect(provider).toMatchObject({
+      id: 'my-glm',
+      cli: 'claude',
+      source: 'custom',
+      description: '走别家的服务',
+    });
   });
 
   test('旧版本和不能选的模型不列；没给的字段按协议补成 null 或空', () => {
@@ -126,6 +139,9 @@ describe('按白名单翻引擎的回复', () => {
     expect(provider).toEqual({
       id: 'codex',
       label: 'codex',
+      cli: 'codex',
+      source: 'official',
+      description: null,
       status: 'loading',
       error: null,
       defaultModeId: null,

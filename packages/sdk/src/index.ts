@@ -41,7 +41,11 @@ export {
   generalConfig,
   keybindingsConfig,
   keyboardSettingsOf,
+  modelProvidersOf,
+  modelsConfig,
   STARTUP_CANVASES,
+  type ModelProvider,
+  type ModelProviders,
   type StartupCanvas,
 } from './config-categories.ts';
 export type { ConfigStore } from './config.ts';

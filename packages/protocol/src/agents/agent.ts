@@ -277,10 +277,19 @@ export const providerModelSchema = z.object({
   defaultThinkingOptionId: z.string().nullable(),
 });
 
-/** 一个提供方（claude、codex……）现在的情况：能不能用、有哪些模式和模型。照内部引擎的 ProviderSnapshotEntry。 */
+/**
+ * 一个提供方现在的情况：能不能用、有哪些模式和模型。照内部引擎的 ProviderSnapshotEntry。
+ * 一个 CLI 下面可以有几个提供方：用 CLI 自己登录的那一个（`official`，id 就是 CLI 的名字），和自己配的
+ * 模型提供方（`custom`，换了 CLI 的地址和密钥）。建对话、发消息、换提供方时 `provider` 填的是这里的 `id`。
+ */
 export const providerInfoSchema = z.object({
   id: z.string().min(1),
   label: z.string(),
+  /** 属于哪个 CLI；`official` 的就是自己的 `id`。 */
+  cli: z.string().min(1),
+  source: z.enum(['official', 'custom']),
+  /** 给人看的一句说明；没有为 `null`。 */
+  description: z.string().nullable(),
   status: z.enum(['ready', 'loading', 'error', 'unavailable']),
   /** 不能用时给人看的原因（没装、没登录），原样。 */
   error: z.string().nullable(),

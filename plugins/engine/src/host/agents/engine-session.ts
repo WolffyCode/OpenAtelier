@@ -75,6 +75,11 @@ export interface EngineSessionOptions {
   readonly privateRoot: string;
   /** 引擎存上传文件的目录：看图时只认这里面的。还没交过文件时可以不存在。 */
   readonly uploadsRoot: string;
+  /**
+   * 自己配的模型提供方扩展了哪个 CLI（引擎的快照里不说）；不是自己配的回 `undefined`，那就是它自己。
+   * 不给就当没有自己配的。
+   */
+  readonly cliOf?: (providerId: string) => string | undefined;
 }
 
 /** 新建对话的参数：不给目录时建在这个对话的私有目录里。 */
@@ -471,7 +476,13 @@ export class EngineSession {
   /** 能用的提供方：引擎配置里关掉的不列。 */
   async listProviders(): Promise<ProviderInfo[]> {
     const providers = await this.port.listProviders();
-    return providers.filter((provider) => provider.enabled !== false).map(toProviderInfo);
+    return providers
+      .filter((provider) => provider.enabled !== false)
+      .map((provider) => toProviderInfo(provider, this.cliOf(provider.provider)));
+  }
+
+  private cliOf(providerId: string): string {
+    return this.options.cliOf?.(providerId) ?? providerId;
   }
 
   /** 这个对话能用的命令。引擎不为归档的对话起 CLI，问了只会说没有这个对话，所以先挡掉。 */

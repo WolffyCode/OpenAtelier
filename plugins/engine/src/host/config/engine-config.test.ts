@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import type { EngineProviderOverride } from './custom-providers.ts';
 import { buildEngineConfig, DISABLED_PROVIDERS, ENABLED_PROVIDERS } from './engine-config.ts';
 
 describe('引擎配置', () => {
@@ -27,6 +28,28 @@ describe('引擎配置', () => {
       ...DISABLED_PROVIDERS,
     ]);
     expect(JSON.stringify(config.agents.providers)).not.toContain('env');
+  });
+
+  test('自己配的提供方跟在内置的后面一起交给引擎', () => {
+    const glm: EngineProviderOverride = {
+      extends: 'claude',
+      label: 'GLM',
+      enabled: true,
+      env: {},
+      models: [],
+    };
+    const custom = { 'my-glm': glm };
+    const withCustom = buildEngineConfig({
+      listen: '/tmp/x/engine.sock',
+      passwordHash: '$2b$12$hash',
+      customProviders: custom,
+    });
+    expect(withCustom.agents.providers['my-glm']).toEqual(custom['my-glm']);
+    expect(Object.keys(withCustom.agents.providers)).toEqual([
+      ...ENABLED_PROVIDERS,
+      ...DISABLED_PROVIDERS,
+      'my-glm',
+    ]);
   });
 
   test('不登记外部插件', () => {

@@ -140,14 +140,23 @@ export function toSubagent(subagent: EngineSubagent): Subagent {
   });
 }
 
-/** 引擎的提供方快照 → 协议的提供方。只放出能选的模型，旧版本的模型不放。 */
-export function toProviderInfo(provider: EngineProvider): ProviderInfo {
+/**
+ * 引擎的提供方快照 → 协议的提供方。只放出能选的模型，旧版本的模型不放。引擎的快照不说自定义的提供方扩展了
+ * 哪个 CLI，由调用方按配置给 `cli`；内置的就是它自己。
+ */
+export function toProviderInfo(
+  provider: EngineProvider,
+  cli: string = provider.provider,
+): ProviderInfo {
   const selectableModels = (provider.models ?? []).filter(
     (model) => model.isSelectable !== false && model.legacy !== true,
   );
   return providerInfoSchema.parse({
     id: provider.provider,
     label: provider.label ?? provider.provider,
+    cli,
+    source: provider.source === 'custom' ? 'custom' : 'official',
+    description: provider.description ?? null,
     status: provider.status,
     error: provider.error ?? null,
     defaultModeId: provider.defaultModeId ?? null,

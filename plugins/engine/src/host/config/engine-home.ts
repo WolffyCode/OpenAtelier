@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { hashDaemonPassword } from '@getpaseo/server/auth';
+import type { EngineProviderOverride } from './custom-providers.ts';
 import { buildEngineConfig } from './engine-config.ts';
 import { chooseListenAddress, listenSetting, type EngineListenAddress } from './listen-address.ts';
 
@@ -54,8 +55,11 @@ async function writePrivateJson(path: string, value: object): Promise<void> {
   await chmod(path, PRIVATE_FILE_MODE);
 }
 
-/** 建目录、生成密码、写 secret.json 和 config.json。 */
-export async function prepareEngineHome(openatelierHome: string): Promise<PreparedEngineHome> {
+/** 建目录、生成密码、写 secret.json 和 config.json；自己配的模型提供方跟着写进 config.json（需求 0066）。 */
+export async function prepareEngineHome(
+  openatelierHome: string,
+  customProviders: Readonly<Record<string, EngineProviderOverride>> = {},
+): Promise<PreparedEngineHome> {
   const engineHome = engineHomeOf(openatelierHome);
   await mkdir(engineHome, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const password = randomBytes(PASSWORD_BYTES).toString('base64url');
@@ -64,6 +68,7 @@ export async function prepareEngineHome(openatelierHome: string): Promise<Prepar
   const config = buildEngineConfig({
     listen: listenSetting(listen),
     passwordHash: hashDaemonPassword(password),
+    customProviders,
   });
   await writePrivateJson(engineConfigPathOf(engineHome), config);
   return {
