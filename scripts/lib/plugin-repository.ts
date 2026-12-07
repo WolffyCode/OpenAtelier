@@ -20,7 +20,6 @@ import {
 
 const PLUGIN_ROOTS = ['plugins', 'tests/fixtures/plugins'];
 const API_PACKAGES = ['sdk', 'ui', 'testkit'];
-
 function directories(root: string, parent: string): string[] {
   if (!existsSync(join(root, parent))) {
     return [];
@@ -188,7 +187,7 @@ function checkHalves(
   return problems;
 }
 
-export function scanPlugins(root: string): PluginProblem[] {
+export function scanPlugins(root: string, repositoryFiles: readonly string[]): PluginProblem[] {
   const problems: PluginProblem[] = [];
   const bundled = bundledPluginsSchema.parse(jsonAt(root, 'plugins/bundled.json'));
   const officialIds = new Set(bundled.plugins.map((plugin) => plugin.id));
@@ -196,6 +195,10 @@ export function scanPlugins(root: string): PluginProblem[] {
   const manifests = new Map<string, PluginManifest>();
   const publicImports = publicImportsOf(root);
   for (const directory of PLUGIN_ROOTS.flatMap((parent) => directories(root, parent))) {
+    const hasRepositoryFiles = repositoryFiles.some((path) => path.startsWith(`${directory}/`));
+    if (!hasRepositoryFiles) {
+      continue;
+    }
     const reading = manifestAt(root, directory);
     problems.push(...reading.problems);
     const manifest = reading.manifest;
