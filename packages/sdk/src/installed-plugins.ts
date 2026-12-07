@@ -1,4 +1,4 @@
-import type { DisplayText } from './messages.ts';
+import type { DisplayText } from '@openatelier/protocol';
 import type { PluginDiagnostic, PluginRole, PluginState } from './plugin-api.ts';
 import type { PluginContributions } from './plugin-manifest.ts';
 
