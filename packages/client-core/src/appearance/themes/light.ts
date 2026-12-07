@@ -75,6 +75,10 @@ export const lightTheme = defineTheme({
     'file-green': '#2da44e', // green.4
     'file-red': '#fa4549', // red.4
     'on-file': '#ffffff',
+    // 方块是固定色，压在上面的白图标、白高光和黑的暗端跟深色一样
+    'on-tile': '#ffffff',
+    'tile-shadow': '#000000',
+    'tile-neutral': '#6e7781', // gray-5
     'code-fg': '#1f2328',
     'code-line-number': '#8c959f',
     'syntax-comment': '#57606a', // prettylights.syntax.comment
@@ -87,6 +91,8 @@ export const lightTheme = defineTheme({
     'syntax-tag': '#116329', // prettylights.syntax.entityTag
     'diff-added': '#e6ffec', // diffBlob.addition.lineBg
     'diff-removed': '#ffebe9', // diffBlob.deletion.lineBg
+    'diff-added-fg': '#116329', // prettylights markup.inserted.text
+    'diff-removed-fg': '#82071e', // prettylights markup.deleted.text
     ...CARD_TYPE_COLORS,
   },
   shadows: {
