@@ -57,11 +57,16 @@ const STATE_TONES: Readonly<Record<string, string | undefined>> = {
   'safe-mode': styles.warn,
 };
 
+// 状态是 host 报来的任意字符串：只认表里自己写的，`constructor` 这类原型上的名字不算，按灰的画
+function toneOf(state: string): string | undefined {
+  return Object.hasOwn(STATE_TONES, state) ? (STATE_TONES[state] ?? styles.off) : styles.off;
+}
+
 /** 一个状态用字写出来，颜色跟着状态。 */
 export function StateText(props: { readonly state: string }): ReactNode {
   const { stateLabel } = usePluginText();
   return (
-    <span className={joinClassNames(styles.state, STATE_TONES[props.state] ?? styles.off)}>
+    <span className={joinClassNames(styles.state, toneOf(props.state))}>
       {stateLabel(props.state)}
     </span>
   );

@@ -222,6 +222,17 @@ describe('「已安装」列表', () => {
     ]);
   });
 
+  test.each(['constructor', 'toString'])(
+    'host 报的状态叫 %s：当成不认识的，不把原型上的函数当成颜色的类名',
+    async (state) => {
+      const { plugins } = await showList();
+      act(() => plugins.report([testHostReport('bob.odd', state)]));
+      const label = page.getByText(`未知（${state}）`);
+      await expect.element(label).toBeVisible();
+      expect(label.element().className).not.toMatch(/function|Object|native/);
+    },
+  );
+
   test('选中的那一行底色铺满整行：状态和开关也在里面，跟悬停的底色一致', async () => {
     const set = await setUp();
     const model = await createTestModel(pluginsListModel, {}, set.services);
