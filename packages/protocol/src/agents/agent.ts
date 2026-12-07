@@ -224,6 +224,12 @@ export const attachmentSourceSchema = z.discriminatedUnion('kind', [
 /** 要交给内部引擎存的文件从哪来，见 {@link attachmentSourceSchema}。 */
 export type AttachmentSource = z.output<typeof attachmentSourceSchema>;
 
+/**
+ * 经连接传 base64 的附件内容（客户端粘贴、拖进来的，看图读回来的）最多多少字节（32MB）。host 攒着没发出去的数据超过
+ * 64MB 就断开连接，base64 比原文多三分之一，留出余量。客户端在读之前按它挡住，内部引擎收到时也按它查。
+ */
+export const MAX_INLINE_ATTACHMENT_BYTES = 33_554_432;
+
 /** 随消息带的附件，按 `kind` 分种类：一段别的对话的历史、一个文件（图片也是）。 */
 export const messageAttachmentSchema = z.discriminatedUnion('kind', [
   chatHistoryAttachmentSchema,
