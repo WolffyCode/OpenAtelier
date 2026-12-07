@@ -2,19 +2,17 @@
 // 删东西只有移到废纸篓（需求 0071）。都经文件服务做（0046），做完把目录里多了、少了哪几项交给选择器的另一半去改状态
 import {
   checkEntryName,
+  pasteModeOf,
+  pasteStepOf,
   RemoteError,
+  type FileItem,
   type FsConflictPolicy,
   type FsEntry,
   type fsContract,
+  type PasteMode,
   type ServiceProxy,
 } from '@openatelier/sdk';
-import {
-  pasteModeOf,
-  pasteStepOf,
-  type FileItem,
-  type PasteMode,
-  type PickerClipboard,
-} from './picker-clipboard.ts';
+import type { PickerClipboard } from './picker-clipboard.ts';
 import { isListed } from './picker-loader.ts';
 import type { PickerMemory } from './picker-memory.ts';
 import { isFolder } from './picker-rows.ts';
@@ -213,7 +211,7 @@ export class FileOperations {
       return Promise.resolve(SKIPPED);
     }
     return this.startJob(context, {
-      mode: pasteModeOf(state.clipboard, input.shouldMove),
+      mode: pasteModeOf(state.clipboard.mode, input.shouldMove),
       copyWord: input.copyWord,
       isFromClipboard: true,
       steps: state.clipboard.items.map((item) => ({ item, directory })),

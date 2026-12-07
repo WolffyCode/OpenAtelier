@@ -3,6 +3,8 @@ import type { HostId } from '@openatelier/sdk';
 import type { ReadFailure } from './read-failure.ts';
 import { withDraftRow, type TreeEditing } from './tree-edit.ts';
 import type { TreeSearch } from './tree-search.ts';
+import type { TreeClipboard, TreeTransfer } from './tree-transfer.ts';
+import type { UndoEntry } from './tree-undo.ts';
 import { flattenRows, type Listing, type TreeRow } from './tree-rows.ts';
 import { keepVisible, NO_SELECTION, type TreeSelection } from './tree-selection.ts';
 
@@ -32,15 +34,24 @@ export interface FileTreeState {
   readonly pendingReveal: string | null;
   /** 正在起名字的那一行（新建、改名，需求 0079）；没在起时为 `null`。 */
   readonly editing: TreeEditing | null;
-  /** 顶上的提示：上一次新建、改名、移到废纸篓、在访达中显示、拷贝路径为什么没成；没有时为 `null`。 */
+  /** 顶上的提示：上一件事为什么没成，或者上一步为什么不能撤销；没有时为 `null`。 */
   readonly notice: TreeNotice | null;
+  /** 拷贝、剪切了哪几项（需求 0083）；还没有时为 `null`。 */
+  readonly clipboard: TreeClipboard | null;
+  /** 正在拷、挪的一批（粘贴、拖动）；没有时为 `null`。 */
+  readonly transfer: TreeTransfer | null;
+  /** 能撤销的几步，最近的在最后。 */
+  readonly undoStack: readonly UndoEntry[];
 }
 
-/** 一件事没成：哪件事（新建、改名、移到废纸篓、在访达中显示、拷贝路径）、为什么。 */
-export interface TreeNotice {
-  readonly action: 'create' | 'rename' | 'trash' | 'reveal' | 'copy';
-  readonly failure: ReadFailure;
-}
+/** 改盘上东西、拷贝路径、撤销这些事。 */
+export type TreeAction =
+  'create' | 'rename' | 'trash' | 'reveal' | 'copyPath' | 'copyItems' | 'moveItems' | 'undo';
+
+/** 顶上的提示：一件事没成（哪件事、为什么），或者上一步不能撤销（移到废纸篓的、替换过同名项的）。 */
+export type TreeNotice =
+  | { readonly kind: 'failed'; readonly action: TreeAction; readonly failure: ReadFailure }
+  | { readonly kind: 'irreversible'; readonly reason: 'trash' | 'replace' };
 
 /** 还没打开文件夹时。 */
 export const NO_FOLDER_STATE: FileTreeState = {
@@ -54,6 +65,9 @@ export const NO_FOLDER_STATE: FileTreeState = {
   pendingReveal: null,
   editing: null,
   notice: null,
+  clipboard: null,
+  transfer: null,
+  undoStack: [],
 };
 
 /** 选中的项的路径，按行的顺序（移到废纸篓、拷贝路径对着它们）。 */
@@ -61,6 +75,25 @@ export function selectedEntryPaths(state: FileTreeState): string[] {
   return state.rows.flatMap((row) =>
     row.kind === 'entry' && state.selection.selected.has(row.key) ? [row.entry.path] : [],
   );
+}
+
+/**
+ * 选中的项相对打开的文件夹的路径（拷贝相对路径用），按行的顺序。路径由 host 给、按它那台电脑的写法，
+ * 这里只去掉打开的文件夹那一截和后面的分隔符，不自己拆。
+ */
+export function selectedRelativePaths(state: FileTreeState): string[] {
+  const rootPath = state.folder?.path ?? '';
+  const isRootEndingWithSeparator = /[/\\]$/u.test(rootPath);
+  const cut = isRootEndingWithSeparator ? rootPath.length : rootPath.length + 1;
+  return selectedEntryPaths(state).map((path) => path.slice(cut));
+}
+
+/** 顶上换成「这件事没成」的提示。 */
+export function withFailure(
+  state: FileTreeState,
+  failed: { readonly action: TreeAction; readonly failure: ReadFailure },
+): FileTreeState {
+  return { ...state, notice: { kind: 'failed', ...failed } };
 }
 
 /** 看得见的行的键，按顺序。 */

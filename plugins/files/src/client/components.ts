@@ -28,6 +28,10 @@ function canCreate(state: FileTreeState): boolean {
   return state.folder !== null && state.search === null;
 }
 
+function canUndo(state: FileTreeState): boolean {
+  return state.undoStack.length > 0 && state.transfer === null;
+}
+
 /** 目录树：一张卡显示一个文件夹。打开的文件出厂默认进同一张固定住的看文件的卡。 */
 const fileTree = defineComponent({
   model: fileTreeModel,
@@ -81,8 +85,40 @@ const fileTree = defineComponent({
       command: 'revealInFileManager',
       input: {},
     },
-    // 拷贝路径要写剪贴板，模型碰不到，由视图接
+    {
+      id: 'copy',
+      title: messages.ref('copy'),
+      keys: TREE_SHORTCUT_KEYS.copy,
+      command: 'copySelected',
+      input: {},
+    },
+    {
+      id: 'cut',
+      title: messages.ref('cut'),
+      keys: TREE_SHORTCUT_KEYS.cut,
+      command: 'cutSelected',
+      input: {},
+    },
+    {
+      id: 'undo',
+      title: messages.ref('undo'),
+      keys: TREE_SHORTCUT_KEYS.undo,
+      command: 'undo',
+      input: {},
+    },
+    // 下面这几条由视图接：拷贝路径要写系统剪贴板，粘贴要带界面语言里的「副本」，模型都碰不到
+    { id: 'paste', title: messages.ref('paste'), keys: TREE_SHORTCUT_KEYS.paste },
+    {
+      id: 'pasteMove',
+      title: messages.ref('shortcutPasteMove'),
+      keys: TREE_SHORTCUT_KEYS.pasteMove,
+    },
     { id: 'copyPath', title: messages.ref('copyPath'), keys: TREE_SHORTCUT_KEYS.copyPath },
+    {
+      id: 'copyRelativePath',
+      title: messages.ref('copyRelativePath'),
+      keys: TREE_SHORTCUT_KEYS.copyRelativePath,
+    },
     {
       id: 'open',
       title: messages.ref('shortcutOpen'),
@@ -124,6 +160,16 @@ const fileTree = defineComponent({
       shortcut: 'newFolder',
       group: 'create',
       when: canCreate,
+    },
+    {
+      id: 'undo',
+      title: messages.ref('undo'),
+      command: 'undo',
+      input: {},
+      shortcut: 'undo',
+      group: 'create',
+      when: hasFolder,
+      isEnabled: canUndo,
     },
     {
       id: 'search',

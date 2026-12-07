@@ -60,3 +60,16 @@ export async function expandSrc(tree: Tree): Promise<void> {
   await tree.model.dispatch('setExpanded', { path: SRC, isExpanded: true });
   await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('src/index.ts'));
 }
+
+/** 假文件服务收到的改盘上东西的调用（方法和入参），按先后。 */
+export function writes(tree: Tree): [string, unknown][] {
+  const writeMethods = new Set(['mkdir', 'createFile', 'move', 'copy', 'trash']);
+  return tree.files.fake.calls
+    .filter((call) => writeMethods.has(call.method))
+    .map((call) => [call.method, call.input]);
+}
+
+/** 点一下这一行选中它；`isToggle` 是 ⌘ 点加选。 */
+export async function select(tree: Tree, path: string, isToggle = false): Promise<void> {
+  await tree.model.dispatch('clickRow', { path, isToggle, isRange: false });
+}
