@@ -1,6 +1,6 @@
 // 分栏（⌘3）：从上一级开始一列一列往右，选中文件夹就多一列看它里面，最右边是选中项的预览；每一列只画看得见的行
 import { formatMessage } from '@openatelier/sdk';
-import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
+import { joinClassNames, subtleScrollbar, useScrollViewport } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import type { PickerColumn } from '../models/picker-columns.ts';
@@ -11,7 +11,6 @@ import { entryLook, formatCount, formatModified, formatSize, kindLabel } from '.
 import {
   usePathDisplay,
   useRevealRow,
-  useScrollViewport,
   useShownIcons,
   useTextContext,
   type PickerViewProps,

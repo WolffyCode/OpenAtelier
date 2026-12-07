@@ -1,6 +1,6 @@
 // 选择器几个视图共用的东西：模型句柄的类型、当前语言的文案、路径怎么写给人看、滚动区域的视野、小提示、点一行做什么
 import { formatMessage, z, type FsIconSize, type ModelHandleOf } from '@openatelier/sdk';
-import { useDisplayText, useLocale, useText } from '@openatelier/ui';
+import { scrollViewportOf, useDisplayText, useLocale, useText } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,
@@ -17,7 +17,7 @@ import { pathContextOf } from '../models/picker-search.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
 import type { PickerState } from '../models/picker-session.ts';
 import type { PickerModel } from '../models/picker.ts';
-import { scrollTopToRevealRow, type Viewport } from '../models/visible-range.ts';
+import { scrollTopToRevealRow } from '../models/visible-range.ts';
 import type { TextContext } from './entry-text.ts';
 
 /** 选择器模型的句柄。 */
@@ -29,7 +29,6 @@ export interface PickerViewProps {
   readonly state: PickerState;
 }
 
-const NO_VIEWPORT: Viewport = { scrollTop: 0, width: 0, height: 0 };
 // 照效果稿：提示停这么久自己消失
 const TOAST_MS = 2200;
 
@@ -45,31 +44,6 @@ export function usePathDisplay(state: PickerState): (path: string) => string {
     return (path) => path;
   }
   return (path) => displayPath(path, paths.home, paths.style);
-}
-
-function viewportOf(element: HTMLElement): Viewport {
-  return { scrollTop: element.scrollTop, width: element.clientWidth, height: element.clientHeight };
-}
-
-/** 一个滚动区域此刻的视野：滚到哪、多宽多高；滚动和大小变了都更新。滚动区域跟着组件一起挂上，不中途换。 */
-export function useScrollViewport(scrollerRef: RefObject<HTMLElement | null>): Viewport {
-  const [viewport, setViewport] = useState(NO_VIEWPORT);
-  useLayoutEffect(() => {
-    const element = scrollerRef.current;
-    if (element === null) {
-      return undefined;
-    }
-    const measure = (): void => setViewport(viewportOf(element));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    element.addEventListener('scroll', measure, { passive: true });
-    return () => {
-      observer.disconnect();
-      element.removeEventListener('scroll', measure);
-    };
-  }, [scrollerRef]);
-  return viewport;
 }
 
 /**
@@ -109,7 +83,7 @@ export function useRevealRow(
     if (element === null || index < 0) {
       return;
     }
-    const next = scrollTopToRevealRow({ index, height }, viewportOf(element));
+    const next = scrollTopToRevealRow({ index, height }, scrollViewportOf(element));
     if (next !== element.scrollTop) {
       element.scrollTop = next;
     }

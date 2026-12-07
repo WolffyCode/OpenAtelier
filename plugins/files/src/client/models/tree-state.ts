@@ -1,0 +1,81 @@
+// 目录树卡的状态和它怎么变：换文件夹、读到的东西变了、展开收起。每次变都重新拍平看得见的行，选中只留看得见的
+import type { HostId } from '@openatelier/sdk';
+import { flattenRows, type Listing, type TreeRow } from './tree-rows.ts';
+import { keepVisible, NO_SELECTION, type TreeSelection } from './tree-selection.ts';
+
+/** 打开的文件夹：哪台电脑上的哪个路径，和显示的名字（host 读第一页时给，界面不自己拆路径；还没读到时为 `null`）。 */
+export interface TreeFolder {
+  readonly hostId: HostId;
+  readonly path: string;
+  readonly name: string | null;
+}
+
+/** 目录树卡的状态。 */
+export interface FileTreeState {
+  /** 打开的文件夹；还没打开时为 `null`。 */
+  readonly folder: TreeFolder | null;
+  /** 读过的文件夹，按路径；根文件夹自己也在里面。 */
+  readonly listings: ReadonlyMap<string, Listing>;
+  /** 展开着的文件夹的路径；上级收起时它们看不见，但还记着是展开的。 */
+  readonly expanded: ReadonlySet<string>;
+  /** 看得见的行，从上到下。 */
+  readonly rows: readonly TreeRow[];
+  readonly selection: TreeSelection;
+}
+
+/** 还没打开文件夹时。 */
+export const NO_FOLDER_STATE: FileTreeState = {
+  folder: null,
+  listings: new Map(),
+  expanded: new Set(),
+  rows: [],
+  selection: NO_SELECTION,
+};
+
+/** 看得见的行的键，按顺序。 */
+export function rowKeysOf(state: FileTreeState): string[] {
+  return state.rows.map((row) => row.key);
+}
+
+/** 按现在的读到的东西和展开状态重拍看得见的行；选中的行看不见了就不再选中，键盘停的行看不见了停到 `fallback`。 */
+export function withRows(state: FileTreeState, fallback: string | null = null): FileTreeState {
+  if (state.folder === null) {
+    return state;
+  }
+  const rows = flattenRows(state.folder.path, state.listings, state.expanded);
+  const visible = new Set(rows.map((row) => row.key));
+  return { ...state, rows, selection: keepVisible(state.selection, visible, fallback) };
+}
+
+/** 打开一个文件夹：之前读的、展开的、选中的都清掉。 */
+export function withFolder(folder: TreeFolder): FileTreeState {
+  return { ...NO_FOLDER_STATE, folder };
+}
+
+/** 展开或收起一个文件夹；收起时键盘停在它里面的话停到它自己。 */
+export function withExpanded(
+  state: FileTreeState,
+  change: { readonly path: string; readonly isExpanded: boolean },
+): FileTreeState {
+  if (state.expanded.has(change.path) === change.isExpanded) {
+    return state;
+  }
+  const expanded = new Set(state.expanded);
+  if (change.isExpanded) {
+    expanded.add(change.path);
+  } else {
+    expanded.delete(change.path);
+  }
+  return withRows({ ...state, expanded }, change.isExpanded ? null : change.path);
+}
+
+/** 看得见的、展开着的文件夹（包括根文件夹）：要读、要订它们的变化。 */
+export function visibleFolders(state: FileTreeState): string[] {
+  if (state.folder === null) {
+    return [];
+  }
+  const folders = state.rows.flatMap((row) =>
+    row.kind === 'entry' && row.isExpanded ? [row.key] : [],
+  );
+  return [state.folder.path, ...folders];
+}

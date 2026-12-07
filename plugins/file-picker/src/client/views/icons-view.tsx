@@ -1,6 +1,11 @@
 // 图标（⌘1）：排成格子，每格一个大图标、下面最多两行名字；只画看得见的那几十格，窗口变宽变窄时重算一行几格
 import { formatMessage, type PickMode } from '@openatelier/sdk';
-import { joinClassNames, useDisplayText, subtleScrollbar } from '@openatelier/ui';
+import {
+  joinClassNames,
+  subtleScrollbar,
+  useDisplayText,
+  useScrollViewport,
+} from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import type { PickerRow } from '../models/picker-rows.ts';
@@ -10,7 +15,6 @@ import { entryLook, kindLabel } from './entry-text.ts';
 import type { NameSlot } from './name-box.tsx';
 import {
   useRevealRow,
-  useScrollViewport,
   useShownIcons,
   useTextContext,
   type PickerViewProps,
