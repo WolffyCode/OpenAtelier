@@ -50,7 +50,9 @@
     "test:desktop": "pnpm --filter @openatelier/web run build:test && playwright test --config tests/desktop/playwright.config.ts",
     "dev:web": "node scripts/dev-web.ts",
     "write:plugin-schema": "node scripts/write-plugin-schema.ts",
-    "dev:desktop": "pnpm --filter @openatelier/web run build && pnpm --filter @openatelier/desktop exec electron ."
+    "dev:desktop": "pnpm --filter @openatelier/web run build && pnpm --filter @openatelier/desktop exec electron .",
+    "check:plugins": "node scripts/check-plugins.ts",
+    "new:plugin": "node scripts/new-plugin.ts"
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",
