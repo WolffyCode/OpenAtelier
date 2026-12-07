@@ -7,7 +7,7 @@ import type {
   ToolDetail,
 } from '@openatelier/sdk';
 import { activityOf, type ChatActivity } from './chat-activity.ts';
-import { subagentCallIdOf } from './subagents.ts';
+import { isSubagentCall, type SubagentCall } from './subagents.ts';
 import { turnChangesOf, type FileChange } from './turn-changes.ts';
 
 /** 工具调用合成一行时按哪几类计数；排的顺序就是摘要里的顺序。 */
@@ -43,9 +43,8 @@ export type TimelineRow =
   | {
       readonly kind: 'subagents';
       readonly key: string;
-      /** 起它们的那条工具调用，照旧画一行。 */
-      readonly item: ConversationItem;
-      readonly callId: string;
+      /** 起它们的那几条工具调用：同一批连着派出去的合成一张卡；列表还没订到时照旧一条画一行。 */
+      readonly calls: readonly SubagentCall[];
     }
   | {
       readonly kind: 'changes';
@@ -202,18 +201,24 @@ function changesRow(
   return [{ kind: 'changes', key: `${CHANGES_KEY_PREFIX}${first.id}`, changes }];
 }
 
-// 一条条目：起子 agent 的那条自成一行，别的交给渲染器
-function itemRows(item: ConversationItem, streamingId: string | null): TimelineRow[] {
-  const callId = subagentCallIdOf(item);
-  if (callId !== null) {
-    return [{ kind: 'subagents', key: item.id, item, callId }];
+// 从 start 起连着的、都是这一种的几条
+function runFrom<T extends ConversationItem>(
+  turn: readonly ConversationItem[],
+  start: number,
+  matches: (item: ConversationItem) => item is T,
+): T[] {
+  const run: T[] = [];
+  for (
+    let next = turn[start];
+    next !== undefined && matches(next);
+    next = turn[start + run.length]
+  ) {
+    run.push(next);
   }
-  return [
-    { kind: 'item', key: item.id, item, isStreaming: item.id === streamingId, isNested: false },
-  ];
+  return run;
 }
 
-// 一轮里的条目：连续的工具调用合成一组，展开的组后面跟着组里的每一步
+// 一轮里的条目：连续的工具调用合成一组，展开的组后面跟着组里的每一步；连着起的子 agent 合成一张卡，别的交给渲染器
 function turnRows(
   turn: readonly ConversationItem[],
   streamingId: string | null,
@@ -221,22 +226,20 @@ function turnRows(
 ): TimelineRow[] {
   const rows: TimelineRow[] = [];
   let index = 0;
-  while (index < turn.length) {
-    const item = turn[index];
-    if (item === undefined) {
-      break;
-    }
-    if (!isGroupedTool(item)) {
-      rows.push(...itemRows(item, streamingId));
+  for (let item = turn[index]; item !== undefined; item = turn[index]) {
+    if (isSubagentCall(item)) {
+      const calls = runFrom(turn, index, isSubagentCall);
+      rows.push({ kind: 'subagents', key: item.id, calls });
+      index += calls.length;
+    } else if (isGroupedTool(item)) {
+      const tools = runFrom(turn, index, isGroupedTool);
+      rows.push(...toolGroupRows(tools, streamingId, expanded));
+      index += tools.length;
+    } else {
+      const isStreaming = item.id === streamingId;
+      rows.push({ kind: 'item', key: item.id, item, isStreaming, isNested: false });
       index += 1;
-      continue;
     }
-    const tools: ToolItem[] = [];
-    for (let next = turn[index]; next !== undefined && isGroupedTool(next); next = turn[index]) {
-      tools.push(next);
-      index += 1;
-    }
-    rows.push(...toolGroupRows(tools, streamingId, expanded));
   }
   return rows;
 }
