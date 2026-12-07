@@ -115,14 +115,14 @@ describe('攒一批一起合', () => {
     expect(result.kicked.find((each) => each.branch === 'fix/b')?.logPath).toBe(
       '/logs/找原因-前 2 份（再跑一次）.log',
     );
-    // 全部挂 → 再跑一次还挂 → 探前 1 份过、前 2 份挂再跑一次还挂 → 去掉 b 以后过
+    // 全部挂 → 再跑一次还挂 → 探前 1 份过、前 2 份挂再跑一次还挂 → 去掉 b 以后第 2 轮过；每轮名字不同，输出文件不互相盖掉
     expect(deps.gateRuns).toEqual([
       '批次',
       '批次（再跑一次）',
       '找原因-前 1 份',
       '找原因-前 2 份',
       '找原因-前 2 份（再跑一次）',
-      '批次',
+      '批次-第 2 轮',
     ]);
     const firstParents = git(
       ['log', '--first-parent', '--format=%s', `alpha..${result.tip ?? ''}`],
