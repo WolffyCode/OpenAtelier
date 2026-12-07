@@ -6,12 +6,21 @@ import {
   type CatalogedShortcut,
   type ConfigProblem,
   type Context,
+  type KeyboardPlatform,
   type KeyboardSettings,
   type SettingsSearchItem,
   type ShortcutGroup,
 } from '@openatelier/sdk';
-import { revealCommand } from './revealed-row.ts';
-import { SHORTCUT_EDIT_KIND } from './shortcut-edit.ts';
+import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './revealed-row.ts';
+import {
+  EDIT_COMMANDS,
+  KeyEditor,
+  LISTENING,
+  shownShortcutOf,
+  startEditing,
+  type EditSelf,
+  type ShortcutEditState,
+} from './shortcut-edit.ts';
 import { keysOf } from './shortcut-rules.ts';
 
 /** 场景：打开一处（外壳、一个组件、一个弹层）的全部快捷键。 */
@@ -27,7 +36,7 @@ export function keyLabelsOf(
   return keysOf(shortcut, keyboard).map((key) => formatShortcut(key, keyboard.platform));
 }
 
-/** 每条快捷键都能按名字、键、在哪一处搜到；点了直接开到改它的那张卡。 */
+/** 每条快捷键都能按名字、键、在哪一处搜到；点了开到它那一处的表，那一条亮一下（需求 0081）。 */
 export function shortcutSearchItems(
   groups: readonly ShortcutGroup[],
   keyboard: KeyboardSettings,
@@ -37,23 +46,24 @@ export function shortcutSearchItems(
       title: shortcut.title,
       under: group.title,
       detail: keyLabelsOf(shortcut, keyboard).join(KEY_SEPARATOR),
-      path: [
-        { kind: SHORTCUT_GROUP_KIND, target: { owner: group.owner } },
-        { kind: SHORTCUT_EDIT_KIND, target: { id: shortcut.id } },
-      ],
+      path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: group.owner } }],
+      hints: { row: shortcut.id },
     })),
   );
 }
 
-/** 左边的列表：快捷键按在哪一处声明的分开。右边正开着哪一处由外壳告诉视图，这里不记。 */
+/**
+ * 「快捷键」起始那张卡：宽的时候是各处的速查，窄的时候是按所属分的列表（需求 0081）。右边正开着哪一处由外壳告诉
+ * 视图，这里不记。
+ */
 export const shortcutOwnersModel = defineModel({
   type: 'openatelier.settings/shortcut-owners',
   params: z.object({}),
   commands: {
     open: {
-      input: z.object({ owner: z.string() }),
+      input: z.object({ owner: z.string(), row: z.string().optional() }),
       output: z.void(),
-      describe: '在右边打开这一处的快捷键',
+      describe: '在右边打开这一处的快捷键；给了 row 就让那一条亮一下',
       visibility: 'internal',
       risk: 'read',
     },
@@ -62,8 +72,9 @@ export const shortcutOwnersModel = defineModel({
     return {
       state: { groups: ctx.shortcuts.list() },
       commands: {
-        open: async ({ owner }) => {
-          await ctx.open.request({ kind: SHORTCUT_GROUP_KIND, target: { owner } });
+        open: async ({ owner, row }) => {
+          const hints = row === undefined ? {} : { hints: { row } };
+          await ctx.open.request({ kind: SHORTCUT_GROUP_KIND, target: { owner }, ...hints });
         },
       },
       start: (self) => {
@@ -80,43 +91,114 @@ export interface ShortcutGroupState {
   readonly group: ShortcutGroup | null;
   /** 存改过的键的配置文件里写错的地方。 */
   readonly problems: readonly ConfigProblem[];
+  /** 要亮一下的那一条：搜索跳过来、速查里点了某一条。 */
+  readonly revealed: RevealedRow;
+  /** 正在下面展开改键的那一条；同一时间只有一条。 */
+  readonly editing: ShortcutEditState | null;
 }
 
-/** 一处的全部快捷键，点一条在右边改。 */
-export const shortcutGroupModel = defineModel({
-  type: SHORTCUT_GROUP_KIND,
-  params: z.object({ owner: z.string() }),
-  commands: {
-    reveal: revealCommand,
-    edit: {
-      input: z.object({ id: z.string() }),
-      output: z.void(),
-      describe: '在右边打开改这一条的卡',
-      visibility: 'internal',
-      risk: 'read',
+interface GroupSelf {
+  readonly getState: () => ShortcutGroupState;
+  readonly setState: (next: ShortcutGroupState) => void;
+}
+
+// 改键的命令只看展开的那一条；存完回来时它要是已经收起或换了一条，就不再写回去
+function editSelfOf(self: GroupSelf): EditSelf | null {
+  const editing = self.getState().editing;
+  if (editing === null) {
+    return null;
+  }
+  return {
+    getState: () => self.getState().editing ?? editing,
+    setState: (next) => {
+      if (self.getState().editing?.id === next.id) {
+        self.setState({ ...self.getState(), editing: next });
+      }
     },
-  },
-  identity: (state: ShortcutGroupState) => ({ owner: state.owner }),
-  create(ctx: Context, { owner }: { owner: string }) {
-    const stateNow = (): ShortcutGroupState => ({
-      owner,
-      group: ctx.shortcuts.list().find((group) => group.owner === owner) ?? null,
-      problems: ctx.config.problems(keybindingsConfig),
-    });
-    return {
-      state: stateNow(),
-      commands: {
-        // 要说到某一条时，路径直接走到改它的那张卡，这一张没有别的要露出来
-        reveal: () => undefined,
-        edit: async ({ id }) => {
-          await ctx.open.request({ kind: SHORTCUT_EDIT_KIND, target: { id } });
+  };
+}
+
+/** 对展开的那一条做一件事；没展开就不做。 */
+async function onEditing(self: GroupSelf, act: (edit: EditSelf) => Promise<void> | void) {
+  const edit = editSelfOf(self);
+  if (edit !== null) {
+    await act(edit);
+  }
+}
+
+/** 改键那几条命令做的事：展开、收起，其余交给 `KeyEditor` 改展开的那一条。 */
+function editCommandsOf(editor: KeyEditor) {
+  return {
+    edit: ({ id }: { id: string }, { getState, setState }: GroupSelf) => {
+      const isSame = getState().editing?.id === id;
+      setState({ ...getState(), editing: isSame ? null : startEditing(id, editor.context()) });
+    },
+    closeEdit: (_input: unknown, { getState, setState }: GroupSelf) => {
+      setState({ ...getState(), editing: null });
+    },
+    listen: (_input: unknown, self: GroupSelf) =>
+      onEditing(self, (edit) => {
+        edit.setState({ ...edit.getState(), attempt: LISTENING, failure: null });
+      }),
+    stop: (_input: unknown, self: GroupSelf) =>
+      onEditing(self, (edit) => {
+        edit.setState({ ...edit.getState(), attempt: { kind: 'idle' } });
+      }),
+    tryKey: ({ key }: { key: string }, self: GroupSelf) =>
+      onEditing(self, (edit) => editor.tryKey(edit, key)),
+    takeOver: (_input: unknown, self: GroupSelf) =>
+      onEditing(self, (edit) => editor.takeOver(edit)),
+    removeKey: ({ key }: { key: string }, self: GroupSelf) =>
+      onEditing(self, (edit) => editor.removeKey(edit, key)),
+    reset: (_input: unknown, self: GroupSelf) => onEditing(self, (edit) => editor.reset(edit)),
+  };
+}
+
+/**
+ * 一处的全部快捷键排成表，点一条的键在它下面展开改（需求 0081）；`platform` 是这块键盘按哪个系统认，改的也是这个
+ * 系统的那张表。
+ */
+export function createShortcutGroupModel(platform: KeyboardPlatform) {
+  return defineModel({
+    type: SHORTCUT_GROUP_KIND,
+    params: z.object({ owner: z.string() }),
+    commands: { reveal: revealCommand, ...EDIT_COMMANDS },
+    identity: (state: ShortcutGroupState) => ({ owner: state.owner }),
+    create(ctx: Context, { owner }: { owner: string }) {
+      const editor = new KeyEditor(ctx, platform);
+      const listed = (): Pick<ShortcutGroupState, 'group' | 'problems'> => ({
+        group: ctx.shortcuts.list().find((group) => group.owner === owner) ?? null,
+        problems: ctx.config.problems(keybindingsConfig),
+      });
+      const state: ShortcutGroupState = {
+        owner,
+        ...listed(),
+        revealed: NOTHING_REVEALED,
+        editing: null,
+      };
+      return {
+        state,
+        commands: {
+          reveal: ({ hints }, { getState, setState }) => {
+            setState({ ...getState(), revealed: revealRow(getState().revealed, hints) });
+          },
+          ...editCommandsOf(editor),
         },
-      },
-      start: (self) => {
-        const update = (): void => self.setState(stateNow());
-        self.signal.onCancel(ctx.shortcuts.subscribe(update));
-        self.signal.onCancel(ctx.config.watch(keybindingsConfig, update));
-      },
-    };
-  },
-});
+        start: (self) => {
+          const update = (): void => {
+            const current = self.getState();
+            const { editing } = current;
+            const shown = editing === null ? null : shownShortcutOf(editing.id, editor.context());
+            self.setState({
+              ...current,
+              ...listed(),
+              editing: editing === null || shown === null ? null : { ...editing, ...shown },
+            });
+          };
+          self.signal.onCancel(ctx.shortcuts.subscribe(update));
+          self.signal.onCancel(ctx.config.watch(keybindingsConfig, update));
+        },
+      };
+    },
+  });
+}

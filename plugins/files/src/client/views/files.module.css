@@ -11,15 +11,23 @@
 }
 
 /* 没打开文件夹、空文件夹、读不了：居中的一块 */
+/* 放不下时能滚；居中用首尾两项的 auto 外边距，内容比卡高时从顶上开始排，不往上溢出被裁掉 */
 .placeholder {
   display: flex;
   flex: 1;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
   padding: 24px;
   text-align: center;
+}
+.placeholder > :first-child {
+  margin-top: auto;
+}
+.placeholder > :last-child {
+  margin-bottom: auto;
 }
 .placeholderTitle {
   font-size: 14px;
@@ -36,6 +44,91 @@
 .placeholderActions {
   display: flex;
   gap: 8px;
+}
+
+/* 空着时「最近打开」那一块（需求 0087）：一行一个文件夹，悬停时底色变亮、右边出 × */
+.recents {
+  align-self: stretch;
+  margin-top: 14px;
+  text-align: left;
+}
+.recentsTitle {
+  padding: 0 8px 4px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+.recentList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recentItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.recentItem:hover {
+  background: var(--oa-hover);
+}
+.recentOpen {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.recentAvatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.recentText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.recentName,
+.recentPath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recentPath,
+.recentTime {
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+.recentTime {
+  flex: none;
+}
+/* × 平时藏着，悬停这一行或者键盘走到它时出来，盖在时间上 */
+.recentRemove {
+  position: absolute;
+  right: 4px;
+  opacity: 0;
+}
+.recentItem:hover .recentRemove,
+.recentRemove:focus-visible {
+  opacity: 1;
+}
+.recentItem:hover .recentTime {
+  visibility: hidden;
 }
 
 /* 文件夹名那一行：名字大写，右边是刷新 */

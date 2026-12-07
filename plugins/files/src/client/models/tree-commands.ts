@@ -255,6 +255,13 @@ export const TREE_COMMANDS = {
     visibility: 'public',
     risk: 'privileged',
   },
+  forgetRecentFolder: {
+    input: z.object({ path: pathSchema }),
+    output: emptyOutput,
+    describe: '从「最近打开的文件夹」里去掉一个（需求 0087）；盘上的文件夹不动',
+    visibility: 'public',
+    risk: 'safe',
+  },
 } as const satisfies CommandSpecs;
 
 /** 目录树模型各条命令的实现。 */

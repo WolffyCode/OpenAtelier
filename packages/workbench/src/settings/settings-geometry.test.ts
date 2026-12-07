@@ -5,14 +5,34 @@ const VIEW_WIDTH = 1000;
 
 describe('设置里一排卡的位置（需求 0048）', () => {
   test('从第一张卡右边开始排，隔 12；整排的宽含最右边的间距', () => {
-    expect(layoutColumns(['list', 'form'])).toEqual({
+    expect(layoutColumns(['list', 'form'], 0)).toEqual({
       boxes: [
         { left: 236, width: 196 },
         { left: 444, width: 520 },
       ],
       contentWidth: 976,
     });
-    expect(layoutColumns([])).toEqual({ boxes: [], contentWidth: 236 });
+    expect(layoutColumns([], 0)).toEqual({ boxes: [], contentWidth: 236 });
+  });
+
+  test('最右边那列撑到窗口右边，留出 12；前面的照档位（需求 0081）', () => {
+    expect(layoutColumns(['list', 'form'], 1600)).toEqual({
+      boxes: [
+        { left: 236, width: 196 },
+        { left: 444, width: 1144 },
+      ],
+      contentWidth: 1600,
+    });
+  });
+
+  test('一排放不下时最右边那列照档位，整排横着滚（需求 0081）', () => {
+    expect(layoutColumns(['list', 'form'], 900)).toEqual({
+      boxes: [
+        { left: 236, width: 196 },
+        { left: 444, width: 520 },
+      ],
+      contentWidth: 976,
+    });
   });
 
   test('已经整个露着就不滚', () => {

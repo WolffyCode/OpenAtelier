@@ -189,6 +189,7 @@ export {
   type PasteStep,
   type PasteTarget,
 } from './file-paste.ts';
+export { relativeTimeOf, type RelativeTime } from './relative-time.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {
   defineSettingsTab,
@@ -202,5 +203,10 @@ export {
   type SettingsTabDefinition,
   type SettingsTabRegistry,
 } from './settings.ts';
-export type { CatalogedShortcut, ShortcutCatalog, ShortcutGroup } from './shortcut-catalog.ts';
+export type {
+  CatalogedShortcut,
+  GlobalShortcut,
+  ShortcutCatalog,
+  ShortcutGroup,
+} from './shortcut-catalog.ts';
 export { assertTypeId } from './type-id.ts';

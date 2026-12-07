@@ -10,26 +10,24 @@ import {
   Icon,
   IconButton,
   SettingsNotice,
-  SettingsPane,
-  SettingsTitle,
   useDisplayText,
   useKeyboardSettings,
-  useModelState,
   useShortcutRecorder,
   useText,
-  type ViewProps,
 } from '@openatelier/ui';
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { messages } from '../../../i18n/messages.ts';
-import type { createShortcutEditModel, KeyAttempt } from '../models/shortcut-edit.ts';
+import type { KeyAttempt, ShortcutEditState } from '../models/shortcut-edit.ts';
 import { keysOf, type KeyOverlap, type LocatedShortcut } from '../models/shortcut-rules.ts';
+import type { createShortcutGroupModel } from '../models/shortcuts.ts';
 import { SaveFailureNotice } from './config-notices.tsx';
 import styles from './settings-views.module.css';
-import { useWhenActive } from './shortcut-views.tsx';
 
-type EditHandle = ModelHandleOf<ReturnType<typeof createShortcutEditModel>>;
+// 改键在一处的表里、那一条下面展开（需求 0052、0081）；命令都发给那一处的模型
+type GroupHandle = ModelHandleOf<ReturnType<typeof createShortcutGroupModel>>;
 
 const PLAIN_BUTTON = 'button';
+const GROUP_ROLE = 'group';
 const PRIMARY = 'primary';
 const ESCAPE = 'Escape';
 const REMOVE_ICON = 'x';
@@ -68,7 +66,7 @@ function useStopWhenLeaving(
   }, [isListening, recorderRef, stop]);
 }
 
-/** 有话要用户看（不能用、有人用着）时，Esc 先收掉它，不收这张卡。 */
+/** Esc 先收掉要用户看的话（不能用、有人用着），再收起改键；在录键时 Esc 归录键，不在这里管。 */
 function useEscapeToDismiss(isActive: boolean, dismiss: () => void): void {
   useEffect(() => {
     if (!isActive) {
@@ -86,9 +84,12 @@ function useEscapeToDismiss(isActive: boolean, dismiss: () => void): void {
 }
 
 /** 现在的几个键，各能去掉；最后是「再加一个键」。 */
-function KeyEditor(props: { readonly model: EditHandle }): ReactNode {
+function KeyChips(props: {
+  readonly model: GroupHandle;
+  readonly editing: ShortcutEditState;
+}): ReactNode {
   const { model } = props;
-  const { keys, attempt } = useModelState(model);
+  const { keys, attempt } = props.editing;
   const text = useText(messages);
   const keyLabel = useKeyLabel();
   const recorderRef = useRef<HTMLButtonElement>(null);
@@ -109,7 +110,7 @@ function KeyEditor(props: { readonly model: EditHandle }): ReactNode {
   useStopWhenLeaving(isListening, recorderRef, stop);
   const removeKey = (key: string): void => {
     void model.dispatch('removeKey', { key });
-    // 点的那个按钮跟着没了，焦点留在这张卡里
+    // 点的那个按钮跟着没了，焦点留在展开的这一段里
     recorderRef.current?.focus({ preventScroll: true });
   };
   const addLabel = keys.length === 0 ? text.setKey : text.addKey;
@@ -143,14 +144,12 @@ function KeyEditor(props: { readonly model: EditHandle }): ReactNode {
 /** 刚才按的键没直接加上：说为什么；同一处有人用的可以换过来。 */
 function AttemptNotice(props: {
   readonly attempt: KeyAttempt;
-  readonly model: EditHandle;
+  readonly model: GroupHandle;
 }): ReactNode {
   const { attempt, model } = props;
   const text = useText(messages);
   const display = useDisplayText();
   const keyLabel = useKeyLabel();
-  const dismiss = useCallback(() => void model.dispatch('stop', {}), [model]);
-  useEscapeToDismiss(attempt.kind === 'refused' || attempt.kind === 'taken', dismiss);
   if (attempt.kind === 'refused') {
     const sentences = {
       'control-key': text.refusedControlKey,
@@ -168,7 +167,7 @@ function AttemptNotice(props: {
         <Button variant={PRIMARY} onClick={() => void model.dispatch('takeOver', {})}>
           {text.takeOver}
         </Button>
-        <Button onClick={dismiss}>{text.leaveIt}</Button>
+        <Button onClick={() => void model.dispatch('stop', {})}>{text.leaveIt}</Button>
       </SettingsNotice>
     );
   }
@@ -210,39 +209,42 @@ function ResetButton(props: {
   const keyLabel = useKeyLabel();
   const defaults = keysOf(props.located.shortcut, { platform, overrides: {} });
   const keys = defaults.map((key) => keyLabel(key)).join(KEY_SEPARATOR);
-  return (
-    <div className={styles.reset}>
-      <Button onClick={props.onReset}>{formatMessage(text.resetKeys, { keys })}</Button>
-    </div>
-  );
+  return <Button onClick={props.onReset}>{formatMessage(text.resetKeys, { keys })}</Button>;
 }
 
-/** 改一条快捷键：加键、去掉键、恢复默认，跟别处撞上了写清楚归谁。 */
-export function ShortcutEditView(props: ViewProps<EditHandle>): ReactNode {
-  const { model } = props;
-  const { located, isChanged, attempt, overlaps, failure } = useModelState(model);
+/**
+ * 在表里一条下面展开的改键：加键、去掉键、恢复默认，跟别处撞上了写清楚归谁。Esc 先收掉提示，再收起这一段。
+ */
+export function ShortcutEditor(props: {
+  readonly model: GroupHandle;
+  readonly editing: ShortcutEditState;
+}): ReactNode {
+  const { model, editing } = props;
+  const { located, isChanged, attempt, overlaps, failure } = editing;
   const text = useText(messages);
   const display = useDisplayText();
-  const whenActive = useWhenActive();
+  const hasNotice = attempt.kind === 'refused' || attempt.kind === 'taken';
+  const stepBack = useCallback(
+    () => void model.dispatch(hasNotice ? 'stop' : 'closeEdit', {}),
+    [model, hasNotice],
+  );
+  useEscapeToDismiss(attempt.kind !== 'listening', stepBack);
   if (located === null) {
-    return (
-      <SettingsPane>
-        <SettingsTitle title={text.shortcuts} aside={text.shortcutGone} />
-      </SettingsPane>
-    );
+    return null;
   }
-  const { group, shortcut } = located;
   return (
-    <SettingsPane>
-      <SettingsTitle title={display(shortcut.title)} />
-      <p className={styles.where}>{whenActive(group)}</p>
-      <KeyEditor model={model} />
+    <div
+      className={styles.editor}
+      role={GROUP_ROLE}
+      aria-label={formatMessage(text.editKeysOf, { title: display(located.shortcut.title) })}
+    >
+      <KeyChips model={model} editing={editing} />
       <AttemptNotice attempt={attempt} model={model} />
       <SaveFailureNotice failure={failure} />
       <Overlaps overlaps={overlaps} />
       {isChanged ? (
         <ResetButton located={located} onReset={() => void model.dispatch('reset', {})} />
       ) : null}
-    </SettingsPane>
+    </div>
   );
 }

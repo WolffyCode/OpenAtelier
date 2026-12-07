@@ -261,3 +261,100 @@ describe('快捷键模型：里层优先、弹层、改键（需求 0045）', ()
     expect(cardIdsOf(runtime)).toEqual(before);
   });
 });
+
+/** 在窗口上发一个 ⌘P 的 keydown，返回它有没有被截下。 */
+function dispatchMetaP(target: EventTarget = document.activeElement ?? window): boolean {
+  const event = new KeyboardEvent('keydown', {
+    key: 'p',
+    code: 'KeyP',
+    metaKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+describe('插件登记的全局快捷键（需求 0089）', () => {
+  const QUICK_OPEN = {
+    id: 'openatelier.files/quick-open',
+    title: '快速打开文件',
+    keys: ['Meta+P'],
+  };
+
+  test('焦点在卡里、在画布空白处都能按；开着菜单时截下、不做事', async () => {
+    const { runtime } = await renderWorkbench();
+    const presses: string[] = [];
+    runtime.shortcuts.register({
+      ...QUICK_OPEN,
+      run: () => {
+        presses.push('quick-open');
+      },
+    });
+    const left = await placeCard(runtime, LEFT);
+    await focus(left);
+    expect(dispatchMetaP()).toBe(true);
+    expect(presses).toEqual(['quick-open']);
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    expect(dispatchMetaP(document.body)).toBe(true);
+    expect(presses).toHaveLength(2);
+
+    const header = cardElement(left).querySelector('[data-card-header]');
+    if (header === null) {
+      throw new Error('卡没有标题栏');
+    }
+    await userEvent.click(header, { button: 'right' });
+    await expect.element(page.getByRole('menu')).toBeInTheDocument();
+    expect(dispatchMetaP()).toBe(true);
+    expect(presses).toHaveLength(2);
+  });
+
+  test('焦点卡的组件声明了同一个键时归组件；焦点在别的卡上时归全局', async () => {
+    const { runtime } = await renderWorkbench();
+    registerTestCards(runtime);
+    const presses: string[] = [];
+    runtime.shortcuts.register({
+      ...QUICK_OPEN,
+      keys: ['Ctrl+0'],
+      run: () => {
+        presses.push('global');
+      },
+    });
+    const counter = await placeCard(runtime, LEFT, testCounter.cardType.id);
+    const plain = await placeCard(runtime, NEXT_TO_LEFT);
+    const output = cardLocator(counter).getByLabelText(COUNTER_LABEL);
+    await userEvent.click(output);
+    await userEvent.keyboard('++');
+    await userEvent.keyboard('{Control>}0{/Control}');
+    await expect.element(output).toHaveTextContent('0');
+    expect(presses).toEqual([]);
+    await focus(plain);
+    await userEvent.keyboard('{Control>}0{/Control}');
+    expect(presses).toEqual(['global']);
+  });
+
+  test('用户改了键：按改过的键，原来的键交回浏览器；撤掉登记以后哪个键都不管用', async () => {
+    const { runtime } = await renderWorkbench({
+      keyboard: {
+        platform: 'mac',
+        overrides: { 'shell:openatelier.files/quick-open': ['Meta+O'] },
+      },
+    });
+    const presses: string[] = [];
+    const unregister = runtime.shortcuts.register({
+      ...QUICK_OPEN,
+      run: () => {
+        presses.push('quick-open');
+      },
+    });
+    expect(dispatchMetaP(document.body)).toBe(false);
+    await userEvent.keyboard('{Meta>}o{/Meta}');
+    expect(presses).toEqual(['quick-open']);
+    await unregister();
+    await userEvent.keyboard('{Meta>}o{/Meta}');
+    expect(presses).toHaveLength(1);
+  });
+});

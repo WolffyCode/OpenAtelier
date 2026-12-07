@@ -1,9 +1,8 @@
-import { formatMessage } from '@openatelier/sdk';
+import { formatMessage, relativeTimeOf } from '@openatelier/sdk';
 import { Icon, joinClassNames, shortcutPopupProps, useText } from '@openatelier/ui';
 import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { ConversationState } from '../models/conversation-state.ts';
-import { relativeTimeOf } from '../models/relative-time.ts';
 import { keyActionOf, RENAME_BOX_KEYS } from '../models/tree-keys.ts';
 import { SECTION_KEYS, type TreeRow } from '../models/tree-rows.ts';
 import styles from './tree.module.css';

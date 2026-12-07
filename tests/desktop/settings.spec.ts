@@ -43,14 +43,21 @@ async function launchInChinese(): Promise<{ app: ElectronApplication; window: Pa
   return launched;
 }
 
+// 从速查点开外壳的表，在表里展开改这一条（需求 0081），返回展开的那一段
 async function editShellShortcut(window: Page, title: string): Promise<Locator> {
   await window
     .getByRole('navigation', { name: '设置页签' })
     .getByRole('button', { name: '快捷键' })
     .click(WITHOUT_SCROLLING);
-  await cardOf(window, '外壳').getByRole('button', { name: title }).click(WITHOUT_SCROLLING);
-  await expect(cardOf(window, title)).toBeVisible();
-  return cardOf(window, title);
+  await cardOf(window, '快捷键')
+    .getByRole('button', { name: '外壳', exact: true })
+    .click(WITHOUT_SCROLLING);
+  await cardOf(window, '外壳')
+    .getByRole('button', { name: `改「${title}」的键` })
+    .click(WITHOUT_SCROLLING);
+  const editor = cardOf(window, '外壳').getByRole('group', { name: `改「${title}」的键` });
+  await expect(editor).toBeVisible();
+  return editor;
 }
 
 test('换成英文：界面马上换，重新打开从第一眼就是英文', async () => {
