@@ -226,6 +226,8 @@ interface BatchProgress {
   from: string;
   readonly kicked: KickedEntry[];
   readonly flakyRuns: string[];
+  /** 已经跑了几轮门槛；每轮的名字不同，输出文件才不会互相盖掉。 */
+  rounds: number;
 }
 
 function resultOf(progress: BatchProgress, merged: readonly MergedEntry[]): BatchResult {
@@ -244,7 +246,9 @@ async function gateRound(
   if (chain.length === 0) {
     return resultOf(progress, []);
   }
-  const outcome = await gateTwice(deps, '批次', progress.flakyRuns);
+  progress.rounds += 1;
+  const label = progress.rounds === 1 ? '批次' : `批次-第 ${String(progress.rounds)} 轮`;
+  const outcome = await gateTwice(deps, label, progress.flakyRuns);
   if (outcome.isPassed) {
     return resultOf(progress, chain);
   }
@@ -282,6 +286,7 @@ export async function runBatch(
     from: base,
     kicked: checked.filter(isKicked),
     flakyRuns: [],
+    rounds: 0,
   };
   while (progress.pending.length > 0) {
     const result = await gateRound(deps, progress);

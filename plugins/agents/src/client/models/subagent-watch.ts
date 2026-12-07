@@ -19,12 +19,19 @@ export interface SubagentLink {
   show: (change: (last: SubagentTimelines) => SubagentTimelines) => void;
 }
 
-/** 展开、收起一个子 agent 的命令。 */
+/** 展开、收起一个子 agent，收走干完的。 */
 export const SUBAGENT_COMMANDS = {
   watchSubagent: {
     input: z.object({ subagentId: z.string().min(1), isWatched: z.boolean() }),
     output: z.object({}),
     describe: '展开或收起一个子 agent 自己的过程；展开时才订，收起就放手',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  dismissSubagents: {
+    input: z.object({ subagentIds: z.array(z.string().min(1)).min(1) }),
+    output: z.object({}),
+    describe: '把干完的子 agent 从输入框上沿的列表里收走；只记在这张卡上，时间线里照旧画',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -69,6 +76,12 @@ export function subagentWatches(ctx: Context, link: SubagentLink): SubagentWatch
         } else if (!watches.has(subagentId)) {
           watch(subagentId, getState().key);
         }
+        return {};
+      },
+      dismissSubagents: ({ subagentIds }, { getState, setState }) => {
+        const state = getState();
+        const dismissed = new Set([...state.dismissedSubagentIds, ...subagentIds]);
+        setState({ ...state, dismissedSubagentIds: [...dismissed] });
         return {};
       },
     },
