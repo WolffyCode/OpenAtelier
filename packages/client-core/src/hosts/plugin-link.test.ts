@@ -2,7 +2,7 @@ import {
   defineRpc,
   defineService,
   defineTopic,
-  hostContract,
+  pluginsContract,
   type PluginInfo,
   type Context,
   z,
@@ -93,7 +93,7 @@ describe('插件服务在发帧前核对两半', () => {
     expect(peer.socket().received.filter((frame) => frame.t === 'req')).toHaveLength(0);
   });
 
-  test('老 host、匹配的契约及核心短名照常发', async () => {
+  test('老 host 与匹配的契约照常发', async () => {
     const { peer, proxy, hosts } = await setup();
     peer.accept();
     const pending = proxy.call('increment', { hostId });
@@ -105,8 +105,18 @@ describe('插件服务在发帧前核对两半', () => {
     const linked = proxy.call('increment', { hostId });
     peer.reply(`${counter.name}.increment`, { output: 2 });
     await expect(linked).resolves.toBe(2);
-    expect(hosts.proxy(hostContract)).toBeDefined();
-    expect(peer.subscriptions('host.status')).toHaveLength(1);
+  });
+
+  test('host 明确没装任何插件时，核心短名方法仍发出请求', async () => {
+    const { hosts, peer } = await setup();
+    peer.accept({ plugins: [] });
+    const result = hosts.proxy(pluginsContract).call('reload', { hostId, id: pluginId });
+    const settled = result.catch((error: unknown) => error);
+    expect(peer.requests('plugins.reload')).toEqual([
+      expect.objectContaining({ t: 'req', method: 'plugins.reload', input: { id: pluginId } }),
+    ]);
+    peer.reply('plugins.reload', { output: {} });
+    await expect(settled).resolves.toEqual({});
   });
 
   test('重连排着的请求按新握手再检查', async () => {

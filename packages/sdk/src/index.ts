@@ -299,4 +299,4 @@ export {
   type Version,
 } from './version.ts';
 
-export { pluginLinkOf, type PluginLink } from './plugin-link.ts';
+export { isPluginLinkUsable, pluginLinkOf, type PluginLink } from './plugin-link.ts';

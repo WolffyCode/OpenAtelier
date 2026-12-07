@@ -1,4 +1,4 @@
-import type { ModelHandleOf } from '@openatelier/sdk';
+import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
 import { Button, useDisplayText, useModelState, useText, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import manifest from '../../../plugin.json' with { type: 'json' };
@@ -15,18 +15,19 @@ function unavailableText(
   text: ReturnType<typeof messages.pick>,
   plugin: string,
 ): string | null {
-  if (!state.isOnline) {
-    return text.connecting;
+  if (state.connectionState !== 'online') {
+    return text[state.connectionState];
   }
   switch (state.link) {
     case 'not-installed':
-      return text.notInstalled.replace('{plugin}', plugin);
+      return formatMessage(text.notInstalled, { plugin });
     case 'not-running':
-      return text.notRunning.replace('{plugin}', plugin);
+      return formatMessage(text.notRunning, { plugin });
     case 'contract-mismatch':
-      return text.mismatch
-        .replace('{page}', String(state.pageContract))
-        .replace('{host}', String(state.hostContract));
+      return formatMessage(text.mismatch, {
+        page: state.pageContract,
+        host: String(state.hostContract),
+      });
     case 'linked':
     case 'unknown':
       break;
@@ -44,7 +45,6 @@ export function CounterView({
   const displayText = useDisplayText();
   const plugin = displayText(manifest.name);
   const unavailable = unavailableText(state, text, plugin);
-  const canIncrement = state.isOnline && (state.link === 'linked' || state.link === 'unknown');
   return (
     <div className={styles.counter}>
       <output role={STATUS_ROLE} aria-label={text.title} className={styles.count}>
@@ -52,7 +52,7 @@ export function CounterView({
       </output>
       {unavailable !== null && <p role={ALERT_ROLE}>{unavailable}</p>}
       <Button
-        disabled={isReadOnly || !canIncrement}
+        disabled={isReadOnly || !state.canIncrement}
         onClick={() => void model.dispatch('increment', {})}
       >
         {text.increment}

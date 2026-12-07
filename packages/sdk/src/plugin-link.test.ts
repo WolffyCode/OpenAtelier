@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { pluginLinkOf } from './plugin-link.ts';
+import { isPluginLinkUsable, pluginLinkOf, type PluginLink } from './plugin-link.ts';
 import type { PluginInfo } from '@openatelier/protocol';
 
 const plugin: PluginInfo = {
@@ -35,4 +35,14 @@ describe('插件两半的对接结果', () => {
     expect(pluginLinkOf([plugin], plugin.id, 1)).toBe('linked');
     expect(pluginLinkOf([plugin], plugin.id, undefined)).toBe('linked');
   });
+});
+
+test.each<[PluginLink, boolean]>([
+  ['linked', true],
+  ['unknown', true],
+  ['not-installed', false],
+  ['not-running', false],
+  ['contract-mismatch', false],
+])('对接结果 %s 的可用性为 %s', (link, expected) => {
+  expect(isPluginLinkUsable(link)).toBe(expected);
 });

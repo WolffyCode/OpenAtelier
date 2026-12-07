@@ -1,11 +1,14 @@
 import {
   defineModel,
   hostIdSchema,
+  isPluginLinkUsable,
+  RemoteError,
   pluginLinkOf,
   z,
   type CommandContext,
   type Context,
   type HostRef,
+  type HostConnectionState,
   type PluginLink,
 } from '@openatelier/sdk';
 import manifest from '../../../plugin.json' with { type: 'json' };
@@ -16,18 +19,26 @@ export interface CounterState {
   readonly count: number | null;
   readonly link: PluginLink;
   readonly isOnline: boolean;
+  readonly connectionState: HostConnectionState;
+  readonly canIncrement: boolean;
   readonly pageContract: number;
   readonly hostContract: number | null;
   readonly hasFailure: boolean;
 }
 
-function connectionState(ctx: Context, params: HostRef) {
+function connectionStateOf(ctx: Context, params: HostRef) {
   const host = ctx.hosts.get(params.hostId);
+  const plugins = host?.plugins ?? null;
+  const connectionState = host?.state ?? 'connecting';
+  const link = pluginLinkOf(plugins, manifest.id, manifest.contract);
+  const isOnline = connectionState === 'online';
   return {
-    link: pluginLinkOf(host?.plugins ?? null, manifest.id, manifest.contract),
-    isOnline: host?.state === 'online',
+    link,
+    isOnline,
+    connectionState,
+    canIncrement: isOnline && isPluginLinkUsable(link),
     pageContract: manifest.contract,
-    hostContract: host?.plugins?.find((plugin) => plugin.id === manifest.id)?.contract ?? null,
+    hostContract: plugins?.find((plugin) => plugin.id === manifest.id)?.contract ?? null,
   };
 }
 
@@ -46,19 +57,24 @@ export const counterModel = defineModel({
   },
   create(ctx: Context, params: HostRef) {
     const proxy = ctx.hosts.proxy(counterContract);
-    const state: CounterState = { count: null, hasFailure: false, ...connectionState(ctx, params) };
+    const state: CounterState = {
+      count: null,
+      hasFailure: false,
+      ...connectionStateOf(ctx, params),
+    };
     return {
       state,
       start(self: CommandContext<CounterState>) {
         const stopWatching = ctx.hosts.subscribe(() => {
-          const connection = connectionState(ctx, params);
-          const canReceive =
-            connection.isOnline && (connection.link === 'linked' || connection.link === 'unknown');
+          const connection = connectionStateOf(ctx, params);
+          const previous = self.getState();
+          const hasConnectionChanged =
+            connection.link !== previous.link || connection.isOnline !== previous.isOnline;
           self.setState({
-            ...self.getState(),
+            ...previous,
             ...connection,
-            hasFailure: false,
-            count: canReceive ? self.getState().count : null,
+            hasFailure: hasConnectionChanged ? false : previous.hasFailure,
+            count: connection.canIncrement ? previous.count : null,
           });
         });
         const receive = ({ count }: { count: number }) =>
@@ -77,8 +93,10 @@ export const counterModel = defineModel({
         increment: async (_input, self) => {
           try {
             await proxy.call('increment', params);
-          } catch {
-            // 失败转为卡片可见状态；计数只信后台话题，不用失败的调用猜结果。
+          } catch (error) {
+            if (!(error instanceof RemoteError)) {
+              throw error;
+            }
             self.setState({ ...self.getState(), hasFailure: true });
           }
           return {};

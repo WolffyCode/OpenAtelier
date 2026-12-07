@@ -2,6 +2,7 @@ import {
   hostContract,
   hostFrameSchema,
   pluginsContract,
+  pluginIdOfService,
   RemoteError,
   splitWireName,
   PROTOCOL_VERSION,
@@ -13,7 +14,7 @@ import {
   type ServiceStatus,
   type TopicSpec,
 } from '@openatelier/protocol';
-import { pluginLinkOf } from '@openatelier/sdk';
+import { isPluginLinkUsable, pluginLinkOf } from '@openatelier/sdk';
 import type {
   HostConnectionInfo,
   HostEndpoint,
@@ -52,8 +53,6 @@ export interface ConnectionPlatform {
 export interface HostConnectionOptions {
   readonly platform: ConnectionPlatform;
   readonly identity: ClientIdentity;
-  /** 按目标插件 id 读取页面清单的契约级别；未安装或未声明时没有。 */
-  readonly pageContractOf?: (pluginId: string) => number | undefined;
 }
 
 // 一帧解析不出来说明两端说的不是一种话：交给调用方断开重连，这里只把它变成「没有这一帧」
@@ -90,10 +89,16 @@ export class HostConnection {
   private pluginWatch: TopicHandle | undefined;
   private readonly endpoint: HostEndpoint;
   private readonly options: HostConnectionOptions;
+  private readonly pageContractOf: (pluginId: string) => number | undefined;
 
-  constructor(endpoint: HostEndpoint, options: HostConnectionOptions) {
+  constructor(
+    endpoint: HostEndpoint,
+    options: HostConnectionOptions,
+    pageContractOf: (pluginId: string) => number | undefined,
+  ) {
     this.endpoint = endpoint;
     this.options = options;
+    this.pageContractOf = pageContractOf;
     this.info = {
       address: endpoint.address,
       hostId: null,
@@ -113,7 +118,10 @@ export class HostConnection {
       send: (frame) => this.sendFrame(frame),
       nextId: () => this.nextFrameId('r'),
       afterDelay,
-      unavailableReason: (method) => this.pluginUnavailable(splitWireName(method)?.service ?? ''),
+      unavailableReason: (method) => {
+        const target = splitWireName(method);
+        return target === undefined ? undefined : this.pluginUnavailable(target.service);
+      },
       describeHost: () => `host ${this.info.hostId ?? endpoint.address}`,
     });
     this.subscriptions = new TopicSubscriptions({
@@ -198,14 +206,13 @@ export class HostConnection {
   }
 
   private pluginUnavailable(service: string): RemoteError | undefined {
-    const separator = service.indexOf('/');
-    if (separator < 0) {
+    const plugin = pluginIdOfService(service);
+    if (plugin === undefined) {
       return undefined;
     }
-    const plugin = service.slice(0, separator);
-    const pageContract = this.options.pageContractOf?.(plugin);
+    const pageContract = this.pageContractOf(plugin);
     const reason = pluginLinkOf(this.info.plugins, plugin, pageContract);
-    if (reason === 'linked' || reason === 'unknown') {
+    if (isPluginLinkUsable(reason)) {
       return undefined;
     }
     const hostContractLevel = this.info.plugins?.find((entry) => entry.id === plugin)?.contract;

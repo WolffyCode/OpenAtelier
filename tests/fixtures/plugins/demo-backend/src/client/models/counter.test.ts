@@ -1,5 +1,8 @@
 import {
   hostIdSchema,
+  RemoteError,
+  type HostConnectionState,
+  type PluginInfo,
   type HostConnectionInfo,
   type HostConnections,
   type TopicSink,
@@ -78,6 +81,10 @@ function testHosts() {
       listeners.forEach((listener) => listener());
     },
     hasSink: () => sink !== undefined,
+    setCount: (next: number) => {
+      count = next;
+    },
+    notifyOtherHost: () => listeners.forEach((listener) => listener()),
   };
 }
 
@@ -107,8 +114,76 @@ test('模型跟随指定 host 状态，调用失败可见，服务恢复后开�
   environment.service.setStatus({ available: false });
   await model.dispatch('increment', {});
   expect(model.getState().hasFailure).toBe(true);
+  environment.setCount(7);
   environment.setInfo({ state: 'online', plugins: null });
   environment.service.setStatus({ available: true });
-  await vi.waitFor(() => expect(model.getState().hasFailure).toBe(false));
+  await vi.waitFor(() => expect(model.getState().count).toBe(7));
+  expect(model.getState().hasFailure).toBe(false);
   await model.dispose();
 });
+
+test('话题失败后，别的 host 通知不能清掉提示；本卡连接变化才清掉', async () => {
+  const environment = testHosts();
+  const watch = vi.spyOn(environment.service.proxy, 'watch');
+  const model = await createTestModel(counterModel, { hostId }, { hosts: environment.hosts });
+  await vi.waitFor(() => expect(model.getState().count).toBe(0));
+  watch.mock.calls[0]?.[2].onClosed?.(
+    new RemoteError({ code: 'NOT_FOUND', message: '话题不存在' }),
+  );
+  expect(model.getState().hasFailure).toBe(true);
+  environment.notifyOtherHost();
+  expect(model.getState().hasFailure).toBe(true);
+  environment.setInfo({ state: 'offline' });
+  expect(model.getState().hasFailure).toBe(false);
+  await model.dispose();
+});
+
+test('编程错误向上传递，不变成后台不可用提示', async () => {
+  const environment = testHosts();
+  const model = await createTestModel(counterModel, { hostId }, { hosts: environment.hosts });
+  await vi.waitFor(() => expect(model.getState().count).toBe(0));
+  const failure = new TypeError('调用代理写错');
+  vi.spyOn(environment.service.proxy, 'call').mockRejectedValueOnce(failure);
+  await expect(model.dispatch('increment', {})).rejects.toBe(failure);
+  expect(model.getState().hasFailure).toBe(false);
+  await model.dispose();
+});
+
+const runningPlugin: PluginInfo = {
+  id: 'alice.demo-backend',
+  name: '计数',
+  version: '0.0.0-alpha',
+  role: 'third-party',
+  state: 'running',
+  contract: 1,
+  hasClient: true,
+  hasHost: true,
+  components: [],
+  diagnostics: [],
+  failures: 0,
+};
+
+test.each([
+  { plugins: null, canIncrement: true },
+  { plugins: [runningPlugin], canIncrement: true },
+  { plugins: [], canIncrement: false },
+  { plugins: [{ ...runningPlugin, state: 'disabled' }], canIncrement: false },
+  { plugins: [{ ...runningPlugin, contract: 2 }], canIncrement: false },
+])('模型给出按钮可用性：$canIncrement', async ({ plugins, canIncrement }) => {
+  const environment = testHosts();
+  environment.setInfo({ plugins });
+  const model = await createTestModel(counterModel, { hostId }, { hosts: environment.hosts });
+  expect(model.getState().canIncrement).toBe(canIncrement);
+  await model.dispose();
+});
+
+test.each<HostConnectionState>(['connecting', 'offline', 'rejected'])(
+  '连接 %s 时禁止加一，并保留具体连接状态供视图画文案',
+  async (state) => {
+    const environment = testHosts();
+    const model = await createTestModel(counterModel, { hostId }, { hosts: environment.hosts });
+    environment.setInfo({ state });
+    expect(model.getState()).toMatchObject({ connectionState: state, canIncrement: false });
+    await model.dispose();
+  },
+);

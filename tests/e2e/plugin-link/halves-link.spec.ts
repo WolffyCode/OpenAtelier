@@ -94,3 +94,24 @@ for (const variant of [
     }
   });
 }
+
+test('离线与拒绝用各自文案，不能继续加一', async ({ page }) => {
+  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  let replacement: HostProcess | undefined;
+  try {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await attachHost(page, host);
+    const { card } = await placeCounter(workbench, host, 0);
+    await expect(card.getByRole('status', { name: '后台计数' })).toHaveText('0');
+    await host.stop();
+    await expect(card.getByRole('alert')).toHaveText('与 host 的连接已断开，等待重连');
+    await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
+    // 同一地址换成全新测试 host；页面带原凭据重连，得到真实的握手拒绝。
+    replacement = await startHostProcess({ entry: LINK_HOST_ENTRY, port: host.port });
+    await expect(card.getByRole('alert')).toHaveText('host 拒绝了连接，请检查凭据或协议版本');
+    await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
+  } finally {
+    await Promise.all([host.stop(), replacement?.stop()]);
+  }
+});

@@ -87,6 +87,7 @@ describe('每台 host 的插件信息', () => {
     expect(hosts.get(TEST_HOST_ID)?.plugins).toEqual([plugin]);
     hosts.retryNow(TEST_ENDPOINT.address);
     peer.accept({ plugins: [], pluginApi: { level: 2, min: 1 }, safeMode: true });
+    expect(peer.subscriptions(topic)).toHaveLength(1);
     expect(peer.subscriptions(topic)[0]?.cursor).toBeUndefined();
     oldSocket.push({
       t: 'sub.event',

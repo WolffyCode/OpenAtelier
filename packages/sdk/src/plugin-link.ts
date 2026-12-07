@@ -28,3 +28,8 @@ export function pluginLinkOf(
     pageContract !== undefined && plugin.contract !== undefined && pageContract !== plugin.contract;
   return hasMismatch ? 'contract-mismatch' : 'linked';
 }
+
+/** 对接结果是否允许调用；连接在线与服务状态由调用方另外判断。 */
+export function isPluginLinkUsable(link: PluginLink): boolean {
+  return link === 'linked' || link === 'unknown';
+}
