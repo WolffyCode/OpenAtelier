@@ -66,17 +66,3 @@ test('留着的坏了、浏览器不让存：当没留过，不抛错', () => {
   expect(cache.read(KEY)).toBeUndefined();
   expect(cache.lastHostId()).toBeUndefined();
 });
-
-// 守住缓存里不存 revision：它只能来自这次连接里 host 给的快照
-test('存下来的只有声明的版本和值，没有 revision', () => {
-  const cache = createStateCache();
-  cache.write(KEY, { version: 3, value: { limit: 5 } });
-  const key = localStorage.key(0);
-  if (key === null) {
-    throw new Error('没存进去');
-  }
-  expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual({
-    version: 3,
-    value: { limit: 5 },
-  });
-});

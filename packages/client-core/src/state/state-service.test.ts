@@ -471,7 +471,8 @@ describe('连上以后', () => {
     served.set({ value: ['新的'], revision: 5 });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(window.ctx.state.get(recent)).toEqual(['新的']);
-    expect(window.cache.writes).toEqual([{ version: 1, value: ['新的'] }]);
+    // 存下来的只有声明的版本和值，没有 revision：多一个键都不过
+    expect(window.cache.writes).toStrictEqual([{ version: 1, value: ['新的'] }]);
   });
 
   test('host 的值不合本地的声明：记一条日志，get 给默认值', async () => {

@@ -125,6 +125,16 @@ describe('插件机制（真实 host 进程）', () => {
       BROKEN.id,
     ]);
 
+    // 数记在插件状态里（需求 0110）：停用前先记下是多少
+    const beforeDisabling = await call(client, 'state.get', {
+      plugin: DEMO_BACKEND.id,
+      name: 'count',
+    });
+    if (!beforeDisabling.result.ok) {
+      throw new Error('读不到停用前的计数');
+    }
+    const kept = stateSchema.parse(beforeDisabling.result.output).value;
+
     const disabling = await call(client, 'plugins.setEnabled', {
       id: DEMO_BACKEND.id,
       enabled: false,
@@ -144,15 +154,15 @@ describe('插件机制（真实 host 进程）', () => {
       installed.id,
       (plugin) => plugin.id === DEMO_BACKEND.id && plugin.state === 'running',
     );
-    // 数记在插件状态里（需求 0110）：停用再启用不归零，接着停用前的往上加
+    // 停用再启用不归零：启用回来读到的还是停用前的数，加一接着往上
     const resumed = await call(client, 'state.get', {
       plugin: DEMO_BACKEND.id,
       name: 'count',
     });
-    if (!resumed.result.ok) {
-      throw new Error('读不到启用回来后的计数');
-    }
-    const kept = stateSchema.parse(resumed.result.output).value;
+    expect(resumed.result).toEqual({
+      ok: true,
+      output: { value: kept, revision: expect.any(Number) },
+    });
     const afterwards = await call(client, `${DEMO_BACKEND.service}.increment`, {});
     expect(afterwards.result).toEqual({ ok: true, output: { count: kept + 1 } });
 
