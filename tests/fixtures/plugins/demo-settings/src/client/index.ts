@@ -8,25 +8,28 @@ import {
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { LEVEL_KIND, levelModel } from './models/level.ts';
-import { createToggleModel } from './models/toggle.ts';
+import { configuredToggleModel, createToggleModel } from './models/toggle.ts';
 import { createToggleView, FragileView, LevelView } from './views/demo-settings-views.tsx';
 
 /** 要等组件和设置页签的登记表就绪。 */
-export const inject = ['components', 'settingsTabs'];
+export const inject = ['components', 'settingsTabs', 'config'];
 
 const ICON = 'flask-conical';
 
-function toggleCard(type: string, titleKey: 'single' | 'left' | 'top'): ComponentDefinition {
+function toggleCard(
+  model: ReturnType<typeof createToggleModel>,
+  titleKey: 'single' | 'left' | 'top',
+): ComponentDefinition {
   return defineComponent({
-    model: createToggleModel(type),
+    model,
     views: { web: webView(createToggleView(titleKey)) },
     tab: { title: () => messages.ref(titleKey), icon: () => ICON, isDirty: () => false },
   });
 }
 
-const single = toggleCard('alice.demo-settings/single', 'single');
-const left = toggleCard('alice.demo-settings/left', 'left');
-const top = toggleCard('alice.demo-settings/top', 'top');
+const single = toggleCard(configuredToggleModel, 'single');
+const left = toggleCard(createToggleModel('alice.demo-settings/left'), 'left');
+const top = toggleCard(createToggleModel('alice.demo-settings/top'), 'top');
 const fragile = defineComponent({
   model: createToggleModel('alice.demo-settings/fragile'),
   views: { web: webView(FragileView) },

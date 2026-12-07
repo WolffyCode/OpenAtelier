@@ -247,7 +247,7 @@ export class PluginService {
     });
   }
 
-  private stateOf({ entry, half }: Installed): PluginState {
+  private stateOf({ entry, half, configuration }: Installed): PluginState {
     if (entry.blocked !== undefined) {
       return entry.blocked;
     }
@@ -256,6 +256,9 @@ export class PluginService {
     }
     if (!this.shouldRun(entry)) {
       return 'disabled';
+    }
+    if (!configuration.isReady()) {
+      return 'waiting';
     }
     return half === undefined ? 'running' : STATE_OF_PHASE[half.snapshot().phase];
   }

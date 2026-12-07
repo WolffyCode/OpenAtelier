@@ -8,12 +8,18 @@ export class PluginConfig {
   private readonly candidate: PluginCandidate;
   private readonly store: HostConfigService;
   private hasLoaded = false;
+  private isLoading = false;
   private unregister: (() => Promise<void>) | undefined;
   private problems: readonly PluginDiagnostic[] = [];
 
   constructor(candidate: PluginCandidate, store: HostConfigService) {
     this.candidate = candidate;
     this.store = store;
+  }
+
+  /** 配置已经有确定结果（包括失败或没有声明），客户端此时才能开始使用。 */
+  isReady(): boolean {
+    return this.hasLoaded && !this.isLoading;
   }
 
   diagnostics(): readonly PluginDiagnostic[] {
@@ -29,6 +35,7 @@ export class PluginConfig {
     if (loadShared === undefined) {
       return;
     }
+    this.isLoading = true;
     try {
       const shared: unknown = await loadShared();
       if (typeof shared !== 'object' || shared === null || !Object.hasOwn(shared, 'config')) {
@@ -43,13 +50,15 @@ export class PluginConfig {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.problems = [{ code: 'load-failed', params: { field: 'config', message } }];
+    } finally {
+      this.isLoading = false;
     }
   }
 
   async stop(): Promise<void> {
+    this.hasLoaded = false;
     await this.unregister?.();
     this.unregister = undefined;
-    this.hasLoaded = false;
     this.problems = [];
   }
 

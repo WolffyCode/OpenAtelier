@@ -688,3 +688,28 @@ describe('插件配置登记（0109）', () => {
     },
   );
 });
+
+test('重新启用时配置尚未登记完不能先报告 running', async () => {
+  let loads = 0;
+  const pending = Promise.withResolvers<void>();
+  const { plugins, info, root } = await startPlugins([
+    {
+      ...configured,
+      loadShared: async () => {
+        loads += 1;
+        if (loads > 1) {
+          await pending.promise;
+        }
+        return { config: pluginConfig };
+      },
+    },
+  ]);
+  await plugins.setEnabled(configured.id, false);
+  await vi.waitFor(() => expect(() => root.config.get(pluginConfig)).toThrow('没有'));
+  await plugins.setEnabled(configured.id, true);
+  await vi.waitFor(() => expect(loads).toBe(2));
+  expect(info(configured.id).state).toBe('waiting');
+  pending.resolve();
+  await vi.waitFor(() => expect(info(configured.id).state).toBe('running'));
+  expect(root.config.get(pluginConfig)).toEqual({ isOn: false });
+});
