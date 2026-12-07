@@ -66,19 +66,24 @@ describe('工作树的指纹', () => {
 
 describe('凭据对不对得上', () => {
   test('同一棵树、同一套门禁：认', () => {
-    const receipt = writeReceipt('merge');
+    const receipt = writeReceipt({ scope: 'merge', isFull: true });
     expect(readReceipt({ tree: receipt.tree, scope: 'merge' })?.tree).toBe(receipt.tree);
   });
 
   test('树变了：不认', () => {
-    writeReceipt('merge');
+    writeReceipt({ scope: 'merge', isFull: true });
     writeFileSync(join(repo, 'a.txt'), 'changed', 'utf8');
     expect(readReceipt({ tree: worktreeTree(), scope: 'merge' })).toBeUndefined();
   });
 
   test('换了一套门禁：不认', () => {
-    const receipt = writeReceipt('merge');
+    const receipt = writeReceipt({ scope: 'merge', isFull: true });
     expect(readReceipt({ tree: receipt.tree, scope: 'all' })).toBeUndefined();
+  });
+
+  test('凭据写明这一轮是全量还是按改动挑着跑的（需求 0098）', () => {
+    const receipt = writeReceipt({ scope: 'merge', isFull: false });
+    expect(readReceipt({ tree: receipt.tree, scope: 'merge' })?.isFull).toBe(false);
   });
 
   test('从来没跑过：不认', () => {

@@ -44,9 +44,19 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | `pnpm test:desktop`           | Mac 客户端测试，会先构建浏览器端页面                                                                                                                                         |
 | `pnpm check:engine`           | 引擎契约测试和主链路验收；`--engine-version <版本或标签>` 对着 npm 上那个版本跑，`--engine-tarballs <目录>` 对着本地打好的引擎包跑（上游还没发版时预演），仓库里的文件都不变 |
 
-快检（`pnpm check:quick`，交给攒批之前在分支上跑）：10 项静态检查、单测（不带覆盖率，比合并门槛少了覆盖率和端到端）。哪些进合并门槛（攒批时在批次分支上一批跑一遍）：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台；攒批一批跑一次），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
+快检（`pnpm check:quick`，交给攒批之前在分支上跑）：10 项静态检查、单测（不带覆盖率，比合并门槛少了覆盖率和端到端）。快检和合并门槛都按改动挑着跑，见下面「按改动挑测试」。哪些进合并门槛（攒批时在批次分支上一批跑一遍）：10 项静态检查、单测和覆盖率、**Chromium** 端到端；改动碰到引擎插件、host 的入口（`apps/host/src/`）、主链路经过的协议、host-core、客户端的连接和对话、无头客户端、`tests/chain/`、`testkit` 的 Node 半边或锁文件里引擎的包时，再加上引擎契约测试和主链路验收（路径以 `scripts/lib/engine-contract.ts` 为准）。**WebKit** 端到端和 Mac 客户端测试移出了合并门槛，合进 `alpha` 之后在 `alpha` 上跑 `pnpm check:after-merge`（可以放后台；攒批一批跑一次），结果用 `pnpm check:last` 看——WebKit 跑得慢，而且有下面那条「负载尖峰时收不到鼠标输入」的毛病，拦在合并上只会让大家排队等。合到 `beta` 之前要用 `pnpm check:all` 把全部跑一遍，再加 `pnpm test:perf`。细则见 [development.md 的合并门槛和合并后检查](development.md#合并门槛和合并后检查)。
 
 端到端测试按 worktree 的路径算出一个固定端口（4173～5172）来起浏览器端页面，几个 worktree 同时跑也不会抢端口；要指定端口，设环境变量 `OPENATELIER_E2E_PORT`。端口已经被占用时测试直接报错，不会去测别人起的页面。
+
+**按改动挑测试（需求 0098）。** 快检和合并门槛先看这次改了哪些文件（在 `alpha` 上的合并钩子里跟 `HEAD` 比，其余跟和 `alpha` 的合并基点比，含没提交的改动），挑着跑，输出第一段写明挑了什么；规则只写在 `scripts/lib/affected.ts`：
+
+- **跑全量**：改到 `packages/` 下的包、`vendor/`、`apps/` 下的应用、`scripts/`、测试用的插件（`tests/fixtures/plugins/`）、仓库根目录的非 Markdown 文件（配置、锁文件、`package.json`），或者规则不认识的路径；`pnpm check:all` 和加了 `--full` 时也是全量。
+- **只改了插件**：单测跑这个插件和照工作区依赖图依赖它的应用（不带覆盖率）；Chromium 端到端跑这个插件对应的几组（表在 `affected.ts` 里，表里没有的插件端到端跑全量）加两条冒烟（页面能打开且控制台没报错、英文界面列出所有插件登记的卡片）；lint 查同样的包，格式只查改到的文件。
+- **只改了端到端用例**：跑它所在的那一组加冒烟；改到端到端共用的辅助代码就跑全量端到端。Mac 客户端和主链路验收的用例门槛里本来就不跑。
+- **只改了文档**：只跑静态检查，不跑单测和端到端。
+- 类型检查、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定这 8 项静态检查一直查整个仓库；引擎契约测试和主链路验收照上面的规则跟着跑。
+
+挑选只看 `package.json` 里写的依赖，运行时才连上的关系看不到，会漏：两个插件登记了同一个快捷键或命令、外壳的用例里出现某个插件登记的菜单项、用例在运行时读别的包的文件、覆盖率掉到门槛以下。冒烟用例接住注册时报错和卡片清单这两类；其余的由合并后检查接住：凭据里记着这一轮是不是挑着跑的，挑着跑的树（或者找不到凭据的）合进 `alpha` 以后，`pnpm check:after-merge` 再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端，挂了照常马上拉 `fix/` 分支修。怀疑挑漏了，随时 `pnpm check:merge --full`。
 
 重的测试一台机器同一时间只跑一套：门禁（`pnpm check:quick`、`check:merge`、`check:all`、`check:after-merge`）的测试段、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf`、`pnpm check:engine` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。开发时跑一部分（`pnpm test:watch`、`pnpm exec vitest run <路径>`）不拿锁，不用排队。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用；别人拿着时打印「排队中：哪个目录从几点起在跑什么」，等它跑完再开始。拿着锁的进程意外退出没释放，排队的一方发现那个进程已经不在了就把锁接过来。门禁里套着跑的 `test:e2e` 不会自己等自己。
 
@@ -82,7 +92,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 ## 覆盖率
 
-按包设门槛，`pnpm test:coverage` 会检查，合并门槛里包含它：
+按包设门槛，`pnpm test:coverage` 会检查；合并门槛跑全量时包含它，按改动挑着跑时不算覆盖率，合进 `alpha` 以后由合并后检查补跑：
 
 | 范围                                       | 行覆盖率门槛 |
 | ------------------------------------------ | ------------ |
