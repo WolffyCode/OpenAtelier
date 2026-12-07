@@ -592,15 +592,28 @@ describe('插件配置登记（0109）', () => {
   });
 
   test('shared 加载失败只记诊断；后台半失败、重起不清掉配置诊断', async () => {
+    let shouldFail = true;
     const { info, plugins } = await startPlugins([
       {
         ...configured,
         loadShared: async () => {
           throw new Error('共享声明读不出');
         },
-        module: { inject: [], apply: () => undefined },
+        module: {
+          inject: [],
+          apply: () => {
+            if (shouldFail) {
+              shouldFail = false;
+              throw new Error('后台首次失败');
+            }
+          },
+        },
       },
     ]);
+    expect(info(configured.id)).toMatchObject({
+      state: 'failed',
+      diagnostics: [{ code: 'load-failed', params: { field: 'config' } }, { code: 'apply-failed' }],
+    });
     await plugins.reload(configured.id);
     expect(info(configured.id)).toMatchObject({
       state: 'running',
