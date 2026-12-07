@@ -1,5 +1,5 @@
 // 「插件」页签的端到端用的 host 进程入口（需求 0111）：读仓库的出厂清单，去掉内部引擎、换成假对话；再装页面测试构建里
-// 的两个示例第三方插件，和两个故意有问题的第三方插件（后台半 apply 抛错、要的插件接口级别比本机高）。
+// 的三个示例第三方插件（示例卡片、示例设置、后台计数），和两个故意有问题的第三方插件（后台半 apply 抛错、要的插件接口级别比本机高）。
 // 页面的出厂表、示例表里的插件，这台 host 都报，状态才对得上
 import { fileURLToPath } from 'node:url';
 import {
@@ -10,7 +10,7 @@ import {
 import { PLUGIN_API_LEVEL, PLUGIN_MANIFEST_FORMAT, readPluginManifest } from '@openatelier/sdk';
 import { runHostProcess } from '../run-host.ts';
 import { fakeAgentsCandidate } from './fake-agents-candidate.ts';
-import { brokenCandidate } from './plugin-lab.ts';
+import { brokenCandidate, DEMO_BACKEND_DIRECTORY } from './plugin-lab.ts';
 import { testCandidate } from './test-candidates.ts';
 
 const REPOSITORY_ROOT = new URL('../../../../', import.meta.url);
@@ -41,11 +41,12 @@ await runHostProcess(async () => {
     bundledFile: BUNDLED_FILE,
     pluginsRoot: PLUGINS_ROOT,
   });
-  const examples = await Promise.all(
-    EXAMPLE_PLUGIN_DIRECTORIES.map((name) =>
+  const examples = await Promise.all([
+    ...EXAMPLE_PLUGIN_DIRECTORIES.map((name) =>
       readPluginDirectory(fileURLToPath(new URL(`${name}/`, FIXTURES_ROOT))),
     ),
-  );
+    readPluginDirectory(DEMO_BACKEND_DIRECTORY),
+  ]);
   return [
     ...bundled.filter((candidate) => candidate.id !== ENGINE_ID),
     fakeAgentsCandidate,
