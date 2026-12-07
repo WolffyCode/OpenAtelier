@@ -27,14 +27,6 @@ export function isInsideCard(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(CARD_SELECTOR) !== null;
 }
 
-// 卡的内容区由 CardBox 标上（card/card-box.tsx）：画布上的卡和设置里的卡都是它画的
-const CARD_BODY_SELECTOR = '[data-card-body]';
-
-/** 这个事件目标是不是落在某张卡的内容区里（标题栏、缩放把手、卡外都算不是）。 */
-export function isInsideCardBody(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(CARD_BODY_SELECTOR) !== null;
-}
-
 /**
  * 把一张卡的元素摆在某个像素位置：拖动、缩放中直接改 DOM，不等 React 重画，手感才跟得上指针。
  * 松手时也用它把卡摆到最终位置，这样 React 随后画出来的位置跟眼前的一样，不会闪一下。

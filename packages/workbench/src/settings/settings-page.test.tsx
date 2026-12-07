@@ -274,6 +274,11 @@ describe('一排固定的卡', () => {
       new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }),
     );
     expect(deck.scrollLeft).toBe(scrolledTo);
+    // 按着 Shift 才横着挪那一排（需求 0082）
+    inCard.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -120, shiftKey: true, bubbles: true, cancelable: true }),
+    );
+    expect(deck.scrollLeft).toBe(scrolledTo - 120);
   });
 
   test('Esc 从最右边一张张收，收到起始的样子再按就离开设置；画布存的布局没变', async () => {

@@ -176,7 +176,7 @@ export function SettingsPage(props: {
     searchRef.current?.focus();
     searchRef.current?.select();
   }, []);
-  useWheelToHorizontal(deckRef, false);
+  useWheelToHorizontal(deckRef, deckRef, false);
   useArrivals(deckRef, state);
   useSettingsScopes(focusSearch);
   useSearchFocusOnEntry(focusSearch);
