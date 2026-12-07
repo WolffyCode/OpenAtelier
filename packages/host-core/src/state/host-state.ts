@@ -17,8 +17,11 @@ import { STATE_FILES, type StateFiles } from './state-files.ts';
 export interface HostStateOptions {
   /** 数据目录（`OPENATELIER_HOME`）：状态在它下面的 `state/<插件 id>/<状态名>.json`。 */
   readonly home: string;
-  /** 只在插件访问状态时查询已建好的插件服务，不在构造或启动时调用。 */
-  readonly ownerOf?: (fiber: Fiber) => PluginCaller | undefined;
+  /**
+   * 按调用方的 fiber 认插件的唯一入口（插件服务的 `identityOf`），只在插件访问状态时才执行。必填：
+   * 核心没有默认放行的口子，认不出调用方的一律拒。
+   */
+  readonly ownerOf: (fiber: Fiber) => PluginCaller | undefined;
   /** 换状态文件的读写，只给测试用。 */
   readonly files?: StateFiles;
 }
@@ -60,7 +63,7 @@ export class HostStateService extends Service implements StateStore {
     super(ctx, 'state');
     this.directory = join(options.home, STATE_DIRECTORY_NAME);
     this.files = options.files ?? STATE_FILES;
-    this.ownerOf = options.ownerOf ?? (() => undefined);
+    this.ownerOf = options.ownerOf;
     this.logger = ctx.logger('state');
   }
 
