@@ -13,7 +13,16 @@ export const FS_SUGGEST_DEFAULT = 20;
 /** `fs.suggest` 最多几条，照内部引擎的目录建议。 */
 export const FS_SUGGEST_MAX = 100;
 
+/** `fs.icons` 一次最多问几项：一屏看得见的行加上下多画的，够了；再多分几次问。 */
+export const FS_ICONS_MAX = 200;
+
 const pathSchema = z.string().min(1);
+
+/** 图标要多大：`small` 给列表一行（32×32 像素），`large` 给图标视图一格和预览（128×128 像素）。 */
+export const fsIconSizeSchema = z.enum(['small', 'large']);
+
+/** 图标要多大，见 {@link fsIconSizeSchema}。 */
+export type FsIconSize = z.output<typeof fsIconSizeSchema>;
 
 /** 选的、建议的是目录还是文件。 */
 export const fsKindSchema = z.enum(['dir', 'file']);
@@ -198,6 +207,9 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  * 把文件夹挪进、拷进它自己里面回 `INVALID_INPUT`。`trash`、`remove`、`move` 不动盘的根目录、用户的主目录和 host 自己的
  * 数据目录，回 `INVALID_INPUT`。`reveal` 在 host 那台电脑的文件管理器里显示一项，界面只在 host 就是本机时用它。
  * 这台电脑的系统还不会移到废纸篓、不会在文件管理器里显示时，`trash`、`reveal` 回 `UNAVAILABLE`。
+ *
+ * `icons`（需求 0070）按路径给系统里的图标：问的是一批，其中一项不在了只是那一项为 `null`，不让整批失败；
+ * 路径不是绝对路径回 `INVALID_INPUT`，这台电脑的系统还给不了图标时回 `UNAVAILABLE`。
  */
 export const fsContract = defineService('fs', {
   methods: {
@@ -233,6 +245,21 @@ export const fsContract = defineService('fs', {
       risk: 'read',
       describe:
         '带这个访达标签的文件和文件夹（Mac 上靠 Spotlight 找），文件夹在前、按名字排，最多 500 项；别的系统回 UNAVAILABLE',
+    }),
+    icons: defineRpc({
+      input: z.object({
+        paths: z.array(pathSchema).min(1).max(FS_ICONS_MAX),
+        size: fsIconSizeSchema,
+      }),
+      output: z.object({
+        /** 去重后的图：PNG 的 base64。 */
+        images: z.array(z.string().min(1)),
+        /** 跟 `paths` 一一对应：用 `images` 里的第几张；这一项不在了、给不出图时是 `null`。 */
+        icons: z.array(z.number().int().nonnegative().nullable()),
+      }),
+      risk: 'read',
+      describe:
+        '这些项在系统文件管理器里的图标（Mac 上跟访达一样），一批最多 200 项，同样的图只给一份；别的系统回 UNAVAILABLE',
     }),
     suggest: defineRpc({
       input: z.object({

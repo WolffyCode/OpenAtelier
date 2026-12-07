@@ -2,6 +2,7 @@
 import type { FsSort, PickMode } from '@openatelier/sdk';
 import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
 import { LIST_ROW_HEIGHT, listRowsInView } from '../models/visible-range.ts';
 import { EntryName, markClass, ReasonTag, rowStateClass, type RowMarks } from './entry-parts.tsx';
@@ -16,6 +17,7 @@ import type { NameSlot } from './name-box.tsx';
 import { EntryIcon, Glyph, GLYPH } from './picker-icons.tsx';
 import {
   useRevealRow,
+  useShownIcons,
   useScrollViewport,
   useTextContext,
   type PickerViewProps,
@@ -126,6 +128,7 @@ function ListRow(
     readonly actions: RowActions;
     readonly extras: RowExtras;
     readonly now: number;
+    readonly image: EntryImage;
   },
 ): ReactNode {
   const { row, state, actions, extras } = props;
@@ -151,7 +154,7 @@ function ListRow(
     >
       <span className={styles.name} style={{ paddingLeft: (row.depth ?? 0) * INDENT_PX }}>
         <Twisty model={props.model} state={state} row={row} />
-        <EntryIcon entry={row.entry} look={look} />
+        <EntryIcon entry={row.entry} look={look} image={props.image} />
         {renameInput ?? <EntryName name={row.entry.name} hit={row.hit} />}
         <ReasonTag reason={row.disabledReason} />
       </span>
@@ -197,6 +200,11 @@ export function ListView(
   useRevealRow(scrollerRef, { index: focusIndex + shift, height: LIST_ROW_HEIGHT });
   const range = listRowsInView(state.rows.length + shift, viewport);
   const first = Math.max(0, range.first - shift);
+  const shownRows = state.rows.slice(first, range.end - shift);
+  const iconFor = useShownIcons(
+    { model: props.model, state, size: ICON_SIZE.small },
+    shownRows.map((row) => row.entry.path),
+  );
   return (
     <>
       <ListHeader model={props.model} state={state} />
@@ -209,7 +217,7 @@ export function ListView(
       >
         <div className={styles.canvas} style={{ height: range.totalHeight }}>
           {draft === undefined ? null : <DraftRow draft={draft} />}
-          {state.rows.slice(first, range.end - shift).map((row, offset) => (
+          {shownRows.map((row, offset) => (
             <ListRow
               key={row.entry.path}
               model={props.model}
@@ -219,6 +227,7 @@ export function ListView(
               actions={props.actions}
               extras={props.extras}
               now={now}
+              image={iconFor(row.entry.path)}
             />
           ))}
         </div>

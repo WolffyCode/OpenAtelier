@@ -1,15 +1,17 @@
 // 选择器几个视图共用的东西：模型句柄的类型、当前语言的文案、路径怎么写给人看、滚动区域的视野、小提示、点一行做什么
-import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
+import { formatMessage, z, type FsIconSize, type ModelHandleOf } from '@openatelier/sdk';
 import { useDisplayText, useLocale, useText } from '@openatelier/ui';
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useState,
   type MouseEvent,
   type RefObject,
 } from 'react';
 import { messages } from '../../../i18n/messages.ts';
+import { imageOf, type EntryImage } from '../models/entry-icons.ts';
 import { displayPath } from '../models/path-input.ts';
 import { pathContextOf } from '../models/picker-search.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
@@ -68,6 +70,32 @@ export function useScrollViewport(scrollerRef: RefObject<HTMLElement | null>): V
     };
   }, [scrollerRef]);
   return viewport;
+}
+
+/**
+ * 这一处（列表、分栏的一列、预览、搜索结果……）画着 `paths` 这些项、要 `size` 这一档的真实图标（需求 0070）：画的项变了再报，
+ * 卸下时报空，模型合起来缺的问后台。返回查一项该怎么画的函数。
+ */
+export function useShownIcons(
+  props: PickerViewProps & { readonly size: FsIconSize },
+  paths: readonly string[],
+): (path: string) => EntryImage {
+  const { model, state, size } = props;
+  const slot = useId();
+  // 按内容比：每次画都是新数组，内容没变时不再报
+  const pathsKey = JSON.stringify(paths);
+  useEffect(() => {
+    const shown = z.array(z.string()).parse(JSON.parse(pathsKey));
+    void model.dispatch('showIcons', { slot, size, paths: shown });
+  }, [model, slot, size, pathsKey]);
+  useEffect(
+    () => () => {
+      // 关掉选择器时模型先销毁，这一下报空会被拒；那时也没有要问的了，不用管
+      model.dispatch('showIcons', { slot, size, paths: [] }).catch(() => undefined);
+    },
+    [model, slot, size],
+  );
+  return (path) => imageOf(state.icons, size, path);
 }
 
 /** 焦点那一行（图标里是焦点那一格所在的行）不在视野里时滚进来。 */

@@ -1,6 +1,6 @@
 import { createCancellation, hostIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { createFakeFileService, manyFiles } from './fake-file-service.ts';
+import { createFakeFileService, FAKE_ICONS, manyFiles } from './fake-file-service.ts';
 
 const hostId = hostIdSchema.parse('host-a');
 const HOME = '/data/tester';
@@ -204,6 +204,38 @@ describe('假文件服务：看一项、常用位置、建议、建文件夹', (
     ]);
     const unknown = await files.proxy.call('tagged', { hostId, tag: '没有' });
     expect(unknown.entries).toEqual([]);
+  });
+
+  test('图标：默认跟不是 Mac 的 host 一样回 UNAVAILABLE（需求 0070）', async () => {
+    const files = setUp();
+    const paths = [`${HOME}/Developer/notes.txt`];
+    await expect(files.proxy.call('icons', { hostId, paths, size: 'small' })).rejects.toMatchObject(
+      {
+        code: 'UNAVAILABLE',
+      },
+    );
+  });
+
+  test('图标：打开以后按种类给固定的图，同样的只给一份；不在的是 null', async () => {
+    const files = createFakeFileService({
+      hostId,
+      home: HOME,
+      hasIcons: true,
+      entries: {
+        [`${HOME}/a.md`]: 'file',
+        [`${HOME}/b.md`]: 'file',
+        [`${HOME}/Folder`]: 'dir',
+        [`${HOME}/Tool.app`]: { kind: 'package' },
+        [`${HOME}/link`]: { kind: 'symlink', linkTarget: 'missing' },
+      },
+    });
+    const names = ['a.md', 'Folder', 'b.md', 'gone', 'Tool.app', 'link'];
+    const paths = names.map((name) => `${HOME}/${name}`);
+    const result = await files.proxy.call('icons', { hostId, paths, size: 'large' });
+    expect(result).toEqual({
+      images: [FAKE_ICONS.document, FAKE_ICONS.folder, FAKE_ICONS.app, FAKE_ICONS.link],
+      icons: [0, 1, 0, null, 2, 3],
+    });
   });
 
   test('failWith：之后调这个方法都回那个错误，null 恢复', async () => {

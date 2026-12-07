@@ -2,6 +2,7 @@
 import { formatMessage } from '@openatelier/sdk';
 import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import type { PickerColumn } from '../models/picker-columns.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
 import { LIST_ROW_HEIGHT, listRowsInView } from '../models/visible-range.ts';
@@ -11,6 +12,7 @@ import {
   usePathDisplay,
   useRevealRow,
   useScrollViewport,
+  useShownIcons,
   useTextContext,
   type PickerViewProps,
 } from './picker-hooks.ts';
@@ -67,6 +69,7 @@ function ColumnRow(
     readonly row: PickerRow;
     readonly index: number;
     readonly clicks: ReturnType<typeof useColumnClicks>;
+    readonly image: EntryImage;
   },
 ): ReactNode {
   const { row, state, column, clicks } = props;
@@ -90,7 +93,7 @@ function ColumnRow(
       onDoubleClick={() => clicks.open(row)}
       onContextMenu={rowMenuHandler((point) => clicks.menu(row, point))}
     >
-      <EntryIcon entry={row.entry} look={entryLook(row.entry)} />
+      <EntryIcon entry={row.entry} look={entryLook(row.entry)} image={props.image} />
       <EntryName name={row.entry.name} hit={row.hit} />
       <ReasonTag reason={row.disabledReason} />
       {canOpen ? <Glyph name={GLYPH.chevron} className={styles.chevron} /> : null}
@@ -119,6 +122,11 @@ function Column(props: ColumnProps): ReactNode {
   const markedIndex = column.rows.findIndex((row) => row.entry.path === marked);
   useRevealRow(scrollerRef, { index: markedIndex, height: LIST_ROW_HEIGHT });
   const range = listRowsInView(column.rows.length, viewport);
+  const shownRows = column.rows.slice(range.first, range.end);
+  const iconFor = useShownIcons(
+    { model: props.model, state, size: ICON_SIZE.small },
+    shownRows.map((row) => row.entry.path),
+  );
   return (
     <div
       ref={scrollerRef}
@@ -128,13 +136,14 @@ function Column(props: ColumnProps): ReactNode {
     >
       <ColumnNote column={column} />
       <div className={styles.canvas} style={{ height: range.totalHeight }}>
-        {column.rows.slice(range.first, range.end).map((row, offset) => (
+        {shownRows.map((row, offset) => (
           <ColumnRow
             key={row.entry.path}
             {...props}
             row={row}
             index={range.first + offset}
             clicks={clicks}
+            image={iconFor(row.entry.path)}
           />
         ))}
       </div>
@@ -149,7 +158,12 @@ function Preview(props: PickerViewProps): ReactNode {
   const display = usePathDisplay(state);
   const [now] = useState(() => Date.now());
   const row = state.rows.find((each) => each.entry.path === state.selection.focus);
-  if (row === undefined || state.selection.selected.size !== 1) {
+  const isPreviewing = row !== undefined && state.selection.selected.size === 1;
+  const iconFor = useShownIcons(
+    { model: props.model, state, size: ICON_SIZE.large },
+    isPreviewing ? [row.entry.path] : [],
+  );
+  if (!isPreviewing) {
     return null;
   }
   const { entry } = row;
@@ -163,7 +177,7 @@ function Preview(props: PickerViewProps): ReactNode {
   const detail = isFolder(entry) ? count : formatSize(entry, context);
   return (
     <div className={styles.preview}>
-      <PreviewIcon look={entryLook(entry)} />
+      <PreviewIcon look={entryLook(entry)} image={iconFor(entry.path)} />
       <div className={styles.previewName}>{entry.name}</div>
       <div>
         {formatMessage(context.text.previewSummary, { kind: kindLabel(entry, context), detail })}

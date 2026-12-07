@@ -1,8 +1,10 @@
 // 选择器自己的一套图标，照效果稿：左栏、工具栏用的线条图标，每一项的小图标，图标视图里的大图标（文件夹实心浅蓝，
-// 文件画成一页纸、底下写扩展名）。V1 不传文件内容，不做缩略图
+// 文件画成一页纸、底下写扩展名）。后台给得了时每一项用系统里的真实图标（需求 0070），这套是给不了时的样子。
+// V1 不传文件内容，不做缩略图
 import { joinClassNames } from '@openatelier/ui';
 import type { FsEntry } from '@openatelier/sdk';
 import type { ReactNode } from 'react';
+import type { EntryImage } from '../models/entry-icons.ts';
 import { extensionOf, type EntryLook } from './entry-text.ts';
 import styles from './picker.module.css';
 
@@ -127,6 +129,11 @@ const MAX_EXTENSION_LETTERS = 4;
 const TILE_EXTENSION_X = 25.5;
 const TILE_EXTENSION_Y = 39.5;
 const CENTERED = 'middle';
+// 真实图标只是装饰：名字就写在旁边
+const DECORATIVE_ALT = '';
+// 新建时那一项还没建到盘上，没有真实图标
+const NOT_ON_DISK: EntryImage = 'glyph';
+const FOLDER_LOOK: EntryLook = 'dir';
 
 const ICON_OF_LOOK: Readonly<Record<EntryLook, GlyphName>> = {
   dir: 'folder',
@@ -164,20 +171,49 @@ export function Glyph(props: {
   );
 }
 
-/** 没权限的带锁，链接带箭头；都没有时不画。 */
-function badgeOf(entry: FsEntry): GlyphName | undefined {
+/** 没权限的带锁；链接只在画线条图标时带箭头（系统的图标自己带小箭头）；都没有时不画。 */
+function badgeOf(entry: FsEntry, image: EntryImage): GlyphName | undefined {
   if (!entry.readable) {
     return 'lock';
   }
-  return entry.kind === 'symlink' ? 'link' : undefined;
+  const isLink = entry.kind === 'symlink';
+  return isLink && image === 'glyph' ? 'link' : undefined;
 }
 
-/** 列表、分栏里每一项前面的小图标，按种类上色，角上是锁或链接的小标记。 */
-export function EntryIcon(props: { readonly entry: FsEntry; readonly look: EntryLook }): ReactNode {
-  const badge = badgeOf(props.entry);
+/** 系统给的真实图标。不让拖：拖的是整行。 */
+function RealIcon(props: {
+  readonly url: string;
+  readonly className: string | undefined;
+}): ReactNode {
+  return <img src={props.url} alt={DECORATIVE_ALT} draggable={false} className={props.className} />;
+}
+
+/** 一行前面的小图标本身：真实图标、线条图标，或者还在问时空着。 */
+function SmallArt(props: { readonly look: EntryLook; readonly image: EntryImage }): ReactNode {
+  const { image } = props;
+  if (image === 'pending') {
+    return null;
+  }
+  if (image === 'glyph') {
+    return <Glyph name={ICON_OF_LOOK[props.look]} />;
+  }
+  return <RealIcon url={image.url} className={styles.entryImage} />;
+}
+
+/**
+ * 列表、分栏、搜索结果里每一项前面的小图标：`image` 是后台给的真实图标，不给时（新建着的那一项）画线条图标，
+ * 按种类上色；角上是锁或链接的小标记。
+ */
+export function EntryIcon(props: {
+  readonly entry: FsEntry;
+  readonly look: EntryLook;
+  readonly image?: EntryImage;
+}): ReactNode {
+  const image = props.image ?? NOT_ON_DISK;
+  const badge = badgeOf(props.entry, image);
   return (
     <span className={joinClassNames(styles.entryIcon, LOOK_CLASS[props.look])}>
-      <Glyph name={ICON_OF_LOOK[props.look]} />
+      <SmallArt look={props.look} image={image} />
       {badge === undefined ? null : (
         <span className={styles.entryBadge}>
           <Glyph name={badge} />
@@ -187,11 +223,31 @@ export function EntryIcon(props: { readonly entry: FsEntry; readonly look: Entry
   );
 }
 
-/** 分栏预览里的大图标：跟小图标同一个样子，放大。 */
-export function PreviewIcon(props: { readonly look: EntryLook }): ReactNode {
+/** 只知道是目录的一项（后台建议的别处的目录、打的路径下面的子目录）前面的小图标。 */
+export function FolderIcon(props: { readonly image: EntryImage }): ReactNode {
+  return (
+    <span className={joinClassNames(styles.entryIcon, LOOK_CLASS[FOLDER_LOOK])}>
+      <SmallArt look={FOLDER_LOOK} image={props.image} />
+    </span>
+  );
+}
+
+/** 分栏预览里的大图标：真实图标的大图；画线条图标时跟小图标同一个样子，放大。 */
+export function PreviewIcon(props: {
+  readonly look: EntryLook;
+  readonly image: EntryImage;
+}): ReactNode {
+  const { image } = props;
+  if (typeof image === 'object') {
+    return (
+      <span className={styles.previewIcon}>
+        <RealIcon url={image.url} className={styles.previewImage} />
+      </span>
+    );
+  }
   return (
     <span className={joinClassNames(styles.previewIcon, LOOK_CLASS[props.look])}>
-      <Glyph name={ICON_OF_LOOK[props.look]} />
+      {image === 'glyph' ? <Glyph name={ICON_OF_LOOK[props.look]} /> : null}
     </span>
   );
 }
@@ -260,12 +316,35 @@ function BigFile(props: { readonly entry: FsEntry; readonly look: EntryLook }): 
   );
 }
 
-/** 图标视图里一格的大图标：文件夹实心浅蓝，文件是一页纸、底下写扩展名，角上是锁或链接的小标记。 */
-export function TileIcon(props: { readonly entry: FsEntry; readonly look: EntryLook }): ReactNode {
-  const badge = badgeOf(props.entry);
+function TileArt(props: {
+  readonly entry: FsEntry;
+  readonly look: EntryLook;
+  readonly image: EntryImage;
+}): ReactNode {
+  const { image } = props;
+  if (image === 'pending') {
+    return null;
+  }
+  if (image !== 'glyph') {
+    return <RealIcon url={image.url} className={styles.tileImage} />;
+  }
+  return props.look === 'dir' ? <BigFolder /> : <BigFile entry={props.entry} look={props.look} />;
+}
+
+/**
+ * 图标视图里一格的大图标：后台给的真实图标；画线条图标时文件夹实心浅蓝，文件是一页纸、底下写扩展名。
+ * 角上是锁或链接的小标记。
+ */
+export function TileIcon(props: {
+  readonly entry: FsEntry;
+  readonly look: EntryLook;
+  readonly image?: EntryImage;
+}): ReactNode {
+  const image = props.image ?? NOT_ON_DISK;
+  const badge = badgeOf(props.entry, image);
   return (
     <span className={styles.tileIcon}>
-      {props.look === 'dir' ? <BigFolder /> : <BigFile entry={props.entry} look={props.look} />}
+      <TileArt entry={props.entry} look={props.look} image={image} />
       {badge === undefined ? null : (
         <span className={styles.tileBadge}>
           <Glyph name={badge} />

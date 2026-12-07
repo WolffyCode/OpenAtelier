@@ -74,7 +74,7 @@ export function fakeHosts(ids: readonly HostId[]): HostConnections {
   };
 }
 
-/** {@link openPicker} 的搭建：目录树、访达侧栏的个人收藏和标签、记忆、延迟、连着哪几台电脑。 */
+/** {@link openPicker} 的搭建：目录树、访达侧栏的个人收藏和标签、记忆、延迟、连着哪几台电脑、给不给图标。 */
 export interface PickerSetup {
   readonly entries?: Readonly<Record<string, FakeEntrySpec>>;
   readonly favorites?: readonly Place[];
@@ -82,6 +82,8 @@ export interface PickerSetup {
   readonly memory?: PickerMemory;
   readonly delayMs?: number;
   readonly hosts?: HostConnections;
+  /** 假后台给不给图标；不给时跟不是 Mac 的 host 一样。 */
+  readonly hasIcons?: boolean;
 }
 
 /** 起一个选择器模型：用法是选目录、读 `hostId` 那台的假文件服务，`options` 覆盖默认的入参。 */
@@ -93,6 +95,7 @@ export async function openPicker(options: Partial<PickOptions> = {}, setup: Pick
     delayMs: setup.delayMs ?? 0,
     ...(setup.favorites === undefined ? {} : { favorites: setup.favorites }),
     ...(setup.tags === undefined ? {} : { tags: setup.tags }),
+    ...(setup.hasIcons === undefined ? {} : { hasIcons: setup.hasIcons }),
   });
   const recorded = recordOverlays();
   const memory = setup.memory ?? createPickerMemory();

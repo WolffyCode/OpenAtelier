@@ -3,14 +3,20 @@
 import { formatMessage, type FsSuggestion } from '@openatelier/sdk';
 import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
 import type { ReactNode } from 'react';
+import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import { isPathInput } from '../models/path-input.ts';
 import type { PickerRow } from '../models/picker-rows.ts';
 import type { PathChild } from '../models/picker-search.ts';
 import type { PickerState } from '../models/picker-session.ts';
 import { EntryName, ReasonTag } from './entry-parts.tsx';
 import { entryLook } from './entry-text.ts';
-import { usePathDisplay, useTextContext, type PickerViewProps } from './picker-hooks.ts';
-import { EntryIcon, Glyph, GLYPH } from './picker-icons.tsx';
+import {
+  usePathDisplay,
+  useShownIcons,
+  useTextContext,
+  type PickerViewProps,
+} from './picker-hooks.ts';
+import { EntryIcon, FolderIcon, Glyph, GLYPH } from './picker-icons.tsx';
 import styles from './picker.module.css';
 
 const LISTBOX_ROLE = 'listbox';
@@ -70,6 +76,7 @@ function HitLabel(props: { readonly label: string; readonly hits: readonly numbe
 
 function ResultRow(props: {
   readonly item: ResultItem;
+  readonly image: EntryImage;
   readonly isActive: boolean;
   readonly onOpen: (item: ResultItem) => void;
 }): ReactNode {
@@ -87,7 +94,7 @@ function ResultRow(props: {
       )}
       onClick={() => props.onOpen(item)}
     >
-      <ResultContent item={item} />
+      <ResultContent item={item} image={props.image} />
     </div>
   );
 }
@@ -99,12 +106,15 @@ function labelOf(item: ResultItem): string {
   return item.kind === 'elsewhere' ? item.suggestion.label : item.child.name;
 }
 
-function ResultContent(props: { readonly item: ResultItem }): ReactNode {
+function ResultContent(props: {
+  readonly item: ResultItem;
+  readonly image: EntryImage;
+}): ReactNode {
   const { item } = props;
   if (item.kind === 'here') {
     return (
       <>
-        <EntryIcon entry={item.row.entry} look={entryLook(item.row.entry)} />
+        <EntryIcon entry={item.row.entry} look={entryLook(item.row.entry)} image={props.image} />
         <EntryName name={item.row.entry.name} hit={item.row.hit} />
         <ReasonTag reason={item.row.disabledReason} />
       </>
@@ -114,9 +124,7 @@ function ResultContent(props: { readonly item: ResultItem }): ReactNode {
   const hits = item.kind === 'elsewhere' ? item.suggestion.hits : [];
   return (
     <>
-      <span className={joinClassNames(styles.entryIcon, styles.lookDir)}>
-        <Glyph name={GLYPH.folder} />
-      </span>
+      <FolderIcon image={props.image} />
       <HitLabel label={label} hits={hits} />
     </>
   );
@@ -157,6 +165,7 @@ function Section(props: {
   readonly offset: number;
   readonly activeIndex: number;
   readonly onOpen: (item: ResultItem) => void;
+  readonly iconFor: (path: string) => EntryImage;
 }): ReactNode {
   return (
     <>
@@ -164,6 +173,7 @@ function Section(props: {
         <ResultRow
           key={keyOf(item)}
           item={item}
+          image={props.iconFor(keyOf(item))}
           isActive={props.offset + index === props.activeIndex}
           onOpen={props.onOpen}
         />
@@ -172,7 +182,7 @@ function Section(props: {
   );
 }
 
-function PathResults(props: ResultsProps): ReactNode {
+function PathResults(props: ResultsBodyProps): ReactNode {
   const { state } = props;
   const { text } = useTextContext();
   const items = resultItemsOf(state);
@@ -185,12 +195,18 @@ function PathResults(props: ResultsProps): ReactNode {
           {text.pathChildren}
         </SectionHeading>
       )}
-      <Section items={items} offset={0} activeIndex={props.activeIndex} onOpen={props.onOpen} />
+      <Section
+        items={items}
+        offset={0}
+        activeIndex={props.activeIndex}
+        onOpen={props.onOpen}
+        iconFor={props.iconFor}
+      />
     </>
   );
 }
 
-function NameResults(props: ResultsProps): ReactNode {
+function NameResults(props: ResultsBodyProps): ReactNode {
   const { state } = props;
   const { text, locale } = useTextContext();
   const items = resultItemsOf(state);
@@ -211,7 +227,13 @@ function NameResults(props: ResultsProps): ReactNode {
           {formatMessage(text.nothingHere, { query: state.query.trim() })}
         </div>
       ) : null}
-      <Section items={here} offset={0} activeIndex={props.activeIndex} onOpen={props.onOpen} />
+      <Section
+        items={here}
+        offset={0}
+        activeIndex={props.activeIndex}
+        onOpen={props.onOpen}
+        iconFor={props.iconFor}
+      />
       <SectionHeading isBusy={!isAnswered}>
         {host === undefined
           ? text.searchElsewhere
@@ -225,6 +247,7 @@ function NameResults(props: ResultsProps): ReactNode {
         offset={here.length}
         activeIndex={props.activeIndex}
         onOpen={props.onOpen}
+        iconFor={props.iconFor}
       />
     </>
   );
@@ -235,17 +258,29 @@ interface ResultsProps extends PickerViewProps {
   readonly onOpen: (item: ResultItem) => void;
 }
 
-/** 搜索结果。 */
+interface ResultsBodyProps extends ResultsProps {
+  readonly iconFor: (path: string) => EntryImage;
+}
+
+/** 搜索结果；每一项前面是真实图标（结果最多几十项，都要）。 */
 export function SearchResults(props: ResultsProps): ReactNode {
   const { text } = useTextContext();
   const isPath = isPathInput(props.state.query.trim());
+  const iconFor = useShownIcons(
+    { ...props, size: ICON_SIZE.small },
+    resultItemsOf(props.state).map(keyOf),
+  );
   return (
     <div
       role={LISTBOX_ROLE}
       aria-label={text.searchResults}
       className={joinClassNames(styles.results, subtleScrollbar)}
     >
-      {isPath ? <PathResults {...props} /> : <NameResults {...props} />}
+      {isPath ? (
+        <PathResults {...props} iconFor={iconFor} />
+      ) : (
+        <NameResults {...props} iconFor={iconFor} />
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   type pickOptionsSchema,
   type z,
 } from '@openatelier/sdk';
+import { EntryIcons, NO_ICONS, type IconTable, type ShownIcons } from './entry-icons.ts';
 import { pathsInside, withExpandedRows } from './expanded-rows.ts';
 import {
   FileOperations,
@@ -83,7 +84,7 @@ export type TaggedView =
  * `suggestions` 是搜索框里问后台的「其他位置」，`pathLookup` 是打的是路径时看到的样子；不在用时是 `null`。
  * `clipboard` 是选择器的剪贴板，`conflict` 是粘贴时重名、等用户答怎么办的那一项，`busy` 是正在做的文件操作（需求 0047）。
  * `places` 是后台给的左栏（个人收藏、位置、标签和常用目录的路径），还没到是 `null`；`tagged` 是左栏点了的标签和带它的项，
- * 不看标签时是 `null`。
+ * 不看标签时是 `null`。`icons` 是问到的每一项的真实图标（需求 0070）。
  */
 export interface PickerState extends PickerPreferences {
   readonly options: PickerParams;
@@ -110,6 +111,7 @@ export interface PickerState extends PickerPreferences {
   readonly conflict: { readonly name: string } | null;
   readonly busy: PickerBusy | null;
   readonly tagged: TaggedView | null;
+  readonly icons: IconTable;
 }
 
 /** 选择器的命令拿到的上下文。 */
@@ -181,6 +183,7 @@ export class PickerSession implements OperationHost {
   // 分栏里进了一个还没读完的目录：读到第一页时选中它的第一项（访达也这样）
   private selectFirstIn: string | null = null;
   private side: SideListings | undefined;
+  private icons: EntryIcons | undefined;
 
   constructor(deps: {
     readonly ctx: Context;
@@ -226,6 +229,7 @@ export class PickerSession implements OperationHost {
       conflict: null,
       busy: null,
       tagged: null,
+      icons: NO_ICONS,
     });
   }
 
@@ -238,6 +242,12 @@ export class PickerSession implements OperationHost {
       logError: this.logError,
       instanceSignal: self.signal,
       onChange: (sideListings) => this.update(self, { sideListings }),
+    });
+    this.icons = new EntryIcons({
+      fs: this.ctx.fs,
+      logError: this.logError,
+      instanceSignal: self.signal,
+      onChange: (icons) => this.update(self, { icons }),
     });
     const hosts = this.ctx.get('hosts');
     if (hosts === undefined) {
@@ -496,6 +506,11 @@ export class PickerSession implements OperationHost {
       });
   }
 
+  /** 一处视图报上它此刻画着的项，缺图标的问后台（需求 0070）。命令马上返回。 */
+  showIcons(shown: ShownIcons, context: PickerContext): void {
+    this.icons?.show(context.getState().hostId, shown);
+  }
+
   /** 从标签的列表回到当前目录。 */
   leaveTag(context: PickerContext): void {
     this.taggedCalls.stop();
@@ -559,6 +574,7 @@ export class PickerSession implements OperationHost {
     }
     this.side?.clear();
     this.taggedCalls.stop();
+    this.icons?.reset();
     this.update(context, {
       hostId,
       back: [],

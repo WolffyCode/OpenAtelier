@@ -39,6 +39,27 @@ const FAVORITE_FOLDERS: readonly { readonly name: string; readonly kind: Place['
   { name: 'Downloads', kind: 'downloads' },
 ];
 const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * 假文件服务打开图标（`hasIcons`）时按种类给的图：各是一个像素的 PNG（base64），颜色不同，测试拿它认出画的是哪一种。
+ * 文件夹、文件、`.app` 这类包、符号链接各一种（真的 host 上链接的图标带系统的小箭头，跟它指的东西不一样）。
+ */
+export const FAKE_ICONS = {
+  folder:
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMIWPDsPwAF8ALWyWWG/QAAAABJRU5ErkJggg==',
+  document:
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGN4/fr1fwAJRwPB7c7o1AAAAABJRU5ErkJggg==',
+  app: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOoOFHxHwAGLAK4ZzA9RwAAAABJRU5ErkJggg==',
+  link: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGM4sSDgPwAGpAK4JbRKwAAAAABJRU5ErkJggg==',
+} as const;
+
+const FAKE_ICON_OF_KIND: Readonly<Record<FsEntry['kind'], string>> = {
+  dir: FAKE_ICONS.folder,
+  file: FAKE_ICONS.document,
+  package: FAKE_ICONS.app,
+  symlink: FAKE_ICONS.link,
+  other: FAKE_ICONS.document,
+};
 // 造出来的大目录里，第 n 个文件在这个时刻之后 n 秒修改
 const GENERATED_MTIME_BASE = Date.parse('2026-01-01T00:00:00Z');
 const MS_PER_SECOND = 1000;
@@ -78,6 +99,8 @@ export interface FakeFileServiceOptions {
   readonly tags?: readonly FakeTag[];
   /** 每次调用等多少毫秒再回；不给时是 0，也要等到下一轮才回，跟真的网络一样不会同步回来。 */
   readonly delayMs?: number;
+  /** 给不给图标：不给时（默认）`icons` 跟不是 Mac 的 host 一样回 `UNAVAILABLE`；给时按种类回 {@link FAKE_ICONS} 里的图。 */
+  readonly hasIcons?: boolean;
 }
 
 /** 假文件服务收到的一次调用：方法、入参（不带 hostId），以及结局。 */
@@ -230,11 +253,13 @@ class FakeFileTree {
   private readonly home: string;
   private readonly favorites: readonly Place[] | undefined;
   private readonly tags: readonly FakeTag[];
+  private readonly hasIcons: boolean;
 
   constructor(options: FakeFileServiceOptions) {
     this.home = options.home;
     this.favorites = options.favorites;
     this.tags = options.tags ?? [];
+    this.hasIcons = options.hasIcons ?? false;
     this.add(ROOT, 'dir');
     this.add(options.home, 'dir');
     for (const [path, spec] of Object.entries(options.entries ?? {})) {
@@ -247,6 +272,7 @@ class FakeFileTree {
     stat: (input) => this.requireNode(parseInput(fsContract.methods.stat.input, input).path).entry,
     places: () => this.places(),
     tagged: (input) => this.tagged(parseInput(fsContract.methods.tagged.input, input).tag),
+    icons: (input) => this.icons(parseInput(fsContract.methods.icons.input, input).paths),
     suggest: (input) => this.suggest(parseInput(fsContract.methods.suggest.input, input)),
     mkdir: (input) => this.mkdir(parseInput(fsContract.methods.mkdir.input, input)),
     createFile: (input) => this.createFile(parseInput(fsContract.methods.createFile.input, input)),
@@ -374,6 +400,18 @@ class FakeFileTree {
       .flatMap((path) => this.nodes.get(path)?.entry ?? [])
       .toSorted(compareBy({ by: 'name', dir: 'asc' }));
     return { entries, isTruncated: false };
+  }
+
+  private icons(paths: readonly string[]) {
+    if (!this.hasIcons) {
+      throw remoteError('UNAVAILABLE', '假文件服务没打开图标，跟不是 Mac 的 host 一样');
+    }
+    const drawn = paths.map((path) => {
+      const node = this.nodes.get(path);
+      return node === undefined ? null : FAKE_ICON_OF_KIND[node.entry.kind];
+    });
+    const images = [...new Set(drawn.filter((image) => image !== null))];
+    return { images, icons: drawn.map((image) => (image === null ? null : images.indexOf(image))) };
   }
 
   private suggest(input: z.output<typeof fsContract.methods.suggest.input>) {
@@ -583,7 +621,7 @@ function waitFor(delayMs: number, options: CallOptions | undefined): Promise<voi
 }
 
 /**
- * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`suggest`，`mkdir`、`createFile`、
+ * 建一个假文件服务：按给的目录树回 `list`（分页、排序、隐藏、过滤）、`stat`、`places`、`tagged`、`icons`（要打开）、`suggest`，`mkdir`、`createFile`、
  * `move`、`copy`、`trash`、`remove` 改的是它内存里的目录树（规则照 host），`reveal` 只记下来；入参出参都按文件契约校验；能设延迟，调用方的取消信号一到就回 `CANCELED`。`watchDir` 不推任何变化。给插件的模型测试和测试构建用。
  */
 export function createFakeFileService(options: FakeFileServiceOptions): FakeFileService {
