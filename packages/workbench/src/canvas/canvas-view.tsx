@@ -390,7 +390,7 @@ export function CanvasView(props: {
     onError: reportError,
   });
   const isMaximized = state.maximizedCardId !== null;
-  useWheelToHorizontal(viewportRef, isMaximized);
+  useWheelToHorizontal(areaRef, viewportRef, isMaximized);
   useEscapeToRestore(canvas, isMaximized, reportError);
   const layout = layoutOf(state, { metrics, viewCol, areaSize });
   useScrollAlignedWhileMaximized(viewportRef, { isMaximized, viewCol, metrics });

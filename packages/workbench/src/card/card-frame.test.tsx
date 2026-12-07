@@ -478,6 +478,18 @@ describe('窄卡的标题栏', () => {
     strip.dispatchEvent(pastTheEnd);
     expect(pastTheEnd.defaultPrevented).toBe(true);
     expect(canvasViewport().scrollLeft).toBe(0);
+    // 按着 Shift 归画布（需求 0082）
+    const stripBefore = strip.scrollLeft;
+    strip.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: TEST_GRID.colPx,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await expect.poll(() => canvasViewport().scrollLeft).toBe(TEST_GRID.colPx);
+    expect(strip.scrollLeft).toBe(stripBefore);
   });
 });
 

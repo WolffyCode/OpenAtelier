@@ -3,7 +3,7 @@ import { startWorkbench, type GridRect } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { pressAndDrag } from '../pointer-testing.ts';
+import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import { CARD_GAP, GRID_PAD } from './grid-geometry.ts';
 import {
@@ -80,6 +80,14 @@ async function fillNoteWithLongLine(cardId: CardId): Promise<HTMLTextAreaElement
   textArea.wrap = 'off';
   await userEvent.fill(textBox, '很长的一行字'.repeat(80));
   return textArea;
+}
+
+function headerOf(cardId: CardId): Element {
+  const header = cardElement(cardId).querySelector('[data-card-header]');
+  if (header === null) {
+    throw new Error('卡上没有标题栏');
+  }
+  return header;
 }
 
 function gridDots(): HTMLElement {
@@ -292,16 +300,53 @@ describe('网格点', () => {
 });
 
 describe('横向滚动', () => {
-  test('鼠标滚轮竖着滚变成画布横滚；横着滚的不管，交给浏览器', async () => {
+  test('没按 Shift、不在拖动：空白处、标题栏上竖着滚、触控板横扫，画布都不动（需求 0082）', async () => {
     const { runtime } = await renderWorkbench();
-    await placeCard(runtime, SMALL_CARD);
+    const cardId = await placeCard(runtime, SMALL_CARD);
+    await placeCard(runtime, { col: 40, row: 0, w: 6, h: 6 });
     const viewport = canvasViewport();
     const vertical = fireWheel(scrollContent(), { deltaY: 120 });
     expect(vertical.defaultPrevented).toBe(true);
-    expect(viewport.scrollLeft).toBe(120);
-    const horizontal = fireWheel(scrollContent(), { deltaX: 90, deltaY: 10 });
-    expect(horizontal.defaultPrevented).toBe(false);
-    expect(viewport.scrollLeft).toBe(120);
+    const swipe = fireWheel(scrollContent(), { deltaX: 90, deltaY: 10 });
+    expect(swipe.defaultPrevented).toBe(true);
+    fireWheel(headerOf(cardId), { deltaY: 80 });
+    expect(viewport.scrollLeft).toBe(0);
+  });
+
+  test('按住 Shift 滚：卡片内容上、标题栏、空白处，画布都横着走，内容不动（需求 0082）', async () => {
+    const { runtime } = await renderWorkbench();
+    const cardId = await placeCard(runtime, SMALL_CARD);
+    await placeCard(runtime, { col: 40, row: 0, w: 6, h: 6 });
+    const textArea = await fillNoteWithLines(cardId);
+    textArea.scrollTop = 0;
+    const viewport = canvasViewport();
+    const onContent = fireWheel(textArea, { deltaY: 100, shiftKey: true });
+    expect(onContent.defaultPrevented).toBe(true);
+    expect(viewport.scrollLeft).toBe(100);
+    expect(textArea.scrollTop).toBe(0);
+    fireWheel(headerOf(cardId), { deltaY: 50, shiftKey: true });
+    expect(viewport.scrollLeft).toBe(150);
+    // Mac 上按着 Shift 的鼠标滚轮，系统已经换成了横着的
+    fireWheel(scrollContent(), { deltaX: 30, shiftKey: true });
+    expect(viewport.scrollLeft).toBe(180);
+  });
+
+  test('拖着卡时指针停在别的卡上滚：画布横着走，那张卡的内容不动（需求 0082）', async () => {
+    const { runtime } = await renderWorkbench();
+    const dragged = await placeCard(runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const other = await placeCard(runtime, { col: 8, row: 0, w: 8, h: 8 });
+    await placeCard(runtime, { col: 40, row: 0, w: 6, h: 6 });
+    const textArea = await fillNoteWithLines(other);
+    textArea.scrollTop = 0;
+    const from = centerOf(headerOf(dragged));
+    const over = centerOf(textArea);
+    pressAndDrag(headerOf(dragged), from, over);
+    const wheel = fireWheel(textArea, { deltaY: 90 });
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(canvasViewport().scrollLeft).toBe(90);
+    expect(textArea.scrollTop).toBe(0);
+    await userEvent.keyboard('{Escape}');
+    releasePointer(over);
   });
 
   test('卡片内容里竖着滚只归内容：滚得动、滚到顶、滚到底，画布都不动', async () => {
@@ -331,7 +376,7 @@ describe('横向滚动', () => {
     expect(canvasViewport().scrollLeft).toBe(0);
   });
 
-  test('卡片内容里有能横着滚的：横着扫归它，滚到头了拦下，不让这一下传给画布', async () => {
+  test('卡片内容里有能横着滚的：横着扫归它，滚到头了拦下，画布不动', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, SMALL_CARD);
     await placeCard(runtime, { col: 40, row: 0, w: 6, h: 6 });
@@ -342,34 +387,7 @@ describe('横向滚动', () => {
     textArea.scrollLeft = textArea.scrollWidth;
     const pastTheEnd = fireWheel(textArea, { deltaX: 90, deltaY: 10 });
     expect(pastTheEnd.defaultPrevented).toBe(true);
-    const shiftPastTheEnd = fireWheel(textArea, { deltaY: 90, shiftKey: true });
-    expect(shiftPastTheEnd.defaultPrevented).toBe(true);
     expect(canvasViewport().scrollLeft).toBe(0);
-  });
-
-  test('卡片内容里没有能横着滚的：横着扫交给浏览器滚画布，按住 Shift 竖着滚变成画布横滚', async () => {
-    const { runtime } = await renderWorkbench();
-    const cardId = await placeCard(runtime, SMALL_CARD);
-    await placeCard(runtime, { col: 40, row: 0, w: 6, h: 6 });
-    const textArea = await fillNoteWithLines(cardId);
-    const swipe = fireWheel(textArea, { deltaX: 90, deltaY: 10 });
-    expect(swipe.defaultPrevented).toBe(false);
-    const shiftScroll = fireWheel(textArea, { deltaY: 100, shiftKey: true });
-    expect(shiftScroll.defaultPrevented).toBe(true);
-    expect(canvasViewport().scrollLeft).toBe(100);
-  });
-
-  test('卡片标题栏上竖着滚，照旧变成画布横滚', async () => {
-    const { runtime } = await renderWorkbench();
-    const cardId = await placeCard(runtime, SMALL_CARD);
-    await placeCard(runtime, { col: 40, row: 0, w: 6, h: 6 });
-    const header = cardElement(cardId).querySelector('[data-card-header]');
-    if (header === null) {
-      throw new Error('卡上没有标题栏');
-    }
-    const wheel = fireWheel(header, { deltaY: 80 });
-    expect(wheel.defaultPrevented).toBe(true);
-    expect(canvasViewport().scrollLeft).toBe(80);
   });
 
   test('按住画布空白处拖动平移画布；拖动中按 Esc 回到原来的位置', async () => {

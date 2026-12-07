@@ -2,7 +2,7 @@ import type { CanvasHandle, CanvasState } from '@openatelier/client-core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useUiStore } from '../ui-store.ts';
 import { columnAtScroll, type GridMetrics } from './grid-geometry.ts';
-import { wheelOwner } from './wheel-owner.ts';
+import { dominantDelta, wheelOwner } from './wheel-owner.ts';
 
 const SCROLL_SAVE_DELAY_MS = 250;
 
@@ -107,16 +107,18 @@ export function useCanvasScroll(options: {
 }
 
 /**
- * 鼠标滚轮在横着排的一片区域（画布、设置里那一排卡）上：卡里滚得动的东西自己滚，滚到头了也不带动这片区域；
- * 指针在卡片内容上竖着滚不动这片区域；别处竖着滚、按住 Shift 滚变成横滚；触控板横着扫交给浏览器（需求 0073）。
+ * 鼠标滚轮在横着排的一片区域（画布、设置里那一排卡）上（需求 0082）：默认只滚指针下的卡片内容，滚到头就停，这片区域不动；
+ * 按住 Shift、或者正拖着东西时，这片区域横着走。听在 `listenRef` 上（画布是整个画布区，连固定、悬浮的卡一起），挪的是 `scrollerRef`。
  */
 export function useWheelToHorizontal(
-  areaRef: RefObject<HTMLDivElement | null>,
+  listenRef: RefObject<HTMLDivElement | null>,
+  scrollerRef: RefObject<HTMLDivElement | null>,
   isMaximized: boolean,
 ): void {
   useEffect(() => {
-    const area = areaRef.current;
-    if (area === null || isMaximized) {
+    const area = listenRef.current;
+    const scroller = scrollerRef.current;
+    if (area === null || scroller === null || isMaximized) {
       return undefined;
     }
     const handleWheel = (event: WheelEvent): void => {
@@ -124,18 +126,20 @@ export function useWheelToHorizontal(
       if (event.defaultPrevented) {
         return;
       }
-      const owner = wheelOwner(event, area);
-      if (owner === 'stop' || owner === 'canvas') {
-        event.preventDefault();
+      const owner = wheelOwner(event, scroller);
+      if (owner === 'content') {
+        return;
       }
-      if (owner === 'canvas') {
-        area.scrollLeft += event.deltaY;
+      // 拦下：不然浏览器会自己横着滚视口（触控板横扫），或者把滚到头的这一下传出去
+      event.preventDefault();
+      if (owner === 'area') {
+        scroller.scrollLeft += dominantDelta(event).delta;
       }
     };
     // 要能 preventDefault，不能用被动监听
     area.addEventListener('wheel', handleWheel, { passive: false });
     return () => area.removeEventListener('wheel', handleWheel);
-  }, [areaRef, isMaximized]);
+  }, [listenRef, scrollerRef, isMaximized]);
 }
 
 /**
