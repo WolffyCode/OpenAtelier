@@ -1,4 +1,4 @@
-import type { KeyboardSettings, ShortcutGroup } from '@openatelier/sdk';
+import type { KeyboardSettings } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import {
   checkKey,
@@ -8,46 +8,13 @@ import {
   overlapsOf,
   type LocatedShortcut,
 } from './shortcut-rules.ts';
+import { pickerGroupOf, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
 
 const MAC: KeyboardSettings = { platform: 'mac', overrides: {} };
-const shell: ShortcutGroup = {
-  owner: 'shell',
-  title: '外壳',
-  source: 'shell',
-  shortcuts: [
-    { id: 'shell:searchSettings', title: '在设置里搜索', keys: ['Meta+F'], layer: 'global' },
-    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'], layer: 'global' },
-    { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'], layer: 'global' },
-    {
-      id: 'shell:toggleFullScreen',
-      title: '全屏',
-      keys: ['Meta+Enter', 'Meta+Ctrl+F'],
-      layer: 'global',
-    },
-  ],
-};
-const tree: ShortcutGroup = {
-  owner: 'openatelier.agents/tree',
-  title: '对话树',
-  source: 'component',
-  shortcuts: [
-    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'], layer: 'content' },
-    {
-      id: 'openatelier.agents/tree:archive',
-      title: '归档',
-      keys: ['Mod+Backspace'],
-      layer: 'content',
-    },
-  ],
-};
-const picker: ShortcutGroup = {
-  owner: 'openatelier.file-picker/picker',
-  title: '文件选择器',
-  source: 'overlay',
-  shortcuts: [
-    { id: 'openatelier.file-picker/picker:search', title: '搜索', keys: ['Mod+F'], layer: 'popup' },
-  ],
-};
+const S = SAMPLE_SHORTCUTS;
+const shell = shellGroupOf([S.searchSettings, S.newCardRight, S.nextCard, S.toggleFullScreen]);
+const tree = treeGroupOf([S.treeSearch, S.treeArchive]);
+const picker = pickerGroupOf([S.pickerSearch]);
 const groups = [shell, tree, picker];
 
 function located(id: string) {

@@ -1,4 +1,4 @@
-import type { ConfigProblem, KeyboardSettings, ShortcutGroup } from '@openatelier/sdk';
+import type { ConfigProblem, KeyboardSettings } from '@openatelier/sdk';
 import { createMemoryConfig, createRecordingOpen, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import {
@@ -8,31 +8,11 @@ import {
   shortcutOwnersModel,
   shortcutSearchItems,
 } from './shortcuts.ts';
-import { fakeCatalog } from './testing.ts';
+import { fakeCatalog, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
 
 const MAC: KeyboardSettings = { platform: 'mac', overrides: {} };
-const shell: ShortcutGroup = {
-  owner: 'shell',
-  title: '外壳',
-  source: 'shell',
-  shortcuts: [
-    { id: 'shell:closeTab', title: '关页签', keys: ['Meta+W'], layer: 'global' },
-    {
-      id: 'shell:toggleFullScreen',
-      title: '全屏',
-      keys: ['Meta+Enter', 'Meta+Ctrl+F'],
-      layer: 'global',
-    },
-  ],
-};
-const tree: ShortcutGroup = {
-  owner: 'openatelier.agents/tree',
-  title: '对话树',
-  source: 'component',
-  shortcuts: [
-    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'], layer: 'content' },
-  ],
-};
+const shell = shellGroupOf([SAMPLE_SHORTCUTS.closeTab, SAMPLE_SHORTCUTS.toggleFullScreen]);
+const tree = treeGroupOf([SAMPLE_SHORTCUTS.treeSearch]);
 
 describe('「快捷键」左边按所属分的列表（需求 0048）', () => {
   test('列出清单里的每一处，装上、卸掉插件时跟着变；卡收掉就不再听', async () => {

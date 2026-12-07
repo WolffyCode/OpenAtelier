@@ -1,32 +1,12 @@
-import { RemoteError, type ShortcutGroup } from '@openatelier/sdk';
+import { RemoteError } from '@openatelier/sdk';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { createShortcutGroupModel } from './shortcuts.ts';
-import { fakeCatalog } from './testing.ts';
+import { fakeCatalog, SAMPLE_SHORTCUTS, shellGroupOf, treeGroupOf } from './testing.ts';
 
-const shell: ShortcutGroup = {
-  owner: 'shell',
-  title: '外壳',
-  source: 'shell',
-  shortcuts: [
-    { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'], layer: 'global' },
-    { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'], layer: 'global' },
-    {
-      id: 'shell:toggleFullScreen',
-      title: '全屏',
-      keys: ['Meta+Enter', 'Meta+Ctrl+F'],
-      layer: 'global',
-    },
-  ],
-};
-const tree: ShortcutGroup = {
-  owner: 'openatelier.agents/tree',
-  title: '对话树',
-  source: 'component',
-  shortcuts: [
-    { id: 'openatelier.agents/tree:search', title: '搜索', keys: ['Mod+F'], layer: 'content' },
-  ],
-};
+const { newCardRight, nextCard, toggleFullScreen, treeSearch } = SAMPLE_SHORTCUTS;
+const shell = shellGroupOf([newCardRight, nextCard, toggleFullScreen]);
+const tree = treeGroupOf([treeSearch]);
 const NEXT_CARD = 'shell:nextCard';
 const NEW_CARD = 'shell:newCardRight';
 const SEARCH = 'openatelier.agents/tree:search';
