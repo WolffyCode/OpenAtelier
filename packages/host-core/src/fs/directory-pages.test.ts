@@ -60,13 +60,18 @@ function manualTimers(): HostTimers & { advance(milliseconds: number): void } {
   };
 }
 
-/** 包一层真实的文件接口：记下开了几次目录、读出了几项、句柄关没关；能在读到第几项时停住，等测试放行。 */
+/** 包一层真实的文件接口：记下查回了几次目录信息、开了几次目录、读出了几项、句柄关没关；能在读到第几项时停住，等测试放行。 */
 function recordingFileSystem(options: { pauseAfter?: number } = {}) {
-  const record = { opened: 0, pulled: 0, closed: 0 };
+  const record = { statted: 0, opened: 0, pulled: 0, closed: 0 };
   const { promise: paused, resolve: release } = Promise.withResolvers<void>();
   const { promise: pauseReached, resolve: reachedPause } = Promise.withResolvers<void>();
   const fileSystem: FileSystem = {
     ...nodeFs,
+    async stat(path) {
+      const info = await nodeFs.stat(path);
+      record.statted += 1;
+      return info;
+    },
     async opendir(path, openOptions) {
       record.opened += 1;
       const dir = await nodeFs.opendir(path, openOptions);
@@ -446,6 +451,9 @@ describe('取消和超时', () => {
     const left = cache.open(directory, leaving.signal);
     const staying = cache.open(directory, NEVER);
     await first.pauseReached;
+    // 两个请求各查一次目录信息、读的那次自己再查一次：查回 3 次，两个请求才都搭上了这次读。
+    // 机器忙时 staying 可能还没查回来；这时取消 left，这次读就没人等了、照规矩停掉，staying 到了再开一次
+    await expect.poll(() => first.record.statted).toBe(3);
     leaving.abort(new Error('走了'));
     await expect(left).rejects.toThrow('走了');
     first.release();
