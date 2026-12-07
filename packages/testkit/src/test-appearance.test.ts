@@ -1,7 +1,7 @@
 import { DARK_THEME_ID, LIGHT_THEME_ID, THEME_COLOR_NAMES } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { createMemoryConfig } from './memory-config.ts';
-import { createTestAppearance, createTestTheme, TEST_BUILT_IN_THEMES } from './test-appearance.ts';
+import { createTestAppearance, createTestTheme } from './test-appearance.ts';
 
 describe('测试用的主题和外观（需求 0104）', () => {
   test('测试主题过 defineTheme；每个令牌颜色都不一样，id 不同的两套也不一样', () => {
@@ -12,10 +12,11 @@ describe('测试用的主题和外观（需求 0104）', () => {
     expect(ink.colors.island).not.toBe(paper.colors.island);
   });
 
-  test('内置两套的替身：id、明暗跟真的一样', () => {
-    expect(TEST_BUILT_IN_THEMES.map(({ id, kind }) => ({ id, kind }))).toEqual([
-      { id: LIGHT_THEME_ID, kind: 'light' },
+  test('没给主题时登记外壳自带的两套', () => {
+    const { themes } = createTestAppearance({ config: createMemoryConfig() });
+    expect(themes.list().map(({ id, kind }) => ({ id, kind }))).toEqual([
       { id: DARK_THEME_ID, kind: 'dark' },
+      { id: LIGHT_THEME_ID, kind: 'light' },
     ]);
   });
 

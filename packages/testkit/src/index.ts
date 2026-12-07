@@ -16,7 +16,6 @@ export type {
 export {
   createTestAppearance,
   createTestTheme,
-  TEST_BUILT_IN_THEMES,
   type TestAppearance,
   type TestAppearanceOptions,
 } from './test-appearance.ts';

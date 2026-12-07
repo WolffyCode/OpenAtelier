@@ -44,6 +44,11 @@ const FONT_NAME_ITEMS = ['uiFont', 'codeFont'] as const satisfies readonly Appea
 /** 填字体名的两项。 */
 export type FontNameItem = (typeof FONT_NAME_ITEMS)[number];
 
+/** 这一项填的是字体名（不是字号）。 */
+export function isFontNameItem(item: AppearanceItem): item is FontNameItem {
+  return FONT_NAME_ITEMS.some((each) => each === item);
+}
+
 const FONT_SIZE_ITEMS = [
   'uiFontSize',
   'contentFontSize',

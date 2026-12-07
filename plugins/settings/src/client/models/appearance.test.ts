@@ -12,7 +12,6 @@ import {
   createTestAppearance,
   createTestModel,
   createTestTheme,
-  TEST_BUILT_IN_THEMES,
 } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import {
@@ -50,14 +49,16 @@ function changesOf(config: ReturnType<typeof createMemoryConfig>) {
 describe('主题那一排有哪几格（需求 0104）', () => {
   test('浅色、深色、跟随系统，插件的主题排在后面', () => {
     const paper = createTestTheme(PAPER_ID, 'light');
-    const tiles = themeTilesOf([paper, ...TEST_BUILT_IN_THEMES.toReversed()]);
+    const { themes } = createTestAppearance({ config: createMemoryConfig() });
+    const tiles = themeTilesOf([paper, ...themes.list()]);
     expect(tiles.map((tile) => tile.value)).toEqual([
       LIGHT_THEME_ID,
       DARK_THEME_ID,
       SYSTEM_THEME,
       PAPER_ID,
     ]);
-    const [light, dark] = TEST_BUILT_IN_THEMES;
+    const light = themes.get(LIGHT_THEME_ID);
+    const dark = themes.get(DARK_THEME_ID);
     expect(tiles[2]).toEqual({ type: 'system', value: SYSTEM_THEME, light, dark });
   });
 });

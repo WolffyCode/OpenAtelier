@@ -1,4 +1,5 @@
 import {
+  appearanceConfig,
   defineComponent,
   defineSettingsTab,
   keyboardSettingsOf,
@@ -7,6 +8,8 @@ import {
 } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
+import { appearanceModel } from './models/appearance.ts';
+import { appearanceSearchItems } from './models/appearance-search.ts';
 import { createGeneralModel, GENERAL_ROWS } from './models/general.ts';
 import {
   createShortcutGroupModel,
@@ -14,14 +17,15 @@ import {
   shortcutOwnersModel,
   shortcutSearchItems,
 } from './models/shortcuts.ts';
+import { AppearanceView } from './views/appearance-view.tsx';
 import { GeneralView } from './views/general-view.tsx';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
 /** 插件 id。它登记的设置页签归「系统」，别的插件登记的归「组件」（需求 0048）。 */
 export const name = 'openatelier.settings';
 
-/** 要等组件、设置页签的登记表、快捷键清单和配置就绪。 */
-export const inject = ['components', 'settingsTabs', 'shortcuts', 'config'];
+/** 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观就绪。 */
+export const inject = ['components', 'settingsTabs', 'shortcuts', 'config', 'themes', 'appearance'];
 
 /** 只有入口知道的事，装插件时给。 */
 export interface SettingsPluginConfig {
@@ -31,8 +35,19 @@ export interface SettingsPluginConfig {
 }
 
 const GENERAL_ICON = 'sliders-horizontal';
+const APPEARANCE_ICON = 'palette';
 const SHORTCUTS_ICON = 'keyboard';
 const isNeverDirty = (): boolean => false;
+
+const appearance = defineComponent({
+  model: appearanceModel,
+  views: { web: webView(AppearanceView) },
+  tab: {
+    title: () => messages.ref('appearance'),
+    icon: () => APPEARANCE_ICON,
+    isDirty: isNeverDirty,
+  },
+});
 
 const shortcutOwners = defineComponent({
   model: shortcutOwnersModel,
@@ -46,7 +61,7 @@ const shortcutOwners = defineComponent({
   opens: { [SHORTCUT_GROUP_KIND]: { target: 'next', width: 'wide' } },
 });
 
-/** 登记系统的两个设置页签：「通用」「快捷键」；插件卸掉时登记自动撤掉。 */
+/** 登记系统的三个设置页签：「通用」「外观」「快捷键」，按这个先后；插件卸掉时登记自动撤掉。 */
 export function apply(ctx: Context, config: SettingsPluginConfig): void {
   const general = defineComponent({
     model: createGeneralModel(config.appVersion),
@@ -65,6 +80,7 @@ export function apply(ctx: Context, config: SettingsPluginConfig): void {
     accepts: [SHORTCUT_GROUP_KIND],
   });
   ctx.components.register(general);
+  ctx.components.register(appearance);
   ctx.components.register(shortcutOwners);
   ctx.components.register(shortcutGroup);
   ctx.settingsTabs.register(
@@ -80,6 +96,16 @@ export function apply(ctx: Context, config: SettingsPluginConfig): void {
         { title: messages.ref('version'), path: [], hints: { row: GENERAL_ROWS.version } },
         { title: messages.ref('license'), path: [], hints: { row: GENERAL_ROWS.license } },
       ],
+    }),
+  );
+  ctx.settingsTabs.register(
+    defineSettingsTab({
+      id: 'openatelier.settings/appearance-tab',
+      title: messages.ref('appearance'),
+      icon: APPEARANCE_ICON,
+      color: 'purple',
+      columns: [{ width: 'form', components: [appearance.id] }],
+      search: () => appearanceSearchItems(ctx.config.get(appearanceConfig), ctx.themes),
     }),
   );
   ctx.settingsTabs.register(

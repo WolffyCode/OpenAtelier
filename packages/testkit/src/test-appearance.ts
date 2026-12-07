@@ -1,13 +1,12 @@
 import {
   AppearanceRuntimeService,
+  BUILT_IN_THEMES,
   createClientRoot,
   ThemeRegistryService,
   type ColorSchemeSource,
 } from '@openatelier/client-core';
 import {
-  DARK_THEME_ID,
   defineTheme,
-  LIGHT_THEME_ID,
   THEME_COLOR_NAMES,
   type AppearanceService,
   type ConfigStore,
@@ -69,7 +68,7 @@ export interface TestAppearanceOptions {
   readonly config: ConfigStore;
   /** 系统一开始是深是浅；默认深色。 */
   readonly systemKind?: ThemeKind;
-  /** 登记哪几套；默认是 id 跟内置两套一样的测试主题（浅色、深色）。 */
+  /** 登记哪几套；默认是外壳自带的两套。 */
   readonly themes?: readonly ThemeDefinition[];
 }
 
@@ -79,12 +78,6 @@ export interface TestAppearance {
   readonly appearance: AppearanceService;
   readonly setSystemKind: (kind: ThemeKind) => void;
 }
-
-/** 内置两套的测试替身：id、明暗跟真的一样，名字照字典写。 */
-export const TEST_BUILT_IN_THEMES: readonly ThemeDefinition[] = [
-  createTestTheme(LIGHT_THEME_ID, 'light', { 'zh-CN': '浅色', en: 'Light' }),
-  createTestTheme(DARK_THEME_ID, 'dark', { 'zh-CN': '深色', en: 'Dark' }),
-];
 
 /**
  * 建一份真的主题登记表 `ctx.themes` 和外观服务 `ctx.appearance`（需求 0104），读的是给的配置；系统深浅由测试换。
@@ -102,7 +95,7 @@ export function createTestAppearance(options: TestAppearanceOptions): TestAppear
   };
   const root = createClientRoot();
   const themes = new ThemeRegistryService(root);
-  (options.themes ?? TEST_BUILT_IN_THEMES).forEach((theme) => themes.register(theme));
+  (options.themes ?? BUILT_IN_THEMES).forEach((theme) => themes.register(theme));
   const appearance = new AppearanceRuntimeService(root, {
     config: options.config,
     themes,
