@@ -35,6 +35,7 @@ import { chatModel } from '../models/chat.ts';
 import {
   agentOf,
   conversationOf,
+  customSupplierOf,
   FORKED_AGENT_ID,
   localItem,
   providersOf,
@@ -316,7 +317,7 @@ describe('选模型和强度', () => {
     await optionIn('CLI', 'Codex').click();
     expect(conversations.drafts).toHaveLength(draftsBefore);
     // 卡窄，一次一栏：点一栏往里走一栏，顶上能返回
-    await optionIn('模型提供方', '官方').click();
+    await optionIn('模型提供方', /^官方/u).click();
     await optionIn('模型', /GPT/u).click();
     expect(conversations.drafts.at(-1)).toMatchObject({
       choice: { provider: 'codex', model: 'gpt' },
@@ -325,6 +326,31 @@ describe('选模型和强度', () => {
     await expect.element(picker).toBeVisible();
     await userEvent.click(page.getByRole('heading', { name: '要做点什么？' }));
     await expect.element(picker).not.toBeInTheDocument();
+  });
+
+  test('模型提供方一栏列出自己配的：带说明；选它的模型就用它的 id，按钮上写它的名字', async () => {
+    const providers = [...providersOf(), customSupplierOf()];
+    const { conversations } = await showChat(draftWith(), { providers, width: WIDE_CARD });
+    await segment('模型提供方').click();
+    await expect
+      .element(optionIn('模型提供方', /^官方/u).getByText('用它自己的登录'))
+      .toBeVisible();
+    await optionIn('模型提供方', /GLM 中转/u).click();
+    await expect
+      .element(optionIn('模型提供方', /GLM 中转/u).getByText('智谱 GLM，走中转'))
+      .toBeVisible();
+    await optionIn('模型', /GLM-5/u).click();
+    expect(conversations.drafts.at(-1)).toMatchObject({
+      choice: { provider: 'glm-relay', model: 'glm-5' },
+    });
+    await expect.element(segment('模型提供方')).toHaveTextContent('GLM 中转');
+    await expect.element(segment('CLI')).toHaveTextContent('Claude Code');
+  });
+
+  test('对话用的模型提供方不在列表里了：按钮上写「找不到这个模型提供方」', async () => {
+    const gone = { provider: 'glm-relay', model: 'glm-5', thinkingOptionId: null };
+    await showChat(draftWith({ choice: gone }), { width: WIDE_CARD });
+    await expect.element(segment('模型提供方')).toHaveTextContent('找不到这个模型提供方');
   });
 
   test('宽的卡里四栏一起出现，用线连着；↑↓ 翻看、↩ 选定；Esc 只关弹层', async () => {

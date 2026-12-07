@@ -1,7 +1,8 @@
 import type { ProviderChoice } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { providersOf } from './chat-test-data.ts';
+import { customSupplierOf, providersOf } from './chat-test-data.ts';
 import {
+  chosenModelOf,
   columnBeside,
   isCommittingColumn,
   modelRowsOf,
@@ -90,5 +91,72 @@ describe('键盘', () => {
     expect(rowBeside(rows, 1)?.id).toBe('claude');
     expect(rowBeside(modelRowsOf('cli', browseOf()), 1)?.id).toBe('codex');
     expect(rowBeside([], 1)).toBeUndefined();
+  });
+});
+
+/** 两个 CLI 加一个 claude 下自己配的 GLM。 */
+function withGlm(patch: Parameters<typeof customSupplierOf>[0] = {}) {
+  return [...providersOf(), customSupplierOf(patch)];
+}
+
+describe('模型提供方', () => {
+  const GLM: ProviderChoice = { provider: 'glm-relay', model: 'glm-5', thinkingOptionId: null };
+  test('CLI 一栏按 CLI 去重；模型提供方一栏官方在前，自己配的带说明跟在后面', () => {
+    const browse = browseOf({ providers: withGlm() });
+    expect(modelRowsOf('cli', browse).map((row) => row.id)).toEqual(['claude', 'codex']);
+    const suppliers = modelRowsOf('supplier', browse);
+    expect(suppliers.map((row) => [row.id, row.label, row.detail])).toEqual([
+      ['claude', '', null],
+      ['glm-relay', 'GLM 中转', '智谱 GLM，走中转'],
+    ]);
+    expect(suppliers.map((row) => row.isSelected)).toEqual([true, false]);
+  });
+
+  test('走在自己配的那一项上：CLI 一栏还是高亮 claude，模型换成它的', () => {
+    const browse = browseOf({ path: GLM, providers: withGlm() });
+    expect(modelRowsOf('cli', browse).find((row) => row.isSelected)?.id).toBe('claude');
+    expect(modelRowsOf('model', browse).map((row) => row.label)).toEqual(['GLM-5']);
+  });
+
+  test('出了状况能选的标橙写原因，用不了的变灰', () => {
+    const warned = modelRowsOf(
+      'supplier',
+      browseOf({ providers: withGlm({ status: 'error', error: '密钥不对' }) }),
+    ).at(-1);
+    expect(warned).toMatchObject({ isWarning: true, isDisabled: false, problem: '密钥不对' });
+    const off = modelRowsOf(
+      'supplier',
+      browseOf({ providers: withGlm({ status: 'unavailable', error: '没装' }) }),
+    ).at(-1);
+    expect(off).toMatchObject({ isDisabled: true, problem: '没装' });
+  });
+
+  test('点模型提供方换成它上次的选择；回到正在用的 CLI 时停在正在用的那一项', () => {
+    const providers = withGlm();
+    const recall = (id: string) => (id === 'glm-relay' ? GLM : OPUS);
+    const onSupplier = pathThrough(
+      browseOf({ providers }),
+      { column: 'supplier', id: 'glm-relay' },
+      recall,
+    );
+    expect(onSupplier).toEqual(GLM);
+    const back = pathThrough(
+      browseOf({ path: GPT, used: GLM, providers }),
+      { column: 'cli', id: 'claude' },
+      recall,
+    );
+    expect(back).toEqual(GLM);
+  });
+
+  test('按钮上：自己配的写它的名字、图标按它的 CLI；列表里找不到了写「找不到」', () => {
+    const chosen = chosenModelOf(GLM, withGlm());
+    expect(chosen).toMatchObject({
+      cli: 'claude',
+      cliName: 'Claude Code',
+      supplier: { kind: 'custom', label: 'GLM 中转', isWarning: false },
+      modelName: 'GLM-5',
+    });
+    expect(chosenModelOf(GLM, providersOf()).supplier).toEqual({ kind: 'missing' });
+    expect(chosenModelOf(OPUS, providersOf()).supplier).toEqual({ kind: 'official' });
   });
 });

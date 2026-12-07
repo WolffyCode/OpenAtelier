@@ -13,6 +13,7 @@ import {
   MODEL_COLUMNS,
   modelRowsOf,
   type ChosenModel,
+  type ChosenSupplier,
   type ModelBrowse,
   type ModelColumn,
   type ModelRow,
@@ -43,7 +44,7 @@ const SEARCH_FROM = 8;
  * 四栏并排时弹层多宽：picker.module.css 里 `.modelColumns` 的四栏、栏间距、边距和边框加起来。
  * 弹层左边跟输入框对齐，输入框比它窄时一次只显示一栏，免得伸出输入框右边。
  */
-const FOUR_COLUMNS_WIDTH = 602;
+const FOUR_COLUMNS_WIDTH = 610;
 const INPUT_BOX = '[data-chat-input]';
 const CARET_KEYS = ['ArrowLeft', 'ArrowRight'];
 
@@ -82,10 +83,19 @@ function RowTail(props: {
   );
 }
 
+/** 模型提供方那一栏的第二行：出了状况写原因，自配的写说明，官方写「用它自己的登录」。别的栏没有第二行。 */
+function detailOf(column: ModelColumn, row: ModelRow, officialDetail: string): string | undefined {
+  if (column !== 'supplier') {
+    return undefined;
+  }
+  const isOfficial = row.label === '';
+  return row.problem ?? row.detail ?? (isOfficial ? officialDetail : undefined);
+}
+
 function pickerColumnOf(
   column: ModelColumn,
   browse: ModelBrowse,
-  labels: { readonly title: string; readonly official: string },
+  labels: { readonly title: string; readonly official: string; readonly officialDetail: string },
 ): PickerColumn {
   const rows = modelRowsOf(column, browse);
   return {
@@ -97,6 +107,8 @@ function pickerColumnOf(
       isSelected: row.isSelected,
       isDisabled: row.isDisabled,
       title: row.problem ?? undefined,
+      detail: detailOf(column, row, labels.officialDetail),
+      isWarning: row.isWarning,
       lead: column === 'cli' ? <CliIcon cli={row.id} size={ICON_SIZE} /> : null,
       tail: <RowTail row={row} column={column} level={index} count={rows.length} />,
     })),
@@ -116,7 +128,11 @@ function pickerColumnsOf(
   const hasSearch = modelRowsOf('model', { ...browse, query: '' }).length >= SEARCH_FROM;
   const search = { value: browse.query, placeholder: text.modelSearch, onChange: onSearch };
   return MODEL_COLUMNS.map((column) => ({
-    ...pickerColumnOf(column, browse, { title: titles[column], official: text.officialSupplier }),
+    ...pickerColumnOf(column, browse, {
+      title: titles[column],
+      official: text.officialSupplier,
+      officialDetail: text.officialSupplierDetail,
+    }),
     search: column === 'model' && hasSearch ? search : undefined,
   }));
 }
@@ -141,6 +157,23 @@ interface Segment {
   readonly content: ReactNode;
 }
 
+/** 按钮上「模型提供方」那一段：自己配的出了状况标橙，列表里找不到了标红。 */
+function supplierSegmentOf(supplier: ChosenSupplier, text: ChatText): Segment {
+  const column = 'supplier';
+  if (supplier.kind === 'official') {
+    return { column, className: styles.supplier, content: text.officialSupplier };
+  }
+  if (supplier.kind === 'missing') {
+    return {
+      column,
+      className: joinClassNames(styles.supplier, styles.danger),
+      content: text.supplierMissing,
+    };
+  }
+  const tone = supplier.isWarning ? styles.warning : undefined;
+  return { column, className: joinClassNames(styles.supplier, tone), content: supplier.label };
+}
+
 /** 按钮上的四段：CLI、模型提供方、模型、强度；模型没有强度可选时只有三段。 */
 function segmentsOf(chosen: ChosenModel, text: ChatText): readonly Segment[] {
   const { strengths, level } = chosen;
@@ -158,7 +191,7 @@ function segmentsOf(chosen: ChosenModel, text: ChatText): readonly Segment[] {
   );
   const segments: Segment[] = [
     { column: 'cli', className: undefined, content: cli },
-    { column: 'supplier', className: styles.supplier, content: text.officialSupplier },
+    supplierSegmentOf(chosen.supplier, text),
     {
       column: 'model',
       className: styles.model,

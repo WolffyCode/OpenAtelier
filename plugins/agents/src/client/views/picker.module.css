@@ -309,7 +309,7 @@
 }
 
 .modelColumns:not(.single) {
-  grid-template-columns: 130px 116px 142px 116px;
+  grid-template-columns: 130px 128px 138px 116px;
 }
 
 .modelColumns .row {
@@ -339,4 +339,32 @@
 .offline {
   background: #6b7280;
   box-shadow: none;
+}
+
+/* 带第二行的一项（模型提供方的说明、出了什么状况） */
+.row.twoLines {
+  height: auto;
+  min-height: 40px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.rowLines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowDetail {
+  overflow: hidden;
+  color: var(--oa-fg-xmuted);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowDetail.warning {
+  color: var(--oa-warning);
 }
