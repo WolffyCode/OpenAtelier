@@ -257,6 +257,22 @@ export {
 export { relativeTimeOf, type RelativeTime } from './relative-time.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {
+  defineState,
+  defaultStateValue,
+  isStateDefinition,
+  isStatesDeclaration,
+  parseStateValue,
+  readStateValue,
+  readStoredState,
+  storedStateSchema,
+  type StateDefinition,
+  type StateReading,
+  type StateSpec,
+  type StateStore,
+  type StateUpdate,
+  type StoredState,
+} from './state.ts';
+export {
   defineSettingsTab,
   SETTINGS_CARD_WIDTHS,
   type SettingsCardWidth,

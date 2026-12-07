@@ -1,0 +1,269 @@
+import {
+  isStateName,
+  jsonValueSchema,
+  RemoteError,
+  STATE_VALUE_MAX_BYTES,
+  stateSnapshotSchema,
+  stateValueBytes,
+  type JsonValue,
+} from '@openatelier/protocol';
+import { prettifyError, z } from 'zod';
+
+/** 写一份声明时给的：名字、版本、值的规则。用 {@link defineState} 变成声明。 */
+export interface StateSpec<Schema extends z.ZodType = z.ZodType> {
+  /** 插件里唯一的名字，也是 host 上的文件名：小写字母开头，只有小写字母、数字和短横线，比如 `recent-folders`。 */
+  readonly name: string;
+  /** 声明的版本：值的规则变了就加一。存下来的版本跟它不一样的当读不懂，用默认值，不做迁移。 */
+  readonly version: number;
+  /**
+   * 值的规则。顶层要有默认值（`.default(…)`）：没存过、读不懂时 `get` 给的就是它按规则过一遍之后的样子。
+   */
+  readonly schema: Schema;
+}
+
+// 默认值在定义时算好、冻结，跟声明放在一起：不导出，只能经 defineState 放进去
+const DEFAULT_VALUE = Symbol('state default');
+
+/**
+ * 一份状态的声明，{@link defineState} 给的。放在插件 `src/shared/` 导出的 `states` 里，两半都拿它当键，
+ * 比如 `ctx.state.get(recentFolders)`。归哪个插件由框架从调用方认，声明里没有插件 id。
+ */
+export interface StateDefinition<Schema extends z.ZodType = z.ZodType> extends StateSpec<Schema> {
+  readonly [DEFAULT_VALUE]: z.output<Schema>;
+}
+
+const definitions = new WeakSet<object>();
+// 没存过、读不出 revision 时它是 0：第一次写成功就是 1
+const NO_REVISION = 0;
+const FIRST_VERSION = 1;
+
+/** 一份状态现在的读数：值（读不懂时是默认值）和它的 revision；没存过、读不出来时 revision 是 0。 */
+export interface StateReading<Schema extends z.ZodType = z.ZodType> {
+  readonly value: z.output<Schema>;
+  readonly revision: number;
+}
+
+/** 值的 JSON 文字；`undefined` 表示存不成 JSON（顶层是 `undefined`、函数，或者里面有循环、BigInt）。 */
+function jsonTextOf(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    // 抛错的原因（循环、BigInt）调用方用不上：它只分得成、存不成
+    return undefined;
+  }
+}
+
+function invalidStateValue<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+  reason: string,
+): RemoteError {
+  return new RemoteError({
+    code: 'INVALID_INPUT',
+    message: `状态 ${definition.name} 的新值${reason}`,
+  });
+}
+
+// JSON 里只有数组和对象能装东西，冻结它们就够
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    for (const child of Object.values(value)) {
+      deepFreeze(child);
+    }
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/**
+ * 算出默认值，顺手查它存得下吗。zod 遇到 `undefined` 直接给 `.default(…)` 里写的那个值、不过规则，所以再按声明过一遍
+ * （写 `.default({})` 的这时才补上里面各项的默认值）；然后存成 JSON、再按声明读一遍，读出来的存下来要跟原来的一样。
+ * `z.date()` 这种存成字符串、再读就不合声明的过不了。过得了的给冻结的那一份。
+ * @throws 没有默认值、默认值不合声明、默认值存不成 JSON 时
+ */
+function storableDefaultOf<Schema extends z.ZodType>(spec: StateSpec<Schema>): z.output<Schema> {
+  const declared = spec.schema.safeParse(undefined);
+  if (!declared.success) {
+    throw new Error(`状态 ${spec.name} 没有默认值：schema 的顶层要写 .default(…)`, {
+      cause: declared.error,
+    });
+  }
+  const normalized = spec.schema.safeParse(declared.data);
+  if (!normalized.success) {
+    throw new Error(
+      `状态 ${spec.name} 的默认值不合自己的规则（${prettifyError(normalized.error)}）`,
+      { cause: normalized.error },
+    );
+  }
+  const notStorableMessage = `状态 ${spec.name} 的默认值存不成 JSON：存下来再按声明读一遍就不是它了`;
+  const text = jsonTextOf(normalized.data);
+  if (text === undefined) {
+    throw new Error(notStorableMessage);
+  }
+  const reread = spec.schema.safeParse(jsonValueSchema.parse(JSON.parse(text)));
+  if (!reread.success || jsonTextOf(reread.data) !== text) {
+    throw new Error(notStorableMessage);
+  }
+  return deepFreeze(reread.data);
+}
+
+/**
+ * 声明一份状态（需求 0110）。默认值取 `schema` 顶层 `.default(…)` 写的那个值，按声明过一遍。
+ * 定义时就查名字、版本、有没有默认值、默认值存不存得成 JSON，不对当场抛错。
+ * @throws 名字不合写法、版本不是正整数、没有默认值、默认值存不成 JSON 时
+ */
+export function defineState<Schema extends z.ZodType>(
+  spec: StateSpec<Schema>,
+): StateDefinition<Schema> {
+  const isVersionValid = Number.isInteger(spec.version) && spec.version >= FIRST_VERSION;
+  if (!isVersionValid) {
+    throw new Error(`状态 ${spec.name} 的版本要是正整数`);
+  }
+  if (!isStateName(spec.name)) {
+    throw new Error(`状态名 ${spec.name} 要写成小写字母、数字和短横线，字母开头`);
+  }
+  const definition: StateDefinition<Schema> = {
+    name: spec.name,
+    version: spec.version,
+    schema: spec.schema,
+    [DEFAULT_VALUE]: storableDefaultOf(spec),
+  };
+  definitions.add(definition);
+  return definition;
+}
+
+/** 是不是 {@link defineState} 给的声明。 */
+export function isStateDefinition(value: unknown): value is StateDefinition {
+  return typeof value === 'object' && value !== null && definitions.has(value);
+}
+
+/**
+ * 插件在 `shared/` 里导出的 `states` 写得对不对：一个数组，里面都是 {@link defineState} 给的声明，名字不重复。
+ * 写错的由 host 记诊断 `invalid-manifest`，整份不登记。
+ */
+export function isStatesDeclaration(value: unknown): value is readonly StateDefinition[] {
+  if (!Array.isArray(value) || !value.every(isStateDefinition)) {
+    return false;
+  }
+  const names = value.map((state) => state.name);
+  return new Set(names).size === names.length;
+}
+
+/** 声明的默认值：冻结的，每次是同一个对象。 */
+export function defaultStateValue<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+): z.output<Schema> {
+  return definition[DEFAULT_VALUE];
+}
+
+/**
+ * 存着的一份值按声明读出来：读得懂的给冻结的值；读不懂的记一条日志、给默认值。host 读文件、客户端读缓存和 host 的
+ * 快照都走它。`warn` 收的是说明原因的一句话。
+ */
+export function readStateValue<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+  stored: unknown,
+  warn: (message: string) => void,
+): z.output<Schema> {
+  const parsed = definition.schema.safeParse(stored);
+  if (parsed.success) {
+    return deepFreeze(parsed.data);
+  }
+  warn(`状态 ${definition.name} 存着的值不合声明（${prettifyError(parsed.error)}），先用默认值`);
+  return defaultStateValue(definition);
+}
+
+/** 存下来的一份状态，host 文件里的样子：声明的版本、写成功的次数（revision）、值。 */
+export const storedStateSchema = stateSnapshotSchema.extend({
+  version: z.number().int().positive(),
+});
+
+/** 存下来的一份状态，见 {@link storedStateSchema}。 */
+export type StoredState = z.output<typeof storedStateSchema>;
+
+/**
+ * host 读文件里的那份：读得懂的按声明解析；不是这个样子、版本跟声明不一样、值不合声明的都记日志、用默认值。
+ * 文件留着不动，下一次写整份覆盖。revision 读得出来就照用：拿着旧快照来改的要比较不过才对。
+ * 没存过（`stored` 是 `undefined`）不算错，不记日志。
+ */
+export function readStoredState<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+  stored: unknown,
+  warn: (message: string) => void,
+): StateReading<Schema> {
+  if (stored === undefined) {
+    return { value: defaultStateValue(definition), revision: NO_REVISION };
+  }
+  const record = storedStateSchema.safeParse(stored);
+  if (!record.success) {
+    warn(
+      `状态 ${definition.name} 存下来的不是一份状态（要有 version、revision、value），先用默认值`,
+    );
+    return { value: defaultStateValue(definition), revision: NO_REVISION };
+  }
+  if (record.data.version !== definition.version) {
+    warn(
+      `状态 ${definition.name} 存下来的版本是 ${record.data.version}，声明的是 ${definition.version}，先用默认值`,
+    );
+    return { value: defaultStateValue(definition), revision: record.data.revision };
+  }
+  return {
+    value: readStateValue(definition, record.data.value, warn),
+    revision: record.data.revision,
+  };
+}
+
+/**
+ * 校验要写进去的新值，给存得下、传得动的 JSON：先过一遍 JSON（`undefined` 的项丢掉），再按声明校验，最后量大小。
+ * 存下去、发出去的都是过完 JSON 的原值，不是 schema 解析出来的东西。
+ * @throws `RemoteError`（`INVALID_INPUT`）存不成 JSON、不合声明、超过 {@link STATE_VALUE_MAX_BYTES} 时
+ */
+export function parseStateValue<Schema extends z.ZodType>(
+  definition: StateDefinition<Schema>,
+  candidate: unknown,
+): JsonValue {
+  const text = jsonTextOf(candidate);
+  if (text === undefined) {
+    throw invalidStateValue(definition, '存不成 JSON');
+  }
+  const value = jsonValueSchema.parse(JSON.parse(text));
+  if (stateValueBytes(value) > STATE_VALUE_MAX_BYTES) {
+    throw invalidStateValue(definition, `太大：超过了 ${STATE_VALUE_MAX_BYTES} 个字节`);
+  }
+  const parsed = definition.schema.safeParse(value);
+  if (!parsed.success) {
+    throw invalidStateValue(definition, `不合声明（${prettifyError(parsed.error)}）`);
+  }
+  return value;
+}
+
+/** updater 交回的新值的类型：声明收的输入，不能是 `undefined`。 */
+export type StateUpdate<Schema extends z.ZodType> = Exclude<z.input<Schema>, undefined>;
+
+/**
+ * 插件状态 `ctx.state`（需求 0110）：插件自己记的东西，存在 host 上，重开还在，别的窗口改了也通知。host 和客户端是
+ * 同一个接口，归哪个插件由框架从调用方认。用 {@link defineState} 的声明当键。
+ * 用户要看、要改、可能同步的进配置（`ctx.config`）；页签自己的内容走模型的 `persisted`。
+ */
+export interface StateStore {
+  /**
+   * 现在的值，按声明校验过；没存过、读不懂时是默认值。值没变时每次给同一个对象，它是冻结的：要改就 {@link StateStore.update}。
+   * @throws `RemoteError`（`PERMISSION_DENIED`）认不出调用方是哪个插件时
+   */
+  get<Schema extends z.ZodType>(state: StateDefinition<Schema>): z.output<Schema>;
+  /**
+   * 值或者 revision 变了就调 `listener`，由调用方再 {@link StateStore.get}；别的窗口、后台半改的也算。
+   * 返回取消的函数；调用方的上下文销毁时（插件卸掉、模型销毁）自动取消。两条路都可以调多次。
+   * @throws `RemoteError`（`PERMISSION_DENIED`）认不出调用方是哪个插件时
+   */
+  watch<Schema extends z.ZodType>(state: StateDefinition<Schema>, listener: () => void): () => void;
+  /**
+   * 整份换掉：`updater` 拿到现在的值，交回新的值。客户端可能因为别的窗口刚改过而重跑 `updater`，它不能有副作用。
+   * 返回时 `get` 已经是新值。
+   * @throws `RemoteError`（Promise 失败）：新值存不成 JSON、不合声明、太大 `INVALID_INPUT`；重了几次还是跟别的窗口
+   * 对不上 `CONFLICT`；客户端没连上本机 host `UNAVAILABLE`；认不出调用方是哪个插件 `PERMISSION_DENIED`
+   */
+  update<Schema extends z.ZodType>(
+    state: StateDefinition<Schema>,
+    updater: (current: z.output<Schema>) => StateUpdate<Schema>,
+  ): Promise<void>;
+}
