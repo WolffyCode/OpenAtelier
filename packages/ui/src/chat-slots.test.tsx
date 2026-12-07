@@ -206,6 +206,7 @@ describe('输入区插槽', () => {
         isSwitchStaged={false}
         providers={null}
         recallChoice={() => null}
+        recallCli={() => null}
         actions={{
           insertText: vi.fn<(text: string) => void>(),
           setChoice: vi.fn<(choice: ProviderChoice) => void>(),

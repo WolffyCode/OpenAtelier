@@ -8,6 +8,7 @@ import {
   rowBeside,
   type ModelBrowse,
   type ModelColumn,
+  type Recall,
 } from './model-path.ts';
 
 /** 选模型弹层开着时的样子：停在哪一栏、高亮的路径、模型栏的搜索词、是不是一次只显示一栏。 */
@@ -18,11 +19,11 @@ export interface OpenModelPicker {
   readonly isSingle: boolean;
 }
 
-/** 弹层外面给的东西：现在生效的选择、CLI 列表、换到某个 CLI 会用什么。 */
+/** 弹层外面给的东西：现在生效的选择、CLI 列表、换到某个 CLI 或模型提供方会用什么。 */
 export interface ModelPickerContext {
   readonly used: ProviderChoice | null;
   readonly providers: readonly ProviderInfo[];
-  readonly recall: (providerId: string) => ProviderChoice | null;
+  readonly recall: Recall;
 }
 
 /** 走了一步以后：弹层的新样子，以及选定了什么（只是翻看时为 `null`）。 */
