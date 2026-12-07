@@ -41,7 +41,7 @@ export function CardBox(props: {
   return (
     <div className={styles.inner}>
       {props.header}
-      <div className={styles.body} ref={bodyRef}>
+      <div className={styles.body} ref={bodyRef} data-card-body>
         {props.renderContent({ ...pixels, cols: cells.cols, rows: cells.rows })}
       </div>
       {props.children}

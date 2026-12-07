@@ -143,7 +143,7 @@ test.describe('画布：网格和滚动', () => {
     await expect.poll(() => workbench.scrollLeft()).toBeGreaterThanOrEqual(100);
   });
 
-  test('滚轮停在卡片内容上：内容还能竖着滚就滚内容，滚到头了转成画布横滚；按住 Shift 总是横滚画布', async ({
+  test('滚轮停在卡片内容上竖着滚只滚内容：滚到底再滚画布也不动；移到标题栏上滚、按住 Shift 滚，画布才横着走', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -161,25 +161,25 @@ test.describe('画布：网格和滚动', () => {
     await workbench.mouse.move(center.x, center.y);
     await workbench.mouse.wheel(0, 100);
     await expect.poll(textScrollTop).toBeGreaterThan(0);
-    expect(await workbench.scrollLeft()).toBe(0);
 
     await textbox.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
     const bottom = await textScrollTop();
     await workbench.mouse.wheel(0, 100);
-    await expect.poll(() => workbench.scrollLeft()).toBeGreaterThan(0);
+    // 再到标题栏上滚同样一下：画布正好走这一下，说明滚到底的那一下没带动画布
+    const header = await workbench.centerOf(workbench.header(note.cardId));
+    await workbench.mouse.move(header.x, header.y);
+    await workbench.mouse.wheel(0, 100);
+    await expect.poll(() => workbench.scrollLeft()).toBe(100);
     expect(await textScrollTop()).toBe(bottom);
 
-    await textbox.evaluate((element) => {
-      element.scrollTop = 0;
-    });
-    const scrolledBefore = await workbench.scrollLeft();
+    await workbench.mouse.move(center.x, center.y);
     await page.keyboard.down('Shift');
     await workbench.mouse.wheel(0, 100);
     await page.keyboard.up('Shift');
-    await expect.poll(() => workbench.scrollLeft()).toBeGreaterThan(scrolledBefore);
-    expect(await textScrollTop()).toBe(0);
+    await expect.poll(() => workbench.scrollLeft()).toBe(200);
+    expect(await textScrollTop()).toBe(bottom);
   });
 
   test('按住画布空白处拖动，平移画布', async ({ page }) => {
