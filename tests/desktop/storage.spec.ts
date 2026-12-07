@@ -7,7 +7,7 @@ import { DESKTOP_DATA_DIRECTORY, DesktopUnderTest } from './desktop-app.ts';
 
 // 需求 0004 技术验证第二项：页面从注册成 standard、secure 的 openatelier:// 加载，IndexedDB 落在应用的数据目录里
 
-const NOTE_CARD = 'openatelier.demo/note';
+const NOTE_CARD = 'alice.demo-cards/note';
 // 页面故意晚一点回复：明显大于测量噪声，又远小于主进程最多等的 FLUSH_TIMEOUT_MS
 const SLOW_REPLY_MS = 800;
 // 计时器不会提前触发，下限只留一点余量；上限放宽，机器忙时关窗口本身也会变慢

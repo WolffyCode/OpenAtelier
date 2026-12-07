@@ -10,9 +10,6 @@ import {
   webPage,
 } from './components.ts';
 
-/** 插件 id。 */
-export const name = 'openatelier.demo';
-
 /** 要等组件和卡片类型的登记表就绪。 */
 export const inject = ['components', 'cardTypes'];
 

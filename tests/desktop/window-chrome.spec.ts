@@ -9,7 +9,7 @@ const TRAFFIC_LIGHTS = { x: 17, y: 13 };
 const TRAFFIC_LIGHTS_WIDTH = 60;
 const TITLE_GAP = 12;
 const CARD_GAP = 12;
-const NOTE_CARD = 'openatelier.demo/note';
+const NOTE_CARD = 'alice.demo-cards/note';
 // 写入一直失败：存储提示条一直浮在窗口顶上正中
 const ALWAYS = 1000;
 // 一个点一个点去试拖动区域的步长，比任何一个能点的东西的边都短

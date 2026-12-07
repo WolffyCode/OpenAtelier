@@ -1,4 +1,4 @@
-import { startWorkbench, type WorkbenchRuntime } from '@openatelier/client-core';
+import { startWorkbench, testManifestOf, type WorkbenchRuntime } from '@openatelier/client-core';
 import {
   defineComponent,
   defineModel,
@@ -6,6 +6,7 @@ import {
   z,
   type Context,
   type ModelHandleOf,
+  type PluginRole,
   type SettingsTabDefinition,
 } from '@openatelier/sdk';
 import {
@@ -216,22 +217,20 @@ export const layoutTab = defineSettingsTab({
   ],
 });
 
-/** 像插件那样登记设置页签；返回卸掉插件的函数。 */
-function installTabs(
-  root: Context,
-  name: string,
+/** 经加载器装一个只登记设置页签的插件，角色照出厂清单的写法给（需求 0106）；返回停用它的函数。 */
+async function installTabs(
+  runtime: WorkbenchRuntime,
+  plugin: { readonly id: string; readonly role: PluginRole },
   tabs: readonly SettingsTabDefinition[],
 ): Promise<() => Promise<void>> {
-  return new Promise((resolve) => {
-    const fiber = root.plugin({
-      name,
-      inject: ['settingsTabs'],
-      apply(ctx: Context) {
-        tabs.forEach((tab) => ctx.settingsTabs.register(tab));
-        resolve(() => fiber.dispose());
-      },
-    });
-  });
+  const module = {
+    inject: ['settingsTabs'],
+    apply: (ctx: Context) => tabs.forEach((tab) => ctx.settingsTabs.register(tab)),
+  };
+  await runtime.installedPlugins.install([
+    { ...plugin, manifest: testManifestOf(plugin.id), load: () => Promise.resolve(module) },
+  ]);
+  return () => runtime.installedPlugins.setEnabled(plugin.id, false);
 }
 
 /** 渲染一个装好两个系统页签的工作台，设置还没打开。 */
@@ -248,12 +247,13 @@ export async function renderWithSettings(): Promise<{
   registerTestCards(runtime);
   runtime.components.register(form);
   runtime.components.register(level);
-  await installTabs(options.root, 'openatelier.settings', SYSTEM_TABS);
+  await installTabs(runtime, { id: 'openatelier.settings', role: 'system' }, SYSTEM_TABS);
   const { container } = await renderWorkbench({ runtime });
   return {
     runtime,
     container,
-    installPluginTab: (tab) => installTabs(options.root, 'alice.board', [tab]),
+    installPluginTab: (tab) =>
+      installTabs(runtime, { id: 'alice.board', role: 'third-party' }, [tab]),
   };
 }
 

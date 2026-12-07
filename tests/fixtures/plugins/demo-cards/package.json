@@ -1,10 +1,10 @@
 {
   "name": "@openatelier/plugin-demo-cards",
-  "version": "0.0.0",
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/client/index.ts"
+    ".": "./src/client/index.ts",
+    "./plugin.json": "./plugin.json"
   },
   "dependencies": {
     "@openatelier/sdk": "workspace:*",

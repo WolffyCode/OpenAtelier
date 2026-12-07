@@ -3,8 +3,12 @@ import {
   createMemoryPage,
   HostsService,
   startWorkbench,
+  TEST_APP,
 } from '@openatelier/client-core';
 import * as filePicker from '@openatelier/plugin-file-picker';
+import filePickerManifest from '@openatelier/plugin-file-picker/plugin.json' with { type: 'json' };
+import * as demoSettings from '@openatelier/plugin-demo-settings';
+import demoSettingsManifest from '@openatelier/plugin-demo-settings/plugin.json' with { type: 'json' };
 import {
   clientIdSchema,
   defineCardType,
@@ -15,11 +19,10 @@ import {
   type Context,
   type PickOptions,
 } from '@openatelier/sdk';
-import { createFakeFileService } from '@openatelier/testkit';
+import { createFakeFileService, installTestPlugins } from '@openatelier/testkit';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
-import { demoSettingsHookOf } from './testing.ts';
 
 const TALLY = 'openatelier.test/tally';
 const HOST_ID = hostIdSchema.parse('host-test');
@@ -54,7 +57,7 @@ async function setUp() {
     firstCanvas: { name: '画布 1', icon: 'square' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: createMemoryPage().platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
   });
   const tab = { title: () => '累加器', icon: () => 'calculator', isDirty: () => false };
   runtime.components.register(
@@ -85,14 +88,25 @@ async function setUp() {
     entries: { [`${HOME}/Developer/liwa`]: 'dir' },
   });
   root.provide('fs', files.proxy);
-  root.plugin(filePicker);
+  await installTestPlugins(runtime.installedPlugins, [
+    { manifest: filePickerManifest, module: filePicker, role: 'builtin' },
+  ]);
+  // 示例设置页签插件跟测试构建里一样：装着、一开始停着
+  await runtime.installedPlugins.install([
+    {
+      id: demoSettingsManifest.id,
+      role: 'third-party',
+      manifest: demoSettingsManifest,
+      load: () => Promise.resolve(demoSettings),
+      isDisabled: true,
+    },
+  ]);
   installTestHook(runtime, {
     logs: (type) => (type === 'error' ? ['某个错误'] : ['某个警告']),
     faults: createStorageFaults(),
     databaseName: 'openatelier-test-hook',
     hosts,
     filePicker: { pick: (options) => root.filePicker.pick(options) },
-    demoSettings: demoSettingsHookOf(root),
   });
   const hook = globalThis.openatelierTest;
   if (hook === undefined) {
@@ -147,16 +161,20 @@ describe('测试钩子', () => {
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
   });
 
-  test('示例设置页签平时不装；装上就出现在「组件」里，卸掉就没了', async () => {
+  test('示例设置页签平时停着；启用就出现在「组件」里，停用就没了（需求 0106）', async () => {
     const { hook, runtime } = await setUp();
     expect(runtime.settingsTabs.list('component')).toEqual([]);
-    await hook.demoSettings.install();
-    expect(runtime.settingsTabs.list('component').map((tab) => tab.id)).toEqual([
-      'openatelier.demo-settings/layout-tab',
-      'openatelier.demo-settings/nested-tab',
-      'openatelier.demo-settings/single-tab',
+    expect(hook.plugins.list().map(({ id, state }) => ({ id, state }))).toEqual([
+      { id: 'alice.demo-settings', state: 'disabled' },
+      { id: 'openatelier.file-picker', state: 'running' },
     ]);
-    await hook.demoSettings.uninstall();
+    await hook.plugins.setEnabled('alice.demo-settings', true);
+    expect(runtime.settingsTabs.list('component').map((tab) => tab.id)).toEqual([
+      'alice.demo-settings/layout-tab',
+      'alice.demo-settings/nested-tab',
+      'alice.demo-settings/single-tab',
+    ]);
+    await hook.plugins.setEnabled('alice.demo-settings', false);
     expect(runtime.settingsTabs.list('component')).toEqual([]);
   });
 

@@ -31,8 +31,8 @@ export type LanguageChoice = 'system' | Locale;
 interface GeneralState {
   readonly language: LanguageChoice;
   readonly startup: StartupCanvas;
-  /** 还没发过版时是 `null`。 */
-  readonly version: string | null;
+  /** 软件的完整版本号，带通道和构建信息。 */
+  readonly version: string;
   readonly license: string;
   readonly revealed: RevealedRow;
   /** 配置文件里写错的地方。 */
@@ -41,7 +41,6 @@ interface GeneralState {
   readonly failure: SaveFailure | null;
 }
 
-const UNRELEASED_VERSION = '0.0.0';
 const LICENSE = 'Apache-2.0';
 const DEFAULT_STARTUP: StartupCanvas = 'last-canvas';
 
@@ -75,7 +74,7 @@ const GENERAL_COMMANDS = {
   },
 } as const;
 
-/** 「通用」的模型；`appVersion` 是程序的版本号，由入口给。 */
+/** 「通用」的模型；`appVersion` 是软件的完整版本号（`ctx.app.version`）。 */
 export function createGeneralModel(appVersion: string) {
   return defineModel({
     type: 'openatelier.settings/general',
@@ -84,7 +83,7 @@ export function createGeneralModel(appVersion: string) {
     create(ctx: Context, _params: Record<string, never>) {
       const state: GeneralState = {
         ...configuredIn(ctx),
-        version: appVersion === UNRELEASED_VERSION ? null : appVersion,
+        version: appVersion,
         license: LICENSE,
         revealed: NOTHING_REVEALED,
         failure: null,

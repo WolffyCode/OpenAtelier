@@ -1,5 +1,8 @@
+import { createClientAppInfo } from '@openatelier/client-core';
 import * as filePicker from '@openatelier/plugin-file-picker';
+import filePickerManifest from '@openatelier/plugin-file-picker/plugin.json' with { type: 'json' };
 import * as settings from '@openatelier/plugin-settings';
+import settingsManifest from '@openatelier/plugin-settings/plugin.json' with { type: 'json' };
 import { hostIdSchema, RemoteError, SHELL_SHORTCUTS } from '@openatelier/sdk';
 import { createFakeFileService } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
@@ -61,15 +64,19 @@ async function expectSettingsTip(tip: string): Promise<void> {
   await userEvent.unhover(rail.getByRole('button', { name: '设置' }));
 }
 
-/** 起工作台、装上文件选择器和系统的设置页签，打开设置。 */
-async function openSettings(appVersion = '1.2.0') {
-  const rendered = await renderWithPlugins((root) => {
-    root.provide(
-      'fs',
-      createFakeFileService({ hostId: HOST_ID, home: '/data/tester', entries: {} }).proxy,
-    );
-    root.plugin(filePicker);
-    root.plugin(settings, { appVersion, keyboardPlatform: 'mac' });
+/** 起工作台、经加载器装上文件选择器和系统的设置页签（角色照出厂清单），打开设置。 */
+async function openSettings(appVersion = '1.2.0-release') {
+  const rendered = await renderWithPlugins({
+    services: (root) =>
+      root.provide(
+        'fs',
+        createFakeFileService({ hostId: HOST_ID, home: '/data/tester', entries: {} }).proxy,
+      ),
+    plugins: [
+      { manifest: filePickerManifest, module: filePicker, role: 'builtin' },
+      { manifest: settingsManifest, module: settings, role: 'system' },
+    ],
+    app: createClientAppInfo({ version: appVersion, keyboardPlatform: 'mac' }),
   });
   await userEvent.keyboard('{Meta>},{/Meta}');
   await expect.element(settingsPage).toBeVisible();
@@ -84,14 +91,14 @@ describe('系统的两个设置页签（需求 0048）', () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '快捷键']);
     await expect.element(nav.getByText('暂时为空')).toBeVisible();
     await expect.element(card('通用').getByText('版本')).toBeVisible();
-    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0');
+    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0-release');
     expect(rowText('通用', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
     expect(rowText('通用', '语言')).toContain('general.language');
   });
 
-  test('还没发过版写「开发版」', async () => {
-    await openSettings('0.0.0');
-    await expect.element(card('通用').getByText('开发版')).toBeVisible();
+  test('本机构建写完整版本号：三段、通道、提交号（需求 0106）', async () => {
+    await openSettings('0.0.0-alpha+1a2b3c4d');
+    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。0.0.0-alpha+1a2b3c4d');
   });
 
   test('「快捷键」一打开是速查：各处一块、最多 6 条，写着 Mac 的键；点一处往右开它的表，速查缩成列表（需求 0081）', async () => {

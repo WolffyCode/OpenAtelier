@@ -1,13 +1,10 @@
 import type { SettingsTabDefinition, SettingsTabRegistry } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
-import { fiberChain } from '../fiber-chain.ts';
 import { createChangeNotifier } from '../notifier.ts';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 
-/** 设置页签分两组：设置插件自己登记的是系统的，别的都是组件的。 */
+/** 设置页签分两组：出厂清单里 `system` 角色的插件登记的是系统的，别的都是组件的（需求 0106）。 */
 export type SettingsTabGroup = 'system' | 'component';
-
-// 归哪一组看是谁登记的，不看页签 id：id 是登记方自己写的
-const SETTINGS_PLUGIN = 'openatelier.settings';
 
 /** 设置页签登记表 `ctx.settingsTabs` 的实现（需求 0048）：登记是登记方 fiber 上的副作用，插件卸掉时自动撤掉。 */
 export class SettingsTabRegistryService extends Service implements SettingsTabRegistry {
@@ -15,22 +12,27 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
     { system: new Map(), component: new Map() };
   private readonly changes = createChangeNotifier();
   private listCache: Partial<Record<SettingsTabGroup, readonly SettingsTabDefinition[]>> = {};
+  private readonly roster: PluginRoster;
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, roster: PluginRoster) {
     super(ctx, 'settingsTabs');
+    this.roster = roster;
   }
 
   register(tab: SettingsTabDefinition): () => Promise<void> {
-    const isSystem = fiberChain(this.ctx.fiber).some((fiber) => fiber.name === SETTINGS_PLUGIN);
+    // 归哪一组看登记方的身份（加载器按出厂清单挂的），不看页签 id、插件 id，插件也不能自报
+    const isSystem = this.roster.identityOf(this.ctx.fiber)?.role === 'system';
     const group = this.groups[isSystem ? 'system' : 'component'];
     return this.ctx.effect(() => {
       if (this.get(tab.id) !== undefined) {
         throw new Error(`设置页签 ${tab.id} 已经登记过了`);
       }
+      const forget = this.roster.note(this.ctx.fiber, 'settingsTabs', tab.id);
       group.set(tab.id, tab);
       this.handleChange();
       return () => {
         group.delete(tab.id);
+        forget();
         this.handleChange();
       };
     }, `ctx.settingsTabs.register(${tab.id})`);
@@ -42,7 +44,7 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
   }
 
   /**
-   * 一组里的页签。系统的都由设置插件登记，按登记的先后；组件的按 id 排：插件是异步装上的，按登记先后排每次会不一样。
+   * 一组里的页签。系统的由 `system` 角色的插件登记，按登记的先后；组件的按 id 排：插件是异步装上的，按登记先后排每次会不一样。
    * 登记表没变时返回同一个数组。
    */
   list(group: SettingsTabGroup): readonly SettingsTabDefinition[] {

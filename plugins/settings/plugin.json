@@ -1,0 +1,33 @@
+{
+  "$schema": "../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "openatelier.settings",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "设置",
+    "en": "Settings"
+  },
+  "description": {
+    "zh-CN": "系统的设置页签：通用、快捷键",
+    "en": "The system settings tabs: General and Shortcuts"
+  },
+  "icon": "settings",
+  "engines": {
+    "api": 1
+  },
+  "contributes": {
+    "components": [
+      {
+        "type": "openatelier.settings/general"
+      },
+      {
+        "type": "openatelier.settings/shortcut-owners"
+      },
+      {
+        "type": "openatelier.settings/shortcut-group"
+      }
+    ]
+  },
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

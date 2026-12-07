@@ -3,6 +3,7 @@ import {
   createClientRoot,
   createMemoryPage,
   startWorkbench,
+  TEST_APP,
 } from '@openatelier/client-core';
 import { appearanceConfig, DARK_THEME_ID, LIGHT_THEME_ID, SYSTEM_THEME } from '@openatelier/sdk';
 import { createMemoryConfig } from '@openatelier/testkit';
@@ -39,7 +40,7 @@ async function setUp() {
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: createMemoryPage().platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
   });
   const query = new FakeQuery(false);
   const appearance = new AppearanceRuntimeService(root, {

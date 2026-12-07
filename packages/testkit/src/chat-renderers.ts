@@ -1,18 +1,21 @@
-import { ChatRendererRegistryService, createClientRoot } from '@openatelier/client-core';
-import type { ChatRendererRegistry, Context } from '@openatelier/sdk';
-
-/** 一个插件模块：插件 id、要等的服务、入口。插件包的入口文件导出的就是这三样。 */
-export interface TestPlugin {
-  readonly name: string;
-  readonly inject?: readonly string[];
-  apply(ctx: Context): void;
-}
+import {
+  ChatRendererRegistryService,
+  createClientRoot,
+  InstalledPluginsService,
+  PluginRoster,
+  TEST_APP,
+} from '@openatelier/client-core';
+import type { ChatRendererRegistry } from '@openatelier/sdk';
+import { installTestPlugins, type TestPlugin } from './test-plugins.ts';
 
 /** {@link createTestChatRenderers} 建出来的东西。 */
 export interface TestChatRenderers {
   /** 真实的渲染器登记表：跟页面上用的是同一份实现。 */
   readonly registry: ChatRendererRegistry;
-  /** 把一个插件装上，等它的 `apply` 跑完；返回卸掉它的函数（登记跟着撤掉）。 */
+  /**
+   * 照清单把一个插件装上（跟页面上一样经加载器：按清单起名、挂身份），等它的 `apply` 跑完；返回卸掉它的函数（登记跟着撤掉）。
+   * @throws 插件没起来时（清单写错、`apply` 抛错），带上诊断
+   */
   install(plugin: TestPlugin): Promise<() => Promise<void>>;
 }
 
@@ -22,20 +25,16 @@ export interface TestChatRenderers {
  */
 export function createTestChatRenderers(): TestChatRenderers {
   const root = createClientRoot();
-  const registry = new ChatRendererRegistryService(root);
+  const roster = new PluginRoster();
+  const registry = new ChatRendererRegistryService(root, roster);
+  const plugins = new InstalledPluginsService(root, { roster, app: TEST_APP });
   return {
     registry,
-    install(plugin) {
-      return new Promise((resolve) => {
-        const fiber = root.plugin({
-          name: plugin.name,
-          inject: [...(plugin.inject ?? [])],
-          apply(ctx: Context) {
-            plugin.apply(ctx);
-            resolve(() => fiber.dispose());
-          },
-        });
-      });
+    async install(plugin) {
+      const ids = await installTestPlugins(plugins, [plugin]);
+      return async () => {
+        await Promise.all(ids.map((id) => plugins.setEnabled(id, false)));
+      };
     },
   };
 }

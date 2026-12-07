@@ -12,8 +12,9 @@ import {
   type Context,
   type PermissionRequest,
 } from '@openatelier/sdk';
-import { Context as RootContext } from 'cordis';
+import type { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
+import { createTestPlugins } from '../plugins/testing.ts';
 import { ChatRendererRegistryService, FAILURES_BEFORE_DISABLED } from './chat-renderer-registry.ts';
 
 const VIEW = { web: { platform: 'web' } } as const;
@@ -53,9 +54,9 @@ function editItem(provider = 'claude', name = 'Edit'): ChatItem {
 }
 
 function setUp() {
-  const root = new RootContext();
-  const registry = new ChatRendererRegistryService(root);
-  return { root, registry };
+  const { root, roster, install } = createTestPlugins();
+  const registry = new ChatRendererRegistryService(root, roster);
+  return { root, registry, install };
 }
 
 function idsOf(renderers: readonly { id: string }[]): string[] {
@@ -76,11 +77,19 @@ function installPlugin(root: RootContext, apply: (ctx: Context) => void) {
 }
 
 describe('渲染器的匹配和优先级', () => {
-  test('主人指定的 → 更具体的 → 第三方先于自带 → priority 大的 → id', () => {
-    const { registry } = setUp();
-    registry.register(
-      renderer('openatelier.chat-renderers/edit', { kind: 'tool.edit', versions: [1] }),
-    );
+  test('主人指定的 → 更具体的 → 第三方先于出厂 → priority 大的 → id；出厂看加载器挂的身份（需求 0106）', async () => {
+    const { registry, install } = setUp();
+    await install({
+      id: 'openatelier.chat-renderers',
+      role: 'builtin',
+      inject: ['chatRenderers'],
+      apply: (ctx: Context) =>
+        ctx.chatRenderers.register(
+          renderer('openatelier.chat-renderers/edit', { kind: 'tool.edit', versions: [1] }),
+        ),
+    });
+    // 没经加载器装的不算出厂，id 起成出厂的样子也一样
+    registry.register(renderer('openatelier.fake/edit', { kind: 'tool.edit', versions: [1] }));
     registry.register(renderer('alice.diff/any-tool', { kind: 'tool.*', versions: [1] }));
     registry.register(renderer('bob.diff/edit', { kind: 'tool.edit', versions: [1] }));
     registry.register(
@@ -103,6 +112,7 @@ describe('渲染器的匹配和优先级', () => {
       'dave.diff/claude-edit',
       'carol.diff/edit',
       'bob.diff/edit',
+      'openatelier.fake/edit',
       'openatelier.chat-renderers/edit',
       'alice.diff/any-tool',
     ]);

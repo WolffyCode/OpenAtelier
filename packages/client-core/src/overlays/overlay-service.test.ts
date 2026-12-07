@@ -14,6 +14,7 @@ import {
   type MemoryPage,
 } from '../storage/memory-platform.ts';
 import { startWorkbench } from '../runtime/workbench-runtime.ts';
+import { TEST_APP } from '../plugins/app-info.ts';
 
 const VIEW = { web: { platform: 'web' } } as const;
 
@@ -81,7 +82,7 @@ async function setUp(page: MemoryPage = createMemoryPage()) {
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform: page.platform,
-    appVersion: '0.0.0-test',
+    app: TEST_APP,
   });
   const disposed: string[] = [];
   const overlay = askOverlayOf(disposed);

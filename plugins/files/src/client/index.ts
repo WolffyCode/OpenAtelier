@@ -8,9 +8,6 @@ import {
   quickOpenOverlay,
 } from './quick-open.ts';
 
-/** 插件 id。 */
-export const name = 'openatelier.files';
-
 /** 要等组件、卡片类型、弹层、快捷键的登记表就绪；目录树、看文件的卡和 ⌘P 要用文件服务的代理和到 host 的连接。 */
 export const inject = ['components', 'cardTypes', 'overlays', 'shortcuts', 'hosts', 'fs'];
 
