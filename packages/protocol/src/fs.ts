@@ -19,6 +19,24 @@ export const FS_ICONS_MAX = 200;
 /** `fs.read` 最多读多少字节（5 MiB）：再大的文件只给前面这一段。 */
 export const FS_READ_MAX_BYTES = 5_242_880;
 
+/** `fs.findFiles` 不给 `limit` 时最多几条。 */
+export const FS_FIND_DEFAULT = 50;
+
+/** `fs.findFiles` 最多几条：目录树里搜最多显示 500 条。 */
+export const FS_FIND_MAX = 500;
+
+/**
+ * 目录树和文件清单默认不显示的名字：版本库的数据目录和系统自己的小文件（照 VS Code 的 `files.exclude` 默认值，需求 0076）。
+ */
+export const FS_HIDDEN_NAMES: readonly string[] = [
+  '.git',
+  '.svn',
+  '.hg',
+  'CVS',
+  '.DS_Store',
+  'Thumbs.db',
+];
+
 const pathSchema = z.string().min(1);
 
 /** 图标要多大：`small` 给列表一行（32×32 像素），`large` 给图标视图一格和预览（128×128 像素）。 */
@@ -29,6 +47,9 @@ export type FsIconSize = z.output<typeof fsIconSizeSchema>;
 
 /** 选的、建议的是目录还是文件。 */
 export const fsKindSchema = z.enum(['dir', 'file']);
+
+/** 是目录还是文件，见 {@link fsKindSchema}。 */
+export type FsKind = z.output<typeof fsKindSchema>;
 
 /**
  * 目录里的一项。`kind` 为 `package` 的是 macOS 的 `.app` 这类包，当文件显示；符号链接的 `linkTarget` 写它指向什么，
@@ -187,6 +208,20 @@ export const fsFileContentSchema = z.discriminatedUnion('kind', [
 export type FsFileContent = z.output<typeof fsFileContentSchema>;
 
 /**
+ * `fs.findFiles` 找到的一项（需求 0076）：路径、是文件还是文件夹、从找的那个文件夹下面一层到它自己的各级（host 拆好），
+ * 和名字里命中的字的位置（只在路径里对上时为空）。
+ */
+export const fsFoundItemSchema = z.object({
+  path: pathSchema,
+  kind: fsKindSchema,
+  segments: z.array(fsSegmentSchema).min(1),
+  hits: z.array(z.number().int().nonnegative()),
+});
+
+/** `fs.findFiles` 找到的一项，见 {@link fsFoundItemSchema}。 */
+export type FsFoundItem = z.output<typeof fsFoundItemSchema>;
+
+/**
  * `fs.watchDir` 的推送：这个目录的直接子项新增或变了（`upsert`）、不在了（`remove`），或者变化太多、目录本身被删或改名了
  * （`reset`，客户端重新 `list`）。客户端先订再 `list`，中间的变化不会漏。
  */
@@ -238,6 +273,11 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  * `read`（需求 0072）读一个文件：符号链接读它指向的；不存在、是目录、不是普通文件（比如管道）回 `NOT_FOUND`，
  * 没权限回 `PERMISSION_DENIED`，5 秒读不出来回 `TIMEOUT`。是不是文本照内部引擎的判法：有 0 字节、UTF-8 解不开、
  * 控制字符超过三成的算二进制。
+ *
+ * `findFiles`（需求 0076）在一个文件夹里按名字找：host 第一次在这个文件夹里找时把它列一遍、建成常驻的文件清单
+ * （照文件夹里的 `.gitignore`，不进 {@link FS_HIDDEN_NAMES}，不跟着链接进目录，最多 30 万项），建好之前的查询等它建好；
+ * 之后靠监听跟着盘上变，10 分钟没人找就放掉。匹配照 IDEA 的驼峰规则，`isContiguous` 时要连续对上；空格分开的几段都要对上，
+ * 含 `/` 的一段对路径。文件夹不存在、不是目录回 `NOT_FOUND`。
  */
 export const fsContract = defineService('fs', {
   methods: {
@@ -295,6 +335,19 @@ export const fsContract = defineService('fs', {
       risk: 'read',
       describe:
         '读一个文件：是文本就给文字，最多 5 MiB，再大只给前面一段；不是文本只给大小和修改时间',
+    }),
+    findFiles: defineRpc({
+      input: z.object({
+        root: pathSchema,
+        query: z.string().min(1),
+        kinds: z.array(fsKindSchema).min(1).optional(),
+        isContiguous: z.boolean().optional(),
+        limit: z.number().int().min(1).max(FS_FIND_MAX).optional(),
+      }),
+      output: z.object({ items: z.array(fsFoundItemSchema), isTruncated: z.boolean() }),
+      risk: 'read',
+      describe:
+        '在一个文件夹里按名字找文件和文件夹：照 .gitignore，驼峰模糊匹配，好的在前；默认最多 50 条，最多 500',
     }),
     suggest: defineRpc({
       input: z.object({

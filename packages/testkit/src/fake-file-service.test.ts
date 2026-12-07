@@ -266,6 +266,47 @@ describe('假文件服务：看一项、常用位置、建议、建文件夹', (
     await expect(read('gone.md')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  test('findFiles：文件夹下面名字里有这段字的（不分大小写），带各级；.git 里的不算（需求 0076）', async () => {
+    const files = createFakeFileService({
+      hostId,
+      home: HOME,
+      entries: {
+        [`${HOME}/app/src/Tree.ts`]: 'file',
+        [`${HOME}/app/tree-docs/readme.md`]: 'file',
+        [`${HOME}/app/.git/tree`]: 'file',
+        [`${HOME}/other/tree.ts`]: 'file',
+      },
+    });
+    const found = await files.proxy.call('findFiles', {
+      hostId,
+      root: `${HOME}/app`,
+      query: 'tree',
+    });
+    expect(found.items.map((item) => item.path)).toEqual([
+      `${HOME}/app/src/Tree.ts`,
+      `${HOME}/app/tree-docs`,
+    ]);
+    expect(found.items[0]).toMatchObject({
+      kind: 'file',
+      segments: [
+        { label: 'src', path: `${HOME}/app/src` },
+        { label: 'Tree.ts', path: `${HOME}/app/src/Tree.ts` },
+      ],
+      hits: [0, 1, 2, 3],
+    });
+    const onlyFiles = await files.proxy.call('findFiles', {
+      hostId,
+      root: `${HOME}/app`,
+      query: 'tree',
+      kinds: ['file'],
+      limit: 1,
+    });
+    expect(onlyFiles).toMatchObject({ isTruncated: false, items: [{ kind: 'file' }] });
+    await expect(
+      files.proxy.call('findFiles', { hostId, root: `${HOME}/gone`, query: 'x' }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   test('failWith：之后调这个方法都回那个错误，null 恢复', async () => {
     const files = setUp();
     files.failWith('tagged', 'UNAVAILABLE');

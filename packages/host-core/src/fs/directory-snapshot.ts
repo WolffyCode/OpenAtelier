@@ -21,6 +21,7 @@ export interface FileSystem {
   cp(from: string, to: string, options: CopyOptions): Promise<void>;
   rm(path: string, options: RmOptions): Promise<void>;
   open(path: string, flags: string): Promise<FileHandle>;
+  readFile(path: string, encoding: 'utf8'): Promise<string>;
 }
 
 /** 一项是什么：`package` 是 macOS 的应用包这类目录，当文件显示。 */

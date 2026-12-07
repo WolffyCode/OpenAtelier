@@ -17,6 +17,7 @@ import { basename, join } from 'node:path';
 import {
   fsEntrySchema,
   fsFileContentSchema,
+  fsFoundItemSchema,
   fsPageSchema,
   fsStatSchema,
   fsSuggestionSchema,
@@ -38,6 +39,8 @@ const HOST_START_TIMEOUT_MS = 30_000;
 // 建一万个文件在忙的机器上要几秒
 const BIG_DIRECTORY_TIMEOUT_MS = 60_000;
 const LOCKED = 0o000;
+// 盘上的变化经系统的递归监听、攒一小会儿才进文件清单，机器忙时更久
+const WATCH_TIMEOUT_MS = 10_000;
 const UNLOCKED = 0o755;
 
 const placesSchema = z.object({ favorites: z.array(placeSchema), locations: z.array(placeSchema) });
@@ -263,6 +266,29 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect(errorCodeOf(await fs.request('read', { path: host.userHome }))).toBe('NOT_FOUND');
     const missing = join(host.userHome, 'gone.md');
     expect(errorCodeOf(await fs.request('read', { path: missing }))).toBe('NOT_FOUND');
+  });
+
+  test('findFiles（需求 0076）：照 .gitignore 按名字找；之后盘上加的文件也找得到；文件夹不存在 NOT_FOUND', async () => {
+    const root = join(host.userHome, 'indexed');
+    await mkdir(join(root, 'src'), { recursive: true });
+    await mkdir(join(root, 'dist'));
+    await writeFile(join(root, '.gitignore'), 'dist/\n');
+    await writeFile(join(root, 'src', 'file-picker-menu.ts'), '');
+    await writeFile(join(root, 'dist', 'file-picker-menu.js'), '');
+    const foundSchema = z.object({ items: z.array(fsFoundItemSchema), isTruncated: z.boolean() });
+    const find = async (query: string) =>
+      outputOf(await fs.request('findFiles', { root, query }), foundSchema).items.map(
+        (item) => item.path,
+      );
+    expect(await find('fpm')).toEqual([join(root, 'src', 'file-picker-menu.ts')]);
+    await writeFile(join(root, 'src', 'later.ts'), '');
+    await expect
+      .poll(() => find('later'), { timeout: WATCH_TIMEOUT_MS })
+      .toEqual([join(root, 'src', 'later.ts')]);
+    const missing = join(host.userHome, 'not-indexed');
+    expect(errorCodeOf(await fs.request('findFiles', { root: missing, query: 'a' }))).toBe(
+      'NOT_FOUND',
+    );
   });
 
   test('places：个人收藏从用户的主目录开始，存在的才列，有开发目录时加上；磁盘不是空的', async () => {

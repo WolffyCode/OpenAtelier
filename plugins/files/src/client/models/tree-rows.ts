@@ -1,6 +1,6 @@
 // 树拍平成「看得见的行」：从根往下，只走展开着的文件夹。展开、收起、读到新的一页、盘上有变化时整个重拍一次，
 // 只走看得见的那部分，5 万行也只要几毫秒；视图按固定行高只画屏幕里的那几十行
-import type { FsEntry } from '@openatelier/sdk';
+import { FS_HIDDEN_NAMES, type FsEntry } from '@openatelier/sdk';
 import type { ReadFailure } from './read-failure.ts';
 
 /**
@@ -39,15 +39,8 @@ interface FailureRow {
 /** 树里的一行。 */
 export type TreeRow = EntryRow | FailureRow;
 
-// 照 VS Code 的 files.exclude 默认值：版本库的数据目录和系统自己的小文件不显示
-const EXCLUDED_NAMES: ReadonlySet<string> = new Set([
-  '.git',
-  '.svn',
-  '.hg',
-  'CVS',
-  '.DS_Store',
-  'Thumbs.db',
-]);
+// 版本库的数据目录、.DS_Store 这些：跟文件清单同一份名单，在文件契约里
+const HIDDEN_NAMES: ReadonlySet<string> = new Set(FS_HIDDEN_NAMES);
 const FAILURE_KEY_SUFFIX = '\u0000failure';
 const NOT_FOUND = -1;
 
@@ -58,7 +51,7 @@ export function isFolderEntry(entry: FsEntry): boolean {
 
 /** 树里显不显示这一项：版本库的数据目录、`.DS_Store` 这些不显示。 */
 export function isShownEntry(entry: FsEntry): boolean {
-  return !EXCLUDED_NAMES.has(entry.name);
+  return !HIDDEN_NAMES.has(entry.name);
 }
 
 function appendFolder(

@@ -4,7 +4,9 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
-import { fsPageSchema, fsWatchEventSchema } from '@openatelier/sdk';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { fsFoundItemSchema, fsPageSchema, fsWatchEventSchema, z } from '@openatelier/sdk';
 import { fillDirectory } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { startExampleHostInProcess, type ExampleHost } from './testing/example-hosts.ts';
@@ -15,6 +17,25 @@ const HUGE_FIRST_PAGE_MS = 300;
 const EVENT_LOOP_BLOCK_MS = 50;
 const PAGE_P95_MS = 50;
 const WATCH_PUSH_P95_MS = 300;
+// 需求 0076：10 万个文件建清单 ≤ 3 秒，每次查询 p95 ≤ 50 毫秒，清单占内存 ≤ 50 MB
+const INDEX_BUILD_MS = 3000;
+const FIND_P95_MS = 50;
+const INDEX_MEMORY_MB = 50;
+const INDEX_FOLDERS = 100;
+const FILES_PER_INDEX_FOLDER = 1000;
+const FIND_QUERIES = [
+  'file-12',
+  'f999',
+  'zzz',
+  'folder-4 9',
+  'le-5',
+  'fi 77',
+  'txt',
+  'r-08/file-1',
+];
+const FIND_ROUNDS = 5;
+const BYTES_PER_MB = 1_048_576;
+const FOLDER_NUMBER_WIDTH = 2;
 
 const LARGE_DIRECTORY_SIZE = 10_000;
 const HUGE_DIRECTORY_SIZE = 100_000;
@@ -183,3 +204,54 @@ test(`watchDir 推送变化 p95 ≤ ${WATCH_PUSH_P95_MS} 毫秒`, async ({ annot
   await annotate(`watchDir 推送：${describeSamples(samples)}`, ANNOTATION_TYPE);
   expect(percentile(samples, P95)).toBeLessThanOrEqual(WATCH_PUSH_P95_MS);
 });
+
+// 量清单占的内存要先把垃圾收掉：测试进程没开 --expose-gc，在这里临时打开
+function collectGarbage(): void {
+  setFlagsFromString('--expose_gc');
+  const gc: unknown = runInNewContext('gc');
+  if (typeof gc === 'function') {
+    gc();
+  }
+}
+
+const foundSchema = z.object({ items: z.array(fsFoundItemSchema), isTruncated: z.boolean() });
+
+test(
+  `10 万个文件：建清单 ≤ ${INDEX_BUILD_MS} 毫秒，查询 p95 ≤ ${FIND_P95_MS} 毫秒，清单 ≤ ${INDEX_MEMORY_MB} MB（需求 0076）`,
+  async ({ annotate }) => {
+    const root = join(host.userHome, 'indexed');
+    for (let folder = 0; folder < INDEX_FOLDERS; folder += 1) {
+      await fillDirectory(
+        join(root, `folder-${String(folder).padStart(FOLDER_NUMBER_WIDTH, '0')}`),
+        FILES_PER_INDEX_FOLDER,
+      );
+    }
+    collectGarbage();
+    const heapBefore = process.memoryUsage().heapUsed;
+    const delay = monitorEventLoopDelay({ resolution: 1 });
+    delay.enable();
+    const buildStart = performance.now();
+    outputOf(await fs.request('findFiles', { root, query: 'file-0' }), foundSchema);
+    const buildMs = performance.now() - buildStart;
+    delay.disable();
+    collectGarbage();
+    const memoryMb = (process.memoryUsage().heapUsed - heapBefore) / BYTES_PER_MB;
+    const samples: number[] = [];
+    for (let round = 0; round < FIND_ROUNDS; round += 1) {
+      for (const query of FIND_QUERIES) {
+        const start = performance.now();
+        outputOf(await fs.request('findFiles', { root, query }), foundSchema);
+        samples.push(performance.now() - start);
+      }
+    }
+    await annotate(
+      `建清单 ${rounded(buildMs)} ms（事件循环最长阻塞 ${rounded(delay.max / NANOSECONDS_PER_MS)} ms），` +
+        `占内存约 ${rounded(memoryMb)} MB；查询：${describeSamples(samples)}`,
+      ANNOTATION_TYPE,
+    );
+    expect(buildMs).toBeLessThanOrEqual(INDEX_BUILD_MS);
+    expect(percentile(samples, P95)).toBeLessThanOrEqual(FIND_P95_MS);
+    expect(memoryMb).toBeLessThanOrEqual(INDEX_MEMORY_MB);
+  },
+  SETUP_TIMEOUT_MS,
+);
