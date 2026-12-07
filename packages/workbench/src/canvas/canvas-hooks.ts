@@ -2,6 +2,7 @@ import type { CanvasHandle, CanvasState } from '@openatelier/client-core';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useUiStore } from '../ui-store.ts';
 import { columnAtScroll, type GridMetrics } from './grid-geometry.ts';
+import { wheelOwner } from './wheel-owner.ts';
 
 const SCROLL_SAVE_DELAY_MS = 250;
 
@@ -105,59 +106,36 @@ export function useCanvasScroll(options: {
   return { viewCol, currentViewCol, handleScroll };
 }
 
-function canElementScroll(element: Element, deltaY: number): boolean {
-  const overflowY = getComputedStyle(element).overflowY;
-  const isScroller = overflowY === 'auto' || overflowY === 'scroll';
-  if (!isScroller || element.scrollHeight <= element.clientHeight + 1) {
-    return false;
-  }
-  const canScrollDown =
-    deltaY > 0 && element.scrollTop + element.clientHeight < element.scrollHeight - 1;
-  const canScrollUp = deltaY < 0 && element.scrollTop > 0;
-  return canScrollDown || canScrollUp;
-}
-
-function canScrollVertically(
-  target: EventTarget | null,
-  viewport: HTMLElement,
-  deltaY: number,
-): boolean {
-  let element = target instanceof Element ? target : null;
-  while (element !== null && element !== viewport) {
-    if (canElementScroll(element, deltaY)) {
-      return true;
-    }
-    element = element.parentElement;
-  }
-  return false;
-}
-
-/** 鼠标滚轮竖着滚：卡片内容还能滚就滚内容，滚不动了转成画布横滚；按住 Shift 总是横滚画布。 */
+/**
+ * 鼠标滚轮在横着排的一片区域（画布、设置里那一排卡）上：卡里滚得动的东西自己滚，滚到头了也不带动这片区域；
+ * 指针在卡片内容上竖着滚不动这片区域；别处竖着滚、按住 Shift 滚变成横滚；触控板横着扫交给浏览器（需求 0073）。
+ */
 export function useWheelToHorizontal(
-  viewportRef: RefObject<HTMLDivElement | null>,
+  areaRef: RefObject<HTMLDivElement | null>,
   isMaximized: boolean,
 ): void {
   useEffect(() => {
-    const viewport = viewportRef.current;
-    if (viewport === null || isMaximized) {
+    const area = areaRef.current;
+    if (area === null || isMaximized) {
       return undefined;
     }
     const handleWheel = (event: WheelEvent): void => {
-      const isMostlyVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
       // 卡里的东西（比如页签条）已经把这一下滚轮用掉了
-      if (!isMostlyVertical || event.defaultPrevented) {
+      if (event.defaultPrevented) {
         return;
       }
-      if (!event.shiftKey && canScrollVertically(event.target, viewport, event.deltaY)) {
-        return;
+      const owner = wheelOwner(event, area);
+      if (owner === 'stop' || owner === 'canvas') {
+        event.preventDefault();
       }
-      event.preventDefault();
-      viewport.scrollLeft += event.deltaY;
+      if (owner === 'canvas') {
+        area.scrollLeft += event.deltaY;
+      }
     };
     // 要能 preventDefault，不能用被动监听
-    viewport.addEventListener('wheel', handleWheel, { passive: false });
-    return () => viewport.removeEventListener('wheel', handleWheel);
-  }, [viewportRef, isMaximized]);
+    area.addEventListener('wheel', handleWheel, { passive: false });
+    return () => area.removeEventListener('wheel', handleWheel);
+  }, [areaRef, isMaximized]);
 }
 
 /**

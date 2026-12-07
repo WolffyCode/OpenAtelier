@@ -144,16 +144,13 @@ function useActiveTabInView(stripRef: RefObject<HTMLDivElement | null>, card: Ca
   }, [stripRef, activeTabId, tabCount]);
 }
 
-/** 页签条这一下竖着的滚轮还能不能把它往那个方向横着滚。 */
-function canStripScroll(strip: HTMLElement, deltaY: number): boolean {
-  if (deltaY > 0) {
-    return strip.scrollLeft + strip.clientWidth < strip.scrollWidth;
-  }
-  return strip.scrollLeft > 0;
+function isStripOverflowing(strip: HTMLElement): boolean {
+  return strip.scrollWidth > strip.clientWidth + 1;
 }
 
-// 鼠标滚轮是竖着滚的，画布会把它转成画布横滚（useWheelToHorizontal）；停在页签条上时先滚页签条，
-// 不然只有鼠标的人看不到滚出去的页签。滚到头了、按着 Shift，照旧交给画布。触控板横扫浏览器自己会滚
+// 鼠标滚轮是竖着滚的，画布会把它转成画布横滚（useWheelToHorizontal）。页签条放不下时，停在它上面的滚轮整个归它：
+// 不然只有鼠标的人看不到滚出去的页签；滚到头了也停住，不带动画布（需求 0073）。放得下时它就是标题栏的一部分，照旧交给画布。
+// 触控板横扫由浏览器滚页签条，到头了由 overscroll-behavior 拦住
 function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStrip: boolean): void {
   useEffect(() => {
     const strip = stripRef.current;
@@ -162,7 +159,7 @@ function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStr
     }
     const handleWheel = (event: WheelEvent): void => {
       const isMostlyVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-      if (!isMostlyVertical || event.shiftKey || !canStripScroll(strip, event.deltaY)) {
+      if (!isMostlyVertical || !isStripOverflowing(strip)) {
         return;
       }
       event.preventDefault();

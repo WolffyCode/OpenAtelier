@@ -258,6 +258,24 @@ describe('一排固定的卡', () => {
     await expect.poll(settingsCardTitles).toEqual(['层级', '丙']);
   });
 
+  test('在卡的内容上竖着滚只归这张卡，那一排不跟着横着走（需求 0073）', async () => {
+    await openLevels('乙', '丙', '甲', '乙');
+    await settledAtLastCard('甲乙丙甲乙');
+    const deck = document.querySelector('[data-settings-column]')?.parentElement;
+    if (deck === null || deck === undefined) {
+      throw new Error('设置页里没有那一排卡');
+    }
+    const scrolledTo = deck.scrollLeft;
+    expect(scrolledTo).toBeGreaterThan(0);
+    const inCard = settingsCard('甲乙丙甲')
+      .getByRole('button', { name: '乙', exact: true })
+      .element();
+    inCard.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true }),
+    );
+    expect(deck.scrollLeft).toBe(scrolledTo);
+  });
+
   test('Esc 从最右边一张张收，收到起始的样子再按就离开设置；画布存的布局没变', async () => {
     const { runtime } = await openLevels('乙', '丙');
     const layout = activeCanvasOf(runtime).getState();
