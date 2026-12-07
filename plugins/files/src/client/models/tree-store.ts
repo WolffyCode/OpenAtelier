@@ -4,9 +4,11 @@ import {
   FS_FIND_MAX,
   type CommandContext,
   type Context,
+  type FsFoundItem,
   type HostId,
 } from '@openatelier/sdk';
 import { FolderReader } from './folder-reader.ts';
+import { activeTreesOf } from './active-trees.ts';
 import { isHostOnline } from './host-online.ts';
 import {
   recentFoldersOf,
@@ -16,6 +18,7 @@ import {
 } from './recent-folders.ts';
 import type { Listing } from './tree-rows.ts';
 import { searchRowsOf, type TreeSearch } from './tree-search.ts';
+import { selectOnly } from './tree-selection.ts';
 import {
   visibleFolders,
   withFolder,
@@ -49,8 +52,46 @@ export class TreeStore {
     self.signal.onCancel(this.ctx.hosts.subscribe(() => this.retryWhenOnline()));
     // 别的卡打开了文件夹、在列表里去掉了一个，这张卡空着时列的跟着变
     self.signal.onCancel(this.recents.watch(() => this.showRecents()));
+    self.signal.onCancel(() => activeTreesOf().remove(this));
     this.showRecents();
+    this.putActive(self.getState().folder);
     this.sync(self.getState());
+  }
+
+  /** 这张卡得到焦点了：⌘P 先搜它的文件夹（需求 0089）。 */
+  touchActive(): void {
+    activeTreesOf().touch(this);
+  }
+
+  /** 在树里定位 ⌘P 打开的那一项：退出搜索，展开它的上级，选中它、滚到眼前。 */
+  reveal(found: FsFoundItem): void {
+    const state = this.current();
+    if (state === undefined) {
+      return;
+    }
+    const ancestors = found.segments.slice(0, -1).map((segment) => segment.path);
+    this.cancelSearch?.();
+    this.commit(
+      withRows({
+        ...state,
+        search: null,
+        expanded: new Set([...state.expanded, ...ancestors]),
+        selection: selectOnly(found.path),
+        pendingReveal: found.path,
+      }),
+    );
+  }
+
+  // 文件夹名字读到了才登记：⌘P 的弹层顶上要写搜的是哪个文件夹
+  private putActive(folder: TreeFolder | null): void {
+    if (folder === null || folder.name === null) {
+      activeTreesOf().remove(this);
+      return;
+    }
+    activeTreesOf().put(this, {
+      folder: { ...folder, name: folder.name },
+      reveal: (found) => this.reveal(found),
+    });
   }
 
   /**
@@ -75,6 +116,7 @@ export class TreeStore {
     this.reader.dispose();
     this.reader = this.newReader();
     this.commit({ ...withFolder(folder), recents: this.recents.get() });
+    this.putActive(folder);
   }
 
   /** 重读看得见的展开着的文件夹。 */
@@ -178,6 +220,7 @@ export class TreeStore {
       return;
     }
     this.self?.setState({ ...state, folder: { ...folder, name } });
+    this.putActive({ ...folder, name });
     if (folder.name === null) {
       const opened = { path, name, openedAt: new Date().toISOString() };
       void this.recents.update((current) => withOpened(current, opened));

@@ -30,6 +30,7 @@ import { isCutPath } from '../models/tree-transfer.ts';
 import { FileIcon } from './file-icon.tsx';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
+import { HighlightedName } from './highlighted-name.tsx';
 import { NameBox } from './name-box.tsx';
 import { useRowDrag, type DragView } from './row-drag.ts';
 import { copySelectedPaths, RowMenu, type OpenRowMenu } from './row-menu.tsx';
@@ -75,41 +76,6 @@ function useReveal(
     scroller.scrollTop = scrollTopToReveal(index, viewport);
     void model.dispatch('revealDone', {});
   }, [model, pendingReveal, rows, scrollerRef]);
-}
-
-/** 名字里命中的字（搜索时）标出来。 */
-function HighlightedName(props: {
-  readonly name: string;
-  readonly hits: readonly number[];
-}): ReactNode {
-  const { name, hits } = props;
-  if (hits.length === 0) {
-    return <span className={styles.name}>{name}</span>;
-  }
-  // host 给的位置按字符串下标算（跟 JS 的下标一样），按下标切成命中、没命中的几段
-  const hitSet = new Set(hits);
-  const parts: { text: string; isHit: boolean }[] = [];
-  let start = 0;
-  for (let at = 1; at <= name.length; at += 1) {
-    const isRunOver = at === name.length || hitSet.has(at) !== hitSet.has(start);
-    if (isRunOver) {
-      parts.push({ text: name.slice(start, at), isHit: hitSet.has(start) });
-      start = at;
-    }
-  }
-  return (
-    <span className={styles.name}>
-      {parts.map((part, index) =>
-        part.isHit ? (
-          <mark key={index} className={styles.hit}>
-            {part.text}
-          </mark>
-        ) : (
-          <span key={index}>{part.text}</span>
-        ),
-      )}
-    </span>
-  );
 }
 
 function Guides(props: { readonly depth: number }): ReactNode {

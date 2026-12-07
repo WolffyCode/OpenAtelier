@@ -10,7 +10,7 @@ import {
   useText,
   type ViewProps,
 } from '@openatelier/ui';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
 import type { TreeSearch } from '../models/tree-search.ts';
@@ -276,8 +276,14 @@ function TreeBody(props: TreeViewProps): ReactNode {
 
 /** 目录树卡的视图。 */
 export function FileTreeView(props: ViewProps<FileTreeHandle>): ReactNode {
-  const { model } = props;
+  const { model, isFocused } = props;
   const state = useModelState(model);
+  // 得到焦点的目录树卡是 ⌘P 先搜的那张（需求 0089）
+  useEffect(() => {
+    if (isFocused) {
+      void model.dispatch('noteFocused', {});
+    }
+  }, [model, isFocused]);
   if (state.folder === null) {
     return (
       <div className={styles.tree}>
