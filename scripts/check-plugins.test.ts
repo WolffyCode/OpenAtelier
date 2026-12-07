@@ -35,6 +35,47 @@ function rulesOf(files: Readonly<Record<string, string>>) {
   return scanPlugins(fixture(files)).map((problem) => problem.rule);
 }
 
+describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', (parent) => {
+  test.each([
+    'node_modules',
+    'dist',
+    'out',
+    'coverage',
+    'test-results',
+    'playwright-report',
+    '.vitest',
+    '.turbo',
+  ])('只有 %s 残留时不报缺清单和包声明', (artifact) => {
+    const root = fixture({ [`${parent}/leftover/${artifact}/nested/package.json`]: '{}' });
+    expect(scanPlugins(root)).toEqual([]);
+  });
+  test('空目录不算插件', () => {
+    const root = fixture();
+    mkdirSync(join(root, parent, 'empty'), { recursive: true });
+    expect(scanPlugins(root)).toEqual([]);
+  });
+  test.each(['src', 'package.json', 'README.md'])('存在 %s 时缺清单仍报错', (entry) => {
+    const directory = `${parent}/unfinished`;
+    const root = fixture({ [`${directory}/node_modules/dependency/package.json`]: '{}' });
+    if (entry === 'src') {
+      mkdirSync(join(root, directory, entry));
+    } else {
+      writeFileSync(join(root, directory, entry), '{}');
+    }
+    expect(scanPlugins(root)).toContainEqual(
+      expect.objectContaining({ rule: 'manifest', path: `${directory}/plugin.json` }),
+    );
+  });
+  test('只有坏清单仍检查清单和缺少的包声明', () => {
+    const directory = `${parent}/broken`;
+    const root = fixture({ [`${directory}/plugin.json`]: '{' });
+    expect(scanPlugins(root)).toEqual([
+      expect.objectContaining({ rule: 'manifest', path: `${directory}/plugin.json` }),
+      expect.objectContaining({ rule: 'package', path: `${directory}/package.json` }),
+    ]);
+  });
+});
+
 describe('插件合规', () => {
   test('合法的最小插件没有问题', () => {
     expect(scanPlugins(fixture())).toEqual([]);

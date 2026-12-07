@@ -20,6 +20,24 @@ import {
 
 const PLUGIN_ROOTS = ['plugins', 'tests/fixtures/plugins'];
 const API_PACKAGES = ['sdk', 'ui', 'testkit'];
+const PLUGIN_ARTIFACT_DIRECTORIES = new Set([
+  'node_modules',
+  'dist',
+  'out',
+  'coverage',
+  'test-results',
+  'playwright-report',
+  '.vitest',
+  '.turbo',
+]);
+
+function hasPluginContents(root: string, directory: string): boolean {
+  // 删除插件或切换分支会留下产物目录；其余内容仍须检查，不能用清单存在与否筛选。
+  return readdirSync(join(root, directory), { withFileTypes: true }).some((entry) => {
+    const isArtifactDirectory = entry.isDirectory() && PLUGIN_ARTIFACT_DIRECTORIES.has(entry.name);
+    return !isArtifactDirectory;
+  });
+}
 
 function directories(root: string, parent: string): string[] {
   if (!existsSync(join(root, parent))) {
@@ -196,6 +214,9 @@ export function scanPlugins(root: string): PluginProblem[] {
   const manifests = new Map<string, PluginManifest>();
   const publicImports = publicImportsOf(root);
   for (const directory of PLUGIN_ROOTS.flatMap((parent) => directories(root, parent))) {
+    if (!hasPluginContents(root, directory)) {
+      continue;
+    }
     const reading = manifestAt(root, directory);
     problems.push(...reading.problems);
     const manifest = reading.manifest;
