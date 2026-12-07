@@ -73,6 +73,7 @@ test.describe('英文环境', () => {
       'Note',
       'Text',
       'Web page',
+      'Files',
     ]);
     await grid.getByRole('button', { name: 'Note', exact: true }).click(WITHOUT_SCROLLING);
     for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {

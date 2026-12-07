@@ -121,7 +121,7 @@ export const DEMO = {
   webPage: 'openatelier.demo/web-page',
 } as const;
 
-/** 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：对话插件的对话树，然后是示例卡片。 */
+/** 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：对话插件的对话树，示例卡片，目录树插件的目录树。 */
 export const CARD_GRID_NAMES = [
   '对话树',
   '建不起来的卡',
@@ -131,6 +131,7 @@ export const CARD_GRID_NAMES = [
   '便签',
   '文本',
   '网页',
+  '目录树',
 ] as const;
 
 /**

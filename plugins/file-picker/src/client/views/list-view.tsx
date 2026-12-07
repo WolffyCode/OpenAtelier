@@ -1,6 +1,6 @@
 // 列表（⌘2，默认）：名称、修改日期、大小、种类四列，点列头排序；文件夹前的三角就地展开；只画看得见的那几十行
 import type { FsSort, PickMode } from '@openatelier/sdk';
-import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
+import { joinClassNames, subtleScrollbar, useScrollViewport } from '@openatelier/ui';
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import { isFolder, type PickerRow } from '../models/picker-rows.ts';
@@ -18,7 +18,6 @@ import { EntryIcon, Glyph, GLYPH } from './picker-icons.tsx';
 import {
   useRevealRow,
   useShownIcons,
-  useScrollViewport,
   useTextContext,
   type PickerViewProps,
 } from './picker-hooks.ts';
