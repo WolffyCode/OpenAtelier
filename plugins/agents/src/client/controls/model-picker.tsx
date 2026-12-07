@@ -39,9 +39,11 @@ const SMALL_ICON = 13;
 const PATH_SEPARATOR = ' / ';
 /** 模型多过这么多个才出搜索框。 */
 const SEARCH_FROM = 8;
-/** 输入框比这窄，或者窗口放不下四栏时，一次只显示一栏。 */
-const NARROW_INPUT = 480;
-const FOUR_COLUMNS = 762;
+/**
+ * 四栏并排时弹层多宽：picker.module.css 里 `.modelColumns` 的四栏、栏间距、边距和边框加起来。
+ * 弹层左边跟输入框对齐，输入框比它窄时一次只显示一栏，免得伸出输入框右边。
+ */
+const FOUR_COLUMNS_WIDTH = 602;
 const INPUT_BOX = '[data-chat-input]';
 const CARET_KEYS = ['ArrowLeft', 'ArrowRight'];
 
@@ -120,8 +122,8 @@ function pickerColumnsOf(
 }
 
 function isRoomTight(button: Element): boolean {
-  const inputWidth = button.closest(INPUT_BOX)?.clientWidth ?? NARROW_INPUT;
-  return inputWidth < NARROW_INPUT || window.innerWidth < FOUR_COLUMNS;
+  const inputWidth = button.closest(INPUT_BOX)?.clientWidth ?? 0;
+  return inputWidth < FOUR_COLUMNS_WIDTH;
 }
 
 /** 这次选了什么时候生效：草稿里随便换，同一个 CLI 马上生效，换 CLI 跟着下一条消息。 */
@@ -276,6 +278,7 @@ export function ModelPicker(props: Props): ReactNode {
         isOpen={open !== null}
         onClose={picker.close}
         label={text.agentPicker}
+        alignToClosest={INPUT_BOX}
         onKeyDown={onKeyDown}
       >
         {open === null || browse === null ? null : (

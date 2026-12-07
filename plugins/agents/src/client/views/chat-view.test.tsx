@@ -346,12 +346,23 @@ describe('选模型和强度', () => {
     expect(agents.calls.map((call) => call.method)).not.toContain('cancel');
   });
 
-  test('弹层不被卡片裁掉，也不出窗口', async () => {
+  test('弹层左边跟输入框对齐、比输入框窄，不被卡片裁掉，也不出窗口', async () => {
     await showChat(draftWith(), { width: WIDE_CARD });
     await segment('模型').click();
     const picker = page.getByRole('dialog', { name: '模型和强度' });
     await expect.element(picker).toBeVisible();
+    // 出场动画带一点缩放，走完再量
+    await Promise.all(
+      picker
+        .element()
+        .getAnimations()
+        .map((animation) => animation.finished),
+    );
     const box = picker.element().getBoundingClientRect();
+    const inputBox = document.querySelector('[data-chat-input]')?.getBoundingClientRect();
+    // 主人 2026-12-06：跟输入框在一条竖线上，整体比输入框窄
+    expect(Math.abs(box.left - (inputBox?.left ?? Number.NaN))).toBeLessThan(1);
+    expect(box.width).toBeLessThan(inputBox?.width ?? 0);
     expect(box.left).toBeGreaterThanOrEqual(0);
     expect(box.top).toBeGreaterThanOrEqual(0);
     expect(box.right).toBeLessThanOrEqual(window.innerWidth);
