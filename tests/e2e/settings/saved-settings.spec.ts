@@ -1,16 +1,14 @@
 // 设置里改的东西真的存进配置文件、马上生效、重新打开还在（需求 0052）：接真 host 进程，数据目录是临时的
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
-import { configFileOf, writeConfigFile } from './config-files.ts';
-import { SettingsUnderTest } from './settings-page.ts';
+import { configFileOf, FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
+import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 手改存盘后 1 秒内生效（需求 0050）
-const FILE_CHANGE_WAIT = { timeout: 1000 };
 const NEXT_CARD = '下一张卡';
 
 let host: HostProcess;
@@ -24,28 +22,15 @@ test.afterEach(async () => {
   await host.stop();
 });
 
-async function readConfig(category: string): Promise<unknown> {
-  return JSON.parse(await readFile(configFileOf(host, category), 'utf8'));
-}
-
-/** 接上 host、打开设置。 */
-async function openConnectedSettings(page: Page): Promise<SettingsUnderTest> {
-  await connectHost(page, host);
-  const settings = new SettingsUnderTest(page);
-  await settings.railButton.click(WITHOUT_SCROLLING);
-  await expect(settings.region).toBeVisible();
-  return settings;
-}
-
 test('换语言：整个界面马上换，存进配置文件；重新打开从第一眼就是它，连上后台之前也是', async ({
   page,
 }) => {
-  const settings = await openConnectedSettings(page);
+  const settings = await openConnectedSettings(page, host);
   const html = page.locator('html');
   await settings.choose('语言', 'English');
   await expect(page.getByRole('region', { name: 'Settings' })).toBeVisible();
   await expect(html).toHaveAttribute('lang', 'en');
-  expect(await readConfig('general')).toMatchObject({ version: 1, language: 'en' });
+  expect(await readConfigFile(host, 'general')).toMatchObject({ version: 1, language: 'en' });
 
   // 重新打开，还没接上 host：用的是上次留在本地的
   await page.goto('/');
@@ -58,7 +43,7 @@ test('换语言：整个界面马上换，存进配置文件；重新打开从�
 });
 
 test('打开时显示第一张画布：下次打开从它开始', async ({ page }) => {
-  const settings = await openConnectedSettings(page);
+  const settings = await openConnectedSettings(page, host);
   const { workbench } = settings;
   await workbench.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
   const { canvases } = await workbench.canvasList();
@@ -73,9 +58,9 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
   context,
 }) => {
   await writeConfigFile(host, 'keybindings', '{\n  // 我的快捷键\n  "version": 1\n}\n');
-  const settings = await openConnectedSettings(page);
+  const settings = await openConnectedSettings(page, host);
   const otherPage = await context.newPage();
-  const otherSettings = await openConnectedSettings(otherPage);
+  const otherSettings = await openConnectedSettings(otherPage, host);
   await page.bringToFront();
 
   const editor = await settings.editShortcut('外壳', NEXT_CARD);
@@ -112,7 +97,7 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
 });
 
 test('录的时候按全屏键：不进全屏，说它给不了别人', async ({ page }) => {
-  const settings = await openConnectedSettings(page);
+  const settings = await openConnectedSettings(page, host);
   const editor = await settings.editShortcut('外壳', NEXT_CARD);
   await settings.record(editor, 'Meta+Enter');
   await expect(editor.getByRole('alert')).toContainText('⌘↩ 是全屏键，别的快捷键盖不住它。');
@@ -127,7 +112,7 @@ test('手改写错了：顶上写着文件和第几行，照旧用原来的键�
     'keybindings',
     '{ "overrides": { "mac": { "shell:nextCard": ["Meta+J"] } } }',
   );
-  const settings = await openConnectedSettings(page);
+  const settings = await openConnectedSettings(page, host);
   const editor = await settings.editShortcut('外壳', NEXT_CARD);
   const row = settings.shortcutRow('外壳', NEXT_CARD);
   await expect(row).toContainText('⌘J');
