@@ -10,11 +10,8 @@ import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
 
-// 页面从注册成 standard、secure 的自定义 scheme 加载：非 standard 的 scheme（包括 file://）用不了
-// IndexedDB，也拿不到 navigator.locks 这类只在安全上下文里有的能力
-const SCHEME = 'openatelier';
-const PAGE_URL = `${SCHEME}://app/index.html`;
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 // 跟 preload.cjs 里的一样，改了要一起改
@@ -174,6 +171,15 @@ function serveLocalHost(): void {
   });
 }
 
+/** 窗口不离开应用自己的页面（需求 0093）：页面上的兜底拦下了没人接的拖放，这里再兜一层，什么方式要跳到外面都不跳。 */
+function keepOnAppPage(window: BrowserWindow): void {
+  window.webContents.on('will-navigate', (event) => {
+    if (!isAppPage(event.url)) {
+      event.preventDefault();
+    }
+  });
+}
+
 async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
   serveLocalHost();
@@ -190,6 +196,7 @@ async function openMainWindow(): Promise<void> {
   });
   closeAfterFlush(mainWindow);
   toggleFullScreenOnShortcut(mainWindow);
+  keepOnAppPage(mainWindow);
   await mainWindow.loadURL(PAGE_URL);
 }
 
