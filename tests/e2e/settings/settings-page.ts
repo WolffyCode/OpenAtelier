@@ -2,8 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '../file-picker/picker-page.ts';
-
-const DEMO_SETTINGS_PLUGIN = 'alice.demo-settings';
+import { DEMO_SETTINGS_PLUGIN, disablePluginsInFile, expectPluginState } from './plugins-host.ts';
 
 /** 端到端测试操作设置页的入口（需求 0048）；按中文名字找，只在中文页面里能用。 */
 export class SettingsUnderTest {
@@ -129,21 +128,16 @@ export class SettingsUnderTest {
     await this.page.keyboard.press(key);
   }
 
-  async installDemoTabs(): Promise<void> {
-    await this.setDemoSettingsEnabled(true);
+  /** 手改 `config/plugins.json` 把示例设置页签插件停用，等页面上它的页签没了（需求 0111）。 */
+  async disableDemoTabs(host: HostProcess): Promise<void> {
+    await disablePluginsInFile(host, [DEMO_SETTINGS_PLUGIN]);
+    await expectPluginState(this.page, DEMO_SETTINGS_PLUGIN, 'disabled');
   }
 
-  async uninstallDemoTabs(): Promise<void> {
-    await this.setDemoSettingsEnabled(false);
-  }
-
-  // 示例设置页签插件在测试构建里装着、一开始停着（需求 0106）
-  private async setDemoSettingsEnabled(isEnabled: boolean): Promise<void> {
-    await this.page.evaluate(
-      async ([pluginId, enabled]) =>
-        globalThis.openatelierTest?.plugins.setEnabled(pluginId, enabled),
-      [DEMO_SETTINGS_PLUGIN, isEnabled] as const,
-    );
+  /** 手改 `config/plugins.json` 去掉停用，等页面上它的页签出来。 */
+  async enableDemoTabs(host: HostProcess): Promise<void> {
+    await disablePluginsInFile(host, []);
+    await expectPluginState(this.page, DEMO_SETTINGS_PLUGIN, 'running');
   }
 }
 
