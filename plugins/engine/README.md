@@ -19,14 +19,15 @@ plugins/engine/
 │   ├── client/      对话服务的方法对照表：只有这里调引擎客户端（engine-gateway.ts、engine-watchers.ts）
 │   ├── translate/   引擎回复的白名单形状、条目流投影、翻成协议
 │   ├── agents/      对话服务：引擎会话、共用的条目流和排队、目录和对话两个服务的实现、跟着引擎状态走
-│   ├── engine-plugin.ts  插件后台半：起引擎、在 ctx.remote 上提供服务；apps/host 的 builtin-plugins.ts 把它装进 host
-│   └── index.ts     对外导出（@openatelier/plugin-engine/host）
+│   └── index.ts     插件后台半的入口，只导出 inject、apply：起引擎、在 ctx.remote 上提供服务；host 按出厂清单
+│                    plugins/bundled.json 装它（需求 0107）
+├── plugin.json      插件清单
 └── contract/        引擎契约测试，pnpm check:engine 跑
 ```
 
 ## 隔离
 
-引擎的数据、socket、配置、密码、输出都在 `$OPENATELIER_HOME/engine/`（就是引擎的 `PASEO_HOME`），不碰用户自己的 `~/.paseo` 和全局文件。
+引擎的数据、socket、配置、密码、输出都在插件的私有目录 `ctx.self.dataDir` 里——出厂清单把它定在 `$OPENATELIER_HOME/engine/`（就是引擎的 `PASEO_HOME`），不碰用户自己的 `~/.paseo` 和全局文件。不带目录新建的对话的私有目录从 `ctx.app.paths.privateWorkspaces` 拿，模型提供方的密钥从 `ctx.app.paths.secrets` 下的 `model-providers.json` 读。
 
 | 配置                                             | 值                                                                                                                                                        | 为什么                                                                                          |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |

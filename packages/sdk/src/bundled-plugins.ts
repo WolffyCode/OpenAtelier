@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isPluginId } from './type-id.ts';
+import { isPluginId } from '@openatelier/protocol';
 
 /**
  * 出厂清单 `plugins/bundled.json`（需求 0106）：随软件出厂的插件和它们的角色。是软件的属性，不是插件的：插件自己的

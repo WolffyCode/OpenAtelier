@@ -1,5 +1,5 @@
 import { assertDefaultSize, type GridSize } from './grid.ts';
-import type { DisplayText } from './messages.ts';
+import type { DisplayText } from '@openatelier/protocol';
 import { assertTypeId } from './type-id.ts';
 
 /**

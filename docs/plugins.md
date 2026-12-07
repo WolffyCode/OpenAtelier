@@ -73,7 +73,7 @@ export function apply(ctx: Context): void {
 | 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                | `plugins/chat-renderers`                                            |
 | 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/agents`                                                    |
 | 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                     | `plugins/file-picker`                                               |
-| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                                                                       | `plugins/engine`                                                    |
+| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，契约放在两半共用的 `src/shared/` 里   | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
@@ -139,4 +139,8 @@ export function apply(ctx: Context): void {
 
 ### host
 
-后台半由 host 的插件服务按出厂清单装，见需求 0107。
+后台半由 host 的插件服务按出厂清单 `plugins/bundled.json` 装（需求 0107）：每个插件一个隔离的上下文，`ctx.self` 给它自己的 id、完整版本号和 host 上的私有目录 `dataDir`（起后台半之前按 0700 建好），`ctx.app` 给软件的版本、通道、插件接口级别和核心约定的位置 `paths`；`apply` 抛错只坏它自己，1 秒、2 秒后重起，连着 3 次失败停下，等「重新加载」；缺服务时等着，服务来了自动起。`config/plugins.json` 里写 `{ "plugins": { "<id>": { "enabled": false } } }` 就停用（系统插件停不了）；`OPENATELIER_SAFE_MODE=1` 起的 host 不起第三方插件。每个插件的状态经 `welcome.plugins` 和 `plugins.installed` 话题报给客户端，`plugins.setEnabled`、`plugins.reload` 改它。
+
+服务名的归属：插件只能提供自己 id 下的 `<插件 id>/<名字>`；`agents` 这类短名只有核心和出厂清单 `provides` 里写明的出厂插件能提供，`host`、`fs`、`config`、`plugins` 只有核心能提供。
+
+测试里起 host 时自己拼要装的插件（`apps/host/src/testing/test-candidates.ts` 的 `testCandidate`）；第三方插件的目录用 `host-core` 的 `readPluginDirectory` 读，照 `apps/host/src/testing/plugin-lab.ts`。

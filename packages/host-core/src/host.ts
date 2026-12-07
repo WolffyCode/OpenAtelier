@@ -1,7 +1,17 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { HostId } from '@openatelier/protocol';
-import { Context, type Component, type Fiber } from 'cordis';
+import {
+  PRIVATE_WORKSPACES_DIRECTORY,
+  SECRETS_DIRECTORY,
+  type HostId,
+} from '@openatelier/protocol';
+import {
+  parseVersion,
+  PLUGIN_API_LEVEL,
+  PLUGIN_API_MIN_LEVEL,
+  type AppInfo,
+} from '@openatelier/sdk';
+import { Context } from 'cordis';
 import { provideConfigService } from './config/config-service.ts';
 import { HostConfigService } from './config/host-config.ts';
 import { HostServer } from './connection/host-server.ts';
@@ -13,6 +23,9 @@ import {
   type WindowCredentials,
 } from './identity.ts';
 import { exportLogsToFile, type LogFile } from './log-file.ts';
+import type { PluginCandidate } from './plugins/plugin-candidates.ts';
+import { PluginService } from './plugins/plugin-service.ts';
+import { providePluginsService } from './plugins/plugins-remote.ts';
 import { provideHostService } from './remote/host-service.ts';
 import { RemoteHub } from './remote/remote-hub.ts';
 import { SYSTEM_TIMERS, type HostTimers } from './timers.ts';
@@ -23,8 +36,12 @@ export interface HostOptions {
   readonly home: string;
   /** 用户的主目录：文件服务的个人收藏、目录建议从这里开始。由入口读环境给出，测试给临时目录。 */
   readonly userHome: string;
-  /** host 自己的版本，`welcome` 里给客户端。 */
-  readonly hostVersion: string;
+  /** 软件的完整版本号（比如 `0.0.0-alpha+1a2b3c4d`）：`welcome` 里给客户端，插件的版本按它的通道和构建信息拼。 */
+  readonly appVersion: string;
+  /** 要装的插件，按这个顺序起后台半、倒着停。 */
+  readonly plugins: readonly PluginCandidate[];
+  /** 安全模式：第三方插件一个都不起，`config/plugins.json` 不动。 */
+  readonly isSafeMode: boolean;
   /** 给了就签一份窗口凭据写进这个文件（0600）。只给测试和开发用。 */
   readonly testCredentialFile?: string | undefined;
   /** 拉起 host 的一方（Mac 客户端的主进程、开发脚本）给的窗口凭据。跟测试凭据一份都没有时谁都连不上。 */
@@ -33,12 +50,6 @@ export interface HostOptions {
   readonly timers?: HostTimers;
 }
 
-/**
- * 插件的后台半：一个 cordis 插件，声明 `inject: ['remote']`，在 `apply` 里经 `ctx.remote.provide` 提供服务。
- * 插件停掉时它提供的服务随之撤掉。
- */
-export type HostPlugin = Component.Object;
-
 /** 往 host 的日志文件里写一行；`stop` 之后写不进去。 */
 export interface HostLogger {
   info(message: string): void;
@@ -46,7 +57,7 @@ export interface HostLogger {
   error(message: string): void;
 }
 
-/** 建好的 host。按 `install` → `listen` 的顺序用，最后 `stop`。 */
+/** 建好的 host。按 `startPlugins` → `listen` 的顺序用，最后 `stop`。 */
 export interface Host {
   readonly hostId: HostId;
   /** 这次启动的编号。 */
@@ -56,10 +67,10 @@ export interface Host {
   /** 入口自己要记的事（收到停止信号、停不下来）也写进同一个日志文件。 */
   readonly logger: HostLogger;
   /**
-   * 装插件的后台半，等它们都起好。
-   * @throws 某个插件的 `apply` 抛错时
+   * 按候选逐个起插件的后台半，等每个都有了结果（起好、在等服务、失败）；之后跟着 `config/plugins.json` 起停。
+   * 某个插件失败不抛：只把它标成失败、按退避重起，别的照常。
    */
-  install(plugins: readonly HostPlugin[]): Promise<void>;
+  startPlugins(): Promise<void>;
   /**
    * 开始监听本机回环 `ws://127.0.0.1:<端口>/ws`；`port` 为 0 时用随机端口。
    * @returns 实际监听的端口
@@ -77,18 +88,18 @@ export interface Host {
 
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const LOGS_DIRECTORY_NAME = 'logs';
+const MAC_PLATFORM = 'darwin';
 
 class RunningHost implements Host {
   readonly hostId: HostId;
   readonly hostEpoch: string;
   readonly logFile: string;
   readonly logger: HostLogger;
-  private readonly root: Context;
   private readonly server: HostServer;
   private readonly config: HostConfigService;
   private readonly credentials: WindowCredentials;
   private readonly logs: LogFile;
-  private readonly fibers: Fiber[] = [];
+  private readonly plugins: PluginService;
 
   constructor(parts: {
     readonly root: Context;
@@ -96,13 +107,14 @@ class RunningHost implements Host {
     readonly config: HostConfigService;
     readonly credentials: WindowCredentials;
     readonly logs: LogFile;
+    readonly plugins: PluginService;
     readonly identity: { readonly hostId: HostId; readonly hostEpoch: string };
   }) {
-    this.root = parts.root;
     this.server = parts.server;
     this.config = parts.config;
     this.credentials = parts.credentials;
     this.logs = parts.logs;
+    this.plugins = parts.plugins;
     this.logFile = parts.logs.path;
     this.hostId = parts.identity.hostId;
     this.hostEpoch = parts.identity.hostEpoch;
@@ -115,12 +127,8 @@ class RunningHost implements Host {
     };
   }
 
-  async install(plugins: readonly HostPlugin[]): Promise<void> {
-    for (const plugin of plugins) {
-      const fiber = this.root.plugin(plugin);
-      this.fibers.push(fiber);
-      await fiber;
-    }
+  startPlugins(): Promise<void> {
+    return this.plugins.start();
   }
 
   listen(port: number): Promise<number> {
@@ -132,9 +140,7 @@ class RunningHost implements Host {
   }
 
   async stop(): Promise<void> {
-    for (const fiber of this.fibers.splice(0).toReversed()) {
-      await fiber.dispose();
-    }
+    await this.plugins.stop();
     this.logger.info('插件都停了');
     await this.server.close();
     this.logger.info('监听和连接都关了');
@@ -143,14 +149,30 @@ class RunningHost implements Host {
   }
 }
 
+// host 上的 `ctx.app`：软件的版本和通道、插件接口级别、按 host 这台机器认的键盘，和核心约定的两个位置
+function appInfoOf(home: string, appVersion: string): AppInfo {
+  const { channel } = parseVersion(appVersion);
+  return {
+    version: appVersion,
+    channel,
+    api: PLUGIN_API_LEVEL,
+    keyboardPlatform: process.platform === MAC_PLATFORM ? 'mac' : 'other',
+    paths: {
+      privateWorkspaces: join(home, PRIVATE_WORKSPACES_DIRECTORY),
+      secrets: join(home, SECRETS_DIRECTORY),
+    },
+  };
+}
+
 /**
- * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、`ctx.remote` 和内置的 `host`、`fs`、`config`
- * 服务、WebSocket 服务。
- * 还没装插件、没监听。
- * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了时
+ * 建 host：cordis 根上下文、日志文件、`hostId`、窗口凭据、配置 `ctx.config`、`ctx.app`、`ctx.remote` 和内置的 `host`、
+ * `fs`、`config`、`plugins` 服务、WebSocket 服务。
+ * 还没起插件、没监听。
+ * @throws 数据目录建不了、`hostId` 文件坏了、凭据文件写不了、软件版本号不合格式时
  */
 export async function createHost(options: HostOptions): Promise<Host> {
-  const { home, hostVersion } = options;
+  const { home, appVersion } = options;
+  const app = appInfoOf(home, appVersion);
   await mkdir(home, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const root = new Context();
   const logs = await exportLogsToFile(root, join(home, LOGS_DIRECTORY_NAME));
@@ -160,22 +182,39 @@ export async function createHost(options: HostOptions): Promise<Host> {
   if (options.windowCredential !== undefined) {
     credentials.allow(options.windowCredential);
   }
-  const hub = new RemoteHub(root);
   const timers = options.timers ?? SYSTEM_TIMERS;
-  provideHostService(hub);
-  await provideFsService(hub, { home, userHome: options.userHome, timers });
   const config = new HostConfigService(root, { home, timers });
   await config.start();
+  root.provide('app', app);
+  const { build } = parseVersion(appVersion);
+  const plugins = new PluginService({
+    root,
+    home,
+    candidates: options.plugins,
+    release: { channel: app.channel, build },
+    isSafeMode: options.isSafeMode,
+    config,
+    timers,
+  });
+  const hub = new RemoteHub(root, (ctx, serviceName) => plugins.assertCanProvide(ctx, serviceName));
+  provideHostService(hub);
+  await provideFsService(hub, { home, userHome: options.userHome, timers });
   provideConfigService(hub, config);
+  providePluginsService(hub, plugins);
   const logger = root.logger('host');
   const server = new HostServer({
     hub,
-    identity: { hostId, hostEpoch, hostVersion },
+    identity: { hostId, hostEpoch, hostVersion: appVersion },
+    plugins: {
+      infos: () => plugins.infos(),
+      api: { level: PLUGIN_API_LEVEL, min: PLUGIN_API_MIN_LEVEL },
+      isSafeMode: options.isSafeMode,
+    },
     credentials,
     timers,
     logger,
   });
-  logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, hostVersion);
+  logger.info('host %s 启动（%s，版本 %s）', hostId, hostEpoch, appVersion);
   const identity = { hostId, hostEpoch };
-  return new RunningHost({ root, server, config, credentials, logs, identity });
+  return new RunningHost({ server, config, credentials, logs, plugins, identity, root });
 }

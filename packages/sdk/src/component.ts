@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { assertDefaultSize, type GridSize } from './grid.ts';
-import type { DisplayText } from './messages.ts';
+import type { DisplayText } from '@openatelier/protocol';
 import type { CommandSpecs, ModelDefinition } from './model.ts';
 import { assertOpensDeclaration, REVEAL_COMMAND, type OpensDeclaration } from './open.ts';
 import { resolveShortcut, type KeyboardPlatform } from './shortcut.ts';

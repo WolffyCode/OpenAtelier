@@ -10,6 +10,7 @@ import {
   generalConfig,
   keybindingsConfig,
   modelsConfig,
+  pluginsConfig,
   type ConfigStore,
 } from '@openatelier/sdk';
 import { Service, type Context, type Logger } from 'cordis';
@@ -42,6 +43,7 @@ const CONFIGS: readonly ConfigDefinition[] = [
   keybindingsConfig,
   modelsConfig,
   appearanceConfig,
+  pluginsConfig,
 ];
 const CONFIG_DIRECTORY_NAME = 'config';
 const SCHEMAS_DIRECTORY_NAME = 'schemas';

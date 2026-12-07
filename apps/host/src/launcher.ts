@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import packageJson from '../package.json' with { type: 'json' };
+import { isSameRelease, readAppVersion } from './app-version.ts';
 import { isPidRunning } from './host-lock.ts';
 import { parseLaunchLine, type LaunchLine, type RunningLine } from './launch-lines.ts';
 import { SHELL_SOCKET_NAME, WINDOW_CREDENTIALS_PATH } from './shell-socket.ts';
@@ -161,6 +161,8 @@ function registerCredential(home: string, credential: string): Promise<void> {
 export class LocalHost {
   private readonly options: LocalHostOptions;
   private readonly credential = randomBytes(CREDENTIAL_BYTES).toString('base64url');
+  // 这份代码的软件版本：在跑的 host 跟它同一版（不看提交号）才接上
+  private readonly appVersion = readAppVersion();
   private readonly listeners = new Set<(endpoint: LocalHostEndpoint) => void>();
   private endpoint: LocalHostEndpoint | undefined;
   private starting: Promise<LocalHostEndpoint> | undefined;
@@ -270,7 +272,7 @@ export class LocalHost {
 
   // 已经有 host 在跑：同版本、监听好了就接上；还没监听好就等一会儿再试；版本不同就请它退出，再试一次
   private async settleRunning(running: RunningLine): Promise<LocalHostEndpoint | undefined> {
-    const isSameVersion = running.version === packageJson.version;
+    const isSameVersion = isSameRelease(running.version, this.appVersion);
     if (isSameVersion && running.port !== null) {
       await registerCredential(this.options.home, this.credential);
       this.watchAttached(running.pid);

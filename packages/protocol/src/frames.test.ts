@@ -52,8 +52,31 @@ const welcome = {
   services: { agents: { available: false, reason: 'starting' }, host: { available: true } },
 };
 
+const plugin = {
+  id: 'openatelier.engine',
+  name: '内部引擎',
+  version: '0.0.0-alpha+1a2b3c4d',
+  role: 'system',
+  state: 'running',
+  hasClient: false,
+  hasHost: true,
+  components: [],
+  diagnostics: [],
+  failures: 0,
+};
+
 const validHostFrames: Record<string, unknown> = {
-  welcome,
+  '老 host 的 welcome（不报插件）': welcome,
+  '带插件的 welcome': {
+    ...welcome,
+    plugins: [plugin],
+    pluginApi: { level: 1, min: 1 },
+    safeMode: false,
+  },
+  'welcome 里的插件状态是以后才有的值': {
+    ...welcome,
+    plugins: [{ ...plugin, state: 'updating' }],
+  },
   'hello.rejected': { t: 'hello.rejected', reason: 'protocol-mismatch', hostProtocol: 2 },
   '成功的 res': { t: 'res', id: 'r1', result: { ok: true, output: {} } },
   '失败的 res': {
@@ -82,6 +105,7 @@ const validHostFrames: Record<string, unknown> = {
 
 const invalidHostFrames: Record<string, unknown> = {
   'welcome 的角色是自报的种类': { ...welcome, role: 'page' },
+  'welcome 的插件接口级别不是正整数': { ...welcome, pluginApi: { level: 0, min: 1 } },
   'res 的错误码不认识': {
     t: 'res',
     id: 'r1',

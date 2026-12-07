@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { DISABLED_PROVIDERS } from '../src/host/config/engine-config.ts';
-import { engineHomeOf } from '../src/host/config/engine-home.ts';
+import { engineHomeIn } from './support/engine-home-in.ts';
 import {
   createConversation,
   startEngine,
@@ -60,7 +60,7 @@ describe('配置文件结构', () => {
   test('读回的配置里没有密码明文，也没有基础环境里的密钥', async () => {
     const readBack = JSON.stringify(await session.client.getDaemonConfig());
     const secret: { password: string } = JSON.parse(
-      readFileSync(join(engineHomeOf(environment.openatelierHome), 'secret.json'), 'utf8'),
+      readFileSync(join(engineHomeIn(environment.openatelierHome), 'secret.json'), 'utf8'),
     );
 
     expect(readBack).not.toContain(secret.password);

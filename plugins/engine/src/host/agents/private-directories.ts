@@ -1,17 +1,12 @@
 /**
- * 不带目录新建的对话，各有一个私有目录：`$OPENATELIER_HOME/private/<agentId>/`。几个对话不共用一个工作目录，
- * agent 写的文件才不会互相看见。私有目录跟引擎归档对话时一样不删，清理以后单独做。
+ * 不带目录新建的对话，各有一个私有目录：`<私有目录的根>/<agentId>/`，根是 host 给的 `ctx.app.paths.privateWorkspaces`
+ * （`$OPENATELIER_HOME/private/`）。几个对话不共用一个工作目录，agent 写的文件才不会互相看见。私有目录跟引擎归档对话时
+ * 一样不删，清理以后单独做。
  */
 import { chmod, mkdir, realpath } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
-import { PRIVATE_WORKSPACES_DIRECTORY } from '@openatelier/sdk';
 
 const PRIVATE_DIRECTORY_MODE = 0o700;
-
-/** 私有目录的根在哪。 */
-export function privateRootOf(openatelierHome: string): string {
-  return join(openatelierHome, PRIVATE_WORKSPACES_DIRECTORY);
-}
 
 // 建好（已有就用已有的），返回真实路径
 async function makePrivateDirectory(path: string): Promise<string> {

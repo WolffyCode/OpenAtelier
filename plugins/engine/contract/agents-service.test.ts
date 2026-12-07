@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  PRIVATE_WORKSPACES_DIRECTORY,
   RemoteError,
   type Agent,
   type BackgroundWorkState,
@@ -21,10 +22,10 @@ import {
 } from '@openatelier/sdk';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { EngineSession } from '../src/host/agents/engine-session.ts';
-import { privateRootOf } from '../src/host/agents/private-directories.ts';
 import { engineUploadsOf } from '../src/host/config/engine-home.ts';
 import type { TimelineFeed } from '../src/host/agents/timeline-feed.ts';
 import { EngineGateway, MANAGED_LABEL } from '../src/host/client/engine-gateway.ts';
+import { engineHomeIn } from './support/engine-home-in.ts';
 import { startEngine, type EngineSession as RunningEngine } from './support/engine-session.ts';
 import {
   createIsolatedEnvironment,
@@ -43,8 +44,8 @@ const LIVE_CATCH_UP = { timeout: 30_000, interval: 100 };
 function sessionOptions() {
   return {
     log: (text: string) => logs.push(text),
-    privateRoot: privateRootOf(environment.openatelierHome),
-    uploadsRoot: engineUploadsOf(environment.openatelierHome),
+    privateRoot: join(environment.openatelierHome, PRIVATE_WORKSPACES_DIRECTORY),
+    uploadsRoot: engineUploadsOf(engineHomeIn(environment.openatelierHome)),
   };
 }
 
@@ -1055,7 +1056,7 @@ describe('私有目录', () => {
     const replayed = await session.createAgent(input);
     expect(replayed.id).toBe(first.id);
     expect(replayed.workspaceId).toBe(first.workspaceId);
-    const privateRoot = privateRootOf(environment.openatelierHome);
+    const privateRoot = join(environment.openatelierHome, PRIVATE_WORKSPACES_DIRECTORY);
     expect(await readdir(privateRoot)).toContain(agentId);
     const directory = await realpath(join(privateRoot, agentId));
     expect(first.cwd).toBe(directory);

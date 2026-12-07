@@ -1,4 +1,4 @@
-// 测试用的示例插件后台半：只给 host 契约测试用，不进正式的插件列表。
+// 测试用的示例插件后台半：只给 host 契约测试用，不进出厂清单，测试入口当出厂插件交给 host（id 是 openatelier.example）。
 // 它提供两个服务：`example`（被测的，带方法、source 话题、host 话题）和 `exampleControl`（测试用来改 `example` 的状态、查计数）。
 import { randomUUID } from 'node:crypto';
 import {
@@ -189,9 +189,6 @@ class ExampleState {
     return { mode: 'changes', data: { items: newer }, position };
   }
 }
-
-/** 插件 id。 */
-export const name = 'openatelier.example';
 
 /** 要等 `ctx.remote` 就绪。 */
 export const inject = ['remote'];

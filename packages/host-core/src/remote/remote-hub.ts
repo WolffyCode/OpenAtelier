@@ -1,5 +1,6 @@
 import {
   serviceStatusSchema,
+  splitWireName,
   type RpcSpec,
   type ServiceContract,
   type ServiceStatus,
@@ -37,6 +38,12 @@ export interface ResolvedTopic {
 
 const INITIAL_STATUS: ServiceStatus = { available: true };
 
+/**
+ * 调用方能不能提供这个名字的服务，不能就抛错。由插件服务给（服务名的归属按调用方属于哪个插件认）；
+ * `ctx` 是调用 `provide` 的那个上下文。
+ */
+export type ProvideCheck = (ctx: Context, serviceName: string) => void;
+
 function isSameStatus(left: ServiceStatus, right: ServiceStatus): boolean {
   return left.available === right.available && left.reason === right.reason;
 }
@@ -65,15 +72,21 @@ function lookupMember<Spec, Implementation>(
 export class RemoteHub extends Service implements RemoteService {
   private readonly services = new Map<string, RegisteredService>();
   private readonly listeners = new Set<(serviceName: string) => void>();
+  private readonly checkProvider: ProvideCheck;
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, checkProvider: ProvideCheck) {
     super(ctx, 'remote');
+    this.checkProvider = checkProvider;
   }
 
+  /**
+   * @throws 服务名不归调用方（见 {@link ProvideCheck}）、同名的服务已经有人提供时
+   */
   provide<Contract extends ServiceContract>(
     contract: Contract,
     implementation: ServiceImplementation<Contract>,
   ): ProvidedService {
+    this.checkProvider(this.ctx, contract.name);
     const registered: RegisteredService = { contract, implementation, status: INITIAL_STATUS };
     const disposeEffect = this.ctx.effect(() => {
       if (this.services.has(contract.name)) {
@@ -135,15 +148,15 @@ export class RemoteHub extends Service implements RemoteService {
   }
 
   private locate(wireName: string): { service: RegisteredService; member: string } | undefined {
-    const separator = wireName.indexOf('.');
-    if (separator <= 0) {
+    const parts = splitWireName(wireName);
+    if (parts === undefined) {
       return undefined;
     }
-    const service = this.services.get(wireName.slice(0, separator));
+    const service = this.services.get(parts.service);
     if (service === undefined) {
       return undefined;
     }
-    return { service, member: wireName.slice(separator + 1) };
+    return { service, member: parts.member };
   }
 
   private setStatus(registered: RegisteredService, status: ServiceStatus): void {

@@ -28,3 +28,4 @@ export {
   type FakeFsCall,
   type FakeTag,
 } from './fake-file-service.ts';
+export { createFakeService, type FakeService, type FakeServiceOptions } from './fake-service.ts';

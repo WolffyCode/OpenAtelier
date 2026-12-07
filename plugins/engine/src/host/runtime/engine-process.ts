@@ -41,8 +41,8 @@ const GRACEFUL_STOP_TIMEOUT_MS = 6_000;
 const LEFTOVER_GRACE_MS = 2_000;
 
 /**
- * 停一次引擎最坏要多久。host 停插件的超时必须比它大，不然 host 会在引擎还没停完时宣布退出，
- * 引擎成了孤儿、接着往数据目录里写（`apps/host/src/builtin-plugins.test.ts` 守着这个关系）。
+ * 停一次引擎最坏要多久。host 停插件的超时（sdk 的 `HOST_STOP_TIMEOUT_MS`）必须比它大，不然 host 会在引擎还没停完时
+ * 宣布退出，引擎成了孤儿、接着往数据目录里写（`engine-process.test.ts` 守着这个关系）。
  */
 export const ENGINE_STOP_BUDGET_MS = GRACEFUL_STOP_TIMEOUT_MS + LEFTOVER_GRACE_MS;
 const LEFTOVER_POLL_MS = 100;

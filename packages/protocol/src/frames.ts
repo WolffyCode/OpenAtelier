@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { protocolErrorSchema } from './errors.ts';
 import { clientIdSchema, hostIdSchema } from './ids.ts';
+import { pluginApiSchema, pluginInfoSchema } from './plugins.ts';
 
 /**
  * 协议的主版本。两端不一致时 host 回 `hello.rejected`，客户端提示升级；只有不兼容的改动才加一，
@@ -90,14 +91,19 @@ export const resultSchema = z.discriminatedUnion('ok', [
 /** 方法调用的结果，见 {@link resultSchema}。 */
 export type Result = z.output<typeof resultSchema>;
 
+// 后面三个是需求 0107 追加的：老 host 不发，所以是可选的；客户端没收到就当这台 host 不报插件
 const welcomeFrameSchema = z.object({
   t: z.literal('welcome'),
   protocol: z.number().int().positive(),
   hostId: hostIdSchema,
   hostEpoch: z.string().min(1),
+  /** 软件的完整版本号，比如 `0.4.0-beta`、`0.0.0-alpha+1a2b3c4d`。 */
   hostVersion: z.string(),
   role: z.enum(['window', 'shell']),
   services: serviceStatusesSchema,
+  plugins: z.array(pluginInfoSchema).optional(),
+  pluginApi: pluginApiSchema.optional(),
+  safeMode: z.boolean().optional(),
 });
 
 const helloRejectedFrameSchema = z.object({

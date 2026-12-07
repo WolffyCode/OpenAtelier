@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "alice.demo-backend",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "示例后台",
+    "en": "Demo backend"
+  },
+  "description": {
+    "zh-CN": "带后台半的示例第三方插件：在 host 上数数",
+    "en": "A demo third-party plugin with a host half: counts on the host"
+  },
+  "engines": {
+    "api": 1
+  },
+  "contract": 1,
+  "license": "Apache-2.0"
+}

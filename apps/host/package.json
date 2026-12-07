@@ -1,6 +1,5 @@
 {
   "name": "@openatelier/host",
-  "version": "0.0.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,10 +7,9 @@
   },
   "dependencies": {
     "@openatelier/host-core": "workspace:*",
-    "@openatelier/plugin-engine": "workspace:*"
+    "@openatelier/sdk": "workspace:*"
   },
   "devDependencies": {
-    "@openatelier/sdk": "workspace:*",
     "@openatelier/testkit": "workspace:*"
   }
 }

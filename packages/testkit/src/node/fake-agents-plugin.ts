@@ -6,7 +6,6 @@ import {
   agentsContract,
   attachmentRoleOf,
   jsonValueSchema,
-  PRIVATE_WORKSPACES_DIRECTORY,
   RemoteError,
   WORKSPACE_SEARCH_DEFAULT,
   workspaceIdSchema,
@@ -701,46 +700,32 @@ function provideControl(
   });
 }
 
-/** 建假 host 插件要的：host 的数据目录，不带目录新建的对话照引擎插件放在它的私有目录下。 */
-export interface FakeAgentsPluginOptions {
-  readonly openatelierHome: string;
-}
-
-/** 假 host 的插件，交给 host 入口装。 */
-export interface FakeAgentsPlugin {
-  readonly name: string;
-  readonly inject: readonly string[];
-  apply(ctx: Context): void;
-}
-
 /**
- * 假 host 的插件：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
- * 只给测试用的 host 入口装（`apps/host/src/testing/fake-agents-host.ts`），正式入口不装。
+ * 假 host 的插件后台半：在 `ctx.remote` 上提供内存里的 `agents`、`workspaces`，以及测试用的 `fakeAgentsControl`。
+ * 不带目录新建的对话照引擎插件放在 `ctx.app.paths.privateWorkspaces` 下。只给测试用的 host 入口装
+ * （`apps/host/src/testing/fake-agents-host.ts`，当出厂插件 `openatelier.fake-agents`），正式入口不装。
  */
-export function createFakeAgentsPlugin(options: FakeAgentsPluginOptions): FakeAgentsPlugin {
-  return {
-    name: 'openatelier.fakeAgents',
-    inject: ['remote'],
-    apply(ctx: Context): void {
-      const data = new FakeData(join(options.openatelierHome, PRIVATE_WORKSPACES_DIRECTORY));
-      const agents = ctx.remote.provide(agentsContract, {
-        methods: {
-          ...agentReadMethods(data),
-          ...agentCommandMethods(data),
-          ...agentMessageMethods(data),
-          ...agentStateMethods(data),
-          ...agentSettingsMethods(data),
-          ...agentQueueMethods(data),
-          ...agentBackgroundWorkMethods(data),
-          ...agentRewindMethods(data),
-          ...subagentMethods(data),
-          ...forkMethods(data),
-          ...attachmentMethods(data),
-        },
-        topics: agentTopics(data),
-      });
-      const workspaces = ctx.remote.provide(workspacesContract, workspacesImplementation(data));
-      provideControl(ctx, data, { agents, workspaces });
-    },
-  };
-}
+export const fakeAgentsPlugin = {
+  inject: ['remote', 'app'],
+  apply(ctx: Context): void {
+    const data = new FakeData(ctx.app.paths.privateWorkspaces);
+    const agents = ctx.remote.provide(agentsContract, {
+      methods: {
+        ...agentReadMethods(data),
+        ...agentCommandMethods(data),
+        ...agentMessageMethods(data),
+        ...agentStateMethods(data),
+        ...agentSettingsMethods(data),
+        ...agentQueueMethods(data),
+        ...agentBackgroundWorkMethods(data),
+        ...agentRewindMethods(data),
+        ...subagentMethods(data),
+        ...forkMethods(data),
+        ...attachmentMethods(data),
+      },
+      topics: agentTopics(data),
+    });
+    const workspaces = ctx.remote.provide(workspacesContract, workspacesImplementation(data));
+    provideControl(ctx, data, { agents, workspaces });
+  },
+};

@@ -1,7 +1,7 @@
 import { defineConfig } from '@openatelier/config';
 import { z } from 'zod';
 import { DARK_THEME_ID, FONT_SIZE_LIMITS, MAX_FONT_NAME_LENGTH } from './appearance.ts';
-import { LOCALES } from './messages.ts';
+import { LOCALES } from '@openatelier/protocol';
 import type { ConfigStore } from './config.ts';
 import { normalizeShortcut, type KeyboardPlatform, type KeyboardSettings } from './shortcut.ts';
 
@@ -178,4 +178,32 @@ export function keyboardSettingsOf(
   platform: KeyboardPlatform,
 ): KeyboardSettings {
   return { platform, overrides: config.get(keybindingsConfig).overrides[platform] };
+}
+
+/** 一个插件的设置：现在只有启用不启用；以后加这个插件自己的更新通道。 */
+const pluginSettingsSchema = z.object({
+  enabled: z.boolean().optional().describe('false 是停用；不写是启用。系统插件写了停用也不生效'),
+});
+
+/**
+ * 插件的启用和停用（需求 0107）：文件是 `config/plugins.json`，主人手改、在设置里点开关都写这里；装了哪些、从哪来是
+ * 软件自己记的安装事实，不在这里。顶层以后会加总的更新通道、商店地址。
+ */
+export const pluginsConfig = defineConfig({
+  category: 'plugins',
+  version: 1,
+  schema: z.object({
+    plugins: z
+      .record(z.string(), pluginSettingsSchema)
+      .default({})
+      .describe('按插件 id 写每个插件的设置，比如 { "alice.req-board": { "enabled": false } }'),
+  }),
+});
+
+/** 这个插件在配置里是不是写了停用。 */
+export function isPluginDisabledIn(
+  values: z.output<typeof pluginsConfig.schema>,
+  id: string,
+): boolean {
+  return values.plugins[id]?.enabled === false;
 }

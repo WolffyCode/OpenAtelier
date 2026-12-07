@@ -3,9 +3,21 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHost, type HostTimers } from '@openatelier/host-core';
+import { createHost, type HostTimers, type PluginCandidate } from '@openatelier/host-core';
 import { startHostProcess } from '@openatelier/testkit/node';
 import * as examplePlugin from './example-plugin.ts';
+import { exampleContract, exampleControlContract } from './example-plugin.ts';
+import { testCandidate } from './test-candidates.ts';
+
+/** 示例插件当出厂插件装：它提供短名的 `example`、`exampleControl`。 */
+export const EXAMPLE_PLUGINS: readonly PluginCandidate[] = [
+  testCandidate({
+    id: 'openatelier.example',
+    name: '示例插件',
+    provides: [exampleContract.name, exampleControlContract.name],
+    module: examplePlugin,
+  }),
+];
 
 /** 装了示例插件、正在跑的 host。 */
 export interface ExampleHost {
@@ -45,11 +57,13 @@ export async function startExampleHostInProcess(timers?: HostTimers): Promise<Ex
   const host = await createHost({
     home: join(root, 'data'),
     userHome,
-    hostVersion: '0.0.0-test',
+    appVersion: '0.0.0-alpha',
+    plugins: EXAMPLE_PLUGINS,
+    isSafeMode: false,
     testCredentialFile: credentialFile,
     ...(timers === undefined ? {} : { timers }),
   });
-  await host.install([examplePlugin]);
+  await host.startPlugins();
   const port = await host.listen(0);
   return {
     url: `ws://127.0.0.1:${port}/ws`,

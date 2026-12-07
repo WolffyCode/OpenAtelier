@@ -6,6 +6,7 @@ import {
   type EngineRuntimeOptions,
 } from '../../src/host/runtime/engine-runtime.ts';
 import type { IsolatedEnvironment } from '@openatelier/testkit/node';
+import { engineHomeIn } from './engine-home-in.ts';
 
 /** 起好的引擎。 */
 export interface EngineSession {
@@ -32,7 +33,7 @@ export async function startEngine(
   options: Partial<EngineRuntimeOptions> = {},
 ): Promise<EngineSession> {
   const runtime = new EngineRuntime({
-    openatelierHome: environment.openatelierHome,
+    engineHome: engineHomeIn(environment.openatelierHome),
     baseEnvironment: environment.baseEnvironment,
     ...options,
   });

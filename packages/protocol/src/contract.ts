@@ -1,4 +1,6 @@
-import type { z } from 'zod';
+import { z } from 'zod';
+import { RemoteError } from './errors.ts';
+import { isPluginId } from './ids.ts';
 
 /**
  * 调用的风险等级：`read` 只读；`safe` 改东西但不会丢数据；`destructive` 可能丢数据或打断正在跑的事；
@@ -72,11 +74,37 @@ export type TopicSnapshot<Spec extends TopicSpec> = z.output<Spec['snapshot']>;
 export type TopicEvent<Spec extends TopicSpec> = z.output<Spec['event']>;
 
 const NAME_PATTERN = /^[a-z][a-zA-Z0-9]*$/;
+// 插件自己的服务名是 `<插件 id>/<小驼峰>`；插件 id 里没有斜杠
+const PLUGIN_SERVICE_SEPARATOR = '/';
+// 线上名是 `<服务名>.<成员>`；成员名里没有点，服务名里的插件 id 有，所以按最后一个点拆
+const WIRE_SEPARATOR = '.';
 
 function assertName(kind: string, name: string): void {
   if (!NAME_PATTERN.test(name)) {
     throw new Error(`${kind}名 ${name} 要写成小驼峰（小写字母开头，只有字母和数字）`);
   }
+}
+
+/**
+ * 服务名里的插件 id：插件自己的服务写成 `<插件 id>/<小驼峰>`，返回前半；核心和出厂插件的短名（`agents`）返回 undefined。
+ * 不检查写法，写法用 {@link isServiceName}。
+ */
+export function pluginIdOfService(serviceName: string): string | undefined {
+  const separator = serviceName.indexOf(PLUGIN_SERVICE_SEPARATOR);
+  return separator < 0 ? undefined : serviceName.slice(0, separator);
+}
+
+/**
+ * 是不是服务名的写法：核心和出厂插件的短名是小驼峰（`agents`）；插件自己的是 `<插件 id>/<小驼峰>`
+ * （`alice.req-board/board`）。短名谁能提供由 host 按出厂清单认，协议只管写法。
+ */
+export function isServiceName(serviceName: string): boolean {
+  const pluginId = pluginIdOfService(serviceName);
+  if (pluginId === undefined) {
+    return NAME_PATTERN.test(serviceName);
+  }
+  const shortName = serviceName.slice(pluginId.length + PLUGIN_SERVICE_SEPARATOR.length);
+  return isPluginId(pluginId) && NAME_PATTERN.test(shortName);
 }
 
 function assertDescribed(kind: string, name: string, describe: string): void {
@@ -103,7 +131,7 @@ export function defineTopic<
 
 /**
  * 声明一个服务。方法和话题在线上的名字是 `<服务名>.<名字>`（见 {@link wireName}）。
- * @throws 服务名、方法名、话题名不是小驼峰，或者方法、话题没写说明时
+ * @throws 服务名不合 {@link isServiceName}，方法名、话题名不是小驼峰，或者方法、话题没写说明时
  */
 export function defineService<
   Name extends string,
@@ -113,7 +141,11 @@ export function defineService<
   name: Name,
   parts: { readonly methods: Methods; readonly topics: Topics },
 ): ServiceContract<Name, Methods, Topics> {
-  assertName('服务', name);
+  if (!isServiceName(name)) {
+    throw new Error(
+      `服务名 ${name} 要写成小驼峰，插件自己的服务写成 <插件 id>/<小驼峰>（比如 alice.req-board/board）`,
+    );
+  }
   for (const [methodName, spec] of Object.entries(parts.methods)) {
     assertName('方法', methodName);
     assertDescribed('方法', methodName, spec.describe);
@@ -125,7 +157,42 @@ export function defineService<
   return { name, methods: parts.methods, topics: parts.topics };
 }
 
-/** 方法或话题在线上的名字：`<服务名>.<名字>`，比如 `agents.create`、`agents.timeline`。 */
+/**
+ * 方法或话题在线上的名字：`<服务名>.<名字>`，比如 `agents.create`、`agents.timeline`、
+ * `alice.req-board/board.parse`。
+ */
 export function wireName(contract: ServiceContract, member: string): string {
-  return `${contract.name}.${member}`;
+  return `${contract.name}${WIRE_SEPARATOR}${member}`;
+}
+
+/**
+ * 按方法的声明校验对面回的出参：调用方拿到的一定合声明。`member` 是线上名，写进错误里。
+ * @throws {@link RemoteError}（`INTERNAL`）不合声明时：是对面实现的问题，调用方没法补救
+ */
+export function parseRpcOutput<Spec extends RpcSpec>(
+  member: string,
+  spec: Spec,
+  output: unknown,
+): RpcOutput<Spec> {
+  // 显式给出类型参数：直接传 spec.output 时 TypeScript 按约束推成 unknown，出参的类型就丢了
+  const parsed = z.safeParse<Spec['output']>(spec.output, output);
+  if (!parsed.success) {
+    throw new RemoteError({
+      code: 'INTERNAL',
+      message: `${member} 回的出参不合声明：${parsed.error.message}`,
+    });
+  }
+  return parsed.data;
+}
+
+/** 把线上名拆回服务名和成员名（见 {@link wireName}）；不是 `<服务名>.<名字>` 的样子返回 undefined。 */
+export function splitWireName(
+  name: string,
+): { readonly service: string; readonly member: string } | undefined {
+  const separator = name.lastIndexOf(WIRE_SEPARATOR);
+  const isSplittable = separator > 0 && separator < name.length - WIRE_SEPARATOR.length;
+  if (!isSplittable) {
+    return undefined;
+  }
+  return { service: name.slice(0, separator), member: name.slice(separator + 1) };
 }

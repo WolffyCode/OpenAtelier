@@ -6,8 +6,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z, type ModelProvider } from '@openatelier/sdk';
 
-/** 密钥文件相对 `$OPENATELIER_HOME` 的位置。不放在 `config/` 下：用户可能把配置目录放进自己的仓库同步。 */
-export const MODEL_SECRETS_FILE = join('secrets', 'model-providers.json');
+/** 模型提供方的密钥文件在密钥目录（host 给的 `ctx.app.paths.secrets`）里的名字。 */
+export const MODEL_SECRETS_FILE = 'model-providers.json';
 
 // 跟内置的提供方重名会盖掉内置的那一个。出处：引擎源码 packages/protocol/src/provider-config.ts 的 BUILTIN_PROVIDER_IDS
 const BUILTIN_PROVIDER_IDS: ReadonlySet<string> = new Set([
@@ -96,11 +96,11 @@ function isMissing(error: unknown): boolean {
  * 免得密钥进日志。
  */
 export async function readModelSecrets(
-  openatelierHome: string,
+  secretsDirectory: string,
 ): Promise<{ readonly secrets: ModelSecrets; readonly problem: string | undefined }> {
   let text: string;
   try {
-    text = await readFile(join(openatelierHome, MODEL_SECRETS_FILE), 'utf8');
+    text = await readFile(join(secretsDirectory, MODEL_SECRETS_FILE), 'utf8');
   } catch (error) {
     if (isMissing(error)) {
       return { secrets: {}, problem: undefined };

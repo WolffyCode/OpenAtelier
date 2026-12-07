@@ -12,38 +12,13 @@ import {
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
+import { call, nextId, openClient } from './testing/protocol-session.ts';
 
-type Welcome = Extract<HostFrame, { t: 'welcome' }>;
-type Response = Extract<HostFrame, { t: 'res' }>;
 type SubscriptionReply = Extract<HostFrame, { t: 'sub.open' | 'sub.closed' }>;
 type SubscriptionEvent = Extract<HostFrame, { t: 'sub.event' }>;
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
-
-let requestCount = 0;
-
-function nextId(prefix: string): string {
-  requestCount += 1;
-  return `${prefix}-${requestCount}`;
-}
-
-async function openClient(
-  host: ExampleHost,
-): Promise<{ client: ProtocolClient; welcome: Welcome }> {
-  const client = await connectProtocolClient(host.url);
-  const reply = await client.hello(host.credential);
-  if (reply.t !== 'welcome') {
-    throw new Error(`握手被拒：${reply.reason}`);
-  }
-  return { client, welcome: reply };
-}
-
-async function call(client: ProtocolClient, method: string, input: unknown): Promise<Response> {
-  const id = nextId('req');
-  client.send({ t: 'req', id, method, input });
-  return client.next(frameOf('res', id));
-}
 
 async function callOk(client: ProtocolClient, method: string, input: unknown): Promise<unknown> {
   const response = await call(client, method, input);

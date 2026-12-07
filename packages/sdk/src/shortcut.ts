@@ -1,7 +1,7 @@
 // 快捷键模型的规则（需求 0025、0045）：写法、一次按键对不对得上、生效的键、显示用的字，和外壳自己的快捷键。
 // 外壳、卡片、Mac 客户端主进程、浏览器页面都按这一份认键，所以这个文件不依赖任何东西：主进程经子路径
 // `@openatelier/sdk/shortcut` 只拿它，不用把整个 sdk 拉进去。类型导入运行时不存在，不算
-import type { LocalizedText } from './messages.ts';
+import type { LocalizedText } from '@openatelier/protocol';
 
 /**
  * 一次按键。浏览器的 `KeyboardEvent`（React 的也是）直接就是；Electron 的 `Input` 包一层。

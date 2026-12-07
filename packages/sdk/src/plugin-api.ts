@@ -1,6 +1,5 @@
-import type { Risk } from '@openatelier/protocol';
+import type { LocalizedText, Risk } from '@openatelier/protocol';
 import type { KeyboardPlatform } from './shortcut.ts';
-import type { LocalizedText } from './messages.ts';
 import type { ReleaseChannel } from './version.ts';
 
 /**
