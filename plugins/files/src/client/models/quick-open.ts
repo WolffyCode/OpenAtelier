@@ -20,7 +20,7 @@ const FILE_KINDS: ['file'] = ['file'];
 const folderSchema = z.object({ hostId: hostIdSchema, path: z.string().min(1), name: z.string() });
 
 /** 打开 ⌘P 时给的：搜哪个文件夹（一张目录树卡都没打开文件夹时为 `null`）、这个文件夹里最近打开的文件。 */
-export const quickOpenParamsSchema = z.object({
+const quickOpenParamsSchema = z.object({
   folder: folderSchema.nullable(),
   recentFiles: z.array(fsFoundItemSchema),
 });

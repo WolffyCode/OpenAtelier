@@ -7,7 +7,7 @@ import type { TreeFolder } from './tree-state.ts';
  * 一张打开了文件夹的目录树卡：打开的文件夹（名字已经读到），和替 ⌘P 打开一个文件——由这张卡打开（打开服务认发起的页签，
  * 按它的跳转规则进看文件的卡），再在它的树里展开上级、选中、滚到眼前，记进最近打开的文件。
  */
-export interface ActiveTree {
+interface ActiveTree {
   readonly folder: TreeFolder & { readonly name: string };
   open(found: FsFoundItem, placement: 'rule' | 'new-card'): Promise<void>;
 }
