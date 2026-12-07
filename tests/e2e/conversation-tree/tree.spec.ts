@@ -453,7 +453,9 @@ test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
   const folder = await makeFolder(fakeHost, 'picked');
+  // 「项目」里有了项目以后「添加项目」是悬停才出的按钮：先把鼠标移到标题上，不靠上一次点完鼠标还停在那
   const enterFolder = async (path: string): Promise<void> => {
+    await workbench.row(tree, 'section/projects').hover(WITHOUT_SCROLLING);
     await tree.card.getByRole('button', { name: '添加项目' }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await pickerState(page)) !== undefined).toBe(true);
     await dispatchPicker(page, 'enter', { path });
