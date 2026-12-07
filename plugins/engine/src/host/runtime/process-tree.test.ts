@@ -109,10 +109,13 @@ describe('按工作目录和可执行文件找进程', () => {
     const inside = node(join(directory, 'inside'));
     const otherProgram = spawn('/bin/sleep', ['60'], { cwd: directory });
     try {
-      await expect
-        .poll(() => processesRunningIn(directory, process.execPath))
-        .toEqual(expect.arrayContaining([titled.pid, plain.pid]));
+      // spawn 事件到的时候 exec 已经完成，工作目录和程序都定了，查一次就行；不轮询，负载高时一次 lsof 就能超过
+      // expect.poll 默认的 1 秒
+      await Promise.all(
+        [titled, plain, longer, inside, otherProgram].map((child) => once(child, 'spawn')),
+      );
       const found = await processesRunningIn(directory, process.execPath);
+      expect(found).toEqual(expect.arrayContaining([titled.pid, plain.pid]));
       expect(found).not.toContain(longer.pid);
       expect(found).not.toContain(inside.pid);
       expect(found).not.toContain(otherProgram.pid);
