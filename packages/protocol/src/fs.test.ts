@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
+import { FS_ICONS_MAX, FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
 const {
   list,
   stat,
   places,
   tagged,
+  icons,
   suggest,
   mkdir,
   createFile,
@@ -270,7 +271,7 @@ describe('fs 的其他方法和话题', () => {
 
   test('建文件夹要求特权；读的方法和话题都是 read', () => {
     expect(mkdir.risk).toBe('privileged');
-    for (const spec of [list, stat, places, tagged, suggest]) {
+    for (const spec of [list, stat, places, tagged, icons, suggest]) {
       expect(spec.risk).toBe('read');
     }
     expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
@@ -290,6 +291,19 @@ describe('fs 的其他方法和话题', () => {
     expect(createFile.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
     expect(trash.input.parse({ path: '/t/a' })).toEqual({ path: '/t/a' });
     expect(remove.input.safeParse({ path: '' }).success).toBe(false);
+  });
+
+  test('图标：一批 1～200 项，两档大小；去重后的图和每一项用第几张，给不出的是 null（需求 0070）', () => {
+    const paths = ['/t/a.md', '/t/b.md', '/t/gone'];
+    expect(icons.input.parse({ paths, size: 'small' })).toEqual({ paths, size: 'small' });
+    expect(icons.input.safeParse({ paths: [], size: 'small' }).success).toBe(false);
+    const tooMany = Array.from({ length: FS_ICONS_MAX + 1 }, (_unused, index) => `/t/${index}`);
+    expect(icons.input.safeParse({ paths: tooMany, size: 'large' }).success).toBe(false);
+    expect(icons.input.safeParse({ paths, size: 'huge' }).success).toBe(false);
+    const result = { images: ['iVBORw0KGgo='], icons: [0, 0, null] };
+    expect(icons.output.parse(result)).toEqual(result);
+    expect(icons.output.safeParse({ images: [''], icons: [0] }).success).toBe(false);
+    expect(icons.output.safeParse({ images: ['iVBORw0KGgo='], icons: [-1] }).success).toBe(false);
   });
 
   test('在文件管理器里显示一项：不改东西', () => {

@@ -1,14 +1,17 @@
 import {
   defineModel,
+  fsIconSizeSchema,
   fsSortSchema,
   hostIdSchema,
   pickOptionsSchema,
   z,
+  type CommandImplementations,
   type CommandSpec,
   type Context,
 } from '@openatelier/sdk';
+import type { FileOperations } from './file-operations.ts';
 import type { PickerMemory } from './picker-memory.ts';
-import { PickerSession, type PickerParams } from './picker-session.ts';
+import { PickerSession, type PickerParams, type PickerState } from './picker-session.ts';
 
 // 选择器模型的类型 id，也是选择器弹层的 id
 const PICKER_TYPE = 'openatelier.file-picker/picker';
@@ -118,6 +121,10 @@ export const pickerCommands = {
   ),
   showTag: command('左栏点一个标签：内容区换成带它的项', z.object({ tag: z.string().min(1) })),
   leaveTag: command('从标签的列表回到当前目录', NO_INPUT),
+  showIcons: command(
+    '一处视图报上它此刻画着的项：哪一档图标、哪些路径（空的是不画了）；缺图标的分批问后台',
+    z.object({ slot: z.string().min(1), size: fsIconSizeSchema, paths: PATHS }),
+  ),
   switchHost: {
     input: z.object({ hostId: hostIdSchema }),
     output: z.object({ status: z.enum(['switched', 'locked']) }),
@@ -196,6 +203,34 @@ export const pickerCommands = {
   cancel: command('取消、关掉选择器', NO_INPUT),
 } as const;
 
+type FileCommand =
+  | 'createItem'
+  | 'rename'
+  | 'copyItems'
+  | 'paste'
+  | 'resolveConflict'
+  | 'duplicate'
+  | 'trash'
+  | 'remove'
+  | 'reveal';
+
+/** 动盘上东西的命令（需求 0047）：新建、改名、拷贝剪切粘贴、复制一份、移到废纸篓、删除、在文件管理器里显示。 */
+function fileCommands(
+  files: FileOperations,
+): Pick<CommandImplementations<PickerState, typeof pickerCommands>, FileCommand> {
+  return {
+    createItem: (input, context) => files.createItem(input, context),
+    rename: (input, context) => files.rename(input, context),
+    copyItems: (input, context) => files.copyItems(input, context),
+    paste: (input, context) => files.paste(input, context),
+    resolveConflict: ({ choice }, context) => files.resolveConflict(choice, context),
+    duplicate: (input, context) => files.duplicate(input, context),
+    trash: ({ paths }, context) => files.discard({ paths, mode: 'trash' }, context),
+    remove: ({ paths }, context) => files.discard({ paths, mode: 'remove' }, context),
+    reveal: ({ path }, context) => files.reveal(path, context),
+  };
+}
+
 /**
  * 建选择器的模型（需求 0035）：当前目录、选中项、看法、过滤词，命令见 `pickerCommands`；数据都经 `ctx.fs`，交回结果经
  * `ctx.overlays`。`memory` 是插件装上时建的那一份，记上次停在哪、看法和排序。
@@ -239,16 +274,9 @@ export function createPickerModel(memory: PickerMemory) {
           setSize: ({ size }, context) => session.setPreference(context, { size }),
           showTag: ({ tag }, context) => session.showTag(tag, context),
           leaveTag: (_input, context) => session.leaveTag(context),
+          showIcons: (shown, context) => session.showIcons(shown, context),
           switchHost: ({ hostId }, context) => session.switchHost(hostId, context),
-          createItem: (input, context) => session.files.createItem(input, context),
-          rename: (input, context) => session.files.rename(input, context),
-          copyItems: (input, context) => session.files.copyItems(input, context),
-          paste: (input, context) => session.files.paste(input, context),
-          resolveConflict: ({ choice }, context) => session.files.resolveConflict(choice, context),
-          duplicate: (input, context) => session.files.duplicate(input, context),
-          trash: ({ paths }, context) => session.files.discard({ paths, mode: 'trash' }, context),
-          remove: ({ paths }, context) => session.files.discard({ paths, mode: 'remove' }, context),
-          reveal: ({ path }, context) => session.files.reveal(path, context),
+          ...fileCommands(session.files),
           confirm: (_input, context) => session.confirm(context),
           cancel: () => session.cancel(),
         },

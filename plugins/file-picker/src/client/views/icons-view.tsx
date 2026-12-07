@@ -2,6 +2,7 @@
 import { formatMessage, type PickMode } from '@openatelier/sdk';
 import { joinClassNames, useDisplayText, subtleScrollbar } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import type { PickerRow } from '../models/picker-rows.ts';
 import { gridInView, TILE_HEIGHT, TILE_WIDTH } from '../models/visible-range.ts';
 import { EntryName, markClass } from './entry-parts.tsx';
@@ -10,6 +11,7 @@ import type { NameSlot } from './name-box.tsx';
 import {
   useRevealRow,
   useScrollViewport,
+  useShownIcons,
   useTextContext,
   type PickerViewProps,
 } from './picker-hooks.ts';
@@ -30,6 +32,7 @@ function Tile(
     readonly columns: number;
     readonly actions: RowActions;
     readonly extras: RowExtras;
+    readonly image: EntryImage;
   },
 ): ReactNode {
   const { row, state, actions, columns, extras } = props;
@@ -62,7 +65,7 @@ function Tile(
       onDoubleClick={() => actions.open(row)}
       onContextMenu={rowMenuHandler((point) => actions.menu(row, point))}
     >
-      <TileIcon entry={row.entry} look={look} />
+      <TileIcon entry={row.entry} look={look} image={props.image} />
       {renameInput ?? <EntryName name={row.entry.name} hit={row.hit} className={styles.tileName} />}
       {row.disabledReason === undefined ? null : (
         <span className={styles.tileReason}>{display(row.disabledReason)}</span>
@@ -112,6 +115,11 @@ export function IconsView(
   const focusRow = focusIndex < 0 ? -1 : Math.floor((focusIndex + shift) / grid.columns);
   const first = Math.max(0, grid.firstItem - shift);
   useRevealRow(scrollerRef, { index: focusRow, height: TILE_HEIGHT });
+  const shownRows = state.rows.slice(first, grid.endItem - shift);
+  const iconFor = useShownIcons(
+    { model: props.model, state, size: ICON_SIZE.large },
+    shownRows.map((row) => row.entry.path),
+  );
   return (
     <div
       ref={scrollerRef}
@@ -122,7 +130,7 @@ export function IconsView(
     >
       <div className={styles.canvas} style={{ height: grid.totalHeight }}>
         {draft === undefined ? null : <DraftTile draft={draft} />}
-        {state.rows.slice(first, grid.endItem - shift).map((row, offset) => (
+        {shownRows.map((row, offset) => (
           <Tile
             key={row.entry.path}
             model={props.model}
@@ -132,6 +140,7 @@ export function IconsView(
             columns={grid.columns}
             actions={props.actions}
             extras={props.extras}
+            image={iconFor(row.entry.path)}
           />
         ))}
       </div>

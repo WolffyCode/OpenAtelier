@@ -19,6 +19,7 @@ import {
   removePath,
   type FileOperationContext,
 } from './file-operations.ts';
+import { iconsOf } from './file-icons.ts';
 import { remoteErrorOf } from './fs-errors.ts';
 import { normalizeAbsolutePath, type PathRules } from './host-paths.ts';
 import { detailsOf, listedEntryOf } from './listed-entry.ts';
@@ -258,6 +259,8 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
       list: (input, call) => pages.list(input, abortSignalOf(call.signal)),
       stat: (input) => statPath(input.path, entryContext),
       ...sidebarMethods({ platform, home: userHome, entries: entryContext }),
+      icons: (input, call) =>
+        iconsOf(input, { platform, run: runSystemCommand, rules }, abortSignalOf(call.signal)),
       suggest: async (input, call) => ({
         items: await suggestions.suggest(input, abortSignalOf(call.signal)),
       }),

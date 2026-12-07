@@ -3,11 +3,17 @@
 import { formatMessage, type FsEntry } from '@openatelier/sdk';
 import { joinClassNames, subtleScrollbar } from '@openatelier/ui';
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ICON_SIZE, type EntryImage } from '../models/entry-icons.ts';
 import { searchKeyCommand } from '../models/key-table.ts';
 import type { TaggedView } from '../models/picker-session.ts';
 import { EntryName } from './entry-parts.tsx';
 import { entryLook } from './entry-text.ts';
-import { usePathDisplay, useTextContext, type PickerViewProps } from './picker-hooks.ts';
+import {
+  usePathDisplay,
+  useShownIcons,
+  useTextContext,
+  type PickerViewProps,
+} from './picker-hooks.ts';
 import { EntryIcon } from './picker-icons.tsx';
 import styles from './picker.module.css';
 
@@ -57,6 +63,7 @@ export function useTaggedResults(props: PickerViewProps) {
 
 function TaggedRow(props: {
   readonly entry: FsEntry;
+  readonly image: EntryImage;
   readonly note: string;
   readonly isActive: boolean;
   readonly onOpen: (entry: FsEntry) => void;
@@ -71,7 +78,7 @@ function TaggedRow(props: {
       className={joinClassNames(styles.resultRow, props.isActive && styles.selected)}
       onClick={() => props.onOpen(entry)}
     >
-      <EntryIcon entry={entry} look={entryLook(entry)} />
+      <EntryIcon entry={entry} look={entryLook(entry)} image={props.image} />
       <EntryName name={entry.name} />
       <span className={styles.resultNote}>{props.note}</span>
     </div>
@@ -84,7 +91,9 @@ interface TaggedProps extends PickerViewProps {
   readonly onOpen: (entry: FsEntry) => void;
 }
 
-function TaggedBody(props: TaggedProps): ReactNode {
+function TaggedBody(
+  props: TaggedProps & { readonly iconFor: (path: string) => EntryImage },
+): ReactNode {
   const { tagged } = props;
   const { text, locale } = useTextContext();
   const showPath = usePathDisplay(props.state);
@@ -103,6 +112,7 @@ function TaggedBody(props: TaggedProps): ReactNode {
         <TaggedRow
           key={entry.path}
           entry={entry}
+          image={props.iconFor(entry.path)}
           note={showPath(entry.path)}
           isActive={index === props.activeIndex}
           onOpen={props.onOpen}
@@ -119,10 +129,14 @@ function TaggedBody(props: TaggedProps): ReactNode {
   );
 }
 
-/** 带这个标签的项。 */
+/** 带这个标签的项；每一项前面是真实图标（最多 500 项，都要，分几批问）。 */
 export function TaggedResults(props: TaggedProps): ReactNode {
   const { tagged } = props;
   const { text } = useTextContext();
+  const iconFor = useShownIcons(
+    { ...props, size: ICON_SIZE.small },
+    entriesOf(tagged).map((entry) => entry.path),
+  );
   const heading = formatMessage(text.taggedResults, { tag: tagged.tag });
   return (
     <div
@@ -134,7 +148,7 @@ export function TaggedResults(props: TaggedProps): ReactNode {
         {heading}
         {tagged.status === 'loading' ? <span className={styles.spinner} /> : null}
       </div>
-      <TaggedBody {...props} />
+      <TaggedBody {...props} iconFor={iconFor} />
     </div>
   );
 }

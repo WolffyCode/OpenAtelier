@@ -16,6 +16,7 @@ export type {
 export { createTestModel, type TestServices } from './test-model.ts';
 export {
   createFakeFileService,
+  FAKE_ICONS,
   manyFiles,
   type FakeEntrySpec,
   type FakeFileService,

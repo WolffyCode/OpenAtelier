@@ -658,6 +658,13 @@
   height: 16px;
 }
 
+/* 系统给的真实图标（需求 0070）：后台按两倍像素画，这里按点显示 */
+.entryImage {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
 .entryBadge {
   position: absolute;
   right: -3px;
@@ -732,6 +739,12 @@
   border-radius: 8px;
   position: relative;
   flex: none;
+}
+
+.tileImage {
+  width: 56px;
+  height: 56px;
+  display: block;
 }
 
 .picker svg.tileArt {
@@ -924,6 +937,12 @@
   width: 64px;
   height: 64px;
   stroke-width: 1;
+}
+
+.previewImage {
+  width: 64px;
+  height: 64px;
+  display: block;
 }
 
 .previewName {
