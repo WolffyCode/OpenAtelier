@@ -1,7 +1,7 @@
 /* 「快捷键」的速查和一处的表、表里展开的改键（需求 0052、0081），和两个页签的提示 */
 .file {
-  font-family: var(--oa-font-mono);
-  font-size: var(--oa-font-size-small);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
   user-select: text;
 }
@@ -51,14 +51,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
 }
 .seeAll {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 .blockHead:hover .seeAll {
@@ -88,7 +88,7 @@
 .more {
   padding: 9px 14px;
   border-top: 1px solid rgb(255 255 255 / 3.5%);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
 }
 
@@ -114,7 +114,7 @@
 }
 .source {
   white-space: nowrap;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 .sourceChanged {

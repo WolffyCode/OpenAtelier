@@ -70,7 +70,7 @@
 }
 .iconChoice:hover {
   color: var(--oa-fg);
-  border-color: var(--oa-surface4);
+  border-color: var(--oa-outline);
 }
 .iconChoice[aria-checked='true'] {
   color: var(--oa-fg);

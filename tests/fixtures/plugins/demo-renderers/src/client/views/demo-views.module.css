@@ -6,6 +6,6 @@
 
 .diff {
   margin: 4px 0 0;
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   white-space: pre-wrap;
 }

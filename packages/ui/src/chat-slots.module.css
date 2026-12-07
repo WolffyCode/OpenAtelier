@@ -2,7 +2,7 @@
 .failure {
   margin: 0 0 4px;
   color: var(--oa-warning);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 
 .failure > summary {
@@ -14,8 +14,8 @@
   margin: 4px 0 0;
   padding: 6px 8px;
   border-radius: var(--oa-radius);
-  background: var(--oa-surface2);
+  background: var(--oa-code-surface);
   color: var(--oa-fg-muted);
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   white-space: pre-wrap;
 }

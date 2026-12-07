@@ -1,5 +1,6 @@
 import type { CanvasId, CardId, ComponentDefinition, StartupCanvas, TabId } from '@openatelier/sdk';
 import { Context, type Fiber } from 'cordis';
+import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
 import type { GridCell } from '../layout/grid.ts';
 import type { BesideTarget } from '../models/canvas-commands.ts';
 import { canvasListModel, type CanvasListState } from '../models/canvas-list-model.ts';
@@ -16,6 +17,7 @@ import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
+import { ThemeRegistryService } from '../registries/theme-registry.ts';
 import { SettingsPageService } from '../settings/settings-page.ts';
 import { SettingsTabRegistryService } from '../settings/settings-tab-registry.ts';
 import { ShortcutCatalogService } from '../shortcuts/shortcut-catalog.ts';
@@ -114,6 +116,8 @@ export class WorkbenchRuntime {
   readonly settings: SettingsPageService;
   /** 快捷键清单 `ctx.shortcuts`。 */
   readonly shortcuts: ShortcutCatalogService;
+  /** 主题 `ctx.themes`：外壳自带的两套在这里登记，插件的主题也登记在这里（需求 0103）。 */
+  readonly themes: ThemeRegistryService;
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   /** 存储会话：能编辑还是只读、写入有没有问题、页签和画布上的提示、「在这里编辑」。 */
   readonly persistence: WorkbenchPersistence;
@@ -142,6 +146,8 @@ export class WorkbenchRuntime {
       overlays: this.overlays,
     });
     this.settingsTabs = new SettingsTabRegistryService(context);
+    this.themes = new ThemeRegistryService(context);
+    BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
       tabs: this.settingsTabs,
       components: this.components,

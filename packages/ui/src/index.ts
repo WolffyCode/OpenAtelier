@@ -81,7 +81,7 @@ export {
   withShortcutLabel,
   type CollectScopes,
 } from './shortcuts.tsx';
-export { cardColorValue, darkTheme, type ThemeTokens } from './theme.ts';
+export { cardColorValue, themeTokens, type ThemeTokens } from './theme.ts';
 export { diffOfEdit, diffOfWrite } from './tool-diff.ts';
 export { UnifiedDiff } from './unified-diff.tsx';
 export { useModelState } from './use-model-state.ts';

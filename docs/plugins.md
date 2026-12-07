@@ -29,20 +29,21 @@ export function apply(ctx: Context): void {
 
 ## 能注册到哪些位置
 
-| 位置                             | 怎么注册                                                                                                 | 例子                                    |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                            | `plugins/agents`                        |
-| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                              | `plugins/agents`                        |
-| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                  | `plugins/agents`、`plugins/file-picker` |
-| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突 | `plugins/files` 的 ⌘P                   |
-| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                            | `plugins/agents` 的对话卡               |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                            | `plugins/agents`                        |
-| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                        | `tests/fixtures/plugins/demo-settings`  |
-| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                | `plugins/file-picker`                   |
-| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                      | `plugins/chat-renderers`                |
-| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                | `plugins/agents`                        |
-| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                           | `plugins/file-picker`                   |
-| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                                                             | `plugins/engine`                        |
+| 位置                             | 怎么注册                                                                                                           | 例子                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                      | `plugins/agents`                                                    |
+| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                        | `plugins/agents`                                                    |
+| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                            | `plugins/agents`、`plugins/file-picker`                             |
+| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突           | `plugins/files` 的 ⌘P                                               |
+| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                      | `plugins/agents` 的对话卡                                           |
+| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                      | `plugins/agents`                                                    |
+| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                  | `tests/fixtures/plugins/demo-settings`                              |
+| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                          | `plugins/file-picker`                                               |
+| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                | `plugins/chat-renderers`                                            |
+| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/agents`                                                    |
+| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                     | `plugins/file-picker`                                               |
+| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                                                                       | `plugins/engine`                                                    |
+| 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 

@@ -1,0 +1,207 @@
+import { CARD_COLORS, type CardColor } from './card-type.ts';
+import type { DisplayText } from './messages.ts';
+import { assertTypeId } from './type-id.ts';
+
+/** 主题的明暗：决定 `color-scheme`、跟随系统时归哪边、主题不在了回到哪一套（需求 0103）。 */
+export const THEME_KINDS = ['light', 'dark'] as const;
+
+/** 主题的明暗，见 {@link THEME_KINDS}。 */
+export type ThemeKind = (typeof THEME_KINDS)[number];
+
+// 名字按「用在哪」起，不按「是什么颜色」起；样式里写 var(--oa-<名字>)
+const FIXED_COLOR_NAMES = [
+  // 表面
+  'chrome',
+  'project-tint',
+  'canvas',
+  'canvas-edge',
+  'island',
+  'card-border',
+  'field',
+  'field-border',
+  'popover',
+  'menu',
+  'menu-border',
+  'scrim',
+  'code-surface',
+  'code-border',
+  'code-gap',
+  // 线
+  'border',
+  'border-strong',
+  'outline',
+  'guide',
+  // 文字和图标
+  'fg',
+  'fg-muted',
+  'fg-xmuted',
+  'icon',
+  'link',
+  'on-accent',
+  // 交互状态
+  'hover',
+  'hover-strong',
+  'selected',
+  'selected-focus',
+  'current-item',
+  'checked',
+  'checked-hover',
+  'focus-line',
+  'ring',
+  'drop',
+  'match',
+  'select',
+  'on-select',
+  'project',
+  // 叠加：深色是白色叠上去，浅色是正文色叠上去
+  'wash-1',
+  'wash-2',
+  'wash-3',
+  'wash-4',
+  'shade',
+  // 强调和状态
+  'accent',
+  'accent-bright',
+  'danger',
+  'danger-strong',
+  'danger-soft',
+  'danger-soft-fg',
+  'warning',
+  'warning-soft',
+  'warning-soft-fg',
+  'success',
+  'info-soft',
+  // 文件类型
+  'file-blue',
+  'file-yellow',
+  'file-purple',
+  'file-gray',
+  'file-green',
+  'file-red',
+  'on-file',
+  // 彩色方块（画布名前、设置页签、空白页签宫格）：方块是固定色，压在上面的图标和高光、暗的那一端跟页面明暗无关
+  'on-tile',
+  'tile-shadow',
+  'tile-neutral',
+  // 代码
+  'code-fg',
+  'code-line-number',
+  'syntax-comment',
+  'syntax-string',
+  'syntax-number',
+  'syntax-keyword',
+  'syntax-type',
+  'syntax-function',
+  'syntax-property',
+  'syntax-tag',
+  'diff-added',
+  'diff-removed',
+  'diff-added-fg',
+  'diff-removed-fg',
+] as const;
+
+/** 一种卡片类型的颜色令牌名。 */
+type CardColorName = `card-${CardColor}`;
+
+/** 颜色令牌的名字，唯一来源：主题要给全这些，样式里写 `var(--oa-<名字>)`。 */
+export const THEME_COLOR_NAMES: readonly ((typeof FIXED_COLOR_NAMES)[number] | CardColorName)[] = [
+  ...FIXED_COLOR_NAMES,
+  ...CARD_COLORS.map((color): CardColorName => `card-${color}`),
+];
+
+/** 颜色令牌的名字，见 {@link THEME_COLOR_NAMES}。 */
+export type ThemeColorName = (typeof THEME_COLOR_NAMES)[number];
+
+/** 一套主题的全部颜色。 */
+export type ThemeColors = Readonly<Record<ThemeColorName, string>>;
+
+/** 阴影令牌的名字：弹层、菜单用 `shadow-pop`，浮起的标签、吸顶行用 `shadow-float`。 */
+export const THEME_SHADOW_NAMES = ['shadow-pop', 'shadow-float'] as const;
+
+/** 一套主题的阴影。 */
+export type ThemeShadows = Readonly<Record<(typeof THEME_SHADOW_NAMES)[number], string>>;
+
+/** 一套主题：每套只有一种明暗；字体、字号不在主题里，换主题不动用户的字号。 */
+export interface ThemeDefinition {
+  /** `<插件 id>/<名字>`，不带显示名：名字改了配置文件里存的 id 不用动。 */
+  readonly id: string;
+  /** 设置里显示的名字。 */
+  readonly title: DisplayText;
+  readonly kind: ThemeKind;
+  readonly colors: ThemeColors;
+  readonly shadows: ThemeShadows;
+}
+
+// 只认这几种写法：主题是数据，不许借着颜色值往页面里塞别的样式
+const COLOR_FUNCTION = /^(?:rgba?|hsla?|color-mix)\([^;{}<>\\]*\)$/;
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const TRANSPARENT = 'transparent';
+const SHADOW_LIST = /^[\w\s.,()#%-]+$/;
+const FORBIDDEN_FUNCTION = /(?:url|image|var|expression)\(/i;
+
+function isColorValue(value: string): boolean {
+  if (FORBIDDEN_FUNCTION.test(value)) {
+    return false;
+  }
+  return value === TRANSPARENT || HEX_COLOR.test(value) || COLOR_FUNCTION.test(value);
+}
+
+function isShadowValue(value: string): boolean {
+  return !FORBIDDEN_FUNCTION.test(value) && SHADOW_LIST.test(value);
+}
+
+/** 一组令牌：名字要跟清单一模一样，每个值要过 `isValid`。 */
+function assertTokens(
+  tokens: Readonly<Record<string, string>>,
+  names: readonly string[],
+  check: { readonly usage: string; readonly isValid: (value: string) => boolean },
+): void {
+  const missing = names.filter((name) => !Object.hasOwn(tokens, name));
+  if (missing.length > 0) {
+    throw new Error(`${check.usage}少了：${missing.join('、')}`);
+  }
+  const unknown = Object.keys(tokens).filter((name) => !names.includes(name));
+  if (unknown.length > 0) {
+    throw new Error(`${check.usage}里有不认识的：${unknown.join('、')}`);
+  }
+  const wrong = Object.entries(tokens).find(([, value]) => !check.isValid(value));
+  if (wrong !== undefined) {
+    throw new Error(`${check.usage}的 ${wrong[0]} 写的是「${wrong[1]}」，不是能用的写法`);
+  }
+}
+
+/**
+ * 定义一套主题（需求 0103）。插件不一定用 TypeScript 写，类型挡不住的这里再查一遍。
+ * @throws id 写法不对、明暗不是 light 或 dark、缺了或多了令牌、值不是颜色（阴影）写法时
+ */
+export function defineTheme(theme: ThemeDefinition): ThemeDefinition {
+  assertTypeId(theme.id, '主题');
+  const isKnownKind: boolean = THEME_KINDS.some((kind) => kind === theme.kind);
+  if (!isKnownKind) {
+    throw new Error(`主题 ${theme.id} 的 kind 要是 ${THEME_KINDS.join(' 或 ')}`);
+  }
+  assertTokens(theme.colors, THEME_COLOR_NAMES, {
+    usage: `主题 ${theme.id} 的颜色`,
+    isValid: isColorValue,
+  });
+  assertTokens(theme.shadows, THEME_SHADOW_NAMES, {
+    usage: `主题 ${theme.id} 的阴影`,
+    isValid: isShadowValue,
+  });
+  return theme;
+}
+
+/** 主题登记表 `ctx.themes`：内置的两套由外壳登记，插件也往这里登记。 */
+export interface ThemeRegistry {
+  /**
+   * 登记一套主题；返回撤掉登记的函数。登记跟着插件走，插件卸掉时自动撤掉。
+   * @throws 同一个主题 id 已经登记过时
+   */
+  register(theme: ThemeDefinition): () => Promise<void>;
+  /** 登记了的主题，按 id 排；没变时返回同一个数组。 */
+  list(): readonly ThemeDefinition[];
+  /** 按 id 找；没登记时是 `undefined`。 */
+  get(id: string): ThemeDefinition | undefined;
+  /** 登记表变了就调 `listener`；返回取消的函数。 */
+  subscribe(listener: () => void): () => void;
+}

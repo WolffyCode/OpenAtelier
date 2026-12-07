@@ -1,6 +1,7 @@
 import { resolveConfig } from '@openatelier/config';
 import { describe, expect, test } from 'vitest';
 import {
+  appearanceConfig,
   generalConfig,
   keybindingsConfig,
   modelProvidersOf,
@@ -90,5 +91,39 @@ describe('models', () => {
     expect(Object.keys(providers)).toEqual(['my-glm']);
     expect(skipped.map(({ id }) => id)).toEqual(['Bad_Id', 'no-cli', 'no-model-id']);
     expect(skipped.every(({ reason }) => reason.length > 0)).toBe(true);
+  });
+});
+
+describe('appearance（需求 0103）', () => {
+  test('什么都没写：深色，界面 16、内容 14、代码 14，字体用默认栈', () => {
+    expect(resolveConfig(appearanceConfig, {})).toEqual({
+      theme: 'openatelier.core/dark',
+      uiFont: '',
+      uiFontSize: 16,
+      contentFontSize: 14,
+      codeFont: '',
+      codeFontSize: 14,
+    });
+  });
+
+  test('越界、不是整数、类型不对的项只这一项用默认，不夹到范围里', () => {
+    const resolved = resolveConfig(appearanceConfig, {
+      theme: 'system',
+      uiFontSize: 30,
+      contentFontSize: 13.5,
+      codeFontSize: '12',
+      uiFont: 'Inter',
+    });
+    expect(resolved).toMatchObject({
+      theme: 'system',
+      uiFontSize: 16,
+      contentFontSize: 14,
+      codeFontSize: 14,
+      uiFont: 'Inter',
+    });
+    expect(resolveConfig(appearanceConfig, { uiFontSize: 10, codeFontSize: 22 })).toMatchObject({
+      uiFontSize: 10,
+      codeFontSize: 22,
+    });
   });
 });

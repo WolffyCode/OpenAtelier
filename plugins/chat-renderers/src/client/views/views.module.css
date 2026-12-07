@@ -154,7 +154,7 @@
   min-width: 0;
   overflow: hidden;
   color: #c9d1dc;
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -205,7 +205,7 @@
   border-radius: 7px;
   background: var(--oa-field);
   color: #c9d1dc;
-  font: 11.5px/1.55 var(--oa-font-mono);
+  font: 11.5px/1.55 var(--oa-font-code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

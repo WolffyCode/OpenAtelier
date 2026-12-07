@@ -29,6 +29,7 @@
     "check:duplication": "jscpd .",
     "check:hygiene": "node scripts/check-public-hygiene.ts",
     "check:engine-name": "node scripts/check-engine-name.ts",
+    "check:style-tokens": "node scripts/check-style-tokens.ts",
     "check:branch": "node scripts/check-branch.ts",
     "check:secrets": "secretlint --maskSecrets --secretlintignore .gitignore \"**/*\"",
     "test": "node scripts/with-machine-lock.ts vitest run",

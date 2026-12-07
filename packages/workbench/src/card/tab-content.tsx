@@ -2,7 +2,7 @@ import type { TabContent } from '@openatelier/client-core';
 import type { TabId } from '@openatelier/sdk';
 import {
   Button,
-  darkTheme,
+  themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
   useText,
@@ -83,7 +83,7 @@ function ReadyView(
           isFocused,
           isActive: true,
           isReadOnly,
-          theme: darkTheme,
+          theme: themeTokens,
           platform,
         })}
       </ShortcutScopeProvider>

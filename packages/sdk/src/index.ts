@@ -36,14 +36,32 @@ export {
   type TabInfo,
   type ViewSlot,
 } from './component.ts';
+export {
+  cleanFontName,
+  DARK_THEME_ID,
+  DEFAULT_CODE_FONT_STACK,
+  DEFAULT_UI_FONT_STACK,
+  FONT_SIZE_LIMITS,
+  fontStackOf,
+  LIGHT_THEME_ID,
+  MAX_FONT_NAME_LENGTH,
+  SYSTEM_THEME,
+  TEXT_SIZE_NAMES,
+  type AppearanceService,
+  type FontSizeLimits,
+  type ResolvedAppearance,
+  type TextSizeName,
+} from './appearance.ts';
 export { createCancellation, type Cancellation } from './cancellation.ts';
 export {
+  appearanceConfig,
   generalConfig,
   keybindingsConfig,
   keyboardSettingsOf,
   modelProvidersOf,
   modelsConfig,
   STARTUP_CANVASES,
+  type AppearanceValues,
   type ModelProvider,
   type ModelProviders,
   type StartupCanvas,
@@ -209,4 +227,16 @@ export type {
   ShortcutCatalog,
   ShortcutGroup,
 } from './shortcut-catalog.ts';
+export {
+  defineTheme,
+  THEME_COLOR_NAMES,
+  THEME_KINDS,
+  THEME_SHADOW_NAMES,
+  type ThemeColorName,
+  type ThemeColors,
+  type ThemeDefinition,
+  type ThemeKind,
+  type ThemeRegistry,
+  type ThemeShadows,
+} from './theme.ts';
 export { assertTypeId } from './type-id.ts';

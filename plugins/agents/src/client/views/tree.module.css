@@ -7,7 +7,7 @@
   min-height: 0;
   padding: 6px 6px 0;
   color: var(--oa-fg);
-  font-size: var(--oa-font-size);
+  font-size: var(--oa-text-base);
   user-select: none;
 }
 
@@ -18,7 +18,7 @@
   margin: 0 0 6px;
   padding: 7px 9px;
   border-radius: 8px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   line-height: 1.35;
 }
 .banner[data-tone='starting'] {
@@ -161,7 +161,7 @@
   padding: 0 4px 0 8px;
   border-radius: 6px;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   font-weight: 500;
 }
 
@@ -338,11 +338,11 @@
 
 .emptyRow {
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .moreRow {
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .moreRow:hover {
   color: var(--oa-fg);
@@ -395,7 +395,7 @@
   border-radius: 11px;
   background: var(--oa-field);
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .scopeChip > span {
   overflow: hidden;
@@ -410,7 +410,7 @@
 .noResults {
   padding: 24px 8px;
   text-align: center;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 
@@ -421,7 +421,7 @@
   margin: 4px 0;
   padding: 7px 9px;
   border-radius: 8px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   background: rgba(247, 121, 109, 0.1);
   color: #f3b2ab;
 }
@@ -433,7 +433,7 @@
   margin: 4px 0 0;
   padding: 7px 9px;
   border-radius: 8px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   background: var(--oa-hover);
   color: var(--oa-fg);
   flex: none;

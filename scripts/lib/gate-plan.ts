@@ -32,6 +32,7 @@ const WHOLE_REPOSITORY_GATES: readonly Gate[] = [
   scriptGate('重复代码', 'check:duplication'),
   scriptGate('本机路径', 'check:hygiene'),
   scriptGate('引擎名', 'check:engine-name'),
+  scriptGate('写死的颜色和字号', 'check:style-tokens'),
   scriptGate('密钥', 'check:secrets'),
   scriptGate('分支约定', 'check:branch'),
 ];

@@ -1,9 +1,9 @@
 .raw {
   padding: 6px 10px;
-  border: 1px dashed var(--oa-surface3);
+  border: 1px dashed var(--oa-border-strong);
   border-radius: var(--oa-radius);
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 
 .heading {
@@ -32,6 +32,6 @@
   margin: 4px 0 0;
   max-height: 240px;
   overflow: auto;
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   white-space: pre-wrap;
 }

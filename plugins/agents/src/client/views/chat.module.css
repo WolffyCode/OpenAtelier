@@ -9,7 +9,7 @@
   height: 100%;
   min-height: 0;
   color: var(--oa-fg);
-  font-size: var(--oa-font-size);
+  font-size: var(--oa-text-base);
 }
 
 /* 空对话：标题、输入框、开头一起在正中间；发出第一条后时间线撑开，输入框到底部 */
@@ -123,7 +123,7 @@
   align-items: center;
   gap: 10px;
   padding: 6px 14px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 
 .bad {
@@ -182,7 +182,7 @@
   padding: 4px 0 8px;
   text-align: center;
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 
 /* 从提问大纲跳过来的那一句闪一下 */
@@ -242,7 +242,7 @@
   margin-top: 3px;
   text-align: right;
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 
 .toolsRow {
