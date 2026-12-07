@@ -70,7 +70,8 @@ const DIFF = [
 const DIFF_WITH_NEWLINE = `${DIFF}\n`;
 const LONG_DIFF = Array.from({ length: 60 }, (_, index) => `+第 ${index} 行`).join('\n');
 const HIDDEN_THUMB = 'rgba(0, 0, 0, 0) rgba(0, 0, 0, 0)';
-const SHOWN_THUMB = 'rgba(255, 255, 255, 0.13) rgba(0, 0, 0, 0)';
+// 深色主题的 --oa-wash-3：测试先贴的是默认外观（深色）
+const SHOWN_THUMB = 'rgba(255, 255, 255, 0.11) rgba(0, 0, 0, 0)';
 
 /** 把一段界面渲染出来；测试结束时自己卸掉。 */
 function render(element: ReactNode, locale: 'zh-CN' | 'en' = 'zh-CN'): HTMLElement {
