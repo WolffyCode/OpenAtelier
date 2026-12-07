@@ -3,6 +3,7 @@ import { useKeyboardSettings, useText } from '@openatelier/ui';
 import { useEffect, useRef, type RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useUiStore, type MenuEntry } from '../ui-store.ts';
+import { EDITABLE_SELECTOR } from './editable.ts';
 
 // 编辑文字的键：菜单右边照写，按键本身归文字框（需求 0045），不是我们的快捷键
 const KEYS = {
@@ -15,7 +16,6 @@ const KEYS = {
 } as const;
 const RIGHT_BUTTON = 2;
 const SEPARATOR: MenuEntry = { kind: 'separator' };
-const EDITABLE_SELECTOR = 'input, textarea, [contenteditable=""], [contenteditable="true"]';
 const PASSWORD_TYPE = 'password';
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
