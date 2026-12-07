@@ -5,6 +5,8 @@ import {
   type ClientId,
   type HostFrame,
   type HostId,
+  type PluginApiLevels,
+  type PluginInfo,
 } from '@openatelier/protocol';
 import { createCancellation, type Cancellation } from '@openatelier/sdk';
 import type { Logger } from 'cordis';
@@ -24,10 +26,19 @@ interface HostIdentity {
   readonly hostVersion: string;
 }
 
+/** 这台 host 上的插件：`welcome` 里给客户端的那一段（需求 0107）。 */
+export interface HostPluginReport {
+  /** 每个插件现在的信息。 */
+  readonly infos: () => PluginInfo[];
+  readonly api: PluginApiLevels;
+  readonly isSafeMode: boolean;
+}
+
 /** 一条连接要用到的 host 部件。 */
 export interface ConnectionContext {
   readonly hub: RemoteHub;
   readonly identity: HostIdentity;
+  readonly plugins: HostPluginReport;
   readonly credentials: WindowCredentials;
   readonly timers: HostTimers;
   readonly logger: Logger;
@@ -191,7 +202,7 @@ export class Connection {
   }
 
   private acceptHello(hello: HelloFrame): void {
-    const { identity, credentials, hub, logger } = this.context;
+    const { identity, credentials, hub, logger, plugins } = this.context;
     if (!credentials.verify(hello.credential)) {
       logger.warn('%s 的凭据不对', hello.clientId);
       this.rejectHello('bad-credential', CLOSE_AUTH_FAILED);
@@ -206,6 +217,9 @@ export class Connection {
       ...identity,
       role: 'window',
       services: hub.statuses(),
+      plugins: plugins.infos(),
+      pluginApi: plugins.api,
+      safeMode: plugins.isSafeMode,
     });
   }
 

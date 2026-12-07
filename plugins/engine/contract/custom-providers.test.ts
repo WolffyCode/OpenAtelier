@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { agentsContract, workspacesContract, z } from '@openatelier/sdk';
+import { agentsContract, SECRETS_DIRECTORY, workspacesContract, z } from '@openatelier/sdk';
 import {
   connectProtocolClient,
   createIsolatedEnvironment,
@@ -71,7 +71,7 @@ async function writeProviderFiles(): Promise<void> {
   const modelsPath = join(home, 'config', 'models.json');
   await mkdir(dirname(modelsPath), { recursive: true });
   await writeFile(modelsPath, JSON.stringify(modelsFile(environment.fakeModel.url)));
-  const secretsPath = join(home, MODEL_SECRETS_FILE);
+  const secretsPath = join(home, SECRETS_DIRECTORY, MODEL_SECRETS_FILE);
   await mkdir(dirname(secretsPath), { recursive: true, mode: SECRET_DIRECTORY_MODE });
   const secrets = {
     providers: { [CLAUDE_BASED]: { env: { ANTHROPIC_BASE_URL: secretModel.url } } },

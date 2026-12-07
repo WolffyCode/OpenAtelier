@@ -95,13 +95,10 @@ importers:
       '@openatelier/host-core':
         specifier: workspace:*
         version: link:../../packages/host-core
-      '@openatelier/plugin-engine':
-        specifier: workspace:*
-        version: link:../../plugins/engine
-    devDependencies:
       '@openatelier/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+    devDependencies:
       '@openatelier/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

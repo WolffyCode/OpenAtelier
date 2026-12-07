@@ -23,6 +23,12 @@ export type ConfigProblem = z.output<typeof configProblemSchema>;
 
 const configPathSchema = z.array(z.string()).min(1).readonly();
 
+/**
+ * 密钥文件都放在 host 数据目录（`$OPENATELIER_HOME`）下的这个子目录里（比如模型提供方的密钥）。不放在 `config/` 下：
+ * 用户可能把配置目录放进自己的仓库同步。host 上的插件经 `ctx.app.paths.secrets` 拿到它的位置。
+ */
+export const SECRETS_DIRECTORY = 'secrets';
+
 /** 改一项：`set` 写成这个值，`remove` 从文件里删掉、退回默认值。`path` 是从最外层往里的键。 */
 export const configChangeSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('set'), path: configPathSchema, value: jsonValueSchema }),

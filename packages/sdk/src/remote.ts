@@ -112,13 +112,20 @@ export interface ProvidedService {
 export interface RemoteService {
   /**
    * 提供一个服务。刚提供时是可用的，要先标成不可用（比如引擎还在启动）就紧接着调返回值的 `setStatus`。
-   * @throws 同名的服务已经有人提供时
+   * 插件自己的服务名写成 `<插件 id>/<名字>`；短名只有核心和出厂清单里写明的插件能提供。
+   * @throws 服务名不归调用方的插件、同名的服务已经有人提供时
    */
   provide<Contract extends ServiceContract>(
     contract: Contract,
     implementation: ServiceImplementation<Contract>,
   ): ProvidedService;
 }
+
+/**
+ * host 停的时候最多等这么久：先停插件（等它们 effect 的清理做完），超了就直接退出。插件停下（比如停掉自己起的进程）
+ * 要在这之内做完，不然它起的进程会成孤儿。
+ */
+export const HOST_STOP_TIMEOUT_MS = 10_000;
 
 declare module 'cordis' {
   interface Context {

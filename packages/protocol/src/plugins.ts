@@ -24,14 +24,14 @@ export const pluginDiagnosticSchema = z.object({
 export type PluginDiagnosticInfo = z.output<typeof pluginDiagnosticSchema>;
 
 /**
- * 一台 host 上的一个插件：`version` 是完整版本号；`role` 现在是 `system`、`builtin`、`third-party`；`state` 说的是
+ * 一台 host 上的一个插件：`version` 是完整版本号（清单读不出时是空串）；`role` 现在是 `system`、`builtin`、`third-party`；`state` 说的是
  * host 这边（没有后台半的插件启用着就是 `running`）；`contract` 是两半之间的契约级别，没有自己的契约就不写；
  * `components` 是清单里声明的组件；`failures` 是后台半连着失败了几次。
  */
 export const pluginInfoSchema = z.object({
   id: pluginIdSchema,
   name: displayTextSchema,
-  version: z.string().min(1),
+  version: z.string(),
   role: z.string().min(1),
   state: z.string().min(1),
   contract: z.number().int().positive().optional(),

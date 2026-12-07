@@ -4,9 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { HOST_STOP_TIMEOUT_MS } from '@openatelier/sdk';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ENGINE_HOME_VARIABLE } from './engine-environment.ts';
-import { clearEnginesUnder, EngineProcess } from './engine-process.ts';
+import { clearEnginesUnder, ENGINE_STOP_BUDGET_MS, EngineProcess } from './engine-process.ts';
 import { isProcessAlive } from './process-tree.ts';
 
 // 一个假的 supervisor：起两个孙进程，一个留在同一个进程组，一个换到自己的进程组；收到 SIGTERM 就自己先退，
@@ -255,4 +256,8 @@ test('按工作目录认的只认整个相等、程序是起引擎的 node：~/.
     await rm(`${workDirectory}-home`, { recursive: true, force: true });
     await rm(nearbyHome, { recursive: true, force: true });
   }
+});
+
+test('停一次引擎最坏要的时间在 host 停插件的时限之内：超了 host 会先宣布退出，把引擎留成孤儿接着写数据目录', () => {
+  expect(ENGINE_STOP_BUDGET_MS).toBeLessThan(HOST_STOP_TIMEOUT_MS);
 });

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -91,7 +91,6 @@ describe('密钥文件', () => {
   });
 
   test('按提供方读出各自的环境变量', async () => {
-    await mkdir(join(home, 'secrets'), { recursive: true });
     await writeFile(
       join(home, MODEL_SECRETS_FILE),
       JSON.stringify({ providers: { 'my-glm': { env: { TOKEN_VARIABLE: 'x' } } } }),
@@ -103,7 +102,6 @@ describe('密钥文件', () => {
   });
 
   test('读不懂：当没有密钥，说出原因（不带文件内容）', async () => {
-    await mkdir(join(home, 'secrets'), { recursive: true });
     await writeFile(join(home, MODEL_SECRETS_FILE), '{ "providers": "should-not-leak"');
     const { secrets, problem } = await readModelSecrets(home);
     expect(secrets).toEqual({});
@@ -111,8 +109,13 @@ describe('密钥文件', () => {
     expect(problem).not.toContain('should-not-leak');
   });
 
-  test('文件的路径在数据目录下的 secrets 里', async () => {
-    expect(MODEL_SECRETS_FILE).toBe(join('secrets', 'model-providers.json'));
-    await expect(stat(join(home, 'secrets'))).rejects.toThrow('ENOENT');
+  test('只读不建：host 给的密钥目录还不在时，不替用户建出来', async () => {
+    const secretsDirectory = join(home, 'secrets');
+    await expect(readModelSecrets(secretsDirectory)).resolves.toEqual({
+      secrets: {},
+      problem: undefined,
+    });
+    await expect(stat(secretsDirectory)).rejects.toThrow('ENOENT');
+    expect(MODEL_SECRETS_FILE).toBe('model-providers.json');
   });
 });

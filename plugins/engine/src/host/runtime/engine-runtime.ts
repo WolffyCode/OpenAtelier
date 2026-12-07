@@ -31,8 +31,8 @@ export interface EngineRuntimeState {
 
 /** 运行时的选项。 */
 export interface EngineRuntimeOptions {
-  /** OpenAtelier 的数据目录；引擎的数据放在它下面的 `engine/`。 */
-  readonly openatelierHome: string;
+  /** 引擎的数据目录：插件的 `ctx.self.dataDir`。 */
+  readonly engineHome: string;
   /** 引擎进程从哪份环境变量起算；默认是 host 自己的。测试经它注入假接口和临时目录。 */
   readonly baseEnvironment?: NodeJS.ProcessEnv;
   /** 跑哪个装好的引擎包；默认从本插件的依赖里找。 */
@@ -161,7 +161,7 @@ export class EngineRuntime {
     let run: EngineRun | undefined;
     try {
       const customProviders = (await this.#options.customProviders?.()) ?? {};
-      const prepared = await prepareEngineHome(this.#options.openatelierHome, customProviders);
+      const prepared = await prepareEngineHome(this.#options.engineHome, customProviders);
       // 准备的时候有人调了 stop()：它在等这一次收住，不再起进程
       if (this.#isStopRequested) {
         return;

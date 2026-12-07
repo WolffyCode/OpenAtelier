@@ -64,10 +64,12 @@ export { createCancellation, type Cancellation } from './cancellation.ts';
 export {
   appearanceConfig,
   generalConfig,
+  isPluginDisabledIn,
   keybindingsConfig,
   keyboardSettingsOf,
   modelProvidersOf,
   modelsConfig,
+  pluginsConfig,
   STARTUP_CANVASES,
   type AppearanceValues,
   type ModelProvider,
@@ -220,17 +222,18 @@ export {
   type ShortcutOverrides,
   type ShortcutScope,
 } from './shortcut.ts';
-export type {
-  CallContext,
-  MethodImplementation,
-  ProvidedService,
-  RemoteService,
-  ServiceImplementation,
-  SourcePosition,
-  TopicImplementation,
-  TopicOpening,
-  TopicSink,
-  TopicSubscription,
+export {
+  HOST_STOP_TIMEOUT_MS,
+  type CallContext,
+  type MethodImplementation,
+  type ProvidedService,
+  type RemoteService,
+  type ServiceImplementation,
+  type SourcePosition,
+  type TopicImplementation,
+  type TopicOpening,
+  type TopicSink,
+  type TopicSubscription,
 } from './remote.ts';
 export {
   checkEntryName,

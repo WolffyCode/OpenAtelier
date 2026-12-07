@@ -5,7 +5,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { engineConfigPathOf, engineHomeOf } from '../src/host/config/engine-home.ts';
+import { engineConfigPathOf } from '../src/host/config/engine-home.ts';
+import { engineHomeIn } from './support/engine-home-in.ts';
 import { locateEnginePackage } from '../src/host/runtime/engine-package.ts';
 import {
   EngineRuntime,
@@ -57,7 +58,7 @@ afterAll(async () => {
 
 function readListenSetting(openatelierHome: string): string {
   const config: { daemon: { listen: string } } = JSON.parse(
-    readFileSync(engineConfigPathOf(engineHomeOf(openatelierHome)), 'utf8'),
+    readFileSync(engineConfigPathOf(engineHomeIn(openatelierHome)), 'utf8'),
   );
   return config.daemon.listen;
 }
@@ -67,7 +68,7 @@ describe('启动入口', () => {
     const enginePackage = locateEnginePackage();
     const supervisorPid = session.runtime.supervisorPid ?? 0;
     const supervisor = (await listProcesses()).find((entry) => entry.pid === supervisorPid);
-    const engineHome = engineHomeOf(environment.openatelierHome);
+    const engineHome = engineHomeIn(environment.openatelierHome);
 
     expect(existsSync(enginePackage.supervisorEntrypoint)).toBe(true);
     expect(supervisor?.groupId).toBe(supervisorPid);
@@ -76,7 +77,7 @@ describe('启动入口', () => {
   });
 
   test('继承来的引擎变量被删掉：带着别的监听地址、密码、数据目录也照样起在自己的 socket 上', async () => {
-    const engineHome = engineHomeOf(environment.openatelierHome);
+    const engineHome = engineHomeIn(environment.openatelierHome);
 
     expect(readListenSetting(environment.openatelierHome)).toBe(join(engineHome, 'engine.sock'));
     expect(session.runtime.state.status).toBe('running');
@@ -141,7 +142,7 @@ describe('启动入口', () => {
   test('数据目录太深、socket 路径放不下时，退回本机回环地址上的端口，引擎照样起得来', async () => {
     const other = await createIsolatedEnvironment();
     const deepHome = join(other.root, 'deep-directory-name/'.repeat(4), 'oa');
-    const deep = await startEngine(other, { openatelierHome: deepHome });
+    const deep = await startEngine(other, { engineHome: engineHomeIn(deepHome) });
     try {
       expect(readListenSetting(deepHome)).toMatch(/^127\.0\.0\.1:\d+$/);
       expect(deep.client.getLastServerInfoMessage()?.version).toBe(locateEnginePackage().version);
@@ -191,7 +192,7 @@ describe('握手版本', () => {
   test('版本对不上就不接：start() 抛 EngineVersionMismatchError，状态 failed，起的进程都清掉，不再重启', async () => {
     const other = await createIsolatedEnvironment();
     const runtime = new EngineRuntime({
-      openatelierHome: other.openatelierHome,
+      engineHome: engineHomeIn(other.openatelierHome),
       baseEnvironment: other.baseEnvironment,
       enginePackage: { ...locateEnginePackage(), version: '0.0.0-not-installed' },
     });
@@ -205,7 +206,7 @@ describe('握手版本', () => {
       // 整台机器的引擎进程会来来去去，拿它前后比会误判
       const leftovers = await processesWithEnvironment(
         ENGINE_HOME_VARIABLE,
-        engineHomeOf(other.openatelierHome),
+        engineHomeIn(other.openatelierHome),
       );
       expect(leftovers).toEqual([]);
     } finally {

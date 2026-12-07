@@ -15,13 +15,20 @@ export interface HostEnvironment {
   readonly windowCredential: string | undefined;
   /** 用户的主目录（`HOME`）：文件服务的个人收藏、目录建议从这里开始。 */
   readonly userHome: string;
+  /**
+   * `OPENATELIER_SAFE_MODE=1`：安全模式，第三方插件一个都不起（需求 0107）。读完就从环境里删掉，插件拉起的进程、
+   * agent 在里面再起的 host 都不跟着进安全模式。
+   */
+  readonly isSafeMode: boolean;
 }
 
 const HOME_VARIABLE = 'OPENATELIER_HOME';
 const PORT_VARIABLE = 'OPENATELIER_PORT';
 const TEST_CREDENTIAL_VARIABLE = 'OPENATELIER_TEST_CREDENTIAL_FILE';
-// 不在 USED_VARIABLES 里：读完由 removeUnusedVariables 删掉
+// 这两个不在 USED_VARIABLES 里：读完由 removeUnusedVariables 删掉
 const WINDOW_CREDENTIAL_VARIABLE = 'OPENATELIER_WINDOW_CREDENTIAL';
+const SAFE_MODE_VARIABLE = 'OPENATELIER_SAFE_MODE';
+const SAFE_MODE_ON = '1';
 const USED_VARIABLES: ReadonlySet<string> = new Set([
   HOME_VARIABLE,
   PORT_VARIABLE,
@@ -64,6 +71,7 @@ export function readHostEnvironment(
     testCredentialFile: nonEmpty(environment[TEST_CREDENTIAL_VARIABLE]),
     windowCredential: nonEmpty(environment[WINDOW_CREDENTIAL_VARIABLE]),
     userHome,
+    isSafeMode: environment[SAFE_MODE_VARIABLE] === SAFE_MODE_ON,
   };
 }
 

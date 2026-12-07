@@ -1,5 +1,5 @@
 /**
- * 每次启动前把引擎的数据目录准备好：`$OPENATELIER_HOME/engine/`，里面是引擎自己的数据、我们生成的
+ * 每次启动前把引擎的数据目录（插件的 `ctx.self.dataDir`，出厂清单定在 `$OPENATELIER_HOME/engine/`）准备好：里面是引擎自己的数据、我们生成的
  * config.json、连接密码的明文 secret.json，以及引擎进程的输出。密码每次启动重新生成：引擎配置里只存哈希，
  * 明文只在 host 内存和这个 0600 的文件里，不进环境变量（引擎会把自己的环境变量原样传给每个 agent）。
  */
@@ -20,7 +20,6 @@ export interface PreparedEngineHome {
   readonly outputLogPath: string;
 }
 
-const ENGINE_DIRECTORY = 'engine';
 const CONFIG_FILE_NAME = 'config.json';
 const SECRET_FILE_NAME = 'secret.json';
 const OUTPUT_LOG_FILE_NAME = 'engine-output.log';
@@ -29,17 +28,12 @@ const PRIVATE_FILE_MODE = 0o600;
 const PASSWORD_BYTES = 24;
 const JSON_INDENT = 2;
 
-/** 引擎数据目录的位置。 */
-export function engineHomeOf(openatelierHome: string): string {
-  return join(openatelierHome, ENGINE_DIRECTORY);
-}
-
 // 引擎把交给它的文件存在数据目录下的这里（引擎的 file-upload/index.ts）
 const UPLOADS_DIRECTORY = 'uploads';
 
 /** 引擎存上传文件的目录。 */
-export function engineUploadsOf(openatelierHome: string): string {
-  return join(engineHomeOf(openatelierHome), UPLOADS_DIRECTORY);
+export function engineUploadsOf(engineHome: string): string {
+  return join(engineHome, UPLOADS_DIRECTORY);
 }
 
 /** 引擎配置文件的位置。 */
@@ -57,10 +51,9 @@ async function writePrivateJson(path: string, value: object): Promise<void> {
 
 /** 建目录、生成密码、写 secret.json 和 config.json；自己配的模型提供方跟着写进 config.json（需求 0066）。 */
 export async function prepareEngineHome(
-  openatelierHome: string,
+  engineHome: string,
   customProviders: Readonly<Record<string, EngineProviderOverride>> = {},
 ): Promise<PreparedEngineHome> {
-  const engineHome = engineHomeOf(openatelierHome);
   await mkdir(engineHome, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const password = randomBytes(PASSWORD_BYTES).toString('base64url');
   const listen = await chooseListenAddress(engineHome);

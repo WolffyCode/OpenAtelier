@@ -13,13 +13,14 @@ afterEach(async () => {
 
 test('引擎目录 0700，config.json 和 secret.json 都是 0600；配置里只有密码的 bcrypt 哈希，明文只在 secret.json', async () => {
   openatelierHome = await mkdtemp(join(tmpdir(), 'oa-engine-home-'));
-  const prepared = await prepareEngineHome(openatelierHome);
+  const engineHome = join(openatelierHome, 'engine');
+  const prepared = await prepareEngineHome(engineHome);
   const configText = await readFile(engineConfigPathOf(prepared.engineHome), 'utf8');
   const secret: unknown = JSON.parse(
     await readFile(join(prepared.engineHome, 'secret.json'), 'utf8'),
   );
 
-  expect(prepared.engineHome).toBe(join(openatelierHome, 'engine'));
+  expect(prepared.engineHome).toBe(engineHome);
   expect((await stat(prepared.engineHome)).mode & PERMISSION_BITS).toBe(0o700);
   expect((await stat(engineConfigPathOf(prepared.engineHome))).mode & PERMISSION_BITS).toBe(0o600);
   expect((await stat(join(prepared.engineHome, 'secret.json'))).mode & PERMISSION_BITS).toBe(0o600);
@@ -31,8 +32,8 @@ test('引擎目录 0700，config.json 和 secret.json 都是 0600；配置里只
 
 test('每次启动换一个密码，重写配置', async () => {
   openatelierHome = await mkdtemp(join(tmpdir(), 'oa-engine-home-'));
-  const first = await prepareEngineHome(openatelierHome);
-  const second = await prepareEngineHome(openatelierHome);
+  const first = await prepareEngineHome(join(openatelierHome, 'engine'));
+  const second = await prepareEngineHome(join(openatelierHome, 'engine'));
 
   expect(second.password).not.toBe(first.password);
   const secret: unknown = JSON.parse(
