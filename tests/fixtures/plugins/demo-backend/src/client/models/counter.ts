@@ -18,7 +18,6 @@ import { counterContract } from '../../shared/index.ts';
 export interface CounterState {
   readonly count: number | null;
   readonly link: PluginLink;
-  readonly isOnline: boolean;
   readonly connectionState: HostConnectionState;
   readonly canIncrement: boolean;
   readonly pageContract: number;
@@ -34,7 +33,6 @@ function connectionStateOf(ctx: Context, params: HostRef) {
   const isOnline = connectionState === 'online';
   return {
     link,
-    isOnline,
     connectionState,
     canIncrement: isOnline && isPluginLinkUsable(link),
     pageContract: manifest.contract,
@@ -68,8 +66,9 @@ export const counterModel = defineModel({
         const stopWatching = ctx.hosts.subscribe(() => {
           const connection = connectionStateOf(ctx, params);
           const previous = self.getState();
-          const hasConnectionChanged =
-            connection.link !== previous.link || connection.isOnline !== previous.isOnline;
+          const hasOnlineChanged =
+            (connection.connectionState === 'online') !== (previous.connectionState === 'online');
+          const hasConnectionChanged = connection.link !== previous.link || hasOnlineChanged;
           self.setState({
             ...previous,
             ...connection,

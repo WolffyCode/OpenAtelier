@@ -96,7 +96,7 @@ test('模型读开场和增量，命令调指定 host；销毁释放两种订阅
   expect(model.getState()).toMatchObject({
     count: 1,
     link: 'unknown',
-    isOnline: true,
+    connectionState: 'online',
     hasFailure: false,
   });
   await model.dispose();
@@ -110,7 +110,7 @@ test('模型跟随指定 host 状态，调用失败可见，服务恢复后开�
   environment.setInfo({ plugins: [] });
   expect(model.getState()).toMatchObject({ link: 'not-installed', count: null });
   environment.setInfo({ state: 'offline' });
-  expect(model.getState().isOnline).toBe(false);
+  expect(model.getState().connectionState).toBe('offline');
   environment.service.setStatus({ available: false });
   await model.dispatch('increment', {});
   expect(model.getState().hasFailure).toBe(true);

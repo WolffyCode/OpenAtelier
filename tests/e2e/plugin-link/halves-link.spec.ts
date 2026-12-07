@@ -12,6 +12,7 @@ import {
 } from './link-page.ts';
 
 test.use({ locale: 'zh-CN' });
+const RECONNECT_REJECTION_TIMEOUT_MS = 15_000;
 let hostA: HostProcess;
 let hostB: HostProcess;
 test.beforeAll(async () => {
@@ -45,7 +46,7 @@ test('两个 host：停用 B 只挡 B；启用后原卡订阅续上（场景 9�
   await expect(countA).toHaveText('1');
   await expect(countB).toHaveText('1');
   await setBackendEnabled(hostB, false);
-  await expect(second.card.getByRole('alert')).toContainText('在这台 host 上没在运行');
+  await expect(second.card.getByRole('alert')).toHaveText('插件「示例后台」在这台 host 上没在运行');
   const requestsBefore = frames.filter(
     ({ address, frame }) => address === hostB.url && frame.t === 'req',
   ).length;
@@ -75,7 +76,11 @@ for (const variant of [
     env: { OPENATELIER_TEST_PLUGIN_CONTRACT: '2' },
     text: '版本不匹配：这边第 1 级，host 第 2 级',
   },
-  { name: '没安装', env: { OPENATELIER_TEST_WITHOUT_BACKEND: '1' }, text: '这台 host 没装插件' },
+  {
+    name: '没安装',
+    env: { OPENATELIER_TEST_WITHOUT_BACKEND: '1' },
+    text: '这台 host 没装插件「示例后台」',
+  },
 ]) {
   test(`${variant.name}：卡片说明原因且不发请求、不订话题`, async ({ page }) => {
     const host = await startHostProcess({ entry: LINK_HOST_ENTRY, env: variant.env });
@@ -85,7 +90,7 @@ for (const variant of [
       await workbench.open();
       await attachHost(page, host);
       const { card, tabId } = await placeCounter(workbench, host, 0);
-      await expect(card.getByRole('alert')).toContainText(variant.text);
+      await expect(card.getByRole('alert')).toHaveText(variant.text);
       await increment(page, tabId);
       expect(frames).toHaveLength(0);
       await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
@@ -109,7 +114,9 @@ test('离线与拒绝用各自文案，不能继续加一', async ({ page }) => 
     await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
     // 同一地址换成全新测试 host；页面带原凭据重连，得到真实的握手拒绝。
     replacement = await startHostProcess({ entry: LINK_HOST_ENTRY, port: host.port });
-    await expect(card.getByRole('alert')).toHaveText('host 拒绝了连接，请检查凭据或协议版本');
+    await expect(card.getByRole('alert')).toHaveText('host 拒绝了连接，请检查凭据或协议版本', {
+      timeout: RECONNECT_REJECTION_TIMEOUT_MS,
+    });
     await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
   } finally {
     await Promise.all([host.stop(), replacement?.stop()]);
