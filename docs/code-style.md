@@ -131,7 +131,8 @@ try {
 
 - **模型和视图分开。** 卡片组件 = 标准模型（`client/models/`，不依赖 React）+ 只负责画的视图（`client/views/`）。〔部分门禁：模型目录禁用 React〕
 - **界面文案走字典**，不写死在组件里；中文和英文都要有。字典用 `@openatelier/sdk` 的 `defineMessages` 定义，两种语言的键必须一样；视图里用 `@openatelier/ui` 的 `useText` 取当前语言的那一份。〔门禁：JSX 里的字符串字面量由 `react/jsx-no-literals` 拦下，属性也算，模板字符串也算；两种语言的键由类型检查〕
-- **样式用 CSS Modules**：每个组件一个 `*.module.css`，写 `className={styles.card}`；几个类名拼起来用 `@openatelier/ui` 的 `joinClassNames`。`role`、`type` 这类固定的属性值先起常量再用。全局样式只有 `@openatelier/ui/theme.css` 里的主题 token。〔部分门禁：同上，JSX 里写不了字符串字面量〕
+- **样式用 CSS Modules**：每个组件一个 `*.module.css`，写 `className={styles.card}`；几个类名拼起来用 `@openatelier/ui` 的 `joinClassNames`。`role`、`type` 这类固定的属性值先起常量再用。全局样式只有 `@openatelier/ui/theme.css` 里不随外观变的常量（间距、圆角、动效）和全局规则。〔部分门禁：同上，JSX 里写不了字符串字面量〕
+- **颜色、字号只用外观令牌**：颜色写 `var(--oa-<名字>)`（名字按用在哪起，清单是 `@openatelier/sdk` 的 `THEME_COLOR_NAMES`），字号写 `var(--oa-text-…)`，行高 `var(--oa-row-compact)`、`var(--oa-row)`，字族 `var(--oa-font-ui)`、`var(--oa-font-code)`；这些由外观运行时按主题和用户设置贴到页面上，写死的值换主题、改字号时跟不上。图形里的字这类确实不该跟主题、字号变的，同一行写 `/* style-tokens: <理由> */` 放行，理由不能空。〔门禁：`pnpm check:style-tokens`（`scripts/check-style-tokens.ts`）；还没收完的文件记在 `scripts/style-tokens-baseline.json`，只许往下降，收完一批跑 `pnpm check:style-tokens --lower-baseline` 把基线改小（需求 0103）〕
 - **模型的 `create` 两个参数都写类型注解**（`create(ctx: Context, params: Params)`），否则推不出状态的类型。〔门禁：tsc，命令实现里的 `getState()` 会变成 `unknown`〕
 
 ## 日志

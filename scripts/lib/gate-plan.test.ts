@@ -26,21 +26,21 @@ function commandsOf(gates: readonly { readonly command: readonly string[] }[]): 
 }
 
 describe('静态检查', () => {
-  test('全量：10 项照旧', () => {
+  test('全量：11 项照旧', () => {
     expect(commandsOf(staticGatesFor(FULL)).slice(0, 2)).toEqual([
       'run --silent format:check',
       'run --silent lint',
     ]);
-    expect(staticGatesFor(FULL)).toHaveLength(10);
+    expect(staticGatesFor(FULL)).toHaveLength(11);
   });
 
-  test('挑着跑：格式只查改到的文件，lint 只查挑出的目录，其余 8 项照旧', () => {
+  test('挑着跑：格式只查改到的文件，lint 只查挑出的目录，其余 9 项照旧', () => {
     const gates = staticGatesFor(AGENTS_ONLY);
     expect(commandsOf(gates).slice(0, 2)).toEqual([
       'exec prettier --check --ignore-unknown plugins/agents/src/a.ts',
       'run --silent lint apps/web plugins/agents',
     ]);
-    expect(gates).toHaveLength(10);
+    expect(gates).toHaveLength(11);
   });
 
   test('只改了文档：lint 没东西可查，不跑这一项', () => {
