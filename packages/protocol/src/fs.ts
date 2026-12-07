@@ -16,6 +16,9 @@ export const FS_SUGGEST_MAX = 100;
 /** `fs.icons` 一次最多问几项：一屏看得见的行加上下多画的，够了；再多分几次问。 */
 export const FS_ICONS_MAX = 200;
 
+/** `fs.read` 最多读多少字节（5 MiB）：再大的文件只给前面这一段。 */
+export const FS_READ_MAX_BYTES = 5_242_880;
+
 const pathSchema = z.string().min(1);
 
 /** 图标要多大：`small` 给列表一行（32×32 像素），`large` 给图标视图一格和预览（128×128 像素）。 */
@@ -163,6 +166,26 @@ export const fsStatSchema = fsEntrySchema.extend({ target: fsEntrySchema.optiona
 /** `fs.stat` 的出参，见 {@link fsStatSchema}。 */
 export type FsStat = z.output<typeof fsStatSchema>;
 
+const sizeSchema = z.number().int().nonnegative();
+
+/**
+ * `fs.read` 的出参（需求 0072）：是文本给文字（UTF-8，开头的 BOM 不算），不是文本只给大小和修改时间。文件比
+ * {@link FS_READ_MAX_BYTES} 大时 `text` 只是前面一段、`isTruncated` 为真。`size` 是整个文件的大小，`mtime` 是 ISO 8601。
+ */
+export const fsFileContentSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('text'),
+    text: z.string(),
+    isTruncated: z.boolean(),
+    size: sizeSchema,
+    mtime: z.string(),
+  }),
+  z.object({ kind: z.literal('binary'), size: sizeSchema, mtime: z.string() }),
+]);
+
+/** `fs.read` 的出参，见 {@link fsFileContentSchema}。 */
+export type FsFileContent = z.output<typeof fsFileContentSchema>;
+
 /**
  * `fs.watchDir` 的推送：这个目录的直接子项新增或变了（`upsert`）、不在了（`remove`），或者变化太多、目录本身被删或改名了
  * （`reset`，客户端重新 `list`）。客户端先订再 `list`，中间的变化不会漏。
@@ -211,6 +234,10 @@ export type FsWatchEvent = z.output<typeof fsWatchEventSchema>;
  *
  * `icons`（需求 0070）按路径给系统里的图标：问的是一批，其中一项不在了只是那一项为 `null`，不让整批失败；
  * 路径不是绝对路径回 `INVALID_INPUT`，这台电脑的系统还给不了图标时回 `UNAVAILABLE`。
+ *
+ * `read`（需求 0072）读一个文件：符号链接读它指向的；不存在、是目录、不是普通文件（比如管道）回 `NOT_FOUND`，
+ * 没权限回 `PERMISSION_DENIED`，5 秒读不出来回 `TIMEOUT`。是不是文本照内部引擎的判法：有 0 字节、UTF-8 解不开、
+ * 控制字符超过三成的算二进制。
  */
 export const fsContract = defineService('fs', {
   methods: {
@@ -261,6 +288,13 @@ export const fsContract = defineService('fs', {
       risk: 'read',
       describe:
         '这些项在系统文件管理器里的图标（Mac 上跟访达一样），一批最多 200 项，同样的图只给一份；别的系统回 UNAVAILABLE',
+    }),
+    read: defineRpc({
+      input: onePathSchema,
+      output: fsFileContentSchema,
+      risk: 'read',
+      describe:
+        '读一个文件：是文本就给文字，最多 5 MiB，再大只给前面一段；不是文本只给大小和修改时间',
     }),
     suggest: defineRpc({
       input: z.object({

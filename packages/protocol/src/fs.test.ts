@@ -1,8 +1,21 @@
 import { describe, expect, test } from 'vitest';
 import { FS_ICONS_MAX, FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
-const { list, stat, places, tagged, icons, suggest, mkdir, createFile, move, copy, trash, reveal } =
-  fsContract.methods;
+const {
+  list,
+  stat,
+  places,
+  tagged,
+  icons,
+  read,
+  suggest,
+  mkdir,
+  createFile,
+  move,
+  copy,
+  trash,
+  reveal,
+} = fsContract.methods;
 const { watchDir } = fsContract.topics;
 
 // 同一套形状在两种系统上都成立：路径、面包屑、上一级、常用位置都由 host 按自己的系统算好
@@ -258,7 +271,7 @@ describe('fs 的其他方法和话题', () => {
 
   test('建文件夹要求特权；读的方法和话题都是 read', () => {
     expect(mkdir.risk).toBe('privileged');
-    for (const spec of [list, stat, places, tagged, icons, suggest]) {
+    for (const spec of [list, stat, places, tagged, icons, read, suggest]) {
       expect(spec.risk).toBe('read');
     }
     expect(mkdir.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
@@ -293,6 +306,18 @@ describe('fs 的其他方法和话题', () => {
     expect(icons.output.parse(result)).toEqual(result);
     expect(icons.output.safeParse({ images: [''], icons: [0] }).success).toBe(false);
     expect(icons.output.safeParse({ images: ['iVBORw0KGgo='], icons: [-1] }).success).toBe(false);
+  });
+
+  test('读文件：文本给文字和是否截断，二进制只给大小和修改时间（需求 0072）', () => {
+    expect(read.input.parse({ path: '/t/a.md' })).toEqual({ path: '/t/a.md' });
+    expect(read.input.safeParse({ path: '' }).success).toBe(false);
+    const mtime = '2026-12-01T00:00:00.000Z';
+    const text = { kind: 'text', text: '# 标题', isTruncated: false, size: 8, mtime };
+    expect(read.output.parse(text)).toEqual(text);
+    const binary = { kind: 'binary', size: 2048, mtime };
+    expect(read.output.parse(binary)).toEqual(binary);
+    expect(read.output.safeParse({ kind: 'binary', size: -1, mtime }).success).toBe(false);
+    expect(read.output.safeParse({ kind: 'image', size: 1, mtime }).success).toBe(false);
   });
 
   test('在文件管理器里显示一项：不改东西', () => {
