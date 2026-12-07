@@ -6,6 +6,7 @@ import {
   type LocalizedText,
   type ShortcutCatalog,
   type ShortcutGroup,
+  type ShortcutLayer,
 } from '@openatelier/sdk';
 import { Service, type Context } from 'cordis';
 import { createChangeNotifier } from '../notifier.ts';
@@ -26,19 +27,26 @@ const SHELL_GROUP: ShortcutGroup = {
   owner: SHELL_SHORTCUT_OWNER,
   title: SHELL_TITLE,
   source: 'shell',
-  shortcuts: Object.entries(SHELL_SHORTCUTS).map(([name, { title, keys }]) => ({
+  shortcuts: Object.entries(SHELL_SHORTCUTS).map(([name, { title, keys, layer }]) => ({
     id: shortcutIdOf(SHELL_SHORTCUT_OWNER, name),
     title,
     keys,
+    layer,
   })),
 };
 
-// 组件和弹层的声明里 id 是自己里面的，清单里都是完整 id
-function withFullIds(
+// 组件和弹层的声明里 id 是自己里面的，清单里都是完整 id；层由声明在哪定
+function catalogedOf(
   owner: string,
-  shortcuts: readonly CatalogedShortcut[],
+  layer: ShortcutLayer,
+  shortcuts: readonly Omit<CatalogedShortcut, 'layer'>[],
 ): readonly CatalogedShortcut[] {
-  return shortcuts.map(({ id, title, keys }) => ({ id: shortcutIdOf(owner, id), title, keys }));
+  return shortcuts.map(({ id, title, keys }) => ({
+    id: shortcutIdOf(owner, id),
+    title,
+    keys,
+    layer,
+  }));
 }
 
 /** 快捷键清单 `ctx.shortcuts` 的实现（需求 0048）：外壳的声明加上组件、弹层两张登记表，变了就重算。 */
@@ -80,7 +88,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       owner: id,
       title: name ?? cardTypes.findByComponent(id)?.title ?? id,
       source: 'component',
-      shortcuts: withFullIds(id, shortcuts),
+      shortcuts: catalogedOf(id, 'content', shortcuts),
     }));
   }
 
@@ -89,7 +97,7 @@ export class ShortcutCatalogService extends Service implements ShortcutCatalog {
       owner: id,
       title: name ?? id,
       source: 'overlay',
-      shortcuts: withFullIds(id, shortcuts),
+      shortcuts: catalogedOf(id, 'popup', shortcuts),
     }));
   }
 }

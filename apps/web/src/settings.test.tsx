@@ -28,18 +28,19 @@ function rowText(cardTitle: string, rowTitle: string): string | null | undefined
   return title.closest('[data-settings-row]')?.textContent;
 }
 
-/** 「快捷键」里一处的一条，按名字找。 */
+/** 「快捷键」里一处的表上，一条的键那一格（点它展开改键），按名字找。 */
 function shortcutRow(cardTitle: string, title: string) {
-  return card(cardTitle).getByRole('button', { name: new RegExp(`^${title}`) });
+  return card(cardTitle).getByRole('button', { name: `改「${title}」的键` });
 }
 
-/** 打开改一条快捷键的卡。 */
+/** 从速查点开一处的表，在表里展开改一条（需求 0081）；改键就在这一处的卡里。 */
 async function editShortcut(owner: string, title: string) {
   await userEvent.click(tabButton('快捷键'));
   await userEvent.click(card('快捷键').getByRole('button', { name: new RegExp(`^${owner}`) }));
   await userEvent.click(shortcutRow(owner, title));
-  await expect.element(card(title)).toBeVisible();
-  return card(title);
+  const editor = card(owner).getByRole('group', { name: `改「${title}」的键` });
+  await expect.element(editor).toBeVisible();
+  return editor;
 }
 
 async function startRecording(editor: ReturnType<typeof card>): Promise<void> {
@@ -83,8 +84,9 @@ describe('系统的两个设置页签（需求 0048）', () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(['通用', '快捷键']);
     await expect.element(nav.getByText('暂时为空')).toBeVisible();
     await expect.element(card('通用').getByText('版本')).toBeVisible();
-    expect(rowText('通用', '版本')).toBe('版本1.2.0');
-    expect(rowText('通用', '许可证')).toBe('许可证Apache-2.0');
+    expect(rowText('通用', '版本')).toBe('版本现在装着的是哪一版。1.2.0');
+    expect(rowText('通用', '许可证')).toBe('许可证开源，可以自由使用、修改和分发。Apache-2.0');
+    expect(rowText('通用', '语言')).toContain('general.language');
   });
 
   test('还没发过版写「开发版」', async () => {
@@ -92,27 +94,34 @@ describe('系统的两个设置页签（需求 0048）', () => {
     await expect.element(card('通用').getByText('开发版')).toBeVisible();
   });
 
-  test('「快捷键」先停在外壳：全部列出来，写着 Mac 的键；点「文件选择器」换成它的', async () => {
+  test('「快捷键」一打开是速查：各处一块、最多 6 条，写着 Mac 的键；点一处往右开它的表，速查缩成列表（需求 0081）', async () => {
     await openSettings();
     await userEvent.click(tabButton('快捷键'));
-    await expect.element(card('外壳').getByText('在哪都有效')).toBeVisible();
-    expect(card('外壳').getByRole('button').elements()).toHaveLength(
-      Object.keys(SHELL_SHORTCUTS).length,
-    );
-    await expect.element(shortcutRow('外壳', '关页签')).toHaveTextContent('关页签⌘W');
-    await expect.element(shortcutRow('外壳', '全屏')).toHaveTextContent('全屏⌘↩⌃⌘F');
-    const owners = card('快捷键').getByRole('button');
-    expect(owners.elements().map((owner) => owner.textContent)).toEqual(['外壳', PICKER]);
-    await expect.element(owners.nth(0)).toHaveAttribute('aria-current', 'true');
+    const shellBlock = card('快捷键').getByRole('region', { name: '外壳' });
+    await expect.element(shellBlock.getByText('在哪都有效')).toBeVisible();
+    await expect
+      .element(shellBlock.getByRole('button', { name: /^在右边插一张卡/ }))
+      .toHaveTextContent('在右边插一张卡⌘D');
+    const hiddenCount = Object.keys(SHELL_SHORTCUTS).length - 6;
+    await expect.element(shellBlock.getByText(`还有 ${hiddenCount} 条`)).toBeVisible();
+    await expect.element(card('快捷键').getByRole('region', { name: PICKER })).toBeVisible();
 
-    await userEvent.click(owners.nth(1));
-    await expect.element(card(PICKER).getByText(`「${PICKER}」开着时有效`)).toBeVisible();
-    await expect.element(shortcutRow(PICKER, '显示隐藏文件')).toHaveTextContent('显示隐藏文件⇧⌘.');
+    await userEvent.click(card('快捷键').getByRole('button', { name: PICKER, exact: true }));
+    await expect.element(card(PICKER).getByRole('table', { name: PICKER })).toBeVisible();
+    await expect.element(shortcutRow(PICKER, '显示隐藏文件')).toHaveTextContent('⇧⌘.');
+    await expect.element(card(PICKER).getByText(`「${PICKER}」开着时有效`).first()).toBeVisible();
+    const owners = card('快捷键').getByRole('button');
+    await expect
+      .poll(() => owners.elements().map((owner) => owner.textContent))
+      .toEqual(['外壳', PICKER]);
     await expect.element(owners.nth(1)).toHaveAttribute('aria-current', 'true');
-    await expect.element(card('外壳')).not.toBeInTheDocument();
+
+    await userEvent.click(owners.nth(0));
+    await expect.element(shortcutRow('外壳', '全屏')).toHaveTextContent('⌘↩⌃⌘F');
+    await expect.element(card(PICKER)).not.toBeInTheDocument();
   });
 
-  test('按键搜：⌘W、cmd w 都搜到「关页签」，↩ 直接开到改它的那张卡', async () => {
+  test('按键搜：⌘W、cmd w 都搜到「关页签」，↩ 开到外壳的表、那一条露出来（需求 0081）', async () => {
     await openSettings();
     await userEvent.fill(searchBox, 'cmd w');
     await expect.element(card('搜索结果').getByText('快捷键 › 外壳')).toBeVisible();
@@ -120,8 +129,8 @@ describe('系统的两个设置页签（需求 0048）', () => {
     await userEvent.fill(searchBox, '⌘W');
     await expect.element(card('搜索结果').getByText('快捷键 › 外壳')).toBeVisible();
     await userEvent.keyboard('{Enter}');
-    await expect.element(card('关页签').getByText('⌘W')).toBeVisible();
-    await expect.element(shortcutRow('外壳', '关页签')).toHaveAttribute('aria-current', 'true');
+    await expect.element(shortcutRow('外壳', '关页签')).toBeInViewport();
+    await expect.element(shortcutRow('外壳', '关页签')).toHaveTextContent('⌘W');
   });
 
   test('别的插件能打开设置到某一处', async () => {
@@ -215,9 +224,7 @@ describe('改快捷键（需求 0052）', () => {
     await record(editor, '{Meta>}j{/Meta}');
     await expect.element(editor.getByRole('button', { name: '去掉 ⌘J' })).toBeVisible();
     await expect.element(shortcutRow('外壳', OPEN_SETTINGS)).toMatchTextContent('⌘,⌘J');
-    await expect
-      .element(shortcutRow('外壳', OPEN_SETTINGS).getByRole('img', { name: '改过' }))
-      .toBeVisible();
+    await expect.element(card('外壳').getByText('改过 · 原来 ⌘,')).toBeVisible();
     await expect
       .element(card('快捷键').getByRole('button', { name: /^外壳/ }).getByRole('img'))
       .toBeVisible();
@@ -270,7 +277,7 @@ describe('改快捷键（需求 0052）', () => {
     await record(editor, '{Escape}');
     await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
     await startRecording(editor);
-    await userEvent.click(card('下一张卡').getByRole('heading'));
+    await userEvent.click(card('外壳').getByRole('heading', { name: '外壳' }));
     await expect.element(editor.getByRole('button', { name: '再加一个键' })).toBeVisible();
     expect(config.updates).toEqual([]);
   });

@@ -1,20 +1,137 @@
-/* 「快捷键」里改一条的那张卡，和两个页签的提示（需求 0052） */
+/* 「快捷键」的速查和一处的表、表里展开的改键（需求 0052、0081），和两个页签的提示 */
 .file {
   font-family: var(--oa-font-mono);
   font-size: var(--oa-font-size-small);
   color: var(--oa-fg-muted);
   user-select: text;
 }
-.where {
+
+/* 速查：各处一块并排，块里列出它的快捷键 */
+.sheet {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  align-items: start;
+  gap: 14px;
+  padding: 6px 18px 18px;
+}
+.block {
+  overflow: hidden;
+  border: 1px solid var(--oa-card-border);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 2%);
+  transition: border-color 0.15s;
+}
+.block:hover {
+  border-color: rgb(255 255 255 / 14%);
+}
+.blockHead,
+.blockRow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.blockHead {
+  height: 44px;
+  border-bottom: 1px solid var(--oa-card-border);
+}
+.blockHead h3 {
   margin: 0;
-  padding: 0 18px 12px;
+  font-size: 1em;
+  font-weight: 600;
+}
+.blockWhen {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--oa-font-size-small);
   color: var(--oa-fg-muted);
+}
+.seeAll {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-xmuted);
+}
+.blockHead:hover .seeAll {
+  color: var(--oa-fg);
+}
+.blockRow {
+  height: 38px;
+  justify-content: space-between;
+}
+.blockRow + .blockRow {
+  border-top: 1px solid rgb(255 255 255 / 3.5%);
+}
+.blockHead:hover,
+.blockRow:hover {
+  background: rgb(255 255 255 / 3%);
+}
+.blockRowTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.blockHead:focus-visible,
+.blockRow:focus-visible {
+  outline-offset: -2px;
+}
+.more {
+  padding: 9px 14px;
+  border-top: 1px solid rgb(255 255 255 / 3.5%);
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-muted);
+}
+
+/* 一处的表 */
+.keysCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: -7px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+.keysCell:hover,
+.keysCell[aria-expanded='true'] {
+  border-color: rgb(255 255 255 / 16%);
+}
+.muted {
+  color: var(--oa-fg-muted);
+}
+.source {
+  white-space: nowrap;
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-xmuted);
+}
+.sourceChanged {
+  color: color-mix(in srgb, var(--oa-ring), white 30%);
+}
+
+/* 表里展开的改键 */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
 }
 .keys {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 18px 8px;
 }
 .keyChip {
   display: inline-flex;
@@ -50,10 +167,6 @@
 }
 .overlap {
   margin: 0;
-  padding: 6px 18px;
   line-height: 1.6;
   color: var(--oa-fg-muted);
-}
-.reset {
-  padding: 10px 18px;
 }
