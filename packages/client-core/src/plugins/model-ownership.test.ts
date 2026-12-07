@@ -1,3 +1,4 @@
+import { PluginRoster } from './plugin-roster.ts';
 import {
   defineComponent,
   defineCardType,
@@ -40,6 +41,7 @@ async function setup() {
   const root = new RootContext();
   roots.push(root);
   const runtime = await startWorkbench({
+    roster: new PluginRoster(),
     root,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '归属测试', icon: 'house' },

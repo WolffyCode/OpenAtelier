@@ -13,6 +13,7 @@ import {
   type BundledPlugin,
   type Context,
   type PluginSelf,
+  type PluginRole,
 } from '@openatelier/sdk';
 import { Context as CordisContext } from 'cordis';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -548,6 +549,23 @@ const configured = {
   loadShared: async () => ({ config: pluginConfig }),
 };
 
+async function startConfigCaller(role: PluginRole) {
+  const seen = Promise.withResolvers<Context>();
+  const running = await startPlugins([
+    {
+      ...configured,
+      ...(role === 'third-party' ? {} : { bundled: { role, update: 'separate' as const } }),
+      module: {
+        inject: ['config'],
+        apply(ctx: Context) {
+          seen.resolve(ctx);
+        },
+      },
+    },
+  ]);
+  return { ...running, caller: await seen.promise };
+}
+
 describe('插件配置登记（0109）', () => {
   test('只有前端半也登记，停用撤掉且文件保留，启用读回', async () => {
     const { root, plugins, home, info } = await startPlugins([configured]);
@@ -588,14 +606,17 @@ describe('插件配置登记（0109）', () => {
   );
 
   test.each([
-    generalConfig,
-    { ...pluginConfig },
-    defineConfig({ category: 'bob.other', version: 1, schema: z.object({}) }),
-  ])('错误声明只记 config 诊断，插件照常起', async (config) => {
+    { config: generalConfig, message: '配置分类 general 不等于插件 id alice.configured' },
+    { config: { ...pluginConfig }, message: '配置声明必须由 defineConfig 创建' },
+    {
+      config: defineConfig({ category: 'bob.other', version: 1, schema: z.object({}) }),
+      message: '配置分类 bob.other 不等于插件 id alice.configured',
+    },
+  ])('错误声明只记 config 诊断，插件照常起', async ({ config, message }) => {
     const { info } = await startPlugins([{ ...configured, loadShared: async () => ({ config }) }]);
     expect(info(configured.id)).toMatchObject({
       state: 'running',
-      diagnostics: [{ code: 'invalid-manifest', params: { field: 'config' } }],
+      diagnostics: [{ code: 'invalid-manifest', params: { field: 'config', message } }],
     });
   });
 
@@ -657,20 +678,7 @@ describe('插件配置登记（0109）', () => {
   test.each(['system', 'builtin', 'third-party'] as const)(
     '%s 后台半和子 fiber 的配置权限来自框架身份',
     async (role) => {
-      const seen = Promise.withResolvers<Context>();
-      const { root, plugins } = await startPlugins([
-        {
-          ...configured,
-          ...(role === 'third-party' ? {} : { bundled: { role, update: 'separate' as const } }),
-          module: {
-            inject: ['config'],
-            apply(ctx: Context) {
-              seen.resolve(ctx);
-            },
-          },
-        },
-      ]);
-      const ctx = await seen.promise;
+      const { plugins, caller: ctx } = await startConfigCaller(role);
       expect(plugins.identityOf(ctx.fiber)).toEqual({ id: configured.id, role });
       expect(ctx.config.get(generalConfig)).toBeDefined();
       expect(ctx.config.get(pluginConfig)).toEqual({ isOn: false });
@@ -686,16 +694,6 @@ describe('插件配置登记（0109）', () => {
       await expect(ctx.config.update(other, [])).rejects.toMatchObject({
         code: 'PERMISSION_DENIED',
       });
-      const update = ctx.config.update(generalConfig, [
-        { op: 'set', path: ['language'], value: 'en' },
-      ]);
-      const outcome: unknown = await update.then(
-        () => undefined,
-        (error: unknown) => error,
-      );
-      const expectedCode = role === 'system' ? undefined : 'PERMISSION_DENIED';
-      expect(outcome instanceof RemoteError ? outcome.code : outcome).toBe(expectedCode);
-      expect(root.config.get(generalConfig).language).toBe(role === 'system' ? 'en' : undefined);
       const child = ctx.plugin({
         inject: ['config'],
         apply(childCtx: Context) {
@@ -975,4 +973,20 @@ test('等待 shared 时又停用，不得继续启动后台半或留下分类', 
   await plugins.stop();
   expect(starts).toBe(1);
   expect(() => root.config.get(pluginConfig)).toThrow('没有');
+});
+
+test('system 后台调用能写核心配置', async () => {
+  const { caller, root } = await startConfigCaller('system');
+  await expect(
+    caller.config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'en' }]),
+  ).resolves.toBeUndefined();
+  expect(root.config.get(generalConfig).language).toBe('en');
+});
+
+test.each(['builtin', 'third-party'] as const)('%s 后台调用不能写核心配置', async (role) => {
+  const { caller, root } = await startConfigCaller(role);
+  await expect(
+    caller.config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'en' }]),
+  ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  expect(root.config.get(generalConfig).language).toBeUndefined();
 });

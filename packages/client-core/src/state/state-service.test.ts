@@ -20,6 +20,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { HostsService } from '../hosts/hosts-service.ts';
 import { createTestHosts, settle, TEST_ENDPOINT, TEST_HOST_ID } from '../hosts/testing.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import { testSourceOf } from '../plugins/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
@@ -223,8 +224,10 @@ async function openWindow(
       }
     },
   });
+  const roster = new PluginRoster();
   const runtime = await startWorkbench({
     root: testHosts.root,
+    roster,
     platform: createMemoryPage().platform,
     firstCanvas: { name: '状态测试', icon: 'house' },
     unreadableCanvas: { name: '读不出来', icon: 'triangle-alert' },
@@ -232,9 +235,10 @@ async function openWindow(
   });
   const cache = memoryCache();
   options.seed?.(cache);
+  // 跟页面入口一样：身份表由入口建，交给工作台和状态服务共用
   const state = new StateService(testHosts.root, {
     hosts: testHosts.hosts,
-    roster: runtime.roster,
+    roster,
     cache: cache.cache,
   });
   const seen = Promise.withResolvers<Context>();

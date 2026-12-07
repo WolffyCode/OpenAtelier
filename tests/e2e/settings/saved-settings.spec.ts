@@ -155,10 +155,17 @@ test('插件设置开关落盘，重开读回，手改文件同步到页面（01
     version: 1,
     isOn: true,
   });
-  await settings.uninstallDemoTabs();
+  let newConnections = 0;
+  page.on('websocket', () => {
+    newConnections += 1;
+  });
+  await page.evaluate(() => localStorage.clear());
+  await connectHost(page, host);
+  await settings.railButton.click(WITHOUT_SCROLLING);
   await settings.installDemoTabs();
   await settings.selectTab('一张卡');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  expect(newConnections).toBe(1);
   await writeConfigFile(host, category, '{\n  // 用户手改\n  "isOn": false\n}\n');
   await expect(toggle).toHaveAttribute('aria-checked', 'false', FILE_CHANGE_WAIT);
   expect(await settings.workbench.errors()).toEqual([]);

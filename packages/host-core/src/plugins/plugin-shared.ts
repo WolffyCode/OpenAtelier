@@ -96,8 +96,21 @@ export class PluginShared {
     if (config === undefined) {
       return [];
     }
-    if (!isConfigDefinition(config) || config.category !== id) {
-      return [{ code: 'invalid-manifest', params: { field: 'config' } }];
+    if (!isConfigDefinition(config)) {
+      return [
+        {
+          code: 'invalid-manifest',
+          params: { field: 'config', message: '配置声明必须由 defineConfig 创建' },
+        },
+      ];
+    }
+    if (config.category !== id) {
+      return [
+        {
+          code: 'invalid-manifest',
+          params: { field: 'config', message: `配置分类 ${config.category} 不等于插件 id ${id}` },
+        },
+      ];
     }
     return this.registered('config', () => this.stores.config.register(config));
   }

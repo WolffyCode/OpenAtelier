@@ -39,7 +39,7 @@ export interface HostConfigOptions {
   /** 数据目录（`OPENATELIER_HOME`）：配置在它下面的 `config/`，给编辑器用的 schema 在 `schemas/`。 */
   readonly home: string;
   /** 只在配置访问时查询已建好的插件服务，不在构造或启动时调用。 */
-  readonly ownerOf?: (fiber: Fiber) => PluginCaller | undefined;
+  readonly ownerOf: (fiber: Fiber) => PluginCaller | undefined;
   readonly timers: HostTimers;
   /** 换配置文件的读写，只给测试用。 */
   readonly files?: ConfigFiles;
@@ -109,7 +109,7 @@ export class HostConfigService extends Service implements ConfigStore {
     const { home, timers, files = CONFIG_FILES, startWatcher = watchWithNode } = options;
     this.home = home;
     this.files = files;
-    this.ownerOf = options.ownerOf ?? (() => undefined);
+    this.ownerOf = options.ownerOf;
     this.directory = join(home, CONFIG_DIRECTORY_NAME);
     this.schemasDirectory = join(home, SCHEMAS_DIRECTORY_NAME);
     this.timers = timers;

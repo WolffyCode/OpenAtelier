@@ -1,3 +1,4 @@
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import {
   defineCardType,
   defineComponent,
@@ -124,6 +125,7 @@ async function openPage(
   const page = createMemoryPage(shared);
   const root = new RootContext();
   const runtime = await startWorkbench({
+    roster: new PluginRoster(),
     root,
     firstCanvas: { name: '主页', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },

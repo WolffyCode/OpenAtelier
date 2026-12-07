@@ -1,4 +1,5 @@
 import {
+  PluginRoster,
   ConfigService,
   createClientRoot,
   createMemoryPage,
@@ -9,6 +10,7 @@ import {
 import * as filePicker from '@openatelier/plugin-file-picker';
 import filePickerManifest from '@openatelier/plugin-file-picker/plugin.json' with { type: 'json' };
 import * as demoSettings from '@openatelier/plugin-demo-settings';
+import { config as demoConfig } from '@openatelier/plugin-demo-settings/shared';
 import demoSettingsManifest from '@openatelier/plugin-demo-settings/plugin.json' with { type: 'json' };
 import {
   clientIdSchema,
@@ -54,6 +56,7 @@ const tallyModel = defineModel({
 async function setUp() {
   const root = createClientRoot();
   const runtime = await startWorkbench({
+    roster: new PluginRoster(),
     root,
     firstCanvas: { name: '画布 1', icon: 'square' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
@@ -223,4 +226,37 @@ describe('测试钩子', () => {
     await hook.overlays.dispatch('cancel', {});
     await expect(pending).resolves.toBeNull();
   });
+});
+
+test('示例开关只有保存配置的命令需要 privileged', async () => {
+  const { runtime, hook } = await setUp();
+  await hook.plugins.setEnabled('alice.demo-settings', true);
+  expect(runtime.components.get('alice.demo-settings/single')?.model.commands['set']?.risk).toBe(
+    'privileged',
+  );
+  for (const name of ['left', 'top', 'fragile']) {
+    expect(runtime.components.get(`alice.demo-settings/${name}`)?.model.commands['set']?.risk).toBe(
+      'safe',
+    );
+  }
+});
+
+test('示例设置写失败由模型记下，不留下未处理的 rejection', async () => {
+  const { runtime, hook, config } = await setUp();
+  await hook.plugins.setEnabled('alice.demo-settings', true);
+  await runtime.settings.open('alice.demo-settings/single-tab');
+  const card = runtime.settings.getState().columns[0]?.cards[0];
+  if (card === undefined) {
+    throw new Error('没有示例设置卡');
+  }
+  const content = runtime.settings.content(card.contentId);
+  if (content?.status !== 'ready') {
+    throw new Error('示例模型没建好');
+  }
+  await expect(content.model.dispatch('set', { isOn: true })).resolves.toBeUndefined();
+  expect(content.model.getState()).toEqual({
+    isOn: false,
+    failure: '还没连上本机的后台，配置改不了',
+  });
+  expect(config.get(demoConfig)).toEqual({ isOn: false });
 });

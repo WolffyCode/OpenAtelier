@@ -2,6 +2,8 @@ import {
   defineComponent,
   defineSettingsTab,
   type ComponentDefinition,
+  type CommandSpecs,
+  type ModelDefinition,
   type Context,
   type SettingsTabDefinition,
 } from '@openatelier/sdk';
@@ -16,8 +18,8 @@ export const inject = ['components', 'settingsTabs', 'config'];
 
 const ICON = 'flask-conical';
 
-function toggleCard(
-  model: ReturnType<typeof createToggleModel>,
+function toggleCard<State extends { isOn: boolean }, Specs extends CommandSpecs>(
+  model: ModelDefinition<State, Specs>,
   titleKey: 'single' | 'left' | 'top',
 ): ComponentDefinition {
   return defineComponent({

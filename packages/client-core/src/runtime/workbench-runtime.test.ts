@@ -1,3 +1,4 @@
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import {
   defineCardType,
   defineComponent,
@@ -9,12 +10,16 @@ import {
   type TabId,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import { canvasIdSchema } from '../ids.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
 import { registerTestCards } from './testing.ts';
-import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
+import {
+  startWorkbench,
+  type WorkbenchOptions,
+  type WorkbenchRuntime,
+} from './workbench-runtime.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
 
 interface Spies {
@@ -80,6 +85,7 @@ async function setUp(options: { shouldFail?: () => boolean; isRegistered?: boole
   const root = new RootContext();
   const page = createMemoryPage();
   const runtime = await startWorkbench({
+    roster: new PluginRoster(),
     root,
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
@@ -394,4 +400,10 @@ describe('工作台运行时', () => {
     const unopenedCanvasId = canvasIdSchema.parse('canvas_unopened');
     expect(() => context.runtime.setVisibleCards(unopenedCanvasId, missingCardIds)).not.toThrow();
   });
+});
+
+test('启动工作台必须显式提供插件身份表', () => {
+  expectTypeOf<Pick<WorkbenchOptions, 'roster'>>().toEqualTypeOf<
+    Required<Pick<WorkbenchOptions, 'roster'>>
+  >();
 });
