@@ -118,6 +118,8 @@ export interface ResolvedAppearance {
   readonly kind: ThemeKind;
   /** 配置里是不是「跟随系统」。 */
   readonly isSystem: boolean;
+  /** 系统现在是深是浅；没选跟随系统时也有，设置页要写出「系统现在是深色」。 */
+  readonly systemKind: ThemeKind;
   /** 配置里写的主题没登记（插件没装或卸了）时是写的那个 id，用的是同一种明暗的内置主题；没这回事是 `null`。 */
   readonly missingThemeId: string | null;
   readonly fonts: { readonly ui: string; readonly code: string };

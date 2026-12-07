@@ -77,6 +77,7 @@ describe('算外观（需求 0103）', () => {
     expect(resolve({ theme: 'system' }, { systemKind: 'light' }).theme.id).toBe(LIGHT_THEME_ID);
     expect(resolve({ theme: 'system' }, { systemKind: 'dark' }).theme.id).toBe(DARK_THEME_ID);
     expect(resolve({ theme: 'system' }).isSystem).toBe(true);
+    expect(resolve({ theme: 'system' }, { systemKind: 'light' }).systemKind).toBe('light');
   });
 
   test('配置里的主题没登记：用同一种明暗的内置主题，记下写的是哪个；不知道深浅就用深色', () => {

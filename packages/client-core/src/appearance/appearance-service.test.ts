@@ -112,6 +112,16 @@ describe('ctx.appearance（需求 0103）', () => {
     expect(listener).toHaveBeenCalledTimes(2);
   });
 
+  test('选的是固定主题：系统切深浅时主题不动，但系统深浅要报出去，照样通知', () => {
+    const { config, colorScheme, appearance, listener } = setUp('dark');
+    config.write({ theme: LIGHT_THEME_ID });
+    expect(appearance.current()).toMatchObject({ systemKind: 'dark', kind: 'light' });
+    colorScheme.change('light');
+    expect(appearance.current()).toMatchObject({ systemKind: 'light', kind: 'light' });
+    expect(appearance.current().theme.id).toBe(LIGHT_THEME_ID);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   test('选的插件主题卸了：回到同一种明暗的内置主题、记下是哪个；装回来换回去', async () => {
     const { root, config, appearance } = setUp();
     const paper = 'alice.themes/paper';

@@ -30,6 +30,7 @@ function isSameAppearance(first: ResolvedAppearance, second: ResolvedAppearance)
     appearanceStyleText(first) === appearanceStyleText(second) &&
     first.theme.id === second.theme.id &&
     first.isSystem === second.isSystem &&
+    first.systemKind === second.systemKind &&
     first.missingThemeId === second.missingThemeId
   );
 }

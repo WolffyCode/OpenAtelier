@@ -90,6 +90,7 @@ export function resolveAppearance(input: AppearanceInput): ResolvedAppearance {
     theme,
     kind: theme.kind,
     isSystem: values.theme === SYSTEM_THEME,
+    systemKind: input.systemKind,
     missingThemeId,
     fonts: {
       ui: fontStackOf(values.uiFont, DEFAULT_UI_FONT_STACK),
