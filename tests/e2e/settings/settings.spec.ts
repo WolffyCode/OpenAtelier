@@ -36,12 +36,12 @@ test.describe('设置（需求 0048）', () => {
     expect(await workbench.errors()).toEqual([]);
   });
 
-  test('只有「通用」「快捷键」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
+  test('系统组是「通用」「外观」「快捷键」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
     page,
   }) => {
     const settings = new SettingsUnderTest(page);
     await settings.open();
-    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '快捷键']);
+    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
     await expect(settings.tabs.getByText('暂时为空')).toBeVisible();
     await expect(settings.card('通用').getByText('Apache-2.0')).toBeVisible();
 
@@ -73,6 +73,7 @@ test.describe('设置（需求 0048）', () => {
     await settings.installDemoTabs();
     await expect(settings.tabs.getByRole('button')).toHaveText([
       '通用',
+      '外观',
       '快捷键',
       '自己摆',
       '往右开',
@@ -102,7 +103,7 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.card('右上').getByRole('switch')).toBeVisible();
 
     await settings.uninstallDemoTabs();
-    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '快捷键']);
+    await expect(settings.tabs.getByRole('button')).toHaveText(['通用', '外观', '快捷键']);
     await expect(settings.tab('通用')).toHaveAttribute('aria-current', 'true');
     expect(await settings.cardTitles()).toEqual(['通用']);
   });

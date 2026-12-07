@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { connectHost } from '../file-picker/picker-page.ts';
 
 const DEMO_SETTINGS_PLUGIN = 'alice.demo-settings';
 
@@ -143,4 +145,16 @@ export class SettingsUnderTest {
       [DEMO_SETTINGS_PLUGIN, isEnabled] as const,
     );
   }
+}
+
+/** 打开页面、接上测试 host、点开设置：要真的存进配置文件的用例从这里开始。 */
+export async function openConnectedSettings(
+  page: Page,
+  host: HostProcess,
+): Promise<SettingsUnderTest> {
+  await connectHost(page, host);
+  const settings = new SettingsUnderTest(page);
+  await settings.railButton.click(WITHOUT_SCROLLING);
+  await expect(settings.region).toBeVisible();
+  return settings;
 }

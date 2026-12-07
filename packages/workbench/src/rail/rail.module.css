@@ -23,6 +23,7 @@
   overflow-y: auto;
   scrollbar-width: none;
   padding: 4px 6px;
+  --fade-solid: #000; /* style-tokens: 遮罩只看透明度，跟主题无关 */
 }
 .list::-webkit-scrollbar {
   display: none;
@@ -32,17 +33,17 @@
 }
 /* 画布多到要滚动：哪一头还有挡住的画布，哪一头就渐隐 */
 .list[data-fade='top'] {
-  mask-image: linear-gradient(to bottom, transparent, #000 32px);
+  mask-image: linear-gradient(to bottom, transparent, var(--fade-solid) 32px);
 }
 .list[data-fade='bottom'] {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  mask-image: linear-gradient(to bottom, var(--fade-solid) calc(100% - 32px), transparent);
 }
 .list[data-fade='both'] {
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    #000 32px,
-    #000 calc(100% - 32px),
+    var(--fade-solid) 32px,
+    var(--fade-solid) calc(100% - 32px),
     transparent
   );
 }
@@ -66,7 +67,7 @@
   color: var(--oa-fg);
 }
 .button:active {
-  background: rgb(255 255 255 / 14%);
+  background: var(--oa-wash-4);
 }
 /* 焦点框画在按钮里面：列表会滚动，画在外面会被裁掉 */
 .button:focus-visible {
@@ -84,11 +85,11 @@
 /* 新建画布：跟画布按钮一样大的虚线空位，紧跟在最后一个画布下面 */
 .addButton {
   color: var(--oa-fg-xmuted);
-  border: 1px dashed rgb(255 255 255 / 17%);
+  border: 1px dashed var(--oa-wash-4);
 }
 .addButton:hover,
 .addButton[aria-expanded='true'] {
-  border-color: rgb(255 255 255 / 32%);
+  border-color: color-mix(in srgb, var(--oa-fg) 32%, transparent);
 }
 .list:empty + .addButton {
   margin-top: 4px;
@@ -115,7 +116,7 @@
   background: var(--oa-popover);
   border: 1px solid var(--oa-border);
   box-shadow: var(--oa-shadow-pop);
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   white-space: nowrap;
   pointer-events: none;
 }

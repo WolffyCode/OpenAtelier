@@ -30,7 +30,7 @@
   z-index: 0;
   pointer-events: none;
   opacity: 0;
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.16) 1px, transparent 1.5px);
+  background-image: radial-gradient(circle, var(--oa-wash-4) 1px, transparent 1.5px);
   transition: opacity 0.3s var(--oa-ease);
 }
 .gridDots[data-visible='true'] {
@@ -66,7 +66,7 @@
   display: grid;
   place-items: center;
   color: var(--oa-fg-muted);
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   pointer-events: none;
 }
 .unreadableHint {
@@ -77,7 +77,7 @@
   padding: 0 24px;
   text-align: center;
   color: var(--oa-warning);
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   pointer-events: none;
 }
 .noCanvases {
@@ -89,7 +89,7 @@
   justify-content: center;
   gap: 12px;
   color: var(--oa-fg-muted);
-  font-size: 13px;
+  font-size: var(--oa-text-base);
 }
 .preview {
   position: absolute;
@@ -120,7 +120,7 @@
   background: var(--oa-popover);
   border: 1px solid var(--oa-border);
   box-shadow: var(--oa-shadow-pop);
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   white-space: nowrap;
   color: var(--oa-fg);
   transform: translate(12px, 12px);
@@ -149,8 +149,8 @@
   width: 180px;
   height: 18px;
   border-radius: 5px;
-  background: rgb(0 0 0 / 30%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  background: var(--oa-shade);
+  box-shadow: inset 0 0 0 1px var(--oa-wash-2);
   cursor: pointer;
   overflow: hidden;
   touch-action: none;
@@ -164,7 +164,7 @@
 .minimapBlock[data-focused='true'] {
   opacity: 1;
   z-index: 1;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 85%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-fg) 85%, transparent);
 }
 /* 这一屏的范围：一块亮的玻璃框，不用绿色，绿色只留给要你注意的东西 */
 .minimapFrame {
@@ -173,12 +173,12 @@
   top: 1px;
   bottom: 1px;
   border-radius: 4px;
-  background: rgb(255 255 255 / 8%);
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 55%);
+  background: var(--oa-wash-2);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 55%, transparent);
   pointer-events: none;
 }
 .minimap:hover .minimapFrame {
-  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 85%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 85%, transparent);
 }
 /* 缝里的锚点（需求 0013）：每道缝一个小短线，正对着的那道亮成一整条。短线压在卡上面、拖着的卡（40）下面；
    亮的那条压在拖着的卡上面，不会被它挡住（需求 0014）。外层不设 z-index，两者才能分别排在拖着的卡上下 */
@@ -193,7 +193,7 @@
   width: 3px;
   height: 18px;
   border-radius: 2px;
-  background: rgb(255 255 255 / 22%);
+  background: color-mix(in srgb, var(--oa-fg) 22%, transparent);
   transform: translate(-50%, -50%);
   transition: opacity 0.15s var(--oa-ease);
 }
@@ -230,7 +230,7 @@
   background: var(--oa-popover);
   border: 1px solid var(--oa-border);
   box-shadow: var(--oa-shadow-pop);
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   white-space: nowrap;
   color: var(--oa-fg-muted);
   pointer-events: none;
