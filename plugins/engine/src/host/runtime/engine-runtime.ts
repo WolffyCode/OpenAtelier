@@ -15,7 +15,7 @@ import { clearEnginesUnder, EngineProcess } from './engine-process.ts';
 export type EngineClient = ReturnType<typeof createHostClient>;
 
 /** 运行时处在哪一步。`failed` 只在版本对不上时出现，不再自动重启。 */
-export type EngineRuntimeStatus =
+type EngineRuntimeStatus =
   'stopped' | 'starting' | 'running' | 'restarting' | 'stopping' | 'failed';
 
 /** 运行时的状态。 */

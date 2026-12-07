@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createHost, type HostTimers, type PluginCandidate } from '@openatelier/host-core';
 import { startHostProcess } from '@openatelier/testkit/node';
 import * as examplePlugin from './example-plugin.ts';
+import { exampleContract, exampleControlContract } from './example-plugin.ts';
 import { testCandidate } from './test-candidates.ts';
 
 /** 示例插件当出厂插件装：它提供短名的 `example`、`exampleControl`。 */
@@ -13,7 +14,7 @@ export const EXAMPLE_PLUGINS: readonly PluginCandidate[] = [
   testCandidate({
     id: 'openatelier.example',
     name: '示例插件',
-    provides: [examplePlugin.exampleContract.name, examplePlugin.exampleControlContract.name],
+    provides: [exampleContract.name, exampleControlContract.name],
     module: examplePlugin,
   }),
 ];

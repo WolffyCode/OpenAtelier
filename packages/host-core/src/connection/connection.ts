@@ -27,7 +27,7 @@ interface HostIdentity {
 }
 
 /** 这台 host 上的插件：`welcome` 里给客户端的那一段（需求 0107）。 */
-export interface HostPluginReport {
+interface HostPluginReport {
   /** 每个插件现在的信息。 */
   readonly infos: () => PluginInfo[];
   readonly api: PluginApiLevels;

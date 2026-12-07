@@ -1,4 +1,5 @@
 import {
+  parseRpcOutput,
   RemoteError,
   wireName,
   type HostId,
@@ -58,18 +59,7 @@ export function createServiceProxy<Contract extends ServiceContract>(
         input: parsedInput.data,
         signal: options?.signal,
       });
-      // 显式给出类型参数：直接传 spec.output 时 TypeScript 按约束推成 unknown，出参的类型就丢了
-      const parsedOutput = z.safeParse<Contract['methods'][typeof method]['output']>(
-        spec.output,
-        output,
-      );
-      if (!parsedOutput.success) {
-        throw new RemoteError({
-          code: 'INTERNAL',
-          message: `${member} 回的出参不合声明：${parsedOutput.error.message}`,
-        });
-      }
-      return parsedOutput.data;
+      return parseRpcOutput(member, spec, output);
     },
     watch(topic, request, listener) {
       const member = wireName(contract, topic);

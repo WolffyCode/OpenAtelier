@@ -4,11 +4,9 @@ import {
   PLUGIN_API_MIN_LEVEL,
   pluginsContract,
   z,
-  type HostFrame,
   type PluginInfo,
 } from '@openatelier/sdk';
 import {
-  connectProtocolClient,
   frameOf,
   startHostProcess,
   type HostProcess,
@@ -17,9 +15,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readAppVersion } from './app-version.ts';
 import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID } from './testing/plugin-lab.ts';
-
-type Welcome = Extract<HostFrame, { t: 'welcome' }>;
-type Response = Extract<HostFrame, { t: 'res' }>;
+import { call, nextId, openClient, type Welcome } from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
 // 起真实进程要几百毫秒，机器忙时更久
@@ -29,30 +25,6 @@ const MAX_FAILURES = 3;
 const INSTALLED_TOPIC = 'plugins.installed';
 const installedTopic = pluginsContract.topics.installed;
 const countSchema = z.object({ count: z.number() });
-
-let requestCount = 0;
-
-function nextId(prefix: string): string {
-  requestCount += 1;
-  return `${prefix}-${requestCount}`;
-}
-
-async function openClient(
-  host: HostProcess,
-): Promise<{ client: ProtocolClient; welcome: Welcome }> {
-  const client = await connectProtocolClient(host.url);
-  const reply = await client.hello(host.credential);
-  if (reply.t !== 'welcome') {
-    throw new Error(`握手被拒：${reply.reason}`);
-  }
-  return { client, welcome: reply };
-}
-
-async function call(client: ProtocolClient, method: string, input: unknown): Promise<Response> {
-  const id = nextId('req');
-  client.send({ t: 'req', id, method, input });
-  return client.next(frameOf('res', id));
-}
 
 function pluginIn(plugins: readonly PluginInfo[] | undefined, id: string): PluginInfo | undefined {
   return plugins?.find((plugin) => plugin.id === id);

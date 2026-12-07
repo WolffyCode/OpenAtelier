@@ -1,4 +1,5 @@
-import type { z } from 'zod';
+import { z } from 'zod';
+import { RemoteError } from './errors.ts';
 import { isPluginId } from './ids.ts';
 
 /**
@@ -162,6 +163,26 @@ export function defineService<
  */
 export function wireName(contract: ServiceContract, member: string): string {
   return `${contract.name}${WIRE_SEPARATOR}${member}`;
+}
+
+/**
+ * 按方法的声明校验对面回的出参：调用方拿到的一定合声明。`member` 是线上名，写进错误里。
+ * @throws {@link RemoteError}（`INTERNAL`）不合声明时：是对面实现的问题，调用方没法补救
+ */
+export function parseRpcOutput<Spec extends RpcSpec>(
+  member: string,
+  spec: Spec,
+  output: unknown,
+): RpcOutput<Spec> {
+  // 显式给出类型参数：直接传 spec.output 时 TypeScript 按约束推成 unknown，出参的类型就丢了
+  const parsed = z.safeParse<Spec['output']>(spec.output, output);
+  if (!parsed.success) {
+    throw new RemoteError({
+      code: 'INTERNAL',
+      message: `${member} 回的出参不合声明：${parsed.error.message}`,
+    });
+  }
+  return parsed.data;
 }
 
 /** 把线上名拆回服务名和成员名（见 {@link wireName}）；不是 `<服务名>.<名字>` 的样子返回 undefined。 */
