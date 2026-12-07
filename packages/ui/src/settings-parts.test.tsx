@@ -10,9 +10,14 @@ import {
   SettingsNextProvider,
   SettingsNotice,
   SettingsPane,
+  SettingsPanel,
+  SettingsPanels,
   SettingsRow,
   SettingsSection,
   SettingsSelect,
+  SettingsTable,
+  SettingsTableDetail,
+  SettingsTableRow,
   SettingsTitle,
   Switch,
   useIsOpenNext,
@@ -123,6 +128,42 @@ function LongLinkPane(): ReactNode {
   );
 }
 
+const TABLE_COLUMNS = ['操作', '按键', '来源'];
+const KEY_LABEL = '⌘F';
+const LANGUAGE_KEY = 'general.language';
+
+/** 名字是 `name` 的几块面板各在哪，按出现的先后。 */
+function boxesOf(name: string): DOMRect[] {
+  return page
+    .getByRole('region', { name })
+    .elements()
+    .map((element) => element.getBoundingClientRect());
+}
+
+/** 很多行的一张表；点按钮让最后一行露出来，第二行下面展开一段。 */
+function LongTable(): ReactNode {
+  const [revealCount, setRevealCount] = useState(0);
+  return (
+    <div style={SMALL_PANE}>
+      <button type={PLAIN_BUTTON} onClick={() => setRevealCount((count) => count + 1)}>
+        {JUMP}
+      </button>
+      <SettingsPane>
+        <SettingsTable label={TREE} columns={TABLE_COLUMNS}>
+          {rowNames.map((name, index) => (
+            <SettingsTableRow key={name} revealCount={index === ROW_COUNT - 1 ? revealCount : 0}>
+              <td>{name}</td>
+              <td>{KEY_LABEL}</td>
+              <td>{CHANGED}</td>
+            </SettingsTableRow>
+          ))}
+          <SettingsTableDetail>{TROUBLE}</SettingsTableDetail>
+        </SettingsTable>
+      </SettingsPane>
+    </div>
+  );
+}
+
 function OpenedMark(props: { readonly name: string }): ReactNode {
   const isOpenNext = useIsOpenNext();
   return (
@@ -205,6 +246,47 @@ describe('画设置用的零件（需求 0048）', () => {
     pane.scrollTop = 0;
     await userEvent.click(page.getByRole('button', { name: JUMP }));
     await expect.poll(() => pane.scrollTop).toBeGreaterThan(0);
+  });
+
+  test('表（需求 0081）：列名是列头，展开的一段占满整行；交代要露出哪一行照样滚到、亮一下', async () => {
+    const container = render(<LongTable />);
+    await expect
+      .element(page.getByRole('table', { name: TREE }).getByRole('columnheader'))
+      .toHaveLength(TABLE_COLUMNS.length);
+    const detail = page.getByText(TROUBLE).element().closest('td');
+    expect(detail?.colSpan).toBe(TABLE_COLUMNS.length);
+    const pane = container.querySelector('[data-settings-pane]');
+    await userEvent.click(page.getByRole('button', { name: JUMP }));
+    await expect.poll(() => pane?.scrollTop ?? 0).toBeGreaterThan(0);
+    const row = page
+      .getByText(rowNames.at(-1) ?? '', { exact: true })
+      .element()
+      .closest('tr');
+    expect(row?.getAnimations()).toHaveLength(1);
+  });
+
+  test('面板（需求 0081）：够宽时并排，窄了上下排；一行设置能写出它在配置文件里的名字', async () => {
+    const panels = (width: number) => (
+      <div style={{ width }}>
+        <SettingsPanels>
+          <SettingsPanel title={SECTION} aside={VERSION_VALUE}>
+            <SettingsRow title={LANGUAGE} description={VERSION_DETAIL} configKey={LANGUAGE_KEY} />
+          </SettingsPanel>
+          <SettingsPanel title={TITLE}>
+            <SettingsRow title={VERSION} />
+          </SettingsPanel>
+        </SettingsPanels>
+      </div>
+    );
+    render(panels(1200));
+    render(panels(500));
+    const [wideFirst, narrowFirst] = boxesOf(SECTION);
+    const [wideSecond, narrowSecond] = boxesOf(TITLE);
+    expect(wideSecond?.top).toBe(wideFirst?.top);
+    expect(wideSecond?.left).toBeGreaterThan(wideFirst?.right ?? 0);
+    expect(narrowSecond?.top).toBeGreaterThan((narrowFirst?.bottom ?? 0) - 1);
+    await expect.element(page.getByText(LANGUAGE_KEY).first()).toBeVisible();
+    await expect.element(page.getByText(VERSION_VALUE).first()).toBeVisible();
   });
 
   test('能点开的一行成了当前的、又不在眼前：滚到它', async () => {

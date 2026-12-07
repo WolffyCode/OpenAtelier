@@ -17,7 +17,7 @@ const shell: ShortcutGroup = {
   shortcuts: [
     { id: 'shell:searchSettings', title: '在设置里搜索', keys: ['Meta+F'], layer: 'global' },
     { id: 'shell:newCardRight', title: '在右边插一张卡', keys: ['Meta+D'], layer: 'global' },
-    { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'] },
+    { id: 'shell:nextCard', title: '下一张卡', keys: ['Meta+]'], layer: 'global' },
     {
       id: 'shell:toggleFullScreen',
       title: '全屏',

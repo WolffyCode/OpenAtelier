@@ -47,6 +47,8 @@ export function apply(ctx: Context): void {
 
 设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `demo-settings` 里都有。
 
+设置里最右边那张卡撑到窗口右边，前面的照页签写的档位宽（需求 0081）。卡宽了要换排法，用多出来的地方放真信息，不是把同样的东西拉开：视图看自己的 `size.width` 决定怎么排，比如「快捷键」起始那张宽的时候是各处并排的速查，右边开了一处的表、它缩窄以后是列表。`@openatelier/ui` 的设置零件里有并排的面板（`SettingsPanels`、`SettingsPanel`）、能亮一行的表（`SettingsTable`、`SettingsTableRow`、`SettingsTableDetail`），存进配置文件的一项用 `SettingsRow` 的 `configKey` 写出它在文件里的名字。
+
 ## 每个位置都一样的规矩
 
 - **先 `define…`，再 `register`。** `define…` 在定义时就查写法，错了当场报错；`register` 只管登记。
@@ -88,6 +90,6 @@ export function apply(ctx: Context): void {
 
 ## 还没有的
 
-组件还存不了自己的设置：配置现在只有系统的两类（`general`、`keybindings`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
+组件还存不了自己的设置：配置现在只有系统的三类（`general`、`keybindings`、`models`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
 
 插件现在由入口静态装上（前端在 `apps/web/src/main.tsx`，后台在 `apps/host/src/builtin-plugins.ts`）。插件清单、从目录安装、热重载随插件机制一起做；做好以后换的是怎么装，上面的写法不变。

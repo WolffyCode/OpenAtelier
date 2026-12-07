@@ -1,11 +1,10 @@
 import type { ConfigProblem, KeyboardSettings, ShortcutGroup } from '@openatelier/sdk';
 import { createMemoryConfig, createRecordingOpen, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { SHORTCUT_EDIT_KIND } from './shortcut-edit.ts';
 import {
+  createShortcutGroupModel,
   keyLabelsOf,
   SHORTCUT_GROUP_KIND,
-  shortcutGroupModel,
   shortcutOwnersModel,
   shortcutSearchItems,
 } from './shortcuts.ts';
@@ -46,12 +45,16 @@ describe('「快捷键」左边按所属分的列表（需求 0048）', () => {
     expect(listenerCount()).toBe(0);
   });
 
-  test('点一处：在右边打开它', async () => {
+  test('点一处：在右边打开它；点速查里的一条：打开它那一处，那一条亮一下（需求 0081）', async () => {
     const { open, requests } = createRecordingOpen();
     const { catalog } = fakeCatalog([shell, tree]);
     const model = await createTestModel(shortcutOwnersModel, {}, { shortcuts: catalog, open });
     await model.dispatch('open', { owner: tree.owner });
-    expect(requests).toEqual([{ kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } }]);
+    await model.dispatch('open', { owner: 'shell', row: 'shell:closeTab' });
+    expect(requests).toEqual([
+      { kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } },
+      { kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' }, hints: { row: 'shell:closeTab' } },
+    ]);
   });
 });
 
@@ -60,7 +63,7 @@ async function setupGroup(owner: string) {
   const config = createMemoryConfig();
   const { open, requests } = createRecordingOpen();
   const model = await createTestModel(
-    shortcutGroupModel,
+    createShortcutGroupModel('mac'),
     { owner },
     { shortcuts: catalog, config, open },
   );
@@ -75,13 +78,20 @@ describe('一处的全部快捷键', () => {
     expect(model.getState().group).toBeNull();
     change([shell, tree]);
     expect(model.getState().group).toEqual(tree);
-    expect(shortcutGroupModel.identity?.(model.getState())).toEqual({ owner: tree.owner });
+    expect(createShortcutGroupModel('mac').identity?.(model.getState())).toEqual({
+      owner: tree.owner,
+    });
   });
 
-  test('点一条：在右边打开改它的卡（需求 0052）', async () => {
+  test('打开到某一条：那一条亮一下，同一条再来一次再亮；改键在表里展开，不往右开卡（需求 0081）', async () => {
     const { model, requests } = await setupGroup('shell');
+    const hints = { row: 'shell:closeTab' };
+    await model.dispatch('reveal', { target: { owner: 'shell' }, hints });
+    await model.dispatch('reveal', { target: { owner: 'shell' }, hints });
+    expect(model.getState().revealed).toEqual({ row: 'shell:closeTab', count: 2 });
     await model.dispatch('edit', { id: 'shell:closeTab' });
-    expect(requests).toEqual([{ kind: SHORTCUT_EDIT_KIND, target: { id: 'shell:closeTab' } }]);
+    expect(model.getState().editing).toMatchObject({ id: 'shell:closeTab' });
+    expect(requests).toEqual([]);
   });
 
   test('存改过的键的文件里有写错的地方：说得出来，改好了就没了', async () => {
@@ -114,34 +124,28 @@ describe('键怎么写、怎么搜', () => {
     expect(keyLabelsOf(fullScreen, { platform: 'mac', overrides })).toEqual([]);
   });
 
-  test('每条都搜得到：写着在哪一处、什么键，点了直接开到改它的那张卡', () => {
+  test('每条都搜得到：写着在哪一处、什么键，点了开到它那一处、那一条亮一下（需求 0081）', () => {
     expect(shortcutSearchItems([shell, tree], MAC)).toEqual([
       {
         title: '关页签',
         under: '外壳',
         detail: '⌘W',
-        path: [
-          { kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } },
-          { kind: SHORTCUT_EDIT_KIND, target: { id: 'shell:closeTab' } },
-        ],
+        path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } }],
+        hints: { row: 'shell:closeTab' },
       },
       {
         title: '全屏',
         under: '外壳',
         detail: '⌘↩ ⌃⌘F',
-        path: [
-          { kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } },
-          { kind: SHORTCUT_EDIT_KIND, target: { id: 'shell:toggleFullScreen' } },
-        ],
+        path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: 'shell' } }],
+        hints: { row: 'shell:toggleFullScreen' },
       },
       {
         title: '搜索',
         under: '对话树',
         detail: '⌘F',
-        path: [
-          { kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } },
-          { kind: SHORTCUT_EDIT_KIND, target: { id: 'openatelier.agents/tree:search' } },
-        ],
+        path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } }],
+        hints: { row: 'openatelier.agents/tree:search' },
       },
     ]);
   });
