@@ -2,7 +2,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { comparePluginBaseline, readPluginBaseline } from './lib/plugin-baseline.ts';
 import { scanPlugins } from './lib/plugin-repository.ts';
 
-export { scanPlugins as checkPlugins } from './lib/plugin-repository.ts';
 const BASELINE_PATH = 'scripts/plugins-baseline.json';
 const JSON_INDENT = 2;
 

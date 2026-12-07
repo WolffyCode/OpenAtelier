@@ -45,39 +45,65 @@ function jsonAt(root: string, path: string): unknown {
   return JSON.parse(readFileSync(join(root, path), 'utf8'));
 }
 
+function fieldPosition(source: PluginSource, field: string): number {
+  const topField = field.split('.')[0];
+  return source.tokens.find((token) => token.isString && token.value === topField)?.start ?? 0;
+}
+
 function manifestAt(
   root: string,
   directory: string,
-  problems: PluginProblem[],
-): PluginManifest | undefined {
+): { manifest: PluginManifest | undefined; problems: PluginProblem[] } {
   const path = `${directory}/plugin.json`;
-  const source = readSource(path, '');
+  let source = readSource(path, '');
   try {
-    const reading = readPluginManifest(jsonAt(root, path));
-    for (const diagnostic of reading.diagnostics) {
-      problems.push(
-        problemAt(
-          source,
-          'manifest',
-          `${diagnostic.code} ${JSON.stringify(diagnostic.params ?? {})}`,
-        ),
-      );
-    }
+    source = readSource(path, readFileSync(join(root, path), 'utf8'));
+    const reading = readPluginManifest(JSON.parse(source.content));
+    const problems = reading.diagnostics.map((diagnostic) =>
+      problemAt(source, 'manifest', [
+        `${diagnostic.code} ${JSON.stringify(diagnostic.params ?? {})}`,
+        fieldPosition(source, String(diagnostic.params?.['field'] ?? 'formatVersion')),
+      ]),
+    );
     if (!reading.ok) {
-      return undefined;
+      return { manifest: undefined, problems };
     }
     const manifest = reading.manifest;
     if (manifest.id.slice(manifest.id.indexOf('.') + 1) !== basename(directory)) {
-      problems.push(problemAt(source, 'directory-id', '目录名必须是插件 id 的名字段'));
+      problems.push(
+        problemAt(source, 'directory-id', [
+          '目录名必须是插件 id 的名字段',
+          fieldPosition(source, 'id'),
+        ]),
+      );
+    }
+    // 第一次送 beta 的发版需求升版本时，同时替换这条仓库起始版本约束。
+    if (manifest.version !== '0.0.0') {
+      problems.push(
+        problemAt(source, 'initial-version', [
+          '第一次送 beta 前版本必须为 0.0.0',
+          fieldPosition(source, 'version'),
+        ]),
+      );
     }
     const compatibility = apiCompatibilityOf({ required: manifest.engines.api });
     if (compatibility !== null) {
-      problems.push(problemAt(source, 'manifest', compatibility.code));
+      problems.push(
+        problemAt(source, 'manifest', [compatibility.code, fieldPosition(source, 'engines')]),
+      );
     }
-    return manifest;
+    return { manifest, problems };
   } catch (error) {
-    problems.push(problemAt(source, 'manifest', `清单读不出来：${String(error)}`));
-    return undefined;
+    return {
+      manifest: undefined,
+      problems: [
+        problemAt(
+          source,
+          'manifest',
+          `清单读不出来：${error instanceof Error ? error.message : String(error)}`,
+        ),
+      ],
+    };
   }
 }
 
@@ -161,9 +187,12 @@ export function scanPlugins(root: string): PluginProblem[] {
   const bundled = bundledPluginsSchema.parse(jsonAt(root, 'plugins/bundled.json'));
   const officialIds = new Set(bundled.plugins.map((plugin) => plugin.id));
   const ids: string[] = [];
+  const manifests = new Map<string, PluginManifest>();
   const publicImports = publicImportsOf(root);
   for (const directory of PLUGIN_ROOTS.flatMap((parent) => directories(root, parent))) {
-    const manifest = manifestAt(root, directory, problems);
+    const reading = manifestAt(root, directory);
+    problems.push(...reading.problems);
+    const manifest = reading.manifest;
     problems.push(...checkPackage(root, directory));
     if (manifest === undefined) {
       continue;
@@ -174,10 +203,11 @@ export function scanPlugins(root: string): PluginProblem[] {
       );
     }
     ids.push(manifest.id);
-    if (
+    manifests.set(directory, manifest);
+    const isUnauthorizedOfficial =
       isReservedPluginId(manifest.id) &&
-      (!officialIds.has(manifest.id) || !directory.startsWith('plugins/'))
-    ) {
+      (!officialIds.has(manifest.id) || !directory.startsWith('plugins/'));
+    if (isUnauthorizedOfficial) {
       problems.push(
         problemAt(
           readSource(`${directory}/plugin.json`, ''),
@@ -193,6 +223,7 @@ export function scanPlugins(root: string): PluginProblem[] {
     );
     problems.push(...checkPluginConfig(sources, manifest.id));
   }
+  problems.push(...bundledProblems(root, officialIds, manifests));
   for (const directory of ['packages', 'apps'].flatMap((parent) => directories(root, parent))) {
     if (directory === 'packages/testkit') {
       continue;
@@ -200,6 +231,31 @@ export function scanPlugins(root: string): PluginProblem[] {
     problems.push(
       ...sourceFiles(root, `${directory}/src`).flatMap((source) => checkPublicSource(source, ids)),
     );
+  }
+  return problems;
+}
+
+function bundledProblems(
+  root: string,
+  officialIds: ReadonlySet<string>,
+  manifests: ReadonlyMap<string, PluginManifest>,
+): PluginProblem[] {
+  const problems: PluginProblem[] = [];
+  const bundledSource = readSource(
+    'plugins/bundled.json',
+    readFileSync(join(root, 'plugins/bundled.json'), 'utf8'),
+  );
+  for (const id of officialIds) {
+    const directory = `plugins/${id.slice(id.indexOf('.') + 1)}`;
+    if (manifests.get(directory)?.id !== id) {
+      const at = bundledSource.tokens.find((token) => token.value === id)?.start ?? 0;
+      problems.push(
+        problemAt(bundledSource, 'bundled-plugin', [
+          `出厂插件 ${id} 必须对应 ${directory}/plugin.json 中同一 id`,
+          at,
+        ]),
+      );
+    }
   }
   return problems;
 }

@@ -1,4 +1,4 @@
-import { contributionIdsOf, type PluginManifest } from '@openatelier/sdk';
+import { contributionIdsOf, isTypeId, type PluginManifest } from '@openatelier/sdk';
 import {
   closingToken,
   topLevelTokenIndices,
@@ -7,7 +7,11 @@ import {
   type PluginSource,
 } from './plugin-source.ts';
 
-const PROPERTY_DISTANCE = 2;
+const BEFORE_COMPUTED_PROPERTY = 2;
+const BEFORE_CALL_ARGUMENT = 2;
+const BEFORE_PROPERTY_VALUE = 2;
+const CALL_OBJECT_INDEX = 2;
+const AFTER_PROPERTY_COLON = 2;
 const PACKAGE_SEGMENTS = 2;
 
 const FORBIDDEN_ACCESS = [
@@ -18,17 +22,17 @@ const FORBIDDEN_ACCESS = [
   },
   {
     rule: 'clipboard',
-    pattern: /\bnavigator\s*\.\s*clipboard\b/g,
+    pattern: /\bnavigator\s*\??\.\s*clipboard\b/g,
     message: '剪贴板应走平台能力；现存调用按基线迁移',
   },
   {
     rule: 'platform',
-    pattern: /\bnavigator\s*\.\s*(?:platform|userAgent)\b/g,
+    pattern: /\bnavigator\s*\??\.\s*(?:platform|userAgent)\b/g,
     message: '应用信息走 ctx.app，平台差别走平台接口',
   },
   {
     rule: 'entry-global',
-    pattern: /\bglobalThis\s*\.\s*openatelier\w*\b/g,
+    pattern: /\bglobalThis\s*\??\.\s*openatelier\w*\b/g,
     message: '插件不能读取入口留下的全局',
   },
 ] as const;
@@ -44,7 +48,7 @@ function accessProblems(source: PluginSource): PluginProblem[] {
     if (!token.isString || source.tokens[index - 1]?.text !== '[') {
       continue;
     }
-    const owner = source.tokens[index - PROPERTY_DISTANCE]?.text;
+    const owner = source.tokens[index - BEFORE_COMPUTED_PROPERTY]?.text;
     const access = `${owner ?? ''}.${token.value}`;
     for (const { rule, pattern, message } of FORBIDDEN_ACCESS) {
       if (new RegExp(pattern.source).test(access)) {
@@ -81,12 +85,8 @@ function componentProblems(source: PluginSource, manifest: PluginManifest): Plug
   return source.tokens.flatMap((token, index) => {
     const isType =
       source.tokens[index - 1]?.text === ':' &&
-      source.tokens[index - PROPERTY_DISTANCE]?.value === 'type';
-    if (
-      !token.isString ||
-      !isType ||
-      (!token.value.includes('/') && !modelTypes.has(token.start))
-    ) {
+      source.tokens[index - BEFORE_PROPERTY_VALUE]?.value === 'type';
+    if (!token.isString || !isType || (!isTypeId(token.value) && !modelTypes.has(token.start))) {
       return [];
     }
     if (token.value.startsWith(`${manifest.id}/`) && declared.includes(token.value)) {
@@ -134,7 +134,7 @@ function isModuleSpecifier(source: PluginSource, index: number): boolean {
   if (previous === 'from' || previous === 'import') {
     return true;
   }
-  const caller = source.tokens[index - PROPERTY_DISTANCE]?.text;
+  const caller = source.tokens[index - BEFORE_CALL_ARGUMENT]?.text;
   return previous === '(' && (caller === 'import' || caller === 'require');
 }
 
@@ -144,7 +144,7 @@ function modelTypePositions(source: PluginSource): Set<number> {
     if (token.text !== 'defineModel' || source.tokens[index + 1]?.text !== '(') {
       continue;
     }
-    const start = index + PROPERTY_DISTANCE;
+    const start = index + CALL_OBJECT_INDEX;
     if (source.tokens[start]?.text !== '{') {
       continue;
     }
@@ -152,7 +152,7 @@ function modelTypePositions(source: PluginSource): Set<number> {
     for (const key of topLevelTokenIndices(object).filter(
       (position) => object[position]?.value === 'type',
     )) {
-      const value = object[key + PROPERTY_DISTANCE];
+      const value = object[key + AFTER_PROPERTY_COLON];
       if (value !== undefined) {
         positions.add(value.start);
       }

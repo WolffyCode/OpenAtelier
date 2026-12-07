@@ -109,7 +109,7 @@ function scanCodeToken(
   let kind = scanner.scan();
   if (
     kind === SyntaxKind.SlashToken &&
-    /^(?:=|\(|\[|,|:|return|=>|!|\?|;)$/.test(previous ?? '=')
+    /^(?:=|\(|\[|,|:|return|=>|!|\?|;|&&|\|\||\?\?|\{|\})$/.test(previous ?? '=')
   ) {
     kind = scanner.reScanSlashToken();
   }
@@ -138,4 +138,134 @@ export function topLevelTokenIndices(tokens: readonly SourceToken[]): number[] {
     }
   }
   return indices;
+}
+
+export interface SourceBinding {
+  readonly name: string;
+  readonly local: string;
+  readonly start: number;
+  readonly module?: string;
+}
+
+export interface ConstantDeclaration {
+  readonly name: string;
+  readonly start: number;
+  readonly initializer: readonly SourceToken[];
+}
+
+/** 只读模块顶层；同名局部变量不能改变插件声明。 */
+export function topLevelConstants(source: PluginSource): ConstantDeclaration[] {
+  const indices = topLevelTokenIndices(source.tokens);
+  return indices.flatMap((index) => {
+    if (source.tokens[index]?.text !== 'const') {
+      return [];
+    }
+    const following = indices.filter((position) => position > index);
+    const end =
+      following.find((position) => [';', 'export'].includes(source.tokens[position]?.text ?? '')) ??
+      source.tokens.length;
+    return constantDeclarators(source.tokens.slice(index + 1, end));
+  });
+}
+
+function constantDeclarators(tokens: readonly SourceToken[]): ConstantDeclaration[] {
+  const starts = [
+    0,
+    ...topLevelTokenIndices(tokens)
+      .filter((index) => tokens[index]?.text === ',')
+      .map((index) => index + 1),
+  ];
+  return starts.flatMap((start, index) => {
+    const end = starts[index + 1] === undefined ? tokens.length : (starts[index + 1] ?? 0) - 1;
+    const declaration = tokens.slice(start, end);
+    const name = declaration[0];
+    const equals = topLevelTokenIndices(declaration).find(
+      (position) => declaration[position]?.text === '=',
+    );
+    if (name === undefined || equals === undefined) {
+      return [];
+    }
+    return [{ name: name.text, start: name.start, initializer: declaration.slice(equals + 1) }];
+  });
+}
+
+function namedBindings(tokens: readonly SourceToken[], opening: number): SourceBinding[] {
+  const end = closingToken(tokens, opening);
+  const after = tokens.slice(end + 1);
+  const module = after[0]?.text === 'from' ? after[1]?.value : undefined;
+  const body = tokens.slice(opening + 1, end);
+  const starts = [0, ...body.flatMap((token, index) => (token.text === ',' ? [index + 1] : []))];
+  return starts.flatMap((start) => {
+    const local = body[start];
+    if (local === undefined) {
+      return [];
+    }
+    const aliasTokens = body.slice(start + 1);
+    const alias = aliasTokens[0]?.text === 'as' ? aliasTokens[1] : local;
+    return [
+      {
+        name: alias?.text ?? local.text,
+        local: local.text,
+        start: local.start,
+        ...(module === undefined ? {} : { module }),
+      },
+    ];
+  });
+}
+
+function declarationBinding(source: PluginSource, index: number): SourceBinding[] {
+  const rest = source.tokens.slice(index + 1);
+  const next = rest[0]?.text === 'async' ? rest.slice(1) : rest;
+  const kind = next[0];
+  if (kind === undefined) {
+    return [];
+  }
+  if (kind.text === 'default' || kind.text === '*') {
+    return [{ name: kind.text, local: kind.text, start: kind.start }];
+  }
+  if (kind.text === '{') {
+    return namedBindings(source.tokens, index + 1);
+  }
+  if (kind.text === 'const') {
+    const end =
+      topLevelTokenIndices(next).find((position) => next[position]?.text === ';') ?? next.length;
+    return constantDeclarators(next.slice(1, end)).map((item) => ({
+      name: item.name,
+      local: item.name,
+      start: item.start,
+    }));
+  }
+  const name = next[1];
+  return name === undefined ? [] : [{ name: name.text, local: name.text, start: name.start }];
+}
+
+/** 配置和插件入口共用同一份命名导入、导出解释；不追运行期计算。 */
+export function topLevelBindings(source: PluginSource, kind: 'export' | 'import'): SourceBinding[] {
+  return topLevelTokenIndices(source.tokens).flatMap((index) =>
+    source.tokens[index]?.text === kind ? declarationBinding(source, index) : [],
+  );
+}
+
+/** 只认顶层具名函数，或顶层 const 的箭头函数（允许变量类型注解）。 */
+export function topLevelParameters(
+  source: PluginSource,
+  name: string,
+): readonly SourceToken[] | undefined {
+  const indices = topLevelTokenIndices(source.tokens);
+  const declaration = indices.find(
+    (index) => source.tokens[index]?.text === 'function' && source.tokens[index + 1]?.text === name,
+  );
+  let tokens: readonly SourceToken[];
+  if (declaration === undefined) {
+    tokens = topLevelConstants(source).find((item) => item.name === name)?.initializer ?? [];
+    if (tokens[0]?.text === 'async') {
+      tokens = tokens.slice(1);
+    }
+  } else {
+    tokens = source.tokens.slice(declaration + 1).slice(1);
+  }
+  if (tokens[0]?.text !== '(') {
+    return undefined;
+  }
+  return tokens.slice(1, closingToken(tokens, 0));
 }

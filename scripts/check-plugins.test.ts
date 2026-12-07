@@ -1,11 +1,14 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempDisposableSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, test } from 'vitest';
-import { checkPlugins } from './check-plugins.ts';
+import { describe, expect, onTestFinished, test } from 'vitest';
+import { scanPlugins } from './lib/plugin-repository.ts';
+import { comparePluginBaseline } from './lib/plugin-baseline.ts';
 
 function fixture(files: Readonly<Record<string, string>> = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'openatelier-compliance-'));
+  const temporary = mkdtempDisposableSync(join(tmpdir(), 'openatelier-compliance-'));
+  onTestFinished(() => temporary.remove());
+  const root = temporary.path;
   const contents = {
     'plugins/bundled.json': JSON.stringify({ formatVersion: 1, plugins: [] }),
     'plugins/sample/plugin.json': JSON.stringify({
@@ -29,12 +32,12 @@ export function apply(ctx: Context) { ctx.components.register(card); }`,
 }
 
 function rulesOf(files: Readonly<Record<string, string>>) {
-  return checkPlugins(fixture(files)).map((problem) => problem.rule);
+  return scanPlugins(fixture(files)).map((problem) => problem.rule);
 }
 
 describe('插件合规', () => {
   test('合法的最小插件没有问题', () => {
-    expect(checkPlugins(fixture())).toEqual([]);
+    expect(scanPlugins(fixture())).toEqual([]);
   });
   test.each(['localStorage', 'sessionStorage', 'indexedDB'])('阻止 %s，忽略注释和文案', (name) => {
     expect(rulesOf({ 'plugins/sample/src/client/store.ts': `${name}.getItem('key');` })).toContain(
@@ -45,7 +48,7 @@ describe('插件合规', () => {
     ).not.toContain('storage');
   });
   test('剪贴板、平台信息、入口全局都报到真实的使用行', () => {
-    const problems = checkPlugins(
+    const problems = scanPlugins(
       fixture({
         'plugins/sample/src/client/platform.ts':
           '\nnavigator.clipboard.writeText(text);\nnavigator.platform;\nglobalThis.openatelierDesktop;',
@@ -57,12 +60,15 @@ describe('插件合规', () => {
     );
   });
   test('注入覆盖模型和 ctx 解构，基础方法不误报', () => {
-    expect(
-      rulesOf({
+    const problems = scanPlugins(
+      fixture({
         'plugins/sample/src/client/models/card.ts':
           'const { fs: files } = ctx; ctx.effect(() => {});',
       }),
-    ).toContain('inject-missing');
+    );
+    expect(problems).toEqual([
+      expect.objectContaining({ rule: 'inject-missing', message: expect.stringContaining('fs') }),
+    ]);
   });
   test.each([
     ['export const name = "sample";', 'entry-exports'],
@@ -185,7 +191,7 @@ describe('清单和源码边界', () => {
     ).toEqual(expect.arrayContaining(['clipboard', 'entry-global']));
   });
   test('ctx.app 的解构仍然算 app 服务；只声明不用是警告', () => {
-    const problems = checkPlugins(
+    const problems = scanPlugins(
       fixture({
         'plugins/sample/src/client/index.ts': `export const inject = ['app', 'fs']; export function apply(ctx) { const { version } = ctx.app; }`,
       }),
@@ -228,7 +234,7 @@ describe('配置声明的静态边界', () => {
     "export const config = defineConfig({ schema: { category: 'alice.sample' } });",
     "export const config = defineConfig({ category: 'alice.sample', ...other });",
   ])('不能静态核对就报错 %s', (source) => {
-    const problems = checkPlugins(fixture({ [configPath]: source }));
+    const problems = scanPlugins(fixture({ [configPath]: source }));
     expect(problems).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -256,10 +262,172 @@ describe('配置声明的静态边界', () => {
       'plugins/sample/src/shared/definition.ts':
         "export const config = defineConfig({ category: 'alice.sample' });",
     };
-    expect(checkPlugins(fixture(files))).toEqual(
+    expect(scanPlugins(fixture(files))).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ message: 'config 要在 src/shared/index.ts 按名字导出' }),
       ]),
     );
+  });
+});
+
+describe('审核回归：每条规则独立生效', () => {
+  const entryPath = 'plugins/sample/src/client/index.ts';
+  test('存量入口每个额外导出各占一处；增加 name 后基线失效', () => {
+    const source =
+      'export const inject = [];\nexport function apply(ctx) {}\nexport const first = 1;\nexport const second = 2;\nexport const third = 3;';
+    const baseline = { [`entry-exports|${entryPath}`]: 3 };
+    const found = scanPlugins(fixture({ [entryPath]: source }));
+    expect(
+      found.filter((problem) => problem.rule === 'entry-exports').map((problem) => problem.line),
+    ).toEqual([3, 4, 5]);
+    expect(comparePluginBaseline(found, baseline).failures).toEqual([]);
+    const added = scanPlugins(
+      fixture({
+        [entryPath]: `${source}\nexport const name = 'alice.sample';\nexport default {};`,
+      }),
+    );
+    expect(added.filter((problem) => problem.rule === 'entry-exports')).toHaveLength(5);
+    expect(comparePluginBaseline(added, baseline).failures).toHaveLength(1);
+  });
+  test('出厂项必须指向 plugins 下存在且 id 相同的清单', () => {
+    expect(
+      rulesOf({
+        'plugins/bundled.json': JSON.stringify({
+          formatVersion: 1,
+          plugins: [{ id: 'openatelier.missing', role: 'builtin', update: 'separate' }],
+        }),
+      }),
+    ).toContain('bundled-plugin');
+  });
+  test('第一次送 beta 前插件版本只能是 0.0.0', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/plugin.json': JSON.stringify({ ...VALID_MANIFEST, version: '0.1.0' }),
+      }),
+    ).toContain('initial-version');
+  });
+  test.each([
+    "const id = 'alice.sample';",
+    "const type = 'alice.sample/card';",
+    "import '@openatelier/plugin-sample';",
+  ])('公共层独立拦截 %s', (source) => {
+    expect(rulesOf({ 'packages/workbench/src/shell.ts': source })).toEqual(['public-plugin']);
+  });
+  test('自己前缀但未写入清单的模型类型也失败', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/src/client/models/card.ts':
+          "defineModel({ type: 'alice.sample/undeclared' });",
+      }),
+    ).toEqual(['component-type']);
+  });
+  test('defineModel 的裸 type 失败，MIME 不当成组件', () => {
+    expect(
+      rulesOf({ 'plugins/sample/src/client/models/card.ts': "defineModel({ type: 'bare' });" }),
+    ).toEqual(['component-type']);
+    expect(
+      rulesOf({
+        'plugins/sample/src/client/attachment.ts': "new Blob([text], { type: 'text/plain' });",
+      }),
+    ).toEqual([]);
+  });
+  test('后台半只认适用的服务；声明错半边服务仍报错', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/src/host/index.ts':
+          'export const inject = []; export function apply(ctx) { ctx.fs.read(); }',
+      }),
+    ).toEqual([]);
+    expect(
+      rulesOf({
+        'plugins/sample/src/host/index.ts':
+          "export const inject = ['components']; export function apply(ctx) {}",
+      }),
+    ).toEqual(['inject-unknown']);
+    expect(
+      rulesOf({
+        'plugins/sample/src/host/index.ts':
+          "export const inject = ['remote']; export function apply(ctx) { ctx.remote.provide(service); }",
+      }),
+    ).toEqual([]);
+  });
+  test.each([
+    ['export const inject = [];', 'entry-exports'],
+    ['export function apply(ctx) {}', 'entry-exports'],
+    ['export const inject = []; export function apply() {}', 'apply-parameters'],
+    ['export const inject = []; export function apply(ctx, ...rest) {}', 'apply-parameters'],
+    ['export const inject = []; export function apply(...ctx) {}', 'apply-parameters'],
+  ])('缺导出和参数形状独立拦截 %s', (source, rule) => {
+    expect(rulesOf({ [entryPath]: source })).toContain(rule);
+  });
+  test('基础方法不算服务，ctx 可选链仍需要注入', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/src/client/service.ts': 'ctx.effect(() => {}); ctx.on(event, listener);',
+      }),
+    ).toEqual([]);
+    const found = scanPlugins(
+      fixture({ 'plugins/sample/src/client/service.ts': 'ctx?.fs.read(); ctx.effect(() => {});' }),
+    );
+    expect(found).toEqual([
+      expect.objectContaining({ rule: 'inject-missing', message: expect.stringContaining('fs') }),
+    ]);
+  });
+  test('过高接口级别失败；示例目录不能冒用已有出厂身份', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/plugin.json': JSON.stringify({ ...VALID_MANIFEST, engines: { api: 999 } }),
+      }),
+    ).toContain('manifest');
+    expect(
+      rulesOf({
+        'plugins/bundled.json': JSON.stringify({
+          formatVersion: 1,
+          plugins: [{ id: 'openatelier.other', role: 'builtin', update: 'separate' }],
+        }),
+        'tests/fixtures/plugins/other/plugin.json': JSON.stringify({
+          ...VALID_MANIFEST,
+          id: 'openatelier.other',
+        }),
+        'tests/fixtures/plugins/other/package.json': '{}',
+      }),
+    ).toContain('reserved-namespace');
+  });
+  test.each(['packages/testkit/src/helper.ts', 'packages/workbench/src/shell.test.ts'])(
+    '公共层排除 %s',
+    (path) => {
+      expect(rulesOf({ [path]: "import '@openatelier/plugin-sample';" })).toEqual([]);
+    },
+  );
+  test.each([
+    ['navigator?.clipboard.writeText(text);', 'clipboard'],
+    ['navigator?.platform;', 'platform'],
+    ['navigator?.userAgent;', 'platform'],
+    ['globalThis?.openatelierDesktop;', 'entry-global'],
+  ])('可选链不绕过能力检查 %s', (source, rule) => {
+    expect(rulesOf({ 'plugins/sample/src/client/access.ts': source })).toEqual([rule]);
+  });
+  test('嵌套同名 inject 和 apply 不影响顶层声明，支持带类型的箭头函数', () => {
+    expect(
+      rulesOf({
+        [entryPath]:
+          'function helper() { const inject = 1; function apply() {} } export const inject = []; export const apply: Apply = (ctx) => {};',
+      }),
+    ).toEqual([]);
+  });
+  test('入口导出分别定位，缺注入指向声明行并说明使用位置', () => {
+    const found = scanPlugins(
+      fixture({
+        [entryPath]: '// 入口\nexport const inject = [];\nexport function apply(ctx) {}',
+        'plugins/sample/src/client/models/card.ts': '// 模型\nctx.fs.read();',
+      }),
+    );
+    expect(found).toEqual([
+      expect.objectContaining({
+        rule: 'inject-missing',
+        line: 2,
+        message: expect.stringContaining('models/card.ts:2'),
+      }),
+    ]);
   });
 });

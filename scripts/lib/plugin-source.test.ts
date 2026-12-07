@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { isProductSource, readSource } from './plugin-source.ts';
+import {
+  isProductSource,
+  readSource,
+  topLevelBindings,
+  topLevelConstants,
+  topLevelParameters,
+} from './plugin-source.ts';
 
 describe('源码词法扫描', () => {
   test('正则里的注释符号、井号不破坏扫描，也不陷入循环', () => {
@@ -26,4 +32,36 @@ describe('源码词法扫描', () => {
   ])('测试夹具不算产品源码 %s', (path) => {
     expect(isProductSource(path)).toBe(false);
   });
+});
+
+test.each([
+  ['&&', 'const matched = value && /`/.test(text);'],
+  ['||', 'const matched = value || /`/.test(text);'],
+  ['??', 'const matched = value ?? /`/.test(text);'],
+  ['{', 'if (value) { /`/.test(text); }'],
+  ['}', 'if (value) {} /`/.test(text);'],
+])('正则前缀 %s 不吞后续存储访问', (_prefix, expression) => {
+  const source = readSource('sample.ts', `${expression}\nlocalStorage.getItem('key');`);
+  expect(source.code).toContain('localStorage.getItem');
+});
+
+test('顶层解析共用导出位置、重导出、本地别名和 const 初始值', () => {
+  const source = readSource(
+    'entry.ts',
+    `function helper() { const inject = 1; }\nexport const inject: string[] = [], extra = 1;\nexport { actual as config } from './config.ts';\nexport const apply: Apply = (ctx) => {};`,
+  );
+  expect(
+    topLevelBindings(source, 'export').map(({ name, local, module }) => ({ name, local, module })),
+  ).toEqual([
+    { name: 'inject', local: 'inject', module: undefined },
+    { name: 'extra', local: 'extra', module: undefined },
+    { name: 'config', local: 'actual', module: './config.ts' },
+    { name: 'apply', local: 'apply', module: undefined },
+  ]);
+  expect(
+    topLevelConstants(source)
+      .find((item) => item.name === 'inject')
+      ?.initializer.map((token) => token.text),
+  ).toEqual(['[', ']']);
+  expect(topLevelParameters(source, 'apply')?.map((token) => token.text)).toEqual(['ctx']);
 });

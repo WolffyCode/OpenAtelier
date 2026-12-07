@@ -3,7 +3,7 @@
   "clipboard|plugins/agents/src/client/views/tree-view.tsx": 1,
   "clipboard|plugins/file-picker/src/client/views/file-actions.ts": 1,
   "clipboard|plugins/files/src/client/views/row-menu.tsx": 1,
-  "entry-exports|tests/fixtures/plugins/demo-renderers/src/client/index.ts": 1,
+  "entry-exports|tests/fixtures/plugins/demo-renderers/src/client/index.ts": 3,
   "inject-missing|plugins/agents/src/client/index.ts": 2,
   "inject-missing|plugins/file-picker/src/client/index.ts": 1,
   "inject-missing|plugins/files/src/client/index.ts": 2,
