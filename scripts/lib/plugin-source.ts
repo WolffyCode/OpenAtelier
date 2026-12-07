@@ -168,13 +168,24 @@ export function topLevelConstants(source: PluginSource): ConstantDeclaration[] {
   });
 }
 
+function constantStarts(tokens: readonly SourceToken[]): number[] {
+  const starts = [0];
+  let hasInitializer = false;
+  for (const index of topLevelTokenIndices(tokens)) {
+    const token = tokens[index]?.text;
+    if (token === '=') {
+      hasInitializer = true;
+    }
+    if (token === ',' && hasInitializer) {
+      starts.push(index + 1);
+      hasInitializer = false;
+    }
+  }
+  return starts;
+}
+
 function constantDeclarators(tokens: readonly SourceToken[]): ConstantDeclaration[] {
-  const starts = [
-    0,
-    ...topLevelTokenIndices(tokens)
-      .filter((index) => tokens[index]?.text === ',')
-      .map((index) => index + 1),
-  ];
+  const starts = constantStarts(tokens);
   return starts.flatMap((start, index) => {
     const end = starts[index + 1] === undefined ? tokens.length : (starts[index + 1] ?? 0) - 1;
     const declaration = tokens.slice(start, end);
@@ -196,15 +207,19 @@ function namedBindings(tokens: readonly SourceToken[], opening: number): SourceB
   const body = tokens.slice(opening + 1, end);
   const starts = [0, ...body.flatMap((token, index) => (token.text === ',' ? [index + 1] : []))];
   return starts.flatMap((start) => {
-    const local = body[start];
+    const [first, second] = body.slice(start);
+    const isTypeModifier =
+      first?.text === 'type' && second !== undefined && !['as', ','].includes(second.text);
+    const localIndex = start + (isTypeModifier ? 1 : 0);
+    const local = body[localIndex];
     if (local === undefined) {
       return [];
     }
-    const aliasTokens = body.slice(start + 1);
-    const alias = aliasTokens[0]?.text === 'as' ? aliasTokens[1] : local;
+    const aliasTokens = body.slice(localIndex + 1);
+    const alias = aliasTokens[0]?.text === 'as' ? (aliasTokens[1] ?? local) : local;
     return [
       {
-        name: alias?.text ?? local.text,
+        name: alias.text,
         local: local.text,
         start: local.start,
         ...(module === undefined ? {} : { module }),
@@ -269,3 +284,8 @@ export function topLevelParameters(
   }
   return tokens.slice(1, closingToken(tokens, 0));
 }
+
+/** defineConfig、defineModel 的第一个对象实参在调用词法单元中的位置。 */
+export const CALL_OBJECT_INDEX = 2;
+/** 从属性名越过冒号到属性值。 */
+export const AFTER_PROPERTY_COLON = 2;

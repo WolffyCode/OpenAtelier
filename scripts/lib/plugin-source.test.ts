@@ -65,3 +65,12 @@ test('顶层解析共用导出位置、重导出、本地别名和 const 初始�
   ).toEqual(['[', ']']);
   expect(topLevelParameters(source, 'apply')?.map((token) => token.text)).toEqual(['ctx']);
 });
+
+test('命名类型导出报真实名字，值名 type 不被当成修饰符', () => {
+  const source = readSource('entry.ts', 'export { type Foo, type Bar as Renamed, type as value };');
+  expect(topLevelBindings(source, 'export').map(({ name, local }) => ({ name, local }))).toEqual([
+    { name: 'Foo', local: 'Foo' },
+    { name: 'Renamed', local: 'Bar' },
+    { name: 'value', local: 'type' },
+  ]);
+});

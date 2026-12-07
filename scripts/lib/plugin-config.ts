@@ -1,6 +1,8 @@
 import { dirname, normalize } from 'node:path';
 import {
   closingToken,
+  CALL_OBJECT_INDEX,
+  AFTER_PROPERTY_COLON,
   topLevelBindings,
   topLevelConstants,
   topLevelTokenIndices,
@@ -9,9 +11,6 @@ import {
   type PluginSource,
   type SourceToken,
 } from './plugin-source.ts';
-
-const AFTER_PROPERTY_COLON = 2;
-const CALL_OBJECT_INDEX = 2;
 
 interface ConfigLookup {
   readonly sources: readonly PluginSource[];

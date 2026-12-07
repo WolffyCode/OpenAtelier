@@ -79,10 +79,7 @@ function usedServices(sources: readonly PluginSource[], side: PluginSide): Map<s
   const services = new Map<string, string>();
   for (const source of sources) {
     for (const { name, at } of serviceUsages(source)) {
-      if (
-        !isPluginServiceName(name) ||
-        !PLUGIN_SERVICES[name].side.some((value) => value === side)
-      ) {
+      if (!isServiceForSide(name, side)) {
         continue;
       }
       if (!services.has(name)) {
@@ -119,10 +116,7 @@ export function checkEntry(
   const used = usedServices(sources, side);
   problems.push(
     ...declared.flatMap((token): PluginProblem[] => {
-      if (
-        !isPluginServiceName(token.value) ||
-        !PLUGIN_SERVICES[token.value].side.some((value) => value === side)
-      ) {
+      if (!isServiceForSide(token.value, side)) {
         return [
           problemAt(entry, 'inject-unknown', [`这一半不能注入服务 ${token.value}`, token.start]),
         ];
@@ -156,4 +150,8 @@ export function checkEntry(
 
 function exportPosition(entry: PluginSource, name: string): number {
   return topLevelBindings(entry, 'export').find((binding) => binding.name === name)?.start ?? 0;
+}
+
+function isServiceForSide(name: string, side: PluginSide): boolean {
+  return isPluginServiceName(name) && PLUGIN_SERVICES[name].side.some((value) => value === side);
 }

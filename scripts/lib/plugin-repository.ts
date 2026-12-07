@@ -124,7 +124,13 @@ function checkPackage(root: string, directory: string): PluginProblem[] {
         ]
       : [];
   } catch (error) {
-    return [problemAt(source, 'package', `包声明读不出来：${String(error)}`)];
+    return [
+      problemAt(
+        source,
+        'package',
+        `包声明读不出来：${error instanceof Error ? error.message : String(error)}`,
+      ),
+    ];
   }
 }
 

@@ -431,3 +431,28 @@ describe('审核回归：每条规则独立生效', () => {
     ]);
   });
 });
+
+describe('复审回归：带泛型的类型注解', () => {
+  test('入口泛型中的逗号不是另一个声明', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/src/client/index.ts':
+          'export const inject = []; export const apply: Handler<Context, void> = (ctx) => {};',
+      }),
+    ).toEqual([]);
+  });
+  test('配置泛型中的逗号不丢失 config 导出', () => {
+    expect(
+      rulesOf({
+        'plugins/sample/src/shared/index.ts':
+          "export const config: ConfigDefinition<A, B> = defineConfig({ category: 'alice.sample' });",
+      }),
+    ).toEqual([]);
+  });
+  test('缺包声明的诊断不带重复 Error 前缀', () => {
+    const problems = scanPlugins(fixture({ 'plugins/sample/package.json': 'null' }));
+    expect(problems).toEqual([
+      expect.objectContaining({ rule: 'package', message: '包声明读不出来：包声明要是对象' }),
+    ]);
+  });
+});

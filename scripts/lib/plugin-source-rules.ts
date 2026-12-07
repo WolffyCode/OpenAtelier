@@ -1,6 +1,8 @@
 import { contributionIdsOf, isTypeId, type PluginManifest } from '@openatelier/sdk';
 import {
   closingToken,
+  CALL_OBJECT_INDEX,
+  AFTER_PROPERTY_COLON,
   topLevelTokenIndices,
   problemAt,
   type PluginProblem,
@@ -10,8 +12,6 @@ import {
 const BEFORE_COMPUTED_PROPERTY = 2;
 const BEFORE_CALL_ARGUMENT = 2;
 const BEFORE_PROPERTY_VALUE = 2;
-const CALL_OBJECT_INDEX = 2;
-const AFTER_PROPERTY_COLON = 2;
 const PACKAGE_SEGMENTS = 2;
 
 const FORBIDDEN_ACCESS = [
