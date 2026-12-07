@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { checkEntryName, copyName, spareName, stemLength } from './entry-name.ts';
+import { checkEntryName, copyName, spareName, stemLength } from './file-names.ts';
 
 const FOLDER = '未命名文件夹';
 const COPY_WORD = '副本';

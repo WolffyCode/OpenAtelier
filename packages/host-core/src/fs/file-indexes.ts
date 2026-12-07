@@ -1,7 +1,9 @@
 // 各个文件夹的文件清单（需求 0076）：第一次在一个文件夹里找时建，之后对整个文件夹开一个递归监听，变化攒一小会儿一批改；
-// 10 分钟没人找就放掉，同时最多留 8 份，多了先放最久没用的
+// 10 分钟没人找就放掉，同时最多留 8 份，多了先放最久没用的。文件服务自己改了盘上的东西不等监听报，直接记下；
+// 找之前先把攒着的变化改进去（需求 0079），刚改名、刚移到废纸篓的马上就找得到、找不到
 import { FS_FIND_DEFAULT, type FsKind } from '@openatelier/protocol';
 import type { HostTimers } from '../timers.ts';
+import { waitUnlessAborted } from './deadline.ts';
 import { FileIndex, type FoundItems } from './file-index.ts';
 import { existingDirectory, type PathEntryContext } from './path-entries.ts';
 
@@ -36,6 +38,8 @@ interface HeldIndex {
   /** 攒着还没改进清单的变化；`null` 是说不清哪里变了，要整个重建。 */
   pending: string[] | null;
   cancelFlush: (() => void) | null;
+  /** 正在改进清单的那一批（一批接一批，不并着改）；找之前等它。 */
+  applying: Promise<void>;
 }
 
 const IDLE_MS = 600_000;
@@ -62,6 +66,11 @@ export class FileIndexes {
     const root = await existingDirectory(input.root, this.options.entries);
     const held = this.hold(root);
     await held.index.whenReady(signal);
+    if (held.cancelFlush !== null) {
+      held.cancelFlush();
+      this.flush(root);
+    }
+    await waitUnlessAborted(held.applying, signal);
     return held.index.search({
       query: input.query,
       kinds: new Set(input.kinds ?? ALL_KINDS),
@@ -91,6 +100,7 @@ export class FileIndexes {
       lastUsedAt: timers.now(),
       pending: [],
       cancelFlush: null,
+      applying: Promise.resolve(),
     };
     this.held.set(root, held);
     // 建失败只会是被放掉了（停下了），下次找时从头建
@@ -98,6 +108,25 @@ export class FileIndexes {
     this.touch(root, held);
     this.releaseOldest();
     return held;
+  }
+
+  /**
+   * 文件服务自己改了盘上的这些路径（建、挪、拷、移到废纸篓，绝对路径）：包着它们的清单马上记下，下一次找时先改进去，
+   * 不等监听报（监听报得晚，刚改完马上找会找到旧的）。没有清单包着它们时什么都不做。
+   */
+  noteChanged(paths: readonly string[]): void {
+    const { path } = this.options.entries.rules;
+    for (const root of this.held.keys()) {
+      for (const changed of paths) {
+        const relative = path.relative(root, changed);
+        const isInside = !relative.startsWith('..') && !path.isAbsolute(relative);
+        if (relative === '') {
+          this.queue(root, null);
+        } else if (isInside) {
+          this.queue(root, relative);
+        }
+      }
+    }
   }
 
   private touch(root: string, held: HeldIndex): void {
@@ -151,8 +180,9 @@ export class FileIndexes {
     const changes = held.pending;
     held.pending = [];
     held.cancelFlush = null;
-    const applying = changes === null ? held.index.rebuild() : held.index.applyChanges(changes);
     // 改不进去（读盘出错、被放掉了）就整份放掉，下次找时从头建，不留一份对不上的清单
-    applying.catch(() => this.release(root));
+    held.applying = held.applying
+      .then(() => (changes === null ? held.index.rebuild() : held.index.applyChanges(changes)))
+      .catch(() => this.release(root));
   }
 }

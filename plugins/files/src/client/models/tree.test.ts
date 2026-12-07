@@ -1,66 +1,14 @@
-import { createRecordingOpen, createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
-import type { FilePicker, PickOptions } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { FILE_SCENE } from './file-scene.ts';
-import { createFakeHosts, createWatchableFiles, TEST_HOME, TEST_HOST } from './files-testing.ts';
-import { fileTreeModel } from './tree.ts';
-import type { FileTreeState } from './tree-state.ts';
-
-const ROOT = `${TEST_HOME}/app`;
-const SRC = `${ROOT}/src`;
-const ENTRIES: Readonly<Record<string, FakeEntrySpec>> = {
-  [`${ROOT}/README.md`]: 'file',
-  [`${ROOT}/.git/HEAD`]: 'file',
-  [`${ROOT}/docs/guide.md`]: 'file',
-  [`${SRC}/lib/a.ts`]: 'file',
-  [`${SRC}/index.ts`]: 'file',
-  [`${ROOT}/z-last.txt`]: 'file',
-};
-
-function names(state: FileTreeState): string[] {
-  return state.rows.map((row) => row.key.slice(ROOT.length + 1));
-}
-
-async function openTree(
-  options: { readonly isOnline?: boolean; readonly picked?: string | null } = {},
-) {
-  const files = createWatchableFiles(ENTRIES);
-  const hosts = createFakeHosts(options.isOnline ?? true);
-  const recording = createRecordingOpen();
-  const picks: PickOptions[] = [];
-  const filePicker: FilePicker = {
-    pick: (pickOptions) => {
-      picks.push(pickOptions);
-      const path = options.picked ?? null;
-      return Promise.resolve(path === null ? null : { hostId: TEST_HOST, paths: [path] });
-    },
-  };
-  const model = await createTestModel(
-    fileTreeModel,
-    {},
-    { fs: files.proxy, hosts: hosts.hosts, open: recording.open, filePicker },
-  );
-  return { model, files, hosts, requests: recording.requests, picks };
-}
-
-type Tree = Awaited<ReturnType<typeof openTree>>;
-
-async function openFolder(tree: Tree): Promise<void> {
-  await tree.model.dispatch('openFolder', { path: ROOT });
-  await vi.waitFor(() => expect(tree.model.getState().rows.length).toBeGreaterThan(0));
-}
-
-async function expandSrc(tree: Tree): Promise<void> {
-  await tree.model.dispatch('setExpanded', { path: SRC, isExpanded: true });
-  await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/index.ts'));
-}
+import { TEST_HOST } from './files-testing.ts';
+import { expandSrc, openFolder, openTree, ROOT, rowNames, SRC, type Tree } from './tree-testing.ts';
 
 describe('打开文件夹', () => {
   test('给了路径就打开它：文件夹在前，.git 不显示，名字由 host 给', async () => {
     const tree = await openTree();
     await openFolder(tree);
     const state = tree.model.getState();
-    expect(names(state)).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
+    expect(rowNames(state)).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
     expect(state.folder).toEqual({ hostId: TEST_HOST, path: ROOT, name: 'app' });
     expect(tree.files.watched()).toEqual([ROOT]);
   });
@@ -72,7 +20,7 @@ describe('打开文件夹', () => {
     expect(cancelled.model.getState().folder).toBeNull();
     const picked = await openTree({ picked: ROOT });
     await picked.model.dispatch('openFolder', {});
-    await vi.waitFor(() => expect(names(picked.model.getState())).toContain('README.md'));
+    await vi.waitFor(() => expect(rowNames(picked.model.getState())).toContain('README.md'));
   });
 
   test('host 还没连上时先不读，连上了再读，不先报「连不上」', async () => {
@@ -81,7 +29,7 @@ describe('打开文件夹', () => {
     await Promise.resolve();
     expect(tree.model.getState().listings.get(ROOT)).toBeUndefined();
     tree.hosts.setOnline(true);
-    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('README.md'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('README.md'));
   });
 
   test('读失败时记下原因；连不上导致的失败等连上后自己重读', async () => {
@@ -93,7 +41,7 @@ describe('打开文件夹', () => {
     );
     tree.files.fake.failWith('list', null);
     tree.hosts.setOnline(true);
-    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('README.md'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('README.md'));
   });
 });
 
@@ -102,7 +50,7 @@ describe('展开收起', () => {
     const tree = await openTree();
     await openFolder(tree);
     await expandSrc(tree);
-    expect(names(tree.model.getState())).toEqual([
+    expect(rowNames(tree.model.getState())).toEqual([
       'docs',
       'src',
       'src/lib',
@@ -115,7 +63,7 @@ describe('展开收起', () => {
     await vi.waitFor(() => expect(tree.model.getState().listings.get(SRC)?.isStale).toBe(true));
     expect(tree.files.watched()).toEqual([ROOT]);
     await tree.model.dispatch('setExpanded', { path: SRC, isExpanded: true });
-    expect(names(tree.model.getState())).toContain('src/index.ts');
+    expect(rowNames(tree.model.getState())).toContain('src/index.ts');
     await vi.waitFor(() => expect(tree.model.getState().listings.get(SRC)?.isStale).toBe(false));
   });
 
@@ -131,7 +79,7 @@ describe('展开收起', () => {
       ),
     );
     await tree.model.dispatch('collapseAll', {});
-    expect(names(tree.model.getState())).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
+    expect(rowNames(tree.model.getState())).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
   });
 });
 
@@ -159,7 +107,7 @@ describe('盘上的变化', () => {
     } as const;
     tree.files.push(SRC, { kind: 'upsert', entry: added });
     await vi.waitFor(() =>
-      expect(names(tree.model.getState())).toEqual([
+      expect(rowNames(tree.model.getState())).toEqual([
         'docs',
         'src',
         'src/lib',
@@ -170,7 +118,7 @@ describe('盘上的变化', () => {
       ]),
     );
     tree.files.push(ROOT, { kind: 'remove', path: `${ROOT}/docs` });
-    await vi.waitFor(() => expect(names(tree.model.getState())).not.toContain('docs'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).not.toContain('docs'));
     expect([...tree.model.getState().selection.selected]).toEqual([`${SRC}/index.ts`]);
   });
 
@@ -195,13 +143,13 @@ describe('键盘和打开', () => {
     await tree.model.dispatch('moveFocusBy', { offset: 1, isExtend: false });
     expect(focus()).toBe('src');
     await tree.model.dispatch('expandOrEnter', {});
-    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('src/lib'));
     await tree.model.dispatch('expandOrEnter', {});
     expect(focus()).toBe('src/lib');
     await tree.model.dispatch('collapseOrLeave', {});
     expect(focus()).toBe('src');
     await tree.model.dispatch('collapseOrLeave', {});
-    expect(names(tree.model.getState())).not.toContain('src/lib');
+    expect(rowNames(tree.model.getState())).not.toContain('src/lib');
     await tree.model.dispatch('moveFocusTo', { edge: 'last', isExtend: true });
     expect(focus()).toBe('z-last.txt');
     expect(tree.model.getState().selection.selected.size).toBe(3);
@@ -254,10 +202,10 @@ describe('目录树里找（需求 0078）', () => {
     const tree = await searchTree();
     await tree.model.dispatch('setSearchQuery', { query: 'index' });
     await vi.waitFor(() => expect(tree.model.getState().search?.phase).toBe('ready'));
-    expect(names(tree.model.getState())).toEqual(['src', 'src/index.ts']);
+    expect(rowNames(tree.model.getState())).toEqual(['src', 'src/index.ts']);
     expect(tree.model.getState().rows[1]).toMatchObject({ hits: [0, 1, 2, 3, 4] });
     await tree.model.dispatch('setSearchQuery', { query: '' });
-    expect(names(tree.model.getState())).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
+    expect(rowNames(tree.model.getState())).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
   });
 
   test('结果回来之前接着显示上一次的；新打的字盖过还没回来的那一次', async () => {
@@ -267,13 +215,13 @@ describe('目录树里找（需求 0078）', () => {
     await tree.model.dispatch('setSearchQuery', { query: 'guide' });
     expect(tree.model.getState().search?.phase).toBe('searching');
     await vi.waitFor(() => expect(tree.model.getState().search?.phase).toBe('ready'));
-    expect(names(tree.model.getState())).toEqual(['docs', 'docs/guide.md']);
+    expect(rowNames(tree.model.getState())).toEqual(['docs', 'docs/guide.md']);
   });
 
   test('退出搜索时键盘停着的那一项在树里展开上级、选中、要滚到眼前', async () => {
     const tree = await searchTree();
     await tree.model.dispatch('setSearchQuery', { query: 'a.ts' });
-    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib/a.ts'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('src/lib/a.ts'));
     await tree.model.dispatch('moveFocusTo', { edge: 'last', isExtend: false });
     await tree.model.dispatch('closeSearch', {});
     const state = tree.model.getState();
@@ -281,7 +229,7 @@ describe('目录树里找（需求 0078）', () => {
     expect([...state.expanded].toSorted()).toEqual([SRC, `${SRC}/lib`]);
     expect(state.selection.focus).toBe(`${SRC}/lib/a.ts`);
     expect(state.pendingReveal).toBe(`${SRC}/lib/a.ts`);
-    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib/a.ts'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('src/lib/a.ts'));
     await tree.model.dispatch('revealDone', {});
     expect(tree.model.getState().pendingReveal).toBeNull();
   });
@@ -289,7 +237,7 @@ describe('目录树里找（需求 0078）', () => {
   test('点结果里的文件夹是退出搜索、在树里定位它', async () => {
     const tree = await searchTree();
     await tree.model.dispatch('setSearchQuery', { query: 'lib' });
-    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib'));
+    await vi.waitFor(() => expect(rowNames(tree.model.getState())).toContain('src/lib'));
     await tree.model.dispatch('openRow', { path: `${SRC}/lib`, placement: 'rule' });
     expect(tree.model.getState()).toMatchObject({ search: null, pendingReveal: `${SRC}/lib` });
     expect(tree.model.getState().expanded.has(SRC)).toBe(true);
