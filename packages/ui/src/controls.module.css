@@ -7,7 +7,7 @@
   border-radius: var(--oa-radius);
   padding: 3px 10px;
   font-size: var(--oa-text-base);
-  line-height: 20px;
+  line-height: 1.5;
   color: var(--oa-fg);
   cursor: pointer;
   white-space: nowrap;
@@ -22,7 +22,7 @@
 .primary {
   background: var(--oa-accent);
   border-color: var(--oa-accent);
-  color: #fff;
+  color: var(--oa-on-accent);
 }
 .primary:hover {
   background: var(--oa-accent);
@@ -31,7 +31,7 @@
 .danger {
   background: var(--oa-danger-strong);
   border-color: var(--oa-danger-strong);
-  color: #fff;
+  color: var(--oa-on-accent);
 }
 .danger:hover {
   background: var(--oa-danger-strong);

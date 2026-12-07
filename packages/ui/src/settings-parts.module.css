@@ -15,7 +15,7 @@
 .title h2 {
   flex: 1;
   margin: 0;
-  font-size: 1.25em;
+  font-size: var(--oa-text-lg);
   line-height: 1.4;
   font-weight: 600;
 }
@@ -76,7 +76,7 @@
   cursor: pointer;
 }
 .linkRow:hover {
-  background: rgb(255 255 255 / 3.5%);
+  background: var(--oa-wash-1);
 }
 .linkRow[aria-current='true'] {
   background: var(--oa-selected);
@@ -90,7 +90,7 @@
 }
 .listItem {
   width: 100%;
-  height: 30px;
+  height: calc(var(--oa-row) + 4px);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -127,7 +127,7 @@
   font-size: var(--oa-text-sm);
   padding: 2px 7px;
   border-radius: 5px;
-  background: rgb(255 255 255 / 7%);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
   white-space: nowrap;
 }
@@ -136,7 +136,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--oa-project), white 22%);
+  background: color-mix(in srgb, var(--oa-project), var(--oa-fg) 22%);
 }
 .notice {
   display: flex;
@@ -157,18 +157,18 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: calc(var(--oa-row) + 2px);
   padding: 0 8px 0 11px;
   border: 0;
   border-radius: 7px;
-  background: rgb(255 255 255 / 7%);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
   white-space: nowrap;
   cursor: pointer;
 }
 .select:hover,
 .select[aria-expanded='true'] {
-  background: rgb(255 255 255 / 11%);
+  background: var(--oa-wash-3);
 }
 .switch {
   position: relative;
@@ -190,7 +190,7 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--oa-on-accent);
   transition: translate 0.16s var(--oa-ease);
 }
 .switch[aria-checked='true'] {
@@ -211,7 +211,7 @@
   overflow: hidden;
   border: 1px solid var(--oa-card-border);
   border-radius: 10px;
-  background: rgb(255 255 255 / 2%);
+  background: var(--oa-wash-1);
 }
 .panelHead {
   display: flex;
@@ -223,12 +223,12 @@
 .panelHead h3 {
   flex: 1;
   margin: 0;
-  font-size: 1em;
+  font-size: inherit;
   font-weight: 600;
 }
 .configKey {
   font-family: var(--oa-font-code);
-  font-size: 11.5px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 /* 表（需求 0081）：列头钉在上面，行之间细线，展开的一段跟它那一行连着 */
@@ -249,9 +249,9 @@
   color: var(--oa-fg-xmuted);
 }
 .table td {
-  height: 44px;
+  height: calc(var(--oa-row) + 18px);
   padding: 0 12px;
-  border-bottom: 1px solid rgb(255 255 255 / 4%);
+  border-bottom: 1px solid var(--oa-wash-1);
   vertical-align: middle;
 }
 .table th:first-child,
@@ -259,7 +259,7 @@
   padding-left: 18px;
 }
 .tableRow:hover {
-  background: rgb(255 255 255 / 3%);
+  background: var(--oa-wash-1);
 }
 .tableRow[aria-current='true'] {
   background: color-mix(in srgb, var(--oa-ring) 9%, transparent);

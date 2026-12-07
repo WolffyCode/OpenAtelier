@@ -29,7 +29,7 @@
   -webkit-app-region: no-drag;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--oa-scrim);
   display: grid;
   place-items: center;
 }
@@ -66,7 +66,7 @@
   align-items: center;
   gap: 10px;
   padding: 16px 18px;
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   color: var(--oa-fg-muted);
 }
 .dialog {
@@ -77,12 +77,12 @@
 }
 .dialogTitle {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--oa-text-lg);
   font-weight: 600;
 }
 .dialogBody {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   line-height: 1.7;
   color: var(--oa-fg-muted);
 }
@@ -90,7 +90,7 @@
   margin-top: 10px;
 }
 .dialogSectionHeading {
-  font-size: 11.5px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
   margin-bottom: 2px;
 }
@@ -99,7 +99,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   color: var(--oa-fg);
 }
 .dialogDot {
@@ -111,7 +111,7 @@
 }
 .dialogNote {
   margin: 10px 0 0;
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   line-height: 1.7;
   color: var(--oa-fg-muted);
 }
@@ -136,7 +136,7 @@
   border-radius: 9px;
   box-shadow: var(--oa-shadow-pop);
   padding: 7px 12px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
   display: flex;
   align-items: center;
   gap: 8px;

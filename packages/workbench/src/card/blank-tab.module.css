@@ -38,12 +38,16 @@
   border-radius: 14px;
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--oa-on-tile);
   /* 底色是卡片类型自己的颜色（行内样式），上面叠一层由亮到透明的光泽 */
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 62%);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--oa-on-tile) 26%, transparent),
+    transparent 62%
+  );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 2px 6px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 color-mix(in srgb, var(--oa-on-tile) 25%, transparent),
+    0 2px 6px var(--oa-shade);
   transition: transform 0.15s var(--oa-ease);
 }
 .tile:hover .tileIcon {
@@ -51,7 +55,7 @@
 }
 .tileName {
   max-width: 72px;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -64,5 +68,5 @@
   margin: auto;
   padding: 14px;
   color: var(--oa-fg-xmuted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-base);
 }
