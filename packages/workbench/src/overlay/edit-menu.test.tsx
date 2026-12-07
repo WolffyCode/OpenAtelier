@@ -74,7 +74,7 @@ function menuRows(): string[] {
     if (child.getAttribute('role') === 'separator') {
       return '---';
     }
-    const label = child.querySelector('span:not([class])')?.textContent ?? '';
+    const label = child.querySelector('[class*="_label_"]')?.textContent ?? '';
     const key = child.querySelector('[class*="_shortcut_"]')?.textContent;
     const off = child.getAttribute('aria-disabled') === 'true' ? '（灰）' : '';
     return `${label}${key === undefined ? '' : ` ${key}`}${off}`;

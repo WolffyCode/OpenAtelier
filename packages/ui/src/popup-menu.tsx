@@ -153,6 +153,19 @@ function ItemTrailer(props: { readonly item: Item }): ReactNode {
   );
 }
 
+const CLIPPABLE_TEXT = `.${styles.label}, .${styles.hint}`;
+
+/** 被省略了的名字、说明：鼠标停上去时用系统提示给出全文；放得下的不出提示，不然每一项停一下都冒提示。 */
+function titleClippedText(item: HTMLElement): void {
+  for (const text of item.querySelectorAll<HTMLElement>(CLIPPABLE_TEXT)) {
+    if (text.scrollWidth > text.clientWidth) {
+      text.setAttribute('title', text.textContent ?? '');
+    } else {
+      text.removeAttribute('title');
+    }
+  }
+}
+
 function ItemButton(props: {
   readonly item: Item;
   readonly isHot: boolean;
@@ -176,11 +189,14 @@ function ItemButton(props: {
       data-hot={props.isHot}
       data-danger={item.isDanger === true}
       tabIndex={-1}
-      onPointerEnter={(event) => props.onHover(item, event.currentTarget)}
+      onPointerEnter={(event) => {
+        titleClippedText(event.currentTarget);
+        props.onHover(item, event.currentTarget);
+      }}
       onClick={(event) => props.onPick(item, event.currentTarget)}
     >
       <ItemColumns item={item} columns={props.columns} />
-      <span>{item.label}</span>
+      <span className={styles.label}>{item.label}</span>
       <ItemTrailer item={item} />
     </button>
   );
