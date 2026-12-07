@@ -3,6 +3,9 @@ import { DEMO, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workb
 
 test.use({ locale: 'zh-CN' });
 
+// 页面上记「最近一次右键有没有被拦下」用的键
+const CONTEXT_MENU_PREVENTED = 'openatelierE2eContextMenuPrevented';
+
 test.describe('页签：新增和切换', () => {
   test('标题栏的「+」不弹菜单，直接加一个空白页签并切过去；点宫格的一格，它原地变成那种卡片', async ({
     page,
@@ -33,28 +36,56 @@ test.describe('页签：新增和切换', () => {
     );
   });
 
-  test('标题栏右键菜单：「新增页签」，以及当前页签的组件加进来的菜单项', async ({ page }) => {
+  test('页签的右键菜单（需求 0075）：标题栏空白处出当前页签的，分卡片的操作 → 页签自己的 → 关闭；右键哪个页签就是哪个的，「关闭其他页签」只留它', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 8 });
     await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(counter.cardId);
     await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
-    const menu = page.getByRole('menu', { name: '这张卡' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['新增页签', '清零']);
-    await menu.getByRole('menuitem', { name: '新增页签' }).click(WITHOUT_SCROLLING);
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      /^新增页签/u,
+      '联动设置…',
+      '固定',
+      '悬浮',
+      /^放大/u,
+      '清零',
+      /^关闭页签/u,
+      '关闭这张卡',
+    ]);
+    await menu.getByRole('menuitem', { name: /^新增页签/u }).click(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.componentsOf(counter.cardId))
       .toEqual([DEMO.counter, 'blank']);
-    const card = await workbench.cardState(counter.cardId);
-    expect(card.activeTabId).toBe(card.tabs[1]?.id);
-    // 当前页签换成了空白页签，菜单里就没有计数器的「清零」了。多了一个页签，页签条变长了，
-    // 原来那一点现在落在页签上，右键出来的是页签的菜单，所以重新量一下标题栏的空白处
-    const grabWithTwoTabs = await workbench.grabPoint(counter.cardId);
-    await workbench.mouse.click(grabWithTwoTabs.x, grabWithTwoTabs.y, { button: 'right' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['新增页签']);
-    await page.keyboard.press('Escape');
+    // 当前页签换成了空白页签；右键计数器那个页签，出的还是它自己的菜单，多了「关闭其他页签」
+    await workbench.tabButton(counter.tabId).click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await expect(menu.getByRole('menuitem', { name: '清零' })).toBeVisible();
+    await menu.getByRole('menuitem', { name: '关闭其他页签' }).click(WITHOUT_SCROLLING);
+    await expect.poll(() => workbench.componentsOf(counter.cardId)).toEqual([DEMO.counter]);
     await expect(menu).toHaveCount(0);
+  });
+
+  test('卡片内容里组件没处理的地方右键：不出菜单，浏览器自带的也拦下（需求 0075）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 8 });
+    await page.evaluate((key) => {
+      // 挂在 window 上：工作台在 document 上拦，冒泡到这里时已经有结果了
+      window.addEventListener('contextmenu', (event) =>
+        Reflect.set(window, key, event.defaultPrevented),
+      );
+    }, CONTEXT_MENU_PREVENTED);
+    const output = workbench.card(counter.cardId).getByRole('status', { name: '计数器' });
+    await output.click({ ...WITHOUT_SCROLLING, button: 'right' });
+    expect(await page.evaluate((key) => Reflect.get(window, key), CONTEXT_MENU_PREVENTED)).toBe(
+      true,
+    );
+    await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
   test('空白页签跟别的页签一样：拖出来变成一张卡，拖进别的卡合并，关掉不用确认', async ({

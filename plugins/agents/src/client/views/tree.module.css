@@ -100,6 +100,18 @@
   background: none;
   color: var(--oa-fg);
 }
+/* 框自己画了一圈；输入框拿着焦点时不再叠全局的焦点框（全局的 :focus-visible 排在后面，光写 outline: 0 压不住） */
+.searchInput:focus-visible {
+  outline: none;
+}
+/* 浏览器给搜索框自带一个清空的 ×，跟右边的「退出搜索」叠成两个；清空用 Esc */
+.searchInput::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+.searchClose {
+  flex: none;
+}
 
 .body {
   position: relative;

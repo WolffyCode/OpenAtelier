@@ -73,13 +73,6 @@ function askToConfirm(ui: UiState, onConfirm: () => void, isDanger = true): void
   });
 }
 
-function hotLabels(): (string | null)[] {
-  return items
-    .elements()
-    .filter((element) => element.getAttribute('data-hot') === 'true')
-    .map((element) => element.textContent);
-}
-
 describe('浮层定位', () => {
   test('弹层尽量放在锚点处；超出窗口就往回挪，整个弹层都看得见', () => {
     expect(fitIntoWindow({ x: 100, y: 120 }, { width: 200, height: 100 })).toEqual({
@@ -102,31 +95,45 @@ describe('浮层定位', () => {
 });
 
 describe('菜单', () => {
-  test('按打开时给的内容画出标题、菜单项和分隔线，弹在锚点处', async () => {
+  test('交给公共的弹出菜单画：菜单项、分隔线、图标、右边的说明，弹在锚点处；对着的东西开着时描线（需求 0075）', async () => {
     const ui = await renderOverlay();
-    openMenuWith(ui, [
-      { kind: 'heading', label: '这一组' },
-      { kind: 'item', id: 'first', label: '第一项', icon: 'star', onSelect: () => undefined },
-      { kind: 'separator' },
-      {
-        kind: 'item',
-        id: 'off',
-        label: '用不了',
-        meta: '说明',
-        isDisabled: true,
-        onSelect: () => undefined,
-      },
-    ]);
-    await expect.element(menu).toMatchTextContent('这一组第一项用不了说明');
-    await expect.element(page.getByRole('menuitem', { name: /用不了/ })).toBeDisabled();
+    const target = page.getByRole('button', { name: OUTSIDE_LABEL }).element();
+    if (!(target instanceof HTMLElement)) {
+      throw new Error('「外面」应该是一个按钮');
+    }
+    ui.openMenu({
+      anchor: { x: 200, y: 150 },
+      label: MENU_LABEL,
+      target,
+      entries: [
+        { kind: 'item', id: 'first', label: '第一项', icon: 'star', onSelect: () => undefined },
+        { kind: 'separator' },
+        {
+          kind: 'item',
+          id: 'off',
+          label: '用不了',
+          hint: '说明',
+          isDisabled: true,
+          onSelect: () => undefined,
+        },
+      ],
+    });
+    await expect.element(menu).toMatchTextContent('第一项用不了说明');
+    await expect
+      .element(page.getByRole('menuitem', { name: /用不了/ }))
+      .toHaveAttribute('aria-disabled', 'true');
     expect(items.elements()).toHaveLength(2);
-    // 弹出时有一下很短的位移动画，等它停下来再量
+    expect(target.dataset.menuTarget).toBe('true');
+    // 弹出时有一下很短的缩放动画，等它停下来再量
     await expect
       .poll(() => {
         const box = menu.element().getBoundingClientRect();
-        return { left: box.left, top: box.top };
+        return { left: Math.round(box.left), top: Math.round(box.top) };
       })
       .toEqual({ left: 200, top: 150 });
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => menu.elements()).toHaveLength(0);
+    expect(target.dataset.menuTarget).toBeUndefined();
   });
 
   test('点菜单项：执行它的动作，菜单随之关掉', async () => {
@@ -136,38 +143,6 @@ describe('菜单', () => {
     await userEvent.click(page.getByRole('menuitem', { name: '执行' }));
     expect(chosen).toHaveBeenCalledTimes(1);
     await expect.poll(() => menu.elements()).toHaveLength(0);
-  });
-
-  test('上下方向键在能点的项之间移动并绕回，回车执行当前那一项', async () => {
-    const ui = await renderOverlay();
-    const chosen = vi.fn<(id: string) => void>();
-    openMenuWith(ui, [
-      { kind: 'heading', label: '标题不参与' },
-      item('a', '甲', () => chosen('a')),
-      { kind: 'item', id: 'off', label: '用不了', isDisabled: true, onSelect: () => undefined },
-      item('b', '乙', () => chosen('b')),
-    ]);
-    await expect.poll(hotLabels).toEqual(['甲']);
-    await userEvent.keyboard('{ArrowDown}');
-    expect(hotLabels()).toEqual(['乙']);
-    await userEvent.keyboard('{ArrowDown}');
-    expect(hotLabels()).toEqual(['甲']);
-    await userEvent.keyboard('{ArrowUp}');
-    expect(hotLabels()).toEqual(['乙']);
-    await userEvent.keyboard('{Enter}');
-    expect(chosen.mock.calls).toEqual([['b']]);
-    expect(menu.elements()).toHaveLength(0);
-  });
-
-  test('一项都点不了时，方向键和回车都不出事', async () => {
-    const ui = await renderOverlay();
-    openMenuWith(ui, [
-      { kind: 'item', id: 'off', label: '用不了', isDisabled: true, onSelect: () => undefined },
-    ]);
-    await expect.element(menu).toBeInTheDocument();
-    await userEvent.keyboard('{ArrowDown}{Enter}');
-    expect(hotLabels()).toEqual([]);
-    await expect.element(menu).toBeInTheDocument();
   });
 
   test('点菜单外面、按 Esc 都关掉菜单，不执行任何一项', async () => {

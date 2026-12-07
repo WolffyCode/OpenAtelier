@@ -125,36 +125,6 @@ describe('新增页签', () => {
       .element(cardLocator(note).getByRole('group', { name: '选一种卡片' }))
       .toBeInTheDocument();
   });
-
-  test('右键标题栏：菜单里是「新增页签」，后面是当前页签的组件加的菜单项', async () => {
-    const { runtime, counter } = await renderTwoCards();
-    const tabId = cardStateOf(runtime, counter).activeTabId;
-    const content = runtime.tabContent(tabId);
-    if (content?.status !== 'ready') {
-      throw new Error('计数器还没建好');
-    }
-    await content.model.dispatch('increment', {});
-    await userEvent.click(headerOf(counter), { button: 'right' });
-    await expect.element(page.getByRole('menu', { name: '这张卡' })).toBeInTheDocument();
-    expect(menuItemTexts()).toEqual(['新增页签', '清零']);
-    await userEvent.click(page.getByRole('menuitem', { name: '清零' }));
-    await expect.element(cardLocator(counter).getByLabelText(COUNTER_LABEL)).toHaveTextContent('0');
-    await userEvent.click(headerOf(counter), { button: 'right' });
-    await userEvent.click(page.getByRole('menuitem', { name: '新增页签' }));
-    await expect
-      .poll(() => cardStateOf(runtime, counter).tabs.map((tab) => tab.kind))
-      .toEqual(['content', 'blank']);
-    expect(cardStateOf(runtime, counter).activeTabId).toBe(
-      cardStateOf(runtime, counter).tabs[1]?.id,
-    );
-  });
-
-  test('当前页签的组件没加菜单项时，右键菜单里只有「新增页签」', async () => {
-    const { note } = await renderTwoCards();
-    await userEvent.click(headerOf(note), { button: 'right' });
-    await expect.element(page.getByRole('menu', { name: '这张卡' })).toBeInTheDocument();
-    expect(menuItemTexts()).toEqual(['新增页签']);
-  });
 });
 
 describe('页签条', () => {
@@ -401,6 +371,15 @@ describe('窄卡的标题栏', () => {
     await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
     await expect.element(page.getByRole('menu', { name: '更多' })).toBeInTheDocument();
     expect(menuItemTexts()).toEqual(['新增页签', '固定', '悬浮', '放大']);
+  });
+
+  test('「⋯」点一下开、再点一下关（需求 0075）', async () => {
+    const { cardId } = await renderOneCard(NARROW_CARD);
+    const more = cardLocator(cardId).getByRole('button', { name: '更多' });
+    await userEvent.click(more);
+    await expect.element(page.getByRole('menu', { name: '更多' })).toBeInTheDocument();
+    await userEvent.click(more);
+    await expect.element(page.getByRole('menu', { name: '更多' })).not.toBeInTheDocument();
   });
 
   test('收进「⋯」的按钮从菜单里点照样管用：固定之后菜单里变成「取消固定」', async () => {

@@ -119,6 +119,43 @@ describe('组件', () => {
     ).toThrow('不存在的命令 missing');
   });
 
+  test('菜单项能分组、按状态列不列和能不能点、写快捷键、标红（需求 0075）', () => {
+    const component = defineComponent({
+      model: counter,
+      views: { web: view },
+      tab,
+      shortcuts: [{ id: 'reset', title: '清零', keys: ['Ctrl+0'], command: 'reset', input: {} }],
+      menus: [
+        {
+          id: 'reset',
+          title: '清零',
+          command: 'reset',
+          input: {},
+          group: 'edit',
+          when: (state) => state.count > 0,
+          isEnabled: (state) => state.count < 100,
+          shortcut: 'reset',
+          isDanger: true,
+        },
+      ],
+    });
+    const [reset] = component.menus;
+    expect(reset?.when?.({ count: 0 })).toBe(false);
+    expect(reset?.isEnabled?.({ count: 1 })).toBe(true);
+    expect(reset?.shortcut).toBe('reset');
+  });
+
+  test('菜单项的 shortcut 指向这个组件没声明的快捷键时报错', () => {
+    expect(() =>
+      defineComponent({
+        model: counter,
+        views: { web: view },
+        tab,
+        menus: [{ id: 'reset', title: '清零', command: 'reset', input: {}, shortcut: 'missing' }],
+      }),
+    ).toThrow('没声明的快捷键 missing');
+  });
+
   test('菜单项 id 重复、快捷键 id 重复时报错', () => {
     const reset = { command: 'reset', input: {} } as const;
     expect(() =>

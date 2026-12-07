@@ -22,7 +22,7 @@ function iconChoice(icon: string) {
   return page.getByRole('radio', { name: icon, exact: true });
 }
 
-async function openEditPanelFor(canvasName: string, item: '改名' | '换图标'): Promise<void> {
+async function openEditPanelFor(canvasName: string, item: '重命名…' | '换图标…'): Promise<void> {
   await userEvent.click(railButton(canvasName), { button: 'right' });
   await userEvent.click(page.getByRole('menuitem', { name: item }));
   await expect.element(editPanel()).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe('改名和换图标', () => {
   test('右键「改名」打开「画布名字和图标」面板，预填现在的名字和图标；只改名字时只发 renameCanvas', async () => {
     const runtime = await renderRail();
     const canvasId = await addCanvas(runtime, { name: '设计', icon: 'palette' });
-    await openEditPanelFor('设计', '改名');
+    await openEditPanelFor('设计', '重命名…');
     await expect.element(nameBox).toHaveValue('设计');
     await expect.element(nameBox).toHaveFocus();
     await expect.element(iconChoice('palette')).toHaveAttribute('aria-checked', 'true');
@@ -116,7 +116,7 @@ describe('改名和换图标', () => {
   test('右键「换图标」打开同一个面板；只换图标时只发 setCanvasIcon', async () => {
     const runtime = await renderRail();
     const firstCanvasId = runtime.canvasList.getState().activeCanvasId;
-    await openEditPanelFor('画布 1', '换图标');
+    await openEditPanelFor('画布 1', '换图标…');
     const dispatch = vi.spyOn(runtime.canvasList, 'dispatch');
     await userEvent.click(iconChoice('bug'));
     await userEvent.click(confirmButton);
@@ -129,7 +129,7 @@ describe('改名和换图标', () => {
 
   test('名字和图标都没改就确定：一条命令都不发', async () => {
     const runtime = await renderRail();
-    await openEditPanelFor('画布 1', '改名');
+    await openEditPanelFor('画布 1', '重命名…');
     const dispatch = vi.spyOn(runtime.canvasList, 'dispatch');
     await userEvent.click(confirmButton);
     await expect.element(editPanel()).not.toBeInTheDocument();
@@ -140,7 +140,7 @@ describe('改名和换图标', () => {
     const runtime = await renderRail();
     await addCanvas(runtime, { name: '设计' });
     await addCanvas(runtime, { name: '调试' });
-    await openEditPanelFor('设计', '改名');
+    await openEditPanelFor('设计', '重命名…');
     await expect.element(nameBox).toHaveAttribute('placeholder', '画布 2');
     await userEvent.fill(nameBox, '   ');
     await userEvent.click(confirmButton);
@@ -150,7 +150,7 @@ describe('改名和换图标', () => {
   test('面板开着时这张画布被删掉了，面板跟着关掉', async () => {
     const runtime = await renderRail();
     const canvasId = await addCanvas(runtime, { name: '设计' });
-    await openEditPanelFor('设计', '改名');
+    await openEditPanelFor('设计', '重命名…');
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId });
     await expect.element(editPanel()).not.toBeInTheDocument();
   });

@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -15,7 +16,7 @@ import { useTabNotice } from '../runtime-hooks.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
 import { useTabDisplay } from './tab-display.ts';
-import { useTabMenu } from './tab-menu.ts';
+import type { OpenTabMenu } from './tab-menu.ts';
 
 const TAB_ROLE = 'tab';
 const TABLIST_ROLE = 'tablist';
@@ -41,18 +42,25 @@ function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
   );
 }
 
+// 页签上点的右键是这个页签的菜单，不往上传给标题栏（那里出的是当前页签的）
+function openMenuOn(event: MouseEvent<HTMLElement>, tab: TabState, openTabMenu: OpenTabMenu): void {
+  event.preventDefault();
+  event.stopPropagation();
+  openTabMenu(tab, { x: event.clientX, y: event.clientY }, event.currentTarget);
+}
+
 function TabButton(props: {
   readonly tab: TabState;
   readonly isActive: boolean;
   readonly actions: CardActions;
   readonly onTabPointerDown: (event: PointerEvent<HTMLElement>, tab: TabState) => void;
+  readonly onTabMenu: OpenTabMenu;
 }): ReactNode {
   const { tab, actions } = props;
   const text = useText(messages);
   const display = useDisplayText();
   const tabDisplay = useTabDisplay(tab);
   const isLifted = useDrag((dragState) => dragState.liftedTabId === tab.id);
-  const openTabMenu = useTabMenu(tab, actions);
   const title = display(tabDisplay.title);
   return (
     <div
@@ -65,7 +73,7 @@ function TabButton(props: {
       title={title}
       onClick={() => actions.activateTab(tab)}
       onPointerDown={(event) => props.onTabPointerDown(event, tab)}
-      onContextMenu={openTabMenu}
+      onContextMenu={(event) => openMenuOn(event, tab, props.onTabMenu)}
     >
       <span className={styles.tabIcon}>
         <Icon name={tabDisplay.icon} size={TAB_ICON_SIZE} />
@@ -90,9 +98,11 @@ function TabButton(props: {
 }
 
 // 卡里只有一个页签时不画页签条，只显示图标和标题：拖它就是拖整张卡
-function SoleTabTitle(props: { readonly tab: TabState; readonly actions: CardActions }): ReactNode {
+function SoleTabTitle(props: {
+  readonly tab: TabState;
+  readonly onTabMenu: OpenTabMenu;
+}): ReactNode {
   const display = useDisplayText();
-  const openTabMenu = useTabMenu(props.tab, props.actions);
   const tabDisplay = useTabDisplay(props.tab);
   const title = display(tabDisplay.title);
   return (
@@ -100,7 +110,7 @@ function SoleTabTitle(props: { readonly tab: TabState; readonly actions: CardAct
       className={styles.soleTitle}
       title={title}
       data-sole-tab-id={props.tab.id}
-      onContextMenu={openTabMenu}
+      onContextMenu={(event) => openMenuOn(event, props.tab, props.onTabMenu)}
     >
       <span className={styles.tabIcon}>
         <Icon name={tabDisplay.icon} size={TAB_ICON_SIZE} />
@@ -176,6 +186,8 @@ export function TabStrip(props: {
   readonly card: CardState;
   readonly actions: CardActions;
   readonly onTabPointerDown: (event: PointerEvent<HTMLElement>, tab: TabState) => void;
+  /** 在页签上点右键：打开这个页签的菜单（需求 0075）。 */
+  readonly onTabMenu: OpenTabMenu;
 }): ReactNode {
   const { card } = props;
   const insertion = useDrag((dragState) =>
@@ -188,7 +200,7 @@ export function TabStrip(props: {
   if (card.tabs.length === 1 && soleTab !== undefined) {
     return (
       <div className={styles.tabs} data-tab-strip={card.id}>
-        <SoleTabTitle tab={soleTab} actions={props.actions} />
+        <SoleTabTitle tab={soleTab} onTabMenu={props.onTabMenu} />
       </div>
     );
   }
@@ -201,6 +213,7 @@ export function TabStrip(props: {
             isActive={tab.id === card.activeTabId}
             actions={props.actions}
             onTabPointerDown={props.onTabPointerDown}
+            onTabMenu={props.onTabMenu}
           />
         </TabInsertionWrapper>
       ))}

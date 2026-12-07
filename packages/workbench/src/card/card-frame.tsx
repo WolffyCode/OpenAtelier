@@ -12,10 +12,10 @@ import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { CardBox } from './card-box.tsx';
-import { useCardMenu } from './card-menu.ts';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
 import { TabBody } from './tab-body.tsx';
+import { useTabMenu } from './tab-menu.ts';
 import { TabStrip } from './tab-strip.tsx';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
@@ -36,6 +36,12 @@ export interface CardLayout {
   readonly isResizable: boolean;
 }
 
+// 页签条上的页签、只有一个页签时的标题，都按页签 id 标着（card/tab-strip.tsx）
+function tabElementIn(header: HTMLElement, tabId: string): HTMLElement | undefined {
+  const selector = `[data-tab-id="${tabId}"], [data-sole-tab-id="${tabId}"]`;
+  return header.querySelector<HTMLElement>(selector) ?? undefined;
+}
+
 function isOnControl(target: EventTarget, selector: string): boolean {
   return target instanceof Element && target.closest(selector) !== null;
 }
@@ -47,7 +53,7 @@ function CardHeader(props: {
 }): ReactNode {
   const { card, layout, actions } = props;
   const text = useText(messages);
-  const openMenu = useCardMenu(card, actions);
+  const openTabMenu = useTabMenu(card, layout.isMaximized);
   const startMove = useCardMove(card, actions);
   const startTabDrag = useTabDrag(card, actions);
   return (
@@ -65,12 +71,22 @@ function CardHeader(props: {
         }
       }}
       onContextMenu={(event) => {
+        // 标题栏空白处和按钮上：出当前页签的菜单，描线描在当前页签上
         event.preventDefault();
         event.stopPropagation();
-        openMenu({ x: event.clientX, y: event.clientY });
+        const activeTab = card.tabs.find((tab) => tab.id === card.activeTabId);
+        if (activeTab !== undefined) {
+          const anchor = { x: event.clientX, y: event.clientY };
+          openTabMenu(activeTab, anchor, tabElementIn(event.currentTarget, activeTab.id));
+        }
       }}
     >
-      <TabStrip card={card} actions={actions} onTabPointerDown={startTabDrag} />
+      <TabStrip
+        card={card}
+        actions={actions}
+        onTabPointerDown={startTabDrag}
+        onTabMenu={openTabMenu}
+      />
       <span className={styles.spacer} />
       {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
       <CardHeaderButtons card={card} isMaximized={layout.isMaximized} width={layout.pixels.width} />

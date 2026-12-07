@@ -1,56 +1,206 @@
-import type { TabState } from '@openatelier/client-core';
-import { useText } from '@openatelier/ui';
-import { useCallback, type MouseEvent } from 'react';
+import {
+  listTabMenuItems,
+  type CardState,
+  type TabContent,
+  type TabState,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import {
+  formatMessage,
+  SHELL_SHORTCUT_OWNER,
+  SHELL_SHORTCUTS,
+  type ShellShortcut,
+} from '@openatelier/sdk';
+import { useDisplayText, useText } from '@openatelier/ui';
+import { useCallback } from 'react';
 import { useLinks } from '../links/link-store.ts';
 import { messages } from '../messages.ts';
+import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
 import { useUi, type MenuEntry } from '../ui-store.ts';
-import type { CardActions } from './card-actions.ts';
+import { useWorkbench } from '../workbench-context.ts';
+import { useCardActions, type CardActions } from './card-actions.ts';
+import { useCardButtonActions, type CardButtonActions } from './header-buttons.tsx';
+import { currentTabState, readTabDisplay } from './tab-display.ts';
 
+const SEPARATOR: MenuEntry = { kind: 'separator' };
 const LINK_ICON = 'link';
-const CLOSE_ICON = 'x';
-const LINKS_ENTRY_ID = 'tab-links';
-const CLOSE_ENTRY_ID = 'tab-close';
 
-/** 页签的右键菜单：「联动设置…」只管这一个页签（空白页签不会打开东西，没有这一项），以及「关闭页签」。 */
-export function useTabMenu(
+/** 打开某个页签的右键菜单：`anchor` 是弹出的位置，`target` 是菜单对着的那个元素（页签、单页签的标题），开着时描一圈线。 */
+export type OpenTabMenu = (
   tab: TabState,
-  actions: CardActions,
-): (event: MouseEvent<HTMLElement>) => void {
-  const text = useText(messages);
-  const openMenu = useUi((state) => state.openMenu);
-  const openPanel = useLinks((state) => state.openPanel);
-  return useCallback(
-    (event: MouseEvent<HTMLElement>) => {
-      // 标题栏自己也有右键菜单，页签上点的不往上传
-      event.preventDefault();
-      event.stopPropagation();
-      const linkEntries: MenuEntry[] =
-        tab.kind === 'content'
-          ? [
-              {
-                kind: 'item',
-                id: LINKS_ENTRY_ID,
-                label: text.linksTabSettings,
-                icon: LINK_ICON,
-                onSelect: () => openPanel({ kind: 'tab', tabId: tab.id }),
-              },
-            ]
-          : [];
-      openMenu({
-        anchor: { x: event.clientX, y: event.clientY },
-        label: text.closeTab,
-        entries: [
-          ...linkEntries,
+  anchor: { readonly x: number; readonly y: number },
+  target: HTMLElement | undefined,
+) => void;
+
+/** 拼菜单要用的东西，打开菜单那一刻取。 */
+interface MenuContext {
+  readonly card: CardState;
+  readonly runtime: WorkbenchRuntime;
+  readonly actions: CardActions;
+  readonly buttons: CardButtonActions;
+  readonly text: ReturnType<typeof messages.pick>;
+  readonly display: ReturnType<typeof useDisplayText>;
+  readonly labelOf: ReturnType<typeof useShortcutLabeler>;
+  readonly openLinks: (tab: TabState) => void;
+}
+
+function shellKey(context: MenuContext, shortcut: ShellShortcut): string | undefined {
+  return context.labelOf(SHELL_SHORTCUT_OWNER, shortcut, SHELL_SHORTCUTS[shortcut].keys);
+}
+
+function buttonItem(
+  context: MenuContext,
+  id: keyof CardButtonActions,
+  shortcut?: ShellShortcut,
+): MenuEntry {
+  const button = context.buttons[id];
+  return {
+    kind: 'item',
+    id,
+    label: button.label,
+    icon: button.icon,
+    shortcutLabel: shortcut === undefined ? undefined : shellKey(context, shortcut),
+    onSelect: button.run,
+  };
+}
+
+// 第一段，卡片的操作：跟标题栏的按钮同一套名字、图标和做法；空白页签不会打开东西，没有联动设置
+function cardPart(context: MenuContext, tab: TabState): MenuEntry[] {
+  const links: MenuEntry[] =
+    tab.kind === 'content'
+      ? [
           {
             kind: 'item',
-            id: CLOSE_ENTRY_ID,
-            label: text.closeTab,
-            icon: CLOSE_ICON,
-            onSelect: () => actions.closeTab(tab),
+            id: 'links',
+            label: context.text.linksTabSettings,
+            icon: LINK_ICON,
+            onSelect: () => context.openLinks(tab),
           },
-        ],
+        ]
+      : [];
+  return [
+    buttonItem(context, 'newTab', 'newTab'),
+    ...links,
+    SEPARATOR,
+    buttonItem(context, 'pin'),
+    buttonItem(context, 'float'),
+    buttonItem(context, 'maximize', 'toggleMaximize'),
+  ];
+}
+
+function componentItem(
+  context: MenuContext,
+  content: Extract<TabContent, { status: 'ready' }>,
+  item: ReturnType<typeof listTabMenuItems>[number],
+): MenuEntry {
+  const { menu, isEnabled } = item;
+  const { component, model } = content;
+  const shortcut = component.shortcuts.find((each) => each.id === menu.shortcut);
+  return {
+    kind: 'item',
+    id: `component:${menu.id}`,
+    label: context.display(menu.title),
+    isDisabled: !isEnabled,
+    isDanger: menu.isDanger,
+    shortcutLabel:
+      shortcut === undefined
+        ? undefined
+        : context.labelOf(component.id, shortcut.id, shortcut.keys),
+    onSelect: () => context.actions.run(model.dispatch(menu.command, menu.input)),
+  };
+}
+
+// 第二段，这个页签自己的操作：它的组件在 menus 里声明、此刻该列的那些；跟上一项不同组的，中间一条分隔线
+function ownPart(context: MenuContext, tab: TabState): MenuEntry[] {
+  const content = context.runtime.tabContent(tab.id);
+  if (content?.status !== 'ready') {
+    return [];
+  }
+  const items = listTabMenuItems({
+    component: content.component,
+    state: content.model.getState(),
+    onError: (callbackName, error) =>
+      context.runtime.reportError(`页签 ${tab.id} 的 ${callbackName} 出错了`, error),
+  });
+  return items.flatMap((item, index) => {
+    const entry = componentItem(context, content, item);
+    const isNewGroup = index > 0 && items[index - 1]?.menu.group !== item.menu.group;
+    return isNewGroup ? [SEPARATOR, entry] : [entry];
+  });
+}
+
+// 第三段，关闭：关别的页签只在卡里不止一个页签时有
+function closePart(context: MenuContext, tab: TabState): MenuEntry[] {
+  const { card, actions, text } = context;
+  const closeOthers: MenuEntry[] =
+    card.tabs.length > 1
+      ? [
+          {
+            kind: 'item',
+            id: 'close-others',
+            label: text.closeOtherTabs,
+            onSelect: () => actions.closeOtherTabs(tab),
+          },
+        ]
+      : [];
+  return [
+    {
+      kind: 'item',
+      id: 'close-tab',
+      label: text.closeTab,
+      shortcutLabel: shellKey(context, 'closeTab'),
+      onSelect: () => actions.closeTab(tab),
+    },
+    ...closeOthers,
+    {
+      kind: 'item',
+      id: 'close-card',
+      label: text.closeCard,
+      onSelect: () => actions.closeCard(card),
+    },
+  ];
+}
+
+function tabMenuEntries(context: MenuContext, tab: TabState): MenuEntry[] {
+  const parts = [cardPart(context, tab), ownPart(context, tab), closePart(context, tab)];
+  return parts
+    .filter((part) => part.length > 0)
+    .flatMap((part, index) => (index === 0 ? part : [SEPARATOR, ...part]));
+}
+
+/**
+ * 页签的右键菜单（需求 0075），分三段：卡片的操作 → 这个页签自己的操作（组件的 menus）→ 关闭。
+ * 页签上、单页签的标题上、标题栏空白处和按钮上都出它（后两处是当前页签的）。
+ */
+export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
+  const { runtime } = useWorkbench();
+  const text = useText(messages);
+  const display = useDisplayText();
+  const actions = useCardActions();
+  const buttons = useCardButtonActions(card, isMaximized);
+  const labelOf = useShortcutLabeler();
+  const openPanel = useLinks((state) => state.openPanel);
+  const openMenu = useUi((state) => state.openMenu);
+  return useCallback<OpenTabMenu>(
+    (tab, anchor, target) => {
+      const context: MenuContext = {
+        card,
+        runtime,
+        actions,
+        buttons,
+        text,
+        display,
+        labelOf,
+        openLinks: (linked) => openPanel({ kind: 'tab', tabId: linked.id }),
+      };
+      const title = readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title;
+      openMenu({
+        anchor,
+        label: formatMessage(text.tabMenuOf, { title: display(title) }),
+        entries: tabMenuEntries(context, tab),
+        target,
       });
     },
-    [tab, actions, text, openMenu, openPanel],
+    [card, runtime, actions, buttons, text, display, labelOf, openPanel, openMenu],
   );
 }

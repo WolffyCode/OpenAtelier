@@ -1,10 +1,11 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { OpenFeedback } from './links/open-feedback.tsx';
+import { useNoBrowserMenu } from './overlay/browser-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { Rail } from './rail/rail.tsx';
@@ -42,13 +43,15 @@ export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
   const uiStore = useMemo(() => createUiStore(), []);
   const services = useMemo(() => ({ runtime, platform }), [runtime, platform]);
+  const windowRef = useRef<HTMLDivElement>(null);
+  useNoBrowserMenu(windowRef);
   return (
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
           <WorkbenchShortcuts keyboard={props.keyboard} onRecordingChange={props.onRecordingChange}>
             <ChatFallbackProvider view={RawChatItem}>
-              <div className={styles.window}>
+              <div ref={windowRef} className={styles.window}>
                 <Titlebar className={styles.titlebar} />
                 <Rail className={styles.rail} />
                 <ShownPage />

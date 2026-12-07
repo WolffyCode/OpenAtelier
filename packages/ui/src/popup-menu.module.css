@@ -2,7 +2,9 @@
 .layer {
   display: contents;
 }
+/* 菜单会伸进 Mac 客户端顶上那条拖动窗口的区域：不标 no-drag，按下去就是拖窗口 */
 .menu {
+  -webkit-app-region: no-drag;
   position: absolute;
   z-index: 10;
   min-width: 230px;
@@ -64,6 +66,29 @@
   flex: none;
   text-align: center;
   font-size: 11px;
+}
+.icon {
+  width: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--oa-fg-muted);
+}
+.item[data-hot='true'] .icon {
+  color: #fff;
+}
+.hint {
+  margin-left: auto;
+  padding-left: 18px;
+  font-size: var(--oa-font-size-small);
+  color: var(--oa-fg-xmuted);
+}
+.hint + .shortcut {
+  margin-left: 8px;
+  padding-left: 0;
+}
+.item[data-hot='true'] .hint {
+  color: #fff;
 }
 .shortcut {
   margin-left: auto;

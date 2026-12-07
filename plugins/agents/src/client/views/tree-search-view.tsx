@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, IconButton, joinClassNames, useText } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { keyActionOf, SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
@@ -9,6 +9,7 @@ import styles from './tree.module.css';
 
 const SEARCH_ICON = 14;
 const ROW_ICON = 14;
+const CLOSE_ICON = 'x';
 const SEARCH_TYPE = 'search';
 const OPTION_ROLE = 'option';
 const LISTBOX_ROLE = 'listbox';
@@ -21,9 +22,11 @@ export interface SearchBoxActions {
   readonly onOpen: () => void;
   /** Esc：有字先清空，没字再退出。 */
   readonly onEscape: () => void;
+  /** 框右边的「退出搜索」：直接回到树。焦点已经不在框里（点开了一个结果）时，靠它回去。 */
+  readonly onClose: () => void;
 }
 
-/** 顶上的搜索框：边打边筛；↑↓ 在结果里选、↩ 打开、Esc 先清空再退出，这几个键都不往外传。 */
+/** 顶上的搜索框：边打边筛；↑↓ 在结果里选、↩ 打开、Esc 先清空再退出，这几个键都不往外传；右边的 × 退出搜索。 */
 export function SearchBox(props: {
   readonly query: string;
   readonly actions: SearchBoxActions;
@@ -60,6 +63,13 @@ export function SearchBox(props: {
         value={query}
         onChange={(event) => actions.onQuery(event.target.value)}
         onKeyDown={handleKeyDown}
+      />
+      <IconButton
+        icon={CLOSE_ICON}
+        iconSize={SEARCH_ICON}
+        label={text.closeSearch}
+        className={styles.searchClose}
+        onClick={actions.onClose}
       />
     </div>
   );

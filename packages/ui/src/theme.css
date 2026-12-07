@@ -99,6 +99,12 @@ textarea {
   outline-offset: 1px;
   border-radius: 5px;
 }
+/* 右键菜单对着的那个东西（一行、一个页签）：开着菜单时描一圈线，选中不变（需求 0075，PopupMenu 的 target） */
+[data-menu-target='true'] {
+  outline: 1.5px solid var(--oa-project);
+  outline-offset: -1.5px;
+  border-radius: 5px;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

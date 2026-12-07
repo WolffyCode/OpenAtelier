@@ -242,6 +242,26 @@ test('搜索：⌘F 打开搜索框，按标题和项目名边打边筛、不分
   await expect(workbench.row(tree, conversationKeyOf(project.hostId, login.id))).toBeVisible();
 });
 
+test('搜索框只有一圈框；框右边「退出搜索」回到树，点开一个结果、焦点去了别处也能点它回来', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'search-exit'));
+  const hello = await putConversation(fakeHost, project, { title: 'Hello', minutesAgo: 1 });
+  await workbench.focusWithoutScrolling(workbench.row(tree, projectKeyOf(project)));
+  await page.keyboard.press('Meta+F');
+  const box = tree.card.getByRole('searchbox');
+  await expect(box).toBeFocused();
+  // 框自己画一圈；输入框拿着焦点时不能再叠一圈全局的焦点框
+  expect(await box.evaluate((input) => getComputedStyle(input).outlineStyle)).toBe('none');
+  await page.keyboard.type('hel');
+  await tree.card.getByRole('option', { name: /Hello/ }).click(WITHOUT_SCROLLING);
+  await tree.card.getByRole('button', { name: '退出搜索' }).click(WITHOUT_SCROLLING);
+  await expect(box).toHaveCount(0);
+  await expect(workbench.row(tree, conversationKeyOf(project.hostId, hello.id))).toBeVisible();
+});
+
 test('键盘：↑↓ 在行之间走，←→ 收起展开，在对话上 ← 回到它的项目；⇧F10 打开这一行的菜单，按字母选、Esc 关', async ({
   page,
 }) => {
