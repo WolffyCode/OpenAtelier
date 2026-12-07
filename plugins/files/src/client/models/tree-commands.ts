@@ -129,6 +129,71 @@ export const TREE_COMMANDS = {
     visibility: 'internal',
     risk: 'safe',
   },
+  beginCreate: {
+    input: z.object({ isFolder: z.boolean(), near: pathSchema.optional() }),
+    output: emptyOutput,
+    describe:
+      '新建文件或文件夹（需求 0079）：在 near 那一行（没给就是键盘停着的那一行）是文件夹时建在它里面、是文件时建在它旁边，多一行名字框；名字里写 a/b/c.ts 中间的文件夹一起建',
+    visibility: 'public',
+    risk: 'privileged',
+  },
+  beginRename: {
+    input: z.object({ path: pathSchema.optional() }),
+    output: emptyOutput,
+    describe: '改名：path 那一行（没给就是键盘停着的那一行）的名字变成名字框',
+    visibility: 'public',
+    risk: 'privileged',
+  },
+  setEditingName: {
+    input: z.object({ name: z.string() }),
+    output: emptyOutput,
+    describe: '名字框里的字变了：当场查能不能用（带不能用的字、重名）',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  commitEditing: {
+    input: z.object({ isLeaving: z.boolean().optional() }),
+    output: emptyOutput,
+    describe:
+      '定下名字框里的名字：新建或改名；名字不能用时留着名字框、标出为什么。isLeaving 是点了别处：名字不能用就不要了',
+    visibility: 'internal',
+    risk: 'privileged',
+  },
+  cancelEditing: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '不要名字框了：新建的不建，改名的不改',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  trashSelected: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '把选中的移到废纸篓（软件里没有找不回来的删除）',
+    visibility: 'public',
+    risk: 'destructive',
+  },
+  revealInFileManager: {
+    input: z.object({ path: pathSchema.optional() }),
+    output: emptyOutput,
+    describe: '在这台电脑的文件管理器里显示 path 那一项（没给就是键盘停着的那一行，Mac 上是访达）',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  copyFailed: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '拷贝路径没写进剪贴板：顶上提示一声',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  dismissNotice: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '关掉顶上「没能新建、改名、移到废纸篓、拷贝路径」这类提示',
+    visibility: 'internal',
+    risk: 'safe',
+  },
 } as const satisfies CommandSpecs;
 
 /** 目录树模型各条命令的实现。 */

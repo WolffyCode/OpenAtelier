@@ -42,6 +42,11 @@ export class TreeStore {
     this.sync(self.getState());
   }
 
+  /** 现在的状态；还没起来时为 `undefined`。命令里等完后台再改状态时用它，不用等之前拿到的旧状态。 */
+  current(): FileTreeState | undefined {
+    return this.self?.getState();
+  }
+
   /** 换上新状态，再按它订文件夹、读没读的。 */
   commit(next: FileTreeState): void {
     this.self?.setState(next);

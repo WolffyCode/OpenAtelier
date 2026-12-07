@@ -1,9 +1,8 @@
 // 名字框（照效果稿，新建和重命名共用，需求 0047）：新建是列表、图标的最前面多一项，重命名是那一项的名字原地变成输入框；
 // 扩展名以前的部分选着可以直接改；↩、点别处定下名字，Esc 不要了
-import { formatMessage, type FsEntry } from '@openatelier/sdk';
+import { formatMessage, spareName, stemLength, type FsEntry } from '@openatelier/sdk';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { PickerText } from '../../../i18n/messages.ts';
-import { spareName, stemLength } from '../models/entry-name.ts';
 import type { NameOutcome } from '../models/file-operations.ts';
 import { renameKeyCommand } from '../models/key-table.ts';
 import { isListed } from '../models/picker-loader.ts';

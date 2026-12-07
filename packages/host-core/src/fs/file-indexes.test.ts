@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { FileIndexes } from './file-indexes.ts';
@@ -53,13 +53,29 @@ describe('各个文件夹的文件清单', () => {
     await names(root, 'alpha');
     await writeFile(join(root, 'a', 'gamma.ts'), '');
     watchers.get(root)?.('a/gamma.ts');
-    expect(await names(root, 'gamma')).toEqual([]);
     timers.advance(BATCH_MS);
     await vi.waitFor(async () => expect(await names(root, 'gamma')).toEqual(['gamma.ts']));
     await writeFile(join(root, 'delta.ts'), '');
     watchers.get(root)?.(null);
     timers.advance(BATCH_MS);
     await vi.waitFor(async () => expect(await names(root, 'delta')).toEqual(['delta.ts']));
+  });
+
+  test('文件服务自己改的不等监听报，下一次找就对得上；攒着没到点的变化找之前先改进去（需求 0079）', async () => {
+    const { watchers, indexes, names } = setUp();
+    const root = await folderWith('a/alpha.ts', 'outside/skip.ts');
+    await names(root, 'alpha');
+    await rename(join(root, 'a', 'alpha.ts'), join(root, 'a', 'omega.ts'));
+    indexes.noteChanged([
+      join(root, 'a', 'alpha.ts'),
+      join(root, 'a', 'omega.ts'),
+      '/elsewhere/x.ts',
+    ]);
+    expect(await names(root, 'alpha')).toEqual([]);
+    expect(await names(root, 'omega')).toEqual(['omega.ts']);
+    await writeFile(join(root, 'a', 'gamma.ts'), '');
+    watchers.get(root)?.('a/gamma.ts');
+    expect(await names(root, 'gamma')).toEqual(['gamma.ts']);
   });
 
   test('10 分钟没人找就放掉、退订；最多留 8 份，多了先放最久没用的', async () => {

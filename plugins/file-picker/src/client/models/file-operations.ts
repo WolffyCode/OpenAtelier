@@ -1,13 +1,13 @@
 // 选择器动盘上东西的那一半（需求 0047）：新建、改名、剪贴板和粘贴、制作副本、移到废纸篓、在访达中显示。
 // 删东西只有移到废纸篓（需求 0071）。都经文件服务做（0046），做完把目录里多了、少了哪几项交给选择器的另一半去改状态
 import {
+  checkEntryName,
   RemoteError,
   type FsConflictPolicy,
   type FsEntry,
   type fsContract,
   type ServiceProxy,
 } from '@openatelier/sdk';
-import { checkEntryName } from './entry-name.ts';
 import {
   pasteModeOf,
   pasteStepOf,

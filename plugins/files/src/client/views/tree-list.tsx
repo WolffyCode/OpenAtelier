@@ -1,9 +1,17 @@
-// 树的行：只画看得见的那几十行；滚动时上级文件夹贴在顶上；方向键在行之间走
+// 树的行：只画看得见的那几十行；滚动时上级文件夹贴在顶上；方向键在行之间走；新建、改名时那一行是名字框，右键出这一行的菜单
 import type { ModelHandleOf } from '@openatelier/sdk';
-import { Icon, joinClassNames, subtleScrollbar, useScrollViewport, useText } from '@openatelier/ui';
+import {
+  Icon,
+  joinClassNames,
+  subtleScrollbar,
+  useScrollViewport,
+  useShortcut,
+  useText,
+} from '@openatelier/ui';
 import {
   useEffect,
   useRef,
+  useState,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
@@ -15,9 +23,12 @@ import { ROW_KEYS, TYPE_TO_FIND_RESET_MS } from '../models/tree-keys.ts';
 import type { EntryRow, TreeRow } from '../models/tree-rows.ts';
 import type { FileTreeState } from '../models/tree-state.ts';
 import { ROW_HEIGHT, rowsInView, scrollTopToReveal, stickyRows } from '../models/visible-range.ts';
+import type { TreeEditing } from '../models/tree-edit.ts';
 import { FileIcon } from './file-icon.tsx';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
+import { NameBox } from './name-box.tsx';
+import { copySelectedPaths, RowMenu, type OpenRowMenu } from './row-menu.tsx';
 
 /** 目录树模型的句柄。 */
 export type FileTreeHandle = ModelHandleOf<FileTreeModel>;
@@ -124,9 +135,21 @@ function Twisty(props: { readonly row: EntryRow }): ReactNode {
   );
 }
 
-function RowContent(props: { readonly row: TreeRow }): ReactNode {
+/** 一行里画什么；`naming` 给了就是这一行正在起名字（新建的那一行、改名的那一行），名字换成名字框。 */
+function RowContent(props: {
+  readonly row: TreeRow;
+  readonly naming?: { readonly model: FileTreeHandle; readonly editing: TreeEditing } | undefined;
+}): ReactNode {
   const text = useText(messages);
-  const { row } = props;
+  const { row, naming } = props;
+  if (row.kind === 'draft') {
+    return (
+      <>
+        <span className={styles.twisty} />
+        {naming === undefined ? null : <NameBox model={naming.model} editing={naming.editing} />}
+      </>
+    );
+  }
   if (row.kind === 'failure') {
     return (
       <>
@@ -137,6 +160,14 @@ function RowContent(props: { readonly row: TreeRow }): ReactNode {
       </>
     );
   }
+  if (naming !== undefined) {
+    return (
+      <>
+        <Twisty row={row} />
+        <NameBox model={naming.model} editing={naming.editing} />
+      </>
+    );
+  }
   return (
     <>
       <Twisty row={row} />
@@ -144,6 +175,18 @@ function RowContent(props: { readonly row: TreeRow }): ReactNode {
       <HighlightedName name={row.entry.name} hits={row.hits} />
     </>
   );
+}
+
+// 这一行是不是正在起名字的那一行：新建时是名字框那一行，改名时是被改的那一行
+function namingOf(
+  model: FileTreeHandle,
+  state: FileTreeState,
+  row: TreeRow,
+): { readonly model: FileTreeHandle; readonly editing: TreeEditing } | undefined {
+  const { editing } = state;
+  const isDraftRow = editing?.kind === 'create' && row.kind === 'draft';
+  const isRenamedRow = editing?.kind === 'rename' && row.key === editing.path;
+  return editing !== null && (isDraftRow || isRenamedRow) ? { model, editing } : undefined;
 }
 
 function isSelectedAt(state: FileTreeState, index: number): boolean {
@@ -166,8 +209,33 @@ function clickHandler(model: FileTreeHandle, row: TreeRow): (event: MouseEvent) 
   };
 }
 
-function TreeRowView(props: TreeProps & { readonly index: number }): ReactNode {
-  const { model, state, index } = props;
+function contextMenuHandler(
+  model: FileTreeHandle,
+  state: FileTreeState,
+  target: { readonly row: TreeRow; readonly openMenu: (menu: OpenRowMenu) => void },
+): (event: MouseEvent<HTMLElement>) => void {
+  return (event) => {
+    const { row, openMenu } = target;
+    // 不管有没有菜单都拦掉，外壳就不再拿这次右键出卡片的菜单（需求 0075 的规矩）
+    event.preventDefault();
+    if (row.kind !== 'entry') {
+      return;
+    }
+    // 右键没选中的行先只选中它；右键选中的行不动选中，菜单对着它，移到废纸篓对着整个选中（照 VS Code）
+    if (!state.selection.selected.has(row.key)) {
+      void model.dispatch('clickRow', { path: row.key, isToggle: false, isRange: false });
+    }
+    openMenu({ row, anchor: { x: event.clientX, y: event.clientY }, target: event.currentTarget });
+  };
+}
+
+function TreeRowView(
+  props: TreeProps & {
+    readonly index: number;
+    readonly openMenu: (menu: OpenRowMenu) => void;
+  },
+): ReactNode {
+  const { model, state, index, openMenu } = props;
   const row = state.rows[index];
   if (row === undefined) {
     return null;
@@ -190,9 +258,10 @@ function TreeRowView(props: TreeProps & { readonly index: number }): ReactNode {
       // ⇧ 点连选时浏览器会顺手选中一段文字，按下时拦掉
       onMouseDown={(event) => event.shiftKey && event.preventDefault()}
       onClick={clickHandler(model, row)}
+      onContextMenu={contextMenuHandler(model, state, { row, openMenu })}
     >
       <Guides depth={row.depth} />
-      <RowContent row={row} />
+      <RowContent row={row} naming={namingOf(model, state, row)} />
     </div>
   );
 }
@@ -244,6 +313,7 @@ const KEY_ACTIONS: Readonly<Record<string, KeyAction>> = {
   [ROW_KEYS.expand]: (model) => model.dispatch('expandOrEnter', {}),
   [ROW_KEYS.collapse]: (model) => model.dispatch('collapseOrLeave', {}),
   [ROW_KEYS.open]: (model) => model.dispatch('openFocused', { placement: 'rule' }),
+  [ROW_KEYS.rename]: (model) => model.dispatch('beginRename', {}),
 };
 
 /** 打字定位攒着的字和最后一次打字的时刻。 */
@@ -299,33 +369,46 @@ export function TreeList(props: TreeProps): ReactNode {
   const range = rowsInView(state.rows.length, viewport);
   const sticky = stickyRows(state.rows, viewport.scrollTop);
   const typedTextRef = useRef<TypedText>({ typed: '', at: 0 });
+  const [menu, setMenu] = useState<OpenRowMenu | null>(null);
   useReveal(model, state, scrollerRef);
+  // 没选中时不接，按键照旧往外走
+  const hasSelection = state.selection.selected.size > 0;
+  useShortcut('copyPath', hasSelection ? () => copySelectedPaths(model, state) : undefined);
   const pageSize = Math.max(1, Math.floor(viewport.height / ROW_HEIGHT) - 1);
   const indexes = Array.from(
     { length: range.end - range.first },
     (_unused, offset) => range.first + offset,
   );
   return (
-    <div
-      ref={scrollerRef}
-      role={TREE_ROLE}
-      aria-label={text.treeLabel}
-      aria-multiselectable
-      tabIndex={0}
-      className={joinClassNames(styles.scroller, subtleScrollbar)}
-      onKeyDown={(event) => handleKey(event, { model, pageSize, typedText: typedTextRef.current })}
-    >
-      <StickyRows model={model} state={state} indexes={sticky} scrollerRef={scrollerRef} />
-      <div className={styles.canvas} style={{ height: range.totalHeight }}>
-        {indexes.map((index) => (
-          <TreeRowView
-            key={state.rows[index]?.key ?? index}
-            model={model}
-            state={state}
-            index={index}
-          />
-        ))}
+    <>
+      <div
+        ref={scrollerRef}
+        role={TREE_ROLE}
+        aria-label={text.treeLabel}
+        aria-multiselectable
+        tabIndex={0}
+        className={joinClassNames(styles.scroller, subtleScrollbar)}
+        onKeyDown={(event) =>
+          handleKey(event, { model, pageSize, typedText: typedTextRef.current })
+        }
+      >
+        <StickyRows model={model} state={state} indexes={sticky} scrollerRef={scrollerRef} />
+        <div className={styles.canvas} style={{ height: range.totalHeight }}>
+          {indexes.map((index) => (
+            <TreeRowView
+              key={state.rows[index]?.key ?? index}
+              model={model}
+              state={state}
+              index={index}
+              openMenu={setMenu}
+            />
+          ))}
+        </div>
       </div>
-    </div>
+      {/* 菜单放在滚动区外面，不跟着行滚、不被滚动区裁掉 */}
+      {menu === null ? null : (
+        <RowMenu model={model} state={state} menu={menu} onClose={() => setMenu(null)} />
+      )}
+    </>
   );
 }

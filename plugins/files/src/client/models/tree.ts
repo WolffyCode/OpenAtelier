@@ -9,6 +9,7 @@ import {
 } from '@openatelier/sdk';
 import { messages } from '../../../i18n/messages.ts';
 import { FILE_SCENE } from './file-scene.ts';
+import { editCommands } from './edit-commands.ts';
 import { closedSearch, searchCommands } from './search-commands.ts';
 import { TREE_COMMANDS, type TreeCommands } from './tree-commands.ts';
 import type { EntryRow } from './tree-rows.ts';
@@ -267,6 +268,7 @@ export const fileTreeModel = defineModel({
         ...moveCommands(),
         ...arrowCommands(store),
         ...searchCommands(store),
+        ...editCommands(ctx, store),
       },
     };
   },

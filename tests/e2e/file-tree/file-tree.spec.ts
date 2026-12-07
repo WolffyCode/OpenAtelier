@@ -1,5 +1,6 @@
-// 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+// 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧；
+// 新建、改名（需求 0079）。移到废纸篓、在访达中显示会动到这台电脑真的废纸篓、会弹访达，只在单测里对假文件服务测
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
@@ -235,12 +236,12 @@ test('树里直接打字定位到名字开头对上的那一行（需求 0078）
   await expect(workbench.row(opened, 'README.md')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('页签菜单：没打开文件夹时只有「打开文件夹…」，打开了还有搜、全部收起、刷新（需求 0078）', async ({
+test('页签菜单：没打开文件夹时只有「打开文件夹…」，打开了还有新建、搜、全部收起、刷新（需求 0078、0079）', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
   const opened = await workbench.openTree();
-  const ownItems = ['打开文件夹…', '在目录树里搜', '全部收起', '刷新'];
+  const ownItems = ['打开文件夹…', '新建文件…', '新建文件夹…', '在目录树里搜', '全部收起', '刷新'];
   const shownOwnItems = async () => {
     const grab = await workbench.grabPoint(opened.cardId);
     await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
@@ -252,6 +253,76 @@ test('页签菜单：没打开文件夹时只有「打开文件夹…」，打�
   await workbench.openFolder(opened, await makeProject('menu'));
   await expect(workbench.row(opened, 'README.md')).toBeVisible();
   expect(await shownOwnItems()).toEqual(ownItems);
+});
+
+test('右键一行出它的菜单、对着它描一圈线；重命名时先选中扩展名前面那一段，↩ 定下（需求 0079）', async ({
+  page,
+}) => {
+  const folder = await makeProject('rename');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  const readme = workbench.row(opened, 'README.md');
+  await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
+  const menu = page.getByRole('menu', { name: '「README.md」的操作' });
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    /^打开/,
+    /^在新卡片中打开/,
+    /^新建文件…/,
+    /^新建文件夹…/,
+    /^在访达中显示/,
+    /^拷贝路径/,
+    /^重命名…/,
+    /^移到废纸篓/,
+  ]);
+  await expect(readme).toHaveAttribute('data-menu-target', 'true');
+  await expect(readme).toHaveAttribute('aria-selected', 'true');
+  await menu.getByRole('menuitem', { name: /^重命名…/ }).click(WITHOUT_SCROLLING);
+  const nameBox = opened.tree.getByRole('textbox');
+  await expect(nameBox).toBeFocused();
+  await expect(nameBox).toHaveValue('README.md');
+  const selected = await nameBox.evaluate((input: HTMLInputElement) => [
+    input.selectionStart,
+    input.selectionEnd,
+  ]);
+  expect(selected).toEqual([0, 'README'.length]);
+  await page.keyboard.type('GUIDE');
+  await page.keyboard.press('Enter');
+  await expect(workbench.row(opened, 'GUIDE.md')).toHaveAttribute('aria-selected', 'true');
+  await expect(workbench.row(opened, 'README.md')).toHaveCount(0);
+  await expect(readFile(join(folder, 'GUIDE.md'), 'utf8')).resolves.toContain('第二行');
+});
+
+test('在文件夹上右键新建文件：名字里写 a/b.md 中间的文件夹一起建，建好打开；⇧⌘N 新建文件夹，重名时说明、Esc 不建（需求 0079）', async ({
+  page,
+}) => {
+  const folder = await makeProject('create');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'docs').click({ ...WITHOUT_SCROLLING, button: 'right' });
+  await page.getByRole('menuitem', { name: /^新建文件…/ }).click(WITHOUT_SCROLLING);
+  const nameBox = opened.tree.getByRole('textbox');
+  await expect(nameBox).toBeFocused();
+  await page.keyboard.type('notes/today.md');
+  await page.keyboard.press('Enter');
+  await expect(workbench.row(opened, 'today.md')).toHaveAttribute('aria-selected', 'true');
+  await expect(workbench.row(opened, 'notes')).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
+  await expect(readFile(join(folder, 'docs', 'notes', 'today.md'), 'utf8')).resolves.toBe('');
+
+  await workbench.row(opened, 'README.md').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Shift+Meta+N');
+  await expect(nameBox).toBeFocused();
+  await page.keyboard.type('src');
+  await page.keyboard.press('Enter');
+  await expect(opened.tree.getByRole('alert')).toHaveText('这里已经有同名的了');
+  await page.keyboard.press('Escape');
+  await expect(nameBox).toHaveCount(0);
+  await expect(opened.tree).toBeFocused();
+  await page.keyboard.press('Shift+Meta+N');
+  await page.keyboard.type('assets');
+  await page.keyboard.press('Enter');
+  await expect(workbench.row(opened, 'assets')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('盘上加了、删了展开着的文件夹里的东西，树里跟着变', async ({ page }) => {
