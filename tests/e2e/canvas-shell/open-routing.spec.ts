@@ -286,7 +286,11 @@ test.describe('页签跳转规则', () => {
     // 又会滚回当前页签），再只把页签条滚到它，不动画布
     await workbench.boxOf(readmeTab);
     await readmeTab.evaluate((element) => {
-      element.parentElement?.scrollTo({ left: element.offsetLeft });
+      const strip = element.parentElement;
+      if (strip !== null) {
+        strip.scrollLeft +=
+          element.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+      }
     });
     await readmeTab.getByRole('button', { name: /关闭页签/ }).click(WITHOUT_SCROLLING);
     await expect(workbench.confirmDialog).toHaveCount(0);
