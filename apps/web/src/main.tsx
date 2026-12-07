@@ -10,10 +10,13 @@ import {
 import * as agents from '@openatelier/plugin-agents';
 import * as chatRenderers from '@openatelier/plugin-chat-renderers';
 import * as filePicker from '@openatelier/plugin-file-picker';
+import * as files from '@openatelier/plugin-files';
 import * as settings from '@openatelier/plugin-settings';
 import {
   clientIdSchema,
   generalConfig,
+  type Context,
+  type KeyboardPlatform,
   type KeyboardSettings,
   type Locale,
   type PlatformCapabilities,
@@ -106,6 +109,15 @@ function installFullScreen(root: ClientRoot, keyboard: LiveValue<KeyboardSetting
   );
 }
 
+/** 产品自带的插件：对话、渲染器、文件选择器、目录树、系统的设置页签。正式构建和测试构建都装。 */
+function installProductPlugins(root: Context, keyboardPlatform: KeyboardPlatform): void {
+  root.plugin(agents);
+  root.plugin(chatRenderers);
+  root.plugin(filePicker);
+  root.plugin(files);
+  root.plugin(settings, { appVersion: manifest.version, keyboardPlatform });
+}
+
 async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
@@ -129,10 +141,7 @@ async function start(): Promise<void> {
     appVersion: manifest.version,
     startupCanvas: config.get(generalConfig).startup,
   });
-  root.plugin(agents);
-  root.plugin(chatRenderers);
-  root.plugin(filePicker);
-  root.plugin(settings, { appVersion: manifest.version, keyboardPlatform });
+  installProductPlugins(root, keyboardPlatform);
   // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
   const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();
   if (localHost !== undefined) {

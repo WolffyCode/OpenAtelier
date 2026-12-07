@@ -1,0 +1,240 @@
+// 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
+import { expect, test, type Page } from '@playwright/test';
+import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { FileTreePage } from './file-tree-page.ts';
+
+let host: HostProcess;
+// 一行 22 像素，卡片 14 行高：一屏画几十行，加上下多画的也远不到 100 行
+const MAX_DRAWN_ROWS = 100;
+const BIG_FOLDER_SIZE = 10_000;
+// 比 5 MB 的上限多一点
+const BIG_TEXT_BYTES = 5_300_000;
+const STICKY_FILES = 200;
+const STICKY_TEST_ID = 'sticky-row';
+// fillDirectory 建的是 file-0.txt 到 file-9999.txt，按自然顺序最后一个是它
+const BIG_FOLDER_LAST = 'file-9999.txt';
+// 建一万个文件在忙的机器上要几秒
+const BIG_FOLDER_TIMEOUT_MS = 60_000;
+
+// 断言按中文界面写
+test.use({ locale: 'zh-CN' });
+
+test.beforeAll(async () => {
+  test.setTimeout(HOST_START_TIMEOUT_MS);
+  host = await startPickerHost();
+});
+
+test.afterAll(async () => {
+  await host.stop();
+});
+
+/** 一个小项目：两个文件夹（src 里有文件）、几个文件，还有不显示的 .git 和 .DS_Store。 */
+async function makeProject(name: string): Promise<string> {
+  const folder = join(host.userHome, name);
+  await mkdir(join(folder, 'src', 'deep'), { recursive: true });
+  await mkdir(join(folder, 'docs'));
+  await mkdir(join(folder, '.git'));
+  await writeFile(join(folder, '.DS_Store'), '');
+  await writeFile(join(folder, '.env'), 'KEY=1');
+  await writeFile(join(folder, 'README.md'), '# 你好\n第二行\n');
+  await writeFile(join(folder, 'file10.txt'), '10');
+  await writeFile(join(folder, 'file2.txt'), '2');
+  await writeFile(join(folder, 'logo.png'), new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]));
+  await writeFile(join(folder, 'src', 'index.ts'), 'export {};\n');
+  await writeFile(join(folder, 'src', 'deep', 'a.ts'), '');
+  return folder;
+}
+
+async function openConnected(page: Page): Promise<FileTreePage> {
+  const workbench = new FileTreePage(page, host);
+  await workbench.connect();
+  return workbench;
+}
+
+test('新开的卡没有文件夹：只有说明和「打开文件夹…」', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree();
+  await expect(opened.card.getByText('没有打开文件夹')).toBeVisible();
+  await expect(opened.card.getByRole('button', { name: '打开文件夹…' })).toBeVisible();
+  await expect(opened.card.getByRole('button', { name: '刷新' })).toHaveCount(0);
+});
+
+test('打开文件夹：文件夹在前、名字按自然顺序，隐藏文件照样显示，.git 和 .DS_Store 不显示；标题是文件夹名', async ({
+  page,
+}) => {
+  const folder = await makeProject('ordered');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.expectRows(opened, [
+    'docs',
+    'src',
+    '.env',
+    'file2.txt',
+    'file10.txt',
+    'logo.png',
+    'README.md',
+  ]);
+  await expect(opened.card.getByTitle('换一个文件夹')).toHaveText('ordered');
+  await expect(workbench.header(opened.cardId)).toContainText('ordered');
+});
+
+test('点文件夹展开、再点收起；键盘 → 展开、再 → 进第一项，← 回上一级、再 ← 收起', async ({
+  page,
+}) => {
+  const folder = await makeProject('expand');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  const src = workbench.row(opened, 'src');
+  await src.click(WITHOUT_SCROLLING);
+  await expect(src).toHaveAttribute('aria-expanded', 'true');
+  await expect(workbench.row(opened, 'index.ts')).toBeVisible();
+  await src.click(WITHOUT_SCROLLING);
+  await expect(src).toHaveAttribute('aria-expanded', 'false');
+  await expect(workbench.row(opened, 'index.ts')).toHaveCount(0);
+
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('ArrowRight');
+  await expect(src).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(workbench.row(opened, 'deep')).toHaveAttribute('data-cursor', 'false');
+  await expect(workbench.row(opened, 'deep')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(src).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(src).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('⌘ 点加选、⇧ 点连选，相邻的选中行连成一块', async ({ page }) => {
+  const folder = await makeProject('select');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, '.env').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await workbench.row(opened, 'file10.txt').click({ ...WITHOUT_SCROLLING, modifiers: ['Shift'] });
+  for (const name of ['.env', 'file2.txt', 'file10.txt']) {
+    await expect(workbench.row(opened, name)).toHaveAttribute('aria-selected', 'true');
+  }
+  await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('data-join-previous', 'true');
+  await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('data-join-next', 'true');
+  await workbench.row(opened, 'README.md').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await expect(workbench.row(opened, 'README.md')).toHaveAttribute('aria-selected', 'true');
+  await expect(workbench.row(opened, 'logo.png')).toHaveAttribute('aria-selected', 'false');
+});
+
+test('点文件在看文件的卡里打开：文本照原样显示，不是文本的写明；再点别的文件进同一张卡', async ({
+  page,
+}) => {
+  const folder = await makeProject('open-file');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'README.md').click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
+  const [readme] = await workbench.textFileTabs();
+  const readmeCard = workbench.card(readme?.cardId ?? '');
+  await expect(readmeCard.getByText('第二行')).toBeVisible();
+  await expect(workbench.header(readme?.cardId ?? '')).toContainText('README.md');
+
+  await workbench.row(opened, 'logo.png').click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(2);
+  const cards = new Set((await workbench.textFileTabs()).map((tab) => tab.cardId));
+  expect(cards.size).toBe(1);
+  await expect(readmeCard.getByText('不是文本文件，先不显示内容')).toBeVisible();
+});
+
+test('键盘打开：空格打开到看文件的卡，⇧↩ 在新卡片中打开', async ({ page }) => {
+  const folder = await makeProject('keyboard-open');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'file2.txt').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(0);
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+Enter');
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(2);
+  const cards = new Set((await workbench.textFileTabs()).map((tab) => tab.cardId));
+  expect(cards.size).toBe(2);
+});
+
+test('超过 5 MB 的文件只显示前面一段，顶上写明', async ({ page }) => {
+  const folder = join(host.userHome, 'huge-log');
+  await mkdir(folder);
+  await writeFile(join(folder, 'trace.log'), 'x'.repeat(BIG_TEXT_BYTES));
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'trace.log').click(WITHOUT_SCROLLING);
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
+  const [log] = await workbench.textFileTabs();
+  await expect(
+    workbench.card(log?.cardId ?? '').getByText('文件太大，只显示了前面 5 MB'),
+  ).toBeVisible();
+});
+
+test('滚进展开的文件夹里面时，它贴在树的顶上；点一下滚回它那一行', async ({ page }) => {
+  const folder = join(host.userHome, 'sticky');
+  await fillDirectory(join(folder, 'inner'), STICKY_FILES);
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'inner').click(WITHOUT_SCROLLING);
+  await expect(workbench.row(opened, 'file-0.txt')).toBeVisible();
+  await opened.tree.evaluate((element) => {
+    element.scrollTop = 600;
+  });
+  const sticky = opened.tree.getByTestId(STICKY_TEST_ID);
+  await expect(sticky).toHaveText('inner');
+  await sticky.click(WITHOUT_SCROLLING);
+  await expect.poll(() => opened.tree.evaluate((element) => element.scrollTop)).toBe(0);
+});
+
+test('盘上加了、删了展开着的文件夹里的东西，树里跟着变', async ({ page }) => {
+  const folder = await makeProject('watched');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'docs').click(WITHOUT_SCROLLING);
+  await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
+  await writeFile(join(folder, 'docs', 'guide.md'), '# 指南');
+  await expect(workbench.row(opened, 'guide.md')).toBeVisible();
+  await writeFile(join(folder, 'added.txt'), '');
+  await expect(workbench.row(opened, 'added.txt')).toBeVisible();
+  await rm(join(folder, 'docs', 'guide.md'));
+  await expect(workbench.row(opened, 'guide.md')).toHaveCount(0);
+});
+
+test('打开的文件夹和展开着的文件夹存在页签里：刷新页面后照旧', async ({ page }) => {
+  const folder = await makeProject('kept');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'src').click(WITHOUT_SCROLLING);
+  await expect(workbench.row(opened, 'index.ts')).toBeVisible();
+  await workbench.flushStorage();
+  await page.reload();
+  await workbench.connect();
+  await expect(workbench.row(opened, 'src')).toHaveAttribute('aria-expanded', 'true');
+  await expect(workbench.row(opened, 'index.ts')).toBeVisible();
+});
+
+test('一万项的文件夹：第一屏马上出来，读完以后也只画看得见的几十行；滚到底看得到最后一项', async ({
+  page,
+}) => {
+  test.setTimeout(BIG_FOLDER_TIMEOUT_MS);
+  const folder = join(host.userHome, 'big');
+  await fillDirectory(folder, BIG_FOLDER_SIZE);
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await expect(opened.tree.getByRole('treeitem').first()).toBeVisible();
+  expect(await opened.tree.getByRole('treeitem').count()).toBeLessThan(MAX_DRAWN_ROWS);
+  await workbench.row(opened, 'file-0.txt').click(WITHOUT_SCROLLING);
+  // 后面的页边读边补：读完以前 End 停在读到的最后一项，读完了才是整个文件夹的最后一项
+  await expect
+    .poll(async () => {
+      await page.keyboard.press('End');
+      return opened.tree.getByRole('treeitem', { selected: true }).textContent();
+    })
+    .toBe(BIG_FOLDER_LAST);
+  expect(await opened.tree.getByRole('treeitem').count()).toBeLessThan(MAX_DRAWN_ROWS);
+});

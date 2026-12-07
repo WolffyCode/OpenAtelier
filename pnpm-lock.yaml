@@ -126,6 +126,9 @@ importers:
       '@openatelier/plugin-file-picker':
         specifier: workspace:*
         version: link:../../plugins/file-picker
+      '@openatelier/plugin-files':
+        specifier: workspace:*
+        version: link:../../plugins/files
       '@openatelier/plugin-settings':
         specifier: workspace:*
         version: link:../../plugins/settings
@@ -430,6 +433,34 @@ importers:
       '@openatelier/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@openatelier/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/react':
+        specifier: ^19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  plugins/files:
+    dependencies:
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@openatelier/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      material-icon-theme:
+        specifier: ^5.41.0
+        version: 5.41.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2728,6 +2759,9 @@ packages:
     resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
     engines: {node: '>=18'}
 
+  chroma-js@3.3.0:
+    resolution: {integrity: sha512-afEEP0zHO4dxwrqTllKSFWs83+u+htEsmyvSe8IPjKjrfy3qmNk+vpWAdpbA2fJa14LTgkGyemC74J6v3HSUZA==}
+
   chromium-pickle-js@0.2.0:
     resolution: {integrity: sha512-1R5Fho+jBq0DDydt+/vHWj5KJNJCKdARKOCwZUen84I5BreWoLqRLANH1U87eJy1tiASPtMnGqJJq0ZsLoRPOw==}
 
@@ -4041,6 +4075,10 @@ packages:
   matcher@3.0.0:
     resolution: {integrity: sha512-OkeDaAZ/bQCxeFAozM55PKcKU0yJMPGifLwV4Qgjitu+5MoAfSQN4lsLJeXZ1b8w0x+/Emda6MZgXS1jvsapng==}
     engines: {node: '>=10'}
+
+  material-icon-theme@5.41.0:
+    resolution: {integrity: sha512-IRjOqhhqX0ELmXCVMvNcnLmvE/ARlSTfTF7OtiFQWQSMcD9F0uZSZY/5og+CphDZaIbifITHpNIOldiev7/NYw==}
+    engines: {vscode: ^1.55.0}
 
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
@@ -7582,6 +7620,8 @@ snapshots:
 
   chownr@3.0.0: {}
 
+  chroma-js@3.3.0: {}
+
   chromium-pickle-js@0.2.0: {}
 
   ci-info@4.3.1: {}
@@ -9033,6 +9073,10 @@ snapshots:
     dependencies:
       escape-string-regexp: 4.0.0
     optional: true
+
+  material-icon-theme@5.41.0:
+    dependencies:
+      chroma-js: 3.3.0
 
   math-intrinsics@1.1.0: {}
 
