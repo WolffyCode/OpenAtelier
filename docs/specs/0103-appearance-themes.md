@@ -1,6 +1,6 @@
 # 0103 外观：浅色、深色两套主题，字体和字号能配
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/appearance-themes`
 
 ## 背景
@@ -22,34 +22,34 @@
 
 ### 主题
 
-- [ ] 有两套内置主题：深色（现在这套，每个颜色值不变）、浅色（色值取自 GitHub Primer 的浅色）。每套主题只有一种明暗；显示名「浅色」「深色」（英文 Light、Dark）走字典，id 是 `openatelier.core/light`、`openatelier.core/dark`。
-- [ ] 主题经登记位置 `ctx.themes` 登记，内置的两套也是；同一个 id 登记两次报错；登记跟着插件走，插件卸了自动撤掉。
-- [ ] `defineTheme` 查写法：id 写错、缺一个颜色令牌、多一个不认识的、值不是颜色写法（含 `url(`、`;`、`{`、`}`、`<`、`>`、`\`）都当场报错，说清是哪一项。
-- [ ] `theme` 写浅色、深色或 `"system"`，`:root` 上的颜色令牌整套马上换，`color-scheme` 跟着变。
-- [ ] 跟随系统：系统浅色用浅色、深色用深色；系统切换时马上跟着换，不用重开。
-- [ ] 配置里的主题 id 没登记（插件没装或卸了）：先用同一种明暗的内置主题（记不起是深是浅就用深色），`ctx.appearance.current().missingThemeId` 写出那个 id 给设置页提示，配置文件不动；那个主题登记回来就换回去。
-- [ ] 两套内置主题的对比度够：正文对卡片底至少 4.5:1；提示字、图标、焦点框至少 3:1；代码颜色至少 3:1（注释 2.3:1）。深色现有的两对差一点（提示字 3.00、菜单高亮白字 4.28），照原样不改色，测试里单列下限。
+- [x] 有两套内置主题：深色（现在这套，每个颜色值不变）、浅色（色值取自 GitHub Primer 的浅色）。每套主题只有一种明暗；显示名「浅色」「深色」（英文 Light、Dark）走字典，id 是 `openatelier.core/light`、`openatelier.core/dark`。
+- [x] 主题经登记位置 `ctx.themes` 登记，内置的两套也是；同一个 id 登记两次报错；登记跟着插件走，插件卸了自动撤掉。
+- [x] `defineTheme` 查写法：id 写错、缺一个颜色令牌、多一个不认识的、值不是颜色写法（含 `url(`、`;`、`{`、`}`、`<`、`>`、`\`）都当场报错，说清是哪一项。
+- [x] `theme` 写浅色、深色或 `"system"`，`:root` 上的颜色令牌整套马上换，`color-scheme` 跟着变。
+- [x] 跟随系统：系统浅色用浅色、深色用深色；系统切换时马上跟着换，不用重开。
+- [x] 配置里的主题 id 没登记（插件没装或卸了）：先用同一种明暗的内置主题（记不起是深是浅就用深色），`ctx.appearance.current().missingThemeId` 写出那个 id 给设置页提示，配置文件不动；那个主题登记回来就换回去。
+- [x] 两套内置主题的对比度够：正文对卡片底至少 4.5:1；提示字、图标、焦点框至少 3:1；代码颜色至少 3:1（注释 2.3:1）。深色现有的两对差一点（提示字 3.00、菜单高亮白字 4.28），照原样不改色，测试里单列下限。
 
 ### 字体和字号
 
-- [ ] 五项配置：`uiFont`、`uiFontSize`、`contentFontSize`、`codeFont`、`codeFontSize`；默认界面 16、内容 14、代码 14，界面和内容 10～21、代码 9～22，只许整数。
-- [ ] 字阶六档按界面字号等比：界面字号 16 时是 12 / 14 / 16 / 18 / 22 / 28（`--oa-text-xs`、`-sm`、`-base`、`-lg`、`-xl`、`-2xl`），四舍五入到整像素，xs、sm 不小于 9；界面字号 13 时是 10 / 11 / 13 / 15 / 18 / 23。内容字号、代码字号是绝对值，不跟界面字号缩放；内容里的标题是内容字号的 8/7。
-- [ ] 行高跟字号走：`--oa-row-compact` = 界面字号 × 1.5（四舍五入）+ 2，`--oa-row` = 同样 + 6；界面字号 16 时 26 / 30，13 时 22 / 26。
-- [ ] 默认字体：界面是系统字体栈（不变）；代码是 `Monaco, monospace, 'PingFang SC', 'Microsoft YaHei'`：Mac 上用 Monaco，别的系统用系统默认的等宽字体，中文落到系统中文字体。用户填的字体后面自动接上默认栈；字体名去掉 `<>{}();` 和换行，最长 200 字。
-- [ ] 配置写错（越界、不是整数、不是字符串）：只这一项用默认，经现有的配置问题报出文件、位置。
+- [x] 五项配置：`uiFont`、`uiFontSize`、`contentFontSize`、`codeFont`、`codeFontSize`；默认界面 16、内容 14、代码 14，界面和内容 10～21、代码 9～22，只许整数。
+- [x] 字阶六档按界面字号等比：界面字号 16 时是 12 / 14 / 16 / 18 / 22 / 28（`--oa-text-xs`、`-sm`、`-base`、`-lg`、`-xl`、`-2xl`），四舍五入到整像素，xs、sm 不小于 9；界面字号 13 时是 10 / 11 / 13 / 15 / 18 / 23。内容字号、代码字号是绝对值，不跟界面字号缩放；内容里的标题是内容字号的 8/7。
+- [x] 行高跟字号走：`--oa-row-compact` = 界面字号 × 1.5（四舍五入）+ 2，`--oa-row` = 同样 + 6；界面字号 16 时 26 / 30，13 时 22 / 26。
+- [x] 默认字体：界面是系统字体栈（不变）；代码是 `Monaco, monospace, 'PingFang SC', 'Microsoft YaHei'`：Mac 上用 Monaco，别的系统用系统默认的等宽字体，中文落到系统中文字体。用户填的字体后面自动接上默认栈；字体名去掉 `<>{}();` 和换行，最长 200 字。
+- [x] 配置写错（越界、不是整数、不是字符串）：只这一项用默认，经现有的配置问题报出文件、位置。
 
 ### 运行时
 
-- [ ] 外观每次都从配置、主题、系统深浅从头算出来，整块替换页面上唯一一个 `<style data-openatelier-appearance>`；连着应用多少次都只有一个、内容一样。
-- [ ] 首屏不闪：页面 `<head>` 最前面的内联脚本把上次贴过的那段样式原样先贴上，主脚本还没跑时颜色、字号已经是上次的。第一次打开（本地还没有）时等主脚本跑起来再上色。
-- [ ] 两个页面同步：手改 `appearance.json`，开着的页面 1 秒内都生效。
-- [ ] Mac 客户端的窗口底色跟着外框色走，记住上一次的，重开窗口先用它。
+- [x] 外观每次都从配置、主题、系统深浅从头算出来，整块替换页面上唯一一个 `<style data-openatelier-appearance>`；连着应用多少次都只有一个、内容一样。
+- [x] 首屏不闪：页面 `<head>` 最前面的内联脚本把上次贴过的那段样式原样先贴上，主脚本还没跑时颜色、字号已经是上次的。第一次打开（本地还没有）时等主脚本跑起来再上色。
+- [x] 两个页面同步：手改 `appearance.json`，开着的页面 1 秒内都生效。
+- [x] Mac 客户端的窗口底色跟着外框色走，记住上一次的，重开窗口先用它。
 
 ### 令牌和门禁
 
-- [ ] 颜色令牌按「用在哪」起名，约 80 个，见「设计」；`theme.css` 只留不随主题变的常量（间距、圆角、动效）和全局规则。
-- [ ] 改名一次做完，整个仓库不留旧名：`--oa-font-size` → `--oa-text-base`，`--oa-font-size-small` → `--oa-text-sm`，`--oa-font-mono` → `--oa-font-code`，`--oa-highlight` → `--oa-wash-2`，`--oa-surface1`～`4` 按用途改，删掉没人用的 `--oa-page`、`--oa-surface0`；`@openatelier/ui` 的 `darkTheme` 改名 `themeTokens`。改名后深色下看起来跟原来一样，只有原来用 `--oa-surface1`、`--oa-surface2` 的三处换成用途相近的 `wash-1`、`code-surface`，颜色差一点。
-- [ ] 新门禁 `pnpm check:style-tokens`，进 `pnpm check` 的静态检查：样式里写死的颜色（`#hex`、`rgb()`、`rgba()`、`hsl()`、`hsla()`、`white`、`black`）和字号（`font-size`、`font` 简写里的 `px`、`em`、`rem`），TS 里写成字符串的颜色，都报出来；现在仓库里所有写死处按文件记进基线表 `scripts/style-tokens-baseline.json`，只许往下降（多了失败，少了也失败并提示把基线改小），新文件一处都不许有。收这些写死处的是需求 0105（外壳、`ui`、设置页签、示例卡片）和各插件自己的线。
+- [x] 颜色令牌按「用在哪」起名，88 个颜色加 2 个阴影，见「设计」；`theme.css` 只留不随主题变的常量（间距、圆角、动效）和全局规则。
+- [x] 改名一次做完，整个仓库不留旧名：`--oa-font-size` → `--oa-text-base`，`--oa-font-size-small` → `--oa-text-sm`，`--oa-font-mono` → `--oa-font-code`，`--oa-highlight` → `--oa-wash-2`，`--oa-surface1`～`4` 按用途改，删掉没人用的 `--oa-page`、`--oa-surface0`；`@openatelier/ui` 的 `darkTheme` 改名 `themeTokens`。改名后深色下看起来跟原来一样，只有原来用 `--oa-surface1`、`--oa-surface2` 的三处换成用途相近的 `wash-1`、`code-surface`，颜色差一点。
+- [x] 新门禁 `pnpm check:style-tokens`，进 `pnpm check` 的静态检查：样式里写死的颜色（`#hex`、`rgb()`、`rgba()`、`hsl()`、`hsla()`、`white`、`black`）和字号（`font-size`、`font` 简写里的 `px`、`em`、`rem`），TS 里写成字符串的颜色，都报出来；现在仓库里所有写死处按文件记进基线表 `scripts/style-tokens-baseline.json`，只许往下降（多了失败，少了也失败并提示把基线改小），新文件一处都不许有。收这些写死处的是需求 0105（外壳、`ui`、设置页签、示例卡片）和各插件自己的线。
 
 ## 已定的默认
 
@@ -135,6 +135,7 @@ export interface ResolvedAppearance {
   readonly theme: ThemeDefinition;
   readonly kind: ThemeKind;
   readonly isSystem: boolean;
+  readonly systemKind: ThemeKind; // 系统现在是深是浅，没选跟随系统时也有
   readonly missingThemeId: string | null;
   readonly fonts: { readonly ui: string; readonly code: string };
   readonly text: Readonly<Record<TextSizeName, number>>;
@@ -204,5 +205,24 @@ export interface AppearanceService {
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                                                 | 怎么验的                                                                                                                                                                                                                                                |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 两套内置主题、一套一种明暗、显示名走字典、id             | `packages/client-core/src/appearance/themes/themes.test.ts`「明暗、显示名」「深色就是原来 theme.css 里那一套：原来有的令牌值一个没改」（逐值对过原 `theme.css`，`selected` 改回 `#323842`）；浅色每个值的出处写在 `themes/light.ts` 行尾                |
+| `ctx.themes` 登记、重复报错、跟着插件走                  | `packages/client-core/src/registries/theme-registry.test.ts` 两条；`appearance-service.test.ts`「选的插件主题卸了…装回来换回去」                                                                                                                        |
+| `defineTheme` 查写法                                     | `packages/client-core/src/appearance/themes/define-theme.test.ts` 七条（缺、多、id、明暗、非颜色写法、阴影、卡片类型颜色）                                                                                                                              |
+| `theme` 改了整套马上换、`color-scheme` 跟着变            | 端到端 `tests/e2e/settings/appearance.spec.ts`「手改 appearance.json…」：真 host，`color-scheme`、`--oa-chrome` 在两个页面都换；`apps/web/src/appearance.test.ts`「现在贴一次…配置变了整块再换」                                                        |
+| 跟随系统                                                 | 端到端「跟随系统」（`emulateMedia` 切深浅）；`packages/client-core/src/appearance/resolve-appearance.test.ts`「跟随系统」；`appearance-service.test.ts`「跟随系统：系统切深浅时跟着换」「选的是固定主题：…照样通知」（`systemKind`）                    |
+| 主题没登记：同明暗的内置主题、`missingThemeId`、配置不动 | `packages/client-core/src/appearance/resolve-appearance.test.ts`「配置里的主题没登记…不知道深浅就用深色」；`appearance-service.test.ts`「选的插件主题卸了…」                                                                                            |
+| 对比度                                                   | `packages/client-core/src/appearance/themes/themes.test.ts`「$id：每一对的对比度够」，31 对，深色两对单列下限 2.99、4.25                                                                                                                                |
+| 五项配置、默认值、范围、只许整数                         | `packages/sdk/src/config-categories.test.ts`「什么都没写…」「越界、不是整数、类型不对的项只这一项用默认」；`packages/host-core/src/config/host-config.test.ts`「外观也是一类配置…」                                                                     |
+| 字阶                                                     | `packages/client-core/src/appearance/resolve-appearance.test.ts`「默认：…12 / 14 / 16 / 18 / 22 / 28…」「字阶按界面字号等比…13 时回到原来的样子…」「内容、代码字号不跟界面字号缩放」                                                                    |
+| 行高                                                     | `packages/client-core/src/appearance/resolve-appearance.test.ts`「行高 = 界面字号 × 1.5 + 固定留白…」                                                                                                                                                   |
+| 默认字体和用户字体                                       | `packages/sdk/src/appearance.test.ts` 三条（清洗、接默认栈、代码默认栈的次序）；`resolve-appearance.test.ts`「字体：没填用默认栈…」                                                                                                                     |
+| 配置写错只这一项用默认、报问题                           | `host-config.test.ts`「外观写错的项只这一项用默认，报出是哪一项」（`problems` 给出 `uiFontSize`）；端到端里写 `uiFontSize: 30` 时界面仍是 16px                                                                                                          |
+| 整块替换唯一的 `<style>`                                 | `packages/client-core/src/appearance/appearance-style.test.ts`「同样的外观拼出来一模一样…」；`apps/web/src/boot/appearance-boot.test.ts`「…再贴是整块换，始终只有一个」；端到端换主题后数出来只有一个                                                   |
+| 首屏不闪                                                 | 端到端「…重新打开主脚本还没跑就是上次的样子」：拦住打包出来的 `assets/*.js` 再开，`--oa-chrome`、字号已经是上次的；`apps/web/build.test.ts` 查首屏脚本是 `<head>` 里头一个、在样式之前；`appearance-boot.test.ts` 三条（有、没有、存储不让读）          |
+| 两个页面同步、1 秒内生效                                 | 端到端「手改 appearance.json：开着的两个页面 1 秒内都整块换…」                                                                                                                                                                                          |
+| Mac 窗口底色                                             | Mac 客户端测试 `tests/desktop/appearance.spec.ts`（窗口底色跟着换、记进 `desktop/window-background.json`）；`apps/desktop/src/window-background.test.ts`（重开读得到、坏了当没有、一样不重写）；`apps/web/src/desktop-bridge.test.ts`（只收 `#rrggbb`） |
+| 令牌命名、`theme.css` 只留常量                           | `THEME_COLOR_NAMES` 是唯一来源，`define-theme.test.ts` 查主题给全；`theme.css` 里一个颜色、字号都没有（门禁基线里没有它）                                                                                                                               |
+| 改名一次做完                                             | `git grep -E -- '--oa-(font-size                                                                                                                                                                                                                        | font-mono | highlight | surface[0-4] | page)'` 只剩本文档里的改名说明；浏览器单测全量跑过（贴默认外观后，深色下断言颜色的组件测试照旧过） |
+| `check:style-tokens` 门禁和基线                          | `scripts/check-style-tokens.test.ts` 17 条（查哪些文件、颜色、字号、注释和选择器不算、放行、TS 字符串、多了少了新文件、改小不改大、基线表格式）；`scripts/lib/gate-plan.test.ts` 11 项；分支上 `pnpm check:style-tokens` 通过（49 个文件、723 处）      |
