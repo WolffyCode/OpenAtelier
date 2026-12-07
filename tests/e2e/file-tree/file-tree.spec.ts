@@ -1,5 +1,6 @@
 // 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧；
-// 新建、改名（需求 0079）。移到废纸篓、在访达中显示会动到这台电脑真的废纸篓、会弹访达，只在单测里对假文件服务测
+// 新建、改名（需求 0079），拷贝剪切粘贴、拖动、撤销挪动（需求 0083）。移到废纸篓、在访达中显示、撤销新建和拷贝会动到
+// 这台电脑真的废纸篓、会弹访达，只在单测里对假文件服务测
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
@@ -236,12 +237,20 @@ test('树里直接打字定位到名字开头对上的那一行（需求 0078）
   await expect(workbench.row(opened, 'README.md')).toHaveAttribute('aria-selected', 'true');
 });
 
-test('页签菜单：没打开文件夹时只有「打开文件夹…」，打开了还有新建、搜、全部收起、刷新（需求 0078、0079）', async ({
+test('页签菜单：没打开文件夹时只有「打开文件夹…」，打开了还有新建、撤销、搜、全部收起、刷新（需求 0078、0079、0083）', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
   const opened = await workbench.openTree();
-  const ownItems = ['打开文件夹…', '新建文件…', '新建文件夹…', '在目录树里搜', '全部收起', '刷新'];
+  const ownItems = [
+    '打开文件夹…',
+    '新建文件…',
+    '新建文件夹…',
+    '撤销',
+    '在目录树里搜',
+    '全部收起',
+    '刷新',
+  ];
   const shownOwnItems = async () => {
     const grab = await workbench.grabPoint(opened.cardId);
     await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
@@ -269,8 +278,12 @@ test('右键一行出它的菜单、对着它描一圈线；重命名时先选�
     /^在新卡片中打开/,
     /^新建文件…/,
     /^新建文件夹…/,
+    /^剪切/,
+    /^拷贝/,
+    /^粘贴/,
     /^在访达中显示/,
     /^拷贝路径/,
+    /^拷贝相对路径/,
     /^重命名…/,
     /^移到废纸篓/,
   ]);
@@ -323,6 +336,67 @@ test('在文件夹上右键新建文件：名字里写 a/b.md 中间的文件夹
   await page.keyboard.type('assets');
   await page.keyboard.press('Enter');
   await expect(workbench.row(opened, 'assets')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('⌘C ⌘V：粘回原文件夹叫「名字 副本」；粘到别的文件夹重名时问，保留两者（需求 0083）', async ({
+  page,
+}) => {
+  const folder = await makeProject('copy-paste');
+  await writeFile(join(folder, 'docs', 'README.md'), '旧的');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'README.md').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Meta+C');
+  await page.keyboard.press('Meta+V');
+  await expect(workbench.row(opened, 'README 副本.md')).toHaveAttribute('aria-selected', 'true');
+  await expect(readFile(join(folder, 'README 副本.md'), 'utf8')).resolves.toContain('第二行');
+
+  await workbench.row(opened, 'docs').click({ ...WITHOUT_SCROLLING, button: 'right' });
+  await page.getByRole('menuitem', { name: /^粘贴/ }).click(WITHOUT_SCROLLING);
+  const conflict = opened.card.getByRole('alertdialog');
+  await expect(conflict).toContainText('「README.md」在这里已经有了');
+  await conflict.getByRole('button', { name: '保留两者' }).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(opened, 'README 2.md')).toHaveAttribute('aria-selected', 'true');
+  await expect(readFile(join(folder, 'docs', 'README.md'), 'utf8')).resolves.toBe('旧的');
+});
+
+test('⌘X ⌘V：剪切的行变淡，粘贴时挪过去；⌘Z 挪回来（需求 0083）', async ({ page }) => {
+  const folder = await makeProject('cut-paste');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'file2.txt').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Meta+X');
+  await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('data-cut', 'true');
+  await workbench.row(opened, 'docs').click(WITHOUT_SCROLLING);
+  await page.keyboard.press('Meta+V');
+  await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
+  await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('aria-level', '2');
+  await expect(readFile(join(folder, 'docs', 'file2.txt'), 'utf8')).resolves.toBe('2');
+  await page.keyboard.press('Meta+Z');
+  await expect(workbench.row(opened, 'file2.txt')).toHaveAttribute('aria-level', '1');
+  await expect(readFile(join(folder, 'file2.txt'), 'utf8')).resolves.toBe('2');
+});
+
+test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按住 ⌥ 是拷（需求 0083）', async ({ page }) => {
+  const folder = await makeProject('drag');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  const from = await workbench.centerOf(workbench.row(opened, 'file10.txt'));
+  await workbench.liftAndMoveTo(from, await workbench.centerOf(workbench.row(opened, 'docs')));
+  await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
+  await workbench.mouse.up();
+  await expect(readFile(join(folder, 'docs', 'file10.txt'), 'utf8')).resolves.toBe('10');
+  await expect(workbench.row(opened, 'file10.txt')).toHaveAttribute('aria-level', '2');
+
+  const readme = await workbench.centerOf(workbench.row(opened, 'README.md'));
+  await workbench.liftAndMoveTo(readme, await workbench.centerOf(workbench.row(opened, 'src')));
+  await page.keyboard.down('Alt');
+  await workbench.mouse.up();
+  await page.keyboard.up('Alt');
+  await expect(readFile(join(folder, 'src', 'README.md'), 'utf8')).resolves.toContain('第二行');
+  await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');
 });
 
 test('盘上加了、删了展开着的文件夹里的东西，树里跟着变', async ({ page }) => {

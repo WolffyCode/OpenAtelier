@@ -194,6 +194,67 @@ export const TREE_COMMANDS = {
     visibility: 'internal',
     risk: 'safe',
   },
+  copySelected: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '拷贝（需求 0083）：把选中的项记进这张卡的剪贴板，贴的时候拷一份',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  cutSelected: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '剪切：把选中的项记进这张卡的剪贴板，贴的时候挪过去；贴之前它们画淡一点',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  clearCut: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '不剪切了：剪贴板里是剪切的就清掉',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  paste: {
+    input: z.object({
+      shouldMove: z.boolean(),
+      copyWord: z.string().min(1),
+      near: pathSchema.optional(),
+    }),
+    output: emptyOutput,
+    describe:
+      '粘贴：把剪贴板里的放进 near 那一行（没给就是键盘停着的那一行）对着的文件夹；拷贝的拷一份、剪切的挪过来，shouldMove 时都挪；拷回原来的文件夹叫「名字 copyWord」；重名时停下，等 resolveConflict',
+    visibility: 'public',
+    risk: 'privileged',
+  },
+  dropItems: {
+    input: z.object({
+      paths: z.array(pathSchema).min(1),
+      target: pathSchema,
+      isCopy: z.boolean(),
+      copyWord: z.string().min(1),
+    }),
+    output: emptyOutput,
+    describe:
+      '拖动放下：把这几项挪进 target 文件夹，isCopy 时拷一份；不能放进它们自己里面；重名时停下，等 resolveConflict',
+    visibility: 'public',
+    risk: 'privileged',
+  },
+  resolveConflict: {
+    input: z.object({ choice: z.enum(['keepBoth', 'replace', 'stop']) }),
+    output: emptyOutput,
+    describe: '回答粘贴、拖动停下的重名：保留两者、替换（同名的那一项进废纸篓）、停止',
+    visibility: 'public',
+    risk: 'destructive',
+  },
+  undo: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe:
+      '撤销上一步的新建、改名、挪、拷：新建的、拷出来的移到废纸篓，挪过的挪回去；移到废纸篓、替换过同名项的不能撤销',
+    visibility: 'public',
+    risk: 'privileged',
+  },
 } as const satisfies CommandSpecs;
 
 /** 目录树模型各条命令的实现。 */
