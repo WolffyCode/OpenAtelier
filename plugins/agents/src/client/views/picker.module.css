@@ -301,8 +301,24 @@
   color: var(--oa-danger);
 }
 
+/* 选模型：比输入框明显窄一圈（主人 2026-12-06）。四栏加起来改了，要同步改 model-picker.tsx 的 FOUR_COLUMNS_WIDTH */
+.modelColumns {
+  column-gap: 24px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+
 .modelColumns:not(.single) {
-  grid-template-columns: 148px 152px 174px 140px;
+  grid-template-columns: 130px 116px 142px 116px;
+}
+
+.modelColumns .row {
+  height: 30px;
+  gap: 7px;
+}
+
+.modelColumns .columnTitle {
+  padding-bottom: 6px;
 }
 
 .placeColumns {

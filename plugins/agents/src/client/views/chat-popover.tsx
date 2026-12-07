@@ -14,13 +14,23 @@ import styles from './picker.module.css';
 const ESCAPE = 'Escape';
 const MANUAL = 'manual';
 
-/** 摆到按钮正上方；弹层变大变小、窗口变了、有东西滚了都重新摆。返回不再跟着的函数。 */
-export function keepPlaced(box: HTMLElement, anchor: Element): () => void {
+/**
+ * 摆到按钮正上方；给了 `alignTo` 就左边跟它对齐（上下还是看按钮）。弹层变大变小、窗口变了、有东西滚了都重新摆。
+ * 返回不再跟着的函数。
+ */
+export function keepPlaced(
+  box: HTMLElement,
+  anchor: Element,
+  alignTo: Element | null = null,
+): () => void {
   const place = () => {
     const size = { width: box.offsetWidth, height: box.offsetHeight };
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const { left, top } = popoverPlaceOf(anchor.getBoundingClientRect(), size, viewport);
-    box.style.left = `${left}px`;
+    const button = anchor.getBoundingClientRect();
+    const left = alignTo?.getBoundingClientRect().left ?? button.left;
+    const placed = popoverPlaceOf({ left, top: button.top, bottom: button.bottom }, size, viewport);
+    const { top } = placed;
+    box.style.left = `${placed.left}px`;
     box.style.top = `${top}px`;
   };
   place();
@@ -36,7 +46,11 @@ export function keepPlaced(box: HTMLElement, anchor: Element): () => void {
 }
 
 /** 打开时放进顶层、摆好、拿焦点；关了把焦点还给打开前的地方（用户已经点了别处就不抢）。 */
-function useTopLayer(boxRef: RefObject<HTMLDivElement | null>, isOpen: boolean): void {
+function useTopLayer(
+  boxRef: RefObject<HTMLDivElement | null>,
+  isOpen: boolean,
+  alignToClosest: string | undefined,
+): void {
   useLayoutEffect(() => {
     const box = boxRef.current;
     const anchor = box?.parentElement ?? null;
@@ -45,7 +59,8 @@ function useTopLayer(boxRef: RefObject<HTMLDivElement | null>, isOpen: boolean):
     }
     const previous = document.activeElement;
     box.showPopover();
-    const stopPlacing = keepPlaced(box, anchor);
+    const alignTo = alignToClosest === undefined ? null : anchor.closest(alignToClosest);
+    const stopPlacing = keepPlaced(box, anchor, alignTo);
     box.focus({ preventScroll: true });
     return () => {
       stopPlacing();
@@ -55,7 +70,7 @@ function useTopLayer(boxRef: RefObject<HTMLDivElement | null>, isOpen: boolean):
         previous.focus({ preventScroll: true });
       }
     };
-  }, [boxRef, isOpen]);
+  }, [boxRef, isOpen, alignToClosest]);
 }
 
 function useCloseOnOutside(
@@ -88,13 +103,15 @@ export function ChatPopover(props: {
   readonly onClose: () => void;
   readonly label: string;
   readonly className?: string | undefined;
+  /** 左边跟按钮外面哪一层对齐（选择器，往上找最近的那个）；不给就跟按钮对齐。 */
+  readonly alignToClosest?: string | undefined;
   /** 弹层自己的按键；处理了就 `preventDefault`。 */
   readonly onKeyDown?: ((event: KeyboardEvent<HTMLDivElement>) => void) | undefined;
   readonly children: ReactNode;
 }): ReactNode {
   const { isOpen, onClose } = props;
   const boxRef = useRef<HTMLDivElement>(null);
-  useTopLayer(boxRef, isOpen);
+  useTopLayer(boxRef, isOpen, props.alignToClosest);
   useCloseOnOutside(boxRef, isOpen, onClose);
   if (!isOpen) {
     return null;
