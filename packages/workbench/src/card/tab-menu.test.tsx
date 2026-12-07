@@ -26,9 +26,9 @@ interface MenuRow {
   readonly isDanger?: true;
 }
 
-// 一项里的名字是那个没有样式类的 span；图标、说明、快捷键各有自己的类
+// 一项里的名字、图标、说明、快捷键各有自己的样式类
 function readRow(item: Element): MenuRow {
-  const label = item.querySelector('span:not([class])')?.textContent ?? '';
+  const label = item.querySelector('[class*="_label_"]')?.textContent ?? '';
   const shortcut = item.querySelector('[class*="_shortcut_"]')?.textContent;
   return {
     label,

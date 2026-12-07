@@ -30,6 +30,9 @@ const DEFAULT_BOX = 'position: relative; width: 400px; height: 300px;';
 // 跟卡片的内容区一样：放不下的裁掉
 const CLIPPING_BOX = 'position: relative; width: 300px; height: 60px; overflow: hidden;';
 const MANY_ITEMS = 60;
+const MENU_MAX_WIDTH = 400;
+const LONG_TEXT =
+  '一个很长很长的值：模型提供方的中转站地址和它下面的模型名，写全了远远超过一个菜单的宽度';
 const menu = page.getByRole('menu', { name: MENU_LABEL });
 
 /**
@@ -94,6 +97,29 @@ function show(
     container.remove();
   });
   return { chosen, closed, container, unmount };
+}
+
+function itemById(id: string): HTMLElement {
+  const element = menu.element().querySelector<HTMLElement>(`[data-item-id="${id}"]`);
+  if (element === null) {
+    throw new Error(`菜单里没有 ${id}`);
+  }
+  return element;
+}
+
+/** 一项里写着这段字的那一块（名字、说明、快捷键）。 */
+function textOf(row: HTMLElement, text: string): HTMLElement {
+  const part = [...row.querySelectorAll<HTMLElement>('span')].find(
+    (each) => each.textContent === text,
+  );
+  if (part === undefined) {
+    throw new Error(`这一项里没有「${text}」`);
+  }
+  return part;
+}
+
+function isClipped(element: HTMLElement): boolean {
+  return element.scrollWidth > element.clientWidth;
 }
 
 /** 页面上另一个能拿焦点的东西：打开菜单前焦点在它上面。 */
@@ -230,6 +256,46 @@ describe('弹出菜单', () => {
     const placed = menu.element().getBoundingClientRect();
     expect(placed.right).toBeLessThanOrEqual(window.innerWidth);
     expect(placed.bottom).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  test('名字、说明太长时菜单不再变宽，多出来的省略掉，快捷键照旧露全', async () => {
+    show([
+      { kind: 'item', id: 'short', label: '复制路径', shortcutLabel: '⌥⌘C' },
+      {
+        kind: 'item',
+        id: 'long-hint',
+        label: '换模型',
+        hint: LONG_TEXT,
+        shortcutLabel: '⌘M',
+      },
+      { kind: 'item', id: 'long-label', label: `打开 ${LONG_TEXT}`, shortcutLabel: '⌘O' },
+    ]);
+    await expect.element(menu).toBeVisible();
+    expect(menu.element().getBoundingClientRect().width).toBeLessThanOrEqual(MENU_MAX_WIDTH);
+    for (const id of ['short', 'long-hint', 'long-label']) {
+      const row = itemById(id);
+      const rowBox = row.getBoundingClientRect();
+      for (const part of row.children) {
+        const partBox = part.getBoundingClientRect();
+        expect(partBox.right).toBeLessThanOrEqual(rowBox.right);
+      }
+    }
+    expect(isClipped(textOf(itemById('long-hint'), LONG_TEXT))).toBe(true);
+    expect(isClipped(textOf(itemById('long-hint'), '换模型'))).toBe(false);
+    expect(isClipped(textOf(itemById('long-label'), `打开 ${LONG_TEXT}`))).toBe(true);
+    expect(isClipped(textOf(itemById('long-label'), '⌘O'))).toBe(false);
+  });
+
+  test('鼠标停在被省略的项上，系统提示给出全文；没省略的不出提示', async () => {
+    show([
+      { kind: 'item', id: 'short', label: '复制路径' },
+      { kind: 'item', id: 'long-hint', label: '换模型', hint: LONG_TEXT },
+    ]);
+    await userEvent.hover(item('换模型'));
+    expect(textOf(itemById('long-hint'), LONG_TEXT).getAttribute('title')).toBe(LONG_TEXT);
+    expect(textOf(itemById('long-hint'), '换模型').hasAttribute('title')).toBe(false);
+    await userEvent.hover(item('复制路径'));
+    expect(textOf(itemById('short'), '复制路径').hasAttribute('title')).toBe(false);
   });
 
   test('靠窗口右边时，子菜单右边放不下就放到上一块面板左边，压着它一点', async () => {

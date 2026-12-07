@@ -189,6 +189,7 @@ export {
   type PasteStep,
   type PasteTarget,
 } from './file-paste.ts';
+export { relativeTimeOf, type RelativeTime } from './relative-time.ts';
 export type { CardTypeRegistry, ComponentRegistry } from './registries.ts';
 export {
   defineSettingsTab,

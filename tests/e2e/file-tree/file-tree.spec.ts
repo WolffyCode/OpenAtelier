@@ -399,6 +399,29 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');
 });
 
+test('没打开文件夹的卡列最近打开的文件夹，新的在前；点一下打开，× 从列表里去掉（需求 0087）', async ({
+  page,
+}) => {
+  const first = await makeProject('recent-a');
+  const second = await makeProject('recent-b');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(first);
+  // 读出来（host 给了名字）才记进最近打开
+  await expect(workbench.row(opened, 'README.md')).toBeVisible();
+  await workbench.openFolder(opened, second);
+  await expect(opened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+  const empty = await workbench.openTree();
+  const recents = empty.card.getByRole('region', { name: '最近打开' });
+  await expect(recents.getByRole('listitem')).toHaveText([/recent-b.*刚刚/, /recent-a.*刚刚/]);
+  await recents
+    .getByRole('button', { name: '从最近打开里去掉「recent-a」' })
+    .click(WITHOUT_SCROLLING);
+  await expect(recents.getByRole('listitem')).toHaveCount(1);
+  await recents.getByTitle(second).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(empty, 'README.md')).toBeVisible();
+  await expect(empty.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+});
+
 test('盘上加了、删了展开着的文件夹里的东西，树里跟着变', async ({ page }) => {
   const folder = await makeProject('watched');
   const workbench = await openConnected(page);

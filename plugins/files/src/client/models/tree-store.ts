@@ -8,6 +8,12 @@ import {
 } from '@openatelier/sdk';
 import { FolderReader } from './folder-reader.ts';
 import { isHostOnline } from './host-online.ts';
+import {
+  recentFoldersOf,
+  withOpened,
+  withoutFolder,
+  type RecentFoldersStore,
+} from './recent-folders.ts';
 import type { Listing } from './tree-rows.ts';
 import { searchRowsOf, type TreeSearch } from './tree-search.ts';
 import {
@@ -24,6 +30,7 @@ export class TreeStore {
   private reader: FolderReader;
   private self: CommandContext<FileTreeState> | null = null;
   private readonly ctx: Context;
+  private readonly recents: RecentFoldersStore;
   private cancelSearch: (() => void) | null = null;
   private pending: {
     path: string;
@@ -32,6 +39,7 @@ export class TreeStore {
 
   constructor(ctx: Context) {
     this.ctx = ctx;
+    this.recents = recentFoldersOf(ctx);
     this.reader = this.newReader();
   }
 
@@ -39,6 +47,9 @@ export class TreeStore {
     this.self = self;
     self.signal.onCancel(() => this.reader.dispose());
     self.signal.onCancel(this.ctx.hosts.subscribe(() => this.retryWhenOnline()));
+    // 别的卡打开了文件夹、在列表里去掉了一个，这张卡空着时列的跟着变
+    self.signal.onCancel(this.recents.watch(() => this.showRecents()));
+    this.showRecents();
     this.sync(self.getState());
   }
 
@@ -63,7 +74,7 @@ export class TreeStore {
   openFolder(folder: TreeFolder): void {
     this.reader.dispose();
     this.reader = this.newReader();
-    this.commit(withFolder(folder));
+    this.commit({ ...withFolder(folder), recents: this.recents.get() });
   }
 
   /** 重读看得见的展开着的文件夹。 */
@@ -146,12 +157,30 @@ export class TreeStore {
     }
   }
 
-  // 根文件夹在 host 上叫什么：树上面那一行和页签标题用它
+  /** 从「最近打开」里去掉一个文件夹。 */
+  forgetRecent(path: string): Promise<void> {
+    return this.recents.update((current) => withoutFolder(current, path));
+  }
+
+  private showRecents(): void {
+    const state = this.current();
+    if (state !== undefined) {
+      this.self?.setState({ ...state, recents: this.recents.get() });
+    }
+  }
+
+  // 根文件夹在 host 上叫什么：树上面那一行和页签标题用它。第一次知道名字就是这个文件夹读出来了，记进「最近打开」
+  // （恢复页签时名字已经存着，不再记一次）
   private rename(path: string, name: string): void {
     const state = this.self?.getState();
     const folder = state?.folder;
-    if (state !== undefined && folder?.path === path && folder.name !== name) {
-      this.self?.setState({ ...state, folder: { ...folder, name } });
+    if (state === undefined || folder?.path !== path || folder.name === name) {
+      return;
+    }
+    this.self?.setState({ ...state, folder: { ...folder, name } });
+    if (folder.name === null) {
+      const opened = { path, name, openedAt: new Date().toISOString() };
+      void this.recents.update((current) => withOpened(current, opened));
     }
   }
 
