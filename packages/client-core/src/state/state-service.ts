@@ -206,8 +206,8 @@ export class StateService extends Service implements StateStore {
           message: `状态 ${entry.id} 重算了 ${MAX_UPDATER_RERUNS} 次还是跟别的窗口对不上`,
         });
       }
-      latest = await this.remote.call('get', ref);
-      this.accept(entry, latest);
+      await this.refresh(entry, ref);
+      latest = this.currentOf(entry);
     }
   }
 
@@ -246,15 +246,26 @@ export class StateService extends Service implements StateStore {
     return entry;
   }
 
-  // 话题还没开场（手里还没有这次连接里 host 给的 revision）：先问一次，拿最新的快照再跑 updater
+  // 手里还没有这次连接里 host 给的 revision（话题还没开场）：先问一次，再跑 updater
   private async latestOf(entry: Entry, ref: StateRef): Promise<StateSnapshot> {
-    const { value, revision } = entry.held;
-    if (revision !== undefined) {
-      return { value, revision };
+    if (entry.held.revision === undefined) {
+      await this.refresh(entry, ref);
     }
-    const latest = await this.remote.call('get', ref);
-    this.accept(entry, latest);
-    return latest;
+    return this.currentOf(entry);
+  }
+
+  /** 向 host 要现在的样子，换到手里的。取回来的比刚收到的变化还旧（回答慢了一步）就不往回退。 */
+  private async refresh(entry: Entry, ref: StateRef): Promise<void> {
+    this.accept(entry, await this.remote.call('get', ref));
+  }
+
+  // 重跑一律以手里的为准：它一定不比 host 给过的任何快照旧
+  private currentOf(entry: Entry): StateSnapshot {
+    const { value, revision } = entry.held;
+    if (revision === undefined) {
+      throw new Error(`状态 ${entry.id} 手里还没有 host 给的 revision`);
+    }
+    return { value, revision };
   }
 
   private followLocalHost(): void {
