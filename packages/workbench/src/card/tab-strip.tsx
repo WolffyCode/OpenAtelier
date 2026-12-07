@@ -4,6 +4,7 @@ import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import {
   useEffect,
   useLayoutEffect,
+  useState,
   useRef,
   type MouseEvent,
   type PointerEvent,
@@ -179,6 +180,27 @@ function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStr
     strip.addEventListener('wheel', handleWheel, { passive: false });
     return () => strip.removeEventListener('wheel', handleWheel);
   }, [stripRef, hasStrip]);
+}
+
+/** 几个页签时页签条此刻占的宽度（需求 0080），标题栏按它摆按钮；只有一个页签时是 `undefined`。 */
+export function useTabStripWidth(
+  headerRef: RefObject<HTMLElement | null>,
+  card: CardState,
+): number | undefined {
+  const hasStrip = card.tabs.length > 1;
+  const [width, setWidth] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const strip = headerRef.current?.querySelector<HTMLElement>(`[data-tab-strip="${card.id}"]`);
+    if (!hasStrip || strip === null || strip === undefined) {
+      return undefined;
+    }
+    const measure = (): void => setWidth(Math.ceil(strip.getBoundingClientRect().width));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [headerRef, card.id, hasStrip]);
+  return hasStrip ? width : undefined;
 }
 
 /** 卡片标题栏里的页签条：标题、图标、未保存标记从组件的 `tab` 算出来。 */

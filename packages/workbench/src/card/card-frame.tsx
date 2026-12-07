@@ -16,7 +16,7 @@ import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
 import { TabBody } from './tab-body.tsx';
 import { useTabMenu } from './tab-menu.ts';
-import { TabStrip } from './tab-strip.tsx';
+import { TabStrip, useTabStripWidth } from './tab-strip.tsx';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const CARD_ROLE = 'group';
@@ -54,10 +54,13 @@ function CardHeader(props: {
   const { card, layout, actions } = props;
   const text = useText(messages);
   const openTabMenu = useTabMenu(card, layout.isMaximized);
+  const headerRef = useRef<HTMLElement>(null);
+  const stripWidth = useTabStripWidth(headerRef, card);
   const startMove = useCardMove(card, actions);
   const startTabDrag = useTabDrag(card, actions);
   return (
     <header
+      ref={headerRef}
       className={styles.header}
       data-card-header={card.id}
       onPointerDown={(event) => {
@@ -89,7 +92,12 @@ function CardHeader(props: {
       />
       <span className={styles.spacer} />
       {layout.isMaximized ? <span className={styles.maximizedTag}>{text.maximizedTag}</span> : null}
-      <CardHeaderButtons card={card} isMaximized={layout.isMaximized} width={layout.pixels.width} />
+      <CardHeaderButtons
+        card={card}
+        isMaximized={layout.isMaximized}
+        width={layout.pixels.width}
+        stripWidth={stripWidth}
+      />
     </header>
   );
 }

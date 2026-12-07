@@ -32,6 +32,29 @@ const NARROW_CARD: GridRect = { col: 0, row: 0, w: 6, h: 6 };
 // 228 像素：还能摆出一个「放大」
 const MEDIUM_CARD: GridRect = { col: 8, row: 0, w: 8, h: 6 };
 const confirmDialog = page.getByRole('alertdialog');
+// 三个页签放得下全部名字、按钮却放不全的宽度（420 像素）
+const WIDE_TABS_CARD: GridRect = { col: 0, row: 0, w: 14, h: 6 };
+const HEADER_PADDING_PX = 6;
+const STRIP_SHARE = 0.6;
+
+/** 页签条里的页签都不挤时有多宽：临时让它和页签都不缩，量完放回去。 */
+function naturalStripWidth(strip: Element): number {
+  if (!(strip instanceof HTMLElement)) {
+    throw new Error('页签条应该是一个 HTML 元素');
+  }
+  const tabs = [...strip.children].filter(
+    (child): child is HTMLElement => child instanceof HTMLElement,
+  );
+  const before = { flex: strip.style.flex, maxWidth: strip.style.maxWidth };
+  strip.style.flex = 'none';
+  strip.style.maxWidth = 'none';
+  tabs.forEach((tab) => tab.style.setProperty('flex-shrink', '0'));
+  const width = strip.scrollWidth;
+  strip.style.flex = before.flex;
+  strip.style.maxWidth = before.maxWidth;
+  tabs.forEach((tab) => tab.style.removeProperty('flex-shrink'));
+  return width;
+}
 
 function headerOf(cardId: CardId): Element {
   const header = cardElement(cardId).querySelector('[data-card-header]');
@@ -394,6 +417,36 @@ describe('窄卡的标题栏', () => {
   test('放得下一个时先摆出最常用的「放大」', async () => {
     const { cardId } = await renderOneCard(MEDIUM_CARD);
     expect(headerButtonNames(cardId)).toEqual(['联动', '放大', '更多', '关闭这张卡']);
+  });
+
+  test('几个页签时页签条先拿到它要的宽度、最多标题栏的 60%，当前页签不缩，按钮只用剩下的地方（需求 0080）', async () => {
+    const { runtime, cardId } = await renderOneCard(WIDE_TABS_CARD);
+    await addTab(runtime, cardId, testCounter.cardType.id);
+    await addTab(runtime, cardId, testCounter.cardType.id);
+    await expect.poll(() => cardLocator(cardId).getByRole('tab').elements()).toHaveLength(3);
+    const header = headerOf(cardId).getBoundingClientRect();
+    const strip = cardLocator(cardId).getByRole('tablist').element();
+    const natural = naturalStripWidth(strip);
+    const contentWidth = header.width - HEADER_PADDING_PX * 2;
+    const wanted = Math.min(natural, contentWidth * STRIP_SHARE);
+    await expect.poll(() => strip.getBoundingClientRect().width).toBeGreaterThanOrEqual(wanted - 1);
+    expect(strip.getBoundingClientRect().width).toBeLessThanOrEqual(contentWidth * STRIP_SHARE + 1);
+    const activeTitle = cardLocator(cardId)
+      .getByRole('tab', { selected: true })
+      .element()
+      .querySelector('[class*="_tabTitle_"]');
+    expect(activeTitle?.scrollWidth).toBeLessThanOrEqual(activeTitle?.clientWidth ?? 0);
+    // 页签条变宽以后，按钮下一帧才按新的宽度重新摆
+    const buttonsFit = (): boolean => {
+      const buttons = [...headerOf(cardId).querySelectorAll('button')].filter(
+        (button) => button.closest('[role="tablist"]') === null,
+      );
+      const firstLeft = buttons[0]?.getBoundingClientRect().left ?? 0;
+      const lastRight = buttons.at(-1)?.getBoundingClientRect().right ?? Infinity;
+      return firstLeft >= strip.getBoundingClientRect().right && lastRight <= header.right;
+    };
+    await expect.poll(buttonsFit).toBe(true);
+    expect(headerButtonNames(cardId)).toContain('更多');
   });
 
   test('页签多到放不下时页签条横着滚，当前页签总在看得见的地方', async () => {
