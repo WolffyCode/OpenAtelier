@@ -254,12 +254,11 @@ export class StateService extends Service implements StateStore {
     return this.currentOf(entry);
   }
 
-  /** 向 host 要现在的样子，换到手里的。取回来的比刚收到的变化还旧（回答慢了一步）就不往回退。 */
+  /** 向 host 要现在的样子，换到手里的。 */
   private async refresh(entry: Entry, ref: StateRef): Promise<void> {
     this.accept(entry, await this.remote.call('get', ref));
   }
 
-  // 重跑一律以手里的为准：它一定不比 host 给过的任何快照旧
   private currentOf(entry: Entry): StateSnapshot {
     const { value, revision } = entry.held;
     if (revision === undefined) {
@@ -311,13 +310,10 @@ export class StateService extends Service implements StateStore {
     });
   }
 
-  // 收下 host 给的快照：留一份在本地，值变了才通知
+  // 收下 host 给的快照（开场、增量、get 的回答）：留一份在本地，值变了才通知。
+  // 不跟手里的比 revision，host 说的算：那边的文件被删过、重新从 0 数的时候，手里的 revision 反而更大。
+  // 同一条连接上的帧是有序的，先收到的变化不会比后来的回答新。
   private accept(entry: Entry, snapshot: StateSnapshot): void {
-    const currentRevision = entry.held.revision;
-    const isStale = currentRevision !== undefined && snapshot.revision < currentRevision;
-    if (isStale) {
-      return;
-    }
     readStateValue(entry.definition, snapshot.value, this.warn);
     const isChanged = this.replace(entry, snapshot);
     // 跟留着的一样就不用再写一遍
@@ -329,9 +325,9 @@ export class StateService extends Service implements StateStore {
     }
   }
 
+  // 只在跟着一台 host 的时候调
   private loadCached(entry: Entry): void {
-    const cached =
-      this.followedHostId === null ? undefined : this.cache.read(this.cacheKeyOf(entry));
+    const cached = this.cache.read(this.cacheKeyOf(entry));
     const value =
       cachedValueOf(entry.definition, cached) ??
       readStoredState(entry.definition, undefined, ignoreWarning).json;
