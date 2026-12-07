@@ -41,7 +41,7 @@ export const darkTheme = defineTheme({
     'on-accent': '#ffffff',
     hover: '#323842',
     'hover-strong': '#414856',
-    selected: '#3a414d',
+    selected: '#323842',
     'selected-focus': 'rgba(53, 116, 240, 0.32)',
     // 设置里列表的当前项：压在卡片底色上，比悬停再亮一档（需求 0048）
     'current-item': '#3a404c',
