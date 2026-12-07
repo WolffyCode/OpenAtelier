@@ -330,6 +330,7 @@ function searchActionsOf(
       }
       void model.dispatch('setSearchQuery', { query: '' });
     },
+    onClose: () => void model.dispatch('closeSearch', {}),
   };
 }
 
