@@ -26,6 +26,10 @@ const ENTRIES: readonly PopupMenuEntry[] = [
 ];
 
 const PARKING_TEST_ID = 'pointer-parking';
+const DEFAULT_BOX = 'position: relative; width: 400px; height: 300px;';
+// 跟卡片的内容区一样：放不下的裁掉
+const CLIPPING_BOX = 'position: relative; width: 300px; height: 60px; overflow: hidden;';
+const MANY_ITEMS = 60;
 const menu = page.getByRole('menu', { name: MENU_LABEL });
 
 /**
@@ -41,15 +45,26 @@ function item(name: string) {
   return page.getByRole('menuitem', { name: new RegExp(`^${name}`, 'u') });
 }
 
-/** 把菜单画在一个 400 × 300 的框里，记下选了哪些、关了几次；`unmount` 是关掉它（调用方收起菜单）。 */
-function show(entries: readonly PopupMenuEntry[] = ENTRIES, target?: HTMLElement) {
+/**
+ * 把菜单挂在一个框里（默认 400 × 300），记下选了哪些、关了几次；`unmount` 是关掉它（调用方收起菜单）。
+ * 菜单画在浏览器的顶层、按窗口摆，这个框裁不到它。
+ */
+function show(
+  entries: readonly PopupMenuEntry[] = ENTRIES,
+  options: {
+    readonly target?: HTMLElement;
+    readonly anchor?: { readonly x: number; readonly y: number };
+    readonly boxStyle?: string;
+  } = {},
+) {
+  const { target, anchor = ANCHOR, boxStyle = DEFAULT_BOX } = options;
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.body.appendChild(document.createElement('div'));
-  container.style.cssText = 'position: relative; width: 400px; height: 300px;';
+  container.style.cssText = boxStyle;
   const corner = container.appendChild(document.createElement('div'));
   corner.style.cssText = 'position: absolute; right: 0; bottom: 0; width: 8px; height: 8px;';
   corner.dataset.testid = PARKING_TEST_ID;
-  // 菜单画在这个不占位置的节点里，定位它的还是外面那个框；鼠标停放的角落在它旁边，不会被渲染清掉
+  // 菜单挂在这个不占位置的节点里；鼠标停放的角落在它旁边，不会被渲染清掉
   const mount = container.appendChild(document.createElement('div'));
   mount.style.display = 'contents';
   const chosen: string[] = [];
@@ -60,7 +75,7 @@ function show(entries: readonly PopupMenuEntry[] = ENTRIES, target?: HTMLElement
       <PopupMenu
         label={MENU_LABEL}
         entries={entries}
-        anchor={ANCHOR}
+        anchor={anchor}
         onChoose={(id) => chosen.push(id)}
         onClose={() => closed.push(closed.length)}
         target={target}
@@ -185,7 +200,7 @@ describe('弹出菜单', () => {
 
   test('对着的那个东西开着菜单时带 data-menu-target，菜单收起来就撤掉（需求 0075）', async () => {
     const target = focusableOutside();
-    const { unmount } = show(ENTRIES, target);
+    const { unmount } = show(ENTRIES, { target });
     await expect.element(menu).toBeVisible();
     expect(target.dataset.menuTarget).toBe('true');
     unmount();
@@ -209,31 +224,62 @@ describe('弹出菜单', () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
-  test('放不下时整个菜单往回挪，还在框里', async () => {
-    const { container } = show(ENTRIES);
-    const bounds = container.getBoundingClientRect();
-    const far = document.body.appendChild(document.createElement('div'));
-    far.style.cssText = 'position: relative; width: 400px; height: 300px;';
-    Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
-    const root = createRoot(far);
-    act(() =>
-      root.render(
-        <PopupMenu
-          label={MENU_LABEL}
-          entries={ENTRIES}
-          anchor={{ x: bounds.right + 5000, y: bounds.bottom + 5000 }}
-          onChoose={() => undefined}
-          onClose={() => undefined}
-        />,
-      ),
-    );
-    onTestFinished(() => {
-      act(() => root.unmount());
-      far.remove();
-    });
-    const farBounds = far.getBoundingClientRect();
-    const placed = far.querySelector('[role="menu"]')?.getBoundingClientRect();
-    expect(placed?.right).toBeLessThanOrEqual(farBounds.right);
-    expect(placed?.bottom).toBeLessThanOrEqual(farBounds.bottom);
+  test('放不下时整个菜单往回挪，还在窗口里', async () => {
+    show(ENTRIES, { anchor: { x: window.innerWidth + 5000, y: window.innerHeight + 5000 } });
+    await expect.element(menu).toBeVisible();
+    const placed = menu.element().getBoundingClientRect();
+    expect(placed.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(placed.bottom).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  test('靠窗口右边时，子菜单右边放不下就放到上一块面板左边，压着它一点', async () => {
+    const MENU_WIDTH = 230;
+    show(ENTRIES, { anchor: { x: window.innerWidth - MENU_WIDTH - 10, y: 40 } });
+    await userEvent.click(item('新建'));
+    const submenu = page.getByRole('menu', { name: '新建' });
+    await expect.element(submenu).toBeVisible();
+    const rootBox = menu.element().getBoundingClientRect();
+    const submenuBox = submenu.element().getBoundingClientRect();
+    expect(submenuBox.left).toBeGreaterThanOrEqual(0);
+    expect(submenuBox.right).toBeLessThan(rootBox.left + MENU_WIDTH / 2);
+    expect(submenuBox.right).toBeGreaterThan(rootBox.left);
+  });
+
+  test('画在浏览器的顶层：挂在一个裁东西的小框里，菜单照样整个露出来、点得到最后一项；在页面里还留在原处', async () => {
+    const { container } = show(ENTRIES, { boxStyle: CLIPPING_BOX });
+    await expect.element(menu).toBeVisible();
+    // 留在原处：焦点在菜单里时往外找得到它所在的卡，按键照旧归这张卡（需求 0045）
+    expect(container.contains(menu.element())).toBe(true);
+    const last = item('移到废纸篓').element().getBoundingClientRect();
+    const hit = document.elementFromPoint(last.left + last.width / 2, last.top + last.height / 2);
+    expect(hit?.closest('[data-item-id]')?.getAttribute('data-item-id')).toBe('trash');
+  });
+
+  test('比窗口还高时菜单里能滚；用方向键走到最下面那一项，它滚进视野', async () => {
+    const many: PopupMenuEntry[] = Array.from({ length: MANY_ITEMS }, (_, index) => ({
+      kind: 'item',
+      id: `item-${index}`,
+      label: `第 ${index} 项`,
+    }));
+    // 这块菜单从窗口顶上铺到底：先把鼠标挪到窗口右下角再开，不然上一条用例留下的鼠标会让它底下那一项亮起来
+    const windowCorner = document.body.appendChild(document.createElement('div'));
+    windowCorner.style.cssText = 'position: fixed; right: 0; bottom: 0; width: 8px; height: 8px;';
+    onTestFinished(() => windowCorner.remove());
+    await userEvent.hover(windowCorner);
+    show(many);
+    await expect.element(menu).toHaveFocus();
+    const panel = menu.element();
+    expect(panel.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+    await expect
+      .element(page.getByRole('menuitem', { name: '第 0 项' }))
+      .toHaveAttribute('data-hot', 'true');
+    await userEvent.keyboard('{ArrowUp}');
+    const last = page.getByRole('menuitem', { name: `第 ${MANY_ITEMS - 1} 项` });
+    await expect.element(last).toHaveAttribute('data-hot', 'true');
+    const panelBox = panel.getBoundingClientRect();
+    const lastBox = last.element().getBoundingClientRect();
+    expect(lastBox.bottom).toBeLessThanOrEqual(panelBox.bottom + 1);
+    expect(lastBox.top).toBeGreaterThanOrEqual(panelBox.top - 1);
   });
 });

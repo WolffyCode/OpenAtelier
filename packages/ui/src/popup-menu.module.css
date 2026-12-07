@@ -1,14 +1,21 @@
-/* 弹出菜单（右键菜单、⇧F10 的菜单）。菜单和它的子菜单都摆在同一个定位框里，所以外面这一层不占位置 */
+/* 弹出菜单（右键菜单、⇧F10 的菜单）。菜单和它的子菜单各自画在浏览器的顶层，外面这一层不占位置 */
 .layer {
   display: contents;
 }
-/* 菜单会伸进 Mac 客户端顶上那条拖动窗口的区域：不标 no-drag，按下去就是拖窗口 */
+/* 菜单会伸进 Mac 客户端顶上那条拖动窗口的区域：不标 no-drag，按下去就是拖窗口。
+   顶层里按窗口摆，盖掉浏览器给 popover 的居中、边框和配色；比窗口高时里面滚 */
 .menu {
   -webkit-app-region: no-drag;
-  position: absolute;
-  z-index: 10;
+  position: fixed;
+  inset: auto;
+  margin: 0;
   min-width: 230px;
-  max-width: calc(100% - 12px);
+  max-width: calc(100vw - 12px);
+  max-height: calc(100vh - 12px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: inherit;
   padding: 5px;
   border: 1px solid #3a3f4a;
   border-radius: 9px;
