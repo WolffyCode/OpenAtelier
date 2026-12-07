@@ -39,7 +39,19 @@ export class HostsService extends Service implements HostConnections {
   /** `options` 是每条连接共用的平台能力和客户端身份。 */
   constructor(ctx: Context, options: HostConnectionOptions) {
     super(ctx, 'hosts');
-    this.options = options;
+    this.options = {
+      ...options,
+      pageContractOf: (id) =>
+        ctx
+          .get('installedPlugins')
+          ?.list()
+          .find((plugin) => plugin.id === id)?.contract,
+    };
+    ctx.inject(['installedPlugins'], (scope) => {
+      const refresh = () => this.connections.forEach((connection) => connection.pluginsChanged());
+      scope.effect(() => scope.installedPlugins.subscribe(refresh), 'hosts.pagePlugins');
+      refresh();
+    });
     ctx.provide('agents', this.proxy(agentsContract));
     ctx.provide('workspaces', this.proxy(workspacesContract));
     ctx.provide('fs', this.proxy(fsContract));

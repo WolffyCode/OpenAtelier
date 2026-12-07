@@ -298,3 +298,5 @@ export {
   type ReleaseChannel,
   type Version,
 } from './version.ts';
+
+export { pluginLinkOf, type PluginLink } from './plugin-link.ts';

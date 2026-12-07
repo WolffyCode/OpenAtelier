@@ -129,11 +129,14 @@ export class TopicSubscriptions {
     }
   }
 
-  /** 服务的可用状态变了：等服务恢复的那些现在能订就订。 */
+  /** 服务或插件状态变了：不可用的挂起，恢复的重新订；调用方的登记始终保留。 */
   servicesChanged(): void {
     for (const registration of this.registrations) {
-      const isWaiting = registration.halt === 'waiting-service';
-      if (isWaiting && this.wire.isServiceAvailable(registration.request.service)) {
+      const isAvailable = this.wire.isServiceAvailable(registration.request.service);
+      if (!isAvailable && registration.halt !== 'closed') {
+        this.detach(registration);
+        registration.halt = 'waiting-service';
+      } else if (isAvailable && registration.halt === 'waiting-service') {
         registration.halt = undefined;
         this.open(registration);
       }

@@ -123,6 +123,14 @@ export function apply(ctx: Context): void {
 
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。
 
+## 前后两半怎么对接
+
+页面用 `ctx.hosts.proxy(契约)` 调后台，参数写明 `hostId`。每台 host 的插件表只由连接层维护：`ctx.hosts.get(hostId).plugins`（也可按地址或本机连接读取），握手给初值，之后跟着 `plugins.installed` 变；`null` 是还没报告，`[]` 是确实没装。`pluginApi` 和 `safeMode` 来自握手，断线保留最后的信息，是否在线看 `state`。
+
+`sdk` 的 `pluginLinkOf(plugins, pluginId, pageContract)` 给五种结果：`unknown`、`not-installed`、`not-running`、`contract-mismatch`、`linked`。先判断安装和运行，再比较双方都有的契约级别；没写契约只跳过级别比较。页面的级别从 `ctx.installedPlugins.list()` 的 `contract` 读，host 的从连接插件表读，两份不能互相覆盖。
+
+调用 `<插件 id>/<服务>` 时，连接层统一使用这条规则。方法遇到没装、没运行、不匹配时不发请求，回 `UNAVAILABLE`，详情包含 `reason`、`plugin` 及已有的双方级别；话题保留登记、等待恢复，不把这种等待当关闭。核心短名服务、老 host 的未知状态照常走原有流程。卡片用同一个纯函数显示原因，示例见 `tests/fixtures/plugins/demo-backend`。
+
 ## 还没有的
 
 组件还存不了自己的设置：配置现在只有系统的三类（`general`、`keybindings`、`models`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
