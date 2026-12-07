@@ -44,7 +44,7 @@ import { FixedPlace, PlaceStrip } from './chat-place.tsx';
 import { ChatStarters } from './chat-starters.tsx';
 import styles from './composer.module.css';
 import { ContextRing } from './context-ring.tsx';
-import { pasteImages, type PastedImage } from './pasted-image.ts';
+import { readPastedImages, type ClientFile } from './client-files.ts';
 import { ForkNoticeView } from './fork-notice.tsx';
 import { SuggestMenu } from './suggest-menu.tsx';
 import { useSuggest, type Suggest, type SuggestSource } from './use-suggest.ts';
@@ -105,8 +105,8 @@ export interface ComposerProps {
   readonly images: UploadedImages;
   /** 经文件选择器挑图片（`true`）或文件（`false`）。 */
   readonly onAttach: (isImage: boolean) => void;
-  /** 粘贴进来的图片。 */
-  readonly onAttachData: (source: PastedImage) => void;
+  /** 粘贴进来的图片：读完一次交上去。 */
+  readonly onAttachData: (reading: Promise<readonly ClientFile[]>) => void;
   readonly onReadImage: (path: string) => void;
   readonly onDropAttachment: (id: string) => void;
   /** 不带那段历史了。 */
@@ -570,7 +570,12 @@ function InputBox(props: {
         }}
         onSelect={(event) => suggest.setCursor(event.currentTarget.selectionStart)}
         onKeyDown={(event) => (suggest.press(event) ? undefined : onComposerKey(event))}
-        onPaste={(event) => void pasteImages(event, composer.onAttachData)}
+        onPaste={(event) => {
+          const reading = readPastedImages(event);
+          if (reading !== null) {
+            composer.onAttachData(reading);
+          }
+        }}
       />
       <SuggestMenu suggest={suggest} onRetry={() => composer.suggest.onLoadCommands(true)} />
       <Toolbar composer={composer} draft={draft} controlProps={controlProps} />

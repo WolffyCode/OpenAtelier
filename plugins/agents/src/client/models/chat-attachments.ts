@@ -31,12 +31,18 @@ export const ATTACHMENT_COMMANDS = {
   },
   attachData: {
     input: z.object({
-      name: z.string().min(1),
-      mimeType: z.string().min(1),
-      data: z.string().min(1),
+      files: z
+        .array(
+          z.object({
+            name: z.string().min(1),
+            mimeType: z.string().min(1),
+            data: z.string().min(1),
+          }),
+        )
+        .min(1),
     }),
     output: z.object({}),
-    describe: '把粘贴进来的图片（base64）交给内部引擎存一份并加进草稿',
+    describe: '把粘贴、拖进来的文件（base64）一次交给内部引擎存一份并加进草稿，按给的顺序',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -103,8 +109,11 @@ export function attachmentCommands(ctx: Context, link: ImageLink): AttachmentCom
       );
       return {};
     },
-    attachData: async (source, { getState }) => {
-      await ctx.conversations.attach(getState().key, [{ kind: 'data', ...source }]);
+    attachData: async ({ files }, { getState }) => {
+      await ctx.conversations.attach(
+        getState().key,
+        files.map((file) => ({ kind: 'data' as const, ...file })),
+      );
       return {};
     },
     dropAttachment: ({ id }, { getState }) => {

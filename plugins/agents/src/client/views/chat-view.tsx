@@ -29,6 +29,8 @@ import { ChatComposer, type ComposerError } from './chat-composer.tsx';
 import { ChatDock, useRequestKeys, type RequestHandlers } from './chat-dock.tsx';
 import { ChatRenameBar } from './chat-rename.tsx';
 import { ChatTimeline } from './chat-timeline.tsx';
+import type { ClientFile } from './client-files.ts';
+import { FileDropBackdrop, useFileDrop } from './file-drop.tsx';
 import type { RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
 import { useSlideOnLayoutChange } from './use-slide.ts';
@@ -42,6 +44,23 @@ type RunAndWait = (action: Promise<unknown>) => Promise<void>;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** 加附件失败时，原因前面写明是加附件没成。 */
+function explainAttachFailure(action: Promise<unknown>, text: ChatText): Promise<unknown> {
+  return action.catch((error: unknown) => {
+    throw new Error(formatMessage(text.attachmentFailed, { reason: errorText(error) }));
+  });
+}
+
+/** 粘贴、拖进来的文件读完以后一次交上去；一个都没读到（只拖了文件夹、空文件）就不交。 */
+function attachReadFiles(
+  model: ChatHandle,
+  reading: Promise<readonly ClientFile[]>,
+): Promise<unknown> {
+  return reading.then((files) =>
+    files.length === 0 ? undefined : model.dispatch('attachData', { files: [...files] }),
+  );
 }
 
 const PROVIDER_RETRY_MS = 2000;
@@ -205,8 +224,10 @@ function Composer(props: ComposerOwnProps): ReactNode {
       forkSource={forkNoticeOf(state)}
       attachments={uploadedFilesOf(state.conversation?.draft.attachments ?? [])}
       images={state.images}
-      onAttach={(isImage) => run(model.dispatch('attachFiles', { isImage }))}
-      onAttachData={(source) => run(model.dispatch('attachData', source))}
+      onAttach={(isImage) =>
+        run(explainAttachFailure(model.dispatch('attachFiles', { isImage }), text))
+      }
+      onAttachData={(reading) => run(explainAttachFailure(attachReadFiles(model, reading), text))}
       onReadImage={(path) => run(model.dispatch('readImage', { path }))}
       onDropAttachment={(id) => run(model.dispatch('dropAttachment', { id }))}
       onDropForkHistory={() => run(model.dispatch('dropForkHistory', {}))}
@@ -314,9 +335,13 @@ function TopBars(props: {
  */
 export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const { model } = props;
+  const text = useText(chatMessages);
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
   const { actionError, run, runAndWait, handlers } = useCommands(model);
+  const drop = useFileDrop(frame.isInputDisabled, (reading) =>
+    run(explainAttachFailure(attachReadFiles(model, reading), text)),
+  );
   useProviderRefresh(state.sources.providers, () => run(model.dispatch('refreshProviders', {})));
   const context = rowContextOf({
     state,
@@ -331,7 +356,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const onRequestKey = useRequestKeys(dockRef, frame.pending[0]?.id);
   useSlideOnLayoutChange(bottomRef, isEmptyDraft ? EMPTY_LAYOUT : TALK_LAYOUT);
   return (
-    <div className={joinClassNames(styles.chat, isEmptyDraft && styles.isEmpty)}>
+    <div className={joinClassNames(styles.chat, isEmptyDraft && styles.isEmpty)} {...drop.handlers}>
       <div className={styles.aurora} aria-hidden />
       <TopBars state={state} frame={frame} model={model} run={run} />
       <Body
@@ -362,6 +387,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
         )}
       </div>
       {isEmptyDraft ? <div className={styles.heroBelow} /> : null}
+      <FileDropBackdrop isShown={drop.isOver} />
     </div>
   );
 }
