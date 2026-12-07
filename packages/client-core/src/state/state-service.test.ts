@@ -476,6 +476,37 @@ describe('连上以后', () => {
     expect(sent(window.peer, 'state.get')).toBe(GETS_WHEN_ALWAYS_CONFLICTING);
   });
 
+  test('迟到的旧快照不往回退：冲突后取回来的比刚收到的变化还旧，以新的为准', async () => {
+    const served = fakeStateHost();
+    const window = await openWindow();
+    const seen: string[][] = [];
+    window.ctx.state.watch(recent, () => {
+      seen.push(window.ctx.state.get(recent));
+    });
+    served.open(window.peer);
+    const outcome = outcomeOf(window.ctx.state.update(recent, (folders) => [...folders, 'x']));
+    await settle();
+    // host 拒了第一次（别人改到了第 2 次，变化先推到）；对 get 的回答慢一步，回的是第 1 次
+    served.set({ value: ['别人改的'], revision: 2 });
+    served.write(window.peer, { isRefusing: true });
+    await settle();
+    window.peer.reply('state.get', { output: { value: ['更早的'], revision: 1 } });
+    await settle();
+    served.write(window.peer);
+    expect(await outcome).toBeUndefined();
+    // updater 是在新的（第 2 次）上跑的，比的也是第 2 次
+    expect(window.peer.socket().received.filter((frame) => frame.t === 'req')).toStrictEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          method: 'state.update',
+          input: { plugin: PLUGIN, name: 'recent', value: ['别人改的', 'x'], expectedRevision: 2 },
+        }),
+      ]),
+    );
+    expect(window.ctx.state.get(recent)).toEqual(['别人改的', 'x']);
+    expect(seen).not.toContainEqual(['更早的']);
+  });
+
   test('两个窗口同时往列表里各加一项：一项都不丢，两边都看到对方加的；后台半改了也一样', async () => {
     const served = fakeStateHost();
     const first = await openWindow();
