@@ -135,6 +135,7 @@ export interface ResolvedAppearance {
   readonly theme: ThemeDefinition;
   readonly kind: ThemeKind;
   readonly isSystem: boolean;
+  readonly systemKind: ThemeKind; // 系统现在是深是浅，没选跟随系统时也有
   readonly missingThemeId: string | null;
   readonly fonts: { readonly ui: string; readonly code: string };
   readonly text: Readonly<Record<TextSizeName, number>>;
