@@ -1,10 +1,12 @@
 /* 空白页签的宫格：照浏览器新标签页，彩色圆角方块 + 名字，按内容区宽度换行、整体居中，放不下竖着滚 */
+/* 宫格是一排按钮，不是能拷贝的字：内容区默认能选（需求 0077），这里设回不能选 */
 .grid {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   display: flex;
   padding: 16px 10px;
+  user-select: none;
 }
 .tiles {
   /* margin: auto 在放得下时居中，放不下时从顶上开始排，不会被裁掉 */
