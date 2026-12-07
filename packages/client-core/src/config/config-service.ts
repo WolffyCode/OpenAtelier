@@ -90,11 +90,7 @@ export class ConfigService extends Service implements ConfigStore {
 
   watch(config: ConfigDefinition, listener: () => void): () => void {
     this.assertAccess(config, 'read');
-    const category = this.category(config);
-    if (category.subscription === undefined) {
-      this.subscribe(config.category, category);
-    }
-    return category.changes.subscribe(listener);
+    return this.observe(config).changes.subscribe(listener);
   }
 
   async update(config: ConfigDefinition, changes: readonly ConfigChange[]): Promise<void> {
@@ -104,7 +100,7 @@ export class ConfigService extends Service implements ConfigStore {
       throw new RemoteError({ code: 'UNAVAILABLE', message: '还没连上本机的后台，配置改不了' });
     }
     // 先订上：返回时 get 要已经是新值
-    this.category(config);
+    this.observe(config);
     await this.remote.call('update', { hostId, category: config.category, changes: [...changes] });
   }
 
@@ -113,6 +109,14 @@ export class ConfigService extends Service implements ConfigStore {
     const owner =
       identity === undefined ? undefined : { id: identity.manifest.id, role: identity.role };
     assertConfigAccess(config.category, operation, owner);
+  }
+
+  private observe(config: ConfigDefinition): Category {
+    const category = this.category(config);
+    if (category.subscription === undefined) {
+      this.subscribe(config.category, category);
+    }
+    return category;
   }
 
   private category({ category: name }: ConfigDefinition): Category {

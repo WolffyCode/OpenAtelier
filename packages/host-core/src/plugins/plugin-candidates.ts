@@ -23,9 +23,9 @@ export interface PluginCandidate {
   /** 出厂清单里的那一项；第三方插件没有。 */
   readonly bundled: BundledPlugin | undefined;
   readonly hasClient: boolean;
-  /** 加载后台半的模块；没有后台半是 undefined。 */
   /** 只有允许该插件运行时才加载共用声明；没有 shared 入口时省略。 */
   readonly loadShared?: () => Promise<unknown>;
+  /** 加载后台半的模块；没有后台半是 undefined。 */
   readonly loadHost: (() => Promise<unknown>) | undefined;
 }
 

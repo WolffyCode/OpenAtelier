@@ -173,3 +173,26 @@ test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅
   open({ language: 'zh-CN' });
   expect(config.get(generalConfig).language).toBe('zh-CN');
 });
+
+test('分类恢复后直接 update 也重新订阅，返回时 get 已经是新值', async () => {
+  const { config, peer, open } = await setup();
+  config.get(generalConfig);
+  peer.accept();
+  open({ language: 'en' });
+  const subscription = peer.subscriptions(TOPIC)[0];
+  if (subscription === undefined) {
+    throw new Error('没有订阅');
+  }
+  peer.socket().push({
+    t: 'sub.closed',
+    id: subscription.id,
+    error: { code: 'NOT_FOUND', message: '分类已撤销' },
+  });
+  const writing = config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'zh-CN' }]);
+  await settle();
+  expect(peer.subscriptions(TOPIC)).toHaveLength(1);
+  open({ language: 'zh-CN' });
+  peer.reply('config.update', { output: {} });
+  await writing;
+  expect(config.get(generalConfig).language).toBe('zh-CN');
+});
