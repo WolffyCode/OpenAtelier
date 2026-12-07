@@ -162,6 +162,7 @@ export {
   type OverlaySpec,
 } from './overlays.ts';
 export type { PlatformCapabilities } from './platform.ts';
+export type { InstalledPlugin, InstalledPlugins } from './installed-plugins.ts';
 export {
   isPluginServiceName,
   PLUGIN_API_LEVEL,
@@ -294,6 +295,7 @@ export {
   isReleaseChannel,
   parseVersion,
   RELEASE_CHANNELS,
+  releaseChannelOfBranch,
   type ReleaseChannel,
   type Version,
 } from './version.ts';

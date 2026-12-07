@@ -170,8 +170,8 @@ function isRawObject(value: unknown): value is RawObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function invalid(path: string, message: string): PluginDiagnostic {
-  return { code: 'invalid-manifest', params: { path, message } };
+function invalid(field: string, message: string): PluginDiagnostic {
+  return { code: 'invalid-manifest', params: { field, message } };
 }
 
 function failedWith(diagnostics: readonly PluginDiagnostic[]): ManifestReading {
@@ -192,7 +192,7 @@ function unknownFieldsOf(
 ): PluginDiagnostic[] {
   return Object.keys(value)
     .filter((key) => !known.includes(key) && !key.startsWith(CUSTOM_FIELD_PREFIX))
-    .map((key) => ({ code: 'unknown-field', params: { path: prefix + key } }));
+    .map((key) => ({ code: 'unknown-field', params: { field: prefix + key } }));
 }
 
 function upgradeToCurrent(manifest: RawObject, format: number): RawObject | undefined {
@@ -215,7 +215,7 @@ function readCategories(
   for (const category of categories) {
     const match = PLUGIN_CATEGORIES.find((each) => each === category);
     if (match === undefined) {
-      diagnostics.push({ code: 'unknown-category', params: { category } });
+      diagnostics.push({ code: 'unknown-value', params: { field: 'categories', value: category } });
     } else {
       known.push(match);
     }
@@ -291,7 +291,7 @@ function readContributions(
 function readCurrentFormat(raw: RawObject): ManifestReading {
   const reserved = RESERVED_MANIFEST_FIELDS.filter((field) => Object.hasOwn(raw, field));
   if (reserved.length > 0) {
-    return failedWith(reserved.map((field) => ({ code: 'reserved-field', params: { field } })));
+    return failedWith(reserved.map((field) => invalid(field, '保留的字段名，现在不能用')));
   }
   const parsed = manifestFieldsSchema.safeParse(raw);
   if (!parsed.success) {

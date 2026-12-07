@@ -102,3 +102,14 @@ export function compareVersions(first: string, second: string): number {
   ];
   return order.find((difference) => difference !== 0) ?? 0;
 }
+
+/**
+ * 构建所在的分支定通道：`alpha`、`beta`、`release` 这三个长期分支原样；需求分支、本机的分支、拿不到分支（`null`，
+ * 比如分离的 HEAD）都算 `alpha`。页面构建和 host 启动都用它，同一份代码在哪个分支构建就是哪个通道，合并不用改版本号。
+ */
+export function releaseChannelOfBranch(branch: string | null): ReleaseChannel {
+  if (branch !== null && isReleaseChannel(branch)) {
+    return branch;
+  }
+  return 'alpha';
+}

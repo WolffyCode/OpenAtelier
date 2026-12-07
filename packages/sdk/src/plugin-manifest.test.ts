@@ -67,9 +67,9 @@ describe('读插件清单（需求 0106）', () => {
     };
     const { manifest, diagnostics } = readOk(raw);
     expect(diagnostics).toEqual([
-      { code: 'unknown-field', params: { path: 'contribtues' } },
-      { code: 'unknown-field', params: { path: 'engines.platforms' } },
-      { code: 'unknown-field', params: { path: 'contributes.components.0.size' } },
+      { code: 'unknown-field', params: { field: 'contribtues' } },
+      { code: 'unknown-field', params: { field: 'engines.platforms' } },
+      { code: 'unknown-field', params: { field: 'contributes.components.0.size' } },
     ]);
     expect(manifest).not.toHaveProperty('contribtues');
     expect(manifest.contributes['components']).toEqual([{ type: 'alice.req-board/board' }]);
@@ -97,7 +97,9 @@ describe('读插件清单（需求 0106）', () => {
   test('不认识的分类：跳过这一个值并记诊断', () => {
     const { manifest, diagnostics } = readOk({ ...sampleManifest(), categories: ['cards', 'ai'] });
     expect(manifest.categories).toEqual(['cards']);
-    expect(diagnostics).toEqual([{ code: 'unknown-category', params: { category: 'ai' } }]);
+    expect(diagnostics).toEqual([
+      { code: 'unknown-value', params: { field: 'categories', value: 'ai' } },
+    ]);
   });
 
   test('认识的贡献种类里有一项不对：整个不装', () => {
@@ -114,7 +116,7 @@ describe('读插件清单（需求 0106）', () => {
     }
   });
 
-  test('认识的字段写错、少了必填：不装，诊断里写出是哪一项', () => {
+  test('认识的字段写错、少了必填：不装，诊断里写出是哪一项（field）', () => {
     const cases: readonly [Record<string, unknown>, string][] = [
       [{ ...sampleManifest(), version: '1.2.0-alpha' }, 'version'],
       [{ ...sampleManifest(), id: 'Req-Board' }, 'id'],
@@ -123,10 +125,10 @@ describe('读插件清单（需求 0106）', () => {
       [{ ...sampleManifest(), contributes: { components: 'alice.req-board/board' } }, ''],
       [{ ...sampleManifest(), name: undefined }, 'name'],
     ];
-    for (const [raw, path] of cases) {
+    for (const [raw, field] of cases) {
       const reading = readPluginManifest(raw);
       expect(reading.ok).toBe(false);
-      expect(reading.diagnostics[0]?.params?.['path'] ?? '').toContain(path);
+      expect(reading.diagnostics[0]?.params?.['field'] ?? '').toContain(field);
     }
   });
 
@@ -135,7 +137,12 @@ describe('读插件清单（需求 0106）', () => {
     expect(reading).toEqual({
       ok: false,
       state: 'failed',
-      diagnostics: [{ code: 'reserved-field', params: { field: 'dependencies' } }],
+      diagnostics: [
+        {
+          code: 'invalid-manifest',
+          params: { field: 'dependencies', message: '保留的字段名，现在不能用' },
+        },
+      ],
     });
   });
 
