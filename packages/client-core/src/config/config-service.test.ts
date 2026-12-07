@@ -149,11 +149,7 @@ describe('连上以后', () => {
   });
 });
 
-test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅', async () => {
-  const { config, peer, open } = await setup();
-  const stop = config.watch(generalConfig, () => undefined);
-  peer.accept();
-  open({ language: 'en' });
+function closeCategory(peer: ReturnType<typeof createTestHosts>['peer']): void {
   const subscription = peer.subscriptions(TOPIC)[0];
   if (subscription === undefined) {
     throw new Error('没有订阅');
@@ -163,6 +159,14 @@ test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅
     id: subscription.id,
     error: { code: 'NOT_FOUND', message: '分类已撤销' },
   });
+}
+
+test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅', async () => {
+  const { config, peer, open } = await setup();
+  const stop = config.watch(generalConfig, () => undefined);
+  peer.accept();
+  open({ language: 'en' });
+  closeCategory(peer);
   const count = peer.socket().received.length;
   expect(config.get(generalConfig).language).toBe('en');
   expect(config.get(generalConfig).language).toBe('en');
@@ -174,20 +178,19 @@ test('分类被关闭后保留缓存，get 不重试，下次 watch 重新订阅
   expect(config.get(generalConfig).language).toBe('zh-CN');
 });
 
-test('分类恢复后直接 update 也重新订阅，返回时 get 已经是新值', async () => {
+test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get 已是新值', async () => {
   const { config, peer, open } = await setup();
   config.get(generalConfig);
   peer.accept();
   open({ language: 'en' });
-  const subscription = peer.subscriptions(TOPIC)[0];
-  if (subscription === undefined) {
-    throw new Error('没有订阅');
-  }
-  peer.socket().push({
-    t: 'sub.closed',
-    id: subscription.id,
-    error: { code: 'NOT_FOUND', message: '分类已撤销' },
-  });
+  closeCategory(peer);
+  const refused = config.update(generalConfig, [{ op: 'remove', path: ['language'] }]);
+  await settle();
+  closeCategory(peer);
+  peer.reply('config.update', { error: { code: 'NOT_FOUND', message: '分类已撤销' } });
+  await expect(refused).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  expect(peer.subscriptions(TOPIC)).toHaveLength(0);
+  expect(config.get(generalConfig).language).toBe('en');
   const writing = config.update(generalConfig, [{ op: 'set', path: ['language'], value: 'zh-CN' }]);
   await settle();
   expect(peer.subscriptions(TOPIC)).toHaveLength(1);
