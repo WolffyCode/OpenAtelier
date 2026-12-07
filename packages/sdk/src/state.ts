@@ -21,8 +21,16 @@ export interface StateSpec<Schema extends z.ZodType = z.ZodType> {
   readonly schema: Schema;
 }
 
-// 默认值在定义时算好、冻结，跟声明放在一起：不导出，只能经 defineState 放进去
+/**
+ * 按声明把存着的 JSON 读成值：读得懂的给解析过、冻结的值，读不懂的给错在哪。
+ */
+export type StateValueReader<Schema extends z.ZodType = z.ZodType> = (
+  stored: unknown,
+) => { readonly value: z.output<Schema> } | { readonly error: z.ZodError };
+
+// 默认值、读取器在定义时建好，跟声明放在一起：不导出，只能经 defineState 放进去
 const DEFAULT_VALUE = Symbol('state default');
+const READ_VALUE = Symbol('state read value');
 
 /**
  * 一份状态的声明，{@link defineState} 给的。放在插件 `src/shared/` 导出的 `states` 里，两半都拿它当键，
@@ -30,6 +38,8 @@ const DEFAULT_VALUE = Symbol('state default');
  */
 export interface StateDefinition<Schema extends z.ZodType = z.ZodType> extends StateSpec<Schema> {
   readonly [DEFAULT_VALUE]: z.output<Schema>;
+  /** 这份声明的读取器：同一份 JSON 只解析、冻结一次，之后每次给同一个对象。 */
+  readonly [READ_VALUE]: StateValueReader<Schema>;
 }
 
 const definitions = new WeakSet<object>();
@@ -52,6 +62,24 @@ function defaultStateJson<Schema extends z.ZodType>(
   definition: StateDefinition<Schema>,
 ): JsonValue {
   return jsonValueSchema.parse(JSON.parse(JSON.stringify(defaultStateValue(definition))));
+}
+
+// 每份声明记着上一次读的那份 JSON 和读出来的值：JSON 还是同一个对象时就不用再解析（React 的快照要求引用不变）
+function readerOf<Schema extends z.ZodType>(schema: Schema): StateValueReader<Schema> {
+  let lastStored: unknown;
+  let lastValue: z.output<Schema> | undefined;
+  return (stored) => {
+    if (lastValue !== undefined && Object.is(lastStored, stored)) {
+      return { value: lastValue };
+    }
+    const parsed = schema.safeParse(stored);
+    if (!parsed.success) {
+      return { error: parsed.error };
+    }
+    lastStored = stored;
+    lastValue = deepFreeze(parsed.data);
+    return { value: lastValue };
+  };
 }
 
 /** 值的 JSON 文字；`undefined` 表示存不成 JSON（顶层是 `undefined`、函数，或者里面有循环、BigInt）。 */
@@ -137,6 +165,7 @@ export function defineState<Schema extends z.ZodType>(
     version: spec.version,
     schema: spec.schema,
     [DEFAULT_VALUE]: storableDefaultOf(spec),
+    [READ_VALUE]: readerOf(spec.schema),
   };
   definitions.add(definition);
   return definition;
@@ -167,32 +196,40 @@ export function defaultStateValue<Schema extends z.ZodType>(
 }
 
 /**
- * 存着的一份值按声明读出来：读得懂的给冻结的值；读不懂的记一条日志、给默认值。host 读文件、客户端读缓存和 host 的
- * 快照都走它。`warn` 收的是说明原因的一句话。
+ * 存着的一份 JSON 按声明读出来给插件用。host 和客户端的 `get` 都走它：值没变（还是同一份 JSON）时每次给同一个冻结的
+ * 对象；读不懂的给默认值，不记日志——这份 JSON 收下的时候已经记过了。
  */
-function parsedStateValue<Schema extends z.ZodType>(
+export function parseStateJson<Schema extends z.ZodType>(
   definition: StateDefinition<Schema>,
   stored: unknown,
-  warn: (message: string) => void,
-): z.output<Schema> | undefined {
-  const parsed = definition.schema.safeParse(stored);
-  if (parsed.success) {
-    return deepFreeze(parsed.data);
+): z.output<Schema> {
+  if (stored === undefined) {
+    return defaultStateValue(definition);
   }
-  warn(`状态 ${definition.name} 存着的值不合声明（${prettifyError(parsed.error)}），先用默认值`);
-  return undefined;
+  const reading = definition[READ_VALUE](stored);
+  return 'value' in reading ? reading.value : defaultStateValue(definition);
 }
 
 /**
- * 存着的一份值按声明读出来：读得懂的给冻结的值；读不懂的记一条日志、给默认值。客户端读缓存和 host 的快照走它，
- * host 读文件走 {@link readStoredState}。`warn` 收的是说明原因的一句话。
+ * 存着的一份值按声明读出来：读得懂的给冻结的值；读不懂的记一条日志、给默认值。客户端收 host 的快照走它，host 读文件
+ * 走 {@link readStoredState}。`warn` 收的是说明原因的一句话。
  */
 export function readStateValue<Schema extends z.ZodType>(
   definition: StateDefinition<Schema>,
   stored: unknown,
   warn: (message: string) => void,
 ): z.output<Schema> {
-  return parsedStateValue(definition, stored, warn) ?? defaultStateValue(definition);
+  // 没有值不算读得懂：声明顶层写了默认值的，schema 自己会收下 undefined、每次给一份新的
+  if (stored === undefined) {
+    warn(`状态 ${definition.name} 没有存着的值，先用默认值`);
+    return defaultStateValue(definition);
+  }
+  const reading = definition[READ_VALUE](stored);
+  if ('value' in reading) {
+    return reading.value;
+  }
+  warn(`状态 ${definition.name} 存着的值不合声明（${prettifyError(reading.error)}），先用默认值`);
+  return defaultStateValue(definition);
 }
 
 /** 存下来的一份状态，host 文件里的样子：声明的版本、写成功的次数（revision）、值。 */
@@ -234,8 +271,8 @@ export function readStoredState<Schema extends z.ZodType>(
     );
     return unreadable(record.data.revision);
   }
-  const value = parsedStateValue(definition, record.data.value, warn);
-  if (value === undefined) {
+  const value = readStateValue(definition, record.data.value, warn);
+  if (value === defaultStateValue(definition)) {
     return unreadable(record.data.revision);
   }
   return { value, json: record.data.value, revision: record.data.revision };

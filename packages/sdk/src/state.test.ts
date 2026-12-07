@@ -6,6 +6,7 @@ import {
   defaultStateValue,
   isStateDefinition,
   isStatesDeclaration,
+  parseStateJson,
   parseStateValue,
   readStateValue,
   readStoredState,
@@ -172,6 +173,20 @@ describe('读存下来的那份', () => {
       revision: 4,
     });
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  test('parseStateJson：同一份 JSON 每次读出来是同一个冻结的对象，换了 JSON 才是新的', () => {
+    const json = ['a'];
+    const first = parseStateJson(recent, json);
+    expect(parseStateJson(recent, json)).toBe(first);
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(parseStateJson(recent, ['a'])).not.toBe(first);
+    expect(parseStateJson(recent, ['a'])).toEqual(['a']);
+  });
+
+  test('parseStateJson：读不懂的给默认值（就是那个固定的默认对象），不抛错', () => {
+    expect(parseStateJson(recent, 'not a list')).toBe(defaultStateValue(recent));
+    expect(parseStateJson(recent, undefined)).toBe(defaultStateValue(recent));
   });
 
   test('readStateValue：不合声明记日志、给默认值；读得懂的给冻结的值', () => {

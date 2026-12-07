@@ -261,6 +261,7 @@ export {
   defaultStateValue,
   isStateDefinition,
   isStatesDeclaration,
+  parseStateJson,
   parseStateValue,
   readStateValue,
   readStoredState,
@@ -270,6 +271,7 @@ export {
   type StateSpec,
   type StateStore,
   type StateUpdate,
+  type StateValueReader,
   type StoredState,
 } from './state.ts';
 export {
