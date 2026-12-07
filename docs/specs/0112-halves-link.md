@@ -46,13 +46,13 @@ readonly safeMode: boolean | null;
 
 `sdk` 导出纯函数 `pluginLinkOf(plugins, pluginId, pageContract)` 和结果类型。优先分清未知、未安装、未运行，再比较都有值的契约级别；组件和服务调用共用它。
 
-服务名包含 `/` 时从前缀取目标插件 id，从页面加载器取得目标插件的清单契约。方法在发帧前检查；订阅复用持久订阅登记和服务可用性流程，等待时保留登记，恢复后重新开场。错误详情是机器可读的数据，显示文字由插件字典决定。
+服务名包含 `/` 时从前缀取目标插件 id，从页面加载器取得目标插件的清单契约。`InstalledPlugin` 新增 `readonly contract?: number | undefined`，由 `InstalledPluginsService.manifestFieldsOf` 直接取页面清单；`ctx.installedPlugins.list()` 是它的读取入口，不另存清单映射。方法在发帧前检查；订阅复用持久订阅登记和服务可用性流程，等待时保留登记，恢复后重新开场。错误详情是机器可读的数据，显示文字由插件字典决定。
 
 页面没装目标插件或一边没有 `contract`，只跳过契约级别的相等比较；host 明确没装或没在运行仍然拦截。
 
 ### 示例与验证
 
-示例前端放在 `tests/fixtures/plugins/demo-backend/src/client`，模型和视图分开，契约仍在 `src/shared`；组件在清单声明，测试构建清单加载它。新增测试 host 入口组合假对话与示例后台；契约变体只改测试候选的清单，不改正式插件。
+示例前端放在 `tests/fixtures/plugins/demo-backend/src/client`，模型和视图分开，契约仍在 `src/shared`；组件在清单声明，测试构建清单加载它。测试构建按包名加载，所以 `apps/web` 声明对示例插件的工作区依赖，示例前端声明已有的 `ui`、React 和测试工具依赖，不引入新的第三方包。新增测试 host 入口组合假对话与示例后台；契约变体只改测试候选的清单，不改正式插件。
 
 连接和规则用浏览器单测覆盖边界及实际发帧；示例模型用假服务测命令、订阅和提示。两个真实 host 进程配无头浏览器验证场景 9、9a，测试数据目录独立，结束等待自己启动的进程退出。
 
