@@ -1,0 +1,210 @@
+// 一张目录树卡里读文件夹、订变化、找文件、换上新状态的那部分
+import {
+  createCancellation,
+  FS_FIND_MAX,
+  type CommandContext,
+  type Context,
+  type HostId,
+} from '@openatelier/sdk';
+import { FolderReader } from './folder-reader.ts';
+import { isHostOnline } from './host-online.ts';
+import type { Listing } from './tree-rows.ts';
+import { searchRowsOf, type TreeSearch } from './tree-search.ts';
+import {
+  visibleFolders,
+  withFolder,
+  withRows,
+  withSearch,
+  type FileTreeState,
+  type TreeFolder,
+} from './tree-state.ts';
+
+/** 一张卡里读文件夹、订变化、换上新状态的那部分：每次换上新状态，都把看得见的展开着的文件夹订上、没读的去读。 */
+export class TreeStore {
+  private reader: FolderReader;
+  private self: CommandContext<FileTreeState> | null = null;
+  private readonly ctx: Context;
+  private cancelSearch: (() => void) | null = null;
+  private pending: {
+    path: string;
+    update: (listing: Listing | undefined) => Listing | undefined;
+  }[] = [];
+
+  constructor(ctx: Context) {
+    this.ctx = ctx;
+    this.reader = this.newReader();
+  }
+
+  start(self: CommandContext<FileTreeState>): void {
+    this.self = self;
+    self.signal.onCancel(() => this.reader.dispose());
+    self.signal.onCancel(this.ctx.hosts.subscribe(() => this.retryWhenOnline()));
+    this.sync(self.getState());
+  }
+
+  /** 换上新状态，再按它订文件夹、读没读的。 */
+  commit(next: FileTreeState): void {
+    this.self?.setState(next);
+    this.sync(next);
+  }
+
+  /** 换一个文件夹：之前的读和订都丢掉。 */
+  openFolder(folder: TreeFolder): void {
+    this.reader.dispose();
+    this.reader = this.newReader();
+    this.commit(withFolder(folder));
+  }
+
+  /** 重读看得见的展开着的文件夹。 */
+  refresh(state: FileTreeState): void {
+    if (state.folder === null) {
+      return;
+    }
+    const { hostId } = state.folder;
+    for (const path of visibleFolders(state)) {
+      this.reader.read({ hostId, path });
+    }
+  }
+
+  /**
+   * 按搜索框里的字在整个文件夹里找（需求 0078）：新的盖过还没回来的上一次，回来时搜索框已经变了的不要。
+   * 搜索框空着、没打开文件夹时什么都不做。
+   */
+  search(state: FileTreeState): void {
+    this.cancelSearch?.();
+    this.cancelSearch = null;
+    const { search, folder } = state;
+    if (search === null || search.query === '' || folder === null) {
+      return;
+    }
+    const cancellation = createCancellation();
+    this.cancelSearch = cancellation.cancel;
+    const request = {
+      hostId: folder.hostId,
+      root: folder.path,
+      query: search.query,
+      isContiguous: search.isContiguous,
+      limit: FS_FIND_MAX,
+    };
+    this.ctx.fs.call('findFiles', request, { signal: cancellation.signal }).then(
+      (found) =>
+        this.finishSearch(search, {
+          phase: 'ready',
+          isTruncated: found.isTruncated,
+          rows: searchRowsOf(found.items),
+        }),
+      () => {
+        // 被下一次盖掉的不用管；别的失败照实显示
+        if (!cancellation.signal.isCancelled) {
+          this.finishSearch(search, { phase: 'failed', isTruncated: false, rows: [] });
+        }
+      },
+    );
+  }
+
+  private finishSearch(
+    asked: TreeSearch,
+    result: Pick<TreeSearch, 'phase' | 'isTruncated' | 'rows'>,
+  ): void {
+    const state = this.self?.getState();
+    const current = state?.search;
+    if (state === undefined || current === null || current === undefined) {
+      return;
+    }
+    const isStillAsked =
+      current.query === asked.query && current.isContiguous === asked.isContiguous;
+    if (isStillAsked) {
+      this.self?.setState(withSearch(state, { ...current, ...result }));
+    }
+  }
+
+  private newReader(): FolderReader {
+    return new FolderReader(this.ctx.fs, {
+      current: (path) => this.self?.getState().listings.get(path),
+      change: (path, update) => this.queue(path, update),
+      named: (path, name) => this.rename(path, name),
+    });
+  }
+
+  // 一批推送、几页读到的东西攒到这一轮事件处理完再一起换上，只重拍一次行
+  private queue(path: string, update: (listing: Listing | undefined) => Listing | undefined): void {
+    const isFirst = this.pending.length === 0;
+    this.pending.push({ path, update });
+    if (isFirst) {
+      void Promise.resolve().then(() => this.flush());
+    }
+  }
+
+  // 根文件夹在 host 上叫什么：树上面那一行和页签标题用它
+  private rename(path: string, name: string): void {
+    const state = this.self?.getState();
+    const folder = state?.folder;
+    if (state !== undefined && folder?.path === path && folder.name !== name) {
+      this.self?.setState({ ...state, folder: { ...folder, name } });
+    }
+  }
+
+  private flush(): void {
+    const self = this.self;
+    const changes = this.pending;
+    this.pending = [];
+    if (self === null || changes.length === 0) {
+      return;
+    }
+    const state = self.getState();
+    const listings = new Map(state.listings);
+    for (const { path, update } of changes) {
+      const next = update(listings.get(path));
+      if (next !== undefined) {
+        listings.set(path, next);
+      }
+    }
+    this.commit(withRows({ ...state, listings }));
+  }
+
+  // 连上了（刷新页面后、断线重连后）：没读的去读，连不上时读失败的重读
+  private retryWhenOnline(): void {
+    const state = this.self?.getState();
+    const hostId = state === undefined ? null : this.onlineHostOf(state);
+    if (state === undefined || hostId === null) {
+      return;
+    }
+    for (const path of visibleFolders(state)) {
+      const isOfflineFailure = state.listings.get(path)?.failure === 'offline';
+      if (isOfflineFailure && !this.reader.isReading(path)) {
+        this.reader.read({ hostId, path });
+      }
+    }
+    this.sync(state);
+  }
+
+  // 打开的文件夹所在的那台 host，在线时才有
+  private onlineHostOf(state: FileTreeState): HostId | null {
+    const hostId = state.folder?.hostId;
+    if (hostId === undefined || !isHostOnline(this.ctx.hosts, hostId)) {
+      return null;
+    }
+    return hostId;
+  }
+
+  private sync(state: FileTreeState): void {
+    if (state.folder === null) {
+      this.reader.watchOnly([]);
+      return;
+    }
+    const { hostId } = state.folder;
+    const folders = visibleFolders(state);
+    // 先订再读：中间的变化不会漏。订阅自己等 host 连上；读要等它在线，不然马上回「连不上」
+    this.reader.watchOnly(folders.map((path) => ({ hostId, path })));
+    if (!isHostOnline(this.ctx.hosts, hostId)) {
+      return;
+    }
+    for (const path of folders) {
+      const listing = state.listings.get(path);
+      const needsRead = listing === undefined || listing.isStale;
+      if (needsRead && !this.reader.isReading(path)) {
+        this.reader.read({ hostId, path });
+      }
+    }
+  }
+}

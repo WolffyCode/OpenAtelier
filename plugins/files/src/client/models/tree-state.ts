@@ -1,5 +1,6 @@
 // 目录树卡的状态和它怎么变：换文件夹、读到的东西变了、展开收起。每次变都重新拍平看得见的行，选中只留看得见的
 import type { HostId } from '@openatelier/sdk';
+import type { TreeSearch } from './tree-search.ts';
 import { flattenRows, type Listing, type TreeRow } from './tree-rows.ts';
 import { keepVisible, NO_SELECTION, type TreeSelection } from './tree-selection.ts';
 
@@ -18,9 +19,15 @@ export interface FileTreeState {
   readonly listings: ReadonlyMap<string, Listing>;
   /** 展开着的文件夹的路径；上级收起时它们看不见，但还记着是展开的。 */
   readonly expanded: ReadonlySet<string>;
-  /** 看得见的行，从上到下。 */
+  /** 树按展开状态拍平的行：读哪些文件夹、订哪些文件夹的变化照它。 */
+  readonly treeRows: readonly TreeRow[];
+  /** 界面上看得见的行：搜着时是搜索结果拼成的行，不然就是 `treeRows`。 */
   readonly rows: readonly TreeRow[];
   readonly selection: TreeSelection;
+  /** ⌘F 搜着时的样子；没在搜时为 `null`（需求 0078）。 */
+  readonly search: TreeSearch | null;
+  /** 要滚到眼前的那一行（退出搜索时选中的那一项）：它出现在行里时界面滚过去、报一声；没有时为 `null`。 */
+  readonly pendingReveal: string | null;
 }
 
 /** 还没打开文件夹时。 */
@@ -28,8 +35,11 @@ export const NO_FOLDER_STATE: FileTreeState = {
   folder: null,
   listings: new Map(),
   expanded: new Set(),
+  treeRows: [],
   rows: [],
   selection: NO_SELECTION,
+  search: null,
+  pendingReveal: null,
 };
 
 /** 看得见的行的键，按顺序。 */
@@ -37,14 +47,36 @@ export function rowKeysOf(state: FileTreeState): string[] {
   return state.rows.map((row) => row.key);
 }
 
-/** 按现在的读到的东西和展开状态重拍看得见的行；选中的行看不见了就不再选中，键盘停的行看不见了停到 `fallback`。 */
+function isSearching(search: TreeSearch | null): search is TreeSearch {
+  return search !== null && search.query !== '';
+}
+
+/**
+ * 按现在的读到的东西和展开状态重拍树的行，再定界面上看得见的行（搜着时是结果）；选中的行看不见了就不再选中，
+ * 键盘停的行看不见了停到 `fallback`。
+ */
 export function withRows(state: FileTreeState, fallback: string | null = null): FileTreeState {
   if (state.folder === null) {
     return state;
   }
-  const rows = flattenRows(state.folder.path, state.listings, state.expanded);
+  const treeRows = flattenRows(state.folder.path, state.listings, state.expanded);
+  const rows = isSearching(state.search) ? state.search.rows : treeRows;
   const visible = new Set(rows.map((row) => row.key));
-  return { ...state, rows, selection: keepVisible(state.selection, visible, fallback) };
+  // 要滚到眼前的那一行可能还在读它的上级，先当它看得见，选中别丢
+  if (state.pendingReveal !== null) {
+    visible.add(state.pendingReveal);
+  }
+  return { ...state, treeRows, rows, selection: keepVisible(state.selection, visible, fallback) };
+}
+
+/** 键盘挪了选中：换上新的选中，键盘停到的那一行要滚到眼前。 */
+export function withFocusMoved(state: FileTreeState, selection: TreeSelection): FileTreeState {
+  return { ...state, selection, pendingReveal: selection.focus };
+}
+
+/** 换上新的搜索样子（`null` 是退出搜索），重定看得见的行。 */
+export function withSearch(state: FileTreeState, search: TreeSearch | null): FileTreeState {
+  return withRows({ ...state, search });
 }
 
 /** 打开一个文件夹：之前读的、展开的、选中的都清掉。 */
@@ -74,7 +106,7 @@ export function visibleFolders(state: FileTreeState): string[] {
   if (state.folder === null) {
     return [];
   }
-  const folders = state.rows.flatMap((row) =>
+  const folders = state.treeRows.flatMap((row) =>
     row.kind === 'entry' && row.isExpanded ? [row.key] : [],
   );
   return [state.folder.path, ...folders];

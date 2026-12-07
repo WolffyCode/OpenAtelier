@@ -9,6 +9,7 @@ import { messages } from '../../i18n/messages.ts';
 import { FILE_SCENE } from './models/file-scene.ts';
 import { textFileModel } from './models/text-file.ts';
 import { fileTreeModel } from './models/tree.ts';
+import type { FileTreeState } from './models/tree-state.ts';
 import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
 import { TextFileView } from './views/text-view.tsx';
 import { FileTreeView } from './views/tree-view.tsx';
@@ -17,6 +18,10 @@ const TREE_ICON = 'folder-open';
 const TEXT_FILE_ICON = 'file-text';
 const TREE_SIZE = { w: 6, h: 14 };
 const TEXT_FILE_SIZE = { w: 12, h: 14 };
+
+function hasFolder(state: FileTreeState): boolean {
+  return state.folder !== null;
+}
 
 /** 目录树：一张卡显示一个文件夹。打开的文件出厂默认进同一张固定住的看文件的卡。 */
 const fileTree = defineComponent({
@@ -37,6 +42,13 @@ const fileTree = defineComponent({
       input: {},
     },
     {
+      id: 'search',
+      title: messages.ref('searchInTree'),
+      keys: TREE_SHORTCUT_KEYS.search,
+      command: 'openSearch',
+      input: {},
+    },
+    {
       id: 'open',
       title: messages.ref('shortcutOpen'),
       keys: TREE_SHORTCUT_KEYS.open,
@@ -51,10 +63,39 @@ const fileTree = defineComponent({
       input: { placement: 'new-card' },
     },
   ],
+  // 没打开文件夹时只列「打开文件夹…」（需求 0075 的规矩）
   menus: [
-    { id: 'openFolder', title: messages.ref('openFolder'), command: 'openFolder', input: {} },
-    { id: 'collapseAll', title: messages.ref('collapseAll'), command: 'collapseAll', input: {} },
-    { id: 'refresh', title: messages.ref('refresh'), command: 'refresh', input: {} },
+    {
+      id: 'openFolder',
+      title: messages.ref('openFolder'),
+      command: 'openFolder',
+      input: {},
+      shortcut: 'openFolder',
+    },
+    {
+      id: 'search',
+      title: messages.ref('searchInTree'),
+      command: 'openSearch',
+      input: {},
+      shortcut: 'search',
+      when: hasFolder,
+    },
+    {
+      id: 'collapseAll',
+      title: messages.ref('collapseAll'),
+      command: 'collapseAll',
+      input: {},
+      group: 'view',
+      when: hasFolder,
+    },
+    {
+      id: 'refresh',
+      title: messages.ref('refresh'),
+      command: 'refresh',
+      input: {},
+      group: 'view',
+      when: hasFolder,
+    },
   ],
 });
 

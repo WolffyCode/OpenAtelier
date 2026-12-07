@@ -2,6 +2,7 @@
 import { realpath } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
+import { installPointerLog } from '../canvas-shell/synced-mouse.ts';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '../file-picker/picker-page.ts';
 
@@ -27,8 +28,9 @@ export class FileTreePage extends WorkbenchPage {
     this.host = host;
   }
 
-  /** 打开测试构建的页面、接上 host。 */
+  /** 打开测试构建的页面（装上指针事件的记录，按坐标点右键要它）、接上 host。 */
   async connect(): Promise<void> {
+    await installPointerLog(this.page);
     await connectHost(this.page, this.host);
   }
 

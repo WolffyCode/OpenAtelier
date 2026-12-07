@@ -3,28 +3,27 @@ import {
   hostIdSchema,
   z,
   type CommandContext,
-  type CommandImplementations,
-  type CommandSpecs,
   type Context,
   type HostConnections,
   type HostId,
 } from '@openatelier/sdk';
 import { messages } from '../../../i18n/messages.ts';
 import { FILE_SCENE } from './file-scene.ts';
-import { FolderReader } from './folder-reader.ts';
-import { isHostOnline } from './host-online.ts';
-import type { EntryRow, Listing } from './tree-rows.ts';
+import { closedSearch, searchCommands } from './search-commands.ts';
+import { TREE_COMMANDS, type TreeCommands } from './tree-commands.ts';
+import type { EntryRow } from './tree-rows.ts';
 import { clickSelection, moveSelection, selectOnly } from './tree-selection.ts';
 import {
   NO_FOLDER_STATE,
   rowKeysOf,
-  visibleFolders,
   withExpanded,
+  withFocusMoved,
   withFolder,
   withRows,
   type FileTreeState,
   type TreeFolder,
 } from './tree-state.ts';
+import { TreeStore } from './tree-store.ts';
 
 const folderSchema = z.object({
   hostId: hostIdSchema,
@@ -44,94 +43,6 @@ const PERSISTED_VERSION = 1;
 // 文件选择器按它记「打开文件夹」上次停在哪，每台电脑分开记
 const OPEN_FOLDER_MEMORY_KEY = 'openatelier.files/open-folder';
 const NOT_FOUND = -1;
-
-const emptyInput = z.object({});
-const emptyOutput = z.object({});
-const pathSchema = z.string().min(1);
-const placementSchema = z.enum(['rule', 'new-card']);
-
-const TREE_COMMANDS = {
-  openFolder: {
-    input: z.object({ path: pathSchema.optional() }),
-    output: emptyOutput,
-    describe:
-      '在这张卡里显示一个文件夹：给了路径就打开本机上的这个文件夹，没给就弹文件选择器选（取消就什么都不变）',
-    visibility: 'public',
-    risk: 'safe',
-  },
-  refresh: {
-    input: emptyInput,
-    output: emptyOutput,
-    describe: '重读所有看得见的展开着的文件夹',
-    visibility: 'public',
-    risk: 'read',
-  },
-  collapseAll: {
-    input: emptyInput,
-    output: emptyOutput,
-    describe: '收起所有文件夹',
-    visibility: 'public',
-    risk: 'safe',
-  },
-  setExpanded: {
-    input: z.object({ path: pathSchema, isExpanded: z.boolean() }),
-    output: emptyOutput,
-    describe: '展开或收起一个文件夹',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  clickRow: {
-    input: z.object({ path: pathSchema, isToggle: z.boolean(), isRange: z.boolean() }),
-    output: emptyOutput,
-    describe: '点了一行：只选它；按着 ⌘ 加选或去掉，按着 ⇧ 连选',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  openRow: {
-    input: z.object({ path: pathSchema, placement: placementSchema }),
-    output: emptyOutput,
-    describe: '打开一行：文件打开到看文件的卡（new-card 时新开一张），文件夹展开或收起',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  openFocused: {
-    input: z.object({ placement: placementSchema }),
-    output: emptyOutput,
-    describe: '打开键盘停着的那一行，跟 openRow 一样',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  moveFocusBy: {
-    input: z.object({ offset: z.number().int(), isExtend: z.boolean() }),
-    output: emptyOutput,
-    describe: '键盘往上（负数）或往下走几行；isExtend（按着 ⇧）时连选',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  moveFocusTo: {
-    input: z.object({ edge: z.enum(['first', 'last']), isExtend: z.boolean() }),
-    output: emptyOutput,
-    describe: '键盘走到第一行或最后一行',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  expandOrEnter: {
-    input: emptyInput,
-    output: emptyOutput,
-    describe: '→：键盘停着的文件夹收起着就展开，已经展开就走到它的第一项',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-  collapseOrLeave: {
-    input: emptyInput,
-    output: emptyOutput,
-    describe: '←：键盘停着的文件夹展开着就收起，否则走到它的上一级',
-    visibility: 'internal',
-    risk: 'safe',
-  },
-} as const satisfies CommandSpecs;
-
-type TreeCommands = CommandImplementations<FileTreeState, typeof TREE_COMMANDS>;
 
 /** 目录树的模型。 */
 export type FileTreeModel = typeof fileTreeModel;
@@ -165,144 +76,7 @@ function focusIndexOf(state: FileTreeState): number {
   return focus === null ? NOT_FOUND : state.rows.findIndex((row) => row.key === focus);
 }
 
-/** 一张卡里读文件夹、订变化、换上新状态的那部分：每次换上新状态，都把看得见的展开着的文件夹订上、没读的去读。 */
-class TreeStore {
-  private reader: FolderReader;
-  private self: CommandContext<FileTreeState> | null = null;
-  private readonly ctx: Context;
-  private pending: {
-    path: string;
-    update: (listing: Listing | undefined) => Listing | undefined;
-  }[] = [];
-
-  constructor(ctx: Context) {
-    this.ctx = ctx;
-    this.reader = this.newReader();
-  }
-
-  start(self: CommandContext<FileTreeState>): void {
-    this.self = self;
-    self.signal.onCancel(() => this.reader.dispose());
-    self.signal.onCancel(this.ctx.hosts.subscribe(() => this.retryWhenOnline()));
-    this.sync(self.getState());
-  }
-
-  /** 换上新状态，再按它订文件夹、读没读的。 */
-  commit(next: FileTreeState): void {
-    this.self?.setState(next);
-    this.sync(next);
-  }
-
-  /** 换一个文件夹：之前的读和订都丢掉。 */
-  openFolder(folder: TreeFolder): void {
-    this.reader.dispose();
-    this.reader = this.newReader();
-    this.commit(withFolder(folder));
-  }
-
-  /** 重读看得见的展开着的文件夹。 */
-  refresh(state: FileTreeState): void {
-    if (state.folder === null) {
-      return;
-    }
-    const { hostId } = state.folder;
-    for (const path of visibleFolders(state)) {
-      this.reader.read({ hostId, path });
-    }
-  }
-
-  private newReader(): FolderReader {
-    return new FolderReader(this.ctx.fs, {
-      current: (path) => this.self?.getState().listings.get(path),
-      change: (path, update) => this.queue(path, update),
-      named: (path, name) => this.rename(path, name),
-    });
-  }
-
-  // 一批推送、几页读到的东西攒到这一轮事件处理完再一起换上，只重拍一次行
-  private queue(path: string, update: (listing: Listing | undefined) => Listing | undefined): void {
-    const isFirst = this.pending.length === 0;
-    this.pending.push({ path, update });
-    if (isFirst) {
-      void Promise.resolve().then(() => this.flush());
-    }
-  }
-
-  // 根文件夹在 host 上叫什么：树上面那一行和页签标题用它
-  private rename(path: string, name: string): void {
-    const state = this.self?.getState();
-    const folder = state?.folder;
-    if (state !== undefined && folder?.path === path && folder.name !== name) {
-      this.self?.setState({ ...state, folder: { ...folder, name } });
-    }
-  }
-
-  private flush(): void {
-    const self = this.self;
-    const changes = this.pending;
-    this.pending = [];
-    if (self === null || changes.length === 0) {
-      return;
-    }
-    const state = self.getState();
-    const listings = new Map(state.listings);
-    for (const { path, update } of changes) {
-      const next = update(listings.get(path));
-      if (next !== undefined) {
-        listings.set(path, next);
-      }
-    }
-    this.commit(withRows({ ...state, listings }));
-  }
-
-  // 连上了（刷新页面后、断线重连后）：没读的去读，连不上时读失败的重读
-  private retryWhenOnline(): void {
-    const state = this.self?.getState();
-    const hostId = state === undefined ? null : this.onlineHostOf(state);
-    if (state === undefined || hostId === null) {
-      return;
-    }
-    for (const path of visibleFolders(state)) {
-      const isOfflineFailure = state.listings.get(path)?.failure === 'offline';
-      if (isOfflineFailure && !this.reader.isReading(path)) {
-        this.reader.read({ hostId, path });
-      }
-    }
-    this.sync(state);
-  }
-
-  // 打开的文件夹所在的那台 host，在线时才有
-  private onlineHostOf(state: FileTreeState): HostId | null {
-    const hostId = state.folder?.hostId;
-    if (hostId === undefined || !isHostOnline(this.ctx.hosts, hostId)) {
-      return null;
-    }
-    return hostId;
-  }
-
-  private sync(state: FileTreeState): void {
-    if (state.folder === null) {
-      this.reader.watchOnly([]);
-      return;
-    }
-    const { hostId } = state.folder;
-    const folders = visibleFolders(state);
-    // 先订再读：中间的变化不会漏。订阅自己等 host 连上；读要等它在线，不然马上回「连不上」
-    this.reader.watchOnly(folders.map((path) => ({ hostId, path })));
-    if (!isHostOnline(this.ctx.hosts, hostId)) {
-      return;
-    }
-    for (const path of folders) {
-      const listing = state.listings.get(path);
-      const needsRead = listing === undefined || listing.isStale;
-      if (needsRead && !this.reader.isReading(path)) {
-        this.reader.read({ hostId, path });
-      }
-    }
-  }
-}
-
-/** 打开一行：文件打开到看文件的卡，文件夹展开或收起。 */
+/** 打开一行：文件打开到看文件的卡，文件夹展开或收起；搜着时的文件夹是退出搜索、在树里定位它（需求 0078）。 */
 async function openEntry(
   ctx: Context,
   row: EntryRow,
@@ -313,6 +87,12 @@ async function openEntry(
   },
 ): Promise<void> {
   const { state, store, placement } = target;
+  if (row.isFolder && state.search !== null && state.search.query !== '') {
+    const closed = closedSearch(state, row.key);
+    store.commit(closed);
+    store.search(closed);
+    return;
+  }
   if (row.isFolder) {
     store.commit(withExpanded(state, { path: row.key, isExpanded: !row.isExpanded }));
     return;
@@ -418,13 +198,13 @@ function moveCommands(): Pick<TreeCommands, 'moveFocusBy' | 'moveFocusTo'> {
       const from =
         current === NOT_FOUND ? startBeforeFirstMove(offset, state.rows.length) : current;
       const move = { index: from + offset, isExtend };
-      setState({ ...state, selection: moveSelection(state.selection, rowKeysOf(state), move) });
+      setState(withFocusMoved(state, moveSelection(state.selection, rowKeysOf(state), move)));
       return {};
     },
     moveFocusTo: ({ edge, isExtend }, { getState, setState }) => {
       const state = getState();
       const move = { index: edge === 'first' ? 0 : state.rows.length - 1, isExtend };
-      setState({ ...state, selection: moveSelection(state.selection, rowKeysOf(state), move) });
+      setState(withFocusMoved(state, moveSelection(state.selection, rowKeysOf(state), move)));
       return {};
     },
   };
@@ -445,7 +225,7 @@ function arrowCommands(store: TreeStore): Pick<TreeCommands, 'expandOrEnter' | '
       }
       const child = state.rows[index + 1];
       if (child?.parentIndex === index && child.kind === 'entry') {
-        setState({ ...state, selection: selectOnly(child.key) });
+        setState(withFocusMoved(state, selectOnly(child.key)));
       }
       return {};
     },
@@ -458,7 +238,7 @@ function arrowCommands(store: TreeStore): Pick<TreeCommands, 'expandOrEnter' | '
       }
       const parent = row === undefined ? undefined : state.rows[row.parentIndex];
       if (parent !== undefined) {
-        setState({ ...state, selection: selectOnly(parent.key) });
+        setState(withFocusMoved(state, selectOnly(parent.key)));
       }
       return {};
     },
@@ -486,6 +266,7 @@ export const fileTreeModel = defineModel({
         ...openCommands(ctx, store),
         ...moveCommands(),
         ...arrowCommands(store),
+        ...searchCommands(store),
       },
     };
   },

@@ -25,6 +25,8 @@ export interface EntryRow {
   readonly isExpanded: boolean;
   /** 展开着、第一页还没读到。 */
   readonly isLoading: boolean;
+  /** 搜索时名字里命中的字的位置（需求 0078）；不在搜索时是空的。 */
+  readonly hits: readonly number[];
 }
 
 /** 展开的文件夹读失败时，它下面一行写原因。 */
@@ -42,6 +44,7 @@ export type TreeRow = EntryRow | FailureRow;
 // 版本库的数据目录、.DS_Store 这些：跟文件清单同一份名单，在文件契约里
 const HIDDEN_NAMES: ReadonlySet<string> = new Set(FS_HIDDEN_NAMES);
 const FAILURE_KEY_SUFFIX = '\u0000failure';
+const NO_HITS: readonly number[] = [];
 const NOT_FOUND = -1;
 
 /** 文件夹，或者指向文件夹的链接；Mac 的应用包当文件。 */
@@ -91,6 +94,7 @@ function appendFolder(
       isFolder,
       isExpanded,
       isLoading,
+      hits: NO_HITS,
     });
     if (isExpanded) {
       appendFolder(rows, { path: entry.path, depth: folder.depth + 1, parentIndex: index }, tree);
