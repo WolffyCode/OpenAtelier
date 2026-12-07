@@ -1,4 +1,10 @@
-import type { CardState, CardStatus, TabState, WorkbenchRuntime } from '@openatelier/client-core';
+import type {
+  CanvasState,
+  CardState,
+  CardStatus,
+  TabState,
+  WorkbenchRuntime,
+} from '@openatelier/client-core';
 import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
@@ -16,6 +22,8 @@ import { currentTabState, readTabDisplay } from './tab-display.ts';
 export interface CardActions {
   readonly closeTab: (tab: TabState) => void;
   readonly closeCard: (card: CardState) => void;
+  /** 这个页签所在的卡只留它；要关的里有未保存的先确认（需求 0075）。 */
+  readonly closeOtherTabs: (tab: TabState) => void;
   /** 把一张卡换成普通、固定或悬浮；位置按它此刻在画布区里占的比例算。 */
   readonly setCardStatus: (card: CardState, status: CardStatus) => void;
   readonly toggleMaximize: (card: CardState) => void;
@@ -88,6 +96,41 @@ function closeCardAfterConfirming(
   dependencies.askToConfirm({ ...linked, onConfirm: close });
 }
 
+function cardOfTab(state: CanvasState, tabId: TabId): CardState | undefined {
+  return state.cards.find((card) => card.tabs.some(({ id }) => id === tabId));
+}
+
+// 关东西的那几个操作：关之前按要关掉什么确认——有未保存的、卡整个要没了又跟别的卡有联动的
+function closingActionsOf(
+  dependencies: ActionDependencies,
+  run: (command: Promise<unknown>) => void,
+  viewCol: () => number,
+): Pick<CardActions, 'closeTab' | 'closeOtherTabs' | 'closeCard'> {
+  const { canvas } = dependencies.environment;
+  return {
+    closeTab: (tab) => {
+      const close = (): void =>
+        run(canvas.dispatch('closeTab', { tabId: tab.id, viewCol: viewCol() }));
+      const card = cardOfTab(canvas.getState(), tab.id);
+      if (card?.tabs.length === 1) {
+        closeCardAfterConfirming(dependencies, card, close);
+        return;
+      }
+      closeAfterConfirming(dependencies, [tab], close);
+    },
+    closeOtherTabs: (tab) => {
+      const others = cardOfTab(canvas.getState(), tab.id)?.tabs.filter(({ id }) => id !== tab.id);
+      closeAfterConfirming(dependencies, others ?? [], () =>
+        run(canvas.dispatch('closeOtherTabs', { tabId: tab.id, viewCol: viewCol() })),
+      );
+    },
+    closeCard: (card) =>
+      closeCardAfterConfirming(dependencies, card, () =>
+        run(canvas.dispatch('closeCard', { cardId: card.id, viewCol: viewCol() })),
+      ),
+  };
+}
+
 function createCardActions(dependencies: ActionDependencies): CardActions {
   const { environment, runtime } = dependencies;
   const { canvas, canvasId } = environment;
@@ -98,22 +141,7 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
   const viewCol = (): number => environment.currentViewCol();
   return {
     run,
-    closeTab: (tab) => {
-      const close = (): void =>
-        run(canvas.dispatch('closeTab', { tabId: tab.id, viewCol: viewCol() }));
-      const card = canvas
-        .getState()
-        .cards.find((each) => each.tabs.some(({ id }) => id === tab.id));
-      if (card?.tabs.length === 1) {
-        closeCardAfterConfirming(dependencies, card, close);
-        return;
-      }
-      closeAfterConfirming(dependencies, [tab], close);
-    },
-    closeCard: (card) =>
-      closeCardAfterConfirming(dependencies, card, () =>
-        run(canvas.dispatch('closeCard', { cardId: card.id, viewCol: viewCol() })),
-      ),
+    ...closingActionsOf(dependencies, run, viewCol),
     activateTab: (tab) => run(canvas.dispatch('activateTab', { tabId: tab.id })),
     addBlankTab: (card) => run(runtime.addBlankTab({ canvasId, cardId: card.id })),
     fillBlankTab: (tabId, cardTypeId) => run(runtime.fillBlankTab({ canvasId, tabId, cardTypeId })),

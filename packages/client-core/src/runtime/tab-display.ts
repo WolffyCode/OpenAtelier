@@ -1,4 +1,5 @@
 import type { ComponentDefinition, DisplayText } from '@openatelier/sdk';
+import { readOr } from './component-callback.ts';
 
 /** 页签条上显示的东西。 */
 export interface TabDisplay {
@@ -16,19 +17,6 @@ export interface DescribeTabInput {
   readonly fallback: { readonly title: DisplayText; readonly icon: string };
   /** 组件的回调出错时报告给谁（一般是记日志）。 */
   readonly onError: (callbackName: string, error: unknown) => void;
-}
-
-function readOr<Value>(
-  read: () => Value,
-  fallbackValue: Value,
-  onError: (error: unknown) => void,
-): Value {
-  try {
-    return read();
-  } catch (error) {
-    onError(error);
-    return fallbackValue;
-  }
 }
 
 /**

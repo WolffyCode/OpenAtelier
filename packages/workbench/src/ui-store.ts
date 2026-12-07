@@ -1,27 +1,23 @@
 import type { CanvasId, CardId } from '@openatelier/sdk';
+import type { PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-/** 菜单里的一行。 */
+/** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */
 export type MenuEntry =
-  | {
-      readonly kind: 'item';
-      readonly id: string;
-      readonly label: string;
-      readonly icon?: string | undefined;
-      readonly meta?: string | undefined;
-      readonly isDisabled?: boolean | undefined;
-      readonly onSelect: () => void;
-    }
-  | { readonly kind: 'heading'; readonly label: string }
+  | (Extract<PopupMenuEntry, { readonly kind: 'item' }> & { readonly onSelect: () => void })
   | { readonly kind: 'separator' };
 
-/** 一个打开着的菜单：在哪弹出、给读屏的名字、有哪些行。 */
+/** 一个打开着的菜单：在哪弹出、给读屏的名字、有哪些行，对着谁开。 */
 export interface MenuRequest {
   readonly anchor: { readonly x: number; readonly y: number };
   readonly label: string;
   readonly entries: readonly MenuEntry[];
+  /** 菜单对着的那个东西（页签、窄条的画布图标）：开着时描一圈线。 */
+  readonly target?: HTMLElement | undefined;
+  /** 点一下开、再点一下关的按钮（标题栏的「⋯」）：在它上面按下不算点在菜单外面。 */
+  readonly opener?: HTMLElement | undefined;
 }
 
 /** 确认框里的一组列表（比如关有联动的卡时「它关联着」「被这些关联」），每行可以带一个颜色点。 */

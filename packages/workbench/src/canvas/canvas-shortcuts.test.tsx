@@ -176,7 +176,7 @@ describe('先后', () => {
       throw new Error('卡没有标题栏');
     }
     await userEvent.click(header, { button: 'right' });
-    await expect.element(page.getByRole('menu', { name: '这张卡' })).toBeInTheDocument();
+    await expect.element(page.getByRole('menu')).toBeInTheDocument();
     const before = cardIdsOf(runtime);
     expect(dispatchMetaD()).toBe(true);
     expect(cardIdsOf(runtime)).toEqual(before);

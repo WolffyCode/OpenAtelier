@@ -460,6 +460,19 @@ export function closeTab(
   return { ...takeTabOut(state, input.tabId), scrollCol: input.viewCol };
 }
 
+/** 这个页签所在的卡只留它，别的页签一起关掉，它成了当前页签（需求 0075，页签菜单的「关闭其他页签」）。 */
+export function closeOtherTabs(
+  state: CanvasState,
+  input: ViewColumn & { readonly tabId: TabId },
+): CanvasState {
+  const { card, index } = requireTab(state, input.tabId);
+  const kept = card.tabs.slice(index, index + 1);
+  return {
+    ...replaceCard(state, { ...card, tabs: kept, activeTabId: input.tabId }),
+    scrollCol: input.viewCol,
+  };
+}
+
 /** 切到某个页签。 */
 export function activateTab(state: CanvasState, tabId: TabId): CanvasState {
   const { card } = requireTab(state, tabId);

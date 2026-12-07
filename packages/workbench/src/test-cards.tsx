@@ -67,7 +67,10 @@ function CounterView(props: ViewProps<ModelHandleOf<typeof counterModel>>): Reac
   );
 }
 
-/** 计数器：标题栏菜单里有「清零」，卡片有焦点时按 `+`、`-` 加减，按 Ctrl+0、⌘W 清零。 */
+/**
+ * 计数器：页签菜单里有「加一」（写着键）、计数大于零才有的「减一」、自成一组又标红、计数不是零才能点的「清零」；
+ * 卡片有焦点时按 `+`、`-` 加减，按 Ctrl+0、⌘W 清零。
+ */
 export const testCounter = {
   component: defineComponent({
     model: counterModel,
@@ -77,7 +80,26 @@ export const testCounter = {
       icon: () => 'calculator',
       isDirty: () => false,
     },
-    menus: [{ id: 'reset', title: { 'zh-CN': '清零', en: 'Reset' }, command: 'reset', input: {} }],
+    menus: [
+      { id: 'increment', title: '加一', command: 'increment', input: {}, shortcut: 'increment' },
+      {
+        id: 'decrement',
+        title: '减一',
+        command: 'decrement',
+        input: {},
+        when: (state) => state.count > 0,
+      },
+      {
+        id: 'reset',
+        title: { 'zh-CN': '清零', en: 'Reset' },
+        command: 'reset',
+        input: {},
+        group: 'reset',
+        isEnabled: (state) => state.count !== 0,
+        shortcut: 'reset',
+        isDanger: true,
+      },
+    ],
     shortcuts: [
       { id: 'increment', title: '加一', keys: ['+'], command: 'increment', input: {} },
       { id: 'decrement', title: '减一', keys: ['-'], command: 'decrement', input: {} },

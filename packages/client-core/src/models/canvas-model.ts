@@ -9,6 +9,7 @@ import {
   focusTab,
   addTab,
   closeCard,
+  closeOtherTabs,
   closeTab,
   createCard,
   fillBlankTab,
@@ -169,6 +170,13 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    closeOtherTabs: {
+      input: tabTarget.extend({ viewCol: columnSchema }),
+      output: nothing,
+      describe: '这个页签所在的卡只留它，别的页签一起关掉；viewCol 是视口此刻看到的第一列',
+      visibility: 'public',
+      risk: 'safe',
+    },
     activateTab: {
       input: tabTarget,
       output: nothing,
@@ -263,6 +271,8 @@ export const canvasModel = defineModel({
         },
         fillBlankTab: (input, { getState, setState }) => setState(fillBlankTab(getState(), input)),
         closeTab: (input, { getState, setState }) => setState(closeTab(getState(), input)),
+        closeOtherTabs: (input, { getState, setState }) =>
+          setState(closeOtherTabs(getState(), input)),
         activateTab: ({ tabId }, { getState, setState }) =>
           setState(activateTab(getState(), tabId)),
         focusTab: ({ tabId }, { getState, setState }) => setState(focusTab(getState(), tabId)),

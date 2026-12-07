@@ -41,8 +41,8 @@ function item(name: string) {
   return page.getByRole('menuitem', { name: new RegExp(`^${name}`, 'u') });
 }
 
-/** 把菜单画在一个 400 × 300 的框里，记下选了哪些、关了几次。 */
-function show(entries: readonly PopupMenuEntry[] = ENTRIES) {
+/** 把菜单画在一个 400 × 300 的框里，记下选了哪些、关了几次；`unmount` 是关掉它（调用方收起菜单）。 */
+function show(entries: readonly PopupMenuEntry[] = ENTRIES, target?: HTMLElement) {
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
   const container = document.body.appendChild(document.createElement('div'));
   container.style.cssText = 'position: relative; width: 400px; height: 300px;';
@@ -63,14 +63,30 @@ function show(entries: readonly PopupMenuEntry[] = ENTRIES) {
         anchor={ANCHOR}
         onChoose={(id) => chosen.push(id)}
         onClose={() => closed.push(closed.length)}
+        target={target}
       />,
     ),
   );
+  let isMounted = true;
+  const unmount = (): void => {
+    if (isMounted) {
+      isMounted = false;
+      act(() => root.unmount());
+    }
+  };
   onTestFinished(() => {
-    act(() => root.unmount());
+    unmount();
     container.remove();
   });
-  return { chosen, closed, container };
+  return { chosen, closed, container, unmount };
+}
+
+/** 页面上另一个能拿焦点的东西：打开菜单前焦点在它上面。 */
+function focusableOutside(): HTMLButtonElement {
+  const button = document.body.appendChild(document.createElement('button'));
+  button.textContent = '页签';
+  onTestFinished(() => button.remove());
+  return button;
 }
 
 describe('弹出菜单', () => {
@@ -152,6 +168,45 @@ describe('弹出菜单', () => {
     expect(closed).toEqual([]);
     container.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(closed).toHaveLength(1);
+  });
+
+  test('有一项带图标，整个菜单都留出图标那一列；右边能写一句说明（需求 0075）', async () => {
+    show([
+      { kind: 'item', id: 'new-tab', label: '新增页签', icon: 'plus', shortcutLabel: '⌘T' },
+      { kind: 'item', id: 'delete', label: '删除画布…', hint: '3 张卡', isDanger: true },
+    ]);
+    await expect.element(item('新增页签')).toBeVisible();
+    const slots = menu.element().querySelectorAll('[data-icon-slot]');
+    expect(slots).toHaveLength(2);
+    expect(slots[0]?.querySelector('svg')).not.toBeNull();
+    expect(slots[1]?.querySelector('svg')).toBeNull();
+    await expect.element(item('删除画布')).toHaveTextContent('删除画布…3 张卡');
+  });
+
+  test('对着的那个东西开着菜单时带 data-menu-target，菜单收起来就撤掉（需求 0075）', async () => {
+    const target = focusableOutside();
+    const { unmount } = show(ENTRIES, target);
+    await expect.element(menu).toBeVisible();
+    expect(target.dataset.menuTarget).toBe('true');
+    unmount();
+    expect(target.dataset.menuTarget).toBeUndefined();
+  });
+
+  test('收起来时焦点还在菜单里，就还给打开前有焦点的地方；焦点已经被挪走就不抢（需求 0075）', async () => {
+    const opener = focusableOutside();
+    opener.focus();
+    const first = show();
+    await expect.element(menu).toHaveFocus();
+    first.unmount();
+    expect(document.activeElement).toBe(opener);
+
+    const elsewhere = focusableOutside();
+    opener.focus();
+    const second = show();
+    await expect.element(menu).toHaveFocus();
+    elsewhere.focus();
+    second.unmount();
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   test('放不下时整个菜单往回挪，还在框里', async () => {
