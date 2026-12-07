@@ -3,12 +3,7 @@ import type { GridRect, WorkbenchRuntime } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import {
-  COUNTER_LABEL,
-  COUNTER_NOTE_LABEL,
-  registerTestCards,
-  testCounter,
-} from '../test-cards.tsx';
+import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import {
   activeCanvasIdOf,
   addTabOfType,
@@ -181,16 +176,12 @@ describe('页签的右键菜单（需求 0075）', () => {
 });
 
 describe('没有东西的地方右键（需求 0075）', () => {
-  test('卡片内容里组件没处理的地方：不出菜单，浏览器自带的也拦下；文字框里的照旧交给系统', async () => {
+  test('卡片内容里组件没处理的地方：不出菜单，浏览器自带的也拦下（文字框里出编辑菜单，见需求 0077）', async () => {
     const { cardId } = await renderCounterCard();
     const output = cardLocator(cardId).getByLabelText(COUNTER_LABEL).element();
     const onContent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
     output.dispatchEvent(onContent);
     expect(onContent.defaultPrevented).toBe(true);
     expect(menu.elements()).toHaveLength(0);
-    const input = cardLocator(cardId).getByLabelText(COUNTER_NOTE_LABEL).element();
-    const onInput = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    input.dispatchEvent(onInput);
-    expect(onInput.defaultPrevented).toBe(false);
   });
 });
