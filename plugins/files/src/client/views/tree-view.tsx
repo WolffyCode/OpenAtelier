@@ -1,6 +1,15 @@
 // 目录树卡：没打开文件夹时只有一句说明和「打开文件夹…」；打开了是文件夹名那一行加上树。空文件夹、读不了各有一块提示
 import { formatMessage, FS_FIND_MAX } from '@openatelier/sdk';
-import { Button, Icon, IconButton, useModelState, useText, type ViewProps } from '@openatelier/ui';
+import {
+  Button,
+  Icon,
+  IconButton,
+  joinClassNames,
+  subtleScrollbar,
+  useModelState,
+  useText,
+  type ViewProps,
+} from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
@@ -9,6 +18,7 @@ import type { FileTreeState, TreeAction, TreeNotice } from '../models/tree-state
 import type { TreeTransfer } from '../models/tree-transfer.ts';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
+import { RecentFolders } from './recent-folders.tsx';
 import { TreeList, type FileTreeHandle } from './tree-list.tsx';
 
 const PRIMARY = 'primary';
@@ -29,15 +39,17 @@ interface TreeViewProps {
   readonly state: FileTreeState;
 }
 
-function NoFolder(props: { readonly model: FileTreeHandle }): ReactNode {
+function NoFolder(props: TreeViewProps): ReactNode {
+  const { model, state } = props;
   const text = useText(messages);
   return (
-    <div className={styles.placeholder}>
+    <div className={joinClassNames(styles.placeholder, subtleScrollbar)}>
       <div className={styles.placeholderTitle}>{text.noFolderTitle}</div>
       <div className={styles.placeholderHint}>{text.noFolderHint}</div>
-      <Button variant={PRIMARY} onClick={() => void props.model.dispatch('openFolder', {})}>
+      <Button variant={PRIMARY} onClick={() => void model.dispatch('openFolder', {})}>
         {text.openFolder}
       </Button>
+      <RecentFolders model={model} recents={state.recents} />
     </div>
   );
 }
@@ -269,7 +281,7 @@ export function FileTreeView(props: ViewProps<FileTreeHandle>): ReactNode {
   if (state.folder === null) {
     return (
       <div className={styles.tree}>
-        <NoFolder model={model} />
+        <NoFolder model={model} state={state} />
       </div>
     );
   }

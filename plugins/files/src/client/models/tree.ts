@@ -126,7 +126,10 @@ async function pickFolder(ctx: Context, hostId: HostId | undefined): Promise<Tre
 function folderCommands(
   ctx: Context,
   store: TreeStore,
-): Pick<TreeCommands, 'openFolder' | 'refresh' | 'collapseAll' | 'setExpanded'> {
+): Pick<
+  TreeCommands,
+  'openFolder' | 'refresh' | 'collapseAll' | 'setExpanded' | 'forgetRecentFolder'
+> {
   return {
     openFolder: async ({ path }, { getState }) => {
       if (path !== undefined) {
@@ -149,6 +152,10 @@ function folderCommands(
     },
     setExpanded: (change, { getState }) => {
       store.commit(withExpanded(getState(), change));
+      return {};
+    },
+    forgetRecentFolder: async ({ path }) => {
+      await store.forgetRecent(path);
       return {};
     },
   };
