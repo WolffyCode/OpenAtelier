@@ -133,6 +133,11 @@ export function agentOf(overrides: Partial<Agent> = {}): Agent {
   };
 }
 
+// 官方提供方：属于和自己同名的 CLI，没有说明
+function officialOf(cli: 'claude' | 'codex') {
+  return { id: cli, cli, source: 'official', description: null } as const;
+}
+
 /** 两个 CLI：claude 有两个模型、codex 有一个；可以改其中几项。 */
 export function providersOf(
   overrides: Partial<Record<'claude' | 'codex', Partial<ProviderInfo>>> = {},
@@ -142,7 +147,7 @@ export function providersOf(
     { id: 'high', label: '高' },
   ];
   const claude: ProviderInfo = {
-    id: 'claude',
+    ...officialOf('claude'),
     label: 'Claude Code',
     status: 'ready',
     error: null,
@@ -170,7 +175,7 @@ export function providersOf(
     ...overrides.claude,
   };
   const codex: ProviderInfo = {
-    id: 'codex',
+    ...officialOf('codex'),
     label: 'Codex',
     status: 'ready',
     error: null,

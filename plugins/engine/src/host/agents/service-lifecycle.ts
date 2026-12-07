@@ -11,6 +11,8 @@ export interface ServiceLifecycleOptions {
   readonly connect: () => EnginePort;
   readonly log: TimelineFeedLog;
   readonly privateRoot: string;
+  /** 交给会话：自己配的模型提供方扩展了哪个 CLI，见 `EngineSessionOptions.cliOf`。 */
+  readonly cliOf?: (providerId: string) => string | undefined;
   /** 引擎存上传文件的目录（看图时只认这里面的）。 */
   readonly uploadsRoot: string;
 }
@@ -86,6 +88,7 @@ export class ServiceLifecycle implements SessionSource {
       log: this.options.log,
       privateRoot: this.options.privateRoot,
       uploadsRoot: this.options.uploadsRoot,
+      ...(this.options.cliOf === undefined ? {} : { cliOf: this.options.cliOf }),
     });
     if (generation !== this.generation) {
       await session.close();

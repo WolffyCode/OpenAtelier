@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { resolveConfig, type ConfigDefinition } from '@openatelier/config';
 import { configJsonSchema } from '@openatelier/config/file';
 import { RemoteError, type ConfigChange, type ConfigProblem } from '@openatelier/protocol';
-import { generalConfig, keybindingsConfig, type ConfigStore } from '@openatelier/sdk';
+import { generalConfig, keybindingsConfig, modelsConfig, type ConfigStore } from '@openatelier/sdk';
 import { Service, type Context, type Logger } from 'cordis';
 import type { z } from 'zod';
 import {
@@ -31,7 +31,7 @@ export interface HostConfigOptions {
 }
 
 // 现在有哪几类；插件登记自己的一类等第一个要用的需求来做
-const CONFIGS: readonly ConfigDefinition[] = [generalConfig, keybindingsConfig];
+const CONFIGS: readonly ConfigDefinition[] = [generalConfig, keybindingsConfig, modelsConfig];
 const CONFIG_DIRECTORY_NAME = 'config';
 const SCHEMAS_DIRECTORY_NAME = 'schemas';
 const PRIVATE_DIRECTORY_MODE = 0o700;

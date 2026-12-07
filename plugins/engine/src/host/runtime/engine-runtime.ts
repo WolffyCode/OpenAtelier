@@ -4,6 +4,7 @@
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createHostClient } from '@getpaseo/client/node';
+import type { EngineProviderOverride } from '../config/custom-providers.ts';
 import { prepareEngineHome, type PreparedEngineHome } from '../config/engine-home.ts';
 import { connectionTarget } from '../config/listen-address.ts';
 import { buildEngineEnvironment } from './engine-environment.ts';
@@ -36,6 +37,8 @@ export interface EngineRuntimeOptions {
   readonly baseEnvironment?: NodeJS.ProcessEnv;
   /** 跑哪个装好的引擎包；默认从本插件的依赖里找。 */
   readonly enginePackage?: EnginePackage;
+  /** 每次起引擎前取一次自己配的模型提供方（需求 0066），所以改了重启引擎就生效；不给就是没有。 */
+  readonly customProviders?: () => Promise<Readonly<Record<string, EngineProviderOverride>>>;
 }
 
 /** 引擎握手报的版本跟装好的包对不上：可能连上了一个残留的旧引擎。 */
@@ -157,7 +160,8 @@ export class EngineRuntime {
   async #launch(): Promise<void> {
     let run: EngineRun | undefined;
     try {
-      const prepared = await prepareEngineHome(this.#options.openatelierHome);
+      const customProviders = (await this.#options.customProviders?.()) ?? {};
+      const prepared = await prepareEngineHome(this.#options.openatelierHome, customProviders);
       // 准备的时候有人调了 stop()：它在等这一次收住，不再起进程
       if (this.#isStopRequested) {
         return;

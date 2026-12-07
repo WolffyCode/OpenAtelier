@@ -55,6 +55,9 @@ const EMPTY_TIMELINE: TimelinePage = {
 const FAKE_PROVIDER: ProviderInfo = {
   id: FAKE_PROVIDER_ID,
   label: 'Claude',
+  cli: FAKE_PROVIDER_ID,
+  source: 'official',
+  description: null,
   status: 'ready',
   error: null,
   defaultModeId: null,

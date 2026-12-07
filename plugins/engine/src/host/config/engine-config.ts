@@ -3,8 +3,14 @@
  * 只在这里写。每一项为什么这样定，见 plugins/engine/README.md 的「隔离」一节。
  */
 
-/** 引擎配置里提供方的一项：只开关，不写环境变量（CLI 照常读自己的配置，决定 0003）。键名是引擎定的。 */
-type ProviderSetting = { readonly enabled: true } | { readonly enabled: false };
+import type { EngineProviderOverride } from './custom-providers.ts';
+
+/**
+ * 引擎配置里提供方的一项。内置的只开关，不写环境变量（CLI 照常读自己的配置，决定 0003）；自己配的模型提供方
+ * 扩展某个 CLI、带环境变量（需求 0066）。键名是引擎定的。
+ */
+type ProviderSetting =
+  { readonly enabled: true } | { readonly enabled: false } | EngineProviderOverride;
 
 /** 写进 config.json 的整份配置。 */
 export interface EngineConfigDocument {
@@ -46,19 +52,22 @@ export const DISABLED_PROVIDERS: readonly string[] = [
   'muse',
 ];
 
-/** 生成配置要的两样：监听地址（socket 路径或 `host:port`）和连接密码的 bcrypt 哈希。 */
+/** 生成配置要的：监听地址（socket 路径或 `host:port`）、连接密码的 bcrypt 哈希、自己配的模型提供方。 */
 export interface EngineConfigInput {
   readonly listen: string;
   readonly passwordHash: string;
+  readonly customProviders?: Readonly<Record<string, EngineProviderOverride>>;
 }
 
-function providerSettings(): Record<string, ProviderSetting> {
+function providerSettings(
+  custom: Readonly<Record<string, EngineProviderOverride>>,
+): Record<string, ProviderSetting> {
   const enabled = ENABLED_PROVIDERS.map((id): [string, ProviderSetting] => [id, { enabled: true }]);
   const disabled = DISABLED_PROVIDERS.map((id): [string, ProviderSetting] => [
     id,
     { enabled: false },
   ]);
-  return Object.fromEntries([...enabled, ...disabled]);
+  return Object.fromEntries([...enabled, ...disabled, ...Object.entries(custom)]);
 }
 
 /** 按隔离要求生成整份配置；密码只放哈希。 */
@@ -77,7 +86,7 @@ export function buildEngineConfig(input: EngineConfigInput): EngineConfigDocumen
     pluginsEnabled: false,
     agents: {
       skills: { selection: { mode: 'custom', skills: [] } },
-      providers: providerSettings(),
+      providers: providerSettings(input.customProviders ?? {}),
     },
   };
 }

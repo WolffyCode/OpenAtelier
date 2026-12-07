@@ -318,8 +318,11 @@ export const engineProviderSchema = z.object({
   provider: z.string(),
   status: z.enum(['ready', 'loading', 'error', 'unavailable']),
   enabled: z.boolean().optional(),
+  /** 内置的还是配置里加的；没给就是内置的。 */
+  source: z.enum(['builtin', 'custom']).optional(),
   error: z.string().optional(),
   label: z.string().optional(),
+  description: z.string().optional(),
   defaultModeId: z.string().nullable().optional(),
   modes: z.array(engineModeSchema).optional(),
   models: z
