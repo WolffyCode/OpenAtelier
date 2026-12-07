@@ -340,6 +340,13 @@ describe('跟着本机 host 的插件表（需求 0111）', () => {
     });
   });
 
+  test('不另订 plugins.installed：假 host 上这条话题只有连接自己的那一份订阅', async () => {
+    const { plugins, host } = setUp();
+    await plugins.install([boardSource()]);
+    host.report([testHostReport('alice.board', 'running')]);
+    expect(host.peer.subscriptions('plugins.installed')).toHaveLength(1);
+  });
+
   test('本机 host 的插件表变了，订阅者收到通知；host 没报表时列表只有页面装的', async () => {
     const { plugins, host } = setUp();
     await plugins.install([boardSource()]);
@@ -398,6 +405,18 @@ describe('跟着本机 host 的插件表（需求 0111）', () => {
       });
     },
   );
+
+  test('系统插件：host 就是报了停用，页面也不停它的前端半', async () => {
+    const { plugins, host } = setUp();
+    const applied = vi.fn<() => void>();
+    await plugins.install([
+      testSourceOf({ id: SETTINGS, role: 'system', inject: [], apply: applied }),
+    ]);
+    host.report([testHostReport(SETTINGS, 'disabled', 'system')]);
+    await plugins.whenReconciled();
+    expect(applied).toHaveBeenCalledOnce();
+    expect(stateOf(plugins, SETTINGS)?.clientState).toBe('running');
+  });
 
   test('host 报了不认识的状态：原样放在状态里，前端半不动', async () => {
     const { plugins, host, components } = setUp();

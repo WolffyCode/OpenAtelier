@@ -1,6 +1,6 @@
 # 0111 设置「插件」页签：已安装
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/installed-plugins-tab`
 
 ## 背景
@@ -26,39 +26,39 @@
 
 ### `ctx.installedPlugins` 跟着本机 host
 
-- [ ] A1：`list()` 对本机 host 的插件表（`ctx.hosts.local()` 的 `plugins`）逐个合并：页面装着的插件和只有 host 报的插件（只有后台半的内部引擎）各一项；每一项带 `host`（本机 host 对它的原样报告，没报告是 `null`）和 `clientState`（页面前端半自己的状态，页面没有它的前端半是 `null`）；本机 host 的插件表变了，`subscribe` 通知；不另订 `plugins.installed`。没有本机 host、老 host 没报插件表时，列表就是页面装的那些、`host` 都是 `null`。
-- [ ] A2：合起来的 `state`：本机 host 报 `disabled`、`safe-mode` 的以 host 的为准，压过别的；否则取页面和 host 两边里更差的一个（`failed` > `incompatible` > `waiting` > `running`）；host 报了不认识的状态，原样保留在 `state` 里。`state`、`role` 是 `string`，`sdk` 有 `isPluginState`、`isPluginRole` 判断认不认识。
-- [ ] A3：页面的前端半跟着本机 host：host 对某个插件报 `disabled` 或 `safe-mode`，页面停它的前端半（登记撤掉、开着的卡变占位）；改报 `running` 就重新起；host 报 `failed`、`waiting`、`incompatible` 时前端半不动，页面照自己的判断起；host 没报的插件（老 host、页面独有的示例插件）用页面自己的默认；`system` 角色的插件不会被停。
-- [ ] A4：页面装插件之前先读 `ctx.config` 里 `plugins` 分类（连上 host 之前是上次留在本地的值），写了 `enabled: false` 的非 `system` 插件一开始就不起；连上 host 以后以 host 报的为准。
-- [ ] A5：`ctx.installedPlugins` 有 `setEnabled(pluginId, isEnabled)` 和 `reload(pluginId)`，都经本机 host 的 `plugins` 服务；`setEnabled` 没有本机 host 时抛错，host 回的 `NOT_FOUND`、`CONFLICT` 原样抛出，也不自己改页面的状态，等 host 推；`reload`：host 报了这个插件就让 host 重起后台半，页面有它的前端半就重起前端半，两边都没有时抛错。
-- [ ] A6：`InstalledPluginsService` 里只改页面、不经 host 的停用路删掉，测试钩子的 `plugins` 只剩 `list()`；原来靠它停用插件的单测、端到端改成让（假）host 报停用，走跟正式一样的路。
+- [x] A1：`list()` 对本机 host 的插件表（`ctx.hosts.local()` 的 `plugins`）逐个合并：页面装着的插件和只有 host 报的插件（只有后台半的内部引擎）各一项；每一项带 `host`（本机 host 对它的原样报告，没报告是 `null`）和 `clientState`（页面前端半自己的状态，页面没有它的前端半是 `null`）；本机 host 的插件表变了，`subscribe` 通知；不另订 `plugins.installed`。没有本机 host、老 host 没报插件表时，列表就是页面装的那些、`host` 都是 `null`。
+- [x] A2：合起来的 `state`：本机 host 报 `disabled`、`safe-mode` 的以 host 的为准，压过别的；否则取页面和 host 两边里更差的一个（`failed` > `incompatible` > `waiting` > `running`）；host 报了不认识的状态，原样保留在 `state` 里。`state`、`role` 是 `string`，`sdk` 有 `isPluginState`、`isPluginRole` 判断认不认识。
+- [x] A3：页面的前端半跟着本机 host：host 对某个插件报 `disabled` 或 `safe-mode`，页面停它的前端半（登记撤掉、开着的卡变占位）；改报 `running` 就重新起；host 报 `failed`、`waiting`、`incompatible` 时前端半不动，页面照自己的判断起；host 没报的插件（老 host、页面独有的示例插件）用页面自己的默认；`system` 角色的插件不会被停。
+- [x] A4：页面装插件之前先读 `ctx.config` 里 `plugins` 分类（连上 host 之前是上次留在本地的值），写了 `enabled: false` 的非 `system` 插件一开始就不起；连上 host 以后以 host 报的为准。
+- [x] A5：`ctx.installedPlugins` 有 `setEnabled(pluginId, isEnabled)` 和 `reload(pluginId)`，都经本机 host 的 `plugins` 服务；`setEnabled` 没有本机 host 时抛错，host 回的 `NOT_FOUND`、`CONFLICT` 原样抛出，也不自己改页面的状态，等 host 推；`reload`：host 报了这个插件就让 host 重起后台半，页面有它的前端半就重起前端半，两边都没有时抛错。
+- [x] A6：`InstalledPluginsService` 里只改页面、不经 host 的停用路删掉，测试钩子的 `plugins` 只剩 `list()`；原来靠它停用插件的单测、端到端改成让（假）host 报停用，走跟正式一样的路。
 
 ### 界面零件
 
-- [ ] B1：`@openatelier/ui` 有版本小标 `VersionTag`：三段号加通道小标：`alpha` 橙、`beta` 蓝、`release` 灰，同一通道里的序号写在小标里（`alpha.3`）；比软件的通道更前的小标描边突出（beta 软件上的 alpha 插件），更稳的不突出；颜色只用外观令牌。
-- [ ] B2：设置里的开关能灰掉（不可点），读屏读得出。
+- [x] B1：`@openatelier/ui` 有版本小标 `VersionTag`：三段号加通道小标：`alpha` 橙、`beta` 蓝、`release` 灰，同一通道里的序号写在小标里（`alpha.3`）；比软件的通道更前的小标描边突出（beta 软件上的 alpha 插件），更稳的不突出；颜色只用外观令牌。
+- [x] B2：设置里的开关能灰掉（不可点），读屏读得出。
 
 ### 「插件」页签
 
-- [ ] C1：「系统」组里有「插件」页签（由 `openatelier.settings` 登记），起始一张「已安装」列表卡，卡顶写「N 个 · 软件 <版本>」；每行：图标、名字、三段版本号和通道小标、角色、状态，右边开关；`system` 的没有开关。
-- [ ] C2：点开关经 `setEnabled` 启用、停用；开关和状态只跟着 host 推回来的状态变；没有本机 host 或 host 不在线时开关灰着；`setEnabled` 抛错时在列表卡顶上写没成功的原因。
-- [ ] C3：本机 host 是安全模式时，列表卡顶上有一条提示「安全模式：第三方插件没有启动」（英文 "Safe mode: third-party plugins are not running"）。
-- [ ] C4：点一行往右开详情卡：名字、id、状态；版本（三段加通道小标，比软件通道更前的写「比软件（beta）的通道更前」）；插件接口（「要第 N 级，本机第 M 级」；页面没有它的清单的插件不画）；会加的东西（卡片类型、组件、弹层、快捷键等各几个）；用到的服务（`PLUGIN_SERVICES` 里的大白话）；来源（`system`、`builtin` 写「出厂」，第三方写「本地」）；页面和 host 两边状态不一样时多一行「前端：<状态> · host：<状态>」；没有数据的不画行。
-- [ ] C5：详情顶上的提示：`failed` 写原因（`apply-failed`、`load-failed`、`invalid-manifest` 等诊断的内容，host 报的连续失败次数）；`incompatible` 写「要第 N 级，本机第 M 级」（取 `api-too-new` 诊断的 `required`、`available`）；`disabled` 写「已停用……」；`waiting` 写在等哪个服务；不认识的诊断码和状态原样显示。
-- [ ] C6：详情底下的按钮：停用或启用（`system` 的没有）、重新加载（停用着的灰着）；点了经 `setEnabled`、`reload`，没成功时写原因。
-- [ ] C7：列表和详情里所有文字走字典，中英两份；状态、角色、诊断不认识的显示「未知（<值>）」。
+- [x] C1：「系统」组里有「插件」页签（由 `openatelier.settings` 登记），起始一张「已安装」列表卡，卡顶写「N 个 · 软件 <版本>」；每行：图标、名字、三段版本号和通道小标、角色、状态，右边开关；`system` 的没有开关。
+- [x] C2：点开关经 `setEnabled` 启用、停用；开关和状态只跟着 host 推回来的状态变；没有本机 host 或 host 不在线时开关灰着；`setEnabled` 抛错时在列表卡顶上写没成功的原因。
+- [x] C3：本机 host 是安全模式时，列表卡顶上有一条提示「安全模式：第三方插件没有启动」（英文 "Safe mode: third-party plugins are not running"）。
+- [x] C4：点一行往右开详情卡：名字、id、状态；版本（三段加通道小标，比软件通道更前的写「比软件（beta）的通道更前」）；插件接口（「要第 N 级，本机第 M 级」；页面没有它的清单的插件不画）；会加的东西（卡片类型、组件、弹层、快捷键等各几个）；用到的服务（`PLUGIN_SERVICES` 里的大白话）；来源（`system`、`builtin` 写「出厂」，第三方写「本地」）；页面和 host 两边状态不一样时多一行「前端：<状态> · host：<状态>」；没有数据的不画行。
+- [x] C5：详情顶上的提示：`failed` 写原因（`apply-failed`、`load-failed`、`invalid-manifest` 等诊断的内容，host 报的连续失败次数）；`incompatible` 写「要第 N 级，本机第 M 级」（取 `api-too-new` 诊断的 `required`、`available`）；`disabled` 写「已停用……」；`waiting` 写在等哪个服务；不认识的诊断码和状态原样显示。
+- [x] C6：详情底下的按钮：停用或启用（`system` 的没有）、重新加载（停用着的灰着）；点了经 `setEnabled`、`reload`，没成功时写原因。
+- [x] C7：列表和详情里所有文字走字典，中英两份；状态、角色、诊断不认识的显示「未知（<值>）」。
 
 ### 「通用」的「关于」
 
-- [ ] D1：「关于」画软件版本（三段加通道小标）、插件接口级别（「第 N 级，还认第 M 级起的插件」，M 取本机 host 报的 `pluginApi.min`，host 没报只写第 N 级）、构建（版本号里有 `+` 后面的提交号才画）、许可证。
+- [x] D1：「关于」画软件版本（三段加通道小标）、插件接口级别（「第 N 级，还认第 M 级起的插件」，M 取本机 host 报的 `pluginApi.min`，host 没报只写第 N 级）、构建（版本号里有 `+` 后面的提交号才画）、许可证。
 
 ### 端到端（场景对应设计第 11.2 节）
 
-- [ ] E1（场景 2）：后台半 `apply` 抛错的第三方插件，列表里是「失败」，详情顶上写原因；别的插件照常。
-- [ ] E2（场景 4）：要的插件接口级别比本机高的插件，列表里是「不兼容」，详情顶上写「要第 N 级，本机第 M 级」。
-- [ ] E3（场景 5）：关掉示例卡片插件的开关：它的卡变「需要插件「示例卡片」（已停用）」；打开开关卡恢复；`system` 的没有开关；手改 `config/plugins.json` 同样生效；设置页签随停用、启用出现和消失。
-- [ ] E4（场景 7）：「关于」显示 `0.0.0` 和 `alpha` 小标和提交号；列表里每个插件的版本和通道小标。
-- [ ] E5：安全模式的 host：列表顶上有提示，第三方插件状态是「安全模式」。
+- [x] E1（场景 2）：后台半 `apply` 抛错的第三方插件，列表里是「失败」，详情顶上写原因；别的插件照常。
+- [x] E2（场景 4）：要的插件接口级别比本机高的插件，列表里是「不兼容」，详情顶上写「要第 N 级，本机第 M 级」。
+- [x] E3（场景 5）：关掉示例卡片插件的开关：它的卡变「需要插件「示例卡片」（已停用）」；打开开关卡恢复；`system` 的没有开关；手改 `config/plugins.json` 同样生效；设置页签随停用、启用出现和消失。
+- [x] E4（场景 7）：「关于」显示 `0.0.0` 和 `alpha` 小标和提交号；列表里每个插件的版本和通道小标。
+- [x] E5：安全模式的 host：列表顶上有提示，第三方插件状态是「安全模式」。
 
 ## 设计
 
@@ -153,6 +153,34 @@ readonly host: PluginInfo | null;            // 本机 host 对它的原样报�
 
 ## 验收记录
 
-| 验收标准 | 怎么验的         |
-| -------- | ---------------- |
-| A1～E5   | 待实现后逐条记录 |
+测试路径：`packages/client-core/src/plugins/` 下的 `installed-plugins-service.test.ts`（下称「加载器测试」）、`plugin-merge.test.ts`；`plugins/settings/src/client/` 下的 `models/plugin-data.test.ts`、`models/plugins.test.ts`、`models/general.test.ts`、`views/plugins-view.test.tsx`、`views/general-view.test.tsx`；`packages/ui/src/` 下的 `version-tag.test.tsx`、`settings-parts.test.tsx`；`packages/sdk/src/` 下的 `plugin-api.test.ts`、`version.test.ts`；端到端是 `tests/e2e/settings/plugins-tab.spec.ts`（下称「端到端」）。
+
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | 加载器测试「跟着本机 host 的插件表（需求 0111）」里的「页面装着的和只有 host 报的各一项…」（`host`、`clientState`、只有后台半的取 host 的报告）、「本机 host 的插件表变了，订阅者收到通知；host 没报表时列表只有页面装的」；`plugin-merge.test.ts`「只有 host 报的插件」。另有「不另订 plugins.installed：假 host 上这条话题只有连接自己的那一份订阅」                                                                                                                                                                                                                                    |
+| A2       | `plugin-merge.test.ts`「页面和 host 合出一个状态」（停用和安全模式压过一切、六种两两取更差、不认识的状态排在等服务和不兼容之间）、「两边的诊断合起来」；加载器测试「host 报 failed/waiting/incompatible…」「host 报了不认识的状态…」「页面自己明确的失败不被 host 的运行盖过…」；`plugin-api.test.ts`「认不认识 host 报来的值」                                                                                                                                                                                                                                                           |
+| A3       | 加载器测试「host 报停用：前端半停下、登记撤掉；改报运行：重新起来」「host 报安全模式…」「host 报 failed/waiting/incompatible：前端半不动…」「host 没报的插件用页面自己的默认…」「系统插件：host 就是报了停用，页面也不停它的前端半」；`packages/workbench/src/card/tab-body.test.tsx`「组件是某个插件声明的：…本机 host 报它运行以后自己显示出来」（卡从占位变回内容）；端到端「点开关关掉示例卡片插件…」（真 host 上画布的卡变占位、再恢复）                                                                                                                                             |
+| A4       | 加载器测试「装插件之前先读缓存的启用配置：写了停用的不起（系统插件除外），连上 host 以后以 host 为准」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| A5       | 加载器测试「setEnabled 经本机 host 的 plugins 服务，不自己改页面的状态；host 回的错原样抛出」「没有连上本机 host 时，setEnabled 抛错；页面独有的插件仍能重新加载前端半」「reload：host 报了它就让 host 重起后台半，页面有它的前端半也重起」；`plugins.test.ts`「点开关：经本机 host 的 plugins.setEnabled…」「重新加载：让 host 重起后台半；host 拒了就把原因放进状态」                                                                                                                                                                                                                   |
+| A6       | 删了 `InstalledPluginsService` 里只改页面的 `setEnabled`、`TestPluginsHook.setEnabled`、`apps/web/src/test-hook.ts` 里那一条：`pnpm typecheck` 过（凡是用过的地方都改了）；原来靠它停用插件的测试改让假本机 host 报停用：`tab-body.test.tsx`、`settings-testing.tsx`（设置页的组件测试）、`packages/testkit/src/chat-renderers.ts`（`createTestChatRenderers`）、`createTestPlugins`；端到端 `settings.spec.ts`「装上一个登记了设置的插件…」和 `plugins-tab.spec.ts` 改成手改 `config/plugins.json` 或点开关；`canvas-shell/plugins.spec.ts` 里经钩子停用的那条挪进 `plugins-tab.spec.ts` |
+| B1       | `version-tag.test.tsx`（拆法、更前才描边、三个通道三种颜色、不是完整版本号的写法）；`version.test.ts`「不抛错的判断（需求 0111）」；颜色只用令牌：`pnpm check:style-tokens` 过                                                                                                                                                                                                                                                                                                                                                                                                            |
+| B2       | `settings-parts.test.tsx`「开关灰着时点不动，读屏读得出是不可用的」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| C1       | `plugins-view.test.tsx`「每个插件一行：名字、版本号和通道小标、角色、状态；卡顶写个数和软件版本」「系统插件没有开关，写「锁定」…」；端到端「已安装：页面装着的和只有后台半的各一行…」「系统插件没有开关，写「锁定」；第三方和自带的都有开关」；`plugins.test.ts`「页面装着的和只有 host 报的各一行…」；`apps/web/src/settings.test.tsx`「系统组是…「插件」」                                                                                                                                                                                                                              |
+| C2       | `plugins-view.test.tsx`「点开关：经本机 host 的 plugins.setEnabled，不自己改状态」「没成功：卡顶写是哪个插件、host 回的原因」；`plugins.test.ts`「没改成：说出是哪个插件、host 回的原因；下一次成功就没了」；`plugin-data.test.ts`「系统插件没有开关；本机 host 不在线、安全模式下开关点不了」；端到端「点开关关掉示例卡片插件…」                                                                                                                                                                                                                                                         |
+| C3       | `plugins-view.test.tsx`「安全模式：卡顶有提示，第三方的开关灰着」「英文界面：文案走字典」；端到端「安全模式 › 列表顶上写第三方插件没有启动…」                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| C4       | `plugins-view.test.tsx` 的「版本、接口级别、会加的东西、用到的服务、来源；没有数据的行不画」「只有后台半的插件：没有接口级别和会加的东西，来源写出厂」「两边的状态不一样：多写一行前端和 host 各自的状态」；`plugin-data.test.ts`「详情卡要画的（需求 0111）」「会加的东西、用到的服务」；端到端「详情：版本、接口级别、会加的东西、用到的服务、来源；点停用按钮停用」                                                                                                                                                                                                                    |
+| C5       | `plugin-data.test.ts`「详情顶上的提示（需求 0111）」；`plugins-view.test.tsx`「失败：顶上写原因、连续失败几次、不再自动重试」「不兼容：顶上写要第几级、本机第几级」「停用着：顶上说已停用…」；端到端「后台半起不来的插件…」「要的插件接口级别比本机高…」                                                                                                                                                                                                                                                                                                                                  |
+| C6       | `plugins-view.test.tsx`「点停用、重新加载：经本机 host」「停用着：…重新加载灰着」；`plugins.test.ts`「停用：经本机 host 的 plugins.setEnabled」；端到端「详情：…点停用按钮停用」                                                                                                                                                                                                                                                                                                                                                                                                          |
+| C7       | `plugins-view.test.tsx`「不认识的状态、角色显示「未知（值）」，不当成系统插件」「英文界面：文案走字典」；中英两份字典的键由类型检查保证一样；`pnpm lint` 里 `react/jsx-no-literals` 过                                                                                                                                                                                                                                                                                                                                                                                                    |
+| D1       | `general-view.test.tsx`「关于」四条（版本和通道小标、接口级别带最老一级、host 没报只写这一级、构建只在带提交号时有）；`general.test.ts`「通道和构建的提交号从完整版本号里取…」「本机 host 报了它还认最老第几级插件接口：记下来」；`apps/web/src/settings.test.tsx` 两条「通用」的「关于」；端到端「「通用」的「关于」：…」                                                                                                                                                                                                                                                                |
+| E1       | 端到端「后台半起不来的插件：列表里是失败，详情顶上写原因，连着失败 3 次写明不再自动重试；别的照常」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| E2       | 端到端「要的插件接口级别比本机高：列表里是不兼容，详情顶上写要第几级、本机第几级」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| E3       | 端到端「点开关关掉示例卡片插件：写进 config/plugins.json，画布上它的卡写「需要插件…（已停用）」；打开开关卡恢复」「手改 config/plugins.json 停用、再改回：列表跟着变」「系统插件没有开关…」；`settings.spec.ts`「装上一个登记了设置的插件…停用就没了，正看着的回到「通用」」（页签随停用、启用出现和消失）                                                                                                                                                                                                                                                                                |
+| E4       | 端到端「「通用」的「关于」…」「已安装：…版本号加通道小标…」（0.0.0、alpha 小标、8 位提交号）；「测试构建里假装成 beta 通道时小标变」这一句：测试构建的通道由分支定、没有改它的开关，换成 `version-tag.test.tsx` 的三个通道三种颜色和描边                                                                                                                                                                                                                                                                                                                                                  |
+| E5       | 端到端「安全模式 › 列表顶上写第三方插件没有启动…」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+另：
+
+- **先红后绿**：新逻辑的单测都做过变异检查：把「host 报停用才停前端半」改成永不停，加载器测试 2 条挂；把「取更差的」改成永远取页面的，`plugin-merge.test.ts` 和加载器测试共 9 条挂；改回去全过。端到端里「列表卡宽度」那条断言守着：用导航那一档的宽度（196）时列表一行被挤成竖排，是看截图发现的，改用预览那一档（400）。
+- **亲眼看过**：用无头 Chromium 截了列表加详情、失败的详情、「通用」的「关于」三张图（深色主题，没入库），看过样子：每行名字、版本和通道小标、角色、状态、开关对齐，失败的提示条写原因和次数，「关于」三行加许可证。浅色主题没有单独看（颜色全用外观令牌）。
+- **快检**：`pnpm check:quick` 里 11 项除「没人用的代码」外都过（单测全过）；那一项只剩 0112 的 `apps/host/src/testing/plugin-link-host.ts`（0112 的测试还没合进这个分支，它的入口暂时没人引用）。我这边新增的导出、文件都有人用。
