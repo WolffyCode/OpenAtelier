@@ -1,7 +1,10 @@
 // 目录树卡：没打开文件夹时只有一句说明和「打开文件夹…」；打开了是文件夹名那一行加上树。空文件夹、读不了各有一块提示
+import { formatMessage, FS_FIND_MAX } from '@openatelier/sdk';
 import { Button, Icon, IconButton, useModelState, useText, type ViewProps } from '@openatelier/ui';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
+import { SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
+import type { TreeSearch } from '../models/tree-search.ts';
 import type { FileTreeState } from '../models/tree-state.ts';
 import { failureText } from './failure-text.ts';
 import styles from './files.module.css';
@@ -10,6 +13,9 @@ import { TreeList, type FileTreeHandle } from './tree-list.tsx';
 const PRIMARY = 'primary';
 const BUTTON_TYPE = 'button';
 const REFRESH_ICON = 'rotate-ccw';
+const SEARCH_ICON = 'search';
+const CLOSE_ICON = 'x';
+const SEARCH_INPUT_TYPE = 'search';
 const FOLDER_ICON = 'folder-open';
 const PLACEHOLDER_ICON_SIZE = 28;
 
@@ -47,12 +53,95 @@ function FolderBar(props: TreeViewProps): ReactNode {
       <span className={styles.folderBarSpacer} />
       <IconButton
         className={styles.folderBarButton}
+        icon={SEARCH_ICON}
+        label={text.searchInTree}
+        onClick={() => void model.dispatch('openSearch', {})}
+      />
+      <IconButton
+        className={styles.folderBarButton}
         icon={REFRESH_ICON}
         label={text.refresh}
         onClick={() => void model.dispatch('refresh', {})}
       />
     </div>
   );
+}
+
+type SearchKeyAction = (model: FileTreeHandle) => Promise<unknown>;
+
+const SEARCH_KEY_ACTIONS: Readonly<Record<string, SearchKeyAction>> = {
+  [SEARCH_BOX_KEYS.previous]: (model) =>
+    model.dispatch('moveFocusBy', { offset: -1, isExtend: false }),
+  [SEARCH_BOX_KEYS.next]: (model) => model.dispatch('moveFocusBy', { offset: 1, isExtend: false }),
+  [SEARCH_BOX_KEYS.open]: (model) => model.dispatch('openFocused', { placement: 'rule' }),
+  [SEARCH_BOX_KEYS.close]: (model) => model.dispatch('closeSearch', {}),
+};
+
+function searchKeyHandler(model: FileTreeHandle): (event: KeyboardEvent) => void {
+  return (event) => {
+    const action = SEARCH_KEY_ACTIONS[event.key];
+    if (action !== undefined) {
+      event.preventDefault();
+      void action(model);
+    }
+  };
+}
+
+/** 搜着时文件夹名那一行换成搜索框：右边是「连续匹配」开关和「×」。 */
+function SearchBar(props: {
+  readonly model: FileTreeHandle;
+  readonly search: TreeSearch;
+}): ReactNode {
+  const { model, search } = props;
+  const text = useText(messages);
+  return (
+    <div className={styles.folderBar}>
+      <input
+        className={styles.searchBox}
+        type={SEARCH_INPUT_TYPE}
+        aria-label={text.searchInTree}
+        placeholder={text.searchPlaceholder}
+        value={search.query}
+        autoFocus
+        onChange={(event) => void model.dispatch('setSearchQuery', { query: event.target.value })}
+        onKeyDown={searchKeyHandler(model)}
+      />
+      <button
+        type={BUTTON_TYPE}
+        className={styles.searchToggle}
+        aria-pressed={search.isContiguous}
+        aria-label={text.contiguous}
+        title={text.contiguous}
+        onClick={() =>
+          void model.dispatch('setSearchContiguous', { isContiguous: !search.isContiguous })
+        }
+      >
+        {text.contiguousShort}
+      </button>
+      <IconButton
+        className={styles.folderBarButton}
+        icon={CLOSE_ICON}
+        label={text.closeSearch}
+        onClick={() => void model.dispatch('closeSearch', {})}
+      />
+    </div>
+  );
+}
+
+/** 搜着时结果上面的一句话：在找、没找到、太多了、出错了；正常有结果时没有。 */
+function SearchStatus(props: { readonly search: TreeSearch }): ReactNode {
+  const { search } = props;
+  const text = useText(messages);
+  const isEmpty = search.rows.length === 0;
+  const messageByPhase: Readonly<Record<TreeSearch['phase'], string | null>> = {
+    idle: null,
+    searching: isEmpty ? text.searching : null,
+    ready: isEmpty ? text.noResults : null,
+    failed: text.searchFailed,
+  };
+  const truncated = search.isTruncated ? formatMessage(text.tooMany, { count: FS_FIND_MAX }) : null;
+  const message = messageByPhase[search.phase] ?? truncated;
+  return message === null ? null : <div className={styles.searchStatus}>{message}</div>;
 }
 
 function EmptyFolder(): ReactNode {
@@ -84,6 +173,14 @@ function FolderFailure(props: TreeViewProps): ReactNode {
 
 function TreeBody(props: TreeViewProps): ReactNode {
   const { state } = props;
+  if (state.search !== null && state.search.query !== '') {
+    return (
+      <>
+        <SearchStatus search={state.search} />
+        <TreeList {...props} />
+      </>
+    );
+  }
   const root = state.folder === null ? undefined : state.listings.get(state.folder.path);
   if (root === undefined || root.phase === 'loading') {
     return (
@@ -114,7 +211,11 @@ export function FileTreeView(props: ViewProps<FileTreeHandle>): ReactNode {
   }
   return (
     <div className={styles.tree}>
-      <FolderBar model={model} state={state} />
+      {state.search === null ? (
+        <FolderBar model={model} state={state} />
+      ) : (
+        <SearchBar model={model} search={state.search} />
+      )}
       <TreeBody model={model} state={state} />
     </div>
   );

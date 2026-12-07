@@ -1,10 +1,17 @@
 // 树的行：只画看得见的那几十行；滚动时上级文件夹贴在顶上；方向键在行之间走
 import type { ModelHandleOf } from '@openatelier/sdk';
 import { Icon, joinClassNames, subtleScrollbar, useScrollViewport, useText } from '@openatelier/ui';
-import { useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import type { FileTreeModel } from '../models/tree.ts';
-import { ROW_KEYS } from '../models/tree-keys.ts';
+import { ROW_KEYS, TYPE_TO_FIND_RESET_MS } from '../models/tree-keys.ts';
 import type { EntryRow, TreeRow } from '../models/tree-rows.ts';
 import type { FileTreeState } from '../models/tree-state.ts';
 import { ROW_HEIGHT, rowsInView, scrollTopToReveal, stickyRows } from '../models/visible-range.ts';
@@ -31,17 +38,61 @@ const STICKY_TEST_ID = 'sticky-row';
 const CHEVRON_SIZE = 14;
 const NOT_FOUND = -1;
 
-// 键盘走到的那一行滚进视野（让出贴在顶上的那几层）；点出来的本来就看得见，盘上变了也不追着滚
-function revealFocus(model: FileTreeHandle, scroller: HTMLElement | null): void {
-  const state = model.getState();
-  const { focus } = state.selection;
-  const index = focus === null ? NOT_FOUND : state.rows.findIndex((row) => row.key === focus);
-  if (scroller === null || index === NOT_FOUND) {
-    return;
+// 要滚到眼前的那一行（键盘走到的、打字定位到的、退出搜索时定位的）出现在行里时滚过去（让出贴在顶上的那几层），报一声；
+// 点出来的本来就看得见，盘上变了也不追着滚
+function useReveal(
+  model: FileTreeHandle,
+  state: FileTreeState,
+  scrollerRef: RefObject<HTMLElement | null>,
+): void {
+  const { pendingReveal, rows } = state;
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const index =
+      pendingReveal === null ? NOT_FOUND : rows.findIndex((row) => row.key === pendingReveal);
+    if (scroller === null || index === NOT_FOUND) {
+      return;
+    }
+    const stickyCount = stickyRows(rows, scroller.scrollTop).length;
+    const viewport = { scrollTop: scroller.scrollTop, height: scroller.clientHeight, stickyCount };
+    scroller.scrollTop = scrollTopToReveal(index, viewport);
+    void model.dispatch('revealDone', {});
+  }, [model, pendingReveal, rows, scrollerRef]);
+}
+
+/** 名字里命中的字（搜索时）标出来。 */
+function HighlightedName(props: {
+  readonly name: string;
+  readonly hits: readonly number[];
+}): ReactNode {
+  const { name, hits } = props;
+  if (hits.length === 0) {
+    return <span className={styles.name}>{name}</span>;
   }
-  const stickyCount = stickyRows(state.rows, scroller.scrollTop).length;
-  const viewport = { scrollTop: scroller.scrollTop, height: scroller.clientHeight, stickyCount };
-  scroller.scrollTop = scrollTopToReveal(index, viewport);
+  // host 给的位置按字符串下标算（跟 JS 的下标一样），按下标切成命中、没命中的几段
+  const hitSet = new Set(hits);
+  const parts: { text: string; isHit: boolean }[] = [];
+  let start = 0;
+  for (let at = 1; at <= name.length; at += 1) {
+    const isRunOver = at === name.length || hitSet.has(at) !== hitSet.has(start);
+    if (isRunOver) {
+      parts.push({ text: name.slice(start, at), isHit: hitSet.has(start) });
+      start = at;
+    }
+  }
+  return (
+    <span className={styles.name}>
+      {parts.map((part, index) =>
+        part.isHit ? (
+          <mark key={index} className={styles.hit}>
+            {part.text}
+          </mark>
+        ) : (
+          <span key={index}>{part.text}</span>
+        ),
+      )}
+    </span>
+  );
 }
 
 function Guides(props: { readonly depth: number }): ReactNode {
@@ -90,7 +141,7 @@ function RowContent(props: { readonly row: TreeRow }): ReactNode {
     <>
       <Twisty row={row} />
       <FileIcon name={row.entry.name} isFolder={row.isFolder} isExpanded={row.isExpanded} />
-      <span className={styles.name}>{row.entry.name}</span>
+      <HighlightedName name={row.entry.name} hits={row.hits} />
     </>
   );
 }
@@ -195,22 +246,48 @@ const KEY_ACTIONS: Readonly<Record<string, KeyAction>> = {
   [ROW_KEYS.open]: (model) => model.dispatch('openFocused', { placement: 'rule' }),
 };
 
+/** 打字定位攒着的字和最后一次打字的时刻。 */
+interface TypedText {
+  typed: string;
+  at: number;
+}
+
+// 不按修饰键、能打出一个字的键（空格是打开，不算）
+function typedCharacterOf(event: KeyboardEvent): string | null {
+  const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
+  const isCharacter = event.key.length === 1 && event.key !== ' ';
+  return hasModifier || !isCharacter ? null : event.key;
+}
+
+function typeToFind(event: KeyboardEvent, model: FileTreeHandle, typedText: TypedText): void {
+  const character = typedCharacterOf(event);
+  if (character === null) {
+    return;
+  }
+  event.preventDefault();
+  const isFresh = event.timeStamp - typedText.at > TYPE_TO_FIND_RESET_MS;
+  typedText.typed = isFresh ? character : typedText.typed + character;
+  typedText.at = event.timeStamp;
+  void model.dispatch('typeToFind', { typed: typedText.typed });
+}
+
 function handleKey(
   event: KeyboardEvent,
   target: {
     readonly model: FileTreeHandle;
-    readonly scroller: HTMLElement | null;
     readonly pageSize: number;
+    readonly typedText: TypedText;
   },
 ): void {
+  const { model, pageSize } = target;
   const hasCommandModifier = event.metaKey || event.ctrlKey || event.altKey;
   const action = KEY_ACTIONS[event.key];
   if (action === undefined || hasCommandModifier) {
+    typeToFind(event, model, target.typedText);
     return;
   }
   event.preventDefault();
-  const { model, scroller, pageSize } = target;
-  void action(model, event.shiftKey, pageSize).then(() => revealFocus(model, scroller));
+  void action(model, event.shiftKey, pageSize);
 }
 
 /** 树：只画看得见的行，上级文件夹贴在顶上；方向键、Home、End、翻页在行之间走。 */
@@ -221,6 +298,8 @@ export function TreeList(props: TreeProps): ReactNode {
   const viewport = useScrollViewport(scrollerRef);
   const range = rowsInView(state.rows.length, viewport);
   const sticky = stickyRows(state.rows, viewport.scrollTop);
+  const typedTextRef = useRef<TypedText>({ typed: '', at: 0 });
+  useReveal(model, state, scrollerRef);
   const pageSize = Math.max(1, Math.floor(viewport.height / ROW_HEIGHT) - 1);
   const indexes = Array.from(
     { length: range.end - range.first },
@@ -234,7 +313,7 @@ export function TreeList(props: TreeProps): ReactNode {
       aria-multiselectable
       tabIndex={0}
       className={joinClassNames(styles.scroller, subtleScrollbar)}
-      onKeyDown={(event) => handleKey(event, { model, scroller: scrollerRef.current, pageSize })}
+      onKeyDown={(event) => handleKey(event, { model, pageSize, typedText: typedTextRef.current })}
     >
       <StickyRows model={model} state={state} indexes={sticky} scrollerRef={scrollerRef} />
       <div className={styles.canvas} style={{ height: range.totalHeight }}>

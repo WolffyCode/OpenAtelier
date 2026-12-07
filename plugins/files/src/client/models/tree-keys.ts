@@ -14,9 +14,21 @@ export const ROW_KEYS = {
   open: ' ',
 } as const;
 
-/** 目录树声明的快捷键的默认键（需求 0074）：打开文件夹、打开键盘停着的那一行（空格在 ROW_KEYS 里）、在新卡片中打开。 */
+/** 目录树声明的快捷键的默认键（需求 0074、0078）：打开文件夹、在目录树里搜、打开键盘停着的那一行（空格在 ROW_KEYS 里）、在新卡片中打开。 */
 export const TREE_SHORTCUT_KEYS = {
   openFolder: ['Mod+O'],
+  search: ['Mod+F'],
   open: ['Mod+ArrowDown'],
   openInNewCard: ['Shift+Enter'],
 } as const;
+
+/** 光标在搜索框里时认的键（需求 0078）：在结果里走、打开、退出。 */
+export const SEARCH_BOX_KEYS = {
+  previous: 'ArrowUp',
+  next: 'ArrowDown',
+  open: 'Enter',
+  close: 'Escape',
+} as const;
+
+/** 打字定位：隔了这么久（毫秒）不打字，再打就从头算（照访达和 VS Code）。 */
+export const TYPE_TO_FIND_RESET_MS = 1200;

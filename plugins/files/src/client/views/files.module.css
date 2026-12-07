@@ -81,6 +81,56 @@
   opacity: 1;
 }
 
+/* 搜着时文件夹名那一行是搜索框（需求 0078） */
+.searchBox {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--oa-border);
+  border-radius: 5px;
+  outline: none;
+  background: var(--oa-field);
+  color: var(--oa-fg);
+  font: inherit;
+  font-size: var(--oa-font-size-small);
+}
+.searchBox:focus {
+  border-color: rgba(91, 156, 246, 0.7);
+}
+/* 右边已经有「×」退出搜索，浏览器自带的清空按钮不要 */
+.searchBox::-webkit-search-cancel-button {
+  appearance: none;
+}
+.searchToggle {
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--oa-fg-xmuted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.searchToggle[aria-pressed='true'] {
+  border-color: rgba(91, 156, 246, 0.5);
+  background: rgba(53, 116, 240, 0.18);
+  color: var(--oa-fg);
+}
+.searchStatus {
+  flex: none;
+  padding: 2px 12px 6px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-font-size-small);
+}
+.hit {
+  border-radius: 2px;
+  background: rgba(234, 179, 8, 0.28);
+  color: inherit;
+}
+
 /* 树：只画看得见的行，行绝对定位在整个高度里 */
 .scroller {
   position: relative;

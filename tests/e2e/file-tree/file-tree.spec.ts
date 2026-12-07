@@ -191,6 +191,69 @@ test('滚进展开的文件夹里面时，它贴在树的顶上；点一下滚�
   await expect.poll(() => opened.tree.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
+test('⌘F 在整个文件夹里找：只留对上的和上级、命中的字标出来；Esc 退出时选中的那一项在树里展开上级、选中（需求 0078）', async ({
+  page,
+}) => {
+  const folder = await makeProject('search');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Meta+F');
+  const box = opened.card.getByRole('searchbox', { name: '在目录树里搜' });
+  await expect(box).toBeFocused();
+  await page.keyboard.type('index');
+  await workbench.expectRows(opened, ['src', 'index.ts']);
+  await expect(workbench.row(opened, 'index.ts').locator('mark')).toHaveText('index');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(workbench.row(opened, 'src')).toHaveAttribute('aria-expanded', 'true');
+  await expect(workbench.row(opened, 'index.ts')).toHaveAttribute('aria-selected', 'true');
+  await expect(workbench.row(opened, 'README.md')).toBeVisible();
+});
+
+test('搜不到时写明；点放大镜也能打开搜索，× 退出', async ({ page }) => {
+  const folder = await makeProject('search-empty');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await opened.card.getByRole('button', { name: '在目录树里搜' }).click(WITHOUT_SCROLLING);
+  await expect(opened.card.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.type('zzzz');
+  await expect(opened.card.getByText('没有名字对得上的')).toBeVisible();
+  await opened.card.getByRole('button', { name: '退出搜索' }).click(WITHOUT_SCROLLING);
+  await expect(workbench.row(opened, 'README.md')).toBeVisible();
+});
+
+test('树里直接打字定位到名字开头对上的那一行（需求 0078）', async ({ page }) => {
+  const folder = await makeProject('type-find');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await workbench.row(opened, 'docs').click({ ...WITHOUT_SCROLLING, modifiers: ['Meta'] });
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.type('rea');
+  await expect(workbench.row(opened, 'README.md')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('页签菜单：没打开文件夹时只有「打开文件夹…」，打开了还有搜、全部收起、刷新（需求 0078）', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree();
+  const ownItems = ['打开文件夹…', '在目录树里搜', '全部收起', '刷新'];
+  const shownOwnItems = async () => {
+    const grab = await workbench.grabPoint(opened.cardId);
+    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    const items = await page.getByRole('menu').getByRole('menuitem').allTextContents();
+    await page.keyboard.press('Escape');
+    return ownItems.filter((item) => items.some((text) => text.startsWith(item)));
+  };
+  expect(await shownOwnItems()).toEqual(['打开文件夹…']);
+  await workbench.openFolder(opened, await makeProject('menu'));
+  await expect(workbench.row(opened, 'README.md')).toBeVisible();
+  expect(await shownOwnItems()).toEqual(ownItems);
+});
+
 test('盘上加了、删了展开着的文件夹里的东西，树里跟着变', async ({ page }) => {
   const folder = await makeProject('watched');
   const workbench = await openConnected(page);

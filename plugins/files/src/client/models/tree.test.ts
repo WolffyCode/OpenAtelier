@@ -241,3 +241,73 @@ describe('存下来的', () => {
     });
   });
 });
+
+async function searchTree(): Promise<Tree> {
+  const tree = await openTree();
+  await openFolder(tree);
+  await tree.model.dispatch('openSearch', {});
+  return tree;
+}
+
+describe('目录树里找（需求 0078）', () => {
+  test('打字就在整个文件夹里找：只留对上的和它们的上级；搜索框空了树照原样', async () => {
+    const tree = await searchTree();
+    await tree.model.dispatch('setSearchQuery', { query: 'index' });
+    await vi.waitFor(() => expect(tree.model.getState().search?.phase).toBe('ready'));
+    expect(names(tree.model.getState())).toEqual(['src', 'src/index.ts']);
+    expect(tree.model.getState().rows[1]).toMatchObject({ hits: [0, 1, 2, 3, 4] });
+    await tree.model.dispatch('setSearchQuery', { query: '' });
+    expect(names(tree.model.getState())).toEqual(['docs', 'src', 'README.md', 'z-last.txt']);
+  });
+
+  test('结果回来之前接着显示上一次的；新打的字盖过还没回来的那一次', async () => {
+    const tree = await searchTree();
+    tree.files.fake.setDelay(20);
+    await tree.model.dispatch('setSearchQuery', { query: 'read' });
+    await tree.model.dispatch('setSearchQuery', { query: 'guide' });
+    expect(tree.model.getState().search?.phase).toBe('searching');
+    await vi.waitFor(() => expect(tree.model.getState().search?.phase).toBe('ready'));
+    expect(names(tree.model.getState())).toEqual(['docs', 'docs/guide.md']);
+  });
+
+  test('退出搜索时键盘停着的那一项在树里展开上级、选中、要滚到眼前', async () => {
+    const tree = await searchTree();
+    await tree.model.dispatch('setSearchQuery', { query: 'a.ts' });
+    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib/a.ts'));
+    await tree.model.dispatch('moveFocusTo', { edge: 'last', isExtend: false });
+    await tree.model.dispatch('closeSearch', {});
+    const state = tree.model.getState();
+    expect(state.search).toBeNull();
+    expect([...state.expanded].toSorted()).toEqual([SRC, `${SRC}/lib`]);
+    expect(state.selection.focus).toBe(`${SRC}/lib/a.ts`);
+    expect(state.pendingReveal).toBe(`${SRC}/lib/a.ts`);
+    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib/a.ts'));
+    await tree.model.dispatch('revealDone', {});
+    expect(tree.model.getState().pendingReveal).toBeNull();
+  });
+
+  test('点结果里的文件夹是退出搜索、在树里定位它', async () => {
+    const tree = await searchTree();
+    await tree.model.dispatch('setSearchQuery', { query: 'lib' });
+    await vi.waitFor(() => expect(names(tree.model.getState())).toContain('src/lib'));
+    await tree.model.dispatch('openRow', { path: `${SRC}/lib`, placement: 'rule' });
+    expect(tree.model.getState()).toMatchObject({ search: null, pendingReveal: `${SRC}/lib` });
+    expect(tree.model.getState().expanded.has(SRC)).toBe(true);
+  });
+
+  test('连续匹配的开关跟着查询带过去', async () => {
+    const tree = await searchTree();
+    await tree.model.dispatch('setSearchQuery', { query: 'guide' });
+    await tree.model.dispatch('setSearchContiguous', { isContiguous: true });
+    const finds = tree.files.fake.calls.filter((call) => call.method === 'findFiles');
+    expect(finds.at(-1)?.input).toMatchObject({ query: 'guide', isContiguous: true });
+  });
+
+  test('打字定位：选中开头对上的那一行，要滚到眼前', async () => {
+    const tree = await openTree();
+    await openFolder(tree);
+    await tree.model.dispatch('typeToFind', { typed: 'rea' });
+    expect(tree.model.getState().selection.focus).toBe(`${ROOT}/README.md`);
+    expect(tree.model.getState().pendingReveal).toBe(`${ROOT}/README.md`);
+  });
+});
