@@ -25,6 +25,7 @@ const MAX_FAILURES = 3;
 const INSTALLED_TOPIC = 'plugins.installed';
 const installedTopic = pluginsContract.topics.installed;
 const countSchema = z.object({ count: z.number() });
+const stateSchema = z.object({ value: z.number(), revision: z.number() });
 
 function pluginIn(plugins: readonly PluginInfo[] | undefined, id: string): PluginInfo | undefined {
   return plugins?.find((plugin) => plugin.id === id);
@@ -143,8 +144,17 @@ describe('插件机制（真实 host 进程）', () => {
       installed.id,
       (plugin) => plugin.id === DEMO_BACKEND.id && plugin.state === 'running',
     );
+    // 数记在插件状态里（需求 0110）：停用再启用不归零，接着停用前的往上加
+    const resumed = await call(client, 'state.get', {
+      plugin: DEMO_BACKEND.id,
+      name: 'count',
+    });
+    if (!resumed.result.ok) {
+      throw new Error('读不到启用回来后的计数');
+    }
+    const kept = stateSchema.parse(resumed.result.output).value;
     const afterwards = await call(client, `${DEMO_BACKEND.service}.increment`, {});
-    expect(afterwards.result).toEqual({ ok: true, output: { count: 1 } });
+    expect(afterwards.result).toEqual({ ok: true, output: { count: kept + 1 } });
 
     const system = await call(client, 'plugins.setEnabled', { id: EXAMPLE_ID, enabled: false });
     expect(system.result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });

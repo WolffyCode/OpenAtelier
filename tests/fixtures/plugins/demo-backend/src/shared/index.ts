@@ -1,4 +1,4 @@
-import { defineRpc, defineService, defineTopic, z } from '@openatelier/sdk';
+import { defineRpc, defineService, defineTopic, defineState, z } from '@openatelier/sdk';
 
 const countSchema = z.object({ count: z.number().int().nonnegative() });
 
@@ -25,3 +25,15 @@ export const counterContract = defineService('alice.demo-backend/counter', {
     }),
   },
 });
+
+/**
+ * 计数记在状态里（需求 0110）：插件停用再启用、host 重启都还在。导出名固定是 `states`，host 读到它才登记这份状态；
+ * 值的规则变了就把 `version` 加一（存下来的版本不一样的当读不懂，从 0 重新数）。
+ */
+export const countState = defineState({
+  name: 'count',
+  version: 1,
+  schema: z.number().int().nonnegative().default(0),
+});
+
+export const states = [countState];
