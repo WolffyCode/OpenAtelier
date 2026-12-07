@@ -17,6 +17,7 @@ function viewOf(projects: readonly TreeProject[], overrides: Partial<TreeView> =
     projects,
     collapsedKeys: [],
     expandedKeys: [],
+    pinnedKeys: [],
     selectedKey: null,
     ...overrides,
   };
@@ -93,12 +94,21 @@ describe('对话树的行', () => {
     expect(titlesOf(rows)).toEqual(['一分钟前', '刚建的', '十分钟前']);
   });
 
-  test('归档了的对话不在列表里，只记进最底下的「已归档 N ›」', () => {
+  test('归档了的对话不在列表里，列表最底下也没有入口（入口在顶上那一行）', () => {
     const rows = treeRowsOf(
       viewOf([REPO]),
       treeData([agentIn('repo', { archivedAt: '2026-12-05T11:00:00.000Z' })]),
     );
-    expect(kindsOf(rows)).toEqual(['section', 'project', 'section', 'empty', 'archivedEntry']);
+    expect(kindsOf(rows)).toEqual(['section', 'project', 'section', 'empty']);
+  });
+
+  test('对话行带着它所在项目的路径，不带目录的对话没有', () => {
+    const rows = treeRowsOf(
+      viewOf([REPO]),
+      treeData([agentIn('repo', { title: '修登录' }), agentIn('scratch')], ['scratch']),
+    );
+    const conversations = rows.filter((row) => row.kind === 'conversation');
+    expect(conversations.map((row) => row.folderPath)).toEqual(['/repo/repo', null]);
   });
 
   test('收起的项目、分区不往下展开，标题上是里面最要紧的状态', () => {
@@ -209,6 +219,57 @@ describe('显示更多', () => {
     const rows = treeRowsOf(viewOf([REPO], { expandedKeys: [projectKeyOf(REPO)] }), treeData(five));
     expect(kindsOf(rows).filter((kind) => kind === 'conversation')).toHaveLength(FIRST_SHOWN);
     expect(rows.some((row) => row.kind === 'showMore' || row.kind === 'showLess')).toBe(false);
+  });
+});
+
+describe('置顶', () => {
+  const pinnedOne = agentIn('repo', { title: '置顶的', minutesAgo: 30 });
+  const pinnedTwo = agentIn('scratch', { title: '后置顶的', minutesAgo: 1 });
+  const keyOf = (conversation: typeof pinnedOne) =>
+    conversationKeyOf(conversation.hostId, conversation.agent.id);
+
+  test('置顶的对话在最上面的「置顶」一组，按置顶的先后排；不在原来的地方，项目上的对话数也不算它', () => {
+    const rows = treeRowsOf(
+      viewOf([REPO], { pinnedKeys: [keyOf(pinnedOne), keyOf(pinnedTwo)] }),
+      treeData([pinnedOne, pinnedTwo, agentIn('repo', { title: '没置顶的' })], ['scratch']),
+    );
+    expect(kindsOf(rows)).toEqual([
+      'section',
+      'conversation',
+      'conversation',
+      'section',
+      'project',
+      'conversation',
+      'section',
+      'empty',
+    ]);
+    expect(rows[0]).toMatchObject({ key: SECTION_KEYS.pinned, section: 'pinned' });
+    expect(titlesOf(rows)).toEqual(['置顶的', '后置顶的', '没置顶的']);
+    expect(rows[1]).toMatchObject({
+      parentKey: SECTION_KEYS.pinned,
+      isPinned: true,
+      folderPath: '/repo/repo',
+    });
+    expect(rows[2]).toMatchObject({ isPinned: true, folderPath: null });
+    expect(rows[4]).toMatchObject({ kind: 'project', conversationCount: 1 });
+    expect(rows[5]).toMatchObject({ isPinned: false });
+  });
+
+  test('「置顶」不能收起；没有置顶的、置顶的不在这棵树里或者归档了时整组不出', () => {
+    const archivedPin = agentIn('repo', { archivedAt: '2026-12-05T11:00:00.000Z' });
+    const elsewhere = agentIn('other');
+    const pinnedKeys = [keyOf(archivedPin), keyOf(elsewhere)];
+    const rows = treeRowsOf(
+      viewOf([REPO], { pinnedKeys, collapsedKeys: [SECTION_KEYS.pinned] }),
+      treeData([archivedPin, elsewhere]),
+    );
+    expect(rows.some((row) => row.kind === 'section' && row.section === 'pinned')).toBe(false);
+    const shown = treeRowsOf(
+      viewOf([REPO], { pinnedKeys: [keyOf(pinnedOne)], collapsedKeys: [SECTION_KEYS.pinned] }),
+      treeData([pinnedOne]),
+    );
+    expect(shown[0]).toMatchObject({ section: 'pinned', isCollapsed: false });
+    expect(titlesOf(shown)).toEqual(['置顶的']);
   });
 });
 

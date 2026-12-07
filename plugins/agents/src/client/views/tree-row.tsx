@@ -24,7 +24,8 @@ const ICONS = {
   more: 'ellipsis',
   archive: 'archive',
   restore: 'archive-restore',
-  enter: 'chevron-right',
+  pin: 'pin',
+  unpin: 'pin-off',
 } as const;
 
 type Text = ReturnType<typeof treeMessages.pick>;
@@ -42,6 +43,7 @@ export interface RowHandlers {
   readonly onCancelRename: () => void;
   readonly onArchive: (row: TreeRow) => void;
   readonly onUnarchive: (row: TreeRow) => void;
+  readonly onSetPinned: (row: TreeRow, isPinned: boolean) => void;
 }
 
 /** 行首的状态：转圈、彩色圆点，已完成不标。 */
@@ -133,12 +135,46 @@ function anchorBelow(element: HTMLElement): { x: number; y: number } {
 
 type RowOf<Kind extends TreeRow['kind']> = Extract<TreeRow, { readonly kind: Kind }>;
 
+/** 悬停的「⋯」：开这一行的右键菜单，开在按钮下面。 */
+function MoreButton(props: { readonly row: TreeRow; readonly handlers: RowHandlers }): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <MiniButton
+      icon={ICONS.more}
+      label={text.moreActions}
+      onClick={(event) => props.handlers.onMenu(props.row, anchorBelow(event.currentTarget))}
+    />
+  );
+}
+
+// 「置顶」一组不能收起：行首是图钉，不是箭头；悬停只有「⋯」
+function PinnedSectionLine(props: {
+  readonly row: RowOf<'section'>;
+  readonly handlers: RowHandlers;
+}): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <>
+      <span className={styles.sectionIcon}>
+        <Icon name={ICONS.pin} size={SMALL_ICON} />
+      </span>
+      <span className={styles.title}>{text.pinned}</span>
+      <span className={styles.hoverActions}>
+        <MoreButton row={props.row} handlers={props.handlers} />
+      </span>
+    </>
+  );
+}
+
 function SectionLine(props: {
   readonly row: RowOf<'section'>;
   readonly handlers: RowHandlers;
 }): ReactNode {
   const { row, handlers } = props;
   const text = useText(treeMessages);
+  if (row.section === 'pinned') {
+    return <PinnedSectionLine row={row} handlers={handlers} />;
+  }
   const isProjects = row.key === SECTION_KEYS.projects;
   const name = isProjects ? text.projects : text.chats;
   const addLabel = isProjects ? text.addProject : text.newConversation;
@@ -150,6 +186,7 @@ function SectionLine(props: {
       {row.isCollapsed ? <StateMark state={row.state} /> : null}
       <span className={styles.hoverActions} data-always={row.isEmpty}>
         <MiniButton icon={ICONS.add} label={addLabel} onClick={add} />
+        <MoreButton row={row} handlers={handlers} />
       </span>
     </>
   );
@@ -176,11 +213,7 @@ function ProjectLine(props: {
           label={text.newConversationHere}
           onClick={() => handlers.onNewConversation(row)}
         />
-        <MiniButton
-          icon={ICONS.more}
-          label={text.moreActions}
-          onClick={(event) => handlers.onMenu(row, anchorBelow(event.currentTarget))}
-        />
+        <MoreButton row={row} handlers={handlers} />
       </span>
     </>
   );
@@ -246,6 +279,8 @@ function ConversationLine(props: {
 }): ReactNode {
   const { row, nowMs, handlers } = props;
   const text = useText(treeMessages);
+  // 置顶了的是「取消置顶」；在跑的归档要先确认，悬停不给；都是「⋯」打开整份菜单
+  const isArchivable = !row.isPinned && row.state !== 'running';
   return (
     <>
       <StateMark state={row.state} />
@@ -265,11 +300,21 @@ function ConversationLine(props: {
       )}
       <TimeLabel time={row.time} nowMs={nowMs} />
       <span className={styles.hoverActions}>
-        <MiniButton
-          icon={ICONS.archive}
-          label={text.archive}
-          onClick={() => handlers.onArchive(row)}
-        />
+        {row.isPinned ? (
+          <MiniButton
+            icon={ICONS.unpin}
+            label={text.unpin}
+            onClick={() => handlers.onSetPinned(row, false)}
+          />
+        ) : null}
+        {isArchivable ? (
+          <MiniButton
+            icon={ICONS.archive}
+            label={text.archive}
+            onClick={() => handlers.onArchive(row)}
+          />
+        ) : null}
+        <MoreButton row={row} handlers={handlers} />
       </span>
     </>
   );
@@ -300,23 +345,6 @@ function ArchivedLine(props: {
           label={text.unarchive}
           onClick={() => handlers.onUnarchive(row)}
         />
-      </span>
-    </>
-  );
-}
-
-function ArchivedEntryLine(props: { readonly row: RowOf<'archivedEntry'> }): ReactNode {
-  const text = useText(treeMessages);
-  return (
-    <>
-      <span className={styles.icon}>
-        <Icon name={ICONS.archive} size={ROW_ICON} />
-      </span>
-      <span className={styles.title}>
-        {formatMessage(text.archivedEntry, { count: props.row.count })}
-      </span>
-      <span className={styles.icon}>
-        <Icon name={ICONS.enter} size={SMALL_ICON} />
       </span>
     </>
   );
@@ -360,17 +388,14 @@ function LineOf(props: {
   if (row.kind === 'archived') {
     return <ArchivedLine row={row} nowMs={nowMs} handlers={handlers} />;
   }
-  if (row.kind === 'archivedEntry') {
-    return <ArchivedEntryLine row={row} />;
-  }
   return <span className={styles.title}>{hintTextOf(row, text)}</span>;
 }
 
+const SECTION_KEY_SET: ReadonlySet<string> = new Set(Object.values(SECTION_KEYS));
+
+// 分区下面的一行顶格；项目下面的缩进一级
 function depthOf(row: TreeRow): number {
-  const isInProject =
-    'parentKey' in row &&
-    row.parentKey !== SECTION_KEYS.projects &&
-    row.parentKey !== SECTION_KEYS.chats;
+  const isInProject = 'parentKey' in row && !SECTION_KEY_SET.has(row.parentKey);
   return isInProject ? 1 : 0;
 }
 
@@ -381,7 +406,6 @@ const CLASS_BY_KIND: Readonly<Record<TreeRow['kind'], string>> = {
   showMore: joinClassNames(styles.row, styles.moreRow),
   showLess: joinClassNames(styles.row, styles.moreRow),
   empty: joinClassNames(styles.row, styles.emptyRow),
-  archivedEntry: joinClassNames(styles.row, styles.moreRow, styles.archivedEntry),
   archivedGroup: joinClassNames(styles.groupHeader),
   archived: joinClassNames(styles.row),
   loadMore: joinClassNames(styles.row, styles.moreRow),
@@ -400,7 +424,8 @@ export function TreeRowView(props: {
   readonly ref: Ref<HTMLDivElement>;
 }): ReactNode {
   const { row, handlers } = props;
-  const isFoldable = row.kind === 'section' || row.kind === 'project';
+  const isPinnedSection = row.kind === 'section' && row.section === 'pinned';
+  const isFoldable = (row.kind === 'section' || row.kind === 'project') && !isPinnedSection;
   const title = row.kind === 'project' ? row.path : undefined;
   return (
     <div
@@ -415,6 +440,7 @@ export function TreeRowView(props: {
       data-flash={props.isFlashing}
       aria-selected={props.isSelected}
       aria-expanded={isFoldable ? !row.isCollapsed : undefined}
+      data-section={row.kind === 'section' ? row.section : undefined}
       tabIndex={props.isFocusTarget ? 0 : -1}
       title={title}
       onClick={() => handlers.onActivate(row)}
