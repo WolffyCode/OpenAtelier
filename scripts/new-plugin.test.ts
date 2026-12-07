@@ -1,17 +1,24 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN_API_LEVEL } from '@openatelier/sdk';
-import { describe, expect, test } from 'vitest';
-import { checkPlugins } from './check-plugins.ts';
+import { describe, expect, onTestFinished, test } from 'vitest';
+import { check, resolveConfig } from 'prettier';
+import { scanPlugins } from './lib/plugin-repository.ts';
 import { createPlugin } from './new-plugin.ts';
 
 const CLI = fileURLToPath(new URL('./new-plugin.ts', import.meta.url));
 
 function workspace(): string {
-  const root = mkdtempSync(join(tmpdir(), 'openatelier-scaffold-'));
+  const temporary = mkdtempDisposableSync(join(tmpdir(), 'openatelier-scaffold-'));
+  onTestFinished(() => temporary.remove());
+  const root = temporary.path;
+  writeFileSync(
+    join(root, '.prettierrc.json'),
+    readFileSync(new URL('../.prettierrc.json', import.meta.url)),
+  );
   mkdirSync(join(root, 'plugins'));
   mkdirSync(join(root, 'packages/ui'), { recursive: true });
   writeFileSync(join(root, 'plugins/bundled.json'), '{"formatVersion":1,"plugins":[]}');
@@ -46,8 +53,8 @@ describe('插件脚手架', () => {
       readFileSync(join(root, 'plugins/sample/src/client/models/card.test.ts'), 'utf8'),
     ).toContain("model.dispatch('increment'");
     expect(existsSync(join(root, 'docs/specs/0199-sample.md'))).toBe(true);
-    expect(existsSync(join(root, 'plugins/sample/e2e'))).toBe(true);
-    expect(checkPlugins(root)).toEqual([]);
+    expect(readFileSync(join(root, 'plugins/sample/e2e/README.md'), 'utf8')).toContain('.spec.ts');
+    expect(scanPlugins(root)).toEqual([]);
     expect(existsSync(join(root, 'pnpm-lock.yaml'))).toBe(false);
   });
   test('不传编号就不建需求；不覆盖已有目录', async () => {
@@ -88,4 +95,31 @@ describe('插件脚手架', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('--author');
   });
+});
+
+test('全部生成文件遵守工作区格式配置，包括 JSON 清单', async () => {
+  const root = workspace();
+  writeFileSync(
+    join(root, '.prettierrc.json'),
+    JSON.stringify({ singleQuote: false, printWidth: 80, tabWidth: 4 }),
+  );
+  const files = await createPlugin(root, { name: 'sample', author: 'alice', spec: '0199' });
+  for (const path of files) {
+    const absolute = join(root, path);
+    const content = readFileSync(absolute, 'utf8');
+    const isFormatted = await check(content, {
+      ...(await resolveConfig(absolute)),
+      filepath: absolute,
+    });
+    expect({ path, isFormatted }).toEqual({ path, isFormatted: true });
+  }
+});
+
+test('核心保留身份不能生成，数字开头沿用 SDK 的命名规则', async () => {
+  const root = workspace();
+  await expect(createPlugin(root, { name: 'core', author: 'openatelier' })).rejects.toThrow(
+    '核心保留',
+  );
+  await createPlugin(root, { name: '3d', author: 'alice' });
+  expect(existsSync(join(root, 'plugins/3d/plugin.json'))).toBe(true);
 });
