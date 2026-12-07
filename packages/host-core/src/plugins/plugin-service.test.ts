@@ -108,6 +108,7 @@ interface Running {
   readonly hub: RemoteHub;
   readonly plugins: PluginService;
   readonly state: HostStateService;
+  readonly config: HostConfigService;
   readonly root: CordisContext;
   readonly info: (id: string) => PluginInfo;
 }
@@ -167,7 +168,7 @@ async function startPlugins(
     }
     return found;
   };
-  return { home, timers, hub, plugins, state, root, info };
+  return { home, timers, hub, plugins, state, config, root, info };
 }
 
 describe('起后台半', () => {
@@ -641,14 +642,14 @@ describe('插件配置登记（0109）', () => {
     ]);
     expect(info(configured.id)).toMatchObject({
       state: 'failed',
-      diagnostics: [{ code: 'load-failed', params: { field: 'config' } }, { code: 'apply-failed' }],
+      diagnostics: [{ code: 'load-failed', params: { field: 'shared' } }, { code: 'apply-failed' }],
     });
     await plugins.reload(configured.id);
     expect(info(configured.id)).toMatchObject({
       state: 'running',
       failures: 0,
       diagnostics: [
-        { code: 'load-failed', params: { field: 'config', message: '共享声明读不出' } },
+        { code: 'load-failed', params: { field: 'shared', message: '共享声明读不出' } },
       ],
     });
   });
@@ -865,10 +866,67 @@ describe('插件状态登记（0110）', () => {
       diagnostics: [
         {
           code: 'load-failed',
-          params: { field: 'config', message: expect.stringContaining('状态名') },
+          params: { field: 'shared', message: expect.stringContaining('状态名') },
         },
       ],
     });
+  });
+
+  test('重新加载只重来失败的那一样：config 写坏、states 正常，状态不被撤、shared 不重读', async () => {
+    const declarations = {
+      // 不是 defineConfig 造的：配置这一样登记不上
+      config: { ...pluginConfig },
+      states: [counterState],
+    };
+    const loadShared = vi.fn<typeof stateful.loadShared>(async () => declarations);
+    const { info, plugins, state } = await startPlugins([{ ...stateful, loadShared }]);
+    expect(info(STATEFUL).diagnostics).toMatchObject([
+      { code: 'invalid-manifest', params: { field: 'config' } },
+    ]);
+    const entry = state.entry(STATEFUL, 'count');
+    const removed: string[] = [];
+    const stopRemoved = state.onRemoved((_pluginId, name) => {
+      removed.push(name);
+    });
+
+    await plugins.reload(STATEFUL);
+
+    expect(loadShared).toHaveBeenCalledTimes(1);
+    expect(state.entry(STATEFUL, 'count')).toBe(entry);
+    expect(removed).toEqual([]);
+    expect(info(STATEFUL)).toMatchObject({
+      state: 'running',
+      diagnostics: [{ code: 'invalid-manifest', params: { field: 'config' } }],
+    });
+    stopRemoved();
+  });
+
+  test('重新加载只重来失败的那一样：states 写坏、config 正常，配置分类不被撤', async () => {
+    const { info, plugins, root, config } = await startPlugins([
+      {
+        ...configured,
+        // 不是 defineState 给的声明：状态这一样登记不上
+        loadShared: async () => ({ config: pluginConfig, states: { count: counterState } }),
+      },
+    ]);
+    expect(info(configured.id).diagnostics).toMatchObject([
+      { code: 'invalid-manifest', params: { field: 'states' } },
+    ]);
+    await root.config.update(pluginConfig, [{ op: 'set', path: ['isOn'], value: true }]);
+    const removed: string[] = [];
+    const stopRemoved = config.onRemoved((name) => {
+      removed.push(name);
+    });
+
+    await plugins.reload(configured.id);
+
+    expect(removed).toEqual([]);
+    expect(root.config.get(pluginConfig)).toEqual({ isOn: true });
+    expect(info(configured.id)).toMatchObject({
+      state: 'running',
+      diagnostics: [{ code: 'invalid-manifest', params: { field: 'states' } }],
+    });
+    stopRemoved();
   });
 
   test('没导出 states 就是没有状态：不报，也不登记', async () => {
