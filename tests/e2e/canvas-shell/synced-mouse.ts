@@ -1,5 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  POINTER_SHIFTED_ANNOTATION,
+  type PointerShiftDetail,
+} from '../../../scripts/lib/pointer-shift.ts';
+import {
   POINTER_STALL_ANNOTATION,
   type PointerStallDetail,
 } from '../../../scripts/lib/pointer-stall.ts';
@@ -10,6 +14,25 @@ interface ReceivedPointerEvent {
   readonly type: string;
   readonly x: number;
   readonly y: number;
+  /**
+   * 事件的 screenX 减 clientX：换算这次坐标时窗口在屏幕上的横向位置（需求 0097）。平时一直不变（无头 WebKit 是 -10000）；
+   * 纵向 WebKit 给的是翻转过的屏幕坐标，不能这样减。
+   */
+  readonly windowOffsetX: number;
+}
+
+/** 发一次、等一次的结果：对上了；收到的就是这一步，但横坐标被交错了；到时限还没收到。 */
+type Arrival =
+  | { readonly kind: 'matched' }
+  | { readonly kind: 'shifted'; readonly event: ReceivedPointerEvent }
+  | { readonly kind: 'pending' };
+
+interface Attempt {
+  /** 发之前页面记到第几个事件。 */
+  readonly before: number;
+  readonly arrival: Arrival;
+  /** 到时限还没收到时，等待的那个超时错。 */
+  readonly timeout?: unknown;
 }
 
 interface PointerLog {
@@ -34,6 +57,9 @@ const LOG_LIMIT = 40;
 const RECORDED_TYPES = ['pointerdown', 'pointermove', 'pointerup', 'wheel'];
 // WebKit 把指针坐标截成整数（实测 100.6 → 100）：位置差在一个像素以内算收到的就是这次
 const POSITION_TOLERANCE_PX = 1;
+// 横坐标被交错时最多原样重发几次：今晚见到的都是一次就过，连着几次都错就当真有问题
+const SHIFT_RESEND_LIMIT = 3;
+const PENDING: Arrival = { kind: 'pending' };
 const DOUBLE_CLICK = 2;
 
 /**
@@ -50,9 +76,11 @@ export async function installPointerLog(page: Page): Promise<void> {
           type,
           (event) => {
             log.seq += 1;
-            const x = event instanceof MouseEvent ? event.clientX : 0;
-            const y = event instanceof MouseEvent ? event.clientY : 0;
-            log.events.push({ seq: log.seq, type, x, y });
+            const isMouse = event instanceof MouseEvent;
+            const x = isMouse ? event.clientX : 0;
+            const y = isMouse ? event.clientY : 0;
+            const windowOffsetX = isMouse ? event.screenX - event.clientX : 0;
+            log.events.push({ seq: log.seq, type, x, y, windowOffsetX });
             if (log.events.length > limit) {
               log.events.shift();
             }
@@ -65,19 +93,14 @@ export async function installPointerLog(page: Page): Promise<void> {
   );
 }
 
+const NUMBER_FIELDS = ['seq', 'x', 'y', 'windowOffsetX'] as const;
+
 function isReceivedEvent(value: unknown): value is ReceivedPointerEvent {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'seq' in value &&
-    typeof value.seq === 'number' &&
-    'type' in value &&
-    typeof value.type === 'string' &&
-    'x' in value &&
-    typeof value.x === 'number' &&
-    'y' in value &&
-    typeof value.y === 'number'
-  );
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const hasNumbers = NUMBER_FIELDS.every((field) => typeof Reflect.get(value, field) === 'number');
+  return hasNumbers && typeof Reflect.get(value, 'type') === 'string';
 }
 
 function isCloseTo(received: number, expected: number): boolean {
@@ -161,33 +184,104 @@ export class SyncedMouse {
     await this.sendAndWait('pointermove', () => this.page.mouse.move(point.x, point.y), point);
   }
 
+  /**
+   * 发一个事件，等页面收到。移动收到的就是这一步、纵坐标对、横坐标不对时，原样重发这一步（需求 0097）：指针记录挂在
+   * window 的捕获阶段，记的是浏览器交进页面的原始坐标，应用代码改不了它，对不上只能是浏览器交错的，重发不会盖住产品的毛病。
+   * 拖动按最后一个指针位置算，重发对的那一步以后跟没出错一样。按下、松手不比坐标，不重发。
+   */
   private async sendAndWait(type: string, send: () => Promise<void>, at?: Point): Promise<void> {
-    const before = await this.lastSeq();
-    await send();
-    try {
-      await expect.poll(() => this.hasReceived({ type, after: before, at })).toBe(true);
-    } catch (error) {
-      const events = await this.eventsAfter(0);
-      const sinceSend = events.filter((event) => event.seq > before);
-      const recent = events
-        .map((event) => `${event.type}(${Math.round(event.x)}, ${Math.round(event.y)})`)
-        .join(' ');
-      // 打一条结构化的标注：这次发出之后一个事件都没进来的那种，由 scripts/e2e.ts 重跑一次（lib/pointer-stall.ts）
-      const detail: PointerStallDetail = {
-        type,
-        receivedSinceSend: sinceSend.length,
-        receivedTotal: events.length,
-      };
-      test.info().annotations.push({
-        type: POINTER_STALL_ANNOTATION,
-        description: JSON.stringify(detail),
-      });
-      throw new Error(
-        `页面一直没收到这次 ${type}${at === undefined ? '' : `（${Math.round(at.x)}, ${Math.round(at.y)}）`}；` +
-          `发出之后页面收到 ${String(sinceSend.length)} 个指针事件；最近收到的指针事件：${recent}`,
-        { cause: error },
-      );
+    let attempt = await this.sendOnce({ type, send, at });
+    let resends = 0;
+    while (attempt.arrival.kind === 'shifted' && resends < SHIFT_RESEND_LIMIT) {
+      resends += 1;
+      await this.noteShift(attempt, { type, at, resends });
+      attempt = await this.sendOnce({ type, send, at });
     }
+    if (attempt.arrival.kind !== 'matched') {
+      await this.failWaiting(attempt, { type, at, resends });
+    }
+  }
+
+  private async sendOnce(wanted: {
+    readonly type: string;
+    readonly send: () => Promise<void>;
+    readonly at: Point | undefined;
+  }): Promise<Attempt> {
+    const before = await this.lastSeq();
+    await wanted.send();
+    let arrival: Arrival = PENDING;
+    try {
+      await expect
+        .poll(async () => {
+          arrival = await this.arrivalOf({ type: wanted.type, after: before, at: wanted.at });
+          return arrival.kind;
+        })
+        .not.toBe(PENDING.kind);
+      return { before, arrival };
+    } catch (timeout) {
+      // 到时限还没收到：交给 failWaiting 按「没收到」报，这个超时错作为原因带上
+      return { before, arrival: PENDING, timeout };
+    }
+  }
+
+  /** 横坐标被交错、要重发时打一条标注：发的、收到的，和发之前、收到时窗口的横向位置，留着查原因。 */
+  private async noteShift(
+    attempt: Attempt,
+    context: { readonly type: string; readonly at: Point | undefined; readonly resends: number },
+  ): Promise<void> {
+    if (attempt.arrival.kind !== 'shifted' || context.at === undefined) {
+      return;
+    }
+    const { event } = attempt.arrival;
+    const previous = (await this.eventsAfter(0))
+      .filter((each) => each.seq <= attempt.before)
+      .at(-1);
+    const detail: PointerShiftDetail = {
+      type: context.type,
+      sent: context.at,
+      received: { x: event.x, y: event.y, windowOffsetX: event.windowOffsetX },
+      windowOffsetXBefore: previous?.windowOffsetX ?? null,
+      resend: context.resends,
+    };
+    test.info().annotations.push({
+      type: POINTER_SHIFTED_ANNOTATION,
+      description: JSON.stringify(detail),
+    });
+  }
+
+  private async failWaiting(
+    attempt: Attempt,
+    context: { readonly type: string; readonly at: Point | undefined; readonly resends: number },
+  ): Promise<never> {
+    const events = await this.eventsAfter(0);
+    const sinceSend = events.filter((event) => event.seq > attempt.before);
+    const recent = events
+      .map((event) => `${event.type}(${Math.round(event.x)}, ${Math.round(event.y)})`)
+      .join(' ');
+    const windowOffsets = [...new Set(events.map((event) => event.windowOffsetX))].join(' → ');
+    // 打一条结构化的标注：这次发出之后一个事件都没进来的那种，由 scripts/e2e.ts 重跑一次（lib/pointer-stall.ts）
+    const detail: PointerStallDetail = {
+      type: context.type,
+      receivedSinceSend: sinceSend.length,
+      receivedTotal: events.length,
+    };
+    test.info().annotations.push({
+      type: POINTER_STALL_ANNOTATION,
+      description: JSON.stringify(detail),
+    });
+    const sent =
+      context.at === undefined
+        ? ''
+        : `（${Math.round(context.at.x)}, ${Math.round(context.at.y)}）`;
+    const what =
+      attempt.arrival.kind === 'shifted'
+        ? `页面收到的这次 ${context.type}${sent} 横坐标对不上，收到的是（${Math.round(attempt.arrival.event.x)}, ${Math.round(attempt.arrival.event.y)}），原样重发了 ${String(context.resends)} 次都没对上`
+        : `页面一直没收到这次 ${context.type}${sent}`;
+    throw new Error(
+      `${what}；发出之后页面收到 ${String(sinceSend.length)} 个指针事件；最近收到的指针事件：${recent}；` +
+        `窗口的横向位置（screenX − clientX）：${windowOffsets}`,
+      { cause: attempt.timeout },
+    );
   }
 
   private lastSeq(): Promise<number> {
@@ -205,18 +299,27 @@ export class SyncedMouse {
     }, LOG_KEY);
   }
 
-  private async hasReceived(wanted: {
+  /** 发之后收到了什么：有对上的就是对上了；没有对上的，但有同一种事件纵坐标对、横坐标不对，就是被交错了。 */
+  private async arrivalOf(wanted: {
     readonly type: string;
     readonly after: number;
     readonly at: Point | undefined;
-  }): Promise<boolean> {
-    const events = await this.eventsAfter(wanted.after);
-    return events.some((event) => {
-      const isAtPoint =
-        wanted.at === undefined ||
-        (isCloseTo(event.x, wanted.at.x) && isCloseTo(event.y, wanted.at.y));
-      return event.type === wanted.type && isAtPoint;
-    });
+  }): Promise<Arrival> {
+    const { at } = wanted;
+    const sameType = (await this.eventsAfter(wanted.after)).filter(
+      (event) => event.type === wanted.type,
+    );
+    const isMatched = sameType.some(
+      (event) => at === undefined || (isCloseTo(event.x, at.x) && isCloseTo(event.y, at.y)),
+    );
+    if (isMatched) {
+      return { kind: 'matched' };
+    }
+    const shifted =
+      at === undefined
+        ? undefined
+        : sameType.find((event) => isCloseTo(event.y, at.y) && !isCloseTo(event.x, at.x));
+    return shifted === undefined ? PENDING : { kind: 'shifted', event: shifted };
   }
 
   private async eventsAfter(seq: number): Promise<ReceivedPointerEvent[]> {
