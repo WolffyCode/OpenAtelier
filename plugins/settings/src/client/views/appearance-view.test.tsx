@@ -105,6 +105,9 @@ function computedColor(color: string): string {
 describe('「外观」页签（需求 0104）', () => {
   test('三格缩略图：浅色、深色、跟随系统，各用那套主题自己的颜色画', async () => {
     const { themes } = await showTab();
+    await expect
+      .element(page.getByText('主题、字体和字号；改了马上生效，所有窗口一起变'))
+      .toBeVisible();
     const radios = page.getByRole('radiogroup', { name: '主题' }).getByRole('radio');
     expect(
       radios.elements().map((each) => each.querySelector('[class*="tileName"]')?.textContent),

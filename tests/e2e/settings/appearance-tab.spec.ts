@@ -114,6 +114,38 @@ test('界面字号加一号、选代码字体、敲一串界面字体：都存�
   await expect(rowOf(tab, 'codeFont')).toContainText('改过');
 });
 
+test('在下拉框和缩略图上按方向键、Esc：归它们自己，设置页不拿去换焦点、不退出', async ({
+  page,
+}) => {
+  const { settings, tab } = await openAppearance(page);
+  const codeFont = tab.getByRole('combobox', { name: '代码字体' });
+  await settings.workbench.focusWithoutScrolling(codeFont);
+  await page.keyboard.type('Fira');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(codeFont).toBeFocused();
+  await expect(page.getByRole('listbox', { name: '代码字体' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox', { name: '代码字体' })).toHaveCount(0);
+  await expect(codeFont).toHaveValue('Fira');
+  await page.keyboard.press('Escape');
+  await expect(codeFont).toHaveValue('');
+  await expect(codeFont).toBeFocused();
+  await expect(settings.tab('外观')).toHaveAttribute('aria-current', 'true');
+
+  const dark = tab.getByRole('radio', { name: /^深色/ });
+  await settings.workbench.focusWithoutScrolling(dark);
+  await page.keyboard.press('ArrowRight');
+  await expect(tab.getByRole('radio', { name: /^跟随系统/ })).toBeFocused();
+  await expect(tab.getByRole('radio', { name: /^跟随系统/ })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.keyboard.press('ArrowLeft');
+  await expect(dark).toBeFocused();
+  await expect.poll(() => readAppearance()).not.toHaveProperty('theme');
+});
+
 test('手改 appearance.json：页签跟着变；写错的顶上说出文件和第几行，那一项先用默认', async ({
   page,
 }) => {
