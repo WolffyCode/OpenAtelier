@@ -12,7 +12,7 @@ import { cacheDir } from './cache-dir.ts';
  * 凭据的格式版本。门禁的组成（跑哪几项）或者凭据的字段变了就加一，旧凭据随之全部失效。
  * 门禁脚本本身的改动不用动它：那些文件在树里，树指纹已经跟着变了。
  */
-const RECEIPT_VERSION = 1;
+const RECEIPT_VERSION = 2;
 /** 打印时树指纹取前几位。 */
 const SHORT_TREE = 8;
 
@@ -23,6 +23,8 @@ export interface CheckReceipt {
   readonly tree: string;
   /** 跑的是哪一套门禁，比如 `merge`。 */
   readonly scope: string;
+  /** 这一轮是全量，还是按改动挑着跑的（需求 0098）；挑着跑的，合并后检查要补跑全量。 */
+  readonly isFull: boolean;
   /** 跑完的时间，ISO 格式，打印给人看。 */
   readonly at: string;
   /** 在哪个 worktree 跑的，排查时有用。 */
@@ -55,11 +57,15 @@ function receiptPath(tree: string): string {
 }
 
 /** 门禁全过之后记一张凭据。 */
-export function writeReceipt(scope: string): CheckReceipt {
+export function writeReceipt(run: {
+  readonly scope: string;
+  readonly isFull: boolean;
+}): CheckReceipt {
   const receipt: CheckReceipt = {
     version: RECEIPT_VERSION,
     tree: worktreeTree(),
-    scope,
+    scope: run.scope,
+    isFull: run.isFull,
     at: new Date().toISOString(),
     cwd: process.cwd(),
   };
@@ -77,7 +83,10 @@ function isReceipt(value: unknown): value is CheckReceipt {
     return false;
   }
   const hasVersion = 'version' in value && typeof value.version === 'number';
-  return hasVersion && ['tree', 'scope', 'at', 'cwd'].every((key) => hasText(value, key));
+  const hasIsFull = 'isFull' in value && typeof value.isFull === 'boolean';
+  return (
+    hasVersion && hasIsFull && ['tree', 'scope', 'at', 'cwd'].every((key) => hasText(value, key))
+  );
 }
 
 /**

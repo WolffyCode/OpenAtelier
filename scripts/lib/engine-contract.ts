@@ -3,9 +3,8 @@
  * 换版本时怎么改引擎插件的依赖（需求 0017、0021）。
  * 哪些包是引擎的，从引擎插件的声明读（engine-declaration.ts），这里不写引擎的名字和包名。
  */
-import { isLongLivedBranch } from './branch.ts';
 import { ENGINE_PLUGIN_DIR, readEngineDeclaration } from './engine-declaration.ts';
-import { currentBranch, fileDiffSince, listChangedFilesSince, mergeBase } from './git.ts';
+import { changeBase, fileDiffSince, listChangedFilesSince } from './git.ts';
 
 /** 分支上的改动：改了哪些文件、锁文件的 diff。 */
 export interface BranchChanges {
@@ -30,7 +29,6 @@ const ENGINE_SUITE_PATHS: readonly string[] = [
   'scripts/lib/engine-contract.ts',
 ];
 const JSON_INDENT = 2;
-const BASE_BRANCH = 'alpha';
 const LOCKFILE = 'pnpm-lock.yaml';
 
 function isDiffBodyLine(line: string): boolean {
@@ -140,12 +138,9 @@ export function withEngineOverrides(
   return `${workspaceYaml.trimEnd()}\noverrides:\n${lines.join('\n')}\n`;
 }
 
-/**
- * 这次检查的改动碰没碰到引擎这一套测试要测的东西。改动从哪算起：在长期分支上（合并钩子里，工作树就是合并结果）是合并前的
- * HEAD；在需求分支上是跟 alpha 的合并基点。都算到工作树为止，没提交的改动也算。
- */
+/** 这次检查的改动（从 changeBase 算起）碰没碰到引擎这一套测试要测的东西。 */
 export function branchTouchesEngineSuite(): boolean {
-  const base = isLongLivedBranch(currentBranch()) ? 'HEAD' : mergeBase(BASE_BRANCH, 'HEAD');
+  const base = changeBase();
   const changes = {
     changedFiles: listChangedFilesSince(base),
     lockfileDiff: fileDiffSince(base, LOCKFILE),

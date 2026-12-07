@@ -1,4 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { isLongLivedBranch } from './branch.ts';
+
+const BASE_BRANCH = 'alpha';
+
+/** 改动的一个文件；删掉的也算。 */
+export interface ChangedFile {
+  readonly path: string;
+  readonly isDeleted: boolean;
+}
 
 function runGit(args: readonly string[]): string[] {
   const output = execFileSync('git', args, { encoding: 'utf8' });
@@ -21,7 +30,7 @@ export function currentBranch(): string {
 }
 
 /** 两个引用的合并基点。 */
-export function mergeBase(left: string, right: string): string {
+function mergeBase(left: string, right: string): string {
   return runGit(['merge-base', left, right])[0] ?? '';
 }
 
@@ -30,6 +39,20 @@ export function listChangedFilesSince(base: string): string[] {
   const changed = runGit(['diff', '--name-only', base]);
   const untracked = runGit(['ls-files', '--others', '--exclude-standard']);
   return [...new Set([...changed, ...untracked])];
+}
+
+/** 从某个提交到工作树改了哪些文件、各是不是删掉了：含没提交的改动和没被忽略的新文件。 */
+export function listChangesSince(base: string): ChangedFile[] {
+  const deleted = new Set(runGit(['diff', '--name-only', '--diff-filter=D', base]));
+  return listChangedFilesSince(base).map((path) => ({ path, isDeleted: deleted.has(path) }));
+}
+
+/**
+ * 这次检查的改动从哪算起：在长期分支上（合并钩子里，工作树就是合并结果）是合并前的 HEAD；在需求分支、批次分支、
+ * 找原因时检出的提交上是跟 alpha 的合并基点。都算到工作树为止，没提交的改动也算。
+ */
+export function changeBase(): string {
+  return isLongLivedBranch(currentBranch()) ? 'HEAD' : mergeBase(BASE_BRANCH, 'HEAD');
 }
 
 /** 从某个提交到工作树，一个文件的 diff。 */
