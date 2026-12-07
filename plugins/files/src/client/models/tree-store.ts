@@ -9,6 +9,7 @@ import {
 } from '@openatelier/sdk';
 import { FolderReader } from './folder-reader.ts';
 import { activeTreesOf } from './active-trees.ts';
+import { FILE_SCENE } from './file-scene.ts';
 import { isHostOnline } from './host-online.ts';
 import {
   recentFoldersOf,
@@ -16,6 +17,7 @@ import {
   withoutFolder,
   type RecentFoldersStore,
 } from './recent-folders.ts';
+import { recentFilesOf } from './recent-files.ts';
 import type { Listing } from './tree-rows.ts';
 import { searchRowsOf, type TreeSearch } from './tree-search.ts';
 import { selectOnly } from './tree-selection.ts';
@@ -63,8 +65,24 @@ export class TreeStore {
     activeTreesOf().touch(this);
   }
 
-  /** 在树里定位 ⌘P 打开的那一项：退出搜索，展开它的上级，选中它、滚到眼前。 */
-  reveal(found: FsFoundItem): void {
+  /** 替 ⌘P 打开一个文件：记进最近打开的文件，在树里定位它，再由这张卡打开到看文件的卡。 */
+  async openFound(found: FsFoundItem, placement: 'rule' | 'new-card'): Promise<void> {
+    const folder = this.current()?.folder;
+    if (folder === undefined || folder === null) {
+      return;
+    }
+    const name = found.segments.at(-1)?.label ?? found.path;
+    recentFilesOf().remember(folder.path, found);
+    this.reveal(found);
+    await this.ctx.open.request({
+      kind: FILE_SCENE,
+      target: { hostId: folder.hostId, path: found.path, name },
+      placement,
+    });
+  }
+
+  // 在树里定位一项：退出搜索，展开它的上级，选中它、滚到眼前
+  private reveal(found: FsFoundItem): void {
     const state = this.current();
     if (state === undefined) {
       return;
@@ -90,7 +108,7 @@ export class TreeStore {
     }
     activeTreesOf().put(this, {
       folder: { ...folder, name: folder.name },
-      reveal: (found) => this.reveal(found),
+      open: (found, placement) => this.openFound(found, placement),
     });
   }
 

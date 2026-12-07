@@ -30,11 +30,16 @@ describe('⌘P 搜哪张目录树卡', () => {
     expect(activeTreesOf().current()).toBe(current);
   });
 
-  test('在树里定位 ⌘P 打开的那一项：展开上级、选中、滚到眼前', async () => {
+  test('替 ⌘P 打开：由这张卡发打开请求，在树里展开上级、选中、滚到眼前，记进最近打开的文件', async () => {
     const tree = await openTree();
     await openFolder(tree);
     await tree.model.dispatch('noteFocused', {});
-    activeTreesOf().current()?.reveal(INDEX_FOUND);
+    await activeTreesOf().current()?.open(INDEX_FOUND, 'new-card');
+    expect(tree.requests.at(-1)).toMatchObject({
+      target: { path: INDEX, name: 'index.ts' },
+      placement: 'new-card',
+    });
+    expect(recentFilesOf().of(ROOT)[0]?.path).toBe(INDEX);
     const state = tree.model.getState();
     expect(state.expanded.has(SRC)).toBe(true);
     expect([...state.selection.selected]).toEqual([INDEX]);
