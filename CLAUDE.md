@@ -19,7 +19,7 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 
 1. **公开仓库。** 不提交密钥、个人信息、公司内部资料、本机绝对路径。
 2. **新功能先写需求文档，维护者确认后才开工。** 需求写在 `docs/specs/`；分支名写成 `<类型>/<简述>`，从最新的 `alpha` 拉出来，一个需求一个 worktree。修缺陷不写需求文档，但要在提交信息里说清楚，并补一个会复现缺陷的测试。
-3. **本地检查和验收都过了，自己用 `git merge --no-ff` 合回 `alpha`**，然后推送；合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 上提交；合到 `beta`、`release` 只在维护者说了之后。
+3. **本地检查和验收都过了、`pnpm check:quick` 过了，交给攒批一起合回 `alpha`**（`pnpm merge:batch`，[合回 alpha](docs/development.md#合回-alpha)）；只有一份等着合、或者急修时，自己用 `git merge --no-ff` 合，合并时钩子会在合并结果上再跑一遍。不直接在 `alpha`、`beta`、`release` 上提交；合到 `beta`、`release` 只在维护者说了之后。
 4. **改在根上。** 写错了就在原处改对、删掉旧写法，不另外叠一层兼容、映射或补丁。
 5. **跨包只用包名导入，并按依赖方向来**（[docs/architecture.md](docs/architecture.md#依赖方向)）。插件只能依赖 `@openatelier/sdk`、`@openatelier/ui`、`@openatelier/testkit`；内部引擎的包只能出现在 `plugins/engine`。
 6. **内部引擎的名字只许出现在 `plugins/engine` 里**（引入它的包、启动它要设的环境变量）。别的代码、配置、界面文案、日志、对外接口、文档一律不写，文档里说「内部引擎」；`pnpm check` 里的引擎名门禁会拦（[code-style.md](docs/code-style.md#名字)）。
@@ -31,15 +31,17 @@ OpenAtelier 是一个「AI + 编辑器」应用：整个界面是一张卡片画
 ## 做完的标准
 
 - 需求文档里的每条验收标准都写明了用哪个测试或怎么验的，记在文档末尾的「验收记录」里；验收截图不入库。修缺陷则是补上的测试在修之前会失败。
-- `pnpm check:merge` 在分支上通过（按 [verify-change](.agents/skills/verify-change/SKILL.md) 挑出要重点看的测试）；合进 alpha 之后跑 `pnpm check:after-merge`，结果用 `pnpm check:last` 看。
-- [合并前自查](docs/development.md#合并前自查)逐条过了，然后按 [merge-to-alpha](.agents/skills/merge-to-alpha/SKILL.md) 合并、推送、清理。
+- `pnpm check:quick` 在分支上通过（按 [verify-change](.agents/skills/verify-change/SKILL.md) 挑出要重点看的测试）；合并门槛由攒批一起跑，合进 alpha 之后的 `pnpm check:after-merge` 一批跑一次，结果用 `pnpm check:last` 看。
+- [合并前自查](docs/development.md#合并前自查)逐条过了，然后按 [merge-to-alpha](.agents/skills/merge-to-alpha/SKILL.md) 交给攒批（或自己单合）、清理。
 
 ## 常用命令
 
 ```sh
 pnpm install          # 装依赖，同时装好 Git 钩子、编译 vendor/cordis
 pnpm check            # 格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、密钥、分支约定
+pnpm check:quick      # 快检：静态检查 + 单测（不带覆盖率）；要合之前在自己的分支上跑
 pnpm check:merge      # 合并门槛：再加上单测和覆盖率、Chromium 端到端；改动碰到引擎或对话主链路时加上引擎契约测试和主链路验收
+pnpm merge:batch      # 攒一批一起合：几个分支合到批次上过一遍合并门槛，挂了找出是哪份踢掉，过了快进 alpha、推送、跑合并后检查
 pnpm check:after-merge # 合进 alpha 之后在 alpha 上跑：WebKit 端到端、Mac 客户端
 pnpm check:last       # 看最近一次合并后检查的结果
 pnpm check:all        # 全部：合并门槛 + 引擎契约测试和主链路验收 + WebKit 端到端 + Mac 客户端；合到 beta 前跑

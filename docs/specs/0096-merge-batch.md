@@ -45,9 +45,9 @@
 
 ## 设计
 
-不动公开接口，只加脚本：`scripts/merge-batch.ts` 是入口；能单独测的规则放 `scripts/lib/`：`batch-args.ts`（解析参数、定合并标题）、`batch-search.ts`（对半找第一个让门槛挂的）、`batch-chain.ts`（在批次 worktree 里建链、按「前 k 份」检出、快进 `alpha`；git 和门槛都从参数传进来，单测换成临时仓库和假门槛）。
+不动公开接口，只加脚本：`scripts/merge-batch.ts` 是入口；能单独测的规则放 `scripts/lib/`：`batch-args.ts`（解析参数、定合并标题）、`batch-search.ts`（对半找第一个让门槛挂的）、`batch-run.ts`（逐个查分支、在批次 worktree 里建链、门槛挂了按「前 k 份」找出是哪一份、快进 `alpha`；git、门槛、分支检查、凭据都从参数传进来，单测换成临时仓库和假门槛）。`scripts/check.ts` 加 `--quick`（快检，凭据记在 `quick` 一栏，也认合并门槛的凭据）；`scripts/check-branch.ts` 加 `--branch <分支>`，攒批时逐个查还没合的分支。
 
-快进 `alpha` 而不是在 `alpha` 上再做一次合并：批次分支上已经是每份一个 `--no-ff` 合并提交，快进以后 `alpha` 的第一父链跟一份份单合时一模一样；门槛已经在这棵树上跑过，pre-merge-commit 钩子不再需要。命令在快进前核对这棵树有合并门槛的凭据。
+快进 `alpha` 而不是在 `alpha` 上再做一次合并：批次分支上已经是每份一个 `--no-ff` 合并提交，快进以后 `alpha` 的第一父链跟一份份单合时一模一样；门槛已经在这棵树上跑过，快进也不会触发 pre-merge-commit 钩子。
 
 没选的做法：在 `alpha` 上逐个 `git merge` 每份分支——每次合并结果的树都跟批次跑过的不一样，钩子会每份都重跑一遍门槛，攒批就白攒了。
 
