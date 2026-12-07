@@ -533,7 +533,7 @@
   white-space: pre;
 }
 
-/* ⌘P 的弹层（需求 0089）：宽 600，结果最多一屏，搜索框在顶上 */
+/* ⌘P 的弹层（需求 0090）：宽 600，结果最多一屏，搜索框在顶上 */
 .quickOpen {
   display: flex;
   flex-direction: column;
