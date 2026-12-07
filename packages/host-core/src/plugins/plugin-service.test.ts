@@ -929,6 +929,25 @@ describe('插件状态登记（0110）', () => {
     stopRemoved();
   });
 
+  test('shared 本身读不出来的重新加载：再读一次，还是读不出就还记着诊断，两样都没登记', async () => {
+    const loadShared = vi.fn<() => Promise<unknown>>(async () => {
+      throw new Error('共享声明读不出');
+    });
+    const { info, plugins, state } = await startPlugins([{ ...stateful, loadShared }]);
+    expect(info(STATEFUL).diagnostics).toMatchObject([
+      { code: 'load-failed', params: { field: 'shared' } },
+    ]);
+
+    await plugins.reload(STATEFUL);
+
+    expect(loadShared).toHaveBeenCalledTimes(2);
+    expect(info(STATEFUL)).toMatchObject({
+      state: 'running',
+      diagnostics: [{ code: 'load-failed', params: { field: 'shared' } }],
+    });
+    expect(() => state.entry(STATEFUL, 'count')).toThrow(NOT_FOUND);
+  });
+
   test('没导出 states 就是没有状态：不报，也不登记', async () => {
     const { info, state } = await startPlugins([{ ...stateful, loadShared: async () => ({}) }]);
     expect(info(STATEFUL)).toMatchObject({ state: 'running', diagnostics: [] });
