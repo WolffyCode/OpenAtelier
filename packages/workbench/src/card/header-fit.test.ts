@@ -20,3 +20,11 @@ test('放得下就全摆出来；放不下按常用程度从悬浮、固定、�
   });
   expect(fitHeaderButtons(60).shown).toEqual([]);
 });
+
+test('几个页签时按页签条实际占的宽度算，剩下的地方摆按钮（需求 0080）', () => {
+  expect(fitHeaderButtons(400, 240)).toEqual({
+    shown: ['maximize', 'newTab'],
+    folded: ['pin', 'float'],
+  });
+  expect(fitHeaderButtons(400, 96)).toEqual(fitHeaderButtons(400));
+});

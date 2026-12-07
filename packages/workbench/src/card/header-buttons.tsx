@@ -73,6 +73,8 @@ export function CardHeaderButtons(props: {
   readonly isMaximized: boolean;
   /** 标题栏的像素宽度：卡多宽它就多宽。 */
   readonly width: number;
+  /** 几个页签时页签条此刻占的宽度（需求 0080）；只有一个页签时不给。 */
+  readonly stripWidth?: number | undefined;
 }): ReactNode {
   const { card } = props;
   const text = useText(messages);
@@ -81,7 +83,7 @@ export function CardHeaderButtons(props: {
   const closeMenu = useUi((state) => state.closeMenu);
   const openedBy = useUi((state) => state.menu?.opener);
   const byId = useCardButtonActions(card, props.isMaximized);
-  const { shown, folded } = fitHeaderButtons(props.width);
+  const { shown, folded } = fitHeaderButtons(props.width, props.stripWidth);
   // 「⋯」点一下开、再点一下关
   const toggleMore = (event: MouseEvent<HTMLElement>): void => {
     if (openedBy === event.currentTarget) {

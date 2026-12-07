@@ -145,6 +145,11 @@
 .tabs::-webkit-scrollbar {
   display: none;
 }
+/* 几个页签时页签条先拿到它要的宽度，最多标题栏的 60%，按钮只用剩下的地方（需求 0080，header-fit.ts） */
+.tabs[role='tablist'] {
+  flex: 0 0 auto;
+  max-width: 60%;
+}
 .tab {
   position: relative;
   display: flex;
@@ -166,8 +171,12 @@
   color: var(--oa-fg);
   background: var(--oa-hover);
 }
+/* 当前页签不被挤窄，名字是全的（需求 0080）；别的页签照旧能缩到 min-width。卡窄到页签条比它还窄时，
+   它最宽也就是整条页签条，不然它永远露不全 */
 .tab[aria-selected='true'] {
   color: var(--oa-fg);
+  flex-shrink: 0;
+  max-width: min(220px, 100%);
 }
 .tab[aria-selected='true']::after {
   content: '';
