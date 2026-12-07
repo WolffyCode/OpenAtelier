@@ -1,6 +1,7 @@
 import {
   FLUSH_TIMEOUT_MS,
   isFullScreenShortcut,
+  parseBackgroundColor,
   parseShortcutOverrides,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
@@ -11,6 +12,7 @@ import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
+import { createWindowBackgroundStore, type WindowBackgroundStore } from './window-background.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
@@ -18,6 +20,7 @@ const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
 const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
+const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 // host 的数据目录（技术方案「目录与命名」）：正式版和没打包的开发版分开，测试给 OPENATELIER_HOME
 const HOST_HOME_NAME = '.openatelier';
 const DEV_HOST_HOME_NAME = '.openatelier-dev';
@@ -136,6 +139,22 @@ function receiveShortcutOverrides(): void {
   });
 }
 
+// 页面贴完外观交来外框色（需求 0103）：发来的那个窗口马上换底色，记下来，下次建窗口先用，页面画出来之前不闪别的颜色
+function receiveWindowBackground(store: WindowBackgroundStore): void {
+  ipcMain.on(WINDOW_BACKGROUND_CHANNEL, (event, received: unknown) => {
+    let color: string;
+    try {
+      color = parseBackgroundColor(received);
+    } catch (error) {
+      // 在主进程里抛出去会弹一个错误框；窗口照旧用原来的底色
+      console.error(error);
+      return;
+    }
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(color);
+    store.remember(color).catch((error: unknown) => console.error('窗口底色没记下', error));
+  });
+}
+
 // 全屏键在页面之前截下，直接切原生全屏（需求 0025），理由见 isFullScreenShortcut
 function toggleFullScreenOnShortcut(window: BrowserWindow): void {
   window.webContents.on('before-input-event', (event, input) => {
@@ -184,6 +203,9 @@ async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
   serveLocalHost();
   receiveShortcutOverrides();
+  const windowBackground = createWindowBackgroundStore(app.getPath('userData'));
+  receiveWindowBackground(windowBackground);
+  const backgroundColor = windowBackground.read();
   // 不等 host 起好再开窗口：画布从本地存储读，先画出来
   localHost.start().catch((error: unknown) => console.error('本机 host 没起来', error));
   const mainWindow = new BrowserWindow({
@@ -192,6 +214,8 @@ async function openMainWindow(): Promise<void> {
     titleBarOverlay: { height: TITLEBAR_HEIGHT },
     trafficLightPosition: { x: TRAFFIC_LIGHTS_LEFT, y: TRAFFIC_LIGHTS_TOP },
     show: !IS_HIDDEN_FOR_TESTS,
+    // 第一次打开没有记录：用 Electron 默认的底色，页面贴完外观马上换
+    ...(backgroundColor === undefined ? {} : { backgroundColor }),
     webPreferences: { preload: PRELOAD },
   });
   closeAfterFlush(mainWindow);

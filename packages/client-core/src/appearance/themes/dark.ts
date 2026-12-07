@@ -77,6 +77,9 @@ export const darkTheme = defineTheme({
     'file-green': '#7ccba0',
     'file-red': '#f0938a',
     'on-file': '#14171b',
+    'on-tile': '#ffffff',
+    'tile-shadow': '#000000',
+    'tile-neutral': '#565c67',
     'code-fg': '#c9d1dc',
     'code-line-number': '#59616e',
     'syntax-comment': '#7f8896',
@@ -89,6 +92,8 @@ export const darkTheme = defineTheme({
     'syntax-tag': '#e06c75',
     'diff-added': 'rgba(152, 195, 121, 0.12)',
     'diff-removed': 'rgba(224, 108, 117, 0.12)',
+    'diff-added-fg': '#98c379',
+    'diff-removed-fg': '#e06c75',
     ...CARD_TYPE_COLORS,
   },
   shadows: {
