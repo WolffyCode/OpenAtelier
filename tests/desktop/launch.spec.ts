@@ -12,3 +12,35 @@ test('Mac 客户端起得来窗口，并执行了浏览器端页面里的脚本'
   await expect(window).toHaveTitle('OpenAtelier');
   await desktop.quit(app);
 });
+
+test('测试时窗口不显示、没拿系统焦点、不进程序坞，页面照常画、动画帧照常走（需求 0069）', async () => {
+  const { app, window } = await desktop.launch();
+  const shown = await app.evaluate(({ app: electronApp, BrowserWindow }) => {
+    const [mainWindow] = BrowserWindow.getAllWindows();
+    return {
+      isVisible: mainWindow?.isVisible(),
+      isFocused: mainWindow?.isFocused(),
+      isDockVisible: electronApp.dock?.isVisible() ?? false,
+    };
+  });
+  expect(shown).toEqual({ isVisible: false, isFocused: false, isDockVisible: false });
+  // 卡片的过渡、画布的滚动都靠动画帧：不显示的窗口里页面也要算可见、动画帧照常走，等过渡的用例才等得到
+  expect(await window.evaluate(() => document.visibilityState)).toBe('visible');
+  const frames = await window.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let count = 0;
+        const tick = (): void => {
+          count += 1;
+          if (count === 3) {
+            resolve(count);
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  expect(frames).toBe(3);
+  await desktop.quit(app);
+});

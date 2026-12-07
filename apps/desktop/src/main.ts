@@ -38,6 +38,11 @@ const TITLEBAR_HEIGHT = 40;
 const TRAFFIC_LIGHTS_LEFT = 17;
 // 红绿灯 14 像素见方（macOS 26 实测），在顶上那条里上下居中；开了浮层高度 Electron 也不会替我们居中
 const TRAFFIC_LIGHTS_TOP = 13;
+/**
+ * 自动化测试时设成 1：窗口不显示、应用不进程序坞也不激活，不在用户屏幕上弹窗、不抢焦点（需求 0069）。
+ * 没显示过的窗口里页面照样算可见、有焦点，动画帧和计时器照常走（实测），测试照样能读页面、按键。只给测试用。
+ */
+const IS_HIDDEN_FOR_TESTS = process.env.OPENATELIER_TEST_HIDDEN === '1';
 
 /** 数据目录：测试时在 OPENATELIER_HOME 下；没打包的开发版用自己的名字和目录，不跟正式版混。 */
 function chooseDataDirectory(): void {
@@ -180,6 +185,7 @@ async function openMainWindow(): Promise<void> {
     titleBarStyle: 'hidden',
     titleBarOverlay: { height: TITLEBAR_HEIGHT },
     trafficLightPosition: { x: TRAFFIC_LIGHTS_LEFT, y: TRAFFIC_LIGHTS_TOP },
+    show: !IS_HIDDEN_FOR_TESTS,
     webPreferences: { preload: PRELOAD },
   });
   closeAfterFlush(mainWindow);
@@ -202,6 +208,11 @@ app.on('before-quit', (event) => {
       app.quit();
     });
 });
+
+// 测试时不进程序坞、不当前台应用：Mac 上普通应用一开窗口就被激活，把用户正在用的窗口的焦点抢走
+if (IS_HIDDEN_FOR_TESTS && process.platform === 'darwin') {
+  app.setActivationPolicy('prohibited');
+}
 
 // 不用顶层 await：模块求值要尽快结束，Playwright 的 Electron 驱动要等它结束才能接管
 app

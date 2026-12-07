@@ -49,6 +49,8 @@ function environmentWithHome(home: string): Record<string, string> {
     ...Object.fromEntries(inherited),
     OPENATELIER_HOME: home,
     HOME: join(home, USER_HOME_DIRECTORY),
+    // 窗口不显示、不抢焦点（apps/desktop/src/main.ts 的 IS_HIDDEN_FOR_TESTS）
+    OPENATELIER_TEST_HIDDEN: '1',
   };
 }
 
