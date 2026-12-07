@@ -46,3 +46,8 @@ export function mostUrgentState(states: Iterable<ConversationState>): Conversati
   }
   return CONVERSATION_STATES[mostUrgentIndex] ?? 'done';
 }
+
+/** 跑完了没看、出错了没看：能「标为已读」的就是这两档。 */
+export function isUnread(state: ConversationState): boolean {
+  return state === 'unseen' || state === 'failed';
+}

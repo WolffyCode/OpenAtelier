@@ -33,14 +33,31 @@ export type TreeCommandCall =
     }
   | {
       readonly command:
-        'stopConversation' | 'startRename' | 'archiveConversation' | 'unarchiveConversation';
+        | 'stopConversation'
+        | 'startRename'
+        | 'archiveConversation'
+        | 'unarchiveConversation'
+        | 'markRead'
+        | 'forkConversation';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }
+  | {
+      readonly command: 'setPinned';
+      readonly input: {
+        readonly hostId: HostId;
+        readonly agentId: AgentId;
+        readonly isPinned: boolean;
+      };
+    }
+  | {
+      readonly command: 'revealFolder';
+      readonly input: { readonly hostId: HostId; readonly path: string };
+    }
   | { readonly command: 'openArchived'; readonly input: { readonly scope: string | null } }
-  | { readonly command: 'removeProject'; readonly input: WorkspaceRef }
+  | { readonly command: 'removeProject' | 'markProjectRead'; readonly input: WorkspaceRef }
   | { readonly command: 'newConversation'; readonly input: WorkspaceRef | Record<string, never> }
   | {
-      readonly command: 'addProject' | 'retryConnection' | 'showMoreArchived';
+      readonly command: 'addProject' | 'retryConnection' | 'showMoreArchived' | 'unpinAll';
       readonly input: Record<string, never>;
     }
   | { readonly command: 'setProjectsCollapsed'; readonly input: { readonly isCollapsed: boolean } };
@@ -84,10 +101,12 @@ export function neighborKey(
   return stepKey(keys, currentKey, direction);
 }
 
+// 「置顶」一组不能收起
 function isFoldable(
   row: TreeRow,
 ): row is Extract<TreeRow, { readonly kind: 'section' | 'project' }> {
-  return row.kind === 'section' || row.kind === 'project';
+  const isPinnedSection = row.kind === 'section' && row.section === 'pinned';
+  return (row.kind === 'section' || row.kind === 'project') && !isPinnedSection;
 }
 
 // → 在收起的项目、分区上展开；已经展开的走到它下面第一行
@@ -116,8 +135,7 @@ function collapseCommand(row: TreeRow): TreeCommandCall | undefined {
   return undefined;
 }
 
-// ↩ 打开对话（归档了的也一样）；在项目、分区上展开或收起；在「显示更多」「收起」「已归档 N ›」
-// 「加载更多」上就是点它
+// ↩ 打开对话（归档了的也一样）；在项目、分区上展开或收起；在「显示更多」「收起」「加载更多」上就是点它
 function openCommand(row: TreeRow): TreeCommandCall | undefined {
   if (row.kind === 'conversation' || row.kind === 'archived') {
     return { command: 'openConversation', input: { hostId: row.hostId, agentId: row.agentId } };
@@ -128,9 +146,6 @@ function openCommand(row: TreeRow): TreeCommandCall | undefined {
   if (row.kind === 'showMore' || row.kind === 'showLess') {
     const isExpanded = row.kind === 'showMore';
     return { command: 'setExpanded', input: { key: row.parentKey, isExpanded } };
-  }
-  if (row.kind === 'archivedEntry') {
-    return { command: 'openArchived', input: { scope: null } };
   }
   return row.kind === 'loadMore' ? { command: 'showMoreArchived', input: {} } : undefined;
 }

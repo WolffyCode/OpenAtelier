@@ -1,5 +1,7 @@
 import {
   agentIdSchema,
+  type AgentId,
+  type fsContract,
   type AgentListView,
   type ConversationKey,
   type FilePicker,
@@ -15,6 +17,8 @@ import {
   type Workspace,
   type workspacesContract,
 } from '@openatelier/sdk';
+
+import { agentOf, conversationOf } from './chat-test-data.ts';
 
 // 单测用的假服务：只做树卡模型用得到的那几样，别的方法调到就报错，免得测试悄悄依赖了没模拟的行为
 
@@ -84,9 +88,6 @@ const DRAFT_ID_BASE = 900_000_000_000;
 
 // 树和列表的测试用不到的那些：调到就报错
 const UNUSED_CONVERSATION_METHODS = {
-  acquire: unused('conversations.acquire'),
-  get: unused('conversations.get'),
-  subscribe: unused('conversations.subscribe'),
   setDraft: unused('conversations.setDraft'),
   stageSwitch: unused('conversations.stageSwitch'),
   send: unused('conversations.send'),
@@ -94,37 +95,20 @@ const UNUSED_CONVERSATION_METHODS = {
   stopBackgroundWork: unused('conversations.stopBackgroundWork'),
   rewind: unused('conversations.rewind'),
   watchSubagent: unused('conversations.watchSubagent'),
-  fork: unused('conversations.fork'),
   attach: unused('conversations.attach'),
 } satisfies Partial<SharedConversations>;
 
-/**
- * 假的共享对话数据：记下建了哪些草稿、哪些引用放了手；对话列表由测试经 `setList` 换，变了通知订阅方。
- * `listLeases` 是还没放手的列表引用数，`listSubscribers` 是还在听的订阅数。
- */
-export function fakeConversations(): {
-  readonly service: SharedConversations;
-  readonly drafts: NewDraftInput[];
-  readonly releasedKeys: ConversationKey[];
+/** 假的共享对话列表：测试经 `setList` 换，变了通知订阅方；记着还没放手的引用数和还在听的订阅数。 */
+function fakeConversationList(): {
+  readonly list: SharedConversations['list'];
   setList(view: AgentListView): void;
   listLeases(): number;
   listSubscribers(): number;
 } {
-  const drafts: NewDraftInput[] = [];
-  const releasedKeys: ConversationKey[] = [];
   let listView: AgentListView = { isLoaded: false, agents: [] };
   let openLeases = 0;
   const listeners = new Set<() => void>();
-  const service: SharedConversations = {
-    createDraft: (input) => {
-      drafts.push(input);
-      const agentId = agentIdSchema.parse(
-        `00000000-0000-4000-8000-${String(DRAFT_ID_BASE + drafts.length)}`,
-      );
-      const key = { hostId: input.hostId, agentId };
-      return { key, release: () => releasedKeys.push(key) };
-    },
-    ...UNUSED_CONVERSATION_METHODS,
+  return {
     list: () => {
       openLeases += 1;
       return {
@@ -138,11 +122,6 @@ export function fakeConversations(): {
         },
       };
     },
-  };
-  return {
-    service,
-    drafts,
-    releasedKeys,
     setList: (view) => {
       listView = view;
       for (const listener of listeners) {
@@ -152,6 +131,103 @@ export function fakeConversations(): {
     listLeases: () => openLeases,
     listSubscribers: () => listeners.size,
   };
+}
+
+/**
+ * 假的一个个对话：照共享对话数据，刚拿着（`acquire`）时还没取到对话本身，过一会儿才到并通知订阅方；
+ * `missing` 里的对话取不到，变成 `missing`。
+ */
+function fakeConversationRecords(missing: readonly AgentId[]): Pick<
+  SharedConversations,
+  'get' | 'subscribe'
+> & {
+  readonly load: (key: ConversationKey) => void;
+} {
+  const loadedIds = new Set<AgentId>();
+  const listeners = new Map<AgentId, Set<() => void>>();
+  return {
+    load: (key) => {
+      queueMicrotask(() => {
+        loadedIds.add(key.agentId);
+        for (const listener of listeners.get(key.agentId) ?? []) {
+          listener();
+        }
+      });
+    },
+    get: (key) => {
+      const isMissing = missing.includes(key.agentId) && loadedIds.has(key.agentId);
+      const isLoaded = loadedIds.has(key.agentId) && !isMissing;
+      return conversationOf({
+        ...key,
+        phase: isMissing ? 'missing' : 'live',
+        agent: isLoaded ? agentOf({ id: key.agentId }) : null,
+      });
+    },
+    subscribe: (key, listener) => {
+      const own = listeners.get(key.agentId) ?? new Set();
+      own.add(listener);
+      listeners.set(key.agentId, own);
+      return () => own.delete(listener);
+    },
+  };
+}
+
+/**
+ * 假的共享对话数据：记下建了哪些草稿、从哪些对话分了叉、哪些引用放了手；对话列表由测试经 `setList` 换，变了通知订阅方。
+ * `listLeases` 是还没放手的列表引用数，`listSubscribers` 是还在听的订阅数。给了 `forkFailure` 时分叉都失败；`missing` 见 {@link fakeConversationRecords}。
+ */
+export function fakeConversations(
+  options: { readonly forkFailure?: Error; readonly missing?: readonly AgentId[] } = {},
+): {
+  readonly service: SharedConversations;
+  readonly drafts: NewDraftInput[];
+  readonly forked: ConversationKey[];
+  readonly forkDrafts: ConversationKey[];
+  readonly releasedKeys: ConversationKey[];
+  setList(view: AgentListView): void;
+  listLeases(): number;
+  listSubscribers(): number;
+} {
+  const drafts: NewDraftInput[] = [];
+  const forked: ConversationKey[] = [];
+  const forkDrafts: ConversationKey[] = [];
+  const releasedKeys: ConversationKey[] = [];
+  const { list, ...listControls } = fakeConversationList();
+  const { load, ...records } = fakeConversationRecords(options.missing ?? []);
+  const leaseOf = (key: ConversationKey) => ({ key, release: () => releasedKeys.push(key) });
+  const nextDraftKey = (hostId: HostId): ConversationKey => {
+    const count = drafts.length + forkDrafts.length + 1;
+    const agentId = agentIdSchema.parse(`00000000-0000-4000-8000-${String(DRAFT_ID_BASE + count)}`);
+    return { hostId, agentId };
+  };
+  const service: SharedConversations = {
+    createDraft: (input) => {
+      const key = nextDraftKey(input.hostId);
+      drafts.push(input);
+      return leaseOf(key);
+    },
+    acquire: (key) => {
+      load(key);
+      return leaseOf(key);
+    },
+    ...records,
+    fork: async (key) => {
+      // 照共享对话数据：还没取到对话本身时分不了叉
+      if (records.get(key)?.agent === null) {
+        throw new Error('对话还没拿到，分不了叉');
+      }
+      forked.push(key);
+      if (options.forkFailure !== undefined) {
+        throw options.forkFailure;
+      }
+      const draftKey = nextDraftKey(key.hostId);
+      forkDrafts.push(draftKey);
+      return leaseOf(draftKey);
+    },
+    ...UNUSED_CONVERSATION_METHODS,
+    list,
+  };
+  return { service, drafts, forked, forkDrafts, releasedKeys, ...listControls };
 }
 
 type WorkspaceMethods = (typeof workspacesContract)['methods'];
@@ -185,6 +261,31 @@ export function fakeWorkspaces(opened?: Workspace): {
     },
   };
   return { service, openWatches: () => watches };
+}
+
+type FsMethods = (typeof fsContract)['methods'];
+
+/** 假的文件服务代理：只有 `reveal`，原样记下每次调它给的（连同 host）；给了 `failure` 时都失败。 */
+export function fakeFs(failure?: Error): {
+  readonly service: ServiceProxy<typeof fsContract>;
+  readonly reveals: unknown[];
+} {
+  const reveals: unknown[] = [];
+  const outputs: { readonly [Name in keyof FsMethods]?: RpcOutput<FsMethods[Name]> } = {
+    reveal: {},
+  };
+  const service: ServiceProxy<typeof fsContract> = {
+    call: async (method, input) => {
+      const output = outputs[method] ?? unused(`fs.${method}`)();
+      reveals.push(input);
+      if (failure !== undefined) {
+        throw failure;
+      }
+      return output;
+    },
+    watch: unused('fs.watch'),
+  };
+  return { service, reveals };
 }
 
 /** 假的文件选择器：记下每次弹出时给的选项，交回测试定好的结果（`null` 是用户取消）。 */

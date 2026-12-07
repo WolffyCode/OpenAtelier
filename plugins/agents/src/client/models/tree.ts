@@ -8,7 +8,10 @@ import {
   type CommandImplementations,
   type CommandSpecs,
   type Context,
+  type CancelSignal,
+  type ConversationLease,
   type HostConnections,
+  type SharedConversations,
   type AgentId,
   type HostId,
   type NewDraftInput,
@@ -19,8 +22,8 @@ import { ARCHIVED_PAGE_SIZE, visibleRowsOf, type ArchivedView } from './tree-arc
 import type { TreeBackend } from './tree-backend.ts';
 import { neighborKey } from './tree-navigation.ts';
 import { connectTreeSources } from './tree-sources.ts';
+import { isUnread, conversationState } from './conversation-state.ts';
 import {
-  ARCHIVED_ENTRY_KEY,
   conversationKeyOf,
   EMPTY_TREE_DATA,
   projectKeyOf,
@@ -47,7 +50,7 @@ type NewConversationInput = z.output<typeof newConversationSchema>;
 
 /**
  * 一棵树存下来的东西：加了哪些项目和先后、收起了哪些、哪几处点过「显示更多」、在不在搜索和搜什么、
- * 在不在已归档视图和只看哪一处。
+ * 在不在已归档视图和只看哪一处、置顶了哪些对话和先后。
  */
 const persistedSchema = z.object({
   projects: z.array(projectSchema),
@@ -55,32 +58,47 @@ const persistedSchema = z.object({
   expandedKeys: z.array(z.string()),
   searchQuery: z.string().nullable(),
   archivedView: z.object({ scope: z.string().min(1).nullable() }).nullable(),
+  pinnedKeys: z.array(z.string()),
 });
 
 type TreePersisted = z.output<typeof persistedSchema>;
 
-const PERSISTED_VERSION = 2;
+const PERSISTED_VERSION = 3;
 const FIRST_VERSION = 1;
+const SECOND_VERSION = 2;
 
-// 第 1 版还没有已归档视图
-const firstVersionSchema = persistedSchema.omit({ archivedView: true });
+// 第 2 版还没有置顶，第 1 版连已归档视图也没有
+const secondVersionSchema = persistedSchema.omit({ pinnedKeys: true });
+const firstVersionSchema = secondVersionSchema.omit({ archivedView: true });
 
 /**
  * 把旧版存下来的内容升到当前版本。
  * @throws 认不出的版本、内容不合那一版时
  */
 function migratePersisted(raw: unknown, fromVersion: number): TreePersisted {
-  if (fromVersion !== FIRST_VERSION) {
-    throw new Error(`认不出第 ${fromVersion} 版的对话树内容`);
+  if (fromVersion === FIRST_VERSION) {
+    return { ...firstVersionSchema.parse(raw), archivedView: null, pinnedKeys: [] };
   }
-  return { ...firstVersionSchema.parse(raw), archivedView: null };
+  if (fromVersion === SECOND_VERSION) {
+    return { ...secondVersionSchema.parse(raw), pinnedKeys: [] };
+  }
+  throw new Error(`认不出第 ${fromVersion} 版的对话树内容`);
 }
 
-/** 树顶上的提示：哪件事没成、原因。 */
-export interface TreeNotice {
-  readonly kind: 'addProjectFailed' | 'renameFailed' | 'archiveFailed' | 'unarchiveFailed';
-  readonly reason: string;
-}
+/** 树顶上的提示：哪件事没成、原因；拷不进剪贴板时没有原因可说。 */
+export type TreeNotice =
+  | {
+      readonly kind:
+        | 'addProjectFailed'
+        | 'renameFailed'
+        | 'archiveFailed'
+        | 'unarchiveFailed'
+        | 'markReadFailed'
+        | 'forkFailed'
+        | 'revealFailed';
+      readonly reason: string;
+    }
+  | { readonly kind: 'copyFailed' };
 
 /** 哪台 host 上的哪个对话。 */
 interface ConversationRef {
@@ -116,6 +134,8 @@ export interface TreeState {
   readonly archivedView: ArchivedView | null;
   /** 从这棵树开出去、还没建出来的新对话；建出来时看它的目录要不要加进树。 */
   readonly openedDraftKeys: readonly string[];
+  /** 置顶的对话的 key，按置顶的先后。 */
+  readonly pinnedKeys: readonly string[];
   readonly data: TreeData;
   readonly backend: TreeBackend;
 }
@@ -349,7 +369,7 @@ const TREE_COMMANDS = {
   closeArchived: {
     input: emptyInput,
     output: emptyOutput,
-    describe: '退出已归档视图，回到原来的列表，选中进来的那一行',
+    describe: '退出已归档视图，回到原来的列表，选中进来的那个项目或分区',
     visibility: 'internal',
     risk: 'safe',
   },
@@ -387,6 +407,58 @@ const TREE_COMMANDS = {
     describe:
       '开一个新对话：在客户端建一份草稿，按这棵树的跳转规则在对话卡里打开；给了项目就放进这个目录。后台这时什么都不建',
     visibility: 'public',
+    risk: 'safe',
+  },
+  forkConversation: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe:
+      '从一个对话分叉：到此刻为止的历史带进一份新草稿（同一台 host、同一个目录），在对话卡里打开。失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  setPinned: {
+    input: conversationRefSchema.extend({ isPinned: z.boolean() }),
+    output: emptyOutput,
+    describe:
+      '置顶或取消置顶一个对话：置顶的放在这棵树最上面的「置顶」一组，按置顶的先后；只记在这棵树里',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  unpinAll: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '这棵树的对话全部取消置顶，回到原来的位置',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  markRead: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe:
+      '把一个对话标为已读：清掉「待查看」「失败」的提醒，所有客户端一起变。失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  markProjectRead: {
+    input: workspaceRefSchema,
+    output: emptyOutput,
+    describe: '把一个项目里跑完了没看、出错了没看的对话全部标为已读。失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  revealFolder: {
+    input: z.object({ hostId: hostIdSchema, path: z.string().min(1) }),
+    output: emptyOutput,
+    describe: '在访达里打开并选中一个目录（项目、对话的工作目录）。失败时树上提示原因',
+    visibility: 'internal',
+    risk: 'safe',
+  },
+  copyFailed: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '菜单里的「拷贝」没能写进剪贴板：树上说一声',
+    visibility: 'internal',
     risk: 'safe',
   },
 } as const satisfies CommandSpecs;
@@ -452,6 +524,24 @@ function searchCommands(): Pick<TreeCommands, 'openSearch' | 'setSearchQuery' | 
   };
 }
 
+/** 选中一份刚从这棵树开出去的草稿，按跳转规则在对话卡里打开它；打开以后放手。 */
+async function openDraft(ctx: Context, draft: ConversationLease, self: StateAccess): Promise<void> {
+  const { hostId, agentId } = draft.key;
+  const key = conversationKeyOf(hostId, agentId);
+  const { openedDraftKeys } = self.getState();
+  self.setState({
+    ...self.getState(),
+    selectedKey: key,
+    openedDraftKeys: [...openedDraftKeys, key],
+  });
+  try {
+    await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId } });
+  } finally {
+    // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
+    draft.release();
+  }
+}
+
 /** 对一个对话做的事：打开到对话卡、开新对话、停掉正在跑的回合。 */
 function conversationCommands(
   ctx: Context,
@@ -462,22 +552,9 @@ function conversationCommands(
       await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId }, placement });
       return {};
     },
-    newConversation: async (input, { getState, setState }) => {
+    newConversation: async (input, self) => {
       const draft = ctx.conversations.createDraft(draftInputOf(input, ctx.hosts));
-      const { hostId, agentId } = draft.key;
-      const key = conversationKeyOf(hostId, agentId);
-      const { openedDraftKeys } = getState();
-      setState({
-        ...getState(),
-        selectedKey: key,
-        openedDraftKeys: [...openedDraftKeys, key],
-      });
-      try {
-        await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId } });
-      } finally {
-        // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
-        draft.release();
-      }
+      await openDraft(ctx, draft, self);
       return {};
     },
     stopConversation: async (ref) => {
@@ -653,6 +730,155 @@ function archiveCommands(
   };
 }
 
+/**
+ * 等刚拿着的对话取到对话本身（分叉要从它取 CLI、模型、目录）。
+ * @throws （Promise 失败）后台说没有这个对话时；树卡关掉时
+ */
+function untilLoaded(
+  conversations: SharedConversations,
+  ref: ConversationRef,
+  signal: CancelSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const settle = (): boolean => {
+      const conversation = conversations.get(ref);
+      if (conversation?.phase === 'missing') {
+        reject(new Error('这个对话已经不在了'));
+        return true;
+      }
+      const isLoaded = conversation?.agent !== null && conversation?.agent !== undefined;
+      if (isLoaded) {
+        resolve();
+      }
+      return isLoaded;
+    };
+    if (settle()) {
+      return;
+    }
+    const stopWatching = conversations.subscribe(ref, () => {
+      if (settle()) {
+        stopWatching();
+        stopCancel();
+      }
+    });
+    const stopCancel = signal.onCancel(() => {
+      stopWatching();
+      reject(new Error('对话树已经关掉了'));
+    });
+  });
+}
+
+/**
+ * 从这个对话分叉出一份草稿：分叉要这个对话有使用者、已经取到，先拿着它等取到，分完就放。没分成时树上提示原因，回 `null`。
+ */
+async function forkDraftOf(
+  ctx: Context,
+  ref: ConversationRef,
+  self: StateAccess & Pick<CommandContext<TreeState>, 'signal'>,
+): Promise<ConversationLease | null> {
+  const source = ctx.conversations.acquire(ref, { isFull: false });
+  try {
+    await untilLoaded(ctx.conversations, ref, self.signal);
+    return await ctx.conversations.fork(ref, undefined);
+  } catch (error) {
+    self.setState({ ...self.getState(), notice: { kind: 'forkFailed', reason: messageOf(error) } });
+    return null;
+  } finally {
+    source.release();
+  }
+}
+
+/** 置顶、取消置顶：只改这棵树自己记的，不经后台。 */
+function pinCommands(): Pick<TreeCommands, 'setPinned' | 'unpinAll'> {
+  return {
+    setPinned: ({ hostId, agentId, isPinned }, { getState, setState }) => {
+      const state = getState();
+      const key = conversationKeyOf(hostId, agentId);
+      const isAlreadyPinned = state.pinnedKeys.includes(key);
+      if (isPinned && isAlreadyPinned) {
+        return {};
+      }
+      setState({ ...state, pinnedKeys: withKey(state.pinnedKeys, key, isPinned) });
+      return {};
+    },
+    unpinAll: (_input, { getState, setState }) => {
+      setState({ ...getState(), pinnedKeys: [] });
+      return {};
+    },
+  };
+}
+
+/** 经后台清掉一个对话的未读；失败时树上提示原因。回成没成。 */
+async function clearAttentionOf(
+  ctx: Context,
+  ref: ConversationRef,
+  self: StateAccess,
+): Promise<boolean> {
+  try {
+    await ctx.agents.call('clearAttention', ref);
+    return true;
+  } catch (error) {
+    self.setState({
+      ...self.getState(),
+      notice: { kind: 'markReadFailed', reason: messageOf(error) },
+    });
+    return false;
+  }
+}
+
+/** 标为已读：一个对话，或者一个项目里跑完了没看、出错了没看的全部（一个没成就停下）。 */
+function readCommands(ctx: Context): Pick<TreeCommands, 'markRead' | 'markProjectRead'> {
+  return {
+    markRead: async (ref, self) => {
+      await clearAttentionOf(ctx, ref, self);
+      return {};
+    },
+    markProjectRead: async ({ hostId, workspaceId }, self) => {
+      const unread = self
+        .getState()
+        .data.conversations.filter(
+          ({ hostId: each, agent }) =>
+            each === hostId &&
+            agent.workspaceId === workspaceId &&
+            isUnread(conversationState(agent)),
+        );
+      for (const { agent } of unread) {
+        if (!(await clearAttentionOf(ctx, { hostId, agentId: agent.id }, self))) {
+          break;
+        }
+      }
+      return {};
+    },
+  };
+}
+
+/** 分叉、在访达中显示，和视图写不进剪贴板时的提示。 */
+function outsideCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'forkConversation' | 'revealFolder' | 'copyFailed'> {
+  return {
+    forkConversation: async (ref, self) => {
+      const draft = await forkDraftOf(ctx, ref, self);
+      if (draft !== null) {
+        await openDraft(ctx, draft, self);
+      }
+      return {};
+    },
+    revealFolder: async (input, { getState, setState }) => {
+      try {
+        await ctx.fs.call('reveal', input);
+      } catch (error) {
+        setState({ ...getState(), notice: { kind: 'revealFailed', reason: messageOf(error) } });
+      }
+      return {};
+    },
+    copyFailed: (_input, { getState, setState }) => {
+      setState({ ...getState(), notice: { kind: 'copyFailed' } });
+      return {};
+    },
+  };
+}
+
 /** 已归档视图：进、出、加载更多，在里面恢复对话。 */
 function archivedViewCommands(
   ctx: Context,
@@ -668,7 +894,8 @@ function archivedViewCommands(
     },
     closeArchived: (_input, { getState, setState }) => {
       const state = getState();
-      const selectedKey = state.archivedView?.scope ?? ARCHIVED_ENTRY_KEY;
+      // 从顶上那一行进来的（看全部）没有进来的那一行，不选
+      const selectedKey = state.archivedView?.scope ?? null;
       setState({ ...state, archivedView: null, selectedKey });
       return {};
     },
@@ -741,9 +968,41 @@ function projectCommands(
 }
 
 // 存下来的只有在不在、只看哪一处；列到第几个不存，重开时从头列
-function restoredArchivedView(persisted: TreePersisted | undefined): ArchivedView | null {
-  const saved = persisted?.archivedView ?? null;
+function restoredArchivedView(persisted: TreePersisted): ArchivedView | null {
+  const saved = persisted.archivedView;
   return saved === null ? null : { scope: saved.scope, shownCount: ARCHIVED_PAGE_SIZE };
+}
+
+/** 新建的树存下来的样子：没有项目、都展开、不在搜索也不在已归档视图、没有置顶。 */
+const NEW_TREE: TreePersisted = {
+  projects: [],
+  collapsedKeys: [],
+  expandedKeys: [],
+  searchQuery: null,
+  archivedView: null,
+  pinnedKeys: [],
+};
+
+/** 树卡打开时的状态：存下来的照着恢复，新建的树是空的；后台数据等接上再来。 */
+function initialStateOf(persisted: TreePersisted | undefined): TreeState {
+  const saved = persisted ?? NEW_TREE;
+  return {
+    projects: saved.projects,
+    collapsedKeys: saved.collapsedKeys,
+    expandedKeys: saved.expandedKeys,
+    searchQuery: saved.searchQuery,
+    selectedKey: null,
+    flashKey: null,
+    renamingKey: null,
+    notice: null,
+    pendingArchive: null,
+    lastArchived: null,
+    archivedView: restoredArchivedView(saved),
+    openedDraftKeys: [],
+    pinnedKeys: saved.pinnedKeys,
+    data: EMPTY_TREE_DATA,
+    backend: { phase: 'starting' },
+  };
 }
 
 /** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
@@ -755,24 +1014,8 @@ export const treeModel = defineModel({
   migrate: migratePersisted,
   commands: TREE_COMMANDS,
   create(ctx: Context, _params: Record<string, never>, persisted: TreePersisted | undefined) {
-    const initial: TreeState = {
-      projects: persisted?.projects ?? [],
-      collapsedKeys: persisted?.collapsedKeys ?? [],
-      expandedKeys: persisted?.expandedKeys ?? [],
-      searchQuery: persisted?.searchQuery ?? null,
-      selectedKey: null,
-      flashKey: null,
-      renamingKey: null,
-      notice: null,
-      pendingArchive: null,
-      lastArchived: null,
-      archivedView: restoredArchivedView(persisted),
-      openedDraftKeys: [],
-      data: EMPTY_TREE_DATA,
-      backend: { phase: 'starting' },
-    };
     return {
-      state: initial,
+      state: initialStateOf(persisted),
       // 卡片滚出视野、切到别的页签时也接着订：列表是共享的、很便宜，树上的状态点要一直是新的
       start: (self: CommandContext<TreeState>) => {
         const disconnect = connectTreeSources(ctx, ({ backend, data }) => {
@@ -786,6 +1029,7 @@ export const treeModel = defineModel({
         expandedKeys: [...state.expandedKeys],
         searchQuery: state.searchQuery,
         archivedView: state.archivedView === null ? null : { scope: state.archivedView.scope },
+        pinnedKeys: [...state.pinnedKeys],
       }),
       commands: {
         ...layoutCommands(),
@@ -795,6 +1039,9 @@ export const treeModel = defineModel({
         ...renameCommands(ctx),
         ...archiveCommands(ctx),
         ...archivedViewCommands(ctx),
+        ...pinCommands(),
+        ...readCommands(ctx),
+        ...outsideCommands(ctx),
         retryConnection: () => {
           const local = ctx.hosts.local();
           if (local !== undefined) {

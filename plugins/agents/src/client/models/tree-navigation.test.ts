@@ -17,6 +17,7 @@ function rowsOf(overrides: Partial<TreeView> = {}): TreeRow[] {
     projects: [REPO],
     collapsedKeys: [],
     expandedKeys: [],
+    pinnedKeys: [],
     selectedKey: null,
     ...overrides,
   };
@@ -106,7 +107,7 @@ describe('行上的键对应的命令', () => {
 
   test('↩ 在「显示更多」「收起」上就是点它；在「暂时为空」上没有意思', () => {
     const many = Array.from({ length: 7 }, () => agentIn('repo'));
-    const view = { projects: [REPO], collapsedKeys: [], selectedKey: null };
+    const view = { projects: [REPO], collapsedKeys: [], pinnedKeys: [], selectedKey: null };
     const rows = treeRowsOf({ ...view, expandedKeys: [] }, treeData(many));
     expect(rowKeyCommand(rowOfKind(rows, 'showMore'), 'open', rows)).toEqual({
       command: 'setExpanded',
@@ -123,16 +124,17 @@ describe('行上的键对应的命令', () => {
     expect(rowKeyCommand(rowOfKind(rows, 'empty'), 'open', rows)).toBeUndefined();
   });
 
-  test('已归档：↩ 在「已归档 N ›」上进视图、在归档的对话上打开、在「加载更多」上再列；↑↓ 跳过组名', () => {
-    const view = { projects: [REPO], collapsedKeys: [], expandedKeys: [], selectedKey: null };
+  test('已归档视图：↩ 在归档的对话上打开、在「加载更多」上再列；↑↓ 跳过组名', () => {
+    const view = {
+      projects: [REPO],
+      collapsedKeys: [],
+      expandedKeys: [],
+      pinnedKeys: [],
+      selectedKey: null,
+    };
     const archived = Array.from({ length: 13 }, (_unused, index) =>
       agentIn('repo', { archivedAt: `2026-12-05T11:${String(index).padStart(2, '0')}:00Z` }),
     );
-    const listRows = treeRowsOf(view, treeData(archived));
-    expect(rowKeyCommand(rowOfKind(listRows, 'archivedEntry'), 'open', listRows)).toEqual({
-      command: 'openArchived',
-      input: { scope: null },
-    });
     const rows = archivedRowsOf(view, treeData(archived), { scope: null, shownCount: 12 });
     const first = rowOfKind(rows, 'archived');
     expect(neighborKey(rows, null, 'next')).toBe(first.key);

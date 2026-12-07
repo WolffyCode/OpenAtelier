@@ -10,7 +10,8 @@ import { treeMessages } from '../../i18n/tree-messages.ts';
 import { chatModel, type ChatState } from './models/chat.ts';
 import { CHAT_TYPE } from './models/chat-type.ts';
 import { PICK_MODEL_SHORTCUT_KEYS, QUEUE_SHORTCUT_KEYS } from './models/chat-keys.ts';
-import { treeModel } from './models/tree.ts';
+import { treeModel, type TreeState } from './models/tree.ts';
+import { archivedHeaderOf } from './models/tree-archived.ts';
 import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
 import { ChatView } from './views/chat-view.tsx';
 import { ConversationTreeView } from './views/tree-view.tsx';
@@ -19,6 +20,14 @@ import { ConversationTreeView } from './views/tree-view.tsx';
 
 const TREE_ICON = 'messages-square';
 const TREE_SIZE = { w: 6, h: 14 };
+
+function hasProjects(state: TreeState): boolean {
+  return state.projects.length > 0;
+}
+
+function hasArchived(state: TreeState): boolean {
+  return archivedHeaderOf(state, state.data, null).count > 0;
+}
 
 /** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话。打开的对话出厂默认进同一张固定住的对话卡。 */
 const conversationTree = defineComponent({
@@ -61,6 +70,56 @@ const conversationTree = defineComponent({
       id: 'rowMenu',
       title: treeMessages.ref('shortcutRowMenu'),
       keys: TREE_SHORTCUT_KEYS.rowMenu,
+    },
+  ],
+  // 页签菜单中间那段（需求 0075、0085）：这棵树常用的操作，顶部栏不放组件自己的按钮
+  menus: [
+    {
+      id: 'newConversation',
+      title: treeMessages.ref('newConversation'),
+      command: 'newConversation',
+      input: {},
+      shortcut: 'newConversation',
+      group: 'create',
+    },
+    {
+      id: 'search',
+      title: treeMessages.ref('menuSearchInTree'),
+      command: 'openSearch',
+      input: {},
+      shortcut: 'search',
+      group: 'create',
+    },
+    {
+      id: 'addProject',
+      title: treeMessages.ref('menuAddProject'),
+      command: 'addProject',
+      input: {},
+      group: 'create',
+    },
+    {
+      id: 'expandAllProjects',
+      title: treeMessages.ref('menuExpandAllProjects'),
+      command: 'setProjectsCollapsed',
+      input: { isCollapsed: false },
+      group: 'view',
+      when: hasProjects,
+    },
+    {
+      id: 'collapseAllProjects',
+      title: treeMessages.ref('menuCollapseAllProjects'),
+      command: 'setProjectsCollapsed',
+      input: { isCollapsed: true },
+      group: 'view',
+      when: hasProjects,
+    },
+    {
+      id: 'viewArchived',
+      title: treeMessages.ref('menuViewAllArchived'),
+      command: 'openArchived',
+      input: { scope: null },
+      group: 'view',
+      when: hasArchived,
     },
   ],
 });
