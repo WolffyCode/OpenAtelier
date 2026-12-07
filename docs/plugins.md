@@ -6,17 +6,15 @@
 
 ## 一个插件长什么样
 
-插件的前端半导出三样东西：
+一个插件 = 一个目录 + 一张清单 `plugin.json` + 前端半（`src/client/index.ts`）、后台半（`src/host/index.ts`），两半都可以没有。插件是谁、什么版本、贡献了哪些组件只写在清单里（下一节）；代码只导出两样：
 
 ```ts
-/** 插件 id：<作者>.<名字>。 */
-export const name = 'carol.regex';
+/** 要用 ctx 上的哪些服务；它们都就绪了才调 apply。必须是字面量数组。 */
+export const inject = ['components', 'cardTypes', 'settingsTabs', 'app'];
 
-/** 要用 ctx 上的哪些服务；它们就绪了才调 apply。 */
-export const inject = ['components', 'cardTypes', 'settingsTabs'];
-
+/** 只收 ctx 一个参数，不收入口传的选项。 */
 export function apply(ctx: Context): void {
-  // 画布上的卡
+  // 画布上的卡：组件的模型类型 id 要先写进清单的 contributes.components
   ctx.components.register(regexCard);
   ctx.cardTypes.register(regexCardType);
   // 它自己的设置
@@ -25,7 +23,40 @@ export function apply(ctx: Context): void {
 }
 ```
 
-后台半也是一个插件，`inject: ['remote']`，在 `apply` 里提供服务。两半都可以没有。
+- **不导出 `name`。** 加载器按清单给插件的 fiber 起名，id 只有清单一个出处。
+- **要的应用级信息走服务。** `ctx.app` 是软件的完整版本号、通道、插件接口级别、键盘按哪个系统认；`ctx.self` 是插件自己的 id 和完整版本号。都要写进 `inject`。
+- **`inject` 只写必需的服务。** 名字要在 `sdk` 的 `PLUGIN_SERVICES` 里；本机还没有的，插件一直等着（状态「等待服务」）。可有可无的服务不写进 `inject`，运行时 `ctx.get('名字')` 看有没有。
+
+后台半也是一个插件，`inject: ['remote']`，在 `apply` 里提供服务。
+
+## 清单 plugin.json
+
+每个插件根目录一份，手写、入库；`packages/sdk/plugin.schema.json` 是它的 JSON Schema，`$schema` 指过去编辑器就有补全（改了 `sdk` 里清单的声明跑 `pnpm write:plugin-schema`）。
+
+```jsonc
+{
+  "$schema": "../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1, // 清单格式版本，sdk 的 PLUGIN_MANIFEST_FORMAT
+  "id": "carol.regex", // <作者>.<名字>，目录名就是 . 后面那段；openatelier. 只给出厂插件
+  "version": "0.0.0", // 只写三段，通道和提交号由构建加
+  "name": { "zh-CN": "正则", "en": "Regex" },
+  "description": { "zh-CN": "试正则表达式", "en": "Try regular expressions" },
+  "icon": "braces", // @openatelier/ui 图标表里的名字
+  "engines": { "api": 1 }, // 至少要第几级插件接口
+  "contributes": { "components": [{ "type": "carol.regex/tester" }] },
+  "categories": ["tools"], // 最多两个
+  "license": "Apache-2.0",
+}
+```
+
+- **`contributes.components` 是对外的承诺**：列出插件登记的每个组件（弹层也算）的模型类型 id，都要以插件 id 开头。登记了清单里没有的组件，登记被拒；写了没登记的，状态里标出来。画布找不到某个组件时，外壳按它查出「需要插件『正则』」。卡片类型、设置页签、快捷键这些围绕组件的登记不写在清单里，由加载器记下来。
+- **软件怎么读清单**：格式比软件新的不装，写「清单格式比软件新」；`engines.api` 比软件的插件接口级别高的不装；不认识的字段、贡献种类、分类跳过、记一条诊断，插件照装；`x-` 开头的字段留给作者和工具，不管；`requires`、`dependencies`、`permissions` 是保留名，写了就是清单写错。
+- **以后怎么扩展**：同一个格式里只追加可选字段，加必填字段、改含义才把 `formatVersion` 加一并写转换；新的贡献种类、服务追加进 `sdk` 的 `CONTRIBUTION_KINDS`、`PLUGIN_SERVICES`，插件接口级别 `PLUGIN_API_LEVEL` 跟着加一，用到它的插件把 `engines.api` 提上去。
+- 插件的 `package.json` 不写 `version`，版本只在清单里；软件版本只在根 `package.json`。
+
+## 出厂插件和角色
+
+`plugins/bundled.json` 列随软件出厂的插件和它们的角色，只写 id 和角色，不写版本：`system`（引擎、设置）在设置里分在「系统」、不能停用；`builtin`（其余出厂插件）能停用。不在里面的就是第三方。角色是软件认的、插件改不了：设置的「系统」一组是 `system` 角色的插件登记的页签，同样具体的渲染器第三方的排在出厂的前面，都看加载器挂上的身份，不看 id。加一个出厂插件、改角色，改这个文件。
 
 ## 能注册到哪些位置
 
@@ -87,6 +118,8 @@ export function apply(ctx: Context): void {
 3. 在 `workbench` 里把登记了的画出来；外壳自己要放在那里的东西，也经同一张表登记。
 4. 在 `tests/fixtures/plugins/` 里放一个用它的示例插件，测装上、卸掉。
 5. 在上面「能注册到哪些位置」里加一行。
+6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明），插件接口级别 `PLUGIN_API_LEVEL` 加一。
+7. 登记表的实现里把每次登记报给插件身份表（`roster.note(调用方的 fiber, 种类, id)`），「已安装」能列出谁登记了什么；要在清单里声明的贡献，在 `sdk` 的 `CONTRIBUTION_KINDS` 里追加一种。
 
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。
 
@@ -94,4 +127,16 @@ export function apply(ctx: Context): void {
 
 组件还存不了自己的设置：配置现在只有系统的三类（`general`、`keybindings`、`models`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
 
-插件现在由入口静态装上（前端在 `apps/web/src/main.tsx`，后台在 `apps/host/src/builtin-plugins.ts`）。插件清单、从目录安装、热重载随插件机制一起做；做好以后换的是怎么装，上面的写法不变。
+从目录安装、按版本加载、热重载随插件机制往后做；做好以后换的是怎么装，上面的写法不变。
+
+## 插件怎么装上
+
+### 页面
+
+入口不 import 任何插件，只把两张表交给加载器 `ctx.installedPlugins`（需求 0106）：构建时 Vite 按 `plugins/bundled.json` 生成出厂插件表（每个有前端半的插件：清单内联、按包名 import 前端半），开发和测试构建另按 `tests/fixtures/plugins/test-build.json` 生成示例插件表，当第三方装。加载器对每个插件读清单、查格式和接口级别、查命名空间，import 前端半，起一个名字就是插件 id 的 fiber，挂上 `ctx.self`；import 失败、`apply` 抛错只有它不起，状态和原因在 `ctx.installedPlugins.list()` 里。
+
+测试里装插件也走加载器：`@openatelier/testkit` 的 `installTestPlugins`、`createTestChatRenderers().install` 收清单和入口模块，跟页面上一样起名、挂身份。
+
+### host
+
+后台半由 host 的插件服务按出厂清单装，见需求 0107。

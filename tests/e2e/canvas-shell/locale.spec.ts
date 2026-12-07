@@ -64,8 +64,8 @@ test.describe('英文环境', () => {
     const card = workbench.card(note.id);
     await expect(workbench.header(note.id)).toContainText('New tab');
     const grid = card.getByRole('group', { name: 'Choose a card' });
+    // 按卡片类型 id 排：示例卡片（alice.）在出厂插件的前面
     await expect(grid.getByRole('button')).toHaveText([
-      'Conversation tree',
       'Card that fails to load',
       'Counter',
       'Faulty card',
@@ -73,6 +73,7 @@ test.describe('英文环境', () => {
       'Note',
       'Text',
       'Web page',
+      'Conversation tree',
       'Files',
     ]);
     await grid.getByRole('button', { name: 'Note', exact: true }).click(WITHOUT_SCROLLING);

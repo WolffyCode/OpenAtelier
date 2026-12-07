@@ -43,10 +43,11 @@ OpenAtelier/
 
 ```text
 plugins/<名字>/
-├── package.json          包名 @openatelier/plugin-<名字>
+├── plugin.json           清单：id、版本、要第几级插件接口、贡献了哪些组件（见 plugins.md）
+├── package.json          包名 @openatelier/plugin-<名字>；不写 version
 ├── src/
 │   ├── host/             后台半，跑在 host 进程里
-│   ├── client/           前端半
+│   ├── client/           前端半：index.ts 只导出 inject、apply
 │   │   ├── models/       模型：状态和命令，不依赖 React，不碰 DOM
 │   │   └── views/        视图：只负责画
 │   └── shared/           前后两半之间的契约，两边都要能用
@@ -54,7 +55,7 @@ plugins/<名字>/
 └── i18n/                 界面文案的字典
 ```
 
-插件只建它用得到的几块，比如只有后台半的插件就没有 `client/`。插件清单的格式随插件机制一起定。
+插件只建它用得到的几块，比如只有后台半的插件就没有 `client/`。随软件出厂的插件和角色列在 `plugins/bundled.json`。
 
 ## 类型检查面
 

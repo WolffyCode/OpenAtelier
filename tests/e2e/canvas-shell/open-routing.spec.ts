@@ -214,7 +214,7 @@ test.describe('页签跳转规则', () => {
     const webItem = menu.getByRole('menuitemcheckbox', { name: /网页/ });
     await expect(webItem).toHaveAttribute('aria-checked', 'true');
     await expect(
-      menu.getByRole('menuitemcheckbox', { name: /openatelier\.demo\/video/ }),
+      menu.getByRole('menuitemcheckbox', { name: /alice\.demo-cards\/video/ }),
     ).toBeDisabled();
     await expect(menu).toContainText('先设成「新增后固定」');
     await webItem.click(WITHOUT_SCROLLING);
