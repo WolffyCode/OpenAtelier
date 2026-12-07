@@ -164,6 +164,7 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
     /在对话卡中打开/,
     /在新的对话卡中打开/,
     /置顶/,
+    /^选择/,
     /分叉成新对话…/,
     /拷贝/,
     /在访达中显示工作目录/,
@@ -755,19 +756,19 @@ test('悬停按钮：对话是「归档」「⋯」，在跑的只有「⋯」�
       .getByRole('button')
       .evaluateAll((buttons) => buttons.map((button) => button.getAttribute('title')));
   await idleRow.hover(WITHOUT_SCROLLING);
-  expect(await labelsOf(idleRow)).toEqual(['归档', '更多']);
+  await expect.poll(() => labelsOf(idleRow)).toEqual(['归档', '更多']);
   await runningRow.hover(WITHOUT_SCROLLING);
-  expect(await labelsOf(runningRow)).toEqual(['更多']);
+  await expect.poll(() => labelsOf(runningRow)).toEqual(['更多']);
   const projectsSection = workbench.row(tree, 'section/projects');
   await projectsSection.hover(WITHOUT_SCROLLING);
-  expect(await labelsOf(projectsSection)).toEqual(['添加项目', '更多']);
+  await expect.poll(() => labelsOf(projectsSection)).toEqual(['添加项目', '更多']);
 
   await idleRow.hover(WITHOUT_SCROLLING);
   await idleRow.getByRole('button', { name: '更多' }).click(WITHOUT_SCROLLING);
   await expect(idleRow).toHaveAttribute('data-menu-target', 'true');
   await page.getByRole('menuitem', { name: /^置顶/ }).click(WITHOUT_SCROLLING);
   await idleRow.hover(WITHOUT_SCROLLING);
-  expect(await labelsOf(idleRow)).toEqual(['取消置顶', '更多']);
+  await expect.poll(() => labelsOf(idleRow)).toEqual(['取消置顶', '更多']);
   await idleRow.getByRole('button', { name: '取消置顶' }).click(WITHOUT_SCROLLING);
   await expect(workbench.row(tree, 'section/pinned')).toHaveCount(0);
 });
@@ -913,4 +914,91 @@ test('页签菜单中间那段：新对话、在对话树里搜索、添加项�
   await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
   await page.getByRole('menuitem', { name: /在对话树里搜索/ }).click(WITHOUT_SCROLLING);
   await expect(tree.card.getByRole('searchbox')).toBeFocused();
+});
+
+test('选择：右键「选择」进选择模式、这一行选上；点一下加上或去掉，⇧ 点连选；选择模式里没有悬停按钮和右键菜单；Esc 退出（需求 0088）', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'select'));
+  const titles = ['一', '二', '三', '四'];
+  const agents: Awaited<ReturnType<typeof putConversation>>[] = [];
+  for (const [index, title] of titles.entries()) {
+    agents.push(await putConversation(fakeHost, project, { title, minutesAgo: index + 1 }));
+  }
+  const rowOf = (index: number) =>
+    workbench.row(tree, conversationKeyOf(project.hostId, agents[index]?.id ?? ''));
+  const checkedTitles = () => tree.card.locator('[data-checked="true"]').allTextContents();
+  await rowOf(0).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /^选择/ }).click(WITHOUT_SCROLLING);
+  const bar = tree.card.getByRole('toolbar', { name: '选择' });
+  await expect(bar).toContainText('已选 1 项');
+  await expect(rowOf(0)).toHaveAttribute('data-checked', 'true');
+
+  await rowOf(2).click(WITHOUT_SCROLLING);
+  await expect(bar).toContainText('已选 2 项');
+  await rowOf(2).click(WITHOUT_SCROLLING);
+  await expect(bar).toContainText('已选 1 项');
+  await rowOf(3).click({ modifiers: ['Shift'], ...WITHOUT_SCROLLING });
+  await expect(bar).toContainText('已选 3 项');
+  expect(await checkedTitles()).toEqual([
+    expect.stringContaining('一'),
+    expect.stringContaining('三'),
+    expect.stringContaining('四'),
+  ]);
+  expect(await workbench.chatTabs()).toEqual([]);
+
+  await rowOf(1).hover(WITHOUT_SCROLLING);
+  await expect(rowOf(1).getByRole('button')).toHaveCount(0);
+  await rowOf(1).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect(tree.card.locator('[data-checked="true"]')).toHaveCount(0);
+});
+
+test('选择后归档：「归档」归档选上的、退出选择模式，底部「已归档 N 个对话」撤销都回来；有在跑的 ⌘⌫ 先问，取消回到选择模式（需求 0088）', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'select-archive'));
+  const first = await putConversation(fakeHost, project, { title: '第一', minutesAgo: 1 });
+  const second = await putConversation(fakeHost, project, { title: '第二', minutesAgo: 2 });
+  const running = await putConversation(fakeHost, project, {
+    title: '在跑',
+    minutesAgo: 3,
+    status: 'running',
+  });
+  const rowOf = (agentId: string) =>
+    workbench.row(tree, conversationKeyOf(project.hostId, agentId));
+  const bar = tree.card.getByRole('toolbar', { name: '选择' });
+
+  await rowOf(first.id).click({ modifiers: ['Shift'], ...WITHOUT_SCROLLING });
+  await rowOf(second.id).click(WITHOUT_SCROLLING);
+  await expect(bar).toContainText('已选 2 项');
+  await bar.getByRole('button', { name: '归档' }).click(WITHOUT_SCROLLING);
+  await expect(rowOf(first.id)).toHaveCount(0);
+  await expect(rowOf(second.id)).toHaveCount(0);
+  await expect(bar).toHaveCount(0);
+  const undoBar = tree.card.getByRole('status').filter({ hasText: '已归档 2 个对话' });
+  await undoBar.getByRole('button', { name: '撤销' }).click(WITHOUT_SCROLLING);
+  await expect(rowOf(first.id)).toBeVisible();
+  await expect(rowOf(second.id)).toBeVisible();
+
+  await rowOf(running.id).click({ modifiers: ['Shift'], ...WITHOUT_SCROLLING });
+  await rowOf(first.id).click(WITHOUT_SCROLLING);
+  await page.keyboard.press('Meta+Backspace');
+  const confirm = tree.card.getByRole('alertdialog');
+  await expect(confirm).toContainText('选中的 2 个里有 1 个在跑，停止并归档？');
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(bar).toContainText('已选 2 项');
+  await bar.getByRole('button', { name: '归档' }).click(WITHOUT_SCROLLING);
+  await confirm.getByRole('button', { name: '停止并归档' }).click(WITHOUT_SCROLLING);
+  await expect(rowOf(running.id)).toHaveCount(0);
+  await expect(rowOf(first.id)).toHaveCount(0);
+  await expect(rowOf(second.id)).toBeVisible();
 });

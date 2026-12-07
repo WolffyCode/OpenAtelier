@@ -47,6 +47,7 @@ describe('对话的菜单', () => {
       'N openConversationInNewCard',
       '-',
       'P pinConversation',
+      'V selectConversation',
       '-',
       'D forkConversation',
       'C copy › T copyTitle I copyConversationId P copyFolderPath',
@@ -67,7 +68,7 @@ describe('对话的菜单', () => {
     ]);
   });
 
-  test('跑完了没看、出错了没看的多一项标为已读；要输入的、看过的没有', () => {
+  test('跑完了没看、出错了没看的第二组多一项标为已读；要输入的、看过的没有', () => {
     const rows = treeRowsOf(
       VIEW,
       treeData([
@@ -77,12 +78,12 @@ describe('对话的菜单', () => {
         agentIn('repo'),
       ]),
     );
-    const secondGroups = conversationsOf(rows).map((row) => menuNamesOf(row).slice(3, 5));
+    const secondGroups = conversationsOf(rows).map((row) => menuNamesOf(row).slice(3, 6));
     expect(secondGroups).toEqual([
-      ['P pinConversation', 'U markRead'],
-      ['P pinConversation', 'U markRead'],
-      ['P pinConversation', '-'],
-      ['P pinConversation', '-'],
+      ['P pinConversation', 'U markRead', 'V selectConversation'],
+      ['P pinConversation', 'U markRead', 'V selectConversation'],
+      ['P pinConversation', 'V selectConversation', '-'],
+      ['P pinConversation', 'V selectConversation', '-'],
     ]);
   });
 
@@ -93,6 +94,7 @@ describe('对话的菜单', () => {
       'N openConversationInNewCard',
       '-',
       'P pinConversation',
+      'V selectConversation',
       '-',
       'D forkConversation',
       'C copy › I copyConversationId',

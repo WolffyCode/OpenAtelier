@@ -16,6 +16,7 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   pinConversation: 'menuPinConversation',
   unpinConversation: 'menuUnpinConversation',
   markRead: 'menuMarkRead',
+  selectConversation: 'menuSelectConversation',
   forkConversation: 'menuForkConversation',
   copy: 'menuCopy',
   copyTitle: 'menuCopyTitle',
