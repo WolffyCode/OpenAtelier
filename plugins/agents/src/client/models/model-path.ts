@@ -25,6 +25,14 @@ export interface ModelRow {
   readonly problem: string | null;
 }
 
+/** 翻看时右边几栏先停在哪（上次用的，没用过是默认的）；不知道时为 `null`。 */
+export interface Recall {
+  /** 换到这个模型提供方：它上次的模型、强度、模式。 */
+  readonly provider: (providerId: string) => ProviderChoice | null;
+  /** 换到这个 CLI：它上次用的模型提供方，连同那个模型提供方上次的选择。 */
+  readonly cli: (cli: string) => ProviderChoice | null;
+}
+
 /** 算一栏要的东西：高亮的路径、现在生效的选择、CLI 列表、模型栏的搜索词。 */
 export interface ModelBrowse {
   readonly path: ProviderChoice;
@@ -156,25 +164,21 @@ export function modelRowsOf(column: ModelColumn, browse: ModelBrowse): readonly 
   return ROWS_OF[column](browse);
 }
 
-// 走到一个 CLI：还是这个 CLI 就不动；是对话正在用的那个 CLI 就回到它用的模型提供方，否则用它官方那一项上次的选择
-function pathToCli(
-  browse: ModelBrowse,
-  cli: string,
-  recall: (providerId: string) => ProviderChoice | null,
-): ProviderChoice {
+// 走到一个 CLI：还是这个 CLI 就不动；是对话正在用的那个 CLI 就回到它用的模型提供方，否则回到这个 CLI 上次用的模型提供方
+function pathToCli(browse: ModelBrowse, cli: string, recall: Recall): ProviderChoice {
   const { path, providers, used } = browse;
   if (cli === cliOf(path.provider, providers)) {
     return path;
   }
   const isUsedCli = used !== null && cliOf(used.provider, providers) === cli;
-  return isUsedCli ? used : (recall(cli) ?? path);
+  return isUsedCli ? used : (recall.cli(cli) ?? path);
 }
 
-/** 走到某一行以后的路径：换 CLI 用它上次的模型和强度（`recall`），换模型时有原来那档强度就留着。 */
+/** 走到某一行以后的路径：换 CLI、模型提供方用它上次的（`recall`），换模型时有原来那档强度就留着。 */
 export function pathThrough(
   browse: ModelBrowse,
   step: { readonly column: ModelColumn; readonly id: string },
-  recall: (providerId: string) => ProviderChoice | null,
+  recall: Recall,
 ): ProviderChoice {
   const { path } = browse;
   const provider = providerAt(browse);
@@ -182,7 +186,7 @@ export function pathThrough(
     return pathToCli(browse, step.id, recall);
   }
   if (step.column === 'supplier') {
-    return step.id === path.provider ? path : (recall(step.id) ?? path);
+    return step.id === path.provider ? path : (recall.provider(step.id) ?? path);
   }
   if (step.column === 'model' && provider !== undefined) {
     return withModel(path, provider, step.id);
