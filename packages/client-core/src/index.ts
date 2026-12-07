@@ -121,6 +121,11 @@ export {
 } from './registries/chat-renderer-registry.ts';
 export { ComponentRegistryService } from './registries/component-registry.ts';
 export { describeTab, type DescribeTabInput, type TabDisplay } from './runtime/tab-display.ts';
+export {
+  listTabMenuItems,
+  type ListTabMenuItemsInput,
+  type TabMenuItem,
+} from './runtime/tab-menu-items.ts';
 export type { TabContent } from './runtime/tab-content.ts';
 export {
   createClientRoot,

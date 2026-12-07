@@ -3,35 +3,45 @@ import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import type { MouseEvent } from 'react';
 import { messages } from '../messages.ts';
-import { useUi, type MenuRequest } from '../ui-store.ts';
+import { useUi, type MenuEntry, type MenuRequest } from '../ui-store.ts';
 import { useCanvasDeletion } from './canvas-actions.ts';
 
 interface CanvasMenuInput {
   readonly canvas: CanvasSummary;
   readonly anchor: { readonly x: number; readonly y: number };
+  /** 被右键的那个画布图标：菜单开着时描一圈线。 */
+  readonly target: HTMLElement;
   readonly text: ReturnType<typeof messages.pick>;
   readonly cardCount: number;
   readonly onEdit: () => void;
   readonly onDelete: () => void;
 }
 
-function deleteMetaOf(input: CanvasMenuInput): string {
+// 删除那一项右边写画布上有几张卡；有卡时删之前要确认，名字后面带「…」
+function deleteEntryOf(input: CanvasMenuInput): MenuEntry {
   const { text, cardCount } = input;
-  if (cardCount === 0) {
-    return text.emptyCanvasMeta;
-  }
-  return formatMessage(text.canvasCardsMeta, { count: cardCount });
+  const isConfirming = cardCount > 0;
+  return {
+    kind: 'item',
+    id: 'delete',
+    icon: 'trash-2',
+    label: isConfirming ? text.deleteCanvasConfirming : text.deleteCanvas,
+    hint: isConfirming
+      ? formatMessage(text.canvasCardsMeta, { count: cardCount })
+      : text.emptyCanvasMeta,
+    isDanger: true,
+    onSelect: input.onDelete,
+  };
 }
 
 // 改名、换图标打开的是同一个面板，界面稿里就是两个入口
 function canvasMenuOf(input: CanvasMenuInput): MenuRequest {
   const { canvas, text } = input;
-  const heading = formatMessage(text.canvasMenuHeading, { name: canvas.name });
   return {
     anchor: input.anchor,
-    label: heading,
+    label: formatMessage(text.canvasMenuHeading, { name: canvas.name }),
+    target: input.target,
     entries: [
-      { kind: 'heading', label: heading },
       { kind: 'item', id: 'rename', icon: 'pencil', label: text.rename, onSelect: input.onEdit },
       {
         kind: 'item',
@@ -41,14 +51,7 @@ function canvasMenuOf(input: CanvasMenuInput): MenuRequest {
         onSelect: input.onEdit,
       },
       { kind: 'separator' },
-      {
-        kind: 'item',
-        id: 'delete',
-        icon: 'trash-2',
-        label: text.deleteCanvas,
-        meta: deleteMetaOf(input),
-        onSelect: input.onDelete,
-      },
+      deleteEntryOf(input),
     ],
   };
 }
@@ -70,6 +73,7 @@ export function useCanvasMenu(
     const menu = canvasMenuOf({
       canvas,
       anchor: { x: event.clientX, y: event.clientY },
+      target: button,
       text,
       cardCount: deletion.cardCountOf(canvas.id),
       onEdit: () => openEditor(canvas.id, button),

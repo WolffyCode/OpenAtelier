@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { Icon } from './icons.tsx';
 import styles from './popup-menu.module.css';
 import { shortcutPopupProps } from './shortcuts.tsx';
 
@@ -21,8 +22,12 @@ export type PopupMenuEntry =
       readonly kind: 'item';
       readonly id: string;
       readonly label: string;
+      /** 图标名：有一项带图标，整个菜单都留出图标那一列（需求 0075）。 */
+      readonly icon?: string | undefined;
       /** 右边写的快捷键，已经是显示用的字（`⌘V`）。 */
       readonly shortcutLabel?: string | undefined;
+      /** 右边写的一句说明：为什么灰着（「还没拷贝」）、有多少（「3 张卡」）。 */
+      readonly hint?: string | undefined;
       /** 菜单开着时按这个字母直接选它。 */
       readonly letter?: string | undefined;
       readonly isDisabled?: boolean | undefined;
@@ -59,6 +64,8 @@ const SUBMENU_ARROW = '›';
 const EDGE_MARGIN = 6;
 // 子菜单压着上一块面板的边一点，鼠标横着挪过去不会掉出去
 const SUBMENU_OVERLAP = 4;
+const ICON_SIZE = 13;
+const MENU_TARGET_ATTRIBUTE = 'data-menu-target';
 
 function isSelectable(entry: PopupMenuEntry): entry is Item {
   return entry.kind === 'item' && entry.isDisabled !== true;
@@ -86,10 +93,62 @@ function letterOf(press: KeyPress): string | undefined {
   return !hasCommandModifier(press) && isSingleCharacter ? press.key.toUpperCase() : undefined;
 }
 
+/** 整个菜单要不要留出打勾那一列、图标那一列：有一项要，每一项都留，字才对得齐。 */
+interface MenuColumns {
+  readonly hasChecks: boolean;
+  readonly hasIcons: boolean;
+}
+
+function columnsOf(entries: readonly PopupMenuEntry[]): MenuColumns {
+  const items = entries.filter((entry) => entry.kind === 'item');
+  return {
+    hasChecks: items.some((item) => item.isChecked !== undefined),
+    hasIcons: items.some((item) => item.icon !== undefined),
+  };
+}
+
+/** 一项左边留的列：打勾、图标；整个菜单有一项要，每一项都留，字才对得齐。 */
+function ItemColumns(props: { readonly item: Item; readonly columns: MenuColumns }): ReactNode {
+  const { item, columns } = props;
+  return (
+    <>
+      {columns.hasChecks ? (
+        <span className={styles.check} aria-hidden>
+          {item.isChecked === true ? CHECK_MARK : null}
+        </span>
+      ) : null}
+      {columns.hasIcons ? (
+        <span className={styles.icon} aria-hidden data-icon-slot>
+          {item.icon === undefined ? null : <Icon name={item.icon} size={ICON_SIZE} />}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** 一项右边写的东西：说明、快捷键、字母、子菜单的箭头。 */
+function ItemTrailer(props: { readonly item: Item }): ReactNode {
+  const { item } = props;
+  return (
+    <>
+      {item.hint === undefined ? null : <span className={styles.hint}>{item.hint}</span>}
+      {item.shortcutLabel === undefined ? null : (
+        <span className={styles.shortcut}>{item.shortcutLabel}</span>
+      )}
+      {item.letter === undefined ? null : <span className={styles.letter}>{item.letter}</span>}
+      {item.submenu === undefined ? null : (
+        <span className={styles.arrow} aria-hidden>
+          {SUBMENU_ARROW}
+        </span>
+      )}
+    </>
+  );
+}
+
 function ItemButton(props: {
   readonly item: Item;
   readonly isHot: boolean;
-  readonly hasChecks: boolean;
+  readonly columns: MenuColumns;
   readonly isOpen: boolean;
   readonly onHover: (item: Item, element: HTMLElement) => void;
   readonly onPick: (item: Item, element: HTMLElement) => void;
@@ -112,21 +171,9 @@ function ItemButton(props: {
       onPointerEnter={(event) => props.onHover(item, event.currentTarget)}
       onClick={(event) => props.onPick(item, event.currentTarget)}
     >
-      {props.hasChecks ? (
-        <span className={styles.check} aria-hidden>
-          {item.isChecked === true ? CHECK_MARK : null}
-        </span>
-      ) : null}
+      <ItemColumns item={item} columns={props.columns} />
       <span>{item.label}</span>
-      {item.shortcutLabel === undefined ? null : (
-        <span className={styles.shortcut}>{item.shortcutLabel}</span>
-      )}
-      {item.letter === undefined ? null : <span className={styles.letter}>{item.letter}</span>}
-      {hasSubmenu ? (
-        <span className={styles.arrow} aria-hidden>
-          {SUBMENU_ARROW}
-        </span>
-      ) : null}
+      <ItemTrailer item={item} />
     </button>
   );
 }
@@ -213,9 +260,7 @@ function MenuPanel(props: {
       ref.current?.focus({ preventScroll: true });
     }
   }, [state.isTopmost]);
-  const hasChecks = panel.entries.some(
-    (entry) => entry.kind === 'item' && entry.isChecked !== undefined,
-  );
+  const columns = columnsOf(panel.entries);
   return (
     <div
       ref={ref}
@@ -235,7 +280,7 @@ function MenuPanel(props: {
             key={entry.id}
             item={entry}
             isHot={entry.id === hotId}
-            hasChecks={hasChecks}
+            columns={columns}
             isOpen={entry.id === state.openItemId}
             onHover={(item, element) => {
               setHotId(item.isDisabled === true ? hotId : item.id);
@@ -268,6 +313,36 @@ function useCloseOnOutsidePointer(
   }, [ref, opener, onClose]);
 }
 
+/** 菜单对着的那个东西开着时描一圈线（主题里的 `[data-menu-target]`），收起来就撤掉。 */
+function useMarkTarget(target: HTMLElement | undefined): void {
+  useEffect(() => {
+    if (target === undefined) {
+      return undefined;
+    }
+    target.setAttribute(MENU_TARGET_ATTRIBUTE, String(true));
+    return () => target.removeAttribute(MENU_TARGET_ATTRIBUTE);
+  }, [target]);
+}
+
+/**
+ * 收起来时焦点还在菜单里（或者跟着菜单一起没了），就还给打开前有焦点的地方；选的那一项自己把焦点挪走了（比如打开改名的框）就不抢。
+ * 打开前的焦点在第一次画的时候记：面板一挂上就把焦点拿走了。
+ */
+function useReturnFocus(layerRef: RefObject<HTMLElement | null>): void {
+  const [focusedBefore] = useState(() => document.activeElement);
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    return () => {
+      const focused = document.activeElement;
+      const isFocusInMenu =
+        focused === null || focused === document.body || layer?.contains(focused) === true;
+      if (isFocusInMenu && focusedBefore instanceof HTMLElement && focusedBefore.isConnected) {
+        focusedBefore.focus({ preventScroll: true });
+      }
+    };
+  }, [layerRef, focusedBefore]);
+}
+
 /** 一项打开的子菜单：是哪一项，面板摆在哪。 */
 interface OpenSubmenu {
   readonly item: Item;
@@ -296,6 +371,8 @@ export function PopupMenu(props: {
   readonly anchor: Point;
   /** 点一下开、再点一下关的按钮；右键菜单没有。 */
   readonly opener?: HTMLElement | undefined;
+  /** 菜单对着的那个东西（右键点的那一行、那个页签）：开着时描一圈线，选中不变（需求 0075）。 */
+  readonly target?: HTMLElement | undefined;
   readonly onChoose: (id: string) => void;
   readonly onClose: () => void;
 }): ReactNode {
@@ -303,6 +380,8 @@ export function PopupMenu(props: {
   const layerRef = useRef<HTMLDivElement>(null);
   const [submenus, setSubmenus] = useState<readonly OpenSubmenu[]>([]);
   useCloseOnOutsidePointer(layerRef, props.opener, onClose);
+  useMarkTarget(props.target);
+  useReturnFocus(layerRef);
   const root: Panel = { label: props.label, entries: props.entries, anchor: props.anchor };
   const panels = [root, ...submenus.map((each) => each.panel)];
   const actionsAt = (depth: number): PanelActions & { readonly canGoLeft: boolean } => {

@@ -19,7 +19,7 @@ const FLOATING: CardStatus = 'floating';
 // 标题栏上从左到右的顺序；收进「⋯」的也按这个顺序列
 const VISUAL_ORDER: readonly OptionalHeaderButton[] = ['newTab', 'pin', 'float', 'maximize'];
 
-/** 标题栏上的一个按钮：摆出来是图标按钮，收进「⋯」是菜单里的一项。 */
+/** 卡片的一个操作：标题栏上摆出来是图标按钮，收进「⋯」、放进页签菜单是一项（需求 0075）。 */
 interface HeaderAction {
   readonly icon: string;
   readonly label: string;
@@ -33,10 +33,11 @@ function statusAfterPress(card: CardState, pressed: CardStatus): CardStatus {
   return card.status === pressed ? 'normal' : pressed;
 }
 
-function useHeaderActions(
-  card: CardState,
-  isMaximized: boolean,
-): Record<OptionalHeaderButton, HeaderAction> {
+/** 卡片的那几个操作：新增页签、固定、悬浮、放大，各自的名字、图标、做法；标题栏和页签菜单共用这一份。 */
+export type CardButtonActions = Readonly<Record<OptionalHeaderButton, HeaderAction>>;
+
+/** 卡片的那几个操作（{@link CardButtonActions}），名字跟着卡的状态（固定了是「取消固定」）。 */
+export function useCardButtonActions(card: CardState, isMaximized: boolean): CardButtonActions {
   const text = useText(messages);
   const actions = useCardActions();
   const isPinned = card.status === PINNED;
@@ -77,13 +78,21 @@ export function CardHeaderButtons(props: {
   const text = useText(messages);
   const actions = useCardActions();
   const openMenu = useUi((state) => state.openMenu);
-  const byId = useHeaderActions(card, props.isMaximized);
+  const closeMenu = useUi((state) => state.closeMenu);
+  const openedBy = useUi((state) => state.menu?.opener);
+  const byId = useCardButtonActions(card, props.isMaximized);
   const { shown, folded } = fitHeaderButtons(props.width);
-  const openMore = (event: MouseEvent<HTMLElement>): void => {
+  // 「⋯」点一下开、再点一下关
+  const toggleMore = (event: MouseEvent<HTMLElement>): void => {
+    if (openedBy === event.currentTarget) {
+      closeMenu();
+      return;
+    }
     const bounds = event.currentTarget.getBoundingClientRect();
     openMenu({
       anchor: { x: bounds.left, y: bounds.bottom },
       label: text.moreActions,
+      opener: event.currentTarget,
       entries: VISUAL_ORDER.filter((id) => folded.includes(id)).map((id) => ({
         kind: 'item',
         id,
@@ -106,7 +115,7 @@ export function CardHeaderButtons(props: {
         />
       ))}
       {folded.length === 0 ? null : (
-        <IconButton icon={ICON_MORE} label={text.moreActions} aria-haspopup onClick={openMore} />
+        <IconButton icon={ICON_MORE} label={text.moreActions} aria-haspopup onClick={toggleMore} />
       )}
       <IconButton
         icon={ICON_CLOSE}

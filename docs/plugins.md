@@ -34,7 +34,7 @@ export function apply(ctx: Context): void {
 | 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                           | `plugins/agents`                        |
 | 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                             | `plugins/agents`                        |
 | 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改 | `plugins/agents`、`plugins/file-picker` |
-| 卡片标题栏的右键菜单             | 写在组件的 `menus` 里                                                   | `plugins/agents` 的对话卡               |
+| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                           | `plugins/agents` 的对话卡               |
 | 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`           | `plugins/agents`                        |
 | 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                       | `tests/fixtures/plugins/demo-settings`  |
 | 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                               | `plugins/file-picker`                   |
@@ -56,6 +56,22 @@ export function apply(ctx: Context): void {
 - **模型和视图分开。** 状态和操作都在模型里，视图只负责画；卡片、弹层、设置都是这样。
 - **出错只影响自己。** 一张卡的模型建不起来、视图画不出来，只在那一张里提示。
 - **只依赖 `@openatelier/sdk` 和 `@openatelier/ui`**（测试另加 `@openatelier/testkit`），不引用别的插件。要用别的插件的能力，走它放在 `ctx` 上的服务或者打开请求。
+
+## 右键菜单
+
+对着一个东西才有菜单，菜单里只列对它能做的事；没有东西的地方右键什么都不出，浏览器自带的菜单也不出（需求 0075）。
+
+- **页签的菜单由外壳拼，分三段**：卡片的操作（新增页签、联动设置…、固定、悬浮、放大）→ 这个页签自己的操作 → 关闭（关闭页签、关闭其他页签、关闭这张卡）。在页签上、标题栏空白处和按钮上点右键都是它（后两处是当前页签的）。中间那段就是组件 `menus` 里此刻该列的项：
+  - `group`：同一组的挨着写，跟上一项不同组时中间画一条分隔线；
+  - `when(state)`：这会儿列不列，跟这类东西无关的不列（比如没打开文件夹时，目录树只列「打开文件夹…」）；
+  - `isEnabled(state)`：这会儿能不能点，跟它有关、只是这会儿做不了的灰着；
+  - `shortcut`：同一个组件 `shortcuts` 里一条的 id，菜单右边写它生效的键；
+  - `isDanger`：删东西的（移到废纸篓）用红字。
+    `when`、`isEnabled` 出错只影响这一项：`when` 出错不列，`isEnabled` 出错灰着。
+- **卡片顶部栏只放外壳的按钮。** 组件自己的按钮放在内容的第一行（目录树把搜索、刷新放在根目录那一行），常用操作放进页签菜单的中间那段。
+- **内容里的菜单由组件自己出**，对着具体的东西（一行、一条消息），用 `@openatelier/ui` 的 `PopupMenu` 画，`target` 给被右键的那个元素：菜单开着时它描一圈线，选中不变，菜单只作用在它上面。内容里的空白处不出菜单。
+- **自己出了菜单就 `preventDefault`。** 外壳在 `document` 上收没人处理的右键、拦下浏览器的菜单；只 `stopPropagation` 不 `preventDefault`，外壳收不到，浏览器的菜单会弹出来。文字框里、选中的文字上暂时留着系统的菜单。
+- **写菜单项**：动词开头，八个字以内，同一件事在各处叫同一个名字（都叫「拷贝」，不混用「复制」）；点了还要再输入或再确认的，名字后面带「…」；常用的放上面，改名、删除这类改掉它本身的放最后一组；有快捷键的写上；子菜单最多一层；暂时做不了的用 `hint` 在右边写为什么。
 
 ## 加一个新的位置
 

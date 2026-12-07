@@ -6,6 +6,7 @@ import {
   activateTab,
   addTab,
   closeCard,
+  closeOtherTabs,
   closeTab,
   createCard,
   dropCard,
@@ -1125,6 +1126,39 @@ describe('closeTab', () => {
   test('页签不存在时报错', () => {
     expect(() =>
       closeTab(oneCardWithThreeTabs('a1'), { tabId: tabId('missing'), viewCol: 0 }),
+    ).toThrow('画布上没有页签 tab_missing');
+  });
+});
+
+describe('closeOtherTabs（需求 0075）', () => {
+  test('卡里只留这个页签，它成了当前页签；卡的位置不变，别的卡不动', () => {
+    const other = card({ name: 'b', rect: { col: 10, row: 0, w: 8, h: 6 }, tabs: ['b1', 'b2'] });
+    const before = canvas([
+      card({
+        name: 'a',
+        rect: { col: 0, row: 0, w: 8, h: 6 },
+        tabs: ['a1', 'a2', 'a3'],
+        active: 'a1',
+      }),
+      other,
+    ]);
+    const next = closeOtherTabs(before, { tabId: tabId('a2'), viewCol: 3 });
+    expect(tabNamesOf(next, 'a')).toEqual(['a2']);
+    expect(activeTabOf(next, 'a')).toBe(tabId('a2'));
+    expect(rectOf(next, 'a')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    expect(tabNamesOf(next, 'b')).toEqual(['b1', 'b2']);
+    expect(next.scrollCol).toBe(3);
+  });
+
+  test('卡里本来就只有它时什么都不变', () => {
+    const before = canvas([card({ name: 'a', rect: { col: 0, row: 0, w: 8, h: 6 } })]);
+    const next = closeOtherTabs(before, { tabId: tabId('a'), viewCol: 0 });
+    expect(tabNamesOf(next, 'a')).toEqual(['a']);
+  });
+
+  test('页签不存在时报错', () => {
+    expect(() =>
+      closeOtherTabs(oneCardWithThreeTabs('a1'), { tabId: tabId('missing'), viewCol: 0 }),
     ).toThrow('画布上没有页签 tab_missing');
   });
 });

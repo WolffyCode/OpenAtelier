@@ -31,10 +31,23 @@ export type CommandInvocation<Specs extends CommandSpecs> = {
   };
 }[keyof Specs & string];
 
-/** 加进卡片标题栏右键菜单的一项，菜单里显示 `title`，点了调一条命令。 */
-export type MenuContribution<Specs extends CommandSpecs> = CommandInvocation<Specs> & {
+/**
+ * 加进这个组件的页签右键菜单中间那段的一项（需求 0075），菜单里显示 `title`，点了调一条命令。
+ * `when`、`isEnabled` 写成方法：登记表按 `ComponentDefinition<unknown>` 存组件，函数属性的参数会让它存不进去。
+ */
+export type MenuContribution<State, Specs extends CommandSpecs> = CommandInvocation<Specs> & {
   readonly id: string;
   readonly title: DisplayText;
+  /** 同一组的挨着写；跟上一项不同组时，中间画一条分隔线。不写是默认组。 */
+  readonly group?: string | undefined;
+  /** 这会儿列不列；不写总列。跟这类东西无关的不列。 */
+  when?(state: State): boolean;
+  /** 这会儿能不能点；不写总能。跟它有关、只是这会儿做不了的灰着。 */
+  isEnabled?(state: State): boolean;
+  /** 同一个组件 `shortcuts` 里一条的 id：菜单右边写它生效的键，用户改了键跟着变。 */
+  readonly shortcut?: string | undefined;
+  /** 删东西的（移到废纸篓之类）：红字。 */
+  readonly isDanger?: boolean | undefined;
 };
 
 /**
@@ -68,7 +81,7 @@ export interface ComponentDefinition<State = unknown, Specs extends CommandSpecs
   readonly opens: OpensDeclaration;
   /** 能接哪些场景（场景 id）。 */
   readonly accepts: readonly string[];
-  readonly menus: readonly MenuContribution<Specs>[];
+  readonly menus: readonly MenuContribution<State, Specs>[];
   readonly shortcuts: readonly ShortcutContribution<Specs>[];
 }
 
@@ -83,7 +96,7 @@ export interface ComponentSpec<State, Specs extends CommandSpecs> {
   readonly opens?: OpensDeclaration;
   /** 非空时模型必须实现 `identity` 和标准命令 `reveal`（{@link REVEAL_COMMAND}）。 */
   readonly accepts?: readonly string[];
-  readonly menus?: readonly MenuContribution<Specs>[];
+  readonly menus?: readonly MenuContribution<State, Specs>[];
   readonly shortcuts?: readonly ShortcutContribution<Specs>[];
 }
 
@@ -122,6 +135,7 @@ export function defineComponent<State, Specs extends CommandSpecs>(
     `组件 ${spec.model.type} 的菜单项 id`,
   );
   assertShortcutContributions(shortcuts, spec.model);
+  assertMenuShortcutsDeclared(menus, shortcuts, spec.model.type);
   if (spec.defaultSize !== undefined) {
     assertDefaultSize(spec.defaultSize, `组件 ${spec.model.type}`);
   }
@@ -137,6 +151,18 @@ export function defineComponent<State, Specs extends CommandSpecs>(
     menus,
     shortcuts,
   };
+}
+
+function assertMenuShortcutsDeclared(
+  menus: readonly { readonly shortcut?: string | undefined }[],
+  shortcuts: readonly { readonly id: string }[],
+  componentId: string,
+): void {
+  const declared = new Set(shortcuts.map((shortcut) => shortcut.id));
+  const missing = menus.find((menu) => menu.shortcut !== undefined && !declared.has(menu.shortcut));
+  if (missing?.shortcut !== undefined) {
+    throw new Error(`${componentId} 的菜单项指向这个组件没声明的快捷键 ${missing.shortcut}`);
+  }
 }
 
 function assertCommandsExist<State, Specs extends CommandSpecs>(
