@@ -41,10 +41,10 @@
 ### sdk：声明和接口
 
 - `defineState({ name, version, schema })`、`StateDefinition`、`StateStore`（`ctx.state`）。`ctx.state` 挂在 `Context` 上的声明写在 `registries.ts`；`state` 登记进 `PLUGIN_SERVICES`（两半都有，风险 `safe`）。
-- 默认值是 `schema` 顶层 `.default(…)` 写的那个值按声明过一遍之后的样子。`defineState` 定义时查四样：名字、版本、有没有默认值、默认值能不能原样存成 JSON。最后一样是「存下来再按声明读一遍，存下来的还是原来那样」：`z.date()` 这种存成字符串、再读就不合声明的不要。不对当场抛错，跟 `defineConfig` 一样。
+- 默认值是 `schema` 顶层 `.default(…)` 写的那个值按声明过一遍之后的样子。`defineState` 定义时查四样：名字（写法，以及最长 200 个字符——它就是 host 上的文件名，写盘时的临时文件名还要长 46 个字符）、版本、有没有默认值、默认值能不能原样存成 JSON。最后一样是「存下来再按声明读一遍，存下来的还是原来那样」：`z.date()` 这种存成字符串、再读就不合声明的不要。不对当场抛错，跟 `defineConfig` 一样。造出来的声明是冻结的：造好以后不能把名字改成能跑出目录的样子。
 - 声明放在插件 `src/shared/index.ts`，导出名 `states`（一个数组），两半 import 同一份当键。声明里没有插件 id；`isStatesDeclaration` 查这个导出写得对不对（数组、都是 `defineState` 造的、名字不重复）。
 - 读值、校验新值的纯函数 host 和客户端共用一份：`readStoredState`（host 读文件里的那份）、`readStateValue`（收 host 的快照）、`parseStateValue`（校验 updater 交回的新值）。
-- `get` 值没变时每次返回同一个冻结的对象：声明自己带一个读取器，同一份 JSON 只解析、冻结一次（React 的 `useSyncExternalStore` 要求快照的引用不变，每次给新对象会无限重画）。冻结以后调用方改不动它，整份换只能走 `update`。
+- `get` 值没变时每次返回同一个冻结的对象：声明自己带一个读取器，同一份 JSON 只解析、冻结一次（React 的 `useSyncExternalStore` 要求快照的引用不变，每次给新对象会无限重画）。冻结以后调用方改不动它，整份换只能走 `update`。客户端收下 host 的快照时，值的文字没变就留着手里的那一份对象、只换 revision，`get` 给的还是同一个对象。
 - `update(声明, updater)`：updater 同步，拿到现在的值，返回新的值。新的值**先过一遍 JSON**（`undefined` 的项丢掉；循环、BigInt 过不了），**再**按声明校验，最后量大小。发出去、存下来的都是过完 JSON 的原值，不是 schema 解析出来的东西。updater 可能被重复跑（见「客户端」），不能有副作用。
 - `watch(声明, listener)`：值变了就调 `listener`，由调用方再 `get`；返回取消的函数。
 
@@ -60,33 +60,35 @@
 
 - `plugin` 由客户端框架填（见「客户端」），host 查这个插件装着、该跑、声明过这个名字，查不到回 `NOT_FOUND`。「该跑」跟 0109 的配置登记是同一个意思：启用着、清单能装、不是安全模式下的第三方；跟后台半起没起好无关。
 - 值的大小上限归协议管：`STATE_VALUE_MAX_BYTES`（1,048,576 字节）和量法 `stateValueBytes`（值的 JSON 文本按 UTF-8 算，不包文件外面那层）。`update` 的入参 schema 用它做检查，客户端发出前就拦下；host 上后台半的 `update` 调同一个函数。只在写的时候查，读文件不查。
-- 状态名的写法（`isStateName`、`stateNameSchema`）放 `protocol`，sdk 的 `defineState` 用同一份：协议不能依赖 sdk。
+- 状态名的写法（`isStateName`、`stateNameSchema`）和长度上限（`STATE_NAME_MAX_LENGTH`，200 个字符）放 `protocol`，sdk 的 `defineState` 和 host 登记时都用同一份：协议不能依赖 sdk。
 
 ### host-core：`src/state/`
 
 - **文件**：`$OPENATELIER_HOME/state/<插件 id>/<名字>.json`，内容 `{ version, revision, value }`。`revision` 存在文件里，host 重启不归零。
 - **读**：登记时把声明的每一份读进内存，后台半起之前就读好了（`get` 是同步的）。读不了、不是合法的 JSON、不是这个样子（`revision` 不是非负整数也算）、`version` 跟声明不一样、`value` 不合声明，都记一条日志、用默认值；文件不动，下一次 `update` 整份覆盖。`revision` 读得出来就照用：读不懂的那份文件还在，拿着旧快照来改的要比较不过才对。没存过不算错、不记日志、不建文件。
-- **写**：同一份状态的写排成一队。先写同目录的临时文件（0600）再改名，目录没有就建（0700）；写成了才换内存里的值、`revision` 加一、通知监听的和 `changes` 的订阅方。写失败的错误交给调用方（系统错误翻成协议的错误码，没权限是 `PERMISSION_DENIED`），内存里的值不变，也不通知。
-- **后台半里的调用**：按调用方的 fiber 认插件，交给插件服务的 `identityOf`——跟 0109 的 `ctx.config` 是同一个入口，构造时必须传，没有默认放行；认不出（核心代码、测试里直接装的模块）回 `PERMISSION_DENIED`。后台半的 `update` 里 updater 在队里跑，拿到的一定是现在的值，不用重试。
-- **登记**：0109 里管插件 `shared/` 的那个类（原来的 `PluginConfig`）改成 `PluginShared`，一次读 `shared`、两样各管各的：`config` 交给配置服务，`states` 交给状态服务；登记完了才起后台半。停用就撤，文件留着。`states` 写坏了记 `invalid-manifest`（`field: 'states'`），这一份不登记，插件照装；`defineState` 在定义时抛错发生在读 `shared` 的时候，照 0109 记 `load-failed`。
+- **写**：同一份状态的写排成一队。先写同目录的临时文件（0600）再改名；所在的目录（`state/`、`state/<插件 id>/`）没有就建（0700），但不连更上级一起建——数据目录要是没了，不替用户又建出来一个（跟配置文件一样）。写成了才换内存里的值、`revision` 加一、通知监听的和 `changes` 的订阅方；一个监听抛错只记日志，不让它把这一次改动报成失败，后面的监听照常收到。写失败的错误交给调用方（系统错误翻成协议的错误码，没权限是 `PERMISSION_DENIED`），内存里的值不变，也不通知。
+- **后台半里的调用**：按调用方的 fiber 认插件，交给插件服务的 `identityOf`——跟 0109 的 `ctx.config` 是同一个入口，构造时必须传，没有默认放行；认不出（核心代码、测试里直接装的模块）回 `PERMISSION_DENIED`。后台半的 `update` 里 updater 在队里跑，拿到的一定是现在的值，不用重试。调用方拿来的声明必须是登记的那一份（同一个对象，或者版本和规则都一样，`isSameState`）：同名但版本或规则不同的另一份回 `NOT_FOUND`，不然会读按调用方的、写按登记的。
+- **登记**：0109 里管插件 `shared/` 的那个类（原来的 `PluginConfig`）改成 `PluginShared`，一次读 `shared`、两样各管各的：`config` 交给配置服务，`states` 交给状态服务；登记完了才起后台半。停用就撤，文件留着。登记这个边界上再查一遍插件 id 和状态名的写法（它们会拼进文件路径），不合的拒绝、不建目录、不写文件。`states` 写坏了记 `invalid-manifest`（`field: 'states'`），这一份不登记，插件照装。`shared` 本身读不出来（import 抛错，`defineConfig`、`defineState` 在定义时就抛错都算）记 `load-failed`（`field: 'shared'`），两样都谈不上登记。
+- **重新加载**：只重来登记失败的那一样，登记好了的不撤——0109 定的是「重新加载不撤分类」，撤了订阅方会被重置一次；`shared` 读出来了、只是某一样登记不上的，不再读第二遍（Node 的 `import` 有缓存，重读拿到的是同一个模块）。`shared` 本身读不出来的才再读一次。
+- **协议那头的 `changes`**：先找条目再听撤销。没登记的带着 `NOT_FOUND` 关掉，不在撤销监听里留下东西。
 - **不盯外部的改动**：host 跑着的时候有人手改、删了状态文件，要到下一次写或者重启才生效。
 
 ### client-core：`src/state/`
 
 - `StateService`（`ctx.state`）跟着本机 host，用到哪一份就建哪一条、订哪一条，跟 `ConfigService` 一样；每条按「插件 id + 状态名」分，记着声明、存着的 JSON 和 revision。构造时必须传身份表：页面入口先建一张 `PluginRoster`，同时交给工作台、配置服务和它（0109 的接法）。
-- **归属**：按调用方的 fiber 认插件，交给 `PluginRoster.identityOf`，就是 0109 已经做的那条路（插件的前端半、页签、设置卡、弹层的模型都认得到），不另造身份表；拿到插件 id 填进协议请求。认不出回 `PERMISSION_DENIED`。
+- **归属**：按调用方的 fiber 认插件，交给 `PluginRoster.identityOf`，就是 0109 已经做的那条路（插件的前端半、页签、设置卡、弹层的模型都认得到），不另造身份表；拿到插件 id 填进协议请求。认不出回 `PERMISSION_DENIED`。同一个状态名在一个插件里只能有一份声明：拿来版本或规则不同的另一份回 `NOT_FOUND`（`isSameState`，跟 host 同一个判断）；内容相同、只是不是同一个对象的（比如热重载以后）照常用。
 - **本地那份**：平台接口 `StateCache`——`lastHostId()`、`setLastHostId(hostId)` 记上次跟着的本机 host，`read(位置)`、`write(位置, 那份)` 按位置存（位置是 hostId、插件 id、状态名）。留下的只有 `{ version, value }`，**不存 revision**。浏览器实现在 `apps/web/src/storage/state-cache.ts`，放 `localStorage`：`get` 要同步读，IndexedDB 只能异步读。
-- **跟着本机 host**：连上以后以 host 的为准，值跟留着的不一样才写缓存；本机 host 的 id 变了（换了数据目录），每一条换成新那一台留在缓存里的值、重新订。
+- **跟着本机 host**：连上以后以 host 的为准，值跟留着的不一样才写缓存；本机 host 的 id 变了（换了数据目录），每一条换成新那一台留在缓存里的值、重新订。连接不在线（断开、等着重连、正在连）时手里的 revision 丢掉、值留着给 `get` 用：那是上一条连接给的，不能拿到下一条连接去比。
 - **刚打开页面**：还不知道本机 host 是谁，`get` 按 `lastHostId()` 那台留下的值给；没有记录（第一次打开）、或者那台没留过这一份，就是默认值——缓存按 host 分开，不能猜一台去读。收到 `welcome` 知道是谁了：跟上次的同一台就照常等话题开场；换了一台，手上的值换成那台的缓存，跟刚才给出去的不一样就通知。
-- **`update`**：`expectedRevision` 只来自这次连接里 host 给的快照（开场或增量）。手里还没有（话题没开场）就先 `get` 一次。拿手里的值跑 updater、校验，带着 `expectedRevision` 发出去。回了 `CONFLICT` 就 `get` 最新的换上手里的，重跑 updater 再发，最多重跑 3 次（请求最多 4 次），还冲突抛一个 `CONFLICT`。host 给的快照（开场、增量、`get` 的回答）一律认，不跟手里的比 revision：host 那边的文件被删过、重新从 0 数的时候，手里的 revision 反而大；同一条连接上的帧是有序的，回答不会比先收到的变化旧。成功后直接换上手里的值，返回时 `get` 已经是新值；随后 `changes` 推来的是同一份，不重复通知。没连上本机 host 回 `UNAVAILABLE`，不攒离线的写。
-- **`watch`**：登记是调用方 fiber 上的副作用，调用方的上下文销毁（插件卸掉、模型销毁）时自动退订；返回的函数也能手动退订。
-- **订阅被 host 关掉**（`NOT_FOUND`，那边的插件停用了）：先放下；调用方再 `watch`、或者 `update` 的时候重新订。
+- **`update`**：本机连接不在线时当场回 `UNAVAILABLE`，不让连接层把请求攒到重连以后（离线的写不积压）。`expectedRevision` 只来自现在这条连接里 host 给的快照（开场、增量，或者 `get` 的回答）。手里还没有——话题没开场，或者断线重连以后新开场还没到——就先 `get` 一次。拿手里的值跑 updater、校验，带着 `expectedRevision` 发出去。回了 `CONFLICT` 就 `get` 最新的换上手里的，重跑 updater 再发，最多重跑 3 次（请求最多 4 次），还冲突抛一个 `CONFLICT`。host 给的快照一律认，不跟手里的比 revision：host 那边的文件被删过、重新从 0 数的时候，手里的 revision 反而更大；同一条连接上的帧是有序的，先收到的变化不会比后来的回答新。成功后直接换上手里的值，返回时 `get` 已经是新值。
+- **`watch`**：值变了才调 `listener`（revision 变了不算，插件看不到它）。登记是调用方 fiber 上的副作用，调用方的上下文销毁（插件卸掉、模型销毁）时自动退订；返回的函数也能手动退订。一个监听抛错只记日志，不影响写的结果，别的监听照常收到。
+- **订阅被 host 关掉**（`NOT_FOUND`，那边的插件停用了）：把这条订阅连同连接层里的登记一起撤掉——不然重连时连接层会把被拒过的再订一遍，越攒越多。之后调用方再 `watch`、或者 `update` 的时候重新订。
 
 ### 示例
 
 `tests/fixtures/plugins/demo-backend/`：`src/shared/index.ts` 导出 `states`，里面一份 `count`（非负整数，默认 0）；后台半 `inject` 加上 `state`，`increment` 改成 `ctx.state.update(countState, (count) => count + 1)`，话题的开场读 `ctx.state.get`，`watch` 这份状态、变了就推给订阅方。原来数放在内存里，插件一停就没；现在停用再启用、host 重启都还在。前端半归 0112，这里不动。
 
-`apps/host/src/plugins.test.ts` 里「停用……启用回来又起好」原来断言启用后计数回到 1：行为是有意变的，改成接着停用前的数往上加。
+`apps/host/src/plugins.test.ts` 里「停用……启用回来又起好」原来断言启用后计数回到 1：行为是有意变的，改成停用前记下数、启用后读到的还是它、加一接着往上。
 
 ### 考虑过、没选的
 
@@ -121,7 +123,19 @@
 | `state` 在 `PLUGIN_SERVICES` 里的风险是 `safe`，插件接口级别不变（1）                                   | 改的只是插件自己的数据；第 1 级在第一次送 beta 时冻结（设计第 3.9 节）                                                                                                                                                                                 |
 | testkit 的 `TestServices` 加一项 `state`                                                                | 插件作者单测用 `ctx.state` 的模型时得能给它一个假的                                                                                                                                                                                                    |
 | 示例只改 `demo-backend` 的后台半和 `src/shared/`                                                        | 前端半归 0112                                                                                                                                                                                                                                          |
-| 本分支只跑相关单测、单条端到端和 `pnpm check:quick`                                                     | 合并和其余检查由集成方跑                                                                                                                                                                                                                               |
+| 重新加载只重来登记失败的那一样，登记好了的不撤；`shared` 本身读不出来的才再读一次                       | 0109 定的是「重新加载不撤分类」，撤了订阅方会被重置一次；Node 的 `import` 有缓存，全量重来修不好任何东西                                                                                                                                               |
+| `shared` 本身读不出来记 `load-failed`、`field: 'shared'`（0109 原来写的是 `config`）                    | 这个模块现在装着两样声明，不只是配置；界面只按错误码查字典，不受影响                                                                                                                                                                                   |
+| 造出来的声明是冻结的；状态名最长 200 个字符；host 登记时在边界上再查一遍插件 id 和状态名                | 它们会拼进文件路径，是唯一的一道防线；写盘时临时文件名比正式文件名长 46 个字符                                                                                                                                                                         |
+| 调用方拿来的声明不是登记的那一份（版本或规则不同）回 `NOT_FOUND`；内容相同的另一个对象照常用            | 不然读按调用方的、写按登记的；热重载以后同一个 `shared/` 模块会给出新的对象                                                                                                                                                                            |
+| 客户端不在线（断开、正在重连）时 `update` 当场回 `UNAVAILABLE`，不让连接层攒到重连以后                  | 设计定的是离线的写不积压；用例核过「正在连」的时候也是当场回                                                                                                                                                                                           |
+| 断开一次就丢掉手里的 revision，重连以后先向 host 要现在的样子                                           | 验收第 5 条：`expectedRevision` 只来自现在这条连接；上一条连接的 revision 可能已经被别的窗口用过了                                                                                                                                                     |
+| 监听抛错只记日志，不影响写的结果                                                                        | 通知发生在写盘之后，不能让一次写成的改动报成失败，调用方重试会重复加                                                                                                                                                                                   |
+| 状态文件所在的目录不连更上级一起建                                                                      | 跟 0109 的配置文件一样：数据目录没了，不替用户又建出来一个                                                                                                                                                                                             |
+| 不做：`createHost` 里抽出来的 `provideCoreServices`、页面入口 `startHosts` 交出去却没人用的 `state`     | 前者是因为 `createHost` 超过 lint 的 60 行，挑了最自成一块的那段抽出去；后者是 lint 的 `no-new` 不许只为副作用 `new`，跟同一个函数里 `conversations` 的写法一样。都能改，但要动 0109 也在动的装配代码，这次不动                                        |
+| 不做：`StateFileRead` / `STATE_FILES` 跟配置的 `ConfigFileRead` / `CONFIG_FILES` 结构重复               | 审核的意见是留到后面合成一处。建目录的函数这次已经提成 `fs/ensure-private-directory.ts`                                                                                                                                                                |
+| 不做：testkit 里内存版的假 `ctx.state`                                                                  | 按方案 A；`TestServices.state` 已经能让插件作者自己塞一个假的                                                                                                                                                                                          |
+| 已知：状态文件写盘不做 fsync                                                                            | 跟 0109 的配置写盘一样；断电时可能回到上一次写之前的样子                                                                                                                                                                                               |
+| 本分支只跑定向单测、定向端到端和各项静态检查；快检只在审核修复之前的代码上跑过一次                      | 修复之后按协调方的决定不再跑快检，合并时由 `pnpm check:merge` 做最终验证                                                                                                                                                                               |
 
 ## 验收记录
 
