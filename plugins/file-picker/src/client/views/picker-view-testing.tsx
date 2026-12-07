@@ -2,7 +2,7 @@
 import '@openatelier/ui/theme.css';
 import type { PickOptions } from '@openatelier/sdk';
 import { manyFiles, type FakeEntrySpec } from '@openatelier/testkit';
-import { darkTheme, LocaleProvider, StandaloneShortcutScope } from '@openatelier/ui';
+import { themeTokens, LocaleProvider, StandaloneShortcutScope } from '@openatelier/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
@@ -72,7 +72,7 @@ export async function showPicker(options: Partial<PickOptions> = {}, setup: Pick
             isFocused
             isActive
             isReadOnly={false}
-            theme={darkTheme}
+            theme={themeTokens}
             platform={PLATFORM}
           />
         </StandaloneShortcutScope>

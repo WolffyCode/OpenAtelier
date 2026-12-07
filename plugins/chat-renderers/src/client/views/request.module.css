@@ -84,7 +84,7 @@
   padding: 9px 12px;
   border-radius: 9px;
   background: #1c1f24;
-  font: 12.5px/1.6 var(--oa-font-mono);
+  font: 12.5px/1.6 var(--oa-font-code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -250,7 +250,7 @@
 
 .optionKey {
   color: var(--oa-fg-xmuted);
-  font: 11px/20px var(--oa-font-mono);
+  font: 11px/20px var(--oa-font-code);
 }
 
 .other {
@@ -271,6 +271,6 @@
 .path {
   margin-bottom: 4px;
   color: #c9d1dc;
-  font: 12px/1.6 var(--oa-font-mono);
+  font: 12px/1.6 var(--oa-font-code);
   overflow-wrap: anywhere;
 }

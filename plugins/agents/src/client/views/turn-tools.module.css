@@ -216,7 +216,7 @@
   min-width: 0;
   overflow: hidden;
   color: #c9d1dc;
-  font: 12px/1.5 var(--oa-font-mono);
+  font: 12px/1.5 var(--oa-font-code);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

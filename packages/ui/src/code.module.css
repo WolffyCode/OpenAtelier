@@ -36,7 +36,7 @@
   margin: 0;
   overflow: auto;
   color: #c9d1dc;
-  font: 12px/1.65 var(--oa-font-mono);
+  font: 12px/1.65 var(--oa-font-code);
   tab-size: 2;
 }
 

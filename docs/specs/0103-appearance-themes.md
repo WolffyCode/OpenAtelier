@@ -48,7 +48,7 @@
 ### 令牌和门禁
 
 - [ ] 颜色令牌按「用在哪」起名，约 80 个，见「设计」；`theme.css` 只留不随主题变的常量（间距、圆角、动效）和全局规则。
-- [ ] 改名一次做完，整个仓库不留旧名：`--oa-font-size` → `--oa-text-base`，`--oa-font-size-small` → `--oa-text-sm`，`--oa-font-mono` → `--oa-font-code`，`--oa-highlight` → `--oa-wash-2`，`--oa-surface1`～`4` 按用途改，删掉没人用的 `--oa-page`、`--oa-surface0`；`@openatelier/ui` 的 `darkTheme` 改名 `themeTokens`。改名后深色下看起来跟原来一样。
+- [ ] 改名一次做完，整个仓库不留旧名：`--oa-font-size` → `--oa-text-base`，`--oa-font-size-small` → `--oa-text-sm`，`--oa-font-mono` → `--oa-font-code`，`--oa-highlight` → `--oa-wash-2`，`--oa-surface1`～`4` 按用途改，删掉没人用的 `--oa-page`、`--oa-surface0`；`@openatelier/ui` 的 `darkTheme` 改名 `themeTokens`。改名后深色下看起来跟原来一样，只有原来用 `--oa-surface1`、`--oa-surface2` 的三处换成用途相近的 `wash-1`、`code-surface`，颜色差一点。
 - [ ] 新门禁 `pnpm check:style-tokens`，进 `pnpm check` 的静态检查：样式里写死的颜色（`#hex`、`rgb()`、`rgba()`、`hsl()`、`hsla()`、`white`、`black`）和字号（`font-size`、`font` 简写里的 `px`、`em`、`rem`），TS 里写成字符串的颜色，都报出来；现在仓库里所有写死处按文件记进基线表 `scripts/style-tokens-baseline.json`，只许往下降（多了失败，少了也失败并提示把基线改小），新文件一处都不许有。收这些写死处的是需求 0105（外壳、`ui`、设置页签、示例卡片）和各插件自己的线。
 
 ## 已定的默认
@@ -160,6 +160,10 @@ export interface AppearanceService {
 
 - `darkTheme` 改名 `themeTokens`，里面的变量名跟着改。
 - `theme.css` 只留常量和全局规则。
+
+### 测试
+
+组件测试不起整个页面，没人贴外观；浏览器测试项目的 `setupFiles` 先贴一份默认外观（`packages/testkit/src/default-appearance.ts`：深色，界面 16、内容 14、代码 14），跟第一次打开看到的一样。为此 `client-core` 导出 `BUILT_IN_THEMES`、`resolveAppearance`，给 `testkit` 用。
 
 ### host-core
 

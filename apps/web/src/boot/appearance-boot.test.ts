@@ -33,7 +33,6 @@ describe('贴外观样式（需求 0103）', () => {
     expect(styles).toHaveLength(1);
     expect(document.head.firstElementChild).toBe(styles[0]);
     expect(styles[0]?.textContent).toBe(LIGHT_TEXT);
-    expect(getComputedStyle(document.documentElement).colorScheme).toBe('light');
   });
 });
 

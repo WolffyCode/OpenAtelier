@@ -1322,7 +1322,7 @@
 }
 
 .statusPath {
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   font-size: 11.5px;
   color: #c9d1dc;
 }

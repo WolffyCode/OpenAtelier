@@ -10,7 +10,7 @@ import { LocaleProvider, useDisplayText, useText } from './i18n.tsx';
 import type { MarkdownTable } from './markdown-table.ts';
 import { Markdown, type MarkdownCodeProps, type MarkdownParts } from './markdown.tsx';
 import { subtleScrollbar } from './scrollbar.ts';
-import { darkTheme } from './theme.ts';
+import { themeTokens } from './theme.ts';
 import { UnifiedDiff } from './unified-diff.tsx';
 import { useModelState } from './use-model-state.ts';
 import { webView, webViewComponentOf, type ViewProps } from './web-view.ts';
@@ -255,9 +255,9 @@ describe('视图槽', () => {
   });
 
   test('主题 token 都是 CSS 变量：换主题时视图不用重画', () => {
-    expect(darkTheme.color.accent).toBe('var(--oa-accent-bright)');
-    expect(darkTheme.font.size).toBe('var(--oa-font-size)');
-    expect(darkTheme.radius).toBe('var(--oa-radius)');
+    expect(themeTokens.color.accent).toBe('var(--oa-accent-bright)');
+    expect(themeTokens.font.size).toBe('var(--oa-text-base)');
+    expect(themeTokens.radius).toBe('var(--oa-radius)');
   });
 });
 

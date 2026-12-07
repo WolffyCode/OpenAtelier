@@ -19,7 +19,7 @@ import {
 } from '@openatelier/testkit';
 import {
   chatItemView,
-  darkTheme,
+  themeTokens,
   LocaleProvider,
   pendingRequestView,
   requestKeyProps,
@@ -172,7 +172,7 @@ async function showChat(
           isFocused
           isActive
           isReadOnly={options.isReadOnly ?? false}
-          theme={darkTheme}
+          theme={themeTokens}
           platform={PLATFORM}
         />,
         model,

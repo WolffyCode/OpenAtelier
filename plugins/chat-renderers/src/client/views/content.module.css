@@ -23,7 +23,7 @@
 .fileTag {
   background: rgba(97, 175, 239, 0.1);
   color: #b7d8f8;
-  font: 12px/1.5 var(--oa-font-mono);
+  font: 12px/1.5 var(--oa-font-code);
 }
 
 .fileTag:hover:enabled {
@@ -123,7 +123,7 @@ a.source:hover {
 
 .file {
   padding: 2px 11px;
-  font: 12px/1.6 var(--oa-font-mono);
+  font: 12px/1.6 var(--oa-font-code);
 }
 
 /* 放不下时省略前面的目录，文件名总看得见 */
@@ -181,7 +181,7 @@ a.source:hover {
   border-radius: 9px;
   background: #1e2227;
   color: #c9d1dc;
-  font: 12px/1.75 var(--oa-font-mono);
+  font: 12px/1.75 var(--oa-font-code);
 }
 
 .jsonTitle {

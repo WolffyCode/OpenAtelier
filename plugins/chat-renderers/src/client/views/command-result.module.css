@@ -40,7 +40,7 @@
   grid-template-columns: auto 1fr;
   gap: 2px 12px;
   margin: 6px 0 0;
-  font: 12px/1.65 var(--oa-font-mono);
+  font: 12px/1.65 var(--oa-font-code);
 }
 
 .values dt {
@@ -67,7 +67,7 @@
   padding: 0 12px 9px 34px;
   overflow: auto;
   color: #ffc2ba;
-  font: 12.5px/1.6 var(--oa-font-mono);
+  font: 12.5px/1.6 var(--oa-font-code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -100,7 +100,7 @@
   box-sizing: border-box;
   padding: 3px 12px 3px 34px;
   color: var(--oa-fg-xmuted);
-  font: 12px/1.6 var(--oa-font-mono);
+  font: 12px/1.6 var(--oa-font-code);
   text-align: left;
 }
 

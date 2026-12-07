@@ -27,7 +27,7 @@
 }
 /* 框外面那个元素有焦点：画布的卡、设置的卡都这样标 */
 [data-focused='true'] > .inner {
-  border-color: var(--oa-surface4);
+  border-color: var(--oa-outline);
 }
 .card[data-status='pinned'] .inner {
   border-color: color-mix(in srgb, var(--oa-accent-bright) 40%, var(--oa-card-border));
@@ -54,7 +54,7 @@
 /* 拖着的卡几乎不透明：底下卡的字透上来看着乱（需求 0013） */
 .card[data-lifted='true'] .inner {
   box-shadow: var(--oa-shadow-pop);
-  border-color: var(--oa-surface4);
+  border-color: var(--oa-outline);
   opacity: 0.94;
 }
 .card[data-resizing='true'] {
@@ -233,7 +233,7 @@
   opacity: 1;
 }
 .tabClose:hover {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 .tabInsertion {
@@ -276,7 +276,7 @@
   color: var(--oa-warning);
 }
 .noticeDetail {
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   font-size: 11.5px;
   color: var(--oa-fg-xmuted);
 }
