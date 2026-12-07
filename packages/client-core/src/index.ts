@@ -4,6 +4,8 @@ export {
   type ColorSchemeSource,
 } from './appearance/appearance-service.ts';
 export { appearanceStyleText } from './appearance/appearance-style.ts';
+export { BUILT_IN_THEMES } from './appearance/built-in-themes.ts';
+export { resolveAppearance, type AppearanceInput } from './appearance/resolve-appearance.ts';
 export {
   ConfigService,
   type ConfigCache,

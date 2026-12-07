@@ -14,7 +14,7 @@ const NAV_CARD_COUNT = 1;
 // 上下各留一点，不盖住「这一屏」那个玻璃框的边
 const BLOCK_SPAN = { top: 0.12, height: 0.76 } as const;
 // 搜索结果不属于哪个页签，画成灰的
-const NO_TAB_COLOR = 'var(--oa-surface4)';
+const NO_TAB_COLOR = 'var(--oa-outline)';
 
 /** 设置开着时的状态栏：缩略图画的是这一排卡，颜色是页签的；第一张卡一直钉着，不画。 */
 export function SettingsStatusBar(props: {

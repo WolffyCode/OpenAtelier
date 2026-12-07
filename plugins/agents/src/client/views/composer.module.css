@@ -232,7 +232,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oa-fg-xmuted);
-  font: 11.5px var(--oa-font-mono);
+  font: 11.5px var(--oa-font-code);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -376,7 +376,7 @@
   min-height: 20px;
   padding: 0 10px;
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 
 .fixedPlace {

@@ -49,16 +49,16 @@
 }
 
 .markdown code {
-  background: var(--oa-surface2);
+  background: var(--oa-code-surface);
   border-radius: 4px;
   padding: 1px 5px;
-  font-family: var(--oa-font-mono);
-  font-size: var(--oa-font-size-small);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
 }
 
 .markdown blockquote {
   padding-left: 10px;
-  border-left: 2px solid var(--oa-surface3);
+  border-left: 2px solid var(--oa-border-strong);
   color: var(--oa-fg-muted);
 }
 
@@ -68,7 +68,7 @@
 
 .markdown th,
 .markdown td {
-  border: 1px solid var(--oa-surface3);
+  border: 1px solid var(--oa-border-strong);
   padding: 3px 8px;
 }
 

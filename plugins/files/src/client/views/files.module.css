@@ -6,7 +6,7 @@
   min-height: 0;
   color: var(--oa-fg);
   font-family: var(--oa-font-ui);
-  font-size: var(--oa-font-size);
+  font-size: var(--oa-text-base);
   user-select: none;
 }
 
@@ -55,7 +55,7 @@
 .recentsTitle {
   padding: 0 8px 4px;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .recentList {
   margin: 0;
@@ -112,7 +112,7 @@
 .recentPath,
 .recentTime {
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .recentTime {
   flex: none;
@@ -186,7 +186,7 @@
   background: var(--oa-field);
   color: var(--oa-fg);
   font: inherit;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .searchBox:focus {
   border-color: rgba(91, 156, 246, 0.7);
@@ -216,7 +216,7 @@
   flex: none;
   padding: 2px 12px 6px;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .hit {
   border-radius: 2px;
@@ -257,7 +257,7 @@
   cursor: default;
 }
 .row:hover {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
 }
 .row[data-selected='true'] {
   background: rgba(255, 255, 255, 0.1);
@@ -361,7 +361,7 @@
   background: var(--oa-popover);
   box-shadow: var(--oa-shadow-pop);
   color: var(--oa-fg);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
@@ -378,7 +378,7 @@
   flex: none;
   padding: 2px 12px 6px;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   opacity: 0;
   animation: appear 0s linear 0.3s forwards;
 }
@@ -421,7 +421,7 @@
   border-radius: 4px;
   background: var(--oa-danger-strong);
   color: var(--oa-fg);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   white-space: normal;
 }
 
@@ -436,7 +436,7 @@
   border-radius: 5px;
   background: rgba(239, 68, 68, 0.14);
   color: var(--oa-fg);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   user-select: text;
 }
 .noticeText {
@@ -455,7 +455,7 @@
   border-radius: 5px;
   background: rgba(53, 116, 240, 0.14);
   color: var(--oa-fg);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .questionText {
   flex-basis: 100%;
@@ -486,7 +486,7 @@
   cursor: pointer;
 }
 .stickyRow:hover {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
 }
 
 .loadingRoot {
@@ -503,14 +503,14 @@
   min-height: 0;
   color: var(--oa-fg);
   font-family: var(--oa-font-ui);
-  font-size: var(--oa-font-size);
+  font-size: var(--oa-text-base);
 }
 .textNotice {
   flex: none;
   padding: 6px 12px;
   border-bottom: 1px solid var(--oa-border);
   color: var(--oa-warning);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .textScroller {
   position: relative;
@@ -527,7 +527,7 @@
   left: 0;
   height: 18px;
   padding: 0 12px;
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   font-size: 12px;
   line-height: 18px;
   white-space: pre;
@@ -541,7 +541,7 @@
   max-height: min(480px, 70vh);
   color: var(--oa-fg);
   font-family: var(--oa-font-ui);
-  font-size: var(--oa-font-size);
+  font-size: var(--oa-text-base);
 }
 .quickNoFolder {
   padding: 18px 20px;
@@ -574,7 +574,7 @@
   max-width: 40%;
   overflow: hidden;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -602,13 +602,13 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   text-overflow: ellipsis;
 }
 .quickRecent {
   flex: none;
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .quickFooter {
   display: flex;
@@ -618,7 +618,7 @@
   padding: 6px 12px;
   border-top: 1px solid var(--oa-border);
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .quickStatus {
   overflow: hidden;

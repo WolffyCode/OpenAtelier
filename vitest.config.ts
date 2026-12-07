@@ -15,6 +15,8 @@ const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
 // 存储和编辑锁的浏览器实现（IndexedDB、Web Locks）在 WebKit 里再跑一遍（需求 0004）；整个浏览器项目都
 // 加上 WebKit 太重，只加这一个目录
 const WEBKIT_TEST_FILES = ['apps/web/src/storage/**/*.test.ts'];
+// 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）
+const BROWSER_SETUP_FILES = ['packages/testkit/src/default-appearance.ts'];
 // 只在 host 进程（Node）里跑的代码，以及仓库脚本
 const NODE_TEST_FILES = [
   'packages/host-core/src/**/*.test.ts',
@@ -43,6 +45,7 @@ function browserProject(
       name,
       include,
       exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
+      setupFiles: BROWSER_SETUP_FILES,
       browser: {
         enabled: true,
         provider: playwright(),

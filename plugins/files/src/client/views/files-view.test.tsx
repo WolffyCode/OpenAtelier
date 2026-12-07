@@ -3,7 +3,7 @@ import '@openatelier/ui/theme.css';
 import type { ModelHandle, OverlayService } from '@openatelier/sdk';
 import { createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
 import {
-  darkTheme,
+  themeTokens,
   LocaleProvider,
   StandaloneShortcutScope,
   type ViewProps,
@@ -65,7 +65,7 @@ function show<Handle extends ModelHandle>(
             isFocused
             isActive
             isReadOnly={false}
-            theme={darkTheme}
+            theme={themeTokens}
             platform={PLATFORM}
           />
         </StandaloneShortcutScope>

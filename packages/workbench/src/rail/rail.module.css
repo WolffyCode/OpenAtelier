@@ -62,7 +62,7 @@
 }
 .button:hover,
 .button[aria-expanded='true'] {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 .button:active {

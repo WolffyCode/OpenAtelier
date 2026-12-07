@@ -21,12 +21,12 @@
 }
 .aside {
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .sectionTitle {
   margin: 0;
   padding: 16px 18px 5px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   font-weight: 400;
   color: var(--oa-fg-muted);
 }
@@ -58,7 +58,7 @@
 }
 .rowDescription {
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
 }
 .rowEnd {
   display: flex;
@@ -105,7 +105,7 @@
   cursor: pointer;
 }
 .listItem:hover {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 .listItem[aria-current='true'] {
@@ -124,7 +124,7 @@
 }
 .keyCap {
   font: inherit;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   padding: 2px 7px;
   border-radius: 5px;
   background: rgb(255 255 255 / 7%);
@@ -178,7 +178,7 @@
   padding: 0;
   border: 0;
   border-radius: 10px;
-  background: var(--oa-surface4);
+  background: var(--oa-outline);
   cursor: pointer;
   transition: background 0.16s;
 }
@@ -227,7 +227,7 @@
   font-weight: 600;
 }
 .configKey {
-  font-family: var(--oa-font-mono);
+  font-family: var(--oa-font-code);
   font-size: 11.5px;
   color: var(--oa-fg-xmuted);
 }
@@ -245,7 +245,7 @@
   background: var(--oa-island);
   text-align: left;
   font-weight: 400;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 .table td {

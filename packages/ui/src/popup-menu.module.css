@@ -97,7 +97,7 @@
   text-overflow: ellipsis;
   margin-left: auto;
   padding-left: 18px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 .hint + .shortcut {
@@ -111,14 +111,14 @@
   flex: none;
   margin-left: auto;
   padding-left: 18px;
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
 .letter {
   flex: none;
   margin-left: auto;
   padding-left: 18px;
-  font: 11px var(--oa-font-mono);
+  font: 11px var(--oa-font-code);
   color: #5d6168;
 }
 .shortcut + .letter {

@@ -134,7 +134,7 @@
   padding: 0 6px;
   white-space: nowrap;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-font-size-small);
+  font-size: var(--oa-text-sm);
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
 }
@@ -249,7 +249,7 @@
   stroke-width: 2.5;
 }
 .mergeRingTrack {
-  stroke: var(--oa-surface3);
+  stroke: var(--oa-border-strong);
 }
 .mergeRingFill {
   stroke: var(--oa-accent-bright);

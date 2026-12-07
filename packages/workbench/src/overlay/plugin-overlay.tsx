@@ -2,7 +2,7 @@ import type { OverlaySession } from '@openatelier/client-core';
 import type { DisplayText } from '@openatelier/sdk';
 import {
   Button,
-  darkTheme,
+  themeTokens,
   RenderErrorBoundary,
   ShortcutScopeProvider,
   useDisplayText,
@@ -157,7 +157,7 @@ function OverlayContent(props: {
           isActive: true,
           // 弹层不写画布，只读的页面上也照常能用，视图不用禁掉输入框
           isReadOnly: false,
-          theme: darkTheme,
+          theme: themeTokens,
           platform,
         })}
       </ShortcutScopeProvider>

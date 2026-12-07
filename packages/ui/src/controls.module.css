@@ -6,14 +6,14 @@
   background: var(--oa-island);
   border-radius: var(--oa-radius);
   padding: 3px 10px;
-  font-size: var(--oa-font-size);
+  font-size: var(--oa-text-base);
   line-height: 20px;
   color: var(--oa-fg);
   cursor: pointer;
   white-space: nowrap;
 }
 .button:hover {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
 }
 .button:disabled {
   opacity: 0.45;
@@ -52,7 +52,7 @@
 }
 .iconButton:hover,
 .iconButton[aria-expanded='true'] {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 .iconButton[aria-pressed='true'] {

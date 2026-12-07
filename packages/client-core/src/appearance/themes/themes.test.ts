@@ -121,6 +121,7 @@ describe('内置主题（需求 0103）', () => {
       field: '#21252b',
       popover: '#21252b',
       hover: '#323842',
+      selected: '#323842',
       border: '#23252c',
       'current-item': '#3a404c',
       fg: '#fafafa',

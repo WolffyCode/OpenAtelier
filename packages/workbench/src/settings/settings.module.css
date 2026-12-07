@@ -146,7 +146,7 @@
   cursor: pointer;
 }
 .tab:hover {
-  background: var(--oa-highlight);
+  background: var(--oa-wash-2);
 }
 .tab[aria-current='true'] {
   background: var(--oa-current-item);

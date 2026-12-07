@@ -1,4 +1,5 @@
 import {
+  AppearanceRuntimeService,
   ConfigService,
   ConversationsService,
   createClientRoot,
@@ -6,6 +7,7 @@ import {
   HostsService,
   startWorkbench,
   WORKBENCH_DATABASE,
+  type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import * as agents from '@openatelier/plugin-agents';
 import * as chatRenderers from '@openatelier/plugin-chat-renderers';
@@ -26,6 +28,7 @@ import { firstCanvasOf, unreadableCanvasOf } from '@openatelier/workbench';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../package.json' with { type: 'json' };
+import { colorSchemeOf, followAppearance } from './appearance.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
 import {
   follow,
@@ -96,6 +99,19 @@ function logToConsole(root: ClientRoot): void {
   });
 }
 
+/**
+ * 页面上的 `ctx.appearance`，并让页面一直跟着它（需求 0103）。要等外壳登记好内置主题；在画出界面之前贴上，
+ * 第一次打开（首屏脚本没东西可贴）时界面一出来就是对的颜色。
+ */
+function startAppearance(root: ClientRoot, config: ConfigService, runtime: WorkbenchRuntime): void {
+  const appearance = new AppearanceRuntimeService(root, {
+    config,
+    themes: runtime.themes,
+    colorScheme: colorSchemeOf((query) => matchMedia(query)),
+  });
+  followAppearance(appearance, { document, window: globalThis.openatelierWindow });
+}
+
 // 读屏、浏览器挑中文字形都看它
 function setPageLanguage(locale: Locale): void {
   document.documentElement.lang = locale;
@@ -141,6 +157,7 @@ async function start(): Promise<void> {
     appVersion: manifest.version,
     startupCanvas: config.get(generalConfig).startup,
   });
+  startAppearance(root, config, runtime);
   installProductPlugins(root, keyboardPlatform);
   // 本机 host：Mac 客户端的 preload 给的；开发页面是 pnpm dev:web 给的
   const localHost = globalThis.openatelierLocalHost ?? testing?.devLocalHost();

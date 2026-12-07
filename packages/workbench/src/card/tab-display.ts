@@ -69,7 +69,7 @@ export function useTabDisplay(tab: TabState): TabDisplay {
 }
 
 // 空白页签、卡片类型没登记时用的灰色
-const UNTYPED_COLOR = 'var(--oa-surface4)';
+const UNTYPED_COLOR = 'var(--oa-outline)';
 
 /** 页签的颜色：它的卡片类型的颜色（CSS 值），状态栏的小方块和缩略图都按它画；空白页签、类型没登记时是灰的。 */
 export function tabColorOf(runtime: WorkbenchRuntime, tab: TabState): string {

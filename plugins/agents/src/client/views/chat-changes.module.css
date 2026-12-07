@@ -31,7 +31,7 @@
   border-top: 1px solid #323843;
   background: none;
   color: #d6dbe2;
-  font: 12px/1.5 var(--oa-font-mono);
+  font: 12px/1.5 var(--oa-font-code);
   text-align: left;
   cursor: pointer;
 }
@@ -62,7 +62,7 @@
   flex: none;
   gap: 6px;
   margin-left: auto;
-  font: 11.5px var(--oa-font-mono);
+  font: 11.5px var(--oa-font-code);
 }
 
 .head .counts {
