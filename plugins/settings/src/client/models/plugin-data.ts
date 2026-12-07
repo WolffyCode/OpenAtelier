@@ -25,9 +25,31 @@ export interface AppFacts {
   readonly api: number;
 }
 
+/** 画一行要知道的、不在插件那一项里的事。 */
+export interface ListFacts {
+  /** 本机 host 现在在不在线：启用、停用都要经它写配置。 */
+  readonly isHostOnline: boolean;
+  /** 配置（`config/plugins.json`）里这个插件写了停用没有：安全模式下的第三方插件没起，开关显示的是配置里的值。 */
+  readonly isDisabledInConfig: (pluginId: string) => boolean;
+}
+
+/** 画详情要知道的：同一行的那些，加上软件这一边的。 */
+export interface DetailFacts extends ListFacts {
+  readonly app: AppFacts;
+}
+
 const SYSTEM_ROLE = 'system';
-const DISABLED_STATE = 'disabled';
-const SAFE_MODE_STATE = 'safe-mode';
+// host 报来的状态里，这个模型要按它做不同事的几种（别的状态原样带着）
+const STATE = {
+  running: 'running',
+  failed: 'failed',
+  incompatible: 'incompatible',
+  waiting: 'waiting',
+  disabled: 'disabled',
+  safeMode: 'safe-mode',
+} as const;
+// host 让前端半停着的状态：前端自己的状态跟它一致，不是两边对不上
+const STOPPED_BY_HOST: readonly string[] = [STATE.disabled, STATE.safeMode];
 const HOST_SERVICE = 'remote';
 
 /** 列表里的一行。 */
@@ -38,19 +60,24 @@ export interface PluginRow {
   readonly version: string;
   readonly role: string;
   readonly state: string;
-  /** 开关是开的：没停用就是开着（安全模式下没起，配置里仍是启用）。 */
+  /**
+   * 开关是开的：没停用就是开着；安全模式下的第三方插件这次运行没起，开关显示的是配置里的值（改了下次正常启动才
+   * 生效），配置里没写就是开着。
+   */
   readonly isOn: boolean;
   /** 系统插件不能停用：没有开关，画一个「锁定」。 */
   readonly isLocked: boolean;
-  /** 开关现在点得动：连着本机 host，不是系统插件，不在安全模式里（安全模式下改了也起不来）。 */
+  /**
+   * 开关现在点得动：本机 host 报了它、host 在线，不是系统插件。安全模式下也点得动：host 照样写配置，只是这次运行里不
+   * 起也不停什么；host 没报的插件（页面独有的）没处写配置，点了只会回「没有这个插件」。
+   */
   readonly canToggle: boolean;
 }
 
-/**
- * 列表里的一行。`isHostOnline` 是本机 host 现在在不在线：启用、停用都要经它写配置。
- */
-export function pluginRowOf(plugin: InstalledPlugin, isHostOnline: boolean): PluginRow {
+/** 列表里的一行。 */
+export function pluginRowOf(plugin: InstalledPlugin, facts: ListFacts): PluginRow {
   const isLocked = plugin.role === SYSTEM_ROLE;
+  const isInSafeMode = plugin.state === STATE.safeMode;
   return {
     id: plugin.id,
     name: plugin.name,
@@ -58,9 +85,9 @@ export function pluginRowOf(plugin: InstalledPlugin, isHostOnline: boolean): Plu
     version: plugin.version,
     role: plugin.role,
     state: plugin.state,
-    isOn: plugin.state !== DISABLED_STATE,
+    isOn: isInSafeMode ? !facts.isDisabledInConfig(plugin.id) : plugin.state !== STATE.disabled,
     isLocked,
-    canToggle: isHostOnline && !isLocked && plugin.state !== SAFE_MODE_STATE,
+    canToggle: facts.isHostOnline && plugin.host !== null && !isLocked,
   };
 }
 
@@ -106,9 +133,9 @@ function reasonsOf(
 /** 详情顶上的提示：没毛病（运行中）的是空的。 */
 export function alertsOf(plugin: InstalledPlugin): readonly DetailAlert[] {
   switch (plugin.state) {
-    case 'running':
+    case STATE.running:
       return [];
-    case 'failed':
+    case STATE.failed:
       return [
         {
           kind: 'failed',
@@ -116,13 +143,13 @@ export function alertsOf(plugin: InstalledPlugin): readonly DetailAlert[] {
           failures: plugin.host?.failures ?? 0,
         },
       ];
-    case 'incompatible':
+    case STATE.incompatible:
       return [{ kind: 'incompatible', reasons: reasonsOf(plugin, INCOMPATIBLE_CODES) }];
-    case 'waiting':
+    case STATE.waiting:
       return [{ kind: 'waiting', reasons: reasonsOf(plugin, WAITING_CODES) }];
-    case DISABLED_STATE:
+    case STATE.disabled:
       return [{ kind: 'disabled' }];
-    case SAFE_MODE_STATE:
+    case STATE.safeMode:
       return [{ kind: 'safe-mode' }];
     default:
       return [{ kind: 'unknown', state: plugin.state }];
@@ -172,6 +199,8 @@ interface HalvesState {
 /** 详情卡要画的。 */
 export interface PluginDetail extends PluginRow {
   readonly canReload: boolean;
+  /** 安全模式下没起的第三方插件：重新加载灰着，旁边写为什么。 */
+  readonly isInSafeMode: boolean;
   /** 版本号的通道比软件的更前（描边突出，旁边写一句）。 */
   readonly isAheadOfApp: boolean;
   /** 清单里写的要第几级插件接口；页面没有它的清单（只有后台半的）时没有，这一行不画。 */
@@ -193,36 +222,44 @@ const SOURCE_BY_ROLE: Readonly<Record<string, 'bundled' | 'local'>> = {
   'third-party': 'local',
 };
 
+// 角色是 host 报来的任意字符串：只认表里自己写的，`constructor` 这类原型上的名字不算
+function sourceOfRole(role: string): 'bundled' | 'local' | null {
+  return Object.hasOwn(SOURCE_BY_ROLE, role) ? (SOURCE_BY_ROLE[role] ?? null) : null;
+}
+
 function isAheadOfApp(version: string, app: AppFacts): boolean {
   return isFullVersion(version) && isChannelAheadOf(parseVersion(version).channel, app.channel);
 }
 
 function halvesOf(plugin: InstalledPlugin): HalvesState | null {
   const { clientState, host } = plugin;
-  if (clientState === null || host === null || clientState === host.state) {
+  const isStoppedByHost = host !== null && STOPPED_BY_HOST.includes(host.state);
+  if (clientState === null || host === null || isStoppedByHost || clientState === host.state) {
     return null;
   }
   return { client: clientState, host: host.state };
 }
 
 /** 详情卡要画的：行上有的，加上版本、接口级别、会加的东西、用到的服务、来源和顶上的提示。 */
-export function pluginDetailOf(
-  plugin: InstalledPlugin,
-  app: AppFacts,
-  isHostOnline: boolean,
-): PluginDetail {
-  const row = pluginRowOf(plugin, isHostOnline);
+export function pluginDetailOf(plugin: InstalledPlugin, facts: DetailFacts): PluginDetail {
+  const { app, isHostOnline } = facts;
+  const row = pluginRowOf(plugin, facts);
   return {
     ...row,
-    // 停用着的重新加载没有意义，host 也会拒（CONFLICT）；安全模式下没起；没有连上本机 host 时也点不了
-    canReload: isHostOnline && row.isOn && plugin.state !== SAFE_MODE_STATE,
+    // 停用着的重新加载没有意义，host 也会拒（CONFLICT）；安全模式下没起；host 报了它的要 host 在线，页面独有的只重起
+    // 前端半、不经 host
+    canReload:
+      plugin.state !== STATE.disabled &&
+      plugin.state !== STATE.safeMode &&
+      (plugin.host === null || isHostOnline),
+    isInSafeMode: plugin.state === STATE.safeMode,
     isAheadOfApp: isAheadOfApp(plugin.version, app),
     requiredApi: plugin.requiredApi,
     appChannel: app.channel,
     appApi: app.api,
     addedKinds: addedKindsOf(plugin),
     services: servicesOf(plugin),
-    source: SOURCE_BY_ROLE[plugin.role] ?? null,
+    source: sourceOfRole(plugin.role),
     halves: halvesOf(plugin),
     alerts: alertsOf(plugin),
   };

@@ -2,6 +2,7 @@
 import '@openatelier/ui/theme.css';
 import type { Locale } from '@openatelier/sdk';
 import {
+  createMemoryConfig,
   createRecordingOpen,
   createTestInstalledPlugins,
   createTestModel,
@@ -50,27 +51,44 @@ async function setUp(options: { readonly isSafeMode?: boolean } = {}) {
     },
   ]);
   const { open, requests } = createRecordingOpen();
+  const config = createMemoryConfig();
   const services = {
     installedPlugins: plugins.installedPlugins,
     hosts: plugins.hosts,
     app: plugins.app,
+    config,
     open,
   };
-  return { plugins, requests, services };
+  return { plugins, requests, services, config };
 }
 
 async function showList(options: { readonly isSafeMode?: boolean } = {}, locale?: Locale) {
   const set = await setUp(options);
   const model = await createTestModel(pluginsListModel, {}, set.services);
-  mountView(<PluginsListView {...viewProps(model)} />, locale);
+  mountView(<PluginsListView {...viewProps(model)} />, { locale });
   return { ...set, model };
 }
 
-async function showDetail(id: string, locale?: Locale) {
-  const set = await setUp();
+async function showDetail(
+  id: string,
+  locale?: Locale,
+  options: { readonly isSafeMode?: boolean } = {},
+) {
+  const set = await setUp(options);
   const model = await createTestModel(pluginDetailModel, { id }, set.services);
-  mountView(<PluginDetailView {...viewProps(model)} />, locale);
+  mountView(<PluginDetailView {...viewProps(model)} />, { locale });
   return { ...set, model };
+}
+
+const boxShadowOf = (element: Element): string => getComputedStyle(element).boxShadow;
+
+// 提示条的描边是「令牌色 32% 混透明」，这里用同样的写法算出这个令牌在这一页上的样子
+function ringOf(token: string): string {
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.boxShadow = `inset 0 0 0 1px color-mix(in srgb, var(${token}) 32%, transparent)`;
+  const value = getComputedStyle(probe).boxShadow;
+  probe.remove();
+  return value;
 }
 
 const switchOf = (name: string) => page.getByRole('switch', { name: `启用或停用「${name}」` });
@@ -110,24 +128,83 @@ describe('「已安装」列表', () => {
     await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('没成功：卡顶写是哪个插件、host 回的原因', async () => {
+  test('没成功：卡顶写是哪个插件、为什么，用字典里的话，不原样搬 host 回的话', async () => {
     const { plugins } = await showList();
     await userEvent.click(switchOf(BOARD_NAME));
     await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
     plugins.peer.reply('plugins.setEnabled', { error: { code: 'CONFLICT', message: '先别停' } });
     await expect
-      .element(page.getByRole('alert').getByText(`「${BOARD_NAME}」没成功：先别停`))
+      .element(
+        page
+          .getByRole('alert')
+          .getByText(
+            `「${BOARD_NAME}」没成功：这个插件现在不能这样改：系统插件不能停用，停用着的不能重新加载。`,
+          ),
+      )
       .toBeVisible();
+    expect(page.getByText('先别停').elements()).toHaveLength(0);
   });
 
-  test('安全模式：卡顶有提示，第三方的开关灰着', async () => {
-    const { plugins } = await showList({ isSafeMode: true });
+  test('没成功的原因在英文界面也是英文：host 回的中文不冒出来', async () => {
+    const { plugins } = await showList({}, 'en');
+    await userEvent.click(page.getByRole('switch', { name: `Turn “${BOARD_NAME}” on or off` }));
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
+    plugins.peer.reply('plugins.setEnabled', {
+      error: { code: 'NOT_FOUND', message: '这台 host 上没有插件 alice.board' },
+    });
+    await expect
+      .element(
+        page
+          .getByRole('alert')
+          .getByText(`“${BOARD_NAME}” didn’t work: The host doesn’t have this plugin.`),
+      )
+      .toBeVisible();
+    expect(page.getByText('这台 host 上没有插件').elements()).toHaveLength(0);
+  });
+
+  test('安全模式：卡顶说开关的改动下次正常启动后生效；第三方的开关点得动，显示配置里的值', async () => {
+    const { plugins, config } = await showList({ isSafeMode: true });
     act(() => plugins.report([testHostReport(BOARD, 'safe-mode')]));
     await expect
-      .element(page.getByRole('alert').getByText('安全模式：第三方插件没有启动'))
+      .element(
+        page
+          .getByRole('alert')
+          .getByText('安全模式：第三方插件没有启动，开关的改动下次正常启动后生效'),
+      )
+      .toBeVisible();
+    await expect.element(switchOf(BOARD_NAME)).toBeEnabled();
+    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'true');
+    await expect.element(page.getByText('安全模式', { exact: true })).toBeVisible();
+    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
+    await expect.element(switchOf(BOARD_NAME)).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(switchOf(BOARD_NAME));
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
+    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
+      input: { id: BOARD, enabled: true },
+    });
+  });
+
+  test('host 断线：卡顶说没连上、开关都灰着，列表还是断开前最后的状态', async () => {
+    const { plugins } = await showList();
+    expect(page.getByText('没连上本机 host').elements()).toHaveLength(0);
+    act(() => plugins.peer.socket().drop());
+    await expect
+      .element(page.getByRole('alert').getByText(/^没连上本机 host，开关暂时不能用/))
       .toBeVisible();
     await expect.element(switchOf(BOARD_NAME)).toBeDisabled();
-    await expect.element(page.getByText('安全模式', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('运行中').first()).toBeVisible();
+  });
+
+  test('host 不管的插件（页面独有的）：开关灰着，不让点出「没有这个插件」', async () => {
+    const { plugins } = await showList();
+    await plugins.install([
+      {
+        manifest: { ...testManifestOf('alice.solo', []), name: '独有的' },
+        module: { inject: ['self'], apply: () => undefined },
+      },
+    ]);
+    await expect.element(switchOf('独有的')).toBeDisabled();
+    await expect.element(switchOf(BOARD_NAME)).toBeEnabled();
   });
 
   test('点一行：往右开它的详情', async () => {
@@ -149,7 +226,11 @@ describe('「已安装」列表', () => {
     await showList({ isSafeMode: true }, 'en');
     await expect.element(page.getByRole('heading', { name: 'Installed' })).toBeVisible();
     await expect
-      .element(page.getByText('Safe mode: third-party plugins are not running'))
+      .element(
+        page.getByText(
+          'Safe mode: third-party plugins are not running. Switch changes take effect after the next normal start.',
+        ),
+      )
       .toBeVisible();
     await expect.element(page.getByText('Locked')).toBeVisible();
   });
@@ -216,6 +297,41 @@ describe('插件的详情卡', () => {
     plugins.peer.reply('plugins.setEnabled', { output: {} });
     await userEvent.click(page.getByRole('button', { name: '重新加载' }));
     await vi.waitFor(() => expect(plugins.peer.requests('plugins.reload')).toHaveLength(1));
+  });
+
+  test('失败的提示是红的（危险色令牌）', async () => {
+    await showDetail(BROKEN);
+    expect(boxShadowOf(page.getByRole('alert').first().element())).toBe(ringOf('--oa-danger'));
+  });
+
+  test('不兼容的提示是橙的（提醒色令牌）：跟失败一眼分得出', async () => {
+    await showDetail(FUTURE);
+    expect(boxShadowOf(page.getByRole('alert').first().element())).toBe(ringOf('--oa-warning'));
+  });
+
+  test('等服务但没有记下是哪个：也写一句没有记下原因，不让提示只剩标题', async () => {
+    const { plugins } = await showDetail(BOARD);
+    act(() => plugins.report([testHostReport(BOARD, 'waiting')]));
+    const alert = page.getByRole('alert');
+    await expect.element(alert.getByText('还在等它要的服务。')).toBeVisible();
+    await expect.element(alert.getByText('没有记下原因。')).toBeVisible();
+  });
+
+  test('安全模式下的第三方插件：按钮按配置里的值写「停用」或「启用」，点了改配置；重新加载灰着，旁边写为什么', async () => {
+    const { plugins, config } = await showDetail(BOARD, undefined, { isSafeMode: true });
+    act(() => plugins.report([testHostReport(BOARD, 'safe-mode')]));
+    await expect.element(page.getByRole('button', { name: '停用' })).toBeEnabled();
+    await expect.element(page.getByRole('button', { name: '重新加载' })).toBeDisabled();
+    await expect
+      .element(page.getByText('安全模式下第三方插件不启动', { exact: true }))
+      .toBeVisible();
+    act(() => config.write('plugins', { plugins: { [BOARD]: { enabled: false } } }));
+    await expect.element(page.getByRole('button', { name: '启用' })).toBeEnabled();
+    await userEvent.click(page.getByRole('button', { name: '启用' }));
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
+    expect(plugins.peer.requests('plugins.setEnabled')[0]).toMatchObject({
+      input: { id: BOARD, enabled: true },
+    });
   });
 
   test('这个插件没有了：写一句', async () => {

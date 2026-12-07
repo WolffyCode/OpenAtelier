@@ -101,6 +101,7 @@ function Alerts(props: { readonly detail: PluginDetail }): ReactNode {
   return props.detail.alerts.map((alert) => (
     <SettingsNotice
       key={alert.kind}
+      tone={alert.kind === 'failed' ? 'danger' : 'warning'}
       text={
         <div className={styles.alertLines}>
           {alertLines(alert).map((line) => (
@@ -131,6 +132,7 @@ function Actions(props: {
       <Button disabled={!detail.canReload} onClick={() => void model.dispatch('reload', {})}>
         {text.actionReload}
       </Button>
+      {detail.isInSafeMode ? <span className={styles.note}>{text.reloadInSafeMode}</span> : null}
     </div>
   );
 }
@@ -164,10 +166,8 @@ export function PluginDetailView(props: ViewProps<DetailHandle>): ReactNode {
           <span>{roleLabel(detail.role)}</span>
         </div>
       </div>
-      <div className={styles.alerts}>
-        <Alerts detail={detail} />
-        <ActionFailureNotice failure={failure} />
-      </div>
+      <Alerts detail={detail} />
+      <ActionFailureNotice failure={failure} />
       <Facts detail={detail} />
       <Actions detail={detail} model={props.model} />
     </SettingsPane>

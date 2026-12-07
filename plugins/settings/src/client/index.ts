@@ -9,7 +9,7 @@ import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { appearanceModel } from './models/appearance.ts';
 import { appearanceSearchItems } from './models/appearance-search.ts';
-import { createGeneralModel, GENERAL_ROWS } from './models/general.ts';
+import { createGeneralModel, generalSearchItems } from './models/general.ts';
 import {
   createShortcutGroupModel,
   SHORTCUT_GROUP_KIND,
@@ -93,13 +93,7 @@ export function apply(ctx: Context): void {
       icon: GENERAL_ICON,
       color: 'teal',
       columns: [{ width: 'form', components: [general.id] }],
-      search: () => [
-        { title: messages.ref('language'), path: [], hints: { row: GENERAL_ROWS.language } },
-        { title: messages.ref('startup'), path: [], hints: { row: GENERAL_ROWS.startup } },
-        { title: messages.ref('version'), path: [], hints: { row: GENERAL_ROWS.version } },
-        { title: messages.ref('pluginApiLevel'), path: [], hints: { row: GENERAL_ROWS.api } },
-        { title: messages.ref('license'), path: [], hints: { row: GENERAL_ROWS.license } },
-      ],
+      search: () => generalSearchItems(version),
     }),
   );
   ctx.settingsTabs.register(

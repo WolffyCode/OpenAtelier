@@ -29,8 +29,6 @@ export interface TestInstalledPlugins {
   install(plugins: readonly TestPlugin[]): Promise<readonly string[]>;
   /** 假本机 host 报这几个插件现在的样子（一个插件整条换掉）。 */
   report(plugins: readonly PluginInfo[]): void;
-  /** 等本机 host 的报告引起的前端半起停都做完。 */
-  whenReconciled(): Promise<void>;
   /** 假 host 那头：看加载器发来的请求（比如 `plugins.setEnabled`）、回复。 */
   readonly peer: TestLocalHost['peer'];
 }
@@ -52,7 +50,6 @@ export function createTestInstalledPlugins(
     app,
     install: (plugins) => installTestPlugins(installedPlugins, plugins),
     report: host.report,
-    whenReconciled: () => installedPlugins.whenReconciled(),
     peer: host.peer,
   };
 }

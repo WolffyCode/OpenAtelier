@@ -7,6 +7,7 @@ import {
 import { useText } from '@openatelier/ui';
 import { messages } from '../../../i18n/messages.ts';
 import { isRetryExhausted, type DetailAlert, type PluginReason } from '../models/plugin-data.ts';
+import type { PluginActionFailureReason } from '../models/plugins.ts';
 
 type MessageKey = keyof ReturnType<typeof messages.pick>;
 
@@ -25,6 +26,14 @@ const REASON_KEYS: Readonly<Record<string, MessageKey>> = {
   'waiting-for-service': 'reasonWaitingForService',
   'missing-service': 'reasonMissingService',
 };
+
+// 没成功的原因对用户怎么说
+const FAILURE_KEYS = {
+  offline: 'actionFailedOffline',
+  'not-found': 'actionFailedNotFound',
+  conflict: 'actionFailedConflict',
+  unknown: 'actionFailedUnknown',
+} as const satisfies Record<PluginActionFailureReason, MessageKey>;
 
 const KIND_KEYS = {
   components: 'kindComponents',
@@ -67,9 +76,12 @@ export function usePluginText() {
     const key = REASON_KEYS[reason.code];
     return key === undefined ? rawReasonOf(reason) : formatMessage(text[key], reason.params ?? {});
   };
+  // 没记下原因也说一句，不让提示只剩一行光秃秃的标题
+  const reasonLines = (reasons: readonly PluginReason[]): readonly string[] =>
+    reasons.length === 0 ? [text.alertNoReason] : reasons.map(reasonText);
   const failedLines = (reasons: readonly PluginReason[], failures: number): readonly string[] => [
     text.alertFailed,
-    ...(reasons.length === 0 ? [text.alertFailedUnknownReason] : reasons.map(reasonText)),
+    ...reasonLines(reasons),
     ...(failures > 0 ? [formatMessage(text.alertFailures, { count: failures })] : []),
     ...(isRetryExhausted(failures) ? [text.alertNoRetry] : []),
   ];
@@ -78,10 +90,10 @@ export function usePluginText() {
       return failedLines(alert.reasons, alert.failures);
     }
     if (alert.kind === 'incompatible') {
-      return [text.alertIncompatible, ...alert.reasons.map(reasonText)];
+      return [text.alertIncompatible, ...reasonLines(alert.reasons)];
     }
     if (alert.kind === 'waiting') {
-      return [text.alertWaiting, ...alert.reasons.map(reasonText)];
+      return [text.alertWaiting, ...reasonLines(alert.reasons)];
     }
     if (alert.kind === 'disabled') {
       return [text.alertDisabled];
@@ -92,6 +104,7 @@ export function usePluginText() {
     return [formatMessage(text.alertUnknownState, { state: alert.state })];
   };
   return {
+    failureText: (reason: PluginActionFailureReason): string => text[FAILURE_KEYS[reason]],
     alertLines,
     reasonText,
     stateLabel: (state: string): string =>

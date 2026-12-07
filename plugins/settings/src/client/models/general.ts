@@ -9,8 +9,10 @@ import {
   type Context,
   type Locale,
   type ReleaseChannel,
+  type SettingsSearchItem,
   type StartupCanvas,
 } from '@openatelier/sdk';
+import { messages } from '../../../i18n/messages.ts';
 import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './revealed-row.ts';
 import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
@@ -23,6 +25,22 @@ export const GENERAL_ROWS = {
   build: 'build',
   license: 'license',
 } as const;
+
+/**
+ * 「通用」里能被搜到的行，点了露出那一行。「构建」只在本机开发构建里有，所以要看版本号里带不带提交号。
+ */
+export function generalSearchItems(version: string): readonly SettingsSearchItem[] {
+  const hasBuild = parseVersion(version).build !== null;
+  const items = [
+    { title: messages.ref('language'), row: GENERAL_ROWS.language },
+    { title: messages.ref('startup'), row: GENERAL_ROWS.startup },
+    { title: messages.ref('version'), row: GENERAL_ROWS.version },
+    { title: messages.ref('pluginApiLevel'), row: GENERAL_ROWS.api },
+    ...(hasBuild ? [{ title: messages.ref('build'), row: GENERAL_ROWS.build }] : []),
+    { title: messages.ref('license'), row: GENERAL_ROWS.license },
+  ];
+  return items.map(({ title, row }) => ({ title, path: [], hints: { row } }));
+}
 
 /** 语言的选项：跟随系统，或者定成一种。 */
 const LANGUAGE_CHOICES = ['system', ...LOCALES] as const;
@@ -122,8 +140,13 @@ export function createGeneralModel(app: { readonly version: string; readonly api
         start: (self) => {
           const update = (): void => self.setState({ ...self.getState(), ...configuredIn(ctx) });
           self.signal.onCancel(ctx.config.watch(generalConfig, update));
-          const updateMinApi = (): void =>
-            self.setState({ ...self.getState(), minApi: minApiOf(ctx) });
+          // host 每有一点变化都会通知：它还认的最老一级没变就不重设，免得卡白白重画
+          const updateMinApi = (): void => {
+            const minApi = minApiOf(ctx);
+            if (minApi !== self.getState().minApi) {
+              self.setState({ ...self.getState(), minApi });
+            }
+          };
           const stopHosts = ctx.get('hosts')?.subscribe(updateMinApi);
           if (stopHosts !== undefined) {
             self.signal.onCancel(stopHosts);

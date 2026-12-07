@@ -54,13 +54,13 @@ export interface InstalledPlugins {
   /**
    * 经本机 host 启用、停用一个插件：host 写 `config/plugins.json` 就返回，起停的结果跟着本机 host 的插件表推回来，页面
    * 的前端半随之起停，这里不改页面的状态。
-   * @throws 没有本机 host 时；host 不在线（`UNAVAILABLE`）、没有这个插件（`NOT_FOUND`）、系统插件不能停用（`CONFLICT`）时，
+   * @throws 没有本机 host 时是 `UNAVAILABLE`；host 不在线（`UNAVAILABLE`）、没有这个插件（`NOT_FOUND`）、系统插件不能停用（`CONFLICT`）时，
    * 是 host 回的 `RemoteError`
    */
   setEnabled(pluginId: string, isEnabled: boolean): Promise<void>;
   /**
    * 重新加载一个插件：让 host 重起它的后台半（清零连续失败次数），页面也重起它的前端半。
-   * @throws 没有本机 host 时；host 回的错同 {@link InstalledPlugins.setEnabled}，停用着的插件回 `CONFLICT`
+   * @throws 两边都没有这个插件时；host 回的错同 {@link InstalledPlugins.setEnabled}，停用着的插件回 `CONFLICT`
    */
   reload(pluginId: string): Promise<void>;
 }

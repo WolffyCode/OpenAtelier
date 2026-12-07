@@ -395,13 +395,15 @@ export function ChangedDot(props: { readonly label: string }): ReactNode {
   );
 }
 
-/** 一段要用户看到的话：没改成、有冲突、配置文件写错了；下面可以放按钮。 */
+/** 一段要用户看到的话：没改成、有冲突、配置文件写错了；下面可以放按钮。`tone` 默认是提醒（橙），`danger` 是出了错（红）。 */
 export function SettingsNotice(props: {
   readonly text: ReactNode;
+  readonly tone?: 'warning' | 'danger';
   readonly children?: ReactNode;
 }): ReactNode {
+  const className = joinClassNames(styles.notice, props.tone === 'danger' && styles.noticeDanger);
   return (
-    <div role={ALERT_ROLE} className={styles.notice}>
+    <div role={ALERT_ROLE} className={className}>
       <div className={styles.noticeText}>{props.text}</div>
       {props.children}
     </div>

@@ -9,6 +9,10 @@
 .row:hover {
   background: var(--oa-wash-2);
 }
+/* 选中的底色铺满整行，不止名字那一块：状态和开关也在里面（要写在悬停后面，选中的悬停时也不变） */
+.row:has(> .rowMain[aria-current='true']) {
+  background: var(--oa-current-item);
+}
 .rowMain {
   flex: 1;
   min-width: 0;
@@ -21,9 +25,6 @@
   background: none;
   text-align: left;
   cursor: pointer;
-}
-.rowMain[aria-current='true'] {
-  background: var(--oa-current-item);
 }
 .icon {
   flex: none;
@@ -120,9 +121,6 @@
   font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
 }
-.alerts {
-  padding: 0 18px;
-}
 .alertLines {
   display: flex;
   flex-direction: column;
@@ -172,6 +170,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin: 0 18px;
   padding: 12px 0 18px;

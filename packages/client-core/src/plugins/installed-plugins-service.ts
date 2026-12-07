@@ -1,4 +1,4 @@
-import { pluginsContract, type HostId, type PluginInfo } from '@openatelier/protocol';
+import { pluginsContract, RemoteError, type HostId, type PluginInfo } from '@openatelier/protocol';
 import {
   apiCompatibilityOf,
   CONTRIBUTION_KINDS,
@@ -164,7 +164,7 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
   /**
    * 经本机 host 启用、停用一个插件：host 写 `config/plugins.json` 就返回，页面的前端半随 host 推回来的插件表起停，
    * 这里不改页面自己的状态。
-   * @throws 没有连上本机 host 时；host 回的错（不在线、没有这个插件、系统插件不能停用）原样抛出
+   * @throws {@link RemoteError} 没有连上本机 host 时是 `UNAVAILABLE`；host 回的错（不在线、没有这个插件、系统插件不能停用）原样抛出
    */
   async setEnabled(pluginId: string, isEnabled: boolean): Promise<void> {
     const { plugins, hostId } = this.requireLocalHost();
@@ -514,7 +514,10 @@ export class InstalledPluginsService extends Service implements InstalledPlugins
     const hosts = this.home.get('hosts');
     const hostId = hosts?.local()?.hostId ?? null;
     if (hosts === undefined || hostId === null) {
-      throw new Error('没有连上本机 host：启用、停用、重新加载都要经它');
+      throw new RemoteError({
+        code: 'UNAVAILABLE',
+        message: '没有连上本机 host：启用、停用、重新加载都要经它',
+      });
     }
     return { plugins: hosts.proxy(pluginsContract), hostId };
   }

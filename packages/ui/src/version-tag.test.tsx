@@ -17,6 +17,22 @@ const SEQUENCED_VERSION = '0.5.0-alpha.3';
 const NOT_A_VERSION = 'dev-build';
 const EMPTY_VERSION = '';
 
+// 每个通道的小标用哪两个外观令牌：字色和底色
+const CHANNEL_TOKENS = {
+  alpha: { color: '--oa-warning', background: '--oa-warning-soft' },
+  beta: { color: '--oa-link', background: '--oa-info-soft' },
+  release: { color: '--oa-fg-muted', background: '--oa-wash-2' },
+} as const;
+
+// 一个令牌在这一页上算出来是什么（rgb 写法），跟取到的样式比
+function tokenValue(property: 'color' | 'backgroundColor', token: string): string {
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style[property] = `var(${token})`;
+  const value = getComputedStyle(probe)[property];
+  probe.remove();
+  return value;
+}
+
 function styleOf(label: string): CSSStyleDeclaration {
   return getComputedStyle(page.getByText(label, { exact: true }).element());
 }
@@ -65,8 +81,11 @@ describe('版本小标', () => {
       </>,
     );
     await expect.element(page.getByText(ALPHA, { exact: true })).toBeVisible();
-    const colors = new Set([ALPHA, BETA, RELEASE].map((label) => styleOf(label).color));
-    expect(colors.size).toBe(3);
+    for (const [label, tokens] of Object.entries(CHANNEL_TOKENS)) {
+      const style = styleOf(label);
+      expect(style.color).toBe(tokenValue('color', tokens.color));
+      expect(style.backgroundColor).toBe(tokenValue('backgroundColor', tokens.background));
+    }
     expect(styleOf(ALPHA).boxShadow).not.toBe('none');
     expect(styleOf(BETA).boxShadow).toBe('none');
     expect(styleOf(RELEASE).boxShadow).toBe('none');

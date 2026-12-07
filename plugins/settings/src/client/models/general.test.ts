@@ -5,7 +5,7 @@ import {
   createTestModel,
 } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { createGeneralModel } from './general.ts';
+import { createGeneralModel, generalSearchItems, GENERAL_ROWS } from './general.ts';
 
 const PROBLEM: ConfigProblem = {
   kind: 'invalid',
@@ -48,6 +48,14 @@ describe('「通用」（需求 0048、0052）', () => {
       { config: createMemoryConfig(), hosts: plugins.hosts },
     );
     expect(model.getState().minApi).toBe(1);
+  });
+
+  test('搜得到「插件接口」；「构建」只在版本号带提交号（本机开发构建）时搜得到', () => {
+    const released = generalSearchItems('1.2.0-release').map((item) => item.hints);
+    expect(released).toContainEqual({ row: GENERAL_ROWS.api });
+    expect(released).not.toContainEqual({ row: GENERAL_ROWS.build });
+    const local = generalSearchItems('0.0.0-alpha+1a2b3c4d').map((item) => item.hints);
+    expect(local).toContainEqual({ row: GENERAL_ROWS.build });
   });
 
   test('从搜索跳过来：记下要露出哪一行', async () => {

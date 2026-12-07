@@ -1,5 +1,8 @@
 // 设置「插件」页签：已安装（需求 0111）。接真 host 进程（读真实出厂清单，加示例第三方插件和两个有问题的），数据目录是
 // 临时的；页面上开关、手改 config/plugins.json、安全模式，都经 host 报回来的状态
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
@@ -206,14 +209,49 @@ test.describe('安全模式', () => {
     await safeHost.stop();
   });
 
-  test('列表顶上写第三方插件没有启动，第三方的状态是安全模式、开关点不了；出厂插件照常', async ({
+  test('列表顶上写第三方插件没有启动、开关的改动下次正常启动后生效；第三方的状态是安全模式，开关点得动；出厂插件照常', async ({
     page,
   }) => {
     const { list } = await openPluginsTab(page, safeHost);
-    await expect(list.getByRole('alert')).toContainText('安全模式：第三方插件没有启动');
+    await expect(list.getByRole('alert')).toContainText(
+      '安全模式：第三方插件没有启动，开关的改动下次正常启动后生效',
+    );
     await expect(rowOf(list, '示例卡片')).toContainText('安全模式');
-    await expect(switchOf(list, '示例卡片')).toBeDisabled();
+    await expect(switchOf(list, '示例卡片')).toBeEnabled();
+    await expect(switchOf(list, '示例卡片')).toHaveAttribute('aria-checked', 'true');
     await expect(rowOf(list, '目录树')).toContainText('运行中');
     await expectPluginState(page, DEMO_CARDS_PLUGIN, 'safe-mode');
+  });
+
+  test('安全模式下停掉一个第三方插件：改的是配置，这次运行里还是安全模式；换成正常模式、同一个数据目录起 host，它是已停用', async ({
+    page,
+  }) => {
+    const home = await mkdtemp(join(tmpdir(), 'oa-plugins-safe-'));
+    const hosts: HostProcess[] = [];
+    try {
+      const safe = await startPluginsHost({ isSafeMode: true, home });
+      hosts.push(safe);
+      const { list } = await openPluginsTab(page, safe);
+      await switchOf(list, '示例卡片').click(WITHOUT_SCROLLING);
+      await expect(switchOf(list, '示例卡片')).toHaveAttribute(
+        'aria-checked',
+        'false',
+        PLUGIN_STATE_WAIT,
+      );
+      await expect(rowOf(list, '示例卡片')).toContainText('安全模式');
+      expect(await readConfigFile(safe, 'plugins')).toMatchObject({
+        plugins: { [DEMO_CARDS_PLUGIN]: { enabled: false } },
+      });
+      await safe.stop();
+
+      const normal = await startPluginsHost({ home });
+      hosts.push(normal);
+      const { list: restarted } = await openPluginsTab(page, normal);
+      await expect(rowOf(restarted, '示例卡片')).toContainText('已停用');
+      await expect(switchOf(restarted, '示例卡片')).toHaveAttribute('aria-checked', 'false');
+    } finally {
+      await Promise.all(hosts.map((started) => started.stop()));
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });

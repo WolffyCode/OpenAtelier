@@ -1,4 +1,6 @@
+import { RemoteError } from '@openatelier/sdk';
 import {
+  createMemoryConfig,
   createRecordingOpen,
   createTestInstalledPlugins,
   createTestModel,
@@ -7,6 +9,7 @@ import {
 } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
 import {
+  actionFailureReasonOf,
   PLUGIN_DETAIL_KIND,
   pluginDetailModel,
   pluginSearchItems,
@@ -36,13 +39,15 @@ async function setUp(options: { readonly isSafeMode?: boolean } = {}) {
   ]);
   plugins.report([testHostReport(BOARD, 'running'), engineReport()]);
   const { open, requests } = createRecordingOpen();
+  const config = createMemoryConfig();
   const services = {
     installedPlugins: plugins.installedPlugins,
     hosts: plugins.hosts,
     app: plugins.app,
+    config,
     open,
   };
-  return { plugins, requests, services };
+  return { plugins, requests, services, config };
 }
 
 describe('「已安装」列表（需求 0111）', () => {
@@ -60,12 +65,55 @@ describe('「已安装」列表（需求 0111）', () => {
     expect(model.getState().rows[1]).toMatchObject({ isLocked: true, canToggle: false });
   });
 
-  test('本机 host 是安全模式起的：状态里写着，第三方的开关点不了', async () => {
-    const { services, plugins } = await setUp({ isSafeMode: true });
+  test('本机 host 是安全模式起的：状态里写着；第三方的开关点得动，显示配置里的值，配置变了跟着翻', async () => {
+    const { services, plugins, config } = await setUp({ isSafeMode: true });
     plugins.report([testHostReport(BOARD, 'safe-mode')]);
     const model = await createTestModel(pluginsListModel, {}, services);
     expect(model.getState().isSafeMode).toBe(true);
-    expect(model.getState().rows[0]).toMatchObject({ state: 'safe-mode', canToggle: false });
+    expect(model.getState().rows[0]).toMatchObject({
+      state: 'safe-mode',
+      isOn: true,
+      canToggle: true,
+    });
+    config.write('plugins', { plugins: { [BOARD]: { enabled: false } } });
+    expect(model.getState().rows[0]).toMatchObject({ state: 'safe-mode', isOn: false });
+    config.write('plugins', {});
+    expect(model.getState().rows[0]?.isOn).toBe(true);
+  });
+
+  test('安全模式下点开关：照常经 host 写配置，不乐观更新；这次运行里状态还是 safe-mode', async () => {
+    const { services, plugins, config } = await setUp({ isSafeMode: true });
+    plugins.report([testHostReport(BOARD, 'safe-mode')]);
+    const model = await createTestModel(pluginsListModel, {}, services);
+    const done = model.dispatch('setEnabled', { id: BOARD, isEnabled: false });
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
+    plugins.peer.reply('plugins.setEnabled', { output: {} });
+    await done;
+    expect(model.getState().rows[0]).toMatchObject({ state: 'safe-mode', isOn: true });
+    config.write('plugins', { plugins: { [BOARD]: { enabled: false } } });
+    expect(model.getState().rows[0]).toMatchObject({ state: 'safe-mode', isOn: false });
+  });
+
+  test('安全模式下点开关 host 回错：说出原因，开关留在配置里的原值', async () => {
+    const { services, plugins } = await setUp({ isSafeMode: true });
+    plugins.report([testHostReport(BOARD, 'safe-mode')]);
+    const model = await createTestModel(pluginsListModel, {}, services);
+    const refused = model.dispatch('setEnabled', { id: BOARD, isEnabled: false });
+    await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
+    plugins.peer.reply('plugins.setEnabled', { error: { code: 'INTERNAL', message: '写不进去' } });
+    await refused;
+    expect(model.getState().failure).toEqual({ name: BOARD, reason: 'unknown' });
+    expect(model.getState().rows[0]).toMatchObject({ state: 'safe-mode', isOn: true });
+  });
+
+  test('本机 host 在线与否也在状态里：断线后开关都点不了，列表留着断开前最后的状态', async () => {
+    const { services, plugins } = await setUp();
+    const model = await createTestModel(pluginsListModel, {}, services);
+    expect(model.getState().isHostOnline).toBe(true);
+    plugins.peer.socket().drop();
+    expect(model.getState().isHostOnline).toBe(false);
+    expect(model.getState().rows.every((row) => !row.canToggle)).toBe(true);
+    expect(model.getState().rows[0]).toMatchObject({ id: BOARD, state: 'running' });
   });
 
   test('host 报的状态变了，行跟着变；卡收掉就不再听', async () => {
@@ -109,7 +157,7 @@ describe('「已安装」列表（需求 0111）', () => {
       error: { code: 'CONFLICT', message: '系统插件不能停用' },
     });
     await refused;
-    expect(model.getState().failure).toEqual({ name: ENGINE, reason: '系统插件不能停用' });
+    expect(model.getState().failure).toEqual({ name: ENGINE, reason: 'conflict' });
     const accepted = model.dispatch('setEnabled', { id: BOARD, isEnabled: false });
     await vi.waitFor(() => expect(plugins.peer.requests('plugins.setEnabled')).toHaveLength(1));
     plugins.peer.reply('plugins.setEnabled', { output: {} });
@@ -177,7 +225,7 @@ describe('插件的详情卡（需求 0111）', () => {
       error: { code: 'CONFLICT', message: '先启用它' },
     });
     await reloading;
-    expect(model.getState().failure).toEqual({ name: BOARD, reason: '先启用它' });
+    expect(model.getState().failure).toEqual({ name: BOARD, reason: 'conflict' });
   });
 
   test('停用：经本机 host 的 plugins.setEnabled', async () => {
@@ -194,5 +242,26 @@ describe('插件的详情卡（需求 0111）', () => {
     const { services } = await setUp();
     const model = await createTestModel(pluginDetailModel, { id: BOARD }, services);
     expect(pluginDetailModel.identity?.(model.getState())).toEqual({ id: BOARD });
+  });
+});
+
+describe('没成功的原因，对用户说成哪一种（需求 0111 审核）', () => {
+  test.each([
+    ['UNAVAILABLE', 'offline'],
+    ['UNKNOWN_OUTCOME', 'offline'],
+    ['TIMEOUT', 'offline'],
+    ['NOT_FOUND', 'not-found'],
+    ['CONFLICT', 'conflict'],
+    ['INTERNAL', 'unknown'],
+    ['PERMISSION_DENIED', 'unknown'],
+  ] as const)('host 回 %s：%s', (code, expected) => {
+    expect(actionFailureReasonOf(new RemoteError({ code, message: 'host 那边的话' }))).toBe(
+      expected,
+    );
+  });
+
+  test('不是 host 回的错（页面这边自己出的）：unknown', () => {
+    expect(actionFailureReasonOf(new Error('出事了'))).toBe('unknown');
+    expect(actionFailureReasonOf('不是错误对象')).toBe('unknown');
   });
 });

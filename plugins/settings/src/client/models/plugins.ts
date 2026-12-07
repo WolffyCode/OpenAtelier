@@ -1,5 +1,8 @@
 import {
   defineModel,
+  isPluginDisabledIn,
+  pluginsConfig,
+  RemoteError,
   z,
   type Context,
   type HostConnectionInfo,
@@ -10,6 +13,7 @@ import {
 import {
   pluginDetailOf,
   pluginRowOf,
+  type ListFacts,
   type PluginDetail,
   type PluginName,
   type PluginRow,
@@ -21,10 +25,31 @@ export const PLUGIN_DETAIL_KIND = 'openatelier.settings/plugin-detail';
 
 const ONLINE_STATE = 'online';
 
-/** 启用、停用、重新加载没成功：哪个插件、为什么（host 回的话，或者没连上本机 host）。 */
+/**
+ * 启用、停用、重新加载为什么没成功，对用户说成哪一种：`offline` 没连上本机 host；`not-found` host 上没有这个插件；
+ * `conflict` host 不让这样改（系统插件不能停用、停用着的不能重新加载）；`unknown` 别的原因，日志里有。界面按它查字典，
+ * 不把 host 回的话原样写出来（那是 host 那边的中文，英文界面会冒出来）。
+ */
+export type PluginActionFailureReason = 'offline' | 'not-found' | 'conflict' | 'unknown';
+
+/** 启用、停用、重新加载没成功：哪个插件、为什么。 */
 export interface PluginActionFailure {
   readonly name: PluginName;
-  readonly reason: string;
+  readonly reason: PluginActionFailureReason;
+}
+
+const REASON_BY_CODE: Partial<Record<RemoteError['code'], PluginActionFailureReason>> = {
+  UNAVAILABLE: 'offline',
+  UNKNOWN_OUTCOME: 'offline',
+  TIMEOUT: 'offline',
+  NOT_FOUND: 'not-found',
+  CONFLICT: 'conflict',
+};
+
+/** 启用、停用、重新加载抛出来的错误，对用户说成哪一种。 */
+export function actionFailureReasonOf(error: unknown): PluginActionFailureReason {
+  const reason = error instanceof RemoteError ? REASON_BY_CODE[error.code] : undefined;
+  return reason ?? 'unknown';
 }
 
 // 有的上下文里没有到 host 的连接（只测页面的），那就当本机 host 不在
@@ -40,10 +65,24 @@ function pluginOf(ctx: Context, id: string): InstalledPlugin | undefined {
   return ctx.installedPlugins.list().find((plugin) => plugin.id === id);
 }
 
-// 页面和 host 的插件表变了、本机 host 在线与否变了，都要重算
+// 配置里这个插件写了停用没有；没有配置服务（只测页面的）就当没写
+function isDisabledInConfig(ctx: Context, pluginId: string): boolean {
+  const config = ctx.get('config');
+  return config !== undefined && isPluginDisabledIn(config.get(pluginsConfig), pluginId);
+}
+
+function listFactsOf(ctx: Context): ListFacts {
+  return {
+    isHostOnline: isHostOnline(ctx),
+    isDisabledInConfig: (pluginId) => isDisabledInConfig(ctx, pluginId),
+  };
+}
+
+// 页面和 host 的插件表变了、本机 host 在线与否变了、配置里的启用停用变了（安全模式下开关显示的是它），都要重算
 function followChanges(ctx: Context, update: () => void): readonly (() => void)[] {
   const stopHosts = ctx.get('hosts')?.subscribe(update) ?? (() => undefined);
-  return [ctx.installedPlugins.subscribe(update), stopHosts];
+  const stopConfig = ctx.get('config')?.watch(pluginsConfig, update) ?? (() => undefined);
+  return [ctx.installedPlugins.subscribe(update), stopHosts, stopConfig];
 }
 
 /** 做一件要经本机 host 的事：成了是 `null`，没成说出是哪个插件、为什么，原因记进日志。 */
@@ -57,8 +96,7 @@ async function attempt(
     return null;
   } catch (error) {
     ctx.logger('settings').warn(`插件 ${id} 的操作没成功`, error);
-    const reason = error instanceof Error ? error.message : String(error);
-    return { name: pluginOf(ctx, id)?.name ?? id, reason };
+    return { name: pluginOf(ctx, id)?.name ?? id, reason: actionFailureReasonOf(error) };
   }
 }
 
@@ -79,18 +117,21 @@ export interface PluginsListState {
   readonly appChannel: ReleaseChannel;
   /** 本机 host 是不是安全模式起的：第三方插件没有启动。 */
   readonly isSafeMode: boolean;
+  /** 本机 host 现在在不在线：不在线时开关都灰着，列表是断开前最后的状态。 */
+  readonly isHostOnline: boolean;
   readonly rows: readonly PluginRow[];
   /** 最近一次开关没成功的原因；成功了、或者换了一个操作是 `null`。 */
   readonly failure: PluginActionFailure | null;
 }
 
 function listedIn(ctx: Context): Omit<PluginsListState, 'failure'> {
-  const isOnline = isHostOnline(ctx);
+  const facts = listFactsOf(ctx);
   return {
     appVersion: ctx.app.version,
     appChannel: ctx.app.channel,
     isSafeMode: localHostOf(ctx)?.safeMode === true,
-    rows: ctx.installedPlugins.list().map((plugin) => pluginRowOf(plugin, isOnline)),
+    isHostOnline: facts.isHostOnline,
+    rows: ctx.installedPlugins.list().map((plugin) => pluginRowOf(plugin, facts)),
   };
 }
 
@@ -150,7 +191,7 @@ function detailOf(ctx: Context, id: string): PluginDetail | null {
     return null;
   }
   const app = { channel: ctx.app.channel, api: ctx.app.api };
-  return pluginDetailOf(plugin, app, isHostOnline(ctx));
+  return pluginDetailOf(plugin, { ...listFactsOf(ctx), app });
 }
 
 /** 一个插件的详情卡：版本、接口级别、会加的东西、用到的服务、来源，顶上写原因；停用、重新加载。 */

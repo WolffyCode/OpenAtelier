@@ -17,12 +17,22 @@ export const BROKEN_PLUGIN = { id: 'alice.broken', message: '示例：后台半�
 /** 手改文件存盘后，host 报出新状态、页面跟上要等多久。 */
 export const PLUGIN_STATE_WAIT = { timeout: 5000 };
 
-/** 起这台 host；`isSafeMode` 为真时按安全模式起（第三方插件一个都不起）。 */
-export function startPluginsHost(
-  options: { readonly isSafeMode?: boolean } = {},
-): Promise<HostProcess> {
+/** {@link startPluginsHost} 的选项。 */
+interface PluginsHostOptions {
+  /** 按安全模式起（第三方插件一个都不起）。 */
+  readonly isSafeMode?: boolean;
+  /** 用这个数据目录（不给就用临时的、停的时候删）：先后起两台 host、看配置带不带过去时给。调用方自己收拾它。 */
+  readonly home?: string;
+}
+
+/** 起这台 host。 */
+export function startPluginsHost(options: PluginsHostOptions = {}): Promise<HostProcess> {
   const env = options.isSafeMode === true ? { OPENATELIER_SAFE_MODE: '1' } : {};
-  return startHostProcess({ entry: PLUGINS_HOST_ENTRY, env });
+  return startHostProcess({
+    entry: PLUGINS_HOST_ENTRY,
+    env,
+    ...(options.home === undefined ? {} : { home: options.home }),
+  });
 }
 
 /** 像用户手改那样写 `config/plugins.json`：这几个插件停用，别的不写。 */

@@ -73,13 +73,14 @@ export function ActionFailureNotice(props: {
 }): ReactNode {
   const text = useText(messages);
   const display = useDisplayText();
+  const { failureText } = usePluginText();
   const { failure } = props;
   if (failure === null) {
     return null;
   }
   const sentence = formatMessage(text.pluginActionFailed, {
     name: display(failure.name),
-    reason: failure.reason,
+    reason: failureText(failure.reason),
   });
   return <SettingsNotice text={sentence} />;
 }
@@ -134,12 +135,15 @@ function PluginRowItem(props: {
 
 /** 「插件」页签起始那张卡：已安装的插件，每行有名字、版本和通道、角色、状态、开关；点一行往右开详情。 */
 export function PluginsListView(props: ViewProps<ListHandle>): ReactNode {
-  const { appVersion, appChannel, isSafeMode, rows, failure } = useModelState(props.model);
+  const { appVersion, appChannel, isSafeMode, isHostOnline, rows, failure } = useModelState(
+    props.model,
+  );
   const text = useText(messages);
   const summary = formatMessage(text.pluginsSummary, { count: rows.length, version: appVersion });
   return (
     <SettingsPane>
       <SettingsTitle title={text.pluginsInstalled} aside={summary} />
+      {isHostOnline ? null : <SettingsNotice text={text.pluginsOffline} />}
       {isSafeMode ? <SettingsNotice text={text.pluginsSafeMode} /> : null}
       <ActionFailureNotice failure={failure} />
       <SettingsList>

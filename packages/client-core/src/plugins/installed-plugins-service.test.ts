@@ -504,6 +504,18 @@ describe('跟着本机 host 的插件表（需求 0111）', () => {
     await expect(refused).rejects.toBeInstanceOf(RemoteError);
   });
 
+  test('host 说没有这个插件（NOT_FOUND）：原样抛出，页面的状态不动', async () => {
+    const { plugins, host } = setUp();
+    await plugins.install([boardSource()]);
+    const missing = plugins.setEnabled('alice.board', false);
+    await settle();
+    host.peer.reply('plugins.setEnabled', {
+      error: { code: 'NOT_FOUND', message: '这台 host 上没有插件 alice.board' },
+    });
+    await expect(missing).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(stateOf(plugins, 'alice.board')?.state).toBe('running');
+  });
+
   test('没有连上本机 host 时，setEnabled 抛错；页面独有的插件仍能重新加载前端半', async () => {
     const root = new RootContext();
     const plugins = new InstalledPluginsService(root, {
@@ -512,7 +524,9 @@ describe('跟着本机 host 的插件表（需求 0111）', () => {
     });
     const applied = vi.fn<() => void>();
     await plugins.install([testSourceOf({ id: 'alice.solo', inject: [], apply: applied })]);
-    await expect(plugins.setEnabled('alice.solo', false)).rejects.toThrow('没有连上本机 host');
+    await expect(plugins.setEnabled('alice.solo', false)).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
     await plugins.reload('alice.solo');
     expect(applied).toHaveBeenCalledTimes(2);
     await expect(plugins.reload('alice.nobody')).rejects.toThrow('没有插件');

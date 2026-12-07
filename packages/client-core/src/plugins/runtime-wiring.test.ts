@@ -20,11 +20,18 @@ const MAX_NOTIFICATIONS = 30;
 type Order = 'hosts-first' | 'hosts-last';
 const ORDERS: readonly Order[] = ['hosts-first', 'hosts-last'];
 
-// 按入口的写法起：到 host 的连接放在根上，再起工作台；要么反过来，工作台先起、连接后到
+// 按入口的写法起：到 host 的连接放在根上，再起工作台；要么反过来，工作台先起、连接后到。计数的监听在两个服务一出来
+// 就订上、在装插件和握手之前：成环的话从接线那一刻就开始，等到接好线再订就晚了（同步递归走到那儿以前就爆栈了，
+// 错被日志吞掉，计数一次都没起作用）
 async function startWired(order: Order) {
   const root = createClientRoot();
-  const connect = (): TestHosts =>
-    createTestHosts({ root, endpoint: { ...TEST_ENDPOINT, isLocal: true } });
+  const pluginNotices = vi.fn<() => void>();
+  const hostNotices = vi.fn<() => void>();
+  const connect = (): TestHosts => {
+    const kit = createTestHosts({ root, endpoint: { ...TEST_ENDPOINT, isLocal: true } });
+    kit.hosts.subscribe(hostNotices);
+    return kit;
+  };
   const early = order === 'hosts-first' ? connect() : undefined;
   const runtime = await startWorkbench({
     root,
@@ -33,10 +40,11 @@ async function startWired(order: Order) {
     platform: createMemoryPage().platform,
     app: TEST_APP,
   });
+  runtime.installedPlugins.subscribe(pluginNotices);
   const kit = early ?? connect();
   const applied = vi.fn<() => void>();
   await runtime.installedPlugins.install([testSourceOf({ id: BOARD, inject: [], apply: applied })]);
-  return { ...kit, runtime, applied };
+  return { ...kit, root, runtime, applied, pluginNotices, hostNotices };
 }
 
 type Wired = Awaited<ReturnType<typeof startWired>>;
@@ -48,12 +56,12 @@ function handshake(wired: Wired, state: string): void {
   wired.peer.open(TOPIC, { data: { plugins }, epoch: EPOCH, seq: 0 });
 }
 
-function counters(wired: Wired) {
-  const pluginNotices = vi.fn<() => void>();
-  const hostNotices = vi.fn<() => void>();
-  wired.runtime.installedPlugins.subscribe(pluginNotices);
-  wired.hosts.subscribe(hostNotices);
-  return { pluginNotices, hostNotices };
+// 成环抛的错（爆栈）会被日志接住、不会让测试直接挂：根上的日志里不能有 error，通知数不能越滚越多
+function expectSettled(wired: Wired, limit: number): void {
+  const errors = wired.root.logger.buffer.filter((message) => message.type === 'error');
+  expect(errors).toEqual([]);
+  expect(wired.pluginNotices.mock.calls.length).toBeLessThan(limit);
+  expect(wired.hostNotices.mock.calls.length).toBeLessThan(limit);
 }
 
 describe.each(ORDERS)('ctx.hosts 和 ctx.installedPlugins 接在一起：%s', (order) => {
@@ -65,11 +73,11 @@ describe.each(ORDERS)('ctx.hosts 和 ctx.installedPlugins 接在一起：%s', (o
     ]);
     expect(wired.applied).toHaveBeenCalledOnce();
     await wired.runtime.installedPlugins.whenReconciled();
+    expectSettled(wired, MAX_NOTIFICATIONS);
   });
 
   test('host 连上以后插件表变化：列表和前端半跟着变，通知没有越滚越多', async () => {
     const wired = await startWired(order);
-    const { pluginNotices, hostNotices } = counters(wired);
     handshake(wired, 'running');
     await wired.runtime.installedPlugins.whenReconciled();
     expect(wired.runtime.installedPlugins.list()[0]).toMatchObject({
@@ -98,13 +106,11 @@ describe.each(ORDERS)('ctx.hosts 和 ctx.installedPlugins 接在一起：%s', (o
     await wired.runtime.installedPlugins.whenReconciled();
     expect(wired.runtime.installedPlugins.list()[0]?.state).toBe('running');
     expect(wired.applied.mock.calls.length).toBe(baseline + 1);
-    expect(pluginNotices.mock.calls.length).toBeLessThan(MAX_NOTIFICATIONS);
-    expect(hostNotices.mock.calls.length).toBeLessThan(MAX_NOTIFICATIONS);
+    expectSettled(wired, MAX_NOTIFICATIONS);
   });
 
   test('host 断线再重连：断线时保留最后的报告，重连按新的握手换整张表', async () => {
     const wired = await startWired(order);
-    const { pluginNotices, hostNotices } = counters(wired);
     handshake(wired, 'disabled');
     await wired.runtime.installedPlugins.whenReconciled();
     expect(wired.runtime.installedPlugins.list()[0]).toMatchObject({ state: 'disabled' });
@@ -124,7 +130,6 @@ describe.each(ORDERS)('ctx.hosts 和 ctx.installedPlugins 接在一起：%s', (o
       state: 'running',
       clientState: 'running',
     });
-    expect(pluginNotices.mock.calls.length).toBeLessThan(MAX_NOTIFICATIONS * 2);
-    expect(hostNotices.mock.calls.length).toBeLessThan(MAX_NOTIFICATIONS * 2);
+    expectSettled(wired, MAX_NOTIFICATIONS * 2);
   });
 });
