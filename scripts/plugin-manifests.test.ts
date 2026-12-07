@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
+import { listRepositoryFiles } from './lib/git.ts';
 import { scanPlugins } from './lib/plugin-repository.ts';
 import { comparePluginBaseline, readPluginBaseline } from './lib/plugin-baseline.ts';
 
@@ -10,5 +11,7 @@ test('正式和示例插件遵循同一份合规规则，存量基线没有增�
   const baseline = readPluginBaseline(
     readFileSync(new URL('./plugins-baseline.json', import.meta.url), 'utf8'),
   );
-  expect(comparePluginBaseline(scanPlugins(REPO_ROOT), baseline).failures).toEqual([]);
+  expect(
+    comparePluginBaseline(scanPlugins(REPO_ROOT, listRepositoryFiles()), baseline).failures,
+  ).toEqual([]);
 });

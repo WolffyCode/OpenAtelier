@@ -1,4 +1,4 @@
-import { mkdtempDisposableSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempDisposableSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
@@ -28,48 +28,72 @@ export function apply(ctx: Context) { ctx.components.register(card); }`,
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
   }
-  return root;
+  return [root, Object.keys(contents)] as const;
 }
 
 function rulesOf(files: Readonly<Record<string, string>>) {
-  return scanPlugins(fixture(files)).map((problem) => problem.rule);
+  return scanPlugins(...fixture(files)).map((problem) => problem.rule);
 }
 
 describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', (parent) => {
-  test.each([
-    'node_modules',
-    'dist',
-    'out',
-    'coverage',
-    'test-results',
-    'playwright-report',
-    '.vitest',
-    '.turbo',
-  ])('只有 %s 残留时不报缺清单和包声明', (artifact) => {
-    const root = fixture({ [`${parent}/leftover/${artifact}/nested/package.json`]: '{}' });
-    expect(scanPlugins(root)).toEqual([]);
+  test.each(['.DS_Store', 'tsconfig.tsbuildinfo', 'build.log', '.env.local'])(
+    '只有依赖和被忽略的 %s 时不算插件',
+    (artifact) => {
+      const [root, files] = fixture();
+      const directory = join(root, parent, 'leftover');
+      mkdirSync(join(directory, 'node_modules'), { recursive: true });
+      writeFileSync(join(directory, artifact), '');
+      expect(scanPlugins(root, files)).toEqual([]);
+    },
+  );
+  test.each(['dist', '.cache', '.turbo', 'src'])('没有仓库文件的 %s 目录不算插件', (entry) => {
+    const [root, files] = fixture();
+    // Git 不记录空目录，所以空 src 也不能作为插件存在的依据。
+    mkdirSync(join(root, parent, 'leftover', entry), { recursive: true });
+    expect(scanPlugins(root, files)).toEqual([]);
   });
-  test('空目录不算插件', () => {
-    const root = fixture();
-    mkdirSync(join(root, parent, 'empty'), { recursive: true });
-    expect(scanPlugins(root)).toEqual([]);
+  test('未列入仓库文件的软链依赖不算插件', () => {
+    const [root, files] = fixture();
+    const directory = join(root, parent, 'leftover');
+    mkdirSync(directory, { recursive: true });
+    symlinkSync(join(root, 'plugins/sample'), join(directory, 'node_modules'), 'dir');
+    expect(scanPlugins(root, files)).toEqual([]);
   });
-  test.each(['src', 'package.json', 'README.md'])('存在 %s 时缺清单仍报错', (entry) => {
-    const directory = `${parent}/unfinished`;
-    const root = fixture({ [`${directory}/node_modules/dependency/package.json`]: '{}' });
-    if (entry === 'src') {
-      mkdirSync(join(root, directory, entry));
-    } else {
-      writeFileSync(join(root, directory, entry), '{}');
+  test.each([false, true])('读不了的目录按仓库文件清单判断，是否有文件：%s', (hasFiles) => {
+    const [root, files] = fixture();
+    const directory = `${parent}/unreadable`;
+    mkdirSync(join(root, directory), { recursive: true });
+    chmodSync(join(root, directory), 0);
+    try {
+      const problems = scanPlugins(root, hasFiles ? [...files, `${directory}/README.md`] : files);
+      expect(problems.map(({ rule }) => rule)).toEqual(hasFiles ? ['manifest', 'package'] : []);
+    } finally {
+      chmodSync(join(root, directory), 0o700);
     }
-    expect(scanPlugins(root)).toContainEqual(
-      expect.objectContaining({ rule: 'manifest', path: `${directory}/plugin.json` }),
-    );
+  });
+  test.each(['src/index.ts', 'package.json', 'README.md', '.DS_Store'])(
+    '存在仓库文件 %s 时即使有依赖残留也仍报缺清单',
+    (entry) => {
+      const directory = `${parent}/unfinished`;
+      const [root, files] = fixture({ [`${directory}/${entry}`]: '{}' });
+      mkdirSync(join(root, directory, 'node_modules'));
+      expect(scanPlugins(root, files)).toContainEqual(
+        expect.objectContaining({ rule: 'manifest', path: `${directory}/plugin.json` }),
+      );
+    },
+  );
+  test('相邻目录的仓库文件不能让残留目录被当成插件', () => {
+    const [root, files] = fixture({ [`${parent}/leftover-next/README.md`]: '' });
+    mkdirSync(join(root, parent, 'leftover'), { recursive: true });
+    expect(scanPlugins(root, files).map(({ path }) => path)).toEqual([
+      `${parent}/leftover-next/plugin.json`,
+      `${parent}/leftover-next/package.json`,
+    ]);
   });
   test('只有坏清单仍检查清单和缺少的包声明', () => {
     const directory = `${parent}/broken`;
-    const root = fixture({ [`${directory}/plugin.json`]: '{' });
-    expect(scanPlugins(root)).toEqual([
+    const workspace = fixture({ [`${directory}/plugin.json`]: '{' });
+    expect(scanPlugins(...workspace)).toEqual([
       expect.objectContaining({ rule: 'manifest', path: `${directory}/plugin.json` }),
       expect.objectContaining({ rule: 'package', path: `${directory}/package.json` }),
     ]);
@@ -78,7 +102,7 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
 
 describe('插件合规', () => {
   test('合法的最小插件没有问题', () => {
-    expect(scanPlugins(fixture())).toEqual([]);
+    expect(scanPlugins(...fixture())).toEqual([]);
   });
   test.each(['localStorage', 'sessionStorage', 'indexedDB'])('阻止 %s，忽略注释和文案', (name) => {
     expect(rulesOf({ 'plugins/sample/src/client/store.ts': `${name}.getItem('key');` })).toContain(
@@ -90,7 +114,7 @@ describe('插件合规', () => {
   });
   test('剪贴板、平台信息、入口全局都报到真实的使用行', () => {
     const problems = scanPlugins(
-      fixture({
+      ...fixture({
         'plugins/sample/src/client/platform.ts':
           '\nnavigator.clipboard.writeText(text);\nnavigator.platform;\nglobalThis.openatelierDesktop;',
       }),
@@ -102,7 +126,7 @@ describe('插件合规', () => {
   });
   test('注入覆盖模型和 ctx 解构，基础方法不误报', () => {
     const problems = scanPlugins(
-      fixture({
+      ...fixture({
         'plugins/sample/src/client/models/card.ts':
           'const { fs: files } = ctx; ctx.effect(() => {});',
       }),
@@ -233,7 +257,7 @@ describe('清单和源码边界', () => {
   });
   test('ctx.app 的解构仍然算 app 服务；只声明不用是警告', () => {
     const problems = scanPlugins(
-      fixture({
+      ...fixture({
         'plugins/sample/src/client/index.ts': `export const inject = ['app', 'fs']; export function apply(ctx) { const { version } = ctx.app; }`,
       }),
     );
@@ -275,7 +299,7 @@ describe('配置声明的静态边界', () => {
     "export const config = defineConfig({ schema: { category: 'alice.sample' } });",
     "export const config = defineConfig({ category: 'alice.sample', ...other });",
   ])('不能静态核对就报错 %s', (source) => {
-    const problems = scanPlugins(fixture({ [configPath]: source }));
+    const problems = scanPlugins(...fixture({ [configPath]: source }));
     expect(problems).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -303,7 +327,7 @@ describe('配置声明的静态边界', () => {
       'plugins/sample/src/shared/definition.ts':
         "export const config = defineConfig({ category: 'alice.sample' });",
     };
-    expect(scanPlugins(fixture(files))).toEqual(
+    expect(scanPlugins(...fixture(files))).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ message: 'config 要在 src/shared/index.ts 按名字导出' }),
       ]),
@@ -317,13 +341,13 @@ describe('审核回归：每条规则独立生效', () => {
     const source =
       'export const inject = [];\nexport function apply(ctx) {}\nexport const first = 1;\nexport const second = 2;\nexport const third = 3;';
     const baseline = { [`entry-exports|${entryPath}`]: 3 };
-    const found = scanPlugins(fixture({ [entryPath]: source }));
+    const found = scanPlugins(...fixture({ [entryPath]: source }));
     expect(
       found.filter((problem) => problem.rule === 'entry-exports').map((problem) => problem.line),
     ).toEqual([3, 4, 5]);
     expect(comparePluginBaseline(found, baseline).failures).toEqual([]);
     const added = scanPlugins(
-      fixture({
+      ...fixture({
         [entryPath]: `${source}\nexport const name = 'alice.sample';\nexport default {};`,
       }),
     );
@@ -408,7 +432,9 @@ describe('审核回归：每条规则独立生效', () => {
       }),
     ).toEqual([]);
     const found = scanPlugins(
-      fixture({ 'plugins/sample/src/client/service.ts': 'ctx?.fs.read(); ctx.effect(() => {});' }),
+      ...fixture({
+        'plugins/sample/src/client/service.ts': 'ctx?.fs.read(); ctx.effect(() => {});',
+      }),
     );
     expect(found).toEqual([
       expect.objectContaining({ rule: 'inject-missing', message: expect.stringContaining('fs') }),
@@ -458,7 +484,7 @@ describe('审核回归：每条规则独立生效', () => {
   });
   test('入口导出分别定位，缺注入指向声明行并说明使用位置', () => {
     const found = scanPlugins(
-      fixture({
+      ...fixture({
         [entryPath]: '// 入口\nexport const inject = [];\nexport function apply(ctx) {}',
         'plugins/sample/src/client/models/card.ts': '// 模型\nctx.fs.read();',
       }),
@@ -491,7 +517,7 @@ describe('复审回归：带泛型的类型注解', () => {
     ).toEqual([]);
   });
   test('缺包声明的诊断不带重复 Error 前缀', () => {
-    const problems = scanPlugins(fixture({ 'plugins/sample/package.json': 'null' }));
+    const problems = scanPlugins(...fixture({ 'plugins/sample/package.json': 'null' }));
     expect(problems).toEqual([
       expect.objectContaining({ rule: 'package', message: '包声明读不出来：包声明要是对象' }),
     ]);

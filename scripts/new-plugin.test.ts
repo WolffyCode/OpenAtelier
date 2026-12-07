@@ -1,7 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLUGIN_API_LEVEL } from '@openatelier/sdk';
 import { describe, expect, onTestFinished, test } from 'vitest';
@@ -54,7 +61,10 @@ describe('插件脚手架', () => {
     ).toContain("model.dispatch('increment'");
     expect(existsSync(join(root, 'docs/specs/0199-sample.md'))).toBe(true);
     expect(readFileSync(join(root, 'plugins/sample/e2e/README.md'), 'utf8')).toContain('.spec.ts');
-    expect(scanPlugins(root)).toEqual([]);
+    const files = readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => relative(root, join(entry.parentPath, entry.name)));
+    expect(scanPlugins(root, files)).toEqual([]);
     expect(existsSync(join(root, 'pnpm-lock.yaml'))).toBe(false);
   });
   test('不传编号就不建需求；不覆盖已有目录', async () => {
