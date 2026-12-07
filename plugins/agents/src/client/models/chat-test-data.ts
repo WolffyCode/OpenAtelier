@@ -195,6 +195,31 @@ export function providersOf(
   return [claude, codex];
 }
 
+/** 自己配的一个模型提供方（claude 下的中转），可以改其中几项。 */
+export function customSupplierOf(patch: Partial<ProviderInfo> = {}): ProviderInfo {
+  return {
+    id: 'glm-relay',
+    label: 'GLM 中转',
+    cli: 'claude',
+    source: 'custom',
+    description: '智谱 GLM，走中转',
+    status: 'ready',
+    error: null,
+    defaultModeId: 'default',
+    modes: [{ id: 'default', label: '默认权限' }],
+    models: [
+      {
+        id: 'glm-5',
+        label: 'GLM-5',
+        isDefault: true,
+        thinkingOptions: [],
+        defaultThinkingOptionId: null,
+      },
+    ],
+    ...patch,
+  };
+}
+
 /** 一个对话的共享数据：默认后台有、还没拿到条目，可以改其中几项。 */
 export function conversationOf(patch: Partial<Conversation> = {}): Conversation {
   return {

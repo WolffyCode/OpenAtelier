@@ -26,6 +26,10 @@ export interface PickerItem {
   readonly isSelected: boolean;
   readonly isDisabled?: boolean;
   readonly title?: string | undefined;
+  /** 名字下面的第二行（比如模型提供方的说明、出了什么状况）；没有就只有一行。 */
+  readonly detail?: string | undefined;
+  /** 第二行标橙：出了状况但还能选。 */
+  readonly isWarning?: boolean | undefined;
   /** 这一项开始新的一组：先写组名。 */
   readonly heading?: string | undefined;
   readonly lead?: ReactNode;
@@ -160,7 +164,7 @@ function Row(props: { readonly item: PickerItem; readonly onPick: () => void }):
       type={PLAIN_BUTTON}
       role={ROLES.menuItemRadio}
       aria-checked={item.isSelected}
-      className={styles.row}
+      className={joinClassNames(styles.row, item.detail !== undefined && styles.twoLines)}
       disabled={item.isDisabled}
       title={item.title}
       // 键盘在弹层上走，不用一项一项 Tab
@@ -169,7 +173,18 @@ function Row(props: { readonly item: PickerItem; readonly onPick: () => void }):
       onClick={props.onPick}
     >
       {item.lead}
-      <span className={styles.rowLabel}>{item.label}</span>
+      {item.detail === undefined ? (
+        <span className={styles.rowLabel}>{item.label}</span>
+      ) : (
+        <span className={styles.rowLines}>
+          <span className={styles.rowLabel}>{item.label}</span>
+          <span
+            className={joinClassNames(styles.rowDetail, item.isWarning === true && styles.warning)}
+          >
+            {item.detail}
+          </span>
+        </span>
+      )}
       {item.tail}
     </button>
   );
