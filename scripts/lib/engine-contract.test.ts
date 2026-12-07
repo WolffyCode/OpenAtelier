@@ -16,7 +16,7 @@ describe('改动碰没碰到引擎这一套测试要测的东西', () => {
     for (const path of [
       'plugins/engine/src/host/runtime/engine-runtime.ts',
       'packages/testkit/src/node/fake-model-server.ts',
-      'apps/host/src/builtin-plugins.ts',
+      'apps/host/src/main.ts',
       'packages/protocol/src/agents.ts',
       'packages/host-core/src/remote/subscription.ts',
       'packages/client-core/src/conversations/conversations-service.ts',

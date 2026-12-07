@@ -42,7 +42,7 @@ export function apply(ctx: Context): void {
 | 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                | `plugins/chat-renderers`                                            |
 | 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/agents`                                                    |
 | 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                     | `plugins/file-picker`                                               |
-| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里                                                                       | `plugins/engine`                                                    |
+| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，契约放在两半共用的 `src/shared/` 里   | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
@@ -94,4 +94,4 @@ export function apply(ctx: Context): void {
 
 组件还存不了自己的设置：配置现在只有系统的三类（`general`、`keybindings`、`models`，见 [architecture.md](architecture.md#配置)）。第一个要存设置的组件来做时，按上面的步骤加一个登记配置分类的位置。
 
-插件现在由入口静态装上（前端在 `apps/web/src/main.tsx`，后台在 `apps/host/src/builtin-plugins.ts`）。插件清单、从目录安装、热重载随插件机制一起做；做好以后换的是怎么装，上面的写法不变。
+后台半由 host 按出厂清单 `plugins/bundled.json` 装（需求 0107）：每个插件一个隔离的上下文，`ctx.self` 给它自己的 id、完整版本号和 host 上的私有目录 `dataDir`，`ctx.app` 给软件的版本、通道、插件接口级别；`apply` 抛错只坏它自己，按退避重起，连着 3 次失败停下；`config/plugins.json` 里写 `{ "plugins": { "<id>": { "enabled": false } } }` 就停用（系统插件停不了）；`OPENATELIER_SAFE_MODE=1` 起的 host 不起第三方插件。服务名的归属：插件只能提供自己 id 下的 `<插件 id>/<名字>`，`agents` 这类短名只有核心和出厂清单 `provides` 里写明的出厂插件能提供。前端半按清单装配（需求 0106）；从目录安装、热重载随插件机制后面一段做，做好以后换的是怎么装，上面的写法不变。

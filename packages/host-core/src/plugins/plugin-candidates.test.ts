@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PLUGIN_API_LEVEL, PLUGIN_MANIFEST_FORMAT } from '@openatelier/sdk';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { readBundledPlugins, readPluginCandidates } from './plugin-candidates.ts';
+import {
+  readBundledPlugins,
+  readPluginCandidates,
+  readPluginDirectory,
+} from './plugin-candidates.ts';
 
 let root = '';
 
@@ -129,17 +133,12 @@ describe('出厂清单', () => {
   });
 });
 
-describe('另给的第三方目录', () => {
+describe('第三方插件的目录', () => {
   test('按清单里的 id 认，不在出厂清单里', async () => {
     const directory = join(root, 'demo-backend');
     await writePlugin(directory, { manifest: manifestOf('alice.demo-backend'), halves: ['host'] });
-    const bundledFile = await writeBundled([]);
 
-    const [demo] = await readPluginCandidates({
-      bundledFile,
-      pluginsRoot: root,
-      extraDirectories: [directory],
-    });
+    const demo = await readPluginDirectory(directory);
 
     expect(demo).toMatchObject({ id: 'alice.demo-backend', bundled: undefined });
   });
@@ -147,9 +146,6 @@ describe('另给的第三方目录', () => {
   test('清单读不出、或者认不出 id：报错（不知道是哪个插件）', async () => {
     const directory = join(root, 'nameless');
     await writePlugin(directory, { manifest: JSON.stringify({ formatVersion: 1 }) });
-    const bundledFile = await writeBundled([]);
-    await expect(
-      readPluginCandidates({ bundledFile, pluginsRoot: root, extraDirectories: [directory] }),
-    ).rejects.toThrow(/id/);
+    await expect(readPluginDirectory(directory)).rejects.toThrow(/id/);
   });
 });

@@ -27,14 +27,12 @@ export interface PluginCandidate {
   readonly loadHost: (() => Promise<unknown>) | undefined;
 }
 
-/** 去哪找插件。 */
+/** 去哪找出厂插件。 */
 export interface PluginLocations {
   /** 出厂清单 `bundled.json` 的路径。 */
   readonly bundledFile: string;
   /** 出厂插件的目录都在它下面：`openatelier.engine` 在 `<pluginsRoot>/engine/`。 */
   readonly pluginsRoot: string;
-  /** 另外要装的第三方插件的目录（开发和测试用；以后的安装从安装目录读）。 */
-  readonly extraDirectories?: readonly string[];
 }
 
 const MANIFEST_FILE = 'plugin.json';
@@ -119,10 +117,10 @@ async function bundledCandidate(
 }
 
 /**
- * 读一个第三方插件的目录。
+ * 读一个第三方插件的目录（开发和测试用；以后的安装从安装目录读）。
  * @throws 清单读不出、或者连 id 都认不出时：不知道是哪个插件，没法报给客户端
  */
-async function extraCandidate(directory: string): Promise<PluginCandidate> {
+export async function readPluginDirectory(directory: string): Promise<PluginCandidate> {
   const read = await readJson(join(directory, MANIFEST_FILE));
   if ('problem' in read) {
     throw new Error(`插件目录 ${directory} 的${read.problem}`);
@@ -157,14 +155,10 @@ export async function readBundledPlugins(file: string): Promise<BundledPlugins> 
 }
 
 /**
- * 按出厂清单和另给的目录读出要装的插件。出厂插件的清单读不出照样给一个候选（插件服务把它标成失败、报给客户端）。
- * @throws 出厂清单坏了（见 {@link readBundledPlugins}）、另给的目录读不出清单时
+ * 按出厂清单读出要装的出厂插件。清单读不出的照样给一个候选（插件服务把它标成失败、报给客户端）。
+ * @throws 出厂清单坏了时（见 {@link readBundledPlugins}）
  */
 export async function readPluginCandidates(locations: PluginLocations): Promise<PluginCandidate[]> {
   const { plugins } = await readBundledPlugins(locations.bundledFile);
-  const bundled = await Promise.all(
-    plugins.map((plugin) => bundledCandidate(plugin, locations.pluginsRoot)),
-  );
-  const extra = await Promise.all((locations.extraDirectories ?? []).map(extraCandidate));
-  return [...bundled, ...extra];
+  return Promise.all(plugins.map((plugin) => bundledCandidate(plugin, locations.pluginsRoot)));
 }
