@@ -70,7 +70,7 @@ test('起子 agent 的那条工具调用认得出来，别的不认', () => {
   expect(isSubagentCall(toolItem(3, 'read'))).toBe(false);
 });
 
-test('名字照 Paseo：有任务用任务，灰字用 CLI 给的补充说明，还没给时补上类型', () => {
+test('名字照内部引擎：有任务用任务，灰字用 CLI 给的补充说明，还没给时补上类型', () => {
   const task = { title: 'general-purpose', description: '总结 README.md' };
   expect(subagentNameOf(subagentOf('t', task))).toEqual({
     label: '总结 README.md',

@@ -22,7 +22,7 @@ export interface SubagentName {
 }
 
 /**
- * 照 Paseo：同一批派出去的几个靠任务分得开，所以有任务（`description`）就拿它当名字；灰字用 CLI 给的补充说明
+ * 照内部引擎的客户端：同一批派出去的几个靠任务分得开，所以有任务（`description`）就拿它当名字；灰字用 CLI 给的补充说明
  * （类型、模型、用量），还没给时，名字用的是任务就补上类型（`title`）。
  */
 export function subagentNameOf(subagent: Subagent): SubagentName {
