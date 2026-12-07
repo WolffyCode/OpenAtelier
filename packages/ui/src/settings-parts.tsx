@@ -466,10 +466,11 @@ export function KeyCap(props: { readonly children: ReactNode }): ReactNode {
   return <kbd className={styles.keyCap}>{props.children}</kbd>;
 }
 
-/** 开关；`label` 是给读屏的名字。 */
+/** 开关；`label` 是给读屏的名字；`isDisabled` 时灰着、点不动（这会儿改不了，比如没连上后台）。 */
 export function Switch(props: {
   readonly label: string;
   readonly isOn: boolean;
+  readonly isDisabled?: boolean | undefined;
   readonly onChange: (isOn: boolean) => void;
 }): ReactNode {
   return (
@@ -478,6 +479,7 @@ export function Switch(props: {
       role={SWITCH_ROLE}
       aria-label={props.label}
       aria-checked={props.isOn}
+      disabled={props.isDisabled}
       className={styles.switch}
       onClick={() => props.onChange(!props.isOn)}
     />

@@ -3,7 +3,9 @@ import {
   compareVersions,
   formatVersion,
   fullVersionOf,
+  isChannelAheadOf,
   isCoreVersion,
+  isFullVersion,
   parseVersion,
   releaseChannelOfBranch,
 } from './version.ts';
@@ -77,5 +79,26 @@ describe('通道按分支定（需求 0106）', () => {
     expect(releaseChannelOfBranch('release')).toBe('release');
     expect(releaseChannelOfBranch('feat/client-plugin-manifest')).toBe('alpha');
     expect(releaseChannelOfBranch(null)).toBe('alpha');
+  });
+});
+
+describe('不抛错的判断（需求 0111）', () => {
+  test.each(['0.4.0-alpha', '0.4.0-alpha.2', '0.4.0-beta+1a2b3c4d'])('%s 是完整版本号', (text) => {
+    expect(isFullVersion(text)).toBe(true);
+  });
+
+  test.each(['', '0.4.0', '0.4-alpha', '0.4.0-gamma', '0.4.0-alpha.0'])(
+    '「%s」不是完整版本号，判断不抛错',
+    (text) => {
+      expect(isFullVersion(text)).toBe(false);
+    },
+  );
+
+  test('通道更前：alpha 比 beta、release 更前，同一通道、更稳的不算更前', () => {
+    expect(isChannelAheadOf('alpha', 'beta')).toBe(true);
+    expect(isChannelAheadOf('alpha', 'release')).toBe(true);
+    expect(isChannelAheadOf('beta', 'release')).toBe(true);
+    expect(isChannelAheadOf('beta', 'beta')).toBe(false);
+    expect(isChannelAheadOf('release', 'beta')).toBe(false);
   });
 });

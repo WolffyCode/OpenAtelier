@@ -210,6 +210,16 @@ describe('画设置用的零件（需求 0048）', () => {
     expect(onChange.mock.calls).toEqual([[true]]);
   });
 
+  test('开关灰着时点不动，读屏读得出是不可用的', async () => {
+    const onChange = vi.fn<(isOn: boolean) => void>();
+    render(<Switch label={LIVE} isOn isDisabled onChange={onChange} />);
+    const toggle = page.getByRole('switch', { name: LIVE });
+    await expect.element(toggle).toBeDisabled();
+    await expect.element(toggle).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(toggle, { force: true });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test('列表项、能点开的一行：当前项标出来，点了调 onSelect', async () => {
     const onSelect = vi.fn<(name: string) => void>();
     render(

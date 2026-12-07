@@ -15,6 +15,16 @@ export function isReleaseChannel(text: string): text is ReleaseChannel {
   return RELEASE_CHANNELS.some((channel) => channel === text);
 }
 
+/** 是不是完整写法的版本号；不抛错。host 报来的版本号不一定合规，先用它判断再拆。 */
+export function isFullVersion(text: string): boolean {
+  return VERSION_PATTERN.test(text);
+}
+
+/** `channel` 是不是比 `reference` 更靠前（alpha 比 beta 更前）：插件的通道比软件的更前，说明它比软件更激进。 */
+export function isChannelAheadOf(channel: ReleaseChannel, reference: ReleaseChannel): boolean {
+  return RELEASE_CHANNELS.indexOf(channel) < RELEASE_CHANNELS.indexOf(reference);
+}
+
 /** 拆开的完整版本号。 */
 export interface Version {
   readonly major: number;

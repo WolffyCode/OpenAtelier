@@ -199,6 +199,10 @@
 .switch[aria-checked='true']::after {
   translate: 14px 0;
 }
+.switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 /* 几块面板（需求 0081）：卡够宽时并排，窄了上下排 */
 .panels {
   display: grid;
