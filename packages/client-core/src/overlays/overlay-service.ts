@@ -91,6 +91,7 @@ export class OverlayRegistryService extends Service implements OverlayService {
         id: overlay.id,
         definition: overlay.model,
         params,
+        prepareContext: (context) => this.roster.adopt(context, overlay.id),
       });
     } catch (error) {
       if (this.slot === slot) {

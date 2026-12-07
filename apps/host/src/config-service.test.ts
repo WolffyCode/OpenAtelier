@@ -10,6 +10,7 @@ import {
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
+import { call, nextId, openClient } from './testing/protocol-session.ts';
 import { errorCodeOf } from './testing/fs-connection.ts';
 
 const HOST_START_TIMEOUT_MS = 30_000;
@@ -29,7 +30,7 @@ async function connectConfig(host: ExampleHost) {
     throw new Error(`握手被拒：${welcome.reason}`);
   }
   let sequence = 0;
-  const nextId = (): string => {
+  const nextRequestId = (): string => {
     sequence += 1;
     return `config-${sequence}`;
   };
@@ -38,19 +39,19 @@ async function connectConfig(host: ExampleHost) {
     welcome,
     /** 订一类配置，返回取下一份（第一份是开场）的函数。 */
     subscribe(category: string) {
-      const id = nextId();
+      const id = nextRequestId();
       client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
       const isState = (frame: HostFrame): frame is StateFrame =>
         (frame.t === 'sub.open' || frame.t === 'sub.event') && frame.id === id;
       return async () => configStateSchema.parse((await client.next(isState)).data);
     },
     async update(category: string, changes: readonly ConfigChange[]) {
-      const id = nextId();
+      const id = nextRequestId();
       client.send({ t: 'req', id, method: 'config.update', input: { category, changes } });
       return (await client.next(frameOf('res', id))).result;
     },
     async subscribeError(category: string) {
-      const id = nextId();
+      const id = nextRequestId();
       client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
       return (await client.next(frameOf('sub.closed', id))).error?.code;
     },
@@ -115,5 +116,54 @@ describe.each(HOSTS)('配置服务（%s）', (_label, startHost) => {
     expect(JSON.parse(await readFile(target, 'utf8'))).toEqual({
       overrides: { mac: { 'shell:closeTab': [] } },
     });
+  });
+});
+
+describe.each(HOSTS)('插件配置生命周期（%s，0109）', (_label, startHost) => {
+  test('停用 reset 订阅且文件保留，重订 NOT_FOUND，再启用读回', async () => {
+    const host = await startHost();
+    const { client } = await openClient(host);
+    const category = 'alice.demo-settings';
+    try {
+      expect(
+        (
+          await call(client, 'config.update', {
+            category,
+            changes: [{ op: 'set', path: ['isOn'], value: true }],
+          })
+        ).result.ok,
+      ).toBe(true);
+      const id = nextId('plugin-config');
+      client.send({ t: 'sub', id, topic: 'config.values', args: { category } });
+      expect((await client.next(frameOf('sub.open', id))).data).toMatchObject({
+        values: { isOn: true },
+      });
+      await writeFile(
+        join(host.home, 'config', 'plugins.json'),
+        JSON.stringify({ plugins: { [category]: { enabled: false } } }),
+      );
+      await client.next(frameOf('sub.reset', id));
+      const retry = nextId('plugin-config');
+      client.send({ t: 'sub', id: retry, topic: 'config.values', args: { category } });
+      expect((await client.next(frameOf('sub.closed', retry))).error?.code).toBe('NOT_FOUND');
+      expect(
+        JSON.parse(
+          await readFile(join(host.home, 'config', 'plugins', `${category}.json`), 'utf8'),
+        ),
+      ).toMatchObject({ isOn: true });
+      const installed = nextId('installed');
+      client.send({ t: 'sub', id: installed, topic: 'plugins.installed', args: {} });
+      await client.next(frameOf('sub.open', installed));
+      await writeFile(join(host.home, 'config', 'plugins.json'), '{}');
+      await client.next(frameOf('sub.event', installed));
+      const resumed = nextId('plugin-config');
+      client.send({ t: 'sub', id: resumed, topic: 'config.values', args: { category } });
+      expect((await client.next(frameOf('sub.open', resumed))).data).toMatchObject({
+        values: { isOn: true },
+      });
+    } finally {
+      client.close();
+      await host.stop();
+    }
   });
 });

@@ -37,6 +37,7 @@ function isSameState(first: ConfigState, second: ConfigState): boolean {
 export class ConfigCategory {
   private readonly options: ConfigCategoryOptions;
   private readonly listeners = new Set<() => void>();
+  private isClosed = false;
   private current = EMPTY_STATE;
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -68,6 +69,9 @@ export class ConfigCategory {
    * 没权限写 `PERMISSION_DENIED`
    */
   update(changes: readonly ConfigChange[]): Promise<void> {
+    if (this.isClosed) {
+      return Promise.reject(new RemoteError({ code: 'NOT_FOUND', message: '配置分类已撤销' }));
+    }
     return this.enqueue(async () => {
       this.assertKnownItems(changes);
       for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
@@ -84,6 +88,13 @@ export class ConfigCategory {
         message: `${this.options.file} 一直在被别的程序改，没写进去`,
       });
     });
+  }
+
+  /** 撤销后不再接受写入，等待已受理的读写完成；各次写入的错误仍由各自的 Promise 交回调用方。 */
+  async close(): Promise<void> {
+    this.isClosed = true;
+    await this.queue;
+    this.listeners.clear();
   }
 
   private enqueue(task: () => Promise<void>): Promise<void> {

@@ -1,4 +1,5 @@
 import {
+  PluginRoster,
   type CanvasHandle,
   type CardState,
   type CardStatus,
@@ -115,6 +116,7 @@ export function testWorkbenchOptions(
 ): WorkbenchOptions {
   return {
     root: createClientRoot(),
+    roster: new PluginRoster(),
     firstCanvas: { name: '画布 1', icon: 'layout-dashboard' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform,
