@@ -25,6 +25,7 @@ const SWITCH_ROLE = 'switch';
 const IMAGE_ROLE = 'img';
 const ALERT_ROLE = 'alert';
 const MENU_POPUP = 'menu';
+const COLUMN_SCOPE = 'col';
 const CHEVRON_ICON = 'chevron-right';
 const SELECT_ICON = 'chevron-down';
 const SELECT_ICON_SIZE = 13;
@@ -122,12 +123,16 @@ export function SettingsSection(props: {
 function RowText(props: {
   readonly title: ReactNode;
   readonly description?: ReactNode;
+  readonly configKey?: string | undefined;
 }): ReactNode {
   const hasDescription = props.description !== undefined && props.description !== '';
   return (
     <span className={styles.rowText}>
       <span>{props.title}</span>
       {hasDescription ? <span className={styles.rowDescription}>{props.description}</span> : null}
+      {props.configKey === undefined ? null : (
+        <code className={styles.configKey}>{props.configKey}</code>
+      )}
     </span>
   );
 }
@@ -142,6 +147,21 @@ function scrollPaneTo(row: HTMLElement): void {
   const rowBox = row.getBoundingClientRect();
   const offsetInPane = rowBox.top - paneBox.top + pane.scrollTop;
   pane.scrollTop = offsetInPane - (paneBox.height - rowBox.height) / HALF;
+}
+
+// 只滚这张卡的内容区，挪到刚好整个露出来：在下面就让底边贴着内容区底边，在上面就让顶边贴着顶边
+function scrollPaneToShow(element: HTMLElement): void {
+  const pane = element.closest(PANE_SELECTOR);
+  if (pane === null) {
+    return;
+  }
+  const paneBox = pane.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  if (box.bottom > paneBox.bottom) {
+    pane.scrollTop += Math.min(box.bottom - paneBox.bottom, box.top - paneBox.top);
+  } else if (box.top < paneBox.top) {
+    pane.scrollTop -= paneBox.top - box.top;
+  }
 }
 
 function useReveal(rowRef: RefObject<HTMLElement | null>, revealCount: number): void {
@@ -163,12 +183,13 @@ function useReveal(rowRef: RefObject<HTMLElement | null>, revealCount: number): 
 }
 
 /**
- * 一行设置：左边名字和说明，右边放控件。`revealCount` 变了（不是 0）就滚到这一行、亮一下：
- * 搜索跳过来、别处打开到这一行时，模型的 `reveal` 把它加一。
+ * 一行设置：左边名字和说明，右边放控件；能存进配置文件的，`configKey` 写出它在文件里的名字，手改时好找（需求 0081）。
+ * `revealCount` 变了（不是 0）就滚到这一行、亮一下：搜索跳过来、别处打开到这一行时，模型的 `reveal` 把它加一。
  */
 export function SettingsRow(props: {
   readonly title: string;
   readonly description?: string | undefined;
+  readonly configKey?: string | undefined;
   readonly revealCount?: number | undefined;
   readonly children?: ReactNode;
 }): ReactNode {
@@ -176,9 +197,99 @@ export function SettingsRow(props: {
   useReveal(rowRef, props.revealCount ?? 0);
   return (
     <div ref={rowRef} className={styles.row} data-settings-row>
-      <RowText title={props.title} description={props.description} />
+      <RowText title={props.title} description={props.description} configKey={props.configKey} />
       <span className={styles.rowEnd}>{props.children}</span>
     </div>
+  );
+}
+
+/** 几块面板（需求 0081）：卡够宽时并排，窄了上下排。卡宽了就该换排法，不是把一行拉长。 */
+export function SettingsPanels(props: { readonly children: ReactNode }): ReactNode {
+  return <div className={styles.panels}>{props.children}</div>;
+}
+
+/** 一块面板：带框，标题在上，右边可以放一小段说明；里面放一行行设置。 */
+export function SettingsPanel(props: {
+  readonly title: string;
+  readonly aside?: string | undefined;
+  readonly children: ReactNode;
+}): ReactNode {
+  const titleId = useId();
+  return (
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <header className={styles.panelHead}>
+        <h3 id={titleId}>{props.title}</h3>
+        {props.aside === undefined ? null : <span className={styles.aside}>{props.aside}</span>}
+      </header>
+      {props.children}
+    </section>
+  );
+}
+
+// 表有几列：展开的那一段要占满整行
+const TableColumnsContext = createContext(1);
+
+/** 一张表（需求 0081）：列头是 `columns`，没有名字的列（比如放按钮的）写空字符串。 */
+export function SettingsTable(props: {
+  readonly label: string;
+  readonly columns: readonly string[];
+  readonly children: ReactNode;
+}): ReactNode {
+  return (
+    <table className={styles.table} aria-label={props.label}>
+      <thead>
+        <tr>
+          {props.columns.map((column, index) => (
+            // 列名可能是空的、可能重名，用位置当键
+            <th key={index} scope={COLUMN_SCOPE}>
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <TableColumnsContext value={props.columns.length}>
+        <tbody>{props.children}</tbody>
+      </TableColumnsContext>
+    </table>
+  );
+}
+
+/** 表里的一行，里面放 `<td>`；`revealCount` 跟 {@link SettingsRow} 一样，变了就滚到它、亮一下。 */
+export function SettingsTableRow(props: {
+  readonly revealCount?: number | undefined;
+  readonly isCurrent?: boolean | undefined;
+  readonly children: ReactNode;
+}): ReactNode {
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  useReveal(rowRef, props.revealCount ?? 0);
+  return (
+    <tr
+      ref={rowRef}
+      className={styles.tableRow}
+      aria-current={props.isCurrent === true ? true : undefined}
+      data-settings-row
+    >
+      {props.children}
+    </tr>
+  );
+}
+
+/**
+ * 在上一行下面展开的一段，占满整行，比如改这一行的地方。展开时要是落在卡的可见区外面，就只滚这张卡的内容让它露出来，
+ * 不带着外面那一排卡滚。
+ */
+export function SettingsTableDetail(props: { readonly children: ReactNode }): ReactNode {
+  const columnCount = useContext(TableColumnsContext);
+  const detailRef = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (detailRef.current !== null) {
+      scrollPaneToShow(detailRef.current);
+    }
+  }, []);
+  return (
+    <tr ref={detailRef} className={styles.tableDetail}>
+      <td colSpan={columnCount}>{props.children}</td>
+    </tr>
   );
 }
 

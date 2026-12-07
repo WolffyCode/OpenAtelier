@@ -1,13 +1,14 @@
 import type { SettingsCardWidth } from '@openatelier/sdk';
 
-// 设置里一排卡怎么摆（需求 0048）：间距跟画布上的卡一样，每档宽度是固定的像素，窗口变宽变窄都不变
+// 设置里一排卡怎么摆（需求 0048）：间距跟画布上的卡一样，每档宽度是固定的像素。最右边那列撑到窗口右边，
+// 一排放不下时照档位、整排横着滚（需求 0081）
 
 /** 卡和卡、卡和边上的间距。 */
 const SETTINGS_GAP = 12;
 /** 左边第一张卡（搜索和页签）的宽。 */
 export const NAV_WIDTH = 212;
 /** 各档宽度是多少像素。 */
-export const CARD_WIDTH_PX: Readonly<Record<SettingsCardWidth, number>> = {
+const CARD_WIDTH_PX: Readonly<Record<SettingsCardWidth, number>> = {
   list: 196,
   detail: 380,
   preview: 400,
@@ -27,17 +28,23 @@ export interface ColumnBox {
   readonly width: number;
 }
 
-/** 各列在整排里的位置，和整排一共多宽（含最右边的间距）。 */
-export function layoutColumns(widths: readonly SettingsCardWidth[]): {
+/** 各列在整排里的位置，和整排一共多宽（含最右边的间距）。`viewWidth` 是这一排露出来的宽度。 */
+export function layoutColumns(
+  widths: readonly SettingsCardWidth[],
+  viewWidth: number,
+): {
   readonly boxes: readonly ColumnBox[];
   readonly contentWidth: number;
 } {
   const boxes: ColumnBox[] = [];
   let left = CARDS_LEFT;
-  for (const width of widths) {
-    boxes.push({ left, width: CARD_WIDTH_PX[width] });
-    left += CARD_WIDTH_PX[width] + SETTINGS_GAP;
-  }
+  widths.forEach((width, index) => {
+    const isLast = index === widths.length - 1;
+    const room = viewWidth - left - SETTINGS_GAP;
+    const boxWidth = isLast ? Math.max(CARD_WIDTH_PX[width], room) : CARD_WIDTH_PX[width];
+    boxes.push({ left, width: boxWidth });
+    left += boxWidth + SETTINGS_GAP;
+  });
   return { boxes, contentWidth: left };
 }
 

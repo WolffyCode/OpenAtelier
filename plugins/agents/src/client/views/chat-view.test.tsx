@@ -4,6 +4,7 @@ import {
   MAX_INLINE_ATTACHMENT_BYTES,
   defineChatRenderer,
   workspaceSchema,
+  type Agent,
   type ChatItem,
   type Conversation,
   type ModelHandle,
@@ -107,6 +108,8 @@ async function showChat(
     readonly width?: number;
     readonly pickedPath?: string;
     readonly withdrawQueued?: Parameters<typeof createFakeAgents>[0]['withdrawQueued'];
+    /** 这台 host 上最近建的对话：换 CLI 时按它们回到上次用的。 */
+    readonly recentAgents?: readonly Agent[];
   } = {},
 ) {
   const renderers = createTestChatRenderers();
@@ -125,7 +128,7 @@ async function showChat(
     }),
   );
   choiceControls.forEach((control) => renderers.registry.addComposerControl(control));
-  const conversations = createFakeConversations(conversation);
+  const conversations = createFakeConversations(conversation, options.recentAgents);
   const hosts = createFakeHosts(onlineConnection());
   const agents = createFakeAgents({
     listProviders: { providers: options.providers ?? providersOf() },
@@ -346,6 +349,21 @@ describe('选模型和强度', () => {
     });
     await expect.element(segment('模型提供方')).toHaveTextContent('GLM 中转');
     await expect.element(segment('CLI')).toHaveTextContent('Claude Code');
+  });
+
+  test('点 CLI 回到它上次用的模型提供方：上次在 Claude Code 下用的是自己配的，就停在那个', async () => {
+    const providers = [...providersOf(), customSupplierOf()];
+    const recentAgents = [agentOf({ provider: 'glm-relay', model: 'glm-5' })];
+    const onCodex = { provider: 'codex', model: 'gpt', thinkingOptionId: null };
+    await showChat(draftWith({ choice: onCodex }), {
+      providers,
+      width: WIDE_CARD,
+      recentAgents,
+    });
+    await segment('CLI').click();
+    await optionIn('CLI', 'Claude Code').click();
+    await expect.element(optionIn('模型提供方', /GLM 中转/u)).toBeChecked();
+    await expect.element(optionIn('模型', /GLM-5/u)).toBeChecked();
   });
 
   test('对话用的模型提供方不在列表里了：按钮上写「找不到这个模型提供方」', async () => {

@@ -195,3 +195,18 @@
   color: inherit;
   border-radius: 2px;
 }
+/* 搜索结果那张表：名字是能点的按钮，在哪写得淡一点（需求 0081） */
+.hit {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--oa-fg);
+  text-align: left;
+  cursor: pointer;
+}
+.hit:focus-visible {
+  outline-offset: 2px;
+}
+.hitPlace {
+  color: var(--oa-fg-muted);
+}

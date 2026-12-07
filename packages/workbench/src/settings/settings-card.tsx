@@ -7,7 +7,6 @@ import { TabContentView } from '../card/tab-content.tsx';
 import { useTabDisplay } from '../card/tab-display.ts';
 import { useSettingsState } from '../runtime-hooks.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import { CARD_WIDTH_PX } from './settings-geometry.ts';
 import styles from './settings.module.css';
 
 const CARD_ROLE = 'group';
@@ -61,19 +60,16 @@ function SettingsCardView(props: {
   );
 }
 
-/** 一列：宽度照档位，里面的卡从上到下平分高度。 */
+/** 一列：宽度由外框排好（`layoutColumns`），里面的卡从上到下平分高度。 */
 export function SettingsColumnView(props: {
   readonly column: SettingsColumn;
+  readonly width: number;
   readonly focusedCardId: CardId | null;
   readonly onFocus: (cardId: CardId) => void;
 }): ReactNode {
   const { column, focusedCardId, onFocus } = props;
   return (
-    <div
-      className={styles.column}
-      style={{ width: CARD_WIDTH_PX[column.width] }}
-      data-settings-column
-    >
+    <div className={styles.column} style={{ width: props.width }} data-settings-column>
       {column.cards.map((card) => (
         <SettingsCardView
           key={card.id}

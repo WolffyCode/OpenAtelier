@@ -94,22 +94,31 @@ export class SettingsUnderTest {
     await this.page.getByRole('menuitemcheckbox', { name: option }).click(WITHOUT_SCROLLING);
   }
 
-  /** 「快捷键」里某一处的一条。 */
+  /** 「快捷键」里一处的表上，一条的键那一格（点它展开改键，需求 0081）。 */
   shortcutRow(owner: string, title: string): Locator {
-    return this.card(owner).getByRole('button', { name: title });
+    return this.card(owner).getByRole('button', { name: `改「${title}」的键` });
   }
 
-  /** 打开改一条快捷键的卡，等整排停下。 */
-  async editShortcut(owner: string, title: string): Promise<Locator> {
+  /** 从速查点开一处的表，等整排停下。 */
+  async openShortcuts(owner: string): Promise<void> {
     await this.selectTab('快捷键');
-    await this.card('快捷键').getByRole('button', { name: owner }).click(WITHOUT_SCROLLING);
-    await this.shortcutRow(owner, title).click(WITHOUT_SCROLLING);
-    await expect(this.card(title)).toBeVisible();
+    await this.card('快捷键')
+      .getByRole('button', { name: owner, exact: true })
+      .click(WITHOUT_SCROLLING);
+    await expect(this.card(owner)).toBeVisible();
     await this.settled();
-    return this.card(title);
   }
 
-  /** 在改一条快捷键的卡里点「再加一个键」，按下这个键。 */
+  /** 在一处的表里展开改一条，返回展开的那一段。 */
+  async editShortcut(owner: string, title: string): Promise<Locator> {
+    await this.openShortcuts(owner);
+    await this.shortcutRow(owner, title).click(WITHOUT_SCROLLING);
+    const editor = this.card(owner).getByRole('group', { name: `改「${title}」的键` });
+    await expect(editor).toBeVisible();
+    return editor;
+  }
+
+  /** 在展开的改键里点「再加一个键」，按下这个键。 */
   async record(editor: Locator, key: string): Promise<void> {
     await editor.getByRole('button', { name: '再加一个键' }).click(WITHOUT_SCROLLING);
     await expect(editor.getByText('按下想用的键，Esc 取消')).toBeVisible();

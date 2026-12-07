@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project, treeData } from './test-agents.ts';
 import { archivedRowsOf } from './tree-archived.ts';
-import { neighborKey, rowKeyCommand, stepKey } from './tree-navigation.ts';
+import { neighborKey, rowKeyCommand, selectingKeyCommand, stepKey } from './tree-navigation.ts';
 import {
   projectKeyOf,
   SECTION_KEYS,
@@ -147,5 +147,29 @@ describe('行上的键对应的命令', () => {
       command: 'showMoreArchived',
       input: {},
     });
+  });
+});
+
+describe('选择模式里的键', () => {
+  test('↩ 在对话上是选上或去掉，⌘⌫ 归档选上的；在新的对话卡中打开、停止不做事；↑↓、←→ 照常', () => {
+    const rows = rowsOf();
+    const conversation = rowOfKind(rows, 'conversation');
+    expect(selectingKeyCommand(conversation, 'open', rows)).toEqual({
+      command: 'pressInSelection',
+      input: { key: conversation.key, isRange: false },
+    });
+    expect(selectingKeyCommand(conversation, 'archive', rows)).toEqual({
+      command: 'archiveSelected',
+      input: {},
+    });
+    expect(selectingKeyCommand(conversation, 'openInNewCard', rows)).toBeUndefined();
+    expect(selectingKeyCommand(conversation, 'stop', rows)).toBeUndefined();
+    expect(selectingKeyCommand(conversation, 'next', rows)).toEqual(
+      rowKeyCommand(conversation, 'next', rows),
+    );
+    const projectRow = rowOfKind(rows, 'project');
+    expect(selectingKeyCommand(projectRow, 'open', rows)).toEqual(
+      rowKeyCommand(projectRow, 'open', rows),
+    );
   });
 });

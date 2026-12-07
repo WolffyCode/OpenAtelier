@@ -234,6 +234,7 @@ describe('示例第三方插件静态装上', () => {
           isSwitchStaged={false}
           providers={null}
           recallChoice={() => null}
+          recallCli={() => null}
           actions={{ insertText, setChoice: vi.fn<(choice: ProviderChoice) => void>() }}
         />
       </>,

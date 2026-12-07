@@ -1,8 +1,9 @@
-import type { ModelHandleOf, StartupCanvas } from '@openatelier/sdk';
+import { generalConfig, type ModelHandleOf, type StartupCanvas } from '@openatelier/sdk';
 import {
   SettingsPane,
+  SettingsPanel,
+  SettingsPanels,
   SettingsRow,
-  SettingsSection,
   SettingsSelect,
   SettingsTitle,
   useModelState,
@@ -22,6 +23,11 @@ type GeneralHandle = ModelHandleOf<ReturnType<typeof createGeneralModel>>;
 const CHINESE_NAME = '简体中文';
 const ENGLISH_NAME = 'English';
 
+/** 存进配置文件的一项在文件里叫什么：`<分类>.<名字>`，手改文件时好找（需求 0081）。 */
+function configKeyOf(field: 'language' | 'startup'): string {
+  return `${generalConfig.category}.${field}`;
+}
+
 function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode {
   const { model } = props;
   const { language, startup, revealed } = useModelState(model);
@@ -36,9 +42,11 @@ function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode
     { value: 'first-canvas', label: text.startupFirstCanvas },
   ];
   return (
-    <SettingsSection title={text.startupAndLanguage}>
+    <SettingsPanel title={text.startupAndLanguage}>
       <SettingsRow
         title={text.language}
+        description={text.languageDescription}
+        configKey={configKeyOf('language')}
         revealCount={revealCountOf(revealed, GENERAL_ROWS.language)}
       >
         <SettingsSelect
@@ -48,7 +56,12 @@ function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode
           onChange={(next) => void model.dispatch('setLanguage', { language: next })}
         />
       </SettingsRow>
-      <SettingsRow title={text.startup} revealCount={revealCountOf(revealed, GENERAL_ROWS.startup)}>
+      <SettingsRow
+        title={text.startup}
+        description={text.startupDescription}
+        configKey={configKeyOf('startup')}
+        revealCount={revealCountOf(revealed, GENERAL_ROWS.startup)}
+      >
         <SettingsSelect
           label={text.startup}
           value={startup}
@@ -56,11 +69,11 @@ function StartupAndLanguage(props: { readonly model: GeneralHandle }): ReactNode
           onChange={(next) => void model.dispatch('setStartup', { startup: next })}
         />
       </SettingsRow>
-    </SettingsSection>
+    </SettingsPanel>
   );
 }
 
-/** 「通用」：语言、打开时显示、版本和许可证。有功能接的才放上来。 */
+/** 「通用」：语言、打开时显示、版本和许可证，两块面板，卡够宽时并排（需求 0081）。有功能接的才放上来。 */
 export function GeneralView(props: ViewProps<GeneralHandle>): ReactNode {
   const { version, license, revealed, problems, failure } = useModelState(props.model);
   const text = useText(messages);
@@ -69,21 +82,25 @@ export function GeneralView(props: ViewProps<GeneralHandle>): ReactNode {
       <SettingsTitle title={text.general} />
       <ConfigProblems problems={problems} />
       <SaveFailureNotice failure={failure} />
-      <StartupAndLanguage model={props.model} />
-      <SettingsSection title={text.about}>
-        <SettingsRow
-          title={text.version}
-          revealCount={revealCountOf(revealed, GENERAL_ROWS.version)}
-        >
-          {version ?? text.unreleased}
-        </SettingsRow>
-        <SettingsRow
-          title={text.license}
-          revealCount={revealCountOf(revealed, GENERAL_ROWS.license)}
-        >
-          {license}
-        </SettingsRow>
-      </SettingsSection>
+      <SettingsPanels>
+        <StartupAndLanguage model={props.model} />
+        <SettingsPanel title={text.about}>
+          <SettingsRow
+            title={text.version}
+            description={text.versionDescription}
+            revealCount={revealCountOf(revealed, GENERAL_ROWS.version)}
+          >
+            {version ?? text.unreleased}
+          </SettingsRow>
+          <SettingsRow
+            title={text.license}
+            description={text.licenseDescription}
+            revealCount={revealCountOf(revealed, GENERAL_ROWS.license)}
+          >
+            {license}
+          </SettingsRow>
+        </SettingsPanel>
+      </SettingsPanels>
     </SettingsPane>
   );
 }

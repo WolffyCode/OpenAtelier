@@ -17,7 +17,7 @@ export function useModelPicker(props: ComposerControlViewProps) {
   const context = {
     used: choice,
     providers: props.providers ?? [],
-    recall: props.recallChoice,
+    recall: { provider: props.recallChoice, cli: props.recallCli },
   };
   const take = (step: ModelPickerStep) => {
     setOpen(step.open);

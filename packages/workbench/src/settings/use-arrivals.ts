@@ -23,8 +23,8 @@ function revealColumn(
   widths: readonly SettingsCardWidth[],
   target: { readonly index: number; readonly behavior: ScrollBehavior },
 ): void {
-  const box = layoutColumns(widths).boxes[target.index];
   const view = { scrollLeft: deck.scrollLeft, width: deck.clientWidth };
+  const box = layoutColumns(widths, view.width).boxes[target.index];
   const left = box === undefined ? null : scrollLeftToShow(box, view);
   if (left !== null) {
     deck.scrollTo({ left, behavior: target.behavior });

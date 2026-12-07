@@ -43,14 +43,21 @@ async function launchInChinese(): Promise<{ app: ElectronApplication; window: Pa
   return launched;
 }
 
+// 从速查点开外壳的表，在表里展开改这一条（需求 0081），返回展开的那一段
 async function editShellShortcut(window: Page, title: string): Promise<Locator> {
   await window
     .getByRole('navigation', { name: '设置页签' })
     .getByRole('button', { name: '快捷键' })
     .click(WITHOUT_SCROLLING);
-  await cardOf(window, '外壳').getByRole('button', { name: title }).click(WITHOUT_SCROLLING);
-  await expect(cardOf(window, title)).toBeVisible();
-  return cardOf(window, title);
+  await cardOf(window, '快捷键')
+    .getByRole('button', { name: '外壳', exact: true })
+    .click(WITHOUT_SCROLLING);
+  await cardOf(window, '外壳')
+    .getByRole('button', { name: `改「${title}」的键` })
+    .click(WITHOUT_SCROLLING);
+  const editor = cardOf(window, '外壳').getByRole('group', { name: `改「${title}」的键` });
+  await expect(editor).toBeVisible();
+  return editor;
 }
 
 test('换成英文：界面马上换，重新打开从第一眼就是英文', async () => {
@@ -97,7 +104,11 @@ test('关页签的键去掉以后按 ⌘W：窗口还在', async () => {
   const editor = await editShellShortcut(window, '关页签');
   await editor.getByRole('button', { name: '去掉 ⌘W' }).click(WITHOUT_SCROLLING);
   await expect(editor.getByRole('button', { name: '设一个键' })).toBeVisible();
+  // Esc 一层层退（需求 0081）：先收起改键，再收掉外壳的表，再离开设置
   await window.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await window.keyboard.press('Escape');
+  await expect(cardOf(window, '外壳')).toHaveCount(0);
   await window.keyboard.press('Escape');
   await expect(window.getByRole('region', { name: '设置' })).toHaveCount(0);
   await press(app, { keyCode: 'W', modifiers: ['meta'] });
