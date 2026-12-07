@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { RemoteError } from '@openatelier/protocol';
+import { isPluginId, isStateName, RemoteError } from '@openatelier/protocol';
 import {
+  isSameState,
   parseStateJson,
   parseStateValue,
   type PluginCaller,
@@ -136,7 +137,18 @@ export class HostStateService extends Service implements StateStore {
     await Promise.all([...this.entries.values()].map((entry) => entry.settle()));
   }
 
+  // 声明是插件代码交来的，登记这个边界上再查一遍写法：它们会拼进文件路径，是唯一的一道防线
+  private assertAddressable(pluginId: string, state: StateDefinition): void {
+    if (!isPluginId(pluginId)) {
+      throw new Error(`插件 id ${pluginId} 不合写法，不能登记状态`);
+    }
+    if (!isStateName(state.name)) {
+      throw new Error(`状态名 ${state.name} 不合写法，插件 ${pluginId} 不能登记它`);
+    }
+  }
+
   private admit(pluginId: string, state: StateDefinition): StateEntry {
+    this.assertAddressable(pluginId, state);
     const id = idOf(pluginId, state.name);
     if (this.entries.has(id)) {
       throw new Error(`插件 ${pluginId} 的状态 ${state.name} 已经登记了`);
@@ -171,6 +183,14 @@ export class HostStateService extends Service implements StateStore {
         message: `状态 ${state.name} 只有插件能读写：认不出调用方是哪个插件`,
       });
     }
-    return this.entry(pluginId, state.name);
+    const entry = this.entry(pluginId, state.name);
+    // 一个状态名在一个插件里只能有一份声明：另拿来一份版本或规则不一样的，读按调用方的、写按登记的，对不上
+    if (!isSameState(entry.definition(), state)) {
+      throw new RemoteError({
+        code: 'NOT_FOUND',
+        message: `插件 ${pluginId} 的状态 ${state.name} 登记的是另一份声明（版本或规则不一样）`,
+      });
+    }
+    return entry;
   }
 }

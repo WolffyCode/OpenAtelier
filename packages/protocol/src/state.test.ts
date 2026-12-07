@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { isServiceName, wireName } from './contract.ts';
 import {
   isStateName,
+  STATE_NAME_MAX_LENGTH,
   stateContract,
   stateNameSchema,
   stateSnapshotSchema,
@@ -19,6 +20,9 @@ describe('状态名', () => {
     for (const name of ['', 'Upper', '2x', 'a_b', 'a/b', '../escape', 'a.b', '-a']) {
       expect(isStateName(name)).toBe(false);
     }
+    // 写盘时临时文件名比正式文件名长一截，正式名太长会超掉文件系统的上限
+    expect(isStateName('a'.repeat(STATE_NAME_MAX_LENGTH))).toBe(true);
+    expect(isStateName('a'.repeat(STATE_NAME_MAX_LENGTH + 1))).toBe(false);
   });
 
   test('schema 认得出写错的，别的入参照常解析', () => {

@@ -34,15 +34,27 @@ export function stateValueBytes(value: JsonValue): number {
   return utf8ByteLength(JSON.stringify(value));
 }
 
-/** 是不是状态名的写法：插件里唯一的短横线名字，小写字母开头，比如 `recent-folders`。 */
+/**
+ * 状态名最长多少个字符。状态名就是 host 上的文件名，写盘时还先写一个临时文件（名字后面再接一串随机数和 `.tmp`，
+ * 比正式文件名长 46 个字符）；主流文件系统一个名字最多 255 字节，留出这些余量。
+ */
+export const STATE_NAME_MAX_LENGTH = 200;
+
+/**
+ * 是不是状态名的写法：插件里唯一的短横线名字，小写字母开头，比如 `recent-folders`；长度不超过
+ * {@link STATE_NAME_MAX_LENGTH}。
+ */
 export function isStateName(name: string): boolean {
-  return STATE_NAME_PATTERN.test(name);
+  return name.length <= STATE_NAME_MAX_LENGTH && STATE_NAME_PATTERN.test(name);
 }
 
 /** 状态名的 schema，见 {@link isStateName}。 */
 export const stateNameSchema = z
   .string()
-  .refine(isStateName, '要写成小写字母、数字和短横线，字母开头');
+  .refine(
+    isStateName,
+    `要写成小写字母、数字和短横线，字母开头，不超过 ${STATE_NAME_MAX_LENGTH} 个字符`,
+  );
 
 /** 一份状态现在的样子：值和它的 revision（每成功写一次加一）。没存过时值是默认值、revision 是 0。 */
 export const stateSnapshotSchema = z.object({

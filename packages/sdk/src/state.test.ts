@@ -1,4 +1,4 @@
-import { RemoteError } from '@openatelier/protocol';
+import { RemoteError, STATE_NAME_MAX_LENGTH } from '@openatelier/protocol';
 import { z } from 'zod';
 import { describe, expect, test, vi } from 'vitest';
 import {
@@ -94,6 +94,27 @@ describe('声明一份状态', () => {
         schema: z.object({ limit: z.number().int().min(1).default(5) }).default({ limit: 0 }),
       }),
     ).toThrow('不合自己的规则');
+  });
+
+  test('造出来的声明是冻结的：名字、版本、规则都改不动（状态名就是 host 上的文件名）', () => {
+    expect(Object.isFrozen(recent)).toBe(true);
+    expect(Reflect.set(recent, 'name', '../../escaped')).toBe(false);
+    expect(Reflect.set(recent, 'version', 99)).toBe(false);
+    expect(recent.name).toBe('recent');
+    expect(recent.version).toBe(1);
+  });
+
+  test('名字太长也不要：写盘时临时文件名比正式文件名还长一截', () => {
+    const tooLong = 'a'.repeat(STATE_NAME_MAX_LENGTH + 1);
+    expect(() =>
+      defineState({ name: tooLong, version: 1, schema: z.number().int().default(0) }),
+    ).toThrow('太长');
+    const longest = defineState({
+      name: 'a'.repeat(STATE_NAME_MAX_LENGTH),
+      version: 1,
+      schema: z.number().int().default(0),
+    });
+    expect(longest.name).toHaveLength(STATE_NAME_MAX_LENGTH);
   });
 
   test('只有 defineState 给的才是声明；states 要是数组、里面都是声明、名字不重复', () => {

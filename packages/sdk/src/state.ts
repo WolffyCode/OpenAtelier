@@ -2,6 +2,7 @@ import {
   isStateName,
   jsonValueSchema,
   RemoteError,
+  STATE_NAME_MAX_LENGTH,
   STATE_VALUE_MAX_BYTES,
   stateSnapshotSchema,
   stateValueBytes,
@@ -147,8 +148,9 @@ function storableDefaultOf<Schema extends z.ZodType>(spec: StateSpec<Schema>): z
 
 /**
  * 声明一份状态（需求 0110）。默认值取 `schema` 顶层 `.default(…)` 写的那个值，按声明过一遍。
- * 定义时就查名字、版本、有没有默认值、默认值存不存得成 JSON，不对当场抛错。
- * @throws 名字不合写法、版本不是正整数、没有默认值、默认值存不成 JSON 时
+ * 定义时就查名字（写法和长度）、版本、有没有默认值、默认值存不存得成 JSON，不对当场抛错。
+ * 造出来的声明是冻结的：状态名就是 host 上的文件名，造好以后不能被改成能跑出目录的样子。
+ * @throws 名字不合写法或者太长、版本不是正整数、没有默认值、默认值存不成 JSON 时
  */
 export function defineState<Schema extends z.ZodType>(
   spec: StateSpec<Schema>,
@@ -157,16 +159,19 @@ export function defineState<Schema extends z.ZodType>(
   if (!isVersionValid) {
     throw new Error(`状态 ${spec.name} 的版本要是正整数`);
   }
+  if (spec.name.length > STATE_NAME_MAX_LENGTH) {
+    throw new Error(`状态名太长了，最多 ${STATE_NAME_MAX_LENGTH} 个字符`);
+  }
   if (!isStateName(spec.name)) {
     throw new Error(`状态名 ${spec.name} 要写成小写字母、数字和短横线，字母开头`);
   }
-  const definition: StateDefinition<Schema> = {
+  const definition: StateDefinition<Schema> = Object.freeze({
     name: spec.name,
     version: spec.version,
     schema: spec.schema,
     [DEFAULT_VALUE]: storableDefaultOf(spec),
     [READ_VALUE]: readerOf(spec.schema),
-  };
+  });
   definitions.add(definition);
   return definition;
 }
@@ -236,8 +241,12 @@ export function readStateValue<Schema extends z.ZodType>(
   if ('value' in reading) {
     return reading.value;
   }
-  warn(`状态 ${definition.name} 存着的值不合声明（${prettifyError(reading.error)}），先用默认值`);
+  warn(unreadableValueMessage(definition, reading.error));
   return defaultStateValue(definition);
+}
+
+function unreadableValueMessage(definition: StateDefinition, error: z.ZodError): string {
+  return `状态 ${definition.name} 存着的值不合声明（${prettifyError(error)}），先用默认值`;
 }
 
 /** 存下来的一份状态，host 文件里的样子：声明的版本、写成功的次数（revision）、值。 */
@@ -279,11 +288,12 @@ export function readStoredState<Schema extends z.ZodType>(
     );
     return unreadable(record.data.revision);
   }
-  const value = readStateValue(definition, record.data.value, warn);
-  if (value === defaultStateValue(definition)) {
+  const reading = definition[READ_VALUE](record.data.value);
+  if ('error' in reading) {
+    warn(unreadableValueMessage(definition, reading.error));
     return unreadable(record.data.revision);
   }
-  return { value, json: record.data.value, revision: record.data.revision };
+  return { value: reading.value, json: record.data.value, revision: record.data.revision };
 }
 
 /**
@@ -300,12 +310,12 @@ export function parseStateValue<Schema extends z.ZodType>(
     throw invalidStateValue(definition, '存不成 JSON');
   }
   const value = jsonValueSchema.parse(JSON.parse(text));
-  if (stateValueBytes(value) > STATE_VALUE_MAX_BYTES) {
-    throw invalidStateValue(definition, `太大：超过了 ${STATE_VALUE_MAX_BYTES} 个字节`);
-  }
   const parsed = definition.schema.safeParse(value);
   if (!parsed.success) {
     throw invalidStateValue(definition, `不合声明（${prettifyError(parsed.error)}）`);
+  }
+  if (stateValueBytes(value) > STATE_VALUE_MAX_BYTES) {
+    throw invalidStateValue(definition, `太大：超过了 ${STATE_VALUE_MAX_BYTES} 个字节`);
   }
   return value;
 }
@@ -325,7 +335,8 @@ export interface StateStore {
    */
   get<Schema extends z.ZodType>(state: StateDefinition<Schema>): z.output<Schema>;
   /**
-   * 值或者 revision 变了就调 `listener`，由调用方再 {@link StateStore.get}；别的窗口、后台半改的也算。
+   * 值变了就调 `listener`，由调用方再 {@link StateStore.get}；别的窗口、后台半改的也算（host 上 revision 变了也会调，
+   * 客户端只在值变了时调）。
    * 返回取消的函数；调用方的上下文销毁时（插件卸掉、模型销毁）自动取消。两条路都可以调多次。
    * @throws `RemoteError`（`PERMISSION_DENIED`）认不出调用方是哪个插件时
    */

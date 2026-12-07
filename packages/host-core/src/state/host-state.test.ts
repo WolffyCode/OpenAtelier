@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { clientIdSchema, RemoteError } from '@openatelier/protocol';
@@ -189,6 +189,24 @@ describe('认调用方', () => {
     await expect(root.state.update(count, (value) => value)).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
     });
+  });
+
+  test('同一个状态名拿来另一份声明（版本或规则不一样）：NOT_FOUND，不读不写', async () => {
+    const { ctx, state } = await setup();
+    await state.register(PLUGIN, [count]);
+    const differentVersion = defineState({
+      name: count.name,
+      version: count.version + 1,
+      schema: count.schema,
+    });
+    expect(() => ctx.state.get(differentVersion)).toThrow(NOT_FOUND);
+    expect(() => ctx.state.watch(differentVersion, () => undefined)).toThrow(NOT_FOUND);
+    const outcome: unknown = await ctx.state
+      .update(differentVersion, (value) => value)
+      .then(undefined, (error: unknown) => error);
+    expect(outcome).toMatchObject({ code: 'NOT_FOUND' });
+    // 登记的那一份照常用
+    expect(ctx.state.get(count)).toBe(0);
   });
 
   test('没登记的状态（插件没声明这个名字、不是这个插件）NOT_FOUND', async () => {
@@ -401,6 +419,14 @@ describe('watch', () => {
 });
 
 describe('登记和撤销', () => {
+  test('登记时再查一遍插件 id 和状态名：写法不对的拒绝，不建目录、不写文件', async () => {
+    const { home, state } = await setup();
+    await expect(state.register('../escaped', [count])).rejects.toThrow('插件 id');
+    const escaped = { ...count, name: '../../escaped' };
+    await expect(state.register(PLUGIN, [escaped])).rejects.toThrow('状态名');
+    expect(await readdir(home)).toEqual([]);
+  });
+
   test('同一个插件的状态登记两次抛错；撤销可以调多次，文件留着', async () => {
     const { file, state } = await setup();
     const unregister = await state.register(PLUGIN, [count]);
