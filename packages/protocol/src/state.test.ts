@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { isServiceName, wireName } from './contract.ts';
-import { isStateName, stateContract, stateNameSchema, stateSnapshotSchema } from './state.ts';
+import {
+  isStateName,
+  stateContract,
+  stateNameSchema,
+  stateSnapshotSchema,
+  STATE_VALUE_MAX_BYTES,
+  stateValueBytes,
+} from './state.ts';
 
 const REF = { plugin: 'alice.req-board', name: 'recent-folders' };
 
@@ -61,5 +68,25 @@ describe('state 服务', () => {
     expect(input.safeParse({ ...REF, value: 1, expectedRevision: -1 }).success).toBe(false);
     expect(input.safeParse({ ...REF, value: 1, expectedRevision: 1.5 }).success).toBe(false);
     expect(stateSnapshotSchema.safeParse({ value: 1, revision: Number.NaN }).success).toBe(false);
+  });
+});
+
+describe('值的大小上限', () => {
+  test('按值的 JSON 文本、UTF-8 的字节数量：中文 3 个字节，表情 4 个，标点也算', () => {
+    expect(stateValueBytes('abc')).toBe(5);
+    expect(stateValueBytes('目录')).toBe(8);
+    expect(stateValueBytes('🙂')).toBe(6);
+    expect(stateValueBytes(['a', 1, null])).toBe(12);
+    expect(stateValueBytes({})).toBe(2);
+  });
+
+  test('上限是 1 MiB；update 的值压着线收，超了一个字节就不收', () => {
+    expect(STATE_VALUE_MAX_BYTES).toBe(1_048_576);
+    const input = stateContract.methods.update.input;
+    const atLimit = 'x'.repeat(STATE_VALUE_MAX_BYTES - 2);
+    expect(stateValueBytes(atLimit)).toBe(STATE_VALUE_MAX_BYTES);
+    expect(input.safeParse({ ...REF, value: atLimit, expectedRevision: 0 }).success).toBe(true);
+    const overLimit = `${atLimit}x`;
+    expect(input.safeParse({ ...REF, value: overLimit, expectedRevision: 0 }).success).toBe(false);
   });
 });
