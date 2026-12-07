@@ -52,7 +52,8 @@ describe.each(['plugins', 'tests/fixtures/plugins'])('插件目录识别：%s', 
     mkdirSync(join(root, parent, 'leftover', entry), { recursive: true });
     expect(scanPlugins(root, files)).toEqual([]);
   });
-  test('未列入仓库文件的软链依赖不算插件', () => {
+  test('文件表里没有的路径不算仓库文件，即使磁盘上有软链', () => {
+    // node_modules/ 的忽略规则不匹配软链；真实 Git 会列出它，此例只验证注入文件表的语义。
     const [root, files] = fixture();
     const directory = join(root, parent, 'leftover');
     mkdirSync(directory, { recursive: true });
