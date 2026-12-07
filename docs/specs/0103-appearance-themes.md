@@ -161,6 +161,17 @@ export interface AppearanceService {
 - `darkTheme` 改名 `themeTokens`，里面的变量名跟着改。
 - `theme.css` 只留常量和全局规则。
 
+### 门禁
+
+`scripts/check-style-tokens.ts`（`pnpm check:style-tokens`，`pnpm check` 静态检查里的「写死的颜色和字号」）。
+
+- **查哪些**：`packages/`、`plugins/`、`apps/`、`tests/fixtures/plugins/` 下的 `.css`、`.ts`、`.tsx`；主题数据（`packages/client-core/src/appearance/themes/`）和测试文件（`*.test.ts(x)`）不查。
+- **算哪些**：样式声明的值里每个颜色（`#hex`、`rgb(`、`rgba(`、`hsl(`、`hsla(`、`white`、`black`）算一处；`font-size`、`font` 的值里有 `px`、`em`、`rem` 的，一条声明算一处；TS 的字符串里每个颜色（`#hex`、`rgb(` 这类）算一处。注释里的不算。
+- **放行**：同一行写 `/* style-tokens: <理由> */`（TS 里 `// style-tokens: <理由>`），理由不能空。只给图形里的字这类确实不该跟主题、字号变的地方用；`grep style-tokens:` 能找出所有放行处。
+- **基线**：`scripts/style-tokens-baseline.json`，「路径 → 处数」，开工时记下仓库里所有写死处（49 个文件、723 处）。每个文件跟基线比：多了失败，列出那个文件的每一处；新文件有一处就失败；少了、收完了也失败，提示改小基线。
+- **降基线**：收完一批，跑 `pnpm check:style-tokens --lower-baseline`，它只把基线改小、删掉降到 0 的文件，不会改大；改好的基线表跟迁移放在同一个提交里。需求 0105 和各插件的线都这样降。
+- 加这一项门禁改了门禁的组成，`scripts/lib/check-receipt.ts` 的 `RECEIPT_VERSION` 从 2 升到 3，这一份要单合，不能攒批。
+
 ### 测试
 
 组件测试不起整个页面，没人贴外观；浏览器测试项目的 `setupFiles` 先贴一份默认外观（`packages/testkit/src/default-appearance.ts`：深色，界面 16、内容 14、代码 14），跟第一次打开看到的一样。为此 `client-core` 导出 `BUILT_IN_THEMES`、`resolveAppearance`，给 `testkit` 用。

@@ -145,18 +145,20 @@ plugins/<名字>/
 
 ## 配置
 
-需求和设计在 [specs/0050-config-store.md](specs/0050-config-store.md)，这里只说代码在哪。每类配置是 host 数据目录里的一个文件 `config/<分类>.json`，允许注释，能手改；现在有 `general`、`keybindings`、`models` 三类。
+需求和设计在 [specs/0050-config-store.md](specs/0050-config-store.md)，这里只说代码在哪。每类配置是 host 数据目录里的一个文件 `config/<分类>.json`，允许注释，能手改；现在有 `general`、`keybindings`、`models`、`appearance` 四类。
 
 | 位置          | 放什么                                                                                                                                                                                       |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config`      | `defineConfig`、按项校验和补默认值（`valid-items.ts`）；子路径 `@openatelier/config/file` 是文件的文字：读、按项改、导出 JSON Schema，只有 host 用                                           |
-| `sdk`         | `ctx.config` 的接口 `ConfigStore`（host 和客户端同一个）、两类配置的声明（`config-categories.ts`）                                                                                           |
+| `sdk`         | `ctx.config` 的接口 `ConfigStore`（host 和客户端同一个）、各类配置的声明（`config-categories.ts`）                                                                                           |
 | `host-core`   | `src/config/`：`ctx.config` 的实现（`host-config.ts`，盯着目录）、一类配置的读和写（`config-category.ts`）、读写盘上的文件（`config-files.ts`）、内置的 `config` 服务（`config-service.ts`） |
 | `client-core` | `src/config/`：客户端的 `ctx.config`，跟着本机 host；连上之前用上次留在本地的值（平台接口 `ConfigCache`，浏览器端在 `apps/web/src/storage/config-cache.ts`）                                 |
 
 读写配置文件只经 host 的 `ctx.config`；界面、Mac 客户端的主进程都不自己去读文件。
 
 改了怎么生效（[specs/0052-settings-general-shortcuts.md](specs/0052-settings-general-shortcuts.md)）：`apps/web/src/live-settings.ts` 把配置换成会变的键盘设置和界面语言，变了就把新的交给 `Workbench`（`live-workbench.tsx`），外壳和组件不知道配置的存在；改过的快捷键同时经 preload 的 `openatelierKeyboard` 交给 Mac 客户端的主进程，它在页面之前认全屏键。用户在设置里录键（`@openatelier/ui` 的 `useShortcutRecorder`）时，全屏键先放开，不然录不到。
+
+外观（[specs/0103-appearance-themes.md](specs/0103-appearance-themes.md)）：`client-core` 的 `AppearanceRuntimeService`（`ctx.appearance`）订 `appearance` 配置、主题登记表 `ctx.themes` 和系统深浅，变了从头算出整段样式；`apps/web/src/appearance.ts` 把它整块贴进页面唯一的 `<style data-openatelier-appearance>`，留一份在 `localStorage` 给首屏脚本（`src/boot/appearance-boot.ts`，构建时内联到 `<head>` 最前面，主脚本跑之前就贴上），外框色经 preload 的 `openatelierWindow` 交给 Mac 客户端的主进程当窗口底色。
 
 ## 画布的本地存储
 
