@@ -47,6 +47,8 @@ export interface ModelInstanceOptions<State, Specs extends CommandSpecs> {
   readonly definition: ModelDefinition<State, Specs>;
   /** 打开时的参数，按模型的 `params` schema 校验。 */
   readonly params: unknown;
+  /** 外壳在 create 前建立模型上下文的归属；副作用须经该上下文登记，建失败时也会撤销。 */
+  readonly prepareContext?: (context: Context) => void;
   /** 读出来、校验和迁移过的内容，交给模型的 `create`；新页签、模型不存内容时不给。 */
   readonly persisted?: unknown;
   /** 现在是不是只读；只读时 `risk` 不是 `read` 的命令都被拒掉。不给就一直能改。 */
@@ -220,6 +222,7 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
       name: id,
       apply(context: Context) {
         try {
+          options.prepareContext?.(context);
           const parsedParams: unknown = definition.params.parse(params);
           const parts = definition.create(context, parsedParams, options.persisted);
           if (definition.persisted !== undefined && parts.snapshot === undefined) {

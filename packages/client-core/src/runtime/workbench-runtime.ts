@@ -119,6 +119,8 @@ interface RuntimeParts {
  * 页签的模型挂在它所在画布模型的 fiber 下面，所以页签换卡时模型不变，删画布时一起销毁。
  */
 export class WorkbenchRuntime {
+  /** 框架内部共用的插件归属表；配置、状态服务通过 identityOf 识别调用方。 */
+  readonly roster: PluginRoster;
   readonly components: ComponentRegistryService;
   readonly cardTypes: CardTypeRegistryService;
   readonly chatRenderers: ChatRendererRegistryService;
@@ -152,6 +154,7 @@ export class WorkbenchRuntime {
     this.context = context;
     // 登记表和加载器共用一张插件身份表：加载器记谁是哪个插件，登记表按它认、记下谁登记了什么
     const roster = new PluginRoster();
+    this.roster = roster;
     context.provide('app', app);
     this.components = new ComponentRegistryService(context, roster);
     this.cardTypes = new CardTypeRegistryService(context, roster);
@@ -169,6 +172,7 @@ export class WorkbenchRuntime {
     this.installedPlugins = new InstalledPluginsService(context, { roster, app });
     BUILT_IN_THEMES.forEach((theme) => this.themes.register(theme));
     this.settings = new SettingsPageService(context, {
+      roster,
       tabs: this.settingsTabs,
       components: this.components,
     });
@@ -548,6 +552,7 @@ export class WorkbenchRuntime {
       id: tab.id,
       definition: component.model,
       params: tab.params,
+      prepareContext: (context) => this.roster.adopt(context, component.id),
       persisted: restored.kind === 'restored' ? restored.persisted : undefined,
       isReadOnly: () => this.persistence.isReadOnly(),
     }).then(
