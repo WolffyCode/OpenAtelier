@@ -22,7 +22,7 @@ import { createChangeNotifier } from '../notifier.ts';
 import { FilePickerRegistryService } from '../overlays/file-picker-service.ts';
 import { OverlayRegistryService } from '../overlays/overlay-service.ts';
 import { InstalledPluginsService } from '../plugins/installed-plugins-service.ts';
-import { PluginRoster } from '../plugins/plugin-roster.ts';
+import type { PluginRoster } from '../plugins/plugin-roster.ts';
 import { CardTypeRegistryService } from '../registries/card-type-registry.ts';
 import { ChatRendererRegistryService } from '../registries/chat-renderer-registry.ts';
 import { ComponentRegistryService } from '../registries/component-registry.ts';
@@ -53,9 +53,9 @@ export interface WorkbenchOptions {
   readonly platform: StoragePlatform;
   /** 软件自己的信息：插件经 `ctx.app` 拿，完整版本号也记进隔离表（需求 0106）。 */
   readonly app: AppInfo;
+  /** 跟配置、状态服务共用的身份表，由入口创建并显式传入。 */
+  readonly roster: PluginRoster;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
-  /** 跟配置、状态服务共用的身份表；入口未提供时由工作台创建。 */
-  readonly roster?: PluginRoster;
   readonly startupCanvas?: StartupCanvas | undefined;
 }
 
@@ -232,7 +232,7 @@ export class WorkbenchRuntime {
       canvasList,
       persistence,
       app: options.app,
-      roster: options.roster ?? new PluginRoster(),
+      roster: options.roster,
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();

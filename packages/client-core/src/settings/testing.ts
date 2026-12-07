@@ -1,3 +1,4 @@
+import { PluginRoster } from '../plugins/plugin-roster.ts';
 import {
   defineComponent,
   defineModel,
@@ -170,6 +171,7 @@ export async function startSettingsWorkbench(page: MemoryPage = createMemoryPage
     },
   });
   const runtime = await startWorkbench({
+    roster: new PluginRoster(),
     root,
     firstCanvas: { name: '画布 1', icon: 'house' },
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },

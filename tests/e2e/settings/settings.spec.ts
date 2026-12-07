@@ -157,3 +157,18 @@ test.describe('设置（需求 0048）', () => {
     await expect(page.getByText('还没有画布')).toBeVisible();
   });
 });
+
+test('示例设置写入失败显示在卡内，不产生未处理错误', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const settings = new SettingsUnderTest(page);
+  await settings.open();
+  await settings.installDemoTabs();
+  await settings.selectTab('一张卡');
+  const card = settings.card('一张卡');
+  const toggle = card.getByRole('switch', { name: '边写边匹配' });
+  await toggle.click(WITHOUT_SCROLLING);
+  await expect(card.getByRole('alert')).toContainText('设置没有保存');
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(errors).toEqual([]);
+});

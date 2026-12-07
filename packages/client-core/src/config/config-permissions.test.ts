@@ -5,7 +5,6 @@ import {
   defineModel,
   generalConfig,
   keybindingsConfig,
-  RemoteError,
   z,
   type Context,
   type PluginRole,
@@ -108,27 +107,31 @@ test.each(['system', 'builtin', 'third-party'] as const)(
   },
 );
 
-test.each(['system', 'builtin', 'third-party'] as const)(
-  '%s 模型写核心分类：只有 system 的请求发给 host',
-  async (role) => {
-    const { modelContext, peer } = await setup(role);
-    peer.accept();
-    for (const [config, key] of [
-      [generalConfig, 'language'],
-      [keybindingsConfig, 'overrides'],
-      [appearanceConfig, 'theme'],
-    ] as const) {
-      const result = modelContext.config.update(config, [{ op: 'remove', path: [key] }]).then(
-        () => undefined,
-        (error: unknown) => error,
-      );
-      await settle();
-      if (role === 'system') {
-        peer.reply('config.update', { output: {} });
-      }
-      const outcome = await result;
-      const expectedCode = role === 'system' ? undefined : 'PERMISSION_DENIED';
-      expect(outcome instanceof RemoteError ? outcome.code : outcome).toBe(expectedCode);
-    }
-  },
-);
+const CORE_SETTINGS = [
+  [generalConfig, 'language'],
+  [keybindingsConfig, 'overrides'],
+  [appearanceConfig, 'theme'],
+] as const;
+
+test('system 模型能写通用、快捷键和外观配置', async () => {
+  const { modelContext, peer } = await setup('system');
+  peer.accept();
+  for (const [config, key] of CORE_SETTINGS) {
+    const writing = modelContext.config.update(config, [{ op: 'remove', path: [key] }]);
+    await settle();
+    expect(peer.requests('config.update')).toHaveLength(1);
+    peer.reply('config.update', { output: {} });
+    await expect(writing).resolves.toBeUndefined();
+  }
+});
+
+test.each(['builtin', 'third-party'] as const)('%s 模型写核心配置被拒，不发请求', async (role) => {
+  const { modelContext, peer } = await setup(role);
+  peer.accept();
+  for (const [config, key] of CORE_SETTINGS) {
+    await expect(
+      modelContext.config.update(config, [{ op: 'remove', path: [key] }]),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  }
+  expect(peer.requests('config.update')).toHaveLength(0);
+});

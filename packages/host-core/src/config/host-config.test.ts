@@ -10,7 +10,7 @@ import {
   z,
 } from '@openatelier/sdk';
 import { Context } from 'cordis';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from 'vitest';
 import type { DirectoryWatcher } from '../fs/directory-watches.ts';
 import { codeOf, exists } from '../fs/fs-testing.ts';
 import { SYSTEM_TIMERS } from '../timers.ts';
@@ -35,7 +35,12 @@ afterEach(async () => {
 });
 
 async function startConfig(options: Partial<HostConfigOptions> = {}): Promise<HostConfigService> {
-  const config = new HostConfigService(new Context(), { home, timers: SYSTEM_TIMERS, ...options });
+  const config = new HostConfigService(new Context(), {
+    home,
+    timers: SYSTEM_TIMERS,
+    ownerOf: () => undefined,
+    ...options,
+  });
   running.push(config);
   await config.start();
   return config;
@@ -368,3 +373,9 @@ test.each(['撤销分类', '关闭服务'])(
     ).toMatchObject({ isOn: true });
   },
 );
+
+test('host 配置必须显式提供调用方识别入口', () => {
+  expectTypeOf<Pick<HostConfigOptions, 'ownerOf'>>().toEqualTypeOf<
+    Required<Pick<HostConfigOptions, 'ownerOf'>>
+  >();
+});

@@ -42,8 +42,22 @@ export class PluginConfig {
         return;
       }
       const config: unknown = Reflect.get(shared, 'config');
-      if (!isConfigDefinition(config) || config.category !== id) {
-        this.problems = [{ code: 'invalid-manifest', params: { field: 'config' } }];
+      if (!isConfigDefinition(config)) {
+        this.problems = [
+          {
+            code: 'invalid-manifest',
+            params: { field: 'config', message: '配置声明必须由 defineConfig 创建' },
+          },
+        ];
+        return;
+      }
+      if (config.category !== id) {
+        this.problems = [
+          {
+            code: 'invalid-manifest',
+            params: { field: 'config', message: `配置分类 ${config.category} 不等于插件 id ${id}` },
+          },
+        ];
         return;
       }
       this.unregister = await this.store.register(config);
