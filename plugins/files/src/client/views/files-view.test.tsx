@@ -1,6 +1,6 @@
 // 目录树卡和看文件的卡的组件测试：接假文件服务，把界面画出来核对（需求 0074）
 import '@openatelier/ui/theme.css';
-import type { ModelHandle } from '@openatelier/sdk';
+import type { ModelHandle, OverlayService } from '@openatelier/sdk';
 import { createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
 import {
   darkTheme,
@@ -11,7 +11,7 @@ import {
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import {
   createFakeHosts,
   createWatchableFiles,
@@ -19,8 +19,10 @@ import {
   TEST_HOST,
 } from '../models/files-testing.ts';
 import { components } from '../components.ts';
+import { quickOpenModel } from '../models/quick-open.ts';
 import { textFileModel } from '../models/text-file.ts';
 import { fileTreeModel } from '../models/tree.ts';
+import { QuickOpenView } from './quick-open-view.tsx';
 import { TextFileView } from './text-view.tsx';
 import { FileTreeView } from './tree-view.tsx';
 
@@ -136,5 +138,53 @@ describe('看文件的卡', () => {
     show(TextFileView, await textModel(`${ROOT}/gone.md`, 'gone.md'));
     await expect.element(page.getByText('这个文件不在了')).toBeVisible();
     await expect.element(page.getByRole('button', { name: '重试' })).toBeVisible();
+  });
+});
+
+async function quickModel(folder: { hostId: typeof TEST_HOST; path: string; name: string } | null) {
+  const files = createWatchableFiles(ENTRIES);
+  const resolved: unknown[] = [];
+  const overlays: OverlayService = {
+    register: () => () => Promise.resolve(),
+    open: () => Promise.resolve(null),
+    resolve: (result) => {
+      resolved.push(result);
+    },
+    cancel: () => undefined,
+  };
+  const params = { folder, recentFiles: [] };
+  const model = await createTestModel(quickOpenModel, params, { fs: files.proxy, overlays });
+  return { model, resolved };
+}
+
+describe('⌘P 的弹层', () => {
+  test('打字列出对上的文件、命中的字标出来、写在哪个文件夹里；↩ 交回亮着的那一项', async () => {
+    const { model, resolved } = await quickModel({ hostId: TEST_HOST, path: ROOT, name: 'app' });
+    show(QuickOpenView, model);
+    await expect.element(page.getByText('在 app 里找')).toBeVisible();
+    const box = page.getByRole('textbox', { name: '按名字找文件' });
+    await box.fill('index');
+    const option = page.getByRole('option', { name: /index\.ts/ });
+    await expect.element(option).toBeVisible();
+    expect(option.element().querySelector('mark')?.textContent).toBe('index');
+    expect(option.element().textContent).toContain('src');
+    await expect.element(option).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() =>
+      expect(resolved).toEqual([
+        expect.objectContaining({
+          placement: 'rule',
+          item: expect.objectContaining({ path: `${ROOT}/src/index.ts` }),
+        }),
+      ]),
+    );
+  });
+
+  test('没打开文件夹时写明先去打开一个', async () => {
+    const { model } = await quickModel(null);
+    show(QuickOpenView, model);
+    await expect
+      .element(page.getByText('先在目录树卡里打开一个文件夹，⌘P 就在它里面找'))
+      .toBeVisible();
   });
 });

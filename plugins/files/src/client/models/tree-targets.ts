@@ -1,6 +1,6 @@
 // 一件事对着哪：对着哪一行、东西放进哪个文件夹、选中的那几项各在哪个文件夹里、能不能拖到一个文件夹里。
 // 新建、粘贴、拖动、改名都按这里定（需求 0079、0083）
-import type { FileItem } from '@openatelier/sdk';
+import type { FileItem, FsFoundItem } from '@openatelier/sdk';
 import { ancestorIndexes, type EntryRow } from './tree-rows.ts';
 import type { FileTreeState } from './tree-state.ts';
 
@@ -70,4 +70,21 @@ export function canDropInto(
   const isIntoItself = chain.some((index) => dragged.has(state.rows[index]?.key ?? ''));
   const isAlreadyThere = drag.items.every((item) => item.parent === target);
   return !isIntoItself && (drag.isCopy || !isAlreadyThere);
+}
+
+/**
+ * 看得见的一项写成文件清单里找到的样子：从打开的文件夹下面第一层到它自己的每一段（⌘P 的最近打开、在树里定位用，需求 0092）；
+ * 不在看得见的行里时为 `null`。
+ */
+export function foundItemOf(state: FileTreeState, path: string): FsFoundItem | null {
+  const index = state.rows.findIndex((row) => row.key === path);
+  const row = state.rows[index];
+  if (row?.kind !== 'entry') {
+    return null;
+  }
+  const segments = [...ancestorIndexes(state.rows, index), index].flatMap((at) => {
+    const each = state.rows[at];
+    return each?.kind === 'entry' ? [{ label: each.entry.name, path: each.key }] : [];
+  });
+  return { path, kind: row.isFolder ? 'dir' : 'file', segments, hits: [] };
 }

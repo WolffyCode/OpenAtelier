@@ -149,6 +149,21 @@ function scrollPaneTo(row: HTMLElement): void {
   pane.scrollTop = offsetInPane - (paneBox.height - rowBox.height) / HALF;
 }
 
+// 只滚这张卡的内容区，挪到刚好整个露出来：在下面就让底边贴着内容区底边，在上面就让顶边贴着顶边
+function scrollPaneToShow(element: HTMLElement): void {
+  const pane = element.closest(PANE_SELECTOR);
+  if (pane === null) {
+    return;
+  }
+  const paneBox = pane.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  if (box.bottom > paneBox.bottom) {
+    pane.scrollTop += Math.min(box.bottom - paneBox.bottom, box.top - paneBox.top);
+  } else if (box.top < paneBox.top) {
+    pane.scrollTop -= paneBox.top - box.top;
+  }
+}
+
 function useReveal(rowRef: RefObject<HTMLElement | null>, revealCount: number): void {
   useEffect(() => {
     const row = rowRef.current;
@@ -259,11 +274,20 @@ export function SettingsTableRow(props: {
   );
 }
 
-/** 在上一行下面展开的一段，占满整行，比如改这一行的地方。 */
+/**
+ * 在上一行下面展开的一段，占满整行，比如改这一行的地方。展开时要是落在卡的可见区外面，就只滚这张卡的内容让它露出来，
+ * 不带着外面那一排卡滚。
+ */
 export function SettingsTableDetail(props: { readonly children: ReactNode }): ReactNode {
   const columnCount = useContext(TableColumnsContext);
+  const detailRef = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (detailRef.current !== null) {
+      scrollPaneToShow(detailRef.current);
+    }
+  }, []);
   return (
-    <tr className={styles.tableDetail}>
+    <tr ref={detailRef} className={styles.tableDetail}>
       <td colSpan={columnCount}>{props.children}</td>
     </tr>
   );

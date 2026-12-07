@@ -27,17 +27,26 @@ import { menuOfRow } from '../models/tree-menus.ts';
 import {
   isNavigable,
   rowKeyCommand,
+  selectingKeyCommand,
   stepKey,
   type RowKeyAction,
   type RowShortcutAction,
   type TreeCommandCall,
 } from '../models/tree-navigation.ts';
-import type { TreeRow } from '../models/tree-rows.ts';
+import { conversationKeyOf, type TreeRow } from '../models/tree-rows.ts';
+import { selectionKeysIn } from '../models/tree-selection.ts';
 import { searchTree, type SearchHit, type SearchResult } from '../models/tree-search.ts';
 import { ArchivedHeaderBar, NoArchived } from './tree-archived-view.tsx';
-import { ArchiveConfirmBar, BackendBanner, NoticeBar, UndoBar, useNow } from './tree-banner.tsx';
+import {
+  ArchiveConfirmBar,
+  BackendBanner,
+  NoticeBar,
+  SelectionBar,
+  UndoBar,
+  useNow,
+} from './tree-banner.tsx';
 import { TreeMenu, type ChosenMenuEntry } from './tree-menu.tsx';
-import { TreeRowView, type RowHandlers } from './tree-row.tsx';
+import { TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
 import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
 import styles from './tree.module.css';
 
@@ -155,13 +164,30 @@ function conversationHandlersOf(
   };
 }
 
+/** 列表现在的行，和在不在选择模式。 */
+interface ListMode {
+  readonly rows: readonly TreeRow[];
+  readonly isSelecting: boolean;
+}
+
+// 点一个对话算不算选择：在选择模式里点都算；不在时按着 ⇧（没按 ⌘）点是进选择模式（照内部引擎客户端侧栏的选择）
+function isSelectionPress(row: TreeRow, press: RowPress, isSelecting: boolean): boolean {
+  const isEnteringSelection = press.isRange && !press.hasCommandKey;
+  return row.kind === 'conversation' && (isSelecting || isEnteringSelection);
+}
+
 function rowHandlersOf(
   model: TreeHandle,
-  rows: readonly TreeRow[],
+  mode: ListMode,
   openMenu: (menu: OpenMenu) => void,
 ): RowHandlers {
+  const { rows, isSelecting } = mode;
   return {
-    onActivate: (row) => {
+    onActivate: (row, press) => {
+      if (isSelectionPress(row, press, isSelecting)) {
+        void model.dispatch('pressInSelection', { key: row.key, isRange: press.isRange });
+        return;
+      }
       if (isNavigable(row)) {
         void model.dispatch('select', { key: row.key });
       }
@@ -176,9 +202,9 @@ function rowHandlersOf(
         run(model, call);
       }
     },
-    // 右键、「⋯」只对着这一行开菜单，选中不变（需求 0075）
+    // 右键、「⋯」只对着这一行开菜单，选中不变（需求 0075）；选择模式里不出菜单
     onMenu: (row, anchor) => {
-      if (menuOfRow(row).length > 0) {
+      if (!isSelecting && menuOfRow(row).length > 0) {
         openMenu({ rowKey: row.key, anchor });
       }
     },
@@ -234,11 +260,14 @@ function useListKeyboard(
     readonly handlers: RowHandlers;
     readonly body: RefObject<HTMLDivElement | null>;
     readonly onBack: (() => void) | undefined;
+    /** 选择模式里 ↩、⌘⌫ 是选上、归档选上的（需求 0088）。 */
+    readonly isSelecting: boolean;
     /** 列表在不在：搜索时换成搜索结果，行上的键都不认。 */
     readonly isListening: boolean;
   },
 ): { readonly rowElements: RowElements; readonly onKeyDown: (event: KeyboardEvent) => void } {
-  const { rows, selectedKey, handlers, body, onBack, isListening } = list;
+  const { rows, selectedKey, handlers, body, onBack, isListening, isSelecting } = list;
+  const keyCommandOf = isSelecting ? selectingKeyCommand : rowKeyCommand;
   const rowElements = useRef(new Map<string, HTMLDivElement>());
   const isKeyboardMove = useRef(false);
   useEffect(() => {
@@ -255,7 +284,7 @@ function useListKeyboard(
   const openMenuOnFocused = (): void => openMenuBelow(focusedRow(), rowElements, handlers.onMenu);
   const runKey = (action: Exclude<RowKeyAction, 'back'> | RowShortcutAction): boolean => {
     const row = focusedRow();
-    const call = row === undefined ? undefined : rowKeyCommand(row, action, rows);
+    const call = row === undefined ? undefined : keyCommandOf(row, action, rows);
     if (call === undefined) {
       return false;
     }
@@ -435,6 +464,7 @@ function RowList(props: {
       isMenuOpen={row.key === props.menuRowKey}
       isFlashing={row.key === state.flashKey}
       isRenaming={row.key === state.renamingKey}
+      isChecked={state.selection?.keys.includes(row.key) === true}
       nowMs={props.nowMs}
       handlers={props.handlers}
     />
@@ -451,31 +481,90 @@ function titleIn(
   return conversation?.agent.title ?? null;
 }
 
-/** 树底下：在跑的对话归档前的「停止并归档？」，归档后一会儿的「撤销」。 */
+function isRunningIn(state: TreeState, ref: { readonly hostId: string; readonly agentId: string }) {
+  return state.data.conversations.some(
+    ({ hostId, agent }) =>
+      hostId === ref.hostId && agent.id === ref.agentId && agent.status === 'running',
+  );
+}
+
+// 一个对话时写它的标题，几个时写选中的几个里有几个在跑
+function confirmMessageOf(
+  state: TreeState,
+  pending: NonNullable<TreeState['pendingArchive']>,
+  text: Text,
+): string {
+  const [only] = pending;
+  if (pending.length === 1 && only !== undefined) {
+    return formatMessage(text.confirmArchive, { title: titleIn(state, only) ?? text.untitled });
+  }
+  const running = pending.filter((ref) => isRunningIn(state, ref)).length;
+  return formatMessage(text.confirmArchiveMany, { count: pending.length, running });
+}
+
+function undoMessageOf(archived: NonNullable<TreeState['lastArchived']>, text: Text): string {
+  const [only] = archived;
+  if (archived.length === 1 && only !== undefined) {
+    return formatMessage(text.archivedOne, { title: only.title ?? text.untitled });
+  }
+  return formatMessage(text.archivedMany, { count: archived.length });
+}
+
+// 选上的里还在列表上的有几个：别处归档了的不算
+function selectedCountOf(state: TreeState): number {
+  if (state.selection === null) {
+    return 0;
+  }
+  const listed = state.data.conversations.map(({ hostId, agent }) =>
+    conversationKeyOf(hostId, agent.id),
+  );
+  return selectionKeysIn(state.selection, listed).length;
+}
+
+/** 树底下：归档前的「停止并归档？」，选择模式的「已选 N 项 · 归档 · ×」，归档后一会儿的「撤销」。 */
 function TreeFooter(props: { readonly model: TreeHandle; readonly state: TreeState }): ReactNode {
   const text = useText(treeMessages);
   const { model, state } = props;
-  const { pendingArchive, lastArchived } = state;
+  const { pendingArchive, selection, lastArchived } = state;
   if (pendingArchive !== null) {
     return (
       <ArchiveConfirmBar
-        title={titleIn(state, pendingArchive) ?? text.untitled}
+        message={confirmMessageOf(state, pendingArchive, text)}
         onConfirm={() => void model.dispatch('confirmArchive', {})}
         onCancel={() => void model.dispatch('cancelArchive', {})}
+      />
+    );
+  }
+  if (selection !== null) {
+    return (
+      <SelectionBar
+        count={selectedCountOf(state)}
+        onArchive={() => void model.dispatch('archiveSelected', {})}
+        onExit={() => void model.dispatch('exitSelection', {})}
       />
     );
   }
   if (lastArchived === null) {
     return null;
   }
+  const agentIds = lastArchived.map((each) => each.agentId);
   return (
     <UndoBar
-      key={lastArchived.agentId}
-      title={lastArchived.title ?? text.untitled}
+      key={agentIds.join(' ')}
+      message={undoMessageOf(lastArchived, text)}
       onUndo={() => void model.dispatch('undoArchive', {})}
-      onExpire={() => void model.dispatch('dismissUndo', { agentId: lastArchived.agentId })}
+      onExpire={() => void model.dispatch('dismissUndo', { agentIds })}
     />
   );
+}
+
+// 列表上的 Esc：选择模式里退出选择，已归档视图里回到列表，别处交给外壳
+function backActionOf(model: TreeHandle, state: TreeState): (() => void) | undefined {
+  if (state.selection !== null) {
+    return () => void model.dispatch('exitSelection', {});
+  }
+  const isArchived = state.archivedView !== null;
+  return isArchived ? () => void model.dispatch('closeArchived', {}) : undefined;
 }
 
 /** 树卡里要拿焦点的几处。 */
@@ -573,16 +662,17 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowMenu = useRowMenu(model, rows);
-  const handlers = rowHandlersOf(model, rows, rowMenu.openMenu);
-  const isArchived = state.archivedView !== null;
+  const isSelecting = state.selection !== null;
+  const handlers = rowHandlersOf(model, { rows, isSelecting }, rowMenu.openMenu);
   const isSearching = search !== undefined;
   const keyboard = useListKeyboard(model, {
     rows,
     selectedKey: state.selectedKey,
     handlers,
     body: bodyRef,
-    onBack: isArchived ? () => void model.dispatch('closeArchived', {}) : undefined,
+    onBack: backActionOf(model, state),
     isListening: !isSearching,
+    isSelecting,
   });
   const focus = useTreeFocus(state, rows, {
     body: bodyRef,
@@ -590,7 +680,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     rowElements: keyboard.rowElements,
   });
   return (
-    <div className={styles.tree}>
+    <div className={styles.tree} data-selecting={isSelecting}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
       <div
         ref={bodyRef}
@@ -603,6 +693,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         onFocus={focus.onFocus}
       >
         <TreeBody
+          model={model}
           state={state}
           search={search}
           nowMs={nowMs}
@@ -613,9 +704,6 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
             handlers,
             rowElements: keyboard.rowElements,
           }}
-          onOpenHit={(hit) =>
-            void model.dispatch('openConversation', { hostId: hit.hostId, agentId: hit.agentId })
-          }
         />
       </div>
       <TreeFooter model={model} state={state} />
@@ -685,6 +773,7 @@ function TopBar(props: {
 }
 
 function TreeBody(props: {
+  readonly model: TreeHandle;
   readonly state: TreeState;
   readonly search: SearchView | undefined;
   readonly nowMs: number;
@@ -695,9 +784,8 @@ function TreeBody(props: {
     readonly handlers: RowHandlers;
     readonly rowElements: RowElements;
   };
-  readonly onOpenHit: (hit: SearchHit) => void;
 }): ReactNode {
-  const { state, search, nowMs, list } = props;
+  const { model, state, search, nowMs, list } = props;
   if (search !== undefined) {
     return (
       <SearchResults
@@ -705,7 +793,9 @@ function TreeBody(props: {
         query={state.searchQuery ?? ''}
         activeKey={search.activeKey}
         nowMs={nowMs}
-        onOpen={props.onOpenHit}
+        onOpen={(hit: SearchHit) =>
+          void model.dispatch('openConversation', { hostId: hit.hostId, agentId: hit.agentId })
+        }
       />
     );
   }

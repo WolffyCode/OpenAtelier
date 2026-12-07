@@ -422,6 +422,42 @@ test('没打开文件夹的卡列最近打开的文件夹，新的在前；点�
   await expect(empty.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
 });
 
+test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ 打开、在树里定位；再按 ⌘P 空着时列最近打开的（需求 0092）', async ({
+  page,
+}) => {
+  const folder = await makeProject('quick-open');
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  await expect(workbench.row(opened, 'README.md')).toBeVisible();
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Meta+P');
+  const box = page.getByRole('textbox', { name: '按名字找文件' });
+  await expect(box).toBeFocused();
+  await expect(page.getByText('在 quick-open 里找')).toBeVisible();
+  await page.keyboard.type('index');
+  const results = page.getByRole('listbox', { name: '按名字找文件' });
+  await expect(results.getByRole('option')).toHaveText([/index\.ts\s*src/]);
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveCount(0);
+  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
+  await expect(workbench.row(opened, 'src')).toHaveAttribute('aria-expanded', 'true');
+  await expect(workbench.row(opened, 'index.ts')).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('Meta+P');
+  await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+});
+
+test('⌘P：还没有目录树卡打开文件夹时，弹层里写明先去打开一个（需求 0092）', async ({ page }) => {
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree();
+  await workbench.focusWithoutScrolling(opened.card.getByRole('button', { name: '打开文件夹…' }));
+  await page.keyboard.press('Meta+P');
+  await expect(page.getByText('先在目录树卡里打开一个文件夹，⌘P 就在它里面找')).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
 test('盘上加了、删了展开着的文件夹里的东西，树里跟着变', async ({ page }) => {
   const folder = await makeProject('watched');
   const workbench = await openConnected(page);

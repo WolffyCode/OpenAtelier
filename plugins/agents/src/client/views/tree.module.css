@@ -442,3 +442,44 @@
   background: rgba(247, 121, 109, 0.1);
   color: #f3b2ab;
 }
+
+/* 选择模式（需求 0088，照内部引擎客户端侧栏的选择）：选上的整行高亮、右边一个勾；悬停按钮不出，行尾照旧是时间 */
+.checkMark {
+  display: none;
+  flex: none;
+  color: #8fb4f8;
+}
+.row[data-checked='true'] {
+  background: #2c3a52;
+}
+.row[data-checked='true']:hover {
+  background: #33435e;
+}
+.row[data-checked='true'] .checkMark {
+  display: grid;
+  place-items: center;
+}
+.tree[data-selecting='true'] .hoverActions {
+  display: none;
+}
+.tree[data-selecting='true'] .row:hover .swap {
+  display: inline;
+}
+.footerBar[data-tone='selection'] {
+  background: #26303f;
+}
+.selectionArchive {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: #3574f0;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.selectionArchive:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

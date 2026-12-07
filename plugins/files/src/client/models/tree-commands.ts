@@ -262,6 +262,13 @@ export const TREE_COMMANDS = {
     visibility: 'public',
     risk: 'safe',
   },
+  noteFocused: {
+    input: emptyInput,
+    output: emptyOutput,
+    describe: '这张卡得到焦点了（需求 0092）：⌘P 先搜它打开的文件夹',
+    visibility: 'internal',
+    risk: 'safe',
+  },
 } as const satisfies CommandSpecs;
 
 /** 目录树模型各条命令的实现。 */
