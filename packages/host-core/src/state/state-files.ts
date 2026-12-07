@@ -5,7 +5,7 @@ import { systemErrorCodeOf } from '../fs/fs-errors.ts';
 import { messageOf } from '../remote/errors.ts';
 
 /** 读出来的文字；没有文件是空的（没存过）。读不了时说出原因，只给日志用。 */
-export type StateFileRead =
+type StateFileRead =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'unreadable'; readonly detail: string };
 
