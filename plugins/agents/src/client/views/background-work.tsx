@@ -1,12 +1,11 @@
-import { formatMessage, type BackgroundWorkItem } from '@openatelier/sdk';
+import type { BackgroundWorkItem } from '@openatelier/sdk';
 import { Icon, joinClassNames, subtleScrollbar, useText } from '@openatelier/ui';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { chatMessages } from '../../../i18n/chat-messages.ts';
 import { durationText, useNow } from './duration.ts';
 import styles from './turn-tools.module.css';
 
 const PLAIN_BUTTON = 'button';
-const CHEVRON = 'chevron-right';
 const ICON_SIZE = 13;
 const KIND_ICONS: Readonly<Record<string, string>> = {
   shell: 'square-terminal',
@@ -40,39 +39,17 @@ function WorkRow(props: {
   );
 }
 
-/** 输入框上方：「2 个后台任务在跑」，点开一条一行，写着哪条命令、跑了多久，能停的给「停止」。没有时不出现。 */
-export function BackgroundWork(props: {
+/** 后台任务一条一行：写着哪条命令、跑了多久，能停的给「停止」。 */
+export function BackgroundWorkList(props: {
   readonly items: readonly BackgroundWorkItem[];
   readonly onStop: (itemId: string) => void;
 }): ReactNode {
-  const text = useText(chatMessages);
-  const { items } = props;
-  const [isOpen, setOpen] = useState(false);
-  const now = useNow(isOpen && items.length > 0);
-  if (items.length === 0) {
-    return null;
-  }
+  const now = useNow(props.items.length > 0);
   return (
-    <div className={styles.background}>
-      <button
-        type={PLAIN_BUTTON}
-        className={joinClassNames(styles.backgroundHead, isOpen && styles.open)}
-        aria-expanded={isOpen}
-        onClick={() => setOpen(!isOpen)}
-      >
-        <span className={styles.pulse} aria-hidden />
-        {formatMessage(text.backgroundRunning, { n: items.length })}
-        <span className={styles.chevron}>
-          <Icon name={CHEVRON} size={ICON_SIZE} />
-        </span>
-      </button>
-      {isOpen ? (
-        <div className={joinClassNames(styles.works, subtleScrollbar)}>
-          {items.map((item) => (
-            <WorkRow key={item.id} item={item} now={now} onStop={() => props.onStop(item.id)} />
-          ))}
-        </div>
-      ) : null}
+    <div className={joinClassNames(styles.works, subtleScrollbar)}>
+      {props.items.map((item) => (
+        <WorkRow key={item.id} item={item} now={now} onStop={() => props.onStop(item.id)} />
+      ))}
     </div>
   );
 }

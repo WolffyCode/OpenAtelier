@@ -60,8 +60,12 @@ const paramsSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
 
 type ChatParams = z.output<typeof paramsSchema>;
 
-/** 存下来的只有「自己怎么看」：展开了哪些条目、哪几组工具调用。 */
-const persistedSchema = z.object({ expandedKeys: z.array(z.string()) });
+/** 存下来的只有「自己怎么看」：展开了哪些条目、哪几组工具调用，收走了哪些干完的子 agent。 */
+const persistedSchema = z.object({
+  expandedKeys: z.array(z.string()),
+  // 后加的一项：以前存下来的没有它
+  dismissedSubagentIds: z.array(z.string()).default([]),
+});
 
 type ChatPersisted = z.output<typeof persistedSchema>;
 
@@ -74,6 +78,8 @@ export interface ChatState {
   readonly connection: HostConnectionInfo | undefined;
   readonly sources: ChatSources;
   readonly expandedKeys: readonly string[];
+  /** 输入框上沿的子 agent 列表里收走了的（干完的）；时间线里照旧画。 */
+  readonly dismissedSubagentIds: readonly string[];
   /** 上一次发送失败的原因，下一次发送或改草稿时清掉。 */
   readonly sendError: string | null;
   /** 这张卡里运行中插的话（按 messageId）：时间线上写「插话：这一轮里一起处理」。 */
@@ -547,11 +553,23 @@ function startChat(
   };
 }
 
+/** 存下来的那份：只有自己怎么看的那几样。 */
+function persistedOf(state: ChatState): ChatPersisted {
+  return {
+    expandedKeys: [...state.expandedKeys],
+    dismissedSubagentIds: [...state.dismissedSubagentIds],
+  };
+}
+
 /** 卡刚建出来时的状态：对话和连接取共享数据现在的样子，自己怎么看的那几样从存下来的那份来。 */
 function initialChatState(
   ctx: Context,
   key: ConversationKey,
-  view: { readonly expandedKeys: readonly string[]; readonly renderScope: ChatRenderScope },
+  view: {
+    readonly expandedKeys: readonly string[];
+    readonly dismissedSubagentIds: readonly string[];
+    readonly renderScope: ChatRenderScope;
+  },
 ): ChatState {
   return {
     key,
@@ -559,6 +577,7 @@ function initialChatState(
     connection: ctx.hosts.get(key.hostId),
     sources: EMPTY_SOURCES,
     expandedKeys: view.expandedKeys,
+    dismissedSubagentIds: view.dismissedSubagentIds,
     sendError: null,
     steeredMessageIds: [],
     isInputWanted: false,
@@ -598,11 +617,12 @@ export const chatModel = defineModel({
     const forkSource = watchForkSource(ctx.conversations, forkLink);
     const initial = initialChatState(ctx, key, {
       expandedKeys: persisted?.expandedKeys ?? [],
+      dismissedSubagentIds: persisted?.dismissedSubagentIds ?? [],
       renderScope,
     });
     return {
       state: initial,
-      snapshot: (state: ChatState): ChatPersisted => ({ expandedKeys: [...state.expandedKeys] }),
+      snapshot: persistedOf,
       commands: {
         ...draftCommands(ctx),
         ...sendCommands(ctx),
