@@ -152,17 +152,21 @@ export class ConfigService extends Service implements ConfigStore {
       return;
     }
     const handleState = (state: ConfigState): void => this.replaceState(name, category, state);
-    category.subscription = this.remote.watch(
+    const handle = this.remote.watch(
       'values',
       { hostId, category: name },
       {
         onOpening: ({ data }) => handleState(data),
         onEvent: handleState,
         onClosed: () => {
-          category.subscription = undefined;
+          handle.close();
+          if (category.subscription === handle) {
+            category.subscription = undefined;
+          }
         },
       },
     );
+    category.subscription = handle;
   }
 
   private replaceState(name: string, category: Category, next: ConfigState): void {

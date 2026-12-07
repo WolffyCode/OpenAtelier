@@ -199,3 +199,18 @@ test('分类撤着时 update 被拒并清理句柄，恢复后直接写入 get �
   await writing;
   expect(config.get(generalConfig).language).toBe('zh-CN');
 });
+
+test('连续拒订再观察后重连，只保留当前一条配置订阅', async () => {
+  const { config, peer, scheduler } = await setup();
+  config.watch(generalConfig, () => undefined);
+  peer.accept();
+  for (let refusal = 0; refusal < 3; refusal += 1) {
+    closeCategory(peer);
+    config.watch(generalConfig, () => undefined);
+  }
+  expect(peer.subscriptions(TOPIC)).toHaveLength(1);
+  peer.socket().drop();
+  scheduler.advance(1500);
+  peer.accept();
+  expect(peer.subscriptions(TOPIC)).toHaveLength(1);
+});
