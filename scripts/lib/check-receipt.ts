@@ -13,7 +13,7 @@ import { cacheDir } from './cache-dir.ts';
  * 门禁脚本本身的改动不用动它：那些文件在树里，树指纹已经跟着变了。
  * 加了一的那份分支要单合：攒批命令跑的是 alpha 上的旧代码，认不得新格式的凭据（docs/development.md「合回 alpha」）。
  */
-const RECEIPT_VERSION = 3;
+const RECEIPT_VERSION = 4;
 /** 打印时树指纹取前几位。 */
 const SHORT_TREE = 8;
 

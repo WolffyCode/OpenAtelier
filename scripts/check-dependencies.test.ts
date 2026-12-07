@@ -1,4 +1,9 @@
-import { describe, expect, test } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempDisposableSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import {
   checkInternalDependencies,
   checkRelativeImports,
@@ -162,4 +167,50 @@ describe('相对路径导入', () => {
     ];
     expect(checkRelativeImports(clientCore, files)).toHaveLength(2);
   });
+});
+
+test('假的正式插件和示例插件都不能声明另一个插件包为依赖', () => {
+  for (const directory of ['plugins/consumer', 'tests/fixtures/plugins/consumer']) {
+    const consumer = makePackage('@openatelier/plugin-consumer', directory, {
+      '@openatelier/sdk': 'workspace:*',
+      '@openatelier/plugin-provider': 'workspace:*',
+    });
+    const provider = makePackage('@openatelier/plugin-provider', 'plugins/provider');
+    expect(checkInternalDependencies(consumer, [consumer, provider])).toEqual([
+      expect.stringContaining('不能依赖 @openatelier/plugin-provider'),
+    ]);
+  }
+});
+
+test('依赖门禁真实入口拒绝假插件导入另一插件包', () => {
+  const temporary = mkdtempDisposableSync(join(tmpdir(), 'openatelier-dependency-check-'));
+  onTestFinished(() => temporary.remove());
+  const root = temporary.path;
+  const packages = [
+    {
+      path: 'engine',
+      name: '@openatelier/plugin-engine',
+      openatelier: { engine: { name: 'zorbo', packageScope: '@getzorbo/' } },
+    },
+    {
+      path: 'consumer',
+      name: '@openatelier/plugin-consumer',
+      dependencies: { '@openatelier/plugin-provider': 'workspace:*' },
+    },
+    { path: 'provider', name: '@openatelier/plugin-provider' },
+  ];
+  for (const pkg of packages) {
+    mkdirSync(join(root, 'plugins', pkg.path), { recursive: true });
+    writeFileSync(join(root, 'plugins', pkg.path, 'package.json'), JSON.stringify(pkg));
+  }
+  writeFileSync(join(root, 'plugins/consumer/index.ts'), "import '@openatelier/plugin-provider';");
+  const result = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL('./check-dependencies.ts', import.meta.url))],
+    { cwd: root, encoding: 'utf8' },
+  );
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(
+    '@openatelier/plugin-consumer 不能依赖 @openatelier/plugin-provider',
+  );
 });
