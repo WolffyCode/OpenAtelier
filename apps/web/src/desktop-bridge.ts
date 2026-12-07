@@ -60,12 +60,34 @@ export function parseShortcutOverrides(received: unknown): ShortcutOverrides {
   return Object.fromEntries(overrides);
 }
 
+/**
+ * Mac 客户端窗口的底色（需求 0103）：preload 放在页面里的 `openatelierWindow`，页面每次贴完外观把外框色交过去，
+ * 主进程换窗口底色、记下来，下次建窗口先用它，页面画出来之前不白一下。形状同样照写在 `apps/desktop/src/preload.cjs` 里。
+ */
+export interface WindowReceiver {
+  setBackgroundColor(color: string): void;
+}
+
+const BACKGROUND_COLOR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * 主进程收到的窗口底色。
+ * @throws 不是 `#rrggbb` 时：主进程不能拿它去设窗口
+ */
+export function parseBackgroundColor(received: unknown): string {
+  if (typeof received !== 'string' || !BACKGROUND_COLOR.test(received)) {
+    throw new Error('页面交过来的窗口底色不对');
+  }
+  return received;
+}
+
 declare global {
   // 主进程按名字找它；页面没有 DOM 以外的入口，只能挂在 globalThis 上
   var openatelierPrepareToClose: (() => Promise<void>) | undefined;
   // Mac 客户端的 preload 经 contextBridge 放进来；浏览器页面里没有
   var openatelierLocalHost: LocalHostSource | undefined;
   var openatelierKeyboard: KeyboardReceiver | undefined;
+  var openatelierWindow: WindowReceiver | undefined;
 }
 
 /** 外壳全屏键的完整 id。 */
