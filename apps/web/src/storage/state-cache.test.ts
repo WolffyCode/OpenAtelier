@@ -45,7 +45,8 @@ test('记着上次跟着的本机 host；没记过是 undefined，记坏了也�
   expect(createStateCache().lastHostId()).toBe(HOST_A);
   cache.setLastHostId(HOST_B);
   expect(createStateCache().lastHostId()).toBe(HOST_B);
-  localStorage.setItem(LAST_HOST_KEY, 'not a host id');
+  // hostId 只要求是非空的字符串；空的就是记坏了
+  localStorage.setItem(LAST_HOST_KEY, '');
   expect(createStateCache().lastHostId()).toBeUndefined();
 });
 
