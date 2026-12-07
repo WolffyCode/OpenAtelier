@@ -161,6 +161,17 @@ plugins/<名字>/
 
 外观（[specs/0103-appearance-themes.md](specs/0103-appearance-themes.md)）：`client-core` 的 `AppearanceRuntimeService`（`ctx.appearance`）订 `appearance` 配置、主题登记表 `ctx.themes` 和系统深浅，变了从头算出整段样式；`apps/web/src/appearance.ts` 把它整块贴进页面唯一的 `<style data-openatelier-appearance>`，留一份在 `localStorage` 给首屏脚本（`src/boot/appearance-boot.ts`，构建时内联到 `<head>` 最前面，主脚本跑之前就贴上），外框色经 preload 的 `openatelierWindow` 交给 Mac 客户端的主进程当窗口底色。
 
+## 插件状态
+
+需求和设计在 [specs/0110-state-for-plugins.md](specs/0110-state-for-plugins.md)，这里只说代码在哪。每份状态是 host 数据目录里的 `state/<插件 id>/<状态名>.json`（`{ version, revision, value }`），软件自己写，不给人手改。
+
+| 位置          | 放什么                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocol`    | `state` 服务（`get`、`update`、`changes`）、状态现在的样子 `{ value, revision }`、状态名的写法、值的大小上限和量法（`STATE_VALUE_MAX_BYTES`、`stateValueBytes`）                                                                                                    |
+| `sdk`         | `defineState`、`ctx.state` 的接口 `StateStore`、按声明读值和校验新值的纯函数（`state.ts`，host 和客户端共用）                                                                                                                                                       |
+| `host-core`   | `src/state/`：host 上的 `ctx.state`（`host-state.ts`，登记、按调用方的 fiber 认插件）、一份状态的条目和排成一队的写（`state-entry.ts`）、读写盘上的文件（`state-files.ts`）、内置的 `state` 服务（`state-service.ts`）。什么时候登记归插件服务的 `plugin-shared.ts` |
+| `client-core` | `src/state/`：客户端的 `ctx.state`，跟着本机 host；连上之前给上次留在本地的值（平台接口 `StateCache`，浏览器端在 `apps/web/src/storage/state-cache.ts`，按 host 分开存、记着上次的本机 host）                                                                       |
+
 ## 画布的本地存储
 
 需求和设计在 [specs/0004-canvas-storage.md](specs/0004-canvas-storage.md)，这里只说代码在哪。布局存在客户端本地，不存 host：Mac 客户端一份，每个浏览器页面来源一份。
