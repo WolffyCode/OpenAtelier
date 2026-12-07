@@ -1,0 +1,67 @@
+/* 字体下拉框（需求 0104）：这里只有框；弹层、每一项、高亮用 popup-menu.module.css 的，跟 PopupMenu 是同一份 */
+.field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 250px;
+  height: var(--oa-row);
+  border: 1px solid var(--oa-field-border);
+  border-radius: 8px;
+  background: var(--oa-field);
+  box-shadow: inset 0 0 0 1px var(--oa-wash-1);
+}
+.field:focus-within {
+  border-color: var(--oa-ring);
+}
+/* 敲了还没存：框描成警告色，提醒回车才算 */
+.field[data-drafting='true'] {
+  border-color: var(--oa-warning);
+}
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-base);
+  text-overflow: ellipsis;
+}
+/* 框已经整个描了焦点色，全局的焦点框不再画 */
+.input:focus-visible {
+  outline: none;
+}
+.input::placeholder {
+  color: var(--oa-fg-muted);
+}
+.toggle {
+  flex: none;
+  width: 28px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 0 7px 7px 0;
+  background: none;
+  color: var(--oa-fg-muted);
+  cursor: pointer;
+}
+.toggle:hover {
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+}
+.toggle svg {
+  transition: transform 0.15s var(--oa-ease);
+}
+.field[data-open='true'] .toggle svg {
+  transform: rotate(180deg);
+}
+/* 弹层里「自定义」那一组的小标题 */
+.groupHead {
+  padding: 4px 8px 2px;
+  font-size: var(--oa-text-xs);
+  color: var(--oa-fg-xmuted);
+}

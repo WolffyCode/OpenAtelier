@@ -5,6 +5,7 @@ import {
 } from '@openatelier/client-core';
 import type {
   agentsContract,
+  AppearanceService,
   ChatRendererRegistry,
   CommandSpecs,
   ConfigStore,
@@ -17,6 +18,7 @@ import type {
   ServiceProxy,
   SharedConversations,
   ShortcutCatalog,
+  ThemeRegistry,
   workspacesContract,
 } from '@openatelier/sdk';
 
@@ -44,6 +46,10 @@ export interface TestServices {
   readonly config?: ConfigStore;
   /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
   readonly chatRenderers?: ChatRendererRegistry;
+  /** 主题登记表：测列主题的模型时用 {@link createTestAppearance} 建一份真的。 */
+  readonly themes?: ThemeRegistry;
+  /** 外观：测读外观的模型时用 {@link createTestAppearance} 建一份真的，跟它的 `themes` 一起给。 */
+  readonly appearance?: AppearanceService;
 }
 
 /**

@@ -4,14 +4,13 @@ import {
   LOCALES,
   STARTUP_CANVASES,
   z,
-  type ConfigChange,
   type ConfigProblem,
   type Context,
   type Locale,
   type StartupCanvas,
 } from '@openatelier/sdk';
 import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './revealed-row.ts';
-import { saveFailureOf, type SaveFailure } from './saving.ts';
+import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
 /** 「通用」里的各行；搜索跳过来时提示里写的就是它们。 */
 export const GENERAL_ROWS = {
@@ -44,17 +43,11 @@ interface GeneralState {
 const UNRELEASED_VERSION = '0.0.0';
 const LICENSE = 'Apache-2.0';
 const DEFAULT_STARTUP: StartupCanvas = 'last-canvas';
+const GENERAL_TAB_NAME = '通用';
 
 function configuredIn(ctx: Context): Pick<GeneralState, 'language' | 'startup' | 'problems'> {
   const { language, startup } = ctx.config.get(generalConfig);
   return { language: language ?? 'system', startup, problems: ctx.config.problems(generalConfig) };
-}
-
-/** 选的就是默认的：从配置里去掉这一项，以后默认变了也跟着变。 */
-function changeOf(path: string, value: string, defaultValue: string): ConfigChange {
-  return value === defaultValue
-    ? { op: 'remove', path: [path] }
-    : { op: 'set', path: [path], value };
 }
 
 const GENERAL_COMMANDS = {
@@ -89,15 +82,7 @@ export function createGeneralModel(appVersion: string) {
         revealed: NOTHING_REVEALED,
         failure: null,
       };
-      const save = async (change: ConfigChange): Promise<SaveFailure | null> => {
-        try {
-          await ctx.config.update(generalConfig, [change]);
-          return null;
-        } catch (error) {
-          ctx.logger('settings').warn('「通用」没改成', error);
-          return saveFailureOf(error);
-        }
-      };
+      const save = configSaver(ctx, generalConfig, GENERAL_TAB_NAME);
       return {
         state,
         commands: {
@@ -106,11 +91,11 @@ export function createGeneralModel(appVersion: string) {
             setState({ ...getState(), revealed });
           },
           setLanguage: async ({ language }, { getState, setState }) => {
-            const failure = await save(changeOf('language', language, 'system'));
+            const failure = await save([changeOf('language', language, 'system')]);
             setState({ ...getState(), failure });
           },
           setStartup: async ({ startup }, { getState, setState }) => {
-            const failure = await save(changeOf('startup', startup, DEFAULT_STARTUP));
+            const failure = await save([changeOf('startup', startup, DEFAULT_STARTUP)]);
             setState({ ...getState(), failure });
           },
         },

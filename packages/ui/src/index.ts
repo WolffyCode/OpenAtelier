@@ -65,8 +65,15 @@ export {
   SettingsTitle,
   Switch,
   useIsOpenNext,
+  useSettingsReveal,
   type SettingsOption,
 } from './settings-parts.tsx';
+export {
+  SettingsFontPicker,
+  type SettingsFontChoice,
+  type SettingsFontPickerProps,
+  type SettingsFontPickerTexts,
+} from './settings-font-picker.tsx';
 export {
   isInShortcutPopup,
   ShortcutRoot,
