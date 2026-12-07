@@ -431,7 +431,7 @@ describe('窄卡的标题栏', () => {
     await expect.poll(() => isTabInView(cardId, 0)).toBe(true);
   });
 
-  test('鼠标滚轮停在页签条上先横着滚页签条，滚到头了再横滚画布', async () => {
+  test('鼠标滚轮停在放不下的页签条上只横着滚页签条，滚到头了停住，画布不动', async () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
     const strip = cardLocator(cardId).getByRole('tablist').element();
@@ -442,8 +442,10 @@ describe('窄卡的标题栏', () => {
     strip.dispatchEvent(verticalWheel(strip.scrollWidth));
     expect(isTabInView(cardId, 3)).toBe(true);
     expect(canvasViewport().scrollLeft).toBe(0);
-    strip.dispatchEvent(verticalWheel(TEST_GRID.colPx));
-    await expect.poll(() => canvasViewport().scrollLeft).toBeGreaterThan(0);
+    const pastTheEnd = verticalWheel(TEST_GRID.colPx);
+    strip.dispatchEvent(pastTheEnd);
+    expect(pastTheEnd.defaultPrevented).toBe(true);
+    expect(canvasViewport().scrollLeft).toBe(0);
   });
 });
 
