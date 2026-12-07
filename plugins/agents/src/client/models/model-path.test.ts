@@ -9,10 +9,14 @@ import {
   pathThrough,
   rowBeside,
   type ModelBrowse,
+  type Recall,
 } from './model-path.ts';
 
 const OPUS: ProviderChoice = { provider: 'claude', model: 'opus', thinkingOptionId: 'high' };
 const GPT: ProviderChoice = { provider: 'codex', model: 'gpt', thinkingOptionId: null };
+
+// 翻看时不知道上次用的什么
+const NO_RECALL: Recall = { provider: () => null, cli: () => null };
 
 function browseOf(patch: Partial<ModelBrowse> = {}): ModelBrowse {
   return { path: OPUS, used: OPUS, providers: providersOf(), query: '', ...patch };
@@ -61,12 +65,12 @@ describe('每一栏列什么', () => {
 describe('走到一行以后', () => {
   test('换 CLI 用它上次的；还不知道时不动', () => {
     const step = { column: 'cli', id: 'codex' } as const;
-    expect(pathThrough(browseOf(), step, () => GPT)).toEqual(GPT);
-    expect(pathThrough(browseOf(), step, () => null)).toEqual(OPUS);
+    expect(pathThrough(browseOf(), step, { ...NO_RECALL, cli: () => GPT })).toEqual(GPT);
+    expect(pathThrough(browseOf(), step, NO_RECALL)).toEqual(OPUS);
   });
 
   test('换模型时有原来那档强度就留着，没有用新模型的默认', () => {
-    const next = pathThrough(browseOf(), { column: 'model', id: 'haiku' }, () => null);
+    const next = pathThrough(browseOf(), { column: 'model', id: 'haiku' }, NO_RECALL);
     expect(next).toMatchObject({ model: 'haiku', thinkingOptionId: null });
   });
 
@@ -133,7 +137,7 @@ describe('模型提供方', () => {
 
   test('点模型提供方换成它上次的选择；回到正在用的 CLI 时停在正在用的那一项', () => {
     const providers = withGlm();
-    const recall = (id: string) => (id === 'glm-relay' ? GLM : OPUS);
+    const recall: Recall = { provider: (id) => (id === 'glm-relay' ? GLM : OPUS), cli: () => OPUS };
     const onSupplier = pathThrough(
       browseOf({ providers }),
       { column: 'supplier', id: 'glm-relay' },

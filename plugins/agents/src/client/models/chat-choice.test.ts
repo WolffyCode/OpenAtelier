@@ -4,9 +4,10 @@ import {
   cliReadinessOf,
   currentChoiceOf,
   defaultChoiceOf,
+  recallCliChoice,
   withModel,
 } from './chat-choice.ts';
-import { agentOf, conversationOf, providersOf } from './chat-test-data.ts';
+import { agentOf, conversationOf, customSupplierOf, providersOf } from './chat-test-data.ts';
 
 const [CLAUDE, CODEX] = providersOf();
 
@@ -94,6 +95,35 @@ describe('选 CLI、模型、强度、模式', () => {
       modeId: 'default',
     });
     expect(currentChoiceOf({ ...live, stagedSwitch: draftChoice })).toBe(draftChoice);
+  });
+});
+
+describe('换到某个 CLI 时停在哪', () => {
+  const providers = [...providersOf(), customSupplierOf()];
+
+  test('这个 CLI 下面最近用过自己配的模型提供方：回到它，带上它上次的模型', () => {
+    const agents = [
+      agentOf({ provider: 'claude', createdAt: '2026-12-01T00:00:00Z' }),
+      agentOf({ provider: 'glm-relay', model: 'glm-5', createdAt: '2026-12-03T00:00:00Z' }),
+      agentOf({ provider: 'codex', model: 'gpt', createdAt: '2026-12-05T00:00:00Z' }),
+    ];
+    expect(recallCliChoice('claude', providers, agents)).toMatchObject({
+      provider: 'glm-relay',
+      model: 'glm-5',
+    });
+  });
+
+  test('没用过、或者上次那个现在用不了：停在官方', () => {
+    expect(recallCliChoice('claude', providers, [])?.provider).toBe('claude');
+    const off = [...providersOf(), customSupplierOf({ status: 'unavailable' })];
+    expect(recallCliChoice('claude', off, [agentOf({ provider: 'glm-relay' })])?.provider).toBe(
+      'claude',
+    );
+  });
+
+  test('列表里没有这个 CLI、列表还没到：不知道停在哪', () => {
+    expect(recallCliChoice('gemini', providers, [])).toBeNull();
+    expect(recallCliChoice('claude', null, [])).toBeNull();
   });
 });
 

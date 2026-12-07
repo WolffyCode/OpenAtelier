@@ -64,6 +64,7 @@ export interface ComposerProps {
   readonly choice: ProviderChoice | null;
   readonly providers: readonly ProviderInfo[] | null;
   readonly recallChoice: (providerId: string) => ProviderChoice | null;
+  readonly recallCli: (cli: string) => ProviderChoice | null;
   readonly isRunning: boolean;
   readonly hasPending: boolean;
   /** 只读的页面、连不上后台时：能看不能发。 */
@@ -449,6 +450,7 @@ export function ChatComposer(props: ComposerProps): ReactNode {
     isSwitchStaged: props.switchTarget !== null,
     providers: props.providers,
     recallChoice: props.recallChoice,
+    recallCli: props.recallCli,
     actions: { insertText, setChoice: props.onChoice },
   };
   return (

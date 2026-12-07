@@ -12,7 +12,7 @@ import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import { uploadedFilesOf } from '../models/chat-attachments.ts';
 import { visibleSubagentsOf } from '../models/subagents.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
-import { completeChoice, currentChoiceOf } from '../models/chat-choice.ts';
+import { completeChoice, currentChoiceOf, recallCliChoice } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
 import { timelineRowsOf } from '../models/chat-timeline.ts';
 import { workspaceIdOf } from '../models/composer-lookups.ts';
@@ -180,6 +180,7 @@ function Composer(props: ComposerOwnProps): ReactNode {
       choice={data.choice}
       providers={providers}
       recallChoice={(provider) => completeChoice({ provider }, providers, recentAgents)}
+      recallCli={(cli) => recallCliChoice(cli, providers, recentAgents)}
       isRunning={frame.isRunning}
       hasPending={frame.pending.length > 0}
       isDisabled={frame.isInputDisabled}
