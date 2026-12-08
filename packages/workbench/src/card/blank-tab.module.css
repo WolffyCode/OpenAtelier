@@ -13,9 +13,14 @@
   margin: auto;
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(auto-fit, 76px);
+  /*
+   * 每格一样宽，按名字的字号算（em 跟着用户设的字号变）：中文的「agent对话框」一行放得下，
+   * 英文的「Agent conversation tree」折两行放得下（需求 0130）。卡比一格还窄时，格子缩到卡那么宽
+   */
+  font-size: var(--oa-text-sm);
+  grid-template-columns: repeat(auto-fit, min(9em, 100%));
   justify-content: center;
-  gap: 12px 6px;
+  gap: 12px 4px;
 }
 .tile {
   display: flex;
@@ -54,12 +59,20 @@
   transform: translateY(-2px);
 }
 .tileName {
-  max-width: 72px;
-  font-size: var(--oa-text-sm);
+  /* 名字最多两行，再长才在第二行末尾省略（整格的 title 是全名）；两行的高度总留着，一排的格子上下对齐 */
+  --name-line: 1.3em;
+  width: 100%;
+  min-height: calc(2 * var(--name-line));
+  padding: 0 3px;
+  line-height: var(--name-line);
+  text-align: center;
   color: var(--oa-fg-muted);
-  white-space: nowrap;
+  overflow-wrap: break-word;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .tile:hover .tileName {
   color: var(--oa-fg);

@@ -48,6 +48,7 @@ import {
 } from '../translate/records.ts';
 import { readAttachmentSource, readStoredFile } from './attachment-files.ts';
 import { BackgroundWorkBoard } from './background-work-board.ts';
+import { DraftCommandsCache } from './draft-commands.ts';
 import { FeedPool } from './feed-pool.ts';
 import { Mirror } from './mirror.ts';
 import { PrivateDirectories } from './private-directories.ts';
@@ -130,6 +131,7 @@ export class EngineSession {
   private readonly options: EngineSessionOptions;
   private readonly privateDirectories: PrivateDirectories;
   private readonly watches: EngineWatch[] = [];
+  private readonly draftCommands = new DraftCommandsCache();
 
   private constructor(
     port: EnginePort,
@@ -496,7 +498,8 @@ export class EngineSession {
 
   /**
    * 还没有对话时按选择列命令。没选目录的草稿发第一条时才建自己的私有目录，这里不替它建，在私有目录的根里列：
-   * 那里没有目录自己的命令，列出来的就是全局的和 CLI 自己的。
+   * 那里没有目录自己的命令，列出来的就是全局的和 CLI 自己的。引擎每列一次要临时起一个 CLI，同样的选择、
+   * 提供方也没变时直接回记下的（见 {@link DraftCommandsCache}）。
    */
   async listDraftCommands({ workspaceId, ...choice }: DraftCommandsInput): Promise<AgentCommand[]> {
     const cwd =
@@ -511,7 +514,12 @@ export class EngineSession {
       throw new RemoteError({ code: 'UNAVAILABLE', message: `${provider.label} 现在不能用` });
     }
     const model = choice.model ?? provider.models.find((each) => each.isDefault)?.id;
-    return this.translateCommands(this.port.listDraftCommands({ ...choice, model, cwd }));
+    const request = { ...choice, model, cwd };
+    // 提供方的样子也算进去：照引擎客户端，它的状态、模型、模式变了，记下的命令表就不作数
+    const cacheKey = JSON.stringify([provider, request]);
+    return this.draftCommands.get(cacheKey, () =>
+      this.translateCommands(this.port.listDraftCommands(request)),
+    );
   }
 
   /** 在一个目录里找文件和文件夹。 */

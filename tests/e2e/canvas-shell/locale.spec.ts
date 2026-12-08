@@ -77,7 +77,7 @@ test.describe('英文环境', () => {
       'Agent chat box',
       'Files',
     ]);
-    await grid.getByRole('button', { name: 'Note', exact: true }).click(WITHOUT_SCROLLING);
+    await workbench.clickGridTile(grid.getByRole('button', { name: 'Note', exact: true }));
     for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
       await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
     }
@@ -93,7 +93,7 @@ test.describe('英文环境', () => {
       'aria-selected',
       'true',
     );
-    await grid.getByRole('button', { name: 'Counter', exact: true }).click(WITHOUT_SCROLLING);
+    await workbench.clickGridTile(grid.getByRole('button', { name: 'Counter', exact: true }));
     await expect(card.getByRole('button', { name: 'Increment' })).toBeVisible();
     await expect(card.getByRole('button', { name: 'Close tab “Note”' })).toBeAttached();
 

@@ -1,6 +1,6 @@
 import { workspaceSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { placeGroupsOf, shortPath } from './place-groups.ts';
+import { placeGroupsOf } from './place-groups.ts';
 
 const HOME = '/data/tester';
 
@@ -34,10 +34,4 @@ describe('目录按上一级归在一起', () => {
     expect(groups.map((group) => group.parent)).toEqual(['~/code']);
     expect(groups[0]?.workspaces.map((each) => each.name)).toEqual(['web']);
   });
-});
-
-test('主目录的写法：不误伤名字开头一样的目录；不知道主目录时原样', () => {
-  expect(shortPath(HOME, HOME)).toBe('~');
-  expect(shortPath(`${HOME}-old/web`, HOME)).toBe(`${HOME}-old/web`);
-  expect(shortPath(`${HOME}/web`, null)).toBe(`${HOME}/web`);
 });

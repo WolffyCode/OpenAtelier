@@ -47,6 +47,7 @@ const SESSION: ChatSessionInfo = {
   cli: 'claude',
   model: null,
   cwd: '/fixture',
+  homePath: null,
   isDraft: false,
 };
 
@@ -58,7 +59,7 @@ function TestFallback(props: ChatFallbackViewProps): ReactNode {
   return <div>{[FALLBACK_TEXT, props.subject.kind].join(' ')}</div>;
 }
 
-// 出厂插件里的 tool.edit 渲染器还没写（对话卡那份需求做），这里经加载器装一个出厂角色的替身插件，当「自带的」
+// 出厂插件里的 tool.edit 渲染器还没写（agent对话框那份需求做），这里经加载器装一个出厂角色的替身插件，当「自带的」
 const builtinEdit = defineChatRenderer({
   id: BUILTIN_ID,
   priority: BUILTIN_PRIORITY,

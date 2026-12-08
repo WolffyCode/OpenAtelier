@@ -1,5 +1,4 @@
 import {
-  RemoteError,
   type Agent,
   type agentsContract,
   type Cursor,
@@ -16,17 +15,9 @@ type AgentsContract = typeof agentsContract;
 type WorkspacesContract = typeof workspacesContract;
 type AgentListFilter = NonNullable<z.output<AgentsContract['topics']['list']['args']>['filter']>;
 
-/** 当前连着的引擎会话；引擎没起来、重启中时没有。 */
+/** 当前连着的引擎会话：引擎没起来、重启中时回 `UNAVAILABLE`，连接断了的静默期里等它连回来。 */
 export interface SessionSource {
-  current(): EngineSession | undefined;
-}
-
-function requireSession(source: SessionSource): EngineSession {
-  const session = source.current();
-  if (session === undefined) {
-    throw new RemoteError({ code: 'UNAVAILABLE', message: '对话服务还没准备好' });
-  }
-  return session;
+  session(): Promise<EngineSession>;
 }
 
 // 照引擎：默认不列已归档的
@@ -43,11 +34,11 @@ function attachmentMethods(
 ): Pick<AgentMethods, 'uploadAttachment' | 'readUpload' | 'forkContext'> {
   return {
     uploadAttachment: async (input) => ({
-      attachment: await requireSession(source).uploadAttachment(input.source),
+      attachment: await (await source.session()).uploadAttachment(input.source),
     }),
-    readUpload: async ({ path }) => requireSession(source).readUpload(path),
+    readUpload: async ({ path }) => (await source.session()).readUpload(path),
     forkContext: async ({ agentId, boundary }) => ({
-      attachment: await requireSession(source).forkContext(agentId, boundary),
+      attachment: await (await source.session()).forkContext(agentId, boundary),
     }),
   };
 }
@@ -55,58 +46,60 @@ function attachmentMethods(
 function agentMethods(source: SessionSource): AgentMethods {
   return {
     ...attachmentMethods(source),
-    get: async ({ agentId }) => requireSession(source).getAgent(agentId),
+    get: async ({ agentId }) => (await source.session()).getAgent(agentId),
     create: async ({ message, ...input }) =>
-      requireSession(source).createAgent({ ...input, message }),
+      (await source.session()).createAgent({ ...input, message }),
     send: async ({ agentId, message, activeTurnBehavior }) =>
-      requireSession(source).send(agentId, message, activeTurnBehavior),
+      (await source.session()).send(agentId, message, activeTurnBehavior),
     switchProvider: async ({ agentId, message, activeTurnBehavior, ...choice }) =>
-      requireSession(source).switchProvider(agentId, {
+      (await source.session()).switchProvider(agentId, {
         ...choice,
         message,
         shouldQueue: activeTurnBehavior === 'queue',
       }),
     cancel: async ({ agentId }) => {
-      await requireSession(source).cancel(agentId);
+      await (await source.session()).cancel(agentId);
       return {};
     },
     respond: async ({ agentId, requestId, response }) => {
-      await requireSession(source).respond(agentId, requestId, response);
+      await (await source.session()).respond(agentId, requestId, response);
       return {};
     },
-    archive: async ({ agentId }) => ({ archivedAt: await requireSession(source).archive(agentId) }),
-    unarchive: async ({ agentId }) => requireSession(source).unarchive(agentId),
+    archive: async ({ agentId }) => ({
+      archivedAt: await (await source.session()).archive(agentId),
+    }),
+    unarchive: async ({ agentId }) => (await source.session()).unarchive(agentId),
     rename: async ({ agentId, title }) => {
-      await requireSession(source).rename(agentId, title);
+      await (await source.session()).rename(agentId, title);
       return {};
     },
     applyConfig: async ({ agentId, ...input }) =>
-      requireSession(source).applyConfig(agentId, input),
+      (await source.session()).applyConfig(agentId, input),
     clearAttention: async ({ agentId }) => {
-      await requireSession(source).clearAttention(agentId);
+      await (await source.session()).clearAttention(agentId);
       return {};
     },
-    reload: async ({ agentId }) => requireSession(source).reload(agentId),
+    reload: async ({ agentId }) => (await source.session()).reload(agentId),
     withdrawQueued: async ({ agentId, messageId }) => ({
-      item: await requireSession(source).withdrawQueued(agentId, messageId),
+      item: await (await source.session()).withdrawQueued(agentId, messageId),
     }),
     promoteQueued: async ({ agentId, messageId, activeTurnBehavior }) => {
-      await requireSession(source).promoteQueued(agentId, messageId, activeTurnBehavior);
+      await (await source.session()).promoteQueued(agentId, messageId, activeTurnBehavior);
       return {};
     },
     rewind: async ({ agentId, messageId, mode }) => {
-      await requireSession(source).rewind(agentId, { messageId, mode });
+      await (await source.session()).rewind(agentId, { messageId, mode });
       return {};
     },
     stopBackgroundWork: async ({ agentId, itemId }) => {
-      await requireSession(source).stopBackgroundWork(agentId, itemId);
+      await (await source.session()).stopBackgroundWork(agentId, itemId);
       return {};
     },
     fetchTimeline: async ({ agentId, ...input }) =>
-      requireSession(source).fetchTimeline(agentId, input),
+      (await source.session()).fetchTimeline(agentId, input),
     fetchSubagentTimeline: async ({ agentId, subagentId, ...input }) =>
-      requireSession(source).fetchSubagentTimeline({ agentId, subagentId }, input),
-    listProviders: async () => ({ providers: await requireSession(source).listProviders() }),
+      (await source.session()).fetchSubagentTimeline({ agentId, subagentId }, input),
+    listProviders: async () => ({ providers: await (await source.session()).listProviders() }),
     ...commandMethods(source),
   };
 }
@@ -117,10 +110,10 @@ function commandMethods(
 ): Pick<AgentMethods, 'listCommands' | 'listDraftCommands'> {
   return {
     listCommands: async ({ agentId }) => ({
-      commands: await requireSession(source).listCommands(agentId),
+      commands: await (await source.session()).listCommands(agentId),
     }),
     listDraftCommands: async (input) => ({
-      commands: await requireSession(source).listDraftCommands(input),
+      commands: await (await source.session()).listDraftCommands(input),
     }),
   };
 }
@@ -133,7 +126,7 @@ function subagentTopics(
 ): Pick<AgentTopics, 'subagents' | 'subagentTimeline'> {
   return {
     subagents: async ({ agentId }, _request, sink) => {
-      const session = requireSession(source);
+      const session = await source.session();
       await session.getAgent(agentId);
       const subscriber = (event: z.output<AgentsContract['topics']['subagents']['event']>) =>
         sink.push(event);
@@ -142,7 +135,7 @@ function subagentTopics(
       return { opening: { mode: 'snapshot', data }, dispose };
     },
     subagentTimeline: async (ref, { cursor }, sink) => {
-      const session = requireSession(source);
+      const session = await source.session();
       await session.requireSubagent(ref);
       const feed = await session.subagentTimelines.acquire(ref);
       const release = () => void session.subagentTimelines.releaseIfIdle(ref);
@@ -155,7 +148,7 @@ function agentTopics(source: SessionSource): AgentTopics {
   return {
     ...subagentTopics(source),
     list: async ({ filter }, _request, sink) => {
-      const session = requireSession(source);
+      const session = await source.session();
       const matches = matchesAgentFilter(filter);
       const dispose = session.agents.subscribe(matches, {
         upsert: (agent) => sink.push({ kind: 'upsert', agent }),
@@ -165,14 +158,14 @@ function agentTopics(source: SessionSource): AgentTopics {
       return { opening: { mode: 'snapshot', data }, dispose };
     },
     timeline: async ({ agentId }, { cursor }, sink) => {
-      const session = requireSession(source);
+      const session = await source.session();
       await session.getAgent(agentId);
       const feed = await session.timelines.acquire(agentId);
       const release = () => void session.timelines.releaseIfIdle(agentId);
       return subscribeToFeed({ feed, release }, { cursor, sink });
     },
     queue: async ({ agentId }, _request, sink) => {
-      const session = requireSession(source);
+      const session = await source.session();
       await session.getAgent(agentId);
       const feed = await session.queues.acquire(agentId);
       const subscriber = (state: z.output<AgentsContract['topics']['queue']['event']>) =>
@@ -185,7 +178,7 @@ function agentTopics(source: SessionSource): AgentTopics {
       return { opening: { mode: 'snapshot', data }, dispose };
     },
     backgroundWork: async ({ agentId }, _request, sink) => {
-      const session = requireSession(source);
+      const session = await source.session();
       await session.getAgent(agentId);
       const subscriber = (state: z.output<AgentsContract['topics']['backgroundWork']['event']>) =>
         sink.push(state);
@@ -244,14 +237,14 @@ export function workspacesImplementation(
 ): ServiceImplementation<WorkspacesContract> {
   return {
     methods: {
-      open: async ({ path }) => requireSession(source).openWorkspace(path),
+      open: async ({ path }) => (await source.session()).openWorkspace(path),
       searchFiles: async ({ workspaceId, ...input }) => ({
-        items: await requireSession(source).searchFiles(workspaceId, input),
+        items: await (await source.session()).searchFiles(workspaceId, input),
       }),
     },
     topics: {
       list: async ({ ids }, _request, sink) => {
-        const session = requireSession(source);
+        const session = await source.session();
         const matches = (workspace: Workspace) => ids?.includes(workspace.id) ?? true;
         const dispose = session.workspaces.subscribe(matches, {
           upsert: (workspace) => sink.push({ kind: 'upsert', workspace }),

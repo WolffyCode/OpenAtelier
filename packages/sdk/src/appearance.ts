@@ -1,4 +1,4 @@
-import type { ThemeDefinition, ThemeKind } from './theme.ts';
+import type { ThemeColors, ThemeDefinition, ThemeKind } from './theme.ts';
 
 /** 配置里 `theme` 写这个是跟随系统：系统浅色用 {@link LIGHT_THEME_ID}，深色用 {@link DARK_THEME_ID}。 */
 export const SYSTEM_THEME = 'system';
@@ -115,6 +115,8 @@ export type TextSizeName = (typeof TEXT_SIZE_NAMES)[number];
 export interface ResolvedAppearance {
   /** 正在用的主题。 */
   readonly theme: ThemeDefinition;
+  /** 贴到页面上的整套颜色：主题给的，加上它没给的可以不给的令牌（取同一种明暗的内置主题那一份，需求 0143）。 */
+  readonly colors: ThemeColors;
   readonly kind: ThemeKind;
   /** 配置里是不是「跟随系统」。 */
   readonly isSystem: boolean;
@@ -124,7 +126,7 @@ export interface ResolvedAppearance {
   readonly missingThemeId: string | null;
   readonly fonts: { readonly ui: string; readonly code: string };
   readonly text: Readonly<Record<TextSizeName, number>>;
-  /** 列表的行高：`compact` 是目录树、菜单这类，`regular` 是对话树、设置的行。 */
+  /** 列表的行高：`compact` 是目录树、菜单这类，`regular` 是 agent对话树、设置的行。 */
   readonly rows: { readonly compact: number; readonly regular: number };
 }
 

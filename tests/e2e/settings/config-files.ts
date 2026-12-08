@@ -7,13 +7,13 @@ import type { HostProcess } from '@openatelier/testkit/node';
 export const FILE_CHANGE_WAIT = { timeout: 1000 };
 
 /** 测试 host 数据目录里一类配置的文件，比如 `general`、`appearance`。 */
-export function configFileOf(host: HostProcess, category: string): string {
+export function configFileOf(host: Pick<HostProcess, 'home'>, category: string): string {
   return join(host.home, configPaths(category).file);
 }
 
 /** 像用户手改那样往测试 host 的数据目录里写一类配置：带注释的、写坏的都原样写进去。 */
 export async function writeConfigFile(
-  host: HostProcess,
+  host: Pick<HostProcess, 'home'>,
   category: string,
   text: string,
 ): Promise<void> {

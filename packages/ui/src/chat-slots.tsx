@@ -37,7 +37,7 @@ type ViewComponent<Props> = { render(props: Props): ReactNode }['render'];
 const ChatFallbackContext = createContext<ViewComponent<ChatFallbackViewProps> | null>(null);
 
 /**
- * 给下面的对话卡定兜底渲染器：所有候选都不能用、或者没有渲染器认这一类时用它。兜底渲染器归外壳，
+ * 给下面的 agent对话框定兜底渲染器：所有候选都不能用、或者没有渲染器认这一类时用它。兜底渲染器归外壳，
  * 不是插件、不能替换；不在外壳里（比如插件自己的组件测试）时没有兜底，那一条什么都不画。
  */
 export function ChatFallbackProvider(props: {
@@ -164,7 +164,7 @@ export function PendingRequestSlot(
   );
 }
 
-/** 输入区的一个插槽：按顺序画这里的控件；哪个控件出错只隐藏它自己。外面的排版由对话卡定。 */
+/** 输入区的一个插槽：按顺序画这里的控件；哪个控件出错只隐藏它自己。外面的排版由 agent对话框定。 */
 export function ComposerControls(
   props: {
     readonly scope: ChatRenderScope;

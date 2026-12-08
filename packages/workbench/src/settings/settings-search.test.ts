@@ -16,7 +16,7 @@ function tab(id: string, title: string, items: readonly SettingsSearchItem[] = [
 const general = tab('openatelier.settings/general', '通用', [{ title: '版本', path: [] }]);
 const keys = tab('openatelier.settings/shortcuts', '快捷键', [
   { title: '关页签', under: '外壳', detail: '⌘W', path: [] },
-  { title: '搜索', under: '对话树', detail: '⌘F', path: [] },
+  { title: '搜索', under: 'agent对话树', detail: '⌘F', path: [] },
   { title: '搜索', under: '文件选择器', detail: '⌘F', path: [] },
 ]);
 
@@ -32,7 +32,7 @@ describe('搜索设置（需求 0048）', () => {
   test('按名字、右边的字、位置搜，不分大小写', () => {
     expect(titlesFor('关页签')).toEqual(['快捷键 › 外壳|关页签']);
     expect(titlesFor('⌘w')).toEqual(['快捷键 › 外壳|关页签']);
-    expect(titlesFor('对话树')).toEqual(['快捷键 › 对话树|搜索']);
+    expect(titlesFor('agent对话树')).toEqual(['快捷键 › agent对话树|搜索']);
   });
 
   test('几个词要都对得上，可以落在不同的地方', () => {
@@ -44,7 +44,7 @@ describe('搜索设置（需求 0048）', () => {
     expect(titlesFor('快捷键')).toEqual([
       '快捷键',
       '快捷键 › 外壳|关页签',
-      '快捷键 › 对话树|搜索',
+      '快捷键 › agent对话树|搜索',
       '快捷键 › 文件选择器|搜索',
     ]);
   });

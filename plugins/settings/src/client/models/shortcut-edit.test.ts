@@ -148,7 +148,7 @@ describe('在表里展开改一条快捷键（需求 0052、0081）', () => {
     const { config, model } = await setup(NEXT_CARD);
     config.write('keybindings', { overrides: { mac: { [SEARCH]: ['Meta+]'] } } });
     expect(model.getState().overlaps).toEqual([
-      { kind: 'covered-inside', key: 'Meta+]', place: '对话树', other: '搜索' },
+      { kind: 'covered-inside', key: 'Meta+]', place: 'agent对话树', other: '搜索' },
     ]);
   });
 

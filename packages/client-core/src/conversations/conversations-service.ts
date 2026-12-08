@@ -112,7 +112,7 @@ export class ConversationsService extends Service implements SharedConversations
   }
 
   /**
-   * 用一个对话：拿到一份引用，用完放手。`isFull` 为真表示要全文（条目和排队），比如对话卡看得见时；
+   * 用一个对话：拿到一份引用，用完放手。`isFull` 为真表示要全文（条目和排队），比如 agent对话框看得见时；
    * 只要标题、状态时给 `false`。客户端没见过的对话当作后台有的打开，查不到时变成 `missing`。
    */
   acquire(key: ConversationKey, options: { readonly isFull: boolean }): ConversationLease {

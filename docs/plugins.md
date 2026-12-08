@@ -107,7 +107,7 @@ pnpm install
 
 - **`contributes.components` 是对外的承诺**：列出插件登记的每个组件（弹层也算）的模型类型 id，都要以插件 id 开头。登记了清单里没有的组件，登记被拒；写了没登记的，状态里标出来。画布找不到某个组件时，外壳按它查出「需要插件『正则』」。卡片类型、设置页签、快捷键这些围绕组件的登记不写在清单里，由加载器记下来。
 - **软件怎么读清单**：格式比软件新的不装，写「清单格式比软件新」；`engines.api` 比软件的插件接口级别高的不装；不认识的字段、贡献种类、分类跳过、记一条诊断，插件照装；`x-` 开头的字段留给作者和工具，不管；`requires`、`dependencies`、`permissions` 是保留名，写了就是清单写错。
-- **以后怎么扩展**：同一个格式里只追加可选字段，加必填字段、改含义才把 `formatVersion` 加一并写转换；新的贡献种类、服务追加进 `sdk` 的 `CONTRIBUTION_KINDS`、`PLUGIN_SERVICES`，插件接口级别 `PLUGIN_API_LEVEL` 跟着加一，用到它的插件把 `engines.api` 提上去。
+- **以后怎么扩展**：同一个格式里只追加可选字段，加必填字段、改含义才把 `formatVersion` 加一并写转换；新的贡献种类、服务追加进 `sdk` 的 `CONTRIBUTION_KINDS`、`PLUGIN_SERVICES`；插件接口级别第一次合到 beta 之前冻结在 1，以后怎么加见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释，用到新东西的插件把 `engines.api` 提到那一级。
 - 插件的 `package.json` 不写 `version`，版本只在清单里；软件版本只在根 `package.json`。
 
 ## 出厂插件和角色
@@ -116,22 +116,22 @@ pnpm install
 
 ## 能注册到哪些位置
 
-| 位置                             | 怎么注册                                                                                                           | 例子                                                                |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                      | `plugins/agent-tree`、`plugins/chat`                                |
-| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                        | `plugins/agent-tree`                                                |
-| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                            | `plugins/agent-tree`、`plugins/file-picker`                         |
-| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突           | `plugins/files` 的 ⌘P                                               |
-| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                      | `plugins/chat`                                                      |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                      | `plugins/agent-tree` 发、`plugins/chat` 接                          |
-| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                  | `tests/fixtures/plugins/test-settings`                              |
-| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                          | `plugins/file-picker`                                               |
-| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                | `plugins/chat-renderers`                                            |
-| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/chat`                                                      |
-| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                     | `plugins/file-picker`                                               |
-| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，契约放在两半共用的 `src/shared/` 里   | `tests/fixtures/plugins/demo-backend`                               |
-| 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                | `tests/fixtures/plugins/demo-backend`                               |
-| 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
+| 位置                             | 怎么注册                                                                                                                                                                                      | 例子                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                                                                                                 | `plugins/agent-tree`、`plugins/chat`                                |
+| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                                                                                                   | `plugins/agent-tree`                                                |
+| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                                                                                                       | `plugins/agent-tree`、`plugins/file-picker`                         |
+| 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突                                                                                      | `plugins/files` 的 ⌘P                                               |
+| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                                                                                                 | `plugins/chat`                                                      |
+| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                                                                                                 | `plugins/agent-tree` 发、`plugins/chat` 接                          |
+| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                                                                                             | `tests/fixtures/plugins/test-settings`                              |
+| 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                                                                                                     | `plugins/file-picker`                                               |
+| 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                                                                                           | `plugins/chat-renderers`                                            |
+| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                                                                                                     | `plugins/chat`                                                      |
+| 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                                                                                                | `plugins/file-picker`                                               |
+| 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，契约放在两半共用的 `src/shared/` 里                                                                              | `tests/fixtures/plugins/demo-backend`                               |
+| 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                                                                                           | `tests/fixtures/plugins/demo-backend`                               |
+| 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全（`OPTIONAL_THEME_COLOR_NAMES` 里的可以不给，用同一种明暗的内置主题那一份）；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
 **打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁：
 
@@ -186,7 +186,7 @@ pnpm install
 3. 在 `workbench` 里把登记了的画出来；外壳自己要放在那里的东西，也经同一张表登记。
 4. 在 `tests/fixtures/plugins/` 里放一个用它的测试夹具插件，测装上、卸掉。
 5. 在上面「能注册到哪些位置」里加一行。
-6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明），插件接口级别 `PLUGIN_API_LEVEL` 加一。
+6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明）。插件接口级别第一次合到 beta 之前冻结在 1，`since` 写 1；以后怎么加见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释。
 7. 登记表的实现里把每次登记报给插件身份表（`roster.note(调用方的 fiber, 种类, id)`），「已安装」能列出谁登记了什么；要在清单里声明的贡献，在 `sdk` 的 `CONTRIBUTION_KINDS` 里追加一种。
 
 这动的是公开接口，按 [development.md 的协议变更](development.md#协议变更)走。

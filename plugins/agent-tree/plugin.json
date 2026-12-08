@@ -11,7 +11,7 @@
     "zh-CN": "按项目列出对话：新建、打开、归档",
     "en": "Browse, open and archive conversations by project"
   },
-  "icon": "messages-square",
+  "icon": "list-tree",
   "engines": {
     "api": 1
   },

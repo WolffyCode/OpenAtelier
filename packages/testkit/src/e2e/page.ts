@@ -1,0 +1,56 @@
+// 端到端（Playwright 那一侧）几个插件都要的帮手（需求 0148）。插件自己的端到端只能按包名导入，tests/e2e 下的帮手用不到，
+// 所以放在 testkit；只给浏览器端到端用，不进单测
+import type { NewTab } from '@openatelier/client-core';
+import { z } from '@openatelier/sdk';
+import { expect, type Page } from '@playwright/test';
+import type { HostProcess } from '../node/index.ts';
+
+/** 点、悬停、拖时不让 Playwright 为了露出元素自己滚画布（docs/testing.md「测试纪律」）。 */
+export const WITHOUT_SCROLLING = { scroll: 'none' } as const;
+
+/** 卡占几列、几行。 */
+export interface CardSize {
+  readonly w: number;
+  readonly h: number;
+}
+
+/** 画布上建出来的一张卡和它的页签。 */
+export interface CreatedCard {
+  readonly cardId: string;
+  readonly tabId: string;
+}
+
+const createdCardSchema = z.object({ cardId: z.string(), tabId: z.string() });
+
+/** 打开测试构建的页面，把 host 接进来，等它在线；返回 host 报的 hostId。 */
+export async function connectHost(page: Page, host: HostProcess): Promise<string> {
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
+  const endpoint = { address: host.url, credential: host.credential, isLocal: true };
+  await page.evaluate((given) => globalThis.openatelierTest?.hosts.add(given), endpoint);
+  await expect
+    .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
+    .toBe('online');
+  return host.hostId;
+}
+
+/** 经测试钩子在画布左上角开一张卡，第一个页签是 `tab`：空白页签，或者装着某个组件的内容页签。 */
+export async function createCard(page: Page, tab: NewTab, size: CardSize): Promise<CreatedCard> {
+  // 页签参数是递归的 JSON 类型，直接交给 evaluate 会让它推参数类型推到太深；命令自己的 schema 会再校验
+  const input: Readonly<Record<string, unknown>> = {
+    tab,
+    size,
+    at: { col: 0, row: 0 },
+    viewCol: 0,
+  };
+  const created = await page.evaluate(
+    (given) => globalThis.openatelierTest?.dispatchCanvas('createCard', given),
+    input,
+  );
+  return createdCardSchema.parse(created);
+}
+
+/** 只选中这张卡的 CSS 选择器：外观探针只查一张卡时当 `root` 传。 */
+export function cardRoot(cardId: string): string {
+  return `[data-card-id="${cardId}"]`;
+}

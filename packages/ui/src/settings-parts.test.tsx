@@ -39,7 +39,7 @@ function ringOfToken(token: string): string {
 const DANGER = '出错了';
 const DANGER_TONE = 'danger';
 const VERSION_VALUE = '开发版';
-const TREE = '对话树';
+const TREE = 'agent对话树';
 const LIVE = '边写边匹配';
 const JUMP = '跳过去';
 const PLAIN_BUTTON = 'button';

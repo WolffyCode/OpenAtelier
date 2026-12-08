@@ -10,10 +10,10 @@ import type {
 } from '@openatelier/sdk';
 import type { ReactNode } from 'react';
 
-/** 条目渲染器能做的事：都由对话卡绑定好，渲染器自己不调后台。 */
+/** 条目渲染器能做的事：都由 agent对话框绑定好，渲染器自己不调后台。 */
 export interface ChatItemActions {
   copy(text: string): void;
-  /** 展开或折叠这一条；展开了哪些记在对话卡上，同一个对话开在几处各记各的。 */
+  /** 展开或折叠这一条；展开了哪些记在 agent对话框上，同一个对话开在几处各记各的。 */
   setExpanded(isExpanded: boolean): void;
 }
 

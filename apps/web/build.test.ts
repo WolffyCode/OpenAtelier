@@ -13,7 +13,7 @@ const TEST_SETTINGS_MARKER = 'alice.test-settings/single-tab';
 // 后台示例也只经测试构建的插件表装：开发页面不再带它
 const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
-// 对话树、对话卡、目录树、系统的设置页签是产品本身，正式构建里也要装（对话卡认组件类型，插件 id 会撞上渲染器插件）
+// agent对话树、agent对话框、目录树、系统的设置页签是产品本身，正式构建里也要装（agent对话框认组件类型，插件 id 会撞上渲染器插件）
 const PRODUCT_MARKERS = [
   'openatelier.agent-tree',
   'openatelier.chat/chat',
@@ -56,7 +56,7 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里有对话树、对话卡、目录树和系统的设置页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
+  test('正式构建的产物里有 agent对话树、agent对话框、目录树和系统的设置页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
     const { bundle, html } = await buildPage('production');
     for (const marker of PRODUCT_MARKERS) {
       expect(bundle).toContain(marker);

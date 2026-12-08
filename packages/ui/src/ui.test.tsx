@@ -288,7 +288,7 @@ describe('Markdown', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
-  test('链接在新窗口打开，不带走对话卡所在的页面', async () => {
+  test('链接在新窗口打开，不带走 agent对话框所在的页面', async () => {
     render(<Markdown text={LINK_TEXT} />);
     const link = page.getByRole('link', { name: '这里' });
     await expect.element(link).toHaveAttribute('target', '_blank');

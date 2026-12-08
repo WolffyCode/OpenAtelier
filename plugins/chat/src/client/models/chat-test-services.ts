@@ -165,14 +165,17 @@ export function createFakeWorkspaces(
   };
 }
 
-/** 假的 `ctx.fs`：只有主目录。 */
-export function createFakeFs(): ServiceProxy<typeof fsContract> {
-  const home: Place = { label: 'tester', path: TEST_HOME, kind: 'home' };
+const HOME_PLACE: Place = { label: 'tester', path: TEST_HOME, kind: 'home' };
+
+/** 假的 `ctx.fs`：只有主目录；`favorites` 是左栏的个人收藏，默认里面就是主目录（Mac 上照访达侧栏，可以没有它）。 */
+export function createFakeFs(
+  favorites: readonly Place[] = [HOME_PLACE],
+): ServiceProxy<typeof fsContract> {
   return {
     call: async (method) => {
       const outputs: { readonly [Name in FsMethod]?: RpcOutput<FsMethods[Name]> } = {
         places: {
-          favorites: [home],
+          favorites: [...favorites],
           locations: [],
           tags: [],
           known: { home: TEST_HOME, desktop: null, documents: null, downloads: null },

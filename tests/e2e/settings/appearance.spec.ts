@@ -1,7 +1,8 @@
 // 外观跟着配置文件、系统深浅走，首屏不闪（需求 0103）：接真 host 进程，数据目录是临时的
 import { expect, test, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { connectHost } from '@openatelier/testkit/e2e';
+import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
 import { FILE_CHANGE_WAIT, writeConfigFile } from './config-files.ts';
 
 test.use({ locale: 'zh-CN' });

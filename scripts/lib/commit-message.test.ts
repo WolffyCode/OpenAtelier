@@ -3,7 +3,7 @@ import { isValidSubject } from './commit-message.ts';
 
 test.each([
   'feat: 画布支持横向滚动',
-  'fix(agents): 对话树搜索漏掉归档的对话',
+  'fix(agents): agent对话树搜索漏掉归档的对话',
   'chore!: 去掉旧的配置格式',
   "Merge branch 'alpha' into feat/plugin-agent-tree",
   'Revert "feat: 画布支持横向滚动"',

@@ -23,8 +23,8 @@ export interface ConversationKey {
 }
 
 /**
- * 打开一个对话的场景：`target` 是 {@link ConversationKey}。核心定义、放在核心保留的命名空间里，发的一方（对话树打开对话、
- * 对话卡分叉）和接的一方（对话卡）都只认它，谁也不用认得谁。
+ * 打开一个对话的场景：`target` 是 {@link ConversationKey}。核心定义、放在核心保留的命名空间里，发的一方（agent对话树打开对话、
+ * agent对话框分叉）和接的一方（agent对话框）都只认它，谁也不用认得谁。
  */
 export const AGENT_SCENE = 'openatelier.core/agent';
 
@@ -191,12 +191,12 @@ export interface SharedConversations {
   /**
    * 新建一份草稿：客户端先生成对话的 id（UUID），发第一条消息时连同它一起建出来。返回的引用由调用方放手；
    * 把 `key` 交给要显示它的地方，那边在模型的 `create` 或 `start` 里自己 {@link SharedConversations.acquire}。
-   * 用 `ctx.open.request` 打开对话卡时，等它回来再放手：它回来时对话卡的模型已经建好、接住了引用。
+   * 用 `ctx.open.request` 打开 agent对话框时，等它回来再放手：它回来时 agent对话框的模型已经建好、接住了引用。
    * 最后一个引用放手时草稿就没了。
    */
   createDraft(input: NewDraftInput): ConversationLease;
   /**
-   * 用一个对话：拿到一份引用，用完放手。`isFull` 为真表示要全文（条目和排队），比如对话卡看得见时；
+   * 用一个对话：拿到一份引用，用完放手。`isFull` 为真表示要全文（条目和排队），比如 agent对话框看得见时；
    * 只要标题、状态时给 `false`。客户端没见过的对话当作后台有的打开，查不到时变成 `missing`。
    */
   acquire(key: ConversationKey, options: { readonly isFull: boolean }): ConversationLease;
