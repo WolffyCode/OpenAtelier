@@ -68,6 +68,8 @@
 
 审核后在 `cb03b97` 上跑 `pnpm check:quick`（负载 10.6）：12 项静态检查全过，单测 3924 条挂 1 条，是派活时点名的负载型偶发 `apps/host/src/protocol.test.ts`「一条连接没发出去的数据超过 64 MiB：直接断开这条连接、撤掉它的订阅，别的连接照常」（30 秒超时）；单独复跑（负载 12.1）通过。
 
+并入 0116（`ec29e35`）后在 `ae00f89` 上跑 `pnpm check:quick`（负载 2.4，这次按改动跑了全量单测 3938 条）：12 项静态检查全过，单测挂 3 条，都是 Vitest 浏览器测试页 `frame.evaluate: Frame was detached`：上面那条全屏用例，加 `packages/workbench/src/workbench-context.test.tsx`「命令失败的提示」组的「是 Error 时提示它的消息」「抛出来的不是 Error 时，把它转成文字提示」。三个文件本分支都没动；`workbench-context.test.tsx` 单独跑两次 6 条全过。没有再整套重跑去凑一次全绿，交主对话的合并门槛判断。
+
 ### 逐条证据
 
 | 验收标准                  | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
