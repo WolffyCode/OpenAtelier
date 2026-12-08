@@ -269,6 +269,8 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 
 完整例子见 `tests/fixtures/plugins/demo-backend` 的后台半。
 
+单测用 `@openatelier/testkit` 的 `createMemoryState()`，交给 `createTestModel` 的服务选项 `state`：读、校验、冻结跟真的走同一套，值变了才通知 `watch` 的；`write(声明, 值)` 当别的窗口改了，`failNextUpdate(error)` 让下一次 `update` 失败（比如离线的 `UNAVAILABLE`）。
+
 ## 还没有的
 
 从目录安装、按版本加载、热重载随插件机制往后做；做好以后换的是怎么装，上面的写法不变。

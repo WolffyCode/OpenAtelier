@@ -7,6 +7,7 @@ export {
   type TestInstalledPluginsOptions,
 } from './installed-plugins.ts';
 export { createMemoryConfig, type MemoryConfig, type MemoryConfigUpdate } from './memory-config.ts';
+export { createMemoryState, type MemoryState } from './memory-state.ts';
 export { createRecordingOpen, type RecordingOpen } from './recording-open.ts';
 export type {
   TestHook,

@@ -48,7 +48,7 @@ export interface TestServices {
   readonly shortcuts?: ShortcutCatalog;
   /** 内存里的配置：测读、改设置的模型时用 {@link createMemoryConfig} 建一份。 */
   readonly config?: ConfigStore;
-  /** 假的插件状态：测记着东西的模型时给，入参出参照 `StateStore`。 */
+  /** 内存里的插件状态：测记着东西的模型时用 {@link createMemoryState} 建一份。 */
   readonly state?: StateStore;
   /** 假剪贴板：用 createRecordingClipboard 核对模型拷贝的文字。 */
   readonly clipboard?: Clipboard;
