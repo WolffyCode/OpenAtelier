@@ -450,7 +450,7 @@ button.sectionLabel:hover {
   border: 0;
   border-radius: 5px;
   background: none;
-  color: var(--oa-fg-xmuted);
+  color: var(--oa-fg-muted);
   font: inherit;
   font-size: var(--oa-text-sm);
   cursor: pointer;
@@ -530,7 +530,7 @@ button.sectionLabel:hover {
   border: 0;
   border-radius: 7px;
   background: none;
-  color: var(--oa-fg-muted);
+  color: var(--oa-fg);
   font: inherit;
   line-height: 20px;
   text-align: left;
@@ -543,8 +543,8 @@ button.sectionLabel:hover {
   cursor: default;
 }
 .option[data-off='true'] .optionLine {
-  cursor: default;
-  opacity: 0.5;
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 .radio {
   flex: none;
@@ -554,7 +554,7 @@ button.sectionLabel:hover {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1.5px solid var(--oa-fg-xmuted);
+  border: 1.5px solid var(--oa-fg-muted);
   box-sizing: border-box;
 }
 .option[data-on='true'] .radio {
@@ -572,15 +572,14 @@ button.sectionLabel:hover {
   white-space: nowrap;
 }
 .option[data-on='true'] .optionLabel {
-  color: var(--oa-fg);
   font-weight: 600;
 }
 .factory {
-  color: var(--oa-fg-xmuted);
+  color: var(--oa-fg-muted);
   font-size: var(--oa-text-xs);
 }
 .optionHint {
-  color: var(--oa-fg-xmuted);
+  color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
 }
 .optionBody {
@@ -595,18 +594,22 @@ button.sectionLabel:hover {
   padding: 0 2px;
   border: 0;
   background: none;
-  color: var(--oa-fg-xmuted);
+  color: var(--oa-fg);
   font: inherit;
   white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: var(--oa-fg-xmuted);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 .result > .textLink::before {
   content: '·';
+  display: inline-block;
   margin-right: 4px;
+  color: var(--oa-fg-muted);
 }
 .textLink:hover {
-  color: var(--oa-fg);
-  text-decoration: underline;
+  text-decoration-color: currentColor;
 }
 .warn {
   display: flex;
@@ -636,17 +639,13 @@ button.sectionLabel:hover {
   border: 0;
   border-radius: 5px;
   background: none;
-  color: var(--oa-fg-muted);
+  color: var(--oa-fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .mate:hover {
   background: var(--oa-wash-1);
-  color: var(--oa-fg);
-}
-.mate[aria-checked='true'] {
-  color: var(--oa-fg);
 }
 .box {
   flex: none;
@@ -656,7 +655,7 @@ button.sectionLabel:hover {
   height: 13px;
   box-sizing: border-box;
   border-radius: 3px;
-  border: 1.5px solid var(--oa-fg-xmuted);
+  border: 1.5px solid var(--oa-fg-muted);
   color: var(--oa-popover);
 }
 .mate[aria-checked='true'] .box {
@@ -668,7 +667,7 @@ button.sectionLabel:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--oa-fg-xmuted);
+  color: var(--oa-fg-muted);
   font-size: var(--oa-text-xs);
 }
 .mateNote {
