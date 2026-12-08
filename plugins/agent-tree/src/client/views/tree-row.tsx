@@ -13,6 +13,7 @@ import type { ConversationState } from '../models/conversation-state.ts';
 import { keyActionOf, RENAME_BOX_KEYS } from '../models/tree-keys.ts';
 import { SECTION_KEYS, type TreeRow } from '../models/tree-rows.ts';
 import type { TextMatch } from '../models/tree-search.ts';
+import { CliIcon } from './cli-icons.tsx';
 import styles from './tree.module.css';
 
 const SMALL_ICON = 12;
@@ -330,6 +331,19 @@ function RenameBox(props: {
   );
 }
 
+/** 对话行首的图标：这个对话用的 CLI 自己的图标（需求 0134），没有的是通用的机器人。 */
+function ConversationIcon(props: { readonly provider: string }): ReactNode {
+  return (
+    <span className={styles.icon}>
+      <CliIcon
+        provider={props.provider}
+        size={ROW_ICON}
+        fallback={<Icon name={ICONS.conversation} size={ROW_ICON} />}
+      />
+    </span>
+  );
+}
+
 /** 一个对话那一行里面的东西：状态、图标、标题（或改名框）、时间、悬停按钮；列表和搜索结果都用它（需求 0133）。 */
 export function ConversationLine(props: {
   readonly row: RowOf<'conversation'>;
@@ -346,9 +360,7 @@ export function ConversationLine(props: {
   return (
     <>
       <StateMark state={row.state} />
-      <span className={styles.icon}>
-        <Icon name={ICONS.conversation} size={ROW_ICON} />
-      </span>
+      <ConversationIcon provider={row.provider} />
       {props.isRenaming ? (
         <RenameBox
           title={row.title ?? ''}
@@ -393,9 +405,7 @@ function ArchivedLine(props: {
   return (
     <>
       <span className={styles.state} />
-      <span className={styles.icon}>
-        <Icon name={ICONS.conversation} size={ROW_ICON} />
-      </span>
+      <ConversationIcon provider={row.provider} />
       <ConversationTitle title={row.title} match={null} />
       <span className={joinClassNames(styles.meta, styles.swap)}>
         {archivedLabelOf(row.archivedAt, nowMs, text)}

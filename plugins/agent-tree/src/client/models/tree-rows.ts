@@ -57,6 +57,8 @@ export type TreeRow =
       readonly hostId: HostId;
       readonly agentId: AgentId;
       readonly title: string | null;
+      /** 对话用的提供方 id（`agent.provider`），行首按它出这个 CLI 的图标（需求 0134）。 */
+      readonly provider: string;
       readonly state: ConversationState;
       /** 行尾显示的时间：最后一次发消息的时间，没发过用创建时间。 */
       readonly time: string;
@@ -81,6 +83,8 @@ export type TreeRow =
       readonly hostId: HostId;
       readonly agentId: AgentId;
       readonly title: string | null;
+      /** 同对话行的 `provider`。 */
+      readonly provider: string;
       readonly archivedAt: string;
     }
   /** 已归档视图最后一行「加载更多」。 */
@@ -233,6 +237,7 @@ export function conversationRow(
     hostId,
     agentId: agent.id,
     title: agent.title,
+    provider: agent.provider,
     state: conversationState(agent),
     time: activityTimeOf(agent),
   };

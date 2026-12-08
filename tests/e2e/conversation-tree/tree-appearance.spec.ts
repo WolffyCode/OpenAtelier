@@ -36,28 +36,25 @@ test.afterAll(async () => {
 /** 摆好一个样子后调它：场景名，和只查这张树卡用的选择器。 */
 type Inspect = (scene: string, root: string) => Promise<void>;
 
+// 品牌色的 CLI 图标不是令牌色（需求 0134），在 tree-cli-icons.spec.ts 单独查；这里的对话用一个没有图标的提供方
+const NO_ICON_PROVIDER = 'test-provider';
+
 /** 摆一棵有各种状态的树：两个项目，在跑、要输入、出错、跑完没看、看过的对话，一个归档了的；置顶一个。 */
 async function seedTree(workbench: TreePage, tree: TreeCard) {
   const repo = await workbench.addProject(tree, await makeFolder(fakeHost, 'repo'));
   await workbench.addProject(tree, await makeFolder(fakeHost, 'notes'));
-  const running = await putConversation(fakeHost, repo, { title: '在跑的', status: 'running' });
-  const asking = await putConversation(fakeHost, repo, {
+  const put = (fields: Parameters<typeof putConversation>[2]) =>
+    putConversation(fakeHost, repo, { provider: NO_ICON_PROVIDER, ...fields });
+  const running = await put({ title: '在跑的', status: 'running' });
+  const asking = await put({
     title: '要输入的',
     requiresAttention: true,
     attentionReason: 'permission',
   });
-  await putConversation(fakeHost, repo, {
-    title: '出错了的对话',
-    requiresAttention: true,
-    attentionReason: 'error',
-  });
-  await putConversation(fakeHost, repo, {
-    title: '跑完没看',
-    requiresAttention: true,
-    attentionReason: 'finished',
-  });
-  const done = await putConversation(fakeHost, repo, { title: '看过的对话', minutesAgo: 90 });
-  await putConversation(fakeHost, repo, { title: '归档了的', archivedAt: hoursAgo(2) });
+  await put({ title: '出错了的对话', requiresAttention: true, attentionReason: 'error' });
+  await put({ title: '跑完没看', requiresAttention: true, attentionReason: 'finished' });
+  const done = await put({ title: '看过的对话', minutesAgo: 90 });
+  await put({ title: '归档了的', archivedAt: hoursAgo(2) });
   await workbench.dispatchTab(tree.tabId, 'setPinned', {
     hostId: fakeHost.hostId,
     agentId: asking.id,
