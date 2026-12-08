@@ -1,11 +1,9 @@
 // 文件选择器端到端共用（需求 0035）：每个 worker 起一个真 host，把它接进页面，经测试钩子起选择器、读它的状态
 import { expect, type Page } from '@playwright/test';
 import { pickResultSchema, z, type PickOptions, type PickResult } from '@openatelier/sdk';
-import { startHostProcess, type HostProcess } from '@openatelier/testkit/node';
+import type { HostProcess } from '@openatelier/testkit/node';
+import { startPluginsHost } from '../settings/plugins-host.ts';
 
-// 只装示例插件的 host 入口：文件服务是 host-core 自带的，不用起内部引擎（起一次要好几秒），
-// 拿选到的目录调 workspaces.open 那一半在主链路验收里（tests/chain）
-const HOST_ENTRY = new URL('../../../apps/host/src/testing/example-host.ts', import.meta.url);
 /** 起 host 的 `beforeAll` 要等多久：起真实进程要几百毫秒，机器忙时更久。 */
 export const HOST_START_TIMEOUT_MS = 30_000;
 const PICK_RESULT_KEY = 'openatelierPickResult';
@@ -15,14 +13,19 @@ const pickerSnapshotSchema = z.object({
   listing: z.object({ status: z.string(), path: z.string().nullable() }),
   rows: z.array(z.object({ entry: z.object({ name: z.string(), path: z.string() }) })),
   target: z.object({ paths: z.array(z.string()) }),
+  view: z.string(),
+  recents: z.array(z.object({ path: z.string(), name: z.string() })),
 });
 
 /** 选择器模型状态里端到端要看的那几项。 */
 export type PickerSnapshot = z.output<typeof pickerSnapshotSchema>;
 
-/** 起一个真 host 进程：数据目录、HOME 都是临时的，`stop` 时删掉。一个用例文件起一个，在 `beforeAll` 里。 */
+/**
+ * 起一个真 host 进程：数据目录、HOME 都是临时的，`stop` 时删掉。装的是出厂清单里的插件（不带内部引擎，起一次要好几秒；
+ * 拿选到的目录调 workspaces.open 那一半在主链路验收里），文件选择器记忆用的插件状态才登记得上（需求 0116）。
+ */
 export function startPickerHost(): Promise<HostProcess> {
-  return startHostProcess({ entry: HOST_ENTRY });
+  return startPluginsHost();
 }
 
 /** 打开测试构建的页面，把 host 接进来，等它在线；返回 host 报的 hostId。 */
