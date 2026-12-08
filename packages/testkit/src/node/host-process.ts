@@ -13,9 +13,14 @@ export interface HostProcessOptions {
   readonly entry?: URL;
   /** 数据目录。不给就用临时目录里的，停止时删掉；给了就用它、不删（测重启后 `hostId` 不变这类）。 */
   readonly home?: string;
+  /** 子进程的 `HOME`。不给就用临时目录里的，停止时删掉；给了就用它、不删。 */
+  readonly userHome?: string;
   /** 端口，默认 0（随机）。 */
   readonly port?: number;
-  /** 再加的环境变量，比如假模型接口的地址。 */
+  /**
+   * 再加的环境变量，比如假模型接口的地址。不能有 {@link HOST_MANAGED_VARIABLES} 里的：它们由上面几项定，
+   * 盖掉了返回值里的数据目录、主目录就跟子进程实际用的对不上。
+   */
   readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -35,7 +40,7 @@ export interface HostProcess {
   readonly credential: string;
   /** 它的数据目录。 */
   readonly home: string;
-  /** 它的 `HOME`：临时目录，测试在里面摆用户的文件（个人收藏、目录建议从这里开始）。 */
+  /** 它的 `HOME`：选项给的那个，不给就是临时目录；测试在里面摆用户的文件（个人收藏、目录建议从这里开始）。 */
   readonly userHome: string;
   /** 它的日志文件。 */
   readonly logFile: string;
@@ -72,6 +77,14 @@ const DEFAULT_ENTRY = new URL('../../../../apps/host/src/main.ts', import.meta.u
 const READY_PREFIX = 'READY ';
 // 子进程只带这些环境变量：测试机上的 OPENATELIER_*、引擎和各家 CLI 的变量一个都进不去
 const INHERITED_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR'];
+const USER_HOME_VARIABLE = 'HOME';
+/** 由 {@link startHostProcess} 自己按选项定的环境变量，选项 `env` 里不能有。 */
+const HOST_MANAGED_VARIABLES: readonly string[] = [
+  USER_HOME_VARIABLE,
+  'OPENATELIER_HOME',
+  'OPENATELIER_PORT',
+  'OPENATELIER_TEST_CREDENTIAL_FILE',
+];
 
 interface ReadyLine {
   readonly hostId: string;
@@ -106,12 +119,23 @@ function childEnvironment(paths: {
   });
   return {
     ...Object.fromEntries(inherited),
-    HOME: paths.userHome,
+    [USER_HOME_VARIABLE]: paths.userHome,
     OPENATELIER_HOME: paths.home,
     OPENATELIER_PORT: String(paths.options.port ?? 0),
     OPENATELIER_TEST_CREDENTIAL_FILE: paths.credentialFile,
     ...paths.options.env,
   };
+}
+
+/** @throws {Error} `env` 里有 startHostProcess 自己管的环境变量时，写明是哪几个 */
+function assertNoManagedVariables(env: Readonly<Record<string, string>>): void {
+  const managed = HOST_MANAGED_VARIABLES.filter((name) => Object.hasOwn(env, name));
+  if (managed.length > 0) {
+    throw new Error(
+      `startHostProcess 的 env 里不能有它自己管的环境变量：${managed.join('、')}；` +
+        '数据目录用 home、主目录用 userHome、端口用 port 给',
+    );
+  }
 }
 
 function waitForReady(
@@ -137,15 +161,19 @@ function waitForReady(
 
 /**
  * 起一个真实的 host 进程：临时数据目录、端口 0、测试凭据，等它在标准输出打 `READY` 后返回地址和凭据。
- * 子进程的 `HOME` 也指到临时目录，碰不到真实的用户目录。
+ * 子进程的 `HOME` 也指到临时目录（或者选项给的），碰不到真实的用户目录。
+ * @throws {Error} 选项 `env` 里有它自己管的环境变量时，不起进程
  * @throws {HostStartError} 进程没打 `READY` 就退出时
  */
 export async function startHostProcess(options: HostProcessOptions = {}): Promise<HostProcess> {
+  assertNoManagedVariables(options.env ?? {});
   const root = await mkdtemp(join(tmpdir(), 'openatelier-host-'));
   const home = options.home ?? join(root, 'data');
-  const userHome = join(root, 'home');
+  const userHome = options.userHome ?? join(root, 'home');
   const credentialFile = join(root, 'credential');
-  await mkdir(userHome);
+  if (options.userHome === undefined) {
+    await mkdir(userHome);
+  }
   const child = spawn(process.execPath, [fileURLToPath(options.entry ?? DEFAULT_ENTRY)], {
     env: childEnvironment({ home, userHome, credentialFile, options }),
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -195,13 +223,20 @@ export async function startHostProcess(options: HostProcessOptions = {}): Promis
 }
 
 /**
- * 在一套隔离环境里起正式入口的 host（装着内部引擎）：数据目录是这套环境的 `openatelierHome`，子进程的环境变量是它的
- * 基础环境（临时 HOME、两家 CLI 的配置目录、假模型接口）。两样必须取自同一套环境，所以不让调用方分开给。
+ * 在一套隔离环境里起正式入口的 host（装着内部引擎）：数据目录是这套环境的 `openatelierHome`，`HOME` 是它的 `home`，
+ * 其余环境变量是它的基础环境（两家 CLI 的配置目录、假模型接口）。几样必须取自同一套环境，所以不让调用方分开给。
+ * 子进程的环境变量是继承白名单里的几项加上这份基础环境；基础环境由 `createIsolatedEnvironment` 从零拼出来，不是测试进程的全部环境变量。
+ * @throws {Error} 基础环境里带着 `OPENATELIER_HOME` 这类由 host 进程自己定的变量时（建环境时经 `inherited` 塞进去的），不起进程
  * @throws {HostStartError} 进程没打 `READY` 就退出时
  */
 export function startHostIn(environment: IsolatedEnvironment): Promise<HostProcess> {
+  // 基础环境的 HOME 就是这套环境的 home，改由 userHome 交出去
+  const env = Object.fromEntries(
+    Object.entries(environment.baseEnvironment).filter(([name]) => name !== USER_HOME_VARIABLE),
+  );
   return startHostProcess({
     home: environment.openatelierHome,
-    env: environment.baseEnvironment,
+    userHome: environment.home,
+    env,
   });
 }
