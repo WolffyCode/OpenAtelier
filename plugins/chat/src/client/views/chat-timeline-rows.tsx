@@ -168,7 +168,12 @@ function RunningFooter(props: {
         {text[ACTIVITY_TEXT[props.activity]]}
       </span>
       <span className={styles.elapsed}>{durationText(now - props.startedAt, text)}</span>
-      <button type={PLAIN_BUTTON} className={styles.footerButton} onClick={props.onStop}>
+      <button
+        type={PLAIN_BUTTON}
+        className={styles.footerButton}
+        title={isWaiting ? text.stop : formatMessage(text.stopHint, { key: STOP_KEY })}
+        onClick={props.onStop}
+      >
         <Icon name={STOP_ICON} size={STOP_SIZE} />
         <span className={styles.footerLabel}>{text.stop}</span>
         {isWaiting ? null : (

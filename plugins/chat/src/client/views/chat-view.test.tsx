@@ -1741,6 +1741,43 @@ function userSelectOf(element: Element | null): string | null {
   return element === null ? null : getComputedStyle(element).userSelect;
 }
 
+// 界面字号 10、21 时外观运行时贴的那几个字号令牌（按 client-core 的 textSizesOf：小字按界面字号等比、不小于 9；
+// 行高是一行字加 6）
+const UI_SIZE_TOKENS = [
+  { uiFontSize: 10, textSm: 9, textXs: 9, row: 21 },
+  { uiFontSize: 21, textSm: 18, textXs: 16, row: 38 },
+];
+// 一段按钮左右内边距加起来
+const SEGMENT_PADDING = 14;
+
+/** 在根上贴一组字号令牌，盖过默认外观；返回撤掉的函数。 */
+function applySizeTokens(tokens: (typeof UI_SIZE_TOKENS)[number]): () => void {
+  const root = document.documentElement;
+  root.style.setProperty('--oa-text-sm', `${tokens.textSm}px`);
+  root.style.setProperty('--oa-text-xs', `${tokens.textXs}px`);
+  root.style.setProperty('--oa-row', `${tokens.row}px`);
+  return () => {
+    ['--oa-text-sm', '--oa-text-xs', '--oa-row'].forEach((name) => root.style.removeProperty(name));
+  };
+}
+
+function longSupplierOf(): ProviderInfo {
+  return customSupplierOf({
+    label: 'GLM 走 OpenCodeBay 的中转（按量计费）',
+    models: [
+      {
+        id: 'glm-5',
+        label: 'GLM 5.4 (1M)',
+        isDefault: true,
+        thinkingOptions: [],
+        defaultThinkingOptionId: null,
+      },
+    ],
+  });
+}
+
+const ON_LONG_SUPPLIER = { provider: 'glm-relay', model: 'glm-5', thinkingOptionId: null };
+
 describe('窄卡和拖选（需求 0155）', () => {
   const NARROW_CARD = 330;
   const MEDIUM_CARD = 520;
@@ -1748,22 +1785,10 @@ describe('窄卡和拖选（需求 0155）', () => {
   const ONE_LINE_HEIGHT = 32;
 
   test('中等宽度放不下时先截模型提供方，模型名完整', async () => {
-    const supplier = customSupplierOf({
-      label: 'GLM 走 OpenCodeBay 的中转（按量计费）',
-      models: [
-        {
-          id: 'glm-5',
-          label: 'GLM 5.4 (1M)',
-          isDefault: true,
-          thinkingOptions: [],
-          defaultThinkingOptionId: null,
-        },
-      ],
+    await showChat(draftWith({ choice: ON_LONG_SUPPLIER }), {
+      providers: [...providersOf(), longSupplierOf()],
+      width: MEDIUM_CARD,
     });
-    await showChat(
-      draftWith({ choice: { provider: 'glm-relay', model: 'glm-5', thinkingOptionId: null } }),
-      { providers: [...providersOf(), supplier], width: MEDIUM_CARD },
-    );
     await expect.element(segment('模型')).toHaveTextContent('GLM 5.4 (1M)');
     const supplierName = elementOf(segment('模型提供方').getByText(/OpenCodeBay/u));
     const modelName = elementOf(segment('模型').getByText('GLM 5.4 (1M)'));
@@ -1771,13 +1796,48 @@ describe('窄卡和拖选（需求 0155）', () => {
     expect(isTruncated(modelName)).toBe(false);
   });
 
-  test('窄卡里在跑那一轮底下一行不折：「停止」「分叉到现在」只留图标，按名字照样找得到', async () => {
+  test.each(UI_SIZE_TOKENS)(
+    '界面字号 $uiFontSize：放不下时也是先截模型提供方，模型名截了的话提供方已经缩到最短',
+    async (tokens) => {
+      const restore = applySizeTokens(tokens);
+      try {
+        await showChat(draftWith({ choice: ON_LONG_SUPPLIER }), {
+          providers: [...providersOf(), longSupplierOf()],
+          width: MEDIUM_CARD,
+        });
+        await expect.element(segment('模型')).toHaveTextContent('GLM 5.4 (1M)');
+        const supplierName = elementOf(segment('模型提供方').getByText(/OpenCodeBay/u));
+        const modelName = elementOf(segment('模型').getByText('GLM 5.4 (1M)'));
+        expect(isTruncated(supplierName)).toBe(true);
+        // 模型名截了的话，提供方得已经缩到最短（4.5em 加内边距）
+        const shortest = (tokens.textSm * 9) / 2 + SEGMENT_PADDING;
+        const supplierWidth = elementOf(segment('模型提供方')).getBoundingClientRect().width;
+        const isSupplierShrunkFirst = !isTruncated(modelName) || supplierWidth <= shortest + 1;
+        expect(isSupplierShrunkFirst).toBe(true);
+      } finally {
+        restore();
+      }
+    },
+  );
+
+  test('短的模型提供方（官方）按字宽，后面不多出空白', async () => {
+    await showChat(draftWith(), { width: WIDE_CARD });
+    const official = segment('模型提供方');
+    await expect.element(official).toHaveTextContent('官方');
+    const labelWidth = elementOf(official.getByText('官方')).getBoundingClientRect().width;
+    const segmentWidth = elementOf(official).getBoundingClientRect().width;
+    expect(Math.abs(segmentWidth - (labelWidth + SEGMENT_PADDING))).toBeLessThanOrEqual(1);
+  });
+
+  test('窄卡里在跑那一轮底下一行不折：「停止」「分叉到现在」只留图标，按名字照样找得到，停上去有提示', async () => {
     const agent = agentOf({ status: 'running' });
     await showChat(liveWith([userItem(1)], { agent }), { width: NARROW_CARD });
     const stop = page.getByRole('button', { name: /停止.*Esc/u });
     const fork = page.getByRole('button', { name: '分叉到现在' });
     await expect.element(stop).toBeVisible();
     await expect.element(fork).toBeVisible();
+    await expect.element(stop).toHaveAttribute('title', '停止（Esc）');
+    expect(elementOf(fork).title).not.toBe('');
     const footer = elementOf(stop).parentElement;
     expect(footer?.getBoundingClientRect().height).toBeLessThanOrEqual(ONE_LINE_HEIGHT);
     expect(elementOf(stop.getByText('停止')).getBoundingClientRect().width).toBeLessThanOrEqual(1);
@@ -1796,7 +1856,7 @@ describe('窄卡和拖选（需求 0155）', () => {
     );
   });
 
-  test('拖着选回复时按钮、回合尾巴、输入区那几排的字不跟着选上，回复正文照旧能选', async () => {
+  test('拖着选回复时 agent对话框自己的按钮、回合尾巴、输入区那几排的字不跟着选上，回复正文照旧能选', async () => {
     await showChat(liveWith([userItem(1), replyItem(2)]));
     const copy = page.getByRole('button', { name: '拷贝', exact: true }).last();
     await expect.element(copy).toBeVisible();
@@ -1804,5 +1864,14 @@ describe('窄卡和拖选（需求 0155）', () => {
     expect(userSelectOf(elementOf(copy).parentElement)).toBe('none');
     expect(userSelectOf(elementOf(page.getByRole('button', { name: '附件' })))).toBe('none');
     expect(userSelectOf(elementOf(page.getByText('回复 2')))).not.toBe('none');
+  });
+
+  test('回复里对话内容显示插件画的按钮（比如文件小签）照旧能选：agent对话框不管别的插件里的东西', async () => {
+    await showChat(liveWith([userItem(1), replyItem(2, 'src/app.ts')]), {
+      itemView: CopyableItem,
+    });
+    const drawnByRenderer = page.getByRole('button', { name: COPY_ITEM }).last();
+    await expect.element(drawnByRenderer).toBeVisible();
+    expect(userSelectOf(elementOf(drawnByRenderer))).not.toBe('none');
   });
 });
