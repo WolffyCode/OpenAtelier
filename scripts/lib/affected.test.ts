@@ -71,6 +71,17 @@ describe('只改了插件：挑这个插件和依赖它的包', () => {
     }
   });
 
+  test('agent对话框改了：外观的端到端一起跑（需求 0135）', () => {
+    const selection = selectTests(
+      changed('plugins/chat/src/client/views/chat.module.css'),
+      PACKAGES,
+    );
+    expect(selection).toMatchObject({
+      isFull: false,
+      e2eTargets: expect.arrayContaining(['tests/e2e/chat-appearance/']),
+    });
+  });
+
   test('引擎插件：牵连 host 和 Mac 客户端两个应用', () => {
     const selection = selectTests(changed('plugins/engine/src/host/index.ts'), PACKAGES);
     expect(selection).toMatchObject({

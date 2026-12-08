@@ -58,11 +58,12 @@ export type OpenDefault =
 
 ## 验收记录
 
-| 验收标准                        | 怎么验的                                                                                                                                                                    |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OpenLabel` 两项，从 `sdk` 导出 | `packages/sdk/src/open.ts`、`index.ts`；`sdk.test.ts`「画布上用的两种能带显示名和图标，原样留着（需求 0152）」：字符串和每种语言一份的 `title`、`icon` 都原样留着           |
-| `defineComponent` 查写法        | `sdk.test.ts`「显示名空的、形状不对，图标空的，设置里往右开的写了显示名：报错（需求 0152）」：只有空白、英文那份是空的、写成数字、图标空的、`next` 写了 `title`，五种都报错 |
-| 目录树写「点开文件」            | `plugins/files/src/client/components.ts`、`plugins/files/i18n/messages.ts`；插件加载时 `defineComponent` 查过，`plugins/files` 的单测、`tests/e2e/file-tree` 照过           |
-| `docs/plugins.md` 写明          | `docs/plugins.md`「打开场景」一节                                                                                                                                           |
+| 验收标准                        | 怎么验的                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OpenLabel` 两项，从 `sdk` 导出 | `packages/sdk/src/open.ts`、`index.ts`；`sdk.test.ts`「画布上用的两种能带显示名和图标，原样留着（需求 0152）」：字符串和每种语言一份的 `title`、`icon` 都原样留着                                                                                                                                                                                     |
+| `defineComponent` 查写法        | `sdk.test.ts`「显示名空的、形状不对，图标空的，设置里往右开的写了显示名：报错（需求 0152）」：只有空白、英文那份是空的、写成数字、图标空的、`next` 写了 `title`，五种都报错                                                                                                                                                                           |
+| 目录树写「点开文件」            | `plugins/files/src/client/components.ts`、`plugins/files/i18n/messages.ts`；插件加载时 `defineComponent` 查过，`plugins/files` 的单测、`tests/e2e/file-tree` 照过                                                                                                                                                                                     |
+| `docs/plugins.md` 写明          | `docs/plugins.md`「打开场景」一节                                                                                                                                                                                                                                                                                                                     |
+| agent对话框写「分叉对话」       | 分支 `feat/chat-open-title`：`plugins/chat` 的 `AGENT_SCENE` 写上 `title`「分叉对话」（英文 Fork conversation）；页签菜单里的改名跟着改叫「重命名对话…」，跟外壳的「重命名页签…」分开，改名输入框叫「对话的名字」，旧名一处不留；`components.test.ts`「分叉出去的那种打开叫『分叉对话』…（需求 0152）」守着，`chat-card.spec.ts` 右键菜单那条按新名找 |
 
 另外：分支上 `pnpm check:quick` 全量通过；Chromium 端到端 `tests/e2e/file-tree`、`tests/e2e/canvas-shell/open-routing.spec.ts`、`tests/e2e/web-entry.spec.ts` 通过。

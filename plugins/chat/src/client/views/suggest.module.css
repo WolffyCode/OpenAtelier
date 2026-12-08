@@ -7,12 +7,12 @@
   margin: 0;
   padding: 5px;
   overflow: auto;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--oa-menu-border);
   border-radius: 13px;
-  background: #252931;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  background: var(--oa-popover);
+  box-shadow: var(--oa-shadow-pop);
   color: var(--oa-fg);
-  font-size: 13px;
+  font-size: var(--oa-text-sm);
 }
 
 .option {
@@ -27,11 +27,11 @@
 }
 
 .option:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--oa-wash-1);
 }
 
 .option[aria-selected='true'] {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--oa-wash-3);
 }
 
 .option > svg {
@@ -49,7 +49,7 @@
   min-width: 0;
   overflow: hidden;
   direction: rtl;
-  font: 12.5px/1.5 var(--oa-font-code);
+  font: var(--oa-text-sm) / 1.5 var(--oa-font-code);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -58,7 +58,7 @@
 
 .name {
   flex: none;
-  font: 12.5px/1.5 var(--oa-font-code);
+  font: var(--oa-text-sm) / 1.5 var(--oa-font-code);
 }
 
 .hint {
@@ -66,7 +66,7 @@
   max-width: 34%;
   overflow: hidden;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -75,7 +75,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -87,7 +87,7 @@
   gap: 10px;
   padding: 7px 10px;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .status > button {
@@ -95,7 +95,7 @@
   padding: 2px 9px;
   border: 0;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
   font: inherit;
   cursor: pointer;

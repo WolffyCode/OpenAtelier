@@ -2,10 +2,10 @@
 .changes {
   margin: 6px 0 2px;
   overflow: hidden;
-  border: 1px solid #363c46;
+  border: 1px solid var(--oa-code-border);
   border-radius: 11px;
-  background: #2a2e36;
-  font-size: 12.5px;
+  background: var(--oa-code-surface);
+  font-size: var(--oa-text-sm);
 }
 
 .head {
@@ -28,16 +28,16 @@
   box-sizing: border-box;
   padding: 6px 12px;
   border: 0;
-  border-top: 1px solid #323843;
+  border-top: 1px solid var(--oa-code-border);
   background: none;
-  color: #d6dbe2;
-  font: 12px/1.5 var(--oa-font-code);
+  color: var(--oa-code-fg);
+  font: var(--oa-text-xs) / 1.5 var(--oa-font-code);
   text-align: left;
   cursor: pointer;
 }
 
 .file:hover {
-  background: #323843;
+  background: var(--oa-hover);
 }
 
 .name {
@@ -62,7 +62,7 @@
   flex: none;
   gap: 6px;
   margin-left: auto;
-  font: 11.5px var(--oa-font-code);
+  font: var(--oa-text-xs) var(--oa-font-code);
 }
 
 .head .counts {
@@ -70,11 +70,11 @@
 }
 
 .added {
-  color: #98c379;
+  color: var(--oa-diff-added-fg);
 }
 
 .removed {
-  color: #e06c75;
+  color: var(--oa-diff-removed-fg);
 }
 
 .chevron {
@@ -88,7 +88,8 @@
   transform: rotate(90deg);
 }
 
+/* 展开出来的改动垫一层代码区的间隔色，跟卡头分开 */
 .diffs {
   padding: 2px 10px 6px;
-  background: #262a31;
+  background: var(--oa-code-gap);
 }

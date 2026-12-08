@@ -3,6 +3,7 @@ import { createCanvasId, createTabId, isCanvasId } from '../ids.ts';
 import type { CanvasSummary } from '../models/canvas-list-model.ts';
 import type { CardState } from '../models/canvas-state.ts';
 import {
+  EMPTY_CANVAS_LAYOUT,
   parseCanvasRecord,
   salvageCanvasLabel,
   type CanvasLayout,
@@ -128,7 +129,7 @@ function collectUnreadable(
   const blank: ParsedCanvas = {
     id: raw.key,
     ...salvageCanvasLabel(raw.raw, context.unreadableCanvas),
-    layout: { scrollCol: 0, cards: [] },
+    layout: EMPTY_CANVAS_LAYOUT,
     problems: [],
   };
   collected.canvases.set(blank.id, blank);
@@ -284,7 +285,7 @@ function copyTabState(
 function firstOpen(context: RepairContext): RepairedWorkbench {
   const id = createCanvasId();
   const canvas = { id, ...context.firstCanvas };
-  const layout: CanvasLayout = { scrollCol: 0, cards: [] };
+  const layout = EMPTY_CANVAS_LAYOUT;
   return {
     canvases: [canvas],
     activeCanvasId: id,

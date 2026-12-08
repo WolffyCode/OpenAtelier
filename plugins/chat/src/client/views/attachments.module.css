@@ -13,11 +13,11 @@
   gap: 6px;
   max-width: 220px;
   padding: 5px 8px;
-  border: 1px solid var(--oa-line);
+  border: 1px solid var(--oa-card-border);
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--oa-wash-1);
   color: var(--oa-fg-muted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
 }
 
 .imageChip {
@@ -41,14 +41,14 @@
   display: block;
   width: 56px;
   height: 56px;
-  border: 1px solid var(--oa-line);
+  border: 1px solid var(--oa-card-border);
   border-radius: 9px;
   object-fit: cover;
 }
 
 /* 还没读回来：一块底色，轻轻呼吸 */
 .loading {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--oa-wash-2);
   animation: thumbWait 1.4s ease-in-out infinite;
 }
 
@@ -64,7 +64,7 @@
   top: -6px;
   right: -6px;
   border-radius: 50%;
-  background: var(--oa-bg-raised);
+  background: var(--oa-popover);
   opacity: 0;
   transition: opacity 0.12s;
 }
@@ -86,7 +86,7 @@
   display: block;
   width: 84px;
   height: 84px;
-  border: 1px solid var(--oa-line);
+  border: 1px solid var(--oa-card-border);
   border-radius: 9px;
   object-fit: cover;
   cursor: zoom-in;

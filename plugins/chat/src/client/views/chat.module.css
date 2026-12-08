@@ -1,6 +1,9 @@
-/* agent对话框的样子照它的界面设计第二版和效果稿；深色主题的 token 来自 @openatelier/ui/theme.css */
+/* agent对话框的样子照它的界面设计第二版和效果稿；颜色、字号都用外观令牌，深浅主题、字号跟着变（需求 0135） */
 
+/* 遮罩（时间线上下渐隐、选模型的列表渐隐、输入框外那圈光、空对话那团光）只看透明度，在这里定一次，底下几处都用它 */
 .chat {
+  --mask-solid: #000; /* style-tokens: 遮罩只看透明度，跟主题无关 */
+
   position: relative;
   container: chat / size;
   isolation: isolate;
@@ -39,10 +42,16 @@
 
 .hero h1 {
   margin: 0;
-  background: linear-gradient(100deg, #fff 20%, #a9dcc2 50%, #9ec1ff 80%) 0 / 200%;
+  background: linear-gradient(
+      100deg,
+      var(--oa-fg) 20%,
+      color-mix(in srgb, var(--oa-glow-1) 70%, var(--oa-fg)) 50%,
+      color-mix(in srgb, var(--oa-glow-2) 85%, var(--oa-fg)) 80%
+    )
+    0 / 200%;
   background-clip: text;
   color: transparent;
-  font-size: 27px;
+  font-size: var(--oa-text-2xl);
   font-weight: 600;
   line-height: 1.3;
   text-align: center;
@@ -61,7 +70,7 @@
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  mask: radial-gradient(closest-side at 50% 44%, #000 20%, transparent 100%);
+  mask: radial-gradient(closest-side at 50% 44%, var(--mask-solid) 20%, transparent 100%);
   transition: opacity 0.7s;
 }
 
@@ -73,10 +82,10 @@
   height: 420px;
   border-radius: 50%;
   background: conic-gradient(
-    rgba(53, 116, 240, 0.2),
-    rgba(124, 203, 160, 0.16),
-    rgba(198, 120, 221, 0.12),
-    rgba(53, 116, 240, 0.2)
+    color-mix(in srgb, var(--oa-glow-2) 20%, transparent),
+    color-mix(in srgb, var(--oa-glow-1) 16%, transparent),
+    color-mix(in srgb, var(--oa-glow-3) 12%, transparent),
+    color-mix(in srgb, var(--oa-glow-2) 20%, transparent)
   );
   content: '';
   filter: blur(70px);
@@ -102,9 +111,9 @@
   max-width: 720px;
   margin: 0 auto 14px;
   padding: 10px 10px 10px 16px;
-  border: 1px solid #3a414c;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 14px;
-  background: #23272e;
+  background: var(--oa-field);
   color: var(--oa-fg-muted);
 }
 
@@ -142,12 +151,12 @@
 }
 
 .bad {
-  background: rgba(247, 121, 109, 0.14);
+  background: var(--oa-danger-soft);
   color: var(--oa-danger);
 }
 
 .warn {
-  background: rgba(240, 190, 90, 0.14);
+  background: var(--oa-warning-soft);
   color: var(--oa-warning);
 }
 
@@ -170,7 +179,12 @@
   overflow-y: auto;
   padding: 10px 20px 12px;
   overflow-anchor: none;
-  mask: linear-gradient(transparent, #000 18px, #000 calc(100% - 14px), transparent);
+  mask: linear-gradient(
+    transparent,
+    var(--mask-solid) 18px,
+    var(--mask-solid) calc(100% - 14px),
+    transparent
+  );
   scrollbar-width: none;
 }
 
@@ -223,9 +237,9 @@
   height: 32px;
   border: 0;
   border-radius: 50%;
-  background: #3a424e;
+  background: var(--oa-hover-strong);
   color: var(--oa-fg);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--oa-shadow-float);
   cursor: pointer;
   translate: -50% 0;
   animation: rise 0.2s var(--oa-ease);
@@ -239,7 +253,7 @@
 }
 
 .toBottom:hover {
-  background: #475161;
+  background: color-mix(in srgb, var(--oa-fg) 15%, var(--oa-island));
 }
 
 .itemRow {
@@ -250,7 +264,7 @@
 .nested {
   margin: -5px 0 -5px 8px;
   padding: 1px 0 1px 12px;
-  border-left: 2px solid #3b424d;
+  border-left: 2px solid var(--oa-guide);
 }
 
 .itemNote {
@@ -273,7 +287,7 @@
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -285,7 +299,7 @@
   width: 20px;
   height: 20px;
   border-radius: 6px;
-  background: #333a45;
+  background: var(--oa-wash-2);
 }
 
 .kindIcon + span:not(.kindIcon) {
@@ -298,8 +312,8 @@
 }
 
 .toolsRow:hover {
-  background: rgba(255, 255, 255, 0.035);
-  color: #c5cad3;
+  background: var(--oa-wash-1);
+  color: var(--oa-fg);
 }
 
 .chevron {
@@ -340,11 +354,11 @@
   gap: 8px;
   min-height: 26px;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .waiting {
-  color: #f1c385;
+  color: var(--oa-warning);
 }
 
 .elapsed,
@@ -366,7 +380,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: calc(var(--oa-row) - 4px);
   padding: 0 7px;
   border: 0;
   border-radius: 7px;
@@ -377,16 +391,18 @@
 }
 
 .footerButton:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 
 .key {
   padding: 0 5px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--oa-wash-2);
   color: var(--oa-fg-xmuted);
-  font: 10.5px/16px var(--oa-font-ui);
+  font-family: var(--oa-font-ui);
+  font-size: var(--oa-text-xs);
+  line-height: calc(var(--oa-text-xs) + 4px);
 }
 
 /* 三个点绕着转 */

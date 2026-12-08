@@ -16,7 +16,7 @@ import {
   type JumpRule,
   type NewContentTab,
 } from '../models/canvas-state.ts';
-import { boundCardIdOf, ownRuleOf } from './jump-rules.ts';
+import { groupCardOf, ownRuleOf } from './jump-rules.ts';
 
 /** {@link openFromTab} 的输入：谁打开的、哪种场景、开出来是什么样的页签。 */
 export interface OpenFromTabInput extends ViewColumn {
@@ -69,13 +69,16 @@ function resolveRule(state: CanvasState, input: OpenFromTabInput): Resolving {
   return { state: next, rule: fallback, isFallback: true };
 }
 
+// 组固定住的卡；正好是发起页签自己所在的卡时不算（需求 0150）：组跨了页签以后它可能是别的成员的正常目标，
+// 可从这个页签打开时开进自己这张卡请用「选择已有」，这里新开一张、整组改固定到新卡
 function liveBoundCardOf(
   state: CanvasState,
   input: OpenFromTabInput,
   group: string,
 ): CardId | undefined {
-  const cardId = boundCardIdOf(requireContentTab(state, input.sourceTabId), group);
-  return hasCard(state, cardId) ? cardId : undefined;
+  const cardId = groupCardOf(state, group);
+  const ownCardId = requireTab(state, input.sourceTabId).card.id;
+  return cardId === ownCardId ? undefined : cardId;
 }
 
 function focus(state: CanvasState, tabId: TabId, isFallback: boolean): CommandResult<OpenDelivery> {
@@ -87,7 +90,7 @@ function focus(state: CanvasState, tabId: TabId, isFallback: boolean): CommandRe
   };
 }
 
-// 新开一张卡放这个东西；「新增后固定」的顺手记下固定住的是它
+// 新开一张卡放这个东西；「新增后固定」的顺手记下这一组固定住的是它
 function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandResult<OpenDelivery> {
   const created = createCard(resolving.state, {
     tab: input.tab,
@@ -98,10 +101,10 @@ function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandRe
   const { rule } = resolving;
   const state =
     rule.target === 'bound'
-      ? updateContentTab(created.state, input.sourceTabId, (tab) => ({
-          ...tab,
-          bound: { ...tab.bound, [rule.group]: cardId },
-        }))
+      ? {
+          ...created.state,
+          groupCards: { ...created.state.groupCards, [rule.group]: cardId },
+        }
       : created.state;
   return {
     state,

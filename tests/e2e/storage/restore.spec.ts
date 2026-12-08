@@ -48,7 +48,14 @@ test.describe('存下来、读回来', () => {
     expect(dump.canvases).toEqual([
       {
         key: homeId,
-        value: { id: homeId, name: '主页', icon: 'house', scrollCol: 0, cards: [] },
+        value: {
+          id: homeId,
+          name: '主页',
+          icon: 'house',
+          scrollCol: 0,
+          cards: [],
+          groupCards: {},
+        },
       },
     ]);
     expect(dump.tabStates).toEqual([]);

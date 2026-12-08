@@ -237,7 +237,7 @@ function distanceToBottom(element: Element): number {
 }
 
 function renameBox() {
-  return page.getByRole('textbox', { name: '重命名' });
+  return page.getByRole('textbox', { name: '对话的名字' });
 }
 
 const AGENT_REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
