@@ -62,7 +62,8 @@ export interface FilePicker {
 }
 
 /**
- * 文件选择 `ctx.filePicker`：外壳的核心服务，谁都能直接调 `pick`（页签的模型也一样，不用声明 inject）；
+ * 文件选择 `ctx.filePicker`：外壳的核心服务，谁都能直接调 `pick`（页签的模型也一样）；`check:plugins` 要求用到什么服务就在
+ * 入口的 inject 里写明。
  * 真正弹出选择器的是文件选择器插件登记进来的实现。
  */
 export interface FilePickerService extends FilePicker {
