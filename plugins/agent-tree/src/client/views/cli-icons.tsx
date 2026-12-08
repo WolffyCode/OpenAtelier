@@ -13,6 +13,7 @@ import { treeMessages } from '../../../i18n/tree-messages.ts';
 const VIEW_BOX = '0 0 24 24';
 const FILL_RULE = 'evenodd';
 const IMAGE_ROLE = 'img';
+const CURRENT_COLOR = 'currentColor';
 
 // 品牌色不是外观令牌：不随主题变，只按底色选官方给的哪一版。
 // Claude 橙是 claude.ai 官方图标（https://claude.ai/favicon.svg）的 fill。压在 agent对话树的行底上（卡片底、悬停、
@@ -65,14 +66,16 @@ export function CliIcon(props: {
   }
   const { onDark, onLight } = icon.color;
   const name = text[icon.nameKey];
-  // `fill` 属性是不认 light-dark() 的浏览器的退路（内联样式整条失效时用它）：取深色那一版，默认主题是深色
+  // `fill` 属性是不认 light-dark() 的浏览器（Safari 17.5 以前）的退路，内联样式整条失效时用它：两版同色的用那个颜色，
+  // 黑白两版的跟着文字颜色走，深浅主题都看得清
+  const fallbackFill = onDark === onLight ? onDark : CURRENT_COLOR;
   return (
     <svg
       width={props.size}
       height={props.size}
       viewBox={VIEW_BOX}
       fillRule={FILL_RULE}
-      fill={onDark}
+      fill={fallbackFill}
       style={{ fill: `light-dark(${onLight}, ${onDark})` }}
       role={IMAGE_ROLE}
       aria-label={name}
