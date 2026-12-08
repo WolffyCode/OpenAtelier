@@ -43,17 +43,17 @@
 
 ### 画布 `openatelier.core/canvas`（`packages/client-core/src/models/canvas-model.ts`）
 
-| 命令                                                          | 风险           | 理由                                                                     |
-| ------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------ |
-| `scrollTo`                                                    | `read`（改）   | 滚到哪一列，「怎么看」；存进画布也不吃亏                                 |
-| `maximizeCard`                                                | `read`（改）   | 临时放大，不存（`maximizedCardId` 不在布局里）                           |
-| `activateTab`                                                 | `read`（改）   | 切页签，「怎么看」；当前页签存进画布也不吃亏                             |
-| `focusTab`                                                    | `read`（改）   | 切页签并还原别的卡的放大，同上                                           |
-| `createCard`、`addTab`、`fillBlankTab`、`openFromTab`         | `safe`（原来） | 新开卡、页签，或把空白页签换成内容：只读窗口里做了不存，用户会以为卡丢了 |
-| `moveCard`、`dropCard`、`resizeCard`、`mergeCards`、`moveTab` | `safe`（原来） | 改布局                                                                   |
-| `setCardStatus`、`floatCard`                                  | `safe`（原来） | 普通、固定、悬浮和悬浮的位置是布局，存下来的                             |
-| `closeCard`、`closeTab`、`closeOtherTabs`                     | `safe`（原来） | 关卡、关页签；有没有未保存的内容由外壳先问，命令本身不丢数据             |
-| `setJumpRules`                                                | `safe`（原来） | 改跳转规则                                                               |
+| 命令                                                          | 风险           | 理由                                                                                                       |
+| ------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `scrollTo`                                                    | `read`（改）   | 滚到哪一列，「怎么看」；存进画布也不吃亏                                                                   |
+| `maximizeCard`                                                | `read`（改）   | 临时放大，不存（`maximizedCardId` 不在布局里）                                                             |
+| `activateTab`                                                 | `read`（改）   | 切页签，「怎么看」；当前页签存进画布也不吃亏                                                               |
+| `focusTab`                                                    | `read`（改）   | 切页签并还原别的卡的放大，同上                                                                             |
+| `createCard`、`addTab`、`fillBlankTab`、`openFromTab`         | `safe`（原来） | 新开卡、页签，或把空白页签换成内容：只读窗口里做了不存，用户会以为卡丢了                                   |
+| `moveCard`、`dropCard`、`resizeCard`、`mergeCards`、`moveTab` | `safe`（原来） | 改布局                                                                                                     |
+| `setCardStatus`、`floatCard`                                  | `safe`（原来） | 普通、固定、悬浮和悬浮的位置是布局，存下来的                                                               |
+| `closeCard`、`closeTab`、`closeOtherTabs`                     | `safe`（原来） | 关卡、关页签：只读窗口里关了没存下来，用户会以为卡还在别处丢了；关有未保存内容的卡要不要另标，见「没做的」 |
+| `setJumpRules`                                                | `safe`（原来） | 改跳转规则                                                                                                 |
 
 ### 图标栏 `openatelier.core/canvas-list`（`packages/client-core/src/models/canvas-list-model.ts`）
 
@@ -98,21 +98,21 @@
 
 ### 文件选择器 `openatelier.file-picker/picker`（`plugins/file-picker/src/client/models/picker.ts`）
 
-| 命令                                                                                    | 风险                  | 理由                                                                                              |
-| --------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------- |
-| `enter`、`goUp`、`goToPlace`、`reload`、`goBack`、`goForward`、`goToPath`、`switchHost` | `read`（改）          | 换看的目录、电脑（停在哪个目录记进插件状态，下次从这里开始，也是「怎么看」）                      |
-| `click`、`moveFocus`、`clearSelection`、`typeAhead`                                     | `read`（改）          | 选中、移动焦点                                                                                    |
-| `expand`、`collapse`、`setExpanded`、`enterColumn`、`leaveColumn`                       | `read`（改）          | 展开收起、分栏里走                                                                                |
-| `setFilter`、`setQuery`、`showTag`、`leaveTag`                                          | `read`（改）          | 筛选、过滤、按标签看                                                                              |
-| `suggest`、`lookUpPath`、`completePath`、`showIcons`                                    | `read`（改）          | 查询；`completePath` 只把补好的字写进搜索框                                                       |
-| `setView`、`setOrder`、`setShowHidden`、`setSize`                                       | `read`（改）          | 看法、排序、显不显示隐藏文件、弹框大小：「怎么看」，顺手记进插件状态（见「已定的默认」1）         |
-| `copyItems`                                                                             | `read`（改）          | 只记下要拷、要剪的东西，真正改文件的是 `paste`                                                    |
-| `reveal`                                                                                | `read`（改）          | 只是在文件管理器里显示                                                                            |
-| `cancel`                                                                                | `read`（改）          | 取消、关掉选择器，什么都不交出去                                                                  |
-| `copyPath`                                                                              | `read`（原来）        | 拷到系统剪贴板                                                                                    |
-| `open`、`confirm`                                                                       | `safe`（原来）        | 交出选中的路径，调用方拿去改东西（目录树换文件夹、存文件）；是这次选择的落定（见「已定的默认」2） |
-| `createItem`、`rename`、`paste`、`duplicate`                                            | `privileged`（原来）  | 新建、改名、拷、挪文件                                                                            |
-| `resolveConflict`、`trash`                                                              | `destructive`（原来） | 替换同名项、移到废纸篓                                                                            |
+| 命令                                                                                    | 风险                  | 理由                                                                                                                                                |
+| --------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enter`、`goUp`、`goToPlace`、`reload`、`goBack`、`goForward`、`goToPath`、`switchHost` | `read`（改）          | 换看的目录、电脑：只换看的、不记，停在哪个目录由 `confirm` 记                                                                                       |
+| `click`、`moveFocus`、`clearSelection`、`typeAhead`                                     | `read`（改）          | 选中、移动焦点                                                                                                                                      |
+| `expand`、`collapse`、`setExpanded`、`enterColumn`、`leaveColumn`                       | `read`（改）          | 展开收起、分栏里走                                                                                                                                  |
+| `setFilter`、`setQuery`、`showTag`、`leaveTag`                                          | `read`（改）          | 筛选、过滤、按标签看                                                                                                                                |
+| `suggest`、`lookUpPath`、`completePath`、`showIcons`                                    | `read`（改）          | 查询；`completePath` 只把补好的字写进搜索框                                                                                                         |
+| `setView`、`setOrder`、`setShowHidden`、`setSize`                                       | `read`（改）          | 看法、排序、显不显示隐藏文件、弹框大小：「怎么看」，顺手记进插件状态（见「已定的默认」1）                                                           |
+| `copyItems`                                                                             | `read`（改）          | 只记下要拷、要剪的东西，真正改文件的是 `paste`                                                                                                      |
+| `reveal`                                                                                | `read`（改）          | 只是在文件管理器里显示                                                                                                                              |
+| `cancel`                                                                                | `read`（改）          | 取消、关掉选择器，什么都不交出去                                                                                                                    |
+| `copyPath`                                                                              | `read`（原来）        | 拷到系统剪贴板                                                                                                                                      |
+| `open`、`confirm`                                                                       | `safe`（原来）        | 交出选中的路径，调用方拿去改东西（目录树换文件夹、存文件）；是这次选择的落定，`confirm` 还把停在哪、最近选过的目录记进插件状态（见「已定的默认」2） |
+| `createItem`、`rename`、`paste`、`duplicate`                                            | `privileged`（原来）  | 新建、改名、拷、挪文件                                                                                                                              |
+| `resolveConflict`、`trash`                                                              | `destructive`（原来） | 替换同名项、移到废纸篓                                                                                                                              |
 
 选择器原来用一个 `command(describe, input)` 帮手把大多数命令一律标成 `safe`；改成每条命令在声明处写明风险。
 
@@ -120,7 +120,7 @@
 
 这一份唯一允许的行为变化是只读窗口里多一些命令能用。逐条列出（都是只读窗口里；能编辑的窗口里没有任何变化）：
 
-1. 画布：点页签切过去（`activateTab`）、经 `focusTab` 切页签并还原别的卡的放大，从被拒变成能用。
+1. 画布：点页签切过去（`activateTab`），从被拒变成能用：原来点了会弹「操作没成功：现在是只读的，命令 activateTab 不执行」的提示，现在不弹，直接切过去。`focusTab` 在模型这一层也从被拒变成能用，但它唯一的调用方 `OpenRouter.focus`（`ctx.open.focus`）在只读时自己先拒了（`open-router.ts` 的 `focus`），用户没有路径走到它，见「没做的」第一条。
 2. 目录树（页签模型，看只读）：点一行选中、⌘ 点和 ⇧ 点、方向键和 Home/End、→ ←、展开收起和全部收起、打字定位、退出搜索、界面滚完露出的那一行、记下有焦点、在访达里显示、拷贝和剪切的记号、关提示，从被拒变成能用。还被拒的：打开文件和文件夹行（`openRow`、`openFocused`，会开页签）、换文件夹、忘掉最近的文件夹、新建改名删除、粘贴拖放、撤销。
 3. 滚动、临时放大、切画布、图标栏重读：原来经放行名单放行，现在经 `read` 放行，行为不变。
 4. 快速打开、文件选择器都是弹层，建模型实例时不传只读（弹层不写画布），原来在只读窗口里就全能用；改风险对它们只读窗口里的行为没有影响，只影响以后按风险判断的调用方（agent 经 MCP、远程设备）。
@@ -139,11 +139,12 @@
 
 - [x] A1：画布模型、图标栏模型的每条命令的风险按上表；`packages/client-core/src/models/command-risks.test.ts` 每个模型一张表整表比对，新加的命令没归类就红。
 - [x] A2：`createModelInstance` 没有 `readOnlyAllowed` 选项，`workbench-runtime.ts` 没有放行名单；只读时 `risk` 不是 `read` 的命令一律抛 `ReadOnlyError`，是 `read` 的照常执行，这一条只由模型实例按风险判断。全仓 `git grep` 不到 `readOnlyAllowed`、`WHEN_READ_ONLY`（旧需求文档除外）。
-- [x] A3：只读窗口里：切页签（`activateTab`、`focusTab`）、滚动、放大、切画布能用，什么都不写进存储；移动、关卡、新开页签、改名、删画布照旧被拒，抛的是 `ReadOnlyError`、消息里说「只读」和命令名。
+- [x] A3：只读窗口里：切页签（`activateTab`；`focusTab` 在模型这一层也能用，见「行为变化」1）、滚动、放大、切画布能用，什么都不写进存储；移动、关卡、新开页签、改名、删画布照旧被拒，抛的是 `ReadOnlyError`、消息里说「只读」和命令名。
 - [x] A4：只读窗口里切了页签再接管：转成可编辑，图标栏停在正看着的画布上，每张卡的当前页签按存储重读；接管后再切页签会写进存储。
 - [x] A5：目录树、快速打开、文件选择器每个模型的每条命令的风险按上表，各有一张风险表测试整表比对。只读窗口里哪些命令能用只由风险决定（A2），所以风险表就是「目录树的『怎么看』命令能用，打开文件、换文件夹照旧被拒」的证据。
 - [x] A6：`protocol` 的 `Risk` 注释、`docs/plugins.md` 照口径写明「只动『怎么看』的也标 `read`，只读窗口按它拦」，跟现有说法不矛盾。
 - [x] A7（功能对等）：除了「行为变化」列的这几条，用户可见的行为不变：公共层、工作台、目录树、文件选择器原有的单测一条不少、一条不弱地照过（原来没有断言「只读时切不了页签」「只读时目录树点不了」的用例，没有要改预期的），`pnpm check:quick` 通过。
+- [x] A8：插件的风险表测试都用 testkit 的 `commandRisksOf(模型定义)` 读风险（`files`、`file-picker`、`settings`），不再各写一份读风险的帮手；`client-core` 导入不了 testkit，留它自己那一份并注明；只读拦截按四个风险等级逐级测过。
 
 ## 设计
 
@@ -154,6 +155,7 @@
 ## 没做的和已知问题
 
 - **`ctx.open.focus` 在只读窗口里还是被拒**：打开路由（`packages/client-core/src/runtime/open-router.ts` 的 `focus`）在派发 `focusTab` 之前自己先看只读，回 `{ status: 'rejected', reason: 'read-only' }`（需求 0034，`sdk` 的 `FocusResult` 里有这个原因，`open.ts` 的注释写着「只读的页面不切」）。按这一份的口径它也只动「怎么看」，该放开；但那要改 `sdk` 的公开类型和注释，走协议变更，不在这一份。现在只读窗口里点页签能切，插件经 `ctx.open.focus` 切不过去，两条路不一致。请协调方定要不要另开一份。
+- **关有未保存内容的卡、页签，命令该标什么，V2 前请协调方定**：`closeCard`、`closeTab`、`closeOtherTabs` 现在是 `safe`；有没有未保存的内容只由外壳先问（`packages/workbench/src/card/card-actions.ts` 看 `isDirty` 弹确认），直接执行命令（比如 V2 起 agent 经 MCP 调）会不问就关掉。技术方案 9.4 把「关闭有未保存内容的卡」列为 `destructive`；按内容动态定风险，还是拆成两条命令，这一份不定。
 - **设置里的卡不看只读**（0117 留下的）：设置里的模型建实例时不传只读，在只读窗口里所有命令都能执行。只读窗口说的是「这个窗口拿不到画布存储的写锁」，设置改的是 host 上的配置，跟画布的写锁无关，所以这一份不拦；设置的风险由它自己的风险表守着。
 - **弹层不看只读**：快速打开、文件选择器这类弹层建实例时也不传只读（弹层不写画布），这一份改它们的风险对只读窗口没有影响。
 - **只读窗口里目录树按 Enter、双击文件夹行展开不了**：它们走 `openRow`、`openFocused`，文件会开页签所以是 `safe`；文件夹行的展开收起和打开文件是同一条命令。点行前面的箭头（`setExpanded`）、→ ← 能展开收起。要拆成两条命令另开。
@@ -161,15 +163,16 @@
 
 ## 验收记录
 
-| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A1       | `packages/client-core/src/models/command-risks.test.ts`「画布：每条命令的风险……」「图标栏：每条命令的风险……」：每个模型的每条命令列成一张表整表比对（`toEqual`）                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| A2       | `git grep -n "readOnlyAllowed\|WHEN_READ_ONLY" -- ':!docs/specs'` 没有结果；`model-instance.ts` 的 `runCommand` 只剩 `spec.risk !== 'read' && this.isReadOnly()` 一处判断。`packages/client-core/src/models/model-instance.test.ts`「只读时 risk 不是 read 的命令都被拒掉，read 的照常」                                                                                                                                                                                                                                                                                                                 |
-| A3       | `packages/client-core/src/storage/persistence.test.ts`「只读时改布局的命令被拒，报只读和命令名；切页签、滚动、切画布、放大照常，什么都不写（需求 0122）」：同一张卡两个页签，只读页面上 `moveCard` 抛 `ReadOnlyError('现在是只读的，命令 moveCard 不执行')`，`closeCard`、新开页签、改名、删画布抛 `ReadOnlyError`；`activateTab`、`maximizeCard`、`focusTab`（切过去并还原放大前先放大的卡）、`scrollTo`、`activateCanvas` 都执行了、状态跟着变；最后整个存储跟只读页面打开前一模一样（原来这条只比 `scrollCol`）。这条由原来的「只读时改布局的命令被拒；滚动、切画布、放大照常」改写，原有断言一条没少 |
-| A4       | 同一文件「只读时切了画布和页签再接管：图标栏留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）」：编辑的页面停在另一张画布上，只读页面切到有卡的画布、切了页签，`takeOver` 之后转成可编辑、图标栏还在这张画布上、卡的当前页签回到存储里的那个；再切页签，写进存储的就是新切的                                                                                                                                                                                                                                                                                                           |
-| A5       | `plugins/files/src/client/models/command-risks.test.ts`（目录树、快速打开、看文件三张表）、`plugins/file-picker/src/client/models/command-risks.test.ts`（选择器一张表），都整表比对；只读拦截只看风险见 A2                                                                                                                                                                                                                                                                                                                                                                                              |
-| A6       | `packages/protocol/src/contract.ts` 的 `Risk` 注释、`docs/plugins.md`「每个位置都一样的规矩」加了「命令的风险……」一条，「系统剪贴板」那段改成引用它；两处说法跟技术方案 9.4 一致，没有别的地方再讲只读放行                                                                                                                                                                                                                                                                                                                                                                                               |
-| A7       | 测试数对账（`vitest run <目录>`）：`packages/client-core` 改前 686 条 → 改后 689 条（改前数是改后减去新加的）（加风险表 2 条、接管 1 条，改写 1 条）；`plugins/files` 116 → 119（加风险表 3 条）；`plugins/file-picker` 294 → 295（加风险表 1 条）；`packages/workbench` 383 条照过。原有用例没有删、没有改弱，原有的 `copyPaths`、`copyPath` 单条风险断言保留。`pnpm check:quick` 见下                                                                                                                                                                                                                  |
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | `packages/client-core/src/models/command-risks.test.ts`「画布：每条命令的风险……」「图标栏：每条命令的风险……」：每个模型的每条命令列成一张表整表比对（`toEqual`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| A2       | `git grep -n "readOnlyAllowed\|WHEN_READ_ONLY" -- ':!docs/specs'` 没有结果；`model-instance.ts` 的 `runCommand` 只剩 `spec.risk !== 'read' && this.isReadOnly()` 一处判断。`packages/client-core/src/models/model-instance.test.ts`「只读时 risk 不是 read 的命令都被拒掉，read 的照常」，以及「只读按风险逐级拦（需求 0122）」：四个等级各一条命令，`safe`、`destructive`、`privileged` 各抛 `ReadOnlyError`、不执行，`read` 照常                                                                                                                                                                                               |
+| A3       | `packages/client-core/src/storage/persistence.test.ts`「只读时改布局的命令被拒，报只读和命令名；切页签、滚动、切画布、放大照常，什么都不写（需求 0122）」：同一张卡两个页签，只读页面上 `moveCard` 抛 `ReadOnlyError('现在是只读的，命令 moveCard 不执行')`，`closeCard`、新开页签、改名、删画布抛 `ReadOnlyError`；`activateTab`、`maximizeCard`、`focusTab`（先放大另一张卡，`focusTab` 切过去后放大还原成 `null`）、`scrollTo`、`activateCanvas` 都执行了、状态跟着变；最后整个存储跟只读页面打开前一模一样（原来这条只比 `scrollCol`）。这条由原来的「只读时改布局的命令被拒；滚动、切画布、放大照常」改写，原有断言一条没少 |
+| A4       | 同一文件「只读时切了画布和页签再接管：图标栏留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）」：编辑的页面停在另一张画布上，只读页面切到有卡的画布、切了页签，`takeOver` 之后转成可编辑、图标栏还在这张画布上、卡的当前页签回到存储里的那个；再切页签，写进存储的就是新切的                                                                                                                                                                                                                                                                                                                                   |
+| A5       | `plugins/files/src/client/models/command-risks.test.ts`（目录树、快速打开、看文件三张表）、`plugins/file-picker/src/client/models/command-risks.test.ts`（选择器一张表），都用 testkit 的 `commandRisksOf` 读出来整表比对；只读拦截只看风险见 A2                                                                                                                                                                                                                                                                                                                                                                                 |
+| A6       | `packages/protocol/src/contract.ts` 的 `Risk` 注释、`docs/plugins.md`「每个位置都一样的规矩」加了「命令的风险……」一条，「系统剪贴板」那段改成引用它；两处都写明只读按风险拦的是画布页签里的模型（弹层、设置里的卡不看只读），`Risk` 注释点名「最多能做到什么」说的是 `sdk` 的 `PLUGIN_SERVICES`；跟技术方案 9.4 一致，没有别的地方再讲只读放行                                                                                                                                                                                                                                                                                   |
+| A7       | 测试数对账（`vitest run <目录>`）：`packages/client-core` 改前 686 条 → 改后 693 条（改前数是改后减去新加的；加风险表 2 条、接管 1 条、逐级拦 4 条，改写 1 条）；`packages/testkit` 加 `commandRisksOf` 2 条；`plugins/settings` 的风险表 6 条改用 `commandRisksOf`，条数不变；`plugins/files` 116 → 119（加风险表 3 条）；`plugins/file-picker` 294 → 295（加风险表 1 条）；`packages/workbench` 383 条照过。原有用例没有删、没有改弱，原有的 `copyPaths`、`copyPath` 单条风险断言保留。`pnpm check:quick` 见下                                                                                                                 |
+| A8       | `packages/testkit/src/command-risks.test.ts`「读出模型定义里每条命令的风险……」「结果的键就是这个模型的命令名：写错了编译不过」（一处 `@ts-expect-error`，类型检查查它）；`files`、`file-picker`、`settings` 的风险表测试都 `import { commandRisksOf } from '@openatelier/testkit'`，`git grep -n "function risksOf"` 只剩 `packages/client-core/src/models/command-risks.test.ts` 一处（注释写明为什么留）；`docs/plugins.md`「命令的风险」一条写的是用 `commandRisksOf`；逐级拦见 A2                                                                                                                                            |
 
 **变异检查**（改坏实现、看对应的测试变红，再改回来）：
 
@@ -183,6 +186,14 @@
 | 目录树 `clickRow`、`copySelected` 改回 `safe`；`openFolder` 改成 `read`      | 目录树风险表                                                                                                                                                                            |
 | 快速打开 `moveHot` 改回 `safe`                                               | 快速打开风险表                                                                                                                                                                          |
 | 选择器 `enter`、`setView`、`reveal` 改回 `safe`；`open` 改成 `read`          | 选择器风险表                                                                                                                                                                            |
+| `commandRisksOf` 读成 `visibility`                                           | testkit 两条里的「读出……」、`settings` 风险表 6 条                                                                                                                                      |
+| `commandRisksOf` 漏掉第一条命令                                              | testkit「读出……」（类型守卫当场抛错，表也对不上）                                                                                                                                       |
+| `commandRisksOf` 的结果类型不带命令名（`Readonly<Record<string, Risk>>`）    | 类型检查报 `command-risks.test.ts` 的 `Unused '@ts-expect-error'`                                                                                                                       |
+| 只读只拦 `safe` 和 `destructive`，`privileged` 漏过去（审核员的 M7）         | 「只读时 privileged 的命令抛 ReadOnlyError、不执行」                                                                                                                                    |
+| 只读只拦 `safe`                                                              | 「只读时 destructive……」「只读时 privileged……」两条                                                                                                                                     |
+| `focusTab` 不还原别的卡的放大（`focusTab` 只调 `activateTab`）               | 只读切页签那条                                                                                                                                                                          |
 | 选择器的 `command` 帮手不管传进来的风险、一律 `safe`                         | 选择器风险表                                                                                                                                                                            |
 
 **跑过的检查**：每个实现提交都单独过了 `pnpm typecheck` 和对应目录的单测（`packages/client-core`、`packages/workbench`、`plugins/files`、`plugins/file-picker`）；`pnpm check:engine-name` 过。`pnpm check:quick` 在 c802bce 上：格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、颜色字号、插件合规、密钥、分支约定都过；单测 3970 条里挂了 3 条，都是 `Frame was detached`，挂在点击那一步，跟这次改动无关（`packages/ui/src/popup-menu.test.tsx`「点一项就是选它……」、`packages/ui/src/settings-parts.test.tsx`「开关是 switch……」、`packages/workbench/src/chat/raw-chat-item.test.tsx`「没有渲染器认这一类时……」，0121 在根治的那一类），当时负载在 6～12 之间；三个文件单独连跑三遍都过（32 条）。端到端（Chromium，`pnpm test:e2e tests/e2e/storage tests/e2e/platform-clipboard.spec.ts tests/e2e/canvas-shell/rail.spec.ts --project=chromium`）42 条全过，含「第二个标签页打开后是只读的……能看、能滚动、能切画布，改不了卡片内容，什么都不写」「第二个点『在这里编辑』接管……」「只读窗口允许拷贝计数，仍禁止加一」。写完验收记录后（d2b727a）又跑一遍 `pnpm check:quick`：静态检查全过，单测 3970 条挂 1 条，还是 `raw-chat-item.test.tsx` 那条，这回报的是 `Cannot find "vitest-iframe" on the page`，跟 0121 记下的「编排页摘掉上一个文件的 iframe，错误记到下一个文件头上」同一类；单独连跑三遍都过。没跑 WebKit 端到端、Mac 客户端、整套 `check:merge`，留给门槛。
+
+**审核后的改动**（审核员审 dcea9e5，结论「需改后复审」，没有阻塞项）：加 testkit 的 `commandRisksOf`、三个插件改用它（6ee3700）；改正选择器风险理由（287c677）；补逐级拦（f2c30e5）和 `focusTab` 还原放大（a929dde）的用例；写明 `loadCanvases` 标 `read` 的前提（573f7f8）；收窄 `docs/plugins.md` 和 `Risk` 注释的说法（7917ddb）；改这份文档里 `focusTab`、关卡、选择器理由几处不准的。每个提交都单独过了 `pnpm typecheck` 和对应的单测（`packages/testkit`、`packages/client-core`、`plugins/files`、`plugins/file-picker`、`plugins/settings`），新加的变异见上表。最终 HEAD 上 `pnpm check:quick` 的结果写在交付回报里。
