@@ -3,7 +3,8 @@ import { components } from './components.ts';
 import { choiceControls } from './controls/choice-controls.tsx';
 
 /**
- * 要等组件、渲染器的登记表就绪；对话卡要用共享的对话数据、到 host 的连接和对话、目录、文件三个代理，拷贝写系统剪贴板。
+ * 要等组件、渲染器的登记表就绪；对话卡要用共享的对话数据、到 host 的连接和对话、目录、文件三个代理，挑附件、选目录用
+ * 文件选择器，分叉打开新对话用打开服务，拷贝写系统剪贴板。都是必需的：文件选择器插件停用时对话卡也不起来。
  */
 export const inject = [
   'components',
@@ -13,6 +14,8 @@ export const inject = [
   'agents',
   'workspaces',
   'fs',
+  'filePicker',
+  'open',
   'clipboard',
 ];
 
