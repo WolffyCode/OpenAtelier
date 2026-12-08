@@ -330,7 +330,7 @@
   background: var(--oa-danger);
 }
 .dot[data-state='unseen'] {
-  background: var(--oa-project);
+  background: var(--oa-info);
 }
 .spinner {
   width: 10px;

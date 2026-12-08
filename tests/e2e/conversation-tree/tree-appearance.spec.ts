@@ -2,7 +2,7 @@
 // 假 host 摆对话，每个场景用外观探针查这一张树卡
 import { DARK_THEME_ID, FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { clippedTextsOf, expectAppearance, strayColorsOf } from '../appearance/token-probes.ts';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { writeConfigFile } from '../settings/config-files.ts';
@@ -150,6 +150,48 @@ test('浅色：agent对话树各个样子的颜色都来自主题令牌，没有
   });
   expect(findings).toEqual([]);
 });
+
+/** 这个元素的底色，和提示色令牌 `--oa-info` 算出来的颜色。 */
+function backgroundAndInfoOf(element: Locator): Promise<{ background: string; info: string }> {
+  return element.evaluate((target) => {
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--oa-info)';
+    document.body.append(probe);
+    const info = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { background: getComputedStyle(target).backgroundColor, info };
+  });
+}
+
+for (const [themeId, scheme] of [
+  [DARK_THEME_ID, 'dark'],
+  [LIGHT_THEME_ID, 'light'],
+] as const) {
+  test(`${scheme}：跑完没看的小圆点用提示色 info（需求 0126）`, async ({ page }) => {
+    await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: themeId }));
+    const workbench = new TreePage(page);
+    await workbench.open();
+    await workbench.connect(fakeHost);
+    await expectAppearance(page, { scheme, uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
+    const tree = await workbench.openTree();
+    const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'unseen'));
+    const agent = await putConversation(fakeHost, project, {
+      title: '跑完没看',
+      requiresAttention: true,
+      attentionReason: 'finished',
+    });
+    const row = workbench.row(tree, conversationKeyOf(fakeHost.hostId, agent.id));
+    const dot = row.locator('[role="img"] [data-state="unseen"]');
+    await expect(dot).toBeVisible();
+    // 圆点的底色有 0.3 秒的过渡，等它到位
+    await expect
+      .poll(async () => {
+        const { background, info } = await backgroundAndInfoOf(dot);
+        return background === info;
+      })
+      .toBe(true);
+  });
+}
 
 // 默认外观（深色、界面字号 16）下跟收进令牌之前的像素一样
 const ORIGINAL_HEIGHTS = { row: 28, renameBox: 20 };
