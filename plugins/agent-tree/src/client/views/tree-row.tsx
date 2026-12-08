@@ -301,7 +301,11 @@ function ConversationLine(props: {
           onCancel={handlers.onCancelRename}
         />
       ) : (
-        <span className={styles.title} data-untitled={row.title === null}>
+        <span
+          className={styles.title}
+          data-untitled={row.title === null}
+          title={row.title ?? text.untitled}
+        >
           {row.title ?? text.untitled}
         </span>
       )}
@@ -343,7 +347,11 @@ function ArchivedLine(props: {
       <span className={styles.icon}>
         <Icon name={ICONS.conversation} size={ROW_ICON} />
       </span>
-      <span className={styles.title} data-untitled={row.title === null}>
+      <span
+        className={styles.title}
+        data-untitled={row.title === null}
+        title={row.title ?? text.untitled}
+      >
         {row.title ?? text.untitled}
       </span>
       <span className={joinClassNames(styles.meta, styles.swap)}>

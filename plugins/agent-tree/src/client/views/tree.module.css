@@ -51,13 +51,10 @@
   align-items: center;
   gap: 8px;
   height: calc(var(--oa-row) + 2px);
-  padding: 0 4px 0 8px;
-  border-radius: var(--oa-radius);
+  padding: 0 4px 0 0;
   flex: none;
 }
-.top:hover {
-  background: var(--oa-hover);
-}
+/* 悬停只亮「新对话」（已归档视图里是「‹ 已归档 N 个」）这个按钮，右边的「已归档」、搜索各有各的悬停 */
 .topButton {
   display: flex;
   align-items: center;
@@ -66,12 +63,16 @@
   min-width: 0;
   height: 100%;
   border: 0;
+  border-radius: var(--oa-radius);
   background: none;
-  padding: 0;
+  padding: 0 8px;
   color: inherit;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+}
+.topButton:hover {
+  background: var(--oa-hover);
 }
 .topButton svg {
   flex: none;
@@ -166,9 +167,23 @@
   height: calc(var(--oa-row) - 4px);
   padding: 0 4px 0 8px;
   border-radius: 6px;
+  outline: none;
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
   font-weight: 500;
+  cursor: default;
+  transition: background 0.12s var(--oa-ease);
+}
+/* 分区标题也能用键盘走到、选中：悬停、选中、焦点框跟对话行一样（全局的 :focus-visible 是绿框，要压掉） */
+.sectionHeader:hover {
+  background: var(--oa-hover);
+}
+.sectionHeader[data-selected='true'] {
+  background: var(--oa-current-item);
+}
+.sectionHeader:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
 }
 
 .row {
@@ -342,6 +357,12 @@
 .emptyRow {
   color: var(--oa-fg-xmuted);
   font-size: var(--oa-text-sm);
+}
+/* 「显示更多」「收起」「加载更多」的字跟上面对话的标题对齐：左边空出状态点、间距和图标的宽度 */
+.moreRow::before {
+  content: '';
+  flex: none;
+  width: calc(12px + 7px + 14px);
 }
 .moreRow {
   color: var(--oa-fg-muted);

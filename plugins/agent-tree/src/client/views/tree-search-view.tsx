@@ -113,7 +113,11 @@ function HitRow(props: {
       <span className={styles.icon}>
         <Icon name={CONVERSATION_ICON} size={ROW_ICON} />
       </span>
-      <span className={styles.title} data-untitled={hit.title === null}>
+      <span
+        className={styles.title}
+        data-untitled={hit.title === null}
+        title={hit.title ?? text.untitled}
+      >
         {hit.title === null ? (
           text.untitled
         ) : (
