@@ -1,13 +1,23 @@
 import { formatMessage, relativeTimeOf } from '@openatelier/sdk';
 import { Icon, joinClassNames, shortcutPopupProps, useText } from '@openatelier/ui';
-import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { ConversationState } from '../models/conversation-state.ts';
 import { keyActionOf, RENAME_BOX_KEYS } from '../models/tree-keys.ts';
 import { SECTION_KEYS, type TreeRow } from '../models/tree-rows.ts';
+import type { TextMatch } from '../models/tree-search.ts';
+import { CliIcon } from './cli-icons.tsx';
 import styles from './tree.module.css';
 
 const SMALL_ICON = 12;
+/** 行首、行尾图标的大小。行首图标那一列的宽也是它，经 {@link ROW_COLUMNS_STYLE} 交给样式。 */
 const ROW_ICON = 14;
 const BUTTON_ICON = 13;
 const PLAIN_BUTTON = 'button';
@@ -30,6 +40,12 @@ const ICONS = {
 } as const;
 
 type Text = ReturnType<typeof treeMessages.pick>;
+
+// 样式变量不在 React 的 CSSProperties 类型里：先按普通的键值写，再当样式交出去
+const ROW_COLUMN_VARIABLES: Record<string, string> = { '--row-icon': `${String(ROW_ICON)}px` };
+
+/** 挂在 agent对话树根元素上的样式变量：行首图标那一列的宽，「显示更多」这类提示行按它空出同样的宽。 */
+export const ROW_COLUMNS_STYLE: CSSProperties = ROW_COLUMN_VARIABLES;
 
 /** 点一行时按着的键：⇧ 是连选，⌘（Ctrl）不进选择模式。 */
 export interface RowPress {
@@ -54,7 +70,7 @@ export interface RowHandlers {
 }
 
 /** 行首的状态：转圈、彩色圆点，已完成不标。 */
-export function StateMark(props: { readonly state: ConversationState }): ReactNode {
+function StateMark(props: { readonly state: ConversationState }): ReactNode {
   const text = useText(treeMessages);
   const { state } = props;
   if (state === 'done') {
@@ -99,10 +115,47 @@ function archivedLabelOf(archivedAt: string, nowMs: number, text: Text): string 
 }
 
 /** 行尾的时间：刚刚、N 分钟、N 小时、昨天、N 天。 */
-export function TimeLabel(props: { readonly time: string; readonly nowMs: number }): ReactNode {
+function TimeLabel(props: { readonly time: string; readonly nowMs: number }): ReactNode {
   const text = useText(treeMessages);
   const label = relativeLabelOf(props.time, props.nowMs, text);
-  return <span className={joinClassNames(styles.meta, styles.swap)}>{label}</span>;
+  return (
+    <span className={joinClassNames(styles.meta, styles.swap)} data-time={props.time}>
+      {label}
+    </span>
+  );
+}
+
+/** 一段字，命中搜索词的那一段高亮；`match` 为 `null` 时原样。 */
+export function Highlighted(props: {
+  readonly text: string;
+  readonly match: TextMatch | null;
+}): ReactNode {
+  const { text, match } = props;
+  if (match === null) {
+    return text;
+  }
+  return (
+    <>
+      {text.slice(0, match.start)}
+      <mark className={styles.mark}>{text.slice(match.start, match.end)}</mark>
+      {text.slice(match.end)}
+    </>
+  );
+}
+
+/** 对话的标题：放不下时省略，停上去系统提示写全；没标题的写「新对话」；`match` 是命中搜索词要高亮的那一段。 */
+function ConversationTitle(props: {
+  readonly title: string | null;
+  readonly match: TextMatch | null;
+}): ReactNode {
+  const text = useText(treeMessages);
+  const { title } = props;
+  const shownTitle = title ?? text.untitled;
+  return (
+    <span className={styles.title} data-untitled={title === null} title={shownTitle}>
+      {title === null ? shownTitle : <Highlighted text={title} match={props.match} />}
+    </span>
+  );
 }
 
 function Chevron(props: { readonly isOpen: boolean }): ReactNode {
@@ -278,8 +331,24 @@ function RenameBox(props: {
   );
 }
 
-function ConversationLine(props: {
+/** 对话行首的图标：这个对话用的 CLI 自己的图标（需求 0134），没有的是通用的机器人。 */
+function ConversationIcon(props: { readonly provider: string }): ReactNode {
+  return (
+    <span className={styles.icon}>
+      <CliIcon
+        provider={props.provider}
+        size={ROW_ICON}
+        fallback={<Icon name={ICONS.conversation} size={ROW_ICON} />}
+      />
+    </span>
+  );
+}
+
+/** 一个对话那一行里面的东西：状态、图标、标题（或改名框）、时间、悬停按钮；列表和搜索结果都用它（需求 0133）。 */
+export function ConversationLine(props: {
   readonly row: RowOf<'conversation'>;
+  /** 标题里命中搜索词的那一段，列表上为 `null`。 */
+  readonly titleMatch: TextMatch | null;
   readonly nowMs: number;
   readonly isRenaming: boolean;
   readonly handlers: RowHandlers;
@@ -291,9 +360,7 @@ function ConversationLine(props: {
   return (
     <>
       <StateMark state={row.state} />
-      <span className={styles.icon}>
-        <Icon name={ICONS.conversation} size={ROW_ICON} />
-      </span>
+      <ConversationIcon provider={row.provider} />
       {props.isRenaming ? (
         <RenameBox
           title={row.title ?? ''}
@@ -301,9 +368,7 @@ function ConversationLine(props: {
           onCancel={handlers.onCancelRename}
         />
       ) : (
-        <span className={styles.title} data-untitled={row.title === null}>
-          {row.title ?? text.untitled}
-        </span>
+        <ConversationTitle title={row.title} match={props.titleMatch} />
       )}
       <TimeLabel time={row.time} nowMs={nowMs} />
       <span className={styles.hoverActions}>
@@ -340,12 +405,8 @@ function ArchivedLine(props: {
   return (
     <>
       <span className={styles.state} />
-      <span className={styles.icon}>
-        <Icon name={ICONS.conversation} size={ROW_ICON} />
-      </span>
-      <span className={styles.title} data-untitled={row.title === null}>
-        {row.title ?? text.untitled}
-      </span>
+      <ConversationIcon provider={row.provider} />
+      <ConversationTitle title={row.title} match={null} />
       <span className={joinClassNames(styles.meta, styles.swap)}>
         {archivedLabelOf(row.archivedAt, nowMs, text)}
       </span>
@@ -392,7 +453,13 @@ function LineOf(props: {
   }
   if (row.kind === 'conversation') {
     return (
-      <ConversationLine row={row} nowMs={nowMs} isRenaming={props.isRenaming} handlers={handlers} />
+      <ConversationLine
+        row={row}
+        titleMatch={null}
+        nowMs={nowMs}
+        isRenaming={props.isRenaming}
+        handlers={handlers}
+      />
     );
   }
   if (row.kind === 'archived') {

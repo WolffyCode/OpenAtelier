@@ -11,7 +11,7 @@ import type { ChatState } from './chat.ts';
 /** 写剪贴板失败的三种原因，界面按它写字典里的那句。 */
 const clipboardFailureSchema = z.enum(['UNAVAILABLE', 'PERMISSION_DENIED', 'INTERNAL']);
 
-/** 拷贝：每轮底下的「复制」、渲染器交来的拷贝（消息、错误、文件位置）都走它。 */
+/** 拷贝：每轮底下的「拷贝」、渲染器交来的拷贝（消息、错误、文件位置）都走它。 */
 export const COPY_COMMANDS = {
   copyText: {
     input: z.object({ text: z.string() }),

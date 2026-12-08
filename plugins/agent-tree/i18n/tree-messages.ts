@@ -17,6 +17,9 @@ export const treeMessages = defineMessages({
     addProject: '添加项目',
     newConversationHere: '在这个目录新建对话',
     moreActions: '更多',
+    // 对话行首 CLI 图标的读屏名字和悬停提示（需求 0134）：产品名，不翻译
+    cliClaudeCode: 'Claude Code',
+    cliCodex: 'Codex',
     untitled: '新对话',
     showMore: '显示更多（还有 {count} 个）',
     showLess: '收起',
@@ -123,6 +126,8 @@ export const treeMessages = defineMessages({
     addProject: 'Add project',
     newConversationHere: 'New conversation in this folder',
     moreActions: 'More',
+    cliClaudeCode: 'Claude Code',
+    cliCodex: 'Codex',
     untitled: 'New conversation',
     showMore: 'Show more ({count} more)',
     showLess: 'Show less',

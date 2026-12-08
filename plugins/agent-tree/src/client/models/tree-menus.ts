@@ -68,6 +68,12 @@ export type TreeMenuEntry =
     }
   | { readonly kind: 'separator' };
 
+/**
+ * 菜单开在哪一面上：列表的行，或者搜索结果（需求 0133）。两处对话的菜单一样，只是搜索结果里没有「选择」：
+ * 选择模式只在列表上，开搜索会退出它。
+ */
+export type MenuSurface = 'list' | 'search';
+
 type RowOf<Kind extends TreeRow['kind']> = Extract<TreeRow, { readonly kind: Kind }>;
 type ConversationRef = { readonly hostId: HostId; readonly agentId: AgentId };
 type Item = Extract<TreeMenuEntry, { readonly kind: 'item' }>;
@@ -117,19 +123,23 @@ function copySubmenu(row: RowOf<'conversation'>): TreeMenuEntry {
   return { kind: 'submenu', id: 'copy', letter: 'C', entries: [...title, id, ...folder] };
 }
 
-// 置顶或取消置顶、标为已读（跑完了没看、出错了没看的才有）、选择（进选择模式，需求 0088）
-function markGroup(row: RowOf<'conversation'>, ref: ConversationRef): TreeMenuEntry[] {
+// 置顶或取消置顶、标为已读（跑完了没看、出错了没看的才有）、选择（进选择模式，需求 0088；只在列表上）
+function markGroup(
+  row: RowOf<'conversation'>,
+  ref: ConversationRef,
+  surface: MenuSurface,
+): TreeMenuEntry[] {
   const pin = row.isPinned
     ? item('unpinConversation', 'P', { command: 'setPinned', input: { ...ref, isPinned: false } })
     : item('pinConversation', 'P', { command: 'setPinned', input: { ...ref, isPinned: true } });
   const markRead: TreeMenuEntry[] = isUnread(row.state)
     ? [item('markRead', 'U', { command: 'markRead', input: ref })]
     : [];
-  const select = item('selectConversation', 'V', {
-    command: 'startSelection',
-    input: { key: row.key },
-  });
-  return [pin, ...markRead, select];
+  const select: TreeMenuEntry[] =
+    surface === 'list'
+      ? [item('selectConversation', 'V', { command: 'startSelection', input: { key: row.key } })]
+      : [];
+  return [pin, ...markRead, ...select];
 }
 
 // 改名、停止这一轮回复（在跑时）、归档（在跑时是停止并归档…，要先确认）
@@ -160,7 +170,7 @@ function revealGroup(row: RowOf<'conversation'>): TreeMenuEntry[] {
   return [item('revealWorkingFolder', 'F', call)];
 }
 
-function conversationMenu(row: RowOf<'conversation'>): TreeMenuEntry[] {
+function conversationMenu(row: RowOf<'conversation'>, surface: MenuSurface): TreeMenuEntry[] {
   const ref = { hostId: row.hostId, agentId: row.agentId };
   const openInNewCard: TreeCommandCall = {
     command: 'openConversation',
@@ -171,7 +181,7 @@ function conversationMenu(row: RowOf<'conversation'>): TreeMenuEntry[] {
       { ...item('openConversation', 'O', { command: 'openConversation', input: ref }), ...RETURN },
       { ...item('openConversationInNewCard', 'N', openInNewCard), shortcutId: 'openInNewCard' },
     ],
-    markGroup(row, ref),
+    markGroup(row, ref, surface),
     [item('forkConversation', 'D', { command: 'forkConversation', input: ref }), copySubmenu(row)],
     revealGroup(row),
     changeGroup(row, ref),
@@ -242,9 +252,9 @@ function sectionMenu(row: RowOf<'section'>): readonly TreeMenuEntry[] {
 }
 
 /** 一行的右键菜单（悬停的「⋯」开的也是它）；「显示更多」「收起」「暂时为空」、已归档视图的组名没有菜单，是空的。 */
-export function menuOfRow(row: TreeRow): readonly TreeMenuEntry[] {
+export function menuOfRow(row: TreeRow, surface: MenuSurface): readonly TreeMenuEntry[] {
   if (row.kind === 'conversation') {
-    return conversationMenu(row);
+    return conversationMenu(row, surface);
   }
   if (row.kind === 'archived') {
     return archivedMenu(row);

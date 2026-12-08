@@ -17,17 +17,25 @@ const MILLION = 1_000_000;
 // 一万以上不写小数：124k 比 124.3k 好读
 const WHOLE_FROM = 10;
 
-/** 上下文用了多少；引擎没报过用量、没说窗口多大时为 `null`。 */
+/**
+ * 上下文用了多少；引擎没报过用量、没说窗口多大、还一点没用时为 `null`：用量是 0 时画出来只是一个空圈，
+ * 看不出是什么（需求 0137）。
+ */
 export function contextUsageOf(agent: Agent | null): ContextUsage | null {
-  const used = agent?.usage?.contextWindowUsedTokens;
-  const max = agent?.usage?.contextWindowMaxTokens;
-  if (used === undefined || max === undefined || max <= 0) {
+  const used = agent?.usage?.contextWindowUsedTokens ?? 0;
+  const max = agent?.usage?.contextWindowMaxTokens ?? 0;
+  if (max <= 0 || used <= 0) {
     return null;
   }
-  const share = Math.min(1, Math.max(0, used / max));
-  const isFilling = share >= FILLING_FROM;
-  const level = isFilling ? 'filling' : 'calm';
-  return { used, max, share, level: share >= FULL_FROM ? 'full' : level };
+  const share = Math.min(1, used / max);
+  return { used, max, share, level: levelOf(share) };
+}
+
+function levelOf(share: number): ContextUsage['level'] {
+  if (share >= FULL_FROM) {
+    return 'full';
+  }
+  return share >= FILLING_FROM ? 'filling' : 'calm';
 }
 
 function scaled(tokens: number, unit: number, suffix: string): string {
