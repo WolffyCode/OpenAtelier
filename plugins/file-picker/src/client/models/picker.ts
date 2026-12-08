@@ -55,8 +55,9 @@ function command<Input extends z.ZodType>(
   return { input, output: NO_OUTPUT, describe, visibility: 'internal', risk };
 }
 
-// 风险按对应用里的东西有什么影响定（需求 0122）：换看的目录、选中、展开收起、筛选这些只动「怎么看」，停在哪个目录、
-// 看法记进插件状态下次照这个开，也是 read；交出选中路径的 open、confirm 是这次选择的落定，调用方拿去改东西，是 safe
+// 风险按对应用里的东西有什么影响定（需求 0122）：换看的目录、选中、展开收起、筛选这些只动「怎么看」，是 read；换目录
+// 只换看的、不记，停在哪由 confirm 记。看法、排序、隐藏文件、弹框大小记进插件状态下次照这个开，也是「怎么看」，是 read。
+// 交出选中路径的 open、confirm 是这次选择的落定（confirm 还记下停在哪、最近选过的目录），调用方拿去改东西，是 safe
 export const pickerCommands = {
   enter: command(
     'read',

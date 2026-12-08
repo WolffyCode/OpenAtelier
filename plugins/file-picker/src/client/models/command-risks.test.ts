@@ -3,9 +3,9 @@ import { describe, expect, test } from 'vitest';
 import { createPickerModel } from './picker.ts';
 
 // 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定（需求 0122）：只动怎么看的（换看的目录和电脑、
-// 选中、移动焦点、展开收起、筛选、看法和排序、记下要拷要剪的、在文件管理器里显示、取消）是 read，停在哪、看法记进
-// 插件状态也一样；交出选中路径的 open、confirm 是 safe；新建、改名、拷、挪文件是 privileged；移到废纸篓、替换同名项是
-// destructive。每条命令都列在表里，新加的命令没归类就红
+// 选中、移动焦点、展开收起、筛选、看法和排序、记下要拷要剪的、在文件管理器里显示、取消）是 read，换目录只换看的、不记，
+// 看法记进插件状态也算怎么看；交出选中路径的 open、confirm 是 safe（停在哪、最近选过的目录由 confirm 记）；新建、改名、
+// 拷、挪文件是 privileged；移到废纸篓、替换同名项是 destructive。每条命令都列在表里，新加的命令没归类就红
 const EXPECTED_RISKS = {
   enter: 'read',
   goUp: 'read',
