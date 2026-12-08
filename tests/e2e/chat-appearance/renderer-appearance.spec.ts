@@ -85,8 +85,9 @@ const QUESTION = {
   ],
   multiSelect: false,
 };
-// Mermaid 第一次要加载画图的库，慢
+// Mermaid 第一次要加载画图的库，慢；真引擎跑一轮、要批准在机器忙时也要好几秒
 const DIAGRAM_WAIT = { timeout: 20_000 };
+const TURN_WAIT = { timeout: 30_000 };
 
 let markerCount = 0;
 
@@ -106,11 +107,11 @@ async function runCommand(page: Page, card: Locator, command: string): Promise<v
   const marker = nextMarker('RUN');
   bed.environment.fakeModel.script({ whenUserSays: marker, reply: { kind: 'tool-call', command } });
   await typeAndSend(page, `run ${marker}`);
-  await expect(chatDock(page).or(finished)).toBeVisible();
+  await expect(chatDock(page).or(finished)).toBeVisible(TURN_WAIT);
   if (await chatDock(page).isVisible()) {
     await approveOnce(page);
   }
-  await expect(finished).toBeVisible();
+  await expect(finished).toBeVisible(TURN_WAIT);
 }
 
 /** 点开所有折着的工具组和每一行命令，露出测试结果、调用栈和输出。 */
@@ -129,7 +130,7 @@ async function requestCommand(page: Page, command: string): Promise<void> {
   const marker = nextMarker('ECHO');
   bed.environment.fakeModel.script({ whenUserSays: marker, reply: { kind: 'tool-call', command } });
   await typeAndSend(page, `run ${marker}`);
-  await expect(chatDock(page)).toBeVisible();
+  await expect(chatDock(page)).toBeVisible(TURN_WAIT);
 }
 
 /** 让假模型要一次工具（写文件、提问），等请求卡出来。 */
@@ -144,7 +145,7 @@ async function requestTool(
     reply: { kind: 'tool-use', name, input },
   });
   await typeAndSend(page, `ask ${marker}`);
-  await expect(chatDock(page)).toBeVisible();
+  await expect(chatDock(page)).toBeVisible(TURN_WAIT);
 }
 
 /** 一个个摆出渲染器画的样子，每摆好一个调一次 `inspect`。页面要先接上 host（{@link useAppearance}）。 */
@@ -172,7 +173,11 @@ async function visitRendererScenes(page: Page, inspect: Inspect): Promise<void> 
   await requestCommand(page, `echo card >> ${join(project, 'shot.txt')}`);
   await inspect('要运行命令', root);
   await approveOnce(page);
-  const notes = { file_path: join(project, 'notes.md'), content: '# 笔记\n\n- 第一条\n' };
+  // 每次写一个新文件：已有的文件 CLI 要先读过才肯写，不会来要批准
+  const notes = {
+    file_path: join(project, `${nextMarker('NOTES')}.md`),
+    content: '# 笔记\n\n- 第一条\n',
+  };
   await requestTool(page, 'Write', notes);
   await inspect('要写文件', root);
   await approveOnce(page);
