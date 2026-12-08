@@ -117,6 +117,10 @@ const PAIRS: readonly Pair[] = [
     [name, 'code-surface', LARGE],
     [name, 'island', LARGE],
   ]),
+  // 装饰光的三种颜色也拿来给大标题的字上渐变（需求 0149）
+  ['glow-1', 'island', LARGE],
+  ['glow-2', 'island', LARGE],
+  ['glow-3', 'island', LARGE],
 ];
 // 深色是维护者认可的原样，这两对差一点，不改色，单列下限
 const DARK_EXCEPTIONS: ReadonlyMap<string, number> = new Map([
