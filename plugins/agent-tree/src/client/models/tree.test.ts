@@ -657,17 +657,21 @@ describe('分叉、在访达中显示、拷贝', () => {
     });
   });
 
-  test('拷贝：把菜单项带的字原样写进剪贴板，原来的提示不动', async () => {
+  test('拷贝：把菜单项带的字原样写进剪贴板，顶上原来的提示不动', async () => {
     const recording = createRecordingClipboard();
-    const tree = await createTree({ clipboard: recording.clipboard });
+    const failing = fakeFs(new Error('这台电脑暂时不能在访达中显示'));
+    const tree = await createTree({ clipboard: recording.clipboard, fs: failing.service });
+    await tree.dispatch('revealFolder', { hostId: HOST, path: '/repo/repo' });
+    const revealNotice = tree.getState().notice;
+    expect(revealNotice).toMatchObject({ kind: 'revealFailed' });
     await tree.dispatch('copyText', { text: AGENT });
     await tree.dispatch('copyText', { text: '/repo/repo' });
     expect(recording.writes).toEqual([AGENT, '/repo/repo']);
-    expect(tree.getState().notice).toBeNull();
+    expect(tree.getState().notice).toEqual(revealNotice);
   });
 
   test.each(CLIPBOARD_FAILURES)(
-    '拷不进剪贴板（%s）：顶上按失败码说原因，再拷一次照样写',
+    '拷不进剪贴板（%s）：顶上按失败码说原因，再拷一次照样写，提示留着',
     async (code) => {
       const recording = createRecordingClipboard();
       const tree = await createTree({ clipboard: recording.clipboard });
@@ -676,6 +680,8 @@ describe('分叉、在访达中显示、拷贝', () => {
       expect(tree.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
       await tree.dispatch('copyText', { text: AGENT });
       expect(recording.writes).toEqual([AGENT, AGENT]);
+      // 再拷成功了也不清这条提示，跟对话树别的提示一样点「知道了」才关（需求 0123「已定的默认」）
+      expect(tree.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
     },
   );
 
