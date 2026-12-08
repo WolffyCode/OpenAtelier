@@ -136,7 +136,7 @@ export const canvasModel = defineModel({
       output: nothing,
       describe: '临时放大一张卡；cardId 为 null 时还原',
       visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
     mergeCards: {
       input: z.object({
@@ -177,19 +177,20 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    // 切页签、滚动、临时放大只动「怎么看」：当前页签、滚到哪一列存进画布也标 read，只读窗口里改了不存，不吃亏
     activateTab: {
       input: tabTarget,
       output: nothing,
       describe: '切到某个页签',
       visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
     focusTab: {
       input: tabTarget,
       output: nothing,
       describe: '切到某个页签，并让它所在的卡看得见：别的卡临时放大着就先还原放大',
       visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
     moveTab: {
       input: tabTarget.extend({ to: tabDestinationSchema, viewCol: columnSchema }),
@@ -235,7 +236,7 @@ export const canvasModel = defineModel({
       output: nothing,
       describe: '记下滚动画布看到的第一列',
       visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
   },
   create(_ctx: Context, params: CanvasParams) {

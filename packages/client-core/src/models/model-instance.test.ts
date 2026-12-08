@@ -1,4 +1,4 @@
-import { defineModel, z, type Context } from '@openatelier/sdk';
+import { defineModel, z, type CommandContext, type Context } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
 import { createModelInstance, ReadOnlyError } from './model-instance.ts';
@@ -436,5 +436,77 @@ describe('模型实例的持久化和只读', () => {
     isReadOnly = false;
     await model.dispatch('write', { text: '能改了' });
     expect(model.getState()).toEqual({ text: '能改了' });
+  });
+});
+
+function oneCommand(risk: 'read' | 'safe' | 'destructive' | 'privileged') {
+  return {
+    input: z.object({}),
+    output: z.void(),
+    describe: risk,
+    visibility: 'internal',
+    risk,
+  } as const;
+}
+
+// 执行了就把命令名记进状态
+function recordRun(name: string) {
+  return (_input: unknown, self: CommandContext<readonly string[]>): void =>
+    self.setState([...self.getState(), name]);
+}
+
+// 四个等级各一条命令
+const leveledModel = defineModel({
+  type: 'openatelier.test/leveled',
+  params: z.object({}),
+  commands: {
+    look: oneCommand('read'),
+    move: oneCommand('safe'),
+    discard: oneCommand('destructive'),
+    runCode: oneCommand('privileged'),
+  },
+  create(_ctx: Context, _params: Record<string, never>) {
+    const ran: readonly string[] = [];
+    return {
+      state: ran,
+      commands: {
+        look: recordRun('look'),
+        move: recordRun('move'),
+        discard: recordRun('discard'),
+        runCode: recordRun('runCode'),
+      },
+    };
+  },
+});
+
+describe('只读按风险逐级拦（需求 0122）', () => {
+  test.each([
+    { command: 'move', risk: 'safe' },
+    { command: 'discard', risk: 'destructive' },
+    { command: 'runCode', risk: 'privileged' },
+  ] as const)('只读时 $risk 的命令抛 ReadOnlyError、不执行', async ({ command }) => {
+    const model = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_leveled',
+      definition: leveledModel,
+      params: {},
+      isReadOnly: () => true,
+    });
+    await expect(model.dispatch(command, {})).rejects.toThrow(
+      new ReadOnlyError(`现在是只读的，命令 ${command} 不执行`),
+    );
+    expect(model.getState()).toEqual([]);
+  });
+
+  test('只读时 read 的命令照常执行', async () => {
+    const model = await createModelInstance({
+      parent: new RootContext(),
+      id: 'tab_leveled',
+      definition: leveledModel,
+      params: {},
+      isReadOnly: () => true,
+    });
+    await model.dispatch('look', {});
+    expect(model.getState()).toEqual(['look']);
   });
 });

@@ -62,17 +62,6 @@ export interface WorkbenchOptions {
 /** 页签的模型怎么撤：页签关了（存储写完再销毁）、要重建（先把没写的写掉）、整张画布重新读（直接销毁）。 */
 type TabRemoval = 'closed' | 'restart' | 'reload';
 
-/**
- * 只读的页面上照常执行的画布命令：只改这个页面看到的东西（滚到哪一列、哪张卡放大着），不动存下来的布局。
- * 别的画布命令（移动、缩放、新建、关闭、合并、挪页签、改规则）都拒掉，不让用户白改一通又被下一次广播盖掉。
- */
-const CANVAS_COMMANDS_WHEN_READ_ONLY: ReadonlySet<string> = new Set(['scrollTo', 'maximizeCard']);
-/** 只读的页面上照常执行的图标栏命令：切画布，以及只读页自己按存储重新读出来的图标栏换上去。 */
-const CANVAS_LIST_COMMANDS_WHEN_READ_ONLY: ReadonlySet<string> = new Set([
-  'activateCanvas',
-  'loadCanvases',
-]);
-
 /** 新建空白卡片的参数。 */
 export interface CreateBlankCardInput {
   readonly canvasId: CanvasId;
@@ -227,7 +216,6 @@ export class WorkbenchRuntime {
       definition: canvasListModel,
       params: listAtStartup(persistence.workbench.list, options.startupCanvas),
       isReadOnly: () => persistence.isReadOnly(),
-      readOnlyAllowed: CANVAS_LIST_COMMANDS_WHEN_READ_ONLY,
     });
     const runtime = new WorkbenchRuntime(context, {
       canvasList,
@@ -324,7 +312,6 @@ export class WorkbenchRuntime {
       definition: canvasModel,
       params: this.persistence.layoutOf(canvasId),
       isReadOnly: () => this.persistence.isReadOnly(),
-      readOnlyAllowed: CANVAS_COMMANDS_WHEN_READ_ONLY,
     });
     if (this.entries.get(canvasId) !== entry) {
       // 建好之前画布已经删掉或者重新读过了，这个实例没人要

@@ -80,14 +80,14 @@ const QUICK_OPEN_COMMANDS = {
     output: emptyOutput,
     describe: '亮着的那一项往下（正数）或往上挪几项，到头了从另一头接着',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   setHot: {
     input: z.object({ index: z.number().int().nonnegative() }),
     output: emptyOutput,
     describe: '让第 index 项亮着（鼠标移到它上面）',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   choose: {
     input: z.object({

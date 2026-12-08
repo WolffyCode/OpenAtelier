@@ -127,14 +127,17 @@ export const canvasListModel = defineModel({
       output: nothing,
       describe: '切到这张画布',
       visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
     loadCanvases: {
       input: canvasListParamsSchema,
       output: nothing,
-      describe: '整个换成从存储里重新读出来的图标栏：别的页面改了图标栏，或者这个页面接管了编辑',
+      describe:
+        '整个换成从存储里重新读出来的图标栏：别的页面改了图标栏，或者这个页面接管了编辑。传进来的必须就是存储里那一份',
       visibility: 'internal',
-      risk: 'safe',
+      // 标 read 的前提是传进来的就是存储里那一份（现在只有运行时重新读存储后调它），换上去不改存储里的东西。能编辑的
+      // 窗口里传另一份列表进来，变化追踪会照着删画布、写图标栏，那就不是 read 了
+      risk: 'read',
     },
   },
   create(_ctx: Context, params: CanvasListState) {

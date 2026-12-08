@@ -1,3 +1,4 @@
+export { commandRisksOf } from './command-risks.ts';
 export { createTestChatRenderers, type TestChatRenderers } from './chat-renderers.ts';
 export { installTestPlugins, type TestPlugin, type TestPluginModule } from './test-plugins.ts';
 export { testHostReport, testManifestOf } from '@openatelier/client-core';

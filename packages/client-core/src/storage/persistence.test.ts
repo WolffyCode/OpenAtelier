@@ -5,12 +5,14 @@ import {
   defineModel,
   z,
   type CanvasId,
+  type CardId,
   type Context,
   type StartupCanvas,
   type TabId,
 } from '@openatelier/sdk';
 import { Context as RootContext } from 'cordis';
 import { describe, expect, test, vi } from 'vitest';
+import type { CanvasState } from '../models/canvas-state.ts';
 import { ReadOnlyError } from '../models/model-instance.ts';
 import { registerTestCards } from '../runtime/testing.ts';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
@@ -167,6 +169,32 @@ async function writeNote(runtime: WorkbenchRuntime, tabId: TabId, text: string):
 function noteText(runtime: WorkbenchRuntime, tabId: TabId): unknown {
   const content = runtime.tabContent(tabId);
   return content?.status === 'ready' ? content.model.getState() : undefined;
+}
+
+/** 在当前画布上放一张便签卡，再给它加一个空白页签（加的那个是当前页签）。 */
+async function addNoteWithBlankTab(
+  runtime: WorkbenchRuntime,
+): Promise<{ readonly first: TabId; readonly second: TabId }> {
+  const canvasId = activeCanvasOf(runtime);
+  const first = await addNote(runtime, '第一个页签');
+  const card = runtime
+    .canvas(canvasId)
+    ?.getState()
+    .cards.find((each) => each.activeTabId === first);
+  if (card === undefined) {
+    throw new Error('便签卡没放上去');
+  }
+  const { tabId: second } = await runtime.addBlankTab({ canvasId, cardId: card.id });
+  return { first, second };
+}
+
+function activeTabOf(state: CanvasState, cardId: CardId): TabId | undefined {
+  return state.cards.find((card) => card.id === cardId)?.activeTabId;
+}
+
+/** 存储里这张画布的记录；没有时是 `undefined`。 */
+function storedCanvas(shared: Shared, canvasId: CanvasId): unknown {
+  return shared.storage.read().canvases.find((entry) => entry.key === canvasId)?.value;
 }
 
 // 让排着的布局（下一帧）和内容（防抖）都写下去
@@ -513,39 +541,88 @@ describe('多个页面：只有一个能编辑', () => {
     await editor.runtime.dispose();
   });
 
-  test('只读时改布局的命令被拒；滚动、切画布、放大照常', async () => {
+  test('只读时改布局的命令被拒，报只读和命令名；切页签、滚动、切画布、放大照常，什么都不写（需求 0122）', async () => {
     const shared = createShared();
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);
-    await addNote(editor.runtime, '编辑的页面写的');
+    const { first, second } = await addNoteWithBlankTab(editor.runtime);
+    const other = await editor.runtime.createBlankCard({ canvasId, viewCol: 0 });
     await writeEverything(editor.page);
+    const stored = shared.storage.read();
     const viewer = await openPage(shared);
     await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
     const canvas = viewer.runtime.canvas(canvasId);
-    const [card] = canvas?.getState().cards ?? [];
+    const card = canvas?.getState().cards.find((each) => each.tabs.some((tab) => tab.id === first));
     if (canvas === undefined || card === undefined) {
       throw new Error('只读页面上没有卡');
     }
     await expect(
       canvas.dispatch('moveCard', { cardId: card.id, rect: { col: 20, row: 0, w: 8, h: 8 } }),
-    ).rejects.toBeInstanceOf(ReadOnlyError);
+    ).rejects.toThrow(new ReadOnlyError('现在是只读的，命令 moveCard 不执行'));
     await expect(
       canvas.dispatch('closeCard', { cardId: card.id, viewCol: 0 }),
     ).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(viewer.runtime.addBlankTab({ canvasId, cardId: card.id })).rejects.toBeInstanceOf(
+      ReadOnlyError,
+    );
     await expect(
       viewer.runtime.canvasList.dispatch('renameCanvas', { canvasId, name: '改不了' }),
     ).rejects.toBeInstanceOf(ReadOnlyError);
     await expect(
       viewer.runtime.canvasList.dispatch('deleteCanvas', { canvasId }),
     ).rejects.toBeInstanceOf(ReadOnlyError);
-    // 能看、能滚动、能切画布（需求 0004）；放大也只改这个页面看到的东西
+    // 只动「怎么看」的命令标 read，只读时照常（需求 0004、0122）：切页签、滚动、放大、切画布
+    await canvas.dispatch('activateTab', { tabId: first });
+    expect(activeTabOf(canvas.getState(), card.id)).toBe(first);
+    // focusTab 切过去时别的卡临时放大着，先还原放大
+    await canvas.dispatch('maximizeCard', { cardId: other.cardId });
+    await canvas.dispatch('focusTab', { tabId: second });
+    expect(activeTabOf(canvas.getState(), card.id)).toBe(second);
+    expect(canvas.getState().maximizedCardId).toBeNull();
+    await canvas.dispatch('maximizeCard', { cardId: card.id });
+    await canvas.dispatch('activateTab', { tabId: first });
     await expect(canvas.dispatch('scrollTo', { col: SCROLLED_COL })).resolves.toBeUndefined();
-    await expect(canvas.dispatch('maximizeCard', { cardId: card.id })).resolves.toBeUndefined();
+    expect(canvas.getState()).toMatchObject({ scrollCol: SCROLLED_COL, maximizedCardId: card.id });
     await expect(
       viewer.runtime.canvasList.dispatch('activateCanvas', { canvasId }),
     ).resolves.toBeUndefined();
     await writeEverything(viewer.page);
-    expect(shared.storage.read().canvases[0]?.value).toMatchObject({ scrollCol: 0 });
+    expect(shared.storage.read()).toEqual(stored);
+    await editor.runtime.dispose();
+  });
+
+  test('只读时切了画布和页签再接管：图标栏留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）', async () => {
+    const shared = createShared();
+    const editor = await openPage(shared);
+    const canvasId = activeCanvasOf(editor.runtime);
+    const { first, second } = await addNoteWithBlankTab(editor.runtime);
+    // 编辑的页面停在新建的第二张画布上：存储里的当前画布不是有卡的那张
+    const other = await editor.runtime.canvasList.dispatch('createCanvas', {
+      name: '第二张',
+      icon: 'code',
+    });
+    await writeEverything(editor.page);
+    const viewer = await openPage(shared);
+    expect(activeCanvasOf(viewer.runtime)).toBe(other.canvasId);
+    await viewer.runtime.canvasList.dispatch('activateCanvas', { canvasId });
+    await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
+    await viewer.runtime.canvas(canvasId)?.dispatch('activateTab', { tabId: first });
+
+    await viewer.runtime.persistence.takeOver();
+    await settle();
+    expect(viewer.runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
+    expect(activeCanvasOf(viewer.runtime)).toBe(canvasId);
+    await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
+    const canvas = viewer.runtime.canvas(canvasId);
+    const [card] = canvas?.getState().cards ?? [];
+    if (canvas === undefined || card === undefined) {
+      throw new Error('接管后画布上没有卡');
+    }
+    expect(card.activeTabId).toBe(second);
+
+    await canvas.dispatch('activateTab', { tabId: first });
+    await writeEverything(viewer.page);
+    expect(storedCanvas(shared, canvasId)).toMatchObject({ cards: [{ activeTabId: first }] });
     await editor.runtime.dispose();
   });
 
