@@ -18,7 +18,7 @@ const PLUGINS_ROOT = fileURLToPath(new URL('plugins/', REPOSITORY_ROOT));
 const BUNDLED_FILE = fileURLToPath(new URL('plugins/bundled.json', REPOSITORY_ROOT));
 const FIXTURES_ROOT = new URL('tests/fixtures/plugins/', REPOSITORY_ROOT);
 const ENGINE_ID = 'openatelier.engine';
-const EXAMPLE_PLUGIN_DIRECTORIES = ['test-cards', 'test-settings'];
+const FIXTURE_PLUGIN_DIRECTORIES = ['test-cards', 'test-settings'];
 
 // 要的插件接口级别比本机高的第三方插件
 const FUTURE_PLUGIN_ID = 'alice.future';
@@ -42,7 +42,7 @@ await runHostProcess(async () => {
     pluginsRoot: PLUGINS_ROOT,
   });
   const examples = await Promise.all([
-    ...EXAMPLE_PLUGIN_DIRECTORIES.map((name) =>
+    ...FIXTURE_PLUGIN_DIRECTORIES.map((name) =>
       readPluginDirectory(fileURLToPath(new URL(`${name}/`, FIXTURES_ROOT))),
     ),
     readPluginDirectory(DEMO_BACKEND_DIRECTORY),

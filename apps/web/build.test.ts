@@ -59,6 +59,7 @@ describe('浏览器端页面的构建', () => {
       expect(bundle).toContain(marker);
     }
     expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
+    expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
     // 首屏脚本（需求 0103）：<head> 里头一个，在样式和主脚本之前；里面带着贴样式的函数，不引用打包出来的模块
     const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
@@ -86,10 +87,8 @@ describe('浏览器端页面的构建', () => {
 });
 
 // 开发构建同样不能带只为验收公共机制存在的夹具。
-test('开发构建没有卡片和设置夹具，正式构建也没有', async () => {
-  for (const mode of ['development', 'production'] as const) {
-    const { bundle } = await buildPage(mode);
-    expect(bundle).not.toContain('alice.test-cards');
-    expect(bundle).not.toContain('alice.test-settings');
-  }
+test('开发构建没有卡片和设置夹具', async () => {
+  const { bundle } = await buildPage('development');
+  expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
+  expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
 });
