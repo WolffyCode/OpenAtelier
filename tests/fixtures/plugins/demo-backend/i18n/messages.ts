@@ -5,6 +5,10 @@ export const messages = defineMessages({
   'zh-CN': {
     title: '后台计数',
     increment: '加一',
+    copyCount: '拷贝计数',
+    copyUnavailable: '当前页面不能写剪贴板',
+    copyDenied: '拷贝被拒绝，请检查剪贴板权限并重新点击',
+    copyFailed: '拷贝失败，请重试',
     connecting: '正在连接 host…',
     offline: '与 host 的连接已断开，等待重连',
     rejected: 'host 拒绝了连接，请检查凭据或协议版本',
@@ -16,6 +20,10 @@ export const messages = defineMessages({
   en: {
     title: 'Host counter',
     increment: 'Increment',
+    copyCount: 'Copy count',
+    copyUnavailable: 'Clipboard writing is unavailable on this page',
+    copyDenied: 'Copy was denied. Check clipboard permissions and click again',
+    copyFailed: 'Copy failed. Please try again',
     connecting: 'Connecting to host…',
     offline: 'Disconnected from host; waiting to reconnect',
     rejected: 'The host rejected the connection; check credentials or protocol version',

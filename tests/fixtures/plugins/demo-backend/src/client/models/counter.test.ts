@@ -7,7 +7,7 @@ import {
   type HostConnections,
   type TopicSink,
 } from '@openatelier/sdk';
-import { createFakeService, createTestModel } from '@openatelier/testkit';
+import { createFakeService, createRecordingClipboard, createTestModel } from '@openatelier/testkit';
 import { expect, test, vi } from 'vitest';
 import { counterContract } from '../../shared/index.ts';
 import { counterModel } from './counter.ts';
@@ -187,3 +187,70 @@ test.each<HostConnectionState>(['connecting', 'offline', 'rejected'])(
     await model.dispose();
   },
 );
+
+test('拷贝计数经模型写入当前显示值，不调后台加一', async () => {
+  const environment = testHosts();
+  environment.setCount(42);
+  const recording = createRecordingClipboard();
+  const model = await createTestModel(
+    counterModel,
+    { hostId },
+    { hosts: environment.hosts, clipboard: recording.clipboard },
+  );
+  try {
+    await vi.waitFor(() => expect(model.getState().count).toBe(42));
+    await model.dispatch('copyCount', {});
+    expect(recording.writes).toEqual(['42']);
+    expect(model.getState()).toMatchObject({ count: 42, copyFailure: null });
+  } finally {
+    await model.dispose();
+  }
+});
+
+test.each(['UNAVAILABLE', 'PERMISSION_DENIED'] as const)(
+  '拷贝失败 %s 显示原因，再点成功后清掉',
+  async (code) => {
+    const environment = testHosts();
+    const recording = createRecordingClipboard();
+    const model = await createTestModel(
+      counterModel,
+      { hostId },
+      { hosts: environment.hosts, clipboard: recording.clipboard },
+    );
+    try {
+      await vi.waitFor(() => expect(model.getState().count).toBe(0));
+      recording.failNext(code);
+      await model.dispatch('copyCount', {});
+      expect(model.getState().copyFailure).toBe(code);
+      await model.dispatch('copyCount', {});
+      expect(model.getState().copyFailure).toBeNull();
+      expect(recording.writes).toEqual(['0', '0']);
+    } finally {
+      await model.dispose();
+    }
+  },
+);
+
+test('没有计数时不写剪贴板；未知平台失败明确留在模型里', async () => {
+  const environment = testHosts();
+  const clipboard = {
+    writeText: vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValue(new RemoteError({ code: 'INTERNAL', message: '平台失败' })),
+  };
+  const model = await createTestModel(
+    counterModel,
+    { hostId },
+    { hosts: environment.hosts, clipboard },
+  );
+  try {
+    await vi.waitFor(() => expect(model.getState().count).toBe(0));
+    await model.dispatch('copyCount', {});
+    expect(model.getState().copyFailure).toBe('INTERNAL');
+    environment.setInfo({ state: 'offline' });
+    await model.dispatch('copyCount', {});
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1);
+  } finally {
+    await model.dispose();
+  }
+});

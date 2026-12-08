@@ -6,6 +6,7 @@ import {
   pluginLinkOf,
   z,
   type CommandContext,
+  type ErrorCode,
   type Context,
   type HostRef,
   type HostConnectionState,
@@ -23,6 +24,7 @@ export interface CounterState {
   readonly pageContract: number;
   readonly hostContract: number | null;
   readonly hasFailure: boolean;
+  readonly copyFailure: ErrorCode | null;
 }
 
 function connectionStateOf(ctx: Context, params: HostRef) {
@@ -45,6 +47,13 @@ export const counterModel = defineModel({
   type: counterContract.name,
   params: z.object({ hostId: hostIdSchema }),
   commands: {
+    copyCount: {
+      input: z.object({}),
+      output: z.void(),
+      visibility: 'internal',
+      risk: 'safe',
+      describe: '把当前显示的计数拷贝到系统剪贴板',
+    },
     increment: {
       input: z.object({}),
       output: z.object({}),
@@ -58,6 +67,7 @@ export const counterModel = defineModel({
     const state: CounterState = {
       count: null,
       hasFailure: false,
+      copyFailure: null,
       ...connectionStateOf(ctx, params),
     };
     return {
@@ -89,6 +99,21 @@ export const counterModel = defineModel({
         });
       },
       commands: {
+        copyCount: async (_input, self) => {
+          const { count } = self.getState();
+          if (count === null) {
+            return;
+          }
+          try {
+            await ctx.clipboard.writeText(String(count));
+            self.setState({ ...self.getState(), copyFailure: null });
+          } catch (error) {
+            if (!(error instanceof RemoteError)) {
+              throw error;
+            }
+            self.setState({ ...self.getState(), copyFailure: error.code });
+          }
+        },
         increment: async (_input, self) => {
           try {
             await proxy.call('increment', params);
