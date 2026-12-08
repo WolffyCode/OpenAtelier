@@ -248,6 +248,7 @@ export {
   type TopicSink,
   type TopicSubscription,
 } from './remote.ts';
+export { shortPathOf, type PathBases } from './short-path.ts';
 export {
   checkEntryName,
   copyName,

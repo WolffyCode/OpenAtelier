@@ -8,6 +8,10 @@ import type { ReleaseChannel } from './version.ts';
  *
  * 什么时候加一：追加了任何一样（新服务或登记位置、新贡献种类、清单的新可选字段、`ctx.app` / `ctx.self` 的新字段）；
  * 删了、改了也加一，并把 {@link PLUGIN_API_MIN_LEVEL} 抬到新级别。
+ *
+ * 第一次合到 beta 之前冻结在 1，追加导出也不加（需求 0142 定）：那之前只有出厂插件，没有按级别装的外置插件，
+ * 加一只会逼着每个出厂插件一起改 `engines.api`，什么也挡不住。合 beta 前把级别定下来（docs/development.md
+ * 「分支和发布」），从那以后照上面的规矩加。
  */
 export const PLUGIN_API_LEVEL = 1;
 
@@ -38,9 +42,10 @@ const CLIENT: readonly PluginSide[] = ['client'];
 const HOST: readonly PluginSide[] = ['host'];
 
 /**
- * 插件能 `inject` 的服务，唯一出处。只追加：加一项就把 {@link PLUGIN_API_LEVEL} 加一，`since` 写新级别；不删不改，
- * 真要删改照接口级别的规矩走。加载器和合规检查都读它：`inject` 了表外的名字是写错了；表里有、本机没提供的，插件等着、
- * 状态写「等待服务」。可选的服务用 cordis 的可选注入（`{ 名字: { required: false } }`），插件自己判断有没有。
+ * 插件能 `inject` 的服务，唯一出处。只追加：加一项照 {@link PLUGIN_API_LEVEL} 的规矩定级别，`since` 写加完以后的
+ * 级别；不删不改，真要删改照接口级别的规矩走。加载器和合规检查都读它：`inject` 了表外的名字是写错了；表里有、
+ * 本机没提供的，插件等着、状态写「等待服务」。可选的服务用 cordis 的可选注入（`{ 名字: { required: false } }`），
+ * 插件自己判断有没有。
  */
 export const PLUGIN_SERVICES = {
   components: {
