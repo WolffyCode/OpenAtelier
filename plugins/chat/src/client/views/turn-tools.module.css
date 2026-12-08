@@ -8,19 +8,19 @@
   align-items: center;
   gap: 5px;
   flex: none;
-  height: 22px;
+  height: calc(var(--oa-row) - 8px);
   padding: 0 7px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--oa-fg-xmuted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   cursor: pointer;
 }
 
 .quietButton:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 
@@ -49,7 +49,7 @@
 .menuNote {
   padding: 5px 9px 7px;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
 }
 
 .menuItem {
@@ -62,14 +62,14 @@
   background: none;
   color: var(--oa-fg);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--oa-text-sm);
   text-align: left;
   cursor: pointer;
 }
 
 .menuItem:hover,
 .menuItem:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--oa-wash-2);
 }
 
 .menuItem > svg {
@@ -80,7 +80,7 @@
   min-width: 190px;
   max-width: 320px;
   padding: 11px 14px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .panelTitle {
@@ -95,9 +95,9 @@
 .panelSection {
   margin: 10px 0 4px;
   padding-top: 9px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--oa-wash-2);
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
 }
 
 .metrics {
@@ -142,8 +142,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: min(28px, calc(var(--oa-row) - 2px));
+  height: min(28px, calc(var(--oa-row) - 2px));
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -153,7 +153,7 @@
 }
 
 .ring:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--oa-wash-2);
 }
 
 .filling {
@@ -171,7 +171,7 @@
 }
 
 .ringTrack {
-  stroke: #444c58;
+  stroke: var(--oa-wash-4);
 }
 
 .ringFill {
@@ -215,8 +215,8 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #c9d1dc;
-  font: 12px/1.5 var(--oa-font-code);
+  color: var(--oa-code-fg);
+  font: var(--oa-text-xs) / 1.5 var(--oa-font-code);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -224,7 +224,7 @@
 .workTime {
   flex: none;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   font-variant-numeric: tabular-nums;
 }
 

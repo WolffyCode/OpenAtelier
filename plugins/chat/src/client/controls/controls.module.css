@@ -11,14 +11,14 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 28px;
+  height: calc(var(--oa-row) - 2px);
   padding: 0 8px;
   border: 0;
   border-radius: 8px;
   background: none;
-  color: #c5cad3;
+  color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -30,14 +30,14 @@
 
 .control:hover,
 .control[aria-expanded='true'] {
-  background: #333943;
+  background: var(--oa-hover);
   color: var(--oa-fg);
 }
 
 .danger,
 .danger:hover {
-  background: rgba(247, 121, 109, 0.12);
-  color: #ff9d92;
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
 }
 
 /* 四段是一个按钮：模型名最亮，别的灰，中间小圆点隔开 */
@@ -46,15 +46,15 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  height: 28px;
+  height: calc(var(--oa-row) - 2px);
   border-radius: 9px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   transition: background 0.18s;
 }
 
 .segments:hover,
 .segments:has([aria-expanded='true']) {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--oa-wash-2);
 }
 
 .segment {
@@ -64,7 +64,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 28px;
+  height: calc(var(--oa-row) - 2px);
   padding: 0 7px;
   border: 0;
   border-radius: 8px;
@@ -89,7 +89,7 @@
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: #59616e;
+  background: var(--oa-fg-xmuted);
   content: '';
   transform: translateY(-50%);
 }
@@ -102,13 +102,13 @@
 }
 
 .strength {
-  color: #c5cad3;
+  color: var(--oa-fg-muted);
 }
 
 .segment:hover,
 .segment[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: var(--oa-wash-3);
+  color: var(--oa-fg);
 }
 
 .modelName {
@@ -125,8 +125,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #61afef;
-  box-shadow: 0 0 0 2px #23272e;
+  background: var(--oa-link);
+  box-shadow: 0 0 0 2px var(--oa-field);
   content: '';
 }
 
@@ -141,7 +141,7 @@
 .bars i {
   width: 3px;
   border-radius: 1px;
-  background: #545c68;
+  background: var(--oa-wash-4);
 }
 
 .bars .filled {
