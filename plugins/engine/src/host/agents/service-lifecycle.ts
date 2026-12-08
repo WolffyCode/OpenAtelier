@@ -108,15 +108,24 @@ export class ServiceLifecycle implements SessionSource {
   }
 
   private async apply(state: EngineRuntimeState, generation: number): Promise<void> {
-    await this.dropSession();
-    if (state.status === 'reconnecting' && this.reported.available) {
+    const isQuietReconnect = state.status === 'reconnecting' && this.reported.available;
+    // 先开静默期再扔旧会话：中间进来的调用要么还拿到旧会话，要么排进静默期等新的，不会在报着可用时回不可用
+    if (isQuietReconnect) {
       this.beginQuiet();
+    }
+    await this.dropSession();
+    if (isQuietReconnect) {
       return;
     }
     if (state.status !== 'running') {
       this.report(UNAVAILABLE_STATUS[state.status]);
       return;
     }
+    await this.openSession(generation);
+  }
+
+  // 引擎连上了：建新会话，静默期里等着的调用交给它，再报可用
+  private async openSession(generation: number): Promise<void> {
     const session = await EngineSession.start(this.options.connect(), {
       log: this.options.log,
       privateRoot: this.options.privateRoot,
@@ -138,7 +147,12 @@ export class ServiceLifecycle implements SessionSource {
     this.report(AVAILABLE);
   }
 
+  // 已经在静默期里就沿用它（原来的截止时刻、原来等着的调用）：上一次「连上」还在建会话时又断了，那次「连上」作废，
+  // 这一次断开接着算，另开一个会把前面等着的调用和计时器丢下
   private beginQuiet(): void {
+    if (this.quiet !== undefined) {
+      return;
+    }
     const timer = setTimeout(() => this.report(CRASHED), RECONNECT_QUIET_MS);
     this.quiet = { waiters: [], timer };
   }

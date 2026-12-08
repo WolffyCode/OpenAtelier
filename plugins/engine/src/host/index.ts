@@ -76,7 +76,10 @@ export function apply(ctx: Context): void {
     previousState = state;
     lifecycle.update(state);
   });
-  runtime.start().catch((error: unknown) => logger.error('内部引擎没起来', String(error)));
+  // 起不来（版本对不上）由上面的状态日志记成错误；第一次连上之前就被停了是正常收尾。这里只留个调试记录
+  runtime
+    .start()
+    .catch((error: unknown) => logger.debug('内部引擎第一次启动没成：%s', String(error)));
   ctx.effect(
     () => async () => {
       unsubscribe();

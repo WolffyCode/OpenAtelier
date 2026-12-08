@@ -12,10 +12,16 @@ import {
   waitUntil,
   type IsolatedEnvironment,
 } from '@openatelier/testkit/node';
+import { processesOfEngine } from '../src/host/runtime/engine-process.ts';
 import type { EngineRuntime, EngineRuntimeState } from '../src/host/runtime/engine-runtime.ts';
 import { isProcessAlive, listProcesses } from '../src/host/runtime/process-tree.ts';
 import { engineHomeIn } from './support/engine-home-in.ts';
-import { startEngine, type EngineSession } from './support/engine-session.ts';
+import {
+  createConversation,
+  startEngine,
+  waitForTurnEnd,
+  type EngineSession,
+} from './support/engine-session.ts';
 import { engineTree } from './support/processes.ts';
 
 // 引擎写在自己数据目录里的日志，和它记「有客户端连上来了」那一行
@@ -23,6 +29,10 @@ const ENGINE_LOG_FILE = 'daemon.log';
 const HELLO_MESSAGE = 'Client connected via hello';
 const HOST_CLIENT_PREFIX = 'openatelier-host';
 const helloLineSchema = z.object({ msg: z.string(), clientId: z.string(), resumed: z.boolean() });
+const HELD_MARK = 'MARK_HELD_ACROSS_RECONNECT';
+const HELD_REPLY = 'an answer that waits for the reconnect';
+// 起引擎时也要在这么久里连上：冷启动两三秒，忙时会慢些，留足余地；又要比默认的 60 秒短得多，用例才跑得快
+const STUCK_CONNECT_TIMEOUT_MS = 10_000;
 
 let environment: IsolatedEnvironment;
 let session: EngineSession;
@@ -73,6 +83,17 @@ async function hostHellos(): Promise<z.output<typeof helloLineSchema>[]> {
     );
 }
 
+/** 停住 daemon，让客户端的存活检查掐断连接（连着两个 5 秒的窗口收不到任何回音），等运行时进「重连中」。 */
+async function cutConnectionByStopping(
+  runtime: EngineRuntime,
+  daemonPid: number,
+  states: readonly EngineRuntimeState[],
+): Promise<void> {
+  process.kill(daemonPid, 'SIGSTOP');
+  runtime.client.ensureConnected({ verify: true });
+  await waitForStatus(states, 'reconnecting');
+}
+
 async function expectEngineUsable(runtime: EngineRuntime): Promise<void> {
   const { workspace } = await runtime.client.openProject(environment.projectDirectory);
   expect(workspace).toBeDefined();
@@ -99,29 +120,76 @@ describe('连接断了重连', () => {
 
   // 12-08 那次是引擎那一侧心跳租约到期关的连接；这里让 daemon 停住、客户端自己的存活检查掐断它，引擎那边留下的
   // 是同一种状态：daemon 还是那个，旧会话没人接、在等重连
-  test('daemon 还活着、连接被掐断：连回同一个 daemon，调用照常', async () => {
+  test('daemon 还活着、连接被掐断：连回同一个 daemon；断开时正在跑的回合接着跑完，条目不重复不缺', async () => {
     const { runtime } = session;
     const daemonPid = await daemonPidOf(runtime.supervisorPid ?? 0);
+    const { workspace } = await runtime.client.openProject(environment.projectDirectory);
+    const held = environment.fakeModel.script({
+      whenUserSays: HELD_MARK,
+      reply: { kind: 'text', text: HELD_REPLY },
+      isHeld: true,
+    });
+    const agentId = await createConversation(runtime.client, {
+      workspaceId: workspace?.id ?? '',
+      cwd: environment.projectDirectory,
+      provider: 'claude',
+      prompt: `long turn ${HELD_MARK}`,
+    });
+    await held.taken;
     const states = recordStates(runtime);
 
-    process.kill(daemonPid, 'SIGSTOP');
     try {
-      // 存活检查连着两个 5 秒的窗口收不到任何回音就掐断
-      runtime.client.ensureConnected({ verify: true });
-      await waitForStatus(states, 'reconnecting');
+      await cutConnectionByStopping(runtime, daemonPid, states);
     } finally {
       process.kill(daemonPid, 'SIGCONT');
     }
     await waitForStatus(states, 'running');
+    held.release();
+    await waitForTurnEnd(runtime.client, agentId);
 
     expect(states.map((state) => state.status)).toEqual(['reconnecting', 'running']);
     expect(await daemonPidOf(runtime.supervisorPid ?? 0)).toBe(daemonPid);
-    await expectEngineUsable(runtime);
+    const page = await runtime.client.fetchAgentTimeline(agentId, {
+      direction: 'tail',
+      limit: 200,
+    });
+    const items = page.entries.map((entry) => entry.item);
+    const userTexts = items.flatMap((item) => (item.type === 'user_message' ? [item.text] : []));
+    const replyTexts = items.flatMap((item) =>
+      item.type === 'assistant_message' ? [item.text] : [],
+    );
+    expect(userTexts).toHaveLength(1);
+    expect(userTexts[0]).toContain(HELD_MARK);
+    expect(replyTexts.join('')).toBe(HELD_REPLY);
     // 旧会话还在等接回：连回来的是一个新标识、开的新会话，没有接回旧的
     const hellos = await hostHellos();
     expect(hellos.length).toBeGreaterThanOrEqual(2);
     expect(hellos.filter((hello) => hello.resumed)).toEqual([]);
     expect(new Set(hellos.map((hello) => hello.clientId)).size).toBe(hellos.length);
+  });
+
+  test('daemon 卡住、一直连不上：到了连接时限当崩了重起，supervisor 换一个，旧进程树（含停住的 daemon）都清掉', async () => {
+    const other = await createIsolatedEnvironment();
+    const stuck = await startEngine(other, { connectTimeoutMs: STUCK_CONNECT_TIMEOUT_MS });
+    try {
+      const { runtime } = stuck;
+      const supervisorPid = runtime.supervisorPid ?? 0;
+      const daemonPid = await daemonPidOf(supervisorPid);
+      const oldTree = [supervisorPid, ...(await engineTree(supervisorPid)).map(({ pid }) => pid)];
+      const states = recordStates(runtime);
+
+      await cutConnectionByStopping(runtime, daemonPid, states);
+      await waitForStatus(states, 'running');
+
+      const statuses = states.map((state) => state.status);
+      expect(statuses).toEqual(['reconnecting', 'restarting', 'starting', 'running']);
+      expect(states[1]?.error).toContain('没连上');
+      expect(runtime.supervisorPid).not.toBe(supervisorPid);
+      expect(oldTree.filter(isProcessAlive)).toEqual([]);
+    } finally {
+      await stuck.runtime.stop();
+      await other.dispose();
+    }
   });
 
   test('重连中停引擎：照常停干净，停完不再连', async () => {
@@ -136,5 +204,7 @@ describe('连接断了重连', () => {
 
     expect(states.map((state) => state.status)).toEqual(['reconnecting', 'stopping', 'stopped']);
     expect([supervisorPid, ...tree].filter(isProcessAlive)).toEqual([]);
+    // 重连期间 supervisor 起的新 daemon 不在上面那棵树里：按引擎数据目录再认一遍，照起引擎前清遗留的规矩
+    expect(await processesOfEngine(engineHomeIn(environment.openatelierHome))).toEqual([]);
   });
 });

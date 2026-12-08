@@ -9,6 +9,7 @@ import { RECONNECT_QUIET_MS, ServiceLifecycle } from './service-lifecycle.ts';
 
 const AVAILABLE: ServiceStatus = { available: true };
 const CRASHED: ServiceStatus = { available: false, reason: 'crashed' };
+const DISABLED: ServiceStatus = { available: false, reason: 'disabled' };
 const NOT_READY = { code: 'UNAVAILABLE' };
 
 function recordingService() {
@@ -168,6 +169,23 @@ describe('跟引擎的连接断了、在重连', () => {
     expect(statuses.slice(statusesBefore)).toEqual([CRASHED, AVAILABLE]);
   });
 
+  // 「连上」那一次还在建会话时又断了：它过期作废，第二次断开要沿用第一次的静默期，不能另开一个把前面的丢下
+  test('连着断两次、中间没等处理完：沿用第一次的静默期，等着的调用拿到最后的新会话，过后不多报「崩了」', async () => {
+    const { lifecycle, statuses, statusesBefore } = await runningLifecycle();
+    lifecycle.update(state('reconnecting'));
+    await lifecycle.settled();
+    const waiting = lifecycle.session();
+
+    lifecycle.update(state('running'));
+    lifecycle.update(state('reconnecting'));
+    lifecycle.update(state('running'));
+    await lifecycle.settled();
+
+    expect(await waiting).toBe(await lifecycle.session());
+    await vi.advanceTimersByTimeAsync(RECONNECT_QUIET_MS);
+    expect(statuses.slice(statusesBefore)).toEqual([CRASHED, AVAILABLE]);
+  });
+
   test('重连中引擎被停：马上报「被关掉」，等着的调用回 UNAVAILABLE', async () => {
     const { lifecycle, statuses, statusesBefore } = await runningLifecycle();
 
@@ -178,7 +196,7 @@ describe('跟引擎的连接断了、在重连', () => {
     await lifecycle.settled();
 
     expect(await waiting).toMatchObject(NOT_READY);
-    expect(statuses.slice(statusesBefore)).toEqual([{ available: false, reason: 'disabled' }]);
+    expect(statuses.slice(statusesBefore)).toEqual([DISABLED]);
     await vi.advanceTimersByTimeAsync(RECONNECT_QUIET_MS);
     expect(statuses.slice(statusesBefore)).toHaveLength(1);
   });

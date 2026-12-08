@@ -44,6 +44,15 @@ describe('引擎状态变化记哪些日志', () => {
     expect(engineStateLogOf(state('starting'), state('running'))).toBeUndefined();
   });
 
+  test('版本对不上、起不来了：记一行错误，带原因', () => {
+    const line = engineStateLogOf(
+      state('starting', { restartAttempt: 1 }),
+      state('failed', { error: '引擎报的版本是 0.0.1，装好的是 0.0.2，不接' }),
+    );
+    expect(line?.level).toBe('error');
+    expect(line?.message).toContain('0.0.1');
+  });
+
   test('别的变化不记：起、停、重起前转回启动中', () => {
     expect(engineStateLogOf(state('stopped'), state('starting'))).toBeUndefined();
     expect(engineStateLogOf(state('running'), state('stopping'))).toBeUndefined();

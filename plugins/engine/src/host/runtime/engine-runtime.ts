@@ -43,6 +43,11 @@ export interface EngineRuntimeOptions {
   readonly enginePackage?: EnginePackage;
   /** 每次起引擎前取一次自己配的模型提供方（需求 0066），所以改了重启引擎就生效；不给就是没有。 */
   readonly customProviders?: () => Promise<Readonly<Record<string, EngineProviderOverride>>>;
+  /**
+   * 连引擎最多等多久（起引擎时等它开始监听、连接断了时等它接回），超过就当崩了重起；默认 60 秒。每次握手也不超过它。
+   * 测试经它把「引擎进程活着却一直连不上」缩短到几秒。
+   */
+  readonly connectTimeoutMs?: number;
 }
 
 /** 引擎握手报的版本跟装好的包对不上：可能连上了一个残留的旧引擎。 */
@@ -66,8 +71,11 @@ const RESTART_MAX_DELAY_MS = 30_000;
 // 跑满这么久再崩，算一次新的故障，重启间隔从头算
 const STABLE_RUN_MS = RESTART_MAX_DELAY_MS;
 // 冷启动实测 2 秒左右能连（19 个内置插件每次都要编译），机器忙时会慢很多；连接断了重连也以它为限，
-// 进程活着却这么久都连不上，多半卡死了，当崩了重起
+// 进程活着却这么久都连不上，多半卡死了，当崩了重起。到点前开始的最后一次连接还要等它握手超时，所以最长约
+// 60 + 15 秒
 const CONNECT_TIMEOUT_MS = 60_000;
+// 每次握手最多等多久：照引擎客户端自己的默认
+const HANDSHAKE_TIMEOUT_MS = 15_000;
 const CONNECT_RETRY_MS = 200;
 const INITIAL_STATE: EngineRuntimeState = {
   status: 'stopped',
@@ -216,7 +224,8 @@ export class EngineRuntime {
     prepared: PreparedEngineHome,
     engineProcess: EngineProcess,
   ): Promise<EngineClient> {
-    const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+    const timeoutMs = this.#options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
+    const deadline = Date.now() + timeoutMs;
     for (;;) {
       if (engineProcess.hasExited || this.#isStopRequested) {
         const reason = engineProcess.exitDescription || '被要求停止';
@@ -231,6 +240,7 @@ export class EngineRuntime {
         clientType: 'cli',
         password: prepared.password,
         reconnect: { enabled: false },
+        connectTimeoutMs: Math.min(timeoutMs, HANDSHAKE_TIMEOUT_MS),
       });
       try {
         await client.connect();
@@ -238,7 +248,7 @@ export class EngineRuntime {
       } catch (error) {
         await client.close();
         if (Date.now() > deadline) {
-          throw new Error(`引擎 ${CONNECT_TIMEOUT_MS} 毫秒内没连上`, { cause: error });
+          throw new Error(`引擎 ${timeoutMs} 毫秒内没连上`, { cause: error });
         }
       }
       await sleep(CONNECT_RETRY_MS);
