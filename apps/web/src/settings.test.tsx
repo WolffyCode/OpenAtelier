@@ -25,10 +25,17 @@ function tabButton(title: string) {
     .getByRole('button', { name: new RegExp(`^${title}`) });
 }
 
+const SETTINGS_ROW = '[data-settings-row]';
+
+/** 里面这个元素所在的那一行设置（或表里的一行）。 */
+function settingsRowAround(inside: Element): Element | null {
+  return inside.closest(SETTINGS_ROW);
+}
+
 /** 一行设置的整行文字，按行名找。 */
 function rowText(cardTitle: string, rowTitle: string): string | null | undefined {
-  const title = card(cardTitle).getByText(rowTitle, { exact: true }).element();
-  return title.closest('[data-settings-row]')?.textContent;
+  return settingsRowAround(card(cardTitle).getByText(rowTitle, { exact: true }).element())
+    ?.textContent;
 }
 
 /** 「快捷键」里一处的表上，一条的键那一格（点它展开改键），按名字找。 */
@@ -178,46 +185,38 @@ describe('系统的设置页签（需求 0048）', () => {
   });
 });
 
-const REVEAL_FAILED = 'reveal 出错了';
-
-/** 外壳把 reveal 的错吞掉、只记日志（`revealIn`），被拒了界面上看不出来：从日志里找。 */
-function revealFailures(root: Awaited<ReturnType<typeof openSettings>>['root']): readonly string[] {
+/**
+ * 记下的 error 级日志。外壳把 reveal 的错吞掉、只记日志（`revealIn`），被拒了界面上看不出来；不按外壳的文案挑，
+ * 这条流程里正常时一条 error 都没有。
+ */
+function errorLogs(root: Awaited<ReturnType<typeof openSettings>>['root']): readonly string[] {
   return root.logger.buffer
     .filter((message) => message.type === 'error')
-    .map((message) => String(message.args[0]))
-    .filter((text) => text.includes(REVEAL_FAILED));
+    .map((message) => String(message.args[0]));
 }
 
-/** 一行设置（或表里的一行）此刻在不在亮：reveal 收下提示，那一行会滚出来、亮一下。 */
-function isFlashing(row: Element | null | undefined): boolean {
+/** 里面这个元素所在的那一行此刻在不在亮：reveal 收下提示，那一行会滚出来、亮一下。 */
+function isFlashing(inside: Element): boolean {
+  const row = settingsRowAround(inside);
   return row instanceof HTMLElement && row.getAnimations().length > 0;
 }
 
-function settingsRowOf(cardTitle: string, rowTitle: string): Element | null | undefined {
-  return card(cardTitle)
-    .getByText(rowTitle, { exact: true })
-    .element()
-    .closest('[data-settings-row]');
-}
-
 describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117）', () => {
-  test('搜索跳到一行、往右开卡、点插件开详情、别处带多余字段打开到一处：reveal 一次都没被拒，带了行的那一行亮了', async () => {
+  test('搜索跳到一行、往右开卡、点插件开详情、别处带多余字段打开到一处：没记下一条错误（reveal 一次都没被拒），带了行的那一行亮了', async () => {
     const { root } = await openSettings();
     // 搜索：path 是空的，提示交给起始那张卡，target 是起始卡的 {}
     await userEvent.fill(searchBox, '许可证');
     await expect.element(card('搜索结果').getByText('许可证', { exact: true })).toBeVisible();
     await userEvent.keyboard('{Enter}');
-    await expect.poll(() => isFlashing(settingsRowOf('通用', '许可证'))).toBe(true);
+    await expect
+      .poll(() => isFlashing(card('通用').getByText('许可证', { exact: true }).element()))
+      .toBe(true);
 
     // 搜索：path 走到一处的表，target 是 { owner }，提示是 { row }
     await userEvent.fill(searchBox, '⌘W');
     await expect.element(card('搜索结果').getByText('快捷键 › 外壳')).toBeVisible();
     await userEvent.keyboard('{Enter}');
-    await expect
-      .poll(() =>
-        isFlashing(shortcutRow('外壳', '关页签').element().closest('[data-settings-row]')),
-      )
-      .toBe(true);
+    await expect.poll(() => isFlashing(shortcutRow('外壳', '关页签').element())).toBe(true);
 
     // 设置里的卡往右开：速查点一处（提示是 null）、「插件」列表点一个插件开详情（target 是 { id }）
     await userEvent.click(card('快捷键').getByRole('button', { name: PICKER, exact: true }));
@@ -236,12 +235,8 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
       ],
       hints: { row: 'shell:closeTab' },
     });
-    await expect
-      .poll(() =>
-        isFlashing(shortcutRow('外壳', '关页签').element().closest('[data-settings-row]')),
-      )
-      .toBe(true);
-    expect(revealFailures(root)).toEqual([]);
+    await expect.poll(() => isFlashing(shortcutRow('外壳', '关页签').element())).toBe(true);
+    expect(errorLogs(root)).toEqual([]);
   });
 });
 
