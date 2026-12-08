@@ -74,7 +74,8 @@ const persistedSchema = z.object({
   expandedKeys: z.array(z.string()),
   // 后加的两项：以前存下来的没有它们
   dismissedSubagentIds: z.array(z.string()).default([]),
-  // 读的时候宽容：这一项写坏了只当没记（按 params 认），不连累整份存档读不出来；写的时候照 schema 严格
+  // 读的时候宽容：这一项写坏了只当没记（按 params 认），不连累整份存档读不出来。写存档时框架也用这份 schema 校验，
+  // .catch 一样生效，写的那份对不对由类型保证（savedConversationOf 按类型拼）
   savedConversation: savedConversationSchema.nullable().catch(null),
 });
 
