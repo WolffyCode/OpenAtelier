@@ -1,7 +1,7 @@
 // 文件服务的性能基准（需求 0031）：在进程内的 host 上经协议帧量 fs.list、fs.watchDir，时间从发请求算到收到回复，
 // 事件循环的阻塞就是 host 自己的。要独占机器，不进 pnpm test 和任何门禁：pnpm test:perf 在机器空闲时跑，
 // 量到的数记在每条用例的注解里（输出里看得到），抄进需求文档的验收记录。
-import { rm, writeFile } from 'node:fs/promises';
+import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { setFlagsFromString } from 'node:v8';
@@ -34,6 +34,19 @@ const FIND_QUERIES = [
   'r-08/file-1',
 ];
 const FIND_ROUNDS = 5;
+// 需求 0121：开监听 500 毫秒后在旁边从头建一份清单换上，这期间的查询照用旧的、不等它。量建好以后 1.5 秒（盖住对账和
+// 它建完）里连着查的最慢一次；30 万项是清单的上限，299 个文件夹各 1000 个文件，加上文件夹本身刚好不超
+// 最慢一次的上限：0076 单次查询 p95 门槛（50 毫秒）的 3 倍，留给机器忙时的抖动（负载 8～17 时实测最慢 17～71 毫秒）；
+// 对账要是挡查询（整份重建期间查询等它），10 万项上这一次就要 200 毫秒以上
+const AFTER_BUILD_WINDOW_MS = 1500;
+const AFTER_BUILD_SLOWEST_MS = 150;
+// 30 万项的首次结果不超过「同一棵树直接递归列一遍」的这么多倍。实测 30 万项：机器较空时不对账 0.46～0.52 倍、现在的做法
+// （首份建好再开建对账那份）0.37～0.48 倍、对账挡着首份的写法（第一批）0.85～1.1 倍；加 8 个空转进程时不对账、现在的做法
+// 0.47～0.54 倍。两边在同一个进程、同一块盘上量，机器忙闲一起变。10 万项的首份清单在对账（开监听 500 毫秒后）之前就建好了，
+// 对账影响不到它的首次结果，倍数又随负载在 0.5～0.74 之间漂，不卡
+const FIRST_RESULT_SCAN_RATIO = 0.75;
+const SCAN_RUNS = 2;
+const FULL_INDEX_FOLDERS = 299;
 const BYTES_PER_MB = 1_048_576;
 const FOLDER_NUMBER_WIDTH = 2;
 
@@ -47,7 +60,7 @@ const HUGE_RUNS = 5;
 const WATCH_RUNS = 20;
 // 订阅后 host 过 500 毫秒再对一次账，量推送前先等它过去，量到的才只是这一次变化
 const WATCH_SETTLE_MS = 800;
-// 建 10 万个文件在忙的机器上要几十秒
+// 建、删十几万个文件在忙的机器上要几十秒
 const SETUP_TIMEOUT_MS = 300_000;
 const NANOSECONDS_PER_MS = 1e6;
 const P50 = 0.5;
@@ -95,10 +108,11 @@ beforeAll(async () => {
   fs = await connectFs(host);
 });
 
+// host 收尾时删掉临时主目录：前面几条摆了二十多万个文件，删一遍要十几秒，默认的 10 秒不够
 afterAll(async () => {
   fs.client.close();
   await host.stop();
-});
+}, SETUP_TIMEOUT_MS);
 
 /** 重读一次第一页，量用了多久、期间 host 的事件循环最长停了多久。 */
 async function timedFirstPage(
@@ -216,16 +230,21 @@ function collectGarbage(): void {
 
 const foundSchema = z.object({ items: z.array(fsFoundItemSchema), isTruncated: z.boolean() });
 
+/** 建一棵给文件清单量的树：`folders` 个文件夹，各 1000 个文件。 */
+async function fillIndexedTree(root: string, folders: number): Promise<void> {
+  for (let folder = 0; folder < folders; folder += 1) {
+    await fillDirectory(
+      join(root, `folder-${String(folder).padStart(FOLDER_NUMBER_WIDTH, '0')}`),
+      FILES_PER_INDEX_FOLDER,
+    );
+  }
+}
+
 test(
   `10 万个文件：建清单 ≤ ${INDEX_BUILD_MS} 毫秒，查询 p95 ≤ ${FIND_P95_MS} 毫秒，清单 ≤ ${INDEX_MEMORY_MB} MB（需求 0076）`,
   async ({ annotate }) => {
     const root = join(host.userHome, 'indexed');
-    for (let folder = 0; folder < INDEX_FOLDERS; folder += 1) {
-      await fillDirectory(
-        join(root, `folder-${String(folder).padStart(FOLDER_NUMBER_WIDTH, '0')}`),
-        FILES_PER_INDEX_FOLDER,
-      );
-    }
+    await fillIndexedTree(root, INDEX_FOLDERS);
     collectGarbage();
     const heapBefore = process.memoryUsage().heapUsed;
     const delay = monitorEventLoopDelay({ resolution: 1 });
@@ -254,4 +273,53 @@ test(
     expect(memoryMb).toBeLessThanOrEqual(INDEX_MEMORY_MB);
   },
   SETUP_TIMEOUT_MS,
+);
+
+test.for([INDEX_FOLDERS, FULL_INDEX_FOLDERS])(
+  `%i 个文件夹各 1000 个文件：建好以后头 ${AFTER_BUILD_WINDOW_MS} 毫秒（跨过开监听后的对账）连着查，最慢一次 ≤ ${AFTER_BUILD_SLOWEST_MS} 毫秒；30 万项的首次结果 ≤ 直接列一遍的 ${FIRST_RESULT_SCAN_RATIO} 倍（需求 0121）`,
+  { timeout: SETUP_TIMEOUT_MS },
+  async (folders, { annotate }) => {
+    const root = join(host.userHome, `after-build-${String(folders)}`);
+    // 几十万个文件留到最后由 host 收尾时一起删，会超过收尾的时限：量完就删掉这一棵
+    try {
+      await fillIndexedTree(root, folders);
+      // 同一棵树直接列一遍要多久：首次结果跟它比，机器忙闲两边一起变。单列一遍上下差四成，列两遍取快的
+      const scans: number[] = [];
+      for (let scan = 0; scan < SCAN_RUNS; scan += 1) {
+        const scanStart = performance.now();
+        await readdir(root, { recursive: true });
+        scans.push(performance.now() - scanStart);
+      }
+      const scanMs = Math.min(...scans);
+      const buildStart = performance.now();
+      outputOf(await fs.request('findFiles', { root, query: 'file-0' }), foundSchema);
+      const builtAt = performance.now();
+      const samples: number[] = [];
+      let slowestAt = 0;
+      let round = 0;
+      while (performance.now() - builtAt < AFTER_BUILD_WINDOW_MS) {
+        const query = FIND_QUERIES[round % FIND_QUERIES.length] ?? '';
+        const start = performance.now();
+        outputOf(await fs.request('findFiles', { root, query }), foundSchema);
+        const took = performance.now() - start;
+        if (took > Math.max(0, ...samples)) {
+          slowestAt = start - builtAt;
+        }
+        samples.push(took);
+        round += 1;
+      }
+      await annotate(
+        `${String(folders)} 个文件夹各 1000 个文件：首次结果 ${rounded(builtAt - buildStart)} ms（直接列一遍 ${rounded(scanMs)} ms，${rounded((builtAt - buildStart) / scanMs)} 倍）；之后 ${AFTER_BUILD_WINDOW_MS} ms 内查询：${describeSamples(samples)}，最慢那次从建好后第 ${rounded(slowestAt)} ms 开始`,
+        ANNOTATION_TYPE,
+      );
+      const firstResultLimitMs =
+        folders === FULL_INDEX_FOLDERS
+          ? FIRST_RESULT_SCAN_RATIO * scanMs
+          : Number.POSITIVE_INFINITY;
+      expect(builtAt - buildStart).toBeLessThanOrEqual(firstResultLimitMs);
+      expect(Math.max(...samples)).toBeLessThanOrEqual(AFTER_BUILD_SLOWEST_MS);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
 );
