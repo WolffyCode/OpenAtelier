@@ -127,6 +127,7 @@ export class FileIndex {
    * 上一遍还没列完时等它列完再从头来：两遍并着往同一份清单里加，先开始的那遍会把它读到的旧样子写回去。
    */
   rebuild(): Promise<void> {
+    // 这里只用来排先后：上一遍失败了由等它的人（建清单的调用方、查询）去处理，新的一遍照样从头列
     const previous = this.building.catch(() => undefined);
     this.building = previous.then(() => {
       this.entries = new Map();
