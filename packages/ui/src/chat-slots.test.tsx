@@ -26,6 +26,7 @@ const SESSION: ChatSessionInfo = {
   cli: 'claude',
   model: null,
   cwd: null,
+  homePath: null,
   isDraft: true,
 };
 const ITEM: ChatItem = {

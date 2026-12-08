@@ -56,6 +56,7 @@ describe('兜底渲染器', () => {
                 cli: 'claude',
                 model: null,
                 cwd: '/repo',
+                homePath: null,
                 isDraft: false,
               }}
               actions={ACTIONS}
