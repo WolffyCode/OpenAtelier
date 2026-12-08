@@ -1,16 +1,9 @@
 // agent对话树跟着外观走（需求 0126）：浅色主题下树上没有写死的颜色，界面字号最小、最大时树上的字不被切。
 // 假 host 摆对话，每个场景用外观探针查这一张树卡
+import { FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
-import {
-  clippedTextsOf,
-  DEFAULT_UI_FONT_SIZE,
-  expectAppearance,
-  LARGEST_UI_FONT_SIZE,
-  LIGHT_THEME_ID,
-  SMALLEST_UI_FONT_SIZE,
-  strayColorsOf,
-} from '../appearance/token-probes.ts';
+import { clippedTextsOf, expectAppearance, strayColorsOf } from '../appearance/token-probes.ts';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { writeConfigFile } from '../settings/config-files.ts';
 import {
@@ -154,7 +147,7 @@ test('浅色：agent对话树各个样子的颜色都来自主题令牌，没有
   await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
   const findings: string[] = [];
   await visitTreeScenes(page, async (scene, root) => {
-    await expectAppearance(page, { scheme: 'light', uiFontSize: DEFAULT_UI_FONT_SIZE });
+    await expectAppearance(page, { scheme: 'light', uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
     findings.push(...(await strayColorsOf(page, root)).map((finding) => `${scene}：${finding}`));
   });
   expect(findings).toEqual([]);
@@ -179,7 +172,7 @@ function sizesOf(page: Page, root: string) {
   }, root);
 }
 
-for (const uiFontSize of [SMALLEST_UI_FONT_SIZE, LARGEST_UI_FONT_SIZE]) {
+for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
   test(`界面字号 ${uiFontSize}：agent对话树的行高、小字跟着外观，各个样子里的字都不被切（需求 0126）`, async ({
     page,
   }) => {
