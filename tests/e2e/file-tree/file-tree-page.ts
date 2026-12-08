@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { installPointerLog } from '../canvas-shell/synced-mouse.ts';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
-import { connectHost } from '../file-picker/picker-page.ts';
+import { connectHost } from '@openatelier/testkit/e2e';
 
 const TREE_CARD = 'openatelier.files/tree';
 // 看文件的组件 id（就是它模型的 type）

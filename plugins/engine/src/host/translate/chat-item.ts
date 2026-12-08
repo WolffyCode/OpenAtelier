@@ -9,6 +9,7 @@ import {
 import type { EngineItem } from './engine-shapes.ts';
 import type { EngineRow } from './projection.ts';
 import { isQuestionTool, toQuestionDetail } from './question.ts';
+import { systemErrorOf } from './system-error.ts';
 
 type ToolCall = Extract<EngineItem, { type: 'tool_call' }>;
 interface KindAndData {
@@ -143,13 +144,22 @@ function providerSwitchData(item: Extract<EngineItem, { type: 'provider_switch' 
   };
 }
 
+// 引擎记的系统报错翻成出错条目（主人定：画成出错的样子，不跟回复一样）；别的按条目类型翻
+function contentOf(row: EngineRow, log: TranslateLog): KindAndData | undefined {
+  const systemError = systemErrorOf(row);
+  if (systemError !== undefined) {
+    return { kind: 'error', data: { message: systemError } };
+  }
+  return kindAndData(row.item, log);
+}
+
 /**
  * 一行合好的引擎条目 → 协议里的条目，按协议的 schema 校验后返回。引擎插件贡献的条目不往外送，返回 `undefined`。
  * 提问工具的调用翻成 `tool.question`，认不出时照普通工具调用翻、记进 `log`。
  * @throws 翻出来的条目不合协议时（引擎改了我们读的字段）
  */
 export function toChatItem(row: EngineRow, epoch: string, log: TranslateLog): ChatItem | undefined {
-  const content = kindAndData(row.item, log);
+  const content = contentOf(row, log);
   if (content === undefined) {
     return undefined;
   }

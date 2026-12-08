@@ -1,6 +1,6 @@
 /**
- * 方法对照表的订阅那一半：引擎的对话列表、条目流、排队三种订阅。引擎客户端自己负责断线重连和重新订阅；
- * 这里把它推来的消息按白名单解析，交给调用方的回调。
+ * 方法对照表的订阅那一半：引擎的对话列表、条目流、排队三种订阅。这里把引擎推来的消息按白名单解析，交给调用方的
+ * 回调。连接断了不在这里恢复：运行时换一个新客户端连回去，对话服务的会话整个重建、全部重订（见 `engine-runtime.ts`）。
  */
 import { z } from '@openatelier/sdk';
 import {
@@ -27,7 +27,7 @@ export interface EngineWatch {
   release(): Promise<void>;
 }
 
-/** 对话列表的回调。`snapshot` 在第一次建好、以及断线重连后各来一次，是整份。 */
+/** 对话列表的回调。`snapshot` 是整份，来了就整个换掉。 */
 export interface AgentListListener {
   snapshot(agents: readonly EngineAgent[]): void;
   upsert(agent: EngineAgent): void;

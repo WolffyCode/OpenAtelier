@@ -208,6 +208,7 @@ function useSuggestSource(state: ChatState, model: ChatHandle): SuggestSource {
     lookups: state.lookups,
     hasWorkspace: workspaceIdOf(state) !== null,
     hasCli: currentChoiceOf(state.conversation) !== null,
+    isLive: (state.conversation?.agent ?? null) !== null,
     ...actions,
   };
 }
