@@ -114,10 +114,10 @@ describe('跟别处撞上时归谁', () => {
   test('组件的键盖住外壳的：两边都说得出来', () => {
     const overrides = { [search.shortcut.id]: ['Meta+]'] };
     expect(overlaps(search, overrides)).toEqual([
-      { kind: 'covers-shell', key: 'Meta+]', place: '对话树', other: '下一张卡' },
+      { kind: 'covers-shell', key: 'Meta+]', place: 'agent对话树', other: '下一张卡' },
     ]);
     expect(overlaps(nextCard, overrides)).toEqual([
-      { kind: 'covered-inside', key: 'Meta+]', place: '对话树', other: '搜索' },
+      { kind: 'covered-inside', key: 'Meta+]', place: 'agent对话树', other: '搜索' },
     ]);
   });
 
@@ -129,10 +129,10 @@ describe('跟别处撞上时归谁', () => {
   test('全屏键在哪都先认它：撞上的组件那一条按不出来，两边都说', () => {
     const overrides = { 'shell:toggleFullScreen': ['Meta+F'] };
     expect(overlaps(search, overrides)).toEqual([
-      { kind: 'blocked-by-full-screen', key: 'Meta+F', place: '对话树', other: '全屏' },
+      { kind: 'blocked-by-full-screen', key: 'Meta+F', place: 'agent对话树', other: '全屏' },
     ]);
     expect(overlaps(fullScreen, overrides)).toEqual([
-      { kind: 'blocks-inside', key: 'Meta+F', place: '对话树', other: '搜索' },
+      { kind: 'blocks-inside', key: 'Meta+F', place: 'agent对话树', other: '搜索' },
       { kind: 'blocks-inside', key: 'Meta+F', place: '文件选择器', other: '搜索' },
       { kind: 'duplicate', key: 'Meta+F', place: '外壳', other: '在设置里搜索' },
     ]);
@@ -141,7 +141,7 @@ describe('跟别处撞上时归谁', () => {
   test('手改出同一处的两条用一个键：说跟谁重了', () => {
     const overrides = { [archive.shortcut.id]: ['Meta+F'] };
     expect(overlaps(archive, overrides)).toEqual([
-      { kind: 'duplicate', key: 'Meta+F', place: '对话树', other: '搜索' },
+      { kind: 'duplicate', key: 'Meta+F', place: 'agent对话树', other: '搜索' },
     ]);
   });
 });
