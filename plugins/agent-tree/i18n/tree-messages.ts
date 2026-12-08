@@ -5,6 +5,8 @@ export const treeMessages = defineMessages({
   'zh-CN': {
     cardType: 'agent对话树',
     tabTitle: 'agent对话树',
+    // 联动设置、画布连线里这棵树「打开对话」那一项的名字（需求 0152）
+    openConversationScene: '点开对话',
     newConversation: '新对话',
     search: '搜索',
     searchPlaceholder: '搜索标题、项目',
@@ -114,6 +116,7 @@ export const treeMessages = defineMessages({
   en: {
     cardType: 'Agent conversation tree',
     tabTitle: 'Agent conversation tree',
+    openConversationScene: 'Open conversation',
     newConversation: 'New conversation',
     search: 'Search',
     searchPlaceholder: 'Search titles and projects',
