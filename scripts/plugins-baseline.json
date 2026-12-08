@@ -1,6 +1,5 @@
 {
   "clipboard|plugins/agents/src/client/views/chat-view.tsx": 1,
   "clipboard|plugins/agents/src/client/views/tree-view.tsx": 1,
-  "inject-missing|plugins/agents/src/client/index.ts": 2,
-  "inject-missing|plugins/settings/src/client/index.ts": 1
+  "inject-missing|plugins/agents/src/client/index.ts": 2
 }

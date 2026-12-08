@@ -66,10 +66,8 @@ function pluginOf(ctx: Context, id: string): InstalledPlugin | undefined {
   return ctx.installedPlugins.list().find((plugin) => plugin.id === id);
 }
 
-// 配置里这个插件写了停用没有；没有配置服务（只测页面的）就当没写
 function isDisabledInConfig(ctx: Context, pluginId: string): boolean {
-  const config = ctx.get('config');
-  return config !== undefined && isPluginDisabledIn(config.get(pluginsConfig), pluginId);
+  return isPluginDisabledIn(ctx.config.get(pluginsConfig), pluginId);
 }
 
 function listFactsOf(ctx: Context): ListFacts {
@@ -82,8 +80,11 @@ function listFactsOf(ctx: Context): ListFacts {
 // 页面和 host 的插件表变了、本机 host 在线与否变了、配置里的启用停用变了（安全模式下开关显示的是它），都要重算
 function followChanges(ctx: Context, update: () => void): readonly (() => void)[] {
   const stopHosts = ctx.get('hosts')?.subscribe(update) ?? (() => undefined);
-  const stopConfig = ctx.get('config')?.watch(pluginsConfig, update) ?? (() => undefined);
-  return [ctx.installedPlugins.subscribe(update), stopHosts, stopConfig];
+  return [
+    ctx.installedPlugins.subscribe(update),
+    stopHosts,
+    ctx.config.watch(pluginsConfig, update),
+  ];
 }
 
 /** 做一件要经本机 host 的事：成了是 `null`，没成说出是哪个插件、为什么，原因记进日志。 */
