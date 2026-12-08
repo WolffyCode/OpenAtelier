@@ -29,6 +29,7 @@ import {
   type UploadedImages,
 } from './chat-attachments.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
+import { COPY_COMMANDS, copyCommands } from './chat-copy.ts';
 import {
   FORK_COMMANDS,
   forkCommands,
@@ -232,6 +233,7 @@ const CHAT_COMMANDS = {
   ...FORK_COMMANDS,
   ...ATTACHMENT_COMMANDS,
   ...SUBAGENT_COMMANDS,
+  ...COPY_COMMANDS,
 } as const satisfies CommandSpecs;
 
 type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
@@ -632,6 +634,7 @@ export const chatModel = defineModel({
         ...forkCommands(ctx),
         ...attachmentCommands(ctx, imageLink),
         ...watches.commands,
+        ...copyCommands(ctx),
       },
       start: startChat(ctx, key, {
         sources,

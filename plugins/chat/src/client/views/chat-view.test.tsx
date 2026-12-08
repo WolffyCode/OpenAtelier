@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from '@openatelier/sdk';
 import {
+  createRecordingClipboard,
   createRecordingFilePicker,
   createRecordingOpen,
   createTestChatRenderers,
@@ -111,6 +112,8 @@ async function showChat(
     readonly withdrawQueued?: Parameters<typeof createFakeAgents>[0]['withdrawQueued'];
     /** 这台 host 上最近建的对话：换 CLI 时按它们回到上次用的。 */
     readonly recentAgents?: readonly Agent[];
+    /** 条目用哪个渲染器画；不给就是只写种类和文字的那个。 */
+    readonly itemView?: (props: ChatItemViewProps) => ReactNode;
   } = {},
 ) {
   const renderers = createTestChatRenderers();
@@ -118,7 +121,7 @@ async function showChat(
     defineChatRenderer({
       id: 'test.renderers/item',
       match: { kind: '*', versions: [CHAT_DATA_VERSION] },
-      view: { web: chatItemView(ItemText) },
+      view: { web: chatItemView(options.itemView ?? ItemText) },
     }),
   );
   renderers.registry.register(
@@ -140,6 +143,7 @@ async function showChat(
   const picked =
     options.pickedPath === undefined ? null : { hostId: TEST_HOST, paths: [options.pickedPath] };
   const filePicker = createRecordingFilePicker(picked);
+  const clipboard = createRecordingClipboard();
   const model = await createTestModel(
     chatModel,
     { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
@@ -152,6 +156,7 @@ async function showChat(
       chatRenderers: renderers.registry,
       filePicker: filePicker.filePicker,
       open: opened.open,
+      clipboard: clipboard.clipboard,
     },
   );
   model.activate();
@@ -185,7 +190,7 @@ async function showChat(
     container.remove();
     await model.dispose();
   });
-  return { container, conversations, hosts, agents, model, opened, filePicker };
+  return { container, conversations, hosts, agents, model, opened, filePicker, clipboard };
 }
 
 const noop = () => undefined;
@@ -510,9 +515,7 @@ function longTalk(): Conversation {
 
 describe('时间线', () => {
   test('一轮里连续的工具调用合成一行，点开看每一步；每轮底下「复制」把回复写进剪贴板，旁边是工作了多久', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    onTestFinished(() => writeText.mockRestore());
-    await showChat(
+    const { clipboard } = await showChat(
       liveWith([userItem(1), toolItem(2, 'read'), toolItem(3, 'shell'), replyItem(4, '改好了')]),
     );
     const group = page.getByRole('button', { name: /读了 1 个文件 · 跑了 1 条命令/u });
@@ -522,7 +525,7 @@ describe('时间线', () => {
     await expect.element(page.getByText('tool.read')).toBeVisible();
     await expect.element(page.getByText('工作了 3 秒')).toBeVisible();
     await page.getByRole('button', { name: '复制' }).click();
-    expect(writeText).toHaveBeenCalledWith('改好了');
+    await expect.poll(() => clipboard.writes).toEqual(['改好了']);
   });
 
   test('滚到顶自动往上翻；不在底部时「回到最新」，点了回到底部', async () => {
@@ -1486,5 +1489,46 @@ describe('附件', () => {
     await page.getByRole('button', { name: '编辑' }).click();
     const restored = conversations.drafts.at(-1)?.attachments ?? [];
     expect(restored.map((each) => each.kind)).toEqual(['uploadedFile']);
+  });
+});
+
+const COPY_ITEM = '拷贝这一条';
+
+// 渲染器经 actions.copy 交来的拷贝（自己的消息、错误卡、文件标签都是这样）
+function CopyableItem(props: ChatItemViewProps): ReactNode {
+  const { item, actions } = props;
+  const text = 'text' in item.data ? item.data.text : item.kind;
+  return (
+    <button onClick={() => actions.copy(text)} aria-label={COPY_ITEM}>
+      {text}
+    </button>
+  );
+}
+
+describe('拷贝（需求 0124）', () => {
+  test('渲染器交来的拷贝也经模型写进剪贴板', async () => {
+    const { clipboard } = await showChat(liveWith([userItem(1, '我发的那句'), replyItem(2)]), {
+      itemView: CopyableItem,
+    });
+    await page.getByRole('button', { name: COPY_ITEM }).first().click();
+    await expect.poll(() => clipboard.writes).toEqual(['我发的那句']);
+  });
+
+  test.each([
+    { code: 'UNAVAILABLE', said: '没能复制：这里用不了系统剪贴板' },
+    {
+      code: 'PERMISSION_DENIED',
+      said: '没能复制：浏览器不让写剪贴板，检查剪贴板权限、让窗口在前台后再复制一次',
+    },
+    { code: 'INTERNAL', said: '没能复制：写剪贴板出错了，再复制一次试试' },
+  ] as const)('写不进去（$code）时输入框上方说清楚；再复制成了就不说了', async ({ code, said }) => {
+    const { clipboard } = await showChat(liveWith([userItem(1), replyItem(2, '改好了')]));
+    clipboard.failNext(code);
+    const copy = page.getByRole('button', { name: '复制', exact: true });
+    await copy.click();
+    await expect.element(page.getByRole('alert').getByText(said)).toBeVisible();
+    await copy.click();
+    await expect.poll(() => clipboard.writes).toEqual(['改好了', '改好了']);
+    await expect.element(page.getByText(said)).not.toBeInTheDocument();
   });
 });

@@ -429,3 +429,31 @@ test('一轮说完分叉：新对话带着原对话的记录（需求 0063）', 
   await page.getByRole('button', { name: '不带这段记录' }).click(WITHOUT_SCROLLING);
   await expect(page.getByText(/带了.*条记录/u)).toHaveCount(0);
 });
+
+test('每轮底下「复制」经模型写进系统剪贴板（需求 0124）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  // 只记下真的写进去的字，不替换结果
+  await page.addInitScript(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (text) =>
+      write(text).then(() => {
+        document.body.dataset.copied = text;
+      });
+  });
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const agentId = await startConversation('MARK_COPY', 'the answer to copy');
+  await openPage(page);
+  await openChat(page, agentId);
+  await expect(page.getByText('the answer to copy')).toBeVisible();
+  await page.getByRole('button', { name: '复制', exact: true }).last().click(WITHOUT_SCROLLING);
+  await expect(page.locator('body')).toHaveAttribute('data-copied', 'the answer to copy');
+  // WebKit 不能自动授予读剪贴板的权限，只在 Chromium 读回
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('the answer to copy');
+  }
+});

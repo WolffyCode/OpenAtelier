@@ -1,4 +1,9 @@
-import { formatMessage, type BackgroundWorkItem, type ModelHandleOf } from '@openatelier/sdk';
+import {
+  formatMessage,
+  type BackgroundWorkItem,
+  type ClipboardErrorCode,
+  type ModelHandleOf,
+} from '@openatelier/sdk';
 import {
   Button,
   Icon,
@@ -87,8 +92,18 @@ function useProviderRefresh(
   }, [providers, refresh]);
 }
 
-/** 调命令：失败的原因写在输入框上方，下一次操作时清掉。 */
-function useCommands(model: ChatHandle) {
+/** 拷贝没写进剪贴板时输入框上方那句：按失败码各说各的。 */
+function copyFailureText(failure: ClipboardErrorCode, text: ChatText): string {
+  const texts: Readonly<Record<ClipboardErrorCode, string>> = {
+    UNAVAILABLE: text.copyUnavailable,
+    PERMISSION_DENIED: text.copyDenied,
+    INTERNAL: text.copyFailed,
+  };
+  return texts[failure];
+}
+
+/** 调命令：失败的原因写在输入框上方，下一次操作时清掉；拷贝没写进剪贴板也写在这里。 */
+function useCommands(model: ChatHandle, text: ChatText) {
   const [actionError, setActionError] = useState<string | null>(null);
   const runAndWait: RunAndWait = (action) => {
     setActionError(null);
@@ -98,6 +113,13 @@ function useCommands(model: ChatHandle) {
     );
   };
   const run: Run = (action) => void runAndWait(action);
+  const copy = (copied: string) => {
+    setActionError(null);
+    void model.dispatch('copyText', { text: copied }).then(
+      ({ failure }) => setActionError(failure === null ? null : copyFailureText(failure, text)),
+      (error: unknown) => setActionError(errorText(error)),
+    );
+  };
   const handlers: RequestHandlers = {
     approve: (requestId, actionId) =>
       run(
@@ -107,7 +129,7 @@ function useCommands(model: ChatHandle) {
       run(model.dispatch('deny', reason === undefined ? { requestId } : { requestId, reason })),
     answer: (requestId, input) => run(model.dispatch('answer', { requestId, input: { ...input } })),
   };
-  return { actionError, run, runAndWait, handlers };
+  return { actionError, run, runAndWait, copy, handlers };
 }
 
 function Timeline(props: {
@@ -260,6 +282,7 @@ function rowContextOf(view: {
   readonly model: ChatHandle;
   readonly run: Run;
   readonly runAndWait: RunAndWait;
+  readonly copy: (copied: string) => void;
   /** 已归档、只读、连不上时不出分叉。 */
   readonly canFork: boolean;
 }): RowContext {
@@ -271,7 +294,7 @@ function rowContextOf(view: {
     expandedKeys: state.expandedKeys,
     steeredMessageIds: state.steeredMessageIds,
     onExpand: (key, isExpanded) => run(model.dispatch('setExpanded', { key, isExpanded })),
-    onCopy: (copied) => run(navigator.clipboard.writeText(copied)),
+    onCopy: view.copy,
     onStop: () => run(model.dispatch('stop', {})),
     rewind: rewindOptionsOf(
       state.conversation?.agent ?? null,
@@ -343,7 +366,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const text = useText(chatMessages);
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
-  const { actionError, run, runAndWait, handlers } = useCommands(model);
+  const { actionError, run, runAndWait, copy, handlers } = useCommands(model, text);
   const drop = useFileDrop(frame.isInputDisabled, (reading) =>
     run(explainAttachFailure(attachReadFiles(model, reading), text)),
   );
@@ -353,6 +376,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
     model,
     run,
     runAndWait,
+    copy,
     canFork: !frame.isArchived && !frame.isInputDisabled,
   });
   const { isEmptyDraft } = frame;

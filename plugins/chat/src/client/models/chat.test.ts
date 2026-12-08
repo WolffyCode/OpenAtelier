@@ -1,10 +1,13 @@
 import {
   workspaceSchema,
+  type Clipboard,
+  type ClipboardErrorCode,
   type Conversation,
   type PermissionRequest,
   type PickResult,
 } from '@openatelier/sdk';
 import {
+  createRecordingClipboard,
   createRecordingFilePicker,
   createTestChatRenderers,
   createTestModel,
@@ -39,6 +42,7 @@ interface Setup {
   readonly providers?: ReturnType<typeof providersOf>;
   readonly failures?: Parameters<typeof createFakeAgents>[0]['failures'];
   readonly picked?: PickResult;
+  readonly clipboard?: Clipboard;
 }
 
 const NOTES = workspaceSchema.parse({
@@ -60,7 +64,9 @@ async function startChat(setup: Setup = {}) {
     ...(setup.failures === undefined ? {} : { failures: setup.failures }),
   });
   const filePicker = createRecordingFilePicker(setup.picked ?? null);
+  const recordingClipboard = createRecordingClipboard();
   const model = await createTestModel(chatModel, PARAMS, {
+    clipboard: setup.clipboard ?? recordingClipboard.clipboard,
     conversations: conversations.service,
     hosts: hosts.hosts,
     agents: agents.proxy,
@@ -71,7 +77,7 @@ async function startChat(setup: Setup = {}) {
   });
   // 等 CLI 列表那次调用回来
   await Promise.resolve();
-  return { model, conversations, hosts, agents, filePicker };
+  return { model, conversations, hosts, agents, filePicker, clipboard: recordingClipboard };
 }
 
 function draftConversation(): Conversation {
@@ -304,5 +310,38 @@ describe('给新对话选别的目录', () => {
   test('主目录从文件服务取，路径里写成 ~ 用', async () => {
     const { model } = await startChat({ conversation: draftConversation() });
     await expect.poll(() => model.getState().sources.homePath).toBe(TEST_HOME);
+  });
+});
+
+describe('拷贝（需求 0124）', () => {
+  test('交来的字原样写进系统剪贴板，回没有失败', async () => {
+    const { model, clipboard } = await startChat();
+    await expect(model.dispatch('copyText', { text: '这一轮的回复' })).resolves.toEqual({
+      failure: null,
+    });
+    await model.dispatch('copyText', { text: '' });
+    expect(clipboard.writes).toEqual(['这一轮的回复', '']);
+  });
+
+  const FAILURES: readonly ClipboardErrorCode[] = ['UNAVAILABLE', 'PERMISSION_DENIED', 'INTERNAL'];
+
+  test.each(FAILURES)('写不进去（%s）时把失败码交回界面，再拷能成', async (code) => {
+    const { model, clipboard } = await startChat();
+    clipboard.failNext(code);
+    await expect(model.dispatch('copyText', { text: '第一次' })).resolves.toEqual({
+      failure: code,
+    });
+    await expect(model.dispatch('copyText', { text: '第二次' })).resolves.toEqual({
+      failure: null,
+    });
+    expect(clipboard.writes).toEqual(['第一次', '第二次']);
+  });
+
+  test('不是平台失败的错误照常抛出', async () => {
+    const broken: Clipboard = {
+      writeText: () => Promise.reject(new TypeError('不是剪贴板的错')),
+    };
+    const { model } = await startChat({ clipboard: broken });
+    await expect(model.dispatch('copyText', { text: '回复' })).rejects.toThrow('不是剪贴板的错');
   });
 });
