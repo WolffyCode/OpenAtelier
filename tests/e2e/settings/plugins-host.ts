@@ -9,9 +9,9 @@ const PLUGINS_HOST_ENTRY = new URL(
   '../../../apps/host/src/testing/installed-plugins-host.ts',
   import.meta.url,
 );
-/** 卡片夹具插件、示例设置页签插件：测试构建里页面装的两个第三方插件，这台 host 也报。 */
+/** 卡片和设置契约夹具：测试构建里页面装的两个第三方插件，这台 host 也报。 */
 export const TEST_CARDS_PLUGIN = 'alice.test-cards';
-export const DEMO_SETTINGS_PLUGIN = 'alice.demo-settings';
+export const TEST_SETTINGS_PLUGIN = 'alice.test-settings';
 /** 要的插件接口级别比本机高的第三方插件。 */
 export const FUTURE_PLUGIN = 'alice.future';
 /** 后台半起不来的第三方插件，和它的后台半抛的错。 */

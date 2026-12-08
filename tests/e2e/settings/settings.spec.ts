@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { CARD_GAP, CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
+import { openConfigCard } from './config-card.ts';
+import { connectHost } from '../file-picker/picker-page.ts';
 import { startPluginsHost } from './plugins-host.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 
@@ -68,7 +70,7 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.searchBox).toHaveValue('');
   });
 
-  // 示例设置页签插件要经本机 host 启用、停用（需求 0111）：接上测试 host，手改 config/plugins.json
+  // 设置夹具页签插件要经本机 host 启用、停用（需求 0111）：接上测试 host，手改 config/plugins.json
   test.describe('插件登记的设置页签', () => {
     let pluginsHost: HostProcess;
 
@@ -85,7 +87,7 @@ test.describe('设置（需求 0048）', () => {
       page,
     }) => {
       const settings = await openConnectedSettings(page, pluginsHost);
-      await settings.enableDemoTabs(pluginsHost);
+      await settings.enableFixtureTabs(pluginsHost);
       await expect(settings.tabs.getByRole('button')).toHaveText([
         '通用',
         '外观',
@@ -95,8 +97,13 @@ test.describe('设置（需求 0048）', () => {
         '往右开',
         '一张卡',
       ]);
+      for (const title of ['自己摆', '往右开', '一张卡']) {
+        await expect(settings.tab(title).locator('xpath=preceding-sibling::h2[1]')).toHaveText(
+          '组件',
+        );
+      }
       await settings.selectTab('一张卡');
-      const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
+      const toggle = settings.card('一张卡').getByRole('switch', { name: '测试开关' });
       await expect(toggle).toHaveAttribute('aria-checked', 'false');
       await toggle.click(WITHOUT_SCROLLING);
       await expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -119,7 +126,7 @@ test.describe('设置（需求 0048）', () => {
       await expect(settings.card('右下').getByRole('alert')).toContainText('内容出错了');
       await expect(settings.card('右上').getByRole('switch')).toBeVisible();
 
-      await settings.disableDemoTabs(pluginsHost);
+      await settings.disableFixtureTabs(pluginsHost);
       await expect(settings.tabs.getByRole('button')).toHaveText([
         '通用',
         '外观',
@@ -135,7 +142,7 @@ test.describe('设置（需求 0048）', () => {
     }) => {
       const settings = await openConnectedSettings(page, pluginsHost);
       const { workbench } = settings;
-      await settings.enableDemoTabs(pluginsHost);
+      await settings.enableFixtureTabs(pluginsHost);
       await settings.selectTab('往右开');
       const navBefore = await workbench.boxOf(settings.tabs);
       let path = 'A';
@@ -181,22 +188,20 @@ test.describe('设置（需求 0048）', () => {
   });
 });
 
-// 示例设置的开关要写进 host 的配置：host 没了就写不进去，失败写在卡内、不冒成没人接的错误（需求 0109）
-test('示例设置写入失败显示在卡内，不产生未处理错误', async ({ page }) => {
+// 设置夹具的开关要写进 host 的配置：host 没了就写不进去，失败写在卡内、不冒成没人接的错误（需求 0109）
+test('插件配置写入失败显示在卡内，不产生未处理错误', async ({ page }) => {
   test.setTimeout(HOST_START_TIMEOUT_MS * 2);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const host = await startPluginsHost();
   try {
-    const settings = await openConnectedSettings(page, host);
-    await settings.enableDemoTabs(host);
-    await settings.selectTab('一张卡');
+    await connectHost(page, host);
+    const card = await openConfigCard(page);
     await host.stop();
     await expect
       .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
       .toBe('offline');
-    const card = settings.card('一张卡');
-    const toggle = card.getByRole('switch', { name: '边写边匹配' });
+    const toggle = card.getByRole('switch', { name: '配置开关' });
     await toggle.click(WITHOUT_SCROLLING);
     await expect(card.getByRole('alert')).toContainText('设置没有保存');
     await expect(toggle).toHaveAttribute('aria-checked', 'false');

@@ -28,7 +28,6 @@
         "@openatelier/plugin-agents",
         "@openatelier/plugin-chat-renderers",
         "@openatelier/plugin-demo-backend",
-        "@openatelier/plugin-test-cards",
         "@openatelier/plugin-files",
       ],
     },

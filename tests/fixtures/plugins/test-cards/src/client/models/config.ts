@@ -1,5 +1,5 @@
 import { defineModel, z, type Context } from '@openatelier/sdk';
-import { config, LIVE_MATCH_KEY } from '../../shared/index.ts';
+import { config, TOGGLE_KEY } from '../../shared/index.ts';
 
 const toggleCommand = {
   input: z.object({ isOn: z.boolean() }),
@@ -9,28 +9,19 @@ const toggleCommand = {
   risk: 'safe',
 } as const;
 
-/** 只有一个开关的模型；示例里几张卡都用它，各有各的类型 id。 */
-export function createToggleModel(type: string) {
-  return defineModel({
-    type,
-    params: z.object({}),
-    commands: {
-      set: toggleCommand,
-    },
-    create(_ctx: Context, _params: Record<string, never>) {
-      return {
-        state: { isOn: false },
-        commands: { set: ({ isOn }, { setState }) => setState({ isOn }) },
-      };
-    },
-  });
-}
-
-/** 一张卡的开关保存进插件自己的配置；其他布局示例仍只演示局部状态。 */
-export const configuredToggleModel = defineModel({
-  type: 'alice.demo-settings/single',
+/** 配置组件使用登记它的插件身份，保存失败留在模型状态里。 */
+export const configModel = defineModel({
+  type: 'alice.test-cards/config',
   params: z.object({}),
-  commands: { set: { ...toggleCommand, risk: 'privileged' } },
+  commands: {
+    set: { ...toggleCommand, risk: 'privileged' },
+    writeForeign: {
+      ...toggleCommand,
+      input: z.object({}),
+      describe: '验证越权写入被拒绝',
+      risk: 'privileged',
+    },
+  },
   create(ctx: Context, _params: Record<string, never>) {
     const state: { isOn: boolean; failure: string | null } = {
       ...ctx.config.get(config),
@@ -39,9 +30,13 @@ export const configuredToggleModel = defineModel({
     return {
       state,
       commands: {
+        writeForeign: () =>
+          ctx.config.update({ ...config, category: 'alice.foreign' }, [
+            { op: 'set', path: ['isOn'], value: true },
+          ]),
         set: async ({ isOn }, { getState, setState }) => {
           try {
-            await ctx.config.update(config, [{ op: 'set', path: [LIVE_MATCH_KEY], value: isOn }]);
+            await ctx.config.update(config, [{ op: 'set', path: [TOGGLE_KEY], value: isOn }]);
             setState({ ...ctx.config.get(config), failure: null });
           } catch (error) {
             setState({

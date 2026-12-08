@@ -124,7 +124,7 @@ pnpm install
 | 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突           | `plugins/files` 的 ⌘P                                               |
 | 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                      | `plugins/agents` 的对话卡                                           |
 | 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                      | `plugins/agents`                                                    |
-| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                  | `tests/fixtures/plugins/demo-settings`                              |
+| 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                  | `tests/fixtures/plugins/test-settings`                              |
 | 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                          | `plugins/file-picker`                                               |
 | 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                | `plugins/chat-renderers`                                            |
 | 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/agents`                                                    |
@@ -135,7 +135,7 @@ pnpm install
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
-设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `demo-settings` 里都有。
+设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `test-settings` 里都有。
 
 设置里最右边那张卡撑到窗口右边，前面的照页签写的档位宽（需求 0081）。卡宽了要换排法，用多出来的地方放真信息，不是把同样的东西拉开：视图看自己的 `size.width` 决定怎么排，比如「快捷键」起始那张宽的时候是各处并排的速查，右边开了一处的表、它缩窄以后是列表。`@openatelier/ui` 的设置零件里有并排的面板（`SettingsPanels`、`SettingsPanel`）、能亮一行的表（`SettingsTable`、`SettingsTableRow`、`SettingsTableDetail`），存进配置文件的一项用 `SettingsRow` 的 `configKey` 写出它在文件里的名字。
 
@@ -173,7 +173,7 @@ pnpm install
 1. 在 `sdk` 里写 `define…` 和登记表的接口，挂到 `Context` 上。
 2. 在 `client-core` 里写登记表的实现，照 `registries/card-type-registry.ts`：登记用 `ctx.effect`，变了通知界面。
 3. 在 `workbench` 里把登记了的画出来；外壳自己要放在那里的东西，也经同一张表登记。
-4. 在 `tests/fixtures/plugins/` 里放一个用它的示例插件，测装上、卸掉。
+4. 在 `tests/fixtures/plugins/` 里放一个用它的测试夹具插件，测装上、卸掉。
 5. 在上面「能注册到哪些位置」里加一行。
 6. 把位置的名字追加进 `sdk` 的 `PLUGIN_SERVICES`（写 `since`、风险、说明），插件接口级别 `PLUGIN_API_LEVEL` 加一。
 7. 登记表的实现里把每次登记报给插件身份表（`roster.note(调用方的 fiber, 种类, id)`），「已安装」能列出谁登记了什么；要在清单里声明的贡献，在 `sdk` 的 `CONTRIBUTION_KINDS` 里追加一种。
@@ -202,7 +202,7 @@ export const config = defineConfig({
 });
 ```
 
-模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。完整例子见 `tests/fixtures/plugins/demo-settings` 的「一张卡」。
+模型从 shared 导入声明，调用 `ctx.config.get(config)`、`ctx.config.update(config, changes)`、`ctx.config.watch(config, listener)`。配置值或者问题变化都会通知；观察返回取消函数，模型用 `ctx.effect` 管它。入口的 `inject` 加上 `config`。设置行用 `SettingsRow.configKey` 标出文件中的项名。真实加载与持久化的验证见 `tests/fixtures/plugins/test-cards` 的配置组件。
 
 host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
 
@@ -263,7 +263,7 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 
 ### 页面
 
-入口不 import 任何插件，只把两张表交给加载器 `ctx.installedPlugins`（需求 0106）：构建时 Vite 按 `plugins/bundled.json` 生成出厂插件表（每个有前端半的插件：清单内联、按包名 import 前端半），开发和测试构建另按 `tests/fixtures/plugins/test-build.json` 生成示例插件表，当第三方装。加载器对每个插件读清单、查格式和接口级别、查命名空间，import 前端半，起一个名字就是插件 id 的 fiber，挂上 `ctx.self`；import 失败、`apply` 抛错只有它不起，状态和原因在 `ctx.installedPlugins.list()` 里。
+入口不 import 任何插件，只把两张表交给加载器 `ctx.installedPlugins`（需求 0106）：构建时 Vite 按 `plugins/bundled.json` 生成出厂插件表（每个有前端半的插件：清单内联、按包名 import 前端半），仅测试构建另按 `tests/fixtures/plugins/test-build.json` 生成夹具插件表，当第三方装。加载器对每个插件读清单、查格式和接口级别、查命名空间，import 前端半，起一个名字就是插件 id 的 fiber，挂上 `ctx.self`；import 失败、`apply` 抛错只有它不起，状态和原因在 `ctx.installedPlugins.list()` 里。
 
 对本机 host，`ctx.installedPlugins` 跟着它的插件表走（需求 0111，只读 `ctx.hosts.local()` 的 `plugins`，不另订话题）：`list()` 把页面装着的和只有 host 报的（比如只有后台半的）合成一份，每一项带 host 的原样报告（`host`）和页面前端半自己的状态（`clientState`），`state` 取两边里更差的；host 对某个插件报 `disabled`、`safe-mode`，页面就停它的前端半（登记撤掉，卡变占位），其余状态不动前端半；装插件之前先读本地缓存的 `plugins` 配置，写了停用的一开始就不起。`setEnabled`、`reload` 经本机 host 的 `plugins` 服务，状态等 host 推回来，不另有只改页面的路。设置的「插件」页签读的就是它。
 

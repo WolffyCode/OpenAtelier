@@ -1,5 +1,5 @@
 // 「插件」页签的端到端用的 host 进程入口（需求 0111）：读仓库的出厂清单，去掉内部引擎、换成假对话；再装页面测试构建里
-// 的三个示例第三方插件（示例卡片、示例设置、后台计数），和两个故意有问题的第三方插件（后台半 apply 抛错、要的插件接口级别比本机高）。
+// 的两个契约夹具和后台计数示例，和两个故意有问题的第三方插件（后台半 apply 抛错、要的插件接口级别比本机高）。
 // 页面的出厂表、示例表里的插件，这台 host 都报，状态才对得上
 import { fileURLToPath } from 'node:url';
 import {
@@ -18,7 +18,7 @@ const PLUGINS_ROOT = fileURLToPath(new URL('plugins/', REPOSITORY_ROOT));
 const BUNDLED_FILE = fileURLToPath(new URL('plugins/bundled.json', REPOSITORY_ROOT));
 const FIXTURES_ROOT = new URL('tests/fixtures/plugins/', REPOSITORY_ROOT);
 const ENGINE_ID = 'openatelier.engine';
-const EXAMPLE_PLUGIN_DIRECTORIES = ['test-cards', 'demo-settings'];
+const EXAMPLE_PLUGIN_DIRECTORIES = ['test-cards', 'test-settings'];
 
 // 要的插件接口级别比本机高的第三方插件
 const FUTURE_PLUGIN_ID = 'alice.future';

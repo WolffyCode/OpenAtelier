@@ -10,11 +10,11 @@ import {
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { LEVEL_KIND, levelModel } from './models/level.ts';
-import { configuredToggleModel, createToggleModel } from './models/toggle.ts';
-import { createToggleView, FragileView, LevelView } from './views/demo-settings-views.tsx';
+import { createToggleModel } from './models/toggle.ts';
+import { createToggleView, FragileView, LevelView } from './views/settings-views.tsx';
 
 /** 要等组件和设置页签的登记表就绪。 */
-export const inject = ['components', 'settingsTabs', 'config'];
+export const inject = ['components', 'settingsTabs', 'open'];
 
 const ICON = 'flask-conical';
 
@@ -29,11 +29,11 @@ function toggleCard<State extends { isOn: boolean }, Specs extends CommandSpecs>
   });
 }
 
-const single = toggleCard(configuredToggleModel, 'single');
-const left = toggleCard(createToggleModel('alice.demo-settings/left'), 'left');
-const top = toggleCard(createToggleModel('alice.demo-settings/top'), 'top');
+const single = toggleCard(createToggleModel('alice.test-settings/single'), 'single');
+const left = toggleCard(createToggleModel('alice.test-settings/left'), 'left');
+const top = toggleCard(createToggleModel('alice.test-settings/top'), 'top');
 const fragile = defineComponent({
-  model: createToggleModel('alice.demo-settings/fragile'),
+  model: createToggleModel('alice.test-settings/fragile'),
   views: { web: webView(FragileView) },
   tab: { title: () => messages.ref('fragile'), icon: () => ICON, isDirty: () => false },
 });
@@ -52,7 +52,7 @@ const level = defineComponent({
 const tabs: readonly SettingsTabDefinition[] = [
   // 最少的写法：一张卡
   defineSettingsTab({
-    id: 'alice.demo-settings/single-tab',
+    id: 'alice.test-settings/single-tab',
     title: messages.ref('single'),
     icon: 'braces',
     color: 'purple',
@@ -60,7 +60,7 @@ const tabs: readonly SettingsTabDefinition[] = [
   }),
   // 点一项往右开，点开页签先停在 A
   defineSettingsTab({
-    id: 'alice.demo-settings/nested-tab',
+    id: 'alice.test-settings/nested-tab',
     title: messages.ref('nested'),
     icon: 'layers',
     color: 'orange',
@@ -69,7 +69,7 @@ const tabs: readonly SettingsTabDefinition[] = [
   }),
   // 自己摆：左右两列，右边一列上下两张
   defineSettingsTab({
-    id: 'alice.demo-settings/layout-tab',
+    id: 'alice.test-settings/layout-tab',
     title: messages.ref('layout'),
     icon: 'kanban',
     color: 'pink',

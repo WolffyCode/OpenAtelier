@@ -31,7 +31,7 @@ test('定义时就查：不能占用每个文件都有的 $schema 和 version', 
 
 test('插件 id 分类可用，声明身份只认经过校验的对象', () => {
   const config = defineConfig({
-    category: 'alice.demo-settings',
+    category: 'alice.test-cards',
     version: 1,
     schema: z.object({}),
   });
@@ -54,10 +54,10 @@ test('配置路径和 schema 引用按分类计算，路径穿越会拒绝', () 
     schema: 'schemas/general.schema.json',
     schemaReference: '../schemas/general.schema.json',
   });
-  expect(configPaths('alice.demo-settings')).toEqual({
-    file: 'config/plugins/alice.demo-settings.json',
-    schema: 'schemas/alice.demo-settings.schema.json',
-    schemaReference: '../../schemas/alice.demo-settings.schema.json',
+  expect(configPaths('alice.test-cards')).toEqual({
+    file: 'config/plugins/alice.test-cards.json',
+    schema: 'schemas/alice.test-cards.schema.json',
+    schemaReference: '../../schemas/alice.test-cards.schema.json',
   });
   expect(() => configPaths('../escape')).toThrow('配置分类');
 });

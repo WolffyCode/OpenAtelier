@@ -1,10 +1,9 @@
 {
-  "name": "@openatelier/plugin-demo-settings",
+  "name": "@openatelier/plugin-test-settings",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/client/index.ts",
-    "./shared": "./src/shared/index.ts",
     "./plugin.json": "./plugin.json"
   },
   "dependencies": {

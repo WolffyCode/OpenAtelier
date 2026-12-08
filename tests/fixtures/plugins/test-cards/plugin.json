@@ -40,6 +40,9 @@
       },
       {
         "type": "alice.test-cards/web-page"
+      },
+      {
+        "type": "alice.test-cards/config"
       }
     ]
   }

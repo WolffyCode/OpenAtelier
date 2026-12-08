@@ -6,6 +6,5 @@
   "inject-missing|plugins/agents/src/client/index.ts": 2,
   "inject-missing|plugins/file-picker/src/client/index.ts": 1,
   "inject-missing|plugins/files/src/client/index.ts": 2,
-  "inject-missing|plugins/settings/src/client/index.ts": 1,
-  "inject-missing|tests/fixtures/plugins/demo-settings/src/client/index.ts": 1
+  "inject-missing|plugins/settings/src/client/index.ts": 1
 }

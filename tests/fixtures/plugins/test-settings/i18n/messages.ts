@@ -1,14 +1,12 @@
 import { defineMessages } from '@openatelier/sdk';
 
-/** 示例设置页签的文案。 */
+/** 夹具设置页签的文案。 */
 export const messages = defineMessages({
   'zh-CN': {
     single: '一张卡',
-    saveFailed: '设置没有保存',
     nested: '往右开',
     layout: '自己摆',
-    live: '边写边匹配',
-    liveDescription: '改了马上看到结果',
+    live: '测试开关',
     left: '左边',
     top: '右上',
     fragile: '右下',
@@ -16,11 +14,9 @@ export const messages = defineMessages({
   },
   en: {
     single: 'One card',
-    saveFailed: 'Setting was not saved',
     nested: 'Opens to the right',
     layout: 'Own layout',
-    live: 'Match while typing',
-    liveDescription: 'See the result right away',
+    live: 'Test toggle',
     left: 'Left',
     top: 'Top right',
     fragile: 'Bottom right',
