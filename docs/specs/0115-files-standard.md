@@ -65,6 +65,8 @@
 
 **负载型偶发**：上面那组单测一起跑时，`apps/web/src/window-full-screen.test.ts` 的「⌘↩、⌃⌘F 进网页全屏，进去以后把 Esc 留给页面」偶尔挂（`frame.evaluate: Frame was detached`），本分支 5 次里挂 2 次、单独跑 `apps/web` 4 次全过。在 `origin/alpha` `4ee9617` 的临时 worktree 里跑同一组 4 次也挂 1 次，跟本分支无关，没改它。
 
+审核后在 `cb03b97` 上跑 `pnpm check:quick`（负载 10.6）：12 项静态检查全过，单测 3924 条挂 1 条，是派活时点名的负载型偶发 `apps/host/src/protocol.test.ts`「一条连接没发出去的数据超过 64 MiB：直接断开这条连接、撤掉它的订阅，别的连接照常」（30 秒超时）；单独复跑（负载 12.1）通过。
+
 ### 逐条证据
 
 | 验收标准                  | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
