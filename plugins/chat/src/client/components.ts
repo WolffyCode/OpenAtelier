@@ -30,7 +30,7 @@ function chatIconOf(state: ChatState): string {
   return agent.status === 'error' ? CHAT_ICONS.error : CHAT_ICONS.idle;
 }
 
-/** 对话卡：新对话和已有对话是同一张卡；接打开一个对话的场景，按 `{ hostId, agentId }` 认是哪个对话。 */
+/** agent对话框：新对话和已有对话是同一张卡；接打开一个对话的场景，按 `{ hostId, agentId }` 认是哪个对话。 */
 const chat = defineComponent({
   name: chatMessages.ref('cardType'),
   defaultSize: CHAT_SIZE,
@@ -63,7 +63,7 @@ const chat = defineComponent({
 });
 
 /**
- * 这个插件登记的组件。对话卡不进空白页签的宫格，不登记卡片类型：它要先有一个对话（`{ hostId, agentId }`），
- * 新对话从对话树开。
+ * 这个插件登记的组件。agent对话框不进空白页签的宫格，不登记卡片类型：它要先有一个对话（`{ hostId, agentId }`），
+ * 新对话从 agent对话树开。
  */
 export const components: readonly ComponentDefinition[] = [chat];

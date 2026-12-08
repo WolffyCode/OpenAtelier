@@ -14,7 +14,7 @@ import { restoredTextOf } from './rewind.ts';
 const emptyOutput = z.object({});
 const queuedRef = z.object({ messageId: z.string().min(1) });
 
-/** 对话卡上直接改这个对话的命令：改名、恢复、重新加载、排队消息、撤回、停后台任务、对话里改模型强度模式。 */
+/** agent对话框上直接改这个对话的命令：改名、恢复、重新加载、排队消息、撤回、停后台任务、对话里改模型强度模式。 */
 export const CHAT_ACTION_COMMANDS = {
   startRename: {
     input: z.object({}),
@@ -159,7 +159,7 @@ function sentTextOf(state: ChatState, messageId: string): string {
   return message?.kind === 'message.user' ? message.data.text : '';
 }
 
-/** 对话卡上直接改这个对话的命令的实现，见 {@link CHAT_ACTION_COMMANDS}。 */
+/** agent对话框上直接改这个对话的命令的实现，见 {@link CHAT_ACTION_COMMANDS}。 */
 export function chatActionCommands(ctx: Context): ActionCommands {
   return {
     ...renameCommands(ctx),

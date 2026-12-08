@@ -7,7 +7,7 @@ import type {
   WorkspaceId,
 } from '@openatelier/sdk';
 
-/** 对话卡从模型外面拿的、跟这个对话本身无关的数据：CLI 列表、这台 host 上的目录和对话。 */
+/** agent对话框从模型外面拿的、跟这个对话本身无关的数据：CLI 列表、这台 host 上的目录和对话。 */
 export interface ChatSources {
   readonly providers: readonly ProviderInfo[] | null;
   readonly workspaces: readonly Workspace[];
@@ -89,7 +89,7 @@ function createHostFetch(
 }
 
 /**
- * 接上对话卡要的外部数据：CLI 列表（这台 host 一上线就取一次，没取到下次上线再取）、目录列表、对话列表。
+ * 接上 agent对话框要的外部数据：CLI 列表（这台 host 一上线就取一次，没取到下次上线再取）、目录列表、对话列表。
  * 任何一样变了都交出新的整份。
  */
 export function watchChatSources(

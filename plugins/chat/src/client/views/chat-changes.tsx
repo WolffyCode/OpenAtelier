@@ -66,7 +66,7 @@ function LineCounts(props: { readonly added: number; readonly removed: number })
 export function ChatChanges(props: {
   readonly changes: readonly FileChange[];
   readonly cwd: string | null;
-  /** 对话卡上展开了的键；一个文件的键是 `keyPrefix` 加它的路径。 */
+  /** agent对话框上展开了的键；一个文件的键是 `keyPrefix` 加它的路径。 */
   readonly openPaths: readonly string[];
   readonly keyPrefix: string;
   readonly onExpand: (key: string, isExpanded: boolean) => void;

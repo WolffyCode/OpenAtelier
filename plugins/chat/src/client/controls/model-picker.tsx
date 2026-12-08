@@ -29,7 +29,7 @@ import { StrengthBars } from './strength-bars.tsx';
 import { useModelPicker } from './use-model-picker.ts';
 
 const PLAIN_BUTTON = 'button';
-// 对话卡声明的「选模型」快捷键的 id（components.ts）
+// agent对话框声明的「选模型」快捷键的 id（components.ts）
 const PICK_MODEL_SHORTCUT = 'pickModel';
 const MODEL_COLUMN = 'model';
 const CHECK_ICON = 'check';

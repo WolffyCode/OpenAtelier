@@ -1,9 +1,9 @@
 import { defineMessages } from '@openatelier/sdk';
 
-/** 对话卡的界面文案。 */
+/** agent对话框的界面文案。 */
 export const chatMessages = defineMessages({
   'zh-CN': {
-    cardType: '对话',
+    cardType: 'agent对话框',
     newConversation: '新对话',
     emptyDraft: '要做点什么？',
     draftHint: '↩ 发送 · ⇧↩ 换行',
@@ -188,7 +188,7 @@ export const chatMessages = defineMessages({
     mode: '模式',
   },
   en: {
-    cardType: 'Chat',
+    cardType: 'Agent chat box',
     newConversation: 'New chat',
     emptyDraft: 'What should we work on?',
     draftHint: '↩ send · ⇧↩ new line',
@@ -378,5 +378,5 @@ export const chatMessages = defineMessages({
   },
 });
 
-/** 对话卡一种语言的整份文案。 */
+/** agent对话框一种语言的整份文案。 */
 export type ChatText = ReturnType<typeof chatMessages.pick>;

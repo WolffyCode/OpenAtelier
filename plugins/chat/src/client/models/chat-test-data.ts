@@ -13,7 +13,7 @@ import {
 } from '@openatelier/sdk';
 import { emptyConversationOf, QUIET_AGENT_FIELDS } from '@openatelier/testkit';
 
-// 单测用的对话、条目和 CLI：只填对话卡要看的字段，其余给个能过 schema 的值
+// 单测用的对话、条目和 CLI：只填 agent对话框要看的字段，其余给个能过 schema 的值
 
 /** 测试里的 host。 */
 export const TEST_HOST = hostIdSchema.parse('host-1');

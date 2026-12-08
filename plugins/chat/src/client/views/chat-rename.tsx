@@ -9,7 +9,7 @@ const ESCAPE_KEY = 'Escape';
 
 /**
  * 卡顶上临时出现的改名输入框：进来时带着现在的标题、全选；↩ 改名，Esc 或点到别处不改。
- * 对话卡不做自己的头部（标题在页签上），改名从标题栏的右键菜单进来。
+ * agent对话框不做自己的头部（标题在页签上），改名从标题栏的右键菜单进来。
  */
 export function ChatRenameBar(props: {
   readonly title: string;
