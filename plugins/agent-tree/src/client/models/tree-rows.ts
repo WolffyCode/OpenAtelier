@@ -57,6 +57,8 @@ export type TreeRow =
       readonly hostId: HostId;
       readonly agentId: AgentId;
       readonly title: string | null;
+      /** 对话用的提供方 id（`agent.provider`），行首按它出这个 CLI 的图标（需求 0134）。 */
+      readonly provider: string;
       readonly state: ConversationState;
       /** 行尾显示的时间：最后一次发消息的时间，没发过用创建时间。 */
       readonly time: string;
@@ -81,13 +83,15 @@ export type TreeRow =
       readonly hostId: HostId;
       readonly agentId: AgentId;
       readonly title: string | null;
+      /** 同对话行的 `provider`。 */
+      readonly provider: string;
       readonly archivedAt: string;
     }
   /** 已归档视图最后一行「加载更多」。 */
   | { readonly kind: 'loadMore'; readonly key: string; readonly remaining: number };
 
 /** 列表上的一个对话。 */
-type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
+export type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
 
 /** 一棵树怎么摆：加了哪些项目和先后、收起了什么、哪几处点过「显示更多」、置顶了哪些对话和先后、选中了哪一行。 */
 export interface TreeView {
@@ -141,7 +145,7 @@ export function conversationKeyOf(hostId: HostId, agentId: AgentId): string {
 }
 
 /** 对话的排序时间：最后一次发消息的时间，没发过用创建时间。 */
-export function activityTimeOf(agent: Agent): string {
+function activityTimeOf(agent: Agent): string {
   return agent.lastUserMessageAt ?? agent.createdAt;
 }
 
@@ -220,7 +224,8 @@ interface ConversationPlace {
   readonly isPinned: boolean;
 }
 
-function conversationRow(
+/** 一个对话在列表上的那一行；搜索结果也用它，悬停按钮、右键菜单跟列表一样。 */
+export function conversationRow(
   conversation: TreeConversation,
   place: ConversationPlace,
 ): ConversationRow {
@@ -232,6 +237,7 @@ function conversationRow(
     hostId,
     agentId: agent.id,
     title: agent.title,
+    provider: agent.provider,
     state: conversationState(agent),
     time: activityTimeOf(agent),
   };
@@ -277,7 +283,7 @@ function unreadCountOf(group: readonly TreeConversation[]): number {
 }
 
 /** 项目的路径：目录记录里规范化后的，还没拿到时用树里存的。 */
-function projectPathOf(project: TreeProject, data: TreeData): string {
+export function projectPathOf(project: TreeProject, data: TreeData): string {
   return data.workspaces[projectKeyOf(project)]?.path ?? project.path;
 }
 
