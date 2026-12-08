@@ -108,6 +108,7 @@ export {
 export {
   boundGroupsOf,
   colorSlotOf,
+  declaredOpenOf,
   factoryRuleOf,
   groupCardOf,
   jumpFeaturesOf,
