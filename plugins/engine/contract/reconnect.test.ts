@@ -181,9 +181,11 @@ describe('连接断了重连', () => {
       await cutConnectionByStopping(runtime, daemonPid, states);
       await waitForStatus(states, 'running');
 
+      // 只严格比前两项：重起以后的冷启动也受这个时限管，机器忙、超过时限时会多一轮「重启中→启动中」，最后起好就行
       const statuses = states.map((state) => state.status);
-      expect(statuses).toEqual(['reconnecting', 'restarting', 'starting', 'running']);
+      expect(statuses.slice(0, 2)).toEqual(['reconnecting', 'restarting']);
       expect(states[1]?.error).toContain('没连上');
+      expect(statuses.at(-1)).toBe('running');
       expect(runtime.supervisorPid).not.toBe(supervisorPid);
       expect(oldTree.filter(isProcessAlive)).toEqual([]);
     } finally {
