@@ -1,6 +1,6 @@
 import { formatMessage } from '@openatelier/sdk';
 import { Icon, IconButton, useText } from '@openatelier/ui';
-import type { KeyboardEvent, ReactNode, Ref } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { keyActionOf, SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
 import type { SearchHit, SearchResult } from '../models/tree-search.ts';
@@ -86,6 +86,17 @@ export interface HitRowsContext {
   readonly onOpen: (hit: SearchHit) => void;
 }
 
+/**
+ * 结果行拿不了焦点，↑↓ ↩ 都在搜索框里认：在行上（连同悬停按钮）按下鼠标不把焦点从搜索框拿走，顺带挡掉中键按下后
+ * 浏览器进自动滚动。改名框除外，它要拿焦点打字。
+ */
+function keepFocusInSearchBox(event: MouseEvent<HTMLDivElement>): void {
+  const isInRenameBox = event.target instanceof HTMLInputElement;
+  if (!isInRenameBox) {
+    event.preventDefault();
+  }
+}
+
 /** 搜索结果里的一行：里面跟列表上的对话行一样，右键开同一份菜单（需求 0133）；点它打开。 */
 function HitRow(props: {
   readonly hit: SearchHit;
@@ -102,6 +113,7 @@ function HitRow(props: {
       data-selected={isActive}
       data-menu-open={hit.key === rows.menuRowKey}
       aria-selected={isActive}
+      onMouseDown={keepFocusInSearchBox}
       onClick={() => rows.onOpen(hit)}
       onContextMenu={(event) => {
         event.preventDefault();
