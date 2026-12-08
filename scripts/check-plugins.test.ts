@@ -227,10 +227,17 @@ describe('插件合规', () => {
         'apps/web/src/storage/open.ts': `import { renamed } from '@openatelier/client-core/src/storage/migrations/v2-rename.ts';`,
       }),
     ).toContain('migration-import');
-    // 入口自己 import 各步是它的本分
+    // 目录里面不查：入口 import 各步是它的本分，子目录的入口、后一步借前一步也是；说明符里都带着 migrations/
     expect(
       rulesOf({
-        'packages/client-core/src/storage/migrations/index.ts': `import { rename } from './v2-rename.ts';`,
+        'packages/client-core/src/storage/migrations/index.ts': `import { rename } from '../migrations/v2-rename.ts';`,
+        'packages/sdk/src/migrations/keybindings/v3-again.ts': `import { rename } from '../../migrations/keybindings/v2-rename.ts';`,
+      }),
+    ).toEqual([]);
+    // 测试帮手不在公共层检查里：testing/ 下的假迁移步骤写插件 id、直接 import 某一步都不报
+    expect(
+      rulesOf({
+        'packages/client-core/src/storage/testing/fake-steps.ts': `import { rename } from '../migrations/v2-rename.ts'; const id = 'alice.sample/card';`,
       }),
     ).toEqual([]);
   });
