@@ -1,7 +1,9 @@
 import {
   AGENT_SCENE,
   agentIdSchema,
+  clipboardFailureOf,
   defineModel,
+  RemoteError,
   hostIdSchema,
   workspaceIdSchema,
   z,
@@ -10,6 +12,7 @@ import {
   type CommandSpecs,
   type Context,
   type CancelSignal,
+  type ClipboardErrorCode,
   type ConversationLease,
   type HostConnections,
   type SharedConversations,
@@ -92,7 +95,7 @@ function migratePersisted(raw: unknown, fromVersion: number): TreePersisted {
   throw new Error(`认不出第 ${fromVersion} 版的对话树内容`);
 }
 
-/** 树顶上的提示：哪件事没成、原因；拷不进剪贴板时没有原因可说。 */
+/** 树顶上的提示：哪件事没成、原因；拷不进剪贴板时是剪贴板的失败码。 */
 export type TreeNotice =
   | {
       readonly kind:
@@ -105,7 +108,7 @@ export type TreeNotice =
         | 'revealFailed';
       readonly reason: string;
     }
-  | { readonly kind: 'copyFailed' };
+  | { readonly kind: 'copyFailed'; readonly failure: ClipboardErrorCode };
 
 /** 哪台 host 上的哪个对话。 */
 interface ConversationRef {
@@ -496,12 +499,13 @@ const TREE_COMMANDS = {
     visibility: 'internal',
     risk: 'read',
   },
-  copyFailed: {
-    input: emptyInput,
+  copyText: {
+    input: z.object({ text: z.string() }),
     output: emptyOutput,
-    describe: '菜单里的「拷贝」没能写进剪贴板：树上说一声',
+    describe:
+      '把一段字（对话标题、对话 ID、目录路径、项目路径）拷到系统剪贴板；写不进去时树上按原因提示',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
 } as const satisfies CommandSpecs;
 
@@ -996,10 +1000,10 @@ function readCommands(ctx: Context): Pick<TreeCommands, 'markRead' | 'markProjec
   };
 }
 
-/** 分叉、在访达中显示，和视图写不进剪贴板时的提示。 */
+/** 分叉、在访达中显示、拷到系统剪贴板。 */
 function outsideCommands(
   ctx: Context,
-): Pick<TreeCommands, 'forkConversation' | 'revealFolder' | 'copyFailed'> {
+): Pick<TreeCommands, 'forkConversation' | 'revealFolder' | 'copyText'> {
   return {
     forkConversation: async (ref, self) => {
       const draft = await forkDraftOf(ctx, ref, self);
@@ -1016,8 +1020,19 @@ function outsideCommands(
       }
       return {};
     },
-    copyFailed: (_input, { getState, setState }) => {
-      setState({ ...getState(), notice: { kind: 'copyFailed' } });
+    // 写系统剪贴板要赶在用户这次点击、按键的激活还在时，所以第一个 await 就是它（需求 0113）
+    copyText: async ({ text }, { getState, setState }) => {
+      try {
+        await ctx.clipboard.writeText(text);
+      } catch (error) {
+        if (!(error instanceof RemoteError)) {
+          throw error;
+        }
+        setState({
+          ...getState(),
+          notice: { kind: 'copyFailed', failure: clipboardFailureOf(error) },
+        });
+      }
       return {};
     },
   };

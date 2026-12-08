@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { installClipboardProbe } from '../clipboard-page.ts';
 import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
 import {
   conversationKeyOf,
@@ -838,10 +839,11 @@ test('标为已读：跑完没看的右键「标为已读」，蓝点消失；�
   }
 });
 
-test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值；选「对话 ID」拷进剪贴板', async ({
+test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值；选「对话 ID」经模型拷进剪贴板（需求 0123）', async ({
   page,
   browserName,
 }) => {
+  await installClipboardProbe(page);
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy'));
@@ -866,11 +868,58 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   }
   await page.keyboard.press('i');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  // 原生 writeText 写进的就是对话 ID，写的时候这次按键的激活还在（命令的第一个 await 就是它）
+  const probe = page.locator('body');
+  await expect(probe).toHaveAttribute('data-clipboard-written', agent.id);
+  await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
   await expect(tree.card.getByRole('alert')).toHaveCount(0);
   // 只有 Chromium 能在测试里给读剪贴板的权限；WebKit 只看没出「没能拷到剪贴板」
   if (browserName === 'chromium') {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(agent.id);
   }
+});
+
+test('项目的「拷贝路径」经模型写进项目路径；浏览器不让写时树顶上说清是被拒绝了，点「知道了」关掉（需求 0123）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await installClipboardProbe(page);
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy-path'));
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  const copyPath = async (): Promise<void> => {
+    await projectRow.click({ button: 'right', ...WITHOUT_SCROLLING });
+    await page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+  };
+  await copyPath();
+  const probe = page.locator('body');
+  await expect(probe).toHaveAttribute('data-clipboard-written', project.path);
+  // 写剪贴板在这次可信点击的任务里、激活还在时
+  await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
+  await expect(probe).toHaveAttribute('data-clipboard-trusted-task', 'true');
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(project.path);
+  }
+  await expect(tree.card.getByRole('alert')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new DOMException('测试平台拒绝', 'NotAllowedError')),
+      },
+    });
+  });
+  await copyPath();
+  const notice = tree.card.getByRole('alert');
+  await expect(notice).toContainText('没能拷到剪贴板：浏览器不让写剪贴板');
+  await notice.getByRole('button', { name: '知道了' }).click(WITHOUT_SCROLLING);
+  await expect(notice).toHaveCount(0);
 });
 
 test('分叉成新对话…：在对话卡里开出带着这段历史的新草稿，在同一个目录', async ({ page }) => {

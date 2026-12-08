@@ -89,7 +89,9 @@ export const treeMessages = defineMessages({
     markReadFailed: '没能标为已读：{reason}',
     forkFailed: '没能分叉：{reason}',
     revealFailed: '没能在访达中显示：{reason}',
-    copyFailed: '没能拷到剪贴板',
+    copyUnavailable: '没能拷到剪贴板：这里用不了系统剪贴板',
+    copyDenied: '没能拷到剪贴板：浏览器不让写剪贴板，检查剪贴板权限、让窗口在前台后再拷一次',
+    copyFailed: '没能拷到剪贴板：写剪贴板出错了，再拷一次试试',
     menuNewConversationHere: '在这个目录新建对话',
     menuRemoveProject: '从这棵树移除（不删文件）',
     menuAddProject: '添加项目…',
@@ -193,7 +195,11 @@ export const treeMessages = defineMessages({
     markReadFailed: 'Couldn’t mark as read: {reason}',
     forkFailed: 'Couldn’t fork: {reason}',
     revealFailed: 'Couldn’t show in Finder: {reason}',
-    copyFailed: 'Couldn’t copy to the clipboard',
+    copyUnavailable: 'Couldn’t copy to the clipboard: the system clipboard is not available here',
+    copyDenied:
+      'Couldn’t copy to the clipboard: the browser blocked the clipboard. Check clipboard permissions, bring the window to the front and copy again',
+    copyFailed:
+      'Couldn’t copy to the clipboard: writing to the clipboard failed. Try copying again',
     menuNewConversationHere: 'New conversation in this folder',
     menuRemoveProject: 'Remove from this tree (keeps files)',
     menuAddProject: 'Add project…',

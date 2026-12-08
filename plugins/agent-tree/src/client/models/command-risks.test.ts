@@ -33,6 +33,7 @@ const EXPECTED_RISKS = [
       cancelArchive: 'read',
       dismissUndo: 'read',
       retryConnection: 'read',
+      copyText: 'read',
       openConversation: 'safe',
       newConversation: 'safe',
       forkConversation: 'safe',
@@ -50,7 +51,6 @@ const EXPECTED_RISKS = [
       unpinAll: 'safe',
       markRead: 'safe',
       markProjectRead: 'safe',
-      copyFailed: 'safe',
     },
   },
 ] as const;
