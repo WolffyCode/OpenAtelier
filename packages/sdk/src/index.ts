@@ -79,6 +79,7 @@ export {
   type StartupCanvas,
 } from './config-categories.ts';
 export type { ConfigStore } from './config.ts';
+export { AGENT_SCENE } from './conversations.ts';
 export type {
   AgentListLease,
   AgentListOptions,

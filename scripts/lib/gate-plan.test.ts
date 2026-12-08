@@ -6,10 +6,10 @@ import { afterMergeGatesFor, staticGatesFor, testGatesFor, type GateMode } from 
 const FULL: TestSelection = { isFull: true, reason: '改到 packages/sdk/src/index.ts' };
 const AGENTS_ONLY: TestSelection = {
   isFull: false,
-  unitDirs: ['apps/web', 'plugins/agents'],
+  unitDirs: ['apps/web', 'plugins/agent-tree'],
   e2eTargets: ['tests/e2e/conversation-tree/', 'tests/e2e/web-entry.spec.ts'],
-  lintTargets: ['apps/web', 'plugins/agents'],
-  formatFiles: ['plugins/agents/src/a.ts'],
+  lintTargets: ['apps/web', 'plugins/agent-tree'],
+  formatFiles: ['plugins/agent-tree/src/a.ts'],
 };
 const DOCS_ONLY: TestSelection = {
   isFull: false,
@@ -37,8 +37,8 @@ describe('静态检查', () => {
   test('挑着跑：格式只查改到的文件，lint 只查挑出的目录，其余 10 项照旧', () => {
     const gates = staticGatesFor(AGENTS_ONLY);
     expect(commandsOf(gates).slice(0, 2)).toEqual([
-      'exec prettier --check --ignore-unknown plugins/agents/src/a.ts',
-      'run --silent lint apps/web plugins/agents',
+      'exec prettier --check --ignore-unknown plugins/agent-tree/src/a.ts',
+      'run --silent lint apps/web plugins/agent-tree',
     ]);
     expect(gates).toHaveLength(12);
   });
@@ -67,7 +67,7 @@ describe('测试', () => {
 
   test('合并门槛挑着跑：单测按包过滤、不带覆盖率，端到端只跑挑出的用例', () => {
     expect(commandsOf(testGatesFor(MERGE, AGENTS_ONLY))).toEqual([
-      'run --silent test:unit --passWithNoTests apps/web/ plugins/agents/',
+      'run --silent test:unit --passWithNoTests apps/web/ plugins/agent-tree/',
       'run --silent test:e2e:chromium tests/e2e/conversation-tree/ tests/e2e/web-entry.spec.ts',
     ]);
   });
@@ -87,7 +87,7 @@ describe('测试', () => {
   test('快检：只有单测，全量时也不带覆盖率', () => {
     expect(commandsOf(testGatesFor(QUICK, FULL))).toEqual(['run --silent test:unit']);
     expect(commandsOf(testGatesFor(QUICK, AGENTS_ONLY))).toEqual([
-      'run --silent test:unit --passWithNoTests apps/web/ plugins/agents/',
+      'run --silent test:unit --passWithNoTests apps/web/ plugins/agent-tree/',
     ]);
   });
 

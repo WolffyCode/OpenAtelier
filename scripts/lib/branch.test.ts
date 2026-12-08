@@ -25,23 +25,23 @@ describe('分支命名', () => {
 
 describe('并发单位的改动范围', () => {
   test('分支名决定能改哪个目录', () => {
-    expect(scopeOfBranch('feat/plugin-agents')).toBe('plugins/agents/');
+    expect(scopeOfBranch('feat/plugin-agent-tree')).toBe('plugins/agent-tree/');
     expect(scopeOfBranch('feat/package-config')).toBe('packages/config/');
     expect(scopeOfBranch('feat/app-desktop')).toBe('apps/desktop/');
     expect(scopeOfBranch('feat/canvas-scroll')).toBeUndefined();
-    expect(scopeOfBranch('fix/plugin-agents')).toBeUndefined();
+    expect(scopeOfBranch('fix/plugin-agent-tree')).toBeUndefined();
   });
 
   test('改了范围外的文件、或改了自己的 package.json，都报出来', () => {
     const changedFiles = [
-      'plugins/agents/src/client/views/tree.tsx',
-      'plugins/agents/package.json',
+      'plugins/agent-tree/src/client/views/tree.tsx',
+      'plugins/agent-tree/package.json',
       'packages/sdk/src/index.ts',
       'pnpm-lock.yaml',
       'docs/specs/0002-chat-tree.md',
     ];
-    expect(findOutOfScopeChanges('feat/plugin-agents', changedFiles)).toEqual([
-      'plugins/agents/package.json',
+    expect(findOutOfScopeChanges('feat/plugin-agent-tree', changedFiles)).toEqual([
+      'plugins/agent-tree/package.json',
       'packages/sdk/src/index.ts',
       'pnpm-lock.yaml',
     ]);

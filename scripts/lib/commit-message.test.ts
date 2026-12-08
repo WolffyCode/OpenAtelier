@@ -5,7 +5,7 @@ test.each([
   'feat: 画布支持横向滚动',
   'fix(agents): 对话树搜索漏掉归档的对话',
   'chore!: 去掉旧的配置格式',
-  "Merge branch 'alpha' into feat/plugin-agents",
+  "Merge branch 'alpha' into feat/plugin-agent-tree",
   'Revert "feat: 画布支持横向滚动"',
 ])('合规：%s', (subject) => {
   expect(isValidSubject(subject)).toBe(true);

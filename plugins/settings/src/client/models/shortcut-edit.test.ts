@@ -9,7 +9,7 @@ const shell = shellGroupOf([newCardRight, nextCard, toggleFullScreen]);
 const tree = treeGroupOf([treeSearch]);
 const NEXT_CARD = 'shell:nextCard';
 const NEW_CARD = 'shell:newCardRight';
-const SEARCH = 'openatelier.agents/tree:search';
+const SEARCH = 'openatelier.agent-tree/tree:search';
 
 // 改键在一处的表里展开（需求 0081）：先打开这一条所在的那一处，再展开这一条
 async function setup(id: string) {
