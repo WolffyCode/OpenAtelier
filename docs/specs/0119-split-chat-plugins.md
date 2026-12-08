@@ -246,4 +246,4 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 第一轮审核（审 e62192c）后：00d645c 按目录挑测试加回对话卡的端到端（A8），6f12383 已完成的需求文档还原成当时的写法，文档小处。主人 2026-12-08 定不迁移以后，用 `git revert` 撤掉了画布存储迁移（44bc8d0、e0e31f5、3303bf3）、暂存带版本（cad9a8c）、合规检查给迁移开的口子（382bc40、ba31241、4d8e5de）：存储、暂存、合规检查的代码跟拆分前 bb7b627 一字不差，`WORKBENCH_STORAGE_SCHEMA` 还是第 1 版；全仓搜 `migration-import`、`STORAGE_MIGRATIONS`、`v2-split`、`stashedRecordOf`、`CONFIG_MIGRATION_FAILED` 一处都没有。
 
-（最后一轮跑的检查跑完补）
+最后一轮在 31230a1 上：`pnpm check:quick` 13 项全过（第一次单测撞上两条已知偶发：`packages/host-core/src/fs/directory-watches.test.ts`「目录本身被删了报「不在了」……」、`apps/host/src/config-service.test.ts`「停用 reset 订阅……」30 秒超时，这两处这一份没改，单独重跑都过，整份快检重跑通过）；Chromium 端到端（机器锁）81 条全过：`tests/e2e/conversation-tree/` 32 条、`plugins/chat/e2e/` 10 条、`fake-agents-host.spec.ts` 1 条、`tests/e2e/storage/` 31 条（暂存回到原样），加 `canvas-shell/plugins.spec.ts`、`locale.spec.ts`、`web-entry.spec.ts`；主链路 `tests/chain` 17 条全过；`vitest list` 对账仍是对话树 12 个文件 105 条、对话卡 25 个文件 203 条，拆分前的 307 条一条不少、名字不变。
