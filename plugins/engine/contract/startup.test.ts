@@ -5,7 +5,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { engineConfigPathOf } from '../src/host/config/engine-home.ts';
+import { engineConfigPathOf, engineOutputLogPathOf } from '../src/host/config/engine-home.ts';
+import { engineSocketPathOf } from '../src/host/config/listen-address.ts';
 import { engineHomeIn } from './support/engine-home-in.ts';
 import { locateEnginePackage } from '../src/host/runtime/engine-package.ts';
 import {
@@ -72,14 +73,14 @@ describe('启动入口', () => {
 
     expect(existsSync(enginePackage.supervisorEntrypoint)).toBe(true);
     expect(supervisor?.groupId).toBe(supervisorPid);
-    expect(existsSync(join(engineHome, 'engine.sock'))).toBe(true);
-    expect(existsSync(join(engineHome, 'engine-output.log'))).toBe(true);
+    expect(existsSync(engineSocketPathOf(engineHome))).toBe(true);
+    expect(existsSync(engineOutputLogPathOf(engineHome))).toBe(true);
   });
 
   test('继承来的引擎变量被删掉：带着别的监听地址、密码、数据目录也照样起在自己的 socket 上', async () => {
     const engineHome = engineHomeIn(environment.openatelierHome);
 
-    expect(readListenSetting(environment.openatelierHome)).toBe(join(engineHome, 'engine.sock'));
+    expect(readListenSetting(environment.openatelierHome)).toBe(engineSocketPathOf(engineHome));
     expect(session.runtime.state.status).toBe('running');
     expect(existsSync(INHERITED_ENGINE_HOME)).toBe(false);
     expect(await session.client.getDaemonConfig()).toBeDefined();

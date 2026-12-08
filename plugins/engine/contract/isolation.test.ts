@@ -3,9 +3,9 @@
  * README 方法对照表里的方法还在不在；引擎有没有往用户的全局位置写东西，两家 CLI 还读不读自己的配置。
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { DISABLED_PROVIDERS } from '../src/host/config/engine-config.ts';
+import { engineSecretPathOf } from '../src/host/config/engine-home.ts';
 import { engineHomeIn } from './support/engine-home-in.ts';
 import {
   createConversation,
@@ -60,7 +60,7 @@ describe('配置文件结构', () => {
   test('读回的配置里没有密码明文，也没有基础环境里的密钥', async () => {
     const readBack = JSON.stringify(await session.client.getDaemonConfig());
     const secret: { password: string } = JSON.parse(
-      readFileSync(join(engineHomeIn(environment.openatelierHome), 'secret.json'), 'utf8'),
+      readFileSync(engineSecretPathOf(engineHomeIn(environment.openatelierHome)), 'utf8'),
     );
 
     expect(readBack).not.toContain(secret.password);

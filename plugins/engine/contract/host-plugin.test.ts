@@ -1,6 +1,6 @@
 /**
  * 不稳定点：内部引擎插件装进真实 host 进程以后的样子，README 关注清单里的「装进 host」：两个服务跟着引擎
- * 起好、崩掉、恢复改可用状态，引擎的数据和不带目录的对话落在 host 给的位置，host 停的时候引擎整棵进程树跟着退出，
+ * 起好、崩掉、恢复改可用状态，引擎的目录和不带目录的对话落在 host 给的位置，host 停的时候引擎整棵进程树跟着退出，
  * host 被强杀留下的引擎由下一个 host 清掉。起的是 apps/host 的正式入口（main.ts），协议帧直接收发。
  */
 import { randomUUID } from 'node:crypto';
@@ -26,7 +26,12 @@ import {
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { engineConfigPathOf } from '../src/host/config/engine-home.ts';
+import {
+  engineConfigPathOf,
+  engineOutputLogPathOf,
+  engineSecretPathOf,
+} from '../src/host/config/engine-home.ts';
+import { engineSocketPathOf } from '../src/host/config/listen-address.ts';
 import { descendantsOf, isProcessAlive, listProcesses } from '../src/host/runtime/process-tree.ts';
 import { engineHomeIn } from './support/engine-home-in.ts';
 
@@ -144,7 +149,8 @@ describe('装进 host', () => {
     expect(workspace).toMatchObject({ ok: true, output: { path: environment.projectDirectory } });
   });
 
-  test('位置都是 host 给的：引擎的数据在出厂清单定的私有目录里，不带目录建的对话落在 host 的私有对话目录下', async () => {
+  test('位置都是 host 给的：引擎的目录是出厂清单定的私有目录（引擎自己的 socket 也在里面），不带目录建的对话落在 host 的私有对话目录下', async () => {
+    await waitForStatus((status) => status.available, '两个服务可用');
     const engineHome = engineHomeIn(environment.openatelierHome);
     const agentId = randomUUID();
 
@@ -153,17 +159,19 @@ describe('装进 host', () => {
       provider: 'claude',
       message: { messageId: randomUUID(), text: 'hello private' },
     });
+    expect(created).toMatchObject({ ok: true });
     await waitForIdle(agentId);
 
+    expect(host.userHome).toBe(environment.home);
     expect(existsSync(engineConfigPathOf(engineHome))).toBe(true);
-    expect(existsSync(join(engineHome, 'secret.json'))).toBe(true);
-    expect(existsSync(join(engineHome, 'engine-output.log'))).toBe(true);
-    const privateDirectory = join(
-      environment.openatelierHome,
+    expect(existsSync(engineSecretPathOf(engineHome))).toBe(true);
+    expect(existsSync(engineOutputLogPathOf(engineHome))).toBe(true);
+    expect(existsSync(engineSocketPathOf(engineHome))).toBe(true);
+    const privateRoot = join(
+      await realpath(environment.openatelierHome),
       PRIVATE_WORKSPACES_DIRECTORY,
-      agentId,
     );
-    expect(created).toMatchObject({ ok: true, output: { cwd: await realpath(privateDirectory) } });
+    expect(created).toMatchObject({ output: { cwd: join(privateRoot, agentId) } });
   });
 
   test('引擎崩了：服务标「崩了」、订阅被关掉、调用回 UNAVAILABLE；重启以后恢复，重订接得上', async () => {
