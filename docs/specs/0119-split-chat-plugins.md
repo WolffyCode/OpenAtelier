@@ -1,6 +1,6 @@
 # 0119 把对话插件拆成对话树和对话两个插件
 
-> **状态：** 待确认
+> **状态：** 进行中
 > **分支：** `feat/split-chat-plugins`
 
 ## 背景
@@ -16,7 +16,7 @@
 1. `sdk` 加打开场景「对话」的定义，对话树和对话卡的 `opens`、对话卡的 `accepts`、对话树打开对话和对话卡分叉的 `ctx.open.request` 都改用它。
 2. 依赖分析定下来的共享代码按归属搬家（见下一节）。
 3. `plugins/agents` 用 `git mv` 搬成 `plugins/agent-tree`、`plugins/chat`，两份 `plugin.json`、`package.json`、`README.md`、tsconfig，出厂清单两行；旧的 `openatelier.agents` 不留（不留空壳、别名、兼容层）。
-4. 画布存储版本 1 → 2，一步迁移把旧 id 换成新的；`keybindings`、`plugins` 两类配置各升一版，把按旧 id 存的键换成新的（做法待定，见「设计：配置迁移」）。
+4. 画布存储版本 1 → 2，一步迁移把旧 id 换成新的；`keybindings`、`plugins` 两类配置各升一版，把按旧 id 存的键换成新的（机制由 0125 提供，见「设计：配置迁移」）。
 5. 全仓引用旧名字的地方改掉：脚本（按目录挑测试、合规检查基线、样式令牌基线）、knip、`apps/web`、端到端、各包测试里拿它当例子的、`docs/`（含已完成的需求文档里的路径）。
 
 ## 依赖分析
@@ -48,7 +48,7 @@
 | `models/quiet-agent-fields.ts`              | 两边的造数据都用                                                                                                                               | —                                                                                        |
 | `components.test.ts`                        | 只测对话卡的页签                                                                                                                               | import 两边都登记的 `components`                                                         |
 
-仓库的重复代码门禁（`jscpd`，阈值 0，测试也扫，10 行 / 70 个记号起算）不许把这些帮手复制一份过去：`agentOf`、`conversationOf`、`createFakeAgents`、`fakeFilePicker`、`QUIET_AGENT_FIELDS` 每一样都过了起算线。怎么分见「要主对话定的事」第 1 条。
+仓库的重复代码门禁（`jscpd`，阈值 0，测试也扫，10 行 / 70 个记号起算）不许把这些帮手复制一份过去：`agentOf`、`conversationOf`、`createFakeAgents`、`fakeFilePicker`、`QUIET_AGENT_FIELDS` 每一样都过了起算线。怎么分见「测试帮手怎么分」。
 
 ### 其余
 
@@ -121,26 +121,14 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 - 记录结构不对（不是对象、没有 `cards` 数组之类）的原样留着不动、不抛：认不出的记录由原来的读时校验和修复处理（进隔离表），迁移不另起一套判断。
 - 用户自己用「同一张」多选造出的组（`group_…`）不是场景 id，不动。
 
-## 设计：配置迁移（待主对话定做法）
+## 设计：配置迁移
 
-### 现状
+配置体系原来没有迁移机制（文件最外层有 `version`，只认「文件比程序新」）。通用机制由需求 0125（`feat/config-migration`，配置按版本迁移）提供：`ConfigDefinition` 可以带按版本的迁移步骤，host 读到旧版本的文件先留备份再原子换上，失败原文件不动。本需求等 0125 合进 `alpha` 后，在 `sdk` 里给两类核心配置各加一步具体迁移（旧 id 对照只写在这两步里）：
 
-- 每个配置文件最外层有 `version`（`packages/config` 的 `FILE_KEYS`），新建文件时写声明的版本；`keybindings`、`plugins` 都是第 1 版。
-- 只认「文件比程序新」：`readConfigText` 报 `newer-version`，认得的项照用，`ConfigCategory` 不许写。
-- **没有迁移机制**：`ConfigDefinition` 只有 `category`、`version`、`schema`，没有迁移函数；host 的 `ConfigCategory.load` 读到旧版本的文件不做任何事。需求 0050 写着「先不做迁移：两类都是第 1 版，没有旧版本要升；第一次改结构时一起做」。技术方案第 18.7 节有设计：按顺序跑迁移纯函数，写回前先备份成 `<分类>.json.v<旧版本>.bak`，迁移失败不写、旧文件原样留着。
-- 这一份是「第一次改结构」。
+- `keybindingsConfig` 升到第 2 版：`mac`、`other` 两张表里键以 `openatelier.agents/tree:`、`openatelier.agents/chat:` 开头的，换成 `openatelier.agent-tree/tree:`、`openatelier.chat/chat:` 开头，值原样；新键已经有了（手改过）就留新键、去掉旧键。
+- `pluginsConfig` 升到第 2 版：`plugins["openatelier.agents"]` 拷给 `openatelier.agent-tree`、`openatelier.chat`（已有的不覆盖），去掉旧的。
 
-### 建议的最小做法（照技术方案第 18.7 节，等主对话定）
-
-1. `packages/config`：`ConfigDefinition` 加可选的 `migrations`，每一步 `{ toVersion, migrate(written) }`，跟画布存储的 `StorageMigration` 一个样子；`migrate` 是纯函数，收文件里写的对象（不含 `$schema`、`version`），交回要做的改动 `ConfigChange[]`（`set`、`remove`），用现有的 `editConfigText` 按项改文字，用户写的注释和排版留着；最后一步把 `version` 改成声明的版本。`defineConfig` 在定义时查：步骤按版本连续、最后一步等于 `version`。
-2. `packages/host-core` 的 `ConfigCategory`：读到的文件 `version` 比声明的旧（没写 `version` 的当第 1 版），在同一条读写队列里：先把原文字写成 `<文件>.v<旧版本>.bak`（已有同名的不覆盖），再按顺序算出新文字，用现有的 `files.replace`（先写临时文件再改名、文件中途变了就不换）换上，然后照常读。迁移抛错、写不进去：不改原文件、记日志，这一次照原样读（旧 id 的项读成没写），下次读文件再试。迁完的文件版本是新的，再读不会再迁。
-3. `packages/sdk`：`keybindingsConfig`、`pluginsConfig` 升到第 2 版，各加一步迁移，旧 id 对照只写在这两步里：
-   - `keybindings`：`mac`、`other` 两张表里键以 `openatelier.agents/tree:`、`openatelier.agents/chat:` 开头的，换成 `openatelier.agent-tree/tree:`、`openatelier.chat/chat:` 开头，值原样；新键已经有了（手改过）就留新键、去掉旧键。
-   - `plugins`：`plugins["openatelier.agents"]` 拷给 `openatelier.agent-tree`、`openatelier.chat`（已有的不覆盖），去掉旧的。
-4. 测试（一律临时目录）：sdk 两步迁移的纯函数（只有一种前缀、两种都有、混着别的插件的键、没有旧 id、表是空的）；`config` 按改动改文字（注释留着、版本号改对、再迁一次不变）；host-core 的 `ConfigCategory`（备份写出来且是原文、原子替换、迁移抛错或写失败原文件不变、文件不存在不迁不建、迁完再读不再迁）。
-5. 动 `config`、`host-core`、`sdk` 的公开接口，按协议变更走，`docs/plugins.md`「插件自己的配置」加一段迁移的写法（插件的配置也能用）。
-
-规模：产品代码约 150 行，加测试。
+测试一律用临时目录：只有一种旧前缀、两种都有、混着别的插件的键、没有旧 id、文件不存在，迁完键对、别的键原样、再迁一次不变。
 
 ## 拆分本身带来的、看得见的变化
 
@@ -167,14 +155,15 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 - [ ] A7：`pnpm check:quick` 过；合规检查基线照「不做的事」里说的改，没有新增违规；样式令牌基线按新路径改键、数不变。
 - [ ] A8：变异检查：撤掉打开场景改动、撤掉存储迁移、撤掉共享代码的搬家，对应测试变红（记进验收记录）。
 
-## 要主对话定的事（定之前只做不受影响的部分）
+## 测试帮手怎么分（主对话已定）
 
-1. **测试帮手怎么分。** `jscpd` 不许复制，推荐往 `testkit` 加三样很小的测试工具（都是 `sdk` 类型的造数据或假服务，`testkit` 的本职）：
-   - `createRecordingFilePicker(result)`：假 `ctx.filePicker`，记下每次弹出的选项（照 `createRecordingOpen`、`createRecordingClipboard`），约 15 行；对话卡测试用它代替借对话树的 `fakeFilePicker`，对话树也换成它。
-   - 造对话的「不关心的字段」（现在的 `QUIET_AGENT_FIELDS`）和一个空的共享对话记录（现在 `conversationOf` 的默认值），约 40 行；两边各自的造数据函数（对话树 `agentIn`、对话卡 `agentOf`、`conversationOf`）在它上面加自己的默认值，测试里用到的值一个不变。
-   - 对话树单测用的假 `ctx.agents`（五个方法）在 `agent-tree` 里自己写一份，不进 `testkit`、不借对话卡的。
-     不加 `testkit` 的话，对话树只能把借来的那几样按不同写法重写一遍，等于绕门禁，不推荐。
-2. **配置迁移的做法。** 配置体系现在没有迁移机制，按「设计：配置迁移」里建议的最小做法（照技术方案第 18.7 节）做，还是另有安排。
+重复代码门禁不许复制，`testkit` 加三样很小的测试工具（都是 `sdk` 类型的造数据或假服务）：
+
+- `createRecordingFilePicker(result)`：假 `ctx.filePicker`，记下每次弹出的选项，照 `createRecordingOpen`、`createRecordingClipboard` 的样子；两边原来的 `fakeFilePicker` 都换成它。
+- 造对话时「不关心的字段」（原来的 `QUIET_AGENT_FIELDS`）和一份空的共享对话记录（原来 `conversationOf` 的默认值）；两边各自的造数据函数（对话树 `agentIn`，对话卡 `agentOf`、`conversationOf`）在它上面加自己的默认值，测试用到的值一个不变。
+- 对话树单测用的假 `ctx.agents`（`cancel`、`rename`、`archive`、`unarchive`、`clearAttention`）在 `agent-tree` 里自己写，不进 `testkit`、不借对话卡的。
+
+`docs/testing.md` 补一句。
 
 ## 验收记录
 
