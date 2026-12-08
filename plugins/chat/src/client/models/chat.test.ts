@@ -480,6 +480,21 @@ describe('从新页签宫格里加的（需求 0127）', () => {
 });
 
 describe('从 agent对话树、分叉打开的草稿（需求 0136）', () => {
+  test('存档里记的对话读不出来（写坏了、旧版本）：只当没记，别的照读', () => {
+    const restored = chatModel.persisted?.parse({
+      expandedKeys: ['seq:2'],
+      savedConversation: { hostId: 3, agentId: 'not-an-id' },
+    });
+    expect(restored).toEqual({
+      expandedKeys: ['seq:2'],
+      dismissedSubagentIds: [],
+      savedConversation: null,
+    });
+    expect(chatModel.persisted?.parse({ expandedKeys: [] })).toMatchObject({
+      savedConversation: null,
+    });
+  });
+
   test('不另开草稿，就是打开的那份；存下来的记着它是没发的草稿、开在哪、选了哪个目录，发出去以后记上是哪个对话', async () => {
     const { model, conversations } = await startChat({
       conversation: conversationOf({
