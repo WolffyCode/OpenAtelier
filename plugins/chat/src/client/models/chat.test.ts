@@ -15,6 +15,7 @@ import {
 } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { chatModel } from './chat.ts';
+import { sessionInfoOf } from './chat-session.ts';
 import {
   agentOf,
   conversationOf,
@@ -309,9 +310,10 @@ describe('给新对话选别的目录', () => {
     );
   });
 
-  test('主目录从文件服务取，路径里写成 ~ 用', async () => {
+  test('主目录从文件服务取，路径里写成 ~ 用，也交给渲染器（需求 0142）', async () => {
     const { model } = await startChat({ conversation: draftConversation() });
     await expect.poll(() => model.getState().sources.homePath).toBe(TEST_HOME);
+    expect(sessionInfoOf(model.getState()).homePath).toBe(TEST_HOME);
   });
 });
 
