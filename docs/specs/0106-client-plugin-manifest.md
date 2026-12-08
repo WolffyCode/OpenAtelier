@@ -218,7 +218,7 @@ export interface InstalledPlugins {
 
 ### apps/web
 
-- Vite 插件（`vite.config.ts`，生成源码的纯函数在 `src/boot/plugin-tables.ts`）提供三个虚拟模块：`virtual:openatelier/bundled-plugins` 读 `plugins/bundled.json`，对有前端半的每一项生成 `{ id, role, manifest: <plugin.json 内联>, isDisabled, load: () => import('<包名>') }`；`virtual:openatelier/demo-plugins` 只在非 production 模式下 import，按 `tests/fixtures/plugins/test-build.json` 生成示例插件的表，角色是第三方；`virtual:openatelier/app-version` 是完整版本号。
+- Vite 插件（`vite.config.ts`，生成源码的纯函数在 `src/boot/plugin-tables.ts`）提供三个虚拟模块：`virtual:openatelier/bundled-plugins` 读 `plugins/bundled.json`，对有前端半的每一项生成 `{ id, role, manifest: <plugin.json 内联>, isDisabled, load: () => import('<包名>') }`；`virtual:openatelier/test-plugins` 只在非 production 模式下 import，按 `tests/fixtures/plugins/test-build.json` 生成测试构建的夹具插件表（需求 0114 起只在测试构建有内容），角色是第三方；`virtual:openatelier/app-version` 是完整版本号。
 - 构建时把软件的完整版本（根 `package.json` 的三段 + 分支定的通道 + 提交号）写进页面；入口建 `ctx.app` 后把两张表交给加载器。
 - 测试钩子的 `settingsFixture` 换成 `plugins`（`list()`、`setEnabled()`），调加载器的停用、启用。
 

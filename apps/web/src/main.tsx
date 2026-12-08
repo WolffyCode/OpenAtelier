@@ -172,7 +172,7 @@ async function start(): Promise<void> {
   startAppearance(root, config, runtime);
   // 出厂插件按出厂清单装（需求 0106）；测试构建另装夹具插件，当第三方。等它们都有了结果再画界面，
   // 页签不会先闪一下「打不开」
-  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.demoPlugins ?? [])]);
+  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.testPlugins ?? [])]);
   connectLocalHost(root, hosts, testing?.devLocalHost());
   if (testing !== undefined) {
     testing.installTestHook(runtime, {

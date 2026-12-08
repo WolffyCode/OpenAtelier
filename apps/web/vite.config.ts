@@ -10,22 +10,22 @@ import {
   APP_VERSION_MODULE,
   appVersionSource,
   BUNDLED_PLUGINS_MODULE,
-  DEMO_PLUGINS_MODULE,
+  TEST_PLUGINS_MODULE,
   pluginTableSource,
   type PluginTableEntry,
 } from './src/boot/plugin-tables.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const BUNDLED_PLUGINS_FILE = join(REPO_ROOT, 'plugins', 'bundled.json');
-const DEMO_PLUGINS_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'plugins');
-const DEMO_PLUGINS_FILE = join(DEMO_PLUGINS_DIR, 'test-build.json');
+const TEST_PLUGINS_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'plugins');
+const TEST_PLUGINS_FILE = join(TEST_PLUGINS_DIR, 'test-build.json');
 const CLIENT_ENTRY = join('src', 'client', 'index.ts');
 const COMMIT_LENGTH = 8;
 // Rollup 的约定：虚拟模块解析出来的 id 前面加 \0，别的插件就不会去碰它
 const VIRTUAL_PREFIX = '\0';
 
 // 测试构建当第三方装的夹具插件，和一开始停不停用
-const demoPluginsSchema = z.strictObject({
+const testPluginsSchema = z.strictObject({
   formatVersion: z.literal(1),
   plugins: z.array(z.strictObject({ id: z.string(), isDisabled: z.boolean() })),
 });
@@ -69,10 +69,10 @@ function bundledEntries(): PluginTableEntry[] {
     );
 }
 
-function demoEntries(): PluginTableEntry[] {
-  const demos = demoPluginsSchema.parse(readJson(DEMO_PLUGINS_FILE));
-  return demos.plugins.map((plugin) =>
-    tableEntryOf(directoryOf(DEMO_PLUGINS_DIR, plugin.id), {
+function testPluginEntries(): PluginTableEntry[] {
+  const testBuild = testPluginsSchema.parse(readJson(TEST_PLUGINS_FILE));
+  return testBuild.plugins.map((plugin) =>
+    tableEntryOf(directoryOf(TEST_PLUGINS_DIR, plugin.id), {
       id: plugin.id,
       role: 'third-party',
       isDisabled: plugin.isDisabled,
@@ -103,8 +103,8 @@ function appVersion(): string {
 function generatedModules(mode: string): Plugin {
   const sources: Readonly<Record<string, () => string>> = {
     [BUNDLED_PLUGINS_MODULE]: () => pluginTableSource('bundledPlugins', bundledEntries()),
-    [DEMO_PLUGINS_MODULE]: () =>
-      pluginTableSource('demoPlugins', mode === 'test' ? demoEntries() : []),
+    [TEST_PLUGINS_MODULE]: () =>
+      pluginTableSource('testPlugins', mode === 'test' ? testPluginEntries() : []),
     [APP_VERSION_MODULE]: () => appVersionSource(appVersion()),
   };
   return {

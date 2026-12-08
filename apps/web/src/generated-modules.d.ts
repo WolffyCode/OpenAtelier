@@ -6,10 +6,10 @@ declare module 'virtual:openatelier/bundled-plugins' {
   export const bundledPlugins: readonly PluginSource[];
 }
 
-declare module 'virtual:openatelier/demo-plugins' {
+declare module 'virtual:openatelier/test-plugins' {
   import type { PluginSource } from '@openatelier/client-core';
   /** 仅测试构建当第三方装的夹具插件；别的构建是空表。 */
-  export const demoPlugins: readonly PluginSource[];
+  export const testPlugins: readonly PluginSource[];
 }
 
 declare module 'virtual:openatelier/app-version' {

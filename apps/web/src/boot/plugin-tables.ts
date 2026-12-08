@@ -5,8 +5,8 @@ import type { PluginRole } from '@openatelier/sdk';
 
 /** 出厂插件表：`bundledPlugins`，每个有前端半的出厂插件一项。 */
 export const BUNDLED_PLUGINS_MODULE = 'virtual:openatelier/bundled-plugins';
-/** 夹具插件表：`demoPlugins`，仅测试构建有内容、当第三方装；开发模式是空表，正式构建不引用它。 */
-export const DEMO_PLUGINS_MODULE = 'virtual:openatelier/demo-plugins';
+/** 夹具插件表：`testPlugins`，仅测试构建有内容、当第三方装；开发模式是空表，正式构建不引用它。 */
+export const TEST_PLUGINS_MODULE = 'virtual:openatelier/test-plugins';
 /** 软件的完整版本号：`appVersion`。 */
 export const APP_VERSION_MODULE = 'virtual:openatelier/app-version';
 
