@@ -9,8 +9,8 @@ import {
 } from './quick-open.ts';
 
 /**
- * 要等组件、卡片类型、弹层、快捷键的登记表就绪；目录树、看文件的卡和 ⌘P 要用文件服务的代理和到 host 的连接，
- * 目录树拷贝路径要写系统剪贴板、最近打开记在插件状态里。
+ * 要等组件、卡片类型、弹层、快捷键的登记表就绪；目录树、看文件的卡和 ⌘P 要用文件服务的代理和到 host 的连接；
+ * 目录树打开文件要打开服务、打开文件夹要文件选择器，拷贝路径要写系统剪贴板，最近打开记在插件状态里。
  */
 export const inject = [
   'components',
@@ -19,6 +19,8 @@ export const inject = [
   'shortcuts',
   'hosts',
   'fs',
+  'open',
+  'filePicker',
   'clipboard',
   'state',
 ];
