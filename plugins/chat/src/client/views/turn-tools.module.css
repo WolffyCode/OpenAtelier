@@ -24,13 +24,21 @@
   color: var(--oa-fg);
 }
 
-/* 自己发的一条下面：位置一直留着，出来时不把下面的顶下去 */
+/*
+ * 自己发的一条下面：位置一直留着，出来时不把下面的顶下去。按钮下半截挂在这一条外面、伸进下一条上头的空里，
+ * 所以按钮那一层脱离文档流贴在右边，这一条只留出按钮露在里面的那一截（按钮高减 13px，默认字号下 9px）
+ */
 .rewind {
-  display: flex;
-  justify-content: flex-end;
-  margin: 1px -4px -14px 0;
+  position: relative;
+  height: max(0px, calc(var(--oa-row) - 21px));
   opacity: 0;
   transition: opacity 0.15s;
+}
+
+.rewind > .anchor {
+  position: absolute;
+  top: 1px;
+  right: -4px;
 }
 
 .shown,
