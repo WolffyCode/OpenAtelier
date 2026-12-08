@@ -1,9 +1,9 @@
-import { formatMessage, type WorkspaceId } from '@openatelier/sdk';
+import { formatMessage, shortPathOf, type WorkspaceId } from '@openatelier/sdk';
 import { Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useCallback, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import type { ChatPlace } from '../models/chat-view-model.ts';
-import { placeGroupsOf, shortPath } from '../models/place-groups.ts';
+import { placeGroupsOf } from '../models/place-groups.ts';
 import { ROLES } from './aria.ts';
 import { ChatPopover } from './chat-popover.tsx';
 import styles from './composer.module.css';
@@ -204,7 +204,9 @@ export function PlaceStrip(
         </ChatPopover>
       </div>
       <span className={styles.placePath}>
-        {place.cwd === null ? null : shortPath(place.cwd, place.homePath)}
+        {place.cwd === null
+          ? null
+          : shortPathOf(place.cwd, { cwd: null, homePath: place.homePath })}
       </span>
     </div>
   );

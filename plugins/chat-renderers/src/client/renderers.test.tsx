@@ -1,6 +1,6 @@
 import type { ChatItem } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { BASE, renderItem, renderRequest } from './renderer-testing.tsx';
 
 function toolItem(detail: Extract<ChatItem, { kind: 'tool.edit' }>['data']['detail']): ChatItem {
@@ -112,6 +112,15 @@ describe('工具调用', () => {
     await expect.element(page.getByText('more')).toBeVisible();
   });
 
+  test('那一行的文件按对话目录、主目录缩短：目录里写相对路径，主目录下写 ~/…', async () => {
+    const edit = { type: 'edit' as const, oldString: 'x', newString: 'y' };
+    renderItem(toolItem({ ...edit, filePath: '/repo/src/a.ts' }));
+    renderItem({ ...toolItem({ ...edit, filePath: '/data/tester/notes.md' }), id: 'seq:3' });
+
+    await expect.element(page.getByText('src/a.ts', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('~/notes.md', { exact: true })).toBeVisible();
+  });
+
   test('只给了改前改后也能拼出 diff', async () => {
     renderItem(toolItem({ type: 'edit', filePath: 'b.ts', oldString: 'x', newString: 'y' }), {
       isExpanded: true,
@@ -131,6 +140,24 @@ describe('工具调用', () => {
     await expect.element(page.getByText('· 失败')).toBeVisible();
     await expect.element(page.getByText('超时', { exact: true })).toBeVisible();
     expect(document.querySelectorAll('[class*="spinner"]')).toHaveLength(1);
+  });
+
+  test('命令那一行里的路径按对话目录、主目录缩短，停上去看原来的第一行；展开的原始记录不缩', async () => {
+    const command = 'ls -la /repo && cat /data/tester/a.txt';
+    renderItem(
+      {
+        ...BASE,
+        id: 'seq:ls',
+        kind: 'tool.shell',
+        data: toolData('Bash', { type: 'shell', command, output: '列完了', exitCode: 0 }),
+      },
+      { isExpanded: true },
+    );
+
+    await expect
+      .element(page.getByText('ls -la . && cat ~/a.txt', { exact: true }))
+      .toHaveAttribute('title', command);
+    await expect.element(page.getByText(`$ ${command}\n列完了`)).toBeVisible();
   });
 
   test('读、搜、取、子 agent、认不出的工具都有一行', async () => {
@@ -302,12 +329,143 @@ describe('待处理请求', () => {
     });
 
     await expect.element(page.getByText('要运行命令')).toBeVisible();
-    await expect.element(page.getByText('在 /repo 里')).toBeVisible();
+    await expect.element(page.getByText('在 repo 里')).toHaveAttribute('title', '/repo');
     await expect.element(page.getByText('rm -rf dist')).toBeVisible();
     await page.getByRole('button', { name: '允许一次' }).click();
     await page.getByRole('button', { name: '拒绝' }).click();
     expect(actions.approve).toHaveBeenCalledWith();
     expect(actions.deny).toHaveBeenCalledWith();
+  });
+
+  test('权限卡里的路径相对对话目录写，目录只在卡头写一遍；缩短了的停上去看完整路径', async () => {
+    renderRequest({
+      id: 'p-shell',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command: 'echo card >> /repo/shot.txt' },
+    });
+    renderRequest({
+      id: 'p-write',
+      provider: 'claude',
+      name: 'Write',
+      kind: 'tool',
+      detail: { type: 'write', filePath: '/data/tester/notes.md', content: '笔记' },
+    });
+
+    await expect.element(page.getByText('echo card >> shot.txt')).toBeVisible();
+    await expect
+      .element(page.getByText('shot.txt', { exact: true }))
+      .toHaveAttribute('title', '/repo/shot.txt');
+    await expect
+      .element(page.getByText('~/notes.md', { exact: true }))
+      .toHaveAttribute('title', '/data/tester/notes.md');
+    expect(document.body.textContent).not.toContain('/repo/');
+  });
+
+  test('权限卡上认不准的路径原样写，不带悬停提示：带空格的、转义的、远程的', async () => {
+    const commands = ['rm -rf "/repo copy"', 'rm -rf /repo\\ copy/x', 'rsync -a ./ backup:/repo'];
+    commands.forEach((command, index) =>
+      renderRequest({
+        id: `p-unsure-${index}`,
+        provider: 'claude',
+        name: 'Bash',
+        kind: 'tool',
+        detail: { type: 'shell', command },
+      }),
+    );
+
+    for (const command of commands) {
+      await expect.element(page.getByText(command, { exact: true })).toBeVisible();
+    }
+    expect(document.querySelectorAll('pre [title]')).toHaveLength(0);
+  });
+
+  test('按「完整路径」整张卡换成原样的路径，再用键盘按一下换回来', async () => {
+    renderRequest({
+      id: 'p-full',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command: 'echo card >> /repo/shot.txt' },
+    });
+    const toggle = page.getByRole('button', { name: '完整路径' });
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(page.getByText('echo card >> /repo/shot.txt')).toBeVisible();
+    await expect.element(page.getByText('在 /repo 里')).toBeVisible();
+
+    toggle.element().focus();
+    await userEvent.keyboard(' ');
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect.element(page.getByText('echo card >> shot.txt')).toBeVisible();
+  });
+
+  test('整段选中命令拷贝，拿到的是原命令', async () => {
+    const command = 'echo card >> /repo/shot.txt';
+    renderRequest({
+      id: 'p-copy',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command },
+    });
+    const block = page.getByText('echo card >> shot.txt').element();
+    document.getSelection()?.selectAllChildren(block);
+    const copied = new ClipboardEvent('copy', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: new DataTransfer(),
+    });
+    block.dispatchEvent(copied);
+
+    expect(copied.defaultPrevented).toBe(true);
+    expect(copied.clipboardData?.getData('text/plain')).toBe(command);
+  });
+
+  test('要写的文件路径里有 .. 的原样写：缩了开头像在对话目录里，其实在外面', async () => {
+    const escaping = '/repo/sub/../../etc/passwd';
+    renderRequest({
+      id: 'p-escape',
+      provider: 'claude',
+      name: 'Write',
+      kind: 'tool',
+      detail: { type: 'write', filePath: escaping, content: 'x' },
+    });
+
+    await expect.element(page.getByText(escaping, { exact: true })).toBeVisible();
+    expect(page.getByText('sub/../../etc/passwd', { exact: true }).elements()).toHaveLength(0);
+  });
+
+  test('只选中命令的一部分拷贝：不换，照选中的字拷', async () => {
+    renderRequest({
+      id: 'p-part',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command: 'echo card >> /repo/shot.txt' },
+    });
+    const block = page.getByText('echo card >> shot.txt').element();
+    const range = document.createRange();
+    const [firstText] = block.childNodes;
+    if (firstText === undefined) {
+      throw new Error('命令块里没有字');
+    }
+    range.setStart(firstText, 0);
+    range.setEnd(firstText, 'echo'.length);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    const copied = new ClipboardEvent('copy', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: new DataTransfer(),
+    });
+    block.dispatchEvent(copied);
+
+    expect(copied.defaultPrevented).toBe(false);
+    expect(copied.clipboardData?.getData('text/plain')).toBe('');
   });
 
   test('请求自带按钮时照它的：允许带上按钮 id，拒绝的就拒绝', async () => {
@@ -323,9 +481,11 @@ describe('待处理请求', () => {
       ],
     });
 
+    // 标题行的「完整路径」是切换显示的，不是请求的按钮
     const keys = page
       .getByRole('button')
       .elements()
+      .filter((button) => !button.hasAttribute('aria-pressed'))
       .map((button) => button.getAttribute('data-request-key'));
     expect(keys).toEqual(['Escape', '2', 'Enter']);
     await page.getByRole('button', { name: '这个对话里都允许' }).click();

@@ -83,6 +83,7 @@ function archivedRow(item: ArchivedItem): TreeRow {
     hostId,
     agentId: agent.id,
     title: agent.title,
+    provider: agent.provider,
     archivedAt: item.archivedAt,
   };
 }

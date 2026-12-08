@@ -93,6 +93,13 @@
   overflow-wrap: anywhere;
 }
 
+/* 缩短了的路径：虚线下划，停上去看完整路径 */
+.shortPath {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--oa-fg-xmuted);
+  text-underline-offset: 3px;
+}
+
 .command::before {
   color: var(--oa-accent-bright);
   content: '$ ';

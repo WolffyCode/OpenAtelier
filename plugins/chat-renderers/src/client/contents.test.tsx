@@ -114,6 +114,16 @@ describe('命令', () => {
     await page.getByRole('button', { name: '依赖里的 1 层，点开看' }).click();
     await expect.element(page.getByText('commitRoot', { exact: true })).toBeVisible();
   });
+
+  test('调用栈里点文件，拷贝的是完整路径加行号，悬停也是完整的', async () => {
+    const { copy } = renderItem(shellItem(CRASH, { status: 'completed', exitCode: 1 }), EXPANDED);
+    const file = page.getByRole('button', { name: /slide\.ts/u });
+    await expect
+      .element(file)
+      .toHaveAttribute('title', expect.stringMatching(/^\/repo\/src\/slide\.ts:18/u));
+    await file.click();
+    expect(copy).toHaveBeenCalledWith('/repo/src/slide.ts:18');
+  });
 });
 
 describe('文件和别的工具', () => {

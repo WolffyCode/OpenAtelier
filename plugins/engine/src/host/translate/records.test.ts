@@ -243,6 +243,39 @@ describe('按白名单翻引擎的回复', () => {
 describe('条目', () => {
   const row = { provider: 'claude', turnId: 't1', timestamp: 'now', seqStart: 4, seqEnd: 6 };
 
+  test('引擎把回合失败记成「[System Error] 」开头的回复：翻成出错条目，去掉前缀，错误、退出码、诊断原样留着', () => {
+    const failure =
+      '[System Error] Claude stopped unexpectedly (exit code 137).\n\ncode: 137\n\nKilled: 9';
+    const item = toChatItem(
+      { ...row, turnId: undefined, item: { type: 'assistant_message', text: failure } },
+      'ep',
+      ignoreLog,
+    );
+    expect(item).toMatchObject({
+      id: 'seq:4',
+      kind: 'error',
+      turnId: null,
+      data: { message: 'Claude stopped unexpectedly (exit code 137).\n\ncode: 137\n\nKilled: 9' },
+    });
+  });
+
+  test('只认没有回合号、以前缀开头的：模型自己的回复（带回合号）就算以前缀开头、中间带着这串、前缀后没空格，照旧是回复', () => {
+    const replies = [
+      { turnId: 't1', text: '[System Error] the model said this' },
+      { turnId: undefined, text: 'quoted: [System Error] boom' },
+      { turnId: undefined, text: '[System Error]boom' },
+      { turnId: undefined, text: 'all good' },
+    ];
+    for (const { turnId, text } of replies) {
+      const item = toChatItem(
+        { ...row, turnId, item: { type: 'assistant_message', text } },
+        'ep',
+        ignoreLog,
+      );
+      expect(item).toMatchObject({ kind: 'message.assistant', data: { text } });
+    }
+  });
+
   test('工具调用按细节的种类定条目类型；认不出的细节落到 tool.unknown', () => {
     const shell = toChatItem(
       {

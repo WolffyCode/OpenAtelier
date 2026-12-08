@@ -1,7 +1,8 @@
-import { formatMessage, type ChatItem, type ToolDetail } from '@openatelier/sdk';
+import { formatMessage, type ChatItem, type PathBases, type ToolDetail } from '@openatelier/sdk';
 import { countDiffLines, diffOfEdit, useText, type ChatItemViewProps } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
+import { displayPathOf, shortCommandOf } from '../models/command-paths.ts';
 import { lastLines, plainTerminalText } from '../models/terminal-text.ts';
 import { testReportOf } from '../models/test-report.ts';
 import { commandResultOf } from '../models/tool-error.ts';
@@ -51,19 +52,8 @@ function verbOf(detail: ToolDetail, name: string, text: Text): string {
   return detail.type === 'plain_text' ? (detail.label ?? title) : title;
 }
 
-// 在工作目录里的文件只写相对路径
-function shortPath(path: string, cwd: string | null): string {
-  return cwd !== null && path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path;
-}
-
-// 一行里动词后面跟的目标：文件、命令的第一行、查询、网址、分支、子 agent 的说明
-function targetOf(detail: ToolDetail, cwd: string | null): string {
-  if ('filePath' in detail) {
-    return shortPath(detail.filePath, cwd);
-  }
-  if ('command' in detail) {
-    return firstLine(detail.command);
-  }
+// 一行里动词后面跟的、不是路径的目标：查询、网址、分支、子 agent 的说明
+function plainTargetOf(detail: ToolDetail): string {
   if ('query' in detail) {
     return detail.query;
   }
@@ -77,6 +67,25 @@ function targetOf(detail: ToolDetail, cwd: string | null): string {
     return detail.description ?? detail.subAgentType ?? '';
   }
   return '';
+}
+
+/** 一行里动词后面跟的目标：显示的字，和悬停时给的原文。 */
+interface Target {
+  readonly text: string;
+  readonly full: string;
+}
+
+// 文件、命令的第一行里的路径按对话目录、主目录缩短（有 .. 的、认不准的原样），原文放进悬停提示
+function targetOf(detail: ToolDetail, bases: PathBases): Target {
+  if ('filePath' in detail) {
+    return { text: displayPathOf(detail.filePath, bases), full: detail.filePath };
+  }
+  if ('command' in detail) {
+    const line = firstLine(detail.command);
+    return { text: shortCommandOf(line, bases), full: line };
+  }
+  const plain = plainTargetOf(detail);
+  return { text: plain, full: plain };
 }
 
 // 跑完的命令：认得出测试结果写几条过了、几条没过，认不出写退出码，连退出码都没有的看 `fallback`
@@ -157,10 +166,13 @@ export function ToolCallView(props: ChatItemViewProps): ReactNode {
   }
   const { detail, name, error } = item.data;
   const liveOutput = liveOutputOf(item);
+  const target = targetOf(detail, session);
   const summary = (
     <span className={styles.toolSummary}>
       <span>{verbOf(detail, name, text)}</span>
-      <span className={styles.target}>{targetOf(detail, session.cwd)}</span>
+      <span className={styles.target} title={target.full}>
+        {target.text}
+      </span>
       <StatusTag item={item} />
     </span>
   );
@@ -173,7 +185,7 @@ export function ToolCallView(props: ChatItemViewProps): ReactNode {
         isExpanded={isExpanded}
         onToggle={(next) => actions.setExpanded(next)}
       >
-        <ToolDetailView detail={detail} error={error} cwd={session.cwd} />
+        <ToolDetailView detail={detail} error={error} />
       </Disclosure>
     </ItemActionsProvider>
   );

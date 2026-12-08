@@ -225,7 +225,7 @@ test('已有对话：打开看到回复和每轮底下一行；选择器显示�
   await openPage(page);
   await openChat(page, agentId);
   await expect(page.getByText('the opening answer')).toBeVisible();
-  await expect(page.getByRole('button', { name: '复制', exact: true }).last()).toBeVisible();
+  await expect(page.getByRole('button', { name: '拷贝', exact: true }).last()).toBeVisible();
   await expect(page.getByText('对话从这里开始')).toBeVisible();
   await expect(modelSegment(page, 'CLI')).toContainText('Claude');
   await expect(modelSegment(page, '模型')).toContainText('Opus 5.5');
@@ -440,7 +440,7 @@ test('一轮说完分叉：新对话带着原对话的记录（需求 0063）', 
   expect(await pageErrors(page)).toEqual([]);
 });
 
-test('每轮底下「复制」经模型写进系统剪贴板（需求 0124）', async ({
+test('每轮底下「拷贝」经模型写进系统剪贴板（需求 0124）', async ({
   page,
   context,
   browserName,
@@ -460,7 +460,7 @@ test('每轮底下「复制」经模型写进系统剪贴板（需求 0124）', 
   await openPage(page);
   await openChat(page, agentId);
   await expect(page.getByText('the answer to copy')).toBeVisible();
-  await page.getByRole('button', { name: '复制', exact: true }).last().click(WITHOUT_SCROLLING);
+  await page.getByRole('button', { name: '拷贝', exact: true }).last().click(WITHOUT_SCROLLING);
   await expect(page.locator('body')).toHaveAttribute('data-copied', 'the answer to copy');
   // WebKit 不能自动授予读剪贴板的权限，只在 Chromium 读回
   if (browserName === 'chromium') {
