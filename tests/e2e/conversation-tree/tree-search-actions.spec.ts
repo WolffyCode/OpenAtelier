@@ -1,6 +1,6 @@
 // agent对话树的搜索结果能右键、有悬停按钮（需求 0133）：跟列表上的对话行同一份菜单和按钮，只是菜单里没有「选择」
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { conversationKeyOf, makeFolder, putConversation, TreePage } from './tree-page.ts';
 
@@ -16,7 +16,16 @@ test.afterAll(async () => {
   await fakeHost?.stop();
 });
 
-test('右键搜索结果：这一行描一圈线、选中的结果不变，菜单跟列表上的一样但没有「选择」；选「重命名…」原地改名，改完焦点回到搜索框（需求 0133）', async ({
+/** 在这个元素上按下鼠标时，默认动作（把焦点挪过去、中键进自动滚动）有没有被挡掉。 */
+function isMouseDownPrevented(target: Locator): Promise<boolean> {
+  return target.evaluate((element) => {
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    element.dispatchEvent(press);
+    return press.defaultPrevented;
+  });
+}
+
+test('右键搜索结果：这一行描一圈线、选中的结果不变，菜单跟列表上的一样但没有「选择」；选「重命名…」原地改名，改完、按 Esc 取消，焦点都回到搜索框（需求 0133）', async ({
   page,
 }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
@@ -49,14 +58,26 @@ test('右键搜索结果：这一行描一圈线、选中的结果不变，菜�
   await page.getByRole('menuitem', { name: /重命名/ }).click(WITHOUT_SCROLLING);
   const box = hit.getByRole('textbox', { name: '对话标题' });
   await expect(box).toBeFocused();
+  // 结果行上按下鼠标不挪焦点，只有改名框照常能点进去
+  expect(await isMouseDownPrevented(box)).toBe(false);
   await page.keyboard.insertText('修登录页白屏');
   await page.keyboard.press('Enter');
   await expect(box).toHaveCount(0);
   await expect(hit).toContainText('修登录页白屏');
-  await expect(tree.card.getByRole('searchbox')).toBeFocused();
+  const searchBox = tree.card.getByRole('searchbox');
+  await expect(searchBox).toBeFocused();
+  // 改名框里的 Esc 只取消改名，不往外传去退出搜索
+  await hit.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /重命名/ }).click(WITHOUT_SCROLLING);
+  await expect(box).toBeFocused();
+  await page.keyboard.insertText('不要这个标题');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(hit).toContainText('修登录页白屏');
+  await expect(searchBox).toBeFocused();
 });
 
-test('悬停搜索结果：有「归档」和「更多」，置顶了的是「取消置顶」；「更多」开的菜单按 Esc 关掉焦点回搜索框，点「归档」这一项从结果里消失、底下出「撤销」（需求 0133）', async ({
+test('悬停搜索结果：有「归档」和「更多」，置顶了的是「取消置顶」；「更多」开的菜单按 Esc 关掉、点「取消置顶」、点「归档」以后焦点都还在搜索框，归档的那一项从结果里消失、底下出「撤销」（需求 0133）', async ({
   page,
 }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
@@ -71,21 +92,64 @@ test('悬停搜索结果：有「归档」和「更多」，置顶了的是「�
   });
   await workbench.dispatchTab(tree.tabId, 'openSearch', {});
   await workbench.dispatchTab(tree.tabId, 'setSearchQuery', { query: '这个' });
+  const searchBox = tree.card.getByRole('searchbox');
   const pinnedHit = workbench.row(tree, conversationKeyOf(project.hostId, pinned.id));
   await pinnedHit.hover(WITHOUT_SCROLLING);
-  await expect(pinnedHit.getByRole('button', { name: '取消置顶' })).toBeVisible();
+  const unpin = pinnedHit.getByRole('button', { name: '取消置顶' });
+  await unpin.click(WITHOUT_SCROLLING);
+  // 这一行还在、没被拿掉：焦点要一直没离开搜索框
+  await expect(unpin).toHaveCount(0);
+  await expect(pinnedHit).toBeVisible();
+  await expect(searchBox).toBeFocused();
   const doneHit = workbench.row(tree, conversationKeyOf(project.hostId, done.id));
+  const archive = doneHit.getByRole('button', { name: '归档', exact: true });
   await doneHit.hover(WITHOUT_SCROLLING);
+  // 在结果行和它的按钮上按下鼠标，焦点不离开搜索框（结果行拿不了焦点）
+  expect(await isMouseDownPrevented(doneHit)).toBe(true);
+  expect(await isMouseDownPrevented(archive)).toBe(true);
   await doneHit.getByRole('button', { name: '更多' }).click(WITHOUT_SCROLLING);
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
-  await expect(tree.card.getByRole('searchbox')).toBeFocused();
+  await expect(searchBox).toBeFocused();
   await doneHit.hover(WITHOUT_SCROLLING);
-  await doneHit.getByRole('button', { name: '归档', exact: true }).click(WITHOUT_SCROLLING);
+  await archive.click(WITHOUT_SCROLLING);
   await expect(doneHit).toHaveCount(0);
+  await expect(searchBox).toBeFocused();
   await expect(
     tree.card.getByRole('status').filter({ hasText: '已归档「做完的这个」' }),
   ).toBeVisible();
   await expect(tree.card.getByRole('option')).toHaveCount(1);
+});
+
+test('在跑的搜索结果「停止并归档…」：底下的确认条拿着焦点，取消、确认以后焦点都回到搜索框（需求 0133）', async ({
+  page,
+}) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'search-stop'));
+  const running = await putConversation(fakeHost, project, {
+    title: '还在跑的这个',
+    status: 'running',
+  });
+  await workbench.dispatchTab(tree.tabId, 'openSearch', {});
+  await workbench.dispatchTab(tree.tabId, 'setSearchQuery', { query: '这个' });
+  const searchBox = tree.card.getByRole('searchbox');
+  const hit = workbench.row(tree, conversationKeyOf(project.hostId, running.id));
+  const confirmBar = tree.card.getByRole('alertdialog');
+  const stopAndArchive = async (): Promise<void> => {
+    await hit.click({ button: 'right', ...WITHOUT_SCROLLING });
+    await page.getByRole('menuitem', { name: /停止并归档/ }).click(WITHOUT_SCROLLING);
+    await expect(confirmBar.getByRole('button', { name: '停止并归档' })).toBeFocused();
+  };
+  await stopAndArchive();
+  await page.keyboard.press('Escape');
+  await expect(confirmBar).toHaveCount(0);
+  await expect(hit).toBeVisible();
+  await expect(searchBox).toBeFocused();
+  await stopAndArchive();
+  await page.keyboard.press('Enter');
+  await expect(confirmBar).toHaveCount(0);
+  await expect(hit).toHaveCount(0);
+  await expect(searchBox).toBeFocused();
 });
