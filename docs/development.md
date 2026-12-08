@@ -158,7 +158,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 ## 提交信息
 
-写成 `<类型>: <中文描述>`，可以加范围：`fix(agents): 对话树搜索漏掉了归档的对话`。不兼容的改动在类型后面加 `!`。类型是 `feat`、`fix`、`docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore`、`revert` 之一。commit-msg 钩子检查每一次提交；合并前，分支上的每个提交还会再查一遍。
+写成 `<类型>: <中文描述>`，可以加范围：`fix(agents): agent对话树搜索漏掉了归档的对话`。不兼容的改动在类型后面加 `!`。类型是 `feat`、`fix`、`docs`、`test`、`refactor`、`perf`、`build`、`ci`、`chore`、`revert` 之一。commit-msg 钩子检查每一次提交；合并前，分支上的每个提交还会再查一遍。
 
 ## Git 钩子
 
