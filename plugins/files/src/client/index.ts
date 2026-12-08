@@ -1,4 +1,5 @@
 import type { Context } from '@openatelier/sdk';
+import { states } from '../shared/index.ts';
 import { cardTypes, components } from './components.ts';
 import { messages } from '../../i18n/messages.ts';
 import {
@@ -25,7 +26,10 @@ export const inject = [
   'state',
 ];
 
-/** 登记目录树、看文件的组件、目录树的卡片类型、⌘P 的弹层和它的全局快捷键；插件卸掉时登记自动撤掉。 */
+// 插件装上就订着自己的状态，值到了什么都不用做：订着本身就是目的
+function keepSubscribed(): void {}
+
+/** 登记目录树、看文件的组件、目录树的卡片类型、⌘P 的弹层和它的全局快捷键，订着自己的状态；插件卸掉时都自动撤掉。 */
 export function apply(ctx: Context): void {
   for (const component of components) {
     ctx.components.register(component);
@@ -40,4 +44,9 @@ export function apply(ctx: Context): void {
     keys: QUICK_OPEN_KEYS,
     run: () => openQuickOpen(ctx),
   });
+  // ⌘P 一打开就要同步读最近打开的文件（需求 0115）：状态第一次 get、watch 才向 host 订，等到那时，本地没留过的新窗口
+  // 头一回用不上 host 上记着的。装上就订，本机 host 一连上值就到；订阅跟着插件，卸掉时自动撤
+  for (const each of states) {
+    ctx.state.watch(each, keepSubscribed);
+  }
 }

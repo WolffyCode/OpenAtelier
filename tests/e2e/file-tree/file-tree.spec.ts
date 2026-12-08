@@ -1,6 +1,7 @@
 // 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧；
 // 新建、改名（需求 0079），拷贝剪切粘贴、拖动、撤销挪动（需求 0083）。移到废纸篓、在访达中显示、撤销新建和拷贝会动到
 // 这台电脑真的废纸篓、会弹访达，只在单测里对假文件服务测
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
@@ -469,9 +470,12 @@ async function withStateHost(run: (stateHost: HostProcess) => Promise<void>): Pr
   }
 }
 
-/** host 上存着的一份目录树状态的值。 */
+/** host 上存着的一份目录树状态的值；还没写过时是 `undefined`（轮询时文件还没出来）。 */
 async function storedState(stateHost: HostProcess, name: string): Promise<unknown> {
   const file = join(stateHost.home, 'state', FILES_PLUGIN, `${name}.json`);
+  if (!existsSync(file)) {
+    return undefined;
+  }
   return storedStateSchema.parse(JSON.parse(await readFile(file, 'utf8'))).value;
 }
 
@@ -574,6 +578,40 @@ test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ �
     await workbench.focusWithoutScrolling(opened.tree);
     await page.keyboard.press('Meta+P');
     await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
+  });
+});
+
+test('另一个窗口记下的最近打开的文件，新开的窗口头一回按 ⌘P 就列出来（需求 0115）', async ({
+  page,
+  browser,
+}) => {
+  await withStateHost(async (stateHost) => {
+    const folder = await makeProject('fresh-window', stateHost);
+    const first = new FileTreePage(page, stateHost);
+    await first.connect();
+    const opened = await first.openTree(folder);
+    await first.row(opened, 'src').click(WITHOUT_SCROLLING);
+    await first.row(opened, 'index.ts').click(WITHOUT_SCROLLING);
+    await expect.poll(() => storedState(stateHost, 'recent-files')).toHaveLength(1);
+    // 新窗口用自己的浏览器上下文：本地没留过这份状态，⌘P 头一回列的只能是 host 上的
+    const { baseURL } = test.info().project.use;
+    const otherContext = await browser.newContext({
+      ...(baseURL === undefined ? {} : { baseURL }),
+      locale: ZH_CN,
+    });
+    try {
+      const otherPage = await otherContext.newPage();
+      const second = new FileTreePage(otherPage, stateHost);
+      await second.connect();
+      const tree = await second.openTree(folder);
+      await expect(second.row(tree, 'README.md')).toBeVisible();
+      await second.focusWithoutScrolling(tree.tree);
+      await otherPage.keyboard.press('Meta+P');
+      const results = otherPage.getByRole('listbox', { name: '按名字找文件' });
+      await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
+    } finally {
+      await otherContext.close();
+    }
   });
 });
 
