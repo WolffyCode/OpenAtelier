@@ -25,10 +25,10 @@ export const EXAMPLE_PLUGINS: readonly PluginCandidate[] = [
   }),
 ];
 
-/** 测试入口共用的候选：示例服务作为出厂项，设置示例走真实第三方目录加载。 */
+/** 测试入口共用的候选：示例服务作为出厂项，卡片夹具的配置分类走真实第三方目录加载。 */
 export async function examplePlugins(): Promise<readonly PluginCandidate[]> {
   const directory = fileURLToPath(
-    new URL('../../../../tests/fixtures/plugins/demo-settings/', import.meta.url),
+    new URL('../../../../tests/fixtures/plugins/test-cards/', import.meta.url),
   );
   return [...EXAMPLE_PLUGINS, await readPluginDirectory(directory)];
 }

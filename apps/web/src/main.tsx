@@ -154,7 +154,7 @@ async function start(): Promise<void> {
   const fullScreen = fullScreenKeyboardOf(keyboard);
   const locale = liveLocale(config, navigator.language);
   follow(locale, setPageLanguage);
-  // 正式构建里 MODE 是 production，这一段连同示例卡片和测试钩子在打包时整个去掉
+  // 正式构建里 MODE 是 production，这一段连同测试钩子在打包时整个去掉
   const testing = import.meta.env.MODE === 'production' ? undefined : await import('./testing.ts');
   performance.mark(STORAGE_READ_MARK);
   const platform = await createBrowserStoragePlatform({
@@ -170,9 +170,9 @@ async function start(): Promise<void> {
     startupCanvas: config.get(generalConfig).startup,
   });
   startAppearance(root, config, runtime);
-  // 出厂插件按出厂清单装（需求 0106）；开发和测试构建另装示例插件，当第三方。等它们都有了结果再画界面，
+  // 出厂插件按出厂清单装（需求 0106）；测试构建另装夹具插件，当第三方。等它们都有了结果再画界面，
   // 页签不会先闪一下「打不开」
-  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.demoPlugins ?? [])]);
+  await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.testPlugins ?? [])]);
   connectLocalHost(root, hosts, testing?.devLocalHost());
   if (testing !== undefined) {
     testing.installTestHook(runtime, {

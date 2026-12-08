@@ -106,4 +106,4 @@
 | `focus` 切过去、还原放大、界面滚过去闪一下          | `open-router.test.ts`「focus：切到那个页签，别的卡临时放大着先还原……」；`workbench/src/links/links.test.tsx`「ctx.open.focus 切到滚出去的卡：画布滚过去、卡闪一下……」                                    |
 | `focus` 被拒                                        | `open-router.test.ts`「focus：发起页签那张画布上没有这张卡、卡里没有这个页签：拒掉……」；只读在「只读的页面：……」                                                                                         |
 | 测试钩子的 `hosts`                                  | `apps/web/src/test-hook.test.ts`「登记 host 走 ctx.hosts：登记了就列得出来，在连，标没标本机照登记的」                                                                                                   |
-| `createTestModel` 提供四项服务                      | `testkit/src/test-model.test.ts`「给了的服务模型在 create 里就能用，没给的不在 ctx 上」；`demo-cards` 的「链接」模型测试照旧过                                                                           |
+| `createTestModel` 提供四项服务                      | `testkit/src/test-model.test.ts`「给了的服务模型在 create 里就能用，没给的不在 ctx 上」；卡片夹具 的「链接」模型测试照旧过                                                                               |

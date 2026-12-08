@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { StoragePage, storedCanvas, storedTabState } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -65,7 +65,7 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     const homeId = await activeCanvasIdOf(storage);
-    const homeCounter = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const homeCounter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
     await incrementTimes(storage, { tabId: homeCounter.tabId, times: 5 });
     // 还没选卡片类型的空白卡（需求 0007）
     const blankCardId = await storage.createBlankCardByRightClick({ col: 12, row: 2 });
@@ -74,8 +74,8 @@ test.describe('存下来、读回来', () => {
     const secondId = await activeCanvasIdOf(storage);
     await expect.poll(async () => (await storage.canvas()).cards).toEqual([]);
     // 普通卡：便签，里面再加一个计数器页签，然后切回便签
-    const note = await storage.placeCard(DEMO.note, { col: 6, row: 1, w: 8, h: 6 });
-    const noteCounterTabId = await storage.addTab(note.cardId, DEMO.counter);
+    const note = await storage.placeCard(CARDS.note, { col: 6, row: 1, w: 8, h: 6 });
+    const noteCounterTabId = await storage.addTab(note.cardId, CARDS.counter);
     await incrementTimes(storage, { tabId: noteCounterTabId, times: 7 });
     await storage.tabButton(note.tabId).click(WITHOUT_SCROLLING);
     await expect
@@ -85,10 +85,10 @@ test.describe('存下来、读回来', () => {
     await storage.card(note.cardId).getByRole('button', { name: '保存' }).click(WITHOUT_SCROLLING);
     await storage.fillWithoutScrolling(storage.noteBox(note.cardId), '周会纪要\n第二行');
     // 固定的卡、悬浮的卡各一张计数器
-    const pinned = await storage.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 5 });
+    const pinned = await storage.placeCard(CARDS.counter, { col: 16, row: 0, w: 8, h: 5 });
     await storage.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expect(storage.card(pinned.cardId)).toHaveAttribute('data-status', 'pinned');
-    const floating = await storage.placeCard(DEMO.counter, { col: 16, row: 8, w: 8, h: 5 });
+    const floating = await storage.placeCard(CARDS.counter, { col: 16, row: 8, w: 8, h: 5 });
     await storage.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expect(storage.card(floating.cardId)).toHaveAttribute('data-status', 'floating');
     await incrementTimes(storage, { tabId: pinned.tabId, times: 1 });
@@ -166,7 +166,7 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const counter = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
     await storage.settle();
     const movedRect = { col: 10, row: 4, w: 8, h: 6 };
     await storage.dispatchCanvas('moveCard', { cardId: counter.cardId, rect: movedRect });
@@ -199,7 +199,7 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const counter = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
     await storage.settle();
     await page.clock.pauseAt(Date.now() + PAUSE_AHEAD_MS);
     const movedRect = { col: 12, row: 2, w: 8, h: 6 };
@@ -240,8 +240,8 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const card = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 6 });
-    const secondTabId = await storage.addTab(card.cardId, DEMO.counter);
+    const card = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 10, h: 6 });
+    const secondTabId = await storage.addTab(card.cardId, CARDS.counter);
     await incrementTimes(storage, { tabId: card.tabId, times: 2 });
     await incrementTimes(storage, { tabId: secondTabId, times: 3 });
     await storage.settle();
@@ -276,9 +276,9 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const closing = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 10, h: 6 });
-    const closingSecondTabId = await storage.addTab(closing.cardId, DEMO.counter);
-    const kept = await storage.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
+    const closing = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 10, h: 6 });
+    const closingSecondTabId = await storage.addTab(closing.cardId, CARDS.counter);
+    const kept = await storage.placeCard(CARDS.counter, { col: 12, row: 0, w: 8, h: 6 });
     await incrementTimes(storage, { tabId: closing.tabId, times: 1 });
     await incrementTimes(storage, { tabId: closingSecondTabId, times: 2 });
     await incrementTimes(storage, { tabId: kept.tabId, times: 4 });
@@ -304,13 +304,13 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     const storage = new StoragePage(page);
     await storage.open();
     const homeId = await activeCanvasIdOf(storage);
-    const homeCard = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const homeCard = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
     await incrementTimes(storage, { tabId: homeCard.tabId, times: 1 });
     await storage.dispatchCanvasList('createCanvas', { name: '要删的', icon: 'code' });
     const deletedId = await activeCanvasIdOf(storage);
     await expect.poll(async () => (await storage.canvas()).cards).toEqual([]);
-    const first = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    const second = await storage.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
+    const first = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const second = await storage.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
     await incrementTimes(storage, { tabId: first.tabId, times: 3 });
     await storage.dispatchTab(second.tabId, 'write', { text: '要删的便签' });
     await storage.dispatchTab(second.tabId, 'save', {});

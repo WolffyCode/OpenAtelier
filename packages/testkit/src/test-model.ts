@@ -6,6 +6,7 @@ import {
 import type {
   agentsContract,
   AppInfo,
+  Context,
   AppearanceService,
   ChatRendererRegistry,
   CommandSpecs,
@@ -74,11 +75,15 @@ export function createTestModel<State, Specs extends CommandSpecs>(
   services: TestServices = {},
 ): Promise<ModelInstance<State, Specs>> {
   const root = createClientRoot();
-  // TestServices 的键就是 ctx 上的服务名
+  provideTestServices(root, services);
+  return createModelInstance({ parent: root, id: 'tab_test', definition, params });
+}
+
+/** 把给了的假服务放到根上：{@link TestServices} 的键就是 ctx 上的服务名。 */
+export function provideTestServices(root: Context, services: TestServices): void {
   for (const [name, service] of Object.entries(services)) {
     if (service !== undefined) {
       root.provide(name, service);
     }
   }
-  return createModelInstance({ parent: root, id: 'tab_test', definition, params });
 }

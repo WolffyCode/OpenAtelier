@@ -1,10 +1,10 @@
 import type { LocalHostSource } from './desktop-bridge.ts';
 import { createStorageFaults } from './storage/test-storage.ts';
 
-// 开发模式和测试构建才加载的东西：示例插件、测试钩子、写失败注入器。正式构建里整个去掉
+// 开发模式和测试构建使用测试钩子和写失败注入器；插件表只在测试构建非空。正式构建里整个去掉
 
 export { installTestHook } from './test-hook.ts';
-export { demoPlugins } from 'virtual:openatelier/demo-plugins';
+export { testPlugins } from 'virtual:openatelier/test-plugins';
 
 /** 这个页面的写失败注入器：先套在存储外面，再交给测试钩子。 */
 export const faults = createStorageFaults();

@@ -29,7 +29,7 @@
 - [x] 登记、撤销、主人指定的换了，受影响的卡重新匹配。
 - [x] 输入区插槽 `toolbar`、`attachments`、`above-input`：同一个插槽里按 `order` 再按 id 排；`when` 不成立的不出现，`when` 抛错当成不出现；控件画的时候出错只隐藏它自己。
 - [x] 兜底渲染器归外壳，不是插件、不能替换：显示种类、状态、认得出的文字（标题、文字、消息、说明、命令、名字），原始数据能展开。
-- [x] 示例第三方插件 `tests/fixtures/plugins/demo-renderers` 静态装上：替换 `tool.edit`、新增一个 `request.question` 的渲染器和一个工具栏按钮；主人指定自带的能切回去；让它抛错只影响那一条。
+- [x] 第三方测试夹具 `tests/fixtures/plugins/test-cards` 静态装上：替换 `tool.edit`、新增一个 `request.question` 的渲染器和一个工具栏按钮；主人指定自带的能切回去；让它抛错只影响那一条。
 - [x] `sdk`、`client-core` 的行覆盖率不低于 90%；`pnpm check:merge` 通过。
 
 ## 已定的默认
@@ -131,24 +131,24 @@ interface ChatRenderScope {
 - `packages/client-core/src/registries/chat-renderer-registry.test.ts`：优先级、通配、版本和 `schema` 让位、请求的匹配、3 次停用只在这张卡、日志不带内容、插件卸掉后重新匹配和重新计数、主人指定的换了、插槽的顺序和 `when`。
 - `packages/ui/src/chat-slots.test.tsx`：视图包错时跳过、出错报给范围并换下一个、没有兜底时什么都不画、重新匹配、控件出错只隐藏它自己。
 - `packages/workbench/src/chat/raw-chat-item.test.tsx`：兜底渲染器的显示。
-- `tests/fixtures/plugins/demo-renderers/src/client/demo-renderers.test.tsx`：示例第三方插件经 testkit 静态装上，用真实的登记表和渲染槽画出来。
+- `tests/fixtures/plugins/test-cards/src/client/renderers.test.tsx`：第三方测试夹具经 testkit 静态装上，用真实的登记表和渲染槽画出来。
 
-这一份没有用户能看到的页面（对话卡在下一份需求里）：真实页面上的验收跟对话卡一起做，那时示例第三方插件装进测试构建，端到端测试走一遍替换、切回、出错。
+这一份没有用户能看到的页面（对话卡在下一份需求里）：真实页面上的验收跟对话卡一起做，那时第三方测试夹具装进测试构建，端到端测试走一遍替换、切回、出错。
 
 ## 验收记录
 
 测试文件路径都相对仓库根；「」里是 `describe` 和测试名。
 
-| 验收标准                                              | 怎么验的                                                                                                                                                                                                                                                                                                              |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 登记、加控件、插件卸掉自动撤掉、同 id 报错            | `packages/client-core/src/registries/chat-renderer-registry.test.ts`「出错和重新匹配」插件卸掉时登记撤掉……、同一个 id 登记两次报错……；「输入区插槽」when 抛错的控件……同一个 id 加两次报错；`tests/fixtures/plugins/demo-renderers/src/client/demo-renderers.test.tsx` 经 `ctx.chatRenderers` 登记、卸掉插件后登记撤掉 |
-| 按种类、工具名、CLI 匹配，能通配                      | `chat-renderer-registry.test.ts`「渲染器的匹配和优先级」工具名和 CLI 能用 * 通配……                                                                                                                                                                                                                                    |
-| 候选的优先级                                          | 同上，主人指定的 → 更具体的 → 第三方先于自带 → priority 大的 → id                                                                                                                                                                                                                                                     |
-| 版本、`schema` 不合让给下一个                         | 同上，数据版本不认、schema 不过的让给下一个候选；待处理请求按 request.<种类> 匹配……                                                                                                                                                                                                                                   |
-| 出错换下一个、提示、兜底、日志不带内容                | `packages/ui/src/chat-slots.test.tsx`「条目的渲染槽」两条；`demo-renderers.test.tsx` 它画某一条时抛错……；`chat-renderer-registry.test.ts` 出错记日志：带渲染器 id 和种类，不带条目内容                                                                                                                                |
-| 一张卡里出错 3 次停用、别的卡不受影响、重新登记从头计 | `chat-renderer-registry.test.ts` 同一个渲染器在一张卡里第 3 次出错就停用……、插件卸掉时……重新装上从头计错；`demo-renderers.test.tsx` 同一张卡里出错 3 次就停用它……（真实的登记表和渲染槽，同一次提交里停用也能让后面的条目重新匹配）                                                                                   |
-| 登记、撤销、主人指定的换了重新匹配                    | `chat-slots.test.tsx` 渲染范围通知重新匹配时换成新的候选；`chat-renderer-registry.test.ts` 主人指定的换了通知重新匹配、插件卸掉时……通知重新匹配                                                                                                                                                                       |
-| 输入区插槽的顺序、`when`、出错只隐藏自己              | `chat-renderer-registry.test.ts`「输入区插槽」两条；`chat-slots.test.tsx`「输入区插槽」                                                                                                                                                                                                                               |
-| 兜底渲染器                                            | `packages/workbench/src/chat/raw-chat-item.test.tsx` 没有渲染器认这一类时原样显示……                                                                                                                                                                                                                                   |
-| 示例第三方插件                                        | `demo-renderers.test.tsx`「示例第三方插件静态装上」四条：替换 `tool.edit`、主人指定切回自带的、抛错只影响那一条、请求渲染器的 `answer` 和工具栏按钮的 `insertText`                                                                                                                                                    |
-| 覆盖率、`pnpm check:merge`                            | `pnpm check:merge` 在分支上通过（10 项静态检查、单测和覆盖率、Chromium 端到端）；语句覆盖率 `sdk` 100%、`client-core` 97%，新文件 `chat-renderer-registry.ts` 96%、`chat-renderer-ranking.ts` 100%                                                                                                                    |
+| 验收标准                                              | 怎么验的                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 登记、加控件、插件卸掉自动撤掉、同 id 报错            | `packages/client-core/src/registries/chat-renderer-registry.test.ts`「出错和重新匹配」插件卸掉时登记撤掉……、同一个 id 登记两次报错……；「输入区插槽」when 抛错的控件……同一个 id 加两次报错；`tests/fixtures/plugins/test-cards/src/client/renderers.test.tsx` 经 `ctx.chatRenderers` 登记、卸掉插件后登记撤掉 |
+| 按种类、工具名、CLI 匹配，能通配                      | `chat-renderer-registry.test.ts`「渲染器的匹配和优先级」工具名和 CLI 能用 * 通配……                                                                                                                                                                                                                           |
+| 候选的优先级                                          | 同上，主人指定的 → 更具体的 → 第三方先于自带 → priority 大的 → id                                                                                                                                                                                                                                            |
+| 版本、`schema` 不合让给下一个                         | 同上，数据版本不认、schema 不过的让给下一个候选；待处理请求按 request.<种类> 匹配……                                                                                                                                                                                                                          |
+| 出错换下一个、提示、兜底、日志不带内容                | `packages/ui/src/chat-slots.test.tsx`「条目的渲染槽」两条；`renderers.test.tsx` 它画某一条时抛错……；`chat-renderer-registry.test.ts` 出错记日志：带渲染器 id 和种类，不带条目内容                                                                                                                            |
+| 一张卡里出错 3 次停用、别的卡不受影响、重新登记从头计 | `chat-renderer-registry.test.ts` 同一个渲染器在一张卡里第 3 次出错就停用……、插件卸掉时……重新装上从头计错；`renderers.test.tsx` 同一张卡里出错 3 次就停用它……（真实的登记表和渲染槽，同一次提交里停用也能让后面的条目重新匹配）                                                                               |
+| 登记、撤销、主人指定的换了重新匹配                    | `chat-slots.test.tsx` 渲染范围通知重新匹配时换成新的候选；`chat-renderer-registry.test.ts` 主人指定的换了通知重新匹配、插件卸掉时……通知重新匹配                                                                                                                                                              |
+| 输入区插槽的顺序、`when`、出错只隐藏自己              | `chat-renderer-registry.test.ts`「输入区插槽」两条；`chat-slots.test.tsx`「输入区插槽」                                                                                                                                                                                                                      |
+| 兜底渲染器                                            | `packages/workbench/src/chat/raw-chat-item.test.tsx` 没有渲染器认这一类时原样显示……                                                                                                                                                                                                                          |
+| 第三方测试夹具                                        | `renderers.test.tsx`「第三方夹具插件静态装上」四条：替换 `tool.edit`、主人指定切回自带的、抛错只影响那一条、请求渲染器的 `answer` 和工具栏按钮的 `insertText`                                                                                                                                                |
+| 覆盖率、`pnpm check:merge`                            | `pnpm check:merge` 在分支上通过（10 项静态检查、单测和覆盖率、Chromium 端到端）；语句覆盖率 `sdk` 100%、`client-core` 97%，新文件 `chat-renderer-registry.ts` 96%、`chat-renderer-ranking.ts` 100%                                                                                                           |

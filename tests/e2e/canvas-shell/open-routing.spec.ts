@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  DEMO,
+  CARDS,
   WITHOUT_SCROLLING,
   WorkbenchPage,
   type CreatedCard,
@@ -12,9 +12,9 @@ test.use({ locale: 'zh-CN' });
 // 需求 0003 页签跳转规则：链接卡的文本、网页出厂都是「新增后固定」、在同一组；视频每次新增，但没有卡片能显示
 
 const KIND = {
-  text: 'alice.demo-cards/text',
-  web: 'alice.demo-cards/web',
-  video: 'alice.demo-cards/video',
+  text: 'alice.test-cards/text',
+  web: 'alice.test-cards/web',
+  video: 'alice.test-cards/video',
 } as const;
 const LINKS_RECT: GridRect = { col: 0, row: 0, w: 6, h: 9 };
 const NOTE_RECT: GridRect = { col: 20, row: 0, w: 8, h: 8 };
@@ -84,7 +84,7 @@ async function openPanel(workbench: WorkbenchPage, cardId: string): Promise<void
 }
 
 async function placeLinks(workbench: WorkbenchPage): Promise<CreatedCard> {
-  return workbench.placeCard(DEMO.links, LINKS_RECT);
+  return workbench.placeCard(CARDS.links, LINKS_RECT);
 }
 
 test.describe('页签跳转规则', () => {
@@ -158,7 +158,7 @@ test.describe('页签跳转规则', () => {
   }) => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
-    const note = await workbench.placeCard(DEMO.note, NOTE_RECT);
+    const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
     await openPanel(workbench, links.cardId);
     const textRow = row(page, KIND.text);
     await textRow.getByRole('button', { name: /选择已有/ }).click(WITHOUT_SCROLLING);
@@ -183,7 +183,7 @@ test.describe('页签跳转规则', () => {
     await clickLink(workbench, links.cardId, 'README.md');
     await expect
       .poll(() => workbench.componentsOf(note.cardId))
-      .toEqual([DEMO.note, DEMO.textPage]);
+      .toEqual([CARDS.note, CARDS.textPage]);
 
     await workbench.cardButton(note.cardId, CLOSE_CARD).click(WITHOUT_SCROLLING);
     await workbench.confirmDialog
@@ -214,7 +214,7 @@ test.describe('页签跳转规则', () => {
     const webItem = menu.getByRole('menuitemcheckbox', { name: /网页/ });
     await expect(webItem).toHaveAttribute('aria-checked', 'true');
     await expect(
-      menu.getByRole('menuitemcheckbox', { name: /alice\.demo-cards\/video/ }),
+      menu.getByRole('menuitemcheckbox', { name: /alice\.test-cards\/video/ }),
     ).toBeDisabled();
     await expect(menu).toContainText('先设成「新增后固定」');
     await webItem.click(WITHOUT_SCROLLING);
@@ -319,7 +319,7 @@ test.describe('页签跳转规则', () => {
   }) => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
-    const note = await workbench.placeCard(DEMO.note, NOTE_RECT);
+    const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
     await clickLink(workbench, links.cardId, 'README.md');
     await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
     const first = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
@@ -339,7 +339,7 @@ test.describe('页签跳转规则', () => {
     await clickLink(workbench, links.cardId, 'openatelier.dev');
     await expect
       .poll(() => workbench.componentsOf(note.cardId))
-      .toEqual([DEMO.note, DEMO.textPage, DEMO.webPage]);
+      .toEqual([CARDS.note, CARDS.textPage, CARDS.webPage]);
 
     // 页签拖进它固定的那张卡：解除固定，不提示
     await workbench.dispatchCanvas('moveTab', {
@@ -355,7 +355,7 @@ test.describe('页签跳转规则', () => {
   }) => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
-    const secondTabId = await workbench.addTab(links.cardId, DEMO.links);
+    const secondTabId = await workbench.addTab(links.cardId, CARDS.links);
 
     await openPanel(workbench, links.cardId);
     await expect(panel(page).locator('[data-link-section]')).toHaveCount(2);
@@ -397,7 +397,7 @@ test.describe('页签跳转规则', () => {
     const links = await placeLinks(workbench);
     expect(
       await workbench.dispatchTab(links.tabId, 'open', {
-        kind: 'alice.demo-cards/other',
+        kind: 'alice.test-cards/other',
         title: 'x',
       }),
     ).toEqual({

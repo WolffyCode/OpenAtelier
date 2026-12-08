@@ -24,7 +24,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { requestResult } from './idb-requests.ts';
 import { openIndexedDbStorage } from './indexed-db-storage.ts';
 
-const NOTE_COMPONENT = 'alice.demo-cards/note';
+const NOTE_COMPONENT = 'alice.req-board/note';
 // 升级用例在程序现在要的版本上再加一版，程序以后加了版本也照样成立
 const BASE_SCHEMA = WORKBENCH_STORAGE_SCHEMA;
 const NEXT_VERSION = BASE_SCHEMA.version + 1;

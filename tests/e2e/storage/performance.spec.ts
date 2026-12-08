@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO } from '../canvas-shell/workbench-page.ts';
+import { CARDS } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
@@ -41,12 +41,12 @@ function twentyCardsSnapshot() {
     const isNoteFirst = index % HALF === 0;
     const tabs = Array.from({ length: TABS_PER_CARD }, (_, tabIndex) => {
       const isNote = tabIndex === 0 && isNoteFirst;
-      return contentTab(`tab_cold_${index}_${tabIndex}`, isNote ? DEMO.note : DEMO.counter);
+      return contentTab(`tab_cold_${index}_${tabIndex}`, isNote ? CARDS.note : CARDS.counter);
     });
     cards.push(normalCard({ id: `card_cold_${index}`, rect, tabs }));
     for (const tab of tabs) {
       const at = { tabId: tab.id, canvasId: CANVAS_ID };
-      const isNote = tab.component === DEMO.note;
+      const isNote = tab.component === CARDS.note;
       tabStates.push(isNote ? noteState(at, `第 ${index} 张卡的便签`) : counterState(at, index));
     }
   }

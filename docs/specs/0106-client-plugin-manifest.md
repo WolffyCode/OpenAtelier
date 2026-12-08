@@ -12,7 +12,7 @@
 - 设置登记表写死 `'openatelier.settings'` 判断哪组是系统页签；渲染器按 id 前缀 `openatelier.` 认「自带」，第三方插件起个这样的 id 就能冒充。
 - 一个插件的代码 import 失败，整个页面起不来；没有地方看每个插件现在是什么状态。
 - 软件版本有两处出处（`apps/web`、`apps/host` 各自的 `package.json`），都只是 `0.0.0`，看不出是哪个通道、哪次构建。
-- 示例第三方插件 `demo-cards`、`demo-settings` 用了只该给出厂插件的 `openatelier.` 命名空间；`plugins/preset-default` 是空壳。
+- 第三方测试夹具 卡片夹具、`test-settings` 用了只该给出厂插件的 `openatelier.` 命名空间；`plugins/preset-default` 是空壳。
 
 插件机制分两半做：这一份做清单、出厂清单、版本号和前端按清单装配；后台半按清单装（host 的插件服务、`config/plugins.json`、安全模式、`welcome.plugins`）是需求 0107，两份并行，0107 从这一份的第一个提交开出去。
 
@@ -36,7 +36,7 @@
 - [x] 读清单：格式比本机新 → 不兼容；保留字段（`requires`、`dependencies`、`permissions`）、认识的字段写错、认识的贡献种类里一项不对 → 清单写错；不认识的字段、贡献种类、分类 → 跳过那一处、记诊断、照装；`x-` 开头的字段放过不记。
 - [x] 出厂清单 `plugins/bundled.json` 列出六个出厂插件和角色：引擎、设置是 `system`，其余是 `builtin`；严格校验，写错了启动就报。
 - [x] 模块只导出 `inject` 和 `apply`，`apply` 只收 `ctx`：仓库里所有插件和示例插件都没有 `export const name`。
-- [x] 示例插件改成第三方的 id：`alice.demo-cards`、`alice.demo-settings`（类型 id 跟着改）；`plugins/preset-default` 删掉。
+- [x] 示例插件改成第三方的 id：`alice.test-cards`、`alice.test-settings`（类型 id 跟着改）；`plugins/preset-default` 删掉。
 
 ### 加载器
 
@@ -48,7 +48,7 @@
 - [x] `inject` 了本机还没有的服务：状态「等待服务」，诊断写缺哪几个。
 - [x] 登记了清单 `contributes.components` 里没有的组件：这次登记被拒（抛错），诊断写是哪个；清单里写了、插件起好后没登记的：诊断标出来。
 - [x] `ctx.installedPlugins.list()` 列出这页上每个插件：id、显示名、完整版本、角色、状态、诊断、清单声明的组件、实际登记了什么（按贡献种类分）、要的服务；状态变了 `subscribe` 通知。
-- [x] 停用、启用（这一份只给测试钩子用，`openatelierTest.plugins.setEnabled`）：停用后它登记的都撤掉，它的卡变成占位，设置页签没了；启用后恢复。插件来源能标「一开始就停用」，测试构建里的示例设置页签就是这样。
+- [x] 停用、启用（这一份只给测试钩子用，`openatelierTest.plugins.setEnabled`）：停用后它登记的都撤掉，它的卡变成占位，设置页签没了；启用后恢复。插件来源能标「一开始就停用」，测试构建里的设置夹具页签就是这样。
 - [x] 画布上的页签找不到组件时，占位按清单查出是哪个插件：「需要插件『示例卡片』（已停用）」；查不到的照旧「这个内容现在打不开」。
 
 ### 角色和身份
@@ -77,8 +77,8 @@
 - 这版 cordis 没有可选注入：`inject` 里写的都是必需的，没提供就一直等。可有可无的服务不写进 `inject`，运行时 `ctx.get('名字')` 看有没有；`inject` 了服务表里没有的名字，诊断记「本机没有这个服务」，跟「本机有、还没人提供」分开。
 - 每个出厂插件的前端半单独 `import()`（打成各自的块）：一个插件的代码在加载时出错只坏它自己。入口等插件都有了结果再画界面，页签不会先闪一下「打不开」。
 - 弹层的内容也是组件：登记弹层要它的模型类型 id 写在清单的 `contributes.components` 里，加载器记成一次组件登记、一次弹层登记。
-- 示例插件在测试构建里装哪些、一开始停不停用，写在 `tests/fixtures/plugins/test-build.json`：示例卡片启用，示例设置页签停着，示例渲染器不装（它会盖掉自带的 diff 显示，影响对话的端到端测试）。
-- 测试钩子的 `demoSettings` 换成通用的 `plugins`（`list()`、`setEnabled(插件 id, 是否启用)`）：示例插件的 id 写在端到端测试里，`apps/web` 的源码里不出现插件 id。
+- 示例插件在测试构建里装哪些、一开始停不停用，写在 `tests/fixtures/plugins/test-build.json`：示例卡片启用，设置夹具页签停着，示例渲染器不装（它会盖掉自带的 diff 显示，影响对话的端到端测试）。
+- 测试钩子的 `settingsFixture` 换成通用的 `plugins`（`list()`、`setEnabled(插件 id, 是否启用)`）：示例插件的 id 写在端到端测试里，`apps/web` 的源码里不出现插件 id。
 - 页面的 `ctx.app` 由 `createClientAppInfo({ version, keyboardPlatform })` 建，`WorkbenchOptions` 的 `appVersion` 换成 `app`；测试共用 client-core 导出的 `TEST_APP`（版本 `0.0.0-alpha+test`，正式构建里摇掉）。
 - 「通用」的版本一行原来把 `0.0.0` 写成「开发版」；现在版本号总带通道和提交号，直接显示完整版本，「开发版」这条文案删掉。「关于」整块在需求 0111。
 - 页签占位上插件名用「」括起来：「需要插件「示例卡片」（已停用）」；状态写成大白话（已停用、出错了、跟这个软件不兼容、还在等它要的服务、安全模式下没起，插件起好了却没登记写「没登记这个组件」）。
@@ -218,9 +218,9 @@ export interface InstalledPlugins {
 
 ### apps/web
 
-- Vite 插件（`vite.config.ts`，生成源码的纯函数在 `src/boot/plugin-tables.ts`）提供三个虚拟模块：`virtual:openatelier/bundled-plugins` 读 `plugins/bundled.json`，对有前端半的每一项生成 `{ id, role, manifest: <plugin.json 内联>, isDisabled, load: () => import('<包名>') }`；`virtual:openatelier/demo-plugins` 只在非 production 模式下 import，按 `tests/fixtures/plugins/test-build.json` 生成示例插件的表，角色是第三方；`virtual:openatelier/app-version` 是完整版本号。
+- Vite 插件（`vite.config.ts`，生成源码的纯函数在 `src/boot/plugin-tables.ts`）提供三个虚拟模块：`virtual:openatelier/bundled-plugins` 读 `plugins/bundled.json`，对有前端半的每一项生成 `{ id, role, manifest: <plugin.json 内联>, isDisabled, load: () => import('<包名>') }`；`virtual:openatelier/test-plugins` 只在非 production 模式下 import，按 `tests/fixtures/plugins/test-build.json` 生成测试构建的夹具插件表（需求 0114 起只在测试构建有内容），角色是第三方；`virtual:openatelier/app-version` 是完整版本号。
 - 构建时把软件的完整版本（根 `package.json` 的三段 + 分支定的通道 + 提交号）写进页面；入口建 `ctx.app` 后把两张表交给加载器。
-- 测试钩子的 `demoSettings` 换成 `plugins`（`list()`、`setEnabled()`），调加载器的停用、启用。
+- 测试钩子的 `settingsFixture` 换成 `plugins`（`list()`、`setEnabled()`），调加载器的停用、启用。
 
 ### 插件
 
@@ -244,7 +244,7 @@ export interface InstalledPlugins {
 | 读清单的规矩（格式、保留字段、写错、不认识的、`x-`）       | `packages/sdk/src/plugin-manifest.test.ts`「读插件清单」一组 10 条（不认识的字段 / 种类 / 分类、保留字段、格式比本机新、认识的写错）                                                                                                                                        |
 | 出厂清单列六个插件和角色、严格校验                         | `plugins/bundled.json`；`plugin-manifest.test.ts`「出厂清单」两条；`scripts/plugin-manifests.test.ts`「正式和示例插件遵循同一份合规规则，存量基线没有增长或过期」（出厂项必须对应 plugins 下同 id 的清单）；构建时 `vite.config.ts` 用 `bundledPluginsSchema.parse` 读      |
 | 模块只导出 `inject`、`apply`                               | `git grep -n "export const name" -- plugins tests/fixtures` 没有结果；设置插件的 `apply` 只收 `ctx`                                                                                                                                                                         |
-| 示例插件改第三方 id、删 `preset-default`                   | `tests/fixtures/plugins/demo-cards/plugin.json`、`demo-settings/plugin.json`；`plugins/preset-default` 已移除（锁文件、knip 跟着改）；端到端里的类型 id 跟着改                                                                                                              |
+| 示例插件改第三方 id、删 `preset-default`                   | `tests/fixtures/plugins/test-cards/plugin.json`、`test-settings/plugin.json`；`plugins/preset-default` 已移除（锁文件、knip 跟着改）；端到端里的类型 id 跟着改                                                                                                              |
 | 入口按清单装、`apps/*` 不出现插件 id                       | `apps/web/build.test.ts`「插件按出厂清单装：产物里内联着各插件的清单…」；`git grep` 查 `apps/web/src`（测试之外）和 `vite.config.ts` 没有插件 id、不 import 插件包；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`「出厂插件按出厂清单装上、角色照清单…」                  |
 | fiber 按 id 起名，`ctx.self`、`ctx.app`                    | `packages/client-core/src/plugins/installed-plugins-service.test.ts`「起好了…fiber 名字就是插件 id」「插件从 ctx.self 拿自己的 id 和完整版本；前端半读 dataDir 抛错」；`apps/web/src/settings.test.tsx` 设置插件经 `ctx.app` 显示版本、按 Mac 的键                          |
 | import 失败、`apply` 抛错只坏它自己                        | `installed-plugins-service.test.ts`「一个插件 import 失败、一个 apply 抛错…」「入口模块形状不对」                                                                                                                                                                           |
@@ -253,10 +253,10 @@ export interface InstalledPlugins {
 | 等待服务                                                   | `installed-plugins-service.test.ts`「要的服务本机还没有：等着；不认识的服务名另记一条」                                                                                                                                                                                     |
 | 清单声明的组件就是登记的组件                               | `installed-plugins-service.test.ts`「登记清单里没声明的组件：被拒，插件失败；声明了没登记的标出来」                                                                                                                                                                         |
 | `ctx.installedPlugins.list()`、`subscribe`                 | `installed-plugins-service.test.ts`「起好了…」「没变时 list 返回同一个数组…」「停用…状态变了通知」                                                                                                                                                                          |
-| 停用、启用                                                 | `installed-plugins-service.test.ts`「停用：登记都撤掉；启用：重新起来；一开始就停用的等启用再起…」；`apps/web/src/test-hook.test.ts`「示例设置页签平时停着；启用就出现在「组件」里，停用就没了」；端到端 `tests/e2e/settings`（经 `plugins.setEnabled` 启停示例设置页签）   |
+| 停用、启用                                                 | `installed-plugins-service.test.ts`「停用：登记都撤掉；启用：重新起来；一开始就停用的等启用再起…」；`apps/web/src/test-hook.test.ts`「设置夹具页签平时停着；启用就出现在「组件」里，停用就没了」；端到端 `tests/e2e/settings`（经 `plugins.setEnabled` 启停设置夹具页签）   |
 | 页签占位写需要哪个插件                                     | `packages/workbench/src/card/tab-body.test.tsx`「组件是某个插件声明的：写出需要哪个插件、它现在怎么了…」；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`「停用示例卡片插件：它的卡写「需要插件「示例卡片」（已停用）」；启用后卡恢复」                                     |
 | 设置「系统」组看角色                                       | `packages/client-core/src/settings/settings-tab-registry.test.ts`「system 角色的插件登记的归系统…」「分组看出厂清单给的角色，不看插件 id…自称设置插件的也归组件」                                                                                                           |
-| 渲染器「出厂」看身份                                       | `packages/client-core/src/registries/chat-renderer-registry.test.ts`「主人指定的 → 更具体的 → 第三方先于出厂…出厂看加载器挂的身份」；`tests/fixtures/plugins/demo-renderers` 的组件测试（第三方盖过出厂替身）                                                               |
+| 渲染器「出厂」看身份                                       | `packages/client-core/src/registries/chat-renderer-registry.test.ts`「主人指定的 → 更具体的 → 第三方先于出厂…出厂看加载器挂的身份」；`tests/fixtures/plugins/test-cards` 的组件测试（第三方盖过出厂替身）                                                                   |
 | 软件版本只在根 `package.json`                              | `apps/web`、`packages/*`、`plugins/*`（引擎除外，归 0107）、示例插件的 `package.json` 都没有 `version`                                                                                                                                                                      |
 | 构建时拼完整版本                                           | `packages/sdk/src/version.test.ts`「通道按分支定」「源码里的三段号加上通道和构建信息」；`apps/web/build.test.ts` 查产物里的版本号形如 `0.0.0-alpha+<8 位>`；`plugins/settings/src/client/models/general.test.ts`、`apps/web/src/settings.test.tsx`「本机构建写完整版本号…」 |
 | 插件的完整版本                                             | `installed-plugins-service.test.ts`「起好了…」（`0.0.0-alpha+test`，跟软件同一个通道和构建信息）                                                                                                                                                                            |

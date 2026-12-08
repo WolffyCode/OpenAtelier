@@ -62,8 +62,8 @@ describe('内部依赖方向', () => {
 
   test('tests/fixtures/plugins 下的示例插件跟正式插件一样，只能依赖 sdk、ui、testkit', () => {
     const fixture = makePackage(
-      '@openatelier/plugin-demo-cards',
-      'tests/fixtures/plugins/demo-cards',
+      '@openatelier/plugin-test-cards',
+      'tests/fixtures/plugins/test-cards',
       {
         '@openatelier/sdk': 'workspace:*',
         '@openatelier/workbench': 'workspace:*',
