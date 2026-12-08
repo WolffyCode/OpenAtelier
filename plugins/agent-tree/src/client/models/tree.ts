@@ -1,7 +1,9 @@
 import {
   AGENT_SCENE,
   agentIdSchema,
+  clipboardFailureOf,
   defineModel,
+  RemoteError,
   hostIdSchema,
   workspaceIdSchema,
   z,
@@ -10,6 +12,7 @@ import {
   type CommandSpecs,
   type Context,
   type CancelSignal,
+  type ClipboardErrorCode,
   type ConversationLease,
   type HostConnections,
   type SharedConversations,
@@ -92,7 +95,7 @@ function migratePersisted(raw: unknown, fromVersion: number): TreePersisted {
   throw new Error(`认不出第 ${fromVersion} 版的对话树内容`);
 }
 
-/** 树顶上的提示：哪件事没成、原因；拷不进剪贴板时没有原因可说。 */
+/** 树顶上的提示：哪件事没成、原因；拷不进剪贴板时是剪贴板的失败码。 */
 export type TreeNotice =
   | {
       readonly kind:
@@ -105,7 +108,7 @@ export type TreeNotice =
         | 'revealFailed';
       readonly reason: string;
     }
-  | { readonly kind: 'copyFailed' };
+  | { readonly kind: 'copyFailed'; readonly failure: ClipboardErrorCode };
 
 /** 哪台 host 上的哪个对话。 */
 interface ConversationRef {
@@ -224,6 +227,9 @@ function withKey(keys: readonly string[], key: string, isIncluded: boolean): str
 }
 
 const TREE_COMMANDS = {
+  // 风险按「只读窗口里做了、没存下来，用户会不会以为丢了东西」定（技术方案 9.4、需求 0122、0123）：只动怎么看的是 read，
+  // 只读窗口里也能用；收起展开、搜索词、已归档视图顺手存进了页签内容也算怎么看。改名、归档这种分几步的，进流程和落定的那一步
+  // 是 safe，流程中间只收起输入框、确认条的取消是 read
   addProject: {
     input: z.object({ path: z.string().min(1).optional() }),
     output: emptyOutput,
@@ -237,7 +243,7 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '关掉顶上「没能添加这个目录」「没能改名」这类提示',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   removeProject: {
     input: workspaceRefSchema,
@@ -251,56 +257,56 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '收起或展开一个分区、一个项目',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   setProjectsCollapsed: {
     input: z.object({ isCollapsed: z.boolean() }),
     output: emptyOutput,
     describe: '全部收起或全部展开这棵树的项目',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   setExpanded: {
     input: z.object({ key: z.string().min(1), isExpanded: z.boolean() }),
     output: emptyOutput,
     describe: '一处对话多时点「显示更多」全部列出，或者「收起」回到只列最新的几个',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   select: {
     input: z.object({ key: z.string().min(1).nullable() }),
     output: emptyOutput,
     describe: '选中一行；null 是不选',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   moveSelection: {
     input: z.object({ direction: z.enum(['previous', 'next']) }),
     output: emptyOutput,
     describe: '选中上一行、下一行，到头就停',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   openSearch: {
     input: emptyInput,
     output: emptyOutput,
     describe: '打开搜索框',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   setSearchQuery: {
     input: z.object({ query: z.string() }),
     output: emptyOutput,
     describe: '改搜索词',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   closeSearch: {
     input: emptyInput,
     output: emptyOutput,
     describe: '退出搜索，回到原来的列表',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   openConversation: {
     input: openConversationSchema,
@@ -321,7 +327,7 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '不改名了，输入框变回标题',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   renameConversation: {
     input: conversationRefSchema.extend({ title: z.string() }),
@@ -344,7 +350,7 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '进选择模式，只选上这一个对话',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   pressInSelection: {
     input: z.object({ key: z.string().min(1), isRange: z.boolean() }),
@@ -352,14 +358,14 @@ const TREE_COMMANDS = {
     describe:
       '选择模式里点一个对话：不按 ⇧ 是加上或去掉，按着 ⇧ 是从起点连选看得见的对话；不在选择模式时进选择模式、只选上它',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   exitSelection: {
     input: emptyInput,
     output: emptyOutput,
     describe: '退出选择模式，选的都不动',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   archiveSelected: {
     input: emptyInput,
@@ -381,7 +387,7 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '不归档等着确认的那一批；在选择模式里的话选的不动',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   undoArchive: {
     input: emptyInput,
@@ -395,7 +401,7 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '底部的「撤销」过时了：只关掉还是这一批对话的那一条',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   openArchived: {
     input: z.object({ scope: z.string().min(1).nullable() }),
@@ -403,21 +409,21 @@ const TREE_COMMANDS = {
     describe:
       '进已归档视图：scope 是项目或「对话」分区的 key 时只看那一处，null 看这棵树的全部；先列 12 个',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   closeArchived: {
     input: emptyInput,
     output: emptyOutput,
     describe: '退出已归档视图，回到原来的列表，选中进来的那个项目或分区',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   showMoreArchived: {
     input: emptyInput,
     output: emptyOutput,
     describe: '已归档视图里再多列 12 个',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   unarchiveConversation: {
     input: conversationRefSchema,
@@ -438,7 +444,7 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '连不上本机后台时马上重连，不等下一次自动重试',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   newConversation: {
     input: newConversationSchema,
@@ -491,14 +497,15 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '在访达里打开并选中一个目录（项目、对话的工作目录）。失败时树上提示原因',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
-  copyFailed: {
-    input: emptyInput,
+  copyText: {
+    input: z.object({ text: z.string() }),
     output: emptyOutput,
-    describe: '菜单里的「拷贝」没能写进剪贴板：树上说一声',
+    describe:
+      '把一段字（对话标题、对话 ID、目录路径、项目路径）拷到系统剪贴板；写不进去时树上按原因提示',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
 } as const satisfies CommandSpecs;
 
@@ -993,10 +1000,10 @@ function readCommands(ctx: Context): Pick<TreeCommands, 'markRead' | 'markProjec
   };
 }
 
-/** 分叉、在访达中显示，和视图写不进剪贴板时的提示。 */
+/** 分叉、在访达中显示、拷到系统剪贴板。 */
 function outsideCommands(
   ctx: Context,
-): Pick<TreeCommands, 'forkConversation' | 'revealFolder' | 'copyFailed'> {
+): Pick<TreeCommands, 'forkConversation' | 'revealFolder' | 'copyText'> {
   return {
     forkConversation: async (ref, self) => {
       const draft = await forkDraftOf(ctx, ref, self);
@@ -1013,8 +1020,19 @@ function outsideCommands(
       }
       return {};
     },
-    copyFailed: (_input, { getState, setState }) => {
-      setState({ ...getState(), notice: { kind: 'copyFailed' } });
+    // 写系统剪贴板要赶在用户这次点击、按键的激活还在时，所以第一个 await 就是它（需求 0113）
+    copyText: async ({ text }, { getState, setState }) => {
+      try {
+        await ctx.clipboard.writeText(text);
+      } catch (error) {
+        if (!(error instanceof RemoteError)) {
+          throw error;
+        }
+        setState({
+          ...getState(),
+          notice: { kind: 'copyFailed', failure: clipboardFailureOf(error) },
+        });
+      }
       return {};
     },
   };

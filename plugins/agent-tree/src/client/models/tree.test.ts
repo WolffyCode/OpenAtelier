@@ -1,11 +1,12 @@
 import { AGENT_SCENE, agentIdSchema, type OpenService } from '@openatelier/sdk';
 import {
+  createRecordingClipboard,
   createRecordingFilePicker,
   createRecordingOpen,
   createTestModel,
   type TestServices,
 } from '@openatelier/testkit';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { agentIn, HOST, project } from './test-agents.ts';
 import {
   fakeAgents,
@@ -19,6 +20,7 @@ import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
 const OTHER_AGENT = '00000000-0000-4000-8000-0000000000bb';
+const CLIPBOARD_FAILURES = ['UNAVAILABLE', 'PERMISSION_DENIED', 'INTERNAL'] as const;
 
 /** 建一棵树；没给的服务用默认的假服务：本机 host 还没连上过，对话列表、目录列表都是空的。 */
 function createTree(services: TestServices = {}) {
@@ -655,10 +657,40 @@ describe('分叉、在访达中显示、拷贝', () => {
     });
   });
 
-  test('拷不进剪贴板时顶上说一声', async () => {
-    const tree = await createTree();
-    await tree.dispatch('copyFailed', {});
-    expect(tree.getState().notice).toEqual({ kind: 'copyFailed' });
+  test('拷贝：把菜单项带的字原样写进剪贴板，顶上原来的提示不动', async () => {
+    const recording = createRecordingClipboard();
+    const failing = fakeFs(new Error('这台电脑暂时不能在访达中显示'));
+    const tree = await createTree({ clipboard: recording.clipboard, fs: failing.service });
+    await tree.dispatch('revealFolder', { hostId: HOST, path: '/repo/repo' });
+    const revealNotice = tree.getState().notice;
+    expect(revealNotice).toMatchObject({ kind: 'revealFailed' });
+    await tree.dispatch('copyText', { text: AGENT });
+    await tree.dispatch('copyText', { text: '/repo/repo' });
+    expect(recording.writes).toEqual([AGENT, '/repo/repo']);
+    expect(tree.getState().notice).toEqual(revealNotice);
+  });
+
+  test.each(CLIPBOARD_FAILURES)(
+    '拷不进剪贴板（%s）：顶上按失败码说原因，再拷一次照样写，提示留着',
+    async (code) => {
+      const recording = createRecordingClipboard();
+      const tree = await createTree({ clipboard: recording.clipboard });
+      recording.failNext(code);
+      await tree.dispatch('copyText', { text: AGENT });
+      expect(tree.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
+      await tree.dispatch('copyText', { text: AGENT });
+      expect(recording.writes).toEqual([AGENT, AGENT]);
+      // 再拷成功了也不清这条提示，跟对话树别的提示一样点「知道了」才关（需求 0123「已定的默认」）
+      expect(tree.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
+    },
+  );
+
+  test('拷贝时出的不是剪贴板的失败（编程错误）：照常抛出，不当成拷不进', async () => {
+    const recording = createRecordingClipboard();
+    const tree = await createTree({ clipboard: recording.clipboard });
+    vi.spyOn(recording.clipboard, 'writeText').mockRejectedValueOnce(new TypeError('坏了'));
+    await expect(tree.dispatch('copyText', { text: AGENT })).rejects.toThrow('坏了');
+    expect(tree.getState().notice).toBeNull();
   });
 });
 

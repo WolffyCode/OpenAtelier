@@ -5,6 +5,7 @@ import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { TreeNotice } from '../models/tree.ts';
 import type { TreeBackend } from '../models/tree-backend.ts';
 import { CONFIRM_BAR_KEYS, keyActionOf } from '../models/tree-keys.ts';
+import { noticeTextOf } from './notice-text.ts';
 import styles from './tree.module.css';
 
 const SECOND_MS = 1000;
@@ -68,31 +69,15 @@ export function BackendBanner(props: {
   );
 }
 
-// 每种提示用哪条文案，文案里的 {reason} 换成原因
-const NOTICE_MESSAGES = {
-  addProjectFailed: 'addProjectFailed',
-  renameFailed: 'renameFailed',
-  archiveFailed: 'archiveFailed',
-  unarchiveFailed: 'unarchiveFailed',
-  markReadFailed: 'markReadFailed',
-  forkFailed: 'forkFailed',
-  revealFailed: 'revealFailed',
-  copyFailed: 'copyFailed',
-} as const satisfies Record<TreeNotice['kind'], keyof ReturnType<typeof treeMessages.pick>>;
-
 /** 顶上的提示：哪件事没成、原因，点「知道了」关掉。 */
 export function NoticeBar(props: {
   readonly notice: TreeNotice;
   readonly onDismiss: () => void;
 }): ReactNode {
   const text = useText(treeMessages);
-  const { notice } = props;
-  const values = 'reason' in notice ? { reason: notice.reason } : {};
   return (
     <div className={styles.notice} role={ALERT_ROLE}>
-      <span className={styles.bannerText}>
-        {formatMessage(text[NOTICE_MESSAGES[notice.kind]], values)}
-      </span>
+      <span className={styles.bannerText}>{noticeTextOf(props.notice, text)}</span>
       <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onDismiss}>
         {text.dismiss}
       </button>

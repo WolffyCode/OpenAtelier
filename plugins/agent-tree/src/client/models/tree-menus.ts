@@ -38,7 +38,7 @@ export type TreeCopyItemId =
   'copyTitle' | 'copyConversationId' | 'copyFolderPath' | 'copyProjectPath';
 
 /**
- * 菜单里的一行：调树模型命令的一项、拷一段字的一项（模型碰不到剪贴板，由视图写）、一个子菜单，或者一条分隔线。
+ * 菜单里的一行：调树模型命令的一项、拷一段字的一项（选了派 `copyText`，子菜单右边显示要拷的字）、一个子菜单，或者一条分隔线。
  * `letter` 是菜单开着时直接选它的字母。
  */
 export type TreeMenuEntry =

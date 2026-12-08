@@ -333,4 +333,4 @@ export {
   type Version,
 } from './version.ts';
 
-export type { Clipboard, ClipboardErrorCode } from './clipboard.ts';
+export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';
