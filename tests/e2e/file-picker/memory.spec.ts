@@ -97,7 +97,7 @@ test('选过的目录、看法、大小存在 host 上：全新的浏览器上�
   try {
     const second = await fresh.newPage();
     await connectHost(second, host);
-    // 先开一个不带用法的：本地没留过，值从 host 来，到了左栏和看法跟着换（开着的选择器 watch 着）
+    // 先开一个不带用法的：本地没留过，左栏和看法的值都是 host 上记着的（插件装上就订着，选择器打开前已经到了）
     await startPick(second, plain);
     await waitListed(second, projects);
     await expect
