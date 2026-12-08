@@ -26,14 +26,15 @@ export const SUBAGENT_COMMANDS = {
     output: z.object({}),
     describe: '展开或收起一个子 agent 自己的过程；展开时才订，收起就放手',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   dismissSubagents: {
     input: z.object({ subagentIds: z.array(z.string().min(1)).min(1) }),
     output: z.object({}),
     describe: '把干完的子 agent 从输入框上沿的列表里收走；只记在这张卡上，时间线里照旧画',
     visibility: 'internal',
-    risk: 'safe',
+    // 只动「怎么看」：只记在这张卡上，时间线里照旧画
+    risk: 'read',
   },
 } as const satisfies CommandSpecs;
 

@@ -1,4 +1,9 @@
-import { formatMessage, type BackgroundWorkItem, type ModelHandleOf } from '@openatelier/sdk';
+import {
+  formatMessage,
+  type BackgroundWorkItem,
+  type ClipboardErrorCode,
+  type ModelHandleOf,
+} from '@openatelier/sdk';
 import {
   Button,
   Icon,
@@ -10,6 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import { uploadedFilesOf } from '../models/chat-attachments.ts';
+import type { ForkFailure } from '../models/chat-fork.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
 import { completeChoice, currentChoiceOf, recallCliChoice } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
@@ -35,21 +41,16 @@ import type { RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
 import { useSlideOnLayoutChange } from './use-slide.ts';
 import type { SuggestSource } from './use-suggest.ts';
+import { errorTextOf } from '../models/error-text.ts';
 
 type ChatHandle = ModelHandleOf<typeof chatModel>;
 
 type Run = (action: Promise<unknown>) => void;
-/** 调一条命令并等它跑完：要让按钮转到跑完的（分叉）用这一份，失败了也不往外抛。 */
-type RunAndWait = (action: Promise<unknown>) => Promise<void>;
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** 加附件失败时，原因前面写明是加附件没成。 */
 function explainAttachFailure(action: Promise<unknown>, text: ChatText): Promise<unknown> {
   return action.catch((error: unknown) => {
-    throw new Error(formatMessage(text.attachmentFailed, { reason: errorText(error) }));
+    throw new Error(formatMessage(text.attachmentFailed, { reason: errorTextOf(error) }));
   });
 }
 
@@ -87,17 +88,44 @@ function useProviderRefresh(
   }, [providers, refresh]);
 }
 
-/** 调命令：失败的原因写在输入框上方，下一次操作时清掉。 */
-function useCommands(model: ChatHandle) {
+/** 拷贝没写进剪贴板时输入框上方那句：按失败码各说各的。 */
+function copyFailureText(failure: ClipboardErrorCode, text: ChatText): string {
+  const texts: Readonly<Record<ClipboardErrorCode, string>> = {
+    UNAVAILABLE: text.copyUnavailable,
+    PERMISSION_DENIED: text.copyDenied,
+    INTERNAL: text.copyFailed,
+  };
+  return texts[failure];
+}
+
+/** 调命令：失败的原因写在输入框上方，下一次操作时清掉；拷贝没写进剪贴板、分叉没成也写在这里。 */
+function useCommands(model: ChatHandle, text: ChatText, forkFailure: ForkFailure | null) {
   const [actionError, setActionError] = useState<string | null>(null);
-  const runAndWait: RunAndWait = (action) => {
+  // 分叉命令只发起、不等分完，没成的原因由模型记下；新的一次才写，卡重新画出来时不把旧的再翻出来
+  const shownForkFailureRef = useRef(forkFailure?.count ?? 0);
+  useEffect(() => {
+    if (forkFailure === null || forkFailure.count === shownForkFailureRef.current) {
+      return;
+    }
+    shownForkFailureRef.current = forkFailure.count;
+    setActionError(forkFailure.reason);
+  }, [forkFailure]);
+  const run: Run = (action) => {
     setActionError(null);
-    return action.then(
-      () => undefined,
-      (error: unknown) => setActionError(errorText(error)),
+    action.catch((error: unknown) => setActionError(errorTextOf(error)));
+  };
+  const copy = (copied: string) => {
+    setActionError(null);
+    // 写成了什么都不动：拷贝可能排在一条后来没成的命令后面，那条的原因不能被抹掉（原来写剪贴板成了也不碰它）
+    void model.dispatch('copyText', { text: copied }).then(
+      ({ failure }) => {
+        if (failure !== null) {
+          setActionError(copyFailureText(failure, text));
+        }
+      },
+      (error: unknown) => setActionError(errorTextOf(error)),
     );
   };
-  const run: Run = (action) => void runAndWait(action);
   const handlers: RequestHandlers = {
     approve: (requestId, actionId) =>
       run(
@@ -107,7 +135,7 @@ function useCommands(model: ChatHandle) {
       run(model.dispatch('deny', reason === undefined ? { requestId } : { requestId, reason })),
     answer: (requestId, input) => run(model.dispatch('answer', { requestId, input: { ...input } })),
   };
-  return { actionError, run, runAndWait, handlers };
+  return { actionError, run, copy, handlers };
 }
 
 function Timeline(props: {
@@ -259,7 +287,7 @@ function rowContextOf(view: {
   readonly state: ChatState;
   readonly model: ChatHandle;
   readonly run: Run;
-  readonly runAndWait: RunAndWait;
+  readonly copy: (copied: string) => void;
   /** 已归档、只读、连不上时不出分叉。 */
   readonly canFork: boolean;
 }): RowContext {
@@ -271,7 +299,7 @@ function rowContextOf(view: {
     expandedKeys: state.expandedKeys,
     steeredMessageIds: state.steeredMessageIds,
     onExpand: (key, isExpanded) => run(model.dispatch('setExpanded', { key, isExpanded })),
-    onCopy: (copied) => run(navigator.clipboard.writeText(copied)),
+    onCopy: view.copy,
     onStop: () => run(model.dispatch('stop', {})),
     rewind: rewindOptionsOf(
       state.conversation?.agent ?? null,
@@ -286,8 +314,16 @@ function rowContextOf(view: {
     canFork: view.canFork,
     images: state.images,
     onReadImage: (path) => run(model.dispatch('readImage', { path })),
-    onFork: (boundary, isNewCard) =>
-      view.runAndWait(model.dispatch('fork', { boundary, isNewCard })),
+    forkingBoundaries: state.forkingBoundaries,
+    onFork: (boundary, isNewCard) => {
+      const forking = model.dispatch('fork', { boundary, isNewCard });
+      run(forking);
+      // 失败的原因 run 已经写到输入框上方；交回去的只告诉按钮「命令回来了」
+      return forking.then(
+        () => undefined,
+        () => undefined,
+      );
+    },
   };
 }
 
@@ -343,7 +379,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const text = useText(chatMessages);
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
-  const { actionError, run, runAndWait, handlers } = useCommands(model);
+  const { actionError, run, copy, handlers } = useCommands(model, text, state.forkFailure);
   const drop = useFileDrop(frame.isInputDisabled, (reading) =>
     run(explainAttachFailure(attachReadFiles(model, reading), text)),
   );
@@ -352,7 +388,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
     state,
     model,
     run,
-    runAndWait,
+    copy,
     canFork: !frame.isArchived && !frame.isInputDisabled,
   });
   const { isEmptyDraft } = frame;

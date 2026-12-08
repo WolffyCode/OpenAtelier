@@ -150,6 +150,9 @@ export const chatMessages = defineMessages({
     outlineEntry: '第 {n} 句，共 {total} 句：{text}',
     outlineCount: '{n} / {total}',
     copied: '已复制',
+    copyUnavailable: '没能复制：这里用不了系统剪贴板',
+    copyDenied: '没能复制：浏览器不让写剪贴板，检查剪贴板权限、让窗口在前台后再复制一次',
+    copyFailed: '没能复制：写剪贴板出错了，再复制一次试试',
     queueTitle: '排队的消息（{n}）· 这一轮跑完按顺序发',
     queueHeld: '停止后暂停了，发一条消息就接着发',
     switchNotice: '下一条消息换成 {target}：会新开会话，带过去一段整理过的上下文',
@@ -333,6 +336,10 @@ export const chatMessages = defineMessages({
     outlineEntry: 'Message {n} of {total}: {text}',
     outlineCount: '{n} / {total}',
     copied: 'Copied',
+    copyUnavailable: 'Could not copy: the system clipboard is not available here',
+    copyDenied:
+      'Could not copy: the browser blocked the clipboard. Check clipboard permissions, bring the window to the front and copy again',
+    copyFailed: 'Could not copy: writing to the clipboard failed. Try copying again',
     queueTitle: 'Queued ({n}) · sent in order after this turn',
     queueHeld: 'Paused after stop; send a message to continue',
     switchNotice:

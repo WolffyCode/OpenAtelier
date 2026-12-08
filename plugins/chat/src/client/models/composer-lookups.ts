@@ -10,6 +10,7 @@ import {
 } from '@openatelier/sdk';
 import { currentChoiceOf } from './chat-choice.ts';
 import type { ChatState } from './chat.ts';
+import { errorTextOf } from './error-text.ts';
 
 /** 查一次的结果。正在查时 `items` 还是上一次的，菜单不会闪空。 */
 export interface Lookup<Item> {
@@ -38,14 +39,16 @@ export const LOOKUP_COMMANDS = {
     output: z.object({}),
     describe: '在对话的目录里找文件，给输入框的 @ 用；对话没有目录时什么都不做',
     visibility: 'internal',
-    risk: 'safe',
+    // 只是找文件，结果只给这张卡的 @ 菜单
+    risk: 'read',
   },
   loadCommands: {
     input: z.object({ isRetry: z.boolean() }),
     output: z.object({}),
     describe: '取这个对话（草稿按现在的选择）能用的命令和 skill，给输入框的 / 用；取到过的先用着',
     visibility: 'internal',
-    risk: 'safe',
+    // 只是列出（后台的 listCommands、listDraftCommands 也是 read）
+    risk: 'read',
   },
 } as const satisfies CommandSpecs;
 
@@ -56,10 +59,6 @@ const COMMANDS_FRESH_MS = 600_000;
 export function workspaceIdOf(state: ChatState): WorkspaceId | null {
   const { conversation } = state;
   return conversation?.agent?.workspaceId ?? conversation?.draft.workspaceId ?? null;
-}
-
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 type ShowLookup<Item> = (change: (last: Lookup<Item> | null) => Lookup<Item>) => void;
@@ -78,7 +77,7 @@ export function createLatestLookup<Item>(show: ShowLookup<Item>) {
     show((last) => ({ items: last?.items ?? [], status: 'loading', error: null }));
     load().then(
       (items) => finish({ items, status: 'ready', error: null }),
-      (error: unknown) => finish({ items: [], status: 'failed', error: reasonOf(error) }),
+      (error: unknown) => finish({ items: [], status: 'failed', error: errorTextOf(error) }),
     );
   };
 }

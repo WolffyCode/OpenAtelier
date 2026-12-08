@@ -73,7 +73,7 @@ const TEST_FILES: WorkspaceFile[] = [
   { path: 'README.md', kind: 'file' },
 ];
 
-/** 假的 `ctx.agents`：记下每次调用；没排结果的方法回空对象，排了错误的就抛。 */
+/** 假的 `ctx.agents`：记下每次调用；没排结果的方法回空对象，排了错误的就抛；停住了的方法等测试放行才回。 */
 export function createFakeAgents(results: {
   readonly listProviders?: RpcOutput<AgentMethods['listProviders']>;
   /** 撤回排队项时回哪一条；不给就是那条没带附件的。 */
@@ -81,9 +81,11 @@ export function createFakeAgents(results: {
   readonly failures?: Partial<Record<AgentMethod, Error>>;
 }) {
   const calls: RecordedCall[] = [];
+  const held = new Map<AgentMethod, Promise<void>>();
   const proxy: ServiceProxy<typeof agentsContract> = {
     call: async (method, input) => {
       calls.push({ method, input });
+      await held.get(method);
       const failure = results.failures?.[method];
       if (failure !== undefined) {
         throw failure;
@@ -109,7 +111,16 @@ export function createFakeAgents(results: {
     },
     watch: () => notUsed('agents.watch'),
   };
-  return { proxy, calls };
+  /** 之后调这个方法都停住，调返回的函数才接着走。 */
+  const hold = (method: AgentMethod) => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    held.set(method, promise);
+    return () => {
+      held.delete(method);
+      resolve();
+    };
+  };
+  return { proxy, calls, hold };
 }
 
 /** 假的 `ctx.workspaces`：一订上就推这几个目录；`open` 按路径回其中一个，没有就报错；找文件回固定的几个里对得上的。 */
@@ -326,13 +337,15 @@ function recordTurnTools() {
   return { rewinds, stoppedWork, methods, failRewindWith };
 }
 
-/** 记下分叉：分到哪一条、放没放手；排了错误的照记再抛。 */
+/** 记下分叉：分到哪一条、放没放手；排了错误的照记再抛；停住了的等测试放行才回。 */
 function recordForks() {
   const boundaries: (Cursor | null)[] = [];
   let releases = 0;
   let failure: Error | null = null;
+  let held: Promise<void> | null = null;
   const fork = async (_key: ConversationKey, boundary: Cursor | undefined) => {
     boundaries.push(boundary ?? null);
+    await held;
     if (failure !== null) {
       throw failure;
     }
@@ -350,6 +363,15 @@ function recordForks() {
     releases: () => releases,
     failWith: (error: Error) => {
       failure = error;
+    },
+    /** 之后的分叉都停在取历史那一步，调返回的函数才接着走。 */
+    hold: () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      held = promise;
+      return () => {
+        held = null;
+        resolve();
+      };
     },
   };
 }

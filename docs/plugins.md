@@ -47,7 +47,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 └── e2e/                         插件自己的端到端测试
 ```
 
-只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。打包第三方资源时把许可写在 `THIRD_PARTY_NOTICES.md`。
+只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。原样打包分发的第三方素材（图标、字体这类，不管是拷进仓库的还是从 npm 包里取的）把许可写在插件目录的 `THIRD_PARTY_NOTICES.md`；npm 库的代码许可由应用构建时统一收集（还没做，需求 0124 记下）。
 
 - **插件状态在 `apply` 内创建，跟着 fiber 走**，不放模块顶层；需长期保留的状态用配置或状态服务。
 - **登记都在 `apply` 里一次完成**，不等 host 连接、不延迟到回调。以后构建只调用 `apply` 来记录登记，晚登记会让确认页和插件详情缺项。这两条由作者自查。
@@ -140,6 +140,8 @@ pnpm install
 | `AGENT_SCENE`（`openatelier.core/agent`） | `ConversationKey`：`{ hostId, agentId }` | 对话树打开对话、对话卡分叉时发；对话卡接（需求 0119） |
 
 不能拿别的插件的组件类型当场景：拆开或换掉那个插件，发的一方就接不住了。
+
+能接场景的组件，模型的 `reveal` 用 `sdk` 的 `revealCommandOf(这张卡的 params, 说明)` 声明：`target` 就是外壳规范化过的 params，严格收；`hints` 收任何 JSON 值，认哪几项由实现定，认不出的当没给；风险 `read`、`internal`（需求 0124）。
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 

@@ -1,6 +1,6 @@
 import type { MessageAttachment } from '@openatelier/sdk';
 import { expect, test } from 'vitest';
-import { forkSourceOf, watchForkSource } from './chat-fork.ts';
+import { forkSourceOf, isForkingAt, watchForkSource } from './chat-fork.ts';
 import { agentOf, conversationOf, TEST_AGENT_ID, TEST_HOST } from './chat-test-data.ts';
 import { createFakeConversations } from './chat-test-services.ts';
 
@@ -44,4 +44,15 @@ test('原对话还查不到标题时写空，销毁时放手', () => {
   expect(titles).toEqual([null]);
   watch.stop();
   expect(fake.leases).toEqual([{ isFull: false, isReleased: true }]);
+});
+
+test('哪一处在分叉按边界认：到此刻为止（null）跟到某一条各算各的（需求 0124）', () => {
+  const second = { epoch: 'e1', seq: 2 };
+  const forking = [second, null];
+  expect(isForkingAt(forking, { epoch: 'e1', seq: 2 })).toBe(true);
+  expect(isForkingAt(forking, null)).toBe(true);
+  expect(isForkingAt(forking, { epoch: 'e1', seq: 4 })).toBe(false);
+  expect(isForkingAt(forking, { epoch: 'e2', seq: 2 })).toBe(false);
+  expect(isForkingAt([second], null)).toBe(false);
+  expect(isForkingAt([null], second)).toBe(false);
 });

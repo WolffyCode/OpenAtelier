@@ -9,6 +9,7 @@ import {
   type InstalledPlugin,
   type ReleaseChannel,
   type SettingsSearchItem,
+  revealCommandOf,
 } from '@openatelier/sdk';
 import {
   pluginDetailOf,
@@ -18,7 +19,6 @@ import {
   type PluginName,
   type PluginRow,
 } from './plugin-data.ts';
-import { revealCommandOf } from './revealed-row.ts';
 
 /** 场景：打开一个插件的详情。 */
 export const PLUGIN_DETAIL_KIND = 'openatelier.settings/plugin-detail';

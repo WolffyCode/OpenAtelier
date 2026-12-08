@@ -4,6 +4,7 @@ import {
   hostIdSchema,
   jsonValueSchema,
   providerChoiceSchema,
+  revealCommandOf,
   workspaceIdSchema,
   z,
   type ActiveTurnBehavior,
@@ -16,6 +17,7 @@ import {
   type ConversationItem,
   type ConversationKey,
   type ConversationLease,
+  type Cursor,
   type HostConnectionInfo,
   type PermissionResponse,
 } from '@openatelier/sdk';
@@ -29,10 +31,12 @@ import {
   type UploadedImages,
 } from './chat-attachments.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
+import { COPY_COMMANDS, copyCommands } from './chat-copy.ts';
 import {
   FORK_COMMANDS,
   forkCommands,
   forkSourceOf,
+  type ForkFailure,
   watchForkSource,
   type ForkSourceLink,
   type ForkSourceWatch,
@@ -52,6 +56,7 @@ import {
   type SubagentTimelines,
 } from './subagent-watch.ts';
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
+import { errorTextOf } from './error-text.ts';
 
 /** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
 
@@ -91,6 +96,10 @@ export interface ChatState {
   readonly lookups: ComposerLookups;
   /** 草稿上带着那段历史时，原对话现在的标题；没带、还没查到时为 `null`。 */
   readonly forkSourceTitle: string | null;
+  /** 正在分叉的那几处的边界（`null` 是到此刻为止）；不存下来。 */
+  readonly forkingBoundaries: readonly (Cursor | null)[];
+  /** 最近一次分叉没成的原因；没有过为 `null`。界面看到新的一次就写进「命令失败的原因」。 */
+  readonly forkFailure: ForkFailure | null;
   /** 已经从 host 上读回来的图片（草稿上的附件、历史里自己发过的图）。 */
   readonly images: UploadedImages;
   /** 展开着的子 agent 各自的过程。 */
@@ -106,19 +115,17 @@ const emptyOutput = z.object({});
 const requestRef = { requestId: z.string().min(1) };
 
 const CHAT_COMMANDS = {
-  reveal: {
-    input: z.object({ target: z.unknown(), hints: z.unknown() }),
-    output: emptyOutput,
-    describe: '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
-    visibility: 'internal',
-    risk: 'safe',
-  },
+  // 目标就是对话卡的 params；对话卡一项提示都不认
+  reveal: revealCommandOf(
+    paramsSchema,
+    '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
+  ),
   settleInputFocus: {
     input: z.object({}),
     output: emptyOutput,
     describe: '界面把焦点放进输入框以后调它：同一次打开只放一次，卡片滚走再回来不抢焦点',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   setDraftText: {
     input: z.object({ text: z.string() }),
@@ -204,7 +211,8 @@ const CHAT_COMMANDS = {
     output: emptyOutput,
     describe: '展开或收起一条条目、一组工具调用；只记在这张卡上',
     visibility: 'internal',
-    risk: 'safe',
+    // 只动「怎么看」：展开了哪些存进页签，只读窗口里改了不存也不吃亏
+    risk: 'read',
   },
   archive: {
     input: z.object({}),
@@ -232,13 +240,10 @@ const CHAT_COMMANDS = {
   ...FORK_COMMANDS,
   ...ATTACHMENT_COMMANDS,
   ...SUBAGENT_COMMANDS,
+  ...COPY_COMMANDS,
 } as const satisfies CommandSpecs;
 
 type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
   const others = keys.filter((each) => each !== key);
@@ -403,7 +408,7 @@ function sendCommands(ctx: Context): Pick<ChatCommands, 'send' | 'stop'> {
       try {
         await ctx.conversations.send(key, { activeTurnBehavior: behavior });
       } catch (error) {
-        setState({ ...getState(), sendError: errorText(error) });
+        setState({ ...getState(), sendError: errorTextOf(error) });
         return {};
       }
       if (isSteering) {
@@ -440,7 +445,6 @@ function viewCommands(
     reveal: (_input, { getState, setState }) => {
       const state = getState();
       setState({ ...state, isInputWanted: state.conversation?.phase === 'draft' });
-      return {};
     },
     settleInputFocus: (_input, { getState, setState }) => {
       setState({ ...getState(), isInputWanted: false });
@@ -583,6 +587,8 @@ function initialChatState(
     isRenaming: false,
     lookups: NO_LOOKUPS,
     forkSourceTitle: null,
+    forkingBoundaries: [],
+    forkFailure: null,
     images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
     renderScope: view.renderScope,
@@ -632,6 +638,7 @@ export const chatModel = defineModel({
         ...forkCommands(ctx),
         ...attachmentCommands(ctx, imageLink),
         ...watches.commands,
+        ...copyCommands(ctx),
       },
       start: startChat(ctx, key, {
         sources,

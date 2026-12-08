@@ -28,7 +28,8 @@ export const CHAT_ACTION_COMMANDS = {
     output: emptyOutput,
     describe: '收起改名的输入框，不改',
     visibility: 'internal',
-    risk: 'safe',
+    // 改名流程里取消那一步：进改名框的 startRename 不是 read，只读窗口里到不了这里
+    risk: 'read',
   },
   rename: {
     input: z.object({ title: z.string() }),

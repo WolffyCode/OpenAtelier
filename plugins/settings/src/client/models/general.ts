@@ -11,12 +11,12 @@ import {
   type ReleaseChannel,
   type SettingsSearchItem,
   type StartupCanvas,
+  revealCommandOf,
 } from '@openatelier/sdk';
 import { messages } from '../../../i18n/messages.ts';
 import {
   NOTHING_REVEALED,
   REVEAL_ROW_DESCRIPTION,
-  revealCommandOf,
   revealRow,
   type RevealedRow,
 } from './revealed-row.ts';

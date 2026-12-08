@@ -1,11 +1,15 @@
 import {
   workspaceSchema,
+  type Clipboard,
+  type ClipboardErrorCode,
   type Conversation,
   type PermissionRequest,
   type PickResult,
 } from '@openatelier/sdk';
 import {
+  createRecordingClipboard,
   createRecordingFilePicker,
+  createRecordingOpen,
   createTestChatRenderers,
   createTestModel,
 } from '@openatelier/testkit';
@@ -39,6 +43,7 @@ interface Setup {
   readonly providers?: ReturnType<typeof providersOf>;
   readonly failures?: Parameters<typeof createFakeAgents>[0]['failures'];
   readonly picked?: PickResult;
+  readonly clipboard?: Clipboard;
 }
 
 const NOTES = workspaceSchema.parse({
@@ -60,18 +65,21 @@ async function startChat(setup: Setup = {}) {
     ...(setup.failures === undefined ? {} : { failures: setup.failures }),
   });
   const filePicker = createRecordingFilePicker(setup.picked ?? null);
+  const recordingClipboard = createRecordingClipboard();
   const model = await createTestModel(chatModel, PARAMS, {
+    clipboard: setup.clipboard ?? recordingClipboard.clipboard,
     conversations: conversations.service,
     hosts: hosts.hosts,
     agents: agents.proxy,
     workspaces: createFakeWorkspaces([NOTES]),
     fs: createFakeFs(),
     filePicker: filePicker.filePicker,
+    open: createRecordingOpen().open,
     chatRenderers: createTestChatRenderers().registry,
   });
   // 等 CLI 列表那次调用回来
   await Promise.resolve();
-  return { model, conversations, hosts, agents, filePicker };
+  return { model, conversations, hosts, agents, filePicker, clipboard: recordingClipboard };
 }
 
 function draftConversation(): Conversation {
@@ -304,5 +312,115 @@ describe('给新对话选别的目录', () => {
   test('主目录从文件服务取，路径里写成 ~ 用', async () => {
     const { model } = await startChat({ conversation: draftConversation() });
     await expect.poll(() => model.getState().sources.homePath).toBe(TEST_HOME);
+  });
+});
+
+describe('拷贝（需求 0124）', () => {
+  test('交来的字原样写进系统剪贴板，回没有失败', async () => {
+    const { model, clipboard } = await startChat();
+    await expect(model.dispatch('copyText', { text: '这一轮的回复' })).resolves.toEqual({
+      failure: null,
+    });
+    await model.dispatch('copyText', { text: '' });
+    expect(clipboard.writes).toEqual(['这一轮的回复', '']);
+  });
+
+  const FAILURES: readonly ClipboardErrorCode[] = ['UNAVAILABLE', 'PERMISSION_DENIED', 'INTERNAL'];
+
+  test.each(FAILURES)('写不进去（%s）时把失败码交回界面，再拷能成', async (code) => {
+    const { model, clipboard } = await startChat();
+    clipboard.failNext(code);
+    await expect(model.dispatch('copyText', { text: '第一次' })).resolves.toEqual({
+      failure: code,
+    });
+    await expect(model.dispatch('copyText', { text: '第二次' })).resolves.toEqual({
+      failure: null,
+    });
+    expect(clipboard.writes).toEqual(['第一次', '第二次']);
+  });
+
+  test('不是平台失败的错误照常抛出', async () => {
+    const broken: Clipboard = {
+      writeText: () => Promise.reject(new TypeError('不是剪贴板的错')),
+    };
+    const { model } = await startChat({ clipboard: broken });
+    await expect(model.dispatch('copyText', { text: '回复' })).rejects.toThrow('不是剪贴板的错');
+  });
+});
+
+describe('正在分叉（需求 0124）', () => {
+  const BOUNDARY = { epoch: 'e1', seq: 2 };
+
+  test('分叉只发起、不等分完：那一处记在状态里，分完了去掉；命令马上回来，不堵后面的命令', async () => {
+    const { model, conversations } = await startChat();
+    const release = conversations.forks.hold();
+    await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    expect(model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    await model.dispatch('setExpanded', { key: 'seq:1', isExpanded: true });
+    expect(model.getState().expandedKeys).toEqual(['seq:1']);
+    release();
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([]);
+    expect(conversations.forks.releases()).toBe(1);
+  });
+
+  test('同一处正在分叉时再分不再发起：只分一次', async () => {
+    const { model, conversations } = await startChat();
+    const release = conversations.forks.hold();
+    await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    await model.dispatch('fork', { boundary: { ...BOUNDARY }, isNewCard: true });
+    await model.dispatch('fork', { boundary: null, isNewCard: false });
+    expect(conversations.forks.boundaries).toEqual([BOUNDARY, null]);
+    release();
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([]);
+  });
+
+  test('没分成：那一处去掉，原因记在状态里交给界面，每没成一次次数加一', async () => {
+    const { model, conversations } = await startChat();
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await model.dispatch('fork', { boundary: null, isNewCard: false });
+    await expect
+      .poll(() => model.getState().forkFailure)
+      .toEqual({ reason: '取不到这段历史', count: 1 });
+    expect(model.getState().forkingBoundaries).toEqual([]);
+    await model.dispatch('fork', { boundary: null, isNewCard: false });
+    await expect
+      .poll(() => model.getState().forkFailure)
+      .toEqual({ reason: '取不到这段历史', count: 2 });
+  });
+
+  test('不存进页签', async () => {
+    const { model, conversations } = await startChat();
+    conversations.forks.hold();
+    await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    expect(model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    expect(model.snapshot()).toEqual({ expandedKeys: [], dismissedSubagentIds: [] });
+  });
+});
+
+describe('reveal 的入参（需求 0124）', () => {
+  const revealInput = chatModel.commands.reveal.input;
+
+  test('提示收任何 JSON 值，目标就是这张卡的 params；对话卡一项提示都不认', async () => {
+    const hintsList = [null, { line: 3 }, '随便什么', 42];
+    const accepted = hintsList.map(
+      (hints) => revealInput.safeParse({ target: PARAMS, hints }).success,
+    );
+    expect(accepted).toEqual(hintsList.map(() => true));
+    const { model } = await startChat({ conversation: draftConversation() });
+    await model.dispatch('reveal', { target: PARAMS, hints: { line: 3 } });
+    expect(model.getState().isInputWanted).toBe(true);
+  });
+
+  test('目标多了字段、少了字段、写错了都拒；外层多了字段也拒', () => {
+    const rejected = [
+      { target: { ...PARAMS, extra: true }, hints: null },
+      { target: { hostId: TEST_HOST }, hints: null },
+      { target: { ...PARAMS, agentId: 1 }, hints: null },
+      { target: null, hints: null },
+      { target: PARAMS, hints: null, extra: true },
+    ];
+    expect(rejected.map((input) => revealInput.safeParse(input).success)).toEqual(
+      rejected.map(() => false),
+    );
   });
 });

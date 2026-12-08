@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from '@openatelier/sdk';
 import {
+  createRecordingClipboard,
   createRecordingFilePicker,
   createRecordingOpen,
   createTestChatRenderers,
@@ -60,6 +61,7 @@ import {
   QUEUED,
 } from '../models/chat-test-services.ts';
 import { ChatView } from './chat-view.tsx';
+import turnStyles from './turn-tools.module.css';
 
 const LOCALE = 'zh-CN';
 const CARD = { width: 420, height: 560, cols: 14, rows: 18 };
@@ -111,6 +113,8 @@ async function showChat(
     readonly withdrawQueued?: Parameters<typeof createFakeAgents>[0]['withdrawQueued'];
     /** 这台 host 上最近建的对话：换 CLI 时按它们回到上次用的。 */
     readonly recentAgents?: readonly Agent[];
+    /** 条目用哪个渲染器画；不给就是只写种类和文字的那个。 */
+    readonly itemView?: (props: ChatItemViewProps) => ReactNode;
   } = {},
 ) {
   const renderers = createTestChatRenderers();
@@ -118,7 +122,7 @@ async function showChat(
     defineChatRenderer({
       id: 'test.renderers/item',
       match: { kind: '*', versions: [CHAT_DATA_VERSION] },
-      view: { web: chatItemView(ItemText) },
+      view: { web: chatItemView(options.itemView ?? ItemText) },
     }),
   );
   renderers.registry.register(
@@ -140,6 +144,7 @@ async function showChat(
   const picked =
     options.pickedPath === undefined ? null : { hostId: TEST_HOST, paths: [options.pickedPath] };
   const filePicker = createRecordingFilePicker(picked);
+  const clipboard = createRecordingClipboard();
   const model = await createTestModel(
     chatModel,
     { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
@@ -152,6 +157,7 @@ async function showChat(
       chatRenderers: renderers.registry,
       filePicker: filePicker.filePicker,
       open: opened.open,
+      clipboard: clipboard.clipboard,
     },
   );
   model.activate();
@@ -163,29 +169,31 @@ async function showChat(
     await page.viewport(options.width, WIDE_WINDOW_HEIGHT);
     onTestFinished(() => page.viewport(NARROW_WINDOW.width, NARROW_WINDOW.height));
   }
-  const root = createRoot(container);
-  act(() =>
-    root.render(
-      inCard(
-        <ChatView
-          model={model}
-          size={CARD}
-          isFocused
-          isActive
-          isReadOnly={options.isReadOnly ?? false}
-          theme={themeTokens}
-          platform={PLATFORM}
-        />,
-        model,
-      ),
-    ),
+  const view = (
+    <ChatView
+      model={model}
+      size={CARD}
+      isFocused
+      isActive
+      isReadOnly={options.isReadOnly ?? false}
+      theme={themeTokens}
+      platform={PLATFORM}
+    />
   );
+  let root = createRoot(container);
+  act(() => root.render(inCard(view, model)));
+  // 外壳把页签挪走再挪回来时，同一个模型的视图卸掉再画一遍
+  const remount = () => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(inCard(view, model)));
+  };
   onTestFinished(async () => {
     act(() => root.unmount());
     container.remove();
     await model.dispose();
   });
-  return { container, conversations, hosts, agents, model, opened, filePicker };
+  return { container, conversations, hosts, agents, model, opened, filePicker, clipboard, remount };
 }
 
 const noop = () => undefined;
@@ -269,7 +277,10 @@ describe('新对话（草稿）', () => {
     const { model } = await showChat(draftWith());
     await expect.element(input()).not.toHaveFocus();
     await act(async () => {
-      await model.dispatch('reveal', { target: null, hints: null });
+      await model.dispatch('reveal', {
+        target: { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
+        hints: null,
+      });
     });
     await expect.element(input()).toHaveFocus();
     expect(model.getState().isInputWanted).toBe(false);
@@ -510,9 +521,7 @@ function longTalk(): Conversation {
 
 describe('时间线', () => {
   test('一轮里连续的工具调用合成一行，点开看每一步；每轮底下「复制」把回复写进剪贴板，旁边是工作了多久', async () => {
-    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    onTestFinished(() => writeText.mockRestore());
-    await showChat(
+    const { clipboard } = await showChat(
       liveWith([userItem(1), toolItem(2, 'read'), toolItem(3, 'shell'), replyItem(4, '改好了')]),
     );
     const group = page.getByRole('button', { name: /读了 1 个文件 · 跑了 1 条命令/u });
@@ -522,7 +531,7 @@ describe('时间线', () => {
     await expect.element(page.getByText('tool.read')).toBeVisible();
     await expect.element(page.getByText('工作了 3 秒')).toBeVisible();
     await page.getByRole('button', { name: '复制' }).click();
-    expect(writeText).toHaveBeenCalledWith('改好了');
+    await expect.poll(() => clipboard.writes).toEqual(['改好了']);
   });
 
   test('滚到顶自动往上翻；不在底部时「回到最新」，点了回到底部', async () => {
@@ -1228,6 +1237,111 @@ describe('分叉', () => {
     expect(opened.requests).toEqual([]);
   });
 
+  test('分叉进行中那个按钮灰着、图标转着，别的分叉照样能点；分完了恢复（需求 0124）', async () => {
+    const items = [userItem(1), replyItem(2), userItem(3), replyItem(4)];
+    const { conversations, opened } = await showChat(liveWith(items));
+    const release = conversations.forks.hold();
+    const forks = page.getByRole('button', { name: '分叉', exact: true });
+    const spinning = (index: number) =>
+      forks.nth(index).element().querySelector(`.${turnStyles.forking}`) !== null;
+    await forks.nth(0).click();
+    await expect.element(forks.nth(0)).toBeDisabled();
+    expect(spinning(0)).toBe(true);
+    await expect.element(forks.nth(1)).toBeEnabled();
+    expect(spinning(1)).toBe(false);
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(1);
+    await expect.element(forks.nth(0)).toBeEnabled();
+    expect(spinning(0)).toBe(false);
+  });
+
+  test('第一处还在分叉时把第二处点两下：第二处点下就灰，只分叉一次（需求 0124）', async () => {
+    const items = [userItem(1), replyItem(2), userItem(3), replyItem(4)];
+    const { conversations, opened } = await showChat(liveWith(items));
+    const release = conversations.forks.hold();
+    const forks = page.getByRole('button', { name: '分叉', exact: true });
+    await forks.nth(0).click();
+    await expect.element(forks.nth(0)).toBeDisabled();
+    await forks.nth(1).click();
+    await expect.element(forks.nth(1)).toBeDisabled();
+    await userEvent.click(forks.nth(1), { force: true });
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(2);
+    expect(conversations.forks.boundaries).toHaveLength(2);
+  });
+
+  test('还在跑的那一轮：「分叉到现在」分着时灰着、图标转着，分完了恢复（需求 0124）', async () => {
+    const agent = agentOf({ status: 'running' });
+    const { conversations, opened } = await showChat(liveWith([userItem(1)], { agent }));
+    const release = conversations.forks.hold();
+    const fork = page.getByRole('button', { name: '分叉到现在' });
+    await fork.click();
+    await expect.element(fork).toBeDisabled();
+    expect(fork.element().querySelector(`.${turnStyles.forking}`)).not.toBeNull();
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(1);
+    await expect.element(fork).toBeEnabled();
+    expect(fork.element().querySelector(`.${turnStyles.forking}`)).toBeNull();
+  });
+
+  test('分叉没成的那句话，下一次操作时清掉（需求 0124）', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    await userEvent.type(input(), '接着');
+    await expect.element(page.getByText('取不到这段历史')).not.toBeInTheDocument();
+  });
+
+  test('前面的命令还没跑完时点分叉：点下就灰、图标转着，放行后只分一次（需求 0124）', async () => {
+    const agent = agentOf({ status: 'running' });
+    const items = [userItem(1), replyItem(2), userItem(3)];
+    const { agents, conversations, opened } = await showChat(liveWith(items, { agent }));
+    const release = agents.hold('cancel');
+    await page.getByRole('button', { name: '停止' }).first().click();
+    const fork = page.getByRole('button', { name: '分叉', exact: true });
+    await fork.click();
+    await expect.element(fork).toBeDisabled();
+    expect(fork.element().querySelector(`.${turnStyles.forking}`)).not.toBeNull();
+    await userEvent.click(fork, { force: true });
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(1);
+    expect(conversations.forks.boundaries).toHaveLength(1);
+    await expect.element(fork).toBeEnabled();
+  });
+
+  test('同样的原因再没成一次，那句话照样再说一遍（需求 0124）', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    await userEvent.type(input(), '接着');
+    await expect.element(page.getByText('取不到这段历史')).not.toBeInTheDocument();
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+  });
+
+  test('卡重新画出来时，不把上一次分叉没成的那句话翻出来（需求 0124）', async () => {
+    const { conversations, remount } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    remount();
+    await expect.element(forkButton()).toBeEnabled();
+    expect(page.getByText('取不到这段历史').elements()).toHaveLength(0);
+  });
+
+  test('点分叉时先清掉上一次的提示（需求 0124）', async () => {
+    const { conversations, clipboard } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    clipboard.failNext('INTERNAL');
+    await page.getByRole('button', { name: '复制', exact: true }).click();
+    const said = page.getByText('没能复制：写剪贴板出错了，再复制一次试试');
+    await expect.element(said).toBeVisible();
+    conversations.forks.hold();
+    await forkButton().click();
+    await expect.element(said).not.toBeInTheDocument();
+  });
+
   test('已归档的对话上不出分叉', async () => {
     const agent = agentOf({ archivedAt: '2026-12-06T12:00:00Z' });
     await showChat(liveWith([userItem(1), replyItem(2)], { agent }));
@@ -1486,5 +1600,72 @@ describe('附件', () => {
     await page.getByRole('button', { name: '编辑' }).click();
     const restored = conversations.drafts.at(-1)?.attachments ?? [];
     expect(restored.map((each) => each.kind)).toEqual(['uploadedFile']);
+  });
+});
+
+const COPY_ITEM = '拷贝这一条';
+
+// 渲染器经 actions.copy 交来的拷贝（自己的消息、错误卡、文件标签都是这样）
+function CopyableItem(props: ChatItemViewProps): ReactNode {
+  const { item, actions } = props;
+  const text = 'text' in item.data ? item.data.text : item.kind;
+  return (
+    <button onClick={() => actions.copy(text)} aria-label={COPY_ITEM}>
+      {text}
+    </button>
+  );
+}
+
+describe('拷贝（需求 0124）', () => {
+  test('写剪贴板是拷贝命令里第一个 await：派发以后、下一个宏任务之前就写了，点击带来的激活还在', async () => {
+    const { model, clipboard } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    // 先等前面排着的命令跑完，拷贝在空着的队列上派发
+    await model.dispatch('setExpanded', { key: 'seq:1', isExpanded: false });
+    const writesAtNextTask = new Promise<number>((resolve) => {
+      setTimeout(() => resolve(clipboard.writes.length), 0);
+    });
+    const copying = model.dispatch('copyText', { text: '回复' });
+    expect(await writesAtNextTask).toBe(1);
+    await copying;
+  });
+
+  test('拷贝成了不碰别的命令的报错：排在它前面、后来没成的命令的原因留着（需求 0124）', async () => {
+    const agent = agentOf({ status: 'running' });
+    const items = [userItem(1), replyItem(2, '改好了'), userItem(3)];
+    const { agents, clipboard } = await showChat(liveWith(items, { agent }), {
+      failures: { cancel: new Error('停不下来') },
+    });
+    const release = agents.hold('cancel');
+    await page.getByRole('button', { name: '停止' }).first().click();
+    await page.getByRole('button', { name: '复制', exact: true }).click();
+    release();
+    await expect.poll(() => clipboard.writes).toEqual(['改好了']);
+    await expect.element(page.getByText('停不下来')).toBeVisible();
+  });
+
+  test('渲染器交来的拷贝也经模型写进剪贴板', async () => {
+    const { clipboard } = await showChat(liveWith([userItem(1, '我发的那句'), replyItem(2)]), {
+      itemView: CopyableItem,
+    });
+    await page.getByRole('button', { name: COPY_ITEM }).first().click();
+    await expect.poll(() => clipboard.writes).toEqual(['我发的那句']);
+  });
+
+  test.each([
+    { code: 'UNAVAILABLE', said: '没能复制：这里用不了系统剪贴板' },
+    {
+      code: 'PERMISSION_DENIED',
+      said: '没能复制：浏览器不让写剪贴板，检查剪贴板权限、让窗口在前台后再复制一次',
+    },
+    { code: 'INTERNAL', said: '没能复制：写剪贴板出错了，再复制一次试试' },
+  ] as const)('写不进去（$code）时输入框上方说清楚；再复制成了就不说了', async ({ code, said }) => {
+    const { clipboard } = await showChat(liveWith([userItem(1), replyItem(2, '改好了')]));
+    clipboard.failNext(code);
+    const copy = page.getByRole('button', { name: '复制', exact: true });
+    await copy.click();
+    await expect.element(page.getByRole('alert').getByText(said)).toBeVisible();
+    await copy.click();
+    await expect.poll(() => clipboard.writes).toEqual(['改好了', '改好了']);
+    await expect.element(page.getByText(said)).not.toBeInTheDocument();
   });
 });
