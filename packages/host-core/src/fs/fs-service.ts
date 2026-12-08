@@ -10,7 +10,12 @@ import { DirectoryCache, type DirectorySnapshot } from './directory-cache.ts';
 import { DirectoryPages } from './directory-pages.ts';
 import { entryAt, type FileSystem } from './directory-snapshot.ts';
 import { DirectorySuggestions } from './directory-suggestions.ts';
-import { changeOfNames, DirectoryWatches, type DirectoryChange } from './directory-watches.ts';
+import {
+  changeOfNames,
+  DirectoryWatches,
+  WATCH_CATCH_UP_MS,
+  type DirectoryChange,
+} from './directory-watches.ts';
 import {
   assertRemovable,
   copyPath,
@@ -45,8 +50,6 @@ type WatchSink = TopicSink<typeof fsContract.topics.watchDir>;
 
 /** 内部引擎的数据目录在 host 数据目录下的名字。 */
 const ENGINE_DIRECTORY_NAME = 'engine';
-// 系统的监听起来以后再对一次账；比 macOS 上实测的启动时间长得多，机器忙时也够
-const WATCH_CATCH_UP_MS = 500;
 const NEVER = new AbortController().signal;
 // macOS 的这个目录受隐私保护，后台进程读它会挂住读盘线程（照内部引擎的目录建议）
 const MAC_LIBRARY_DIRECTORY_NAME = 'Library';

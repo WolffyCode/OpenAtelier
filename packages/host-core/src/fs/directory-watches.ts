@@ -39,6 +39,13 @@ interface WatchedDirectory {
   cancelPending: (() => void) | undefined;
 }
 
+/**
+ * 系统的目录监听是异步起来的：`watch()` 返回时只是登记了，macOS 上 FSEvents 的事件流由 libuv 在另一个线程里建，
+ * 建好那一刻才算起点，之前的变化永远不会报（加压时实测生效要到开监听后 0～28 毫秒，需求 0121）。
+ * 用监听的地方开监听以后过这么久再对一次账：比实测的生效时间长得多，机器忙时也够。
+ */
+export const WATCH_CATCH_UP_MS = 500;
+
 // 系统本来就一批一批送事件（macOS 实测一批要等 40～100 毫秒），同一批在同一轮事件循环里到；攒一小会儿把一批合成一次，
 // 攒久了只会拖慢推送：要在 300 毫秒内推到（需求 0031）
 const COALESCE_MS = 10;
