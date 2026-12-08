@@ -67,7 +67,12 @@ export function useLinkDismiss(panelRef: RefObject<HTMLElement | null>): void {
   const swallowMenuRef = useRef(false);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === ESCAPE && escapeOnce(store.getState(), areaRef.current)) {
+      // 输入法选字时的 Esc 是取消候选，不是关面板
+      if (
+        event.key === ESCAPE &&
+        !event.isComposing &&
+        escapeOnce(store.getState(), areaRef.current)
+      ) {
         event.stopPropagation();
       }
     };

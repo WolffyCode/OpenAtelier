@@ -247,6 +247,9 @@ describe('联动面板', () => {
     await panel.getByRole('button', { name: '恢复默认' }).click();
     await expect.poll(() => contentTab(runtime, linksTab)?.jump).toEqual({});
     await expect.element(panel.getByRole('button', { name: '恢复默认' })).not.toBeInTheDocument();
+    // 输入法选字时的 Esc 是取消候选，面板不关
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true }));
+    await expect.element(panel).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await expect.element(panel).not.toBeInTheDocument();
     expect(document.activeElement).toBe(linkButtonOf(links).element());
@@ -324,6 +327,34 @@ describe('联动面板', () => {
       .poll(() => contentTab(runtime, linksTab)?.jump)
       .toEqual({ [TEXT]: { target: 'existing', cardId: note } });
     await expect.element(choicesOf('文本')).toMatchTextContent('开进选好的那张卡');
+  });
+
+  test('「选择已有」的卡关掉后自动改成「新增后固定」：黄字说明原因；点「知道了」只去掉标记，还开进原来那张卡', async () => {
+    const { runtime, links, linksTab } = await renderLinks();
+    const note = await placeCard(runtime, NOTE_RECT);
+    const canvas = activeCanvasOf(runtime);
+    const picked = { [TEXT]: { target: 'existing', cardId: note } } as const;
+    await canvas.dispatch('setJumpRules', { rules: { [linksTab]: picked } });
+    await canvas.dispatch('closeCard', { cardId: note, viewCol: 0 });
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const textRule = () => contentTab(runtime, linksTab)?.jump?.[TEXT];
+    await expect.poll(() => textRule()).toMatchObject({ target: 'bound', autoChanged: true });
+    const fallback = textRule();
+    const group = fallback?.target === 'bound' ? fallback.group : '';
+    const pinned = groupCardOf(canvas.getState(), group);
+    expect(pinned).toBeDefined();
+    await openPanel(links);
+    const textChoices = choicesOf('文本');
+    await expect.element(textChoices).toMatchTextContent(/已自动改成/);
+    await textChoices.getByRole('button', { name: '知道了' }).click();
+    await expect.poll(() => textRule()).toEqual({ target: 'bound', group });
+    await expect
+      .element(textChoices.getByRole('button', { name: '知道了' }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(textChoices.getByRole('radio', { name: /^新增后固定/ }))
+      .toHaveAttribute('aria-checked', 'true');
+    expect(groupCardOf(canvas.getState(), group)).toBe(pinned);
   });
 
   test('点哪里关：面板里不关；点别的卡的「联动」换成那张卡的；再点一下关；点画布空白关；右键关掉面板、照常出菜单', async () => {

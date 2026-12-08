@@ -144,7 +144,9 @@ function PanelHead(props: { readonly scope: PanelScope }): ReactNode {
         {who === undefined ? null : (
           <span className={styles.who}>
             <Icon name={who.icon} size={WHO_ICON} />
-            <span className={styles.whoTitle}>{who.title}</span>
+            <span className={styles.whoTitle} title={who.title}>
+              {who.title}
+            </span>
           </span>
         )}
         <span className={styles.whoTail}>{isWholeCard ? cardTail : text.panelTab}</span>

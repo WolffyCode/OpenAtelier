@@ -432,7 +432,9 @@ button.sectionLabel:hover {
   content: '·';
   margin-right: 4px;
 }
+/* 放不下时组件名先缩，页签名最后才省略（全名在悬停里） */
 .sectionKind {
+  flex: 0 100 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -618,6 +620,10 @@ button.sectionLabel:hover {
   margin-top: 3px;
   line-height: 18px;
   color: var(--oa-warning-soft-fg);
+}
+.warn .textLink {
+  margin-left: 6px;
+  color: inherit;
 }
 
 /* 「新增后跟别的一起固定」的多选清单 */

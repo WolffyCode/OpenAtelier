@@ -168,7 +168,9 @@ function MateCheck(props: { readonly spot: KindSpot; readonly mate: JumpFeatureS
         {isChecked ? <Icon name={CHECK_ICON} size={CHECK_ICON_SIZE} /> : null}
       </span>
       <Icon name={look.icon} size={SMALL_ICON} />
-      <span className={styles.mateTab}>{formatMessage(text.quoted, { text: look.title })}</span>
+      <span className={styles.mateTab} title={look.title}>
+        {formatMessage(text.quoted, { text: look.title })}
+      </span>
       {hasManyKinds(runtime, mateTab) ? (
         <span className={styles.mateKind}>{display(kindTitle(runtime, mateTab, mate.kind))}</span>
       ) : null}
@@ -217,6 +219,7 @@ function ExistingResult(props: { readonly spot: KindSpot }): ReactNode {
 
 function ChoiceDetail(props: { readonly spot: KindSpot; readonly choice: LinkChoice }): ReactNode {
   const text = useText(messages);
+  const actions = useLinkActions();
   const { rule } = props.spot.feature;
   const isAutoChanged = rule.target === 'bound' && rule.autoChanged === true;
   return (
@@ -226,14 +229,24 @@ function ChoiceDetail(props: { readonly spot: KindSpot; readonly choice: LinkCho
       {isAutoChanged ? (
         <div className={styles.warn}>
           <Icon name={WARN_ICON} size={SMALL_ICON} />
-          <span>{text.autoChanged}</span>
+          <span>
+            {text.autoChanged}
+            {/* 再选一次「新增后固定」：rulesForChoice 只去掉标记，组和固定住的卡都留着 */}
+            <button
+              type={PLAIN_BUTTON}
+              className={styles.textLink}
+              onClick={() => actions.chooseAlone(rowOf(props.spot))}
+            >
+              {text.autoChangedOk}
+            </button>
+          </span>
         </div>
       ) : null}
     </>
   );
 }
 
-/** 四个单选项之一：选中的实心蓝点、白字加粗、浅灰底，下面接着它的细节；没选中的灰字，后面一句说明。 */
+/** 四个单选项之一：选中的实心蓝点、加粗、浅灰底，下面接着它的细节；没选中的正常字色，后面一句浅一级的灰字说明；不能选的压暗。 */
 function ChoiceOption(props: {
   readonly spot: KindSpot;
   readonly option: ChoiceOptionSpec;
@@ -366,7 +379,9 @@ function SectionHead(props: SectionProps): ReactNode {
         </span>
       )}
       <Icon name={look.icon} size={HEAD_ICON} />
-      <span className={styles.sectionTitle}>{look.title}</span>
+      <span className={styles.sectionTitle} title={look.title}>
+        {look.title}
+      </span>
       {isCurrent ? <span className={styles.current}>{text.currentTab}</span> : null}
       {componentName === look.title ? null : (
         <span className={styles.sectionKind}>{componentName}</span>
