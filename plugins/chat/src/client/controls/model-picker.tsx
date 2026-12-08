@@ -194,8 +194,12 @@ function segmentsOf(chosen: ChosenModel, text: ChatText): readonly Segment[] {
     supplierSegmentOf(chosen.supplier, text),
     {
       column: 'model',
-      className: styles.model,
-      content: <span className={styles.modelName}>{chosen.modelName}</span>,
+      className: joinClassNames(styles.model, chosen.isModelLoading && styles.modelLoading),
+      content: (
+        <span className={styles.modelName}>
+          {chosen.isModelLoading ? text.providersLoading : chosen.modelName}
+        </span>
+      ),
     },
     { column: 'strength', className: styles.strength, content: strength },
   ];

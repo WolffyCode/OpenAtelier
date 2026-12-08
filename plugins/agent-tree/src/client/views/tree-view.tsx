@@ -16,6 +16,7 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -23,7 +24,7 @@ import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { treeModel, TreeState } from '../models/tree.ts';
 import { archivedHeaderOf, visibleRowsOf } from '../models/tree-archived.ts';
 import { keyActionOf, ROW_KEYS } from '../models/tree-keys.ts';
-import { menuOfRow } from '../models/tree-menus.ts';
+import { menuOfRow, type MenuSurface } from '../models/tree-menus.ts';
 import {
   isNavigable,
   rowKeyCommand,
@@ -46,8 +47,13 @@ import {
   useNow,
 } from './tree-banner.tsx';
 import { TreeMenu, type ChosenMenuEntry } from './tree-menu.tsx';
-import { TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
-import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
+import { ROW_COLUMNS_STYLE, TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
+import {
+  SearchBox,
+  SearchResults,
+  type HitRowsContext,
+  type SearchBoxActions,
+} from './tree-search-view.tsx';
 import styles from './tree.module.css';
 
 type TreeHandle = ModelHandleOf<typeof treeModel>;
@@ -168,6 +174,8 @@ function conversationHandlersOf(
 interface ListMode {
   readonly rows: readonly TreeRow[];
   readonly isSelecting: boolean;
+  /** 菜单开在列表上还是搜索结果上（需求 0133）。 */
+  readonly menuSurface: MenuSurface;
 }
 
 // 点一个对话算不算选择：在选择模式里点都算；不在时按着 ⇧（没按 ⌘）点是进选择模式（照内部引擎客户端侧栏的选择）
@@ -181,7 +189,7 @@ function rowHandlersOf(
   mode: ListMode,
   openMenu: (menu: OpenMenu) => void,
 ): RowHandlers {
-  const { rows, isSelecting } = mode;
+  const { rows, isSelecting, menuSurface } = mode;
   return {
     onActivate: (row, press) => {
       if (isSelectionPress(row, press, isSelecting)) {
@@ -204,7 +212,7 @@ function rowHandlersOf(
     },
     // 右键、「⋯」只对着这一行开菜单，选中不变（需求 0075）；选择模式里不出菜单
     onMenu: (row, anchor) => {
-      if (!isSelecting && menuOfRow(row).length > 0) {
+      if (!isSelecting && menuOfRow(row, menuSurface).length > 0) {
         openMenu({ rowKey: row.key, anchor });
       }
     },
@@ -321,30 +329,35 @@ function runMenuEntry(model: TreeHandle, entry: ChosenMenuEntry): void {
   void model.dispatch('copyText', { text: entry.text });
 }
 
-/** 右键菜单开在哪一行、在哪；开着时那一行描一圈线，关掉时焦点回到那一行。 */
+/**
+ * 右键菜单开在哪一行、在哪；开着时那一行描一圈线。关掉时焦点回到那一行，搜索时回到搜索框（结果行拿不了焦点，
+ * ↑↓ ↩ 都在框里认）。`rows` 是现在显示的行：列表上的行，或者搜索结果。
+ */
 function useRowMenu(
   model: TreeHandle,
   rows: readonly TreeRow[],
+  surface: MenuSurface,
 ): {
   readonly menu: OpenMenu | null;
   readonly openMenu: (menu: OpenMenu) => void;
-  readonly render: (text: Text, rowElements: RowElements) => ReactNode;
+  readonly render: (text: Text, targets: FocusTargets) => ReactNode;
 } {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const menuRow = rows.find((row) => row.key === menu?.rowKey);
-  const render = (text: Text, rowElements: RowElements): ReactNode => {
+  const render = (text: Text, targets: FocusTargets): ReactNode => {
     if (menu === null || menuRow === undefined) {
       return null;
     }
-    const rowElement = rowElements.current.get(menuRow.key);
+    const rowElement = targets.rowElements.current.get(menuRow.key);
     const close = (): void => {
       setMenu(null);
-      rowElement?.focus({ preventScroll: true });
+      const focusTarget = surface === 'search' ? targets.search.current : rowElement;
+      focusTarget?.focus({ preventScroll: true });
     };
     return (
       <TreeMenu
         label={menuLabelOf(menuRow, text)}
-        entries={menuOfRow(menuRow)}
+        entries={menuOfRow(menuRow, surface)}
         anchor={menu.anchor}
         target={rowElement}
         onChoose={(entry) => {
@@ -433,9 +446,25 @@ function TopRow(props: {
         <span>{text.newConversation}</span>
       </button>
       <ArchivedButton count={props.archivedCount} onOpen={props.onArchived} />
-      <IconButton icon={SEARCH_ICON} label={text.search} onClick={props.onSearch} />
+      <IconButton
+        icon={SEARCH_ICON}
+        label={text.search}
+        className={styles.barIconButton}
+        onClick={props.onSearch}
+      />
     </div>
   );
+}
+
+/** 把一行的元素记进 `rowElements`、拿掉时删掉：键盘焦点、菜单对着哪一行都按 key 找它。列表和搜索结果都用。 */
+function rowRefOf(rowElements: RowElements, key: string): (element: HTMLDivElement | null) => void {
+  return (element) => {
+    if (element === null) {
+      rowElements.current.delete(key);
+      return;
+    }
+    rowElements.current.set(key, element);
+  };
 }
 
 function RowList(props: {
@@ -451,13 +480,7 @@ function RowList(props: {
   return props.rows.map((row) => (
     <TreeRowView
       key={row.key}
-      ref={(element) => {
-        if (element === null) {
-          rowElements.current.delete(row.key);
-          return;
-        }
-        rowElements.current.set(row.key, element);
-      }}
+      ref={rowRefOf(rowElements, row.key)}
       row={row}
       isSelected={row.key === state.selectedKey}
       isFocusTarget={row.key === props.focusKey}
@@ -574,34 +597,91 @@ interface FocusTargets {
   readonly rowElements: RowElements;
 }
 
+/** 焦点在页面本身上：谁都没拿着。 */
+function isFocusOnPage(): boolean {
+  return document.activeElement === null || document.activeElement === document.body;
+}
+
 /**
- * 有焦点的那一行被拿掉了（归档、恢复了）时焦点掉到页面上，键盘就不归树了：这时把焦点交给选中的那一行，
- * 选中的不在正文里就交给正文。焦点去了别处（比如 agent对话框的输入框）时不抢；别的树没有拿过焦点，也不抢。
+ * 搜索时正文（结果行、组名、底下那行字、「没有找到」、空白）拿不了焦点，↑↓ ↩ 都在搜索框里认：在正文里按下鼠标
+ * 不把焦点从搜索框拿走，顺带挡掉中键按下后浏览器进自动滚动。输入框（结果里的改名框）除外，它要拿焦点打字。
  */
-function useFocusWhenRowRemoved(
-  targets: FocusTargets,
-  list: { readonly rows: readonly TreeRow[]; readonly selectedKey: string | null },
-): { readonly onFocus: (event: FocusEvent) => void } {
-  const { body, rowElements } = targets;
-  const { rows, selectedKey } = list;
+function keepFocusInSearchBox(event: MouseEvent<HTMLDivElement>): void {
+  const isInInput = event.target instanceof HTMLInputElement;
+  if (!isInInput) {
+    event.preventDefault();
+  }
+}
+
+/** 焦点该回哪要看的：列表上的行、选中的是哪一行、是不是在搜索。 */
+interface FocusList {
+  readonly rows: readonly TreeRow[];
+  readonly selectedKey: string | null;
+  readonly isSearching: boolean;
+}
+
+/**
+ * 焦点回到树上的哪儿：搜索时是搜索框（结果行拿不了焦点，↑↓ ↩ 都在框里认，需求 0133）；
+ * 列表上是选中的那一行，它不在正文里就是正文。
+ */
+function focusHomeOf(targets: FocusTargets, list: FocusList): HTMLElement | null | undefined {
+  if (list.isSearching) {
+    return targets.search.current;
+  }
+  const isSelectedShown = list.rows.some((row) => row.key === list.selectedKey);
+  const selectedElement = isSelectedShown
+    ? targets.rowElements.current.get(list.selectedKey ?? '')
+    : undefined;
+  return selectedElement ?? targets.body.current;
+}
+
+/**
+ * 树里有焦点的东西被拿掉了（一行归档、恢复了，底下「停止并归档？」的确认条关了）时焦点掉到页面上，键盘就不归树了：
+ * 这时把焦点交回树上（见 {@link focusHomeOf}）。每次画完都看一眼，确认条关掉时行没变也接得住。
+ * 焦点在别的东西上时不抢；焦点离开过树（去了 agent对话框的输入框，或者点了空白处）就把记着的清掉，之后树里的东西没了也不把焦点拉回来；
+ * 别的树没有拿过焦点，也不抢。回整棵树的根元素要挂的 `onFocus`、`onBlur`。
+ */
+function useRecoverLostFocus(targets: FocusTargets, list: FocusList): FocusWatch {
+  const { body, search, rowElements } = targets;
+  const { rows, selectedKey, isSearching } = list;
   const lastFocused = useRef<Element | null>(null);
   useEffect(() => {
     const focused = lastFocused.current;
-    const isFocusLost = document.activeElement === null || document.activeElement === document.body;
-    if (focused === null || focused.isConnected || !isFocusLost) {
+    if (focused === null || focused.isConnected || !isFocusOnPage()) {
       return;
     }
-    const isSelectedShown = rows.some((row) => row.key === selectedKey);
-    const selectedElement = isSelectedShown
-      ? rowElements.current.get(selectedKey ?? '')
-      : undefined;
-    (selectedElement ?? body.current)?.focus({ preventScroll: true });
-  }, [rows, selectedKey, body, rowElements]);
+    focusHomeOf({ body, search, rowElements }, { rows, selectedKey, isSearching })?.focus({
+      preventScroll: true,
+    });
+  });
   return {
     onFocus: (event) => {
       lastFocused.current = event.target;
     },
+    onBlur: (event) => {
+      const next = event.relatedTarget;
+      // 焦点去了树外面的东西（比如 agent对话框的输入框）：用户自己离开了树，之后树里的东西没了也不把焦点拉回来
+      if (next instanceof Node) {
+        if (!event.currentTarget.contains(next)) {
+          lastFocused.current = null;
+        }
+        return;
+      }
+      // 焦点没去别的东西：用户点了空白处（原来那个还在），或者它被拿掉了（这才要接）。拿掉在这一刻还没生效，过一下再看
+      queueMicrotask(() => {
+        const left = lastFocused.current;
+        if (left !== null && left.isConnected && isFocusOnPage()) {
+          lastFocused.current = null;
+        }
+      });
+    },
   };
+}
+
+/** 挂在整棵树的根元素上，记着焦点在树里的哪儿、什么时候离开了树。 */
+interface FocusWatch {
+  readonly onFocus: (event: FocusEvent) => void;
+  readonly onBlur: (event: FocusEvent<HTMLDivElement>) => void;
 }
 
 /** 正文现在是哪一块：搜索结果、已归档视图，还是列表。 */
@@ -612,31 +692,35 @@ function bodyKindOf(state: TreeState): 'search' | 'archived' | 'list' {
   return state.archivedView === null ? 'list' : 'archived';
 }
 
-/** 改完名（或者取消）后焦点回到那一行，键盘接着走；改名框拿走焦点前它在那一行上。 */
+/** 改完名（或者取消）后焦点回到那一行（搜索时回到搜索框），键盘接着走；改名框拿走焦点前它在那一行上。 */
 function useFocusAfterRename(
   renamingKey: string | null,
-  selectedKey: string | null,
-  rowElements: RowElements,
+  targets: FocusTargets,
+  list: FocusList,
 ): void {
+  const { body, search, rowElements } = targets;
+  const { rows, selectedKey, isSearching } = list;
   const wasRenaming = useRef(false);
   useEffect(() => {
     const isRenaming = renamingKey !== null;
-    if (wasRenaming.current && !isRenaming && selectedKey !== null) {
-      rowElements.current.get(selectedKey)?.focus({ preventScroll: true });
+    if (wasRenaming.current && !isRenaming) {
+      focusHomeOf({ body, search, rowElements }, { rows, selectedKey, isSearching })?.focus({
+        preventScroll: true,
+      });
     }
     wasRenaming.current = isRenaming;
-  }, [renamingKey, selectedKey, rowElements]);
+  }, [renamingKey, rows, selectedKey, isSearching, body, search, rowElements]);
 }
 
 /**
- * agent对话树的焦点：换了整块正文（进出搜索、已归档视图）时交给新的正文，改完名回到那一行，有焦点的行被拿掉时接住。
- * 回正文要挂的 `onFocus`。
+ * agent对话树的焦点：换了整块正文（进出搜索、已归档视图）时交给新的正文，改完名回到那一行（搜索时回搜索框），
+ * 树里有焦点的东西被拿掉时接住。回整棵树的根元素要挂的 `onFocus`、`onBlur`。
  */
 function useTreeFocus(
   state: TreeState,
   rows: readonly TreeRow[],
   targets: FocusTargets,
-): { readonly onFocus: (event: FocusEvent) => void } {
+): FocusWatch {
   const bodyKind = bodyKindOf(state);
   const { body, search } = targets;
   // 换块时原来有焦点的那一行已经不在了
@@ -644,9 +728,17 @@ function useTreeFocus(
     const target = bodyKind === 'search' ? search.current : body.current;
     target?.focus({ preventScroll: true });
   }, [bodyKind, body, search]);
-  useFocusAfterRename(state.renamingKey, state.selectedKey, targets.rowElements);
-  return useFocusWhenRowRemoved(targets, { rows, selectedKey: state.selectedKey });
+  const list = { rows, selectedKey: state.selectedKey, isSearching: bodyKind === 'search' };
+  useFocusAfterRename(state.renamingKey, targets, list);
+  return useRecoverLostFocus(targets, list);
 }
+
+/** agent对话树根元素上不变的属性：类名、行首几列的样式变量，和端到端认树自己画的部分用的 `data-agent-tree`。 */
+const TREE_ROOT_PROPS = {
+  className: styles.tree,
+  style: ROW_COLUMNS_STYLE,
+  'data-agent-tree': true,
+};
 
 /**
  * agent对话树：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
@@ -659,12 +751,13 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
   const nowMs = useNow(MINUTE_MS);
   const rows = useMemo(() => visibleRowsOf(state, state.data), [state]);
   const search = useSearchView(state);
+  const isSearching = search !== undefined;
+  const menuSurface: MenuSurface = isSearching ? 'search' : 'list';
   const bodyRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const rowMenu = useRowMenu(model, rows);
+  const rowMenu = useRowMenu(model, search?.hits ?? rows, menuSurface);
   const isSelecting = state.selection !== null;
-  const handlers = rowHandlersOf(model, { rows, isSelecting }, rowMenu.openMenu);
-  const isSearching = search !== undefined;
+  const handlers = rowHandlersOf(model, { rows, isSelecting, menuSurface }, rowMenu.openMenu);
   const keyboard = useListKeyboard(model, {
     rows,
     selectedKey: state.selectedKey,
@@ -674,13 +767,10 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     isListening: !isSearching,
     isSelecting,
   });
-  const focus = useTreeFocus(state, rows, {
-    body: bodyRef,
-    search: searchRef,
-    rowElements: keyboard.rowElements,
-  });
+  const focusTargets = { body: bodyRef, search: searchRef, rowElements: keyboard.rowElements };
+  const focusWatch = useTreeFocus(state, rows, focusTargets);
   return (
-    <div className={styles.tree} data-selecting={isSelecting}>
+    <div {...TREE_ROOT_PROPS} {...focusWatch} data-selecting={isSelecting}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
       <div
         ref={bodyRef}
@@ -690,7 +780,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         data-dim={state.backend.phase === OFFLINE_PHASE}
         tabIndex={-1}
         onKeyDown={isSearching ? undefined : keyboard.onKeyDown}
-        onFocus={focus.onFocus}
+        onMouseDown={isSearching ? keepFocusInSearchBox : undefined}
       >
         <TreeBody
           model={model}
@@ -707,7 +797,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         />
       </div>
       <TreeFooter model={model} state={state} />
-      {rowMenu.render(text, keyboard.rowElements)}
+      {rowMenu.render(text, focusTargets)}
     </div>
   );
 }
@@ -772,6 +862,28 @@ function TopBar(props: {
   );
 }
 
+/** 搜索结果的行用的：跟列表同一套行上的操作和行元素表，点一行打开那个对话。 */
+function hitRowsOf(
+  model: TreeHandle,
+  state: TreeState,
+  list: {
+    readonly nowMs: number;
+    readonly menuRowKey: string | undefined;
+    readonly handlers: RowHandlers;
+    readonly rowElements: RowElements;
+  },
+): HitRowsContext {
+  return {
+    nowMs: list.nowMs,
+    menuRowKey: list.menuRowKey,
+    renamingKey: state.renamingKey,
+    handlers: list.handlers,
+    rowRef: (key) => rowRefOf(list.rowElements, key),
+    onOpen: (hit) =>
+      void model.dispatch('openConversation', { hostId: hit.hostId, agentId: hit.agentId }),
+  };
+}
+
 function TreeBody(props: {
   readonly model: TreeHandle;
   readonly state: TreeState;
@@ -792,10 +904,7 @@ function TreeBody(props: {
         result={search.result}
         query={state.searchQuery ?? ''}
         activeKey={search.activeKey}
-        nowMs={nowMs}
-        onOpen={(hit: SearchHit) =>
-          void model.dispatch('openConversation', { hostId: hit.hostId, agentId: hit.agentId })
-        }
+        rows={hitRowsOf(model, state, { nowMs, ...list })}
       />
     );
   }

@@ -44,6 +44,7 @@ export interface ModelBrowse {
 type ProviderModel = ProviderInfo['models'][number];
 
 const READY = 'ready';
+const LOADING = 'loading';
 const UNAVAILABLE = 'unavailable';
 const OFFICIAL = 'official';
 
@@ -233,6 +234,8 @@ export interface ChosenModel {
   readonly strengths: readonly { readonly id: string; readonly label: string }[];
   /** 现在那一档在 `strengths` 里排第几；都不是时为 -1。 */
   readonly level: number;
+  /** 这个 CLI 的模型表还在加载：按钮上写「加载中」，不写原始 id。 */
+  readonly isModelLoading: boolean;
 }
 
 // 列表还没读到时不算「找不到」，先当官方
@@ -260,9 +263,13 @@ export function chosenModelOf(
   const names = { cli, cliName: official?.label ?? cli, supplier: supplierOf(provider, providers) };
   const model = provider?.models.find((each) => each.id === choice.model);
   if (model === undefined) {
-    return { ...names, modelName: choice.model ?? '', strengths: [], level: -1 };
+    // 列表到了、CLI 自己的模型表还没读完时，原始 id（claude-opus-5-5 这种）不该露出来
+    const isModelLoading = provider?.status === LOADING;
+    const modelName = isModelLoading ? '' : (choice.model ?? '');
+    return { ...names, modelName, strengths: [], level: -1, isModelLoading };
   }
   const strengthId = choice.thinkingOptionId ?? model.defaultThinkingOptionId;
   const level = model.thinkingOptions.findIndex((option) => option.id === strengthId);
-  return { ...names, modelName: model.label, strengths: model.thinkingOptions, level };
+  const strengths = model.thinkingOptions;
+  return { ...names, modelName: model.label, strengths, level, isModelLoading: false };
 }

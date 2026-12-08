@@ -32,18 +32,14 @@ function ToolError(props: { readonly text: string | null }): ReactNode {
 function ShellDetail(props: {
   readonly detail: DetailOf<'shell'>;
   readonly error: JsonValue;
-  readonly cwd: string | null;
 }): ReactNode {
-  const { detail, error, cwd } = props;
+  const { detail, error } = props;
   const { output, error: otherError } = useMemo(
     () => commandResultOf(detail, error),
     [detail, error],
   );
   const report = useMemo(() => testReportOf(output), [output]);
-  const trace = useMemo(
-    () => (report === null ? stackTraceOf(output, cwd) : null),
-    [report, output, cwd],
-  );
+  const trace = useMemo(() => (report === null ? stackTraceOf(output) : null), [report, output]);
   return (
     <>
       {report === null ? null : <TestPanel report={report} />}
@@ -144,11 +140,10 @@ function OtherDetail(props: {
 export function ToolDetailView(props: {
   readonly detail: ToolDetail;
   readonly error: JsonValue;
-  readonly cwd: string | null;
 }): ReactNode {
-  const { detail, error, cwd } = props;
+  const { detail, error } = props;
   if (detail.type === 'shell') {
-    return <ShellDetail detail={detail} error={error} cwd={cwd} />;
+    return <ShellDetail detail={detail} error={error} />;
   }
   return (
     <>

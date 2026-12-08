@@ -3,6 +3,7 @@ import { agentIn, HOST, project, treeData } from './test-agents.ts';
 import { archivedRowsOf } from './tree-archived.ts';
 import { menuOfRow, type TreeMenuEntry } from './tree-menus.ts';
 import { conversationKeyOf, treeRowsOf, type TreeRow, type TreeView } from './tree-rows.ts';
+import { searchTree } from './tree-search.ts';
 
 function namesOf(entries: readonly TreeMenuEntry[]): string[] {
   return entries.map((entry) => {
@@ -24,7 +25,7 @@ function requireRow(row: TreeRow | undefined): TreeRow {
 }
 
 function menuNamesOf(row: TreeRow | undefined): string[] {
-  return namesOf(menuOfRow(requireRow(row)));
+  return namesOf(menuOfRow(requireRow(row), 'list'));
 }
 
 const VIEW: TreeView = {
@@ -104,13 +105,27 @@ describe('对话的菜单', () => {
     ]);
   });
 
+  test('搜索结果里的对话（需求 0133）：跟列表上同一份，只是没有「选择」；置顶了的也是取消置顶', () => {
+    const pinned = agentIn('repo', { title: '修登录' });
+    const view = { ...VIEW, pinnedKeys: [conversationKeyOf(HOST, pinned.agent.id)] };
+    const data = treeData([pinned]);
+    const [listRow] = conversationsOf(treeRowsOf(view, data));
+    const [hit] = searchTree(view, data, '登录').groups.flatMap((group) => group.hits);
+    const listMenu = menuOfRow(requireRow(listRow), 'list');
+    const withoutSelect = listMenu.filter(
+      (entry) => entry.kind !== 'item' || entry.id !== 'selectConversation',
+    );
+    expect(menuOfRow(requireRow(hit), 'search')).toEqual(withoutSelect);
+    expect(namesOf(withoutSelect)[3]).toBe('P unpinConversation');
+  });
+
   test('置顶了的是取消置顶；拷贝的值是标题、对话 ID 和目录路径', () => {
     const pinned = agentIn('repo', { title: '修登录' });
     const rows = treeRowsOf(
       { ...VIEW, pinnedKeys: [conversationKeyOf(HOST, pinned.agent.id)] },
       treeData([pinned]),
     );
-    const menu = menuOfRow(requireRow(conversationsOf(rows)[0]));
+    const menu = menuOfRow(requireRow(conversationsOf(rows)[0]), 'list');
     expect(namesOf(menu)[3]).toBe('P unpinConversation');
     const copy = menu.find((entry) => entry.kind === 'submenu');
     expect(copy?.kind === 'submenu' ? copy.entries : []).toEqual([
@@ -159,7 +174,7 @@ describe('项目和分区的菜单', () => {
       '-',
       'X removeProject',
     ]);
-    expect(projectRow === undefined ? [] : menuOfRow(projectRow)).toContainEqual(
+    expect(projectRow === undefined ? [] : menuOfRow(projectRow, 'list')).toContainEqual(
       expect.objectContaining({
         id: 'viewArchived',
         count: 2,

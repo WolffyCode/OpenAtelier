@@ -114,8 +114,9 @@ export function watchChatSources(
   const fetchHomePath = createHostFetch(ctx, key, {
     name: '主目录',
     fetch: async () => {
-      const { favorites } = await ctx.fs.call('places', { hostId: key.hostId });
-      update({ homePath: favorites.find((place) => place.kind === 'home')?.path ?? null });
+      // 用 known：左栏的个人收藏在 Mac 上照访达侧栏来，侧栏可以不勾主目录
+      const { known } = await ctx.fs.call('places', { hostId: key.hostId });
+      update({ homePath: known.home });
     },
   });
   const fetchMissing = () => {
