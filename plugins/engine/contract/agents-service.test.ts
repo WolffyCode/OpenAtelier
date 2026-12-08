@@ -1111,9 +1111,10 @@ describe('私有目录', () => {
 describe('系统报错', () => {
   // 主人 2026-12-08 定：CLI 被杀、崩溃时画成出错的样子，不再跟回复长得一样（引擎自己的客户端当普通回复画）
   test('回合跑到一半 CLI 被杀：引擎记一条「[System Error] 」开头的回复，我们翻成出错条目，前面已经回出来的那段还是回复', async () => {
+    const heldReply = 'half of an answer that never finishes';
     const held = environment.fakeModel.script({
       whenUserSays: 'MARK_KILL_CLI',
-      reply: { kind: 'text', text: 'half of an answer that never finishes' },
+      reply: { kind: 'text', text: heldReply },
       isHeld: true,
     });
     const before = new Set(
@@ -1128,28 +1129,31 @@ describe('系统报错', () => {
     expect(ours).toHaveLength(1);
 
     process.kill(ours[0]?.pid ?? 0, 'SIGKILL');
-    const failureText = await waitUntil(async () => {
+    const failure = await waitUntil(async () => {
       const page = await engine.client.fetchAgentTimeline(agentId, {
         direction: 'tail',
         limit: 200,
       });
-      const texts = page.entries.flatMap(({ item }) =>
-        item.type === 'assistant_message' ? [item.text] : [],
+      return page.entries.find(
+        ({ item }) => item.type === 'assistant_message' && item.text.startsWith(SYSTEM_ERROR),
       );
-      return texts.find((text) => text.startsWith(SYSTEM_ERROR));
     }, '引擎记下系统报错');
     held.release();
+    // 引擎这边：报错记成一条不带回合号的回复，我们靠「没有回合号」把它跟模型自己的回复分开
+    expect(failure.turnId).toBeUndefined();
+    const failureText = failure.item.type === 'assistant_message' ? failure.item.text : '';
 
     const fetched = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
     const errors = fetched.items.filter((item) => item.kind === 'error');
     expect(errors.map((item) => item.data)).toEqual([
       { message: failureText.slice(SYSTEM_ERROR.length) },
     ]);
-    const replyTexts = fetched.items.flatMap((item) =>
-      item.kind === 'message.assistant' ? [item.data.text] : [],
-    );
-    expect(replyTexts.length).toBeGreaterThan(0);
-    expect(replyTexts.filter((text) => text.includes(SYSTEM_ERROR))).toEqual([]);
+    // 已经回出来的那半段是假模型那段回复的开头：没被吞、没被改，也没拼上报错
+    const replyText = fetched.items
+      .flatMap((item) => (item.kind === 'message.assistant' ? [item.data.text] : []))
+      .join('');
+    expect(replyText.length).toBeGreaterThan(0);
+    expect(heldReply.startsWith(replyText)).toBe(true);
     await vi.waitFor(() => {
       expect(comparable(live.sorted())).toEqual(comparable(fetched.items));
     }, LIVE_CATCH_UP);

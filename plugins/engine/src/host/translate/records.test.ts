@@ -259,10 +259,16 @@ describe('条目', () => {
     });
   });
 
-  test('前缀只认开头：普通回复、文字中间带着这串的回复照旧是回复', () => {
-    for (const text of ['all good', 'quoted: [System Error] boom', '[System Error]boom']) {
+  test('只认没有回合号、以前缀开头的：模型自己的回复（带回合号）就算以前缀开头、中间带着这串、前缀后没空格，照旧是回复', () => {
+    const replies = [
+      { turnId: 't1', text: '[System Error] the model said this' },
+      { turnId: undefined, text: 'quoted: [System Error] boom' },
+      { turnId: undefined, text: '[System Error]boom' },
+      { turnId: undefined, text: 'all good' },
+    ];
+    for (const { turnId, text } of replies) {
       const item = toChatItem(
-        { ...row, item: { type: 'assistant_message', text } },
+        { ...row, turnId, item: { type: 'assistant_message', text } },
         'ep',
         ignoreLog,
       );

@@ -9,6 +9,7 @@ import {
 import type { EngineItem } from './engine-shapes.ts';
 import type { EngineRow } from './projection.ts';
 import { isQuestionTool, toQuestionDetail } from './question.ts';
+import { systemErrorOf } from './system-error.ts';
 
 type ToolCall = Extract<EngineItem, { type: 'tool_call' }>;
 interface KindAndData {
@@ -86,17 +87,6 @@ function toolCallContent(item: ToolCall, log: TranslateLog): KindAndData {
   return { kind: 'tool.question', data: { ...data, detail: question } };
 }
 
-// 内部引擎把回合失败（CLI 被杀、崩溃）也记成一条回复，文字是这个前缀加上错误、`code: N`、CLI 的诊断（空行隔开）；
-// 它自己的客户端当普通回复画。我们认出来翻成出错条目，界面按出错画。只在这里认前缀，界面不去猜文字
-const SYSTEM_ERROR_PREFIX = '[System Error] ';
-
-function assistantContent(text: string): KindAndData {
-  if (text.startsWith(SYSTEM_ERROR_PREFIX)) {
-    return { kind: 'error', data: { message: text.slice(SYSTEM_ERROR_PREFIX.length) } };
-  }
-  return { kind: 'message.assistant', data: { text } };
-}
-
 type Converter<Type extends EngineItem['type']> = (
   item: Extract<EngineItem, { type: Type }>,
   log: TranslateLog,
@@ -114,7 +104,7 @@ const CONVERTERS: { readonly [Type in EngineItem['type']]: Converter<Type> } = {
       images.length === 0 ? { text: item.text, messageId } : { text: item.text, messageId, images };
     return { kind: 'message.user', data };
   },
-  assistant_message: (item) => assistantContent(item.text),
+  assistant_message: (item) => ({ kind: 'message.assistant', data: { text: item.text } }),
   reasoning: (item) => ({ kind: 'reasoning', data: { text: item.text } }),
   tool_call: toolCallContent,
   todo: (item) => ({ kind: 'todo', data: { items: item.items } }),
@@ -154,13 +144,22 @@ function providerSwitchData(item: Extract<EngineItem, { type: 'provider_switch' 
   };
 }
 
+// 引擎记的系统报错翻成出错条目（主人定：画成出错的样子，不跟回复一样）；别的按条目类型翻
+function contentOf(row: EngineRow, log: TranslateLog): KindAndData | undefined {
+  const systemError = systemErrorOf(row);
+  if (systemError !== undefined) {
+    return { kind: 'error', data: { message: systemError } };
+  }
+  return kindAndData(row.item, log);
+}
+
 /**
  * 一行合好的引擎条目 → 协议里的条目，按协议的 schema 校验后返回。引擎插件贡献的条目不往外送，返回 `undefined`。
  * 提问工具的调用翻成 `tool.question`，认不出时照普通工具调用翻、记进 `log`。
  * @throws 翻出来的条目不合协议时（引擎改了我们读的字段）
  */
 export function toChatItem(row: EngineRow, epoch: string, log: TranslateLog): ChatItem | undefined {
-  const content = kindAndData(row.item, log);
+  const content = contentOf(row, log);
   if (content === undefined) {
     return undefined;
   }
