@@ -24,7 +24,8 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import manifest from '../../plugin.json' with { type: 'json' };
-import * as cardFixture from './index.ts';
+import { registerRenderers } from './renderers.ts';
+const cardFixture = { inject: ['chatRenderers'], apply: registerRenderers };
 const ANSWER = { answer: '是' } as const;
 const FAULTY_FILE_SUFFIX = '.boom';
 
@@ -40,7 +41,7 @@ const SESSION: ChatSessionInfo = {
   agentId: agentIdSchema.parse('00000000-0000-4000-8000-000000000001'),
   cli: 'claude',
   model: null,
-  cwd: '/repo',
+  cwd: '/fixture',
   isDraft: false,
 };
 
@@ -72,7 +73,7 @@ function editItem(id: string, filePath: string): ChatItem {
       name: 'Edit',
       status: 'completed',
       error: null,
-      detail: { type: 'edit', filePath, unifiedDiff: '-a\n+b' },
+      detail: { type: 'edit', filePath: `/fixture/${filePath}`, unifiedDiff: '-a\n+b' },
     },
   };
 }
@@ -142,7 +143,7 @@ describe('第三方夹具插件静态装上', () => {
       </>,
     );
 
-    await expect.element(page.getByText('夹具 diff：a.ts')).toBeVisible();
+    await expect.element(page.getByText('夹具 diff：/fixture/a.ts')).toBeVisible();
     await expect.element(page.getByText(BUILTIN_TEXT)).toBeVisible();
   });
 
@@ -172,7 +173,7 @@ describe('第三方夹具插件静态装上', () => {
     await expect
       .element(page.getByText(`alice.test-cards/edit 出错了，已换用 ${BUILTIN_ID} 显示`))
       .toBeVisible();
-    await expect.element(page.getByText('夹具 diff：good.ts')).toBeVisible();
+    await expect.element(page.getByText('夹具 diff：/fixture/good.ts')).toBeVisible();
   });
 
   test('同一张卡里出错 3 次就停用它，这张卡的别的条目也换成自带的；没人认的条目用兜底', async () => {
@@ -208,7 +209,7 @@ describe('第三方夹具插件静态装上', () => {
 
     await expect.element(page.getByText(`${FALLBACK_TEXT} message.assistant`)).toBeVisible();
     await expect.poll(() => page.getByText(BUILTIN_TEXT).elements().length).toBe(4);
-    expect(page.getByText('夹具 diff：good.ts').elements()).toHaveLength(0);
+    expect(page.getByText('夹具 diff：/fixture/good.ts').elements()).toHaveLength(0);
   });
 
   test('请求渲染器拿到框架给的 answer；工具栏按钮拿到 insertText；卸掉插件登记跟着撤掉', async () => {
@@ -219,7 +220,7 @@ describe('第三方夹具插件静态装上', () => {
     const request: PermissionRequest = {
       id: 'p1',
       provider: 'claude',
-      name: 'AskUserQuestion',
+      name: 'FixtureQuestion',
       kind: 'question',
       title: '要继续吗',
     };

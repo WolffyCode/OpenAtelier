@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { StoragePage } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -12,7 +12,7 @@ test.describe('版本', () => {
   }) => {
     const storage = new StoragePage(page);
     await storage.open();
-    const counter = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
     await storage.dispatchTab(counter.tabId, 'increment', {});
     await storage.dispatchTab(counter.tabId, 'increment', {});
     await storage.settle();

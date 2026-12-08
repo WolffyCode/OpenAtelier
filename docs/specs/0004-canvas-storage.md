@@ -99,7 +99,7 @@
 
 ```ts
 defineModel({
-  type: 'openatelier.demo/note',
+  type: 'alice.test-cards/note',
   params: z.object({}),
   persisted: z.object({ saved: z.string(), draft: z.string() }), // 要存下来的那部分
   persistedVersion: 2,

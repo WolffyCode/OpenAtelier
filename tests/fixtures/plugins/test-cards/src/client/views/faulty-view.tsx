@@ -23,7 +23,6 @@ export function FaultyView(props: ViewProps<ModelHandleOf<typeof faultyModel>>):
   }
   return (
     <div className={styles.panel}>
-      <span className={styles.hint}>{text.faultyHint}</span>
       <div className={styles.row}>
         {FAULTY_PARTS.map((part) => (
           <Button

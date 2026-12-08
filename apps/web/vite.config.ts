@@ -24,7 +24,7 @@ const COMMIT_LENGTH = 8;
 // Rollup 的约定：虚拟模块解析出来的 id 前面加 \0，别的插件就不会去碰它
 const VIRTUAL_PREFIX = '\0';
 
-// 开发和测试构建当第三方装的示例插件，和一开始停不停用
+// 测试构建当第三方装的夹具插件，和一开始停不停用
 const demoPluginsSchema = z.strictObject({
   formatVersion: z.literal(1),
   plugins: z.array(z.strictObject({ id: z.string(), isDisabled: z.boolean() })),
@@ -100,10 +100,11 @@ function appVersion(): string {
 }
 
 // 出厂插件表、示例插件表、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
-function generatedModules(): Plugin {
+function generatedModules(mode: string): Plugin {
   const sources: Readonly<Record<string, () => string>> = {
     [BUNDLED_PLUGINS_MODULE]: () => pluginTableSource('bundledPlugins', bundledEntries()),
-    [DEMO_PLUGINS_MODULE]: () => pluginTableSource('demoPlugins', demoEntries()),
+    [DEMO_PLUGINS_MODULE]: () =>
+      pluginTableSource('demoPlugins', mode === 'test' ? demoEntries() : []),
     [APP_VERSION_MODULE]: () => appVersionSource(appVersion()),
   };
   return {
@@ -126,8 +127,8 @@ function appearanceBoot(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [generatedModules(), appearanceBoot(), react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [generatedModules(mode), appearanceBoot(), react()],
   // 用相对路径引用资源，Mac 客户端从本地文件加载构建产物时才找得到
   base: './',
-});
+}));

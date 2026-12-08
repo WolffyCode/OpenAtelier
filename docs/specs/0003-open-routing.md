@@ -104,8 +104,8 @@ const links = defineComponent({
   tab: { title: () => text.ref('links'), icon: () => 'link', isDirty: () => false },
   opens: {
     // 会打开哪些场景，以及出厂默认的跳转规则；声明的顺序就是联动设置里各行的顺序
-    'openatelier.demo/text': { target: 'bound', group: 'companion' },
-    'openatelier.demo/web': { target: 'bound', group: 'companion' },
+    'alice.test-cards/text': { target: 'bound', group: 'companion' },
+    'alice.test-cards/web': { target: 'bound', group: 'companion' },
   },
   accepts: [], // 能接哪些场景；非空时模型必须实现 identity 和标准命令 reveal
 });
@@ -188,7 +188,7 @@ type OpenResult =
 
 | 验收标准                                                                                     | 怎么验的                                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 示例卡片包新增链接卡、文本卡、网页卡                                                         | `tests/fixtures/plugins/demo-cards/src/models.test.ts`「链接卡：点一条链接经 ctx.open 打开它…」「文本页、网页：显示收到的标题…」；`packages/sdk/src/sdk.test.ts`「能接场景的模型要有 identity 和 reveal…」「场景 id 写法不对…」                                                                                                                     |
+| 示例卡片包新增链接卡、文本卡、网页卡                                                         | `tests/e2e/canvas-shell/open-routing.spec.ts`「默认新增后固定…」；`packages/sdk/src/sdk.test.ts`「能接场景的模型要有 identity 和 reveal…」「场景 id 写法不对…」                                                                                                                                                                                     |
 | 默认「新增后固定」，同组的进同一张、各占一个页签                                             | `open-delivery.test.ts`「第一次新开一张卡并固定住…」；`open-router.test.ts`「来源由框架认出…」；端到端「默认新增后固定…」                                                                                                                                                                                                                           |
 | 「每次新增」，画布上已经开着就切过去                                                         | `open-delivery.test.ts`「每次都新开一张卡…」「点的东西画布上已经开着…」；端到端「每次新增…」                                                                                                                                                                                                                                                        |
 | 「选择已有」，可以是自己所在的这张                                                           | `open-delivery.test.ts`「开进指定的那张卡…」；端到端「选择已有…」                                                                                                                                                                                                                                                                                   |

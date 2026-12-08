@@ -18,7 +18,7 @@ const PLUGINS_ROOT = fileURLToPath(new URL('plugins/', REPOSITORY_ROOT));
 const BUNDLED_FILE = fileURLToPath(new URL('plugins/bundled.json', REPOSITORY_ROOT));
 const FIXTURES_ROOT = new URL('tests/fixtures/plugins/', REPOSITORY_ROOT);
 const ENGINE_ID = 'openatelier.engine';
-const EXAMPLE_PLUGIN_DIRECTORIES = ['demo-cards', 'demo-settings'];
+const EXAMPLE_PLUGIN_DIRECTORIES = ['test-cards', 'demo-settings'];
 
 // 要的插件接口级别比本机高的第三方插件
 const FUTURE_PLUGIN_ID = 'alice.future';

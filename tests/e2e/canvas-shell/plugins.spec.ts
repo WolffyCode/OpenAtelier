@@ -17,8 +17,8 @@ test.describe('按清单装插件（需求 0106）', () => {
     );
     expect(plugins).toEqual([
       { id: 'alice.demo-backend', role: 'third-party', state: 'running' },
-      { id: 'alice.demo-cards', role: 'third-party', state: 'running' },
       { id: 'alice.demo-settings', role: 'third-party', state: 'disabled' },
+      { id: 'alice.test-cards', role: 'third-party', state: 'running' },
       { id: 'openatelier.agents', role: 'builtin', state: 'running' },
       { id: 'openatelier.chat-renderers', role: 'builtin', state: 'running' },
       { id: 'openatelier.file-picker', role: 'builtin', state: 'running' },

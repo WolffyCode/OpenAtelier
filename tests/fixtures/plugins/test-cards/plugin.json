@@ -17,5 +17,30 @@
   },
   "categories": ["chat", "dev"],
   "license": "Apache-2.0",
-  "repository": "github:WolffyCode/OpenAtelier"
+  "repository": "github:WolffyCode/OpenAtelier",
+  "contributes": {
+    "components": [
+      {
+        "type": "alice.test-cards/note"
+      },
+      {
+        "type": "alice.test-cards/counter"
+      },
+      {
+        "type": "alice.test-cards/faulty"
+      },
+      {
+        "type": "alice.test-cards/broken"
+      },
+      {
+        "type": "alice.test-cards/links"
+      },
+      {
+        "type": "alice.test-cards/text-page"
+      },
+      {
+        "type": "alice.test-cards/web-page"
+      }
+    ]
+  }
 }

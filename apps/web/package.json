@@ -16,7 +16,7 @@
     "@openatelier/plugin-agents": "workspace:*",
     "@openatelier/plugin-chat-renderers": "workspace:*",
     "@openatelier/plugin-demo-backend": "workspace:*",
-    "@openatelier/plugin-demo-cards": "workspace:*",
+    "@openatelier/plugin-test-cards": "workspace:*",
     "@openatelier/plugin-demo-settings": "workspace:*",
     "@openatelier/plugin-file-picker": "workspace:*",
     "@openatelier/plugin-files": "workspace:*",

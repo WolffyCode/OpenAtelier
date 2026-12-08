@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARDS, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-test.describe('示例卡片：便签和计数器', () => {
-  test('测试构建里装着示例卡片和测试钩子', async ({ page }) => {
+test.describe('卡片夹具：便签和计数器', () => {
+  test('测试构建里装着卡片夹具和测试钩子', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     expect(await page.evaluate(() => globalThis.openatelierTest !== undefined)).toBe(true);
@@ -17,8 +17,8 @@ test.describe('示例卡片：便签和计数器', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 10, h: 8 });
-    await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 10, h: 8 });
+    await workbench.placeCard(CARDS.counter, { col: 12, row: 0, w: 8, h: 6 });
     const card = workbench.card(note.cardId);
     const textbox = card.getByRole('textbox', { name: '便签' });
     const save = card.getByRole('button', { name: '保存' });
@@ -59,8 +59,8 @@ test.describe('示例卡片：便签和计数器', () => {
   test('计数器：加一、减一，显示当前数字', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
     const card = workbench.card(counter.cardId);
     const plusOne = card.getByRole('button', { name: '加一', exact: true });
     const minusOne = card.getByRole('button', { name: '减一', exact: true });
@@ -76,8 +76,8 @@ test.describe('示例卡片：便签和计数器', () => {
   test('计数器：标题栏右键菜单里有它加的「清零」', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.dispatchTab(counter.tabId, 'increment', {});
     await workbench.dispatchTab(counter.tabId, 'increment', {});
     await expect(workbench.card(counter.cardId).getByRole('status', { name: '计数器' })).toHaveText(
@@ -95,8 +95,8 @@ test.describe('示例卡片：便签和计数器', () => {
   test('计数器：卡片有焦点时按 +、- 加减；焦点在别的卡、在输入框里时不加减', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const counter = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    const note = await workbench.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
     const count = workbench.card(counter.cardId).getByRole('status', { name: '计数器' });
     await count.click(WITHOUT_SCROLLING);
     await expect(workbench.card(counter.cardId)).toHaveAttribute('data-focused', 'true');
@@ -116,14 +116,14 @@ test.describe('示例卡片：便签和计数器', () => {
   });
 });
 
-test.describe('示例卡片：错误隔离', () => {
+test.describe('卡片夹具：错误隔离', () => {
   test('视图渲染出错：只有这个页签显示「内容出错了」和「重试」，标题栏、拖动、关闭和别的卡照常', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 10, h: 6 });
-    const counter = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
+    const faulty = await workbench.placeCard(CARDS.faulty, { col: 0, row: 0, w: 10, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 12, row: 0, w: 8, h: 6 });
     const card = workbench.card(faulty.cardId);
     await card.getByRole('button', { name: '视图出错' }).click(WITHOUT_SCROLLING);
     const notice = card.getByRole('alert');
@@ -163,8 +163,8 @@ test.describe('示例卡片：错误隔离', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 14, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 6 });
+    const faulty = await workbench.placeCard(CARDS.faulty, { col: 0, row: 0, w: 14, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 16, row: 0, w: 8, h: 6 });
     const card = workbench.card(faulty.cardId);
     await card.getByRole('button', { name: '标题出错' }).click(WITHOUT_SCROLLING);
     await card.getByRole('button', { name: '图标出错' }).click(WITHOUT_SCROLLING);
@@ -181,7 +181,7 @@ test.describe('示例卡片：错误隔离', () => {
     await expect(header).toContainText('出错卡');
     await expect(header.locator('svg.lucide-bug')).toHaveCount(1);
     // 加一个页签后，页签条上它照样显示卡片类型的名字和图标
-    await workbench.addTab(faulty.cardId, DEMO.counter);
+    await workbench.addTab(faulty.cardId, CARDS.counter);
     const faultyTab = workbench.tabButton(faulty.tabId);
     await expect(faultyTab).toHaveText('出错卡');
     await expect(faultyTab.locator('svg.lucide-bug')).toHaveCount(1);
@@ -194,8 +194,8 @@ test.describe('示例卡片：错误隔离', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 14, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 6 });
+    const faulty = await workbench.placeCard(CARDS.faulty, { col: 0, row: 0, w: 14, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 16, row: 0, w: 8, h: 6 });
     await expect(workbench.dirtyMarkers(faulty.cardId)).toHaveCount(0);
     await workbench
       .card(faulty.cardId)
@@ -220,8 +220,8 @@ test.describe('示例卡片：错误隔离', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
     const cardId = await workbench.createCardByRightClick({ col: 20, row: 0 }, '建不起来的卡');
     const card = workbench.card(cardId);
     const tabId = (await workbench.cardState(cardId)).activeTabId;
@@ -246,8 +246,8 @@ test.describe('示例卡片：错误隔离', () => {
   test('暂停、恢复出错：记一条错误，页签照常', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const faulty = await workbench.placeCard(DEMO.faulty, { col: 0, row: 0, w: 14, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 16, row: 0, w: 8, h: 6 });
+    const faulty = await workbench.placeCard(CARDS.faulty, { col: 0, row: 0, w: 14, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 16, row: 0, w: 8, h: 6 });
     const card = workbench.card(faulty.cardId);
     await card.getByRole('button', { name: '暂停和恢复出错' }).click(WITHOUT_SCROLLING);
     // 加一个页签：出错卡不再是当前页签，暂停时出错
@@ -266,7 +266,7 @@ test.describe('示例卡片：错误隔离', () => {
       .poll(() => workbench.errors())
       .toContainEqual(expect.stringContaining(`模型 ${faulty.tabId} 的 activate() 出错了`));
     expect(await workbench.isTabActive(faulty.tabId)).toBe(true);
-    await expect(card.getByText('点下面的按钮，让这张卡的某一部分出错：')).toBeVisible();
+    await expect(card.getByRole('button', { name: '视图出错' })).toBeVisible();
     await card.getByRole('button', { name: '未保存标记出错' }).click(WITHOUT_SCROLLING);
     expect(await workbench.tabState(faulty.tabId)).toEqual({
       brokenParts: ['activate', 'dirty'],

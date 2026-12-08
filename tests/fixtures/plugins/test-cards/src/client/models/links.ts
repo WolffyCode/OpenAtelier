@@ -1,10 +1,10 @@
 import { defineModel, z, type Context } from '@openatelier/sdk';
 
-/** 示例卡片会打开的场景：文本、网页，还有一种没有卡片能显示的视频。 */
+/** 卡片夹具会打开的场景：文本、网页，还有一种没有卡片能显示的视频。 */
 export const KINDS = {
-  text: 'alice.demo-cards/text',
-  web: 'alice.demo-cards/web',
-  video: 'alice.demo-cards/video',
+  text: 'alice.test-cards/text',
+  web: 'alice.test-cards/web',
+  video: 'alice.test-cards/video',
 } as const;
 
 /** 链接卡里的一条链接：打开哪种场景的哪个东西。 */
@@ -24,7 +24,7 @@ export const LINK_ITEMS: readonly LinkItem[] = [
 
 /** 链接模型：点一条链接就经 `ctx.open` 打开它，交回打开的结果。 */
 export const linksModel = defineModel({
-  type: 'alice.demo-cards/links',
+  type: 'alice.test-cards/links',
   params: z.object({}),
   commands: {
     open: {

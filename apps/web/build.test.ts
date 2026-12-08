@@ -8,7 +8,7 @@ import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/app
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 示例卡片包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
-const DEMO_MARKER = 'alice.demo-cards';
+const DEMO_MARKER = 'alice.test-cards';
 const DEMO_SETTINGS_MARKER = 'alice.demo-settings/single-tab';
 const TEST_HOOK_MARKER = 'openatelierTest';
 // 对话插件（对话树、对话卡）、目录树、系统的设置页签是产品本身，正式构建里也要装
@@ -31,7 +31,7 @@ interface BuiltPage {
   readonly html: string;
 }
 
-async function buildPage(mode: 'production' | 'test'): Promise<BuiltPage> {
+async function buildPage(mode: 'production' | 'test' | 'development'): Promise<BuiltPage> {
   const outDir = await mkdtemp(join(tmpdir(), `openatelier-web-${mode}-`));
   outDirs.push(outDir);
   await build({
@@ -83,4 +83,13 @@ describe('浏览器端页面的构建', () => {
     expect(bundle).toContain(DEMO_SETTINGS_MARKER);
     expect(bundle).toContain(TEST_HOOK_MARKER);
   });
+});
+
+// 开发构建同样不能带只为验收公共机制存在的夹具。
+test('开发构建没有卡片和设置夹具，正式构建也没有', async () => {
+  for (const mode of ['development', 'production'] as const) {
+    const { bundle } = await buildPage(mode);
+    expect(bundle).not.toContain('alice.test-cards');
+    expect(bundle).not.toContain('alice.test-settings');
+  }
 });

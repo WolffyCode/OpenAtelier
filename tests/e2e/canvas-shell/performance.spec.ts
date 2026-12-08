@@ -6,7 +6,7 @@ import {
   measureFrames,
   summarize,
 } from './frame-timing.ts';
-import { DEMO, WorkbenchPage, type GridRect } from './workbench-page.ts';
+import { CARDS, WorkbenchPage, type GridRect } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -30,12 +30,12 @@ function slotOf(index: number): GridRect {
 async function setUpTwentyCards(workbench: WorkbenchPage): Promise<string[]> {
   const cardIds: string[] = [];
   for (let index = 0; index < CARD_COUNT; index += 1) {
-    const { cardId } = await workbench.createCard(index % 2 === 0 ? DEMO.note : DEMO.counter);
+    const { cardId } = await workbench.createCard(index % 2 === 0 ? CARDS.note : CARDS.counter);
     cardIds.push(cardId);
     for (let tab = 1; tab < TABS_PER_CARD; tab += 1) {
       await workbench.dispatchCanvas('addTab', {
         cardId,
-        tab: { kind: 'content', component: 'alice.demo-cards/counter', params: {} },
+        tab: { kind: 'content', component: 'alice.test-cards/counter', params: {} },
       });
     }
   }
@@ -129,7 +129,7 @@ test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023）',
     for (let screen = 0; screen < SCREENS; screen += 1) {
       for (const slot of SCREEN_SLOTS) {
         const { cardId } = await workbench.createCard(
-          (screen + slot.col) % 2 === 0 ? DEMO.note : DEMO.counter,
+          (screen + slot.col) % 2 === 0 ? CARDS.note : CARDS.counter,
         );
         await workbench.dispatchCanvas('resizeCard', {
           cardId,

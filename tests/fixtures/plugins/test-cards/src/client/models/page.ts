@@ -37,7 +37,7 @@ function definePageModel(type: string) {
 }
 
 /** 文本页模型：接「文本」场景。 */
-export const textPageModel = definePageModel('alice.demo-cards/text-page');
+export const textPageModel = definePageModel('alice.test-cards/text-page');
 
 /** 网页模型：接「网页」场景。 */
-export const webPageModel = definePageModel('alice.demo-cards/web-page');
+export const webPageModel = definePageModel('alice.test-cards/web-page');

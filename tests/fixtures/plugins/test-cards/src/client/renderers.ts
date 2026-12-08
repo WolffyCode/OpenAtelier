@@ -1,4 +1,4 @@
-import { defineChatRenderer, defineComposerControl, type Context } from '@openatelier/sdk';
+import { z, defineChatRenderer, defineComposerControl, type Context } from '@openatelier/sdk';
 import { chatItemView, composerControlView, pendingRequestView } from '@openatelier/ui';
 import { EditProbe, QuestionProbe, ComposerProbe } from './views/renderers.tsx';
 
@@ -6,11 +6,13 @@ const TOOLBAR_ORDER = 50;
 
 const edit = defineChatRenderer({
   id: 'alice.test-cards/edit',
+  schema: z.object({ detail: z.object({ filePath: z.string().startsWith('/fixture/') }) }),
   match: { kind: 'tool.edit', versions: [1] },
   view: { web: chatItemView(EditProbe) },
 });
 const question = defineChatRenderer({
   id: 'alice.test-cards/question',
+  schema: z.object({ name: z.literal('FixtureQuestion') }),
   match: { kind: 'request.question', versions: [1] },
   view: { web: pendingRequestView(QuestionProbe) },
 });
@@ -18,6 +20,7 @@ const template = defineComposerControl({
   id: 'alice.test-cards/template',
   slot: 'toolbar',
   order: TOOLBAR_ORDER,
+  when: (session) => session.cwd === '/fixture',
   view: { web: composerControlView(ComposerProbe) },
 });
 

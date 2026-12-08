@@ -2,7 +2,7 @@ import { isTypeId } from '@openatelier/protocol';
 
 /**
  * 检查组件、模型、卡片类型、场景的类型 id：写成 `<插件 id>/<名字>`，插件 id 是 `<作者>.<名字>`，
- * 全小写、用短横线连词，比如 `openatelier.demo/note`。
+ * 全小写、用短横线连词，比如 `alice.test-cards/note`。
  * @throws 写法不对时，错误信息里带上用在哪（`usage`）
  */
 export function assertTypeId(typeId: string, usage: string): void {

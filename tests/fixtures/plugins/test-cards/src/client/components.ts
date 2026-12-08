@@ -123,10 +123,10 @@ export const webPage = defineComponent({
   accepts: [KINDS.web],
 });
 
-/** 示例卡片包登记的卡片类型。 */
+/** 卡片夹具包登记的卡片类型。 */
 export const cardTypes = [
   defineCardType({
-    id: 'alice.demo-cards/note',
+    id: 'alice.test-cards/note',
     title: messages.ref('note'),
     icon: 'sticky-note',
     color: 'yellow',
@@ -134,7 +134,7 @@ export const cardTypes = [
     component: note.id,
   }),
   defineCardType({
-    id: 'alice.demo-cards/counter',
+    id: 'alice.test-cards/counter',
     title: messages.ref('counter'),
     icon: 'calculator',
     color: 'blue',
@@ -142,7 +142,7 @@ export const cardTypes = [
     component: counter.id,
   }),
   defineCardType({
-    id: 'alice.demo-cards/faulty',
+    id: 'alice.test-cards/faulty',
     title: messages.ref('faulty'),
     icon: 'bug',
     color: 'red',
@@ -150,7 +150,7 @@ export const cardTypes = [
     component: faulty.id,
   }),
   defineCardType({
-    id: 'alice.demo-cards/links',
+    id: 'alice.test-cards/links',
     title: messages.ref('links'),
     icon: 'link',
     color: 'purple',
@@ -158,7 +158,7 @@ export const cardTypes = [
     component: links.id,
   }),
   defineCardType({
-    id: 'alice.demo-cards/text-page',
+    id: 'alice.test-cards/text-page',
     title: messages.ref('textPage'),
     icon: 'file-text',
     color: 'teal',
@@ -166,7 +166,7 @@ export const cardTypes = [
     component: textPage.id,
   }),
   defineCardType({
-    id: 'alice.demo-cards/web-page',
+    id: 'alice.test-cards/web-page',
     title: messages.ref('webPage'),
     icon: 'globe',
     color: 'green',
@@ -174,7 +174,7 @@ export const cardTypes = [
     component: webPage.id,
   }),
   defineCardType({
-    id: 'alice.demo-cards/broken',
+    id: 'alice.test-cards/broken',
     title: messages.ref('broken'),
     icon: 'triangle-alert',
     color: 'brown',

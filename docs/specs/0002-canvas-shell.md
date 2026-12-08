@@ -81,7 +81,7 @@ V1 的整个界面是一张卡片画布，卡片都由插件提供。插件机�
 
 ### 卡片协议和示例卡片
 
-- [ ] 示例卡片是一个按插件目录结构写的包 `tests/fixtures/plugins/demo-cards`，只依赖 `@openatelier/sdk`、`@openatelier/ui`，在入口里登记组件和卡片类型。画布外壳里没有任何跟具体卡片有关的代码。
+- [ ] 示例卡片是一个按插件目录结构写的包 `tests/fixtures/plugins/test-cards`，只依赖 `@openatelier/sdk`、`@openatelier/ui`，在入口里登记组件和卡片类型。画布外壳里没有任何跟具体卡片有关的代码。
 - [ ] 便签：能输入文字；改过没点「保存」时页签上有未保存标记，这时关闭要确认。计数器：加一、减一，显示当前数字；标题栏右键菜单里有它加的「清零」，卡片有焦点时按 `+`、`-` 加减。
 - [ ] 错误隔离，出错只影响这一个页签：视图渲染出错，这个页签显示「内容出错了」和「重试」，标题栏、拖动、关闭照常；页签的标题、图标算不出来，用卡片类型的名字和图标；「有没有未保存的改动」算不出来，按有处理，关闭时照样确认；模型创建出错，这个页签显示「内容出错了」；暂停、恢复出错，记一条错误，页签照常。示例卡片包里有一个专门用来触发这些错误的「出错卡」。
 - [ ] 开发模式（`pnpm dev:web`）和测试构建里装着示例卡片和测试钩子；正式构建里没有，由一条自动检查守住：正式构建的产物里找不到示例卡片和测试钩子的代码。
@@ -146,7 +146,7 @@ const text = defineMessages({
 });
 
 const counterModel = defineModel({
-  type: 'openatelier.demo/counter', // <插件 id>/<名字>；组件 id 就是它的模型类型
+  type: 'alice.test-cards/counter', // <插件 id>/<名字>；组件 id 就是它的模型类型
   params: z.object({}), // 打开时的参数
   commands: {
     increment: {
@@ -193,15 +193,15 @@ const counter = defineComponent({
 });
 
 const counterCard = defineCardType({
-  id: 'openatelier.demo/counter',
+  id: 'alice.test-cards/counter',
   title: text.ref('counter'),
   icon: 'calculator',
   defaultSize: { w: 6, h: 6 }, // 新建时想要的大小：列 × 行
-  component: 'openatelier.demo/counter', // 指向一个组件；以后做卡内分区时用 regions 代替它，只有一个组件的卡片类型写法不变
+  component: 'alice.test-cards/counter', // 指向一个组件；以后做卡内分区时用 regions 代替它，只有一个组件的卡片类型写法不变
 });
 
 // 示例卡片包的入口：一个 cordis 插件，等登记表就绪再登记。以后的插件也在自己的 apply 里这么登记
-export const name = 'openatelier.demo';
+export const name = 'alice.test-cards';
 export const inject = ['components', 'cardTypes'];
 export function apply(ctx: Context): void {
   ctx.components.register(counter);
@@ -266,7 +266,7 @@ export function apply(ctx: Context): void {
 | `packages/workbench`                | 界面：图标栏、画布、卡片框、标题栏、页签条、拖动和缩放、菜单、确认框、错误边界                                                                                                                                    |
 | `packages/testkit`                  | 测试钩子的接口 `TestHook`；给插件作者测模型用的 `createTestModel`                                                                                                                                                 |
 | `apps/web`                          | 装配：cordis 根上下文、client-core、workbench；开发和测试构建再装上示例卡片和测试钩子                                                                                                                             |
-| `tests/fixtures/plugins/demo-cards` | 示例卡片：便签、计数器、出错卡，以及验证「模型建不起来」用的「建不起来的卡」                                                                                                                                      |
+| `tests/fixtures/plugins/test-cards` | 示例卡片：便签、计数器、出错卡，以及验证「模型建不起来」用的「建不起来的卡」                                                                                                                                      |
 
 `tests/fixtures/plugins/` 原来不在类型检查、lint、单测和依赖边界检查的范围里，这一步把它按插件的规则加进去（pnpm 工作区、两个类型检查程序、lint 的分区规则、`scripts/check-dependencies.ts`）。
 
@@ -328,9 +328,9 @@ export function apply(ctx: Context): void {
 | 页签拖出成卡 / 放不下取消 / 合并 / 调顺序                            | `tabs.spec.ts` 五条、`drag/tab-drag.test.tsx` 八条                                                                                                                              |
 | 页签换卡后模型是同一个实例、内容都在                                 | `tabs.spec.ts`「页签换了卡…」、`runtime/workbench-runtime.test.ts`「技术验证：页签换卡、拖出成新卡后…」                                                                         |
 | 视口外的卡、非当前页签暂停                                           | `tabs.spec.ts`「视口外的卡…」、`runtime/workbench-runtime.test.ts` 两条                                                                                                         |
-| 示例卡片是独立插件包，只依赖 sdk 和 ui；外壳里没有跟卡片有关的代码   | `pnpm check:deps`（`scripts/check-dependencies.ts` 把 `tests/fixtures/plugins/` 按插件规则查）；`demo-cards.spec.ts`「测试构建里装着示例卡片和测试钩子」                        |
-| 便签、计数器（「清零」菜单、`+` `-` 快捷键）                         | `demo-cards.spec.ts` 四条、`tests/fixtures/plugins/demo-cards/src/client/models/models.test.ts`                                                                                 |
-| 错误隔离的五种情况                                                   | `demo-cards.spec.ts` 五条、`card/tab-body.test.tsx` 七条                                                                                                                        |
+| 示例卡片是独立插件包，只依赖 sdk 和 ui；外壳里没有跟卡片有关的代码   | `pnpm check:deps`（`scripts/check-dependencies.ts` 把 `tests/fixtures/plugins/` 按插件规则查）；`card-contracts.spec.ts`「测试构建里装着示例卡片和测试钩子」                    |
+| 便签、计数器（「清零」菜单、`+` `-` 快捷键）                         | `card-contracts.spec.ts` 四条、`tests/e2e/canvas-shell/card-contracts.spec.ts`                                                                                                  |
+| 错误隔离的五种情况                                                   | `card-contracts.spec.ts` 五条、`card/tab-body.test.tsx` 七条                                                                                                                    |
 | 开发模式和测试构建装示例卡片和测试钩子；正式构建里没有               | `apps/web/build.test.ts` 两条（分别构建两种模式，核对产物）                                                                                                                     |
 | 界面文案中英文、按浏览器语言选                                       | `locale.spec.ts` 7 条、`packages/ui/src/ui.test.tsx`                                                                                                                            |
 | 深色主题；浏览器页面不留红绿灯那一条                                 | `locale.spec.ts` 两条、`workbench.test.tsx`                                                                                                                                     |

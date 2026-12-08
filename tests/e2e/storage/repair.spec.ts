@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
@@ -23,7 +23,7 @@ const OTHER = 'canvas_seed_other';
 const GRID_ROWS = 16;
 const CANNOT_OPEN = '这个内容现在打不开';
 const RESET_NOTICE = '存下来的内容读不出来，另外留了一份，现在从头开始';
-const UNREGISTERED = 'alice.demo-cards/uninstalled';
+const UNREGISTERED = 'alice.test-cards/uninstalled';
 const SEMVER = /^\d+\.\d+\.\d+/;
 // 页面和测试进程读的是同一个系统时钟；ISO 时间只到毫秒，留一点余量
 const CLOCK_SLACK_MS = 1000;
@@ -60,7 +60,7 @@ function oneCardSnapshot(target: { readonly tab: SeedTab; readonly record: SeedT
           normalCard({
             id: MOVABLE_CARD,
             rect: { col: 10, row: 0, w: 8, h: 6 },
-            tabs: [contentTab(MOVABLE_TAB, DEMO.counter)],
+            tabs: [contentTab(MOVABLE_TAB, CARDS.counter)],
           }),
         ],
       }),
@@ -104,17 +104,17 @@ test.describe('坏数据：卡片和页签', () => {
         normalCard({
           id: 'card_kept',
           rect: { col: 0, row: 0, w: 8, h: 6 },
-          tabs: [contentTab('tab_kept', DEMO.counter)],
+          tabs: [contentTab('tab_kept', CARDS.counter)],
         }),
         normalCard({
           id: 'card_overlapping',
           rect: { col: 4, row: 2, w: 8, h: 6 },
-          tabs: [contentTab('tab_overlapping', DEMO.note)],
+          tabs: [contentTab('tab_overlapping', CARDS.note)],
         }),
         normalCard({
           id: 'card_outside',
           rect: { col: 12, row: 13, w: 8, h: 6 },
-          tabs: [contentTab('tab_outside', DEMO.counter)],
+          tabs: [contentTab('tab_outside', CARDS.counter)],
         }),
       ],
     });
@@ -167,7 +167,10 @@ test.describe('坏数据：卡片和页签', () => {
               normalCard({
                 id: 'card_lost_active',
                 rect: { col: 10, row: 0, w: 10, h: 6 },
-                tabs: [contentTab('tab_first', DEMO.counter), contentTab('tab_second', DEMO.note)],
+                tabs: [
+                  contentTab('tab_first', CARDS.counter),
+                  contentTab('tab_second', CARDS.note),
+                ],
                 activeTabId: 'tab_missing',
               }),
             ],
@@ -192,7 +195,7 @@ test.describe('坏数据：卡片和页签', () => {
     page,
   }) => {
     const duplicated = 'tab_duplicated';
-    const noteTab = contentTab(duplicated, DEMO.note);
+    const noteTab = contentTab(duplicated, CARDS.note);
     const storage = await openSeeded(
       page,
       snapshotOf({
@@ -263,7 +266,7 @@ test.describe('坏数据：卡片和页签', () => {
     const garbled: SeedTabState = {
       tabId: 'tab_garbled',
       canvasId: MAIN,
-      component: DEMO.note,
+      component: CARDS.note,
       version: 1,
       state: { draft: 42 },
     };
@@ -281,14 +284,14 @@ test.describe('坏数据：卡片和页签', () => {
               normalCard({
                 id: 'card_single',
                 rect: { col: 0, row: 0, w: 8, h: 6 },
-                tabs: [contentTab(garbled.tabId, DEMO.note)],
+                tabs: [contentTab(garbled.tabId, CARDS.note)],
               }),
               normalCard({
                 id: 'card_pair',
                 rect: { col: 10, row: 0, w: 10, h: 6 },
                 tabs: [
-                  contentTab(mismatched.tabId, DEMO.counter),
-                  contentTab('tab_fine', DEMO.counter),
+                  contentTab(mismatched.tabId, CARDS.counter),
+                  contentTab('tab_fine', CARDS.counter),
                 ],
               }),
             ],
@@ -342,7 +345,7 @@ test.describe('坏数据：卡片和页签', () => {
     });
 
     await storage.seedAndReload(
-      oneCardSnapshot({ tab: contentTab(record.tabId, DEMO.note), record }),
+      oneCardSnapshot({ tab: contentTab(record.tabId, CARDS.note), record }),
     );
     await expect(storage.noteBox('card_target')).toHaveValue('还在的内容');
     expect(await storage.tabState(record.tabId)).toEqual({
@@ -355,16 +358,16 @@ test.describe('坏数据：卡片和页签', () => {
     const record: SeedTabState = {
       tabId: 'tab_newer',
       canvasId: MAIN,
-      component: DEMO.note,
+      component: CARDS.note,
       version: 2,
       state: { draft: '新版本写的', saved: '新版本写的', color: 'yellow' },
     };
     const storage = await openSeeded(
       page,
-      oneCardSnapshot({ tab: contentTab(record.tabId, DEMO.note), record }),
+      oneCardSnapshot({ tab: contentTab(record.tabId, CARDS.note), record }),
     );
     await expectCannotOpenAndKept(storage, {
-      componentId: DEMO.note,
+      componentId: CARDS.note,
       status: 'newer-content',
       record,
     });
@@ -395,7 +398,7 @@ test.describe('坏数据：整条记录', () => {
               normalCard({
                 id: 'card_fine',
                 rect: { col: 0, row: 0, w: 8, h: 6 },
-                tabs: [contentTab('tab_fine', DEMO.counter)],
+                tabs: [contentTab('tab_fine', CARDS.counter)],
               }),
             ],
           }),
@@ -484,7 +487,7 @@ test.describe('坏数据：整条记录', () => {
     const garbled: SeedTabState = {
       tabId: 'tab_garbled',
       canvasId: MAIN,
-      component: DEMO.counter,
+      component: CARDS.counter,
       version: 1,
       state: 'not-a-count',
     };
@@ -500,7 +503,7 @@ test.describe('坏数据：整条记录', () => {
               normalCard({
                 id: 'card_garbled',
                 rect: { col: 0, row: 0, w: 8, h: 6 },
-                tabs: [contentTab(garbled.tabId, DEMO.counter)],
+                tabs: [contentTab(garbled.tabId, CARDS.counter)],
               }),
             ],
           }),
@@ -556,7 +559,7 @@ test.describe('坏数据：整条记录', () => {
               normalCard({
                 id: 'card_live',
                 rect: { col: 0, row: 0, w: 8, h: 6 },
-                tabs: [contentTab('tab_live', DEMO.counter)],
+                tabs: [contentTab('tab_live', CARDS.counter)],
               }),
             ],
           }),

@@ -120,18 +120,18 @@ export interface CreatedCard {
   readonly tabId: string;
 }
 
-/** 示例卡片的卡片类型 id。 */
-export const DEMO = {
-  note: 'alice.demo-cards/note',
-  counter: 'alice.demo-cards/counter',
-  faulty: 'alice.demo-cards/faulty',
-  broken: 'alice.demo-cards/broken',
-  links: 'alice.demo-cards/links',
-  textPage: 'alice.demo-cards/text-page',
-  webPage: 'alice.demo-cards/web-page',
+/** 卡片夹具的卡片类型 id。 */
+export const CARDS = {
+  note: 'alice.test-cards/note',
+  counter: 'alice.test-cards/counter',
+  faulty: 'alice.test-cards/faulty',
+  broken: 'alice.test-cards/broken',
+  links: 'alice.test-cards/links',
+  textPage: 'alice.test-cards/text-page',
+  webPage: 'alice.test-cards/web-page',
 } as const;
 
-/** 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：示例卡片（alice.），对话插件的对话树，目录树插件的目录树。 */
+/** 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：卡片夹具（alice.），对话插件的对话树，目录树插件的目录树。 */
 export const CARD_GRID_NAMES = [
   '建不起来的卡',
   '计数器',
@@ -419,7 +419,7 @@ export class WorkbenchPage {
     return card;
   }
 
-  /** 用测试钩子在卡里加一个页签（组件 id 跟示例卡片的卡片类型 id 一样），等它的内容建好，返回新页签的 id。 */
+  /** 用测试钩子在卡里加一个页签（组件 id 跟卡片夹具的卡片类型 id 一样），等它的内容建好，返回新页签的 id。 */
   async addTab(cardId: string, component: string): Promise<string> {
     await this.dispatchCanvas('addTab', {
       cardId,

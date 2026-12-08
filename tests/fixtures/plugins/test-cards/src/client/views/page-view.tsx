@@ -11,7 +11,7 @@ export function PageView(props: ViewProps<ModelHandleOf<typeof textPageModel>>):
   const text = useText(messages);
   return (
     <div className={styles.panel}>
-      <div className={styles.pageTitle}>{title === '' ? text.untitled : title}</div>
+      <div className={styles.value}>{title === '' ? text.untitled : title}</div>
       <span className={styles.hint}>{formatMessage(text.revealCount, { count: revealCount })}</span>
     </div>
   );

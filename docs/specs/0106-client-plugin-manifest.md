@@ -12,7 +12,7 @@
 - 设置登记表写死 `'openatelier.settings'` 判断哪组是系统页签；渲染器按 id 前缀 `openatelier.` 认「自带」，第三方插件起个这样的 id 就能冒充。
 - 一个插件的代码 import 失败，整个页面起不来；没有地方看每个插件现在是什么状态。
 - 软件版本有两处出处（`apps/web`、`apps/host` 各自的 `package.json`），都只是 `0.0.0`，看不出是哪个通道、哪次构建。
-- 第三方测试夹具 `demo-cards`、`demo-settings` 用了只该给出厂插件的 `openatelier.` 命名空间；`plugins/preset-default` 是空壳。
+- 第三方测试夹具 卡片夹具、`demo-settings` 用了只该给出厂插件的 `openatelier.` 命名空间；`plugins/preset-default` 是空壳。
 
 插件机制分两半做：这一份做清单、出厂清单、版本号和前端按清单装配；后台半按清单装（host 的插件服务、`config/plugins.json`、安全模式、`welcome.plugins`）是需求 0107，两份并行，0107 从这一份的第一个提交开出去。
 
@@ -36,7 +36,7 @@
 - [x] 读清单：格式比本机新 → 不兼容；保留字段（`requires`、`dependencies`、`permissions`）、认识的字段写错、认识的贡献种类里一项不对 → 清单写错；不认识的字段、贡献种类、分类 → 跳过那一处、记诊断、照装；`x-` 开头的字段放过不记。
 - [x] 出厂清单 `plugins/bundled.json` 列出六个出厂插件和角色：引擎、设置是 `system`，其余是 `builtin`；严格校验，写错了启动就报。
 - [x] 模块只导出 `inject` 和 `apply`，`apply` 只收 `ctx`：仓库里所有插件和示例插件都没有 `export const name`。
-- [x] 示例插件改成第三方的 id：`alice.demo-cards`、`alice.demo-settings`（类型 id 跟着改）；`plugins/preset-default` 删掉。
+- [x] 示例插件改成第三方的 id：`alice.test-cards`、`alice.demo-settings`（类型 id 跟着改）；`plugins/preset-default` 删掉。
 
 ### 加载器
 
@@ -244,7 +244,7 @@ export interface InstalledPlugins {
 | 读清单的规矩（格式、保留字段、写错、不认识的、`x-`）       | `packages/sdk/src/plugin-manifest.test.ts`「读插件清单」一组 10 条（不认识的字段 / 种类 / 分类、保留字段、格式比本机新、认识的写错）                                                                                                                                        |
 | 出厂清单列六个插件和角色、严格校验                         | `plugins/bundled.json`；`plugin-manifest.test.ts`「出厂清单」两条；`scripts/plugin-manifests.test.ts`「正式和示例插件遵循同一份合规规则，存量基线没有增长或过期」（出厂项必须对应 plugins 下同 id 的清单）；构建时 `vite.config.ts` 用 `bundledPluginsSchema.parse` 读      |
 | 模块只导出 `inject`、`apply`                               | `git grep -n "export const name" -- plugins tests/fixtures` 没有结果；设置插件的 `apply` 只收 `ctx`                                                                                                                                                                         |
-| 示例插件改第三方 id、删 `preset-default`                   | `tests/fixtures/plugins/demo-cards/plugin.json`、`demo-settings/plugin.json`；`plugins/preset-default` 已移除（锁文件、knip 跟着改）；端到端里的类型 id 跟着改                                                                                                              |
+| 示例插件改第三方 id、删 `preset-default`                   | `tests/fixtures/plugins/test-cards/plugin.json`、`demo-settings/plugin.json`；`plugins/preset-default` 已移除（锁文件、knip 跟着改）；端到端里的类型 id 跟着改                                                                                                              |
 | 入口按清单装、`apps/*` 不出现插件 id                       | `apps/web/build.test.ts`「插件按出厂清单装：产物里内联着各插件的清单…」；`git grep` 查 `apps/web/src`（测试之外）和 `vite.config.ts` 没有插件 id、不 import 插件包；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`「出厂插件按出厂清单装上、角色照清单…」                  |
 | fiber 按 id 起名，`ctx.self`、`ctx.app`                    | `packages/client-core/src/plugins/installed-plugins-service.test.ts`「起好了…fiber 名字就是插件 id」「插件从 ctx.self 拿自己的 id 和完整版本；前端半读 dataDir 抛错」；`apps/web/src/settings.test.tsx` 设置插件经 `ctx.app` 显示版本、按 Mac 的键                          |
 | import 失败、`apply` 抛错只坏它自己                        | `installed-plugins-service.test.ts`「一个插件 import 失败、一个 apply 抛错…」「入口模块形状不对」                                                                                                                                                                           |

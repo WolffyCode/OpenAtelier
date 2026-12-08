@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { CARD_GAP, DEMO, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARD_GAP, CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
 import { startPluginsHost } from './plugins-host.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
@@ -16,8 +16,8 @@ test.describe('设置（需求 0048）', () => {
     const settings = new SettingsUnderTest(page);
     const { workbench } = settings;
     await workbench.open();
-    const note = await workbench.placeCard(DEMO.note, { col: 4, row: 0, w: 8, h: 8 });
-    await workbench.placeFarCard(DEMO.counter, { col: 90, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 4, row: 0, w: 8, h: 8 });
+    await workbench.placeFarCard(CARDS.counter, { col: 90, row: 0, w: 6, h: 6 });
     await workbench.card(note.cardId).getByRole('textbox').click(WITHOUT_SCROLLING);
     await page.keyboard.type('还没写完');
     await workbench.scrollTo(57);

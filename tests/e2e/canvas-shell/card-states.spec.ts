@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage, type CardStatus } from './workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING, WorkbenchPage, type CardStatus } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -26,8 +26,8 @@ test.describe('卡片状态：标题栏的两个开关', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 4, row: 2, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     await expectStatus(workbench, card.cardId, 'normal');
 
     await workbench.cardButton(card.cardId, '固定').click(WITHOUT_SCROLLING);
@@ -70,9 +70,9 @@ test.describe('卡片状态：固定', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const pinned = await workbench.placeCard(DEMO.note, { col: 10, row: 0, w: 8, h: 6 });
-    const left = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    const passing = await workbench.placeCard(DEMO.counter, { col: 30, row: 0, w: 8, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
+    const left = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const passing = await workbench.placeCard(CARDS.counter, { col: 30, row: 0, w: 8, h: 6 });
     const { colPx } = await workbench.cellSize();
     // 滚完立刻点固定：滚动位置要停下一会儿才记进模型，固定得按视口此刻看到的那一列换算
     await workbench.scrollTo(4 * colPx);
@@ -98,8 +98,8 @@ test.describe('卡片状态：固定', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const pinned = await workbench.placeCard(DEMO.note, { col: 2, row: 4, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 24, row: 10, w: 6, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 2, row: 4, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 24, row: 10, w: 6, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     const { colPx } = await workbench.cellSize();
@@ -119,8 +119,8 @@ test.describe('卡片状态：固定', () => {
   test('取消固定时底下压着普通卡：把它向右挤开', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const pinned = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const under = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const under = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     // 普通卡挪到固定卡底下：两层各管各的，谁也不挤谁
@@ -143,8 +143,8 @@ test.describe('卡片状态：固定', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const pinned = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 4, row: 2, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     const { colPx } = await workbench.cellSize();
@@ -177,8 +177,8 @@ test.describe('卡片状态：悬浮', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const floating = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const floating = await workbench.placeCard(CARDS.note, { col: 4, row: 2, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     const before = await workbench.boxOf(workbench.card(floating.cardId));
     await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
@@ -202,8 +202,8 @@ test.describe('卡片状态：悬浮', () => {
   test('取消悬浮：卡吸附到最近的格子变回普通卡；那里压着普通卡就把它向右挤开', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const floating = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const blocker = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
+    const floating = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const blocker = await workbench.placeCard(CARDS.counter, { col: 12, row: 0, w: 8, h: 6 });
     await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     // 往右拖 10 列多一点、往下一行多几像素：最近的格子是第 10 列第 1 行。
@@ -225,7 +225,7 @@ test.describe('卡片状态：悬浮', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 8, h: 6 });
     await workbench.cardButton(card.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, card.cardId, 'floating');
     // 挪到格子之间的地方：取消悬浮时要吸到最近的格子，在屏幕上真的要挪
@@ -253,8 +253,8 @@ test.describe('卡片状态：悬浮', () => {
   test('悬浮的卡能按像素缩放、加页签、关闭', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const floating = await workbench.placeCard(DEMO.note, { col: 4, row: 2, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const floating = await workbench.placeCard(CARDS.note, { col: 4, row: 2, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     const before = await workbench.boxOf(workbench.card(floating.cardId));
@@ -284,11 +284,11 @@ test.describe('卡片状态：谁盖住谁', () => {
     await workbench.open();
     // 画布没滚，普通卡的格子就是屏幕上的格子：固定卡占第 8～19 列、第 0～7 行，
     // 普通卡占第 0～11 列、第 4～11 行，悬浮卡挪到第 4～11 列、第 6～13 行
-    const pinned = await workbench.placeCard(DEMO.note, { col: 8, row: 0, w: 12, h: 8 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 8, row: 0, w: 12, h: 8 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
-    const normal = await workbench.placeCard(DEMO.counter, { col: 0, row: 4, w: 12, h: 8 });
-    const floating = await workbench.placeCard(DEMO.counter, { col: 24, row: 0, w: 8, h: 8 });
+    const normal = await workbench.placeCard(CARDS.counter, { col: 0, row: 4, w: 12, h: 8 });
+    const floating = await workbench.placeCard(CARDS.counter, { col: 24, row: 0, w: 8, h: 8 });
     await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, floating.cardId, 'floating');
     const from = await workbench.boxOf(workbench.card(floating.cardId));
@@ -317,10 +317,10 @@ test.describe('卡片状态：谁盖住谁', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const first = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const second = await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
-    const pinned = await workbench.placeCard(DEMO.note, { col: 10, row: 6, w: 8, h: 8 });
-    const floating = await workbench.placeCard(DEMO.counter, { col: 24, row: 8, w: 6, h: 6 });
+    const first = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const second = await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 10, row: 6, w: 8, h: 8 });
+    const floating = await workbench.placeCard(CARDS.counter, { col: 24, row: 8, w: 6, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     // 6 列宽的卡标题栏放不下「悬浮」，收在「⋯」里
@@ -352,9 +352,9 @@ test.describe('卡片状态：谁盖住谁', () => {
   test('放大的卡盖住所有人：普通卡放大后，固定的卡和悬浮的卡都在它下面', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const normal = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const pinned = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    const floating = await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const normal = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const floating = await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expectStatus(workbench, pinned.cardId, 'pinned');
     await workbench.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
@@ -379,8 +379,8 @@ test.describe('卡片状态：谁盖住谁', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const dragged = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const other = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const dragged = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const other = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const draggedCard = workbench.card(dragged.cardId);
     const otherCard = workbench.card(other.cardId);
     expect(await zIndexOf(draggedCard)).toBe(await zIndexOf(otherCard));

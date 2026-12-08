@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost, HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
 import { readConfigFile } from './config-files.ts';
 import {
   BROKEN_PLUGIN,
-  DEMO_CARDS_PLUGIN,
+  TEST_CARDS_PLUGIN,
   disablePluginsInFile,
   expectPluginState,
   FUTURE_PLUGIN,
@@ -72,7 +72,7 @@ test('已安装：页面装着的和只有后台半的各一行，版本号加�
   for (const name of ['设置', '对话', '目录树', '文件选择器', '对话内容显示', '假对话']) {
     await expect(nameButton(list, name)).toBeVisible();
   }
-  const card = nameButton(list, '示例卡片');
+  const card = nameButton(list, '卡片契约夹具');
   await expect(card).toContainText('0.0.0');
   await expect(card).toContainText('alpha');
   await expect(card).toContainText('第三方');
@@ -86,57 +86,57 @@ test('系统插件没有开关，写「锁定」；第三方和自带的都有�
   await expect(switchOf(list, '设置')).toHaveCount(0);
   await expect(switchOf(list, '假对话')).toHaveCount(0);
   await expect(list.getByText('锁定')).toHaveCount(2);
-  await expect(switchOf(list, '示例卡片')).toBeEnabled();
+  await expect(switchOf(list, '卡片契约夹具')).toBeEnabled();
   await expect(switchOf(list, '目录树')).toBeEnabled();
 });
 
-test('点开关关掉示例卡片插件：写进 config/plugins.json，画布上它的卡写「需要插件…（已停用）」；打开开关卡恢复', async ({
+test('点开关关掉卡片契约夹具插件：写进 config/plugins.json，画布上它的卡写「需要插件…（已停用）」；打开开关卡恢复', async ({
   page,
 }) => {
   await connectHost(page, host);
   const workbench = new WorkbenchPage(page);
-  const note = await workbench.placeCard(DEMO.note, NOTE_RECT);
+  const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
   const settings = new SettingsUnderTest(page);
   await settings.railButton.click(WITHOUT_SCROLLING);
   await settings.selectTab('插件');
   const list = settings.card('已安装');
-  await expect(switchOf(list, '示例卡片')).toHaveAttribute('aria-checked', 'true');
+  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute('aria-checked', 'true');
 
-  await switchOf(list, '示例卡片').click(WITHOUT_SCROLLING);
-  await expect(switchOf(list, '示例卡片')).toHaveAttribute(
+  await switchOf(list, '卡片契约夹具').click(WITHOUT_SCROLLING);
+  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
     'aria-checked',
     'false',
     PLUGIN_STATE_WAIT,
   );
   await expect(list.getByText('已停用')).toBeVisible();
-  await expectPluginState(page, DEMO_CARDS_PLUGIN, 'disabled');
+  await expectPluginState(page, TEST_CARDS_PLUGIN, 'disabled');
   expect(await readConfigFile(host, 'plugins')).toMatchObject({
-    plugins: { [DEMO_CARDS_PLUGIN]: { enabled: false } },
+    plugins: { [TEST_CARDS_PLUGIN]: { enabled: false } },
   });
 
   await page.keyboard.press(OPEN_SETTINGS_KEY);
   await expect(workbench.card(note.cardId).getByRole('alert')).toContainText(
-    '需要插件「示例卡片」（已停用）',
+    '需要插件「卡片契约夹具」（已停用）',
   );
 
   await page.keyboard.press(OPEN_SETTINGS_KEY);
   await settings.selectTab('插件');
-  await switchOf(settings.card('已安装'), '示例卡片').click(WITHOUT_SCROLLING);
-  await expectPluginState(page, DEMO_CARDS_PLUGIN, 'running');
+  await switchOf(settings.card('已安装'), '卡片契约夹具').click(WITHOUT_SCROLLING);
+  await expectPluginState(page, TEST_CARDS_PLUGIN, 'running');
   await page.keyboard.press(OPEN_SETTINGS_KEY);
   await expect(workbench.card(note.cardId).getByRole('textbox', { name: '便签' })).toBeVisible();
 });
 
 test('手改 config/plugins.json 停用、再改回：列表跟着变', async ({ page }) => {
   const { list } = await openPluginsTab(page);
-  await disablePluginsInFile(host, [DEMO_CARDS_PLUGIN]);
-  await expect(switchOf(list, '示例卡片')).toHaveAttribute(
+  await disablePluginsInFile(host, [TEST_CARDS_PLUGIN]);
+  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
     'aria-checked',
     'false',
     PLUGIN_STATE_WAIT,
   );
   await disablePluginsInFile(host, []);
-  await expect(switchOf(list, '示例卡片')).toHaveAttribute(
+  await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
     'aria-checked',
     'true',
     PLUGIN_STATE_WAIT,
@@ -145,17 +145,17 @@ test('手改 config/plugins.json 停用、再改回：列表跟着变', async ({
 
 test('详情：版本、接口级别、会加的东西、用到的服务、来源；点停用按钮停用', async ({ page }) => {
   const { settings, list } = await openPluginsTab(page);
-  await nameButton(list, '示例卡片').click(WITHOUT_SCROLLING);
-  const detail = settings.card('示例卡片');
+  await nameButton(list, '卡片契约夹具').click(WITHOUT_SCROLLING);
+  const detail = settings.card('卡片契约夹具');
   await expect(detail).toBeVisible();
-  await expect(detail.getByText(DEMO_CARDS_PLUGIN, { exact: true })).toBeVisible();
+  await expect(detail.getByText(TEST_CARDS_PLUGIN, { exact: true })).toBeVisible();
   await expect(detail.getByText('要第 1 级，本机第 1 级')).toBeVisible();
   await expect(detail.getByText('组件', { exact: false }).first()).toBeVisible();
   await expect(detail.getByText('本地', { exact: true })).toBeVisible();
   await expect(detail.getByText('出厂版本')).toHaveCount(0);
 
   await detail.getByRole('button', { name: '停用' }).click(WITHOUT_SCROLLING);
-  await expectPluginState(page, DEMO_CARDS_PLUGIN, 'disabled');
+  await expectPluginState(page, TEST_CARDS_PLUGIN, 'disabled');
   await expect(detail.getByRole('button', { name: '启用' })).toBeVisible();
   await expect(detail.getByRole('alert')).toContainText('已停用');
 });
@@ -165,7 +165,7 @@ test('后台半起不来的插件：列表里是失败，详情顶上写原因�
 }) => {
   const { settings, list } = await openPluginsTab(page);
   await expect(rowOf(list, '坏插件')).toContainText('失败');
-  await expect(rowOf(list, '示例卡片')).toContainText('运行中');
+  await expect(rowOf(list, '卡片契约夹具')).toContainText('运行中');
   await nameButton(list, '坏插件').click(WITHOUT_SCROLLING);
   const alert = settings.card('坏插件').getByRole('alert');
   await expect(alert).toContainText(`起不来：${BROKEN_PLUGIN.message}`);
@@ -256,11 +256,11 @@ test.describe('安全模式', () => {
     await expect(list.getByRole('alert')).toContainText(
       '安全模式：第三方插件没有启动，开关的改动下次正常启动后生效',
     );
-    await expect(rowOf(list, '示例卡片')).toContainText('安全模式');
-    await expect(switchOf(list, '示例卡片')).toBeEnabled();
-    await expect(switchOf(list, '示例卡片')).toHaveAttribute('aria-checked', 'true');
+    await expect(rowOf(list, '卡片契约夹具')).toContainText('安全模式');
+    await expect(switchOf(list, '卡片契约夹具')).toBeEnabled();
+    await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute('aria-checked', 'true');
     await expect(rowOf(list, '目录树')).toContainText('运行中');
-    await expectPluginState(page, DEMO_CARDS_PLUGIN, 'safe-mode');
+    await expectPluginState(page, TEST_CARDS_PLUGIN, 'safe-mode');
   });
 
   test('安全模式下停掉一个第三方插件：改的是配置，这次运行里还是安全模式；换成正常模式、同一个数据目录起 host，它是已停用', async ({
@@ -272,23 +272,23 @@ test.describe('安全模式', () => {
       const safe = await startPluginsHost({ isSafeMode: true, home });
       hosts.push(safe);
       const { list } = await openPluginsTab(page, safe);
-      await switchOf(list, '示例卡片').click(WITHOUT_SCROLLING);
-      await expect(switchOf(list, '示例卡片')).toHaveAttribute(
+      await switchOf(list, '卡片契约夹具').click(WITHOUT_SCROLLING);
+      await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute(
         'aria-checked',
         'false',
         PLUGIN_STATE_WAIT,
       );
-      await expect(rowOf(list, '示例卡片')).toContainText('安全模式');
+      await expect(rowOf(list, '卡片契约夹具')).toContainText('安全模式');
       expect(await readConfigFile(safe, 'plugins')).toMatchObject({
-        plugins: { [DEMO_CARDS_PLUGIN]: { enabled: false } },
+        plugins: { [TEST_CARDS_PLUGIN]: { enabled: false } },
       });
       await safe.stop();
 
       const normal = await startPluginsHost({ home });
       hosts.push(normal);
       const { list: restarted } = await openPluginsTab(page, normal);
-      await expect(rowOf(restarted, '示例卡片')).toContainText('已停用');
-      await expect(switchOf(restarted, '示例卡片')).toHaveAttribute('aria-checked', 'false');
+      await expect(rowOf(restarted, '卡片契约夹具')).toContainText('已停用');
+      await expect(switchOf(restarted, '卡片契约夹具')).toHaveAttribute('aria-checked', 'false');
     } finally {
       await Promise.all(hosts.map((started) => started.stop()));
       await rm(home, { recursive: true, force: true });

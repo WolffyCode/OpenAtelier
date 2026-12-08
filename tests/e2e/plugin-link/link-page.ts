@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { clientFrameSchema, type ClientFrame } from '@openatelier/sdk';
 import { connectProtocolClient, frameOf, type HostProcess } from '@openatelier/testkit/node';
-import { DEMO, type WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { CARDS, type WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
 /** 示例后台插件和卡片的 id。 */
 export const BACKEND_ID = 'alice.demo-backend';
@@ -48,7 +48,7 @@ export async function attachHost(page: Page, host: HostProcess): Promise<void> {
 
 /** 经外壳命令打开带 hostId 的计数卡，不给外壳增加专用入口。 */
 export async function placeCounter(workbench: WorkbenchPage, host: HostProcess, col: number) {
-  const { cardId } = await workbench.placeCard(DEMO.note, { col, row: 0, w: 10, h: 8 });
+  const { cardId } = await workbench.placeCard(CARDS.note, { col, row: 0, w: 10, h: 8 });
   await workbench.dispatchCanvas('addTab', {
     cardId,
     tab: { kind: 'content', component: COUNTER, params: { hostId: host.hostId } },

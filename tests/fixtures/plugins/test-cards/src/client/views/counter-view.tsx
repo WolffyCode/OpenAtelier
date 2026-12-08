@@ -14,7 +14,7 @@ export function CounterView(props: ViewProps<ModelHandleOf<typeof counterModel>>
   const text = useText(messages);
   return (
     <div className={styles.panel}>
-      <output className={styles.count} role={STATUS_ROLE} aria-label={text.counter}>
+      <output role={STATUS_ROLE} aria-label={text.counter}>
         {count}
       </output>
       <div className={styles.row}>
