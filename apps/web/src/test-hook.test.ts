@@ -24,7 +24,12 @@ import {
   type Context,
   type PickOptions,
 } from '@openatelier/sdk';
-import { createFakeFileService, installTestPlugins } from '@openatelier/testkit';
+import {
+  createFakeFileService,
+  createMemoryState,
+  createRecordingClipboard,
+  installTestPlugins,
+} from '@openatelier/testkit';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
@@ -100,6 +105,9 @@ async function setUp(options: { readonly isSettingsFixtureEnabled?: boolean } = 
     entries: { [`${HOME}/Developer/liwa`]: 'dir' },
   });
   root.provide('fs', files.proxy);
+  // 文件选择器还要插件状态和系统剪贴板：这里只看测试钩子，给内存里的就够
+  root.provide('state', createMemoryState());
+  root.provide('clipboard', createRecordingClipboard().clipboard);
   await installTestPlugins(runtime.installedPlugins, [
     { manifest: filePickerManifest, module: filePicker, role: 'builtin' },
   ]);

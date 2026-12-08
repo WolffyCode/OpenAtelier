@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { installPointerLog, SyncedMouse } from '../canvas-shell/synced-mouse.ts';
+import { installClipboardProbe } from '../clipboard-page.ts';
 import {
   connectHost,
   HOST_START_TIMEOUT_MS,
@@ -24,8 +25,10 @@ let projects: string;
 
 test.use({ locale: 'zh-CN' });
 
-test.beforeAll(async () => {
-  test.setTimeout(HOST_START_TIMEOUT_MS);
+// 每条用例起自己的 host：选择器记住的看法、大小、停在哪存在 host 上（需求 0116），共用一台就会带着上一条换的看法
+test.beforeEach(async () => {
+  const testInfo = test.info();
+  testInfo.setTimeout(testInfo.timeout + HOST_START_TIMEOUT_MS);
   host = await startPickerHost();
   const directory = join(host.userHome, 'projects');
   await mkdir(join(directory, 'alpha', 'inner'), { recursive: true });
@@ -38,7 +41,7 @@ test.beforeAll(async () => {
   projects = await realpath(directory);
 });
 
-test.afterAll(async () => {
+test.afterEach(async () => {
   await chmod(join(projects, 'locked'), OPEN_MODE);
   await host.stop();
 });
@@ -291,4 +294,42 @@ test('没有立即删除（需求 0071）：右键菜单里只有「移到废纸
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(option(page, 'kept')).toBeVisible();
   expect(await pathExists(join(projects, 'kept', 'inside'))).toBe(true);
+});
+
+test('右键「拷贝路径」：经模型命令写进系统剪贴板，就是这一项的完整路径，写在这次点击的任务里（需求 0116）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  await installClipboardProbe(page);
+  await openPicker(page);
+  const alpha = join(projects, 'alpha');
+  await option(page, 'alpha').click({ ...WITHOUT_SCROLLING, button: RIGHT_BUTTON });
+  await menuItem(page, '拷贝路径').click(WITHOUT_SCROLLING);
+  await expect(page.getByText('已拷贝路径')).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-clipboard-written', alpha);
+  await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
+  // WebKit 不能自动授予读剪贴板的权限：写进去的由上面的原生写入记录核对
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(alpha);
+  }
+});
+
+test('系统不让写剪贴板：提示路径没拷进剪贴板，不假报成功（需求 0116）', async ({ page }) => {
+  await openPicker(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new DOMException('测试平台拒绝', 'NotAllowedError')),
+      },
+    });
+  });
+  await option(page, 'alpha').click({ ...WITHOUT_SCROLLING, button: RIGHT_BUTTON });
+  await menuItem(page, '拷贝路径').click(WITHOUT_SCROLLING);
+  await expect(page.getByText('路径没拷进剪贴板')).toBeVisible();
+  await expect(page.getByText('已拷贝路径')).toHaveCount(0);
 });

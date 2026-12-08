@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./shared": "./src/shared/index.ts",
     ".": "./src/client/index.ts",
     "./plugin.json": "./plugin.json"
   },

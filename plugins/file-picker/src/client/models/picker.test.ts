@@ -1,6 +1,7 @@
-import { manyFiles } from '@openatelier/testkit';
+import { createMemoryState, manyFiles, type MemoryState } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { createPickerMemory, type PickerMemory } from './picker-memory.ts';
+import { RemoteError } from '@openatelier/sdk';
+import { lastDirectories, pickerPreferences, recentDirectories } from '../../shared/index.ts';
 import {
   DEV,
   HOME,
@@ -28,7 +29,7 @@ const ENTRIES = {
 
 function openPicker(
   options: Partial<PickOptions> = {},
-  setup: { readonly memory?: PickerMemory; readonly delayMs?: number } = {},
+  setup: { readonly state?: MemoryState; readonly delayMs?: number } = {},
 ) {
   return openWith(options, { ...setup, entries: ENTRIES });
 }
@@ -49,18 +50,18 @@ describe('打开时从哪开始', () => {
   });
 
   test('同一个 rememberKey、同一台电脑上次停在哪就从哪开始；换个 key 或电脑不算', async () => {
-    const memory = createPickerMemory();
-    const first = await openPicker({ rememberKey: 'tree', startPath: HOME }, { memory });
+    const state = createMemoryState();
+    const first = await openPicker({ rememberKey: 'tree', startPath: HOME }, { state });
     await settled(first.model, HOME);
     await first.model.dispatch('enter', { path: `${DEV}/liwa` });
     await settled(first.model, `${DEV}/liwa`);
     await first.model.dispatch('confirm', {});
 
-    const again = await openPicker({ rememberKey: 'tree', startPath: HOME }, { memory });
+    const again = await openPicker({ rememberKey: 'tree', startPath: HOME }, { state });
     await settled(again.model, `${DEV}/liwa`);
-    const otherKey = await openPicker({ rememberKey: 'skills', startPath: HOME }, { memory });
+    const otherKey = await openPicker({ rememberKey: 'skills', startPath: HOME }, { state });
     await settled(otherKey.model, HOME);
-    expect(memory.lastDirectory({ hostId: otherHostId, rememberKey: 'tree' })).toBeUndefined();
+    expect(state.get(lastDirectories)[otherHostId]).toBeUndefined();
   });
 });
 
@@ -195,8 +196,8 @@ describe('列表：排序、过滤、看法', () => {
   });
 
   test('改排序、显示隐藏文件、换看法；全局记住，下次打开照这个来', async () => {
-    const memory = createPickerMemory();
-    const { model } = await openPicker({ startPath: DEV }, { memory });
+    const state = createMemoryState();
+    const { model } = await openPicker({ startPath: DEV }, { state });
     await settled(model, DEV);
     await model.dispatch('setOrder', { order: { by: 'name', dir: 'desc' } });
     expect(names(model)).toEqual(['quartz', 'Locked', 'liwa', 'codex', 'todo.txt', 'notes.md']);
@@ -204,7 +205,7 @@ describe('列表：排序、过滤、看法', () => {
     expect(names(model)).toContain('.cache');
     await model.dispatch('setView', { view: 'icons' });
 
-    const next = await openPicker({ startPath: DEV }, { memory });
+    const next = await openPicker({ startPath: DEV }, { state });
     await settled(next.model, DEV);
     expect(next.model.getState()).toMatchObject({
       view: 'icons',
@@ -234,16 +235,16 @@ describe('列表：排序、过滤、看法', () => {
 
 describe('能不能选、交出去什么', () => {
   test('什么都没选时交出去的是当前目录；确认时交回结果、记下停在哪', async () => {
-    const memory = createPickerMemory();
+    const state = createMemoryState();
     const { model, resolved } = await openPicker(
       { startPath: DEV, rememberKey: 'tree' },
-      { memory },
+      { state },
     );
     await settled(model, DEV);
     expect(model.getState().target).toEqual({ paths: [DEV], isCurrentDirectory: true });
     expect(await model.dispatch('confirm', {})).toEqual({ status: 'confirmed' });
     expect(resolved).toEqual([{ hostId, paths: [DEV] }]);
-    expect(memory.lastDirectory({ hostId, rememberKey: 'tree' })).toBe(DEV);
+    expect(state.get(lastDirectories)[hostId]).toEqual({ tree: DEV });
   });
 
   test('disabled 里的路径看得见、点得开、不能选：主按钮不可点，写明原因，确认不做事', async () => {
@@ -302,5 +303,47 @@ describe('换电脑', () => {
     const state = await settled(free.model);
     expect(state.hostId).toBe(otherHostId);
     expect(state.listing.failure).toBe('unavailable');
+  });
+});
+
+describe('记忆在插件状态里（需求 0116）', () => {
+  test('记忆写不进去（本机后台没连上）不挡选择：照常交出结果，这次停在哪没记下', async () => {
+    const state = createMemoryState();
+    const { model, resolved } = await openPicker(
+      { startPath: DEV, rememberKey: 'tree' },
+      { state },
+    );
+    await settled(model, DEV);
+    state.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '本机的后台没连上' }));
+    expect(await model.dispatch('confirm', {})).toEqual({ status: 'confirmed' });
+    expect(resolved).toEqual([{ hostId, paths: [DEV] }]);
+    expect(state.get(lastDirectories)).toEqual({});
+  });
+
+  test('开着时状态有了新值：左栏最近使用和看法跟着换，正在看的目录不动', async () => {
+    const state = createMemoryState();
+    const { model } = await openPicker({ startPath: DEV }, { state });
+    await settled(model, DEV);
+    const liwa = { path: `${DEV}/liwa`, name: 'liwa' };
+    state.write(recentDirectories, {
+      [hostId]: [liwa],
+      [otherHostId]: [{ path: HOME, name: 'tester' }],
+    });
+    state.write(pickerPreferences, {
+      view: 'columns',
+      order: { by: 'name', dir: 'desc' },
+      shouldShowHidden: true,
+      size: { width: 900, height: 600 },
+    });
+    state.write(lastDirectories, { [hostId]: { tree: HOME } });
+    expect(model.getState()).toMatchObject({
+      recents: [liwa],
+      view: 'columns',
+      order: { by: 'name', dir: 'desc' },
+      shouldShowHidden: true,
+      size: { width: 900, height: 600 },
+      listing: { path: DEV },
+    });
+    expect(names(model)).toContain('.cache');
   });
 });

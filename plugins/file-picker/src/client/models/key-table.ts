@@ -6,9 +6,7 @@ import {
   type KeyPress,
   type PickMode,
 } from '@openatelier/sdk';
-
-/** 三种看法：图标、列表、分栏，跟访达的 ⌘1 ⌘2 ⌘3 一样。 */
-export type PickerView = 'icons' | 'list' | 'columns';
+import type { PickerView } from '../../shared/index.ts';
 
 /** 同一个键做什么，要看现在是哪种看法、哪种用法。 */
 export interface PickerKeyContext {
