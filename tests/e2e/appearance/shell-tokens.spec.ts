@@ -1,4 +1,4 @@
-// 外壳、菜单、设置页、示例卡片的样式都跟着外观走（需求 0105）：接真 host 进程，数据目录是临时的
+// 外壳、菜单、设置页、卡片夹具的样式都跟着外观走（需求 0105）：接真 host 进程，数据目录是临时的
 import { expect, test, type Page } from '@playwright/test';
 import { THEME_COLOR_NAMES } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
@@ -57,9 +57,9 @@ async function expectAppearance(page: Page, expected: { scheme: string; uiFontSi
  */
 async function visitScenes(page: Page, inspect: (scene: string) => Promise<void>): Promise<void> {
   const workbench = new WorkbenchPage(page);
-  const links = await workbench.placeCard('alice.demo-cards/links', LINKS_RECT);
-  const note = await workbench.placeCard('alice.demo-cards/note', NOTE_RECT);
-  await workbench.placeCard('alice.demo-cards/counter', COUNTER_RECT);
+  const links = await workbench.placeCard('alice.test-cards/links', LINKS_RECT);
+  const note = await workbench.placeCard('alice.test-cards/note', NOTE_RECT);
+  await workbench.placeCard('alice.test-cards/counter', COUNTER_RECT);
   await workbench
     .card(links.cardId)
     .getByRole('button', { name: LINK_TITLE, exact: true })
@@ -251,7 +251,7 @@ function clippedTexts(page: Page): Promise<string[]> {
   }, CLIP_PROBE);
 }
 
-test('浅色：外壳、菜单、联动、设置页、示例卡片的颜色都来自主题令牌，没有写死的残留', async ({
+test('浅色：外壳、菜单、联动、设置页、卡片夹具的颜色都来自主题令牌，没有写死的残留', async ({
   page,
 }) => {
   await writeConfigFile(host, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
@@ -267,7 +267,7 @@ test('浅色：外壳、菜单、联动、设置页、示例卡片的颜色都�
 });
 
 for (const uiFontSize of [SMALLEST_UI_FONT_SIZE, LARGEST_UI_FONT_SIZE]) {
-  test(`界面字号 ${uiFontSize}：外壳、菜单、联动、设置页、示例卡片里的字都不被切`, async ({
+  test(`界面字号 ${uiFontSize}：外壳、菜单、联动、设置页、卡片夹具里的字都不被切`, async ({
     page,
   }) => {
     await writeConfigFile(

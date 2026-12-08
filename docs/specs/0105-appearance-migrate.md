@@ -5,7 +5,7 @@
 
 ## 背景
 
-需求 0103 做了外观的令牌、两套主题和运行时：配置一改，`:root` 上的颜色、字号、行高整套换掉。可外壳（`packages/workbench`）、公共件（`packages/ui`）、系统设置页签（`plugins/settings` 的 `settings-views.module.css`）和示例卡片（`tests/fixtures/plugins/demo-cards`）的样式里还写死着约 150 处颜色和字号：切到浅色，右键菜单、代码块、窄条按钮、设置页的面板这些地方还是深色的值；调界面字号，写死字号的地方不跟着变，写死行高的按钮、菜单项在字号大时会切字。
+需求 0103 做了外观的令牌、两套主题和运行时：配置一改，`:root` 上的颜色、字号、行高整套换掉。可外壳（`packages/workbench`）、公共件（`packages/ui`）、系统设置页签（`plugins/settings` 的 `settings-views.module.css`）和示例卡片（`tests/fixtures/plugins/test-cards`）的样式里还写死着约 150 处颜色和字号：切到浅色，右键菜单、代码块、窄条按钮、设置页的面板这些地方还是深色的值；调界面字号，写死字号的地方不跟着变，写死行高的按钮、菜单项在字号大时会切字。
 
 这一份把这几块写死的值按 0103 的令牌收干净，深色下颜色不变。对话树、目录树、对话卡、文件选择器等插件的写死值由它们各自的线收，不在这一份里。
 
@@ -18,7 +18,7 @@
 
 ## 验收标准
 
-- [x] 外壳（`packages/workbench`）、`packages/ui`、系统设置页签（`plugins/settings` 的 `settings-views.module.css`）、示例卡片（`tests/fixtures/plugins/demo-cards`）的样式里没有写死的颜色和字号了，`pnpm check:style-tokens` 通过；这几块的文件用 `pnpm check:style-tokens --lower-baseline` 从基线表 `scripts/style-tokens-baseline.json` 里删掉。确实不该跟主题、字号变的地方（图形里的字、遮罩）用门禁的放行注释写明理由。
+- [x] 外壳（`packages/workbench`）、`packages/ui`、系统设置页签（`plugins/settings` 的 `settings-views.module.css`）、示例卡片（`tests/fixtures/plugins/test-cards`）的样式里没有写死的颜色和字号了，`pnpm check:style-tokens` 通过；这几块的文件用 `pnpm check:style-tokens --lower-baseline` 从基线表 `scripts/style-tokens-baseline.json` 里删掉。确实不该跟主题、字号变的地方（图形里的字、遮罩）用门禁的放行注释写明理由。
 - [x] 深色下看起来跟原来一样：同一组场景（画布上几张卡、连线、右键菜单、联动面板、空白页签的宫格、设置页各页签和搜索），改之前和改之后每个看得见的元素算出来的颜色、背景、边框、描边、阴影都一样；不一样的只有下面「已定的默认」里列出的几处。
 - [x] 浅色下没有残留：切到浅色后，外壳、菜单、设置页和示例卡片里每个看得见的元素，不透明的文字色、背景色、边框色、描边色都来自主题的颜色令牌（直接用，或者由令牌混出来），对不上的报出元素和值。
 - [x] 原来写死 `#3574f0` 的三种用途分开：菜单和列表里键盘高亮那一项用 `select`，压在上面的字和图标用 `on-select`；未读点和右键对着的那圈线用 `project`；主按钮用 `accent`。

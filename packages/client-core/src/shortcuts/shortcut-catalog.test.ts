@@ -126,20 +126,20 @@ describe('快捷键清单（需求 0048）', () => {
 
   test('组件没起名字：用指向它的卡片类型的名字，也没有就用 id', () => {
     const { catalog, components, cardTypes } = setUp();
-    components.register(component('alice.demo-cards/counter'));
-    components.register(component('alice.demo-cards/loose'));
+    components.register(component('alice.req-board/kanban'));
+    components.register(component('alice.req-board/loose'));
     cardTypes.register(
       defineCardType({
-        id: 'alice.demo-cards/counter',
-        title: '计数器',
+        id: 'alice.req-board/kanban',
+        title: '看板',
         icon: 'calculator',
         color: 'blue',
         defaultSize: { w: 6, h: 4 },
-        component: 'alice.demo-cards/counter',
+        component: 'alice.req-board/kanban',
       }),
     );
     const titles = catalog.list().map((group) => group.title);
-    expect(titles.slice(1)).toEqual(['计数器', 'alice.demo-cards/loose']);
+    expect(titles.slice(1)).toEqual(['看板', 'alice.req-board/loose']);
   });
 
   test('装上、卸掉组件和弹层、补上卡片类型都通知订阅者；没变时两次拿到同一个数组', async () => {

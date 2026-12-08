@@ -158,7 +158,7 @@ pushAside(moving: PlacedCard, others: readonly PlacedCard[]): PushResult
 
 ### 包里放什么
 
-跟 0002 一样，没有新包：挤占和坐标换算在 `client-core`，界面在 `workbench`，示例卡片的 `defaultSize` 在 `tests/fixtures/plugins/demo-cards`。
+跟 0002 一样，没有新包：挤占和坐标换算在 `client-core`，界面在 `workbench`，示例卡片的 `defaultSize` 在 `tests/fixtures/plugins/test-cards`。
 
 ### 考虑过但没选的
 

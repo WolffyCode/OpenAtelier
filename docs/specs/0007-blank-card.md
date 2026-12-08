@@ -117,12 +117,12 @@ type TabState =
 
 ```ts
 const noteCard = defineCardType({
-  id: 'openatelier.demo/note',
+  id: 'alice.test-cards/note',
   title: text.ref('note'),
   icon: 'sticky-note',
   color: 'yellow',
   defaultSize: { w: 8, h: 8 },
-  component: 'openatelier.demo/note',
+  component: 'alice.test-cards/note',
 });
 ```
 
@@ -168,7 +168,7 @@ const noteCard = defineCardType({
 | 标题栏右键：「新增页签」加组件的菜单项，不再列卡片类型                    | `card-frame.test.tsx`「右键标题栏：菜单里是「新增页签」…」「当前页签的组件没加菜单项时…」、`tabs.spec.ts`「标题栏右键菜单：「新增页签」…」                                                                                                                                                                                                                                    |
 | 没有卡片类型时照样能新增，空白页签里写「还没有可用的卡片」                | `canvas-view.test.tsx`「一种卡片类型都没登记时照样能新增…」、`card/blank-tab.test.tsx`「一种卡片类型都没登记时…」                                                                                                                                                                                                                                                             |
 | 页签上显示「新页签」和宫格图标                                            | `blank-tab.test.tsx`「页签上显示「新页签」和宫格图标」、`cards.spec.ts`（标题栏写着「新页签」）、`tabs.spec.ts`（选中的页签 title 是「新页签」）                                                                                                                                                                                                                              |
-| 宫格：每种卡片类型一格，颜色、图标、名字，按 id 排，不写死                | `blank-tab.test.tsx`「每种已登记的卡片类型一格…」（核对底色就是主题 token 的色值）、`tests/e2e/canvas-shell/demo-cards.spec.ts`「测试构建里装着示例卡片和测试钩子」、`locale.spec.ts` 英文那条                                                                                                                                                                                |
+| 宫格：每种卡片类型一格，颜色、图标、名字，按 id 排，不写死                | `blank-tab.test.tsx`「每种已登记的卡片类型一格…」（核对底色就是主题 token 的色值）、`tests/e2e/canvas-shell/card-contracts.spec.ts`「测试构建里装着卡片夹具和测试钩子」、`locale.spec.ts` 英文那条                                                                                                                                                                            |
 | 名字放不下显示省略号，悬停显示完整名字                                    | `blank-tab.test.tsx`「名字一行放不下时末尾显示省略号…」                                                                                                                                                                                                                                                                                                                       |
 | 按宽度换行、居中，放不下竖着滚，缩放后重排                                | `blank-tab.test.tsx`「按内容区的宽度换行、整体居中…」                                                                                                                                                                                                                                                                                                                         |
 | 悬停效果；Tab 移动焦点，回车、空格等于点                                  | `blank-tab.test.tsx`「用 Tab 键一格一格移动焦点…」；悬停效果在开发服务器上用 Playwright 截图亲眼看过（方块上浮、格子底色变亮、名字变白）                                                                                                                                                                                                                                      |
@@ -176,5 +176,5 @@ const noteCard = defineCardType({
 | 卡片类型登记、撤销时宫格跟着变                                            | `blank-tab.test.tsx`「有卡片类型登记或撤销时…」                                                                                                                                                                                                                                                                                                                               |
 | 空白页签能切换、关闭不确认、拖出成卡、拖进别的卡合并、调顺序；没有模型    | `tabs.spec.ts`「空白页签跟别的页签一样：拖出来变成一张卡，拖进别的卡合并，关掉不用确认」、`blank-tab.test.tsx`「空白页签没有模型；关掉它不用确认」、`workbench-runtime.test.ts`「在卡里加空白页签：切过去，不建模型」；切换、调顺序走的是跟内容页签同一套页签条代码（`tabs.spec.ts` 原有用例）                                                                                |
 | 卡片类型多一个必填 `color`，不在那组里就报错                              | `packages/sdk/src/sdk.test.ts`「颜色不在那几种里时报错」；漏写时类型检查不过（`pnpm check` 的「类型」）                                                                                                                                                                                                                                                                       |
-| 示例卡片各配一种颜色，互不相同                                            | `tests/fixtures/plugins/demo-cards/src/client/components.ts`：便签黄、计数器蓝、出错卡红、建不起来的卡棕                                                                                                                                                                                                                                                                      |
+| 示例卡片各配一种颜色，互不相同                                            | `tests/fixtures/plugins/test-cards/src/client/components.ts`：便签黄、计数器蓝、出错卡红、建不起来的卡棕                                                                                                                                                                                                                                                                      |
 | 新文案中英文都有，旧文案删掉                                              | `locale.spec.ts` 中英文两条、`card-frame.test.tsx`；旧的键从 `workbench/src/messages.ts` 删掉后 `pnpm check` 的类型检查保证没人再用                                                                                                                                                                                                                                           |

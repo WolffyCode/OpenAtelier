@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestStorageHook } from '@openatelier/testkit';
-import { DEMO, WorkbenchPage, type GridRect } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WorkbenchPage, type GridRect } from '../canvas-shell/workbench-page.ts';
 
 /** 存储里此刻的原始内容，连同隔离表。 */
 type StorageDump = Awaited<ReturnType<TestStorageHook['dump']>>;
@@ -23,8 +23,8 @@ const DATABASE_NAME = 'openatelier-workbench';
 const STASH_KEY = `${DATABASE_NAME}:unsaved`;
 const BROADCAST_BARRIER = 'openatelier-e2e/barrier';
 const BROADCAST_RECORD = 'openatelierE2eBroadcasts';
-// 示例卡片的便签、计数器的 persistedVersion
-const DEMO_PERSISTED_VERSION = 1;
+// 卡片夹具的便签、计数器的 persistedVersion
+const FIXTURE_PERSISTED_VERSION = 1;
 // 种进存储的 meta 用的写入权编号：比页面拿到编辑权后的编号（至少是 1）小，
 // 种完到刷新之间旧页面万一还要写，核对编号就写不进去，种好的数据不会被它盖掉
 const SEED_EPOCH = 0;
@@ -67,7 +67,7 @@ interface TabLocation {
   readonly canvasId: string;
 }
 
-/** 一个内容页签，组件 id 跟示例卡片的卡片类型 id 一样（见 {@link DEMO}）。 */
+/** 一个内容页签，组件 id 跟卡片夹具的卡片类型 id 一样（见 {@link CARDS}）。 */
 export function contentTab(id: string, component: string): SeedTab {
   return { id, kind: 'content', component, params: {} };
 }
@@ -111,15 +111,15 @@ export function metaRecord(
 export function noteState(at: TabLocation, text: string): SeedTabState {
   return {
     ...at,
-    component: DEMO.note,
-    version: DEMO_PERSISTED_VERSION,
+    component: CARDS.note,
+    version: FIXTURE_PERSISTED_VERSION,
     state: { draft: text, saved: text },
   };
 }
 
 /** 计数器存下来的数字。 */
 export function counterState(at: TabLocation, count: number): SeedTabState {
-  return { ...at, component: DEMO.counter, version: DEMO_PERSISTED_VERSION, state: { count } };
+  return { ...at, component: CARDS.counter, version: FIXTURE_PERSISTED_VERSION, state: { count } };
 }
 
 /** 把几条记录拼成要种进存储的三张表；`meta` 不给就是没有那一条。 */

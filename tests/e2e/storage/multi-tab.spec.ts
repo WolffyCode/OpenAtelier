@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { counterState, EDITING, StoragePage, storedTabState } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -17,7 +17,7 @@ const ALWAYS = 1000;
 async function openTwoTabs(page: Page) {
   const first = new StoragePage(page);
   await first.open();
-  const counter = await first.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+  const counter = await first.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
   await first.dispatchTab(counter.tabId, 'increment', {});
   await first.settle();
   const second = await first.openAnotherTab();
@@ -30,12 +30,12 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
   }) => {
     const first = new StoragePage(page);
     await first.open();
-    const note = await first.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    const note = await first.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
     await first.dispatchTab(note.tabId, 'write', { text: '第一个标签页写的' });
     await first.dispatchTab(note.tabId, 'save', {});
     await first.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
     await expect.poll(async () => (await first.canvas()).cards).toEqual([]);
-    const elsewhere = await first.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const elsewhere = await first.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
     await first.railButton('主页').click(WITHOUT_SCROLLING);
     await expect(first.noteBox(note.cardId)).toBeVisible();
     await first.settle();

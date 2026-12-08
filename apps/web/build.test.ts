@@ -7,9 +7,11 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
-// 示例卡片包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
-const DEMO_MARKER = 'alice.demo-cards';
-const DEMO_SETTINGS_MARKER = 'alice.demo-settings/single-tab';
+// 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
+const CARD_FIXTURE_MARKER = 'alice.test-cards';
+const TEST_SETTINGS_MARKER = 'alice.test-settings/single-tab';
+// 后台示例也只经测试构建的插件表装：开发页面不再带它
+const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
 // 对话插件（对话树、对话卡）、目录树、系统的设置页签是产品本身，正式构建里也要装
 const PRODUCT_MARKERS = [
@@ -31,7 +33,7 @@ interface BuiltPage {
   readonly html: string;
 }
 
-async function buildPage(mode: 'production' | 'test'): Promise<BuiltPage> {
+async function buildPage(mode: 'production' | 'test' | 'development'): Promise<BuiltPage> {
   const outDir = await mkdtemp(join(tmpdir(), `openatelier-web-${mode}-`));
   outDirs.push(outDir);
   await build({
@@ -53,12 +55,13 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里有对话插件、目录树和系统的设置页签，没有示例卡片、示例设置页签和测试钩子的代码', async () => {
+  test('正式构建的产物里有对话插件、目录树和系统的设置页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
     const { bundle, html } = await buildPage('production');
     for (const marker of PRODUCT_MARKERS) {
       expect(bundle).toContain(marker);
     }
-    expect(bundle).not.toContain(DEMO_MARKER);
+    expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
+    expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
     expect(bundle).not.toContain(TEST_HOOK_MARKER);
     // 首屏脚本（需求 0103）：<head> 里头一个，在样式和主脚本之前；里面带着贴样式的函数，不引用打包出来的模块
     const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
@@ -77,10 +80,19 @@ describe('浏览器端页面的构建', () => {
   });
 
   // 反过来守住上面那条：测试构建里找得到，说明这两个标记确实能认出它们
-  test('测试构建的产物里有示例卡片、示例设置页签和测试钩子的代码', async () => {
+  test('测试构建的产物里有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
     const { bundle } = await buildPage('test');
-    expect(bundle).toContain(DEMO_MARKER);
-    expect(bundle).toContain(DEMO_SETTINGS_MARKER);
+    expect(bundle).toContain(CARD_FIXTURE_MARKER);
+    expect(bundle).toContain(TEST_SETTINGS_MARKER);
     expect(bundle).toContain(TEST_HOOK_MARKER);
+    expect(bundle).toContain(DEMO_BACKEND_MARKER);
+  });
+
+  // 测试构建的插件表只为验收公共机制存在（需求 0114），开发页面只显示产品
+  test('开发构建不装测试构建的插件表：没有卡片夹具、设置夹具和后台示例', async () => {
+    const { bundle } = await buildPage('development');
+    expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
+    expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
+    expect(bundle).not.toContain(DEMO_BACKEND_MARKER);
   });
 });

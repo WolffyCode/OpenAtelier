@@ -51,7 +51,7 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
-  // 有了 host 之后改成每个 worker 起一个真实 host 的夹具；现在先用浏览器端的测试构建（带示例卡片和测试钩子）
+  // 有了 host 之后改成每个 worker 起一个真实 host 的夹具；现在先用浏览器端的测试构建（带契约夹具和测试钩子）
   webServer: {
     command: `pnpm --filter @openatelier/web run build:test && pnpm --filter @openatelier/web run preview --host 127.0.0.1 --port ${e2ePort} --strictPort`,
     url: baseUrl,

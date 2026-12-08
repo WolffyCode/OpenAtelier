@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARDS, CARD_GRID_NAMES, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 示例卡片的默认大小都是 8 列 × 8 行；最小尺寸 4 × 3
+// 卡片夹具的默认大小都是 8 列 × 8 行；最小尺寸 4 × 3
 const SETTLE_FRAMES = 30;
 // 卡摆在小数像素上，逐帧量到的左边缘跟算出来的差不到一个多像素
 const FRAME_TOLERANCE_PX = 1.5;
@@ -49,7 +49,7 @@ test.describe('卡片：右键新增', () => {
     await expect(workbench.cardTypeGrid(blank.id).getByRole('button')).toHaveText(CARD_GRID_NAMES);
     await workbench.chooseCardType(blank.id, '计数器');
     expect((await workbench.cardState(blank.id)).tabs).toEqual([
-      { id: blank.activeTabId, kind: 'content', component: DEMO.counter, params: {} },
+      { id: blank.activeTabId, kind: 'content', component: CARDS.counter, params: {} },
     ]);
     expect(await workbench.rectOf(blank.id)).toMatchObject({ w: 8, h: 8 });
     await expect(page.getByRole('status', { name: '计数器' })).toHaveText('0');
@@ -60,8 +60,8 @@ test.describe('卡片：右键新增', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const left = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const right = await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     const cardId = await workbench.createCardByRightClick({ col: 10, row: 2 }, '便签');
     expect(await workbench.rectOf(cardId)).toEqual({ col: 10, row: 2, w: 8, h: 8 });
     await workbench.expectCardAt(cardId, { col: 10, row: 2, w: 8, h: 8 });
@@ -73,7 +73,7 @@ test.describe('卡片：右键新增', () => {
   test('右键新建：底边放不下时整张卡往上挪，不越出画布', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
     const cardId = await workbench.createCardByRightClick({ col: 10, row: 12 }, '便签');
     expect(await workbench.rectOf(cardId)).toEqual({ col: 10, row: 8, w: 8, h: 8 });
     await workbench.expectCardAt(cardId, { col: 10, row: 8, w: 8, h: 8 });
@@ -82,9 +82,9 @@ test.describe('卡片：右键新增', () => {
   test('右键新建：新卡压住的卡向右让开，刚好让到不重叠，连锁让下去', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const first = await workbench.placeCard(DEMO.note, { col: 4, row: 0, w: 8, h: 6 });
-    const second = await workbench.placeCard(DEMO.counter, { col: 12, row: 0, w: 8, h: 6 });
-    const below = await workbench.placeCard(DEMO.counter, { col: 0, row: 10, w: 4, h: 4 });
+    const first = await workbench.placeCard(CARDS.note, { col: 4, row: 0, w: 8, h: 6 });
+    const second = await workbench.placeCard(CARDS.counter, { col: 12, row: 0, w: 8, h: 6 });
+    const below = await workbench.placeCard(CARDS.counter, { col: 0, row: 10, w: 4, h: 4 });
     const cardId = await workbench.createCardByRightClick({ col: 2, row: 0 }, '计数器');
     expect(await workbench.rectOf(cardId)).toEqual({ col: 2, row: 0, w: 8, h: 8 });
     // 新卡占到第 10 列，第一张让到第 10 列；它又压住第二张，第二张让到第 18 列
@@ -102,10 +102,10 @@ test.describe('卡片：右键新增', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const first = await workbench.createCard(DEMO.note);
+    const first = await workbench.createCard(CARDS.note);
     expect(await workbench.rectOf(first.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 8 });
     await workbench.expectCardAt(first.cardId, { col: 0, row: 0, w: 8, h: 8 });
-    const second = await workbench.createCard(DEMO.counter);
+    const second = await workbench.createCard(CARDS.counter);
     expect(await workbench.rectOf(second.cardId)).toEqual({ col: 0, row: 8, w: 8, h: 8 });
     expect(await workbench.rectOf(first.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 8 });
     await workbench.expectNoOverlap();
@@ -114,8 +114,8 @@ test.describe('卡片：右键新增', () => {
   test('右键点在卡片上不弹「新增卡片」', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench
       .card(note.cardId)
       .getByRole('textbox')
@@ -128,8 +128,8 @@ test.describe('卡片：移动和挤占', () => {
   test('拖标题栏：移动不到 4 像素不算拖；拖动中显示落点预览，松手挪到落点', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const counter = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const card = workbench.card(counter.cardId);
     const grab = await workbench.grabPoint(counter.cardId);
     await workbench.mouse.move(grab.x, grab.y);
@@ -162,10 +162,10 @@ test.describe('卡片：移动和挤占', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const moving = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const middle = await workbench.placeCard(DEMO.counter, { col: 9, row: 0, w: 8, h: 6 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 18, row: 0, w: 8, h: 6 });
-    const below = await workbench.placeCard(DEMO.counter, { col: 0, row: 8, w: 8, h: 6 });
+    const moving = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const middle = await workbench.placeCard(CARDS.counter, { col: 9, row: 0, w: 8, h: 6 });
+    const right = await workbench.placeCard(CARDS.counter, { col: 18, row: 0, w: 8, h: 6 });
+    const below = await workbench.placeCard(CARDS.counter, { col: 0, row: 8, w: 8, h: 6 });
     await workbench.recordTransitions();
     const grab = await workbench.grabPoint(moving.cardId);
     // 插到中间那张右边：放在第 17 列，压到右边那张，它往右让到第 25 列
@@ -201,13 +201,13 @@ test.describe('卡片：移动和挤占', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const size = { w: 8, h: 6 };
-    const a = await workbench.placeCard(DEMO.note, { col: 0, row: 0, ...size });
-    const b = await workbench.placeCard(DEMO.note, { col: 8, row: 0, ...size });
-    const c = await workbench.placeCard(DEMO.note, { col: 16, row: 0, ...size });
-    const d = await workbench.placeCard(DEMO.note, { col: 24, row: 0, ...size });
-    const e = await workbench.placeCard(DEMO.counter, { col: 0, row: 8, ...size });
-    const f = await workbench.placeCard(DEMO.counter, { col: 8, row: 8, ...size });
-    const g = await workbench.placeCard(DEMO.counter, { col: 16, row: 8, ...size });
+    const a = await workbench.placeCard(CARDS.note, { col: 0, row: 0, ...size });
+    const b = await workbench.placeCard(CARDS.note, { col: 8, row: 0, ...size });
+    const c = await workbench.placeCard(CARDS.note, { col: 16, row: 0, ...size });
+    const d = await workbench.placeCard(CARDS.note, { col: 24, row: 0, ...size });
+    const e = await workbench.placeCard(CARDS.counter, { col: 0, row: 8, ...size });
+    const f = await workbench.placeCard(CARDS.counter, { col: 8, row: 8, ...size });
+    const g = await workbench.placeCard(CARDS.counter, { col: 16, row: 8, ...size });
     const grab = await workbench.grabPoint(b.cardId);
     const seam = await workbench.seamPoint(e.cardId, 'left');
     await workbench.liftAndMoveTo(grab, seam);
@@ -233,8 +233,8 @@ test.describe('卡片：移动和挤占', () => {
   test('一列上下两张：下面那张拖到上面那张顶上的缝里，两张换位', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const upper = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const lower = await workbench.placeCard(DEMO.counter, { col: 0, row: 6, w: 8, h: 6 });
+    const upper = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const lower = await workbench.placeCard(CARDS.counter, { col: 0, row: 6, w: 8, h: 6 });
     const grab = await workbench.grabPoint(lower.cardId);
     const seam = await workbench.seamPoint(upper.cardId, 'top');
     await workbench.liftAndMoveTo(grab, seam);
@@ -248,9 +248,9 @@ test.describe('卡片：移动和挤占', () => {
   test('拖动中按 Esc 取消：让位的卡全部回到原位，模型不变', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const moving = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const middle = await workbench.placeCard(DEMO.counter, { col: 9, row: 0, w: 8, h: 6 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 18, row: 0, w: 8, h: 6 });
+    const moving = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const middle = await workbench.placeCard(CARDS.counter, { col: 9, row: 0, w: 8, h: 6 });
+    const right = await workbench.placeCard(CARDS.counter, { col: 18, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(moving.cardId);
     const seam = await workbench.seamPoint(middle.cardId, 'right');
     await workbench.liftAndMoveTo(grab, seam);
@@ -273,8 +273,8 @@ test.describe('卡片：移动和挤占', () => {
   test('松手后卡直接停在落点，不先闪回拿起时的位置', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.counter, { col: 3, row: 3, w: 8, h: 5 });
-    await workbench.placeCard(DEMO.note, { col: 20, row: 0, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.counter, { col: 3, row: 3, w: 8, h: 5 });
+    await workbench.placeCard(CARDS.note, { col: 20, row: 0, w: 8, h: 6 });
     const landedRect = { col: 7, row: 3, w: 8, h: 5 };
     const grab = await workbench.grabPoint(card.cardId);
     const { colPx } = await workbench.cellSize();
@@ -298,8 +298,8 @@ test.describe('卡片：移动和挤占', () => {
   test('移动：拖到画布区右边缘停留约半秒，画布自动往右滚', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const counter = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 6, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 6, h: 6 });
     const area = await workbench.areaBox();
     const grab = await workbench.grabPoint(counter.cardId);
     await workbench.recordEdgeScroll();
@@ -328,8 +328,8 @@ test.describe('卡片：移动和挤占', () => {
   test('移动：拖到画布区左边缘停留约半秒，画布自动往左滚', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const counter = await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const { colPx } = await workbench.cellSize();
     await workbench.scrollTo(20 * colPx);
     const startScroll = await workbench.settledScrollLeft();
@@ -363,8 +363,8 @@ test.describe('卡片：不重叠', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const first = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 8 });
-    const second = await workbench.placeCard(DEMO.counter, { col: 9, row: 0, w: 8, h: 8 });
+    const first = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 8 });
+    const second = await workbench.placeCard(CARDS.counter, { col: 9, row: 0, w: 8, h: 8 });
     // 右键点在空白处，新卡紧贴着已有的卡
     const third = await workbench.createCardByRightClick({ col: 17, row: 2 }, '计数器');
     await workbench.expectNoOverlap();
@@ -376,7 +376,7 @@ test.describe('卡片：不重叠', () => {
     await workbench.drag(handle, await workbench.gridPoint({ col: 14, row: 4 }));
     await workbench.expectNoOverlap();
     // 拖出页签变新卡
-    const extraTabId = await workbench.addTab(second.cardId, DEMO.note);
+    const extraTabId = await workbench.addTab(second.cardId, CARDS.note);
     await workbench.drag(
       await workbench.centerOf(workbench.tabButton(extraTabId)),
       await workbench.cellCenter({ col: 1, row: 10 }),
@@ -410,10 +410,10 @@ test.describe('卡片：合并还是插进去', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const targetRect = { col: 0, row: 0, w: 10, h: 6 };
-    const target = await workbench.placeCard(DEMO.counter, targetRect);
-    const source = await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 10, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 0, row: 8, w: 6, h: 6 });
-    const secondTabId = await workbench.addTab(source.cardId, DEMO.counter);
+    const target = await workbench.placeCard(CARDS.counter, targetRect);
+    const source = await workbench.placeCard(CARDS.note, { col: 12, row: 0, w: 10, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 0, row: 8, w: 6, h: 6 });
+    const secondTabId = await workbench.addTab(source.cardId, CARDS.counter);
     await workbench.dispatchTab(secondTabId, 'increment', {});
     // 被拖的卡当前页签切回便签：合并后目标卡的当前页签要变成它
     await workbench.dispatchCanvas('activateTab', { tabId: source.tabId });
@@ -446,9 +446,9 @@ test.describe('卡片：合并还是插进去', () => {
   test('排到最前：最后一张插到第一张左边那道缝，这一排的卡依次让一格', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const first = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const second = await workbench.placeCard(DEMO.counter, { col: 8, row: 0, w: 8, h: 6 });
-    const mover = await workbench.placeCard(DEMO.note, { col: 16, row: 0, w: 6, h: 6 });
+    const first = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const second = await workbench.placeCard(CARDS.counter, { col: 8, row: 0, w: 8, h: 6 });
+    const mover = await workbench.placeCard(CARDS.note, { col: 16, row: 0, w: 6, h: 6 });
     const grab = await workbench.grabPoint(mover.cardId);
     const seam = await workbench.seamPoint(first.cardId, 'left');
     await workbench.liftAndMoveTo(grab, seam);
@@ -464,8 +464,8 @@ test.describe('卡片：合并还是插进去', () => {
   test('空白处落点压到别的卡：吸到附近放得下的地方，谁都不挤', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 6, h: 6 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const left = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 6, h: 6 });
+    const right = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const { colPx } = await workbench.cellSize();
     const grab = await workbench.grabPoint(left.cardId);
     await workbench.mouse.move(grab.x, grab.y);
@@ -484,8 +484,8 @@ test.describe('卡片：缩放', () => {
   test('拖右边只动右边，伸进邻居就把它往右挤开', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const left = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const right = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const before = await workbench.boxOf(workbench.card(left.cardId));
     const handle = await workbench.centerOf(workbench.resizeHandle(left.cardId, 'e'));
     const target = await workbench.gridPoint({ col: 14, row: 3 });
@@ -510,9 +510,9 @@ test.describe('卡片：缩放', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const far = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 6, h: 6 });
-    const near = await workbench.placeCard(DEMO.counter, { col: 6, row: 0, w: 6, h: 6 });
-    const grower = await workbench.placeCard(DEMO.note, { col: 12, row: 0, w: 6, h: 6 });
+    const far = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 6, h: 6 });
+    const near = await workbench.placeCard(CARDS.counter, { col: 6, row: 0, w: 6, h: 6 });
+    const grower = await workbench.placeCard(CARDS.note, { col: 12, row: 0, w: 6, h: 6 });
     const west = await workbench.centerOf(workbench.resizeHandle(grower.cardId, 'w'));
     const area = await workbench.areaBox();
     await workbench.drag(west, { x: area.x + 10, y: west.y });
@@ -528,8 +528,8 @@ test.describe('卡片：缩放', () => {
   test('拖下边、左边：只沿那条边伸缩，缩到最小 4 列 × 3 行就停', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 10, h: 8 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 10, h: 8 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     const south = await workbench.centerOf(workbench.resizeHandle(card.cardId, 's'));
     const aboveTop = await workbench.gridPoint({ col: 5, row: 1 });
     await workbench.drag(south, { x: south.x, y: aboveTop.y });
@@ -547,8 +547,8 @@ test.describe('卡片：缩放', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 24, row: 0, w: 6, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 24, row: 0, w: 6, h: 6 });
     const before = await workbench.boxOf(workbench.card(card.cardId));
     const corner = await workbench.centerOf(workbench.resizeHandle(card.cardId, 'se'));
     // 指针沿着卡的对角线拖到原来的 1.5 倍：宽高差 4 像素才到格线，看得出没有一格一格跳
@@ -572,8 +572,8 @@ test.describe('卡片：缩放', () => {
   test('拖角：长宽比还是原来的，横着伸进邻居就把它挤开', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
-    const neighbor = await workbench.placeCard(DEMO.counter, { col: 14, row: 0, w: 6, h: 16 });
+    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 8, h: 6 });
+    const neighbor = await workbench.placeCard(CARDS.counter, { col: 14, row: 0, w: 6, h: 16 });
     const before = await workbench.boxOf(workbench.card(card.cardId));
     const corner = await workbench.centerOf(workbench.resizeHandle(card.cardId, 'se'));
     await workbench.mouse.move(corner.x, corner.y);
@@ -595,8 +595,8 @@ test.describe('卡片：缩放', () => {
   test('拖左边越过画布左边时停在画布边上', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 8, w: 6, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 8, w: 6, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     const west = await workbench.centerOf(workbench.resizeHandle(card.cardId, 'w'));
     const area = await workbench.areaBox();
     await workbench.drag(west, { x: area.x - 30, y: west.y });
@@ -606,8 +606,8 @@ test.describe('卡片：缩放', () => {
   test('双击缩放边：往空白处一直伸到碰到邻居或画布边', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 2, w: 8, h: 6 });
-    const right = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const left = await workbench.placeCard(CARDS.note, { col: 0, row: 2, w: 8, h: 6 });
+    const right = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     // 每伸一次都等卡的过渡停下再点下一个把手；点把手不让 Playwright 滚画布（WITHOUT_SCROLLING）：
     // 把手还没停稳、被挡住时它会重试并自己滚动，后面「伸到当前这一屏的右边」就差出一列
     await workbench.resizeHandle(left.cardId, 'e').dblclick(WITHOUT_SCROLLING);
@@ -640,8 +640,8 @@ test.describe('卡片：放大', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const target = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const other = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const target = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const other = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const before = await workbench.boxOf(workbench.card(target.cardId));
     await workbench.cardButton(target.cardId, '放大').click(WITHOUT_SCROLLING);
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
@@ -662,8 +662,8 @@ test.describe('卡片：放大', () => {
   test('放大和还原都是动过去的，不是瞬移', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const target = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const target = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     await workbench.recordTransitions();
     await workbench.cardButton(target.cardId, '放大').click(WITHOUT_SCROLLING);
     await expect
@@ -680,8 +680,8 @@ test.describe('卡片：放大', () => {
   test('双击标题栏放大，再双击还原', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const target = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const target = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const grab = await workbench.grabPoint(target.cardId);
     await workbench.mouse.dblclick(grab.x, grab.y);
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
@@ -696,8 +696,8 @@ test.describe('卡片：放大', () => {
   test('放大时按 Esc 还原', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const target = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const target = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.cardButton(target.cardId, '放大').click(WITHOUT_SCROLLING);
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
     await page.keyboard.press('Escape');
@@ -708,8 +708,8 @@ test.describe('卡片：放大', () => {
   test('滚到半列的位置再放大，放大的卡照样正好铺满画布区', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const target = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const target = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     const { colPx } = await workbench.cellSize();
     await workbench.scrollTo(5.4 * colPx);
     await workbench.cardButton(target.cardId, '放大').click(WITHOUT_SCROLLING);
@@ -723,8 +723,8 @@ test.describe('卡片：放大', () => {
   test('同一时间一张画布上最多放大一张', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const first = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    const second = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const first = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const second = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.cardButton(first.cardId, '放大').click(WITHOUT_SCROLLING);
     await expect(workbench.card(first.cardId)).toHaveAttribute('data-maximized', 'true');
     await workbench.dispatchCanvas('maximizeCard', { cardId: second.cardId });
@@ -739,10 +739,10 @@ test.describe('卡片：关闭', () => {
   test('关闭卡片：卡里所有页签一起关，页签的模型一起销毁', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const target = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    const other = await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
-    const secondTabId = await workbench.addTab(target.cardId, DEMO.counter);
+    const target = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const other = await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const secondTabId = await workbench.addTab(target.cardId, CARDS.counter);
     await expect.poll(async () => (await workbench.tab(secondTabId))?.status).toBe('ready');
     await workbench.cardButton(target.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     await expect(workbench.confirmDialog).toHaveCount(0);
@@ -755,14 +755,14 @@ test.describe('卡片：关闭', () => {
   test('关闭卡片：有页签有未保存的改动时先确认，取消就什么都不关，确认才关', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const target = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 8 });
-    await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 20, row: 0, w: 8, h: 6 });
+    const target = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 8 });
+    await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 20, row: 0, w: 8, h: 6 });
     await workbench.fillWithoutScrolling(
       workbench.card(target.cardId).getByRole('textbox', { name: '便签' }),
       '还没保存',
     );
-    const counterTabId = await workbench.addTab(target.cardId, DEMO.counter);
+    const counterTabId = await workbench.addTab(target.cardId, CARDS.counter);
     await workbench.cardButton(target.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
     const dialog = page.getByRole('alertdialog', { name: '关闭有未保存改动的页签？' });
     await expect(dialog).toBeVisible();

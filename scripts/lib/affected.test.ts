@@ -25,7 +25,7 @@ describe('改到大家都依赖的东西：跑全量，写明是哪个文件', (
     'vendor/cordis/core/src/index.ts',
     'scripts/check.ts',
     'apps/web/src/main.tsx',
-    'tests/fixtures/plugins/demo-cards/src/index.ts',
+    'tests/fixtures/plugins/test-cards/src/index.ts',
     'pnpm-lock.yaml',
     'vitest.config.ts',
     'somewhere-new/x.ts',

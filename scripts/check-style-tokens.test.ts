@@ -21,7 +21,7 @@ describe('哪些文件归门禁查（需求 0103）', () => {
     expect(isScannedPath('packages/ui/src/controls.module.css')).toBe(true);
     expect(isScannedPath('plugins/files/src/client/views/files-view.tsx')).toBe(true);
     expect(isScannedPath('apps/web/src/main.tsx')).toBe(true);
-    expect(isScannedPath('tests/fixtures/plugins/demo-cards/src/client/note.module.css')).toBe(
+    expect(isScannedPath('tests/fixtures/plugins/test-cards/src/client/note.module.css')).toBe(
       true,
     );
   });

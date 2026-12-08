@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARD_GAP, CARDS, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -53,12 +53,12 @@ test.describe('图标栏和多张画布', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const first = (await workbench.canvasList()).activeCanvasId;
-    await workbench.createCard(DEMO.note, { col: 1, row: 1 });
-    await workbench.createCard(DEMO.counter, { col: 40, row: 1 });
+    await workbench.createCard(CARDS.note, { col: 1, row: 1 });
+    await workbench.createCard(CARDS.counter, { col: 40, row: 1 });
     await workbench.dispatchCanvas('scrollTo', { col: 20 });
     await workbench.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(0);
-    await workbench.createCard(DEMO.counter, { col: 3, row: 3 });
+    await workbench.createCard(CARDS.counter, { col: 3, row: 3 });
     await workbench.dispatchCanvasList('activateCanvas', { canvasId: first });
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(2);
     await expect.poll(async () => (await workbench.canvas()).scrollCol).toBe(20);
@@ -75,7 +75,7 @@ test.describe('窄条的样子', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
     const rail = page.getByRole('navigation', { name: '画布列表' });
     const railBox = await workbench.boxOf(rail);
     expect(railBox.x).toBe(0);

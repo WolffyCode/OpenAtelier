@@ -1,0 +1,30 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  padding: 8px;
+}
+.noteText {
+  flex: 1;
+  min-height: 0;
+  resize: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+.value {
+  overflow-wrap: anywhere;
+}
+.hint {
+  color: var(--oa-fg-muted);
+}
