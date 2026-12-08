@@ -1,4 +1,4 @@
-// agent对话树每个对话行首用它的 CLI 自己的图标（需求 0134）：claude、codex 用品牌原色，别的提供方是通用的机器人；
+// agent对话树每个对话行首用它的 CLI 自己的图标（需求 0134）：claude、codex 用品牌原色、带读屏名字和悬停提示，别的提供方是通用的机器人；
 // 图标固定 14 像素，跟别的行首图标在同一列
 import { DARK_THEME_ID, FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
@@ -92,8 +92,11 @@ test('深色：claude 是橙色的星芒，codex 是白版的 OpenAI 标志，�
   await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: DARK_THEME_ID }));
   const { workbench, tree, claude, codex, other } = await openTreeWithProviders(page);
   await expectAppearance(page, { scheme: 'dark', uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
-  const claudeIcon = claude.locator('[data-cli="claude"]');
-  const codexIcon = codex.locator('[data-cli="codex"]');
+  // 读屏读得到 CLI 的名字，停上去的提示也写着它
+  const claudeIcon = claude.getByRole('img', { name: 'Claude Code' });
+  const codexIcon = codex.getByRole('img', { name: 'Codex' });
+  await expect(claudeIcon.locator('title')).toHaveText('Claude Code');
+  await expect(codexIcon.locator('title')).toHaveText('Codex');
   expect(await fillOf(claudeIcon)).toBe(CLAUDE_ORANGE);
   expect(await fillOf(codexIcon)).toBe(OPENAI_ON_DARK);
   await expectIconSize(claudeIcon);

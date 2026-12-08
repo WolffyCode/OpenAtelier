@@ -13,6 +13,7 @@ import {
   makeFolder,
   projectKeyOf,
   putConversation,
+  stateMarkOf,
   TreePage,
 } from './tree-page.ts';
 
@@ -101,10 +102,7 @@ test('状态：在跑时转圈，跑完没看变蓝点；两棵树加同一个�
   const agent = await putConversation(fakeHost, project, { status: 'running' });
   const key = conversationKeyOf(project.hostId, agent.id);
   for (const tree of [first, second]) {
-    await expect(workbench.row(tree, key).getByRole('img')).toHaveAttribute(
-      'data-state',
-      'running',
-    );
+    await expect(stateMarkOf(workbench.row(tree, key))).toHaveAttribute('data-state', 'running');
   }
   await fakeHost.control.patchAgent(agent.id, {
     status: 'idle',
@@ -112,7 +110,7 @@ test('状态：在跑时转圈，跑完没看变蓝点；两棵树加同一个�
     attentionReason: 'finished',
   });
   for (const tree of [first, second]) {
-    await expect(workbench.row(tree, key).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+    await expect(stateMarkOf(workbench.row(tree, key))).toHaveAttribute('data-state', 'unseen');
   }
 });
 
@@ -147,7 +145,7 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
   const agent = await putConversation(fakeHost, project, { status: 'running' });
   const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
   const projectRow = workbench.row(tree, projectKeyOf(project));
-  await expect(row.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await expect(stateMarkOf(row)).toHaveAttribute('data-state', 'running');
   await workbench.dispatchTab(tree.tabId, 'select', { key: projectKeyOf(project) });
   await expect(projectRow).toHaveAttribute('aria-selected', 'true');
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
@@ -169,7 +167,7 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
   await expect(menu.getByRole('separator')).toHaveCount(4);
   await page.getByRole('menuitem', { name: /停止这一轮回复/ }).click(WITHOUT_SCROLLING);
   await expect(row).not.toHaveAttribute('data-menu-target', 'true');
-  await expect(row.getByRole('img')).toHaveCount(0);
+  await expect(stateMarkOf(row)).toHaveCount(0);
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
   await expect(page.getByRole('menuitem', { name: /停止这一轮回复/ })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: /^归档/ })).toBeVisible();
@@ -324,11 +322,11 @@ test('收起的项目标题上显示里面最要紧的状态：需要输入 > �
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveCount(2);
   await projectRow.locator('[data-open]').click(WITHOUT_SCROLLING);
   await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
-  await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await expect(stateMarkOf(projectRow)).toHaveAttribute('data-state', 'running');
   await fakeHost.control.patchAgent(running.id, {
     pendingPermissions: [{ id: 'request-1', provider: 'claude', name: 'Bash', kind: 'tool' }],
   });
-  await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'needsInput');
+  await expect(stateMarkOf(projectRow)).toHaveAttribute('data-state', 'needsInput');
 });
 
 test('树用掉的 Esc（退出搜索）不还原放大的卡；树没用到的 Esc 照旧交给外壳还原', async ({
@@ -813,16 +811,16 @@ test('标为已读：跑完没看的右键「标为已读」，蓝点消失；�
   const third = await putConversation(fakeHost, project, { title: '第三个', ...unseen });
   const rowOf = (agentId: string) =>
     workbench.row(tree, conversationKeyOf(project.hostId, agentId));
-  await expect(rowOf(first.id).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+  await expect(stateMarkOf(rowOf(first.id))).toHaveAttribute('data-state', 'unseen');
   await rowOf(first.id).click({ button: 'right', ...WITHOUT_SCROLLING });
   await page.getByRole('menuitem', { name: /^标为已读/ }).click(WITHOUT_SCROLLING);
-  await expect(rowOf(first.id).getByRole('img')).toHaveCount(0);
-  await expect(rowOf(second.id).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+  await expect(stateMarkOf(rowOf(first.id))).toHaveCount(0);
+  await expect(stateMarkOf(rowOf(second.id))).toHaveAttribute('data-state', 'unseen');
 
   await workbench.row(tree, projectKeyOf(project)).click({ button: 'right', ...WITHOUT_SCROLLING });
   await page.getByRole('menuitem', { name: /这个目录全部标为已读/ }).click(WITHOUT_SCROLLING);
   for (const agentId of [second.id, third.id]) {
-    await expect(rowOf(agentId).getByRole('img')).toHaveCount(0);
+    await expect(stateMarkOf(rowOf(agentId))).toHaveCount(0);
   }
   const cleared = (await fakeHost.control.calls())
     .filter(({ method }) => method === 'clearAttention')

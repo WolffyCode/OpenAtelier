@@ -221,3 +221,8 @@ export async function createLooseConversation(
     await client.close();
   }
 }
+
+/** 一行行首的状态点（转圈、彩色圆点），跑完看过的没有。行首的 CLI 图标也是图（需求 0134），按 `data-state` 认出状态点。 */
+export function stateMarkOf(row: Locator): Locator {
+  return row.locator('[role="img"][data-state]');
+}
