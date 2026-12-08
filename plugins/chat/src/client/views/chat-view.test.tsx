@@ -78,6 +78,8 @@ const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bas
 const MANY_TURNS = 60;
 const WIDE_CARD = 800;
 const ROOMY_CARD = 900;
+// 打开对话时自己发的只读请求：取 CLI 列表、先取命令表
+const OPENING_READS: readonly string[] = ['listProviders', 'listCommands'];
 const WIDE_WINDOW_HEIGHT = 900;
 // Vitest 浏览器模式默认的窗口大小，放不下四栏
 const NARROW_WINDOW = { width: 414, height: 896 };
@@ -829,8 +831,8 @@ describe('改名、改模型和排队的每一条', () => {
     await page.getByRole('button', { name: '立即发' }).click();
     await page.getByRole('button', { name: '取消' }).click();
     await expect
-      // 只看改排队的那几次：CLI 列表、打开就先取的命令表（需求 0137）不算
-      .poll(() => agents.calls.filter((call) => call.method.endsWith('Queued')))
+      // 打开对话时自己取的两样只读的（CLI 列表、需求 0137 起先取的命令表）不算，别的请求都要对上：「取消」只撤回
+      .poll(() => agents.calls.filter((call) => !OPENING_READS.includes(call.method)))
       .toEqual([
         { method: 'withdrawQueued', input: { ...AGENT_REF, messageId: QUEUED.id } },
         {
