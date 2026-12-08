@@ -20,7 +20,12 @@ import {
 const GRID_LABEL = '选一种卡片';
 // 登记表按卡片类型 id 排：counter、faulty-create、faulty-tab、faulty-view、note
 const TILE_NAMES = ['计数器', '建不起来', '算不出标题', '出错的视图', '便签'];
-const LONG_NAME = '一个名字特别特别特别长的卡片类型';
+const LONG_NAME = '一个名字特别特别特别特别特别特别长的卡片类型';
+// 真实出厂卡片的全称（需求 0130）：中文一行放得下，英文最长的要折两行
+const FULL_NAMES = ['agent对话框', 'agent对话树', 'Agent conversation tree', 'Agent chat box'];
+const MAX_NAME_LINES = 2;
+// 测试里把名字的字号调大，一格比卡还宽
+const HUGE_NAME_FONT = '40px';
 const toast = page.getByRole('status');
 const confirmDialog = page.getByRole('alertdialog');
 
@@ -67,15 +72,38 @@ function tileTops(cardId: CardId): number[] {
     .map((tile) => Math.round(tile.getBoundingClientRect().top));
 }
 
-function longNameCardType() {
+function namedCardType(title: string, index = 0) {
   return defineCardType({
-    id: 'openatelier.test/long-name',
-    title: LONG_NAME,
+    id: `openatelier.test/named-${index}`,
+    title,
     icon: 'square',
     color: 'green',
     defaultSize: { w: 6, h: 6 },
     component: testNote.component.id,
   });
+}
+
+function longNameCardType() {
+  return namedCardType(LONG_NAME);
+}
+
+function nameOf(tile: Locator): HTMLElement {
+  const name = tile.element().lastElementChild;
+  if (!(name instanceof HTMLElement)) {
+    throw new Error('格子里没有名字');
+  }
+  return name;
+}
+
+// 名字排成了几行：按文字每一段的上边数
+function lineCountOf(name: HTMLElement): number {
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  return new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size;
+}
+
+function isClipped(name: HTMLElement): boolean {
+  return name.scrollHeight > name.clientHeight || name.scrollWidth > name.clientWidth;
 }
 
 describe('空白页签的宫格', () => {
@@ -131,17 +159,69 @@ describe('空白页签的宫格', () => {
     await expect.element(cardLocator(note).getByLabelText(COUNTER_LABEL)).toHaveTextContent('0');
   });
 
-  test('名字一行放不下时末尾显示省略号，鼠标停在这一格上显示完整的名字', async () => {
+  test('出厂卡片的全称看得全：中文一行，英文最多折两行，都不被截', async () => {
+    const { runtime, cardId } = await renderBlankCard();
+    FULL_NAMES.forEach((title, index) => runtime.cardTypes.register(namedCardType(title, index)));
+    await expect.poll(() => tileNames(cardId)).toEqual(expect.arrayContaining(FULL_NAMES));
+    const badNames = FULL_NAMES.filter((title) => {
+      const name = nameOf(gridOf(cardId).getByRole('button', { name: title }));
+      return isClipped(name) || lineCountOf(name) > MAX_NAME_LINES;
+    });
+    expect(badNames).toEqual([]);
+  });
+
+  test('名字两行还放不下时第二行末尾省略，鼠标停在这一格上显示完整的名字', async () => {
     const { runtime, cardId } = await renderBlankCard();
     runtime.cardTypes.register(longNameCardType());
     const tile = gridOf(cardId).getByRole('button', { name: LONG_NAME });
     await expect.element(tile).toHaveAttribute('title', LONG_NAME);
-    const name = tile.element().lastElementChild;
-    if (!(name instanceof HTMLElement)) {
-      throw new Error('格子里没有名字');
+    const name = nameOf(tile);
+    expect(getComputedStyle(name).webkitLineClamp).toBe(String(MAX_NAME_LINES));
+    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
+  });
+
+  test('名字长短不一，每格照样一样宽，图标在格子里的位置一样、同一排的图标上下对齐', async () => {
+    const { runtime, cardId } = await renderBlankCard();
+    const names = [...FULL_NAMES, LONG_NAME];
+    names.forEach((title, index) => runtime.cardTypes.register(namedCardType(title, index)));
+    await activeCanvasOf(runtime).dispatch('resizeCard', {
+      cardId,
+      rect: { col: 0, row: 0, w: 24, h: 8 },
+    });
+    await expect.poll(() => tileNames(cardId)).toEqual(expect.arrayContaining(names));
+    const tiles = gridOf(cardId).getByRole('button').elements();
+    const widths = new Set(tiles.map((tile) => Math.round(tile.getBoundingClientRect().width)));
+    expect(widths.size).toBe(1);
+    const iconPlaces = tiles.map((tile) => {
+      const box = tile.getBoundingClientRect();
+      const icon = tile.firstElementChild?.getBoundingClientRect();
+      return {
+        left: Math.round((icon?.left ?? 0) - box.left),
+        top: Math.round(icon?.top ?? 0),
+        row: Math.round(box.top),
+      };
+    });
+    expect(new Set(iconPlaces.map((place) => place.left)).size).toBe(1);
+    for (const place of iconPlaces) {
+      const rowMates = iconPlaces.filter((other) => other.row === place.row);
+      expect(new Set(rowMates.map((mate) => mate.top)).size).toBe(1);
     }
-    expect(getComputedStyle(name).textOverflow).toBe('ellipsis');
-    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+  });
+
+  test('字号调大到一格比卡还宽时，格子缩到卡那么宽，不横着溢出', async () => {
+    const root = document.documentElement;
+    root.style.setProperty('--oa-text-sm', HUGE_NAME_FONT);
+    try {
+      const { runtime, cardId } = await renderBlankCard();
+      runtime.cardTypes.register(namedCardType('Agent conversation tree'));
+      const tile = gridOf(cardId).getByRole('button', { name: 'Agent conversation tree' });
+      await expect.element(tile).toBeInTheDocument();
+      const grid = gridOf(cardId).element();
+      expect(tile.element().getBoundingClientRect().width).toBeLessThanOrEqual(grid.clientWidth);
+      expect(grid.scrollWidth).toBeLessThanOrEqual(grid.clientWidth);
+    } finally {
+      root.style.removeProperty('--oa-text-sm');
+    }
   });
 
   test('一种卡片类型都没登记时，写着「还没有可用的卡片」', async () => {
