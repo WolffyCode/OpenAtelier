@@ -4,7 +4,11 @@ import {
   type PermissionRequest,
   type PickResult,
 } from '@openatelier/sdk';
-import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
+import {
+  createRecordingFilePicker,
+  createTestChatRenderers,
+  createTestModel,
+} from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { chatModel } from './chat.ts';
 import {
@@ -24,7 +28,6 @@ import {
   createFakeWorkspaces,
   onlineConnection,
 } from './chat-test-services.ts';
-import { fakeFilePicker } from './test-services.ts';
 
 const PARAMS = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 const EMPTY_DRAFT = { text: '', images: [], attachments: [], workspaceId: null, choice: null };
@@ -56,14 +59,14 @@ async function startChat(setup: Setup = {}) {
     listProviders: { providers: setup.providers ?? providersOf() },
     ...(setup.failures === undefined ? {} : { failures: setup.failures }),
   });
-  const filePicker = fakeFilePicker(setup.picked ?? null);
+  const filePicker = createRecordingFilePicker(setup.picked ?? null);
   const model = await createTestModel(chatModel, PARAMS, {
     conversations: conversations.service,
     hosts: hosts.hosts,
     agents: agents.proxy,
     workspaces: createFakeWorkspaces([NOTES]),
     fs: createFakeFs(),
-    filePicker: filePicker.service,
+    filePicker: filePicker.filePicker,
     chatRenderers: createTestChatRenderers().registry,
   });
   // 等 CLI 列表那次调用回来

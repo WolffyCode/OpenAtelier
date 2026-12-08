@@ -11,7 +11,7 @@ import {
   type ProviderInfo,
   type ToolDetail,
 } from '@openatelier/sdk';
-import { QUIET_AGENT_FIELDS } from './quiet-agent-fields.ts';
+import { emptyConversationOf, QUIET_AGENT_FIELDS } from '@openatelier/testkit';
 
 // 单测用的对话、条目和 CLI：只填对话卡要看的字段，其余给个能过 schema 的值
 
@@ -222,25 +222,5 @@ export function customSupplierOf(patch: Partial<ProviderInfo> = {}): ProviderInf
 
 /** 一个对话的共享数据：默认后台有、还没拿到条目，可以改其中几项。 */
 export function conversationOf(patch: Partial<Conversation> = {}): Conversation {
-  return {
-    hostId: TEST_HOST,
-    agentId: TEST_AGENT_ID,
-    phase: 'live',
-    agent: null,
-    window: {
-      epoch: null,
-      items: [],
-      start: null,
-      end: null,
-      hasOlder: false,
-      isLoadingOlder: false,
-    },
-    queue: null,
-    backgroundWork: null,
-    subagents: null,
-    draft: { text: '', attachments: [], workspaceId: null, choice: null },
-    stagedSwitch: null,
-    sync: 'idle',
-    ...patch,
-  };
+  return { ...emptyConversationOf({ hostId: TEST_HOST, agentId: TEST_AGENT_ID }), ...patch };
 }

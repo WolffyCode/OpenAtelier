@@ -9,6 +9,8 @@ export {
 export { createMemoryConfig, type MemoryConfig, type MemoryConfigUpdate } from './memory-config.ts';
 export { createMemoryState, type MemoryState } from './memory-state.ts';
 export { createRecordingOpen, type RecordingOpen } from './recording-open.ts';
+export { createRecordingFilePicker, type RecordingFilePicker } from './recording-file-picker.ts';
+export { emptyConversationOf, QUIET_AGENT_FIELDS } from './test-conversations.ts';
 export type {
   TestHook,
   TestHostsHook,

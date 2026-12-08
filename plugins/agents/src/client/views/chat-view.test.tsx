@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from '@openatelier/sdk';
 import {
+  createRecordingFilePicker,
   createRecordingOpen,
   createTestChatRenderers,
   createTestModel,
@@ -58,7 +59,6 @@ import {
   onlineConnection,
   QUEUED,
 } from '../models/chat-test-services.ts';
-import { fakeFilePicker } from '../models/test-services.ts';
 import { ChatView } from './chat-view.tsx';
 
 const LOCALE = 'zh-CN';
@@ -139,7 +139,7 @@ async function showChat(
   const opened = createRecordingOpen();
   const picked =
     options.pickedPath === undefined ? null : { hostId: TEST_HOST, paths: [options.pickedPath] };
-  const filePicker = fakeFilePicker(picked);
+  const filePicker = createRecordingFilePicker(picked);
   const model = await createTestModel(
     chatModel,
     { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
@@ -150,7 +150,7 @@ async function showChat(
       workspaces: createFakeWorkspaces(WORKSPACES),
       fs: createFakeFs(),
       chatRenderers: renderers.registry,
-      filePicker: filePicker.service,
+      filePicker: filePicker.filePicker,
       open: opened.open,
     },
   );

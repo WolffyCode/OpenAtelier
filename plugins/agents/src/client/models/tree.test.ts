@@ -1,11 +1,15 @@
 import { AGENT_SCENE, agentIdSchema, type OpenService } from '@openatelier/sdk';
-import { createRecordingOpen, createTestModel, type TestServices } from '@openatelier/testkit';
+import {
+  createRecordingFilePicker,
+  createRecordingOpen,
+  createTestModel,
+  type TestServices,
+} from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { createFakeAgents } from './chat-test-services.ts';
 import { agentIn, HOST, project } from './test-agents.ts';
 import {
+  fakeAgents,
   fakeConversations,
-  fakeFilePicker,
   fakeFs,
   fakeLocalHost,
   fakeWorkspaces,
@@ -31,7 +35,7 @@ function createTree(services: TestServices = {}) {
 }
 
 /** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。 */
-async function treeWithRepo(agents: ReturnType<typeof createFakeAgents>) {
+async function treeWithRepo(agents: ReturnType<typeof fakeAgents>) {
   const conversations = fakeConversations();
   const repo = project('repo');
   const tree = await createTree({
@@ -236,10 +240,10 @@ describe('对话树的模型', () => {
   });
 
   test('没给路径时弹文件选择器选本机 host 上的目录；取消就什么都不变', async () => {
-    const picker = fakeFilePicker(null);
+    const picker = createRecordingFilePicker(null);
     const tree = await createTree({
       hosts: fakeLocalHost(HOST).service,
-      filePicker: picker.service,
+      filePicker: picker.filePicker,
     });
     const before = tree.getState();
     await tree.dispatch('addProject', {});
@@ -250,7 +254,7 @@ describe('对话树的模型', () => {
   });
 
   test('改名：进改名时选中这一行；去掉首尾空白后是空的、跟原来一样就不发；改了调 agents.rename，退出改名', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const conversations = fakeConversations();
     const tree = await createTree({
       agents: agents.proxy,
@@ -277,7 +281,7 @@ describe('对话树的模型', () => {
   });
 
   test('改名失败：退出改名，树顶上提示原因', async () => {
-    const agents = createFakeAgents({ failures: { rename: new Error('host 拒了') } });
+    const agents = fakeAgents({ rename: new Error('host 拒了') });
     const conversations = fakeConversations();
     const tree = await createTree({
       agents: agents.proxy,
@@ -293,7 +297,7 @@ describe('对话树的模型', () => {
   });
 
   test('归档没在跑的：直接归档，记下能撤销的那一个，选中挪到下一行；撤销调 agents.unarchive', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const conversations = fakeConversations();
     const tree = await createTree({
       agents: agents.proxy,
@@ -315,7 +319,7 @@ describe('对话树的模型', () => {
   });
 
   test('归档在跑的：先等确认，取消什么都不发；确认才归档', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const conversations = fakeConversations();
     const tree = await createTree({
       agents: agents.proxy,
@@ -337,7 +341,7 @@ describe('对话树的模型', () => {
   });
 
   test('归档失败：顶上提示原因，没有可撤销的', async () => {
-    const agents = createFakeAgents({ failures: { archive: new Error('host 拒了') } });
+    const agents = fakeAgents({ archive: new Error('host 拒了') });
     const conversations = fakeConversations();
     const tree = await createTree({
       agents: agents.proxy,
@@ -373,7 +377,7 @@ describe('对话树的模型', () => {
   });
 
   test('在已归档视图里恢复：调 agents.unarchive，选中挪到下一个；底部撤销的是它时撤销条收起', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const { tree, conversations } = await treeWithRepo(agents);
     const newer = agentIn('repo', { archivedAt: '2026-12-05T11:00:00Z' });
     const older = agentIn('repo', { archivedAt: '2026-12-04T11:00:00Z' });
@@ -390,7 +394,7 @@ describe('对话树的模型', () => {
   });
 
   test('恢复失败：顶上提示原因，选中不动', async () => {
-    const agents = createFakeAgents({ failures: { unarchive: new Error('host 拒了') } });
+    const agents = fakeAgents({ unarchive: new Error('host 拒了') });
     const tree = await createTree({ agents: agents.proxy });
     const key = conversationKeyOf(HOST, AGENT);
     await tree.dispatch('select', { key });
@@ -445,7 +449,7 @@ function byText(left: string | undefined, right: string | undefined): number {
 
 /** 一棵加了项目 repo 的树，项目里按给的顺序列着这几个对话（新的在上）。 */
 async function treeWithConversations(
-  agents: ReturnType<typeof createFakeAgents>,
+  agents: ReturnType<typeof fakeAgents>,
   fields: readonly Parameters<typeof agentIn>[1][],
 ) {
   const { tree, conversations } = await treeWithRepo(agents);
@@ -458,7 +462,7 @@ async function treeWithConversations(
 
 describe('选几个对话一起归档', () => {
   test('进选择模式只选上那一个；点一下加上或去掉，⇧ 点按看得见的行连选；退出时都不动', async () => {
-    const { tree, keys } = await treeWithConversations(createFakeAgents({}), [{}, {}, {}, {}]);
+    const { tree, keys } = await treeWithConversations(fakeAgents(), [{}, {}, {}, {}]);
     const [first, second, third, fourth] = keys;
     await tree.dispatch('startSelection', { key: first ?? '' });
     expect(tree.getState().selection?.keys).toEqual([first]);
@@ -476,7 +480,7 @@ describe('选几个对话一起归档', () => {
   });
 
   test('不在选择模式时 ⇧ 点进选择模式、只选上它；进搜索、已归档视图时退出选择模式', async () => {
-    const { tree, keys } = await treeWithConversations(createFakeAgents({}), [{}, {}]);
+    const { tree, keys } = await treeWithConversations(fakeAgents(), [{}, {}]);
     await tree.dispatch('pressInSelection', { key: keys[1] ?? '', isRange: true });
     expect(tree.getState().selection?.keys).toEqual([keys[1]]);
     await tree.dispatch('openSearch', {});
@@ -488,7 +492,7 @@ describe('选几个对话一起归档', () => {
   });
 
   test('归档选上的：都没在跑就按列表的先后一个个归档，退出选择模式，撤销全部恢复', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const { tree, keys, refs } = await treeWithConversations(agents, [
       { title: '一' },
       { title: '二' },
@@ -515,7 +519,7 @@ describe('选几个对话一起归档', () => {
   });
 
   test('选上的里有在跑的先等确认：取消回到选择模式、选的不动；确认才归档', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const { tree, keys, refs } = await treeWithConversations(agents, [{ status: 'running' }, {}]);
     await tree.dispatch('startSelection', { key: keys[0] ?? '' });
     await tree.dispatch('pressInSelection', { key: keys[1] ?? '', isRange: false });
@@ -532,7 +536,7 @@ describe('选几个对话一起归档', () => {
   });
 
   test('别处归档了、不在列表里的不去归档；一个没成就提示原因，撤销只恢复成了的', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const { tree, keys, refs } = await treeWithConversations(agents, [{}, {}]);
     await tree.dispatch('startSelection', { key: keys[0] ?? '' });
     await tree.dispatch('pressInSelection', { key: keys[1] ?? '', isRange: false });
@@ -540,7 +544,7 @@ describe('选几个对话一起归档', () => {
     await tree.dispatch('archiveSelected', {});
     expect(agents.calls.map((call) => call.input)).toEqual(refs);
 
-    const failing = createFakeAgents({ failures: { archive: new Error('host 拒了') } });
+    const failing = fakeAgents({ archive: new Error('host 拒了') });
     const other = await treeWithConversations(failing, [{}]);
     await other.tree.dispatch('startSelection', { key: other.keys[0] ?? '' });
     await other.tree.dispatch('archiveSelected', {});
@@ -568,7 +572,7 @@ describe('置顶、标为已读', () => {
   });
 
   test('标为已读调 agents.clearAttention；项目全部标为已读只标跑完了没看、出错了没看的', async () => {
-    const agents = createFakeAgents({});
+    const agents = fakeAgents();
     const conversations = fakeConversations();
     const tree = await createTree({
       agents: agents.proxy,
@@ -594,7 +598,7 @@ describe('置顶、标为已读', () => {
   });
 
   test('标为已读失败：顶上提示原因', async () => {
-    const agents = createFakeAgents({ failures: { clearAttention: new Error('host 拒了') } });
+    const agents = fakeAgents({ clearAttention: new Error('host 拒了') });
     const tree = await createTree({ agents: agents.proxy });
     await tree.dispatch('markRead', { hostId: HOST, agentId: AGENT });
     expect(tree.getState().notice).toEqual({ kind: 'markReadFailed', reason: 'host 拒了' });

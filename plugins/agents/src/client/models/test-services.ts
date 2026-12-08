@@ -1,16 +1,14 @@
 import {
   agentIdSchema,
+  type agentsContract,
   type AgentId,
   type fsContract,
   type AgentListView,
   type ConversationKey,
-  type FilePicker,
   type HostConnectionInfo,
   type HostConnections,
   type HostId,
   type NewDraftInput,
-  type PickOptions,
-  type PickResult,
   type RpcOutput,
   type ServiceProxy,
   type SharedConversations,
@@ -18,7 +16,8 @@ import {
   type workspacesContract,
 } from '@openatelier/sdk';
 
-import { agentOf, conversationOf } from './chat-test-data.ts';
+import { emptyConversationOf } from '@openatelier/testkit';
+import { loadedAgent } from './test-agents.ts';
 
 // 单测用的假服务：只做树卡模型用得到的那几样，别的方法调到就报错，免得测试悄悄依赖了没模拟的行为
 
@@ -160,11 +159,11 @@ function fakeConversationRecords(missing: readonly AgentId[]): Pick<
     get: (key) => {
       const isMissing = missing.includes(key.agentId) && loadedIds.has(key.agentId);
       const isLoaded = loadedIds.has(key.agentId) && !isMissing;
-      return conversationOf({
-        ...key,
+      return {
+        ...emptyConversationOf(key),
         phase: isMissing ? 'missing' : 'live',
-        agent: isLoaded ? agentOf({ id: key.agentId }) : null,
-      });
+        agent: isLoaded ? loadedAgent(key.agentId) : null,
+      };
     },
     subscribe: (key, listener) => {
       const own = listeners.get(key.agentId) ?? new Set();
@@ -234,6 +233,7 @@ export function fakeConversations(
 }
 
 type WorkspaceMethods = (typeof workspacesContract)['methods'];
+type AgentMethods = (typeof agentsContract)['methods'];
 
 /**
  * 假的目录服务代理：`open` 不管给什么路径都回 `opened`（没给时调到就报错）；订目录列表时什么都不推，
@@ -291,17 +291,39 @@ export function fakeFs(failure?: Error): {
   return { service, reveals };
 }
 
-/** 假的文件选择器：记下每次弹出时给的选项，交回测试定好的结果（`null` 是用户取消）。 */
-export function fakeFilePicker(result: PickResult | null): {
-  readonly service: FilePicker;
-  readonly picks: PickOptions[];
+/** 对话树会调的那几个对话服务的方法。 */
+type TreeAgentMethod = 'cancel' | 'rename' | 'archive' | 'unarchive' | 'clearAttention';
+
+/** 恢复归档时后台交回的对话：树不看它，只要形状对。 */
+const UNARCHIVED_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-0000000000ff');
+
+/**
+ * 假的 `ctx.agents`：按顺序记下每次调用；`failures` 里有的方法抛那个错，其余回后台会回的样子。对话树不调的方法调到就报错。
+ */
+export function fakeAgents(failures: Partial<Record<TreeAgentMethod, Error>> = {}): {
+  readonly proxy: ServiceProxy<typeof agentsContract>;
+  readonly calls: { readonly method: string; readonly input: unknown }[];
 } {
-  const picks: PickOptions[] = [];
-  const service: FilePicker = {
-    pick: (options) => {
-      picks.push(options);
-      return Promise.resolve(result);
-    },
+  const calls: { readonly method: string; readonly input: unknown }[] = [];
+  const answers: { readonly [Name in TreeAgentMethod]: RpcOutput<AgentMethods[Name]> } = {
+    cancel: {},
+    rename: {},
+    archive: { archivedAt: '2026-12-05T12:00:00Z' },
+    unarchive: loadedAgent(UNARCHIVED_AGENT_ID),
+    clearAttention: {},
   };
-  return { service, picks };
+  const isTreeMethod = (method: string): method is TreeAgentMethod =>
+    Object.hasOwn(answers, method);
+  const proxy: ServiceProxy<typeof agentsContract> = {
+    call: (method, input) => {
+      calls.push({ method, input });
+      if (!isTreeMethod(method)) {
+        return Promise.reject(new Error(`这个测试没有模拟 agents.${method}`));
+      }
+      const failure = failures[method];
+      return failure === undefined ? Promise.resolve(answers[method]) : Promise.reject(failure);
+    },
+    watch: unused('agents.watch'),
+  };
+  return { proxy, calls };
 }
