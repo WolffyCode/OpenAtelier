@@ -1,6 +1,6 @@
 // agent对话树列表的小细节（需求 0131）：分区标题的选中和焦点、长标题的提示、「显示更多」对齐、顶上一行的悬停
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import {
   conversationKeyOf,
@@ -31,13 +31,6 @@ test.afterAll(async () => {
   await fakeHost?.stop();
 });
 
-async function openConnected(page: Page): Promise<TreePage> {
-  const workbench = new TreePage(page);
-  await workbench.open();
-  await workbench.connect(fakeHost);
-  return workbench;
-}
-
 function backgroundOf(locator: Locator): Promise<string> {
   return locator.evaluate((element) => getComputedStyle(element).backgroundColor);
 }
@@ -54,7 +47,7 @@ function leftOfText(locator: Locator): Promise<number> {
 test('键盘走到分区标题：跟对话行一样有选中的底色和蓝色焦点框，不是全局的绿框（需求 0131）', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'keys'));
   const agent = await putConversation(fakeHost, project, { title: '一个对话' });
@@ -87,7 +80,7 @@ test('键盘走到分区标题：跟对话行一样有选中的底色和蓝色�
 test('标题被截掉时停上去看得到全文：列表、搜索结果、已归档视图里的对话都有提示（需求 0131）', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'titles'));
   await putConversation(fakeHost, project, { title: LONG_TITLE });
@@ -105,7 +98,7 @@ test('标题被截掉时停上去看得到全文：列表、搜索结果、已�
 });
 
 test('「显示更多」「收起」的字跟上面对话的标题对齐（需求 0131）', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'many'));
   for (let index = 0; index < MORE_THAN_SHOWN; index += 1) {
@@ -129,7 +122,7 @@ test('「显示更多」「收起」的字跟上面对话的标题对齐（需�
 test('悬停顶上的「新对话」只亮这个按钮，整行和右边的搜索按钮不亮（需求 0131）', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const newConversation = tree.card.getByRole('button', { name: '新对话', exact: true }).first();
   const search = tree.card.getByRole('button', { name: '搜索' });

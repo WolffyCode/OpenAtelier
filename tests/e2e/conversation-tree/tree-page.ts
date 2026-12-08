@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { agentIdSchema, agentsContract, workspaceIdSchema, type Agent } from '@openatelier/sdk';
 import { startHeadlessClient } from '@openatelier/testkit/headless';
 import { fakeAgent, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
 // agent对话树的卡片类型
@@ -39,6 +39,14 @@ interface TreeProjectState {
 
 /** 测 agent对话树用的页面：在 `WorkbenchPage` 上加接假 host、开树、加项目、找行这几样。 */
 export class TreePage extends WorkbenchPage {
+  /** 打开测试页面、把假 host 接成本机 host，回接好了的页面。 */
+  static async openConnected(page: Page, fakeHost: FakeAgentsHost): Promise<TreePage> {
+    const workbench = new TreePage(page);
+    await workbench.open();
+    await workbench.connect(fakeHost);
+    return workbench;
+  }
+
   /** 经测试钩子把假 host 登记成本机 host，跟入口登记走同一条路；等到连上。 */
   async connect(fakeHost: FakeAgentsHost): Promise<void> {
     await this.page.evaluate(
