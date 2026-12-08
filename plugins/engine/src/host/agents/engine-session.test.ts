@@ -11,10 +11,11 @@ import {
 import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { fakeAgent, FakeEnginePort, fakeSubagent } from '../testing/fake-engine-port.ts';
+import { DRAFT_COMMANDS_FRESH_MS } from './draft-commands.ts';
 import { EngineSession } from './engine-session.ts';
-import { agentsImplementation, workspacesImplementation } from './services.ts';
+import { agentsImplementation, workspacesImplementation, type SessionSource } from './services.ts';
 import type { TimelineFeedSubscriber } from './timeline-feed.ts';
 
 const AGENT = '0b9f3a52-6c1e-4f43-9d0a-3f6c2a1b7e90';
@@ -535,16 +536,15 @@ function sinkRecorder() {
 
 const call = { clientId: clientIdSchema.parse('test-client'), signal: createCancellation().signal };
 
-describe('服务的实现', () => {
-  test('引擎没连着时方法回 UNAVAILABLE', async () => {
-    const agents = agentsImplementation({ current: () => undefined });
-    const input = agentsContract.methods.get.input.parse({ agentId: AGENT });
-    await expect(agents.methods.get(input, call)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
-  });
+/** 服务的实现从哪拿会话：测试里一直是这一个。 */
+function sourceOf(session: EngineSession): SessionSource {
+  return { session: () => Promise.resolve(session) };
+}
 
+describe('服务的实现', () => {
   test('对话列表照引擎默认不列已归档的：变成归档推 remove；要已归档的时照列', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const args = agentsContract.topics.list.args.parse({});
     const { events, sink } = sinkRecorder();
     const subscription = await agents.topics.list(args, { cursor: undefined }, sink);
@@ -565,7 +565,7 @@ describe('服务的实现', () => {
 
   test('条目流和排队的话题经共用的那一份推送', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const args = agentsContract.topics.timeline.args.parse({ agentId: AGENT });
     const timeline = sinkRecorder();
     const opened = await agents.topics.timeline(args, { cursor: undefined }, timeline.sink);
@@ -607,7 +607,7 @@ describe('服务的实现', () => {
 
   test('目录：按路径打开；列表按 id 过滤', async () => {
     const { session } = await setUp();
-    const workspaces = workspacesImplementation({ current: () => session });
+    const workspaces = workspacesImplementation(sourceOf(session));
     const opened = await workspaces.methods.open({ path: '/tmp/other' }, call);
     const args = workspacesContract.topics.list.args.parse({ ids: [opened.id] });
     const subscription = await workspaces.topics.list(
@@ -814,7 +814,7 @@ describe('子 agent', () => {
 
   test('列表的话题：开场是这个对话现在的子 agent，之后推变化；对话不存在回 NOT_FOUND', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     port.putSubagent(fakeSubagent(AGENT, 'sub-1'));
     const args = agentsContract.topics.subagents.args.parse({ agentId: AGENT });
     const { events, sink } = sinkRecorder();
@@ -831,7 +831,7 @@ describe('子 agent', () => {
 
   test('过程的话题：开场是最后一页，之后一行行来的照引擎的规则原地合进去', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     port.putSubagent(fakeSubagent(AGENT, 'sub-1'));
     port.appendSubagentRow(SUB_1, { type: 'user_message', text: '查一下' });
     const { events, positions, sink } = sinkRecorder();
@@ -893,7 +893,7 @@ describe('子 agent', () => {
       session.fetchSubagentTimeline({ agentId: OTHER, subagentId: 'sub-1' }, { direction: 'tail' }),
       'NOT_FOUND',
     );
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const missing = agentsContract.topics.subagentTimeline.args.parse({
       agentId: AGENT,
       subagentId: 'sub-9',
@@ -966,7 +966,7 @@ describe('分叉', () => {
 
   test('服务的实现：forkContext 回 { attachment }', async () => {
     const { session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const input = agentsContract.methods.forkContext.input.parse({ agentId: AGENT });
     await expect(agents.methods.forkContext(input, call)).resolves.toEqual({
       attachment: chatHistory,
@@ -1031,7 +1031,7 @@ describe('附件', () => {
 
   test('看图：只读引擎上传目录里的文件；服务的实现原样回 { data, mimeType }', async () => {
     const { session, uploadsRoot } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const stored = join(uploadsRoot, 'upload_1', 'shot.png');
     await mkdir(join(uploadsRoot, 'upload_1'), { recursive: true });
     await writeFile(stored, Buffer.from([5]));
@@ -1045,7 +1045,7 @@ describe('附件', () => {
 
   test('发消息时文件按引擎的 uploaded_file 交出去；服务的实现回 { attachment }', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const data = Buffer.from('x').toString('base64');
     const input = agentsContract.methods.uploadAttachment.input.parse({
       source: { kind: 'data', name: 'a.png', mimeType: 'image/png', data },
@@ -1059,7 +1059,7 @@ describe('附件', () => {
 describe('补齐方法的服务实现', () => {
   test('改名、清除未读、提前回 {}；撤回回 { item }；改设置把 agentId 之外的交给会话', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const { methods } = agentsContract;
     port.setQueue(AGENT, [
       { id: 'q1', enqueuedAt: 'now', text: 't', held: false, state: 'queued' },
@@ -1095,7 +1095,7 @@ describe('补齐方法的服务实现', () => {
 
   test('恢复归档、重开回对话', async () => {
     const { session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const input = agentsContract.methods.reload.input.parse({ agentId: AGENT });
     await expect(agents.methods.unarchive(input, call)).resolves.toMatchObject({ id: AGENT });
     await expect(agents.methods.reload(input, call)).resolves.toMatchObject({ id: AGENT });
@@ -1103,7 +1103,7 @@ describe('补齐方法的服务实现', () => {
 
   test('后台任务的话题：开场是这个对话的整份，之后推整份；停一件回 {}；对话不存在回 NOT_FOUND', async () => {
     const { port, session } = await setUp();
-    const agents = agentsImplementation({ current: () => session });
+    const agents = agentsImplementation(sourceOf(session));
     const job = {
       id: 'bg-1',
       kind: 'shell',
@@ -1251,11 +1251,96 @@ describe('列命令', () => {
     expect(port.draftCommandRequests).toEqual([]);
   });
 
+  test('草稿的命令表记 10 分钟：同一组选择再问直接回，同时问也只问引擎一次', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commands = ENGINE_COMMANDS;
+    const choice = { provider: 'claude', workspaceId: 'wks_1' };
+    const together = await Promise.all([
+      session.listDraftCommands(choice),
+      session.listDraftCommands(choice),
+    ]);
+    const later = await session.listDraftCommands(choice);
+    expect([...together, later]).toEqual([COMMANDS, COMMANDS, COMMANDS]);
+    expect(port.draftCommandRequests).toHaveLength(1);
+  });
+
+  test('草稿：选择里哪一项不一样都另问（CLI、模型、强度、模式、目录）；没选模型跟选了默认模型算同一组', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE, { ...CLAUDE, provider: 'codex' }];
+    const choices = [
+      { provider: 'claude' },
+      { provider: 'codex' },
+      { provider: 'claude', model: 'small' },
+      { provider: 'claude', thinkingOptionId: 'high' },
+      { provider: 'claude', modeId: 'plan' },
+      { provider: 'claude', workspaceId: 'wks_1' },
+    ];
+    for (const choice of [...choices, ...choices, { provider: 'claude', model: 'big' }]) {
+      await session.listDraftCommands(choice);
+    }
+    expect(port.draftCommandRequests).toHaveLength(choices.length);
+  });
+
+  test('草稿：提供方的样子变了（模型、模式、状态这些）就重问，照引擎自己的客户端', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    await session.listDraftCommands({ provider: 'claude' });
+    port.providers = [{ ...CLAUDE, modes: [{ id: 'plan', label: 'Plan' }] }];
+    await session.listDraftCommands({ provider: 'claude' });
+    expect(port.draftCommandRequests).toHaveLength(2);
+  });
+
+  test('草稿：过了 10 分钟重问', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await session.listDraftCommands({ provider: 'claude' });
+      vi.setSystemTime(Date.now() + DRAFT_COMMANDS_FRESH_MS - 1);
+      await session.listDraftCommands({ provider: 'claude' });
+      expect(port.draftCommandRequests).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 1);
+      await session.listDraftCommands({ provider: 'claude' });
+      expect(port.draftCommandRequests).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('草稿：没列成的不记，下次照常问', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commandsFailure = 'spawn failed';
+    await expectCode(session.listDraftCommands({ provider: 'claude' }), 'UNAVAILABLE');
+    port.commandsFailure = undefined;
+    port.commands = ENGINE_COMMANDS;
+    await expect(session.listDraftCommands({ provider: 'claude' })).resolves.toEqual(COMMANDS);
+    expect(port.draftCommandRequests).toHaveLength(2);
+  });
+
+  test('草稿：同时问的两次一起没列成，拿到的是同一个 UNAVAILABLE；之后下一次照常去问', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commandsFailure = 'spawn failed';
+    const [first, second] = await Promise.allSettled([
+      session.listDraftCommands({ provider: 'claude' }),
+      session.listDraftCommands({ provider: 'claude' }),
+    ]);
+    expect(first).toMatchObject({ status: 'rejected', reason: { code: 'UNAVAILABLE' } });
+    expect(second).toEqual(first);
+    expect(port.draftCommandRequests).toHaveLength(1);
+    port.commandsFailure = undefined;
+    port.commands = ENGINE_COMMANDS;
+    await expect(session.listDraftCommands({ provider: 'claude' })).resolves.toEqual(COMMANDS);
+    expect(port.draftCommandRequests).toHaveLength(2);
+  });
+
   test('服务把两个方法的结果包成 { commands }', async () => {
     const { port, session } = await setUp();
     port.providers = [CLAUDE];
     port.commands = ENGINE_COMMANDS;
-    const { methods } = agentsImplementation({ current: () => session });
+    const { methods } = agentsImplementation(sourceOf(session));
     const agentId = agentsContract.methods.listCommands.input.parse({ agentId: AGENT });
     await expect(methods.listCommands(agentId, call)).resolves.toEqual({ commands: COMMANDS });
     await expect(methods.listDraftCommands({ provider: 'claude' }, call)).resolves.toEqual({
@@ -1286,7 +1371,7 @@ describe('找目录里的文件', () => {
   test('服务把结果包成 { items }', async () => {
     const { port, session } = await setUp();
     port.files = [{ path: 'readme.md', kind: 'file' }];
-    const { methods } = workspacesImplementation({ current: () => session });
+    const { methods } = workspacesImplementation(sourceOf(session));
     const input = workspacesContract.methods.searchFiles.input.parse({
       workspaceId: 'wks_1',
       query: 'read',

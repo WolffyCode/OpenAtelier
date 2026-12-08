@@ -1,12 +1,12 @@
-import type { AgentId, HostId } from '@openatelier/sdk';
-import { conversationState, type ConversationState } from './conversation-state.ts';
 import {
-  activityTimeOf,
   conversationKeyOf,
+  conversationRow,
   groupConversations,
   projectKeyOf,
   projectNameOf,
+  projectPathOf,
   SECTION_KEYS,
+  type ConversationRow,
   type TreeConversation,
   type TreeData,
   type TreeView,
@@ -18,17 +18,11 @@ export interface TextMatch {
   readonly end: number;
 }
 
-/** 搜索结果里的一个对话。 */
-export interface SearchHit {
-  readonly key: string;
-  readonly hostId: HostId;
-  readonly agentId: AgentId;
-  readonly title: string | null;
+/** 搜索结果里的一个对话：就是它在列表上的那一行（悬停按钮、右键菜单跟列表一样），加上标题里命中的那一段。 */
+export type SearchHit = ConversationRow & {
   /** 标题里命中的那一段，要高亮；是靠项目名命中的、或者没输入搜索词时为 `null`。 */
   readonly titleMatch: TextMatch | null;
-  readonly state: ConversationState;
-  readonly time: string;
-}
+};
 
 /** 搜索结果按位置分组：一个项目一组，不带目录的对话一组（`name` 为 `null`，显示成「对话」）。 */
 interface SearchGroup {
@@ -57,33 +51,28 @@ export function findMatch(text: string, query: string): TextMatch | null {
   return { start, end: start + needle.length };
 }
 
-function hitOf(conversation: TreeConversation, titleMatch: TextMatch | null): SearchHit {
-  const { hostId, agent } = conversation;
-  return {
-    key: conversationKeyOf(hostId, agent.id),
-    hostId,
-    agentId: agent.id,
-    title: agent.title,
-    titleMatch,
-    state: conversationState(agent),
-    time: activityTimeOf(agent),
-  };
-}
-
+/** 一组结果在哪：项目（名字、路径）或者不带目录的对话（都是 `null`），里面的对话，和这棵树置顶了哪些。 */
 interface Location {
   readonly key: string;
   readonly name: string | null;
+  readonly folderPath: string | null;
   readonly conversations: readonly TreeConversation[];
+  readonly pinnedKeys: ReadonlySet<string>;
 }
 
 function searchGroup(location: Location, query: string): SearchGroup | undefined {
-  const { key, name, conversations } = location;
+  const { key, name, folderPath, conversations, pinnedKeys } = location;
   const nameMatch = name === null ? null : findMatch(name, query);
   const isMatchingEverything = query.trim() === '' || nameMatch !== null;
-  const hits = conversations.flatMap((conversation) => {
+  const hits = conversations.flatMap((conversation): SearchHit[] => {
     const titleMatch = findMatch(conversation.agent.title ?? '', query);
     const isHit = isMatchingEverything || titleMatch !== null;
-    return isHit ? [hitOf(conversation, titleMatch)] : [];
+    if (!isHit) {
+      return [];
+    }
+    const isPinned = pinnedKeys.has(conversationKeyOf(conversation.hostId, conversation.agent.id));
+    const row = conversationRow(conversation, { parentKey: key, folderPath, isPinned });
+    return [{ ...row, titleMatch }];
   });
   return hits.length === 0 ? undefined : { key, name, nameMatch, hits };
 }
@@ -93,18 +82,25 @@ function searchGroup(location: Location, query: string): SearchGroup | undefined
  * 搜索词是空的时列出全部。组的先后跟树一样：项目按树里的先后，不带目录的对话在最后；组内新的在上。
  */
 export function searchTree(
-  view: Pick<TreeView, 'projects'>,
+  view: Pick<TreeView, 'projects' | 'pinnedKeys'>,
   data: TreeData,
   query: string,
 ): SearchResult {
   const { byProject, chats } = groupConversations(view, data);
+  const pinnedKeys = new Set(view.pinnedKeys);
   const projectGroups = view.projects.map((project) => {
     const key = projectKeyOf(project);
-    const name = projectNameOf(project, data);
-    return searchGroup({ key, name, conversations: byProject.get(key) ?? [] }, query);
+    const location = {
+      key,
+      name: projectNameOf(project, data),
+      folderPath: projectPathOf(project, data),
+      conversations: byProject.get(key) ?? [],
+      pinnedKeys,
+    };
+    return searchGroup(location, query);
   });
   const chatGroup = searchGroup(
-    { key: SECTION_KEYS.chats, name: null, conversations: chats },
+    { key: SECTION_KEYS.chats, name: null, folderPath: null, conversations: chats, pinnedKeys },
     query,
   );
   const groups = [...projectGroups, chatGroup].filter(

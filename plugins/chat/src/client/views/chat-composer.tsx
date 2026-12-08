@@ -588,7 +588,11 @@ function InputBox(props: {
           }
         }}
       />
-      <SuggestMenu suggest={suggest} onRetry={() => composer.suggest.onLoadCommands(true)} />
+      <SuggestMenu
+        suggest={suggest}
+        onRetry={() => composer.suggest.onLoadCommands(true)}
+        onPickFolder={composer.onPickWorkspace}
+      />
       <Toolbar composer={composer} draft={draft} controlProps={controlProps} />
     </div>
   );

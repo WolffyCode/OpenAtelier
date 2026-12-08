@@ -5,9 +5,12 @@ import {
   fontStackOf,
   LIGHT_THEME_ID,
   SYSTEM_THEME,
+  THEME_COLOR_NAMES,
   type AppearanceValues,
   type ResolvedAppearance,
   type TextSizeName,
+  type ThemeColorName,
+  type ThemeColors,
   type ThemeDefinition,
   type ThemeKind,
 } from '@openatelier/sdk';
@@ -58,6 +61,16 @@ const BUILT_IN_OF_KIND: Readonly<Record<ThemeKind, string>> = {
   dark: DARK_THEME_ID,
 };
 
+/** 这种明暗的内置主题。 */
+function builtInThemeOf(kind: ThemeKind, themeOf: AppearanceInput['themeOf']): ThemeDefinition {
+  const id = BUILT_IN_OF_KIND[kind];
+  const theme = themeOf(id);
+  if (theme === undefined) {
+    throw new Error(`内置主题 ${id} 没登记：外壳启动时就该登记好`);
+  }
+  return theme;
+}
+
 /** 用哪套主题：跟随系统按系统深浅取内置的；配置里的没登记，回到同一种明暗的内置主题。 */
 function themeIn(input: AppearanceInput): {
   theme: ThemeDefinition;
@@ -70,12 +83,32 @@ function themeIn(input: AppearanceInput): {
   if (wanted !== undefined) {
     return { theme: wanted, missingThemeId: null };
   }
-  const fallbackId = BUILT_IN_OF_KIND[input.kindOf(wantedId) ?? 'dark'];
-  const fallback = themeOf(fallbackId);
-  if (fallback === undefined) {
-    throw new Error(`内置主题 ${fallbackId} 没登记：外壳启动时就该登记好`);
-  }
+  const fallback = builtInThemeOf(input.kindOf(wantedId) ?? 'dark', themeOf);
   return { theme: fallback, missingThemeId: wantedId };
+}
+
+function hasEveryColor(colors: Partial<ThemeColors>): colors is ThemeColors {
+  return THEME_COLOR_NAMES.every((name) => colors[name] !== undefined);
+}
+
+/**
+ * 贴到页面上的整套颜色（需求 0143）：主题没给的（只有可以不给的令牌会没给）取同一种明暗的内置主题那一份，
+ * 样式里写的 `var(--oa-…)` 就总有值。
+ * @throws 内置主题自己没给全时（外壳的错）
+ */
+function colorsOf(theme: ThemeDefinition, themeOf: AppearanceInput['themeOf']): ThemeColors {
+  const builtIn = builtInThemeOf(theme.kind, themeOf);
+  const colors: Partial<Record<ThemeColorName, string>> = {};
+  for (const name of THEME_COLOR_NAMES) {
+    const value = theme.colors[name] ?? builtIn.colors[name];
+    if (value !== undefined) {
+      colors[name] = value;
+    }
+  }
+  if (!hasEveryColor(colors)) {
+    throw new Error(`内置主题 ${builtIn.id} 没给全颜色令牌`);
+  }
+  return colors;
 }
 
 /**
@@ -88,6 +121,7 @@ export function resolveAppearance(input: AppearanceInput): ResolvedAppearance {
   const lineHeight = Math.round(values.uiFontSize * TEXT_LINE_HEIGHT);
   return {
     theme,
+    colors: colorsOf(theme, input.themeOf),
     kind: theme.kind,
     isSystem: values.theme === SYSTEM_THEME,
     systemKind: input.systemKind,

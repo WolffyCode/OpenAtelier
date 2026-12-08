@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { toChatItem } from './chat-item.ts';
 import type { EngineItem } from './engine-shapes.ts';
 import { TimelineProjection, type EngineRow } from './projection.ts';
 
@@ -288,5 +289,56 @@ describe('撤回', () => {
       [1, 6],
       [5, 5],
     ]);
+  });
+});
+
+const failure = (text: string): EngineItem => assistant(`[System Error] ${text}`);
+const ignoreLog = () => undefined;
+const translated = (rows: readonly EngineRow[]) =>
+  rows.map((each) => toChatItem(each, 'ep', ignoreLog));
+
+/** 不带回合号的一行（引擎记系统报错就是这样）。 */
+function rowWithoutTurn(seq: number, item: EngineItem): EngineRow {
+  return { ...row(seq, item), turnId: undefined };
+}
+
+describe('引擎记的系统报错（不带回合号、以前缀开头的回复）', () => {
+  // 引擎自己的规则里两边都没有回合号也算同一回合，会拼成「前一段回复[System Error] …」
+  test('前一条回复也没有回合号：报错不接上去，翻出来一条回复、一张出错卡', () => {
+    const rows = project([
+      rowWithoutTurn(1, assistant('a reply without a turn')),
+      rowWithoutTurn(2, failure('Claude stopped unexpectedly')),
+    ]);
+    expect(rows.map((each) => each.item)).toEqual([
+      assistant('a reply without a turn'),
+      failure('Claude stopped unexpectedly'),
+    ]);
+    expect(translated(rows).map((item) => item?.kind)).toEqual(['message.assistant', 'error']);
+  });
+
+  test('连着两条不同的报错：各是一张出错卡，不拼成一张', () => {
+    const rows = project([
+      rowWithoutTurn(1, failure('first failure')),
+      rowWithoutTurn(2, failure('second failure')),
+    ]);
+    expect(translated(rows).map((item) => item?.data)).toEqual([
+      { message: 'first failure' },
+      { message: 'second failure' },
+    ]);
+  });
+
+  test('模型的回复流式来、头两块凑成了前缀：带着回合号，前后一直是同一条回复', () => {
+    const projection = new TimelineProjection();
+    const first = projection.append(row(1, assistant('[System')));
+    const merged = projection.append(row(2, assistant(' Error] not really an error')));
+    expect(toChatItem(first, 'ep', ignoreLog)).toMatchObject({
+      id: 'seq:1',
+      kind: 'message.assistant',
+    });
+    expect(toChatItem(merged, 'ep', ignoreLog)).toMatchObject({
+      id: 'seq:1',
+      kind: 'message.assistant',
+      data: { text: '[System Error] not really an error' },
+    });
   });
 });

@@ -47,6 +47,7 @@ const SESSION: ChatSessionInfo = {
   cli: 'claude',
   model: null,
   cwd: '/fixture',
+  homePath: null,
   isDraft: false,
 };
 
