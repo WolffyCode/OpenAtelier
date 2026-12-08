@@ -6,7 +6,7 @@ import {
   pluginLinkOf,
   z,
   type CommandContext,
-  type ErrorCode,
+  type ClipboardErrorCode,
   type Context,
   type HostRef,
   type HostConnectionState,
@@ -24,7 +24,7 @@ export interface CounterState {
   readonly pageContract: number;
   readonly hostContract: number | null;
   readonly hasFailure: boolean;
-  readonly copyFailure: ErrorCode | null;
+  readonly copyFailure: ClipboardErrorCode | null;
 }
 
 function connectionStateOf(ctx: Context, params: HostRef) {
@@ -51,7 +51,8 @@ export const counterModel = defineModel({
       input: z.object({}),
       output: z.void(),
       visibility: 'internal',
-      risk: 'safe',
+      // 只改系统剪贴板，不改应用里的数据，只读窗口也能拷。
+      risk: 'read',
       describe: '把当前显示的计数拷贝到系统剪贴板',
     },
     increment: {
@@ -111,7 +112,11 @@ export const counterModel = defineModel({
             if (!(error instanceof RemoteError)) {
               throw error;
             }
-            self.setState({ ...self.getState(), copyFailure: error.code });
+            const copyFailure =
+              error.code === 'UNAVAILABLE' || error.code === 'PERMISSION_DENIED'
+                ? error.code
+                : 'INTERNAL';
+            self.setState({ ...self.getState(), copyFailure });
           }
         },
         increment: async (_input, self) => {

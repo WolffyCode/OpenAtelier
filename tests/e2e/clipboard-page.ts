@@ -25,19 +25,41 @@ export async function openClipboardCounter(page: Page, host: HostProcess) {
   return card;
 }
 
-/** 观察真实原生写入，不替换结果；检查点击经模型派发以后仍有激活。 */
+/** 观察真实原生写入，不替换结果；检查原生调用仍在可信点击的任务内。 */
 export async function exerciseClipboardCopy(page: Page, host: HostProcess): Promise<void> {
   const card = await openClipboardCounter(page, host);
-  await page.evaluate(() => {
-    const original = navigator.clipboard.writeText.bind(navigator.clipboard);
+  await card.getByRole('button', { name: '拷贝计数' }).click(WITHOUT_SCROLLING);
+  await expect(page.locator('body')).toHaveAttribute('data-clipboard-written', '0');
+  await expect(page.locator('body')).toHaveAttribute('data-clipboard-active', 'true');
+  await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
+}
+
+/** 在导航前安装；由可信点击的任务标记验证来源，不把 evaluate 的激活当成用户点击。 */
+export async function installClipboardProbe(page: Pick<Page, 'addInitScript'>): Promise<void> {
+  await page.addInitScript(() => {
+    let isTrustedClickTask = false;
+    document.addEventListener(
+      'click',
+      (event) => {
+        isTrustedClickTask = event.isTrusted;
+        if (event.isTrusted) {
+          setTimeout(() => {
+            isTrustedClickTask = false;
+          }, 0);
+        }
+      },
+      true,
+    );
+    const original = navigator.clipboard?.writeText.bind(navigator.clipboard);
+    if (original === undefined) {
+      return;
+    }
     navigator.clipboard.writeText = (text) => {
+      document.body.dataset.clipboardTrustedTask = String(isTrustedClickTask);
       document.body.dataset.clipboardActive = String(navigator.userActivation.isActive);
       return original(text).then(() => {
         document.body.dataset.clipboardWritten = text;
       });
     };
   });
-  await card.getByRole('button', { name: '拷贝计数' }).click(WITHOUT_SCROLLING);
-  await expect(page.locator('body')).toHaveAttribute('data-clipboard-written', '0');
-  await expect(page.locator('body')).toHaveAttribute('data-clipboard-active', 'true');
 }

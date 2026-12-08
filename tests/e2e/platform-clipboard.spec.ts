@@ -1,10 +1,16 @@
 import { expect, test } from '@playwright/test';
 import { startHostProcess } from '@openatelier/testkit/node';
 import { WorkbenchPage, WITHOUT_SCROLLING } from './canvas-shell/workbench-page.ts';
-import { exerciseClipboardCopy, openClipboardCounter } from './clipboard-page.ts';
-import { LINK_HOST_ENTRY } from './plugin-link/link-page.ts';
+import {
+  exerciseClipboardCopy,
+  installClipboardProbe,
+  openClipboardCounter,
+} from './clipboard-page.ts';
+import { StoragePage } from './storage/storage-page.ts';
+import { attachHost, LINK_HOST_ENTRY } from './plugin-link/link-page.ts';
 
 test.use({ locale: 'zh-CN' });
+test.beforeEach(async ({ context }) => installClipboardProbe(context));
 
 test('点击拷贝计数：真实模型派发保留激活并写入，Chromium 读回一致', async ({
   page,
@@ -51,6 +57,89 @@ test('平台拒绝和不可用由模型显示失败，不假报成功', async ({
       await card.getByRole('button', { name: '拷贝计数' }).click(WITHOUT_SCROLLING);
       await expect(card.getByRole('alert')).toHaveText(scenario.message);
     }
+  } finally {
+    await host.stop();
+  }
+});
+
+test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  try {
+    const first = new StoragePage(page);
+    await first.open();
+    await openClipboardCounter(page, host);
+    await first.settle();
+    const second = await first.openAnotherTab();
+    try {
+      await second.expectStatus({ mode: 'read-only', reason: 'other-tab' });
+      await attachHost(second.page, host);
+      const card = second.page.getByRole('group', { name: '这张卡', exact: true });
+      await expect(card.getByRole('status', { name: '后台计数' })).toHaveText('0');
+      const copy = card.getByRole('button', { name: '拷贝计数' });
+      await expect(copy).toBeEnabled();
+      await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
+      await copy.click(WITHOUT_SCROLLING);
+      await expect(second.page.locator('body')).toHaveAttribute('data-clipboard-written', '0');
+      if (browserName === 'chromium') {
+        expect(await second.page.evaluate(() => navigator.clipboard.readText())).toBe('0');
+      }
+    } finally {
+      await second.page.close();
+    }
+  } finally {
+    await host.stop();
+  }
+});
+
+test('合成点击不能通过可信点击任务的断言，即使 evaluate 自带激活', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  try {
+    await new WorkbenchPage(page).open();
+    await openClipboardCounter(page, host);
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll('button')].find(
+        (candidate) => candidate.textContent === '拷贝计数',
+      );
+      if (button === undefined) {
+        throw new Error('没有拷贝按钮');
+      }
+      HTMLElement.prototype.click.call(button);
+    });
+    await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'false');
+  } finally {
+    await host.stop();
+  }
+});
+
+test('真实点击后多隔一个宏任务也不能通过同任务的断言', async ({ page, context, browserName }) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  try {
+    await new WorkbenchPage(page).open();
+    const card = await openClipboardCounter(page, host);
+    await page.evaluate(() => {
+      const original = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = (text) =>
+        new Promise<void>((resolve, reject) => {
+          setTimeout(() => {
+            original(text).then(resolve, reject);
+          }, 0);
+        });
+    });
+    await card.getByRole('button', { name: '拷贝计数' }).click(WITHOUT_SCROLLING);
+    await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'false');
   } finally {
     await host.stop();
   }

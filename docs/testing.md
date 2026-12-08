@@ -88,6 +88,19 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
   - WebKit 的指针坐标是整数（实测 100.6 会变成 100）。拖放的目标取格子中心、整列整行的位移，不要落在吸附的分界附近，否则差一个像素就吸到隔壁那格。
 - **测试描述行为。** 测试名写清楚「什么情况下会怎样」；行为改了就改测试，并在需求文档里说明为什么。
 
+## 手动系统剪贴板验收
+
+Mac 原生剪贴板没有测试隔离区，真实写入会覆盖维护者刚复制的内容；保存再恢复旧值也可能盖掉测试期间用户新复制的东西。因此 `tests/desktop/manual/clipboard.spec.ts` 仅供显式手动验收，默认桌面配置忽略 `manual/`，不进入 `test:desktop`、`check:after-merge` 或 `check:all`。`scripts/desktop-test-selection.test.ts` 通过 Playwright 的真实 `--list` 守住两个配置的收集范围。
+
+确认当前系统剪贴板内容可丢弃、测试期间不复制其他东西时，手动运行：
+
+```sh
+pnpm --filter @openatelier/web run build:test
+pnpm exec node scripts/with-machine-lock.ts playwright test --config tests/desktop/manual/playwright.config.ts --output=/tmp/openatelier-desktop-manual --reporter=list
+```
+
+它仍用隐藏窗口和临时应用数据；先写唯一哨兵并读回，点击真实计数卡后再读回计数，防止固定值残留造成假阳性。**测试结束会留下计数，不自动还原旧剪贴板。** 浏览器自动测试使用隔离剪贴板，正常覆盖点击链路与失败处理。
+
 ## 截图比对
 
 不同系统的字体渲染不一样，截图基线按平台分开存，放在测试文件旁边的 `__screenshots__/<平台>/` 里，在本机生成、在本机比对。新增或更新基线：`pnpm test:e2e --update-snapshots`，然后亲眼看一遍新截图，确认无误再提交。界面有意改动时才更新基线，在需求文档的验收记录里写明。

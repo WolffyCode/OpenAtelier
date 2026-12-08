@@ -1,4 +1,4 @@
-import { formatMessage, type ModelHandleOf } from '@openatelier/sdk';
+import { formatMessage, type ClipboardErrorCode, type ModelHandleOf } from '@openatelier/sdk';
 import { Button, useDisplayText, useModelState, useText, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import manifest from '../../../plugin.json' with { type: 'json' };
@@ -42,13 +42,12 @@ function copyFailureText(
   if (state.copyFailure === null) {
     return null;
   }
-  if (state.copyFailure === 'UNAVAILABLE') {
-    return text.copyUnavailable;
-  }
-  if (state.copyFailure === 'PERMISSION_DENIED') {
-    return text.copyDenied;
-  }
-  return text.copyFailed;
+  const failureMessages: Record<ClipboardErrorCode, string> = {
+    UNAVAILABLE: text.copyUnavailable,
+    PERMISSION_DENIED: text.copyDenied,
+    INTERNAL: text.copyFailed,
+  };
+  return failureMessages[state.copyFailure];
 }
 
 /** 视图只展示模型状态；用户操作都经过模型命令。 */
@@ -75,10 +74,7 @@ export function CounterView({
       >
         {text.increment}
       </Button>
-      <Button
-        disabled={isReadOnly || state.count === null}
-        onClick={() => void model.dispatch('copyCount', {})}
-      >
+      <Button disabled={state.count === null} onClick={() => void model.dispatch('copyCount', {})}>
         {text.copyCount}
       </Button>
     </div>

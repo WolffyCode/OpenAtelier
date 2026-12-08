@@ -1,6 +1,18 @@
-import { RemoteError, type Clipboard } from '@openatelier/sdk';
+import {
+  RemoteError,
+  type Clipboard,
+  type ClipboardErrorCode,
+  type PlatformCapabilities,
+} from '@openatelier/sdk';
 
-/** 仅探测写文字的 API，不查询或承诺权限；服务和视图共用同一判断。 */
+const PERMISSION_DENIED_NAME = 'NotAllowedError';
+
+/** 页面交给工作台的平台能力；当前仅提供文字剪贴板，随 API 可用性变化。 */
+export const browserPlatform: PlatformCapabilities = {
+  has: (capability) => capability === 'clipboard' && hasBrowserClipboard(),
+};
+
+/** 仅探测写文字的 API，不查询或承诺权限；服务和平台能力对象共用同一判断。 */
 export function hasBrowserClipboard(): boolean {
   return typeof navigator.clipboard?.writeText === 'function';
 }
@@ -15,11 +27,9 @@ export function createBrowserClipboard(): Clipboard {
       try {
         await navigator.clipboard.writeText(text);
       } catch (cause) {
-        const isDenied = cause instanceof Error && cause.name === 'NotAllowedError';
-        throw new RemoteError(
-          { code: isDenied ? 'PERMISSION_DENIED' : 'INTERNAL', message: String(cause) },
-          { cause },
-        );
+        const isDenied = cause instanceof Error && cause.name === PERMISSION_DENIED_NAME;
+        const code: ClipboardErrorCode = isDenied ? 'PERMISSION_DENIED' : 'INTERNAL';
+        throw new RemoteError({ code, message: String(cause) }, { cause });
       }
     },
   };

@@ -1,6 +1,6 @@
 import { RemoteError } from '@openatelier/sdk';
 import { afterEach, expect, test, vi } from 'vitest';
-import { createBrowserClipboard, hasBrowserClipboard } from './clipboard.ts';
+import { createBrowserClipboard, hasBrowserClipboard, browserPlatform } from './clipboard.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -66,3 +66,16 @@ test.each([new TypeError('写入失败'), '写入失败'])(
     });
   },
 );
+
+test('平台能力只在 writeText 是函数时可用，随 API 变化且不承诺其他能力', async () => {
+  const clipboard = createBrowserClipboard();
+  for (const exposed of [undefined, {}, { writeText: undefined }, { writeText: '不是函数' }]) {
+    vi.stubGlobal('navigator', { clipboard: exposed });
+    expect(browserPlatform.has('clipboard')).toBe(false);
+    await expect(clipboard.writeText('文字')).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+  }
+  vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.resolve() } });
+  expect(browserPlatform.has('clipboard')).toBe(true);
+  expect(browserPlatform.has('browserSurface')).toBe(false);
+  await expect(clipboard.writeText('文字')).resolves.toBeUndefined();
+});

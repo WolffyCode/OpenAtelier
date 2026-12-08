@@ -34,7 +34,7 @@ test('模型注入假剪贴板，逐次记录原文；各份记录互不串', as
   }
 });
 
-test.each(['UNAVAILABLE', 'PERMISSION_DENIED'] as const)(
+test.each(['UNAVAILABLE', 'PERMISSION_DENIED', 'INTERNAL'] as const)(
   '下一次写入失败 %s，只失败一次且记录尝试',
   async (code) => {
     const recording = createRecordingClipboard();
