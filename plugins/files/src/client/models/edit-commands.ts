@@ -15,6 +15,7 @@ import { folderTargetOf, parentPathOf, targetRow } from './tree-targets.ts';
 import { selectOnly } from './tree-selection.ts';
 import {
   selectedEntryPaths,
+  selectedRelativePaths,
   withExpanded,
   withFailure,
   withRows,
@@ -22,7 +23,7 @@ import {
 } from './tree-state.ts';
 import type { TreeStore } from './tree-store.ts';
 import { withUndo } from './tree-undo.ts';
-import type { Context, HostId } from '@openatelier/sdk';
+import { RemoteError, type ClipboardErrorCode, type Context, type HostId } from '@openatelier/sdk';
 
 type EditCommandName =
   | 'beginCreate'
@@ -32,7 +33,7 @@ type EditCommandName =
   | 'cancelEditing'
   | 'trashSelected'
   | 'revealInFileManager'
-  | 'copyFailed'
+  | 'copyPaths'
   | 'dismissNotice';
 
 /** 照名字框里的字一层层建：中间的段是文件夹（第一段是已有的文件夹就进去），最后一段照要建的种类。返回建出来的每一项的路径。 */
@@ -242,7 +243,7 @@ function editingCommands(
 function fileCommands(
   ctx: Context,
   store: TreeStore,
-): Pick<TreeCommands, 'trashSelected' | 'revealInFileManager' | 'copyFailed' | 'dismissNotice'> {
+): Pick<TreeCommands, 'trashSelected' | 'revealInFileManager' | 'dismissNotice'> {
   return {
     trashSelected: async (_input, self) => {
       const state = self.getState();
@@ -284,10 +285,6 @@ function fileCommands(
       }
       return {};
     },
-    copyFailed: (_input, { getState, setState }) => {
-      setState(withFailure(getState(), { action: 'copyPath', failure: 'other' }));
-      return {};
-    },
     dismissNotice: (_input, { getState, setState }) => {
       setState({ ...getState(), notice: null });
       return {};
@@ -295,11 +292,48 @@ function fileCommands(
   };
 }
 
-/** 改盘上东西的命令。 */
+const LINE_BREAK = '\n';
+
+function clipboardFailureOf(error: RemoteError): ClipboardErrorCode {
+  return error.code === 'UNAVAILABLE' || error.code === 'PERMISSION_DENIED'
+    ? error.code
+    : 'INTERNAL';
+}
+
+// 拷贝路径（需求 0115）：写系统剪贴板要赶在用户这次点击、按键的激活还在时，所以第一个 await 就是它
+function copyCommands(ctx: Context): Pick<TreeCommands, 'copyPaths'> {
+  return {
+    copyPaths: async ({ form }, self) => {
+      const state = self.getState();
+      const paths = form === 'relative' ? selectedRelativePaths(state) : selectedEntryPaths(state);
+      if (paths.length === 0) {
+        return {};
+      }
+      try {
+        await ctx.clipboard.writeText(paths.join(LINE_BREAK));
+      } catch (error) {
+        if (!(error instanceof RemoteError)) {
+          throw error;
+        }
+        const notice = { kind: 'copyFailed', failure: clipboardFailureOf(error) } as const;
+        self.setState({ ...self.getState(), notice });
+        return {};
+      }
+      const current = self.getState();
+      if (current.notice?.kind === 'copyFailed') {
+        self.setState({ ...current, notice: null });
+      }
+      return {};
+    },
+  };
+}
+
+/** 改盘上东西、拷贝路径的命令。 */
 export function editCommands(ctx: Context, store: TreeStore): Pick<TreeCommands, EditCommandName> {
   return {
     ...beginCommands(store),
     ...editingCommands(ctx, store),
     ...fileCommands(ctx, store),
+    ...copyCommands(ctx),
   };
 }

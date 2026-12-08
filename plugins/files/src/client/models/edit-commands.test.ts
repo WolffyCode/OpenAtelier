@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { FILE_SCENE } from './file-scene.ts';
 import { TEST_HOST } from './files-testing.ts';
+import { TREE_COMMANDS } from './tree-commands.ts';
 import { DRAFT_KEY } from './tree-rows.ts';
 import {
   expandSrc,
@@ -133,7 +134,7 @@ describe('改名', () => {
   });
 });
 
-describe('移到废纸篓、在访达中显示、拷贝路径没成', () => {
+describe('移到废纸篓、在访达中显示', () => {
   test('移到废纸篓对着整个选中，按行的顺序', async () => {
     const tree = await openTree();
     await openFolder(tree);
@@ -166,17 +167,61 @@ describe('移到废纸篓、在访达中显示、拷贝路径没成', () => {
     await tree.model.dispatch('revealInFileManager', { path: `${ROOT}/docs` });
     expect(tree.files.fake.revealed).toEqual([README, `${ROOT}/docs`]);
   });
+});
 
-  test('剪贴板写不进去时顶上说一声', async () => {
+describe('拷贝路径（需求 0115）', () => {
+  test('选中几项就一行一个、按行的顺序写进系统剪贴板；相对路径去掉打开的文件夹那一截', async () => {
     const tree = await openTree();
     await openFolder(tree);
-    await tree.model.dispatch('copyFailed', {});
-    await vi.waitFor(() =>
-      expect(tree.model.getState().notice).toEqual({
-        kind: 'failed',
-        action: 'copyPath',
-        failure: 'other',
-      }),
-    );
+    await select(tree, README);
+    await select(tree, `${ROOT}/docs`, true);
+    await tree.model.dispatch('copyPaths', { form: 'absolute' });
+    await tree.model.dispatch('copyPaths', { form: 'relative' });
+    expect(tree.clipboard.writes).toEqual([`${ROOT}/docs\n${README}`, 'docs\nREADME.md']);
+    expect(tree.model.getState().notice).toBeNull();
+  });
+
+  test('没选中时不写', async () => {
+    const tree = await openTree();
+    await openFolder(tree);
+    await tree.model.dispatch('copyPaths', { form: 'absolute' });
+    expect(tree.clipboard.writes).toEqual([]);
+  });
+
+  test.each(['UNAVAILABLE', 'PERMISSION_DENIED', 'INTERNAL'] as const)(
+    '写不进去（%s）时顶上按失败码说一声；再拷成功了提示消失',
+    async (code) => {
+      const tree = await openTree();
+      await openFolder(tree);
+      await select(tree, README);
+      tree.clipboard.failNext(code);
+      await tree.model.dispatch('copyPaths', { form: 'absolute' });
+      expect(tree.model.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
+      await tree.model.dispatch('copyPaths', { form: 'absolute' });
+      expect(tree.clipboard.writes).toEqual([README, README]);
+      expect(tree.model.getState().notice).toBeNull();
+    },
+  );
+
+  test('拷成功不清掉别的事没成的提示', async () => {
+    const tree = await openTree();
+    await openFolder(tree);
+    tree.files.fake.failWith('trash', 'PERMISSION_DENIED');
+    await select(tree, README);
+    await tree.model.dispatch('trashSelected', {});
+    await tree.model.dispatch('copyPaths', { form: 'absolute' });
+    expect(tree.model.getState().notice).toMatchObject({ kind: 'failed', action: 'trash' });
+  });
+
+  test('不是平台失败的错误照常抛出', async () => {
+    const tree = await openTree();
+    await openFolder(tree);
+    await select(tree, README);
+    vi.spyOn(tree.clipboard.clipboard, 'writeText').mockRejectedValueOnce(new TypeError('坏了'));
+    await expect(tree.model.dispatch('copyPaths', { form: 'absolute' })).rejects.toThrow('坏了');
+  });
+
+  test('风险是 read：只改系统剪贴板、不改应用里的东西，只读窗口里也能拷', () => {
+    expect(TREE_COMMANDS.copyPaths.risk).toBe('read');
   });
 });

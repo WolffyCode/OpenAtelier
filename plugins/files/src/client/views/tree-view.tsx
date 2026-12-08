@@ -1,5 +1,5 @@
 // 目录树卡：没打开文件夹时只有一句说明和「打开文件夹…」；打开了是文件夹名那一行加上树。空文件夹、读不了各有一块提示
-import { formatMessage, FS_FIND_MAX } from '@openatelier/sdk';
+import { formatMessage, FS_FIND_MAX, type ClipboardErrorCode } from '@openatelier/sdk';
 import {
   Button,
   Icon,
@@ -165,12 +165,19 @@ function noticeTextOf(notice: TreeNotice, text: Text): string {
   if (notice.kind === 'irreversible') {
     return notice.reason === 'trash' ? text.cannotUndoTrash : text.cannotUndoReplace;
   }
+  if (notice.kind === 'copyFailed') {
+    const copyTexts: Readonly<Record<ClipboardErrorCode, string>> = {
+      UNAVAILABLE: text.copyPathUnavailable,
+      PERMISSION_DENIED: text.copyPathDenied,
+      INTERNAL: text.copyPathFailed,
+    };
+    return copyTexts[notice.failure];
+  }
   const templates: Readonly<Record<TreeAction, string>> = {
     create: text.noticeCreate,
     rename: text.noticeRename,
     trash: text.noticeTrash,
     reveal: text.noticeReveal,
-    copyPath: text.noticeCopyPath,
     copyItems: text.noticeCopyItems,
     moveItems: text.noticeMoveItems,
     undo: text.noticeUndo,

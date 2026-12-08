@@ -12,11 +12,7 @@ import type { ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { rowMenuOf, type RowMenuItemId } from '../models/row-menu.ts';
 import type { EntryRow } from '../models/tree-rows.ts';
-import {
-  selectedEntryPaths,
-  selectedRelativePaths,
-  type FileTreeState,
-} from '../models/tree-state.ts';
+import type { FileTreeState } from '../models/tree-state.ts';
 import type { FileTreeHandle } from './tree-list.tsx';
 
 /** 开着的行菜单：对着哪一行、开在屏幕上哪、被右键的那个元素（开着时描一圈线）。 */
@@ -27,8 +23,6 @@ export interface OpenRowMenu {
 }
 
 type Text = ReturnType<typeof messages.pick>;
-
-const LINE_BREAK = '\n';
 
 const LABEL_KEYS: Readonly<Record<RowMenuItemId, keyof Text>> = {
   open: 'openFile',
@@ -45,25 +39,9 @@ const LABEL_KEYS: Readonly<Record<RowMenuItemId, keyof Text>> = {
   trash: 'moveToTrash',
 };
 
-/**
- * 把选中的项的路径（`relative` 时是相对打开的文件夹的）写进系统剪贴板，几项就一行一个（照 VS Code）；
- * 写不进去时顶上提示一声。
- */
-export function copySelectedPaths(
-  model: FileTreeHandle,
-  state: FileTreeState,
-  form: 'absolute' | 'relative',
-): void {
-  const paths = form === 'relative' ? selectedRelativePaths(state) : selectedEntryPaths(state);
-  navigator.clipboard
-    .writeText(paths.join(LINE_BREAK))
-    .catch(() => model.dispatch('copyFailed', {}));
-}
-
-// 选了行菜单里的一项：派对应的命令；拷贝路径不经模型（模型碰不到系统剪贴板），直接写
+// 选了行菜单里的一项：派对应的命令
 function runRowMenuItem(
   model: FileTreeHandle,
-  state: FileTreeState,
   target: { readonly row: EntryRow; readonly id: RowMenuItemId; readonly copyWord: string },
 ): void {
   const { row, id, copyWord } = target;
@@ -77,8 +55,8 @@ function runRowMenuItem(
     copy: () => model.dispatch('copySelected', {}),
     paste: () => model.dispatch('paste', { shouldMove: false, copyWord, near: path }),
     reveal: () => model.dispatch('revealInFileManager', { path }),
-    copyPath: async () => copySelectedPaths(model, state, 'absolute'),
-    copyRelativePath: async () => copySelectedPaths(model, state, 'relative'),
+    copyPath: () => model.dispatch('copyPaths', { form: 'absolute' }),
+    copyRelativePath: () => model.dispatch('copyPaths', { form: 'relative' }),
     rename: () => model.dispatch('beginRename', { path }),
     trash: () => model.dispatch('trashSelected', {}),
   };
@@ -121,7 +99,7 @@ export function RowMenu(props: {
     const item = items.find((entry) => entry.kind === 'item' && entry.id === id);
     onClose();
     if (item?.kind === 'item') {
-      runRowMenuItem(model, state, { row: menu.row, id: item.id, copyWord: text.copyWord });
+      runRowMenuItem(model, { row: menu.row, id: item.id, copyWord: text.copyWord });
     }
   };
   return (

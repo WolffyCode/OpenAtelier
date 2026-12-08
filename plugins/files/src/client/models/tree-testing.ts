@@ -1,5 +1,10 @@
 // 目录树模型几份单测共用：一个小项目文件夹，打开它、展开 src 的步骤
-import { createRecordingOpen, createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
+import {
+  createRecordingClipboard,
+  createRecordingOpen,
+  createTestModel,
+  type FakeEntrySpec,
+} from '@openatelier/testkit';
 import type { FilePicker, PickOptions } from '@openatelier/sdk';
 import { expect, vi } from 'vitest';
 import { createFakeHosts, createWatchableFiles, TEST_HOME, TEST_HOST } from './files-testing.ts';
@@ -23,13 +28,14 @@ export function rowNames(state: FileTreeState): string[] {
   return state.rows.map((row) => row.key.slice(ROOT.length + 1));
 }
 
-/** 建一个目录树模型：假 host、能推变化的假文件服务、记下打开请求和选择器调用。 */
+/** 建一个目录树模型：假 host、能推变化的假文件服务、记下打开请求、选择器调用和写进剪贴板的字。 */
 export async function openTree(
   options: { readonly isOnline?: boolean; readonly picked?: string | null } = {},
 ) {
   const files = createWatchableFiles(ENTRIES);
   const hosts = createFakeHosts(options.isOnline ?? true);
   const recording = createRecordingOpen();
+  const clipboard = createRecordingClipboard();
   const picks: PickOptions[] = [];
   const filePicker: FilePicker = {
     pick: (pickOptions) => {
@@ -41,9 +47,15 @@ export async function openTree(
   const model = await createTestModel(
     fileTreeModel,
     {},
-    { fs: files.proxy, hosts: hosts.hosts, open: recording.open, filePicker },
+    {
+      fs: files.proxy,
+      hosts: hosts.hosts,
+      open: recording.open,
+      filePicker,
+      clipboard: clipboard.clipboard,
+    },
   );
-  return { model, files, hosts, requests: recording.requests, picks };
+  return { model, files, hosts, requests: recording.requests, picks, clipboard };
 }
 
 /** 测试里的目录树。 */

@@ -1,11 +1,12 @@
 // 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧；
 // 新建、改名（需求 0079），拷贝剪切粘贴、拖动、撤销挪动（需求 0083）。移到废纸篓、在访达中显示、撤销新建和拷贝会动到
 // 这台电脑真的废纸篓、会弹访达，只在单测里对假文件服务测
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
 import { clickInView, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { installClipboardProbe } from '../clipboard-page.ts';
 import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
 import { FileTreePage } from './file-tree-page.ts';
 
@@ -303,6 +304,46 @@ test('右键一行出它的菜单、对着它描一圈线；重命名时先选�
   await expect(workbench.row(opened, 'GUIDE.md')).toHaveAttribute('aria-selected', 'true');
   await expect(workbench.row(opened, 'README.md')).toHaveCount(0);
   await expect(readFile(join(folder, 'GUIDE.md'), 'utf8')).resolves.toContain('第二行');
+});
+
+test('右键「拷贝路径」、⌥⇧⌘C 经模型写进系统剪贴板；浏览器不让写时树顶上说清楚（需求 0115）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await installClipboardProbe(page);
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const folder = await realpath(await makeProject('copy-path'));
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  const readme = workbench.row(opened, 'README.md');
+  const written = page.locator('body');
+  await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
+  await page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+  await expect(written).toHaveAttribute('data-clipboard-written', join(folder, 'README.md'));
+  // WebKit 不能自动授予读剪贴板的权限，只在 Chromium 读回
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      join(folder, 'README.md'),
+    );
+  }
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Alt+Shift+Meta+C');
+  await expect(written).toHaveAttribute('data-clipboard-written', 'README.md');
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new DOMException('测试平台拒绝', 'NotAllowedError')),
+      },
+    });
+  });
+  await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
+  await page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+  await expect(opened.card.getByRole('alert')).toHaveText(/^没能拷贝路径：浏览器不让写剪贴板/);
 });
 
 test('在文件夹上右键新建文件：名字里写 a/b.md 中间的文件夹一起建，建好打开；⇧⌘N 新建文件夹，重名时说明、Esc 不建（需求 0079）', async ({

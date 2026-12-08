@@ -33,7 +33,7 @@ import styles from './files.module.css';
 import { HighlightedName } from './highlighted-name.tsx';
 import { NameBox } from './name-box.tsx';
 import { useRowDrag, type DragView } from './row-drag.ts';
-import { copySelectedPaths, RowMenu, type OpenRowMenu } from './row-menu.tsx';
+import { RowMenu, type OpenRowMenu } from './row-menu.tsx';
 
 /** 目录树模型的句柄。 */
 export type FileTreeHandle = ModelHandleOf<FileTreeModel>;
@@ -379,17 +379,11 @@ function handleKey(
   void action(model, event.shiftKey, pageSize);
 }
 
-// 由视图接的快捷键：拷贝路径要写系统剪贴板，粘贴要带界面语言里的「副本」，模型都碰不到。没选中、剪贴板空着时不接，
-// 按键照旧往外走
+// 由视图接的快捷键：粘贴要带界面语言里的「副本」，模型拿不到。剪贴板空着时不接，按键照旧往外走
 function useViewShortcuts(model: FileTreeHandle, state: FileTreeState, copyWord: string): void {
-  const hasSelection = state.selection.selected.size > 0;
   const canPaste = state.clipboard !== null;
-  const copyPaths = (form: 'absolute' | 'relative') =>
-    hasSelection ? () => copySelectedPaths(model, state, form) : undefined;
   const paste = (shouldMove: boolean) =>
     canPaste ? () => void model.dispatch('paste', { shouldMove, copyWord }) : undefined;
-  useShortcut('copyPath', copyPaths('absolute'));
-  useShortcut('copyRelativePath', copyPaths('relative'));
   useShortcut('paste', paste(false));
   useShortcut('pasteMove', paste(true));
 }

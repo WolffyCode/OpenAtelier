@@ -8,8 +8,19 @@ import {
   quickOpenOverlay,
 } from './quick-open.ts';
 
-/** 要等组件、卡片类型、弹层、快捷键的登记表就绪；目录树、看文件的卡和 ⌘P 要用文件服务的代理和到 host 的连接。 */
-export const inject = ['components', 'cardTypes', 'overlays', 'shortcuts', 'hosts', 'fs'];
+/**
+ * 要等组件、卡片类型、弹层、快捷键的登记表就绪；目录树、看文件的卡和 ⌘P 要用文件服务的代理和到 host 的连接，
+ * 目录树拷贝路径要写系统剪贴板。
+ */
+export const inject = [
+  'components',
+  'cardTypes',
+  'overlays',
+  'shortcuts',
+  'hosts',
+  'fs',
+  'clipboard',
+];
 
 /** 登记目录树、看文件的组件、目录树的卡片类型、⌘P 的弹层和它的全局快捷键；插件卸掉时登记自动撤掉。 */
 export function apply(ctx: Context): void {
