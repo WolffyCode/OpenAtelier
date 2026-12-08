@@ -11,8 +11,9 @@ import {
 import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { fakeAgent, FakeEnginePort, fakeSubagent } from '../testing/fake-engine-port.ts';
+import { DRAFT_COMMANDS_FRESH_MS } from './draft-commands.ts';
 import { EngineSession } from './engine-session.ts';
 import { agentsImplementation, workspacesImplementation } from './services.ts';
 import type { TimelineFeedSubscriber } from './timeline-feed.ts';
@@ -1249,6 +1250,74 @@ describe('列命令', () => {
     );
     await expectCode(session.listDraftCommands({ provider: 'codex' }), 'UNAVAILABLE');
     expect(port.draftCommandRequests).toEqual([]);
+  });
+
+  test('草稿的命令表记 10 分钟：同一组选择再问直接回，同时问也只问引擎一次', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commands = ENGINE_COMMANDS;
+    const choice = { provider: 'claude', workspaceId: 'wks_1' };
+    const together = await Promise.all([
+      session.listDraftCommands(choice),
+      session.listDraftCommands(choice),
+    ]);
+    const later = await session.listDraftCommands(choice);
+    expect([...together, later]).toEqual([COMMANDS, COMMANDS, COMMANDS]);
+    expect(port.draftCommandRequests).toHaveLength(1);
+  });
+
+  test('草稿：选择里哪一项不一样都另问（CLI、模型、强度、模式、目录）；没选模型跟选了默认模型算同一组', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE, { ...CLAUDE, provider: 'codex' }];
+    const choices = [
+      { provider: 'claude' },
+      { provider: 'codex' },
+      { provider: 'claude', model: 'small' },
+      { provider: 'claude', thinkingOptionId: 'high' },
+      { provider: 'claude', modeId: 'plan' },
+      { provider: 'claude', workspaceId: 'wks_1' },
+    ];
+    for (const choice of [...choices, ...choices, { provider: 'claude', model: 'big' }]) {
+      await session.listDraftCommands(choice);
+    }
+    expect(port.draftCommandRequests).toHaveLength(choices.length);
+  });
+
+  test('草稿：提供方的样子变了（模型、模式、状态这些）就重问，照引擎自己的客户端', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    await session.listDraftCommands({ provider: 'claude' });
+    port.providers = [{ ...CLAUDE, modes: [{ id: 'plan', label: 'Plan' }] }];
+    await session.listDraftCommands({ provider: 'claude' });
+    expect(port.draftCommandRequests).toHaveLength(2);
+  });
+
+  test('草稿：过了 10 分钟重问', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await session.listDraftCommands({ provider: 'claude' });
+      vi.setSystemTime(Date.now() + DRAFT_COMMANDS_FRESH_MS - 1);
+      await session.listDraftCommands({ provider: 'claude' });
+      expect(port.draftCommandRequests).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 1);
+      await session.listDraftCommands({ provider: 'claude' });
+      expect(port.draftCommandRequests).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('草稿：没列成的不记，下次照常问', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commandsFailure = 'spawn failed';
+    await expectCode(session.listDraftCommands({ provider: 'claude' }), 'UNAVAILABLE');
+    port.commandsFailure = undefined;
+    port.commands = ENGINE_COMMANDS;
+    await expect(session.listDraftCommands({ provider: 'claude' })).resolves.toEqual(COMMANDS);
+    expect(port.draftCommandRequests).toHaveLength(2);
   });
 
   test('服务把两个方法的结果包成 { commands }', async () => {
