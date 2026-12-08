@@ -1,4 +1,5 @@
 // agent对话树的搜索结果能右键、有悬停按钮（需求 0133）：跟列表上的对话行同一份菜单和按钮，只是菜单里没有「选择」
+import { basename } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Locator } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
@@ -107,6 +108,12 @@ test('悬停搜索结果：有「归档」和「更多」，置顶了的是「�
   // 在结果行和它的按钮上按下鼠标，焦点不离开搜索框（结果行拿不了焦点）
   expect(await isMouseDownPrevented(doneHit)).toBe(true);
   expect(await isMouseDownPrevented(archive)).toBe(true);
+  // 结果以外的地方（组名、底下那行字）也一样
+  await tree.card.getByText(basename(project.path), { exact: true }).click(WITHOUT_SCROLLING);
+  await expect(searchBox).toBeFocused();
+  await tree.card.getByText(/个结果/).click(WITHOUT_SCROLLING);
+  await expect(searchBox).toBeFocused();
+  await doneHit.hover(WITHOUT_SCROLLING);
   await doneHit.getByRole('button', { name: '更多' }).click(WITHOUT_SCROLLING);
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -152,4 +159,37 @@ test('在跑的搜索结果「停止并归档…」：底下的确认条拿着�
   await expect(confirmBar).toHaveCount(0);
   await expect(hit).toHaveCount(0);
   await expect(searchBox).toBeFocused();
+});
+
+test('焦点离开树以后（点了空白处），树里拿过焦点的那一行在别处被归档、树重画，焦点不被拉回树上（需求 0133）', async ({
+  page,
+}) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'leave-tree'));
+  const left = await putConversation(fakeHost, project, { title: '拿过焦点的', minutesAgo: 1 });
+  const other = await putConversation(fakeHost, project, { title: '另一个', minutesAgo: 2 });
+  const leftRow = workbench.row(tree, conversationKeyOf(project.hostId, left.id));
+  await workbench.dispatchTab(tree.tabId, 'select', {
+    key: conversationKeyOf(project.hostId, left.id),
+  });
+  await workbench.focusWithoutScrolling(leftRow);
+  await expect(leftRow).toBeFocused();
+  // 像点了画布空白处：焦点回到页面本身
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await fakeHost.control.putAgent({ ...left, archivedAt: new Date().toISOString() });
+  await expect(leftRow).toHaveCount(0);
+  // 再让树画一遍，等画完的检查跑过
+  await workbench.dispatchTab(tree.tabId, 'select', {
+    key: conversationKeyOf(project.hostId, other.id),
+  });
+  await page.evaluate(
+    () => new Promise((settle) => requestAnimationFrame(() => setTimeout(settle, 0))),
+  );
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });

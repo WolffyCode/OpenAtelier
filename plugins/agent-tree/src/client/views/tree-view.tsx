@@ -16,6 +16,7 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -596,6 +597,22 @@ interface FocusTargets {
   readonly rowElements: RowElements;
 }
 
+/** 焦点在页面本身上：谁都没拿着。 */
+function isFocusOnPage(): boolean {
+  return document.activeElement === null || document.activeElement === document.body;
+}
+
+/**
+ * 搜索时正文（结果行、组名、底下那行字、「没有找到」、空白）拿不了焦点，↑↓ ↩ 都在搜索框里认：在正文里按下鼠标
+ * 不把焦点从搜索框拿走，顺带挡掉中键按下后浏览器进自动滚动。输入框（结果里的改名框）除外，它要拿焦点打字。
+ */
+function keepFocusInSearchBox(event: MouseEvent<HTMLDivElement>): void {
+  const isInInput = event.target instanceof HTMLInputElement;
+  if (!isInInput) {
+    event.preventDefault();
+  }
+}
+
 /** 焦点该回哪要看的：列表上的行、选中的是哪一行、是不是在搜索。 */
 interface FocusList {
   readonly rows: readonly TreeRow[];
@@ -621,19 +638,16 @@ function focusHomeOf(targets: FocusTargets, list: FocusList): HTMLElement | null
 /**
  * 树里有焦点的东西被拿掉了（一行归档、恢复了，底下「停止并归档？」的确认条关了）时焦点掉到页面上，键盘就不归树了：
  * 这时把焦点交回树上（见 {@link focusHomeOf}）。每次画完都看一眼，确认条关掉时行没变也接得住。
- * 焦点去了别处（比如 agent对话框的输入框）时不抢；别的树没有拿过焦点，也不抢。回整棵树的根元素要挂的 `onFocus`。
+ * 焦点在别的东西上时不抢；焦点离开过树（去了 agent对话框的输入框，或者点了空白处）就把记着的清掉，之后树里的东西没了也不把焦点拉回来；
+ * 别的树没有拿过焦点，也不抢。回整棵树的根元素要挂的 `onFocus`、`onBlur`。
  */
-function useRecoverLostFocus(
-  targets: FocusTargets,
-  list: FocusList,
-): { readonly onFocus: (event: FocusEvent) => void } {
+function useRecoverLostFocus(targets: FocusTargets, list: FocusList): FocusWatch {
   const { body, search, rowElements } = targets;
   const { rows, selectedKey, isSearching } = list;
   const lastFocused = useRef<Element | null>(null);
   useEffect(() => {
     const focused = lastFocused.current;
-    const isFocusLost = document.activeElement === null || document.activeElement === document.body;
-    if (focused === null || focused.isConnected || !isFocusLost) {
+    if (focused === null || focused.isConnected || !isFocusOnPage()) {
       return;
     }
     focusHomeOf({ body, search, rowElements }, { rows, selectedKey, isSearching })?.focus({
@@ -644,7 +658,30 @@ function useRecoverLostFocus(
     onFocus: (event) => {
       lastFocused.current = event.target;
     },
+    onBlur: (event) => {
+      const next = event.relatedTarget;
+      // 焦点去了树外面的东西（比如 agent对话框的输入框）：用户自己离开了树，之后树里的东西没了也不把焦点拉回来
+      if (next instanceof Node) {
+        if (!event.currentTarget.contains(next)) {
+          lastFocused.current = null;
+        }
+        return;
+      }
+      // 焦点没去别的东西：用户点了空白处（原来那个还在），或者它被拿掉了（这才要接）。拿掉在这一刻还没生效，过一下再看
+      queueMicrotask(() => {
+        const left = lastFocused.current;
+        if (left !== null && left.isConnected && isFocusOnPage()) {
+          lastFocused.current = null;
+        }
+      });
+    },
   };
+}
+
+/** 挂在整棵树的根元素上，记着焦点在树里的哪儿、什么时候离开了树。 */
+interface FocusWatch {
+  readonly onFocus: (event: FocusEvent) => void;
+  readonly onBlur: (event: FocusEvent<HTMLDivElement>) => void;
 }
 
 /** 正文现在是哪一块：搜索结果、已归档视图，还是列表。 */
@@ -677,13 +714,13 @@ function useFocusAfterRename(
 
 /**
  * agent对话树的焦点：换了整块正文（进出搜索、已归档视图）时交给新的正文，改完名回到那一行（搜索时回搜索框），
- * 树里有焦点的东西被拿掉时接住。回整棵树的根元素要挂的 `onFocus`。
+ * 树里有焦点的东西被拿掉时接住。回整棵树的根元素要挂的 `onFocus`、`onBlur`。
  */
 function useTreeFocus(
   state: TreeState,
   rows: readonly TreeRow[],
   targets: FocusTargets,
-): { readonly onFocus: (event: FocusEvent) => void } {
+): FocusWatch {
   const bodyKind = bodyKindOf(state);
   const { body, search } = targets;
   // 换块时原来有焦点的那一行已经不在了
@@ -731,9 +768,9 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     isSelecting,
   });
   const focusTargets = { body: bodyRef, search: searchRef, rowElements: keyboard.rowElements };
-  const focus = useTreeFocus(state, rows, focusTargets);
+  const focusWatch = useTreeFocus(state, rows, focusTargets);
   return (
-    <div {...TREE_ROOT_PROPS} data-selecting={isSelecting} onFocus={focus.onFocus}>
+    <div {...TREE_ROOT_PROPS} {...focusWatch} data-selecting={isSelecting}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
       <div
         ref={bodyRef}
@@ -743,6 +780,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
         data-dim={state.backend.phase === OFFLINE_PHASE}
         tabIndex={-1}
         onKeyDown={isSearching ? undefined : keyboard.onKeyDown}
+        onMouseDown={isSearching ? keepFocusInSearchBox : undefined}
       >
         <TreeBody
           model={model}
