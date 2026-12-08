@@ -85,9 +85,13 @@ async function openChat(page: Page, agentId: string): Promise<{ cardId: string; 
   return createdCardSchema.parse(created);
 }
 
-/** 页面记下的错误日志：外壳交给 `reveal` 的入参被拒时会记一条。 */
-function pageErrors(page: Page): Promise<string[]> {
-  return page.evaluate(() => globalThis.openatelierTest?.errors() ?? []);
+/** 页面记下的错误日志：外壳交给 `reveal` 的入参被拒时会记一条。测试钩子没挂上就报错，不当成「没有错误」。 */
+async function pageErrors(page: Page): Promise<string[]> {
+  const errors = await page.evaluate(() => globalThis.openatelierTest?.errors() ?? null);
+  if (errors === null) {
+    throw new Error('页面上没有测试钩子，读不到错误日志');
+  }
+  return errors;
 }
 
 /** 在 Node 这边建一个对话、发第一条，等它回完；返回对话 id。 */
