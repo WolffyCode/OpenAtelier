@@ -6,8 +6,8 @@ import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { installPointerLog, SyncedMouse } from '../canvas-shell/synced-mouse.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
+import { connectHost } from '@openatelier/testkit/e2e';
 import {
-  connectHost,
   HOST_START_TIMEOUT_MS,
   pickResult,
   startPick,
