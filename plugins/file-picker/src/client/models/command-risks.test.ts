@@ -1,9 +1,6 @@
+import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
-import { pickerCommands } from './picker.ts';
-
-function risksOf(commands: Record<string, { readonly risk: string }>): Record<string, string> {
-  return Object.fromEntries(Object.entries(commands).map(([name, spec]) => [name, spec.risk]));
-}
+import { createPickerModel } from './picker.ts';
 
 // 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定（需求 0122）：只动怎么看的（换看的目录和电脑、
 // 选中、移动焦点、展开收起、筛选、看法和排序、记下要拷要剪的、在文件管理器里显示、取消）是 read，停在哪、看法记进
@@ -55,6 +52,6 @@ const EXPECTED_RISKS = {
 
 describe('文件选择器的命令风险（需求 0122）', () => {
   test('每条命令的风险——只动怎么看的 read，交出路径 safe，改文件 privileged 或 destructive', () => {
-    expect(risksOf(pickerCommands)).toEqual(EXPECTED_RISKS);
+    expect(commandRisksOf(createPickerModel({ current: null }))).toEqual(EXPECTED_RISKS);
   });
 });

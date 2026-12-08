@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { canvasListModel } from './canvas-list-model.ts';
 import { canvasModel } from './canvas-model.ts';
 
+// 跟 testkit 的 commandRisksOf 是同一件事；testkit 依赖 client-core，这里导入不了它，所以公共层留这一份（插件一律用 testkit 的）
 function risksOf(commands: Record<string, { readonly risk: string }>): Record<string, string> {
   return Object.fromEntries(Object.entries(commands).map(([name, spec]) => [name, spec.risk]));
 }
