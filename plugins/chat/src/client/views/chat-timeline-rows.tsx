@@ -10,6 +10,7 @@ import { ChatItemSlot, Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import { engineDurationMs, type ChatActivity } from '../models/chat-activity.ts';
+import { isForkingAt } from '../models/chat-fork.ts';
 import { chatItemOf } from '../models/chat-session.ts';
 import {
   isLocalMessage,
@@ -46,7 +47,9 @@ export interface RowContext {
   readonly rewind: RewindOptions;
   readonly onRewind: (messageId: string, mode: RewindMode) => void;
   /** 从这一轮分叉出一个新对话；不给边界就是分到此刻。 */
-  readonly onFork: (boundary: Cursor | null, isNewCard: boolean) => Promise<void>;
+  readonly onFork: (boundary: Cursor | null, isNewCard: boolean) => void;
+  /** 正在分叉的那几处，见模型的 `forkingBoundaries`。 */
+  readonly forkingBoundaries: readonly (Cursor | null)[];
   /** 已归档、只读的对话上不出分叉。 */
   readonly canFork: boolean;
   /** 已经读回来的图片，自己发过的图按这个画。 */
@@ -171,7 +174,12 @@ function RunningFooter(props: {
         {isWaiting ? null : <kbd className={styles.key}>{STOP_KEY}</kbd>}
       </button>
       {props.context.canFork ? (
-        <TurnFork boundary={null} isRunning onFork={props.context.onFork} />
+        <TurnFork
+          boundary={null}
+          isRunning
+          isForking={isForkingAt(props.context.forkingBoundaries, null)}
+          onFork={props.context.onFork}
+        />
       ) : null}
     </div>
   );
@@ -215,7 +223,12 @@ function DoneFooter(props: {
       )}
       <TurnStats metrics={row.metrics} />
       {props.context.canFork ? (
-        <TurnFork boundary={row.boundary} isRunning={false} onFork={props.context.onFork} />
+        <TurnFork
+          boundary={row.boundary}
+          isRunning={false}
+          isForking={isForkingAt(props.context.forkingBoundaries, row.boundary)}
+          onFork={props.context.onFork}
+        />
       ) : null}
       <span className={styles.worked}>{formatMessage(text.turnTook, { duration })}</span>
     </div>

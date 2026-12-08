@@ -8,6 +8,7 @@ import {
   type Context,
   type ConversationKey,
   type ConversationLease,
+  type Cursor,
   type HostId,
   type MessageAttachment,
   type SharedConversations,
@@ -50,21 +51,52 @@ export function forkSourceOf(attachments: readonly MessageAttachment[]): ForkSou
   return { agentId: history.sourceAgentId, itemCount: history.itemCount };
 }
 
+function isSameBoundary(left: Cursor | null, right: Cursor | null): boolean {
+  if (left === null || right === null) {
+    return left === right;
+  }
+  return left.epoch === right.epoch && left.seq === right.seq;
+}
+
+/** 分到这一处（`null` 是到此刻为止）的分叉是不是正在进行：那一处的分叉按钮灰着、图标转着。 */
+export function isForkingAt(forking: readonly (Cursor | null)[], boundary: Cursor | null): boolean {
+  return forking.some((each) => isSameBoundary(each, boundary));
+}
+
+async function forkAndOpen(
+  ctx: Context,
+  key: ConversationKey,
+  request: { readonly boundary: Cursor | null; readonly isNewCard: boolean },
+): Promise<void> {
+  const draft = await ctx.conversations.fork(key, request.boundary ?? undefined);
+  try {
+    // 打开回来时新卡的模型已经接住了这份草稿，这时才能放手
+    const { hostId, agentId } = draft.key;
+    await ctx.open.request({
+      kind: AGENT_SCENE,
+      target: { hostId, agentId },
+      placement: request.isNewCard ? 'new-card' : undefined,
+    });
+  } finally {
+    draft.release();
+  }
+}
+
 /** 分叉命令的实现，见 {@link FORK_COMMANDS}。 */
 export function forkCommands(ctx: Context): ForkCommands {
   return {
-    fork: async ({ boundary, isNewCard }, { getState }) => {
-      const draft = await ctx.conversations.fork(getState().key, boundary ?? undefined);
+    // 分着的时候那一处记在状态里，界面据此灰掉那个按钮；分完了（成没成）都去掉
+    fork: async ({ boundary, isNewCard }, { getState, setState }) => {
+      const before = getState();
+      setState({ ...before, forkingBoundaries: [...before.forkingBoundaries, boundary] });
       try {
-        // 打开回来时新卡的模型已经接住了这份草稿，这时才能放手
-        const { hostId, agentId } = draft.key;
-        await ctx.open.request({
-          kind: AGENT_SCENE,
-          target: { hostId, agentId },
-          placement: isNewCard ? 'new-card' : undefined,
-        });
+        await forkAndOpen(ctx, before.key, { boundary, isNewCard });
       } finally {
-        draft.release();
+        const after = getState();
+        const forkingBoundaries = after.forkingBoundaries.filter(
+          (each) => !isSameBoundary(each, boundary),
+        );
+        setState({ ...after, forkingBoundaries });
       }
       return {};
     },

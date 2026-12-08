@@ -44,8 +44,6 @@ import type { SuggestSource } from './use-suggest.ts';
 type ChatHandle = ModelHandleOf<typeof chatModel>;
 
 type Run = (action: Promise<unknown>) => void;
-/** 调一条命令并等它跑完：要让按钮转到跑完的（分叉）用这一份，失败了也不往外抛。 */
-type RunAndWait = (action: Promise<unknown>) => Promise<void>;
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -105,14 +103,10 @@ function copyFailureText(failure: ClipboardErrorCode, text: ChatText): string {
 /** 调命令：失败的原因写在输入框上方，下一次操作时清掉；拷贝没写进剪贴板也写在这里。 */
 function useCommands(model: ChatHandle, text: ChatText) {
   const [actionError, setActionError] = useState<string | null>(null);
-  const runAndWait: RunAndWait = (action) => {
+  const run: Run = (action) => {
     setActionError(null);
-    return action.then(
-      () => undefined,
-      (error: unknown) => setActionError(errorText(error)),
-    );
+    action.catch((error: unknown) => setActionError(errorText(error)));
   };
-  const run: Run = (action) => void runAndWait(action);
   const copy = (copied: string) => {
     setActionError(null);
     void model.dispatch('copyText', { text: copied }).then(
@@ -129,7 +123,7 @@ function useCommands(model: ChatHandle, text: ChatText) {
       run(model.dispatch('deny', reason === undefined ? { requestId } : { requestId, reason })),
     answer: (requestId, input) => run(model.dispatch('answer', { requestId, input: { ...input } })),
   };
-  return { actionError, run, runAndWait, copy, handlers };
+  return { actionError, run, copy, handlers };
 }
 
 function Timeline(props: {
@@ -281,7 +275,6 @@ function rowContextOf(view: {
   readonly state: ChatState;
   readonly model: ChatHandle;
   readonly run: Run;
-  readonly runAndWait: RunAndWait;
   readonly copy: (copied: string) => void;
   /** 已归档、只读、连不上时不出分叉。 */
   readonly canFork: boolean;
@@ -309,8 +302,8 @@ function rowContextOf(view: {
     canFork: view.canFork,
     images: state.images,
     onReadImage: (path) => run(model.dispatch('readImage', { path })),
-    onFork: (boundary, isNewCard) =>
-      view.runAndWait(model.dispatch('fork', { boundary, isNewCard })),
+    forkingBoundaries: state.forkingBoundaries,
+    onFork: (boundary, isNewCard) => run(model.dispatch('fork', { boundary, isNewCard })),
   };
 }
 
@@ -366,7 +359,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const text = useText(chatMessages);
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
-  const { actionError, run, runAndWait, copy, handlers } = useCommands(model, text);
+  const { actionError, run, copy, handlers } = useCommands(model, text);
   const drop = useFileDrop(frame.isInputDisabled, (reading) =>
     run(explainAttachFailure(attachReadFiles(model, reading), text)),
   );
@@ -375,7 +368,6 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
     state,
     model,
     run,
-    runAndWait,
     copy,
     canFork: !frame.isArchived && !frame.isInputDisabled,
   });

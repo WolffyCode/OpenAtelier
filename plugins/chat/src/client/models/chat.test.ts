@@ -9,6 +9,7 @@ import {
 import {
   createRecordingClipboard,
   createRecordingFilePicker,
+  createRecordingOpen,
   createTestChatRenderers,
   createTestModel,
 } from '@openatelier/testkit';
@@ -73,6 +74,7 @@ async function startChat(setup: Setup = {}) {
     workspaces: createFakeWorkspaces([NOTES]),
     fs: createFakeFs(),
     filePicker: filePicker.filePicker,
+    open: createRecordingOpen().open,
     chatRenderers: createTestChatRenderers().registry,
   });
   // 等 CLI 列表那次调用回来
@@ -343,5 +345,38 @@ describe('拷贝（需求 0124）', () => {
     };
     const { model } = await startChat({ clipboard: broken });
     await expect(model.dispatch('copyText', { text: '回复' })).rejects.toThrow('不是剪贴板的错');
+  });
+});
+
+describe('正在分叉（需求 0124）', () => {
+  const BOUNDARY = { epoch: 'e1', seq: 2 };
+
+  test('分叉进行中那一处记在状态里，分完了去掉', async () => {
+    const { model, conversations } = await startChat();
+    const release = conversations.forks.hold();
+    const forking = model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    release();
+    await forking;
+    expect(model.getState().forkingBoundaries).toEqual([]);
+  });
+
+  test('没分成也去掉，原因照常交给界面', async () => {
+    const { model, conversations } = await startChat();
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    const release = conversations.forks.hold();
+    const forking = model.dispatch('fork', { boundary: null, isNewCard: false });
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([null]);
+    release();
+    await expect(forking).rejects.toThrow('取不到这段历史');
+    expect(model.getState().forkingBoundaries).toEqual([]);
+  });
+
+  test('不存进页签', async () => {
+    const { model, conversations } = await startChat();
+    conversations.forks.hold();
+    void model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    expect(model.snapshot()).toEqual({ expandedKeys: [], dismissedSubagentIds: [] });
   });
 });

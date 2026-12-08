@@ -61,6 +61,7 @@ import {
   QUEUED,
 } from '../models/chat-test-services.ts';
 import { ChatView } from './chat-view.tsx';
+import turnStyles from './turn-tools.module.css';
 
 const LOCALE = 'zh-CN';
 const CARD = { width: 420, height: 560, cols: 14, rows: 18 };
@@ -1229,6 +1230,24 @@ describe('分叉', () => {
     await forkButton().click();
     await expect.element(page.getByText('取不到这段历史')).toBeVisible();
     expect(opened.requests).toEqual([]);
+  });
+
+  test('分叉进行中那个按钮灰着、图标转着，别的分叉照样能点；分完了恢复（需求 0124）', async () => {
+    const items = [userItem(1), replyItem(2), userItem(3), replyItem(4)];
+    const { conversations, opened } = await showChat(liveWith(items));
+    const release = conversations.forks.hold();
+    const forks = page.getByRole('button', { name: '分叉', exact: true });
+    const spinning = (index: number) =>
+      forks.nth(index).element().querySelector(`.${turnStyles.forking}`) !== null;
+    await forks.nth(0).click();
+    await expect.element(forks.nth(0)).toBeDisabled();
+    expect(spinning(0)).toBe(true);
+    await expect.element(forks.nth(1)).toBeEnabled();
+    expect(spinning(1)).toBe(false);
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(1);
+    await expect.element(forks.nth(0)).toBeEnabled();
+    expect(spinning(0)).toBe(false);
   });
 
   test('已归档的对话上不出分叉', async () => {

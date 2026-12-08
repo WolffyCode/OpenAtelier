@@ -16,6 +16,7 @@ import {
   type ConversationItem,
   type ConversationKey,
   type ConversationLease,
+  type Cursor,
   type HostConnectionInfo,
   type PermissionResponse,
 } from '@openatelier/sdk';
@@ -92,6 +93,8 @@ export interface ChatState {
   readonly lookups: ComposerLookups;
   /** 草稿上带着那段历史时，原对话现在的标题；没带、还没查到时为 `null`。 */
   readonly forkSourceTitle: string | null;
+  /** 正在分叉的那几处的边界（`null` 是到此刻为止）；不存下来。 */
+  readonly forkingBoundaries: readonly (Cursor | null)[];
   /** 已经从 host 上读回来的图片（草稿上的附件、历史里自己发过的图）。 */
   readonly images: UploadedImages;
   /** 展开着的子 agent 各自的过程。 */
@@ -585,6 +588,7 @@ function initialChatState(
     isRenaming: false,
     lookups: NO_LOOKUPS,
     forkSourceTitle: null,
+    forkingBoundaries: [],
     images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
     renderScope: view.renderScope,

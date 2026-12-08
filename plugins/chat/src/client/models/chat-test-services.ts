@@ -326,13 +326,15 @@ function recordTurnTools() {
   return { rewinds, stoppedWork, methods, failRewindWith };
 }
 
-/** 记下分叉：分到哪一条、放没放手；排了错误的照记再抛。 */
+/** 记下分叉：分到哪一条、放没放手；排了错误的照记再抛；停住了的等测试放行才回。 */
 function recordForks() {
   const boundaries: (Cursor | null)[] = [];
   let releases = 0;
   let failure: Error | null = null;
+  let held: Promise<void> | null = null;
   const fork = async (_key: ConversationKey, boundary: Cursor | undefined) => {
     boundaries.push(boundary ?? null);
+    await held;
     if (failure !== null) {
       throw failure;
     }
@@ -350,6 +352,15 @@ function recordForks() {
     releases: () => releases,
     failWith: (error: Error) => {
       failure = error;
+    },
+    /** 之后的分叉都停在取历史那一步，调返回的函数才接着走。 */
+    hold: () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      held = promise;
+      return () => {
+        held = null;
+        resolve();
+      };
     },
   };
 }
