@@ -180,12 +180,14 @@ export const TREE_COMMANDS = {
     visibility: 'public',
     risk: 'safe',
   },
-  copyFailed: {
-    input: emptyInput,
+  copyPaths: {
+    input: z.object({ form: z.enum(['absolute', 'relative']) }),
     output: emptyOutput,
-    describe: '拷贝路径没写进剪贴板：顶上提示一声',
+    describe:
+      '把选中的项的路径写进系统剪贴板，几项就一行一个；relative 是相对打开的文件夹的。写不进去时顶上说为什么',
     visibility: 'internal',
-    risk: 'safe',
+    // 只改系统剪贴板，不改应用里的东西：只读窗口里也能拷
+    risk: 'read',
   },
   dismissNotice: {
     input: emptyInput,

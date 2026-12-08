@@ -106,18 +106,26 @@ const fileTree = defineComponent({
       command: 'undo',
       input: {},
     },
-    // 下面这几条由视图接：拷贝路径要写系统剪贴板，粘贴要带界面语言里的「副本」，模型都碰不到
+    {
+      id: 'copyPath',
+      title: messages.ref('copyPath'),
+      keys: TREE_SHORTCUT_KEYS.copyPath,
+      command: 'copyPaths',
+      input: { form: 'absolute' },
+    },
+    {
+      id: 'copyRelativePath',
+      title: messages.ref('copyRelativePath'),
+      keys: TREE_SHORTCUT_KEYS.copyRelativePath,
+      command: 'copyPaths',
+      input: { form: 'relative' },
+    },
+    // 粘贴由视图接：要带界面语言里的「副本」，模型拿不到
     { id: 'paste', title: messages.ref('paste'), keys: TREE_SHORTCUT_KEYS.paste },
     {
       id: 'pasteMove',
       title: messages.ref('shortcutPasteMove'),
       keys: TREE_SHORTCUT_KEYS.pasteMove,
-    },
-    { id: 'copyPath', title: messages.ref('copyPath'), keys: TREE_SHORTCUT_KEYS.copyPath },
-    {
-      id: 'copyRelativePath',
-      title: messages.ref('copyRelativePath'),
-      keys: TREE_SHORTCUT_KEYS.copyRelativePath,
     },
     {
       id: 'open',

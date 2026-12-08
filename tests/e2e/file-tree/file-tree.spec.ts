@@ -1,12 +1,16 @@
 // 目录树卡连真 host（需求 0074）：在 host 的临时主目录里摆好文件夹，打开、展开收起、键盘走、打开文件、盘上改了跟着变、刷新后照旧；
 // 新建、改名（需求 0079），拷贝剪切粘贴、拖动、撤销挪动（需求 0083）。移到废纸篓、在访达中显示、撤销新建和拷贝会动到
 // 这台电脑真的废纸篓、会弹访达，只在单测里对假文件服务测
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
+import { storedStateSchema } from '@openatelier/sdk';
 import { expect, test, type Page } from '@playwright/test';
 import { clickInView, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { installClipboardProbe } from '../clipboard-page.ts';
 import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { startPluginsHost } from '../settings/plugins-host.ts';
 import { FileTreePage } from './file-tree-page.ts';
 
 let host: HostProcess;
@@ -21,9 +25,13 @@ const STICKY_TEST_ID = 'sticky-row';
 const BIG_FOLDER_LAST = 'file-9999.txt';
 // 建一万个文件在忙的机器上要几秒
 const BIG_FOLDER_TIMEOUT_MS = 60_000;
+// 起一台装出厂插件的 host 以外，用例本身在忙的机器上要的时间
+const STATE_TEST_TIMEOUT_MS = 60_000;
+const FILES_PLUGIN = 'openatelier.files';
 
 // 断言按中文界面写
-test.use({ locale: 'zh-CN' });
+const ZH_CN = 'zh-CN';
+test.use({ locale: ZH_CN });
 
 test.beforeAll(async () => {
   test.setTimeout(HOST_START_TIMEOUT_MS);
@@ -35,8 +43,8 @@ test.afterAll(async () => {
 });
 
 /** 一个小项目：两个文件夹（src 里有文件）、几个文件，还有不显示的 .git 和 .DS_Store。 */
-async function makeProject(name: string): Promise<string> {
-  const folder = join(host.userHome, name);
+async function makeProject(name: string, inHost: HostProcess = host): Promise<string> {
+  const folder = join(inHost.userHome, name);
   await mkdir(join(folder, 'src', 'deep'), { recursive: true });
   await mkdir(join(folder, 'docs'));
   await mkdir(join(folder, '.git'));
@@ -305,6 +313,56 @@ test('右键一行出它的菜单、对着它描一圈线；重命名时先选�
   await expect(readFile(join(folder, 'GUIDE.md'), 'utf8')).resolves.toContain('第二行');
 });
 
+test('右键「拷贝路径」「拷贝相对路径」、⌥⌘C、⌥⇧⌘C 都经模型写进系统剪贴板；浏览器不让写时树顶上说清楚（需求 0115）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await installClipboardProbe(page);
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const folder = await realpath(await makeProject('copy-path'));
+  const absolute = join(folder, 'README.md');
+  const relative = 'README.md';
+  const workbench = await openConnected(page);
+  const opened = await workbench.openTree(folder);
+  const readme = workbench.row(opened, 'README.md');
+  const probe = page.locator('body');
+  const copyFromMenu = async (item: RegExp): Promise<void> => {
+    await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await page.getByRole('menuitem', { name: item }).click(WITHOUT_SCROLLING);
+  };
+  // 绝对、相对交替着拷：每一步写进去的都跟上一步不一样，哪个入口派错了 form 都看得出来
+  await copyFromMenu(/^拷贝路径/);
+  await expect(probe).toHaveAttribute('data-clipboard-written', absolute);
+  // 写剪贴板赶在这次点击的任务里、激活还在时（命令的第一个 await 就是它）
+  await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
+  await expect(probe).toHaveAttribute('data-clipboard-trusted-task', 'true');
+  // WebKit 不能自动授予读剪贴板的权限，只在 Chromium 读回
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(absolute);
+  }
+  await copyFromMenu(/^拷贝相对路径/);
+  await expect(probe).toHaveAttribute('data-clipboard-written', relative);
+  await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Alt+Meta+C');
+  await expect(probe).toHaveAttribute('data-clipboard-written', absolute);
+  await page.keyboard.press('Alt+Shift+Meta+C');
+  await expect(probe).toHaveAttribute('data-clipboard-written', relative);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new DOMException('测试平台拒绝', 'NotAllowedError')),
+      },
+    });
+  });
+  await copyFromMenu(/^拷贝路径/);
+  await expect(opened.card.getByRole('alert')).toHaveText(/^没能拷贝路径：浏览器不让写剪贴板/);
+});
+
 test('在文件夹上右键新建文件：名字里写 a/b.md 中间的文件夹一起建，建好打开；⇧⌘N 新建文件夹，重名时说明、Esc 不建（需求 0079）', async ({
   page,
 }) => {
@@ -399,53 +457,162 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');
 });
 
-test('没打开文件夹的卡列最近打开的文件夹，新的在前；点一下打开，× 从列表里去掉（需求 0087）', async ({
+/**
+ * 读写目录树状态的用例各起一台装出厂插件的 host（它登记目录树的状态）：状态存在 host 上，共用一台会带着别的用例记下的东西。
+ */
+async function withStateHost(run: (stateHost: HostProcess) => Promise<void>): Promise<void> {
+  test.setTimeout(HOST_START_TIMEOUT_MS + STATE_TEST_TIMEOUT_MS);
+  const stateHost = await startPluginsHost();
+  try {
+    await run(stateHost);
+  } finally {
+    await stateHost.stop();
+  }
+}
+
+/** host 上存着的一份目录树状态的值；还没写过时是 `undefined`（轮询时文件还没出来）。 */
+async function storedState(stateHost: HostProcess, name: string): Promise<unknown> {
+  const file = join(stateHost.home, 'state', FILES_PLUGIN, `${name}.json`);
+  if (!existsSync(file)) {
+    return undefined;
+  }
+  return storedStateSchema.parse(JSON.parse(await readFile(file, 'utf8'))).value;
+}
+
+test('没打开文件夹的卡列最近打开的文件夹，新的在前；点一下打开，× 从列表里去掉；存在 host 上，刷新页面后还在（需求 0087、0115）', async ({
   page,
 }) => {
-  const first = await makeProject('recent-a');
-  const second = await makeProject('recent-b');
-  const workbench = await openConnected(page);
-  const opened = await workbench.openTree(first);
-  // 读出来（host 给了名字）才记进最近打开
-  await expect(workbench.row(opened, 'README.md')).toBeVisible();
-  await workbench.openFolder(opened, second);
-  await expect(opened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
-  const empty = await workbench.openTree();
-  const recents = empty.card.getByRole('region', { name: '最近打开' });
-  await expect(recents.getByRole('listitem')).toHaveText([/recent-b.*刚刚/, /recent-a.*刚刚/]);
-  // 界面字号 16 时卡里放不下整个列表（需求 0103）
-  await clickInView(recents.getByRole('button', { name: '从最近打开里去掉「recent-a」' }));
-  await expect(recents.getByRole('listitem')).toHaveCount(1);
-  await recents.getByTitle(second).click(WITHOUT_SCROLLING);
-  await expect(workbench.row(empty, 'README.md')).toBeVisible();
-  await expect(empty.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+  await withStateHost(async (stateHost) => {
+    const first = await makeProject('recent-a', stateHost);
+    const second = await makeProject('recent-b', stateHost);
+    const workbench = new FileTreePage(page, stateHost);
+    await workbench.connect();
+    const opened = await workbench.openTree(first);
+    // 读出来（host 给了名字）才记进最近打开
+    await expect(workbench.row(opened, 'README.md')).toBeVisible();
+    await workbench.openFolder(opened, second);
+    await expect(opened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+    const empty = await workbench.openTree();
+    const recents = empty.card.getByRole('region', { name: '最近打开' });
+    await expect(recents.getByRole('listitem')).toHaveText([/recent-b.*刚刚/, /recent-a.*刚刚/]);
+    // 界面字号 16 时卡里放不下整个列表（需求 0103）
+    await clickInView(recents.getByRole('button', { name: '从最近打开里去掉「recent-a」' }));
+    await expect(recents.getByRole('listitem')).toHaveCount(1);
+    await expect
+      .poll(() => storedState(stateHost, 'recent-folders'))
+      // macOS 的临时目录经 /var 链到 /private/var，host 记的是解析过的路径
+      .toEqual([expect.objectContaining({ path: await realpath(second), name: 'recent-b' })]);
+
+    await workbench.flushStorage();
+    await page.reload();
+    await workbench.connect();
+    const reopened = await workbench.openTree();
+    const kept = reopened.card.getByRole('region', { name: '最近打开' });
+    await expect(kept.getByRole('listitem')).toHaveText([/recent-b/]);
+    await kept.getByTitle(second).click(WITHOUT_SCROLLING);
+    await expect(workbench.row(reopened, 'README.md')).toBeVisible();
+    await expect(reopened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+  });
 });
 
-test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ 打开、在树里定位；再按 ⌘P 空着时列最近打开的（需求 0092）', async ({
+test('另一个窗口里打开了文件夹，这边空着的目录树卡跟着列出来（需求 0115）', async ({
+  page,
+  browser,
+}) => {
+  await withStateHost(async (stateHost) => {
+    const folder = await makeProject('other-window', stateHost);
+    const here = new FileTreePage(page, stateHost);
+    await here.connect();
+    const empty = await here.openTree();
+    // 另一个窗口用自己的浏览器上下文：本地缓存不共用，列出来只能是经 host 推过来的
+    const { baseURL } = test.info().project.use;
+    const otherContext = await browser.newContext({
+      ...(baseURL === undefined ? {} : { baseURL }),
+      locale: ZH_CN,
+    });
+    try {
+      const there = new FileTreePage(await otherContext.newPage(), stateHost);
+      await there.connect();
+      const opened = await there.openTree(folder);
+      await expect(there.row(opened, 'README.md')).toBeVisible();
+      const recents = empty.card.getByRole('region', { name: '最近打开' });
+      await expect(recents.getByRole('listitem')).toHaveText([/other-window/]);
+    } finally {
+      await otherContext.close();
+    }
+  });
+});
+
+test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ 打开、在树里定位；再按 ⌘P 空着时列最近打开的，刷新页面后还在（需求 0092、0115）', async ({
   page,
 }) => {
-  const folder = await makeProject('quick-open');
-  const workbench = await openConnected(page);
-  const opened = await workbench.openTree(folder);
-  await expect(workbench.row(opened, 'README.md')).toBeVisible();
-  await workbench.focusWithoutScrolling(opened.tree);
-  await page.keyboard.press('Meta+P');
-  const box = page.getByRole('textbox', { name: '按名字找文件' });
-  await expect(box).toBeFocused();
-  await expect(page.getByText('在 quick-open 里找')).toBeVisible();
-  await page.keyboard.type('index');
-  const results = page.getByRole('listbox', { name: '按名字找文件' });
-  await expect(results.getByRole('option')).toHaveText([/index\.ts\s*src/]);
-  await page.keyboard.press('Enter');
-  await expect(box).toHaveCount(0);
-  await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
-  await expect(workbench.row(opened, 'src')).toHaveAttribute('aria-expanded', 'true');
-  await expect(workbench.row(opened, 'index.ts')).toHaveAttribute('aria-selected', 'true');
+  await withStateHost(async (stateHost) => {
+    const folder = await makeProject('quick-open', stateHost);
+    const workbench = new FileTreePage(page, stateHost);
+    await workbench.connect();
+    const opened = await workbench.openTree(folder);
+    await expect(workbench.row(opened, 'README.md')).toBeVisible();
+    await workbench.focusWithoutScrolling(opened.tree);
+    await page.keyboard.press('Meta+P');
+    const box = page.getByRole('textbox', { name: '按名字找文件' });
+    await expect(box).toBeFocused();
+    await expect(page.getByText('在 quick-open 里找')).toBeVisible();
+    await page.keyboard.type('index');
+    const results = page.getByRole('listbox', { name: '按名字找文件' });
+    await expect(results.getByRole('option')).toHaveText([/index\.ts\s*src/]);
+    await page.keyboard.press('Enter');
+    await expect(box).toHaveCount(0);
+    await expect.poll(async () => (await workbench.textFileTabs()).length).toBe(1);
+    await expect(workbench.row(opened, 'src')).toHaveAttribute('aria-expanded', 'true');
+    await expect(workbench.row(opened, 'index.ts')).toHaveAttribute('aria-selected', 'true');
 
-  await page.keyboard.press('Meta+P');
-  await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
-  await page.keyboard.press('Escape');
-  await expect(box).toHaveCount(0);
+    await page.keyboard.press('Meta+P');
+    await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
+    await page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+
+    await workbench.flushStorage();
+    await page.reload();
+    await workbench.connect();
+    await expect(workbench.row(opened, 'README.md')).toBeVisible();
+    await workbench.focusWithoutScrolling(opened.tree);
+    await page.keyboard.press('Meta+P');
+    await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
+  });
+});
+
+test('另一个窗口记下的最近打开的文件，新开的窗口头一回按 ⌘P 就列出来（需求 0115）', async ({
+  page,
+  browser,
+}) => {
+  await withStateHost(async (stateHost) => {
+    const folder = await makeProject('fresh-window', stateHost);
+    const first = new FileTreePage(page, stateHost);
+    await first.connect();
+    const opened = await first.openTree(folder);
+    await first.row(opened, 'src').click(WITHOUT_SCROLLING);
+    await first.row(opened, 'index.ts').click(WITHOUT_SCROLLING);
+    await expect.poll(() => storedState(stateHost, 'recent-files')).toHaveLength(1);
+    // 新窗口用自己的浏览器上下文：本地没留过这份状态，⌘P 头一回列的只能是 host 上的
+    const { baseURL } = test.info().project.use;
+    const otherContext = await browser.newContext({
+      ...(baseURL === undefined ? {} : { baseURL }),
+      locale: ZH_CN,
+    });
+    try {
+      const otherPage = await otherContext.newPage();
+      const second = new FileTreePage(otherPage, stateHost);
+      await second.connect();
+      const tree = await second.openTree(folder);
+      await expect(second.row(tree, 'README.md')).toBeVisible();
+      await second.focusWithoutScrolling(tree.tree);
+      await otherPage.keyboard.press('Meta+P');
+      const results = otherPage.getByRole('listbox', { name: '按名字找文件' });
+      await expect(results.getByRole('option')).toHaveText([/index\.ts.*最近打开/]);
+    } finally {
+      await otherContext.close();
+    }
+  });
 });
 
 test('⌘P：还没有目录树卡打开文件夹时，弹层里写明先去打开一个（需求 0092）', async ({ page }) => {

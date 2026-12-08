@@ -14,9 +14,9 @@ import { useEffect, type KeyboardEvent, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
 import type { TreeSearch } from '../models/tree-search.ts';
-import type { FileTreeState, TreeAction, TreeNotice } from '../models/tree-state.ts';
+import type { FileTreeState, TreeNotice } from '../models/tree-state.ts';
 import type { TreeTransfer } from '../models/tree-transfer.ts';
-import { failureText } from './failure-text.ts';
+import { failureText, noticeTextOf } from './failure-text.ts';
 import styles from './files.module.css';
 import { RecentFolders } from './recent-folders.tsx';
 import { TreeList, type FileTreeHandle } from './tree-list.tsx';
@@ -31,8 +31,6 @@ const FOLDER_ICON = 'folder-open';
 const PLACEHOLDER_ICON_SIZE = 28;
 const ALERT_ROLE = 'alert';
 const ALERT_DIALOG_ROLE = 'alertdialog';
-
-type Text = ReturnType<typeof messages.pick>;
 
 interface TreeViewProps {
   readonly model: FileTreeHandle;
@@ -159,23 +157,6 @@ function SearchStatus(props: { readonly search: TreeSearch }): ReactNode {
   const truncated = search.isTruncated ? formatMessage(text.tooMany, { count: FS_FIND_MAX }) : null;
   const message = messageByPhase[search.phase] ?? truncated;
   return message === null ? null : <div className={styles.searchStatus}>{message}</div>;
-}
-
-function noticeTextOf(notice: TreeNotice, text: Text): string {
-  if (notice.kind === 'irreversible') {
-    return notice.reason === 'trash' ? text.cannotUndoTrash : text.cannotUndoReplace;
-  }
-  const templates: Readonly<Record<TreeAction, string>> = {
-    create: text.noticeCreate,
-    rename: text.noticeRename,
-    trash: text.noticeTrash,
-    reveal: text.noticeReveal,
-    copyPath: text.noticeCopyPath,
-    copyItems: text.noticeCopyItems,
-    moveItems: text.noticeMoveItems,
-    undo: text.noticeUndo,
-  };
-  return formatMessage(templates[notice.action], { reason: failureText(notice.failure, text) });
 }
 
 /** 顶上一条：上一件事为什么没成，或者上一步为什么不能撤销，带「知道了」。 */

@@ -1,8 +1,8 @@
 // 目录树卡的状态和它怎么变：换文件夹、读到的东西变了、展开收起。每次变都重新拍平看得见的行，选中只留看得见的
-import type { HostId } from '@openatelier/sdk';
+import type { ClipboardErrorCode, HostId } from '@openatelier/sdk';
 import type { ReadFailure } from './read-failure.ts';
 import { withDraftRow, type TreeEditing } from './tree-edit.ts';
-import type { RecentFolder } from './recent-folders.ts';
+import type { RecentFolder } from '../../shared/index.ts';
 import type { TreeSearch } from './tree-search.ts';
 import type { TreeClipboard, TreeTransfer } from './tree-transfer.ts';
 import type { UndoEntry } from './tree-undo.ts';
@@ -43,18 +43,22 @@ export interface FileTreeState {
   readonly transfer: TreeTransfer | null;
   /** 能撤销的几步，最近的在最后。 */
   readonly undoStack: readonly UndoEntry[];
-  /** 最近打开的文件夹，新的在前（需求 0087）；没打开文件夹时列出来。所有目录树卡共用一份，不存进页签。 */
+  /** 最近打开的文件夹，新的在前（需求 0087）；没打开文件夹时列出来。插件状态里的一份，不存进页签（需求 0115）。 */
   readonly recents: readonly RecentFolder[];
 }
 
-/** 改盘上东西、拷贝路径、撤销这些事。 */
+/** 改盘上东西、撤销这些事。 */
 export type TreeAction =
-  'create' | 'rename' | 'trash' | 'reveal' | 'copyPath' | 'copyItems' | 'moveItems' | 'undo';
+  'create' | 'rename' | 'trash' | 'reveal' | 'copyItems' | 'moveItems' | 'undo';
 
-/** 顶上的提示：一件事没成（哪件事、为什么），或者上一步不能撤销（移到废纸篓的、替换过同名项的）。 */
+/**
+ * 顶上的提示：一件事没成（哪件事、为什么），上一步不能撤销（移到废纸篓的、替换过同名项的），或者拷贝路径没写进系统剪贴板
+ * （按剪贴板的失败码说）。
+ */
 export type TreeNotice =
   | { readonly kind: 'failed'; readonly action: TreeAction; readonly failure: ReadFailure }
-  | { readonly kind: 'irreversible'; readonly reason: 'trash' | 'replace' };
+  | { readonly kind: 'irreversible'; readonly reason: 'trash' | 'replace' }
+  | { readonly kind: 'copyFailed'; readonly failure: ClipboardErrorCode };
 
 /** 还没打开文件夹时。 */
 export const NO_FOLDER_STATE: FileTreeState = {

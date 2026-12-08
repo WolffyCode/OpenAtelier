@@ -5,7 +5,8 @@ import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
 import { activeTreesOf } from './models/active-trees.ts';
 import { quickOpenModel, quickOpenResultSchema } from './models/quick-open.ts';
-import { recentFilesOf } from './models/recent-files.ts';
+import { recentFilesState } from '../shared/index.ts';
+import { recentFilesIn } from './models/recent-files.ts';
 import { QuickOpenView } from './views/quick-open-view.tsx';
 
 /** ⌘P 这条全局快捷键的 id（类型 id 的写法；外壳存用户改的键时按 `shell:` 加它）。 */
@@ -36,7 +37,8 @@ export const quickOpenOverlay = defineOverlay({
 export async function openQuickOpen(ctx: Context): Promise<void> {
   const tree = activeTreesOf().current();
   const folder = tree?.folder ?? null;
-  const recentFiles = folder === null ? [] : recentFilesOf().of(folder.path);
+  const recentFiles =
+    folder === null ? [] : recentFilesIn(ctx.state.get(recentFilesState), folder.path);
   const picked = await ctx.overlays.open(quickOpenOverlay, { folder, recentFiles });
   if (picked === null || tree === null) {
     return;

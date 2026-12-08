@@ -1,7 +1,7 @@
 // 目录树卡和看文件的卡的组件测试：接假文件服务，把界面画出来核对（需求 0074）
 import '@openatelier/ui/theme.css';
 import type { ModelHandle, OverlayService } from '@openatelier/sdk';
-import { createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
+import { createMemoryState, createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
 import {
   themeTokens,
   LocaleProvider,
@@ -80,7 +80,15 @@ function show<Handle extends ModelHandle>(
 
 async function treeModel() {
   const files = createWatchableFiles(ENTRIES);
-  return createTestModel(fileTreeModel, {}, { fs: files.proxy, hosts: createFakeHosts().hosts });
+  return createTestModel(
+    fileTreeModel,
+    {},
+    {
+      fs: files.proxy,
+      hosts: createFakeHosts().hosts,
+      state: createMemoryState(),
+    },
+  );
 }
 
 describe('目录树卡', () => {

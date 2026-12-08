@@ -4,7 +4,7 @@ import { formatMessage, relativeTimeOf } from '@openatelier/sdk';
 import { IconButton, useText } from '@openatelier/ui';
 import { useState, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
-import type { RecentFolder } from '../models/recent-folders.ts';
+import type { RecentFolder } from '../../shared/index.ts';
 import styles from './files.module.css';
 import type { FileTreeHandle } from './tree-list.tsx';
 

@@ -1,5 +1,12 @@
 // 目录树模型几份单测共用：一个小项目文件夹，打开它、展开 src 的步骤
-import { createRecordingOpen, createTestModel, type FakeEntrySpec } from '@openatelier/testkit';
+import {
+  createMemoryState,
+  createRecordingClipboard,
+  createRecordingOpen,
+  createTestModel,
+  type FakeEntrySpec,
+  type MemoryState,
+} from '@openatelier/testkit';
 import type { FilePicker, PickOptions } from '@openatelier/sdk';
 import { expect, vi } from 'vitest';
 import { createFakeHosts, createWatchableFiles, TEST_HOME, TEST_HOST } from './files-testing.ts';
@@ -23,13 +30,22 @@ export function rowNames(state: FileTreeState): string[] {
   return state.rows.map((row) => row.key.slice(ROOT.length + 1));
 }
 
-/** 建一个目录树模型：假 host、能推变化的假文件服务、记下打开请求和选择器调用。 */
+/**
+ * 建一个目录树模型：假 host、能推变化的假文件服务、记下打开请求、选择器调用和写进剪贴板的字；插件状态在内存里，
+ * 几张卡要共用一份（跟同一台 host 上一样）时传同一个 `state`。
+ */
 export async function openTree(
-  options: { readonly isOnline?: boolean; readonly picked?: string | null } = {},
+  options: {
+    readonly isOnline?: boolean;
+    readonly picked?: string | null;
+    readonly state?: MemoryState;
+  } = {},
 ) {
   const files = createWatchableFiles(ENTRIES);
   const hosts = createFakeHosts(options.isOnline ?? true);
   const recording = createRecordingOpen();
+  const clipboard = createRecordingClipboard();
+  const state = options.state ?? createMemoryState();
   const picks: PickOptions[] = [];
   const filePicker: FilePicker = {
     pick: (pickOptions) => {
@@ -41,9 +57,16 @@ export async function openTree(
   const model = await createTestModel(
     fileTreeModel,
     {},
-    { fs: files.proxy, hosts: hosts.hosts, open: recording.open, filePicker },
+    {
+      fs: files.proxy,
+      hosts: hosts.hosts,
+      open: recording.open,
+      filePicker,
+      clipboard: clipboard.clipboard,
+      state,
+    },
   );
-  return { model, files, hosts, requests: recording.requests, picks };
+  return { model, files, hosts, requests: recording.requests, picks, clipboard, state };
 }
 
 /** 测试里的目录树。 */
@@ -72,4 +95,23 @@ export function writes(tree: Tree): [string, unknown][] {
 /** 点一下这一行选中它；`isToggle` 是 ⌘ 点加选。 */
 export async function select(tree: Tree, path: string, isToggle = false): Promise<void> {
   await tree.model.dispatch('clickRow', { path, isToggle, isRange: false });
+}
+
+/** 记下的一条警告：哪个日志、带的参数。 */
+export interface RecordedWarning {
+  readonly name: string;
+  readonly args: readonly unknown[];
+}
+
+/** 从现在起记下这棵树的模型写的警告日志。 */
+export function recordWarnings(tree: Tree): RecordedWarning[] {
+  const warnings: RecordedWarning[] = [];
+  tree.model.context.logger.exporter({
+    export: (message) => {
+      if (message.type === 'warn') {
+        warnings.push({ name: message.name, args: message.args });
+      }
+    },
+  });
+  return warnings;
 }
