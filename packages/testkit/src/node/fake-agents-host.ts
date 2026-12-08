@@ -44,7 +44,10 @@ export interface FakeAgentsControl {
 }
 
 /** 跑起来的假 host。 */
-export interface FakeAgentsHost extends Pick<HostProcess, 'credential' | 'userHome' | 'logFile'> {
+export interface FakeAgentsHost extends Pick<
+  HostProcess,
+  'credential' | 'home' | 'userHome' | 'logFile'
+> {
   /** 页面、客户端连它用的地址：经一个能掐断的转发，见 {@link FakeAgentsHost.cut}。 */
   readonly url: string;
   readonly hostId: HostId;
@@ -92,10 +95,11 @@ export async function startFakeAgentsHost(): Promise<FakeAgentsHost> {
       await proxy.call('clearCalls', { hostId });
     },
   };
-  const { credential, userHome, logFile } = host;
+  const { credential, home, userHome, logFile } = host;
   return {
     url: relay.url,
     credential,
+    home,
     userHome,
     logFile,
     hostId,

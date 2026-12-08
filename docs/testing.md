@@ -26,6 +26,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。经 host 测的用例在 `createIsolatedEnvironment` 建的临时环境里用 `startHostIn(environment)` 起正式入口的 host；测运行时本身的直接起引擎运行时。
 - 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`），在临时环境里起 host 用 `startHostIn(environment)`：数据目录和子进程的环境变量都取自这一套环境，不分开给。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
+- 查样式跟不跟外观（浅色主题下没有写死的颜色、界面字号最小最大时字不被切）用 `tests/e2e/appearance/token-probes.ts` 的探针，能只查某一张卡，用法写在文件开头（需求 0126）；切主题、字号往 host 数据目录写 `config/appearance.json`，假 host 也交出数据目录 `home`。
 
 ## 跑法
 
