@@ -1,6 +1,6 @@
 # 0143 数据图的六种系列色进主题
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/contract-chart-colors`
 
 ## 背景
@@ -18,13 +18,13 @@
 
 ## 验收标准
 
-- [ ] `sdk` 的颜色令牌多出 `chart-1`～`chart-6`，样式里写 `var(--oa-chart-1)`…`var(--oa-chart-6)`，不管用的是哪套主题，页面上都有值。
-- [ ] 深色那组就是数据图现在写死的六个：`#338ced`、`#e76624`、`#00a888`、`#d28e05`、`#e24d8b`、`#0aac23`。
-- [ ] 浅色那组 `#257de0`、`#e6651f`、`#039f80`、`#be8103`、`#d66996`、`#008a17`。
-- [ ] 两套内置主题的六个系列色，压在代码底（`code-surface`）和卡片底（`island`）上的对比度都至少 3:1。
-- [ ] 主题可以不给 `chart-1`～`chart-6`：`defineTheme` 照样通过；用这套主题时，没给的取同一种明暗的内置主题那一份，给了的用它自己的；给了但不是颜色写法的照常报错。
-- [ ] 两套内置主题必须给全，包括可以不给的那几个。
-- [ ] 插件规范（`docs/plugins.md`）和需求 0103 里讲主题要给全令牌的地方写明这条例外。
+- [x] `sdk` 的颜色令牌多出 `chart-1`～`chart-6`，样式里写 `var(--oa-chart-1)`…`var(--oa-chart-6)`，不管用的是哪套主题，页面上都有值。
+- [x] 深色那组就是数据图现在写死的六个：`#338ced`、`#e76624`、`#00a888`、`#d28e05`、`#e24d8b`、`#0aac23`。
+- [x] 浅色那组 `#257de0`、`#e6651f`、`#039f80`、`#be8103`、`#d66996`、`#008a17`。
+- [x] 两套内置主题的六个系列色，压在代码底（`code-surface`）和卡片底（`island`）上的对比度都至少 3:1。
+- [x] 主题可以不给 `chart-1`～`chart-6`：`defineTheme` 照样通过；用这套主题时，没给的取同一种明暗的内置主题那一份，给了的用它自己的；给了但不是颜色写法的照常报错。
+- [x] 两套内置主题必须给全，包括可以不给的那几个。
+- [x] 插件规范（`docs/plugins.md`）和需求 0103 里讲主题要给全令牌的地方写明这条例外。
 
 ## 设计
 
@@ -110,5 +110,14 @@ export interface ResolvedAppearance {
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                           | 怎么验的                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 六个令牌，页面上总有值             | `packages/client-core/src/appearance/appearance-style.test.ts`「有 color-scheme、每个颜色和阴影…」逐个查 `THEME_COLOR_NAMES`（含 `chart-1`～`chart-6`）都拼进了 `:root`；`resolve-appearance.test.ts`「插件主题没给可以不给的令牌…（需求 0143）」查补完以后六个都有值；端到端 `tests/e2e/appearance/shell-tokens.spec.ts` 的记号色把六个一起换掉，照样通过 |
+| 深色那组就是原来写死的六个         | `packages/client-core/src/appearance/themes/dark.ts` 的六个值跟 `plugins/chat-renderers/src/client/views/data-chart.tsx` 的 `SERIES_COLORS` 逐个对过，一样                                                                                                                                                                                                 |
+| 浅色那组                           | `packages/client-core/src/appearance/themes/light.ts`，值照「颜色怎么来的」那张表                                                                                                                                                                                                                                                                          |
+| 对比度至少 3:1                     | `packages/client-core/src/appearance/themes/themes.test.ts`「$id：每一对的对比度够」多了 12 对（六个系列色各压在 `code-surface`、`island` 上），两套都过                                                                                                                                                                                                   |
+| 可以不给、给了用自己的、写错照常报 | `themes/define-theme.test.ts`「可以不给的令牌（数据图系列色）不给照样过；给了照常查写法（需求 0143）」；`resolve-appearance.test.ts`「插件主题没给可以不给的令牌…给了的用自己的（需求 0143）」「补色按主题自己的明暗…不看系统深浅」                                                                                                                        |
+| 内置主题必须给全                   | 两套内置主题的 `colors` 写 `satisfies ThemeColors`，少一个类型检查不过；`themes.test.ts` 的对比度用例取不到值会报「内置主题没给」；`resolveAppearance` 遇到内置主题没给全报错                                                                                                                                                                              |
+| 文档写明例外                       | `docs/plugins.md`「能注册到哪些位置」的主题一行；需求 0103 的「已定的默认」和「令牌」一节加了数据图一行                                                                                                                                                                                                                                                    |
+
+另外：分支上 `pnpm check:quick` 全量通过；Chromium 端到端 `tests/e2e/appearance`、`tests/e2e/settings`、`tests/e2e/web-entry.spec.ts` 通过。
