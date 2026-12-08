@@ -144,4 +144,11 @@ describe('tidyTabAlias（需求 0151）', () => {
     expect(tidyTabAlias('字'.repeat(60))).toBe('字'.repeat(60));
     expect(tidyTabAlias('   ')).toBeNull();
   });
+
+  test('截在 emoji 中间时去掉剩下的半个：59 个字加一个 emoji 留下 59 个字（需求 0151 审核）', () => {
+    const tidied = tidyTabAlias(`${'字'.repeat(59)}😀`);
+    expect(tidied).toBe('字'.repeat(59));
+    expect(tidied?.isWellFormed()).toBe(true);
+    expect(tidyTabAlias(`${'字'.repeat(58)}😀`)).toBe(`${'字'.repeat(58)}😀`);
+  });
 });

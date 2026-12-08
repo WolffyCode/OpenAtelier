@@ -30,6 +30,10 @@ const ELSEWHERE = '别处';
 const TAB_ROLE = 'tab';
 const TAB_LABEL = '这个页签';
 const tabElement = page.getByRole('tab', { name: TAB_LABEL });
+const CARD_ROLE = 'group';
+const CARD_LABEL = '这张卡';
+const SOLE_CARD_ID = 'card_sole';
+const cardElement = page.getByRole('group', { name: CARD_LABEL });
 // Safari 在输入法选字时按 ↩ 给的 keyCode
 const IME_PROCESS_KEY_CODE = 229;
 
@@ -57,7 +61,25 @@ function StoreProbe(props: { readonly onStore: (store: StoreApi<UiState>) => voi
   return null;
 }
 
-async function renderName(tabDisplay: TabDisplay) {
+/** 改完名焦点要回去的地方：页签条上的页签，或者卡里只有一个页签时的这张卡。 */
+type NameHome = 'tab' | 'card';
+
+function HomeOf(props: { readonly home: NameHome; readonly children: ReactNode }): ReactNode {
+  if (props.home === 'card') {
+    return (
+      <div role={CARD_ROLE} aria-label={CARD_LABEL} data-card-id={SOLE_CARD_ID} tabIndex={-1}>
+        {props.children}
+      </div>
+    );
+  }
+  return (
+    <div role={TAB_ROLE} aria-label={TAB_LABEL} tabIndex={-1}>
+      {props.children}
+    </div>
+  );
+}
+
+async function renderName(tabDisplay: TabDisplay, home: NameHome = 'tab') {
   const { actions, renameTab } = fakeActions();
   let uiStore: StoreApi<UiState> | undefined;
   const rendered = await renderInWorkbench(
@@ -67,9 +89,9 @@ async function renderName(tabDisplay: TabDisplay) {
           uiStore = store;
         }}
       />
-      <div role={TAB_ROLE} tabIndex={-1} aria-label={TAB_LABEL}>
+      <HomeOf home={home}>
         <TabName tab={TAB} tabDisplay={tabDisplay} actions={actions} />
-      </div>
+      </HomeOf>
       <button type={PLAIN_BUTTON}>{ELSEWHERE}</button>
     </>,
   );
@@ -83,8 +105,8 @@ async function renderName(tabDisplay: TabDisplay) {
   return { renameTab, uiStore };
 }
 
-async function startRenaming(tabDisplay: TabDisplay) {
-  const rendered = await renderName(tabDisplay);
+async function startRenaming(tabDisplay: TabDisplay, home: NameHome = 'tab') {
+  const rendered = await renderName(tabDisplay, home);
   rendered.uiStore.getState().startRenaming(TAB.id);
   await expect.element(nameField).toHaveFocus();
   return rendered;
@@ -164,20 +186,13 @@ describe('页签原地改名（需求 0151）', () => {
     await expect.element(nameField).toHaveFocus();
   });
 
-  test('改名时的 Esc 不去还原放大的卡：键不往外冒，也标成处理过（需求 0151 审核）', async () => {
-    await startRenaming(ALIASED);
-    const restoringEscapes: KeyboardEvent[] = [];
-    // 跟画布上「放大时按 Esc 还原」一样：在 window 上听，处理过的 Esc 不算
-    const listener = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
-        restoringEscapes.push(event);
-      }
-    };
-    window.addEventListener('keydown', listener);
-    onTestFinished(() => window.removeEventListener('keydown', listener));
-    await userEvent.keyboard('{Escape}');
+  test('改名时的 Esc 标成处理过：画布「放大时按 Esc 还原」认这个，放大着的卡不还原（需求 0151 审核）', async () => {
+    const { renameTab } = await startRenaming(ALIASED);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    nameField.element().dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
     await expect.element(nameField).not.toBeInTheDocument();
-    expect(restoringEscapes).toEqual([]);
+    expect(renameTab).not.toHaveBeenCalled();
   });
 
   test('↩、Esc 改完以后焦点回到页签上；点别处保存时不抢焦点（需求 0151 审核）', async () => {
@@ -193,6 +208,12 @@ describe('页签原地改名（需求 0151）', () => {
     const elsewhere = page.getByRole('button', { name: ELSEWHERE });
     await userEvent.click(elsewhere);
     await expect.element(elsewhere).toHaveFocus();
+  });
+
+  test('卡里只有一个页签（标题不能聚焦）：↩ 改完焦点回到这张卡（需求 0151 审核）', async () => {
+    await startRenaming(PLAIN, 'card');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(cardElement).toHaveFocus();
   });
 
   test('原名超过 60 个字：删掉几个字以后 ↩，截到 60 个字存下来（需求 0151 审核）', async () => {

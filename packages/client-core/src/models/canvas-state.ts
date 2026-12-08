@@ -148,12 +148,22 @@ export const boundCardsSchema = z.record(z.string().min(1), cardIdSchema);
 /** 页签别名最多几个字（需求 0151）。 */
 export const TAB_ALIAS_MAX_LENGTH = 60;
 
+const HIGH_SURROGATE_MIN = 0xd800;
+const HIGH_SURROGATE_MAX = 0xdbff;
+
+// 上限按码元数算（跟 renameTab 的检查一致），截在一个 emoji 这类占两个码元的字中间时，去掉剩下的半个，不然末尾显示成「�」
+function withoutHalfCharAtEnd(text: string): string {
+  const lastCode = text.charCodeAt(text.length - 1);
+  const isHalfPair = lastCode >= HIGH_SURROGATE_MIN && lastCode <= HIGH_SURROGATE_MAX;
+  return isHalfPair ? text.slice(0, -1) : text;
+}
+
 /**
  * 把一段文字整理成能存的页签别名：去掉前后空白，超过 {@link TAB_ALIAS_MAX_LENGTH} 个字的截到上限；整理完是空的返回
  * `null`（没有别名）。
  */
 export function tidyTabAlias(text: string): string | null {
-  const alias = text.trim().slice(0, TAB_ALIAS_MAX_LENGTH).trimEnd();
+  const alias = withoutHalfCharAtEnd(text.trim().slice(0, TAB_ALIAS_MAX_LENGTH)).trimEnd();
   return alias === '' ? null : alias;
 }
 
