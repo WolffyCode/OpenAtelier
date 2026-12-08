@@ -1,4 +1,4 @@
-// 对话树每种行的右键菜单（需求 0085，照维护者确认过的效果稿）：这里只定有哪些项、怎么分组、字母、右边的键和
+// agent对话树每种行的右键菜单（需求 0085，照维护者确认过的效果稿）：这里只定有哪些项、怎么分组、字母、右边的键和
 // 要调的命令；文案在视图里。分组照 docs/plugins.md「右键菜单」：改掉它本身的（改名、归档、移除）放最后一组
 import type { AgentId, HostId } from '@openatelier/sdk';
 import { isUnread } from './conversation-state.ts';
@@ -46,7 +46,7 @@ export type TreeMenuEntry =
       readonly kind: 'item';
       readonly id: TreeMenuItemId;
       readonly letter: string;
-      /** 右边写哪条声明的快捷键的键（树卡的 `shortcuts` 里的 id），改了键跟着变。 */
+      /** 右边写哪条声明的快捷键的键（agent对话树的 `shortcuts` 里的 id），改了键跟着变。 */
       readonly shortcutId?: keyof typeof TREE_SHORTCUT_KEYS;
       /** 右边写的不是声明的快捷键、而是列表自己认的键（↩ 打开）。 */
       readonly keyHint?: string;

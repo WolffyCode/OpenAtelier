@@ -15,7 +15,7 @@ const OPTION_ROLE = 'option';
 const LISTBOX_ROLE = 'listbox';
 const CONVERSATION_ICON = 'bot';
 
-/** 搜索框里的键要做的事，由树卡转成模型命令。 */
+/** 搜索框里的键要做的事，由 agent对话树转成模型命令。 */
 export interface SearchBoxActions {
   readonly onQuery: (query: string) => void;
   readonly onStep: (direction: 'previous' | 'next') => void;

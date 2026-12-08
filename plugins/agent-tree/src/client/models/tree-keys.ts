@@ -1,6 +1,6 @@
 import { matchesShortcut, type KeyPress } from '@openatelier/sdk';
 
-// 树卡里视图自己认的键：焦点在哪一层就只由那一层认，认下的键不再往外传。从里到外是搜索框、树的行（弹出的菜单是 ui 的 PopupMenu，键归它自己）。
+// agent对话树里视图自己认的键：焦点在哪一层就只由那一层认，认下的键不再往外传。从里到外是搜索框、树的行（弹出的菜单是 ui 的 PopupMenu，键归它自己）。
 // 声明成快捷键的那些（TREE_SHORTCUT_KEYS）由外壳的按键分发先找，轮不到这里
 
 /** 光标在搜索框里时认的键。 */
@@ -31,8 +31,8 @@ export const ROW_KEYS = {
 } as const;
 
 /**
- * 树卡声明的快捷键的默认键（需求 0045），焦点在树卡里时算：搜索、新对话；后四条作用在选中的那一行上
- * （在新的对话卡中打开、停止这一轮回复、归档、打开这一行的菜单）。
+ * agent对话树声明的快捷键的默认键（需求 0045），焦点在 agent对话树里时算：搜索、新对话；后四条作用在选中的那一行上
+ * （在新的 agent对话框中打开、停止这一轮回复、归档、打开这一行的菜单）。
  */
 export const TREE_SHORTCUT_KEYS = {
   search: ['Mod+F'],
@@ -49,7 +49,7 @@ const SHIFT = 'Shift';
 const COMBINATION_SEPARATOR = '+';
 
 // sdk 认不带修饰键的写法时按打出来的字符认，按着 Shift 也算（`+` 本来就要按 Shift）。树里的方向键、回车
-// 按着 Shift 是另外的意思（⇧↩ 在新的对话卡中打开、以后 ⇧↓ 连选），不能当成单按
+// 按着 Shift 是另外的意思（⇧↩ 在新的 agent对话框中打开、以后 ⇧↓ 连选），不能当成单按
 function matchesBinding(binding: string, press: KeyPress): boolean {
   const isPlainKey = !binding.includes(COMBINATION_SEPARATOR);
   if (isPlainKey && press.getModifierState(SHIFT)) {

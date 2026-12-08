@@ -23,7 +23,7 @@ function hasArchived(state: TreeState): boolean {
   return archivedHeaderOf(state, state.data, null).count > 0;
 }
 
-/** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话。打开的对话出厂默认进同一张固定住的对话卡。 */
+/** agent对话树：列出这棵树加的项目和项目里的对话、不带目录的对话。打开的对话出厂默认进同一张固定住的 agent对话框。 */
 const conversationTree = defineComponent({
   model: treeModel,
   views: { web: webView(ConversationTreeView) },
@@ -121,7 +121,7 @@ const conversationTree = defineComponent({
 /** 这个插件登记的组件。 */
 export const components: readonly ComponentDefinition[] = [conversationTree];
 
-/** 这个插件登记的卡片类型：对话树进空白页签的宫格。 */
+/** 这个插件登记的卡片类型：agent对话树进空白页签的宫格。 */
 export const cardTypes: readonly CardTypeDefinition[] = [
   defineCardType({
     id: 'openatelier.agent-tree/tree',
