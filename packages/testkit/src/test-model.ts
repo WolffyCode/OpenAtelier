@@ -9,6 +9,7 @@ import type {
   AppearanceService,
   ChatRendererRegistry,
   CommandSpecs,
+  Clipboard,
   ConfigStore,
   FilePicker,
   fsContract,
@@ -49,6 +50,8 @@ export interface TestServices {
   readonly config?: ConfigStore;
   /** 假的插件状态：测记着东西的模型时给，入参出参照 `StateStore`。 */
   readonly state?: StateStore;
+  /** 假剪贴板：用 createRecordingClipboard 核对模型拷贝的文字。 */
+  readonly clipboard?: Clipboard;
   /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
   readonly chatRenderers?: ChatRendererRegistry;
   /** 主题登记表：测列主题的模型时用 {@link createTestAppearance} 建一份真的。 */

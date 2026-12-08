@@ -34,3 +34,5 @@ export {
   type FakeTag,
 } from './fake-file-service.ts';
 export { createFakeService, type FakeService, type FakeServiceOptions } from './fake-service.ts';
+
+export { createRecordingClipboard, type RecordingClipboard } from './recording-clipboard.ts';

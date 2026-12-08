@@ -331,3 +331,5 @@ export {
   type ReleaseChannel,
   type Version,
 } from './version.ts';
+
+export type { Clipboard } from './clipboard.ts';

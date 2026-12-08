@@ -26,6 +26,7 @@ import { createRoot } from 'react-dom/client';
 import { appVersion } from 'virtual:openatelier/app-version';
 import { bundledPlugins } from 'virtual:openatelier/bundled-plugins';
 import { colorSchemeOf, followAppearance } from './appearance.ts';
+import { createBrowserClipboard, hasBrowserClipboard } from './clipboard.ts';
 import type { LocalHostSource } from './desktop-bridge.ts';
 import { keyboardPlatformOf } from './keyboard.ts';
 import {
@@ -44,8 +45,9 @@ import { installFullScreenShortcut } from './window-full-screen.ts';
 
 type ClientRoot = ReturnType<typeof createClientRoot>;
 
-// 浏览器页面没有窗口控制、原生对话框这些可选的平台能力
-const BROWSER_PLATFORM: PlatformCapabilities = { has: () => false };
+const BROWSER_PLATFORM: PlatformCapabilities = {
+  has: (capability) => capability === 'clipboard' && hasBrowserClipboard(),
+};
 /** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
@@ -148,6 +150,7 @@ function connectLocalHost(
 async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
+  root.provide('clipboard', createBrowserClipboard());
   const roster = new PluginRoster();
   const { hosts, config } = startHosts(root, roster);
   const keyboardPlatform = keyboardPlatformOf(navigator.platform);
