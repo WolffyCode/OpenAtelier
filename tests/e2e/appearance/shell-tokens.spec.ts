@@ -1,19 +1,12 @@
 // 外壳、菜单、设置页、卡片夹具的样式都跟着外观走（需求 0105）：接真 host 进程，数据目录是临时的
 import { expect, test, type Page } from '@playwright/test';
+import { FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
 import { writeConfigFile } from '../settings/config-files.ts';
 import { SettingsUnderTest } from '../settings/settings-page.ts';
-import {
-  clippedTextsOf,
-  DEFAULT_UI_FONT_SIZE,
-  expectAppearance,
-  LARGEST_UI_FONT_SIZE,
-  LIGHT_THEME_ID,
-  SMALLEST_UI_FONT_SIZE,
-  strayColorsOf,
-} from './token-probes.ts';
+import { clippedTextsOf, expectAppearance, strayColorsOf } from './token-probes.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -87,7 +80,7 @@ test('浅色：外壳、菜单、联动、设置页、卡片夹具的颜色都�
 }) => {
   await writeConfigFile(host, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
   await connectHost(page, host);
-  await expectAppearance(page, { scheme: 'light', uiFontSize: DEFAULT_UI_FONT_SIZE });
+  await expectAppearance(page, { scheme: 'light', uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
   const findings: string[] = [];
   await visitScenes(page, async (scene) => {
     findings.push(...(await strayColorsOf(page)).map((finding) => `${scene}：${finding}`));
@@ -95,7 +88,7 @@ test('浅色：外壳、菜单、联动、设置页、卡片夹具的颜色都�
   expect(findings).toEqual([]);
 });
 
-for (const uiFontSize of [SMALLEST_UI_FONT_SIZE, LARGEST_UI_FONT_SIZE]) {
+for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
   test(`界面字号 ${uiFontSize}：外壳、菜单、联动、设置页、卡片夹具里的字都不被切`, async ({
     page,
   }) => {
