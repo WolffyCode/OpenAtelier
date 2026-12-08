@@ -1,7 +1,8 @@
 /* 输入区的弹层和多栏选择器：安静的底，选中只是浅浅一层，主角是连着选中项的细线 */
 
 .popover {
-  /* 列表默认放六行（一行是行高令牌加 4px），搜索框一行高；字号变了跟着变 */
+  /* 列表默认放六行（一行是行高令牌加 4px）；搜索框比一行高 1px，连下边距默认正好 38px，列表跟原来一样高。
+     字号变了跟着变 */
   --list-height: calc(6 * (var(--oa-row) + 4px) + 2px);
   --search-height: calc(var(--oa-row) + 1px);
   --search-gap: 7px;
@@ -292,6 +293,8 @@
 }
 
 .menu {
+  /* 模式选择把 .popover 和 .menu 挂在同一个元素上（mode-picker.tsx），两个都定了 --list-height，
+     靠 .menu 在这个文件里排在后面才是 auto，别调顺序 */
   --list-height: auto;
 
   min-width: 190px;
@@ -353,7 +356,7 @@
 /* 带第二行的一项（模型提供方的说明、出了什么状况） */
 .row.twoLines {
   height: auto;
-  min-height: 40px;
+  min-height: calc(var(--oa-row) + 10px);
   padding-top: 5px;
   padding-bottom: 5px;
 }

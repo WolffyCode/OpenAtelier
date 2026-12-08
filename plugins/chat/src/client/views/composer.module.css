@@ -63,7 +63,7 @@
 }
 
 .switchNotice {
-  color: var(--oa-link);
+  color: var(--oa-info);
 }
 
 .sendError {
