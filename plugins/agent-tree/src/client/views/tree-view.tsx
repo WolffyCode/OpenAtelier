@@ -234,7 +234,7 @@ function openMenuBelow(
 }
 
 /**
- * 树卡声明的快捷键里作用在选中那一行上的四条（需求 0045）：在新的对话卡中打开、停止、归档、打开这一行的菜单。
+ * agent对话树声明的快捷键里作用在选中那一行上的四条（需求 0045）：在新的 agent对话框中打开、停止、归档、打开这一行的菜单。
  * `row` 给 `undefined` 是现在不接：搜索时列表换成了搜索结果，没有选中的行。
  */
 function useRowShortcuts(
@@ -567,7 +567,7 @@ function backActionOf(model: TreeHandle, state: TreeState): (() => void) | undef
   return isArchived ? () => void model.dispatch('closeArchived', {}) : undefined;
 }
 
-/** 树卡里要拿焦点的几处。 */
+/** agent对话树里要拿焦点的几处。 */
 interface FocusTargets {
   readonly body: RefObject<HTMLDivElement | null>;
   readonly search: RefObject<HTMLInputElement | null>;
@@ -576,7 +576,7 @@ interface FocusTargets {
 
 /**
  * 有焦点的那一行被拿掉了（归档、恢复了）时焦点掉到页面上，键盘就不归树了：这时把焦点交给选中的那一行，
- * 选中的不在正文里就交给正文。焦点去了别处（比如对话卡的输入框）时不抢；别的树没有拿过焦点，也不抢。
+ * 选中的不在正文里就交给正文。焦点去了别处（比如 agent对话框的输入框）时不抢；别的树没有拿过焦点，也不抢。
  */
 function useFocusWhenRowRemoved(
   targets: FocusTargets,
@@ -629,7 +629,7 @@ function useFocusAfterRename(
 }
 
 /**
- * 树卡的焦点：换了整块正文（进出搜索、已归档视图）时交给新的正文，改完名回到那一行，有焦点的行被拿掉时接住。
+ * agent对话树的焦点：换了整块正文（进出搜索、已归档视图）时交给新的正文，改完名回到那一行，有焦点的行被拿掉时接住。
  * 回正文要挂的 `onFocus`。
  */
 function useTreeFocus(
@@ -649,7 +649,7 @@ function useTreeFocus(
 }
 
 /**
- * 对话树卡：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
+ * agent对话树：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
  * 焦点在行上时由列表处理，处理过的键不往外传；没用到的（比如行上的 Esc）照旧交给外壳。
  */
 export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {

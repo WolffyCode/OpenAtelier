@@ -160,7 +160,7 @@ function openCommand(row: TreeRow): TreeCommandCall | undefined {
   return row.kind === 'loadMore' ? { command: 'showMoreArchived', input: {} } : undefined;
 }
 
-// ⇧↩ 在新的对话卡中打开，只对对话有意思
+// ⇧↩ 在新的 agent对话框中打开，只对对话有意思
 function openInNewCardCommand(row: TreeRow): TreeCommandCall | undefined {
   if (row.kind !== 'conversation') {
     return undefined;
@@ -210,7 +210,7 @@ export function rowKeyCommand(
 
 /**
  * 选择模式里焦点在 `row` 上按了 `action`（需求 0088）：对话上 ↩ 是选上或去掉，归档的快捷键归档选上的；
- * 在新的对话卡中打开、停止不做事；走动、展开收起照常，见 {@link rowKeyCommand}。
+ * 在新的 agent对话框中打开、停止不做事；走动、展开收起照常，见 {@link rowKeyCommand}。
  */
 export function selectingKeyCommand(
   row: TreeRow,

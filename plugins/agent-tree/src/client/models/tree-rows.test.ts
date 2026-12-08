@@ -34,7 +34,7 @@ function titlesOf(rows: readonly TreeRow[]): (string | null)[] {
 const REPO = project('repo');
 const DOCS = project('docs');
 
-describe('对话树的行', () => {
+describe('agent对话树的行', () => {
   test('新建的树：两个分区都空，各有一行「暂时为空」', () => {
     const rows = treeRowsOf(viewOf([]), treeData([]));
     expect(rows).toEqual([

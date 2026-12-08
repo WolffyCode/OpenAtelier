@@ -92,7 +92,7 @@ function migratePersisted(raw: unknown, fromVersion: number): TreePersisted {
   if (fromVersion === SECOND_VERSION) {
     return { ...secondVersionSchema.parse(raw), pinnedKeys: [] };
   }
-  throw new Error(`认不出第 ${fromVersion} 版的对话树内容`);
+  throw new Error(`认不出第 ${fromVersion} 版的 agent对话树内容`);
 }
 
 /** 树顶上的提示：哪件事没成、原因；拷不进剪贴板时是剪贴板的失败码。 */
@@ -121,7 +121,7 @@ interface ArchivedConversation extends ConversationRef {
   readonly title: string | null;
 }
 
-/** 树卡的状态。 */
+/** agent对话树的状态。 */
 export interface TreeState {
   readonly projects: readonly TreeProject[];
   readonly collapsedKeys: readonly string[];
@@ -194,7 +194,7 @@ export function withProjectAdded(state: TreeState, project: TreeProject): TreeSt
 }
 
 /**
- * 从这棵树开出去的新对话建出来了：它的项目目录不在这棵树里就加上，不然对话在树上看不见。目录是在对话卡里选的，
+ * 从这棵树开出去的新对话建出来了：它的项目目录不在这棵树里就加上，不然对话在树上看不见。目录是在 agent对话框里选的，
  * 等发出第一条才加，只选了没发的不会留在树里。目录列表还没推到时先留着，下一次再看；选中的还是那个对话。
  */
 export function withSentDraftsPlaced(state: TreeState): TreeState {
@@ -311,7 +311,8 @@ const TREE_COMMANDS = {
   openConversation: {
     input: openConversationSchema,
     output: emptyOutput,
-    describe: '在对话卡里打开一个对话：按这棵树的跳转规则，placement 为 new-card 时新开一张卡',
+    describe:
+      '在 agent对话框里打开一个对话：按这棵树的跳转规则，placement 为 new-card 时新开一张卡',
     visibility: 'public',
     risk: 'safe',
   },
@@ -333,7 +334,7 @@ const TREE_COMMANDS = {
     input: conversationRefSchema.extend({ title: z.string() }),
     output: emptyOutput,
     describe:
-      '给对话改名：去掉首尾空白后是空的、或者跟原来一样就不改；改名经后台，所有树、对话卡一起变。失败时树上提示原因',
+      '给对话改名：去掉首尾空白后是空的、或者跟原来一样就不改；改名经后台，所有树、agent对话框一起变。失败时树上提示原因',
     visibility: 'public',
     risk: 'safe',
   },
@@ -450,7 +451,7 @@ const TREE_COMMANDS = {
     input: newConversationSchema,
     output: emptyOutput,
     describe:
-      '开一个新对话：在客户端建一份草稿，按这棵树的跳转规则在对话卡里打开；给了项目就放进这个目录。后台这时什么都不建',
+      '开一个新对话：在客户端建一份草稿，按这棵树的跳转规则在 agent对话框里打开；给了项目就放进这个目录。后台这时什么都不建',
     visibility: 'public',
     risk: 'safe',
   },
@@ -458,7 +459,7 @@ const TREE_COMMANDS = {
     input: conversationRefSchema,
     output: emptyOutput,
     describe:
-      '从一个对话分叉：到此刻为止的历史带进一份新草稿（同一台 host、同一个目录），在对话卡里打开。失败时树上提示原因',
+      '从一个对话分叉：到此刻为止的历史带进一份新草稿（同一台 host、同一个目录），在 agent对话框里打开。失败时树上提示原因',
     visibility: 'public',
     risk: 'safe',
   },
@@ -575,7 +576,7 @@ function searchCommands(): Pick<TreeCommands, 'openSearch' | 'setSearchQuery' | 
   };
 }
 
-/** 选中一份刚从这棵树开出去的草稿，按跳转规则在对话卡里打开它；打开以后放手。 */
+/** 选中一份刚从这棵树开出去的草稿，按跳转规则在 agent对话框里打开它；打开以后放手。 */
 async function openDraft(ctx: Context, draft: ConversationLease, self: StateAccess): Promise<void> {
   const { hostId, agentId } = draft.key;
   const key = conversationKeyOf(hostId, agentId);
@@ -588,12 +589,12 @@ async function openDraft(ctx: Context, draft: ConversationLease, self: StateAcce
   try {
     await ctx.open.request({ kind: AGENT_SCENE, target: { hostId, agentId } });
   } finally {
-    // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
+    // agent对话框建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
     draft.release();
   }
 }
 
-/** 对一个对话做的事：打开到对话卡、开新对话、停掉正在跑的回合。 */
+/** 对一个对话做的事：打开到 agent对话框、开新对话、停掉正在跑的回合。 */
 function conversationCommands(
   ctx: Context,
 ): Pick<TreeCommands, 'openConversation' | 'newConversation' | 'stopConversation'> {
@@ -880,7 +881,7 @@ function selectionCommands(
 
 /**
  * 等刚拿着的对话取到对话本身（分叉要从它取 CLI、模型、目录）。
- * @throws （Promise 失败）后台说没有这个对话时；树卡关掉时
+ * @throws （Promise 失败）后台说没有这个对话时；agent对话树关掉时
  */
 function untilLoaded(
   conversations: SharedConversations,
@@ -911,7 +912,7 @@ function untilLoaded(
     });
     const stopCancel = signal.onCancel(() => {
       stopWatching();
-      reject(new Error('对话树已经关掉了'));
+      reject(new Error('agent对话树已经关掉了'));
     });
   });
 }
@@ -1147,7 +1148,7 @@ const NEW_TREE: TreePersisted = {
   pinnedKeys: [],
 };
 
-/** 树卡打开时的状态：存下来的照着恢复，新建的树是空的；后台数据等接上再来。 */
+/** agent对话树打开时的状态：存下来的照着恢复，新建的树是空的；后台数据等接上再来。 */
 function initialStateOf(persisted: TreePersisted | undefined): TreeState {
   const saved = persisted ?? NEW_TREE;
   return {
@@ -1170,7 +1171,7 @@ function initialStateOf(persisted: TreePersisted | undefined): TreeState {
   };
 }
 
-/** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
+/** agent对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
 export const treeModel = defineModel({
   type: 'openatelier.agent-tree/tree',
   params: z.object({}),

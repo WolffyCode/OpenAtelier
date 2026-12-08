@@ -1,4 +1,4 @@
-// 对话树的选择模式（需求 0088）：照内部引擎客户端侧栏的选择（sidebar-selection/internal/selection-state.ts）——
+// agent对话树的选择模式（需求 0088）：照内部引擎客户端侧栏的选择（sidebar-selection/internal/selection-state.ts）——
 // 点一下加上或去掉，⇧ 点从起点连选到这一个，跟访达一样：一串 ⇧ 点都从这一串开始前的样子重算，范围能缩回来
 
 /** 选择模式里的样子：选上了哪些对话（key），起点，这一串 ⇧ 点开始前选上的（不在一串 ⇧ 点里时为 `null`）。 */

@@ -1,4 +1,4 @@
-// 对话树卡的端到端（需求 0027、0043、0085）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
+// agent对话树的端到端（需求 0027、0043、0085）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
 // 要真实回合的（回复、跑完）在主链路验收里测；这里的「跑完」是测试把对话的状态改掉。
 import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
@@ -162,8 +162,8 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
   await expect(projectRow).toHaveAttribute('aria-selected', 'true');
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem')).toHaveText([
-    /在对话卡中打开/,
-    /在新的对话卡中打开/,
+    /在 agent对话框中打开/,
+    /在新的 agent对话框中打开/,
     /置顶/,
     /^选择/,
     /分叉成新对话…/,
@@ -393,7 +393,7 @@ test('不带目录的对话出现在每一棵树的「对话」分区里，私�
   }
 });
 
-test('点一行在对话卡里打开它；再点同一行切到已经开着的页签、不重开；右键「在新的对话卡中打开」总是新开一张', async ({
+test('点一行在 agent对话框里打开它；再点同一行切到已经开着的页签、不重开；右键「在新的 agent对话框中打开」总是新开一张', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
@@ -412,13 +412,13 @@ test('点一行在对话卡里打开它；再点同一行切到已经开着的�
   await row.click(WITHOUT_SCROLLING);
   await expect.poll(async () => (await workbench.chatTabs()).length).toBe(1);
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
-  await page.getByRole('menuitem', { name: /在新的对话卡中打开/ }).click(WITHOUT_SCROLLING);
+  await page.getByRole('menuitem', { name: /在新的 agent对话框中打开/ }).click(WITHOUT_SCROLLING);
   await expect
     .poll(async () => new Set((await workbench.chatTabs()).map((tab) => tab.cardId)).size)
     .toBe(2);
 });
 
-test('新对话：顶上「新对话」、⇧⌘O 在对话卡里开不放项目的草稿，项目行 ✎ 开放进这个项目的草稿；发出去之前树上不多一行、后台什么都不建', async ({
+test('新对话：顶上「新对话」、⇧⌘O 在 agent对话框里开不放项目的草稿，项目行 ✎ 开放进这个项目的草稿；发出去之前树上不多一行、后台什么都不建', async ({
   page,
 }) => {
   // 调用记录是这个 worker 里假 host 的全部记录，先清掉前面用例留下的
@@ -479,7 +479,7 @@ test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这
   await expect(projects).toHaveCount(1);
 });
 
-test('改名：右键「重命名…」标题原地变成输入框、全选着；↩ 保存，两棵树和对话卡的标题一起变；Esc 不改；点别处也保存', async ({
+test('改名：右键「重命名…」标题原地变成输入框、全选着；↩ 保存，两棵树和 agent对话框的标题一起变；Esc 不改；点别处也保存', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
@@ -650,7 +650,7 @@ test('已归档视图：顶上「已归档」按钮写着个数，点进去按�
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveText([/还在做的/]);
 });
 
-test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都行，恢复的回到列表原来的位置；点一行在对话卡里打开它；Esc 回到列表', async ({
+test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都行，恢复的回到列表原来的位置；点一行在 agent对话框里打开它；Esc 回到列表', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
@@ -987,7 +987,7 @@ test('只读窗口里：点一行选中、收起展开、方向键走、搜索�
   }
 });
 
-test('分叉成新对话…：在对话卡里开出带着这段历史的新草稿，在同一个目录', async ({ page }) => {
+test('分叉成新对话…：在 agent对话框里开出带着这段历史的新草稿，在同一个目录', async ({ page }) => {
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'fork'));
@@ -1008,12 +1008,19 @@ test('分叉成新对话…：在对话卡里开出带着这段历史的新草�
   });
 });
 
-test('页签菜单中间那段：新对话、在对话树里搜索、添加项目…；有项目时多全部展开、全部收起，有归档的多查看已归档', async ({
+test('页签菜单中间那段：新对话、在 agent对话树里搜索、添加项目…；有项目时多全部展开、全部收起，有归档的多查看已归档', async ({
   page,
 }) => {
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
-  const ownItems = ['新对话', '在对话树里搜索', '添加项目…', '全部展开', '全部收起', '查看已归档'];
+  const ownItems = [
+    '新对话',
+    '在 agent对话树里搜索',
+    '添加项目…',
+    '全部展开',
+    '全部收起',
+    '查看已归档',
+  ];
   const shownOwnItems = async () => {
     const grab = await workbench.grabPoint(tree.cardId);
     await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
@@ -1021,14 +1028,14 @@ test('页签菜单中间那段：新对话、在对话树里搜索、添加项�
     await page.keyboard.press('Escape');
     return ownItems.filter((item) => items.some((text) => text.startsWith(item)));
   };
-  expect(await shownOwnItems()).toEqual(['新对话', '在对话树里搜索', '添加项目…']);
+  expect(await shownOwnItems()).toEqual(['新对话', '在 agent对话树里搜索', '添加项目…']);
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'tab-menu'));
   await putConversation(fakeHost, project, { title: '归档的', archivedAt: hoursAgo(1) });
   await expect(tree.card.getByRole('button', { name: '已归档（1）' })).toBeVisible();
   expect(await shownOwnItems()).toEqual(ownItems);
   const grab = await workbench.grabPoint(tree.cardId);
   await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
-  await page.getByRole('menuitem', { name: /在对话树里搜索/ }).click(WITHOUT_SCROLLING);
+  await page.getByRole('menuitem', { name: /在 agent对话树里搜索/ }).click(WITHOUT_SCROLLING);
   await expect(tree.card.getByRole('searchbox')).toBeFocused();
 });
 

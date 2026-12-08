@@ -19,7 +19,7 @@ import {
 import { emptyConversationOf } from '@openatelier/testkit';
 import { loadedAgent } from './test-agents.ts';
 
-// 单测用的假服务：只做树卡模型用得到的那几样，别的方法调到就报错，免得测试悄悄依赖了没模拟的行为
+// 单测用的假服务：只做 agent对话树模型用得到的那几样，别的方法调到就报错，免得测试悄悄依赖了没模拟的行为
 
 function unused(name: string): () => never {
   return () => {
@@ -291,14 +291,14 @@ export function fakeFs(failure?: Error): {
   return { service, reveals };
 }
 
-/** 对话树会调的那几个对话服务的方法。 */
+/** agent对话树会调的那几个对话服务的方法。 */
 type TreeAgentMethod = 'cancel' | 'rename' | 'archive' | 'unarchive' | 'clearAttention';
 
 /** 恢复归档时后台交回的对话：树不看它，只要形状对。 */
 const UNARCHIVED_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-0000000000ff');
 
 /**
- * 假的 `ctx.agents`：按顺序记下每次调用；`failures` 里有的方法抛那个错，其余回后台会回的样子。对话树不调的方法调到就报错。
+ * 假的 `ctx.agents`：按顺序记下每次调用；`failures` 里有的方法抛那个错，其余回后台会回的样子。agent对话树不调的方法调到就报错。
  */
 export function fakeAgents(failures: Partial<Record<TreeAgentMethod, Error>> = {}): {
   readonly proxy: ServiceProxy<typeof agentsContract>;

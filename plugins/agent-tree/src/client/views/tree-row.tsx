@@ -40,7 +40,7 @@ export interface RowPress {
 /** 一行上的操作：点它、右键、悬停按钮；视图把它们转成树模型的命令。 */
 export interface RowHandlers {
   readonly onActivate: (row: TreeRow, press: RowPress) => void;
-  /** 中键点对话：在新的对话卡中打开。 */
+  /** 中键点对话：在新的 agent对话框中打开。 */
   readonly onOpenInNewCard: (row: TreeRow) => void;
   readonly onMenu: (row: TreeRow, anchor: { readonly x: number; readonly y: number }) => void;
   readonly onAddProject: () => void;

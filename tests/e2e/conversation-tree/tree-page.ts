@@ -7,20 +7,20 @@ import { fakeAgent, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, type Locator } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
-// 对话树的卡片类型
+// agent对话树的卡片类型
 const TREE_CARD = 'openatelier.agent-tree/tree';
 
-// 对话卡的组件 id（就是它模型的 type）
+// agent对话框的组件 id（就是它模型的 type）
 const CHAT_COMPONENT = 'openatelier.chat/chat';
 
-/** 画布上一个对话卡页签。 */
+/** 画布上一个 agent对话框页签。 */
 export interface ChatTab {
   readonly cardId: string;
   readonly tabId: string;
   readonly params: unknown;
 }
 
-/** 页面上的一棵对话树：卡片、页签，以及树的根元素。 */
+/** 页面上的一棵 agent对话树：卡片、页签，以及树的根元素。 */
 export interface TreeCard {
   readonly cardId: string;
   readonly tabId: string;
@@ -30,14 +30,14 @@ export interface TreeCard {
   readonly card: Locator;
 }
 
-/** 树卡里存下的一个项目，跟模型状态里的一样。 */
+/** agent对话树里存下的一个项目，跟模型状态里的一样。 */
 interface TreeProjectState {
   readonly hostId: string;
   readonly workspaceId: string;
   readonly path: string;
 }
 
-/** 测对话树用的页面：在 `WorkbenchPage` 上加接假 host、开树、加项目、找行这几样。 */
+/** 测 agent对话树用的页面：在 `WorkbenchPage` 上加接假 host、开树、加项目、找行这几样。 */
 export class TreePage extends WorkbenchPage {
   /** 经测试钩子把假 host 登记成本机 host，跟入口登记走同一条路；等到连上。 */
   async connect(fakeHost: FakeAgentsHost): Promise<void> {
@@ -53,7 +53,7 @@ export class TreePage extends WorkbenchPage {
       .toBe('online');
   }
 
-  /** 画布上开着的对话卡页签：在哪张卡、页签 id、打开的是哪个对话。 */
+  /** 画布上开着的 agent对话框页签：在哪张卡、页签 id、打开的是哪个对话。 */
   async chatTabs(): Promise<ChatTab[]> {
     const canvas = await this.canvas();
     return canvas.cards.flatMap((card) =>
@@ -65,7 +65,7 @@ export class TreePage extends WorkbenchPage {
     );
   }
 
-  /** 对话卡页签里草稿放进的目录（不放项目时是 `null`）；不是草稿、还没拿到对话数据时是 `undefined`。 */
+  /** agent对话框页签里草稿放进的目录（不放项目时是 `null`）；不是草稿、还没拿到对话数据时是 `undefined`。 */
   async draftWorkspaceOf(tabId: string): Promise<string | null | undefined> {
     const draft = draftOf(await this.tabState(tabId));
     if (draft === undefined || !('workspaceId' in draft)) {
@@ -86,7 +86,7 @@ export class TreePage extends WorkbenchPage {
     return isTreeState && typeof state.selectedKey === 'string' ? state.selectedKey : null;
   }
 
-  /** 新建一棵对话树。 */
+  /** 新建一棵 agent对话树。 */
   async openTree(at?: { col: number; row: number }): Promise<TreeCard> {
     const { cardId, tabId } = await this.createCard(TREE_CARD, at);
     const card = this.card(cardId);
@@ -123,7 +123,7 @@ function objectField(value: unknown, field: string): object | undefined {
   return typeof fieldValue === 'object' && fieldValue !== null ? fieldValue : undefined;
 }
 
-// 对话卡模型状态里的草稿：对话还是草稿时才有
+// agent对话框模型状态里的草稿：对话还是草稿时才有
 function draftOf(state: unknown): object | undefined {
   const conversation = objectField(state, 'conversation');
   const isDraft = conversation !== undefined && Reflect.get(conversation, 'phase') === 'draft';
@@ -142,7 +142,7 @@ function isTreeProject(value: unknown): value is TreeProjectState {
   return typeof value === 'object' && value !== null && 'workspaceId' in value && 'path' in value;
 }
 
-/** 项目行的 key，跟树卡模型里的写法一样。 */
+/** 项目行的 key，跟 agent对话树模型里的写法一样。 */
 export function projectKeyOf(project: {
   readonly hostId: string;
   readonly workspaceId: string;
@@ -150,7 +150,7 @@ export function projectKeyOf(project: {
   return `project/${project.hostId}/${project.workspaceId}`;
 }
 
-/** 对话行的 key，跟树卡模型里的写法一样。 */
+/** 对话行的 key，跟 agent对话树模型里的写法一样。 */
 export function conversationKeyOf(hostId: string, agentId: string): string {
   return `conversation/${hostId}/${agentId}`;
 }

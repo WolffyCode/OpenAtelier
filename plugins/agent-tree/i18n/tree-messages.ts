@@ -1,10 +1,10 @@
 import { defineMessages } from '@openatelier/sdk';
 
-/** 对话树卡的界面文案。 */
+/** agent对话树的界面文案。 */
 export const treeMessages = defineMessages({
   'zh-CN': {
-    cardType: '对话树',
-    tabTitle: '对话',
+    cardType: 'agent对话树',
+    tabTitle: 'agent对话树',
     newConversation: '新对话',
     search: '搜索',
     searchPlaceholder: '搜索标题、项目',
@@ -33,8 +33,8 @@ export const treeMessages = defineMessages({
     shortcutNewConversation: '新对话',
     shortcutRowMenu: '打开这一行的菜单',
     menuOf: '「{name}」的菜单',
-    menuOpenConversation: '在对话卡中打开',
-    menuOpenConversationInNewCard: '在新的对话卡中打开',
+    menuOpenConversation: '在 agent对话框中打开',
+    menuOpenConversationInNewCard: '在新的 agent对话框中打开',
     menuStopConversation: '停止这一轮回复',
     menuRenameConversation: '重命名…',
     renameLabel: '对话标题',
@@ -69,7 +69,7 @@ export const treeMessages = defineMessages({
     menuOpenArchivedConversation: '只读打开',
     menuViewArchived: '查看已归档（{count}）',
     menuViewAllArchived: '查看已归档',
-    menuSearchInTree: '在对话树里搜索',
+    menuSearchInTree: '在 agent对话树里搜索',
     menuPinConversation: '置顶',
     menuUnpinConversation: '取消置顶',
     menuUnpinAll: '全部取消置顶',
@@ -109,8 +109,8 @@ export const treeMessages = defineMessages({
     dismiss: '知道了',
   },
   en: {
-    cardType: 'Conversation tree',
-    tabTitle: 'Conversations',
+    cardType: 'Agent conversation tree',
+    tabTitle: 'Agent conversation tree',
     newConversation: 'New conversation',
     search: 'Search',
     searchPlaceholder: 'Search titles and projects',
@@ -139,8 +139,8 @@ export const treeMessages = defineMessages({
     shortcutNewConversation: 'New conversation',
     shortcutRowMenu: 'Open the menu for this row',
     menuOf: 'Menu for “{name}”',
-    menuOpenConversation: 'Open in conversation card',
-    menuOpenConversationInNewCard: 'Open in new conversation card',
+    menuOpenConversation: 'Open in agent chat box',
+    menuOpenConversationInNewCard: 'Open in new agent chat box',
     menuStopConversation: 'Stop this reply',
     menuRenameConversation: 'Rename…',
     renameLabel: 'Conversation title',
@@ -175,7 +175,7 @@ export const treeMessages = defineMessages({
     menuOpenArchivedConversation: 'Open read-only',
     menuViewArchived: 'View archived ({count})',
     menuViewAllArchived: 'View archived',
-    menuSearchInTree: 'Search the conversation tree',
+    menuSearchInTree: 'Search the agent conversation tree',
     menuPinConversation: 'Pin',
     menuUnpinConversation: 'Unpin',
     menuUnpinAll: 'Unpin all',

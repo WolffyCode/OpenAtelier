@@ -4,8 +4,8 @@
   "id": "openatelier.agent-tree",
   "version": "0.0.0",
   "name": {
-    "zh-CN": "对话树",
-    "en": "Conversation tree"
+    "zh-CN": "agent对话树",
+    "en": "Agent conversation tree"
   },
   "description": {
     "zh-CN": "按项目列出对话：新建、打开、归档",

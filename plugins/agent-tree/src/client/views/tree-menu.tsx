@@ -90,7 +90,7 @@ function chosenEntryOf(entries: readonly TreeMenuEntry[], id: string): ChosenMen
 }
 
 /**
- * 树卡里的右键菜单：把这一行的菜单项配上文案和右边的键（声明成快捷键的从快捷键模型取，改了键跟着变），交给公共的弹出菜单画。
+ * agent对话树里的右键菜单：把这一行的菜单项配上文案和右边的键（声明成快捷键的从快捷键模型取，改了键跟着变），交给公共的弹出菜单画。
  * `target` 是菜单对着的那一行，开着时描一圈线（需求 0075）。
  */
 export function TreeMenu(props: {

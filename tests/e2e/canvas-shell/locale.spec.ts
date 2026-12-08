@@ -73,7 +73,7 @@ test.describe('英文环境', () => {
       'Note',
       'Text',
       'Web page',
-      'Conversation tree',
+      'Agent conversation tree',
       'Agent chat box',
       'Files',
     ]);
