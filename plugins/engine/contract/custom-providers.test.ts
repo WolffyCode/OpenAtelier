@@ -11,7 +11,7 @@ import {
   createIsolatedEnvironment,
   frameOf,
   startFakeModelServer,
-  startHostProcess,
+  startHostIn,
   waitUntil,
   type FakeModelServer,
   type HostProcess,
@@ -84,10 +84,7 @@ beforeAll(async () => {
   environment = await createIsolatedEnvironment();
   secretModel = await startFakeModelServer();
   await writeProviderFiles();
-  host = await startHostProcess({
-    home: environment.openatelierHome,
-    env: environment.baseEnvironment,
-  });
+  host = await startHostIn(environment);
   client = await connectProtocolClient(host.url);
   await client.hello(host.credential);
 });

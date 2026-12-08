@@ -23,8 +23,8 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - 插件自己的端到端测试放在 `plugins/<名字>/e2e/`，跨插件的放在 `tests/e2e/`，文件名以 `.spec.ts` 结尾。
 - host 契约测试（直接收发协议帧验 host）放在 `apps/host/src/`：经 `@openatelier/testkit/node` 的 `startHostProcess` 起真实的 host 进程、`connectProtocolClient` 发帧；测试要多装的插件写一个自己的入口文件传给 `startHostProcess`（照 `apps/host/src/testing/example-host.ts`）。前后两半对接用 `apps/host/src/testing/plugin-link-host.ts` 装假对话和示例计数后台；`tests/e2e/plugin-link/` 验双 host 隔离、恢复订阅、契约不匹配、未安装及离线和握手被拒，测试变体只由入口读取环境变量。要注入时钟的（握手超时、心跳）在测试进程里直接用 `host-core` 的 `createHost`。
 - Mac 客户端的测试放在 `tests/desktop/`。
-- 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。
-- 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`）。
+- 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。经 host 测的用例在 `createIsolatedEnvironment` 建的临时环境里用 `startHostIn(environment)` 起正式入口的 host；测运行时本身的直接起引擎运行时。
+- 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`），在临时环境里起 host 用 `startHostIn(environment)`：数据目录和子进程的环境变量都取自这一套环境，不分开给。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
 
 ## 跑法
@@ -71,7 +71,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **测真实的入口。** 用户能看到的行为，最后都要有一条经过真实页面或真实应用的测试。
 - **不碰真实的用户数据。** host 的数据目录一律用临时的 `OPENATELIER_HOME`，测试结束时删掉；`~/.openatelier` 和用户自己装的引擎的数据都不能碰。
 - **不在用户屏幕上弹窗、不抢焦点、不动鼠标（需求 0069）。** 测试跑的时候人还在用这台电脑。浏览器单测、端到端默认无头，只有显式设 `OPENATELIER_HEADED=1`（`pnpm test:headed`、`pnpm test:e2e:headed`）才弹浏览器窗口。Mac 客户端测试经 `tests/desktop/desktop-app.ts` 起应用时带 `OPENATELIER_TEST_HIDDEN=1`：主窗口不显示，应用不进程序坞、不当前台应用；没显示过的窗口里页面照样算可见、动画帧照常走（`tests/desktop/launch.spec.ts` 有一条用例守着）。按键经 `focusOnWebView` 只在应用里给页面焦点，不要系统焦点。别用真鼠标、`CGEvent`、`show()`、`focus()`、`app.focus()` 去够窗口；哪条用例真要看得见的窗口才测得了，写明原因，不进 `check:merge` 和 `check:after-merge`，改成手动跑的命令。
-- **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：用 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 host 进程的入口 `apps/host`，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量，`HOME` 也指到临时目录，测试之间不共享状态。
+- **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：用 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 host 进程的入口 `apps/host`，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量（加上调用方经 `env` 给的），`HOME` 也指到临时目录，测试之间不共享状态。数据目录、`HOME`、端口、凭据文件这几个变量由它自己按选项定，`env` 里给了就抛错。`startHostIn` 在一套隔离环境里起：`HOME` 和数据目录是这套环境的，再加上它的整份基础环境（两家 CLI 的配置目录、假模型接口）。
 - **要对话和目录服务的端到端用假 host。** `@openatelier/testkit/node` 的 `startFakeAgentsHost` 起一台真实的 host 进程（入口 `apps/host/src/testing/fake-agents-host.ts`），只装内存里的假 `agents`、`workspaces`，不带内部引擎；测试经它的 `control` 摆对话、推状态、改服务的可用状态、读调用记录，经 `cut`、`restore` 掐断和恢复页面的连接（控制用的连接不受影响）。页面经测试钩子 `openatelierTest.hosts.add` 接上它。假 host 不跑回合、不出回复：要真实回合的验收（回复、跑完、停止）放主链路验收（`tests/chain/`），不进每次合并都跑的端到端。
 - **要插件的状态、启用和停用的端到端用「已安装」的测试 host。** 入口 `apps/host/src/testing/installed-plugins-host.ts`（需求 0111）：读仓库真实的出厂清单（去掉内部引擎，换成假对话），加页面测试构建里装的两个契约夹具和后台示例插件、一个后台半 `apply` 抛错的、一个要的插件接口级别比本机高的，页面和 host 的插件表对得上；用 `tests/e2e/settings/plugins-host.ts` 的 `startPluginsHost` 起（`isSafeMode` 为真就按安全模式起），接上页面后在设置里点开关、手改 `config/plugins.json` 都经它报回状态。单测里要让加载器看到 host 报的状态，用 `@openatelier/testkit` 的 `createTestInstalledPlugins`（真的加载器，连着假本机 host，用 `report` 让它报状态）。
 - **测试凭据。** host 启动时设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 就签一份窗口凭据写进那个文件，`startHostProcess` 读出来交给测试。浏览器页面的配对是以后的需求；正式包里去掉这段代码随打包一起做。

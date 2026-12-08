@@ -13,7 +13,7 @@ import {
 import { startHeadlessClient, type HeadlessClient } from '@openatelier/testkit/headless';
 import {
   createIsolatedEnvironment,
-  startHostProcess,
+  startHostIn,
   waitUntil,
   type HostProcess,
   type IsolatedEnvironment,
@@ -39,10 +39,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   environment = await createIsolatedEnvironment();
-  host = await startHostProcess({
-    home: environment.openatelierHome,
-    env: environment.baseEnvironment,
-  });
+  host = await startHostIn(environment);
   client = startHeadlessClient({ endpoints: [{ address: host.url, credential: host.credential }] });
   hostId = await client.hosts.whenOnline(host.url);
   await waitUntil(async () => {
