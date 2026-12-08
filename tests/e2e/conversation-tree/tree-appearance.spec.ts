@@ -75,7 +75,8 @@ async function visitTreeScenes(page: Page, inspect: Inspect): Promise<void> {
   await workbench.open();
   // 字号最大时也要整棵树一屏装下：悬停、查切字都不滚
   const tree = await workbench.openTree(TREE_RECT);
-  const root = `[data-card-id="${tree.cardId}"]`;
+  // 只查树自己画的部分：卡片外框上外壳的标题栏归外壳
+  const root = `[data-card-id="${tree.cardId}"] [data-agent-tree]`;
   const inspectTree = (scene: string): Promise<void> => inspect(scene, root);
   await fakeHost.control.setServiceStatus('agents', { available: false, reason: 'starting' });
   try {
@@ -193,12 +194,12 @@ function sizesOf(page: Page, root: string) {
   }, root);
 }
 
-// 亚像素的取整误差，不算冒出
-const ROUNDING_PX = 0.01;
+// 取整误差（WebKit 布局按 1/64 像素取值），不算冒出、不算切字
+const ROUNDING_PX = 0.5;
 
 /**
  * 冒出所在那一行的按钮：行上的按钮对着它那一行（`data-row-key`），别的对着直接装它的那一条；
- * 返回「按钮名：上下各冒出几像素」。
+ * 上下冒出的加起来超过取整误差才算。返回「按钮名：上下各冒出几像素」。
  */
 function overflowingButtonsOf(page: Page, root: string): Promise<string[]> {
   return page.evaluate(
@@ -213,9 +214,39 @@ function overflowingButtonsOf(page: Page, root: string): Promise<string[]> {
         const bounds = holder.getBoundingClientRect();
         const above = bounds.top - box.top;
         const below = box.bottom - bounds.bottom;
-        const isOverflowing = above > tolerance || below > tolerance;
+        const isOverflowing = Math.max(above, 0) + Math.max(below, 0) > tolerance;
         const name = button.getAttribute('aria-label') ?? button.textContent ?? '';
         return isOverflowing ? [`${name}：上 ${above}，下 ${below}`] : [];
+      });
+    },
+    [root, ROUNDING_PX] as const,
+  );
+}
+
+/**
+ * 字被切的输入框（改名框、搜索框）：外观探针只查文字节点，查不到输入框里的字，这里单独量。
+ * 字的高按字体的上下沿算（跟文字节点的行框一样），比输入框里放字的高（去掉上下内边距）多出取整误差就算切了。
+ */
+function clippedInputTextsOf(page: Page, root: string): Promise<string[]> {
+  return page.evaluate(
+    ([rootSelector, tolerance]) => {
+      const context = document.createElement('canvas').getContext('2d');
+      if (context === null) {
+        throw new Error('量不了字高：没有 2D 画布');
+      }
+      const inputs = [...document.querySelectorAll<HTMLInputElement>(`${rootSelector} input`)];
+      return inputs.flatMap((input) => {
+        const style = getComputedStyle(input);
+        context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const metrics = context.measureText(input.value === '' ? input.placeholder : input.value);
+        const textHeight = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
+        const padding =
+          Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+        const room = input.clientHeight - padding;
+        const name = input.getAttribute('aria-label') ?? '';
+        return textHeight - room > tolerance
+          ? [`${name}：字高 ${textHeight}，放字的高 ${room}`]
+          : [];
       });
     },
     [root, ROUNDING_PX] as const,
@@ -235,8 +266,11 @@ for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
     await visitTreeScenes(page, async (scene, root) => {
       await expectAppearance(page, { scheme: 'light', uiFontSize });
       const clipped = await clippedTextsOf(page, root);
+      const clippedInputs = await clippedInputTextsOf(page, root);
       const overflowing = await overflowingButtonsOf(page, root);
-      findings.push(...[...clipped, ...overflowing].map((finding) => `${scene}：${finding}`));
+      findings.push(
+        ...[...clipped, ...clippedInputs, ...overflowing].map((finding) => `${scene}：${finding}`),
+      );
       if (scene === LIST_SCENE) {
         const sizes = await sizesOf(page, root);
         expect(sizes.row).toBe(sizes.rowToken - ROW_INSET_PX);

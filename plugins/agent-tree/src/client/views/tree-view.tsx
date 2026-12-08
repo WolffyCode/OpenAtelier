@@ -685,7 +685,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     rowElements: keyboard.rowElements,
   });
   return (
-    <div className={styles.tree} data-selecting={isSelecting}>
+    <div className={styles.tree} data-agent-tree data-selecting={isSelecting}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
       <div
         ref={bodyRef}
