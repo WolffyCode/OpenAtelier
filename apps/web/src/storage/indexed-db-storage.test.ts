@@ -468,11 +468,7 @@ describe('IndexedDB 存储：暂存没写进去的改动', () => {
     const second: StashedWrites = { epoch: 4, batch: batchOf({ deleteCanvases: [canvas.id] }) };
     expect(storage.readStash()).toBeUndefined();
     storage.stash(first);
-    // 存下来的带着这个库的结构版本，换了版本的程序读回来时据此迁移
-    expect(JSON.parse(sessionStorage.getItem(stashKey) ?? 'null')).toMatchObject({
-      version: BASE_SCHEMA.version,
-      epoch: 4,
-    });
+    expect(sessionStorage.getItem(stashKey)).not.toBeNull();
     expect(storage.readStash()).toEqual(first);
     storage.stash(second);
     expect(storage.readStash()).toEqual(second);
@@ -490,20 +486,6 @@ describe('IndexedDB 存储：暂存没写进去的改动', () => {
     expect(storage.readStash()).toBeUndefined();
     sessionStorage.setItem(stashKey, JSON.stringify({ epoch: -1, batch: { putCanvases: 'x' } }));
     expect(storage.readStash()).toBeUndefined();
-  });
-
-  test('第 1 版的页面暂存的改动（不带版本号）：刷新进第 2 版的程序读回来是迁过的', async () => {
-    const name = newDatabaseName('stash-v1');
-    const stashKey = newStashKey(name);
-    const opening = await openIndexedDbStorage({ name, schema: BASE_SCHEMA, stashKey });
-    const storage = openedStorage(opening, 'ready');
-    const canvas = canvasOf('第 1 版');
-    const oldChat = { ...tabStateOf(canvas.id, '草稿'), component: 'openatelier.agents/chat' };
-    const fromVersion1 = { epoch: 4, batch: batchOf({ putTabStates: [oldChat] }) };
-    sessionStorage.setItem(stashKey, JSON.stringify(fromVersion1));
-    expect(storage.readStash()?.batch.putTabStates).toEqual([
-      { ...oldChat, component: 'openatelier.chat/chat' },
-    ]);
   });
 
   test('申请长期保存：浏览器批不批都给一个真假值，不报错', async () => {

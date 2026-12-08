@@ -1,13 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { canvasIdSchema, cardIdSchema, tabIdSchema } from '../ids.ts';
 import { claimEditor, sweepOrphanTabStates } from './editor-claim.ts';
-import {
-  EMPTY_BATCH,
-  parseStashedWrites,
-  type CanvasRecord,
-  type StoredSnapshot,
-} from './records.ts';
-import { WORKBENCH_STORAGE_SCHEMA } from './schema.ts';
+import { EMPTY_BATCH, type CanvasRecord, type StoredSnapshot } from './records.ts';
 import type { RepairContext } from './repair.ts';
 
 const CONTEXT: RepairContext = {
@@ -94,30 +88,6 @@ describe('抢编辑权', () => {
     });
     expect(stale.result.isStashApplied).toBe(false);
     expect(stale.batch.putCanvases).toEqual([]);
-  });
-
-  test('第 1 版页面写不进去暂存了一批（旧 id），同一个标签页刷新进第 2 版：补回去的是迁过的，库里不会再出现旧 id', () => {
-    const v1Tab = {
-      ...NOTE_TAB,
-      component: 'openatelier.agents/tree',
-      jump: { 'openatelier.agents/chat': { target: 'bound', group: 'openatelier.agents/chat' } },
-      bound: { 'openatelier.agents/chat': 'card_a' },
-    };
-    const v1Canvas = { ...CANVAS, cards: [{ ...CANVAS.cards[0], tabs: [v1Tab] }] };
-    // 第 1 版的程序存的暂存没有版本号，读回来要走存储实现的 parseStashedWrites
-    const stored = JSON.parse(
-      JSON.stringify({ epoch: PREVIOUS_EPOCH, batch: { ...EMPTY_BATCH, putCanvases: [v1Canvas] } }),
-    );
-    const stash = parseStashedWrites(stored, WORKBENCH_STORAGE_SCHEMA);
-    const { batch, result } = claimEditor(SNAPSHOT, { ...CONTEXT, stash });
-    expect(result.isStashApplied).toBe(true);
-    expect(JSON.stringify(batch)).not.toContain('openatelier.agents');
-    expect(batch.putCanvases[0]?.cards[0]?.tabs[0]).toEqual({
-      ...NOTE_TAB,
-      component: 'openatelier.agent-tree/tree',
-      jump: { 'openatelier.core/agent': { target: 'bound', group: 'openatelier.core/agent' } },
-      bound: { 'openatelier.core/agent': 'card_a' },
-    });
   });
 });
 

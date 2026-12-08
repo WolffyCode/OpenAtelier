@@ -63,12 +63,9 @@ export interface WorkbenchStorage {
   onClosed(listener: (reason: 'version-change' | 'connection-lost') => void): () => void;
   /** 关掉再重新打开连接；写失败后重试前调。 @throws（Promise 失败）打不开时 */
   reopen(): Promise<void>;
-  /**
-   * 把还没写进去的改动暂存到这个页面会话里，覆盖上一次暂存的。存下来时带上这个库的结构版本（`stashedRecordOf`）：
-   * 同一个标签页刷新进了新版本的程序，暂存里还是旧版本的记录。
-   */
+  /** 把还没写进去的改动暂存到这个页面会话里，覆盖上一次暂存的。 */
   stash(writes: StashedWrites): void;
-  /** 读出暂存的改动，按迁移升到这个库现在的版本（`parseStashedWrites`）；没有、认不出来、迁不过来时返回 `undefined`。 */
+  /** 读出暂存的改动；没有或认不出来时返回 `undefined`。 */
   readStash(): StashedWrites | undefined;
   /** 清掉暂存的改动。 */
   clearStash(): void;
