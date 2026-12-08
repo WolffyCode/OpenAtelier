@@ -22,8 +22,8 @@ import { registerPluginsTab } from './plugins-tab.ts';
 import { ShortcutGroupView, ShortcutOwnersView } from './views/shortcut-views.tsx';
 
 /**
- * 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观、页面的插件加载器就绪；版本号、插件接口级别、键盘按哪个系统认
- * 从 `ctx.app` 拿。
+ * 要等组件、设置页签的登记表、快捷键清单、配置、主题和外观、页面的插件加载器、打开请求就绪；版本号、插件接口级别、键盘按
+ * 哪个系统认从 `ctx.app` 拿。本机 host 的连接可有可无，模型里用 `ctx.get('hosts')` 看有没有。
  */
 export const inject = [
   'components',
@@ -34,6 +34,7 @@ export const inject = [
   'appearance',
   'installedPlugins',
   'app',
+  'open',
 ];
 
 const GENERAL_ICON = 'sliders-horizontal';
