@@ -10,11 +10,11 @@ import {
   type KeyboardSettings,
   type SettingsSearchItem,
   type ShortcutGroup,
+  revealCommandOf,
 } from '@openatelier/sdk';
 import {
   NOTHING_REVEALED,
   REVEAL_ROW_DESCRIPTION,
-  revealCommandOf,
   revealRow,
   type RevealedRow,
 } from './revealed-row.ts';

@@ -380,3 +380,31 @@ describe('正在分叉（需求 0124）', () => {
     expect(model.snapshot()).toEqual({ expandedKeys: [], dismissedSubagentIds: [] });
   });
 });
+
+describe('reveal 的入参（需求 0124）', () => {
+  const revealInput = chatModel.commands.reveal.input;
+
+  test('提示收任何 JSON 值，目标就是这张卡的 params；对话卡一项提示都不认', async () => {
+    const hintsList = [null, { line: 3 }, '随便什么', 42];
+    const accepted = hintsList.map(
+      (hints) => revealInput.safeParse({ target: PARAMS, hints }).success,
+    );
+    expect(accepted).toEqual(hintsList.map(() => true));
+    const { model } = await startChat({ conversation: draftConversation() });
+    await model.dispatch('reveal', { target: PARAMS, hints: { line: 3 } });
+    expect(model.getState().isInputWanted).toBe(true);
+  });
+
+  test('目标多了字段、少了字段、写错了都拒；外层多了字段也拒', () => {
+    const rejected = [
+      { target: { ...PARAMS, extra: true }, hints: null },
+      { target: { hostId: TEST_HOST }, hints: null },
+      { target: { ...PARAMS, agentId: 1 }, hints: null },
+      { target: null, hints: null },
+      { target: PARAMS, hints: null, extra: true },
+    ];
+    expect(rejected.map((input) => revealInput.safeParse(input).success)).toEqual(
+      rejected.map(() => false),
+    );
+  });
+});

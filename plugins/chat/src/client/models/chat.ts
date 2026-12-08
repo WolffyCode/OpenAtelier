@@ -4,6 +4,7 @@ import {
   hostIdSchema,
   jsonValueSchema,
   providerChoiceSchema,
+  revealCommandOf,
   workspaceIdSchema,
   z,
   type ActiveTurnBehavior,
@@ -110,13 +111,11 @@ const emptyOutput = z.object({});
 const requestRef = { requestId: z.string().min(1) };
 
 const CHAT_COMMANDS = {
-  reveal: {
-    input: z.object({ target: z.unknown(), hints: z.unknown() }),
-    output: emptyOutput,
-    describe: '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
-    visibility: 'internal',
-    risk: 'read',
-  },
+  // 目标就是对话卡的 params；对话卡一项提示都不认
+  reveal: revealCommandOf(
+    paramsSchema,
+    '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
+  ),
   settleInputFocus: {
     input: z.object({}),
     output: emptyOutput,
@@ -446,7 +445,6 @@ function viewCommands(
     reveal: (_input, { getState, setState }) => {
       const state = getState();
       setState({ ...state, isInputWanted: state.conversation?.phase === 'draft' });
-      return {};
     },
     settleInputFocus: (_input, { getState, setState }) => {
       setState({ ...getState(), isInputWanted: false });

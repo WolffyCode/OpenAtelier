@@ -146,6 +146,7 @@ export {
 } from './model.ts';
 export {
   REVEAL_COMMAND,
+  revealCommandOf,
   type FocusResult,
   type OpenDefault,
   type OpenLocation,

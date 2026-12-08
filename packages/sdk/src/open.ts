@@ -1,5 +1,6 @@
 import type { CardId, TabId } from './ids.ts';
-import type { JsonValue } from '@openatelier/protocol';
+import { jsonValueSchema, type JsonValue } from '@openatelier/protocol';
+import { z } from 'zod';
 import { assertSettingsCardWidth, type SettingsCardWidth } from './settings.ts';
 import { assertTypeId } from './type-id.ts';
 
@@ -97,6 +98,25 @@ export interface OpenService {
 
 /** 能接场景的模型必须有的标准命令的名字：打开到它时外壳调它，输入是 `{ target, hints }`。 */
 export const REVEAL_COMMAND = 'reveal';
+
+/**
+ * 标准命令 `reveal` 的声明：`params` 是这张卡的 params schema，`describe` 说这张卡收到 reveal 做什么。外壳交来的 `target`
+ * 就是这张卡规范化过的 params，严格按它收（静态类型也是它）；`hints` 是发起方的建议、不是契约，发起方不知道最后由谁接，
+ * 所以收任何 JSON 值，认哪几项由这张卡的实现定，认不出的当没给（设计 P87）。只是露出这张卡，风险 `read`；只有外壳调，
+ * `internal`。
+ */
+export function revealCommandOf<Shape extends z.core.$ZodShape>(
+  params: z.ZodObject<Shape>,
+  describe: string,
+) {
+  return {
+    input: z.object({ target: params.strict(), hints: jsonValueSchema }).strict(),
+    output: z.void(),
+    describe,
+    visibility: 'internal',
+    risk: 'read',
+  } as const;
+}
 
 const GROUP_SEPARATOR = '/';
 

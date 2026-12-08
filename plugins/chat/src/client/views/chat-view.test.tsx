@@ -275,7 +275,10 @@ describe('新对话（草稿）', () => {
     const { model } = await showChat(draftWith());
     await expect.element(input()).not.toHaveFocus();
     await act(async () => {
-      await model.dispatch('reveal', { target: null, hints: null });
+      await model.dispatch('reveal', {
+        target: { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
+        hints: null,
+      });
     });
     await expect.element(input()).toHaveFocus();
     expect(model.getState().isInputWanted).toBe(false);

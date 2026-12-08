@@ -88,6 +88,11 @@ async function openChat(page: Page, agentId: string): Promise<{ cardId: string; 
   return createdCardSchema.parse(created);
 }
 
+/** 页面记下的错误日志：外壳交给 `reveal` 的入参被拒时会记一条。 */
+function pageErrors(page: Page): Promise<string[]> {
+  return page.evaluate(() => globalThis.openatelierTest?.errors() ?? []);
+}
+
 /** 在 Node 这边建一个对话、发第一条，等它回完；返回对话 id。 */
 async function startConversation(marker: string, replyText: string): Promise<string> {
   const reply = environment.fakeModel.script({
@@ -186,7 +191,9 @@ test('新对话：在树上开，选一个树里没有的目录，发出第一�
   await tree.getByRole('button', { name: '新对话', exact: true }).first().click(WITHOUT_SCROLLING);
   await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
   const input = page.getByRole('textbox', { name: '说说要做什么' });
+  // 焦点进输入框靠外壳交来的 reveal：入参被严格的 schema 收下了、没记错误（需求 0124）
   await expect(input).toBeFocused();
+  expect(await pageErrors(page)).toEqual([]);
   const before = await boxOf(input, '输入框');
   await page
     .getByRole('group', { name: '在哪台电脑的哪个目录' })
@@ -428,6 +435,8 @@ test('一轮说完分叉：新对话带着原对话的记录（需求 0063）', 
   // 不带了：那一条没了，输入框照常能用
   await page.getByRole('button', { name: '不带这段记录' }).click(WITHOUT_SCROLLING);
   await expect(page.getByText(/带了.*条记录/u)).toHaveCount(0);
+  // 打开新对话时外壳交给它的 reveal 入参被严格的 schema 收下了（需求 0124）
+  expect(await pageErrors(page)).toEqual([]);
 });
 
 test('每轮底下「复制」经模型写进系统剪贴板（需求 0124）', async ({
