@@ -4,6 +4,7 @@ import {
   type TabState,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
+import { formatMessage, type DisplayText } from '@openatelier/sdk';
 import { cardColorValue } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import { messages } from '../messages.ts';
@@ -16,20 +17,25 @@ const BLANK_TAB_ICON = 'layout-grid';
 // 同一个页签的同一个回调出错只记一次：页签条每次重画都会再算一遍
 const reportedFailures = new Set<string>();
 
-/** 页签条上显示的标题、图标、未保存标记；空白页签由外壳给，组件给不出来时用卡片类型的顶上。 */
+/**
+ * 页签条上显示的标题、图标、未保存标记；空白页签由外壳给，组件给不出来时用卡片类型的顶上。显示的名字别名优先
+ * （需求 0151），外壳每个写页签名字的地方都经这里，`originalTitle` 是不看别名的原名。
+ */
 export function readTabDisplay(
   runtime: WorkbenchRuntime,
   tab: TabState,
   state: unknown,
 ): TabDisplay {
   if (tab.kind === 'blank') {
-    return { title: messages.ref('blankTab'), icon: BLANK_TAB_ICON, isDirty: false };
+    const title = messages.ref('blankTab');
+    return { title, originalTitle: title, alias: null, icon: BLANK_TAB_ICON, isDirty: false };
   }
   const content = runtime.tabContent(tab.id);
   const cardType = runtime.cardTypes.findByComponent(tab.component);
   return describeTab({
     component: content?.status === 'ready' ? content.component : undefined,
     state,
+    alias: tab.alias,
     fallback: { title: cardType?.title ?? tab.component, icon: cardType?.icon ?? FALLBACK_ICON },
     onError: (callbackName, error) => {
       const key = `${tab.id}:${callbackName}`;
@@ -38,6 +44,30 @@ export function readTabDisplay(
         runtime.reportError(`页签 ${tab.id} 的 ${callbackName} 出错了`, error);
       }
     },
+  });
+}
+
+/**
+ * 原地改名的输入框里填完，要存的别名（需求 0151）：去掉前后空白；空的、跟原名一样的是 `null`，去掉别名。
+ * 原名是此刻界面语言下显示的那个字。
+ */
+export function aliasFromInput(input: string, originalTitle: string): string | null {
+  const alias = input.trim();
+  return alias === '' || alias === originalTitle ? null : alias;
+}
+
+/** 悬停在页签上看到的字：改过名的写「别名（原名：…）」，没改过就是名字本身。 */
+export function tabHoverText(
+  tabDisplay: TabDisplay,
+  format: { readonly display: (text: DisplayText) => string; readonly aliasHover: string },
+): string {
+  const title = format.display(tabDisplay.title);
+  if (tabDisplay.alias === null) {
+    return title;
+  }
+  return formatMessage(format.aliasHover, {
+    alias: title,
+    original: format.display(tabDisplay.originalTitle),
   });
 }
 

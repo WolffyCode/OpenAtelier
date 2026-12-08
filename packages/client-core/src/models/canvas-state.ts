@@ -41,6 +41,11 @@ export interface ContentTabState {
   readonly jump?: Readonly<Record<string, JumpRule>> | undefined;
   /** 「新增后固定」固定住的目标卡：组 → 卡；还没固定过就没有这一项。 */
   readonly bound?: Readonly<Record<string, CardId>> | undefined;
+  /**
+   * 用户给这个页签起的名字（需求 0151）：只盖住这个页签在画布上显示的名字，组件给的标题不变；没改过名就没有这一项。
+   * 去掉前后空白后不空，最多 {@link TAB_ALIAS_MAX_LENGTH} 个字。跟着页签走，关掉页签就没了。
+   */
+  readonly alias?: string | undefined;
 }
 
 /** 卡片里的一个页签。 */
@@ -140,6 +145,16 @@ export const jumpRulesSchema = z.record(z.string().min(1), jumpRuleSchema);
 /** 「新增后固定」固定住的目标卡的 schema：组 → 卡。 */
 export const boundCardsSchema = z.record(z.string().min(1), cardIdSchema);
 
+/** 页签别名最多几个字（需求 0151）。 */
+export const TAB_ALIAS_MAX_LENGTH = 60;
+
+/** 页签别名的 schema：去掉前后空白后不空，最多 {@link TAB_ALIAS_MAX_LENGTH} 个字，存的就是去过空白的。 */
+export const tabAliasSchema = z
+  .string()
+  .min(1)
+  .max(TAB_ALIAS_MAX_LENGTH)
+  .refine((alias) => alias === alias.trim(), '页签别名不能带前后空白');
+
 const blankTabSchema = z.object({ kind: z.literal('blank') });
 
 /** 内容页签的 schema（不含 id）：组件 id 和打开时的参数。 */
@@ -168,6 +183,7 @@ export const tabStateSchema = z.discriminatedUnion('kind', [
     id: tabIdSchema,
     jump: jumpRulesSchema.optional(),
     bound: boundCardsSchema.optional(),
+    alias: tabAliasSchema.optional(),
   }),
 ]);
 

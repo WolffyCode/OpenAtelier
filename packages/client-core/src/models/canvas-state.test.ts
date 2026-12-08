@@ -9,6 +9,7 @@ import {
   requireCard,
   requireTab,
   scrollViewOf,
+  tabStateSchema,
   type CanvasState,
   type CardState,
   type FloatBox,
@@ -106,5 +107,20 @@ describe('requireCard 和 requireTab', () => {
     expect(() => requireTab(state, tabIdSchema.parse('tab_missing'))).toThrow(
       '画布上没有页签 tab_missing',
     );
+  });
+});
+
+describe('存下来的页签别名（需求 0151）', () => {
+  const stored = { id: 'tab_a', ...NOTE };
+
+  test('没有别名、有别名的都读得回来', () => {
+    expect(tabStateSchema.safeParse(stored).success).toBe(true);
+    expect(tabStateSchema.parse({ ...stored, alias: '周报' })).toMatchObject({ alias: '周报' });
+  });
+
+  test('空的、带前后空白的、超过 60 个字的不认', () => {
+    for (const alias of ['', ' 周报', '周报 ', '字'.repeat(61)]) {
+      expect(tabStateSchema.safeParse({ ...stored, alias }).success).toBe(false);
+    }
   });
 });

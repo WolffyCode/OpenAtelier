@@ -17,7 +17,8 @@ import { messages } from '../messages.ts';
 import { useTabNotice } from '../runtime-hooks.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
-import { useTabDisplay } from './tab-display.ts';
+import { tabHoverText, useTabDisplay } from './tab-display.ts';
+import { TabName } from './tab-name.tsx';
 import type { OpenTabMenu } from './tab-menu.ts';
 
 const TAB_ROLE = 'tab';
@@ -72,7 +73,7 @@ function TabButton(props: {
       className={styles.tab}
       data-tab-id={tab.id}
       data-lifted={isLifted}
-      title={title}
+      title={tabHoverText(tabDisplay, { display, aliasHover: text.tabAliasHover })}
       onClick={() => actions.activateTab(tab)}
       onPointerDown={(event) => props.onTabPointerDown(event, tab)}
       onContextMenu={(event) => openMenuOn(event, tab, props.onTabMenu)}
@@ -81,7 +82,7 @@ function TabButton(props: {
         <Icon name={tabDisplay.icon} size={TAB_ICON_SIZE} />
         {tabDisplay.isDirty ? <span className={styles.dirtyDot} /> : null}
       </span>
-      <span className={styles.tabTitle}>{title}</span>
+      <TabName tab={tab} tabDisplay={tabDisplay} actions={actions} />
       <TabNoticeMark tab={tab} />
       <button
         type={PLAIN_BUTTON}
@@ -102,15 +103,16 @@ function TabButton(props: {
 // 卡里只有一个页签时不画页签条，只显示图标和标题：拖它就是拖整张卡
 function SoleTabTitle(props: {
   readonly tab: TabState;
+  readonly actions: CardActions;
   readonly onTabMenu: OpenTabMenu;
 }): ReactNode {
+  const text = useText(messages);
   const display = useDisplayText();
   const tabDisplay = useTabDisplay(props.tab);
-  const title = display(tabDisplay.title);
   return (
     <span
       className={styles.soleTitle}
-      title={title}
+      title={tabHoverText(tabDisplay, { display, aliasHover: text.tabAliasHover })}
       data-sole-tab-id={props.tab.id}
       onContextMenu={(event) => openMenuOn(event, props.tab, props.onTabMenu)}
     >
@@ -118,7 +120,7 @@ function SoleTabTitle(props: {
         <Icon name={tabDisplay.icon} size={TAB_ICON_SIZE} />
         {tabDisplay.isDirty ? <span className={styles.dirtyDot} /> : null}
       </span>
-      <span className={styles.tabTitle}>{title}</span>
+      <TabName tab={props.tab} tabDisplay={tabDisplay} actions={props.actions} />
       <TabNoticeMark tab={props.tab} />
     </span>
   );
@@ -224,7 +226,7 @@ export function TabStrip(props: {
   if (card.tabs.length === 1 && soleTab !== undefined) {
     return (
       <div className={styles.tabs} data-tab-strip={card.id}>
-        <SoleTabTitle tab={soleTab} onTabMenu={props.onTabMenu} />
+        <SoleTabTitle tab={soleTab} actions={props.actions} onTabMenu={props.onTabMenu} />
       </div>
     );
   }

@@ -70,6 +70,7 @@ export {
   jumpRulesSchema,
   rectsOfStatus,
   scrollViewOf,
+  TAB_ALIAS_MAX_LENGTH,
   type BlankTabState,
   type CanvasState,
   type CardPlacement,

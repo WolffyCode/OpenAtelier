@@ -289,6 +289,21 @@ describe('存下来、读回来', () => {
     expect(restored?.kind === 'content' && restored.jump).toEqual(jump);
   });
 
+  test('页签的别名存下来、读回来（需求 0151）', async () => {
+    const shared = createShared();
+    const first = await openPage(shared);
+    const canvasId = activeCanvasOf(first.runtime);
+    const tabId = await addNote(first.runtime, '要改名的页签');
+    await first.runtime.canvas(canvasId)?.dispatch('renameTab', { tabId, alias: '周报' });
+    await writeEverything(first.page);
+    await first.runtime.dispose();
+
+    const second = await openPage(shared);
+    await vi.waitFor(() => expect(second.runtime.canvas(canvasId)).toBeDefined());
+    const restored = second.runtime.canvas(canvasId)?.getState().cards[0]?.tabs[0];
+    expect(restored?.kind === 'content' && restored.alias).toBe('周报');
+  });
+
   test('页签内容改完约 300 毫秒才写；页面转成隐藏时马上写掉', async () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);
@@ -561,6 +576,9 @@ describe('多个页面：只有一个能编辑', () => {
     ).rejects.toThrow(new ReadOnlyError('现在是只读的，命令 moveCard 不执行'));
     await expect(
       canvas.dispatch('closeCard', { cardId: card.id, viewCol: 0 }),
+    ).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(
+      canvas.dispatch('renameTab', { tabId: first, alias: '改不了' }),
     ).rejects.toBeInstanceOf(ReadOnlyError);
     await expect(viewer.runtime.addBlankTab({ canvasId, cardId: card.id })).rejects.toBeInstanceOf(
       ReadOnlyError,
