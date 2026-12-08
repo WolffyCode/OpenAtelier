@@ -279,3 +279,7 @@ A9（配置的两步迁移）等 0125 合进 `alpha` 后补。A1–A8、A10、A1
 ### 主链路
 
 `pnpm exec vitest run --config vitest.engine.config.ts tests/chain`（机器锁，没设 `TMPDIR`）：`tests/chain/conversation-chain.test.ts` 17 条全过。主链路走无头客户端，不经插件代码，拆分前后都是 17 条。引擎契约测试里没有涉及对话卡的（`plugins/engine` 没引用过对话插件），没另跑。
+
+### 审核后
+
+按审核意见改完（cad9a8c 暂存带版本、00d645c 按目录挑测试、e0e31f5 迁移不添空的 component、4d8e5de 合规检查补用例、3303bf3 升级端到端补种对话树、6f12383 已完成的需求文档还原、a504c31 本文档）以后在 a504c31 上重新跑：`pnpm check:quick` 13 项全过；Chromium 端到端（机器锁）82 条全过：`tests/e2e/conversation-tree/` 33 条、`plugins/chat/e2e/` 10 条、`fake-agents-host.spec.ts` 1 条，暂存格式改了所以加跑 `tests/e2e/storage/` 31 条（含写失败、恢复、多标签页、版本），加 `canvas-shell/plugins.spec.ts`、`locale.spec.ts`、`web-entry.spec.ts`；主链路 `tests/chain` 17 条全过。
