@@ -1,7 +1,7 @@
 // agent对话树的搜索结果能右键、有悬停按钮（需求 0133）：跟列表上的对话行同一份菜单和按钮，只是菜单里没有「选择」
 import { basename } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { conversationKeyOf, makeFolder, putConversation, TreePage } from './tree-page.ts';
 
@@ -161,35 +161,65 @@ test('在跑的搜索结果「停止并归档…」：底下的确认条拿着�
   await expect(searchBox).toBeFocused();
 });
 
+/**
+ * 树上一个对话拿着焦点（选中的就是它）。`archiveAndRedraw` 在别处把它归档、再让树画一遍，等画完以后的检查跑过。
+ */
+async function focusedConversation(page: Page, folderName: string) {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, folderName));
+  const focused = await putConversation(fakeHost, project, { title: '拿过焦点的', minutesAgo: 1 });
+  const other = await putConversation(fakeHost, project, { title: '另一个', minutesAgo: 2 });
+  const keyOf = (agentId: string): string => conversationKeyOf(project.hostId, agentId);
+  const row = workbench.row(tree, keyOf(focused.id));
+  await workbench.dispatchTab(tree.tabId, 'select', { key: keyOf(focused.id) });
+  await workbench.focusWithoutScrolling(row);
+  await expect(row).toBeFocused();
+  const archiveAndRedraw = async (): Promise<void> => {
+    await fakeHost.control.putAgent({ ...focused, archivedAt: new Date().toISOString() });
+    await expect(row).toHaveCount(0);
+    await workbench.dispatchTab(tree.tabId, 'select', { key: keyOf(other.id) });
+    await page.evaluate(
+      () => new Promise((settle) => requestAnimationFrame(() => setTimeout(settle, 0))),
+    );
+  };
+  return { workbench, archiveAndRedraw };
+}
+
+function isFocusOnPage(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.activeElement === document.body);
+}
+
 test('焦点离开树以后（点了空白处），树里拿过焦点的那一行在别处被归档、树重画，焦点不被拉回树上（需求 0133）', async ({
   page,
 }) => {
-  const workbench = await TreePage.openConnected(page, fakeHost);
-  const tree = await workbench.openTree();
-  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'leave-tree'));
-  const left = await putConversation(fakeHost, project, { title: '拿过焦点的', minutesAgo: 1 });
-  const other = await putConversation(fakeHost, project, { title: '另一个', minutesAgo: 2 });
-  const leftRow = workbench.row(tree, conversationKeyOf(project.hostId, left.id));
-  await workbench.dispatchTab(tree.tabId, 'select', {
-    key: conversationKeyOf(project.hostId, left.id),
-  });
-  await workbench.focusWithoutScrolling(leftRow);
-  await expect(leftRow).toBeFocused();
+  const { archiveAndRedraw } = await focusedConversation(page, 'leave-tree');
   // 像点了画布空白处：焦点回到页面本身
   await page.evaluate(() => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
   });
-  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
-  await fakeHost.control.putAgent({ ...left, archivedAt: new Date().toISOString() });
-  await expect(leftRow).toHaveCount(0);
-  // 再让树画一遍，等画完的检查跑过
-  await workbench.dispatchTab(tree.tabId, 'select', {
-    key: conversationKeyOf(project.hostId, other.id),
+  await expect.poll(() => isFocusOnPage(page)).toBe(true);
+  await archiveAndRedraw();
+  expect(await isFocusOnPage(page)).toBe(true);
+});
+
+test('焦点先去了树外面的东西（另一张卡上的按钮）、再从那儿离开以后，树里拿过焦点的那一行在别处被归档、树重画，焦点不被拉回树上（需求 0133）', async ({
+  page,
+}) => {
+  const { workbench, archiveAndRedraw } = await focusedConversation(page, 'focus-elsewhere');
+  const elsewhere = await workbench.openTree();
+  // 焦点挪到另一张卡上的「新对话」按钮，再从那儿离开：离开时这棵树已经不在焦点的路上了
+  const outside = elsewhere.card.getByRole('button', { name: '新对话', exact: true }).first();
+  await workbench.focusWithoutScrolling(outside);
+  await expect(outside).toBeFocused();
+  await outside.evaluate((element) => {
+    if (element instanceof HTMLElement) {
+      element.blur();
+    }
   });
-  await page.evaluate(
-    () => new Promise((settle) => requestAnimationFrame(() => setTimeout(settle, 0))),
-  );
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await expect.poll(() => isFocusOnPage(page)).toBe(true);
+  await archiveAndRedraw();
+  expect(await isFocusOnPage(page)).toBe(true);
 });
