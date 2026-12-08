@@ -115,14 +115,14 @@ const CHAT_COMMANDS = {
     output: emptyOutput,
     describe: '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   settleInputFocus: {
     input: z.object({}),
     output: emptyOutput,
     describe: '界面把焦点放进输入框以后调它：同一次打开只放一次，卡片滚走再回来不抢焦点',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   setDraftText: {
     input: z.object({ text: z.string() }),
@@ -208,7 +208,8 @@ const CHAT_COMMANDS = {
     output: emptyOutput,
     describe: '展开或收起一条条目、一组工具调用；只记在这张卡上',
     visibility: 'internal',
-    risk: 'safe',
+    // 只动「怎么看」：展开了哪些存进页签，只读窗口里改了不存也不吃亏
+    risk: 'read',
   },
   archive: {
     input: z.object({}),

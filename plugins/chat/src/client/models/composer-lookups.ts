@@ -38,14 +38,16 @@ export const LOOKUP_COMMANDS = {
     output: z.object({}),
     describe: '在对话的目录里找文件，给输入框的 @ 用；对话没有目录时什么都不做',
     visibility: 'internal',
-    risk: 'safe',
+    // 只是找文件，结果只给这张卡的 @ 菜单
+    risk: 'read',
   },
   loadCommands: {
     input: z.object({ isRetry: z.boolean() }),
     output: z.object({}),
     describe: '取这个对话（草稿按现在的选择）能用的命令和 skill，给输入框的 / 用；取到过的先用着',
     visibility: 'internal',
-    risk: 'safe',
+    // 只是列出（后台的 listCommands、listDraftCommands 也是 read）
+    risk: 'read',
   },
 } as const satisfies CommandSpecs;
 
