@@ -26,7 +26,7 @@ export function TurnFork(props: {
   const text = useText(chatMessages);
   const { platform } = useKeyboardSettings();
   const { boundary, isForking, onFork } = props;
-  // 点了、命令还排在别的命令后面：视图自己的瞬时标记（跟「已复制」的勾一类），点下就灰，轮到命令时交给模型的状态
+  // 点了、命令还排在别的命令后面：视图自己的瞬时标记（跟「已拷贝」的勾一类），点下就灰，轮到命令时交给模型的状态
   const [isQueued, setQueued] = useState(false);
   const isMountedRef = useRef(true);
   useEffect(() => {

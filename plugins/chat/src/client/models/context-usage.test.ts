@@ -21,6 +21,11 @@ test('没报过、没说窗口多大的没有', () => {
   expect(usageOf(5, 0)).toBeNull();
 });
 
+test('还一点没用（0）也没有：输入框旁边不画一个看不出是什么的空圈（需求 0137）', () => {
+  expect(usageOf(0)).toBeNull();
+  expect(usageOf(1)?.share).toBeGreaterThan(0);
+});
+
 test('Token 数写短', () => {
   expect([850, 1200, 2000, 124_300, 1_000_000, 1_500_000].map(tokenText)).toEqual([
     '850',

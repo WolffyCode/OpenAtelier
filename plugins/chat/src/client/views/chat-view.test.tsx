@@ -520,7 +520,7 @@ function longTalk(): Conversation {
 }
 
 describe('时间线', () => {
-  test('一轮里连续的工具调用合成一行，点开看每一步；每轮底下「复制」把回复写进剪贴板，旁边是工作了多久', async () => {
+  test('一轮里连续的工具调用合成一行，点开看每一步；每轮底下「拷贝」把回复写进剪贴板，旁边是工作了多久', async () => {
     const { clipboard } = await showChat(
       liveWith([userItem(1), toolItem(2, 'read'), toolItem(3, 'shell'), replyItem(4, '改好了')]),
     );
@@ -530,8 +530,16 @@ describe('时间线', () => {
     await group.click();
     await expect.element(page.getByText('tool.read')).toBeVisible();
     await expect.element(page.getByText('工作了 3 秒')).toBeVisible();
-    await page.getByRole('button', { name: '复制' }).click();
+    await page.getByRole('button', { name: '拷贝' }).click();
     await expect.poll(() => clipboard.writes).toEqual(['改好了']);
+  });
+
+  test('同一个文件改两次：工具那一行写「编辑了 2 次」，「改了几个文件」只留给回合末尾的改动卡（需求 0137）', async () => {
+    await showChat(
+      liveWith([userItem(1), toolItem(2, 'edit'), toolItem(3, 'edit'), replyItem(4, '改好了')]),
+    );
+    await expect.element(page.getByRole('button', { name: /^编辑了 2 次/u })).toBeVisible();
+    await expect.element(page.getByText(/改了 1 个文件/u)).toBeVisible();
   });
 
   test('滚到顶自动往上翻；不在底部时「回到最新」，点了回到底部', async () => {
@@ -813,7 +821,8 @@ describe('改名、改模型和排队的每一条', () => {
     await page.getByRole('button', { name: '立即发' }).click();
     await page.getByRole('button', { name: '取消' }).click();
     await expect
-      .poll(() => agents.calls.filter((call) => call.method !== 'listProviders'))
+      // 只看改排队的那几次：CLI 列表、打开就先取的命令表（需求 0137）不算
+      .poll(() => agents.calls.filter((call) => call.method.endsWith('Queued')))
       .toEqual([
         { method: 'withdrawQueued', input: { ...AGENT_REF, messageId: QUEUED.id } },
         {
@@ -946,7 +955,42 @@ function inDirectory(): Conversation {
   return liveWith([userItem(1), replyItem(2)]);
 }
 
+/** 取命令表的那几次调用。 */
+function commandCallsOf(agents: { readonly calls: readonly { readonly method: string }[] }) {
+  return agents.calls
+    .map((call) => call.method)
+    .filter((method) => method === 'listCommands' || method === 'listDraftCommands');
+}
+
 describe('输入框里的 @ 和 /', () => {
+  test('已有对话一打开就先取命令表，打 / 时直接出，不再取一次（需求 0137）', async () => {
+    const { agents } = await showChat(inDirectory());
+    await expect.poll(() => commandCallsOf(agents)).toEqual(['listCommands']);
+    await userEvent.click(input());
+    await userEvent.keyboard('/');
+    await expect.element(suggestions().first()).toBeVisible();
+    expect(commandCallsOf(agents)).toEqual(['listCommands']);
+  });
+
+  test('草稿打开时不先取命令表，打 / 才取（跟内部引擎的客户端一样）', async () => {
+    const { agents } = await showChat(draftWith());
+    await expect.element(input()).toBeVisible();
+    expect(commandCallsOf(agents)).toEqual([]);
+    await userEvent.click(input());
+    await userEvent.keyboard('/');
+    await expect.poll(() => commandCallsOf(agents)).toEqual(['listDraftCommands']);
+  });
+
+  test('不放项目的新对话打 @：菜单里说先选目录，点「选目录…」直接开选择器（需求 0137）', async () => {
+    const { filePicker } = await showChat(draftWith());
+    await userEvent.click(input());
+    await userEvent.keyboard('看看 @app');
+    await expect.element(page.getByText('先选一个目录，才能 @ 文件')).toBeVisible();
+    await expect.element(suggestions().first()).not.toBeInTheDocument();
+    await page.getByRole('button', { name: '选目录…' }).click();
+    expect(filePicker.picks.at(-1)).toMatchObject({ mode: 'directory', lockHost: true });
+  });
+
   test('打 @ 出目录里的文件，最匹配的在最下面、先选着；↩ 换成带引号的路径，不发送', async () => {
     const { conversations } = await showChat(inDirectory());
     await userEvent.click(input());
@@ -1005,16 +1049,17 @@ describe('输入框里的 @ 和 /', () => {
     Reflect.deleteProperty(failures, 'listCommands');
     await page.getByRole('button', { name: '重试' }).click();
     await expect.poll(() => suggestions().elements()).toHaveLength(3);
+    // 取成以后就记着：打开时先取的那次（需求 0137）、没取成的几次都不算，之后不再取
+    const fetched = commandCallsOf(agents).length;
     await userEvent.keyboard('zzz');
     await expect.element(page.getByText('没有对得上的命令')).toBeVisible();
     await userEvent.clear(input());
     await userEvent.keyboard('/');
     await expect.poll(() => suggestions().elements()).toHaveLength(3);
-    const lookups = agents.calls.filter((call) => call.method === 'listCommands');
-    expect(lookups).toHaveLength(2);
+    expect(commandCallsOf(agents)).toHaveLength(fetched);
   });
 
-  test('草稿没选目录：打 @ 不弹；打 / 按选择取命令', async () => {
+  test('草稿没选目录：打 @ 不列文件（只说先选目录）；打 / 按选择取命令', async () => {
     const { agents } = await showChat(draftWith());
     await userEvent.click(input());
     await userEvent.keyboard('@app');
@@ -1334,8 +1379,8 @@ describe('分叉', () => {
   test('点分叉时先清掉上一次的提示（需求 0124）', async () => {
     const { conversations, clipboard } = await showChat(liveWith([userItem(1), replyItem(2)]));
     clipboard.failNext('INTERNAL');
-    await page.getByRole('button', { name: '复制', exact: true }).click();
-    const said = page.getByText('没能复制：写剪贴板出错了，再复制一次试试');
+    await page.getByRole('button', { name: '拷贝', exact: true }).click();
+    const said = page.getByText('没能拷贝：写剪贴板出错了，再拷贝一次试试');
     await expect.element(said).toBeVisible();
     conversations.forks.hold();
     await forkButton().click();
@@ -1637,7 +1682,7 @@ describe('拷贝（需求 0124）', () => {
     });
     const release = agents.hold('cancel');
     await page.getByRole('button', { name: '停止' }).first().click();
-    await page.getByRole('button', { name: '复制', exact: true }).click();
+    await page.getByRole('button', { name: '拷贝', exact: true }).click();
     release();
     await expect.poll(() => clipboard.writes).toEqual(['改好了']);
     await expect.element(page.getByText('停不下来')).toBeVisible();
@@ -1652,16 +1697,16 @@ describe('拷贝（需求 0124）', () => {
   });
 
   test.each([
-    { code: 'UNAVAILABLE', said: '没能复制：这里用不了系统剪贴板' },
+    { code: 'UNAVAILABLE', said: '没能拷贝：这里用不了系统剪贴板' },
     {
       code: 'PERMISSION_DENIED',
-      said: '没能复制：浏览器不让写剪贴板，检查剪贴板权限、让窗口在前台后再复制一次',
+      said: '没能拷贝：浏览器不让写剪贴板，检查剪贴板权限、让窗口在前台后再拷贝一次',
     },
-    { code: 'INTERNAL', said: '没能复制：写剪贴板出错了，再复制一次试试' },
-  ] as const)('写不进去（$code）时输入框上方说清楚；再复制成了就不说了', async ({ code, said }) => {
+    { code: 'INTERNAL', said: '没能拷贝：写剪贴板出错了，再拷贝一次试试' },
+  ] as const)('写不进去（$code）时输入框上方说清楚；再拷贝成了就不说了', async ({ code, said }) => {
     const { clipboard } = await showChat(liveWith([userItem(1), replyItem(2, '改好了')]));
     clipboard.failNext(code);
-    const copy = page.getByRole('button', { name: '复制', exact: true });
+    const copy = page.getByRole('button', { name: '拷贝', exact: true });
     await copy.click();
     await expect.element(page.getByRole('alert').getByText(said)).toBeVisible();
     await copy.click();

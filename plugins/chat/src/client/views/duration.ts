@@ -30,3 +30,11 @@ export function durationText(milliseconds: number, text: ChatText): string {
   }
   return formatMessage(text.durationHours, { hours: parts.hours, minutes: parts.minutes });
 }
+
+/** 一轮工作了多久：不到 1 秒写「工作了不到 1 秒」，不写「0 秒」。 */
+export function turnTookText(milliseconds: number, text: ChatText): string {
+  if (milliseconds < SECOND_MS) {
+    return text.turnTookUnderSecond;
+  }
+  return formatMessage(text.turnTook, { duration: durationText(milliseconds, text) });
+}

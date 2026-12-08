@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { chatMessages } from '../../../i18n/chat-messages.ts';
+import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import type { HitRange } from '../models/match-rank.ts';
 import { keepPlaced } from './chat-popover.tsx';
 import styles from './suggest.module.css';
@@ -100,16 +100,45 @@ function useWaitedLong(isWaiting: boolean): boolean {
   return hasWaited;
 }
 
-/** 没有能选的时候写一行：正在查、没查成（能重试）、没有对得上的。 */
-function StatusRow(props: { readonly suggest: Suggest; readonly onRetry: () => void }): ReactNode {
+/** 文件和命令各自的那几句：没查成、正在查、没有对得上的。 */
+function statusTextsOf(text: ChatText, isFile: boolean) {
+  if (isFile) {
+    return {
+      failed: text.suggestFilesFailed,
+      loading: text.suggestFilesLoading,
+      none: text.suggestNoFiles,
+    };
+  }
+  return {
+    failed: text.suggestCommandsFailed,
+    loading: text.suggestCommandsLoading,
+    none: text.suggestNoCommands,
+  };
+}
+
+/** 没有能选的时候写一行：先选目录、正在查、没查成（能重试）、没有对得上的。 */
+function StatusRow(props: {
+  readonly suggest: Suggest;
+  readonly onRetry: () => void;
+  readonly onPickFolder: () => void;
+}): ReactNode {
   const text = useText(chatMessages);
   const { lookup, trigger } = props.suggest;
-  const isFile = trigger?.kind === 'file';
-  if (lookup?.status === 'failed') {
-    const template = isFile ? text.suggestFilesFailed : text.suggestCommandsFailed;
+  const statusTexts = statusTextsOf(text, trigger?.kind === 'file');
+  if (props.suggest.isFolderMissing) {
     return (
       <div className={styles.status} role={STATUS}>
-        <span>{formatMessage(template, { reason: lookup.error ?? '' })}</span>
+        <span>{text.suggestFilesNeedFolder}</span>
+        <button type={PLAIN_BUTTON} onClick={props.onPickFolder}>
+          {text.suggestPickFolder}
+        </button>
+      </div>
+    );
+  }
+  if (lookup?.status === 'failed') {
+    return (
+      <div className={styles.status} role={STATUS}>
+        <span>{formatMessage(statusTexts.failed, { reason: lookup.error ?? '' })}</span>
         <button type={PLAIN_BUTTON} onClick={props.onRetry}>
           {text.retry}
         </button>
@@ -117,16 +146,15 @@ function StatusRow(props: { readonly suggest: Suggest; readonly onRetry: () => v
     );
   }
   if (lookup === null || lookup.status === 'loading') {
-    const label = isFile ? text.suggestFilesLoading : text.suggestCommandsLoading;
     return (
       <div className={styles.status} role={STATUS}>
-        {label}
+        {statusTexts.loading}
       </div>
     );
   }
   return (
     <div className={styles.status} role={STATUS}>
-      {isFile ? text.suggestNoFiles : text.suggestNoCommands}
+      {statusTexts.none}
     </div>
   );
 }
@@ -163,7 +191,7 @@ function useSelectedInView(menuRef: RefObject<HTMLDivElement | null>, suggest: S
 /** 有能选的、查完了就弹；还在查的等够了才弹，免得闪一下「正在查」。 */
 function useShown(suggest: Suggest): boolean {
   const { trigger, options, lookup } = suggest;
-  const isPending = lookup === null || lookup.status === 'loading';
+  const isPending = !suggest.isFolderMissing && (lookup === null || lookup.status === 'loading');
   const isEmptyAndPending = trigger !== null && options.length === 0 && isPending;
   const hasWaited = useWaitedLong(isEmptyAndPending);
   return trigger !== null && (!isEmptyAndPending || hasWaited);
@@ -173,6 +201,7 @@ function useShown(suggest: Suggest): boolean {
 export function SuggestMenu(props: {
   readonly suggest: Suggest;
   readonly onRetry: () => void;
+  readonly onPickFolder: () => void;
 }): ReactNode {
   const text = useText(chatMessages);
   const { suggest } = props;
@@ -192,7 +221,7 @@ export function SuggestMenu(props: {
       onMouseDown={(event) => event.preventDefault()}
     >
       {suggest.options.length === 0 ? (
-        <StatusRow suggest={suggest} onRetry={props.onRetry} />
+        <StatusRow suggest={suggest} onRetry={props.onRetry} onPickFolder={props.onPickFolder} />
       ) : (
         <div role={LISTBOX} aria-label={label}>
           {suggest.options.map((option, index) => (
