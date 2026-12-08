@@ -12,8 +12,9 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import {
   fsEntrySchema,
   fsFileContentSchema,
@@ -40,7 +41,8 @@ const HOST_START_TIMEOUT_MS = 30_000;
 // 建一万个文件在忙的机器上要几秒
 const BIG_DIRECTORY_TIMEOUT_MS = 60_000;
 const LOCKED = 0o000;
-// 盘上的变化经系统的递归监听、攒一小会儿才进文件清单，机器忙时更久
+// 盘上的变化经系统的监听送来、攒一小会儿才推出去或进文件清单；刚开的监听还没生效时要等开监听 500 毫秒后的
+// 对账补上（WATCH_CATCH_UP_MS）。都是等状态，机器忙时计时器和读盘都会晚好几秒
 const WATCH_TIMEOUT_MS = 10_000;
 const UNLOCKED = 0o755;
 
@@ -341,6 +343,9 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
   test('改盘上的东西（需求 0046）：建空文件、改名、拷、挪，盘上真的变了；订着的目录收到推送', async () => {
     // 挪的时候选「替换」会把原来那份移进废纸篓，所以建在废纸篓所在的卷上
     const directory = await makeTrashableDirectory();
+    // 几个进程同时把同名的东西移进废纸篓，系统会以「没有权限」失败（需求 0121 实测：三个进程同时移同名文件，
+    // 45 次里 9 次），几个工作区同时跑这个文件就会撞上：名字带上这次独有的一截
+    const stem = `定稿-${randomUUID()}`;
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     await mkdir(join(directory, 'box'));
     const watch = await fs.watch(directory);
@@ -349,36 +354,37 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
       fsEntrySchema,
     );
     expect(created).toMatchObject({ name: '草稿.md', kind: 'file', size: 0 });
-    // 订阅前刚建的 box 也可能推过来（系统的监听有延迟），等到说新文件的那一条
+    // 订阅前刚建的 box 也可能推过来（系统的监听有延迟），等到说新文件的那一条。刚订上时系统的监听可能还没生效，
+    // 这一条要等订阅 500 毫秒后的对账补推，默认的 1 秒在机器忙时不够
     await expect
-      .poll(() => watch.next())
+      .poll(() => watch.next(), { timeout: WATCH_TIMEOUT_MS })
       .toMatchObject({ t: 'sub.event', data: { kind: 'upsert', entry: { name: '草稿.md' } } });
     const draft = join(directory, '草稿.md');
     expect(
       errorCodeOf(await fs.request('createFile', { parent: directory, name: '草稿.md' })),
     ).toBe('CONFLICT');
     const renamed = outputOf(
-      await fs.request('move', { source: draft, parent: directory, name: '定稿.md' }),
+      await fs.request('move', { source: draft, parent: directory, name: `${stem}.md` }),
       fsEntrySchema,
     );
-    expect(renamed.path).toBe(join(directory, '定稿.md'));
-    const final = join(directory, '定稿.md');
+    expect(renamed.path).toBe(join(directory, `${stem}.md`));
+    const final = join(directory, `${stem}.md`);
     const box = join(directory, 'box');
     const copied = outputOf(
-      await fs.request('copy', { source: final, parent: box, name: '定稿.md' }),
+      await fs.request('copy', { source: final, parent: box, name: `${stem}.md` }),
       fsEntrySchema,
     );
-    expect(copied.path).toBe(join(box, '定稿.md'));
-    const again = { source: final, parent: box, name: '定稿.md' };
+    expect(copied.path).toBe(join(box, `${stem}.md`));
+    const again = { source: final, parent: box, name: `${stem}.md` };
     expect(errorCodeOf(await fs.request('copy', again))).toBe('CONFLICT');
     const kept = outputOf(
       await fs.request('copy', { ...again, onConflict: 'keepBoth' }),
       fsEntrySchema,
     );
-    expect(kept.name).toBe('定稿 2.md');
+    expect(kept.name).toBe(`${stem} 2.md`);
     outputOf(await fs.request('move', { ...again, onConflict: 'replace' }), fsEntrySchema);
     expect((await readdir(directory)).toSorted()).toEqual(['box']);
-    expect((await readdir(box)).toSorted()).toEqual(['定稿 2.md', '定稿.md']);
+    expect((await readdir(box)).toSorted()).toEqual([`${stem} 2.md`, `${stem}.md`]);
   });
 
   test('没有直接删（需求 0071）：调 remove 回「没有这个方法」，盘上不动', async () => {
@@ -400,11 +406,12 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     expect((await stat(host.userHome)).isDirectory()).toBe(true);
   });
 
-  // 真的移进这台电脑的废纸篓：移进去的是测试自己建的文件，名字带着这次的临时目录名，验完从废纸篓里清掉
+  // 真的移进这台电脑的废纸篓：移进去的是测试自己建的文件，验完从废纸篓里清掉。名字每次都不一样：废纸篓是整台电脑共用的，
+  // 同名的东西几个进程同时移进去会撞（系统报「没有权限」），验的时候也会认错是哪一份（需求 0121）
   test.runIf(process.platform === 'darwin')(
     'trash：移到废纸篓，原处没有了、废纸篓里有；不存在回 NOT_FOUND',
     async () => {
-      const name = `openatelier-trash-${basename(host.userHome)}-${Date.now()}.md`;
+      const name = `openatelier-trash-${randomUUID()}.md`;
       const directory = await makeTrashableDirectory();
       const file = join(directory, name);
       await writeFile(file, 'x');
