@@ -922,8 +922,9 @@ test('项目的「拷贝路径」经模型写进项目路径；浏览器不让�
   await expect(notice).toHaveCount(0);
 });
 
-test('只读窗口里：点一行选中、收起展开、方向键走、搜索都能用；新对话、加项目、打开对话、置顶被拒，报只读（需求 0123）', async ({
+test('只读窗口里：点一行选中、收起展开、方向键走、搜索、拷贝都能用；新对话、加项目、打开对话、置顶被拒，报只读（需求 0123）', async ({
   page,
+  browserName,
 }) => {
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
@@ -932,6 +933,10 @@ test('只读窗口里：点一行选中、收起展开、方向键走、搜索�
   await workbench.flushStorage();
   // 同一张画布在第一个窗口编辑着，第二个窗口是只读的
   const other = new TreePage(await page.context().newPage());
+  await installClipboardProbe(other.page);
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
   try {
     await other.open();
     await other.connect(fakeHost);
@@ -957,6 +962,14 @@ test('只读窗口里：点一行选中、收起展开、方向键走、搜索�
     await other.page.keyboard.press('Escape');
     await other.page.keyboard.press('Escape');
     await expect(box).toHaveCount(0);
+    // 拷贝只写系统剪贴板（read），只读窗口里照样拷得进去
+    await projectRow.click({ button: 'right', ...WITHOUT_SCROLLING });
+    await other.page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+    await expect(other.page.locator('body')).toHaveAttribute(
+      'data-clipboard-written',
+      project.path,
+    );
+    await expect(readOnlyTree.card.getByRole('alert')).toHaveCount(0);
 
     const ref = { hostId: project.hostId, agentId: agent.id };
     const rejected = [
