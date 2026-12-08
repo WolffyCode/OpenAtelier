@@ -11,7 +11,7 @@ interface MirrorSubscriber<Item> {
 
 /**
  * 引擎里一个集合（对话、工作区）在 host 内存里的镜像：每台 host 只向引擎订一次，按订阅方各自的过滤条件
- * 分发增量。引擎重连后给的整份由 `replaceAll` 换进来，跟之前比出差别再推。
+ * 分发增量。引擎给的整份由 `replaceAll` 换进来，跟之前比出差别再推。
  */
 export class Mirror<Item> {
   private readonly items = new Map<string, Item>();
@@ -43,7 +43,7 @@ export class Mirror<Item> {
   upsert(item: Item): void {
     const id = this.idOf(item);
     const previous = this.items.get(id);
-    // 引擎重连后的整份里多数项没变，没变的不推
+    // 引擎给的整份里多数项没变，没变的不推
     const isUnchanged = previous !== undefined && JSON.stringify(previous) === JSON.stringify(item);
     if (isUnchanged) {
       return;

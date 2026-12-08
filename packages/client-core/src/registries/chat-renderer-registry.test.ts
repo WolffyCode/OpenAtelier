@@ -24,6 +24,7 @@ const SESSION: ChatSessionInfo = {
   cli: 'claude',
   model: null,
   cwd: '/repo',
+  homePath: null,
   isDraft: false,
 };
 
