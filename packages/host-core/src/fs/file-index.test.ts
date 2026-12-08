@@ -2,7 +2,7 @@ import * as nodeFs from 'node:fs/promises';
 import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import type { FsKind } from '@openatelier/protocol';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { SYSTEM_TIMERS } from '../timers.ts';
 import { FileIndex, type IndexQuery } from './file-index.ts';
 import { temporaryRoots } from './fs-testing.ts';
@@ -131,6 +131,38 @@ describe('盘上变了', () => {
     await index.applyChanges(['.gitignore']);
     expect(relativesOf(index, 'cordis')).toEqual([]);
     expect(relativesOf(index, 'pkg')).toEqual(['node_modules/pkg', 'node_modules/pkg/index.js']);
+  });
+
+  test('上一遍还没列完又要从头列：等它列完再列，不把它读到的旧样子写回清单（需求 0121）', async () => {
+    const root = await temporaryRoot();
+    await writeFile(join(root, '.gitignore'), '');
+    await writeFile(join(root, 'old.ts'), '');
+    const firstReadHeld = Promise.withResolvers<void>();
+    let reads = 0;
+    const index = new FileIndex({
+      root,
+      // 第一遍读到根目录的名字（还有 old.ts）以后，卡在读 .gitignore 上
+      fileSystem: {
+        ...nodeFs,
+        readFile: async (path, encoding) => {
+          reads += 1;
+          if (reads === 1) {
+            await firstReadHeld.promise;
+          }
+          return nodeFs.readFile(path, encoding);
+        },
+      },
+      rules: { path: posix },
+      timers: SYSTEM_TIMERS,
+      excludedPaths: new Set(),
+    });
+    const first = index.rebuild();
+    await vi.waitFor(() => expect(reads).toBe(1));
+    await rm(join(root, 'old.ts'));
+    const second = index.rebuild();
+    firstReadHeld.resolve();
+    await Promise.all([first, second]);
+    expect(relativesOf(index, 'old')).toEqual([]);
   });
 
   test('放掉以后还在建的停下，等它的查询以取消失败', async () => {
