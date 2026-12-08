@@ -147,15 +147,17 @@
   white-space: pre-wrap;
 }
 
-.verb {
-  flex: none;
-}
-
 .toolSummary {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
+}
+
+/* 只有目标能省略；动词、结果（退出码、加减几行）不折行，挤了先省略目标 */
+.toolSummary > :not(.target) {
+  flex: none;
+  white-space: nowrap;
 }
 
 .target {

@@ -159,7 +159,7 @@ export function ToolCallView(props: ChatItemViewProps): ReactNode {
   const liveOutput = liveOutputOf(item);
   const summary = (
     <span className={styles.toolSummary}>
-      <span className={styles.verb}>{verbOf(detail, name, text)}</span>
+      <span>{verbOf(detail, name, text)}</span>
       <span className={styles.target}>{targetOf(detail, session.cwd)}</span>
       <StatusTag item={item} />
     </span>
