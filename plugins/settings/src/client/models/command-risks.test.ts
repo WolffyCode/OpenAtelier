@@ -10,38 +10,31 @@ function risksOf(commands: Record<string, { readonly risk: string }>): Record<st
   return Object.fromEntries(Object.entries(commands).map(([name, spec]) => [name, spec.risk]));
 }
 
-// 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的是 read，只读窗口里也能用；
-// 改配置的是 privileged。每条命令都列在这里，新加的命令没归类就红
-describe('设置的命令风险（需求 0117）', () => {
-  test('只动「怎么看」的（露出一行、往右开卡、展开收起改键、开始和停止录键）是 read', () => {
-    expect(risksOf(createGeneralModel(APP).commands)).toMatchObject({ reveal: 'read' });
-    expect(risksOf(appearanceModel.commands)).toMatchObject({ reveal: 'read' });
-    expect(risksOf(shortcutOwnersModel.commands)).toEqual({ open: 'read' });
-    expect(risksOf(pluginsListModel.commands)).toMatchObject({ open: 'read' });
-    expect(risksOf(pluginDetailModel.commands)).toMatchObject({ reveal: 'read' });
-    expect(risksOf(createShortcutGroupModel('mac').commands)).toMatchObject({
-      reveal: 'read',
-      edit: 'read',
-      closeEdit: 'read',
-      listen: 'read',
-      stop: 'read',
-    });
-  });
-
-  test('改配置的是 privileged；重新加载插件不丢数据，是 safe（跟协议的 plugins.reload 一样）', () => {
-    expect(risksOf(createGeneralModel(APP).commands)).toEqual({
-      reveal: 'read',
-      setLanguage: 'privileged',
-      setStartup: 'privileged',
-    });
-    expect(risksOf(appearanceModel.commands)).toEqual({
+// 风险按「对应用里的东西（卡片和页签、文件、配置、对话）有什么影响」定：只动怎么看的（露出一行、往右开卡、展开收起改键、
+// 开始和停止录键）是 read，改配置的是 privileged，重新加载插件不丢数据是 safe（跟协议的 plugins.reload 一样）。
+// 每个模型的每条命令都列在表里，新加的命令没归类就红
+const EXPECTED_RISKS = [
+  {
+    name: '通用',
+    commands: createGeneralModel(APP).commands,
+    risks: { reveal: 'read', setLanguage: 'privileged', setStartup: 'privileged' },
+  },
+  {
+    name: '外观',
+    commands: appearanceModel.commands,
+    risks: {
       reveal: 'read',
       setTheme: 'privileged',
       setFont: 'privileged',
       setFontSize: 'privileged',
       resetItems: 'privileged',
-    });
-    expect(risksOf(createShortcutGroupModel('mac').commands)).toEqual({
+    },
+  },
+  { name: '快捷键速查', commands: shortcutOwnersModel.commands, risks: { open: 'read' } },
+  {
+    name: '一处的快捷键',
+    commands: createShortcutGroupModel('mac').commands,
+    risks: {
       reveal: 'read',
       edit: 'read',
       closeEdit: 'read',
@@ -51,12 +44,25 @@ describe('设置的命令风险（需求 0117）', () => {
       takeOver: 'privileged',
       removeKey: 'privileged',
       reset: 'privileged',
-    });
-    expect(risksOf(pluginsListModel.commands)).toEqual({ open: 'read', setEnabled: 'privileged' });
-    expect(risksOf(pluginDetailModel.commands)).toEqual({
-      reveal: 'read',
-      setEnabled: 'privileged',
-      reload: 'safe',
-    });
-  });
+    },
+  },
+  {
+    name: '已安装列表',
+    commands: pluginsListModel.commands,
+    risks: { open: 'read', setEnabled: 'privileged' },
+  },
+  {
+    name: '插件详情',
+    commands: pluginDetailModel.commands,
+    risks: { reveal: 'read', setEnabled: 'privileged', reload: 'safe' },
+  },
+] as const;
+
+describe('设置的命令风险（需求 0117）', () => {
+  test.each(EXPECTED_RISKS)(
+    '$name：每条命令的风险——只动怎么看的 read，改配置的 privileged，重新加载 safe',
+    ({ commands, risks }) => {
+      expect(risksOf(commands)).toEqual(risks);
+    },
+  );
 });
