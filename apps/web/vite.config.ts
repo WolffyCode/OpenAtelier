@@ -99,7 +99,7 @@ function appVersion(): string {
   return fullVersionOf(root.version, { channel, build });
 }
 
-// 出厂插件表、示例插件表、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
+// 出厂插件表、夹具插件表（仅测试构建有内容）、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
 function generatedModules(mode: string): Plugin {
   const sources: Readonly<Record<string, () => string>> = {
     [BUNDLED_PLUGINS_MODULE]: () => pluginTableSource('bundledPlugins', bundledEntries()),

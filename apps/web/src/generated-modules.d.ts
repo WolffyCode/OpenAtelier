@@ -8,7 +8,7 @@ declare module 'virtual:openatelier/bundled-plugins' {
 
 declare module 'virtual:openatelier/demo-plugins' {
   import type { PluginSource } from '@openatelier/client-core';
-  /** 开发和测试构建当第三方装的示例插件。 */
+  /** 仅测试构建当第三方装的夹具插件；别的构建是空表。 */
   export const demoPlugins: readonly PluginSource[];
 }
 

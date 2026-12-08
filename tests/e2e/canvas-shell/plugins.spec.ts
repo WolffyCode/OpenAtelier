@@ -5,7 +5,7 @@ test.use({ locale: 'zh-CN' });
 
 // 停用、启用插件经本机 host 写配置，端到端在 tests/e2e/settings/plugins-tab.spec.ts（需求 0111）
 test.describe('按清单装插件（需求 0106）', () => {
-  test('出厂插件按出厂清单装上、角色照清单；示例插件当第三方装，设置夹具一开始停着', async ({
+  test('出厂插件按出厂清单装上、角色照清单；测试构建的夹具插件当第三方装，设置夹具一开始停着', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
