@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { realpath } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   agentsContract,
@@ -40,6 +40,7 @@ type Statuses = Readonly<Record<string, ServiceStatus>>;
 
 const STATUS_SUBSCRIPTION = 'status';
 const LIST_SUBSCRIPTION = 'agents-list';
+const RECONNECT_SUBSCRIPTION = 'agents-list-reconnect';
 const ENGINE_SERVICES: readonly ServiceName[] = ['agents', 'workspaces'];
 const agentReplySchema = z.object({
   ok: z.literal(true),
@@ -128,6 +129,27 @@ async function connectWhenEngineReady(target: HostProcess): Promise<ProtocolClie
   return connected;
 }
 
+/** 某个进程的直接子进程。 */
+async function childPidsOf(parentPid: number): Promise<number[]> {
+  return (await listProcesses())
+    .filter((entry) => entry.parentPid === parentPid)
+    .map((entry) => entry.pid);
+}
+
+/** 从第 `since` 份起，两个服务先不可用过、后来又都可用了。 */
+async function waitForRecoverySince(since: number, label: string): Promise<void> {
+  await waitUntil(async () => {
+    const after = statusHistory().slice(since);
+    const downAt = after.findIndex((statuses) =>
+      ENGINE_SERVICES.some((name) => statuses[name]?.available === false),
+    );
+    const isBackUp = after
+      .slice(downAt + 1)
+      .some((statuses) => ENGINE_SERVICES.every((name) => statuses[name]?.available === true));
+    return downAt >= 0 && isBackUp ? true : undefined;
+  }, label);
+}
+
 async function enginePids(): Promise<number[]> {
   return descendantsOf(await listProcesses(), host.child.pid ?? 0).map((entry) => entry.pid);
 }
@@ -197,6 +219,31 @@ describe('装进 host', () => {
     client.send({ t: 'sub', id: LIST_SUBSCRIPTION, topic: 'agents.list', args: {} });
     const reopened = await client.next(frameOf('sub.open', LIST_SUBSCRIPTION));
     expect(reopened.mode).toBe('snapshot');
+  });
+
+  // daemon 崩了、supervisor 自己把它重起时 supervisor 一直在，盯进程退出看不出来；12-08 host 卡过心跳租约、
+  // 引擎关掉连接也是同一个样子（引擎进程活着、连接没了），只是那种要把 host 卡住 45 秒才复现
+  test('跟引擎的连接断了、引擎进程还在：host 连回去，订阅先关掉、恢复后重订得上，调用照常，日志记下断开和连回', async () => {
+    await waitForStatus((status) => status.available, '两个服务可用');
+    client.send({ t: 'sub', id: RECONNECT_SUBSCRIPTION, topic: 'agents.list', args: {} });
+    await client.next(frameOf('sub.open', RECONNECT_SUBSCRIPTION));
+    const [supervisorPid = 0] = await childPidsOf(host.child.pid ?? 0);
+    const [daemonPid = 0] = await childPidsOf(supervisorPid);
+    const statusesBefore = statusHistory().length;
+
+    process.kill(daemonPid, 'SIGKILL');
+    const closed = await client.next(frameOf('sub.closed', RECONNECT_SUBSCRIPTION));
+    expect(closed.error).toMatchObject({ code: 'UNAVAILABLE' });
+    await waitForRecoverySince(statusesBefore, '两个服务不可用过、又都可用了');
+
+    client.send({ t: 'sub', id: RECONNECT_SUBSCRIPTION, topic: 'agents.list', args: {} });
+    const reopened = await client.next(frameOf('sub.open', RECONNECT_SUBSCRIPTION));
+    expect(reopened.mode).toBe('snapshot');
+    expect(await call('agents.listProviders', {})).toMatchObject({ ok: true });
+    expect(await childPidsOf(host.child.pid ?? 0)).toEqual([supervisorPid]);
+    const log = await readFile(host.logFile, 'utf8');
+    expect(log).toContain('重连中');
+    expect(log).toContain('重新连上内部引擎');
   });
 
   test('host 停：引擎整棵进程树跟着退出，host 正常退出', async () => {
