@@ -653,6 +653,13 @@ function useTreeFocus(
   return useFocusWhenRowRemoved(targets, { rows, selectedKey: state.selectedKey });
 }
 
+/** agent对话树根元素上不变的属性：类名、行首几列的样式变量，和端到端认树自己画的部分用的 `data-agent-tree`。 */
+const TREE_ROOT_PROPS = {
+  className: styles.tree,
+  style: ROW_COLUMNS_STYLE,
+  'data-agent-tree': true,
+};
+
 /**
  * agent对话树：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
  * 焦点在行上时由列表处理，处理过的键不往外传；没用到的（比如行上的 Esc）照旧交给外壳。
@@ -679,13 +686,10 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     isListening: !isSearching,
     isSelecting,
   });
-  const focus = useTreeFocus(state, rows, {
-    body: bodyRef,
-    search: searchRef,
-    rowElements: keyboard.rowElements,
-  });
+  const focusTargets = { body: bodyRef, search: searchRef, rowElements: keyboard.rowElements };
+  const focus = useTreeFocus(state, rows, focusTargets);
   return (
-    <div className={styles.tree} style={ROW_COLUMNS_STYLE} data-selecting={isSelecting}>
+    <div {...TREE_ROOT_PROPS} data-selecting={isSelecting}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
       <div
         ref={bodyRef}
