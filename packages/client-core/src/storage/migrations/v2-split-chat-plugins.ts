@@ -16,13 +16,10 @@ function isFields(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** 记录上的组件 id 换成新的；没写组件、不是字符串的原样，不添出这一项。 */
-function withRenamedComponent(record: Fields): Fields {
-  const component = record['component'];
-  if (typeof component !== 'string') {
-    return record;
-  }
-  return { ...record, component: RENAMED_COMPONENTS.get(component) ?? component };
+function renamedComponent(component: unknown): unknown {
+  return typeof component === 'string'
+    ? (RENAMED_COMPONENTS.get(component) ?? component)
+    : component;
 }
 
 function renamedScene(scene: string): string {
@@ -51,7 +48,10 @@ function renamedTab(tab: unknown): unknown {
   if (!isFields(tab) || tab['kind'] !== 'content') {
     return tab;
   }
-  const renamed: Record<string, unknown> = { ...withRenamedComponent(tab) };
+  const renamed: Record<string, unknown> = {
+    ...tab,
+    component: renamedComponent(tab['component']),
+  };
   if ('jump' in tab) {
     renamed['jump'] = renamedSceneTable(tab['jump'], renamedJumpRule);
   }
@@ -76,7 +76,10 @@ function renamedCanvas(canvas: unknown): unknown {
 }
 
 function renamedTabState(tabState: unknown): unknown {
-  return isFields(tabState) ? withRenamedComponent(tabState) : tabState;
+  if (!isFields(tabState)) {
+    return tabState;
+  }
+  return { ...tabState, component: renamedComponent(tabState['component']) };
 }
 
 /**

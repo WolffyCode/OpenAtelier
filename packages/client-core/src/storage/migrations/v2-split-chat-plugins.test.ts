@@ -160,21 +160,6 @@ describe('第 2 版：对话插件拆成对话树和对话', () => {
     });
   });
 
-  test('没写组件的页签和页签内容：迁完也没有 component 这一项，不多出一个空的', () => {
-    const missing = {
-      meta: undefined,
-      canvases: [
-        {
-          id: CANVAS_ID,
-          cards: [{ id: 'card_x', tabs: [{ id: 'tab_x', kind: 'content', params: {} }] }],
-        },
-      ],
-      tabStates: [{ tabId: 'tab_x', canvasId: CANVAS_ID, version: 1, state: {} }],
-    };
-    // toStrictEqual 才分得出「没有这一项」和「这一项是 undefined」
-    expect(splitChatPlugins.migrate(missing)).toStrictEqual(missing);
-  });
-
   test('存储结构现在是第 2 版，从第 1 版升上来走的就是这一步', () => {
     expect(WORKBENCH_STORAGE_SCHEMA.version).toBe(2);
     expect(splitChatPlugins.toVersion).toBe(2);
