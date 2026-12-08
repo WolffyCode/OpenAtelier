@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  AGENT_SCENE,
   assertTypeId,
   CARD_COLORS,
   defineCardType,
@@ -256,6 +257,19 @@ describe('组件会打开和能接的场景', () => {
     expect(componentOpening({ 'openatelier.test/text': { target: 'bound', group: '' } })).toThrow(
       '不能是空的',
     );
+  });
+
+  test('核心定义的「打开一个对话」场景在核心保留的命名空间里，组件能拿它当会打开的和能接的场景', () => {
+    expect(AGENT_SCENE).toBe('openatelier.core/agent');
+    const component = defineComponent({
+      model: viewer,
+      views: { web: view },
+      tab,
+      opens: { [AGENT_SCENE]: { target: 'bound' } },
+      accepts: [AGENT_SCENE],
+    });
+    expect(Object.keys(component.opens)).toEqual([AGENT_SCENE]);
+    expect(component.accepts).toEqual([AGENT_SCENE]);
   });
 
   test('能接场景的模型要有 identity 和 reveal，有就能过', () => {

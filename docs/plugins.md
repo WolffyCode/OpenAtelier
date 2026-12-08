@@ -133,6 +133,14 @@ pnpm install
 | 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
+**打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁：
+
+| 场景                                      | `target`                                 | 谁发、谁接                                            |
+| ----------------------------------------- | ---------------------------------------- | ----------------------------------------------------- |
+| `AGENT_SCENE`（`openatelier.core/agent`） | `ConversationKey`：`{ hostId, agentId }` | 对话树打开对话、对话卡分叉时发；对话卡接（需求 0119） |
+
+不能拿别的插件的组件类型当场景：拆开或换掉那个插件，发的一方就接不住了。
+
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
 设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `test-settings` 里都有。

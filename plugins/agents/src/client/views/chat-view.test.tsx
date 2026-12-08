@@ -1,5 +1,6 @@
 import '@openatelier/ui/theme.css';
 import {
+  AGENT_SCENE,
   CHAT_DATA_VERSION,
   MAX_INLINE_ATTACHMENT_BYTES,
   defineChatRenderer,
@@ -1197,7 +1198,7 @@ describe('分叉', () => {
     expect(conversations.forks.boundaries).toEqual([{ epoch: EPOCH, seq: 2 }]);
     expect(opened.requests).toEqual([
       {
-        kind: 'openatelier.agents/chat',
+        kind: AGENT_SCENE,
         target: { hostId: TEST_HOST, agentId: FORKED_AGENT_ID },
         placement: undefined,
       },

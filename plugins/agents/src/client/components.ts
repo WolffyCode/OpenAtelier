@@ -1,4 +1,5 @@
 import {
+  AGENT_SCENE,
   defineCardType,
   defineComponent,
   type CardTypeDefinition,
@@ -8,7 +9,6 @@ import { webView } from '@openatelier/ui';
 import { chatMessages } from '../../i18n/chat-messages.ts';
 import { treeMessages } from '../../i18n/tree-messages.ts';
 import { chatModel, type ChatState } from './models/chat.ts';
-import { CHAT_TYPE } from './models/chat-type.ts';
 import { PICK_MODEL_SHORTCUT_KEYS, QUEUE_SHORTCUT_KEYS } from './models/chat-keys.ts';
 import { treeModel, type TreeState } from './models/tree.ts';
 import { archivedHeaderOf } from './models/tree-archived.ts';
@@ -34,7 +34,7 @@ const conversationTree = defineComponent({
   model: treeModel,
   views: { web: webView(ConversationTreeView) },
   tab: { title: () => treeMessages.ref('tabTitle'), icon: () => TREE_ICON, isDirty: () => false },
-  opens: { [CHAT_TYPE]: { target: 'bound' } },
+  opens: { [AGENT_SCENE]: { target: 'bound' } },
   // 后四条作用在选中的那一行上：要知道选中的是哪一行、菜单开在哪，交给视图（tree-view 的 useRowShortcuts）
   shortcuts: [
     {
@@ -162,9 +162,9 @@ const chat = defineComponent({
     isDirty: (state) =>
       state.conversation?.phase === 'draft' && state.conversation.draft.text !== '',
   },
-  accepts: [CHAT_TYPE],
+  accepts: [AGENT_SCENE],
   // 分叉出来的新对话出厂默认进同一张固定住的卡（一次一个新页签）；⌥ 点是在旁边新开一张
-  opens: { [CHAT_TYPE]: { target: 'bound' } },
+  opens: { [AGENT_SCENE]: { target: 'bound' } },
   // 「排队」要输入框里现在的字，「选模型」开的是控件自己的弹层，都交给视图（chat-composer、model-picker）
   shortcuts: [
     { id: 'queue', title: chatMessages.ref('shortcutQueue'), keys: QUEUE_SHORTCUT_KEYS },

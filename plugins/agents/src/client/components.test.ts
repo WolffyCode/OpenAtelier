@@ -1,3 +1,4 @@
+import { AGENT_SCENE } from '@openatelier/sdk';
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { chatMessages } from '../../i18n/chat-messages.ts';
@@ -31,9 +32,18 @@ async function startDraft() {
   return { model, conversations };
 }
 
+describe('对话树打开对话', () => {
+  test('声明会打开核心定义的「对话」场景，出厂默认进同一张固定住的卡', () => {
+    const tree = components.find((component) => component.model.type !== chatModel.type);
+    expect(tree?.opens).toEqual({ [AGENT_SCENE]: { target: 'bound' } });
+  });
+});
+
 describe('对话卡的页签', () => {
   test('能接打开对话的场景，身份就是 { hostId, agentId }：同一个对话再打开时外壳认得出已经开着', async () => {
-    expect(chat?.accepts).toEqual(['openatelier.agents/chat']);
+    expect(chat?.accepts).toEqual([AGENT_SCENE]);
+    // 分叉出来的新对话也按这个场景开
+    expect(Object.keys(chat?.opens ?? {})).toEqual([AGENT_SCENE]);
     const { model } = await startDraft();
     expect(chatModel.identity?.(model.getState())).toEqual(PARAMS);
   });

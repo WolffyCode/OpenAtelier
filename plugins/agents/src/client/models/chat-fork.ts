@@ -1,4 +1,5 @@
 import {
+  AGENT_SCENE,
   cursorSchema,
   z,
   type AgentId,
@@ -12,7 +13,6 @@ import {
   type SharedConversations,
 } from '@openatelier/sdk';
 import type { ChatState } from './chat.ts';
-import { CHAT_TYPE } from './chat-type.ts';
 
 /** 草稿上带着的那段历史：从哪个对话来、带了几条。 */
 export interface ForkSource {
@@ -59,7 +59,7 @@ export function forkCommands(ctx: Context): ForkCommands {
         // 打开回来时新卡的模型已经接住了这份草稿，这时才能放手
         const { hostId, agentId } = draft.key;
         await ctx.open.request({
-          kind: CHAT_TYPE,
+          kind: AGENT_SCENE,
           target: { hostId, agentId },
           placement: isNewCard ? 'new-card' : undefined,
         });

@@ -1,4 +1,5 @@
 import {
+  AGENT_SCENE,
   agentIdSchema,
   defineModel,
   hostIdSchema,
@@ -17,7 +18,6 @@ import {
   type NewDraftInput,
 } from '@openatelier/sdk';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
-import { CHAT_TYPE } from './chat-type.ts';
 import { ARCHIVED_PAGE_SIZE, visibleRowsOf, type ArchivedView } from './tree-archived.ts';
 import type { TreeBackend } from './tree-backend.ts';
 import { isNavigable, neighborKey } from './tree-navigation.ts';
@@ -579,7 +579,7 @@ async function openDraft(ctx: Context, draft: ConversationLease, self: StateAcce
     openedDraftKeys: [...openedDraftKeys, key],
   });
   try {
-    await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId } });
+    await ctx.open.request({ kind: AGENT_SCENE, target: { hostId, agentId } });
   } finally {
     // 对话卡建好时自己 acquire 这份草稿，树手里的引用只撑到打开为止
     draft.release();
@@ -593,7 +593,7 @@ function conversationCommands(
   return {
     openConversation: async ({ hostId, agentId, placement }, { getState, setState }) => {
       setState({ ...getState(), selectedKey: conversationKeyOf(hostId, agentId) });
-      await ctx.open.request({ kind: CHAT_TYPE, target: { hostId, agentId }, placement });
+      await ctx.open.request({ kind: AGENT_SCENE, target: { hostId, agentId }, placement });
       return {};
     },
     newConversation: async (input, self) => {

@@ -29,7 +29,6 @@ import {
   type UploadedImages,
 } from './chat-attachments.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
-import { CHAT_TYPE } from './chat-type.ts';
 import {
   FORK_COMMANDS,
   forkCommands,
@@ -595,7 +594,7 @@ function initialChatState(
  * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」。
  */
 export const chatModel = defineModel({
-  type: CHAT_TYPE,
+  type: 'openatelier.agents/chat',
   params: paramsSchema,
   persisted: persistedSchema,
   persistedVersion: 1,

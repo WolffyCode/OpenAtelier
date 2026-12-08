@@ -1,4 +1,4 @@
-import { agentIdSchema, type OpenService } from '@openatelier/sdk';
+import { AGENT_SCENE, agentIdSchema, type OpenService } from '@openatelier/sdk';
 import { createRecordingOpen, createTestModel, type TestServices } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { createFakeAgents } from './chat-test-services.ts';
@@ -10,7 +10,6 @@ import {
   fakeLocalHost,
   fakeWorkspaces,
 } from './test-services.ts';
-import { CHAT_TYPE } from './chat-type.ts';
 import { treeModel, withProjectAdded, withSentDraftsPlaced, type TreeState } from './tree.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
@@ -108,8 +107,8 @@ describe('对话树的模型', () => {
     });
     expect(tree.getState().selectedKey).toBe(`conversation/${HOST}/${AGENT}`);
     expect(recording.requests).toEqual([
-      { kind: CHAT_TYPE, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
-      { kind: CHAT_TYPE, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
+      { kind: AGENT_SCENE, target: { hostId: HOST, agentId: AGENT }, placement: undefined },
+      { kind: AGENT_SCENE, target: { hostId: HOST, agentId: AGENT }, placement: 'new-card' },
     ]);
   });
 
@@ -128,7 +127,7 @@ describe('对话树的模型', () => {
     expect(conversations.drafts).toEqual([{ hostId: HOST }]);
     const [draftKey] = conversations.releasedKeys;
     expect(draftKey).toBeDefined();
-    expect(recording.requests).toEqual([{ kind: CHAT_TYPE, target: draftKey }]);
+    expect(recording.requests).toEqual([{ kind: AGENT_SCENE, target: draftKey }]);
     expect(releasedWhenOpening).toEqual([0]);
     expect(tree.getState().selectedKey).toBe(
       conversationKeyOf(draftKey?.hostId ?? HOST, draftKey?.agentId ?? AGENT),
@@ -614,7 +613,7 @@ describe('分叉、在访达中显示、拷贝', () => {
     await tree.dispatch('forkConversation', { hostId: HOST, agentId: AGENT });
     expect(conversations.forked).toEqual([{ hostId: HOST, agentId: AGENT }]);
     const [draftKey] = conversations.forkDrafts;
-    expect(recording.requests).toEqual([{ kind: CHAT_TYPE, target: draftKey }]);
+    expect(recording.requests).toEqual([{ kind: AGENT_SCENE, target: draftKey }]);
     expect(tree.getState().selectedKey).toBe(
       conversationKeyOf(draftKey?.hostId ?? HOST, draftKey?.agentId ?? AGENT),
     );
