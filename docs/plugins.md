@@ -130,6 +130,7 @@ pnpm install
 | 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/agents`                                                    |
 | 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                     | `plugins/file-picker`                                               |
 | 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，契约放在两半共用的 `src/shared/` 里   | `tests/fixtures/plugins/demo-backend`                               |
+| 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
@@ -205,11 +206,54 @@ export const config = defineConfig({
 
 host 在插件启用、清单兼容且允许运行时加载 shared，登记配置后再起后台半；只有前端半的插件也能用。文件是 `config/plugins/<插件 id>.json`，首次写入带 `version` 和指向 `schemas/<插件 id>.schema.json` 的 `$schema`。手改文件会同步到页面，写错的项用默认值并报告问题。
 
-插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类；加载 shared 失败同样只影响配置，插件仍照常加载。
+插件停用时撤掉登记、保留文件；重新启用读回。后台半失败或重新加载不撤配置。声明不是 `defineConfig` 的结果、分类名不等于自己的 id，记配置诊断并跳过这一类。`shared` 本身加载失败（import 抛错，`defineConfig`、`defineState` 在定义时就抛错都算）记 `load-failed`（`field: shared`），配置和状态都登记不上，插件仍照常加载。重新加载只重来登记失败的那一样，登记好了的不撤。
 
 权限由发起调用的一端按真实插件身份检查，组件模型也认到登记它的插件名下：所有插件能读核心分类（`general`、`keybindings`、`models`、`appearance`、`plugins`），只有出厂角色为 `system` 的插件能写；插件分类仅其自己能读写，越界抛 `PERMISSION_DENIED`。核心调用不限制。这是受信任插件之间防误用的约定，不是恶意代码隔离。
 
-插件自己记的临时状态、最近打开等机器相关数据不放进配置，状态存储另行实现。
+插件自己记的、只在这台机器上有意义的东西（最近打开、上次的位置）不放进配置，放进下一节的状态。
+
+## 插件自己的状态
+
+软件自己经常写、只在这台机器上有意义、用户不用看也不用改的东西放进状态。三样东西各管各的：
+
+| 放哪               | 放什么                                     | 存在哪                                                        |
+| ------------------ | ------------------------------------------ | ------------------------------------------------------------- |
+| 配置 `ctx.config`  | 用户要查看、手改、同步的设置               | host 的 `config/`，能手改                                     |
+| 状态 `ctx.state`   | 插件自己记的、只在这台机器上有意义的       | host 的 `state/<插件 id>/<状态名>.json`，重开还在，两半都能用 |
+| 模型的 `persisted` | 页签自己的内容（这一页签的输入、滚动位置） | 客户端本地，跟 host 不走                                      |
+
+在 `src/shared/index.ts` 用 `defineState` 声明，导出名固定是 `states`（一个数组）。归哪个插件由框架从调用方认，声明里不写插件 id：
+
+```ts
+import { defineState, z } from '@openatelier/sdk';
+
+export const recentFolders = defineState({
+  name: 'recent-folders', // 插件里唯一，也是 host 上的文件名：最多 200 个字符
+  version: 1, // 值的规则变了就加一
+  schema: z.array(z.string()).default([]), // 顶层要写默认值
+});
+
+export const states = [recentFolders];
+```
+
+两半都 import 这份声明当键，入口的 `inject` 加上 `state`：
+
+```ts
+const folders = ctx.state.get(recentFolders); // 同步；没存过、读不懂时是默认值
+const stop = ctx.state.watch(recentFolders, () => {
+  // 值变了，再 get
+});
+await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5));
+```
+
+- `get` 在值没变时每次给同一个冻结的对象，要改只能 `update`；视图拿它当快照是稳的。
+- `update` 整份换：`updater` 拿到现在的值、交回新的值。交回的值先过一遍 JSON 再按声明校验，不合回 `INVALID_INPUT`，一次最多 1 MiB。客户端发现别的窗口刚改过，会取最新的重跑 `updater`，最多 3 次，还冲突回 `CONFLICT`——`updater` 不能有副作用。没连上本机 host 回 `UNAVAILABLE`。
+- `watch` 返回取消的函数；调用方的上下文销毁时（插件卸掉、模型销毁）自动取消。
+- 存下来的版本跟声明不一样（插件升级了）当读不懂：用默认值、记一条日志，不做迁移。
+- host 在插件该跑的时候读 `shared`、登记 `states`，然后才起后台半；只有前端半的插件也登记。停用就撤，文件留着。`states` 不是数组、里面有不是 `defineState` 造的、名字重复，记诊断 `invalid-manifest`（`field: states`），整份不登记，插件照装。
+- 认不出调用方是哪个插件的（外壳、核心代码）回 `PERMISSION_DENIED`：状态只有插件能用。
+
+完整例子见 `tests/fixtures/plugins/demo-backend` 的后台半。
 
 ## 还没有的
 

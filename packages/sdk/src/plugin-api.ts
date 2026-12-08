@@ -190,6 +190,15 @@ export const PLUGIN_SERVICES = {
       en: 'Run code on the host and provide services',
     },
   },
+  state: {
+    since: 1,
+    side: BOTH_SIDES,
+    risk: 'safe',
+    title: {
+      'zh-CN': '记住自己的东西（只在这台电脑上）',
+      en: 'Remember its own data on this computer',
+    },
+  },
 } as const satisfies Readonly<Record<string, PluginServiceInfo>>;
 
 /** 一个能 `inject` 的服务名，见 {@link PLUGIN_SERVICES}。 */

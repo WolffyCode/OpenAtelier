@@ -12,8 +12,9 @@ import {
 } from '@openatelier/sdk';
 import type { Context, Fiber, Logger } from 'cordis';
 import type { HostConfigService } from '../config/host-config.ts';
+import type { HostStateService } from '../state/host-state.ts';
 import type { HostTimers } from '../timers.ts';
-import { PluginConfig } from './plugin-config.ts';
+import { PluginShared } from './plugin-shared.ts';
 import { HostHalf, type HostHalfPhase } from './host-half.ts';
 import type { PluginCandidate } from './plugin-candidates.ts';
 import { entryOf, type PluginEntry, type ReleaseInfo } from './plugin-entry.ts';
@@ -29,12 +30,14 @@ export interface PluginServiceParts {
   /** 安全模式：第三方插件一个都不起，配置不动。 */
   readonly isSafeMode: boolean;
   readonly config: HostConfigService;
+  /** 插件在 `shared/` 里声明的状态登记在这里。 */
+  readonly state: HostStateService;
   readonly timers: HostTimers;
 }
 
 interface Installed {
   readonly entry: PluginEntry;
-  readonly configuration: PluginConfig;
+  readonly shared: PluginShared;
   /** 有后台半、清单也能装的才有。 */
   readonly half: HostHalf | undefined;
 }
@@ -94,9 +97,9 @@ export class PluginService {
     this.stopWatching?.();
     this.isStopped = true;
     await this.enqueue(async () => {
-      for (const { half, configuration } of this.installed.toReversed()) {
+      for (const { half, shared } of this.installed.toReversed()) {
         await half?.stop();
-        await configuration.stop();
+        await shared.stop();
       }
     });
   }
@@ -131,10 +134,10 @@ export class PluginService {
    * @throws `RemoteError`：没有这个插件 `NOT_FOUND`；停用着、安全模式下没起、清单不能装的 `CONFLICT`
    */
   async reload(id: string): Promise<void> {
-    const { entry, half, configuration } = this.find(id);
+    const { entry, half, shared } = this.find(id);
     await this.enqueue(async () => {
       this.assertCanReload(entry);
-      await configuration.retry();
+      await shared.retry();
       this.assertCanReload(entry);
       await half?.reload();
       this.notifyChanges();
@@ -165,9 +168,12 @@ export class PluginService {
 
   private install(candidate: PluginCandidate): Installed {
     const entry = entryOf(candidate, this.parts.release);
-    const configuration = new PluginConfig(candidate, this.parts.config);
+    const shared = new PluginShared(candidate, {
+      config: this.parts.config,
+      state: this.parts.state,
+    });
     if (candidate.loadHost === undefined || entry.blocked !== undefined) {
-      return { entry, half: undefined, configuration };
+      return { entry, half: undefined, shared };
     }
     const dataDir = dataDirOf(this.parts.home, entry);
     const self: PluginSelf = { id: candidate.id, version: entry.version, dataDir };
@@ -186,7 +192,7 @@ export class PluginService {
       logger: this.logger,
       onChange: () => this.notifyChanges(),
     });
-    return { entry, half, configuration };
+    return { entry, half, shared };
   }
 
   private find(id: string): Installed {
@@ -242,9 +248,9 @@ export class PluginService {
       if (this.isStopped) {
         return;
       }
-      for (const { entry, half, configuration } of this.installed) {
+      for (const { entry, half, shared } of this.installed) {
         if (this.shouldRun(entry)) {
-          await configuration.start();
+          await shared.start();
           // import 期间用户可能停用插件或关闭 host，不能按开始等待时的条件继续启动。
           if (!this.isStopped && this.shouldRun(entry)) {
             await half?.start();
@@ -252,13 +258,13 @@ export class PluginService {
           }
         }
         await half?.stop();
-        await configuration.stop();
+        await shared.stop();
       }
       this.notifyChanges();
     });
   }
 
-  private stateOf({ entry, half, configuration }: Installed): PluginState {
+  private stateOf({ entry, half, shared }: Installed): PluginState {
     if (entry.blocked !== undefined) {
       return entry.blocked;
     }
@@ -268,14 +274,14 @@ export class PluginService {
     if (!this.shouldRun(entry)) {
       return 'disabled';
     }
-    if (!configuration.isReady()) {
+    if (!shared.isReady()) {
       return 'waiting';
     }
     return half === undefined ? 'running' : STATE_OF_PHASE[half.snapshot().phase];
   }
 
-  private diagnosticsOf({ entry, half, configuration }: Installed): PluginDiagnostic[] {
-    const diagnostics = [...entry.diagnostics, ...configuration.diagnostics()];
+  private diagnosticsOf({ entry, half, shared }: Installed): PluginDiagnostic[] {
+    const diagnostics = [...entry.diagnostics, ...shared.diagnostics()];
     const isIgnoredStop = entry.role === 'system' && this.isDisabled(entry);
     if (isIgnoredStop) {
       diagnostics.push({ code: 'system-cannot-disable' });

@@ -20,6 +20,7 @@ import type {
   ServiceProxy,
   SharedConversations,
   ShortcutCatalog,
+  StateStore,
   ThemeRegistry,
   workspacesContract,
 } from '@openatelier/sdk';
@@ -46,6 +47,8 @@ export interface TestServices {
   readonly shortcuts?: ShortcutCatalog;
   /** 内存里的配置：测读、改设置的模型时用 {@link createMemoryConfig} 建一份。 */
   readonly config?: ConfigStore;
+  /** 假的插件状态：测记着东西的模型时给，入参出参照 `StateStore`。 */
+  readonly state?: StateStore;
   /** 渲染器登记表：模型要开渲染范围时给（用 {@link createTestChatRenderers} 建一份真的）。 */
   readonly chatRenderers?: ChatRendererRegistry;
   /** 主题登记表：测列主题的模型时用 {@link createTestAppearance} 建一份真的。 */

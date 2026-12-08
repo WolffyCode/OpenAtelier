@@ -8,6 +8,7 @@ import {
   HostsService,
   PluginRoster,
   startWorkbench,
+  StateService,
   WORKBENCH_DATABASE,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
@@ -38,6 +39,7 @@ import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
 import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { createConfigCache } from './storage/config-cache.ts';
+import { createStateCache } from './storage/state-cache.ts';
 import { installFullScreenShortcut } from './window-full-screen.ts';
 
 type ClientRoot = ReturnType<typeof createClientRoot>;
@@ -55,7 +57,7 @@ function mount(container: Element, props: LiveWorkbenchProps): void {
   );
 }
 
-// 页面上的 ctx.hosts、ctx.config、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
+// 页面上的 ctx.hosts、ctx.config、ctx.state、ctx.conversations（连同 ctx.agents、ctx.workspaces）。地址由入口登记：Mac 客户端从 preload，
 // 开发页面从 pnpm dev:web，测试构建从测试钩子
 function startHosts(
   root: ClientRoot,
@@ -63,6 +65,7 @@ function startHosts(
 ): {
   readonly hosts: HostsService;
   readonly config: ConfigService;
+  readonly state: StateService;
   readonly conversations: ConversationsService;
 } {
   const hosts = new HostsService(root, {
@@ -81,11 +84,13 @@ function startHosts(
     },
   });
   const config = new ConfigService(root, { hosts, cache: createConfigCache(), roster });
+  // 归属跟配置共用同一张身份表：模型里的调用按登记组件的插件算
+  const state = new StateService(root, { hosts, roster, cache: createStateCache() });
   const conversations = new ConversationsService(root, {
     hosts,
     randomUUID: () => crypto.randomUUID(),
   });
-  return { hosts, config, conversations };
+  return { hosts, config, state, conversations };
 }
 
 function logToConsole(root: ClientRoot): void {

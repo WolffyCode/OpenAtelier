@@ -170,6 +170,14 @@ export {
 export { ShortcutCatalogService } from './shortcuts/shortcut-catalog.ts';
 export type { TabNotice } from './storage/change-tracker.ts';
 export {
+  StateService,
+  cachedStateSchema,
+  type CachedState,
+  type StateCache,
+  type StateCacheKey,
+  type StateServiceOptions,
+} from './state/state-service.ts';
+export {
   createManualLifecycle,
   createManualScheduler,
   createMemoryLockHub,

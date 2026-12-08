@@ -10,6 +10,7 @@ import {
   type ManifestReading,
 } from '@openatelier/sdk';
 import { systemErrorCodeOf } from '../fs/fs-errors.ts';
+import { messageOf } from '../remote/errors.ts';
 
 /**
  * 一个要装的插件（需求 0107）：清单读成了什么、出厂清单里的那一项、有哪几半。插件服务只认它，不管它是从仓库的插件目录
@@ -43,10 +44,6 @@ const HOST_ENTRY = join('src', 'host', 'index.ts');
 const SHARED_ENTRY = join('src', 'shared', 'index.ts');
 const CLIENT_ENTRY = join('src', 'client', 'index.ts');
 const ID_SEPARATOR = '.';
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function unreadable(message: string): ManifestReading {
   return {
