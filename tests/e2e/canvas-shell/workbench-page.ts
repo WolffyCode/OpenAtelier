@@ -7,6 +7,10 @@ type CanvasSnapshot = NonNullable<
   ReturnType<NonNullable<typeof globalThis.openatelierTest>['canvas']>
 >;
 
+type JumpFeatureSnapshot = NonNullable<
+  ReturnType<NonNullable<typeof globalThis.openatelierTest>['jumpFeatures']>
+>[number];
+
 /** 模型里的一张卡。 */
 type CardSnapshot = CanvasSnapshot['cards'][number];
 
@@ -185,6 +189,15 @@ export class WorkbenchPage {
       throw new Error('画布还没打开，或者页面上没有测试钩子');
     }
     return canvas;
+  }
+
+  /** 画布上每个页签的每种场景现在怎么跳、开到哪张卡（需求 0150）。 */
+  async jumpFeatures(): Promise<JumpFeatureSnapshot[]> {
+    const features = await this.page.evaluate(() => globalThis.openatelierTest?.jumpFeatures());
+    if (features === undefined) {
+      throw new Error('画布还没打开，或者页面上没有测试钩子');
+    }
+    return features;
   }
 
   async createCard(cardTypeId: string, at?: { col: number; row: number }): Promise<CreatedCard> {

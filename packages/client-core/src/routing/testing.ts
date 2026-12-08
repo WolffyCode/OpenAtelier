@@ -7,6 +7,7 @@ import {
   type JumpRule,
   type ContentTabState,
 } from '../models/canvas-state.ts';
+import { factoryRuleOf } from './jump-rules.ts';
 
 // 跳转规则单测共用的画布：卡和页签都按名字起 id，规则里的卡也按名字写
 
@@ -44,13 +45,12 @@ export function tabId(name: string): TabId {
   return tabIdSchema.parse(`tab_${name}`);
 }
 
-/** 一个页签：默认是链接页签；规则里「选择已有」的卡、固定住的卡都写卡的名字。 */
+/** 一个页签：默认是链接页签；规则里「选择已有」的卡写卡的名字。 */
 interface TabSpec {
   readonly name: string;
   readonly component?: string;
   readonly params?: { readonly title: string };
   readonly jump?: Readonly<Record<string, JumpRuleSpec>>;
-  readonly bound?: Readonly<Record<string, string>>;
 }
 
 /** 写用例时的规则：「选择已有」的卡写名字。 */
@@ -76,14 +76,12 @@ function ruleFrom(spec: JumpRuleSpec): JumpRule {
 
 function tabFrom(spec: TabSpec): ContentTabState {
   const jump = spec.jump === undefined ? {} : { jump: mapValues(spec.jump, ruleFrom) };
-  const bound = spec.bound === undefined ? {} : { bound: mapValues(spec.bound, cardId) };
   return {
     id: tabId(spec.name),
     kind: 'content',
     component: spec.component ?? LINKS,
     params: spec.params ?? {},
     ...jump,
-    ...bound,
   };
 }
 
@@ -94,11 +92,15 @@ function mapValues<Value, Mapped>(
   return Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value)]));
 }
 
-/** 按描述搭一张画布。 */
-export function canvasOf(cards: readonly CardSpec[], scrollCol = 0): CanvasState {
+/** 按描述搭一张画布；`groupCards` 是组 → 固定住的卡的名字。 */
+export function canvasOf(
+  cards: readonly CardSpec[],
+  groupCards: Readonly<Record<string, string>> = {},
+): CanvasState {
   return {
-    scrollCol,
+    scrollCol: 0,
     maximizedCardId: null,
+    groupCards: mapValues(groupCards, cardId),
     cards: cards.map((spec) => {
       const tabs = (spec.tabs ?? [{ name: spec.name }]).map(tabFrom);
       const rect = { col: spec.col, row: spec.row ?? 0, w: CARD_SIZE, h: CARD_SIZE };
@@ -121,4 +123,13 @@ export function tabNamed(state: CanvasState, name: string): ContentTabState {
 /** 页签现在在哪张卡里。 */
 export function cardIdOfTab(state: CanvasState, name: string): CardId {
   return requireTab(state, tabId(name)).card.id;
+}
+
+/** 链接页签 `tabName` 上 `kind` 出厂那一组的 id（出厂组带页签 id，需求 0150）。 */
+export function factoryGroupOf(tabName: string, kind: string): string {
+  const rule = factoryRuleOf({ id: tabId(tabName) }, LINKS_OPENS, kind);
+  if (rule?.target !== 'bound') {
+    throw new Error(`链接页签的 ${kind} 出厂不是新增后固定`);
+  }
+  return rule.group;
 }

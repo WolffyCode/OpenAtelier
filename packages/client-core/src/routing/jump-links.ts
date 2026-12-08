@@ -1,9 +1,11 @@
-import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
-import type { CanvasState, CardState, ContentTabState } from '../models/canvas-state.ts';
-import { colorSlotOf, ruleOf, targetCardOf } from './jump-rules.ts';
-
-/** 按组件 id 取它的 `opens`；组件没登记时返回 `undefined`。 */
-export type OpensLookup = (componentId: string) => OpensDeclaration | undefined;
+import type { CardId, TabId } from '@openatelier/sdk';
+import type { CanvasState } from '../models/canvas-state.ts';
+import {
+  colorSlotOf,
+  jumpFeaturesOf,
+  type JumpFeatureState,
+  type OpensLookup,
+} from './jump-rules.ts';
 
 /**
  * 一条联动：某个页签按规则连到另一张卡。同一个页签连到同一张卡的几种场景算一条，
@@ -26,53 +28,41 @@ export interface CardLinks {
   readonly incoming: readonly JumpLink[];
 }
 
-interface LinkSource {
-  readonly tab: ContentTabState;
-  readonly card: CardState;
-  readonly opens: OpensDeclaration;
-}
-
-function linksFrom(source: LinkSource, liveCardIds: ReadonlySet<CardId>): JumpLink[] {
-  const { tab, card, opens } = source;
-  const byTarget = new Map<CardId, JumpLink>();
-  for (const kind of Object.keys(opens)) {
-    const toCardId = targetCardOf(tab, opens, kind);
-    const rule = ruleOf(tab, opens, kind);
-    const isDrawable = toCardId !== undefined && toCardId !== card.id && liveCardIds.has(toCardId);
-    if (!isDrawable || rule === undefined || rule.target === 'new') {
-      continue;
-    }
-    const link = byTarget.get(toCardId) ?? {
-      fromTabId: tab.id,
-      fromCardId: card.id,
-      toCardId,
-      kinds: [],
-      targets: [],
-      colorSlot: colorSlotOf(tab, opens, kind),
-    };
-    byTarget.set(toCardId, {
-      ...link,
-      kinds: [...link.kinds, kind],
-      targets: [...link.targets, rule.target],
-    });
-  }
-  return [...byTarget.values()];
+function colorSlotIn(state: CanvasState, feature: JumpFeatureState, opensOf: OpensLookup): number {
+  const tab = state.cards
+    .find((card) => card.id === feature.cardId)
+    ?.tabs.find((each) => each.id === feature.tabId);
+  const opens = tab?.kind === 'content' ? opensOf(tab.component) : undefined;
+  return tab?.kind === 'content' && opens !== undefined ? colorSlotOf(tab, opens, feature.kind) : 0;
 }
 
 /**
  * 整张画布上的联动，按卡和页签的顺序。指向自己所在的卡、指向已经不在的卡（下次打开时再处理）的不算。
  */
 export function linksOfCanvas(state: CanvasState, opensOf: OpensLookup): JumpLink[] {
-  const liveCardIds = new Set(state.cards.map((card) => card.id));
-  return state.cards.flatMap((card) =>
-    card.tabs.flatMap((tab) => {
-      // 空白页签不是组件，不会打开东西
-      const opens = tab.kind === 'content' ? opensOf(tab.component) : undefined;
-      return tab.kind !== 'content' || opens === undefined
-        ? []
-        : linksFrom({ tab, card, opens }, liveCardIds);
-    }),
-  );
+  const links = new Map<string, JumpLink>();
+  for (const feature of jumpFeaturesOf(state, opensOf)) {
+    const { rule, targetCardId } = feature;
+    if (rule.target === 'new' || targetCardId === null || targetCardId === feature.cardId) {
+      continue;
+    }
+    // 同一个页签连到同一张卡的几种场景算一条
+    const key = `${feature.tabId} ${targetCardId}`;
+    const link = links.get(key) ?? {
+      fromTabId: feature.tabId,
+      fromCardId: feature.cardId,
+      toCardId: targetCardId,
+      kinds: [],
+      targets: [],
+      colorSlot: colorSlotIn(state, feature, opensOf),
+    };
+    links.set(key, {
+      ...link,
+      kinds: [...link.kinds, feature.kind],
+      targets: [...link.targets, rule.target],
+    });
+  }
+  return [...links.values()];
 }
 
 /** 一张卡连出去、连进来的联动。 */
