@@ -80,7 +80,7 @@ export function MarkdownCode(props: MarkdownCodeProps): ReactNode {
   );
 }
 
-/** 自带的链接：在新窗口打开，不把对话卡所在的页面带走；不是网页、邮件地址的点不开，只显示文字。 */
+/** 自带的链接：在新窗口打开，不把 agent对话框所在的页面带走；不是网页、邮件地址的点不开，只显示文字。 */
 export function MarkdownLink(
   props: MarkdownLinkProps & { readonly className?: string },
 ): ReactNode {

@@ -122,7 +122,7 @@ describe('键怎么写、怎么搜', () => {
       },
       {
         title: '搜索',
-        under: '对话树',
+        under: 'agent对话树',
         detail: '⌘F',
         path: [{ kind: SHORTCUT_GROUP_KIND, target: { owner: tree.owner } }],
         hints: { row: 'openatelier.agent-tree/tree:search' },

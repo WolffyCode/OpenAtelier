@@ -124,7 +124,7 @@ export interface ResolvedAppearance {
   readonly missingThemeId: string | null;
   readonly fonts: { readonly ui: string; readonly code: string };
   readonly text: Readonly<Record<TextSizeName, number>>;
-  /** 列表的行高：`compact` 是目录树、菜单这类，`regular` 是对话树、设置的行。 */
+  /** 列表的行高：`compact` 是目录树、菜单这类，`regular` 是 agent对话树、设置的行。 */
   readonly rows: { readonly compact: number; readonly regular: number };
 }
 
