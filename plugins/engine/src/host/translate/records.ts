@@ -1,4 +1,3 @@
-import { basename } from 'node:path';
 import {
   agentCommandSchema,
   agentSchema,
@@ -211,17 +210,20 @@ export function toQueueState(isHeld: boolean, items: readonly unknown[]): QueueS
 }
 
 /**
- * 引擎的工作区 → 协议的目录。种类由调用方按路径算好。显示名是目录名，用户自己起过名的用那个名字：引擎是
- * 「项目 + 分支」的模型，给 git 仓库起的名字是当前分支，我们是「目录」的模型。
+ * 引擎的工作区 → 协议的目录。种类由调用方按路径算好。显示名就是目录名，不用引擎起的名字：引擎是「项目 + 分支」的
+ * 模型，给 git 仓库起的名字是当前分支，还会自己写标题；我们是「目录」的模型，界面上也没有给目录起名的地方。
  */
 export function toWorkspace(workspace: EngineWorkspace, kind: WorkspaceKind): Workspace {
   const path = workspace.workspaceDirectory;
-  // 根目录没有最后一段，照引擎用整条路径
-  const directoryName = basename(path) || path;
+  // 照引擎推名字时取目录名的算法：反斜杠也当分隔符，取最后一段；根目录没有最后一段，用整条路径
+  const segments = path
+    .replaceAll('\\', '/')
+    .split('/')
+    .filter((segment) => segment.length > 0);
   return workspaceSchema.parse({
     id: workspace.id,
     path,
-    name: workspace.title ?? directoryName,
+    name: segments.at(-1) ?? path,
     kind,
   });
 }

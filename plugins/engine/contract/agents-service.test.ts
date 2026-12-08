@@ -1065,9 +1065,9 @@ describe('目录的名字', () => {
       '-m',
       'init',
     );
-    // 引擎这边：没起过名的工作区 title 是 null，name 是它按分支推出来的
+    // 引擎这边：git 仓库的名字是它按当前分支推出来的
     const { workspace } = await engine.client.openProject(directory);
-    expect(workspace).toMatchObject({ name: 'feature-x', title: null });
+    expect(workspace?.name).toBe('feature-x');
 
     const opened = await session.openWorkspace(directory);
     expect(opened.name).toBe('named-project');

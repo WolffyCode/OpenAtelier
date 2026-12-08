@@ -23,6 +23,11 @@ const payloads: { agent: unknown; permission: unknown; provider: unknown } = JSO
 const ENGINE_NAME = /pa[s]eo/i;
 const ignoreLog = () => undefined;
 
+/** 引擎报的工作区在这个路径上时，我们给它的显示名。 */
+function workspaceNameOf(workspaceDirectory: string): string {
+  return toWorkspace({ id: 'wks_1', workspaceDirectory }, 'project').name;
+}
+
 describe('按白名单翻引擎的回复', () => {
   test('真实的对话快照翻成协议的对话，引擎自己的字段一个都不带', () => {
     const permission = engineAgentSchema.shape.pendingPermissions.element.parse(
@@ -209,9 +214,7 @@ describe('按白名单翻引擎的回复', () => {
   });
 
   test('工作区只留 id、路径、名字，加上调用方算好的种类', () => {
-    expect(
-      toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', title: null }, 'project'),
-    ).toEqual({
+    expect(toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project' }, 'project')).toEqual({
       id: 'wks_1',
       path: '/tmp/project',
       name: 'project',
@@ -219,16 +222,21 @@ describe('按白名单翻引擎的回复', () => {
     });
   });
 
-  test('工作区的名字是目录名，引擎给 git 仓库起的分支名不用；用户自己起过名的照用；根目录用整条路径', () => {
-    const onBranch = engineWorkspaceSchema.parse({
+  test('工作区的名字就是目录名：引擎按分支推的名字、它自己写的标题都不用', () => {
+    const fromEngine = engineWorkspaceSchema.parse({
       id: 'wks_1',
       workspaceDirectory: '/data/tester/project',
-      name: 'main',
-      title: null,
+      name: '模型起的标题',
+      title: '模型起的标题',
     });
-    expect(toWorkspace(onBranch, 'project').name).toBe('project');
-    expect(toWorkspace({ ...onBranch, title: '我的项目' }, 'project').name).toBe('我的项目');
-    expect(toWorkspace({ ...onBranch, workspaceDirectory: '/' }, 'project').name).toBe('/');
+    expect(toWorkspace(fromEngine, 'project').name).toBe('project');
+  });
+
+  test('目录名照引擎推名字的算法：反斜杠也当分隔符，结尾的分隔符不算，根目录用整条路径', () => {
+    expect(workspaceNameOf('/data/tester/project/')).toBe('project');
+    expect(workspaceNameOf('C:\\Users\\tester\\project')).toBe('project');
+    expect(workspaceNameOf('C:\\')).toBe('C:');
+    expect(workspaceNameOf('/')).toBe('/');
   });
 });
 
