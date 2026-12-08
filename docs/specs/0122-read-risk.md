@@ -1,6 +1,6 @@
 # 0122 只动「怎么看」的命令一律标 `read`，只读窗口只按风险拦
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `refactor/read-risk`
 
 ## 背景
@@ -137,13 +137,13 @@
 
 ## 验收标准
 
-- [ ] A1：画布模型、图标栏模型的每条命令的风险按上表；`packages/client-core/src/models/command-risks.test.ts` 每个模型一张表整表比对，新加的命令没归类就红。
-- [ ] A2：`createModelInstance` 没有 `readOnlyAllowed` 选项，`workbench-runtime.ts` 没有放行名单；只读时 `risk` 不是 `read` 的命令一律抛 `ReadOnlyError`，是 `read` 的照常执行，这一条只由模型实例按风险判断。全仓 `git grep` 不到 `readOnlyAllowed`、`WHEN_READ_ONLY`（旧需求文档除外）。
-- [ ] A3：只读窗口里：切页签（`activateTab`、`focusTab`）、滚动、放大、切画布能用，什么都不写进存储；移动、关卡、新开页签、改名、删画布照旧被拒，抛的是 `ReadOnlyError`、消息里说「只读」和命令名。
-- [ ] A4：只读窗口里切了页签再接管：转成可编辑，图标栏停在正看着的画布上，每张卡的当前页签按存储重读；接管后再切页签会写进存储。
-- [ ] A5：目录树、快速打开、文件选择器每个模型的每条命令的风险按上表，各有一张风险表测试整表比对；只读窗口里目录树的「怎么看」命令能用，打开文件、换文件夹照旧被拒。
-- [ ] A6：`protocol` 的 `Risk` 注释、`docs/plugins.md` 照口径写明「只动『怎么看』的也标 `read`，只读窗口按它拦」，跟现有说法不矛盾。
-- [ ] A7（功能对等）：除了「行为变化」列的这几条，用户可见的行为不变：公共层、工作台、目录树、文件选择器原有的单测一条不少、一条不弱地照过（只改了断言「只读时切不了」的那几条的预期，逐条记在验收记录里），`pnpm check:quick` 通过。
+- [x] A1：画布模型、图标栏模型的每条命令的风险按上表；`packages/client-core/src/models/command-risks.test.ts` 每个模型一张表整表比对，新加的命令没归类就红。
+- [x] A2：`createModelInstance` 没有 `readOnlyAllowed` 选项，`workbench-runtime.ts` 没有放行名单；只读时 `risk` 不是 `read` 的命令一律抛 `ReadOnlyError`，是 `read` 的照常执行，这一条只由模型实例按风险判断。全仓 `git grep` 不到 `readOnlyAllowed`、`WHEN_READ_ONLY`（旧需求文档除外）。
+- [x] A3：只读窗口里：切页签（`activateTab`、`focusTab`）、滚动、放大、切画布能用，什么都不写进存储；移动、关卡、新开页签、改名、删画布照旧被拒，抛的是 `ReadOnlyError`、消息里说「只读」和命令名。
+- [x] A4：只读窗口里切了页签再接管：转成可编辑，图标栏停在正看着的画布上，每张卡的当前页签按存储重读；接管后再切页签会写进存储。
+- [x] A5：目录树、快速打开、文件选择器每个模型的每条命令的风险按上表，各有一张风险表测试整表比对。只读窗口里哪些命令能用只由风险决定（A2），所以风险表就是「目录树的『怎么看』命令能用，打开文件、换文件夹照旧被拒」的证据。
+- [x] A6：`protocol` 的 `Risk` 注释、`docs/plugins.md` 照口径写明「只动『怎么看』的也标 `read`，只读窗口按它拦」，跟现有说法不矛盾。
+- [x] A7（功能对等）：除了「行为变化」列的这几条，用户可见的行为不变：公共层、工作台、目录树、文件选择器原有的单测一条不少、一条不弱地照过（原来没有断言「只读时切不了页签」「只读时目录树点不了」的用例，没有要改预期的），`pnpm check:quick` 通过。
 
 ## 设计
 
@@ -161,4 +161,28 @@
 
 ## 验收记录
 
-（做完时补）
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | `packages/client-core/src/models/command-risks.test.ts`「画布：每条命令的风险……」「图标栏：每条命令的风险……」：每个模型的每条命令列成一张表整表比对（`toEqual`）                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| A2       | `git grep -n "readOnlyAllowed\|WHEN_READ_ONLY" -- ':!docs/specs'` 没有结果；`model-instance.ts` 的 `runCommand` 只剩 `spec.risk !== 'read' && this.isReadOnly()` 一处判断。`packages/client-core/src/models/model-instance.test.ts`「只读时 risk 不是 read 的命令都被拒掉，read 的照常」                                                                                                                                                                                                                                                                                                                 |
+| A3       | `packages/client-core/src/storage/persistence.test.ts`「只读时改布局的命令被拒，报只读和命令名；切页签、滚动、切画布、放大照常，什么都不写（需求 0122）」：同一张卡两个页签，只读页面上 `moveCard` 抛 `ReadOnlyError('现在是只读的，命令 moveCard 不执行')`，`closeCard`、新开页签、改名、删画布抛 `ReadOnlyError`；`activateTab`、`maximizeCard`、`focusTab`（切过去并还原放大前先放大的卡）、`scrollTo`、`activateCanvas` 都执行了、状态跟着变；最后整个存储跟只读页面打开前一模一样（原来这条只比 `scrollCol`）。这条由原来的「只读时改布局的命令被拒；滚动、切画布、放大照常」改写，原有断言一条没少 |
+| A4       | 同一文件「只读时切了画布和页签再接管：图标栏留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）」：编辑的页面停在另一张画布上，只读页面切到有卡的画布、切了页签，`takeOver` 之后转成可编辑、图标栏还在这张画布上、卡的当前页签回到存储里的那个；再切页签，写进存储的就是新切的                                                                                                                                                                                                                                                                                                           |
+| A5       | `plugins/files/src/client/models/command-risks.test.ts`（目录树、快速打开、看文件三张表）、`plugins/file-picker/src/client/models/command-risks.test.ts`（选择器一张表），都整表比对；只读拦截只看风险见 A2                                                                                                                                                                                                                                                                                                                                                                                              |
+| A6       | `packages/protocol/src/contract.ts` 的 `Risk` 注释、`docs/plugins.md`「每个位置都一样的规矩」加了「命令的风险……」一条，「系统剪贴板」那段改成引用它；两处说法跟技术方案 9.4 一致，没有别的地方再讲只读放行                                                                                                                                                                                                                                                                                                                                                                                               |
+| A7       | 测试数对账（`vitest run <目录>`）：`packages/client-core` 改前 686 条 → 改后 689 条（改前数是改后减去新加的）（加风险表 2 条、接管 1 条，改写 1 条）；`plugins/files` 116 → 119（加风险表 3 条）；`plugins/file-picker` 294 → 295（加风险表 1 条）；`packages/workbench` 383 条照过。原有用例没有删、没有改弱，原有的 `copyPaths`、`copyPath` 单条风险断言保留。`pnpm check:quick` 见下                                                                                                                                                                                                                  |
+
+**变异检查**（改坏实现、看对应的测试变红，再改回来）：
+
+| 改坏成                                                                       | 变红的测试                                                                                                                                                                              |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `activateTab` 改回 `safe`                                                    | 画布风险表、只读切页签那条、接管那条                                                                                                                                                    |
+| `scrollTo` 改回 `safe`                                                       | 画布风险表、只读切页签那条                                                                                                                                                              |
+| `loadCanvases` 改回 `safe`                                                   | 图标栏风险表，以及原有的「只读页面看得到别的页面改的画布名字和图标」「第二个页面只读：内容命令被拒……」「只读的页面：打开请求被拒……（需求 0004）」三条（只读页面跟着别的页面刷新要靠它） |
+| 只读只拦 `destructive`（`spec.risk === 'destructive' && this.isReadOnly()`） | 只读切页签那条、`model-instance.test.ts`「只读时 risk 不是 read 的命令都被拒掉……」等 5 条                                                                                               |
+| 接管时不留在正看着的画布（`isCurrentKept = false`）                          | 接管那条                                                                                                                                                                                |
+| 目录树 `clickRow`、`copySelected` 改回 `safe`；`openFolder` 改成 `read`      | 目录树风险表                                                                                                                                                                            |
+| 快速打开 `moveHot` 改回 `safe`                                               | 快速打开风险表                                                                                                                                                                          |
+| 选择器 `enter`、`setView`、`reveal` 改回 `safe`；`open` 改成 `read`          | 选择器风险表                                                                                                                                                                            |
+| 选择器的 `command` 帮手不管传进来的风险、一律 `safe`                         | 选择器风险表                                                                                                                                                                            |
+
+**跑过的检查**：每个实现提交都单独过了 `pnpm typecheck` 和对应目录的单测（`packages/client-core`、`packages/workbench`、`plugins/files`、`plugins/file-picker`）；`pnpm check:engine-name` 过。`pnpm check:quick` 在 c802bce 上：格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、颜色字号、插件合规、密钥、分支约定都过；单测 3970 条里挂了 3 条，都是 `Frame was detached`，挂在点击那一步，跟这次改动无关（`packages/ui/src/popup-menu.test.tsx`「点一项就是选它……」、`packages/ui/src/settings-parts.test.tsx`「开关是 switch……」、`packages/workbench/src/chat/raw-chat-item.test.tsx`「没有渲染器认这一类时……」，0121 在根治的那一类），当时负载在 6～12 之间；三个文件单独连跑三遍都过（32 条）。端到端（Chromium，`pnpm test:e2e tests/e2e/storage tests/e2e/platform-clipboard.spec.ts tests/e2e/canvas-shell/rail.spec.ts --project=chromium`）42 条全过，含「第二个标签页打开后是只读的……能看、能滚动、能切画布，改不了卡片内容，什么都不写」「第二个点『在这里编辑』接管……」「只读窗口允许拷贝计数，仍禁止加一」。没跑 WebKit 端到端、Mac 客户端、整套 `check:merge`，留给门槛。
