@@ -1,5 +1,9 @@
-/* agent对话树。外观照 agent对话树的效果稿：深色主题的 token，行高 28，悬停 120 毫秒，展开收起 220 毫秒缓出 */
+/* agent对话树。外观照 agent对话树的效果稿：颜色、字号、行高都取外观令牌，跟着主题和界面字号变（需求 0126）；
+   尺寸按行高 --oa-row 加减，默认界面字号下行高还是效果稿的 28。悬停 120 毫秒，展开收起 220 毫秒缓出 */
 .tree {
+  /* 行首几列：状态点那一列的宽、列和列的间距；图标那一列的宽 --row-icon 由视图按画图标的大小给 */
+  --row-state: 12px;
+  --row-gap: 7px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -22,12 +26,12 @@
   line-height: 1.35;
 }
 .banner[data-tone='starting'] {
-  background: rgba(219, 147, 46, 0.1);
-  color: #e7bf86;
+  background: var(--oa-warning-soft);
+  color: var(--oa-warning-soft-fg);
 }
 .banner[data-tone='offline'] {
-  background: rgba(247, 121, 109, 0.1);
-  color: #f3b2ab;
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
 }
 .bannerText {
   flex: 1;
@@ -49,14 +53,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--oa-radius);
+  height: calc(var(--oa-row) + 2px);
+  padding: 0 4px 0 0;
   flex: none;
 }
-.top:hover {
-  background: var(--oa-hover);
-}
+/* 悬停只亮「新对话」（已归档视图里是「‹ 已归档 N 个」）这个按钮，右边的「已归档」、搜索各有各的悬停 */
 .topButton {
   display: flex;
   align-items: center;
@@ -65,28 +66,40 @@
   min-width: 0;
   height: 100%;
   border: 0;
+  border-radius: var(--oa-radius);
   background: none;
-  padding: 0;
+  padding: 0 8px;
   color: inherit;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
+.topButton:hover {
+  background: var(--oa-hover);
+}
 .topButton svg {
+  flex: none;
   color: var(--oa-icon);
+}
+/* 字号大、旁边还有「只看 xx」时放不下：一行到底，省略 */
+.topButton > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .archivedButton {
   display: flex;
   align-items: center;
   gap: 3px;
   flex: none;
-  height: 24px;
+  height: calc(var(--oa-row) - 6px);
   padding: 0 6px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--oa-fg-xmuted);
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   cursor: pointer;
   transition: background 0.15s var(--oa-ease);
 }
@@ -94,7 +107,7 @@
   color: var(--oa-icon);
 }
 .archivedButton:hover {
-  background: #414856;
+  background: var(--oa-hover-strong);
   color: var(--oa-fg);
 }
 
@@ -102,7 +115,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: var(--oa-row);
   margin: 1px 0 4px;
   padding: 0 4px 0 8px;
   border-radius: var(--oa-radius);
@@ -131,8 +144,13 @@
   appearance: none;
   display: none;
 }
-.searchClose {
+.barIconButton {
   flex: none;
+}
+/* 顶上一行、搜索框里的图标按钮：公共的图标按钮是 24 像素，字号小、行矮时跟着行缩（两个类名压过公共样式） */
+:is(.top, .searchField) .barIconButton {
+  width: min(24px, var(--oa-row));
+  height: min(24px, var(--oa-row));
 }
 
 .body {
@@ -150,27 +168,37 @@
   filter: saturate(0.6);
 }
 
-.section {
-  margin-top: 10px;
-}
 .sectionHeader {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: calc(var(--oa-row) - 4px);
   padding: 0 4px 0 8px;
   border-radius: 6px;
+  outline: none;
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
   font-weight: 500;
+  cursor: default;
+  transition: background 0.12s var(--oa-ease);
+}
+/* 分区标题也能用键盘走到、选中：悬停、选中、焦点框跟对话行一样（全局的 :focus-visible 是绿框，要压掉） */
+.sectionHeader:hover {
+  background: var(--oa-hover);
+}
+.sectionHeader[data-selected='true'] {
+  background: var(--oa-current-item);
+}
+.sectionHeader:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
 }
 
 .row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 28px;
+  gap: var(--row-gap);
+  height: calc(var(--oa-row) - 2px);
   padding: 0 6px 0 8px;
   border-radius: 6px;
   outline: none;
@@ -181,10 +209,10 @@
   background: var(--oa-hover);
 }
 .row[data-selected='true'] {
-  background: #3a414d;
+  background: var(--oa-current-item);
 }
 .row:focus-visible {
-  box-shadow: inset 0 0 0 1.5px rgba(91, 156, 246, 0.7);
+  box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
 }
 .row[data-flash='true'] {
   animation: flash 1s var(--oa-ease);
@@ -192,14 +220,11 @@
 @keyframes flash {
   0%,
   40% {
-    background: rgba(53, 116, 240, 0.32);
+    background: var(--oa-selected-focus);
   }
 }
 .row[data-depth='1'] {
   padding-left: 22px;
-}
-.row[data-depth='2'] {
-  padding-left: 40px;
 }
 
 .chevron {
@@ -228,6 +253,7 @@
   display: grid;
   place-items: center;
   flex: none;
+  width: var(--row-icon);
   color: var(--oa-icon);
 }
 
@@ -241,7 +267,8 @@
 .renameBox {
   flex: 1;
   min-width: 0;
-  height: 20px;
+  /* 默认字号下是原来的 20；字号小时行高令牌减 10 放不下字，至少比字高 4 像素 */
+  height: max(calc(var(--oa-row) - 10px), calc(var(--oa-text-base) + 4px));
   margin: 0 -4px;
   padding: 0 4px;
   border: none;
@@ -260,7 +287,7 @@
 }
 .meta {
   flex: none;
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
 }
 
@@ -280,11 +307,12 @@
 .sectionHeader:hover .swap {
   display: none;
 }
+/* 最大是原来的 20 像素；字号小、行矮时跟着行缩，最矮的分区标题（行高令牌 −4）里也放得下 */
 .miniButton {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: min(20px, calc(var(--oa-row) - 4px));
+  height: min(20px, calc(var(--oa-row) - 4px));
   border: 0;
   border-radius: 6px;
   background: none;
@@ -296,15 +324,15 @@
     color 0.15s;
 }
 .miniButton:hover {
-  background: #414856;
+  background: var(--oa-hover-strong);
   color: var(--oa-fg);
 }
 
 .state {
   display: grid;
   place-items: center;
-  width: 12px;
-  height: 12px;
+  width: var(--row-state);
+  height: var(--row-state);
   flex: none;
 }
 .dot {
@@ -320,13 +348,13 @@
   background: var(--oa-danger);
 }
 .dot[data-state='unseen'] {
-  background: #5b9cf6;
+  background: var(--oa-info);
 }
 .spinner {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1.5px solid rgba(124, 203, 160, 0.25);
+  border: 1.5px solid color-mix(in srgb, var(--oa-accent-bright) 25%, transparent);
   border-top-color: var(--oa-accent-bright);
   animation: spin 0.9s linear infinite;
 }
@@ -340,6 +368,12 @@
   color: var(--oa-fg-xmuted);
   font-size: var(--oa-text-sm);
 }
+/* 「显示更多」「收起」「加载更多」的字跟上面对话的标题对齐：左边空出状态点、间距和图标的宽度 */
+.moreRow::before {
+  content: '';
+  flex: none;
+  width: calc(var(--row-state) + var(--row-gap) + var(--row-icon));
+}
 .moreRow {
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
@@ -351,14 +385,19 @@
 .skeleton {
   display: flex;
   align-items: center;
-  height: 27px;
+  height: calc(var(--oa-row) - 3px);
   padding: 0 8px;
 }
 .skeleton i {
   display: block;
   height: 9px;
   border-radius: 5px;
-  background: linear-gradient(90deg, #30353f 0%, #3a404b 40%, #30353f 80%);
+  background: linear-gradient(
+    90deg,
+    var(--oa-wash-2) 0%,
+    var(--oa-wash-3) 40%,
+    var(--oa-wash-2) 80%
+  );
   background-size: 200% 100%;
   animation: shimmer 1.3s linear infinite;
 }
@@ -372,16 +411,16 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  height: calc(var(--oa-row) - 6px);
   margin-top: 8px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
 }
 .mark {
   border-radius: 3px;
   padding: 0 1px;
-  background: rgba(219, 147, 46, 0.32);
+  background: var(--oa-match);
   color: var(--oa-fg);
 }
 .scopeChip {
@@ -390,12 +429,17 @@
   gap: 2px;
   flex: none;
   max-width: 55%;
-  height: 22px;
+  height: calc(var(--oa-row) - 8px);
   padding: 0 2px 0 8px;
-  border-radius: 11px;
+  border-radius: 999px;
   background: var(--oa-field);
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
+}
+/* 「只看 xx」标签比分区标题还矮，里面的 × 跟着标签缩 */
+.scopeChip .miniButton {
+  width: min(20px, calc(var(--oa-row) - 8px));
+  height: min(20px, calc(var(--oa-row) - 8px));
 }
 .scopeChip > span {
   overflow: hidden;
@@ -404,7 +448,7 @@
 }
 .searchFooter {
   padding: 8px 8px 0;
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
 }
 .noResults {
@@ -422,8 +466,8 @@
   padding: 7px 9px;
   border-radius: 8px;
   font-size: var(--oa-text-sm);
-  background: rgba(247, 121, 109, 0.1);
-  color: #f3b2ab;
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
 }
 
 .footerBar {
@@ -439,21 +483,21 @@
   flex: none;
 }
 .footerBar[data-tone='offline'] {
-  background: rgba(247, 121, 109, 0.1);
-  color: #f3b2ab;
+  background: var(--oa-danger-soft);
+  color: var(--oa-danger-soft-fg);
 }
 
 /* 选择模式（需求 0088，照内部引擎客户端侧栏的选择）：选上的整行高亮、右边一个勾；悬停按钮不出，行尾照旧是时间 */
 .checkMark {
   display: none;
   flex: none;
-  color: #8fb4f8;
+  color: var(--oa-accent-bright);
 }
 .row[data-checked='true'] {
-  background: #2c3a52;
+  background: var(--oa-checked);
 }
 .row[data-checked='true']:hover {
-  background: #33435e;
+  background: var(--oa-checked-hover);
 }
 .row[data-checked='true'] .checkMark {
   display: grid;
@@ -466,16 +510,16 @@
   display: inline;
 }
 .footerBar[data-tone='selection'] {
-  background: #26303f;
+  background: var(--oa-info-soft);
 }
 .selectionArchive {
   flex: none;
-  height: 22px;
+  height: calc(var(--oa-row) - 8px);
   padding: 0 10px;
   border: 0;
   border-radius: 6px;
-  background: #3574f0;
-  color: #fff;
+  background: var(--oa-accent);
+  color: var(--oa-on-accent);
   font: inherit;
   cursor: pointer;
 }
