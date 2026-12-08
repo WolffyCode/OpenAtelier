@@ -1,26 +1,24 @@
-import {
-  rulesForChoice,
-  rulesForSameCard,
-  type ContentTabState,
-  type JumpRules,
-} from '@openatelier/client-core';
-import type { CardId, TabId } from '@openatelier/sdk';
+import { rulesForChoice, type ContentTabState, type JumpRules } from '@openatelier/client-core';
+import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
 import { useMemo } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { scrollCardIntoView } from '../canvas/reveal-card.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { matesOf, rulesForAlone, rulesForMate } from './link-choice.ts';
 import { useLinks, type LinkRow } from './link-store.ts';
-import { scrollCardIntoView } from '../canvas/reveal-card.ts';
 
-/** 联动设置里的操作：改规则都是画布模型的一条 `setJumpRules` 命令。 */
+/** 联动面板里的操作：改规则都是画布模型的一条 `setJumpRules` 命令。 */
 export interface LinkActions {
-  /** 改成每次新增或新增后固定。 */
-  readonly chooseTarget: (row: LinkRow, target: 'new' | 'bound') => void;
+  /** 选「每次新增」。 */
+  readonly chooseNew: (row: LinkRow) => void;
+  /** 选「新增后固定」：在一组里就退出来单独一组。 */
+  readonly chooseAlone: (row: LinkRow) => void;
+  /** 「新增后跟别的一起固定」的多选清单里勾上或去掉 `mate`。 */
+  readonly toggleMate: (row: LinkRow, mate: string) => void;
   /** 「选择已有」：在画布上点了这张卡。 */
   readonly pickCard: (row: LinkRow, cardId: CardId) => void;
-  /** 「同一张」多选里勾上或去掉一种。 */
-  readonly toggleSameCard: (row: LinkRow, mate: string) => void;
-  /** 恢复出厂默认：只清这个页签自己改过的规则，固定住的卡不动。 */
+  /** 恢复默认：只清这个页签自己改过的规则，固定住的卡不动。 */
   readonly resetRules: (tabId: TabId) => void;
   /** 在画布上找到这张卡：滚过去，闪一下。 */
   readonly locateCard: (cardId: CardId) => void;
@@ -37,36 +35,62 @@ function contentTabOf(environment: CanvasEnvironment, tabId: TabId): ContentTabS
   return tab;
 }
 
-/** 联动设置里的操作；失败时提示「操作没成功」。 */
+type RuleEdit = (tab: ContentTabState, opens: OpensDeclaration) => JumpRules;
+
+/** 改完的那一套，和算它用的 `opens`。 */
+interface Saved {
+  readonly jump: JumpRules;
+  readonly opens: OpensDeclaration;
+}
+
+/** 联动面板里的操作；失败时提示「操作没成功」。 */
 export function useLinkActions(): LinkActions {
   const { runtime } = useWorkbench();
   const environment = useCanvasEnvironment();
   const reportFailure = useReportFailure();
   const flashCard = useLinks((state) => state.flashCard);
+  const markJustSet = useLinks((state) => state.markJustSet);
+  const holdTogether = useLinks((state) => state.holdTogether);
   return useMemo(() => {
     const { canvas } = environment;
-    const save = (tabId: TabId, edit: (tab: ContentTabState) => JumpRules): void => {
+    const liveCardIds = () => new Set(canvas.getState().cards.map((card) => card.id));
+    // 改完返回新的那一套，调用方据此决定界面怎么跟；失败时提示并返回 undefined
+    const save = (row: LinkRow, edit: RuleEdit): Saved | undefined => {
       try {
-        const tab = contentTabOf(environment, tabId);
-        canvas.dispatch('setJumpRules', { tabId, jump: edit(tab) }).catch(reportFailure);
+        const tab = contentTabOf(environment, row.tabId);
+        const opens = runtime.components.get(tab.component)?.opens ?? {};
+        const jump = edit(tab, opens);
+        canvas.dispatch('setJumpRules', { tabId: row.tabId, jump }).catch(reportFailure);
+        markJustSet(row);
+        return { jump, opens };
       } catch (error) {
         reportFailure(error);
+        return undefined;
       }
     };
-    const opensOf = (tab: ContentTabState) => runtime.components.get(tab.component)?.opens ?? {};
-    const liveCardIds = () => new Set(canvas.getState().cards.map((card) => card.id));
     return {
-      chooseTarget: ({ tabId, kind }, target) =>
-        save(tabId, (tab) => rulesForChoice(tab, opensOf(tab), { kind, target })),
-      pickCard: ({ tabId, kind }, cardId) =>
-        save(tabId, (tab) =>
-          rulesForChoice(tab, opensOf(tab), { kind, target: 'existing', cardId }),
+      chooseNew: (row) =>
+        save(row, (tab, opens) => rulesForChoice(tab, opens, { kind: row.kind, target: 'new' })),
+      chooseAlone: (row) =>
+        save(row, (tab, opens) =>
+          rulesForAlone(tab, opens, { kind: row.kind, liveCardIds: liveCardIds() }),
         ),
-      toggleSameCard: ({ tabId, kind }, mate) =>
-        save(tabId, (tab) =>
-          rulesForSameCard(tab, opensOf(tab), { kind, mate, liveCardIds: liveCardIds() }),
+      toggleMate: (row, mate) => {
+        const saved = save(row, (tab, opens) =>
+          rulesForMate(tab, opens, { kind: row.kind, mate, liveCardIds: liveCardIds() }),
+        );
+        // 去掉了最后一个勾：规则退回单独一组，面板上还停在「一起固定」，等用户再勾
+        const isGroupEmpty =
+          saved !== undefined && matesOf({ jump: saved.jump }, saved.opens, row.kind).length === 0;
+        holdTogether(isGroupEmpty ? row : null);
+      },
+      pickCard: (row, cardId) =>
+        save(row, (tab, opens) =>
+          rulesForChoice(tab, opens, { kind: row.kind, target: 'existing', cardId }),
         ),
-      resetRules: (tabId) => save(tabId, () => ({})),
+      resetRules: (tabId) => {
+        canvas.dispatch('setJumpRules', { tabId, jump: {} }).catch(reportFailure);
+      },
       locateCard: (cardId) => {
         const card = canvas.getState().cards.find((each) => each.id === cardId);
         if (card !== undefined) {
@@ -75,5 +99,5 @@ export function useLinkActions(): LinkActions {
         }
       },
     };
-  }, [runtime, environment, reportFailure, flashCard]);
+  }, [runtime, environment, reportFailure, flashCard, markJustSet, holdTogether]);
 }

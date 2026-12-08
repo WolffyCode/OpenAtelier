@@ -1,5 +1,5 @@
 import type { CanvasState, CardState } from '@openatelier/client-core';
-import { formatMessage, type CardId } from '@openatelier/sdk';
+import { formatMessage, type CardId, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
@@ -8,11 +8,11 @@ import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
 import { linkColor } from './link-colors.ts';
-import { kindDisplay, opensLookupOf } from './link-display.ts';
+import { kindTitle, opensLookupOf, useKindRef } from './link-display.ts';
 import { drawingOf, NOTHING, signatureOf, type Drawing } from './link-drawing.ts';
 import type { AreaBox } from './link-geometry.ts';
-import { useLinks, type Arrival, type LinkRow } from './link-store.ts';
-import { linkViewsOf } from './link-views.ts';
+import { useLinks, type Arrival, type LinkRow, type LinkUiState } from './link-store.ts';
+import { linkViewsOf, panelTabIds, type LinkView } from './link-views.ts';
 import styles from './links.module.css';
 import { useFrameLoop } from './use-frame-loop.ts';
 
@@ -26,7 +26,7 @@ const PLAIN_BUTTON = 'button';
 const STATUS_ROLE = 'status';
 const LINK_ICON = 'link';
 const PICK_ICON = 'mouse-pointer-click';
-const BANNER_ICON_SIZE = 14;
+const PICK_BAR_ICON_SIZE = 14;
 
 function boxStyle(box: AreaBox): { left: number; top: number; width: number; height: number } {
   return {
@@ -102,6 +102,7 @@ function Lines(props: { readonly drawing: Drawing }): ReactNode {
 
 function Labels(props: { readonly drawing: Drawing }): ReactNode {
   const { runtime } = useWorkbench();
+  const text = useText(messages);
   const display = useDisplayText();
   return props.drawing.lines
     .filter(({ view }) => !view.isDim)
@@ -112,7 +113,7 @@ function Labels(props: { readonly drawing: Drawing }): ReactNode {
         style={{ left: shape.label.x, top: shape.label.y, color: linkColor(view.colorSlot) }}
       >
         <Icon name={LINK_ICON} size={LABEL_ICON_SIZE} />
-        {view.kinds.map((kind) => display(kindDisplay(runtime, kind).title)).join('、')}
+        {view.kinds.map((kind) => display(kindTitle(runtime, kind))).join(text.listSeparator)}
       </span>
     ));
 }
@@ -152,6 +153,7 @@ function PickTargets(props: {
   const text = useText(messages);
   const actions = useLinkActions();
   const stopPicking = useLinks((state) => state.stopPicking);
+  const hoverPickCard = useLinks((state) => state.hoverPickCard);
   const ownCardId = props.state.cards.find((card) =>
     card.tabs.some((tab) => tab.id === props.picking.tabId),
   )?.id;
@@ -162,6 +164,8 @@ function PickTargets(props: {
       className={styles.pickTarget}
       data-pick-card={cardId}
       style={boxStyle(box)}
+      onPointerEnter={() => hoverPickCard(cardId)}
+      onPointerLeave={() => hoverPickCard(null)}
       onClick={() => {
         actions.pickCard(props.picking, cardId);
         stopPicking();
@@ -187,30 +191,122 @@ function undrawnCardBox(
   return { left, top: pixels.top, right: left + pixels.width, bottom: pixels.top + pixels.height };
 }
 
+// 面板开着时：它所属的卡描一圈细线，页签面板的那个页签、点选发起的页签描细线，鼠标停在哪一段、卡上那个页签亮浅底
+function PanelMarks(props: { readonly drawing: Drawing; readonly marks: PanelMarkIds }): ReactNode {
+  const { drawing, marks } = props;
+  const ownerBox =
+    marks.ownerCardId === undefined ? undefined : drawing.cards.get(marks.ownerCardId);
+  const anchorBox =
+    marks.anchorTabId === undefined ? undefined : drawing.tabs.get(marks.anchorTabId);
+  const hotBox = marks.hotTabId === undefined ? undefined : drawing.tabs.get(marks.hotTabId);
+  return (
+    <>
+      {ownerBox === undefined ? null : (
+        <div className={styles.ownerRing} style={boxStyle(ownerBox)} />
+      )}
+      {anchorBox === undefined ? null : (
+        <div className={styles.anchorTab} style={boxStyle(anchorBox)} />
+      )}
+      {hotBox === undefined ? null : <div className={styles.hotTab} style={boxStyle(hotBox)} />}
+    </>
+  );
+}
+
+/** 面板要在卡上做记号的：所属的卡、描细线的页签、亮浅底的页签。 */
+interface PanelMarkIds {
+  readonly ownerCardId: CardId | undefined;
+  readonly anchorTabId: TabId | undefined;
+  readonly hotTabId: TabId | undefined;
+}
+
+function panelMarksOf(state: CanvasState, ui: LinkUiState): PanelMarkIds {
+  const { panel, picking } = ui;
+  if (panel === null) {
+    return { ownerCardId: undefined, anchorTabId: undefined, hotTabId: undefined };
+  }
+  const tabIds = panelTabIds(state, panel);
+  const owner = state.cards.find((card) => card.tabs.some((tab) => tabIds.includes(tab.id)));
+  const anchorTabId = picking?.tabId ?? (panel.kind === 'tab' ? panel.tabId : undefined);
+  const hotTabId = picking === null ? (ui.hoveredSectionTabId ?? undefined) : undefined;
+  return { ownerCardId: owner?.id, anchorTabId, hotTabId };
+}
+
+function markedTabIds(marks: PanelMarkIds, arrival: Arrival | null): TabId[] {
+  return [arrival?.tabId, marks.anchorTabId, marks.hotTabId].filter(
+    (tabId): tabId is TabId => tabId !== undefined,
+  );
+}
+
 /**
- * 盖在三层卡片上面的联动层：连线、目标卡的描边、发起页签上的小点、线上的标签、到达提示、
+ * 盖在三层卡片上面的联动层：连线、目标卡的描边、发起页签上的小点、线上的标签、到达提示、面板所属的卡和页签的记号、
  * 「选择已有」时每张卡上的「开到这张」。只在要画的时候每帧量一遍卡和页签的位置，位置没变就不重画。
+ * 面板开着、点选进行中时线上不写字：面板和提示条已经说了。
  */
 export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
   const { runtime } = useWorkbench();
-  const { areaRef, viewportRef, metrics } = useCanvasEnvironment();
   const ui = useLinks((linkState) => linkState);
   const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
+  const views = linkViewsOf(state, ui, opensOf);
+  const marks = panelMarksOf(state, ui);
+  const { arrival, flash, picking } = ui;
+  const drawing = useLinkDrawing(state, {
+    views,
+    tabIds: markedTabIds(marks, arrival),
+    isNeeded: isDrawingNeeded(views, ui),
+  });
+  return (
+    <div className={styles.layer} aria-hidden={picking === null}>
+      <PanelMarks drawing={drawing} marks={marks} />
+      <Lines drawing={drawing} />
+      {ui.panel === null && picking === null ? <Labels drawing={drawing} /> : null}
+      {arrival === null ? null : <ArrivalMarks drawing={drawing} arrival={arrival} />}
+      {flash === null ? null : <FlashMark drawing={drawing} cardId={flash.cardId} at={flash.at} />}
+      {picking === null ? null : <PickTargets drawing={drawing} picking={picking} state={state} />}
+    </div>
+  );
+}
+
+function isDrawingNeeded(views: readonly LinkView[], ui: LinkUiState): boolean {
+  const isShowingSomething = ui.panel !== null || ui.picking !== null;
+  const isFlashing = ui.arrival !== null || ui.flash !== null;
+  return views.length > 0 || isShowingSomething || isFlashing;
+}
+
+// 在面板里点了「在画布上找到这张卡」、ctx.open.focus 切过来的卡闪一下
+function FlashMark(props: {
+  readonly drawing: Drawing;
+  readonly cardId: CardId;
+  readonly at: number;
+}): ReactNode {
+  const box = props.drawing.cards.get(props.cardId);
+  return box === undefined ? null : (
+    <div key={props.at} className={styles.cardFlash} style={boxStyle(box)} />
+  );
+}
+
+// 要画的时候每帧量一遍卡和页签的位置，跟上一帧一样就不重画；不要画了再清一次就停
+function useLinkDrawing(
+  state: CanvasState,
+  wanted: {
+    readonly views: readonly LinkView[];
+    readonly tabIds: readonly TabId[];
+    readonly isNeeded: boolean;
+  },
+): Drawing {
+  const { areaRef, viewportRef, metrics } = useCanvasEnvironment();
+  const expire = useLinks((linkState) => linkState.expire);
   const [drawing, setDrawing] = useState<Drawing>(NOTHING);
   const signatureRef = useRef('');
-  const views = linkViewsOf(state, ui, opensOf);
-  const { arrival, flash, picking } = ui;
-  const isNeeded = views.length > 0 || picking !== null || arrival !== null || flash !== null;
-  useFrameLoop(isNeeded || drawing !== NOTHING, () => {
-    ui.expire(performance.now());
+  useFrameLoop(wanted.isNeeded || drawing !== NOTHING, () => {
+    expire(performance.now());
     const root = areaRef.current;
     const next =
-      root === null || !isNeeded
+      root === null || !wanted.isNeeded
         ? NOTHING
         : drawingOf(root, state, {
-            views,
-            tabIds: arrival === null ? [] : [arrival.tabId],
+            views: wanted.views,
+            tabIds: wanted.tabIds,
             undrawnBox: (card) =>
               undrawnCardBox(card, {
                 metrics,
@@ -223,28 +319,44 @@ export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
       setDrawing(next);
     }
   });
-  const flashBox = flash === null ? undefined : drawing.cards.get(flash.cardId);
-  return (
-    <div className={styles.layer} aria-hidden={picking === null}>
-      <Lines drawing={drawing} />
-      <Labels drawing={drawing} />
-      {arrival === null ? null : <ArrivalMarks drawing={drawing} arrival={arrival} />}
-      {flash === null || flashBox === undefined ? null : (
-        <div key={flash.at} className={styles.cardFlash} style={boxStyle(flashBox)} />
-      )}
-      {picking === null ? null : <PickTargets drawing={drawing} picking={picking} state={state} />}
-    </div>
-  );
+  return drawing;
 }
 
-/** 「选择已有」点选时顶上的提示条。 */
-export function PickBanner(props: { readonly kindTitle: string }): ReactNode {
+/**
+ * 「选择已有」点选时底部的提示条：给谁选、点哪里，「取消」和 Esc。点到卡以外的地方它晃一下（`pickNudges` 每加一晃一次）。
+ */
+export function PickBar(props: {
+  readonly picking: LinkRow;
+  readonly state: CanvasState;
+}): ReactNode {
+  const { picking } = props;
   const text = useText(messages);
+  const kindRef = useKindRef();
+  const nudges = useLinks((state) => state.pickNudges);
+  const stopPicking = useLinks((state) => state.stopPicking);
+  const tab = props.state.cards
+    .flatMap((card) => card.tabs)
+    .find((each) => each.id === picking.tabId);
+  if (tab === undefined) {
+    return null;
+  }
   return (
-    <div className={styles.banner} role={STATUS_ROLE}>
-      <Icon name={PICK_ICON} size={BANNER_ICON_SIZE} />
-      <span>{formatMessage(text.pickBanner, { kind: props.kindTitle })}</span>
-      <kbd className={styles.kbd}>{text.escToCancel}</kbd>
+    <div
+      key={nudges}
+      className={styles.pickBar}
+      role={STATUS_ROLE}
+      data-pick-bar
+      data-nudged={nudges > 0}
+    >
+      <Icon name={PICK_ICON} size={PICK_BAR_ICON_SIZE} />
+      <span className={styles.pickText}>
+        {formatMessage(text.pickFor, { who: kindRef(tab, picking.kind) })}
+      </span>
+      <span className={styles.pickHow}>{text.pickHow}</span>
+      <button type={PLAIN_BUTTON} className={styles.pickCancel} onClick={stopPicking}>
+        {text.cancelPick}
+      </button>
+      <kbd className={styles.kbd}>{text.escKey}</kbd>
     </div>
   );
 }

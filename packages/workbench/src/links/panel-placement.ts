@@ -1,3 +1,5 @@
+import type { LinkPanel } from './link-store.ts';
+
 /** 联动面板想要的宽度；窗口更窄时缩到窗口宽减去两边的边距。 */
 export const PANEL_WIDTH = 392;
 
@@ -88,4 +90,13 @@ export function placePanel(
   const anchorMiddle = (anchor.left + anchor.right) / HALF;
   const beakX = Math.max(BEAK_INSET, Math.min(anchorMiddle - left, width - BEAK_INSET));
   return { left, top, width, maxHeight: room, vertical, horizontal, beakX };
+}
+
+/** 面板挂在哪：整张卡的挂在卡的「联动」按钮上，一个页签的挂在那个页签上（单页签的卡是标题那一块）。 */
+export function panelAnchorOf(root: ParentNode | null, panel: LinkPanel): Element | null {
+  const selector =
+    panel.kind === 'card'
+      ? `[data-link-button="${panel.cardId}"]`
+      : `[data-tab-id="${panel.tabId}"], [data-sole-tab-id="${panel.tabId}"]`;
+  return root?.querySelector(selector) ?? null;
 }

@@ -11,7 +11,7 @@ import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
 import type { messages } from '../messages.ts';
 import type { ConfirmRequest } from '../ui-store.ts';
 import { linkColor } from './link-colors.ts';
-import { cardDisplay, kindDisplay, opensLookupOf } from './link-display.ts';
+import { cardTitle, kindTitle, opensLookupOf } from './link-display.ts';
 
 /** 算关卡确认要用的东西。 */
 export interface LinkedCloseInput {
@@ -27,7 +27,9 @@ export interface LinkedCloseInput {
 function rowsOf(input: LinkedCloseInput, links: readonly JumpLink[], isOutgoing: boolean) {
   const { runtime, state, text, display } = input;
   return links.map((link) => {
-    const kinds = link.kinds.map((kind) => display(kindDisplay(runtime, kind).title)).join('、');
+    const kinds = link.kinds
+      .map((kind) => display(kindTitle(runtime, kind)))
+      .join(text.listSeparator);
     const sourceTab = state.cards
       .flatMap((card) => card.tabs)
       .find((tab) => tab.id === link.fromTabId);
@@ -36,9 +38,9 @@ function rowsOf(input: LinkedCloseInput, links: readonly JumpLink[], isOutgoing:
         ? ''
         : display(readTabDisplay(runtime, sourceTab, currentTabState(runtime, sourceTab)).title);
     const target = state.cards.find((card) => card.id === link.toCardId);
-    const cardTitle = target === undefined ? '' : display(cardDisplay(runtime, target).title);
+    const targetTitle = target === undefined ? '' : display(cardTitle(runtime, target));
     const row = isOutgoing
-      ? formatMessage(text.linkRowOut, { tab, kinds, card: cardTitle })
+      ? formatMessage(text.linkRowOut, { tab, kinds, card: targetTitle })
       : formatMessage(text.linkRowIn, { tab, kinds });
     return { text: row, color: linkColor(link.colorSlot) };
   });
@@ -58,7 +60,9 @@ function notesOf(input: LinkedCloseInput, links: ReturnType<typeof linksOfCard>)
     notes.push(text.noteIncomingExisting);
   }
   if (input.dirtyTitles.length > 0) {
-    notes.push(formatMessage(text.confirmCloseBody, { titles: input.dirtyTitles.join('、') }));
+    notes.push(
+      formatMessage(text.confirmCloseBody, { titles: input.dirtyTitles.join(text.listSeparator) }),
+    );
   }
   return notes;
 }
@@ -81,7 +85,7 @@ export function linkedCloseRequest(
   ].filter((section) => section.rows.length > 0);
   return {
     title: formatMessage(text.closeLinkedTitle, {
-      title: display(cardDisplay(runtime, card).title),
+      title: display(cardTitle(runtime, card)),
     }),
     body: text.closeLinkedBody,
     sections,

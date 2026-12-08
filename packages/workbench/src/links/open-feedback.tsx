@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import { kindDisplay } from './link-display.ts';
+import { kindTitle } from './link-display.ts';
 
 const WARN = 'warn';
 
@@ -30,7 +30,7 @@ export function OpenFeedback(): ReactNode {
           return;
         }
         if (event.isFallback) {
-          const kind = display(kindDisplay(runtime, event.kind).title);
+          const kind = display(kindTitle(runtime, event.kind));
           showToast(formatMessage(text.existingFellBack, { kind }), WARN);
         }
         const isActiveCanvas = event.canvasId === runtime.canvasList.getState().activeCanvasId;
