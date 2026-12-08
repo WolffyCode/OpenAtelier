@@ -26,6 +26,11 @@ test.use({ locale: 'zh-CN', viewport: { width: 1600, height: 1000 } });
 // 几条用例共用一套后台：起一次真引擎要十几秒
 test.describe.configure({ mode: 'serial' });
 
+// 每条用例走七八个真回合，第一次画 Mermaid 还要加载库，每个样子还要查整张卡：时限放到三倍
+test.beforeEach(() => {
+  test.slow();
+});
+
 let bed: ChatBed;
 
 test.beforeAll(async () => {

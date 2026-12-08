@@ -1,5 +1,5 @@
 import type { ChatItemActions } from '@openatelier/ui';
-import { FileBadge, joinClassNames, MarkdownLink, useText } from '@openatelier/ui';
+import { cardColorValue, FileBadge, joinClassNames, MarkdownLink, useText } from '@openatelier/ui';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import type { FileRef } from '../models/file-ref.ts';
@@ -60,11 +60,7 @@ export function FileTag(props: { readonly file: FileRef }): ReactNode {
 function SiteBadge(props: { readonly url: string }): ReactNode {
   const site = siteOf(props.url);
   return (
-    <span
-      className={styles.site}
-      style={{ background: `var(--oa-card-${site.color})` }}
-      aria-hidden
-    >
+    <span className={styles.site} style={{ background: cardColorValue(site.color) }} aria-hidden>
       {site.letter}
     </span>
   );
