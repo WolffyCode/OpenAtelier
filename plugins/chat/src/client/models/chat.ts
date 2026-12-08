@@ -1,7 +1,5 @@
 import {
-  agentIdSchema,
   defineModel,
-  hostIdSchema,
   jsonValueSchema,
   providerChoiceSchema,
   revealCommandOf,
@@ -31,6 +29,15 @@ import {
   type UploadedImages,
 } from './chat-attachments.ts';
 import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
+import {
+  chatOpeningOf,
+  chatParamsSchema,
+  gridConversationOf,
+  gridConversationSchema,
+  type ChatOpening,
+  type ChatParams,
+  type GridConversation,
+} from './chat-opening.ts';
 import { COPY_COMMANDS, copyCommands } from './chat-copy.ts';
 import {
   FORK_COMMANDS,
@@ -58,17 +65,15 @@ import {
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
 import { errorTextOf } from './error-text.ts';
 
-/** agent对话框的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
-
-const paramsSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
-
-type ChatParams = z.output<typeof paramsSchema>;
-
-/** 存下来的只有「自己怎么看」：展开了哪些条目、哪几组工具调用，收走了哪些干完的子 agent。 */
+/**
+ * 存下来的：「自己怎么看」（展开了哪些条目、哪几组工具调用，收走了哪些干完的子 agent），以及宫格里加的卡显示的是哪个
+ * 对话（需求 0127）。
+ */
 const persistedSchema = z.object({
   expandedKeys: z.array(z.string()),
-  // 后加的一项：以前存下来的没有它
+  // 后加的两项：以前存下来的没有它们
   dismissedSubagentIds: z.array(z.string()).default([]),
+  gridConversation: gridConversationSchema.nullable().default(null),
 });
 
 type ChatPersisted = z.output<typeof persistedSchema>;
@@ -106,6 +111,8 @@ export interface ChatState {
   readonly subagentTimelines: SubagentTimelines;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
   readonly renderScope: ChatRenderScope;
+  /** 宫格里加的这张卡记下的对话，存下来，重开时靠它认；从 agent对话树、分叉打开的为 `null`。 */
+  readonly gridConversation: GridConversation | null;
 }
 
 // 选择器按它记「给新对话选目录」上次停在哪，每台电脑分开记
@@ -117,7 +124,7 @@ const requestRef = { requestId: z.string().min(1) };
 const CHAT_COMMANDS = {
   // 目标就是 agent对话框的 params；agent对话框一项提示都不认
   reveal: revealCommandOf(
-    paramsSchema,
+    chatParamsSchema,
     '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
   ),
   settleInputFocus: {
@@ -260,8 +267,8 @@ function isUserMessage(item: ConversationItem): item is UserMessageItem {
  * 草稿还没选 CLI 时，按「上次用的」补上：CLI 列表和对话列表都到了才补，补过就不再动。
  * 改的是共享的草稿，几处打开看到同一份。
  *
- * 位置不补：agent对话树上每个入口都已经说清这个草稿放不放项目（顶上「新对话」、⇧⌘O、「对话」分区里新建的不放，
- * 项目行上新建的放进那个项目），`workspaceId` 是 `null` 就是「这次明确不放项目」，补上反而是替用户改主意。
+ * 位置不补：每个入口都已经说清这个草稿放不放项目（agent对话树顶上「新对话」、⇧⌘O、「对话」分区里新建的、新页签宫格里
+ * 加的不放，项目行上新建的放进那个项目），`workspaceId` 是 `null` 就是「这次明确不放项目」，补上反而是替用户改主意。
  */
 function fillDraftDefaults(ctx: Context, state: ChatState): void {
   const { conversation, sources } = state;
@@ -525,7 +532,12 @@ function startChat(
   return ({ getState, setState, signal }: CommandContext<ChatState>): void => {
     const { sources, attention, lookups, subagents, forkSource, forkLink, imageLink } = links;
     const refresh = (patch: Partial<ChatState>) => {
-      const next = { ...getState(), ...patch };
+      const merged = { ...getState(), ...patch };
+      const { gridConversation, conversation } = merged;
+      const next = {
+        ...merged,
+        gridConversation: gridConversationOf(gridConversation, key, conversation?.phase),
+      };
       setState(next);
       fillDraftDefaults(ctx, next);
       attention.check(next);
@@ -556,34 +568,39 @@ function startChat(
   };
 }
 
-/** 存下来的那份：只有自己怎么看的那几样。 */
+/** 存下来的那份：自己怎么看的那几样，和宫格里加的卡记下的对话。 */
 function persistedOf(state: ChatState): ChatPersisted {
   return {
     expandedKeys: [...state.expandedKeys],
     dismissedSubagentIds: [...state.dismissedSubagentIds],
+    gridConversation: state.gridConversation,
   };
 }
 
-/** 卡刚建出来时的状态：对话和连接取共享数据现在的样子，自己怎么看的那几样从存下来的那份来。 */
+/**
+ * 卡刚建出来时的状态：对话和连接取共享数据现在的样子，自己怎么看的那几样从存下来的那份来。宫格里刚加出来、开了新草稿
+ * 的卡一开始就要焦点，跟从 agent对话树开新对话时外壳调 `reveal` 一样；刷新恢复的（有存下来的那份）不要，免得抢焦点。
+ */
 function initialChatState(
   ctx: Context,
-  key: ConversationKey,
+  opened: { readonly key: ConversationKey; readonly opening: ChatOpening },
   view: {
-    readonly expandedKeys: readonly string[];
-    readonly dismissedSubagentIds: readonly string[];
+    readonly persisted: ChatPersisted | undefined;
     readonly renderScope: ChatRenderScope;
   },
 ): ChatState {
+  const { key, opening } = opened;
+  const { persisted } = view;
   return {
     key,
     conversation: ctx.conversations.get(key),
     connection: ctx.hosts.get(key.hostId),
     sources: EMPTY_SOURCES,
-    expandedKeys: view.expandedKeys,
-    dismissedSubagentIds: view.dismissedSubagentIds,
+    expandedKeys: persisted?.expandedKeys ?? [],
+    dismissedSubagentIds: persisted?.dismissedSubagentIds ?? [],
     sendError: null,
     steeredMessageIds: [],
-    isInputWanted: false,
+    isInputWanted: opening.kind === 'draft' && persisted === undefined,
     isRenaming: false,
     lookups: NO_LOOKUPS,
     forkSourceTitle: null,
@@ -592,23 +609,35 @@ function initialChatState(
     images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
     renderScope: view.renderScope,
+    gridConversation: opening.gridConversation,
   };
+}
+
+/** 按打开方式拿这张卡的摘要引用：开新草稿时 `createDraft` 交回的那份就是，卡关掉时放手，没发的草稿跟着没了。 */
+function summaryLeaseOf(ctx: Context, opening: ChatOpening): ConversationLease {
+  if (opening.kind === 'draft') {
+    return ctx.conversations.createDraft({ hostId: opening.hostId });
+  }
+  return ctx.conversations.acquire(opening.key, { isFull: false });
 }
 
 /**
  * agent对话框：新对话和已有对话是同一张卡。建好时拿一份摘要引用（页签标题、状态点看不见时也跟着变），看得见时换成
- * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」。
+ * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」，宫格里加的卡另记它显示的是
+ * 哪个对话（需求 0127）。
  */
 export const chatModel = defineModel({
   type: 'openatelier.chat/chat',
-  params: paramsSchema,
+  params: chatParamsSchema,
   persisted: persistedSchema,
   persistedVersion: 1,
   commands: CHAT_COMMANDS,
   identity: (state: ChatState) => state.key,
   create(ctx: Context, params: ChatParams, persisted: ChatPersisted | undefined) {
-    const key: ConversationKey = { hostId: params.hostId, agentId: params.agentId };
-    const summaryLease = ctx.conversations.acquire(key, { isFull: false });
+    const saved = persisted?.gridConversation ?? null;
+    const opening = chatOpeningOf(params, saved, ctx.hosts.local()?.hostId ?? null);
+    const summaryLease = summaryLeaseOf(ctx, opening);
+    const { key } = summaryLease;
     let fullLease: ConversationLease | null = null;
     const renderScope = ctx.chatRenderers.createScope();
     // start 里接上外部数据以后才有真的；在那之前调到的什么都不做
@@ -620,11 +649,7 @@ export const chatModel = defineModel({
     const forkLink: ForkSourceLink = { show: () => undefined };
     const imageLink: ImageLink = { show: () => undefined };
     const forkSource = watchForkSource(ctx.conversations, forkLink);
-    const initial = initialChatState(ctx, key, {
-      expandedKeys: persisted?.expandedKeys ?? [],
-      dismissedSubagentIds: persisted?.dismissedSubagentIds ?? [],
-      renderScope,
-    });
+    const initial = initialChatState(ctx, { key, opening }, { persisted, renderScope });
     return {
       state: initial,
       snapshot: persistedOf,

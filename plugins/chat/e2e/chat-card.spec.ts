@@ -28,6 +28,11 @@ const CARD_SIZE = { w: 14, h: 18 };
 const TREE_SIZE = { w: 6, h: 18 };
 const ENGINE_SERVICES = ['agents', 'workspaces'] as const;
 const createdCardSchema = z.object({ cardId: z.string(), tabId: z.string() });
+// 宫格里加的 agent对话框页签此刻显示哪个对话、记下了什么（需求 0127）
+const gridChatStateSchema = z.object({
+  key: z.object({ hostId: z.string(), agentId: z.string() }),
+  gridConversation: z.object({ hostId: z.string(), agentId: z.string().nullable() }).nullable(),
+});
 
 let environment: IsolatedEnvironment;
 let host: HostProcess;
@@ -216,6 +221,106 @@ test('新对话：在树上开，选一个树里没有的目录，发出第一�
     .poll(async () => (await boxOf(chatInput(page), '输入框')).y)
     .toBeGreaterThan(before.y);
   await expect(tree.getByText(workspace.name)).toBeVisible();
+});
+
+/** 在画布上开一张空白卡，在它的宫格里点「agent对话框」；返回卡和页签的 id。 */
+async function addChatFromGrid(page: Page): Promise<{ cardId: string; tabId: string }> {
+  const created = createdCardSchema.parse(
+    await page.evaluate(
+      (input) => globalThis.openatelierTest?.dispatchCanvas('createCard', input),
+      {
+        tab: { kind: 'blank' },
+        size: CARD_SIZE,
+        at: { col: 0, row: 0 },
+        viewCol: 0,
+      },
+    ),
+  );
+  await page
+    .locator(`[data-card-id="${created.cardId}"]`)
+    .getByRole('group', { name: '选一种卡片' })
+    .getByRole('button', { name: 'agent对话框', exact: true })
+    .click(WITHOUT_SCROLLING);
+  return created;
+}
+
+/** 宫格里加的 agent对话框页签此刻显示的对话和记下的对话。 */
+async function gridChatState(page: Page, tabId: string) {
+  const state = await page.evaluate((id) => globalThis.openatelierTest?.tab(id)?.state, tabId);
+  return gridChatStateSchema.parse(state);
+}
+
+/** 等宫格里加的卡记下 `expected`，再把存储里还没写的马上写掉：刷新以后靠它认是哪个对话。 */
+async function saveGridConversation(
+  page: Page,
+  tabId: string,
+  expected: { hostId: string; agentId: string | null },
+): Promise<void> {
+  await expect
+    .poll(async () => (await gridChatState(page, tabId)).gridConversation)
+    .toEqual(expected);
+  await page.evaluate(() => globalThis.openatelierTest?.storage.flush());
+}
+
+test('新页签宫格里加 agent对话框：空的新对话，本机、不放项目，焦点在输入框；选目录发出第一条建出对话，刷新以后还是它（需求 0127）', async ({
+  page,
+}) => {
+  environment.fakeModel.script({
+    whenUserSays: 'MARK_GRID',
+    reply: { kind: 'text', text: 'the grid answer' },
+  });
+  await openPage(page);
+  const { cardId, tabId } = await addChatFromGrid(page);
+  await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
+  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  await expect(input).toBeFocused();
+  await expect(page.locator(`[data-tab-strip="${cardId}"]`)).toContainText('新对话');
+  const place = page.getByRole('group', { name: '在哪台电脑的哪个目录' });
+  await expect(place.getByTitle('电脑')).toContainText('本机');
+  await expect(place.getByTitle('目录')).toContainText('不放项目');
+  await place.getByTitle('目录').click(WITHOUT_SCROLLING);
+  await page
+    .getByRole('dialog', { name: '在哪台电脑的哪个目录' })
+    .getByRole('menuitemradio', { name: workspace.name })
+    .click(WITHOUT_SCROLLING);
+  // CLI 列表到了才能发；CLI 和模型是上次用的，这里不用选
+  await expect(modelSegment(page, '模型')).toBeVisible();
+  await expect(input).toBeFocused();
+  await page.keyboard.insertText('please MARK_GRID');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('the grid answer')).toBeVisible();
+  const { key } = await gridChatState(page, tabId);
+  expect(key.hostId).toBe(hostId);
+  await expect.poll(async () => (await agentOnHost(key.agentId)).workspaceId).toBe(workspace.id);
+  await saveGridConversation(page, tabId, key);
+
+  await openPage(page);
+  await expect(page.getByText('the grid answer')).toBeVisible();
+  expect((await gridChatState(page, tabId)).key).toEqual(key);
+  await expect(page.getByText('这个对话不在了')).toHaveCount(0);
+  expect(await pageErrors(page)).toEqual([]);
+});
+
+test('宫格里加的 agent对话框没发就刷新：还是一个空的新对话，写过的字不留，不报错、不抢焦点（需求 0127）', async ({
+  page,
+}) => {
+  await openPage(page);
+  const { tabId } = await addChatFromGrid(page);
+  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  await expect(input).toBeFocused();
+  await page.keyboard.insertText('not sent yet');
+  const before = await gridChatState(page, tabId);
+  await saveGridConversation(page, tabId, { hostId, agentId: null });
+
+  await openPage(page);
+  await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(input).not.toBeFocused();
+  const after = await gridChatState(page, tabId);
+  expect(after.key.hostId).toBe(hostId);
+  expect(after.key.agentId).not.toBe(before.key.agentId);
+  await expect(page.getByText('这个对话不在了')).toHaveCount(0);
+  expect(await pageErrors(page)).toEqual([]);
 });
 
 test('已有对话：打开看到回复和每轮底下一行；选择器显示对话现在的 CLI、模型、强度、模式', async ({

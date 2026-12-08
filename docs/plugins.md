@@ -143,7 +143,7 @@ pnpm install
 
 能接场景的组件，模型的 `reveal` 用 `sdk` 的 `revealCommandOf(这张卡的 params, 说明)` 声明：`target` 就是外壳规范化过的 params，严格收；`hints` 收任何 JSON 值，认哪几项由实现定，认不出的当没给；风险 `read`、`internal`（需求 0124）。
 
-不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（agent对话框就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
+不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（目录树里看文件的卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
 设置里的卡和画布上的卡是同一种组件：同一个 `defineComponent`、同一张登记表，只是摆在哪由设置页签写。三种摆法（一张卡、点一项往右开、自己摆左右上下）在 `test-settings` 里都有。
 

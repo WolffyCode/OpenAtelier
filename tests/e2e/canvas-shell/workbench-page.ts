@@ -131,7 +131,10 @@ export const CARDS = {
   webPage: 'alice.test-cards/web-page',
 } as const;
 
-/** 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：卡片夹具（alice.），对话树插件的对话树，目录树插件的目录树。 */
+/**
+ * 空白页签的宫格里列出的卡片类型的名字（中文），按卡片类型 id 排序：卡片夹具（alice.），对话树插件的对话树，
+ * agent对话框插件的 agent对话框，目录树插件的目录树。
+ */
 export const CARD_GRID_NAMES = [
   '建不起来的卡',
   '计数器',
@@ -141,6 +144,7 @@ export const CARD_GRID_NAMES = [
   '文本',
   '网页',
   '对话树',
+  'agent对话框',
   '目录树',
 ] as const;
 

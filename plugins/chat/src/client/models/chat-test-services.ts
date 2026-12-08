@@ -12,6 +12,7 @@ import {
   type Cursor,
   type HostConnectionInfo,
   type HostConnections,
+  type NewDraftInput,
   type AgentCommand,
   type ProviderChoice,
   type RewindTarget,
@@ -253,11 +254,6 @@ function staticList(agents: readonly Agent[]): AgentListLease {
   };
 }
 
-// agent对话框的测试用不到的那几样：调到就报错
-const UNUSED_CONVERSATION_METHODS = {
-  createDraft: () => notUsed('conversations.createDraft'),
-} satisfies Partial<SharedConversations>;
-
 /** 记下每一份引用要不要全文、放没放手。 */
 function recordLeases() {
   const leases: { isFull: boolean; isReleased: boolean }[] = [];
@@ -457,6 +453,19 @@ function recordDraftEdits(read: () => Conversation, push: (patch: Partial<Conver
   return { drafts, switches, methods };
 }
 
+/** 记下新开的每一份草稿：新开的草稿就是测试摆的那一个对话，假的共享数据里只有它。 */
+function recordCreatedDrafts(
+  initial: Conversation,
+  lease: (key: ConversationKey, isFull: boolean) => ConversationLease,
+) {
+  const createdDrafts: NewDraftInput[] = [];
+  const createDraft: SharedConversations['createDraft'] = (input) => {
+    createdDrafts.push(input);
+    return lease({ hostId: input.hostId, agentId: initial.agentId }, false);
+  };
+  return { createdDrafts, createDraft };
+}
+
 export function createFakeConversations(initial: Conversation, agents: readonly Agent[] = []) {
   let conversation = initial;
   const listeners = new Set<() => void>();
@@ -474,8 +483,9 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
   const uploads = recordAttachments(() => conversation, push);
   const list = staticList(agents);
   const { drafts, switches, methods: draftEdits } = recordDraftEdits(() => conversation, push);
+  const { createdDrafts, createDraft } = recordCreatedDrafts(initial, lease);
   const service: SharedConversations = {
-    ...UNUSED_CONVERSATION_METHODS,
+    createDraft,
     fork: forks.fork,
     attach: uploads.attach,
     acquire: (key, options) => lease(key, options.isFull),
@@ -502,6 +512,7 @@ export function createFakeConversations(initial: Conversation, agents: readonly 
     push,
     leases,
     drafts,
+    createdDrafts,
     switches,
     sends,
     failSendWith: (error: Error) => {

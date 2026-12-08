@@ -1,4 +1,10 @@
-import { AGENT_SCENE, defineComponent, type ComponentDefinition } from '@openatelier/sdk';
+import {
+  AGENT_SCENE,
+  defineCardType,
+  defineComponent,
+  type CardTypeDefinition,
+  type ComponentDefinition,
+} from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { chatMessages } from '../../i18n/chat-messages.ts';
 import { chatModel, type ChatState } from './models/chat.ts';
@@ -8,14 +14,15 @@ import { ChatView } from './views/chat-view.tsx';
 // 内容最宽 720，加上两边的提问大纲和滚动条；占满画布的高
 const CHAT_SIZE = { w: 14, h: 16 };
 
+// 平时的图标也是宫格里那一格的：agent对话树用 messages-square，两张卡要分得开（需求 0127）
 const CHAT_ICONS = {
-  idle: 'messages-square',
+  idle: 'bot',
   running: 'sparkles',
   pending: 'shield-alert',
   error: 'circle-alert',
 } as const;
 
-// 页签图标跟着对话的状态变：在跑、要你处理、出错各一个，别的时候是对话的图标
+// 页签图标跟着对话的状态变：在跑、要你处理、出错各一个，别的时候是 agent对话框的图标
 function chatIconOf(state: ChatState): string {
   const agent = state.conversation?.agent;
   if (agent === null || agent === undefined) {
@@ -30,10 +37,12 @@ function chatIconOf(state: ChatState): string {
   return agent.status === 'error' ? CHAT_ICONS.error : CHAT_ICONS.idle;
 }
 
-/** agent对话框：新对话和已有对话是同一张卡；接打开一个对话的场景，按 `{ hostId, agentId }` 认是哪个对话。 */
+/**
+ * agent对话框：新对话和已有对话是同一张卡；接打开一个对话的场景，按 `{ hostId, agentId }` 认是哪个对话。
+ * 新开的卡多大由卡片类型说（外壳读卡片类型的），组件这里不写。
+ */
 const chat = defineComponent({
   name: chatMessages.ref('cardType'),
-  defaultSize: CHAT_SIZE,
   model: chatModel,
   views: { web: webView(ChatView) },
   tab: {
@@ -62,8 +71,17 @@ const chat = defineComponent({
   ],
 });
 
-/**
- * 这个插件登记的组件。agent对话框不进空白页签的宫格，不登记卡片类型：它要先有一个对话（`{ hostId, agentId }`），
- * 新对话从 agent对话树开。
- */
+/** 这个插件登记的组件。 */
 export const components: readonly ComponentDefinition[] = [chat];
+
+/** 这个插件登记的卡片类型：agent对话框进新页签的宫格，加出来是一个空的新对话（需求 0127）。 */
+export const cardTypes: readonly CardTypeDefinition[] = [
+  defineCardType({
+    id: 'openatelier.chat/chat',
+    title: chatMessages.ref('cardType'),
+    icon: CHAT_ICONS.idle,
+    color: 'purple',
+    defaultSize: CHAT_SIZE,
+    component: chat.id,
+  }),
+];

@@ -2,7 +2,7 @@ import { AGENT_SCENE } from '@openatelier/sdk';
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { chatMessages } from '../../i18n/chat-messages.ts';
-import { components } from './components.ts';
+import { cardTypes, components } from './components.ts';
 import { chatModel } from './models/chat.ts';
 import { agentOf, conversationOf, TEST_AGENT_ID, TEST_HOST } from './models/chat-test-data.ts';
 import {
@@ -62,5 +62,29 @@ describe('agent对话框的页签', () => {
     conversations.push({ agent: agentOf({ status: 'error' }) });
     icons.add(iconOf());
     expect(icons.size).toBe(4);
+  });
+});
+
+describe('agent对话框进新页签的宫格（需求 0127）', () => {
+  test('登记一种卡片类型指向这个组件：名字是 agent对话框，新开的卡 14 × 16；组件自己不再写大小，外壳读卡片类型的', () => {
+    expect(cardTypes).toEqual([
+      {
+        id: 'openatelier.chat/chat',
+        title: chatMessages.ref('cardType'),
+        icon: 'bot',
+        color: 'purple',
+        defaultSize: { w: 14, h: 16 },
+        component: chat?.id,
+      },
+    ]);
+    expect(chat?.defaultSize).toBeUndefined();
+  });
+
+  test('宫格里的图标就是页签平时的图标，跟 agent对话树的 messages-square 分得开；颜色避开 agent对话树的绿、目录树的蓝', async () => {
+    const [cardType] = cardTypes;
+    const { model } = await startDraft();
+    expect(chat?.tab.icon(model.getState())).toBe(cardType?.icon);
+    expect(cardType?.icon).not.toBe('messages-square');
+    expect(['green', 'blue']).not.toContain(cardType?.color);
   });
 });

@@ -74,6 +74,7 @@ test.describe('英文环境', () => {
       'Text',
       'Web page',
       'Conversation tree',
+      'Agent chat box',
       'Files',
     ]);
     await grid.getByRole('button', { name: 'Note', exact: true }).click(WITHOUT_SCROLLING);
