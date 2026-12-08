@@ -68,9 +68,9 @@ describe('快捷键清单（需求 0048）', () => {
 
   test('组件和弹层按 id 排，组件的在内容层、弹层的在弹层层；没声明快捷键的不列', () => {
     const { catalog, components, overlays } = setUp();
-    components.register(component('openatelier.agents/tree', { name: '对话树' }));
-    components.register(component('openatelier.agents/chat', { name: '对话' }));
-    components.register(component('openatelier.agents/plain', { hasShortcuts: false }));
+    components.register(component('openatelier.agent-tree/tree', { name: '对话树' }));
+    components.register(component('openatelier.chat/chat', { name: '对话' }));
+    components.register(component('openatelier.chat/plain', { hasShortcuts: false }));
     overlays.register(
       defineOverlay({
         model: modelOf('openatelier.file-picker/picker'),
@@ -83,12 +83,12 @@ describe('快捷键清单（需求 0048）', () => {
     );
     expect(catalog.list().slice(1)).toEqual([
       {
-        owner: 'openatelier.agents/chat',
+        owner: 'openatelier.chat/chat',
         title: '对话',
         source: 'component',
         shortcuts: [
           {
-            id: 'openatelier.agents/chat:search',
+            id: 'openatelier.chat/chat:search',
             title: '搜索',
             keys: ['Mod+F'],
             layer: 'content',
@@ -96,12 +96,12 @@ describe('快捷键清单（需求 0048）', () => {
         ],
       },
       {
-        owner: 'openatelier.agents/tree',
+        owner: 'openatelier.agent-tree/tree',
         title: '对话树',
         source: 'component',
         shortcuts: [
           {
-            id: 'openatelier.agents/tree:search',
+            id: 'openatelier.agent-tree/tree:search',
             title: '搜索',
             keys: ['Mod+F'],
             layer: 'content',
@@ -146,7 +146,7 @@ describe('快捷键清单（需求 0048）', () => {
     const { catalog, components } = setUp();
     const listener = vi.fn<() => void>();
     const unsubscribe = catalog.subscribe(listener);
-    const unregister = components.register(component('openatelier.agents/tree'));
+    const unregister = components.register(component('openatelier.agent-tree/tree'));
     expect(listener).toHaveBeenCalledTimes(1);
     expect(catalog.list()).toBe(catalog.list());
     expect(catalog.list()).toHaveLength(2);
@@ -154,7 +154,7 @@ describe('快捷键清单（需求 0048）', () => {
     expect(listener).toHaveBeenCalledTimes(2);
     expect(catalog.list()).toHaveLength(1);
     unsubscribe();
-    components.register(component('openatelier.agents/chat'));
+    components.register(component('openatelier.chat/chat'));
     expect(listener).toHaveBeenCalledTimes(2);
   });
 });
@@ -247,7 +247,7 @@ describe('插件登记的全局快捷键（需求 0089）', () => {
       catalog.register({ ...QUICK_OPEN, id: 'openatelier.files/insert', keys: ['Mod+D'] }),
     ).toThrow(/Meta\+D/u);
     expect(() =>
-      catalog.register({ ...QUICK_OPEN, id: 'openatelier.agents/quick', keys: ['Meta+P'] }),
+      catalog.register({ ...QUICK_OPEN, id: 'openatelier.chat/quick', keys: ['Meta+P'] }),
     ).toThrow(/快速打开文件/u);
     expect(catalog.globalShortcuts()).toHaveLength(1);
   });

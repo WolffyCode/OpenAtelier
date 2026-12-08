@@ -37,7 +37,7 @@
 
 ## 验收记录
 
-端到端在 `tests/e2e/conversation-tree/tree.spec.ts`（连 testkit 的假 host，Chromium 和 WebKit），单测在 `plugins/agents/src/client/models/`。
+端到端在 `tests/e2e/conversation-tree/tree.spec.ts`（连 testkit 的假 host，Chromium 和 WebKit），单测在 `plugins/agent-tree/src/client/models/`。
 
 | 验收标准                                       | 怎么验的                                                                                                                                                                    |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

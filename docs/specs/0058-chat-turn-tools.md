@@ -54,7 +54,7 @@
 
 ## 验收记录
 
-`chat-view.test.tsx` 指 `plugins/agents/src/client/views/chat-view.test.tsx`，模型的测试在 `plugins/agents/src/client/models/`。真实页面指真 host、真引擎加脚本化的假模型，在 Chromium 里打开对话卡看的。
+`chat-view.test.tsx` 指 `plugins/chat/src/client/views/chat-view.test.tsx`，模型的测试在 `plugins/chat/src/client/models/`。真实页面指真 host、真引擎加脚本化的假模型，在 Chromium 里打开对话卡看的。
 
 | 验收标准                                       | 怎么验的                                                                                                                                                           |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -31,8 +31,8 @@ function withOverrides(overrides: KeyboardSettings['overrides']): KeyboardSettin
 
 const nextCard = located('shell:nextCard');
 const fullScreen = located('shell:toggleFullScreen');
-const search = located('openatelier.agents/tree:search');
-const archive = located('openatelier.agents/tree:archive');
+const search = located('openatelier.agent-tree/tree:search');
+const archive = located('openatelier.agent-tree/tree:archive');
 
 function check(target: LocatedShortcut, key: string, keyboard = MAC) {
   return checkKey({ key, target }, { groups, keyboard });

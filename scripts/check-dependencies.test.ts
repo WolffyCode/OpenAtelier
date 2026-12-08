@@ -33,7 +33,7 @@ const ALL_PACKAGES = [
   makePackage('@openatelier/ui', 'packages/ui'),
   makePackage('@openatelier/client-core', 'packages/client-core'),
   makePackage('@openatelier/host-core', 'packages/host-core'),
-  makePackage('@openatelier/plugin-agents', 'plugins/agents'),
+  makePackage('@openatelier/plugin-agent-tree', 'plugins/agent-tree'),
   makePackage('@openatelier/web', 'apps/web'),
   makePackage('@openatelier/host', 'apps/host'),
   makePackage('@openatelier/desktop', 'apps/desktop'),
@@ -51,7 +51,7 @@ describe('内部依赖方向', () => {
   });
 
   test('插件只能依赖 sdk、ui、testkit', () => {
-    const plugin = makePackage('@openatelier/plugin-agents', 'plugins/agents', {
+    const plugin = makePackage('@openatelier/plugin-agent-tree', 'plugins/agent-tree', {
       '@openatelier/sdk': 'workspace:*',
       '@openatelier/client-core': 'workspace:*',
     });
@@ -77,7 +77,7 @@ describe('内部依赖方向', () => {
   test('入口能依赖公共包和插件，只有 Mac 客户端能依赖别的入口', () => {
     const web = makePackage('@openatelier/web', 'apps/web', {
       '@openatelier/client-core': 'workspace:*',
-      '@openatelier/plugin-agents': 'workspace:*',
+      '@openatelier/plugin-agent-tree': 'workspace:*',
       '@openatelier/host': 'workspace:*',
     });
     const desktop = makePackage('@openatelier/desktop', 'apps/desktop', {
@@ -98,7 +98,7 @@ describe('内部依赖方向', () => {
   });
 
   test('cordis 只有 sdk、client-core、host-core、testkit 能直接依赖', () => {
-    const plugin = makePackage('@openatelier/plugin-agents', 'plugins/agents', {
+    const plugin = makePackage('@openatelier/plugin-agent-tree', 'plugins/agent-tree', {
       cordis: 'workspace:*',
     });
     const hostCore = makePackage('@openatelier/host-core', 'packages/host-core', {
@@ -118,7 +118,7 @@ describe('第三方依赖', () => {
       '@getzorbo/client': '^0.19.0',
       '@getzorbo/protocol': '~0.19.0',
     });
-    const agents = makePackage('@openatelier/plugin-agents', 'plugins/agents', {
+    const agents = makePackage('@openatelier/plugin-agent-tree', 'plugins/agent-tree', {
       '@getzorbo/client': '0.19.0',
     });
     expect(checkThirdPartyDependencies(engine, ENGINE)).toEqual([

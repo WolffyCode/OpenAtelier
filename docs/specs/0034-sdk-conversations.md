@@ -5,7 +5,7 @@
 
 ## 背景
 
-对话树卡、对话卡在插件 `plugins/agents` 里，插件只能依赖 `sdk`、`ui`、`testkit`。0018 把到各台 host 的连接 `ctx.hosts` 和共享对话数据 `ctx.conversations` 做在 `client-core`，接口和类型也声明在那里，插件用不上；0018 当时就写明了要挪进 `sdk`，由协议负责人做。
+对话树卡、对话卡在插件 `plugins/agent-tree`、`plugins/chat` 里，插件只能依赖 `sdk`、`ui`、`testkit`。0018 把到各台 host 的连接 `ctx.hosts` 和共享对话数据 `ctx.conversations` 做在 `client-core`，接口和类型也声明在那里，插件用不上；0018 当时就写明了要挪进 `sdk`，由协议负责人做。
 
 对话树还要几样 0018 没有的：一台 host 上的对话列表（含已归档的）、本机 host 是哪台、断线后下一次什么时候重试和「立即重试」，以及「对话已经开在别的卡里，一键跳过去」（打开服务的 `locate`、`focus`）。
 

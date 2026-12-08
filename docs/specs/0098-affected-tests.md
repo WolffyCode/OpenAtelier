@@ -11,8 +11,8 @@
 
 ## 用户场景
 
-1. 对话树负责人改了 `plugins/agents` 里的几个文件，跑 `pnpm check:quick`：格式只查这几个文件，lint 只查 `plugins/agents` 和依赖它的 `apps/web`、`apps/desktop`，单测只跑这三个包的。输出第一段写明「按改动挑：改到 plugins/agents；单测跑 plugins/agents、apps/web、apps/desktop」。
-2. 攒批时这一份跟只改文档的一份在一批：批次的门槛只跑 `plugins/agents` 相关的单测（不带覆盖率），端到端只跑对话树、对话卡的用例，再加两条冒烟（页面能打开、英文界面列出的卡片）。合进去以后，合并后检查发现这棵树的门槛是挑着跑的，就把全量的单测和覆盖率、Chromium 端到端、整个仓库的格式和 lint 补跑一遍。
+1. 对话树负责人改了 `plugins/agent-tree` 里的几个文件，跑 `pnpm check:quick`：格式只查这几个文件，lint 只查 `plugins/agent-tree` 和依赖它的 `apps/web`、`apps/desktop`，单测只跑这三个包的。输出第一段写明「按改动挑：改到 plugins/agent-tree；单测跑 plugins/agent-tree、apps/web、apps/desktop」。
+2. 攒批时这一份跟只改文档的一份在一批：批次的门槛只跑 `plugins/agent-tree` 相关的单测（不带覆盖率），端到端只跑对话树、对话卡的用例，再加两条冒烟（页面能打开、英文界面列出的卡片）。合进去以后，合并后检查发现这棵树的门槛是挑着跑的，就把全量的单测和覆盖率、Chromium 端到端、整个仓库的格式和 lint 补跑一遍。
 3. 有人改了 `packages/sdk`：门槛照旧全量跑，输出写明「改到 packages/sdk，大家都依赖它，跑全量」；合并后检查不再补跑。
 4. 只改了 `docs/` 的分支：门槛只跑静态检查，不跑单测和端到端。
 5. 改了 `tests/e2e/file-tree/` 下的一个用例：端到端跑目录树那一组加冒烟。
