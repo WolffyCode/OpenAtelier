@@ -103,10 +103,10 @@ test('悬停搜索结果：有「归档」和「更多」，置顶了的是「�
   await expect(searchBox).toBeFocused();
   const doneHit = workbench.row(tree, conversationKeyOf(project.hostId, done.id));
   const archive = doneHit.getByRole('button', { name: '归档', exact: true });
+  await doneHit.hover(WITHOUT_SCROLLING);
   // 在结果行和它的按钮上按下鼠标，焦点不离开搜索框（结果行拿不了焦点）
   expect(await isMouseDownPrevented(doneHit)).toBe(true);
   expect(await isMouseDownPrevented(archive)).toBe(true);
-  await doneHit.hover(WITHOUT_SCROLLING);
   await doneHit.getByRole('button', { name: '更多' }).click(WITHOUT_SCROLLING);
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
