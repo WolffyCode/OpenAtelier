@@ -1320,6 +1320,23 @@ describe('列命令', () => {
     expect(port.draftCommandRequests).toHaveLength(2);
   });
 
+  test('草稿：同时问的两次一起没列成，拿到的是同一个 UNAVAILABLE；之后下一次照常去问', async () => {
+    const { port, session } = await setUp();
+    port.providers = [CLAUDE];
+    port.commandsFailure = 'spawn failed';
+    const [first, second] = await Promise.allSettled([
+      session.listDraftCommands({ provider: 'claude' }),
+      session.listDraftCommands({ provider: 'claude' }),
+    ]);
+    expect(first).toMatchObject({ status: 'rejected', reason: { code: 'UNAVAILABLE' } });
+    expect(second).toEqual(first);
+    expect(port.draftCommandRequests).toHaveLength(1);
+    port.commandsFailure = undefined;
+    port.commands = ENGINE_COMMANDS;
+    await expect(session.listDraftCommands({ provider: 'claude' })).resolves.toEqual(COMMANDS);
+    expect(port.draftCommandRequests).toHaveLength(2);
+  });
+
   test('服务把两个方法的结果包成 { commands }', async () => {
     const { port, session } = await setUp();
     port.providers = [CLAUDE];

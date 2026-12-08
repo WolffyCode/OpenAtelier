@@ -516,8 +516,8 @@ export class EngineSession {
     const model = choice.model ?? provider.models.find((each) => each.isDefault)?.id;
     const request = { ...choice, model, cwd };
     // 提供方的样子也算进去：照引擎客户端，它的状态、模型、模式变了，记下的命令表就不作数
-    const key = JSON.stringify([provider, request]);
-    return this.draftCommands.get(key, () =>
+    const cacheKey = JSON.stringify([provider, request]);
+    return this.draftCommands.get(cacheKey, () =>
       this.translateCommands(this.port.listDraftCommands(request)),
     );
   }
