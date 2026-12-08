@@ -187,7 +187,12 @@
     },
     {
       // 端到端里点、悬停、拖都不让 Playwright 自己滚画布；按坐标操作鼠标都等页面收到（docs/testing.md「测试纪律」）
-      "files": ["tests/e2e/**", "tests/desktop/**", "plugins/*/e2e/**"],
+      "files": [
+        "tests/e2e/**",
+        "tests/desktop/**",
+        "plugins/*/e2e/**",
+        "packages/testkit/src/e2e/**"
+      ],
       "rules": {
         "openatelier/e2e-no-auto-scroll": "error",
         "openatelier/e2e-synced-pointer": "error"

@@ -1,4 +1,4 @@
-// 文件选择器端到端共用（需求 0035）：每个 worker 起一个真 host，把它接进页面，经测试钩子起选择器、读它的状态
+// 文件选择器端到端共用（需求 0035）：每个 worker 起一个真 host（接进页面用 testkit 的 connectHost），经测试钩子起选择器、读它的状态
 import { expect, type Page } from '@playwright/test';
 import { pickResultSchema, z, type PickOptions, type PickResult } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
@@ -26,18 +26,6 @@ export type PickerSnapshot = z.output<typeof pickerSnapshotSchema>;
  */
 export function startPickerHost(): Promise<HostProcess> {
   return startPluginsHost();
-}
-
-/** 打开测试构建的页面，把 host 接进来，等它在线；返回 host 报的 hostId。 */
-export async function connectHost(page: Page, host: HostProcess): Promise<string> {
-  await page.goto('/');
-  await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
-  const endpoint = { address: host.url, credential: host.credential, isLocal: true };
-  await page.evaluate((given) => globalThis.openatelierTest?.hosts.add(given), endpoint);
-  await expect
-    .poll(() => page.evaluate(() => globalThis.openatelierTest?.hosts.list()[0]?.state))
-    .toBe('online');
-  return host.hostId;
 }
 
 /** 经测试钩子起选择器，不等它选完：结果放在页面上，用 {@link pickResult} 取。 */
