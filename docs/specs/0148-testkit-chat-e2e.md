@@ -1,6 +1,6 @@
 # 0148 对话的端到端帮手放进 testkit
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/testkit-chat-e2e`
 
 ## 背景
@@ -17,14 +17,14 @@ agent对话框（需求 0135）和对话内容显示（需求 0139）都要写�
 
 ## 验收标准
 
-- [ ] `@openatelier/testkit/e2e` 导出：
+- [x] `@openatelier/testkit/e2e` 导出：
   - 对话测试台 `startChatBed()`、`stopChatBed(bed)`、`ChatBed`（临时环境、host、无头客户端、hostId、事先开好的项目目录），`startConversation(bed, marker, replyText)` 在 Node 这边起一个对话、等它回完，交回这个对话的 `ConversationKey`；
   - 页面上通用的 `connectHost(page, host)`、`createCard(page, tab, size)`、`cardRoot(cardId)`、`WITHOUT_SCROLLING`；
   - agent对话框上的 `openChat(page, conversation, size?)`、`chatInput`、`focusInput`、`typeAndSend`、`modelSegment`、`chatDock`、`approveOnce`。
-- [ ] `plugins/chat/e2e/chat-card.spec.ts` 删掉自己的那份，改从 testkit 导入；用例一条不少，断言不变，照样全过。
-- [ ] `tests/e2e/file-picker/picker-page.ts` 的 `connectHost` 跟 testkit 那份一模一样，删掉，引用它的文件改从 testkit 导入；这些用例照样全过。
-- [ ] testkit 的端到端帮手跟 `tests/e2e/`、插件 `e2e/` 走同样的门禁：类型检查按端到端那一组（有 Node 和 DOM），不许 Playwright 自己滚画布、按坐标操作鼠标要等页面收到；不算单测覆盖率。
-- [ ] `docs/testing.md`「测试写在哪」写明这类帮手放哪。
+- [x] `plugins/chat/e2e/chat-card.spec.ts` 删掉自己的那份，改从 testkit 导入；用例一条不少，断言不变，照样全过。
+- [x] `tests/e2e/file-picker/picker-page.ts` 的 `connectHost` 跟 testkit 那份一模一样，删掉，引用它的文件改从 testkit 导入；这些用例照样全过。
+- [x] testkit 的端到端帮手跟 `tests/e2e/`、插件 `e2e/` 走同样的门禁：类型检查按端到端那一组（有 Node 和 DOM），不许 Playwright 自己滚画布、按坐标操作鼠标要等页面收到；不算单测覆盖率。
+- [x] `docs/testing.md`「测试写在哪」写明这类帮手放哪。
 
 ## 设计
 
@@ -104,5 +104,12 @@ export function approveOnce(page: Page): Promise<void>;
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                                        | 怎么验的                                                                                                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| testkit/e2e 导出这些帮手                        | `packages/testkit/src/e2e/index.ts`；`pnpm check:unused`（knip）认得 `./e2e` 导出、没有没人用的导出                                                                 |
+| chat-card.spec.ts 改用 testkit，用例照过        | 用例改前改后都是 11 条、断言没动（`git diff` 里只有导入、删掉的帮手、`agentId` 换成 `conversation`）；Chromium 端到端 `plugins/chat/e2e` 全过                       |
+| picker-page 的 `connectHost` 删掉，引用它的照过 | `pnpm check:duplication` 没有重复；Chromium 端到端 `tests/e2e/file-picker`、`tests/e2e/file-tree`、`tests/e2e/settings`、`tests/e2e/appearance` 全过                |
+| 门禁和覆盖率                                    | `tsconfig.e2e.json` 类型检查通过（`tsconfig.client.json` 不再含它）；`.oxlintrc.json` 端到端两条门禁的 `files` 带上它，lint 通过；`vitest.config.ts` 的覆盖率排除它 |
+| testing.md 写明放哪                             | `docs/testing.md`「测试写在哪」                                                                                                                                     |
+
+另外：分支上 `pnpm check:quick` 全量通过。
