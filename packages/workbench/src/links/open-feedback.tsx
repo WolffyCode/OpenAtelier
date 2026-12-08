@@ -1,12 +1,22 @@
-import { formatMessage } from '@openatelier/sdk';
+import type { TabState, WorkbenchRuntime } from '@openatelier/client-core';
+import { formatMessage, type CanvasId, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useEffect, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import { kindTitle } from './link-display.ts';
+import { kindTitle, tabOf } from './link-display.ts';
 
 const WARN = 'warn';
+
+// 发起这次打开的页签：取它在 opens 里给这种场景写的说法
+function openerOf(
+  runtime: WorkbenchRuntime,
+  event: { readonly canvasId: CanvasId; readonly sourceTabId: TabId },
+): TabState | undefined {
+  const state = runtime.canvas(event.canvasId)?.getState();
+  return state === undefined ? undefined : tabOf(state, event.sourceTabId);
+}
 
 /**
  * 按规则打开之后整个工作台层面的提示（需求 0003）：没有卡片能显示、「选择已有」的卡不在了自动改了规则，
@@ -30,7 +40,7 @@ export function OpenFeedback(): ReactNode {
           return;
         }
         if (event.isFallback) {
-          const kind = display(kindTitle(runtime, event.kind));
+          const kind = display(kindTitle(runtime, openerOf(runtime, event), event.kind));
           showToast(formatMessage(text.existingFellBack, { kind }), WARN);
         }
         const isActiveCanvas = event.canvasId === runtime.canvasList.getState().activeCanvasId;

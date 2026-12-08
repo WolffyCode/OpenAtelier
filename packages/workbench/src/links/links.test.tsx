@@ -1,5 +1,10 @@
 import '@openatelier/ui/theme.css';
-import type { ContentTabState, WorkbenchRuntime } from '@openatelier/client-core';
+import {
+  factoryRuleOf,
+  groupCardOf,
+  type ContentTabState,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
 import {
   defineCardType,
   defineComponent,
@@ -8,6 +13,7 @@ import {
   type CardId,
   type Context,
   type ModelHandleOf,
+  type OpensDeclaration,
   type TabId,
 } from '@openatelier/sdk';
 import { webView, type ViewProps } from '@openatelier/ui';
@@ -87,8 +93,11 @@ const testLinks = {
   }),
 };
 
-// 文本页、网页：只差类型 id、名字和接哪种场景
-function pageCard(name: string, look: { readonly title: string; readonly kind: string }) {
+// 文本页、网页、相册：只差类型 id、名字、接哪种场景，相册还会打开网页
+function pageCard(
+  name: string,
+  look: { readonly title: string; readonly kind: string; readonly opens?: OpensDeclaration },
+) {
   const type = `openatelier.test/${name}`;
   const model = defineModel({
     type,
@@ -111,8 +120,14 @@ function pageCard(name: string, look: { readonly title: string; readonly kind: s
     component: defineComponent({
       model,
       views: { web: PLAIN },
-      tab: { title: (state) => state.title, icon: () => 'file-text', isDirty: () => false },
+      tab: {
+        // 直接放上画布、没打开过东西的没有标题，写卡片类型的名字
+        title: (state) => (state.title === '' ? look.title : state.title),
+        icon: () => 'file-text',
+        isDirty: () => false,
+      },
       accepts: [look.kind],
+      ...(look.opens === undefined ? {} : { opens: look.opens }),
     }),
     cardType: defineCardType({
       id: type,
@@ -127,6 +142,12 @@ function pageCard(name: string, look: { readonly title: string; readonly kind: s
 
 const testText = pageCard('text-page', { title: '文本', kind: TEXT });
 const testWeb = pageCard('web-page', { title: '网页', kind: WEB });
+// 打开的一方在 opens 里写了这种打开叫什么（需求 0152）：面板里先用它，不用接收方的名字
+const testGallery = pageCard('gallery', {
+  title: '相册',
+  kind: 'openatelier.test/photo',
+  opens: { [WEB]: { target: 'new', title: '点开网页' } },
+});
 
 async function renderLinks(): Promise<{
   runtime: WorkbenchRuntime;
@@ -167,6 +188,15 @@ function contentTab(runtime: WorkbenchRuntime, tabId: TabId): ContentTabState | 
     .cards.flatMap((card) => card.tabs)
     .find((each) => each.id === tabId);
   return tab?.kind === 'content' ? tab : undefined;
+}
+
+// 「文本、网页」出厂是一起新增后固定，开出来的卡记在画布的组上（需求 0150）
+function companionCardOf(runtime: WorkbenchRuntime, linksTab: TabId): CardId | undefined {
+  const rule = factoryRuleOf({ id: linksTab }, testLinks.component.opens ?? {}, TEXT);
+  if (rule?.target !== 'bound') {
+    return undefined;
+  }
+  return groupCardOf(activeCanvasOf(runtime).getState(), rule.group);
 }
 
 const panel = page.getByRole('dialog', { name: '联动' });
@@ -318,6 +348,48 @@ describe('联动面板', () => {
     await userEvent.keyboard('{Escape}');
   });
 
+  test('「新增后跟别的一起固定」能勾别的卡上的功能（需求 0150）：两张卡的面板显示同一组；打开方写了功能名就用它', async () => {
+    const { runtime, links, linksTab } = await renderLinks();
+    runtime.components.register(testGallery.component);
+    runtime.cardTypes.register(testGallery.cardType);
+    const gallery = await placeCard(runtime, NOTE_RECT, testGallery.cardType.id);
+    const galleryTab = cardStateOf(runtime, gallery).activeTabId;
+    await expect.poll(() => runtime.tabContent(galleryTab)?.status).toBe('ready');
+    await openPanel(links);
+    // 这张卡的在前，别的卡的在后
+    const textList = choicesOf('文本');
+    const mateNames = textList
+      .getByRole('checkbox')
+      .elements()
+      .map((each) => each.textContent);
+    expect(mateNames.at(-1)).toMatch(/相册/);
+    await textList.getByRole('checkbox', { name: /相册/ }).click();
+    await expect
+      .poll(() => contentTab(runtime, galleryTab)?.jump?.[WEB])
+      .toEqual({ target: 'bound', group: `${linksTab}#companion` });
+    await expect
+      .element(textList.getByRole('checkbox', { name: /相册/ }))
+      .toHaveAttribute('aria-checked', 'true');
+    await linkButtonOf(gallery).click();
+    const galleryChoices = choicesOf('点开网页');
+    await expect
+      .element(galleryChoices.getByRole('radio', { name: /新增后跟别的一起固定/ }))
+      .toHaveAttribute('aria-checked', 'true');
+    await expect
+      .element(galleryChoices.getByRole('checkbox', { name: /链接.*文本/ }))
+      .toHaveAttribute('aria-checked', 'true');
+    // 在这边去掉「文本」的勾：文本单独一组，相册还跟网页一起
+    await galleryChoices.getByRole('checkbox', { name: /链接.*文本/ }).click();
+    await expect
+      .element(galleryChoices.getByRole('checkbox', { name: /链接.*文本/ }))
+      .toHaveAttribute('aria-checked', 'false');
+    expect(Object.keys(contentTab(runtime, linksTab)?.jump ?? {})).toEqual([TEXT]);
+    await expect
+      .element(galleryChoices.getByRole('checkbox', { name: /链接.*网页/ }))
+      .toHaveAttribute('aria-checked', 'true');
+    expect(panel.element().textContent).not.toContain('openatelier.test/');
+  });
+
   test('整张卡按页签分段：当前页签展开，别的收起、每种功能一行写选的哪一项，点了展开', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     const { tabId } = await addTabOfType(runtime, {
@@ -386,7 +458,7 @@ describe('打开以后', () => {
   test('新开一张卡固定住，卡闪一下；停在联动按钮上画线、目标卡描边、发起页签亮小点；按住 ⌥ 画全部', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
-    const bound = contentTab(runtime, linksTab)?.bound?.companion;
+    const bound = companionCardOf(runtime, linksTab);
     expect(bound).toBeDefined();
     await expect.poll(() => document.querySelectorAll('[class*="cardFlash"]').length).toBe(1);
     const line = `[data-link-from="${linksTab}"][data-link-to="${bound}"]`;
@@ -407,7 +479,7 @@ describe('打开以后', () => {
   test('连到滚出去没画出来的卡：线照样连过去，按它在画布上的位置算（需求 0023）', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
-    const bound = contentTab(runtime, linksTab)?.bound?.companion;
+    const bound = companionCardOf(runtime, linksTab);
     if (bound === undefined) {
       throw new Error('没有开出联动的卡');
     }
@@ -426,7 +498,7 @@ describe('打开以后', () => {
   test('ctx.open.focus 切到滚出去的卡：画布滚过去、卡闪一下，跟「在画布上找到这张卡」一样（需求 0034）', async () => {
     const { runtime, linksTab } = await renderLinks();
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
-    const bound = contentTab(runtime, linksTab)?.bound?.companion;
+    const bound = companionCardOf(runtime, linksTab);
     if (bound === undefined) {
       throw new Error('没有开出联动的卡');
     }
@@ -459,7 +531,7 @@ describe('打开以后', () => {
   test('关有联动的卡先说清楚关联着谁、被谁关联；没有组件能接时提示', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
-    const bound = contentTab(runtime, linksTab)?.bound?.companion;
+    const bound = companionCardOf(runtime, linksTab);
     await cardLocator(bound ?? links)
       .getByRole('button', { name: '关闭这张卡' })
       .click();

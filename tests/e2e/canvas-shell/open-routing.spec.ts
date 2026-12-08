@@ -31,7 +31,6 @@ interface JumpTab {
   readonly id: string;
   readonly kind: string;
   readonly jump?: Readonly<Record<string, unknown>> | undefined;
-  readonly bound?: Readonly<Record<string, string>> | undefined;
 }
 
 async function openWorkbench(page: Page): Promise<WorkbenchPage> {
@@ -54,9 +53,15 @@ async function tabNamed(workbench: WorkbenchPage, tabId: string): Promise<JumpTa
   return tabs.find((tab) => tab.id === tabId);
 }
 
-/** 链接页签这一组固定住的卡；还没固定时是 `undefined`。 */
-async function boundCard(workbench: WorkbenchPage, tabId: string, group: string) {
-  return (await tabNamed(workbench, tabId))?.bound?.[group];
+/** 链接页签的这种场景现在开到哪张卡；每次新增、还没固定、固定的卡关掉了时是 `undefined`。 */
+async function targetCardOf(
+  workbench: WorkbenchPage,
+  tabId: string,
+  kind: string,
+): Promise<string | undefined> {
+  const features = await workbench.jumpFeatures();
+  const feature = features.find((each) => each.tabId === tabId && each.kind === kind);
+  return feature?.targetCardId ?? undefined;
 }
 
 /** 画布上每张卡里的页签显示的是什么（标题），链接卡除外。 */
@@ -103,8 +108,8 @@ test.describe('页签跳转规则', () => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
-    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
+    const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
     await expect(page.locator('[class*="_cardFlash_"]')).toHaveCount(1);
     const rect = await workbench.rectOf(companion);
     expect(rect).toMatchObject({ w: 8, h: 7 });
@@ -242,7 +247,7 @@ test.describe('页签跳转规则', () => {
     await expect
       .poll(() => shownTitles(workbench, links.cardId))
       .toEqual([['README.md'], ['openatelier.dev']]);
-    const textCard = await boundCard(workbench, links.tabId, 'companion');
+    const textCard = await targetCardOf(workbench, links.tabId, KIND.text);
 
     await openPanel(workbench, links.cardId);
     await choose(page, KIND.text, /一起固定/);
@@ -292,8 +297,8 @@ test.describe('页签跳转规则', () => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
-    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
+    const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
     const line = page.locator(`[data-link-from="${links.tabId}"][data-link-to="${companion}"]`);
     // 刚按规则打开过的那条先闪一下，闪完了不画
     await expect(line).toHaveAttribute('data-flash', 'true');
@@ -322,7 +327,7 @@ test.describe('页签跳转规则', () => {
     await expect
       .poll(() => shownTitles(workbench, links.cardId))
       .toEqual([['README.md', 'openatelier.dev']]);
-    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
 
     const [readmeTabId] = await workbench.tabIdsOf(companion);
     const readmeTab = workbench.tabButton(readmeTabId ?? '');
@@ -365,21 +370,26 @@ test.describe('页签跳转规则', () => {
     const links = await placeLinks(workbench);
     const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
-    const first = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
+    const first = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
 
     await workbench.dispatchCanvas('closeCard', { cardId: first, viewCol: 0 });
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).not.toBe(first);
+    // 卡一关开到的卡马上就没了（undefined），要等到新开一张、重新固定住
+    const isRepinned = async (): Promise<boolean> => {
+      const target = await targetCardOf(workbench, links.tabId, KIND.text);
+      return target !== undefined && target !== first;
+    };
+    await expect.poll(isRepinned).toBe(true);
     await expect(workbench.toast(/./)).toHaveCount(0);
-    const second = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    const second = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
 
     await workbench.dispatchCanvas('mergeCards', {
       sourceCardId: second,
       targetCardId: note.cardId,
       viewCol: 0,
     });
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBe(note.cardId);
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBe(note.cardId);
     await clickLink(workbench, links.cardId, 'openatelier.dev');
     await expect
       .poll(() => workbench.componentsOf(note.cardId))
@@ -391,7 +401,13 @@ test.describe('页签跳转规则', () => {
       to: { kind: 'card', cardId: note.cardId },
       viewCol: 0,
     });
-    await expect.poll(async () => (await tabNamed(workbench, links.tabId))?.bound).toEqual({});
+    // 再打开时不开进它自己这张：新开一张，整组改指向新卡，不提示（需求 0150）
+    await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.text, title: 'design.md' });
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).not.toBe(note.cardId);
+    const third = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
+    expect(await workbench.componentsOf(third)).toEqual([CARDS.textPage]);
+    expect(await targetCardOf(workbench, links.tabId, KIND.web)).toBe(third);
+    await expect(workbench.toast(/./)).toHaveCount(0);
   });
 
   test('同一张卡里两个链接页签各配各的；页签右键的联动设置只管它自己；恢复默认只清它改过的', async ({
@@ -423,10 +439,10 @@ test.describe('页签跳转规则', () => {
     await clickLink(workbench, links.cardId, 'README.md');
     await workbench.tabButton(links.tabId).click(WITHOUT_SCROLLING);
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
-    await expect.poll(() => boundCard(workbench, secondTabId, 'companion')).toBeDefined();
-    expect(await boundCard(workbench, links.tabId, 'companion')).not.toBe(
-      await boundCard(workbench, secondTabId, 'companion'),
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
+    await expect.poll(() => targetCardOf(workbench, secondTabId, KIND.text)).toBeDefined();
+    expect(await targetCardOf(workbench, links.tabId, KIND.text)).not.toBe(
+      await targetCardOf(workbench, secondTabId, KIND.text),
     );
   });
 
@@ -481,8 +497,8 @@ test.describe('页签跳转规则', () => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => boundCard(workbench, links.tabId, 'companion')).toBeDefined();
-    const companion = (await boundCard(workbench, links.tabId, 'companion')) ?? '';
+    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
+    const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
     const far = { col: FAR_RIGHT_COL, row: 0, w: 8, h: 7 };
     await workbench.dispatchCanvas('moveCard', { cardId: companion, rect: far });
     // 挪到这么远，画布就不画它了（需求 0023）：按模型看它到了没有

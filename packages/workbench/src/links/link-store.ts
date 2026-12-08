@@ -1,3 +1,4 @@
+import type { JumpFeature } from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
@@ -7,12 +8,6 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 export type LinkPanel =
   | { readonly kind: 'card'; readonly cardId: CardId }
   | { readonly kind: 'tab'; readonly tabId: TabId };
-
-/** 联动面板里的一项：哪个页签的哪种场景（功能）。 */
-export interface LinkRow {
-  readonly tabId: TabId;
-  readonly kind: string;
-}
 
 /** 按规则打开之后的到达提示：哪张卡、哪个页签、是不是切过去的；`at` 是 `performance.now()` 的时刻。 */
 export interface Arrival {
@@ -33,7 +28,7 @@ interface CardFlash {
 }
 
 /** 刚改过的那一项：面板里亮一下。 */
-interface RowFlash extends LinkRow {
+interface RowFlash extends JumpFeature {
   readonly at: number;
 }
 
@@ -48,16 +43,16 @@ export interface LinkUiState {
   /** 整张卡的面板里展开了哪些页签；`null` 是还没点过，按默认（当前页签）展开。 */
   readonly expandedTabIds: ReadonlySet<TabId> | null;
   /** 刚选了「新增后跟别的一起固定」、还一个都没勾：规则不变，只是先亮出多选清单。 */
-  readonly pendingTogether: LinkRow | null;
+  readonly pendingTogether: JumpFeature | null;
   readonly justSet: RowFlash | null;
   /** 正在「选择已有」：在画布上点一张卡。 */
-  readonly picking: LinkRow | null;
+  readonly picking: JumpFeature | null;
   /** 点选时鼠标停在哪张卡上：从发起的卡画一条虚线过去。 */
   readonly pickHoverCardId: CardId | null;
   /** 点选时点到了卡以外的地方，提示条晃一下；每晃一次加一。 */
   readonly pickNudges: number;
   /** 联动面板里鼠标停在哪一项：别的线变淡。 */
-  readonly focusedRow: LinkRow | null;
+  readonly focusedRow: JumpFeature | null;
   /** 联动面板里鼠标停在哪个页签那一段：卡上那个页签亮浅底。 */
   readonly hoveredSectionTabId: TabId | null;
   /** 鼠标停在哪张卡的「联动」按钮上。 */
@@ -70,13 +65,13 @@ export interface LinkUiState {
   readonly closePanel: () => void;
   /** 展开或收起一段；`shown` 是现在展开着的那些（还没点过时是默认展开的）。 */
   readonly toggleSection: (tabId: TabId, shown: ReadonlySet<TabId>) => void;
-  readonly holdTogether: (row: LinkRow | null) => void;
-  readonly markJustSet: (row: LinkRow) => void;
-  readonly startPicking: (row: LinkRow) => void;
+  readonly holdTogether: (row: JumpFeature | null) => void;
+  readonly markJustSet: (row: JumpFeature) => void;
+  readonly startPicking: (row: JumpFeature) => void;
   readonly stopPicking: () => void;
   readonly hoverPickCard: (cardId: CardId | null) => void;
   readonly nudgePicking: () => void;
-  readonly focusRow: (row: LinkRow | null) => void;
+  readonly focusRow: (row: JumpFeature | null) => void;
   readonly hoverSection: (tabId: TabId | null) => void;
   readonly hoverCard: (cardId: CardId | null) => void;
   readonly showAll: (isShowingAll: boolean) => void;

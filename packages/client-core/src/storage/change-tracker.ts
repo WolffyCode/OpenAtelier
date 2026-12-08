@@ -10,7 +10,7 @@ import {
   type QuarantineRecord,
   type WriteBatch,
 } from './records.ts';
-import type { CanvasLayout } from './repair-canvas.ts';
+import { EMPTY_CANVAS_LAYOUT, type CanvasLayout } from './repair-canvas.ts';
 import { tabStateRecordOf } from './tab-state.ts';
 
 /** 页签内容状态变化后多久写一次。 */
@@ -112,7 +112,7 @@ export class ChangeTracker {
 
   /** 一张画布的布局：打开画布时当作画布模型的参数；没有记录的画布是空的。 */
   layoutOf(canvasId: CanvasId): CanvasLayout {
-    return this.layouts.get(canvasId) ?? { scrollCol: 0, cards: [] };
+    return this.layouts.get(canvasId) ?? EMPTY_CANVAS_LAYOUT;
   }
 
   /** 一个页签存下来的原始内容；没有时是 `undefined`。 */
@@ -274,11 +274,18 @@ export class ChangeTracker {
   private handleCanvasChange(canvasId: CanvasId, next: CanvasState): void {
     const previous = this.canvasBaselines.get(canvasId);
     this.canvasBaselines.set(canvasId, next);
-    const isLayoutSame = previous?.cards === next.cards && previous.scrollCol === next.scrollCol;
+    const isLayoutSame =
+      previous?.cards === next.cards &&
+      previous.scrollCol === next.scrollCol &&
+      previous.groupCards === next.groupCards;
     if (isLayoutSame) {
       return;
     }
-    this.layouts.set(canvasId, { scrollCol: next.scrollCol, cards: next.cards });
+    this.layouts.set(canvasId, {
+      scrollCol: next.scrollCol,
+      cards: next.cards,
+      groupCards: next.groupCards,
+    });
     const remaining = contentTabIdsOf(next);
     const removed = [...contentTabIdsOf(previous)].filter((tabId) => !remaining.has(tabId));
     for (const tabId of removed) {

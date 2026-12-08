@@ -1,29 +1,26 @@
 import {
+  jumpFeaturesOf,
   linksOfCard,
-  ownRuleOf,
-  ruleOf,
   type CanvasState,
   type CardState,
   type ContentTabState,
+  type JumpFeature,
+  type JumpFeatureState,
   type JumpLink,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
-import {
-  formatMessage,
-  type DisplayText,
-  type OpensDeclaration,
-  type TabId,
-} from '@openatelier/sdk';
+import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
 import {
-  canvasKindsOf,
   choiceOf,
+  factoryChoiceOf,
+  isSameFeature,
+  mateCandidatesOf,
   mateStateOf,
-  matesOf,
   type LinkChoice,
   type MateNote,
 } from './link-choice.ts';
@@ -32,10 +29,11 @@ import {
   kindCountOf,
   kindTitle,
   opensLookupOf,
-  useKindRef,
+  tabOf,
+  useFeatureRef,
   useTabLook,
 } from './link-display.ts';
-import { useLinks, type LinkPanel, type LinkRow } from './link-store.ts';
+import { useLinks, type LinkPanel } from './link-store.ts';
 import styles from './links.module.css';
 
 type Text = ReturnType<typeof messages.pick>;
@@ -53,7 +51,6 @@ const HEAD_ICON = 14;
 const SMALL_ICON = 12;
 const TINY_ICON = 11;
 const CHECK_ICON_SIZE = 10;
-const EMPTY_OPENS: OpensDeclaration = {};
 
 const CHOICES = [
   { choice: 'new', label: 'choiceNew', hint: 'choiceNewHint' },
@@ -76,34 +73,30 @@ export interface PanelScope {
   readonly tabs: readonly ContentTabState[];
 }
 
-/** 面板里的一种功能：哪个页签、它的组件的 `opens`、哪种场景、画布状态。 */
+/** 面板里的一种功能：它所在的页签、它现在的样子，和画布上所有的功能（多选清单、出厂默认要看别的）。 */
 interface KindSpot {
   readonly tab: ContentTabState;
-  readonly opens: OpensDeclaration;
-  readonly kind: string;
+  readonly feature: JumpFeatureState;
+  readonly features: readonly JumpFeatureState[];
   readonly state: CanvasState;
 }
 
-function rowOf(spot: KindSpot): LinkRow {
-  return { tabId: spot.tab.id, kind: spot.kind };
+// 画布上一个功能在列表里的 key：页签 id 里没有空格
+function keyOf(feature: JumpFeature): string {
+  return `${feature.tabId} ${feature.kind}`;
 }
 
-function isSameRow(first: LinkRow | null, second: LinkRow): boolean {
-  return first?.tabId === second.tabId && first.kind === second.kind;
+function rowOf(spot: KindSpot): JumpFeature {
+  return { tabId: spot.feature.tabId, kind: spot.feature.kind };
 }
 
 // 刚选了「一起固定」还没勾的，面板上先显示成「一起固定」，规则还是原来的
-function useShownChoice(spot: KindSpot): LinkChoice | undefined {
+function useShownChoice(spot: KindSpot): LinkChoice {
   const pending = useLinks((state) => state.pendingTogether);
-  if (isSameRow(pending, rowOf(spot))) {
+  if (isSameFeature(pending, spot.feature)) {
     return 'together';
   }
-  return choiceOf(spot.tab, spot.opens, spot.kind);
-}
-
-// 跟它一起固定的候选：同一个页签里的别的功能（需求 0150 合进来后换成整张画布上的）
-function mateCandidatesOf(spot: KindSpot): string[] {
-  return canvasKindsOf(spot.opens).filter((kind) => kind !== spot.kind);
+  return choiceOf(spot.feature);
 }
 
 function useChoose(spot: KindSpot): (choice: LinkChoice) => void {
@@ -112,7 +105,7 @@ function useChoose(spot: KindSpot): (choice: LinkChoice) => void {
   const startPicking = useLinks((state) => state.startPicking);
   return (choice) => {
     const row = rowOf(spot);
-    const actual = choiceOf(spot.tab, spot.opens, spot.kind);
+    const actual = choiceOf(spot.feature);
     holdTogether(null);
     if (choice === 'existing') {
       startPicking(row);
@@ -144,33 +137,40 @@ function noteText(note: MateNote, context: { readonly text: Text; readonly who: 
   return formatMessage(context.text.mateWith, { who: context.who });
 }
 
-/** 多选清单的一行：页签图标和名字（那个页签有两种以上功能时后面灰字写功能名），没勾时下面写它现在是什么。 */
-function MateCheck(props: { readonly spot: KindSpot; readonly mate: string }): ReactNode {
+/**
+ * 多选清单的一行：画布上别的一个功能，写它所在页签的图标和名字（那个页签有两种以上功能时后面灰字写功能名），
+ * 没勾时下面写它现在是什么。
+ */
+function MateCheck(props: { readonly spot: KindSpot; readonly mate: JumpFeatureState }): ReactNode {
   const { spot, mate } = props;
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const display = useDisplayText();
   const actions = useLinkActions();
-  const look = useTabLook()(spot.tab);
-  const kindRef = useKindRef();
-  const { isChecked, note } = mateStateOf(spot.tab, spot.opens, { kind: spot.kind, mate });
-  const who = note?.kind === 'elsewhere' ? kindRef(spot.tab, note.with) : '';
+  const tabLook = useTabLook();
+  const featureRef = useFeatureRef(spot.state);
+  const mateTab = tabOf(spot.state, mate.tabId);
+  if (mateTab === undefined) {
+    return null;
+  }
+  const look = tabLook(mateTab);
+  const { isChecked, note } = mateStateOf(spot.feature, mate);
+  const who = note?.kind === 'elsewhere' ? featureRef(note.with) : '';
   return (
     <button
       type={PLAIN_BUTTON}
       role={CHECKBOX_ROLE}
       aria-checked={isChecked}
       className={styles.mate}
-      data-link-mate={mate}
-      onClick={() => actions.toggleMate(rowOf(spot), mate)}
+      onClick={() => actions.toggleMate(rowOf(spot), { tabId: mate.tabId, kind: mate.kind })}
     >
       <span className={styles.box}>
         {isChecked ? <Icon name={CHECK_ICON} size={CHECK_ICON_SIZE} /> : null}
       </span>
       <Icon name={look.icon} size={SMALL_ICON} />
       <span className={styles.mateTab}>{formatMessage(text.quoted, { text: look.title })}</span>
-      {hasManyKinds(runtime, spot.tab) ? (
-        <span className={styles.mateKind}>{display(kindTitle(runtime, mate))}</span>
+      {hasManyKinds(runtime, mateTab) ? (
+        <span className={styles.mateKind}>{display(kindTitle(runtime, mateTab, mate.kind))}</span>
       ) : null}
       {note === undefined ? null : (
         <span className={styles.mateNote}>{noteText(note, { text, who })}</span>
@@ -185,8 +185,8 @@ function TogetherList(props: { readonly spot: KindSpot }): ReactNode {
     <>
       <div className={styles.togetherLead}>{text.togetherLead}</div>
       <div className={styles.checklist}>
-        {mateCandidatesOf(props.spot).map((mate) => (
-          <MateCheck key={mate} spot={props.spot} mate={mate} />
+        {mateCandidatesOf(props.spot.feature, props.spot.features).map((mate) => (
+          <MateCheck key={keyOf(mate)} spot={props.spot} mate={mate} />
         ))}
       </div>
     </>
@@ -197,11 +197,10 @@ function ExistingResult(props: { readonly spot: KindSpot }): ReactNode {
   const { spot } = props;
   const text = useText(messages);
   const startPicking = useLinks((state) => state.startPicking);
-  const rule = ruleOf(spot.tab, spot.opens, spot.kind);
-  if (rule?.target !== 'existing') {
+  if (spot.feature.rule.target !== 'existing') {
     return null;
   }
-  const isLive = spot.state.cards.some((card) => card.id === rule.cardId);
+  const isLive = spot.feature.targetCardId !== null;
   return (
     <div className={styles.result}>
       <span>{isLive ? text.existingAt : text.existingGone}</span>
@@ -218,8 +217,8 @@ function ExistingResult(props: { readonly spot: KindSpot }): ReactNode {
 
 function ChoiceDetail(props: { readonly spot: KindSpot; readonly choice: LinkChoice }): ReactNode {
   const text = useText(messages);
-  const own = ownRuleOf(props.spot.tab, props.spot.kind);
-  const isAutoChanged = own?.target === 'bound' && own.autoChanged === true;
+  const { rule } = props.spot.feature;
+  const isAutoChanged = rule.target === 'bound' && rule.autoChanged === true;
   return (
     <>
       {props.choice === 'together' ? <TogetherList spot={props.spot} /> : null}
@@ -244,8 +243,9 @@ function ChoiceOption(props: {
   const text = useText(messages);
   const choose = useChoose(spot);
   const isOn = props.shown === option.choice;
-  const isOff = option.choice === 'together' && mateCandidatesOf(spot).length === 0;
-  const isFactory = choiceOf({}, spot.opens, spot.kind) === option.choice;
+  const isOff =
+    option.choice === 'together' && mateCandidatesOf(spot.feature, spot.features).length === 0;
+  const isFactory = factoryChoiceOf(spot.feature, spot.features) === option.choice;
   const hint = isOff ? text.choiceTogetherNone : text[option.hint];
   return (
     <div className={styles.option} data-on={isOn} data-off={isOff}>
@@ -280,17 +280,13 @@ function KindChoices(props: { readonly spot: KindSpot; readonly isNamed: boolean
   const justSet = useLinks((state) => state.justSet);
   const focusRow = useLinks((state) => state.focusRow);
   const shown = useShownChoice(spot);
-  if (shown === undefined) {
-    return null;
-  }
-  const row = rowOf(spot);
-  const title = display(kindTitle(runtime, spot.kind));
+  const title = display(kindTitle(runtime, spot.tab, spot.feature.kind));
   return (
     <div
       className={styles.kind}
-      data-link-row={spot.kind}
-      data-just-set={isSameRow(justSet, row)}
-      onPointerEnter={() => focusRow(row)}
+      data-link-row={spot.feature.kind}
+      data-just-set={isSameFeature(justSet, spot.feature)}
+      onPointerEnter={() => focusRow(rowOf(spot))}
     >
       {props.isNamed ? <div className={styles.kindName}>{title}</div> : null}
       <div role={RADIOGROUP_ROLE} aria-label={title} className={styles.options}>
@@ -308,15 +304,15 @@ function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const display = useDisplayText();
-  const kindRef = useKindRef();
+  const featureRef = useFeatureRef(spot.state);
   const shown = useShownChoice(spot);
   const option = CHOICES.find((each) => each.choice === shown);
   if (option === undefined) {
     return null;
   }
-  const mates = matesOf(spot.tab, spot.opens, spot.kind);
+  const { mates } = spot.feature;
   const [firstMate] = mates;
-  const who = firstMate === undefined ? '' : kindRef(spot.tab, firstMate);
+  const who = firstMate === undefined ? '' : featureRef(firstMate);
   const summaryTemplate = mates.length > 1 ? text.summaryWithMany : text.summaryWith;
   const label =
     firstMate === undefined
@@ -326,7 +322,9 @@ function KindSummary(props: { readonly spot: KindSpot; readonly isNamed: boolean
     <span className={styles.summaryRow}>
       {props.isNamed ? (
         <span className={styles.summaryName}>
-          {formatMessage(text.kindLabel, { kind: display(kindTitle(runtime, spot.kind)) })}
+          {formatMessage(text.kindLabel, {
+            kind: display(kindTitle(runtime, spot.tab, spot.feature.kind)),
+          })}
         </span>
       ) : null}
       <span>{label}</span>
@@ -342,6 +340,8 @@ function componentNameOf(runtime: WorkbenchRuntime, componentId: string): Displa
 interface SectionProps {
   readonly tab: ContentTabState;
   readonly scope: PanelScope;
+  /** 画布上所有的功能（需求 0150）：这一段列自己的，多选清单列别的。 */
+  readonly features: readonly JumpFeatureState[];
   readonly isOpen: boolean;
   readonly onToggle: () => void;
 }
@@ -404,12 +404,13 @@ function SectionHead(props: SectionProps): ReactNode {
 
 /** 一个页签一段：展开时每种功能一组单选项，收起时每种功能一行写选的是哪一项。 */
 function TabSection(props: SectionProps): ReactNode {
-  const { tab, scope, isOpen } = props;
+  const { tab, scope, features, isOpen } = props;
   const { runtime } = useWorkbench();
   const hoverSection = useLinks((state) => state.hoverSection);
-  const opens = runtime.components.get(tab.component)?.opens ?? EMPTY_OPENS;
   const isNamed = hasManyKinds(runtime, tab);
-  const spots = canvasKindsOf(opens).map((kind) => ({ tab, opens, kind, state: scope.state }));
+  const spots = features
+    .filter((feature) => feature.tabId === tab.id)
+    .map((feature) => ({ tab, feature, features, state: scope.state }));
   return (
     <section
       className={styles.section}
@@ -422,13 +423,13 @@ function TabSection(props: SectionProps): ReactNode {
       {isOpen ? (
         <div className={styles.kinds}>
           {spots.map((spot) => (
-            <KindChoices key={spot.kind} spot={spot} isNamed={isNamed} />
+            <KindChoices key={spot.feature.kind} spot={spot} isNamed={isNamed} />
           ))}
         </div>
       ) : (
         <button type={PLAIN_BUTTON} className={styles.summary} onClick={props.onToggle}>
           {spots.map((spot) => (
-            <KindSummary key={spot.kind} spot={spot} isNamed={isNamed} />
+            <KindSummary key={spot.feature.kind} spot={spot} isNamed={isNamed} />
           ))}
         </button>
       )}
@@ -443,15 +444,13 @@ function IncomingRow(props: { readonly link: JumpLink; readonly state: CanvasSta
   const display = useDisplayText();
   const actions = useLinkActions();
   const look = useTabLook();
-  const source = props.state.cards
-    .flatMap((card) => card.tabs)
-    .find((tab) => tab.id === link.fromTabId);
+  const source = tabOf(props.state, link.fromTabId);
   if (source === undefined) {
     return null;
   }
   const { title, icon } = look(source);
   const kinds = link.kinds
-    .map((kind) => formatMessage(text.quoted, { text: display(kindTitle(runtime, kind)) }))
+    .map((kind) => formatMessage(text.quoted, { text: display(kindTitle(runtime, source, kind)) }))
     .join(text.listSeparator);
   return (
     <div className={styles.incomingRow}>
@@ -507,6 +506,8 @@ export function PanelSections(props: { readonly scope: PanelScope }): ReactNode 
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const look = useTabLook();
+  const opensOf = useMemo(() => opensLookupOf(runtime), [runtime]);
+  const features = useMemo(() => jumpFeaturesOf(scope.state, opensOf), [scope.state, opensOf]);
   const expandedTabIds = useLinks((state) => state.expandedTabIds);
   const toggleSection = useLinks((state) => state.toggleSection);
   const isTabPanel = scope.panel.kind === 'tab';
@@ -530,6 +531,7 @@ export function PanelSections(props: { readonly scope: PanelScope }): ReactNode 
           key={tab.id}
           tab={tab}
           scope={scope}
+          features={features}
           isOpen={isTabPanel || shown.has(tab.id)}
           onToggle={() => toggleSection(tab.id, shown)}
         />

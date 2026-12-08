@@ -11,7 +11,7 @@ import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
 import type { messages } from '../messages.ts';
 import type { ConfirmRequest } from '../ui-store.ts';
 import { linkColor } from './link-colors.ts';
-import { cardTitle, kindTitle, opensLookupOf } from './link-display.ts';
+import { cardTitle, kindTitle, opensLookupOf, tabOf } from './link-display.ts';
 
 /** 算关卡确认要用的东西。 */
 export interface LinkedCloseInput {
@@ -27,12 +27,10 @@ export interface LinkedCloseInput {
 function rowsOf(input: LinkedCloseInput, links: readonly JumpLink[], isOutgoing: boolean) {
   const { runtime, state, text, display } = input;
   return links.map((link) => {
+    const sourceTab = tabOf(state, link.fromTabId);
     const kinds = link.kinds
-      .map((kind) => display(kindTitle(runtime, kind)))
+      .map((kind) => display(kindTitle(runtime, sourceTab, kind)))
       .join(text.listSeparator);
-    const sourceTab = state.cards
-      .flatMap((card) => card.tabs)
-      .find((tab) => tab.id === link.fromTabId);
     const tab =
       sourceTab === undefined
         ? ''

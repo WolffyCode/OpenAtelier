@@ -1,6 +1,7 @@
-import { AGENT_SCENE } from '@openatelier/sdk';
+import { AGENT_SCENE, resolveText } from '@openatelier/sdk';
 import { hasIcon } from '@openatelier/ui';
 import { describe, expect, test } from 'vitest';
+import { treeMessages } from '../../i18n/tree-messages.ts';
 import manifest from '../../plugin.json' with { type: 'json' };
 import { cardTypes, components } from './components.ts';
 
@@ -10,7 +11,15 @@ const TREE_ICON = 'list-tree';
 describe('agent对话树打开对话', () => {
   test('声明会打开核心定义的「对话」场景，出厂默认进同一张固定住的卡', () => {
     const [tree] = components;
-    expect(tree?.opens).toEqual({ [AGENT_SCENE]: { target: 'bound' } });
+    expect(tree?.opens).toEqual({
+      [AGENT_SCENE]: { target: 'bound', title: treeMessages.ref('openConversationScene') },
+    });
+  });
+
+  test('联动设置、画布连线里这一项叫「点开对话」，英文 Open conversation（需求 0152）', () => {
+    const title = treeMessages.ref('openConversationScene');
+    expect(resolveText(title, 'zh-CN')).toBe('点开对话');
+    expect(resolveText(title, 'en')).toBe('Open conversation');
   });
 });
 

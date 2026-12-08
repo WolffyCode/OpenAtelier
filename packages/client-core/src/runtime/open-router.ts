@@ -89,7 +89,7 @@ export class OpenRouter {
     }
     const sourceTab = requireContentTab(canvas.getState(), source.tabId);
     const opens = this.host.components.get(sourceTab.component)?.opens ?? {};
-    const factory = factoryRuleOf(opens, kind);
+    const factory = factoryRuleOf(sourceTab, opens, kind);
     if (factory === undefined) {
       return this.rejectRule(about, sourceTab.component, opens);
     }

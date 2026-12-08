@@ -1,4 +1,4 @@
-import type { CanvasState, CardState } from '@openatelier/client-core';
+import type { CanvasState, CardState, JumpFeature } from '@openatelier/client-core';
 import { formatMessage, type CardId, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
@@ -8,10 +8,10 @@ import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
 import { linkColor } from './link-colors.ts';
-import { kindTitle, opensLookupOf, useKindRef } from './link-display.ts';
+import { kindTitle, opensLookupOf, tabOf, useFeatureRef } from './link-display.ts';
 import { drawingOf, NOTHING, signatureOf, type Drawing } from './link-drawing.ts';
 import type { AreaBox } from './link-geometry.ts';
-import { useLinks, type Arrival, type LinkRow, type LinkUiState } from './link-store.ts';
+import { useLinks, type Arrival, type LinkUiState } from './link-store.ts';
 import { linkViewsOf, panelTabIds, type LinkView } from './link-views.ts';
 import styles from './links.module.css';
 import { useFrameLoop } from './use-frame-loop.ts';
@@ -100,22 +100,26 @@ function Lines(props: { readonly drawing: Drawing }): ReactNode {
   );
 }
 
-function Labels(props: { readonly drawing: Drawing }): ReactNode {
+function Labels(props: { readonly drawing: Drawing; readonly state: CanvasState }): ReactNode {
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const display = useDisplayText();
   return props.drawing.lines
     .filter(({ view }) => !view.isDim)
-    .map(({ key, view, shape }) => (
-      <span
-        key={key}
-        className={styles.label}
-        style={{ left: shape.label.x, top: shape.label.y, color: linkColor(view.colorSlot) }}
-      >
-        <Icon name={LINK_ICON} size={LABEL_ICON_SIZE} />
-        {view.kinds.map((kind) => display(kindTitle(runtime, kind))).join(text.listSeparator)}
-      </span>
-    ));
+    .map(({ key, view, shape }) => {
+      const opener = tabOf(props.state, view.fromTabId);
+      const names = view.kinds.map((kind) => display(kindTitle(runtime, opener, kind)));
+      return (
+        <span
+          key={key}
+          className={styles.label}
+          style={{ left: shape.label.x, top: shape.label.y, color: linkColor(view.colorSlot) }}
+        >
+          <Icon name={LINK_ICON} size={LABEL_ICON_SIZE} />
+          {names.join(text.listSeparator)}
+        </span>
+      );
+    });
 }
 
 // 新开的卡闪一下；进了已有的卡，新页签亮一下；已经开着的，页签亮一下并提示「已开着 · 切过来了」
@@ -147,7 +151,7 @@ function ArrivalMarks(props: { readonly drawing: Drawing; readonly arrival: Arri
 
 function PickTargets(props: {
   readonly drawing: Drawing;
-  readonly picking: LinkRow;
+  readonly picking: JumpFeature;
   readonly state: CanvasState;
 }): ReactNode {
   const text = useText(messages);
@@ -259,7 +263,7 @@ export function LinkLayer(props: { readonly state: CanvasState }): ReactNode {
     <div className={styles.layer} aria-hidden={picking === null}>
       <PanelMarks drawing={drawing} marks={marks} />
       <Lines drawing={drawing} />
-      {ui.panel === null && picking === null ? <Labels drawing={drawing} /> : null}
+      {ui.panel === null && picking === null ? <Labels drawing={drawing} state={state} /> : null}
       {arrival === null ? null : <ArrivalMarks drawing={drawing} arrival={arrival} />}
       {flash === null ? null : <FlashMark drawing={drawing} cardId={flash.cardId} at={flash.at} />}
       {picking === null ? null : <PickTargets drawing={drawing} picking={picking} state={state} />}
@@ -326,18 +330,15 @@ function useLinkDrawing(
  * 「选择已有」点选时底部的提示条：给谁选、点哪里，「取消」和 Esc。点到卡以外的地方它晃一下（`pickNudges` 每加一晃一次）。
  */
 export function PickBar(props: {
-  readonly picking: LinkRow;
+  readonly picking: JumpFeature;
   readonly state: CanvasState;
 }): ReactNode {
   const { picking } = props;
   const text = useText(messages);
-  const kindRef = useKindRef();
+  const featureRef = useFeatureRef(props.state);
   const nudges = useLinks((state) => state.pickNudges);
   const stopPicking = useLinks((state) => state.stopPicking);
-  const tab = props.state.cards
-    .flatMap((card) => card.tabs)
-    .find((each) => each.id === picking.tabId);
-  if (tab === undefined) {
+  if (tabOf(props.state, picking.tabId) === undefined) {
     return null;
   }
   return (
@@ -350,7 +351,7 @@ export function PickBar(props: {
     >
       <Icon name={PICK_ICON} size={PICK_BAR_ICON_SIZE} />
       <span className={styles.pickText}>
-        {formatMessage(text.pickFor, { who: kindRef(tab, picking.kind) })}
+        {formatMessage(text.pickFor, { who: featureRef(picking) })}
       </span>
       <span className={styles.pickHow}>{text.pickHow}</span>
       <button type={PLAIN_BUTTON} className={styles.pickCancel} onClick={stopPicking}>

@@ -15,7 +15,7 @@ const OTHER_CANVAS = canvasIdSchema.parse('canvas_b');
 const TAB = tabIdSchema.parse('tab_a');
 
 function canvasRecord(name: string): CanvasRecord {
-  return { id: CANVAS, name, icon: 'code', scrollCol: 0, cards: [] };
+  return { id: CANVAS, name, icon: 'code', scrollCol: 0, cards: [], groupCards: {} };
 }
 
 function tabRecord(text: string, canvasId = CANVAS): TabStateRecord {

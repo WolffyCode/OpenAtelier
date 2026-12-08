@@ -74,6 +74,7 @@ test.describe('英文环境', () => {
       'Text',
       'Web page',
       'Agent conversation tree',
+      'Agent chat box',
       'Files',
     ]);
     await workbench.clickGridTile(grid.getByRole('button', { name: 'Note', exact: true }));
