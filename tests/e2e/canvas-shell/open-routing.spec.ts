@@ -331,7 +331,12 @@ test.describe('页签跳转规则', () => {
 
     await workbench.dispatchCanvas('closeCard', { cardId: first, viewCol: 0 });
     await clickLink(workbench, links.cardId, 'README.md');
-    await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).not.toBe(first);
+    // 卡一关开到的卡马上就没了（undefined），要等到新开一张、重新固定住
+    const isRepinned = async (): Promise<boolean> => {
+      const target = await targetCardOf(workbench, links.tabId, KIND.text);
+      return target !== undefined && target !== first;
+    };
+    await expect.poll(isRepinned).toBe(true);
     await expect(workbench.toast(/./)).toHaveCount(0);
     const second = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
 
