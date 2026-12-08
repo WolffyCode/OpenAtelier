@@ -38,26 +38,40 @@
   }
 }
 
+/*
+ * 卡窄时：鼠标停上去或者键盘走进来（:focus-visible）才展开；鼠标点了一句跳过去，焦点留在那条上，不算，挪开就收回。
+ * 展开晚 120 毫秒，鼠标从卡边上划过不会闪一下；收回不等
+ */
 @container chat (width < 812px) {
-  .outline:is(:hover, :focus-within) {
+  .outline {
+    --expand-delay: 120ms;
+  }
+
+  .outline:is(:hover, :has(:focus-visible)) {
     width: 40px;
   }
 
   /* 展开时一条条垫上卡片底色，连成贴着左边缘的一块 */
-  .outline:is(:hover, :focus-within) .slot {
+  .outline:is(:hover, :has(:focus-visible)) .slot {
     background: var(--oa-island);
+    transition-delay: var(--expand-delay);
   }
 
-  .outline:is(:hover, :focus-within) .slot:first-child {
+  .outline:is(:hover, :has(:focus-visible)) .slot:first-child {
     border-top-right-radius: 8px;
   }
 
-  .outline:is(:hover, :focus-within) .slot:last-child {
+  .outline:is(:hover, :has(:focus-visible)) .slot:last-child {
     border-bottom-right-radius: 8px;
   }
 
+  /* 横条变宽也晚一点，跟底色一起出来；跟着鼠标鼓起来的那几条（宽、高）不等 */
+  .outline:is(:hover, :has(:focus-visible)) .slot i {
+    transition-delay: 0s, 0s, 0s, var(--expand-delay);
+  }
+
   /* 收着时横条只留四分之一宽：平常 2.5px，正在看的那句 4.5px */
-  .outline:not(:hover, :focus-within) .slot i {
+  .outline:not(:hover, :has(:focus-visible)) .slot i {
     transform: scaleX(0.25);
   }
 }
@@ -87,6 +101,8 @@
   top: 50%;
   left: 40px;
   width: 270px;
+  /* 卡很窄时不伸出卡的右边：左边让出 40px，右边留 16px */
+  max-width: calc(100cqw - 56px);
   padding: 8px 12px;
   border: 1px solid var(--oa-menu-border);
   border-radius: 10px;
