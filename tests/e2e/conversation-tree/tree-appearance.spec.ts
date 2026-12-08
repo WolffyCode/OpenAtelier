@@ -1,0 +1,203 @@
+// agent对话树跟着外观走（需求 0126）：浅色主题下树上没有写死的颜色，界面字号最小、最大时树上的字不被切。
+// 假 host 摆对话，每个场景用外观探针查这一张树卡
+import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
+import { expect, test, type Page } from '@playwright/test';
+import {
+  clippedTextsOf,
+  DEFAULT_UI_FONT_SIZE,
+  expectAppearance,
+  LARGEST_UI_FONT_SIZE,
+  LIGHT_THEME_ID,
+  SMALLEST_UI_FONT_SIZE,
+  strayColorsOf,
+} from '../appearance/token-probes.ts';
+import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { writeConfigFile } from '../settings/config-files.ts';
+import {
+  conversationKeyOf,
+  hoursAgo,
+  makeFolder,
+  projectKeyOf,
+  putConversation,
+  TreePage,
+  type TreeCard,
+} from './tree-page.ts';
+
+test.use({ locale: 'zh-CN' });
+
+const MISSING_FOLDER = '/no/such/folder';
+const TREE_CARD = 'openatelier.agent-tree/tree';
+const TREE_RECT = { col: 0, row: 0, w: 8, h: 16 };
+const SEARCH_TEXT = '对话';
+const LIST_SCENE = '列表、选中、悬停';
+
+let fakeHost: FakeAgentsHost;
+
+test.beforeAll(async () => {
+  fakeHost = await startFakeAgentsHost();
+});
+
+test.afterAll(async () => {
+  await fakeHost?.stop();
+});
+
+/** 摆好一个样子后调它：场景名，和只查这张树卡用的选择器。 */
+type Inspect = (scene: string, root: string) => Promise<void>;
+
+/** 摆一棵有各种状态的树：两个项目，在跑、要输入、出错、跑完没看、看过的对话，一个归档了的；置顶一个。 */
+async function seedTree(workbench: TreePage, tree: TreeCard) {
+  const repo = await workbench.addProject(tree, await makeFolder(fakeHost, 'repo'));
+  await workbench.addProject(tree, await makeFolder(fakeHost, 'notes'));
+  const running = await putConversation(fakeHost, repo, { title: '在跑的', status: 'running' });
+  const asking = await putConversation(fakeHost, repo, {
+    title: '要输入的',
+    requiresAttention: true,
+    attentionReason: 'permission',
+  });
+  await putConversation(fakeHost, repo, {
+    title: '出错了的对话',
+    requiresAttention: true,
+    attentionReason: 'error',
+  });
+  await putConversation(fakeHost, repo, {
+    title: '跑完没看',
+    requiresAttention: true,
+    attentionReason: 'finished',
+  });
+  const done = await putConversation(fakeHost, repo, { title: '看过的对话', minutesAgo: 90 });
+  await putConversation(fakeHost, repo, { title: '归档了的', archivedAt: hoursAgo(2) });
+  await workbench.dispatchTab(tree.tabId, 'setPinned', {
+    hostId: fakeHost.hostId,
+    agentId: asking.id,
+    isPinned: true,
+  });
+  const keyOf = (agent: { readonly id: string }): string =>
+    conversationKeyOf(fakeHost.hostId, agent.id);
+  await expect(workbench.row(tree, keyOf(done))).toBeVisible();
+  return { repo, running, done, keyOf };
+}
+
+/** 一个个摆出树的样子，每摆好一个调一次 `inspect`。 */
+async function visitTreeScenes(page: Page, inspect: Inspect): Promise<void> {
+  const workbench = new TreePage(page);
+  await workbench.open();
+  // 字号最大时也要整棵树一屏装下：悬停、查切字都不滚
+  const { cardId, tabId } = await workbench.placeCard(TREE_CARD, TREE_RECT);
+  const card = workbench.card(cardId);
+  const tree: TreeCard = { cardId, tabId, card, body: card.getByRole('tree') };
+  const root = `[data-card-id="${cardId}"]`;
+  const inspectTree = (scene: string): Promise<void> => inspect(scene, root);
+  await fakeHost.control.setServiceStatus('agents', { available: false, reason: 'starting' });
+  try {
+    await workbench.connect(fakeHost);
+    await expect(tree.card.getByRole('status')).toBeVisible();
+    await inspectTree('启动中');
+  } finally {
+    await fakeHost.control.setServiceStatus('agents', { available: true });
+  }
+  const { repo, running, done, keyOf } = await seedTree(workbench, tree);
+  await workbench.row(tree, keyOf(done)).hover(WITHOUT_SCROLLING);
+  await tree.card.getByRole('button', { name: '归档', exact: true }).hover(WITHOUT_SCROLLING);
+  await inspectTree(LIST_SCENE);
+  await visitTreeModes({ workbench, tree, seeded: { repo, keyOf, running, done } }, inspectTree);
+  fakeHost.cut();
+  try {
+    await expect(tree.card.getByRole('alert')).toBeVisible();
+    await inspectTree('连不上');
+  } finally {
+    fakeHost.restore();
+  }
+}
+
+/** 树换成别的样子：改名框、选择模式、搜索、已归档视图，顶上的提示，底下的确认条和撤销条。 */
+async function visitTreeModes(
+  scene: {
+    readonly workbench: TreePage;
+    readonly tree: TreeCard;
+    readonly seeded: Awaited<ReturnType<typeof seedTree>>;
+  },
+  inspect: (scene: string) => Promise<void>,
+): Promise<void> {
+  const { workbench, tree, seeded } = scene;
+  const { repo, running, done, keyOf } = seeded;
+  const doneRef = { hostId: fakeHost.hostId, agentId: done.id };
+  await workbench.dispatchTab(tree.tabId, 'startRename', doneRef);
+  await inspect('改名框');
+  await workbench.dispatchTab(tree.tabId, 'cancelRename', {});
+  await workbench.dispatchTab(tree.tabId, 'startSelection', { key: keyOf(done) });
+  await inspect('选择模式');
+  await workbench.dispatchTab(tree.tabId, 'exitSelection', {});
+  await workbench.dispatchTab(tree.tabId, 'openSearch', {});
+  await workbench.dispatchTab(tree.tabId, 'setSearchQuery', { query: SEARCH_TEXT });
+  await inspect('搜索');
+  await workbench.dispatchTab(tree.tabId, 'closeSearch', {});
+  await workbench.dispatchTab(tree.tabId, 'openArchived', { scope: projectKeyOf(repo) });
+  await inspect('已归档视图');
+  await workbench.dispatchTab(tree.tabId, 'closeArchived', {});
+  await workbench.dispatchTab(tree.tabId, 'addProject', { path: MISSING_FOLDER });
+  await expect(tree.card.getByRole('alert')).toBeVisible();
+  await inspect('顶上的提示');
+  await workbench.dispatchTab(tree.tabId, 'dismissNotice', {});
+  await workbench.dispatchTab(tree.tabId, 'archiveConversation', {
+    hostId: fakeHost.hostId,
+    agentId: running.id,
+  });
+  await expect(tree.card.getByRole('alertdialog')).toBeVisible();
+  await inspect('停止并归档的确认');
+  await workbench.dispatchTab(tree.tabId, 'cancelArchive', {});
+  await workbench.dispatchTab(tree.tabId, 'archiveConversation', doneRef);
+  await expect(tree.card.getByRole('button', { name: '撤销' })).toBeVisible();
+  await inspect('归档后的撤销');
+}
+
+test('浅色：agent对话树各个样子的颜色都来自主题令牌，没有写死的（需求 0126）', async ({ page }) => {
+  await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
+  const findings: string[] = [];
+  await visitTreeScenes(page, async (scene, root) => {
+    await expectAppearance(page, { scheme: 'light', uiFontSize: DEFAULT_UI_FONT_SIZE });
+    findings.push(...(await strayColorsOf(page, root)).map((finding) => `${scene}：${finding}`));
+  });
+  expect(findings).toEqual([]);
+});
+
+// 行高按外观的 --oa-row 少 2 像素（默认字号下是效果稿的 28），行尾时间用最小一档字号
+const ROW_INSET_PX = 2;
+
+/** 一行对话的高度、行尾时间的字号，和外观令牌给的值，都是像素。 */
+function sizesOf(page: Page, root: string) {
+  return page.evaluate((rootSelector) => {
+    const tokens = getComputedStyle(document.documentElement);
+    const row = document.querySelector(`${rootSelector} [data-kind="conversation"]`);
+    // 第一行是置顶的那个，没被悬停，行尾是时间（CSS Modules 的类名带 hash，按前缀找）
+    const time = row?.querySelector('[class*="_meta_"]') ?? null;
+    return {
+      row: row?.getBoundingClientRect().height ?? 0,
+      rowToken: Number.parseFloat(tokens.getPropertyValue('--oa-row')),
+      time: time === null ? 0 : Number.parseFloat(getComputedStyle(time).fontSize),
+      smallestText: Number.parseFloat(tokens.getPropertyValue('--oa-text-xs')),
+    };
+  }, root);
+}
+
+for (const uiFontSize of [SMALLEST_UI_FONT_SIZE, LARGEST_UI_FONT_SIZE]) {
+  test(`界面字号 ${uiFontSize}：agent对话树的行高、小字跟着外观，各个样子里的字都不被切（需求 0126）`, async ({
+    page,
+  }) => {
+    await writeConfigFile(
+      fakeHost,
+      'appearance',
+      JSON.stringify({ theme: LIGHT_THEME_ID, uiFontSize }),
+    );
+    const findings: string[] = [];
+    await visitTreeScenes(page, async (scene, root) => {
+      await expectAppearance(page, { scheme: 'light', uiFontSize });
+      findings.push(...(await clippedTextsOf(page, root)).map((finding) => `${scene}：${finding}`));
+      if (scene === LIST_SCENE) {
+        const sizes = await sizesOf(page, root);
+        expect(sizes.row).toBe(sizes.rowToken - ROW_INSET_PX);
+        expect(sizes.time).toBe(sizes.smallestText);
+      }
+    });
+    expect(findings).toEqual([]);
+  });
+}

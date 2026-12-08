@@ -1,5 +1,5 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, IconButton, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, IconButton, useText } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { keyActionOf, SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
@@ -146,7 +146,7 @@ export function SearchResults(props: {
     <div role={LISTBOX_ROLE} aria-label={text.search}>
       {result.groups.map((group) => (
         <div key={group.key}>
-          <div className={joinClassNames(styles.groupHeader)}>
+          <div className={styles.groupHeader}>
             {group.name === null ? (
               text.chats
             ) : (
