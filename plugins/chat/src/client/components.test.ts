@@ -31,7 +31,7 @@ async function startDraft() {
   return { model, conversations };
 }
 
-describe('对话卡的页签', () => {
+describe('agent对话框的页签', () => {
   test('能接打开对话的场景，身份就是 { hostId, agentId }：同一个对话再打开时外壳认得出已经开着', async () => {
     expect(chat?.accepts).toEqual([AGENT_SCENE]);
     // 分叉出来的新对话也按这个场景开

@@ -11,7 +11,7 @@ const NOT_ALLOWED = 'none';
 
 type DragHandler = (event: DragEvent<HTMLElement>) => void;
 
-/** 放到对话卡上的那几个拖放事件，和现在是不是正拖着文件停在卡上。 */
+/** 放到 agent对话框上的那几个拖放事件，和现在是不是正拖着文件停在卡上。 */
 export interface FileDrop {
   readonly isOver: boolean;
   readonly handlers: {
@@ -23,7 +23,7 @@ export interface FileDrop {
 }
 
 /**
- * 把文件拖进对话卡（照内部引擎的客户端，整块对话区都能放）：松开时读成 base64 交出去。拖的是文字不管，照浏览器原来的样子。
+ * 把文件拖进 agent对话框（照内部引擎的客户端，整块对话区都能放）：松开时读成 base64 交出去。拖的是文字不管，照浏览器原来的样子。
  * 输入框不能用时显示不能放、松开也不收；能放的时候一律拦下来，不让浏览器（Mac 客户端里是整个窗口）去打开这个文件。
  */
 export function useFileDrop(

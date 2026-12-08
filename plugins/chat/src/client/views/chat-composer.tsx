@@ -134,7 +134,7 @@ const STOP_SIZE = 12;
 const PLAIN_BUTTON = 'button';
 const STEER = 'steer';
 const QUEUE = 'queue';
-// 对话卡声明的「排队」快捷键的 id（components.ts）
+// agent对话框声明的「排队」快捷键的 id（components.ts）
 const QUEUE_SHORTCUT = 'queue';
 // 控件按它找到输入框，量还剩多宽
 const INPUT_BOX = { 'data-chat-input': '' };
@@ -436,7 +436,7 @@ export function ChatComposer(props: ComposerProps): ReactNode {
     draft.clearForSend();
     props.onSend(whileRunning);
   };
-  // ⌃↩：运行中排到这一轮之后，没在跑时就是发；焦点在对话卡里哪儿都算（需求 0045）
+  // ⌃↩：运行中排到这一轮之后，没在跑时就是发；焦点在 agent对话框里哪儿都算（需求 0045）
   const { isRunning } = props;
   useShortcut(QUEUE_SHORTCUT, props.isDisabled ? undefined : () => send(isRunning ? QUEUE : STEER));
   const inputRef = useRef<HTMLTextAreaElement>(null);

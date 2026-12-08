@@ -4,11 +4,11 @@
   "id": "openatelier.chat",
   "version": "0.0.0",
   "name": {
-    "zh-CN": "对话",
-    "en": "Chat"
+    "zh-CN": "agent对话框",
+    "en": "Agent chat box"
   },
   "description": {
-    "zh-CN": "对话卡：看回复、发消息、批准请求",
+    "zh-CN": "看回复、发消息、批准请求",
     "en": "Read replies, send messages, approve requests"
   },
   "icon": "messages-square",

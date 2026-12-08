@@ -23,7 +23,7 @@ function connectionOf(patch: Partial<HostConnectionInfo> = {}): HostConnectionIn
   };
 }
 
-describe('对话卡顶上那一条', () => {
+describe('agent对话框顶上那一条', () => {
   test('连接层：还没登记、在连是连接中；断了带下次重试的时刻；被拒', () => {
     expect(chatBannerOf(undefined, undefined)).toEqual({ kind: 'connecting' });
     expect(chatBannerOf(connectionOf({ state: 'connecting' }), undefined)).toEqual({

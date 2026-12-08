@@ -31,7 +31,7 @@ import {
 } from '@openatelier/sdk';
 import { agentOf, FORKED_AGENT_ID, TEST_HOME, TEST_HOST } from './chat-test-data.ts';
 
-// 对话卡模型单测用的假服务：只做对话卡用到的那几样，记下调用，状态由测试推
+// agent对话框模型单测用的假服务：只做 agent对话框用到的那几样，记下调用，状态由测试推
 
 type AgentMethods = (typeof agentsContract)['methods'];
 type AgentMethod = keyof AgentMethods;
@@ -56,7 +56,7 @@ export const QUEUED = {
 };
 
 function notUsed(name: string): never {
-  throw new Error(`对话卡的单测用不到 ${name}`);
+  throw new Error(`agent对话框的单测用不到 ${name}`);
 }
 
 /** 假的命令表：一条管会话的，两条 skill。 */
@@ -253,7 +253,7 @@ function staticList(agents: readonly Agent[]): AgentListLease {
   };
 }
 
-// 对话卡的测试用不到的那几样：调到就报错
+// agent对话框的测试用不到的那几样：调到就报错
 const UNUSED_CONVERSATION_METHODS = {
   createDraft: () => notUsed('conversations.createDraft'),
 } satisfies Partial<SharedConversations>;

@@ -1,7 +1,7 @@
 import type { Conversation, HostConnectionInfo } from '@openatelier/sdk';
 
 /**
- * 对话卡顶上那一条：连接层（连接中、连不上、被拒）、服务层（对话服务启动中、出了问题）、对话层（不在了）。
+ * agent对话框顶上那一条：连接层（连接中、连不上、被拒）、服务层（对话服务启动中、出了问题）、对话层（不在了）。
  * 没事时为 `null`。界面不出现「引擎」二字，用户不需要知道里面有个引擎。
  */
 export type ChatBanner =

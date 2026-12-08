@@ -36,7 +36,7 @@ async function startChat(conversation = conversationOf({ agent: agentOf() })) {
   return { model, conversations, callsTo };
 }
 
-describe('对话卡上直接改这个对话', () => {
+describe('agent对话框上直接改这个对话', () => {
   test('改名：开输入框、交去掉空白的标题、收起；空的不交；取消就收起', async () => {
     const { model, callsTo } = await startChat();
     await model.dispatch('startRename', {});

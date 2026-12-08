@@ -371,7 +371,7 @@ function TopBars(props: {
 }
 
 /**
- * 对话卡：顶上的横幅、时间线（还没发过时是一句标题）、要你处理的请求、输入区。空对话时标题和输入区在正中间，
+ * agent对话框：顶上的横幅、时间线（还没发过时是一句标题）、要你处理的请求、输入区。空对话时标题和输入区在正中间，
  * 发出第一条后输入区滑到底部，从头到尾是同一个输入框。
  */
 export function ChatView(props: ViewProps<ChatHandle>): ReactNode {

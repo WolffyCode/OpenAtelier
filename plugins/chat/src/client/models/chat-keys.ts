@@ -16,11 +16,11 @@ export interface ComposerKeyInput {
 }
 
 /**
- * 对话卡声明的「排队」的默认键（需求 0045）：运行中排到这一轮之后，没在跑时就是发。内部引擎用 ⌘↩，那是外壳的全屏键。
+ * agent对话框声明的「排队」的默认键（需求 0045）：运行中排到这一轮之后，没在跑时就是发。内部引擎用 ⌘↩，那是外壳的全屏键。
  */
 export const QUEUE_SHORTCUT_KEYS = ['Ctrl+Enter'] as const;
 
-/** 对话卡声明的「选模型」的默认键：打开选模型的弹层，停在模型那一栏。 */
+/** agent对话框声明的「选模型」的默认键：打开选模型的弹层，停在模型那一栏。 */
 export const PICK_MODEL_SHORTCUT_KEYS = ['Mod+/'] as const;
 
 const ENTER = 'Enter';
@@ -48,14 +48,14 @@ function escapeAction(input: ComposerKeyInput): ComposerKeyAction {
 
 /**
  * 输入框自己的按键表，照内部引擎的输入框：↩ 发（运行中是插话），Esc 先关弹层、再停止、最后离开输入框，
- * 输入框空着按 ↑ 翻出上一条发过的。运行中排队是对话卡声明的快捷键（{@link QUEUE_SHORTCUT_KEYS}），不在这里。
+ * 输入框空着按 ↑ 翻出上一条发过的。运行中排队是 agent对话框声明的快捷键（{@link QUEUE_SHORTCUT_KEYS}），不在这里。
  */
 export function composerKeyAction(input: ComposerKeyInput): ComposerKeyAction {
   if (input.isComposing) {
     return null;
   }
   const modifiers = modifiersOf(input);
-  // ⇧↩ 是换行、⌘↩ 是外壳的全屏键、⌃↩ 是对话卡声明的快捷键（排队），都不拦
+  // ⇧↩ 是换行、⌘↩ 是外壳的全屏键、⌃↩ 是 agent对话框声明的快捷键（排队），都不拦
   if (input.key === ENTER) {
     return modifiers === NO_MODIFIER ? 'send' : null;
   }

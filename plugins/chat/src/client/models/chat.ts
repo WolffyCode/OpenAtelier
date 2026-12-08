@@ -58,7 +58,7 @@ import {
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
 import { errorTextOf } from './error-text.ts';
 
-/** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
+/** agent对话框的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
 
 const paramsSchema = z.object({ hostId: hostIdSchema, agentId: agentIdSchema });
 
@@ -73,7 +73,7 @@ const persistedSchema = z.object({
 
 type ChatPersisted = z.output<typeof persistedSchema>;
 
-/** 对话卡的状态。对话数据都来自共享的 `ctx.conversations`，这里只是它此刻的样子。 */
+/** agent对话框的状态。对话数据都来自共享的 `ctx.conversations`，这里只是它此刻的样子。 */
 export interface ChatState {
   readonly key: ConversationKey;
   /** 共享的对话数据；拿到之前为 `undefined`。 */
@@ -115,7 +115,7 @@ const emptyOutput = z.object({});
 const requestRef = { requestId: z.string().min(1) };
 
 const CHAT_COMMANDS = {
-  // 目标就是对话卡的 params；对话卡一项提示都不认
+  // 目标就是 agent对话框的 params；agent对话框一项提示都不认
   reveal: revealCommandOf(
     paramsSchema,
     '打开到这个对话时外壳调它：新对话要把焦点放进输入框，已有的对话打开就显示最新的',
@@ -260,7 +260,7 @@ function isUserMessage(item: ConversationItem): item is UserMessageItem {
  * 草稿还没选 CLI 时，按「上次用的」补上：CLI 列表和对话列表都到了才补，补过就不再动。
  * 改的是共享的草稿，几处打开看到同一份。
  *
- * 位置不补：对话树上每个入口都已经说清这个草稿放不放项目（顶上「新对话」、⇧⌘O、「对话」分区里新建的不放，
+ * 位置不补：agent对话树上每个入口都已经说清这个草稿放不放项目（顶上「新对话」、⇧⌘O、「对话」分区里新建的不放，
  * 项目行上新建的放进那个项目），`workspaceId` 是 `null` 就是「这次明确不放项目」，补上反而是替用户改主意。
  */
 function fillDraftDefaults(ctx: Context, state: ChatState): void {
@@ -596,7 +596,7 @@ function initialChatState(
 }
 
 /**
- * 对话卡：新对话和已有对话是同一张卡。建好时拿一份摘要引用（页签标题、状态点看不见时也跟着变），看得见时换成
+ * agent对话框：新对话和已有对话是同一张卡。建好时拿一份摘要引用（页签标题、状态点看不见时也跟着变），看得见时换成
  * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」。
  */
 export const chatModel = defineModel({
