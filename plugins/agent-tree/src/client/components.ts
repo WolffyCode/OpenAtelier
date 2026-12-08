@@ -12,7 +12,7 @@ import { archivedHeaderOf } from './models/tree-archived.ts';
 import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
 import { ConversationTreeView } from './views/tree-view.tsx';
 
-const TREE_ICON = 'messages-square';
+const TREE_ICON = 'list-tree';
 const TREE_SIZE = { w: 6, h: 14 };
 
 function hasProjects(state: TreeState): boolean {
