@@ -1,9 +1,6 @@
+import { commandRisksOf } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { treeModel } from './tree.ts';
-
-function risksOf(commands: Record<string, { readonly risk: string }>): Record<string, string> {
-  return Object.fromEntries(Object.entries(commands).map(([name, spec]) => [name, spec.risk]));
-}
 
 // 风险按「只读窗口里做了、没存下来，用户会不会以为丢了东西」定（技术方案 9.4、需求 0122）：只动怎么看的（收起展开、选中、
 // 搜索、选择模式、已归档视图、在访达中显示、关提示、流程里的取消）是 read；开卡、经后台改对话、改这棵树的项目和置顶是 safe。
@@ -11,7 +8,7 @@ function risksOf(commands: Record<string, { readonly risk: string }>): Record<st
 const EXPECTED_RISKS = [
   {
     name: '对话树',
-    commands: treeModel.commands,
+    model: treeModel,
     risks: {
       setCollapsed: 'read',
       setProjectsCollapsed: 'read',
@@ -58,8 +55,8 @@ const EXPECTED_RISKS = [
 describe('对话树的命令风险（需求 0123）', () => {
   test.each(EXPECTED_RISKS)(
     '$name：每条命令的风险——只动怎么看的 read，开卡、经后台改对话、改项目和置顶的 safe',
-    ({ commands, risks }) => {
-      expect(risksOf(commands)).toEqual(risks);
+    ({ model, risks }) => {
+      expect(commandRisksOf(model)).toEqual(risks);
     },
   );
 });
