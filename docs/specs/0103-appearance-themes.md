@@ -88,6 +88,7 @@
 | 分类   | 卡片类型 9 色 `card-*`、文件类型 6 色 `file-*` 和压在上面的字 `on-file`                                                                                                                                                                         |
 | 代码   | `code-fg`、`code-line-number`、`syntax-comment`、`-string`、`-number`、`-keyword`、`-type`、`-function`、`-property`、`-tag`、`diff-added`、`diff-removed`                                                                                      |
 | 数据图 | `chart-1`～`chart-6` 数据图的系列色，按先后给各列（需求 0143 加的，主题可以不给）                                                                                                                                                               |
+| 装饰光 | `glow-1`～`glow-3` 装饰用的绿、蓝、紫三色（空对话的光团、大标题的渐变、连线和输入框的光圈），`glow-spark` 光里最亮的点（需求 0149 加的，主题可以不给）                                                                                          |
 | 阴影   | `shadow-pop`、`shadow-float`（在主题的 `shadows` 里）                                                                                                                                                                                           |
 
 原来写死 `#3574f0` 的三种用途分开：菜单高亮用 `select`，未读点、右键对着的那圈线用 `project`，主按钮用 `accent`。浅色的菜单高亮是淡蓝底深色字，所以有 `on-select`。
