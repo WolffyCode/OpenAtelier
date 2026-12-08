@@ -35,6 +35,9 @@ import { createStorageFaults } from './storage/test-storage.ts';
 import { installTestHook } from './test-hook.ts';
 
 const TALLY = 'openatelier.test/tally';
+const LINKS = 'alice.test-cards/links';
+const TEXT_KIND = 'alice.test-cards/text';
+const WEB_KIND = 'alice.test-cards/web';
 const HOST_ID = hostIdSchema.parse('host-test');
 const HOME = '/data/tester';
 
@@ -182,6 +185,21 @@ describe('测试钩子', () => {
       hook.dispatchCanvas('scrollTo', { col: 1 }, 'canvas_missing'),
     ).resolves.toBeUndefined();
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
+  });
+
+  test('jumpFeatures 读每种场景现在怎么跳、开到哪张卡：出厂一组的两种开进同一张（需求 0150）', async () => {
+    const { hook } = await setUp();
+    const { tabId } = await hook.createCard(LINKS, { col: 0, row: 0 });
+    await vi.waitFor(() => expect(hook.tab(tabId)?.status).toBe('ready'));
+    const targetOf = (kind: string) =>
+      hook.jumpFeatures()?.find((each) => each.tabId === tabId && each.kind === kind)?.targetCardId;
+    expect(targetOf(TEXT_KIND)).toBeNull();
+    await hook.dispatchTab(tabId, 'open', { kind: TEXT_KIND, title: 'README.md' });
+    const opened = hook.canvas()?.cards.find((card) => card.tabs.every((tab) => tab.id !== tabId));
+    expect(opened).toBeDefined();
+    expect(targetOf(TEXT_KIND)).toBe(opened?.id);
+    expect(targetOf(WEB_KIND)).toBe(opened?.id);
+    expect(hook.jumpFeatures('canvas_missing')).toEqual(hook.jumpFeatures());
   });
 
   test('设置夹具页签平时停着，「组件」里是空的；钩子列出页面上的插件和状态（需求 0106）', async () => {

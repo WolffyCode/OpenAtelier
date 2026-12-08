@@ -113,7 +113,7 @@ async function openReady(name: string): Promise<WorkbenchStorage> {
 }
 
 function canvasOf(name: string): CanvasRecord {
-  return { id: createCanvasId(), name, icon: 'square', scrollCol: 0, cards: [] };
+  return { id: createCanvasId(), name, icon: 'square', scrollCol: 0, cards: [], groupCards: {} };
 }
 
 function tabStateOf(canvasId: CanvasId, text: string): TabStateRecord {

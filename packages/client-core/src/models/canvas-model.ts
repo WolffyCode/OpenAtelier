@@ -210,10 +210,10 @@ export const canvasModel = defineModel({
       risk: 'safe',
     },
     setJumpRules: {
-      input: tabTarget.extend({ jump: jumpRulesSchema }),
+      input: z.object({ rules: z.record(z.string(), jumpRulesSchema) }),
       output: nothing,
       describe:
-        '把一个页签自己改的跳转规则整套换成 jump（只含跟出厂默认不一样的）；恢复出厂默认就是换成空的；固定住的卡不动',
+        '把几个页签自己改的跳转规则各自整套换掉：rules 是页签 id → 那个页签的规则（只含跟出厂默认不一样的）；恢复出厂默认就是换成空的；组固定住的卡不动；有一个不对就一个都不改',
       visibility: 'public',
       risk: 'safe',
     },

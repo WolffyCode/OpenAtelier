@@ -63,7 +63,7 @@ export type { SetCardStatusInput, TabDestination, ViewColumn } from './models/ca
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
   BLANK_CARD_SIZE,
-  boundCardsSchema,
+  groupCardsSchema,
   cardsBesides,
   isOnGrid,
   jumpRuleSchema,
@@ -106,18 +106,23 @@ export {
   linksOfCard,
   type CardLinks,
   type JumpLink,
-  type OpensLookup,
 } from './routing/jump-links.ts';
 export {
-  boundCardIdOf,
   boundGroupsOf,
   colorSlotOf,
+  declaredOpenOf,
   factoryRuleOf,
+  groupCardOf,
+  jumpFeaturesOf,
   ownRuleOf,
   ruleOf,
   rulesForChoice,
   rulesForSameCard,
+  type JumpFeature,
+  type JumpFeatureState,
+  type JumpRuleChanges,
   type JumpRules,
+  type OpensLookup,
   type SameCardToggle,
   type TargetChoice,
 } from './routing/jump-rules.ts';

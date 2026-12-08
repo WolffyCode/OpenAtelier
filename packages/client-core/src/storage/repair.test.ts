@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { GRID_ROWS } from '@openatelier/sdk';
 import { canvasIdSchema, isTabId } from '../ids.ts';
 import type { StoredSnapshot } from './records.ts';
-import { tabIdsOf } from './repair-canvas.ts';
+import { EMPTY_CANVAS_LAYOUT, tabIdsOf } from './repair-canvas.ts';
 import { repairWorkbench, type RepairContext } from './repair.ts';
 
 const CONTEXT: RepairContext = {
@@ -252,9 +252,7 @@ describe('坏数据的修复', () => {
     expect(card?.tabs).toEqual([goodTab]);
     expect(card).toMatchObject({ status: 'normal', rect: { col: 0, row: 0 } });
     expect(
-      tabIdsOf(
-        repaired.layouts.get(canvasIdSchema.parse('canvas_a')) ?? { scrollCol: 0, cards: [] },
-      ),
+      tabIdsOf(repaired.layouts.get(canvasIdSchema.parse('canvas_a')) ?? EMPTY_CANVAS_LAYOUT),
     ).toEqual(['tab_good']);
     expect(repaired.repairs.quarantine).toHaveLength(1);
   });
@@ -269,5 +267,29 @@ describe('坏数据的修复', () => {
       { id: 'tab_tidied', ...NOTE, alias: '字'.repeat(60) },
       { id: 'tab_broken', ...NOTE },
     ]);
+  });
+
+  test('组固定住的卡（需求 0150）：读回来，指向不在的卡的去掉；以前没有这一项的照样干净；写坏了当没固定过、记一笔', () => {
+    const stored = {
+      ...canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })]),
+      groupCards: { 'tab_a#companion': 'card_a', group_gone: 'card_gone' },
+    };
+    const repaired = repairWorkbench(snapshotOf([stored]), CONTEXT);
+    expect(repaired.layouts.get(canvasIdSchema.parse('canvas_a'))?.groupCards).toEqual({
+      'tab_a#companion': 'card_a',
+    });
+    const old = repairWorkbench(
+      snapshotOf([canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })])]),
+      CONTEXT,
+    );
+    expect(old.isClean).toBe(true);
+    expect(old.layouts.get(canvasIdSchema.parse('canvas_a'))?.groupCards).toEqual({});
+    const broken = {
+      ...canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })]),
+      groupCards: ['card_a'],
+    };
+    const repairedBroken = repairWorkbench(snapshotOf([broken]), CONTEXT);
+    expect(repairedBroken.isClean).toBe(false);
+    expect(repairedBroken.layouts.get(canvasIdSchema.parse('canvas_a'))?.groupCards).toEqual({});
   });
 });

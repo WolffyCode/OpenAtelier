@@ -1,27 +1,60 @@
-import type { CardId, OpenDefault, OpensDeclaration } from '@openatelier/sdk';
+import type { CardId, OpenDefault, OpensDeclaration, TabId } from '@openatelier/sdk';
 import { createGroupId } from '../ids.ts';
-import type { ContentTabState, JumpRule } from '../models/canvas-state.ts';
+import type { CanvasState, CardState, ContentTabState, JumpRule } from '../models/canvas-state.ts';
 
-// 页签跳转规则的纯逻辑（需求 0003）：取规则、只存跟出厂默认不一样的、联动设置里的单选和「同一张」多选
+// 页签跳转规则的纯逻辑（需求 0003、0150）：取规则、只存跟出厂默认不一样的、联动设置里的单选和「一起固定」的勾选。
+// 规则存在页签上（场景 → 规则），「新增后固定」的组和组固定住的卡是整张画布一份：组里的功能可以在不同页签、不同卡上
 
-/** 页签上跟跳转有关的两样：自己改过的规则、固定住的目标卡。 */
-export type JumpHolder = Pick<ContentTabState, 'jump' | 'bound'>;
+/** 页签上跟跳转有关的：它是哪个页签、自己改过的规则。 */
+export type JumpHolder = Pick<ContentTabState, 'id' | 'jump'>;
 
 /** 一个页签自己改过的那套规则：场景 → 规则。 */
 export type JumpRules = Readonly<Record<string, JumpRule>>;
 
-/** 联动设置里给一种场景选的目标：每次新增、新增后固定、选择已有（指定的卡）。 */
-export type TargetChoice =
-  | { readonly kind: string; readonly target: 'new' | 'bound' }
-  | { readonly kind: string; readonly target: 'existing'; readonly cardId: CardId };
+/** 按组件 id 取它的 `opens`；组件没登记时返回 `undefined`。 */
+export type OpensLookup = (componentId: string) => OpensDeclaration | undefined;
 
-/** 「同一张」多选里，在 `kind` 那一行勾上或去掉 `mate`。 */
-export interface SameCardToggle {
+/** 画布上的一个功能：哪个页签的哪种场景。 */
+export interface JumpFeature {
+  readonly tabId: TabId;
   readonly kind: string;
-  readonly mate: string;
-  /** 画布上还在的卡：判断哪一组已经有固定住的卡。 */
-  readonly liveCardIds: ReadonlySet<CardId>;
 }
+
+/** 一个功能现在的样子，给联动面板读。 */
+export interface JumpFeatureState extends JumpFeature {
+  /** 功能所在的卡。 */
+  readonly cardId: CardId;
+  /** 现在用的规则：自己改过的 → 出厂默认。 */
+  readonly rule: JumpRule;
+  /** 出厂默认。 */
+  readonly factory: JumpRule;
+  /** 这个功能自己改过规则。 */
+  readonly isChanged: boolean;
+  /** 同组的别的功能，按画布上的顺序；不是「新增后固定」、或者组里只有它时是空的。 */
+  readonly mates: readonly JumpFeature[];
+  /**
+   * 现在开到哪张卡：组固定住的、「选择已有」指定的，卡还在才算；每次新增、还没固定的是 `null`。「选择已有」指的卡
+   * 已经关掉时也是 `null`（`rule` 还是那条，面板靠这两样说「原来选的卡已经关掉了」）。
+   */
+  readonly targetCardId: CardId | null;
+}
+
+/** 改规则交回的：要改的页签 → 它改完以后自己的那一套规则（只含跟出厂默认不一样的）；整份交给 `setJumpRules`。 */
+export type JumpRuleChanges = Readonly<Record<TabId, JumpRules>>;
+
+/** 联动设置里给一个功能选的目标：每次新增、新增后固定（单独一组）、选择已有（指定的卡）。 */
+export type TargetChoice = JumpFeature &
+  ({ readonly target: 'new' | 'bound' } | { readonly target: 'existing'; readonly cardId: CardId });
+
+/** 「新增后跟别的一起固定」的勾选：`isTogether` 为真是把 `mate` 并进 `feature` 那组，假是把它拿出去单独一组。 */
+export interface SameCardToggle {
+  readonly feature: JumpFeature;
+  readonly mate: JumpFeature;
+  readonly isTogether: boolean;
+}
+
+// 出厂组 id 前面带上页签 id，两个同类页签的出厂组才不会撞在一起；页签 id 里没有这个字符，前缀就分得开
+const FACTORY_GROUP_SEPARATOR = '#';
 
 // 规则表是普通对象，场景 id 来自插件：只认自己的键，不读到原型上的东西
 function ownValue<Value>(
@@ -37,10 +70,14 @@ export function declaredOpenOf(opens: OpensDeclaration, kind: string): OpenDefau
 }
 
 /**
- * 出厂默认换成画布上的规则：「新增后固定」没写组的，组 id 就是场景 id。没声明过这种场景、声明的是设置里用的跳转时
- * 返回 `undefined`。
+ * 出厂默认换成画布上的规则：「新增后固定」的组 id 是「页签 id + 声明的组名」，没写组名的用场景 id（需求 0150）。
+ * 没声明过这种场景、声明的是设置里用的跳转时返回 `undefined`。
  */
-export function factoryRuleOf(opens: OpensDeclaration, kind: string): JumpRule | undefined {
+export function factoryRuleOf(
+  tab: Pick<ContentTabState, 'id'>,
+  opens: OpensDeclaration,
+  kind: string,
+): JumpRule | undefined {
   const declared = declaredOpenOf(opens, kind);
   if (declared === undefined || declared.target === 'next') {
     return undefined;
@@ -48,17 +85,13 @@ export function factoryRuleOf(opens: OpensDeclaration, kind: string): JumpRule |
   if (declared.target === 'new') {
     return { target: 'new' };
   }
-  return { target: 'bound', group: declared.group ?? kind };
+  const name = declared.group ?? kind;
+  return { target: 'bound', group: `${tab.id}${FACTORY_GROUP_SEPARATOR}${name}` };
 }
 
 /** 页签自己给这种场景改过的规则；没改过（用出厂默认）时返回 `undefined`。 */
 export function ownRuleOf(tab: JumpHolder, kind: string): JumpRule | undefined {
   return ownValue(tab.jump, kind);
-}
-
-/** 页签这一组固定住的卡；还没固定过时返回 `undefined`。卡可能已经被关掉了，用之前要查它还在不在。 */
-export function boundCardIdOf(tab: JumpHolder, group: string): CardId | undefined {
-  return ownValue(tab.bound, group);
 }
 
 /** 页签对这种场景现在用的规则：自己改过的 → 出厂默认。 */
@@ -67,7 +100,20 @@ export function ruleOf(
   opens: OpensDeclaration,
   kind: string,
 ): JumpRule | undefined {
-  return ownRuleOf(tab, kind) ?? factoryRuleOf(opens, kind);
+  return ownRuleOf(tab, kind) ?? factoryRuleOf(tab, opens, kind);
+}
+
+/** 这一组固定住的卡；还没固定过、固定的卡已经不在了时返回 `undefined`。 */
+export function groupCardOf(state: CanvasState, group: string): CardId | undefined {
+  const cardId = ownValue(state.groupCards, group);
+  return cardId !== undefined && state.cards.some((card) => card.id === cardId)
+    ? cardId
+    : undefined;
+}
+
+// 不是「新增后固定」的功能没有组，也就没有固定住的卡
+function hasGroupCard(state: CanvasState, group: string | undefined): boolean {
+  return group !== undefined && groupCardOf(state, group) !== undefined;
 }
 
 function isSameRule(first: JumpRule, second: JumpRule): boolean {
@@ -86,13 +132,13 @@ export function rulesWith(tab: JumpHolder, opens: OpensDeclaration, changes: Jum
   const merged: JumpRules = { ...tab.jump, ...changes };
   return Object.fromEntries(
     Object.entries(merged).filter(([kind, rule]) => {
-      const factory = factoryRuleOf(opens, kind);
+      const factory = factoryRuleOf(tab, opens, kind);
       return factory === undefined || !isSameRule(rule, factory);
     }),
   );
 }
 
-/** 页签上「新增后固定」的各组：组 id → 组里的场景，都按 `opens` 声明的顺序。 */
+/** 一个页签里「新增后固定」的各组：组 id → 这个页签里组里的场景，都按 `opens` 声明的顺序。 */
 export function boundGroupsOf(tab: JumpHolder, opens: OpensDeclaration): Map<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const kind of Object.keys(opens)) {
@@ -104,20 +150,7 @@ export function boundGroupsOf(tab: JumpHolder, opens: OpensDeclaration): Map<str
   return groups;
 }
 
-/** 这种场景现在指向哪张卡：「新增后固定」固定住的、「选择已有」指定的；每次新增、还没固定过的没有。 */
-export function targetCardOf(
-  tab: JumpHolder,
-  opens: OpensDeclaration,
-  kind: string,
-): CardId | undefined {
-  const rule = ruleOf(tab, opens, kind);
-  if (rule?.target === 'bound') {
-    return boundCardIdOf(tab, rule.group);
-  }
-  return rule?.target === 'existing' ? rule.cardId : undefined;
-}
-
-/** 线和组的颜色：按 `opens` 声明的顺序，第几种取调色板的第几色；同组的取组里第一种的。 */
+/** 线和组的颜色：按 `opens` 声明的顺序，第几种取调色板的第几色；这个页签里同组的取组里第一种的。 */
 export function colorSlotOf(tab: JumpHolder, opens: OpensDeclaration, kind: string): number {
   const rule = ruleOf(tab, opens, kind);
   const members = rule?.target === 'bound' ? boundGroupsOf(tab, opens).get(rule.group) : undefined;
@@ -125,96 +158,203 @@ export function colorSlotOf(tab: JumpHolder, opens: OpensDeclaration, kind: stri
   return Object.keys(opens).indexOf(leader);
 }
 
-function assertDeclared(opens: OpensDeclaration, kinds: readonly string[]): void {
-  const undeclared = kinds.find((kind) => factoryRuleOf(opens, kind) === undefined);
-  if (undeclared !== undefined) {
-    throw new Error(`这个页签的组件没声明会打开 ${undeclared}`);
-  }
+/** 画布上的一个功能和它所在的页签、卡、组件的 `opens`、现在用的规则。 */
+interface PlacedFeature {
+  readonly card: CardState;
+  readonly tab: ContentTabState;
+  readonly opens: OpensDeclaration;
+  readonly kind: string;
+  readonly rule: JumpRule;
+  readonly factory: JumpRule;
 }
 
-// 单独一组：出厂那一组现在没人用就回出厂那组（「改过」跟着消失），否则新起一组
-function soloGroupOf(tab: JumpHolder, opens: OpensDeclaration, kind: string): string {
-  const factory = factoryRuleOf(opens, kind);
-  if (factory?.target !== 'bound' || boundGroupsOf(tab, opens).has(factory.group)) {
+// 画布上每个功能：按卡、页签、opens 声明的顺序；组件没登记、设置里用的跳转不算
+function placedFeaturesOf(state: CanvasState, opensOf: OpensLookup): PlacedFeature[] {
+  return state.cards.flatMap((card) =>
+    card.tabs.flatMap((tab) => {
+      const opens = tab.kind === 'content' ? opensOf(tab.component) : undefined;
+      if (tab.kind !== 'content' || opens === undefined) {
+        return [];
+      }
+      return Object.keys(opens).flatMap((kind) => {
+        const factory = factoryRuleOf(tab, opens, kind);
+        if (factory === undefined) {
+          return [];
+        }
+        return [{ card, tab, opens, kind, rule: ownRuleOf(tab, kind) ?? factory, factory }];
+      });
+    }),
+  );
+}
+
+function groupOf(placed: PlacedFeature): string | undefined {
+  return placed.rule.target === 'bound' ? placed.rule.group : undefined;
+}
+
+// 组 id → 组里的功能，按画布上的顺序
+function groupMembersOf(features: readonly PlacedFeature[]): Map<string, PlacedFeature[]> {
+  const groups = new Map<string, PlacedFeature[]>();
+  for (const placed of features) {
+    const group = groupOf(placed);
+    if (group !== undefined) {
+      groups.set(group, [...(groups.get(group) ?? []), placed]);
+    }
+  }
+  return groups;
+}
+
+function targetCardIdOf(state: CanvasState, rule: JumpRule): CardId | null {
+  if (rule.target === 'bound') {
+    return groupCardOf(state, rule.group) ?? null;
+  }
+  const isLive = rule.target === 'existing' && state.cards.some((card) => card.id === rule.cardId);
+  return isLive ? rule.cardId : null;
+}
+
+/**
+ * 画布上所有的功能现在的样子（需求 0150）：按卡的顺序、卡里页签的顺序、组件声明场景的顺序；只列画布上用的
+ * （出厂默认是每次新增、新增后固定的），组件没登记的页签不列。
+ */
+export function jumpFeaturesOf(state: CanvasState, opensOf: OpensLookup): JumpFeatureState[] {
+  const features = placedFeaturesOf(state, opensOf);
+  const groups = groupMembersOf(features);
+  return features.map((placed) => {
+    const group = groupOf(placed);
+    const members = group === undefined ? [] : (groups.get(group) ?? []);
+    return {
+      tabId: placed.tab.id,
+      kind: placed.kind,
+      cardId: placed.card.id,
+      rule: placed.rule,
+      factory: placed.factory,
+      isChanged: ownRuleOf(placed.tab, placed.kind) !== undefined,
+      mates: members
+        .filter((member) => member !== placed)
+        .map((member) => ({ tabId: member.tab.id, kind: member.kind })),
+      targetCardId: targetCardIdOf(state, placed.rule),
+    };
+  });
+}
+
+function requireFeature(features: readonly PlacedFeature[], feature: JumpFeature): PlacedFeature {
+  const placed = features.find(
+    (each) => each.tab.id === feature.tabId && each.kind === feature.kind,
+  );
+  if (placed === undefined) {
+    throw new Error(`画布上没有页签 ${feature.tabId} 打开 ${feature.kind} 的功能`);
+  }
+  return placed;
+}
+
+// 单独一组：出厂那组现在没别人用就回出厂那组（「改过」跟着消失），否则新起一组
+function soloGroupOf(features: readonly PlacedFeature[], placed: PlacedFeature): string {
+  const { factory } = placed;
+  if (factory.target !== 'bound') {
     return createGroupId();
   }
-  return factory.group;
+  const isFactoryGroupTaken = features.some(
+    (other) => other !== placed && groupOf(other) === factory.group,
+  );
+  return isFactoryGroupTaken ? createGroupId() : factory.group;
+}
+
+// 几个功能都改成同一条规则，按页签合成每个页签改完以后的那一套
+function changesFor(movers: readonly PlacedFeature[], rule: JumpRule): JumpRuleChanges {
+  const byTab = new Map<TabId, { placed: PlacedFeature; changes: Record<string, JumpRule> }>();
+  for (const mover of movers) {
+    const entry = byTab.get(mover.tab.id) ?? { placed: mover, changes: {} };
+    entry.changes[mover.kind] = rule;
+    byTab.set(mover.tab.id, entry);
+  }
+  return Object.fromEntries(
+    [...byTab].map(([tabId, { placed, changes }]) => [
+      tabId,
+      rulesWith(placed.tab, placed.opens, changes),
+    ]),
+  );
 }
 
 /**
- * 联动设置里给一种场景选了目标，算出页签自己改的那一套。改成「新增后固定」时单独一组；
- * 选的就是现在的目标时组不变，只去掉「自动改的」标记。
- * @throws 这种场景没在 `opens` 里声明过时
+ * 联动设置里给一个功能选了目标（每次新增、新增后固定、选择已有），算出要改的页签。改成「新增后固定」时单独一组：
+ * 它已经单独一组时组不变（固定住的卡也不动），只去掉「自动改的」标记；原来跟别的一起固定的，拿出来单独一组，下次新开。
+ * 选的就是现在的样子时交回 `{}`。
+ * @throws 画布上没有这个功能时
  */
 export function rulesForChoice(
-  tab: JumpHolder,
-  opens: OpensDeclaration,
+  state: CanvasState,
+  opensOf: OpensLookup,
   choice: TargetChoice,
-): JumpRules {
-  assertDeclared(opens, [choice.kind]);
-  const current = ruleOf(tab, opens, choice.kind);
+): JumpRuleChanges {
+  const features = placedFeaturesOf(state, opensOf);
+  const placed = requireFeature(features, choice);
+  const rule = chosenRuleOf(features, placed, choice);
+  return isSameRule(rule, placed.rule) ? {} : changesFor([placed], rule);
+}
+
+function chosenRuleOf(
+  features: readonly PlacedFeature[],
+  placed: PlacedFeature,
+  choice: TargetChoice,
+): JumpRule {
   if (choice.target === 'existing') {
-    return rulesWith(tab, opens, {
-      [choice.kind]: { target: 'existing', cardId: choice.cardId },
-    });
+    return { target: 'existing', cardId: choice.cardId };
   }
   if (choice.target === 'new') {
-    return rulesWith(tab, opens, { [choice.kind]: { target: 'new' } });
+    return { target: 'new' };
   }
-  const group = current?.target === 'bound' ? current.group : soloGroupOf(tab, opens, choice.kind);
-  return rulesWith(tab, opens, { [choice.kind]: { target: 'bound', group } });
+  const group = groupOf(placed);
+  const hasMates =
+    group !== undefined && features.some((other) => other !== placed && groupOf(other) === group);
+  const keptGroup = group !== undefined && !hasMates ? group : undefined;
+  return { target: 'bound', group: keptGroup ?? soloGroupOf(features, placed) };
 }
 
-function hasLiveBoundCard(
-  tab: JumpHolder,
-  group: string,
-  liveCardIds: ReadonlySet<CardId>,
-): boolean {
-  const cardId = boundCardIdOf(tab, group);
-  return cardId !== undefined && liveCardIds.has(cardId);
-}
-
-// 勾上：mate 并进 kind 的组；mate 那组只有它自己、有固定住的卡，而 kind 的组还没有，就整组改用 mate 的组
+// 勾上：mate 并进 feature 那组。feature 还不是「新增后固定」的，先单独成组；mate 那组只有它自己、有固定住的卡，
+// 而 feature 那组还没有，就整组改用 mate 的组、沿用它的卡；两边都有，用 feature 的
 function rulesForJoining(
-  tab: JumpHolder,
-  opens: OpensDeclaration,
-  join: SameCardToggle & { readonly group: string; readonly mateGroup: string },
-): JumpRules {
-  const groups = boundGroupsOf(tab, opens);
-  const isMateAlone = groups.get(join.mateGroup)?.length === 1;
-  const shouldKeepMateCard =
-    isMateAlone &&
-    !hasLiveBoundCard(tab, join.group, join.liveCardIds) &&
-    hasLiveBoundCard(tab, join.mateGroup, join.liveCardIds);
-  const movers = shouldKeepMateCard ? (groups.get(join.group) ?? []) : [join.mate];
-  const group = shouldKeepMateCard ? join.mateGroup : join.group;
-  const changes = Object.fromEntries(
-    movers.map((member): [string, JumpRule] => [member, { target: 'bound', group }]),
-  );
-  return rulesWith(tab, opens, changes);
+  state: CanvasState,
+  features: readonly PlacedFeature[],
+  pair: { readonly feature: PlacedFeature; readonly mate: PlacedFeature },
+): JumpRuleChanges {
+  const groups = groupMembersOf(features);
+  const featureGroup = groupOf(pair.feature);
+  const mateGroup = groupOf(pair.mate);
+  const featureMembers =
+    featureGroup === undefined ? [pair.feature] : (groups.get(featureGroup) ?? []);
+  const isMateAlone = mateGroup !== undefined && groups.get(mateGroup)?.length === 1;
+  const canTakeMateCard = isMateAlone && hasGroupCard(state, mateGroup);
+  if (canTakeMateCard && !hasGroupCard(state, featureGroup)) {
+    return changesFor(featureMembers, { target: 'bound', group: mateGroup });
+  }
+  const group = featureGroup ?? soloGroupOf(features, pair.feature);
+  const movers = featureGroup === undefined ? [pair.feature, pair.mate] : [pair.mate];
+  return changesFor(movers, { target: 'bound', group });
 }
 
 /**
- * 「同一张」多选：在 `kind` 那一行勾上或去掉 `mate`，别的行跟着同步（同组就是同一张）。
- * 勾上时 mate 并进 kind 的组；mate 那组只有它自己、有固定住的卡，而 kind 的组还没有，
- * 就整组改用 mate 的组，沿用它的卡；两边都有，用 kind 的。去掉时 mate 单独一组。
- * @throws 两种场景没声明过、不都是「新增后固定」时
+ * 「新增后跟别的一起固定」的勾选（需求 0150）：`feature`、`mate` 可以在画布上任意两个页签上。勾上时 mate 并进
+ * feature 那组（mate 是每次新增、选择已有的，也改成跟这一组）；去掉时 mate 单独一组。已经是要的样子（勾上时 mate
+ * 已经在这组、去掉时它本来就不在）交回 `{}`。
+ * @throws 画布上没有这两个功能、两个是同一个功能时
  */
 export function rulesForSameCard(
-  tab: JumpHolder,
-  opens: OpensDeclaration,
+  state: CanvasState,
+  opensOf: OpensLookup,
   toggle: SameCardToggle,
-): JumpRules {
-  const { kind, mate } = toggle;
-  assertDeclared(opens, [kind, mate]);
-  const rule = ruleOf(tab, opens, kind);
-  const mateRule = ruleOf(tab, opens, mate);
-  if (rule?.target !== 'bound' || mateRule?.target !== 'bound') {
-    throw new Error(`${kind} 和 ${mate} 都要是「新增后固定」才能进同一张`);
+): JumpRuleChanges {
+  const features = placedFeaturesOf(state, opensOf);
+  const feature = requireFeature(features, toggle.feature);
+  const mate = requireFeature(features, toggle.mate);
+  if (feature === mate) {
+    throw new Error(`页签 ${feature.tab.id} 的 ${feature.kind} 不能跟自己一起固定`);
   }
-  if (mateRule.group !== rule.group) {
-    return rulesForJoining(tab, opens, { ...toggle, group: rule.group, mateGroup: mateRule.group });
+  const featureGroup = groupOf(feature);
+  const isTogetherNow = featureGroup !== undefined && groupOf(mate) === featureGroup;
+  if (toggle.isTogether === isTogetherNow) {
+    return {};
   }
-  const group = soloGroupOf(tab, opens, mate);
-  return rulesWith(tab, opens, { [mate]: { target: 'bound', group } });
+  if (toggle.isTogether) {
+    return rulesForJoining(state, features, { feature, mate });
+  }
+  return changesFor([mate], { target: 'bound', group: soloGroupOf(features, mate) });
 }

@@ -54,7 +54,7 @@ const pinnedCard = gridCard('p', 'pinned', { col: 2, row: 2, w: 6, h: 4 });
 const floater = floatingCard('f');
 const cards = [normalLeft, normalRight, pinnedCard, floater];
 
-const state: CanvasState = { scrollCol: 4, cards, maximizedCardId: null };
+const state: CanvasState = { scrollCol: 4, cards, groupCards: {}, maximizedCardId: null };
 
 describe('scrollViewOf', () => {
   test('看得到的列数就是一整屏，固定的卡不占普通卡的列', () => {
