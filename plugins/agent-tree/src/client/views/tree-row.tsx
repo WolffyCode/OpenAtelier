@@ -102,7 +102,11 @@ function archivedLabelOf(archivedAt: string, nowMs: number, text: Text): string 
 export function TimeLabel(props: { readonly time: string; readonly nowMs: number }): ReactNode {
   const text = useText(treeMessages);
   const label = relativeLabelOf(props.time, props.nowMs, text);
-  return <span className={joinClassNames(styles.meta, styles.swap)}>{label}</span>;
+  return (
+    <span className={joinClassNames(styles.meta, styles.swap)} data-time={props.time}>
+      {label}
+    </span>
+  );
 }
 
 function Chevron(props: { readonly isOpen: boolean }): ReactNode {

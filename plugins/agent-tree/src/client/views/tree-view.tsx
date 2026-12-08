@@ -433,7 +433,12 @@ function TopRow(props: {
         <span>{text.newConversation}</span>
       </button>
       <ArchivedButton count={props.archivedCount} onOpen={props.onArchived} />
-      <IconButton icon={SEARCH_ICON} label={text.search} onClick={props.onSearch} />
+      <IconButton
+        icon={SEARCH_ICON}
+        label={text.search}
+        className={styles.barIconButton}
+        onClick={props.onSearch}
+      />
     </div>
   );
 }

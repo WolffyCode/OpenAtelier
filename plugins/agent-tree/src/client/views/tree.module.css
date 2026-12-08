@@ -141,8 +141,13 @@
   appearance: none;
   display: none;
 }
-.searchClose {
+.barIconButton {
   flex: none;
+}
+/* 顶上一行、搜索框里的图标按钮：公共的图标按钮是 24 像素，字号小、行矮时跟着行缩（两个类名压过公共样式） */
+:is(.top, .searchField) .barIconButton {
+  width: min(24px, var(--oa-row));
+  height: min(24px, var(--oa-row));
 }
 
 .body {
@@ -259,7 +264,7 @@
 .renameBox {
   flex: 1;
   min-width: 0;
-  height: calc(var(--oa-row) - 8px);
+  height: calc(var(--oa-row) - 10px);
   margin: 0 -4px;
   padding: 0 4px;
   border: none;
@@ -298,11 +303,12 @@
 .sectionHeader:hover .swap {
   display: none;
 }
+/* 最大是原来的 20 像素；字号小、行矮时跟着行缩，最矮的分区标题（行高令牌 −4）里也放得下 */
 .miniButton {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: min(20px, calc(var(--oa-row) - 4px));
+  height: min(20px, calc(var(--oa-row) - 4px));
   border: 0;
   border-radius: 6px;
   background: none;
@@ -421,10 +427,15 @@
   max-width: 55%;
   height: calc(var(--oa-row) - 8px);
   padding: 0 2px 0 8px;
-  border-radius: 11px;
+  border-radius: 999px;
   background: var(--oa-field);
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
+}
+/* 「只看 xx」标签比分区标题还矮，里面的 × 跟着标签缩 */
+.scopeChip .miniButton {
+  width: min(20px, calc(var(--oa-row) - 8px));
+  height: min(20px, calc(var(--oa-row) - 8px));
 }
 .scopeChip > span {
   overflow: hidden;
@@ -476,7 +487,7 @@
 .checkMark {
   display: none;
   flex: none;
-  color: var(--oa-link);
+  color: var(--oa-accent-bright);
 }
 .row[data-checked='true'] {
   background: var(--oa-checked);

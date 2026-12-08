@@ -1,6 +1,6 @@
 // agent对话树跟着外观走（需求 0126）：浅色主题下树上没有写死的颜色，界面字号最小、最大时树上的字不被切。
 // 假 host 摆对话，每个场景用外观探针查这一张树卡
-import { FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
+import { DARK_THEME_ID, FONT_SIZE_LIMITS, LIGHT_THEME_ID } from '@openatelier/sdk';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
 import { clippedTextsOf, expectAppearance, strayColorsOf } from '../appearance/token-probes.ts';
@@ -19,7 +19,6 @@ import {
 test.use({ locale: 'zh-CN' });
 
 const MISSING_FOLDER = '/no/such/folder';
-const TREE_CARD = 'openatelier.agent-tree/tree';
 const TREE_RECT = { col: 0, row: 0, w: 8, h: 16 };
 const SEARCH_TEXT = '对话';
 const LIST_SCENE = '列表、选中、悬停';
@@ -75,10 +74,8 @@ async function visitTreeScenes(page: Page, inspect: Inspect): Promise<void> {
   const workbench = new TreePage(page);
   await workbench.open();
   // 字号最大时也要整棵树一屏装下：悬停、查切字都不滚
-  const { cardId, tabId } = await workbench.placeCard(TREE_CARD, TREE_RECT);
-  const card = workbench.card(cardId);
-  const tree: TreeCard = { cardId, tabId, card, body: card.getByRole('tree') };
-  const root = `[data-card-id="${cardId}"]`;
+  const tree = await workbench.openTree(TREE_RECT);
+  const root = `[data-card-id="${tree.cardId}"]`;
   const inspectTree = (scene: string): Promise<void> => inspect(scene, root);
   await fakeHost.control.setServiceStatus('agents', { available: false, reason: 'starting' });
   try {
@@ -153,6 +150,30 @@ test('浅色：agent对话树各个样子的颜色都来自主题令牌，没有
   expect(findings).toEqual([]);
 });
 
+// 默认外观（深色、界面字号 16）下跟收进令牌之前的像素一样
+const ORIGINAL_HEIGHTS = { row: 28, renameBox: 20 };
+
+test('默认字号：对话行高 28、改名框高 20，跟原来一样（需求 0126）', async ({ page }) => {
+  await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: DARK_THEME_ID }));
+  const workbench = new TreePage(page);
+  await workbench.open();
+  await workbench.connect(fakeHost);
+  await expectAppearance(page, { scheme: 'dark', uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'heights'));
+  const agent = await putConversation(fakeHost, project, { title: '量一量高度' });
+  const row = workbench.row(tree, conversationKeyOf(fakeHost.hostId, agent.id));
+  await expect(row).toBeVisible();
+  expect((await row.boundingBox())?.height).toBe(ORIGINAL_HEIGHTS.row);
+  await workbench.dispatchTab(tree.tabId, 'startRename', {
+    hostId: fakeHost.hostId,
+    agentId: agent.id,
+  });
+  const renameBox = row.getByRole('textbox');
+  await expect(renameBox).toBeFocused();
+  expect((await renameBox.boundingBox())?.height).toBe(ORIGINAL_HEIGHTS.renameBox);
+});
+
 // 行高按外观的 --oa-row 少 2 像素（默认字号下是效果稿的 28），行尾时间用最小一档字号
 const ROW_INSET_PX = 2;
 
@@ -161,8 +182,8 @@ function sizesOf(page: Page, root: string) {
   return page.evaluate((rootSelector) => {
     const tokens = getComputedStyle(document.documentElement);
     const row = document.querySelector(`${rootSelector} [data-kind="conversation"]`);
-    // 第一行是置顶的那个，没被悬停，行尾是时间（CSS Modules 的类名带 hash，按前缀找）
-    const time = row?.querySelector('[class*="_meta_"]') ?? null;
+    // 第一行是置顶的那个，没被悬停，行尾是时间
+    const time = row?.querySelector('[data-time]') ?? null;
     return {
       row: row?.getBoundingClientRect().height ?? 0,
       rowToken: Number.parseFloat(tokens.getPropertyValue('--oa-row')),
@@ -172,8 +193,37 @@ function sizesOf(page: Page, root: string) {
   }, root);
 }
 
+// 亚像素的取整误差，不算冒出
+const ROUNDING_PX = 0.01;
+
+/**
+ * 冒出所在那一行的按钮：行上的按钮对着它那一行（`data-row-key`），别的对着直接装它的那一条；
+ * 返回「按钮名：上下各冒出几像素」。
+ */
+function overflowingButtonsOf(page: Page, root: string): Promise<string[]> {
+  return page.evaluate(
+    ([rootSelector, tolerance]) => {
+      const buttons = [...document.querySelectorAll<HTMLElement>(`${rootSelector} button`)];
+      return buttons.flatMap((button) => {
+        const box = button.getBoundingClientRect();
+        const holder = button.closest('[data-row-key]') ?? button.parentElement;
+        if (box.height === 0 || holder === null) {
+          return [];
+        }
+        const bounds = holder.getBoundingClientRect();
+        const above = bounds.top - box.top;
+        const below = box.bottom - bounds.bottom;
+        const isOverflowing = above > tolerance || below > tolerance;
+        const name = button.getAttribute('aria-label') ?? button.textContent ?? '';
+        return isOverflowing ? [`${name}：上 ${above}，下 ${below}`] : [];
+      });
+    },
+    [root, ROUNDING_PX] as const,
+  );
+}
+
 for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
-  test(`界面字号 ${uiFontSize}：agent对话树的行高、小字跟着外观，各个样子里的字都不被切（需求 0126）`, async ({
+  test(`界面字号 ${uiFontSize}：agent对话树的行高、小字跟着外观，各个样子里的字都不被切、按钮不冒出行（需求 0126）`, async ({
     page,
   }) => {
     await writeConfigFile(
@@ -184,7 +234,9 @@ for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
     const findings: string[] = [];
     await visitTreeScenes(page, async (scene, root) => {
       await expectAppearance(page, { scheme: 'light', uiFontSize });
-      findings.push(...(await clippedTextsOf(page, root)).map((finding) => `${scene}：${finding}`));
+      const clipped = await clippedTextsOf(page, root);
+      const overflowing = await overflowingButtonsOf(page, root);
+      findings.push(...[...clipped, ...overflowing].map((finding) => `${scene}：${finding}`));
       if (scene === LIST_SCENE) {
         const sizes = await sizesOf(page, root);
         expect(sizes.row).toBe(sizes.rowToken - ROW_INSET_PX);
