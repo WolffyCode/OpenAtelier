@@ -88,12 +88,13 @@ export class FileIndexes {
       held.cancelFlush();
       this.flush(root);
     }
-    // 等改清单的那条队空下来；等的时候又排进来的（换上对账那份、补改）也等，查到的才是一致的样子
-    let applying: Promise<void>;
+    // 等查询开始时已经排着的那几批改完。等的时候换上了对账那份（换上和补改排在后面），再等一轮，查到的才是一致的样子；
+    // 别的后来排进来的不等：盘上一直在变（装依赖、切分支、构建写产物）又改得慢时，查询会一直等到变化停下
+    let index: FileIndex;
     do {
-      applying = held.applying;
-      await waitUnlessAborted(applying, signal);
-    } while (applying !== held.applying);
+      index = held.index;
+      await waitUnlessAborted(held.applying, signal);
+    } while (index !== held.index);
     return held.index.search({
       query: input.query,
       kinds: new Set(input.kinds ?? ALL_KINDS),

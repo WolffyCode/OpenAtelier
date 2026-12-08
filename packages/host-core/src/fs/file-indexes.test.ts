@@ -307,6 +307,78 @@ describe('各个文件夹的文件清单', () => {
     expect(found.items.map((item) => item.segments.at(-1)?.label)).toEqual(['new.ts']);
   });
 
+  test('查询只等它开始时排着的那几批：之后排进来、一直没改完的那批不挡它（需求 0121）', async () => {
+    // 两批变化各自卡在去看它的样子上
+    const firstHeld = Promise.withResolvers<void>();
+    const laterHeld = Promise.withResolvers<void>();
+    let firstStats = 0;
+    const { timers, watchers, indexes, names } = setUp({
+      ...nodeFs,
+      lstat: async (path) => {
+        if (path.endsWith(`${posix.sep}first-change`)) {
+          firstStats += 1;
+          await firstHeld.promise;
+        }
+        if (path.endsWith(`${posix.sep}later-change`)) {
+          await laterHeld.promise;
+        }
+        return nodeFs.lstat(path);
+      },
+    });
+    const root = await folderWith('a.ts');
+    expect(await names(root, 'a')).toEqual(['a.ts']);
+    watchers.get(root)?.('first-change');
+    let isAnswered = false;
+    const pending = indexes.find({ root, query: 'a' }, NEVER).then(() => {
+      isAnswered = true;
+    });
+    // 查询已经把攒着的那批冲下去、在等它了，后面才又排进一批
+    await vi.waitFor(() => expect(firstStats).toBe(1), STATE_WAIT);
+    watchers.get(root)?.('later-change');
+    timers.advance(BATCH_MS);
+    firstHeld.resolve();
+    await vi.waitFor(() => expect(isAnswered).toBe(true), STATE_WAIT);
+    laterHeld.resolve();
+    await pending;
+  });
+
+  test('放掉以后它手上那一批才失败：只放掉它自己，不连同一个文件夹新建的那份一起放掉（需求 0121）', async () => {
+    const root = await folderWith('a.ts');
+    const fresh = join(root, 'fresh');
+    // 手上那份把新目录 fresh 改进去时，卡在去看 fresh 的样子上
+    const statHeld = Promise.withResolvers<void>();
+    let freshStats = 0;
+    const { timers, watchers, stopped, names } = setUp({
+      ...nodeFs,
+      lstat: async (path) => {
+        if (path === fresh) {
+          freshStats += 1;
+          if (freshStats === 1) {
+            await statHeld.promise;
+          }
+        }
+        return nodeFs.lstat(path);
+      },
+    });
+    expect(await names(root, 'a')).toEqual(['a.ts']);
+    await mkdir(fresh);
+    await writeFile(join(fresh, 'x.ts'), '');
+    watchers.get(root)?.('fresh');
+    timers.advance(BATCH_MS);
+    await vi.waitFor(() => expect(freshStats).toBe(1), STATE_WAIT);
+    // 再开 8 份清单，这一份被放掉；再找一次，同一个文件夹建出新的一份
+    for (let index = 0; index < MAX_INDEXES; index += 1) {
+      timers.advance(1);
+      await names(await folderWith(`h${String(index)}.ts`), 'h');
+    }
+    expect(stopped).toEqual([root]);
+    expect(await names(root, 'x')).toEqual(['x.ts']);
+    statHeld.resolve();
+    await settle();
+    expect(stopped.filter((path) => path === root)).toHaveLength(1);
+    expect(await names(root, 'x')).toEqual(['x.ts']);
+  });
+
   test('放掉清单时对账那份一起停下，不再读盘（需求 0121）', async () => {
     const root = await folderWith('sub/deep/x.ts');
     const sub = join(root, 'sub');
