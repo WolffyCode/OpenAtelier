@@ -40,19 +40,6 @@ function followRule(rule: JumpRule, place: TabPlace): JumpRule {
   return cardId === rule.cardId ? rule : { target: 'existing', cardId };
 }
 
-function followBound(
-  bound: Readonly<Record<string, CardId>>,
-  place: TabPlace,
-): Record<string, CardId> {
-  // 固定住的卡变成了自己所在的卡就解绑：开进自己这张卡请用「选择已有」，这里不替用户改
-  return Object.fromEntries(
-    Object.entries(bound).flatMap(([group, cardId]) => {
-      const followed = place.receivers.get(cardId) ?? cardId;
-      return followed === place.ownCardId ? [] : [[group, followed]];
-    }),
-  );
-}
-
 function isSameRecord<Value>(
   first: Readonly<Record<string, Value>>,
   second: Readonly<Record<string, Value>>,
@@ -64,29 +51,34 @@ function isSameRecord<Value>(
 }
 
 function followTab(tab: TabState, place: TabPlace): TabState {
-  if (tab.kind !== 'content') {
+  if (tab.kind !== 'content' || tab.jump === undefined) {
     return tab;
   }
-  const jump = tab.jump ?? {};
-  const bound = tab.bound ?? {};
   const followedJump = Object.fromEntries(
-    Object.entries(jump).map(([kind, rule]) => [kind, followRule(rule, place)]),
+    Object.entries(tab.jump).map(([kind, rule]) => [kind, followRule(rule, place)]),
   );
-  const followedBound = followBound(bound, place);
-  if (isSameRecord(jump, followedJump) && isSameRecord(bound, followedBound)) {
-    return tab;
-  }
-  return { ...tab, jump: followedJump, bound: followedBound };
+  return isSameRecord(tab.jump, followedJump) ? tab : { ...tab, jump: followedJump };
+}
+
+// 组固定住的卡被挪空消失了：改指向接手的那张卡
+function followGroupCards(
+  groupCards: Readonly<Record<string, CardId>>,
+  receivers: ReadonlyMap<CardId, CardId>,
+): Readonly<Record<string, CardId>> {
+  const followed = Object.fromEntries(
+    Object.entries(groupCards).map(([group, cardId]) => [group, receivers.get(cardId) ?? cardId]),
+  );
+  return isSameRecord(groupCards, followed) ? groupCards : followed;
 }
 
 /**
- * 挪页签、并卡之后，让跳转规则和固定目标跟着页签走（需求 0003「边界情况」）：
+ * 挪页签、并卡之后，让跳转规则和组固定住的卡跟着页签走（需求 0003「边界情况」，组挪到画布上以后见需求 0150）：
  *
- * - 卡因为页签都被挪走而消失：指向它的规则和固定目标，改指向接收它页签的那张卡。
+ * - 卡因为页签都被挪走而消失：指向它的规则和组，改指向接收它页签的那张卡。
  * - 挪走的页签「选择已有」原来指向它自己那张卡的，改指向它的新卡。
- * - 「新增后固定」的目标变成了页签自己所在的卡：解绑，下次打开再新开一张。
  *
- * 用户关掉的卡不在这里处理，下次打开时再说。没有要改的就原样返回 `after`。
+ * 组固定住的卡变成了某个成员自己所在的卡也照样留着：组跨了页签，它可能是别的成员的正常目标；从那个成员打开时
+ * 再新开一张（见 `openFromTab`）。用户关掉的卡不在这里处理。没有要改的就原样返回 `after`。
  */
 export function followMovedTabs(before: CanvasState, after: CanvasState): CanvasState {
   const cardBefore = cardOfEachTab(before);
@@ -102,5 +94,9 @@ export function followMovedTabs(before: CanvasState, after: CanvasState): Canvas
     });
     return tabs.every((tab, index) => tab === card.tabs[index]) ? card : { ...card, tabs };
   });
-  return hasChanged ? { ...after, cards } : after;
+  const groupCards = followGroupCards(after.groupCards, receivers);
+  if (!hasChanged && groupCards === after.groupCards) {
+    return after;
+  }
+  return { ...after, cards: hasChanged ? cards : after.cards, groupCards };
 }

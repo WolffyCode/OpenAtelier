@@ -11,7 +11,7 @@
     "zh-CN": "看回复、发消息、批准请求",
     "en": "Read replies, send messages, approve requests"
   },
-  "icon": "messages-square",
+  "icon": "bot",
   "engines": {
     "api": 1
   },
