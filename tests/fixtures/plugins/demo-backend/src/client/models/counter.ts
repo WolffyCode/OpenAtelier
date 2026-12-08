@@ -1,4 +1,5 @@
 import {
+  clipboardFailureOf,
   defineModel,
   hostIdSchema,
   isPluginLinkUsable,
@@ -112,11 +113,7 @@ export const counterModel = defineModel({
             if (!(error instanceof RemoteError)) {
               throw error;
             }
-            const copyFailure =
-              error.code === 'UNAVAILABLE' || error.code === 'PERMISSION_DENIED'
-                ? error.code
-                : 'INTERNAL';
-            self.setState({ ...self.getState(), copyFailure });
+            self.setState({ ...self.getState(), copyFailure: clipboardFailureOf(error) });
           }
         },
         increment: async (_input, self) => {

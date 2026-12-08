@@ -206,7 +206,7 @@ pnpm install
 
 在命令的第一次 `await` 之前发起写入，前面不要先等网络或弹层。模型仍按原来的串行队列执行；普通点击经过微任务后用户激活仍可保留，队列等得太久则可能过期。平台适配不预先查询权限、不加异步等待、不重试。平台 `has('clipboard')` 只说明 API 存在，不能保证有焦点、权限或用户激活。
 
-失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获并转换成自己的失败状态和字典文案，用户可以重新点击。命令的 `userGestureOnly` 尚未实现，不把浏览器激活机制当作框架权限。
+失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获后用 `sdk` 的 `clipboardFailureOf(error)` 认出是哪一种（别的码一律算 `INTERNAL`），转换成自己的失败状态和字典文案，用户可以重新点击。命令的 `userGestureOnly` 尚未实现，不把浏览器激活机制当作框架权限。
 
 单测用 `createRecordingClipboard()`，把返回的 `clipboard` 传给 `createTestModel` 的服务选项；`writes` 记录每次尝试的原文（含失败），`failNext(code: ClipboardErrorCode)` 支持 `UNAVAILABLE`、`PERMISSION_DENIED`、`INTERNAL`，只让下一次失败。完整例子见 `tests/fixtures/plugins/demo-backend` 的 `copyCount` 命令。
 
