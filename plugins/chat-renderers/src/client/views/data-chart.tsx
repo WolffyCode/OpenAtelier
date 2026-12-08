@@ -14,8 +14,6 @@ import { PanelButton } from './panel.tsx';
 /** 图的样子：折线看走势，柱状比大小。 */
 export type ChartShape = 'line' | 'bar';
 
-// 六种颜色按固定的先后用；在 #262a31 的底上过了明度、色弱和对比度检查
-const SERIES_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'];
 const HEIGHT = 216;
 const TOP = 14;
 const BOTTOM = 26;
@@ -35,8 +33,9 @@ const HALF = 0.5;
 const END = 'end';
 const MIDDLE = 'middle';
 
+// 第几列数字用主题的第几种图表色，按固定的先后、不轮换；最多 6 列（table-data 的 chartGroupsOf 管着），主题正好给 6 种
 function colorOf(seriesIndex: number): string {
-  return SERIES_COLORS[seriesIndex] ?? '#8b95a3';
+  return `var(--oa-chart-${String(seriesIndex + 1)})`;
 }
 
 function shorten(text: string): string {
@@ -112,13 +111,13 @@ function Lines(props: {
   const labelYs = spreadLabels(ends, LABEL_GAP, frame.height - frame.bottom);
   return layout.lines.map((line, index) => (
     <g key={index}>
-      <path className={styles.line} stroke={colorOf(index)} d={line.path} />
+      <path className={styles.line} style={{ stroke: colorOf(index) }} d={line.path} />
       <circle
         className={styles.dot}
         cx={endX}
         cy={ends[index]}
         r={DOT_RADIUS}
-        fill={colorOf(index)}
+        style={{ fill: colorOf(index) }}
       />
       {series.length > MAX_DIRECT_LABELS ? null : (
         <text
@@ -169,7 +168,7 @@ function Bars(props: {
       className={joinClassNames(
         hoveredRow !== null && hoveredRow !== bar.rowIndex && styles.dimmed,
       )}
-      fill={colorOf(bar.seriesIndex)}
+      style={{ fill: colorOf(bar.seriesIndex) }}
       d={bar.path}
     />
   ));
