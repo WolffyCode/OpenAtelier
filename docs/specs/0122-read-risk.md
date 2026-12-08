@@ -29,7 +29,7 @@
 一条命令该不该标 `read`：**「只读窗口里做了、没存下来，用户会不会以为丢了东西」**，会就不是 `read`。另外两条边界：
 
 - 命令风险说的是这条命令本身对应用里的东西有什么影响，不是它用到的服务最多能做什么（`PLUGIN_SERVICES` 的服务风险是另一回事，给安装确认页看，不拦命令）。
-- 一个要分几步才做完的操作（新建、改名），进入这个流程的那一步跟落定的那一步同级（`privileged`），流程里只动输入框的那几步（改框里的字、取消）是 `read`：只读窗口里进不了这个流程，中间那几步也就碰不到。
+- 一个要分几步才做完的操作（新建、改名），进入这个流程的那一步跟落定的那一步同级（目录树的新建、改名两步都是 `privileged`），流程里只动输入框的那几步（改框里的字、取消）是 `read`：只读窗口里进不了这个流程，中间那几步也就碰不到。
 
 ## 用户场景
 
@@ -144,7 +144,7 @@
 - [x] A5：目录树、快速打开、文件选择器每个模型的每条命令的风险按上表，各有一张风险表测试整表比对。只读窗口里哪些命令能用只由风险决定（A2），所以风险表就是「目录树的『怎么看』命令能用，打开文件、换文件夹照旧被拒」的证据。
 - [x] A6：`protocol` 的 `Risk` 注释、`docs/plugins.md` 照口径写明「只动『怎么看』的也标 `read`，只读窗口按它拦」，跟现有说法不矛盾。
 - [x] A7（功能对等）：除了「行为变化」列的这几条，用户可见的行为不变：公共层、工作台、目录树、文件选择器原有的单测一条不少、一条不弱地照过（原来没有断言「只读时切不了页签」「只读时目录树点不了」的用例，没有要改预期的），`pnpm check:quick` 通过。
-- [x] A8：插件的风险表测试都用 testkit 的 `commandRisksOf(模型定义)` 读风险（`files`、`file-picker`、`settings`），不再各写一份读风险的帮手；`client-core` 导入不了 testkit，留它自己那一份并注明；只读拦截按四个风险等级逐级测过。
+- [x] A8：插件的风险表测试都用 testkit 的 `commandRisksOf(模型定义)` 读风险（`files`、`file-picker`、`settings`，合 alpha 后加上 0123、0124 的 `agent-tree`、`chat`），不再各写一份读风险的帮手；`client-core` 导入不了 testkit，留它自己那一份并注明；只读拦截按四个风险等级逐级测过。
 
 ## 设计
 
@@ -172,7 +172,7 @@
 | A5       | `plugins/files/src/client/models/command-risks.test.ts`（目录树、快速打开、看文件三张表）、`plugins/file-picker/src/client/models/command-risks.test.ts`（选择器一张表），都用 testkit 的 `commandRisksOf` 读出来整表比对；只读拦截只看风险见 A2                                                                                                                                                                                                                                                                                                                                                                                 |
 | A6       | `packages/protocol/src/contract.ts` 的 `Risk` 注释、`docs/plugins.md`「每个位置都一样的规矩」加了「命令的风险……」一条，「系统剪贴板」那段改成引用它；两处都写明只读按风险拦的是画布页签里的模型（弹层、设置里的卡不看只读），`Risk` 注释点名「最多能做到什么」说的是 `sdk` 的 `PLUGIN_SERVICES`；跟技术方案 9.4 一致，没有别的地方再讲只读放行                                                                                                                                                                                                                                                                                   |
 | A7       | 测试数对账（`vitest run <目录>`）：`packages/client-core` 改前 686 条 → 改后 693 条（改前数是改后减去新加的；加风险表 2 条、接管 1 条、逐级拦 4 条，改写 1 条）；`packages/testkit` 加 `commandRisksOf` 2 条；`plugins/settings` 的风险表 6 条改用 `commandRisksOf`，条数不变；`plugins/files` 116 → 119（加风险表 3 条）；`plugins/file-picker` 294 → 295（加风险表 1 条）；`packages/workbench` 383 条照过。原有用例没有删、没有改弱，原有的 `copyPaths`、`copyPath` 单条风险断言保留。`pnpm check:quick` 见下                                                                                                                 |
-| A8       | `packages/testkit/src/command-risks.test.ts`「读出模型定义里每条命令的风险……」「结果的键就是这个模型的命令名：写错了编译不过」（一处 `@ts-expect-error`，类型检查查它）；`files`、`file-picker`、`settings` 的风险表测试都 `import { commandRisksOf } from '@openatelier/testkit'`，`git grep -n "function risksOf"` 只剩 `packages/client-core/src/models/command-risks.test.ts` 一处（注释写明为什么留）；`docs/plugins.md`「命令的风险」一条写的是用 `commandRisksOf`；逐级拦见 A2                                                                                                                                            |
+| A8       | `packages/testkit/src/command-risks.test.ts`「读出模型定义里每条命令的风险……」「结果的键就是这个模型的命令名：写错了编译不过」（一处 `@ts-expect-error`，类型检查查它）；`files`、`file-picker`、`settings`、`agent-tree`、`chat` 的风险表测试都 `import { commandRisksOf } from '@openatelier/testkit'`，`git grep -n "function risksOf"` 只剩 `packages/client-core/src/models/command-risks.test.ts` 一处（注释写明为什么留）；`docs/plugins.md`「命令的风险」一条写的是用 `commandRisksOf`；逐级拦见 A2                                                                                                                      |
 
 **变异检查**（改坏实现、看对应的测试变红，再改回来）：
 
@@ -197,3 +197,17 @@
 **跑过的检查**：每个实现提交都单独过了 `pnpm typecheck` 和对应目录的单测（`packages/client-core`、`packages/workbench`、`plugins/files`、`plugins/file-picker`）；`pnpm check:engine-name` 过。`pnpm check:quick` 在 c802bce 上：格式、lint、类型、依赖边界、没人用的代码、重复代码、本机路径、引擎名、颜色字号、插件合规、密钥、分支约定都过；单测 3970 条里挂了 3 条，都是 `Frame was detached`，挂在点击那一步，跟这次改动无关（`packages/ui/src/popup-menu.test.tsx`「点一项就是选它……」、`packages/ui/src/settings-parts.test.tsx`「开关是 switch……」、`packages/workbench/src/chat/raw-chat-item.test.tsx`「没有渲染器认这一类时……」，0121 在根治的那一类），当时负载在 6～12 之间；三个文件单独连跑三遍都过（32 条）。端到端（Chromium，`pnpm test:e2e tests/e2e/storage tests/e2e/platform-clipboard.spec.ts tests/e2e/canvas-shell/rail.spec.ts --project=chromium`）42 条全过，含「第二个标签页打开后是只读的……能看、能滚动、能切画布，改不了卡片内容，什么都不写」「第二个点『在这里编辑』接管……」「只读窗口允许拷贝计数，仍禁止加一」。写完验收记录后（d2b727a）又跑一遍 `pnpm check:quick`：静态检查全过，单测 3970 条挂 1 条，还是 `raw-chat-item.test.tsx` 那条，这回报的是 `Cannot find "vitest-iframe" on the page`，跟 0121 记下的「编排页摘掉上一个文件的 iframe，错误记到下一个文件头上」同一类；单独连跑三遍都过。没跑 WebKit 端到端、Mac 客户端、整套 `check:merge`，留给门槛。
 
 **审核后的改动**（审核员审 dcea9e5，结论「需改后复审」，没有阻塞项）：加 testkit 的 `commandRisksOf`、三个插件改用它（6ee3700）；改正选择器风险理由（287c677）；补逐级拦（f2c30e5）和 `focusTab` 还原放大（a929dde）的用例；写明 `loadCanvases` 标 `read` 的前提（573f7f8）；收窄 `docs/plugins.md` 和 `Risk` 注释的说法（7917ddb）；改这份文档里 `focusTab`、关卡、选择器理由几处不准的。每个提交都单独过了 `pnpm typecheck` 和对应的单测（`packages/testkit`、`packages/client-core`、`plugins/files`、`plugins/file-picker`、`plugins/settings`），新加的变异见上表。最终 HEAD 上 `pnpm check:quick` 的结果写在交付回报里。
+
+### 合 alpha 后
+
+分支写完后 `alpha` 又合进了 0119（对话树、对话卡拆成两个插件）、0121（偶发用例两批）、0123（对话树标准化）、0124（对话卡标准化），在分支上 `git merge origin/alpha`（合到 931a73a）。
+
+**冲突怎么解的**：只有 `docs/architecture.md` 的包表冲突：`alpha` 在 `sdk` 一行加了 `AGENT_SCENE`（0119）、整张表重排了列宽，这一份在 `testkit` 一行加了 `commandRisksOf`。取 `alpha` 的表，再把 `testkit` 一行的 `commandRisksOf` 补回去，跟 `alpha` 比只差这一处。`docs/plugins.md`（`alpha` 没动「命令的风险」那几段）、`packages/testkit/src/index.ts`（`alpha` 加了 `createRecordingFilePicker`、`emptyConversationOf`）自动合并，对着两边看过，两边的改动都在。`alpha` 在 `plugins/files` 动的是拷贝失败码改用 `sdk` 的 `clipboardFailureOf`、看文件的 `reveal` 改用 `revealCommandOf`（风险照旧 `read`、`internal`），跟这一份的风险表一致，表没改。
+
+**风险表帮手换用的范围**：0123、0124 在 `plugins/agent-tree/src/client/models/command-risks.test.ts`、`plugins/chat/src/client/models/command-risks.test.ts` 各写了一份本地 `risksOf`，换成 testkit 的 `commandRisksOf(模型定义)`、删掉本地那份，两张表的风险值一条没改（1eac8a0）；临时把对话树的 `select`、对话卡的 `copyText` 改成 `safe`，两张表都红，改回来。全仓 `git grep -n "risksOf"` 只剩 `packages/client-core/src/models/command-risks.test.ts` 一处（导入不了 testkit，注释写明了），按 `Object.entries(…commands)` 读风险的也只有它和 testkit 的 `commandRisksOf`。别处按单条命令断言风险的（`files` 的 `copyPaths`、`file-picker` 的 `copyPath`、`apps/web` 测试钩子、`protocol` 的方法风险）不是读风险的帮手，不动。`docs/plugins.md` 写的就是「用 testkit 的 `commandRisksOf`」，跟现状一致。
+
+**跟 0123、0124 的口径核对**：这一份没动 `agent-tree`、`chat`。两份文档的判断问句、两条边界都照这一份；它们标 `read` 的（展开收起、选中、搜索、选择模式、在访达中显示、关提示、流程里的取消、重连、拷贝）都在这一份的「怎么看」里，开卡、改对话、改项目和置顶标 `safe` 跟目录树的 `openRow` 是同一类；改名两步（`startRename` 和落定那一步）同为 `safe`，符合「同级」，所以把上面边界里的「（`privileged`）」写成了目录树的例子，不是规定。0124 留给设计定的 `cancelQueued`、`reload` 两条不在这一份范围。`ctx.open.focus` 只读被拒那条已知问题仍然准确：`open-router.ts` 的 `focus` 在派发 `focusTab` 之前先拒只读，`sdk` 的 `open.ts` 注释还是「只读的页面不切」，0119–0124 都没改；`focusTab` 唯一的调用方还是它。
+
+**对账**（合并后 `vitest run <目录>`）：`packages/client-core` 693 条、`plugins/files` 119 条、`plugins/file-picker` 295 条，跟合并前一样（`alpha` 在这三处只改了 `shortcut-catalog.test.ts` 的写法，没加减用例）；`packages/workbench` 383、`plugins/settings` 198、`packages/testkit` 90 条；`plugins/agent-tree` 113 条、`plugins/chat/src/client` 231 条，跟 0123、0124 验收记录里的数一样（换帮手不改条数）。都过。
+
+**跑过的检查**：合并提交、换帮手的提交各单独过了 `pnpm typecheck` 和对应的单测。端到端（Chromium）：这一份自己的 `tests/e2e/storage`、`platform-clipboard.spec.ts`、`canvas-shell/rail.spec.ts` 42 条全过；因为切页签等命令改标了 `read`，对话树 `tests/e2e/conversation-tree`（34 条）、对话卡 `plugins/chat/e2e`（11 条）也跑了，45 条全过。最终 HEAD 上 `pnpm check:quick` 的结果写在交付回报里。没跑 WebKit 端到端、Mac 客户端、整套 `check:merge`，留给门槛。
