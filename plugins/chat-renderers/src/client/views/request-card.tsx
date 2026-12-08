@@ -46,6 +46,8 @@ export function RequestCard(props: {
   readonly title: string;
   /** 标题后面一句小字。 */
   readonly note?: string | undefined;
+  /** 停在那句小字上时的提示，比如缩短了的目录的完整路径。 */
+  readonly noteTitle?: string | undefined;
   /** 标题行最右边，比如几题里的第几题。 */
   readonly aside?: ReactNode;
   readonly children: ReactNode;
@@ -56,7 +58,9 @@ export function RequestCard(props: {
       <div className={styles.head}>
         <Icon name={props.icon} size={ICON_SIZE} />
         <span className={styles.title}>{props.title}</span>
-        <span className={styles.note}>{props.note}</span>
+        <span className={styles.note} title={props.noteTitle}>
+          {props.note}
+        </span>
         {props.aside}
       </div>
       <div className={joinClassNames(styles.body, subtleScrollbar)}>{props.children}</div>

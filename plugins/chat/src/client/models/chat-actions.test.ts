@@ -1,5 +1,5 @@
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { chatModel } from './chat.ts';
 import {
   agentOf,
@@ -19,6 +19,8 @@ import {
 } from './chat-test-services.ts';
 
 const REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
+
+const TEN_MINUTES_MS = 600_000;
 
 async function startChat(conversation = conversationOf({ agent: agentOf() })) {
   const conversations = createFakeConversations(conversation);
@@ -128,7 +130,7 @@ describe('输入框里查文件、取命令', () => {
     expect(paths).toEqual(['README.md']);
   });
 
-  test('取到的命令先用着；草稿换了选择重新取', async () => {
+  test('草稿的命令表这张卡不记，每次都问后台（后台那层记着，需求 0137）；换了选择按新的取', async () => {
     const choice = { provider: 'claude', model: 'opus' };
     const draft = { text: '', images: [], attachments: [], workspaceId: null, choice };
     const { model, conversations, callsTo } = await startChat(
@@ -140,10 +142,29 @@ describe('输入框里查文件、取命令', () => {
     };
     await load();
     await load();
-    expect(callsTo('listDraftCommands')).toHaveLength(1);
+    expect(callsTo('listDraftCommands')).toHaveLength(2);
     conversations.push({ draft: { ...draft, choice: { provider: 'codex', model: 'gpt' } } });
     await load();
-    expect(callsTo('listDraftCommands')).toHaveLength(2);
     expect(callsTo('listDraftCommands').at(-1)).toMatchObject({ provider: 'codex' });
+  });
+
+  test('已有对话的命令表取到以后十分钟内直接用，过了再取；重试不看记着的', async () => {
+    const startedAt = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(startedAt);
+    onTestFinished(() => now.mockRestore());
+    const { model, callsTo } = await startChat();
+    const load = async (isRetry = false) => {
+      await model.dispatch('loadCommands', { isRetry });
+      await expect.poll(() => model.getState().lookups.commands?.status).toBe('ready');
+    };
+    await load();
+    now.mockReturnValue(startedAt + TEN_MINUTES_MS - 1);
+    await load();
+    expect(callsTo('listCommands')).toHaveLength(1);
+    await load(true);
+    expect(callsTo('listCommands')).toHaveLength(2);
+    now.mockReturnValue(startedAt + TEN_MINUTES_MS * 2);
+    await load();
+    expect(callsTo('listCommands')).toHaveLength(3);
   });
 });

@@ -41,7 +41,7 @@ const fileTree = defineComponent({
     icon: () => TREE_ICON,
     isDirty: () => false,
   },
-  opens: { [FILE_SCENE]: { target: 'bound' } },
+  opens: { [FILE_SCENE]: { target: 'bound', title: messages.ref('openFileScene') } },
   shortcuts: [
     {
       id: 'openFolder',

@@ -1,4 +1,4 @@
-import type { Workspace } from '@openatelier/sdk';
+import { shortPathOf, type Workspace } from '@openatelier/sdk';
 
 /** 同一个上级目录下的几个目录；路径只在组名上写一遍。 */
 export interface PlaceGroup {
@@ -6,19 +6,7 @@ export interface PlaceGroup {
   readonly workspaces: readonly Workspace[];
 }
 
-const HOME_MARK = '~';
 const SEPARATOR = '/';
-
-/** 主目录写成 `~`；不在主目录下、还不知道主目录在哪时原样。 */
-export function shortPath(path: string, homePath: string | null): string {
-  if (homePath === null) {
-    return path;
-  }
-  if (path === homePath) {
-    return HOME_MARK;
-  }
-  return path.startsWith(homePath + SEPARATOR) ? HOME_MARK + path.slice(homePath.length) : path;
-}
 
 function parentOf(path: string): string {
   const end = path.lastIndexOf(SEPARATOR);
@@ -36,7 +24,8 @@ export function placeGroupsOf(
   const wanted = options.query.trim().toLowerCase();
   const groups = new Map<string, Workspace[]>();
   for (const workspace of workspaces) {
-    const path = shortPath(workspace.path, options.homePath);
+    // 位置弹层里还没有对话目录，只按主目录缩
+    const path = shortPathOf(workspace.path, { cwd: null, homePath: options.homePath });
     const isMatch = [workspace.name, path].some((text) => text.toLowerCase().includes(wanted));
     if (workspace.kind === 'project' && isMatch) {
       const parent = parentOf(path);

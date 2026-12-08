@@ -55,7 +55,7 @@
 
 - 默认主题深色，不默认跟随系统：维护者现在用的就是深色；浅色要等那些插件收完令牌才完整。
 - 配置只有一项 `theme`（主题 id 或 `"system"`），不加「系统浅色时用哪套」「系统深色时用哪套」：每种明暗只有一套内置主题，两项没东西可选；以后要加是可选项，不破坏旧文件。
-- 主题必须写全所有颜色令牌，不从几个基础色推：写全了好控对比度，少一个定义时就报错。
+- 主题必须写全所有颜色令牌，不从几个基础色推：写全了好控对比度，少一个定义时就报错。这一份以后加的令牌可以不给，不给的用同一种明暗的内置主题那一份，先写好的主题不会因为多了令牌就登记不上（需求 0143）。
 - 浅色的色值直接取 Primer（MIT）。维护者是在 codePilot 的 github 主题族里看中的这组颜色；codePilot 是 BUSL-1.1，不能把它的文件搬进来，核对过它那一份的值就是 Primer 7.x 的浅色，所以直接从 Primer 取，codePilot 只当参照，代码里不出现它的任何内容。
 - 不内置字体：Monaco 是苹果专有字体，许可不允许再分发，所以不随应用带；Mac 用系统自带的 Monaco，别的平台用系统默认等宽字体。代码默认栈里 `monospace` 写在中文字体前面：反过来的话，Windows 上找不到 Monaco 就会整段用微软雅黑画，英文成了比例字体。
 - 字阶 12 / 14 / 16 / 18 / 22 / 28：正文 16 时小字拉开两档才分得清，大标题不翻倍；界面字号 13 时正好回到现在的样子，想要现在的密度调到 13 就行。
@@ -75,19 +75,21 @@
 
 两层：不随主题变的常量留在 `packages/ui/src/theme.css`；随外观变的由运行时算好、贴到 `:root`。
 
-**颜色**（每套主题都要给全；名字是 `--oa-<名字>`）：
+**颜色**（每套主题都要给全，后加的可以不给的见需求 0143；名字是 `--oa-<名字>`）：
 
-| 组   | 令牌                                                                                                                                                                                                                                            |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 表面 | `chrome` 外框、`project-tint` 外框左上角项目色的晕、`canvas` 画布区、`canvas-edge`、`island` 卡片、`card-border`、`field` 和 `field-border` 输入框、`popover`、`menu` 和 `menu-border`、`scrim` 遮罩、`code-surface`、`code-border`、`code-gap` |
-| 线   | `border` 卡片里的分隔线、`border-strong`、`outline`、`guide` 缩进参考线                                                                                                                                                                         |
-| 文字 | `fg`、`fg-muted`、`fg-xmuted`、`icon`、`link`、`on-accent`                                                                                                                                                                                      |
-| 状态 | `hover`、`hover-strong`、`selected`、`selected-focus`、`current-item`、`checked`、`checked-hover`、`focus-line`、`ring`、`drop`、`match`、`select` 和 `on-select` 菜单与列表的键盘高亮、`project`                                               |
-| 叠加 | `wash-1`～`wash-4`（深色是白色叠加、浅色是正文色叠加，透明度各自调）、`shade`                                                                                                                                                                   |
-| 强调 | `accent`、`accent-bright`、`danger`、`danger-strong`、`danger-soft`、`danger-soft-fg`、`warning`、`warning-soft`、`warning-soft-fg`、`success`、`info-soft`                                                                                     |
-| 分类 | 卡片类型 9 色 `card-*`、文件类型 6 色 `file-*` 和压在上面的字 `on-file`                                                                                                                                                                         |
-| 代码 | `code-fg`、`code-line-number`、`syntax-comment`、`-string`、`-number`、`-keyword`、`-type`、`-function`、`-property`、`-tag`、`diff-added`、`diff-removed`                                                                                      |
-| 阴影 | `shadow-pop`、`shadow-float`（在主题的 `shadows` 里）                                                                                                                                                                                           |
+| 组     | 令牌                                                                                                                                                                                                                                            |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 表面   | `chrome` 外框、`project-tint` 外框左上角项目色的晕、`canvas` 画布区、`canvas-edge`、`island` 卡片、`card-border`、`field` 和 `field-border` 输入框、`popover`、`menu` 和 `menu-border`、`scrim` 遮罩、`code-surface`、`code-border`、`code-gap` |
+| 线     | `border` 卡片里的分隔线、`border-strong`、`outline`、`guide` 缩进参考线                                                                                                                                                                         |
+| 文字   | `fg`、`fg-muted`、`fg-xmuted`、`icon`、`link`、`on-accent`                                                                                                                                                                                      |
+| 状态   | `hover`、`hover-strong`、`selected`、`selected-focus`、`current-item`、`checked`、`checked-hover`、`focus-line`、`ring`、`drop`、`match`、`select` 和 `on-select` 菜单与列表的键盘高亮、`project`                                               |
+| 叠加   | `wash-1`～`wash-4`（深色是白色叠加、浅色是正文色叠加，透明度各自调）、`shade`                                                                                                                                                                   |
+| 强调   | `accent`、`accent-bright`、`danger`、`danger-strong`、`danger-soft`、`danger-soft-fg`、`warning`、`warning-soft`、`warning-soft-fg`、`success`、`info-soft`、`info`（需求 0143 加的，主题可以不给）                                             |
+| 分类   | 卡片类型 9 色 `card-*`、文件类型 6 色 `file-*` 和压在上面的字 `on-file`                                                                                                                                                                         |
+| 代码   | `code-fg`、`code-line-number`、`syntax-comment`、`-string`、`-number`、`-keyword`、`-type`、`-function`、`-property`、`-tag`、`diff-added`、`diff-removed`                                                                                      |
+| 数据图 | `chart-1`～`chart-6` 数据图的系列色，按先后给各列（需求 0143 加的，主题可以不给）                                                                                                                                                               |
+| 装饰光 | `glow-1`～`glow-3` 装饰用的绿、蓝、紫三色（空对话的光团、大标题的渐变、连线和输入框的光圈），`glow-spark` 光里最亮的点（需求 0149 加的，主题可以不给）                                                                                          |
+| 阴影   | `shadow-pop`、`shadow-float`（在主题的 `shadows` 里）                                                                                                                                                                                           |
 
 原来写死 `#3574f0` 的三种用途分开：菜单高亮用 `select`，未读点、右键对着的那圈线用 `project`，主按钮用 `accent`。浅色的菜单高亮是淡蓝底深色字，所以有 `on-select`。
 

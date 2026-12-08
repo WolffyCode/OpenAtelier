@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
-import { connectHost } from '../file-picker/picker-page.ts';
+import { connectHost } from '@openatelier/testkit/e2e';
 import { TEST_SETTINGS_PLUGIN, disablePluginsInFile, expectPluginState } from './plugins-host.ts';
 
 /** 端到端测试操作设置页的入口（需求 0048）；按中文名字找，只在中文页面里能用。 */

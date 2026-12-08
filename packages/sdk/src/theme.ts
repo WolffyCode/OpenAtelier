@@ -100,20 +100,56 @@ const FIXED_COLOR_NAMES = [
   'diff-removed-fg',
 ] as const;
 
+/**
+ * 主题可以不给的颜色令牌：不给的用同一种明暗的内置主题那一份（需求 0143）。0103 以后加的令牌都加在这里，
+ * 先写好的主题不会因为多了令牌就登记不上；给了的照常查写法。
+ */
+export const OPTIONAL_THEME_COLOR_NAMES = [
+  // 提示、有新东西的蓝色小标记（未读点这类），跟 info-soft 配对，像 danger、warning 那样成对
+  'info',
+  // 数据图的系列色：一张图的各列按 1～6 的先后取，不轮换
+  'chart-1',
+  'chart-2',
+  'chart-3',
+  'chart-4',
+  'chart-5',
+  'chart-6',
+  // 装饰光：空对话的光团、大标题的渐变、连线和输入框的光圈，绿、蓝、紫按 1～3 排；glow-spark 是光里最亮的那个点
+  'glow-1',
+  'glow-2',
+  'glow-3',
+  'glow-spark',
+] as const;
+
+/** 可以不给的颜色令牌名，见 {@link OPTIONAL_THEME_COLOR_NAMES}。 */
+type OptionalThemeColorName = (typeof OPTIONAL_THEME_COLOR_NAMES)[number];
+
 /** 一种卡片类型的颜色令牌名。 */
 type CardColorName = `card-${CardColor}`;
 
-/** 颜色令牌的名字，唯一来源：主题要给全这些，样式里写 `var(--oa-<名字>)`。 */
-export const THEME_COLOR_NAMES: readonly ((typeof FIXED_COLOR_NAMES)[number] | CardColorName)[] = [
+/**
+ * 颜色令牌的名字，唯一来源：样式里写 `var(--oa-<名字>)`，页面上总有这些变量。主题要给全，
+ * {@link OPTIONAL_THEME_COLOR_NAMES} 里的除外。
+ */
+export const THEME_COLOR_NAMES: readonly (
+  (typeof FIXED_COLOR_NAMES)[number] | CardColorName | OptionalThemeColorName
+)[] = [
   ...FIXED_COLOR_NAMES,
   ...CARD_COLORS.map((color): CardColorName => `card-${color}`),
+  ...OPTIONAL_THEME_COLOR_NAMES,
 ];
 
 /** 颜色令牌的名字，见 {@link THEME_COLOR_NAMES}。 */
 export type ThemeColorName = (typeof THEME_COLOR_NAMES)[number];
 
-/** 一套主题的全部颜色。 */
+/** 整套颜色：每个令牌都有值。贴到页面上的就是这一份（`ResolvedAppearance.colors`）。 */
 export type ThemeColors = Readonly<Record<ThemeColorName, string>>;
+
+/** 一套主题给的颜色：{@link OPTIONAL_THEME_COLOR_NAMES} 里的可以不给，其余都要给。 */
+export type ThemeColorsInput = Readonly<
+  Record<Exclude<ThemeColorName, OptionalThemeColorName>, string> &
+    Partial<Record<OptionalThemeColorName, string>>
+>;
 
 /** 阴影令牌的名字：弹层、菜单用 `shadow-pop`，浮起的标签、吸顶行用 `shadow-float`。 */
 export const THEME_SHADOW_NAMES = ['shadow-pop', 'shadow-float'] as const;
@@ -128,7 +164,7 @@ export interface ThemeDefinition {
   /** 设置里显示的名字。 */
   readonly title: DisplayText;
   readonly kind: ThemeKind;
-  readonly colors: ThemeColors;
+  readonly colors: ThemeColorsInput;
   readonly shadows: ThemeShadows;
 }
 
@@ -150,13 +186,19 @@ function isShadowValue(value: string): boolean {
   return !FORBIDDEN_FUNCTION.test(value) && SHADOW_LIST.test(value);
 }
 
-/** 一组令牌：名字要跟清单一模一样，每个值要过 `isValid`。 */
+/** 一组令牌：清单里的都要有（`optional` 里的可以没有），不许有清单外的，每个值要过 `isValid`。 */
 function assertTokens(
   tokens: Readonly<Record<string, string>>,
   names: readonly string[],
-  check: { readonly usage: string; readonly isValid: (value: string) => boolean },
+  check: {
+    readonly usage: string;
+    readonly optional: readonly string[];
+    readonly isValid: (value: string) => boolean;
+  },
 ): void {
-  const missing = names.filter((name) => !Object.hasOwn(tokens, name));
+  const missing = names.filter(
+    (name) => !check.optional.includes(name) && !Object.hasOwn(tokens, name),
+  );
   if (missing.length > 0) {
     throw new Error(`${check.usage}少了：${missing.join('、')}`);
   }
@@ -172,7 +214,7 @@ function assertTokens(
 
 /**
  * 定义一套主题（需求 0103）。插件不一定用 TypeScript 写，类型挡不住的这里再查一遍。
- * @throws id 写法不对、明暗不是 light 或 dark、缺了或多了令牌、值不是颜色（阴影）写法时
+ * @throws id 写法不对、明暗不是 light 或 dark、缺了（可以不给的除外）或多了令牌、值不是颜色（阴影）写法时
  */
 export function defineTheme(theme: ThemeDefinition): ThemeDefinition {
   assertTypeId(theme.id, '主题');
@@ -182,10 +224,12 @@ export function defineTheme(theme: ThemeDefinition): ThemeDefinition {
   }
   assertTokens(theme.colors, THEME_COLOR_NAMES, {
     usage: `主题 ${theme.id} 的颜色`,
+    optional: OPTIONAL_THEME_COLOR_NAMES,
     isValid: isColorValue,
   });
   assertTokens(theme.shadows, THEME_SHADOW_NAMES, {
     usage: `主题 ${theme.id} 的阴影`,
+    optional: [],
     isValid: isShadowValue,
   });
   return theme;

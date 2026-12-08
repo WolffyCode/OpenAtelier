@@ -2,7 +2,7 @@
 // 要真实回合的（回复、跑完）在主链路验收里测；这里的「跑完」是测试把对话的状态改掉。
 import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
 import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
@@ -13,6 +13,7 @@ import {
   makeFolder,
   projectKeyOf,
   putConversation,
+  stateMarkOf,
   TreePage,
 } from './tree-page.ts';
 
@@ -28,13 +29,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await fakeHost?.stop();
 });
-
-async function openConnected(page: Page): Promise<TreePage> {
-  const workbench = new TreePage(page);
-  await workbench.open();
-  await workbench.connect(fakeHost);
-  return workbench;
-}
 
 test('对话服务还在启动时顶上黄条、不闪「暂时为空」；起好以后黄条消失，「项目」「对话」都写着暂时为空', async ({
   page,
@@ -63,7 +57,7 @@ test('对话服务还在启动时顶上黄条、不闪「暂时为空」；起�
 test('加项目：按路径打开目录，加到「项目」里、展开、闪一下；目录里已有的对话按最后发消息的时间列出来，新的在上', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const path = await makeFolder(fakeHost, 'repo');
   const project = await workbench.addProject(tree, path);
@@ -85,7 +79,7 @@ test('加项目：按路径打开目录，加到「项目」里、展开、闪�
 });
 
 test('添加失败：路径不存在时树上提示原因，点「知道了」关掉，树上没多出项目', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const missingPath = join(fakeHost.userHome, 'no-such-folder');
   await workbench.dispatchTab(tree.tabId, 'addProject', { path: missingPath });
@@ -99,7 +93,7 @@ test('添加失败：路径不存在时树上提示原因，点「知道了」�
 test('状态：在跑时转圈，跑完没看变蓝点；两棵树加同一个目录，列同一批对话、一起变', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const first = await workbench.openTree();
   const second = await workbench.openTree();
   const path = await makeFolder(fakeHost, 'shared');
@@ -108,10 +102,7 @@ test('状态：在跑时转圈，跑完没看变蓝点；两棵树加同一个�
   const agent = await putConversation(fakeHost, project, { status: 'running' });
   const key = conversationKeyOf(project.hostId, agent.id);
   for (const tree of [first, second]) {
-    await expect(workbench.row(tree, key).getByRole('img')).toHaveAttribute(
-      'data-state',
-      'running',
-    );
+    await expect(stateMarkOf(workbench.row(tree, key))).toHaveAttribute('data-state', 'running');
   }
   await fakeHost.control.patchAgent(agent.id, {
     status: 'idle',
@@ -119,14 +110,14 @@ test('状态：在跑时转圈，跑完没看变蓝点；两棵树加同一个�
     attentionReason: 'finished',
   });
   for (const tree of [first, second]) {
-    await expect(workbench.row(tree, key).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+    await expect(stateMarkOf(workbench.row(tree, key))).toHaveAttribute('data-state', 'unseen');
   }
 });
 
 test('连不上后台：列表保留、变暗，红条倒数到下一次重试；点「立即重试」连回来，红条消失', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'offline'));
   const agent = await putConversation(fakeHost, project, { title: '断线前的对话' });
@@ -148,13 +139,13 @@ test('连不上后台：列表保留、变暗，红条倒数到下一次重试�
 test('右键在跑的对话：这一行描一圈线、选中不变，菜单分组照效果稿；选「停止这一轮回复」后台收到停止，转圈消失，「停止并归档…」变回「归档」', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'stop'));
   const agent = await putConversation(fakeHost, project, { status: 'running' });
   const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
   const projectRow = workbench.row(tree, projectKeyOf(project));
-  await expect(row.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await expect(stateMarkOf(row)).toHaveAttribute('data-state', 'running');
   await workbench.dispatchTab(tree.tabId, 'select', { key: projectKeyOf(project) });
   await expect(projectRow).toHaveAttribute('aria-selected', 'true');
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
@@ -176,7 +167,7 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
   await expect(menu.getByRole('separator')).toHaveCount(4);
   await page.getByRole('menuitem', { name: /停止这一轮回复/ }).click(WITHOUT_SCROLLING);
   await expect(row).not.toHaveAttribute('data-menu-target', 'true');
-  await expect(row.getByRole('img')).toHaveCount(0);
+  await expect(stateMarkOf(row)).toHaveCount(0);
   await row.click({ button: 'right', ...WITHOUT_SCROLLING });
   await expect(page.getByRole('menuitem', { name: /停止这一轮回复/ })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: /^归档/ })).toBeVisible();
@@ -189,7 +180,7 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
 });
 
 test('移除项目只影响这一棵树：目录和对话都还在，另一棵照旧', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const first = await workbench.openTree();
   const second = await workbench.openTree();
   const path = await makeFolder(fakeHost, 'remove');
@@ -208,7 +199,7 @@ test('移除项目只影响这一棵树：目录和对话都还在，另一棵�
 test('一个项目超过 5 个对话：先列最新的 5 个和要看的，其余收进「显示更多」，点了全部列出', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'many'));
   for (let index = 1; index <= 7; index += 1) {
@@ -225,7 +216,7 @@ test('一个项目超过 5 个对话：先列最新的 5 个和要看的，其�
 test('搜索：⌘F 打开搜索框，按标题和项目名边打边筛、不分大小写、命中的字高亮；↑↓ 选、↩ 打开；Esc 先清空再退出', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'search'));
   const login = await putConversation(fakeHost, project, { title: 'Login page', minutesAgo: 1 });
@@ -258,7 +249,7 @@ test('搜索：⌘F 打开搜索框，按标题和项目名边打边筛、不分
 test('搜索框只有一圈框；框右边「退出搜索」回到树，点开一个结果、焦点去了别处也能点它回来', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'search-exit'));
   const hello = await putConversation(fakeHost, project, { title: 'Hello', minutesAgo: 1 });
@@ -278,7 +269,7 @@ test('搜索框只有一圈框；框右边「退出搜索」回到树，点开�
 test('键盘：↑↓ 在行之间走，←→ 收起展开，在对话上 ← 回到它的项目；⇧F10 打开这一行的菜单，按字母选、Esc 关', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'keys'));
   const agent = await putConversation(fakeHost, project, { title: '键盘走到的对话' });
@@ -319,7 +310,7 @@ test('键盘：↑↓ 在行之间走，←→ 收起展开，在对话上 ← �
 test('收起的项目标题上显示里面最要紧的状态：需要输入 > 失败 > 运行中 > 待查看', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'urgent'));
   await putConversation(fakeHost, project, {
@@ -331,17 +322,17 @@ test('收起的项目标题上显示里面最要紧的状态：需要输入 > �
   await expect(tree.card.locator('[data-kind="conversation"]')).toHaveCount(2);
   await projectRow.locator('[data-open]').click(WITHOUT_SCROLLING);
   await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
-  await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'running');
+  await expect(stateMarkOf(projectRow)).toHaveAttribute('data-state', 'running');
   await fakeHost.control.patchAgent(running.id, {
     pendingPermissions: [{ id: 'request-1', provider: 'claude', name: 'Bash', kind: 'tool' }],
   });
-  await expect(projectRow.getByRole('img')).toHaveAttribute('data-state', 'needsInput');
+  await expect(stateMarkOf(projectRow)).toHaveAttribute('data-state', 'needsInput');
 });
 
 test('树用掉的 Esc（退出搜索）不还原放大的卡；树没用到的 Esc 照旧交给外壳还原', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   await workbench.cardButton(tree.cardId, '放大').click(WITHOUT_SCROLLING);
   await expect(tree.card).toHaveAttribute('data-maximized', 'true');
@@ -356,7 +347,7 @@ test('树用掉的 Esc（退出搜索）不还原放大的卡；树没用到的 
 });
 
 test('加了哪些项目、先后、哪些收起存在这个页签里：刷新页面后照旧', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const first = await workbench.addProject(tree, await makeFolder(fakeHost, 'kept-a'));
   const second = await workbench.addProject(tree, await makeFolder(fakeHost, 'kept-b'));
@@ -376,7 +367,7 @@ test('加了哪些项目、先后、哪些收起存在这个页签里：刷新�
 });
 
 test('不带目录的对话出现在每一棵树的「对话」分区里，私有目录不当项目显示', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const first = await workbench.openTree();
   const second = await workbench.openTree();
   const agent = await createLooseConversation(fakeHost, '随手问一句');
@@ -396,7 +387,7 @@ test('不带目录的对话出现在每一棵树的「对话」分区里，私�
 test('点一行在 agent对话框里打开它；再点同一行切到已经开着的页签、不重开；右键「在新的 agent对话框中打开」总是新开一张', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'open'));
   const agent = await putConversation(fakeHost, project, { title: '要打开的对话' });
@@ -423,7 +414,7 @@ test('新对话：顶上「新对话」、⇧⌘O 在 agent对话框里开不放
 }) => {
   // 调用记录是这个 worker 里假 host 的全部记录，先清掉前面用例留下的
   await fakeHost.control.clearCalls();
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'drafts'));
   await tree.card
@@ -452,7 +443,7 @@ test('新对话：顶上「新对话」、⇧⌘O 在 agent对话框里开不放
 test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这棵树已有的目录选不了；取消就什么都不变', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const folder = await makeFolder(fakeHost, 'picked');
   // 「项目」里有了项目以后「添加项目」是悬停才出的按钮：先把鼠标移到标题上，不靠上一次点完鼠标还停在那
@@ -482,7 +473,7 @@ test('点「项目」的 ＋ 弹文件选择器：选一个目录加进来；这
 test('改名：右键「重命名…」标题原地变成输入框、全选着；↩ 保存，两棵树和 agent对话框的标题一起变；Esc 不改；点别处也保存', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const first = await workbench.openTree();
   const second = await workbench.openTree();
   const path = await makeFolder(fakeHost, 'rename');
@@ -534,7 +525,7 @@ test('改名：右键「重命名…」标题原地变成输入框、全选着�
 test('归档：悬停点「归档」，这一行从两棵树里消失、树底出「撤销」，点了回来；不点的话 6 秒后自己消失', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const first = await workbench.openTree();
   const second = await workbench.openTree();
   const path = await makeFolder(fakeHost, 'archive');
@@ -567,7 +558,7 @@ test('归档：悬停点「归档」，这一行从两棵树里消失、树底�
 });
 
 test('归档在跑的：⌘⌫ 先问「停止并归档？」，Esc 不归档；确认才归档', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'archive-running'));
   const agent = await putConversation(fakeHost, project, { title: '还在跑', status: 'running' });
@@ -600,7 +591,7 @@ const HALF = 0.5;
 test('已归档视图：顶上「已归档」按钮写着个数，点进去按项目分组、新归档的在上、写「多久前归档」；一次列 12 个，「加载更多」列其余的；‹ 回到列表', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const app = await workbench.addProject(tree, await makeFolder(fakeHost, 'archived-app'));
   const docs = await workbench.addProject(tree, await makeFolder(fakeHost, 'archived-docs'));
@@ -653,7 +644,7 @@ test('已归档视图：顶上「已归档」按钮写着个数，点进去按�
 test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都行，恢复的回到列表原来的位置；点一行在 agent对话框里打开它；Esc 回到列表', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'restore'));
   await putConversation(fakeHost, project, { title: '一直在的', minutesAgo: 45 });
@@ -707,7 +698,7 @@ test('在已归档视图里恢复：悬停点「恢复」、⇧F10 再按 U 都�
 test('右键项目「查看已归档（N）」只看这个项目，顶上「只看 xx ×」，点 × 看全部；没有归档的地方没有这一项；在不在已归档视图、只看哪一处，刷新后照旧', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const app = await workbench.addProject(tree, await makeFolder(fakeHost, 'scope-app'));
   const docs = await workbench.addProject(tree, await makeFolder(fakeHost, 'scope-docs'));
@@ -741,7 +732,7 @@ test('右键项目「查看已归档（N）」只看这个项目，顶上「只�
 test('悬停按钮：对话是「归档」「⋯」，在跑的只有「⋯」，置顶了是「取消置顶」「⋯」；「项目」标题是「添加项目」「⋯」；点「⋯」出这一行的菜单、描一圈线', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'hover'));
   const idle = await putConversation(fakeHost, project, { title: '空闲的' });
@@ -777,7 +768,7 @@ test('悬停按钮：对话是「归档」「⋯」，在跑的只有「⋯」�
 test('置顶：挪进最上面的「置顶」一组、不在项目里再列，刷新后还在；「置顶」标题右键「全部取消置顶」回到原处', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'pin'));
   const pinned = await putConversation(fakeHost, project, { title: '要置顶的' });
@@ -811,7 +802,7 @@ test('置顶：挪进最上面的「置顶」一组、不在项目里再列，�
 test('标为已读：跑完没看的右键「标为已读」，蓝点消失；项目右键「这个目录全部标为已读」，里面没看的都标上', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'read'));
   const unseen = { requiresAttention: true, attentionReason: 'finished' } as const;
@@ -820,16 +811,16 @@ test('标为已读：跑完没看的右键「标为已读」，蓝点消失；�
   const third = await putConversation(fakeHost, project, { title: '第三个', ...unseen });
   const rowOf = (agentId: string) =>
     workbench.row(tree, conversationKeyOf(project.hostId, agentId));
-  await expect(rowOf(first.id).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+  await expect(stateMarkOf(rowOf(first.id))).toHaveAttribute('data-state', 'unseen');
   await rowOf(first.id).click({ button: 'right', ...WITHOUT_SCROLLING });
   await page.getByRole('menuitem', { name: /^标为已读/ }).click(WITHOUT_SCROLLING);
-  await expect(rowOf(first.id).getByRole('img')).toHaveCount(0);
-  await expect(rowOf(second.id).getByRole('img')).toHaveAttribute('data-state', 'unseen');
+  await expect(stateMarkOf(rowOf(first.id))).toHaveCount(0);
+  await expect(stateMarkOf(rowOf(second.id))).toHaveAttribute('data-state', 'unseen');
 
   await workbench.row(tree, projectKeyOf(project)).click({ button: 'right', ...WITHOUT_SCROLLING });
   await page.getByRole('menuitem', { name: /这个目录全部标为已读/ }).click(WITHOUT_SCROLLING);
   for (const agentId of [second.id, third.id]) {
-    await expect(rowOf(agentId).getByRole('img')).toHaveCount(0);
+    await expect(stateMarkOf(rowOf(agentId))).toHaveCount(0);
   }
   const cleared = (await fakeHost.control.calls())
     .filter(({ method }) => method === 'clearAttention')
@@ -844,7 +835,7 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   browserName,
 }) => {
   await installClipboardProbe(page);
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy'));
   const agent = await putConversation(fakeHost, project, { title: '要拷的' });
@@ -888,7 +879,7 @@ test('项目的「拷贝路径」经模型写进项目路径；浏览器不让�
   if (browserName === 'chromium') {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   }
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy-path'));
   const projectRow = workbench.row(tree, projectKeyOf(project));
@@ -926,7 +917,7 @@ test('只读窗口里：点一行选中、收起展开、方向键走、搜索�
   page,
   browserName,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'read-only'));
   const agent = await putConversation(fakeHost, project, { title: '只读里看的' });
@@ -988,7 +979,7 @@ test('只读窗口里：点一行选中、收起展开、方向键走、搜索�
 });
 
 test('分叉成新对话…：在 agent对话框里开出带着这段历史的新草稿，在同一个目录', async ({ page }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'fork'));
   const agent = await putConversation(fakeHost, project, { title: '要分叉的' });
@@ -1011,7 +1002,7 @@ test('分叉成新对话…：在 agent对话框里开出带着这段历史的�
 test('页签菜单中间那段：新对话、在 agent对话树里搜索、添加项目…；有项目时多全部展开、全部收起，有归档的多查看已归档', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const ownItems = [
     '新对话',
@@ -1042,7 +1033,7 @@ test('页签菜单中间那段：新对话、在 agent对话树里搜索、添�
 test('选择：右键「选择」进选择模式、这一行选上；点一下加上或去掉，⇧ 点连选；选择模式里没有悬停按钮和右键菜单；Esc 退出（需求 0088）', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'select'));
   const titles = ['一', '二', '三', '四'];
@@ -1085,7 +1076,7 @@ test('选择：右键「选择」进选择模式、这一行选上；点一下�
 test('选择后归档：「归档」归档选上的、退出选择模式，底部「已归档 N 个对话」撤销都回来；有在跑的 ⌘⌫ 先问，取消回到选择模式（需求 0088）', async ({
   page,
 }) => {
-  const workbench = await openConnected(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'select-archive'));
   const first = await putConversation(fakeHost, project, { title: '第一', minutesAgo: 1 });

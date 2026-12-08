@@ -1,19 +1,17 @@
 import { formatMessage } from '@openatelier/sdk';
-import { Icon, IconButton, joinClassNames, useText } from '@openatelier/ui';
+import { Icon, IconButton, useText } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { keyActionOf, SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
-import type { SearchHit, SearchResult, TextMatch } from '../models/tree-search.ts';
-import { StateMark, TimeLabel } from './tree-row.tsx';
+import type { SearchHit, SearchResult } from '../models/tree-search.ts';
+import { ConversationLine, Highlighted, type RowHandlers } from './tree-row.tsx';
 import styles from './tree.module.css';
 
 const SEARCH_ICON = 14;
-const ROW_ICON = 14;
 const CLOSE_ICON = 'x';
 const SEARCH_TYPE = 'search';
 const OPTION_ROLE = 'option';
 const LISTBOX_ROLE = 'listbox';
-const CONVERSATION_ICON = 'bot';
 
 /** 搜索框里的键要做的事，由 agent对话树转成模型命令。 */
 export interface SearchBoxActions {
@@ -68,59 +66,55 @@ export function SearchBox(props: {
         icon={CLOSE_ICON}
         iconSize={SEARCH_ICON}
         label={text.closeSearch}
-        className={styles.searchClose}
+        className={styles.barIconButton}
         onClick={actions.onClose}
       />
     </div>
   );
 }
 
-function Highlighted(props: {
-  readonly text: string;
-  readonly match: TextMatch | null;
-}): ReactNode {
-  const { text, match } = props;
-  if (match === null) {
-    return text;
-  }
-  return (
-    <>
-      {text.slice(0, match.start)}
-      <mark className={styles.mark}>{text.slice(match.start, match.end)}</mark>
-      {text.slice(match.end)}
-    </>
-  );
+/**
+ * 搜索结果的行要的：现在的时间，开着菜单的、在改名的是哪一个，行上的操作（悬停按钮、右键、改名框，跟列表同一套），
+ * 把行元素记下来（菜单对着它描线），点一行打开。
+ */
+export interface HitRowsContext {
+  readonly nowMs: number;
+  readonly menuRowKey: string | undefined;
+  readonly renamingKey: string | null;
+  readonly handlers: RowHandlers;
+  readonly rowRef: (key: string) => Ref<HTMLDivElement>;
+  readonly onOpen: (hit: SearchHit) => void;
 }
 
+/** 搜索结果里的一行：里面跟列表上的对话行一样，右键开同一份菜单（需求 0133）；点它打开。 */
 function HitRow(props: {
   readonly hit: SearchHit;
   readonly isActive: boolean;
-  readonly nowMs: number;
-  readonly onOpen: (hit: SearchHit) => void;
+  readonly rows: HitRowsContext;
 }): ReactNode {
-  const { hit, isActive } = props;
-  const text = useText(treeMessages);
+  const { hit, isActive, rows } = props;
   return (
     <div
+      ref={rows.rowRef(hit.key)}
       role={OPTION_ROLE}
       className={styles.row}
       data-row-key={hit.key}
       data-selected={isActive}
+      data-menu-open={hit.key === rows.menuRowKey}
       aria-selected={isActive}
-      onClick={() => props.onOpen(hit)}
+      onClick={() => rows.onOpen(hit)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        rows.handlers.onMenu(hit, { x: event.clientX, y: event.clientY });
+      }}
     >
-      <StateMark state={hit.state} />
-      <span className={styles.icon}>
-        <Icon name={CONVERSATION_ICON} size={ROW_ICON} />
-      </span>
-      <span className={styles.title} data-untitled={hit.title === null}>
-        {hit.title === null ? (
-          text.untitled
-        ) : (
-          <Highlighted text={hit.title} match={hit.titleMatch} />
-        )}
-      </span>
-      <TimeLabel time={hit.time} nowMs={props.nowMs} />
+      <ConversationLine
+        row={hit}
+        titleMatch={hit.titleMatch}
+        nowMs={rows.nowMs}
+        isRenaming={hit.key === rows.renamingKey}
+        handlers={rows.handlers}
+      />
     </div>
   );
 }
@@ -130,8 +124,7 @@ export function SearchResults(props: {
   readonly result: SearchResult;
   readonly query: string;
   readonly activeKey: string | null;
-  readonly nowMs: number;
-  readonly onOpen: (hit: SearchHit) => void;
+  readonly rows: HitRowsContext;
 }): ReactNode {
   const { result, activeKey } = props;
   const text = useText(treeMessages);
@@ -146,7 +139,7 @@ export function SearchResults(props: {
     <div role={LISTBOX_ROLE} aria-label={text.search}>
       {result.groups.map((group) => (
         <div key={group.key}>
-          <div className={joinClassNames(styles.groupHeader)}>
+          <div className={styles.groupHeader}>
             {group.name === null ? (
               text.chats
             ) : (
@@ -154,13 +147,7 @@ export function SearchResults(props: {
             )}
           </div>
           {group.hits.map((hit) => (
-            <HitRow
-              key={hit.key}
-              hit={hit}
-              isActive={hit.key === activeKey}
-              nowMs={props.nowMs}
-              onOpen={props.onOpen}
-            />
+            <HitRow key={hit.key} hit={hit} isActive={hit.key === activeKey} rows={props.rows} />
           ))}
         </div>
       ))}
