@@ -1777,10 +1777,14 @@ function longSupplierOf(): ProviderInfo {
 }
 
 const ON_LONG_SUPPLIER = { provider: 'glm-relay', model: 'glm-5', thinkingOptionId: null };
+// 模型提供方最少留的宽，按它自己的字号算（按钮的宽连内边距算）
+const SUPPLIER_FLOOR_EM = 4.5;
 
 describe('窄卡和拖选（需求 0155）', () => {
   const NARROW_CARD = 330;
   const MEDIUM_CARD = 520;
+  // 再窄一点（输入框 405 像素以下提供方整段收起，这个宽度还在上面）
+  const TIGHT_CARD = 460;
   // 一行的高度上限：折成两行就超过它
   const ONE_LINE_HEIGHT = 32;
 
@@ -1796,6 +1800,24 @@ describe('窄卡和拖选（需求 0155）', () => {
     expect(isTruncated(modelName)).toBe(false);
   });
 
+  test('两段都放不下：模型提供方停在 4.5em 不再缩，接着才截模型名', async () => {
+    const supplier = longSupplierOf();
+    const longModelName = 'GLM 5.4 Air (1M context)';
+    const [model] = supplier.models;
+    if (model === undefined) {
+      throw new Error('测试用的模型提供方没有模型');
+    }
+    await showChat(draftWith({ choice: ON_LONG_SUPPLIER }), {
+      providers: [...providersOf(), { ...supplier, models: [{ ...model, label: longModelName }] }],
+      width: TIGHT_CARD,
+    });
+    await expect.element(segment('模型')).toHaveTextContent(longModelName);
+    const supplierSegment = elementOf(segment('模型提供方'));
+    const floor = SUPPLIER_FLOOR_EM * Number.parseFloat(getComputedStyle(supplierSegment).fontSize);
+    expect(Math.abs(supplierSegment.getBoundingClientRect().width - floor)).toBeLessThanOrEqual(1);
+    expect(isTruncated(elementOf(segment('模型').getByText(longModelName)))).toBe(true);
+  });
+
   test.each(UI_SIZE_TOKENS)(
     '界面字号 $uiFontSize：放不下时也是先截模型提供方，模型名截了的话提供方已经缩到最短',
     async (tokens) => {
@@ -1809,8 +1831,8 @@ describe('窄卡和拖选（需求 0155）', () => {
         const supplierName = elementOf(segment('模型提供方').getByText(/OpenCodeBay/u));
         const modelName = elementOf(segment('模型').getByText('GLM 5.4 (1M)'));
         expect(isTruncated(supplierName)).toBe(true);
-        // 模型名截了的话，提供方得已经缩到最短（4.5em 加内边距）
-        const shortest = (tokens.textSm * 9) / 2 + SEGMENT_PADDING;
+        // 模型名截了的话，提供方得已经缩到最短：4.5em（按钮的宽连内边距算）
+        const shortest = (tokens.textSm * 9) / 2;
         const supplierWidth = elementOf(segment('模型提供方')).getBoundingClientRect().width;
         const isSupplierShrunkFirst = !isTruncated(modelName) || supplierWidth <= shortest + 1;
         expect(isSupplierShrunkFirst).toBe(true);
