@@ -182,7 +182,7 @@ export interface ChatRenderScopeOptions {
 }
 
 /**
- * 一张对话卡的渲染范围：按优先级挑候选、记这张卡里谁出过错。出错停用只在这张卡里算，
+ * 一张 agent对话框的渲染范围：按优先级挑候选、记这张卡里谁出过错。出错停用只在这张卡里算，
  * 换一张卡、或者渲染器重新登记（插件重新加载）都从头算。
  */
 export interface ChatRenderScope {
@@ -225,6 +225,6 @@ export interface ChatRendererRegistry {
    * @throws 同一个控件 id 已经加过时
    */
   addComposerControl(control: ComposerControlDefinition): () => Promise<void>;
-  /** 给一张对话卡开一个渲染范围；卡关的时候调它的 `dispose()`。 */
+  /** 给一张 agent对话框开一个渲染范围；卡关的时候调它的 `dispose()`。 */
   createScope(options?: ChatRenderScopeOptions): ChatRenderScope;
 }

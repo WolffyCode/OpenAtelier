@@ -136,7 +136,7 @@ export class ConversationSender {
     const input: CreateInput = {
       ...choice,
       agentId: record.key.agentId,
-      // 没选目录就不带：host 给这个对话建一个私有目录（需求 0033），对话树把它放进「对话」分区
+      // 没选目录就不带：host 给这个对话建一个私有目录（需求 0033），agent对话树把它放进「对话」分区
       ...(workspaceId === null ? {} : { workspaceId }),
       message: messageOf(record.createMessageId, content),
     };

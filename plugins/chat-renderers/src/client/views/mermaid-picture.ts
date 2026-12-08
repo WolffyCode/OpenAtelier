@@ -3,7 +3,7 @@ import type { Mermaid } from 'mermaid';
 const SVG_TYPE = 'image/svg+xml';
 const DIAGRAM_ID_PREFIX = 'oa-mermaid-';
 
-// 颜色跟对话卡同一套深色
+// 颜色跟 agent对话框同一套深色
 const THEME = {
   background: '#262a31',
   primaryColor: '#303640',

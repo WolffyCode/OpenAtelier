@@ -24,7 +24,7 @@ export function fakeCatalog(initial: readonly ShortcutGroup[]) {
   return { catalog, change, listenerCount: () => listeners.size };
 }
 
-/** 测试用的快捷键，照真实的声明写：外壳的按它声明的层，对话树的在内容层，文件选择器的在弹层层。 */
+/** 测试用的快捷键，照真实的声明写：外壳的按它声明的层，agent对话树的在内容层，文件选择器的在弹层层。 */
 export const SAMPLE_SHORTCUTS = {
   searchSettings: {
     id: 'shell:searchSettings',
@@ -71,9 +71,14 @@ export function shellGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutG
   return { owner: 'shell', title: '外壳', source: 'shell', shortcuts };
 }
 
-/** 对话树那一处（组件），放这几条。 */
+/** agent对话树那一处（组件），放这几条。 */
 export function treeGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGroup {
-  return { owner: 'openatelier.agent-tree/tree', title: '对话树', source: 'component', shortcuts };
+  return {
+    owner: 'openatelier.agent-tree/tree',
+    title: 'agent对话树',
+    source: 'component',
+    shortcuts,
+  };
 }
 
 /** 文件选择器那一处（弹层），放这几条。 */

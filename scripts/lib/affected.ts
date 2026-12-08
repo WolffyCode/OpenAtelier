@@ -34,7 +34,7 @@ const E2E_SPEC = '.spec.ts';
 const OUTSIDE_GATE_TESTS: readonly string[] = ['tests/desktop/', 'tests/chain/'];
 const ALL_E2E = 'all';
 
-// 对话卡的端到端从对话树上开新对话，对话树的端到端点开对话卡：两边改了都跑这几组
+// agent对话框的端到端从 agent对话树上开新对话，agent对话树的端到端点开 agent对话框：两边改了都跑这几组
 const CONVERSATION_E2E: readonly string[] = [
   'tests/e2e/conversation-tree/',
   'plugins/chat/e2e/',
@@ -46,7 +46,7 @@ const PLUGIN_E2E: ReadonlyMap<string, readonly string[]> = new Map([
   ['plugins/agent-tree', CONVERSATION_E2E],
   ['plugins/chat', CONVERSATION_E2E],
   ['plugins/chat-renderers', ['plugins/chat/e2e/']],
-  // 对话卡的端到端起的是真引擎
+  // agent对话框的端到端起的是真引擎
   ['plugins/engine', ['plugins/chat/e2e/']],
   ['plugins/files', ['tests/e2e/file-tree/']],
   ['plugins/file-picker', ['tests/e2e/file-picker/']],

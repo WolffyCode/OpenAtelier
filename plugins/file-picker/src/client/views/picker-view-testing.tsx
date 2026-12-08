@@ -46,7 +46,7 @@ export async function showPicker(options: Partial<PickOptions> = {}, setup: Pick
   const opened = await openPicker(
     {
       title: '添加项目',
-      subtitle: '选一个目录，加进对话树 1',
+      subtitle: '选一个目录，加进 agent对话树 1',
       confirmLabel: '添加项目',
       ...options,
     },

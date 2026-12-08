@@ -71,7 +71,7 @@ describe('设置页：打开和离开（需求 0048）', () => {
   test('离开只暂停：卡和模型都在，再打开还在原来的页签', async () => {
     const { runtime, journal } = await setUp();
     await runtime.settings.open(KEYS);
-    await openFromColumn(runtime, 0, level('对话树'));
+    await openFromColumn(runtime, 0, level('agent对话树'));
     const list = await settingsModelAt(runtime, 0);
     expect(list.isActive).toBe(true);
 
@@ -81,7 +81,7 @@ describe('设置页：打开和离开（需求 0048）', () => {
 
     runtime.settings.toggle();
     expect(runtime.settings.getState()).toMatchObject({ isOpen: true, activeTabId: KEYS });
-    expect(shownCards(runtime)).toEqual([['list {}'], [levelCard('对话树')]]);
+    expect(shownCards(runtime)).toEqual([['list {}'], [levelCard('agent对话树')]]);
     expect(await settingsModelAt(runtime, 0)).toBe(list);
     expect(list.isActive).toBe(true);
     expect(journal).not.toContain('列表 销毁');
@@ -106,7 +106,7 @@ describe('设置页：打开和离开（需求 0048）', () => {
 
     await runtime.settings.open(KEYS);
     expect(runtime.isTabActive(created.tabId)).toBe(false);
-    await openFromColumn(runtime, 0, level('对话树'));
+    await openFromColumn(runtime, 0, level('agent对话树'));
     expect(canvas.getState()).toBe(layout);
 
     runtime.settings.close();
@@ -299,13 +299,17 @@ describe('设置页：起始的样子和路径', () => {
   test('从别处打开到某一张：从起始的卡依次往右开，提示只交给最后那张', async () => {
     const { runtime, journal } = await setUp();
     await runtime.settings.open(KEYS, {
-      path: [level('对话树'), level('搜索')],
+      path: [level('agent对话树'), level('搜索')],
       hints: { row: 'search' },
     });
     expect(runtime.settings.getState()).toMatchObject({ isOpen: true, activeTabId: KEYS });
-    expect(shownCards(runtime)).toEqual([['list {}'], [levelCard('对话树')], [levelCard('搜索')]]);
+    expect(shownCards(runtime)).toEqual([
+      ['list {}'],
+      [levelCard('agent对话树')],
+      [levelCard('搜索')],
+    ]);
     await vi.waitFor(() => expect(journal).toContain('搜索 reveal {"row":"search"}'));
-    expect(journal).not.toContain('对话树 reveal {"row":"search"}');
+    expect(journal).not.toContain('agent对话树 reveal {"row":"search"}');
   });
 
   test('路径是空的：提示交给起始的、有 reveal 的每一张，没有的跳过', async () => {

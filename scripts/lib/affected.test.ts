@@ -57,7 +57,7 @@ describe('只改了插件：挑这个插件和依赖它的包', () => {
     });
   });
 
-  test('对话树和对话卡的端到端互相走对方的界面：改了哪一边，两组都跑', () => {
+  test('agent对话树和 agent对话框的端到端互相走对方的界面：改了哪一边，两组都跑', () => {
     const bothGroups = ['plugins/chat/e2e/', 'tests/e2e/conversation-tree/'];
     for (const path of [
       'plugins/agent-tree/src/client/index.ts',

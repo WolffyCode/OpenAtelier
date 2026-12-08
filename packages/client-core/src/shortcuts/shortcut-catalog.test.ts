@@ -69,8 +69,8 @@ describe('快捷键清单（需求 0048）', () => {
   test('组件和弹层按 id 排，组件的在内容层、弹层的在弹层层；没声明快捷键的不列', () => {
     const { catalog, components, overlays } = setUp();
     // 登记的先后跟 id 的顺序反着，看得出是按 id 排的
-    components.register(component('openatelier.chat/chat', { name: '对话' }));
-    components.register(component('openatelier.agent-tree/tree', { name: '对话树' }));
+    components.register(component('openatelier.chat/chat', { name: 'agent对话框' }));
+    components.register(component('openatelier.agent-tree/tree', { name: 'agent对话树' }));
     components.register(component('openatelier.chat/plain', { hasShortcuts: false }));
     overlays.register(
       defineOverlay({
@@ -85,7 +85,7 @@ describe('快捷键清单（需求 0048）', () => {
     expect(catalog.list().slice(1)).toEqual([
       {
         owner: 'openatelier.agent-tree/tree',
-        title: '对话树',
+        title: 'agent对话树',
         source: 'component',
         shortcuts: [
           {
@@ -98,7 +98,7 @@ describe('快捷键清单（需求 0048）', () => {
       },
       {
         owner: 'openatelier.chat/chat',
-        title: '对话',
+        title: 'agent对话框',
         source: 'component',
         shortcuts: [
           {
