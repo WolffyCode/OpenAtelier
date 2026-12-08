@@ -1,9 +1,9 @@
 // 每个 CLI 自己的图标（需求 0134，维护者决定）：对话行首按对话的提供方 id 出那个 CLI 的图标，用品牌原色；
 // 不认识的提供方（别的 CLI、自己配的模型提供方）出 `fallback`（通用的机器人）。
 //
-// 两个图形的路径原样取自 Paseo（Apache-2.0）提交 32496c48 的 packages/app/src/components/icons/claude-icon.tsx、
-// codex-icon.tsx，改动只有一处：react-native-svg 的组件改写成网页的 svg。它们是 Anthropic、OpenAI 的商标，
-// 只用来标「这个对话用的是哪个 CLI」。出处、许可和商标说明见插件目录的 THIRD_PARTY_NOTICES.md。
+// 两个图形的路径原样取自内部引擎上游项目（Apache-2.0）桌面应用里的 claude-icon.tsx、codex-icon.tsx，改动只有一处：
+// react-native-svg 的组件改写成网页的 svg。它们是 Anthropic、OpenAI 的商标，只用来标「这个对话用的是哪个 CLI」。
+// 仓库、提交、许可和商标说明见插件目录的 THIRD_PARTY_NOTICES.md。
 //
 // 要撤掉：删掉 CLI_ICONS 里那一项（或整张表），行首就回到机器人；别的文件不认识这些图形和颜色。
 import type { ReactNode } from 'react';
