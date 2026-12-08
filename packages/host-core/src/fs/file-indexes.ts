@@ -88,7 +88,12 @@ export class FileIndexes {
       held.cancelFlush();
       this.flush(root);
     }
-    await waitUnlessAborted(held.applying, signal);
+    // 等改清单的那条队空下来；等的时候又排进来的（换上对账那份、补改）也等，查到的才是一致的样子
+    let applying: Promise<void>;
+    do {
+      applying = held.applying;
+      await waitUnlessAborted(applying, signal);
+    } while (applying !== held.applying);
     return held.index.search({
       query: input.query,
       kinds: new Set(input.kinds ?? ALL_KINDS),
@@ -118,7 +123,7 @@ export class FileIndexes {
     };
     this.held.set(root, held);
     // 建失败只会是被放掉了（停下了），下次找时从头建
-    index.rebuild().catch(() => this.release(root));
+    index.rebuild().catch(() => this.releaseHeld(root, held));
     this.touch(root, held);
     this.releaseOldest();
     return held;
@@ -136,7 +141,7 @@ export class FileIndexes {
   }
 
   // 监听起来之前盘上的变化系统不会报：在旁边从头建一份，建好整份换上；建的时候查询照用手上这份，不等。
-  // 手上这份还在建时等它建好再换：换掉还在建的那份，等它的查询会失败
+  // 手上这份建好了才开建：首次建清单慢（大文件夹、机器忙）时两遍并着读盘，读盘的线程池和事件循环都被抢，首次结果更慢
   private catchUp(root: string): void {
     const held = this.held.get(root);
     if (held === undefined) {
@@ -144,29 +149,33 @@ export class FileIndexes {
     }
     const catchUp: CatchUp = { index: this.newIndex(root), missed: [] };
     held.catchUp = catchUp;
-    Promise.all([catchUp.index.rebuild(), held.index.whenReady(NEVER_CANCELLED)]).then(
-      () => this.swapIn(root, catchUp),
-      // 建不成只会是被放掉了：放掉时两份都停了，这里没有要收拾的
-      () => undefined,
-    );
+    held.index
+      .whenReady(NEVER_CANCELLED)
+      .then(() => catchUp.index.rebuild())
+      .then(
+        () => this.swapIn(root, held, catchUp),
+        // 建不成只会是被放掉了：放掉时两份都停了，这里没有要收拾的
+        () => undefined,
+      );
   }
 
-  private swapIn(root: string, catchUp: CatchUp): void {
-    const held = this.held.get(root);
-    if (held?.catchUp !== catchUp) {
-      return;
-    }
-    held.catchUp = null;
-    held.index.dispose();
-    held.index = catchUp.index;
-    // 建的期间报来的变化旧的那份改过了，新的这份读那个目录时不一定赶上：再改一遍（逐项去看盘上现在的样子，改几遍都一样）
-    if (catchUp.missed === null) {
-      this.queue(root, null);
-      return;
-    }
-    for (const change of catchUp.missed) {
-      this.queue(root, change);
-    }
+  // 换上排进改清单的那条队：手上那份正在改的那一批改完了再换（换掉正在改的那份，那一批会以「不用了」失败）；
+  // 建的期间报来的变化，旧的那份改过了，新的这份读那个目录时不一定赶上，换上以后在同一件事里再改一遍
+  // （逐项去看盘上现在的样子，改几遍都一样），查询等这条队就看到一致的样子
+  private swapIn(root: string, held: HeldIndex, catchUp: CatchUp): void {
+    held.applying = held.applying
+      .then(() => {
+        if (this.held.get(root) !== held || held.catchUp !== catchUp) {
+          return undefined;
+        }
+        held.catchUp = null;
+        const replaced = held.index;
+        held.index = catchUp.index;
+        replaced.dispose();
+        const { missed } = catchUp;
+        return missed === null ? held.index.rebuild() : held.index.applyChanges(missed);
+      })
+      .catch(() => this.releaseHeld(root, held));
   }
 
   /**
@@ -220,6 +229,13 @@ export class FileIndexes {
     held.cancelFlush?.();
   }
 
+  // 建、改失败多半是这一份已经被放掉了；这时同一个文件夹可能已经又建了一份新的，不能连它也放掉
+  private releaseHeld(root: string, held: HeldIndex): void {
+    if (this.held.get(root) === held) {
+      this.release(root);
+    }
+  }
+
   private queue(root: string, relative: string | null): void {
     const held = this.held.get(root);
     if (held === undefined) {
@@ -245,6 +261,6 @@ export class FileIndexes {
     // 改不进去（读盘出错、被放掉了）就整份放掉，下次找时从头建，不留一份对不上的清单
     held.applying = held.applying
       .then(() => (changes === null ? held.index.rebuild() : held.index.applyChanges(changes)))
-      .catch(() => this.release(root));
+      .catch(() => this.releaseHeld(root, held));
   }
 }

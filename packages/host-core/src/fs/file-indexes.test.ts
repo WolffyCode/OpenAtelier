@@ -12,6 +12,37 @@ const NEVER = new AbortController().signal;
 const IDLE_MS = 600_000;
 const BATCH_MS = 100;
 const MAX_INDEXES = 8;
+// 等的是状态：机器忙时读盘、计时器都会晚好几秒（需求 0121 治的就是这种偶发），默认的 1 秒不够
+const STATE_WAIT = { timeout: 10_000 };
+// 断言「没发生」时先等这么久：对账那份建完、换上（或者放掉以后还在读盘）都在几十毫秒内，修好以后它们本就该一直不发生，没有可等的信号
+const SETTLE_MS = 300;
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+}
+
+/** 记下读过哪些目录；`gates` 里写了的「第几次读这个目录」卡住，直到对应的 `release` 放开。 */
+function gatedOpendir(gates: readonly { readonly path: string; readonly call: number }[]) {
+  const opened: string[] = [];
+  const held = gates.map(() => Promise.withResolvers<void>());
+  const fileSystem: FileSystem = {
+    ...nodeFs,
+    opendir: async (path, options) => {
+      opened.push(path);
+      const call = opened.filter((each) => each === path).length;
+      const gate = gates.findIndex((each) => each.path === path && each.call === call);
+      if (gate >= 0) {
+        await held[gate]?.promise;
+      }
+      return nodeFs.opendir(path, options);
+    },
+  };
+  return {
+    fileSystem,
+    opens: (path: string) => opened.filter((each) => each === path).length,
+    release: (gate: number) => held[gate]?.resolve(),
+  };
+}
 
 function setUp(fileSystem: FileSystem = nodeFs) {
   const timers = manualTimers();
@@ -56,11 +87,17 @@ describe('各个文件夹的文件清单', () => {
     await writeFile(join(root, 'a', 'gamma.ts'), '');
     watchers.get(root)?.('a/gamma.ts');
     timers.advance(BATCH_MS);
-    await vi.waitFor(async () => expect(await names(root, 'gamma')).toEqual(['gamma.ts']));
+    await vi.waitFor(
+      async () => expect(await names(root, 'gamma')).toEqual(['gamma.ts']),
+      STATE_WAIT,
+    );
     await writeFile(join(root, 'delta.ts'), '');
     watchers.get(root)?.(null);
     timers.advance(BATCH_MS);
-    await vi.waitFor(async () => expect(await names(root, 'delta')).toEqual(['delta.ts']));
+    await vi.waitFor(
+      async () => expect(await names(root, 'delta')).toEqual(['delta.ts']),
+      STATE_WAIT,
+    );
   });
 
   test('文件服务自己改的不等监听报，下一次找就对得上；攒着没到点的变化找之前先改进去（需求 0079）', async () => {
@@ -89,7 +126,10 @@ describe('各个文件夹的文件清单', () => {
     timers.advance(WATCH_CATCH_UP_MS - 1);
     expect(await names(root, 'later')).toEqual([]);
     timers.advance(1);
-    await vi.waitFor(async () => expect(await names(root, 'later')).toEqual(['later.ts']));
+    await vi.waitFor(
+      async () => expect(await names(root, 'later')).toEqual(['later.ts']),
+      STATE_WAIT,
+    );
   });
 
   test('对账在旁边建、查询不等它；建的期间报来的变化，换上新的以后也在（需求 0121）', async () => {
@@ -111,19 +151,179 @@ describe('各个文件夹的文件清单', () => {
     // 监听生效前加的，系统没报：只有对账那份里有，找得到它就是换上了
     await writeFile(join(root, 'a', 'later.ts'), '');
     timers.advance(WATCH_CATCH_UP_MS);
-    await vi.waitFor(() => expect(ignoreReads).toBe(2));
+    await vi.waitFor(() => expect(ignoreReads).toBe(2), STATE_WAIT);
     let isAnswered = false;
     void names(root, 'alpha').then(() => {
       isAnswered = true;
     });
-    await expect.poll(() => isAnswered).toBe(true);
+    await expect.poll(() => isAnswered, STATE_WAIT).toBe(true);
     await writeFile(join(root, 'a', 'during.ts'), '');
     watchers.get(root)?.('a/during.ts');
     expect(await names(root, 'during')).toEqual(['during.ts']);
     held.resolve();
-    await vi.waitFor(async () => expect(await names(root, 'later')).toEqual(['later.ts']));
+    await vi.waitFor(
+      async () => expect(await names(root, 'later')).toEqual(['later.ts']),
+      STATE_WAIT,
+    );
     // 对账那份读 a 时还没有 during.ts，靠建的期间记下的变化补上
     expect(await names(root, 'during')).toEqual(['during.ts']);
+  });
+
+  test('首份清单还没建好时不开建对账那份，建好以后才开建；等首份的查询照常答（需求 0121）', async () => {
+    const root = await temporaryRoot();
+    await mkdir(join(root, 'sub'));
+    await writeFile(join(root, 'sub', 'x.ts'), '');
+    const gated = gatedOpendir([{ path: join(root, 'sub'), call: 1 }]);
+    const { timers, stopped, indexes } = setUp(gated.fileSystem);
+    const first = indexes.find({ root, query: 'x' }, NEVER);
+    await vi.waitFor(() => expect(gated.opens(join(root, 'sub'))).toBe(1), STATE_WAIT);
+    timers.advance(WATCH_CATCH_UP_MS);
+    // 开建要是不等首份，从排下去到读根目录只隔几个微任务：让出一轮，这时就该读过第二遍根目录了
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(gated.opens(root)).toBe(1);
+    gated.release(0);
+    const found = await first;
+    expect(found.items.map((item) => item.segments.at(-1)?.label)).toEqual(['x.ts']);
+    await vi.waitFor(() => expect(gated.opens(root)).toBe(2), STATE_WAIT);
+    expect(stopped).toEqual([]);
+  });
+
+  test('换上对账那份时手上那份正在改一批：等它改完再换，清单和监听都不放掉（需求 0121）', async () => {
+    const root = await folderWith('a.ts');
+    const fresh = join(root, 'fresh');
+    const gated = gatedOpendir([{ path: fresh, call: 1 }]);
+    const { timers, watchers, stopped, names } = setUp(gated.fileSystem);
+    expect(await names(root, 'a')).toEqual(['a.ts']);
+    // 监听生效前加的，系统没报：只有对账那份里有，找得到它就是换上了
+    await writeFile(join(root, 'later.ts'), '');
+    await mkdir(fresh);
+    await writeFile(join(fresh, 'x.ts'), '');
+    watchers.get(root)?.('fresh');
+    timers.advance(BATCH_MS);
+    // 手上那份把新目录 fresh 改进去，卡在读它上；对账那份接着建好
+    await vi.waitFor(() => expect(gated.opens(fresh)).toBe(1), STATE_WAIT);
+    timers.advance(WATCH_CATCH_UP_MS);
+    await vi.waitFor(() => expect(gated.opens(fresh)).toBe(2), STATE_WAIT);
+    await settle();
+    gated.release(0);
+    await vi.waitFor(
+      async () => expect(await names(root, 'later')).toEqual(['later.ts']),
+      STATE_WAIT,
+    );
+    expect(await names(root, 'x')).toEqual(['x.ts']);
+    expect(stopped).toEqual([]);
+  });
+
+  test('对账期间来了说不清哪里变了的、手上那份正原地重建：换上时等它的查询照常答（需求 0121）', async () => {
+    const root = await temporaryRoot();
+    const sub = join(root, 'sub');
+    await mkdir(sub);
+    await writeFile(join(sub, 'x.ts'), '');
+    // 第 2 次读 sub 是对账那份，第 3 次是手上那份原地重建
+    const gated = gatedOpendir([
+      { path: sub, call: 2 },
+      { path: sub, call: 3 },
+    ]);
+    const { timers, watchers, indexes } = setUp(gated.fileSystem);
+    await indexes.find({ root, query: 'x' }, NEVER);
+    timers.advance(WATCH_CATCH_UP_MS);
+    await vi.waitFor(() => expect(gated.opens(sub)).toBe(2), STATE_WAIT);
+    watchers.get(root)?.(null);
+    timers.advance(BATCH_MS);
+    await vi.waitFor(() => expect(gated.opens(sub)).toBe(3), STATE_WAIT);
+    const pending = indexes.find({ root, query: 'x' }, NEVER);
+    gated.release(0);
+    await settle();
+    gated.release(1);
+    const found = await pending;
+    expect(found.items.map((item) => item.segments.at(-1)?.label)).toEqual(['x.ts']);
+  });
+
+  test('对账期间来过说不清哪里变了的：换上以后整份再建一遍，对账那份没读到的也找得到（需求 0121）', async () => {
+    const root = await folderWith('a/.gitignore', 'a/alpha.ts');
+    const folder = join(root, 'a');
+    // 第 2 次读 .gitignore 是对账那份：它已经列过 a，卡在读 a 的 .gitignore 上
+    const ignoreHeld = Promise.withResolvers<void>();
+    let ignoreReads = 0;
+    const { timers, watchers, names } = setUp({
+      ...nodeFs,
+      readFile: async (path, encoding) => {
+        ignoreReads += 1;
+        if (ignoreReads === 2) {
+          await ignoreHeld.promise;
+        }
+        return nodeFs.readFile(path, encoding);
+      },
+    });
+    expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
+    timers.advance(WATCH_CATCH_UP_MS);
+    await vi.waitFor(() => expect(ignoreReads).toBe(2), STATE_WAIT);
+    watchers.get(root)?.(null);
+    expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
+    // 手上那份已经原地重建过了；这之后加的、系统没报的，只有换上以后那一遍整份重建能看到
+    await writeFile(join(folder, 'late.ts'), '');
+    ignoreHeld.resolve();
+    await vi.waitFor(
+      async () => expect(await names(root, 'late')).toEqual(['late.ts']),
+      STATE_WAIT,
+    );
+  });
+
+  test('查询等着的那一批改完时正赶上换上对账那份：等换上和补改都做完再查，不少掉建的期间报来的（需求 0121）', async () => {
+    const root = await folderWith('sub/.gitignore', 'sub/old.ts');
+    const sub = join(root, 'sub');
+    const added = join(sub, 'new.ts');
+    // 对账那份第 2 次读 sub/.gitignore 时卡住（它已经列过 sub）；手上那份去看 new.ts 的样子时卡住
+    const ignoreHeld = Promise.withResolvers<void>();
+    const statHeld = Promise.withResolvers<void>();
+    let ignoreReads = 0;
+    const { timers, watchers, indexes, names } = setUp({
+      ...nodeFs,
+      readFile: async (path, encoding) => {
+        ignoreReads += 1;
+        if (ignoreReads === 2) {
+          await ignoreHeld.promise;
+        }
+        return nodeFs.readFile(path, encoding);
+      },
+      lstat: async (path) => {
+        if (path === added) {
+          await statHeld.promise;
+        }
+        return nodeFs.lstat(path);
+      },
+    });
+    expect(await names(root, 'old')).toEqual(['old.ts']);
+    timers.advance(WATCH_CATCH_UP_MS);
+    await vi.waitFor(() => expect(ignoreReads).toBe(2), STATE_WAIT);
+    await writeFile(added, '');
+    watchers.get(root)?.('sub/new.ts');
+    const pending = indexes.find({ root, query: 'new' }, NEVER);
+    ignoreHeld.resolve();
+    // 对账那份建好、换上排到手上那一批后面
+    await settle();
+    statHeld.resolve();
+    const found = await pending;
+    expect(found.items.map((item) => item.segments.at(-1)?.label)).toEqual(['new.ts']);
+  });
+
+  test('放掉清单时对账那份一起停下，不再读盘（需求 0121）', async () => {
+    const root = await folderWith('sub/deep/x.ts');
+    const sub = join(root, 'sub');
+    const gated = gatedOpendir([{ path: sub, call: 2 }]);
+    const { timers, stopped, names } = setUp(gated.fileSystem);
+    expect(await names(root, 'x')).toEqual(['x.ts']);
+    timers.advance(WATCH_CATCH_UP_MS);
+    await vi.waitFor(() => expect(gated.opens(sub)).toBe(2), STATE_WAIT);
+    // 再开 8 份清单，最久没用的这一份被放掉
+    for (let index = 0; index < MAX_INDEXES; index += 1) {
+      timers.advance(1);
+      await names(await folderWith(`h${String(index)}.ts`), 'h');
+    }
+    expect(stopped).toEqual([root]);
+    gated.release(0);
+    await settle();
+    expect(gated.opens(join(sub, 'deep'))).toBe(1);
   });
 
   test('10 分钟没人找就放掉、退订；最多留 8 份，多了先放最久没用的', async () => {
