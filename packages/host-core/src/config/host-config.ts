@@ -25,6 +25,7 @@ import { Service, type Context, type Fiber, type Logger } from 'cordis';
 import type { z } from 'zod';
 import {
   DirectoryWatches,
+  WATCH_CATCH_UP_MS,
   type DirectoryChange,
   type StartWatcher,
 } from '../fs/directory-watches.ts';
@@ -59,8 +60,6 @@ const CONFIG_DIRECTORY_NAME = 'config';
 const SCHEMAS_DIRECTORY_NAME = 'schemas';
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const JSON_INDENT = 2;
-// 系统的监听是异步起来的，起来之前的变化收不到：过一会儿再读一遍（跟文件服务一样）
-const WATCH_CATCH_UP_MS = 500;
 // 监听不拖住进程退出
 const watchWithNode: StartWatcher = (path) => watch(path, { persistent: false });
 

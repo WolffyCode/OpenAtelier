@@ -2,6 +2,7 @@ import * as nodeFs from 'node:fs/promises';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
+import { WATCH_CATCH_UP_MS } from './directory-watches.ts';
 import { FileIndexes } from './file-indexes.ts';
 import { codeOf, manualTimers, temporaryRoots } from './fs-testing.ts';
 
@@ -76,6 +77,18 @@ describe('各个文件夹的文件清单', () => {
     await writeFile(join(root, 'a', 'gamma.ts'), '');
     watchers.get(root)?.('a/gamma.ts');
     expect(await names(root, 'gamma')).toEqual(['gamma.ts']);
+  });
+
+  test('系统的监听是异步起来的：开监听过一会儿整份对一次账，监听起来之前盘上加的文件也找得到（需求 0121）', async () => {
+    const { timers, names } = setUp();
+    const root = await folderWith('a/alpha.ts');
+    expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
+    // 监听还没生效时加的：系统不会报
+    await writeFile(join(root, 'a', 'later.ts'), '');
+    timers.advance(WATCH_CATCH_UP_MS - 1);
+    expect(await names(root, 'later')).toEqual([]);
+    timers.advance(1);
+    expect(await names(root, 'later')).toEqual(['later.ts']);
   });
 
   test('10 分钟没人找就放掉、退订；最多留 8 份，多了先放最久没用的', async () => {

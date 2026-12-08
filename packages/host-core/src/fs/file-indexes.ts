@@ -1,9 +1,11 @@
 // 各个文件夹的文件清单（需求 0076）：第一次在一个文件夹里找时建，之后对整个文件夹开一个递归监听，变化攒一小会儿一批改；
+// 系统的监听是异步起来的，开监听过一会儿整份再对一次账，监听起来之前盘上的变化也补上（需求 0121）。
 // 10 分钟没人找就放掉，同时最多留 8 份，多了先放最久没用的。文件服务自己改了盘上的东西不等监听报，直接记下；
 // 找之前先把攒着的变化改进去（需求 0079），刚改名、刚移到废纸篓的马上就找得到、找不到
 import { FS_FIND_DEFAULT, type FsKind } from '@openatelier/protocol';
 import type { HostTimers } from '../timers.ts';
 import { waitUnlessAborted } from './deadline.ts';
+import { WATCH_CATCH_UP_MS } from './directory-watches.ts';
 import { FileIndex, type FoundItems } from './file-index.ts';
 import { existingDirectory, type PathEntryContext } from './path-entries.ts';
 
@@ -33,6 +35,7 @@ export interface FindFilesInput {
 interface HeldIndex {
   readonly index: FileIndex;
   readonly stopWatching: () => void;
+  readonly cancelCatchUp: () => void;
   cancelIdle: () => void;
   lastUsedAt: number;
   /** 攒着还没改进清单的变化；`null` 是说不清哪里变了，要整个重建。 */
@@ -96,6 +99,8 @@ export class FileIndexes {
     const held: HeldIndex = {
       index,
       stopWatching: this.options.startWatcher(root, (relative) => this.queue(root, relative)),
+      // 监听起来之前的变化系统不会报：到点当成「说不清哪里变了」，整份重建一次
+      cancelCatchUp: timers.schedule(() => this.queue(root, null), WATCH_CATCH_UP_MS),
       cancelIdle: () => undefined,
       lastUsedAt: timers.now(),
       pending: [],
@@ -155,6 +160,7 @@ export class FileIndexes {
     this.held.delete(root);
     held.index.dispose();
     held.stopWatching();
+    held.cancelCatchUp();
     held.cancelIdle();
     held.cancelFlush?.();
   }
