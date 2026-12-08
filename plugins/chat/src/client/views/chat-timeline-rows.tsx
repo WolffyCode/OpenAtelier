@@ -164,14 +164,16 @@ function RunningFooter(props: {
         <i />
         <i />
       </span>
-      <span className={joinClassNames(!isWaiting && styles.sweep)}>
+      <span className={joinClassNames(styles.activity, !isWaiting && styles.sweep)}>
         {text[ACTIVITY_TEXT[props.activity]]}
       </span>
       <span className={styles.elapsed}>{durationText(now - props.startedAt, text)}</span>
       <button type={PLAIN_BUTTON} className={styles.footerButton} onClick={props.onStop}>
         <Icon name={STOP_ICON} size={STOP_SIZE} />
-        {text.stop}
-        {isWaiting ? null : <kbd className={styles.key}>{STOP_KEY}</kbd>}
+        <span className={styles.footerLabel}>{text.stop}</span>
+        {isWaiting ? null : (
+          <kbd className={joinClassNames(styles.key, styles.footerLabel)}>{STOP_KEY}</kbd>
+        )}
       </button>
       {props.context.canFork ? (
         <TurnFork

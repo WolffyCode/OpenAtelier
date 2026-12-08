@@ -101,6 +101,20 @@
   font-weight: 500;
 }
 
+/*
+ * 放不下时先截模型提供方（需求 0155）：它缩的份量是模型的上千倍，缩到只剩几个字才轮到模型名；更窄时整段收起，
+ * 见下面 405px 那条
+ */
+.supplier {
+  flex-shrink: 1000;
+  min-width: 4.5em;
+}
+
+.supplierName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 模型表还在加载：跟别的「加载中」一样淡 */
 .modelLoading {
   color: var(--oa-fg-xmuted);

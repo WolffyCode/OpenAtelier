@@ -333,13 +333,46 @@
   }
 }
 
+/*
+ * 界面零件上的字不让选（需求 0155）：拖着选一段回复再拷贝时，按钮、回合尾巴、工具行的字不跟着进剪贴板；回复正文、
+ * 代码、命令输出照旧能选（卡片内容区默认能选，需求 0077）。子 agent 卡头、输入区那几排在各自的样式文件里
+ */
+.chat button,
+.footer,
+.toolsRow {
+  user-select: none;
+}
+
 .footer {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   min-height: 26px;
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
+  white-space: nowrap;
+}
+
+/* 在做什么：放不下时截短，别的几段不缩（需求 0155） */
+.activity {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * 卡窄时回合尾巴上「停止」「分叉到现在」这类按钮上的字收起，只留图标（需求 0155）。字只是看不见，还在按钮的名字里，
+ * 读屏和按名字找按钮照旧
+ */
+@container chat (max-width: 440px) {
+  .footerLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .waiting {
@@ -348,6 +381,7 @@
 
 .elapsed,
 .worked {
+  flex-shrink: 0;
   color: var(--oa-fg-xmuted);
   font-variant-numeric: tabular-nums;
 }
@@ -362,7 +396,9 @@
 }
 
 .footerButton {
+  position: relative;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 5px;
   height: calc(var(--oa-row) - 4px);
@@ -393,6 +429,7 @@
 /* 三个点绕着转 */
 .orbit {
   position: relative;
+  flex: none;
   width: 14px;
   height: 14px;
   animation: turn 1.6s linear infinite;

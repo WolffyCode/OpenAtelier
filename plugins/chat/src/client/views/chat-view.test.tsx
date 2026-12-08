@@ -33,7 +33,7 @@ import {
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { page, userEvent, type Locator } from 'vitest/browser';
 import { components } from '../components.ts';
 import { choiceControls } from '../controls/choice-controls.tsx';
 import { chatModel } from '../models/chat.ts';
@@ -1722,5 +1722,87 @@ describe('拷贝（需求 0124）', () => {
     await copy.click();
     await expect.poll(() => clipboard.writes).toEqual(['改好了', '改好了']);
     await expect.element(page.getByText(said)).not.toBeInTheDocument();
+  });
+});
+
+function elementOf(locator: Locator): HTMLElement {
+  const element = locator.element();
+  if (!(element instanceof HTMLElement)) {
+    throw new Error('找到的不是页面元素');
+  }
+  return element;
+}
+
+function isTruncated(element: HTMLElement): boolean {
+  return element.scrollWidth > element.clientWidth;
+}
+
+function userSelectOf(element: Element | null): string | null {
+  return element === null ? null : getComputedStyle(element).userSelect;
+}
+
+describe('窄卡和拖选（需求 0155）', () => {
+  const NARROW_CARD = 330;
+  const MEDIUM_CARD = 520;
+  // 一行的高度上限：折成两行就超过它
+  const ONE_LINE_HEIGHT = 32;
+
+  test('中等宽度放不下时先截模型提供方，模型名完整', async () => {
+    const supplier = customSupplierOf({
+      label: 'GLM 走 OpenCodeBay 的中转（按量计费）',
+      models: [
+        {
+          id: 'glm-5',
+          label: 'GLM 5.4 (1M)',
+          isDefault: true,
+          thinkingOptions: [],
+          defaultThinkingOptionId: null,
+        },
+      ],
+    });
+    await showChat(
+      draftWith({ choice: { provider: 'glm-relay', model: 'glm-5', thinkingOptionId: null } }),
+      { providers: [...providersOf(), supplier], width: MEDIUM_CARD },
+    );
+    await expect.element(segment('模型')).toHaveTextContent('GLM 5.4 (1M)');
+    const supplierName = elementOf(segment('模型提供方').getByText(/OpenCodeBay/u));
+    const modelName = elementOf(segment('模型').getByText('GLM 5.4 (1M)'));
+    expect(isTruncated(supplierName)).toBe(true);
+    expect(isTruncated(modelName)).toBe(false);
+  });
+
+  test('窄卡里在跑那一轮底下一行不折：「停止」「分叉到现在」只留图标，按名字照样找得到', async () => {
+    const agent = agentOf({ status: 'running' });
+    await showChat(liveWith([userItem(1)], { agent }), { width: NARROW_CARD });
+    const stop = page.getByRole('button', { name: /停止.*Esc/u });
+    const fork = page.getByRole('button', { name: '分叉到现在' });
+    await expect.element(stop).toBeVisible();
+    await expect.element(fork).toBeVisible();
+    const footer = elementOf(stop).parentElement;
+    expect(footer?.getBoundingClientRect().height).toBeLessThanOrEqual(ONE_LINE_HEIGHT);
+    expect(elementOf(stop.getByText('停止')).getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    expect(
+      elementOf(fork.getByText('分叉到现在')).getBoundingClientRect().width,
+    ).toBeLessThanOrEqual(1);
+  });
+
+  test('卡够宽时按钮上的字照常显示', async () => {
+    const agent = agentOf({ status: 'running' });
+    await showChat(liveWith([userItem(1)], { agent }), { width: WIDE_CARD });
+    const fork = page.getByRole('button', { name: '分叉到现在' });
+    await expect.element(fork).toBeVisible();
+    expect(elementOf(fork.getByText('分叉到现在')).getBoundingClientRect().width).toBeGreaterThan(
+      1,
+    );
+  });
+
+  test('拖着选回复时按钮、回合尾巴、输入区那几排的字不跟着选上，回复正文照旧能选', async () => {
+    await showChat(liveWith([userItem(1), replyItem(2)]));
+    const copy = page.getByRole('button', { name: '拷贝', exact: true }).last();
+    await expect.element(copy).toBeVisible();
+    expect(userSelectOf(elementOf(copy))).toBe('none');
+    expect(userSelectOf(elementOf(copy).parentElement)).toBe('none');
+    expect(userSelectOf(elementOf(page.getByRole('button', { name: '附件' })))).toBe('none');
+    expect(userSelectOf(elementOf(page.getByText('回复 2')))).not.toBe('none');
   });
 });
