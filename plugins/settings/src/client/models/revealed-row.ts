@@ -1,6 +1,6 @@
 import { jsonValueSchema, z } from '@openatelier/sdk';
 
-// 搜索跳过来、别处打开到某一行时，两个系统页签的提示都写成 { row }，视图把那一行滚出来、亮一下
+// 搜索跳过来、别处打开到某一行时，「通用」「外观」「快捷键」三处的提示都写成 { row }，视图把那一行滚出来、亮一下
 
 /** 要露出来的那一行和第几次：同一行再来一次，界面靠次数知道要再亮一下。 */
 export interface RevealedRow {
