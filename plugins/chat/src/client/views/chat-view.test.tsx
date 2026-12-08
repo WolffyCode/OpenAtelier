@@ -169,29 +169,31 @@ async function showChat(
     await page.viewport(options.width, WIDE_WINDOW_HEIGHT);
     onTestFinished(() => page.viewport(NARROW_WINDOW.width, NARROW_WINDOW.height));
   }
-  const root = createRoot(container);
-  act(() =>
-    root.render(
-      inCard(
-        <ChatView
-          model={model}
-          size={CARD}
-          isFocused
-          isActive
-          isReadOnly={options.isReadOnly ?? false}
-          theme={themeTokens}
-          platform={PLATFORM}
-        />,
-        model,
-      ),
-    ),
+  const view = (
+    <ChatView
+      model={model}
+      size={CARD}
+      isFocused
+      isActive
+      isReadOnly={options.isReadOnly ?? false}
+      theme={themeTokens}
+      platform={PLATFORM}
+    />
   );
+  let root = createRoot(container);
+  act(() => root.render(inCard(view, model)));
+  // 外壳把页签挪走再挪回来时，同一个模型的视图卸掉再画一遍
+  const remount = () => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    act(() => root.render(inCard(view, model)));
+  };
   onTestFinished(async () => {
     act(() => root.unmount());
     container.remove();
     await model.dispose();
   });
-  return { container, conversations, hosts, agents, model, opened, filePicker, clipboard };
+  return { container, conversations, hosts, agents, model, opened, filePicker, clipboard, remount };
 }
 
 const noop = () => undefined;
@@ -1289,6 +1291,55 @@ describe('分叉', () => {
     await expect.element(page.getByText('取不到这段历史')).toBeVisible();
     await userEvent.type(input(), '接着');
     await expect.element(page.getByText('取不到这段历史')).not.toBeInTheDocument();
+  });
+
+  test('前面的命令还没跑完时点分叉：点下就灰、图标转着，放行后只分一次（需求 0124）', async () => {
+    const agent = agentOf({ status: 'running' });
+    const items = [userItem(1), replyItem(2), userItem(3)];
+    const { agents, conversations, opened } = await showChat(liveWith(items, { agent }));
+    const release = agents.hold('cancel');
+    await page.getByRole('button', { name: '停止' }).first().click();
+    const fork = page.getByRole('button', { name: '分叉', exact: true });
+    await fork.click();
+    await expect.element(fork).toBeDisabled();
+    expect(fork.element().querySelector(`.${turnStyles.forking}`)).not.toBeNull();
+    await userEvent.click(fork, { force: true });
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(1);
+    expect(conversations.forks.boundaries).toHaveLength(1);
+    await expect.element(fork).toBeEnabled();
+  });
+
+  test('同样的原因再没成一次，那句话照样再说一遍（需求 0124）', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    await userEvent.type(input(), '接着');
+    await expect.element(page.getByText('取不到这段历史')).not.toBeInTheDocument();
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+  });
+
+  test('卡重新画出来时，不把上一次分叉没成的那句话翻出来（需求 0124）', async () => {
+    const { conversations, remount } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    remount();
+    await expect.element(forkButton()).toBeEnabled();
+    expect(page.getByText('取不到这段历史').elements()).toHaveLength(0);
+  });
+
+  test('点分叉时先清掉上一次的提示（需求 0124）', async () => {
+    const { conversations, clipboard } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    clipboard.failNext('INTERNAL');
+    await page.getByRole('button', { name: '复制', exact: true }).click();
+    const said = page.getByText('没能复制：写剪贴板出错了，再复制一次试试');
+    await expect.element(said).toBeVisible();
+    conversations.forks.hold();
+    await forkButton().click();
+    await expect.element(said).not.toBeInTheDocument();
   });
 
   test('已归档的对话上不出分叉', async () => {

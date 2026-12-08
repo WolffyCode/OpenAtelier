@@ -47,7 +47,7 @@ export interface RowContext {
   readonly rewind: RewindOptions;
   readonly onRewind: (messageId: string, mode: RewindMode) => void;
   /** 从这一轮分叉出一个新对话；不给边界就是分到此刻。 */
-  readonly onFork: (boundary: Cursor | null, isNewCard: boolean) => void;
+  readonly onFork: (boundary: Cursor | null, isNewCard: boolean) => Promise<void>;
   /** 正在分叉的那几处，见模型的 `forkingBoundaries`。 */
   readonly forkingBoundaries: readonly (Cursor | null)[];
   /** 已归档、只读的对话上不出分叉。 */

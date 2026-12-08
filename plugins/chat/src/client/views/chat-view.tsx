@@ -318,7 +318,15 @@ function rowContextOf(view: {
     images: state.images,
     onReadImage: (path) => run(model.dispatch('readImage', { path })),
     forkingBoundaries: state.forkingBoundaries,
-    onFork: (boundary, isNewCard) => run(model.dispatch('fork', { boundary, isNewCard })),
+    onFork: (boundary, isNewCard) => {
+      const forking = model.dispatch('fork', { boundary, isNewCard });
+      run(forking);
+      // 失败的原因 run 已经写到输入框上方；交回去的只告诉按钮「命令回来了」
+      return forking.then(
+        () => undefined,
+        () => undefined,
+      );
+    },
   };
 }
 
