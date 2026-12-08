@@ -1,5 +1,5 @@
 // 选择器记住的东西（需求 0116）：插件状态，存在本机 host 上，重开还在。只有前端半用，host 照样按 states 登记
-import { defineState, fsSortSchema, z } from '@openatelier/sdk';
+import { defineState, fsSortSchema, z, type StateDefinition } from '@openatelier/sdk';
 
 /** 左栏「最近使用」每台电脑最多列几个（界面设计第 3 节）。 */
 export const RECENT_DIRECTORY_LIMIT = 5;
@@ -54,7 +54,11 @@ export const pickerPreferences = defineState({
 });
 
 /** host 按它登记这个插件的状态。 */
-export const states = [lastDirectories, recentDirectories, pickerPreferences];
+export const states: readonly StateDefinition[] = [
+  lastDirectories,
+  recentDirectories,
+  pickerPreferences,
+];
 
 /** 最近选过的一个目录：路径和显示的名字。 */
 export type RecentDirectory = z.output<typeof recentDirectorySchema>;
