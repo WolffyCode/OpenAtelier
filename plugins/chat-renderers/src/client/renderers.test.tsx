@@ -142,18 +142,22 @@ describe('工具调用', () => {
     expect(document.querySelectorAll('[class*="spinner"]')).toHaveLength(1);
   });
 
-  test('命令那一行里的路径按对话目录、主目录缩短，停上去看原来的第一行', async () => {
+  test('命令那一行里的路径按对话目录、主目录缩短，停上去看原来的第一行；展开的原始记录不缩', async () => {
     const command = 'ls -la /repo && cat /data/tester/a.txt';
-    renderItem({
-      ...BASE,
-      id: 'seq:ls',
-      kind: 'tool.shell',
-      data: toolData('Bash', { type: 'shell', command, output: '', exitCode: 0 }),
-    });
+    renderItem(
+      {
+        ...BASE,
+        id: 'seq:ls',
+        kind: 'tool.shell',
+        data: toolData('Bash', { type: 'shell', command, output: '列完了', exitCode: 0 }),
+      },
+      { isExpanded: true },
+    );
 
     await expect
       .element(page.getByText('ls -la . && cat ~/a.txt', { exact: true }))
       .toHaveAttribute('title', command);
+    await expect.element(page.getByText(`$ ${command}\n列完了`)).toBeVisible();
   });
 
   test('读、搜、取、子 agent、认不出的工具都有一行', async () => {
