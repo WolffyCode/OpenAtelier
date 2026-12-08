@@ -347,6 +347,8 @@ describe.each(HOSTS)('文件服务（%s）', (_label, startHost) => {
     // 45 次里 9 次），几个工作区同时跑这个文件就会撞上：名字带上这次独有的一截
     const stem = `定稿-${randomUUID()}`;
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    // 「替换」移进废纸篓的那份也清掉：名字独有，不会跟用户自己的东西重名
+    onTestFinished(() => rm(join(homedir(), '.Trash', `${stem}.md`), { force: true }));
     await mkdir(join(directory, 'box'));
     const watch = await fs.watch(directory);
     const created = outputOf(
