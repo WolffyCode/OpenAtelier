@@ -129,10 +129,15 @@ describe('启动入口', () => {
     unsubscribe();
     session = { ...session, client: session.runtime.client };
 
+    // supervisor 一死，daemon 跟着收尾、关掉连接：连接断了要是先于进程退出被看到，前面会多一个「重连中」
+    const statuses = states
+      .map((state) => state.status)
+      .filter((status) => status !== 'reconnecting');
+    const restarting = states.find((state) => state.status === 'restarting');
     expect(oldTree.length).toBeGreaterThan(1);
-    expect(states.map((state) => state.status)).toEqual(['restarting', 'starting', 'running']);
-    expect(states[0]).toMatchObject({ restartAttempt: 1, restartDelayMs: 1_000 });
-    expect(states[0]?.error).toContain('意外退出');
+    expect(statuses).toEqual(['restarting', 'starting', 'running']);
+    expect(restarting).toMatchObject({ restartAttempt: 1, restartDelayMs: 1_000 });
+    expect(restarting?.error).toContain('意外退出');
     expect(session.runtime.supervisorPid).not.toBe(oldSupervisorPid);
     expect([oldSupervisorPid, ...oldTree].filter(isProcessAlive)).toEqual([]);
     expect(

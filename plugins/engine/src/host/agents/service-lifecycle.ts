@@ -1,4 +1,4 @@
-import type { ProvidedService, ServiceStatus } from '@openatelier/sdk';
+import { RemoteError, type ProvidedService, type ServiceStatus } from '@openatelier/sdk';
 import type { EnginePort } from '../client/engine-port.ts';
 import type { EngineRuntimeState } from '../runtime/engine-runtime.ts';
 import { EngineSession } from './engine-session.ts';
@@ -22,10 +22,17 @@ const CRASHED: ServiceStatus = { available: false, reason: 'crashed' };
 const DISABLED: ServiceStatus = { available: false, reason: 'disabled' };
 const AVAILABLE: ServiceStatus = { available: true };
 
+/**
+ * 跟引擎的连接断了以后，这么久之内连回来就当没断过：服务一直报可用，期间的调用等着新会话。正常连回来只要几百毫秒，
+ * 机器忙时一两秒；不等这一下，界面会为一两秒的断开闪一次横幅。
+ */
+export const RECONNECT_QUIET_MS = 3_000;
+
 // 引擎运行时的状态 → 服务的可用状态（`running` 的时候会话建好才标可用，不查这张表）。
-// 崩了重启中、版本对不上起不来，对客户端都是「崩了」
+// 崩了重启中、版本对不上起不来、连接断了过了静默期还没连回来，对客户端都是「崩了」
 const UNAVAILABLE_STATUS: Readonly<Record<EngineRuntimeState['status'], ServiceStatus>> = {
   starting: STARTING,
+  reconnecting: CRASHED,
   restarting: CRASHED,
   failed: CRASHED,
   stopping: DISABLED,
@@ -33,14 +40,27 @@ const UNAVAILABLE_STATUS: Readonly<Record<EngineRuntimeState['status'], ServiceS
   running: DISABLED,
 };
 
+function notReady(): RemoteError {
+  return new RemoteError({ code: 'UNAVAILABLE', message: '对话服务还没准备好' });
+}
+
+/** 连接断了、还在静默期里：等着新会话的调用，和到点报「崩了」的计时。 */
+interface QuietWindow {
+  readonly waiters: PromiseWithResolvers<EngineSession>[];
+  readonly timer: NodeJS.Timeout;
+}
+
 /**
  * 服务跟着引擎走：引擎每连上一次开一个新的会话，会话建好了服务才标可用；引擎断开（崩了、重启、停了）就扔掉会话、
- * 标不可用。服务本身一直在，不撤：客户端看 `host.status` 知道什么时候能用，恢复后自己重订。
+ * 标不可用。服务本身一直在，不撤：客户端看 `host.status` 知道什么时候能用，从不可用变回可用时自己重订。
+ * 只是连接断了、引擎还在时先不报，见 {@link RECONNECT_QUIET_MS}。
  * 状态变化排成一条链一个一个处理，迟到的旧会话直接关掉，不会出现半旧半新。
  */
 export class ServiceLifecycle implements SessionSource {
   private readonly options: ServiceLifecycleOptions;
-  private session: EngineSession | undefined;
+  private current: EngineSession | undefined;
+  private reported: ServiceStatus = STARTING;
+  private quiet: QuietWindow | undefined;
   private generation = 0;
   private chain: Promise<void> = Promise.resolve();
 
@@ -49,9 +69,17 @@ export class ServiceLifecycle implements SessionSource {
     this.setStatus(STARTING);
   }
 
-  /** 当前连着的引擎会话；没连着时没有。 */
-  current(): EngineSession | undefined {
-    return this.session;
+  /** 当前连着的引擎会话；连接断了的静默期里等它连回来，没连着回 `UNAVAILABLE`。 */
+  async session(): Promise<EngineSession> {
+    if (this.current !== undefined) {
+      return this.current;
+    }
+    if (this.quiet === undefined) {
+      throw notReady();
+    }
+    const waiter = Promise.withResolvers<EngineSession>();
+    this.quiet.waiters.push(waiter);
+    return waiter.promise;
   }
 
   /** 引擎运行时的状态变了。 */
@@ -62,7 +90,7 @@ export class ServiceLifecycle implements SessionSource {
       .then(() => this.apply(state, generation))
       .catch((error: unknown) => {
         this.options.log('引擎会话没建起来，服务先标不可用', { error: String(error) });
-        this.setStatus(CRASHED);
+        this.report(CRASHED);
       });
   }
 
@@ -70,6 +98,7 @@ export class ServiceLifecycle implements SessionSource {
   async close(): Promise<void> {
     this.generation += 1;
     await this.chain;
+    this.endQuiet();
     await this.dropSession();
   }
 
@@ -80,8 +109,12 @@ export class ServiceLifecycle implements SessionSource {
 
   private async apply(state: EngineRuntimeState, generation: number): Promise<void> {
     await this.dropSession();
+    if (state.status === 'reconnecting' && this.reported.available) {
+      this.beginQuiet();
+      return;
+    }
     if (state.status !== 'running') {
-      this.setStatus(UNAVAILABLE_STATUS[state.status]);
+      this.report(UNAVAILABLE_STATUS[state.status]);
       return;
     }
     const session = await EngineSession.start(this.options.connect(), {
@@ -94,14 +127,46 @@ export class ServiceLifecycle implements SessionSource {
       await session.close();
       return;
     }
-    this.session = session;
-    this.setStatus(AVAILABLE);
+    this.current = session;
+    for (const waiter of this.quiet?.waiters ?? []) {
+      waiter.resolve(session);
+    }
+    // 静默期里连回来的，断开没报出去：也挨着报一次不可用，客户端看到「不可用→可用」才会重订，旧会话上的订阅已经没人推了
+    if (this.reported.available) {
+      this.report(CRASHED);
+    }
+    this.report(AVAILABLE);
+  }
+
+  private beginQuiet(): void {
+    const timer = setTimeout(() => this.report(CRASHED), RECONNECT_QUIET_MS);
+    this.quiet = { waiters: [], timer };
+  }
+
+  // 静默期结束（连回来了、到点了、引擎变成别的状态）：还在等的调用回 UNAVAILABLE；连回来时它们已经拿到新会话
+  private endQuiet(): void {
+    const quiet = this.quiet;
+    this.quiet = undefined;
+    if (quiet === undefined) {
+      return;
+    }
+    clearTimeout(quiet.timer);
+    for (const waiter of quiet.waiters) {
+      waiter.reject(notReady());
+    }
   }
 
   private async dropSession(): Promise<void> {
-    const previous = this.session;
-    this.session = undefined;
+    const previous = this.current;
+    this.current = undefined;
     await previous?.close();
+  }
+
+  // 报出去的状态都经这里：报了就算静默期结束
+  private report(status: ServiceStatus): void {
+    this.endQuiet();
+    this.reported = status;
+    this.setStatus(status);
   }
 
   private setStatus(status: ServiceStatus): void {

@@ -1,7 +1,8 @@
 /**
- * 内嵌引擎的运行时：生成配置、起进程、连上并核对版本、崩了按退避重启、停的时候清干净整棵进程树。
- * 状态变化可订阅；连上以后经 `client` 拿到引擎的客户端。挂成 host 插件、翻译成我们的契约都不在这里。
+ * 内嵌引擎的运行时：生成配置、起进程、连上并核对版本、连接断了换一个客户端连回去、崩了按退避重启、停的时候清干净
+ * 整棵进程树。状态变化可订阅；连上以后经 `client` 拿到引擎的客户端。挂成 host 插件、翻译成我们的契约都不在这里。
  */
+import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createHostClient } from '@getpaseo/client/node';
 import type { EngineProviderOverride } from '../config/custom-providers.ts';
@@ -14,9 +15,12 @@ import { clearEnginesUnder, EngineProcess } from './engine-process.ts';
 /** 引擎的客户端。 */
 export type EngineClient = ReturnType<typeof createHostClient>;
 
-/** 运行时处在哪一步。`failed` 只在版本对不上时出现，不再自动重启。 */
+/**
+ * 运行时处在哪一步。`reconnecting` 是连接断了、引擎进程还在，正对同一个引擎重连；`failed` 只在版本对不上时出现，
+ * 不再自动重启。
+ */
 type EngineRuntimeStatus =
-  'stopped' | 'starting' | 'running' | 'restarting' | 'stopping' | 'failed';
+  'stopped' | 'starting' | 'running' | 'reconnecting' | 'restarting' | 'stopping' | 'failed';
 
 /** 运行时的状态。 */
 export interface EngineRuntimeState {
@@ -25,7 +29,7 @@ export interface EngineRuntimeState {
   readonly restartAttempt: number;
   /** 下一次重启前等多久；不在重启时是 0。 */
   readonly restartDelayMs: number;
-  /** 最近一次出错的原因：崩溃、启动超时、版本不一致。 */
+  /** 最近一次出错的原因：崩溃、启动超时、连接断了、版本不一致。 */
   readonly error: string | undefined;
 }
 
@@ -48,18 +52,22 @@ export class EngineVersionMismatchError extends Error {
 
 interface EngineRun {
   readonly process: EngineProcess;
+  // 连接断了重连时还连这个地址、用这个密码
+  readonly prepared: PreparedEngineHome;
   client: EngineClient | undefined;
+  // 第一次连上的时刻；重连不改它，进程跑了多久按它算
   connectedAt: number | undefined;
 }
 
-const CLIENT_ID = 'openatelier-host';
+const CLIENT_ID_PREFIX = 'openatelier-host';
 const RESTART_BASE_DELAY_MS = 1_000;
 const RESTART_BACKOFF_FACTOR = 2;
 const RESTART_MAX_DELAY_MS = 30_000;
 // 跑满这么久再崩，算一次新的故障，重启间隔从头算
 const STABLE_RUN_MS = RESTART_MAX_DELAY_MS;
-// 冷启动实测 2 秒左右能连（19 个内置插件每次都要编译），机器忙时会慢很多
-const STARTUP_TIMEOUT_MS = 60_000;
+// 冷启动实测 2 秒左右能连（19 个内置插件每次都要编译），机器忙时会慢很多；连接断了重连也以它为限，
+// 进程活着却这么久都连不上，多半卡死了，当崩了重起
+const CONNECT_TIMEOUT_MS = 60_000;
 const CONNECT_RETRY_MS = 200;
 const INITIAL_STATE: EngineRuntimeState = {
   status: 'stopped',
@@ -167,23 +175,30 @@ export class EngineRuntime {
         return;
       }
       await clearEnginesUnder(prepared.engineHome);
-      run = { process: this.#spawn(prepared), client: undefined, connectedAt: undefined };
+      run = { process: this.#spawn(prepared), prepared, client: undefined, connectedAt: undefined };
       this.#run = run;
-      const client = await this.#connect(prepared, run.process);
-      // 连上的同时有人调了 stop()：stop 那边已经在停进程，这里只把新连接关掉，不再报 running
-      if (this.#isStopRequested) {
-        await client.close();
-        return;
-      }
-      run.client = client;
-      checkEngineVersion(client.getLastServerInfoMessage()?.version, this.enginePackage.version);
-      run.connectedAt = Date.now();
+      await this.#attach(run);
       this.#watchForCrash(run);
-      this.#setState({ ...this.#state, status: 'running', restartDelayMs: 0, error: undefined });
-      this.#firstRunning?.resolve();
     } catch (error) {
       await this.#handleLaunchFailure(run, error);
     }
+  }
+
+  // 连上这次运行的引擎、核对版本、盯住连接，然后报 running；起引擎和连接断了重连都走这里
+  async #attach(run: EngineRun): Promise<void> {
+    const client = await this.#connect(run.prepared, run.process);
+    // 连上的同时有人调了 stop()，或者这次运行已经被收掉（重连时进程退出、要重起了）：那边在停进程，
+    // 这里只把新连接关掉，不再报 running
+    if (this.#isStopRequested || this.#run !== run) {
+      await client.close();
+      return;
+    }
+    run.client = client;
+    checkEngineVersion(client.getLastServerInfoMessage()?.version, this.enginePackage.version);
+    run.connectedAt ??= Date.now();
+    this.#watchConnection(run, client);
+    this.#setState({ ...this.#state, status: 'running', restartDelayMs: 0, error: undefined });
+    this.#firstRunning?.resolve();
   }
 
   #spawn(prepared: PreparedEngineHome): EngineProcess {
@@ -201,7 +216,7 @@ export class EngineRuntime {
     prepared: PreparedEngineHome,
     engineProcess: EngineProcess,
   ): Promise<EngineClient> {
-    const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+    const deadline = Date.now() + CONNECT_TIMEOUT_MS;
     for (;;) {
       if (engineProcess.hasExited || this.#isStopRequested) {
         const reason = engineProcess.exitDescription || '被要求停止';
@@ -209,8 +224,10 @@ export class EngineRuntime {
           `引擎进程在连上之前就退出了（${reason}），输出见 ${prepared.outputLogPath}`,
         );
       }
+      // 每个客户端一个新标识：引擎按标识认会话，断开后留着等接回；同一个标识连回来会接回旧会话，
+      // 前一个客户端订过的东西还挂在上面、会往新连接上推
       const client = createHostClient(connectionTarget(prepared.listen), {
-        clientId: CLIENT_ID,
+        clientId: `${CLIENT_ID_PREFIX}-${randomUUID()}`,
         clientType: 'cli',
         password: prepared.password,
         reconnect: { enabled: false },
@@ -221,7 +238,7 @@ export class EngineRuntime {
       } catch (error) {
         await client.close();
         if (Date.now() > deadline) {
-          throw new Error(`引擎 ${STARTUP_TIMEOUT_MS} 毫秒内没连上`, { cause: error });
+          throw new Error(`引擎 ${CONNECT_TIMEOUT_MS} 毫秒内没连上`, { cause: error });
         }
       }
       await sleep(CONNECT_RETRY_MS);
@@ -241,10 +258,39 @@ export class EngineRuntime {
     });
   }
 
-  async #handleLaunchFailure(run: EngineRun | undefined, error: unknown): Promise<void> {
-    if (this.#run === run) {
-      this.#run = undefined;
+  // 引擎关掉这条连接时（host 卡过了心跳租约、daemon 被 supervisor 重起了）supervisor 还活着，盯进程退出盯不到。
+  // 客户端不自己重连（见 #connect），这里扔掉它、换一个新客户端对同一个引擎连回去
+  #watchConnection(run: EngineRun, client: EngineClient): void {
+    client.subscribeConnectionStatus((connection) => {
+      const isCurrentClient = this.#run === run && run.client === client;
+      if (connection.status !== 'disconnected' || !isCurrentClient || this.#isStopRequested) {
+        return;
+      }
+      run.client = undefined;
+      this.#setState({
+        ...this.#state,
+        status: 'reconnecting',
+        error: `跟引擎的连接断了（${connection.reason ?? '没说原因'}）`,
+      });
+      this.#launching = this.#reconnect(run, client);
+    });
+  }
+
+  async #reconnect(run: EngineRun, lostClient: EngineClient): Promise<void> {
+    try {
+      await lostClient.close();
+      await this.#attach(run);
+    } catch (error) {
+      await this.#handleLaunchFailure(run, error);
     }
+  }
+
+  async #handleLaunchFailure(run: EngineRun | undefined, error: unknown): Promise<void> {
+    // 这次运行已经有人收过了：重连时进程退出，盯退出的和重连的会各报一次；stop() 也会先把它摘掉
+    if (run !== undefined && this.#run !== run) {
+      return;
+    }
+    this.#run = undefined;
     await run?.client?.close();
     await run?.process.stop();
     if (this.#isStopRequested) {
