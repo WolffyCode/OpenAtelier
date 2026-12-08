@@ -60,7 +60,7 @@ export type TimelineRow =
       /** 这一轮从第一条到最后一条的时间（毫秒时间戳）。 */
       readonly startedAt: number;
       readonly endedAt: number;
-      /** 「复制这一轮」复制的文字：这一轮的回复，按先后接起来。 */
+      /** 「拷贝这一轮」拷贝的文字：这一轮的回复，按先后接起来。 */
       readonly copyText: string;
       /** 引擎给的这一轮的统计；没有是空数组。 */
       readonly metrics: readonly AgentMetric[];
@@ -283,7 +283,7 @@ function toolGroupRows(
 
 /**
  * 时间线的行：按一轮一轮排，一轮里连续的工具调用合成一组（计划、提问不合），在跑的那组露出最近几步；说完的一轮改过文件的
- * 列出改了哪些，底下一行复制和用时；对话在跑时最后一轮底下是此刻在做什么和停止，最后一条是「还在长」的那条。
+ * 列出改了哪些，底下一行拷贝和用时；对话在跑时最后一轮底下是此刻在做什么和停止，最后一条是「还在长」的那条。
  */
 export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   const expanded = new Set(input.expandedKeys);

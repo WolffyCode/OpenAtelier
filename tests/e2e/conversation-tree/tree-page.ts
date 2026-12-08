@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { agentIdSchema, agentsContract, workspaceIdSchema, type Agent } from '@openatelier/sdk';
 import { startHeadlessClient } from '@openatelier/testkit/headless';
 import { fakeAgent, type FakeAgentsHost } from '@openatelier/testkit/node';
-import { expect, type Locator } from '@playwright/test';
-import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { WorkbenchPage, type GridRect } from '../canvas-shell/workbench-page.ts';
 
 // agent对话树的卡片类型
 const TREE_CARD = 'openatelier.agent-tree/tree';
@@ -39,6 +39,14 @@ interface TreeProjectState {
 
 /** 测 agent对话树用的页面：在 `WorkbenchPage` 上加接假 host、开树、加项目、找行这几样。 */
 export class TreePage extends WorkbenchPage {
+  /** 打开测试页面、把假 host 接成本机 host，回接好了的页面。 */
+  static async openConnected(page: Page, fakeHost: FakeAgentsHost): Promise<TreePage> {
+    const workbench = new TreePage(page);
+    await workbench.open();
+    await workbench.connect(fakeHost);
+    return workbench;
+  }
+
   /** 经测试钩子把假 host 登记成本机 host，跟入口登记走同一条路；等到连上。 */
   async connect(fakeHost: FakeAgentsHost): Promise<void> {
     await this.page.evaluate(
@@ -86,9 +94,10 @@ export class TreePage extends WorkbenchPage {
     return isTreeState && typeof state.selectedKey === 'string' ? state.selectedKey : null;
   }
 
-  /** 新建一棵 agent对话树。 */
-  async openTree(at?: { col: number; row: number }): Promise<TreeCard> {
-    const { cardId, tabId } = await this.createCard(TREE_CARD, at);
+  /** 新建一棵 agent对话树：给了 `rect` 就正好摆在那一块，没给按新卡的规则找地方。 */
+  async openTree(rect?: GridRect): Promise<TreeCard> {
+    const { cardId, tabId } =
+      rect === undefined ? await this.createCard(TREE_CARD) : await this.placeCard(TREE_CARD, rect);
     const card = this.card(cardId);
     return { cardId, tabId, card, body: card.getByRole('tree') };
   }
@@ -211,4 +220,9 @@ export async function createLooseConversation(
   } finally {
     await client.close();
   }
+}
+
+/** 一行行首的状态点（转圈、彩色圆点），跑完看过的没有。行首的 CLI 图标也是图（需求 0134），按 `data-state` 认出状态点。 */
+export function stateMarkOf(row: Locator): Locator {
+  return row.locator('[role="img"][data-state]');
 }

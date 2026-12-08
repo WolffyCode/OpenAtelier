@@ -22,10 +22,12 @@ export type SuggestOption =
 /** `@`、`/` 要的东西：查到的结果，和怎么发起查询。 */
 export interface SuggestSource {
   readonly lookups: ComposerLookups;
-  /** 对话有没有目录：没有的不弹文件菜单。 */
+  /** 对话有没有目录：没有时打 @ 只说先选目录（不放项目的草稿）。 */
   readonly hasWorkspace: boolean;
   /** 有没有能列命令的 CLI：草稿还没选 CLI 时没有。 */
   readonly hasCli: boolean;
+  /** 对话建出来了：一打开就先取命令表（照内部引擎的客户端）；草稿打 `/` 才取。 */
+  readonly isLive: boolean;
   readonly onSearchFiles: (query: string) => void;
   readonly onLoadCommands: (isRetry: boolean) => void;
 }
@@ -60,9 +62,9 @@ function optionsOf(trigger: ComposerTrigger, lookups: ComposerLookups): readonly
     .toReversed();
 }
 
-/** 打 `@` 时停一下再查，打 `/` 时取一次命令。 */
+/** 打 `@` 时停一下再查；建出来的对话一打开、草稿打 `/` 时取一次命令（十分钟里取过的直接用）。 */
 function useLookups(trigger: ComposerTrigger | null, source: SuggestSource): void {
-  const { onSearchFiles, onLoadCommands } = source;
+  const { onSearchFiles, onLoadCommands, isLive } = source;
   const fileQuery = trigger?.kind === 'file' ? trigger.query : null;
   const isCommandOpen = trigger?.kind === 'command';
   useEffect(() => {
@@ -76,10 +78,10 @@ function useLookups(trigger: ComposerTrigger | null, source: SuggestSource): voi
     return () => clearTimeout(timer);
   }, [fileQuery, onSearchFiles]);
   useEffect(() => {
-    if (isCommandOpen) {
+    if (isCommandOpen || isLive) {
       onLoadCommands(false);
     }
-  }, [isCommandOpen, onLoadCommands]);
+  }, [isCommandOpen, isLive, onLoadCommands]);
 }
 
 function usableTrigger(
@@ -89,13 +91,22 @@ function usableTrigger(
   if (trigger === null) {
     return null;
   }
-  const isUsable = trigger.kind === 'file' ? source.hasWorkspace : source.hasCli;
+  // 没有目录也留着 @：菜单里说先选目录，不然打了 @ 什么反应都没有（需求 0137）
+  const isUsable = trigger.kind === 'file' || source.hasCli;
   return isUsable ? trigger : null;
+}
+
+/** 用户用 ↑↓ 选过的那一项：在哪个查询下选的、选的是哪一项。 */
+interface SuggestChoice {
+  readonly query: string;
+  readonly key: string;
 }
 
 /** 菜单的状态和按键。 */
 export interface Suggest {
   readonly trigger: ComposerTrigger | null;
+  /** 打了 @，可这个草稿还没有目录：菜单里只说先选目录。 */
+  readonly isFolderMissing: boolean;
   readonly lookup: Lookup<unknown> | null;
   readonly options: readonly SuggestOption[];
   readonly selectedIndex: number;
@@ -140,6 +151,23 @@ function pressMenu(event: KeyboardEvent, actions: MenuActions): boolean {
 }
 
 /**
+ * 选中的是第几项：认用户选的那一项本身，不是它排第几，查询结果晚到、重排时那项还在就还选着；
+ * 没选过、换了查询或那项没了，选最下面那项（最匹配的）。
+ */
+function selectedIndexOf(
+  options: readonly SuggestOption[],
+  choice: SuggestChoice | null,
+  query: string | undefined,
+): number {
+  const lastIndex = options.length - 1;
+  if (choice === null || choice.query !== query) {
+    return lastIndex;
+  }
+  const chosenIndex = options.findIndex((option) => optionKeyOf(option) === choice.key);
+  return chosenIndex === NOT_FOUND ? lastIndex : chosenIndex;
+}
+
+/**
  * 输入框里的 `@` 和 `/`：光标在哪个记号上、列哪些、选中哪一项。↑↓ 选，↩ 和 Tab 选定，Esc 关掉这一次
  * （挪到别的记号上再弹）。`onReplace` 把换好的文字和光标交回输入框。
  */
@@ -150,17 +178,15 @@ export function useSuggest(
 ): Suggest {
   const [cursor, setCursor] = useState(text.length);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
-  const [choice, setChoice] = useState<{ query: string; key: string } | null>(null);
+  const [choice, setChoice] = useState<SuggestChoice | null>(null);
   const found = usableTrigger(composerTriggerOf(text, cursor), source);
   const trigger = found !== null && found.start === dismissedStart ? null : found;
-  useLookups(trigger, source);
-  const options = trigger === null ? [] : optionsOf(trigger, source.lookups);
-  // 选中认的是选的那一项本身，不是它排第几：查询结果晚到、重排时，用户选的那项还在就还选着
-  const chosenIndex =
-    choice !== null && choice.query === trigger?.query
-      ? options.findIndex((option) => optionKeyOf(option) === choice.key)
-      : NOT_FOUND;
-  const selectedIndex = chosenIndex === NOT_FOUND ? options.length - 1 : chosenIndex;
+  const isFolderMissing = trigger?.kind === 'file' && !source.hasWorkspace;
+  // 没有目录时 @ 还弹，只是不查文件
+  const lookedUp = isFolderMissing ? null : trigger;
+  useLookups(lookedUp, source);
+  const options = lookedUp === null ? [] : optionsOf(lookedUp, source.lookups);
+  const selectedIndex = selectedIndexOf(options, choice, trigger?.query);
   const choose = (option: SuggestOption) => {
     if (trigger === null) {
       return;
@@ -185,6 +211,7 @@ export function useSuggest(
   const actions = menuActions({ selected, move, choose, dismiss });
   return {
     trigger,
+    isFolderMissing,
     lookup: trigger?.kind === 'file' ? source.lookups.files : source.lookups.commands,
     options,
     selectedIndex,

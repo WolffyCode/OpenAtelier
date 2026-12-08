@@ -1,5 +1,4 @@
 {
-  "plugins/agent-tree/src/client/views/tree.module.css": 29,
   "plugins/chat-renderers/src/client/views/command-result.module.css": 14,
   "plugins/chat-renderers/src/client/views/content-tags.tsx": 1,
   "plugins/chat-renderers/src/client/views/content.module.css": 37,

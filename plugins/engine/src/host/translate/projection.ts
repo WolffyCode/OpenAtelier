@@ -1,3 +1,4 @@
+import { systemErrorOf } from './system-error.ts';
 import type { EngineItem, EngineMetric } from './engine-shapes.ts';
 
 /** 条目流里合好的一行：引擎的条目，加上它在引擎条目流里占的 seq 区间。 */
@@ -24,9 +25,15 @@ function isAssistant(item: EngineItem): item is AssistantMessage {
   return item.type === 'assistant_message';
 }
 
-// 后来的一段接在前一段回复上：同一回合、消息 id 对得上（后来的没带 id 也算）
+// 后来的一段接在前一段回复上：同一回合、消息 id 对得上（后来的没带 id 也算）。引擎记的系统报错不跟前后的回复拼：
+// 引擎的规则里两边都没有回合号也算同一回合，会拼成「前一段回复[System Error] …」或者两条报错拼成一条，这里不照它
 function continuesAssistant(previous: EngineRow, next: EngineRow): boolean {
   if (!isAssistant(previous.item) || !isAssistant(next.item)) {
+    return false;
+  }
+  const isSystemErrorInvolved =
+    systemErrorOf(previous) !== undefined || systemErrorOf(next) !== undefined;
+  if (isSystemErrorInvolved) {
     return false;
   }
   const isSameMessage =

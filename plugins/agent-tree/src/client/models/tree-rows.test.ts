@@ -1,6 +1,7 @@
 import { hostIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project, treeData } from './test-agents.ts';
+import { archivedRowsOf } from './tree-archived.ts';
 import {
   conversationKeyOf,
   FIRST_SHOWN,
@@ -11,6 +12,7 @@ import {
   type TreeRow,
   type TreeView,
 } from './tree-rows.ts';
+import { searchTree } from './tree-search.ts';
 
 function viewOf(projects: readonly TreeProject[], overrides: Partial<TreeView> = {}): TreeView {
   return {
@@ -284,5 +286,27 @@ describe('多台 host', () => {
       treeData([agentIn('repo', { title: '这一台的' }), fromOtherHost]),
     );
     expect(titlesOf(rows)).toEqual(['这一台的']);
+  });
+});
+
+describe('每个 CLI 的图标（需求 0134）', () => {
+  test('列表、已归档视图、搜索结果的对话行都带着它的提供方 id，行首按它出图标', () => {
+    const view = viewOf([project('repo')]);
+    const data = treeData([
+      agentIn('repo', { title: '用 codex 的', provider: 'codex' }),
+      agentIn('repo', {
+        title: '归档了的',
+        provider: 'claude',
+        archivedAt: '2026-12-05T11:00:00Z',
+      }),
+    ]);
+    const conversation = treeRowsOf(view, data).find((row) => row.kind === 'conversation');
+    const archived = archivedRowsOf(view, data, { scope: null, shownCount: 12 }).find(
+      (row) => row.kind === 'archived',
+    );
+    const [hit] = searchTree(view, data, 'codex').groups.flatMap((group) => group.hits);
+    expect(conversation).toMatchObject({ title: '用 codex 的', provider: 'codex' });
+    expect(archived).toMatchObject({ title: '归档了的', provider: 'claude' });
+    expect(hit).toMatchObject({ title: '用 codex 的', provider: 'codex' });
   });
 });
