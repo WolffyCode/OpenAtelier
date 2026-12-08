@@ -2,7 +2,7 @@
 import type { FsSort } from '@openatelier/sdk';
 import { joinClassNames, useShortcutLabel, withShortcutLabel } from '@openatelier/ui';
 import { useEffect, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
-import type { PickerView as PickerViewName } from '../models/key-table.ts';
+import type { PickerView as PickerViewName } from '../../shared/index.ts';
 import { useTextContext, type PickerViewProps } from './picker-hooks.ts';
 import { Glyph, GLYPH, type GlyphName } from './picker-icons.tsx';
 import styles from './picker.module.css';

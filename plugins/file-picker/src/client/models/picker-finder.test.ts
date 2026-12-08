@@ -1,5 +1,5 @@
+import { createMemoryState } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
-import { createPickerMemory } from './picker-memory.ts';
 import { DEV, HOME, openPicker, selected, settled } from './picker-testing.ts';
 
 // 需求 0060：左栏跟访达一样（个人收藏、标签），常用目录的快捷键不靠个人收藏，弹框的大小记下来
@@ -136,15 +136,15 @@ describe('标签', () => {
 
 describe('弹框的大小', () => {
   test('拖出来的大小记在选择器的记忆里，下次打开照这个大小；null 回到默认', async () => {
-    const memory = createPickerMemory();
-    const first = await openPicker({}, { memory });
+    const state = createMemoryState();
+    const first = await openPicker({}, { state });
     expect(first.model.getState().size).toBeNull();
     await first.model.dispatch('setSize', { size: { width: 1000, height: 700 } });
     expect(first.model.getState().size).toEqual({ width: 1000, height: 700 });
-    const second = await openPicker({}, { memory });
+    const second = await openPicker({}, { state });
     expect(second.model.getState().size).toEqual({ width: 1000, height: 700 });
     await second.model.dispatch('setSize', { size: null });
-    const third = await openPicker({}, { memory });
+    const third = await openPicker({}, { state });
     expect(third.model.getState().size).toBeNull();
   });
 });

@@ -12,9 +12,8 @@ import {
   type PasteMode,
   type ServiceProxy,
 } from '@openatelier/sdk';
-import type { PickerClipboard } from './picker-clipboard.ts';
+import type { PickerClipboard, PickerClipboardSlot } from './picker-clipboard.ts';
 import { isListed } from './picker-loader.ts';
-import type { PickerMemory } from './picker-memory.ts';
 import { isFolder } from './picker-rows.ts';
 import type { PickerContext, PickerState, StateChange } from './picker-session.ts';
 
@@ -120,19 +119,19 @@ export function canPaste(
  */
 export class FileOperations {
   private readonly fs: ServiceProxy<typeof fsContract>;
-  private readonly memory: PickerMemory;
+  private readonly clipboard: PickerClipboardSlot;
   private readonly host: OperationHost;
   private readonly logError: (message: string, error: unknown) => void;
   private job: PlaceJob | null = null;
 
   constructor(deps: {
     readonly fs: ServiceProxy<typeof fsContract>;
-    readonly memory: PickerMemory;
+    readonly clipboard: PickerClipboardSlot;
     readonly host: OperationHost;
     readonly logError: (message: string, error: unknown) => void;
   }) {
     this.fs = deps.fs;
-    this.memory = deps.memory;
+    this.clipboard = deps.clipboard;
     this.host = deps.host;
     this.logError = deps.logError;
   }
@@ -196,7 +195,7 @@ export class FileOperations {
       return;
     }
     const clipboard: PickerClipboard = { hostId: state.hostId, mode: input.mode, items };
-    this.memory.setClipboard(clipboard);
+    this.clipboard.current = clipboard;
     this.host.update(context, { clipboard });
   }
 
@@ -430,7 +429,7 @@ export class FileOperations {
     }
     const hasMovedClipboard = job.isFromClipboard && job.mode === 'move' && job.done.length > 0;
     if (hasMovedClipboard) {
-      this.memory.setClipboard(null);
+      this.clipboard.current = null;
     }
     this.host.update(context, {
       busy: null,

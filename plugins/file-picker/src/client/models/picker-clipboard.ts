@@ -7,3 +7,11 @@ export interface PickerClipboard {
   readonly mode: ClipboardMode;
   readonly items: readonly FileItem[];
 }
+
+/**
+ * 选择器的剪贴板放在哪：插件装上时建一格，这个插件开的每个选择器共用，关了再开还能贴。它不进插件状态（需求 0116）：
+ * 记的是文件操作做到一半的东西，不是要跨重开记住的记忆。
+ */
+export interface PickerClipboardSlot {
+  current: PickerClipboard | null;
+}

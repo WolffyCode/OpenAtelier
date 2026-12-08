@@ -263,11 +263,14 @@ await ctx.state.update(recentFolders, (current) => [...current, folder].slice(-5
 - `get` 在值没变时每次给同一个冻结的对象，要改只能 `update`；视图拿它当快照是稳的。
 - `update` 整份换：`updater` 拿到现在的值、交回新的值。交回的值先过一遍 JSON 再按声明校验，不合回 `INVALID_INPUT`，一次最多 1 MiB。客户端发现别的窗口刚改过，会取最新的重跑 `updater`，最多 3 次，还冲突回 `CONFLICT`——`updater` 不能有副作用。没连上本机 host 回 `UNAVAILABLE`。
 - `watch` 返回取消的函数；调用方的上下文销毁时（插件卸掉、模型销毁）自动取消。
+- 状态在第一次 `get`、`watch` 时才向本机 host 订。要在某个时刻同步读到 host 上的值（比如打开选择器时就定从哪个目录开始），在 `apply` 里 `watch` 它，插件装上就订着，host 一连上值就到；例子见 `plugins/file-picker` 的入口。
 - 存下来的版本跟声明不一样（插件升级了）当读不懂：用默认值、记一条日志，不做迁移。
 - host 在插件该跑的时候读 `shared`、登记 `states`，然后才起后台半；只有前端半的插件也登记。停用就撤，文件留着。`states` 不是数组、里面有不是 `defineState` 造的、名字重复，记诊断 `invalid-manifest`（`field: states`），整份不登记，插件照装。
 - 认不出调用方是哪个插件的（外壳、核心代码）回 `PERMISSION_DENIED`：状态只有插件能用。
 
 完整例子见 `tests/fixtures/plugins/demo-backend` 的后台半。
+
+单测用 `@openatelier/testkit` 的 `createMemoryState()`，交给 `createTestModel` 的服务选项 `state`：读、校验、冻结跟真的走同一套，值变了才通知 `watch` 的；`write(声明, 值)` 当别的窗口改了，`failNextUpdate(error)` 让下一次 `update` 失败（比如离线的 `UNAVAILABLE`）。
 
 ## 还没有的
 

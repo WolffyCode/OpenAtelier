@@ -1,6 +1,5 @@
-import type { FakeFileService } from '@openatelier/testkit';
+import { createMemoryState, type FakeFileService } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
-import { createPickerMemory } from './picker-memory.ts';
 import {
   DEV,
   fakeHosts,
@@ -66,14 +65,14 @@ describe('左栏：常用位置、最近使用、电脑', () => {
   });
 
   test('确认后这台电脑的最近使用多一个目录：最近的在前，重复的挪到前面，最多 5 个', async () => {
-    const memory = createPickerMemory();
+    const state = createMemoryState();
     const picks = [HOME, DEV, LIWA, `${DEV}/codex`, `${DEV}/GlassBar`, `${LIWA}/src`, DEV];
     for (const path of picks) {
-      const { model } = await openPicker({ startPath: path }, { memory });
+      const { model } = await openPicker({ startPath: path }, { state });
       await settled(model, path);
       await model.dispatch('confirm', {});
     }
-    const { model } = await openPicker({ startPath: DEV }, { memory });
+    const { model } = await openPicker({ startPath: DEV }, { state });
     expect(model.getState().recents).toEqual([
       { path: DEV, name: 'Developer' },
       { path: `${LIWA}/src`, name: 'src' },
@@ -84,17 +83,17 @@ describe('左栏：常用位置、最近使用、电脑', () => {
   });
 
   test('选中一项确认时记的是它；选文件时记的是文件所在的目录；换一台电脑是那台的', async () => {
-    const memory = createPickerMemory();
-    const directory = await openPicker({ startPath: DEV }, { memory });
+    const state = createMemoryState();
+    const directory = await openPicker({ startPath: DEV }, { state });
     await settled(directory.model, DEV);
     await directory.model.dispatch('click', { path: LIWA, gesture: 'single' });
     await directory.model.dispatch('confirm', {});
-    const file = await openPicker({ startPath: DEV, mode: 'file' }, { memory });
+    const file = await openPicker({ startPath: DEV, mode: 'file' }, { state });
     await settled(file.model, DEV);
     await file.model.dispatch('click', { path: `${DEV}/notes.md`, gesture: 'single' });
     await file.model.dispatch('confirm', {});
 
-    const { model } = await openPicker({ startPath: DEV }, { memory });
+    const { model } = await openPicker({ startPath: DEV }, { state });
     expect(model.getState().recents.map((recent) => recent.path)).toEqual([DEV, LIWA]);
     await model.dispatch('switchHost', { hostId: otherHostId });
     expect(model.getState().recents).toEqual([]);
