@@ -1,7 +1,8 @@
 // 选择器的右键菜单里有哪些项（需求 0047，清单维护者 2026-12-06 确认）：点在一项上一份，点在空白处一份。
 // 这里只定有哪些项、点不点得了、打不打勾、右边写哪条快捷键；文案和做什么在视图里
 import type { FsSort } from '@openatelier/sdk';
-import type { PICKER_SHORTCUT_KEYS, PickerView } from './key-table.ts';
+import type { PickerView } from '../../shared/index.ts';
+import type { PICKER_SHORTCUT_KEYS } from './key-table.ts';
 
 /** 能新建的东西：文件夹，和常用的几种文件（`extension` 不带点）。 */
 export const NEW_ITEM_KINDS = [

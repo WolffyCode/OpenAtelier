@@ -1,91 +1,83 @@
-// 这一版只记在内存里，刷新就没了：插件还没有自己的存储，等有了再持久化（需求 0035「已定的默认」）
-import type { FsSort, HostId } from '@openatelier/sdk';
-import type { PickerView } from './key-table.ts';
-import type { PickerClipboard } from './picker-clipboard.ts';
+// 选择器记住的东西（需求 0116）：都在插件状态里，存在本机 host 上，重开还在；每份是什么、怎么存见 shared 的声明
+import type { HostId, StateStore } from '@openatelier/sdk';
+import {
+  lastDirectories,
+  pickerPreferences,
+  RECENT_DIRECTORY_LIMIT,
+  recentDirectories,
+  type PickerPreferences,
+  type RecentDirectory,
+} from '../../shared/index.ts';
 
-/** 弹框的大小，像素。 */
-export interface PickerSize {
-  readonly width: number;
-  readonly height: number;
-}
-
-/** 全局一份、跟着人走的看法：图标、列表还是分栏，排序，显不显示隐藏文件，拖出来的弹框大小（`null` 是默认大小）。 */
-export interface PickerPreferences {
-  readonly view: PickerView;
-  readonly order: FsSort;
-  readonly shouldShowHidden: boolean;
-  readonly size: PickerSize | null;
-}
-
-/** 最近选过的一个目录：路径和显示的名字。 */
-export interface RecentDirectory {
-  readonly path: string;
-  readonly name: string;
+/** 一种用法在一台电脑上：停在哪按它分开记。 */
+interface RememberPlace {
+  readonly hostId: HostId;
+  readonly rememberKey: string;
 }
 
 /**
- * 选择器记住的东西：每种用法（`rememberKey`）在每台电脑上停在哪个目录、每台电脑最近选过的目录、全局的看法，
- * 以及剪贴板（关了选择器再开还能贴）。
+ * 选择器记住的东西：每种用法（`rememberKey`）在每台电脑上停在哪个目录、每台电脑最近选过的目录、全局的看法。
+ * 读是同步的（本机 host 的值还没到时是上次留在本地的，没有就是默认值）；写发出去不等，写不进去只记警告：
+ * 这次的选择照常交出去，只是下次少记一条。
  */
 export interface PickerMemory {
-  lastDirectory(place: {
-    readonly hostId: HostId;
-    readonly rememberKey: string;
-  }): string | undefined;
-  rememberDirectory(
-    place: { readonly hostId: HostId; readonly rememberKey: string },
-    path: string,
-  ): void;
+  lastDirectory(place: RememberPlace): string | undefined;
+  rememberDirectory(place: RememberPlace, path: string): void;
   /** 这台电脑上最近选过的目录，最近的在前。 */
   recentDirectories(hostId: HostId): readonly RecentDirectory[];
   /** 在这台电脑上选了一个目录：挪到最近使用的最前面，只留最近的几个。 */
   rememberRecent(hostId: HostId, recent: RecentDirectory): void;
   preferences(): PickerPreferences;
   updatePreferences(change: Partial<PickerPreferences>): void;
-  /** 剪贴板里记着的东西，空着是 `null`。 */
-  clipboard(): PickerClipboard | null;
-  setClipboard(clipboard: PickerClipboard | null): void;
+  /**
+   * 最近选过的目录或看法变了（本机 host 的值刚到、别的窗口改了）就调 `listener`。挂在调用方（选择器的模型）的上下文上，
+   * 选择器关掉时自动退订。停在哪不看：它只在打开时用一次。
+   */
+  watch(listener: () => void): void;
 }
 
-// 照界面设计第 3 节：列表是默认的看法，按名称升序，不显示隐藏文件
-const DEFAULT_PREFERENCES: PickerPreferences = {
-  view: 'list',
-  order: { by: 'name', dir: 'asc' },
-  shouldShowHidden: false,
-  size: null,
-};
-
-// 照界面设计第 3 节：左栏的最近使用只列这么多
-const RECENT_LIMIT = 5;
-
-// hostId 和 rememberKey 都不含换行
-function keyOf(place: { readonly hostId: HostId; readonly rememberKey: string }): string {
-  return `${place.hostId}\n${place.rememberKey}`;
-}
-
-/** 建一份选择器的记忆；插件装上时建一份，这个插件开的每个选择器共用。 */
-export function createPickerMemory(): PickerMemory {
-  const directories = new Map<string, string>();
-  const recentsByHost = new Map<HostId, readonly RecentDirectory[]>();
-  let preferences = DEFAULT_PREFERENCES;
-  let clipboard: PickerClipboard | null = null;
+/**
+ * 在一个选择器的模型上建它的记忆：`state` 是模型拿到的 `ctx.state`（框架按模型认出是这个插件的），`warn` 记写不进去的原因。
+ */
+export function createPickerMemory(deps: {
+  readonly state: StateStore;
+  readonly warn: (message: string, error: unknown) => void;
+}): PickerMemory {
+  const { state, warn } = deps;
+  const write = (what: string, written: Promise<void>): void => {
+    void written.catch((error: unknown) => warn(`选择器记不住${what}`, error));
+  };
   return {
-    lastDirectory: (place) => directories.get(keyOf(place)),
-    rememberDirectory: (place, path) => {
-      directories.set(keyOf(place), path);
+    lastDirectory: ({ hostId, rememberKey }) => state.get(lastDirectories)[hostId]?.[rememberKey],
+    rememberDirectory: ({ hostId, rememberKey }, path) => {
+      write(
+        '停在哪个目录',
+        state.update(lastDirectories, (current) => ({
+          ...current,
+          [hostId]: { ...current[hostId], [rememberKey]: path },
+        })),
+      );
     },
-    recentDirectories: (hostId) => recentsByHost.get(hostId) ?? [],
+    recentDirectories: (hostId) => state.get(recentDirectories)[hostId] ?? [],
     rememberRecent: (hostId, recent) => {
-      const others = (recentsByHost.get(hostId) ?? []).filter((each) => each.path !== recent.path);
-      recentsByHost.set(hostId, [recent, ...others].slice(0, RECENT_LIMIT));
+      write(
+        '最近选过的目录',
+        state.update(recentDirectories, (current) => {
+          const others = (current[hostId] ?? []).filter((each) => each.path !== recent.path);
+          return { ...current, [hostId]: [recent, ...others].slice(0, RECENT_DIRECTORY_LIMIT) };
+        }),
+      );
     },
-    preferences: () => preferences,
+    preferences: () => state.get(pickerPreferences),
     updatePreferences: (change) => {
-      preferences = { ...preferences, ...change };
+      write(
+        '看法',
+        state.update(pickerPreferences, (current) => ({ ...current, ...change })),
+      );
     },
-    clipboard: () => clipboard,
-    setClipboard: (next) => {
-      clipboard = next;
+    watch: (listener) => {
+      state.watch(recentDirectories, listener);
+      state.watch(pickerPreferences, listener);
     },
   };
 }

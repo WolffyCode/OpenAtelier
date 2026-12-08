@@ -81,11 +81,10 @@ function systemActions(deps: ActionDeps) {
       if (path === null || path === undefined) {
         return;
       }
-      void navigator.clipboard.writeText(path).then(
-        () => showToast(text.pathCopied),
-        // 浏览器不让写剪贴板（页面没焦点、没权限）：路径没拷上，照实告诉用户
-        () => showToast(text.pathCopyFailed),
-      );
+      void model.dispatch('copyPath', { path }).then((outcome) => {
+        // 系统不让写剪贴板（页面没焦点、没权限）：路径没拷上，照实告诉用户
+        showToast(outcome.status === 'copied' ? text.pathCopied : text.pathCopyFailed);
+      });
     },
     reveal: (path: string | null | undefined) => {
       if (path === null || path === undefined) {

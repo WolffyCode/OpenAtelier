@@ -1,6 +1,7 @@
 // 选择器里对文件动手的界面（需求 0047）：右键菜单、新建和重命名的名字框、拷贝粘贴、重名框、删除
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
+import { createRecordingClipboard } from '@openatelier/testkit';
 import { DEV, fakeHosts, hostId, names } from '../models/picker-testing.ts';
 import { LIWA, option, showAt } from './picker-view-testing.tsx';
 
@@ -305,21 +306,31 @@ describe('删除', () => {
 });
 
 describe('拷贝路径、在访达中显示、去常用位置', () => {
-  test('右键「拷贝路径」、⌥⌘C 把完整路径放进系统剪贴板；空白处拷的是当前目录', async () => {
-    // 测试页面没有写系统剪贴板的权限：换成只记下写了什么
-    const written: string[] = [];
-    vi.spyOn(navigator.clipboard, 'writeText').mockImplementation((value) => {
-      written.push(value);
-      return Promise.resolve();
-    });
-    await showAt(DEV);
+  test('右键「拷贝路径」、⌥⌘C 经模型命令把完整路径放进系统剪贴板；空白处拷的是当前目录', async () => {
+    const systemClipboard = createRecordingClipboard();
+    const nativeWrite = vi.spyOn(navigator.clipboard, 'writeText');
+    await showAt(DEV, {}, { systemClipboard });
     await userEvent.click(option('liwa'), RIGHT_BUTTON);
     await userEvent.click(menuItem('拷贝路径'));
     await expect.element(page.getByText('已拷贝路径')).toBeVisible();
     await userEvent.keyboard('{ArrowUp}{Meta>}{Alt>}c{/Alt}{/Meta}');
     await rightClickBlank();
     await userEvent.click(menuItem('拷贝当前目录路径'));
-    await expect.poll(() => written).toEqual([LIWA, `${DEV}/GlassBar`, DEV]);
+    await expect.poll(() => systemClipboard.writes).toEqual([LIWA, `${DEV}/GlassBar`, DEV]);
+    expect(nativeWrite).not.toHaveBeenCalled();
+  });
+
+  test('系统不让写剪贴板：提示路径没拷上，再点一次照常能拷（需求 0116）', async () => {
+    const systemClipboard = createRecordingClipboard();
+    await showAt(DEV, {}, { systemClipboard });
+    systemClipboard.failNext('PERMISSION_DENIED');
+    await userEvent.click(option('liwa'), RIGHT_BUTTON);
+    await userEvent.click(menuItem('拷贝路径'));
+    await expect.element(page.getByText('路径没拷进剪贴板')).toBeVisible();
+    await userEvent.click(option('liwa'), RIGHT_BUTTON);
+    await userEvent.click(menuItem('拷贝路径'));
+    await expect.element(page.getByText('已拷贝路径')).toBeVisible();
+    expect(systemClipboard.writes).toEqual([LIWA, LIWA]);
   });
 
   test('右键「在访达中显示」交给后台；⌘[ 返回、⌘] 前进；⇧⌘D 去桌面', async () => {

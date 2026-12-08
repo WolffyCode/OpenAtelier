@@ -1,7 +1,7 @@
 // 选择器的外框（需求 0060）：拖右边、下边、右下角改大小，松手时记下，双击右下角回到默认大小。弹框在窗口正中，
 // 拖一边时两边一起长，被拖的那条边才跟得上手。最小 640×400，最大是窗口四周各留 20（跟弹层一样）；窗口变小了由样式缩到放得下
 import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import type { PickerSize } from '../models/picker-memory.ts';
+import type { PickerSize } from '../../shared/index.ts';
 import { useTextContext, type PickerHandle } from './picker-hooks.ts';
 import styles from './picker.module.css';
 

@@ -10,12 +10,16 @@ import {
 } from '@openatelier/sdk';
 import {
   createFakeFileService,
+  createMemoryState,
+  createRecordingClipboard,
   createTestModel,
   type FakeEntrySpec,
   type FakeTag,
+  type MemoryState,
+  type RecordingClipboard,
 } from '@openatelier/testkit';
 import { expect, vi } from 'vitest';
-import { createPickerMemory, type PickerMemory } from './picker-memory.ts';
+import type { PickerClipboardSlot } from './picker-clipboard.ts';
 import { createPickerModel } from './picker.ts';
 
 export const hostId = hostIdSchema.parse('host-a');
@@ -77,21 +81,26 @@ export function fakeHosts(ids: readonly HostId[]): HostConnections {
   };
 }
 
-/** {@link openPicker} 的搭建：目录树、访达侧栏的个人收藏和标签、记忆、延迟、连着哪几台电脑、给不给图标。 */
+/**
+ * {@link openPicker} 的搭建：目录树、访达侧栏的个人收藏和标签、插件状态（记忆）、选择器自己的剪贴板、系统剪贴板、延迟、
+ * 连着哪几台电脑、给不给图标。几个选择器要共用记忆、剪贴板时传同一份。
+ */
 export interface PickerSetup {
   readonly entries?: Readonly<Record<string, FakeEntrySpec>>;
   readonly favorites?: readonly Place[];
   readonly tags?: readonly FakeTag[];
-  readonly memory?: PickerMemory;
+  readonly state?: MemoryState;
+  readonly clipboard?: PickerClipboardSlot;
+  readonly systemClipboard?: Pick<RecordingClipboard, 'clipboard'>;
   readonly delayMs?: number;
   readonly hosts?: HostConnections;
   /** 假后台给不给图标；不给时跟不是 Mac 的 host 一样。 */
   readonly hasIcons?: boolean;
 }
 
-/** 起一个选择器模型：用法是选目录、读 `hostId` 那台的假文件服务，`options` 覆盖默认的入参。 */
-export async function openPicker(options: Partial<PickOptions> = {}, setup: PickerSetup = {}) {
-  const files = createFakeFileService({
+/** 照搭建起 `hostId` 那台的假文件服务：目录树、个人收藏、标签、延迟、给不给图标。 */
+function fakeFilesOf(setup: PickerSetup) {
+  return createFakeFileService({
     hostId,
     home: HOME,
     entries: setup.entries ?? {},
@@ -100,8 +109,15 @@ export async function openPicker(options: Partial<PickOptions> = {}, setup: Pick
     ...(setup.tags === undefined ? {} : { tags: setup.tags }),
     ...(setup.hasIcons === undefined ? {} : { hasIcons: setup.hasIcons }),
   });
+}
+
+/** 起一个选择器模型：用法是选目录、读 `hostId` 那台的假文件服务，`options` 覆盖默认的入参。 */
+export async function openPicker(options: Partial<PickOptions> = {}, setup: PickerSetup = {}) {
+  const files = fakeFilesOf(setup);
   const recorded = recordOverlays();
-  const memory = setup.memory ?? createPickerMemory();
+  const state = setup.state ?? createMemoryState();
+  const clipboard = setup.clipboard ?? { current: null };
+  const systemClipboard = setup.systemClipboard ?? createRecordingClipboard();
   const params: PickOptions = {
     hostId,
     mode: 'directory',
@@ -109,12 +125,14 @@ export async function openPicker(options: Partial<PickOptions> = {}, setup: Pick
     confirmLabel: '添加',
     ...options,
   };
-  const model = await createTestModel(createPickerModel(memory), params, {
+  const model = await createTestModel(createPickerModel(clipboard), params, {
     fs: files.proxy,
     overlays: recorded.overlays,
+    state,
+    clipboard: systemClipboard.clipboard,
     ...(setup.hosts === undefined ? {} : { hosts: setup.hosts }),
   });
-  return { model, files, memory, ...recorded };
+  return { model, files, state, clipboard, ...recorded };
 }
 
 /** 一个开着的选择器模型。 */

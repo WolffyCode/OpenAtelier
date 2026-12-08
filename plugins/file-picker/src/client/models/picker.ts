@@ -4,13 +4,16 @@ import {
   fsSortSchema,
   hostIdSchema,
   pickOptionsSchema,
+  RemoteError,
   z,
+  type Clipboard,
   type CommandImplementations,
   type CommandSpec,
   type Context,
 } from '@openatelier/sdk';
+import { pickerSizeSchema, pickerViewSchema } from '../../shared/index.ts';
 import type { FileOperations } from './file-operations.ts';
-import type { PickerMemory } from './picker-memory.ts';
+import type { PickerClipboardSlot } from './picker-clipboard.ts';
 import { PickerSession, type PickerParams, type PickerState } from './picker-session.ts';
 
 // 选择器模型的类型 id，也是选择器弹层的 id
@@ -40,6 +43,7 @@ const BATCH_OUTCOME = z.discriminatedUnion('status', [
   z.object({ status: z.literal('failed'), reason: FAILURE, name: z.string() }),
   SKIPPED,
 ]);
+const COPY_OUTCOME = z.object({ status: z.enum(['copied', 'failed']) });
 
 function command<Input extends z.ZodType>(
   describe: string,
@@ -110,14 +114,12 @@ export const pickerCommands = {
     visibility: 'internal',
     risk: 'safe',
   },
-  setView: command('换看法', z.object({ view: z.enum(['icons', 'list', 'columns']) })),
+  setView: command('换看法', z.object({ view: pickerViewSchema })),
   setOrder: command('改排序；文件夹总在前面', z.object({ order: fsSortSchema })),
   setShowHidden: command('显示或藏起隐藏文件', z.object({ shouldShowHidden: z.boolean() })),
   setSize: command(
     '记下拖出来的弹框大小，下次打开照这个大小；null 回到默认大小',
-    z.object({
-      size: z.object({ width: z.number().positive(), height: z.number().positive() }).nullable(),
-    }),
+    z.object({ size: pickerSizeSchema.nullable() }),
   ),
   showTag: command('左栏点一个标签：内容区换成带它的项', z.object({ tag: z.string().min(1) })),
   leaveTag: command('从标签的列表回到当前目录', NO_INPUT),
@@ -179,6 +181,14 @@ export const pickerCommands = {
     visibility: 'internal',
     risk: 'destructive',
   },
+  copyPath: {
+    input: z.object({ path: PATH }),
+    output: COPY_OUTCOME,
+    describe: '把一项的路径拷到系统剪贴板；系统不让写（没权限、没焦点、页面不支持）时回 failed',
+    visibility: 'internal',
+    // 只改系统剪贴板、不改应用里的东西，只读窗口里也能拷
+    risk: 'read',
+  },
   reveal: {
     input: z.object({ path: PATH }),
     output: BATCH_OUTCOME,
@@ -223,16 +233,36 @@ function fileCommands(
 }
 
 /**
- * 建选择器的模型（需求 0035）：当前目录、选中项、看法、过滤词，命令见 `pickerCommands`；数据都经 `ctx.fs`，交回结果经
- * `ctx.overlays`。`memory` 是插件装上时建的那一份，记上次停在哪、看法和排序。
+ * 写系统剪贴板（需求 0116）。写入在第一个 `await` 之前发起，点击带来的用户激活还在；平台不让写（`RemoteError`）的转成
+ * `failed` 交给界面提示，别的错照常抛。
  */
-export function createPickerModel(memory: PickerMemory) {
+async function copyText(
+  clipboard: Clipboard,
+  text: string,
+): Promise<z.output<typeof COPY_OUTCOME>> {
+  try {
+    await clipboard.writeText(text);
+    return { status: 'copied' };
+  } catch (error) {
+    if (!(error instanceof RemoteError)) {
+      throw error;
+    }
+    return { status: 'failed' };
+  }
+}
+
+/**
+ * 建选择器的模型（需求 0035）：当前目录、选中项、看法、过滤词，命令见 `pickerCommands`；数据都经 `ctx.fs`，交回结果经
+ * `ctx.overlays`，记忆经 `ctx.state`（需求 0116），拷贝路径经 `ctx.clipboard`。`clipboard` 是插件装上时建的那一格，
+ * 放选择器自己的剪贴板（拷贝、剪切的文件），这个插件开的每个选择器共用。
+ */
+export function createPickerModel(clipboard: PickerClipboardSlot) {
   return defineModel({
     type: PICKER_TYPE,
     params: pickOptionsSchema,
     commands: pickerCommands,
     create(ctx: Context, params: PickerParams) {
-      const session = new PickerSession({ ctx, params, memory });
+      const session = new PickerSession({ ctx, params, clipboard });
       return {
         state: session.initialState(),
         commands: {
@@ -268,6 +298,7 @@ export function createPickerModel(memory: PickerMemory) {
           showIcons: (shown, context) => session.showIcons(shown, context),
           switchHost: ({ hostId }, context) => session.switchHost(hostId, context),
           ...fileCommands(session.files),
+          copyPath: ({ path }) => copyText(ctx.clipboard, path),
           confirm: (_input, context) => session.confirm(context),
           cancel: () => session.cancel(),
         },

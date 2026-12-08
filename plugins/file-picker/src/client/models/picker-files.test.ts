@@ -2,7 +2,7 @@
 // 删除只有移到废纸篓（需求 0071）
 import type { FakeEntrySpec } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
-import { createPickerMemory } from './picker-memory.ts';
+import type { PickerClipboardSlot } from './picker-clipboard.ts';
 import { pickerCommands } from './picker.ts';
 import { DEV, HOME, names, openPicker, selected, settled } from './picker-testing.ts';
 
@@ -18,10 +18,7 @@ const ENTRIES: Readonly<Record<string, FakeEntrySpec>> = {
   [`${HOME}/Documents`]: 'dir',
 };
 
-async function openAt(
-  path: string,
-  setup: { memory?: ReturnType<typeof createPickerMemory> } = {},
-) {
+async function openAt(path: string, setup: { clipboard?: PickerClipboardSlot } = {}) {
   const opened = await openPicker(
     { startPath: path, mode: 'files' },
     { entries: ENTRIES, ...setup },
@@ -218,14 +215,14 @@ describe('拷贝、剪切、粘贴', () => {
     expect(files.calls.filter((call) => call.method === 'copy')).toHaveLength(1);
   });
 
-  test('剪贴板记在选择器的记忆里：关了再开还能贴；空着时粘贴不做事', async () => {
-    const memory = createPickerMemory();
-    const first = await openAt(DEV, { memory });
+  test('剪贴板记在插件装上时建的那一格里：关了再开还能贴；空着时粘贴不做事', async () => {
+    const clipboard: PickerClipboardSlot = { current: null };
+    const first = await openAt(DEV, { clipboard });
     expect(await first.model.dispatch('paste', { shouldMove: false, copyWord: COPY_WORD })).toEqual(
       { status: 'skipped' },
     );
     await first.model.dispatch('copyItems', { paths: [NOTES], mode: 'copy' });
-    const second = await openAt(`${DEV}/codex`, { memory });
+    const second = await openAt(`${DEV}/codex`, { clipboard });
     expect(second.model.getState().clipboard?.items.map((item) => item.name)).toEqual(['notes.md']);
   });
 

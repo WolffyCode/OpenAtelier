@@ -10,6 +10,8 @@ import {
 import type { AppInfo, Context } from '@openatelier/sdk';
 import {
   createMemoryConfig,
+  createMemoryState,
+  createRecordingClipboard,
   installTestPlugins,
   type MemoryConfig,
   type TestPlugin,
@@ -42,7 +44,7 @@ export interface PluginsToRender {
 
 /**
  * 起工作台、装上插件，把界面画出来；这条测试结束时卸掉。配置是内存里的一份，语言和快捷键跟着它变，跟真的入口一样；
- * 系统是中文的 Mac。
+ * 插件状态是内存里的一份，系统剪贴板只记下写了什么；系统是中文的 Mac。
  * @throws 有插件没起来时，带上它的诊断
  */
 export async function renderWithPlugins(setup: PluginsToRender): Promise<{
@@ -55,6 +57,8 @@ export async function renderWithPlugins(setup: PluginsToRender): Promise<{
   const root = createClientRoot();
   const config = createMemoryConfig();
   root.provide('config', config);
+  root.provide('state', createMemoryState());
+  root.provide('clipboard', createRecordingClipboard().clipboard);
   const runtime = await startWorkbench({
     roster: new PluginRoster(),
     root,

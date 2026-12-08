@@ -8,6 +8,7 @@ import {
   type pickOptionsSchema,
   type z,
 } from '@openatelier/sdk';
+import type { PickerPreferences, RecentDirectory } from '../../shared/index.ts';
 import { EntryIcons, NO_ICONS, type IconTable, type ShownIcons } from './entry-icons.ts';
 import { pathsInside, withExpandedRows } from './expanded-rows.ts';
 import {
@@ -25,7 +26,7 @@ import {
   pickerColumns,
   type PickerColumn,
 } from './picker-columns.ts';
-import type { PickerClipboard } from './picker-clipboard.ts';
+import type { PickerClipboard, PickerClipboardSlot } from './picker-clipboard.ts';
 import {
   DirectoryLoader,
   isListed,
@@ -33,7 +34,7 @@ import {
   type Listing,
   type ListSink,
 } from './picker-loader.ts';
-import type { PickerMemory, PickerPreferences, RecentDirectory } from './picker-memory.ts';
+import { createPickerMemory, type PickerMemory } from './picker-memory.ts';
 import { isFolder, PickerRowMaker, type PickerRow, type PickerTarget } from './picker-rows.ts';
 import {
   clickItem,
@@ -175,6 +176,7 @@ export class PickerSession implements OperationHost {
   private readonly ctx: Context;
   private readonly params: PickerParams;
   private readonly memory: PickerMemory;
+  private readonly clipboard: PickerClipboardSlot;
   private readonly loader: DirectoryLoader;
   private readonly rowMakers = new Map<number | typeof ALL_FILES, PickerRowMaker>();
   private readonly suggestCalls = new LatestOnly();
@@ -188,15 +190,16 @@ export class PickerSession implements OperationHost {
   constructor(deps: {
     readonly ctx: Context;
     readonly params: PickerParams;
-    readonly memory: PickerMemory;
+    readonly clipboard: PickerClipboardSlot;
   }) {
     this.ctx = deps.ctx;
     this.params = deps.params;
-    this.memory = deps.memory;
+    this.clipboard = deps.clipboard;
+    this.memory = createPickerMemory({ state: this.ctx.state, warn: this.logWarning });
     this.loader = new DirectoryLoader({ fs: this.ctx.fs, logError: this.logError });
     this.files = new FileOperations({
       fs: this.ctx.fs,
-      memory: this.memory,
+      clipboard: this.clipboard,
       host: this,
       logError: this.logError,
     });
@@ -225,7 +228,7 @@ export class PickerSession implements OperationHost {
       rows: [],
       columns: NO_COLUMNS,
       target: { paths: [], isCurrentDirectory: false },
-      clipboard: this.memory.clipboard(),
+      clipboard: this.clipboard.current,
       conflict: null,
       busy: null,
       tagged: null,
@@ -234,7 +237,8 @@ export class PickerSession implements OperationHost {
   }
 
   /**
-   * 实例建好时接上：读别的目录的进展写回 `self`，到 host 的连接有变化时更新左栏的电脑。实例销毁时一起停下。
+   * 实例建好时接上：读别的目录的进展写回 `self`，记忆里最近选过的目录和看法变了时跟着换，到 host 的连接有变化时更新左栏的
+   * 电脑。实例销毁时一起停下。
    */
   attach(self: PickerContext): void {
     this.side = new SideListings({
@@ -248,6 +252,11 @@ export class PickerSession implements OperationHost {
       logError: this.logError,
       instanceSignal: self.signal,
       onChange: (icons) => this.update(self, { icons }),
+    });
+    // 本机 host 的值刚到、别的窗口改了：左栏和看法跟着换；正在看的目录不动（起始目录只在打开时定）
+    this.memory.watch(() => {
+      const recents = this.memory.recentDirectories(self.getState().hostId);
+      this.update(self, { ...this.memory.preferences(), recents });
     });
     const hosts = this.ctx.get('hosts');
     if (hosts === undefined) {
@@ -684,6 +693,10 @@ export class PickerSession implements OperationHost {
 
   private readonly logError = (message: string, error: unknown): void => {
     this.ctx.logger('file-picker').error(message, error);
+  };
+
+  private readonly logWarning = (message: string, error: unknown): void => {
+    this.ctx.logger('file-picker').warn(message, error);
   };
 
   private async askPlaces(hostId: HostId, context: PickerContext): Promise<PlacesOutcome> {

@@ -1,13 +1,14 @@
 import { defineOverlay, pickResultSchema, type Context, type FilePicker } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { messages } from '../../i18n/messages.ts';
-import { createPickerMemory } from './models/picker-memory.ts';
 import { createPickerModel } from './models/picker.ts';
 import { pickerShortcuts } from './picker-shortcuts.ts';
 import { PickerView } from './views/picker-view.tsx';
 
-/** 要等插件弹层和文件选择就绪。选择器的模型读目录用的 `ctx.fs` 从它自己的上下文拿（客户端装上 `ctx.hosts` 时就有）。 */
-export const inject = ['overlays', 'filePicker'];
+/**
+ * 弹层和文件选择是它登记的位置；模型读目录用 `fs`，记住停在哪、看法用 `state`（需求 0116），拷贝路径用 `clipboard`。
+ */
+export const inject = ['overlays', 'filePicker', 'fs', 'state', 'clipboard'];
 
 /**
  * 登记文件选择器弹层，把弹出它的实现登记到 `ctx.filePicker`（需求 0035）。别的插件只依赖 sdk，调 `ctx.filePicker.pick`
@@ -16,7 +17,8 @@ export const inject = ['overlays', 'filePicker'];
 export function apply(ctx: Context): void {
   const overlay = defineOverlay({
     name: messages.ref('pickerName'),
-    model: createPickerModel(createPickerMemory()),
+    // 选择器自己的剪贴板跟着插件：关了选择器再开还能贴
+    model: createPickerModel({ current: null }),
     result: pickResultSchema,
     views: { web: webView(PickerView) },
     title: (state) => state.options.title,
