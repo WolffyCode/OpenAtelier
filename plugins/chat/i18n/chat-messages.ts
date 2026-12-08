@@ -168,6 +168,8 @@ export const chatMessages = defineMessages({
     bannerStarting: '对话服务启动中…',
     bannerUnavailable: '对话服务出了问题',
     bannerMissing: '这个对话不在了',
+    missingHint: '可能在别处删掉了。关掉这个页签，或者从 agent对话树开一个新对话。',
+    missingConversation: '对话不在了',
     retryNow: '立即重试',
     agentPicker: '模型和强度',
     pickerBack: '返回',
@@ -359,6 +361,9 @@ export const chatMessages = defineMessages({
     bannerStarting: 'The chat service is starting…',
     bannerUnavailable: 'The chat service has a problem',
     bannerMissing: 'This chat no longer exists',
+    missingHint:
+      'It may have been deleted elsewhere. Close this tab, or start a new chat from the Agent conversation tree.',
+    missingConversation: 'Missing chat',
     retryNow: 'Retry now',
     agentPicker: 'Model and effort',
     pickerBack: 'Back',

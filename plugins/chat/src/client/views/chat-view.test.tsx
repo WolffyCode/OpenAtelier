@@ -769,6 +769,29 @@ describe('状态', () => {
     await expect.element(page.getByText('这个对话不在了')).toBeVisible();
   });
 
+  test('打开时对话就不在了：不摆空对话的标题和输入区，正中写为什么、怎么办（需求 0136）', async () => {
+    await showChat(conversationOf({ phase: 'missing', agent: null }));
+    await expect.element(page.getByText('这个对话不在了')).toBeVisible();
+    await expect
+      .element(page.getByText('可能在别处删掉了。关掉这个页签，或者从 agent对话树开一个新对话。'))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('heading', { name: '要做点什么？' }))
+      .not.toBeInTheDocument();
+    await expect.element(input()).not.toBeInTheDocument();
+    await expect.element(page.getByText('没有能用的 CLI')).not.toBeInTheDocument();
+  });
+
+  test('看着的对话被删掉：时间线留着、看得清最后的样子，没有输入区，也不写那句说明（需求 0136）', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    await expect.element(input()).toBeVisible();
+    act(() => conversations.push({ phase: 'missing', agent: null }));
+    await expect.element(page.getByText('这个对话不在了')).toBeVisible();
+    await expect.element(page.getByText('问题 1')).toBeVisible();
+    await expect.element(input()).not.toBeInTheDocument();
+    await expect.element(page.getByText(/可能在别处删掉了/u)).not.toBeInTheDocument();
+  });
+
   test('归档的对话：输入框的位置写「已归档，只能看」；点右边的「恢复」调后台', async () => {
     const archived = liveWith([userItem(1), replyItem(2)], {
       agent: agentOf({ archivedAt: '2026-12-05T13:00:00Z' }),

@@ -32,11 +32,11 @@ import { completeChoice, defaultChoiceOf } from './chat-choice.ts';
 import {
   chatOpeningOf,
   chatParamsSchema,
-  gridConversationOf,
-  gridConversationSchema,
+  savedConversationOf,
+  savedConversationSchema,
   type ChatOpening,
   type ChatParams,
-  type GridConversation,
+  type SavedConversation,
   isInputWantedOn,
 } from './chat-opening.ts';
 import { COPY_COMMANDS, copyCommands } from './chat-copy.ts';
@@ -67,14 +67,14 @@ import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-source
 import { errorTextOf } from './error-text.ts';
 
 /**
- * 存下来的：「自己怎么看」（展开了哪些条目、哪几组工具调用，收走了哪些干完的子 agent），以及宫格里加的卡显示的是哪个
- * 对话（需求 0127）。
+ * 存下来的：「自己怎么看」（展开了哪些条目、哪几组工具调用，收走了哪些干完的子 agent），以及卡自己记下的显示的是哪个
+ * 对话（需求 0127、0136）。
  */
 const persistedSchema = z.object({
   expandedKeys: z.array(z.string()),
   // 后加的两项：以前存下来的没有它们
   dismissedSubagentIds: z.array(z.string()).default([]),
-  gridConversation: gridConversationSchema.nullable().default(null),
+  savedConversation: savedConversationSchema.nullable().default(null),
 });
 
 type ChatPersisted = z.output<typeof persistedSchema>;
@@ -112,8 +112,8 @@ export interface ChatState {
   readonly subagentTimelines: SubagentTimelines;
   /** 这张卡的渲染范围：出错停用的渲染器只在这张卡里算。 */
   readonly renderScope: ChatRenderScope;
-  /** 宫格里加的这张卡记下的对话，存下来，重开时靠它认；从 agent对话树、分叉打开的为 `null`。 */
-  readonly gridConversation: GridConversation | null;
+  /** 这张卡记下的对话，存下来，重开时靠它认；打开的本来就是后台有的对话时为 `null`。 */
+  readonly savedConversation: SavedConversation | null;
 }
 
 // 选择器按它记「给新对话选目录」上次停在哪，每台电脑分开记
@@ -534,10 +534,10 @@ function startChat(
     const { sources, attention, lookups, subagents, forkSource, forkLink, imageLink } = links;
     const refresh = (patch: Partial<ChatState>) => {
       const merged = { ...getState(), ...patch };
-      const { gridConversation, conversation } = merged;
+      const { savedConversation, conversation } = merged;
       const next = {
         ...merged,
-        gridConversation: gridConversationOf(gridConversation, key, conversation?.phase),
+        savedConversation: savedConversationOf(savedConversation, key, conversation),
       };
       setState(next);
       fillDraftDefaults(ctx, next);
@@ -569,12 +569,12 @@ function startChat(
   };
 }
 
-/** 存下来的那份：自己怎么看的那几样，和宫格里加的卡记下的对话。 */
+/** 存下来的那份：自己怎么看的那几样，和卡自己记下的对话。 */
 function persistedOf(state: ChatState): ChatPersisted {
   return {
     expandedKeys: [...state.expandedKeys],
     dismissedSubagentIds: [...state.dismissedSubagentIds],
-    gridConversation: state.gridConversation,
+    savedConversation: state.savedConversation,
   };
 }
 
@@ -592,9 +592,11 @@ function initialChatState(
 ): ChatState {
   const { key, opening } = opened;
   const { persisted } = view;
+  const conversation = ctx.conversations.get(key);
+  const recorded = opening.kind === 'conversation' ? opening.saved : null;
   return {
     key,
-    conversation: ctx.conversations.get(key),
+    conversation,
     connection: ctx.hosts.get(key.hostId),
     sources: EMPTY_SOURCES,
     expandedKeys: persisted?.expandedKeys ?? [],
@@ -610,22 +612,25 @@ function initialChatState(
     images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
     renderScope: view.renderScope,
-    gridConversation: opening.gridConversation,
+    savedConversation: savedConversationOf(recorded, key, conversation),
   };
 }
 
 /** 按打开方式拿这张卡的摘要引用：开新草稿时 `createDraft` 交回的那份就是，卡关掉时放手，没发的草稿跟着没了。 */
 function summaryLeaseOf(ctx: Context, opening: ChatOpening): ConversationLease {
   if (opening.kind === 'draft') {
-    return ctx.conversations.createDraft({ hostId: opening.hostId });
+    return ctx.conversations.createDraft({
+      hostId: opening.hostId,
+      workspaceId: opening.workspaceId,
+    });
   }
   return ctx.conversations.acquire(opening.key, { isFull: false });
 }
 
 /**
  * agent对话框：新对话和已有对话是同一张卡。建好时拿一份摘要引用（页签标题、状态点看不见时也跟着变），看得见时换成
- * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」，宫格里加的卡另记它显示的是
- * 哪个对话（需求 0127）。
+ * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」和它显示的是哪个对话
+ * （需求 0127、0136）。
  */
 export const chatModel = defineModel({
   type: 'openatelier.chat/chat',
@@ -635,7 +640,7 @@ export const chatModel = defineModel({
   commands: CHAT_COMMANDS,
   identity: (state: ChatState) => state.key,
   create(ctx: Context, params: ChatParams, persisted: ChatPersisted | undefined) {
-    const saved = persisted?.gridConversation ?? null;
+    const saved = persisted?.savedConversation ?? null;
     const opening = chatOpeningOf(params, saved, ctx.hosts.local()?.hostId ?? null);
     const summaryLease = summaryLeaseOf(ctx, opening);
     const { key } = summaryLease;

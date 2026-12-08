@@ -55,6 +55,27 @@ describe('agent对话框的页签', () => {
     expect(chat?.tab.isDirty(model.getState())).toBe(false);
   });
 
+  test('对话不在了、又没有标题：标题写「对话不在了」，不写「新对话」（需求 0136）', async () => {
+    const { model, conversations } = await startDraft();
+    conversations.push({ phase: 'missing', agent: null });
+    expect(chat?.tab.title(model.getState())).toEqual(chatMessages.ref('missingConversation'));
+  });
+
+  test('页签菜单的重命名、重新加载、归档只在对话建出来以后列：草稿、正在建、不在了都不列（需求 0136）', async () => {
+    const { model, conversations } = await startDraft();
+    const listedIds = () =>
+      (chat?.menus ?? [])
+        .filter((menu) => menu.when?.(model.getState()) ?? true)
+        .map((menu) => menu.id);
+    expect(listedIds()).toEqual([]);
+    conversations.push({ phase: 'creating' });
+    expect(listedIds()).toEqual([]);
+    conversations.push({ phase: 'live', agent: agentOf() });
+    expect(listedIds()).toEqual(['rename', 'reload', 'archive']);
+    conversations.push({ phase: 'missing', agent: null });
+    expect(listedIds()).toEqual([]);
+  });
+
   test('图标跟着对话的状态：平时、在跑、要你处理、出错各不一样', async () => {
     const { model, conversations } = await startDraft();
     const iconOf = () => chat?.tab.icon(model.getState());
