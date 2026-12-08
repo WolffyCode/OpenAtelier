@@ -41,7 +41,7 @@ describe('新增后固定', () => {
     const first = openFromTab(LINKS_ONLY, openInput({ title: 'a.md' }));
     expect(first.output).toMatchObject({ status: 'opened', isNewCard: true, isFallback: false });
     const { cardId: boundCard } = first.output;
-    expect(tabNamed(first.state, 'links').bound).toEqual({ companion: boundCard });
+    expect(first.state.groupCards).toEqual({ companion: boundCard });
 
     const second = openFromTab(first.state, openInput({ kind: WEB, title: 'b.html' }));
     expect(second.output).toMatchObject({ status: 'opened', cardId: boundCard, isNewCard: false });
@@ -67,7 +67,7 @@ describe('新增后固定', () => {
     const reopened = openFromTab(closed, openInput({ title: 'a.md' }));
     expect(reopened.output.isNewCard).toBe(true);
     expect(reopened.output.cardId).not.toBe(first.output.cardId);
-    expect(tabNamed(reopened.state, 'links').bound).toEqual({ companion: reopened.output.cardId });
+    expect(reopened.state.groupCards).toEqual({ companion: reopened.output.cardId });
   });
 
   test('新开的卡先找当前这一屏的空位，按想要的大小放，不跟别的卡重叠', () => {
@@ -80,6 +80,26 @@ describe('新增后固定', () => {
     expect(opened.rect).toMatchObject(NEW_CARD_SIZE);
     expect(opened.rect.col + opened.rect.w).toBeLessThanOrEqual(VISIBLE_COLS);
     expect(rectsOverlap(opened.rect, links.rect)).toBe(false);
+  });
+
+  test('组固定的卡正好是发起页签自己所在的卡（需求 0150）：新开一张，整组改固定到新卡', () => {
+    const state = canvasOf(
+      [
+        { name: 'links', col: 0 },
+        { name: 'other', col: 10 },
+      ],
+      { companion: 'links' },
+    );
+    const opened = openFromTab(state, openInput({ title: 'a.md' }));
+    expect(opened.output).toMatchObject({ status: 'opened', isNewCard: true });
+    expect(opened.output.cardId).not.toBe(cardId('links'));
+    expect(opened.state.groupCards).toEqual({ companion: opened.output.cardId });
+    // 组里别的成员（在别的卡上）以后也开进新卡
+    const fromOther = openFromTab(opened.state, {
+      ...openInput({ title: 'b.md' }),
+      sourceTabId: tabId('other'),
+    });
+    expect(fromOther.output).toMatchObject({ cardId: opened.output.cardId, isNewCard: false });
   });
 
   test('有卡临时放大着、目标是别的卡：还原放大', () => {
@@ -98,7 +118,7 @@ describe('每次新增', () => {
     expect(second.output.isNewCard).toBe(true);
     expect(second.output.cardId).not.toBe(first.output.cardId);
     expect(second.state.cards).toHaveLength(3);
-    expect(tabNamed(second.state, 'links').bound).toBeUndefined();
+    expect(second.state.groupCards).toEqual({});
   });
 
   test('点的东西画布上已经开着（不管在哪张卡）：切过去，不再开一张', () => {
@@ -155,7 +175,7 @@ describe('选择已有', () => {
     expect(rule).toMatchObject({ target: 'bound', autoChanged: true });
     const group = rule?.target === 'bound' ? rule.group : '';
     expect(group).toMatch(/^group_/);
-    expect(tabNamed(next, 'links').bound).toEqual({ [group]: output.cardId });
+    expect(next.groupCards).toEqual({ [group]: output.cardId });
 
     const again = openFromTab(next, openInput({ title: 'b' }));
     expect(again.output).toMatchObject({ cardId: output.cardId, isFallback: false });
@@ -172,7 +192,7 @@ describe('在新卡片中打开（需求 0026）', () => {
     expect(forced.output).toMatchObject({ status: 'opened', isNewCard: true, isFallback: false });
     expect(forced.output.cardId).not.toBe(first.output.cardId);
     expect(titlesIn(forced.state, forced.output.cardId)).toEqual([{ title: 'a.md' }]);
-    expect(tabNamed(forced.state, 'links').bound).toEqual({ companion: first.output.cardId });
+    expect(forced.state.groupCards).toEqual({ companion: first.output.cardId });
   });
 
   test('规则指定的卡不在了也不改规则：这一次不看规则', () => {

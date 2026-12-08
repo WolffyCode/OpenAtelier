@@ -1,10 +1,11 @@
-import { GRID_ROWS, type CanvasId, type GridSize, type TabId } from '@openatelier/sdk';
+import { GRID_ROWS, type CanvasId, type CardId, type GridSize, type TabId } from '@openatelier/sdk';
 import { createCardId, isCardId } from '../ids.ts';
 import { isFree, VISIBLE_COLS, type GridRect } from '../layout/grid.ts';
 import { placeNewCard } from '../layout/placement.ts';
 import {
   BLANK_CARD_SIZE,
   cardPlacementSchema,
+  groupCardsSchema,
   rectsOfStatus,
   scrollViewOf,
   tabStateSchema,
@@ -18,7 +19,12 @@ import { canvasEnvelopeSchema } from './records.ts';
 export interface CanvasLayout {
   readonly scrollCol: number;
   readonly cards: readonly CardState[];
+  /** 「新增后固定」各组固定住的卡（需求 0150）。 */
+  readonly groupCards: Readonly<Record<string, CardId>>;
 }
+
+/** 一张卡都没有的布局：新建的画布、读不出来换成的空白画布。 */
+export const EMPTY_CANVAS_LAYOUT: CanvasLayout = { scrollCol: 0, cards: [], groupCards: {} };
 
 /** 读出来、修好的一张画布。 */
 export interface ParsedCanvas {
@@ -149,6 +155,25 @@ function dedupeCardIds(cards: readonly CardState[]): { cards: CardState[]; probl
   return { cards: deduped, problems };
 }
 
+// 组固定住的卡：读不出来就当都没固定过（下次打开时再新开），指向画布上没有的卡的去掉；以前的存储没有这一项
+function salvageGroupCards(
+  raw: unknown,
+  cards: readonly CardState[],
+): { groupCards: Record<string, CardId>; problems: string[] } {
+  if (raw === undefined) {
+    return { groupCards: {}, problems: [] };
+  }
+  const parsed = groupCardsSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { groupCards: {}, problems: ['「新增后固定」固定住的卡读不出来，都当作还没固定过'] };
+  }
+  const presentIds = new Set(cards.map((card) => card.id));
+  const groupCards = Object.fromEntries(
+    Object.entries(parsed.data).filter(([, cardId]) => presentIds.has(cardId)),
+  );
+  return { groupCards, problems: [] };
+}
+
 /**
  * 读一条画布记录：外面那层（id、名字、图标、滚动位置）读不出来就整条当作读不出来，返回 `undefined`；
  * 卡片逐张救，修过的地方记在 `problems` 里。
@@ -163,15 +188,17 @@ export function parseCanvasRecord(raw: unknown): ParsedCanvas | undefined {
   const cards = salvaged.flatMap((each) => (each.card === undefined ? [] : [each.card]));
   const deduped = dedupeCardIds(cards);
   const fixed = fixOverlaps(deduped.cards, scrollCol);
+  const groups = salvageGroupCards(envelope.data.groupCards, fixed.cards);
   return {
     id,
     name,
     icon,
-    layout: { scrollCol, cards: fixed.cards },
+    layout: { scrollCol, cards: fixed.cards, groupCards: groups.groupCards },
     problems: [
       ...salvaged.flatMap((each) => each.problems),
       ...deduped.problems,
       ...fixed.problems,
+      ...groups.problems,
     ],
   };
 }
