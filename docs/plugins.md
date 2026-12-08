@@ -70,7 +70,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 
 公共层检查只扫 `packages/*/src`、`apps/*/src` 的 TS/TSX 字符串和导入，禁止写实际清单中的插件 id、其类型 id 和插件包名。测试、测试夹具、testkit、注释不扫描；核心类型 id 和单独的命名空间前缀不算插件。入口的包依赖收紧留给后续构建需求。
 
-**数据迁移豁免插件 id 这一条**（需求 0119）：`packages/<包>/src/` 下名叫 `migrations` 的目录（含子目录）里可以写插件 id 和类型 id，`apps` 下不豁免，插件包名照样不许。迁移是写给某一版旧数据的历史记录，天生要写出那一版前后的 id，运行时不按它们分支。目录里每个文件是某一种存下来的数据「迁到第 N 版」的一步纯函数，文件名以目标版本开头（`v2-split-chat-plugins.ts`）；写成就不删，用户可能跨好几版升级。入口 `migrations/index.ts` 只导出按版本排好的迁移列表，不导出 id 常量（靠审核守）。目录外面只能 import 入口（说明符以 `migrations`、`migrations/index` 结尾），import 某一步报 `migration-import`。
+**数据迁移豁免插件 id 这一条**（需求 0119）：`packages/<包>/src/` 下名叫 `migrations` 的目录（含子目录）里可以写插件 id 和类型 id，`apps` 下不豁免，插件包名照样不许。迁移是写给某一版旧数据的历史记录，天生要写出那一版前后的 id，运行时不按它们分支。目录里每个文件是某一种存下来的数据「迁到第 N 版」的一步纯函数，文件名以目标版本开头（`v2-split-chat-plugins.ts`）；写成就不删，用户可能跨好几版升级。入口 `migrations/index.ts` 只导出按版本排好的迁移列表，不导出 id 常量（靠审核守）。目录外面只能 import 入口（说明符以 `migrations`、`migrations/index` 结尾），import 某一步报 `migration-import`。测试和测试帮手（`*.test.*`、`testing/`、`*-testing.ts`）本来就不在公共层检查里，里面的假迁移步骤写插件 id、直接 import 某一步都不受这两条限制。
 
 现存违规在 `scripts/plugins-baseline.json` 按「规则|文件 → 处数」登记，仅允许下降。新增、增多报错；修掉后运行 `pnpm check:plugins --lower-baseline` 下调，命令不会增加额度。具体存量以基线文件为准；每个额外导出各计一处，后续迁移在各自需求内完成。
 
