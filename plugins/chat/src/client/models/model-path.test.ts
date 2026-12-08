@@ -163,4 +163,21 @@ describe('模型提供方', () => {
     expect(chosenModelOf(GLM, providersOf()).supplier).toEqual({ kind: 'missing' });
     expect(chosenModelOf(OPUS, providersOf()).supplier).toEqual({ kind: 'official' });
   });
+
+  test('这个 CLI 的模型表还在加载：按钮上不写原始 id，算「模型在加载」（需求 0137）', () => {
+    const loading = providersOf().map((provider) =>
+      provider.id === 'claude' ? { ...provider, status: 'loading' as const, models: [] } : provider,
+    );
+    expect(chosenModelOf(OPUS, loading)).toMatchObject({
+      modelName: '',
+      isModelLoading: true,
+      strengths: [],
+    });
+    expect(chosenModelOf(OPUS, providersOf()).isModelLoading).toBe(false);
+  });
+
+  test('模型表已经读到、里面没有这个模型：照旧写它的 id，不算在加载', () => {
+    const chosen = chosenModelOf({ ...OPUS, model: 'opus-next' }, providersOf());
+    expect(chosen).toMatchObject({ modelName: 'opus-next', isModelLoading: false });
+  });
 });

@@ -101,6 +101,12 @@
   font-weight: 500;
 }
 
+/* 模型表还在加载：跟别的「加载中」一样淡 */
+.modelLoading {
+  color: var(--oa-fg-xmuted);
+  font-weight: 400;
+}
+
 .strength {
   color: #c5cad3;
 }
