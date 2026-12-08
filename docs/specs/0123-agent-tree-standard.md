@@ -112,19 +112,56 @@
 
 ## 验收标准
 
-- [ ] A1：「拷贝 ›」的对话标题、对话 ID、目录路径和项目的「拷贝路径」都派发对话树模型的 `copyText` 命令（入参 `{ text }`）；模型在第一个 `await` 之前调 `ctx.clipboard.writeText`，写的就是菜单项带的值；视图里没有 `navigator.clipboard`，原来的 `copyFailed` 命令删掉。
-- [ ] A2：写剪贴板失败时树顶上有提示，按失败码分三种说法，中英文都走字典；点「知道了」关掉；不是平台失败的编程错误照常抛出。
-- [ ] A3：端到端：右键对话「拷贝 › 对话 ID」，原生 `writeText` 在这次按键的任务里、激活还在时写进 ID（Chromium 读回比对）；项目「拷贝路径」写进项目路径；页面的 `writeText` 拒绝时树顶上出现「浏览器不让写剪贴板」那句。
-- [ ] A4：入口 `inject` 写全（加上 `open`、`filePicker`、`clipboard`）；`pnpm check:plugins` 对 `plugins/agent-tree` 没有违规；`scripts/plugins-baseline.json` 只去掉对话树的两行（`clipboard`、`inject-missing`），对话卡的两行不动。
-- [ ] A5：每条命令的风险按「每条命令的风险」那张表；`plugins/agent-tree/src/client/models/command-risks.test.ts` 把这个模型的每条命令列成一张表整表比对（`toEqual`），新加的命令没归类就红。
-- [ ] A6：只读窗口里（同一张画布在另一个窗口编辑着）：对话树上点一行选中、收起展开项目、搜索能用，什么都不写进存储；新对话、加项目、打开对话被拒，报只读。
-- [ ] A7（功能对等）：除了「行为变化」列的三条，用户可见的行为不变。对话树原有的单测、端到端一条不少、一条不弱地照过（对账写进验收记录）；跟拷贝有关、跟风险有关的旧用例改写的，写明改写前后各验什么。
-- [ ] A8：`pnpm check:quick` 在分支最终的提交上通过。
+- [x] A1：「拷贝 ›」的对话标题、对话 ID、目录路径和项目的「拷贝路径」都派发对话树模型的 `copyText` 命令（入参 `{ text }`）；模型在第一个 `await` 之前调 `ctx.clipboard.writeText`，写的就是菜单项带的值；视图里没有 `navigator.clipboard`，原来的 `copyFailed` 命令删掉。
+- [x] A2：写剪贴板失败时树顶上有提示，按失败码分三种说法，中英文都走字典；点「知道了」关掉；不是平台失败的编程错误照常抛出。
+- [x] A3：端到端：右键对话「拷贝 › 对话 ID」，原生 `writeText` 在这次按键的任务里、激活还在时写进 ID（Chromium 读回比对）；项目「拷贝路径」写进项目路径；页面的 `writeText` 拒绝时树顶上出现「浏览器不让写剪贴板」那句。
+- [x] A4：入口 `inject` 写全（加上 `open`、`filePicker`、`clipboard`）；`pnpm check:plugins` 对 `plugins/agent-tree` 没有违规；`scripts/plugins-baseline.json` 只去掉对话树的两行（`clipboard`、`inject-missing`），对话卡的两行不动。
+- [x] A5：每条命令的风险按「每条命令的风险」那张表；`plugins/agent-tree/src/client/models/command-risks.test.ts` 把这个模型的每条命令列成一张表整表比对（`toEqual`），新加的命令没归类就红。
+- [x] A6：只读窗口里（同一张画布在另一个窗口编辑着）：对话树上点一行选中、收起展开项目、方向键走、搜索能用；新对话、加项目、打开对话、置顶被拒，报只读，也没开出对话卡。只读窗口什么都不写进存储是存储层的保证（0122 的 A3），这里不另验。
+- [x] A7（功能对等）：除了「行为变化」列的三条，用户可见的行为不变。对话树原有的单测、端到端一条不少、一条不弱地照过（对账写进验收记录）；跟拷贝有关、跟风险有关的旧用例改写的，写明改写前后各验什么。
+- [x] A8：`pnpm check:quick` 在分支最终的提交上通过。
 
 ## 没做的和已知问题
 
-（做完时补。）
+- **公共层没动**：本分支只合进了 0124 的 `sdk` 提交 `c138455`（`clipboardFailureOf`，0124 负责），没有改别的公共接口。
+- **快捷键拷贝**：对话树没有拷贝的快捷键（只有菜单），跟原来一样，本份不加。
+- **拷贝的「激活还在」只由端到端验**：模型命令排在 `ModelInstance` 的队列后面（`queueTail.then`），派发到写剪贴板之间隔着微任务，单测里看不出「同一个任务」；`copyText` 里写剪贴板前没有别的 `await`，激活由端到端的探针（`data-clipboard-active`、可信点击的 `data-clipboard-trusted-task`）核对。键盘选菜单项（按字母）不是点击，探针的可信点击标记只认 `click`，那一条只核对激活。
+- **只读窗口里视图的 `void model.dispatch(...)` 被拒照旧是没人接的 Promise 失败**（0122 记过，原有的）：点一个对话会先选中（`read`，能用），再打开（`safe`，被拒）。本份不改。
+- **清单外多标 `read` 的五条**（`dismissNotice`、`cancelRename`、`cancelArchive`、`dismissUndo`、`retryConnection`）：主对话 2026-12-08 同意。`retryConnection` 让本机 host 的连接马上重试，作用在整个页面的连接上、不只这棵树，但不改应用里的东西，只读窗口里也该能重试；另四条都有 0122 的同类先例。
+- 对话树自己的设置页签、`userGestureOnly` 不在本份范围。
 
 ## 验收记录
 
-（做完时补。）
+**环境**：本分支起点是 0119 的 `a494e43`，中间合进 0124 的 `c138455`。Node 24.23，Chromium 端到端。
+
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A1       | `plugins/agent-tree/src/client/models/tree.test.ts`「分叉、在访达中显示、拷贝 > 拷贝：把菜单项带的字原样写进剪贴板，原来的提示不动」（testkit 的 `createRecordingClipboard`）；`git grep navigator plugins/agent-tree/src` 没有结果；`TREE_COMMANDS` 里没有 `copyFailed`（风险表整表比对，多一条少一条都红）；视图 `views/tree-view.tsx` 的 `runMenuEntry` 只派 `copyText`。端到端见 A3                                                                                                                |
+| A2       | `tree.test.ts`「拷不进剪贴板（UNAVAILABLE / PERMISSION_DENIED / INTERNAL）：顶上按失败码说原因，再拷一次照样写」（`failNext` 逐个模拟三种码）、「拷贝时出的不是剪贴板的失败（编程错误）：照常抛出，不当成拷不进」；`plugins/agent-tree/src/client/views/notice-text.test.ts`「拷不进剪贴板：按失败码各说各的」「英文界面的拷贝失败也是三种」「别的事没成：哪件事加上原因」；「知道了」关掉见 A3 的端到端                                                                                               |
+| A3       | `tests/e2e/conversation-tree/tree.spec.ts`「拷贝 ›：子菜单是对话标题、对话 ID、目录路径……选「对话 ID」经模型拷进剪贴板（需求 0123）」（原有用例加了原生写入探针：写进的是 ID、写时激活还在，Chromium 读回比对）；新加「项目的「拷贝路径」经模型写进项目路径；浏览器不让写时树顶上说清是被拒绝了，点「知道了」关掉（需求 0123）」（探针核对写入值、激活、可信点击任务，Chromium 读回；再让页面的 `writeText` 抛 `NotAllowedError`，树顶上出现「没能拷到剪贴板：浏览器不让写剪贴板」，点「知道了」消失） |
+| A4       | `plugins/agent-tree/src/client/index.ts` 的 `inject` 加了 `open`、`filePicker`、`clipboard`；`pnpm check:plugins` 通过，只剩对话卡的两条基线；`git diff a494e43 -- scripts/plugins-baseline.json` 只删了 `clipboard\|plugins/agent-tree/…/tree-view.tsx`、`inject-missing\|plugins/agent-tree/…/index.ts` 两行。删基线行、还没补 inject 时 `check:plugins` 报「inject-missing\|plugins/agent-tree/src/client/index.ts：发现 2 处，基线只允许 0 处」                                                    |
+| A5       | `plugins/agent-tree/src/client/models/command-risks.test.ts`「对话树：每条命令的风险——只动怎么看的 read，开卡、经后台改对话、改项目和置顶的 safe」：35 条命令一张表 `toEqual`；改标注之前跑是红的（20 条 `safe` ≠ `read`）                                                                                                                                                                                                                                                                             |
+| A6       | `tree.spec.ts`「只读窗口里：点一行选中、收起展开、方向键走、搜索都能用；新对话、加项目、打开对话、置顶被拒，报只读（需求 0123）」：第一个窗口建树、加项目、摆对话、把存储写下去，同一个浏览器上下文开第二个窗口（只读）：点项目行选中并收起、→ 展开、↓ 选中对话、⌘F 搜到它、Esc 两下退出；`newConversation`、`addProject`、`openConversation`、`setPinned` 都抛「只读」，画布上没有对话卡页签                                                                                                          |
+| A7       | 见下面「功能对等的对账」                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| A8       | 见下面「跑过的检查」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+### 功能对等的对账
+
+- **单测**（`vitest run plugins/agent-tree`）：改前 12 个文件 105 条 → 改后 14 个文件 113 条。加：`command-risks.test.ts` 1 条、`views/notice-text.test.ts` 3 条、`tree.test.ts` 拷贝 5 条（原样写入 1、三种失败码 3、编程错误照抛 1）；删：`tree.test.ts`「拷不进剪贴板时顶上说一声」1 条（它派的 `copyFailed` 命令删了；它验的「拷不进时顶上有提示」由三种失败码那 3 条接着验，还多验了失败码和再拷一次）。105 + 1 + 3 + 5 − 1 = 113。别的用例一条没改。
+- **端到端**（`tests/e2e/conversation-tree/tree.spec.ts`，Chromium）：改前 32 条 → 改后 34 条，加「项目的拷贝路径……」「只读窗口里……」两条；原有的「拷贝 › ……」改名带上（需求 0123），原有断言一条没删，加了原生写入探针的两条断言。34 条全过。
+- **对话卡那边用到对话树的端到端**（`plugins/chat/e2e/chat-card.spec.ts`）没改，见「跑过的检查」。
+- **用户可见行为清单**：右键菜单各项、子菜单的值、拷贝、键盘、搜索、已归档视图、选择、归档撤销、置顶、标为已读、分叉、页签菜单——原有 32 条端到端逐项覆盖，全过；这次的三条行为变化：只读窗口（A6、A5）、拷贝失败的说法（A2、A3）、文件选择器停用时对话树起不来（`inject` 由 `check:plugins` 核对，起不来是框架按 `inject` 等服务的既有行为，没有另写端到端）。
+
+### 变异检查
+
+| 改坏成                                                         | 变红的测试                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `pressInSelection` 改回 `safe`、`openConversation` 改成 `read` | 风险表（两处都报出来）                                                   |
+| `setCollapsed` 改回 `safe`                                     | 风险表；端到端「只读窗口里……」（点项目行后 `aria-expanded` 还是 `true`） |
+| 失败码不经 `clipboardFailureOf`、一律 `INTERNAL`               | `tree.test.ts` 拷不进剪贴板（UNAVAILABLE）、（PERMISSION_DENIED）两条    |
+| 拷贝的 `catch` 不分是不是 `RemoteError`、一律当拷不进          | `tree.test.ts`「拷贝时出的不是剪贴板的失败（编程错误）……」               |
+| 删掉对话树的两行基线、不补 `inject`                            | `pnpm check:plugins`                                                     |
+
+### 跑过的检查
+
+每个实现提交都单独过了 `pnpm typecheck`、`vitest run plugins/agent-tree`；拷贝那个提交另过了 `pnpm check:plugins`、`oxlint --type-aware plugins/agent-tree`。端到端 `pnpm exec node scripts/with-machine-lock.ts playwright test tests/e2e/conversation-tree/tree.spec.ts --project=chromium` 在拷贝提交上 33 条全过（当时负载 13），只读用例在它的提交上单独过（负载 25）。
