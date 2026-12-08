@@ -14,6 +14,7 @@ import {
   type SharedConversations,
 } from '@openatelier/sdk';
 import type { ChatState } from './chat.ts';
+import { errorTextOf } from './error-text.ts';
 
 /** 草稿上带着的那段历史：从哪个对话来、带了几条。 */
 export interface ForkSource {
@@ -82,10 +83,6 @@ async function forkAndOpen(
   }
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** 分叉没成的原因；`count` 是第几次没成，同样的原因再来一次界面也认得出是新的一次。 */
 export interface ForkFailure {
   readonly reason: string;
@@ -118,7 +115,7 @@ export function forkCommands(ctx: Context): ForkCommands {
       };
       void forkAndOpen(ctx, before.key, { boundary, isNewCard }).then(
         () => finish(null),
-        (error: unknown) => finish(errorText(error)),
+        (error: unknown) => finish(errorTextOf(error)),
       );
       return {};
     },

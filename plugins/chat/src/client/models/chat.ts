@@ -56,6 +56,7 @@ import {
   type SubagentTimelines,
 } from './subagent-watch.ts';
 import { EMPTY_SOURCES, watchChatSources, type ChatSources } from './chat-sources.ts';
+import { errorTextOf } from './error-text.ts';
 
 /** 对话卡的组件 id，也是打开对话的场景：目标是 `{ hostId, agentId }`。 */
 
@@ -244,10 +245,6 @@ const CHAT_COMMANDS = {
 
 type ChatCommands = CommandImplementations<ChatState, typeof CHAT_COMMANDS>;
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function withKey(keys: readonly string[], key: string, isIncluded: boolean): string[] {
   const others = keys.filter((each) => each !== key);
   return isIncluded ? [...others, key] : others;
@@ -411,7 +408,7 @@ function sendCommands(ctx: Context): Pick<ChatCommands, 'send' | 'stop'> {
       try {
         await ctx.conversations.send(key, { activeTurnBehavior: behavior });
       } catch (error) {
-        setState({ ...getState(), sendError: errorText(error) });
+        setState({ ...getState(), sendError: errorTextOf(error) });
         return {};
       }
       if (isSteering) {

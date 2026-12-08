@@ -10,6 +10,7 @@ import {
 } from '@openatelier/sdk';
 import { currentChoiceOf } from './chat-choice.ts';
 import type { ChatState } from './chat.ts';
+import { errorTextOf } from './error-text.ts';
 
 /** 查一次的结果。正在查时 `items` 还是上一次的，菜单不会闪空。 */
 export interface Lookup<Item> {
@@ -60,10 +61,6 @@ export function workspaceIdOf(state: ChatState): WorkspaceId | null {
   return conversation?.agent?.workspaceId ?? conversation?.draft.workspaceId ?? null;
 }
 
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 type ShowLookup<Item> = (change: (last: Lookup<Item> | null) => Lookup<Item>) => void;
 
 /** 只认最后发起的那一次查询：后发的先回来，前一次的结果就不要了；查的时候留着上一次的结果。 */
@@ -80,7 +77,7 @@ export function createLatestLookup<Item>(show: ShowLookup<Item>) {
     show((last) => ({ items: last?.items ?? [], status: 'loading', error: null }));
     load().then(
       (items) => finish({ items, status: 'ready', error: null }),
-      (error: unknown) => finish({ items: [], status: 'failed', error: reasonOf(error) }),
+      (error: unknown) => finish({ items: [], status: 'failed', error: errorTextOf(error) }),
     );
   };
 }

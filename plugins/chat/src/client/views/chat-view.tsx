@@ -41,19 +41,16 @@ import type { RowContext } from './chat-timeline-rows.tsx';
 import styles from './chat.module.css';
 import { useSlideOnLayoutChange } from './use-slide.ts';
 import type { SuggestSource } from './use-suggest.ts';
+import { errorTextOf } from '../models/error-text.ts';
 
 type ChatHandle = ModelHandleOf<typeof chatModel>;
 
 type Run = (action: Promise<unknown>) => void;
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** 加附件失败时，原因前面写明是加附件没成。 */
 function explainAttachFailure(action: Promise<unknown>, text: ChatText): Promise<unknown> {
   return action.catch((error: unknown) => {
-    throw new Error(formatMessage(text.attachmentFailed, { reason: errorText(error) }));
+    throw new Error(formatMessage(text.attachmentFailed, { reason: errorTextOf(error) }));
   });
 }
 
@@ -115,7 +112,7 @@ function useCommands(model: ChatHandle, text: ChatText, forkFailure: ForkFailure
   }, [forkFailure]);
   const run: Run = (action) => {
     setActionError(null);
-    action.catch((error: unknown) => setActionError(errorText(error)));
+    action.catch((error: unknown) => setActionError(errorTextOf(error)));
   };
   const copy = (copied: string) => {
     setActionError(null);
@@ -126,7 +123,7 @@ function useCommands(model: ChatHandle, text: ChatText, forkFailure: ForkFailure
           setActionError(copyFailureText(failure, text));
         }
       },
-      (error: unknown) => setActionError(errorText(error)),
+      (error: unknown) => setActionError(errorTextOf(error)),
     );
   };
   const handlers: RequestHandlers = {
