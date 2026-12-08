@@ -1,6 +1,7 @@
 /**
  * agent对话框的几组样子（需求 0135）：一个个摆出来，每摆好一个调一次 `inspect(场景名, 只查这张卡的选择器)`。
  * 外观的端到端拿它们查写死的颜色、被切的字；对话内容显示的端到端在同一个目录里也拿去查整张卡（需求 0139）。
+ * 每组都新开卡、不关：一条用例只调一组，连着调页面上会有两个输入框。
  */
 import {
   approveOnce,
@@ -14,12 +15,19 @@ import {
   WITHOUT_SCROLLING,
   type ChatBed,
 } from '@openatelier/testkit/e2e';
+import { FONT_SIZE_LIMITS } from '@openatelier/sdk';
 import { expect, type Page } from '@playwright/test';
 import { join } from 'node:path';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
 /** 摆好一个样子后调它：场景名，和只查这张卡用的选择器。 */
 export type Inspect = (scene: string, root: string) => Promise<void>;
+
+/** 查切字用的两组字号：界面最小、内容最大，和反过来。 */
+export const FONT_SIZE_EXTREMES = [
+  { uiFontSize: FONT_SIZE_LIMITS.ui.min, contentFontSize: FONT_SIZE_LIMITS.content.max },
+  { uiFontSize: FONT_SIZE_LIMITS.ui.max, contentFontSize: FONT_SIZE_LIMITS.content.min },
+] as const;
 
 const TREE = 'openatelier.agent-tree/tree';
 const TREE_SIZE = { w: 6, h: 18 };
@@ -29,6 +37,8 @@ const ATTACH = '附件';
 const SUGGEST_TRIGGERS = ['/', '@'];
 const LONG_ROUNDS = 3;
 const LONG_REPEAT = 30;
+/** 同一套测试台里第几次摆活对话：每次写一个新文件，CLI 写已有的文件要先读过、不会来要批准。 */
+let liveVisits = 0;
 
 /** 空对话：从树上开一个新对话，看大标题和输入区，再打开选目录、选模型、＋、/、@ 这几个弹出来的。 */
 export async function visitDraftScenes(page: Page, bed: ChatBed, inspect: Inspect): Promise<void> {
@@ -80,6 +90,8 @@ export async function visitDraftScenes(page: Page, bed: ChatBed, inspect: Inspec
 /** 活对话：回完一轮的样子；在跑时排一条、停下后挂起；要批准写文件，写完后的改动卡。 */
 export async function visitLiveScenes(page: Page, bed: ChatBed, inspect: Inspect): Promise<void> {
   const { environment } = bed;
+  liveVisits += 1;
+  const fileName = `notes-${liveVisits}.md`;
   const conversation = await startConversation(bed, 'MARK_LOOK_A', 'the first answer');
   const root = cardRoot((await openChat(page, conversation)).cardId);
   await expect(page.getByText('the first answer')).toBeVisible();
@@ -108,14 +120,14 @@ export async function visitLiveScenes(page: Page, bed: ChatBed, inspect: Inspect
     reply: {
       kind: 'tool-use',
       name: 'Write',
-      input: { file_path: join(environment.projectDirectory, 'notes.md'), content: '# 笔记\n' },
+      input: { file_path: join(environment.projectDirectory, fileName), content: '# 笔记\n' },
     },
   });
   await typeAndSend(page, 'write MARK_LOOK_WRITE');
   await expect(chatDock(page)).toBeVisible();
   await inspect('要批准写文件', root);
   await approveOnce(page);
-  await expect(page.getByText('notes.md').last()).toBeVisible();
+  await expect(page.getByText(fileName).last()).toBeVisible();
   await inspect('改了文件', root);
 }
 
