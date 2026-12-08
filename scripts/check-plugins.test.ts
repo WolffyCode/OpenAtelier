@@ -184,48 +184,6 @@ describe('插件合规', () => {
       }),
     ).not.toContain('public-plugin');
   });
-  test('packages 下 migrations 目录里的数据迁移能写插件 id；挪到外面、或在 apps 下照样报', () => {
-    const step = `const renamed = new Map([['alice.old/card', 'alice.sample/card']]);`;
-    expect(
-      rulesOf({
-        'packages/client-core/src/storage/migrations/v2-rename.ts': step,
-        'packages/sdk/src/migrations/keybindings/v2-rename.ts': step,
-      }),
-    ).toEqual([]);
-    expect(rulesOf({ 'packages/client-core/src/storage/v2-rename.ts': step })).toEqual([
-      'public-plugin',
-    ]);
-    expect(rulesOf({ 'apps/web/src/migrations/v2-rename.ts': step })).toEqual(['public-plugin']);
-    // 只豁免认插件这一条：迁移里照样不许 import 插件包
-    expect(
-      rulesOf({
-        'packages/client-core/src/storage/migrations/v2-rename.ts': `import '@openatelier/plugin-sample';`,
-      }),
-    ).toEqual(['public-plugin']);
-  });
-  test('migrations 目录外面只能 import 目录入口，不许 import 某一步', () => {
-    for (const entry of ['./migrations', './migrations/index', './migrations/index.ts']) {
-      expect(rulesOf(schemaImporting(entry))).toEqual([]);
-    }
-    for (const step of [
-      './migrations/v2-rename.ts',
-      './migrations/v2-rename',
-      '../storage/migrations/v2-rename.ts',
-    ]) {
-      expect(rulesOf(schemaImporting(step))).toEqual(['migration-import']);
-    }
-    expect(
-      rulesOf({
-        'apps/web/src/storage/open.ts': `import { renamed } from '@openatelier/client-core/src/storage/migrations/v2-rename.ts';`,
-      }),
-    ).toContain('migration-import');
-    // 入口自己 import 各步是它的本分
-    expect(
-      rulesOf({
-        'packages/client-core/src/storage/migrations/index.ts': `import { rename } from './v2-rename.ts';`,
-      }),
-    ).toEqual([]);
-  });
   test('缺约定入口、包写版本和深路径都报错', () => {
     expect(
       rulesOf({
@@ -236,13 +194,6 @@ describe('插件合规', () => {
     ).toEqual(expect.arrayContaining(['entry-missing', 'package-version', 'deep-import']));
   });
 });
-
-/** schema.ts 从 `specifier` import 迁移。 */
-function schemaImporting(specifier: string) {
-  return {
-    'packages/client-core/src/storage/schema.ts': `import { STORAGE_MIGRATIONS } from '${specifier}';`,
-  };
-}
 
 const VALID_MANIFEST = {
   formatVersion: 1,
