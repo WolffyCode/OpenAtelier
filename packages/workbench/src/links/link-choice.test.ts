@@ -1,7 +1,14 @@
 import { createCardId } from '@openatelier/client-core';
 import type { CardId, OpensDeclaration } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { choiceOf, mateStateOf, matesOf, rulesForAlone, rulesForMate } from './link-choice.ts';
+import {
+  canvasKindsOf,
+  choiceOf,
+  mateStateOf,
+  matesOf,
+  rulesForAlone,
+  rulesForMate,
+} from './link-choice.ts';
 
 const WEB = 'alice.test-cards/web';
 const TEXT = 'alice.test-cards/text';
@@ -57,4 +64,9 @@ describe('联动面板的四选一', () => {
     });
     expect(choiceOf({ jump: fromNew }, OPENS, FILE)).toBe('bound');
   });
+});
+
+test('画布上用得着的场景：设置窗口里专用的「在右边开下一张」不算', () => {
+  const opens: OpensDeclaration = { ...OPENS, 'alice.test-cards/group': { target: 'next' } };
+  expect(canvasKindsOf(opens)).toEqual([WEB, TEXT, FILE]);
 });

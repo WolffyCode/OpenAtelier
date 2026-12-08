@@ -19,7 +19,14 @@ import { useMemo, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
-import { choiceOf, mateStateOf, matesOf, type LinkChoice, type MateNote } from './link-choice.ts';
+import {
+  canvasKindsOf,
+  choiceOf,
+  mateStateOf,
+  matesOf,
+  type LinkChoice,
+  type MateNote,
+} from './link-choice.ts';
 import {
   hasManyKinds,
   kindCountOf,
@@ -96,7 +103,7 @@ function useShownChoice(spot: KindSpot): LinkChoice | undefined {
 
 // 跟它一起固定的候选：同一个页签里的别的功能（需求 0150 合进来后换成整张画布上的）
 function mateCandidatesOf(spot: KindSpot): string[] {
-  return Object.keys(spot.opens).filter((kind) => kind !== spot.kind);
+  return canvasKindsOf(spot.opens).filter((kind) => kind !== spot.kind);
 }
 
 function useChoose(spot: KindSpot): (choice: LinkChoice) => void {
@@ -402,7 +409,7 @@ function TabSection(props: SectionProps): ReactNode {
   const hoverSection = useLinks((state) => state.hoverSection);
   const opens = runtime.components.get(tab.component)?.opens ?? EMPTY_OPENS;
   const isNamed = hasManyKinds(runtime, tab);
-  const spots = Object.keys(opens).map((kind) => ({ tab, opens, kind, state: scope.state }));
+  const spots = canvasKindsOf(opens).map((kind) => ({ tab, opens, kind, state: scope.state }));
   return (
     <section
       className={styles.section}

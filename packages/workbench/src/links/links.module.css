@@ -369,6 +369,9 @@
   color: var(--oa-fg-xmuted);
   font-size: var(--oa-text-sm);
 }
+.sectionsHint {
+  display: block;
+}
 .panelList {
   flex: 1 1 auto;
   min-height: 0;
@@ -586,11 +589,7 @@ button.sectionLabel:hover {
   color: var(--oa-fg-muted);
 }
 .result {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  line-height: 22px;
+  line-height: 20px;
 }
 .textLink {
   padding: 0 2px;
@@ -600,6 +599,10 @@ button.sectionLabel:hover {
   font: inherit;
   white-space: nowrap;
   cursor: pointer;
+}
+.result > .textLink::before {
+  content: '·';
+  margin-right: 4px;
 }
 .textLink:hover {
   color: var(--oa-fg);

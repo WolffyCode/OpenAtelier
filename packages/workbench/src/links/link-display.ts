@@ -9,6 +9,7 @@ import { useDisplayText, useText } from '@openatelier/ui';
 import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { canvasKindsOf } from './link-choice.ts';
 
 /** 一个页签有这么多种功能时，提到它的功能要写功能名；只有一种时只写页签名。 */
 const MANY_KINDS = 2;
@@ -55,11 +56,12 @@ export function useTabLook(): (tab: TabState) => TabLook {
   };
 }
 
-/** 这个页签的组件会打开几种东西。 */
+/** 这个页签在画布上会打开几种东西。 */
 export function kindCountOf(runtime: WorkbenchRuntime, tab: TabState): number {
-  return tab.kind === 'content'
-    ? Object.keys(runtime.components.get(tab.component)?.opens ?? {}).length
-    : 0;
+  if (tab.kind !== 'content') {
+    return 0;
+  }
+  return canvasKindsOf(runtime.components.get(tab.component)?.opens ?? {}).length;
 }
 
 /**

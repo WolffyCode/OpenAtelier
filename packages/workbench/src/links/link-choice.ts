@@ -1,5 +1,6 @@
 import {
   boundGroupsOf,
+  factoryRuleOf,
   ruleOf,
   rulesForChoice,
   rulesForSameCard,
@@ -13,6 +14,11 @@ import type { CardId, OpensDeclaration } from '@openatelier/sdk';
 
 /** 页签上跟跳转有关的两样：自己改过的规则、固定住的目标卡。 */
 type JumpHolder = Pick<ContentTabState, 'jump' | 'bound'>;
+
+/** 画布上用得着的那几种场景，按 `opens` 声明的顺序：设置窗口里专用的 `next` 不算。 */
+export function canvasKindsOf(opens: OpensDeclaration): string[] {
+  return Object.keys(opens).filter((kind) => factoryRuleOf(opens, kind) !== undefined);
+}
 
 /** 一种场景在面板里选的是哪一项：同组里不止它一个就是「新增后跟别的一起固定」。 */
 export type LinkChoice = 'new' | 'bound' | 'together' | 'existing';
