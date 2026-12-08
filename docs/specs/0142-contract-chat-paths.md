@@ -1,6 +1,6 @@
 # 0142 对话里的路径怎么缩短：公共的写法，渲染器拿得到主目录
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/contract-chat-paths`
 
 ## 背景
@@ -28,8 +28,8 @@
 
 ## 验收标准
 
-- [ ] `sdk` 的 `ChatSessionInfo` 多一项必填的 `homePath: string | null`：对话所在 host 的主目录，还没取到时为 `null`。agent对话框交给渲染器和输入区控件的 session 里带着它。
-- [ ] `sdk` 导出 `shortPathOf(path, { cwd, homePath })`，只返回短的写法，完整路径由调用方自己留着：
+- [x] `sdk` 的 `ChatSessionInfo` 多一项必填的 `homePath: string | null`：对话所在 host 的主目录，还没取到时为 `null`。agent对话框交给渲染器和输入区控件的 session 里带着它。
+- [x] `sdk` 导出 `shortPathOf(path, { cwd, homePath })`，只返回短的写法，完整路径由调用方自己留着：
   - 在对话目录里写相对路径，就是对话目录本身写 `.`；
   - 不在对话目录里、在主目录下写 `~` 加后面那段，就是主目录本身写 `~`；
   - 别处的、本来就是相对路径的原样；
@@ -38,8 +38,8 @@
   - 名字开头一样的兄弟目录不算在里面（`/a/proj2` 不在 `/a/proj` 里）；
   - 根目录不拿来缩；
   - `/` 和 `\` 都认，缩短后保留原来的分隔符。
-- [ ] `PathBases`（`{ cwd, homePath }`）跟 `ChatSessionInfo` 结构上对得上，渲染器能把拿到的 session 直接传进去。
-- [ ] 构造 `ChatSessionInfo` 的测试都补上 `homePath`；插件和公共包的行为不变。
+- [x] `PathBases`（`{ cwd, homePath }`）跟 `ChatSessionInfo` 结构上对得上，渲染器能把拿到的 session 直接传进去。
+- [x] 构造 `ChatSessionInfo` 的测试都补上 `homePath`；插件和公共包的行为不变。
 
 ## 设计
 
@@ -85,5 +85,9 @@ export function shortPathOf(path: string, bases: PathBases): string;
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                                          | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ChatSessionInfo.homePath`，agent对话框交给渲染器 | `packages/sdk/src/chat-renderers.ts` 的必填字段，少了的构造类型检查不过；`plugins/chat/src/client/models/chat.test.ts`「主目录从文件服务取，路径里写成 ~ 用，也交给渲染器（需求 0142）」：主目录取到以后 `sessionInfoOf` 交出的就是它                                                                                                                                                                                                                                                                                         |
+| `shortPathOf` 的规则                              | `packages/sdk/src/short-path.test.ts`：「对话目录里的写相对路径，就是对话目录时写 .」「不在对话目录、在主目录下的写成 ~/…，就是主目录时写 ~」「别处的原样」「主目录还不知道时只缩对话目录；两个都不知道时原样」「目录或路径末尾带分隔符也认」「名字开头一样的兄弟目录不算在里面」「根目录不拿来缩…」「Windows 的路径：反斜杠也认，缩短后保留原来的分隔符」「本来就是相对路径的原样」                                                                                                                                          |
+| session 能直接传                                  | `short-path.test.ts`「渲染器拿到的 session 能直接传」：一个 `ChatSessionInfo` 原样传给 `shortPathOf`                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 构造的测试补上 `homePath`，行为不变               | `packages/ui/src/chat-slots.test.tsx`、`packages/client-core/src/registries/chat-renderer-registry.test.ts`、`packages/workbench/src/chat/raw-chat-item.test.tsx`、`tests/fixtures/plugins/test-cards/src/client/renderers.test.tsx` 补 `null`，`plugins/chat-renderers/src/client/renderer-testing.tsx` 补 `/data/tester`；分支上 `pnpm check:quick` 全量（含全部单测）通过；Chromium 端到端 `plugins/chat/e2e`、`tests/e2e/conversation-tree`、`tests/e2e/canvas-shell/plugins.spec.ts`、`tests/e2e/web-entry.spec.ts` 通过 |

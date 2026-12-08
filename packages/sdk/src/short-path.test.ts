@@ -1,4 +1,6 @@
+import { agentIdSchema, hostIdSchema } from '@openatelier/protocol';
 import { describe, expect, test } from 'vitest';
+import type { ChatSessionInfo } from './chat-renderers.ts';
 import { shortPathOf } from './short-path.ts';
 
 const HOME = '/data/tester';
@@ -56,5 +58,19 @@ describe('路径在对话里的写法', () => {
 
   test('本来就是相对路径的原样', () => {
     expect(shortPathOf('src/a.ts', BASES)).toBe('src/a.ts');
+  });
+
+  test('渲染器拿到的 session 能直接传', () => {
+    const session: ChatSessionInfo = {
+      hostId: hostIdSchema.parse('host-a'),
+      agentId: agentIdSchema.parse('00000000-0000-4000-8000-000000000001'),
+      cli: null,
+      model: null,
+      cwd: CWD,
+      homePath: HOME,
+      isDraft: false,
+    };
+    expect(shortPathOf(`${CWD}/notes.md`, session)).toBe('notes.md');
+    expect(shortPathOf(`${HOME}/other/b.ts`, session)).toBe('~/other/b.ts');
   });
 });
