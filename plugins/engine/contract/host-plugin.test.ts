@@ -1,9 +1,20 @@
 /**
  * 不稳定点：内部引擎插件装进真实 host 进程以后的样子，README 关注清单里的「装进 host」：两个服务跟着引擎
- * 起好、崩掉、恢复改可用状态，host 停的时候引擎整棵进程树跟着退出，host 被强杀留下的引擎由下一个 host 清掉。
- * 起的是 apps/host 的正式入口（main.ts），协议帧直接收发。
+ * 起好、崩掉、恢复改可用状态，引擎的数据和不带目录的对话落在 host 给的位置，host 停的时候引擎整棵进程树跟着退出，
+ * host 被强杀留下的引擎由下一个 host 清掉。起的是 apps/host 的正式入口（main.ts），协议帧直接收发。
  */
-import { hostStatusSchema, type HostFrame, type ServiceStatus } from '@openatelier/sdk';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  agentsContract,
+  hostStatusSchema,
+  PRIVATE_WORKSPACES_DIRECTORY,
+  z,
+  type HostFrame,
+  type ServiceStatus,
+} from '@openatelier/sdk';
 import {
   connectProtocolClient,
   createIsolatedEnvironment,
@@ -15,7 +26,9 @@ import {
   type ProtocolClient,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { engineConfigPathOf } from '../src/host/config/engine-home.ts';
 import { descendantsOf, isProcessAlive, listProcesses } from '../src/host/runtime/process-tree.ts';
+import { engineHomeIn } from './support/engine-home-in.ts';
 
 type ServiceName = 'agents' | 'workspaces';
 type Statuses = Readonly<Record<string, ServiceStatus>>;
@@ -23,6 +36,10 @@ type Statuses = Readonly<Record<string, ServiceStatus>>;
 const STATUS_SUBSCRIPTION = 'status';
 const LIST_SUBSCRIPTION = 'agents-list';
 const ENGINE_SERVICES: readonly ServiceName[] = ['agents', 'workspaces'];
+const agentReplySchema = z.object({
+  ok: z.literal(true),
+  output: agentsContract.methods.get.output,
+});
 
 let environment: IsolatedEnvironment;
 let host: HostProcess;
@@ -83,6 +100,14 @@ async function call(method: string, input: unknown, on = client): Promise<unknow
   return reply.result;
 }
 
+/** 等这个对话停下来（回合跑完）。 */
+async function waitForIdle(agentId: string): Promise<void> {
+  await waitUntil(async () => {
+    const reply = agentReplySchema.safeParse(await call('agents.get', { agentId }));
+    return reply.success && reply.data.output.status === 'idle' ? true : undefined;
+  }, `对话 ${agentId} 停下来`);
+}
+
 function isOk(result: unknown): boolean {
   return typeof result === 'object' && result !== null && 'ok' in result && result.ok === true;
 }
@@ -117,6 +142,28 @@ describe('装进 host', () => {
     expect(providers).toMatchObject({ ok: true });
     const workspace = await call('workspaces.open', { path: environment.projectDirectory });
     expect(workspace).toMatchObject({ ok: true, output: { path: environment.projectDirectory } });
+  });
+
+  test('位置都是 host 给的：引擎的数据在出厂清单定的私有目录里，不带目录建的对话落在 host 的私有对话目录下', async () => {
+    const engineHome = engineHomeIn(environment.openatelierHome);
+    const agentId = randomUUID();
+
+    const created = await call('agents.create', {
+      agentId,
+      provider: 'claude',
+      message: { messageId: randomUUID(), text: 'hello private' },
+    });
+    await waitForIdle(agentId);
+
+    expect(existsSync(engineConfigPathOf(engineHome))).toBe(true);
+    expect(existsSync(join(engineHome, 'secret.json'))).toBe(true);
+    expect(existsSync(join(engineHome, 'engine-output.log'))).toBe(true);
+    const privateDirectory = join(
+      environment.openatelierHome,
+      PRIVATE_WORKSPACES_DIRECTORY,
+      agentId,
+    );
+    expect(created).toMatchObject({ ok: true, output: { cwd: await realpath(privateDirectory) } });
   });
 
   test('引擎崩了：服务标「崩了」、订阅被关掉、调用回 UNAVAILABLE；重启以后恢复，重订接得上', async () => {
