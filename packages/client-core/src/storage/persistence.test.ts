@@ -546,12 +546,13 @@ describe('多个页面：只有一个能编辑', () => {
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);
     const { first, second } = await addNoteWithBlankTab(editor.runtime);
+    const other = await editor.runtime.createBlankCard({ canvasId, viewCol: 0 });
     await writeEverything(editor.page);
     const stored = shared.storage.read();
     const viewer = await openPage(shared);
     await vi.waitFor(() => expect(viewer.runtime.canvas(canvasId)).toBeDefined());
     const canvas = viewer.runtime.canvas(canvasId);
-    const [card] = canvas?.getState().cards ?? [];
+    const card = canvas?.getState().cards.find((each) => each.tabs.some((tab) => tab.id === first));
     if (canvas === undefined || card === undefined) {
       throw new Error('只读页面上没有卡');
     }
@@ -573,9 +574,12 @@ describe('多个页面：只有一个能编辑', () => {
     // 只动「怎么看」的命令标 read，只读时照常（需求 0004、0122）：切页签、滚动、放大、切画布
     await canvas.dispatch('activateTab', { tabId: first });
     expect(activeTabOf(canvas.getState(), card.id)).toBe(first);
-    await canvas.dispatch('maximizeCard', { cardId: card.id });
+    // focusTab 切过去时别的卡临时放大着，先还原放大
+    await canvas.dispatch('maximizeCard', { cardId: other.cardId });
     await canvas.dispatch('focusTab', { tabId: second });
     expect(activeTabOf(canvas.getState(), card.id)).toBe(second);
+    expect(canvas.getState().maximizedCardId).toBeNull();
+    await canvas.dispatch('maximizeCard', { cardId: card.id });
     await canvas.dispatch('activateTab', { tabId: first });
     await expect(canvas.dispatch('scrollTo', { col: SCROLLED_COL })).resolves.toBeUndefined();
     expect(canvas.getState()).toMatchObject({ scrollCol: SCROLLED_COL, maximizedCardId: card.id });
