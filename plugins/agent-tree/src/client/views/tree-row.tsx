@@ -40,13 +40,11 @@ const ICONS = {
 
 type Text = ReturnType<typeof treeMessages.pick>;
 
-function rowColumnsStyle(): CSSProperties {
-  const variables: Record<string, string> = { '--row-icon': `${String(ROW_ICON)}px` };
-  return variables;
-}
+// 样式变量不在 React 的 CSSProperties 类型里：先按普通的键值写，再当样式交出去
+const ROW_COLUMN_VARIABLES: Record<string, string> = { '--row-icon': `${String(ROW_ICON)}px` };
 
 /** 挂在 agent对话树根元素上的样式变量：行首图标那一列的宽，「显示更多」这类提示行按它空出同样的宽。 */
-export const ROW_COLUMNS_STYLE = rowColumnsStyle();
+export const ROW_COLUMNS_STYLE: CSSProperties = ROW_COLUMN_VARIABLES;
 
 /** 点一行时按着的键：⇧ 是连选，⌘（Ctrl）不进选择模式。 */
 export interface RowPress {

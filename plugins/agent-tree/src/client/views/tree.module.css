@@ -267,7 +267,8 @@
 .renameBox {
   flex: 1;
   min-width: 0;
-  height: calc(var(--oa-row) - 10px);
+  /* 默认字号下是原来的 20；字号小时行高令牌减 10 放不下字，至少比字高 4 像素 */
+  height: max(calc(var(--oa-row) - 10px), calc(var(--oa-text-base) + 4px));
   margin: 0 -4px;
   padding: 0 4px;
   border: none;
