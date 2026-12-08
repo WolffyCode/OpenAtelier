@@ -148,7 +148,7 @@ async function requestTool(
   await expect(chatDock(page)).toBeVisible(TURN_WAIT);
 }
 
-/** 一个个摆出渲染器画的样子，每摆好一个调一次 `inspect`。页面要先接上 host（{@link useAppearance}）。 */
+/** 一个个摆出渲染器画的样子，每摆好一个调一次 `inspect`。页面要先接上 host（{@link applyAppearance}）。 */
 async function visitRendererScenes(page: Page, inspect: Inspect): Promise<void> {
   const project = bed.environment.projectDirectory;
   await writeFile(join(project, 'jest.txt'), JEST_OUTPUT);
@@ -189,7 +189,7 @@ async function visitRendererScenes(page: Page, inspect: Inspect): Promise<void> 
 }
 
 /** 写好外观配置，等页面贴上。 */
-async function useAppearance(
+async function applyAppearance(
   page: Page,
   appearance: {
     readonly theme?: string;
@@ -208,7 +208,7 @@ test('浅色：渲染器画的回复、图、命令、请求卡的颜色都来�
 }) => {
   const { fallback: uiFontSize } = FONT_SIZE_LIMITS.ui;
   const { fallback: contentFontSize } = FONT_SIZE_LIMITS.content;
-  await useAppearance(page, { theme: LIGHT_THEME_ID, uiFontSize, contentFontSize }, 'light');
+  await applyAppearance(page, { theme: LIGHT_THEME_ID, uiFontSize, contentFontSize }, 'light');
   const findings: string[] = [];
   await visitRendererScenes(page, async (scene, root) => {
     findings.push(...(await strayColorsOf(page, root)).map((finding) => `${scene}：${finding}`));
@@ -226,7 +226,7 @@ for (const sizes of FONT_EXTREMES) {
   test(`界面字号 ${String(sizes.uiFontSize)}、内容字号 ${String(sizes.contentFontSize)}：渲染器画的字不被切（需求 0139）`, async ({
     page,
   }) => {
-    await useAppearance(page, sizes, 'dark');
+    await applyAppearance(page, sizes, 'dark');
     const findings: string[] = [];
     await visitRendererScenes(page, async (scene, root) => {
       findings.push(...(await clippedTextsOf(page, root)).map((finding) => `${scene}：${finding}`));
