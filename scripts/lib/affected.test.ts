@@ -7,6 +7,7 @@ const PACKAGES: readonly WorkspacePackage[] = [
   { dir: 'packages/sdk', dependencies: [] },
   { dir: 'packages/ui', dependencies: ['packages/sdk'] },
   { dir: 'plugins/agent-tree', dependencies: ['packages/sdk', 'packages/ui'] },
+  { dir: 'plugins/chat', dependencies: ['packages/sdk', 'packages/ui'] },
   { dir: 'plugins/files', dependencies: ['packages/sdk', 'packages/ui'] },
   { dir: 'plugins/engine', dependencies: ['packages/sdk'] },
   { dir: 'plugins/word-count', dependencies: ['packages/sdk'] },
@@ -46,6 +47,7 @@ describe('只改了插件：挑这个插件和依赖它的包', () => {
       isFull: false,
       unitDirs: ['apps/desktop', 'apps/web', 'plugins/agent-tree'],
       e2eTargets: [
+        'plugins/chat/e2e/',
         ...SMOKE_E2E,
         'tests/e2e/conversation-tree/',
         'tests/e2e/fake-agents-host.spec.ts',
@@ -53,6 +55,20 @@ describe('只改了插件：挑这个插件和依赖它的包', () => {
       lintTargets: ['apps/desktop', 'apps/web', 'plugins/agent-tree'],
       formatFiles: ['plugins/agent-tree/src/client/models/tree.ts'],
     });
+  });
+
+  test('对话树和对话卡的端到端互相走对方的界面：改了哪一边，两组都跑', () => {
+    const bothGroups = ['plugins/chat/e2e/', 'tests/e2e/conversation-tree/'];
+    for (const path of [
+      'plugins/agent-tree/src/client/index.ts',
+      'plugins/chat/src/client/index.ts',
+    ]) {
+      const selection = selectTests(changed(path), PACKAGES);
+      expect(selection).toMatchObject({
+        isFull: false,
+        e2eTargets: expect.arrayContaining(bothGroups),
+      });
+    }
   });
 
   test('引擎插件：牵连 host 和 Mac 客户端两个应用', () => {

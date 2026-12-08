@@ -36,7 +36,11 @@ const ALL_E2E = 'all';
 
 /** 插件对应哪几组端到端用例。表里没有的插件改了，端到端跑全量。 */
 const PLUGIN_E2E: ReadonlyMap<string, readonly string[]> = new Map([
-  ['plugins/agent-tree', ['tests/e2e/conversation-tree/', 'tests/e2e/fake-agents-host.spec.ts']],
+  // 对话卡的端到端从对话树上开新对话，对话树的端到端点开对话卡：两边改了都跑这两组
+  [
+    'plugins/agent-tree',
+    ['tests/e2e/conversation-tree/', 'plugins/chat/e2e/', 'tests/e2e/fake-agents-host.spec.ts'],
+  ],
   [
     'plugins/chat',
     ['tests/e2e/conversation-tree/', 'plugins/chat/e2e/', 'tests/e2e/fake-agents-host.spec.ts'],
