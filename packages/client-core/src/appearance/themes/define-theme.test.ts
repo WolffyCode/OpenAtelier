@@ -44,8 +44,9 @@ describe('defineTheme（需求 0103）', () => {
     expect(() => defineTheme({ ...darkTheme, colors: withExtra })).toThrow('不认识的：sparkle');
   });
 
-  test('可以不给的令牌（数据图系列色）不给照样过；给了照常查写法（需求 0143）', () => {
+  test('可以不给的令牌（提示色、数据图系列色）不给照样过；给了照常查写法（需求 0143）', () => {
     const {
+      info: _info,
       'chart-1': _chart1,
       'chart-2': _chart2,
       'chart-3': _chart3,

@@ -100,7 +100,7 @@ describe('算外观（需求 0103）', () => {
     expect(appearance.theme).toBe(paper);
   });
 
-  test('插件主题没给可以不给的令牌（数据图系列色）：贴的是同一种明暗的内置主题那一份；给了的用自己的（需求 0143）', () => {
+  test('插件主题没给可以不给的令牌（提示色、数据图系列色）：贴的是同一种明暗的内置主题那一份；给了的用自己的（需求 0143）', () => {
     const light = builtIn(LIGHT_THEME_ID);
     const { 'chart-1': _chart1, 'chart-2': _chart2, ...partial } = light.colors;
     const paper: ThemeDefinition = {

@@ -105,6 +105,8 @@ const FIXED_COLOR_NAMES = [
  * 先写好的主题不会因为多了令牌就登记不上；给了的照常查写法。
  */
 export const OPTIONAL_THEME_COLOR_NAMES = [
+  // 提示、有新东西的蓝色小标记（未读点这类），跟 info-soft 配对，像 danger、warning 那样成对
+  'info',
   // 数据图的系列色：一张图的各列按 1～6 的先后取，不轮换
   'chart-1',
   'chart-2',

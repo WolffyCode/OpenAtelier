@@ -70,6 +70,8 @@ export const darkTheme = defineTheme({
     'warning-soft-fg': '#e7bf86',
     success: '#6cb17b',
     'info-soft': 'rgba(53, 116, 240, 0.14)',
+    // 提示色（需求 0143）：原来 agent对话树未读点的蓝，也是 focus-line 的底色
+    info: '#5b9cf6',
     'file-blue': '#5aa2e6',
     'file-yellow': '#e0b85a',
     'file-purple': '#c987e8',

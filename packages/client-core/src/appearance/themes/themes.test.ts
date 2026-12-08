@@ -105,6 +105,13 @@ const PAIRS: readonly Pair[] = [
   ['diff-added-fg', 'diff-added', LARGE],
   ['diff-removed-fg', 'diff-removed', LARGE],
   ['on-tile', 'tile-neutral', LARGE],
+  // 提示色的小标记压在列表行的各种底上（需求 0143）
+  ['info', 'island', LARGE],
+  ['info', 'hover', LARGE],
+  ['info', 'current-item', LARGE],
+  ['info', 'checked', LARGE],
+  ['info', 'checked-hover', LARGE],
+  ['info', 'hover-strong', LARGE],
   // 数据图的线和柱画在代码底的面板上，也可能直接在卡片底上（需求 0143）
   ...THEME_COLOR_NAMES.filter((name) => name.startsWith('chart-')).flatMap((name): Pair[] => [
     [name, 'code-surface', LARGE],

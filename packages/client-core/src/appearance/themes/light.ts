@@ -68,6 +68,8 @@ export const lightTheme = defineTheme({
     'warning-soft-fg': '#9a6700',
     success: '#1a7f37',
     'info-soft': '#ddf4ff',
+    // 提示色（需求 0143）：accent.fg
+    info: '#0969da',
     'file-blue': '#218bff', // blue.4
     'file-yellow': '#bf8700', // yellow.4
     'file-purple': '#8250df', // purple.5
