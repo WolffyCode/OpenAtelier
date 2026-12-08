@@ -239,8 +239,8 @@ test('夹具开关只有保存配置的命令需要 privileged', async () => {
   }
 });
 
-test('设置夹具写失败由模型记下，不留下未处理的 rejection', async () => {
-  const { runtime, config } = await setUp({ isSettingsFixtureEnabled: true });
+test('卡片夹具的配置写失败由模型记下，不留下未处理的 rejection', async () => {
+  const { runtime, config } = await setUp();
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   const canvas = canvasId === null ? undefined : runtime.canvas(canvasId);
   if (canvas === undefined) {

@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { CARD_GAP, CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
+import { connectHost, HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
 import { openConfigCard } from './config-card.ts';
-import { connectHost } from '../file-picker/picker-page.ts';
 import { startPluginsHost } from './plugins-host.ts';
 import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 

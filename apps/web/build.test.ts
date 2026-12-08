@@ -10,6 +10,8 @@ const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
 const CARD_FIXTURE_MARKER = 'alice.test-cards';
 const TEST_SETTINGS_MARKER = 'alice.test-settings/single-tab';
+// 后台示例也只经测试构建的插件表装：开发页面不再带它
+const DEMO_BACKEND_MARKER = 'alice.demo-backend';
 const TEST_HOOK_MARKER = 'openatelierTest';
 // 对话插件（对话树、对话卡）、目录树、系统的设置页签是产品本身，正式构建里也要装
 const PRODUCT_MARKERS = [
@@ -83,12 +85,14 @@ describe('浏览器端页面的构建', () => {
     expect(bundle).toContain(CARD_FIXTURE_MARKER);
     expect(bundle).toContain(TEST_SETTINGS_MARKER);
     expect(bundle).toContain(TEST_HOOK_MARKER);
+    expect(bundle).toContain(DEMO_BACKEND_MARKER);
   });
-});
 
-// 开发构建同样不能带只为验收公共机制存在的夹具。
-test('开发构建没有卡片和设置夹具', async () => {
-  const { bundle } = await buildPage('development');
-  expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
-  expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
+  // 测试构建的插件表只为验收公共机制存在（需求 0114），开发页面只显示产品
+  test('开发构建不装测试构建的插件表：没有卡片夹具、设置夹具和后台示例', async () => {
+    const { bundle } = await buildPage('development');
+    expect(bundle).not.toContain(CARD_FIXTURE_MARKER);
+    expect(bundle).not.toContain(TEST_SETTINGS_MARKER);
+    expect(bundle).not.toContain(DEMO_BACKEND_MARKER);
+  });
 });
