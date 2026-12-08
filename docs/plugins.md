@@ -188,6 +188,20 @@ pnpm install
 
 `isPluginLinkUsable(link)` 统一判断 `linked` 和 `unknown` 是否允许调用；模型另结合连接状态算出按钮可用性，视图直接画模型状态。调用 `<插件 id>/<服务>` 时，连接层统一使用这条规则。方法遇到没装、没运行、不匹配时不发请求，回 `UNAVAILABLE`，详情包含 `reason`、`plugin` 及已有的双方级别；话题保留登记、等待恢复，不把这种等待当关闭。核心短名服务、老 host 的未知状态照常走原有流程。卡片用同一个纯函数显示原因，示例见 `tests/fixtures/plugins/demo-backend`。
 
+## 系统剪贴板
+
+前端入口的 `inject` 加上 `clipboard`，模型命令通过 `ctx.clipboard.writeText(text)` 写当前客户端设备的系统剪贴板；浏览器页面和 Mac 客户端共用接口，只写文字、不读取，服务风险为 `safe`。视图只派发模型命令，不直接访问 `navigator.clipboard`。
+
+完整例子见 `tests/fixtures/plugins/demo-backend/src/client/models/counter.ts` 的 `copyCount`：命令声明 `risk: 'read'`，实现先调用剪贴板，再捕获 `RemoteError` 保存失败状态，由视图按字典提示；普通编程错误继续抛出。不要在视图用 `void model.dispatch(...)` 时遗漏平台失败的处理。
+
+写系统剪贴板不改应用里的东西，所以拷贝命令用 `read`，只读窗口里也能拷贝；按钮仅在没有可拷内容时禁用。`PLUGIN_SERVICES.clipboard` 仍标 `safe`：服务风险描述插件可以覆盖系统剪贴板的能力，与命令对应用数据的影响分开。
+
+在命令的第一次 `await` 之前发起写入，前面不要先等网络或弹层。模型仍按原来的串行队列执行；普通点击经过微任务后用户激活仍可保留，队列等得太久则可能过期。平台适配不预先查询权限、不加异步等待、不重试。平台 `has('clipboard')` 只说明 API 存在，不能保证有焦点、权限或用户激活。
+
+失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获并转换成自己的失败状态和字典文案，用户可以重新点击。命令的 `userGestureOnly` 尚未实现，不把浏览器激活机制当作框架权限。
+
+单测用 `createRecordingClipboard()`，把返回的 `clipboard` 传给 `createTestModel` 的服务选项；`writes` 记录每次尝试的原文（含失败），`failNext(code: ClipboardErrorCode)` 支持 `UNAVAILABLE`、`PERMISSION_DENIED`、`INTERNAL`，只让下一次失败。完整例子见 `tests/fixtures/plugins/demo-backend` 的 `copyCount` 命令。
+
 ## 插件自己的配置
 
 用户要查看、手改和同步的设置放进配置。一个插件一类，在 `src/shared/index.ts` 导出 `config`，分类名必须等于插件 id：
