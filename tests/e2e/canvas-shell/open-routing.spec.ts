@@ -17,6 +17,7 @@ const KIND = {
   video: 'alice.test-cards/video',
 } as const;
 const LINKS_RECT: GridRect = { col: 0, row: 0, w: 6, h: 9 };
+const SECOND_LINKS_RECT: GridRect = { col: 7, row: 0, w: 6, h: 9 };
 const NOTE_RECT: GridRect = { col: 20, row: 0, w: 8, h: 8 };
 const LINKS_BUTTON = '联动';
 const CLOSE_CARD = '关闭这张卡';
@@ -261,6 +262,39 @@ test.describe('页签跳转规则', () => {
     await page.keyboard.press('Escape');
     await clickLink(workbench, links.cardId, 'cordis.dev');
     await expect.poll(() => workbench.tabIdsOf(textCard ?? '').then((ids) => ids.length)).toBe(2);
+  });
+
+  test('「新增后跟别的一起固定」能勾别的卡上的功能：两张链接卡的文本开进同一张卡，两边面板都显示一起固定（需求 0150）', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const first = await placeLinks(workbench);
+    const second = await workbench.placeCard(CARDS.links, SECOND_LINKS_RECT);
+    await openPanel(workbench, first.cardId);
+    // 清单里这张卡的在前（网页、打开别的内容），另一张卡的在后（文本、网页、打开别的内容）
+    const mates = row(page, KIND.text).getByRole('checkbox');
+    await expect(mates).toHaveCount(5);
+    await mates.nth(2).click(WITHOUT_SCROLLING);
+    await expect(mates.nth(2)).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+
+    await openPanel(workbench, second.cardId);
+    await expect(row(page, KIND.text).getByRole('radio', { name: /一起固定/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(row(page, KIND.web).getByRole('radio', { name: /^新增后固定/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await page.keyboard.press('Escape');
+
+    await clickLink(workbench, first.cardId, 'README.md');
+    await expect.poll(() => targetCardOf(workbench, first.tabId, KIND.text)).toBeDefined();
+    const textCard = (await targetCardOf(workbench, first.tabId, KIND.text)) ?? '';
+    await clickLink(workbench, second.cardId, 'design.md');
+    await expect.poll(() => workbench.tabIdsOf(textCard).then((ids) => ids.length)).toBe(2);
+    expect(await targetCardOf(workbench, second.tabId, KIND.text)).toBe(textCard);
   });
 
   test('面板不出窗口：靠左的卡往右展开，窗口矮时限高、里面滚；点画布空白关，点别的卡的「联动」换成那张卡的', async ({
