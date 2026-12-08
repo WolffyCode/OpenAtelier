@@ -87,7 +87,7 @@
 
 ## 验收记录
 
-端到端在 `tests/e2e/conversation-tree/tree.spec.ts`（连 testkit 的假 host，Chromium 和 WebKit），单测在 `plugins/agent-tree/src/client/models/`。「在访达中显示」会弹真的访达，只在单测里对假文件服务测。
+端到端在 `tests/e2e/conversation-tree/tree.spec.ts`（连 testkit 的假 host，Chromium 和 WebKit），单测在 `plugins/agents/src/client/models/`。「在访达中显示」会弹真的访达，只在单测里对假文件服务测。
 
 | 验收标准                                                              | 怎么验的                                                                                                                                                         |
 | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |

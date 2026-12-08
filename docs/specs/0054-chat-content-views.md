@@ -99,7 +99,7 @@
 | 改动的行号和上色                             | `packages/ui/src/diff-rows.test.ts`；`packages/ui/src/ui.test.tsx`「左边行号、加减号……」「只给了改前改后……」；真实页面上看了                                                |
 | 网页来源、文件清单                           | `contents.test.tsx`「搜网页……」；`renderers.test.tsx`「读、搜、取、子 agent……」                                                                                             |
 | 没有专门样子的工具                           | `tool-name.test.ts`；`contents.test.tsx`「没有专门样子的工具……」                                                                                                            |
-| 一组里没成功的步数                           | `plugins/chat/src/client/models/chat-timeline.test.ts`「改过文件的一轮……」；真实页面上看了                                                                                  |
+| 一组里没成功的步数                           | `plugins/agents/src/client/models/chat-timeline.test.ts`「改过文件的一轮……」；真实页面上看了                                                                                |
 | 新词淡入、写完能正常选中                     | `packages/ui/src/ui.test.tsx`「还在写的：只有最后一块拆成一个个词……」                                                                                                       |
 | 代码块的语言、复制、上色                     | `packages/ui/src/ui.test.tsx`「代码块上面写语言……」；真实页面上看了                                                                                                         |
 | 文件标签、链接标签                           | `file-ref.test.ts`、`site.test.ts`；`contents.test.tsx`「文件画成标签……」                                                                                                   |
@@ -108,7 +108,7 @@
 | Mermaid                                      | `contents.test.tsx`「Mermaid 画成图……」；真实页面上看了宽卡和窄卡                                                                                                           |
 | 图片放大                                     | `contents.test.tsx`「点一下放大……」「点空处也能关……」「回复里写的本机图片……」                                                                                               |
 | 内容横着滚                                   | `packages/ui/src/ui.test.tsx`「……宽表格自己横着滚」；真实页面上看了 8 列宽的卡                                                                                              |
-| 一轮末尾改了哪些文件                         | `plugins/chat/src/client/models/turn-changes.test.ts`、`chat-timeline.test.ts`；真实页面上看了展开的 diff                                                                   |
+| 一轮末尾改了哪些文件                         | `plugins/agents/src/client/models/turn-changes.test.ts`、`chat-timeline.test.ts`；真实页面上看了展开的 diff                                                                 |
 | 任务清单、出错                               | `renderers.test.tsx`「任务清单、错误……」；`contents.test.tsx`「出错……」；组件截图看了                                                                                       |
 | 计划逐步勾、写意见、按意见改                 | `plan-steps.test.ts`；`contents.test.tsx`「勾掉一步、写一句意见……」「勾回来、意见删掉……」；组件截图看了                                                                     |
 | 计划从工具参数里取、按钮中文                 | `contents.test.tsx` 用的是引擎给的真实形状（`input.plan`，英文按钮）                                                                                                        |

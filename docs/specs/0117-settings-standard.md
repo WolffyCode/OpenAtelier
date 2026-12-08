@@ -78,7 +78,7 @@
 
 - **软件的许可写死在「通用」的模型里**：`models/general.ts:72` 的 `LICENSE = 'Apache-2.0'`，跟根 `package.json` 的 `license` 是两份。软件的信息该走 `ctx.app`，但 `ctx.app` 没有许可这一项，加字段要改 `sdk` 的 `AppInfo` 和 `client-core` 的实现（公开接口），不在这一份；由协调方另排。
 - **软件许可写死的影响面比上面说的大**：要走 `ctx.app`，除了 `sdk` 的 `AppInfo`（`packages/sdk/src/plugin-api.ts`）和 `client-core` 的 `createClientAppInfo`，还要改页面构建写版本号的虚拟模块（`apps/web/vite.config.ts`）和 host 那一侧，是公共接口变更；另有两处测试断言字面量 `'Apache-2.0'`（`apps/web/src/settings.test.tsx`「系统组是……许可证」、`plugins/settings/src/client/models/general.test.ts`「版本是软件的完整版本号……」），根 `package.json` 改了许可它们发现不了。严重程度低，由协调方另排。
-- **范围外的同类遗留（`reveal` 入参还是 `z.unknown()`）**：测试夹具 `tests/fixtures/plugins/test-settings/src/client/models/level.ts`、`tests/fixtures/plugins/test-cards/src/client/models/page.ts`（`docs/plugins.md` 还把 `test-settings` 当「设置页签」的示例），对话卡 `plugins/chat/src/client/models/chat.ts`（归对话拆分那条线）。由协调方另排。
+- **范围外的同类遗留（`reveal` 入参还是 `z.unknown()`）**：测试夹具 `tests/fixtures/plugins/test-settings/src/client/models/level.ts`、`tests/fixtures/plugins/test-cards/src/client/models/page.ts`（`docs/plugins.md` 还把 `test-settings` 当「设置页签」的示例），对话卡 `plugins/agents/src/client/models/chat.ts`（归对话拆分那条线）。由协调方另排。
 - **「外观」搜索里的行名写死成字符串**（`plugins/settings/src/client/models/appearance-search.ts`，原有的），没改。
 - **只改界面的命令的风险口径**：设计负责人已裁定（技术方案的风险表在原处改了）：只动「怎么看」的是 `read`。设置插件原来就是这样标的，见 A7；公共层只读窗口的放行名单由协调方另排，这一份不动。
 - **设置卡不看只读，风险标注现在拦不住什么**：设置里的模型挂在工作台上下文上，建模型实例时不传只读（`packages/client-core/src/settings/settings-contents.ts` 的类注释写明「不看画布的只读」，`createModelInstance` 没传 `isReadOnly`），所以设置里所有命令在只读窗口都能执行，A7 的风险标注对只读拦截暂时没有实际作用，只有风险表测试守着。要不要拦交给只读那一份需求（0122）定。

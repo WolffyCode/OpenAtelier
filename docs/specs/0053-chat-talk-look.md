@@ -89,4 +89,4 @@
 | 默认大小                   | `packages/sdk/src/sdk.test.ts`「想要的大小……」；`packages/client-core/src/runtime/open-router.test.ts`「没有卡片类型指向的组件……」 |
 | 合并门槛                   | 分支上跑 `pnpm check:merge`，合并时钩子核对；合并后用 `pnpm check:last` 看                                                         |
 
-没写目录的测试在 `plugins/chat/` 下：「界面」是 `src/client/views/chat-view.test.tsx`，「端到端」是 `e2e/chat-card.spec.ts`，`models/` 在 `src/client/` 里。
+没写目录的测试在 `plugins/agents/` 下：「界面」是 `src/client/views/chat-view.test.tsx`，「端到端」是 `e2e/chat-card.spec.ts`，`models/` 在 `src/client/` 里。
