@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig, type TestProjectInlineConfiguration } from 'vitest/config';
+import type { BrowserCommand } from 'vitest/node';
 
 const isHeaded = process.env.OPENATELIER_HEADED === '1';
 
@@ -15,8 +16,31 @@ const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
 // 存储和编辑锁的浏览器实现（IndexedDB、Web Locks）在 WebKit 里再跑一遍（需求 0004）；整个浏览器项目都
 // 加上 WebKit 太重，只加这一个目录
 const WEBKIT_TEST_FILES = ['apps/web/src/storage/**/*.test.ts'];
-// 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）
-const BROWSER_SETUP_FILES = ['packages/testkit/src/default-appearance.ts'];
+// 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）。开跑前先等测试进程
+// 认出这个文件自己的 iframe（需求 0121，见 own-frame.ts）
+const BROWSER_SETUP_FILES = [
+  'packages/testkit/src/own-frame.ts',
+  'packages/testkit/src/default-appearance.ts',
+];
+// Vitest 编排页给测试 iframe 起的名字，它的 Playwright 提供方按这个名字找 iframe
+const TEST_FRAME_NAME = 'vitest-iframe';
+// 每来回一次浏览器都把排在前面的 frame 事件处理完，正常一次就认出来；这么多次还认不出就是 Vitest 改了做法
+const MAX_FRAME_SYNC_ROUNDS = 100;
+
+/**
+ * 等测试进程里的 Playwright 认出当前测试文件的 iframe：跟浏览器来回一次（发给浏览器的请求，回复之前浏览器发出的事件
+ * 都先到），直到按名字找到的那个 iframe 就是这个文件的。
+ */
+const waitForOwnFrame: BrowserCommand = async ({ page, testPath }) => {
+  const ownPath = encodeURIComponent(testPath ?? '');
+  for (let round = 0; round < MAX_FRAME_SYNC_ROUNDS; round += 1) {
+    if (page.frame(TEST_FRAME_NAME)?.url().includes(ownPath) === true) {
+      return;
+    }
+    await page.evaluate(() => undefined);
+  }
+  throw new Error(`测试进程一直没认出 ${testPath ?? '（没有测试文件）'} 的 iframe`);
+};
 // 只在 host 进程（Node）里跑的代码，以及仓库脚本
 const NODE_TEST_FILES = [
   'packages/host-core/src/**/*.test.ts',
@@ -51,6 +75,7 @@ function browserProject(
         provider: playwright(),
         headless: !isHeaded,
         instances: [{ browser }],
+        commands: { waitForOwnFrame },
         screenshotDirectory: 'test-results/vitest-screenshots',
       },
     },
