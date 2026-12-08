@@ -54,7 +54,7 @@ const HUGE_RUNS = 5;
 const WATCH_RUNS = 20;
 // 订阅后 host 过 500 毫秒再对一次账，量推送前先等它过去，量到的才只是这一次变化
 const WATCH_SETTLE_MS = 800;
-// 建 10 万个文件在忙的机器上要几十秒
+// 建、删十几万个文件在忙的机器上要几十秒
 const SETUP_TIMEOUT_MS = 300_000;
 const NANOSECONDS_PER_MS = 1e6;
 const P50 = 0.5;
@@ -102,10 +102,11 @@ beforeAll(async () => {
   fs = await connectFs(host);
 });
 
+// host 收尾时删掉临时主目录：前面几条摆了二十多万个文件，删一遍要十几秒，默认的 10 秒不够
 afterAll(async () => {
   fs.client.close();
   await host.stop();
-});
+}, SETUP_TIMEOUT_MS);
 
 /** 重读一次第一页，量用了多久、期间 host 的事件循环最长停了多久。 */
 async function timedFirstPage(
@@ -273,23 +274,33 @@ test.for([INDEX_FOLDERS, FULL_INDEX_FOLDERS])(
   { timeout: SETUP_TIMEOUT_MS },
   async (folders, { annotate }) => {
     const root = join(host.userHome, `after-build-${String(folders)}`);
-    await fillIndexedTree(root, folders);
-    const buildStart = performance.now();
-    outputOf(await fs.request('findFiles', { root, query: 'file-0' }), foundSchema);
-    const builtAt = performance.now();
-    const samples: number[] = [];
-    let round = 0;
-    while (performance.now() - builtAt < AFTER_BUILD_WINDOW_MS) {
-      const query = FIND_QUERIES[round % FIND_QUERIES.length] ?? '';
-      const start = performance.now();
-      outputOf(await fs.request('findFiles', { root, query }), foundSchema);
-      samples.push(performance.now() - start);
-      round += 1;
+    // 几十万个文件留到最后由 host 收尾时一起删，会超过收尾的时限：量完就删掉这一棵
+    try {
+      await fillIndexedTree(root, folders);
+      const buildStart = performance.now();
+      outputOf(await fs.request('findFiles', { root, query: 'file-0' }), foundSchema);
+      const builtAt = performance.now();
+      const samples: number[] = [];
+      let slowestAt = 0;
+      let round = 0;
+      while (performance.now() - builtAt < AFTER_BUILD_WINDOW_MS) {
+        const query = FIND_QUERIES[round % FIND_QUERIES.length] ?? '';
+        const start = performance.now();
+        outputOf(await fs.request('findFiles', { root, query }), foundSchema);
+        const took = performance.now() - start;
+        if (took > Math.max(0, ...samples)) {
+          slowestAt = start - builtAt;
+        }
+        samples.push(took);
+        round += 1;
+      }
+      await annotate(
+        `${String(folders)} 个文件夹各 1000 个文件：首次结果 ${rounded(builtAt - buildStart)} ms；之后 ${AFTER_BUILD_WINDOW_MS} ms 内查询：${describeSamples(samples)}，最慢那次从建好后第 ${rounded(slowestAt)} ms 开始`,
+        ANNOTATION_TYPE,
+      );
+      expect(Math.max(...samples)).toBeLessThanOrEqual(AFTER_BUILD_SLOWEST_MS);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
-    await annotate(
-      `${String(folders)} 个文件夹各 1000 个文件：首次结果 ${rounded(builtAt - buildStart)} ms；之后 ${AFTER_BUILD_WINDOW_MS} ms 内查询：${describeSamples(samples)}`,
-      ANNOTATION_TYPE,
-    );
-    expect(Math.max(...samples)).toBeLessThanOrEqual(AFTER_BUILD_SLOWEST_MS);
   },
 );
