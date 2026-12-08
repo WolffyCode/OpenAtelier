@@ -452,12 +452,34 @@ export class WorkbenchPage {
     return this.card(cardId).getByRole('group', { name: CARD_TYPE_GRID });
   }
 
+  /**
+   * 点宫格里的一格。卡片类型多、卡又小时宫格竖着滚（需求 0130）：那一格在宫格下面看不见，就先像用户滚滚轮那样
+   * 只把宫格自己滚到它那里（改宫格的 scrollTop），不碰画布，也不靠 Playwright 自动滚进视野。
+   */
+  async clickGridTile(tile: Locator): Promise<void> {
+    await tile.evaluate((element) => {
+      const scroller = element.parentElement?.parentElement;
+      if (!(scroller instanceof HTMLElement)) {
+        throw new Error('宫格外面没有滚动的那一层');
+      }
+      const tileBox = element.getBoundingClientRect();
+      const scrollerBox = scroller.getBoundingClientRect();
+      if (tileBox.bottom > scrollerBox.bottom) {
+        scroller.scrollTop += tileBox.bottom - scrollerBox.bottom;
+      }
+      if (tileBox.top < scrollerBox.top) {
+        scroller.scrollTop -= scrollerBox.top - tileBox.top;
+      }
+    });
+    await tile.click(WITHOUT_SCROLLING);
+  }
+
   /** 在卡里当前那个空白页签的宫格上点一种卡片，等这个页签变成那种卡片、内容建好。 */
   async chooseCardType(cardId: string, cardTypeName: string): Promise<void> {
     const { activeTabId } = await this.cardState(cardId);
-    await this.cardTypeGrid(cardId)
-      .getByRole('button', { name: cardTypeName, exact: true })
-      .click(WITHOUT_SCROLLING);
+    await this.clickGridTile(
+      this.cardTypeGrid(cardId).getByRole('button', { name: cardTypeName, exact: true }),
+    );
     await expect
       .poll(async () => (await this.cardState(cardId)).tabs.find((tab) => tab.id === activeTabId))
       .toMatchObject({ kind: 'content' });
