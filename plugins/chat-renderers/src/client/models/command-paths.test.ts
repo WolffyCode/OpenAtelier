@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { commandPartsOf, folderNameOf, shortCommandOf } from './command-paths.ts';
+import { commandPartsOf, displayPathOf, folderNameOf, shortCommandOf } from './command-paths.ts';
 
 const BASES = { cwd: '/data/tester/work/proj', homePath: '/data/tester' };
 
@@ -48,6 +48,21 @@ test('认不准的原样：带空格没截全的、转义的、通配的、正�
   for (const command of unsure) {
     expect(commandPartsOf(command, BASES)).toEqual([{ text: command, fullPath: null }]);
   }
+});
+
+test('反引号里的路径：反引号不算路径的一部分', () => {
+  expect(commandPartsOf('echo `cat /data/tester/work/proj/x`', BASES)).toEqual([
+    { text: 'echo `cat ', fullPath: null },
+    { text: 'x', fullPath: '/data/tester/work/proj/x' },
+    { text: '`', fullPath: null },
+  ]);
+});
+
+test('一个路径的写法：有 .. 这一段的原样，别的照对话目录、主目录缩短', () => {
+  const escaping = '/data/tester/work/proj/sub/../../etc/passwd';
+  expect(displayPathOf(escaping, BASES)).toBe(escaping);
+  expect(displayPathOf('/data/tester/work/proj/sub/a.ts', BASES)).toBe('sub/a.ts');
+  expect(displayPathOf('/data/tester/a.ts', BASES)).toBe('~/a.ts');
 });
 
 test('缩短了的那段带着完整路径，别的原样一段', () => {

@@ -425,6 +425,49 @@ describe('待处理请求', () => {
     expect(copied.clipboardData?.getData('text/plain')).toBe(command);
   });
 
+  test('要写的文件路径里有 .. 的原样写：缩了开头像在对话目录里，其实在外面', async () => {
+    const escaping = '/repo/sub/../../etc/passwd';
+    renderRequest({
+      id: 'p-escape',
+      provider: 'claude',
+      name: 'Write',
+      kind: 'tool',
+      detail: { type: 'write', filePath: escaping, content: 'x' },
+    });
+
+    await expect.element(page.getByText(escaping, { exact: true })).toBeVisible();
+    expect(page.getByText('sub/../../etc/passwd', { exact: true }).elements()).toHaveLength(0);
+  });
+
+  test('只选中命令的一部分拷贝：不换，照选中的字拷', async () => {
+    renderRequest({
+      id: 'p-part',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command: 'echo card >> /repo/shot.txt' },
+    });
+    const block = page.getByText('echo card >> shot.txt').element();
+    const range = document.createRange();
+    const [firstText] = block.childNodes;
+    if (firstText === undefined) {
+      throw new Error('命令块里没有字');
+    }
+    range.setStart(firstText, 0);
+    range.setEnd(firstText, 'echo'.length);
+    document.getSelection()?.removeAllRanges();
+    document.getSelection()?.addRange(range);
+    const copied = new ClipboardEvent('copy', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: new DataTransfer(),
+    });
+    block.dispatchEvent(copied);
+
+    expect(copied.defaultPrevented).toBe(false);
+    expect(copied.clipboardData?.getData('text/plain')).toBe('');
+  });
+
   test('请求自带按钮时照它的：允许带上按钮 id，拒绝的就拒绝', async () => {
     const actions = renderRequest({
       id: 'p2',

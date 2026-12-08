@@ -1,14 +1,8 @@
-import {
-  formatMessage,
-  shortPathOf,
-  type ChatItem,
-  type PathBases,
-  type ToolDetail,
-} from '@openatelier/sdk';
+import { formatMessage, type ChatItem, type PathBases, type ToolDetail } from '@openatelier/sdk';
 import { countDiffLines, diffOfEdit, useText, type ChatItemViewProps } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
-import { shortCommandOf } from '../models/command-paths.ts';
+import { displayPathOf, shortCommandOf } from '../models/command-paths.ts';
 import { lastLines, plainTerminalText } from '../models/terminal-text.ts';
 import { testReportOf } from '../models/test-report.ts';
 import { commandResultOf } from '../models/tool-error.ts';
@@ -81,10 +75,10 @@ interface Target {
   readonly full: string;
 }
 
-// 文件、命令的第一行里的路径按对话目录、主目录缩短，原文放进悬停提示
+// 文件、命令的第一行里的路径按对话目录、主目录缩短（有 .. 的、认不准的原样），原文放进悬停提示
 function targetOf(detail: ToolDetail, bases: PathBases): Target {
   if ('filePath' in detail) {
-    return { text: shortPathOf(detail.filePath, bases), full: detail.filePath };
+    return { text: displayPathOf(detail.filePath, bases), full: detail.filePath };
   }
   if ('command' in detail) {
     const line = firstLine(detail.command);

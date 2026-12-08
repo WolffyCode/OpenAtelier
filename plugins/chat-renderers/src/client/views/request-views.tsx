@@ -1,6 +1,5 @@
 import {
   formatMessage,
-  shortPathOf,
   type PathBases,
   type PermissionRequest,
   type ToolDetail,
@@ -8,7 +7,7 @@ import {
 import { diffOfEdit, UnifiedDiff, useText, type PendingRequestViewProps } from '@openatelier/ui';
 import { useState, type ClipboardEvent, type ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
-import { commandPartsOf, folderNameOf } from '../models/command-paths.ts';
+import { commandPartsOf, displayPathOf, folderNameOf } from '../models/command-paths.ts';
 import { OutputBlock } from './output-block.tsx';
 import { FilePeek } from './file-peek.tsx';
 import { PanelButton } from './panel.tsx';
@@ -81,7 +80,7 @@ function CommandText(props: {
 // 要改、要写的文件：对话目录里写相对路径，缩短了的虚线下划、停上去看完整路径
 function FilePath(props: { readonly path: string; readonly writing: PathWriting }): ReactNode {
   const { path, writing } = props;
-  const short = writing.isFull ? path : shortPathOf(path, writing.bases);
+  const short = writing.isFull ? path : displayPathOf(path, writing.bases);
   return (
     <div className={styles.path}>
       <span className={short === path ? undefined : styles.shortPath} title={path}>
@@ -125,7 +124,7 @@ function hasShortened(request: PermissionRequest, bases: PathBases): boolean {
     return commandPartsOf(detail.command, bases).some((part) => part.fullPath !== null);
   }
   const isFileDetail = detail?.type === 'edit' || detail?.type === 'write';
-  return isFileDetail && shortPathOf(detail.filePath, bases) !== detail.filePath;
+  return isFileDetail && displayPathOf(detail.filePath, bases) !== detail.filePath;
 }
 
 // 能直接看懂的先放原文，再写它为什么要做
