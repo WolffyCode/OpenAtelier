@@ -1,5 +1,6 @@
 // 各个文件夹的文件清单（需求 0076）：第一次在一个文件夹里找时建，之后对整个文件夹开一个递归监听，变化攒一小会儿一批改；
-// 系统的监听是异步起来的，开监听过一会儿整份再对一次账，监听起来之前盘上的变化也补上（需求 0121）。
+// 系统的监听是异步起来的，开监听过一会儿在旁边从头建一份、建好整份换上，监听起来之前盘上的变化也补上；
+// 建的时候查询照用旧的，不等（需求 0121）。
 // 10 分钟没人找就放掉，同时最多留 8 份，多了先放最久没用的。文件服务自己改了盘上的东西不等监听报，直接记下；
 // 找之前先把攒着的变化改进去（需求 0079），刚改名、刚移到废纸篓的马上就找得到、找不到
 import { FS_FIND_DEFAULT, type FsKind } from '@openatelier/protocol';
@@ -32,10 +33,18 @@ export interface FindFilesInput {
   readonly limit?: number | undefined;
 }
 
-interface HeldIndex {
+/** 对账时在旁边建的新清单，和建的期间报来的变化（换上以后再改一遍）；`null` 是期间有说不清哪里变了的。 */
+interface CatchUp {
   readonly index: FileIndex;
+  missed: string[] | null;
+}
+
+interface HeldIndex {
+  /** 现在答查询的那份。 */
+  index: FileIndex;
   readonly stopWatching: () => void;
   readonly cancelCatchUp: () => void;
+  catchUp: CatchUp | null;
   cancelIdle: () => void;
   lastUsedAt: number;
   /** 攒着还没改进清单的变化；`null` 是说不清哪里变了，要整个重建。 */
@@ -51,6 +60,12 @@ const MAX_INDEXES = 8;
 const CHANGE_BATCH_MS = 100;
 const ALL_KINDS: readonly FsKind[] = ['file', 'dir'];
 const RELATIVE_SEPARATOR = '/';
+const NEVER_CANCELLED = new AbortController().signal;
+
+/** 一批变化再并进一项：有一项是 `null`（说不清哪里变了）整批就是 `null`。 */
+function withChange(changes: string[] | null, change: string | null): string[] | null {
+  return change === null || changes === null ? null : [...changes, change];
+}
 
 /** 各个文件夹的文件清单。 */
 export class FileIndexes {
@@ -88,19 +103,13 @@ export class FileIndexes {
       this.touch(root, existing);
       return existing;
     }
-    const { entries, timers, excludedPaths } = this.options;
-    const index = new FileIndex({
-      root,
-      fileSystem: entries.fileSystem,
-      rules: entries.rules,
-      timers,
-      excludedPaths,
-    });
+    const { timers } = this.options;
+    const index = this.newIndex(root);
     const held: HeldIndex = {
       index,
       stopWatching: this.options.startWatcher(root, (relative) => this.queue(root, relative)),
-      // 监听起来之前的变化系统不会报：到点当成「说不清哪里变了」，整份重建一次
-      cancelCatchUp: timers.schedule(() => this.queue(root, null), WATCH_CATCH_UP_MS),
+      cancelCatchUp: timers.schedule(() => this.catchUp(root), WATCH_CATCH_UP_MS),
+      catchUp: null,
       cancelIdle: () => undefined,
       lastUsedAt: timers.now(),
       pending: [],
@@ -113,6 +122,51 @@ export class FileIndexes {
     this.touch(root, held);
     this.releaseOldest();
     return held;
+  }
+
+  private newIndex(root: string): FileIndex {
+    const { entries, timers, excludedPaths } = this.options;
+    return new FileIndex({
+      root,
+      fileSystem: entries.fileSystem,
+      rules: entries.rules,
+      timers,
+      excludedPaths,
+    });
+  }
+
+  // 监听起来之前盘上的变化系统不会报：在旁边从头建一份，建好整份换上；建的时候查询照用手上这份，不等。
+  // 手上这份还在建时等它建好再换：换掉还在建的那份，等它的查询会失败
+  private catchUp(root: string): void {
+    const held = this.held.get(root);
+    if (held === undefined) {
+      return;
+    }
+    const catchUp: CatchUp = { index: this.newIndex(root), missed: [] };
+    held.catchUp = catchUp;
+    Promise.all([catchUp.index.rebuild(), held.index.whenReady(NEVER_CANCELLED)]).then(
+      () => this.swapIn(root, catchUp),
+      // 建不成只会是被放掉了：放掉时两份都停了，这里没有要收拾的
+      () => undefined,
+    );
+  }
+
+  private swapIn(root: string, catchUp: CatchUp): void {
+    const held = this.held.get(root);
+    if (held?.catchUp !== catchUp) {
+      return;
+    }
+    held.catchUp = null;
+    held.index.dispose();
+    held.index = catchUp.index;
+    // 建的期间报来的变化旧的那份改过了，新的这份读那个目录时不一定赶上：再改一遍（逐项去看盘上现在的样子，改几遍都一样）
+    if (catchUp.missed === null) {
+      this.queue(root, null);
+      return;
+    }
+    for (const change of catchUp.missed) {
+      this.queue(root, change);
+    }
   }
 
   /**
@@ -159,6 +213,7 @@ export class FileIndexes {
     }
     this.held.delete(root);
     held.index.dispose();
+    held.catchUp?.index.dispose();
     held.stopWatching();
     held.cancelCatchUp();
     held.cancelIdle();
@@ -171,10 +226,11 @@ export class FileIndexes {
       return;
     }
     const { sep } = this.options.entries.rules.path;
-    held.pending =
-      relative === null || held.pending === null
-        ? null
-        : [...held.pending, relative.split(sep).join(RELATIVE_SEPARATOR)];
+    const change = relative === null ? null : relative.split(sep).join(RELATIVE_SEPARATOR);
+    held.pending = withChange(held.pending, change);
+    if (held.catchUp !== null) {
+      held.catchUp.missed = withChange(held.catchUp.missed, change);
+    }
     held.cancelFlush ??= this.options.timers.schedule(() => this.flush(root), CHANGE_BATCH_MS);
   }
 

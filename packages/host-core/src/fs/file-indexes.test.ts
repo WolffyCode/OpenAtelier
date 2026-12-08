@@ -2,6 +2,7 @@ import * as nodeFs from 'node:fs/promises';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
+import type { FileSystem } from './directory-snapshot.ts';
 import { WATCH_CATCH_UP_MS } from './directory-watches.ts';
 import { FileIndexes } from './file-indexes.ts';
 import { codeOf, manualTimers, temporaryRoots } from './fs-testing.ts';
@@ -12,12 +13,12 @@ const IDLE_MS = 600_000;
 const BATCH_MS = 100;
 const MAX_INDEXES = 8;
 
-function setUp() {
+function setUp(fileSystem: FileSystem = nodeFs) {
   const timers = manualTimers();
   const watchers = new Map<string, (relative: string | null) => void>();
   const stopped: string[] = [];
   const indexes = new FileIndexes({
-    entries: { fileSystem: nodeFs, rules: { path: posix }, hasPackages: false },
+    entries: { fileSystem, rules: { path: posix }, hasPackages: false },
     timers,
     excludedPaths: new Set(),
     startWatcher: (root, onChange) => {
@@ -79,7 +80,7 @@ describe('各个文件夹的文件清单', () => {
     expect(await names(root, 'gamma')).toEqual(['gamma.ts']);
   });
 
-  test('系统的监听是异步起来的：开监听过一会儿整份对一次账，监听起来之前盘上加的文件也找得到（需求 0121）', async () => {
+  test('系统的监听是异步起来的：开监听过一会儿在旁边从头建一份换上，监听起来之前盘上加的文件也找得到（需求 0121）', async () => {
     const { timers, names } = setUp();
     const root = await folderWith('a/alpha.ts');
     expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
@@ -88,7 +89,41 @@ describe('各个文件夹的文件清单', () => {
     timers.advance(WATCH_CATCH_UP_MS - 1);
     expect(await names(root, 'later')).toEqual([]);
     timers.advance(1);
-    expect(await names(root, 'later')).toEqual(['later.ts']);
+    await vi.waitFor(async () => expect(await names(root, 'later')).toEqual(['later.ts']));
+  });
+
+  test('对账在旁边建、查询不等它；建的期间报来的变化，换上新的以后也在（需求 0121）', async () => {
+    // 第二次读 .gitignore（对账那份读到 a 的时候）卡住：它已经列过 a，之后 a 里加的它读不到
+    const held = Promise.withResolvers<void>();
+    let ignoreReads = 0;
+    const { timers, watchers, names } = setUp({
+      ...nodeFs,
+      readFile: async (path, encoding) => {
+        ignoreReads += 1;
+        if (ignoreReads === 2) {
+          await held.promise;
+        }
+        return nodeFs.readFile(path, encoding);
+      },
+    });
+    const root = await folderWith('a/.gitignore', 'a/alpha.ts');
+    expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
+    // 监听生效前加的，系统没报：只有对账那份里有，找得到它就是换上了
+    await writeFile(join(root, 'a', 'later.ts'), '');
+    timers.advance(WATCH_CATCH_UP_MS);
+    await vi.waitFor(() => expect(ignoreReads).toBe(2));
+    let isAnswered = false;
+    void names(root, 'alpha').then(() => {
+      isAnswered = true;
+    });
+    await expect.poll(() => isAnswered).toBe(true);
+    await writeFile(join(root, 'a', 'during.ts'), '');
+    watchers.get(root)?.('a/during.ts');
+    expect(await names(root, 'during')).toEqual(['during.ts']);
+    held.resolve();
+    await vi.waitFor(async () => expect(await names(root, 'later')).toEqual(['later.ts']));
+    // 对账那份读 a 时还没有 during.ts，靠建的期间记下的变化补上
+    expect(await names(root, 'during')).toEqual(['during.ts']);
   });
 
   test('10 分钟没人找就放掉、退订；最多留 8 份，多了先放最久没用的', async () => {

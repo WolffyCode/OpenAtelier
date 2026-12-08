@@ -34,6 +34,13 @@ const FIND_QUERIES = [
   'r-08/file-1',
 ];
 const FIND_ROUNDS = 5;
+// 需求 0121：开监听 500 毫秒后在旁边从头建一份清单换上，这期间的查询照用旧的、不等它。量建好以后 1.5 秒（盖住对账和
+// 它建完）里连着查的最慢一次；30 万项是清单的上限，299 个文件夹各 1000 个文件，加上文件夹本身刚好不超
+// 最慢一次的上限：0076 单次查询 p95 门槛（50 毫秒）的 3 倍，留给机器忙时的抖动（负载 8～17 时实测最慢 17～71 毫秒）；
+// 对账要是挡查询（整份重建期间查询等它），10 万项上这一次就要 200 毫秒以上
+const AFTER_BUILD_WINDOW_MS = 1500;
+const AFTER_BUILD_SLOWEST_MS = 150;
+const FULL_INDEX_FOLDERS = 299;
 const BYTES_PER_MB = 1_048_576;
 const FOLDER_NUMBER_WIDTH = 2;
 
@@ -216,16 +223,21 @@ function collectGarbage(): void {
 
 const foundSchema = z.object({ items: z.array(fsFoundItemSchema), isTruncated: z.boolean() });
 
+/** 建一棵给文件清单量的树：`folders` 个文件夹，各 1000 个文件。 */
+async function fillIndexedTree(root: string, folders: number): Promise<void> {
+  for (let folder = 0; folder < folders; folder += 1) {
+    await fillDirectory(
+      join(root, `folder-${String(folder).padStart(FOLDER_NUMBER_WIDTH, '0')}`),
+      FILES_PER_INDEX_FOLDER,
+    );
+  }
+}
+
 test(
   `10 万个文件：建清单 ≤ ${INDEX_BUILD_MS} 毫秒，查询 p95 ≤ ${FIND_P95_MS} 毫秒，清单 ≤ ${INDEX_MEMORY_MB} MB（需求 0076）`,
   async ({ annotate }) => {
     const root = join(host.userHome, 'indexed');
-    for (let folder = 0; folder < INDEX_FOLDERS; folder += 1) {
-      await fillDirectory(
-        join(root, `folder-${String(folder).padStart(FOLDER_NUMBER_WIDTH, '0')}`),
-        FILES_PER_INDEX_FOLDER,
-      );
-    }
+    await fillIndexedTree(root, INDEX_FOLDERS);
     collectGarbage();
     const heapBefore = process.memoryUsage().heapUsed;
     const delay = monitorEventLoopDelay({ resolution: 1 });
@@ -254,4 +266,30 @@ test(
     expect(memoryMb).toBeLessThanOrEqual(INDEX_MEMORY_MB);
   },
   SETUP_TIMEOUT_MS,
+);
+
+test.for([INDEX_FOLDERS, FULL_INDEX_FOLDERS])(
+  `%i 个文件夹各 1000 个文件：建好以后头 ${AFTER_BUILD_WINDOW_MS} 毫秒（跨过开监听后的对账）连着查，最慢一次 ≤ ${AFTER_BUILD_SLOWEST_MS} 毫秒（需求 0121）`,
+  { timeout: SETUP_TIMEOUT_MS },
+  async (folders, { annotate }) => {
+    const root = join(host.userHome, `after-build-${String(folders)}`);
+    await fillIndexedTree(root, folders);
+    const buildStart = performance.now();
+    outputOf(await fs.request('findFiles', { root, query: 'file-0' }), foundSchema);
+    const builtAt = performance.now();
+    const samples: number[] = [];
+    let round = 0;
+    while (performance.now() - builtAt < AFTER_BUILD_WINDOW_MS) {
+      const query = FIND_QUERIES[round % FIND_QUERIES.length] ?? '';
+      const start = performance.now();
+      outputOf(await fs.request('findFiles', { root, query }), foundSchema);
+      samples.push(performance.now() - start);
+      round += 1;
+    }
+    await annotate(
+      `${String(folders)} 个文件夹各 1000 个文件：首次结果 ${rounded(builtAt - buildStart)} ms；之后 ${AFTER_BUILD_WINDOW_MS} ms 内查询：${describeSamples(samples)}`,
+      ANNOTATION_TYPE,
+    );
+    expect(Math.max(...samples)).toBeLessThanOrEqual(AFTER_BUILD_SLOWEST_MS);
+  },
 );
