@@ -205,7 +205,10 @@ export const pluginDetailModel = defineModel({
   type: PLUGIN_DETAIL_KIND,
   params: pluginDetailParams,
   commands: {
-    reveal: revealCommandOf(pluginDetailParams),
+    reveal: revealCommandOf(
+      pluginDetailParams,
+      '打开到这个插件的详情时调：卡里没有要亮的行，什么都不做',
+    ),
     setEnabled: {
       input: z.object({ isEnabled: z.boolean() }),
       output: z.void(),

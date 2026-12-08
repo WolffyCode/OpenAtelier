@@ -11,7 +11,13 @@ import {
   type SettingsSearchItem,
   type ShortcutGroup,
 } from '@openatelier/sdk';
-import { NOTHING_REVEALED, revealCommandOf, revealRow, type RevealedRow } from './revealed-row.ts';
+import {
+  NOTHING_REVEALED,
+  REVEAL_ROW_DESCRIPTION,
+  revealCommandOf,
+  revealRow,
+  type RevealedRow,
+} from './revealed-row.ts';
 import {
   EDIT_COMMANDS,
   KeyEditor,
@@ -164,7 +170,10 @@ export function createShortcutGroupModel(platform: KeyboardPlatform) {
   return defineModel({
     type: SHORTCUT_GROUP_KIND,
     params: shortcutGroupParams,
-    commands: { reveal: revealCommandOf(shortcutGroupParams), ...EDIT_COMMANDS },
+    commands: {
+      reveal: revealCommandOf(shortcutGroupParams, REVEAL_ROW_DESCRIPTION),
+      ...EDIT_COMMANDS,
+    },
     identity: (state: ShortcutGroupState) => ({ owner: state.owner }),
     create(ctx: Context, { owner }: { owner: string }) {
       const editor = new KeyEditor(ctx, platform);

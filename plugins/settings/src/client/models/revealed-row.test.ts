@@ -1,3 +1,4 @@
+import type { z } from '@openatelier/sdk';
 import { createMemoryConfig, createTestModel } from '@openatelier/testkit';
 import { describe, expect, test } from 'vitest';
 import { appearanceModel } from './appearance.ts';
@@ -70,6 +71,22 @@ describe('reveal 的入参（需求 0117）', () => {
       );
     },
   );
+
+  test('target 的静态类型就是这张卡的 params：写错了编译不过，不用等到运行时', () => {
+    const groupReveal = createShortcutGroupModel('mac').commands.reveal.input;
+    // @ts-expect-error 一处的快捷键的 target 是 { owner: string }
+    const wrongTarget: z.input<typeof groupReveal> = { target: { notOwner: 1 }, hints: null };
+    expect(groupReveal.safeParse(wrongTarget).success).toBe(false);
+    const detailReveal = pluginDetailModel.commands.reveal.input;
+    // @ts-expect-error 插件详情的 target 是 { id: string }
+    const wrongId: z.input<typeof detailReveal> = { target: { id: 1 }, hints: null };
+    expect(detailReveal.safeParse(wrongId).success).toBe(false);
+  });
+
+  test('说明按模型写：插件详情的 reveal 不露出哪一行', () => {
+    expect(createGeneralModel(APP).commands.reveal.describe).toContain('那一行');
+    expect(pluginDetailModel.commands.reveal.describe).not.toContain('那一行');
+  });
 
   test('不认识的提示收下、不动；认识的 { row } 照旧亮那一行', async () => {
     const model = await createTestModel(

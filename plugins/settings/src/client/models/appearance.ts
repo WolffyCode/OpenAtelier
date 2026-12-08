@@ -15,7 +15,13 @@ import {
   type ResolvedAppearance,
   type ThemeDefinition,
 } from '@openatelier/sdk';
-import { NOTHING_REVEALED, revealCommandOf, revealRow, type RevealedRow } from './revealed-row.ts';
+import {
+  NOTHING_REVEALED,
+  REVEAL_ROW_DESCRIPTION,
+  revealCommandOf,
+  revealRow,
+  type RevealedRow,
+} from './revealed-row.ts';
 import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
 /** 外观配置里的一项，也是页签上的一行：搜索跳过来时提示里写的就是它（需求 0104）。 */
@@ -144,7 +150,7 @@ const APPEARANCE_TAB_NAME = '外观';
 const appearanceParams = z.object({});
 
 const APPEARANCE_COMMANDS = {
-  reveal: revealCommandOf(appearanceParams),
+  reveal: revealCommandOf(appearanceParams, REVEAL_ROW_DESCRIPTION),
   setTheme: {
     input: z.object({ theme: z.string().min(1) }),
     output: z.void(),

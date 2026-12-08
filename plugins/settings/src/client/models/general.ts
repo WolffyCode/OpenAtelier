@@ -13,7 +13,13 @@ import {
   type StartupCanvas,
 } from '@openatelier/sdk';
 import { messages } from '../../../i18n/messages.ts';
-import { NOTHING_REVEALED, revealCommandOf, revealRow, type RevealedRow } from './revealed-row.ts';
+import {
+  NOTHING_REVEALED,
+  REVEAL_ROW_DESCRIPTION,
+  revealCommandOf,
+  revealRow,
+  type RevealedRow,
+} from './revealed-row.ts';
 import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
 /** 「通用」里的各行；搜索跳过来时提示里写的就是它们。 */
@@ -86,7 +92,7 @@ function minApiOf(ctx: Context): number | null {
 const generalParams = z.object({});
 
 const GENERAL_COMMANDS = {
-  reveal: revealCommandOf(generalParams),
+  reveal: revealCommandOf(generalParams, REVEAL_ROW_DESCRIPTION),
   setLanguage: {
     input: z.object({ language: z.enum(LANGUAGE_CHOICES) }),
     output: z.void(),
