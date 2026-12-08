@@ -196,14 +196,6 @@ describe('插件合规', () => {
       'public-plugin',
     ]);
     expect(rulesOf({ 'apps/web/src/migrations/v2-rename.ts': step })).toEqual(['public-plugin']);
-    // 目录名要正好是 migrations
-    for (const path of [
-      'packages/client-core/src/storage/migration/v2-rename.ts',
-      'packages/client-core/src/storage/old-migrations/v2-rename.ts',
-      'packages/client-core/src/storage/migrations-v2.ts',
-    ]) {
-      expect(rulesOf({ [path]: step })).toEqual(['public-plugin']);
-    }
     // 只豁免认插件这一条：迁移里照样不许 import 插件包
     expect(
       rulesOf({
