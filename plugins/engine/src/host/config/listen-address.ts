@@ -32,9 +32,14 @@ function findFreeLoopbackPort(): Promise<number> {
   });
 }
 
+/** 引擎目录里的 socket 该在哪（路径太长时不用它，见 {@link chooseListenAddress}）。 */
+export function engineSocketPathOf(engineHome: string): string {
+  return join(engineHome, SOCKET_FILE_NAME);
+}
+
 /** 按引擎目录选监听地址。 */
 export async function chooseListenAddress(engineHome: string): Promise<EngineListenAddress> {
-  const socketPath = join(engineHome, SOCKET_FILE_NAME);
+  const socketPath = engineSocketPathOf(engineHome);
   if (fitsUnixSocket(socketPath)) {
     return { kind: 'unix', socketPath };
   }

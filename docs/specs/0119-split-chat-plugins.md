@@ -1,6 +1,6 @@
 # 0119 把对话插件拆成对话树和对话两个插件
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/split-chat-plugins`
 
 ## 背景
@@ -19,7 +19,7 @@
 2. 依赖分析定下来的共享代码按归属搬家（见下一节）。
 3. `plugins/agents` 用 `git mv` 搬成 `plugins/agent-tree`、`plugins/chat`，两份 `plugin.json`、`package.json`、`README.md`、tsconfig，出厂清单两行；旧的 `openatelier.agents` 不留（不留空壳、别名、兼容层）。
 4. 不做数据迁移：用户存着的画布和配置里按旧 id 存的东西不迁，见「决定：不迁移」。
-5. 全仓引用旧名字的地方改掉：脚本（按目录挑测试、合规检查基线、样式令牌基线）、knip、`apps/web`、端到端、各包测试里拿它当例子的、`docs/`（含已完成的需求文档里的路径）。
+5. 引用旧名字的地方改掉：脚本（按目录挑测试、合规检查基线、样式令牌基线）、knip、`apps/web`、端到端、各包测试里拿它当例子的、仍在维护的文档（`docs/` 根目录下的、`CLAUDE.md`、各 README）。已完成的需求文档里的旧名字是当时的历史记录，不改（跟 A2 一致）。
 
 ## 依赖分析
 
@@ -120,24 +120,26 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 | 存储里的数据                     | 原样留着，不写不删：画布记录（含页签的 `component`、`jump`、`bound`）、两条页签内容记录跟种进去的一字不差                      |
 | `jump`、`bound` 按旧场景存的绑定 | 留在旧页签上，没有用处：旧对话树卡本身打不开；新的对话树卡用新场景 `openatelier.core/agent`，跟旧键对不上                      |
 | 用户要做什么                     | 重新加一张对话树卡；在新树上点对话，按出厂默认新开一张对话卡（不认旧卡，哪怕旧卡上存的是同一个对话）；旧的两张卡要用户自己关掉 |
+| 关旧卡                           | 不弹确认（打不开的页签不算有没保存的内容），关掉以后它的页签内容记录跟着删掉（审核员复审时实测）                               |
 
-这是 0004 已有的「组件没登记」那条路，现有用例 `tests/e2e/storage/repair.spec.ts`「把页签的组件 id 改成没登记的：页签留着，显示「打不开」和组件 id，内容不写不删；改回来后内容还在」守着；这次的实测换成了旧 id 的真实形状，结果一样，没另加用例。
+这是 0004 已有的「组件没登记」那条路：通用路径由 `tests/e2e/storage/repair.spec.ts`「把页签的组件 id 改成没登记的：页签留着，显示「打不开」和组件 id，内容不写不删；改回来后内容还在」守着，旧 id 的具体形状只有上面的实测，不往仓库里加带旧 id 的用例。
 
 配置里按旧 id 存的两处，看代码：`config/keybindings.json` 的覆盖表按快捷键的完整 id 查（`packages/sdk/src/shortcut.ts`），旧键 `openatelier.agents/tree:<id>`、`openatelier.agents/chat:<id>` 没有快捷键认领，被静默忽略，改过的对话树、对话卡快捷键回到默认；`config/plugins.json` 按插件 id 查启用开关，`openatelier.agents` 那一项不管两个新插件，停用过对话插件的，拆出来的两个新插件都是启用状态。旧键、旧插件 id 那一项都留在文件里，不会自动清掉。
 
 ## 拆分本身带来的、看得见的变化
 
-1. 设置「插件」页签里原来的一项「对话」变成「对话树」「对话」两项，各自能停用。这是拆分的目的。
+1. 设置「插件」页签里原来的一项「对话」变成「对话树」「对话」两项，各自能停用。这是拆分的目的。英文界面里原来的 `Conversations` 变成了 `Conversation tree` 和 `Chat`；两项图标一样（`messages-square`），说明文字都换了。
 2. **「功能对等」的一处例外：文件选择器「记住上次停在哪个目录」会忘一次。** 这份记忆按调用方给的 `rememberKey` 存在文件选择器插件的 `ctx.state` 里（需求 0116），对话这边三个 key 带着旧插件 id：对话树「添加项目」、对话卡选位置、选附件。改名成 `openatelier.agent-tree/add-project`、`openatelier.chat/pick-place`、`openatelier.chat/pick-attachment` 以后，升级后这三处选择器第一次打开从主目录开始，之后照常记。不迁的理由（主对话定）：插件状态按设计是「丢了只是回到默认」，没有迁移接口；这份持久化是 0116 当天（2026-12-07）才加的，之前只在内存里、刷新就忘，几乎没有真实的旧数据要保；留着旧 key 等于留旧名字。输入区两个选择器控件的 id 也改成 `openatelier.chat/model-picker`、`/mode-picker`，不存盘，没有影响。
 3. **画布上原来的对话树卡、对话卡打不开了（不迁移，见「决定：不迁移」）：** 两张旧卡显示「这个内容现在打不开」，数据原样留着、不进隔离表、不崩；用户重新加对话树卡，点对话新开对话卡，旧卡自己关掉。
 4. **配置里按旧 id 存的不迁：** 改过的对话树、对话卡快捷键回到默认（旧键被静默忽略）；停用过 `openatelier.agents` 的，拆出来的两个新插件都是启用状态；旧键、旧插件 id 那一项留在配置文件里，不会自动清掉。
 5. **设置「快捷键」页和设置搜索里，「对话树」一组排到了「对话」前面。** 这两处按快捷键所属的组件 id 排序（`packages/client-core/src/shortcuts/shortcut-catalog.ts`）：旧的 `openatelier.agents/chat` 排在 `openatelier.agents/tree` 前面，新的 `openatelier.agent-tree/tree` 排在 `openatelier.chat/chat` 前面。排序规则不为对等去改（改了就是按具体组件排，外壳不认识组件），如实记在这里。
+6. **「联动」面板和页签右键「联动设置…」里，打开对话那一行的名字从 `openatelier.agents/chat` 变成了 `openatelier.core/agent`**（对话树卡、对话卡都有这一行）。这一行的名字取自接这个场景的组件的卡片类型（`packages/workbench/src/links/link-display.ts`），对话卡不登记卡片类型，所以直接显示场景 id：原来显示的是借来的对话卡组件类型，现在是核心场景的 id。这一份不给场景起显示名（那是加功能），记进「没做的和已知问题」。
 
 ## 不做的事
 
 - 不改行为、不加功能、不改界面；视图、模型、文案原样搬。
-- 下面这些不合规的地方原样搬到新路径，留给拆完以后的对话树线、对话线：拷贝直接写剪贴板（`navigator.clipboard` 两处）、对话卡 `reveal` 入参 `z.unknown()`、「正在分叉」在视图里、输入框的字在视图里有一份、文件选择器记忆键在内存、入口 `inject` 没写全、命令风险标注、`userGestureOnly`、对话树自己的设置页签。
-- `scripts/plugins-baseline.json` 里原来的四处按新路径改键、总数不变：`clipboard|plugins/chat/src/client/views/chat-view.tsx` 1、`clipboard|plugins/agent-tree/src/client/views/tree-view.tsx` 1；原来 `inject-missing|plugins/agents/src/client/index.ts` 的 2 处，是一个入口里少写了 `filePicker`、`open` 两个服务；拆开以后两边都用了这两个服务（对话树：添加项目弹文件选择器、打开对话；对话卡：选位置和附件弹文件选择器、分叉打开新对话），两个入口各少写这两个：`inject-missing|plugins/agent-tree/src/client/index.ts` 2、`inject-missing|plugins/chat/src/client/index.ts` 2，总数 2 → 4。这是如实拆开、不是新违规（主对话认可）；补上 `inject` 是对话树线、对话线的活。
+- 下面这些不合规的地方原样搬到新路径，留给拆完以后的对话树线、对话线：拷贝直接写剪贴板（`navigator.clipboard` 两处）、对话卡 `reveal` 入参 `z.unknown()`、「正在分叉」在视图里、输入框的字在视图里有一份、入口 `inject` 没写全、命令风险标注、`userGestureOnly`、对话树自己的设置页签。
+- `scripts/plugins-baseline.json` 里原来的四处按新路径改键，按真实情况拆开后是六处（4 → 6）：`clipboard|plugins/chat/src/client/views/chat-view.tsx` 1、`clipboard|plugins/agent-tree/src/client/views/tree-view.tsx` 1；原来 `inject-missing|plugins/agents/src/client/index.ts` 的 2 处，是一个入口里少写了 `filePicker`、`open` 两个服务；拆开以后两边都用了这两个服务（对话树：添加项目弹文件选择器、打开对话；对话卡：选位置和附件弹文件选择器、分叉打开新对话），两个入口各少写这两个：`inject-missing|plugins/agent-tree/src/client/index.ts` 2、`inject-missing|plugins/chat/src/client/index.ts` 2，`inject-missing` 从 2 处变成 4 处，加上剪贴板两处，总数 4 → 6。这是如实拆开、不是新违规（主对话认可）；补上 `inject` 是对话树线、对话线的活。
 - 不动引擎插件，不动协议里的 `agents`、`workspaces` 服务契约（那是引擎的服务名，不是这个插件）。
 - 不合并两套测试假服务（对话树线记着的「两套假服务合成一套」另做）。
 
@@ -165,6 +167,8 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 ## 没做的和已知问题
 
+- 只停用「对话」、留着「对话树」时，在树上点对话没有任何反应、也没有提示：打开请求被拒，原因是没有组件能接（`no-acceptor`，`packages/client-core/src/runtime/open-router.ts`）。这是拆开以后才有的组合，不是对等问题；以后树上怎么提示另做。
+- 「联动」面板里打开对话那一行显示的是场景 id `openatelier.core/agent`（见「拆分本身带来的、看得见的变化」第 6 条）。建议以后给核心场景起显示名，这一份不做。
 - 不做数据迁移：画布上原来的对话树卡、对话卡打不开，配置里的旧键、旧开关不再起作用（见「决定：不迁移」）。上线前要迁移时，通用机制的设计见技术方案第 18.7 节（还没实现）。
 - 端到端里没有点「拒绝」的用例，拒绝只在模型单测和组件测试里（拆分前就是这样）。
 - 合规检查 `inject-missing` 两个入口各 2 处、两处剪贴板，留给对话树线、对话线。
@@ -177,7 +181,7 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A1 打开场景               | `packages/sdk/src/sdk.test.ts`「核心定义的「打开一个对话」场景在核心保留的命名空间里，组件能拿它当会打开的和能接的场景」；`plugins/agent-tree/src/client/components.test.ts`「声明会打开核心定义的「对话」场景，出厂默认进同一张固定住的卡」；`plugins/chat/src/client/components.test.ts`「能接打开对话的场景……」（`accepts`、`opens` 都是 `[AGENT_SCENE]`）；`plugins/agent-tree/src/client/models/tree.test.ts` 打开对话（单击、在新卡片中打开）、新对话的请求 `kind` 是 `AGENT_SCENE`；`plugins/chat/src/client/views/chat-view.test.tsx`「一轮说完，底下的「分叉」……新对话在新页签里打开」的请求 `kind` 是 `AGENT_SCENE`；端到端 `tests/e2e/conversation-tree/tree.spec.ts`「点一行在对话卡里打开它……」、`plugins/chat/e2e/chat-card.spec.ts`「一轮说完分叉……」走真实的打开路由 |
 | A2 两个完整的插件         | 目录 `plugins/agent-tree`、`plugins/chat` 各有清单、包、README、前端入口、i18n、单测；`pnpm check:deps`（插件只依赖 sdk、ui、testkit，跨包相对路径被拦，见变异）；`git grep` 旧名字：代码、配置、脚本、`docs/` 根目录、`CLAUDE.md`、README 里没有；本文档以外的需求文档跟 `alpha` 上一字不差（已完成的历史记录不改）                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| A3 出厂和装上             | `apps/web/build.test.ts`（正式构建里有两个插件）；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`（加载器列出 `openatelier.agent-tree`、`openatelier.chat` 都是 `builtin`、`running`）；`packages/host-core/src/plugins/plugin-candidates.test.ts` 读真实的出厂清单                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| A3 出厂和装上             | `apps/web/build.test.ts`（正式构建里有两个插件）；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`（加载器列出 `openatelier.agent-tree`、`openatelier.chat` 都是 `builtin`、`running`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | A4 搬走的测试在新位置跑过 | 单测见 A7；端到端（Chromium，机器锁）`tests/e2e/conversation-tree/` 32 条、`plugins/chat/e2e/chat-card.spec.ts` 10 条（真 host、真引擎、脚本化假模型）、`tests/e2e/fake-agents-host.spec.ts` 1 条、`canvas-shell/plugins.spec.ts`、`locale.spec.ts`、`web-entry.spec.ts`，共 50 条全过；主链路 `tests/chain/conversation-chain.test.ts` 见下                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | A5 快检和基线             | `pnpm check:quick` 在 3c32dd1 上 13 项全过（第一次单测撞上已知偶发 `packages/ui/src/settings-parts.test.tsx`「开关是 switch……」`Frame was detached`，`packages/ui` 没改，单独重跑 3 遍都过，整份快检重跑通过）；合规检查基线见「不做的事」；样式令牌基线按新路径改键，30 个文件 560 处不变                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A6 变异                   | 见下面「变异检查」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

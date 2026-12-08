@@ -56,7 +56,7 @@ afterAll(async () => {
 });
 
 describe('浏览器端页面的构建', () => {
-  test('正式构建的产物里有对话插件、目录树和系统的设置页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
+  test('正式构建的产物里有对话树、对话卡、目录树和系统的设置页签，没有卡片夹具、设置夹具页签和测试钩子的代码', async () => {
     const { bundle, html } = await buildPage('production');
     for (const marker of PRODUCT_MARKERS) {
       expect(bundle).toContain(marker);
