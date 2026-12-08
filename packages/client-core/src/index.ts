@@ -80,6 +80,7 @@ export {
   type ContentTabState,
   type FloatBox,
   type JumpRule,
+  type NewTab,
   type TabState,
 } from './models/canvas-state.ts';
 export type { PushResult } from './layout/push.ts';
