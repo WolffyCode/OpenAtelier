@@ -1,24 +1,27 @@
-import { defineModel, z, type Context } from '@openatelier/sdk';
+import { defineModel, generalConfig, z, type Context } from '@openatelier/sdk';
 import { config, TOGGLE_KEY } from '../../shared/index.ts';
 
-const toggleCommand = {
-  input: z.object({ isOn: z.boolean() }),
-  output: z.void(),
-  describe: '打开或关上',
-  visibility: 'internal',
-  risk: 'safe',
-} as const;
+// 核心分类所有插件能读、只有系统插件能写：第三方写它必须被拒，host 上的文件不变
+const CORE_KEY = 'startup';
+const CORE_VALUE = 'first-canvas';
 
 /** 配置组件使用登记它的插件身份，保存失败留在模型状态里。 */
 export const configModel = defineModel({
   type: 'alice.test-cards/config',
   params: z.object({}),
   commands: {
-    set: { ...toggleCommand, risk: 'privileged' },
-    writeForeign: {
-      ...toggleCommand,
+    set: {
+      input: z.object({ isOn: z.boolean() }),
+      output: z.void(),
+      describe: '打开或关上',
+      visibility: 'internal',
+      risk: 'privileged',
+    },
+    writeCoreConfig: {
       input: z.object({}),
-      describe: '验证越权写入被拒绝',
+      output: z.void(),
+      describe: '验证第三方写核心配置被拒绝',
+      visibility: 'internal',
       risk: 'privileged',
     },
   },
@@ -30,10 +33,8 @@ export const configModel = defineModel({
     return {
       state,
       commands: {
-        writeForeign: () =>
-          ctx.config.update({ ...config, category: 'alice.foreign' }, [
-            { op: 'set', path: ['isOn'], value: true },
-          ]),
+        writeCoreConfig: () =>
+          ctx.config.update(generalConfig, [{ op: 'set', path: [CORE_KEY], value: CORE_VALUE }]),
         set: async ({ isOn }, { getState, setState }) => {
           try {
             await ctx.config.update(config, [{ op: 'set', path: [TOGGLE_KEY], value: isOn }]);

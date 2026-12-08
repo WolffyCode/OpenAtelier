@@ -168,7 +168,9 @@ test('插件设置开关落盘，重开读回，手改文件同步到页面（01
   expect(await page.evaluate(() => globalThis.openatelierTest?.errors())).toEqual([]);
 });
 
-test('插件配置组件不能写另一插件的分类，host 不产生越权文件', async ({ page }) => {
+test('第三方插件的配置组件不能写核心分类：被拒，general.json 原样不动', async ({ page }) => {
+  const generalText = '{\n  // 第三方插件改不了\n}\n';
+  await writeConfigFile(host, 'general', generalText);
   await connectHost(page, host);
   await openConfigCard(page);
   const code = await page.evaluate(async () => {
@@ -181,14 +183,12 @@ test('插件配置组件不能写另一插件的分类，host 不产生越权文
       throw new Error('没有配置夹具页签');
     }
     try {
-      await hook.dispatchTab(tab.id, 'writeForeign', {});
+      await hook.dispatchTab(tab.id, 'writeCoreConfig', {});
       return 'allowed';
     } catch (error) {
       return error instanceof Error && 'code' in error ? error.code : 'unexpected-error';
     }
   });
   expect(code).toBe('PERMISSION_DENIED');
-  await expect(readFile(configFileOf(host, 'alice.foreign'), 'utf8')).rejects.toMatchObject({
-    code: 'ENOENT',
-  });
+  expect(await readFile(configFileOf(host, 'general'), 'utf8')).toBe(generalText);
 });
