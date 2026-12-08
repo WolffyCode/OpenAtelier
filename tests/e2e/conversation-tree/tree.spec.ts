@@ -922,6 +922,58 @@ test('项目的「拷贝路径」经模型写进项目路径；浏览器不让�
   await expect(notice).toHaveCount(0);
 });
 
+test('只读窗口里：点一行选中、收起展开、方向键走、搜索都能用；新对话、加项目、打开对话、置顶被拒，报只读（需求 0123）', async ({
+  page,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'read-only'));
+  const agent = await putConversation(fakeHost, project, { title: '只读里看的' });
+  await workbench.flushStorage();
+  // 同一张画布在第一个窗口编辑着，第二个窗口是只读的
+  const other = new TreePage(await page.context().newPage());
+  try {
+    await other.open();
+    await other.connect(fakeHost);
+    const readOnlyTree = { ...tree, card: other.card(tree.cardId) };
+    const projectRow = other.row(readOnlyTree, projectKeyOf(project));
+    const conversationKey = conversationKeyOf(project.hostId, agent.id);
+    const conversationRow = other.row(readOnlyTree, conversationKey);
+    await expect(conversationRow).toBeVisible();
+
+    await projectRow.click(WITHOUT_SCROLLING);
+    await expect(projectRow).toHaveAttribute('aria-selected', 'true');
+    await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
+    await expect(conversationRow).toHaveCount(0);
+    await other.page.keyboard.press('ArrowRight');
+    await expect(projectRow).toHaveAttribute('aria-expanded', 'true');
+    await other.page.keyboard.press('ArrowDown');
+    await expect(conversationRow).toHaveAttribute('aria-selected', 'true');
+    await other.page.keyboard.press('Meta+F');
+    const box = readOnlyTree.card.getByRole('searchbox');
+    await expect(box).toBeFocused();
+    await other.page.keyboard.type('只读');
+    await expect(readOnlyTree.card.getByRole('option')).toHaveText([/只读里看的/]);
+    await other.page.keyboard.press('Escape');
+    await other.page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+
+    const ref = { hostId: project.hostId, agentId: agent.id };
+    const rejected = [
+      other.dispatchTab(tree.tabId, 'newConversation', {}),
+      other.dispatchTab(tree.tabId, 'addProject', { path: project.path }),
+      other.dispatchTab(tree.tabId, 'openConversation', ref),
+      other.dispatchTab(tree.tabId, 'setPinned', { ...ref, isPinned: true }),
+    ];
+    for (const attempt of rejected) {
+      await expect(attempt).rejects.toThrow(/只读/);
+    }
+    expect(await other.chatTabs()).toEqual([]);
+  } finally {
+    await other.page.close();
+  }
+});
+
 test('分叉成新对话…：在对话卡里开出带着这段历史的新草稿，在同一个目录', async ({ page }) => {
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
