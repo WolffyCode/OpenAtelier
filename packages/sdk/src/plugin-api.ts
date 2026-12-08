@@ -42,9 +42,10 @@ const CLIENT: readonly PluginSide[] = ['client'];
 const HOST: readonly PluginSide[] = ['host'];
 
 /**
- * 插件能 `inject` 的服务，唯一出处。只追加：加一项就把 {@link PLUGIN_API_LEVEL} 加一，`since` 写新级别；不删不改，
- * 真要删改照接口级别的规矩走。加载器和合规检查都读它：`inject` 了表外的名字是写错了；表里有、本机没提供的，插件等着、
- * 状态写「等待服务」。可选的服务用 cordis 的可选注入（`{ 名字: { required: false } }`），插件自己判断有没有。
+ * 插件能 `inject` 的服务，唯一出处。只追加：加一项照 {@link PLUGIN_API_LEVEL} 的规矩定级别，`since` 写加完以后的
+ * 级别；不删不改，真要删改照接口级别的规矩走。加载器和合规检查都读它：`inject` 了表外的名字是写错了；表里有、
+ * 本机没提供的，插件等着、状态写「等待服务」。可选的服务用 cordis 的可选注入（`{ 名字: { required: false } }`），
+ * 插件自己判断有没有。
  */
 export const PLUGIN_SERVICES = {
   components: {

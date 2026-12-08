@@ -28,7 +28,7 @@
 
 ## 验收标准
 
-- [x] `sdk` 的 `ChatSessionInfo` 多一项必填的 `homePath: string | null`：对话所在 host 的主目录，还没取到时为 `null`。agent对话框交给渲染器和输入区控件的 session 里带着它。
+- [x] `sdk` 的 `ChatSessionInfo` 多一项必填的 `homePath: string | null`：对话所在 host 的主目录，不知道时为 `null`（还没取到或取不到）。agent对话框交给渲染器和输入区控件的 session 里带着它。
 - [x] `sdk` 导出 `shortPathOf(path, { cwd, homePath })`，只返回短的写法，完整路径由调用方自己留着：
   - 在对话目录里写相对路径，就是对话目录本身写 `.`；
   - 不在对话目录里、在主目录下写 `~` 加后面那段，就是主目录本身写 `~`；
@@ -51,7 +51,7 @@
 /** 渲染器和输入区控件能看到的对话信息，只读。 */
 export interface ChatSessionInfo {
   // …原有的 hostId、agentId、cli、model、cwd、isDraft
-  /** 对话所在 host 的主目录，路径缩成 `~/…` 时用（`shortPathOf`）；还没取到时为 `null`。 */
+  /** 对话所在 host 的主目录，路径缩成 `~/…` 时用（`shortPathOf`）；不知道时为 `null`（还没取到或取不到）。 */
   readonly homePath: string | null;
 }
 
@@ -70,7 +70,7 @@ export function shortPathOf(path: string, bases: PathBases): string;
 - 先认对话目录、再认主目录：对话目录一般在主目录下面，先认主目录的话，对话目录里的文件都会写成长长的 `~/…`。
 - 根目录判法：去掉末尾的分隔符以后一个分隔符都不剩的（`/`、`C:\`）。拿根目录缩，所有绝对路径都会写成看着像相对路径的样子。
 - 只按字符串认：不认大小写、不解析 `..`、不跟符号链接，中间连着几个分隔符、`/` 和 `\` 混着用的不先规整，这些都是认不出来、原样写；路径是 agent 和文件服务报来的原样，缩短只是显示上的事。`\` 在哪台 host 上都当分隔符，Mac 上名字里带 `\` 的（很少见）会被拆开、可能缩错，函数注释里写明了。
-- **插件接口级别这次不加一**：新加的导出和字段照 `plugin-api.ts` 的规矩本该把 `PLUGIN_API_LEVEL` 加一，可 0110 以后追加的导出都没加，现在还是 1。定下来：第一次合到 beta 之前冻结在 1、追加也不加——那之前没有按级别装的外置插件，加一只会逼着每个出厂插件一起改 `engines.api`，什么也挡不住；合 beta 前把级别定下来，从那以后照规矩加。写进了 `plugin-api.ts` 的注释、需求 0106 和 `docs/development.md`「分支和发布」。
+- **插件接口级别这次没加一**：这一份定下第一次合到 beta 之前冻结在 1，原因和以后的规矩写在 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释里；`docs/plugins.md`、需求 0106 引用它，`docs/development.md`「分支和发布」留合 beta 前定级别这一步。
 
 ### 考虑过、没选的
 

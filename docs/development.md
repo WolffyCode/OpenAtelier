@@ -117,7 +117,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 不直接在这三个分支上提交。需求分支合回 `alpha` 由做需求的人或 agent 自己完成；合到 `beta`、`release` 只在维护者说了之后做：要试用时把 `alpha` 合并到 `beta`，在 `beta` 上打包；试用通过后把 `beta` 合并到 `release`。在 `beta` 上发现的问题，同样从 `alpha` 拉 `fix/` 分支修，合进 `alpha` 之后再带到 `beta`。
 
-第一次合到 `beta` 之前，把插件接口级别定下来：在那之前 `sdk` 的 `PLUGIN_API_LEVEL` 冻结在 1，追加导出也不加一（还没有外置插件，加了只会逼着出厂插件一起改 `engines.api`）；合进 `beta` 以后照 `plugin-api.ts` 注释里的规矩加。
+第一次合到 `beta` 之前，把插件接口级别定下来（规矩见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释）。
 
 合到 `beta` 之前，在机器空闲时跑一次 `pnpm check:all`（全部检查，含 WebKit 端到端和 Mac 客户端）和 `pnpm test:perf`（画布帧率和文件服务的性能基准，见 [testing.md](testing.md#性能测试)），把量到的数写进这次带进 `beta` 的需求文档的验收记录；没过就先不合。
 
