@@ -107,6 +107,22 @@ describe('各个文件夹的文件清单', () => {
     expect(stopped.toSorted()).toEqual(roots.toSorted());
   });
 
+  test('放掉的清单连同还没到点的对账一起取消，不留等着的定时器（需求 0121）', async () => {
+    const { timers, stopped, names } = setUp();
+    const roots = await Promise.all(
+      Array.from({ length: MAX_INDEXES + 1 }, (_unused, index) =>
+        folderWith(`g${String(index)}.ts`),
+      ),
+    );
+    for (const [index, root] of roots.entries()) {
+      timers.advance(1);
+      await names(root, `g${String(index)}`);
+    }
+    expect(stopped).toEqual([roots[0]]);
+    // 留着的每份清单各有「10 分钟没人找」和「到点对账」两个，放掉的那份一个不剩
+    expect(timers.pendingCount()).toBe(MAX_INDEXES * 2);
+  });
+
   test('文件夹不存在、是文件回 NOT_FOUND，相对路径 INVALID_INPUT', async () => {
     const { indexes } = setUp();
     const root = await folderWith('only.ts');
