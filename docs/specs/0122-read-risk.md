@@ -210,4 +210,4 @@
 
 **对账**（合并后 `vitest run <目录>`）：`packages/client-core` 693 条、`plugins/files` 119 条、`plugins/file-picker` 295 条，跟合并前一样（`alpha` 在这三处只改了 `shortcut-catalog.test.ts` 的写法，没加减用例）；`packages/workbench` 383、`plugins/settings` 198、`packages/testkit` 90 条；`plugins/agent-tree` 113 条、`plugins/chat/src/client` 231 条，跟 0123、0124 验收记录里的数一样（换帮手不改条数）。都过。
 
-**跑过的检查**：合并提交、换帮手的提交各单独过了 `pnpm typecheck` 和对应的单测。端到端（Chromium）：这一份自己的 `tests/e2e/storage`、`platform-clipboard.spec.ts`、`canvas-shell/rail.spec.ts` 42 条全过；因为切页签等命令改标了 `read`，对话树 `tests/e2e/conversation-tree`（34 条）、对话卡 `plugins/chat/e2e`（11 条）也跑了，45 条全过。最终 HEAD 上 `pnpm check:quick` 的结果写在交付回报里。没跑 WebKit 端到端、Mac 客户端、整套 `check:merge`，留给门槛。
+**跑过的检查**：合并提交、换帮手的提交各单独过了 `pnpm typecheck` 和对应的单测。端到端（Chromium）：这一份自己的 `tests/e2e/storage`、`platform-clipboard.spec.ts`、`canvas-shell/rail.spec.ts` 42 条全过；因为切页签等命令改标了 `read`，对话树 `tests/e2e/conversation-tree`（34 条）、对话卡 `plugins/chat/e2e`（11 条）也跑了，45 条全过。`pnpm check:quick` 在 5922a0d 上：12 项静态检查全过；单测 4034 条挂 1 条，是已转缺陷单的偶发 `apps/host/src/config-service.test.ts`「停用 reset 订阅且文件保留……」（真实进程，30 秒超时），这个文件单独连跑三遍都过（8 条）。最终 HEAD 上 `pnpm check:quick` 的结果写在交付回报里。没跑 WebKit 端到端、Mac 客户端、整套 `check:merge`，留给门槛。
