@@ -11,6 +11,7 @@
   "plugins/chat-renderers/src/client/views/plan.module.css": 5,
   "plugins/chat-renderers/src/client/views/request.module.css": 30,
   "plugins/chat-renderers/src/client/views/views.module.css": 36,
+  "plugins/chat/src/client/views/subagent-card.tsx": 6,
   "plugins/file-picker/src/client/views/picker.module.css": 121,
   "plugins/files/src/client/views/files.module.css": 22
 }

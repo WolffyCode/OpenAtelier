@@ -18,16 +18,9 @@ const BATCH_ICON = 'git-fork';
 const CHEVRON = 'chevron-right';
 const ICON_SIZE = 13;
 const INDENT = 18;
-// 每条分出去的线一个颜色，按顶层的先后取，它自己起的跟它同色。这是一组按序号区分的颜色，该用需求 0143 的
-// 图表系列色 chart-1～chart-6；0143 合进来之前先留着原来的值
-const LANE_COLORS = [
-  '#61afef', // style-tokens: 等 0143 换成 chart-1
-  '#c678dd', // style-tokens: 等 0143 换成 chart-2
-  '#e5c07b', // style-tokens: 等 0143 换成 chart-3
-  '#98c379', // style-tokens: 等 0143 换成 chart-4
-  '#56b6c2', // style-tokens: 等 0143 换成 chart-5
-  '#d19a66', // style-tokens: 等 0143 换成 chart-6
-];
+// 每条分出去的线一个颜色，按顶层的先后取，它自己起的跟它同色。这是一组按序号区分的颜色，等需求 0143 的
+// 图表系列色合进来换成 chart-1～chart-6；在那之前先留着原来的值，记在写死颜色的基线表里
+const LANE_COLORS = ['#61afef', '#c678dd', '#e5c07b', '#98c379', '#56b6c2', '#d19a66'];
 // 从主线往下，拐个弯接到这一行的中间
 const BRANCH_PATH = 'M9 0V10Q9 20 19 20H27';
 const BRANCH_VIEW_BOX = '0 0 26 40';

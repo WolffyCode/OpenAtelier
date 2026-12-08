@@ -1,6 +1,11 @@
 /* 输入区的弹层和多栏选择器：安静的底，选中只是浅浅一层，主角是连着选中项的细线 */
 
 .popover {
+  /* 列表默认放六行（一行是行高令牌加 4px），搜索框一行高；字号变了跟着变 */
+  --list-height: calc(6 * (var(--oa-row) + 4px) + 2px);
+  --search-height: calc(var(--oa-row) + 1px);
+  --search-gap: 7px;
+
   position: fixed;
   inset: auto;
   margin: 0;
@@ -58,10 +63,12 @@
 }
 
 .search {
+  box-sizing: border-box;
   width: 100%;
-  margin: 0 0 7px;
-  padding: 5px 10px;
-  border: 1px solid var(--oa-wash-2);
+  height: var(--search-height);
+  margin: 0 0 var(--search-gap);
+  padding: 0 10px;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--oa-shade) 60%, transparent);
   font-size: var(--oa-text-sm);
@@ -70,11 +77,12 @@
 /* 滚动条有溢出就淡淡地在，看着约 3px；上下还有内容的那一边渐隐 */
 .list {
   position: relative;
-  height: var(--list-height, 206px);
+  height: var(--list-height);
   margin: 0 -4px;
   padding: 0 4px;
   overflow: hidden auto;
   overscroll-behavior: contain;
+  /* --mask-solid 定义在 agent对话框的根 .chat 上（chat.module.css），弹层在它里面，继承得到 */
   mask: linear-gradient(
     transparent,
     var(--mask-solid) var(--fade-top),
@@ -83,9 +91,9 @@
   );
 }
 
-/* 扣掉搜索框（连下边距）占的高度：默认界面字号下 38px，字号变了跟着行高变 */
+/* 扣掉搜索框和它下面的空 */
 .search + .list {
-  height: calc(var(--list-height, 206px) - var(--oa-row) - 8px);
+  height: calc(var(--list-height) - var(--search-height) - var(--search-gap));
 }
 
 .list::-webkit-scrollbar {
@@ -323,7 +331,7 @@
 }
 
 .placeColumns {
-  --list-height: 214px;
+  --list-height: calc(6 * (var(--oa-row) + 4px) + 10px);
 
   grid-template-columns: 158px 250px;
 }
