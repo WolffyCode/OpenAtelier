@@ -1,7 +1,7 @@
 // 文件服务的性能基准（需求 0031）：在进程内的 host 上经协议帧量 fs.list、fs.watchDir，时间从发请求算到收到回复，
 // 事件循环的阻塞就是 host 自己的。要独占机器，不进 pnpm test 和任何门禁：pnpm test:perf 在机器空闲时跑，
 // 量到的数记在每条用例的注解里（输出里看得到），抄进需求文档的验收记录。
-import { rm, writeFile } from 'node:fs/promises';
+import { readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { setFlagsFromString } from 'node:v8';
@@ -40,6 +40,11 @@ const FIND_ROUNDS = 5;
 // 对账要是挡查询（整份重建期间查询等它），10 万项上这一次就要 200 毫秒以上
 const AFTER_BUILD_WINDOW_MS = 1500;
 const AFTER_BUILD_SLOWEST_MS = 150;
+// 首次结果不超过「同一棵树直接递归列一遍」的这么多倍。实测（负载 4～8，30 万项）：不对账 0.46～0.52 倍，
+// 现在的做法（首份建好再开建对账那份）0.37～0.47 倍，对账挡着首份的写法（第一批）0.87～0.95 倍；
+// 两边在同一个进程、同一块盘上量，机器忙闲一起变
+const FIRST_RESULT_SCAN_RATIO = 0.75;
+const SCAN_RUNS = 2;
 const FULL_INDEX_FOLDERS = 299;
 const BYTES_PER_MB = 1_048_576;
 const FOLDER_NUMBER_WIDTH = 2;
@@ -270,13 +275,21 @@ test(
 );
 
 test.for([INDEX_FOLDERS, FULL_INDEX_FOLDERS])(
-  `%i 个文件夹各 1000 个文件：建好以后头 ${AFTER_BUILD_WINDOW_MS} 毫秒（跨过开监听后的对账）连着查，最慢一次 ≤ ${AFTER_BUILD_SLOWEST_MS} 毫秒（需求 0121）`,
+  `%i 个文件夹各 1000 个文件：首次结果 ≤ 直接列一遍的 ${FIRST_RESULT_SCAN_RATIO} 倍，建好以后头 ${AFTER_BUILD_WINDOW_MS} 毫秒（跨过开监听后的对账）连着查，最慢一次 ≤ ${AFTER_BUILD_SLOWEST_MS} 毫秒（需求 0121）`,
   { timeout: SETUP_TIMEOUT_MS },
   async (folders, { annotate }) => {
     const root = join(host.userHome, `after-build-${String(folders)}`);
     // 几十万个文件留到最后由 host 收尾时一起删，会超过收尾的时限：量完就删掉这一棵
     try {
       await fillIndexedTree(root, folders);
+      // 同一棵树直接列一遍要多久：首次结果跟它比，机器忙闲两边一起变。单列一遍上下差四成，列两遍取快的
+      const scans: number[] = [];
+      for (let scan = 0; scan < SCAN_RUNS; scan += 1) {
+        const scanStart = performance.now();
+        await readdir(root, { recursive: true });
+        scans.push(performance.now() - scanStart);
+      }
+      const scanMs = Math.min(...scans);
       const buildStart = performance.now();
       outputOf(await fs.request('findFiles', { root, query: 'file-0' }), foundSchema);
       const builtAt = performance.now();
@@ -295,9 +308,10 @@ test.for([INDEX_FOLDERS, FULL_INDEX_FOLDERS])(
         round += 1;
       }
       await annotate(
-        `${String(folders)} 个文件夹各 1000 个文件：首次结果 ${rounded(builtAt - buildStart)} ms；之后 ${AFTER_BUILD_WINDOW_MS} ms 内查询：${describeSamples(samples)}，最慢那次从建好后第 ${rounded(slowestAt)} ms 开始`,
+        `${String(folders)} 个文件夹各 1000 个文件：首次结果 ${rounded(builtAt - buildStart)} ms（直接列一遍 ${rounded(scanMs)} ms，${rounded((builtAt - buildStart) / scanMs)} 倍）；之后 ${AFTER_BUILD_WINDOW_MS} ms 内查询：${describeSamples(samples)}，最慢那次从建好后第 ${rounded(slowestAt)} ms 开始`,
         ANNOTATION_TYPE,
       );
+      expect(builtAt - buildStart).toBeLessThanOrEqual(FIRST_RESULT_SCAN_RATIO * scanMs);
       expect(Math.max(...samples)).toBeLessThanOrEqual(AFTER_BUILD_SLOWEST_MS);
     } finally {
       await rm(root, { recursive: true, force: true });
