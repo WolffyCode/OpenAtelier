@@ -45,7 +45,7 @@ const chat = defineComponent({
   },
   accepts: [AGENT_SCENE],
   // 分叉出来的新对话出厂默认进同一张固定住的卡（一次一个新页签）；⌥ 点是在旁边新开一张
-  opens: { [AGENT_SCENE]: { target: 'bound' } },
+  opens: { [AGENT_SCENE]: { target: 'bound', title: chatMessages.ref('forkScene') } },
   // 「排队」要输入框里现在的字，「选模型」开的是控件自己的弹层，都交给视图（chat-composer、model-picker）
   shortcuts: [
     { id: 'queue', title: chatMessages.ref('shortcutQueue'), keys: QUEUE_SHORTCUT_KEYS },
@@ -56,7 +56,12 @@ const chat = defineComponent({
     },
   ],
   menus: [
-    { id: 'rename', title: chatMessages.ref('rename'), command: 'startRename', input: {} },
+    {
+      id: 'rename',
+      title: chatMessages.ref('renameConversation'),
+      command: 'startRename',
+      input: {},
+    },
     { id: 'reload', title: chatMessages.ref('reload'), command: 'reload', input: {} },
     { id: 'archive', title: chatMessages.ref('archive'), command: 'archive', input: {} },
   ],

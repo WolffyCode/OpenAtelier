@@ -255,8 +255,8 @@ test('右键菜单：重命名改标题、重新加载不丢记录、归档后�
   await connectHost(page, bed.host);
   const { cardId } = await openChat(page, conversation);
   await expect(page.getByText('menu ready')).toBeVisible();
-  await cardMenu(page, cardId, '重命名');
-  const renameBox = page.getByRole('textbox', { name: '重命名' });
+  await cardMenu(page, cardId, '重命名对话…');
+  const renameBox = page.getByRole('textbox', { name: '对话的名字' });
   await expect(renameBox).toBeFocused();
   await page.keyboard.insertText('登录页不闪了');
   await page.keyboard.press('Enter');
