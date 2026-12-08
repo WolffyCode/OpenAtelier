@@ -116,7 +116,7 @@ export class FakeEnginePort implements EnginePort {
   private workspaceListener: WorkspaceListListener | undefined;
 
   addWorkspace(id: string, path: string): EngineWorkspace {
-    const workspace = { id, workspaceDirectory: path, name: path.split('/').at(-1) ?? path };
+    const workspace = { id, workspaceDirectory: path, title: null };
     this.workspaces.set(id, workspace);
     this.workspaceListener?.upsert(workspace);
     return workspace;

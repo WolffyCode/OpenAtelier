@@ -1048,6 +1048,35 @@ describe('找目录里的文件', () => {
   });
 });
 
+describe('目录的名字', () => {
+  test('git 仓库的目录也叫目录名，不叫引擎起的当前分支名', async () => {
+    const directory = join(environment.root, 'named-project');
+    await mkdir(directory);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: directory });
+    git('init', '--quiet', '--initial-branch', 'feature-x');
+    git(
+      '-c',
+      'user.name=tester',
+      '-c',
+      'user.email=tester@example.invalid',
+      'commit',
+      '--allow-empty',
+      '--quiet',
+      '-m',
+      'init',
+    );
+    // 引擎这边：没起过名的工作区 title 是 null，name 是它按分支推出来的
+    const { workspace } = await engine.client.openProject(directory);
+    expect(workspace).toMatchObject({ name: 'feature-x', title: null });
+
+    const opened = await session.openWorkspace(directory);
+    expect(opened.name).toBe('named-project');
+    await vi.waitFor(() => {
+      expect(session.workspaces.get(opened.id)?.name).toBe('named-project');
+    }, LIVE_CATCH_UP);
+  });
+});
+
 describe('私有目录', () => {
   test('不带目录建对话，重放同一个请求：只有一个私有目录、一个目录（private）、一个对话、一条用户消息', async () => {
     const agentId = randomUUID();

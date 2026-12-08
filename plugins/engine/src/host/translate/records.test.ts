@@ -2,7 +2,12 @@ import { readFileSync } from 'node:fs';
 import { agentSchema, providerInfoSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { toChatItem, toToolDetail } from './chat-item.ts';
-import { engineAgentSchema, engineProviderSchema, type EngineItem } from './engine-shapes.ts';
+import {
+  engineAgentSchema,
+  engineProviderSchema,
+  engineWorkspaceSchema,
+  type EngineItem,
+} from './engine-shapes.ts';
 import {
   toAgent,
   toBackgroundWorkItem,
@@ -205,13 +210,25 @@ describe('按白名单翻引擎的回复', () => {
 
   test('工作区只留 id、路径、名字，加上调用方算好的种类', () => {
     expect(
-      toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', name: 'project' }, 'project'),
+      toWorkspace({ id: 'wks_1', workspaceDirectory: '/tmp/project', title: null }, 'project'),
     ).toEqual({
       id: 'wks_1',
       path: '/tmp/project',
       name: 'project',
       kind: 'project',
     });
+  });
+
+  test('工作区的名字是目录名，引擎给 git 仓库起的分支名不用；用户自己起过名的照用；根目录用整条路径', () => {
+    const onBranch = engineWorkspaceSchema.parse({
+      id: 'wks_1',
+      workspaceDirectory: '/data/tester/project',
+      name: 'main',
+      title: null,
+    });
+    expect(toWorkspace(onBranch, 'project').name).toBe('project');
+    expect(toWorkspace({ ...onBranch, title: '我的项目' }, 'project').name).toBe('我的项目');
+    expect(toWorkspace({ ...onBranch, workspaceDirectory: '/' }, 'project').name).toBe('/');
   });
 });
 
