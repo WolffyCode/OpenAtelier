@@ -112,6 +112,15 @@ describe('工具调用', () => {
     await expect.element(page.getByText('more')).toBeVisible();
   });
 
+  test('那一行的文件按对话目录、主目录缩短：目录里写相对路径，主目录下写 ~/…', async () => {
+    const edit = { type: 'edit' as const, oldString: 'x', newString: 'y' };
+    renderItem(toolItem({ ...edit, filePath: '/repo/src/a.ts' }));
+    renderItem({ ...toolItem({ ...edit, filePath: '/data/tester/notes.md' }), id: 'seq:3' });
+
+    await expect.element(page.getByText('src/a.ts', { exact: true })).toBeVisible();
+    await expect.element(page.getByText('~/notes.md', { exact: true })).toBeVisible();
+  });
+
   test('只给了改前改后也能拼出 diff', async () => {
     renderItem(toolItem({ type: 'edit', filePath: 'b.ts', oldString: 'x', newString: 'y' }), {
       isExpanded: true,
@@ -131,6 +140,20 @@ describe('工具调用', () => {
     await expect.element(page.getByText('· 失败')).toBeVisible();
     await expect.element(page.getByText('超时', { exact: true })).toBeVisible();
     expect(document.querySelectorAll('[class*="spinner"]')).toHaveLength(1);
+  });
+
+  test('命令那一行里的路径按对话目录、主目录缩短，停上去看原来的第一行', async () => {
+    const command = 'ls -la /repo && cat /data/tester/a.txt';
+    renderItem({
+      ...BASE,
+      id: 'seq:ls',
+      kind: 'tool.shell',
+      data: toolData('Bash', { type: 'shell', command, output: '', exitCode: 0 }),
+    });
+
+    await expect
+      .element(page.getByText('ls -la . && cat ~/a.txt', { exact: true }))
+      .toHaveAttribute('title', command);
   });
 
   test('读、搜、取、子 agent、认不出的工具都有一行', async () => {
@@ -302,12 +325,38 @@ describe('待处理请求', () => {
     });
 
     await expect.element(page.getByText('要运行命令')).toBeVisible();
-    await expect.element(page.getByText('在 /repo 里')).toBeVisible();
+    await expect.element(page.getByText('在 repo 里')).toHaveAttribute('title', '/repo');
     await expect.element(page.getByText('rm -rf dist')).toBeVisible();
     await page.getByRole('button', { name: '允许一次' }).click();
     await page.getByRole('button', { name: '拒绝' }).click();
     expect(actions.approve).toHaveBeenCalledWith();
     expect(actions.deny).toHaveBeenCalledWith();
+  });
+
+  test('权限卡里的路径相对对话目录写，目录只在卡头写一遍；缩短了的停上去看完整路径', async () => {
+    renderRequest({
+      id: 'p-shell',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command: 'echo card >> /repo/shot.txt' },
+    });
+    renderRequest({
+      id: 'p-write',
+      provider: 'claude',
+      name: 'Write',
+      kind: 'tool',
+      detail: { type: 'write', filePath: '/data/tester/notes.md', content: '笔记' },
+    });
+
+    await expect.element(page.getByText('echo card >> shot.txt')).toBeVisible();
+    await expect
+      .element(page.getByText('shot.txt', { exact: true }))
+      .toHaveAttribute('title', '/repo/shot.txt');
+    await expect
+      .element(page.getByText('~/notes.md', { exact: true }))
+      .toHaveAttribute('title', '/data/tester/notes.md');
+    expect(document.body.textContent).not.toContain('/repo/');
   });
 
   test('请求自带按钮时照它的：允许带上按钮 id，拒绝的就拒绝', async () => {

@@ -1,7 +1,14 @@
-import { formatMessage, type PermissionRequest, type ToolDetail } from '@openatelier/sdk';
+import {
+  formatMessage,
+  shortPathOf,
+  type PathBases,
+  type PermissionRequest,
+  type ToolDetail,
+} from '@openatelier/sdk';
 import { diffOfEdit, UnifiedDiff, useText, type PendingRequestViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { messages, type MessageText as Text } from '../../../i18n/messages.ts';
+import { commandPartsOf, folderNameOf } from '../models/command-paths.ts';
 import { OutputBlock } from './output-block.tsx';
 import { FilePeek } from './file-peek.tsx';
 import { RequestButtons } from './request-buttons.tsx';
@@ -28,15 +35,42 @@ function titleOf(request: PermissionRequest, text: Text): string {
   return known ?? formatMessage(text.permissionTitle, { tool: request.name });
 }
 
+// 命令原文：缩短了的路径虚线下划，停上去看完整路径
+function CommandText(props: { readonly command: string; readonly bases: PathBases }): ReactNode {
+  const parts = commandPartsOf(props.command, props.bases);
+  return (
+    <pre className={styles.command}>
+      {parts.map((part, index) =>
+        part.fullPath === null ? (
+          part.text
+        ) : (
+          <span key={index} className={styles.shortPath} title={part.fullPath}>
+            {part.text}
+          </span>
+        ),
+      )}
+    </pre>
+  );
+}
+
+// 要改、要写的文件：对话目录里写相对路径，停上去看完整路径
+function FilePath(props: { readonly path: string; readonly bases: PathBases }): ReactNode {
+  return (
+    <div className={styles.path} title={props.path}>
+      {shortPathOf(props.path, props.bases)}
+    </div>
+  );
+}
+
 // 请求要执行的那次调用能直接看懂的几种：命令原文、改动的 diff、要写的文件；别的返回 null
-function previewOf(detail: ToolDetail | undefined): ReactNode {
+function previewOf(detail: ToolDetail | undefined, bases: PathBases): ReactNode {
   if (detail?.type === 'shell') {
-    return <pre className={styles.command}>{detail.command}</pre>;
+    return <CommandText command={detail.command} bases={bases} />;
   }
   if (detail?.type === 'edit') {
     return (
       <>
-        <div className={styles.path}>{detail.filePath}</div>
+        <FilePath path={detail.filePath} bases={bases} />
         <UnifiedDiff diff={diffOfEdit(detail)} filePath={detail.filePath} />
       </>
     );
@@ -44,7 +78,7 @@ function previewOf(detail: ToolDetail | undefined): ReactNode {
   if (detail?.type === 'write') {
     return (
       <>
-        <div className={styles.path}>{detail.filePath}</div>
+        <FilePath path={detail.filePath} bases={bases} />
         <FilePeek path={detail.filePath} content={detail.content ?? ''} firstLine={1} />
       </>
     );
@@ -53,9 +87,12 @@ function previewOf(detail: ToolDetail | undefined): ReactNode {
 }
 
 // 能直接看懂的先放原文，再写它为什么要做
-function RequestBody(props: { readonly request: PermissionRequest }): ReactNode {
+function RequestBody(props: {
+  readonly request: PermissionRequest;
+  readonly bases: PathBases;
+}): ReactNode {
   const { detail, input, description } = props.request;
-  const preview = previewOf(detail);
+  const preview = previewOf(detail, props.bases);
   if (preview !== null || description !== undefined) {
     return (
       <>
@@ -70,7 +107,10 @@ function RequestBody(props: { readonly request: PermissionRequest }): ReactNode 
   return <OutputBlock>{JSON.stringify(input, null, JSON_INDENT)}</OutputBlock>;
 }
 
-/** 权限（也用在切模式和别的请求上）：要做什么、在哪个目录、原文；拒绝、允许。 */
+/**
+ * 权限（也用在切模式和别的请求上）：要做什么、在哪个目录、原文；拒绝、允许。目录只写名字，下面的路径都相对它写，
+ * 同一个目录不写两遍；完整路径停上去看。
+ */
 export function PermissionRequestView(props: PendingRequestViewProps): ReactNode {
   const text = useText(messages);
   const { request, session, actions } = props;
@@ -79,7 +119,8 @@ export function PermissionRequestView(props: PendingRequestViewProps): ReactNode
     <RequestCard
       icon={request.detail?.type === 'shell' ? COMMAND_ICON : SHIELD_ICON}
       title={titleOf(request, text)}
-      note={cwd === null ? undefined : formatMessage(text.permissionIn, { cwd })}
+      note={cwd === null ? undefined : formatMessage(text.permissionIn, { cwd: folderNameOf(cwd) })}
+      noteTitle={cwd ?? undefined}
       buttons={
         <RequestButtons
           request={request}
@@ -88,7 +129,7 @@ export function PermissionRequestView(props: PendingRequestViewProps): ReactNode
         />
       }
     >
-      <RequestBody request={request} />
+      <RequestBody request={request} bases={session} />
     </RequestCard>
   );
 }

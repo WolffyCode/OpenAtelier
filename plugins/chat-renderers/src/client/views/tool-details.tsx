@@ -1,4 +1,4 @@
-import type { JsonValue, ToolDetail } from '@openatelier/sdk';
+import type { JsonValue, PathBases, ToolDetail } from '@openatelier/sdk';
 import { diffOfEdit, Markdown, UnifiedDiff, useText } from '@openatelier/ui';
 import { useMemo, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
@@ -32,17 +32,18 @@ function ToolError(props: { readonly text: string | null }): ReactNode {
 function ShellDetail(props: {
   readonly detail: DetailOf<'shell'>;
   readonly error: JsonValue;
-  readonly cwd: string | null;
+  readonly bases: PathBases;
 }): ReactNode {
-  const { detail, error, cwd } = props;
+  const { detail, error } = props;
+  const { cwd, homePath } = props.bases;
   const { output, error: otherError } = useMemo(
     () => commandResultOf(detail, error),
     [detail, error],
   );
   const report = useMemo(() => testReportOf(output), [output]);
   const trace = useMemo(
-    () => (report === null ? stackTraceOf(output, cwd) : null),
-    [report, output, cwd],
+    () => (report === null ? stackTraceOf(output, { cwd, homePath }) : null),
+    [report, output, cwd, homePath],
   );
   return (
     <>
@@ -144,11 +145,12 @@ function OtherDetail(props: {
 export function ToolDetailView(props: {
   readonly detail: ToolDetail;
   readonly error: JsonValue;
-  readonly cwd: string | null;
+  /** 对话目录和主目录：调用栈里的路径照它们缩短。 */
+  readonly bases: PathBases;
 }): ReactNode {
-  const { detail, error, cwd } = props;
+  const { detail, error, bases } = props;
   if (detail.type === 'shell') {
-    return <ShellDetail detail={detail} error={error} cwd={cwd} />;
+    return <ShellDetail detail={detail} error={error} bases={bases} />;
   }
   return (
     <>

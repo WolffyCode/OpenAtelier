@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { stackTraceOf } from './stack-trace.ts';
 
-const CWD = '/repo';
+const BASES = { cwd: '/repo', homePath: '/data/tester' };
 const NODE_OUTPUT = `
 > node src/main.ts
 
@@ -24,8 +24,8 @@ Traceback (most recent call last):
 ValueError: 坏的值
 `;
 
-test('JavaScript：类型、那句话、每一层；自己的代码去掉工作目录，依赖和运行时标出来', () => {
-  expect(stackTraceOf(NODE_OUTPUT, CWD)).toEqual({
+test('JavaScript：类型、那句话、每一层；自己的代码写成对话目录里的相对路径，依赖和运行时标出来', () => {
+  expect(stackTraceOf(NODE_OUTPUT, BASES)).toEqual({
     type: 'TypeError',
     message: "Cannot read properties of null (reading 'animate')",
     frames: [
@@ -38,7 +38,7 @@ test('JavaScript：类型、那句话、每一层；自己的代码去掉工作�
 });
 
 test('Python：最里面的一层排最前', () => {
-  expect(stackTraceOf(PYTHON_OUTPUT, CWD)).toEqual({
+  expect(stackTraceOf(PYTHON_OUTPUT, BASES)).toEqual({
     type: 'ValueError',
     message: '坏的值',
     frames: [
@@ -50,7 +50,19 @@ test('Python：最里面的一层排最前', () => {
 });
 
 test('只有一句错误、没有调用栈的不算；普通输出认不出来', () => {
-  expect(stackTraceOf('TypeError: 坏了\n再见', CWD)).toBeNull();
-  expect(stackTraceOf('    at 10:30 开会', CWD)).toBeNull();
-  expect(stackTraceOf('', null)).toBeNull();
+  expect(stackTraceOf('TypeError: 坏了\n再见', BASES)).toBeNull();
+  expect(stackTraceOf('    at 10:30 开会', BASES)).toBeNull();
+  expect(stackTraceOf('', { cwd: null, homePath: null })).toBeNull();
+});
+
+test('对话目录外、主目录下的文件写成 ~/…，别处的原样', () => {
+  const output = [
+    'TypeError: 读不到',
+    '    at load (/data/tester/lib/load.ts:3:1)',
+    '    at main (/opt/tool/main.js:9:2)',
+  ].join('\n');
+  expect(stackTraceOf(output, BASES)?.frames.map((frame) => frame.path)).toEqual([
+    '~/lib/load.ts',
+    '/opt/tool/main.js',
+  ]);
 });
