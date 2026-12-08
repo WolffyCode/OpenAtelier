@@ -2,6 +2,7 @@ import type { CanvasId, JsonValue, TabId } from '@openatelier/sdk';
 import { z } from 'zod';
 import { canvasIdSchema, tabIdSchema } from '../ids.ts';
 import { cardStateSchema, type CardState } from '../models/canvas-state.ts';
+import { migrateRecords, type StorageSchema, type StoredRecords } from './schema.ts';
 
 /** 工作台的 IndexedDB 数据库名。每个页面来源（Mac 客户端是应用自己的数据目录）一份。 */
 export const WORKBENCH_DATABASE = 'openatelier-workbench';
@@ -243,15 +244,72 @@ const stashedWritesSchema = z.object({
   }),
 });
 
+// 暂存的改动从需求 0119 起带着存的时候的存储结构版本；那之前的没有这一项，都是第 1 版存的
+const FIRST_STORAGE_VERSION = 1;
+
+// 先只认外形，迁移之后再按现在的结构校验：旧版本的记录不一定合现在的结构
+const stashEnvelopeSchema = z.object({
+  version: z.number().int().min(FIRST_STORAGE_VERSION).optional(),
+  epoch: z.unknown(),
+  batch: z
+    .object({
+      meta: z.unknown().optional(),
+      putCanvases: z.array(z.unknown()),
+      putTabStates: z.array(z.unknown()),
+    })
+    .loose(),
+});
+
+/** 暂存的改动存下来的样子：带上存的时候的存储结构版本 `version`。各平台的存储实现在 `stash` 里用它。 */
+export function stashedRecordOf(
+  writes: { readonly epoch: number; readonly batch: WriteBatch },
+  version: number,
+): { readonly version: number; readonly epoch: number; readonly batch: WriteBatch } {
+  return { version, epoch: writes.epoch, batch: writes.batch };
+}
+
 /**
- * 读回暂存在页面会话里的改动（存成 JSON 时 `meta` 为空会被丢掉）；认不出来时返回 `undefined`。
- * 各平台的存储实现在 `readStash` 里用它。
+ * 读回暂存在页面会话里的改动（存成 JSON 时 `meta` 为空会被丢掉），按 `schema` 的迁移从存的时候的版本升上来：
+ * 写不进去的页面刷新进了新版本的程序，暂存里还是旧版本的记录（需求 0119）。比程序要的版本新、迁移抛错、
+ * 认不出来时返回 `undefined`。各平台的存储实现在 `readStash` 里用它。
  */
-export function parseStashedWrites(raw: unknown): { epoch: number; batch: WriteBatch } | undefined {
-  const parsed = stashedWritesSchema.safeParse(raw);
+export function parseStashedWrites(
+  raw: unknown,
+  schema: StorageSchema,
+): { epoch: number; batch: WriteBatch } | undefined {
+  const envelope = stashEnvelopeSchema.safeParse(raw);
+  if (!envelope.success) {
+    return undefined;
+  }
+  const { version = FIRST_STORAGE_VERSION, epoch, batch } = envelope.data;
+  if (version > schema.version) {
+    return undefined;
+  }
+  let migrated: StoredRecords;
+  try {
+    migrated = migrateRecords(
+      { meta: batch.meta, canvases: batch.putCanvases, tabStates: batch.putTabStates },
+      version,
+      schema,
+    );
+  } catch {
+    // 暂存只是尽力而为的补救：迁不过来就跟认不出一样，库里的数据不受影响
+    return undefined;
+  }
+  const parsed = stashedWritesSchema.safeParse({
+    epoch,
+    batch: {
+      ...batch,
+      meta: migrated.meta,
+      putCanvases: migrated.canvases,
+      putTabStates: migrated.tabStates,
+    },
+  });
   if (!parsed.success) {
     return undefined;
   }
-  const { epoch, batch } = parsed.data;
-  return { epoch, batch: { ...EMPTY_BATCH, ...batch, meta: batch.meta } };
+  return {
+    epoch: parsed.data.epoch,
+    batch: { ...EMPTY_BATCH, ...parsed.data.batch, meta: parsed.data.batch.meta },
+  };
 }

@@ -4,6 +4,7 @@ import {
   META_KEY,
   migrateRecords,
   parseStashedWrites,
+  stashedRecordOf,
   StorageWriteError,
   STORE_NAMES,
   type StashedWrites,
@@ -280,7 +281,8 @@ class IndexedDbStorage implements WorkbenchStorage {
   }
 
   stash(writes: StashedWrites): void {
-    sessionStorage.setItem(this.stashKey(), JSON.stringify(writes));
+    const record = stashedRecordOf(writes, this.options.schema.version);
+    sessionStorage.setItem(this.stashKey(), JSON.stringify(record));
   }
 
   readStash(): StashedWrites | undefined {
@@ -289,7 +291,7 @@ class IndexedDbStorage implements WorkbenchStorage {
       return undefined;
     }
     try {
-      return parseStashedWrites(JSON.parse(stored));
+      return parseStashedWrites(JSON.parse(stored), this.options.schema);
     } catch {
       // 暂存的不是 JSON：认不出来，跟没有一样；它只是尽力而为的补救，原始数据还在 IndexedDB 里
       return undefined;

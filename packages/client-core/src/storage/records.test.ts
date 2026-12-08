@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { canvasIdSchema, tabIdSchema } from '../ids.ts';
+import { WORKBENCH_STORAGE_SCHEMA, type StorageSchema } from './schema.ts';
 import {
   changeOf,
   EMPTY_BATCH,
   isEmptyBatch,
   mergeBatches,
   parseStashedWrites,
+  stashedRecordOf,
   type CanvasRecord,
   type TabStateRecord,
 } from './records.ts';
@@ -80,10 +82,68 @@ describe('一批改动', () => {
 
   test('暂存的改动读回来：存成 JSON 时丢掉的 meta 补成 undefined；认不出来的返回 undefined', () => {
     const stashed = { epoch: 4, batch: { ...EMPTY_BATCH, putCanvases: [canvasRecord('暂存')] } };
-    const parsed = parseStashedWrites(JSON.parse(JSON.stringify(stashed)));
+    const stored = stashedRecordOf(stashed, WORKBENCH_STORAGE_SCHEMA.version);
+    const parsed = parseStashedWrites(JSON.parse(JSON.stringify(stored)), WORKBENCH_STORAGE_SCHEMA);
     expect(parsed).toEqual(stashed);
     expect(parsed?.batch.meta).toBeUndefined();
-    expect(parseStashedWrites({ epoch: 'x' })).toBeUndefined();
-    expect(parseStashedWrites(null)).toBeUndefined();
+    expect(parseStashedWrites({ epoch: 'x' }, WORKBENCH_STORAGE_SCHEMA)).toBeUndefined();
+    expect(parseStashedWrites(null, WORKBENCH_STORAGE_SCHEMA)).toBeUndefined();
+  });
+
+  test('第 1 版的页面暂存的改动（那时不带版本号）：读回来按迁移升到现在的版本，旧 id 换成新的', () => {
+    const treeTab = {
+      id: TAB,
+      kind: 'content',
+      component: 'openatelier.agents/tree',
+      params: {},
+      bound: { 'openatelier.agents/chat': 'card_chat' },
+    };
+    const canvas = {
+      ...canvasRecord('暂存'),
+      cards: [
+        {
+          id: 'card_tree',
+          status: 'normal',
+          rect: { col: 0, row: 0, w: 6, h: 14 },
+          tabs: [treeTab],
+          activeTabId: TAB,
+        },
+      ],
+    };
+    const chatState = { ...tabRecord('字'), component: 'openatelier.agents/chat' };
+    const fromVersion1 = {
+      epoch: 4,
+      batch: { ...EMPTY_BATCH, putCanvases: [canvas], putTabStates: [chatState] },
+    };
+    const parsed = parseStashedWrites(
+      JSON.parse(JSON.stringify(fromVersion1)),
+      WORKBENCH_STORAGE_SCHEMA,
+    );
+    expect(parsed?.batch.putCanvases[0]?.cards[0]?.tabs[0]).toEqual({
+      ...treeTab,
+      component: 'openatelier.agent-tree/tree',
+      bound: { 'openatelier.core/agent': 'card_chat' },
+    });
+    expect(parsed?.batch.putTabStates[0]?.component).toBe('openatelier.chat/chat');
+    expect(parsed?.epoch).toBe(4);
+  });
+
+  test('暂存时的版本比程序要的新、迁移抛错：都当认不出来', () => {
+    const stashed = { epoch: 4, batch: { ...EMPTY_BATCH, putCanvases: [canvasRecord('暂存')] } };
+    const newer = stashedRecordOf(stashed, WORKBENCH_STORAGE_SCHEMA.version + 1);
+    expect(parseStashedWrites(newer, WORKBENCH_STORAGE_SCHEMA)).toBeUndefined();
+    const failing: StorageSchema = {
+      version: 2,
+      migrations: [
+        {
+          toVersion: 2,
+          migrate: () => {
+            throw new Error('测试注入的迁移失败');
+          },
+        },
+      ],
+    };
+    expect(parseStashedWrites(stashedRecordOf(stashed, 1), failing)).toBeUndefined();
+    expect(parseStashedWrites(stashedRecordOf(stashed, 2), failing)).toEqual(stashed);
   });
 });

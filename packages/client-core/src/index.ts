@@ -211,6 +211,7 @@ export {
   changeOf,
   META_KEY,
   parseStashedWrites,
+  stashedRecordOf,
   STORE_NAMES,
   TAB_STATES_BY_CANVAS,
   WORKBENCH_DATABASE,
