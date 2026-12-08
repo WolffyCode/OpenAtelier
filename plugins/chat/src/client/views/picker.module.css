@@ -213,12 +213,12 @@
 
 .wire {
   stroke-width: 1.7;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--oa-link) 40%, transparent));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--oa-glow-2) 40%, transparent));
   transition: d 0.3s var(--oa-ease);
 }
 
 .spark {
-  stroke: var(--oa-on-accent);
+  stroke: var(--oa-glow-spark);
   stroke-dasharray: 9 400;
   stroke-width: 1.7;
   opacity: 0.85;

@@ -1,4 +1,9 @@
-import type { ModelInstance, WorkbenchRuntime } from '@openatelier/client-core';
+import {
+  jumpFeaturesOf,
+  type JumpFeatureState,
+  type ModelInstance,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
 import type { CanvasId, FilePicker, HostConnections, TabId } from '@openatelier/sdk';
 import type { TestHook, TestOverlaysHook, TestStorageHook } from '@openatelier/testkit';
 import {
@@ -26,6 +31,17 @@ function canvasIdOf(runtime: WorkbenchRuntime, canvasId: string | undefined): Ca
 function openCanvasOf(runtime: WorkbenchRuntime, canvasId: string | undefined) {
   const id = canvasIdOf(runtime, canvasId);
   return id === null ? undefined : runtime.canvas(id);
+}
+
+function jumpFeaturesIn(
+  runtime: WorkbenchRuntime,
+  canvasId: string | undefined,
+): JumpFeatureState[] | undefined {
+  const state = openCanvasOf(runtime, canvasId)?.getState();
+  if (state === undefined) {
+    return undefined;
+  }
+  return jumpFeaturesOf(state, (componentId) => runtime.components.get(componentId)?.opens);
 }
 
 function tabIdOf(runtime: WorkbenchRuntime, tabId: string): TabId | undefined {
@@ -86,6 +102,7 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
   const hook: TestHook = {
     canvasList: () => runtime.canvasList.getState(),
     canvas: (canvasId) => openCanvasOf(runtime, canvasId)?.getState(),
+    jumpFeatures: (canvasId) => jumpFeaturesIn(runtime, canvasId),
     dispatchCanvasList: (command, input) => canvasList.dispatch(command, input),
     dispatchCanvas: async (command, input, canvasId) => {
       const canvas: ModelInstance | undefined = openCanvasOf(runtime, canvasId);

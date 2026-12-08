@@ -46,8 +46,12 @@ interface Setup {
   readonly failures?: Parameters<typeof createFakeAgents>[0]['failures'];
   readonly picked?: PickResult;
   readonly clipboard?: Clipboard;
+  /** 不给是打开测试里的那个对话。 */
+  readonly params?: Record<string, string>;
   /** 左栏的个人收藏；不给就是只有主目录。 */
   readonly favorites?: readonly Place[];
+  /** 跟另一张卡共用同一份假的共享对话数据；给了 `conversation`、`recentAgents` 就不看。 */
+  readonly conversations?: ReturnType<typeof createFakeConversations>;
 }
 
 const NOTES = workspaceSchema.parse({
@@ -59,10 +63,12 @@ const NOTES = workspaceSchema.parse({
 
 // 一张 agent对话框的模型，接上假的共享对话数据、连接、对话服务和真的渲染器登记表
 async function startChat(setup: Setup = {}) {
-  const conversations = createFakeConversations(
-    setup.conversation ?? conversationOf({ agent: agentOf() }),
-    setup.recentAgents ?? [],
-  );
+  const conversations =
+    setup.conversations ??
+    createFakeConversations(
+      setup.conversation ?? conversationOf({ agent: agentOf() }),
+      setup.recentAgents ?? [],
+    );
   const hosts = createFakeHosts(onlineConnection());
   const agents = createFakeAgents({
     listProviders: { providers: setup.providers ?? providersOf() },
@@ -70,7 +76,7 @@ async function startChat(setup: Setup = {}) {
   });
   const filePicker = createRecordingFilePicker(setup.picked ?? null);
   const recordingClipboard = createRecordingClipboard();
-  const model = await createTestModel(chatModel, PARAMS, {
+  const model = await createTestModel(chatModel, setup.params ?? PARAMS, {
     clipboard: setup.clipboard ?? recordingClipboard.clipboard,
     conversations: conversations.service,
     hosts: hosts.hosts,
@@ -88,6 +94,11 @@ async function startChat(setup: Setup = {}) {
 
 function draftConversation(): Conversation {
   return conversationOf({ phase: 'draft', draft: EMPTY_DRAFT });
+}
+
+/** 从新页签宫格里加的：params 是 {}，宫格建页签时外壳给的（需求 0127）。 */
+function startFromGrid() {
+  return startChat({ conversation: draftConversation(), params: {} });
 }
 
 describe('agent对话框的模型', () => {
@@ -267,7 +278,11 @@ describe('agent对话框的模型', () => {
     await model.dispatch('setExpanded', { key: 'tools:seq:3', isExpanded: true });
     await model.dispatch('setExpanded', { key: 'seq:2', isExpanded: true });
     await model.dispatch('setExpanded', { key: 'tools:seq:3', isExpanded: false });
-    expect(model.snapshot()).toEqual({ expandedKeys: ['seq:2'], dismissedSubagentIds: [] });
+    expect(model.snapshot()).toEqual({
+      expandedKeys: ['seq:2'],
+      dismissedSubagentIds: [],
+      gridConversation: null,
+    });
   });
 
   test('收走干完的子 agent 记在这张卡上，存下来；同一个再收不重复', async () => {
@@ -403,7 +418,61 @@ describe('正在分叉（需求 0124）', () => {
     conversations.forks.hold();
     await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
     expect(model.getState().forkingBoundaries).toEqual([BOUNDARY]);
-    expect(model.snapshot()).toEqual({ expandedKeys: [], dismissedSubagentIds: [] });
+    expect(model.snapshot()).toEqual({
+      expandedKeys: [],
+      dismissedSubagentIds: [],
+      gridConversation: null,
+    });
+  });
+});
+
+describe('从新页签宫格里加的（需求 0127）', () => {
+  test('在本机 host 上开一份新草稿，不放项目、不带 CLI（CLI 按上次用的补）；这张卡就是这份草稿，焦点要进输入框', async () => {
+    const { model, conversations } = await startFromGrid();
+    expect(conversations.createdDrafts).toEqual([{ hostId: TEST_HOST }]);
+    expect(model.getState().key).toEqual({ hostId: TEST_HOST, agentId: TEST_AGENT_ID });
+    expect(chatModel.identity?.(model.getState())).toEqual(model.getState().key);
+    expect(model.getState().isInputWanted).toBe(true);
+    expect(conversations.drafts.map((patch) => Object.keys(patch))).toEqual([['choice']]);
+  });
+
+  test('存下来的先只记草稿开在哪台 host；发出第一条、后台有了以后记上是哪个对话', async () => {
+    const { model, conversations } = await startFromGrid();
+    expect(model.snapshot()).toMatchObject({
+      gridConversation: { hostId: TEST_HOST, agentId: null },
+    });
+    conversations.push({ phase: 'creating' });
+    expect(model.snapshot()).toMatchObject({
+      gridConversation: { hostId: TEST_HOST, agentId: null },
+    });
+    conversations.push({ phase: 'live', agent: agentOf() });
+    expect(model.snapshot()).toMatchObject({
+      gridConversation: { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
+    });
+  });
+
+  test('宫格里加两次是两份各自的草稿，不共用一份', async () => {
+    const first = await startFromGrid();
+    const second = await startChat({ conversations: first.conversations, params: {} });
+    expect(first.conversations.createdDrafts).toEqual([
+      { hostId: TEST_HOST },
+      { hostId: TEST_HOST },
+    ]);
+    expect(second.model.getState().key?.hostId).toBe(TEST_HOST);
+    expect(second.model.getState().key?.agentId).not.toBe(first.model.getState().key?.agentId);
+  });
+
+  test('关掉时放掉草稿的引用：没发的草稿跟着没了', async () => {
+    const { model, conversations } = await startFromGrid();
+    await model.dispose();
+    expect(conversations.leases.every((lease) => lease.isReleased)).toBe(true);
+  });
+
+  test('从 agent对话树、分叉打开的照旧：不开草稿，存下来的不记对话', async () => {
+    const { model, conversations } = await startChat();
+    expect(conversations.createdDrafts).toEqual([]);
+    expect(model.getState().isInputWanted).toBe(false);
+    expect(model.snapshot()).toMatchObject({ gridConversation: null });
   });
 });
 

@@ -25,6 +25,7 @@ const CANVAS = {
   name: '画布 A',
   icon: 'code',
   scrollCol: 0,
+  groupCards: {},
   cards: [
     {
       id: cardIdSchema.parse('card_a'),

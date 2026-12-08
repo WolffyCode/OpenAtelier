@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { z, type PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
+import { connectHost } from '@openatelier/testkit/e2e';
 import {
-  connectHost,
   dispatchPicker,
   HOST_START_TIMEOUT_MS,
   pickerState,

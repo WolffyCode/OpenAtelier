@@ -1,6 +1,7 @@
 import type {
   CanvasListState,
   CanvasState,
+  JumpFeatureState,
   PersistenceStatus,
   QuarantineRecord,
   StorageFailureKind,
@@ -77,6 +78,11 @@ export interface TestHook {
   canvasList(): CanvasListState;
   /** 某张画布（默认当前画布）的模型状态；没打开时是 `undefined`。 */
   canvas(canvasId?: string): CanvasState | undefined;
+  /**
+   * 某张画布（默认当前画布）上每个页签的每种场景现在怎么跳、开到哪张卡，跟联动设置读的是同一份
+   * （`jumpFeaturesOf`，需求 0150）；没打开时是 `undefined`。
+   */
+  jumpFeatures(canvasId?: string): JumpFeatureState[] | undefined;
   /** 按名字调图标栏模型的命令；输入由命令的 schema 校验。 */
   dispatchCanvasList(command: string, input: unknown): Promise<unknown>;
   /** 按名字调某张画布（默认当前画布）的模型命令。 */

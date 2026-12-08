@@ -1,14 +1,17 @@
 import {
+  jumpFeaturesOf,
   rulesForChoice,
   rulesForSameCard,
-  type ContentTabState,
-  type JumpRules,
+  type CanvasState,
+  type JumpFeatureState,
+  type JumpRuleChanges,
 } from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { useMemo } from 'react';
-import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { opensLookupOf } from './link-display.ts';
 import { useLinks, type LinkRow } from './link-store.ts';
 import { scrollCardIntoView } from '../canvas/reveal-card.ts';
 
@@ -26,15 +29,10 @@ export interface LinkActions {
   readonly locateCard: (cardId: CardId) => void;
 }
 
-function contentTabOf(environment: CanvasEnvironment, tabId: TabId): ContentTabState {
-  const tab = environment.canvas
-    .getState()
-    .cards.flatMap((card) => card.tabs)
-    .find((each) => each.id === tabId);
-  if (tab?.kind !== 'content') {
-    throw new Error(`画布上没有内容页签 ${tabId}`);
-  }
-  return tab;
+// 「同一张」多选里 kind 那一行，mate 现在是不是跟它同组
+function isTogether(features: readonly JumpFeatureState[], row: LinkRow, mate: string): boolean {
+  const feature = features.find((each) => each.tabId === row.tabId && each.kind === row.kind);
+  return feature?.mates.some((each) => each.tabId === row.tabId && each.kind === mate) ?? false;
 }
 
 /** 联动设置里的操作；失败时提示「操作没成功」。 */
@@ -45,28 +43,31 @@ export function useLinkActions(): LinkActions {
   const flashCard = useLinks((state) => state.flashCard);
   return useMemo(() => {
     const { canvas } = environment;
-    const save = (tabId: TabId, edit: (tab: ContentTabState) => JumpRules): void => {
+    const opensOf = opensLookupOf(runtime);
+    const save = (edit: (state: CanvasState) => JumpRuleChanges): void => {
       try {
-        const tab = contentTabOf(environment, tabId);
-        canvas.dispatch('setJumpRules', { tabId, jump: edit(tab) }).catch(reportFailure);
+        const rules = edit(canvas.getState());
+        canvas.dispatch('setJumpRules', { rules }).catch(reportFailure);
       } catch (error) {
         reportFailure(error);
       }
     };
-    const opensOf = (tab: ContentTabState) => runtime.components.get(tab.component)?.opens ?? {};
-    const liveCardIds = () => new Set(canvas.getState().cards.map((card) => card.id));
     return {
       chooseTarget: ({ tabId, kind }, target) =>
-        save(tabId, (tab) => rulesForChoice(tab, opensOf(tab), { kind, target })),
+        save((state) => rulesForChoice(state, opensOf, { tabId, kind, target })),
       pickCard: ({ tabId, kind }, cardId) =>
-        save(tabId, (tab) =>
-          rulesForChoice(tab, opensOf(tab), { kind, target: 'existing', cardId }),
+        save((state) =>
+          rulesForChoice(state, opensOf, { tabId, kind, target: 'existing', cardId }),
         ),
-      toggleSameCard: ({ tabId, kind }, mate) =>
-        save(tabId, (tab) =>
-          rulesForSameCard(tab, opensOf(tab), { kind, mate, liveCardIds: liveCardIds() }),
+      toggleSameCard: (row, mate) =>
+        save((state) =>
+          rulesForSameCard(state, opensOf, {
+            feature: { tabId: row.tabId, kind: row.kind },
+            mate: { tabId: row.tabId, kind: mate },
+            isTogether: !isTogether(jumpFeaturesOf(state, opensOf), row, mate),
+          }),
         ),
-      resetRules: (tabId) => save(tabId, () => ({})),
+      resetRules: (tabId) => save(() => ({ [tabId]: {} })),
       locateCard: (cardId) => {
         const card = canvas.getState().cards.find((each) => each.id === cardId);
         if (card !== undefined) {

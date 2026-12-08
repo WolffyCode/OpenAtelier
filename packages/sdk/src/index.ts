@@ -149,6 +149,7 @@ export {
   revealCommandOf,
   type FocusResult,
   type OpenDefault,
+  type OpenLabel,
   type OpenLocation,
   type OpenPlacement,
   type OpenRequest,

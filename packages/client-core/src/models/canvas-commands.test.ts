@@ -84,7 +84,7 @@ function canvas(
   options: { readonly scrollCol?: number; readonly maximized?: string } = {},
 ): CanvasState {
   const maximizedCardId = options.maximized === undefined ? null : cardId(options.maximized);
-  return { scrollCol: options.scrollCol ?? 0, cards, maximizedCardId };
+  return { scrollCol: options.scrollCol ?? 0, cards, groupCards: {}, maximizedCardId };
 }
 
 function rectOf(state: CanvasState, name: string): GridRect {

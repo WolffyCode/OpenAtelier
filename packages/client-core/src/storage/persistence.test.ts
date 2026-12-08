@@ -264,7 +264,7 @@ describe('存下来、读回来', () => {
     expect(empty.runtime.canvasList.getState().activeCanvasId).toBeNull();
   });
 
-  test('页签上的跳转规则和已固定的目标也存下来、读回来（需求 0003 的字段）', async () => {
+  test('页签上的跳转规则、组固定住的卡也存下来、读回来（需求 0003、0150）', async () => {
     const shared = createShared();
     const first = await openPage(shared);
     const canvasId = activeCanvasOf(first.runtime);
@@ -274,19 +274,32 @@ describe('存下来、读回来', () => {
     if (canvas === undefined || card === undefined) {
       throw new Error('画布上没有卡');
     }
-    // 规则由 0003 的命令写进页签；固定住的目标就用这张卡自己
+    // 规则由 0003 的命令写进页签，「选择已有」的目标就用这张卡自己；组固定住的卡由一次打开记下
     const jump = {
-      'openatelier.test/text': { target: 'bound', group: 'companion' },
+      'openatelier.test/text': { target: 'bound', group: 'group_companion' },
       'openatelier.test/web': { target: 'existing', cardId: card.id },
     } as const;
-    await canvas.dispatch('setJumpRules', { tabId, jump });
+    await canvas.dispatch('setJumpRules', { rules: { [tabId]: jump } });
+    const opened = await canvas.dispatch('openFromTab', {
+      sourceTabId: tabId,
+      kind: 'openatelier.test/text',
+      factory: { target: 'new' },
+      tab: { kind: 'content', component: 'openatelier.test/note', params: {} },
+      size: { w: 8, h: 8 },
+      showingTabIds: [],
+      viewCol: 0,
+    });
     await writeEverything(first.page);
     await first.runtime.dispose();
 
     const second = await openPage(shared);
     await vi.waitFor(() => expect(second.runtime.canvas(canvasId)).toBeDefined());
-    const restored = second.runtime.canvas(canvasId)?.getState().cards[0]?.tabs[0];
+    const restoredState = second.runtime.canvas(canvasId)?.getState();
+    const restored = restoredState?.cards
+      .flatMap((each) => each.tabs)
+      .find((each) => each.id === tabId);
     expect(restored?.kind === 'content' && restored.jump).toEqual(jump);
+    expect(restoredState?.groupCards).toEqual({ group_companion: opened.cardId });
   });
 
   test('页签内容改完约 300 毫秒才写；页面转成隐藏时马上写掉', async () => {

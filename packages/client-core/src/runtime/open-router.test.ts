@@ -254,8 +254,8 @@ describe('打开服务 ctx.open', () => {
       { component: 'openatelier.test/viewer', params: { title: 'a.md' } },
     ]);
     expect(opened?.status === 'normal' && opened.rect).toMatchObject({ w: 6, h: 5 });
-    const sourceTab = state.cards.find((card) => card.id === source.cardId)?.tabs[0];
-    expect(sourceTab?.kind === 'content' && sourceTab.bound).toEqual({ companion: result.cardId });
+    // 出厂组 id 带着发起的页签（需求 0150）
+    expect(state.groupCards).toEqual({ [`${source.tabId}#companion`]: result.cardId });
     await vi.waitFor(() => expect(reveals).toEqual([{ target: { title: 'a.md' }, hints: null }]));
     expect(events).toMatchObject([
       { canvasId, sourceTabId: source.tabId, kind: TEXT, status: 'opened', isNewCard: true },
@@ -303,8 +303,7 @@ describe('打开服务 ctx.open', () => {
     expect(forced.status).toBe('opened');
     expect(forced.cardId).not.toBe(first.cardId);
     const state = requireCanvas(runtime, canvasId).getState();
-    const sourceTab = state.cards.find((card) => card.id === source.cardId)?.tabs[0];
-    expect(sourceTab?.kind === 'content' && sourceTab.bound).toEqual({ companion: first.cardId });
+    expect(state.groupCards).toEqual({ [`${source.tabId}#companion`]: first.cardId });
     await vi.waitFor(() => expect(reveals).toHaveLength(2));
     expect(events.at(-1)).toMatchObject({ status: 'opened', isNewCard: true });
     expect(await source.openInNewCard('openatelier.test/other', 'x')).toEqual({

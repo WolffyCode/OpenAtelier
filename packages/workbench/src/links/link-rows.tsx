@@ -1,8 +1,8 @@
 import {
-  boundCardIdOf,
   boundGroupsOf,
   colorSlotOf,
   factoryRuleOf,
+  groupCardOf,
   ownRuleOf,
   ruleOf,
   type CanvasState,
@@ -122,8 +122,7 @@ function BoundDetail(props: {
   const { context, kind, group } = props;
   const text = useText(messages);
   const label = useGroupLabel(context, kind, group);
-  const boundCardId = boundCardIdOf(context.tab, group);
-  const isLive = context.state.cards.some((card) => card.id === boundCardId);
+  const boundCardId = groupCardOf(context.state, group);
   return (
     <>
       <div className={styles.detailLine}>
@@ -149,7 +148,7 @@ function BoundDetail(props: {
       </div>
       <div className={styles.detailLine}>
         <span className={styles.key}>{text.boundNow}</span>
-        {isLive && boundCardId !== undefined ? (
+        {boundCardId !== undefined ? (
           <>
             {text.boundAt} <CardChip cardId={boundCardId} state={context.state} />
           </>
@@ -308,7 +307,7 @@ function KindRow(props: { readonly context: RowContext; readonly kind: string })
         <TargetSegments
           row={row}
           rule={rule}
-          factory={factoryRuleOf(context.opens, kind)}
+          factory={factoryRuleOf(context.tab, context.opens, kind)}
           isPicking={isPicking}
         />
       </div>
