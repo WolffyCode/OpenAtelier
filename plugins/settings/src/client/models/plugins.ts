@@ -18,7 +18,7 @@ import {
   type PluginName,
   type PluginRow,
 } from './plugin-data.ts';
-import { revealCommand } from './revealed-row.ts';
+import { revealCommandOf } from './revealed-row.ts';
 
 /** 场景：打开一个插件的详情。 */
 export const PLUGIN_DETAIL_KIND = 'openatelier.settings/plugin-detail';
@@ -197,12 +197,14 @@ function detailOf(ctx: Context, id: string): PluginDetail | null {
   return pluginDetailOf(plugin, { ...listFactsOf(ctx), app });
 }
 
+const pluginDetailParams = z.object({ id: z.string() });
+
 /** 一个插件的详情卡：版本、接口级别、会加的东西、用到的服务、来源，顶上写原因；停用、重新加载。 */
 export const pluginDetailModel = defineModel({
   type: PLUGIN_DETAIL_KIND,
-  params: z.object({ id: z.string() }),
+  params: pluginDetailParams,
   commands: {
-    reveal: revealCommand,
+    reveal: revealCommandOf(pluginDetailParams),
     setEnabled: {
       input: z.object({ isEnabled: z.boolean() }),
       output: z.void(),

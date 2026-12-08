@@ -11,7 +11,7 @@ import {
   type SettingsSearchItem,
   type ShortcutGroup,
 } from '@openatelier/sdk';
-import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './revealed-row.ts';
+import { NOTHING_REVEALED, revealCommandOf, revealRow, type RevealedRow } from './revealed-row.ts';
 import {
   EDIT_COMMANDS,
   KeyEditor,
@@ -154,6 +154,8 @@ function editCommandsOf(editor: KeyEditor) {
   };
 }
 
+const shortcutGroupParams = z.object({ owner: z.string() });
+
 /**
  * 一处的全部快捷键排成表，点一条的键在它下面展开改（需求 0081）；`platform` 是这块键盘按哪个系统认，改的也是这个
  * 系统的那张表。
@@ -161,8 +163,8 @@ function editCommandsOf(editor: KeyEditor) {
 export function createShortcutGroupModel(platform: KeyboardPlatform) {
   return defineModel({
     type: SHORTCUT_GROUP_KIND,
-    params: z.object({ owner: z.string() }),
-    commands: { reveal: revealCommand, ...EDIT_COMMANDS },
+    params: shortcutGroupParams,
+    commands: { reveal: revealCommandOf(shortcutGroupParams), ...EDIT_COMMANDS },
     identity: (state: ShortcutGroupState) => ({ owner: state.owner }),
     create(ctx: Context, { owner }: { owner: string }) {
       const editor = new KeyEditor(ctx, platform);
