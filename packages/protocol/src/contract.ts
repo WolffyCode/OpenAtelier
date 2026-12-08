@@ -3,8 +3,10 @@ import { RemoteError } from './errors.ts';
 import { isPluginId } from './ids.ts';
 
 /**
- * 调用的风险等级：`read` 只读；`safe` 改东西但不会丢数据；`destructive` 可能丢数据或打断正在跑的事；
- * `privileged` 等于执行代码或改变信任关系（比如给 agent 发消息）。服务的方法和模型的命令共用这一套。
+ * 调用的风险等级，按对应用里的东西（画布上的卡片和页签、文件、配置、对话）有什么影响定：`read` 不改这些，只动「怎么看」的
+ * （切页签、滚动、展开收起、选中）也标 `read`，只读窗口按它拦；`safe` 改东西但不会丢数据；`destructive` 可能丢数据或打断
+ * 正在跑的事；`privileged` 等于执行代码或改变信任关系（比如给 agent 发消息）。服务的方法和模型的命令共用这几个名字，
+ * 服务的风险说的是用了这个服务最多能做到什么，不拦命令。
  */
 export type Risk = 'read' | 'safe' | 'destructive' | 'privileged';
 
