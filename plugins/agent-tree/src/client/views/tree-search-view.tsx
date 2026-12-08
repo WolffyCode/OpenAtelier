@@ -68,7 +68,7 @@ export function SearchBox(props: {
         icon={CLOSE_ICON}
         iconSize={SEARCH_ICON}
         label={text.closeSearch}
-        className={styles.searchClose}
+        className={styles.barIconButton}
         onClick={actions.onClose}
       />
     </div>
