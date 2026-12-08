@@ -1,6 +1,6 @@
 # 0123 对话树插件按插件标准做一遍
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `refactor/agent-tree-standard`
 
 ## 背景
@@ -128,6 +128,7 @@
 - **拷贝的「激活还在」只由端到端验**：模型命令排在 `ModelInstance` 的队列后面（`queueTail.then`），派发到写剪贴板之间隔着微任务，单测里看不出「同一个任务」；`copyText` 里写剪贴板前没有别的 `await`，激活由端到端的探针（`data-clipboard-active`、可信点击的 `data-clipboard-trusted-task`）核对。键盘选菜单项（按字母）不是点击，探针的可信点击标记只认 `click`，那一条只核对激活。
 - **只读窗口里视图的 `void model.dispatch(...)` 被拒照旧是没人接的 Promise 失败**（0122 记过，原有的）：点一个对话会先选中（`read`，能用），再打开（`safe`，被拒）。本份不改。
 - **清单外多标 `read` 的五条**（`dismissNotice`、`cancelRename`、`cancelArchive`、`dismissUndo`、`retryConnection`）：主对话 2026-12-08 同意。`retryConnection` 让本机 host 的连接马上重试，作用在整个页面的连接上、不只这棵树，但不改应用里的东西，只读窗口里也该能重试；另四条都有 0122 的同类先例。
+- **`messageOf`、`withKey` 在对话树和对话卡各有一份**（`plugins/agent-tree/src/client/models/tree.ts`、`plugins/chat/src/client/models/chat.ts` 的 `errorText`、`withKey`，0119 搬家时就这样）：两个插件之间只能经 `sdk` 共用，两份还在「复制不超过两次」以内，本份不动。这一段在重复代码门槛的边上（10 行左右），本份原来把风险的说明写在 `withKey` 和命令表之间，行数撑过了门槛，已挪进命令表里面。
 - 对话树自己的设置页签、`userGestureOnly` 不在本份范围。
 
 ## 验收记录
@@ -164,4 +165,10 @@
 
 ### 跑过的检查
 
-每个实现提交都单独过了 `pnpm typecheck`、`vitest run plugins/agent-tree`；拷贝那个提交另过了 `pnpm check:plugins`、`oxlint --type-aware plugins/agent-tree`。端到端 `pnpm exec node scripts/with-machine-lock.ts playwright test tests/e2e/conversation-tree/tree.spec.ts --project=chromium` 在拷贝提交上 33 条全过（当时负载 13），只读用例在它的提交上单独过（负载 25）。
+每个实现提交都单独过了 `pnpm typecheck`、`vitest run plugins/agent-tree`；拷贝那个提交另过了 `pnpm check:plugins`、`oxlint --type-aware plugins/agent-tree`。
+
+合进 alpha（`ecd63a4`，0119 已合）以后：
+
+- `pnpm check:quick` 在 `3c628cd` 上（负载 7～11）：12 项静态检查里「重复代码」没过（见「没做的和已知问题」里 `messageOf`、`withKey` 那条），`606bda6` 挪了说明以后 `check:duplication` 过；单测 3978 条挂 1 条，是 `plugins/settings/src/client/views/plugins-view.test.tsx`「点开关：经本机 host 的 plugins.setEnabled，不自己改状态」，`frame.evaluate: Frame was detached`（0121 在根治的那一类，本分支没动设置），单独连跑两遍 35 条全过。
+- 端到端 `pnpm exec node scripts/with-machine-lock.ts playwright test tests/e2e/conversation-tree/tree.spec.ts plugins/chat/e2e/chat-card.spec.ts --project=chromium` 在 `606bda6` 上 44 条全过（对话树 34、对话卡 10）。
+- 没跑：WebKit 端到端、Mac 客户端、整套 `check:merge`，留给合并门槛和合并后检查。
