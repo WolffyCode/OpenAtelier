@@ -24,7 +24,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - host 契约测试（直接收发协议帧验 host）放在 `apps/host/src/`：经 `@openatelier/testkit/node` 的 `startHostProcess` 起真实的 host 进程、`connectProtocolClient` 发帧；测试要多装的插件写一个自己的入口文件传给 `startHostProcess`（照 `apps/host/src/testing/example-host.ts`）。前后两半对接用 `apps/host/src/testing/plugin-link-host.ts` 装假对话和示例计数后台；`tests/e2e/plugin-link/` 验双 host 隔离、恢复订阅、契约不匹配、未安装及离线和握手被拒，测试变体只由入口读取环境变量。要注入时钟的（握手超时、心跳）在测试进程里直接用 `host-core` 的 `createHost`。
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。
-- 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`）。
+- 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`），在临时环境里起 host 用 `startHostIn(environment)`：数据目录和子进程的环境变量都取自这一套环境，不分开给。
 - 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
 
 ## 跑法

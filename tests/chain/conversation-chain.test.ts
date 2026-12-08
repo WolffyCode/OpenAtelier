@@ -19,7 +19,7 @@ import {
 import { startHeadlessClient, type HeadlessClient } from '@openatelier/testkit/headless';
 import {
   createIsolatedEnvironment,
-  startHostProcess,
+  startHostIn,
   startRelay,
   waitUntil,
   type HostProcess,
@@ -63,10 +63,7 @@ const releases: (() => void)[] = [];
 
 beforeAll(async () => {
   environment = await createIsolatedEnvironment();
-  host = await startHostProcess({
-    home: environment.openatelierHome,
-    env: environment.baseEnvironment,
-  });
+  host = await startHostIn(environment);
   relay = await startRelay(host.port);
   const credential = host.credential;
   clientA = startHeadlessClient({ endpoints: [{ address: host.url, credential }] });

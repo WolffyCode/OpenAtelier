@@ -8,7 +8,7 @@ import {
   connectProtocolClient,
   createIsolatedEnvironment,
   frameOf,
-  startHostProcess,
+  startHostIn,
   waitUntil,
   type HostProcess,
   type IsolatedEnvironment,
@@ -96,10 +96,6 @@ async function connectWhenEngineReady(target: HostProcess): Promise<ProtocolClie
     return isReady ? true : undefined;
   }, '引擎起好、agents.listProviders 调得通');
   return connected;
-}
-
-function startHostIn(target: IsolatedEnvironment): Promise<HostProcess> {
-  return startHostProcess({ home: target.openatelierHome, env: target.baseEnvironment });
 }
 
 async function enginePids(): Promise<number[]> {

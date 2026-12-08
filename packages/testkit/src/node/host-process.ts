@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import type { IsolatedEnvironment } from './isolated-environment.ts';
 
 /** 起 host 进程的选项，都可以不给。 */
 export interface HostProcessOptions {
@@ -191,4 +192,16 @@ export async function startHostProcess(options: HostProcessOptions = {}): Promis
       return exit;
     },
   };
+}
+
+/**
+ * 在一套隔离环境里起正式入口的 host（装着内部引擎）：数据目录是这套环境的 `openatelierHome`，子进程的环境变量是它的
+ * 基础环境（临时 HOME、两家 CLI 的配置目录、假模型接口）。两样必须取自同一套环境，所以不让调用方分开给。
+ * @throws {HostStartError} 进程没打 `READY` 就退出时
+ */
+export function startHostIn(environment: IsolatedEnvironment): Promise<HostProcess> {
+  return startHostProcess({
+    home: environment.openatelierHome,
+    env: environment.baseEnvironment,
+  });
 }
