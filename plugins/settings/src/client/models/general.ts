@@ -13,7 +13,13 @@ import {
   type StartupCanvas,
 } from '@openatelier/sdk';
 import { messages } from '../../../i18n/messages.ts';
-import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './revealed-row.ts';
+import {
+  NOTHING_REVEALED,
+  REVEAL_ROW_DESCRIPTION,
+  revealCommandOf,
+  revealRow,
+  type RevealedRow,
+} from './revealed-row.ts';
 import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
 /** 「通用」里的各行；搜索跳过来时提示里写的就是它们。 */
@@ -83,8 +89,10 @@ function minApiOf(ctx: Context): number | null {
   return ctx.get('hosts')?.local()?.pluginApi?.min ?? null;
 }
 
+const generalParams = z.object({});
+
 const GENERAL_COMMANDS = {
-  reveal: revealCommand,
+  reveal: revealCommandOf(generalParams, REVEAL_ROW_DESCRIPTION),
   setLanguage: {
     input: z.object({ language: z.enum(LANGUAGE_CHOICES) }),
     output: z.void(),
@@ -105,7 +113,7 @@ const GENERAL_COMMANDS = {
 export function createGeneralModel(app: { readonly version: string; readonly api: number }) {
   return defineModel({
     type: 'openatelier.settings/general',
-    params: z.object({}),
+    params: generalParams,
     commands: GENERAL_COMMANDS,
     create(ctx: Context, _params: Record<string, never>) {
       const { channel, build } = parseVersion(app.version);

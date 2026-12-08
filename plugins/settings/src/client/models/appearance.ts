@@ -15,7 +15,13 @@ import {
   type ResolvedAppearance,
   type ThemeDefinition,
 } from '@openatelier/sdk';
-import { NOTHING_REVEALED, revealCommand, revealRow, type RevealedRow } from './revealed-row.ts';
+import {
+  NOTHING_REVEALED,
+  REVEAL_ROW_DESCRIPTION,
+  revealCommandOf,
+  revealRow,
+  type RevealedRow,
+} from './revealed-row.ts';
 import { changeOf, configSaver, type SaveFailure } from './saving.ts';
 
 /** 外观配置里的一项，也是页签上的一行：搜索跳过来时提示里写的就是它（需求 0104）。 */
@@ -141,8 +147,10 @@ function currentIn(ctx: Context): Omit<AppearanceTabState, 'revealed' | 'failure
 
 const APPEARANCE_TAB_NAME = '外观';
 
+const appearanceParams = z.object({});
+
 const APPEARANCE_COMMANDS = {
-  reveal: revealCommand,
+  reveal: revealCommandOf(appearanceParams, REVEAL_ROW_DESCRIPTION),
   setTheme: {
     input: z.object({ theme: z.string().min(1) }),
     output: z.void(),
@@ -176,7 +184,7 @@ const APPEARANCE_COMMANDS = {
 /** 「外观」的模型（需求 0104）：读写外观配置，跟着登记的主题和正在用的外观变。 */
 export const appearanceModel = defineModel({
   type: 'openatelier.settings/appearance',
-  params: z.object({}),
+  params: appearanceParams,
   commands: APPEARANCE_COMMANDS,
   create(ctx: Context, _params: Record<string, never>) {
     const state: AppearanceTabState = {
