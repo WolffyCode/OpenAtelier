@@ -103,6 +103,11 @@ export const darkTheme = defineTheme({
     'chart-4': '#d28e05',
     'chart-5': '#e24d8b',
     'chart-6': '#0aac23',
+    // 装饰光（需求 0149）：绿、蓝、紫三色在 island 上都过 3:1，大标题的渐变字也看得清
+    'glow-1': '#7ccba0',
+    'glow-2': '#8fb8ff',
+    'glow-3': '#c987e8',
+    'glow-spark': '#ffffff',
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

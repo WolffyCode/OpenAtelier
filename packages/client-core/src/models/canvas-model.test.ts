@@ -23,6 +23,8 @@ type CanvasInstance = ModelInstanceOf<typeof canvasModel>;
 
 const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
 const EMPTY_PARAMS = { scrollCol: 0, cards: [] };
+// 用例只写关心的布局；组固定的卡（需求 0150）默认是空的
+const NO_GROUPS = { groupCards: {} };
 const MISSING_CARD = cardIdSchema.parse('card_missing');
 const MISSING_TAB = tabIdSchema.parse('tab_missing');
 const HALF_BOX: FloatBox = { left: 0.5, top: 0.25, width: 0.25, height: 0.5 };
@@ -43,12 +45,14 @@ function normalAt(rect: GridRect): CardPlacement {
   return { status: 'normal', rect };
 }
 
-function startCanvas(params: unknown = EMPTY_PARAMS): Promise<CanvasInstance> {
+function startCanvas(
+  params: Readonly<Record<string, unknown>> = EMPTY_PARAMS,
+): Promise<CanvasInstance> {
   return createModelInstance({
     parent: new RootContext(),
     id: 'canvas_test',
     definition: canvasModel,
-    params,
+    params: { ...NO_GROUPS, ...params },
   });
 }
 
@@ -71,7 +75,7 @@ describe('画布模型的打开参数', () => {
     };
     const canvas = await startCanvas(params);
     expect(canvas.type).toBe('openatelier.core/canvas');
-    expect(canvas.getState()).toEqual({ ...params, maximizedCardId: null });
+    expect(canvas.getState()).toEqual({ ...params, ...NO_GROUPS, maximizedCardId: null });
   });
 
   test.each([
@@ -144,6 +148,7 @@ describe('画布模型的命令', () => {
     expect(canvas.getState()).toEqual({
       scrollCol: 3,
       maximizedCardId: null,
+      ...NO_GROUPS,
       cards: [
         {
           id: output.cardId,

@@ -36,7 +36,7 @@
 .slot i {
   display: block;
   border-radius: 9px;
-  background: #4d5561;
+  background: var(--oa-wash-4);
   transition:
     width 0.14s ease-out,
     height 0.14s ease-out,
@@ -44,11 +44,11 @@
 }
 
 .current i {
-  background: #a8b0bc;
+  background: var(--oa-fg-muted);
 }
 
 .hot i {
-  background: #fff;
+  background: var(--oa-fg);
 }
 
 .preview {
@@ -57,11 +57,12 @@
   left: 40px;
   width: 270px;
   padding: 8px 12px;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 10px;
-  background: #343a45;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  background: var(--oa-island);
+  box-shadow: var(--oa-shadow-float);
   color: var(--oa-fg);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   line-height: 1.5;
   text-align: left;
   pointer-events: none;
@@ -86,5 +87,5 @@
 
 .previewCount {
   color: var(--oa-fg-xmuted);
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
 }

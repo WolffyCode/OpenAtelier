@@ -102,6 +102,11 @@ export const lightTheme = defineTheme({
     'chart-4': '#be8103',
     'chart-5': '#d66996',
     'chart-6': '#008a17',
+    // 装饰光（需求 0149）：深色那三种在白底上太淡，换成同色相、在 island 上过 3:1 的；亮点在白底上用深蓝
+    'glow-1': '#2da44e',
+    'glow-2': '#218bff',
+    'glow-3': '#a475f9',
+    'glow-spark': '#0550ae',
     ...CARD_TYPE_COLORS,
   } satisfies ThemeColors,
   shadows: {

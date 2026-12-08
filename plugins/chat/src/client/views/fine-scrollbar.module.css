@@ -14,18 +14,18 @@
   right: 4px;
   width: 3px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--oa-wash-3);
   transition:
     width 0.18s var(--oa-ease),
     background 0.25s;
 }
 
 .scrolling i {
-  background: rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--oa-fg) 28%, transparent);
 }
 
 .track:hover i,
 .dragging i {
   width: 7px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--oa-fg) 40%, transparent);
 }

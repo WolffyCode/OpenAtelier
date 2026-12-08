@@ -2,10 +2,10 @@
 .card {
   margin: 4px 0 2px;
   padding: 8px 10px 6px;
-  border: 1px solid #363c46;
+  border: 1px solid var(--oa-code-border);
   border-radius: 11px;
-  background: #2a2e36;
-  font-size: 12.5px;
+  background: var(--oa-code-surface);
+  font-size: var(--oa-text-sm);
 }
 
 .head {
@@ -26,6 +26,9 @@
 
 /* 一条线：左边一根主线，分出去的那一笔接到这一行 */
 .lane {
+  /* 拐弯按默认界面字号画（那时行高令牌 30px、行的中线在 20px）；字号变了，行的中线挪多少，拐弯跟着挪多少 */
+  --branch-shift: calc((var(--oa-row) - 30px) / 2);
+
   position: relative;
   padding-left: 28px;
 }
@@ -36,19 +39,19 @@
   bottom: 0;
   left: 9px;
   width: 2px;
-  background: #3b424d;
+  background: var(--oa-guide);
   content: '';
 }
 
 /* 最后一条的主线只到拐弯处 */
 .lane:last-child::before {
   bottom: auto;
-  height: 12px;
+  height: calc(12px + var(--branch-shift));
 }
 
 .branch {
   position: absolute;
-  top: 0;
+  top: var(--branch-shift);
   left: 1px;
   width: 26px;
   height: 40px;
@@ -57,7 +60,7 @@
 
 .branch path {
   fill: none;
-  stroke: color-mix(in srgb, var(--lane-color) 55%, #3b424d);
+  stroke: color-mix(in srgb, var(--lane-color) 55%, var(--oa-guide));
   stroke-width: 2;
 }
 
@@ -70,7 +73,7 @@
 
 .lane[data-status='failed'] .branch path,
 .lane[data-status='canceled'] .branch path {
-  stroke: #4a515c;
+  stroke: var(--oa-border-strong);
 }
 
 @keyframes flow {
@@ -84,30 +87,30 @@
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 34px;
+  height: calc(var(--oa-row) + 4px);
   box-sizing: border-box;
   margin: 3px 0;
   padding: 0 10px 0 8px;
   border: 0;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.028);
+  background: var(--oa-wash-1);
   color: var(--oa-fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   text-align: left;
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .line:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--oa-wash-2);
 }
 
 .lane[data-status='running'] > .line {
   background: linear-gradient(
     90deg,
     color-mix(in srgb, var(--lane-color) 13%, transparent),
-    rgba(255, 255, 255, 0.028) 60%
+    var(--oa-wash-1) 60%
   );
 }
 
@@ -153,7 +156,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -161,7 +164,7 @@
 .elapsed {
   flex: none;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -181,14 +184,14 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 13px;
-  height: 13px;
-  font-size: 11px;
+  width: calc(var(--oa-text-xs) + 1px);
+  height: calc(var(--oa-text-xs) + 1px);
+  font-size: var(--oa-text-xs);
 }
 
 .spinner {
   box-sizing: border-box;
-  border: 1.5px solid rgba(124, 203, 160, 0.25);
+  border: 1.5px solid color-mix(in srgb, var(--oa-accent-bright) 25%, transparent);
   border-top-color: var(--oa-accent-bright);
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
@@ -212,7 +215,7 @@
 .process {
   margin: 2px 0 8px 10px;
   padding: 2px 0 2px 10px;
-  border-left: 2px solid color-mix(in srgb, var(--lane-color) 40%, #3b424d);
+  border-left: 2px solid color-mix(in srgb, var(--lane-color) 40%, var(--oa-guide));
 }
 
 .step {
@@ -223,7 +226,7 @@
 .note {
   padding: 4px 0;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
 }
 
 /* 主 agent 交给它的任务：收着只露三行 */
@@ -236,7 +239,7 @@
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   text-align: left;
   cursor: pointer;
 }

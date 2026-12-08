@@ -8,11 +8,11 @@
   gap: 10px;
   align-items: center;
   justify-content: center;
-  border: 1.5px dashed rgba(124, 203, 160, 0.55);
+  border: 1.5px dashed color-mix(in srgb, var(--oa-accent-bright) 55%, transparent);
   border-radius: 10px;
-  background: rgba(30, 34, 40, 0.86);
+  background: color-mix(in srgb, var(--oa-canvas) 86%, transparent);
   color: var(--oa-accent-bright);
-  font-size: 13px;
+  font-size: var(--oa-text-sm);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;

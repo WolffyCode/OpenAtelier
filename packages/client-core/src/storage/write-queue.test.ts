@@ -28,6 +28,7 @@ function canvasBatch(name: string): WriteBatch {
     icon: 'code',
     scrollCol: 0,
     cards: [],
+    groupCards: {},
   };
   return { ...EMPTY_BATCH, putCanvases: [record] };
 }

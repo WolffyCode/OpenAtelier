@@ -11,8 +11,9 @@ import { VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts'
 import type { PlacedCard } from '../layout/push.ts';
 
 /**
- * 一个页签对一种场景自己改过的跳转规则（需求 0003）：每次新增、新增后固定（同组的进同一张卡）、
- * 选择已有（同一张画布上指定的卡）。`autoChanged` 标的是「选择已有」的卡不在了、打开时自动改成的。
+ * 一个页签对一种场景自己改过的跳转规则（需求 0003）：每次新增、新增后固定（同组的进同一张卡；组是整张画布一份，
+ * 组里的可以在不同页签上，需求 0150）、选择已有（同一张画布上指定的卡）。`autoChanged` 标的是「选择已有」的卡不在了、
+ * 打开时自动改成的。
  */
 export type JumpRule =
   | { readonly target: 'new' }
@@ -39,8 +40,6 @@ export interface ContentTabState {
   readonly params: JsonValue;
   /** 这个页签自己改过的跳转规则：场景 → 规则，只存跟出厂默认不一样的；没改过就没有这一项。 */
   readonly jump?: Readonly<Record<string, JumpRule>> | undefined;
-  /** 「新增后固定」固定住的目标卡：组 → 卡；还没固定过就没有这一项。 */
-  readonly bound?: Readonly<Record<string, CardId>> | undefined;
 }
 
 /** 卡片里的一个页签。 */
@@ -91,6 +90,11 @@ export interface CanvasState {
   /** 滚动画布看到的第一列。 */
   readonly scrollCol: number;
   readonly cards: readonly CardState[];
+  /**
+   * 「新增后固定」各组固定住的卡：组 → 卡（需求 0150）。整张画布一份，组里的功能可以在不同页签、不同卡上；
+   * 卡可能已经被关掉了，用之前要查它还在不在。
+   */
+  readonly groupCards: Readonly<Record<string, CardId>>;
   /** 正在临时放大的卡；不持久化。 */
   readonly maximizedCardId: CardId | null;
 }
@@ -137,8 +141,8 @@ export const jumpRuleSchema = z.discriminatedUnion('target', [
 /** 一个页签自己改过的那套跳转规则的 schema：场景 → 规则。 */
 export const jumpRulesSchema = z.record(z.string().min(1), jumpRuleSchema);
 
-/** 「新增后固定」固定住的目标卡的 schema：组 → 卡。 */
-export const boundCardsSchema = z.record(z.string().min(1), cardIdSchema);
+/** 「新增后固定」各组固定住的卡的 schema：组 → 卡。 */
+export const groupCardsSchema = z.record(z.string().min(1), cardIdSchema);
 
 const blankTabSchema = z.object({ kind: z.literal('blank') });
 
@@ -160,14 +164,13 @@ export type NewContentTab = z.output<typeof contentTabSchema>;
 
 /**
  * 页签的 schema：空白页签，或者内容页签。存储读回来的页签也按它校验（需求 0004）。
- * 跳转规则和固定目标只在内容页签上：空白页签不是组件，不会打开东西。
+ * 跳转规则只在内容页签上：空白页签不是组件，不会打开东西。
  */
 export const tabStateSchema = z.discriminatedUnion('kind', [
   blankTabSchema.extend({ id: tabIdSchema }),
   contentTabSchema.extend({
     id: tabIdSchema,
     jump: jumpRulesSchema.optional(),
-    bound: boundCardsSchema.optional(),
   }),
 ]);
 
@@ -184,6 +187,7 @@ export const cardStateSchema = z.intersection(cardBodySchema, cardPlacementSchem
 export const canvasParamsSchema = z.object({
   scrollCol: z.number().int().min(MIN_INDEX),
   cards: z.array(cardStateSchema),
+  groupCards: groupCardsSchema,
 });
 
 /** 画布模型打开时的参数。 */

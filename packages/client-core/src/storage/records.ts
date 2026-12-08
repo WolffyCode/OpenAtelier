@@ -1,7 +1,7 @@
-import type { CanvasId, JsonValue, TabId } from '@openatelier/sdk';
+import type { CanvasId, CardId, JsonValue, TabId } from '@openatelier/sdk';
 import { z } from 'zod';
 import { canvasIdSchema, tabIdSchema } from '../ids.ts';
-import { cardStateSchema, type CardState } from '../models/canvas-state.ts';
+import { cardStateSchema, groupCardsSchema, type CardState } from '../models/canvas-state.ts';
 
 /** 工作台的 IndexedDB 数据库名。每个页面来源（Mac 客户端是应用自己的数据目录）一份。 */
 export const WORKBENCH_DATABASE = 'openatelier-workbench';
@@ -44,6 +44,8 @@ export interface CanvasRecord {
   readonly icon: string;
   readonly scrollCol: number;
   readonly cards: readonly CardState[];
+  /** 「新增后固定」各组固定住的卡（需求 0150）。 */
+  readonly groupCards: Readonly<Record<string, CardId>>;
 }
 
 /** `tabStates` 表的一条：一个内容页签存下来的内容。 */
@@ -94,6 +96,8 @@ export const canvasEnvelopeSchema = z.object({
   icon: z.string().min(1),
   scrollCol: z.number().int().min(0),
   cards: z.array(z.unknown()),
+  // 以前的存储没有这一项；读法见修复
+  groupCards: z.unknown().optional(),
 });
 
 /** 页签内容记录的 schema；`state` 再按组件自己的 `persisted` 校验。 */
@@ -119,7 +123,10 @@ export interface StoredSnapshot {
 }
 
 /** 一条完整画布记录的 schema（卡片也按画布模型的 schema 校验）。 */
-const canvasRecordSchema = canvasEnvelopeSchema.extend({ cards: z.array(cardStateSchema) });
+const canvasRecordSchema = canvasEnvelopeSchema.extend({
+  cards: z.array(cardStateSchema),
+  groupCards: groupCardsSchema,
+});
 
 /** 一批在同一个事务里写进去的改动。 */
 export interface WriteBatch {

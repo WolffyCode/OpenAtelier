@@ -18,8 +18,15 @@ const BATCH_ICON = 'git-fork';
 const CHEVRON = 'chevron-right';
 const ICON_SIZE = 13;
 const INDENT = 18;
-// 每条分出去的线一个颜色，按顶层的先后取，它自己起的跟它同色
-const LANE_COLORS = ['#61afef', '#c678dd', '#e5c07b', '#98c379', '#56b6c2', '#d19a66'];
+// 每条分出去的线一个颜色，按顶层的先后取，它自己起的跟它同色：一组按序号区分的颜色，用图表的系列色
+const LANE_COLORS = [
+  'var(--oa-chart-1)',
+  'var(--oa-chart-2)',
+  'var(--oa-chart-3)',
+  'var(--oa-chart-4)',
+  'var(--oa-chart-5)',
+  'var(--oa-chart-6)',
+];
 // 从主线往下，拐个弯接到这一行的中间
 const BRANCH_PATH = 'M9 0V10Q9 20 19 20H27';
 const BRANCH_VIEW_BOX = '0 0 26 40';

@@ -28,7 +28,9 @@ const conversationTree = defineComponent({
   model: treeModel,
   views: { web: webView(ConversationTreeView) },
   tab: { title: () => treeMessages.ref('tabTitle'), icon: () => TREE_ICON, isDirty: () => false },
-  opens: { [AGENT_SCENE]: { target: 'bound' } },
+  opens: {
+    [AGENT_SCENE]: { target: 'bound', title: treeMessages.ref('openConversationScene') },
+  },
   // 后四条作用在选中的那一行上：要知道选中的是哪一行、菜单开在哪，交给视图（tree-view 的 useRowShortcuts）
   shortcuts: [
     {

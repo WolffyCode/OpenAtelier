@@ -56,11 +56,11 @@ const CHECKED = 'aria-checked';
 const PLAIN_BUTTON = 'button';
 const USER_SPACE = 'userSpaceOnUse';
 const DOT_RADIUS = 2.7;
-// 线的颜色从左到右：绿、蓝、紫
+// 线的颜色从左到右：绿、蓝、紫；颜色写在 style 里，SVG 的属性里不认 var()
 const WIRE_STOPS = [
-  { offset: 0, color: '#7ccba0' },
-  { offset: 0.55, color: '#78bdf0' },
-  { offset: 1, color: '#b7a0f2' },
+  { offset: 0, color: 'var(--oa-glow-1)' },
+  { offset: 0.55, color: 'var(--oa-glow-2)' },
+  { offset: 1, color: 'var(--oa-glow-3)' },
 ] as const;
 
 interface PickerLook {
@@ -126,7 +126,7 @@ function Wires(props: { readonly links: readonly ColumnLink[]; readonly width: n
       <defs>
         <linearGradient id={gradientId} gradientUnits={USER_SPACE} x1={0} x2={props.width}>
           {WIRE_STOPS.map((stop) => (
-            <stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />
+            <stop key={stop.offset} offset={stop.offset} style={{ stopColor: stop.color }} />
           ))}
         </linearGradient>
       </defs>
