@@ -1253,6 +1253,44 @@ describe('分叉', () => {
     expect(spinning(0)).toBe(false);
   });
 
+  test('第一处还在分叉时把第二处点两下：第二处点下就灰，只分叉一次（需求 0124）', async () => {
+    const items = [userItem(1), replyItem(2), userItem(3), replyItem(4)];
+    const { conversations, opened } = await showChat(liveWith(items));
+    const release = conversations.forks.hold();
+    const forks = page.getByRole('button', { name: '分叉', exact: true });
+    await forks.nth(0).click();
+    await expect.element(forks.nth(0)).toBeDisabled();
+    await forks.nth(1).click();
+    await expect.element(forks.nth(1)).toBeDisabled();
+    await userEvent.click(forks.nth(1), { force: true });
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(2);
+    expect(conversations.forks.boundaries).toHaveLength(2);
+  });
+
+  test('还在跑的那一轮：「分叉到现在」分着时灰着、图标转着，分完了恢复（需求 0124）', async () => {
+    const agent = agentOf({ status: 'running' });
+    const { conversations, opened } = await showChat(liveWith([userItem(1)], { agent }));
+    const release = conversations.forks.hold();
+    const fork = page.getByRole('button', { name: '分叉到现在' });
+    await fork.click();
+    await expect.element(fork).toBeDisabled();
+    expect(fork.element().querySelector(`.${turnStyles.forking}`)).not.toBeNull();
+    release();
+    await expect.poll(() => opened.requests).toHaveLength(1);
+    await expect.element(fork).toBeEnabled();
+    expect(fork.element().querySelector(`.${turnStyles.forking}`)).toBeNull();
+  });
+
+  test('分叉没成的那句话，下一次操作时清掉（需求 0124）', async () => {
+    const { conversations } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    conversations.forks.failWith(new Error('取不到这段历史'));
+    await forkButton().click();
+    await expect.element(page.getByText('取不到这段历史')).toBeVisible();
+    await userEvent.type(input(), '接着');
+    await expect.element(page.getByText('取不到这段历史')).not.toBeInTheDocument();
+  });
+
   test('已归档的对话上不出分叉', async () => {
     const agent = agentOf({ archivedAt: '2026-12-06T12:00:00Z' });
     await showChat(liveWith([userItem(1), replyItem(2)], { agent }));

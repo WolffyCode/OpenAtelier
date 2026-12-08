@@ -15,6 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { chatMessages, type ChatText } from '../../../i18n/chat-messages.ts';
 import { uploadedFilesOf } from '../models/chat-attachments.ts';
+import type { ForkFailure } from '../models/chat-fork.ts';
 import type { chatModel, ChatState } from '../models/chat.ts';
 import { completeChoice, currentChoiceOf, recallCliChoice } from '../models/chat-choice.ts';
 import { sentTextsOf, sessionInfoOf } from '../models/chat-session.ts';
@@ -100,9 +101,18 @@ function copyFailureText(failure: ClipboardErrorCode, text: ChatText): string {
   return texts[failure];
 }
 
-/** 调命令：失败的原因写在输入框上方，下一次操作时清掉；拷贝没写进剪贴板也写在这里。 */
-function useCommands(model: ChatHandle, text: ChatText) {
+/** 调命令：失败的原因写在输入框上方，下一次操作时清掉；拷贝没写进剪贴板、分叉没成也写在这里。 */
+function useCommands(model: ChatHandle, text: ChatText, forkFailure: ForkFailure | null) {
   const [actionError, setActionError] = useState<string | null>(null);
+  // 分叉命令只发起、不等分完，没成的原因由模型记下；新的一次才写，卡重新画出来时不把旧的再翻出来
+  const shownForkFailureRef = useRef(forkFailure?.count ?? 0);
+  useEffect(() => {
+    if (forkFailure === null || forkFailure.count === shownForkFailureRef.current) {
+      return;
+    }
+    shownForkFailureRef.current = forkFailure.count;
+    setActionError(forkFailure.reason);
+  }, [forkFailure]);
   const run: Run = (action) => {
     setActionError(null);
     action.catch((error: unknown) => setActionError(errorText(error)));
@@ -359,7 +369,7 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
   const text = useText(chatMessages);
   const state = useModelState(model);
   const frame = chatFrameOf(state, props.isReadOnly);
-  const { actionError, run, copy, handlers } = useCommands(model, text);
+  const { actionError, run, copy, handlers } = useCommands(model, text, state.forkFailure);
   const drop = useFileDrop(frame.isInputDisabled, (reading) =>
     run(explainAttachFailure(attachReadFiles(model, reading), text)),
   );

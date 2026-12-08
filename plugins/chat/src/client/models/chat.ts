@@ -36,6 +36,7 @@ import {
   FORK_COMMANDS,
   forkCommands,
   forkSourceOf,
+  type ForkFailure,
   watchForkSource,
   type ForkSourceLink,
   type ForkSourceWatch,
@@ -96,6 +97,8 @@ export interface ChatState {
   readonly forkSourceTitle: string | null;
   /** 正在分叉的那几处的边界（`null` 是到此刻为止）；不存下来。 */
   readonly forkingBoundaries: readonly (Cursor | null)[];
+  /** 最近一次分叉没成的原因；没有过为 `null`。界面看到新的一次就写进「命令失败的原因」。 */
+  readonly forkFailure: ForkFailure | null;
   /** 已经从 host 上读回来的图片（草稿上的附件、历史里自己发过的图）。 */
   readonly images: UploadedImages;
   /** 展开着的子 agent 各自的过程。 */
@@ -588,6 +591,7 @@ function initialChatState(
     lookups: NO_LOOKUPS,
     forkSourceTitle: null,
     forkingBoundaries: [],
+    forkFailure: null,
     images: NO_IMAGES,
     subagentTimelines: NO_TIMELINES,
     renderScope: view.renderScope,

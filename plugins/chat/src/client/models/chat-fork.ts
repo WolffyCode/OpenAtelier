@@ -27,7 +27,7 @@ export const FORK_COMMANDS = {
     input: z.object({ boundary: cursorSchema.nullable(), isNewCard: z.boolean() }),
     output: z.object({}),
     describe:
-      '从这一轮分叉：取到这一条为止的历史，开一个带着它的新对话；不给边界就是到此刻为止，包括正在说的半句',
+      '从这一轮分叉：取到这一条为止的历史，开一个带着它的新对话；不给边界就是到此刻为止，包括正在说的半句。只发起、不等分完，同一处正在分叉时什么都不做；没分成的原因写进状态的 forkFailure',
     visibility: 'public',
     risk: 'safe',
   },
@@ -82,22 +82,44 @@ async function forkAndOpen(
   }
 }
 
-/** 分叉命令的实现，见 {@link FORK_COMMANDS}。 */
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 分叉没成的原因；`count` 是第几次没成，同样的原因再来一次界面也认得出是新的一次。 */
+export interface ForkFailure {
+  readonly reason: string;
+  readonly count: number;
+}
+
+/**
+ * 分叉命令的实现，见 {@link FORK_COMMANDS}。命令只发起、不等分完：同一张卡的命令一条接一条执行，等在这里会让后面点的
+ * 分叉排在它后面、按钮灰不了，同一处就会被点出几个新对话。分着的那一处记在状态里，界面据此灰掉那个按钮；分完了
+ * （成没成）都去掉，没成的原因写进 `forkFailure`。
+ */
 export function forkCommands(ctx: Context): ForkCommands {
   return {
-    // 分着的时候那一处记在状态里，界面据此灰掉那个按钮；分完了（成没成）都去掉
-    fork: async ({ boundary, isNewCard }, { getState, setState }) => {
+    fork: ({ boundary, isNewCard }, { getState, setState }) => {
       const before = getState();
+      if (isForkingAt(before.forkingBoundaries, boundary)) {
+        return {};
+      }
       setState({ ...before, forkingBoundaries: [...before.forkingBoundaries, boundary] });
-      try {
-        await forkAndOpen(ctx, before.key, { boundary, isNewCard });
-      } finally {
+      const finish = (reason: string | null) => {
         const after = getState();
         const forkingBoundaries = after.forkingBoundaries.filter(
           (each) => !isSameBoundary(each, boundary),
         );
-        setState({ ...after, forkingBoundaries });
-      }
+        const forkFailure =
+          reason === null
+            ? after.forkFailure
+            : { reason, count: (after.forkFailure?.count ?? 0) + 1 };
+        setState({ ...after, forkingBoundaries, forkFailure });
+      };
+      void forkAndOpen(ctx, before.key, { boundary, isNewCard }).then(
+        () => finish(null),
+        (error: unknown) => finish(errorText(error)),
+      );
       return {};
     },
     dropForkHistory: (_input, { getState }) => {

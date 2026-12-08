@@ -351,32 +351,48 @@ describe('拷贝（需求 0124）', () => {
 describe('正在分叉（需求 0124）', () => {
   const BOUNDARY = { epoch: 'e1', seq: 2 };
 
-  test('分叉进行中那一处记在状态里，分完了去掉', async () => {
+  test('分叉只发起、不等分完：那一处记在状态里，分完了去掉；命令马上回来，不堵后面的命令', async () => {
     const { model, conversations } = await startChat();
     const release = conversations.forks.hold();
-    const forking = model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
-    await expect.poll(() => model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    expect(model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    await model.dispatch('setExpanded', { key: 'seq:1', isExpanded: true });
+    expect(model.getState().expandedKeys).toEqual(['seq:1']);
     release();
-    await forking;
-    expect(model.getState().forkingBoundaries).toEqual([]);
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([]);
+    expect(conversations.forks.releases()).toBe(1);
   });
 
-  test('没分成也去掉，原因照常交给界面', async () => {
+  test('同一处正在分叉时再分不再发起：只分一次', async () => {
+    const { model, conversations } = await startChat();
+    const release = conversations.forks.hold();
+    await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    await model.dispatch('fork', { boundary: { ...BOUNDARY }, isNewCard: true });
+    await model.dispatch('fork', { boundary: null, isNewCard: false });
+    expect(conversations.forks.boundaries).toEqual([BOUNDARY, null]);
+    release();
+    await expect.poll(() => model.getState().forkingBoundaries).toEqual([]);
+  });
+
+  test('没分成：那一处去掉，原因记在状态里交给界面，每没成一次次数加一', async () => {
     const { model, conversations } = await startChat();
     conversations.forks.failWith(new Error('取不到这段历史'));
-    const release = conversations.forks.hold();
-    const forking = model.dispatch('fork', { boundary: null, isNewCard: false });
-    await expect.poll(() => model.getState().forkingBoundaries).toEqual([null]);
-    release();
-    await expect(forking).rejects.toThrow('取不到这段历史');
+    await model.dispatch('fork', { boundary: null, isNewCard: false });
+    await expect
+      .poll(() => model.getState().forkFailure)
+      .toEqual({ reason: '取不到这段历史', count: 1 });
     expect(model.getState().forkingBoundaries).toEqual([]);
+    await model.dispatch('fork', { boundary: null, isNewCard: false });
+    await expect
+      .poll(() => model.getState().forkFailure)
+      .toEqual({ reason: '取不到这段历史', count: 2 });
   });
 
   test('不存进页签', async () => {
     const { model, conversations } = await startChat();
     conversations.forks.hold();
-    void model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
-    await expect.poll(() => model.getState().forkingBoundaries).toEqual([BOUNDARY]);
+    await model.dispatch('fork', { boundary: BOUNDARY, isNewCard: false });
+    expect(model.getState().forkingBoundaries).toEqual([BOUNDARY]);
     expect(model.snapshot()).toEqual({ expandedKeys: [], dismissedSubagentIds: [] });
   });
 });
