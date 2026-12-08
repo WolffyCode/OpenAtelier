@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { connectProtocolClient, frameOf, type ProtocolClient } from '@openatelier/testkit/node';
+import {
+  connectProtocolClient,
+  frameOf,
+  startRelay,
+  type ProtocolClient,
+} from '@openatelier/testkit/node';
 import type { Cursor, HostFrame } from '@openatelier/sdk';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import {
   exampleContract,
   exampleControlContract,
@@ -19,6 +24,8 @@ type SubscriptionEvent = Extract<HostFrame, { t: 'sub.event' }>;
 
 // 起真实进程要几百毫秒，机器忙时更久
 const HOST_START_TIMEOUT_MS = 30_000;
+// 等的是状态：host 把六十几条 1 MiB 的增量逐条校验、序列化，空闲时几百毫秒，机器忙时几秒
+const FLOOD_WAIT = { timeout: 15_000 };
 
 async function callOk(client: ProtocolClient, method: string, input: unknown): Promise<unknown> {
   const response = await call(client, method, input);
@@ -355,20 +362,30 @@ describe.each(HOSTS)('host 协议（%s）', (_label, startHost) => {
     });
 
     test('一条连接没发出去的数据超过 64 MiB：直接断开这条连接、撤掉它的订阅，别的连接照常', async () => {
-      const { client } = await openClient(host);
+      // 这条连接经转发连 host：转发停住以后 host 发的都积在 host 那边。直连的话客户端在另一个进程里并行地读，
+      // 读得跟上时内核一直收得下，积压到不了 64 MiB，host 也就不该断（需求 0121）
+      const relay = await startRelay(Number(new URL(host.url).port));
+      onTestFinished(() => relay.close());
+      const { client } = await openClient({ url: relay.url, credential: host.credential });
       const { client: observer } = await openClient(host);
       const tag = nextId('flood');
       await openSubscription(client, { topic: 'example.ticks', args: { tag } });
-      // 一口气推 80 条 1 MiB 的增量：同一轮事件循环里写不出去，全积在这条连接上
+      relay.stall();
       client.send({
         t: 'req',
         id: 'flood',
         method: 'example.burst',
         input: { count: 80, size: 1_048_576 },
       });
+      await expect
+        .poll(async () => readFile(host.logFile, 'utf8'), FLOOD_WAIT)
+        .toContain('没发出去的数据超过');
+      await expect
+        .poll(async () => stats(observer, tag), FLOOD_WAIT)
+        .toEqual({ live: 0, disposed: 1 });
+      // host 已经断开了；转发接着送，客户端读完积着的就看到连接没打招呼就断了
+      relay.restore();
       expect((await client.closed).code).toBe(1006);
-      await expect.poll(async () => readFile(host.logFile, 'utf8')).toContain('没发出去的数据超过');
-      await expect.poll(async () => stats(observer, tag)).toEqual({ live: 0, disposed: 1 });
       expect(await callOk(observer, 'example.echo', { text: '照常' })).toEqual({ text: '照常' });
       observer.close();
     });
