@@ -14,7 +14,8 @@ import { ChatView } from './views/chat-view.tsx';
 // 内容最宽 720，加上两边的提问大纲和滚动条；占满画布的高
 const CHAT_SIZE = { w: 14, h: 16 };
 
-// 平时的图标也是宫格里那一格的：agent对话树用 messages-square，两张卡要分得开（需求 0127）
+// 平时的图标也是宫格里那一格的、插件清单里的：机器人。主人 2026-12-08 选的：agent对话树层级列表、agent对话框机器人、
+// 目录树文件夹（需求 0127）
 const CHAT_ICONS = {
   idle: 'bot',
   running: 'sparkles',

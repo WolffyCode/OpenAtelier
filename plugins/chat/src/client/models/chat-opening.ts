@@ -49,6 +49,14 @@ export type ChatOpening =
     };
 
 /**
+ * 一打开焦点要不要进输入框：宫格里刚加的新草稿要（加它就是要开始打字）；刷新恢复的（带着存档）不抢焦点；
+ * 打开已有对话的不归这里管，由打开的一方交来的 reveal 管。
+ */
+export function isInputWantedOn(opening: ChatOpening, isRestored: boolean): boolean {
+  return opening.kind === 'draft' && !isRestored;
+}
+
+/**
  * 认这张卡显示哪个对话。params 给了对话就是它；宫格里加的（params 是 `{}`）看自己存下来的那份：记了对话就打开它，
  * 没记（还没发过）就再开一份新草稿——草稿只在内存里，刷新以后旧的 id 后台不认得。新草稿开在本机 host 上，刷新时本机
  * 还没连上就开在记下的那台上，不等。

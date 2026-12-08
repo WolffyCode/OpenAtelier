@@ -1,5 +1,6 @@
 import {
   type agentsContract,
+  agentIdSchema,
   type fsContract,
   type workspacesContract,
   type AgentListLease,
@@ -457,14 +458,21 @@ function recordDraftEdits(read: () => Conversation, push: (patch: Partial<Conver
 }
 
 /** 记下新开的每一份草稿：新开的草稿就是测试摆的那一个对话，假的共享数据里只有它。 */
+/** 后面再接一位数字：一个测试里最多开 9 份草稿，再多 id 不合格式、解析就报错。 */
+const LATER_DRAFT_ID_PREFIX = '00000000-0000-4000-8000-10000000000';
+
 function recordCreatedDrafts(
   initial: Conversation,
   lease: (key: ConversationKey, isFull: boolean) => ConversationLease,
 ) {
   const createdDrafts: NewDraftInput[] = [];
   const createDraft: SharedConversations['createDraft'] = (input) => {
+    // 第一份用测试里那个对话的 id（多数测试只开一份）；再开的每份给新 id，测得出两张卡是两份草稿
+    const isFirstDraft = createdDrafts.length === 0;
     createdDrafts.push(input);
-    return lease({ hostId: input.hostId, agentId: initial.agentId }, false);
+    const laterDraftId = `${LATER_DRAFT_ID_PREFIX}${createdDrafts.length}`;
+    const agentId = isFirstDraft ? initial.agentId : agentIdSchema.parse(laterDraftId);
+    return lease({ hostId: input.hostId, agentId }, false);
   };
   return { createdDrafts, createDraft };
 }

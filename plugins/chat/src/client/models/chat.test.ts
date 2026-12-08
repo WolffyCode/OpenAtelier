@@ -50,6 +50,8 @@ interface Setup {
   readonly params?: Record<string, string>;
   /** 左栏的个人收藏；不给就是只有主目录。 */
   readonly favorites?: readonly Place[];
+  /** 跟另一张卡共用同一份假的共享对话数据；给了 `conversation`、`recentAgents` 就不看。 */
+  readonly conversations?: ReturnType<typeof createFakeConversations>;
 }
 
 const NOTES = workspaceSchema.parse({
@@ -61,10 +63,12 @@ const NOTES = workspaceSchema.parse({
 
 // 一张 agent对话框的模型，接上假的共享对话数据、连接、对话服务和真的渲染器登记表
 async function startChat(setup: Setup = {}) {
-  const conversations = createFakeConversations(
-    setup.conversation ?? conversationOf({ agent: agentOf() }),
-    setup.recentAgents ?? [],
-  );
+  const conversations =
+    setup.conversations ??
+    createFakeConversations(
+      setup.conversation ?? conversationOf({ agent: agentOf() }),
+      setup.recentAgents ?? [],
+    );
   const hosts = createFakeHosts(onlineConnection());
   const agents = createFakeAgents({
     listProviders: { providers: setup.providers ?? providersOf() },
@@ -445,6 +449,17 @@ describe('从新页签宫格里加的（需求 0127）', () => {
     expect(model.snapshot()).toMatchObject({
       gridConversation: { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
     });
+  });
+
+  test('宫格里加两次是两份各自的草稿，不共用一份', async () => {
+    const first = await startFromGrid();
+    const second = await startChat({ conversations: first.conversations, params: {} });
+    expect(first.conversations.createdDrafts).toEqual([
+      { hostId: TEST_HOST },
+      { hostId: TEST_HOST },
+    ]);
+    expect(second.model.getState().key?.hostId).toBe(TEST_HOST);
+    expect(second.model.getState().key?.agentId).not.toBe(first.model.getState().key?.agentId);
   });
 
   test('关掉时放掉草稿的引用：没发的草稿跟着没了', async () => {

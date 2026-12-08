@@ -37,6 +37,7 @@ import {
   type ChatOpening,
   type ChatParams,
   type GridConversation,
+  isInputWantedOn,
 } from './chat-opening.ts';
 import { COPY_COMMANDS, copyCommands } from './chat-copy.ts';
 import {
@@ -600,7 +601,7 @@ function initialChatState(
     dismissedSubagentIds: persisted?.dismissedSubagentIds ?? [],
     sendError: null,
     steeredMessageIds: [],
-    isInputWanted: opening.kind === 'draft' && persisted === undefined,
+    isInputWanted: isInputWantedOn(opening, persisted !== undefined),
     isRenaming: false,
     lookups: NO_LOOKUPS,
     forkSourceTitle: null,

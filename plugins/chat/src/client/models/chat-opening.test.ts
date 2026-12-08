@@ -1,6 +1,11 @@
 import { agentIdSchema, hostIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { chatOpeningOf, chatParamsSchema, gridConversationOf } from './chat-opening.ts';
+import {
+  chatOpeningOf,
+  chatParamsSchema,
+  gridConversationOf,
+  isInputWantedOn,
+} from './chat-opening.ts';
 import { TEST_AGENT_ID, TEST_HOST } from './chat-test-data.ts';
 
 const OTHER_HOST = hostIdSchema.parse('host-2');
@@ -61,6 +66,15 @@ describe('agent对话框打开时显示哪个对话（需求 0127）', () => {
     expect(chatParamsSchema.parse(KEY)).toEqual(KEY);
     expect(chatParamsSchema.safeParse({ hostId: TEST_HOST }).success).toBe(false);
     expect(chatParamsSchema.safeParse({ agentId: TEST_AGENT_ID }).success).toBe(false);
+  });
+});
+
+describe('一打开焦点要不要进输入框（需求 0127）', () => {
+  test('宫格里刚加的新草稿要；刷新恢复的（带着存档、草稿还没发）不抢；打开已有对话的不由这里给', () => {
+    expect(isInputWantedOn(chatOpeningOf(FROM_GRID, null, TEST_HOST), false)).toBe(true);
+    const unsent = { hostId: TEST_HOST, agentId: null };
+    expect(isInputWantedOn(chatOpeningOf(FROM_GRID, unsent, TEST_HOST), true)).toBe(false);
+    expect(isInputWantedOn(chatOpeningOf(KEY, null, TEST_HOST), false)).toBe(false);
   });
 });
 

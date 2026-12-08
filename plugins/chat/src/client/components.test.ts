@@ -1,6 +1,8 @@
 import { AGENT_SCENE } from '@openatelier/sdk';
 import { createTestChatRenderers, createTestModel } from '@openatelier/testkit';
+import { hasIcon } from '@openatelier/ui';
 import { describe, expect, test } from 'vitest';
+import manifest from '../../plugin.json' with { type: 'json' };
 import { chatMessages } from '../../i18n/chat-messages.ts';
 import { cardTypes, components } from './components.ts';
 import { chatModel } from './models/chat.ts';
@@ -14,6 +16,8 @@ import {
   onlineConnection,
 } from './models/chat-test-services.ts';
 
+// 机器人：主人 2026-12-08 选的，跟 agent对话树的层级列表、目录树的文件夹分得开
+const CHAT_ICON = 'bot';
 const [chat] = components;
 const PARAMS = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 const REQUEST = { id: 'req-1', provider: 'claude', name: 'Bash', kind: 'tool' } as const;
@@ -80,11 +84,13 @@ describe('agent对话框进新页签的宫格（需求 0127）', () => {
     expect(chat?.defaultSize).toBeUndefined();
   });
 
-  test('宫格里的图标就是页签平时的图标，跟 agent对话树的 messages-square 分得开；颜色避开 agent对话树的绿、目录树的蓝', async () => {
+  test('插件清单、宫格里的卡片类型、页签平时都用机器人 bot，图标表里有它；颜色避开 agent对话树的绿、目录树的蓝', async () => {
     const [cardType] = cardTypes;
     const { model } = await startDraft();
-    expect(chat?.tab.icon(model.getState())).toBe(cardType?.icon);
-    expect(cardType?.icon).not.toBe('messages-square');
+    expect(manifest.icon).toBe(CHAT_ICON);
+    expect(cardType?.icon).toBe(CHAT_ICON);
+    expect(chat?.tab.icon(model.getState())).toBe(CHAT_ICON);
+    expect(hasIcon(CHAT_ICON)).toBe(true);
     expect(['green', 'blue']).not.toContain(cardType?.color);
   });
 });
