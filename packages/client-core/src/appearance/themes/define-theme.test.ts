@@ -1,4 +1,9 @@
-import { CARD_COLORS, defineTheme, THEME_COLOR_NAMES } from '@openatelier/sdk';
+import {
+  CARD_COLORS,
+  defineTheme,
+  OPTIONAL_THEME_COLOR_NAMES,
+  THEME_COLOR_NAMES,
+} from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { darkTheme } from './dark.ts';
 
@@ -37,6 +42,23 @@ describe('defineTheme（需求 0103）', () => {
     expect(() => defineTheme({ ...darkTheme, colors: withoutFg })).toThrow('少了：fg');
     const withExtra = { ...darkTheme.colors, sparkle: '#000000' };
     expect(() => defineTheme({ ...darkTheme, colors: withExtra })).toThrow('不认识的：sparkle');
+  });
+
+  test('可以不给的令牌（提示色、数据图系列色）不给照样过；给了照常查写法（需求 0143）', () => {
+    const {
+      info: _info,
+      'chart-1': _chart1,
+      'chart-2': _chart2,
+      'chart-3': _chart3,
+      'chart-4': _chart4,
+      'chart-5': _chart5,
+      'chart-6': _chart6,
+      ...older
+    } = darkTheme.colors;
+    expect(OPTIONAL_THEME_COLOR_NAMES.filter((name) => Object.hasOwn(older, name))).toEqual([]);
+    expect(() => defineTheme({ ...darkTheme, colors: older })).not.toThrow();
+    const wrongChart = { ...darkTheme, colors: { ...darkTheme.colors, 'chart-3': 'url(x)' } };
+    expect(() => defineTheme(wrongChart)).toThrow('chart-3');
   });
 
   test('值不是颜色写法：url()、var()、带分号和花括号的、关键字都拒', () => {

@@ -59,7 +59,7 @@ function describeExit(exit: EngineExit): string {
  * - 工作目录是它、跑的是起引擎用的那个程序：supervisor 和 daemon。它们改了进程标题，macOS 上读不到环境变量
  *   （2026-12-07 调试客户端就这样留下了孤儿引擎，新 host 连上去密码对不上，一直不可用）。
  */
-async function processesOfEngine(engineHome: string): Promise<number[]> {
+export async function processesOfEngine(engineHome: string): Promise<number[]> {
   const [byEnvironment, byDirectory] = await Promise.all([
     processesWithEnvironment(ENGINE_HOME_VARIABLE, engineHome),
     processesRunningIn(engineHome, process.execPath),

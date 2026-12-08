@@ -132,6 +132,8 @@ export interface ChatSessionInfo {
   readonly model: string | null;
   /** 对话跑在哪个目录里；草稿还没选目录时为 `null`。 */
   readonly cwd: string | null;
+  /** 对话所在 host 的主目录，路径缩成 `~/…` 时用（`shortPathOf`）；不知道时为 `null`（还没取到或取不到）。 */
+  readonly homePath: string | null;
   readonly isDraft: boolean;
 }
 
