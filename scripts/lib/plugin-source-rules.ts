@@ -113,20 +113,64 @@ export function checkPluginSource(
   ];
 }
 
+const MIGRATIONS_DIRECTORY = 'migrations';
+// 说明符指着 migrations 目录的入口：目录本身或它的 index，带不带 .ts 都算
+const MIGRATIONS_ENTRY = /(?:^|\/)migrations(?:\/index(?:\.ts)?)?$/;
+const INTO_MIGRATIONS = /(?:^|\/)migrations\//;
+
+/**
+ * 数据迁移是写给某一版旧数据的历史记录，天生要写出那一版前后的插件 id，运行时不按它们分支（设计 P88）：
+ * 只有 `packages/<包>/src/` 下名叫 migrations 的目录（含子目录）这样认，`apps` 不算。
+ */
+function isDataMigration(path: string): boolean {
+  const [parent, , sourceRoot, ...rest] = path.split('/');
+  const directories = rest.slice(0, -1);
+  return (
+    parent === 'packages' && sourceRoot === 'src' && directories.includes(MIGRATIONS_DIRECTORY)
+  );
+}
+
+/** 迁移目录外面只能 import 它的入口：步骤文件里的 id 不能被运行时拿去分支。 */
+function migrationImportProblems(source: PluginSource): PluginProblem[] {
+  if (isDataMigration(source.path)) {
+    return [];
+  }
+  return source.tokens
+    .filter(
+      (token, index) =>
+        token.isString &&
+        isModuleSpecifier(source, index) &&
+        INTO_MIGRATIONS.test(token.value) &&
+        !MIGRATIONS_ENTRY.test(token.value),
+    )
+    .map((token) =>
+      problemAt(source, 'migration-import', [
+        `只能 import migrations 目录的入口，不能 import 某一步 ${token.value}`,
+        token.start,
+      ]),
+    );
+}
+
+function isPluginName(value: string, pluginIds: readonly string[]): boolean {
+  return pluginIds.some((id) => value === id || value.startsWith(`${id}/`));
+}
+
 export function checkPublicSource(
   source: PluginSource,
   pluginIds: readonly string[],
 ): PluginProblem[] {
-  return source.tokens
+  const isMigration = isDataMigration(source.path);
+  const pluginProblems = source.tokens
     .filter(
       (token) =>
         token.isString &&
         (token.value.startsWith('@openatelier/plugin-') ||
-          pluginIds.some((id) => token.value === id || token.value.startsWith(`${id}/`))),
+          (!isMigration && isPluginName(token.value, pluginIds))),
     )
     .map((token) =>
       problemAt(source, 'public-plugin', [`公共层不能认识具体插件 ${token.value}`, token.start]),
     );
+  return [...pluginProblems, ...migrationImportProblems(source)];
 }
 
 function isModuleSpecifier(source: PluginSource, index: number): boolean {
