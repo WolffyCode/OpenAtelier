@@ -78,12 +78,15 @@ const READY_PREFIX = 'READY ';
 // 子进程只带这些环境变量：测试机上的 OPENATELIER_*、引擎和各家 CLI 的变量一个都进不去
 const INHERITED_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TMPDIR'];
 const USER_HOME_VARIABLE = 'HOME';
+const DATA_HOME_VARIABLE = 'OPENATELIER_HOME';
+const PORT_VARIABLE = 'OPENATELIER_PORT';
+const CREDENTIAL_FILE_VARIABLE = 'OPENATELIER_TEST_CREDENTIAL_FILE';
 /** 由 {@link startHostProcess} 自己按选项定的环境变量，选项 `env` 里不能有。 */
 const HOST_MANAGED_VARIABLES: readonly string[] = [
   USER_HOME_VARIABLE,
-  'OPENATELIER_HOME',
-  'OPENATELIER_PORT',
-  'OPENATELIER_TEST_CREDENTIAL_FILE',
+  DATA_HOME_VARIABLE,
+  PORT_VARIABLE,
+  CREDENTIAL_FILE_VARIABLE,
 ];
 
 interface ReadyLine {
@@ -120,9 +123,9 @@ function childEnvironment(paths: {
   return {
     ...Object.fromEntries(inherited),
     [USER_HOME_VARIABLE]: paths.userHome,
-    OPENATELIER_HOME: paths.home,
-    OPENATELIER_PORT: String(paths.options.port ?? 0),
-    OPENATELIER_TEST_CREDENTIAL_FILE: paths.credentialFile,
+    [DATA_HOME_VARIABLE]: paths.home,
+    [PORT_VARIABLE]: String(paths.options.port ?? 0),
+    [CREDENTIAL_FILE_VARIABLE]: paths.credentialFile,
     ...paths.options.env,
   };
 }

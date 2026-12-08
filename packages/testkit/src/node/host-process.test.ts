@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fsPlacesSchema, z } from '@openatelier/sdk';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { startHostProcess } from './host-process.ts';
 import { connectProtocolClient, frameOf } from './protocol-client.ts';
 
@@ -21,13 +21,33 @@ const MANAGED_VARIABLES = [
   'OPENATELIER_TEST_CREDENTIAL_FILE',
 ];
 const placesReplySchema = z.object({ ok: z.literal(true), output: fsPlacesSchema });
+// startHostProcess 起进程之前先在临时目录下建这个前缀的目录
+const HOST_ROOT_PREFIX = 'openatelier-host-';
+
+async function hostRootsIn(directory: string): Promise<number> {
+  const names = await readdir(directory);
+  return names.filter((name) => name.startsWith(HOST_ROOT_PREFIX)).length;
+}
 
 test.each(MANAGED_VARIABLES)(
   'env 里给了它自己管的 %s：抛错、写明是哪个，不起进程',
   async (name) => {
-    const starting = startHostProcess({ entry: EXAMPLE_HOST_ENTRY, env: { [name]: '/elsewhere' } });
+    // 临时目录换成这条用例自己的：别的测试文件同时在起 host，数整个系统临时目录会数到它们的
+    const ownTemporary = await mkdtemp(join(tmpdir(), 'openatelier-managed-'));
+    vi.stubEnv('TMPDIR', ownTemporary);
+    try {
+      const rootsBefore = await hostRootsIn(ownTemporary);
+      const starting = startHostProcess({
+        entry: EXAMPLE_HOST_ENTRY,
+        env: { [name]: '/elsewhere' },
+      });
 
-    await expect(starting).rejects.toThrow(`环境变量：${name}；`);
+      await expect(starting).rejects.toThrow(`环境变量：${name}；`);
+      expect(await hostRootsIn(ownTemporary)).toBe(rootsBefore);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(ownTemporary, { recursive: true, force: true });
+    }
   },
 );
 
