@@ -45,15 +45,17 @@ export const LOOKUP_COMMANDS = {
   loadCommands: {
     input: z.object({ isRetry: z.boolean() }),
     output: z.object({}),
-    describe: '取这个对话（草稿按现在的选择）能用的命令和 skill，给输入框的 / 用；取到过的先用着',
+    describe:
+      '取这个对话（草稿按现在的选择）能用的命令和 skill，给输入框的 / 用；已有对话取到过的十分钟内直接用，草稿每次都问后台',
     visibility: 'internal',
     // 只是列出（后台的 listCommands、listDraftCommands 也是 read）
     risk: 'read',
   },
 } as const satisfies CommandSpecs;
 
-// 内部引擎的客户端也缓存这么久
-const COMMANDS_FRESH_MS = 600_000;
+// 已有对话的命令表在这张卡里记这么久，跟内部引擎的客户端一样（后台的 listCommands 不缓存）。草稿的命令表由后台
+// 那层按选择和目录缓存（需求 0144），这里不再按时间记：两层叠起来，新装的技能要等两轮才出来
+const LIVE_COMMANDS_FRESH_MS = 600_000;
 
 /** 对话在哪个目录：建出来的看对话，草稿看选的；没有返回 `null`。 */
 export function workspaceIdOf(state: ChatState): WorkspaceId | null {
@@ -82,13 +84,10 @@ export function createLatestLookup<Item>(show: ShowLookup<Item>) {
   };
 }
 
-// 命令表按什么记：建出来的对话按它的 CLI，草稿按全部选择和目录，换了就重取
-function commandsKeyOf(state: ChatState): string {
-  const { conversation } = state;
-  const agent = conversation?.agent;
-  return agent === null || agent === undefined
-    ? JSON.stringify([currentChoiceOf(conversation), workspaceIdOf(state)])
-    : JSON.stringify([agent.id, agent.provider]);
+// 已有对话的命令表按对话和它的 CLI 记，换了 CLI 就重取；草稿不记，为 `null`
+function liveCommandsKeyOf(state: ChatState): string | null {
+  const agent = state.conversation?.agent;
+  return agent === null || agent === undefined ? null : JSON.stringify([agent.id, agent.provider]);
 }
 
 function fetchCommands(
@@ -138,9 +137,9 @@ export function lookupCommands(
     },
     loadCommands: ({ isRetry }, { getState }) => {
       const state = getState();
-      const cacheKey = commandsKeyOf(state);
-      const cached = commandsByKey.get(cacheKey);
-      const isFresh = cached !== undefined && Date.now() - cached.at < COMMANDS_FRESH_MS;
+      const cacheKey = liveCommandsKeyOf(state);
+      const cached = cacheKey === null ? undefined : commandsByKey.get(cacheKey);
+      const isFresh = cached !== undefined && Date.now() - cached.at < LIVE_COMMANDS_FRESH_MS;
       if (isFresh && !isRetry) {
         link.show((last) => ({
           ...last,
@@ -148,9 +147,12 @@ export function lookupCommands(
         }));
         return {};
       }
+      // 取的时候菜单先摆着上一次的（createLatestLookup），不闪空
       lookUpCommands(async () => {
         const { commands } = await fetchCommands(ctx, state.key, state);
-        commandsByKey.set(cacheKey, { at: Date.now(), commands });
+        if (cacheKey !== null) {
+          commandsByKey.set(cacheKey, { at: Date.now(), commands });
+        }
         return commands;
       });
       return {};
