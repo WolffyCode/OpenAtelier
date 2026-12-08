@@ -5,16 +5,10 @@
 // - `clippedTextsOf(page, root?)`：列出 `root` 里上下边超出自己或外层框（到滚动区、脱离文档流的那层为止）的字。
 // 两个都回一组「元素 + 问题」的文字，没问题是空数组；期望写成 `expect(findings).toEqual([])`，挂了能直接看到是哪个元素。
 // 切主题和字号：往 host 数据目录写 `config/appearance.json`（`tests/e2e/settings/config-files.ts` 的 `writeConfigFile`），
-// 主题用 `LIGHT_THEME_ID`，字号的两头是 `SMALLEST_UI_FONT_SIZE`、`LARGEST_UI_FONT_SIZE`。
-import { THEME_COLOR_NAMES } from '@openatelier/sdk';
+// 主题 id 用 sdk 的 `LIGHT_THEME_ID`，字号的两头和默认值用 sdk 的 `FONT_SIZE_LIMITS.ui`。
+import { THEME_COLOR_NAMES, type ThemeKind } from '@openatelier/sdk';
 import { expect, type Page } from '@playwright/test';
 
-/** 自带的浅色主题。 */
-export const LIGHT_THEME_ID = 'openatelier.core/light';
-/** 界面字号的最小、最大、默认值（sdk 的 `FONT_SIZE_LIMITS.ui`）。 */
-export const SMALLEST_UI_FONT_SIZE = 10;
-export const LARGEST_UI_FONT_SIZE = 21;
-export const DEFAULT_UI_FONT_SIZE = 16;
 // 整页查
 const WHOLE_PAGE = 'body';
 // 把颜色令牌整套换成它：从令牌来的颜色（直接用的、几个令牌混出来的）都变成它，剩下的不透明颜色就是写死的
@@ -27,8 +21,8 @@ const CLIP_TOLERANCE_PX = 1;
 /** 等页面贴上这个界面字号、这种明暗的外观。 */
 export async function expectAppearance(
   page: Page,
-  expected: { scheme: string; uiFontSize: number },
-) {
+  expected: { scheme: ThemeKind; uiFontSize: number },
+): Promise<void> {
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -148,8 +142,8 @@ const CLIP_PROBE = {
   scrolling: ['auto', 'scroll'],
 };
 
-/** 字装不下的地方：一段字的上下边超出了它自己或外面某一层的框（到滚动区、脱离文档流的那层为止）。 */
-function clippedTextsIn(page: Page, root: string): Promise<string[]> {
+/** 被切的字：`root` 里一段字的上下边超出了它自己或外面某一层的框（到滚动区、脱离文档流的那层为止），写成「元素 超出 外层」。 */
+export function clippedTextsOf(page: Page, root: string = WHOLE_PAGE): Promise<string[]> {
   return page.evaluate(
     ({ tolerance, labelLength, outOfFlow, scrolling, rootSelector }) => {
       const describe = (element: Element): string => {
@@ -219,9 +213,4 @@ export async function strayColorsOf(page: Page, root: string = WHOLE_PAGE): Prom
   } finally {
     await unmarkTokens(page);
   }
-}
-
-/** 被切的字：`root` 里上下边超出自己或外层框的字，写成「元素 超出 外层」。 */
-export function clippedTextsOf(page: Page, root: string = WHOLE_PAGE): Promise<string[]> {
-  return clippedTextsIn(page, root);
 }

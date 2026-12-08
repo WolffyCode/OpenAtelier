@@ -1,6 +1,6 @@
 # 0126 agent对话树的颜色、字号、行高跟着外观走
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `refactor/agent-tree-tokens`
 
 ## 背景
@@ -19,21 +19,17 @@
 
 ## 验收标准
 
-- [ ] A1：`plugins/agent-tree/src/client/views/tree.module.css` 里没有写死的颜色和字号，`pnpm check:style-tokens` 通过；这个文件从基线表里删掉。
-- [ ] A2：浅色主题下，agent对话树各个样子（启动中、列表里各种状态的对话和置顶、选中和悬停、改名框、选择模式、搜索、已归档视图、顶上的提示、停止并归档的确认、归档后的撤销、连不上）里每个看得见的元素，不透明的文字色、背景色、边框色、描边色都来自主题的颜色令牌。
-- [ ] A3：界面字号 10 和 21 时，上面这些样子里的字都不被切；对话行的高度是 `--oa-row` 少 2 像素，行尾时间的字号是 `--oa-text-xs`。
-- [ ] A4：默认（深色、界面字号 16）下行高还是 28，各种条和按钮的高度跟原来一样；颜色的差别只有「行为变化」里列出的几处。
-- [ ] A5（功能对等）：只改样式，agent对话树原有的单测、端到端一条不少、照样过。
-- [ ] A6：几份端到端都要查「浅色下没有写死颜色、字号两头不切字」，外观探针只有一份：从外壳那份端到端挪到 `tests/e2e/appearance/token-probes.ts`，外壳那份改用它、照样过；能只查某一张卡（传选择器）。
-- [ ] A7：`pnpm check:quick` 过。
+- [x] A1：`plugins/agent-tree/src/client/views/tree.module.css` 里没有写死的颜色和字号，`pnpm check:style-tokens` 通过；这个文件从基线表里删掉。
+- [x] A2：浅色主题下，agent对话树各个样子（启动中、列表里各种状态的对话和置顶、选中和悬停、改名框、选择模式、搜索、已归档视图、顶上的提示、停止并归档的确认、归档后的撤销、连不上）里每个看得见的元素，不透明的文字色、背景色、边框色、描边色都来自主题的颜色令牌。
+- [x] A3：界面字号 10 和 21 时，上面这些样子里的字都不被切；对话行的高度是 `--oa-row` 少 2 像素，行尾时间的字号是 `--oa-text-xs`。
+- [x] A4：默认（深色、界面字号 16）下行高还是 28，各种条和按钮的高度跟原来一样；颜色的差别只有「行为变化」里列出的几处。
+- [x] A5（功能对等）：只改样式，agent对话树原有的单测、端到端一条不少、照样过。
+- [x] A6：外观探针只用一份（0141 的 `tests/e2e/appearance/token-probes.ts`），只查这张树卡。
+- [x] A7：`pnpm check:quick` 过。
 
 ## 设计
 
-只动端到端用的测试工具，不动产品的公开接口：
-
-- `@openatelier/testkit/node` 的 `FakeAgentsHost` 多交出 host 的数据目录 `home`（跟 `HostProcess` 的同名字段一样），端到端要往假 host 的数据目录里写 `config/appearance.json` 切主题、字号。只加字段，现有用法不变。主对话 2026-12-08 同意。
-- `tests/e2e/settings/config-files.ts` 的 `writeConfigFile`、`configFileOf` 只要 host 的 `home`，参数放宽成 `Pick<HostProcess, 'home'>`，假 host 也能传。
-- `tests/e2e/appearance/token-probes.ts`：`expectAppearance`、`strayColorsOf(page, root?)`、`clippedTextsOf(page, root?)` 和几个字号、主题常量，用法写在文件开头。`root` 是 CSS 选择器，默认整页；agent对话框、对话内容显示的同类端到端也用它。
+不动产品的公开接口。端到端要用的测试工具由公共层负责人在需求 0141 里做了、已合进 `alpha`（`9fe41ca`）：`@openatelier/testkit/node` 的 `FakeAgentsHost` 交出数据目录 `home`，`writeConfigFile` 收 `Pick<HostProcess, 'home'>`，外观探针挪成共用的 `tests/e2e/appearance/token-probes.ts`（`strayColorsOf`、`clippedTextsOf` 能只查一张卡）。这一份只用它们；主题 id、字号上下限从 `sdk` 的 `LIGHT_THEME_ID`、`FONT_SIZE_LIMITS` 取。
 
 ## 已定的默认
 
@@ -72,5 +68,5 @@
 | A3       | 同一份的「界面字号 10 / 21：……字都不被切」两条：同样 11 个样子用 `clippedTextsOf` 查，列表那一样另外核对对话行高 = `--oa-row` − 2、行尾时间字号 = `--oa-text-xs`。写的时候在字号 21 查出顶上「已归档 N 个」折成两行（已改）。变异：行高改回写死的 28，字号 21 那条红（期望 36，实际 28）          |
 | A4       | 默认字号 16 时 `--oa-row` 是 30，行高 `calc(var(--oa-row) - 2px)` 正好 28；各种条的高度都按原来的像素反推加减。深色下改前改后无头截图对照（`/tmp/oa-shots/out/0126-改前改后.png`，不入库）：只有「行为变化」里那几处不同                                                                          |
 | A5       | 只改了 CSS、搜索视图里一个类名的写法；`tests/e2e/conversation-tree/` 原有 34 条 + 新加 3 条 Chromium 全过；agent对话树单测见 A7                                                                                                                                                                   |
-| A6       | `tests/e2e/appearance/token-probes.ts`；`tests/e2e/appearance/shell-tokens.spec.ts` 改用它以后 3 条 Chromium 照过                                                                                                                                                                                 |
-| A7       | 见下                                                                                                                                                                                                                                                                                              |
+| A6       | `tree-appearance.spec.ts` 从 `tests/e2e/appearance/token-probes.ts` 导入探针，传 `[data-card-id="<树卡 id>"]` 只查这张卡；0141 合进 alpha 以后并进来、照过                                                                                                                                        |
+| A7       | `pnpm check:quick` 在分支最终的提交上过（并了 alpha `9fe41ca` 以后）；碰到 `scripts/style-tokens-baseline.json`，跑的全量                                                                                                                                                                         |
