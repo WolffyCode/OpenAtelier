@@ -4,7 +4,7 @@ import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { keyActionOf, SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
 import type { SearchHit, SearchResult } from '../models/tree-search.ts';
-import { ConversationTitle, Highlighted, ROW_ICON, StateMark, TimeLabel } from './tree-row.tsx';
+import { ConversationLine, Highlighted, type RowHandlers } from './tree-row.tsx';
 import styles from './tree.module.css';
 
 const SEARCH_ICON = 14;
@@ -12,7 +12,6 @@ const CLOSE_ICON = 'x';
 const SEARCH_TYPE = 'search';
 const OPTION_ROLE = 'option';
 const LISTBOX_ROLE = 'listbox';
-const CONVERSATION_ICON = 'bot';
 
 /** 搜索框里的键要做的事，由 agent对话树转成模型命令。 */
 export interface SearchBoxActions {
@@ -74,28 +73,48 @@ export function SearchBox(props: {
   );
 }
 
+/**
+ * 搜索结果的行要的：现在的时间，开着菜单的、在改名的是哪一个，行上的操作（悬停按钮、右键、改名框，跟列表同一套），
+ * 把行元素记下来（菜单对着它描线），点一行打开。
+ */
+export interface HitRowsContext {
+  readonly nowMs: number;
+  readonly menuRowKey: string | undefined;
+  readonly renamingKey: string | null;
+  readonly handlers: RowHandlers;
+  readonly rowRef: (key: string) => Ref<HTMLDivElement>;
+  readonly onOpen: (hit: SearchHit) => void;
+}
+
+/** 搜索结果里的一行：里面跟列表上的对话行一样，右键开同一份菜单（需求 0133）；点它打开。 */
 function HitRow(props: {
   readonly hit: SearchHit;
   readonly isActive: boolean;
-  readonly nowMs: number;
-  readonly onOpen: (hit: SearchHit) => void;
+  readonly rows: HitRowsContext;
 }): ReactNode {
-  const { hit, isActive } = props;
+  const { hit, isActive, rows } = props;
   return (
     <div
+      ref={rows.rowRef(hit.key)}
       role={OPTION_ROLE}
       className={styles.row}
       data-row-key={hit.key}
       data-selected={isActive}
+      data-menu-open={hit.key === rows.menuRowKey}
       aria-selected={isActive}
-      onClick={() => props.onOpen(hit)}
+      onClick={() => rows.onOpen(hit)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        rows.handlers.onMenu(hit, { x: event.clientX, y: event.clientY });
+      }}
     >
-      <StateMark state={hit.state} />
-      <span className={styles.icon}>
-        <Icon name={CONVERSATION_ICON} size={ROW_ICON} />
-      </span>
-      <ConversationTitle title={hit.title} match={hit.titleMatch} />
-      <TimeLabel time={hit.time} nowMs={props.nowMs} />
+      <ConversationLine
+        row={hit}
+        titleMatch={hit.titleMatch}
+        nowMs={rows.nowMs}
+        isRenaming={hit.key === rows.renamingKey}
+        handlers={rows.handlers}
+      />
     </div>
   );
 }
@@ -105,8 +124,7 @@ export function SearchResults(props: {
   readonly result: SearchResult;
   readonly query: string;
   readonly activeKey: string | null;
-  readonly nowMs: number;
-  readonly onOpen: (hit: SearchHit) => void;
+  readonly rows: HitRowsContext;
 }): ReactNode {
   const { result, activeKey } = props;
   const text = useText(treeMessages);
@@ -129,13 +147,7 @@ export function SearchResults(props: {
             )}
           </div>
           {group.hits.map((hit) => (
-            <HitRow
-              key={hit.key}
-              hit={hit}
-              isActive={hit.key === activeKey}
-              nowMs={props.nowMs}
-              onOpen={props.onOpen}
-            />
+            <HitRow key={hit.key} hit={hit} isActive={hit.key === activeKey} rows={props.rows} />
           ))}
         </div>
       ))}

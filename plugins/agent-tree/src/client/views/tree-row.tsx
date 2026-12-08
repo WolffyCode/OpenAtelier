@@ -332,8 +332,11 @@ function RenameBox(props: {
   );
 }
 
-function ConversationLine(props: {
+/** 一个对话那一行里面的东西：状态、图标、标题（或改名框）、时间、悬停按钮；列表和搜索结果都用它（需求 0133）。 */
+export function ConversationLine(props: {
   readonly row: RowOf<'conversation'>;
+  /** 标题里命中搜索词的那一段，列表上为 `null`。 */
+  readonly titleMatch: TextMatch | null;
   readonly nowMs: number;
   readonly isRenaming: boolean;
   readonly handlers: RowHandlers;
@@ -355,7 +358,7 @@ function ConversationLine(props: {
           onCancel={handlers.onCancelRename}
         />
       ) : (
-        <ConversationTitle title={row.title} match={null} />
+        <ConversationTitle title={row.title} match={props.titleMatch} />
       )}
       <TimeLabel time={row.time} nowMs={nowMs} />
       <span className={styles.hoverActions}>
@@ -442,7 +445,13 @@ function LineOf(props: {
   }
   if (row.kind === 'conversation') {
     return (
-      <ConversationLine row={row} nowMs={nowMs} isRenaming={props.isRenaming} handlers={handlers} />
+      <ConversationLine
+        row={row}
+        titleMatch={null}
+        nowMs={nowMs}
+        isRenaming={props.isRenaming}
+        handlers={handlers}
+      />
     );
   }
   if (row.kind === 'archived') {

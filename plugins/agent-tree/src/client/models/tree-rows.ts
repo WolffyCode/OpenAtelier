@@ -87,7 +87,7 @@ export type TreeRow =
   | { readonly kind: 'loadMore'; readonly key: string; readonly remaining: number };
 
 /** 列表上的一个对话。 */
-type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
+export type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
 
 /** 一棵树怎么摆：加了哪些项目和先后、收起了什么、哪几处点过「显示更多」、置顶了哪些对话和先后、选中了哪一行。 */
 export interface TreeView {
@@ -220,7 +220,8 @@ interface ConversationPlace {
   readonly isPinned: boolean;
 }
 
-function conversationRow(
+/** 一个对话在列表上的那一行；搜索结果也用它，悬停按钮、右键菜单跟列表一样。 */
+export function conversationRow(
   conversation: TreeConversation,
   place: ConversationPlace,
 ): ConversationRow {
@@ -277,7 +278,7 @@ function unreadCountOf(group: readonly TreeConversation[]): number {
 }
 
 /** 项目的路径：目录记录里规范化后的，还没拿到时用树里存的。 */
-function projectPathOf(project: TreeProject, data: TreeData): string {
+export function projectPathOf(project: TreeProject, data: TreeData): string {
   return data.workspaces[projectKeyOf(project)]?.path ?? project.path;
 }
 
