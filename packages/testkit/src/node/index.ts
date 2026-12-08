@@ -24,6 +24,7 @@ export {
 } from './fake-model-server.ts';
 export { fillDirectory } from './fill-directory.ts';
 export {
+  startHostIn,
   startHostProcess,
   HostStartError,
   type HostExit,

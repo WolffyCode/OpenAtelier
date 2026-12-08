@@ -41,6 +41,16 @@ export function engineConfigPathOf(engineHome: string): string {
   return join(engineHome, CONFIG_FILE_NAME);
 }
 
+/** 连接密码明文文件的位置。 */
+export function engineSecretPathOf(engineHome: string): string {
+  return join(engineHome, SECRET_FILE_NAME);
+}
+
+/** 引擎进程输出日志的位置。 */
+export function engineOutputLogPathOf(engineHome: string): string {
+  return join(engineHome, OUTPUT_LOG_FILE_NAME);
+}
+
 async function writePrivateJson(path: string, value: object): Promise<void> {
   await writeFile(path, `${JSON.stringify(value, null, JSON_INDENT)}\n`, {
     mode: PRIVATE_FILE_MODE,
@@ -57,7 +67,7 @@ export async function prepareEngineHome(
   await mkdir(engineHome, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   const password = randomBytes(PASSWORD_BYTES).toString('base64url');
   const listen = await chooseListenAddress(engineHome);
-  await writePrivateJson(join(engineHome, SECRET_FILE_NAME), { password });
+  await writePrivateJson(engineSecretPathOf(engineHome), { password });
   const config = buildEngineConfig({
     listen: listenSetting(listen),
     passwordHash: hashDaemonPassword(password),
@@ -68,6 +78,6 @@ export async function prepareEngineHome(
     engineHome,
     listen,
     password,
-    outputLogPath: join(engineHome, OUTPUT_LOG_FILE_NAME),
+    outputLogPath: engineOutputLogPathOf(engineHome),
   };
 }
