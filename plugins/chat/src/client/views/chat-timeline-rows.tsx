@@ -312,7 +312,7 @@ export function TimelineRowView(props: {
     return (
       <ChatChanges
         changes={row.changes}
-        cwd={context.session.cwd}
+        bases={context.session}
         openPaths={context.expandedKeys}
         keyPrefix={row.key}
         onExpand={context.onExpand}

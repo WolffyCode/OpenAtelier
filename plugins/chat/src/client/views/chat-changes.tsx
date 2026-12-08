@@ -1,4 +1,4 @@
-import { formatMessage } from '@openatelier/sdk';
+import { formatMessage, shortPathOf, type PathBases } from '@openatelier/sdk';
 import {
   countDiffLines,
   diffOfEdit,
@@ -29,17 +29,16 @@ interface FileDiffs {
   readonly removed: number;
 }
 
-function fileDiffsOf(change: FileChange, cwd: string | null): FileDiffs {
+function fileDiffsOf(change: FileChange, bases: PathBases): FileDiffs {
   const { filePath, edits } = change;
   const diffs = edits.map((edit) => (edit.type === 'edit' ? diffOfEdit(edit) : diffOfWrite(edit)));
   const counts = diffs.map(countDiffLines);
-  const isInCwd = cwd !== null && filePath.startsWith(`${cwd}/`);
-  const shortPath = isInCwd ? filePath.slice(cwd.length + 1) : filePath;
-  const nameStart = Math.max(shortPath.lastIndexOf('/'), shortPath.lastIndexOf('\\')) + 1;
+  const shownPath = shortPathOf(filePath, bases);
+  const nameStart = Math.max(shownPath.lastIndexOf('/'), shownPath.lastIndexOf('\\')) + 1;
   return {
     filePath,
-    directory: shortPath.slice(0, nameStart),
-    name: shortPath.slice(nameStart),
+    directory: shownPath.slice(0, nameStart),
+    name: shownPath.slice(nameStart),
     diffs,
     added: counts.reduce((total, count) => total + count.added, 0),
     removed: counts.reduce((total, count) => total + count.removed, 0),
@@ -65,15 +64,20 @@ function LineCounts(props: { readonly added: number; readonly removed: number })
 /** 说完的一轮改过哪些文件：一行一个，点开看这个文件这一轮的全部改动。放不下时先省略目录，文件名总看得见。 */
 export function ChatChanges(props: {
   readonly changes: readonly FileChange[];
-  readonly cwd: string | null;
+  /** 路径照对话里的写法缩短：对话目录里写相对路径，主目录下写 `~/…`。 */
+  readonly bases: PathBases;
   /** agent对话框上展开了的键；一个文件的键是 `keyPrefix` 加它的路径。 */
   readonly openPaths: readonly string[];
   readonly keyPrefix: string;
   readonly onExpand: (key: string, isExpanded: boolean) => void;
 }): ReactNode {
   const text = useText(chatMessages);
-  const { changes, cwd } = props;
-  const files = useMemo(() => changes.map((change) => fileDiffsOf(change, cwd)), [changes, cwd]);
+  const { changes } = props;
+  const { cwd, homePath } = props.bases;
+  const files = useMemo(
+    () => changes.map((change) => fileDiffsOf(change, { cwd, homePath })),
+    [changes, cwd, homePath],
+  );
   return (
     <div className={styles.changes}>
       <div className={styles.head}>

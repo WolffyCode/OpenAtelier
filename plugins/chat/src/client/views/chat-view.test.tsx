@@ -115,6 +115,8 @@ async function showChat(
     readonly recentAgents?: readonly Agent[];
     /** 条目用哪个渲染器画；不给就是只写种类和文字的那个。 */
     readonly itemView?: (props: ChatItemViewProps) => ReactNode;
+    /** 访达侧栏的个人收藏；不给是只有主目录。 */
+    readonly favorites?: Parameters<typeof createFakeFs>[0];
   } = {},
 ) {
   const renderers = createTestChatRenderers();
@@ -153,7 +155,7 @@ async function showChat(
       hosts: hosts.hosts,
       agents: agents.proxy,
       workspaces: createFakeWorkspaces(WORKSPACES),
-      fs: createFakeFs(),
+      fs: createFakeFs(options.favorites),
       chatRenderers: renderers.registry,
       filePicker: filePicker.filePicker,
       open: opened.open,
@@ -499,6 +501,12 @@ describe('电脑和目录', () => {
     await place.getByTitle('目录').click();
     await picker.getByRole('menuitemradio', { name: '不放项目' }).click();
     expect(conversations.drafts.at(-1)).toEqual({ workspaceId: null });
+  });
+
+  test('个人收藏里没有主目录（Mac 访达侧栏可以不勾它）：目录照样写成 ~/…（需求 0137）', async () => {
+    await showChat(draftWith(), { favorites: [] });
+    await place.getByTitle('目录').click();
+    await expect.element(picker.getByText('~/code')).toBeVisible();
   });
 
   test('「从本机选别的目录…」没成：输入框上方写原因', async () => {
