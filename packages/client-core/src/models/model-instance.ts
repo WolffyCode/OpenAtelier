@@ -51,13 +51,11 @@ export interface ModelInstanceOptions<State, Specs extends CommandSpecs> {
   readonly prepareContext?: (context: Context) => void;
   /** 读出来、校验和迁移过的内容，交给模型的 `create`；新页签、模型不存内容时不给。 */
   readonly persisted?: unknown;
-  /** 现在是不是只读；只读时 `risk` 不是 `read` 的命令都被拒掉。不给就一直能改。 */
-  readonly isReadOnly?: (() => boolean) | undefined;
   /**
-   * 只读时照常执行的命令名：只改这个页面看到的东西、不动存下来的内容的那些（滚动、切画布、放大），
-   * 以及只读页自己用来刷新的那些。
+   * 现在是不是只读；只读时 `risk` 不是 `read` 的命令都被拒掉，只按风险拦：只动「怎么看」的命令（切页签、滚动、
+   * 放大）本来就标 `read`。不给就一直能改。
    */
-  readonly readOnlyAllowed?: ReadonlySet<string> | undefined;
+  readonly isReadOnly?: (() => boolean) | undefined;
 }
 
 // 错误已经经命令自己的 Promise 交给了调用方；排队链只关心「上一条结束了」，不关心结果
@@ -77,7 +75,6 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
   private readonly definition: ModelDefinition<State, Specs>;
   private readonly parts: ModelParts<State, Specs>;
   private readonly isReadOnly: () => boolean;
-  private readonly readOnlyAllowed: ReadonlySet<string>;
 
   constructor(
     context: Context,
@@ -85,7 +82,6 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     options: {
       parts: ModelParts<State, Specs>;
       isReadOnly: () => boolean;
-      readOnlyAllowed: ReadonlySet<string>;
     },
   ) {
     const { parts } = options;
@@ -93,7 +89,6 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     this.definition = definition;
     this.parts = parts;
     this.isReadOnly = options.isReadOnly;
-    this.readOnlyAllowed = options.readOnlyAllowed;
     this.id = context.fiber.name;
     this.type = definition.type;
     this.state = parts.state;
@@ -181,8 +176,7 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     if (spec === undefined || implementation === undefined) {
       throw new Error(`模型 ${this.type} 没有命令 ${name}`);
     }
-    const isBlocked = spec.risk !== 'read' && !this.readOnlyAllowed.has(name);
-    if (isBlocked && this.isReadOnly()) {
+    if (spec.risk !== 'read' && this.isReadOnly()) {
       throw new ReadOnlyError(`现在是只读的，命令 ${name} 不执行`);
     }
     const output: unknown = await implementation(spec.input.parse(input), this.commandContext);
@@ -216,7 +210,6 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
 ): Promise<ModelInstance<State, Specs>> {
   const { parent, id, definition, params } = options;
   const isReadOnly = options.isReadOnly ?? (() => false);
-  const readOnlyAllowed = options.readOnlyAllowed ?? new Set<string>();
   return new Promise((resolve, reject) => {
     const fiber = parent.plugin({
       name: id,
@@ -228,11 +221,7 @@ export function createModelInstance<State, Specs extends CommandSpecs>(
           if (definition.persisted !== undefined && parts.snapshot === undefined) {
             throw new Error(`模型 ${definition.type} 声明了 persisted，create 却没有返回 snapshot`);
           }
-          const model = new RunningModel(context, definition, {
-            parts,
-            isReadOnly,
-            readOnlyAllowed,
-          });
+          const model = new RunningModel(context, definition, { parts, isReadOnly });
           // 先挂上销毁钩子再 start：start 抛错时撤掉 fiber 会取消 self.signal，它拿起的订阅跟着放下
           context.effect(() => () => model.tearDown(), 'model');
           model.start();

@@ -127,14 +127,14 @@ export const canvasListModel = defineModel({
       output: nothing,
       describe: '切到这张画布',
       visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
     loadCanvases: {
       input: canvasListParamsSchema,
       output: nothing,
       describe: '整个换成从存储里重新读出来的图标栏：别的页面改了图标栏，或者这个页面接管了编辑',
       visibility: 'internal',
-      risk: 'safe',
+      risk: 'read',
     },
   },
   create(_ctx: Context, params: CanvasListState) {
