@@ -183,7 +183,78 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 ## 验收记录
 
-（做完填）
+A9（配置的两步迁移）等 0125 合进 `alpha` 后补，其余各条在 3c32dd1（并入 `origin/alpha` ba68cd7 之后）上验过。
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                  | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A1 打开场景               | `packages/sdk/src/sdk.test.ts`「核心定义的「打开一个对话」场景在核心保留的命名空间里，组件能拿它当会打开的和能接的场景」；`plugins/agent-tree/src/client/components.test.ts`「声明会打开核心定义的「对话」场景，出厂默认进同一张固定住的卡」；`plugins/chat/src/client/components.test.ts`「能接打开对话的场景……」（`accepts`、`opens` 都是 `[AGENT_SCENE]`）；`plugins/agent-tree/src/client/models/tree.test.ts` 打开对话（单击、在新卡片中打开）、新对话的请求 `kind` 是 `AGENT_SCENE`；`plugins/chat/src/client/views/chat-view.test.tsx`「一轮说完，底下的「分叉」……新对话在新页签里打开」的请求 `kind` 是 `AGENT_SCENE`；端到端 `tests/e2e/conversation-tree/tree.spec.ts`「点一行在对话卡里打开它……」、`plugins/chat/e2e/chat-card.spec.ts`「一轮说完分叉……」走真实的打开路由 |
+| A2 两个完整的插件         | 目录 `plugins/agent-tree`、`plugins/chat` 各有清单、包、README、前端入口、i18n、单测；`pnpm check:deps`（插件只依赖 sdk、ui、testkit，跨包相对路径被拦，见变异）；`git grep` 旧名字只剩本文档的对照表、`packages/client-core/src/storage/migrations/` 的迁移和它的测试、`tests/e2e/conversation-tree/storage-upgrade.spec.ts` 种的第 1 版数据                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| A3 出厂和装上             | `apps/web/build.test.ts`（正式构建里有两个插件）；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`（加载器列出 `openatelier.agent-tree`、`openatelier.chat` 都是 `builtin`、`running`）；`packages/host-core/src/plugins/plugin-candidates.test.ts` 读真实的出厂清单                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| A4 存储迁移               | `packages/client-core/src/storage/migrations/v2-split-chat-plugins.test.ts` 5 条：换新 id（对话树卡、一张卡里对话卡加别的组件加空白页签，`jump` 的键和组、`bound` 的键、页签内容的组件）、别的字段原样（整份 `toEqual` 比对）、再迁一次不变、没有这两种卡原样、认不出的记录原样不抛、`WORKBENCH_STORAGE_SCHEMA` 是第 2 版且从第 1 版走这一步                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| A5 真实浏览器里升级       | `tests/e2e/conversation-tree/storage-upgrade.spec.ts`「第 1 版存储里的对话树卡、对话卡升级后照常显示；点对话开进原来固定住的那张对话卡，什么都没进隔离表」：在同源空白页按第 1 版建真实的 IndexedDB，打开工作台后库是第 2 版、组件和 `bound` 是新 id、对话卡显示对话标题、点树上另一个对话开进固定住的那张卡、隔离表是空的                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| A6 搬走的测试在新位置跑过 | 单测见 A10；端到端（Chromium，机器锁）`tests/e2e/conversation-tree/` 33 条（原 32 条 + A5 的 1 条）、`plugins/chat/e2e/chat-card.spec.ts` 10 条（真 host、真引擎、脚本化假模型）、`tests/e2e/fake-agents-host.spec.ts` 1 条、`canvas-shell/plugins.spec.ts`、`locale.spec.ts`、`web-entry.spec.ts`，共 51 条全过；主链路 `tests/chain/conversation-chain.test.ts` 见下                                                                                                                                                                                                                                                                                                                                                                                                               |
+| A7 快检和基线             | `pnpm check:quick` 在 3c32dd1 上 13 项全过（第一次单测撞上已知偶发 `packages/ui/src/settings-parts.test.tsx`「开关是 switch……」`Frame was detached`，`packages/ui` 没改，单独重跑 3 遍都过，整份快检重跑通过）；合规检查基线见「不做的事」；样式令牌基线按新路径改键，30 个文件 560 处不变                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| A8 变异                   | 见下面「变异检查」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| A10 功能对等              | 见下面「功能对等的对账」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| A11 合规检查的口子        | `scripts/check-plugins.test.ts`「packages 下 migrations 目录里的数据迁移能写插件 id；挪到外面、或在 apps 下照样报」（含目录名不正好是 `migrations`：`migration/`、`old-migrations/`、`migrations-v2.ts`）、「migrations 目录外面只能 import 目录入口，不许 import 某一步」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+### 功能对等的对账
+
+单测用 `vitest list` 按「文件 + 用例名」逐条比对（插件目录换成同一个前缀）：
+
+|                                    | 文件 | 用例 |
+| ---------------------------------- | ---- | ---- |
+| 拆分前 `plugins/agents`（bb7b627） | 36   | 307  |
+| 拆分后 `plugins/agent-tree`        | 12   | 105  |
+| 拆分后 `plugins/chat`              | 25   | 203  |
+| 合计                               | 37   | 308  |
+
+拆分前的 307 条在新位置一条不少、名字不变；多的 1 条是 A1 加的「对话树打开对话：声明会打开核心定义的「对话」场景……」。文件多 1 个是 `components.test.ts` 拆成两份。改过的断言只有两处，都没变弱：打开请求的 `kind` 从对话卡的组件类型换成 `AGENT_SCENE`（A1）；对话卡页签的用例多断言了 `opens`。
+
+插件以外新加的：`sdk.test.ts` 1 条（A1）、`testkit` 的 `recording-file-picker.test.ts`、`test-conversations.test.ts` 各 1 条、存储迁移 5 条（A4）、合规检查 2 条（A11），端到端 1 条（A5）。`packages/client-core/src/shortcuts/shortcut-catalog.test.ts`「组件和弹层按 id 排……」换成新 id 后排序翻了过来，期望跟着换，登记先后也反过来，仍然测得出是按 id 排的。
+
+端到端：`plugins/chat/e2e/chat-card.spec.ts` 拆分前后都是 10 条，`tests/e2e/conversation-tree/tree.spec.ts` 都是 32 条，`fake-agents-host.spec.ts` 都是 1 条，主链路 17 条。
+
+用户看得见的行为，逐项对到测试（都在拆分前就有，搬家没动）：
+
+| 行为                     | 测试                                                                                                                                                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 对话树：开对话           | `tree.spec.ts`「点一行在对话卡里打开它……」；`tree.test.ts`                                                                                                                                                                  |
+| 新建                     | `tree.spec.ts`「新对话：顶上「新对话」、⇧⌘O……」；`chat-card.spec.ts`「新对话：在树上开……」                                                                                                                                  |
+| 归档                     | `tree.spec.ts`「归档：悬停点「归档」……」「归档在跑的：⌘⌫ 先问……」「已归档视图……」「在已归档视图里恢复……」                                                                                                                   |
+| 搜索                     | `tree.spec.ts`「搜索：⌘F 打开搜索框……」「搜索框只有一圈框……」；`tree-search.test.ts`                                                                                                                                        |
+| 选择模式、批量操作       | `tree.spec.ts`「选择：右键「选择」进选择模式……」「选择后归档……」；`tree-selection.test.ts`                                                                                                                                  |
+| 右键菜单                 | `tree.spec.ts`「右键在跑的对话……」「悬停按钮……」「页签菜单中间那段……」「拷贝 ›……」；`tree-menus.test.ts`                                                                                                                    |
+| 键盘导航                 | `tree.spec.ts`「键盘：↑↓ 在行之间走……」；`tree-navigation.test.ts`、`tree-keys.test.ts`                                                                                                                                     |
+| 拖拽到画布               | 拆分前的对话树没有这个功能（对话树源码里没有拖动），没有要对等的行为                                                                                                                                                        |
+| 对话卡：发消息、流式回复 | `chat-card.spec.ts`「在卡里发一条：自己的消息马上出现，回复在卡里一点点长出来」；`chat-view.test.tsx`「自己刚发、还没回声的消息下面写「发送中…」」                                                                          |
+| 批准、拒绝               | `chat-card.spec.ts`「要批准时……点「允许一次」……」「它问问题……」；拒绝只在单测：`chat.test.ts`「批准、拒绝、回答都走 respond……」、`chat-view.test.tsx`「请求停在输入框上方……」，端到端没有点「拒绝」的用例（拆分前就是这样） |
+| 撤回                     | `chat-view.test.tsx`「选了撤什么就撤……」「只撤文件的不动输入框……」；`rewind.test.ts`                                                                                                                                        |
+| 分叉                     | `chat-card.spec.ts`「一轮说完分叉……」；`chat-view.test.tsx` 分叉五条；`chat-fork.test.ts`                                                                                                                                   |
+| 附件                     | `chat-view.test.tsx`「＋ 挑图片……」「＋ 挑文件……」「在输入框里粘贴图片……」「把文件拖进对话卡……」等                                                                                                                          |
+| @ 文件选择               | `chat-view.test.tsx`「打 @ 出目录里的文件……」；`composer-lookups.test.ts`、`composer-trigger.test.ts`                                                                                                                       |
+| 模型切换                 | `chat-card.spec.ts`「对话里换模型、换模式……」；`chat-view.test.tsx` 选模型弹层各条；`model-path.test.ts`、`model-picker-state.test.ts`                                                                                      |
+| 上下文用量               | `chat-view.test.tsx`「上下文用量：读得出百分比……」；`context-usage.test.ts`                                                                                                                                                 |
+| 大纲                     | `chat-view.test.tsx`「长对话左边一列小横条……」；`chat-outline.test.ts`                                                                                                                                                      |
+| 渲染器                   | 渲染器在 `plugins/chat-renderers`，没动；对话卡这边 `chat-view.test.tsx`「一轮里连续的工具调用合成一行……」用真的渲染器登记表                                                                                                |
+| 各种提示                 | `chat-view.test.tsx`「连不上后台……」「对话服务还在启动……」「归档的对话……」「对话里换模型被后台拒了……」「建不出来……」；`chat-banner.test.ts`                                                                                 |
+
+没覆盖的：端到端里没有点「拒绝」（只有单测和组件测试）；「拖拽到画布」不是现有功能。
+
+### 变异检查
+
+- 迁移改成原样返回：v2-split-chat-plugins.test.ts 2 条红（换新 id、第 2 版走这一步）；storage-upgrade.spec.ts 红（组件 id 对不上）。
+- 只不换场景 id（jump/bound）：单测 2 条红；端到端红在 bound 的键（openatelier.agents/chat 没换成 openatelier.core/agent）。
+- 合规检查去掉 migrations 豁免：check-plugins.test.ts「packages 下 migrations 目录里的数据迁移能写插件 id…」红。
+- 去掉 migration-import：「migrations 目录外面只能 import 目录入口…」红。
+- apps 下也豁免（去掉 packages/src 的限定）：「packages 下 migrations…」红。
+- 对话树打开对话的 kind 换回对话卡的组件类型：plugins/agent-tree 单测 3 条红（tree.test.ts 打开对话、新对话的请求）。
+- 对话卡 accepts 换回自己的组件类型：plugins/chat 的 components.test.ts 1 条红。
+- sdk 的 AGENT_SCENE 改成不在核心命名空间的值：sdk.test.ts 1 条红。
+- 对话树测试按相对路径借对话卡的测试数据：pnpm check:deps 报「跨出了 plugins/agent-tree，跨包要用包名导入」。
+
+每一处改完都按原样放回，`git status` 干净。
+
+### 主链路
+
+`pnpm exec vitest run --config vitest.engine.config.ts tests/chain`（机器锁，没设 `TMPDIR`）：`tests/chain/conversation-chain.test.ts` 17 条全过。主链路走无头客户端，不经插件代码，拆分前后都是 17 条。引擎契约测试里没有涉及对话卡的（`plugins/engine` 没引用过对话插件），没另跑。
