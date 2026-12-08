@@ -41,11 +41,14 @@ const CONVERSATION_E2E: readonly string[] = [
   'tests/e2e/fake-agents-host.spec.ts',
 ];
 
+const CHAT_APPEARANCE_E2E = 'tests/e2e/chat-appearance/';
+
 /** 插件对应哪几组端到端用例。表里没有的插件改了，端到端跑全量。 */
 const PLUGIN_E2E: ReadonlyMap<string, readonly string[]> = new Map([
   ['plugins/agent-tree', CONVERSATION_E2E],
-  ['plugins/chat', CONVERSATION_E2E],
-  ['plugins/chat-renderers', ['plugins/chat/e2e/']],
+  // 外观的端到端（需求 0135）查整张 agent对话框，里面有对话内容显示画的东西
+  ['plugins/chat', [...CONVERSATION_E2E, CHAT_APPEARANCE_E2E]],
+  ['plugins/chat-renderers', ['plugins/chat/e2e/', CHAT_APPEARANCE_E2E]],
   // agent对话框的端到端起的是真引擎
   ['plugins/engine', ['plugins/chat/e2e/']],
   ['plugins/files', ['tests/e2e/file-tree/']],

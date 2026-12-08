@@ -1,17 +1,23 @@
 /* 输入区的弹层和多栏选择器：安静的底，选中只是浅浅一层，主角是连着选中项的细线 */
 
 .popover {
+  /* 列表默认放六行（一行是行高令牌加 4px）；搜索框比一行高 1px，连下边距默认正好 38px，列表跟原来一样高。
+     字号变了跟着变 */
+  --list-height: calc(6 * (var(--oa-row) + 4px) + 2px);
+  --search-height: calc(var(--oa-row) + 1px);
+  --search-gap: 7px;
+
   position: fixed;
   inset: auto;
   margin: 0;
   overflow: hidden;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--oa-menu-border);
   border-radius: 14px;
-  background: #252931;
+  background: var(--oa-popover);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 24px 70px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 var(--oa-wash-2),
+    var(--oa-shadow-pop);
   color: var(--oa-fg);
   font-size: var(--oa-text-base);
   outline: none;
@@ -49,7 +55,7 @@
 .columnTitle {
   padding: 0 10px 8px;
   color: var(--oa-fg-xmuted);
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   transition: color 0.2s;
 }
 
@@ -58,33 +64,37 @@
 }
 
 .search {
+  box-sizing: border-box;
   width: 100%;
-  margin: 0 0 7px;
-  padding: 5px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  height: var(--search-height);
+  margin: 0 0 var(--search-gap);
+  padding: 0 10px;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.18);
-  font-size: 12.5px;
+  background: color-mix(in srgb, var(--oa-shade) 60%, transparent);
+  font-size: var(--oa-text-sm);
 }
 
 /* 滚动条有溢出就淡淡地在，看着约 3px；上下还有内容的那一边渐隐 */
 .list {
   position: relative;
-  height: var(--list-height, 206px);
+  height: var(--list-height);
   margin: 0 -4px;
   padding: 0 4px;
   overflow: hidden auto;
   overscroll-behavior: contain;
+  /* --mask-solid 定义在 agent对话框的根 .chat 上（chat.module.css），弹层在它里面，继承得到 */
   mask: linear-gradient(
     transparent,
-    #000 var(--fade-top),
-    #000 calc(100% - var(--fade-bottom)),
+    var(--mask-solid) var(--fade-top),
+    var(--mask-solid) calc(100% - var(--fade-bottom)),
     transparent
   );
 }
 
+/* 扣掉搜索框和它下面的空 */
 .search + .list {
-  height: calc(var(--list-height, 206px) - 38px);
+  height: calc(var(--list-height) - var(--search-height) - var(--search-gap));
 }
 
 .list::-webkit-scrollbar {
@@ -94,11 +104,11 @@
 .list::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.16) padding-box;
+  background: var(--oa-wash-4) padding-box;
 }
 
 .list::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3) padding-box;
+  background: color-mix(in srgb, var(--oa-fg) 30%, transparent) padding-box;
 }
 
 .highlight {
@@ -107,7 +117,7 @@
   right: 4px;
   left: 4px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--oa-wash-2);
   pointer-events: none;
   transition:
     transform 0.28s var(--oa-ease),
@@ -116,27 +126,27 @@
 }
 
 .active .highlight {
-  background: rgba(255, 255, 255, 0.115);
+  background: var(--oa-wash-3);
 }
 
 .heading {
   overflow: hidden;
   padding: 9px 10px 4px;
   color: var(--oa-fg-xmuted);
-  font: 11px var(--oa-font-code);
+  font: var(--oa-text-xs) var(--oa-font-code);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .row {
-  --bars-color: #8b939f;
+  --bars-color: var(--oa-fg-muted);
 
   position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
   width: 100%;
-  height: 34px;
+  height: calc(var(--oa-row) + 4px);
   padding: 0 10px;
   border: 0;
   border-radius: 9px;
@@ -173,7 +183,7 @@
 .tag {
   flex: none;
   color: var(--oa-fg-xmuted);
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   white-space: nowrap;
 }
 
@@ -197,18 +207,18 @@
 }
 
 .faintWire {
-  stroke: rgba(255, 255, 255, 0.07);
+  stroke: var(--oa-wash-2);
   stroke-width: 1.2;
 }
 
 .wire {
   stroke-width: 1.7;
-  filter: drop-shadow(0 0 5px rgba(120, 190, 235, 0.4));
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--oa-glow-2) 40%, transparent));
   transition: d 0.3s var(--oa-ease);
 }
 
 .spark {
-  stroke: #fff;
+  stroke: var(--oa-glow-spark);
   stroke-dasharray: 9 400;
   stroke-width: 1.7;
   opacity: 0.85;
@@ -228,7 +238,7 @@
 }
 
 .wireEnd {
-  fill: #252931;
+  fill: var(--oa-popover);
   stroke-width: 1.6;
   transition:
     cx 0.3s var(--oa-ease),
@@ -258,7 +268,7 @@
   align-items: center;
   gap: 8px;
   padding: 10px 24px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--oa-wash-2);
   color: var(--oa-fg-xmuted);
   font-size: var(--oa-text-sm);
 }
@@ -278,11 +288,13 @@
 }
 
 .footerButton:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 
 .menu {
+  /* 模式选择把 .popover 和 .menu 挂在同一个元素上（mode-picker.tsx），两个都定了 --list-height，
+     靠 .menu 在这个文件里排在后面才是 auto，别调顺序 */
   --list-height: auto;
 
   min-width: 190px;
@@ -290,11 +302,11 @@
 }
 
 .menu .row:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--oa-wash-2);
 }
 
 .menu .row[aria-checked='true'] {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--oa-wash-3);
 }
 
 .menu .danger {
@@ -305,7 +317,7 @@
 .modelColumns {
   column-gap: 24px;
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .modelColumns:not(.single) {
@@ -313,7 +325,7 @@
 }
 
 .modelColumns .row {
-  height: 30px;
+  height: var(--oa-row);
   gap: 7px;
 }
 
@@ -322,7 +334,7 @@
 }
 
 .placeColumns {
-  --list-height: 214px;
+  --list-height: calc(6 * (var(--oa-row) + 4px) + 10px);
 
   grid-template-columns: 158px 250px;
 }
@@ -333,18 +345,18 @@
   height: 6px;
   border-radius: 50%;
   background: var(--oa-accent-bright);
-  box-shadow: 0 0 0 3px rgba(124, 203, 160, 0.16);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oa-accent-bright) 16%, transparent);
 }
 
 .offline {
-  background: #6b7280;
+  background: var(--oa-fg-xmuted);
   box-shadow: none;
 }
 
 /* 带第二行的一项（模型提供方的说明、出了什么状况） */
 .row.twoLines {
   height: auto;
-  min-height: 40px;
+  min-height: calc(var(--oa-row) + 10px);
   padding-top: 5px;
   padding-bottom: 5px;
 }
@@ -360,7 +372,7 @@
 .rowDetail {
   overflow: hidden;
   color: var(--oa-fg-xmuted);
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
