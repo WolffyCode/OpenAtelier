@@ -201,7 +201,7 @@ const noop = () => undefined;
 const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
 const CONTENT_LAYER = 'content';
 const CHAT_SHORTCUTS = components.find((each) => each.id === chatModel.type)?.shortcuts ?? [];
-// 对话卡在外壳里是一个页签：语言、它声明的快捷键都由外壳给，这里照样给上
+// agent对话框在外壳里是一个页签：语言、它声明的快捷键都由外壳给，这里照样给上
 function inCard(child: ReactNode, model: ModelHandle): ReactNode {
   return (
     <LocaleProvider locale={LOCALE}>
@@ -1450,7 +1450,7 @@ describe('附件', () => {
     expect(conversations.uploads.sources).toHaveLength(1);
   });
 
-  test('把文件拖进对话卡：盖一层「松开就加进来」，松开后按顺序一次交上去', async () => {
+  test('把文件拖进 agent对话框：盖一层「松开就加进来」，松开后按顺序一次交上去', async () => {
     const { conversations } = await showChat(liveWith([userItem(1)]));
     const target = page.getByText('问题 1').element();
     const transfer = filesTransfer([PNG_FILE, new File(['崩了'], '跑崩了.log', { type: '' })]);

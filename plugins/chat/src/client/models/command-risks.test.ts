@@ -8,7 +8,7 @@ import { chatModel } from './chat.ts';
 // 每条命令都列在表里，新加的命令没归类就红
 const EXPECTED_RISKS = [
   {
-    name: '对话卡',
+    name: 'agent对话框',
     model: chatModel,
     risks: {
       reveal: 'read',
@@ -53,7 +53,7 @@ const EXPECTED_RISKS = [
   },
 ] as const;
 
-describe('对话卡的命令风险（需求 0124）', () => {
+describe('agent对话框的命令风险（需求 0124）', () => {
   test.each(EXPECTED_RISKS)(
     '$name：每条命令的风险——只动怎么看的 read，改对话的 safe，可能丢东西的 destructive，等于执行代码的 privileged',
     ({ model, risks }) => {

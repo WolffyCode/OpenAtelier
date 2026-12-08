@@ -15,7 +15,7 @@ import { sessionInfoOf } from './chat-session.ts';
 import type { ChatState } from './chat.ts';
 import { visibleSubagentsOf } from './subagents.ts';
 
-/** 对话卡整体的样子：顶上那一条、归档、草稿空着、要你处理的请求。 */
+/** agent对话框整体的样子：顶上那一条、归档、草稿空着、要你处理的请求。 */
 export interface ChatFrame {
   readonly agent: Agent | null;
   readonly banner: ChatBanner;
@@ -37,7 +37,7 @@ function hasItems(state: ChatState): boolean {
   return (state.conversation?.window.items.length ?? 0) > 0;
 }
 
-/** 对话卡整体的样子，见 {@link ChatFrame}。 */
+/** agent对话框整体的样子，见 {@link ChatFrame}。 */
 export function chatFrameOf(state: ChatState, isReadOnly: boolean): ChatFrame {
   const conversation = state.conversation;
   const agent = conversation?.agent ?? null;

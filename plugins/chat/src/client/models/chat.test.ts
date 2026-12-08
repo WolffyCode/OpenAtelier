@@ -53,7 +53,7 @@ const NOTES = workspaceSchema.parse({
   kind: 'project',
 });
 
-// 一张对话卡的模型，接上假的共享对话数据、连接、对话服务和真的渲染器登记表
+// 一张 agent对话框的模型，接上假的共享对话数据、连接、对话服务和真的渲染器登记表
 async function startChat(setup: Setup = {}) {
   const conversations = createFakeConversations(
     setup.conversation ?? conversationOf({ agent: agentOf() }),
@@ -86,7 +86,7 @@ function draftConversation(): Conversation {
   return conversationOf({ phase: 'draft', draft: EMPTY_DRAFT });
 }
 
-describe('对话卡的模型', () => {
+describe('agent对话框的模型', () => {
   test('建好时拿一份摘要引用；看得见时换成要全文的，看不见时放回；关掉时都放手', async () => {
     const { model, conversations } = await startChat();
     expect(conversations.leases).toEqual([{ isFull: false, isReleased: false }]);
@@ -400,7 +400,7 @@ describe('正在分叉（需求 0124）', () => {
 describe('reveal 的入参（需求 0124）', () => {
   const revealInput = chatModel.commands.reveal.input;
 
-  test('提示收任何 JSON 值，目标就是这张卡的 params；对话卡一项提示都不认', async () => {
+  test('提示收任何 JSON 值，目标就是这张卡的 params；agent对话框一项提示都不认', async () => {
     const hintsList = [null, { line: 3 }, '随便什么', 42];
     const accepted = hintsList.map(
       (hints) => revealInput.safeParse({ target: PARAMS, hints }).success,

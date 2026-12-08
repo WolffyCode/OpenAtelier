@@ -1,6 +1,6 @@
 /**
- * 对话卡的端到端验收（需求 0038、0040、0049）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
- * Node 这边用无头客户端建好目录，页面里的对话卡发消息、看回复、批准、停止、改名、改模型、理排队、归档和恢复。
+ * agent对话框的端到端验收（需求 0038、0040、0049）：真实的 host 进程、真实引擎、本机的 claude，模型走脚本化的假接口。
+ * Node 这边用无头客户端建好目录，页面里的 agent对话框发消息、看回复、批准、停止、改名、改模型、理排队、归档和恢复。
  */
 import {
   agentsContract,
@@ -71,7 +71,7 @@ async function openPage(page: Page): Promise<void> {
     .toBe('online');
 }
 
-/** 在画布上开一张对话卡，打开 `agentId` 这个对话。 */
+/** 在画布上开一张 agent对话框，打开 `agentId` 这个对话。 */
 async function openChat(page: Page, agentId: string): Promise<{ cardId: string; tabId: string }> {
   const created = await page.evaluate(
     (input) => globalThis.openatelierTest?.dispatchCanvas('createCard', input),
@@ -136,7 +136,7 @@ async function focusInput(page: Page): Promise<void> {
   });
 }
 
-/** 在对话卡的输入框里打字，按 `key` 发出去。 */
+/** 在 agent对话框的输入框里打字，按 `key` 发出去。 */
 async function typeAndSend(page: Page, text: string, key = 'Enter'): Promise<void> {
   await focusInput(page);
   await page.keyboard.insertText(text);

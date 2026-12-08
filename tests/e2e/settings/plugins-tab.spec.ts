@@ -69,7 +69,7 @@ test('已安装：页面装着的和只有后台半的各一行，版本号加�
   // 一行要放名字、版本、角色、状态和开关，列表卡不能窄成导航那一档
   expect((await settings.workbench.boxOf(list)).width).toBeGreaterThanOrEqual(LIST_MIN_WIDTH);
   await expect(list.getByText(/^\d+ 个 · 软件 0\.0\.0-alpha/)).toBeVisible();
-  for (const name of ['设置', '对话', '目录树', '文件选择器', '对话内容显示', '假对话']) {
+  for (const name of ['设置', 'agent对话框', '目录树', '文件选择器', '对话内容显示', '假对话']) {
     await expect(nameButton(list, name)).toBeVisible();
   }
   const card = nameButton(list, '卡片契约夹具');

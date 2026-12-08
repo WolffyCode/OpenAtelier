@@ -44,7 +44,7 @@ const TONES: Record<NonNullable<ChatBanner>['kind'], Tone> = {
   missing: 'bad',
 };
 
-/** 对话卡顶上那一条：连不上时带倒计时和「立即重试」。 */
+/** agent对话框顶上那一条：连不上时带倒计时和「立即重试」。 */
 export function ChatBannerView(props: {
   readonly banner: ChatBanner;
   readonly onRetry: () => void;
