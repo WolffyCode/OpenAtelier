@@ -191,7 +191,7 @@ export function ToolCallView(props: ChatItemViewProps): ReactNode {
         isExpanded={isExpanded}
         onToggle={(next) => actions.setExpanded(next)}
       >
-        <ToolDetailView detail={detail} error={error} bases={session} />
+        <ToolDetailView detail={detail} error={error} />
       </Disclosure>
     </ItemActionsProvider>
   );

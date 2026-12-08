@@ -1,6 +1,6 @@
 import type { ChatItem } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { BASE, renderItem, renderRequest } from './renderer-testing.tsx';
 
 function toolItem(detail: Extract<ChatItem, { kind: 'tool.edit' }>['data']['detail']): ChatItem {
@@ -363,6 +363,68 @@ describe('待处理请求', () => {
     expect(document.body.textContent).not.toContain('/repo/');
   });
 
+  test('权限卡上认不准的路径原样写，不带悬停提示：带空格的、转义的、远程的', async () => {
+    const commands = ['rm -rf "/repo copy"', 'rm -rf /repo\\ copy/x', 'rsync -a ./ backup:/repo'];
+    commands.forEach((command, index) =>
+      renderRequest({
+        id: `p-unsure-${index}`,
+        provider: 'claude',
+        name: 'Bash',
+        kind: 'tool',
+        detail: { type: 'shell', command },
+      }),
+    );
+
+    for (const command of commands) {
+      await expect.element(page.getByText(command, { exact: true })).toBeVisible();
+    }
+    expect(document.querySelectorAll('pre [title]')).toHaveLength(0);
+  });
+
+  test('按「完整路径」整张卡换成原样的路径，再用键盘按一下换回来', async () => {
+    renderRequest({
+      id: 'p-full',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command: 'echo card >> /repo/shot.txt' },
+    });
+    const toggle = page.getByRole('button', { name: '完整路径' });
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(page.getByText('echo card >> /repo/shot.txt')).toBeVisible();
+    await expect.element(page.getByText('在 /repo 里')).toBeVisible();
+
+    toggle.element().focus();
+    await userEvent.keyboard(' ');
+    await expect.element(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect.element(page.getByText('echo card >> shot.txt')).toBeVisible();
+  });
+
+  test('整段选中命令拷贝，拿到的是原命令', async () => {
+    const command = 'echo card >> /repo/shot.txt';
+    renderRequest({
+      id: 'p-copy',
+      provider: 'claude',
+      name: 'Bash',
+      kind: 'tool',
+      detail: { type: 'shell', command },
+    });
+    const block = page.getByText('echo card >> shot.txt').element();
+    document.getSelection()?.selectAllChildren(block);
+    const copied = new ClipboardEvent('copy', {
+      bubbles: true,
+      cancelable: true,
+      clipboardData: new DataTransfer(),
+    });
+    block.dispatchEvent(copied);
+
+    expect(copied.defaultPrevented).toBe(true);
+    expect(copied.clipboardData?.getData('text/plain')).toBe(command);
+  });
+
   test('请求自带按钮时照它的：允许带上按钮 id，拒绝的就拒绝', async () => {
     const actions = renderRequest({
       id: 'p2',
@@ -376,9 +438,11 @@ describe('待处理请求', () => {
       ],
     });
 
+    // 标题行的「完整路径」是切换显示的，不是请求的按钮
     const keys = page
       .getByRole('button')
       .elements()
+      .filter((button) => !button.hasAttribute('aria-pressed'))
       .map((button) => button.getAttribute('data-request-key'));
     expect(keys).toEqual(['Escape', '2', 'Enter']);
     await page.getByRole('button', { name: '这个对话里都允许' }).click();

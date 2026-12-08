@@ -1,10 +1,8 @@
-import { shortPathOf, type PathBases } from '@openatelier/sdk';
-
 /** 调用栈的一层。 */
 export interface StackFrame {
   /** 函数名；没有名字的为 `null`。 */
   readonly name: string | null;
-  /** 文件：去掉了 `file://`，按对话目录、主目录缩短。 */
+  /** 文件的完整路径（去掉了 `file://`）：界面上只露文件名，拷贝、悬停给完整的。 */
   readonly path: string;
   readonly line: number;
   /** 自己的代码；依赖、运行时自己的不算。 */
@@ -29,19 +27,19 @@ const FOREIGN_PATH =
 const FILE_URL = /^file:\/\//u;
 const ANONYMOUS = new Set(['<anonymous>', 'Object.<anonymous>', '<module>']);
 
-function frameOf(groups: Record<string, string | undefined>, bases: PathBases): StackFrame {
+function frameOf(groups: Record<string, string | undefined>): StackFrame {
   const fullPath = (groups['path'] ?? '').replace(FILE_URL, '');
   const name = groups['name'] ?? null;
   return {
     name: name === null || ANONYMOUS.has(name) ? null : name,
-    path: shortPathOf(fullPath, bases),
+    path: fullPath,
     line: Number(groups['line']),
     isOwn: !FOREIGN_PATH.test(fullPath),
   };
 }
 
 // 报错那句话可以有好几行，第一层调用之前的都算
-function javascriptTrace(lines: readonly string[], bases: PathBases): StackTrace | null {
+function javascriptTrace(lines: readonly string[]): StackTrace | null {
   const firstFrame = lines.findIndex((line) => JS_FRAME.test(line));
   const start = lines
     .slice(0, Math.max(firstFrame, 0))
@@ -54,7 +52,7 @@ function javascriptTrace(lines: readonly string[], bases: PathBases): StackTrace
   const end = afterError.findIndex((line) => !JS_FRAME.test(line));
   const frames = afterError
     .slice(0, end === -1 ? undefined : end)
-    .map((line) => frameOf(JS_FRAME.exec(line)?.groups ?? {}, bases));
+    .map((line) => frameOf(JS_FRAME.exec(line)?.groups ?? {}));
   const message = [groups['message'] ?? '', ...lines.slice(start + 1, firstFrame)]
     .join('\n')
     .trim();
@@ -62,7 +60,7 @@ function javascriptTrace(lines: readonly string[], bases: PathBases): StackTrace
 }
 
 // Python 最里面的一层在最后，倒过来；每层下面的源码行不要
-function pythonTrace(lines: readonly string[], bases: PathBases): StackTrace | null {
+function pythonTrace(lines: readonly string[]): StackTrace | null {
   const start = lines.lastIndexOf(PYTHON_START);
   if (start === -1) {
     return null;
@@ -75,7 +73,7 @@ function pythonTrace(lines: readonly string[], bases: PathBases): StackTrace | n
   }
   const frames = body.slice(0, end).flatMap((line) => {
     const frame = PYTHON_FRAME.exec(line)?.groups;
-    return frame === undefined ? [] : [frameOf(frame, bases)];
+    return frame === undefined ? [] : [frameOf(frame)];
   });
   return {
     type: groups['type'] ?? '',
@@ -85,8 +83,8 @@ function pythonTrace(lines: readonly string[], bases: PathBases): StackTrace | n
 }
 
 /** 从命令输出（已经去掉终端控制码）里认一次报错：JavaScript 的第一个、Python 的最后一个；认不出返回 `null`。 */
-export function stackTraceOf(output: string, bases: PathBases): StackTrace | null {
+export function stackTraceOf(output: string): StackTrace | null {
   const lines = output.split('\n');
-  const trace = pythonTrace(lines, bases) ?? javascriptTrace(lines, bases);
+  const trace = pythonTrace(lines) ?? javascriptTrace(lines);
   return trace === null || trace.frames.length === 0 ? null : trace;
 }
