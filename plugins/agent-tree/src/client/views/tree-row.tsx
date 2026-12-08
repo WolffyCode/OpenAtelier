@@ -1,14 +1,23 @@
 import { formatMessage, relativeTimeOf } from '@openatelier/sdk';
 import { Icon, joinClassNames, shortcutPopupProps, useText } from '@openatelier/ui';
-import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { ConversationState } from '../models/conversation-state.ts';
 import { keyActionOf, RENAME_BOX_KEYS } from '../models/tree-keys.ts';
 import { SECTION_KEYS, type TreeRow } from '../models/tree-rows.ts';
+import type { TextMatch } from '../models/tree-search.ts';
 import styles from './tree.module.css';
 
 const SMALL_ICON = 12;
-const ROW_ICON = 14;
+/** 行首、行尾图标的大小。行首图标那一列的宽也是它，经 {@link ROW_COLUMNS_STYLE} 交给样式。 */
+export const ROW_ICON = 14;
 const BUTTON_ICON = 13;
 const PLAIN_BUTTON = 'button';
 const TREE_ITEM_ROLE = 'treeitem';
@@ -30,6 +39,14 @@ const ICONS = {
 } as const;
 
 type Text = ReturnType<typeof treeMessages.pick>;
+
+function rowColumnsStyle(): CSSProperties {
+  const variables: Record<string, string> = { '--row-icon': `${String(ROW_ICON)}px` };
+  return variables;
+}
+
+/** 挂在 agent对话树根元素上的样式变量：行首图标那一列的宽，「显示更多」这类提示行按它空出同样的宽。 */
+export const ROW_COLUMNS_STYLE = rowColumnsStyle();
 
 /** 点一行时按着的键：⇧ 是连选，⌘（Ctrl）不进选择模式。 */
 export interface RowPress {
@@ -105,6 +122,39 @@ export function TimeLabel(props: { readonly time: string; readonly nowMs: number
   return (
     <span className={joinClassNames(styles.meta, styles.swap)} data-time={props.time}>
       {label}
+    </span>
+  );
+}
+
+/** 一段字，命中搜索词的那一段高亮；`match` 为 `null` 时原样。 */
+export function Highlighted(props: {
+  readonly text: string;
+  readonly match: TextMatch | null;
+}): ReactNode {
+  const { text, match } = props;
+  if (match === null) {
+    return text;
+  }
+  return (
+    <>
+      {text.slice(0, match.start)}
+      <mark className={styles.mark}>{text.slice(match.start, match.end)}</mark>
+      {text.slice(match.end)}
+    </>
+  );
+}
+
+/** 对话的标题：放不下时省略，停上去系统提示写全；没标题的写「新对话」；`match` 是命中搜索词要高亮的那一段。 */
+export function ConversationTitle(props: {
+  readonly title: string | null;
+  readonly match: TextMatch | null;
+}): ReactNode {
+  const text = useText(treeMessages);
+  const { title } = props;
+  const shownTitle = title ?? text.untitled;
+  return (
+    <span className={styles.title} data-untitled={title === null} title={shownTitle}>
+      {title === null ? shownTitle : <Highlighted text={title} match={props.match} />}
     </span>
   );
 }
@@ -305,13 +355,7 @@ function ConversationLine(props: {
           onCancel={handlers.onCancelRename}
         />
       ) : (
-        <span
-          className={styles.title}
-          data-untitled={row.title === null}
-          title={row.title ?? text.untitled}
-        >
-          {row.title ?? text.untitled}
-        </span>
+        <ConversationTitle title={row.title} match={null} />
       )}
       <TimeLabel time={row.time} nowMs={nowMs} />
       <span className={styles.hoverActions}>
@@ -351,13 +395,7 @@ function ArchivedLine(props: {
       <span className={styles.icon}>
         <Icon name={ICONS.conversation} size={ROW_ICON} />
       </span>
-      <span
-        className={styles.title}
-        data-untitled={row.title === null}
-        title={row.title ?? text.untitled}
-      >
-        {row.title ?? text.untitled}
-      </span>
+      <ConversationTitle title={row.title} match={null} />
       <span className={joinClassNames(styles.meta, styles.swap)}>
         {archivedLabelOf(row.archivedAt, nowMs, text)}
       </span>

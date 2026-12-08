@@ -46,7 +46,7 @@ import {
   useNow,
 } from './tree-banner.tsx';
 import { TreeMenu, type ChosenMenuEntry } from './tree-menu.tsx';
-import { TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
+import { ROW_COLUMNS_STYLE, TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
 import { SearchBox, SearchResults, type SearchBoxActions } from './tree-search-view.tsx';
 import styles from './tree.module.css';
 
@@ -685,7 +685,7 @@ export function ConversationTreeView(props: ViewProps<TreeHandle>): ReactNode {
     rowElements: keyboard.rowElements,
   });
   return (
-    <div className={styles.tree} data-selecting={isSelecting}>
+    <div className={styles.tree} style={ROW_COLUMNS_STYLE} data-selecting={isSelecting}>
       <TreeHeader model={model} state={state} search={search} searchRef={searchRef} />
       <div
         ref={bodyRef}

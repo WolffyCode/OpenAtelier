@@ -155,9 +155,7 @@ const ORIGINAL_HEIGHTS = { row: 28, renameBox: 20 };
 
 test('默认字号：对话行高 28、改名框高 20，跟原来一样（需求 0126）', async ({ page }) => {
   await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: DARK_THEME_ID }));
-  const workbench = new TreePage(page);
-  await workbench.open();
-  await workbench.connect(fakeHost);
+  const workbench = await TreePage.openConnected(page, fakeHost);
   await expectAppearance(page, { scheme: 'dark', uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'heights'));

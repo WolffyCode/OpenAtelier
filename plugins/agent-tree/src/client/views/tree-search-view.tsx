@@ -3,12 +3,11 @@ import { Icon, IconButton, useText } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { keyActionOf, SEARCH_BOX_KEYS } from '../models/tree-keys.ts';
-import type { SearchHit, SearchResult, TextMatch } from '../models/tree-search.ts';
-import { StateMark, TimeLabel } from './tree-row.tsx';
+import type { SearchHit, SearchResult } from '../models/tree-search.ts';
+import { ConversationTitle, Highlighted, ROW_ICON, StateMark, TimeLabel } from './tree-row.tsx';
 import styles from './tree.module.css';
 
 const SEARCH_ICON = 14;
-const ROW_ICON = 14;
 const CLOSE_ICON = 'x';
 const SEARCH_TYPE = 'search';
 const OPTION_ROLE = 'option';
@@ -75,23 +74,6 @@ export function SearchBox(props: {
   );
 }
 
-function Highlighted(props: {
-  readonly text: string;
-  readonly match: TextMatch | null;
-}): ReactNode {
-  const { text, match } = props;
-  if (match === null) {
-    return text;
-  }
-  return (
-    <>
-      {text.slice(0, match.start)}
-      <mark className={styles.mark}>{text.slice(match.start, match.end)}</mark>
-      {text.slice(match.end)}
-    </>
-  );
-}
-
 function HitRow(props: {
   readonly hit: SearchHit;
   readonly isActive: boolean;
@@ -99,7 +81,6 @@ function HitRow(props: {
   readonly onOpen: (hit: SearchHit) => void;
 }): ReactNode {
   const { hit, isActive } = props;
-  const text = useText(treeMessages);
   return (
     <div
       role={OPTION_ROLE}
@@ -113,17 +94,7 @@ function HitRow(props: {
       <span className={styles.icon}>
         <Icon name={CONVERSATION_ICON} size={ROW_ICON} />
       </span>
-      <span
-        className={styles.title}
-        data-untitled={hit.title === null}
-        title={hit.title ?? text.untitled}
-      >
-        {hit.title === null ? (
-          text.untitled
-        ) : (
-          <Highlighted text={hit.title} match={hit.titleMatch} />
-        )}
-      </span>
+      <ConversationTitle title={hit.title} match={hit.titleMatch} />
       <TimeLabel time={hit.time} nowMs={props.nowMs} />
     </div>
   );
