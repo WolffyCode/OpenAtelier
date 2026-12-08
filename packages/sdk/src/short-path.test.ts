@@ -60,6 +60,12 @@ describe('路径在对话里的写法', () => {
     expect(shortPathOf('src/a.ts', BASES)).toBe('src/a.ts');
   });
 
+  test('空串、已经写成 ~ 的原样', () => {
+    expect(shortPathOf('', BASES)).toBe('');
+    expect(shortPathOf('~', BASES)).toBe('~');
+    expect(shortPathOf('~/other/b.ts', BASES)).toBe('~/other/b.ts');
+  });
+
   test('渲染器拿到的 session 能直接传', () => {
     const session: ChatSessionInfo = {
       hostId: hostIdSchema.parse('host-a'),
