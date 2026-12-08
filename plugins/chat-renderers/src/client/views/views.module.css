@@ -1,4 +1,7 @@
-/* 自带渲染器的样子照 agent对话框的界面设计（第二版）：深色主题的 token 来自 @openatelier/ui/theme.css */
+/*
+ * 自带渲染器的样子照 agent对话框的界面设计（第二版）。颜色、字号都是外观令牌（需求 0139）：时间线里的正文用内容字号，
+ * 控件和小字比界面正文低一档（sm、xs）——默认界面 16、内容 14，照界面正文排的话工具行会比它下面的回复还大
+ */
 
 .user {
   display: flex;
@@ -10,8 +13,9 @@
   max-width: 82%;
   padding: 8px 13px;
   border-radius: 14px 14px 4px;
-  background: linear-gradient(160deg, #344157, #2f3947);
-  font-size: 13.5px;
+  background: var(--oa-wash-2);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-content);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -19,7 +23,7 @@
 .folded {
   max-height: 168px;
   overflow: hidden;
-  mask: linear-gradient(#000 70%, transparent);
+  mask: linear-gradient(#000 70%, transparent); /* style-tokens: 遮罩只看透明度，跟主题无关 */
 }
 
 .foldLine {
@@ -35,12 +39,12 @@
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   cursor: pointer;
 }
 
 .foldButton:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
 
@@ -59,7 +63,7 @@
 }
 
 .assistant {
-  font-size: 13.5px;
+  font-size: var(--oa-text-content);
   line-height: 1.72;
 }
 
@@ -76,7 +80,7 @@
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -103,11 +107,16 @@
 .fold {
   margin: 4px 0 2px 20px;
   padding-left: 10px;
-  border-left: 1px solid #363b44;
+  border-left: 1px solid var(--oa-guide);
 }
 
 .sweep {
-  background: linear-gradient(90deg, var(--oa-fg-muted) 0%, #fff 50%, var(--oa-fg-muted) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--oa-fg-muted) 0%,
+    var(--oa-fg) 50%,
+    var(--oa-fg-muted) 100%
+  );
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -128,13 +137,13 @@
   justify-content: flex-end;
   max-height: 62px;
   overflow: hidden;
-  mask: linear-gradient(transparent, #000 45%);
+  mask: linear-gradient(transparent, #000 45%); /* style-tokens: 遮罩只看透明度，跟主题无关 */
 }
 
 .thinkingText {
   line-height: 1.65;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   white-space: pre-wrap;
 }
 
@@ -147,13 +156,12 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  font-size: 12px;
 }
 
 .target {
   min-width: 0;
   overflow: hidden;
-  color: #c9d1dc;
+  color: var(--oa-code-fg);
   font-family: var(--oa-font-code);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -169,7 +177,7 @@
   width: 10px;
   height: 10px;
   margin-left: 4px;
-  border: 1.5px solid rgba(124, 203, 160, 0.25);
+  border: 1.5px solid color-mix(in srgb, var(--oa-accent-bright) 25%, transparent);
   border-top-color: var(--oa-accent-bright);
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
@@ -203,9 +211,11 @@
   padding: 7px 9px;
   overflow: auto;
   border-radius: 7px;
-  background: var(--oa-field);
-  color: #c9d1dc;
-  font: 11.5px/1.55 var(--oa-font-code);
+  background: var(--oa-code-surface);
+  color: var(--oa-code-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -213,16 +223,16 @@
 /* 任务清单 */
 .todo {
   padding: 10px 13px;
-  border: 1px solid #363c46;
+  border: 1px solid var(--oa-code-border);
   border-radius: 11px;
-  background: linear-gradient(180deg, #2d323b, #2a2e36);
+  background: var(--oa-code-surface);
 }
 
 .todoTitle {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   font-weight: 500;
 }
 
@@ -231,14 +241,14 @@
   margin: 8px 0 6px;
   overflow: hidden;
   border-radius: 3px;
-  background: #3a404b;
+  background: var(--oa-wash-3);
 }
 
 .todoBar > i {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(90deg, var(--oa-accent-bright), #61afef);
+  background: linear-gradient(90deg, var(--oa-accent-bright), var(--oa-link));
   transform-origin: left;
   transition: transform 0.6s var(--oa-ease);
 }
@@ -249,7 +259,7 @@
   gap: 9px;
   padding: 3px 0;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .todoBox {
@@ -260,9 +270,10 @@
   height: 15px;
   box-sizing: border-box;
   margin-top: 2px;
-  border: 1.5px solid #59616e;
+  border: 1.5px solid var(--oa-outline);
   border-radius: 5px;
-  color: #10231a;
+  /* 勾是镂空的：跟面板底同色 */
+  color: var(--oa-code-surface);
 }
 
 .todoDone > span {
@@ -291,10 +302,14 @@
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid rgba(247, 121, 109, 0.35);
+  border: 1px solid color-mix(in srgb, var(--oa-danger) 35%, transparent);
   border-radius: 11px;
-  background: linear-gradient(135deg, rgba(247, 121, 109, 0.12), rgba(247, 121, 109, 0.04));
-  font-size: 12.5px;
+  background: linear-gradient(
+    135deg,
+    var(--oa-danger-soft),
+    color-mix(in srgb, var(--oa-danger-soft) 35%, transparent)
+  );
+  font-size: var(--oa-text-sm);
 }
 
 .error > svg {
@@ -315,13 +330,13 @@
 .errorMessage {
   max-height: 160px;
   overflow: auto;
-  color: #d6dbe2;
+  color: var(--oa-fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .notice {
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
 }
 
 .divider {
@@ -329,7 +344,7 @@
   align-items: center;
   gap: 10px;
   color: var(--oa-fg-xmuted);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
   text-align: center;
 }
 
@@ -337,7 +352,7 @@
 .divider::after {
   flex: 1;
   height: 1px;
-  background: #363b44;
+  background: var(--oa-guide);
   content: '';
 }
 
@@ -348,9 +363,9 @@
 /* 时间线里留下的计划 */
 .planItem {
   padding: 12px;
-  border: 1px solid #33373f;
+  border: 1px solid var(--oa-code-border);
   border-radius: 10px;
-  background: #2a2f37;
+  background: var(--oa-code-surface);
 }
 
 .cardTitle {
@@ -358,10 +373,15 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
+  font-size: var(--oa-text-sm);
   font-weight: 600;
 }
 
 /* 问过的问题 */
+.question {
+  font-size: var(--oa-text-sm);
+}
+
 .question + .question {
   margin-top: 10px;
 }

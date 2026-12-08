@@ -4,9 +4,9 @@
   margin: 2px 8px 6px 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid #3b424d;
+  border: 1px solid var(--oa-code-border);
   border-radius: 12px;
-  background: #1e2227;
+  background: var(--oa-code-surface);
   line-height: 0;
   vertical-align: top;
   cursor: zoom-in;
@@ -16,7 +16,7 @@
 }
 
 .thumbnail:hover {
-  border-color: #59616e;
+  border-color: var(--oa-outline);
   transform: translateY(-2px);
 }
 
@@ -50,14 +50,14 @@
 .source {
   max-height: 320px;
   padding: 8px 0;
-  border-top: 1px solid #2f343d;
-  background: #1e2227;
+  border-top: 1px solid var(--oa-code-border);
+  background: var(--oa-code-surface);
 }
 
 .problem {
   padding: 0 12px 9px 34px;
   color: var(--oa-fg-muted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   overflow-wrap: anywhere;
 }
 
@@ -70,7 +70,8 @@
   margin: 0;
   padding: 36px;
   border: 0;
-  background: rgba(15, 17, 20, 0.88);
+  /* 放大看图时把后面压下去：跟画布底同色、几乎不透 */
+  background: color-mix(in srgb, var(--oa-canvas) 92%, transparent);
   cursor: zoom-out;
 }
 

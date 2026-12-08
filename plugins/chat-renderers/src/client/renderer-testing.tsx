@@ -4,9 +4,14 @@ import {
   hostIdSchema,
   type ChatItem,
   type ChatSessionInfo,
+  type JsonValue,
   type PermissionRequest,
 } from '@openatelier/sdk';
-import { createTestChatRenderers } from '@openatelier/testkit';
+import {
+  createMemoryConfig,
+  createTestAppearance,
+  createTestChatRenderers,
+} from '@openatelier/testkit';
 import {
   ChatItemSlot,
   LocaleProvider,
@@ -38,13 +43,21 @@ export const BASE = {
 } as const;
 
 let scope = createTestChatRenderers().registry.createScope();
+let appearanceConfig = createMemoryConfig();
 
-// 每个用例一份登记了自带渲染器的登记表
+// 每个用例一份登记了自带渲染器的登记表；外观一开始是默认的（深色）
 beforeEach(async () => {
-  const renderers = createTestChatRenderers();
+  appearanceConfig = createMemoryConfig();
+  const { appearance } = createTestAppearance({ config: appearanceConfig });
+  const renderers = createTestChatRenderers({ appearance });
   await renderers.install({ manifest, module: chatRenderers, role: 'builtin' });
   scope = renderers.registry.createScope();
 });
+
+/** 换外观设置（主题、字号……），画着的渲染器跟着变。 */
+export function setAppearance(values: Readonly<Record<string, JsonValue>>): void {
+  act(() => appearanceConfig.write('appearance', values));
+}
 
 /** 把一段界面画进页面里的一块；用例结束时卸掉。 */
 export function show(element: ReactNode): HTMLElement {

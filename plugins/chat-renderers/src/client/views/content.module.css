@@ -20,15 +20,17 @@
     color 0.15s;
 }
 
+/* 跟 ui 的行内代码一样大：比正文低一档 */
 .fileTag {
-  background: rgba(97, 175, 239, 0.1);
-  color: #b7d8f8;
-  font: 12px/1.5 var(--oa-font-code);
+  background: color-mix(in srgb, var(--oa-file-blue) 12%, transparent);
+  color: color-mix(in srgb, var(--oa-file-blue) 55%, var(--oa-fg));
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
 }
 
 .fileTag:hover:enabled {
-  background: rgba(97, 175, 239, 0.2);
-  color: #fff;
+  background: color-mix(in srgb, var(--oa-file-blue) 22%, transparent);
+  color: var(--oa-fg);
 }
 
 .fileTag:disabled {
@@ -36,14 +38,14 @@
 }
 
 a.linkTag {
-  background: rgba(124, 203, 160, 0.1);
-  color: #b4e2ca;
-  font-size: 12.5px;
+  background: color-mix(in srgb, var(--oa-accent-bright) 12%, transparent);
+  color: color-mix(in srgb, var(--oa-accent-bright) 55%, var(--oa-fg));
+  font-size: var(--oa-text-sm);
 }
 
 a.linkTag:hover {
-  background: rgba(124, 203, 160, 0.2);
-  color: #fff;
+  background: color-mix(in srgb, var(--oa-accent-bright) 22%, transparent);
+  color: var(--oa-fg);
 }
 
 .tagName {
@@ -55,7 +57,7 @@ a.linkTag:hover {
 
 .tagLine {
   margin-left: -5px;
-  color: #7fa6cc;
+  opacity: 0.7;
 }
 
 .site {
@@ -65,8 +67,8 @@ a.linkTag:hover {
   width: 15px;
   height: 15px;
   border-radius: 4px;
-  color: #fff;
-  font: 700 9px/1 var(--oa-font-ui);
+  color: var(--oa-on-tile);
+  font: 700 9px/1 var(--oa-font-ui); /* style-tokens: 来源方块是图标，字跟着方块的大小 */
   user-select: none;
 }
 
@@ -77,9 +79,9 @@ a.linkTag:hover {
   max-height: 260px;
   margin: 4px 0 6px;
   overflow: auto;
-  border: 1px solid #2f343d;
+  border: 1px solid var(--oa-code-border);
   border-radius: 9px;
-  background: #24282f;
+  background: var(--oa-code-surface);
 }
 
 a.source,
@@ -89,18 +91,18 @@ a.source,
   align-items: center;
   gap: 9px;
   padding: 6px 11px;
-  color: #d6dbe2;
-  font-size: 12.5px;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
   text-decoration: none;
 }
 
 .source + .source {
-  border-top: 1px solid #2c3139;
+  border-top: 1px solid var(--oa-code-border);
 }
 
 a.source:hover {
-  background: rgba(255, 255, 255, 0.04);
-  color: #fff;
+  background: var(--oa-wash-1);
+  color: var(--oa-fg);
 }
 
 .sourceTitle {
@@ -114,7 +116,7 @@ a.source:hover {
   flex: none;
   margin-left: auto;
   color: var(--oa-fg-xmuted);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
 }
 
 .files {
@@ -123,7 +125,8 @@ a.source:hover {
 
 .file {
   padding: 2px 11px;
-  font: 12px/1.6 var(--oa-font-code);
+  font-family: var(--oa-font-code);
+  line-height: 1.6;
 }
 
 /* 放不下时省略前面的目录，文件名总看得见 */
@@ -140,9 +143,9 @@ a.source:hover {
 .peek {
   margin: 4px 0 6px;
   overflow: hidden;
-  border: 1px solid #2f343d;
+  border: 1px solid var(--oa-code-border);
   border-radius: 9px;
-  background: #1e2227;
+  background: var(--oa-code-surface);
 }
 
 .peekBody {
@@ -155,20 +158,21 @@ a.source:hover {
   max-height: 440px;
   padding: 12px 16px;
   overflow: auto;
-  background: #262a31;
+  /* 排好版的文档像一张纸：跟卡片底一样 */
+  background: var(--oa-island);
 }
 
 .proseFolded {
   max-height: 190px;
   overflow: hidden;
-  mask: linear-gradient(#000 65%, transparent);
+  mask: linear-gradient(#000 65%, transparent); /* style-tokens: 遮罩只看透明度，跟主题无关 */
 }
 
 .peekFoot {
   display: flex;
   justify-content: space-between;
   padding: 2px 6px;
-  border-top: 1px solid #2b3038;
+  border-top: 1px solid var(--oa-code-border);
 }
 
 /* 按结构展开的数据 */
@@ -177,17 +181,19 @@ a.source:hover {
   padding: 8px 12px;
   max-height: 360px;
   overflow: auto;
-  border: 1px solid #2f343d;
+  border: 1px solid var(--oa-code-border);
   border-radius: 9px;
-  background: #1e2227;
-  color: #c9d1dc;
-  font: 12px/1.75 var(--oa-font-code);
+  background: var(--oa-code-surface);
+  color: var(--oa-code-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.75;
 }
 
 .jsonTitle {
   color: var(--oa-fg-xmuted);
   font-family: var(--oa-font-ui);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
 }
 
 .jsonTitle:not(:first-child) {
@@ -215,7 +221,7 @@ a.source:hover {
 }
 
 .jsonToggle:hover {
-  color: #fff;
+  color: var(--oa-fg);
 }
 
 .jsonMark {
@@ -225,17 +231,17 @@ a.source:hover {
 }
 
 .jsonKey {
-  color: #56b6c2;
+  color: var(--oa-syntax-property);
 }
 
 .jsonString {
-  color: #98c379;
+  color: var(--oa-syntax-string);
 }
 
 .jsonOther {
-  color: #d19a66;
+  color: var(--oa-syntax-number);
 }
 
 .jsonCount {
-  color: #7f8896;
+  color: var(--oa-syntax-comment);
 }

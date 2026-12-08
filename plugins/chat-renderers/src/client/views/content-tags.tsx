@@ -59,8 +59,10 @@ export function FileTag(props: { readonly file: FileRef }): ReactNode {
 /** 网站的小方块：域名首字母，颜色由域名定，同一个网站总是同一种。 */
 function SiteBadge(props: { readonly url: string }): ReactNode {
   const site = siteOf(props.url);
+  // 方块跟彩色方块一样是固定色：深浅主题里都压着 on-tile 的字
+  const color = `hsl(${site.hue} 46% 42%)`; // style-tokens: 按域名算出来的方块色，不随主题变
   return (
-    <span className={styles.site} style={{ background: `hsl(${site.hue} 46% 42%)` }} aria-hidden>
+    <span className={styles.site} style={{ background: color }} aria-hidden>
       {site.letter}
     </span>
   );
