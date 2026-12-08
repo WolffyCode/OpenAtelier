@@ -16,7 +16,10 @@ import { assertTypeId } from './type-id.ts';
 export interface OpenLabel {
   /** 这种打开叫什么，写成动作：「点开文件」「分叉对话」。不能是空的。 */
   readonly title?: DisplayText;
-  /** 图标名，见 `@openatelier/ui` 的图标表；不写时用接收它的卡片类型的。 */
+  /**
+   * 图标名，见 `@openatelier/ui` 的图标表；不写时用接收它的卡片类型的。这里只查不是空的（`sdk` 拿不到图标表），
+   * 图标表里认不出的名字按没写处理。
+   */
   readonly icon?: string;
 }
 
