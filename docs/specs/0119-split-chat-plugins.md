@@ -11,6 +11,8 @@
 
 这一份只做拆分：**不改行为、不加功能、不改界面**。拆完以后用户看到的、测试验证的行为跟拆之前一样（例外见「拆分本身带来的、看得见的变化」）。
 
+**总原则（维护者 2026-12-07）**：「插件组件必须区分清楚，功能必须对等咱们之前的实现。」两个插件的边界按依赖分析一刀切开、互不引用；功能对等用测试对账证明（验收标准 A10），做不到对等的地方在文档里如实标出来，不为凑对等去改行为。
+
 ## 范围
 
 1. `sdk` 加打开场景「对话」的定义，对话树和对话卡的 `opens`、对话卡的 `accepts`、对话树打开对话和对话卡分叉的 `ctx.open.request` 都改用它。
@@ -106,7 +108,7 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 ## 设计：画布存储迁移（动 `client-core` 的存储结构版本）
 
-`WORKBENCH_STORAGE_SCHEMA` 从第 1 版升到第 2 版，`migrations` 加一步 `toVersion: 2`，照需求 0004「版本和迁移」：只处理记录的纯函数、同步跑完、抛错就中止升级数据不动；放在 `packages/client-core/src/storage/`。这是按存储版本号走一次的数据迁移，迁完代码里不再认旧 id。
+`WORKBENCH_STORAGE_SCHEMA` 从第 1 版升到第 2 版，`migrations` 加一步 `toVersion: 2`，照需求 0004「版本和迁移」：只处理记录的纯函数、同步跑完、抛错就中止升级数据不动；放在 `packages/client-core/src/storage/migrations/v2-split-chat-plugins.ts`，目录入口 `migrations/index.ts` 只导出 `STORAGE_MIGRATIONS`，`schema.ts` 用它。这是按存储版本号走一次的数据迁移，迁完代码里不再认旧 id。
 
 旧 id → 新 id 的对照表写在迁移那一步里，只给迁移用。改这些地方：
 
@@ -121,6 +123,17 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 - 记录结构不对（不是对象、没有 `cards` 数组之类）的原样留着不动、不抛：认不出的记录由原来的读时校验和修复处理（进隔离表），迁移不另起一套判断。
 - 用户自己用「同一张」多选造出的组（`group_…`）不是场景 id，不动。
 
+## 设计：合规检查给数据迁移开的口子（动 `scripts/` 的 `check:plugins`）
+
+**问题**：公共层检查对 `packages/*/src`、`apps/*/src` 里等于插件 id、以插件 id 开头的字符串报 `public-plugin`。迁移天生要写出新 id（`openatelier.agent-tree/tree`、`openatelier.chat/chat`，以后配置那两步还有插件 id），记进基线是藏违规，拼字符串是绕门禁。
+
+**定下的做法**（设计负责人裁定，设计第 4.5 节、P88）：
+
+- `packages/<包>/src/` 下名字正好叫 `migrations` 的目录（含子目录）只豁免 `public-plugin` 认插件 id 的那一半，插件包名照样不许；`apps/*` 不豁免。理由：迁移是写给某一版旧数据的历史记录，运行时不按这些 id 分支，迁完就不再碰；「外壳不认识具体组件」防的是运行时按插件 id 分支。
+- 目录里每个文件是某一种存下来的数据「迁到第 N 版」的一步纯函数，文件名以目标版本开头；写成就不删。入口 `migrations/index.ts` 只导出按版本排好的迁移列表，不导出 id 常量（靠审核守）。
+- 新规则 `migration-import`：目录外面只能 import 入口（说明符以 `migrations`、`migrations/index` 结尾，带不带 `.ts`），import 某一步报错，步骤里的 id 拿不到运行时去。
+- 写进 `docs/plugins.md`「检查和存量基线」。
+
 ## 设计：配置迁移
 
 配置体系原来没有迁移机制（文件最外层有 `version`，只认「文件比程序新」）。通用机制由需求 0125（`feat/config-migration`，配置按版本迁移）提供：`ConfigDefinition` 可以带按版本的迁移步骤，host 读到旧版本的文件先留备份再原子换上，失败原文件不动。本需求等 0125 合进 `alpha` 后，在 `sdk` 里给两类核心配置各加一步具体迁移（旧 id 对照只写在这两步里）：
@@ -133,13 +146,14 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 ## 拆分本身带来的、看得见的变化
 
 1. 设置「插件」页签里原来的一项「对话」变成「对话树」「对话」两项，各自能停用。这是拆分的目的。
-2. 用户改过的对话树、对话卡快捷键存在 host 的 `config/keybindings.json` 里，键是快捷键的完整 id（`openatelier.agents/tree:search`）；在设置里停用过对话插件，记在 `config/plugins.json` 的 `openatelier.agents` 下。id 一改这两样就对不上了（改过的键回到默认、停用了的插件重新启用），所以也要迁，见「设计：配置迁移」（主对话定：跟画布一样，按文件的格式版本号走一步的一次性数据迁移，迁完不认旧 id，不做兼容层、不做双读）。
+2. **「功能对等」的一处例外：文件选择器「记住上次停在哪个目录」会忘一次。** 这份记忆按调用方给的 `rememberKey` 存在文件选择器插件的 `ctx.state` 里（需求 0116），对话这边三个 key 带着旧插件 id：对话树「添加项目」、对话卡选位置、选附件。改名成 `openatelier.agent-tree/add-project`、`openatelier.chat/pick-place`、`openatelier.chat/pick-attachment` 以后，升级后这三处选择器第一次打开从主目录开始，之后照常记。不迁的理由（主对话定）：插件状态按设计是「丢了只是回到默认」，没有迁移接口；这份持久化是 0116 当天（2026-12-07）才加的，之前只在内存里、刷新就忘，几乎没有真实的旧数据要保；留着旧 key 等于留旧名字。输入区两个选择器控件的 id 也改成 `openatelier.chat/model-picker`、`/mode-picker`，不存盘，没有影响。
+3. 用户改过的对话树、对话卡快捷键存在 host 的 `config/keybindings.json` 里，键是快捷键的完整 id（`openatelier.agents/tree:search`）；在设置里停用过对话插件，记在 `config/plugins.json` 的 `openatelier.agents` 下。id 一改这两样就对不上了（改过的键回到默认、停用了的插件重新启用），所以也要迁，见「设计：配置迁移」（主对话定：跟画布一样，按文件的格式版本号走一步的一次性数据迁移，迁完不认旧 id，不做兼容层、不做双读）。
 
 ## 不做的事
 
 - 不改行为、不加功能、不改界面；视图、模型、文案原样搬。
 - 下面这些不合规的地方原样搬到新路径，留给拆完以后的对话树线、对话线：拷贝直接写剪贴板（`navigator.clipboard` 两处）、对话卡 `reveal` 入参 `z.unknown()`、「正在分叉」在视图里、输入框的字在视图里有一份、文件选择器记忆键在内存、入口 `inject` 没写全、命令风险标注、`userGestureOnly`、对话树自己的设置页签。
-- `scripts/plugins-baseline.json` 里原来的四处按新路径改键、总数不变：`clipboard|plugins/chat/src/client/views/chat-view.tsx` 1、`clipboard|plugins/agent-tree/src/client/views/tree-view.tsx` 1；原来 `inject-missing|plugins/agents/src/client/index.ts` 的 2 处按拆开后两个入口各自真实缺的数拆开（以 `pnpm check:plugins` 实际报的为准，写进验收记录）。
+- `scripts/plugins-baseline.json` 里原来的四处按新路径改键、总数不变：`clipboard|plugins/chat/src/client/views/chat-view.tsx` 1、`clipboard|plugins/agent-tree/src/client/views/tree-view.tsx` 1；原来 `inject-missing|plugins/agents/src/client/index.ts` 的 2 处，是一个入口里少写了 `filePicker`、`open` 两个服务；拆开以后两边都用了这两个服务（对话树：添加项目弹文件选择器、打开对话；对话卡：选位置和附件弹文件选择器、分叉打开新对话），两个入口各少写这两个：`inject-missing|plugins/agent-tree/src/client/index.ts` 2、`inject-missing|plugins/chat/src/client/index.ts` 2，总数 2 → 4。这是如实拆开、不是新违规（主对话认可）；补上 `inject` 是对话树线、对话线的活。
 - 不动引擎插件，不动协议里的 `agents`、`workspaces` 服务契约（那是引擎的服务名，不是这个插件）。
 - 不合并两套测试假服务（对话树线记着的「两套假服务合成一套」另做）。
 
@@ -154,6 +168,8 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 - [ ] A6：搬走的单测、视图单测、端到端全部在新位置跑过，一条不删、不改弱；对话树的端到端（`tests/e2e/conversation-tree/`）、对话卡的端到端（`plugins/chat/e2e/`）、主链路（`tests/chain`）过。
 - [ ] A7：`pnpm check:quick` 过；合规检查基线照「不做的事」里说的改，没有新增违规；样式令牌基线按新路径改键、数不变。
 - [ ] A8：变异检查：撤掉打开场景改动、撤掉存储迁移、撤掉共享代码的搬家，对应测试变红（记进验收记录）。
+- [ ] A10：功能对等（维护者的总原则）：① 搬走的测试一条不少、一条不弱，拆分前后按 vitest 实际统计逐条对账，多出来的每一条说明是什么；② `plugins/chat/e2e`、`tests/e2e` 里对话树和对话卡的用例、`tests/chain` 主链路在新位置原样跑过；③ 对话树、对话卡用户看得见的行为逐项在测试里有覆盖，没覆盖的列出来。
+- [ ] A11：合规检查：`packages/*/src/**/migrations/` 里写插件 id 不报、挪到外面或在 `apps/*` 下照报、目录名不正好是 `migrations` 不豁免；目录外 import 某一步报 `migration-import`、import 入口不报。
 
 ## 测试帮手怎么分（主对话已定）
 
