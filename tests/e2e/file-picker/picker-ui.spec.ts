@@ -6,7 +6,7 @@ import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { installPointerLog, SyncedMouse } from '../canvas-shell/synced-mouse.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
-import { connectHost } from '@openatelier/testkit/e2e';
+import { connectHost, WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
 import {
   HOST_START_TIMEOUT_MS,
   pickResult,
@@ -15,8 +15,6 @@ import {
   waitListed,
 } from './picker-page.ts';
 
-// 点、双击都不让 Playwright 替用户滚动（docs/testing.md「测试纪律」）
-const WITHOUT_SCROLLING = { scroll: 'none' } as const;
 const LOCKED_MODE = 0o000;
 const OPEN_MODE = 0o755;
 

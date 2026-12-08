@@ -1,4 +1,6 @@
-// 页面上 agent对话框的几个定位和操作：agent对话框、对话内容显示两个插件的端到端都用（需求 0148）
+// 页面上 agent对话框的几个定位和操作：agent对话框、对话内容显示两个插件的端到端都用（需求 0148）。按中文名字找，
+// 只在中文页面里能用。agent对话框改了这里认的文字（「接着聊」「也可以直接说」「模型和强度」「允许一次」）、测试标识
+// `chat-dock` 或组件 id，由它的负责人同步改这里
 import type { ConversationKey } from '@openatelier/sdk';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createCard, WITHOUT_SCROLLING, type CardSize, type CreatedCard } from './page.ts';
@@ -13,7 +15,7 @@ export function openChat(
   size: CardSize = CHAT_SIZE,
 ): Promise<CreatedCard> {
   const { hostId, agentId } = conversation;
-  return createCard(page, { component: CHAT, params: { hostId, agentId } }, size);
+  return createCard(page, { kind: 'content', component: CHAT, params: { hostId, agentId } }, size);
 }
 
 /** 已有对话的输入框：平常的提示字是「接着聊」，有请求等你处理时是「也可以直接说…」。 */

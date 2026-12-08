@@ -87,7 +87,11 @@ test('新对话：在树上开，选一个树里没有的目录，发出第一�
     reply: { kind: 'text', text: 'the draft answer' },
   });
   await connectHost(page, bed.host);
-  const { cardId } = await createCard(page, { component: TREE, params: {} }, TREE_SIZE);
+  const { cardId } = await createCard(
+    page,
+    { kind: 'content', component: TREE, params: {} },
+    TREE_SIZE,
+  );
   const tree = page.locator(cardRoot(cardId));
   await tree.getByRole('button', { name: '新对话', exact: true }).first().click(WITHOUT_SCROLLING);
   await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
