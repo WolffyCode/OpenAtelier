@@ -32,14 +32,18 @@ const MAX_FRAME_SYNC_ROUNDS = 100;
  * 都先到），直到按名字找到的那个 iframe 就是这个文件的。
  */
 const waitForOwnFrame: BrowserCommand = async ({ page, testPath }) => {
-  const ownPath = encodeURIComponent(testPath ?? '');
+  // 认 iframe 靠地址里带着测试文件的路径；没有路径就无从认起，空串又会跟谁都对上
+  if (testPath === undefined || testPath === '') {
+    throw new Error('waitForOwnFrame 只能在测试文件里调：不知道是哪个文件，认不出它的 iframe');
+  }
+  const ownPath = encodeURIComponent(testPath);
   for (let round = 0; round < MAX_FRAME_SYNC_ROUNDS; round += 1) {
     if (page.frame(TEST_FRAME_NAME)?.url().includes(ownPath) === true) {
       return;
     }
     await page.evaluate(() => undefined);
   }
-  throw new Error(`测试进程一直没认出 ${testPath ?? '（没有测试文件）'} 的 iframe`);
+  throw new Error(`测试进程一直没认出 ${testPath} 的 iframe`);
 };
 // 只在 host 进程（Node）里跑的代码，以及仓库脚本
 const NODE_TEST_FILES = [
