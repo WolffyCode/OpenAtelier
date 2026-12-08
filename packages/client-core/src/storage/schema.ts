@@ -1,3 +1,5 @@
+import { STORAGE_MIGRATIONS } from './migrations/index.ts';
+
 /** 迁移时交给迁移函数的三张表的全部记录（隔离表只进不出，不迁移）。 */
 export interface StoredRecords {
   /** `meta` 那一条；没有时是 `undefined`。 */
@@ -23,8 +25,14 @@ export interface StorageSchema {
   readonly migrations: readonly StorageMigration[];
 }
 
-/** 程序现在要的存储结构。改了记录的结构就加一版，并在 `migrations` 里写上怎么从上一版迁过来。 */
-export const WORKBENCH_STORAGE_SCHEMA: StorageSchema = { version: 1, migrations: [] };
+/**
+ * 程序现在要的存储结构。改了记录的结构、或者存下来的 id 换了，就加一版，并在 `migrations/` 里写一步怎么从上一版迁过来。
+ * 第 2 版：对话树和对话卡拆成两个插件，组件和场景换了 id（需求 0119）。
+ */
+export const WORKBENCH_STORAGE_SCHEMA: StorageSchema = {
+  version: 2,
+  migrations: STORAGE_MIGRATIONS,
+};
 
 /**
  * 把 `fromVersion` 版的记录按顺序迁到 `schema.version` 版。
