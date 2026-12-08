@@ -4,10 +4,12 @@
 import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fillDirectory, type HostProcess } from '@openatelier/testkit/node';
+import { storedStateSchema } from '@openatelier/sdk';
 import { expect, test, type Page } from '@playwright/test';
 import { clickInView, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
 import { HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
+import { startPluginsHost } from '../settings/plugins-host.ts';
 import { FileTreePage } from './file-tree-page.ts';
 
 let host: HostProcess;
@@ -22,9 +24,13 @@ const STICKY_TEST_ID = 'sticky-row';
 const BIG_FOLDER_LAST = 'file-9999.txt';
 // 建一万个文件在忙的机器上要几秒
 const BIG_FOLDER_TIMEOUT_MS = 60_000;
+// 起一台装出厂插件的 host 以外，用例本身在忙的机器上要的时间
+const STATE_TEST_TIMEOUT_MS = 60_000;
+const FILES_PLUGIN = 'openatelier.files';
 
 // 断言按中文界面写
-test.use({ locale: 'zh-CN' });
+const ZH_CN = 'zh-CN';
+test.use({ locale: ZH_CN });
 
 test.beforeAll(async () => {
   test.setTimeout(HOST_START_TIMEOUT_MS);
@@ -36,8 +42,8 @@ test.afterAll(async () => {
 });
 
 /** 一个小项目：两个文件夹（src 里有文件）、几个文件，还有不显示的 .git 和 .DS_Store。 */
-async function makeProject(name: string): Promise<string> {
-  const folder = join(host.userHome, name);
+async function makeProject(name: string, inHost: HostProcess = host): Promise<string> {
+  const folder = join(inHost.userHome, name);
   await mkdir(join(folder, 'src', 'deep'), { recursive: true });
   await mkdir(join(folder, 'docs'));
   await mkdir(join(folder, '.git'));
@@ -440,26 +446,87 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');
 });
 
-test('没打开文件夹的卡列最近打开的文件夹，新的在前；点一下打开，× 从列表里去掉（需求 0087）', async ({
+/**
+ * 读写目录树状态的用例各起一台装出厂插件的 host（它登记目录树的状态）：状态存在 host 上，共用一台会带着别的用例记下的东西。
+ */
+async function withStateHost(run: (stateHost: HostProcess) => Promise<void>): Promise<void> {
+  test.setTimeout(HOST_START_TIMEOUT_MS + STATE_TEST_TIMEOUT_MS);
+  const stateHost = await startPluginsHost();
+  try {
+    await run(stateHost);
+  } finally {
+    await stateHost.stop();
+  }
+}
+
+/** host 上存着的一份目录树状态的值。 */
+async function storedState(stateHost: HostProcess, name: string): Promise<unknown> {
+  const file = join(stateHost.home, 'state', FILES_PLUGIN, `${name}.json`);
+  return storedStateSchema.parse(JSON.parse(await readFile(file, 'utf8'))).value;
+}
+
+test('没打开文件夹的卡列最近打开的文件夹，新的在前；点一下打开，× 从列表里去掉；存在 host 上，刷新页面后还在（需求 0087、0115）', async ({
   page,
 }) => {
-  const first = await makeProject('recent-a');
-  const second = await makeProject('recent-b');
-  const workbench = await openConnected(page);
-  const opened = await workbench.openTree(first);
-  // 读出来（host 给了名字）才记进最近打开
-  await expect(workbench.row(opened, 'README.md')).toBeVisible();
-  await workbench.openFolder(opened, second);
-  await expect(opened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
-  const empty = await workbench.openTree();
-  const recents = empty.card.getByRole('region', { name: '最近打开' });
-  await expect(recents.getByRole('listitem')).toHaveText([/recent-b.*刚刚/, /recent-a.*刚刚/]);
-  // 界面字号 16 时卡里放不下整个列表（需求 0103）
-  await clickInView(recents.getByRole('button', { name: '从最近打开里去掉「recent-a」' }));
-  await expect(recents.getByRole('listitem')).toHaveCount(1);
-  await recents.getByTitle(second).click(WITHOUT_SCROLLING);
-  await expect(workbench.row(empty, 'README.md')).toBeVisible();
-  await expect(empty.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+  await withStateHost(async (stateHost) => {
+    const first = await makeProject('recent-a', stateHost);
+    const second = await makeProject('recent-b', stateHost);
+    const workbench = new FileTreePage(page, stateHost);
+    await workbench.connect();
+    const opened = await workbench.openTree(first);
+    // 读出来（host 给了名字）才记进最近打开
+    await expect(workbench.row(opened, 'README.md')).toBeVisible();
+    await workbench.openFolder(opened, second);
+    await expect(opened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+    const empty = await workbench.openTree();
+    const recents = empty.card.getByRole('region', { name: '最近打开' });
+    await expect(recents.getByRole('listitem')).toHaveText([/recent-b.*刚刚/, /recent-a.*刚刚/]);
+    // 界面字号 16 时卡里放不下整个列表（需求 0103）
+    await clickInView(recents.getByRole('button', { name: '从最近打开里去掉「recent-a」' }));
+    await expect(recents.getByRole('listitem')).toHaveCount(1);
+    await expect
+      .poll(() => storedState(stateHost, 'recent-folders'))
+      // macOS 的临时目录经 /var 链到 /private/var，host 记的是解析过的路径
+      .toEqual([expect.objectContaining({ path: await realpath(second), name: 'recent-b' })]);
+
+    await workbench.flushStorage();
+    await page.reload();
+    await workbench.connect();
+    const reopened = await workbench.openTree();
+    const kept = reopened.card.getByRole('region', { name: '最近打开' });
+    await expect(kept.getByRole('listitem')).toHaveText([/recent-b/]);
+    await kept.getByTitle(second).click(WITHOUT_SCROLLING);
+    await expect(workbench.row(reopened, 'README.md')).toBeVisible();
+    await expect(reopened.card.getByTitle('换一个文件夹')).toHaveText('recent-b');
+  });
+});
+
+test('另一个窗口里打开了文件夹，这边空着的目录树卡跟着列出来（需求 0115）', async ({
+  page,
+  browser,
+}) => {
+  await withStateHost(async (stateHost) => {
+    const folder = await makeProject('other-window', stateHost);
+    const here = new FileTreePage(page, stateHost);
+    await here.connect();
+    const empty = await here.openTree();
+    // 另一个窗口用自己的浏览器上下文：本地缓存不共用，列出来只能是经 host 推过来的
+    const { baseURL } = test.info().project.use;
+    const otherContext = await browser.newContext({
+      ...(baseURL === undefined ? {} : { baseURL }),
+      locale: ZH_CN,
+    });
+    try {
+      const there = new FileTreePage(await otherContext.newPage(), stateHost);
+      await there.connect();
+      const opened = await there.openTree(folder);
+      await expect(there.row(opened, 'README.md')).toBeVisible();
+      const recents = empty.card.getByRole('region', { name: '最近打开' });
+      await expect(recents.getByRole('listitem')).toHaveText([/other-window/]);
+    } finally {
+      await otherContext.close();
+    }
+  });
 });
 
 test('⌘P 在最近用的目录树卡的文件夹里按名字找文件：↩ 打开、在树里定位；再按 ⌘P 空着时列最近打开的（需求 0092）', async ({

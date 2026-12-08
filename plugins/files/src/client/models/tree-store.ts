@@ -11,12 +11,8 @@ import { FolderReader } from './folder-reader.ts';
 import { activeTreesOf } from './active-trees.ts';
 import { FILE_SCENE } from './file-scene.ts';
 import { isHostOnline } from './host-online.ts';
-import {
-  recentFoldersOf,
-  withOpened,
-  withoutFolder,
-  type RecentFoldersStore,
-} from './recent-folders.ts';
+import { recentFoldersState, type RecentFolder } from '../../shared/index.ts';
+import { withOpened, withoutFolder } from './recent-folders.ts';
 import { recentFilesOf } from './recent-files.ts';
 import type { Listing } from './tree-rows.ts';
 import { searchRowsOf, type TreeSearch } from './tree-search.ts';
@@ -30,12 +26,13 @@ import {
   type TreeFolder,
 } from './tree-state.ts';
 
+const LOGGER_NAME = 'files';
+
 /** 一张卡里读文件夹、订变化、换上新状态的那部分：每次换上新状态，都把看得见的展开着的文件夹订上、没读的去读。 */
 export class TreeStore {
   private reader: FolderReader;
   private self: CommandContext<FileTreeState> | null = null;
   private readonly ctx: Context;
-  private readonly recents: RecentFoldersStore;
   private cancelSearch: (() => void) | null = null;
   private pending: {
     path: string;
@@ -44,7 +41,6 @@ export class TreeStore {
 
   constructor(ctx: Context) {
     this.ctx = ctx;
-    this.recents = recentFoldersOf(ctx);
     this.reader = this.newReader();
   }
 
@@ -53,7 +49,7 @@ export class TreeStore {
     self.signal.onCancel(() => this.reader.dispose());
     self.signal.onCancel(this.ctx.hosts.subscribe(() => this.retryWhenOnline()));
     // 别的卡打开了文件夹、在列表里去掉了一个，这张卡空着时列的跟着变
-    self.signal.onCancel(this.recents.watch(() => this.showRecents()));
+    self.signal.onCancel(this.ctx.state.watch(recentFoldersState, () => this.showRecents()));
     self.signal.onCancel(() => activeTreesOf().remove(this));
     this.showRecents();
     this.putActive(self.getState().folder);
@@ -133,7 +129,7 @@ export class TreeStore {
   openFolder(folder: TreeFolder): void {
     this.reader.dispose();
     this.reader = this.newReader();
-    this.commit({ ...withFolder(folder), recents: this.recents.get() });
+    this.commit({ ...withFolder(folder), recents: this.ctx.state.get(recentFoldersState) });
     this.putActive(folder);
   }
 
@@ -217,15 +213,26 @@ export class TreeStore {
     }
   }
 
-  /** 从「最近打开」里去掉一个文件夹。 */
+  /** 从「最近打开」里去掉一个文件夹；去不掉时那一项留着，能再点。 */
   forgetRecent(path: string): Promise<void> {
-    return this.recents.update((current) => withoutFolder(current, path));
+    return this.updateRecents((current) => withoutFolder(current, path));
+  }
+
+  // 记最近打开是顺带的事：写不进去（没连上本机 host 这类）不打断用户，记一条日志
+  private async updateRecents(
+    change: (current: readonly RecentFolder[]) => RecentFolder[],
+  ): Promise<void> {
+    try {
+      await this.ctx.state.update(recentFoldersState, change);
+    } catch (error) {
+      this.ctx.logger(LOGGER_NAME).warn('最近打开的文件夹没记下', error);
+    }
   }
 
   private showRecents(): void {
     const state = this.current();
     if (state !== undefined) {
-      this.self?.setState({ ...state, recents: this.recents.get() });
+      this.self?.setState({ ...state, recents: this.ctx.state.get(recentFoldersState) });
     }
   }
 
@@ -241,7 +248,7 @@ export class TreeStore {
     this.putActive({ ...folder, name });
     if (folder.name === null) {
       const opened = { path, name, openedAt: new Date().toISOString() };
-      void this.recents.update((current) => withOpened(current, opened));
+      void this.updateRecents((current) => withOpened(current, opened));
     }
   }
 

@@ -2,7 +2,7 @@
 import type { ClipboardErrorCode, HostId } from '@openatelier/sdk';
 import type { ReadFailure } from './read-failure.ts';
 import { withDraftRow, type TreeEditing } from './tree-edit.ts';
-import type { RecentFolder } from './recent-folders.ts';
+import type { RecentFolder } from '../../shared/index.ts';
 import type { TreeSearch } from './tree-search.ts';
 import type { TreeClipboard, TreeTransfer } from './tree-transfer.ts';
 import type { UndoEntry } from './tree-undo.ts';
@@ -43,7 +43,7 @@ export interface FileTreeState {
   readonly transfer: TreeTransfer | null;
   /** 能撤销的几步，最近的在最后。 */
   readonly undoStack: readonly UndoEntry[];
-  /** 最近打开的文件夹，新的在前（需求 0087）；没打开文件夹时列出来。所有目录树卡共用一份，不存进页签。 */
+  /** 最近打开的文件夹，新的在前（需求 0087）；没打开文件夹时列出来。插件状态里的一份，不存进页签（需求 0115）。 */
   readonly recents: readonly RecentFolder[];
 }
 
