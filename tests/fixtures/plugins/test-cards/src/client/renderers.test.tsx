@@ -7,7 +7,12 @@ import {
   type PermissionRequest,
   type ProviderChoice,
 } from '@openatelier/sdk';
-import { createTestChatRenderers, testManifestOf } from '@openatelier/testkit';
+import {
+  createMemoryConfig,
+  createRecordingOpen,
+  createTestChatRenderers,
+  testManifestOf,
+} from '@openatelier/testkit';
 import {
   ChatFallbackProvider,
   chatItemView,
@@ -24,14 +29,14 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import manifest from '../../plugin.json' with { type: 'json' };
-import { registerRenderers } from './renderers.ts';
-const cardFixture = { inject: ['chatRenderers'], apply: registerRenderers };
-const ANSWER = { answer: '是' } as const;
-const FAULTY_FILE_SUFFIX = '.boom';
+import * as cardFixture from './index.ts';
+import { ANSWER, FAULTY_FILE_SUFFIX } from './views/renderers.tsx';
 
 const BUILTIN_PLUGIN_ID = 'openatelier.chat-renderers';
 const BUILTIN_ID = 'openatelier.chat-renderers/edit';
 const BUILTIN_TEXT = '自带的 diff';
+// 比夹具的默认 0 高：第三方只能靠「出厂排在第三方后面」这一条盖过它，不能靠 priority 或 id 的顺序
+const BUILTIN_PRIORITY = 100;
 const FALLBACK_TEXT = '兜底';
 const LOCALE = 'zh-CN';
 const TOOLBAR = 'toolbar';
@@ -56,6 +61,7 @@ function TestFallback(props: ChatFallbackViewProps): ReactNode {
 // 出厂插件里的 tool.edit 渲染器还没写（对话卡那份需求做），这里经加载器装一个出厂角色的替身插件，当「自带的」
 const builtinEdit = defineChatRenderer({
   id: BUILTIN_ID,
+  priority: BUILTIN_PRIORITY,
   match: { kind: 'tool.edit', versions: [1] },
   view: { web: chatItemView(BuiltinEdit) },
 });
@@ -107,7 +113,11 @@ const requestActions = (answer: PendingRequestActions['answer']): PendingRequest
 });
 
 async function setUp() {
-  const renderers = createTestChatRenderers();
+  // 夹具的入口同时登记卡片和配置组件，要等 open、config：给假的，入口原样经加载器装
+  const renderers = createTestChatRenderers({
+    open: createRecordingOpen().open,
+    config: createMemoryConfig(),
+  });
   await renderers.install({
     manifest: testManifestOf(BUILTIN_PLUGIN_ID),
     module: { inject: ['chatRenderers'], apply: (ctx) => ctx.chatRenderers.register(builtinEdit) },

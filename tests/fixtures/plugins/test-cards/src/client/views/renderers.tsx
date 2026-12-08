@@ -9,8 +9,10 @@ import {
 import type { ReactNode } from 'react';
 import { rendererMessages } from '../../../i18n/renderers.ts';
 
-const ANSWER = { answer: '是' } as const;
-const FAULTY_FILE_SUFFIX = '.boom';
+/** 问题探针点下去交给 `answer` 的回答。 */
+export const ANSWER = { answer: '是' } as const;
+/** 改动的文件名以它结尾时，编辑探针故意抛错。 */
+export const FAULTY_FILE_SUFFIX = '.boom';
 
 /** 文件名携带故障输入，验证渲染槽的回退边界。 */
 export function EditProbe(props: ChatItemViewProps): ReactNode {
