@@ -26,6 +26,9 @@
 
 /* 一条线：左边一根主线，分出去的那一笔接到这一行 */
 .lane {
+  /* 拐弯按默认界面字号画（那时行高令牌 30px、行的中线在 20px）；字号变了，行的中线挪多少，拐弯跟着挪多少 */
+  --branch-shift: calc((var(--oa-row) - 30px) / 2);
+
   position: relative;
   padding-left: 28px;
 }
@@ -43,12 +46,12 @@
 /* 最后一条的主线只到拐弯处 */
 .lane:last-child::before {
   bottom: auto;
-  height: 12px;
+  height: calc(12px + var(--branch-shift));
 }
 
 .branch {
   position: absolute;
-  top: 0;
+  top: var(--branch-shift);
   left: 1px;
   width: 26px;
   height: 40px;

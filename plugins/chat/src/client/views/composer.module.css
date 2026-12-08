@@ -138,6 +138,7 @@
     transparent 62%
   );
   content: '';
+  /* --mask-solid 定义在 agent对话框的根 .chat 上（chat.module.css），继承得到 */
   mask:
     linear-gradient(var(--mask-solid) 0 0) content-box exclude,
     linear-gradient(var(--mask-solid) 0 0);
