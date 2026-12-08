@@ -1,5 +1,6 @@
 import {
   defineModel,
+  jsonValueSchema,
   z,
   type CommandContext,
   type CommandSpecs,
@@ -31,7 +32,7 @@ const TEXT_FILE_COMMANDS = {
   // 目标是外壳按这张卡的参数规范化过的，多了、少了、错了都是程序的毛病，拒；提示是发起方给的建议，发起方不知道最后
   // 由谁接，所以什么都收，不认识的忽略（设计 P87）。看文件的卡现在一项提示都不认
   reveal: {
-    input: z.object({ target: fileTargetSchema.strict(), hints: z.json() }).strict(),
+    input: z.object({ target: fileTargetSchema.strict(), hints: jsonValueSchema }).strict(),
     output: emptyOutput,
     describe: '打开到这个文件时外壳调它：已经读完了就重新读一次，盘上改过的也能看到',
     visibility: 'internal',

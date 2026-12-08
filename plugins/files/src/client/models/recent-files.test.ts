@@ -3,7 +3,7 @@ import { createMemoryState } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
 import { recentFilesState } from '../../shared/index.ts';
 import { recentFilesIn, withOpenedFile, withOpenedIn } from './recent-files.ts';
-import { openFolder, openTree, ROOT, SRC, type Tree } from './tree-testing.ts';
+import { openFolder, openTree, recordWarnings, ROOT, SRC, type Tree } from './tree-testing.ts';
 
 const INDEX = `${SRC}/index.ts`;
 const INDEX_FOUND: FsFoundItem = {
@@ -60,7 +60,7 @@ describe('最近打开的文件的规矩（需求 0092、0115）', () => {
 });
 
 describe('目录树卡把最近打开的文件记在插件状态里（需求 0115）', () => {
-  test('在树里打开文件就记进状态，带着它从文件夹下面第一层起的每一段；重开页面以后还在', async () => {
+  test('在树里打开文件就记进状态，带着它从文件夹下面第一层起的每一段', async () => {
     const state = createMemoryState();
     const tree = await openTree({ state });
     await openFolder(tree);
@@ -72,9 +72,14 @@ describe('目录树卡把最近打开的文件记在插件状态里（需求 011
     const state = createMemoryState();
     const tree = await openTree({ state });
     await openFolder(tree);
-    state.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '没连上' }));
+    const warnings = recordWarnings(tree);
+    const offline = new RemoteError({ code: 'UNAVAILABLE', message: '没连上' });
+    state.failNextUpdate(offline);
     await openIndex(tree);
     expect(tree.requests.at(-1)).toMatchObject({ target: { path: INDEX } });
     expect(state.get(recentFilesState)).toEqual([]);
+    await vi.waitFor(() =>
+      expect(warnings).toEqual([{ name: 'files', args: ['状态 recent-files 没记下', offline] }]),
+    );
   });
 });

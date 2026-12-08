@@ -96,3 +96,22 @@ export function writes(tree: Tree): [string, unknown][] {
 export async function select(tree: Tree, path: string, isToggle = false): Promise<void> {
   await tree.model.dispatch('clickRow', { path, isToggle, isRange: false });
 }
+
+/** 记下的一条警告：哪个日志、带的参数。 */
+export interface RecordedWarning {
+  readonly name: string;
+  readonly args: readonly unknown[];
+}
+
+/** 从现在起记下这棵树的模型写的警告日志。 */
+export function recordWarnings(tree: Tree): RecordedWarning[] {
+  const warnings: RecordedWarning[] = [];
+  tree.model.context.logger.exporter({
+    export: (message) => {
+      if (message.type === 'warn') {
+        warnings.push({ name: message.name, args: message.args });
+      }
+    },
+  });
+  return warnings;
+}

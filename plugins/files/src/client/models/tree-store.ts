@@ -226,7 +226,9 @@ export class TreeStore {
     void this.updateRecents(recentFilesState, (current) => withOpenedIn(current, { root, file }));
   }
 
-  // 记最近打开是顺带的事：写不进去（没连上本机 host 这类）不打断用户，记一条日志
+  // 记最近打开是顺带的事：写不进去（没连上本机 host 这类）不打断用户，记一条日志。不像 copyPaths 那样把不是 RemoteError
+  // 的编程错误照常抛出：没人等这个结果（打开文件夹、文件时 void 掉，× 的命令由视图 void 派发），抛出去只会变成没人接的
+  // Promise 失败，记进日志反而看得到
   private async updateRecents<Schema extends z.ZodType>(
     definition: StateDefinition<Schema>,
     change: StateUpdater<Schema>,

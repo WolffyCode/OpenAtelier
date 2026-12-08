@@ -3,7 +3,7 @@ import { createMemoryState } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
 import { recentFoldersState, type RecentFolder } from '../../shared/index.ts';
 import { withOpened, withoutFolder } from './recent-folders.ts';
-import { openFolder, openTree, ROOT } from './tree-testing.ts';
+import { openFolder, openTree, recordWarnings, ROOT } from './tree-testing.ts';
 
 function recent(name: string): RecentFolder {
   return { path: `/work/${name}`, name, openedAt: '2026-12-07T10:00:00Z' };
@@ -55,14 +55,20 @@ describe('目录树卡把最近打开记在插件状态里（需求 0087、0115�
   test('记不进去（没连上本机 host）时不报错、界面照旧；× 没去掉时那一项还在，能再点', async () => {
     const state = createMemoryState();
     const tree = await openTree({ state });
-    state.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '没连上' }));
+    const warnings = recordWarnings(tree);
+    const offline = new RemoteError({ code: 'UNAVAILABLE', message: '没连上' });
+    state.failNextUpdate(offline);
     await openFolder(tree);
     await vi.waitFor(() => expect(tree.model.getState().folder?.name).toBe('app'));
     expect(state.get(recentFoldersState)).toEqual([]);
+    await vi.waitFor(() =>
+      expect(warnings).toEqual([{ name: 'files', args: ['状态 recent-folders 没记下', offline] }]),
+    );
     state.write(recentFoldersState, [recent('kept')]);
     state.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '没连上' }));
     await tree.model.dispatch('forgetRecentFolder', { path: '/work/kept' });
     expect(tree.model.getState().recents).toEqual([recent('kept')]);
+    expect(warnings).toHaveLength(2);
     await tree.model.dispatch('forgetRecentFolder', { path: '/work/kept' });
     expect(tree.model.getState().recents).toEqual([]);
   });

@@ -312,7 +312,7 @@ test('右键一行出它的菜单、对着它描一圈线；重命名时先选�
   await expect(readFile(join(folder, 'GUIDE.md'), 'utf8')).resolves.toContain('第二行');
 });
 
-test('右键「拷贝路径」、⌥⇧⌘C 经模型写进系统剪贴板；浏览器不让写时树顶上说清楚（需求 0115）', async ({
+test('右键「拷贝路径」「拷贝相对路径」、⌥⌘C、⌥⇧⌘C 都经模型写进系统剪贴板；浏览器不让写时树顶上说清楚（需求 0115）', async ({
   page,
   context,
   browserName,
@@ -322,22 +322,33 @@ test('右键「拷贝路径」、⌥⇧⌘C 经模型写进系统剪贴板；浏
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   }
   const folder = await realpath(await makeProject('copy-path'));
+  const absolute = join(folder, 'README.md');
+  const relative = 'README.md';
   const workbench = await openConnected(page);
   const opened = await workbench.openTree(folder);
   const readme = workbench.row(opened, 'README.md');
-  const written = page.locator('body');
-  await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
-  await page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
-  await expect(written).toHaveAttribute('data-clipboard-written', join(folder, 'README.md'));
+  const probe = page.locator('body');
+  const copyFromMenu = async (item: RegExp): Promise<void> => {
+    await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await page.getByRole('menuitem', { name: item }).click(WITHOUT_SCROLLING);
+  };
+  // 绝对、相对交替着拷：每一步写进去的都跟上一步不一样，哪个入口派错了 form 都看得出来
+  await copyFromMenu(/^拷贝路径/);
+  await expect(probe).toHaveAttribute('data-clipboard-written', absolute);
+  // 写剪贴板赶在这次点击的任务里、激活还在时（命令的第一个 await 就是它）
+  await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
+  await expect(probe).toHaveAttribute('data-clipboard-trusted-task', 'true');
   // WebKit 不能自动授予读剪贴板的权限，只在 Chromium 读回
   if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      join(folder, 'README.md'),
-    );
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(absolute);
   }
+  await copyFromMenu(/^拷贝相对路径/);
+  await expect(probe).toHaveAttribute('data-clipboard-written', relative);
   await workbench.focusWithoutScrolling(opened.tree);
+  await page.keyboard.press('Alt+Meta+C');
+  await expect(probe).toHaveAttribute('data-clipboard-written', absolute);
   await page.keyboard.press('Alt+Shift+Meta+C');
-  await expect(written).toHaveAttribute('data-clipboard-written', 'README.md');
+  await expect(probe).toHaveAttribute('data-clipboard-written', relative);
 
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -347,8 +358,7 @@ test('右键「拷贝路径」、⌥⇧⌘C 经模型写进系统剪贴板；浏
       },
     });
   });
-  await readme.click({ ...WITHOUT_SCROLLING, button: 'right' });
-  await page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+  await copyFromMenu(/^拷贝路径/);
   await expect(opened.card.getByRole('alert')).toHaveText(/^没能拷贝路径：浏览器不让写剪贴板/);
 });
 

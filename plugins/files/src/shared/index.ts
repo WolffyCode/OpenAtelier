@@ -1,5 +1,6 @@
 // 目录树插件自己记的东西（需求 0115）：存在本机 host 的 state/openatelier.files/ 下，重开页面、换个窗口都还在。
-// 最多几条、怎么去重这些规矩归用它的模型（client/models/recent-folders.ts）
+// 最多几条、怎么去重这些规矩归用它们的模型：最近打开的文件夹在 client/models/recent-folders.ts，最近打开的文件在
+// client/models/recent-files.ts
 import { defineState, fsFoundItemSchema, z } from '@openatelier/sdk';
 
 const recentFolderSchema = z.object({
