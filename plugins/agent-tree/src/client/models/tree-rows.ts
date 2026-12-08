@@ -141,7 +141,7 @@ export function conversationKeyOf(hostId: HostId, agentId: AgentId): string {
 }
 
 /** 对话的排序时间：最后一次发消息的时间，没发过用创建时间。 */
-export function activityTimeOf(agent: Agent): string {
+function activityTimeOf(agent: Agent): string {
   return agent.lastUserMessageAt ?? agent.createdAt;
 }
 

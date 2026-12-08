@@ -17,7 +17,7 @@ import styles from './tree.module.css';
 
 const SMALL_ICON = 12;
 /** 行首、行尾图标的大小。行首图标那一列的宽也是它，经 {@link ROW_COLUMNS_STYLE} 交给样式。 */
-export const ROW_ICON = 14;
+const ROW_ICON = 14;
 const BUTTON_ICON = 13;
 const PLAIN_BUTTON = 'button';
 const TREE_ITEM_ROLE = 'treeitem';
@@ -71,7 +71,7 @@ export interface RowHandlers {
 }
 
 /** 行首的状态：转圈、彩色圆点，已完成不标。 */
-export function StateMark(props: { readonly state: ConversationState }): ReactNode {
+function StateMark(props: { readonly state: ConversationState }): ReactNode {
   const text = useText(treeMessages);
   const { state } = props;
   if (state === 'done') {
@@ -116,7 +116,7 @@ function archivedLabelOf(archivedAt: string, nowMs: number, text: Text): string 
 }
 
 /** 行尾的时间：刚刚、N 分钟、N 小时、昨天、N 天。 */
-export function TimeLabel(props: { readonly time: string; readonly nowMs: number }): ReactNode {
+function TimeLabel(props: { readonly time: string; readonly nowMs: number }): ReactNode {
   const text = useText(treeMessages);
   const label = relativeLabelOf(props.time, props.nowMs, text);
   return (
@@ -145,7 +145,7 @@ export function Highlighted(props: {
 }
 
 /** 对话的标题：放不下时省略，停上去系统提示写全；没标题的写「新对话」；`match` 是命中搜索词要高亮的那一段。 */
-export function ConversationTitle(props: {
+function ConversationTitle(props: {
   readonly title: string | null;
   readonly match: TextMatch | null;
 }): ReactNode {
