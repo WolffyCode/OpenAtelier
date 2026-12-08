@@ -151,7 +151,7 @@ describe('行上的键对应的命令', () => {
 });
 
 describe('选择模式里的键', () => {
-  test('↩ 在对话上是选上或去掉，⌘⌫ 归档选上的；在新的对话卡中打开、停止不做事；↑↓、←→ 照常', () => {
+  test('↩ 在对话上是选上或去掉，⌘⌫ 归档选上的；在新的 agent对话框中打开、停止不做事；↑↓、←→ 照常', () => {
     const rows = rowsOf();
     const conversation = rowOfKind(rows, 'conversation');
     expect(selectingKeyCommand(conversation, 'open', rows)).toEqual({

@@ -131,7 +131,7 @@ export function archivedHeaderOf(
   };
 }
 
-/** 树卡正文现在的行：在已归档视图里是归档了的对话，否则是列表。 */
+/** agent对话树正文现在的行：在已归档视图里是归档了的对话，否则是列表。 */
 export function visibleRowsOf(
   view: TreeView & { readonly archivedView: ArchivedView | null },
   data: TreeData,

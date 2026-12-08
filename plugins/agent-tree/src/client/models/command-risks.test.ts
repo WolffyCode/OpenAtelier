@@ -7,7 +7,7 @@ import { treeModel } from './tree.ts';
 // 每条命令都列在表里，新加的命令没归类就红
 const EXPECTED_RISKS = [
   {
-    name: '对话树',
+    name: 'agent对话树',
     model: treeModel,
     risks: {
       setCollapsed: 'read',
@@ -52,7 +52,7 @@ const EXPECTED_RISKS = [
   },
 ] as const;
 
-describe('对话树的命令风险（需求 0123）', () => {
+describe('agent对话树的命令风险（需求 0123）', () => {
   test.each(EXPECTED_RISKS)(
     '$name：每条命令的风险——只动怎么看的 read，开卡、经后台改对话、改项目和置顶的 safe',
     ({ model, risks }) => {

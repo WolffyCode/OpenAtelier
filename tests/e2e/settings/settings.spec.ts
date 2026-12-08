@@ -53,8 +53,8 @@ test.describe('设置（需求 0048）', () => {
     await expect(settings.card('快捷键').getByRole('region', { name: '外壳' })).toContainText(
       '在右边插一张卡⌘D',
     );
-    await settings.openShortcuts('对话树');
-    await expect(settings.card('对话树')).toContainText('归档');
+    await settings.openShortcuts('agent对话树');
+    await expect(settings.card('agent对话树')).toContainText('归档');
     await expect(settings.card('外壳')).toHaveCount(0);
 
     await page.keyboard.press(MAC_KEYS.search);

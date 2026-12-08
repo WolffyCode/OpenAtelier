@@ -55,7 +55,7 @@ async function treeWithRepo(agents: ReturnType<typeof fakeAgents>) {
   return { tree, conversations };
 }
 
-describe('对话树的模型', () => {
+describe('agent对话树的模型', () => {
   test('新建的树是空的：没有项目、都展开、不在搜索', async () => {
     const tree = await createTree();
     expect(tree.getState()).toMatchObject({
@@ -102,7 +102,7 @@ describe('对话树的模型', () => {
     expect(tree.getState().selectedKey).toBeNull();
   });
 
-  test('打开对话：选中这一行，经 ctx.open 打开到对话卡；⇧↩ 带上新开一张卡', async () => {
+  test('打开对话：选中这一行，经 ctx.open 打开到 agent对话框；⇧↩ 带上新开一张卡', async () => {
     const recording = createRecordingOpen();
     const tree = await createTree({ open: recording.open });
     await tree.dispatch('openConversation', { hostId: HOST, agentId: AGENT });
@@ -118,7 +118,7 @@ describe('对话树的模型', () => {
     ]);
   });
 
-  test('新对话不放项目：在本机 host 上建草稿、选中它，按跳转规则打开到对话卡，打开以后才放掉草稿', async () => {
+  test('新对话不放项目：在本机 host 上建草稿、选中它，按跳转规则打开到 agent对话框，打开以后才放掉草稿', async () => {
     const conversations = fakeConversations();
     const releasedWhenOpening: number[] = [];
     const recording = createRecordingOpen(() =>
@@ -608,7 +608,7 @@ describe('置顶、标为已读', () => {
 });
 
 describe('分叉、在访达中显示、拷贝', () => {
-  test('分叉：拿着这个对话分叉出一份草稿，分完放掉这个对话；选中草稿、在对话卡里打开，打开后放手', async () => {
+  test('分叉：拿着这个对话分叉出一份草稿，分完放掉这个对话；选中草稿、在 agent对话框里打开，打开后放手', async () => {
     const conversations = fakeConversations();
     const recording = createRecordingOpen();
     const tree = await createTree({
@@ -680,7 +680,7 @@ describe('分叉、在访达中显示、拷贝', () => {
       expect(tree.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
       await tree.dispatch('copyText', { text: AGENT });
       expect(recording.writes).toEqual([AGENT, AGENT]);
-      // 再拷成功了也不清这条提示，跟对话树别的提示一样点「知道了」才关（需求 0123「已定的默认」）
+      // 再拷成功了也不清这条提示，跟 agent对话树别的提示一样点「知道了」才关（需求 0123「已定的默认」）
       expect(tree.getState().notice).toEqual({ kind: 'copyFailed', failure: code });
     },
   );

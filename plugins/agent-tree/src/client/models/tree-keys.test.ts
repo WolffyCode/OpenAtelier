@@ -13,7 +13,7 @@ function press(key: string, init: PressInit = {}): KeyPress {
   return { key, code: init.code ?? '', getModifierState: (modifier) => pressed.has(modifier) };
 }
 
-describe('树卡里的键', () => {
+describe('agent对话树里的键', () => {
   test('行上：方向键、回车由视图自己认', () => {
     expect(keyActionOf(ROW_KEYS, press('ArrowUp'))).toBe('previous');
     expect(keyActionOf(ROW_KEYS, press('ArrowDown'))).toBe('next');
@@ -36,7 +36,7 @@ describe('树卡里的键', () => {
     ).toBeUndefined();
   });
 
-  test('树卡声明的快捷键：搜索、新对话，和作用在选中那一行上的四条', () => {
+  test('agent对话树声明的快捷键：搜索、新对话，和作用在选中那一行上的四条', () => {
     expect(TREE_SHORTCUT_KEYS).toEqual({
       search: ['Mod+F'],
       newConversation: ['Mod+Shift+O'],
