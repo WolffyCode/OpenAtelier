@@ -190,6 +190,12 @@ export const PLUGIN_SERVICES = {
       en: 'Run code on the host and provide services',
     },
   },
+  clipboard: {
+    since: 1,
+    side: CLIENT,
+    risk: 'safe',
+    title: { 'zh-CN': '往剪贴板里写文字', en: 'Write text to the clipboard' },
+  },
   state: {
     since: 1,
     side: BOTH_SIDES,

@@ -1,3 +1,4 @@
+import type { Clipboard } from './clipboard.ts';
 import type { AppearanceService } from './appearance.ts';
 import type { CardTypeDefinition } from './card-type.ts';
 import type { ChatRendererRegistry } from './chat-renderers.ts';
@@ -36,5 +37,6 @@ declare module 'cordis' {
     self: PluginSelf;
     installedPlugins: InstalledPlugins;
     state: StateStore;
+    clipboard: Clipboard;
   }
 }
