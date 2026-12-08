@@ -6,7 +6,10 @@ const emptyOutput = z.object({});
 const pathSchema = z.string().min(1);
 const placementSchema = z.enum(['rule', 'new-card']);
 
-/** 目录树模型的命令。 */
+/**
+ * 目录树模型的命令。风险按对应用里的东西有什么影响定，只读窗口只按它拦（需求 0122）：只动「怎么看」的（展开收起、
+ * 选中、移动焦点、搜索）是 read，展开了哪些存进页签内容也一样，只读窗口里改了不存，不吃亏。
+ */
 export const TREE_COMMANDS = {
   openFolder: {
     input: z.object({ path: pathSchema.optional() }),
@@ -14,6 +17,7 @@ export const TREE_COMMANDS = {
     describe:
       '在这张卡里显示一个文件夹：给了路径就打开本机上的这个文件夹，没给就弹文件选择器选（取消就什么都不变）',
     visibility: 'public',
+    // 换的是这个页签显示哪个文件夹，还记进最近打开的：只读窗口里换了没存下来，用户会以为丢了
     risk: 'safe',
   },
   refresh: {
@@ -28,21 +32,21 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '收起所有文件夹',
     visibility: 'public',
-    risk: 'safe',
+    risk: 'read',
   },
   setExpanded: {
     input: z.object({ path: pathSchema, isExpanded: z.boolean() }),
     output: emptyOutput,
     describe: '展开或收起一个文件夹',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   clickRow: {
     input: z.object({ path: pathSchema, isToggle: z.boolean(), isRange: z.boolean() }),
     output: emptyOutput,
     describe: '点了一行：只选它；按着 ⌘ 加选或去掉，按着 ⇧ 连选',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   openRow: {
     input: z.object({ path: pathSchema, placement: placementSchema }),
@@ -63,28 +67,28 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '键盘往上（负数）或往下走几行；isExtend（按着 ⇧）时连选',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   moveFocusTo: {
     input: z.object({ edge: z.enum(['first', 'last']), isExtend: z.boolean() }),
     output: emptyOutput,
     describe: '键盘走到第一行或最后一行',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   expandOrEnter: {
     input: emptyInput,
     output: emptyOutput,
     describe: '→：键盘停着的文件夹收起着就展开，已经展开就走到它的第一项',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   collapseOrLeave: {
     input: emptyInput,
     output: emptyOutput,
     describe: '←：键盘停着的文件夹展开着就收起，否则走到它的上一级',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   openSearch: {
     input: emptyInput,
@@ -112,14 +116,14 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '退出搜索：树回到原来的样子，键盘停着的那一项在树里展开上级、选中、滚到眼前',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   revealDone: {
     input: emptyInput,
     output: emptyOutput,
     describe: '界面已经把要滚到眼前的那一行滚过去了',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   typeToFind: {
     input: z.object({ typed: z.string().min(1) }),
@@ -127,7 +131,7 @@ export const TREE_COMMANDS = {
     describe:
       '打字定位：在看得见的行里，从键盘停着的那一行往下找名字开头对上的（没有就找含这段字的），选中它',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   beginCreate: {
     input: z.object({ isFolder: z.boolean(), near: pathSchema.optional() }),
@@ -149,7 +153,8 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '名字框里的字变了：当场查能不能用（带不能用的字、重名）',
     visibility: 'internal',
-    risk: 'safe',
+    // 进名字框的 beginCreate、beginRename 和落定的 commitEditing 才是 privileged，中间只动名字框
+    risk: 'read',
   },
   commitEditing: {
     input: z.object({ isLeaving: z.boolean().optional() }),
@@ -164,7 +169,7 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '不要名字框了：新建的不建，改名的不改',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   trashSelected: {
     input: emptyInput,
@@ -178,7 +183,7 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '在这台电脑的文件管理器里显示 path 那一项（没给就是键盘停着的那一行，Mac 上是访达）',
     visibility: 'public',
-    risk: 'safe',
+    risk: 'read',
   },
   copyPaths: {
     input: z.object({ form: z.enum(['absolute', 'relative']) }),
@@ -194,28 +199,29 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '关掉顶上「没能新建、改名、移到废纸篓、拷贝路径」这类提示',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   copySelected: {
     input: emptyInput,
     output: emptyOutput,
     describe: '拷贝（需求 0083）：把选中的项记进这张卡的剪贴板，贴的时候拷一份',
     visibility: 'public',
-    risk: 'safe',
+    // 只记下要拷、要剪的东西，真正改文件的是 paste
+    risk: 'read',
   },
   cutSelected: {
     input: emptyInput,
     output: emptyOutput,
     describe: '剪切：把选中的项记进这张卡的剪贴板，贴的时候挪过去；贴之前它们画淡一点',
     visibility: 'public',
-    risk: 'safe',
+    risk: 'read',
   },
   clearCut: {
     input: emptyInput,
     output: emptyOutput,
     describe: '不剪切了：剪贴板里是剪切的就清掉',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   paste: {
     input: z.object({
@@ -269,7 +275,7 @@ export const TREE_COMMANDS = {
     output: emptyOutput,
     describe: '这张卡得到焦点了（需求 0092）：⌘P 先搜它打开的文件夹',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
 } as const satisfies CommandSpecs;
 
