@@ -122,6 +122,7 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 - 其余字段原样（含 `params`、`state`、`version`、卡片位置、`meta`）；隔离表不迁。
 - 记录结构不对（不是对象、没有 `cards` 数组之类）的原样留着不动、不抛：认不出的记录由原来的读时校验和修复处理（进隔离表），迁移不另起一套判断。
 - 用户自己用「同一张」多选造出的组（`group_…`）不是场景 id，不动。
+- **写不进去时暂存的改动也要迁**（需求 0004 留下的缺口，这是第一次真迁移才碰上）：暂存在页面会话里的一批原来不带版本号，第 1 版页面已经「改动没能保存」、同一个标签页刷新进第 2 版的程序，旧 id 的画布会原样补回已经升过级的库。现在存下时带上这个库的结构版本（`stashedRecordOf`），读回时（`parseStashedWrites`）按同一份 `migrations` 从那一版迁上来；不带版本号的就是第 1 版存的；比程序要的版本新、迁移抛错的当认不出，跟原来认不出的暂存一样不补（暂存只是尽力而为的补救，库里的数据不受影响）。
 
 ## 设计：合规检查给数据迁移开的口子（动 `scripts/` 的 `check:plugins`）
 
@@ -147,7 +148,13 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 1. 设置「插件」页签里原来的一项「对话」变成「对话树」「对话」两项，各自能停用。这是拆分的目的。
 2. **「功能对等」的一处例外：文件选择器「记住上次停在哪个目录」会忘一次。** 这份记忆按调用方给的 `rememberKey` 存在文件选择器插件的 `ctx.state` 里（需求 0116），对话这边三个 key 带着旧插件 id：对话树「添加项目」、对话卡选位置、选附件。改名成 `openatelier.agent-tree/add-project`、`openatelier.chat/pick-place`、`openatelier.chat/pick-attachment` 以后，升级后这三处选择器第一次打开从主目录开始，之后照常记。不迁的理由（主对话定）：插件状态按设计是「丢了只是回到默认」，没有迁移接口；这份持久化是 0116 当天（2026-12-07）才加的，之前只在内存里、刷新就忘，几乎没有真实的旧数据要保；留着旧 key 等于留旧名字。输入区两个选择器控件的 id 也改成 `openatelier.chat/model-picker`、`/mode-picker`，不存盘，没有影响。
-3. 用户改过的对话树、对话卡快捷键存在 host 的 `config/keybindings.json` 里，键是快捷键的完整 id（`openatelier.agents/tree:search`）；在设置里停用过对话插件，记在 `config/plugins.json` 的 `openatelier.agents` 下。id 一改这两样就对不上了（改过的键回到默认、停用了的插件重新启用），所以也要迁，见「设计：配置迁移」（主对话定：跟画布一样，按文件的格式版本号走一步的一次性数据迁移，迁完不认旧 id，不做兼容层、不做双读）。
+3. 用户改过的对话树、对话卡快捷键存在 host 的 `config/keybindings.json` 里，键是快捷键的完整 id（`openatelier.agents/tree:search`）；在设置里停用过对话插件，记在 `config/plugins.json` 的 `openatelier.agents` 下。id 一改这两样就对不上了（改过的键回到默认、停用了的插件重新启用），所以也要迁，见「设计：配置迁移」（主对话定：跟画布一样，按文件的格式版本号走一步的一次性数据迁移，迁完不认旧 id，不做兼容层、不做双读）。停用了旧插件的，按「已有的不覆盖」拷给两个新 id：两个新插件都停用；新 id 下已经写了（手改过）的以写了的为准。
+4. **设置「快捷键」页和设置搜索里，「对话树」一组排到了「对话」前面。** 这两处按快捷键所属的组件 id 排序（`packages/client-core/src/shortcuts/shortcut-catalog.ts`）：旧的 `openatelier.agents/chat` 排在 `openatelier.agents/tree` 前面，新的 `openatelier.agent-tree/tree` 排在 `openatelier.chat/chat` 前面。排序规则不为对等去改（改了就是按具体组件排，外壳不认识组件），如实记在这里。
+5. **开发环境：** 合进 `alpha` 以后，开发页面和开发版 Mac 客户端的本地库会升到第 2 版；还没把 `alpha` 并进来的分支再起开发页面，会按「数据来自更新的版本」只读打开，把 `alpha` 并进来就好。用户的正式版本只升不降，没有这个问题。
+
+## 合并条件
+
+0119 等 A9（配置的两步迁移，要 0125 先合进 `alpha`）做完、增量审完再合，**不单独合**：A9 没做时数据不会坏，但改过的对话树、对话卡快捷键会回到默认（旧键被静默忽略），停用过 `openatelier.agents` 的两个新插件都会启用（主对话定）。
 
 ## 不做的事
 
@@ -159,17 +166,19 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 ## 验收标准
 
-- [ ] A1：`sdk` 导出 `AGENT_SCENE`；对话树、对话卡的 `opens` 键是它，对话卡的 `accepts` 是 `[AGENT_SCENE]`；对话树打开对话（单击、在新卡片中打开）、新对话，对话卡分叉，发出的打开请求 `kind` 都是它，`target` 是 `{ hostId, agentId }`。
-- [ ] A2：`plugins/agent-tree`、`plugins/chat` 各是一个完整的插件（清单、包、README、前端入口、i18n、单测、端到端），两边的源码和测试都不 import 对方，也不写对方的 id；`plugins/agents` 不存在；全仓（除本需求文档的对照表、迁移的旧 id 对照表和它的测试）搜不到 `plugins/agents`、`openatelier.agents`、`@openatelier/plugin-agents`。
-- [ ] A3：出厂清单两行；页面和 host 都装上两个插件、都是 `running`；「插件」页签列出两项。
-- [ ] A4：存储迁移：第 1 版的数据（有对话树卡、对话卡、一张卡里多个页签混着别的组件、改过跳转规则和固定住的对话卡）迁完组件 id、`jump`、`bound` 都是新的，别的字段原样；画布里没有这两种卡的数据迁完不变；迁移是幂等的（对迁过的记录再跑一次不变）；升级后数据库版本是 2。
+- [x] A1：`sdk` 导出 `AGENT_SCENE`；对话树、对话卡的 `opens` 键是它，对话卡的 `accepts` 是 `[AGENT_SCENE]`；对话树打开对话（单击、在新卡片中打开）、新对话，对话卡分叉，发出的打开请求 `kind` 都是它，`target` 是 `{ hostId, agentId }`。
+- [x] A2：`plugins/agent-tree`、`plugins/chat` 各是一个完整的插件（清单、包、README、前端入口、i18n、单测、端到端），两边的源码和测试都不 import 对方，产品代码里不写对方的 id（对话卡的端到端要先摆一张对话树卡、两份 README 说谁发谁接，写到对方的 id，依赖分析里认可）；`plugins/agents` 不存在；代码、配置、脚本和仍在维护的文档（`docs/` 根目录下的、`CLAUDE.md`、各 README）里搜不到 `plugins/agents`、`openatelier.agents`、`@openatelier/plugin-agents`，除了本需求文档的对照表、迁移的步骤和它们的测试、升级端到端种的第 1 版数据。已完成的需求文档（`docs/specs/` 里状态是「已完成」的）里的旧名字是当时的历史记录，不改。
+- [x] A3：出厂清单两行；页面和 host 都装上两个插件、都是 `running`；「插件」页签列出两项。
+- [x] A4：存储迁移：第 1 版的数据（有对话树卡、对话卡、一张卡里多个页签混着别的组件、改过跳转规则和固定住的对话卡）迁完组件 id、`jump`、`bound` 都是新的，别的字段原样；画布里没有这两种卡的数据迁完不变；迁移是幂等的（对迁过的记录再跑一次不变）；升级后数据库版本是 2。
 - [ ] A9：配置迁移：第 1 版的 `keybindings.json`（只有对话树的旧键、两种旧键都有、混着别的插件的键）、`plugins.json`（停用了 `openatelier.agents`、没有旧 id）迁完键对、别的键原样、版本是 2、再迁一次不变；写之前留了备份，迁移出错或写失败原文件不变；文件不存在时不迁不建。测试一律用临时目录。
-- [ ] A5：在真实浏览器里：用第 1 版存储（测试钩子写入旧 id 的画布）打开页面，对话树卡和对话卡都正常显示内容，在对话树点对话开进原来固定住的那张对话卡。
-- [ ] A6：搬走的单测、视图单测、端到端全部在新位置跑过，一条不删、不改弱；对话树的端到端（`tests/e2e/conversation-tree/`）、对话卡的端到端（`plugins/chat/e2e/`）、主链路（`tests/chain`）过。
-- [ ] A7：`pnpm check:quick` 过；合规检查基线照「不做的事」里说的改，没有新增违规；样式令牌基线按新路径改键、数不变。
-- [ ] A8：变异检查：撤掉打开场景改动、撤掉存储迁移、撤掉共享代码的搬家，对应测试变红（记进验收记录）。
-- [ ] A10：功能对等（维护者的总原则）：① 搬走的测试一条不少、一条不弱，拆分前后按 vitest 实际统计逐条对账，多出来的每一条说明是什么；② `plugins/chat/e2e`、`tests/e2e` 里对话树和对话卡的用例、`tests/chain` 主链路在新位置原样跑过；③ 对话树、对话卡用户看得见的行为逐项在测试里有覆盖，没覆盖的列出来。
-- [ ] A11：合规检查：`packages/*/src/**/migrations/` 里写插件 id 不报、挪到外面或在 `apps/*` 下照报、目录名不正好是 `migrations` 不豁免；目录外 import 某一步报 `migration-import`、import 入口不报。
+- [x] A5：在真实浏览器里：用第 1 版存储（测试钩子写入旧 id 的画布）打开页面，对话树卡和对话卡都正常显示内容，在对话树点对话开进原来固定住的那张对话卡。
+- [x] A6：搬走的单测、视图单测、端到端全部在新位置跑过，一条不删、不改弱；对话树的端到端（`tests/e2e/conversation-tree/`）、对话卡的端到端（`plugins/chat/e2e/`）、主链路（`tests/chain`）过。
+- [x] A7：`pnpm check:quick` 过；合规检查基线照「不做的事」里说的改，没有新增违规；样式令牌基线按新路径改键、数不变。
+- [x] A8：变异检查：撤掉打开场景改动、撤掉存储迁移、撤掉共享代码的搬家，对应测试变红（记进验收记录）。
+- [x] A10：功能对等（维护者的总原则）：① 搬走的测试一条不少、一条不弱，拆分前后按 vitest 实际统计逐条对账，多出来的每一条说明是什么；② `plugins/chat/e2e`、`tests/e2e` 里对话树和对话卡的用例、`tests/chain` 主链路在新位置原样跑过；③ 对话树、对话卡用户看得见的行为逐项在测试里有覆盖，没覆盖的列出来。
+- [x] A11：合规检查：`packages/*/src/**/migrations/` 里写插件 id 不报、挪到外面或在 `apps/*` 下照报、目录名不正好是 `migrations` 不豁免；目录外 import 某一步报 `migration-import`、import 入口不报。
+- [x] A12：写不进去时暂存在页面会话里的改动带上存储结构的版本；第 1 版页面暂存的改动（那时不带版本号）同一个标签页刷新进第 2 版的程序，补回去之前按迁移升上来，库里不会再写进旧 id；比程序要的版本新、迁移抛错的暂存当认不出。
+- [x] A13：按目录挑测试：只改对话树、只改对话卡，对话树和对话卡的两组端到端都跑（拆分前改 `plugins/agents` 就是两组都跑）。
 
 ## 测试帮手怎么分（主对话已定）
 
@@ -181,22 +190,30 @@ export const AGENT_SCENE = 'openatelier.core/agent';
 
 `docs/testing.md` 补一句。
 
+## 没做的和已知问题
+
+- A9 等 0125：配置的两步迁移（`keybindings`、`plugins`）和设置页「迁移没成」的提示，0125 合进 `alpha` 后在这一份里补。已知会碰到的：`keybindings` 那一步改名的键会挪到表的末尾，键旁边的注释留在原处（0125 按项改文字的做法如此）。
+- 端到端里没有点「拒绝」的用例，拒绝只在模型单测和组件测试里（拆分前就是这样）。
+- 合规检查 `inject-missing` 两个入口各 2 处、两处剪贴板，留给对话树线、对话线。
+
 ## 验收记录
 
-A9（配置的两步迁移）等 0125 合进 `alpha` 后补，其余各条在 3c32dd1（并入 `origin/alpha` ba68cd7 之后）上验过。
+A9（配置的两步迁移）等 0125 合进 `alpha` 后补。A1–A8、A10、A11 先在 3c32dd1（并入 `origin/alpha` ba68cd7 之后）上验过，审核后的改动（A12、A13 和下面写到的补充）在最新的提交上重新验过，见「审核后」。
 
 | 验收标准                  | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A1 打开场景               | `packages/sdk/src/sdk.test.ts`「核心定义的「打开一个对话」场景在核心保留的命名空间里，组件能拿它当会打开的和能接的场景」；`plugins/agent-tree/src/client/components.test.ts`「声明会打开核心定义的「对话」场景，出厂默认进同一张固定住的卡」；`plugins/chat/src/client/components.test.ts`「能接打开对话的场景……」（`accepts`、`opens` 都是 `[AGENT_SCENE]`）；`plugins/agent-tree/src/client/models/tree.test.ts` 打开对话（单击、在新卡片中打开）、新对话的请求 `kind` 是 `AGENT_SCENE`；`plugins/chat/src/client/views/chat-view.test.tsx`「一轮说完，底下的「分叉」……新对话在新页签里打开」的请求 `kind` 是 `AGENT_SCENE`；端到端 `tests/e2e/conversation-tree/tree.spec.ts`「点一行在对话卡里打开它……」、`plugins/chat/e2e/chat-card.spec.ts`「一轮说完分叉……」走真实的打开路由 |
-| A2 两个完整的插件         | 目录 `plugins/agent-tree`、`plugins/chat` 各有清单、包、README、前端入口、i18n、单测；`pnpm check:deps`（插件只依赖 sdk、ui、testkit，跨包相对路径被拦，见变异）；`git grep` 旧名字只剩本文档的对照表、`packages/client-core/src/storage/migrations/` 的迁移和它的测试、`tests/e2e/conversation-tree/storage-upgrade.spec.ts` 种的第 1 版数据                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| A2 两个完整的插件         | 目录 `plugins/agent-tree`、`plugins/chat` 各有清单、包、README、前端入口、i18n、单测；`pnpm check:deps`（插件只依赖 sdk、ui、testkit，跨包相对路径被拦，见变异）；`git grep` 旧名字：代码、配置、脚本、`docs/` 根目录、`CLAUDE.md`、README 里只剩迁移的步骤和测试、升级端到端种的第 1 版数据；本文档以外的需求文档跟 `alpha` 上一字不差（已完成的历史记录不改）                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | A3 出厂和装上             | `apps/web/build.test.ts`（正式构建里有两个插件）；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`（加载器列出 `openatelier.agent-tree`、`openatelier.chat` 都是 `builtin`、`running`）；`packages/host-core/src/plugins/plugin-candidates.test.ts` 读真实的出厂清单                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| A4 存储迁移               | `packages/client-core/src/storage/migrations/v2-split-chat-plugins.test.ts` 5 条：换新 id（对话树卡、一张卡里对话卡加别的组件加空白页签，`jump` 的键和组、`bound` 的键、页签内容的组件）、别的字段原样（整份 `toEqual` 比对）、再迁一次不变、没有这两种卡原样、认不出的记录原样不抛、`WORKBENCH_STORAGE_SCHEMA` 是第 2 版且从第 1 版走这一步                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| A5 真实浏览器里升级       | `tests/e2e/conversation-tree/storage-upgrade.spec.ts`「第 1 版存储里的对话树卡、对话卡升级后照常显示；点对话开进原来固定住的那张对话卡，什么都没进隔离表」：在同源空白页按第 1 版建真实的 IndexedDB，打开工作台后库是第 2 版、组件和 `bound` 是新 id、对话卡显示对话标题、点树上另一个对话开进固定住的那张卡、隔离表是空的                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| A4 存储迁移               | `packages/client-core/src/storage/migrations/v2-split-chat-plugins.test.ts` 5 条：换新 id（对话树卡、一张卡里对话卡加别的组件加空白页签，`jump` 的键和组、`bound` 的键、页签内容的组件）、别的字段原样（整份 `toEqual` 比对）、再迁一次不变、没有这两种卡原样、认不出的记录原样不抛、`WORKBENCH_STORAGE_SCHEMA` 是第 2 版且从第 1 版走这一步；审核后加「没写组件的页签和页签内容：迁完也没有 component 这一项，不多出一个空的」（`toStrictEqual`）                                                                                                                                                                                                                                                                                                                                   |
+| A5 真实浏览器里升级       | `tests/e2e/conversation-tree/storage-upgrade.spec.ts`「第 1 版存储里的对话树卡、对话卡升级后照常显示；点对话开进原来固定住的那张对话卡，什么都没进隔离表」：在同源空白页按第 1 版建真实的 IndexedDB，打开工作台后库是第 2 版、组件和 `bound` 是新 id、对话卡显示对话标题、点树上另一个对话开进固定住的那张卡、隔离表是空的；审核后补种了对话树的页签内容（加过的项目、置顶的对话），升级后置顶一组和项目照旧排在树的最上面                                                                                                                                                                                                                                                                                                                                                           |
 | A6 搬走的测试在新位置跑过 | 单测见 A10；端到端（Chromium，机器锁）`tests/e2e/conversation-tree/` 33 条（原 32 条 + A5 的 1 条）、`plugins/chat/e2e/chat-card.spec.ts` 10 条（真 host、真引擎、脚本化假模型）、`tests/e2e/fake-agents-host.spec.ts` 1 条、`canvas-shell/plugins.spec.ts`、`locale.spec.ts`、`web-entry.spec.ts`，共 51 条全过；主链路 `tests/chain/conversation-chain.test.ts` 见下                                                                                                                                                                                                                                                                                                                                                                                                               |
 | A7 快检和基线             | `pnpm check:quick` 在 3c32dd1 上 13 项全过（第一次单测撞上已知偶发 `packages/ui/src/settings-parts.test.tsx`「开关是 switch……」`Frame was detached`，`packages/ui` 没改，单独重跑 3 遍都过，整份快检重跑通过）；合规检查基线见「不做的事」；样式令牌基线按新路径改键，30 个文件 560 处不变                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | A8 变异                   | 见下面「变异检查」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | A10 功能对等              | 见下面「功能对等的对账」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| A11 合规检查的口子        | `scripts/check-plugins.test.ts`「packages 下 migrations 目录里的数据迁移能写插件 id；挪到外面、或在 apps 下照样报」（含目录名不正好是 `migrations`：`migration/`、`old-migrations/`、`migrations-v2.ts`）、「migrations 目录外面只能 import 目录入口，不许 import 某一步」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| A11 合规检查的口子        | 审核后补了「目录里面不查」能打到的用例（说明符带 `migrations/`）和 `testing/` 下的假步骤不受限；`scripts/check-plugins.test.ts`「packages 下 migrations 目录里的数据迁移能写插件 id；挪到外面、或在 apps 下照样报」（含目录名不正好是 `migrations`：`migration/`、`old-migrations/`、`migrations-v2.ts`）、「migrations 目录外面只能 import 目录入口，不许 import 某一步」                                                                                                                                                                                                                                                                                                                                                                                                           |
+| A12 暂存带版本            | `packages/client-core/src/storage/records.test.ts`「第 1 版的页面暂存的改动（那时不带版本号）：读回来按迁移升到现在的版本，旧 id 换成新的」「暂存时的版本比程序要的新、迁移抛错：都当认不出来」；`editor-claim.test.ts`「第 1 版页面写不进去暂存了一批（旧 id），同一个标签页刷新进第 2 版：补回去的是迁过的，库里不会再出现旧 id」（审核员探针的场景）；`apps/web/src/storage/indexed-db-storage.test.ts`「暂存的改动原样读回来……」（存下来的带 `version`）、「第 1 版的页面暂存的改动（不带版本号）：刷新进第 2 版的程序读回来是迁过的」                                                                                                                                                                                                                                           |
+| A13 按目录挑测试          | `scripts/lib/affected.test.ts`「单测跑插件和依赖它的应用……」（改对话树的期望里加回 `plugins/chat/e2e/`）、「对话树和对话卡的端到端互相走对方的界面：改了哪一边，两组都跑」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### 功能对等的对账
 
@@ -252,6 +269,10 @@ A9（配置的两步迁移）等 0125 合进 `alpha` 后补，其余各条在 3c
 - 对话卡 accepts 换回自己的组件类型：plugins/chat 的 components.test.ts 1 条红。
 - sdk 的 AGENT_SCENE 改成不在核心命名空间的值：sdk.test.ts 1 条红。
 - 对话树测试按相对路径借对话卡的测试数据：pnpm check:deps 报「跨出了 plugins/agent-tree，跨包要用包名导入」。
+- 暂存读回时不迁（parseStashedWrites 用暂存里原来的记录）：records.test.ts「第 1 版的页面暂存的改动……」、editor-claim.test.ts「第 1 版页面写不进去暂存了一批……」、indexed-db-storage.test.ts「第 1 版的页面暂存的改动（不带版本号）……」3 条红。
+- 对话树那一行去掉对话卡的端到端：affected.test.ts「单测跑插件和依赖它的应用……」「对话树和对话卡的端到端互相走对方的界面……」2 条红。
+- 去掉 migration-import 的「目录里面不查」：check-plugins.test.ts「migrations 目录外面只能 import 目录入口……」红。
+- 页签内容记录的组件不换（tabStates 原样）：storage-upgrade.spec.ts 红在对话树的行（加过的项目和置顶的对话没了）。
 
 每一处改完都按原样放回，`git status` 干净。
 
