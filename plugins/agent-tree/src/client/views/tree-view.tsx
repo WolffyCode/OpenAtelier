@@ -312,13 +312,13 @@ function useListKeyboard(
   return { rowElements, onKeyDown };
 }
 
-// 选了菜单里的一项：调命令的派给模型；拷贝不经模型（模型碰不到剪贴板），直接写，没写进去让模型提示
+// 选了菜单里的一项：调命令的派它的命令，拷贝的派 copyText（要拷的字就是这一项带的，子菜单右边也显示它）
 function runMenuEntry(model: TreeHandle, entry: ChosenMenuEntry): void {
   if (entry.kind === 'item') {
     run(model, entry.call);
     return;
   }
-  navigator.clipboard.writeText(entry.text).catch(() => model.dispatch('copyFailed', {}));
+  void model.dispatch('copyText', { text: entry.text });
 }
 
 /** 右键菜单开在哪一行、在哪；开着时那一行描一圈线，关掉时焦点回到那一行。 */

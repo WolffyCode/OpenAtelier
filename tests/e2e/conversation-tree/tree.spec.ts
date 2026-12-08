@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { installClipboardProbe } from '../clipboard-page.ts';
 import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
 import {
   conversationKeyOf,
@@ -838,10 +839,11 @@ test('标为已读：跑完没看的右键「标为已读」，蓝点消失；�
   }
 });
 
-test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值；选「对话 ID」拷进剪贴板', async ({
+test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值；选「对话 ID」经模型拷进剪贴板（需求 0123）', async ({
   page,
   browserName,
 }) => {
+  await installClipboardProbe(page);
   const workbench = await openConnected(page);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy'));
@@ -866,10 +868,122 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   }
   await page.keyboard.press('i');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  // 原生 writeText 写进的就是对话 ID，写的时候这次按键的激活还在（命令的第一个 await 就是它）
+  const probe = page.locator('body');
+  await expect(probe).toHaveAttribute('data-clipboard-written', agent.id);
+  await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
   await expect(tree.card.getByRole('alert')).toHaveCount(0);
   // 只有 Chromium 能在测试里给读剪贴板的权限；WebKit 只看没出「没能拷到剪贴板」
   if (browserName === 'chromium') {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(agent.id);
+  }
+});
+
+test('项目的「拷贝路径」经模型写进项目路径；浏览器不让写时树顶上说清是被拒绝了，点「知道了」关掉（需求 0123）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  await installClipboardProbe(page);
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy-path'));
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  const copyPath = async (): Promise<void> => {
+    await projectRow.click({ button: 'right', ...WITHOUT_SCROLLING });
+    await page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+  };
+  await copyPath();
+  const probe = page.locator('body');
+  await expect(probe).toHaveAttribute('data-clipboard-written', project.path);
+  // 写剪贴板在这次可信点击的任务里、激活还在时
+  await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
+  await expect(probe).toHaveAttribute('data-clipboard-trusted-task', 'true');
+  if (browserName === 'chromium') {
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(project.path);
+  }
+  await expect(tree.card.getByRole('alert')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new DOMException('测试平台拒绝', 'NotAllowedError')),
+      },
+    });
+  });
+  await copyPath();
+  const notice = tree.card.getByRole('alert');
+  await expect(notice).toContainText('没能拷到剪贴板：浏览器不让写剪贴板');
+  await notice.getByRole('button', { name: '知道了' }).click(WITHOUT_SCROLLING);
+  await expect(notice).toHaveCount(0);
+});
+
+test('只读窗口里：点一行选中、收起展开、方向键走、搜索、拷贝都能用；新对话、加项目、打开对话、置顶被拒，报只读（需求 0123）', async ({
+  page,
+  browserName,
+}) => {
+  const workbench = await openConnected(page);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'read-only'));
+  const agent = await putConversation(fakeHost, project, { title: '只读里看的' });
+  await workbench.flushStorage();
+  // 同一张画布在第一个窗口编辑着，第二个窗口是只读的
+  const other = new TreePage(await page.context().newPage());
+  await installClipboardProbe(other.page);
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  try {
+    await other.open();
+    await other.connect(fakeHost);
+    const readOnlyTree = { ...tree, card: other.card(tree.cardId) };
+    const projectRow = other.row(readOnlyTree, projectKeyOf(project));
+    const conversationKey = conversationKeyOf(project.hostId, agent.id);
+    const conversationRow = other.row(readOnlyTree, conversationKey);
+    await expect(conversationRow).toBeVisible();
+
+    await projectRow.click(WITHOUT_SCROLLING);
+    await expect(projectRow).toHaveAttribute('aria-selected', 'true');
+    await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
+    await expect(conversationRow).toHaveCount(0);
+    await other.page.keyboard.press('ArrowRight');
+    await expect(projectRow).toHaveAttribute('aria-expanded', 'true');
+    await other.page.keyboard.press('ArrowDown');
+    await expect(conversationRow).toHaveAttribute('aria-selected', 'true');
+    await other.page.keyboard.press('Meta+F');
+    const box = readOnlyTree.card.getByRole('searchbox');
+    await expect(box).toBeFocused();
+    await other.page.keyboard.type('只读');
+    await expect(readOnlyTree.card.getByRole('option')).toHaveText([/只读里看的/]);
+    await other.page.keyboard.press('Escape');
+    await other.page.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    // 拷贝只写系统剪贴板（read），只读窗口里照样拷得进去
+    await projectRow.click({ button: 'right', ...WITHOUT_SCROLLING });
+    await other.page.getByRole('menuitem', { name: /^拷贝路径/ }).click(WITHOUT_SCROLLING);
+    await expect(other.page.locator('body')).toHaveAttribute(
+      'data-clipboard-written',
+      project.path,
+    );
+    await expect(readOnlyTree.card.getByRole('alert')).toHaveCount(0);
+
+    const ref = { hostId: project.hostId, agentId: agent.id };
+    const rejected = [
+      other.dispatchTab(tree.tabId, 'newConversation', {}),
+      other.dispatchTab(tree.tabId, 'addProject', { path: project.path }),
+      other.dispatchTab(tree.tabId, 'openConversation', ref),
+      other.dispatchTab(tree.tabId, 'setPinned', { ...ref, isPinned: true }),
+    ];
+    for (const attempt of rejected) {
+      await expect(attempt).rejects.toThrow(/只读/);
+    }
+    expect(await other.chatTabs()).toEqual([]);
+  } finally {
+    await other.page.close();
   }
 });
 
