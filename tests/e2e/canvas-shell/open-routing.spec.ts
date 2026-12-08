@@ -22,6 +22,10 @@ const LINKS_BUTTON = '联动';
 const CLOSE_CARD = '关闭这张卡';
 const CLOSE_ANYWAY = '仍然关掉';
 const FAR_RIGHT_COL = 60;
+const SHORT_WINDOW = { width: 1280, height: 480 };
+const WINDOW_MARGIN = 8;
+// 画布区里两张卡中间的空白处
+const BLANK_SPOT = { x: 500, y: 300 };
 
 interface JumpTab {
   readonly id: string;
@@ -74,8 +78,13 @@ function panel(page: Page): Locator {
   return page.getByRole('dialog', { name: LINKS_BUTTON });
 }
 
+/** 面板里一种功能的那组单选项（按场景 id 找：功能名会变）。 */
 function row(page: Page, kind: string): Locator {
   return panel(page).locator(`[data-link-row="${kind}"]`);
+}
+
+async function choose(page: Page, kind: string, choice: RegExp): Promise<void> {
+  await row(page, kind).getByRole('radio', { name: choice }).click(WITHOUT_SCROLLING);
 }
 
 async function openPanel(workbench: WorkbenchPage, cardId: string): Promise<void> {
@@ -124,15 +133,13 @@ test.describe('页签跳转规则', () => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     await openPanel(workbench, links.cardId);
-    await row(page, KIND.web)
-      .getByRole('button', { name: /每次新增/ })
-      .click(WITHOUT_SCROLLING);
+    await choose(page, KIND.web, /每次新增/);
     await expect
       .poll(async () => (await tabNamed(workbench, links.tabId))?.jump)
       .toEqual({
         [KIND.web]: { target: 'new' },
       });
-    await expect(row(page, KIND.web).getByText('改过')).toBeVisible();
+    await expect(panel(page).getByRole('button', { name: '恢复默认' })).toBeVisible();
     await expect(
       page.locator(`[data-link-button="${links.cardId}"]`).locator('..'),
     ).toHaveAttribute('data-changed', 'true');
@@ -153,23 +160,25 @@ test.describe('页签跳转规则', () => {
     ]);
   });
 
-  test('选择已有：面板不关，点画布上的卡；Esc 只取消点选；指定的卡关掉后再打开，自动改成新增后固定并提示', async ({
+  test('选择已有：面板收起、底部出提示条，点画布上的卡；Esc 只取消点选；指定的卡关掉后再打开，自动改成新增后固定并提示', async ({
     page,
   }) => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
     await openPanel(workbench, links.cardId);
-    const textRow = row(page, KIND.text);
-    await textRow.getByRole('button', { name: /选择已有/ }).click(WITHOUT_SCROLLING);
-    await expect(page.getByRole('status').filter({ hasText: '点一张卡' })).toBeVisible();
+    await choose(page, KIND.text, /选择已有/);
+    await expect(panel(page)).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: '选一张卡' })).toContainText(
+      '给 「链接」的「文本」 选一张卡',
+    );
     await expect(page.locator(`[data-pick-card="${links.cardId}"]`)).toHaveText('开进这张卡自己');
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-pick-card]')).toHaveCount(0);
     await expect(panel(page)).toBeVisible();
     expect((await tabNamed(workbench, links.tabId))?.jump).toBeUndefined();
 
-    await textRow.getByRole('button', { name: /选择已有/ }).click(WITHOUT_SCROLLING);
+    await choose(page, KIND.text, /选择已有/);
     await page.locator(`[data-pick-card="${note.cardId}"]`).click(WITHOUT_SCROLLING);
     await expect
       .poll(async () => (await tabNamed(workbench, links.tabId))?.jump)
@@ -177,7 +186,7 @@ test.describe('页签跳转规则', () => {
         [KIND.text]: { target: 'existing', cardId: note.cardId },
       });
     await expect(panel(page)).toBeVisible();
-    await expect(textRow.getByText('开进')).toBeVisible();
+    await expect(row(page, KIND.text)).toContainText('开进选好的那张卡');
     await page.keyboard.press('Escape');
 
     await clickLink(workbench, links.cardId, 'README.md');
@@ -198,29 +207,32 @@ test.describe('页签跳转规则', () => {
       autoChanged: true,
     });
     await openPanel(workbench, links.cardId);
-    await expect(row(page, KIND.text).getByText('自动改的')).toBeVisible();
+    await expect(row(page, KIND.text)).toContainText('已自动改成「新增后固定」');
   });
 
-  test('「同一张」多选：别的行同步；不是新增后固定的灰着；拆开各进各的卡，并回来沿用正在改的那一行的卡', async ({
+  test('「新增后跟别的一起固定」：多选清单各组同步；勾上每次新增的就并进来；拆开各进各的卡，再勾回来沿用正在改的那一组的卡', async ({
     page,
   }) => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     await openPanel(workbench, links.cardId);
-    const textDropdown = row(page, KIND.text).locator('button[aria-haspopup]');
-    await expect(textDropdown).toHaveText(/和 网页/);
-    await textDropdown.click(WITHOUT_SCROLLING);
-    const menu = page.locator(`[data-same-card-menu="${KIND.text}"]`);
-    const webItem = menu.getByRole('menuitemcheckbox', { name: /网页/ });
-    await expect(webItem).toHaveAttribute('aria-checked', 'true');
+    const textWeb = row(page, KIND.text).getByRole('checkbox', { name: /网页/ });
+    await expect(row(page, KIND.text).getByRole('radio', { name: /一起固定/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await expect(textWeb).toHaveAttribute('aria-checked', 'true');
+    // 没有组件能接的视频叫「打开别的内容」，面板里不出现场景 id
     await expect(
-      menu.getByRole('menuitemcheckbox', { name: /alice\.test-cards\/video/ }),
-    ).toBeDisabled();
-    await expect(menu).toContainText('先设成「新增后固定」');
-    await webItem.click(WITHOUT_SCROLLING);
-    await expect(webItem).toHaveAttribute('aria-checked', 'false');
-    await expect(row(page, KIND.web).locator('button[aria-haspopup]')).toHaveText(/单独一张/);
-    await expect(textDropdown).toHaveText(/单独一张/);
+      row(page, KIND.text).getByRole('checkbox', { name: /打开别的内容/ }),
+    ).toContainText('现在每次新增');
+    await expect(panel(page)).not.toContainText('alice.test-cards/');
+    await textWeb.click(WITHOUT_SCROLLING);
+    await expect(textWeb).toHaveAttribute('aria-checked', 'false');
+    await expect(row(page, KIND.web).getByRole('radio', { name: /^新增后固定/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(panel(page)).toHaveCount(0);
@@ -233,13 +245,45 @@ test.describe('页签跳转规则', () => {
     const textCard = await boundCard(workbench, links.tabId, 'companion');
 
     await openPanel(workbench, links.cardId);
-    await textDropdown.click(WITHOUT_SCROLLING);
-    await webItem.click(WITHOUT_SCROLLING);
-    await expect(webItem).toHaveAttribute('aria-checked', 'true');
-    await page.keyboard.press('Escape');
+    await choose(page, KIND.text, /一起固定/);
+    await expect(textWeb).toHaveAttribute('aria-checked', 'false');
+    await textWeb.click(WITHOUT_SCROLLING);
+    await expect(textWeb).toHaveAttribute('aria-checked', 'true');
+    await expect(row(page, KIND.web).getByRole('checkbox', { name: /文本/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     await page.keyboard.press('Escape');
     await clickLink(workbench, links.cardId, 'cordis.dev');
     await expect.poll(() => workbench.tabIdsOf(textCard ?? '').then((ids) => ids.length)).toBe(2);
+  });
+
+  test('面板不出窗口：靠左的卡往右展开，窗口矮时限高、里面滚；点画布空白关，点别的卡的「联动」换成那张卡的', async ({
+    page,
+  }) => {
+    await page.setViewportSize(SHORT_WINDOW);
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
+    await openPanel(workbench, links.cardId);
+    await expect(panel(page)).toHaveAttribute('data-horizontal', 'start');
+    await expect(panel(page)).toHaveAttribute('data-vertical', 'below');
+    const box = await workbench.boxOf(panel(page));
+    expect(box.x).toBeGreaterThanOrEqual(WINDOW_MARGIN);
+    expect(box.y + box.height).toBeLessThanOrEqual(SHORT_WINDOW.height - WINDOW_MARGIN + 1);
+    const list = panel(page).locator('[class*="_panelList_"]');
+    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
+      true,
+    );
+
+    await workbench.cardButton(note.cardId, LINKS_BUTTON).click(WITHOUT_SCROLLING);
+    await expect(workbench.cardButton(note.cardId, LINKS_BUTTON)).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    await expect(panel(page)).toContainText('这张卡不会打开别的东西');
+    await workbench.canvasArea.click({ ...WITHOUT_SCROLLING, position: BLANK_SPOT });
+    await expect(panel(page)).toHaveCount(0);
   });
 
   test('连线：停在联动按钮上画进出这张卡的线、目标卡描边、发起页签亮小点；按住 ⌥ 画全部，松开就没了', async ({
@@ -350,7 +394,7 @@ test.describe('页签跳转规则', () => {
     await expect.poll(async () => (await tabNamed(workbench, links.tabId))?.bound).toEqual({});
   });
 
-  test('同一张卡里两个链接页签各配各的；页签右键的联动设置只管它自己；恢复出厂默认只清它改过的', async ({
+  test('同一张卡里两个链接页签各配各的；页签右键的联动设置只管它自己；恢复默认只清它改过的', async ({
     page,
   }) => {
     const workbench = await openWorkbench(page);
@@ -364,18 +408,14 @@ test.describe('页签跳转规则', () => {
     await workbench.tabButton(secondTabId).click({ ...WITHOUT_SCROLLING, button: 'right' });
     await workbench.menu.getByRole('menuitem', { name: '联动设置…' }).click(WITHOUT_SCROLLING);
     await expect(panel(page)).toHaveAttribute('data-link-panel', 'tab');
-    await row(page, KIND.web)
-      .getByRole('button', { name: /每次新增/ })
-      .click(WITHOUT_SCROLLING);
+    await choose(page, KIND.web, /每次新增/);
     await expect
       .poll(async () => (await tabNamed(workbench, secondTabId))?.jump)
       .toEqual({
         [KIND.web]: { target: 'new' },
       });
     expect((await tabNamed(workbench, links.tabId))?.jump).toBeUndefined();
-    await panel(page)
-      .getByRole('button', { name: /恢复出厂默认/ })
-      .click(WITHOUT_SCROLLING);
+    await panel(page).getByRole('button', { name: '恢复默认' }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await tabNamed(workbench, secondTabId))?.jump).toEqual({});
     await page.keyboard.press('Escape');
 
