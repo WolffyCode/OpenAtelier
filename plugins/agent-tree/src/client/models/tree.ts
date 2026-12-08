@@ -226,10 +226,10 @@ function withKey(keys: readonly string[], key: string, isIncluded: boolean): str
   return isIncluded ? [...others, key] : others;
 }
 
-// 风险按「只读窗口里做了、没存下来，用户会不会以为丢了东西」定（技术方案 9.4、需求 0122、0123）：只动怎么看的是 read，
-// 只读窗口里也能用；收起展开、搜索词、已归档视图顺手存进了页签内容也算怎么看。改名、归档这种分几步的，进流程和落定的那一步
-// 是 safe，流程中间只收起输入框、确认条的取消是 read
 const TREE_COMMANDS = {
+  // 风险按「只读窗口里做了、没存下来，用户会不会以为丢了东西」定（技术方案 9.4、需求 0122、0123）：只动怎么看的是 read，
+  // 只读窗口里也能用；收起展开、搜索词、已归档视图顺手存进了页签内容也算怎么看。改名、归档这种分几步的，进流程和落定的那一步
+  // 是 safe，流程中间只收起输入框、确认条的取消是 read
   addProject: {
     input: z.object({ path: z.string().min(1).optional() }),
     output: emptyOutput,
