@@ -243,6 +243,33 @@ describe('按白名单翻引擎的回复', () => {
 describe('条目', () => {
   const row = { provider: 'claude', turnId: 't1', timestamp: 'now', seqStart: 4, seqEnd: 6 };
 
+  test('引擎把回合失败记成「[System Error] 」开头的回复：翻成出错条目，去掉前缀，错误、退出码、诊断原样留着', () => {
+    const failure =
+      '[System Error] Claude stopped unexpectedly (exit code 137).\n\ncode: 137\n\nKilled: 9';
+    const item = toChatItem(
+      { ...row, turnId: undefined, item: { type: 'assistant_message', text: failure } },
+      'ep',
+      ignoreLog,
+    );
+    expect(item).toMatchObject({
+      id: 'seq:4',
+      kind: 'error',
+      turnId: null,
+      data: { message: 'Claude stopped unexpectedly (exit code 137).\n\ncode: 137\n\nKilled: 9' },
+    });
+  });
+
+  test('前缀只认开头：普通回复、文字中间带着这串的回复照旧是回复', () => {
+    for (const text of ['all good', 'quoted: [System Error] boom', '[System Error]boom']) {
+      const item = toChatItem(
+        { ...row, item: { type: 'assistant_message', text } },
+        'ep',
+        ignoreLog,
+      );
+      expect(item).toMatchObject({ kind: 'message.assistant', data: { text } });
+    }
+  });
+
   test('工具调用按细节的种类定条目类型；认不出的细节落到 tool.unknown', () => {
     const shell = toChatItem(
       {

@@ -86,6 +86,17 @@ function toolCallContent(item: ToolCall, log: TranslateLog): KindAndData {
   return { kind: 'tool.question', data: { ...data, detail: question } };
 }
 
+// 内部引擎把回合失败（CLI 被杀、崩溃）也记成一条回复，文字是这个前缀加上错误、`code: N`、CLI 的诊断（空行隔开）；
+// 它自己的客户端当普通回复画。我们认出来翻成出错条目，界面按出错画。只在这里认前缀，界面不去猜文字
+const SYSTEM_ERROR_PREFIX = '[System Error] ';
+
+function assistantContent(text: string): KindAndData {
+  if (text.startsWith(SYSTEM_ERROR_PREFIX)) {
+    return { kind: 'error', data: { message: text.slice(SYSTEM_ERROR_PREFIX.length) } };
+  }
+  return { kind: 'message.assistant', data: { text } };
+}
+
 type Converter<Type extends EngineItem['type']> = (
   item: Extract<EngineItem, { type: Type }>,
   log: TranslateLog,
@@ -103,7 +114,7 @@ const CONVERTERS: { readonly [Type in EngineItem['type']]: Converter<Type> } = {
       images.length === 0 ? { text: item.text, messageId } : { text: item.text, messageId, images };
     return { kind: 'message.user', data };
   },
-  assistant_message: (item) => ({ kind: 'message.assistant', data: { text: item.text } }),
+  assistant_message: (item) => assistantContent(item.text),
   reasoning: (item) => ({ kind: 'reasoning', data: { text: item.text } }),
   tool_call: toolCallContent,
   todo: (item) => ({ kind: 'todo', data: { items: item.items } }),

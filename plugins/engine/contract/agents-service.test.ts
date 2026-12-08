@@ -27,6 +27,7 @@ import type { TimelineFeed } from '../src/host/agents/timeline-feed.ts';
 import { EngineGateway, MANAGED_LABEL } from '../src/host/client/engine-gateway.ts';
 import { engineHomeIn } from './support/engine-home-in.ts';
 import { startEngine, type EngineSession as RunningEngine } from './support/engine-session.ts';
+import { cliProcesses } from './support/processes.ts';
 import {
   createIsolatedEnvironment,
   waitUntil,
@@ -40,6 +41,8 @@ let workspaceId = '';
 const logs: string[] = [];
 const ENGINE_NAME = /pa[s]eo/i;
 const LIVE_CATCH_UP = { timeout: 30_000, interval: 100 };
+// 引擎把回合失败记成回复时文字的开头
+const SYSTEM_ERROR = '[System Error] ';
 
 function sessionOptions() {
   return {
@@ -1102,6 +1105,54 @@ describe('私有目录', () => {
     const page = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
     expect(page.items.filter((item) => item.kind === 'message.user')).toHaveLength(1);
     expect(session.workspaces.get(workspaceId)?.kind).toBe('project');
+  });
+});
+
+describe('系统报错', () => {
+  // 主人 2026-12-08 定：CLI 被杀、崩溃时画成出错的样子，不再跟回复长得一样（引擎自己的客户端当普通回复画）
+  test('回合跑到一半 CLI 被杀：引擎记一条「[System Error] 」开头的回复，我们翻成出错条目，前面已经回出来的那段还是回复', async () => {
+    const held = environment.fakeModel.script({
+      whenUserSays: 'MARK_KILL_CLI',
+      reply: { kind: 'text', text: 'half of an answer that never finishes' },
+      isHeld: true,
+    });
+    const before = new Set(
+      (await cliProcesses(engine.runtime.supervisorPid ?? 0)).map(({ pid }) => pid),
+    );
+    const agentId = await createAgent('please MARK_KILL_CLI');
+    await held.taken;
+    const live = await watchTimeline(agentId);
+    const ours = (await cliProcesses(engine.runtime.supervisorPid ?? 0)).filter(
+      ({ pid }) => !before.has(pid),
+    );
+    expect(ours).toHaveLength(1);
+
+    process.kill(ours[0]?.pid ?? 0, 'SIGKILL');
+    const failureText = await waitUntil(async () => {
+      const page = await engine.client.fetchAgentTimeline(agentId, {
+        direction: 'tail',
+        limit: 200,
+      });
+      const texts = page.entries.flatMap(({ item }) =>
+        item.type === 'assistant_message' ? [item.text] : [],
+      );
+      return texts.find((text) => text.startsWith(SYSTEM_ERROR));
+    }, '引擎记下系统报错');
+    held.release();
+
+    const fetched = await session.fetchTimeline(agentId, { direction: 'tail', limit: 200 });
+    const errors = fetched.items.filter((item) => item.kind === 'error');
+    expect(errors.map((item) => item.data)).toEqual([
+      { message: failureText.slice(SYSTEM_ERROR.length) },
+    ]);
+    const replyTexts = fetched.items.flatMap((item) =>
+      item.kind === 'message.assistant' ? [item.data.text] : [],
+    );
+    expect(replyTexts.length).toBeGreaterThan(0);
+    expect(replyTexts.filter((text) => text.includes(SYSTEM_ERROR))).toEqual([]);
+    await vi.waitFor(() => {
+      expect(comparable(live.sorted())).toEqual(comparable(fetched.items));
+    }, LIVE_CATCH_UP);
   });
 });
 
