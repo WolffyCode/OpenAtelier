@@ -108,8 +108,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['packages/*/src/**', 'apps/*/src/**', 'plugins/*/src/**'],
-      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖
-      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.{ts,tsx}'],
+      // 入口文件只在真正启动页面和应用时执行，由端到端测试和 Mac 客户端测试覆盖；testkit 给端到端用的帮手只在端到端里跑
+      exclude: ['**/*.test.{ts,tsx}', 'apps/*/src/main.{ts,tsx}', 'packages/testkit/src/e2e/**'],
       reportsDirectory: 'coverage',
       thresholds: {
         lines: DEFAULT_LINE_COVERAGE,
