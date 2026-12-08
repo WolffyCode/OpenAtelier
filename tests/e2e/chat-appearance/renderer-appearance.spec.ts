@@ -20,6 +20,12 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { clippedTextsOf, expectAppearance, strayColorsOf } from '../appearance/token-probes.ts';
 import { writeConfigFile } from '../settings/config-files.ts';
+import {
+  FONT_SIZE_EXTREMES,
+  visitLiveScenes,
+  visitLongScenes,
+  type Inspect,
+} from './chat-scenes.ts';
 
 // 14×18 的卡整个放进窗口：请求卡、输入框都在屏幕里
 test.use({ locale: 'zh-CN', viewport: { width: 1600, height: 1000 } });
@@ -40,9 +46,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await stopChatBed(bed);
 });
-
-/** 摆好一个样子后调它：场景名，和只查这张 agent对话框用的选择器。 */
-type Inspect = (scene: string, root: string) => Promise<void>;
 
 /** 回复里的各种内容：代码块、能切成图的数字表格、Mermaid、文件和链接小标签、引用。 */
 const RICH_REPLY = [
@@ -178,14 +181,6 @@ async function visitRendererScenes(page: Page, inspect: Inspect): Promise<void> 
   await requestCommand(page, `echo card >> ${join(project, 'shot.txt')}`);
   await inspect('要运行命令', root);
   await approveOnce(page);
-  // 每次写一个新文件：已有的文件 CLI 要先读过才肯写，不会来要批准
-  const notes = {
-    file_path: join(project, `${nextMarker('NOTES')}.md`),
-    content: '# 笔记\n\n- 第一条\n',
-  };
-  await requestTool(page, 'Write', notes);
-  await inspect('要写文件', root);
-  await approveOnce(page);
   await requestTool(page, 'AskUserQuestion', { questions: [QUESTION] });
   await chatDock(page)
     .getByRole('button', { name: /0\.56 秒/u })
@@ -208,26 +203,43 @@ async function applyAppearance(
   await expectAppearance(page, { scheme, uiFontSize: appearance.uiFontSize });
 }
 
-test('浅色：渲染器画的回复、图、命令、请求卡的颜色都来自主题令牌，没有写死的（需求 0139）', async ({
-  page,
-}) => {
+/** 浅色下摆一遍 `visit` 的样子，每个样子查整张 agent对话框还有没有写死的颜色。 */
+async function lightStrayColors(
+  page: Page,
+  visit: (inspect: Inspect) => Promise<void>,
+): Promise<string[]> {
   const { fallback: uiFontSize } = FONT_SIZE_LIMITS.ui;
   const { fallback: contentFontSize } = FONT_SIZE_LIMITS.content;
   await applyAppearance(page, { theme: LIGHT_THEME_ID, uiFontSize, contentFontSize }, 'light');
   const findings: string[] = [];
-  await visitRendererScenes(page, async (scene, root) => {
+  await visit(async (scene, root) => {
     findings.push(...(await strayColorsOf(page, root)).map((finding) => `${scene}：${finding}`));
   });
-  expect(findings).toEqual([]);
+  return findings;
+}
+
+test('浅色：渲染器画的回复、图、命令、请求卡的颜色都来自主题令牌，没有写死的（需求 0139）', async ({
+  page,
+}) => {
+  expect(await lightStrayColors(page, (inspect) => visitRendererScenes(page, inspect))).toEqual([]);
+});
+
+// agent对话框的活对话、长对话里也有渲染器画的消息、回复和请求卡：两边都换成令牌以后整张卡一起查。
+// 场景是 agent对话框的，一个样子一条用例：它们各开一张卡，同一页上开两张输入框就分不清了
+test('浅色：活对话整张 agent对话框没有写死的颜色（需求 0139）', async ({ page }) => {
+  expect(await lightStrayColors(page, (inspect) => visitLiveScenes(page, bed, inspect))).toEqual(
+    [],
+  );
+});
+
+test('浅色：长对话整张 agent对话框没有写死的颜色（需求 0139）', async ({ page }) => {
+  expect(await lightStrayColors(page, (inspect) => visitLongScenes(page, bed, inspect))).toEqual(
+    [],
+  );
 });
 
 // 按钮、工具那一行跟界面字号，正文跟内容字号：两头错开时最容易切字
-const FONT_EXTREMES = [
-  { uiFontSize: FONT_SIZE_LIMITS.ui.min, contentFontSize: FONT_SIZE_LIMITS.content.max },
-  { uiFontSize: FONT_SIZE_LIMITS.ui.max, contentFontSize: FONT_SIZE_LIMITS.content.min },
-];
-
-for (const sizes of FONT_EXTREMES) {
+for (const sizes of FONT_SIZE_EXTREMES) {
   test(`界面字号 ${String(sizes.uiFontSize)}、内容字号 ${String(sizes.contentFontSize)}：渲染器画的字不被切（需求 0139）`, async ({
     page,
   }) => {
