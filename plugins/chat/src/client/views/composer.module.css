@@ -132,9 +132,9 @@
   background: conic-gradient(
     from var(--glow-angle),
     transparent 0 20%,
-    var(--oa-accent-bright) 32%,
-    var(--oa-link) 42%,
-    var(--oa-file-purple) 50%,
+    var(--oa-glow-1) 32%,
+    var(--oa-glow-2) 42%,
+    var(--oa-glow-3) 50%,
     transparent 62%
   );
   content: '';

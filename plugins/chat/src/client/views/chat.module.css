@@ -30,8 +30,8 @@
   background: linear-gradient(
       100deg,
       var(--oa-fg) 20%,
-      color-mix(in srgb, var(--oa-accent-bright) 70%, var(--oa-fg)) 50%,
-      color-mix(in srgb, var(--oa-link) 85%, var(--oa-fg)) 80%
+      color-mix(in srgb, var(--oa-glow-1) 70%, var(--oa-fg)) 50%,
+      color-mix(in srgb, var(--oa-glow-2) 85%, var(--oa-fg)) 80%
     )
     0 / 200%;
   background-clip: text;
@@ -67,10 +67,10 @@
   height: 420px;
   border-radius: 50%;
   background: conic-gradient(
-    color-mix(in srgb, var(--oa-project) 20%, transparent),
-    color-mix(in srgb, var(--oa-accent-bright) 16%, transparent),
-    color-mix(in srgb, var(--oa-file-purple) 12%, transparent),
-    color-mix(in srgb, var(--oa-project) 20%, transparent)
+    color-mix(in srgb, var(--oa-glow-2) 20%, transparent),
+    color-mix(in srgb, var(--oa-glow-1) 16%, transparent),
+    color-mix(in srgb, var(--oa-glow-3) 12%, transparent),
+    color-mix(in srgb, var(--oa-glow-2) 20%, transparent)
   );
   content: '';
   filter: blur(70px);
