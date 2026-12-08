@@ -1,4 +1,4 @@
-import { defineTheme, LIGHT_THEME_ID } from '@openatelier/sdk';
+import { defineTheme, LIGHT_THEME_ID, type ThemeColors } from '@openatelier/sdk';
 import { CARD_TYPE_COLORS } from './card-type-colors.ts';
 
 /**
@@ -68,6 +68,8 @@ export const lightTheme = defineTheme({
     'warning-soft-fg': '#9a6700',
     success: '#1a7f37',
     'info-soft': '#ddf4ff',
+    // 提示色（需求 0143）：accent.fg
+    info: '#0969da',
     'file-blue': '#218bff', // blue.4
     'file-yellow': '#bf8700', // yellow.4
     'file-purple': '#8250df', // purple.5
@@ -93,8 +95,15 @@ export const lightTheme = defineTheme({
     'diff-removed': '#ffebe9', // diffBlob.deletion.lineBg
     'diff-added-fg': '#116329', // prettylights markup.inserted.text
     'diff-removed-fg': '#82071e', // prettylights markup.deleted.text
+    // 数据图的系列色（需求 0143）：跟深色同一组色相，不是 Primer 的；保住色相和彩度、只调暗亮度，在 code-surface、island 上都过 3:1
+    'chart-1': '#257de0',
+    'chart-2': '#e6651f',
+    'chart-3': '#039f80',
+    'chart-4': '#be8103',
+    'chart-5': '#d66996',
+    'chart-6': '#008a17',
     ...CARD_TYPE_COLORS,
-  },
+  } satisfies ThemeColors,
   shadows: {
     'shadow-pop': '0 8px 24px rgba(140, 149, 159, 0.2)', // shadow.large
     'shadow-float': '0 3px 6px rgba(140, 149, 159, 0.15)', // shadow.medium
