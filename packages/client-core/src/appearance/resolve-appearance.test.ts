@@ -3,6 +3,7 @@ import {
   appearanceConfig,
   DARK_THEME_ID,
   LIGHT_THEME_ID,
+  OPTIONAL_THEME_COLOR_NAMES,
   type AppearanceValues,
   type ThemeDefinition,
   type ThemeKind,
@@ -97,6 +98,43 @@ describe('算外观（需求 0103）', () => {
       kindOf: () => undefined,
     });
     expect(appearance.theme).toBe(paper);
+  });
+
+  test('插件主题没给可以不给的令牌（数据图系列色）：贴的是同一种明暗的内置主题那一份；给了的用自己的（需求 0143）', () => {
+    const light = builtIn(LIGHT_THEME_ID);
+    const { 'chart-1': _chart1, 'chart-2': _chart2, ...partial } = light.colors;
+    const paper: ThemeDefinition = {
+      ...light,
+      id: 'alice.themes/paper',
+      colors: { ...partial, 'chart-2': '#123456' },
+    };
+    const appearance = resolveAppearance({
+      values: resolveConfig(appearanceConfig, { theme: paper.id }),
+      themeOf: (id) => (id === paper.id ? paper : byId.get(id)),
+      systemKind: 'dark',
+      kindOf: () => undefined,
+    });
+    expect(appearance.theme).toBe(paper);
+    expect(appearance.colors['chart-1']).toBe(light.colors['chart-1']);
+    expect(appearance.colors['chart-2']).toBe('#123456');
+    expect(appearance.colors.island).toBe(paper.colors.island);
+    const unfilled = OPTIONAL_THEME_COLOR_NAMES.filter(
+      (name) => appearance.colors[name] === undefined,
+    );
+    expect(unfilled).toEqual([]);
+  });
+
+  test('补色按主题自己的明暗：深色的插件主题补的是深色那一份，不看系统深浅', () => {
+    const dark = builtIn(DARK_THEME_ID);
+    const { 'chart-1': _chart1, ...partial } = dark.colors;
+    const night: ThemeDefinition = { ...dark, id: 'alice.themes/night', colors: partial };
+    const appearance = resolveAppearance({
+      values: resolveConfig(appearanceConfig, { theme: night.id }),
+      themeOf: (id) => (id === night.id ? night : byId.get(id)),
+      systemKind: 'light',
+      kindOf: () => undefined,
+    });
+    expect(appearance.colors['chart-1']).toBe(dark.colors['chart-1']);
   });
 
   test('字体：没填用默认栈，填了后面接默认栈', () => {

@@ -1,4 +1,4 @@
-import type { ThemeColorName, ThemeDefinition } from '@openatelier/sdk';
+import { THEME_COLOR_NAMES, type ThemeColorName, type ThemeDefinition } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { darkTheme } from './dark.ts';
 import { lightTheme } from './light.ts';
@@ -50,10 +50,19 @@ function luminance(rgb: Rgb): number {
   return LUMINANCE_WEIGHTS.reduce((sum, weight, index) => sum + weight * (linear[index] ?? 0), 0);
 }
 
+// 内置主题每个令牌都要给，可以不给的也给
+function colorOf(theme: ThemeDefinition, name: ThemeColorName): string {
+  const value = theme.colors[name];
+  if (value === undefined) {
+    throw new Error(`内置主题 ${theme.id} 没给 ${name}`);
+  }
+  return value;
+}
+
 function contrast(theme: ThemeDefinition, front: ThemeColorName, back: ThemeColorName): number {
   const island = channelsOf(theme.colors.island, [0, 0, 0]);
-  const background = channelsOf(theme.colors[back], island);
-  const foreground = channelsOf(theme.colors[front], background);
+  const background = channelsOf(colorOf(theme, back), island);
+  const foreground = channelsOf(colorOf(theme, front), background);
   const [lighter, darker] = [luminance(foreground), luminance(background)].toSorted(
     (a, b) => b - a,
   );
@@ -96,6 +105,11 @@ const PAIRS: readonly Pair[] = [
   ['diff-added-fg', 'diff-added', LARGE],
   ['diff-removed-fg', 'diff-removed', LARGE],
   ['on-tile', 'tile-neutral', LARGE],
+  // 数据图的线和柱画在代码底的面板上，也可能直接在卡片底上（需求 0143）
+  ...THEME_COLOR_NAMES.filter((name) => name.startsWith('chart-')).flatMap((name): Pair[] => [
+    [name, 'code-surface', LARGE],
+    [name, 'island', LARGE],
+  ]),
 ];
 // 深色是维护者认可的原样，这两对差一点，不改色，单列下限
 const DARK_EXCEPTIONS: ReadonlyMap<string, number> = new Map([

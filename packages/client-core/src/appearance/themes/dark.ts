@@ -1,4 +1,4 @@
-import { DARK_THEME_ID, defineTheme } from '@openatelier/sdk';
+import { DARK_THEME_ID, defineTheme, type ThemeColors } from '@openatelier/sdk';
 import { CARD_TYPE_COLORS } from './card-type-colors.ts';
 
 /**
@@ -94,8 +94,15 @@ export const darkTheme = defineTheme({
     'diff-removed': 'rgba(224, 108, 117, 0.12)',
     'diff-added-fg': '#98c379',
     'diff-removed-fg': '#e06c75',
+    // 数据图的系列色（需求 0143）：蓝、橙、青绿、黄、品红、绿，在 code-surface、island 上都过 3:1，相邻两色色弱下也分得开
+    'chart-1': '#338ced',
+    'chart-2': '#e76624',
+    'chart-3': '#00a888',
+    'chart-4': '#d28e05',
+    'chart-5': '#e24d8b',
+    'chart-6': '#0aac23',
     ...CARD_TYPE_COLORS,
-  },
+  } satisfies ThemeColors,
   shadows: {
     'shadow-pop': '0 2px 8px rgba(0, 0, 0, 0.35), 0 22px 54px rgba(0, 0, 0, 0.55)',
     'shadow-float': '0 4px 14px rgba(0, 0, 0, 0.45)',
