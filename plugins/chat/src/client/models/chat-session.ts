@@ -27,6 +27,7 @@ export function sessionInfoOf(state: ChatState): ChatSessionInfo {
     cli: choice?.provider ?? null,
     model: choice?.model ?? null,
     cwd: cwdOf(state),
+    homePath: state.sources.homePath,
     isDraft: (state.conversation?.agent ?? null) === null,
   };
 }
