@@ -79,6 +79,7 @@ export {
   type StartupCanvas,
 } from './config-categories.ts';
 export type { ConfigStore } from './config.ts';
+export { AGENT_SCENE } from './conversations.ts';
 export type {
   AgentListLease,
   AgentListOptions,
@@ -145,6 +146,7 @@ export {
 } from './model.ts';
 export {
   REVEAL_COMMAND,
+  revealCommandOf,
   type FocusResult,
   type OpenDefault,
   type OpenLocation,
@@ -332,4 +334,4 @@ export {
   type Version,
 } from './version.ts';
 
-export type { Clipboard, ClipboardErrorCode } from './clipboard.ts';
+export { clipboardFailureOf, type Clipboard, type ClipboardErrorCode } from './clipboard.ts';

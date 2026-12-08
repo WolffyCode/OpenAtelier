@@ -47,7 +47,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 └── e2e/                         插件自己的端到端测试
 ```
 
-只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。打包第三方资源时把许可写在 `THIRD_PARTY_NOTICES.md`。
+只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。原样打包分发的第三方素材（图标、字体这类，不管是拷进仓库的还是从 npm 包里取的）把许可写在插件目录的 `THIRD_PARTY_NOTICES.md`；npm 库的代码许可由应用构建时统一收集（还没做，需求 0124 记下）。
 
 - **插件状态在 `apply` 内创建，跟着 fiber 走**，不放模块顶层；需长期保留的状态用配置或状态服务。
 - **登记都在 `apply` 里一次完成**，不等 host 连接、不延迟到回调。以后构建只调用 `apply` 来记录登记，晚登记会让确认页和插件详情缺项。这两条由作者自查。
@@ -118,20 +118,30 @@ pnpm install
 
 | 位置                             | 怎么注册                                                                                                           | 例子                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                      | `plugins/agents`                                                    |
-| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                        | `plugins/agents`                                                    |
-| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                            | `plugins/agents`、`plugins/file-picker`                             |
+| 组件：一张卡里的内容             | `ctx.components.register(defineComponent(…))`                                                                      | `plugins/agent-tree`、`plugins/chat`                                |
+| 「新增卡片」宫格里的一格         | `ctx.cardTypes.register(defineCardType(…))`                                                                        | `plugins/agent-tree`                                                |
+| 快捷键                           | 写在组件、弹层的 `shortcuts` 里；自动出现在设置的「快捷键」里，用户能改                                            | `plugins/agent-tree`、`plugins/file-picker`                         |
 | 在画布上哪都能按的快捷键         | `ctx.shortcuts.register({ id, title, keys, run })`，列在设置「快捷键」的外壳那一组，跟外壳的键一起查冲突           | `plugins/files` 的 ⌘P                                               |
-| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                      | `plugins/agents` 的对话卡                                           |
-| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                      | `plugins/agents`                                                    |
+| 页签右键菜单的中间那段           | 写在组件的 `menus` 里，规矩见下面「右键菜单」                                                                      | `plugins/chat`                                                      |
+| 点一项打开别的东西，或者接住它   | 写在组件的 `opens`、`accepts` 里，命令里调 `ctx.open.request`                                                      | `plugins/agent-tree` 发、`plugins/chat` 接                          |
 | 设置页签                         | `ctx.settingsTabs.register(defineSettingsTab(…))`                                                                  | `tests/fixtures/plugins/test-settings`                              |
 | 盖在整个窗口上的弹层             | `ctx.overlays.register(defineOverlay(…))`                                                                          | `plugins/file-picker`                                               |
 | 对话里某类条目、待处理请求怎么画 | `ctx.chatRenderers.register(defineChatRenderer(…))`                                                                | `plugins/chat-renderers`                                            |
-| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/agents`                                                    |
+| 对话输入区的控件                 | `ctx.chatRenderers.addComposerControl(…)`                                                                          | `plugins/chat`                                                      |
 | 文件选择器的实现                 | `ctx.filePicker.register(…)`，同一时间只有一个                                                                     | `plugins/file-picker`                                               |
 | 后台服务                         | `ctx.remote.provide(契约, 实现)`，在后台半里；服务名写成 `<插件 id>/<名字>`，契约放在两半共用的 `src/shared/` 里   | `tests/fixtures/plugins/demo-backend`                               |
 | 插件自己的状态                   | 在 `shared/` 导出 `states`（`defineState` 造的声明的数组），两半用 `ctx.state` 读写                                | `tests/fixtures/plugins/demo-backend`                               |
 | 主题                             | `ctx.themes.register(defineTheme(…))`，每套一种明暗，颜色令牌要给全；`appearance.json` 的 `theme` 写它的 id 就用上 | 外壳的两套内置主题（`packages/client-core/src/appearance/themes/`） |
+
+**打开场景**（`opens` 的键、`accepts` 里的项、`ctx.open.request` 的 `kind`）跟组件类型一样写成 `<插件 id>/<名字>`。只在自己插件里发、自己接的场景归插件自己（目录树的 `openatelier.files/file`）；几个插件之间都要发、要接的，由 `sdk` 在核心保留的 `openatelier.core/` 下定义，发的和接的都从 `sdk` 拿，谁也不认得谁：
+
+| 场景                                      | `target`                                 | 谁发、谁接                                            |
+| ----------------------------------------- | ---------------------------------------- | ----------------------------------------------------- |
+| `AGENT_SCENE`（`openatelier.core/agent`） | `ConversationKey`：`{ hostId, agentId }` | 对话树打开对话、对话卡分叉时发；对话卡接（需求 0119） |
+
+不能拿别的插件的组件类型当场景：拆开或换掉那个插件，发的一方就接不住了。
+
+能接场景的组件，模型的 `reveal` 用 `sdk` 的 `revealCommandOf(这张卡的 params, 说明)` 声明：`target` 就是外壳规范化过的 params，严格收；`hints` 收任何 JSON 值，认哪几项由实现定，认不出的当没给；风险 `read`、`internal`（需求 0124）。
 
 不登记卡片类型、只靠打开请求打开的组件，用 `defaultSize` 说新开的卡想要多大（对话卡就是这样）。画待处理请求的按钮展开 `requestKeyProps('Enter')` 这类键，输入框空着时按键等于点它。
 
@@ -199,7 +209,7 @@ pnpm install
 
 在命令的第一次 `await` 之前发起写入，前面不要先等网络或弹层。模型仍按原来的串行队列执行；普通点击经过微任务后用户激活仍可保留，队列等得太久则可能过期。平台适配不预先查询权限、不加异步等待、不重试。平台 `has('clipboard')` 只说明 API 存在，不能保证有焦点、权限或用户激活。
 
-失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获并转换成自己的失败状态和字典文案，用户可以重新点击。命令的 `userGestureOnly` 尚未实现，不把浏览器激活机制当作框架权限。
+失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获后用 `sdk` 的 `clipboardFailureOf(error)` 认出是哪一种（别的码一律算 `INTERNAL`），转换成自己的失败状态和字典文案，用户可以重新点击。命令的 `userGestureOnly` 尚未实现，不把浏览器激活机制当作框架权限。
 
 单测用 `createRecordingClipboard()`，把返回的 `clipboard` 传给 `createTestModel` 的服务选项；`writes` 记录每次尝试的原文（含失败），`failNext(code: ClipboardErrorCode)` 支持 `UNAVAILABLE`、`PERMISSION_DENIED`、`INTERNAL`，只让下一次失败。完整例子见 `tests/fixtures/plugins/demo-backend` 的 `copyCount` 命令。
 

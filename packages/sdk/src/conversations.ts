@@ -22,6 +22,12 @@ export interface ConversationKey {
   readonly agentId: AgentId;
 }
 
+/**
+ * 打开一个对话的场景：`target` 是 {@link ConversationKey}。核心定义、放在核心保留的命名空间里，发的一方（对话树打开对话、
+ * 对话卡分叉）和接的一方（对话卡）都只认它，谁也不用认得谁。
+ */
+export const AGENT_SCENE = 'openatelier.core/agent';
+
 /** 撤回到哪一条用户消息之前（那条消息条目上的 `messageId`）、撤哪一种。 */
 export interface RewindTarget {
   readonly messageId: string;

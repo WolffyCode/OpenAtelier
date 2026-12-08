@@ -1,0 +1,28 @@
+{
+  "$schema": "../../packages/sdk/plugin.schema.json",
+  "formatVersion": 1,
+  "id": "openatelier.chat",
+  "version": "0.0.0",
+  "name": {
+    "zh-CN": "对话",
+    "en": "Chat"
+  },
+  "description": {
+    "zh-CN": "对话卡：看回复、发消息、批准请求",
+    "en": "Read replies, send messages, approve requests"
+  },
+  "icon": "messages-square",
+  "engines": {
+    "api": 1
+  },
+  "contributes": {
+    "components": [
+      {
+        "type": "openatelier.chat/chat"
+      }
+    ]
+  },
+  "categories": ["chat", "cards"],
+  "license": "Apache-2.0",
+  "repository": "github:WolffyCode/OpenAtelier"
+}

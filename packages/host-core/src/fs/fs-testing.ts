@@ -63,8 +63,11 @@ export async function exists(path: string): Promise<boolean> {
   );
 }
 
-/** 手动推进的时钟：`advance` 到点的计时器按顺序调。 */
-export function manualTimers(): HostTimers & { advance(milliseconds: number): void } {
+/** 手动推进的时钟：`advance` 到点的计时器按顺序调；`pendingCount` 是还没到点、没取消的有几个。 */
+export function manualTimers(): HostTimers & {
+  advance(milliseconds: number): void;
+  pendingCount(): number;
+} {
   let current = 0;
   let pending: { at: number; callback: () => void }[] = [];
   return {
@@ -84,5 +87,6 @@ export function manualTimers(): HostTimers & { advance(milliseconds: number): vo
         timer.callback();
       }
     },
+    pendingCount: () => pending.length,
   };
 }

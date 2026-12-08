@@ -9,7 +9,8 @@
       "provides": ["agents", "workspaces"]
     },
     { "id": "openatelier.settings", "role": "system", "update": "separate" },
-    { "id": "openatelier.agents", "role": "builtin", "update": "separate" },
+    { "id": "openatelier.agent-tree", "role": "builtin", "update": "separate" },
+    { "id": "openatelier.chat", "role": "builtin", "update": "separate" },
     { "id": "openatelier.chat-renderers", "role": "builtin", "update": "separate" },
     { "id": "openatelier.files", "role": "builtin", "update": "separate" },
     { "id": "openatelier.file-picker", "role": "builtin", "update": "separate" }

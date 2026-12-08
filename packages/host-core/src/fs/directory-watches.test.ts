@@ -21,6 +21,7 @@ const SYSTEM_EVENT_WAIT = { timeout: 10_000 };
 // 比合并的窗口长得多：系统还没送来的事件也该到了
 const SETTLE_MS = 200;
 const MAX_NAMES_PER_BATCH = 200;
+const READY_PROBE_PREFIX = '.ready-';
 
 afterEach(async () => {
   for (const stop of stops.splice(0)) {
@@ -53,9 +54,26 @@ async function watchedDirectory(): Promise<{
   const changes: DirectoryChange[] = [];
   const stop = watches.watch(directory, (change) => changes.push(change));
   stops.push(stop);
-  // 系统的监听是异步起来的，起来之前的变化收不到（文件服务订阅时另外补对一次账）
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await untilWatching(directory, changes);
   return { directory, watches, changes, stop };
+}
+
+/**
+ * 等系统的监听真的生效：它是异步起来的，起来之前的变化永远收不到（文件服务订阅时另外补对一次账），什么时候起来说不准，
+ * 负载尖峰时 100 毫秒都不够（需求 0121）。每次往里写一个新的探针文件，报上来一个就是生效了，之后的变化都收得到。
+ */
+async function untilWatching(directory: string, changes: DirectoryChange[]): Promise<void> {
+  let probes = 0;
+  await expect
+    .poll(async () => {
+      probes += 1;
+      await writeFile(join(directory, `${READY_PROBE_PREFIX}${String(probes)}`), '');
+      return changedNames(changes).some((name) => name.startsWith(READY_PROBE_PREFIX));
+    }, SYSTEM_EVENT_WAIT)
+    .toBe(true);
+  // 探针的事件可能分几批报完：等这一轮合并的窗口过去再清，后面的用例只看自己的变化
+  await afterCoalescing();
+  changes.length = 0;
 }
 
 /** 能手动发事件的监听：一口气发出去的事件都落在同一个合并窗口里，不看系统什么时候送到。 */

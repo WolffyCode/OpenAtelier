@@ -8,10 +8,10 @@ import { expect, type Locator } from '@playwright/test';
 import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
 // 对话树的卡片类型
-const TREE_CARD = 'openatelier.agents/tree';
+const TREE_CARD = 'openatelier.agent-tree/tree';
 
 // 对话卡的组件 id（就是它模型的 type）
-const CHAT_COMPONENT = 'openatelier.agents/chat';
+const CHAT_COMPONENT = 'openatelier.chat/chat';
 
 /** 画布上一个对话卡页签。 */
 export interface ChatTab {

@@ -47,13 +47,13 @@ export const SAMPLE_SHORTCUTS = {
     layer: 'global',
   },
   treeSearch: {
-    id: 'openatelier.agents/tree:search',
+    id: 'openatelier.agent-tree/tree:search',
     title: '搜索',
     keys: ['Mod+F'],
     layer: 'content',
   },
   treeArchive: {
-    id: 'openatelier.agents/tree:archive',
+    id: 'openatelier.agent-tree/tree:archive',
     title: '归档',
     keys: ['Mod+Backspace'],
     layer: 'content',
@@ -73,7 +73,7 @@ export function shellGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutG
 
 /** 对话树那一处（组件），放这几条。 */
 export function treeGroupOf(shortcuts: readonly CatalogedShortcut[]): ShortcutGroup {
-  return { owner: 'openatelier.agents/tree', title: '对话树', source: 'component', shortcuts };
+  return { owner: 'openatelier.agent-tree/tree', title: '对话树', source: 'component', shortcuts };
 }
 
 /** 文件选择器那一处（弹层），放这几条。 */

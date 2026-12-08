@@ -1,4 +1,4 @@
-import type { ErrorCode } from '@openatelier/protocol';
+import type { ErrorCode, RemoteError } from '@openatelier/protocol';
 
 /** 剪贴板写入的失败码；调用方按这三种情况提示，不依赖浏览器异常类型。 */
 export type ClipboardErrorCode = Extract<
@@ -14,4 +14,14 @@ export interface Clipboard {
    * 其他平台错误是 INTERNAL。调用模型负责显示失败；服务不重试。
    */
   writeText(text: string): Promise<void>;
+}
+
+/**
+ * `writeText` 失败的 `RemoteError` 属于哪一种：没有剪贴板、被浏览器拒绝照原样，别的码一律算其他错误。拷贝命令按它存下
+ * 失败、由视图按字典提示；不是 `RemoteError` 的编程错误由调用方照常抛出。
+ */
+export function clipboardFailureOf(error: RemoteError): ClipboardErrorCode {
+  return error.code === 'UNAVAILABLE' || error.code === 'PERMISSION_DENIED'
+    ? error.code
+    : 'INTERNAL';
 }

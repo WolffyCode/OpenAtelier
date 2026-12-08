@@ -23,7 +23,7 @@ import {
 } from './tree-state.ts';
 import type { TreeStore } from './tree-store.ts';
 import { withUndo } from './tree-undo.ts';
-import { RemoteError, type ClipboardErrorCode, type Context, type HostId } from '@openatelier/sdk';
+import { clipboardFailureOf, RemoteError, type Context, type HostId } from '@openatelier/sdk';
 
 type EditCommandName =
   | 'beginCreate'
@@ -293,12 +293,6 @@ function fileCommands(
 }
 
 const LINE_BREAK = '\n';
-
-function clipboardFailureOf(error: RemoteError): ClipboardErrorCode {
-  return error.code === 'UNAVAILABLE' || error.code === 'PERMISSION_DENIED'
-    ? error.code
-    : 'INTERNAL';
-}
 
 // 拷贝路径（需求 0115）：写系统剪贴板要赶在用户这次点击、按键的激活还在时，所以第一个 await 就是它
 function copyCommands(ctx: Context): Pick<TreeCommands, 'copyPaths'> {
