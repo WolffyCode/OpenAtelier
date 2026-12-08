@@ -47,7 +47,7 @@ plugins/<名字>/                  名字是插件 id 中点后面的部分
 └── e2e/                         插件自己的端到端测试
 ```
 
-只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。打包第三方资源时把许可写在 `THIRD_PARTY_NOTICES.md`。
+只建用得到的半边；建了 client、host、shared 目录就要有对应的 `index.ts`。示例第三方插件放在 `tests/fixtures/plugins/<名字>/`，规则相同。拷进仓库、原样分发的第三方素材（图标、字体这类）把许可写在插件目录的 `THIRD_PARTY_NOTICES.md`；npm 依赖的库不在这里写，它们的许可由应用构建时统一收集（还没做，需求 0124 记下）。
 
 - **插件状态在 `apply` 内创建，跟着 fiber 走**，不放模块顶层；需长期保留的状态用配置或状态服务。
 - **登记都在 `apply` 里一次完成**，不等 host 连接、不延迟到回调。以后构建只调用 `apply` 来记录登记，晚登记会让确认页和插件详情缺项。这两条由作者自查。
