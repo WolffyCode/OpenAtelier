@@ -45,58 +45,76 @@ const BATCH_OUTCOME = z.discriminatedUnion('status', [
 ]);
 const COPY_OUTCOME = z.object({ status: z.enum(['copied', 'failed']) });
 
+type Risk = CommandSpec['risk'];
+
 function command<Input extends z.ZodType>(
+  risk: Risk,
   describe: string,
   input: Input,
 ): CommandSpec<Input, typeof NO_OUTPUT> {
-  return { input, output: NO_OUTPUT, describe, visibility: 'internal', risk: 'safe' };
+  return { input, output: NO_OUTPUT, describe, visibility: 'internal', risk };
 }
 
+// 风险按对应用里的东西有什么影响定（需求 0122）：换看的目录、选中、展开收起、筛选这些只动「怎么看」，停在哪个目录、
+// 看法记进插件状态下次照这个开，也是 read；交出选中路径的 open、confirm 是这次选择的落定，调用方拿去改东西，是 safe
 export const pickerCommands = {
   enter: command(
+    'read',
     '进入一个目录；给了 select 时顺带选中里面的这一项',
     z.object({ path: z.string().min(1), select: z.string().min(1).optional() }),
   ),
-  goUp: command('到上一级目录，选中刚才那个目录', NO_INPUT),
+  goUp: command('read', '到上一级目录，选中刚才那个目录', NO_INPUT),
   goToPlace: command(
+    'read',
     '去一个常用位置：主目录、桌面、文稿、下载；这台电脑上没有的不动',
     z.object({ kind: z.enum(['home', 'desktop', 'documents', 'downloads']) }),
   ),
-  reload: command('重读当前目录', NO_INPUT),
-  goBack: command('回到之前看的目录', NO_INPUT),
-  goForward: command('返回之后再前进', NO_INPUT),
+  reload: command('read', '重读当前目录', NO_INPUT),
+  goBack: command('read', '回到之前看的目录', NO_INPUT),
+  goForward: command('read', '返回之后再前进', NO_INPUT),
   click: command(
+    'read',
     '点一项：普通的点只选它，⌘ 点加上或去掉，⇧ 点连选（后两种只在选多个文件时）；点不中的项不做事',
     z.object({ path: z.string().min(1), gesture: z.enum(['single', 'toggle', 'range']) }),
   ),
   moveFocus: command(
+    'read',
     '方向键：走 delta 项（图标里上下走一行的格数），isExtending 是按着 ⇧ 扩选',
     z.object({ delta: z.number().int(), isExtending: z.boolean() }),
   ),
-  clearSelection: command('什么都不选', NO_INPUT),
+  clearSelection: command('read', '什么都不选', NO_INPUT),
   typeAhead: command(
+    'read',
     '直接打字：跳到第一个以 0.8 秒内连着打的字开头的项；at 是打字的时刻（毫秒）',
     z.object({ key: z.string().min(1), at: z.number() }),
   ),
-  open: command('打开焦点所在的项：目录进去，能选的文件交出去', NO_INPUT),
-  expand: command('列表里展开焦点所在的文件夹', NO_INPUT),
-  collapse: command('列表里收起焦点所在的文件夹，不是展开着的就回到它所在的那个文件夹', NO_INPUT),
+  open: command('safe', '打开焦点所在的项：目录进去，能选的文件交出去', NO_INPUT),
+  expand: command('read', '列表里展开焦点所在的文件夹', NO_INPUT),
+  collapse: command(
+    'read',
+    '列表里收起焦点所在的文件夹，不是展开着的就回到它所在的那个文件夹',
+    NO_INPUT,
+  ),
   setExpanded: command(
+    'read',
     '列表里展开或收起一个文件夹',
     z.object({ path: z.string().min(1), isExpanded: z.boolean() }),
   ),
-  enterColumn: command('分栏里进选中的文件夹那一列，选中它的第一项', NO_INPUT),
-  leaveColumn: command('分栏里回上一列，选中刚才那个文件夹', NO_INPUT),
+  enterColumn: command('read', '分栏里进选中的文件夹那一列，选中它的第一项', NO_INPUT),
+  leaveColumn: command('read', '分栏里回上一列，选中刚才那个文件夹', NO_INPUT),
   setFilter: command(
+    'read',
     '换筛选：调用方给的第几个，null 是所有文件',
     z.object({ index: z.number().int().nullable() }),
   ),
-  setQuery: command('改过滤词：按名字筛当前目录', z.object({ query: z.string() })),
+  setQuery: command('read', '改过滤词：按名字筛当前目录', z.object({ query: z.string() })),
   suggest: command(
+    'read',
     '问后台「这台电脑上其他位置」里名字像这段字的目录；空的、像路径的不问，后发的取消先发的',
     z.object({ input: z.string() }),
   ),
   lookUpPath: command(
+    'read',
     '看打的路径：在不在、上一级里以最后一段开头的目录；不是路径时清掉',
     z.object({ input: z.string() }),
   ),
@@ -105,25 +123,31 @@ export const pickerCommands = {
     output: z.object({ text: z.string() }),
     describe: 'Tab：补全打的路径，补好的字写进搜索框',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   goToPath: {
     input: z.object({ input: z.string() }),
     output: z.object({ status: z.enum(['entered', 'not-found']) }),
     describe: '前往打的路径：目录进去，文件进它所在的目录并选中它；不在时不动',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
-  setView: command('换看法', z.object({ view: pickerViewSchema })),
-  setOrder: command('改排序；文件夹总在前面', z.object({ order: fsSortSchema })),
-  setShowHidden: command('显示或藏起隐藏文件', z.object({ shouldShowHidden: z.boolean() })),
+  setView: command('read', '换看法', z.object({ view: pickerViewSchema })),
+  setOrder: command('read', '改排序；文件夹总在前面', z.object({ order: fsSortSchema })),
+  setShowHidden: command('read', '显示或藏起隐藏文件', z.object({ shouldShowHidden: z.boolean() })),
   setSize: command(
+    'read',
     '记下拖出来的弹框大小，下次打开照这个大小；null 回到默认大小',
     z.object({ size: pickerSizeSchema.nullable() }),
   ),
-  showTag: command('左栏点一个标签：内容区换成带它的项', z.object({ tag: z.string().min(1) })),
-  leaveTag: command('从标签的列表回到当前目录', NO_INPUT),
+  showTag: command(
+    'read',
+    '左栏点一个标签：内容区换成带它的项',
+    z.object({ tag: z.string().min(1) }),
+  ),
+  leaveTag: command('read', '从标签的列表回到当前目录', NO_INPUT),
   showIcons: command(
+    'read',
     '一处视图报上它此刻画着的项：哪一档图标、哪些路径（空的是不画了）；缺图标的分批问后台',
     z.object({ slot: z.string().min(1), size: fsIconSizeSchema, paths: PATHS }),
   ),
@@ -132,7 +156,7 @@ export const pickerCommands = {
     output: z.object({ status: z.enum(['switched', 'locked']) }),
     describe: '换一台电脑，从这种用法在那台上次停的目录开始；锁了电脑时不做事',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   createItem: {
     input: z.object({ kind: z.enum(['folder', 'file']), name: z.string() }),
@@ -149,6 +173,7 @@ export const pickerCommands = {
     risk: 'privileged',
   },
   copyItems: command(
+    'read',
     '把显示着的这几项记进选择器的剪贴板（拷贝或者剪切），换掉原来记的',
     z.object({ paths: PATHS, mode: z.enum(['copy', 'cut']) }),
   ),
@@ -194,7 +219,7 @@ export const pickerCommands = {
     output: BATCH_OUTCOME,
     describe: '让后台在它那台电脑的文件管理器里显示这一项',
     visibility: 'internal',
-    risk: 'safe',
+    risk: 'read',
   },
   confirm: {
     input: NO_INPUT,
@@ -203,7 +228,7 @@ export const pickerCommands = {
     visibility: 'internal',
     risk: 'safe',
   },
-  cancel: command('取消、关掉选择器', NO_INPUT),
+  cancel: command('read', '取消、关掉选择器', NO_INPUT),
 } as const;
 
 type FileCommand =
