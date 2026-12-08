@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -10,7 +10,7 @@ const TITLEBAR_HEIGHT = 40;
 const TILE_LEFT = 14;
 
 test.describe('文案和外观', () => {
-  test('中文环境：外壳和示例卡片的文案都用中文', async ({ page }) => {
+  test('中文环境：外壳和卡片夹具的文案都用中文', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await expect(page.getByRole('region', { name: '画布' })).toBeVisible();
@@ -44,7 +44,7 @@ test.describe('文案和外观', () => {
 test.describe('英文环境', () => {
   test.use({ locale: 'en-US' });
 
-  test('浏览器语言不是中文时，外壳和示例卡片的文案用英文', async ({ page }) => {
+  test('浏览器语言不是中文时，外壳和卡片夹具的文案用英文', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     expect((await workbench.canvasList()).canvases.map((canvas) => canvas.name)).toEqual(['Home']);
@@ -64,7 +64,7 @@ test.describe('英文环境', () => {
     const card = workbench.card(note.id);
     await expect(workbench.header(note.id)).toContainText('New tab');
     const grid = card.getByRole('group', { name: 'Choose a card' });
-    // 按卡片类型 id 排：示例卡片（alice.）在出厂插件的前面
+    // 按卡片类型 id 排：卡片夹具（alice.）在出厂插件的前面
     await expect(grid.getByRole('button')).toHaveText([
       'Card that fails to load',
       'Counter',
@@ -109,14 +109,14 @@ test.describe('英文环境', () => {
     await workbench.open();
     // 固定一张卡会把另一张固定卡挤出画布区：不固定，提示原因。
     // 先固定的那张放低几行，不挡住后一张标题栏上的「⋯」。6 列宽的卡标题栏放不下「固定」，收在「⋯」里
-    const pinnedFirst = await workbench.placeCard(DEMO.counter, { col: 26, row: 3, w: 6, h: 6 });
+    const pinnedFirst = await workbench.placeCard(CARDS.counter, { col: 26, row: 3, w: 6, h: 6 });
     await (
       await workbench.foldedCardButton(pinnedFirst.cardId, 'Pin', 'More')
     ).click(WITHOUT_SCROLLING);
     await expect
       .poll(async () => (await workbench.cardState(pinnedFirst.cardId)).status)
       .toBe('pinned');
-    const blocked = await workbench.placeCard(DEMO.note, { col: 22, row: 0, w: 6, h: 6 });
+    const blocked = await workbench.placeCard(CARDS.note, { col: 22, row: 0, w: 6, h: 6 });
     await (
       await workbench.foldedCardButton(blocked.cardId, 'Pin', 'More')
     ).click(WITHOUT_SCROLLING);

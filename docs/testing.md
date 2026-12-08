@@ -25,7 +25,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - Mac 客户端的测试放在 `tests/desktop/`。
 - 引擎契约测试放在 `plugins/engine/contract/`，不进默认的 `pnpm test`：要起真实引擎和真实 CLI，一整套一两分钟。
 - 对话主链路的无头验收放在 `tests/chain/`，跟引擎契约测试同一个通道：起真实的 host 进程（`apps/host` 的正式入口），用 `@openatelier/testkit/headless` 的无头客户端走用户流程；临时环境、等待都用 `@openatelier/testkit/node` 里那份（`createIsolatedEnvironment`、`waitUntil`）。
-- 示例第三方插件（测替换渲染器、自定义卡片这类场景用）放在 `tests/fixtures/plugins/`。
+- 第三方测试夹具及后台示例放在 `tests/fixtures/plugins/`。
 
 ## 跑法
 
@@ -72,7 +72,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **不在用户屏幕上弹窗、不抢焦点、不动鼠标（需求 0069）。** 测试跑的时候人还在用这台电脑。浏览器单测、端到端默认无头，只有显式设 `OPENATELIER_HEADED=1`（`pnpm test:headed`、`pnpm test:e2e:headed`）才弹浏览器窗口。Mac 客户端测试经 `tests/desktop/desktop-app.ts` 起应用时带 `OPENATELIER_TEST_HIDDEN=1`：主窗口不显示，应用不进程序坞、不当前台应用；没显示过的窗口里页面照样算可见、动画帧照常走（`tests/desktop/launch.spec.ts` 有一条用例守着）。按键经 `focusOnWebView` 只在应用里给页面焦点，不要系统焦点。别用真鼠标、`CGEvent`、`show()`、`focus()`、`app.focus()` 去够窗口；哪条用例真要看得见的窗口才测得了，写明原因，不进 `check:merge` 和 `check:after-merge`，改成手动跑的命令。
 - **每个 worker 一个 host。** 端到端测试用 worker 级的夹具起 host 和清理：用 `@openatelier/testkit/node` 的 `startHostProcess` 直接运行 host 进程的入口 `apps/host`，不经命令行；它给每个 host 一个临时数据目录、端口 0、测试凭据，子进程只带白名单里的环境变量，`HOME` 也指到临时目录，测试之间不共享状态。
 - **要对话和目录服务的端到端用假 host。** `@openatelier/testkit/node` 的 `startFakeAgentsHost` 起一台真实的 host 进程（入口 `apps/host/src/testing/fake-agents-host.ts`），只装内存里的假 `agents`、`workspaces`，不带内部引擎；测试经它的 `control` 摆对话、推状态、改服务的可用状态、读调用记录，经 `cut`、`restore` 掐断和恢复页面的连接（控制用的连接不受影响）。页面经测试钩子 `openatelierTest.hosts.add` 接上它。假 host 不跑回合、不出回复：要真实回合的验收（回复、跑完、停止）放主链路验收（`tests/chain/`），不进每次合并都跑的端到端。
-- **要插件的状态、启用和停用的端到端用「已安装」的测试 host。** 入口 `apps/host/src/testing/installed-plugins-host.ts`（需求 0111）：读仓库真实的出厂清单（去掉内部引擎，换成假对话），加页面测试构建里装的两个示例第三方插件、一个后台半 `apply` 抛错的、一个要的插件接口级别比本机高的，页面和 host 的插件表对得上；用 `tests/e2e/settings/plugins-host.ts` 的 `startPluginsHost` 起（`isSafeMode` 为真就按安全模式起），接上页面后在设置里点开关、手改 `config/plugins.json` 都经它报回状态。单测里要让加载器看到 host 报的状态，用 `@openatelier/testkit` 的 `createTestInstalledPlugins`（真的加载器，连着假本机 host，用 `report` 让它报状态）。
+- **要插件的状态、启用和停用的端到端用「已安装」的测试 host。** 入口 `apps/host/src/testing/installed-plugins-host.ts`（需求 0111）：读仓库真实的出厂清单（去掉内部引擎，换成假对话），加页面测试构建里装的两个契约夹具和后台示例插件、一个后台半 `apply` 抛错的、一个要的插件接口级别比本机高的，页面和 host 的插件表对得上；用 `tests/e2e/settings/plugins-host.ts` 的 `startPluginsHost` 起（`isSafeMode` 为真就按安全模式起），接上页面后在设置里点开关、手改 `config/plugins.json` 都经它报回状态。单测里要让加载器看到 host 报的状态，用 `@openatelier/testkit` 的 `createTestInstalledPlugins`（真的加载器，连着假本机 host，用 `report` 让它报状态）。
 - **测试凭据。** host 启动时设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 就签一份窗口凭据写进那个文件，`startHostProcess` 读出来交给测试。浏览器页面的配对是以后的需求；正式包里去掉这段代码随打包一起做。
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。
 - **端到端先等到状态再操作、再量。** 不写固定等待，等界面或模型到了要的状态再做下一步；机器忙时一切都变慢，按时间猜的写法就时过时挂：
@@ -120,9 +120,9 @@ pnpm exec node scripts/with-machine-lock.ts playwright test --config tests/deskt
 
 合并前，在真实页面上把需求文档里的验收标准逐条走一遍（[development.md](development.md#浏览器验收)）。界面由测试构建里的模型调用钩子驱动；以后各个版本也一直用它，不改用命令行。
 
-- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`），按 `tests/fixtures/plugins/test-build.json` 当第三方装上示例卡片（`alice.demo-cards`）、挂上测试钩子；示例设置页签（`alice.demo-settings`）也装上，但页面自己的默认是停着；没有 host 时它一直停着，接上报了它的 host（`apps/host/src/testing/installed-plugins-host.ts`）以后跟着 host 走，启用、停用经 host 写 `config/plugins.json`：端到端里手改这个文件（`tests/e2e/settings/plugins-host.ts`）或点设置里的开关，跟用户一样（需求 0111）。开发模式（`pnpm dev:web`）也装这两样，还拉起或接上本机的开发 host（`~/.openatelier-dev`）并连上它。端到端测试跑的就是测试构建。示例设置的配置仅由测试 host 登记，开发 host 只装出厂清单；开发模式下「一张卡」的开关不能持久化，写失败会在卡内提示，其他布局示例只改内存状态。
+- **测试构建**：`pnpm --filter @openatelier/web run build:test`（`vite build --mode test`）按 `tests/fixtures/plugins/test-build.json` 走真实加载器装第三方插件。`alice.test-cards` 默认启用，提供外壳、持久化、路由、配置与渲染器契约夹具；`alice.test-settings` 默认停用，验证三种设置排法与路由；`alice.demo-backend` 保留两半对接和状态示例。设置夹具由测试 host 报告启停，页面跟随状态；手改配置或点开关均走本机 host。夹具配置分类是 `alice.test-cards`，配置组件只读写自己的分类。
 - **测试钩子**：页面上的 `globalThis.openatelierTest`，接口写在 `@openatelier/testkit` 的 `TestHook` 里：读图标栏、画布、页签的模型状态，按名字调模型命令，用卡片类型新建卡片，读页面上插件的状态，读日志里的错误。端到端测试经它摆好场景，再从界面核对。
-- **正式构建里没有它们**：`apps/web/build.test.ts`（Node 项目）分别跑正式构建和测试构建，核对产物里有没有示例卡片和测试钩子的代码。
+- **构建隔离**：开发和正式构建不加载测试插件表；开发模式仍提供测试钩子并连接开发 host。`apps/web/build.test.ts` 分别验证正式、开发、测试三种产物，正式构建也没有测试钩子。
 
 ## 性能测试
 

@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
+import { openConfigCard } from './config-card.ts';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost, HOST_START_TIMEOUT_MS, startPickerHost } from '../file-picker/picker-page.ts';
 import { configFileOf, FILE_CHANGE_WAIT, readConfigFile, writeConfigFile } from './config-files.ts';
@@ -74,13 +75,13 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
   await expect(otherSettings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
   await page.keyboard.press('Meta+,');
   await expect(settings.region).toHaveCount(0);
-  const left = await settings.workbench.placeCard('alice.demo-cards/note', {
+  const left = await settings.workbench.placeCard('alice.test-cards/note', {
     col: 0,
     row: 0,
     w: 8,
     h: 8,
   });
-  const right = await settings.workbench.placeCard('alice.demo-cards/note', {
+  const right = await settings.workbench.placeCard('alice.test-cards/note', {
     col: 8,
     row: 0,
     w: 8,
@@ -142,16 +143,15 @@ test('没连上后台：值不变，说一句为什么', async ({ page }) => {
 });
 
 test('插件设置开关落盘，重开读回，手改文件同步到页面（0109）', async ({ page }) => {
-  const category = 'alice.demo-settings';
-  const settings = await openConnectedSettings(page, host);
-  await settings.enableDemoTabs(host);
-  await settings.selectTab('一张卡');
-  const toggle = settings.card('一张卡').getByRole('switch', { name: '边写边匹配' });
+  const category = 'alice.test-cards';
+  await connectHost(page, host);
+  const card = await openConfigCard(page);
+  const toggle = card.getByRole('switch', { name: '配置开关' });
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   await toggle.click(WITHOUT_SCROLLING);
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(await readConfigFile(host, category)).toEqual({
-    $schema: '../../schemas/alice.demo-settings.schema.json',
+    $schema: '../../schemas/alice.test-cards.schema.json',
     version: 1,
     isOn: true,
   });
@@ -161,12 +161,34 @@ test('插件设置开关落盘，重开读回，手改文件同步到页面（01
   });
   await page.evaluate(() => localStorage.clear());
   await connectHost(page, host);
-  await settings.railButton.click(WITHOUT_SCROLLING);
-  await settings.enableDemoTabs(host);
-  await settings.selectTab('一张卡');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   expect(newConnections).toBe(1);
   await writeConfigFile(host, category, '{\n  // 用户手改\n  "isOn": false\n}\n');
   await expect(toggle).toHaveAttribute('aria-checked', 'false', FILE_CHANGE_WAIT);
-  expect(await settings.workbench.errors()).toEqual([]);
+  expect(await page.evaluate(() => globalThis.openatelierTest?.errors())).toEqual([]);
+});
+
+test('第三方插件的配置组件不能写核心分类：被拒，general.json 原样不动', async ({ page }) => {
+  const generalText = '{\n  // 第三方插件改不了\n}\n';
+  await writeConfigFile(host, 'general', generalText);
+  await connectHost(page, host);
+  await openConfigCard(page);
+  const code = await page.evaluate(async () => {
+    const hook = globalThis.openatelierTest;
+    const tab = hook
+      ?.canvas()
+      ?.cards.flatMap((card) => card.tabs)
+      .find((entry) => entry.kind === 'content' && entry.component === 'alice.test-cards/config');
+    if (hook === undefined || tab === undefined) {
+      throw new Error('没有配置夹具页签');
+    }
+    try {
+      await hook.dispatchTab(tab.id, 'writeCoreConfig', {});
+      return 'allowed';
+    } catch (error) {
+      return error instanceof Error && 'code' in error ? error.code : 'unexpected-error';
+    }
+  });
+  expect(code).toBe('PERMISSION_DENIED');
+  expect(await readFile(configFileOf(host, 'general'), 'utf8')).toBe(generalText);
 });

@@ -123,7 +123,7 @@ describe.each(HOSTS)('插件配置生命周期（%s，0109）', (_label, startHo
   test('停用 reset 订阅且文件保留，重订 NOT_FOUND，再启用读回', async () => {
     const host = await startHost();
     const { client } = await openClient(host);
-    const category = 'alice.demo-settings';
+    const category = 'alice.test-cards';
     try {
       expect(
         (

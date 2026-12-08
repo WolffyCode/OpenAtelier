@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO } from '../canvas-shell/workbench-page.ts';
+import { CARDS } from '../canvas-shell/workbench-page.ts';
 import { EDITING, StoragePage, storedCanvas, storedTabState } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -17,7 +17,7 @@ const RECOVERY_TIMEOUT_MS = 15_000;
 async function openWithCounter(page: Page) {
   const storage = new StoragePage(page);
   await storage.open();
-  const counter = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
+  const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
   await storage.settle();
   return { storage, counter };
 }
@@ -95,9 +95,9 @@ test.describe('写失败', () => {
     await storage.open();
     const { activeCanvasId } = await storage.canvasList();
     const canvasId = activeCanvasId ?? '';
-    const left = await storage.placeCard(DEMO.counter, { col: 0, row: 0, w: 8, h: 6 });
-    const middle = await storage.placeCard(DEMO.note, MIDDLE_RECT);
-    const right = await storage.placeCard(DEMO.counter, RIGHT_RECT);
+    const left = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const middle = await storage.placeCard(CARDS.note, MIDDLE_RECT);
+    const right = await storage.placeCard(CARDS.counter, RIGHT_RECT);
     await storage.settle();
     const before = await storage.dump();
 

@@ -61,9 +61,8 @@ export interface TestOverlaysHook {
 }
 
 /**
- * 测试钩子里的插件：这页上的插件和状态（`ctx.installedPlugins`，需求 0106）。示例设置页签（`alice.demo-settings`）
- * 平时停着，「组件」里才是空的；要停用、启用某个插件，经本机 host 的 `plugins.setEnabled`，跟用户点开关一样
- * （需求 0111）。
+ * 列出页面上的插件和状态（`ctx.installedPlugins`，需求 0106）。
+ * 启用、停用经本机 host 的 `plugins.setEnabled`，跟用户点开关一样（需求 0111）。
  */
 export interface TestPluginsHook {
   list(): readonly InstalledPlugin[];

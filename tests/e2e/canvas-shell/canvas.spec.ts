@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CARD_GAP, DEMO, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARD_GAP, CARDS, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -12,8 +12,8 @@ test.describe('画布：网格和滚动', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const tall = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 16 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 2, w: 4, h: 3 });
+    const tall = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 16 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 2, w: 4, h: 3 });
     const expectGrid = async (): Promise<void> => {
       const area = await workbench.areaBox();
       const colPx = (area.width - CARD_GAP) / 32;
@@ -58,9 +58,9 @@ test.describe('画布：网格和滚动', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const screens = 20;
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
     for (let screen = 2; screen < screens; screen += 1) {
-      await workbench.placeFarCard(DEMO.note, { col: screen * 32, row: 0, w: 8, h: 6 });
+      await workbench.placeFarCard(CARDS.note, { col: screen * 32, row: 0, w: 8, h: 6 });
     }
     const drawnCards = (): Promise<number> => page.locator('[data-card-id]').count();
     // 眼前这一屏加左右各半屏：只有第 0 屏那张
@@ -77,8 +77,8 @@ test.describe('画布：网格和滚动', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
     const minimap = statusBar.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
     await expect(minimap).toBeVisible();
@@ -107,8 +107,8 @@ test.describe('画布：网格和滚动', () => {
   test('点、拖状态栏里的缩略图都能滚动画布，列号跟着变', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
     const minimap = statusBar.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
     const track = await workbench.boxOf(minimap);
@@ -137,8 +137,8 @@ test.describe('画布：网格和滚动', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const blank = await workbench.cellCenter({ col: 15, row: 10 });
     await workbench.mouse.move(blank.x, blank.y);
     await workbench.mouse.wheel(0, 120);
@@ -157,8 +157,8 @@ test.describe('画布：网格和滚动', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const note = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 5 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 5 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
     const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
     await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
@@ -187,9 +187,9 @@ test.describe('画布：网格和滚动', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const dragged = await workbench.placeCard(DEMO.counter, { col: 0, row: 0, w: 6, h: 6 });
-    const note = await workbench.placeCard(DEMO.note, { col: 8, row: 0, w: 8, h: 8 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    const dragged = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { col: 8, row: 0, w: 8, h: 8 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
     const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
     await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
@@ -208,8 +208,8 @@ test.describe('画布：网格和滚动', () => {
   test('按住画布空白处拖动，平移画布', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const left = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 40, row: 0, w: 6, h: 6 });
+    const left = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const start = await workbench.cellCenter({ col: 15, row: 10 });
     await workbench.drag(start, { x: start.x - 300, y: start.y + 20 });
     expect(await workbench.scrollLeft()).toBeCloseTo(300, 0);
@@ -252,8 +252,8 @@ test.describe('画布：新卡的大小', () => {
   test('滚到别处后关掉一张卡、只剩一张时，剩下那张的位置和大小都不变', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const closing = await workbench.placeCard(DEMO.counter, { col: 30, row: 0, w: 8, h: 6 });
-    const staying = await workbench.placeCard(DEMO.counter, { col: 40, row: 2, w: 6, h: 6 });
+    const closing = await workbench.placeCard(CARDS.counter, { col: 30, row: 0, w: 8, h: 6 });
+    const staying = await workbench.placeCard(CARDS.counter, { col: 40, row: 2, w: 6, h: 6 });
     const { colPx } = await workbench.cellSize();
     await workbench.scrollTo(30 * colPx);
     await workbench.cardButton(closing.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
@@ -267,7 +267,7 @@ test.describe('画布：网格点', () => {
   test('平时看不见；拖动卡片、缩放卡片时浮现，松手后淡出', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(DEMO.note, { col: 2, row: 2, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 8, h: 6 });
     const dots = workbench.gridDots;
     await expect(dots).toHaveAttribute('data-visible', 'false');
     await expect(dots).toHaveCSS('opacity', '0');
@@ -301,8 +301,8 @@ test.describe('画布：网格点', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const pinned = await workbench.placeCard(DEMO.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(DEMO.counter, { col: 10, row: 0, w: 8, h: 6 });
+    const pinned = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
     await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
     await expect(workbench.card(pinned.cardId)).toHaveAttribute('data-status', 'pinned');
     const { colPx, rowPx } = await workbench.cellSize();

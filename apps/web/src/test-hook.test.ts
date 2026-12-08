@@ -9,9 +9,11 @@ import {
 } from '@openatelier/client-core';
 import * as filePicker from '@openatelier/plugin-file-picker';
 import filePickerManifest from '@openatelier/plugin-file-picker/plugin.json' with { type: 'json' };
-import * as demoSettings from '@openatelier/plugin-demo-settings';
-import { config as demoConfig } from '@openatelier/plugin-demo-settings/shared';
-import demoSettingsManifest from '@openatelier/plugin-demo-settings/plugin.json' with { type: 'json' };
+import * as settingsFixture from '@openatelier/plugin-test-settings';
+import * as cardFixture from '@openatelier/plugin-test-cards';
+import cardsManifest from '@openatelier/plugin-test-cards/plugin.json' with { type: 'json' };
+import { config as fixtureConfig } from '@openatelier/plugin-test-cards/shared';
+import settingsFixtureManifest from '@openatelier/plugin-test-settings/plugin.json' with { type: 'json' };
 import {
   clientIdSchema,
   defineCardType,
@@ -58,8 +60,8 @@ const tallyModel = defineModel({
   },
 });
 
-/** `isDemoSettingsEnabled`：示例设置插件装上就起着（页面自己的默认，不经 host）；不给就跟测试构建里一样一开始停着。 */
-async function setUp(options: { readonly isDemoSettingsEnabled?: boolean } = {}) {
+/** `isSettingsFixtureEnabled`：设置夹具插件装上就起着（页面自己的默认，不经 host）；不给就跟测试构建里一样一开始停着。 */
+async function setUp(options: { readonly isSettingsFixtureEnabled?: boolean } = {}) {
   const root = createClientRoot();
   const runtime = await startWorkbench({
     roster: new PluginRoster(),
@@ -109,14 +111,17 @@ async function setUp(options: { readonly isDemoSettingsEnabled?: boolean } = {})
   await installTestPlugins(runtime.installedPlugins, [
     { manifest: filePickerManifest, module: filePicker, role: 'builtin' },
   ]);
-  // 示例设置页签插件跟测试构建里一样：装着、一开始停着
+  await installTestPlugins(runtime.installedPlugins, [
+    { manifest: cardsManifest, module: cardFixture },
+  ]);
+  // 设置夹具页签插件跟测试构建里一样：装着、一开始停着
   await runtime.installedPlugins.install([
     {
-      id: demoSettingsManifest.id,
+      id: settingsFixtureManifest.id,
       role: 'third-party',
-      manifest: demoSettingsManifest,
-      load: () => Promise.resolve(demoSettings),
-      isDisabled: options.isDemoSettingsEnabled !== true,
+      manifest: settingsFixtureManifest,
+      load: () => Promise.resolve(settingsFixture),
+      isDisabled: options.isSettingsFixtureEnabled !== true,
     },
   ]);
   installTestHook(runtime, {
@@ -179,11 +184,12 @@ describe('测试钩子', () => {
     expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
   });
 
-  test('示例设置页签平时停着，「组件」里是空的；钩子列出页面上的插件和状态（需求 0106）', async () => {
+  test('设置夹具页签平时停着，「组件」里是空的；钩子列出页面上的插件和状态（需求 0106）', async () => {
     const { hook, runtime } = await setUp();
     expect(runtime.settingsTabs.list('component')).toEqual([]);
     expect(hook.plugins.list().map(({ id, state }) => ({ id, state }))).toEqual([
-      { id: 'alice.demo-settings', state: 'disabled' },
+      { id: 'alice.test-cards', state: 'running' },
+      { id: 'alice.test-settings', state: 'disabled' },
       { id: 'openatelier.file-picker', state: 'running' },
     ]);
   });
@@ -229,33 +235,39 @@ describe('测试钩子', () => {
   });
 });
 
-test('示例开关只有保存配置的命令需要 privileged', async () => {
-  const { runtime } = await setUp({ isDemoSettingsEnabled: true });
-  expect(runtime.components.get('alice.demo-settings/single')?.model.commands['set']?.risk).toBe(
+test('夹具开关只有保存配置的命令需要 privileged', async () => {
+  const { runtime } = await setUp({ isSettingsFixtureEnabled: true });
+  expect(runtime.components.get('alice.test-cards/config')?.model.commands['set']?.risk).toBe(
     'privileged',
   );
   for (const name of ['left', 'top', 'fragile']) {
-    expect(runtime.components.get(`alice.demo-settings/${name}`)?.model.commands['set']?.risk).toBe(
+    expect(runtime.components.get(`alice.test-settings/${name}`)?.model.commands['set']?.risk).toBe(
       'safe',
     );
   }
 });
 
-test('示例设置写失败由模型记下，不留下未处理的 rejection', async () => {
-  const { runtime, config } = await setUp({ isDemoSettingsEnabled: true });
-  await runtime.settings.open('alice.demo-settings/single-tab');
-  const card = runtime.settings.getState().columns[0]?.cards[0];
-  if (card === undefined) {
-    throw new Error('没有示例设置卡');
+test('卡片夹具的配置写失败由模型记下，不留下未处理的 rejection', async () => {
+  const { runtime, config } = await setUp();
+  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  const canvas = canvasId === null ? undefined : runtime.canvas(canvasId);
+  if (canvas === undefined) {
+    throw new Error('没有测试画布');
   }
-  const content = runtime.settings.content(card.contentId);
+  const created = await canvas.dispatch('createCard', {
+    tab: { kind: 'content', component: 'alice.test-cards/config', params: {} },
+    size: { w: 12, h: 8 },
+    viewCol: 0,
+  });
+  await vi.waitFor(() => expect(runtime.tabContent(created.tabId)?.status).toBe('ready'));
+  const content = runtime.tabContent(created.tabId);
   if (content?.status !== 'ready') {
-    throw new Error('示例模型没建好');
+    throw new Error('夹具模型没建好');
   }
   await expect(content.model.dispatch('set', { isOn: true })).resolves.toBeUndefined();
   expect(content.model.getState()).toEqual({
     isOn: false,
     failure: '还没连上本机的后台，配置改不了',
   });
-  expect(config.get(demoConfig)).toEqual({ isOn: false });
+  expect(config.get(fixtureConfig)).toEqual({ isOn: false });
 });
