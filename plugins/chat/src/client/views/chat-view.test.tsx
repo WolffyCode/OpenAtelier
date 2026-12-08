@@ -78,6 +78,8 @@ const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bas
 const MANY_TURNS = 60;
 const WIDE_CARD = 800;
 const ROOMY_CARD = 900;
+// 窄卡里收着的小横条最宽不过这么多（展开后最窄 10px）
+const THIN_BAR_PX = 6;
 const WIDE_WINDOW_HEIGHT = 900;
 // Vitest 浏览器模式默认的窗口大小，放不下四栏
 const NARROW_WINDOW = { width: 414, height: 896 };
@@ -581,7 +583,7 @@ describe('时间线', () => {
     expect(timeline.scrollTop).toBeLessThan(before - 100);
   });
 
-  test('长对话左边一列小横条：停一下出那句话，点了跳过去；卡窄时没有', async () => {
+  test('长对话左边一列小横条：停一下出那句话，点了跳过去', async () => {
     await showChat(longTalk(), { width: ROOMY_CARD });
     const outline = page.getByRole('navigation', { name: '你说过的话' });
     const entry = outline.getByRole('button', { name: /^第 3 句/u });
@@ -596,6 +598,29 @@ describe('时间线', () => {
     await expect
       .poll(() => timeline.getByText('问题 5').element().getBoundingClientRect().top - top)
       .toBeLessThan(60);
+  });
+
+  test('卡窄时小横条贴着左边缘缩成细条、不挡正文；停上去、焦点进来就展开，离开又收回去（需求 0138）', async () => {
+    await showChat(longTalk());
+    const outline = page.getByRole('navigation', { name: '你说过的话' });
+    const entry = outline.getByRole('button', { name: /^第 3 句/u });
+    await expect.element(entry).toBeVisible();
+    const timeline = page.getByTestId('chat-timeline').element();
+    const textLeft =
+      timeline.getBoundingClientRect().left +
+      Number.parseFloat(getComputedStyle(timeline).paddingLeft);
+    const barWidth = () => entry.element().querySelector('i')?.getBoundingClientRect().width ?? 0;
+    expect(outline.element().getBoundingClientRect().right).toBeLessThanOrEqual(textLeft);
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
+    await userEvent.hover(entry);
+    await expect.element(outline.getByText('问题 5')).toBeVisible();
+    await expect.poll(barWidth).toBeGreaterThan(THIN_BAR_PX);
+    await userEvent.unhover(entry);
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
+    act(() => entry.element().focus());
+    await expect.poll(barWidth).toBeGreaterThan(THIN_BAR_PX);
+    act(() => entry.element().blur());
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
   });
 
   test('打开长对话停在最新；往上翻着时发了一条，回到最新', async () => {

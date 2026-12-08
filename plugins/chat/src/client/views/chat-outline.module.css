@@ -1,22 +1,19 @@
-/* 尺寸照内部引擎客户端的提问大纲：左边 8px，上下各留一成，一条占 8px，多了一起压扁 */
+/*
+ * 提问大纲。卡宽到两边各剩得下一列时（内容最宽 720），尺寸照内部引擎客户端的提问大纲：左边 8px 一列，上下各留一成，
+ * 一条占 8px，多了一起压扁。卡窄时（默认大小就是）贴着左边缘缩成一根细条，只占时间线左边 20px 的留白、不挡正文；
+ * 鼠标停上去、键盘走进来才展开成一列，垫上卡片底色盖住底下的字（需求 0138）。
+ */
 .outline {
   position: absolute;
   top: 10%;
   bottom: 10%;
-  left: 8px;
+  left: 0;
   z-index: 4;
-  display: none;
+  display: flex;
   flex-direction: column;
   justify-content: center;
-  width: 36px;
+  width: 14px;
   pointer-events: none;
-}
-
-/* 内容最宽 720，两边各剩得下一列时才出现 */
-@container chat (min-width: 812px) {
-  .outline {
-    display: flex;
-  }
 }
 
 .slot {
@@ -24,23 +21,57 @@
   display: flex;
   flex: 0 1 8px;
   align-items: center;
-  width: 36px;
+  width: 100%;
   min-height: 0;
   padding: 0 0 0 4px;
   border: 0;
   background: none;
   cursor: pointer;
   pointer-events: auto;
+  transition: background 0.14s ease-out;
+}
+
+@container chat (width >= 812px) {
+  .outline {
+    left: 8px;
+    width: 36px;
+  }
+}
+
+@container chat (width < 812px) {
+  .outline:is(:hover, :focus-within) {
+    width: 40px;
+  }
+
+  /* 展开时一条条垫上卡片底色，连成贴着左边缘的一块 */
+  .outline:is(:hover, :focus-within) .slot {
+    background: var(--oa-island);
+  }
+
+  .outline:is(:hover, :focus-within) .slot:first-child {
+    border-top-right-radius: 8px;
+  }
+
+  .outline:is(:hover, :focus-within) .slot:last-child {
+    border-bottom-right-radius: 8px;
+  }
+
+  /* 收着时横条只留四分之一宽：平常 2.5px，正在看的那句 4.5px */
+  .outline:not(:hover, :focus-within) .slot i {
+    transform: scaleX(0.25);
+  }
 }
 
 .slot i {
   display: block;
   border-radius: 9px;
   background: var(--oa-wash-4);
+  transform-origin: left center;
   transition:
     width 0.14s ease-out,
     height 0.14s ease-out,
-    background 0.14s ease-out;
+    background 0.14s ease-out,
+    transform 0.14s ease-out;
 }
 
 .current i {
