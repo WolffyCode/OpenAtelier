@@ -258,4 +258,16 @@ describe('坏数据的修复', () => {
     ).toEqual(['tab_good']);
     expect(repaired.repairs.quarantine).toHaveLength(1);
   });
+
+  test('页签的别名不合规则：整理一下或者当没有，页签、组件和参数都还在（需求 0151）', () => {
+    const tidied = { id: 'tab_tidied', ...NOTE, alias: ` ${'字'.repeat(70)} ` };
+    const broken = { id: 'tab_broken', ...NOTE, alias: 3 };
+    const rawCard = { ...cardOf('a', { col: 0, row: 0, w: 6, h: 6 }), tabs: [tidied, broken] };
+    const repaired = repairWorkbench(snapshotOf([canvasOf('a', [rawCard])]), CONTEXT);
+    const layout = repaired.layouts.get(canvasIdSchema.parse('canvas_a'));
+    expect(layout?.cards[0]?.tabs).toEqual([
+      { id: 'tab_tidied', ...NOTE, alias: '字'.repeat(60) },
+      { id: 'tab_broken', ...NOTE },
+    ]);
+  });
 });

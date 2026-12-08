@@ -13,6 +13,12 @@ describe('页签的别名（需求 0151）', () => {
     expect(aliasFromInput(' 整理本周进度 ', '整理本周进度')).toBeNull();
   });
 
+  test('原名超过 60 个字、改完还是超长：截到 60 个字存下来，不交给命令去报错（需求 0151 审核）', () => {
+    const longOriginal = '长'.repeat(80);
+    expect(aliasFromInput(longOriginal.slice(0, 70), longOriginal)).toBe('长'.repeat(60));
+    expect(aliasFromInput(longOriginal, longOriginal)).toBeNull();
+  });
+
   test('悬停：改过名的写「别名（原名：…）」，没改过的就是名字', () => {
     const plain: TabDisplay = {
       title: '整理本周进度',

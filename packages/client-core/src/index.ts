@@ -71,6 +71,7 @@ export {
   rectsOfStatus,
   scrollViewOf,
   TAB_ALIAS_MAX_LENGTH,
+  tidyTabAlias,
   type BlankTabState,
   type CanvasState,
   type CardPlacement,

@@ -27,6 +27,11 @@ const ALIASED: TabDisplay = { ...PLAIN, title: '周报', alias: '周报' };
 const nameField = page.getByRole('textbox', { name: '页签的名字' });
 const PLAIN_BUTTON = 'button';
 const ELSEWHERE = '别处';
+const TAB_ROLE = 'tab';
+const TAB_LABEL = '这个页签';
+const tabElement = page.getByRole('tab', { name: TAB_LABEL });
+// Safari 在输入法选字时按 ↩ 给的 keyCode
+const IME_PROCESS_KEY_CODE = 229;
 
 function fakeActions() {
   const renameTab = vi.fn<CardActions['renameTab']>();
@@ -62,7 +67,9 @@ async function renderName(tabDisplay: TabDisplay) {
           uiStore = store;
         }}
       />
-      <TabName tab={TAB} tabDisplay={tabDisplay} actions={actions} />
+      <div role={TAB_ROLE} tabIndex={-1} aria-label={TAB_LABEL}>
+        <TabName tab={TAB} tabDisplay={tabDisplay} actions={actions} />
+      </div>
       <button type={PLAIN_BUTTON}>{ELSEWHERE}</button>
     </>,
   );
@@ -142,14 +149,60 @@ describe('页签原地改名（需求 0151）', () => {
     expect(renameTab).not.toHaveBeenCalled();
   });
 
-  test('输入法选字时的 ↩ 不算保存', async () => {
+  test('输入法选字时的 ↩ 不算保存：isComposing，或者 Safari 给的 keyCode 229', async () => {
     const { renameTab } = await startRenaming(PLAIN);
-    nameField
-      .element()
-      .dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
-      );
+    // 先改了字：选字时的 ↩ 要是当成保存，就会发命令
+    await userEvent.fill(nameField, '周报');
+    const composingEnters = [
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+      new KeyboardEvent('keydown', { key: 'Enter', keyCode: IME_PROCESS_KEY_CODE, bubbles: true }),
+    ];
+    for (const enter of composingEnters) {
+      nameField.element().dispatchEvent(enter);
+    }
     expect(renameTab).not.toHaveBeenCalled();
     await expect.element(nameField).toHaveFocus();
+  });
+
+  test('改名时的 Esc 不去还原放大的卡：键不往外冒，也标成处理过（需求 0151 审核）', async () => {
+    await startRenaming(ALIASED);
+    const restoringEscapes: KeyboardEvent[] = [];
+    // 跟画布上「放大时按 Esc 还原」一样：在 window 上听，处理过的 Esc 不算
+    const listener = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        restoringEscapes.push(event);
+      }
+    };
+    window.addEventListener('keydown', listener);
+    onTestFinished(() => window.removeEventListener('keydown', listener));
+    await userEvent.keyboard('{Escape}');
+    await expect.element(nameField).not.toBeInTheDocument();
+    expect(restoringEscapes).toEqual([]);
+  });
+
+  test('↩、Esc 改完以后焦点回到页签上；点别处保存时不抢焦点（需求 0151 审核）', async () => {
+    const { uiStore } = await startRenaming(PLAIN);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(tabElement).toHaveFocus();
+    uiStore.getState().startRenaming(TAB.id);
+    await expect.element(nameField).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(tabElement).toHaveFocus();
+    uiStore.getState().startRenaming(TAB.id);
+    await expect.element(nameField).toHaveFocus();
+    const elsewhere = page.getByRole('button', { name: ELSEWHERE });
+    await userEvent.click(elsewhere);
+    await expect.element(elsewhere).toHaveFocus();
+  });
+
+  test('原名超过 60 个字：删掉几个字以后 ↩，截到 60 个字存下来（需求 0151 审核）', async () => {
+    const longName = '长'.repeat(80);
+    const { renameTab } = await startRenaming({
+      ...PLAIN,
+      title: longName,
+      originalTitle: longName,
+    });
+    await userEvent.keyboard(`{End}${'{Backspace}'.repeat(10)}{Enter}`);
+    expect(renameTab).toHaveBeenCalledExactlyOnceWith(TAB, '长'.repeat(60));
   });
 });

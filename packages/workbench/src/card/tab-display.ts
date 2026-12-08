@@ -1,5 +1,6 @@
 import {
   describeTab,
+  tidyTabAlias,
   type TabDisplay,
   type TabState,
   type WorkbenchRuntime,
@@ -48,12 +49,11 @@ export function readTabDisplay(
 }
 
 /**
- * 原地改名的输入框里填完，要存的别名（需求 0151）：去掉前后空白；空的、跟原名一样的是 `null`，去掉别名。
- * 原名是此刻界面语言下显示的那个字。
+ * 原地改名的输入框里填完，要存的别名（需求 0151）：去掉前后空白；空的、跟原名一样的是 `null`，去掉别名；超过上限的
+ * 截到上限（输入框的字数上限只拦再打字，拦不住一开始填进去的长原名）。原名是此刻界面语言下显示的那个字。
  */
 export function aliasFromInput(input: string, originalTitle: string): string | null {
-  const alias = input.trim();
-  return alias === '' || alias === originalTitle ? null : alias;
+  return input.trim() === originalTitle ? null : tidyTabAlias(input);
 }
 
 /** 悬停在页签上看到的字：改过名的写「别名（原名：…）」，没改过就是名字本身。 */

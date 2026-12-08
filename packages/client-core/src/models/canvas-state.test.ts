@@ -10,6 +10,7 @@ import {
   requireTab,
   scrollViewOf,
   tabStateSchema,
+  tidyTabAlias,
   type CanvasState,
   type CardState,
   type FloatBox,
@@ -118,9 +119,29 @@ describe('存下来的页签别名（需求 0151）', () => {
     expect(tabStateSchema.parse({ ...stored, alias: '周报' })).toMatchObject({ alias: '周报' });
   });
 
-  test('空的、带前后空白的、超过 60 个字的不认', () => {
-    for (const alias of ['', ' 周报', '周报 ', '字'.repeat(61)]) {
-      expect(tabStateSchema.safeParse({ ...stored, alias }).success).toBe(false);
+  test('不合规则的整理一下：去掉前后空白，超过 60 个字的截到 60 个字', () => {
+    expect(tabStateSchema.parse({ ...stored, alias: ' 周报 ' })).toEqual({
+      ...stored,
+      alias: '周报',
+    });
+    expect(tabStateSchema.parse({ ...stored, alias: '字'.repeat(61) })).toEqual({
+      ...stored,
+      alias: '字'.repeat(60),
+    });
+  });
+
+  test('整理完是空的、不是文字的当没有别名，页签照样读得回来', () => {
+    for (const alias of ['', '   ', 3, null]) {
+      expect(tabStateSchema.parse({ ...stored, alias })).toEqual(stored);
     }
+  });
+});
+
+describe('tidyTabAlias（需求 0151）', () => {
+  test('去掉前后空白；超过 60 个字的截到 60 个字，截完末尾的空白也去掉；整理完是空的给 null', () => {
+    expect(tidyTabAlias('  周报 ')).toBe('周报');
+    expect(tidyTabAlias(`${'字'.repeat(59)} 尾巴`)).toBe('字'.repeat(59));
+    expect(tidyTabAlias('字'.repeat(60))).toBe('字'.repeat(60));
+    expect(tidyTabAlias('   ')).toBeNull();
   });
 });

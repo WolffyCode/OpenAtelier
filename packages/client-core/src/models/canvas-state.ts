@@ -148,12 +148,22 @@ export const boundCardsSchema = z.record(z.string().min(1), cardIdSchema);
 /** 页签别名最多几个字（需求 0151）。 */
 export const TAB_ALIAS_MAX_LENGTH = 60;
 
-/** 页签别名的 schema：去掉前后空白后不空，最多 {@link TAB_ALIAS_MAX_LENGTH} 个字，存的就是去过空白的。 */
-export const tabAliasSchema = z
-  .string()
-  .min(1)
-  .max(TAB_ALIAS_MAX_LENGTH)
-  .refine((alias) => alias === alias.trim(), '页签别名不能带前后空白');
+/**
+ * 把一段文字整理成能存的页签别名：去掉前后空白，超过 {@link TAB_ALIAS_MAX_LENGTH} 个字的截到上限；整理完是空的返回
+ * `null`（没有别名）。
+ */
+export function tidyTabAlias(text: string): string | null {
+  const alias = text.trim().slice(0, TAB_ALIAS_MAX_LENGTH).trimEnd();
+  return alias === '' ? null : alias;
+}
+
+// 读回来的别名宽容地收：别名只是显示用的名字，不合规则的整理一下，整理完是空的、根本不是文字的当没有，不连累页签的
+// 组件、参数和跳转规则（比如以后放宽了上限、用户又退回旧版本）。写的时候 renameTab 照样严格查
+const storedTabAliasSchema = z
+  .unknown()
+  .transform((value) =>
+    typeof value === 'string' ? (tidyTabAlias(value) ?? undefined) : undefined,
+  );
 
 const blankTabSchema = z.object({ kind: z.literal('blank') });
 
@@ -183,7 +193,7 @@ export const tabStateSchema = z.discriminatedUnion('kind', [
     id: tabIdSchema,
     jump: jumpRulesSchema.optional(),
     bound: boundCardsSchema.optional(),
-    alias: tabAliasSchema.optional(),
+    alias: storedTabAliasSchema.optional(),
   }),
 ]);
 
