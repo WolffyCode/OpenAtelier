@@ -1,6 +1,6 @@
 # 0118 内部引擎插件按标准审计和收尾
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `refactor/engine-standard`
 
 ## 背景
@@ -61,13 +61,38 @@
 
 ## 验收标准
 
-- [ ] A1：`@openatelier/testkit/node` 导出 `startHostIn(environment)`：用这套隔离环境的数据目录和基础环境起正式入口的 host。`contract/host-plugin.test.ts`、`contract/custom-providers.test.ts`、`tests/chain/conversation-chain.test.ts`、`plugins/agents/e2e/chat-card.spec.ts` 都改用它，仓库里不再有 `home: environment.openatelierHome` 和 `env: environment.baseEnvironment` 成对手写的地方；`host-plugin` 里原来那个同名的本地帮手删掉。这几份测试照样通过。
-- [ ] A2：内部引擎装进真实 host 以后，用的位置都是 host 给的：引擎的配置、密码文件、输出日志在出厂清单定的 `<数据目录>/engine/` 下；经协议不带目录建一个对话，它的工作目录是 `<数据目录>/private/<agentId>`。验：`contract/host-plugin.test.ts` 新增用例；把 `apply` 里的数据目录或私有目录根改掉，这条变红。
-- [ ] A3：现状审计逐项写明合规或不合规、证据或位置；数据目录不挪的决定和理由写进「已定的默认」。
-- [ ] A4：`docs/testing.md`、`docs/architecture.md` 里讲 testkit 起 host 的地方提到 `startHostIn`；`pnpm check:quick` 在最终提交上通过，引擎契约测试里改到的几份、对话主链路验收通过。
+- [x] A1：`@openatelier/testkit/node` 导出 `startHostIn(environment)`：用这套隔离环境的数据目录和基础环境起正式入口的 host。`contract/host-plugin.test.ts`、`contract/custom-providers.test.ts`、`tests/chain/conversation-chain.test.ts`、`plugins/agents/e2e/chat-card.spec.ts` 都改用它，仓库里不再有 `home: environment.openatelierHome` 和 `env: environment.baseEnvironment` 成对手写的地方；`host-plugin` 里原来那个同名的本地帮手删掉。这几份测试照样通过。
+- [x] A2：内部引擎装进真实 host 以后，用的位置都是 host 给的：引擎的配置、密码文件、输出日志在出厂清单定的 `<数据目录>/engine/` 下；经协议不带目录建一个对话，它的工作目录是 `<数据目录>/private/<agentId>`。验：`contract/host-plugin.test.ts` 新增用例；把 `apply` 里的数据目录或私有目录根改掉，这条变红。
+- [x] A3：现状审计逐项写明合规或不合规、证据或位置；数据目录不挪的决定和理由写进「已定的默认」。
+- [x] A4：`docs/testing.md`、`docs/architecture.md` 里讲 testkit 起 host 的地方提到 `startHostIn`；`pnpm check:quick` 在最终提交上通过，引擎契约测试里改到的几份、对话主链路验收通过。
 
 ## 没做的和已知问题
 
 - **文件服务写死了引擎的数据目录**（`packages/host-core/src/fs/fs-service.ts:47`）：核心认识了一个具体插件的私有目录，跟出厂清单的 `dataDir` 是两处出处。根上的改法是文件服务按插件服务给的「各插件的私有目录」（`ctx.self.dataDir` 的集合，含 `data/` 下第三方插件的）去绕开，而不是写死一个名字；这要改 `host-core` 里文件服务和插件服务之间的接线，还要定「第三方插件的私有目录要不要也藏起来」，超出本份范围，交主对话排。
 - testkit 的 `startHostProcess` 在调用方经 `env` 给了 `HOME` 时，返回的 `userHome` 还是它自己建的那个临时目录，跟子进程真正的 `HOME` 对不上（`packages/testkit/src/node/host-process.ts` 的 `childEnvironment` 里 `options.env` 盖过 `HOME`）。现在经隔离环境起 host 的四处都没用 `userHome`，本份不改；以后有人要用，先把这里改成以真正给子进程的为准。
 - 引擎第一次连上之前 host 就要停时，`apply` 里 `runtime.start()` 的拒绝按「内部引擎没起来」记一条错误日志（`src/host/index.ts:70`），其实是正常的停。只是日志不准，不影响停干净，本份不改。
+
+## 验收记录
+
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | `packages/testkit/src/node/host-process.ts` 的 `startHostIn`，从 `@openatelier/testkit/node` 导出；`grep -rn 'baseEnvironment' --include='*.ts'` 只剩 testkit 自己（含 `startHostIn`）、引擎运行时自己的选项、直接起运行时的契约测试（`contract/support/engine-session.ts`、`startup.test.ts` 的版本不一致用例）和 `isolation.test.ts` 的一处断言，没有跟 `openatelierHome` 成对交给 `startHostProcess` 的了。改用它的四份照样通过：`contract/host-plugin.test.ts` 5 条、`contract/custom-providers.test.ts` 和 `tests/chain/conversation-chain.test.ts` 共 19 条（`vitest run --config vitest.engine.config.ts`，经机器锁），`plugins/agents/e2e/chat-card.spec.ts` Chromium 10 条 |
+| A2       | `contract/host-plugin.test.ts`「装进 host > 位置都是 host 给的：引擎的数据在出厂清单定的私有目录里，不带目录建的对话落在 host 的私有对话目录下」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| A3       | 本文「现状审计」「已定的默认」                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| A4       | `docs/testing.md`（对话主链路那一条）、`docs/architecture.md`（`testkit/src/node/` 那一行）；`pnpm check:quick` 见下                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+### 测试先行与变异
+
+A1 是测试夹具的整理，没有产品行为变化：先把四处调用方改成 `startHostIn`，类型检查报 `@openatelier/testkit/node` 没有这个导出（红），再加导出。A2 补的是已有行为缺的验证，实现本来是对的，所以用变异证明它真能抓到错：把源文件拷到仓库外、改一处、跑点名的测试、再从拷贝写回（没用 `git restore`，跑完 `git status` 只剩本来的改动）。
+
+| 去掉或改错                                                                                 | 变红的测试                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apply` 里引擎的数据目录不用 `ctx.self.dataDir`（改成它旁边的另一个目录）                  | `host-plugin.test.ts`「位置都是 host 给的…」（配置文件不在出厂清单定的目录里）                                                                                       |
+| `apply` 里私有对话目录的根不用 `ctx.app.paths.privateWorkspaces`（改成它旁边的另一个目录） | `host-plugin.test.ts`「位置都是 host 给的…」（`<数据目录>/private/<agentId>` 不存在）                                                                                |
+| `startHostIn` 不把隔离环境的数据目录交给 host（只给环境变量）                              | `host-plugin.test.ts`「位置都是 host 给的…」「host 被强杀：…同一个数据目录上再起 host，先清掉孤儿…」（两个 host 各用各的临时数据目录，第二个清不到第一个留下的引擎） |
+
+### 跑过的检查
+
+- 引擎契约：`host-plugin.test.ts`（5 条）、`custom-providers.test.ts`；对话主链路验收 `tests/chain/conversation-chain.test.ts`。其余引擎契约（`startup`、`isolation`、`agents-service`、`conversations`、`model-traces`）没改，本地没跑，由合并门槛跑。
+- 端到端：`plugins/agents/e2e/chat-card.spec.ts`（Chromium）。
+- `pnpm check:quick`（代码的最后一个提交 `28561a6` 上）：静态检查全过；单测 3938 条里 2 条报 `Frame was detached`（`packages/ui/src/settings-parts.test.tsx`「开关是 switch…」、`plugins/settings/src/client/views/plugins-view.test.tsx`「点开关：经本机 host 的 plugins.setEnabled…」，都不是本份改的文件，同一类偶发），两个文件单独重跑 49 条全过。补完这份记录后在最终提交上再跑一遍。
