@@ -18,6 +18,7 @@ import { ENABLED_PROVIDERS } from './config/engine-config.ts';
 import { engineUploadsOf } from './config/engine-home.ts';
 import { EngineGateway } from './client/engine-gateway.ts';
 import { EngineRuntime } from './runtime/engine-runtime.ts';
+import { engineStateLogOf } from './runtime/engine-state-log.ts';
 
 /** 要等这几个服务就绪才起。 */
 export const inject = ['remote', 'config', 'self', 'app'];
@@ -52,11 +53,11 @@ export function apply(ctx: Context): void {
     services: [
       ctx.remote.provide(
         agentsContract,
-        agentsImplementation({ current: () => lifecycle.current() }),
+        agentsImplementation({ session: () => lifecycle.session() }),
       ),
       ctx.remote.provide(
         workspacesContract,
-        workspacesImplementation({ current: () => lifecycle.current() }),
+        workspacesImplementation({ session: () => lifecycle.session() }),
       ),
     ],
     connect: () => new EngineGateway(runtime.client),
@@ -66,8 +67,19 @@ export function apply(ctx: Context): void {
     cliOf: (providerId) =>
       modelProvidersOf(ctx.config.get(modelsConfig)).providers[providerId]?.cli,
   });
-  const unsubscribe = runtime.subscribe((state) => lifecycle.update(state));
-  runtime.start().catch((error: unknown) => logger.error('内部引擎没起来', String(error)));
+  let previousState = runtime.state;
+  const unsubscribe = runtime.subscribe((state) => {
+    const line = engineStateLogOf(previousState, state);
+    if (line !== undefined) {
+      logger[line.level](line.message);
+    }
+    previousState = state;
+    lifecycle.update(state);
+  });
+  // 起不来（版本对不上）由上面的状态日志记成错误；第一次连上之前就被停了是正常收尾。这里只留个调试记录
+  runtime
+    .start()
+    .catch((error: unknown) => logger.debug('内部引擎第一次启动没成：%s', String(error)));
   ctx.effect(
     () => async () => {
       unsubscribe();

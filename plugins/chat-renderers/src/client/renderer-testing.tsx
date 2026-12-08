@@ -32,6 +32,7 @@ const SESSION: ChatSessionInfo = {
   cli: 'claude',
   model: 'opus',
   cwd: '/repo',
+  homePath: '/data/tester',
   isDraft: false,
 };
 /** 条目的公共字段。 */

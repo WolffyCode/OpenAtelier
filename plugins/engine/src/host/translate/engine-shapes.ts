@@ -418,11 +418,14 @@ export const engineFileMatchSchema = z.object({
 /** 引擎在目录里找到的一项，见 {@link engineFileMatchSchema}。 */
 export type EngineFileMatch = z.output<typeof engineFileMatchSchema>;
 
-/** 引擎的工作区描述（WorkspaceDescriptorPayload）里我们读的字段。 */
+/**
+ * 引擎的工作区描述（WorkspaceDescriptorPayload）里我们读的字段。名字不读：引擎的 `name` 没起过名时是它按当前
+ * 分支推的；`title` 也不全是用户起的，引擎几种建法（不带工作区建对话、带上下文建工作区、引擎对外的建法）会拿第一条
+ * 消息推一个、再让模型起一个写进去。我们的目录显示目录名。
+ */
 export const engineWorkspaceSchema = z.object({
   id: z.string(),
   workspaceDirectory: z.string(),
-  name: z.string(),
 });
 
 /** 引擎的工作区，见 {@link engineWorkspaceSchema}。 */
