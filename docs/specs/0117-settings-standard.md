@@ -1,6 +1,6 @@
 # 0117 设置插件按插件标准做一遍
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `refactor/settings-standard`
 
 ## 背景
@@ -65,12 +65,12 @@
 
 ## 验收标准
 
-- [ ] A1：入口 `inject` 是 `components`、`settingsTabs`、`shortcuts`、`config`、`themes`、`appearance`、`installedPlugins`、`app`、`open`，正好是产品源码用到的必需服务；`pnpm check:plugins --verbose` 不再列设置插件的任何一条（基线和警告都没有），`scripts/plugins-baseline.json` 只少了 `inject-missing|plugins/settings/src/client/index.ts`，别的插件的项不动；经加载器装设置插件的单测里它照常运行。
-- [ ] A2：「插件」页签的列表卡、详情卡读启用配置、跟着它变都经 `ctx.config`，产品源码里不再有 `ctx.get('config')`；开关、安全模式下按配置显示、配置变了跟着重算的行为不变。
-- [ ] A3：「通用」「外观」一处的快捷键、插件详情四个模型的 `reveal`：入参外层和 `target` 严格，`target` 跟这张卡的 params 一样（「通用」「外观」是 `{}`，一处的快捷键是 `{ owner }`，详情是 `{ id }`），目标多了字段、少了字段、类型不对、外层多了字段都拒；`hints` 收任何 JSON 值（`null`、`{ line: 3 }`、字符串），不认识的收下、不动，`{ row }` 照旧亮那一行。
-- [ ] A4：搜一行跳过去亮一下、速查点开一处并亮一条、点插件往右开详情，在真实页面里照旧。
-- [ ] A5：`plugins/settings/README.md` 写明插件管什么、四个页签和相关需求文档。
-- [ ] A6：不变的行为照旧：设置插件原有的模型、视图单测，`apps/web` 里装设置插件的单测，`tests/e2e/settings/` 的端到端都过。
+- [x] A1：入口 `inject` 是 `components`、`settingsTabs`、`shortcuts`、`config`、`themes`、`appearance`、`installedPlugins`、`app`、`open`，正好是产品源码用到的必需服务；`pnpm check:plugins --verbose` 不再列设置插件的任何一条（基线和警告都没有），`scripts/plugins-baseline.json` 只少了 `inject-missing|plugins/settings/src/client/index.ts`，别的插件的项不动；经加载器装设置插件的单测里它照常运行。
+- [x] A2：「插件」页签的列表卡、详情卡读启用配置、跟着它变都经 `ctx.config`，产品源码里不再有 `ctx.get('config')`；开关、安全模式下按配置显示、配置变了跟着重算的行为不变。
+- [x] A3：「通用」「外观」一处的快捷键、插件详情四个模型的 `reveal`：入参外层和 `target` 严格，`target` 跟这张卡的 params 一样（「通用」「外观」是 `{}`，一处的快捷键是 `{ owner }`，详情是 `{ id }`），目标多了字段、少了字段、类型不对、外层多了字段都拒；`hints` 收任何 JSON 值（`null`、`{ line: 3 }`、字符串），不认识的收下、不动，`{ row }` 照旧亮那一行。
+- [x] A4：搜一行跳过去亮一下、速查点开一处并亮一条、点插件往右开详情，在真实页面里照旧。
+- [x] A5：`plugins/settings/README.md` 写明插件管什么、四个页签和相关需求文档。
+- [x] A6：不变的行为照旧：设置插件原有的模型、视图单测，`apps/web` 里装设置插件的单测，`tests/e2e/settings/` 的端到端都过。
 
 ## 没做的和已知问题
 
@@ -79,4 +79,26 @@
 
 ## 验收记录
 
-（做完填）
+| 验收标准 | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | `pnpm check:plugins --verbose` 通过，输出里没有 `plugins/settings` 的任何一行；`git diff alpha -- scripts/plugins-baseline.json` 只少了 `inject-missing\|plugins/settings/src/client/index.ts`，`agents` 的三项原样。经加载器装设置插件的单测 `apps/web/src/settings.test.tsx` 全过（插件要等 `open` 就绪才 `apply`，页签都登记上了），其中「「快捷键」一打开是速查：……点一处往右开它的表……（需求 0081）」走的就是 `ctx.open` |
+| A2       | 产品源码 `grep "ctx.get('config')" plugins/settings/src` 没有结果；`plugins/settings/src/client/models/plugins.test.ts`「本机 host 是安全模式起的：……显示配置里的值，配置变了跟着翻」「安全模式下点开关：照常经 host 写配置，不乐观更新……」「host 报的状态变了，行跟着变；卡收掉就不再听」，`views/plugins-view.test.tsx`「安全模式：……显示配置里的值」「不兼容的插件：开关显示配置里的值……」等都过                           |
+| A3       | `plugins/settings/src/client/models/revealed-row.test.ts` 的「reveal 的入参（需求 0117）」：四个模型各一条「提示收任何 JSON 值，目标就是这张卡的 params」、各一条「目标多了字段、少了字段、写错了都拒；外层多了字段也拒」，加「不认识的提示收下、不动；认识的 { row } 照旧亮那一行」。先写测试：改实现之前四条「都拒」红（旧的 `z.unknown()` 什么都收），改完全过                                                             |
+| A4       | 端到端（Chromium）`tests/e2e/settings/appearance-tab.spec.ts`「搜「内容字号」：右边写着现在的值；回车跳到外观页签那一行」、`plugins-tab.spec.ts`「详情：版本、接口级别、会加的东西、用到的服务、来源；点停用按钮停用」（点一行经 `open` 往右开详情）；浏览器单测 `apps/web/src/settings.test.tsx`「按键搜：⌘W、cmd w 都搜到「关页签」，↩ 开到外壳的表、那一条露出来（需求 0081）」「别的插件能打开设置到某一处」              |
+| A5       | `plugins/settings/README.md`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| A6       | `vitest run plugins/settings apps/web/src/settings.test.tsx` 12 个文件 204 条过；端到端 `tests/e2e/settings/`（Chromium）34 条过；`pnpm check:quick` 在分支上通过（见下）                                                                                                                                                                                                                                                     |
+
+**变异检查**（改坏实现、看对应的测试变红，再改回来）：
+
+| 改坏成                                   | 变红的测试                                                                                           |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `reveal` 的 `target` 不加 `.strict()`    | 四条「目标多了字段……都拒」                                                                           |
+| `reveal` 外层不加 `.strict()`            | 四条「目标多了字段……都拒」                                                                           |
+| `hints` 只收 `{ row }`                   | 四条「提示收任何 JSON 值」和「不认识的提示收下、不动」                                               |
+| `target` 改回 `z.unknown()`              | 四条「目标多了字段……都拒」                                                                           |
+| 一处的快捷键的 `reveal` 用空的 params    | 「一处的快捷键」两条、`shortcuts.test.ts`「打开到某一条：那一条亮一下……」                            |
+| 入口 `inject` 去掉 `open`                | `pnpm check:plugins` 报 `inject-missing`（`models/plugins.ts:168` 用了 `open`），超过基线 0 处，失败 |
+| 「插件」页签不订启用配置                 | `plugins.test.ts` 3 条、`plugins-view.test.tsx` 4 条                                                 |
+| 「插件」页签不读启用配置（当都没写停用） | `plugins.test.ts` 3 条、`plugins-view.test.tsx` 6 条                                                 |
+
+**跑过的检查**：每个提交都单独过了 `pnpm typecheck` 和设置插件的单测；`pnpm check:plugins`、`check:engine-name` 过。`pnpm check:quick` 在 04f5d6f 上第一次挂了 2 条，都是 `Frame was detached`（`views/appearance-view.test.tsx`「点一格就存：……」、`views/plugins-view.test.tsx`「点开关：经本机 host 的 plugins.setEnabled，不自己改状态」，挂在点击那一步），当时负载在升（4 → 9）；两个文件单独连跑三遍 45 条全过，重跑快检全过（负载 9～16）。没跑：WebKit 端到端、合并门槛、引擎契约，按分工由协调方跑。
