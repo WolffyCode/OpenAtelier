@@ -4,6 +4,7 @@ import { defineMessages } from '@openatelier/sdk';
 export const messages = defineMessages({
   'zh-CN': {
     cardType: '目录树',
+    openFileScene: '点开文件',
     noFolderTitle: '没有打开文件夹',
     noFolderHint: '打开一个文件夹，在这里看它里面的文件。',
     recentFolders: '最近打开',
@@ -111,6 +112,7 @@ export const messages = defineMessages({
   },
   en: {
     cardType: 'Files',
+    openFileScene: 'Open file',
     noFolderTitle: 'No folder open',
     noFolderHint: 'Open a folder to see its files here.',
     recentFolders: 'Recent',

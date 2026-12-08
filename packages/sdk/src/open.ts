@@ -1,20 +1,39 @@
 import type { CardId, TabId } from './ids.ts';
-import { jsonValueSchema, type JsonValue } from '@openatelier/protocol';
+import {
+  displayTextSchema,
+  jsonValueSchema,
+  type DisplayText,
+  type JsonValue,
+} from '@openatelier/protocol';
 import { z } from 'zod';
 import { assertSettingsCardWidth, type SettingsCardWidth } from './settings.ts';
 import { assertTypeId } from './type-id.ts';
+
+/**
+ * 画布上用的出厂跳转能带的显示名（需求 0152）：打开方说这是什么动作，联动设置里一个页签有几种打开时分得开、连线的标签
+ * 也用它。不写时外壳用接收它的组件的名字、卡片类型的名字，都没有写「打开别的内容」，不显示场景 id。
+ */
+export interface OpenLabel {
+  /** 这种打开叫什么，写成动作：「点开文件」「分叉对话」。不能是空的。 */
+  readonly title?: DisplayText;
+  /**
+   * 图标名，见 `@openatelier/ui` 的图标表；不写时用接收它的卡片类型的。这里只查不是空的（`sdk` 拿不到图标表），
+   * 图标表里认不出的名字按没写处理。
+   */
+  readonly icon?: string;
+}
 
 /**
  * 组件 `opens` 里一种场景的出厂默认跳转。画布上用：每次新增（`new`）、新增后固定（`bound`）；「选择已有」要指定一张卡，
  * 只能由用户在联动设置里选，所以不能当出厂默认。设置里用：在右边开下一张（`next`，需求 0048）。
  */
 export type OpenDefault =
-  | { readonly target: 'new' }
-  | {
+  | ({ readonly target: 'new' } & OpenLabel)
+  | ({
       readonly target: 'bound';
       /** 同组的场景进同一张固定住的卡；不写就是这个场景单独一组。组名不许含 `/`。 */
       readonly group?: string;
-    }
+    } & OpenLabel)
   | {
       /** 只在设置里有效：在发起的卡右边开下一张，原来右边的都收掉。 */
       readonly target: 'next';
@@ -120,14 +139,44 @@ export function revealCommandOf<Shape extends z.core.$ZodShape>(
 
 const GROUP_SEPARATOR = '/';
 
+// 文字或每种语言的一份都不空；形状不对的也不算
+function isFilledText(text: unknown): boolean {
+  const parsed = displayTextSchema.safeParse(text);
+  if (!parsed.success) {
+    return false;
+  }
+  const texts = typeof parsed.data === 'string' ? [parsed.data] : Object.values(parsed.data);
+  return texts.every((each) => each.trim() !== '');
+}
+
+function isIconName(icon: unknown): boolean {
+  return typeof icon === 'string' && icon !== '';
+}
+
+// 插件不一定用 TypeScript 写，类型挡不住设置里的跳转写显示名、写成别的形状，这里再查一遍
+function assertOpenLabel(rule: OpenDefault, usage: string): void {
+  const title: unknown = 'title' in rule ? rule.title : undefined;
+  const icon: unknown = 'icon' in rule ? rule.icon : undefined;
+  if (rule.target === 'next' && (title !== undefined || icon !== undefined)) {
+    throw new Error(`${usage} 是设置里往右开的，不显示在联动设置里，不能写 title、icon`);
+  }
+  if (title !== undefined && !isFilledText(title)) {
+    throw new Error(`${usage} 的 title 要是不空的文字，或者每种语言都不空的一份`);
+  }
+  if (icon !== undefined && !isIconName(icon)) {
+    throw new Error(`${usage} 的 icon 要是不空的图标名`);
+  }
+}
+
 /**
  * 检查组件的 `opens`：场景 id 的写法、组名不含 `/`（没写组的场景组 id 就是场景 id，含 `/`，两种才不会撞名）、
- * 设置里往右开的宽度。
+ * 设置里往右开的宽度、画布上用的显示名（需求 0152）。
  * @throws 写法不对时，错误信息里带上是哪个组件
  */
 export function assertOpensDeclaration(opens: OpensDeclaration, componentId: string): void {
   for (const [kind, rule] of Object.entries(opens)) {
     assertTypeId(kind, `组件 ${componentId} 会打开的场景`);
+    assertOpenLabel(rule, `组件 ${componentId} 的场景 ${kind}`);
     const group = rule.target === 'bound' ? rule.group : undefined;
     const isBadGroup = group !== undefined && (group === '' || group.includes(GROUP_SEPARATOR));
     if (isBadGroup) {
