@@ -1,9 +1,18 @@
 // 对话插件拆成对话树和对话两个插件以后（需求 0119），用户第 1 版存储里的对话树卡、对话卡升级上来照常能用。
 // 先在页面同源的空白页里按第 1 版的样子建好数据库，再打开工作台：升级在真实的 IndexedDB 里跑。
+import { workspacesContract } from '@openatelier/sdk';
+import { startHeadlessClient } from '@openatelier/testkit/headless';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Page } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { conversationKeyOf, createLooseConversation, TreePage } from './tree-page.ts';
+import {
+  conversationKeyOf,
+  createLooseConversation,
+  makeFolder,
+  projectKeyOf,
+  putConversation,
+  TreePage,
+} from './tree-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
@@ -36,6 +45,30 @@ const IDS = {
 } as const;
 const TREE_RECT = { col: 0, row: 0, w: 6, h: 14 };
 const CHAT_RECT = { col: 6, row: 0, w: 14, h: 16 };
+// 对话树、对话卡当时存下来的页签内容的版本（各自模型的 persistedVersion）
+const TREE_PERSISTED_VERSION = 3;
+const CHAT_PERSISTED_VERSION = 1;
+
+/** 树里加过的一个项目，跟对话树存下来的一样。 */
+interface SeedProject {
+  readonly hostId: string;
+  readonly workspaceId: string;
+  readonly path: string;
+}
+
+/** 像另一个客户端那样在假 host 上打开一个目录，当成树里加过的项目。 */
+async function openProject(path: string): Promise<SeedProject> {
+  const client = startHeadlessClient({
+    endpoints: [{ address: fakeHost.url, credential: fakeHost.credential }],
+  });
+  try {
+    const hostId = await client.hosts.whenOnline(fakeHost.url);
+    const workspace = await client.hosts.proxy(workspacesContract).call('open', { hostId, path });
+    return { hostId, workspaceId: workspace.id, path: workspace.path };
+  } finally {
+    await client.close();
+  }
+}
 
 let fakeHost: FakeAgentsHost;
 
@@ -47,8 +80,16 @@ test.afterAll(async () => {
   await fakeHost?.stop();
 });
 
-/** 第 1 版的三张表：一张对话树卡（打开对话固定进那张对话卡），一张开着 `agentId` 的对话卡。 */
-function v1Records(agentId: string) {
+/**
+ * 第 1 版的三张表：一张对话树卡（加过 `project`、置顶了 `pinnedKey`，打开对话固定进那张对话卡），
+ * 一张开着 `agentId` 的对话卡。
+ */
+function v1Records(seed: {
+  readonly agentId: string;
+  readonly project: SeedProject;
+  readonly pinnedKey: string;
+}) {
+  const { agentId, project, pinnedKey } = seed;
   const meta = {
     activeCanvasId: IDS.canvas,
     canvasOrder: [IDS.canvas],
@@ -92,14 +133,28 @@ function v1Records(agentId: string) {
       },
     ],
   };
+  const treeState = {
+    tabId: IDS.treeTab,
+    canvasId: IDS.canvas,
+    component: V1.tree,
+    version: TREE_PERSISTED_VERSION,
+    state: {
+      projects: [project],
+      collapsedKeys: [],
+      expandedKeys: [],
+      searchQuery: null,
+      archivedView: null,
+      pinnedKeys: [pinnedKey],
+    },
+  };
   const chatState = {
     tabId: IDS.chatTab,
     canvasId: IDS.canvas,
     component: V1.chat,
-    version: 1,
+    version: CHAT_PERSISTED_VERSION,
     state: { expandedKeys: [], dismissedSubagentIds: [] },
   };
-  return { meta, canvas, tabStates: [chatState] };
+  return { meta, canvas, tabStates: [treeState, chatState] };
 }
 
 async function seedVersion1(page: Page, records: ReturnType<typeof v1Records>): Promise<void> {
@@ -149,7 +204,10 @@ test('第 1 版存储里的对话树卡、对话卡升级后照常显示；点�
 }) => {
   const opened = await createLooseConversation(fakeHost, '升级前开着的对话');
   const next = await createLooseConversation(fakeHost, '升级后从树上打开的对话');
-  await seedVersion1(page, v1Records(opened.id));
+  const project = await openProject(await makeFolder(fakeHost, 'upgrade'));
+  const pinned = await putConversation(fakeHost, project, { title: '升级前置顶的对话' });
+  const pinnedKey = conversationKeyOf(project.hostId, pinned.id);
+  await seedVersion1(page, v1Records({ agentId: opened.id, project, pinnedKey }));
 
   const workbench = new TreePage(page);
   await workbench.open();
@@ -164,7 +222,16 @@ test('第 1 版存储里的对话树卡、对话卡升级后照常显示；点�
   expect(treeTab).toMatchObject({ bound: { [AGENT_SCENE]: IDS.chatCard } });
   await expect(workbench.header(IDS.chatCard)).toContainText('升级前开着的对话');
 
+  // 对话树的页签内容也迁过来了：加过的项目、置顶的对话还在树上，置顶的排在最上面
   const tree = workbench.card(IDS.treeCard);
+  const rowKeys = () =>
+    tree
+      .locator('[data-row-key]')
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-row-key')));
+  await expect
+    .poll(async () => (await rowKeys()).slice(0, 4))
+    .toEqual(['section/pinned', pinnedKey, 'section/projects', projectKeyOf(project)]);
+
   const row = tree.locator(`[data-row-key="${conversationKeyOf(fakeHost.hostId, next.id)}"]`);
   await row.click(WITHOUT_SCROLLING);
   await expect
@@ -177,7 +244,10 @@ test('第 1 版存储里的对话树卡、对话卡升级后照常显示；点�
 
   const dump = await page.evaluate(() => globalThis.openatelierTest?.storage.dump());
   expect(dump?.quarantine).toEqual([]);
-  expect(dump?.tabStates.map((entry) => entry.value)).toContainEqual(
-    expect.objectContaining({ tabId: IDS.chatTab, component: CHAT_COMPONENT }),
+  expect(dump?.tabStates.map((entry) => entry.value)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ tabId: IDS.treeTab, component: TREE_COMPONENT }),
+      expect.objectContaining({ tabId: IDS.chatTab, component: CHAT_COMPONENT }),
+    ]),
   );
 });
