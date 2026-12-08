@@ -1,5 +1,5 @@
 {
-  "name": "@openatelier/plugin-demo-renderers",
+  "name": "@openatelier/plugin-test-cards",
   "private": true,
   "type": "module",
   "exports": {

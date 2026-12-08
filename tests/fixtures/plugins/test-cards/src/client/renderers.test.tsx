@@ -24,8 +24,9 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import manifest from '../../plugin.json' with { type: 'json' };
-import * as demoRenderers from './index.ts';
-import { DEMO_ANSWER, FAULTY_FILE_SUFFIX } from './views/demo-views.tsx';
+import * as cardFixture from './index.ts';
+const ANSWER = { answer: '是' } as const;
+const FAULTY_FILE_SUFFIX = '.boom';
 
 const BUILTIN_PLUGIN_ID = 'openatelier.chat-renderers';
 const BUILTIN_ID = 'openatelier.chat-renderers/edit';
@@ -111,11 +112,11 @@ async function setUp() {
     module: { inject: ['chatRenderers'], apply: (ctx) => ctx.chatRenderers.register(builtinEdit) },
     role: 'builtin',
   });
-  const uninstall = await renderers.install({ manifest, module: demoRenderers });
+  const uninstall = await renderers.install({ manifest, module: cardFixture });
   return { ...renderers, uninstall };
 }
 
-describe('示例第三方插件静态装上', () => {
+describe('第三方夹具插件静态装上', () => {
   test('装上就替换 tool.edit 的显示；主人指定自带的就切回自带的', async () => {
     const { registry } = await setUp();
     const item = editItem('seq:1', 'a.ts');
@@ -141,7 +142,7 @@ describe('示例第三方插件静态装上', () => {
       </>,
     );
 
-    await expect.element(page.getByText('示例 diff：a.ts')).toBeVisible();
+    await expect.element(page.getByText('夹具 diff：a.ts')).toBeVisible();
     await expect.element(page.getByText(BUILTIN_TEXT)).toBeVisible();
   });
 
@@ -169,9 +170,9 @@ describe('示例第三方插件静态装上', () => {
 
     await expect.element(page.getByText(BUILTIN_TEXT)).toBeVisible();
     await expect
-      .element(page.getByText(`alice.demo-renderers/edit 出错了，已换用 ${BUILTIN_ID} 显示`))
+      .element(page.getByText(`alice.test-cards/edit 出错了，已换用 ${BUILTIN_ID} 显示`))
       .toBeVisible();
-    await expect.element(page.getByText('示例 diff：good.ts')).toBeVisible();
+    await expect.element(page.getByText('夹具 diff：good.ts')).toBeVisible();
   });
 
   test('同一张卡里出错 3 次就停用它，这张卡的别的条目也换成自带的；没人认的条目用兜底', async () => {
@@ -207,7 +208,7 @@ describe('示例第三方插件静态装上', () => {
 
     await expect.element(page.getByText(`${FALLBACK_TEXT} message.assistant`)).toBeVisible();
     await expect.poll(() => page.getByText(BUILTIN_TEXT).elements().length).toBe(4);
-    expect(page.getByText('示例 diff：good.ts').elements()).toHaveLength(0);
+    expect(page.getByText('夹具 diff：good.ts').elements()).toHaveLength(0);
   });
 
   test('请求渲染器拿到框架给的 answer；工具栏按钮拿到 insertText；卸掉插件登记跟着撤掉', async () => {
@@ -248,7 +249,7 @@ describe('示例第三方插件静态装上', () => {
     await page.getByRole('button', { name: '回答「是」' }).click();
     await page.getByRole('button', { name: '插入模板' }).click();
 
-    expect(answer).toHaveBeenCalledWith(DEMO_ANSWER);
+    expect(answer).toHaveBeenCalledWith(ANSWER);
     expect(insertText).toHaveBeenCalledWith('请按下面的模板回答：');
     await act(() => uninstall());
     await expect.element(page.getByText(`${FALLBACK_TEXT} request.question`)).toBeVisible();

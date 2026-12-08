@@ -12,7 +12,7 @@
 - 设置登记表写死 `'openatelier.settings'` 判断哪组是系统页签；渲染器按 id 前缀 `openatelier.` 认「自带」，第三方插件起个这样的 id 就能冒充。
 - 一个插件的代码 import 失败，整个页面起不来；没有地方看每个插件现在是什么状态。
 - 软件版本有两处出处（`apps/web`、`apps/host` 各自的 `package.json`），都只是 `0.0.0`，看不出是哪个通道、哪次构建。
-- 示例第三方插件 `demo-cards`、`demo-settings` 用了只该给出厂插件的 `openatelier.` 命名空间；`plugins/preset-default` 是空壳。
+- 第三方测试夹具 `demo-cards`、`demo-settings` 用了只该给出厂插件的 `openatelier.` 命名空间；`plugins/preset-default` 是空壳。
 
 插件机制分两半做：这一份做清单、出厂清单、版本号和前端按清单装配；后台半按清单装（host 的插件服务、`config/plugins.json`、安全模式、`welcome.plugins`）是需求 0107，两份并行，0107 从这一份的第一个提交开出去。
 
@@ -256,7 +256,7 @@ export interface InstalledPlugins {
 | 停用、启用                                                 | `installed-plugins-service.test.ts`「停用：登记都撤掉；启用：重新起来；一开始就停用的等启用再起…」；`apps/web/src/test-hook.test.ts`「示例设置页签平时停着；启用就出现在「组件」里，停用就没了」；端到端 `tests/e2e/settings`（经 `plugins.setEnabled` 启停示例设置页签）   |
 | 页签占位写需要哪个插件                                     | `packages/workbench/src/card/tab-body.test.tsx`「组件是某个插件声明的：写出需要哪个插件、它现在怎么了…」；端到端 `tests/e2e/canvas-shell/plugins.spec.ts`「停用示例卡片插件：它的卡写「需要插件「示例卡片」（已停用）」；启用后卡恢复」                                     |
 | 设置「系统」组看角色                                       | `packages/client-core/src/settings/settings-tab-registry.test.ts`「system 角色的插件登记的归系统…」「分组看出厂清单给的角色，不看插件 id…自称设置插件的也归组件」                                                                                                           |
-| 渲染器「出厂」看身份                                       | `packages/client-core/src/registries/chat-renderer-registry.test.ts`「主人指定的 → 更具体的 → 第三方先于出厂…出厂看加载器挂的身份」；`tests/fixtures/plugins/demo-renderers` 的组件测试（第三方盖过出厂替身）                                                               |
+| 渲染器「出厂」看身份                                       | `packages/client-core/src/registries/chat-renderer-registry.test.ts`「主人指定的 → 更具体的 → 第三方先于出厂…出厂看加载器挂的身份」；`tests/fixtures/plugins/test-cards` 的组件测试（第三方盖过出厂替身）                                                                   |
 | 软件版本只在根 `package.json`                              | `apps/web`、`packages/*`、`plugins/*`（引擎除外，归 0107）、示例插件的 `package.json` 都没有 `version`                                                                                                                                                                      |
 | 构建时拼完整版本                                           | `packages/sdk/src/version.test.ts`「通道按分支定」「源码里的三段号加上通道和构建信息」；`apps/web/build.test.ts` 查产物里的版本号形如 `0.0.0-alpha+<8 位>`；`plugins/settings/src/client/models/general.test.ts`、`apps/web/src/settings.test.tsx`「本机构建写完整版本号…」 |
 | 插件的完整版本                                             | `installed-plugins-service.test.ts`「起好了…」（`0.0.0-alpha+test`，跟软件同一个通道和构建信息）                                                                                                                                                                            |
