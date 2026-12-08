@@ -1,5 +1,5 @@
 {
-  "name": "@openatelier/plugin-agents",
+  "name": "@openatelier/plugin-agent-tree",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,13 +9,10 @@
   "dependencies": {
     "@openatelier/sdk": "workspace:*",
     "@openatelier/ui": "workspace:*",
-    "@tanstack/react-virtual": "^3.14.32",
     "react": "^19.3.1"
   },
   "devDependencies": {
     "@openatelier/testkit": "workspace:*",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "react-dom": "^19.3.1"
+    "@types/react": "^19.3.3"
   }
 }

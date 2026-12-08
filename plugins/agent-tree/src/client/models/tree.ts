@@ -150,7 +150,7 @@ export interface TreeState {
 }
 
 // 选择器按它记「添加项目」上次停在哪个目录，每台电脑分开记
-const ADD_PROJECT_MEMORY_KEY = 'openatelier.agents/add-project';
+const ADD_PROJECT_MEMORY_KEY = 'openatelier.agent-tree/add-project';
 
 const emptyInput = z.object({});
 const emptyOutput = z.object({});
@@ -1154,7 +1154,7 @@ function initialStateOf(persisted: TreePersisted | undefined): TreeState {
 
 /** 对话树：列出这棵树加的项目和项目里的对话、不带目录的对话；打开对话、开新对话、加项目都从这里走。 */
 export const treeModel = defineModel({
-  type: 'openatelier.agents/tree',
+  type: 'openatelier.agent-tree/tree',
   params: z.object({}),
   persisted: persistedSchema,
   persistedVersion: PERSISTED_VERSION,

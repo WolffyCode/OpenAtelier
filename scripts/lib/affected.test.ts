@@ -6,11 +6,11 @@ import type { WorkspacePackage } from './workspace.ts';
 const PACKAGES: readonly WorkspacePackage[] = [
   { dir: 'packages/sdk', dependencies: [] },
   { dir: 'packages/ui', dependencies: ['packages/sdk'] },
-  { dir: 'plugins/agents', dependencies: ['packages/sdk', 'packages/ui'] },
+  { dir: 'plugins/agent-tree', dependencies: ['packages/sdk', 'packages/ui'] },
   { dir: 'plugins/files', dependencies: ['packages/sdk', 'packages/ui'] },
   { dir: 'plugins/engine', dependencies: ['packages/sdk'] },
   { dir: 'plugins/word-count', dependencies: ['packages/sdk'] },
-  { dir: 'apps/web', dependencies: ['plugins/agents', 'plugins/files', 'packages/ui'] },
+  { dir: 'apps/web', dependencies: ['plugins/agent-tree', 'plugins/files', 'packages/ui'] },
   { dir: 'apps/host', dependencies: ['plugins/engine', 'packages/sdk'] },
   { dir: 'apps/desktop', dependencies: ['apps/host', 'apps/web'] },
 ];
@@ -30,7 +30,7 @@ describe('改到大家都依赖的东西：跑全量，写明是哪个文件', (
     'vitest.config.ts',
     'somewhere-new/x.ts',
   ])('%s', (path) => {
-    const selection = selectTests(changed('plugins/agents/src/a.ts', path), PACKAGES);
+    const selection = selectTests(changed('plugins/agent-tree/src/a.ts', path), PACKAGES);
     expect(selection.isFull).toBe(true);
     expect(selection.isFull && selection.reason).toContain(path);
   });
@@ -38,18 +38,20 @@ describe('改到大家都依赖的东西：跑全量，写明是哪个文件', (
 
 describe('只改了插件：挑这个插件和依赖它的包', () => {
   test('单测跑插件和依赖它的应用（照依赖图一路往上）；端到端跑插件对应的几组加冒烟；lint 查同样的包', () => {
-    const selection = selectTests(changed('plugins/agents/src/client/models/tree.ts'), PACKAGES);
+    const selection = selectTests(
+      changed('plugins/agent-tree/src/client/models/tree.ts'),
+      PACKAGES,
+    );
     expect(selection).toEqual({
       isFull: false,
-      unitDirs: ['apps/desktop', 'apps/web', 'plugins/agents'],
+      unitDirs: ['apps/desktop', 'apps/web', 'plugins/agent-tree'],
       e2eTargets: [
-        'plugins/agents/e2e/',
         ...SMOKE_E2E,
         'tests/e2e/conversation-tree/',
         'tests/e2e/fake-agents-host.spec.ts',
       ].toSorted(),
-      lintTargets: ['apps/desktop', 'apps/web', 'plugins/agents'],
-      formatFiles: ['plugins/agents/src/client/models/tree.ts'],
+      lintTargets: ['apps/desktop', 'apps/web', 'plugins/agent-tree'],
+      formatFiles: ['plugins/agent-tree/src/client/models/tree.ts'],
     });
   });
 
@@ -89,7 +91,7 @@ describe('只改了文档或测试', () => {
   test('文档：不跑单测和端到端，lint 不查，格式照查', () => {
     const files = [
       'docs/specs/0098-affected-tests.md',
-      'plugins/agents/README.md',
+      'plugins/agent-tree/README.md',
       '.agents/skills/x/SKILL.md',
       'CLAUDE.md',
       'LICENSE',

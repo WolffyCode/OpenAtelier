@@ -3,7 +3,7 @@ import { composerControlView } from '@openatelier/ui';
 import { ModePicker } from './mode-picker.tsx';
 import { ModelPicker } from './model-picker.tsx';
 
-const PLUGIN_ID = 'openatelier.agents';
+const PLUGIN_ID = 'openatelier.chat';
 // 选择器在工具栏里排在最前面，第三方控件默认的 0 排在它们后面
 const ORDER = { model: -20, mode: -10 } as const;
 

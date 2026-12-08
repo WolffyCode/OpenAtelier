@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@openatelier/client-core": "workspace:*",
-    "@openatelier/plugin-agents": "workspace:*",
+    "@openatelier/plugin-agent-tree": "workspace:*",
+    "@openatelier/plugin-chat": "workspace:*",
     "@openatelier/plugin-chat-renderers": "workspace:*",
     "@openatelier/plugin-demo-backend": "workspace:*",
     "@openatelier/plugin-test-cards": "workspace:*",

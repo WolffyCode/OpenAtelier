@@ -22,8 +22,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-const CHAT = 'openatelier.agents/chat';
-const TREE = 'openatelier.agents/tree';
+const CHAT = 'openatelier.chat/chat';
+const TREE = 'openatelier.agent-tree/tree';
 const CARD_SIZE = { w: 14, h: 18 };
 const TREE_SIZE = { w: 6, h: 18 };
 const ENGINE_SERVICES = ['agents', 'workspaces'] as const;

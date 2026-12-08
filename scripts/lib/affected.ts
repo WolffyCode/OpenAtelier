@@ -36,13 +36,14 @@ const ALL_E2E = 'all';
 
 /** 插件对应哪几组端到端用例。表里没有的插件改了，端到端跑全量。 */
 const PLUGIN_E2E: ReadonlyMap<string, readonly string[]> = new Map([
+  ['plugins/agent-tree', ['tests/e2e/conversation-tree/', 'tests/e2e/fake-agents-host.spec.ts']],
   [
-    'plugins/agents',
-    ['tests/e2e/conversation-tree/', 'plugins/agents/e2e/', 'tests/e2e/fake-agents-host.spec.ts'],
+    'plugins/chat',
+    ['tests/e2e/conversation-tree/', 'plugins/chat/e2e/', 'tests/e2e/fake-agents-host.spec.ts'],
   ],
-  ['plugins/chat-renderers', ['plugins/agents/e2e/']],
+  ['plugins/chat-renderers', ['plugins/chat/e2e/']],
   // 对话卡的端到端起的是真引擎
-  ['plugins/engine', ['plugins/agents/e2e/']],
+  ['plugins/engine', ['plugins/chat/e2e/']],
   ['plugins/files', ['tests/e2e/file-tree/']],
   ['plugins/file-picker', ['tests/e2e/file-picker/']],
   ['plugins/settings', ['tests/e2e/settings/']],

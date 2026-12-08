@@ -1,15 +1,15 @@
 {
   "$schema": "../../packages/sdk/plugin.schema.json",
   "formatVersion": 1,
-  "id": "openatelier.agents",
+  "id": "openatelier.agent-tree",
   "version": "0.0.0",
   "name": {
-    "zh-CN": "对话",
-    "en": "Conversations"
+    "zh-CN": "对话树",
+    "en": "Conversation tree"
   },
   "description": {
-    "zh-CN": "对话树和对话卡：开对话、看回复、批准请求",
-    "en": "The conversation tree and chat cards"
+    "zh-CN": "按项目列出对话：新建、打开、归档",
+    "en": "Browse, open and archive conversations by project"
   },
   "icon": "messages-square",
   "engines": {
@@ -18,10 +18,7 @@
   "contributes": {
     "components": [
       {
-        "type": "openatelier.agents/tree"
-      },
-      {
-        "type": "openatelier.agents/chat"
+        "type": "openatelier.agent-tree/tree"
       }
     ]
   },

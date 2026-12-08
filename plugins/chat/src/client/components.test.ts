@@ -14,8 +14,7 @@ import {
   onlineConnection,
 } from './models/chat-test-services.ts';
 
-// 插件里还登记着对话树，按模型认出对话卡，不按在清单里的位置
-const chat = components.find((component) => component.model.type === chatModel.type);
+const [chat] = components;
 const PARAMS = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
 const REQUEST = { id: 'req-1', provider: 'claude', name: 'Bash', kind: 'tool' } as const;
 
@@ -31,13 +30,6 @@ async function startDraft() {
   });
   return { model, conversations };
 }
-
-describe('对话树打开对话', () => {
-  test('声明会打开核心定义的「对话」场景，出厂默认进同一张固定住的卡', () => {
-    const tree = components.find((component) => component.model.type !== chatModel.type);
-    expect(tree?.opens).toEqual({ [AGENT_SCENE]: { target: 'bound' } });
-  });
-});
 
 describe('对话卡的页签', () => {
   test('能接打开对话的场景，身份就是 { hostId, agentId }：同一个对话再打开时外壳认得出已经开着', async () => {

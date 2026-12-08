@@ -18,7 +18,7 @@ export const NO_IMAGES: UploadedImages = {};
 /** 选图片时只让选这几种：内部引擎能当图片交给模型的那四种位图。 */
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
 // 选择器按这个记「挑附件」上次停在哪，每台电脑分开记
-const PICK_ATTACHMENT_MEMORY_KEY = 'openatelier.agents/pick-attachment';
+const PICK_ATTACHMENT_MEMORY_KEY = 'openatelier.chat/pick-attachment';
 
 /** 挑附件、去掉附件、读图片。 */
 export const ATTACHMENT_COMMANDS = {

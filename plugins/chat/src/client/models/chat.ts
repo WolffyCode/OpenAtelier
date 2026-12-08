@@ -100,7 +100,7 @@ export interface ChatState {
 }
 
 // 选择器按它记「给新对话选目录」上次停在哪，每台电脑分开记
-const PICK_PLACE_MEMORY_KEY = 'openatelier.agents/pick-place';
+const PICK_PLACE_MEMORY_KEY = 'openatelier.chat/pick-place';
 
 const emptyOutput = z.object({});
 const requestRef = { requestId: z.string().min(1) };
@@ -594,7 +594,7 @@ function initialChatState(
  * 要全文的引用。对话数据、草稿都在共享的 `ctx.conversations` 里，这里只记「自己怎么看」。
  */
 export const chatModel = defineModel({
-  type: 'openatelier.agents/chat',
+  type: 'openatelier.chat/chat',
   params: paramsSchema,
   persisted: persistedSchema,
   persistedVersion: 1,
