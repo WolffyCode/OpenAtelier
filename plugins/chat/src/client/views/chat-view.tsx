@@ -119,8 +119,13 @@ function useCommands(model: ChatHandle, text: ChatText, forkFailure: ForkFailure
   };
   const copy = (copied: string) => {
     setActionError(null);
+    // 写成了什么都不动：拷贝可能排在一条后来没成的命令后面，那条的原因不能被抹掉（原来写剪贴板成了也不碰它）
     void model.dispatch('copyText', { text: copied }).then(
-      ({ failure }) => setActionError(failure === null ? null : copyFailureText(failure, text)),
+      ({ failure }) => {
+        if (failure !== null) {
+          setActionError(copyFailureText(failure, text));
+        }
+      },
       (error: unknown) => setActionError(errorText(error)),
     );
   };

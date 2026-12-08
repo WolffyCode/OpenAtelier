@@ -1566,6 +1566,32 @@ function CopyableItem(props: ChatItemViewProps): ReactNode {
 }
 
 describe('拷贝（需求 0124）', () => {
+  test('写剪贴板是拷贝命令里第一个 await：派发以后、下一个宏任务之前就写了，点击带来的激活还在', async () => {
+    const { model, clipboard } = await showChat(liveWith([userItem(1), replyItem(2)]));
+    // 先等前面排着的命令跑完，拷贝在空着的队列上派发
+    await model.dispatch('setExpanded', { key: 'seq:1', isExpanded: false });
+    const writesAtNextTask = new Promise<number>((resolve) => {
+      setTimeout(() => resolve(clipboard.writes.length), 0);
+    });
+    const copying = model.dispatch('copyText', { text: '回复' });
+    expect(await writesAtNextTask).toBe(1);
+    await copying;
+  });
+
+  test('拷贝成了不碰别的命令的报错：排在它前面、后来没成的命令的原因留着（需求 0124）', async () => {
+    const agent = agentOf({ status: 'running' });
+    const items = [userItem(1), replyItem(2, '改好了'), userItem(3)];
+    const { agents, clipboard } = await showChat(liveWith(items, { agent }), {
+      failures: { cancel: new Error('停不下来') },
+    });
+    const release = agents.hold('cancel');
+    await page.getByRole('button', { name: '停止' }).first().click();
+    await page.getByRole('button', { name: '复制', exact: true }).click();
+    release();
+    await expect.poll(() => clipboard.writes).toEqual(['改好了']);
+    await expect.element(page.getByText('停不下来')).toBeVisible();
+  });
+
   test('渲染器交来的拷贝也经模型写进剪贴板', async () => {
     const { clipboard } = await showChat(liveWith([userItem(1, '我发的那句'), replyItem(2)]), {
       itemView: CopyableItem,
