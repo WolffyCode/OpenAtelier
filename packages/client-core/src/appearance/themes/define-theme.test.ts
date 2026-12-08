@@ -44,7 +44,7 @@ describe('defineTheme（需求 0103）', () => {
     expect(() => defineTheme({ ...darkTheme, colors: withExtra })).toThrow('不认识的：sparkle');
   });
 
-  test('可以不给的令牌（提示色、数据图系列色）不给照样过；给了照常查写法（需求 0143）', () => {
+  test('可以不给的令牌（提示色、数据图系列色、装饰光）不给照样过；给了照常查写法（需求 0143、0149）', () => {
     const {
       info: _info,
       'chart-1': _chart1,
@@ -53,6 +53,10 @@ describe('defineTheme（需求 0103）', () => {
       'chart-4': _chart4,
       'chart-5': _chart5,
       'chart-6': _chart6,
+      'glow-1': _glow1,
+      'glow-2': _glow2,
+      'glow-3': _glow3,
+      'glow-spark': _glowSpark,
       ...older
     } = darkTheme.colors;
     expect(OPTIONAL_THEME_COLOR_NAMES.filter((name) => Object.hasOwn(older, name))).toEqual([]);

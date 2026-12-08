@@ -114,6 +114,11 @@ export const OPTIONAL_THEME_COLOR_NAMES = [
   'chart-4',
   'chart-5',
   'chart-6',
+  // 装饰光：空对话的光团、大标题的渐变、连线和输入框的光圈，绿、蓝、紫按 1～3 排；glow-spark 是光里最亮的那个点
+  'glow-1',
+  'glow-2',
+  'glow-3',
+  'glow-spark',
 ] as const;
 
 /** 可以不给的颜色令牌名，见 {@link OPTIONAL_THEME_COLOR_NAMES}。 */
