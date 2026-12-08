@@ -5,8 +5,8 @@ import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
+import { connectHost } from '@openatelier/testkit/e2e';
 import {
-  connectHost,
   dispatchPicker,
   HOST_START_TIMEOUT_MS,
   pickerState,

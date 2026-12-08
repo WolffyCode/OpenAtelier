@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { CARDS, WITHOUT_SCROLLING, WorkbenchPage } from '../canvas-shell/workbench-page.ts';
-import { connectHost, HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
+import { connectHost } from '@openatelier/testkit/e2e';
+import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
 import { readConfigFile } from './config-files.ts';
 import {
   BROKEN_PLUGIN,

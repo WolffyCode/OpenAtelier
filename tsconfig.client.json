@@ -17,5 +17,5 @@
     "tests/fixtures/plugins/*/src/client",
     "tests/fixtures/plugins/*/i18n"
   ],
-  "exclude": ["packages/testkit/src/node"]
+  "exclude": ["packages/testkit/src/node", "packages/testkit/src/e2e"]
 }

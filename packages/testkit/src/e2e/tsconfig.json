@@ -1,0 +1,5 @@
+{
+  "extends": "../../../../tsconfig.e2e.json",
+  "include": ["."],
+  "exclude": ["node_modules", "dist", "*.config.ts"]
+}
