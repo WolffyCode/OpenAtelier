@@ -29,7 +29,7 @@
 - [ ] A4：看文件的 `reveal` 入参写成 `{ target: 看文件的目标（hostId、path、name）, hints: 任意 JSON }`：外层和 `target` 都是严格的，`target` 多了字段、少了字段、写错了，外层多出字段都拒绝；`hints` 什么都收（`null`、`{ line: 3 }`、字符串），看文件的卡一项都不认、全部忽略，已经读完的照常重读一次，还在读不再读。验：`plugins/files/src/client/models/text-file.test.ts`。
 - [ ] A5：「最近打开的文件夹」存进插件状态：`src/shared/index.ts` 导出 `states`，其中 `recent-folders`（版本 1）；打开的文件夹读出名字时记进去，点 × 去掉；规矩不变（新的在前、同一个只留一条、最多 5 个）；不进页签的持久化。host 上落在 `state/openatelier.files/recent-folders.json`。验：`plugins/files/src/client/models/recent-folders.test.ts`（testkit 的 `createMemoryState`）；端到端「刷新页面后空卡还列着最近打开的」并读 host 数据目录里的这个文件。
 - [ ] A6：两个窗口共用最近打开：一个窗口里打开文件夹，另一个窗口里空着的目录树卡跟着列出来。验：端到端用两个浏览器上下文连同一台 host。
-- [ ] A7：⌘P 的「最近打开的文件」存进插件状态 `recent-files`（版本 1）：按打开的文件夹分开记，每个文件夹最多 20 个、新的在前、同一个文件只留一条；最多记 10 个文件夹，最近用过的在前。验：`plugins/files/src/client/models/recent-files.test.ts`；端到端「⌘P 打开一个文件、刷新页面后 ⌘P 空着时还列着它」。
+- [ ] A7：⌘P 的「最近打开的文件」存进插件状态 `recent-files`（版本 1）：按打开的文件夹分开记，每个文件夹最多 20 个、新的在前、同一个文件只留一条；最多记 10 个文件夹，最近在里面打开过文件的在前。**这是行为变化**：原来记在页面内存里、刷新就丢，现在存在本机 host 上，刷新页面、换窗口都还在（设计第 9.1 节「最近打开换 `ctx.state`」本来就包括它，主对话 2026-12-08 确认）。验：`plugins/files/src/client/models/recent-files.test.ts`（规矩、记进状态、写不进去照样打开）；端到端「⌘P 打开一个文件、刷新页面后 ⌘P 空着时还列着它」（`tests/e2e/file-tree/file-tree.spec.ts`）。
 - [ ] A8：写状态失败（没连上本机 host、host 没登记这份状态等）不弹未处理的错误：记一条警告日志，界面照旧；点 × 没去掉时那一项还在，可以再点。验：`recent-folders.test.ts`、`recent-files.test.ts` 用 `createMemoryState` 的 `failNextUpdate`。
 - [ ] A9：入口 `inject` 写全（加上 `open`、`filePicker`、`clipboard`、`state`）；`pnpm check:plugins` 对 `plugins/files` 没有违规；`scripts/plugins-baseline.json` 去掉目录树的三项（剪贴板 1、`inject-missing` 2），别的插件的项一个不动。验：`pnpm check:plugins`；基线文件的改动只有这三行。
 - [ ] A10：目录树原有的单测、端到端照样通过。验：`plugins/files` 的单测、`tests/e2e/file-tree/file-tree.spec.ts`（Chromium）。

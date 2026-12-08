@@ -1,7 +1,8 @@
 import type { FsFoundItem } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { activeTreesOf } from './active-trees.ts';
-import { recentFilesOf, withOpenedFile } from './recent-files.ts';
+import { recentFilesState } from '../../shared/index.ts';
+import { recentFilesIn } from './recent-files.ts';
 import { openFolder, openTree, ROOT, SRC } from './tree-testing.ts';
 
 const INDEX = `${SRC}/index.ts`;
@@ -39,34 +40,10 @@ describe('⌘P 搜哪张目录树卡', () => {
       target: { path: INDEX, name: 'index.ts' },
       placement: 'new-card',
     });
-    expect(recentFilesOf().of(ROOT)[0]?.path).toBe(INDEX);
+    expect(recentFilesIn(tree.state.get(recentFilesState), ROOT)[0]?.path).toBe(INDEX);
     const state = tree.model.getState();
     expect(state.expanded.has(SRC)).toBe(true);
     expect([...state.selection.selected]).toEqual([INDEX]);
     expect(state.pendingReveal).toBe(INDEX);
-  });
-});
-
-describe('最近打开的文件', () => {
-  test('在树里打开文件就记下，带着它从文件夹下面第一层起的每一段', async () => {
-    const tree = await openTree();
-    await openFolder(tree);
-    await tree.model.dispatch('setExpanded', { path: SRC, isExpanded: true });
-    await vi.waitFor(() =>
-      expect(tree.model.getState().rows.some((row) => row.key === INDEX)).toBe(true),
-    );
-    await tree.model.dispatch('openRow', { path: INDEX, placement: 'rule' });
-    expect(recentFilesOf().of(ROOT)[0]).toEqual(INDEX_FOUND);
-  });
-
-  test('新的在前、同一个文件只留一条、最多 20 条', () => {
-    const many = Array.from({ length: 25 }, (_unused, index) => ({
-      ...INDEX_FOUND,
-      path: `${ROOT}/f${String(index)}.ts`,
-    }));
-    const files = many.reduce<FsFoundItem[]>((list, file) => withOpenedFile(list, file), []);
-    expect(files).toHaveLength(20);
-    expect(files[0]?.path).toBe(`${ROOT}/f24.ts`);
-    expect(withOpenedFile(files, many[24] ?? INDEX_FOUND)).toHaveLength(20);
   });
 });

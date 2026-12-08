@@ -1,6 +1,6 @@
 // 目录树插件自己记的东西（需求 0115）：存在本机 host 的 state/openatelier.files/ 下，重开页面、换个窗口都还在。
 // 最多几条、怎么去重这些规矩归用它的模型（client/models/recent-folders.ts）
-import { defineState, z } from '@openatelier/sdk';
+import { defineState, fsFoundItemSchema, z } from '@openatelier/sdk';
 
 const recentFolderSchema = z.object({
   path: z.string().min(1),
@@ -19,5 +19,22 @@ export const recentFoldersState = defineState({
   schema: z.array(recentFolderSchema).default([]),
 });
 
+const recentFilesOfFolderSchema = z.object({
+  /** 打开的文件夹（目录树卡打开的那个）的路径。 */
+  root: z.string().min(1),
+  /** 在它里面最近打开的文件，新的在前；跟 ⌘P 找到的一项一个样子，命中位置是空的。 */
+  files: z.array(fsFoundItemSchema),
+});
+
+/** 一个文件夹里最近打开的文件。 */
+export type RecentFilesOfFolder = z.output<typeof recentFilesOfFolderSchema>;
+
+/** 最近打开的文件（需求 0092），按打开的文件夹分开记，最近用过的文件夹在前：⌘P 空着时列出来、有字时对上的排最前。 */
+export const recentFilesState = defineState({
+  name: 'recent-files',
+  version: 1,
+  schema: z.array(recentFilesOfFolderSchema).default([]),
+});
+
 /** 这个插件的状态；host 按它登记。 */
-export const states = [recentFoldersState];
+export const states = [recentFoldersState, recentFilesState];

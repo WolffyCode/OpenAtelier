@@ -6,14 +6,17 @@ import {
   type Context,
   type FsFoundItem,
   type HostId,
+  type StateDefinition,
+  type StateUpdater,
+  type z,
 } from '@openatelier/sdk';
 import { FolderReader } from './folder-reader.ts';
 import { activeTreesOf } from './active-trees.ts';
 import { FILE_SCENE } from './file-scene.ts';
 import { isHostOnline } from './host-online.ts';
-import { recentFoldersState, type RecentFolder } from '../../shared/index.ts';
+import { recentFilesState, recentFoldersState } from '../../shared/index.ts';
 import { withOpened, withoutFolder } from './recent-folders.ts';
-import { recentFilesOf } from './recent-files.ts';
+import { withOpenedIn } from './recent-files.ts';
 import type { Listing } from './tree-rows.ts';
 import { searchRowsOf, type TreeSearch } from './tree-search.ts';
 import { selectOnly } from './tree-selection.ts';
@@ -68,7 +71,7 @@ export class TreeStore {
       return;
     }
     const name = found.segments.at(-1)?.label ?? found.path;
-    recentFilesOf().remember(folder.path, found);
+    this.rememberFile(folder.path, found);
     this.reveal(found);
     await this.ctx.open.request({
       kind: FILE_SCENE,
@@ -215,17 +218,23 @@ export class TreeStore {
 
   /** 从「最近打开」里去掉一个文件夹；去不掉时那一项留着，能再点。 */
   forgetRecent(path: string): Promise<void> {
-    return this.updateRecents((current) => withoutFolder(current, path));
+    return this.updateRecents(recentFoldersState, (current) => withoutFolder(current, path));
+  }
+
+  /** 在 `root` 这个文件夹里打开了一个文件：记进最近打开的文件（⌘P 空着时列它们）。 */
+  rememberFile(root: string, file: FsFoundItem): void {
+    void this.updateRecents(recentFilesState, (current) => withOpenedIn(current, { root, file }));
   }
 
   // 记最近打开是顺带的事：写不进去（没连上本机 host 这类）不打断用户，记一条日志
-  private async updateRecents(
-    change: (current: readonly RecentFolder[]) => RecentFolder[],
+  private async updateRecents<Schema extends z.ZodType>(
+    definition: StateDefinition<Schema>,
+    change: StateUpdater<Schema>,
   ): Promise<void> {
     try {
-      await this.ctx.state.update(recentFoldersState, change);
+      await this.ctx.state.update(definition, change);
     } catch (error) {
-      this.ctx.logger(LOGGER_NAME).warn('最近打开的文件夹没记下', error);
+      this.ctx.logger(LOGGER_NAME).warn(`状态 ${definition.name} 没记下`, error);
     }
   }
 
@@ -248,7 +257,7 @@ export class TreeStore {
     this.putActive({ ...folder, name });
     if (folder.name === null) {
       const opened = { path, name, openedAt: new Date().toISOString() };
-      void this.updateRecents((current) => withOpened(current, opened));
+      void this.updateRecents(recentFoldersState, (current) => withOpened(current, opened));
     }
   }
 
