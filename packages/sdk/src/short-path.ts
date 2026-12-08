@@ -31,6 +31,9 @@ function restUnder(path: string, directory: string): string | null {
 /**
  * 路径在对话里的写法：对话目录里写相对路径（就是对话目录时写 `.`），不在对话目录里、在主目录下写 `~/…`，别处原样。
  * 相对路径、不认识的写法原样返回。完整路径由调用方自己留着，放进悬停提示。
+ *
+ * 只按字符串认，不碰文件系统：不认大小写、不解析 `..`、不跟符号链接，中间连着几个分隔符、`/` 和 `\` 混着用的不先规整
+ * （这几种都是认不出来、原样写）；`\` 在哪台 host 上都当分隔符，Mac 上名字里带 `\` 的（很少见）会被拆开、可能缩错。
  */
 export function shortPathOf(path: string, bases: PathBases): string {
   const inCwd = bases.cwd === null ? null : restUnder(path, bases.cwd);

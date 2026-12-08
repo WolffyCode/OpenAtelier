@@ -5,6 +5,7 @@ import {
   type Conversation,
   type PermissionRequest,
   type PickResult,
+  type Place,
 } from '@openatelier/sdk';
 import {
   createRecordingClipboard,
@@ -45,6 +46,8 @@ interface Setup {
   readonly failures?: Parameters<typeof createFakeAgents>[0]['failures'];
   readonly picked?: PickResult;
   readonly clipboard?: Clipboard;
+  /** 左栏的个人收藏；不给就是只有主目录。 */
+  readonly favorites?: readonly Place[];
 }
 
 const NOTES = workspaceSchema.parse({
@@ -73,7 +76,7 @@ async function startChat(setup: Setup = {}) {
     hosts: hosts.hosts,
     agents: agents.proxy,
     workspaces: createFakeWorkspaces([NOTES]),
-    fs: createFakeFs(),
+    fs: createFakeFs(setup.favorites),
     filePicker: filePicker.filePicker,
     open: createRecordingOpen().open,
     chatRenderers: createTestChatRenderers().registry,
@@ -314,6 +317,11 @@ describe('给新对话选别的目录', () => {
     const { model } = await startChat({ conversation: draftConversation() });
     await expect.poll(() => model.getState().sources.homePath).toBe(TEST_HOME);
     expect(sessionInfoOf(model.getState()).homePath).toBe(TEST_HOME);
+  });
+
+  test('个人收藏里没有主目录（Mac 侧栏可以不勾它）：主目录照样取到、交给渲染器（需求 0142）', async () => {
+    const { model } = await startChat({ conversation: draftConversation(), favorites: [] });
+    await expect.poll(() => sessionInfoOf(model.getState()).homePath).toBe(TEST_HOME);
   });
 });
 

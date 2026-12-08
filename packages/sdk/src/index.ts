@@ -309,11 +309,13 @@ export type {
 } from './shortcut-catalog.ts';
 export {
   defineTheme,
+  OPTIONAL_THEME_COLOR_NAMES,
   THEME_COLOR_NAMES,
   THEME_KINDS,
   THEME_SHADOW_NAMES,
   type ThemeColorName,
   type ThemeColors,
+  type ThemeColorsInput,
   type ThemeDefinition,
   type ThemeKind,
   type ThemeRegistry,
