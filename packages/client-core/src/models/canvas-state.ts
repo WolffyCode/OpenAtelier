@@ -94,7 +94,8 @@ export interface CanvasState {
   readonly maximizedCardId: CardId | null;
   /**
    * 这张画布上最近关掉的页签和卡，最后关的在最后，最多 {@link RECENTLY_CLOSED_LIMIT} 个（需求 0198）。
-   * 不持久化：跟浏览器的「重新打开关掉的标签」一样只管这一次打开；合并、拖出不算关。
+   * 不持久化：跟浏览器的「重新打开关掉的标签」一样只管这一次打开；合并、拖出不算关。它跟着画布模型，模型一重建就清空：
+   * 删了这张画布；这张画布被重新读，包括别的页面写了这张画布、本页面接管编辑。
    */
   readonly recentlyClosed: readonly ClosedItem[];
 }

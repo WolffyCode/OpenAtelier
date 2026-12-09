@@ -29,6 +29,7 @@ import {
   jumpRuleSchema,
   jumpRulesSchema,
   newTabSchema,
+  RECENTLY_CLOSED_LIMIT,
   TAB_ALIAS_MAX_LENGTH,
   worldRectSchema,
   type CanvasParams,
@@ -142,8 +143,7 @@ export const canvasModel = defineModel({
     reopenClosed: {
       input: nothing,
       output: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }).nullable(),
-      describe:
-        '把这张画布上最后关掉的页签或卡开回来（最近 20 个，倒着一个个开）：卡回到原来的位置、排在最上面；页签插回原来那张卡的原位置，那张卡也关了就按它原来的位置和大小开一张。输出开回来的卡和切到的页签，什么都没关过时是 null',
+      describe: `把这张画布上最后关掉的页签或卡开回来（最近 ${RECENTLY_CLOSED_LIMIT} 个，倒着一个个开）：卡回到原来的位置、排在最上面；页签插回原来那张卡的原位置，那张卡也关了就按它原来的位置和大小开一张。输出开回来的卡和切到的页签，什么都没关过时是 null`,
       visibility: 'public',
       risk: 'safe',
     },

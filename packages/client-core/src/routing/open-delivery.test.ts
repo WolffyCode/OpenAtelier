@@ -1,6 +1,6 @@
 import type { TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
-import { closeCard } from '../models/canvas-commands.ts';
+import { closeCard, reopenClosed } from '../models/canvas-commands.ts';
 import { cardPixelSize, rectsOverlap } from '../layout/world.ts';
 import { requireCard, type CanvasState, type JumpRule } from '../models/canvas-state.ts';
 import { openFromTab, type OpenFromTabInput } from './open-delivery.ts';
@@ -157,6 +157,29 @@ describe('选择已有', () => {
     const { state: next, output: ownOutput } = openFromTab(own, openInput({ title: 'a' }));
     expect(ownOutput.cardId).toBe(cardId('links'));
     expect(requireCard(next, cardId('links')).tabs).toHaveLength(2);
+  });
+
+  test('指定的卡关掉又用 ⇧⌘T 开回来：规则照旧指着它，接着开进这张卡（需求 0198）', () => {
+    const state = canvasOf([
+      {
+        name: 'links',
+        x: 0,
+        tabs: [{ name: 'links', jump: { [TEXT]: { target: 'existing', card: 'note' } } }],
+      },
+      { name: 'note', x: 400 },
+    ]);
+    const { state: reopened } = reopenClosed(closeCard(state, cardId('note')));
+    const { output } = openFromTab(reopened, openInput({ title: 'a' }));
+    expect(output).toMatchObject({
+      status: 'opened',
+      cardId: cardId('note'),
+      isNewCard: false,
+      isFallback: false,
+    });
+    expect(tabNamed(reopened, 'links').jump?.[TEXT]).toEqual({
+      target: 'existing',
+      cardId: cardId('note'),
+    });
   });
 
   test('指定的卡不在了：改成「新增后固定」单独一组并标自动改的，再新开一张固定住', () => {

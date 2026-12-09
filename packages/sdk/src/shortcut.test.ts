@@ -153,6 +153,38 @@ describe('外壳的快捷键', () => {
     expect(SHELL_SHORTCUTS.switchToLastCanvas).toMatchObject({ layer: 'global', keys: ['Meta+9'] });
   });
 
+  test('0198 的 13 条追加在最后：设置页按这个对象的先后列，原有各条的位置不变', () => {
+    const names = Object.keys(SHELL_SHORTCUTS);
+    const added = names.slice(names.indexOf('toggleFullScreen') + 1);
+    expect(added.slice(0, 13)).toEqual([
+      'closeCard',
+      'reopenClosed',
+      'nextTab',
+      'previousTab',
+      'switchToCanvas1',
+      'switchToCanvas2',
+      'switchToCanvas3',
+      'switchToCanvas4',
+      'switchToCanvas5',
+      'switchToCanvas6',
+      'switchToCanvas7',
+      'switchToCanvas8',
+      'switchToLastCanvas',
+    ]);
+    expect(names.slice(0, names.indexOf('toggleFullScreen') + 1)).toEqual([
+      'openSettings',
+      'searchSettings',
+      'newCardRight',
+      'newCardBelow',
+      'nextCard',
+      'previousCard',
+      'toggleMaximize',
+      'newTab',
+      'closeTab',
+      'toggleFullScreen',
+    ]);
+  });
+
   test('外壳的键互不重复：同一个键在两条上，有一条永远按不到', () => {
     const keys = Object.values(SHELL_SHORTCUTS).flatMap((shortcut) =>
       shortcut.keys.map((key) => resolveShortcut(key, 'mac')),

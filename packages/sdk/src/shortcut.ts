@@ -99,6 +99,11 @@ export const SHELL_SHORTCUTS = {
     layer: 'card',
     keys: ['Meta+W'],
   },
+  toggleFullScreen: {
+    title: { 'zh-CN': '全屏', en: 'Full screen' },
+    layer: 'global',
+    keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+  },
   closeCard: {
     title: { 'zh-CN': '关掉整张卡', en: 'Close the whole card' },
     layer: 'card',
@@ -133,11 +138,6 @@ export const SHELL_SHORTCUTS = {
     title: { 'zh-CN': '切到最后一张画布', en: 'Switch to the last canvas' },
     layer: 'global',
     keys: ['Meta+9'],
-  },
-  toggleFullScreen: {
-    title: { 'zh-CN': '全屏', en: 'Full screen' },
-    layer: 'global',
-    keys: ['Meta+Enter', 'Meta+Ctrl+F'],
   },
 } as const satisfies Record<string, ShellShortcutSpec>;
 

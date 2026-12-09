@@ -375,11 +375,10 @@ function reopenCard(state: CanvasState, card: Omit<CardState, 'z'>): CommandResu
   if (activeTab === undefined) {
     throw new Error(`关掉的卡 ${card.id} 里没有页签`);
   }
-  // 卡 id 照旧：别的页签「选择已有」、「新增后固定」指着它的规则又能用上；只有同 id 的卡已经在了才换新的
-  const isIdTaken = state.cards.some((each) => each.id === card.id);
-  const id = isIdTaken ? createCardId() : card.id;
-  const next = withNewCard(state, { id, rect: card.rect, tabs, activeTabId: activeTab.id });
-  return { state: uncoverCard(next, id), output: { cardId: id, tabId: activeTab.id } };
+  // 卡 id 照旧：别的页签「选择已有」、「新增后固定」指着它的规则又能用上。同 id 的卡不会还在画布上：
+  // 关的时候它就不在了，之后能让它回来的只有开回这一条记录
+  const next = withNewCard(state, { ...card, tabs, activeTabId: activeTab.id });
+  return { state: uncoverCard(next, card.id), output: { cardId: card.id, tabId: activeTab.id } };
 }
 
 function reopenTab(

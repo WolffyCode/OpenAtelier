@@ -918,16 +918,6 @@ describe('reopenClosed（需求 0198）', () => {
     expect(thrice.recentlyClosed).toEqual([]);
   });
 
-  test('同 id 的卡已经在画布上了就换个新 id 开，不撞', () => {
-    const note = card({ name: 'a', rect: A_RECT });
-    const closed = closeCard(canvas([note]), cardId('a'));
-    const occupied = { ...closed, cards: [card({ name: 'a', rect: B_RECT })] };
-    const { state, output } = reopenClosed(occupied);
-    expect(state.cards).toHaveLength(2);
-    expect(output?.cardId).not.toBe(cardId('a'));
-    expect(requireCard(state, output?.cardId ?? cardId('a')).rect).toEqual(A_RECT);
-  });
-
   test('别的卡放大着就还原，开回来的看得见', () => {
     const cards = [card({ name: 'a', rect: A_RECT }), card({ name: 'b', rect: B_RECT })];
     const closed = closeCard(canvas(cards, { maximized: 'b' }), cardId('a'));

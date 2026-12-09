@@ -459,10 +459,11 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
     await expect.poll(activeCanvas).toBe(first);
     await userEvent.keyboard('{Meta>}9{/Meta}');
     await expect.poll(activeCanvas).toBe(third);
-    await userEvent.keyboard('{Meta>}5{/Meta}');
-    expect(activeCanvas()).toBe(third);
     await userEvent.keyboard('{Meta>}2{/Meta}');
     await expect.poll(activeCanvas).toBe(second);
+    // 停在第二张再按 ⌘5：没有第五张就不动，不会夹到最后一张
+    await userEvent.keyboard('{Meta>}5{/Meta}');
+    expect(activeCanvas()).toBe(second);
     runtime.settings.toggle();
     await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
     const isIntercepted = dispatchMetaD({ key: '1', code: 'Digit1' });
