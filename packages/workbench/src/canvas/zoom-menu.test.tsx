@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   activeCanvasOf,
@@ -10,8 +10,24 @@ import {
 } from '../testing.tsx';
 
 const CARD = { x: 40, y: 40, w: 300, h: 240 };
-const zoomButton = page.getByRole('button', { name: /^缩放 \d+%$/u });
+const island = page.getByRole('toolbar', { name: '浮岛' });
+const zoomButton = island.getByRole('button', { name: /^\d+%$/u });
 const zoomMenu = page.getByRole('menu', { name: '缩放' });
+const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
+// 从浮岛弹出的东西离浮岛 6（island-geometry.ts）
+const POPOVER_GAP = 6;
+
+afterEach(() => {
+  localStorage.removeItem(PLACEMENT_KEY);
+});
+
+/** 等菜单弹出的动画播完，再量它的位置。 */
+async function settledMenu(): Promise<DOMRect> {
+  await expect.element(zoomMenu).toBeVisible();
+  const menu = zoomMenu.element();
+  await Promise.all(menu.getAnimations().map((animation) => animation.finished));
+  return menu.getBoundingClientRect();
+}
 
 /** 画布区正中那一点在世界里是哪儿：按键、菜单的缩放以它为中心。 */
 function worldAtAreaCenter(): { x: number; y: number } {
@@ -80,11 +96,11 @@ describe('⌘= ⌘- ⌘0 缩放画布（需求 0189）', () => {
   });
 });
 
-describe('状态栏的缩放菜单（需求 0189）', () => {
+describe('浮岛上的缩放菜单（需求 0189、0195）', () => {
   test('按钮上写此刻的缩放比例；点开有缩放到 100%、放大、缩小，右边写快捷键；点了照做', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, CARD);
-    await expect.element(zoomButton).toHaveTextContent('缩放 100%');
+    await expect.element(zoomButton).toHaveTextContent('100%');
     await userEvent.click(zoomButton);
     await expect.element(zoomMenu).toBeVisible();
     const rows = zoomMenu
@@ -94,9 +110,26 @@ describe('状态栏的缩放菜单（需求 0189）', () => {
     expect(rows).toEqual(['缩放到 100%⌘0', '放大⌘=', '缩小⌘-']);
     await userEvent.click(page.getByRole('menuitem', { name: /^缩小/u }));
     expect(cameraOnScreen().zoom).toBe(0.75);
-    await expect.element(zoomButton).toHaveTextContent('缩放 75%');
+    await expect.element(zoomButton).toHaveTextContent('75%');
     await userEvent.click(zoomButton);
     await userEvent.click(page.getByRole('menuitem', { name: /^缩放到 100%/u }));
     expect(cameraOnScreen().zoom).toBe(1);
+  });
+
+  test('浮岛在下边：菜单往上弹，不压住浮岛', async () => {
+    await renderWorkbench();
+    await userEvent.click(zoomButton);
+    const menuBox = await settledMenu();
+    const islandBox = island.element().getBoundingClientRect();
+    expect(menuBox.bottom).toBeCloseTo(islandBox.top - POPOVER_GAP, 0);
+  });
+
+  test('浮岛在上边：菜单往下弹，不压住浮岛', async () => {
+    localStorage.setItem(PLACEMENT_KEY, JSON.stringify({ edge: 'top', ratio: 0.5 }));
+    await renderWorkbench();
+    await userEvent.click(zoomButton);
+    const menuBox = await settledMenu();
+    const islandBox = island.element().getBoundingClientRect();
+    expect(menuBox.top).toBeCloseTo(islandBox.bottom + POPOVER_GAP, 0);
   });
 });

@@ -42,7 +42,7 @@ describe('浮岛上的画布按钮（需求 0196）', () => {
     expect(tile?.getAttribute('data-current')).toBe('true');
     await expect.poll(() => tile && getComputedStyle(tile).backgroundColor).toBe(PROJECT_RGB);
     expect(page.getByRole('navigation', { name: '画布列表' }).elements()).toEqual([]);
-    expect(labelsOf(island.getByRole('button').elements())).toEqual(['画布列表', '设置']);
+    expect(labelsOf(island.getByRole('button').elements())).toEqual(['画布列表', '100%', '设置']);
   });
 
   test('点开画布列表：从浮岛往画布里面弹（浮岛在右下就往上、右边跟浮岛对齐），长出来有动画；再点一次收起', async () => {

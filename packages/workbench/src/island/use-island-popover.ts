@@ -1,12 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { IslandEdge } from './island-geometry.ts';
 import { playIslandPopover } from './island-motion.ts';
-
-/** 量好大小以后弹出的东西的左上角放在哪：浮岛那边按它的位置算好（`islandPopoverPlacement`）。 */
-export type PlacePopover = (size: { readonly width: number; readonly height: number }) => {
-  readonly left: number;
-  readonly top: number;
-};
+import type { PlacePopover } from './place-from-island.ts';
 
 /** 弹出的东西摆在哪：`undefined` 是还没量好。 */
 type PopoverPosition = { readonly left: number; readonly top: number } | undefined;

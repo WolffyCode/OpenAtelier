@@ -2,8 +2,8 @@ import type { CanvasId } from '@openatelier/sdk';
 import { useCallback, useState, type ReactNode, type RefObject } from 'react';
 import { CanvasList } from '../canvases/canvas-list.tsx';
 import { OpenCanvasEditor } from '../canvases/open-canvas-editor.tsx';
-import { islandPopoverPlacement, type IslandBox, type IslandEdge } from './island-geometry.ts';
-import type { PlacePopover } from './use-island-popover.ts';
+import type { IslandEdge } from './island-geometry.ts';
+import { placeFromIsland } from './place-from-island.ts';
 
 /** 从浮岛弹出的面板：画布列表，或者给一张画布起名换图标的面板。同一时间只有一个。 */
 type IslandPanel =
@@ -46,35 +46,6 @@ export function useIslandPanels(): IslandPanels {
     setPanel({ kind: 'editor', canvasId, isNew });
   }, []);
   return { panel, isClosing, toggleList, openEditor, close, closeNow, handleExited: closeNow };
-}
-
-function boxOf(element: Element): IslandBox {
-  const { x, y, width, height } = element.getBoundingClientRect();
-  return { x, y, width, height };
-}
-
-/**
- * 从浮岛上 `anchor` 那个按钮弹出的东西放在哪：往画布里面弹、跟浮岛同侧对齐（`islandPopoverPlacement`）。
- * 弹出时才量浮岛和按钮的框；它们不在了就放在窗口左上角。
- */
-function placeFromIsland(
-  bar: RefObject<HTMLElement | null>,
-  anchor: RefObject<HTMLElement | null>,
-  edge: IslandEdge,
-): PlacePopover {
-  return (popup) => {
-    if (bar.current === null || anchor.current === null) {
-      return { left: 0, top: 0 };
-    }
-    const { x, y } = islandPopoverPlacement({
-      edge,
-      island: boxOf(bar.current),
-      anchor: boxOf(anchor.current),
-      popup,
-      screen: { width: window.innerWidth, height: window.innerHeight },
-    });
-    return { left: x, top: y };
-  };
 }
 
 /** 画出浮岛上开着的面板，从画布按钮那里弹出。 */
