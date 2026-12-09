@@ -62,8 +62,10 @@ test('⌘W 由页面截下，窗口还在', async () => {
 
 test('⌘, 打开设置；设置开着时 ⌘W 由页面截下，窗口还在、设置还在（需求 0048）', async () => {
   const { app, window } = await desktop.launch();
-  // 设置开着时页面上还有一个列页签的导航；窄条排在前面，设置是它最下面那个按钮
-  const settings = window.getByRole('navigation').first().getByRole('button').last();
+  // 设置的入口是浮岛最右边的齿轮（需求 0196）
+  const settings = window
+    .getByRole('toolbar', { name: '浮岛' })
+    .getByRole('button', { name: '设置', exact: true });
   const receivedKeys = await recordKeys(window);
   await press(app, { keyCode: ',', modifiers: ['meta'] });
   await expect(settings).toHaveAttribute('aria-current', 'true');
