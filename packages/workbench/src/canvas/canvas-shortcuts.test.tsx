@@ -6,7 +6,7 @@ import {
   type WorldRect,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
@@ -19,6 +19,7 @@ import {
   placeCard,
   renderWorkbench,
   TEST_GRID,
+  testNote,
 } from '../testing.tsx';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import { shortcutPopupProps } from '@openatelier/ui';
@@ -27,6 +28,9 @@ const LEFT: WorldRect = { x: 12, y: 12, w: 228, h: 308 };
 const NEXT_TO_LEFT: WorldRect = { x: 252, y: 12, w: 228, h: 308 };
 const BLANK_PX = cardPixelSize({ w: 8, h: 8 }, { w: TEST_GRID.colPx, h: TEST_GRID.rowPx });
 const META_D = '{Meta>}d{/Meta}';
+const META_SHIFT_W = '{Meta>}{Shift>}w{/Shift}{/Meta}';
+const META_SHIFT_T = '{Meta>}{Shift>}t{/Shift}{/Meta}';
+const NOTE_TAB = { kind: 'content', component: testNote.cardType.component, params: {} } as const;
 
 function cardIdsOf(runtime: WorkbenchRuntime): CardId[] {
   return activeCanvasOf(runtime)
@@ -358,5 +362,109 @@ describe('插件登记的全局快捷键（需求 0089）', () => {
     await unregister();
     await userEvent.keyboard('{Meta>}o{/Meta}');
     expect(presses).toHaveLength(1);
+  });
+});
+
+/** 在卡里再加一个便签页签，返回它的 id。 */
+async function addNoteTab(runtime: WorkbenchRuntime, cardId: CardId): Promise<TabId> {
+  const { tabId } = await activeCanvasOf(runtime).dispatch('addTab', { cardId, tab: NOTE_TAB });
+  return tabId;
+}
+
+/** 卡里的第一个页签，并把它设成当前页签。 */
+async function activateFirstTab(runtime: WorkbenchRuntime, cardId: CardId): Promise<TabId> {
+  const [first] = cardStateOf(runtime, cardId).tabs;
+  if (first === undefined) {
+    throw new Error(`卡 ${cardId} 里没有页签`);
+  }
+  await activeCanvasOf(runtime).dispatch('activateTab', { tabId: first.id });
+  return first.id;
+}
+
+function canvasIdsOf(runtime: WorkbenchRuntime): CanvasId[] {
+  return runtime.canvasList.getState().canvases.map((canvas) => canvas.id);
+}
+
+describe('外壳的快捷键：重开、关整张卡、切页签、切画布（需求 0198）', () => {
+  test('⇧⌘W 关掉整张焦点卡；⇧⌘T 把它开回原来的位置，排在最上面，镜头和焦点都给它', async () => {
+    const { runtime } = await renderWorkbench();
+    const left = await placeCard(runtime, LEFT);
+    const right = await placeCard(runtime, NEXT_TO_LEFT);
+    await addNoteTab(runtime, left);
+    await focus(left);
+    await userEvent.keyboard(META_SHIFT_W);
+    await expect.poll(() => cardIdsOf(runtime)).toEqual([right]);
+    await userEvent.keyboard(META_SHIFT_T);
+    await expect.poll(() => cardIdsOf(runtime)).toContain(left);
+    expect(cardStateOf(runtime, left).rect).toEqual(LEFT);
+    expect(cardStateOf(runtime, left).tabs).toHaveLength(2);
+    expect(cardStateOf(runtime, left).z).toBeGreaterThan(cardStateOf(runtime, right).z);
+    await expect.poll(() => isFocused(left)).toBe(true);
+  });
+
+  test('⌘W 关掉的页签，⇧⌘T 插回原来那张卡的原位置并切过去；连按倒着一个个开回来', async () => {
+    const { runtime } = await renderWorkbench();
+    const left = await placeCard(runtime, LEFT);
+    await addNoteTab(runtime, left);
+    await addNoteTab(runtime, left);
+    await activateFirstTab(runtime, left);
+    await focus(left);
+    await userEvent.keyboard('{Meta>}w{/Meta}');
+    await expect.poll(() => cardStateOf(runtime, left).tabs).toHaveLength(2);
+    await userEvent.keyboard('{Meta>}w{/Meta}');
+    await expect.poll(() => cardStateOf(runtime, left).tabs).toHaveLength(1);
+    const survivor = cardStateOf(runtime, left).tabs[0]?.id;
+    await userEvent.keyboard(META_SHIFT_T);
+    await expect.poll(() => cardStateOf(runtime, left).tabs).toHaveLength(2);
+    expect(cardStateOf(runtime, left).tabs[0]?.id).not.toBe(survivor);
+    expect(cardStateOf(runtime, left).activeTabId).toBe(cardStateOf(runtime, left).tabs[0]?.id);
+    await userEvent.keyboard(META_SHIFT_T);
+    await expect.poll(() => cardStateOf(runtime, left).tabs).toHaveLength(3);
+    await userEvent.keyboard(META_SHIFT_T);
+    expect(cardStateOf(runtime, left).tabs).toHaveLength(3);
+  });
+
+  test('没有焦点卡时 ⇧⌘W 不做事', async () => {
+    const { runtime } = await renderWorkbench();
+    const left = await placeCard(runtime, LEFT);
+    await userEvent.keyboard(META_SHIFT_W);
+    expect(cardIdsOf(runtime)).toEqual([left]);
+  });
+
+  test('⌃Tab、⌃⇧Tab 在焦点卡的页签里转圈，到头了绕回来；光标在文字框里也能切', async () => {
+    const { runtime } = await renderWorkbench();
+    const left = await placeCard(runtime, LEFT);
+    const second = await addNoteTab(runtime, left);
+    const third = await addNoteTab(runtime, left);
+    const first = await activateFirstTab(runtime, left);
+    await focus(left);
+    const activeTab = (): TabId => cardStateOf(runtime, left).activeTabId;
+    await userEvent.keyboard('{Control>}{Tab}{/Control}');
+    await expect.poll(activeTab).toBe(second);
+    await userEvent.keyboard('{Control>}{Tab}{/Control}');
+    await expect.poll(activeTab).toBe(third);
+    await userEvent.keyboard('{Control>}{Tab}{/Control}');
+    await expect.poll(activeTab).toBe(first);
+    await userEvent.keyboard('{Control>}{Shift>}{Tab}{/Shift}{/Control}');
+    await expect.poll(activeTab).toBe(third);
+  });
+
+  test('⌘1…⌘8 切到第几张画布，⌘9 最后一张，没有那一张不做事；设置开着时先关设置再切', async () => {
+    const { runtime } = await renderWorkbench();
+    await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+    await runtime.canvasList.dispatch('createCanvas', { name: '第三张', icon: 'code' });
+    const [first, second, third] = canvasIdsOf(runtime);
+    const activeCanvas = (): CanvasId | null => runtime.canvasList.getState().activeCanvasId;
+    await userEvent.keyboard('{Meta>}1{/Meta}');
+    await expect.poll(activeCanvas).toBe(first);
+    await userEvent.keyboard('{Meta>}9{/Meta}');
+    await expect.poll(activeCanvas).toBe(third);
+    await userEvent.keyboard('{Meta>}5{/Meta}');
+    expect(activeCanvas()).toBe(third);
+    runtime.settings.toggle();
+    expect(runtime.settings.getState().isOpen).toBe(true);
+    await userEvent.keyboard('{Meta>}2{/Meta}');
+    await expect.poll(activeCanvas).toBe(second);
+    expect(runtime.settings.getState().isOpen).toBe(false);
   });
 });

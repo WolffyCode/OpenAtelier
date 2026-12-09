@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn } from '../drag/card-element.ts';
+import type { CanvasSwitchShortcut } from '../shortcuts/canvas-switch.ts';
 import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useUiStore, type UiState } from '../ui-store.ts';
@@ -18,10 +19,11 @@ import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { revealCard } from './reveal-card.ts';
 
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
+// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
+// 切画布设置开着时也能按，在工作台最外层（需求 0198）
 type CanvasShortcut = Exclude<
   ShellShortcut,
-  'toggleFullScreen' | 'openSettings' | 'searchSettings'
+  'toggleFullScreen' | 'openSettings' | 'searchSettings' | CanvasSwitchShortcut
 >;
 
 // ⌘] ⌘[ 按位置换焦点：左边差不多齐（这么多像素以内）的算同一列（设计第 3.6 节）
@@ -148,6 +150,39 @@ function closeActiveTab(context: ShortcutContext, focused: CardState | undefined
   }
 }
 
+/** ⇧⌘W：关掉整张焦点卡，跟点标题栏的 × 一样（有联动的、有未保存的先确认，需求 0198）。 */
+function closeFocusedCard(context: ShortcutContext, focused: CardState | undefined): void {
+  if (focused !== undefined) {
+    context.actions.closeCard(focused);
+  }
+}
+
+/**
+ * ⌃Tab、⌃⇧Tab：在焦点卡的页签里转圈，到头了绕回来（需求 0198）。键盘焦点挪到这张卡上：原来在旧页签的内容里，
+ * 旧页签藏起来以后焦点就丢了，新页签自己的快捷键也接不到。
+ */
+function cycleTab(context: ShortcutContext, focused: CardState | undefined, step: number): void {
+  const hasOtherTabs = focused !== undefined && focused.tabs.length > 1;
+  if (!hasOtherTabs) {
+    return;
+  }
+  const current = focused.tabs.findIndex((tab) => tab.id === focused.activeTabId);
+  // at() 认负数：往前越过第一个就绕到最后一个
+  const next = focused.tabs.at((current + step) % focused.tabs.length);
+  if (next !== undefined) {
+    context.actions.activateTab(next);
+    focusWhenDrawn(context.environment, focused.id, FOCUS_WAIT_FRAMES);
+  }
+}
+
+/** ⇧⌘T：开回这张画布上最后关掉的页签或卡，镜头挪过去、焦点给它（需求 0198）；什么都没关过就不做事。 */
+async function reopenLastClosed(context: ShortcutContext): Promise<void> {
+  const reopened = await context.environment.canvas.dispatch('reopenClosed', undefined);
+  if (reopened !== null) {
+    revealAndFocus(context, reopened.cardId);
+  }
+}
+
 type ShortcutAction = (context: ShortcutContext, focused: CardState | undefined) => void;
 
 const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
@@ -160,6 +195,10 @@ const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
   previousCard: (context, focused) => focusNeighbor(context, focused, -1),
   newTab: addBlankTab,
   closeTab: closeActiveTab,
+  closeCard: closeFocusedCard,
+  reopenClosed: (context) => context.actions.run(reopenLastClosed(context)),
+  nextTab: (context, focused) => cycleTab(context, focused, 1),
+  previousTab: (context, focused) => cycleTab(context, focused, -1),
 };
 
 /** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
@@ -171,6 +210,10 @@ export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'previousCard',
   'newTab',
   'closeTab',
+  'closeCard',
+  'reopenClosed',
+  'nextTab',
+  'previousTab',
 ];
 
 /** 外壳的一层：焦点卡那一层或者全局那一层的快捷键，作用在 `focused` 上。 */
