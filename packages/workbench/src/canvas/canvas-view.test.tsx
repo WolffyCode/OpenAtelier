@@ -16,6 +16,7 @@ import {
   renderWorkbench,
   TEST_GRID,
   testWorkbenchOptions,
+  waitForNextWheelGesture,
 } from '../testing.tsx';
 
 const TEST_CELL = { w: TEST_GRID.colPx, h: TEST_GRID.rowPx };
@@ -24,8 +25,6 @@ const EMPTY_HINT = '画布上还没有卡片：在空白处点右键新增';
 const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
 const cards = page.getByRole('group', { name: '这张卡' });
 const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-// 滚轮的一下手势是 220 毫秒以内（canvas-wheel.ts），隔开这么久才算下一下
-const NEXT_GESTURE_MS = 300;
 
 function fireWheel(target: Element, init: WheelEventInit): WheelEvent {
   const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
@@ -205,7 +204,7 @@ describe('平移和滚轮（需求 0186）', () => {
     expect(onContent.defaultPrevented).toBe(false);
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     // 一下手势里主人不换：等这一下过去（事件间隔超过 220 毫秒）再滚标题栏，才算新的一下
-    await new Promise((resolve) => setTimeout(resolve, NEXT_GESTURE_MS));
+    await waitForNextWheelGesture();
     const onHeader = fireWheel(headerOf(cardId), { deltaY: 80 });
     expect(onHeader.defaultPrevented).toBe(true);
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 80 });

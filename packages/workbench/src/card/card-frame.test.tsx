@@ -22,6 +22,7 @@ import {
   placeCard,
   renderWorkbench,
   TEST_GRID,
+  waitForNextWheelGesture,
 } from '../testing.tsx';
 import styles from './card.module.css';
 
@@ -383,7 +384,7 @@ describe('窄卡的标题栏', () => {
     await expect.poll(() => isTabInView(cardId, 0)).toBe(true);
   });
 
-  test('选中的卡、页签条放不下：滚轮只横着滚页签条，滚到头了停住，画布不动（需求 0073）', async () => {
+  test('选中的卡、页签条放不下：滚轮只横着滚页签条，滚到头了停住，画布不动（需求 0073）；按着 Shift 是横着平移画布（需求 0082）', async () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
     await selectCard(cardId);
@@ -398,6 +399,19 @@ describe('窄卡的标题栏', () => {
     strip.dispatchEvent(pastTheEnd);
     expect(pastTheEnd.defaultPrevented).toBe(true);
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
+    // 新的一下按着 Shift 归画布：横着平移，页签条不动（需求 0082）
+    await waitForNextWheelGesture();
+    const stripBefore = strip.scrollLeft;
+    strip.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: TEST_GRID.colPx,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await expect.poll(() => cameraOnScreen().x).toBe(TEST_GRID.colPx);
+    expect(strip.scrollLeft).toBe(stripBefore);
   });
 
   test('没选中的卡的页签条上滚轮是平移画布，页签条不动；⌃ + 滚轮在页签条上照样缩放画布', async () => {

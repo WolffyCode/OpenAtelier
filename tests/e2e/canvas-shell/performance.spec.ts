@@ -101,7 +101,8 @@ async function measureResize(page: Page, workbench: WorkbenchPage, cardId: strin
 async function measurePan(workbench: WorkbenchPage, at: { x: number; y: number }) {
   const { page } = workbench;
   await page.mouse.move(at.x, at.y);
-  let pannedX = 0;
+  const startX = (await workbench.camera()).x;
+  let pannedX = startX;
   const intervals = await measureFrames(page, async (frame) => {
     const direction = directionOf(frame);
     await page.mouse.wheel(PAN_STEP_PX.x * direction, PAN_STEP_PX.y * direction);
@@ -110,7 +111,7 @@ async function measurePan(workbench: WorkbenchPage, at: { x: number; y: number }
       pannedX = (await workbench.camera()).x;
     }
   });
-  expect(pannedX, '平移量帧率时镜头没动').not.toBe(0);
+  expect(pannedX, '平移量帧率时镜头没动').not.toBe(startX);
   return summarize(intervals);
 }
 

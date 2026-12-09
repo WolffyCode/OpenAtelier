@@ -37,11 +37,10 @@ export interface WheelSituation {
 
 /**
  * 指针在不在选中的那张卡能滚的地方：内容里，或者放不下的页签条上（需求 0073）。标题栏别的地方不算，没东西可滚。
+ * 页签条上按着 Shift 不算：Shift + 滚轮横着平移画布（需求 0082）；内容里按着 Shift 照旧是内容横滚。
  */
-function isOnSelectedScrollable(
-  target: EventTarget | null,
-  selectedCardId: CardId | null,
-): boolean {
+function isOnSelectedScrollable(event: WheelEvent, selectedCardId: CardId | null): boolean {
+  const { target } = event;
   if (
     selectedCardId === null ||
     !(target instanceof Element) ||
@@ -49,7 +48,10 @@ function isOnSelectedScrollable(
   ) {
     return false;
   }
-  return target.closest(CARD_BODY_SELECTOR) !== null || isOnOverflowingTabStrip(target);
+  if (target.closest(CARD_BODY_SELECTOR) !== null) {
+    return true;
+  }
+  return !event.shiftKey && isOnOverflowingTabStrip(target);
 }
 
 /** 不看手势锁时，这一下滚轮归谁。 */
@@ -63,7 +65,7 @@ function wheelOwnerOf(event: WheelEvent, situation: WheelSituation): CanvasWheel
   if (isPointerDragging()) {
     return 'pan';
   }
-  return isOnSelectedScrollable(event.target, situation.selectedCardId) ? 'content' : 'pan';
+  return isOnSelectedScrollable(event, situation.selectedCardId) ? 'content' : 'pan';
 }
 
 function pixelsPerDelta(deltaMode: number, pageHeight: number): number {
