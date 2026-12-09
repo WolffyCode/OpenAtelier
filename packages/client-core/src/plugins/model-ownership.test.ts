@@ -103,7 +103,7 @@ describe('模型归属（0109）', () => {
     if (canvasId === null) {
       throw new Error('没有画布');
     }
-    const created = await runtime.createBlankCard({ canvasId, at: { col: 0, row: 0 }, viewCol: 0 });
+    const created = await runtime.createBlankCard({ canvasId, at: { x: 0, y: 0 } });
     await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId: COMPONENT });
     await runtime.settings.open(`${PLUGIN}/settings`);
     const outcome = root.overlays.open(overlay, {});

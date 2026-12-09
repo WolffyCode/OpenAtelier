@@ -11,6 +11,7 @@ import type {
 } from '@openatelier/sdk';
 import type { Fiber } from 'cordis';
 import { fiberChain } from '../fiber-chain.ts';
+import type { CanvasView } from '../layout/world.ts';
 import type { canvasModel } from '../models/canvas-model.ts';
 import { contentTabSchema, requireContentTab, type CanvasState } from '../models/canvas-state.ts';
 import type { ModelInstance, ModelInstanceOf } from '../models/model-instance.ts';
@@ -49,8 +50,8 @@ export interface OpenRouterHost {
   tabOfFiber(fiber: Fiber): TabSource | undefined;
   canvas(canvasId: CanvasId): ModelInstanceOf<typeof canvasModel> | undefined;
   tabContent(tabId: TabId): TabContent | undefined;
-  /** 这张画布的视口此刻看到的第一列：模型里记的滚动位置落后一拍。 */
-  viewColOf(canvasId: CanvasId): number;
+  /** 这张画布此刻看到的样子：新开的卡在眼前找空位、格子换像素（模型里记的镜头落后一拍）。 */
+  viewOf(canvasId: CanvasId): CanvasView;
   /** 等页签的模型建好；建不起来、页签没了时得到 `undefined`。 */
   whenTabReady(tabId: TabId): Promise<ModelInstance | undefined>;
   /** 这个页面现在是不是只读（需求 0004）：只读时打开请求直接被拒。 */
@@ -110,7 +111,7 @@ export class OpenRouter {
       size: this.newCardSizeOf(acceptor),
       showingTabIds: this.locationsShowing(canvas.getState(), request).map(({ tabId }) => tabId),
       placement: request.placement,
-      viewCol: this.host.viewColOf(source.canvasId),
+      view: this.host.viewOf(source.canvasId),
     });
     this.emit({ ...about, ...delivery });
     // 等接收页签的模型建好再回：调用方拿到结果就能放手交给它的东西（比如刚建的对话草稿），对方已经接住了。

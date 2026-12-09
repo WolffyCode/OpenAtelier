@@ -33,11 +33,11 @@ const UNTOUCHED: JumpHolder = { id: tabId('links') };
 
 /** 两张链接卡 links、other（各一个同名的链接页签），一张只接东西的 viewer，两张空着的目标卡 companion、agent。 */
 const TWO_LINK_TABS = canvasOf([
-  { name: 'links', col: 0 },
-  { name: 'other', col: 10 },
-  { name: 'viewer', col: 20, tabs: [{ name: 'viewer', component: VIEWER }] },
-  { name: 'companion', col: 30, tabs: [{ name: 'c1', component: VIEWER }] },
-  { name: 'agent', col: 40, tabs: [{ name: 'a1', component: VIEWER }] },
+  { name: 'links', x: 0 },
+  { name: 'other', x: 500 },
+  { name: 'viewer', x: 1000, tabs: [{ name: 'viewer', component: VIEWER }] },
+  { name: 'companion', x: 1500, tabs: [{ name: 'c1', component: VIEWER }] },
+  { name: 'agent', x: 2000, tabs: [{ name: 'a1', component: VIEWER }] },
 ]);
 
 function groupIn(state: CanvasState, tab: string, kind: string): string | undefined {
@@ -96,12 +96,12 @@ describe('取规则', () => {
 
   test('组固定住的卡在画布上：卡被关掉了就当没有', () => {
     const group = factoryGroupOf('links', TEXT);
-    const state = canvasOf([{ name: 'links', col: 0 }], { [group]: 'companion' });
+    const state = canvasOf([{ name: 'links', x: 0 }], { [group]: 'companion' });
     expect(groupCardOf(state, group)).toBeUndefined();
     const withCompanion = canvasOf(
       [
-        { name: 'links', col: 0 },
-        { name: 'companion', col: 10, tabs: [{ name: 'c1', component: VIEWER }] },
+        { name: 'links', x: 0 },
+        { name: 'companion', x: 500, tabs: [{ name: 'c1', component: VIEWER }] },
       ],
       { [group]: 'companion' },
     );
@@ -138,7 +138,7 @@ describe('画布上的功能（需求 0150）', () => {
       [
         {
           name: 'links',
-          col: 0,
+          x: 0,
           tabs: [
             {
               name: 'links',
@@ -152,11 +152,11 @@ describe('画布上的功能（需求 0150）', () => {
         },
         {
           name: 'other',
-          col: 10,
+          x: 500,
           tabs: [{ name: 'other', jump: { [AGENT]: { target: 'bound', group: shared } } }],
         },
-        { name: 'companion', col: 20, tabs: [{ name: 'c1', component: VIEWER }] },
-        { name: 'agent', col: 30, tabs: [{ name: 'a1', component: VIEWER }] },
+        { name: 'companion', x: 1000, tabs: [{ name: 'c1', component: VIEWER }] },
+        { name: 'agent', x: 1500, tabs: [{ name: 'a1', component: VIEWER }] },
       ],
       { [shared]: 'companion' },
     );
@@ -366,9 +366,9 @@ describe('一起固定的勾选', () => {
     const agentGroup = factoryGroupOf('other', AGENT);
     const state = canvasOf(
       [
-        { name: 'links', col: 0 },
-        { name: 'other', col: 10 },
-        { name: 'agent', col: 20, tabs: [{ name: 'a1', component: VIEWER }] },
+        { name: 'links', x: 0 },
+        { name: 'other', x: 500 },
+        { name: 'agent', x: 1000, tabs: [{ name: 'a1', component: VIEWER }] },
       ],
       { [agentGroup]: 'agent' },
     );
@@ -391,10 +391,10 @@ describe('一起固定的勾选', () => {
     const agentGroup = factoryGroupOf('other', AGENT);
     const state = canvasOf(
       [
-        { name: 'links', col: 0 },
-        { name: 'other', col: 10 },
-        { name: 'companion', col: 20, tabs: [{ name: 'c1', component: VIEWER }] },
-        { name: 'agent', col: 30, tabs: [{ name: 'a1', component: VIEWER }] },
+        { name: 'links', x: 0 },
+        { name: 'other', x: 500 },
+        { name: 'companion', x: 1000, tabs: [{ name: 'c1', component: VIEWER }] },
+        { name: 'agent', x: 1500, tabs: [{ name: 'a1', component: VIEWER }] },
       ],
       { [textGroup]: 'companion', [agentGroup]: 'agent' },
     );
@@ -414,8 +414,8 @@ describe('一起固定的勾选', () => {
     const agentGroup = factoryGroupOf('other', AGENT);
     const state = canvasOf(
       [
-        { name: 'links', col: 0 },
-        { name: 'other', col: 10 },
+        { name: 'links', x: 0 },
+        { name: 'other', x: 500 },
       ],
       { [agentGroup]: 'agent' },
     );

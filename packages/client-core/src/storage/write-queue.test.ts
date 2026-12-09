@@ -26,7 +26,7 @@ function canvasBatch(name: string): WriteBatch {
     id: canvasIdSchema.parse(`canvas_${name}`),
     name,
     icon: 'code',
-    scrollCol: 0,
+    camera: { x: 0, y: 0, zoom: 1 },
     cards: [],
     groupCards: {},
   };

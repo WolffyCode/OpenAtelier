@@ -27,10 +27,11 @@ import {
 } from './memory-platform.ts';
 import type { StoragePlatform } from './platform.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_VIEW } from '../routing/testing.ts';
 
 const NOTE = 'openatelier.test/note';
 const TICKS = 30;
-const SCROLLED_COL = 5;
+const MOVED_CAMERA = { x: 640, y: -120, zoom: 0.75 };
 const NEWER_VERSION = 9;
 
 interface Note {
@@ -151,7 +152,7 @@ function activeCanvasOf(runtime: WorkbenchRuntime): CanvasId {
 
 async function addNote(runtime: WorkbenchRuntime, text: string): Promise<TabId> {
   const canvasId = activeCanvasOf(runtime);
-  const { tabId } = await runtime.createBlankCard({ canvasId, viewCol: 0 });
+  const { tabId } = await runtime.createBlankCard({ canvasId });
   await runtime.fillBlankTab({ canvasId, tabId, cardTypeId: NOTE });
   await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
   await writeNote(runtime, tabId, text);
@@ -216,12 +217,12 @@ describe('存下来、读回来', () => {
     expect(stored.meta).toMatchObject({ editorEpoch: 1, isPersistenceGranted: true });
   });
 
-  test('重开以后图标栏、布局、滚动位置、页签内容都照旧', async () => {
+  test('重开以后图标栏、布局、镜头、页签内容都照旧', async () => {
     const shared = createShared();
     const first = await openPage(shared);
     const tabId = await addNote(first.runtime, '你好');
     const canvasId = activeCanvasOf(first.runtime);
-    await first.runtime.canvas(canvasId)?.dispatch('scrollTo', { col: SCROLLED_COL });
+    await first.runtime.canvas(canvasId)?.dispatch('setCamera', { camera: MOVED_CAMERA });
     await first.runtime.canvasList.dispatch('renameCanvas', { canvasId, name: '工作' });
     await first.runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
     await first.runtime.canvasList.dispatch('moveCanvas', { canvasId, index: 1 });
@@ -236,7 +237,7 @@ describe('存下来、读回来', () => {
     await second.runtime.canvasList.dispatch('activateCanvas', { canvasId });
     await vi.waitFor(() => expect(second.runtime.canvas(canvasId)).toBeDefined());
     expect(second.runtime.canvas(canvasId)?.getState().cards).toEqual(layout);
-    expect(second.runtime.canvas(canvasId)?.getState().scrollCol).toBe(SCROLLED_COL);
+    expect(second.runtime.canvas(canvasId)?.getState().camera).toEqual(MOVED_CAMERA);
     await vi.waitFor(() => expect(noteText(second.runtime, tabId)).toEqual({ text: '你好' }));
   });
 
@@ -281,13 +282,13 @@ describe('存下来、读回来', () => {
     } as const;
     await canvas.dispatch('setJumpRules', { rules: { [tabId]: jump } });
     const opened = await canvas.dispatch('openFromTab', {
+      view: TEST_VIEW,
       sourceTabId: tabId,
       kind: 'openatelier.test/text',
       factory: { target: 'new' },
       tab: { kind: 'content', component: 'openatelier.test/note', params: {} },
       size: { w: 8, h: 8 },
       showingTabIds: [],
-      viewCol: 0,
     });
     await writeEverything(first.page);
     await first.runtime.dispose();
@@ -353,7 +354,7 @@ describe('存下来、读回来', () => {
     const dispose = vi.spyOn(content.model, 'dispose');
     const write = vi.spyOn(storageOf(page), 'write');
     const canvasId = activeCanvasOf(runtime);
-    await runtime.canvas(canvasId)?.dispatch('closeTab', { tabId, viewCol: 0 });
+    await runtime.canvas(canvasId)?.dispatch('closeTab', { tabId });
     await settle();
     expect(dispose).not.toHaveBeenCalled();
     page.scheduler.runFrame();
@@ -574,7 +575,7 @@ describe('多个页面：只有一个能编辑', () => {
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);
     const { first, second } = await addNoteWithBlankTab(editor.runtime);
-    const other = await editor.runtime.createBlankCard({ canvasId, viewCol: 0 });
+    const other = await editor.runtime.createBlankCard({ canvasId });
     await writeEverything(editor.page);
     const stored = shared.storage.read();
     const viewer = await openPage(shared);
@@ -585,11 +586,11 @@ describe('多个页面：只有一个能编辑', () => {
       throw new Error('只读页面上没有卡');
     }
     await expect(
-      canvas.dispatch('moveCard', { cardId: card.id, rect: { col: 20, row: 0, w: 8, h: 8 } }),
+      canvas.dispatch('moveCard', { cardId: card.id, rect: { x: 1000, y: 0, w: 400, h: 400 } }),
     ).rejects.toThrow(new ReadOnlyError('现在是只读的，命令 moveCard 不执行'));
-    await expect(
-      canvas.dispatch('closeCard', { cardId: card.id, viewCol: 0 }),
-    ).rejects.toBeInstanceOf(ReadOnlyError);
+    await expect(canvas.dispatch('closeCard', { cardId: card.id })).rejects.toBeInstanceOf(
+      ReadOnlyError,
+    );
     await expect(
       canvas.dispatch('renameTab', { tabId: first, alias: '改不了' }),
     ).rejects.toBeInstanceOf(ReadOnlyError);
@@ -612,8 +613,8 @@ describe('多个页面：只有一个能编辑', () => {
     expect(canvas.getState().maximizedCardId).toBeNull();
     await canvas.dispatch('maximizeCard', { cardId: card.id });
     await canvas.dispatch('activateTab', { tabId: first });
-    await expect(canvas.dispatch('scrollTo', { col: SCROLLED_COL })).resolves.toBeUndefined();
-    expect(canvas.getState()).toMatchObject({ scrollCol: SCROLLED_COL, maximizedCardId: card.id });
+    await expect(canvas.dispatch('setCamera', { camera: MOVED_CAMERA })).resolves.toBeUndefined();
+    expect(canvas.getState()).toMatchObject({ camera: MOVED_CAMERA, maximizedCardId: card.id });
     await expect(
       viewer.runtime.canvasList.dispatch('activateCanvas', { canvasId }),
     ).resolves.toBeUndefined();
@@ -709,7 +710,7 @@ describe('多个页面：只有一个能编辑', () => {
     });
     const before = shared.storage.read();
     await expect(
-      runtime.createBlankCard({ canvasId: activeCanvasOf(runtime), viewCol: 0 }),
+      runtime.createBlankCard({ canvasId: activeCanvasOf(runtime) }),
     ).rejects.toBeInstanceOf(ReadOnlyError);
     await writeEverything(page);
     expect(shared.storage.read()).toEqual(before);

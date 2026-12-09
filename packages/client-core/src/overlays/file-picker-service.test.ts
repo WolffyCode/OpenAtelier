@@ -14,6 +14,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { startWorkbench, type WorkbenchRuntime } from '../runtime/workbench-runtime.ts';
 import { createMemoryPage } from '../storage/memory-platform.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_VIEW } from '../routing/testing.ts';
 
 const HOST = hostIdSchema.parse('host-1');
 const OPTIONS: PickOptions = {
@@ -82,10 +83,10 @@ async function placePickerUser(runtime: WorkbenchRuntime) {
     throw new Error('没有当前画布');
   }
   const { tabId } = await canvas.dispatch('createCard', {
+    view: TEST_VIEW,
     tab: { kind: 'content', component: pickerUser.id, params: {} },
     size: { w: 6, h: 6 },
-    at: { col: 0, row: 0 },
-    viewCol: 0,
+    at: { x: 0, y: 0 },
   });
   await vi.waitFor(() => expect(runtime.tabContent(tabId)?.status).toBe('ready'));
   const content = runtime.tabContent(tabId);

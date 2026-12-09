@@ -1,15 +1,22 @@
-import { GRID_ROWS, type CanvasId, type CardId, type GridSize, type TabId } from '@openatelier/sdk';
+import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
 import { createCardId, isCardId } from '../ids.ts';
-import { isFree, VISIBLE_COLS, type GridRect } from '../layout/grid.ts';
-import { placeNewCard } from '../layout/placement.ts';
+import { placeInView } from '../layout/placement.ts';
+import {
+  cardPixelSize,
+  cellSizeOf,
+  DEFAULT_AREA,
+  HOME_CAMERA,
+  viewportOf,
+  type Camera,
+  type WorldRect,
+} from '../layout/world.ts';
 import {
   BLANK_CARD_SIZE,
-  cardPlacementSchema,
+  cardZSchema,
   groupCardsSchema,
-  rectsOfStatus,
-  scrollViewOf,
   tabStateSchema,
-  type CardPlacement,
+  topZOf,
+  worldRectSchema,
   type CardState,
   type TabState,
 } from '../models/canvas-state.ts';
@@ -17,14 +24,14 @@ import { canvasEnvelopeSchema } from './records.ts';
 
 /** 一张画布的布局：画布模型打开时的参数。 */
 export interface CanvasLayout {
-  readonly scrollCol: number;
+  readonly camera: Camera;
   readonly cards: readonly CardState[];
   /** 「新增后固定」各组固定住的卡（需求 0150）。 */
   readonly groupCards: Readonly<Record<string, CardId>>;
 }
 
 /** 一张卡都没有的布局：新建的画布、读不出来换成的空白画布。 */
-export const EMPTY_CANVAS_LAYOUT: CanvasLayout = { scrollCol: 0, cards: [], groupCards: {} };
+export const EMPTY_CANVAS_LAYOUT: CanvasLayout = { camera: HOME_CAMERA, cards: [], groupCards: {} };
 
 /** 读出来、修好的一张画布。 */
 export interface ParsedCanvas {
@@ -36,15 +43,18 @@ export interface ParsedCanvas {
   readonly problems: readonly string[];
 }
 
-// 位置读不出来的卡就按空白卡片的大小找个空位放
-const SALVAGED_CARD_SIZE: GridSize = BLANK_CARD_SIZE;
-
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** 救下来的一张卡；位置或叠放先后读不出来的先空着，由 {@link placeLostCards} 补上。 */
+type SalvagedState = Omit<CardState, 'rect' | 'z'> & {
+  readonly rect: WorldRect | undefined;
+  readonly z: number | undefined;
+};
+
 interface SalvagedCard {
-  readonly card: CardState | undefined;
+  readonly card: SalvagedState | undefined;
   readonly problems: readonly string[];
 }
 
@@ -62,7 +72,7 @@ function salvageTabs(raw: Readonly<Record<string, unknown>>): {
 
 /**
  * 一张卡能救多少救多少：认不出来的页签去掉；没有页签的卡去掉（它本来就没有内容）；
- * 当前页签不在页签列表里改成第一个；位置读不出来的先记成「待放」，由 {@link fixOverlaps} 找空位。
+ * 当前页签不在页签列表里改成第一个；位置、叠放先后读不出来的先空着，由 {@link placeLostCards} 补上。
  */
 function salvageCard(raw: unknown, index: number): SalvagedCard {
   if (!isRecord(raw)) {
@@ -85,61 +95,49 @@ function salvageCard(raw: unknown, index: number): SalvagedCard {
   if (activeTab === undefined) {
     problems.push(`卡片 ${id} 的当前页签不在页签列表里，改成了第一个`);
   }
-  const placement = cardPlacementSchema.safeParse(raw);
-  const card: CardState = {
+  const rect = worldRectSchema.safeParse(raw.rect);
+  const z = cardZSchema.safeParse(raw.z);
+  const card: SalvagedState = {
     id,
-    ...(placement.success ? placement.data : unplacedCard()),
+    rect: rect.success ? rect.data : undefined,
+    z: z.success ? z.data : undefined,
     tabs,
     activeTabId: (activeTab ?? firstTab).id,
   };
   return { card, problems };
 }
 
-// 先放在画布外面（第 -1 列），交给 fixOverlaps 当越界的卡换个空位
-function unplacedCard(): CardPlacement {
-  return { status: 'normal', rect: { col: -1, row: 0, ...SALVAGED_CARD_SIZE } };
-}
-
-function isInsideLayer(rect: GridRect, status: 'normal' | 'pinned'): boolean {
-  const isWithinRows = rect.row >= 0 && rect.row + rect.h <= GRID_ROWS;
-  const isWithinCols = rect.col >= 0 && (status === 'normal' || rect.col + rect.w <= VISIBLE_COLS);
-  return isWithinRows && isWithinCols;
-}
-
 /**
- * 越界或者跟别的卡重叠（固定区和滚动画布分开算）的卡换个空位：重叠时保留数组里靠前的那张，
- * 有问题的那张按新建卡片的规则在滚动画布里找空位放（固定的放不下就变回普通卡），内容不动。
+ * 位置读不出来（不是数、宽高不大于 0、坐标离谱地大）的卡按空白卡片的大小，在打开时眼前那一屏里找空位放；
+ * 叠放先后读不出来的排到最上面。重叠是合法的（无限画布上卡可以叠），不算坏数据。
  */
-function fixOverlaps(
-  cards: readonly CardState[],
-  scrollCol: number,
+function placeLostCards(
+  cards: readonly SalvagedState[],
+  camera: Camera,
 ): { cards: CardState[]; problems: string[] } {
   const placed: CardState[] = [];
   const problems: string[] = [];
+  const size = cardPixelSize(BLANK_CARD_SIZE, cellSizeOf(DEFAULT_AREA));
+  const viewport = viewportOf(camera, DEFAULT_AREA);
   for (const card of cards) {
-    if (card.status === 'floating') {
-      placed.push(card);
-      continue;
+    let { rect } = card;
+    if (rect === undefined) {
+      const others = [
+        ...cards.flatMap((each) => each.rect ?? []),
+        ...placed.map((each) => each.rect),
+      ];
+      rect = placeInView({ size, others, viewport });
+      problems.push(`卡片 ${card.id} 的位置读不出来，换到了空位`);
     }
-    const sameLayer = rectsOfStatus(placed, card.status);
-    const isPlaceable = isInsideLayer(card.rect, card.status) && isFree(card.rect, sameLayer);
-    if (isPlaceable) {
-      placed.push(card);
-      continue;
-    }
-    const rect = placeNewCard({
-      preferred: { w: card.rect.w, h: Math.min(card.rect.h, GRID_ROWS) },
-      others: rectsOfStatus(placed, 'normal'),
-      view: scrollViewOf(scrollCol),
-    });
-    problems.push(`卡片 ${card.id} 越界或者跟别的卡重叠，换到了空位`);
-    placed.push({ ...card, status: 'normal', rect });
+    placed.push({ ...card, rect, z: card.z ?? topZOf(placed) + 1 });
   }
   return { cards: placed, problems };
 }
 
 /** 同一张画布里卡片 id 重复的，后出现的换新 id。 */
-function dedupeCardIds(cards: readonly CardState[]): { cards: CardState[]; problems: string[] } {
+function dedupeCardIds<Card extends { readonly id: CardId }>(
+  cards: readonly Card[],
+): { cards: Card[]; problems: string[] } {
   const seen = new Set<string>();
   const problems: string[] = [];
   const deduped = cards.map((card) => {
@@ -155,14 +153,11 @@ function dedupeCardIds(cards: readonly CardState[]): { cards: CardState[]; probl
   return { cards: deduped, problems };
 }
 
-// 组固定住的卡：读不出来就当都没固定过（下次打开时再新开），指向画布上没有的卡的去掉；以前的存储没有这一项
+// 组固定住的卡：读不出来就当都没固定过（下次打开时再新开），指向画布上没有的卡的去掉
 function salvageGroupCards(
   raw: unknown,
   cards: readonly CardState[],
 ): { groupCards: Record<string, CardId>; problems: string[] } {
-  if (raw === undefined) {
-    return { groupCards: {}, problems: [] };
-  }
   const parsed = groupCardsSchema.safeParse(raw);
   if (!parsed.success) {
     return { groupCards: {}, problems: ['「新增后固定」固定住的卡读不出来，都当作还没固定过'] };
@@ -175,7 +170,7 @@ function salvageGroupCards(
 }
 
 /**
- * 读一条画布记录：外面那层（id、名字、图标、滚动位置）读不出来就整条当作读不出来，返回 `undefined`；
+ * 读一条画布记录：外面那层（id、名字、图标、镜头）读不出来就整条当作读不出来，返回 `undefined`；
  * 卡片逐张救，修过的地方记在 `problems` 里。
  */
 export function parseCanvasRecord(raw: unknown): ParsedCanvas | undefined {
@@ -183,17 +178,17 @@ export function parseCanvasRecord(raw: unknown): ParsedCanvas | undefined {
   if (!envelope.success) {
     return undefined;
   }
-  const { id, name, icon, scrollCol } = envelope.data;
+  const { id, name, icon, camera } = envelope.data;
   const salvaged = envelope.data.cards.map((rawCard, index) => salvageCard(rawCard, index));
   const cards = salvaged.flatMap((each) => (each.card === undefined ? [] : [each.card]));
   const deduped = dedupeCardIds(cards);
-  const fixed = fixOverlaps(deduped.cards, scrollCol);
+  const fixed = placeLostCards(deduped.cards, camera);
   const groups = salvageGroupCards(envelope.data.groupCards, fixed.cards);
   return {
     id,
     name,
     icon,
-    layout: { scrollCol, cards: fixed.cards, groupCards: groups.groupCards },
+    layout: { camera, cards: fixed.cards, groupCards: groups.groupCards },
     problems: [
       ...salvaged.flatMap((each) => each.problems),
       ...deduped.problems,

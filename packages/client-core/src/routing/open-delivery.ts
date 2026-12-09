@@ -6,8 +6,8 @@ import {
   createCard,
   uncoverCard,
   type CommandResult,
-  type ViewColumn,
 } from '../models/canvas-commands.ts';
+import type { CanvasView } from '../layout/world.ts';
 import {
   requireTab,
   requireContentTab,
@@ -19,7 +19,7 @@ import {
 import { groupCardOf, ownRuleOf } from './jump-rules.ts';
 
 /** {@link openFromTab} 的输入：谁打开的、哪种场景、开出来是什么样的页签。 */
-export interface OpenFromTabInput extends ViewColumn {
+export interface OpenFromTabInput {
   readonly sourceTabId: TabId;
   readonly kind: string;
   /** 发起页签的组件 `opens` 里这种场景的出厂默认；页签自己没改过时用它。 */
@@ -32,6 +32,8 @@ export interface OpenFromTabInput extends ViewColumn {
   readonly showingTabIds: readonly TabId[];
   /** 不写就是 `'rule'`；`'new-card'` 不看规则，总是新开一张卡（需求 0026）。 */
   readonly placement?: OpenPlacement | undefined;
+  /** 画布此刻看到的样子：新开的卡在眼前找空位，大小按它的格子换成像素。 */
+  readonly view: CanvasView;
 }
 
 /** 投递的结果：进了哪张卡的哪个页签，是新开的还是切过去的。 */
@@ -95,7 +97,7 @@ function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandRe
   const created = createCard(resolving.state, {
     tab: input.tab,
     size: input.size,
-    viewCol: input.viewCol,
+    view: input.view,
   });
   const { cardId, tabId } = created.output;
   const { rule } = resolving;
@@ -117,7 +119,7 @@ function openInForcedNewCard(
   state: CanvasState,
   input: OpenFromTabInput,
 ): CommandResult<OpenDelivery> {
-  const created = createCard(state, { tab: input.tab, size: input.size, viewCol: input.viewCol });
+  const created = createCard(state, { tab: input.tab, size: input.size, view: input.view });
   return {
     state: created.state,
     output: { status: 'opened', ...created.output, isNewCard: true, isFallback: false },
