@@ -56,6 +56,8 @@ import { CanvasShortcuts } from './canvas-shortcuts.tsx';
 import styles from './canvas.module.css';
 import { useCanvasWheel, type WheelSituation } from './canvas-wheel.ts';
 import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
+import { CardFinder } from './card-finder.tsx';
+import { Minimap } from './minimap.tsx';
 import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
@@ -250,6 +252,8 @@ function CanvasArea(props: {
       {isEmpty && !isUnreadable ? (
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
+      <CardFinder state={state} />
+      <Minimap state={state} />
       <DragGhost />
       <CanvasShortcuts />
     </div>

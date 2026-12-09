@@ -12,6 +12,7 @@ import {
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { Island } from './island/island.tsx';
+import { readMinimapShown } from './canvas/minimap-prefs.ts';
 import { islandBandInsets, type IslandInsets } from './island/island-geometry.ts';
 import { readIslandPlacement } from './island/island-prefs.ts';
 import { IslandSlotContext } from './island/island-slot.ts';
@@ -100,6 +101,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
         islandPlacement: readIslandPlacement((message, error) =>
           runtime.reportError(message, error),
         ),
+        isMinimapShown: readMinimapShown((message, error) => runtime.reportError(message, error)),
       }),
     [runtime],
   );

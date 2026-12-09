@@ -1,9 +1,11 @@
 import {
+  boundsOf,
   canvasViewOf,
   ZOOM_MAX,
   ZOOM_MIN,
   type AreaSize,
   type Camera,
+  type WorldPoint,
   type WorldRect,
 } from './world.ts';
 
@@ -141,4 +143,36 @@ export function visibleShareOf(camera: Camera, rect: WorldRect, area: AreaSize):
     return 0;
   }
   return (width * height) / (rect.w * rect.h);
+}
+
+// 看全部、对准当前卡时四边留这么多（屏幕像素）（设计第 3.6 节）
+const FIT_MARGIN_PX = 48;
+
+/**
+ * 把 `rects` 全部框进画布区的镜头（需求 0191：⇧⌘1 看全部、⇧⌘2 对准当前卡）：四边留 48 像素，居中；缩放最大 100%、
+ * 最小 10%（框不下时以中心对齐）。没有矩形就是 `undefined`。
+ */
+export function cameraFitting(rects: readonly WorldRect[], area: AreaSize): Camera | undefined {
+  const bounds = boundsOf(rects);
+  if (bounds === undefined) {
+    return undefined;
+  }
+  const room = {
+    width: Math.max(1, area.width - FIT_MARGIN_PX * BOTH_SIDES),
+    height: Math.max(1, area.height - FIT_MARGIN_PX * BOTH_SIDES),
+  };
+  const fit = Math.min(room.width / bounds.w, room.height / bounds.h);
+  const zoom = Math.min(ACTUAL_SIZE, Math.max(ZOOM_MIN, fit));
+  const center = { x: bounds.x + bounds.w / BOTH_SIDES, y: bounds.y + bounds.h / BOTH_SIDES };
+  return cameraCenteredOn({ x: 0, y: 0, zoom }, center, area);
+}
+
+/** 缩放不变、让眼前这一块的中心对着世界里的 `point` 的镜头（需求 0191：小地图上点空处、按住拖）。 */
+export function cameraCenteredOn(camera: Camera, point: WorldPoint, area: AreaSize): Camera {
+  const { zoom } = camera;
+  return {
+    x: point.x - area.width / BOTH_SIDES / zoom,
+    y: point.y - area.height / BOTH_SIDES / zoom,
+    zoom,
+  };
 }

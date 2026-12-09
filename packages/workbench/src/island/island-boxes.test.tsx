@@ -12,6 +12,10 @@ const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
 // 圆点 30 见方（island.module.css）
 const DOT_SIZE = 30;
 const HALF = 2;
+// 平常大小的窗口；底部提示占的那一块每边离正中 240（overlay/toasts.tsx）
+const NORMAL_WINDOW = { width: 1440, height: 900 };
+const BOTTOM_BAND_HALF_WIDTH = 240;
+const islandBar = page.getByRole('toolbar', { name: '浮岛' });
 
 afterEach(() => {
   localStorage.removeItem(PLACEMENT_KEY);
@@ -139,6 +143,11 @@ describe('底部提示让开浮岛（需求 0196，设计第 10.5 节第 15 条�
 
   test('浮岛在右下角：提示在底部正中', async () => {
     const { runtime } = await renderWorkbench();
+    // 平常大小的窗口：测试默认的窗口只有一千来宽，浮岛（有找卡片、小地图开关）停在右下角也会伸进底部正中那一块
+    await page.viewport(NORMAL_WINDOW.width, NORMAL_WINDOW.height);
+    await expect
+      .poll(() => islandBar.element().getBoundingClientRect().left)
+      .toBeGreaterThan(NORMAL_WINDOW.width / HALF + BOTTOM_BAND_HALF_WIDTH);
     await runtime.canvasList.dispatch('createCanvas', { name: '设计', icon: 'code' });
     await userEvent.click(page.getByRole('button', { name: '画布列表' }));
     await userEvent.click(

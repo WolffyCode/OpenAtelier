@@ -1,0 +1,63 @@
+/* 找卡片（需求 0191）：样子跟弹出菜单一套，从浮岛的放大镜那里长出来；位置、长出来缩回去的动画由 card-finder.tsx 写
+   （island/use-island-popover.ts） */
+.finder {
+  position: fixed;
+  z-index: var(--oa-z-island);
+  width: 440px;
+  max-width: calc(100vw - 24px);
+  padding: 5px;
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 9px;
+  background: var(--oa-menu);
+  box-shadow: var(--oa-shadow-pop);
+}
+.query {
+  width: 100%;
+  height: var(--oa-row);
+  padding: 0 8px;
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 5px;
+  background: none;
+  color: var(--oa-fg);
+  font: inherit;
+  outline: none;
+}
+.list {
+  max-height: 320px;
+  margin-top: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--oa-row);
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--oa-fg);
+  white-space: nowrap;
+  cursor: default;
+}
+.row[aria-selected='true'] {
+  background: var(--oa-select);
+  color: var(--oa-on-select);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.type {
+  flex: none;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
+.row[aria-selected='true'] .type {
+  color: inherit;
+}
+.empty {
+  padding: 6px 8px;
+  color: var(--oa-fg-xmuted);
+}

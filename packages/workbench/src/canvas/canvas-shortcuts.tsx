@@ -1,4 +1,8 @@
-import type { CardState, WorkbenchRuntime } from '@openatelier/client-core';
+import {
+  cardsInPositionOrder,
+  type CardState,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
 import {
   SHELL_SHORTCUTS,
   type CardId,
@@ -22,7 +26,7 @@ import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
-import { revealCard } from './reveal-card.ts';
+import { frameCards, revealCard, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
 
 // 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
@@ -32,8 +36,6 @@ type CanvasShortcut = Exclude<
   'toggleFullScreen' | 'openSettings' | 'searchSettings' | 'hideOverlays'
 >;
 
-// ⌘] ⌘[ 按位置换焦点：左边差不多齐（这么多像素以内）的算同一列（设计第 3.6 节）
-const SAME_COLUMN_PX = 40;
 // 新卡、换到的卡可能还在屏幕外没画出来（只画眼前的卡，需求 0023），镜头挪过去以后才有元素可聚焦；多等一会儿
 const FOCUS_WAIT_FRAMES = 60;
 
@@ -46,28 +48,6 @@ interface ShortcutContext {
 
 function cardWithId(context: ShortcutContext, cardId: string | null): CardState | undefined {
   return context.environment.canvas.getState().cards.find((card) => card.id === cardId);
-}
-
-/** 按位置的顺序：从左到右；左边差不多齐的算同一列，同一列从上到下。 */
-function spatialOrder(cards: readonly CardState[]): CardState[] {
-  const byLeft = cards.toSorted((first, second) => first.rect.x - second.rect.x);
-  const columns: CardState[][] = [];
-  for (const card of byLeft) {
-    const column = columns.at(-1);
-    const columnLeft = column?.[0]?.rect.x;
-    if (
-      column !== undefined &&
-      columnLeft !== undefined &&
-      card.rect.x - columnLeft <= SAME_COLUMN_PX
-    ) {
-      column.push(card);
-    } else {
-      columns.push([card]);
-    }
-  }
-  return columns.flatMap((column) =>
-    column.toSorted((first, second) => first.rect.y - second.rect.y),
-  );
 }
 
 function focusWhenDrawn(environment: CanvasEnvironment, cardId: CardId, framesLeft: number): void {
@@ -120,7 +100,7 @@ function focusNeighbor(
   if (state.maximizedCardId !== null || state.cards.length === 0) {
     return;
   }
-  const ordered = spatialOrder(state.cards);
+  const ordered = cardsInPositionOrder(state.cards);
   const current = ordered.findIndex((card) => card.id === focused?.id);
   // 没有焦点卡时，往后换到第一张，往前换到最后一张；at() 认负数，往前越过第一张就绕到最后一张
   const indexWithoutFocus = step > 0 ? 0 : -1;
@@ -210,6 +190,13 @@ const SHORTCUT_ACTIONS: Readonly<
   zoomIn: (context) => zoomAroundCenter(context.environment, 'zoomIn'),
   zoomOut: (context) => zoomAroundCenter(context.environment, 'zoomOut'),
   zoomReset: (context) => zoomAroundCenter(context.environment, 'zoomReset'),
+  showAllCards: (context) => showAllCards(context.environment),
+  frameCard: (context, focused) => {
+    if (focused !== undefined) {
+      frameCards(context.environment, [focused.rect]);
+    }
+  },
+  findCards: (context) => context.ui.getState().openCardFinder(),
 };
 
 /** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
@@ -229,6 +216,9 @@ export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'zoomIn',
   'zoomOut',
   'zoomReset',
+  'showAllCards',
+  'frameCard',
+  'findCards',
 ];
 
 function actionOf(shortcut: CanvasShortcut): ShortcutAction {

@@ -118,6 +118,12 @@ export interface UiState {
   readonly settingsOrigin: ScreenBox | null;
   /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
   readonly beacons: readonly EdgeBeacon[];
+  /** 最近选中过的卡，最近的在前（找卡片按它排，需求 0191）。卡的 id 跨画布不重，所有画布记在一起。 */
+  readonly recentCardIds: readonly CardId[];
+  /** 找卡片的面板开着没有（⌘E，需求 0191）。 */
+  readonly isCardFinderOpen: boolean;
+  /** 小地图开着没有（需求 0191）：起始值是这台电脑上记着的（`canvas/minimap-prefs.ts`），没记过是开着。 */
+  readonly isMinimapShown: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -143,14 +149,20 @@ export interface UiState {
   /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */
   readonly markBeaconsShown: (canvasId: CanvasId, now: number) => void;
   readonly removeBeacon: (cardId: CardId) => void;
+  readonly openCardFinder: () => void;
+  readonly closeCardFinder: () => void;
+  readonly toggleMinimap: () => void;
 }
 
 /** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
 interface UiStoreSeed {
   readonly islandPlacement?: IslandPlacement | undefined;
+  readonly isMinimapShown?: boolean | undefined;
 }
 
 const TOAST_MS = 2400;
+// 最近选中过的卡记这么多张，够找卡片排前面那一截
+const RECENT_CARD_LIMIT = 50;
 
 type BeaconSlice = Pick<UiState, 'beacons' | 'addBeacon' | 'markBeaconsShown' | 'removeBeacon'>;
 
@@ -193,6 +205,48 @@ function beaconActionsOf(
   };
 }
 
+type FindCardsSlice = Pick<
+  UiState,
+  | 'focusedCardId'
+  | 'focusCard'
+  | 'recentCardIds'
+  | 'isCardFinderOpen'
+  | 'openCardFinder'
+  | 'closeCardFinder'
+  | 'isMinimapShown'
+  | 'toggleMinimap'
+>;
+
+/**
+ * 选中哪张、找卡那几样（需求 0191）：选中一张就记进最近选过的（找卡片按它排）；找卡片面板开没开；小地图开没开
+ * （起始值是这台电脑上记着的）。
+ */
+function findCardsActionsOf(
+  set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
+  seed: UiStoreSeed,
+): FindCardsSlice {
+  return {
+    focusedCardId: null,
+    focusCard: (focusedCardId) =>
+      set((state) => ({
+        focusedCardId,
+        recentCardIds:
+          focusedCardId === null
+            ? state.recentCardIds
+            : [focusedCardId, ...state.recentCardIds.filter((id) => id !== focusedCardId)].slice(
+                0,
+                RECENT_CARD_LIMIT,
+              ),
+      })),
+    recentCardIds: [],
+    isCardFinderOpen: false,
+    openCardFinder: () => set(() => ({ isCardFinderOpen: true, menu: null })),
+    closeCardFinder: () => set(() => ({ isCardFinderOpen: false })),
+    isMinimapShown: seed.isMinimapShown ?? true,
+    toggleMinimap: () => set((state) => ({ isMinimapShown: !state.isMinimapShown })),
+  };
+}
+
 /** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
 export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
   let nextToastId = 0;
@@ -204,7 +258,6 @@ export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
       menu: null,
       confirmation: null,
       toasts: [],
-      focusedCardId: null,
       openMenu: (menu) => set({ menu }),
       closeMenu: () => set({ menu: null }),
       askToConfirm: (confirmation) => set({ confirmation, menu: null }),
@@ -222,7 +275,7 @@ export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
         setTimeout(() => dismiss(toast.id), durationMs);
       },
       dismissToast: (toastId) => dismiss(toastId),
-      focusCard: (focusedCardId) => set({ focusedCardId }),
+      ...findCardsActionsOf(set, seed),
       hintedCanvasIds: new Set(),
       isSettingsSearchExpected: false,
       renamingTabId: null,
