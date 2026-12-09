@@ -176,3 +176,59 @@ export function cameraCenteredOn(camera: Camera, point: WorldPoint, area: AreaSi
     zoom,
   };
 }
+
+// 镜头飞过去（设计第 3.1 节）：320 毫秒起、越远越长、最长 560 毫秒，缓动 easeInOutCubic
+const MIN_FLIGHT_MS = 320;
+const MAX_FLIGHT_MS = 560;
+// 每飞过一屏（画布区对角线那么长）多用这么久
+const MS_PER_SCREEN = 120;
+const CUBIC = 3;
+const FOUR = 4;
+
+/** easeInOutCubic：起步、到站都慢，中间快（需求 0190）。 */
+export function easeInOutCubic(progress: number): number {
+  if (progress < 1 / BOTH_SIDES) {
+    return FOUR * progress ** CUBIC;
+  }
+  return 1 - (-BOTH_SIDES * progress + BOTH_SIDES) ** CUBIC / BOTH_SIDES;
+}
+
+/** 镜头飞多久（需求 0190）：按镜头挪过的屏幕距离（以画布区对角线为一屏）算，夹在 320～560 毫秒。 */
+export function flightDurationOf(from: Camera, to: Camera, area: AreaSize): number {
+  const distance = Math.hypot((to.x - from.x) * from.zoom, (to.y - from.y) * from.zoom);
+  const screens = distance / Math.max(1, Math.hypot(area.width, area.height));
+  return Math.min(MAX_FLIGHT_MS, MIN_FLIGHT_MS + screens * MS_PER_SCREEN);
+}
+
+/** 一趟镜头飞行：从哪到哪、画布区多大。 */
+export interface CameraFlight {
+  readonly from: Camera;
+  readonly to: Camera;
+  readonly area: AreaSize;
+}
+
+/**
+ * 飞到一半（`progress` 0～1）的镜头（需求 0189、0190）：缩放按对数插（每一段缩的倍数一样，不会前段缩得快、后段慢），
+ * 位置按「画布区正中对着的世界点」插，再换回左上角。两头原样给出起点、终点。
+ */
+export function cameraBetween(flight: CameraFlight, progress: number): Camera {
+  const { from, to, area } = flight;
+  if (progress <= 0) {
+    return from;
+  }
+  if (progress >= 1) {
+    return to;
+  }
+  const centerOf = (camera: Camera): WorldPoint => ({
+    x: camera.x + area.width / BOTH_SIDES / camera.zoom,
+    y: camera.y + area.height / BOTH_SIDES / camera.zoom,
+  });
+  const start = centerOf(from);
+  const end = centerOf(to);
+  const zoom = Math.exp(Math.log(from.zoom) + (Math.log(to.zoom) - Math.log(from.zoom)) * progress);
+  const center = {
+    x: start.x + (end.x - start.x) * progress,
+    y: start.y + (end.y - start.y) * progress,
+  };
+  return cameraCenteredOn({ x: 0, y: 0, zoom }, center, area);
+}
