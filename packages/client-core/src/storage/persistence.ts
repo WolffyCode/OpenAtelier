@@ -147,6 +147,16 @@ export class WorkbenchPersistence {
     return this.tracker.layoutOf(canvasId);
   }
 
+  /** 刚删掉的这张画布还能不能撤销（需求 0196）：内存里留着它的卡和页签内容才能。 */
+  canRestoreDeletedCanvas(canvasId: CanvasId): boolean {
+    return this.tracker.hasDeletedCanvas(canvasId);
+  }
+
+  /** 撤销期过了：丢掉刚删掉的这张画布留在内存里的那一份。 */
+  releaseDeletedCanvas(canvasId: CanvasId): void {
+    this.tracker.releaseDeletedCanvas(canvasId);
+  }
+
   /**
    * 页签打开时读它存下来的内容：校验、必要时迁移。读不出来的原样进隔离表（编辑时）、页签回到初始状态并标上提示。
    */

@@ -22,6 +22,8 @@ const HORIZONTAL_BAND = 56;
 const VERTICAL_BAND = 58;
 const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
+// 设置开着时圆点那一圈细环是项目蓝 --oa-project #3574f0
+const PROJECT_RGB = 'rgb(53, 116, 240)';
 // 在浮岛的按钮上挪不到 4 像素不算拖
 const UNDER_THRESHOLD_PX = 3;
 
@@ -271,6 +273,23 @@ describe('浮岛（需求 0195）', () => {
     await expect.poll(() => boxOf(cardElement(cardId)).bottom).toBeCloseTo(area.bottom, 0);
   });
 
+  test('⌘\\ 收成圆点时放大的卡不再让开浮岛那一条，铺到画布区底；展开回来又让', async () => {
+    const { runtime } = await renderWorkbench();
+    const cardId = await placeCard(runtime, { x: 12, y: 12, w: 200, h: 200 });
+    const area = boxOf(canvasArea());
+    await activeCanvasOf(runtime).dispatch('maximizeCard', { cardId });
+    await expect
+      .poll(() => boxOf(cardElement(cardId)).bottom)
+      .toBeCloseTo(area.bottom - HORIZONTAL_BAND, 0);
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(dot).toBeVisible();
+    await expect.poll(() => boxOf(cardElement(cardId)).bottom).toBeCloseTo(area.bottom, 0);
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect
+      .poll(() => boxOf(cardElement(cardId)).bottom)
+      .toBeCloseTo(area.bottom - HORIZONTAL_BAND, 0);
+  });
+
   test('开着设置时浮岛只留握把、「← 画布 1」和亮着的齿轮，跟着收窄；关掉设置回来（需求 0196）', async () => {
     const { runtime } = await renderWorkbench();
     await expectAtBottomRight();
@@ -302,6 +321,21 @@ describe('浮岛（需求 0195）', () => {
       await expect.poll(() => coveredCornersOf(settingsRegion.element())).toEqual([]);
     });
   }
+
+  test('设置开着时 ⌘\\ 也收成圆点（加一圈项目蓝细环），再按一次回到设置时的浮岛；关上设置还是圆点、看得见', async () => {
+    const { runtime } = await renderWorkbench();
+    runtime.settings.toggle();
+    await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(dot).toBeVisible();
+    expect(getComputedStyle(dotElement()).boxShadow).toContain(PROJECT_RGB);
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    runtime.settings.toggle();
+    await expect.element(dot).toBeVisible();
+    expect(getComputedStyle(dotElement()).boxShadow).not.toContain(PROJECT_RGB);
+  });
 
   test('浮岛收成圆点时设置页不让，铺回整块', async () => {
     const { runtime } = await renderWorkbench();

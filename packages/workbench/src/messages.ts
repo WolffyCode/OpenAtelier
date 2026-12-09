@@ -114,6 +114,7 @@ export const messages = defineMessages({
     canvasCardsMeta: '{count} 张卡',
     canvasDeleted: '删除了画布「{name}」',
     canvasDeletedWithCards: '删除了画布「{name}」和上面 {count} 张卡',
+    canvasUndoUnavailable: '撤销不了了：存储已经换成别的页面写的那一份',
     unreadableCanvasName: '读不出来的画布',
     canvasUnreadable: '这张画布的数据读不出来，原数据另外留了一份，现在显示为空白',
     readOnlyOtherTab: '画布正在另一个标签页里编辑，这里看到的可能不是最新的',
@@ -315,6 +316,7 @@ export const messages = defineMessages({
     canvasCardsMeta: '{count} cards',
     canvasDeleted: 'Deleted canvas “{name}”',
     canvasDeletedWithCards: 'Deleted canvas “{name}” and its {count} cards',
+    canvasUndoUnavailable: 'Can’t undo: storage now holds what another page wrote',
     unreadableCanvasName: 'Unreadable canvas',
     canvasUnreadable:
       'This canvas couldn’t be read. A copy of the original data was kept; it’s shown empty for now.',

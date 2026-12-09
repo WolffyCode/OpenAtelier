@@ -122,6 +122,37 @@ describe('删除画布：不弹确认，10 秒内能撤销（需求 0196）', ()
     expect(canvasNamesOf(runtime)).toEqual(['画布 1']);
   });
 
+  test('撤销期一过，存储那边就丢掉删掉的那一份', async () => {
+    const runtime = await renderCanvases();
+    const canvasId = await addCanvas(runtime, { name: '设计' });
+    await openCanvasMenu('设计');
+    const timers = vi.spyOn(window, 'setTimeout');
+    await userEvent.click(deleteItem);
+    await expect.element(toast).toHaveTextContent('删除了画布「设计」撤销');
+    expect(runtime.persistence.canRestoreDeletedCanvas(canvasId)).toBe(true);
+    const undoPeriodEnds = timers.mock.calls.filter(([, delay]) => delay === UNDO_MS);
+    undoPeriodEnds.forEach(([callback]) => {
+      if (typeof callback === 'function') {
+        callback();
+      }
+    });
+    expect(runtime.persistence.canRestoreDeletedCanvas(canvasId)).toBe(false);
+  });
+
+  test('还没到期但存储那边已经没了（别的页面接管了编辑）：点「撤销」只说撤销不了，不放回一张空画布', async () => {
+    const runtime = await renderCanvases();
+    const canvasId = await addCanvas(runtime, { name: '设计' });
+    await openCanvasMenu('设计');
+    await userEvent.click(deleteItem);
+    await expect.element(undoButton).toBeVisible();
+    runtime.persistence.releaseDeletedCanvas(canvasId);
+    await userEvent.click(undoButton);
+    await expect
+      .element(page.getByText('撤销不了了：存储已经换成别的页面写的那一份'))
+      .toBeVisible();
+    expect(canvasNamesOf(runtime)).toEqual(['画布 1']);
+  });
+
   test('只剩一张画布时也能删；删掉后浮岛写「没有画布」，撤销就回来', async () => {
     const runtime = await renderCanvases();
     await openCanvasMenu('画布 1');

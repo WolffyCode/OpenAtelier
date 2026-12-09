@@ -1,31 +1,31 @@
 import type { PlaceMenu } from '@openatelier/ui';
-import { islandPopoverPlacement, type IslandBox, type IslandEdge } from './island-geometry.ts';
+import { islandPopoverPlacement, type Box, type IslandEdge } from './island-geometry.ts';
 
 /** 浮岛那一条：从浮岛上的按钮往上找它。 */
 export const ISLAND_SELECTOR = '[data-island-edge]';
 
-function boxOf(element: Element): IslandBox {
+function boxOf(element: Element): Box {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
 }
 
 /**
  * 从浮岛上 `anchor` 那个按钮弹出的东西放在哪：往画布里面弹、跟浮岛同侧对齐（`islandPopoverPlacement`）。
- * 弹出时才量浮岛和按钮的框；它们不在了就放在窗口左上角。
+ * 弹出时才量浮岛和按钮的框；没有浮岛或按钮就放在窗口左上角。
  */
 export function placeFromIsland(
-  bar: { readonly current: Element | null },
-  anchor: { readonly current: Element | null },
+  bar: Element | null,
+  anchor: Element | null,
   edge: IslandEdge,
 ): PlaceMenu {
   return (popup) => {
-    if (bar.current === null || anchor.current === null) {
+    if (bar === null || anchor === null) {
       return { left: 0, top: 0 };
     }
     const { x, y } = islandPopoverPlacement({
       edge,
-      island: boxOf(bar.current),
-      anchor: boxOf(anchor.current),
+      island: boxOf(bar),
+      anchor: boxOf(anchor),
       popup,
       screen: { width: window.innerWidth, height: window.innerHeight },
     });
@@ -41,6 +41,6 @@ export function placeFromIslandButton(buttonSelector: string, edge: IslandEdge):
   return (popup) => {
     const button = document.querySelector(buttonSelector);
     const bar = button?.closest(ISLAND_SELECTOR) ?? null;
-    return placeFromIsland({ current: bar }, { current: button }, edge)(popup);
+    return placeFromIsland(bar, button, edge)(popup);
   };
 }
