@@ -25,6 +25,7 @@ const EXPECTED_RISKS = [
       fillBlankTab: 'safe',
       closeTab: 'safe',
       closeOtherTabs: 'safe',
+      reopenClosed: 'safe',
       activateTab: 'read',
       focusTab: 'read',
       moveTab: 'safe',
