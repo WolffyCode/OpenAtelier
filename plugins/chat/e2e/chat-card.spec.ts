@@ -290,7 +290,13 @@ test('从 agent对话树开的新对话选了目录、没发就刷新：还是�
   expect(reopened.key.agentId).not.toBe(before.key.agentId);
 
   await expect(modelSegment(page, '模型')).toBeVisible();
-  await focusInput(page);
+  // 新对话的输入框叫「说说要做什么」，testkit 的 focusInput 认的是已有对话的；刷新后它没焦点，不滚动地聚焦
+  await expect(input).toBeEditable();
+  await input.evaluate((element) => {
+    if (element instanceof HTMLElement) {
+      element.focus({ preventScroll: true });
+    }
+  });
   await page.keyboard.insertText('please MARK_TREE_RELOAD');
   await page.keyboard.press('Enter');
   await expect(page.getByText('the reloaded answer')).toBeVisible();
