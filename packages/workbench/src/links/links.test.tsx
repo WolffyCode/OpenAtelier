@@ -226,6 +226,17 @@ function choicesOf(kindName: string): Locator {
   return panel.getByRole('radiogroup', { name: kindName });
 }
 
+/** 一条线的箭头尖在画布区里的位置：箭头那一段从尖开始画（link-geometry.ts 的 head）。 */
+function arrowTipOf(lineSelector: string): { x: number; y: number } {
+  const paths = document.querySelectorAll(`${lineSelector} path`);
+  const head = paths.item(paths.length - 1).getAttribute('d') ?? '';
+  const match = /^M(-?[\d.]+) (-?[\d.]+)/u.exec(head);
+  if (match === null) {
+    throw new Error(`读不出箭头尖：${head}`);
+  }
+  return { x: Number(match[1]), y: Number(match[2]) };
+}
+
 function countOf(selector: string): number {
   return document.querySelectorAll(selector).length;
 }
@@ -581,6 +592,38 @@ describe('打开以后', () => {
     await cardLocator(links).getByRole('button', { name: '联动', exact: true }).hover();
     const line = `[data-link-from="${linksTab}"][data-link-to="${bound}"]`;
     await expect.poll(() => document.querySelector(line)).not.toBeNull();
+    // 箭头尖落在按模型位置和此刻镜头算出来的那张卡的左边上（线从左边连过去）
+    const tip = arrowTipOf(line);
+    const camera = cameraOnScreen();
+    const left = (FAR_AWAY_X - camera.x) * camera.zoom;
+    const top = (boundCard.rect.y - camera.y) * camera.zoom;
+    const bottom = top + boundCard.rect.h * camera.zoom;
+    expect(tip.x).toBeCloseTo(left, 0);
+    expect(tip.y).toBeGreaterThanOrEqual(top);
+    expect(tip.y).toBeLessThanOrEqual(bottom);
+  });
+
+  test('线的起点在藏着的卡里：不量它里面的页签，起点的小点不画，线照样从卡框连出去（需求 0193）', async () => {
+    const { runtime, links, linksTab } = await renderLinks();
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const bound = companionCardOf(runtime, linksTab);
+    if (bound === undefined) {
+      throw new Error('没有开出联动的卡');
+    }
+    const linksCard = cardStateOf(runtime, links);
+    await activeCanvasOf(runtime).dispatch('moveCard', {
+      cardId: links,
+      rect: { ...linksCard.rect, x: FAR_AWAY_X },
+    });
+    await expect
+      .poll(() => document.querySelector(`[data-card-id="${links}"][data-parked="true"]`))
+      .not.toBeNull();
+    // 按住 ⌥ 把所有的线都画出来
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt' }));
+    const line = `[data-link-from="${linksTab}"][data-link-to="${bound}"]`;
+    await expect.poll(() => document.querySelector(line)).not.toBeNull();
+    expect(document.querySelector(`[data-link-source="${linksTab}"]`)).toBeNull();
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt' }));
   });
 
   test('ctx.open.focus 切到滚出去的卡：画布滚过去、卡闪一下，跟「在画布上找到这张卡」一样（需求 0034）', async () => {
