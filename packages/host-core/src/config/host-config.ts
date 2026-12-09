@@ -1,4 +1,3 @@
-import { watch } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -29,6 +28,7 @@ import {
   type DirectoryChange,
   type StartWatcher,
 } from '../fs/directory-watches.ts';
+import { startSystemWatcher } from '../fs/system-watches.ts';
 import { systemErrorCodeOf } from '../fs/fs-errors.ts';
 import { describeError } from '../remote/errors.ts';
 import type { HostTimers } from '../timers.ts';
@@ -60,8 +60,6 @@ const CONFIG_DIRECTORY_NAME = 'config';
 const SCHEMAS_DIRECTORY_NAME = 'schemas';
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const JSON_INDENT = 2;
-// 监听不拖住进程退出
-const watchWithNode: StartWatcher = (path) => watch(path, { persistent: false });
 
 // 不连上级一起建：数据目录要是没了，不能替用户又建出来一个
 async function ensureDirectory(path: string): Promise<void> {
@@ -105,7 +103,7 @@ export class HostConfigService extends Service implements ConfigStore {
 
   constructor(ctx: Context, options: HostConfigOptions) {
     super(ctx, 'config');
-    const { home, timers, files = CONFIG_FILES, startWatcher = watchWithNode } = options;
+    const { home, timers, files = CONFIG_FILES, startWatcher = startSystemWatcher } = options;
     this.home = home;
     this.files = files;
     this.ownerOf = options.ownerOf;
