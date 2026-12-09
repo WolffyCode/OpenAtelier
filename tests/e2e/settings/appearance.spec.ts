@@ -47,7 +47,7 @@ test('手改 appearance.json：开着的两个页面 1 秒内都整块换；写�
   await connectHost(page, host);
   const otherPage = await context.newPage();
   await connectHost(otherPage, host);
-  const dark = { colorScheme: 'dark', chrome: DARK_CHROME, textBase: '16px', styles: 1 };
+  const dark = { colorScheme: 'dark', chrome: DARK_CHROME, textBase: '14px', styles: 1 };
   await expect.poll(() => appearanceOf(page)).toMatchObject(dark);
 
   await writeConfigFile(
@@ -55,7 +55,7 @@ test('手改 appearance.json：开着的两个页面 1 秒内都整块换；写�
     'appearance',
     JSON.stringify({ theme: LIGHT_THEME_ID, uiFontSize: 30, codeFontSize: 13 }),
   );
-  const light = { colorScheme: 'light', chrome: LIGHT_CHROME, textBase: '16px', textCode: '13px' };
+  const light = { colorScheme: 'light', chrome: LIGHT_CHROME, textBase: '14px', textCode: '13px' };
   for (const opened of [page, otherPage]) {
     await expect
       .poll(() => appearanceOf(opened), FILE_CHANGE_WAIT)

@@ -95,13 +95,20 @@ describe('models', () => {
 });
 
 describe('appearance（需求 0103）', () => {
-  test('什么都没写：深色，界面 16、内容 14、代码 14，字体用默认栈', () => {
+  test('什么都没写：深色，界面 14、内容 14、代码 12（需求 0154），字体用默认栈', () => {
     expect(resolveConfig(appearanceConfig, {})).toEqual({
       theme: 'openatelier.core/dark',
       uiFont: '',
-      uiFontSize: 16,
+      uiFontSize: 14,
       contentFontSize: 14,
       codeFont: '',
+      codeFontSize: 12,
+    });
+  });
+
+  test('文件里写了的字号照用：以前的默认 16、14 写进了文件的，改了默认也不动（需求 0154）', () => {
+    expect(resolveConfig(appearanceConfig, { uiFontSize: 16, codeFontSize: 14 })).toMatchObject({
+      uiFontSize: 16,
       codeFontSize: 14,
     });
   });
@@ -111,14 +118,14 @@ describe('appearance（需求 0103）', () => {
       theme: 'system',
       uiFontSize: 30,
       contentFontSize: 13.5,
-      codeFontSize: '12',
+      codeFontSize: '13',
       uiFont: 'Inter',
     });
     expect(resolved).toMatchObject({
       theme: 'system',
-      uiFontSize: 16,
+      uiFontSize: 14,
       contentFontSize: 14,
-      codeFontSize: 14,
+      codeFontSize: 12,
       uiFont: 'Inter',
     });
     expect(resolveConfig(appearanceConfig, { uiFontSize: 10, codeFontSize: 22 })).toMatchObject({

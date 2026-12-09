@@ -75,11 +75,11 @@ describe('读', () => {
     expect(schema).toMatchObject({ properties: { overrides: { type: 'object' } } });
   });
 
-  test('外观也是一类配置：没写是深色、界面 16（需求 0103），有给编辑器用的 schema', async () => {
+  test('外观也是一类配置：没写是深色、界面 14（需求 0103、0154），有给编辑器用的 schema', async () => {
     const config = await startConfig();
     expect(config.get(appearanceConfig)).toMatchObject({
       theme: 'openatelier.core/dark',
-      uiFontSize: 16,
+      uiFontSize: 14,
     });
     const schema: unknown = JSON.parse(
       await readFile(join(home, 'schemas', 'appearance.schema.json'), 'utf8'),
@@ -93,7 +93,7 @@ describe('读', () => {
     const config = await startConfig();
     expect(config.get(appearanceConfig)).toMatchObject({
       theme: 'openatelier.core/light',
-      uiFontSize: 16,
+      uiFontSize: 14,
     });
     expect(config.problems(appearanceConfig)).toMatchObject([
       { kind: 'invalid', path: ['uiFontSize'] },

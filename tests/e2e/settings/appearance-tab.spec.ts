@@ -96,10 +96,10 @@ test('浅色、跟随系统停用点不了；以前存的浅色照样生效，�
 
 test('界面字号加一号、选代码字体、敲一串界面字体：都存进文件，令牌跟着变', async ({ page }) => {
   const { settings, tab } = await openAppearance(page);
-  await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('16px');
+  await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('14px');
   await rowOf(tab, 'uiFontSize').getByRole('button', { name: '大一号' }).click(WITHOUT_SCROLLING);
-  await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('17px');
-  await expect(rowOf(tab, 'uiFontSize')).toContainText('现在小字 13 / 15、正文 17、标题 19');
+  await expect.poll(() => rootToken(page, '--oa-text-base')).toBe('15px');
+  await expect(rowOf(tab, 'uiFontSize')).toContainText('现在小字 11 / 13、正文 15、标题 17');
 
   const codeFont = tab.getByRole('combobox', { name: '代码字体' });
   await settings.workbench.focusWithoutScrolling(codeFont);
@@ -117,7 +117,7 @@ test('界面字号加一号、选代码字体、敲一串界面字体：都存�
   // WebKit 读回来时把引号规范成双引号
   await expect.poll(() => rootToken(page, '--oa-font-ui')).toMatch(/^['"]Avenir Next['"], Inter, /);
   expect(await readConfigFile(host, 'appearance')).toMatchObject({
-    uiFontSize: 17,
+    uiFontSize: 15,
     codeFont: 'Menlo',
     uiFont: "'Avenir Next', Inter",
   });
@@ -191,7 +191,7 @@ test('手改 appearance.json：页签跟着变；写错的顶上说出文件和�
     FILE_CHANGE_WAIT,
   );
   await expect(rowOf(tab, 'uiFontSize')).toContainText('文件里写错了');
-  await expect(tab.getByRole('textbox', { name: '界面字号' })).toHaveValue('16');
+  await expect(tab.getByRole('textbox', { name: '界面字号' })).toHaveValue('14');
 });
 
 test('搜「内容字号」：右边写着现在的值；回车跳到外观页签那一行', async ({ page }) => {

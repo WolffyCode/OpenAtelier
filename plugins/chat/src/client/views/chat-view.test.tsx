@@ -2,6 +2,7 @@ import '@openatelier/ui/theme.css';
 import {
   AGENT_SCENE,
   CHAT_DATA_VERSION,
+  FONT_SIZE_LIMITS,
   MAX_INLINE_ATTACHMENT_BYTES,
   defineChatRenderer,
   workspaceSchema,
@@ -14,9 +15,11 @@ import {
   type Workspace,
 } from '@openatelier/sdk';
 import {
+  createMemoryConfig,
   createRecordingClipboard,
   createRecordingFilePicker,
   createRecordingOpen,
+  createTestAppearance,
   createTestChatRenderers,
   createTestModel,
 } from '@openatelier/testkit';
@@ -1802,12 +1805,15 @@ function userSelectOf(element: Element | null): string | null {
   return element === null ? null : getComputedStyle(element).userSelect;
 }
 
-// 界面字号 10、21 时外观运行时贴的那几个字号令牌（按 client-core 的 textSizesOf：小字按界面字号等比、不小于 9；
-// 行高是一行字加 6）
-const UI_SIZE_TOKENS = [
-  { uiFontSize: 10, textSm: 9, textXs: 9, row: 21 },
-  { uiFontSize: 21, textSm: 18, textXs: 16, row: 38 },
-];
+/** 界面字号是 `uiFontSize` 时外观运行时贴的那几个字号令牌：经测试外观按真的公式算，公式改了这里跟着变。 */
+function sizeTokensAt(uiFontSize: number) {
+  const config = createMemoryConfig();
+  config.write('appearance', { uiFontSize });
+  const { text, rows } = createTestAppearance({ config }).appearance.current();
+  return { uiFontSize, textSm: text.sm, textXs: text.xs, row: rows.regular };
+}
+
+const UI_SIZE_TOKENS = [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max].map(sizeTokensAt);
 // 一段按钮左右内边距加起来
 const SEGMENT_PADDING = 14;
 
@@ -1863,7 +1869,7 @@ describe('窄卡和拖选（需求 0155）', () => {
 
   test('两段都放不下：模型提供方停在 4.5em 不再缩，接着才截模型名', async () => {
     const supplier = longSupplierOf();
-    const longModelName = 'GLM 5.4 Air (1M context)';
+    const longModelName = 'GLM 5.4 Air Preview (1M context window)';
     const [model] = supplier.models;
     if (model === undefined) {
       throw new Error('测试用的模型提供方没有模型');
