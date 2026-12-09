@@ -1,4 +1,5 @@
 import {
+  cameraAtActualSize,
   cellSpanOf,
   isSameRect,
   type AreaSize,
@@ -9,8 +10,17 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { useText } from '@openatelier/ui';
-import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
-import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
+import {
+  memo,
+  useCallback,
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
+import { flyCamera } from '../canvas/camera-flight.ts';
+import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
@@ -20,17 +30,19 @@ import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { CardBox } from './card-box.tsx';
+import { CardSummary } from './card-summary.tsx';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
 import { useMaximizeMotion, type MaximizeFrames } from './maximize-motion.ts';
 import { TabBody } from './tab-body.tsx';
-import { useTabMenu } from './tab-menu.ts';
+import { useTabMenu, type OpenTabMenu } from './tab-menu.ts';
 import { TabStrip, useTabStripWidth } from './tab-strip.tsx';
 
 const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const CARD_ROLE = 'group';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
+const RESIZE_HANDLE = '[data-edge]';
 
 /** 一张卡这一刻怎么画：在世界里哪一块、叠在第几层、是不是放大、是不是被放大的卡挡住、能不能拖动和缩放。 */
 export interface CardLayout {
@@ -55,6 +67,26 @@ function tabElementIn(header: HTMLElement, tabId: string): HTMLElement | undefin
 
 function isOnControl(target: EventTarget, selector: string): boolean {
   return target instanceof Element && target.closest(selector) !== null;
+}
+
+/** 右键出当前页签的菜单：标题栏上、缩略和摘要档里卡上任何地方都是它；`header` 给了就把描线描在当前页签上。 */
+function openActiveTabMenu(
+  event: MouseEvent,
+  target: {
+    readonly card: CardState;
+    readonly openTabMenu: OpenTabMenu;
+    readonly header?: HTMLElement;
+  },
+): void {
+  event.preventDefault();
+  event.stopPropagation();
+  const { card, header } = target;
+  const activeTab = card.tabs.find((tab) => tab.id === card.activeTabId);
+  if (activeTab !== undefined) {
+    const anchor = { x: event.clientX, y: event.clientY };
+    const tabElement = header === undefined ? undefined : tabElementIn(header, activeTab.id);
+    target.openTabMenu(activeTab, anchor, tabElement);
+  }
 }
 
 function CardHeader(props: {
@@ -88,13 +120,7 @@ function CardHeader(props: {
       }}
       onContextMenu={(event) => {
         // 标题栏空白处和按钮上：出当前页签的菜单，描线描在当前页签上
-        event.preventDefault();
-        event.stopPropagation();
-        const activeTab = card.tabs.find((tab) => tab.id === card.activeTabId);
-        if (activeTab !== undefined) {
-          const anchor = { x: event.clientX, y: event.clientY };
-          openTabMenu(activeTab, anchor, tabElementIn(event.currentTarget, activeTab.id));
-        }
+        openActiveTabMenu(event, { card, openTabMenu, header: event.currentTarget });
       }}
     >
       <TabStrip
@@ -180,6 +206,67 @@ function frameStyleOf(layout: CardLayout): CSSProperties {
   };
 }
 
+/** 卡框上的按下、双击、右键：选中和置顶、⌃ 拖，缩略和摘要档里整张卡是一个能拖、能双击的东西。 */
+interface FrameGestures {
+  readonly onPointerDownCapture: (event: PointerEvent<HTMLElement>) => void;
+  readonly onDoubleClickCapture: (event: MouseEvent<HTMLElement>) => void;
+  readonly onContextMenu: (event: MouseEvent<HTMLElement>) => void;
+}
+
+/** 镜头飞回 100%，这张卡放得下就居中（需求 0189）。 */
+function flyToActualSize(environment: CanvasEnvironment, card: CardState): void {
+  const { camera, areaRef, areaSize } = environment;
+  flyCamera(camera, cameraAtActualSize(card.rect, areaSize), {
+    area: areaRef.current,
+    size: areaSize,
+  });
+}
+
+function useFrameGestures(
+  card: CardState,
+  layout: CardLayout,
+  actions: CardActions,
+): FrameGestures {
+  const environment = useCanvasEnvironment();
+  const startMove = useCardMove(card, actions);
+  const openTabMenu = useTabMenu(card, layout.isMaximized);
+  // 档在事件里现读：换档不让卡框重画（canvas/zoom-tier.ts）
+  const isZoomedOut = (): boolean => !layout.isMaximized && environment.zoomTier.get() !== 'full';
+  return {
+    onPointerDownCapture: (event) => {
+      // 点卡里任何地方就选中它、排到最上面（需求 0186）
+      actions.select(card.id);
+      if (event.button !== PRIMARY_BUTTON || !layout.isMovable) {
+        return;
+      }
+      // ⌃ 按下归外壳：拖卡上任何地方都是挪这张卡，没拖出去是右键（需求 0188）
+      if (event.ctrlKey) {
+        startMove(event);
+        return;
+      }
+      // 缩略、摘要档：按住卡上哪里都是拖整张卡，缩放把手除外（需求 0189）。不往里传：标题栏、页签不会再各开一次拖动
+      if (isZoomedOut() && !isOnControl(event.target, RESIZE_HANDLE)) {
+        event.stopPropagation();
+        event.preventDefault();
+        startMove(event);
+      }
+    },
+    onDoubleClickCapture: (event) => {
+      // 缩略、摘要档双击：飞回 100% 看清这张，不是放大它（标题栏的双击）
+      if (isZoomedOut()) {
+        event.stopPropagation();
+        flyToActualSize(environment, card);
+      }
+    },
+    onContextMenu: (event) => {
+      // 缩略、摘要档里卡里的东西不接鼠标（摘要档连标题栏都藏了）：右键在哪都是当前页签的菜单
+      if (isZoomedOut() && !event.defaultPrevented) {
+        openActiveTabMenu(event, { card, openTabMenu });
+      }
+    },
+  };
+}
+
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
 export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNode {
   const { card, layout } = props;
@@ -188,7 +275,7 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
   const isMergeTarget = useDrag((state) => state.mergeTargetId === card.id);
-  const startMove = useCardMove(card, actions);
+  const gestures = useFrameGestures(card, layout, actions);
   const span = cellSpanOf(layout.rect, layout.cell);
   const frameRef = useRef<HTMLElement>(null);
   const { camera, areaSize } = useCanvasEnvironment();
@@ -213,21 +300,15 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
       data-maximized={layout.isMaximized}
       data-hidden={layout.isHidden}
       data-movable={layout.isMovable}
-      onPointerDownCapture={(event) => {
-        // 点卡里任何地方就选中它、排到最上面（需求 0186）
-        actions.select(card.id);
-        // ⌃ 按下归外壳：拖卡上任何地方都是挪这张卡，没拖出去是右键（需求 0188）
-        const isControlDrag = event.ctrlKey && event.button === PRIMARY_BUTTON;
-        if (isControlDrag && layout.isMovable) {
-          startMove(event);
-        }
-      }}
+      {...gestures}
     >
       <CardBox
         header={<CardHeader card={card} layout={layout} actions={actions} />}
         cells={{ cols: span.w, rows: span.h }}
         renderContent={(size) => <TabBody card={card} tabId={card.activeTabId} size={size} />}
-      />
+      >
+        {layout.isMaximized ? null : <CardSummary card={card} />}
+      </CardBox>
       {layout.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
     </section>
   );

@@ -690,6 +690,22 @@ describe('打开以后', () => {
     await expect.element(page.getByText('没有能显示它的卡片')).toBeInTheDocument();
   });
 
+  test('⇧⌘W 关有联动的卡，跟点标题栏 × 一样先提示，点了才关（需求 0198）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const bound = companionCardOf(runtime, linksTab);
+    if (bound === undefined) {
+      throw new Error('文本没有开到固定的卡里');
+    }
+    await userEvent.click(cardLocator(bound));
+    await userEvent.keyboard('{Meta>}{Shift>}w{/Shift}{/Meta}');
+    const dialog = page.getByRole('alertdialog');
+    await expect.element(dialog).toMatchTextContent('被这些关联');
+    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(2);
+    await dialog.getByRole('button', { name: '仍然关掉' }).click();
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
+  });
+
   test('落在不在前台的画布上：图标栏它的图标上有提示点，切过去就消失', async () => {
     const { runtime, linksTab } = await renderLinks();
     const firstCanvasId = activeCanvasIdOf(runtime);

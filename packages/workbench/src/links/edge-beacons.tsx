@@ -1,9 +1,15 @@
-import type { CanvasState, CardState, TabState, WorldRect } from '@openatelier/client-core';
+import {
+  visibleShareOf,
+  type CanvasState,
+  type CardState,
+  type TabState,
+  type WorldRect,
+} from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
-import { revealCard, visibleShareOf } from '../canvas/reveal-card.ts';
+import { revealCard } from '../canvas/reveal-card.ts';
 import { useTabDisplay } from '../card/tab-display.ts';
 import { messages } from '../messages.ts';
 import { useUi, type EdgeBeacon } from '../ui-store.ts';

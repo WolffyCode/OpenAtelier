@@ -13,8 +13,8 @@ import { cardIdsInView, cardIdsToDraw, isSameIds } from './visible-cards.ts';
 
 // 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
 export const CAMERA_SETTLE_MS = 220;
-// 停下多久去掉 will-change，让浏览器按新的大小重新画字、不发糊（设计第 3.4 节）
-const RASTER_SETTLE_MS = 180;
+/** 镜头停下多久去掉 will-change，让浏览器按新的大小重新画字、不发糊（设计第 3.4 节）。 */
+export const RASTER_SETTLE_MS = 180;
 
 /** 元素的像素大小，窗口变了就跟着变。 */
 export function useElementSize(ref: RefObject<HTMLElement | null>): {
@@ -62,9 +62,12 @@ export function useEscapeToRestore(
   }, [canvas, isMaximized, onError]);
 }
 
+// 镜头动着的时候世界层上的标记（`data-camera-moving`），卡片的样式按它在动的时候省掉一些开销（card.module.css）
+const CAMERA_MOVING_ATTRIBUTE = 'cameraMoving';
+
 /**
  * 世界层跟着镜头走：镜头一变就直接写 `transform`，不经过 React（需求 0186：平移、缩放不走 React）。动着的时候加
- * `will-change: transform` 让它单独一层，停下 {@link RASTER_SETTLE_MS} 去掉，字才会按新的大小重画清楚。
+ * `will-change: transform` 让它单独一层、标上 `data-camera-moving`，停下 {@link RASTER_SETTLE_MS} 一起去掉，字才会按新的大小重画清楚。
  * 不用 CSS 过渡：Monaco 一类编辑器在祖先同时有 transition 和 scale 时会卡死（设计第 3.4 节）。
  */
 export function useWorldTransform(
@@ -81,9 +84,11 @@ export function useWorldTransform(
     const unsubscribe = camera.subscribe((next) => {
       world.style.transform = worldTransformOf(next);
       world.style.willChange = 'transform';
+      world.dataset[CAMERA_MOVING_ATTRIBUTE] = 'true';
       clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
         world.style.willChange = '';
+        Reflect.deleteProperty(world.dataset, CAMERA_MOVING_ATTRIBUTE);
       }, RASTER_SETTLE_MS);
     });
     return () => {
