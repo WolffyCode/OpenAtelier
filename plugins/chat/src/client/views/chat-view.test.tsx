@@ -15,14 +15,13 @@ import {
   type Workspace,
 } from '@openatelier/sdk';
 import {
-  createMemoryConfig,
   createRecordingClipboard,
   createRecordingFilePicker,
   createRecordingOpen,
-  createTestAppearance,
   createTestChatRenderers,
   createTestModel,
 } from '@openatelier/testkit';
+import { pasteTestAppearance } from '@openatelier/testkit/dom';
 import {
   chatItemView,
   themeTokens,
@@ -1805,28 +1804,10 @@ function userSelectOf(element: Element | null): string | null {
   return element === null ? null : getComputedStyle(element).userSelect;
 }
 
-/** 界面字号是 `uiFontSize` 时外观运行时贴的那几个字号令牌：经测试外观按真的公式算，公式改了这里跟着变。 */
-function sizeTokensAt(uiFontSize: number) {
-  const config = createMemoryConfig();
-  config.write('appearance', { uiFontSize });
-  const { text, rows } = createTestAppearance({ config }).appearance.current();
-  return { uiFontSize, textSm: text.sm, textXs: text.xs, row: rows.regular };
-}
-
-const UI_SIZE_TOKENS = [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max].map(sizeTokensAt);
+// 界面字号最小、最大两头
+const UI_FONT_SIZES = [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max];
 // 一段按钮左右内边距加起来
 const SEGMENT_PADDING = 14;
-
-/** 在根上贴一组字号令牌，盖过默认外观；返回撤掉的函数。 */
-function applySizeTokens(tokens: (typeof UI_SIZE_TOKENS)[number]): () => void {
-  const root = document.documentElement;
-  root.style.setProperty('--oa-text-sm', `${tokens.textSm}px`);
-  root.style.setProperty('--oa-text-xs', `${tokens.textXs}px`);
-  root.style.setProperty('--oa-row', `${tokens.row}px`);
-  return () => {
-    ['--oa-text-sm', '--oa-text-xs', '--oa-row'].forEach((name) => root.style.removeProperty(name));
-  };
-}
 
 function longSupplierOf(): ProviderInfo {
   return customSupplierOf({
@@ -1885,10 +1866,10 @@ describe('窄卡和拖选（需求 0155）', () => {
     expect(isTruncated(elementOf(segment('模型').getByText(longModelName)))).toBe(true);
   });
 
-  test.each(UI_SIZE_TOKENS)(
-    '界面字号 $uiFontSize：放不下时也是先截模型提供方，模型名截了的话提供方已经缩到最短',
-    async (tokens) => {
-      const restore = applySizeTokens(tokens);
+  test.each(UI_FONT_SIZES)(
+    '界面字号 %i：放不下时也是先截模型提供方，模型名截了的话提供方已经缩到最短',
+    async (uiFontSize) => {
+      const restore = pasteTestAppearance({ uiFontSize });
       try {
         await showChat(draftWith({ choice: ON_LONG_SUPPLIER }), {
           providers: [...providersOf(), longSupplierOf()],
@@ -1898,9 +1879,11 @@ describe('窄卡和拖选（需求 0155）', () => {
         const supplierName = elementOf(segment('模型提供方').getByText(/OpenCodeBay/u));
         const modelName = elementOf(segment('模型').getByText('GLM 5.4 (1M)'));
         expect(isTruncated(supplierName)).toBe(true);
-        // 模型名截了的话，提供方得已经缩到最短：4.5em（按钮的宽连内边距算）
-        const shortest = (tokens.textSm * 9) / 2;
-        const supplierWidth = elementOf(segment('模型提供方')).getBoundingClientRect().width;
+        // 模型名截了的话，提供方得已经缩到最短
+        const supplierSegment = elementOf(segment('模型提供方'));
+        const shortest =
+          SUPPLIER_FLOOR_EM * Number.parseFloat(getComputedStyle(supplierSegment).fontSize);
+        const supplierWidth = supplierSegment.getBoundingClientRect().width;
         const isSupplierShrunkFirst = !isTruncated(modelName) || supplierWidth <= shortest + 1;
         expect(isSupplierShrunkFirst).toBe(true);
       } finally {

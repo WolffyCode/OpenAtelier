@@ -16,6 +16,7 @@ import {
   cardRoot,
   chatDock,
   chatInput,
+  draftInput,
   connectHost,
   createCard,
   focusInput,
@@ -115,7 +116,7 @@ test('新对话：在树上开，选一个树里没有的目录，发出第一�
   const tree = page.locator(cardRoot(cardId));
   await tree.getByRole('button', { name: '新对话', exact: true }).first().click(WITHOUT_SCROLLING);
   await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
-  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  const input = draftInput(page);
   // 焦点进输入框靠外壳交来的 reveal：入参被严格的 schema 收下了、没记错误（需求 0124）
   await expect(input).toBeFocused();
   expect(await pageErrors(page)).toEqual([]);
@@ -193,7 +194,7 @@ test('新页签宫格里加 agent对话框：空的新对话，本机、不放�
   await connectHost(page, bed.host);
   const { cardId, tabId } = await addChatFromGrid(page);
   await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
-  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  const input = draftInput(page);
   await expect(input).toBeFocused();
   await expect(page.locator(`[data-tab-strip="${cardId}"]`)).toContainText('新对话');
   const place = page.getByRole('group', { name: '在哪台电脑的哪个目录' });
@@ -227,7 +228,7 @@ test('宫格里加的 agent对话框没发就刷新：还是一个空的新对�
 }) => {
   await connectHost(page, bed.host);
   const { tabId } = await addChatFromGrid(page);
-  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  const input = draftInput(page);
   await expect(input).toBeFocused();
   await page.keyboard.insertText('not sent yet');
   const before = await chatTabState(page, tabId);
@@ -281,7 +282,7 @@ test('从 agent对话树开的新对话选了目录、没发就刷新：还是�
   await connectHost(page, bed.host);
   await expect(page.getByRole('heading', { name: '要做点什么？' })).toBeVisible();
   await expect(place.getByTitle('目录')).toContainText(bed.workspace.name);
-  const input = page.getByRole('textbox', { name: '说说要做什么' });
+  const input = draftInput(page);
   await expect(input).toHaveValue('');
   await expect(input).not.toBeFocused();
   await expect(page.getByText('这个对话不在了')).toHaveCount(0);
@@ -290,13 +291,8 @@ test('从 agent对话树开的新对话选了目录、没发就刷新：还是�
   expect(reopened.key.agentId).not.toBe(before.key.agentId);
 
   await expect(modelSegment(page, '模型')).toBeVisible();
-  // 新对话的输入框叫「说说要做什么」，testkit 的 focusInput 认的是已有对话的；刷新后它没焦点，不滚动地聚焦
-  await expect(input).toBeEditable();
-  await input.evaluate((element) => {
-    if (element instanceof HTMLElement) {
-      element.focus({ preventScroll: true });
-    }
-  });
+  // 刷新后输入框没焦点
+  await focusInput(page, input);
   await page.keyboard.insertText('please MARK_TREE_RELOAD');
   await page.keyboard.press('Enter');
   await expect(page.getByText('the reloaded answer')).toBeVisible();
