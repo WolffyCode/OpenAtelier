@@ -18,6 +18,14 @@ export interface CommandSpec<
   readonly describe: string;
   readonly visibility: Visibility;
   readonly risk: Risk;
+  /**
+   * 要用户这一次操作（点击、按键）才做得成的命令，比如写系统剪贴板（技术方案第 9.4 节，需求 0165）。模型实例收到就当场
+   * 开始执行，不排在前面还没跑完的命令后面：浏览器只在这次操作还算数时让写剪贴板，Safari 里前面排着一条几秒的命令就
+   * 过期了。它不进队列，后面的命令也不等它；读到的是此刻的状态，跟用户眼前看到的一样。只该由视图在用户操作的处理里
+   * 同步调，实现要在第一个 `await` 之前发起那件事。以后有了调用者的身份，agent、命令行、远程设备、别的插件来的调用
+   * 一律拒绝；现在还不查。
+   */
+  readonly userGestureOnly?: true;
 }
 
 /** 一个模型的全部命令声明，键是命令名（动词开头的小驼峰）。 */
@@ -161,7 +169,7 @@ export interface ModelHandle<State = unknown, Specs extends CommandSpecs = Comma
   /** 状态变了就调 `listener`；返回取消订阅的函数。 */
   subscribe(listener: () => void): () => void;
   /**
-   * 调一条命令。同一个实例的命令按顺序执行。
+   * 调一条命令。同一个实例的命令按顺序执行；标了 `userGestureOnly` 的当场执行，不排队。
    * @throws（Promise 失败）命令不存在、输入或输出不合 schema、命令本身出错、实例已经销毁时
    */
   dispatch<Name extends keyof Specs & string>(
