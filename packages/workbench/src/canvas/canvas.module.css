@@ -97,6 +97,19 @@
   color: var(--oa-success);
   font-size: var(--oa-text-sm);
 }
+/* 设置页底下的状态栏（settings/settings-status.tsx 借着用）：右边是缩略图、卡数，离窗口一个外框间距。画布那份状态栏
+   在 0195 换成了浮岛，这一段不能跟着删：设置部门把设置页搬进设置插件时连同它一起换掉 */
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 0 6px;
+  white-space: nowrap;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  font-variant-numeric: tabular-nums;
+}
 /* 按住 ⌃ 时卡上任何地方都能拖（需求 0188）：指针变成小手 */
 .area[data-control-held='true'] [data-card-id] {
   cursor: grab;

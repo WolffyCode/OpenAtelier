@@ -19,6 +19,8 @@ const CARD_BORDER_RGB = 'rgb(47, 51, 59)';
 // 图标画在 24 的画布上，线宽按屏幕像素算：20 像素以下 1.25
 const ICON_VIEWBOX = 24;
 const STROKE_PX = 1.25;
+// 设置页状态栏左右的内边距（canvas.module.css 的 .status）
+const STATUS_PADDING_PX = 6;
 
 function canvasArea(): Element {
   return page.getByRole('region', { name: '画布' }).element();
@@ -97,6 +99,22 @@ describe('整个工作台', () => {
     const areaBox = canvasArea().getBoundingClientRect();
     expect((areaBox.width - CARD_GAP) / 32).toBe(TEST_GRID.colPx);
     expect((areaBox.height - CARD_GAP) / 16).toBe(TEST_GRID.rowPx);
+  });
+
+  test('开着设置时底下的状态栏排成一行靠右、字是次要色：缩略图和卡数不散在左下角', async () => {
+    const { runtime } = await renderWorkbench();
+    runtime.settings.toggle();
+    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
+    await expect.element(statusBar).toBeVisible();
+    const footer = statusBar.element();
+    const style = getComputedStyle(footer);
+    expect(style.display).toBe('flex');
+    expect(style.whiteSpace).toBe('nowrap');
+    // 卡数是最后一样，贴着状态栏右边（只隔内边距）
+    const cardCount = statusBar.getByText(/张卡$/u).element().getBoundingClientRect();
+    expect(cardCount.right).toBeGreaterThan(
+      footer.getBoundingClientRect().right - STATUS_PADDING_PX * 2,
+    );
   });
 
   test('英文环境下外壳文案用英文', async () => {
