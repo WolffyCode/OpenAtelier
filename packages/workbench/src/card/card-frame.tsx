@@ -1,4 +1,5 @@
 import {
+  cameraAtActualSize,
   cellSpanOf,
   isSameRect,
   type AreaSize,
@@ -21,7 +22,6 @@ import {
 import { flyCamera } from '../canvas/camera-flight.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
-import { cameraAtActualSize } from '../canvas/reveal-card.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
 import { PRIMARY_BUTTON } from '../drag/pointer-drag.ts';

@@ -1,4 +1,4 @@
-import type { Camera } from '@openatelier/client-core';
+import type { Camera, ZoomCommand } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
@@ -7,7 +7,7 @@ import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useUi, type MenuEntry } from '../ui-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
 import styles from './canvas.module.css';
-import { zoomAroundCenter, type ZoomCommand } from './zoom-levels.ts';
+import { zoomAroundCenter } from './zoom-levels.ts';
 
 const PLAIN_BUTTON = 'button';
 const PERCENT = 100;

@@ -1,7 +1,7 @@
+import { zoomTierOf, type ZoomTier } from '@openatelier/client-core';
 import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { CameraStore } from './camera-store.ts';
 import { RASTER_SETTLE_MS } from './canvas-hooks.ts';
-import { zoomTierOf, type ZoomTier } from './zoom-levels.ts';
 
 /**
  * 一张画布此刻在哪一档（需求 0189）。镜头每帧都在变，档却很少换：卡片框不跟着档重画，照常、缩略两档的差别全在
