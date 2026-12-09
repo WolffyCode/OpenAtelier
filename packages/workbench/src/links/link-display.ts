@@ -68,10 +68,11 @@ export function cardTitle(runtime: WorkbenchRuntime, card: CardState): DisplayTe
     : readTabDisplay(runtime, active, currentTabState(runtime, active)).title;
 }
 
-/** 页签显示成什么：标题（别名优先）和图标。 */
+/** 页签显示成什么：标题（别名优先）和图标；改过名（需求 0151）时 `originalTitle` 是原名，没改过是 `null`。 */
 export interface TabLook {
   readonly title: string;
   readonly icon: string;
+  readonly originalTitle: string | null;
 }
 
 /** 按当前语言取页签的标题和图标。 */
@@ -80,7 +81,8 @@ export function useTabLook(): (tab: TabState) => TabLook {
   const display = useDisplayText();
   return (tab) => {
     const shown = readTabDisplay(runtime, tab, currentTabState(runtime, tab));
-    return { title: display(shown.title), icon: shown.icon };
+    const originalTitle = shown.alias === null ? null : display(shown.originalTitle);
+    return { title: display(shown.title), icon: shown.icon, originalTitle };
   };
 }
 

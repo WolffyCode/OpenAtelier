@@ -32,6 +32,7 @@ import {
   tabOf,
   useFeatureRef,
   useTabLook,
+  type TabLook,
 } from './link-display.ts';
 import { useLinks, type LinkPanel } from './link-store.ts';
 import styles from './links.module.css';
@@ -359,7 +360,19 @@ interface SectionProps {
   readonly onToggle: () => void;
 }
 
-/** 段头：展开收起的箭头、页签图标和名字、「· 当前」、组件名；改过时右边「恢复默认」。页签面板的段头不能点。 */
+// 段头名字后面那句灰字：改过名的页签写「原名 …」（需求 0129），不然写组件名，跟页签名一样就不写
+function sectionKindOf(
+  look: TabLook,
+  componentName: string,
+  originalNameFormat: string,
+): string | null {
+  if (look.originalTitle !== null) {
+    return formatMessage(originalNameFormat, { title: look.originalTitle });
+  }
+  return componentName === look.title ? null : componentName;
+}
+
+/** 段头：展开收起的箭头、页签图标和名字、「· 当前」、原名或组件名；改过时右边「恢复默认」。页签面板的段头不能点。 */
 function SectionHead(props: SectionProps): ReactNode {
   const { tab, scope } = props;
   const { runtime } = useWorkbench();
@@ -369,7 +382,11 @@ function SectionHead(props: SectionProps): ReactNode {
   const look = useTabLook()(tab);
   const isTabPanel = scope.panel.kind === 'tab';
   const isCurrent = scope.card.activeTabId === tab.id && scope.card.tabs.length > 1;
-  const componentName = display(componentNameOf(runtime, tab.component));
+  const sectionKind = sectionKindOf(
+    look,
+    display(componentNameOf(runtime, tab.component)),
+    text.linksOriginalName,
+  );
   const isChanged = Object.keys(tab.jump ?? {}).length > 0;
   const label = (
     <>
@@ -383,9 +400,7 @@ function SectionHead(props: SectionProps): ReactNode {
         {look.title}
       </span>
       {isCurrent ? <span className={styles.current}>{text.currentTab}</span> : null}
-      {componentName === look.title ? null : (
-        <span className={styles.sectionKind}>{componentName}</span>
-      )}
+      {sectionKind === null ? null : <span className={styles.sectionKind}>{sectionKind}</span>}
     </>
   );
   return (

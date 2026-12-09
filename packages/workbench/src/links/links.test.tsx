@@ -489,6 +489,21 @@ describe('联动面板', () => {
     expect(countOf('[class*="anchorTab"]')).toBe(1);
   });
 
+  test('改过名的页签（需求 0129）：段头写别名，后面灰字写「原名 …」；恢复原名后写回组件名', async () => {
+    const { runtime, links, linksTab } = await renderLinks();
+    const canvas = activeCanvasOf(runtime);
+    await canvas.dispatch('renameTab', { tabId: linksTab, alias: '周报' });
+    await openPanel(links);
+    const head = (selector: string): string | null | undefined =>
+      panel.element().querySelector(`[data-link-section="${linksTab}"] [class*="${selector}"]`)
+        ?.textContent;
+    expect(head('sectionTitle')).toBe('周报');
+    expect(head('sectionKind')).toBe('原名 链接');
+    await canvas.dispatch('renameTab', { tabId: linksTab, alias: null });
+    await expect.poll(() => head('sectionTitle')).toBe('链接');
+    expect(head('sectionKind')).toBeUndefined();
+  });
+
   test('面板在窗口里、锚点下面，尖角对着「联动」按钮；面板开着时连线上不写字', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
