@@ -1,5 +1,6 @@
 import {
   screenPointOf,
+  viewAreaOf,
   visibleShareOf,
   type CanvasState,
   type CardState,
@@ -9,11 +10,7 @@ import {
 import { formatMessage, type CardId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import {
-  useCanvasEnvironment,
-  viewAreaOf,
-  type CanvasEnvironment,
-} from '../canvas/canvas-environment.ts';
+import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { revealCard } from '../canvas/reveal-card.ts';
 import { useTabDisplay } from '../card/tab-display.ts';
 import { messages } from '../messages.ts';

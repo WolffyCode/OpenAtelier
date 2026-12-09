@@ -30,13 +30,15 @@
 - [x] A8：「改动没能保存」提示条位置不变（顶上正中）；浮岛停在上边正中碰到它时，挪到浮岛下面。提示条、菜单、确认框、画布列表、改名面板伸进两处拖动区时照样能点（自己标 `no-drag`）。
 - [x] A11：0190 先合，后合的这一份接上：镜头飞过去对准一张卡（0190 的 `cameraRevealing` 加 `flyCamera`）按红绿灯那一条下面的「一屏」算；边缘胶囊沿「一屏」的边摆，朝上的胶囊停在红绿灯那一条下面。
 - [x] A12：设置开着时，设置页除了让开浮岛那一条（0196 的修复），有红绿灯时顶上还让开红绿灯那一条（56）：设置打开后四个角都点得到，不被红绿灯那块和浮岛盖住。放大的卡和设置页共用 `clearOfTrafficBand`、`useTrafficBandTop`。
+- [x] A13：0191 先合，这份接上：⇧⌘1 看全部、⇧⌘2 对准当前卡（缩放菜单那两行也是）只框进红绿灯那一条下面那一屏；点小地图空处、在小地图上拖，把那一点对到一屏的正中；小地图上「眼前这一块」的亮框也是一屏。「一屏」的换算（`viewAreaOf`、`screenViewOf`）和「在一屏里定镜头再挪回来」（`cameraPlannedInView`）在 client-core 的 `layout/world.ts`，workbench 只交 `viewInsetTop`。
 - [x] A9（功能对等）：原来顶栏的用例（顶栏 40 高、画布名、浏览器里小方块的位置、外框渐变、画布区圆角和内边线、拖动中顶栏不当拖动区）改成核对铺满和新的两处拖动区；Mac 客户端的窗口外层用例改成新位置，Chromium、Mac 客户端都过。
 - [x] A10：`pnpm check:quick` 过。
 
 ## 设计
 
+- 「一屏」的换算在 client-core `layout/world.ts`（`viewAreaOf`、`screenViewOf`、`cameraPlannedInView`），露出一张卡、框进几张卡、小地图对准一点都在一屏里定、再挪回画布区。
 - 新目录 `window-chrome/`：`traffic-chip.ts` 是那块的尺寸和要让开的大小（纯数）；`window-controls.ts` 的 `useHasWindowControls` 读 `navigator.windowControlsOverlay.visible`；`window-chrome.tsx` 画那块和细条。
-- 画布的「一屏」：`CanvasEnvironment` 交出 `viewInsetTop`（有红绿灯时 56，没有是 0）。格子按 `viewAreaOf(areaSize, viewInsetTop)` 算；报给运行时的镜头和画布区也是那一屏（镜头往下挪 `viewInsetTop / zoom`），`client-core` 不用改，新卡就在那一屏里找空位。镜头跟过去（`reveal-card.ts`）同样只算那一屏。批 B 的 0190 改镜头跟随时照这个接。
+- 画布的「一屏」：`CanvasEnvironment` 交出 `viewInsetTop`（有红绿灯时 56，没有是 0）。格子按 `viewAreaOf(areaSize, viewInsetTop)` 算；报给运行时的镜头和画布区也是那一屏（`screenViewOf`：镜头往下挪 `viewInsetTop / zoom`），新卡就在那一屏里找空位。镜头跟过去（0190）、看全部和对准当前卡、小地图（0191）都经 `cameraPlannedInView` 在那一屏里定。
 - 浮岛的几何（`island-geometry.ts`）多了「左上角要让开的一角」：`IslandArea.corner`。
 - 主进程只改红绿灯位置和浮层高度两个数，没有加菜单、IPC，没动 preload（已跟插件机制负责人对过）。
 
@@ -58,17 +60,18 @@
 
 ## 验收记录
 
-| 验收标准 | 怎么验的                                                                                                                                                                                                 |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A1       | 单测 `workbench.test.tsx`「首次打开……画布铺满整个窗口」「画布铺满：不留外框、没有圆角……」；端到端 `locale.spec.ts`「深色主题；画布铺满整个窗口……」；Mac 客户端 `window-chrome.spec.ts` 第一条            |
-| A2       | 单测 `window-chrome.test.tsx`「Mac 客户端：左上角 76 × 32 那块……」；Mac 客户端 `window-chrome.spec.ts` 两条（真 Electron：红绿灯位置、浮层高 44、两处拖动区、别处都不是）                                |
-| A3       | 单测 `window-chrome.test.tsx`「页面里正拖着东西时两处都不当拖动区……」、`card-drag.test.tsx`「拖动中红绿灯那块不当窗口拖动区……」                                                                          |
-| A4       | 单测 `window-chrome.test.tsx`「浏览器页面里没有红绿灯……」「Mac 客户端……进全屏两处都没了」                                                                                                                |
-| A5       | 单测 `window-chrome.test.tsx`「浮岛贴在上边最左时……」「浮岛贴在左边最上时……」                                                                                                                            |
-| A6       | 单测 `window-chrome.test.tsx`「放大一张卡：顶上让开红绿灯那一条 56……」                                                                                                                                   |
-| A7       | 单测 `window-chrome.test.tsx`「画布的「一屏」从那块下面算……新开的卡……」「镜头跟过去对准一张卡时……」（去掉修改时会挂，已核对）                                                                            |
-| A8       | 端到端 `write-failures.spec.ts`「浮岛停在上边正中：「改动没能保存」挪到浮岛下面……」；Mac 客户端 `window-chrome.spec.ts` 第二条（提示条、菜单伸进拖动区照样能点）                                         |
-| A11      | 单测 `links.test.tsx`「Mac 客户端有红绿灯时，朝上的胶囊停在红绿灯那一条下面」（按整个画布区摆就挂，已核对）；`window-chrome.test.tsx`「镜头跟过去对准一张卡时……」                                        |
-| A12      | 单测 `window-chrome.test.tsx`「开着设置时设置页顶上让开红绿灯那一条……四个角都点得到……」（不让红绿灯那一条就挂，已核对）；`island.test.tsx` 浮岛四条边各两头的四个角 8 条；Mac 客户端 settings、shortcuts |
-| A9       | 见「改了预期的用例」；Chromium 端到端 `canvas-shell`、`storage`、`settings`、`appearance` 166 条全过；Mac 客户端 `window-chrome`、`shortcuts`、`settings` 全过                                           |
-| A10      | `pnpm check:quick` 在本分支最终的提交上过                                                                                                                                                                |
+| 验收标准 | 怎么验的                                                                                                                                                                                                         |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | 单测 `workbench.test.tsx`「首次打开……画布铺满整个窗口」「画布铺满：不留外框、没有圆角……」；端到端 `locale.spec.ts`「深色主题；画布铺满整个窗口……」；Mac 客户端 `window-chrome.spec.ts` 第一条                    |
+| A2       | 单测 `window-chrome.test.tsx`「Mac 客户端：左上角 76 × 32 那块……」；Mac 客户端 `window-chrome.spec.ts` 两条（真 Electron：红绿灯位置、浮层高 44、两处拖动区、别处都不是）                                        |
+| A3       | 单测 `window-chrome.test.tsx`「页面里正拖着东西时两处都不当拖动区……」、`card-drag.test.tsx`「拖动中红绿灯那块不当窗口拖动区……」                                                                                  |
+| A4       | 单测 `window-chrome.test.tsx`「浏览器页面里没有红绿灯……」「Mac 客户端……进全屏两处都没了」                                                                                                                        |
+| A5       | 单测 `window-chrome.test.tsx`「浮岛贴在上边最左时……」「浮岛贴在左边最上时……」                                                                                                                                    |
+| A6       | 单测 `window-chrome.test.tsx`「放大一张卡：顶上让开红绿灯那一条 56……」                                                                                                                                           |
+| A7       | 单测 `window-chrome.test.tsx`「画布的「一屏」从那块下面算……新开的卡……」「镜头跟过去对准一张卡时……」（去掉修改时会挂，已核对）                                                                                    |
+| A8       | 端到端 `write-failures.spec.ts`「浮岛停在上边正中：「改动没能保存」挪到浮岛下面……」；Mac 客户端 `window-chrome.spec.ts` 第二条（提示条、菜单伸进拖动区照样能点）                                                 |
+| A11      | 单测 `links.test.tsx`「Mac 客户端有红绿灯时，朝上的胶囊停在红绿灯那一条下面」（按整个画布区摆就挂，已核对）；`window-chrome.test.tsx`「镜头跟过去对准一张卡时……」                                                |
+| A12      | 单测 `window-chrome.test.tsx`「开着设置时设置页顶上让开红绿灯那一条……四个角都点得到……」（不让红绿灯那一条就挂，已核对）；`island.test.tsx` 浮岛四条边各两头的四个角 8 条；Mac 客户端 settings、shortcuts         |
+| A13      | 单测 `world.test.ts`「画布的「一屏」……」四条；`window-chrome.test.tsx`「⇧⌘1 看全部：……最上面那张卡的上沿在 56 再往下留的边（48）下面」「点小地图空处：那一点落在……一屏的正中」（改回整个画布区两条都挂，已核对） |
+| A9       | 见「改了预期的用例」；Chromium 端到端 `canvas-shell`、`storage`、`settings`、`appearance` 166 条全过；Mac 客户端 `window-chrome`、`shortcuts`、`settings` 全过                                                   |
+| A10      | `pnpm check:quick` 在本分支最终的提交上过                                                                                                                                                                        |

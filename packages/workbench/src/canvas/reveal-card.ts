@@ -1,11 +1,12 @@
 import {
   cameraFitting,
+  cameraPlannedInView,
   cameraRevealing,
   type CardState,
   type WorldRect,
 } from '@openatelier/client-core';
 import { flyCamera } from './camera-flight.ts';
-import { screenViewOf, viewCameraOf, type CanvasEnvironment } from './canvas-environment.ts';
+import type { CanvasEnvironment } from './canvas-environment.ts';
 
 /**
  * 卡没整个露出来就把镜头飞过去，缩得看不清就先回 100%（需求 0190，规则见 client-core 的 `cameraRevealing`）。
@@ -13,22 +14,26 @@ import { screenViewOf, viewCameraOf, type CanvasEnvironment } from './canvas-env
  */
 export function revealCard(environment: CanvasEnvironment, card: CardState): void {
   const { camera, areaSize, areaRef, viewInsetTop } = environment;
-  // 按「那一屏」的左上角当镜头算，算完再挪回画布区的左上角（往回挪同样的屏幕距离）
-  const view = screenViewOf(camera.get(), areaSize, viewInsetTop);
-  const target = cameraRevealing(view.camera, card.rect, view.area);
-  if (target === view.camera) {
+  const from = camera.get();
+  const to = cameraPlannedInView({ camera: from, area: areaSize, insetTop: viewInsetTop }, (view) =>
+    cameraRevealing(view.camera, card.rect, view.area),
+  );
+  if (to === undefined || to === from) {
     return;
   }
-  flyCamera(camera, viewCameraOf(target, -viewInsetTop), { area: areaRef.current, size: areaSize });
+  flyCamera(camera, to, { area: areaRef.current, size: areaSize });
 }
 
 /**
  * 镜头飞到把这几张卡框进眼前（需求 0191：⇧⌘1 看全部、⇧⌘2 对准当前卡，规则见 client-core 的 `cameraFitting`）。
- * 放大着一张卡时不动（放大时不能平移缩放，设计第 3.6 节）。
+ * 放大着一张卡时不动（放大时不能平移缩放，设计第 3.6 节）。有红绿灯那块时只框进它下面那一屏（需求 0197）。
  */
 export function frameCards(environment: CanvasEnvironment, rects: readonly WorldRect[]): void {
-  const { canvas, camera, areaSize, areaRef } = environment;
-  const to = cameraFitting(rects, areaSize);
+  const { canvas, camera, areaSize, areaRef, viewInsetTop } = environment;
+  const to = cameraPlannedInView(
+    { camera: camera.get(), area: areaSize, insetTop: viewInsetTop },
+    (view) => cameraFitting(rects, view.area),
+  );
   if (to === undefined || canvas.getState().maximizedCardId !== null) {
     return;
   }

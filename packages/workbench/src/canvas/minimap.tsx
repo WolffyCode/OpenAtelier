@@ -1,15 +1,18 @@
 import {
   cameraCenteredOn,
+  cameraPlannedInView,
   canvasViewOf,
   minimapProjectionOf,
   minimapRectOf,
+  screenViewOf,
   topCardAt,
   worldAtMinimap,
   type CanvasState,
   type CardState,
   type MinimapProjection,
-  type WorldPoint,
   type WorkbenchRuntime,
+  type WorldPoint,
+  type WorldRect,
 } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { cardColorValue, useText } from '@openatelier/ui';
@@ -81,12 +84,22 @@ function paletteOf(
   return palette;
 }
 
+/** 眼前这一块：画布的「一屏」，有红绿灯那块时不算它底下那一条（需求 0197）。 */
+function viewportNow(environment: CanvasEnvironment): WorldRect {
+  const view = screenViewOf(
+    environment.camera.get(),
+    environment.areaSize,
+    environment.viewInsetTop,
+  );
+  return canvasViewOf(view.camera, view.area).viewport;
+}
+
 /** 此刻小地图怎么换算：所有卡加上眼前这一块。 */
 function projectionNow(
   environment: CanvasEnvironment,
   cards: readonly CardState[],
 ): MinimapProjection {
-  const { viewport } = canvasViewOf(environment.camera.get(), environment.areaSize);
+  const viewport = viewportNow(environment);
   return minimapProjectionOf([...cards.map((card) => card.rect), viewport], MINIMAP_SIZE);
 }
 
@@ -113,8 +126,7 @@ function drawMinimap(
       context.strokeRect(box.x, box.y, box.w, box.h);
     }
   }
-  const { viewport } = canvasViewOf(environment.camera.get(), environment.areaSize);
-  const frame = minimapRectOf(projection, viewport);
+  const frame = minimapRectOf(projection, viewportNow(environment));
   context.strokeStyle = palette.viewport;
   context.strokeRect(frame.x, frame.y, frame.w, frame.h);
 }
@@ -154,10 +166,16 @@ function useMinimapDrawing(
   }, [canvasRef, cards, focusedCardId, environment, runtime]);
 }
 
-/** 让眼前这一块的中心对着世界里的 `point`，缩放不变。 */
+/** 让眼前这一块（「一屏」，需求 0197）的中心对着世界里的 `point`，缩放不变。 */
 function centerCameraOn(environment: CanvasEnvironment, point: WorldPoint): void {
-  const { camera, areaSize } = environment;
-  camera.set(cameraCenteredOn(camera.get(), point, areaSize));
+  const { camera, areaSize, viewInsetTop } = environment;
+  const centered = cameraPlannedInView(
+    { camera: camera.get(), area: areaSize, insetTop: viewInsetTop },
+    (view) => cameraCenteredOn(view.camera, point, view.area),
+  );
+  if (centered !== undefined) {
+    camera.set(centered);
+  }
 }
 
 /**

@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { boundsOf, isPointInRect, screenPointOf, worldPointAt } from './world.ts';
+import {
+  boundsOf,
+  cameraPlannedInView,
+  isPointInRect,
+  screenPointOf,
+  screenViewOf,
+  viewAreaOf,
+  worldPointAt,
+  type Camera,
+} from './world.ts';
 
 describe('世界坐标和画布区坐标（需求 0186、0192）', () => {
   test('世界里一点在画布区里的位置：减去镜头左上角，再乘缩放', () => {
@@ -35,5 +44,44 @@ describe('点在不在矩形里、几块矩形的外框（需求 0191）', () =>
     ).toEqual({ x: -5, y: -40, w: 405, h: 570 });
     expect(boundsOf([rect])).toEqual(rect);
     expect(boundsOf([])).toBeUndefined();
+  });
+});
+
+describe('画布的「一屏」：顶上让开红绿灯那一条（需求 0197）', () => {
+  const area = { width: 1000, height: 700 };
+  const insetTop = 56;
+  const camera: Camera = { x: 100, y: 200, zoom: 0.5 };
+
+  test('一屏的大小去掉顶上那一条；没被占时就是整个画布区；占得比画布区还多是 0', () => {
+    expect(viewAreaOf(area, insetTop)).toEqual({ width: 1000, height: 644 });
+    expect(viewAreaOf(area, 0)).toEqual(area);
+    expect(viewAreaOf({ width: 10, height: 20 }, insetTop)).toEqual({ width: 10, height: 0 });
+  });
+
+  test('一屏左上角那里的镜头：往下挪顶上那一条在世界里的长度（按缩放换算）', () => {
+    expect(screenViewOf(camera, area, insetTop)).toEqual({
+      camera: { x: 100, y: 312, zoom: 0.5 },
+      area: { width: 1000, height: 644 },
+    });
+  });
+
+  test('在一屏里定的镜头挪回画布区：一屏里的一点在画布区里往下挪了那一条', () => {
+    const point = { x: 400, y: 500 };
+    const planned = cameraPlannedInView({ camera, area, insetTop }, (view) => ({
+      ...view.camera,
+      x: point.x,
+      y: point.y,
+      zoom: 2,
+    }));
+    if (planned === undefined) {
+      throw new Error('应该定出镜头');
+    }
+    // 定的是「一屏」左上角对着 point：画布区里 point 落在顶上那一条下面
+    expect(screenPointOf(planned, point)).toEqual({ x: 0, y: insetTop });
+  });
+
+  test('不用动时交回原来的镜头，没得算时是 undefined', () => {
+    expect(cameraPlannedInView({ camera, area, insetTop }, (view) => view.camera)).toBe(camera);
+    expect(cameraPlannedInView({ camera, area, insetTop }, () => undefined)).toBeUndefined();
   });
 });

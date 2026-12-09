@@ -6,6 +6,7 @@ import {
   mountNextWaiting,
   nextUnmountAt,
   NO_DRAWN_CARDS,
+  screenViewOf,
   SETTLE_AFTER_ZOOM_MS,
   settleDrawnCards,
   unmountLongParked,
@@ -19,7 +20,6 @@ import {
 import type { CanvasId, CardId } from '@openatelier/sdk';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { worldTransformOf, type CameraStore } from './camera-store.ts';
-import { screenViewOf } from './canvas-environment.ts';
 
 // 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
 export const CAMERA_SETTLE_MS = 220;

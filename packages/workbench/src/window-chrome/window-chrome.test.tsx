@@ -1,10 +1,20 @@
 import '@openatelier/ui/theme.css';
-import { CARD_GAP } from '@openatelier/client-core';
+import {
+  CARD_GAP,
+  minimapProjectionOf,
+  minimapRectOf,
+  screenPointOf,
+  screenViewOf,
+  worldAtMinimap,
+  type WorldRect,
+} from '@openatelier/client-core';
 import { GRID_ROWS } from '@openatelier/sdk';
 import { afterEach, describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   activeCanvasOf,
+  cameraOnScreen,
+  canvasArea,
   cardElement,
   coveredCornersOf,
   placeCard,
@@ -17,6 +27,15 @@ const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
 const CHIP_SELECTOR = '[data-window-chip]';
 const STRIP_SELECTOR = '[data-window-drag-strip]';
 const STRIP_HEIGHT = 8;
+// 看全部时四边留的边（client-core camera.ts 的 FIT_MARGIN_PX）
+const FIT_MARGIN = 48;
+// 小地图 212 × 132（minimap.tsx）
+const MINIMAP_SIZE = { width: 212, height: 132 };
+const NEAR_CARD = { x: 12, y: 12, w: 228, h: 308 };
+const FAR_CARD = { x: 4000, y: 2000, w: 400, h: 300 };
+const BELOW_CARD = { x: 12, y: 3000, w: 228, h: 308 };
+// 两张卡中间的空处
+const BLANK_POINT = { x: 2000, y: 1000 };
 
 afterEach(() => {
   localStorage.removeItem(PLACEMENT_KEY);
@@ -129,6 +148,63 @@ describe('有红绿灯那块时让开它（需求 0197）', () => {
       .poll(() => settingsRegion.element().getBoundingClientRect().top)
       .toBeGreaterThanOrEqual(TRAFFIC_BAND);
     await expect.poll(() => coveredCornersOf(settingsRegion.element())).toEqual([]);
+  });
+
+  test('⇧⌘1 看全部：有红绿灯时只框进它下面那一屏，最上面那张卡的上沿在 56 再往下留的边（48）下面（需求 0191 接 0197）', async () => {
+    stubDesktopWindow();
+    const { runtime } = await renderWorkbench();
+    // 上下摆得远：框的时候是高度不够，最上面那张正好贴着留的边
+    const near = await placeCard(runtime, NEAR_CARD);
+    const far = await placeCard(runtime, BELOW_CARD);
+    await userEvent.keyboard('{Shift>}{Meta>}[Digit1]{/Meta}{/Shift}');
+    await expect.poll(() => cameraOnScreen().zoom, { timeout: 2000 }).toBeLessThan(1);
+    const topsOnScreen = (): number =>
+      Math.min(...[near, far].map((cardId) => cardElement(cardId).getBoundingClientRect().top));
+    await expect
+      .poll(topsOnScreen, { timeout: 2000 })
+      .toBeGreaterThanOrEqual(TRAFFIC_BAND + FIT_MARGIN);
+  });
+
+  test('点小地图空处：那一点落在红绿灯那一条下面那一屏的正中（需求 0191 接 0197）', async () => {
+    stubDesktopWindow();
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR_CARD);
+    await placeCard(runtime, FAR_CARD);
+    await expect.poll(() => document.querySelector('[data-minimap]')).not.toBeNull();
+    const minimap = document.querySelector<HTMLElement>('[data-minimap]');
+    if (minimap === null) {
+      throw new Error('小地图没画出来');
+    }
+    await Promise.all(minimap.getAnimations().map((animation) => animation.finished));
+    // 跟小地图自己一样换算：所有卡加上眼前这一屏
+    const area = canvasArea().getBoundingClientRect();
+    const areaSize = { width: area.width, height: area.height };
+    const view = screenViewOf(cameraOnScreen(), areaSize, TRAFFIC_BAND);
+    const viewport: WorldRect = {
+      x: view.camera.x,
+      y: view.camera.y,
+      w: view.area.width / view.camera.zoom,
+      h: view.area.height / view.camera.zoom,
+    };
+    const cardRects = activeCanvasOf(runtime)
+      .getState()
+      .cards.map((card) => card.rect);
+    const rects = [...cardRects, viewport];
+    const projection = minimapProjectionOf(rects, MINIMAP_SIZE);
+    const mapped = minimapRectOf(projection, { ...BLANK_POINT, w: 0, h: 0 });
+    const position = { x: Math.round(mapped.x), y: Math.round(mapped.y) };
+    // 点的位置从内边框算，小地图按外框（含 1 像素的边）算：换算时加上边的宽
+    const clicked = worldAtMinimap(projection, {
+      x: position.x + minimap.clientLeft,
+      y: position.y + minimap.clientTop,
+    });
+    await userEvent.click(page.elementLocator(minimap), { position });
+    const expected = {
+      x: area.width / 2,
+      y: TRAFFIC_BAND + (area.height - TRAFFIC_BAND) / 2,
+    };
+    await expect.poll(() => screenPointOf(cameraOnScreen(), clicked).y).toBeCloseTo(expected.y, 0);
+    expect(screenPointOf(cameraOnScreen(), clicked).x).toBeCloseTo(expected.x, 0);
   });
 
   test('镜头跟过去对准一张卡时，卡的标题栏停在红绿灯那一条下面', async () => {

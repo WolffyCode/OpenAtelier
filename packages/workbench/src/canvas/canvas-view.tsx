@@ -1,5 +1,6 @@
 import {
   cellSizeOf,
+  viewAreaOf,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -43,7 +44,6 @@ import {
   CanvasEnvironmentContext,
   useCanvasEnvironment,
   type CanvasEnvironment,
-  viewAreaOf,
 } from './canvas-environment.ts';
 import {
   useCameraPersistence,

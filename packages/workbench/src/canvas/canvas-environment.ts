@@ -2,7 +2,6 @@ import {
   screenPointOf,
   worldPointAt,
   type AreaSize,
-  type Camera,
   type CanvasHandle,
   type CellSize,
   type WorldPoint,
@@ -35,25 +34,6 @@ export interface CanvasEnvironment {
    * 找空位）从它下面算；镜头飞过去对准一张卡时，卡的标题栏也该停在它下面。
    */
   readonly viewInsetTop: number;
-}
-
-/** 画布的「一屏」：画布区去掉顶上红绿灯那一条（需求 0197）。格子大小、新卡在眼前找空位都按它算。 */
-export function viewAreaOf(area: AreaSize, insetTop: number): AreaSize {
-  return { width: area.width, height: Math.max(area.height - insetTop, 0) };
-}
-
-/** 「一屏」左上角那里的镜头：画布区的镜头往下挪过红绿灯那一条（需求 0197）。 */
-export function viewCameraOf(camera: Camera, insetTop: number): Camera {
-  return { ...camera, y: camera.y + insetTop / camera.zoom };
-}
-
-/** 「一屏」的镜头和大小（需求 0197）：报给运行时（新卡找空位）、镜头跟过去对准一张卡都按它算。 */
-export function screenViewOf(
-  camera: Camera,
-  area: AreaSize,
-  insetTop: number,
-): { readonly camera: Camera; readonly area: AreaSize } {
-  return { camera: viewCameraOf(camera, insetTop), area: viewAreaOf(area, insetTop) };
 }
 
 /** 当前画布的环境。 */
