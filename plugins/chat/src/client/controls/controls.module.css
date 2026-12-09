@@ -101,6 +101,22 @@
   font-weight: 500;
 }
 
+/*
+ * 放不下时先截模型提供方（需求 0155）：它缩的份量是模型的上千倍，缩到只剩几个字才轮到模型名；更窄时整段收起，
+ * 见下面 405px 那条。最少留多宽：名字本身和 4.5em 里小的那个——按名字宽起步（`flex-basis: content`），`width` 只
+ * 给自动最小宽当上限，「官方」这种短名字后面不多出空白
+ */
+.supplier {
+  flex: 0 1000 content;
+  width: 4.5em;
+  min-width: auto;
+}
+
+.supplierName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 模型表还在加载：跟别的「加载中」一样淡 */
 .modelLoading {
   color: var(--oa-fg-xmuted);

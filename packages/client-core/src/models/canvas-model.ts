@@ -18,6 +18,7 @@ import {
   mergeCards,
   moveCard,
   moveTab,
+  renameTab,
   resizeCard,
   floatCard,
   setCardStatus,
@@ -30,6 +31,7 @@ import {
   jumpRuleSchema,
   jumpRulesSchema,
   newTabSchema,
+  TAB_ALIAS_MAX_LENGTH,
   type CanvasParams,
   type CanvasState,
 } from './canvas-state.ts';
@@ -200,6 +202,13 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    renameTab: {
+      input: tabTarget.extend({ alias: z.string().nullable() }),
+      output: nothing,
+      describe: `给内容页签改别名：只改这个页签在画布上显示的名字，去掉前后空白，最多 ${TAB_ALIAS_MAX_LENGTH} 个字；null 或空串是去掉别名、显示回原名`,
+      visibility: 'public',
+      risk: 'safe',
+    },
     setJumpRules: {
       input: z.object({ rules: z.record(z.string(), jumpRulesSchema) }),
       output: nothing,
@@ -279,6 +288,7 @@ export const canvasModel = defineModel({
         focusTab: ({ tabId }, { getState, setState }) => setState(focusTab(getState(), tabId)),
         moveTab: (input, { getState, setState }) =>
           setState(followMovedTabs(getState(), moveTab(getState(), input))),
+        renameTab: (input, { getState, setState }) => setState(renameTab(getState(), input)),
         setJumpRules: (input, { getState, setState }) => setState(setJumpRules(getState(), input)),
         openFromTab: (input, { getState, setState }) => {
           const result = openFromTab(getState(), input);

@@ -4,6 +4,7 @@ import {
   defineComponent,
   type CardTypeDefinition,
   type ComponentDefinition,
+  type DisplayText,
 } from '@openatelier/sdk';
 import { webView } from '@openatelier/ui';
 import { chatMessages } from '../../i18n/chat-messages.ts';
@@ -38,6 +39,22 @@ function chatIconOf(state: ChatState): string {
   return agent.status === 'error' ? CHAT_ICONS.error : CHAT_ICONS.idle;
 }
 
+// 页签标题：对话的标题；还没有标题时，不在了写「对话不在了」（需求 0136），别的时候是「新对话」
+function chatTitleOf(state: ChatState): DisplayText {
+  const conversation = state.conversation;
+  const title = conversation?.agent?.title ?? null;
+  if (title !== null) {
+    return title;
+  }
+  const isMissing = conversation?.phase === 'missing';
+  return chatMessages.ref(isMissing ? 'missingConversation' : 'newConversation');
+}
+
+// 重命名、重新加载、归档对的是后台的对话：草稿、正在建、不在了时都做不了，不列（需求 0136）
+function isConversationLive(state: ChatState): boolean {
+  return state.conversation?.phase === 'live';
+}
+
 /**
  * agent对话框：新对话和已有对话是同一张卡；接打开一个对话的场景，按 `{ hostId, agentId }` 认是哪个对话。
  * 新开的卡多大由卡片类型说（外壳读卡片类型的），组件这里不写。
@@ -47,7 +64,7 @@ const chat = defineComponent({
   model: chatModel,
   views: { web: webView(ChatView) },
   tab: {
-    title: (state) => state.conversation?.agent?.title ?? chatMessages.ref('newConversation'),
+    title: chatTitleOf,
     icon: chatIconOf,
     // 只有还没建出来、写了字的新对话关掉会丢东西
     isDirty: (state) =>
@@ -71,9 +88,22 @@ const chat = defineComponent({
       title: chatMessages.ref('renameConversation'),
       command: 'startRename',
       input: {},
+      when: isConversationLive,
     },
-    { id: 'reload', title: chatMessages.ref('reload'), command: 'reload', input: {} },
-    { id: 'archive', title: chatMessages.ref('archive'), command: 'archive', input: {} },
+    {
+      id: 'reload',
+      title: chatMessages.ref('reload'),
+      command: 'reload',
+      input: {},
+      when: isConversationLive,
+    },
+    {
+      id: 'archive',
+      title: chatMessages.ref('archive'),
+      command: 'archive',
+      input: {},
+      when: isConversationLive,
+    },
   ],
 });
 

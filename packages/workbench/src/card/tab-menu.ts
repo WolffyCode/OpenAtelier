@@ -1,7 +1,9 @@
 import {
   listTabMenuItems,
   type CardState,
+  type ContentTabState,
   type TabContent,
+  type TabDisplay,
   type TabState,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
@@ -24,6 +26,8 @@ import { currentTabState, readTabDisplay } from './tab-display.ts';
 
 const SEPARATOR: MenuEntry = { kind: 'separator' };
 const LINK_ICON = 'link';
+const RENAME_ICON = 'pencil';
+const RESTORE_NAME_ICON = 'rotate-ccw';
 
 /** 打开某个页签的右键菜单：`anchor` 是弹出的位置，`target` 是菜单对着的那个元素（页签、单页签的标题），开着时描一圈线。 */
 export type OpenTabMenu = (
@@ -42,6 +46,8 @@ interface MenuContext {
   readonly display: ReturnType<typeof useDisplayText>;
   readonly labelOf: ReturnType<typeof useShortcutLabeler>;
   readonly openLinks: (tab: TabState) => void;
+  /** 菜单对着的那个页签此刻显示成什么：名字、原名、别名。 */
+  readonly tabDisplay: TabDisplay;
 }
 
 function shellKey(context: MenuContext, shortcut: ShellShortcut): string | undefined {
@@ -64,23 +70,45 @@ function buttonItem(
   };
 }
 
-// 第一段，卡片的操作：跟标题栏的按钮同一套名字、图标和做法；空白页签不会打开东西，没有联动设置
+// 内容页签才有的外壳操作：重命名页签、改过名时恢复原名（需求 0129）、联动设置。「重命名页签…」右边写一句，
+// 跟 agent对话框自己那项改对话标题的「重命名对话…」分开
+function contentTabItems(context: MenuContext, tab: ContentTabState): MenuEntry[] {
+  const { text, actions, tabDisplay } = context;
+  const rename: MenuEntry = {
+    kind: 'item',
+    id: 'rename-tab',
+    label: text.renameTab,
+    icon: RENAME_ICON,
+    hint: text.renameTabHint,
+    onSelect: () => actions.startRenamingTab(tab),
+  };
+  const links: MenuEntry = {
+    kind: 'item',
+    id: 'links',
+    label: text.linksTabSettings,
+    icon: LINK_ICON,
+    onSelect: () => context.openLinks(tab),
+  };
+  if (tabDisplay.alias === null) {
+    return [rename, links];
+  }
+  const restore: MenuEntry = {
+    kind: 'item',
+    id: 'restore-tab-name',
+    label: formatMessage(text.restoreTabName, {
+      title: context.display(tabDisplay.originalTitle),
+    }),
+    icon: RESTORE_NAME_ICON,
+    onSelect: () => actions.renameTab(tab, null),
+  };
+  return [rename, restore, links];
+}
+
+// 第一段，卡片和外壳的操作：跟标题栏的按钮同一套名字、图标和做法；空白页签不会打开东西、也不改名
 function cardPart(context: MenuContext, tab: TabState): MenuEntry[] {
-  const links: MenuEntry[] =
-    tab.kind === 'content'
-      ? [
-          {
-            kind: 'item',
-            id: 'links',
-            label: context.text.linksTabSettings,
-            icon: LINK_ICON,
-            onSelect: () => context.openLinks(tab),
-          },
-        ]
-      : [];
   return [
     buttonItem(context, 'newTab', 'newTab'),
-    ...links,
+    ...(tab.kind === 'content' ? contentTabItems(context, tab) : []),
     SEPARATOR,
     buttonItem(context, 'pin'),
     buttonItem(context, 'float'),
@@ -169,7 +197,7 @@ function tabMenuEntries(context: MenuContext, tab: TabState): MenuEntry[] {
 }
 
 /**
- * 页签的右键菜单（需求 0075），分三段：卡片的操作 → 这个页签自己的操作（组件的 menus）→ 关闭。
+ * 页签的右键菜单（需求 0075），分三段：卡片和外壳的操作 → 这个页签自己的操作（组件的 menus）→ 关闭。
  * 页签上、单页签的标题上、标题栏空白处和按钮上都出它（后两处是当前页签的）。
  */
 export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
@@ -183,6 +211,7 @@ export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
   const openMenu = useUi((state) => state.openMenu);
   return useCallback<OpenTabMenu>(
     (tab, anchor, target) => {
+      const tabDisplay = readTabDisplay(runtime, tab, currentTabState(runtime, tab));
       const context: MenuContext = {
         card,
         runtime,
@@ -192,11 +221,11 @@ export function useTabMenu(card: CardState, isMaximized: boolean): OpenTabMenu {
         display,
         labelOf,
         openLinks: (linked) => openPanel({ kind: 'tab', tabId: linked.id }),
+        tabDisplay,
       };
-      const title = readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title;
       openMenu({
         anchor,
-        label: formatMessage(text.tabMenuOf, { title: display(title) }),
+        label: formatMessage(text.tabMenuOf, { title: display(tabDisplay.title) }),
         entries: tabMenuEntries(context, tab),
         target,
       });

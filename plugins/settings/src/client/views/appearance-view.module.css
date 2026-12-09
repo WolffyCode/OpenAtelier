@@ -146,10 +146,19 @@
     box-shadow 0.15s,
     background 0.15s;
 }
-.tile:hover {
+.tile:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: var(--oa-wash-4);
   background: var(--oa-wash-2);
+}
+/* 停用的格子整块压暗，「暂时停用」那句不压，看得清 */
+.tile:disabled {
+  cursor: default;
+}
+.tile:disabled .thumbFrame,
+.tile:disabled .tileName,
+.tile:disabled .tileAbout {
+  opacity: 0.4;
 }
 .tile[aria-checked='true'] {
   border-color: var(--oa-ring);
@@ -201,7 +210,7 @@
 }
 .tileNote {
   margin-top: -4px;
-  color: var(--oa-warning);
+  color: var(--oa-fg-muted);
 }
 .moreHint {
   margin: 10px 0 0;

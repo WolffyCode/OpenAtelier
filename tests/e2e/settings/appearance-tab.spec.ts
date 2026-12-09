@@ -69,17 +69,25 @@ function rootToken(page: Page, name: string): Promise<string> {
   );
 }
 
-test('点浅色：整页马上换成浅色，存进 appearance.json；点回深色从文件里去掉', async ({ page }) => {
-  const { settings, tab } = await openAppearance(page);
-  await expect.poll(() => bodyBackground(page)).toBe(DARK_CHROME);
-  await tab.getByRole('radio', { name: /^浅色/ }).click(WITHOUT_SCROLLING);
-  await expect.poll(() => bodyBackground(page)).toBe(LIGHT_CHROME);
-  await expect(tab.getByRole('radio', { name: /^浅色/ })).toHaveAttribute('aria-checked', 'true');
-  expect(await readConfigFile(host, 'appearance')).toMatchObject({
-    version: 1,
-    theme: LIGHT_THEME_ID,
-  });
+/** 浅色在页签里点不了（需求 0157），要浅色就往配置文件里写。 */
+async function useLightTheme(page: Page): Promise<void> {
+  await writeConfigFile(host, 'appearance', JSON.stringify({ theme: LIGHT_THEME_ID }));
+  await expect.poll(() => bodyBackground(page), FILE_CHANGE_WAIT).toBe(LIGHT_CHROME);
+}
 
+test('浅色、跟随系统停用点不了；以前存的浅色照样生效，点深色换回来、从文件里去掉', async ({
+  page,
+}) => {
+  const { settings, tab } = await openAppearance(page);
+  const light = tab.getByRole('radio', { name: /^浅色/ });
+  for (const suspended of [light, tab.getByRole('radio', { name: /^跟随系统/ })]) {
+    await expect(suspended).toBeDisabled();
+    await expect(suspended).toContainText('暂时停用');
+  }
+  await expect.poll(() => bodyBackground(page)).toBe(DARK_CHROME);
+
+  await useLightTheme(page);
+  await expect(light).toHaveAttribute('aria-checked', 'true');
   await tab.getByRole('radio', { name: /^深色/ }).click(WITHOUT_SCROLLING);
   await expect.poll(() => bodyBackground(page)).toBe(DARK_CHROME);
   expect(await readConfigFile(host, 'appearance')).not.toHaveProperty('theme');
@@ -137,21 +145,17 @@ test('在下拉框和缩略图上按方向键、Esc：归它们自己，设置�
 
   const dark = tab.getByRole('radio', { name: /^深色/ });
   await settings.workbench.focusWithoutScrolling(dark);
+  // 两边都是停用的格，方向键没有别处可去
   await page.keyboard.press('ArrowRight');
-  await expect(tab.getByRole('radio', { name: /^跟随系统/ })).toBeFocused();
-  await expect(tab.getByRole('radio', { name: /^跟随系统/ })).toHaveAttribute(
-    'aria-checked',
-    'true',
-  );
+  await expect(dark).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(dark).toBeFocused();
-  await expect.poll(() => readConfigFile(host, 'appearance')).not.toHaveProperty('theme');
+  await expect(dark).toHaveAttribute('aria-checked', 'true');
 });
 
 test('浅色下字体下拉框：弹层是浅色的菜单底，键盘高亮那一行是浅色的选中底和字', async ({ page }) => {
   const { settings, tab } = await openAppearance(page);
-  await tab.getByRole('radio', { name: /^浅色/ }).click(WITHOUT_SCROLLING);
-  await expect.poll(() => bodyBackground(page)).toBe(LIGHT_CHROME);
+  await useLightTheme(page);
   const codeFont = tab.getByRole('combobox', { name: '代码字体' });
   await settings.workbench.focusWithoutScrolling(codeFont);
   await page.keyboard.press('ArrowDown');

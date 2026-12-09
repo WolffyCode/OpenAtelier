@@ -31,6 +31,7 @@ const EXPECTED_RISKS = [
       activateTab: 'read',
       focusTab: 'read',
       moveTab: 'safe',
+      renameTab: 'safe',
       setJumpRules: 'safe',
       openFromTab: 'safe',
       scrollTo: 'read',
