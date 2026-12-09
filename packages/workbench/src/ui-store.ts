@@ -235,17 +235,19 @@ function findCardsActionsOf(
 ): FindCardsSlice {
   return {
     focusedCardId: null,
+    // 再选中最近那张（点同一张卡上的按钮、输入框）不换一个新数组：订阅最近用过的卡的地方不用跟着重画
     focusCard: (focusedCardId) =>
-      set((state) => ({
-        focusedCardId,
-        recentCardIds:
-          focusedCardId === null
-            ? state.recentCardIds
-            : [focusedCardId, ...state.recentCardIds.filter((id) => id !== focusedCardId)].slice(
-                0,
-                RECENT_CARD_LIMIT,
-              ),
-      })),
+      set((state) => {
+        const isAlreadyLatest = focusedCardId === null || state.recentCardIds[0] === focusedCardId;
+        if (isAlreadyLatest) {
+          return { focusedCardId };
+        }
+        const others = state.recentCardIds.filter((id) => id !== focusedCardId);
+        return {
+          focusedCardId,
+          recentCardIds: [focusedCardId, ...others].slice(0, RECENT_CARD_LIMIT),
+        };
+      }),
     recentCardIds: [],
     isCardFinderOpen: false,
     openCardFinder: () => set(() => ({ isCardFinderOpen: true, menu: null })),
@@ -261,11 +263,14 @@ type SlideSlice = Pick<UiState, 'slidingCardIds' | 'slideCards'>;
 function slideActionsOf(
   set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
 ): SlideSlice {
+  // 上一次滑还没完又滑一次（连按整理、撤销）：从这一次起重新算，上一次的到点不能提前把这一次的清掉
+  let stopSliding: ReturnType<typeof setTimeout> | undefined;
   return {
     slidingCardIds: new Set(),
     slideCards: (cardIds) => {
+      clearTimeout(stopSliding);
       set(() => ({ slidingCardIds: new Set(cardIds) }));
-      setTimeout(() => set(() => ({ slidingCardIds: new Set() })), SLIDE_MS);
+      stopSliding = setTimeout(() => set(() => ({ slidingCardIds: new Set() })), SLIDE_MS);
     },
   };
 }
