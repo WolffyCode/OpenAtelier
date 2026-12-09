@@ -283,4 +283,29 @@ describe('浮岛（需求 0195）', () => {
     runtime.settings.toggle();
     await expect.element(island.getByRole('button', { name: '画布列表' })).toBeVisible();
   });
+  test('开着设置时设置页让开浮岛那一条：浮岛在下边时设置页在它上面结束，贴左边时从它右边开始；收成圆点时不让', async () => {
+    const { runtime } = await renderWorkbench();
+    await expectAtBottomRight();
+    runtime.settings.toggle();
+    const settingsRegion = page.getByRole('region', { name: '设置' });
+    await expect.element(settingsRegion).toBeVisible();
+    await expect
+      .poll(() => boxOf(settingsRegion.element()).bottom)
+      .toBeLessThanOrEqual(boxOf(islandElement()).top);
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(dot).toBeVisible();
+    const areaBottom = boxOf(islandElement().parentElement ?? islandElement()).bottom;
+    await expect.poll(() => boxOf(settingsRegion.element()).bottom).toBeCloseTo(areaBottom, 0);
+  });
+
+  test('浮岛贴在左边时，开着的设置页从浮岛那一条右边开始', async () => {
+    localStorage.setItem(PLACEMENT_KEY, JSON.stringify({ edge: 'left', ratio: 0.5 }));
+    const { runtime } = await renderWorkbench();
+    runtime.settings.toggle();
+    const settingsRegion = page.getByRole('region', { name: '设置' });
+    await expect.element(settingsRegion).toBeVisible();
+    await expect
+      .poll(() => boxOf(settingsRegion.element()).left)
+      .toBeGreaterThanOrEqual(boxOf(islandElement()).right);
+  });
 });
