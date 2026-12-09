@@ -1,4 +1,5 @@
-// agent对话树列表的小细节（需求 0131）：分区标题的选中、焦点和悬停，长标题的提示，「显示更多」「加载更多」对齐，顶上一行的悬停
+// agent对话树列表的小细节（需求 0131，0168 照 Codex 改过）：分区标题的选中、焦点和悬停，长标题的提示，「显示更多」「加载更多」对齐，顶上一行的悬停
+import { basename } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test, type Locator } from '@playwright/test';
 import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
@@ -22,6 +23,8 @@ const MORE_THAN_A_PAGE = 13;
 const ALIGN_TOLERANCE_PX = 1;
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 const OPAQUE = /^rgb\(/;
+// 选中的底色（需求 0168）：叠一层半透明白的外观令牌
+const SELECTED_TOKEN = '--oa-wash-4';
 
 let fakeHost: FakeAgentsHost;
 
@@ -35,6 +38,18 @@ test.afterAll(async () => {
 
 function backgroundOf(locator: Locator): Promise<string> {
   return locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+}
+
+/** 外观令牌 `name` 当底色时算出来的颜色：在树里放一个临时元素量。 */
+function tokenBackgroundIn(locator: Locator, name: string): Promise<string> {
+  return locator.evaluate((element, token) => {
+    const probe = document.createElement('div');
+    probe.style.background = `var(${token})`;
+    element.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  }, name);
 }
 
 /** 一段字的左边在哪（像素）。 */
@@ -66,9 +81,9 @@ test('键盘走到分区标题：跟对话行一样有选中的底色和蓝色�
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowDown');
   await expect(row).toBeFocused();
-  // 选中的底色是不透明的令牌色，过渡走完才是 rgb()
-  await expect.poll(() => backgroundOf(row)).toMatch(OPAQUE);
-  const selectedRowBackground = await backgroundOf(row);
+  // 底色有 0.12 秒的过渡，等它到位
+  const selectedRowBackground = await tokenBackgroundIn(tree.body, SELECTED_TOKEN);
+  await expect.poll(() => backgroundOf(row)).toBe(selectedRowBackground);
   const rowRing = await row.evaluate((element) => getComputedStyle(element).boxShadow);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
@@ -104,7 +119,7 @@ test('标题被截掉时停上去看得到全文：列表、搜索结果、已�
   await expect(tree.body.getByTitle(`归档的${LONG_TITLE}`, { exact: true })).toBeVisible();
 });
 
-test('「显示更多」「收起」的字跟上面对话的标题对齐（需求 0131）', async ({ page }) => {
+test('「显示更多」「收起」的字跟项目名对齐（照 Codex，需求 0131、0168）', async ({ page }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'many'));
@@ -113,13 +128,14 @@ test('「显示更多」「收起」的字跟上面对话的标题对齐（需�
   }
   const more = tree.card.locator('[data-kind="showMore"]');
   await expect(more).toBeVisible();
-  const titleLeft = await leftOfText(tree.body.getByTitle('对话 0', { exact: true }));
+  const projectRow = workbench.row(tree, projectKeyOf(project));
+  const titleLeft = await leftOfText(projectRow.getByText(basename(project.path)));
   await expectTextStartsAt(more.locator('span'), titleLeft);
   await more.click(WITHOUT_SCROLLING);
   const less = tree.card.locator('[data-kind="showLess"]');
   await expect(less).toBeVisible();
   await expectTextStartsAt(less.locator('span'), titleLeft);
-  await expect(workbench.row(tree, projectKeyOf(project))).toBeVisible();
+  await expect(projectRow).toBeVisible();
 });
 
 test('「加载更多」的字跟上面已归档对话的标题对齐（需求 0131）', async ({ page }) => {
@@ -139,7 +155,9 @@ test('「加载更多」的字跟上面已归档对话的标题对齐（需求 0
   await expectTextStartsAt(loadMore.locator('span'), titleLeft);
 });
 
-test('悬停分区标题：跟悬停的对话行一样有底色（需求 0131）', async ({ page }) => {
+test('悬停分区标题：没有底色，字变得跟对话标题一样亮（照 Codex，需求 0131、0168）', async ({
+  page,
+}) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'hover'));
@@ -148,10 +166,15 @@ test('悬停分区标题：跟悬停的对话行一样有底色（需求 0131）
   await row.hover(WITHOUT_SCROLLING);
   // 悬停的底色有 0.12 秒的过渡，走完才是不透明的 rgb()
   await expect.poll(() => backgroundOf(row)).toMatch(OPAQUE);
-  const hoveredRowBackground = await backgroundOf(row);
+  const titleColor = await row
+    .getByText('悬停看看')
+    .evaluate((element) => getComputedStyle(element).color);
   const header = workbench.row(tree, 'section/chats');
   await header.hover(WITHOUT_SCROLLING);
-  await expect.poll(() => backgroundOf(header)).toBe(hoveredRowBackground);
+  await expect
+    .poll(() => header.evaluate((element) => getComputedStyle(element).color))
+    .toBe(titleColor);
+  expect(await backgroundOf(header)).toBe(TRANSPARENT);
 });
 
 test('悬停顶上的「新对话」只亮这个按钮，整行和右边的搜索按钮不亮（需求 0131）', async ({

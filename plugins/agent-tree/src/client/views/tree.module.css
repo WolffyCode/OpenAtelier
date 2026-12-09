@@ -1,15 +1,21 @@
-/* agent对话树。外观照 agent对话树的效果稿：颜色、字号、行高都取外观令牌，跟着主题和界面字号变（需求 0126）；
-   尺寸按行高 --oa-row 加减，默认界面字号下行高还是效果稿的 28。悬停 120 毫秒，展开收起 220 毫秒缓出 */
+/* agent对话树。颜色、字号、行高都取外观令牌，跟着主题和界面字号变（需求 0126）；行的排法照 Codex 的侧栏（需求 0168）：
+   行高比行高令牌高 4（默认字号下 32）、圆角 8；图标一列、字一列，项目下的对话、提示行都跟项目名对齐。
+   悬停 120 毫秒，展开收起 220 毫秒缓出 */
 .tree {
-  /* 行首几列：状态点那一列的宽、列和列的间距；图标那一列的宽 --row-icon 由视图按画图标的大小给 */
-  --row-state: 12px;
-  --row-gap: 7px;
+  /* 行的左边距、图标那一列的宽（跟界面字号走）、图标和字的间距；提示行、项目下的对话按这三个对齐 */
+  --row-pad: 10px;
+  --row-icon: calc(var(--oa-text-base) + 2px);
+  --row-gap: 10px;
+  --row-height: calc(var(--oa-row) + 4px);
+  --row-radius: 8px;
+  /* 字那一列的左边：项目名、「对话」分区里对话的标题、提示行都从这里起 */
+  --row-text: calc(var(--row-pad) + var(--row-icon) + var(--row-gap));
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 6px 6px 0;
+  padding: 8px 8px 0;
   color: var(--oa-fg);
   font-size: var(--oa-text-base);
   user-select: none;
@@ -52,25 +58,25 @@
 .top {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: calc(var(--oa-row) + 2px);
-  padding: 0 4px 0 0;
+  gap: 4px;
+  height: var(--row-height);
+  margin-bottom: 4px;
   flex: none;
 }
-/* 悬停只亮「新对话」（已归档视图里是「‹ 已归档 N 个」）这个按钮，右边的「已归档」、搜索各有各的悬停 */
+/* 「新对话」（已归档视图里是「‹ 已归档 N 个」）跟列表的行一样排、一样粗细，只有它自己亮；右边的搜索各有各的悬停 */
 .topButton {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--row-gap);
   flex: 1;
   min-width: 0;
   height: 100%;
   border: 0;
-  border-radius: var(--oa-radius);
+  border-radius: var(--row-radius);
   background: none;
-  padding: 0 8px;
+  padding: 0 8px 0 var(--row-pad);
   color: inherit;
-  font-weight: 500;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -79,6 +85,8 @@
 }
 .topButton svg {
   flex: none;
+  width: var(--row-icon);
+  height: var(--row-icon);
   color: var(--oa-icon);
 }
 /* 字号大、旁边还有「只看 xx」时放不下：一行到底，省略 */
@@ -88,37 +96,14 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.archivedButton {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex: none;
-  height: calc(var(--oa-row) - 6px);
-  padding: 0 6px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--oa-fg-xmuted);
-  font-size: var(--oa-text-xs);
-  cursor: pointer;
-  transition: background 0.15s var(--oa-ease);
-}
-.archivedButton svg {
-  color: var(--oa-icon);
-}
-.archivedButton:hover {
-  background: var(--oa-hover-strong);
-  color: var(--oa-fg);
-}
-
 .searchField {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: var(--oa-row);
-  margin: 1px 0 4px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--oa-radius);
+  gap: var(--row-gap);
+  height: var(--row-height);
+  margin: 0 0 4px;
+  padding: 0 4px 0 var(--row-pad);
+  border-radius: var(--row-radius);
   background: var(--oa-field);
   box-shadow: inset 0 0 0 1px var(--oa-ring);
   flex: none;
@@ -126,6 +111,10 @@
 .searchField svg {
   color: var(--oa-icon);
   flex: none;
+}
+.searchField > svg {
+  width: var(--row-icon);
+  height: var(--row-icon);
 }
 .searchInput {
   flex: 1;
@@ -147,10 +136,19 @@
 .barIconButton {
   flex: none;
 }
-/* 顶上一行、搜索框里的图标按钮：公共的图标按钮是 24 像素，字号小、行矮时跟着行缩（两个类名压过公共样式） */
-:is(.top, .searchField) .barIconButton {
+/* 顶上一行的搜索跟行一样高、一样圆角；搜索框里的「退出搜索」跟框一样高（两个类名压过公共样式）。图标跟界面字号走 */
+.top .barIconButton {
+  width: var(--row-height);
+  height: var(--row-height);
+  border-radius: var(--row-radius);
+}
+.searchField .barIconButton {
   width: min(24px, var(--oa-row));
   height: min(24px, var(--oa-row));
+}
+:is(.top, .searchField) .barIconButton svg {
+  width: var(--row-icon);
+  height: var(--row-icon);
 }
 
 .body {
@@ -168,26 +166,37 @@
   filter: saturate(0.6);
 }
 
+/* 分区标题照 Codex：名字在前、箭头在后，跟行一样大的灰字；上面空一截把分区隔开，最上面那个不空 */
 .sectionHeader {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: calc(var(--oa-row) - 4px);
-  padding: 0 4px 0 8px;
-  border-radius: 6px;
+  height: var(--row-height);
+  padding: 0 8px 0 var(--row-pad);
+  border-radius: var(--row-radius);
   outline: none;
   color: var(--oa-fg-muted);
-  font-size: var(--oa-text-sm);
-  font-weight: 500;
   cursor: default;
-  transition: background 0.12s var(--oa-ease);
+  transition:
+    background 0.12s var(--oa-ease),
+    color 0.12s;
 }
-/* 分区标题也能用键盘走到、选中：悬停、选中、焦点框跟对话行一样（全局的 :focus-visible 是绿框，要压掉） */
+.sectionHeader:not(:first-child) {
+  margin-top: 12px;
+}
+.sectionName {
+  flex: none;
+  white-space: nowrap;
+}
+.grow {
+  flex: 1;
+}
+/* 分区标题也能用键盘走到、选中：悬停字变亮，选中、焦点框跟对话行一样（全局的 :focus-visible 是绿框，要压掉） */
 .sectionHeader:hover {
-  background: var(--oa-hover);
+  color: var(--oa-fg);
 }
 .sectionHeader[data-selected='true'] {
-  background: var(--oa-current-item);
+  background: var(--oa-wash-4);
 }
 .sectionHeader:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
@@ -198,9 +207,9 @@
   display: flex;
   align-items: center;
   gap: var(--row-gap);
-  height: calc(var(--oa-row) - 2px);
-  padding: 0 6px 0 8px;
-  border-radius: 6px;
+  height: var(--row-height);
+  padding: 0 8px 0 var(--row-pad);
+  border-radius: var(--row-radius);
   outline: none;
   cursor: default;
   transition: background 0.12s var(--oa-ease);
@@ -208,8 +217,9 @@
 .row:hover {
   background: var(--oa-hover);
 }
+/* 选中比悬停明显亮一档（需求 0168）：悬停是 hover 令牌，选中叠一层 16% 的白 */
 .row[data-selected='true'] {
-  background: var(--oa-current-item);
+  background: var(--oa-wash-4);
 }
 .row:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--oa-focus-line);
@@ -223,38 +233,38 @@
     background: var(--oa-selected-focus);
   }
 }
+/* 项目下的一行：图标落在项目名那一列，项目下的对话标题比项目名再进一格 */
 .row[data-depth='1'] {
-  padding-left: 22px;
+  padding-left: var(--row-text);
 }
 
 .chevron {
   display: grid;
   place-items: center;
-  width: 12px;
-  height: 12px;
   flex: none;
   color: var(--oa-fg-xmuted);
   transform: rotate(-90deg);
   transition: transform 0.22s var(--oa-ease);
 }
+.chevron svg {
+  width: calc(var(--oa-text-base) - 2px);
+  height: calc(var(--oa-text-base) - 2px);
+}
 .chevron[data-open='true'] {
   transform: none;
 }
-.sectionIcon {
-  display: grid;
-  place-items: center;
-  width: 12px;
-  height: 12px;
-  flex: none;
-  color: var(--oa-fg-xmuted);
-}
 
+/* 行首图标（文件夹、CLI 图标、归档）：大小跟界面字号走，画出来的 svg 跟着这一列 */
 .icon {
   display: grid;
   place-items: center;
   flex: none;
   width: var(--row-icon);
   color: var(--oa-icon);
+}
+.icon svg {
+  width: calc(var(--row-icon) - 1px);
+  height: calc(var(--row-icon) - 1px);
 }
 
 .title {
@@ -282,9 +292,6 @@
 .title[data-untitled='true'] {
   color: var(--oa-fg-muted);
 }
-.projectName {
-  font-weight: 500;
-}
 .meta {
   flex: none;
   font-size: var(--oa-text-xs);
@@ -296,23 +303,23 @@
   gap: 1px;
   flex: none;
 }
+/* 分区标题用键盘走到时也出按钮：空着的分区只在这里看得到「＋」（需求 0168） */
 .row:hover .hoverActions,
 .row[data-menu-open='true'] .hoverActions,
-.sectionHeader:hover .hoverActions,
-.hoverActions[data-always='true'] {
+.sectionHeader:is(:hover, :focus-visible) .hoverActions {
   display: flex;
 }
 .row:hover .swap,
 .row[data-menu-open='true'] .swap,
-.sectionHeader:hover .swap {
+.sectionHeader:is(:hover, :focus-visible) .swap {
   display: none;
 }
-/* 最大是原来的 20 像素；字号小、行矮时跟着行缩，最矮的分区标题（行高令牌 −4）里也放得下 */
+/* 默认字号下 22 像素；字号小、行矮时跟着行缩，图标跟界面字号走 */
 .miniButton {
   display: grid;
   place-items: center;
-  width: min(20px, calc(var(--oa-row) - 4px));
-  height: min(20px, calc(var(--oa-row) - 4px));
+  width: min(22px, calc(var(--oa-row) - 4px));
+  height: min(22px, calc(var(--oa-row) - 4px));
   border: 0;
   border-radius: 6px;
   background: none;
@@ -327,12 +334,17 @@
   background: var(--oa-hover-strong);
   color: var(--oa-fg);
 }
+.miniButton svg {
+  width: var(--oa-text-base);
+  height: var(--oa-text-base);
+}
 
+/* 行尾时间前面（项目、分区收起时在行尾）的状态，照 Codex 放右边 */
 .state {
   display: grid;
   place-items: center;
-  width: var(--row-state);
-  height: var(--row-state);
+  width: 12px;
+  height: 12px;
   flex: none;
 }
 .dot {
@@ -364,19 +376,18 @@
   }
 }
 
+/* 「暂无项目」「暂无对话」「显示更多」「收起」「加载更多」都从字那一列起（项目下的跟项目名对齐），跟行一样大 */
+.row:is(.emptyRow, .moreRow) {
+  padding-left: var(--row-text);
+}
 .emptyRow {
   color: var(--oa-fg-xmuted);
-  font-size: var(--oa-text-sm);
 }
-/* 「显示更多」「收起」「加载更多」的字跟上面对话的标题对齐：左边空出状态点、间距和图标的宽度 */
-.moreRow::before {
-  content: '';
-  flex: none;
-  width: calc(var(--row-state) + var(--row-gap) + var(--row-icon));
+.emptyRow:hover {
+  background: none;
 }
 .moreRow {
   color: var(--oa-fg-muted);
-  font-size: var(--oa-text-sm);
 }
 .moreRow:hover {
   color: var(--oa-fg);
@@ -385,8 +396,8 @@
 .skeleton {
   display: flex;
   align-items: center;
-  height: calc(var(--oa-row) - 3px);
-  padding: 0 8px;
+  height: var(--row-height);
+  padding: 0 var(--row-pad);
 }
 .skeleton i {
   display: block;
@@ -413,7 +424,7 @@
   gap: 6px;
   height: calc(var(--oa-row) - 6px);
   margin-top: 8px;
-  padding: 0 8px;
+  padding: 0 var(--row-pad);
   font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
 }
@@ -447,7 +458,7 @@
   white-space: nowrap;
 }
 .searchFooter {
-  padding: 8px 8px 0;
+  padding: 8px var(--row-pad) 0;
   font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
 }
@@ -498,6 +509,18 @@
 }
 .row[data-checked='true']:hover {
   background: var(--oa-checked-hover);
+}
+/* 搜索结果里的分区名、项目行只是标题（需求 0168）：样子跟列表一样，悬停不变 */
+.sectionHeader.staticRow:hover {
+  color: var(--oa-fg-muted);
+}
+.row.staticRow:hover {
+  background: none;
+}
+/* 列表最底下的「已归档 N」：跟上面的分区隔开一截（需求 0168） */
+.archivedEntry {
+  margin-top: 12px;
+  color: var(--oa-fg-muted);
 }
 .row[data-checked='true'] .checkMark {
   display: grid;

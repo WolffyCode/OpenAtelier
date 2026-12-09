@@ -29,7 +29,6 @@ export type TreeRow =
       readonly key: string;
       readonly section: TreeSection;
       readonly isCollapsed: boolean;
-      readonly isEmpty: boolean;
       /** 里面最要紧的状态，收起时显示。 */
       readonly state: ConversationState;
       /** 里面归档了几个对话。 */
@@ -42,7 +41,6 @@ export type TreeRow =
       readonly project: TreeProject;
       readonly name: string;
       readonly path: string;
-      readonly conversationCount: number;
       readonly isCollapsed: boolean;
       readonly state: ConversationState;
       /** 这个项目里归档了几个对话。 */
@@ -77,6 +75,7 @@ export type TreeRow =
       readonly hiddenCount: number;
     }
   | { readonly kind: 'showLess'; readonly key: string; readonly parentKey: string }
+  /** 空的地方一行淡字：「项目」分区里是「暂无项目」，项目、「对话」分区里是「暂无对话」。 */
   | { readonly kind: 'empty'; readonly key: string; readonly parentKey: string }
   /** 已归档视图里一组的标题：项目名；`name` 为 `null` 是不带目录的对话，显示成「对话」。 */
   | { readonly kind: 'archivedGroup'; readonly key: string; readonly name: string | null }
@@ -92,7 +91,9 @@ export type TreeRow =
       readonly archivedAt: string;
     }
   /** 已归档视图最后一行「加载更多」。 */
-  | { readonly kind: 'loadMore'; readonly key: string; readonly remaining: number };
+  | { readonly kind: 'loadMore'; readonly key: string; readonly remaining: number }
+  /** 列表最底下的「已归档 N」，点进已归档视图（需求 0168）；这棵树看得到的对话没有归档的时不出。 */
+  | { readonly kind: 'archivedEntry'; readonly key: string; readonly count: number };
 
 /** 列表上的一个对话。 */
 export type ConversationRow = Extract<TreeRow, { readonly kind: 'conversation' }>;
@@ -343,7 +344,6 @@ function pinnedRows(pinned: readonly PinnedConversation[]): TreeRow[] {
     key: SECTION_KEYS.pinned,
     section: 'pinned',
     isCollapsed: false,
-    isEmpty: false,
     state: stateOfGroup(pinned.map((each) => each.conversation)),
     archivedCount: 0,
   };
@@ -361,27 +361,19 @@ interface SectionContent {
   readonly archivedCount: number;
 }
 
+function emptyRowIn(parentKey: string): TreeRow {
+  return { kind: 'empty', key: `empty/${parentKey}`, parentKey };
+}
+
 function sectionRows(content: SectionContent, view: TreeView): TreeRow[] {
   const { section, children, state, archivedCount } = content;
   const key = SECTION_KEYS[section];
   const isCollapsed = view.collapsedKeys.includes(key);
-  const isEmpty = children.length === 0;
-  const header: TreeRow = {
-    kind: 'section',
-    key,
-    section,
-    isCollapsed,
-    isEmpty,
-    state,
-    archivedCount,
-  };
+  const header: TreeRow = { kind: 'section', key, section, isCollapsed, state, archivedCount };
   if (isCollapsed) {
     return [header];
   }
-  if (isEmpty) {
-    return [header, { kind: 'empty', key: `empty/${key}`, parentKey: key }];
-  }
-  return [header, ...children];
+  return children.length === 0 ? [header, emptyRowIn(key)] : [header, ...children];
 }
 
 /** 分好处的对话：`all` 是没归档的全部，`shown` 是拿掉置顶后各处照常列的，`archived` 是归档了的。 */
@@ -408,7 +400,6 @@ function projectRows(
     project,
     name: projectNameOf(project, data),
     path,
-    conversationCount: group.length,
     isCollapsed,
     state: stateOfGroup(group),
     archivedCount: places.archived.byProject.get(key)?.length ?? 0,
@@ -416,6 +407,11 @@ function projectRows(
   };
   if (isCollapsed) {
     return [header];
+  }
+  // 对话都置顶了的项目下面什么都不写：对话在「置顶」里，不是没有
+  const isWithoutConversations = (places.all.byProject.get(key) ?? []).length === 0;
+  if (isWithoutConversations) {
+    return [header, emptyRowIn(key)];
   }
   return [header, ...rowsOfGroup(group, { parentKey: key, folderPath: path }, view)];
 }
@@ -426,7 +422,7 @@ function countOf(groups: Iterable<readonly TreeConversation[]>): number {
 
 /**
  * 整棵树从上到下的行：有置顶的对话时最上面是「置顶」一组，然后「项目」分区（每个项目和它下面的对话）、
- * 「对话」分区（不带目录的对话）。置顶的对话不在原来的地方再列；收起的不往下展开；空的分区多一行「暂时为空」。
+ * 「对话」分区（不带目录的对话）。置顶的对话不在原来的地方再列；收起的不往下展开；空的分区、没有对话的项目多一行「暂无项目」「暂无对话」。
  */
 export function treeRowsOf(view: TreeView, data: TreeData): TreeRow[] {
   const all = groupConversations(view, data);

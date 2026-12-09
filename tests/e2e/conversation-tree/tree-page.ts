@@ -222,7 +222,12 @@ export async function createLooseConversation(
   }
 }
 
-/** 一行行首的状态点（转圈、彩色圆点），跑完看过的没有。行首的 CLI 图标也是图（需求 0134），按 `data-state` 认出状态点。 */
+/** 列表最底下的「已归档 N」那一行（需求 0168）。 */
+export function archivedEntryOf(tree: TreeCard): Locator {
+  return tree.card.locator('[data-kind="archivedEntry"]');
+}
+
+/** 一行行尾的状态点（转圈、彩色圆点），跑完看过的没有。行首的 CLI 图标也是图（需求 0134），按 `data-state` 认出状态点。 */
 export function stateMarkOf(row: Locator): Locator {
   return row.locator('[role="img"][data-state]');
 }

@@ -1,13 +1,6 @@
 import { formatMessage, relativeTimeOf } from '@openatelier/sdk';
 import { Icon, joinClassNames, shortcutPopupProps, useText } from '@openatelier/ui';
-import {
-  useEffect,
-  useRef,
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-  type Ref,
-} from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { ConversationState } from '../models/conversation-state.ts';
 import { keyActionOf, RENAME_BOX_KEYS } from '../models/tree-keys.ts';
@@ -16,10 +9,10 @@ import type { TextMatch } from '../models/tree-search.ts';
 import { CliIcon } from './cli-icons.tsx';
 import styles from './tree.module.css';
 
+// 图标画出来的大小由样式按界面字号定（需求 0168），这里只是默认字号下的大小，也是笔画粗细的基准
 const SMALL_ICON = 12;
-/** 行首、行尾图标的大小。行首图标那一列的宽也是它，经 {@link ROW_COLUMNS_STYLE} 交给样式。 */
-const ROW_ICON = 14;
-const BUTTON_ICON = 13;
+const ROW_ICON = 16;
+const BUTTON_ICON = 14;
 const PLAIN_BUTTON = 'button';
 const TREE_ITEM_ROLE = 'treeitem';
 const IMAGE_ROLE = 'img';
@@ -34,18 +27,11 @@ const ICONS = {
   more: 'ellipsis',
   archive: 'archive',
   restore: 'archive-restore',
-  pin: 'pin',
   unpin: 'pin-off',
   checked: 'check',
 } as const;
 
 type Text = ReturnType<typeof treeMessages.pick>;
-
-// 样式变量不在 React 的 CSSProperties 类型里：先按普通的键值写，再当样式交出去
-const ROW_COLUMN_VARIABLES: Record<string, string> = { '--row-icon': `${String(ROW_ICON)}px` };
-
-/** 挂在 agent对话树根元素上的样式变量：行首图标那一列的宽，「显示更多」这类提示行按它空出同样的宽。 */
-export const ROW_COLUMNS_STYLE: CSSProperties = ROW_COLUMN_VARIABLES;
 
 /** 点一行时按着的键：⇧ 是连选，⌘（Ctrl）不进选择模式。 */
 export interface RowPress {
@@ -69,12 +55,12 @@ export interface RowHandlers {
   readonly onSetPinned: (row: TreeRow, isPinned: boolean) => void;
 }
 
-/** 行首的状态：转圈、彩色圆点，已完成不标。 */
+/** 行尾时间前面的状态：转圈、彩色圆点，已完成不标（照 Codex，需求 0168）。 */
 function StateMark(props: { readonly state: ConversationState }): ReactNode {
   const text = useText(treeMessages);
   const { state } = props;
   if (state === 'done') {
-    return <span className={styles.state} />;
+    return null;
   }
   const label = text[state];
   return (
@@ -207,7 +193,7 @@ function MoreButton(props: { readonly row: TreeRow; readonly handlers: RowHandle
   );
 }
 
-// 「置顶」一组不能收起：行首是图钉，不是箭头；悬停只有「⋯」
+// 「置顶」一组不能收起：只有名字，没有箭头；悬停只有「⋯」
 function PinnedSectionLine(props: {
   readonly row: RowOf<'section'>;
   readonly handlers: RowHandlers;
@@ -215,10 +201,8 @@ function PinnedSectionLine(props: {
   const text = useText(treeMessages);
   return (
     <>
-      <span className={styles.sectionIcon}>
-        <Icon name={ICONS.pin} size={SMALL_ICON} />
-      </span>
-      <span className={styles.title}>{text.pinned}</span>
+      <span className={styles.sectionName}>{text.pinned}</span>
+      <span className={styles.grow} />
       <span className={styles.hoverActions}>
         <MoreButton row={props.row} handlers={props.handlers} />
       </span>
@@ -239,12 +223,16 @@ function SectionLine(props: {
   const name = isProjects ? text.projects : text.chats;
   const addLabel = isProjects ? text.addProject : text.newConversation;
   const add = (): void => (isProjects ? handlers.onAddProject() : handlers.onNewConversation(row));
+  // 照 Codex：名字在前、箭头在后；收起时最要紧的状态在右边，悬停时换成按钮
   return (
     <>
+      <span className={styles.sectionName}>{name}</span>
       <Chevron isOpen={!row.isCollapsed} />
-      <span className={styles.title}>{name}</span>
-      {row.isCollapsed ? <StateMark state={row.state} /> : null}
-      <span className={styles.hoverActions} data-always={row.isEmpty}>
+      <span className={styles.grow} />
+      <span className={styles.swap}>
+        {row.isCollapsed ? <StateMark state={row.state} /> : null}
+      </span>
+      <span className={styles.hoverActions}>
         <MiniButton icon={ICONS.add} label={addLabel} onClick={add} />
         <MoreButton row={row} handlers={handlers} />
       </span>
@@ -258,22 +246,23 @@ function ProjectLine(props: {
 }): ReactNode {
   const { row, handlers } = props;
   const text = useText(treeMessages);
+  // 照 Codex：文件夹的开合就是展开收起，不另画箭头、不写个数；收起时最要紧的状态在右边，悬停时换成「⋯」「✎」
   return (
     <>
-      <Chevron isOpen={!row.isCollapsed} />
       <span className={styles.icon}>
         <Icon name={row.isCollapsed ? ICONS.folder : ICONS.openFolder} size={ROW_ICON} />
       </span>
-      <span className={joinClassNames(styles.title, styles.projectName)}>{row.name}</span>
-      {row.isCollapsed ? <StateMark state={row.state} /> : null}
-      <span className={joinClassNames(styles.meta, styles.swap)}>{row.conversationCount}</span>
+      <span className={styles.title}>{row.name}</span>
+      <span className={styles.swap}>
+        {row.isCollapsed ? <StateMark state={row.state} /> : null}
+      </span>
       <span className={styles.hoverActions}>
+        <MoreButton row={row} handlers={handlers} />
         <MiniButton
           icon={ICONS.newHere}
           label={text.newConversationHere}
           onClick={() => handlers.onNewConversation(row)}
         />
-        <MoreButton row={row} handlers={handlers} />
       </span>
     </>
   );
@@ -359,7 +348,6 @@ export function ConversationLine(props: {
   const isArchivable = !row.isPinned && row.state !== 'running';
   return (
     <>
-      <StateMark state={row.state} />
       <ConversationIcon provider={row.provider} />
       {props.isRenaming ? (
         <RenameBox
@@ -370,6 +358,7 @@ export function ConversationLine(props: {
       ) : (
         <ConversationTitle title={row.title} match={props.titleMatch} />
       )}
+      <StateMark state={row.state} />
       <TimeLabel time={row.time} nowMs={nowMs} />
       <span className={styles.hoverActions}>
         {row.isPinned ? (
@@ -404,7 +393,6 @@ function ArchivedLine(props: {
   const text = useText(treeMessages);
   return (
     <>
-      <span className={styles.state} />
       <ConversationIcon provider={row.provider} />
       <ConversationTitle title={row.title} match={null} />
       <span className={joinClassNames(styles.meta, styles.swap)}>
@@ -423,7 +411,26 @@ function ArchivedLine(props: {
 
 type HintRow = RowOf<'showMore' | 'showLess' | 'empty' | 'archivedGroup' | 'loadMore'>;
 
-// 只有一行字的行：「显示更多」「收起」「暂时为空」、已归档视图的组名和「加载更多」
+// 「项目」分区空着是「暂无项目」，项目里、「对话」分区里空着是「暂无对话」
+function emptyTextOf(row: RowOf<'empty'>, text: Text): string {
+  return row.parentKey === SECTION_KEYS.projects ? text.noProjects : text.noConversations;
+}
+
+/** 列表最底下的「已归档 N」（需求 0168）：点进已归档视图。 */
+function ArchivedEntryLine(props: { readonly row: RowOf<'archivedEntry'> }): ReactNode {
+  const text = useText(treeMessages);
+  return (
+    <>
+      <span className={styles.icon}>
+        <Icon name={ICONS.archive} size={ROW_ICON} />
+      </span>
+      <span className={styles.title}>{text.archivedEntry}</span>
+      <span className={styles.meta}>{props.row.count}</span>
+    </>
+  );
+}
+
+// 只有一行字的行：「显示更多」「收起」「暂无项目」「暂无对话」、已归档视图的组名和「加载更多」
 function hintTextOf(row: HintRow, text: Text): string {
   if (row.kind === 'showMore') {
     return formatMessage(text.showMore, { count: row.hiddenCount });
@@ -434,7 +441,7 @@ function hintTextOf(row: HintRow, text: Text): string {
   if (row.kind === 'archivedGroup') {
     return row.name ?? text.chats;
   }
-  return row.kind === 'showLess' ? text.showLess : text.empty;
+  return row.kind === 'showLess' ? text.showLess : emptyTextOf(row, text);
 }
 
 function LineOf(props: {
@@ -465,6 +472,9 @@ function LineOf(props: {
   if (row.kind === 'archived') {
     return <ArchivedLine row={row} nowMs={nowMs} handlers={handlers} />;
   }
+  if (row.kind === 'archivedEntry') {
+    return <ArchivedEntryLine row={row} />;
+  }
   return <span className={styles.title}>{hintTextOf(row, text)}</span>;
 }
 
@@ -486,6 +496,7 @@ const CLASS_BY_KIND: Readonly<Record<TreeRow['kind'], string>> = {
   archivedGroup: joinClassNames(styles.groupHeader),
   archived: joinClassNames(styles.row),
   loadMore: joinClassNames(styles.row, styles.moreRow),
+  archivedEntry: joinClassNames(styles.row, styles.archivedEntry),
 };
 
 /** 列表上的一行。选中的那一行能拿到键盘焦点（其余的 tabIndex 是 -1），键盘在整个列表上处理。 */
