@@ -82,6 +82,19 @@ export {
   worldAtMinimap,
   type MinimapProjection,
 } from './layout/minimap.ts';
+export {
+  cardIdsInView,
+  cardIdsWanted,
+  isSameIds,
+  mountNextWaiting,
+  nextUnmountAt,
+  NO_DRAWN_CARDS,
+  PARK_MS,
+  SETTLE_AFTER_ZOOM_MS,
+  settleDrawnCards,
+  unmountLongParked,
+  type DrawnCards,
+} from './layout/culling.ts';
 export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
 export {
   canvasListModel,

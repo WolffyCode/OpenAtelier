@@ -211,3 +211,59 @@ test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023、01
     expect(pan.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
   });
 });
+
+const WIDE_COLUMNS = 10;
+const WIDE_ROWS = 6;
+const WIDE_SLOT = { w: 300, h: 220 };
+const WIDE_GAP = 120;
+// 缩小时每帧的捏合增量：一趟往前 37 帧左右，从 100% 一路缩到下限 10% 还停一会儿
+const DEEP_PINCH_DELTA = 6;
+// 第一趟往前晃到头是第几帧：这时该停在 10%
+const FIRST_SWING_TURN_FRAME = Math.floor(FRAME_COUNT / SWINGS / 2) - 1;
+const ZOOM_FLOOR = 0.1;
+
+test.describe('性能：一张画布 60 张卡，捏合缩到 10% 再回来（需求 0193）', () => {
+  test('缩小时卡一张张挂上来、不在缩放中途挂：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    test.setTimeout(240_000);
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const { idle, p95Limit } = await frameLimitOf(page, browserName);
+    for (let row = 0; row < WIDE_ROWS; row += 1) {
+      for (let column = 0; column < WIDE_COLUMNS; column += 1) {
+        const { cardId } = await workbench.createCard(
+          (row + column) % 2 === 0 ? CARDS.note : CARDS.counter,
+        );
+        const rect = {
+          ...WIDE_SLOT,
+          x: column * (WIDE_SLOT.w + WIDE_GAP),
+          y: row * (WIDE_SLOT.h + WIDE_GAP),
+        };
+        await workbench.dispatchCanvas('moveCard', { cardId, rect });
+      }
+    }
+    expect((await workbench.canvas()).cards).toHaveLength(WIDE_COLUMNS * WIDE_ROWS);
+    const blank = await clearSelection(workbench);
+    await page.mouse.move(blank.x, blank.y);
+    let deepestZoom = 1;
+    await page.keyboard.down('Control');
+    const intervals = await measureFrames(page, async (frame) => {
+      await page.mouse.wheel(0, DEEP_PINCH_DELTA * directionOf(frame));
+      if (frame === FIRST_SWING_TURN_FRAME) {
+        deepestZoom = (await workbench.camera()).zoom;
+      }
+    });
+    await page.keyboard.up('Control');
+    const pinch = summarize(intervals);
+    testInfo.annotations.push({
+      type: '帧间隔（毫秒）',
+      description: JSON.stringify({ idle, pinch }),
+    });
+    expect(deepestZoom).toBeCloseTo(ZOOM_FLOOR, 4);
+    expect(pinch.frames).toBeGreaterThanOrEqual(FRAME_COUNT - 1);
+    expect(pinch.p95).toBeLessThanOrEqual(p95Limit);
+    expect(pinch.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
+  });
+});

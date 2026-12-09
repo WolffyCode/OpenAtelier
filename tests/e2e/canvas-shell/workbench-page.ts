@@ -342,14 +342,14 @@ export class WorkbenchPage {
   }
 
   /**
-   * 在离眼前很远的地方摆一张卡（视口四周外扩 1/4 屏以外）：画布不画它（需求 0023），所以只等模型里摆好、
-   * 页签的内容建好，不等它出现在页面上。
+   * 在离眼前很远的地方摆一张卡（视口四周外扩 1/4 屏以外）：画布不画它（需求 0023）。它先在眼前建好、再挪过去，
+   * 所以挪过去以后是藏着的（还挂着、不画，需求 0193）；只等模型里摆好、页签的内容建好。
    */
   async placeFarCard(cardTypeId: string, rect: WorldRect): Promise<CreatedCard> {
     const card = await this.createCard(cardTypeId);
     await this.dispatchCanvas('moveCard', { cardId: card.cardId, rect });
     await expect.poll(() => this.rectOf(card.cardId)).toEqual(rect);
-    await expect(this.card(card.cardId)).toHaveCount(0);
+    await expect(this.card(card.cardId)).toHaveAttribute('data-parked', 'true');
     await this.expectTabSettled(card.tabId);
     return card;
   }
