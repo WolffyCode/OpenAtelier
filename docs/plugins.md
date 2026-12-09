@@ -205,13 +205,13 @@ pnpm install
 
 前端入口的 `inject` 加上 `clipboard`，模型命令通过 `ctx.clipboard.writeText(text)` 写当前客户端设备的系统剪贴板；浏览器页面和 Mac 客户端共用接口，只写文字、不读取，服务风险为 `safe`。视图只派发模型命令，不直接访问 `navigator.clipboard`。
 
-完整例子见 `tests/fixtures/plugins/demo-backend/src/client/models/counter.ts` 的 `copyCount`：命令声明 `risk: 'read'`、`userGestureOnly: true`，实现先调用剪贴板，再捕获 `RemoteError` 保存失败状态，由视图按字典提示；普通编程错误继续抛出。不要在视图用 `void model.dispatch(...)` 时遗漏平台失败的处理。
+完整例子见 `tests/fixtures/plugins/demo-backend/src/client/models/counter.ts` 的 `copyCount`：命令声明 `risk: 'read'`、`runsInGesture: true`，实现先调用剪贴板，再捕获 `RemoteError` 保存失败状态，由视图按字典提示；普通编程错误继续抛出。不要在视图用 `void model.dispatch(...)` 时遗漏平台失败的处理。
 
 写系统剪贴板不改应用里的东西，所以拷贝命令按上面「命令的风险」用 `read`，只读窗口里也能拷贝；按钮仅在没有可拷内容时禁用。`PLUGIN_SERVICES.clipboard` 仍标 `safe`：服务风险描述插件可以覆盖系统剪贴板的能力，与命令对应用数据的影响分开。
 
-拷贝命令在声明里写 `userGestureOnly: true`（需求 0165），在命令的第一次 `await` 之前发起写入，前面不要先等网络或弹层。同一个模型的命令平常按顺序一条一条跑，标了这一项的不进队列：视图在点击、按键的处理里调它，模型实例当场执行到第一个 `await`，不排在前面没跑完的命令后面（Safari 里前面排着一条几秒的命令，点击带来的用户激活就过期了，写不进去）；它读到的是此刻的状态，跟用户眼前看到的一样。只有要用户这一次操作才做得成的命令才标，别的命令照常排队。平台适配不预先查询权限、不加异步等待、不重试。平台 `has('clipboard')` 只说明 API 存在，不能保证有焦点、权限或用户激活。
+拷贝命令在声明里写 `runsInGesture: true`（需求 0165），在命令的第一次 `await` 之前发起写入，前面不要先等网络或弹层。同一个模型的命令平常按顺序一条一条跑，标了这一项的不进队列：视图在点击、按键的处理里调它，模型实例当场执行到第一个 `await`，不排在前面没跑完的命令后面（Safari 里前面排着一条几秒的命令，点击带来的用户激活就过期了，写不进去）；它读到的是此刻的状态，前面排着的命令（比如右键没选中的行时先排的「选中它」）还没改出来，所以要对着哪一项由视图在入参里交；实现发起写入以后只记失败提示，不再等后台、改别的状态。只有要用户这一次操作才做得成的命令才标，别的命令照常排队。平台适配不预先查询权限、不加异步等待、不重试。平台 `has('clipboard')` 只说明 API 存在，不能保证有焦点、权限或用户激活。
 
-失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获后用 `sdk` 的 `clipboardFailureOf(error)` 认出是哪一种（别的码一律算 `INTERNAL`），转换成自己的失败状态和字典文案，用户可以重新点击。`userGestureOnly` 现在只管「当场执行」；以后有了调用者的身份，agent、命令行、远程设备、别的插件来调这类命令一律拒绝。
+失败统一拒绝为 `RemoteError`：`UNAVAILABLE` 是没有 API，`PERMISSION_DENIED` 是浏览器拒绝（权限、焦点或激活），`INTERNAL` 是其他平台错误，保留原错误消息及 cause。模型捕获后用 `sdk` 的 `clipboardFailureOf(error)` 认出是哪一种（别的码一律算 `INTERNAL`），转换成自己的失败状态和字典文案，用户可以重新点击。`runsInGesture` 只管「当场执行」，不是权限：只接受本人亲手操作的命令（技术方案第 9.4 节的 `userGestureOnly`）还没做，不把浏览器激活机制当作框架权限。
 
 单测用 `createRecordingClipboard()`，把返回的 `clipboard` 传给 `createTestModel` 的服务选项；`writes` 记录每次尝试的原文（含失败），`failNext(code: ClipboardErrorCode)` 支持 `UNAVAILABLE`、`PERMISSION_DENIED`、`INTERNAL`，只让下一次失败。完整例子见 `tests/fixtures/plugins/demo-backend` 的 `copyCount` 命令。
 

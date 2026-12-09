@@ -518,8 +518,8 @@ function gestureModel(gate: ReturnType<typeof createGate>) {
     params: z.object({}),
     commands: {
       hold: oneCommand('safe'),
-      grab: { ...oneCommand('read'), userGestureOnly: true },
-      grabAndChange: { ...oneCommand('safe'), userGestureOnly: true },
+      grab: { ...oneCommand('read'), runsInGesture: true },
+      grabAndChange: { ...oneCommand('safe'), runsInGesture: true },
       after: oneCommand('safe'),
     },
     create(_ctx: Context, _params: Record<string, never>) {
@@ -553,7 +553,7 @@ async function startGesture(isReadOnly = false) {
 }
 
 describe('要用户手势的命令当场执行（需求 0165）', () => {
-  test('前面的命令还没跑完：userGestureOnly 的在 dispatch 返回之前就执行了，不等它', async () => {
+  test('前面的命令还没跑完：runsInGesture 的在 dispatch 返回之前就执行了，不等它', async () => {
     const { model, gate } = await startGesture();
     const held = model.dispatch('hold', {});
     const grabbed = model.dispatch('grab', {});

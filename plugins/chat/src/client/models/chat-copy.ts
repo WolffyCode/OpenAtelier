@@ -21,7 +21,7 @@ export const COPY_COMMANDS = {
     visibility: 'internal',
     // 只写系统剪贴板、不改应用里的东西，只读窗口里也能拷
     risk: 'read',
-    userGestureOnly: true,
+    runsInGesture: true,
   },
 } as const satisfies CommandSpecs;
 

@@ -15,6 +15,9 @@ import {
 } from './tree-testing.ts';
 
 const README = `${ROOT}/README.md`;
+const DOCS = `${ROOT}/docs`;
+// 假文件服务每次调用等这么久：前面那条命令占着队列
+const BUSY_MS = 200;
 
 async function typeAndCommit(tree: Tree, name: string): Promise<void> {
   await tree.model.dispatch('setEditingName', { name });
@@ -179,6 +182,33 @@ describe('拷贝路径（需求 0115）', () => {
     await tree.model.dispatch('copyPaths', { form: 'relative' });
     expect(tree.clipboard.writes).toEqual([`${ROOT}/docs\n${README}`, 'docs\nREADME.md']);
     expect(tree.model.getState().notice).toBeNull();
+  });
+
+  test('队列忙时右键一个没选中的行再拷：拷的是这一行，不是还没换掉的选中（需求 0165）', async () => {
+    const tree = await openTree();
+    await openFolder(tree);
+    await select(tree, README);
+    // 前面占着队列：移进废纸篓要等一会儿；右键没选中的 docs 时视图先排一条选中它
+    tree.files.fake.setDelay(BUSY_MS);
+    const trashing = tree.model.dispatch('trashSelected', {});
+    const selecting = tree.model.dispatch('clickRow', {
+      path: DOCS,
+      isToggle: false,
+      isRange: false,
+    });
+    await tree.model.dispatch('copyPaths', { form: 'absolute', path: DOCS });
+    await tree.model.dispatch('copyPaths', { form: 'relative', path: DOCS });
+    expect(tree.clipboard.writes).toEqual([DOCS, 'docs']);
+    await Promise.all([trashing, selecting]);
+  });
+
+  test('右键的行在选中里：拷整个选中', async () => {
+    const tree = await openTree();
+    await openFolder(tree);
+    await select(tree, README);
+    await select(tree, DOCS, true);
+    await tree.model.dispatch('copyPaths', { form: 'absolute', path: README });
+    expect(tree.clipboard.writes).toEqual([`${DOCS}\n${README}`]);
   });
 
   test('没选中时不写', async () => {

@@ -54,7 +54,7 @@ export const counterModel = defineModel({
       visibility: 'internal',
       // 只改系统剪贴板，不改应用里的数据，只读窗口也能拷。
       risk: 'read',
-      userGestureOnly: true,
+      runsInGesture: true,
       describe: '把当前显示的计数拷贝到系统剪贴板',
     },
     holdQueue: {
