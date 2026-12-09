@@ -1,4 +1,5 @@
 import type { CanvasId } from '@openatelier/sdk';
+import type { PlaceMenu } from '@openatelier/ui';
 import { useCallback, useState, type ReactNode, type RefObject } from 'react';
 import { CanvasList } from '../canvases/canvas-list.tsx';
 import { OpenCanvasEditor } from '../canvases/open-canvas-editor.tsx';
@@ -60,7 +61,9 @@ export function IslandPanelView(props: {
   if (panel === null) {
     return null;
   }
-  const place = placeFromIsland(barRef, canvasButtonRef, edge);
+  // 弹出时才去拿浮岛和画布按钮：面板打开的那一刻它们一定已经画出来了
+  const place: PlaceMenu = (popup) =>
+    placeFromIsland(barRef.current, canvasButtonRef.current, edge)(popup);
   if (panel.kind === 'editor') {
     return (
       <OpenCanvasEditor

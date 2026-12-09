@@ -122,9 +122,11 @@
   gap: 8px;
 }
 .toasts {
+  /* toasts.tsx 读它算提示在底部时占哪一块，看浮岛压没压着 */
+  --toast-bottom: 40px;
   position: fixed;
   left: 50%;
-  bottom: 40px;
+  bottom: var(--toast-bottom);
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;

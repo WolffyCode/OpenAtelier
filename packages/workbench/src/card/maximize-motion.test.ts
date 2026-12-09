@@ -49,15 +49,15 @@ describe('放大的卡铺在哪（需求 0195）', () => {
   const AREA = { width: 1000, height: 600 };
 
   test('浮岛在下边、上边让开那一边 56，竖着贴在左边、右边让开那一边 58', () => {
-    expect(maximizedBoxOf(AREA, islandBandInsets('bottom'))).toEqual(BOTTOM_ISLAND_BOX);
-    expect(maximizedBoxOf(AREA, islandBandInsets('top'))).toEqual({
+    expect(maximizedBoxOf(AREA, islandBandInsets('bottom', false))).toEqual(BOTTOM_ISLAND_BOX);
+    expect(maximizedBoxOf(AREA, islandBandInsets('top', false))).toEqual({
       left: 0,
       top: 56,
       width: 1000,
       height: 544,
     });
-    expect(maximizedBoxOf(AREA, islandBandInsets('left'))).toEqual(LEFT_ISLAND_BOX);
-    expect(maximizedBoxOf(AREA, islandBandInsets('right'))).toEqual({
+    expect(maximizedBoxOf(AREA, islandBandInsets('left', false))).toEqual(LEFT_ISLAND_BOX);
+    expect(maximizedBoxOf(AREA, islandBandInsets('right', false))).toEqual({
       left: 0,
       top: 0,
       width: 942,

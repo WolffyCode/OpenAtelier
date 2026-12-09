@@ -79,12 +79,14 @@ export function useCanvasCommands(): CanvasCommands {
 
 /**
  * 删除画布（需求 0196）：直接删，底部提示「删除了画布「X」和上面 n 张卡 · 撤销」，10 秒内点「撤销」放回原来的位置并切过去。
- * 删当前画布时切到相邻那张由画布列表模型自己做；卡和页签内容由存储那边记着，撤销时一起带回来。
+ * 删当前画布时切到相邻那张由画布列表模型自己做；卡和页签内容由存储那边记着，撤销时一起带回来。撤销期一过让存储那边丢掉
+ * 那一份；还没到期但存储那边已经没了（别的页面接管了编辑、重新读过存储），点「撤销」只说撤销不了，不放回一张空画布。
  */
 export function useCanvasDeletion(): CanvasDeletion {
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const showActionToast = useUi((state) => state.showActionToast);
+  const showToast = useUi((state) => state.showToast);
   const reportFailure = useReportFailure();
   // 打开着的画布看模型；没打开过的看存储读出来的布局
   const cardCountOf = (canvasId: CanvasId): number =>
@@ -95,7 +97,13 @@ export function useCanvasDeletion(): CanvasDeletion {
     const index = canvasList.getState().canvases.findIndex(({ id }) => id === canvas.id);
     const count = cardCountOf(canvas.id);
     const template = count > 0 ? text.canvasDeletedWithCards : text.canvasDeleted;
+    let releaseTimer = 0;
     const undo = (): void => {
+      window.clearTimeout(releaseTimer);
+      if (!runtime.persistence.canRestoreDeletedCanvas(canvas.id)) {
+        showToast(text.canvasUndoUnavailable, 'warn');
+        return;
+      }
       canvasList.dispatch('restoreCanvas', { canvas, index }).catch(reportFailure);
     };
     canvasList.dispatch('deleteCanvas', { canvasId: canvas.id }).then(() => {
@@ -104,6 +112,10 @@ export function useCanvasDeletion(): CanvasDeletion {
         action: { label: text.undo, run: undo },
         durationMs: DELETE_UNDO_MS,
       });
+      releaseTimer = window.setTimeout(
+        () => runtime.persistence.releaseDeletedCanvas(canvas.id),
+        DELETE_UNDO_MS,
+      );
     }, reportFailure);
   };
   return { cardCountOf, deleteCanvas };
