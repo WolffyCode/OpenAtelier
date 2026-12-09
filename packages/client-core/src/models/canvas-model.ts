@@ -159,9 +159,10 @@ export const canvasModel = defineModel({
       risk: 'safe',
     },
     fillBlankTab: {
-      input: tabTarget.extend({ tab: contentTabSchema }),
+      input: tabTarget.extend({ tab: contentTabSchema, size: gridSizeSchema }),
       output: nothing,
-      describe: '把一个空白页签换成内容页签：页签 id 和位置不变，切成当前页签；不是空白页签就报错',
+      describe:
+        '把一个空白页签换成内容页签：页签 id 和位置不变，切成当前页签；不是空白页签就报错。卡是刚新增、只有这一个页签、还没调过大小的空白卡时，按 size（这种卡想要的大小）摆：左上角不动，超出底边往上挪，挡路的同层卡照缩放让开，让不开就不改大小',
       visibility: 'public',
       risk: 'safe',
     },

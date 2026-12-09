@@ -1,4 +1,4 @@
-import { AGENT_SCENE, resolveText } from '@openatelier/sdk';
+import { AGENT_SCENE, GRID_ROWS, resolveText } from '@openatelier/sdk';
 import { hasIcon } from '@openatelier/ui';
 import { describe, expect, test } from 'vitest';
 import { treeMessages } from '../../i18n/tree-messages.ts';
@@ -31,5 +31,12 @@ describe('agent对话树的图标', () => {
     expect(cardType?.icon).toBe(TREE_ICON);
     expect(tree?.tab.icon(null)).toBe(TREE_ICON);
     expect(hasIcon(TREE_ICON)).toBe(true);
+  });
+});
+
+describe('agent对话树新开多大', () => {
+  test('宫格里选进来、打开请求新开都占满画布高，宽 8 列跟空白卡一样（需求 0132）', () => {
+    const [cardType] = cardTypes;
+    expect(cardType?.defaultSize).toEqual({ w: 8, h: GRID_ROWS });
   });
 });

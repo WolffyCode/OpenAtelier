@@ -29,7 +29,10 @@ export interface CardTypeDefinition {
   readonly icon: string;
   /** 宫格里这一格方块的颜色。 */
   readonly color: CardColor;
-  /** 新建时想要的大小：列 × 行。放不下时外壳会缩小，但不小于最小尺寸。 */
+  /**
+   * 新建时想要的大小：列 × 行。打开请求新开卡、拖页签出来、在刚新增的空白卡里选了这种卡片时都按它摆。
+   * 放不下时外壳会缩小，但不小于最小尺寸。
+   */
   readonly defaultSize: GridSize;
   /** 指向的组件 id。以后做卡内分区时用 `regions` 代替它，只有一个组件的卡片类型写法不变。 */
   readonly component: string;

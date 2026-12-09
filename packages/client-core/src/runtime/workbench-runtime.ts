@@ -349,6 +349,7 @@ export class WorkbenchRuntime {
 
   /**
    * 把一个空白页签换成某种卡片：页签 id 和位置不变，再按卡片类型指向的组件建它的模型。
+   * 刚新增、没动过的空白卡顺带换成这种卡片的 `defaultSize`（规矩见画布模型的 `fillBlankTab`）。
    * @throws（Promise 失败）卡片类型或它指向的组件没登记、画布没打开、这个页签不是空白页签时
    */
   async fillBlankTab(input: FillBlankTabInput): Promise<void> {
@@ -356,6 +357,7 @@ export class WorkbenchRuntime {
     await canvas.dispatch('fillBlankTab', {
       tabId: input.tabId,
       tab: { kind: 'content', component: cardType.component, params: {} },
+      size: cardType.defaultSize,
     });
   }
 

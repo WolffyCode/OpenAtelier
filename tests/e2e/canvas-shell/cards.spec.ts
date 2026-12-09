@@ -70,6 +70,26 @@ test.describe('卡片：右键新增', () => {
     await workbench.expectNoOverlap();
   });
 
+  test('宫格里选了类型：刚新增的空白卡按这种卡想要的大小摆，底边放不下往上挪、压住的卡向右让开；调过大小的空白卡不变（需求 0153）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const neighbor = await workbench.placeCard(CARDS.note, { col: 14, row: 0, w: 8, h: 6 });
+    // 网页想要 9 × 8：从第 6 列长到第 15 列，压住右边那张；链接想要 6 × 9：落在第 10 行放不下，往上挪到第 7 行
+    const web = await workbench.createCardByRightClick({ col: 6, row: 2 }, '网页');
+    await workbench.expectCardAt(web, { col: 6, row: 2, w: 9, h: 8 });
+    expect(await workbench.rectOf(neighbor.cardId)).toEqual({ col: 15, row: 0, w: 8, h: 6 });
+    const links = await workbench.createCardByRightClick({ col: 0, row: 10 }, '链接');
+    await workbench.expectCardAt(links, { col: 0, row: 7, w: 6, h: 9 });
+    await workbench.expectNoOverlap();
+    const resized = { col: 26, row: 0, w: 10, h: 8 };
+    const blank = await workbench.createBlankCardByRightClick({ col: 26, row: 0 });
+    await workbench.dispatchCanvas('resizeCard', { cardId: blank, rect: resized });
+    await workbench.chooseCardType(blank, '链接');
+    await workbench.expectCardAt(blank, resized);
+  });
+
   test('右键新建：底边放不下时整张卡往上挪，不越出画布', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
