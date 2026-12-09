@@ -225,9 +225,13 @@ export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
   const knownIdsRef = useRef<ReadonlySet<CardId> | undefined>(undefined);
   useLayoutEffect(() => {
     const pacer = createDrawnCardsPacer(drawnRef, setDrawn);
-    const known = knownIdsRef.current;
+    // 画布区第一次量出大小之前（刚挂上、切画布回来时是 0 × 0）什么都看不见：量出来以后才算第一次画，全部马上挂
+    const isMeasured = areaSize.width > 0 && areaSize.height > 0;
+    const known = isMeasured ? knownIdsRef.current : undefined;
     const arrived = cards.filter((card) => known === undefined || !known.has(card.id));
-    knownIdsRef.current = new Set(cards.map((card) => card.id));
+    if (isMeasured) {
+      knownIdsRef.current = new Set(cards.map((card) => card.id));
+    }
     // 卡片本身变了：新来的和一直要画的马上挂，别的照旧每帧一张；缩放到一半时画布模型变了也不一下挂一片
     const mountNow = new Set([...kept, ...arrived.map((card) => card.id)]);
     let lastInView: CardId[] | undefined;

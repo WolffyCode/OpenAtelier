@@ -62,7 +62,7 @@ test.describe('页签：新增和切换', () => {
       /^放大/u,
       '清零',
       /^关闭页签/u,
-      '关闭这张卡',
+      '关闭这张卡⇧⌘W',
     ]);
     await menu.getByRole('menuitem', { name: /^新增页签/u }).click(WITHOUT_SCROLLING);
     await expect
