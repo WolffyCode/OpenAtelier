@@ -1,4 +1,5 @@
 import {
+  screenPointOf,
   worldPointAt,
   type AreaSize,
   type CanvasHandle,
@@ -71,7 +72,7 @@ export function worldAtClient(
 /** 世界里的一块此刻画在画布区里的哪儿。 */
 export function areaBoxOf(environment: CanvasEnvironment, rect: WorldRect): AreaBox {
   const camera = environment.camera.get();
-  const left = (rect.x - camera.x) * camera.zoom;
-  const top = (rect.y - camera.y) * camera.zoom;
-  return { left, top, right: left + rect.w * camera.zoom, bottom: top + rect.h * camera.zoom };
+  const topLeft = screenPointOf(camera, rect);
+  const bottomRight = screenPointOf(camera, { x: rect.x + rect.w, y: rect.y + rect.h });
+  return { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y };
 }
