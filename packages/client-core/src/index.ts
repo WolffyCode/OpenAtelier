@@ -75,6 +75,7 @@ export {
   type ZoomCommand,
   type ZoomTier,
 } from './layout/camera.ts';
+export { gridRects, rowRects, stackedCardIds, unstackedRects } from './layout/arrange.ts';
 export { cardsByRecentUse, cardsInPositionOrder } from './layout/card-order.ts';
 export {
   minimapProjectionOf,

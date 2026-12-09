@@ -32,24 +32,52 @@ export function isClearSpot(rect: WorldRect, others: readonly WorldRect[]): bool
   return blockersOf(rect, others).length === 0;
 }
 
+/** 找空位时往哪边挪。 */
+export type SlideSide = 'right' | 'bottom' | 'left' | 'top';
+
+/** 挡路的卡都让开以后，`candidate` 在 `side` 那个方向上该挪到哪：一次跳到挡路的卡后面、隔一个缝。 */
+function pastBlockers(
+  candidate: WorldRect,
+  blockers: readonly WorldRect[],
+  side: SlideSide,
+): WorldRect {
+  if (side === 'right') {
+    return {
+      ...candidate,
+      x: Math.max(...blockers.map((blocker) => blocker.x + blocker.w)) + CARD_GAP,
+    };
+  }
+  if (side === 'bottom') {
+    return {
+      ...candidate,
+      y: Math.max(...blockers.map((blocker) => blocker.y + blocker.h)) + CARD_GAP,
+    };
+  }
+  if (side === 'left') {
+    return {
+      ...candidate,
+      x: Math.min(...blockers.map((blocker) => blocker.x)) - CARD_GAP - candidate.w,
+    };
+  }
+  return {
+    ...candidate,
+    y: Math.min(...blockers.map((blocker) => blocker.y)) - CARD_GAP - candidate.h,
+  };
+}
+
 /**
- * 从 `start` 起沿一个方向找空位：挡路的卡跳过去接着找（一次跳到挡路的卡后面），所以接连放的几张卡排成一行或一列。
+ * 从 `start` 起沿一个方向找空位：挡路的卡跳过去接着找（一次跳到挡路的卡后面），所以接连放的几张卡排成一行或一列；
+ * 解开叠住的卡（0194）四个方向都找。
  */
-function slideToClear(
+export function slideToClear(
   start: WorldRect,
   others: readonly WorldRect[],
-  side: 'right' | 'bottom',
+  side: SlideSide,
 ): WorldRect {
   let candidate = start;
   let blockers = blockersOf(candidate, others);
   while (blockers.length > 0) {
-    if (side === 'right') {
-      const x = Math.max(...blockers.map((blocker) => blocker.x + blocker.w)) + CARD_GAP;
-      candidate = { ...candidate, x };
-    } else {
-      const y = Math.max(...blockers.map((blocker) => blocker.y + blocker.h)) + CARD_GAP;
-      candidate = { ...candidate, y };
-    }
+    candidate = pastBlockers(candidate, blockers, side);
     blockers = blockersOf(candidate, others);
   }
   return candidate;

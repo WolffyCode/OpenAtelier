@@ -170,6 +170,7 @@ const ALL_COMMANDS = [
   'maximizeCard',
   'mergeCards',
   'moveCard',
+  'moveCards',
   'moveTab',
   'raiseCard',
 ];
@@ -254,6 +255,32 @@ async function moveAndCheck(
   await canvas.dispatch('moveCard', { cardId: card.id, rect });
   expect(requireCard(canvas.getState(), card.id).rect).toEqual(rect);
   expectOthersUntouched(before, canvas.getState(), card.id);
+  return true;
+}
+
+async function moveSeveralAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
+  const before = canvas.getState();
+  const other = random.pick(before.cards.filter((each) => each.id !== card.id));
+  if (other === undefined) {
+    return false;
+  }
+  const moves = [
+    { cardId: card.id, rect: randomRect(random) },
+    { cardId: other.id, rect: randomRect(random) },
+  ];
+  await canvas.dispatch('moveCards', { moves });
+  const after = canvas.getState();
+  for (const move of moves) {
+    expect(requireCard(after, move.cardId).rect).toEqual(move.rect);
+  }
+  const untouched = after.cards.filter((each) => each.id !== card.id && each.id !== other.id);
+  for (const each of untouched) {
+    expect(each).toBe(requireCard(before, each.id));
+  }
   return true;
 }
 
@@ -347,7 +374,8 @@ const CARD_STEPS: readonly {
   readonly name: string;
   readonly run: (canvas: CanvasInstance, card: CardState, random: Random) => Promise<boolean>;
 }[] = [
-  { below: 0.35, name: 'moveCard', run: moveAndCheck },
+  { below: 0.3, name: 'moveCard', run: moveAndCheck },
+  { below: 0.38, name: 'moveCards', run: moveSeveralAndCheck },
   { below: 0.45, name: 'raiseCard', run: (canvas, card) => raiseAndCheck(canvas, card) },
   { below: 0.55, name: 'moveTab', run: moveTabAndCheck },
   {
@@ -393,7 +421,7 @@ async function runStep(canvas: CanvasInstance, random: Random): Promise<string |
 
 describe('画布模型的性质（需求 0186）', () => {
   test.each(SEEDS)(
-    '种子 %i：随机连续调 600 条命令，每一步之后页签、卡片的规则都成立；挪卡、置顶只动那一张；自动新建的卡不叠；合并插到给的位置',
+    '种子 %i：随机连续调 600 条命令，每一步之后页签、卡片的规则都成立；挪卡、置顶只动那一张（一次挪几张只动那几张）；自动新建的卡不叠；合并插到给的位置',
     async (seed) => {
       const canvas = await startCanvas();
       const random = createRandom(seed);

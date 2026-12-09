@@ -1,31 +1,46 @@
 import type { CardId } from '@openatelier/sdk';
 import type { CardState } from '../models/canvas-state.ts';
 
-// 卡的先后（设计第 3.3、3.6 节）：无限画布上卡没有先后了，⌘[ ⌘] 按位置排，⌘E 找卡片按最近用过的排
+// 卡的先后（设计第 3.3、3.6 节）：无限画布上卡没有先后了，⌘[ ⌘] 按位置排，排成网格按阅读顺序，⌘E 找卡片按最近用过的排
 
-// 左边差不多齐（这么近以内）的算同一列
-const SAME_COLUMN_PX = 40;
+// 左边（排阅读顺序时是顶边）差这么近以内的算同一列（同一行）
+const SAME_BAND_PX = 40;
+
+type Axis = 'x' | 'y';
+
+/**
+ * 先按 `across` 分成一条条带（列或行）：这个方向上跟带里第一张差不多齐的算同一条；带从小到大排，带里按另一个方向排。
+ */
+function bandedOrder(cards: readonly CardState[], across: Axis): CardState[] {
+  const along: Axis = across === 'x' ? 'y' : 'x';
+  const sorted = cards.toSorted((first, second) => first.rect[across] - second.rect[across]);
+  const bands: CardState[][] = [];
+  for (const card of sorted) {
+    const band = bands.at(-1);
+    const bandStart = band?.[0]?.rect[across];
+    const isSameBand =
+      band !== undefined &&
+      bandStart !== undefined &&
+      card.rect[across] - bandStart <= SAME_BAND_PX;
+    if (isSameBand) {
+      band.push(card);
+    } else {
+      bands.push([card]);
+    }
+  }
+  return bands.flatMap((band) =>
+    band.toSorted((first, second) => first.rect[along] - second.rect[along]),
+  );
+}
 
 /** 按位置的顺序（⌘[ ⌘] 用，需求 0186）：从左到右；左边差不多齐的算同一列，同一列从上到下。 */
 export function cardsInPositionOrder(cards: readonly CardState[]): CardState[] {
-  const byLeft = cards.toSorted((first, second) => first.rect.x - second.rect.x);
-  const columns: CardState[][] = [];
-  for (const card of byLeft) {
-    const column = columns.at(-1);
-    const columnLeft = column?.[0]?.rect.x;
-    const isSameColumn =
-      column !== undefined &&
-      columnLeft !== undefined &&
-      card.rect.x - columnLeft <= SAME_COLUMN_PX;
-    if (isSameColumn) {
-      column.push(card);
-    } else {
-      columns.push([card]);
-    }
-  }
-  return columns.flatMap((column) =>
-    column.toSorted((first, second) => first.rect.y - second.rect.y),
-  );
+  return bandedOrder(cards, 'x');
+}
+
+/** 阅读顺序（排成网格用，需求 0194）：先上后下；顶边差不多齐的算同一行，同一行从左到右。 */
+export function cardsInReadingOrder(cards: readonly CardState[]): CardState[] {
+  return bandedOrder(cards, 'y');
 }
 
 /**
