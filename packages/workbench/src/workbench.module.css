@@ -46,7 +46,8 @@
   grid-row: 3;
   grid-column: 1 / -1;
   min-width: 0;
-  height: 30px;
+  /* 至少 30，界面字号调大时跟着字长高（这一行是 auto，写死高度字就被切） */
+  min-height: 30px;
 }
 /* 浮岛那一层跟画布区叠在同一格、一样大 */
 .islandLayer {
