@@ -1,4 +1,5 @@
 import {
+  screenPointOf,
   visibleShareOf,
   type CanvasState,
   type CardState,
@@ -39,10 +40,7 @@ function beaconPlacementOf(
   const camera = environment.camera.get();
   const { width, height } = environment.areaSize;
   const center = { x: width / HALF, y: height / HALF };
-  const target = {
-    x: (rect.x + rect.w / HALF - camera.x) * camera.zoom,
-    y: (rect.y + rect.h / HALF - camera.y) * camera.zoom,
-  };
+  const target = screenPointOf(camera, { x: rect.x + rect.w / HALF, y: rect.y + rect.h / HALF });
   const dx = target.x - center.x;
   const dy = target.y - center.y;
   const reachX = dx === 0 ? Number.POSITIVE_INFINITY : (center.x - EDGE_INSET_PX) / Math.abs(dx);
