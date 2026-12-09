@@ -70,6 +70,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 - **时限只用来抓真的卡死的用例，不用来卡快慢。** Node 项目统一 30 秒（`vitest.config.ts`），几个 worktree 同时跑门槛时，算密码哈希、读大目录、起进程这些会慢十倍。要更久的（真等 15 秒握手超时）再在用例上单独写。
 - **几个插件的单测都要的假服务和造数据放 `@openatelier/testkit`，插件之间不借。** 假的打开服务、剪贴板、文件选择器（`createRecordingOpen`、`createRecordingClipboard`、`createRecordingFilePicker`）记下每次调用；造对话用 `QUIET_AGENT_FIELDS`（对话里多半不关心的字段）和 `emptyConversationOf`（共享对话数据里什么都还没拿到的一个对话），各插件在上面加自己的默认值（需求 0119）。只有一个插件用的留在插件里。
+- **界面字号最小、最大时的样子在浏览器单测里用 `@openatelier/testkit/dom` 的 `pasteTestAppearance({ uiFontSize })` 贴外观。** 它经外观运行时同一套公式算令牌，返回换回默认外观的函数；不自己往根上写 `--oa-text-*` 这类变量，公式改了测试会跟着变（需求 0164）。
 - **能用真实实现就不用 mock。** 只 mock 外部的、结果不确定的边界，比如 agent 背后的模型：用 `@openatelier/testkit/node` 的脚本化假模型接口，让真实的 claude、codex 打它，不用引擎自带的假提供方。
 - **断言核对真实结果。** 重新读一遍文件、重新查一遍状态，不信被测对象自己的汇报。
 - **测真实的入口。** 用户能看到的行为，最后都要有一条经过真实页面或真实应用的测试。

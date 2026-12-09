@@ -3,6 +3,7 @@ export {
   approveOnce,
   chatDock,
   chatInput,
+  draftInput,
   focusInput,
   modelSegment,
   openChat,

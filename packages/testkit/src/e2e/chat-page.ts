@@ -1,5 +1,5 @@
 // 页面上 agent对话框的几个定位和操作：agent对话框、对话内容显示两个插件的端到端都用（需求 0148）。按中文名字找，
-// 只在中文页面里能用。agent对话框改了这里认的文字（「接着聊」「也可以直接说」「模型和强度」「允许一次」）、测试标识
+// 只在中文页面里能用。agent对话框改了这里认的文字（「说说要做什么」「接着聊」「也可以直接说」「模型和强度」「允许一次」）、测试标识
 // `chat-dock` 或组件 id，由它的负责人同步改这里
 import type { ConversationKey } from '@openatelier/sdk';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -23,14 +23,18 @@ export function chatInput(page: Page): Locator {
   return page.getByRole('textbox', { name: /接着聊|也可以直接说/u });
 }
 
+/** 新对话（还没发第一条）的输入框，提示字是「说说要做什么」。 */
+export function draftInput(page: Page): Locator {
+  return page.getByRole('textbox', { name: '说说要做什么' });
+}
+
 /** 输入框里那个四段按钮的一段。 */
 export function modelSegment(page: Page, name: 'CLI' | '模型提供方' | '模型' | '强度'): Locator {
   return page.getByRole('group', { name: '模型和强度' }).getByTitle(name, { exact: true });
 }
 
-/** 不滚动地聚焦已有对话的输入框。 */
-export async function focusInput(page: Page): Promise<void> {
-  const input = chatInput(page);
+/** 不滚动地聚焦输入框：不给 `input` 是已有对话的（{@link chatInput}），新对话的传 {@link draftInput}。 */
+export async function focusInput(page: Page, input: Locator = chatInput(page)): Promise<void> {
   await expect(input).toBeEditable();
   await input.evaluate((element) => {
     if (element instanceof HTMLElement) {
