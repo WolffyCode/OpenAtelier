@@ -121,6 +121,14 @@ export function testWorkbenchOptions(
 }
 
 /** 测试窗口里一格多大：画布区按它倒推，开卡时插件的格子按它换成像素。 */
+// 滚轮的一下手势是 220 毫秒以内（canvas/canvas-wheel.ts），隔开这么久才算下一下
+const NEXT_GESTURE_MS = 300;
+
+/** 等到这一下滚轮手势过去：下一个滚轮事件重新认归谁。 */
+export function waitForNextWheelGesture(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, NEXT_GESTURE_MS));
+}
+
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
 /** 编辑器框架各部分的尺寸，跟 workbench.module.css 里的一样（需求 0012）。 */

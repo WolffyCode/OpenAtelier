@@ -87,15 +87,19 @@ function targetAt(
  * 去处变了没有：变成新卡时只看类型（虚线框跟着指针挪由 DOM 直接改），插进去、调顺序时还要看插到哪。
  */
 function isSameTarget(first: TabTarget | undefined, second: TabTarget | undefined): boolean {
-  if (first === undefined || second === undefined || first.kind !== second.kind) {
+  if (first === undefined || second === undefined) {
     return first === second;
   }
   if (first.kind === 'detach' || second.kind === 'detach') {
-    return true;
+    return first.kind === second.kind;
   }
-  const isSameCard =
-    first.kind === 'reorder' || (second.kind === 'join' && first.cardId === second.cardId);
-  return isSameCard && first.insertIndex === second.insertIndex;
+  if (first.insertIndex !== second.insertIndex) {
+    return false;
+  }
+  if (first.kind === 'reorder' || second.kind === 'reorder') {
+    return first.kind === second.kind;
+  }
+  return first.cardId === second.cardId;
 }
 
 /** 松手的地方对应哪条 moveTab 的去向。 */

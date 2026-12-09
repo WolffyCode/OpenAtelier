@@ -10,7 +10,7 @@ import { isInShortcutPopup, useKeyboardSettings, type CollectScopes } from '@ope
 import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
-import { cardElementIn } from '../drag/card-element.ts';
+import { cardElementIn, cardIdAt } from '../drag/card-element.ts';
 import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useUiStore, type UiState } from '../ui-store.ts';
@@ -192,18 +192,13 @@ function shellScope(
   return { layer, isBlocking: false, bindings };
 }
 
-const CARD_SELECTOR = '[data-card-id]';
-
 /**
  * 画布那几层（需求 0045），从里到外：焦点所在的卡里组件画的弹层 → 这张卡当前页签的组件 → 焦点卡 → 全局（外壳的，
  * 加上插件登记的，需求 0089）。焦点不在卡里时焦点卡是最后点过的那张，这时没有页签内容那一层。
  */
 function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): CollectScopes {
   return (target, scopeOf) => {
-    const cardInFocus = cardWithId(
-      context,
-      target?.closest(CARD_SELECTOR)?.getAttribute('data-card-id') ?? null,
-    );
+    const cardInFocus = cardWithId(context, cardIdAt(target ?? null));
     const focused = cardInFocus ?? cardWithId(context, context.ui.getState().focusedCardId);
     const run = (shortcut: CanvasShortcut): void => SHORTCUT_ACTIONS[shortcut](context, focused);
     const popup = cardInFocus !== undefined && isInShortcutPopup(target) ? [BLOCKING_POPUP] : [];
