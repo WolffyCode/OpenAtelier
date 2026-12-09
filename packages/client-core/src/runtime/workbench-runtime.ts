@@ -116,6 +116,23 @@ interface RuntimeParts {
 }
 
 /**
+ * 浏览器给的「此刻是不是在用户的一次点击、按键里」（`navigator.userActivation.isActive`）。client-core 不依赖 DOM 的类型，
+ * 按普通对象读；没有这个接口的环境（Node 里跑的测试、无头客户端）一律当不是。
+ */
+function isUserGestureNow(): boolean {
+  const navigatorLike: unknown = Reflect.get(globalThis, 'navigator');
+  if (typeof navigatorLike !== 'object' || navigatorLike === null) {
+    return false;
+  }
+  const activation: unknown = Reflect.get(navigatorLike, 'userActivation');
+  return (
+    typeof activation === 'object' &&
+    activation !== null &&
+    Reflect.get(activation, 'isActive') === true
+  );
+}
+
+/**
  * 工作台运行时：图标栏模型、按需打开的画布模型、每个页签的模型，以及组件和卡片类型的登记表。
  * 页签的模型挂在它所在画布模型的 fiber 下面，所以页签换卡时模型不变，删画布时一起销毁。
  */
@@ -192,6 +209,7 @@ export class WorkbenchRuntime {
       whenTabReady: (tabId) => this.whenTabReady(tabId),
       // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
       isReadOnly: () => this.persistence.isReadOnly(),
+      isUserGesture: isUserGestureNow,
       logError: (message, error) => this.logError(message, error),
     });
     // 构造时就登记成 ctx.open：页签的模型都挂在这个上下文下面，在 create 里就能用

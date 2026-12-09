@@ -755,3 +755,50 @@ button.sectionLabel:hover {
   background: var(--oa-warning);
   pointer-events: none;
 }
+/* 画布边上的小胶囊（需求 0190）：朝后台新开的卡的方向，点它飞过去；位置靠 transform，跟着镜头直接改 */
+.beacons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+.beacon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--oa-border);
+  background: var(--oa-popover);
+  box-shadow: var(--oa-shadow-pop);
+  color: var(--oa-fg);
+  font-size: var(--oa-text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.beacon:hover {
+  border-color: var(--oa-accent-bright);
+}
+.beaconArrow {
+  display: inline-flex;
+  color: var(--oa-accent-bright);
+}
+/* 多出来的收成「+N」，放在底边正中 */
+.beaconMore {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--oa-popover);
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+}
