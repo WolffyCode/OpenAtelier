@@ -125,7 +125,7 @@ function cardTop(window: Page): Promise<number> {
   });
 }
 
-test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在顶栏里；画布名从红绿灯右边开始，窄条和画布区从顶栏下面开始', async () => {
+test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在顶栏里；画布名从红绿灯右边开始，画布区从顶栏下面开始', async () => {
   const { app, window } = await desktop.launchWithTestHook();
   const frame = await app.evaluate(({ BrowserWindow }) => {
     const [mainWindow] = BrowserWindow.getAllWindows();
@@ -160,9 +160,9 @@ test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在顶栏�
   // 画布名固定从红绿灯右边 12 像素开始；titlebar-area-x 进出全屏后会变，不拿它定位置（需求 0012）
   const canvasTitle = await window.locator('header [data-canvas-title]').boundingBox();
   expect(canvasTitle?.x).toBe(TRAFFIC_LIGHTS.x + TRAFFIC_LIGHTS_WIDTH + TITLE_GAP);
-  const rail = await window.getByRole('navigation').boundingBox();
-  expect(rail?.y).toBe(TITLEBAR_HEIGHT);
-  expect(rail?.x).toBe(0);
+  // 左边的窄条收进了浮岛（需求 0196），画布区直接从顶栏下面开始
+  const canvasArea = await window.locator('[data-canvas-area]').boundingBox();
+  expect(canvasArea?.y).toBe(TITLEBAR_HEIGHT);
   await expect.poll(() => cardTop(window)).toBe(TITLEBAR_HEIGHT + CARD_GAP);
 });
 
@@ -194,10 +194,9 @@ test('顶上那一整条能拖动窗口，伸进去的提示条、菜单和缩�
   expect(withBanner.draggable.slice(0, blank.length)).toEqual(blank.map(() => true));
   expect(withBanner.draggable.slice(blank.length)).not.toContain(true);
 
-  // 菜单被挤到窗口顶边（弹层离窗口边至少 8 像素）：从当前画布的图标上、在顶上那条的高度打开右键菜单
+  // 菜单被挤到窗口顶边（弹层离窗口边至少 8 像素）：在顶上那条的高度打开画布空白处的右键菜单
   await window
-    .getByRole('navigation')
-    .locator('[aria-current="true"]')
+    .locator('[data-canvas-area]')
     .dispatchEvent('contextmenu', { button: 2, clientX: CARD_GAP, clientY: BAND_SAMPLE_Y[0] });
   const menu = window.getByRole('menu');
   await expect(menu).toBeVisible();

@@ -50,6 +50,31 @@ function boxOf(element: Element): DOMRect {
   return element.getBoundingClientRect();
 }
 
+// 量设置页的角时往里缩这么多：浮岛离边 12，缩两倍正好落在停在那个角上的浮岛里（不让开就点不到）
+const CORNER_INSET_PX = MARGIN * 2;
+// 浮岛停在每条边的两头：0 是起点那一头，1 是另一头
+const SETTINGS_CORNER_PLACEMENTS = (['top', 'right', 'bottom', 'left'] as const).flatMap((edge) => [
+  { edge, ratio: 0 },
+  { edge, ratio: 1 },
+]);
+
+/** 设置页四个角往里缩一点、点下去落不到设置页里（被浮岛或别的东西盖住）的那几个角。 */
+function cornersCoveredOf(settingsRegion: Element): string[] {
+  const { left, top, right, bottom } = settingsRegion.getBoundingClientRect();
+  const corners = {
+    左上: { x: left + CORNER_INSET_PX, y: top + CORNER_INSET_PX },
+    右上: { x: right - CORNER_INSET_PX, y: top + CORNER_INSET_PX },
+    左下: { x: left + CORNER_INSET_PX, y: bottom - CORNER_INSET_PX },
+    右下: { x: right - CORNER_INSET_PX, y: bottom - CORNER_INSET_PX },
+  };
+  return Object.entries(corners)
+    .filter(([, point]) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return hit === null || !settingsRegion.contains(hit);
+    })
+    .map(([name]) => name);
+}
+
 function gripOf(): HTMLElement {
   const grip = islandElement().querySelector<HTMLElement>('[data-island-grip]');
   if (grip === null) {
@@ -282,5 +307,39 @@ describe('浮岛（需求 0195）', () => {
     await expect.poll(() => boxOf(islandElement()).right).toBeCloseTo(before.right, 0);
     runtime.settings.toggle();
     await expect.element(island.getByRole('button', { name: '画布列表' })).toBeVisible();
+  });
+  // 浮岛贴着四条边、停在两头（挨着设置页的角）各摆一次：设置页四个角往里缩一点都点得到，不落在浮岛上
+  for (const placement of SETTINGS_CORNER_PLACEMENTS) {
+    test(`开着设置时设置页让开浮岛：浮岛贴${placement.edge}边、停在 ${String(placement.ratio)}，设置页四个角都点得到`, async () => {
+      localStorage.setItem(PLACEMENT_KEY, JSON.stringify(placement));
+      const { runtime } = await renderWorkbench();
+      runtime.settings.toggle();
+      const settingsRegion = page.getByRole('region', { name: '设置' });
+      await expect.element(settingsRegion).toBeVisible();
+      await expect.poll(() => cornersCoveredOf(settingsRegion.element())).toEqual([]);
+    });
+  }
+
+  test('浮岛收成圆点时设置页不让，铺回整块', async () => {
+    const { runtime } = await renderWorkbench();
+    await expectAtBottomRight();
+    runtime.settings.toggle();
+    const settingsRegion = page.getByRole('region', { name: '设置' });
+    await expect.element(settingsRegion).toBeVisible();
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.element(dot).toBeVisible();
+    const areaBottom = boxOf(islandElement().parentElement ?? islandElement()).bottom;
+    await expect.poll(() => boxOf(settingsRegion.element()).bottom).toBeCloseTo(areaBottom, 0);
+  });
+
+  test('浮岛贴在左边时，开着的设置页从浮岛那一条右边开始', async () => {
+    localStorage.setItem(PLACEMENT_KEY, JSON.stringify({ edge: 'left', ratio: 0.5 }));
+    const { runtime } = await renderWorkbench();
+    runtime.settings.toggle();
+    const settingsRegion = page.getByRole('region', { name: '设置' });
+    await expect.element(settingsRegion).toBeVisible();
+    await expect
+      .poll(() => boxOf(settingsRegion.element()).left)
+      .toBeGreaterThanOrEqual(boxOf(islandElement()).right);
   });
 });
