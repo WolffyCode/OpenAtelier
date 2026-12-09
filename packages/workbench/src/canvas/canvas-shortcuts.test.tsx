@@ -449,7 +449,7 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
     await expect.poll(activeTab).toBe(third);
   });
 
-  test('⌘1…⌘8 切到第几张画布，⌘9 最后一张，没有那一张不做事；设置开着时先关设置再切', async () => {
+  test('⌘1…⌘8 切到第几张画布，⌘9 最后一张，没有那一张不做事；设置开着时截下、不切画布', async () => {
     const { runtime } = await renderWorkbench();
     await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
     await runtime.canvasList.dispatch('createCanvas', { name: '第三张', icon: 'code' });
@@ -461,10 +461,13 @@ describe('外壳的快捷键：重开、关整张卡、切页签、切画布（�
     await expect.poll(activeCanvas).toBe(third);
     await userEvent.keyboard('{Meta>}5{/Meta}');
     expect(activeCanvas()).toBe(third);
-    runtime.settings.toggle();
-    expect(runtime.settings.getState().isOpen).toBe(true);
     await userEvent.keyboard('{Meta>}2{/Meta}');
     await expect.poll(activeCanvas).toBe(second);
-    expect(runtime.settings.getState().isOpen).toBe(false);
+    runtime.settings.toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    const isIntercepted = dispatchMetaD({ key: '1', code: 'Digit1' });
+    expect(isIntercepted).toBe(true);
+    expect(activeCanvas()).toBe(second);
+    expect(runtime.settings.getState().isOpen).toBe(true);
   });
 });

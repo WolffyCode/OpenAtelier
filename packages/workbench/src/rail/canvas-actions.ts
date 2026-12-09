@@ -1,4 +1,4 @@
-import type { CanvasListHandle, CanvasSummary, WorkbenchRuntime } from '@openatelier/client-core';
+import type { CanvasListHandle, CanvasSummary } from '@openatelier/client-core';
 import { formatMessage, type CanvasId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useUi } from '../ui-store.ts';
@@ -41,28 +41,19 @@ async function applyLook(
   }
 }
 
-/**
- * 切到一张画布：点图标栏上的画布、按 ⌘1…⌘9（需求 0198）都走它。设置开着时是要回到画布，先关设置（需求 0048）；
- * 已经是当前画布就只关设置。
- */
-export async function activateCanvas(runtime: WorkbenchRuntime, canvasId: CanvasId): Promise<void> {
-  runtime.settings.close();
-  if (runtime.canvasList.getState().activeCanvasId === canvasId) {
-    return;
-  }
-  await runtime.canvasList.dispatch('activateCanvas', { canvasId });
-}
-
 /** 切换、新建、改名换图标、调顺序。 */
 export function useCanvasCommands(): CanvasCommands {
-  const { runtime } = useWorkbench();
-  const { canvasList, settings } = runtime;
+  const { canvasList, settings } = useWorkbench().runtime;
   const reportFailure = useReportFailure();
   return {
+    // 设置开着时点画布、新建画布都是要回到画布（需求 0048）
     activate: (canvasId) => {
-      activateCanvas(runtime, canvasId).catch(reportFailure);
+      settings.close();
+      if (canvasList.getState().activeCanvasId === canvasId) {
+        return;
+      }
+      canvasList.dispatch('activateCanvas', { canvasId }).catch(reportFailure);
     },
-    // 设置开着时新建画布也是要回到画布（需求 0048）
     create: (look) => {
       settings.close();
       canvasList.dispatch('createCanvas', look).catch(reportFailure);

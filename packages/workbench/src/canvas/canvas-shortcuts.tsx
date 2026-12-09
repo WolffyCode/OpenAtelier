@@ -11,7 +11,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { cardElementIn } from '../drag/card-element.ts';
-import type { CanvasSwitchShortcut } from '../shortcuts/canvas-switch.ts';
+import {
+  CANVAS_SWITCH_SHORTCUTS,
+  isCanvasSwitch,
+  switchCanvas,
+  type CanvasSwitchShortcut,
+} from '../shortcuts/canvas-switch.ts';
 import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
 import { useUiStore, type UiState } from '../ui-store.ts';
@@ -19,11 +24,10 @@ import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { revealCard } from './reveal-card.ts';
 
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
-// 切画布设置开着时也能按，在工作台最外层（需求 0198）
+// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
 type CanvasShortcut = Exclude<
   ShellShortcut,
-  'toggleFullScreen' | 'openSettings' | 'searchSettings' | CanvasSwitchShortcut
+  'toggleFullScreen' | 'openSettings' | 'searchSettings'
 >;
 
 // ⌘] ⌘[ 按位置换焦点：左边差不多齐（这么多像素以内）的算同一列（设计第 3.6 节）
@@ -185,7 +189,9 @@ async function reopenLastClosed(context: ShortcutContext): Promise<void> {
 
 type ShortcutAction = (context: ShortcutContext, focused: CardState | undefined) => void;
 
-const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
+const SHORTCUT_ACTIONS: Readonly<
+  Record<Exclude<CanvasShortcut, CanvasSwitchShortcut>, ShortcutAction>
+> = {
   newCardRight: (context, focused) =>
     context.actions.run(createBlankCardBeside(context, focused, 'right')),
   newCardBelow: (context, focused) =>
@@ -214,7 +220,15 @@ export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'reopenClosed',
   'nextTab',
   'previousTab',
+  ...CANVAS_SWITCH_SHORTCUTS,
 ];
+
+function actionOf(shortcut: CanvasShortcut): ShortcutAction {
+  if (isCanvasSwitch(shortcut)) {
+    return (context) => context.actions.run(switchCanvas(context.runtime, shortcut));
+  }
+  return SHORTCUT_ACTIONS[shortcut];
+}
 
 /** 外壳的一层：焦点卡那一层或者全局那一层的快捷键，作用在 `focused` 上。 */
 function shellScope(
@@ -241,7 +255,7 @@ function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): C
       target?.closest(CARD_SELECTOR)?.getAttribute('data-card-id') ?? null,
     );
     const focused = cardInFocus ?? cardWithId(context, context.ui.getState().focusedCardId);
-    const run = (shortcut: CanvasShortcut): void => SHORTCUT_ACTIONS[shortcut](context, focused);
+    const run = (shortcut: CanvasShortcut): void => actionOf(shortcut)(context, focused);
     const popup = cardInFocus !== undefined && isInShortcutPopup(target) ? [BLOCKING_POPUP] : [];
     const content = cardInFocus === undefined ? undefined : scopeOf(cardInFocus.activeTabId);
     const shellGlobal = shellScope('global', overrides, run);
