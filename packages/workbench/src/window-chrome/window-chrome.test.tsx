@@ -2,8 +2,14 @@ import '@openatelier/ui/theme.css';
 import { CARD_GAP } from '@openatelier/client-core';
 import { GRID_ROWS } from '@openatelier/sdk';
 import { afterEach, describe, expect, test } from 'vitest';
-import { userEvent } from 'vitest/browser';
-import { activeCanvasOf, cardElement, placeCard, renderWorkbench } from '../testing.tsx';
+import { page, userEvent } from 'vitest/browser';
+import {
+  activeCanvasOf,
+  cardElement,
+  coveredCornersOf,
+  placeCard,
+  renderWorkbench,
+} from '../testing.tsx';
 import { TRAFFIC_BAND, TRAFFIC_CHIP, TRAFFIC_CHIP_CORNER } from './traffic-chip.ts';
 import { appRegionOf, stubDesktopWindow } from './window-chrome-testing.ts';
 
@@ -110,6 +116,19 @@ describe('有红绿灯那块时让开它（需求 0197）', () => {
     await expect
       .poll(() => cardElement(cardId).getBoundingClientRect().top)
       .toBeGreaterThanOrEqual(TRAFFIC_BAND);
+  });
+
+  test('开着设置时设置页顶上让开红绿灯那一条：设置页从 56 开始，四个角都点得到，不被红绿灯那块和浮岛盖住', async () => {
+    // 浮岛在默认的右下角：顶上只有红绿灯那一条要让
+    stubDesktopWindow();
+    const { runtime } = await renderWorkbench();
+    runtime.settings.toggle();
+    const settingsRegion = page.getByRole('region', { name: '设置' });
+    await expect.element(settingsRegion).toBeVisible();
+    await expect
+      .poll(() => settingsRegion.element().getBoundingClientRect().top)
+      .toBeGreaterThanOrEqual(TRAFFIC_BAND);
+    await expect.poll(() => coveredCornersOf(settingsRegion.element())).toEqual([]);
   });
 
   test('镜头跟过去对准一张卡时，卡的标题栏停在红绿灯那一条下面', async () => {
