@@ -11,8 +11,9 @@ import { createContext, useContext, type RefObject } from 'react';
 import type { MaximizedBox } from '../card/maximize-motion.ts';
 import type { AreaBox } from '../links/link-geometry.ts';
 import type { CameraStore } from './camera-store.ts';
+import type { ZoomTierStore } from './zoom-tier.ts';
 
-/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头。 */
+/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头、缩放的档。 */
 export interface CanvasEnvironment {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
@@ -25,6 +26,8 @@ export interface CanvasEnvironment {
   readonly camera: CameraStore;
   /** 放大的卡铺满的那一块：画布区让开浮岛那一条以后剩下的（需求 0195）。 */
   readonly maximizedBox: MaximizedBox;
+  /** 此刻在缩放的哪一档（需求 0189）。 */
+  readonly zoomTier: ZoomTierStore;
 }
 
 /** 当前画布的环境。 */

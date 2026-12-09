@@ -1,7 +1,13 @@
 import '@openatelier/ui/theme.css';
-import { BLANK_CARD_SIZE, cardPixelSize, startWorkbench } from '@openatelier/client-core';
+import {
+  BLANK_CARD_SIZE,
+  cardPixelSize,
+  PARK_MS,
+  SETTLE_AFTER_ZOOM_MS,
+  startWorkbench,
+} from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import {
@@ -65,6 +71,29 @@ function cardIdAtPoint(point: { x: number; y: number }): string | null {
 /** 这张卡的框画没画在页面上（需求 0023：离眼前远的卡不画）。 */
 function isDrawn(cardId: CardId): boolean {
   return document.querySelector(`[data-card-id="${cardId}"]`) !== null;
+}
+
+/** 离开眼前、还没卸掉的卡（需求 0193）：还挂着，标着 `data-parked`。 */
+function isParked(cardId: CardId): boolean {
+  return document.querySelector(`[data-card-id="${cardId}"][data-parked="true"]`) !== null;
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+// 假时钟下 expect.poll 不走（它靠 setTimeout）：按帧等，最多等这么多帧
+const MAX_WAIT_FRAMES = 60;
+
+/** 一帧一帧地等到 `check` 成立；等够 {@link MAX_WAIT_FRAMES} 帧还不成立就返回 false。 */
+async function framesUntil(check: () => boolean): Promise<boolean> {
+  for (let frame = 0; frame < MAX_WAIT_FRAMES; frame += 1) {
+    if (check()) {
+      return true;
+    }
+    await nextFrame();
+  }
+  return check();
 }
 
 describe('右键画布空白处新增卡片（需求 0186）', () => {
@@ -256,7 +285,7 @@ describe('平移和滚轮（需求 0186）', () => {
 });
 
 describe('只画眼前的卡（需求 0186）', () => {
-  test('视口外的卡的页签模型暂停、不挂视图；镜头挪过去以后恢复，离开视口的卡暂停', async () => {
+  test('视口外的卡的页签模型暂停、不挂视图；镜头挪过去以后恢复，离开视口的卡暂停、先藏着（需求 0193）', async () => {
     const { runtime } = await renderWorkbench();
     const near = await placeCard(runtime, SMALL_CARD);
     const far = await placeCard(runtime, { x: 3000, y: 2000, w: 200, h: 200 });
@@ -269,7 +298,89 @@ describe('只画眼前的卡（需求 0186）', () => {
     await expect.poll(() => runtime.isTabActive(farTab)).toBe(true);
     expect(runtime.isTabActive(nearTab)).toBe(false);
     await expect.element(cardLocator(far).getByRole('textbox')).toBeInTheDocument();
-    expect(isDrawn(near)).toBe(false);
+    expect(isParked(near)).toBe(true);
+    expect(isParked(far)).toBe(false);
+  });
+
+  test('缩放中途不挂新卡，停下 120 毫秒才挂；只平移时下一帧就挂（需求 0193）', async () => {
+    const { runtime } = await renderWorkbench();
+    const area = canvasArea().getBoundingClientRect();
+    // 100% 时在外扩的那一圈外面，缩到 50% 就到眼前了
+    const outside = await placeCard(runtime, { x: area.width * 1.6, y: 20, w: 100, h: 100 });
+    expect(isDrawn(outside)).toBe(false);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const canvas = activeCanvasOf(runtime);
+      await canvas.dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.5 } });
+      await nextFrame();
+      await nextFrame();
+      expect(isDrawn(outside)).toBe(false);
+      vi.advanceTimersByTime(SETTLE_AFTER_ZOOM_MS);
+      expect(await framesUntil(() => isDrawn(outside))).toBe(true);
+
+      const second = await placeCard(runtime, { x: area.width * 4, y: 20, w: 100, h: 100 });
+      expect(isDrawn(second)).toBe(false);
+      await canvas.dispatch('setCamera', { camera: { x: area.width * 3, y: 0, zoom: 0.5 } });
+      expect(await framesUntil(() => isDrawn(second))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('缩放到一半时卡片变了：变了的卡照常画，新进眼前的卡还是一帧挂一张，不一下挂一片（需求 0193）', async () => {
+    const { runtime } = await renderWorkbench();
+    const area = canvasArea().getBoundingClientRect();
+    const near = await placeCard(runtime, SMALL_CARD);
+    // 100% 时都在外扩的那一圈外面，缩到 50% 就都到眼前了
+    const far: CardId[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      far.push(
+        await placeCard(runtime, { x: area.width * 1.6 + index * 120, y: 20, w: 100, h: 100 }),
+      );
+    }
+    expect(far.filter(isDrawn)).toEqual([]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const canvas = activeCanvasOf(runtime);
+      await canvas.dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.5 } });
+      // 还在等缩放停下：这时挪一下眼前那张卡，画布的卡片变了
+      const moved = { ...SMALL_CARD, x: SMALL_CARD.x + 40 };
+      await canvas.dispatch('moveCard', { cardId: near, rect: moved });
+      expect(await framesUntil(() => cardElement(near).style.transform.includes('52px'))).toBe(
+        true,
+      );
+      expect(far.filter(isDrawn).length).toBeLessThanOrEqual(1);
+      expect(await framesUntil(() => far.every(isDrawn))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('离开眼前的卡先藏着、内容还在，回来马上画；藏够 30 秒才卸掉（需求 0193）', async () => {
+    const { runtime } = await renderWorkbench();
+    const near = await placeCard(runtime, SMALL_CARD);
+    const textbox = cardLocator(near).getByRole('textbox');
+    await userEvent.fill(textbox, '还在');
+    // 只假装 setTimeout 和时钟：React 的调度、帧回调照常
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const canvas = activeCanvasOf(runtime);
+      await canvas.dispatch('setCamera', { camera: { x: 5000, y: 5000, zoom: 1 } });
+      expect(await framesUntil(() => isParked(near))).toBe(true);
+      await canvas.dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 1 } });
+      expect(await framesUntil(() => !isParked(near))).toBe(true);
+      expect(textbox.element()).toHaveValue('还在');
+
+      await canvas.dispatch('setCamera', { camera: { x: 5000, y: 5000, zoom: 1 } });
+      expect(await framesUntil(() => isParked(near))).toBe(true);
+      vi.advanceTimersByTime(PARK_MS - 1);
+      await nextFrame();
+      expect(isParked(near)).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(await framesUntil(() => !isDrawn(near))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('视口四周外扩 1/4 屏里的卡先画好（框和内容），再远的不画', async () => {

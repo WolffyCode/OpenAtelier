@@ -97,17 +97,20 @@
   color: var(--oa-success);
   font-size: var(--oa-text-sm);
 }
-/* 状态栏（需求 0012、0186）：只有右边那几样：缩放比例、卡数、叠着几张，离窗口一个外框间距。左边不放东西（需求 0024） */
-.status {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
+/* 状态栏里的缩放比例：点开是缩放菜单（需求 0189） */
+.zoomButton {
+  height: calc(var(--oa-row-compact) - 4px);
   padding: 0 6px;
-  white-space: nowrap;
-  color: var(--oa-fg-muted);
-  font-size: var(--oa-text-sm);
-  font-variant-numeric: tabular-nums;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.zoomButton:hover {
+  color: var(--oa-fg);
+  background: var(--oa-hover);
 }
 /* 按住 ⌃ 时卡上任何地方都能拖（需求 0188）：指针变成小手 */
 .area[data-control-held='true'] [data-card-id] {

@@ -23,6 +23,7 @@ import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { revealCard } from './reveal-card.ts';
+import { zoomAroundCenter } from './zoom-levels.ts';
 
 // 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
 // 藏起浮层归工作台，开着设置也能用（需求 0195）
@@ -206,6 +207,9 @@ const SHORTCUT_ACTIONS: Readonly<
   reopenClosed: (context) => context.actions.run(reopenLastClosed(context)),
   nextTab: (context, focused) => cycleTab(context, focused, 1),
   previousTab: (context, focused) => cycleTab(context, focused, -1),
+  zoomIn: (context) => zoomAroundCenter(context.environment, 'zoomIn'),
+  zoomOut: (context) => zoomAroundCenter(context.environment, 'zoomOut'),
+  zoomReset: (context) => zoomAroundCenter(context.environment, 'zoomReset'),
 };
 
 /** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
@@ -222,6 +226,9 @@ export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'nextTab',
   'previousTab',
   ...CANVAS_SWITCH_SHORTCUTS,
+  'zoomIn',
+  'zoomOut',
+  'zoomReset',
 ];
 
 function actionOf(shortcut: CanvasShortcut): ShortcutAction {

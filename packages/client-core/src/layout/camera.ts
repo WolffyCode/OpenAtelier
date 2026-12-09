@@ -1,0 +1,122 @@
+import {
+  canvasViewOf,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  type AreaSize,
+  type Camera,
+  type WorldRect,
+} from './world.ts';
+
+// 镜头的规则（需求 0186、0189）：把一张卡露出来、回 100% 看清一张卡、缩放的三档和 ⌘= ⌘- 的档。都是纯函数，
+// 外壳只负责把算出来的镜头交给镜头（直接设，或者飞过去）。
+
+/**
+ * 缩放的三档（设计第 3.4 节）：
+ * - `full` 照常：卡里的内容照常点、打字、滚动。
+ * - `glance` 缩略：内容照常画，但不接鼠标键盘；按住卡上哪里都能拖，双击飞回 100%。
+ * - `summary` 摘要：内容藏起来，换成摘要面（类型色条、页签图标、名字、未保存的点）。
+ */
+export type ZoomTier = 'full' | 'glance' | 'summary';
+
+// 「照常」档的下限：14 像素的正文缩到约 8.4 像素，再小就读不了了（OpenCove 点远景方块也是飞到至少 0.6，
+// `opencove@9860525d:…/view/canvasLod.ts:13`）
+const READABLE_ZOOM = 0.6;
+// 「摘要」档的上限：低于它只画摘要面（Heptabase 低于 30% 只显示标题，OpenCove ≤ 0.25 进远景）
+const SUMMARY_ZOOM = 0.3;
+// 往回换档要多过这么多才换，停在边上不来回闪（照 OpenCove 0.25 进、0.28 出）
+const TIER_BAND = 0.03;
+// 浮点误差：0.6 乘除几次以后可能是 0.5999999
+const EPSILON = 1e-6;
+
+// ⌘= ⌘- 按档跳的那几档（设计第 3.4 节）：10%、25%～150% 每 25% 一档、200%
+const QUARTER = 0.25;
+const QUARTER_STEP_COUNT = 6;
+const ZOOM_STEPS: readonly number[] = [
+  ZOOM_MIN,
+  ...Array.from({ length: QUARTER_STEP_COUNT }, (_, index) => (index + 1) * QUARTER),
+  ZOOM_MAX,
+];
+const ACTUAL_SIZE = 1;
+
+// 镜头跟过去以后卡四周留这么多（屏幕像素），不贴着视口的边（设计第 3.1 节）
+const REVEAL_MARGIN_PX = 28;
+const BOTH_SIDES = 2;
+
+/**
+ * 这个缩放比例在哪一档。带迟滞：往下按阈值换，往回要多过 3% 才换，`previous` 是此刻在哪一档。
+ */
+export function zoomTierOf(zoom: number, previous: ZoomTier): ZoomTier {
+  const fullFrom = previous === 'full' ? READABLE_ZOOM : READABLE_ZOOM + TIER_BAND;
+  const glanceFrom = previous === 'summary' ? SUMMARY_ZOOM + TIER_BAND : SUMMARY_ZOOM;
+  if (zoom >= fullFrom - EPSILON) {
+    return 'full';
+  }
+  return zoom >= glanceFrom - EPSILON ? 'glance' : 'summary';
+}
+
+/**
+ * ⌘= ⌘- 跳到的下一档：比此刻大（`direction` 为 1）或小（-1）的最近那一档；已经在最外面一档就停在上限、下限。
+ * 捏合停在两档之间时，往哪边按就跳到那边最近的一档。
+ */
+export function nextZoomStep(zoom: number, direction: 1 | -1): number {
+  if (direction > 0) {
+    return ZOOM_STEPS.find((step) => step > zoom + EPSILON) ?? ZOOM_MAX;
+  }
+  return ZOOM_STEPS.findLast((step) => step < zoom - EPSILON) ?? ZOOM_MIN;
+}
+
+/** 缩放菜单和 ⌘= ⌘- ⌘0 的一条：名字就是外壳快捷键的名字。 */
+export type ZoomCommand = 'zoomIn' | 'zoomOut' | 'zoomReset';
+
+/** 这一条把此刻的缩放比例换成多少。 */
+export function zoomAfter(command: ZoomCommand, zoom: number): number {
+  if (command === 'zoomReset') {
+    return ACTUAL_SIZE;
+  }
+  return nextZoomStep(zoom, command === 'zoomIn' ? 1 : -1);
+}
+
+/** 一条轴上要挪多少才能把 [start, start + length) 整个露出来：已经露着就不挪；比视口还长就对齐开头。 */
+function shiftToShow(
+  range: { start: number; length: number },
+  view: { start: number; length: number },
+  margin: number,
+): number {
+  const isTooLong = range.length + margin * BOTH_SIDES > view.length;
+  if (isTooLong || range.start - margin < view.start) {
+    return range.start - margin - view.start;
+  }
+  const overflow = range.start + range.length + margin - (view.start + view.length);
+  return overflow > 0 ? overflow : 0;
+}
+
+/** 把 `rect` 整个露出来、挪得最少的镜头（缩放不变）；已经整个看得见就原样返回。 */
+export function cameraShowing(camera: Camera, rect: WorldRect, area: AreaSize): Camera {
+  const { viewport } = canvasViewOf(camera, area);
+  const margin = REVEAL_MARGIN_PX / camera.zoom;
+  const dx = shiftToShow(
+    { start: rect.x, length: rect.w },
+    { start: viewport.x, length: viewport.w },
+    margin,
+  );
+  const dy = shiftToShow(
+    { start: rect.y, length: rect.h },
+    { start: viewport.y, length: viewport.h },
+    margin,
+  );
+  return dx === 0 && dy === 0 ? camera : { ...camera, x: camera.x + dx, y: camera.y + dy };
+}
+
+/**
+ * 回到 100% 看清 `rect` 的镜头（需求 0189：缩略、摘要档双击一张卡飞回 100%）：放得下就居中，放不下就左上角对齐、留一点边。
+ */
+export function cameraAtActualSize(rect: WorldRect, area: AreaSize): Camera {
+  const margin = REVEAL_MARGIN_PX;
+  const canFitWidth = rect.w + margin * BOTH_SIDES <= area.width;
+  const canFitHeight = rect.h + margin * BOTH_SIDES <= area.height;
+  return {
+    x: canFitWidth ? rect.x + rect.w / BOTH_SIDES - area.width / BOTH_SIDES : rect.x - margin,
+    y: canFitHeight ? rect.y + rect.h / BOTH_SIDES - area.height / BOTH_SIDES : rect.y - margin,
+    zoom: ACTUAL_SIZE,
+  };
+}
