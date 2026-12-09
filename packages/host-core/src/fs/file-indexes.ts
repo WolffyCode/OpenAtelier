@@ -46,6 +46,8 @@ interface HeldIndex {
   readonly stopWatching: () => void;
   readonly cancelCatchUp: () => void;
   catchUp: CatchUp | null;
+  /** 旁边那份还在建时又要对账：换上以后再建一份。 */
+  isCatchUpQueued: boolean;
   cancelIdle: () => void;
   lastUsedAt: number;
   /** 攒着还没改进清单的变化；`null` 是说不清哪里变了，要整个重建。 */
@@ -120,6 +122,7 @@ export class FileIndexes {
       }),
       cancelCatchUp: timers.schedule(() => this.catchUp(root), WATCH_CATCH_UP_MS),
       catchUp: null,
+      isCatchUpQueued: false,
       cancelIdle: () => undefined,
       lastUsedAt: timers.now(),
       pending: [],
@@ -147,13 +150,17 @@ export class FileIndexes {
 
   // 监听起来之前、同一进程里别的监听开关时，盘上的变化系统不会报：在旁边从头建一份，建好整份换上；建的时候查询照用
   // 手上这份，不等。手上这份建好了才开建：首次建清单慢（大文件夹、机器忙）时两遍并着读盘，读盘的线程池和事件循环都被抢，
-  // 首次结果更慢。旁边已经在建的那份不一定读到了丢掉的变化，停掉重来
+  // 首次结果更慢。旁边已经在建一份时不停掉它（一直有开关、文件夹大到建一份超过 500 毫秒时会一直换不上），
+  // 记下来，它换上以后再从头建一份：它不一定读到了丢掉的变化
   private catchUp(root: string): void {
     const held = this.held.get(root);
     if (held === undefined) {
       return;
     }
-    held.catchUp?.index.dispose();
+    if (held.catchUp !== null) {
+      held.isCatchUpQueued = true;
+      return;
+    }
     const catchUp: CatchUp = { index: this.newIndex(root), missed: [] };
     held.catchUp = catchUp;
     held.index
@@ -179,6 +186,10 @@ export class FileIndexes {
         const replaced = held.index;
         held.index = catchUp.index;
         replaced.dispose();
+        if (held.isCatchUpQueued) {
+          held.isCatchUpQueued = false;
+          this.catchUp(root);
+        }
         const { missed } = catchUp;
         return missed === null ? held.index.rebuild() : held.index.applyChanges(missed);
       })

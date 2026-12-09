@@ -43,7 +43,13 @@ export class SystemWatchRegistry {
   private noteToggle(): void {
     this.tracked.forEach((entry) => this.affected.add(entry));
     this.lastToggleAt = this.timers.now();
-    if (this.affected.size === 0 || this.cancelResync !== undefined) {
+    if (this.affected.size === 0) {
+      // 要对账的都关了：还排着的那次也不用了
+      this.cancelResync?.();
+      this.cancelResync = undefined;
+      return;
+    }
+    if (this.cancelResync !== undefined) {
       return;
     }
     this.cancelResync = this.timers.schedule(() => this.resyncAffected(), WATCH_CATCH_UP_MS);
@@ -61,6 +67,9 @@ export class SystemWatchRegistry {
     // 最后那次开关后的新事件流还不一定起来了，这中间的变化可能也丢了：再过 500 毫秒对一次。一直有开关时也就是
     // 500 毫秒一次，不跟着开关的频率走
     entries.filter((entry) => this.tracked.has(entry)).forEach((entry) => this.affected.add(entry));
+    if (this.affected.size === 0) {
+      return;
+    }
     this.cancelResync = this.timers.schedule(() => this.resyncAffected(), WATCH_CATCH_UP_MS);
   }
 }

@@ -81,6 +81,20 @@ describe('系统监听的登记处（需求 0167）', () => {
     expect(keptResyncs).toBeLessThanOrEqual(windows);
   });
 
+  test('要对账的都关了：还排着的那次撤掉，不留计时器', () => {
+    const { timers, resynced, open } = setUp();
+    const closeFirst = open('first');
+    const closeSecond = open('second');
+    timers.advance(BEFORE_DUE_MS);
+    const closeThird = open('third');
+    timers.advance(1);
+    expect(resynced.toSorted()).toEqual(['first', 'second']);
+    closeFirst();
+    closeSecond();
+    closeThird();
+    expect(timers.pendingCount()).toBe(0);
+  });
+
   test('只有一个监听开开关关：没有别的要对账，不留计时器', () => {
     const { timers, resynced, open } = setUp();
     open('alone')();

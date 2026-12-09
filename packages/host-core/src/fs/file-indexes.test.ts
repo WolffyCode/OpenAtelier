@@ -195,6 +195,26 @@ describe('各个文件夹的文件清单', () => {
     );
   });
 
+  test('旁边那份还在建时又要对账：不停掉它，它换上以后再建一份，建它期间没报的变化也补上（需求 0167）', async () => {
+    const gate = secondIgnoreReadHeld();
+    const { resyncs, names } = setUp(gate.fileSystem);
+    const root = await folderWith('a/.gitignore', 'a/alpha.ts');
+    expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
+    resyncs.get(root)?.();
+    await vi.waitFor(() => expect(gate.reads()).toBe(2), STATE_WAIT);
+    // 在建的那份已经列过 a：这之后丢的变化它读不到，要靠再建一份
+    await writeFile(join(root, 'a', 'lost.ts'), '');
+    resyncs.get(root)?.();
+    await settle();
+    expect(gate.reads()).toBe(2);
+    gate.release();
+    await vi.waitFor(
+      async () => expect(await names(root, 'lost')).toEqual(['lost.ts']),
+      STATE_WAIT,
+    );
+    expect(gate.reads()).toBe(3);
+  });
+
   test('首份清单还没建好时不开建对账那份，建好以后才开建；等首份的查询照常答（需求 0121）', async () => {
     const root = await temporaryRoot();
     await mkdir(join(root, 'sub'));
