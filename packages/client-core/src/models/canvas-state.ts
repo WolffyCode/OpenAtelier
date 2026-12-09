@@ -59,7 +59,7 @@ export interface CardState {
  * 关掉的一个页签（需求 0198）：原来在哪张卡的第几个；那张卡也不在了，就按 `cardRect` 在原处开一张。
  * 只记内容页签：空白页签没有东西可找回。
  */
-export interface ClosedTab {
+interface ClosedTab {
   readonly kind: 'tab';
   readonly tab: ContentTabState;
   readonly cardId: CardId;
@@ -68,7 +68,7 @@ export interface ClosedTab {
 }
 
 /** 关掉的一整张卡（需求 0198）：位置、页签、当前页签都照关的时候。 */
-export interface ClosedCard {
+interface ClosedCard {
   readonly kind: 'card';
   readonly card: CardState;
 }
