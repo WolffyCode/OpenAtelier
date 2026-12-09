@@ -9,6 +9,8 @@ import {
   requireCard,
   requireTab,
   scrollViewOf,
+  tabStateSchema,
+  tidyTabAlias,
   type CanvasState,
   type CardState,
   type FloatBox,
@@ -106,5 +108,47 @@ describe('requireCard 和 requireTab', () => {
     expect(() => requireTab(state, tabIdSchema.parse('tab_missing'))).toThrow(
       '画布上没有页签 tab_missing',
     );
+  });
+});
+
+describe('存下来的页签别名（需求 0151）', () => {
+  const stored = { id: 'tab_a', ...NOTE };
+
+  test('没有别名、有别名的都读得回来', () => {
+    expect(tabStateSchema.safeParse(stored).success).toBe(true);
+    expect(tabStateSchema.parse({ ...stored, alias: '周报' })).toMatchObject({ alias: '周报' });
+  });
+
+  test('不合规则的整理一下：去掉前后空白，超过 60 个字的截到 60 个字', () => {
+    expect(tabStateSchema.parse({ ...stored, alias: ' 周报 ' })).toEqual({
+      ...stored,
+      alias: '周报',
+    });
+    expect(tabStateSchema.parse({ ...stored, alias: '字'.repeat(61) })).toEqual({
+      ...stored,
+      alias: '字'.repeat(60),
+    });
+  });
+
+  test('整理完是空的、不是文字的当没有别名，页签照样读得回来', () => {
+    for (const alias of ['', '   ', 3, null]) {
+      expect(tabStateSchema.parse({ ...stored, alias })).toEqual(stored);
+    }
+  });
+});
+
+describe('tidyTabAlias（需求 0151）', () => {
+  test('去掉前后空白；超过 60 个字的截到 60 个字，截完末尾的空白也去掉；整理完是空的给 null', () => {
+    expect(tidyTabAlias('  周报 ')).toBe('周报');
+    expect(tidyTabAlias(`${'字'.repeat(59)} 尾巴`)).toBe('字'.repeat(59));
+    expect(tidyTabAlias('字'.repeat(60))).toBe('字'.repeat(60));
+    expect(tidyTabAlias('   ')).toBeNull();
+  });
+
+  test('截在 emoji 中间时去掉剩下的半个：59 个字加一个 emoji 留下 59 个字（需求 0151 审核）', () => {
+    const tidied = tidyTabAlias(`${'字'.repeat(59)}😀`);
+    expect(tidied).toBe('字'.repeat(59));
+    expect(tidied?.isWellFormed()).toBe(true);
+    expect(tidyTabAlias(`${'字'.repeat(58)}😀`)).toBe(`${'字'.repeat(58)}😀`);
   });
 });
