@@ -64,6 +64,23 @@ function setUp(fileSystem: FileSystem = nodeFs) {
   return { timers, watchers, resyncs, stopped, indexes, names };
 }
 
+/** 第二次读 `.gitignore`（对账那份读到它所在的目录时）卡住，`release` 放开：卡着的时候它已经列过那个目录，之后加的读不到。 */
+function secondIgnoreReadHeld() {
+  const held = Promise.withResolvers<void>();
+  let ignoreReads = 0;
+  const fileSystem: FileSystem = {
+    ...nodeFs,
+    readFile: async (path, encoding) => {
+      ignoreReads += 1;
+      if (ignoreReads === 2) {
+        await held.promise;
+      }
+      return nodeFs.readFile(path, encoding);
+    },
+  };
+  return { fileSystem, reads: () => ignoreReads, release: () => held.resolve() };
+}
+
 async function folderWith(...files: string[]): Promise<string> {
   const root = await temporaryRoot();
   for (const file of files) {
@@ -135,25 +152,15 @@ describe('各个文件夹的文件清单', () => {
   });
 
   test('对账在旁边建、查询不等它；建的期间报来的变化，换上新的以后也在（需求 0121）', async () => {
-    // 第二次读 .gitignore（对账那份读到 a 的时候）卡住：它已经列过 a，之后 a 里加的它读不到
-    const held = Promise.withResolvers<void>();
-    let ignoreReads = 0;
-    const { timers, watchers, names } = setUp({
-      ...nodeFs,
-      readFile: async (path, encoding) => {
-        ignoreReads += 1;
-        if (ignoreReads === 2) {
-          await held.promise;
-        }
-        return nodeFs.readFile(path, encoding);
-      },
-    });
+    // 对账那份读到 a 的时候卡住：它已经列过 a，之后 a 里加的它读不到
+    const gate = secondIgnoreReadHeld();
+    const { timers, watchers, names } = setUp(gate.fileSystem);
     const root = await folderWith('a/.gitignore', 'a/alpha.ts');
     expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
     // 监听生效前加的，系统没报：只有对账那份里有，找得到它就是换上了
     await writeFile(join(root, 'a', 'later.ts'), '');
     timers.advance(WATCH_CATCH_UP_MS);
-    await vi.waitFor(() => expect(ignoreReads).toBe(2), STATE_WAIT);
+    await vi.waitFor(() => expect(gate.reads()).toBe(2), STATE_WAIT);
     let isAnswered = false;
     void names(root, 'alpha').then(() => {
       isAnswered = true;
@@ -162,7 +169,7 @@ describe('各个文件夹的文件清单', () => {
     await writeFile(join(root, 'a', 'during.ts'), '');
     watchers.get(root)?.('a/during.ts');
     expect(await names(root, 'during')).toEqual(['during.ts']);
-    held.resolve();
+    gate.release();
     await vi.waitFor(
       async () => expect(await names(root, 'later')).toEqual(['later.ts']),
       STATE_WAIT,
@@ -172,26 +179,16 @@ describe('各个文件夹的文件清单', () => {
   });
 
   test('同一进程里别的监听开关以后对一次账：在旁边建、查询不等它，系统没报的变化补上（需求 0167）', async () => {
-    const held = Promise.withResolvers<void>();
-    let ignoreReads = 0;
-    const { resyncs, names } = setUp({
-      ...nodeFs,
-      readFile: async (path, encoding) => {
-        ignoreReads += 1;
-        if (ignoreReads === 2) {
-          await held.promise;
-        }
-        return nodeFs.readFile(path, encoding);
-      },
-    });
+    const gate = secondIgnoreReadHeld();
+    const { resyncs, names } = setUp(gate.fileSystem);
     const root = await folderWith('a/.gitignore', 'a/alpha.ts');
     expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
     // 别的监听开关时正在路上的事件丢了：盘上有、系统没报
     await writeFile(join(root, 'a', 'lost.ts'), '');
     resyncs.get(root)?.();
-    await vi.waitFor(() => expect(ignoreReads).toBe(2), STATE_WAIT);
+    await vi.waitFor(() => expect(gate.reads()).toBe(2), STATE_WAIT);
     expect(await names(root, 'alpha')).toEqual(['alpha.ts']);
-    held.resolve();
+    gate.release();
     await vi.waitFor(
       async () => expect(await names(root, 'lost')).toEqual(['lost.ts']),
       STATE_WAIT,
