@@ -75,14 +75,10 @@ export interface WorkbenchStorage {
 
 /** 打开存储的结果。 */
 export type StorageOpening =
-  /** 数据库版本跟程序要的一样，或者已经按顺序迁移上来了。 */
+  /** 打开了：库的版本跟程序要的一样，或者版本对不上、已经删掉重建成空的了。 */
   | { readonly status: 'ready'; readonly storage: WorkbenchStorage }
-  /** 数据来自更新的版本：只读打开，什么都不写。 */
-  | { readonly status: 'newer'; readonly storage: WorkbenchStorage }
-  /** 要升级数据库，被别的打开着的页面挡住了。 */
+  /** 版本对不上要删库重建，被别的打开着的页面挡住了。 */
   | { readonly status: 'blocked' }
-  /** 升级数据库时迁移出错，事务已中止，数据保持原样。 */
-  | { readonly status: 'upgrade-failed'; readonly error: unknown }
   /** 存储根本用不了（比如浏览器禁用了 IndexedDB）。 */
   | { readonly status: 'unavailable'; readonly error: unknown };
 

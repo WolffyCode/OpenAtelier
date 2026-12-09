@@ -105,8 +105,7 @@ export function createStorageFaults(): StorageFaults {
     },
     wrap: (platform) => {
       const opening = platform.storage;
-      const isOpen = opening.status === 'ready' || opening.status === 'newer';
-      return isOpen
+      return opening.status === 'ready'
         ? { ...platform, storage: { ...opening, storage: wrapStorage(opening.storage) } }
         : platform;
     },

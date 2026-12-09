@@ -36,7 +36,7 @@ function canvasOf(name: string, cards: readonly unknown[]) {
 }
 
 function snapshotOf(
-  canvases: readonly ReturnType<typeof canvasOf>[],
+  canvases: readonly { readonly id: string }[],
   extra: Partial<StoredSnapshot> = {},
 ): StoredSnapshot {
   return {
@@ -127,6 +127,14 @@ describe('坏数据的修复', () => {
     ]);
     expect(repaired.problems.some((problem) => problem.includes('换到了空位'))).toBe(true);
     expect(repaired.isClean).toBe(false);
+  });
+
+  test('画布记录缺了 groupCards：当作都没固定过，卡片照常读出来', () => {
+    const card = cardOf('kept', { x: 0, y: 0, w: 400, h: 400 });
+    const { id, name, icon, camera, cards } = canvasOf('g', [card]);
+    const withoutGroups = { id, name, icon, camera, cards };
+    const repaired = repairWorkbench(snapshotOf([withoutGroups]), CONTEXT);
+    expect(repaired.repairs.putCanvases[0]).toMatchObject({ cards: [card], groupCards: {} });
   });
 
   test('没有页签的卡去掉；当前页签不在列表里改成第一个', () => {

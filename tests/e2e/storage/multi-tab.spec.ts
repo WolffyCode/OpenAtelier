@@ -17,7 +17,7 @@ const ALWAYS = 1000;
 async function openTwoTabs(page: Page) {
   const first = new StoragePage(page);
   await first.open();
-  const counter = await first.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+  const counter = await first.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
   await first.dispatchTab(counter.tabId, 'increment', {});
   await first.settle();
   const second = await first.openAnotherTab();
@@ -30,12 +30,12 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
   }) => {
     const first = new StoragePage(page);
     await first.open();
-    const note = await first.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const note = await first.placeCard(CARDS.note, { x: 0, y: 0, w: 308, h: 228 });
     await first.dispatchTab(note.tabId, 'write', { text: '第一个标签页写的' });
     await first.dispatchTab(note.tabId, 'save', {});
     await first.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
     await expect.poll(async () => (await first.canvas()).cards).toEqual([]);
-    const elsewhere = await first.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const elsewhere = await first.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     await first.railButton('主页').click(WITHOUT_SCROLLING);
     await expect(first.noteBox(note.cardId)).toBeVisible();
     await first.settle();
@@ -55,16 +55,14 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     await expect(
       second.dispatchCanvas('moveCard', {
         cardId: note.cardId,
-        rect: { col: 10, row: 4, w: 8, h: 6 },
+        rect: { x: 400, y: 160, w: 308, h: 228 },
       }),
     ).rejects.toThrow(READ_ONLY_ERROR);
     await expect(
       second.dispatchCanvasList('createCanvas', { name: '只读里新建的', icon: 'code' }),
     ).rejects.toThrow(READ_ONLY_ERROR);
-    // 能滚动
-    const { colPx } = await second.cellSize();
-    await second.scrollTo(3 * colPx);
-    expect(await second.settledScrollLeft()).toBeGreaterThan(0);
+    // 能平移
+    await second.setCamera({ x: 120, y: 0, zoom: 1 });
     // 能切画布
     await second.railButton('第二张').click(WITHOUT_SCROLLING);
     await expect(second.counterDisplay(elsewhere.cardId)).toHaveText('0');
@@ -79,7 +77,7 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
   test('第一个标签页改了布局和内容，第二个跟着看到', async ({ page }) => {
     const { first, second, counter } = await openTwoTabs(page);
     await expect(second.counterDisplay(counter.cardId)).toHaveText('1');
-    const movedRect = { col: 10, row: 4, w: 8, h: 6 };
+    const movedRect = { x: 400, y: 160, w: 308, h: 228 };
     await first.dispatchCanvas('moveCard', { cardId: counter.cardId, rect: movedRect });
     await first.card(counter.cardId).getByRole('button', { name: '加一' }).click(WITHOUT_SCROLLING);
     await first.card(counter.cardId).getByRole('button', { name: '加一' }).click(WITHOUT_SCROLLING);

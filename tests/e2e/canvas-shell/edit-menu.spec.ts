@@ -9,7 +9,7 @@ test.describe('编辑菜单（需求 0077）', () => {
   test('在便签的文字框里右键：出编辑菜单；选「全选」，框里的字全选上', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 10, h: 8 });
+    const note = await workbench.placeCard(CARDS.note, { x: 0, y: 0, w: 388, h: 308 });
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
     await workbench.fillWithoutScrolling(textbox, '第一行\n第二行');
     await textbox.click({ ...WITHOUT_SCROLLING, button: 'right' });
@@ -36,7 +36,7 @@ test.describe('编辑菜单（需求 0077）', () => {
   test('先选中卡里不能改的字再右键：只有「拷贝」', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const counter = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 10, h: 8 });
+    const counter = await workbench.placeCard(CARDS.counter, { x: 0, y: 0, w: 388, h: 308 });
     const output = workbench.card(counter.cardId).getByRole('status', { name: '计数器' });
     await output.evaluate((element) => {
       const range = document.createRange();

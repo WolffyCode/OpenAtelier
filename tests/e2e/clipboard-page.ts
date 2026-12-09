@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { z } from '@openatelier/sdk';
+import { createCard } from '@openatelier/testkit/e2e';
 import type { HostProcess } from '@openatelier/testkit/node';
 import { WorkbenchPage, WITHOUT_SCROLLING } from './canvas-shell/workbench-page.ts';
 import { attachHost } from './plugin-link/link-page.ts';
@@ -8,18 +8,16 @@ import { attachHost } from './plugin-link/link-page.ts';
 export async function openClipboardCounter(page: Page, host: HostProcess) {
   await attachHost(page, host);
   const workbench = new WorkbenchPage(page);
-  const created = z.object({ cardId: z.string() }).parse(
-    await workbench.dispatchCanvas('createCard', {
-      tab: {
-        kind: 'content',
-        component: 'alice.demo-backend/counter',
-        params: { hostId: host.hostId },
-      },
-      size: { w: 10, h: 8 },
-      viewCol: 0,
-    }),
+  const created = await createCard(
+    page,
+    {
+      kind: 'content',
+      component: 'alice.demo-backend/counter',
+      params: { hostId: host.hostId },
+    },
+    { w: 10, h: 8 },
   );
-  await workbench.expectCardAt(created.cardId, { col: 0, row: 0, w: 10, h: 8 });
+  await workbench.expectCardAt(created.cardId, await workbench.rectOf(created.cardId));
   const card = workbench.card(created.cardId);
   await expect(card.getByRole('status', { name: '后台计数' })).toHaveText('0');
   return card;

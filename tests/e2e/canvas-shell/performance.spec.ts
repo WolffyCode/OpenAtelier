@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   FRAME_COUNT,
   frameLimitOf,
@@ -6,28 +6,45 @@ import {
   measureFrames,
   summarize,
 } from './frame-timing.ts';
-import { CARDS, WorkbenchPage, type GridRect } from './workbench-page.ts';
+import { CARD_GAP, CARDS, WorkbenchPage, type WorldRect } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-const CARD_COUNT = 20;
+// 设计第 7.3 节的手感指标：一张画布 30 张卡，拖卡、改大小、平移、捏合缩放都要 p95 ≤ 16.7 毫秒、最长一帧 ≤ 50 毫秒
+const CARD_COUNT = 30;
 const TABS_PER_CARD = 3;
 const SLOTS_PER_ROW = 6;
-const SLOT = { w: 5, h: 4 };
-// 拖第三行的第一张卡：这一行六张卡挨着排满，往右拖它会把后面的卡一张推一张地挤开
-const CHAIN_CARD_INDEX = SLOTS_PER_ROW * 2;
-const VISIBLE_COLUMNS = 32;
+// 六张一行、五行，挨着排满这一屏，底下留一条空白
+const SLOT = { w: 188, h: 108 };
+// 拖第三行第一张卡：往右上晃，一路压过别的卡
+const DRAGGED_INDEX = SLOTS_PER_ROW * 2;
+// 平移每帧走这么多像素，正负来回，镜头一直在这一屏附近晃
+const PAN_STEP_PX = { x: 24, y: 12 };
+// 捏合缩放每帧的增量：触控板捏合给的小增量
+const PINCH_DELTA = 4;
+// 拖、改大小、平移、缩放来回晃几趟
+const SWINGS = 4;
 
-/** 第 `index` 张卡在这一屏里的格子：每行六张，挨着排满。 */
-function slotOf(index: number): GridRect {
+/** 第 `index` 张卡的位置：六张一行挨着排满。 */
+function slotOf(index: number): WorldRect {
   return {
-    col: (index % SLOTS_PER_ROW) * SLOT.w,
-    row: Math.floor(index / SLOTS_PER_ROW) * SLOT.h,
+    x: (index % SLOTS_PER_ROW) * (SLOT.w + CARD_GAP) + CARD_GAP,
+    y: Math.floor(index / SLOTS_PER_ROW) * (SLOT.h + CARD_GAP) + CARD_GAP,
     ...SLOT,
   };
 }
 
-async function setUpTwentyCards(workbench: WorkbenchPage): Promise<string[]> {
+/** 帧序号换成一来一回的摆动：0 → 1 → 0，一共 {@link SWINGS} 趟。 */
+function swingOf(frame: number): number {
+  return Math.abs(Math.sin((frame / FRAME_COUNT) * Math.PI * SWINGS));
+}
+
+/** 摆动的方向：前半趟往前，后半趟往回。 */
+function directionOf(frame: number): number {
+  return Math.sin((frame / FRAME_COUNT) * Math.PI * 2 * SWINGS) >= 0 ? 1 : -1;
+}
+
+async function setUpThirtyCards(workbench: WorkbenchPage): Promise<string[]> {
   const cardIds: string[] = [];
   for (let index = 0; index < CARD_COUNT; index += 1) {
     const { cardId } = await workbench.createCard(index % 2 === 0 ? CARDS.note : CARDS.counter);
@@ -35,89 +52,117 @@ async function setUpTwentyCards(workbench: WorkbenchPage): Promise<string[]> {
     for (let tab = 1; tab < TABS_PER_CARD; tab += 1) {
       await workbench.dispatchCanvas('addTab', {
         cardId,
-        tab: { kind: 'content', component: 'alice.test-cards/counter', params: {} },
+        tab: { kind: 'content', component: CARDS.counter, params: {} },
       });
     }
+    await workbench.dispatchCanvas('moveCard', { cardId, rect: slotOf(index) });
   }
-  // 新建的卡按默认大小 8 × 8 散在各处；按顺序缩到 5 × 4 摆进这一屏的格子里，挤满整屏。
-  // 缩放命令压住谁就挤开谁，但被挤开的卡轮到自己时会再摆回自己的格子，格子之间互不重叠
-  for (const [index, cardId] of cardIds.entries()) {
-    await workbench.dispatchCanvas('resizeCard', { cardId, rect: slotOf(index) });
-  }
+  await expect(workbench.page.locator('[data-card-id]')).toHaveCount(CARD_COUNT);
   return cardIds;
 }
 
-test.describe('性能：一张画布 20 张卡、每张 3 个页签', () => {
-  test('拖动卡片和缩放卡片时，不比空着时更卡：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
+/** 点一下底下的空白，取消选中：没选中卡时滚轮在哪都是平移画布。 */
+async function clearSelection(workbench: WorkbenchPage): Promise<{ x: number; y: number }> {
+  const area = await workbench.areaBox();
+  const blank = { x: area.x + area.width / 2, y: area.y + area.height - CARD_GAP };
+  await workbench.page.mouse.click(blank.x, blank.y);
+  return blank;
+}
+
+async function measureDrag(page: Page, workbench: WorkbenchPage, cardId: string) {
+  const start = await workbench.grabPoint(cardId);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  const intervals = await measureFrames(page, async (frame) => {
+    const swing = swingOf(frame);
+    await page.mouse.move(start.x + swing * 400, start.y - swing * 160 + (frame % 20));
+  });
+  await expect(workbench.card(cardId)).toHaveAttribute('data-lifted', 'true');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  return summarize(intervals);
+}
+
+async function measureResize(page: Page, workbench: WorkbenchPage, cardId: string) {
+  const corner = await workbench.centerOf(workbench.resizeHandle(cardId, 'se'));
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  const intervals = await measureFrames(page, async (frame) => {
+    const growth = swingOf(frame) * 160;
+    await page.mouse.move(corner.x + growth, corner.y + growth / 2);
+  });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  return summarize(intervals);
+}
+
+async function measurePan(page: Page, at: { x: number; y: number }) {
+  await page.mouse.move(at.x, at.y);
+  const intervals = await measureFrames(page, async (frame) => {
+    const direction = directionOf(frame);
+    await page.mouse.wheel(PAN_STEP_PX.x * direction, PAN_STEP_PX.y * direction);
+  });
+  return summarize(intervals);
+}
+
+async function measurePinch(page: Page, at: { x: number; y: number }) {
+  await page.mouse.move(at.x, at.y);
+  await page.keyboard.down('Control');
+  const intervals = await measureFrames(page, async (frame) => {
+    await page.mouse.wheel(0, PINCH_DELTA * directionOf(frame));
+  });
+  await page.keyboard.up('Control');
+  return summarize(intervals);
+}
+
+test.describe('性能：一张画布 30 张卡、每张 3 个页签（需求 0186）', () => {
+  test('拖卡、改大小、平移、捏合缩放：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
     page,
     browserName,
   }, testInfo) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const { idle, p95Limit } = await frameLimitOf(page, browserName);
-    const cardIds = await setUpTwentyCards(workbench);
-    await expect(page.locator('[data-card-id]')).toHaveCount(CARD_COUNT);
-    const draggedCardId = cardIds[CHAIN_CARD_INDEX] ?? '';
-    // 卡缩进格子时带着过渡，等要拖的那张停稳了再量从哪按下
-    await workbench.expectCardAt(draggedCardId, slotOf(CHAIN_CARD_INDEX));
-    // 从页签条右边的空白按下：三个页签挤在窄卡的标题栏里，随便挑一点可能按在页签或按钮上，拖的就不是卡了
-    const start = await workbench.grabPoint(draggedCardId);
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    // 往右拖出去再拖回来：这一行后面的卡连锁让开又回来，上下晃动时还会压到下一行，每一步都要重算挤占。
-    // 它在第 0 列，只往右摆，指针才不会被甩出页面
-    const dragIntervals = await measureFrames(page, async (frame) => {
-      const swing = Math.abs(Math.sin((frame / FRAME_COUNT) * Math.PI * 4)) * 200;
-      await page.mouse.move(start.x + swing, start.y + (frame % 40));
+    const cardIds = await setUpThirtyCards(workbench);
+    const drag = await measureDrag(page, workbench, cardIds[DRAGGED_INDEX] ?? '');
+    const resize = await measureResize(page, workbench, cardIds[0] ?? '');
+    const blank = await clearSelection(workbench);
+    const pan = await measurePan(page, blank);
+    expect((await workbench.canvas()).cards).toHaveLength(CARD_COUNT);
+    const center = await workbench.centerOf(workbench.canvasArea);
+    const pinch = await measurePinch(page, center);
+    expect((await workbench.camera()).zoom).not.toBe(1);
+    testInfo.annotations.push({
+      type: '帧间隔（毫秒）',
+      description: JSON.stringify({ idle, drag, resize, pan, pinch }),
     });
-    await expect(workbench.card(draggedCardId)).toHaveAttribute('data-lifted', 'true');
-    await page.keyboard.press('Escape');
-    await page.mouse.up();
-    const handle = await workbench
-      .card(cardIds[0] ?? '')
-      .locator('[data-edge="se"]')
-      .boundingBox();
-    if (handle === null) {
-      throw new Error('第一张卡的缩放手柄看不见');
+    for (const measured of [drag, resize, pan, pinch]) {
+      expect(measured.frames).toBeGreaterThanOrEqual(FRAME_COUNT - 1);
+      expect(measured.p95).toBeLessThanOrEqual(p95Limit);
+      expect(measured.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
     }
-    const corner = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-    await page.mouse.move(corner.x, corner.y);
-    await page.mouse.down();
-    const resizeIntervals = await measureFrames(page, async (frame) => {
-      const growth = Math.abs(Math.sin((frame / FRAME_COUNT) * Math.PI * 4)) * 120;
-      await page.mouse.move(corner.x + growth, corner.y + growth / 2);
-    });
-    await page.keyboard.press('Escape');
-    await page.mouse.up();
-    const drag = summarize(dragIntervals);
-    const resize = summarize(resizeIntervals);
-    const report = JSON.stringify({ idle, drag, resize });
-    testInfo.annotations.push({ type: '帧间隔（毫秒）', description: report });
-    expect(drag.frames).toBeGreaterThanOrEqual(FRAME_COUNT - 1);
-    expect(drag.p95).toBeLessThanOrEqual(p95Limit);
-    expect(drag.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
-    expect(resize.p95).toBeLessThanOrEqual(p95Limit);
-    expect(resize.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
   });
 });
 
-const SCREENS = 20;
-// 每屏七张卡：上排四张 8 × 7，下排三张 10～12 宽
-const SCREEN_SLOTS: readonly GridRect[] = [
-  { col: 0, row: 0, w: 8, h: 7 },
-  { col: 8, row: 0, w: 8, h: 7 },
-  { col: 16, row: 0, w: 8, h: 7 },
-  { col: 24, row: 0, w: 8, h: 7 },
-  { col: 0, row: 8, w: 10, h: 8 },
-  { col: 10, row: 8, w: 10, h: 8 },
-  { col: 20, row: 8, w: 12, h: 8 },
+const SCREENS_ACROSS = 10;
+const SCREENS_DOWN = 2;
+// 每屏七张卡：上排四张，下排三张宽一些
+const SCREEN_SLOTS: readonly WorldRect[] = [
+  { x: 0, y: 0, w: 300, h: 260 },
+  { x: 312, y: 0, w: 300, h: 260 },
+  { x: 624, y: 0, w: 300, h: 260 },
+  { x: 936, y: 0, w: 260, h: 260 },
+  { x: 0, y: 272, w: 380, h: 300 },
+  { x: 392, y: 272, w: 380, h: 300 },
+  { x: 784, y: 272, w: 412, h: 300 },
 ];
-// 每帧滚这么多像素：300 帧滚过 8 屏多
-const SCROLL_PER_FRAME_PX = 40;
+// 每帧往右下平移这么多像素：300 帧走过横着 9 屏多、竖着一屏多
+const FAR_PAN_STEP_PX = { x: 40, y: 5 };
+const SCREENS_PANNED = 9;
 
-test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023）', () => {
-  test('横着滚过 8 屏：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
+test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023、0186）', () => {
+  test('一路平移过 9 屏多：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
     page,
     browserName,
   }, testInfo) => {
@@ -125,37 +170,34 @@ test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023）',
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const { idle, p95Limit } = await frameLimitOf(page, browserName);
+    const area = await workbench.areaBox();
     // 远处的卡画不出来，不等它出现在页面上：建好直接按命令摆过去
-    for (let screen = 0; screen < SCREENS; screen += 1) {
-      for (const slot of SCREEN_SLOTS) {
-        const { cardId } = await workbench.createCard(
-          (screen + slot.col) % 2 === 0 ? CARDS.note : CARDS.counter,
-        );
-        await workbench.dispatchCanvas('resizeCard', {
-          cardId,
-          rect: { ...slot, col: screen * VISIBLE_COLUMNS + slot.col },
-        });
+    for (let down = 0; down < SCREENS_DOWN; down += 1) {
+      for (let across = 0; across < SCREENS_ACROSS; across += 1) {
+        for (const [index, slot] of SCREEN_SLOTS.entries()) {
+          const { cardId } = await workbench.createCard(
+            (across + index) % 2 === 0 ? CARDS.note : CARDS.counter,
+          );
+          const rect = { ...slot, x: across * area.width + slot.x, y: down * area.height + slot.y };
+          await workbench.dispatchCanvas('moveCard', { cardId, rect });
+        }
       }
     }
-    expect((await workbench.canvas()).cards).toHaveLength(SCREENS * SCREEN_SLOTS.length);
-    const viewport = await workbench.viewport.boundingBox();
-    if (viewport === null) {
-      throw new Error('画布看不见');
-    }
-    await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height - 10);
-    // 滚轮按住 Shift 才横着挪画布（需求 0082）
-    await page.keyboard.down('Shift');
-    const scrollIntervals = await measureFrames(page, () =>
-      page.mouse.wheel(0, SCROLL_PER_FRAME_PX),
+    expect((await workbench.canvas()).cards).toHaveLength(
+      SCREENS_ACROSS * SCREENS_DOWN * SCREEN_SLOTS.length,
     );
-    await page.keyboard.up('Shift');
-    const scroll = summarize(scrollIntervals);
+    const blank = await clearSelection(workbench);
+    await page.mouse.move(blank.x, blank.y);
+    const panIntervals = await measureFrames(page, () =>
+      page.mouse.wheel(FAR_PAN_STEP_PX.x, FAR_PAN_STEP_PX.y),
+    );
+    const pan = summarize(panIntervals);
     testInfo.annotations.push({
       type: '帧间隔（毫秒）',
-      description: JSON.stringify({ idle, scroll }),
+      description: JSON.stringify({ idle, pan }),
     });
-    expect(await workbench.scrollLeft()).toBeGreaterThan(0);
-    expect(scroll.p95).toBeLessThanOrEqual(p95Limit);
-    expect(scroll.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
+    expect((await workbench.camera()).x).toBeGreaterThan(area.width * SCREENS_PANNED);
+    expect(pan.p95).toBeLessThanOrEqual(p95Limit);
+    expect(pan.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
   });
 });

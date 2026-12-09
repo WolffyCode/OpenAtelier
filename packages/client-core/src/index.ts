@@ -228,12 +228,6 @@ export {
   type TabStateRecord,
   type WriteBatch,
 } from './storage/records.ts';
-export {
-  migrateRecords,
-  WORKBENCH_STORAGE_SCHEMA,
-  type StorageMigration,
-  type StorageSchema,
-  type StoredRecords,
-} from './storage/schema.ts';
+export { WORKBENCH_STORAGE_VERSION } from './storage/schema.ts';
 export type { SaveProblem } from './storage/write-queue.ts';
 export { epochOf } from './storage/repair.ts';

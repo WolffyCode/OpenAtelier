@@ -4,9 +4,8 @@ import { StoragePage, storedCanvas, storedTabState } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-const SCROLLED_COLS = 4;
-// 浏览器把 scrollLeft 取到整数像素（WebKit）或者设备像素上，跟算出来的差不到一个像素
-const SCROLL_TOLERANCE_PX = 1;
+// 停下来记进存储的镜头：平移过、缩小过
+const SAVED_CAMERA = { x: 160, y: -40, zoom: 0.8 };
 // 停住页面里的时钟时往前跳一点，免得停在页面此刻的时间之前
 const PAUSE_AHEAD_MS = 1000;
 
@@ -52,7 +51,7 @@ test.describe('存下来、读回来', () => {
           id: homeId,
           name: '主页',
           icon: 'house',
-          scrollCol: 0,
+          camera: { x: 0, y: 0, zoom: 1 },
           cards: [],
           groupCards: {},
         },
@@ -72,16 +71,16 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     const homeId = await activeCanvasIdOf(storage);
-    const homeCounter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const homeCounter = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     await incrementTimes(storage, { tabId: homeCounter.tabId, times: 5 });
     // 还没选卡片类型的空白卡（需求 0007）
-    const blankCardId = await storage.createBlankCardByRightClick({ col: 12, row: 2 });
+    const blankCardId = await storage.createBlankCardByRightClick({ x: 480, y: 80 });
 
     await storage.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
     const secondId = await activeCanvasIdOf(storage);
     await expect.poll(async () => (await storage.canvas()).cards).toEqual([]);
-    // 普通卡：便签，里面再加一个计数器页签，然后切回便签
-    const note = await storage.placeCard(CARDS.note, { col: 6, row: 1, w: 8, h: 6 });
+    // 便签，里面再加一个计数器页签，然后切回便签
+    const note = await storage.placeCard(CARDS.note, { x: 240, y: 40, w: 308, h: 228 });
     const noteCounterTabId = await storage.addTab(note.cardId, CARDS.counter);
     await incrementTimes(storage, { tabId: noteCounterTabId, times: 7 });
     await storage.tabButton(note.tabId).click(WITHOUT_SCROLLING);
@@ -91,23 +90,18 @@ test.describe('存下来、读回来', () => {
     await storage.fillWithoutScrolling(storage.noteBox(note.cardId), '周会纪要');
     await storage.card(note.cardId).getByRole('button', { name: '保存' }).click(WITHOUT_SCROLLING);
     await storage.fillWithoutScrolling(storage.noteBox(note.cardId), '周会纪要\n第二行');
-    // 固定的卡、悬浮的卡各一张计数器
-    const pinned = await storage.placeCard(CARDS.counter, { col: 16, row: 0, w: 8, h: 5 });
-    await storage.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
-    await expect(storage.card(pinned.cardId)).toHaveAttribute('data-status', 'pinned');
-    const floating = await storage.placeCard(CARDS.counter, { col: 16, row: 8, w: 8, h: 5 });
-    await storage.cardButton(floating.cardId, '悬浮').click(WITHOUT_SCROLLING);
-    await expect(storage.card(floating.cardId)).toHaveAttribute('data-status', 'floating');
-    await incrementTimes(storage, { tabId: pinned.tabId, times: 1 });
-    await incrementTimes(storage, { tabId: floating.tabId, times: 2 });
+    // 两张计数器叠在便签上：叠放的上下层也要存下来
+    const lower = await storage.placeCard(CARDS.counter, { x: 400, y: 120, w: 308, h: 188 });
+    const upper = await storage.placeCard(CARDS.counter, { x: 480, y: 200, w: 308, h: 188 });
+    await incrementTimes(storage, { tabId: lower.tabId, times: 1 });
+    await incrementTimes(storage, { tabId: upper.tabId, times: 2 });
     // 图标栏：主页改名、换图标，第二张挪到最前面；当前画布是第二张
     await storage.dispatchCanvasList('renameCanvas', { canvasId: homeId, name: '首页' });
     await storage.dispatchCanvasList('setCanvasIcon', { canvasId: homeId, icon: 'sticky-note' });
     await storage.dispatchCanvasList('moveCanvas', { canvasId: secondId, index: 0 });
-    // 像触控板横滑一样滚过去，停下后画布记下滚到了第几列
-    const { colPx } = await storage.cellSize();
-    await storage.scrollTo(SCROLLED_COLS * colPx);
-    await expect.poll(async () => (await storage.canvas()).scrollCol).toBe(SCROLLED_COLS);
+    // 镜头停下后记进画布
+    await storage.setCamera(SAVED_CAMERA);
+    await expect.poll(async () => (await storage.canvas()).camera).toEqual(SAVED_CAMERA);
     const listBefore = await storage.canvasList();
     expect(listBefore.canvases.map((canvas) => [canvas.id, canvas.name, canvas.icon])).toEqual([
       [secondId, '第二张', 'code'],
@@ -120,28 +114,28 @@ test.describe('存下来、读回来', () => {
     await storage.reloadAsEditor();
     expect(await storage.canvasList()).toEqual(listBefore);
     const restored = await storage.canvas();
-    expect(restored.scrollCol).toBe(SCROLLED_COLS);
+    expect(restored.camera).toEqual(SAVED_CAMERA);
     expect(restored.cards).toEqual(cardsBefore);
-    const scrollLeft = await storage.settledScrollLeft();
-    expect(Math.abs(scrollLeft - SCROLLED_COLS * colPx)).toBeLessThan(SCROLL_TOLERANCE_PX);
+    await expect.poll(() => storage.camera()).toEqual(SAVED_CAMERA);
     await storage.expectCardAt(note.cardId, await storage.rectOf(note.cardId));
-    await storage.expectCardAt(pinned.cardId, await storage.rectOf(pinned.cardId), 'pinned');
-    const floatingBox = await storage.floatScreenBox(await storage.floatBoxOf(floating.cardId));
-    await storage.expectBox(storage.card(floating.cardId), floatingBox);
+    await storage.expectCardAt(upper.cardId, await storage.rectOf(upper.cardId));
+    // 叠着的地方露出来的还是后放的那张
+    const overlap = await storage.screenPointOf({ x: 600, y: 250 });
+    expect(await storage.cardIdAtPoint(overlap)).toBe(upper.cardId);
     await expect
       .poll(() => storage.tabState(note.tabId))
       .toEqual({ draft: '周会纪要\n第二行', saved: '周会纪要' });
     await expect(storage.noteBox(note.cardId)).toHaveValue('周会纪要\n第二行');
     await expect(storage.dirtyMarkers(note.cardId)).toHaveCount(1);
     await expect.poll(() => storage.tabState(noteCounterTabId)).toEqual({ count: 7 });
-    await expect(storage.counterDisplay(pinned.cardId)).toHaveText('1');
-    await expect(storage.counterDisplay(floating.cardId)).toHaveText('2');
+    await expect(storage.counterDisplay(lower.cardId)).toHaveText('1');
+    await expect(storage.counterDisplay(upper.cardId)).toHaveText('2');
 
     // 另一张画布的布局和内容也在
     await storage.railButton('首页').click(WITHOUT_SCROLLING);
     await expect.poll(() => activeCanvasIdOf(storage)).toBe(homeId);
     await expect(storage.counterDisplay(homeCounter.cardId)).toHaveText('5');
-    expect(await storage.rectOf(homeCounter.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    expect(await storage.rectOf(homeCounter.cardId)).toEqual({ x: 0, y: 0, w: 308, h: 228 });
     expect(await storage.componentsOf(blankCardId)).toEqual(['blank']);
     await expect(storage.cardTypeGrid(blankCardId)).toBeVisible();
   });
@@ -173,9 +167,9 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     await storage.settle();
-    const movedRect = { col: 10, row: 4, w: 8, h: 6 };
+    const movedRect = { x: 400, y: 160, w: 308, h: 228 };
     await storage.dispatchCanvas('moveCard', { cardId: counter.cardId, rect: movedRect });
     await storage.dispatchTab(counter.tabId, 'increment', {});
     // 不冲刷：布局在下一帧、内容在约 300 毫秒后自己写进去
@@ -206,16 +200,16 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const counter = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     await storage.settle();
     await page.clock.pauseAt(Date.now() + PAUSE_AHEAD_MS);
-    const movedRect = { col: 12, row: 2, w: 8, h: 6 };
+    const movedRect = { x: 480, y: 80, w: 308, h: 228 };
     await storage.dispatchCanvas('moveCard', { cardId: counter.cardId, rect: movedRect });
     await storage.dispatchTab(counter.tabId, 'increment', {});
     const frozen = await storage.dump();
     expect(storedCanvas(frozen, canvasId)).toMatchObject({
       cards: [
-        expect.objectContaining({ id: counter.cardId, rect: { col: 0, row: 0, w: 8, h: 6 } }),
+        expect.objectContaining({ id: counter.cardId, rect: { x: 0, y: 0, w: 308, h: 228 } }),
       ],
     });
     expect(storedTabState(frozen, counter.tabId)).toBeUndefined();
@@ -247,7 +241,7 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const card = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 10, h: 6 });
+    const card = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 388, h: 228 });
     const secondTabId = await storage.addTab(card.cardId, CARDS.counter);
     await incrementTimes(storage, { tabId: card.tabId, times: 2 });
     await incrementTimes(storage, { tabId: secondTabId, times: 3 });
@@ -283,9 +277,9 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     const storage = new StoragePage(page);
     await storage.open();
     const canvasId = await activeCanvasIdOf(storage);
-    const closing = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 10, h: 6 });
+    const closing = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 388, h: 228 });
     const closingSecondTabId = await storage.addTab(closing.cardId, CARDS.counter);
-    const kept = await storage.placeCard(CARDS.counter, { col: 12, row: 0, w: 8, h: 6 });
+    const kept = await storage.placeCard(CARDS.counter, { x: 480, y: 0, w: 308, h: 228 });
     await incrementTimes(storage, { tabId: closing.tabId, times: 1 });
     await incrementTimes(storage, { tabId: closingSecondTabId, times: 2 });
     await incrementTimes(storage, { tabId: kept.tabId, times: 4 });
@@ -311,13 +305,13 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     const storage = new StoragePage(page);
     await storage.open();
     const homeId = await activeCanvasIdOf(storage);
-    const homeCard = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const homeCard = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     await incrementTimes(storage, { tabId: homeCard.tabId, times: 1 });
     await storage.dispatchCanvasList('createCanvas', { name: '要删的', icon: 'code' });
     const deletedId = await activeCanvasIdOf(storage);
     await expect.poll(async () => (await storage.canvas()).cards).toEqual([]);
-    const first = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
-    const second = await storage.placeCard(CARDS.note, { col: 10, row: 0, w: 8, h: 6 });
+    const first = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
+    const second = await storage.placeCard(CARDS.note, { x: 400, y: 0, w: 308, h: 228 });
     await incrementTimes(storage, { tabId: first.tabId, times: 3 });
     await storage.dispatchTab(second.tabId, 'write', { text: '要删的便签' });
     await storage.dispatchTab(second.tabId, 'save', {});

@@ -14,20 +14,11 @@ type JumpFeatureSnapshot = NonNullable<
 /** 模型里的一张卡。 */
 type CardSnapshot = CanvasSnapshot['cards'][number];
 
-/** 占网格的卡（普通或固定）：位置是网格矩形。 */
-type GridCardSnapshot = Extract<CardSnapshot, { readonly rect: unknown }>;
+/** 世界里的一块矩形（100% 缩放时的像素，需求 0186）。 */
+export type WorldRect = CardSnapshot['rect'];
 
-/** 网格上的一块矩形：列、行、宽（列数）、高（行数）。普通卡按画布算，固定卡按画布区（屏幕）算。 */
-export type GridRect = GridCardSnapshot['rect'];
-
-/** 悬浮卡的位置：四个数都是占画布区宽高的比例。 */
-export type FloatBox = Extract<CardSnapshot, { readonly box: unknown }>['box'];
-
-/** 卡片的三种状态：普通、固定、悬浮。 */
-export type CardStatus = CardSnapshot['status'];
-
-/** 占网格的两层：普通卡跟着画布滚动，固定卡钉在画布区上。 */
-type GridLayer = GridCardSnapshot['status'];
+/** 镜头：画布区左上角对着世界里哪一点、缩放多少。 */
+export type Camera = CanvasSnapshot['camera'];
 
 /** 界面上一张卡此刻的样子：还在不在过渡里、卡框在哪。 */
 interface CardFrameSnapshot {
@@ -42,14 +33,6 @@ export interface Point {
   readonly y: number;
 }
 
-/** 网格在屏幕上的样子：某一层第 0 列第 0 行网格线的屏幕坐标、格子大小。 */
-interface ScreenGrid {
-  readonly originX: number;
-  readonly originY: number;
-  readonly colPx: number;
-  readonly rowPx: number;
-}
-
 /** 屏幕上的一个框。 */
 export interface Box {
   readonly x: number;
@@ -58,22 +41,19 @@ export interface Box {
   readonly height: number;
 }
 
-/** 卡片之间、卡片和画布区边上的间距（像素），跟 workbench 的 CARD_GAP 一样。 */
+/** 卡片之间、新卡离视口边的间距（像素），跟 client-core 的 CARD_GAP 一样。 */
 export const CARD_GAP = 12;
-// 画布四周留半个间距
-const GRID_PAD = CARD_GAP / 2;
+/** 一屏多少列、多少行：插件给的格子按「画布区宽 / 32、高 / 16」换成像素（需求 0186）。 */
 const VISIBLE_COLS = 32;
 const GRID_ROWS = 16;
-const HALF_CELL = 0.5;
-const NORMAL_LAYER: GridLayer = 'normal';
 const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 // 按下后要挪过 4 像素拖动才算开始
 const DRAG_START_PX = 6;
-// 并进别的卡时落在哪：卡左右的正中，离四道缝都远，稳稳落在合并区里（需求 0013）
-const MERGE_DEPTH = 0.5;
-// 指针落在缝里、往卡这边多少像素：在缝的感应带里，又不碰到别的缝
-const INTO_SEAM_PX = 2;
-// 浏览器把元素摆在小数像素上，量出来的框跟算出来的差不到一个多像素
+// 标题栏上留给按住拖动的那一点，离页签条右边这么远
+const GRAB_PAST_STRIP_PX = 6;
+// 从世界层的 transform 换回镜头时取到小数点后 6 位
+const CAMERA_PRECISION = 1e6;
+// 浏览器把元素摆在小数像素上、WebKit 把指针坐标截成整数：量出来的框、跟着指针算出的位置都可能差一个多像素
 const BOX_TOLERANCE_PX = 1.5;
 // 中文环境下的文案：本文件的帮手都在中文环境里用
 const NEW_CARD = '新增卡片';
@@ -84,9 +64,8 @@ const BLANK_TAB = 'blank';
 
 /**
  * 点卡片里的东西（标题栏按钮、页签、内容里的按钮和输入框）一律带上它：Playwright 照样等元素停稳再点，
- * 只是不替用户滚动。不带的话，元素还在过渡里（刚摆好、刚换状态）时 Playwright 会重试，从第 2 次起
- * 依次按 end、center、start 对齐调 scrollIntoView，把画布视口滚走（实测「固定」按钮第 4 次按 start
- * 对齐会滚 190 像素），后面按格子算的屏幕位置就全错了。
+ * 只是不替用户滚动。不带的话，Playwright 重试时会调 scrollIntoView，把卡里能滚的地方滚走，
+ * 后面按位置算的屏幕坐标就全错了。
  */
 export const WITHOUT_SCROLLING = { scroll: 'none' } as const;
 
@@ -111,10 +90,9 @@ function isMoving(locator: Locator): Promise<boolean> {
   );
 }
 
-function rectsOverlap(first: GridRect, second: GridRect): boolean {
-  const isApartHorizontally =
-    first.col + first.w <= second.col || second.col + second.w <= first.col;
-  const isApartVertically = first.row + first.h <= second.row || second.row + second.h <= first.row;
+function rectsOverlap(first: WorldRect, second: WorldRect): boolean {
+  const isApartHorizontally = first.x + first.w <= second.x || second.x + second.w <= first.x;
+  const isApartVertically = first.y + first.h <= second.y || second.y + second.h <= first.y;
   return !isApartHorizontally && !isApartVertically;
 }
 
@@ -151,6 +129,18 @@ export const CARD_GRID_NAMES = [
   'agent对话框',
   '目录树',
 ] as const;
+
+/** 模型里的位置跟期望的差不到一个多像素（拖动、右键算出来的位置跟着指针，指针坐标可能被取整）。 */
+export function expectRectNear(actual: WorldRect, expected: WorldRect): void {
+  const gaps = [
+    actual.x - expected.x,
+    actual.y - expected.y,
+    actual.w - expected.w,
+    actual.h - expected.h,
+  ].map((gap) => Math.abs(gap));
+  const isNear = gaps.every((gap) => gap < BOX_TOLERANCE_PX);
+  expect(isNear, `位置 ${JSON.stringify(actual)}，应该是 ${JSON.stringify(expected)}`).toBe(true);
+}
 
 /**
  * 端到端测试操作工作台的入口：打开测试构建的页面，经测试钩子读模型状态、摆卡片，
@@ -204,9 +194,10 @@ export class WorkbenchPage {
     return features;
   }
 
-  async createCard(cardTypeId: string, at?: { col: number; row: number }): Promise<CreatedCard> {
+  /** 用卡片类型建一张卡：给了 `at`（世界坐标）左上角就在那里，被占了在附近找空位；不给就在眼前找空位。 */
+  async createCard(cardTypeId: string, at?: { x: number; y: number }): Promise<CreatedCard> {
     const created = await this.page.evaluate(
-      ([type, cell]) => globalThis.openatelierTest?.createCard(type, cell),
+      ([type, point]) => globalThis.openatelierTest?.createCard(type, point),
       [cardTypeId, at] as const,
     );
     if (created === undefined) {
@@ -264,112 +255,49 @@ export class WorkbenchPage {
     return this.page.locator(`[data-tab-id="${tabId}"]`);
   }
 
-  /** 横向滚动的视口。 */
-  get viewport(): Locator {
-    return this.page.locator('[data-canvas-viewport]');
-  }
-
   // 不按名字找画布区：英文页面里它叫 Canvas
   private get areaElement(): Locator {
-    return this.page.locator('[role="region"]:has([data-canvas-viewport])');
+    return this.page.locator('[data-canvas-area]');
   }
 
-  // 三层都铺满画布区：普通卡那层跟着横向滚动，要扣掉滚动；固定卡那层不滚，第 0 列就是画布区最左边
-  private async screenGrid(layer: GridLayer = NORMAL_LAYER): Promise<ScreenGrid> {
+  /** 一格多大（像素）：插件给的格子按它换成像素，按此刻画布区的大小算。 */
+  async cellSize(): Promise<{ colPx: number; rowPx: number }> {
     const area = await this.areaBox();
-    const scrolled = layer === NORMAL_LAYER ? await this.scrollLeft() : 0;
     return {
-      originX: area.x + GRID_PAD - scrolled,
-      originY: area.y + GRID_PAD,
-      colPx: (area.width - GRID_PAD * 2) / VISIBLE_COLS,
-      rowPx: (area.height - GRID_PAD * 2) / GRID_ROWS,
+      colPx: (area.width - CARD_GAP) / VISIBLE_COLS,
+      rowPx: (area.height - CARD_GAP) / GRID_ROWS,
     };
   }
 
-  /** 一列多宽、一行多高（像素），按整个画布区算。 */
-  async cellSize(): Promise<{ colPx: number; rowPx: number }> {
-    const { colPx, rowPx } = await this.screenGrid();
-    return { colPx, rowPx };
+  /** 插件给的格子大小换成卡片的像素大小：每格一份，扣掉一个缝。 */
+  async pixelSizeOf(size: { w: number; h: number }): Promise<{ w: number; h: number }> {
+    const { colPx, rowPx } = await this.cellSize();
+    return { w: size.w * colPx - CARD_GAP, h: size.h * rowPx - CARD_GAP };
   }
 
-  /** 画布区里一格的中心（屏幕坐标），用来右键、拖放。 */
-  async cellCenter(cell: { col: number; row: number }): Promise<Point> {
-    return this.gridPoint({ col: cell.col + HALF_CELL, row: cell.row + HALF_CELL });
+  /** 界面上此刻的镜头：从世界层的 transform 换回来（模型里记的镜头停下 220 毫秒才写）。 */
+  camera(): Promise<Camera> {
+    return this.page.locator('[data-canvas-world]').evaluate((world, precision) => {
+      const matrix = new DOMMatrix(getComputedStyle(world).transform);
+      // 换回来有浮点误差（57 变成 56.99999999999999）：取到 1e-6；加 0 把 -0 变成 0
+      const round = (value: number): number => Math.round(value * precision) / precision + 0;
+      return { x: round(-matrix.e / matrix.a), y: round(-matrix.f / matrix.a), zoom: matrix.a };
+    }, CAMERA_PRECISION);
   }
 
-  /** 滚动画布里网格线交点的屏幕坐标：第 `col` 列左边那条竖线、第 `row` 行上边那条横线，可以是小数。 */
-  async gridPoint(line: { col: number; row: number }): Promise<Point> {
-    const grid = await this.screenGrid();
-    return { x: grid.originX + line.col * grid.colPx, y: grid.originY + line.row * grid.rowPx };
+  /** 把镜头挪到 `camera`，等界面跟过去。 */
+  async setCamera(camera: Camera): Promise<void> {
+    await this.dispatchCanvas('setCamera', { camera });
+    await expect.poll(() => this.camera()).toEqual(camera);
   }
 
-  /** 视口横向滚了多少像素。 */
-  scrollLeft(): Promise<number> {
-    return this.viewport.evaluate((element) => element.scrollLeft);
-  }
-
-  /** 等视口不再滚动（隔两帧滚动位置不变），返回停下时的滚动位置。 */
-  async settledScrollLeft(): Promise<number> {
-    const isStill = (): Promise<boolean> =>
-      this.viewport.evaluate(async (element) => {
-        const before = element.scrollLeft;
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        });
-        return element.scrollLeft === before;
-      });
-    await expect.poll(isStill, { message: '画布一直在滚' }).toBe(true);
-    return this.scrollLeft();
-  }
-
-  /**
-   * 从现在起由页面自己记下指针最后一次移动、视口第一次滚动的时刻，用来核对「拖到边缘要停留一会儿才滚」。
-   * 在测试进程里掐表不准：机器忙时浏览器和测试进程之间一来一回就能耗掉几百毫秒。
-   */
-  async recordEdgeScroll(): Promise<void> {
-    await this.viewport.evaluate((element) => {
-      const timing = { lastMoveAt: 0, firstScrollAt: 0 };
-      Reflect.set(globalThis, 'edgeScrollTiming', timing);
-      const recordMove = (): void => {
-        if (timing.firstScrollAt === 0) {
-          timing.lastMoveAt = performance.now();
-        }
-      };
-      window.addEventListener('pointermove', recordMove, true);
-      element.addEventListener(
-        'scroll',
-        () => {
-          timing.firstScrollAt = performance.now();
-          window.removeEventListener('pointermove', recordMove, true);
-        },
-        { once: true },
-      );
-    });
-  }
-
-  /** 等视口滚起来，返回从指针最后一次移动（停在边缘上）到第一次滚动隔了多少毫秒。 */
-  async edgeScrollDelay(): Promise<number> {
-    const readTiming = (): Promise<{ lastMoveAt: number; firstScrollAt: number }> =>
-      this.page.evaluate(() => {
-        const timing: unknown = Reflect.get(globalThis, 'edgeScrollTiming');
-        if (typeof timing !== 'object' || timing === null) {
-          throw new Error('还没开始记录');
-        }
-        return {
-          lastMoveAt: Number(Reflect.get(timing, 'lastMoveAt')),
-          firstScrollAt: Number(Reflect.get(timing, 'firstScrollAt')),
-        };
-      });
-    await expect.poll(async () => (await readTiming()).firstScrollAt).toBeGreaterThan(0);
-    const timing = await readTiming();
-    return timing.firstScrollAt - timing.lastMoveAt;
-  }
-
-  /** 像触控板横滑一样，直接把视口滚到某个位置。 */
-  async scrollTo(left: number): Promise<void> {
-    await this.viewport.evaluate((element, value) => {
-      element.scrollLeft = value;
-    }, left);
+  /** 世界里的一点此刻在屏幕上的哪儿（按界面上的镜头算）。 */
+  async screenPointOf(point: { x: number; y: number }): Promise<Point> {
+    const [area, camera] = await Promise.all([this.areaBox(), this.camera()]);
+    return {
+      x: area.x + (point.x - camera.x) * camera.zoom,
+      y: area.y + (point.y - camera.y) * camera.zoom,
+    };
   }
 
   /** 一张卡在模型里的样子。 */
@@ -381,22 +309,9 @@ export class WorkbenchPage {
     return card;
   }
 
-  /** 一张占网格的卡（普通或固定）在模型里的位置和大小。 */
-  async rectOf(cardId: string): Promise<GridRect> {
-    const card = await this.cardState(cardId);
-    if (card.status === 'floating') {
-      throw new Error(`卡片 ${cardId} 是悬浮的，位置按比例算，没有网格矩形`);
-    }
-    return card.rect;
-  }
-
-  /** 一张悬浮的卡在模型里占画布区的比例。 */
-  async floatBoxOf(cardId: string): Promise<FloatBox> {
-    const card = await this.cardState(cardId);
-    if (card.status !== 'floating') {
-      throw new Error(`卡片 ${cardId} 不是悬浮的，位置按网格算`);
-    }
-    return card.box;
+  /** 一张卡在世界里占的那一块。 */
+  async rectOf(cardId: string): Promise<WorldRect> {
+    return (await this.cardState(cardId)).rect;
   }
 
   /** 一张卡里各页签的 id，按页签条上的顺序。 */
@@ -411,25 +326,24 @@ export class WorkbenchPage {
   }
 
   /**
-   * 在滚动画布的给定位置摆一张普通卡：先用测试钩子建卡（不给落点，它自己找空位，不挤任何卡），
-   * 再用缩放命令把它放到位，等界面画出来、页签的内容建好。缩放命令压住谁就把谁挤开，
-   * 所以依次摆的几张卡目标位置要互不重叠，前面摆好的卡才不会被挤走。
+   * 在世界里的给定位置摆一张卡：先用测试钩子建卡（它自己找空位），再用 moveCard 把它放到位，
+   * 等界面画出来、页签的内容建好。只动这一张，叠在别的卡上也行。
    */
-  async placeCard(cardTypeId: string, rect: GridRect): Promise<CreatedCard> {
+  async placeCard(cardTypeId: string, rect: WorldRect): Promise<CreatedCard> {
     const card = await this.createCard(cardTypeId);
-    await this.dispatchCanvas('resizeCard', { cardId: card.cardId, rect });
+    await this.dispatchCanvas('moveCard', { cardId: card.cardId, rect });
     await this.expectCardAt(card.cardId, rect);
     await this.expectTabSettled(card.tabId);
     return card;
   }
 
   /**
-   * 在离眼前很远的地方摆一张卡（眼前这一屏左右半屏以外）：画布不画它（需求 0023），所以只等模型里摆好、
+   * 在离眼前很远的地方摆一张卡（视口四周外扩 1/4 屏以外）：画布不画它（需求 0023），所以只等模型里摆好、
    * 页签的内容建好，不等它出现在页面上。
    */
-  async placeFarCard(cardTypeId: string, rect: GridRect): Promise<CreatedCard> {
+  async placeFarCard(cardTypeId: string, rect: WorldRect): Promise<CreatedCard> {
     const card = await this.createCard(cardTypeId);
-    await this.dispatchCanvas('resizeCard', { cardId: card.cardId, rect });
+    await this.dispatchCanvas('moveCard', { cardId: card.cardId, rect });
     await expect.poll(() => this.rectOf(card.cardId)).toEqual(rect);
     await expect(this.card(card.cardId)).toHaveCount(0);
     await this.expectTabSettled(card.tabId);
@@ -559,7 +473,7 @@ export class WorkbenchPage {
   }
 
   /**
-   * 卡窄了、标题栏放不下时收进「⋯」的按钮（放大、新增页签、固定、悬浮，见需求 0003）：
+   * 卡窄了、标题栏放不下时收进「⋯」的按钮（放大、新增页签，见需求 0003）：
    * 打开「⋯」，返回菜单里的那一项。`moreLabel` 是「⋯」按钮在当前语言下的名字。
    */
   async foldedCardButton(cardId: string, name: string, moreLabel = MORE_ACTIONS): Promise<Locator> {
@@ -572,64 +486,9 @@ export class WorkbenchPage {
     return this.header(cardId).locator('[class*="_dirtyDot_"]');
   }
 
-  /** 拖动时的落点预览框；放不下时它带着 `data-blocked="true"`。 */
+  /** 页签拖到空处要变成新卡时的落点虚线框。 */
   get dropPreview(): Locator {
     return this.areaElement.locator('[data-drop-preview]');
-  }
-
-  /** 一张卡上的合并高亮：指针在它中间停 0.15 秒后出现，再停 0.35 秒变成 `ready`。 */
-  mergeOverlay(cardId: string): Locator {
-    return this.card(cardId).locator('[data-merge-target]');
-  }
-
-  /** 等一张卡的合并高亮亮满（停够了，松手就并进去）。 */
-  async expectMergeReady(cardId: string): Promise<void> {
-    await expect(this.mergeOverlay(cardId)).toHaveAttribute('data-merge-target', 'ready');
-  }
-
-  /**
-   * 一张卡上横向的一点：`fromEdge` 是从哪边量，`depth` 是占卡宽的比例（0.3～0.7 在合并区里）；
-   * 竖直方向取卡的正中。
-   */
-  async pointInCard(
-    cardId: string,
-    place: { readonly fromEdge: 'left' | 'right'; readonly depth: number },
-  ): Promise<Point> {
-    const box = await this.boxOf(this.card(cardId));
-    const offset = place.depth * box.width;
-    return {
-      x: place.fromEdge === 'right' ? box.x + box.width - offset : box.x + offset,
-      y: box.y + box.height / 2,
-    };
-  }
-
-  /**
-   * 一张卡某道缝里、往卡这边 2 像素的一点（卡此刻在屏幕上的位置）：竖缝在标题栏那一高，横缝在卡左右的正中。
-   * 缝在卡框外半个间距处，两张挨着的卡的缝是同一条。
-   */
-  async seamPoint(cardId: string, side: 'left' | 'right' | 'top' | 'bottom'): Promise<Point> {
-    const box = await this.boxOf(this.card(cardId));
-    const header = await this.boxOf(this.header(cardId));
-    const halfGap = CARD_GAP / 2;
-    const headerY = header.y + header.height / 2;
-    const middleX = box.x + box.width / 2;
-    const points = {
-      left: { x: box.x - halfGap + INTO_SEAM_PX, y: headerY },
-      right: { x: box.x + box.width + halfGap - INTO_SEAM_PX, y: headerY },
-      top: { x: middleX, y: box.y - halfGap + INTO_SEAM_PX },
-      bottom: { x: middleX, y: box.y + box.height + halfGap - INTO_SEAM_PX },
-    };
-    return points[side];
-  }
-
-  /** 正对着的那道缝亮成的一整条；`data-active-seam` 是「卡 id:哪一边」。 */
-  get activeSeam(): Locator {
-    return this.areaElement.locator('[data-active-seam]');
-  }
-
-  /** 合并时指针上方的圈和提示：没走满是 `pending`，走满是 `ready`。 */
-  get mergeBadge(): Locator {
-    return this.page.locator('[data-merge-badge]');
   }
 
   /** 拖动、缩放时浮现的网格点。 */
@@ -670,51 +529,29 @@ export class WorkbenchPage {
   async grabPoint(cardId: string): Promise<Point> {
     const strip = await this.boxOf(this.page.locator(`[data-tab-strip="${cardId}"]`));
     const header = await this.boxOf(this.header(cardId));
-    return { x: strip.x + strip.width + GRID_PAD, y: header.y + header.height / 2 };
+    return { x: strip.x + strip.width + GRAB_PAST_STRIP_PX, y: header.y + header.height / 2 };
   }
 
-  /** 拖一张卡的标题栏，整体挪动若干列、若干行后松手。 */
-  async dragCardBy(cardId: string, offset: { cols: number; rows: number }): Promise<void> {
+  /** 拖一张卡的标题栏，整体挪动 `offset`（屏幕像素）后松手。 */
+  async dragCardBy(cardId: string, offset: { x: number; y: number }): Promise<void> {
     const from = await this.grabPoint(cardId);
-    const { colPx, rowPx } = await this.cellSize();
-    await this.drag(from, { x: from.x + offset.cols * colPx, y: from.y + offset.rows * rowPx });
+    await this.drag(from, { x: from.x + offset.x, y: from.y + offset.y });
   }
 
-  /**
-   * 把一张卡整张并进另一张卡：按住标题栏，一步落到目标卡的标题栏上再松手。
-   * 只是顺带用到合并的用例用它，不经过中间的插入预览；合并本身的手感由专门的用例一点点拖着验。
-   */
-  async mergeCardInto(sourceCardId: string, targetCardId: string): Promise<void> {
-    const from = await this.grabPoint(sourceCardId);
-    await this.dragIntoMergeZone(from, targetCardId);
-  }
-
-  /** 把一个页签并进另一张卡：按住页签，落到那张卡的合并区，等它亮满再松手。 */
+  /** 把一个页签插进另一张卡：按住页签，落到那张卡标题栏里页签条右边的空白上再松手。 */
   async mergeTabInto(tabId: string, targetCardId: string): Promise<void> {
     const from = await this.centerOf(this.tabButton(tabId));
-    await this.dragIntoMergeZone(from, targetCardId);
+    const to = await this.grabPoint(targetCardId);
+    await this.liftAndMoveTo(from, to);
+    await this.mouse.up();
   }
 
-  /**
-   * 在 `from` 按下、挪一点点把东西拿起来，再一步挪到 `to`，不松手。中间不经过别的卡和缝：分好几步挪时，
-   * 机器忙的话两步之间会超过「停住」的 90 毫秒，路过的缝就当成停下了，让出空位并占住（需求 0014），
-   * 最后亮的就不是要测的那道缝。测的是落在哪，不是怎么挪过去的。
-   */
+  /** 在 `from` 按下、挪一点点把东西拿起来，再一步挪到 `to`，不松手。测的是落在哪，不是怎么挪过去的。 */
   async liftAndMoveTo(from: Point, to: Point): Promise<void> {
     await this.mouse.move(from.x, from.y);
     await this.mouse.down();
     await this.mouse.move(from.x + DRAG_START_PX, from.y);
     await this.mouse.move(to.x, to.y);
-  }
-
-  /** 从 `from` 拖到目标卡左右的正中（合并区），等整张卡亮满了才松手。 */
-  private async dragIntoMergeZone(from: Point, targetCardId: string): Promise<void> {
-    const box = await this.boxOf(this.card(targetCardId));
-    const fromEdge = from.x < box.x ? 'left' : 'right';
-    const to = await this.pointInCard(targetCardId, { fromEdge, depth: MERGE_DEPTH });
-    await this.liftAndMoveTo(from, to);
-    await this.expectMergeReady(targetCardId);
-    await this.mouse.up();
   }
 
   /** 一个元素的中心。 */
@@ -728,25 +565,14 @@ export class WorkbenchPage {
     return this.card(cardId).locator(`[data-edge="${edge}"]`);
   }
 
-  /** 网格矩形对应的卡框在屏幕上的位置（扣掉卡片之间的间距）；`layer` 是卡在哪一层。 */
-  async screenBoxOf(rect: GridRect, layer: GridLayer = NORMAL_LAYER): Promise<Box> {
-    const grid = await this.screenGrid(layer);
+  /** 世界里的一块此刻画在屏幕上的哪儿（按界面上的镜头算）。 */
+  async screenBoxOf(rect: WorldRect): Promise<Box> {
+    const [area, camera] = await Promise.all([this.areaBox(), this.camera()]);
     return {
-      x: grid.originX + rect.col * grid.colPx + CARD_GAP / 2,
-      y: grid.originY + rect.row * grid.rowPx + CARD_GAP / 2,
-      width: rect.w * grid.colPx - CARD_GAP,
-      height: rect.h * grid.rowPx - CARD_GAP,
-    };
-  }
-
-  /** 悬浮卡的比例对应的卡框在屏幕上的位置：按画布区的大小换算，不吸附格子、不扣间距。 */
-  async floatScreenBox(box: FloatBox): Promise<Box> {
-    const area = await this.areaBox();
-    return {
-      x: area.x + box.left * area.width,
-      y: area.y + box.top * area.height,
-      width: box.width * area.width,
-      height: box.height * area.height,
+      x: area.x + (rect.x - camera.x) * camera.zoom,
+      y: area.y + (rect.y - camera.y) * camera.zoom,
+      width: rect.w * camera.zoom,
+      height: rect.h * camera.zoom,
     };
   }
 
@@ -775,13 +601,9 @@ export class WorkbenchPage {
     }).toPass({ timeout: 3000 });
   }
 
-  /** 等一张卡在界面上摆到网格矩形 `rect` 的位置；`layer` 是卡在哪一层。 */
-  async expectCardAt(
-    cardId: string,
-    rect: GridRect,
-    layer: GridLayer = NORMAL_LAYER,
-  ): Promise<void> {
-    await this.expectBox(this.card(cardId), () => this.screenBoxOf(rect, layer));
+  /** 等一张卡在界面上摆到世界里 `rect` 那一块。 */
+  async expectCardAt(cardId: string, rect: WorldRect): Promise<void> {
+    await this.expectBox(this.card(cardId), () => this.screenBoxOf(rect));
   }
 
   /** 屏幕上这一点露在最上面的是哪张卡；没有卡时是 `null`。 */
@@ -864,10 +686,10 @@ export class WorkbenchPage {
     }, cardId);
   }
 
-  /** 在滚动画布的一格上点右键「新增卡片」，返回新的空白卡的 id。 */
-  async createBlankCardByRightClick(cell: { col: number; row: number }): Promise<string> {
+  /** 在世界里的一点上点右键「新增卡片」，返回新的空白卡的 id。 */
+  async createBlankCardByRightClick(at: { x: number; y: number }): Promise<string> {
     const before = new Set((await this.canvas()).cards.map((card) => card.id));
-    const point = await this.cellCenter(cell);
+    const point = await this.screenPointOf(at);
     await this.mouse.click(point.x, point.y, { button: 'right' });
     await this.menu.getByRole('menuitem', { name: NEW_CARD, exact: true }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await this.canvas()).cards.length).toBe(before.size + 1);
@@ -878,29 +700,24 @@ export class WorkbenchPage {
     return created.id;
   }
 
-  /** 在滚动画布的一格上点右键「新增卡片」，再在空白卡的宫格里选一种，返回新卡的 id。 */
+  /** 在世界里的一点上点右键「新增卡片」，再在空白卡的宫格里选一种，返回新卡的 id。 */
   async createCardByRightClick(
-    cell: { col: number; row: number },
+    at: { x: number; y: number },
     cardTypeName: string,
   ): Promise<string> {
-    const cardId = await this.createBlankCardByRightClick(cell);
+    const cardId = await this.createBlankCardByRightClick(at);
     await this.chooseCardType(cardId, cardTypeName);
     return cardId;
   }
 
   /**
-   * 检查同一层的卡都不重叠：模型里普通卡之间、固定卡之间两两不重叠，界面上画出来的卡框也不重叠
-   * （卡框可能还在过渡动画里，等它停下）。滚出去没画的卡没有卡框，只查模型（需求 0023）。
-   * 不同层的卡、悬浮的卡本来就可以叠在一起，不查。
+   * 检查卡都不重叠（自动摆的新卡永远不叠，需求 0186）：模型里两两不重叠，界面上画出来的卡框也不重叠。
+   * 离眼前远、没画的卡没有卡框，只查模型（需求 0023）。
    */
   async expectNoOverlap(): Promise<void> {
     const { cards } = await this.canvas();
-    const gridCards = cards.flatMap((card) => (card.status === 'floating' ? [] : [card]));
-    const pairs = gridCards.flatMap((first, index) =>
-      gridCards
-        .slice(index + 1)
-        .filter((second) => first.status === second.status)
-        .map((second) => ({ first, second })),
+    const pairs = cards.flatMap((first, index) =>
+      cards.slice(index + 1).map((second) => ({ first, second })),
     );
     for (const { first, second } of pairs) {
       expect(rectsOverlap(first.rect, second.rect), `${first.id} 和 ${second.id} 重叠了`).toBe(
@@ -908,7 +725,7 @@ export class WorkbenchPage {
       );
     }
     await expect(async () => {
-      const frames = await this.cardFramesOf(gridCards.map((card) => card.id));
+      const frames = await this.cardFramesOf(cards.map((card) => card.id));
       for (const { first, second } of pairs) {
         const firstFrame = frames.get(first.id);
         const secondFrame = frames.get(second.id);

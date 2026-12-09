@@ -35,6 +35,7 @@ import {
   liveLocale,
   type LiveValue,
 } from './live-settings.ts';
+import { installFrameMeter } from './frame-meter.ts';
 import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
 import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
@@ -187,6 +188,9 @@ async function start(): Promise<void> {
     });
   }
   installFullScreen(root, fullScreen.keyboard);
+  if (import.meta.env.DEV) {
+    installFrameMeter(() => locale.get());
+  }
   const container = document.querySelector('#root');
   if (container === null) {
     throw new Error('页面里没有 #root');

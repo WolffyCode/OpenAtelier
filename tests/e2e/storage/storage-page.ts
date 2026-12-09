@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestStorageHook } from '@openatelier/testkit';
-import { CARDS, WorkbenchPage, type GridRect } from '../canvas-shell/workbench-page.ts';
+import { CARDS, WorkbenchPage, type WorldRect } from '../canvas-shell/workbench-page.ts';
 
 /** 存储里此刻的原始内容，连同隔离表。 */
 type StorageDump = Awaited<ReturnType<TestStorageHook['dump']>>;
@@ -18,7 +18,7 @@ type FailureKind = Parameters<TestStorageHook['failWrites']>[0];
 export const EDITING: PersistenceStatus = { mode: 'editing', problem: null };
 
 // 跟 client-core 的 WORKBENCH_DATABASE 一样：编辑的页面写完也在同名的 BroadcastChannel 上广播
-const DATABASE_NAME = 'openatelier-workbench';
+const DATABASE_NAME = 'openatelier-canvas';
 // 写不进去时暂存改动的 sessionStorage 键：数据库名加 `:unsaved`（apps/web 的 indexed-db-storage.ts）
 const STASH_KEY = `${DATABASE_NAME}:unsaved`;
 const BROADCAST_BARRIER = 'openatelier-e2e/barrier';
@@ -28,6 +28,8 @@ const FIXTURE_PERSISTED_VERSION = 1;
 // 种进存储的 meta 用的写入权编号：比页面拿到编辑权后的编号（至少是 1）小，
 // 种完到刷新之间旧页面万一还要写，核对编号就写不进去，种好的数据不会被它盖掉
 const SEED_EPOCH = 0;
+// 镜头在世界原点、100% 缩放（跟 client-core 的 HOME_CAMERA 一样）
+const HOME_CAMERA = { x: 0, y: 0, zoom: 1 };
 // 没有 requestIdleCallback 的浏览器（WebKit）里，页面过这么久做空闲时的事（apps/web 的 browser-platform.ts）
 const IDLE_FALLBACK_MS = 1000;
 
@@ -72,15 +74,17 @@ export function contentTab(id: string, component: string): SeedTab {
   return { id, kind: 'content', component, params: {} };
 }
 
-/** 一张普通卡；不给当前页签就是第一个。 */
-export function normalCard(card: {
+/** 一张卡；不给当前页签就是第一个，不给叠放的层就是最底下那层。 */
+export function seedCard(card: {
   readonly id: string;
-  readonly rect: GridRect;
+  readonly rect: WorldRect;
+  readonly z?: number;
   readonly tabs: readonly SeedTab[];
   readonly activeTabId?: string;
 }): Readonly<Record<string, unknown>> {
   const activeTabId = card.activeTabId ?? card.tabs[0]?.id;
-  return { id: card.id, status: 'normal', rect: card.rect, tabs: card.tabs, activeTabId };
+  const z = card.z ?? 0;
+  return { id: card.id, rect: card.rect, z, tabs: card.tabs, activeTabId };
 }
 
 /** 一条画布记录；卡片原样放进去，可以是坏的。 */
@@ -94,8 +98,9 @@ export function canvasRecord(canvas: {
     id: canvas.id,
     name: canvas.name,
     icon: canvas.icon ?? 'code',
-    scrollCol: 0,
+    camera: HOME_CAMERA,
     cards: canvas.cards,
+    groupCards: {},
   };
 }
 

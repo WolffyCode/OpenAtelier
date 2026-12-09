@@ -36,7 +36,7 @@ test('两个 host：停用 B 只挡 B；启用后原卡订阅续上（场景 9�
   await attachHost(page, hostA);
   await attachHost(page, hostB);
   const first = await placeCounter(workbench, hostA, 0);
-  const second = await placeCounter(workbench, hostB, 10);
+  const second = await placeCounter(workbench, hostB, 400);
   const countA = first.card.getByRole('status', { name: '后台计数' });
   const countB = second.card.getByRole('status', { name: '后台计数' });
   await expect(countA).toHaveText('0');

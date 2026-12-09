@@ -105,8 +105,8 @@ export const canvasEnvelopeSchema = z.object({
   icon: z.string().min(1),
   camera: cameraSchema,
   cards: z.array(z.unknown()),
-  // 读法见修复：读不出来就当都没固定过
-  groupCards: z.unknown(),
+  // 读法见修复：缺了、读不出来都当没固定过，不连累整张画布
+  groupCards: z.unknown().optional(),
 });
 
 /** 页签内容记录的 schema；`state` 再按组件自己的 `persisted` 校验。 */

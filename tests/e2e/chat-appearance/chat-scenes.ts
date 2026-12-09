@@ -31,7 +31,7 @@ export const FONT_SIZE_EXTREMES = [
 ] as const;
 
 const TREE = 'openatelier.agent-tree/tree';
-const TREE_SIZE = { w: 6, h: 18 };
+const TREE_SIZE = { w: 6, h: 16 };
 const PLACE_PICKER = '在哪台电脑的哪个目录';
 const AGENT_PICKER = '模型和强度';
 const ATTACH = '附件';

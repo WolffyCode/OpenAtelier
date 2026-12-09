@@ -96,7 +96,7 @@ describe('存储的提示条', () => {
     await editor.dispose();
   });
 
-  test('升级被别的页面挡住：提示关掉其他页面再刷新，带「刷新」按钮', async () => {
+  test('删库被别的页面挡住：提示关掉其他页面再刷新，带「刷新」按钮', async () => {
     const memory = createMemoryPage();
     const runtime = await startOn({ ...memory.platform, storage: { status: 'blocked' } });
     await renderWorkbench({ runtime });
