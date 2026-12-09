@@ -1,15 +1,24 @@
 import {
   canvasViewOf,
+  cardIdsInView,
+  cardIdsWanted,
+  isSameIds,
+  mountNextWaiting,
+  nextUnmountAt,
+  NO_DRAWN_CARDS,
+  SETTLE_AFTER_ZOOM_MS,
+  settleDrawnCards,
+  unmountLongParked,
   type AreaSize,
   type Camera,
   type CanvasHandle,
   type CardState,
+  type DrawnCards,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import type { CanvasId, CardId } from '@openatelier/sdk';
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { worldTransformOf, type CameraStore } from './camera-store.ts';
-import { cardIdsInView, cardIdsToDraw, isSameIds } from './visible-cards.ts';
 
 // 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
 export const CAMERA_SETTLE_MS = 220;
@@ -155,25 +164,88 @@ interface DrawnCardsInput {
   readonly kept: ReadonlySet<CardId>;
 }
 
+// 镜头动了的结算：没有要马上挂的
+const NOTHING: ReadonlySet<CardId> = new Set();
+
+/** 挂卡的节拍：结算出来的交给 React；排队的每帧挂一张，藏着的到点卸掉。 */
+interface DrawnCardsPacer {
+  readonly current: () => DrawnCards;
+  readonly commit: (next: DrawnCards) => void;
+  readonly stop: () => void;
+}
+
+function createDrawnCardsPacer(
+  drawnRef: { current: DrawnCards },
+  setDrawn: (next: DrawnCards) => void,
+): DrawnCardsPacer {
+  let unmountTimer = 0;
+  let mountFrame = 0;
+  const commit = (next: DrawnCards): void => {
+    if (next !== drawnRef.current) {
+      drawnRef.current = next;
+      setDrawn(next);
+    }
+    if (mountFrame === 0 && next.waiting.length > 0) {
+      mountFrame = requestAnimationFrame(() => {
+        mountFrame = 0;
+        commit(mountNextWaiting(drawnRef.current));
+      });
+    }
+    clearTimeout(unmountTimer);
+    const unmountAt = nextUnmountAt(next);
+    if (unmountAt !== undefined) {
+      unmountTimer = window.setTimeout(
+        () => commit(unmountLongParked(drawnRef.current, Date.now())),
+        unmountAt - Date.now(),
+      );
+    }
+  };
+  return {
+    current: () => drawnRef.current,
+    commit,
+    stop: () => {
+      clearTimeout(unmountTimer);
+      cancelAnimationFrame(mountFrame);
+    },
+  };
+}
+
 /**
- * 要画出来的卡（需求 0186，0023 的二维版）：镜头一动就算一遍，跟上一次一样就不重画；顺带告诉运行时哪些卡露在视口里
- * （暂停、恢复页签的模型），镜头停下后报一次镜头和画布区大小（新开的卡在眼前找空位）。
+ * 挂哪些卡（需求 0186、0193，规则在 client-core 的 `layout/culling.ts`）：平移时马上结算，镜头带进来的卡每帧挂一张；
+ * 缩放过程中不动，停下 {@link SETTLE_AFTER_ZOOM_MS} 再结算；卡片本身变了（新开、关掉、选中、拖起来），新来的和一直要画的马上挂。
+ * 离开的卡先藏着，藏够 30 秒才卸。露在视口里的卡镜头一动就报给运行时（暂停、恢复页签的模型），
+ * 镜头停下后再报一次镜头和画布区大小（新开的卡在眼前找空位）。
  */
-export function useDrawnCards(input: DrawnCardsInput): ReadonlySet<CardId> {
+export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
   const { runtime, canvasId, cards, camera, areaSize, kept } = input;
-  const [drawn, setDrawn] = useState<ReadonlySet<CardId>>(() => new Set());
+  const [drawn, setDrawn] = useState<DrawnCards>(NO_DRAWN_CARDS);
+  // 定时器和帧回调里要读最新的一份，不能等 React 重画；画布的卡变了、effect 重来时也接着用
+  const drawnRef = useRef<DrawnCards>(NO_DRAWN_CARDS);
+  // 上一次结算时画布上有哪些卡：卡片变了以后，只有新来的马上挂（第一次画时是 undefined：全部马上挂）
+  const knownIdsRef = useRef<ReadonlySet<CardId> | undefined>(undefined);
   useLayoutEffect(() => {
-    let lastDrawn: CardId[] = [];
+    const pacer = createDrawnCardsPacer(drawnRef, setDrawn);
+    // 画布区第一次量出大小之前（刚挂上、切画布回来时是 0 × 0）什么都看不见：量出来以后才算第一次画，全部马上挂
+    const isMeasured = areaSize.width > 0 && areaSize.height > 0;
+    const known = isMeasured ? knownIdsRef.current : undefined;
+    const arrived = cards.filter((card) => known === undefined || !known.has(card.id));
+    if (isMeasured) {
+      knownIdsRef.current = new Set(cards.map((card) => card.id));
+    }
+    // 卡片本身变了：新来的和一直要画的马上挂，别的照旧每帧一张；缩放到一半时画布模型变了也不一下挂一片
+    const mountNow = new Set([...kept, ...arrived.map((card) => card.id)]);
     let lastInView: CardId[] | undefined;
+    let lastZoom = camera.get().zoom;
     let reportTimer = 0;
-    const update = (current: Camera): void => {
-      const { viewport } = canvasViewOf(current, areaSize);
-      const nextDrawn = cardIdsToDraw(cards, viewport, kept);
-      if (!isSameIds(nextDrawn, lastDrawn)) {
-        lastDrawn = nextDrawn;
-        setDrawn(new Set(nextDrawn));
-      }
-      const inView = cardIdsInView(cards, viewport);
+    let settleTimer = 0;
+    const settle = (current: Camera, immediate: ReadonlySet<CardId>): void => {
+      const wanted = cardIdsWanted(cards, canvasViewOf(current, areaSize).viewport, kept);
+      pacer.commit(
+        settleDrawnCards(pacer.current(), wanted, { now: Date.now(), mountNow: immediate }),
+      );
+    };
+    const reportInView = (current: Camera): void => {
+      const inView = cardIdsInView(cards, canvasViewOf(current, areaSize).viewport);
       if (lastInView === undefined || !isSameIds(inView, lastInView)) {
         lastInView = inView;
         runtime.setVisibleCards(canvasId, inView);
@@ -181,15 +253,26 @@ export function useDrawnCards(input: DrawnCardsInput): ReadonlySet<CardId> {
     };
     const report = (): void =>
       runtime.setViewport(canvasId, { camera: camera.get(), area: areaSize });
-    update(camera.get());
+    settle(camera.get(), mountNow);
+    reportInView(camera.get());
     report();
     const unsubscribe = camera.subscribe((current) => {
-      update(current);
+      reportInView(current);
+      const isZooming = current.zoom !== lastZoom;
+      lastZoom = current.zoom;
+      clearTimeout(settleTimer);
+      if (isZooming) {
+        settleTimer = window.setTimeout(() => settle(camera.get(), NOTHING), SETTLE_AFTER_ZOOM_MS);
+      } else {
+        settle(current, NOTHING);
+      }
       clearTimeout(reportTimer);
       reportTimer = window.setTimeout(report, CAMERA_SETTLE_MS);
     });
     return () => {
       clearTimeout(reportTimer);
+      clearTimeout(settleTimer);
+      pacer.stop();
       unsubscribe();
     };
   }, [runtime, canvasId, cards, camera, areaSize, kept]);

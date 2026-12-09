@@ -75,6 +75,12 @@
 .card[data-hidden='true'] {
   visibility: hidden;
 }
+/* 离开眼前、还没卸掉的卡（需求 0193）：不画，编辑器、终端的实例和状态都在，回来不用重挂。不用 display: none：
+   终端会量出 0 × 0、fit 出 0 行 0 列（设计第 3.10 节第 3 条） */
+.card[data-parked='true'] {
+  visibility: hidden;
+  content-visibility: hidden;
+}
 .header {
   height: calc(var(--oa-row) + 8px);
   flex: none;

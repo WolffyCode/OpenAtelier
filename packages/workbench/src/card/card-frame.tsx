@@ -54,6 +54,8 @@ export interface CardLayout {
   /** 放大着时铺满画布区：此刻的镜头和画布区大小。 */
   readonly maximized: { readonly camera: Camera; readonly area: AreaSize } | undefined;
   readonly isHidden: boolean;
+  /** 离开了眼前、还没卸掉：不画，实例和状态都在（需求 0193）。 */
+  readonly isParked: boolean;
   /** 有卡在放大时谁都不能拖、不能缩放。 */
   readonly isMovable: boolean;
   readonly isResizable: boolean;
@@ -178,6 +180,7 @@ function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolea
     before.maximized === after.maximized &&
     before.isMaximized === after.isMaximized &&
     before.isHidden === after.isHidden &&
+    before.isParked === after.isParked &&
     before.isMovable === after.isMovable &&
     before.isResizable === after.isResizable
   );
@@ -299,6 +302,7 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
       data-merge-target={isMergeTarget}
       data-maximized={layout.isMaximized}
       data-hidden={layout.isHidden}
+      data-parked={layout.isParked}
       data-movable={layout.isMovable}
       {...gestures}
     >
