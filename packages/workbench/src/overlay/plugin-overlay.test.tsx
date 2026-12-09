@@ -109,7 +109,7 @@ describe('插件弹层的界面', () => {
 
   test('按 Esc 关掉、兑现成 null；焦点回到打开之前的地方', async () => {
     const rendered = await renderWorkbench();
-    const cardId = await placeCard(rendered.runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const cardId = await placeCard(rendered.runtime, { x: 12, y: 12, w: 168, h: 228 });
     cardElement(cardId).focus();
     rendered.runtime.overlays.register(askOverlay);
     const pending = rendered.runtime.overlays.open(askOverlay, {});
@@ -135,7 +135,7 @@ describe('插件弹层的界面', () => {
 
   test('放大着卡时：关弹层的 Esc 和视图处理了的 Esc 都不拿去还原放大的卡', async () => {
     const rendered = await renderWorkbench();
-    const cardId = await placeCard(rendered.runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const cardId = await placeCard(rendered.runtime, { x: 12, y: 12, w: 168, h: 228 });
     const canvas = activeCanvasOf(rendered.runtime);
     await canvas.dispatch('maximizeCard', { cardId });
     rendered.runtime.overlays.register(askOverlay);
@@ -167,7 +167,7 @@ describe('插件弹层的界面', () => {
 
   test('弹层的模型交回结果关掉时，焦点同样回到原处', async () => {
     const rendered = await renderWorkbench();
-    const cardId = await placeCard(rendered.runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const cardId = await placeCard(rendered.runtime, { x: 12, y: 12, w: 168, h: 228 });
     cardElement(cardId).focus();
     rendered.runtime.overlays.register(askOverlay);
     const pending = rendered.runtime.overlays.open(askOverlay, {});
@@ -178,7 +178,7 @@ describe('插件弹层的界面', () => {
 
   test('弹层声明的快捷键开着时归它；它没声明的外壳的键截下、不做事（需求 0045）', async () => {
     const rendered = await renderWorkbench();
-    const cardId = await placeCard(rendered.runtime, { col: 0, row: 0, w: 6, h: 6 });
+    const cardId = await placeCard(rendered.runtime, { x: 12, y: 12, w: 168, h: 228 });
     cardElement(cardId).focus();
     const canvas = activeCanvasOf(rendered.runtime);
     rendered.runtime.overlays.register(askOverlay);

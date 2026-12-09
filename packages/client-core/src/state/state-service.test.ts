@@ -407,8 +407,7 @@ async function openModelCard(window: Window): Promise<Context> {
   }
   const created = await window.runtime.createBlankCard({
     canvasId,
-    at: { col: 0, row: 0 },
-    viewCol: 0,
+    at: { x: 0, y: 0 },
   });
   await window.runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId: COMPONENT });
   const model = window.models[0];

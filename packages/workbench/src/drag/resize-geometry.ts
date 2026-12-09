@@ -1,8 +1,6 @@
-import type { ResizeEdge } from '@openatelier/client-core';
-import type { PixelRect } from '../canvas/grid-geometry.ts';
+import type { ResizeEdge, WorldRect } from '@openatelier/client-core';
 
-// 缩放的纯几何：拖动中按像素算，所以卡片的边跟着指针走、不是一格一格跳。
-// 单位由调用方定：占网格的卡传像素，悬浮的卡也传像素，只有能伸到的范围不一样。
+// 缩放的纯几何：拖动中按世界坐标算，卡片的边跟着指针走（需求 0186）。
 
 /** 一块矩形的四条边。 */
 export interface EdgeBox {
@@ -13,68 +11,43 @@ export interface EdgeBox {
 }
 
 /** 一块矩形的大小。 */
-export interface BoxSize {
+interface BoxSize {
   readonly width: number;
   readonly height: number;
 }
 
-/** 缩放能到哪：四条边最远伸到 `bounds`，再小不小于 `minimum`。 */
-export interface ResizeLimits {
-  readonly bounds: EdgeBox;
-  readonly minimum: BoxSize;
-}
-
-/** 缩放一步：原来的四条边、拖的是哪条边或哪个角、指针在哪（跟 `origin` 同一个坐标系）。 */
+/**
+ * 缩放一步：原来的四条边、拖的是哪条边或哪个角、指针在哪（跟 `origin` 同一个坐标系），不小于多大。
+ * 无限画布上四个方向都伸得到，只有最小尺寸（需求 0186）。
+ */
 export interface ResizeStep {
   readonly origin: EdgeBox;
   readonly edge: ResizeEdge;
   readonly pointer: { readonly x: number; readonly y: number };
-  readonly limits: ResizeLimits;
-}
-
-interface ScaleRange {
-  /** 四个方向各能伸多远（从不动的那个角量起）。 */
-  readonly room: BoxSize;
   readonly minimum: BoxSize;
-}
-
-function clampBetween(value: number, lower: number, upper: number): number {
-  // 上限比下限还小时取下限：宁可停在最小尺寸，也不让卡片比最小尺寸还小
-  return Math.max(lower, Math.min(upper, value));
 }
 
 function sizeOf(box: EdgeBox): BoxSize {
   return { width: box.right - box.left, height: box.bottom - box.top };
 }
 
-/** 四条边各自跟着指针走：只动被拖的那条，另一条对边不动。 */
-function sideEdges({ origin, edge, pointer, limits }: ResizeStep): EdgeBox {
-  const { bounds, minimum } = limits;
+/** 四条边各自跟着指针走：只动被拖的那条，另一条对边不动；不越过对边减去最小尺寸。 */
+function sideEdges({ origin, edge, pointer, minimum }: ResizeStep): EdgeBox {
   return {
-    left: edge.includes('w')
-      ? clampBetween(pointer.x, bounds.left, origin.right - minimum.width)
-      : origin.left,
-    right: edge.includes('e')
-      ? clampBetween(pointer.x, origin.left + minimum.width, bounds.right)
-      : origin.right,
-    top: edge.includes('n')
-      ? clampBetween(pointer.y, bounds.top, origin.bottom - minimum.height)
-      : origin.top,
-    bottom: edge.includes('s')
-      ? clampBetween(pointer.y, origin.top + minimum.height, bounds.bottom)
-      : origin.bottom,
+    left: edge.includes('w') ? Math.min(pointer.x, origin.right - minimum.width) : origin.left,
+    right: edge.includes('e') ? Math.max(pointer.x, origin.left + minimum.width) : origin.right,
+    top: edge.includes('n') ? Math.min(pointer.y, origin.bottom - minimum.height) : origin.top,
+    bottom: edge.includes('s') ? Math.max(pointer.y, origin.top + minimum.height) : origin.bottom,
   };
 }
 
-// 保持长宽比时只有一个自由度：把指针想要的大小投影到原来长宽比那条对角线上
-function scaleAlongDiagonal(origin: BoxSize, wanted: BoxSize, range: ScaleRange): number {
-  const { room, minimum } = range;
+// 保持长宽比时只有一个自由度：把指针想要的大小投影到原来长宽比那条对角线上，不比最小尺寸小
+function scaleAlongDiagonal(origin: BoxSize, wanted: BoxSize, minimum: BoxSize): number {
   const diagonal = origin.width * origin.width + origin.height * origin.height;
   const projected =
     (wanted.width * origin.width + wanted.height * origin.height) / Math.max(1, diagonal);
   const lowest = Math.max(minimum.width / origin.width, minimum.height / origin.height);
-  const highest = Math.min(room.width / origin.width, room.height / origin.height);
-  return clampBetween(projected, lowest, Math.max(lowest, highest));
+  return Math.max(projected, lowest);
 }
 
 /** 被拖的角贴着哪两条边：这两条边跟着走，对面那个角不动。 */
@@ -99,18 +72,14 @@ function draggedCornerOf(origin: EdgeBox, edge: ResizeEdge): DraggedCorner {
 }
 
 /** 拖角：按原来的长宽比整体放大缩小，不动的是对面那个角。 */
-function cornerEdges({ origin, edge, pointer, limits }: ResizeStep): EdgeBox {
+function cornerEdges({ origin, edge, pointer, minimum }: ResizeStep): EdgeBox {
   const { isLeftDragged, isTopDragged, anchor } = draggedCornerOf(origin, edge);
   const wanted = {
     width: isLeftDragged ? anchor.x - pointer.x : pointer.x - anchor.x,
     height: isTopDragged ? anchor.y - pointer.y : pointer.y - anchor.y,
   };
-  const room = {
-    width: isLeftDragged ? anchor.x - limits.bounds.left : limits.bounds.right - anchor.x,
-    height: isTopDragged ? anchor.y - limits.bounds.top : limits.bounds.bottom - anchor.y,
-  };
   const original = sizeOf(origin);
-  const scale = scaleAlongDiagonal(original, wanted, { room, minimum: limits.minimum });
+  const scale = scaleAlongDiagonal(original, wanted, minimum);
   const size = { width: original.width * scale, height: original.height * scale };
   return {
     left: isLeftDragged ? anchor.x - size.width : anchor.x,
@@ -121,25 +90,20 @@ function cornerEdges({ origin, edge, pointer, limits }: ResizeStep): EdgeBox {
 }
 
 /**
- * 缩放一步的结果：拖四条边只沿那条边伸缩，拖四个角按原来的长宽比整体放大缩小。
- * 两种都停在 `bounds`（邻居、画布边）上，也不会缩得比 `minimum` 还小。
+ * 缩放一步的结果：拖四条边只沿那条边伸缩，拖四个角按原来的长宽比整体放大缩小；都不会缩得比 `minimum` 还小。
  */
 export function resizedEdges(step: ResizeStep): EdgeBox {
   const isCornerDragged = step.edge.length > 1;
   return isCornerDragged ? cornerEdges(step) : sideEdges(step);
 }
 
-/** 像素矩形的四条边。 */
-export function edgesOfPixels(pixels: PixelRect): EdgeBox {
-  return {
-    left: pixels.left,
-    top: pixels.top,
-    right: pixels.left + pixels.width,
-    bottom: pixels.top + pixels.height,
-  };
+/** 矩形的四条边。 */
+export function edgesOfRect(rect: WorldRect): EdgeBox {
+  return { left: rect.x, top: rect.y, right: rect.x + rect.w, bottom: rect.y + rect.h };
 }
 
-/** 四条边换回像素矩形。 */
-export function pixelsOfEdges(box: EdgeBox): PixelRect {
-  return { left: box.left, top: box.top, ...sizeOf(box) };
+/** 四条边换回矩形。 */
+export function rectOfEdges(box: EdgeBox): WorldRect {
+  const size = sizeOf(box);
+  return { x: box.left, y: box.top, w: size.width, h: size.height };
 }

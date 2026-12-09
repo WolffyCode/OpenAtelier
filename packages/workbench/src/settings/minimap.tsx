@@ -6,7 +6,7 @@ import {
   type RefObject,
 } from 'react';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
-import styles from './canvas.module.css';
+import styles from './settings.module.css';
 
 const PERCENT = 100;
 const HALF = 2;

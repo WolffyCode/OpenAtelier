@@ -11,9 +11,9 @@ import { clippedTextsOf, expectAppearance, strayColorsOf } from './token-probes.
 
 test.use({ locale: 'zh-CN' });
 
-const LINKS_RECT = { col: 0, row: 0, w: 12, h: 8 };
-const NOTE_RECT = { col: 13, row: 0, w: 12, h: 8 };
-const COUNTER_RECT = { col: 13, row: 9, w: 12, h: 6 };
+const LINKS_RECT = { x: 0, y: 0, w: 468, h: 308 };
+const NOTE_RECT = { x: 520, y: 0, w: 468, h: 308 };
+const COUNTER_RECT = { x: 520, y: 360, w: 468, h: 228 };
 const LINK_TITLE = 'README.md';
 const NEW_TAB = '新增页签';
 const LINKS_BUTTON = '联动';

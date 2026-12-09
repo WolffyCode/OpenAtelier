@@ -1,15 +1,7 @@
-import type {
-  CanvasState,
-  CardState,
-  CardStatus,
-  TabState,
-  WorkbenchRuntime,
-} from '@openatelier/client-core';
-import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
+import type { CanvasState, CardState, TabState, WorkbenchRuntime } from '@openatelier/client-core';
+import { formatMessage, type CardId, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
-import { boxOfCard, screenRectOfCard } from '../canvas/card-layers.ts';
-import { cardElementIn } from '../drag/card-element.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { linkedCloseRequest } from '../links/close-confirmation.ts';
@@ -24,9 +16,12 @@ export interface CardActions {
   readonly closeCard: (card: CardState) => void;
   /** 这个页签所在的卡只留它；要关的里有未保存的先确认（需求 0075）。 */
   readonly closeOtherTabs: (tab: TabState) => void;
-  /** 把一张卡换成普通、固定或悬浮；位置按它此刻在画布区里占的比例算。 */
-  readonly setCardStatus: (card: CardState, status: CardStatus) => void;
   readonly toggleMaximize: (card: CardState) => void;
+  /**
+   * 选中一张卡（蓝边框）并排到最上面（需求 0186）：点卡、拖卡、⌘] ⌘[、⌘D 都走这里，选中就置顶；
+   * 已经独自在最上面就不发命令。
+   */
+  readonly select: (cardId: CardId) => void;
   readonly activateTab: (tab: TabState) => void;
   /** 在卡里加一个空白页签并切过去（标题栏的「+」和「新增页签」）。 */
   readonly addBlankTab: (card: CardState) => void;
@@ -46,6 +41,7 @@ interface ActionDependencies {
   readonly text: Readonly<Record<keyof ReturnType<typeof messages.pick>, string>>;
   readonly display: (text: DisplayText) => string;
   readonly askToConfirm: (request: ConfirmRequest) => void;
+  readonly focusCard: (cardId: CardId) => void;
   readonly startRenaming: (tabId: TabId) => void;
   readonly reportFailure: (error: unknown) => void;
 }
@@ -109,13 +105,11 @@ function cardOfTab(state: CanvasState, tabId: TabId): CardState | undefined {
 function closingActionsOf(
   dependencies: ActionDependencies,
   run: (command: Promise<unknown>) => void,
-  viewCol: () => number,
 ): Pick<CardActions, 'closeTab' | 'closeOtherTabs' | 'closeCard'> {
   const { canvas } = dependencies.environment;
   return {
     closeTab: (tab) => {
-      const close = (): void =>
-        run(canvas.dispatch('closeTab', { tabId: tab.id, viewCol: viewCol() }));
+      const close = (): void => run(canvas.dispatch('closeTab', { tabId: tab.id }));
       const card = cardOfTab(canvas.getState(), tab.id);
       if (card?.tabs.length === 1) {
         closeCardAfterConfirming(dependencies, card, close);
@@ -126,12 +120,12 @@ function closingActionsOf(
     closeOtherTabs: (tab) => {
       const others = cardOfTab(canvas.getState(), tab.id)?.tabs.filter(({ id }) => id !== tab.id);
       closeAfterConfirming(dependencies, others ?? [], () =>
-        run(canvas.dispatch('closeOtherTabs', { tabId: tab.id, viewCol: viewCol() })),
+        run(canvas.dispatch('closeOtherTabs', { tabId: tab.id })),
       );
     },
     closeCard: (card) =>
       closeCardAfterConfirming(dependencies, card, () =>
-        run(canvas.dispatch('closeCard', { cardId: card.id, viewCol: viewCol() })),
+        run(canvas.dispatch('closeCard', { cardId: card.id })),
       ),
   };
 }
@@ -142,11 +136,9 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
   const run = (command: Promise<unknown>): void => {
     command.catch(dependencies.reportFailure);
   };
-  // 滚动位置是滚动停下后才写进模型的，改布局时按视口此刻的位置算
-  const viewCol = (): number => environment.currentViewCol();
   return {
     run,
-    ...closingActionsOf(dependencies, run, viewCol),
+    ...closingActionsOf(dependencies, run),
     activateTab: (tab) => run(canvas.dispatch('activateTab', { tabId: tab.id })),
     addBlankTab: (card) => run(runtime.addBlankTab({ canvasId, cardId: card.id })),
     fillBlankTab: (tabId, cardTypeId) => run(runtime.fillBlankTab({ canvasId, tabId, cardTypeId })),
@@ -156,34 +148,19 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
       }
     },
     renameTab: (tab, alias) => run(canvas.dispatch('renameTab', { tabId: tab.id, alias })),
+    select: (cardId) => {
+      dependencies.focusCard(cardId);
+      const { cards } = canvas.getState();
+      const card = cards.find((each) => each.id === cardId);
+      const isAloneOnTop =
+        card === undefined || cards.every((other) => other.id === cardId || other.z < card.z);
+      if (!isAloneOnTop) {
+        run(canvas.dispatch('raiseCard', { cardId }));
+      }
+    },
     toggleMaximize: (card) => {
       const isMaximized = canvas.getState().maximizedCardId === card.id;
       run(canvas.dispatch('maximizeCard', { cardId: isMaximized ? null : card.id }));
-    },
-    setCardStatus: (card, status) => {
-      const currentCol = viewCol();
-      const viewport = {
-        metrics: environment.metrics,
-        areaSize: environment.areaSize,
-        viewCol: currentCol,
-      };
-      const element = cardElementIn(environment.areaRef.current, card.id);
-      if (element !== null) {
-        environment.layerTransitions.remember(card.id, element, status);
-      }
-      const command = canvas.dispatch('setCardStatus', {
-        cardId: card.id,
-        status,
-        box: boxOfCard(card, viewport),
-        screenRect: screenRectOfCard(card, viewport),
-        viewCol: currentCol,
-      });
-      run(
-        command.catch((error: unknown) => {
-          environment.layerTransitions.forget(card.id);
-          throw error;
-        }),
-      );
     },
   };
 }
@@ -196,6 +173,7 @@ export function useCardActions(): CardActions {
   const display = useDisplayText();
   const askToConfirm = useUi((state) => state.askToConfirm);
   const startRenaming = useUi((state) => state.startRenaming);
+  const focusCard = useUi((state) => state.focusCard);
   const reportFailure = useReportFailure();
   return useMemo(
     () =>
@@ -205,9 +183,10 @@ export function useCardActions(): CardActions {
         text,
         display,
         askToConfirm,
+        focusCard,
         startRenaming,
         reportFailure,
       }),
-    [runtime, environment, text, display, askToConfirm, startRenaming, reportFailure],
+    [runtime, environment, text, display, askToConfirm, focusCard, startRenaming, reportFailure],
   );
 }

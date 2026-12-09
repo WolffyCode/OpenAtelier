@@ -1,325 +1,301 @@
 import { expect, test } from '@playwright/test';
-import { CARD_GAP, CARDS, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
+import { CARDS, WITHOUT_SCROLLING, WorkbenchPage } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
-// 画布区上面的顶栏 40 加下面的状态栏 30（需求 0012）
-const TITLEBAR_AND_STATUS_PX = 70;
+// 鼠标滚轮一格（Playwright 的 wheel 按像素给）
+const WHEEL_STEP = 120;
+// 一格增量大的滚轮缩放：照 workbench 的 COARSE_ZOOM_RATE
+const COARSE_ZOOM_RATE = 0.0025;
 
-test.describe('画布：网格和滚动', () => {
-  test('画布 16 行、一屏 32 列，格子大小随窗口变；画布总比最右边的卡和当前看到的地方多出一屏，滚到哪长到哪', async ({
+/** 塞满 60 行字的便签：内容能滚。 */
+async function fillLongNote(workbench: WorkbenchPage, cardId: string): Promise<void> {
+  const textbox = workbench.card(cardId).getByRole('textbox', { name: '便签' });
+  const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
+  await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
+  await textbox.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+}
+
+test.describe('画布：一层世界和镜头', () => {
+  test('画布区没有滚动条，世界层按镜头平移缩放；卡按像素摆，窗口变了已摆的卡大小不变', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const tall = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 16 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 2, w: 4, h: 3 });
-    const expectGrid = async (): Promise<void> => {
-      const area = await workbench.areaBox();
-      const colPx = (area.width - CARD_GAP) / 32;
-      // 一张 16 行高的卡从画布区顶上铺到底下，四周各留半个间距的边加半个间距
-      await workbench.expectBox(workbench.card(tall.cardId), {
-        x: area.x + CARD_GAP,
-        y: area.y + CARD_GAP,
-        width: 8 * colPx - CARD_GAP,
-        height: area.height - 2 * CARD_GAP,
-      });
-      // 最右边的卡右边是第 44 列，再多出一屏 32 列
-      await expect
-        .poll(() => workbench.viewport.evaluate((element) => element.scrollWidth))
-        .toBeCloseTo(8 + (44 + 32) * colPx, -1);
-    };
-    await expectGrid();
-    await page.setViewportSize({ width: 1000, height: 600 });
-    await expect
-      .poll(async () => (await workbench.areaBox()).height)
-      .toBe(600 - TITLEBAR_AND_STATUS_PX);
-    await expectGrid();
+    const rect = { x: 40, y: 30, w: 400, h: 300 };
+    const card = await workbench.placeCard(CARDS.note, rect);
+    await workbench.expectCardAt(card.cardId, rect);
+    const overflow = await workbench.canvasArea.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(overflow.scrollWidth).toBe(overflow.clientWidth);
 
-    const { colPx } = await workbench.cellSize();
-    const widthBefore = await workbench.viewport.evaluate((element) => element.scrollWidth);
-    await workbench.scrollTo(widthBefore);
-    // 滚到最右边以后，当前看到的地方右边又多出一屏
-    await expect
-      .poll(() => workbench.viewport.evaluate((element) => element.scrollWidth))
-      .toBeGreaterThan(widthBefore);
-    const viewCol = Math.round((await workbench.scrollLeft()) / colPx);
-    await expect
-      .poll(() => workbench.viewport.evaluate((element) => element.scrollWidth))
-      .toBeCloseTo(8 + (viewCol + 32 + 32) * colPx, -1);
-    // 什么都没放就滚回来：滚出来的空白收掉，回到最右边的卡再多一屏（需求 0023）
-    await workbench.scrollTo(0);
-    await expect
-      .poll(() => workbench.viewport.evaluate((element) => element.scrollWidth))
-      .toBeCloseTo(8 + (44 + 32) * colPx, -1);
+    await workbench.setCamera({ x: 20, y: 10, zoom: 0.5 });
+    await workbench.expectCardAt(card.cardId, rect);
+    const box = await workbench.boxOf(workbench.card(card.cardId));
+    expect(box.width).toBeCloseTo(200, 0);
+
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await workbench.expectCardAt(card.cardId, rect);
+    expect(await workbench.rectOf(card.cardId)).toEqual(rect);
   });
 
-  test('画布有 20 屏卡：页面上只有眼前这几屏的卡，滚到哪画到哪（需求 0023）', async ({ page }) => {
+  test('离眼前远的卡不画：只画视口四周各外扩 1/4 屏以内的，镜头挪过去才画出来', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const screens = 20;
-    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
-    for (let screen = 2; screen < screens; screen += 1) {
-      await workbench.placeFarCard(CARDS.note, { col: screen * 32, row: 0, w: 8, h: 6 });
+    const area = await workbench.areaBox();
+    await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });
+    // 隔一屏摆一张：外扩的 1/4 屏碰不到相邻那张
+    const farScreens = [2, 4, 6, 8];
+    for (const screen of farScreens) {
+      await workbench.placeFarCard(CARDS.note, {
+        x: screen * area.width,
+        y: screen * area.height,
+        w: 300,
+        h: 200,
+      });
     }
     const drawnCards = (): Promise<number> => page.locator('[data-card-id]').count();
-    // 眼前这一屏加左右各半屏：只有第 0 屏那张
     await expect.poll(drawnCards).toBe(1);
-    const { colPx } = await workbench.cellSize();
-    // 滚到第 10 屏：这一屏那张，加上右边半屏里第 11 屏开头那张
-    await workbench.scrollTo(10 * 32 * colPx);
-    await expect.poll(drawnCards).toBe(2);
-    expect((await workbench.canvas()).cards).toHaveLength(screens - 1);
+    // 选中的卡不管在哪都画：点一下空白处取消选中，眼前只剩镜头那一屏里的卡
+    const blank = await workbench.screenPointOf({ x: 700, y: 400 });
+    await workbench.mouse.click(blank.x, blank.y);
+    await workbench.setCamera({ x: 6 * area.width, y: 6 * area.height, zoom: 1 });
+    await expect.poll(drawnCards).toBe(1);
+    expect((await workbench.canvas()).cards).toHaveLength(farScreens.length + 1);
   });
 
-  test('状态栏里一直有缩略图，画着各张卡在整张画布里的位置；选中的那张卡是亮的', async ({
-    page,
-  }) => {
+  test('状态栏写着缩放比例、一共几张卡；有卡叠着时写几张叠着', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
     const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-    const minimap = statusBar.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
-    await expect(minimap).toBeVisible();
-    // 缩略图上的块按卡片在整张画布里的位置画：第 40 列那张卡画在 40 / 总列数 的地方
-    const blocks = minimap.locator('i');
-    await expect(blocks).toHaveCount(2);
-    const columns = Math.round(
-      ((await workbench.viewport.evaluate((element) => element.scrollWidth)) - CARD_GAP) /
-        (await workbench.cellSize()).colPx,
-    );
-    const track = await workbench.boxOf(minimap);
-    const farBlock = await workbench.boxOf(blocks.nth(1));
-    expect(farBlock.x - track.x).toBeCloseTo((40 / columns) * track.width, 0);
-    expect(farBlock.width).toBeCloseTo((6 / columns) * track.width, 0);
-    await page
-      .getByRole('group', { name: '这张卡' })
-      .first()
-      .getByRole('textbox')
-      .click(WITHOUT_SCROLLING);
-    await expect(blocks.nth(0)).toHaveAttribute('data-focused', 'true');
-    await expect(blocks.nth(1)).toHaveAttribute('data-focused', 'false');
-    await expect(statusBar).toContainText('第 1–32 列');
+    const first = await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });
+    await workbench.placeCard(CARDS.counter, { x: 400, y: 20, w: 300, h: 200 });
+    await expect(statusBar).toContainText('缩放 100%');
     await expect(statusBar).toContainText('2 张卡');
-  });
-
-  test('点、拖状态栏里的缩略图都能滚动画布，列号跟着变', async ({ page }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
-    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-    const minimap = statusBar.getByRole('scrollbar', { name: '整张画布：点或拖动来滚动' });
-    const track = await workbench.boxOf(minimap);
-    const scrollWidth = await workbench.viewport.evaluate((element) => element.scrollWidth);
-    const clientWidth = await workbench.viewport.evaluate((element) => element.clientWidth);
-    await workbench.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
-    const afterClick = await workbench.scrollLeft();
-    // 浏览器会把点的坐标取整（WebKit 往下取），缩略图只有 180 宽，差的这不到一个像素在画布上是十几像素：
-    // 允许差缩略图上一个像素对应的画布宽度
-    const canvasPxPerTrackPx = scrollWidth / track.width;
-    expect(Math.abs(afterClick - (scrollWidth / 2 - clientWidth / 2))).toBeLessThanOrEqual(
-      canvasPxPerTrackPx,
-    );
-    await expect(statusBar).not.toContainText('第 1–32 列');
-
-    await workbench.drag(
-      { x: track.x + track.width / 2, y: track.y + track.height / 2 },
-      { x: track.x + 2, y: track.y + track.height / 2 },
-    );
-    expect(await workbench.scrollLeft()).toBe(0);
-    await expect(statusBar).toContainText('第 1–32 列');
-  });
-
-  test('没按 Shift 时滚轮不挪画布：空白处、标题栏上滚都不动；按住 Shift 在哪滚都横着走（需求 0082）', async ({
-    page,
-  }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
-    const blank = await workbench.cellCenter({ col: 15, row: 10 });
-    await workbench.mouse.move(blank.x, blank.y);
-    await workbench.mouse.wheel(0, 120);
-    const header = await workbench.centerOf(workbench.header(note.cardId));
-    await workbench.mouse.move(header.x, header.y);
-    await workbench.mouse.wheel(0, 120);
-    // 再按住 Shift 滚同样一下：画布正好走这一下，说明前面两下都没带动画布
-    await page.keyboard.down('Shift');
-    await workbench.mouse.wheel(0, 120);
-    await page.keyboard.up('Shift');
-    await expect.poll(() => workbench.scrollLeft()).toBe(120);
-  });
-
-  test('滚轮停在卡片内容上只滚内容，滚到底再滚画布也不动；按住 Shift 画布横着走、内容不动（需求 0082）', async ({
-    page,
-  }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const note = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 5 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
-    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
-    const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
-    await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
-    await textbox.evaluate((element) => {
-      element.scrollTop = 0;
+    await expect(statusBar).not.toContainText('叠着');
+    await workbench.dispatchCanvas('moveCard', {
+      cardId: first.cardId,
+      rect: { x: 380, y: 60, w: 300, h: 200 },
     });
-    const textScrollTop = (): Promise<number> => textbox.evaluate((element) => element.scrollTop);
-    const center = await workbench.centerOf(textbox);
+    await expect(statusBar).toContainText('2 张叠着');
+    await workbench.setCamera({ x: 0, y: 0, zoom: 0.5 });
+    await expect(statusBar).toContainText('缩放 50%');
+  });
+
+  test('镜头停下来才记进画布模型；刷新页面后还是那个镜头', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });
+    const blank = await workbench.screenPointOf({ x: 600, y: 400 });
+    await workbench.drag(blank, { x: blank.x - 200, y: blank.y - 100 });
+    await expect
+      .poll(async () => (await workbench.canvas()).camera)
+      .toEqual({
+        x: 200,
+        y: 100,
+        zoom: 1,
+      });
+    await page.reload();
+    await expect(workbench.canvasArea).toBeVisible();
+    await expect.poll(() => workbench.camera()).toEqual({ x: 200, y: 100, zoom: 1 });
+  });
+});
+
+test.describe('画布：平移', () => {
+  test('按住空白处拖动平移画布，卡在世界里不动；Esc 回到拖之前', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 20, y: 20, w: 300, h: 200 };
+    const card = await workbench.placeCard(CARDS.note, rect);
+    const start = await workbench.screenPointOf({ x: 600, y: 400 });
+    await workbench.drag(start, { x: start.x - 300, y: start.y + 20 });
+    await expect.poll(() => workbench.camera()).toEqual({ x: 300, y: -20, zoom: 1 });
+    expect(await workbench.rectOf(card.cardId)).toEqual(rect);
+    await workbench.expectCardAt(card.cardId, rect);
+
+    await workbench.liftAndMoveTo(start, { x: start.x - 100, y: start.y - 100 });
+    await expect.poll(() => workbench.camera()).toEqual({ x: 400, y: 80, zoom: 1 });
+    await page.keyboard.press('Escape');
+    await workbench.mouse.up();
+    await expect.poll(() => workbench.camera()).toEqual({ x: 300, y: -20, zoom: 1 });
+  });
+
+  test('按住中键在卡上拖也是平移画布，卡不动', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 20, y: 20, w: 300, h: 200 };
+    const card = await workbench.placeCard(CARDS.counter, rect);
+    const center = await workbench.centerOf(workbench.card(card.cardId));
     await workbench.mouse.move(center.x, center.y);
-    await workbench.mouse.wheel(0, 100);
-    await expect.poll(textScrollTop).toBeGreaterThan(0);
-    await textbox.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-    });
-    const bottom = await textScrollTop();
-    await workbench.mouse.wheel(0, 100);
-    await page.keyboard.down('Shift');
-    await workbench.mouse.wheel(0, 100);
-    await page.keyboard.up('Shift');
-    await expect.poll(() => workbench.scrollLeft()).toBe(100);
-    expect(await textScrollTop()).toBe(bottom);
+    await workbench.mouse.down({ button: 'middle' });
+    await workbench.mouse.move(center.x - 150, center.y - 50, { steps: 4 });
+    await workbench.mouse.up({ button: 'middle' });
+    await expect.poll(() => workbench.camera()).toEqual({ x: 150, y: 50, zoom: 1 });
+    expect(await workbench.rectOf(card.cardId)).toEqual(rect);
   });
 
-  test('拖着卡、指针停在别的卡上直接滚：画布横着走，那张卡的内容不动（需求 0082）', async ({
+  test('没选中卡时滚轮在哪都平移画布：空白处、卡的内容上都一样；按住 Shift 竖着滚变成横着走', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const dragged = await workbench.placeCard(CARDS.counter, { col: 0, row: 0, w: 6, h: 6 });
-    const note = await workbench.placeCard(CARDS.note, { col: 8, row: 0, w: 8, h: 8 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 400, h: 300 });
+    await fillLongNote(workbench, note.cardId);
+    // 往便签里打字选中了它：点一下空白处取消选中
+    const blank = await workbench.screenPointOf({ x: 700, y: 400 });
+    await workbench.mouse.click(blank.x, blank.y);
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'false');
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await expect.poll(() => workbench.camera()).toEqual({ x: 0, y: WHEEL_STEP, zoom: 1 });
+
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
-    const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行`);
-    await workbench.fillWithoutScrolling(textbox, lines.join('\n'));
+    const over = await workbench.centerOf(textbox);
+    await workbench.mouse.move(over.x, over.y);
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await expect.poll(() => workbench.camera()).toEqual({ x: 0, y: 2 * WHEEL_STEP, zoom: 1 });
+    expect(await textbox.evaluate((element) => element.scrollTop)).toBe(0);
+
+    await page.keyboard.down('Shift');
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await page.keyboard.up('Shift');
+    await expect
+      .poll(() => workbench.camera())
+      .toEqual({
+        x: WHEEL_STEP,
+        y: 2 * WHEEL_STEP,
+        zoom: 1,
+      });
+  });
+
+  test('选中一张卡、指针在它的内容上：滚轮只滚内容，滚到底画布也不动；指针在空白处照样平移', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 400, h: 300 });
+    await fillLongNote(workbench, note.cardId);
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    await textbox.click(WITHOUT_SCROLLING);
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
     await textbox.evaluate((element) => {
       element.scrollTop = 0;
     });
     const over = await workbench.centerOf(textbox);
-    await workbench.liftAndMoveTo(await workbench.grabPoint(dragged.cardId), over);
+    await workbench.mouse.move(over.x, over.y);
     await workbench.mouse.wheel(0, 100);
-    await expect.poll(() => workbench.scrollLeft()).toBeGreaterThanOrEqual(100);
-    expect(await textbox.evaluate((element) => element.scrollTop)).toBe(0);
-    await page.keyboard.press('Escape');
-    await workbench.mouse.up();
+    await expect.poll(() => textbox.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await textbox.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await workbench.mouse.wheel(0, 100);
+    expect(await workbench.camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+
+    const blank = await workbench.screenPointOf({ x: 700, y: 400 });
+    await workbench.mouse.move(blank.x, blank.y);
+    // 隔开上一下手势：同一下手势从头到尾归同一个
+    await page.waitForTimeout(300);
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await expect.poll(() => workbench.camera()).toEqual({ x: 0, y: WHEEL_STEP, zoom: 1 });
   });
 
-  test('按住画布空白处拖动，平移画布', async ({ page }) => {
+  test('拖着卡滚轮：画布平移，卡还贴着指针，松手落在指针下面', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const left = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(CARDS.counter, { col: 40, row: 0, w: 6, h: 6 });
-    const start = await workbench.cellCenter({ col: 15, row: 10 });
-    await workbench.drag(start, { x: start.x - 300, y: start.y + 20 });
-    expect(await workbench.scrollLeft()).toBeCloseTo(300, 0);
-    const end = await workbench.cellCenter({ col: 20, row: 10 });
-    await workbench.drag(end, { x: end.x + 100, y: end.y });
-    expect(await workbench.scrollLeft()).toBeCloseTo(200, 0);
-    // 平移只滚画布，不动卡片
-    expect(await workbench.rectOf(left.cardId)).toEqual({ col: 0, row: 0, w: 8, h: 6 });
+    const rect = { x: 20, y: 20, w: 300, h: 200 };
+    const dragged = await workbench.placeCard(CARDS.counter, rect);
+    const grab = await workbench.grabPoint(dragged.cardId);
+    const to = { x: grab.x + 200, y: grab.y + 100 };
+    await workbench.liftAndMoveTo(grab, to);
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await expect.poll(() => workbench.camera()).toEqual({ x: 0, y: WHEEL_STEP, zoom: 1 });
+    await workbench.mouse.up();
+    await expect
+      .poll(() => workbench.rectOf(dragged.cardId))
+      .toEqual({ ...rect, x: rect.x + 200, y: rect.y + 100 + WHEEL_STEP });
   });
 });
 
-test.describe('画布：新卡的大小', () => {
-  test('空画布上右键新建的第一张卡按卡片类型的默认大小 8 × 8 摆在点的那一格，不铺满这一屏', async ({
+test.describe('画布：缩放', () => {
+  test('⌃ + 滚轮以指针为中心缩放：指针下面那一点不动，缩放比例最小停在 10%', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });
+    const anchorWorld = { x: 500, y: 300 };
+    const anchor = await workbench.screenPointOf(anchorWorld);
+    await workbench.mouse.move(anchor.x, anchor.y);
+    await page.keyboard.down('Control');
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await page.keyboard.up('Control');
+    const zoom = Math.exp(-WHEEL_STEP * COARSE_ZOOM_RATE);
+    await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(zoom, 4);
+    const after = await workbench.screenPointOf(anchorWorld);
+    expect(after.x).toBeCloseTo(anchor.x, 0);
+    expect(after.y).toBeCloseTo(anchor.y, 0);
+
+    await page.keyboard.down('Control');
+    for (let step = 0; step < 20; step += 1) {
+      await workbench.mouse.wheel(0, WHEEL_STEP);
+    }
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(0.1, 4);
+  });
+});
+
+test.describe('画布：新卡和网格点', () => {
+  test('空画布上右键新建：左上角落在右键点的地方，按卡片类型的默认大小 8 × 8 格换成像素', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '便签');
-    expect(await workbench.rectOf(cardId)).toEqual({ col: 3, row: 3, w: 8, h: 8 });
-    await workbench.expectCardAt(cardId, { col: 3, row: 3, w: 8, h: 8 });
+    const cardId = await workbench.createCardByRightClick({ x: 100, y: 80 }, '便签');
+    const size = await workbench.pixelSizeOf({ w: 8, h: 8 });
+    const rect = await workbench.rectOf(cardId);
+    expect(rect.x).toBeCloseTo(100, 0);
+    expect(rect.y).toBeCloseTo(80, 0);
+    expect(rect.w).toBeCloseTo(size.w, 0);
+    expect(rect.h).toBeCloseTo(size.h, 0);
+    await workbench.expectCardAt(cardId, rect);
   });
 
-  test('画布上只有一张卡时照样有缩放把手，能拖动、能缩放', async ({ page }) => {
+  test('网格点平时看不见；拖卡、改大小时浮现，松手淡出；每半格一个点，跟着缩放疏密', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
-    await expect(workbench.card(cardId).locator('[data-edge]')).toHaveCount(8);
-    await workbench.dragCardBy(cardId, { cols: 4, rows: 2 });
-    await expect.poll(() => workbench.rectOf(cardId)).toEqual({ col: 7, row: 5, w: 8, h: 8 });
-    // 等卡落稳再去抓缩放把手，不然抓到的是它还在半路上时的位置
-    await workbench.expectCardAt(cardId, { col: 7, row: 5, w: 8, h: 8 });
-    const { colPx } = await workbench.cellSize();
-    const east = await workbench.centerOf(workbench.resizeHandle(cardId, 'e'));
-    await workbench.drag(east, { x: east.x + 2 * colPx, y: east.y });
-    await expect.poll(() => workbench.rectOf(cardId)).toEqual({ col: 7, row: 5, w: 10, h: 8 });
-    await workbench.expectCardAt(cardId, { col: 7, row: 5, w: 10, h: 8 });
-  });
-
-  // 以前只剩一张卡时它会铺满这一屏；这条规则取消了，关卡片不该再动剩下的卡
-  test('滚到别处后关掉一张卡、只剩一张时，剩下那张的位置和大小都不变', async ({ page }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const closing = await workbench.placeCard(CARDS.counter, { col: 30, row: 0, w: 8, h: 6 });
-    const staying = await workbench.placeCard(CARDS.counter, { col: 40, row: 2, w: 6, h: 6 });
-    const { colPx } = await workbench.cellSize();
-    await workbench.scrollTo(30 * colPx);
-    await workbench.cardButton(closing.cardId, '关闭这张卡').click(WITHOUT_SCROLLING);
-    await expect(workbench.card(closing.cardId)).toHaveCount(0);
-    expect(await workbench.rectOf(staying.cardId)).toEqual({ col: 40, row: 2, w: 6, h: 6 });
-    await workbench.expectCardAt(staying.cardId, { col: 40, row: 2, w: 6, h: 6 });
-  });
-});
-
-test.describe('画布：网格点', () => {
-  test('平时看不见；拖动卡片、缩放卡片时浮现，松手后淡出', async ({ page }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const card = await workbench.placeCard(CARDS.note, { col: 2, row: 2, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, { x: 40, y: 40, w: 400, h: 300 });
     const dots = workbench.gridDots;
     await expect(dots).toHaveAttribute('data-visible', 'false');
     await expect(dots).toHaveCSS('opacity', '0');
-    // 浮现和淡出都是 opacity 的过渡，不是一下子出现、消失
     await expect(dots).toHaveCSS('transition-property', 'opacity');
-    const { colPx } = await workbench.cellSize();
 
     const grab = await workbench.grabPoint(card.cardId);
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(grab.x + 2 * colPx, grab.y, { steps: 4 });
+    await workbench.liftAndMoveTo(grab, { x: grab.x + 80, y: grab.y });
     await expect(dots).toHaveAttribute('data-visible', 'true');
     await expect(dots).toHaveCSS('opacity', '1');
     await workbench.mouse.up();
     await expect(dots).toHaveAttribute('data-visible', 'false');
-    await expect(dots).toHaveCSS('opacity', '0');
 
     const east = await workbench.centerOf(workbench.resizeHandle(card.cardId, 'e'));
-    await workbench.mouse.move(east.x, east.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(east.x + colPx, east.y, { steps: 4 });
+    await workbench.liftAndMoveTo(east, { x: east.x + 40, y: east.y });
     await expect(dots).toHaveAttribute('data-visible', 'true');
-    await expect(dots).toHaveCSS('opacity', '1');
     await workbench.mouse.up();
     await expect(dots).toHaveAttribute('data-visible', 'false');
-    await expect(dots).toHaveCSS('opacity', '0');
-  });
 
-  test('网格点每半列、半行一个，比格子密一倍；固定区取消了，有固定的卡时也铺满整个画布区', async ({
-    page,
-  }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const pinned = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
-    await workbench.placeCard(CARDS.counter, { col: 10, row: 0, w: 8, h: 6 });
-    await workbench.cardButton(pinned.cardId, '固定').click(WITHOUT_SCROLLING);
-    await expect(workbench.card(pinned.cardId)).toHaveAttribute('data-status', 'pinned');
+    const spacing = async (): Promise<number[]> =>
+      (await dots.evaluate((element) => getComputedStyle(element).backgroundSize))
+        .split(' ')
+        .map((part) => Number.parseFloat(part));
     const { colPx, rowPx } = await workbench.cellSize();
-    const backgroundSize = await workbench.gridDots.evaluate(
-      (element) => getComputedStyle(element).backgroundSize,
-    );
-    const [spacingX = 0, spacingY = 0] = backgroundSize
-      .split(' ')
-      .map((part) => Number.parseFloat(part));
+    const [spacingX = 0, spacingY = 0] = await spacing();
     expect(spacingX).toBeCloseTo(colPx / 2, 1);
     expect(spacingY).toBeCloseTo(rowPx / 2, 1);
-    await expect(workbench.gridDots).toHaveCSS('background-image', /radial-gradient/);
-    const area = await workbench.areaBox();
-    const dots = await workbench.boxOf(workbench.gridDots);
-    expect(dots.x).toBeCloseTo(area.x, 0);
-    expect(dots.y).toBeCloseTo(area.y, 0);
-    expect(dots.height).toBeCloseTo(area.height, 0);
-    expect(dots.x + dots.width).toBeGreaterThanOrEqual(area.x + area.width);
+    await workbench.setCamera({ x: 0, y: 0, zoom: 0.5 });
+    await expect.poll(async () => (await spacing())[0] ?? 0).toBeCloseTo(colPx / 4, 1);
   });
 });

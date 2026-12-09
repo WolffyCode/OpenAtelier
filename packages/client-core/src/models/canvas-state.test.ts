@@ -1,106 +1,86 @@
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import { VISIBLE_COLS, type GridRect } from '../layout/grid.ts';
+import { HOME_CAMERA, type WorldRect } from '../layout/world.ts';
 import {
-  cardsBesides,
-  isOnGrid,
-  rectsOfStatus,
+  cameraSchema,
+  cardStateSchema,
   requireCard,
   requireTab,
-  scrollViewOf,
   tabStateSchema,
   tidyTabAlias,
+  topZOf,
   type CanvasState,
   type CardState,
-  type FloatBox,
-  type GridPlacement,
 } from './canvas-state.ts';
 
 const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
-const BOX: FloatBox = { left: 0.25, top: 0.25, width: 0.5, height: 0.5 };
 
 function cardId(name: string): CardId {
   return cardIdSchema.parse(`card_${name}`);
 }
 
-function gridCard(
-  name: string,
-  status: 'normal' | 'pinned',
-  rect: GridRect,
-): CardState & GridPlacement {
+function cardAt(name: string, rect: WorldRect, z: number): CardState {
   return {
     id: cardId(name),
-    status,
     rect,
+    z,
     tabs: [{ id: tabIdSchema.parse(`tab_${name}`), ...NOTE }],
     activeTabId: tabIdSchema.parse(`tab_${name}`),
   };
 }
 
-function floatingCard(name: string): CardState {
-  return {
-    id: cardId(name),
-    status: 'floating',
-    box: BOX,
-    tabs: [{ id: tabIdSchema.parse(`tab_${name}`), ...NOTE }],
-    activeTabId: tabIdSchema.parse(`tab_${name}`),
-  };
-}
+const below = cardAt('a', { x: 0, y: 0, w: 400, h: 300 }, 1);
+const above = cardAt('b', { x: 200, y: 100, w: 400, h: 300 }, 3);
+const state: CanvasState = {
+  camera: HOME_CAMERA,
+  cards: [above, below],
+  groupCards: {},
+  maximizedCardId: null,
+};
 
-const normalLeft = gridCard('a', 'normal', { col: 0, row: 0, w: 8, h: 6 });
-const normalRight = gridCard('b', 'normal', { col: 10, row: 0, w: 8, h: 6 });
-const pinnedCard = gridCard('p', 'pinned', { col: 2, row: 2, w: 6, h: 4 });
-const floater = floatingCard('f');
-const cards = [normalLeft, normalRight, pinnedCard, floater];
-
-const state: CanvasState = { scrollCol: 4, cards, groupCards: {}, maximizedCardId: null };
-
-describe('scrollViewOf', () => {
-  test('看得到的列数就是一整屏，固定的卡不占普通卡的列', () => {
-    expect(scrollViewOf(12)).toEqual({ firstCol: 12, colCount: VISIBLE_COLS });
+describe('topZOf', () => {
+  test('最上面那张卡的叠放先后，跟数组顺序无关；一张卡都没有时是 0', () => {
+    expect(topZOf(state.cards)).toBe(3);
+    expect(topZOf([])).toBe(0);
   });
 });
 
-describe('isOnGrid', () => {
-  test('普通卡和固定卡占网格，悬浮的卡不占', () => {
-    expect(isOnGrid(normalLeft)).toBe(true);
-    expect(isOnGrid(pinnedCard)).toBe(true);
-    expect(isOnGrid(floater)).toBe(false);
-  });
-});
-
-describe('cardsBesides', () => {
-  test('只算同状态的其他卡：普通卡看不到固定的和悬浮的', () => {
-    expect(cardsBesides(cards, normalLeft)).toEqual([
-      { id: normalRight.id, rect: normalRight.rect },
-    ]);
+describe('卡片和镜头的 schema（需求 0186）', () => {
+  test('世界坐标可以是负数和小数，叠在别的卡上也行', () => {
+    const parsed = cardStateSchema.parse({
+      ...below,
+      rect: { x: -120.5, y: -40, w: 300.25, h: 200 },
+    });
+    expect(parsed.rect).toEqual({ x: -120.5, y: -40, w: 300.25, h: 200 });
   });
 
-  test('固定的卡只看到别的固定卡；一张都没有时是空的', () => {
-    expect(cardsBesides(cards, pinnedCard)).toEqual([]);
-    const other = gridCard('q', 'pinned', { col: 10, row: 0, w: 4, h: 3 });
-    expect(cardsBesides([pinnedCard, other], pinnedCard)).toEqual([
-      { id: other.id, rect: { col: 10, row: 0, w: 4, h: 3 } },
-    ]);
+  test('位置不是有限的数、宽高不大于 0、坐标离谱地大、叠放先后不是整数时读不出来', () => {
+    const rects = [
+      { x: Number.NaN, y: 0, w: 100, h: 100 },
+      { x: 0, y: Number.POSITIVE_INFINITY, w: 100, h: 100 },
+      { x: 0, y: 0, w: 0, h: 100 },
+      { x: 0, y: 0, w: 100, h: -1 },
+      { x: 1e9, y: 0, w: 100, h: 100 },
+    ];
+    for (const rect of rects) {
+      expect(cardStateSchema.safeParse({ ...below, rect }).success).toBe(false);
+    }
+    expect(cardStateSchema.safeParse({ ...below, z: 1.5 }).success).toBe(false);
   });
 
-  test('悬浮的卡谁都碰不到', () => {
-    expect(cardsBesides(cards, floater)).toEqual([]);
-  });
-});
-
-describe('rectsOfStatus', () => {
-  test('按状态挑出占的位置，悬浮的卡一概不在里面', () => {
-    expect(rectsOfStatus(cards, 'normal')).toEqual([normalLeft.rect, normalRight.rect]);
-    expect(rectsOfStatus(cards, 'pinned')).toEqual([pinnedCard.rect]);
+  test('镜头的缩放只认 10%～200%', () => {
+    expect(cameraSchema.safeParse({ x: 0, y: 0, zoom: 0.1 }).success).toBe(true);
+    expect(cameraSchema.safeParse({ x: 0, y: 0, zoom: 2 }).success).toBe(true);
+    expect(cameraSchema.safeParse({ x: 0, y: 0, zoom: 0.05 }).success).toBe(false);
+    expect(cameraSchema.safeParse({ x: 0, y: 0, zoom: 2.5 }).success).toBe(false);
   });
 });
 
 describe('requireCard 和 requireTab', () => {
   test('找得到就返回那张卡、那个页签在第几个', () => {
-    expect(requireCard(state, cardId('b'))).toBe(normalRight);
-    expect(requireTab(state, tabIdSchema.parse('tab_p'))).toEqual({ card: pinnedCard, index: 0 });
+    expect(requireCard(state, cardId('b'))).toBe(above);
+    expect(requireTab(state, tabIdSchema.parse('tab_a'))).toEqual({ card: below, index: 0 });
   });
 
   test('找不到时报错', () => {

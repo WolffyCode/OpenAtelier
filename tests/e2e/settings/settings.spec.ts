@@ -14,16 +14,16 @@ const DEEP_PATH = ['B', 'C', 'A', 'B'] as const;
 const MAC_KEYS = { openSettings: 'Meta+,', search: 'Meta+f', newCard: 'Meta+d', close: 'Meta+w' };
 
 test.describe('设置（需求 0048）', () => {
-  test('点设置打开、按 ⌘, 回来：画布的滚动位置和没发的字都在，布局没变', async ({ page }) => {
+  test('点设置打开、按 ⌘, 回来：画布的镜头和没发的字都在，布局没变', async ({ page }) => {
     const settings = new SettingsUnderTest(page);
     const { workbench } = settings;
     await workbench.open();
-    const note = await workbench.placeCard(CARDS.note, { col: 4, row: 0, w: 8, h: 8 });
-    await workbench.placeFarCard(CARDS.counter, { col: 90, row: 0, w: 6, h: 6 });
+    const note = await workbench.placeCard(CARDS.note, { x: 160, y: 0, w: 308, h: 308 });
+    await workbench.placeFarCard(CARDS.counter, { x: 3600, y: 0, w: 228, h: 228 });
     await workbench.card(note.cardId).getByRole('textbox').click(WITHOUT_SCROLLING);
     await page.keyboard.type('还没写完');
-    await workbench.scrollTo(57);
-    const scrollLeft = await workbench.settledScrollLeft();
+    const camera = { x: 57, y: -20, zoom: 0.9 };
+    await workbench.setCamera(camera);
     const cardsBefore = (await workbench.canvas()).cards;
 
     await settings.railButton.click(WITHOUT_SCROLLING);
@@ -36,7 +36,7 @@ test.describe('设置（需求 0048）', () => {
 
     await page.keyboard.press(MAC_KEYS.openSettings);
     await expect(workbench.card(note.cardId).getByRole('textbox')).toHaveValue('还没写完');
-    expect(await workbench.settledScrollLeft()).toBe(scrollLeft);
+    await expect.poll(() => workbench.camera()).toEqual(camera);
     expect((await workbench.canvas()).cards).toEqual(cardsBefore);
     expect(await workbench.errors()).toEqual([]);
   });

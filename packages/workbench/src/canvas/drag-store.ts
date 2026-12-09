@@ -1,96 +1,97 @@
-import type { GridRect, InsertSide, PushResult } from '@openatelier/client-core';
-import type { CardId, GridSize, TabId } from '@openatelier/sdk';
-import type { GridStatus } from './card-layers.ts';
+import type { WorldRect } from '@openatelier/client-core';
+import type { CardId, TabId } from '@openatelier/sdk';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
-/** 拖动时落点的预览：画在哪一层、占哪一块、放不放得下。 */
-interface DropPreview {
-  readonly rect: GridRect;
-  /** 悬浮的卡不吸附格子，没有落点预览，所以只会是普通或固定那一层。 */
-  readonly layer: GridStatus;
-  /** 附近都放不下：画成红框，松手回原处。 */
-  readonly isBlocked: boolean;
-}
+// 小标签离指针多远
+const GHOST_OFFSET_PX = 12;
 
-/** 合并的目标卡，以及停够了没有。 */
-export interface MergeTarget {
-  readonly cardId: CardId;
-  readonly isReady: boolean;
-}
-
-/**
- * 缝里的锚点（需求 0013）：拿走被拖的东西以后各张普通卡在哪，每张卡四条边的缝里画一个小短线；
- * 正对着的那道缝亮成一整条。
- */
-export interface SeamAnchors {
-  readonly cards: readonly { readonly id: CardId; readonly rect: GridRect }[];
-  /** 被拖的东西多大：下面放不下它的卡没有下边那道缝。 */
-  readonly draggedSize: GridSize;
-  readonly active: { readonly cardId: CardId; readonly side: InsertSide } | null;
-}
-
-/** 拖动中的临时状态，只在界面上，不进模型。 */
+/** 拖动中的临时状态，只在界面上，不进模型；拖着的东西每次移动只改 DOM，不写这里（需求 0186）。 */
 export interface DragState {
-  readonly preview: DropPreview | null;
-  /** 拖动、缩放时画布背景浮现网格点。 */
+  /** 拖动、改大小时画布背景的网格点亮一点。 */
   readonly isGridVisible: boolean;
-  /** 要让开的卡（插进一排时让位、缩放时挤开）：它们按这里的位置画，CSS 过渡让它们动着让开。 */
-  readonly pushedRects: ReadonlyMap<CardId, GridRect>;
-  /** 被拖起来的卡、页签：画得淡一些。 */
+  /** 被拖起来的卡、页签：卡带阴影盖在最上面，页签画得淡一些。 */
   readonly liftedCardId: CardId | null;
   readonly liftedTabId: TabId | null;
-  /**
-   * 指针在哪张卡的合并区里：整张卡染绿，在 0.35 秒里亮满（`isReady`），亮满了松手才并进去。
-   */
-  readonly mergeTarget: MergeTarget | null;
-  /** 合并的提示跟着指针（屏幕坐标），浮在拖着的卡上面：画在目标卡中间会被拖着的卡挡住。 */
-  readonly mergePointer: { readonly x: number; readonly y: number } | null;
-  /** 缝里的锚点；刚拿起来、指针还在原处时，以及拖固定卡、悬浮卡时没有。 */
-  readonly anchors: SeamAnchors | null;
-  /** 页签在自己标题栏里调顺序时的插入位置。 */
+  /** 页签插进一张卡的页签条时插在第几个。 */
   readonly tabInsertion: { readonly cardId: CardId; readonly index: number } | null;
-  /** 跟着指针走的页签小标签。 */
-  readonly ghost: { readonly x: number; readonly y: number; readonly label: string } | null;
-  update(change: Partial<Omit<DragState, 'update' | 'reset'>>): void;
+  /** 拖着的卡在别的卡的标题栏上停够了、松手就并进去的那张卡：它的标题栏染绿（需求 0188）。 */
+  readonly mergeTargetId: CardId | null;
+  /**
+   * 页签拖到空处要变成的新卡（世界坐标）：画成虚线框。只在刚变成「变成新卡」时写这里，之后跟着指针挪由
+   * {@link moveNewCardPreview} 直接改 DOM。
+   */
+  readonly newCardPreview: WorldRect | null;
+  /** 虚线框的元素，{@link moveNewCardPreview} 用它改位置；不是状态，改它不重画。 */
+  readonly previewRef: { current: HTMLElement | null };
+  /**
+   * 跟着指针走的小标签：拖页签时是页签的名字；卡要并进别的卡时是缩成的小条，带一句提示。只在内容变了时写这里，
+   * 跟着指针挪由 {@link moveGhost} 直接改 DOM。
+   */
+  readonly ghost: DragGhostContent | null;
+  /** 小标签的元素，{@link moveGhost} 用它改位置；不是状态，改它不重画。 */
+  readonly ghostRef: { current: HTMLElement | null };
+  update(change: Partial<Omit<DragState, 'update' | 'reset' | 'ghostRef' | 'previewRef'>>): void;
   reset(): void;
 }
 
-/** 没有卡被挤开时都用这一个空表：选择器拿到的还是同一个值，别的卡不会跟着重画。 */
-export const NO_PUSHED_RECTS: ReadonlyMap<CardId, GridRect> = new Map();
-
-/** 挤占的结果里，除了正在拖、正在缩放的那张以外被挤开的卡：它们按这里的位置画，带着过渡让开。 */
-export function pushedRectsOf(pushed: PushResult, movingId: CardId): ReadonlyMap<CardId, GridRect> {
-  const rects = new Map<CardId, GridRect>();
-  for (const placed of pushed) {
-    if (placed.id !== movingId) {
-      rects.set(placed.id, placed.rect);
-    }
-  }
-  return rects.size === 0 ? NO_PUSHED_RECTS : rects;
+/** 小标签上写什么、刚出现时在哪（屏幕坐标）。 */
+interface DragGhostContent {
+  readonly x: number;
+  readonly y: number;
+  readonly label: string;
+  /** 小条上的提示，比如「松手并成页签」。 */
+  readonly hint?: string | undefined;
 }
 
 const IDLE = {
-  preview: null,
   isGridVisible: false,
-  pushedRects: NO_PUSHED_RECTS,
   liftedCardId: null,
   liftedTabId: null,
-  mergeTarget: null,
-  mergePointer: null,
-  anchors: null,
   tabInsertion: null,
+  mergeTargetId: null,
+  newCardPreview: null,
   ghost: null,
 } as const;
 
 /** 每张画布一份拖动状态。 */
 export function createDragStore(): StoreApi<DragState> {
+  const ghostRef: { current: HTMLElement | null } = { current: null };
+  const previewRef: { current: HTMLElement | null } = { current: null };
   return createStore<DragState>()((set) => ({
     ...IDLE,
+    ghostRef,
+    previewRef,
     update: (change) => set(change),
     reset: () => set(IDLE),
   }));
+}
+
+/** 小标签的位置：放在指针右下一点，不挡住指针下面的东西。 */
+export function ghostTransformOf(x: number, y: number): string {
+  return `translate(${String(x + GHOST_OFFSET_PX)}px, ${String(y + GHOST_OFFSET_PX)}px)`;
+}
+
+/** 虚线框在世界层里的位置。 */
+export function previewTransformOf(rect: WorldRect): string {
+  return `translate(${String(rect.x)}px, ${String(rect.y)}px)`;
+}
+
+/** 虚线框跟着指针挪：直接改 DOM，不写状态；大小开拖时就定了。 */
+export function moveNewCardPreview(store: StoreApi<DragState>, rect: WorldRect): void {
+  const element = store.getState().previewRef.current;
+  if (element !== null) {
+    element.style.transform = previewTransformOf(rect);
+  }
+}
+
+/** 小标签跟着指针挪：直接改 DOM，不写状态（需求 0186：拖动中不走 React）。 */
+export function moveGhost(store: StoreApi<DragState>, x: number, y: number): void {
+  const element = store.getState().ghostRef.current;
+  if (element !== null) {
+    element.style.transform = ghostTransformOf(x, y);
+  }
 }
 
 /** 当前画布的拖动状态。 */

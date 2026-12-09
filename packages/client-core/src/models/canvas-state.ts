@@ -1,14 +1,7 @@
-import {
-  MIN_CARD_SIZE,
-  type CardId,
-  type GridSize,
-  type JsonValue,
-  type TabId,
-} from '@openatelier/sdk';
+import type { CardId, GridSize, JsonValue, TabId } from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import { VISIBLE_COLS, type GridRect, type ScrollView } from '../layout/grid.ts';
-import type { PlacedCard } from '../layout/push.ts';
+import { ZOOM_MAX, ZOOM_MIN, type Camera, type WorldRect } from '../layout/world.ts';
 
 /**
  * 一个页签对一种场景自己改过的跳转规则（需求 0003）：每次新增、新增后固定（同组的进同一张卡；组是整张画布一份，
@@ -50,50 +43,23 @@ export interface ContentTabState {
 /** 卡片里的一个页签。 */
 export type TabState = BlankTabState | ContentTabState;
 
-/**
- * 卡片的三种状态，决定它的位置怎么算、跟谁互相挤、盖在谁上面：
- *
- * - `normal`：占网格里的位置，跟着画布横向滚动，参与挤占。
- * - `pinned`：钉在屏幕上此刻的位置，滚动画布时一动不动，普通卡从它下面划过去。
- * - `floating`：脱离网格，拖到哪停在哪，始终浮在最上面，不参与挤占。
- */
-export type CardStatus = 'normal' | 'pinned' | 'floating';
-
-/** 画布区里的一块，四个数都是占画布区宽高的比例（0～1）。悬浮的卡用它，不吸附格子。 */
-export interface FloatBox {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** 普通卡和固定卡的位置：网格坐标。普通卡按画布算，固定卡按画布区（屏幕）算。 */
-export interface GridPlacement {
-  readonly status: 'normal' | 'pinned';
-  readonly rect: GridRect;
-}
-
-/** 悬浮卡的位置：画布区里的比例，窗口变大变小时跟着缩放。 */
-interface FloatPlacement {
-  readonly status: 'floating';
-  readonly box: FloatBox;
-}
-
-/** 一张卡摆在哪：按状态分两套坐标。 */
-export type CardPlacement = GridPlacement | FloatPlacement;
-
 /** 画布上的一张卡。卡片不是单独的模型，它是画布状态的一部分。 */
-export type CardState = CardPlacement & {
+export interface CardState {
   readonly id: CardId;
+  /** 在世界里占哪一块（100% 缩放时的像素，需求 0186）。 */
+  readonly rect: WorldRect;
+  /** 叠放的先后：越大越在上面。点一下卡就把它排到最上面。 */
+  readonly z: number;
   /** 至少一个。 */
   readonly tabs: readonly TabState[];
   readonly activeTabId: TabId;
-};
+}
 
 /** 画布模型的状态。 */
 export interface CanvasState {
-  /** 滚动画布看到的第一列。 */
-  readonly scrollCol: number;
+  /** 镜头：画布区看着世界的哪一块、缩放多少。只动「怎么看」。 */
+  readonly camera: Camera;
+  /** 数组的顺序不代表什么：叠放看 `z`，摆在哪看 `rect`。 */
   readonly cards: readonly CardState[];
   /**
    * 「新增后固定」各组固定住的卡：组 → 卡（需求 0150）。整张画布一份，组里的功能可以在不同页签、不同卡上；
@@ -104,33 +70,28 @@ export interface CanvasState {
   readonly maximizedCardId: CardId | null;
 }
 
-const MIN_INDEX = 0;
-const MAX_RATIO = 1;
+// 坐标离谱地大的当坏数据：拖、缩放都到不了那么远，只可能是存坏了
+const MAX_WORLD_COORD = 10_000_000;
+const worldCoord = z.number().finite().min(-MAX_WORLD_COORD).max(MAX_WORLD_COORD);
+const worldLength = z.number().finite().positive().max(MAX_WORLD_COORD);
 
-/** 网格矩形的 schema：不小于卡片的最小尺寸。 */
-export const gridRectSchema = z.object({
-  col: z.number().int().min(MIN_INDEX),
-  row: z.number().int().min(MIN_INDEX),
-  w: z.number().int().min(MIN_CARD_SIZE.w),
-  h: z.number().int().min(MIN_CARD_SIZE.h),
+/** 世界里一块矩形的 schema：坐标、宽高都是有限的数，宽高大于 0。 */
+export const worldRectSchema = z.object({
+  x: worldCoord,
+  y: worldCoord,
+  w: worldLength,
+  h: worldLength,
 });
 
-const ratio = z.number().min(MIN_INDEX).max(MAX_RATIO);
-
-/** 悬浮卡位置的 schema：画布区里的比例。 */
-export const floatBoxSchema = z.object({
-  left: ratio,
-  top: ratio,
-  width: z.number().positive().max(MAX_RATIO),
-  height: z.number().positive().max(MAX_RATIO),
+/** 镜头的 schema：缩放在 10%～200% 之间。 */
+export const cameraSchema = z.object({
+  x: worldCoord,
+  y: worldCoord,
+  zoom: z.number().min(ZOOM_MIN).max(ZOOM_MAX),
 });
 
-/** 一张卡摆在哪的 schema。 */
-export const cardPlacementSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('normal'), rect: gridRectSchema }),
-  z.object({ status: z.literal('pinned'), rect: gridRectSchema }),
-  z.object({ status: z.literal('floating'), box: floatBoxSchema }),
-]);
+/** 叠放先后的 schema。 */
+export const cardZSchema = z.number().int().finite();
 
 /** 跳转规则的 schema。 */
 export const jumpRuleSchema = z.discriminatedUnion('target', [
@@ -210,18 +171,18 @@ export const tabStateSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-const cardBodySchema = z.object({
+/** 一张卡的 schema：位置、叠放先后、页签、当前页签。存储读回来的卡也按它校验。 */
+export const cardStateSchema = z.object({
   id: cardIdSchema,
+  rect: worldRectSchema,
+  z: cardZSchema,
   tabs: z.array(tabStateSchema).min(1),
   activeTabId: tabIdSchema,
 });
 
-/** 一张卡的 schema：位置、页签、当前页签。存储读回来的卡也按它校验。 */
-export const cardStateSchema = z.intersection(cardBodySchema, cardPlacementSchema);
-
 /** 画布模型打开时的参数：初始布局。 */
 export const canvasParamsSchema = z.object({
-  scrollCol: z.number().int().min(MIN_INDEX),
+  camera: cameraSchema,
   cards: z.array(cardStateSchema),
   groupCards: groupCardsSchema,
 });
@@ -229,37 +190,9 @@ export const canvasParamsSchema = z.object({
 /** 画布模型打开时的参数。 */
 export type CanvasParams = z.output<typeof canvasParamsSchema>;
 
-/** 从第 `firstCol` 列看过去的那一屏：看得到的列数就是一整屏，固定的卡不占普通卡的列。 */
-export function scrollViewOf(firstCol: number): ScrollView {
-  return { firstCol, colCount: VISIBLE_COLS };
-}
-
-/** 是不是占网格的卡（普通或固定）。悬浮的卡按比例摆，不在网格上。 */
-export function isOnGrid(card: CardState): card is CardState & GridPlacement {
-  return card.status !== 'floating';
-}
-
-/**
- * 跟这张卡同一层的其他卡：挤占和碰撞只在同一层里算（普通跟普通、固定跟固定），
- * 悬浮的卡不在网格上，它自己也没有同层的卡。
- */
-export function cardsBesides(
-  cards: readonly CardState[],
-  card: Pick<CardState, 'id' | 'status'>,
-): PlacedCard[] {
-  return cards.flatMap((other) =>
-    other.id !== card.id && other.status === card.status && isOnGrid(other)
-      ? [{ id: other.id, rect: other.rect }]
-      : [],
-  );
-}
-
-/** 某一状态的卡占的位置，按列从左到右排好。 */
-export function rectsOfStatus(
-  cards: readonly CardState[],
-  status: 'normal' | 'pinned',
-): GridRect[] {
-  return cards.flatMap((card) => (card.status === status ? [card.rect] : []));
+/** 最上面那张卡的叠放先后；一张卡都没有时是 0。 */
+export function topZOf(cards: readonly CardState[]): number {
+  return cards.reduce((top, card) => Math.max(top, card.z), 0);
 }
 
 /** 找卡片。 @throws 没有这张卡时 */

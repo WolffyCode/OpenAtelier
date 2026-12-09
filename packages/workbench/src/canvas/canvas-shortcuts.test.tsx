@@ -1,24 +1,31 @@
 import '@openatelier/ui/theme.css';
-import { VISIBLE_COLS, type GridRect, type WorkbenchRuntime } from '@openatelier/client-core';
+import {
+  CARD_GAP,
+  cardPixelSize,
+  rectsOverlap,
+  type WorldRect,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   activeCanvasOf,
+  canvasArea,
   cardElement,
   cardLocator,
   cardRectOf,
   cardStateOf,
   placeCard,
   renderWorkbench,
+  TEST_GRID,
 } from '../testing.tsx';
 import { COUNTER_LABEL, registerTestCards, testCounter } from '../test-cards.tsx';
 import { shortcutPopupProps } from '@openatelier/ui';
 
-const LEFT: GridRect = { col: 0, row: 0, w: 8, h: 8 };
-const NEXT_TO_LEFT: GridRect = { col: 8, row: 0, w: 8, h: 8 };
-const BLANK_CARD_SIZE = { w: 8, h: 8 };
-const toast = page.getByRole('status');
+const LEFT: WorldRect = { x: 12, y: 12, w: 228, h: 308 };
+const NEXT_TO_LEFT: WorldRect = { x: 252, y: 12, w: 228, h: 308 };
+const BLANK_PX = cardPixelSize({ w: 8, h: 8 }, { w: TEST_GRID.colPx, h: TEST_GRID.rowPx });
 const META_D = '{Meta>}d{/Meta}';
 
 function cardIdsOf(runtime: WorkbenchRuntime): CardId[] {
@@ -61,7 +68,7 @@ function dispatchMetaD(init: KeyboardEventInit = {}): boolean {
 }
 
 describe('外壳的快捷键：新建卡（需求 0025）', () => {
-  test('⌘D：在焦点卡右边插一张空白卡，挡路的卡往右让开；新卡成了焦点卡，键盘焦点也在它上面', async () => {
+  test('⌘D：在焦点卡右边找空位放一张空白卡，挡路的卡跳过去接着找、谁都不挤；新卡成了焦点卡，键盘焦点也在它上面（需求 0186）', async () => {
     const { runtime } = await renderWorkbench();
     const left = await placeCard(runtime, LEFT);
     const right = await placeCard(runtime, NEXT_TO_LEFT);
@@ -69,26 +76,22 @@ describe('外壳的快捷键：新建卡（需求 0025）', () => {
     const before = cardIdsOf(runtime);
     await userEvent.keyboard(META_D);
     const created = await newCardAfter(runtime, before);
-    expect(cardRectOf(runtime, created)).toEqual({ col: 8, row: 0, ...BLANK_CARD_SIZE });
-    expect(cardRectOf(runtime, right).col).toBe(16);
+    const besideRight = NEXT_TO_LEFT.x + NEXT_TO_LEFT.w + CARD_GAP;
+    expect(cardRectOf(runtime, created)).toEqual({ x: besideRight, y: LEFT.y, ...BLANK_PX });
+    expect(cardRectOf(runtime, right)).toEqual(NEXT_TO_LEFT);
     await expect.poll(() => isFocused(created)).toBe(true);
     await expect.poll(() => document.activeElement).toBe(cardElement(created));
   });
 
-  test('⇧⌘D：插到焦点卡下面；下面不到 8 行按剩下的行数，不到 3 行提示放不下', async () => {
+  test('⇧⌘D：放在焦点卡下面，左边对齐，隔一个缝（需求 0186）', async () => {
     const { runtime } = await renderWorkbench();
     const short = await placeCard(runtime, LEFT);
-    const tall = await placeCard(runtime, { col: 10, row: 0, w: 8, h: 14 });
     await focus(short);
     const before = cardIdsOf(runtime);
     await userEvent.keyboard('{Shift>}{Meta>}d{/Meta}{/Shift}');
     const below = await newCardAfter(runtime, before);
-    expect(cardRectOf(runtime, below)).toEqual({ col: 0, row: 8, ...BLANK_CARD_SIZE });
-
-    await focus(tall);
-    await userEvent.keyboard('{Shift>}{Meta>}d{/Meta}{/Shift}');
-    await expect.element(toast).toHaveTextContent('操作没成功：下面放不下新卡了：只剩 2 行');
-    expect(cardIdsOf(runtime)).toHaveLength(before.length + 1);
+    const underneath = LEFT.y + LEFT.h + CARD_GAP;
+    expect(cardRectOf(runtime, below)).toEqual({ x: LEFT.x, y: underneath, ...BLANK_PX });
   });
 
   test('没有焦点卡时 ⌘D 在眼前这一屏找空位放，不压着别的卡', async () => {
@@ -98,10 +101,9 @@ describe('外壳的快捷键：新建卡（需求 0025）', () => {
     await userEvent.keyboard(META_D);
     const created = await newCardAfter(runtime, before);
     const rect = cardRectOf(runtime, created);
-    const isOverlappingLeft =
-      rect.col < LEFT.col + LEFT.w && LEFT.col < rect.col + rect.w && rect.row < LEFT.row + LEFT.h;
-    expect(isOverlappingLeft).toBe(false);
-    expect(rect.col + rect.w).toBeLessThanOrEqual(VISIBLE_COLS);
+    expect(rectsOverlap(rect, LEFT)).toBe(false);
+    const area = canvasArea().getBoundingClientRect();
+    expect(rect.x + rect.w).toBeLessThanOrEqual(area.width);
   });
 
   test('有放大的卡时 ⌘D 先还原，新卡不会藏在放大的卡后面', async () => {
@@ -130,7 +132,7 @@ describe('外壳的快捷键：放大、换焦点、页签', () => {
   test('⌘] ⌘[：按从左到右的顺序换焦点卡，到头了绕回来；键盘焦点跟着过去', async () => {
     const { runtime } = await renderWorkbench();
     const first = await placeCard(runtime, LEFT);
-    const third = await placeCard(runtime, { col: 18, row: 0, w: 6, h: 6 });
+    const third = await placeCard(runtime, { x: 552, y: 12, w: 168, h: 228 });
     const second = await placeCard(runtime, NEXT_TO_LEFT);
     await focus(first);
     await userEvent.keyboard('{Meta>}]{/Meta}');
@@ -140,6 +142,19 @@ describe('外壳的快捷键：放大、换焦点、页签', () => {
     await expect.poll(() => isFocused(first)).toBe(true);
     await userEvent.keyboard('{Meta>}[[{/Meta}');
     await expect.poll(() => isFocused(third)).toBe(true);
+  });
+
+  test('⌘] 换到的卡排到最上面：选中就置顶，跟点一下一样（需求 0186）', async () => {
+    const { runtime } = await renderWorkbench();
+    const first = await placeCard(runtime, LEFT);
+    // 第二张叠在第一张上面一点，后放的在上
+    const second = await placeCard(runtime, { ...LEFT, x: LEFT.x + 100 });
+    await focus(second);
+    await userEvent.keyboard('{Meta>}]{/Meta}');
+    await expect.poll(() => isFocused(first)).toBe(true);
+    await expect
+      .poll(() => cardStateOf(runtime, first).z)
+      .toBeGreaterThan(cardStateOf(runtime, second).z);
   });
 
   test('⌘T 在焦点卡里加一个空白页签并切过去；⌘W 关掉当前页签', async () => {

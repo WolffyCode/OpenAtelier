@@ -1,16 +1,14 @@
-/* 位置和大小的变化都带过渡：挤占让位、换状态、放大还原看着是动过去的，不是瞬移 */
+/* 卡片按世界坐标摆在世界层里（需求 0186）：位置靠 transform，拖动时直接改它；大小、位置都不带过渡，
+   动画只动 transform 和 opacity（拖动贴手，设计第 3.10 节） */
 .card {
   position: absolute;
+  left: 0;
+  top: 0;
   display: flex;
   min-width: 0;
   min-height: 0;
   outline: none;
-  transition:
-    left 0.2s var(--oa-ease),
-    top 0.2s var(--oa-ease),
-    width 0.2s var(--oa-ease),
-    height 0.2s var(--oa-ease),
-    scale 0.15s var(--oa-ease);
+  transform-origin: 0 0;
 }
 .inner {
   position: relative;
@@ -25,31 +23,19 @@
   overflow: hidden;
   container-type: inline-size;
 }
-/* 框外面那个元素有焦点：画布的卡、设置的卡都这样标 */
+/* 框外面那个元素有焦点：设置的卡这样标 */
 [data-focused='true'] > .inner {
   border-color: var(--oa-outline);
 }
-.card[data-status='pinned'] .inner {
-  border-color: color-mix(in srgb, var(--oa-accent-bright) 40%, var(--oa-card-border));
+/* 画布上选中的卡（需求 0186）：边框换成项目蓝的细线，外面再描一圈淡的，缩小了也看得出 */
+.card[data-focused='true'] > .inner {
+  border-color: var(--oa-accent-bright);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-accent-bright) 22%, transparent);
 }
-.card[data-status='floating'] .inner {
-  border-color: color-mix(in srgb, var(--oa-accent-bright) 55%, var(--oa-card-border));
-  box-shadow: var(--oa-shadow-pop);
-}
-/* 拖动中位置跟着指针、不带过渡；拿起来时大卡缩小要动过去（需求 0014） */
+/* 拖动中跟着指针走：单独一层，只改 transform，不重画卡里的内容 */
 .card[data-lifted='true'] {
-  z-index: 40;
   pointer-events: none;
-  transition: scale 0.15s var(--oa-ease);
-  /* 单独一层：跟着指针走时只挪这一层，不重画卡里的内容（需求 0023） */
-  will-change: translate, scale;
-}
-/* 松手后从松手的地方滑到落点、变回原来的大小：还带着拿起来时的样子，只把位置和缩小的过渡打开 */
-.card[data-lifted='true'][data-landing='true'] {
-  transition:
-    left 0.2s var(--oa-ease),
-    top 0.2s var(--oa-ease),
-    scale 0.2s var(--oa-ease);
+  will-change: transform;
 }
 /* 拖着的卡几乎不透明：底下卡的字透上来看着乱（需求 0013） */
 .card[data-lifted='true'] .inner {
@@ -57,15 +43,29 @@
   border-color: var(--oa-outline);
   opacity: 0.94;
 }
-.card[data-resizing='true'] {
-  z-index: 30;
-  transition: none;
+/* 要并进别的卡（需求 0188）：整张卡淡出，跟着指针的只剩一个小条 */
+.card[data-merging='true'] {
+  opacity: 0;
+  transition: opacity 0.12s var(--oa-ease);
+}
+/* 松手就并进来的那张卡：标题栏染绿、描一圈绿边 */
+.card[data-merge-target='true'] > .inner {
+  border-color: var(--oa-success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-success) 30%, transparent);
+}
+.card[data-merge-target='true'] .header {
+  background: color-mix(in srgb, var(--oa-success) 16%, transparent);
+}
+.card[data-merge-target='true'] .tabInsertion {
+  background: var(--oa-success);
+  box-shadow: 0 0 6px var(--oa-success);
+}
+/* 拖动按 Esc 取消：卡滑回原处，只动 transform */
+.card[data-returning='true'] {
+  transition: transform 0.2s var(--oa-ease);
 }
 .card[data-resizing='true'] .inner {
   border-color: var(--oa-ring);
-}
-.card[data-maximized='true'] {
-  z-index: 45;
 }
 /* 放大的卡铺满画布区，跟画布区合成一个框：圆角、边线都用画布区的（需求 0013） */
 .card[data-maximized='true'] .inner {
@@ -74,18 +74,6 @@
 }
 .card[data-hidden='true'] {
   visibility: hidden;
-}
-.card[data-flash='true'] .inner {
-  animation: landed 1.2s var(--oa-ease);
-}
-@keyframes landed {
-  0%,
-  40% {
-    box-shadow: 0 0 0 2px var(--oa-accent-bright);
-  }
-  100% {
-    box-shadow: 0 0 0 2px transparent;
-  }
 }
 .header {
   height: calc(var(--oa-row) + 8px);
@@ -101,28 +89,6 @@
 }
 .card[data-movable='false'] .header {
   cursor: default;
-}
-/* 合并时整张卡染绿：合并区生效后在 0.35 秒里慢慢亮满（跟 drag/merge-dwell.ts 的计时一样长）。
-   「松手并成页签」不写在卡中间（会被拖着的卡挡住），跟着指针走，见 canvas.module.css 的 mergeBadge */
-.mergeOverlay {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  border-radius: inherit;
-  pointer-events: none;
-  background: color-mix(in srgb, var(--oa-accent-bright) 22%, transparent);
-  box-shadow: inset 0 0 0 2px var(--oa-accent-bright);
-}
-.mergeOverlay[data-merge-target='pending'] {
-  animation: mergeFill 0.35s linear both;
-}
-@keyframes mergeFill {
-  from {
-    opacity: 0.15;
-  }
-  to {
-    opacity: 1;
-  }
 }
 .spacer {
   flex: 1;

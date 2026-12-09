@@ -1,7 +1,7 @@
-/** 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击。 */
-const DRAG_THRESHOLD_PX = 4;
-
-const PRIMARY_BUTTON = 0;
+/** 左键。 */
+export const PRIMARY_BUTTON = 0;
+/** 中键：画布上按住中键拖是平移（需求 0186）。 */
+export const MIDDLE_BUTTON = 1;
 
 /** 一次拖动的各个阶段。 */
 export interface DragHandlers {
@@ -11,6 +11,8 @@ export interface DragHandlers {
   readonly drop: (event: PointerEvent) => void;
   /** 按 Esc、指针被系统收走时：回到拖之前的样子。 */
   readonly cancel: () => void;
+  /** 没拖出去就松手（普通的点击）；不给就什么都不做，交给浏览器照常发 click。 */
+  readonly click?: ((event: PointerEvent) => void) | undefined;
 }
 
 /** 开始跟踪拖动所需的 pointerdown 信息（React 和原生的事件都满足）。 */
@@ -22,13 +24,16 @@ export interface PointerDown {
   readonly currentTarget: EventTarget;
 }
 
+// 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击（⌃ 按下时是右键，见 control-gesture.ts）
+const DRAG_START_THRESHOLD_PX = 4;
+
 function swallowClick(event: MouseEvent): void {
   event.stopPropagation();
   event.preventDefault();
 }
 
-// 拖完松手时浏览器还会补发一次 click，吞掉它，免得拖页签松手又触发了切页签
-function swallowNextClick(): void {
+/** 拖完松手时浏览器还会补发一次 click，吞掉它，免得拖页签松手又触发了切页签。 */
+export function swallowNextClick(): void {
   window.addEventListener('click', swallowClick, { capture: true, once: true });
   // 有的情况下浏览器不补发 click，下一轮就撤掉，免得吞掉用户真正的下一次点击
   setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 0);
@@ -69,7 +74,7 @@ class PointerDragSession {
         event.clientX - this.down.clientX,
         event.clientY - this.down.clientY,
       );
-      if (distance < DRAG_THRESHOLD_PX) {
+      if (distance < DRAG_START_THRESHOLD_PX) {
         return;
       }
       this.isStarted = true;
@@ -91,7 +96,9 @@ class PointerDragSession {
     if (this.isStarted) {
       swallowNextClick();
       this.handlers.drop(event);
+      return;
     }
+    this.handlers.click?.(event);
   };
 
   private readonly handleCancel = (): void => {
@@ -130,11 +137,15 @@ export function isPointerDragging(): boolean {
 }
 
 /**
- * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。
+ * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。只认 `button` 那个键（默认左键）按下的。
  * 在阈值之前捕获指针，pointerup 会改投到捕获的元素上，普通的点击、双击就找不到自己的目标了。
  */
-export function beginPointerDrag(down: PointerDown, handlers: DragHandlers): void {
-  if (down.button !== PRIMARY_BUTTON) {
+export function beginPointerDrag(
+  down: PointerDown,
+  handlers: DragHandlers,
+  button: number = PRIMARY_BUTTON,
+): void {
+  if (down.button !== button) {
     return;
   }
   // 会话靠自己在 window 上登记的监听器活着，松手或取消时自己撤掉

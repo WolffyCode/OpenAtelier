@@ -1,10 +1,20 @@
-import type { CanvasHandle, CanvasState } from '@openatelier/client-core';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useUiStore } from '../ui-store.ts';
-import { columnAtScroll, type GridMetrics } from './grid-geometry.ts';
-import { dominantDelta, wheelOwner } from './wheel-owner.ts';
+import {
+  canvasViewOf,
+  type AreaSize,
+  type Camera,
+  type CanvasHandle,
+  type CardState,
+  type WorkbenchRuntime,
+} from '@openatelier/client-core';
+import type { CanvasId, CardId } from '@openatelier/sdk';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { worldTransformOf, type CameraStore } from './camera-store.ts';
+import { cardIdsInView, cardIdsToDraw, isSameIds } from './visible-cards.ts';
 
-const SCROLL_SAVE_DELAY_MS = 250;
+// 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
+export const CAMERA_SETTLE_MS = 220;
+// 停下多久去掉 will-change，让浏览器按新的大小重新画字、不发糊（设计第 3.4 节）
+const RASTER_SETTLE_MS = 180;
 
 /** 元素的像素大小，窗口变了就跟着变。 */
 export function useElementSize(ref: RefObject<HTMLElement | null>): {
@@ -25,121 +35,6 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): {
     return () => observer.disconnect();
   }, [ref]);
   return size;
-}
-
-/** 把视口放到模型记的那一列；上次离开时也在这一列，就放回那个像素，不对齐到整列。 */
-function placeViewport(
-  viewport: HTMLElement,
-  position: { readonly scrollCol: number; readonly remembered: number | undefined },
-  metrics: GridMetrics,
-): void {
-  const { scrollCol, remembered } = position;
-  const isStillThere =
-    remembered !== undefined && columnAtScroll(remembered, metrics) === scrollCol;
-  if (isStillThere) {
-    viewport.scrollLeft = remembered;
-  } else if (columnAtScroll(viewport.scrollLeft, metrics) !== scrollCol) {
-    viewport.scrollLeft = scrollCol * metrics.colPx;
-  }
-}
-
-/**
- * 横向滚动：进画布时还原上次的位置；命令改了滚动位置就跟过去；滚动停下后把位置记进画布模型。
- * 返回当前看到的第一列，以及滚动事件的处理函数。
- */
-export function useCanvasScroll(options: {
-  readonly viewportRef: RefObject<HTMLDivElement | null>;
-  readonly canvas: CanvasHandle;
-  readonly state: CanvasState;
-  readonly metrics: GridMetrics;
-  readonly onError: (message: string, error: unknown) => void;
-}): { viewCol: number; currentViewCol: () => number; handleScroll: () => void } {
-  const { viewportRef, canvas, state, metrics, onError } = options;
-  const [viewCol, setViewCol] = useState(state.scrollCol);
-  const { scrollPositions } = useUiStore().getState();
-  const frameRef = useRef(0);
-  const saveTimerRef = useRef(0);
-  // 还没到时间记进模型的那一次；画布卸掉时（切走、打开设置）马上记，不然回来差一截
-  const pendingSaveRef = useRef<(() => void) | null>(null);
-  // 记下的滚动位置只在视口还没挂上时用得到；放在 ref 里，记一次位置函数不会换一个，
-  // 画布的环境对象也就不会跟着换、让所有卡重画（需求 0023）
-  const savedColRef = useRef(state.scrollCol);
-  useLayoutEffect(() => {
-    savedColRef.current = state.scrollCol;
-  }, [state.scrollCol]);
-  const currentViewCol = useCallback(() => {
-    const viewport = viewportRef.current;
-    return viewport === null ? savedColRef.current : columnAtScroll(viewport.scrollLeft, metrics);
-  }, [viewportRef, metrics]);
-  // 命令改了滚动位置，或者网格尺寸变了，就把视口滚过去；随后的滚动事件会更新 viewCol
-  useLayoutEffect(() => {
-    if (viewportRef.current !== null) {
-      const remembered = scrollPositions.get(canvas.id);
-      placeViewport(viewportRef.current, { scrollCol: state.scrollCol, remembered }, metrics);
-    }
-  }, [viewportRef, scrollPositions, canvas, state.scrollCol, metrics]);
-  useEffect(
-    () => () => {
-      cancelAnimationFrame(frameRef.current);
-      clearTimeout(saveTimerRef.current);
-      pendingSaveRef.current?.();
-    },
-    [],
-  );
-  const handleScroll = useCallback(() => {
-    cancelAnimationFrame(frameRef.current);
-    frameRef.current = requestAnimationFrame(() => setViewCol(currentViewCol()));
-    clearTimeout(saveTimerRef.current);
-    scrollPositions.set(canvas.id, viewportRef.current?.scrollLeft ?? 0);
-    const col = currentViewCol();
-    const save = (): void => {
-      pendingSaveRef.current = null;
-      if (col !== canvas.getState().scrollCol) {
-        canvas
-          .dispatch('scrollTo', { col })
-          .catch((error: unknown) => onError('没能记下滚动位置', error));
-      }
-    };
-    pendingSaveRef.current = save;
-    saveTimerRef.current = window.setTimeout(save, SCROLL_SAVE_DELAY_MS);
-  }, [viewportRef, scrollPositions, canvas, currentViewCol, onError]);
-  return { viewCol, currentViewCol, handleScroll };
-}
-
-/**
- * 鼠标滚轮在横着排的一片区域（画布、设置里那一排卡）上（需求 0082）：默认只滚指针下的卡片内容，滚到头就停，这片区域不动；
- * 按住 Shift、或者正拖着东西时，这片区域横着走。听在 `listenRef` 上（画布是整个画布区，连固定、悬浮的卡一起），挪的是 `scrollerRef`。
- */
-export function useWheelToHorizontal(
-  listenRef: RefObject<HTMLDivElement | null>,
-  scrollerRef: RefObject<HTMLDivElement | null>,
-  isMaximized: boolean,
-): void {
-  useEffect(() => {
-    const area = listenRef.current;
-    const scroller = scrollerRef.current;
-    if (area === null || scroller === null || isMaximized) {
-      return undefined;
-    }
-    const handleWheel = (event: WheelEvent): void => {
-      // 卡里的东西（比如页签条）已经把这一下滚轮用掉了
-      if (event.defaultPrevented) {
-        return;
-      }
-      const owner = wheelOwner(event, scroller);
-      if (owner === 'content') {
-        return;
-      }
-      // 拦下：不然浏览器会自己横着滚视口（触控板横扫），或者把滚到头的这一下传出去
-      event.preventDefault();
-      if (owner === 'area') {
-        scroller.scrollLeft += dominantDelta(event).delta;
-      }
-    };
-    // 要能 preventDefault，不能用被动监听
-    area.addEventListener('wheel', handleWheel, { passive: false });
-    return () => area.removeEventListener('wheel', handleWheel);
-  }, [listenRef, scrollerRef, isMaximized]);
 }
 
 /**
@@ -167,19 +62,131 @@ export function useEscapeToRestore(
   }, [canvas, isMaximized, onError]);
 }
 
-/** 放大时视口不能滚，把它对齐到整列，放大的卡才正好铺满画布区。 */
-export function useScrollAlignedWhileMaximized(
-  viewportRef: RefObject<HTMLDivElement | null>,
-  scroll: {
-    readonly isMaximized: boolean;
-    readonly viewCol: number;
-    readonly metrics: GridMetrics;
-  },
+/**
+ * 世界层跟着镜头走：镜头一变就直接写 `transform`，不经过 React（需求 0186：平移、缩放不走 React）。动着的时候加
+ * `will-change: transform` 让它单独一层，停下 {@link RASTER_SETTLE_MS} 去掉，字才会按新的大小重画清楚。
+ * 不用 CSS 过渡：Monaco 一类编辑器在祖先同时有 transition 和 scale 时会卡死（设计第 3.4 节）。
+ */
+export function useWorldTransform(
+  worldRef: RefObject<HTMLDivElement | null>,
+  camera: CameraStore,
 ): void {
-  const { isMaximized, viewCol, metrics } = scroll;
   useLayoutEffect(() => {
-    if (isMaximized && viewportRef.current !== null) {
-      viewportRef.current.scrollLeft = viewCol * metrics.colPx;
+    const world = worldRef.current;
+    if (world === null) {
+      return undefined;
     }
-  }, [viewportRef, isMaximized, viewCol, metrics]);
+    world.style.transform = worldTransformOf(camera.get());
+    let settleTimer = 0;
+    const unsubscribe = camera.subscribe((next) => {
+      world.style.transform = worldTransformOf(next);
+      world.style.willChange = 'transform';
+      clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        world.style.willChange = '';
+      }, RASTER_SETTLE_MS);
+    });
+    return () => {
+      clearTimeout(settleTimer);
+      unsubscribe();
+    };
+  }, [worldRef, camera]);
+}
+
+function isSameCamera(first: Camera, second: Camera): boolean {
+  return first.x === second.x && first.y === second.y && first.zoom === second.zoom;
+}
+
+/**
+ * 镜头和画布模型对上（需求 0186）：镜头停下 {@link CAMERA_SETTLE_MS} 后记进模型（`setCamera`），画布卸掉时（切走、打开设置）
+ * 马上记；模型里的镜头被别处改了（测试钩子、重新读存储），镜头跟过去。自己刚记进去的那一份不算「别处改的」。
+ */
+export function useCameraPersistence(
+  canvas: CanvasHandle,
+  camera: CameraStore,
+  onError: (message: string, error: unknown) => void,
+): void {
+  useEffect(() => {
+    let written = canvas.getState().camera;
+    let saveTimer = 0;
+    const save = (): void => {
+      const next = camera.get();
+      if (isSameCamera(next, canvas.getState().camera)) {
+        return;
+      }
+      written = next;
+      canvas
+        .dispatch('setCamera', { camera: next })
+        .catch((error: unknown) => onError('没能记下镜头', error));
+    };
+    const stopWatchingCamera = camera.subscribe(() => {
+      clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(save, CAMERA_SETTLE_MS);
+    });
+    const stopWatchingModel = canvas.subscribe(() => {
+      const stored = canvas.getState().camera;
+      if (!isSameCamera(stored, written) && !isSameCamera(stored, camera.get())) {
+        written = stored;
+        camera.set(stored);
+      }
+    });
+    return () => {
+      stopWatchingCamera();
+      stopWatchingModel();
+      clearTimeout(saveTimer);
+      save();
+    };
+  }, [canvas, camera, onError]);
+}
+
+/** {@link useDrawnCards} 的输入。 */
+interface DrawnCardsInput {
+  readonly runtime: WorkbenchRuntime;
+  readonly canvasId: CanvasId;
+  readonly cards: readonly CardState[];
+  readonly camera: CameraStore;
+  readonly areaSize: AreaSize;
+  /** 不管在不在眼前都要画的（放大的、拖着的、选中的）。 */
+  readonly kept: ReadonlySet<CardId>;
+}
+
+/**
+ * 要画出来的卡（需求 0186，0023 的二维版）：镜头一动就算一遍，跟上一次一样就不重画；顺带告诉运行时哪些卡露在视口里
+ * （暂停、恢复页签的模型），镜头停下后报一次镜头和画布区大小（新开的卡在眼前找空位）。
+ */
+export function useDrawnCards(input: DrawnCardsInput): ReadonlySet<CardId> {
+  const { runtime, canvasId, cards, camera, areaSize, kept } = input;
+  const [drawn, setDrawn] = useState<ReadonlySet<CardId>>(() => new Set());
+  useLayoutEffect(() => {
+    let lastDrawn: CardId[] = [];
+    let lastInView: CardId[] | undefined;
+    let reportTimer = 0;
+    const update = (current: Camera): void => {
+      const { viewport } = canvasViewOf(current, areaSize);
+      const nextDrawn = cardIdsToDraw(cards, viewport, kept);
+      if (!isSameIds(nextDrawn, lastDrawn)) {
+        lastDrawn = nextDrawn;
+        setDrawn(new Set(nextDrawn));
+      }
+      const inView = cardIdsInView(cards, viewport);
+      if (lastInView === undefined || !isSameIds(inView, lastInView)) {
+        lastInView = inView;
+        runtime.setVisibleCards(canvasId, inView);
+      }
+    };
+    const report = (): void =>
+      runtime.setViewport(canvasId, { camera: camera.get(), area: areaSize });
+    update(camera.get());
+    report();
+    const unsubscribe = camera.subscribe((current) => {
+      update(current);
+      clearTimeout(reportTimer);
+      reportTimer = window.setTimeout(report, CAMERA_SETTLE_MS);
+    });
+    return () => {
+      clearTimeout(reportTimer);
+      unsubscribe();
+    };
+  }, [runtime, canvasId, cards, camera, areaSize, kept]);
+  return drawn;
 }

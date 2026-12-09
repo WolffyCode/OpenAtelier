@@ -210,3 +210,42 @@
 .hitPlace {
   color: var(--oa-fg-muted);
 }
+
+/* 设置那一排卡的横向缩略图（需求 0048）：每张卡按页签的颜色画，这一屏是一块亮的玻璃框 */
+.minimap {
+  position: relative;
+  flex: none;
+  width: 180px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--oa-shade);
+  box-shadow: inset 0 0 0 1px var(--oa-wash-2);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: none;
+}
+/* 每张卡按它的颜色画（需求 0013），半透明；选中的那张不透明、带一圈白边，滚远了也知道它在哪 */
+.minimapBlock {
+  position: absolute;
+  border-radius: 2px;
+  opacity: 0.72;
+}
+.minimapBlock[data-focused='true'] {
+  opacity: 1;
+  z-index: 1;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-fg) 85%, transparent);
+}
+/* 这一屏的范围：一块亮的玻璃框，不用绿色，绿色只留给要你注意的东西 */
+.minimapFrame {
+  position: absolute;
+  z-index: 2;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 4px;
+  background: var(--oa-wash-2);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 55%, transparent);
+  pointer-events: none;
+}
+.minimap:hover .minimapFrame {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 85%, transparent);
+}

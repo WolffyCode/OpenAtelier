@@ -25,10 +25,8 @@ interface Banner {
 
 const READ_ONLY_BANNERS: Readonly<Record<ReadOnlyReason, Banner>> = {
   'other-tab': { text: 'readOnlyOtherTab', action: 'edit-here', isWarning: false },
-  'newer-data': { text: 'readOnlyNewerData', action: null, isWarning: true },
   'upgrade-blocked': { text: 'readOnlyUpgradeBlocked', action: 'reload', isWarning: true },
   'upgraded-elsewhere': { text: 'readOnlyUpgradedElsewhere', action: 'reload', isWarning: true },
-  'upgrade-failed': { text: 'readOnlyUpgradeFailed', action: null, isWarning: true },
   unavailable: { text: 'readOnlyUnavailable', action: null, isWarning: true },
 };
 

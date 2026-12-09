@@ -1,6 +1,6 @@
 import {
   WORKBENCH_DATABASE,
-  WORKBENCH_STORAGE_SCHEMA,
+  WORKBENCH_STORAGE_VERSION,
   type Lifecycle,
   type Scheduler,
   type StoragePlatform,
@@ -75,7 +75,7 @@ export async function createBrowserStoragePlatform(options: {
 }): Promise<StoragePlatform> {
   const storage = await openIndexedDbStorage({
     name: options.databaseName ?? WORKBENCH_DATABASE,
-    schema: WORKBENCH_STORAGE_SCHEMA,
+    version: WORKBENCH_STORAGE_VERSION,
   });
   return {
     storage,

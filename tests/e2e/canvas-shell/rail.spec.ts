@@ -49,23 +49,26 @@ test.describe('图标栏和多张画布', () => {
     await expect(page.getByText('画布上还没有卡片：在空白处点右键新增')).toBeVisible();
   });
 
-  test('两张画布各摆卡片、各滚到不同位置，来回切换后互不影响', async ({ page }) => {
+  test('两张画布各摆卡片、各有各的镜头，来回切换后互不影响', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const first = (await workbench.canvasList()).activeCanvasId;
-    await workbench.createCard(CARDS.note, { col: 1, row: 1 });
-    await workbench.createCard(CARDS.counter, { col: 40, row: 1 });
-    await workbench.dispatchCanvas('scrollTo', { col: 20 });
+    await workbench.createCard(CARDS.note, { x: 40, y: 40 });
+    await workbench.createCard(CARDS.counter, { x: 1600, y: 40 });
+    await workbench.setCamera({ x: 800, y: 120, zoom: 0.8 });
     await workbench.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(0);
-    await workbench.createCard(CARDS.counter, { col: 3, row: 3 });
+    await workbench.createCard(CARDS.counter, { x: 120, y: 120 });
     await workbench.dispatchCanvasList('activateCanvas', { canvasId: first });
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(2);
-    await expect.poll(async () => (await workbench.canvas()).scrollCol).toBe(20);
-    const viewportScroll = await page
-      .locator('[data-canvas-viewport]')
-      .evaluate((element) => element.scrollLeft);
-    expect(viewportScroll).toBeGreaterThan(0);
+    await expect
+      .poll(async () => (await workbench.canvas()).camera)
+      .toEqual({
+        x: 800,
+        y: 120,
+        zoom: 0.8,
+      });
+    await expect.poll(() => workbench.camera()).toEqual({ x: 800, y: 120, zoom: 0.8 });
   });
 });
 
@@ -75,7 +78,12 @@ test.describe('窄条的样子', () => {
   }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const card = await workbench.placeCard(CARDS.note, { col: 0, row: 0, w: 8, h: 6 });
+    const card = await workbench.placeCard(CARDS.note, {
+      x: CARD_GAP,
+      y: CARD_GAP,
+      w: 308,
+      h: 228,
+    });
     const rail = page.getByRole('navigation', { name: '画布列表' });
     const railBox = await workbench.boxOf(rail);
     expect(railBox.x).toBe(0);

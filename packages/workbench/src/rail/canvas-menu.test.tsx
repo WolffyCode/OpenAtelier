@@ -24,7 +24,6 @@ async function putNoteCards(
     await createCardOfType(runtime, {
       canvasId,
       cardTypeId: testNote.cardType.id,
-      viewCol: 0,
     });
   }
 }

@@ -5,7 +5,7 @@ import {
   contentTab,
   counterState,
   metaRecord,
-  normalCard,
+  seedCard,
   noteState,
   snapshotOf,
   StoragePage,
@@ -20,7 +20,6 @@ test.use({ locale: 'zh-CN' });
 // 两张画布的 id 按字母排 main 在 other 前面：meta 坏了以后，图标栏按 id 重建
 const MAIN = 'canvas_seed_main';
 const OTHER = 'canvas_seed_other';
-const GRID_ROWS = 16;
 const CANNOT_OPEN = '这个内容现在打不开';
 const RESET_NOTICE = '存下来的内容读不出来，另外留了一份，现在从头开始';
 const UNREGISTERED = 'alice.test-cards/uninstalled';
@@ -52,14 +51,14 @@ function oneCardSnapshot(target: { readonly tab: SeedTab; readonly record: SeedT
         id: MAIN,
         name: '主页',
         cards: [
-          normalCard({
+          seedCard({
             id: 'card_target',
-            rect: { col: 0, row: 0, w: 8, h: 6 },
+            rect: { x: 0, y: 0, w: 308, h: 228 },
             tabs: [target.tab],
           }),
-          normalCard({
+          seedCard({
             id: MOVABLE_CARD,
-            rect: { col: 10, row: 0, w: 8, h: 6 },
+            rect: { x: 400, y: 0, w: 308, h: 228 },
             tabs: [contentTab(MOVABLE_TAB, CARDS.counter)],
           }),
         ],
@@ -79,7 +78,7 @@ async function expectCannotOpenAndKept(
   const notice = storage.card('card_target').getByRole('alert');
   await expect(notice).toContainText(CANNOT_OPEN);
   await expect(notice).toContainText(target.componentId);
-  const movedRect = { col: 10, row: 8, w: 8, h: 6 };
+  const movedRect = { x: 400, y: 320, w: 308, h: 228 };
   await storage.dispatchCanvas('moveCard', { cardId: MOVABLE_CARD, rect: movedRect });
   await storage.flush();
   const dump = await storage.dump();
@@ -94,27 +93,29 @@ async function expectCannotOpenAndKept(
 }
 
 test.describe('坏数据：卡片和页签', () => {
-  test('卡片的位置跟别的卡重叠、或者越界：换到空位，内容还在；日志和控制台各记一条', async ({
+  test('卡片的位置读不出来：换到眼前的空位，内容还在；跟别的卡叠着的照原样留着；日志和控制台各记一条', async ({
     page,
   }) => {
+    const stacked = { x: 160, y: 80, w: 308, h: 228 };
     const canvas = canvasRecord({
       id: MAIN,
       name: '主页',
       cards: [
-        normalCard({
+        seedCard({
           id: 'card_kept',
-          rect: { col: 0, row: 0, w: 8, h: 6 },
+          rect: { x: 0, y: 0, w: 308, h: 228 },
           tabs: [contentTab('tab_kept', CARDS.counter)],
         }),
-        normalCard({
-          id: 'card_overlapping',
-          rect: { col: 4, row: 2, w: 8, h: 6 },
-          tabs: [contentTab('tab_overlapping', CARDS.note)],
+        seedCard({
+          id: 'card_stacked',
+          rect: stacked,
+          z: 1,
+          tabs: [contentTab('tab_stacked', CARDS.counter)],
         }),
-        normalCard({
-          id: 'card_outside',
-          rect: { col: 12, row: 13, w: 8, h: 6 },
-          tabs: [contentTab('tab_outside', CARDS.counter)],
+        seedCard({
+          id: 'card_lost',
+          rect: { x: 480, y: 120, w: -308, h: 228 },
+          tabs: [contentTab('tab_lost', CARDS.note)],
         }),
       ],
     });
@@ -124,23 +125,24 @@ test.describe('坏数据：卡片和页签', () => {
         meta: metaRecord([MAIN]),
         canvases: [canvas],
         tabStates: [
-          noteState({ tabId: 'tab_overlapping', canvasId: MAIN }, '挪了位置的便签'),
-          counterState({ tabId: 'tab_outside', canvasId: MAIN }, 4),
+          noteState({ tabId: 'tab_lost', canvasId: MAIN }, '挪了位置的便签'),
+          counterState({ tabId: 'tab_stacked', canvasId: MAIN }, 4),
         ],
       }),
     );
-    expect(await storage.rectOf('card_kept')).toEqual({ col: 0, row: 0, w: 8, h: 6 });
-    for (const cardId of ['card_overlapping', 'card_outside']) {
-      const rect = await storage.rectOf(cardId);
-      expect(rect.row + rect.h).toBeLessThanOrEqual(GRID_ROWS);
-      await expectWarning(storage, `卡片 ${cardId} 越界或者跟别的卡重叠，换到了空位`);
-      await expect
-        .poll(() => storage.consoleWarnings)
-        .toContainEqual(expect.stringContaining(`卡片 ${cardId} 越界或者跟别的卡重叠`));
-    }
-    await storage.expectNoOverlap();
-    await expect(storage.noteBox('card_overlapping')).toHaveValue('挪了位置的便签');
-    await expect.poll(() => storage.tabState('tab_outside')).toEqual({ count: 4 });
+    expect(await storage.rectOf('card_kept')).toEqual({ x: 0, y: 0, w: 308, h: 228 });
+    expect(await storage.rectOf('card_stacked')).toEqual(stacked);
+    const area = await storage.areaBox();
+    const lost = await storage.rectOf('card_lost');
+    expect(lost.w).toBeGreaterThan(0);
+    expect(lost.x + lost.w).toBeLessThanOrEqual(area.width);
+    expect(lost.y + lost.h).toBeLessThanOrEqual(area.height);
+    await expectWarning(storage, '卡片 card_lost 的位置读不出来，换到了空位');
+    await expect
+      .poll(() => storage.consoleWarnings)
+      .toContainEqual(expect.stringContaining('卡片 card_lost 的位置读不出来'));
+    await expect(storage.noteBox('card_lost')).toHaveValue('挪了位置的便签');
+    await expect.poll(() => storage.tabState('tab_stacked')).toEqual({ count: 4 });
     const dump = await storage.dump();
     expect(dump.quarantine).toContainEqual(
       expect.objectContaining({ store: 'canvases', key: MAIN, raw: canvas }),
@@ -158,15 +160,15 @@ test.describe('坏数据：卡片和页签', () => {
             id: MAIN,
             name: '主页',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_empty',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [],
                 activeTabId: 'tab_nowhere',
               }),
-              normalCard({
+              seedCard({
                 id: 'card_lost_active',
-                rect: { col: 10, row: 0, w: 10, h: 6 },
+                rect: { x: 400, y: 0, w: 388, h: 228 },
                 tabs: [
                   contentTab('tab_first', CARDS.counter),
                   contentTab('tab_second', CARDS.note),
@@ -205,14 +207,14 @@ test.describe('坏数据：卡片和页签', () => {
             id: MAIN,
             name: '甲',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_main_first',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [noteTab],
               }),
-              normalCard({
+              seedCard({
                 id: 'card_main_second',
-                rect: { col: 10, row: 0, w: 8, h: 6 },
+                rect: { x: 400, y: 0, w: 308, h: 228 },
                 tabs: [noteTab],
               }),
             ],
@@ -221,9 +223,9 @@ test.describe('坏数据：卡片和页签', () => {
             id: OTHER,
             name: '乙',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_other',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [noteTab],
               }),
             ],
@@ -281,14 +283,14 @@ test.describe('坏数据：卡片和页签', () => {
             id: MAIN,
             name: '主页',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_single',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [contentTab(garbled.tabId, CARDS.note)],
               }),
-              normalCard({
+              seedCard({
                 id: 'card_pair',
-                rect: { col: 10, row: 0, w: 10, h: 6 },
+                rect: { x: 400, y: 0, w: 388, h: 228 },
                 tabs: [
                   contentTab(mismatched.tabId, CARDS.counter),
                   contentTab('tab_fine', CARDS.counter),
@@ -382,7 +384,7 @@ test.describe('坏数据：整条记录', () => {
       id: OTHER,
       name: '坏掉的画布',
       icon: 'code',
-      scrollCol: -1,
+      camera: { x: 0, y: 0, zoom: -1 },
       cards: '不是数组',
     };
     const brokenTabState = noteState({ tabId: 'tab_on_broken', canvasId: OTHER }, '留着的内容');
@@ -395,9 +397,9 @@ test.describe('坏数据：整条记录', () => {
             id: MAIN,
             name: '正常的画布',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_fine',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [contentTab('tab_fine', CARDS.counter)],
               }),
             ],
@@ -500,9 +502,9 @@ test.describe('坏数据：整条记录', () => {
             id: MAIN,
             name: '主页',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_garbled',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [contentTab(garbled.tabId, CARDS.counter)],
               }),
             ],
@@ -556,9 +558,9 @@ test.describe('坏数据：整条记录', () => {
             id: MAIN,
             name: '主页',
             cards: [
-              normalCard({
+              seedCard({
                 id: 'card_live',
-                rect: { col: 0, row: 0, w: 8, h: 6 },
+                rect: { x: 0, y: 0, w: 308, h: 228 },
                 tabs: [contentTab('tab_live', CARDS.counter)],
               }),
             ],

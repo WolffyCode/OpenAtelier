@@ -12,7 +12,6 @@ import {
   type RefObject,
 } from 'react';
 import { useDrag } from '../canvas/drag-store.ts';
-import { isPointerDragging } from '../drag/pointer-drag.ts';
 import { messages } from '../messages.ts';
 import { useTabNotice } from '../runtime-hooks.ts';
 import type { CardActions } from './card-actions.ts';
@@ -27,6 +26,8 @@ const PLAIN_BUTTON = 'button';
 const TAB_ICON_SIZE = 14;
 const CLOSE_ICON_SIZE = 12;
 const CLOSE_ICON = 'x';
+// 页签条由下面的 TabStrip 标 data-tab-strip
+const TAB_STRIP_SELECTOR = '[data-tab-strip]';
 const NOTICE_ICON = 'triangle-alert';
 const NOTICE_ICON_SIZE = 12;
 
@@ -162,9 +163,16 @@ function isStripOverflowing(strip: HTMLElement): boolean {
   return strip.scrollWidth > strip.clientWidth + 1;
 }
 
-// 鼠标滚轮是竖着滚的，画布会把它转成画布横滚（useWheelToHorizontal）。页签条放不下时，停在它上面的滚轮整个归它：
-// 不然只有鼠标的人看不到滚出去的页签；滚到头了也停住，不带动画布（需求 0073）。放得下时它就是标题栏的一部分，照旧交给画布。
-// 触控板横扫由浏览器滚页签条，到头了由 overscroll-behavior 拦住。按着 Shift、正拖着东西时归画布（需求 0082）
+/**
+ * 这一下滚轮是不是落在一条放不下的页签条上（需求 0073）：画布判断滚轮归谁时用它，选中的卡的这种页签条归页签条自己滚。
+ */
+export function isOnOverflowingTabStrip(target: EventTarget | null): boolean {
+  const strip = target instanceof Element ? target.closest<HTMLElement>(TAB_STRIP_SELECTOR) : null;
+  return strip !== null && isStripOverflowing(strip);
+}
+
+// 画布在捕获阶段先认滚轮归谁（canvas/canvas-wheel.ts）：只有这张卡被选中、没按 ⌃、不在拖、页签条放不下时，滚轮才走到这里，
+// 这时竖着滚的鼠标滚轮转成横着滚页签条，滚到头了也停住，不带动画布。触控板横扫由浏览器滚页签条，到头了由 overscroll-behavior 拦住
 function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStrip: boolean): void {
   useEffect(() => {
     const strip = stripRef.current;
@@ -173,8 +181,7 @@ function useWheelScrollsStrip(stripRef: RefObject<HTMLDivElement | null>, hasStr
     }
     const handleWheel = (event: WheelEvent): void => {
       const isMostlyVertical = Math.abs(event.deltaY) > Math.abs(event.deltaX);
-      const isForArea = event.shiftKey || isPointerDragging();
-      if (!isMostlyVertical || isForArea || !isStripOverflowing(strip)) {
+      if (!isMostlyVertical || !isStripOverflowing(strip)) {
         return;
       }
       event.preventDefault();
@@ -226,7 +233,12 @@ export function TabStrip(props: {
   if (card.tabs.length === 1 && soleTab !== undefined) {
     return (
       <div className={styles.tabs} data-tab-strip={card.id}>
-        <SoleTabTitle tab={soleTab} actions={props.actions} onTabMenu={props.onTabMenu} />
+        <TabInsertionWrapper isMarked={insertion === 0}>
+          <SoleTabTitle tab={soleTab} actions={props.actions} onTabMenu={props.onTabMenu} />
+        </TabInsertionWrapper>
+        {insertion === card.tabs.length ? (
+          <span className={styles.tabInsertion} style={{ right: 0 }} />
+        ) : null}
       </div>
     );
   }

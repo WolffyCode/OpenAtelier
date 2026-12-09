@@ -12,6 +12,8 @@ import {
 import { Context as RootContext } from 'cordis';
 import { describe, expect, expectTypeOf, test, vi } from 'vitest';
 import { canvasIdSchema } from '../ids.ts';
+import { cardPixelSize } from '../layout/world.ts';
+import { BLANK_CARD_SIZE } from '../models/canvas-state.ts';
 import type { ModelInstance } from '../models/model-instance.ts';
 import { createMemoryPage, type MemoryPage } from '../storage/memory-platform.ts';
 import { registerTestCards } from './testing.ts';
@@ -69,9 +71,6 @@ const noteCard = defineCardType({
 });
 
 /** 换状态时界面量到的比例；这些用例不关心它换算出什么位置。 */
-const MEASURED_BOX = { left: 0.25, top: 0.25, width: 0.25, height: 0.25 };
-/** {@link MEASURED_BOX} 在屏幕上盖住的格子。 */
-const MEASURED_CELLS = { col: 8, row: 4, w: 8, h: 4 };
 
 function createSpies() {
   return {
@@ -135,8 +134,7 @@ type TestContext = Awaited<ReturnType<typeof setUp>>;
 async function createNoteTab(context: TestContext, col = 0) {
   const created = await context.runtime.createBlankCard({
     canvasId: context.canvasId,
-    at: { col, row: 0 },
-    viewCol: 0,
+    at: { x: col * 50, y: 0 },
   });
   await context.runtime.fillBlankTab({
     canvasId: context.canvasId,
@@ -173,11 +171,11 @@ describe('工作台运行时', () => {
   test('新增空白卡：8 × 8，里面一个空白页签，不建模型；换成便签后按便签的 defaultSize 摆，它的模型挂在画布模型下面建好', async () => {
     const context = await setUp();
     const { runtime, canvasId } = context;
-    const { cardId, tabId } = await runtime.createBlankCard({ canvasId, viewCol: 0 });
+    const { cardId, tabId } = await runtime.createBlankCard({ canvasId });
     expect(canvasOf(runtime, canvasId).getState().cards).toEqual([
       expect.objectContaining({
         id: cardId,
-        rect: expect.objectContaining({ w: 8, h: 8 }),
+        rect: expect.objectContaining(cardPixelSize(BLANK_CARD_SIZE, runtime.cellSize())),
         tabs: [{ id: tabId, kind: 'blank' }],
       }),
     ]);
@@ -187,7 +185,7 @@ describe('工作台运行时', () => {
     expect(model.type).toBe('openatelier.test/note');
     expect(model.context.fiber.parent.fiber.name).toBe(canvasId);
     expect(canvasOf(runtime, canvasId).getState().cards[0]).toMatchObject({
-      rect: noteCard.defaultSize,
+      rect: expect.objectContaining(cardPixelSize(noteCard.defaultSize, runtime.cellSize())),
       tabs: [{ id: tabId, kind: 'content', component: noteCard.component, params: {} }],
     });
   });
@@ -207,7 +205,7 @@ describe('工作台运行时', () => {
   test('卡片类型没登记、它指向的组件没登记时，换不过去，页签还是空白页签', async () => {
     const context = await setUp();
     const { runtime, canvasId } = context;
-    const { tabId } = await runtime.createBlankCard({ canvasId, viewCol: 0 });
+    const { tabId } = await runtime.createBlankCard({ canvasId });
     await expect(
       runtime.fillBlankTab({ canvasId, tabId, cardTypeId: 'openatelier.test/none' }),
     ).rejects.toThrow('卡片类型 openatelier.test/none 没登记');
@@ -245,13 +243,11 @@ describe('工作台运行时', () => {
     await canvas.dispatch('moveTab', {
       tabId: first.tabId,
       to: { kind: 'card', cardId: second.cardId },
-      viewCol: 0,
     });
     expect(await readyModel(context.runtime, first.tabId)).toBe(first.model);
     await canvas.dispatch('moveTab', {
       tabId: first.tabId,
-      to: { kind: 'new-card', rect: { col: 40, row: 0, w: 6, h: 6 } },
-      viewCol: 0,
+      to: { kind: 'new-card', rect: { x: 2000, y: 0, w: 300, h: 300 } },
     });
     expect(await readyModel(context.runtime, first.tabId)).toBe(first.model);
     expect(first.model.getState()).toEqual({ text: '要留住的字' });
@@ -264,46 +260,29 @@ describe('工作台运行时', () => {
     const canvas = canvasOf(context.runtime, context.canvasId);
     const secondTabId = await addNoteTab(context, cardId);
     await readyModel(context.runtime, secondTabId);
-    await canvas.dispatch('closeTab', { tabId, viewCol: 0 });
+    await canvas.dispatch('closeTab', { tabId });
     letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(1));
     expect(context.runtime.tabContent(tabId)).toBeUndefined();
-    await canvas.dispatch('closeCard', { cardId, viewCol: 0 });
+    await canvas.dispatch('closeCard', { cardId });
     letStorageWrite(context);
     await vi.waitFor(() => expect(context.spies.dispose).toHaveBeenCalledTimes(2));
   });
 
-  test('只有露在屏幕上的卡的当前页签是活动的；固定和悬浮的卡总是活动的；放大时只有放大的那张', async () => {
+  test('只有露在屏幕上的卡的当前页签是活动的；放大时只有放大的那张', async () => {
     const context = await setUp();
     const left = await createNote(context, 0);
     const right = await createNote(context, 20);
-    const floater = await createNote(context, 40);
     const { runtime, canvasId } = context;
     const canvas = canvasOf(runtime, canvasId);
     expect(runtime.isTabActive(left.tabId)).toBe(false);
     runtime.setVisibleCards(canvasId, [left.cardId]);
     expect(runtime.isTabActive(left.tabId)).toBe(true);
     expect(runtime.isTabActive(right.tabId)).toBe(false);
-    expect(runtime.isTabActive(floater.tabId)).toBe(false);
-    await canvas.dispatch('setCardStatus', {
-      cardId: right.cardId,
-      status: 'pinned',
-      box: MEASURED_BOX,
-      screenRect: MEASURED_CELLS,
-      viewCol: 0,
-    });
+    runtime.setVisibleCards(canvasId, [left.cardId, right.cardId]);
     expect(runtime.isTabActive(right.tabId)).toBe(true);
-    await canvas.dispatch('setCardStatus', {
-      cardId: floater.cardId,
-      status: 'floating',
-      box: MEASURED_BOX,
-      screenRect: MEASURED_CELLS,
-      viewCol: 0,
-    });
-    expect(runtime.isTabActive(floater.tabId)).toBe(true);
     await canvas.dispatch('maximizeCard', { cardId: left.cardId });
     expect(runtime.isTabActive(right.tabId)).toBe(false);
-    expect(runtime.isTabActive(floater.tabId)).toBe(false);
     expect(runtime.isTabActive(left.tabId)).toBe(true);
   });
 

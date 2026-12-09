@@ -276,13 +276,13 @@ export class ChangeTracker {
     this.canvasBaselines.set(canvasId, next);
     const isLayoutSame =
       previous?.cards === next.cards &&
-      previous.scrollCol === next.scrollCol &&
+      previous.camera === next.camera &&
       previous.groupCards === next.groupCards;
     if (isLayoutSame) {
       return;
     }
     this.layouts.set(canvasId, {
-      scrollCol: next.scrollCol,
+      camera: next.camera,
       cards: next.cards,
       groupCards: next.groupCards,
     });

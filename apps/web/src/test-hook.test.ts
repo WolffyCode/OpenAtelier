@@ -160,13 +160,13 @@ describe('测试钩子', () => {
     await hook.dispatchCanvasList('createCanvas', { name: '画布 2', icon: 'code' });
     expect(hook.canvasList().canvases.map((canvas) => canvas.name)).toEqual(['画布 1', '画布 2']);
     await vi.waitFor(() => expect(hook.canvas()).toBeDefined());
-    await hook.dispatchCanvas('scrollTo', { col: 3 });
-    expect(hook.canvas()?.scrollCol).toBe(3);
+    await hook.dispatchCanvas('setCamera', { camera: { x: 30, y: -10, zoom: 0.5 } });
+    expect(hook.canvas()?.camera).toEqual({ x: 30, y: -10, zoom: 0.5 });
   });
 
   test('用卡片类型新建卡片，读页签的内容、调页签模型的命令', async () => {
     const { hook } = await setUp();
-    const { tabId } = await hook.createCard(TALLY, { col: 0, row: 0 });
+    const { tabId } = await hook.createCard(TALLY, { x: 12, y: 12 });
     await vi.waitFor(() => expect(hook.tab(tabId)?.status).toBe('ready'));
     await hook.dispatchTab(tabId, 'add', { amount: 3 });
     expect(hook.tab(tabId)?.state).toEqual({ total: 3 });
@@ -182,14 +182,14 @@ describe('测试钩子', () => {
       '没有能用的模型',
     );
     await expect(
-      hook.dispatchCanvas('scrollTo', { col: 1 }, 'canvas_missing'),
+      hook.dispatchCanvas('setCamera', { camera: { x: 1, y: 0, zoom: 1 } }, 'canvas_missing'),
     ).resolves.toBeUndefined();
-    expect(hook.canvas('canvas_missing')?.scrollCol).toBe(1);
+    expect(hook.canvas('canvas_missing')?.camera).toMatchObject({ x: 1 });
   });
 
   test('jumpFeatures 读每种场景现在怎么跳、开到哪张卡：出厂一组的两种开进同一张（需求 0150）', async () => {
     const { hook } = await setUp();
-    const { tabId } = await hook.createCard(LINKS, { col: 0, row: 0 });
+    const { tabId } = await hook.createCard(LINKS, { x: 12, y: 12 });
     await vi.waitFor(() => expect(hook.tab(tabId)?.status).toBe('ready'));
     const targetOf = (kind: string) =>
       hook.jumpFeatures()?.find((each) => each.tabId === tabId && each.kind === kind)?.targetCardId;
@@ -269,13 +269,13 @@ test('卡片夹具的配置写失败由模型记下，不留下未处理的 reje
   const { runtime, config } = await setUp();
   const canvasId = runtime.canvasList.getState().activeCanvasId;
   const canvas = canvasId === null ? undefined : runtime.canvas(canvasId);
-  if (canvas === undefined) {
+  if (canvasId === null || canvas === undefined) {
     throw new Error('没有测试画布');
   }
   const created = await canvas.dispatch('createCard', {
     tab: { kind: 'content', component: 'alice.test-cards/config', params: {} },
     size: { w: 12, h: 8 },
-    viewCol: 0,
+    view: runtime.canvasView(canvasId),
   });
   await vi.waitFor(() => expect(runtime.tabContent(created.tabId)?.status).toBe('ready'));
   const content = runtime.tabContent(created.tabId);

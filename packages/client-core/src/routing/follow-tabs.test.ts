@@ -6,35 +6,44 @@ import { followMovedTabs } from './follow-tabs.ts';
 import { openFromTab } from './open-delivery.ts';
 import { ownRuleOf } from './jump-rules.ts';
 import { setJumpRules } from './set-jump-rules.ts';
-import { canvasOf, cardId, cardIdOfTab, tabId, tabNamed, TEXT, VIEWER, WEB } from './testing.ts';
+import {
+  canvasOf,
+  cardId,
+  cardIdOfTab,
+  tabId,
+  tabNamed,
+  TEST_VIEW,
+  TEXT,
+  VIEWER,
+  WEB,
+} from './testing.ts';
 
 // 组 group_companion 固定在伴随卡 companion；链接卡 links、便签卡 note 在旁边
 const GROUP = 'group_companion';
 const BOUND_TO_COMPANION = canvasOf(
   [
-    { name: 'links', col: 0 },
-    { name: 'companion', col: 8, tabs: [{ name: 'a' }, { name: 'b' }] },
-    { name: 'note', col: 16 },
+    { name: 'links', x: 0 },
+    { name: 'companion', x: 400, tabs: [{ name: 'a' }, { name: 'b' }] },
+    { name: 'note', x: 800 },
   ],
   { [GROUP]: 'companion' },
 );
-const VIEW_COL = { viewCol: 0 };
 
 function merge(state: CanvasState, source: string, target: string): CanvasState {
   return followMovedTabs(
     state,
-    mergeCards(state, { sourceCardId: cardId(source), targetCardId: cardId(target), ...VIEW_COL }),
+    mergeCards(state, { sourceCardId: cardId(source), targetCardId: cardId(target) }),
   );
 }
 
 function moveTabTo(state: CanvasState, tab: string, card: string): CanvasState {
   const to = { kind: 'card', cardId: cardId(card) } as const;
-  return followMovedTabs(state, moveTab(state, { tabId: tabId(tab), to, ...VIEW_COL }));
+  return followMovedTabs(state, moveTab(state, { tabId: tabId(tab), to }));
 }
 
 function tearOut(state: CanvasState, tab: string): CanvasState {
-  const to = { kind: 'new-card', rect: { col: 40, row: 0, w: 8, h: 8 } } as const;
-  return followMovedTabs(state, moveTab(state, { tabId: tabId(tab), to, ...VIEW_COL }));
+  const to = { kind: 'new-card', rect: { x: 2000, y: 0, w: 400, h: 400 } } as const;
+  return followMovedTabs(state, moveTab(state, { tabId: tabId(tab), to }));
 }
 
 describe('目标卡消失', () => {
@@ -55,10 +64,10 @@ describe('目标卡消失', () => {
       [
         {
           name: 'links',
-          col: 0,
+          x: 0,
           tabs: [{ name: 'links', jump: { [WEB]: { target: 'existing', card: 'solo' } } }],
         },
-        { name: 'solo', col: 8 },
+        { name: 'solo', x: 400 },
       ],
       { [GROUP]: 'solo' },
     );
@@ -72,12 +81,9 @@ describe('目标卡消失', () => {
   });
 
   test('用户关掉的卡不管：规则原样留着，下次打开时再处理', () => {
-    const closed = closeCard(BOUND_TO_COMPANION, { cardId: cardId('companion'), ...VIEW_COL });
+    const closed = closeCard(BOUND_TO_COMPANION, cardId('companion'));
     expect(followMovedTabs(BOUND_TO_COMPANION, closed)).toBe(closed);
-    const afterTabs = closeTab(closeTab(BOUND_TO_COMPANION, { tabId: tabId('a'), ...VIEW_COL }), {
-      tabId: tabId('b'),
-      ...VIEW_COL,
-    });
+    const afterTabs = closeTab(closeTab(BOUND_TO_COMPANION, tabId('a')), tabId('b'));
     expect(followMovedTabs(BOUND_TO_COMPANION, afterTabs).groupCards).toEqual({
       [GROUP]: cardId('companion'),
     });
@@ -89,14 +95,14 @@ describe('页签挪了地方', () => {
     [
       {
         name: 'links',
-        col: 0,
+        x: 0,
         tabs: [
           { name: 'links', jump: { [TEXT]: { target: 'existing', card: 'links' } } },
           { name: 'other', jump: { [TEXT]: { target: 'existing', card: 'links' } } },
         ],
       },
-      { name: 'note', col: 8 },
-      { name: 'spare', col: 16 },
+      { name: 'note', x: 400 },
+      { name: 'spare', x: 800 },
     ],
     { [GROUP]: 'note' },
   );
@@ -202,7 +208,7 @@ const STEP_KINDS: readonly Step[] = [
       tab: { kind: 'content' as const, component: VIEWER, params: { title: `${pick(4)}` } },
       size: { w: 6, h: 6 },
       showingTabIds: [],
-      ...VIEW_COL,
+      view: TEST_VIEW,
     };
     const opened = openFromTab(state, input);
     // 「新增后固定」从不开进发起页签自己所在的卡（需求 0150）
@@ -226,7 +232,7 @@ function runSeed(seed: number): string[] {
     try {
       if (shouldClose) {
         const closing = cardId(anyCard(state, pick));
-        state = closeCard(state, { cardId: closing, ...VIEW_COL });
+        state = closeCard(state, closing);
         closedByUser.add(closing);
       } else {
         state = STEP_KINDS[pick(STEP_KINDS.length)]?.(state, pick) ?? state;

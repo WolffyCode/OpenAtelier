@@ -8,8 +8,18 @@ import type {
 } from '@openatelier/sdk';
 import { Context, type Fiber } from 'cordis';
 import { BUILT_IN_THEMES } from '../appearance/built-in-themes.ts';
-import type { GridCell } from '../layout/grid.ts';
-import type { BesideTarget } from '../models/canvas-commands.ts';
+import {
+  canvasViewOf,
+  cellSizeOf,
+  DEFAULT_AREA,
+  HOME_CAMERA,
+  type AreaSize,
+  type Camera,
+  type CanvasView,
+  type CellSize,
+  type WorldPoint,
+} from '../layout/world.ts';
+import type { BesideCard } from '../models/canvas-commands.ts';
 import { canvasListModel, type CanvasListState } from '../models/canvas-list-model.ts';
 import { canvasModel } from '../models/canvas-model.ts';
 import { BLANK_CARD_SIZE, type ContentTabState, type TabState } from '../models/canvas-state.ts';
@@ -65,11 +75,10 @@ type TabRemoval = 'closed' | 'restart' | 'reload';
 /** 新建空白卡片的参数。 */
 export interface CreateBlankCardInput {
   readonly canvasId: CanvasId;
-  /** 右键点的那一格（滚动画布坐标）；没有就在当前这一屏里找空位。 */
-  readonly at?: GridCell | undefined;
-  /** 插到一张普通卡的缝里（快捷键 ⌘D、⇧⌘D，需求 0025）；给了就不看 `at`。 */
-  readonly beside?: BesideTarget | undefined;
-  readonly viewCol: number;
+  /** 右键点的地方（世界坐标）；没有就在眼前找空位。 */
+  readonly at?: WorldPoint | undefined;
+  /** 放在一张卡的右边或下面（快捷键 ⌘D、⇧⌘D，需求 0025）；给了就不看 `at`。 */
+  readonly beside?: BesideCard | undefined;
 }
 
 /** 把空白页签换成某种卡片的参数。 */
@@ -140,6 +149,8 @@ export class WorkbenchRuntime {
   private readonly openService: OpenRequestService;
   // 页签模型的 fiber → 页签在哪：打开服务从调用方的 fiber 往上找发起的页签
   private readonly tabFibers = new WeakMap<Fiber, TabSource>();
+  /** 界面最近一次报告的画布区大小。 */
+  private area: AreaSize = DEFAULT_AREA;
 
   private constructor(context: Context, parts: RuntimeParts) {
     const { canvasList, persistence, app } = parts;
@@ -177,7 +188,7 @@ export class WorkbenchRuntime {
       tabOfFiber: (fiber) => this.tabFibers.get(fiber),
       canvas: (canvasId) => this.canvas(canvasId),
       tabContent: (tabId) => this.tabContent(tabId),
-      viewColOf: (canvasId) => this.viewColOf(canvasId),
+      viewOf: (canvasId) => this.canvasView(canvasId),
       whenTabReady: (tabId) => this.whenTabReady(tabId),
       // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
       isReadOnly: () => this.persistence.isReadOnly(),
@@ -273,12 +284,24 @@ export class WorkbenchRuntime {
     this.updateActivation(entry);
   }
 
-  /** 界面报告这张画布的视口此刻看到的第一列；按规则新开的卡先找这一屏的空位。 */
-  setViewColumn(canvasId: CanvasId, col: number): void {
+  /**
+   * 界面报告画布区多大、这张画布的镜头此刻在哪：新开的卡在眼前找空位，格子按画布区换成像素（需求 0186）。
+   * 画布区大小所有画布共用，没显示过的画布也按它算。
+   */
+  setViewport(
+    canvasId: CanvasId,
+    viewport: { readonly camera: Camera; readonly area: AreaSize },
+  ): void {
+    this.area = viewport.area;
     const entry = this.entries.get(canvasId);
     if (entry !== undefined) {
-      entry.viewCol = col;
+      entry.camera = viewport.camera;
     }
+  }
+
+  /** 一格多大：插件给的格子按它换成像素；界面还没报告过画布区时按默认大小算。 */
+  cellSize(): CellSize {
+    return cellSizeOf(this.area);
   }
 
   /** 每次按跳转规则打开（含被拒的）之后调 `listener`：界面据此做到达提示；返回取消订阅的函数。 */
@@ -303,7 +326,7 @@ export class WorkbenchRuntime {
       visibleCards: new Set(),
       stopTracking: undefined,
       tabTrackers: new Map(),
-      viewCol: undefined,
+      camera: undefined,
     };
     this.entries.set(canvasId, entry);
     const model = await createModelInstance({
@@ -332,7 +355,7 @@ export class WorkbenchRuntime {
       size: BLANK_CARD_SIZE,
       at: input.at,
       beside: input.beside,
-      viewCol: input.viewCol,
+      view: this.canvasView(input.canvasId),
     });
   }
 
@@ -358,6 +381,7 @@ export class WorkbenchRuntime {
       tabId: input.tabId,
       tab: { kind: 'content', component: cardType.component, params: {} },
       size: cardType.defaultSize,
+      cell: this.cellSize(),
     });
   }
 
@@ -383,9 +407,14 @@ export class WorkbenchRuntime {
     await this.context.fiber.dispose();
   }
 
-  private viewColOf(canvasId: CanvasId): number {
+  /**
+   * 这张画布此刻看到的样子：界面报告过的镜头（没报告过用模型里记的）和画布区大小（没报告过用默认大小）。
+   * 新开的卡在这里面找空位，格子按它换成像素。
+   */
+  canvasView(canvasId: CanvasId): CanvasView {
     const entry = this.entries.get(canvasId);
-    return entry?.viewCol ?? entry?.model?.getState().scrollCol ?? 0;
+    const camera = entry?.camera ?? entry?.model?.getState().camera ?? HOME_CAMERA;
+    return canvasViewOf(camera, this.area);
   }
 
   // 页签刚加进画布时模型还在建；等它建好再交代 reveal，建不起来或者页签没了就算了

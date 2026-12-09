@@ -15,8 +15,8 @@ test.describe('文案和外观', () => {
     await workbench.open();
     await expect(page.getByRole('region', { name: '画布' })).toBeVisible();
     await expect(page.getByText('画布上还没有卡片：在空白处点右键新增')).toBeVisible();
-    const cardId = await workbench.createCardByRightClick({ col: 3, row: 3 }, '计数器');
-    for (const name of ['新增页签', '固定', '悬浮', '放大', '关闭这张卡']) {
+    const cardId = await workbench.createCardByRightClick({ x: 120, y: 120 }, '计数器');
+    for (const name of ['新增页签', '放大', '关闭这张卡']) {
       await expect(workbench.cardButton(cardId, name)).toBeVisible();
     }
     await expect(
@@ -51,7 +51,7 @@ test.describe('英文环境', () => {
     await expect(page.getByRole('region', { name: 'Canvas' })).toBeVisible();
     await expect(page.getByText('This canvas is empty. Right-click to add a card.')).toBeVisible();
 
-    const point = await workbench.cellCenter({ col: 3, row: 3 });
+    const point = await workbench.screenPointOf({ x: 120, y: 120 });
     await workbench.mouse.click(point.x, point.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: 'Add card' });
     await expect(menu.getByRole('menuitem')).toHaveText(['Add card']);
@@ -78,7 +78,7 @@ test.describe('英文环境', () => {
       'Files',
     ]);
     await workbench.clickGridTile(grid.getByRole('button', { name: 'Note', exact: true }));
-    for (const name of ['Add tab', 'Pin', 'Float', 'Maximize', 'Close card']) {
+    for (const name of ['Add tab', 'Maximize', 'Close card']) {
       await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
     }
     await workbench.fillWithoutScrolling(card.getByRole('textbox', { name: 'Note' }), 'draft');
@@ -105,24 +105,15 @@ test.describe('英文环境', () => {
     await expect(card).toHaveCount(0);
   });
 
-  test('英文环境的提示也用英文', async ({ page }) => {
+  test('英文环境的状态栏也用英文：缩放比例、几张卡、几张叠着', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    // 固定一张卡会把另一张固定卡挤出画布区：不固定，提示原因。
-    // 先固定的那张放低几行，不挡住后一张标题栏上的「⋯」。6 列宽的卡标题栏放不下「固定」，收在「⋯」里
-    const pinnedFirst = await workbench.placeCard(CARDS.counter, { col: 26, row: 3, w: 6, h: 6 });
-    await (
-      await workbench.foldedCardButton(pinnedFirst.cardId, 'Pin', 'More')
-    ).click(WITHOUT_SCROLLING);
-    await expect
-      .poll(async () => (await workbench.cardState(pinnedFirst.cardId)).status)
-      .toBe('pinned');
-    const blocked = await workbench.placeCard(CARDS.note, { col: 22, row: 0, w: 6, h: 6 });
-    await (
-      await workbench.foldedCardButton(blocked.cardId, 'Pin', 'More')
-    ).click(WITHOUT_SCROLLING);
-    await expect(workbench.toast(/^That didn’t work: /)).toBeVisible();
-    expect((await workbench.cardState(blocked.cardId)).status).toBe('normal');
+    await workbench.placeCard(CARDS.counter, { x: 40, y: 40, w: 300, h: 200 });
+    await workbench.placeCard(CARDS.note, { x: 200, y: 120, w: 300, h: 200 });
+    const statusBar = page.getByRole('contentinfo', { name: 'Status bar' });
+    await expect(statusBar).toContainText('Zoom 100%');
+    await expect(statusBar).toContainText('Cards: 2');
+    await expect(statusBar).toContainText('2 stacked');
   });
 });
 

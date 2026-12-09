@@ -1,26 +1,24 @@
 import { expect, test } from '@playwright/test';
 import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
-import { StoragePage } from './storage-page.ts';
+import { StoragePage, storedCanvas } from './storage-page.ts';
 
 test.use({ locale: 'zh-CN' });
 
 const READ_ONLY_ERROR = /只读/;
 
 test.describe('版本', () => {
-  test('别的页面升级了数据库：这边关掉连接、转成只读，提示刷新；刷新后数据「来自更新的版本」，只能看，什么都不写', async ({
+  test('别的页面换了新版本的数据：这边关掉连接、转成只读，提示刷新；刷新后版本对不上，整个库当没有，从默认画布开始照常编辑', async ({
     page,
   }) => {
     const storage = new StoragePage(page);
     await storage.open();
-    const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
-    await storage.dispatchTab(counter.tabId, 'increment', {});
+    const counter = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     await storage.dispatchTab(counter.tabId, 'increment', {});
     await storage.settle();
-    const before = await storage.dump();
 
     await storage.bumpVersion();
     await storage.expectStatus({ mode: 'read-only', reason: 'upgraded-elsewhere' });
-    await expect(storage.banner).toContainText('另一个页面升级了数据，请刷新');
+    await expect(storage.banner).toContainText('另一个页面换了新版本的数据，请刷新');
     const reloadButton = storage.banner.getByRole('button', { name: '刷新', exact: true });
     await expect(reloadButton).toBeVisible();
     await expect(storage.card(counter.cardId).getByRole('button', { name: '加一' })).toBeDisabled();
@@ -32,23 +30,17 @@ test.describe('版本', () => {
     await reloadButton.click(WITHOUT_SCROLLING);
     await reloaded;
     await expect(page.locator('body')).toHaveAttribute('data-ready', 'true');
-    await storage.expectStatus({ mode: 'read-only', reason: 'newer-data' });
-    await expect(storage.banner).toContainText('数据来自更新的版本，这里只能看，改动不会保存');
-    await expect(storage.counterDisplay(counter.cardId)).toHaveText('2');
-    await expect(storage.card(counter.cardId).getByRole('button', { name: '加一' })).toBeDisabled();
-    await expect(storage.dispatchTab(counter.tabId, 'increment', {})).rejects.toThrow(
-      READ_ONLY_ERROR,
-    );
-    // 改布局的画布命令也被拒掉；滚动照常
-    await expect(
-      storage.dispatchCanvas('moveCard', {
-        cardId: counter.cardId,
-        rect: { col: 12, row: 4, w: 8, h: 6 },
-      }),
-    ).rejects.toThrow(READ_ONLY_ERROR);
-    await storage.dispatchCanvas('scrollTo', { col: 3 });
-    await expect.poll(async () => (await storage.canvas()).scrollCol).toBe(3);
-    await storage.flush();
-    expect(await storage.dump()).toEqual(before);
+    await storage.expectStatus({ mode: 'editing', problem: null });
+    await expect(storage.banner).toHaveCount(0);
+    expect((await storage.canvasList()).canvases.map((canvas) => canvas.name)).toEqual(['主页']);
+    expect((await storage.canvas()).cards).toEqual([]);
+    expect(await storage.tab(counter.tabId)).toBeUndefined();
+    // 之后正常写
+    const fresh = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
+    await storage.settle();
+    const canvasId = (await storage.canvasList()).activeCanvasId ?? '';
+    expect(storedCanvas(await storage.dump(), canvasId)).toMatchObject({
+      cards: [expect.objectContaining({ id: fresh.cardId })],
+    });
   });
 });

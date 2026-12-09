@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { GRID_ROWS } from '@openatelier/sdk';
 import { canvasIdSchema, isTabId } from '../ids.ts';
+import { CARD_GAP } from '../layout/world.ts';
 import type { StoredSnapshot } from './records.ts';
 import { EMPTY_CANVAS_LAYOUT, tabIdsOf } from './repair-canvas.ts';
 import { repairWorkbench, type RepairContext } from './repair.ts';
@@ -14,22 +14,29 @@ const CONTEXT: RepairContext = {
 
 const NOTE = { kind: 'content', component: 'alice.req-board/note', params: {} } as const;
 
-function cardOf(name: string, rect: { col: number; row: number; w: number; h: number }) {
+function cardOf(name: string, rect: { x: number; y: number; w: number; h: number }) {
   return {
     id: `card_${name}`,
-    status: 'normal',
     rect,
+    z: 1,
     tabs: [{ id: `tab_${name}`, ...NOTE }],
     activeTabId: `tab_${name}`,
   };
 }
 
 function canvasOf(name: string, cards: readonly unknown[]) {
-  return { id: `canvas_${name}`, name, icon: 'code', scrollCol: 0, cards };
+  return {
+    id: `canvas_${name}`,
+    name,
+    icon: 'code',
+    camera: { x: 0, y: 0, zoom: 1 },
+    groupCards: {},
+    cards,
+  };
 }
 
 function snapshotOf(
-  canvases: readonly ReturnType<typeof canvasOf>[],
+  canvases: readonly { readonly id: string }[],
   extra: Partial<StoredSnapshot> = {},
 ): StoredSnapshot {
   return {
@@ -69,7 +76,7 @@ describe('坏数据的修复', () => {
   });
 
   test('原样通过校验的数据什么都不改：没有修复，可以清扫', () => {
-    const canvas = canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })]);
+    const canvas = canvasOf('a', [cardOf('a', { x: 0, y: 0, w: 400, h: 400 })]);
     const repaired = repairWorkbench(snapshotOf([canvas]), CONTEXT);
     expect(repaired.isClean).toBe(true);
     expect(repaired.repairs.putCanvases).toEqual([]);
@@ -78,33 +85,45 @@ describe('坏数据的修复', () => {
     expect(repaired.layouts.get(canvasIdSchema.parse(canvas.id))?.cards).toHaveLength(1);
   });
 
-  test('跟别的卡重叠、越界的卡换到空位，内容还在；原记录进隔离表，写回修好的', () => {
-    const first = cardOf('first', { col: 0, row: 0, w: 8, h: 8 });
-    const overlapping = cardOf('overlap', { col: 4, row: 4, w: 8, h: 8 });
-    const outside = cardOf('outside', { col: 0, row: 12, w: 8, h: 8 });
-    const canvas = canvasOf('a', [first, overlapping, outside]);
-    const repaired = repairWorkbench(snapshotOf([canvas]), CONTEXT);
+  test('卡叠在一起是合法的，原样读回来；位置不是数、宽高不大于 0、坐标离谱地大的卡换到空位，内容还在，原记录进隔离表（需求 0186）', () => {
+    const first = cardOf('first', { x: 0, y: 0, w: 400, h: 400 });
+    const stacked = { ...cardOf('stacked', { x: 200, y: 200, w: 400, h: 400 }), z: 2 };
+    const canvas = canvasOf('a', [first, stacked]);
+    const clean = repairWorkbench(snapshotOf([canvas]), CONTEXT);
+    expect(clean.isClean).toBe(true);
+    expect(clean.layouts.get(canvasIdSchema.parse(canvas.id))?.cards).toEqual([first, stacked]);
+    const lost = [
+      cardOf('nan', { x: Number.NaN, y: 0, w: 400, h: 400 }),
+      cardOf('flat', { x: 0, y: 0, w: 0, h: 400 }),
+      cardOf('far', { x: 1e9, y: 0, w: 400, h: 400 }),
+      { ...cardOf('noz', { x: 900, y: 0, w: 400, h: 400 }), z: 'top' },
+    ];
+    const broken = canvasOf('b', [first, ...lost]);
+    const repaired = repairWorkbench(snapshotOf([broken]), CONTEXT);
     const cards = repaired.repairs.putCanvases[0]?.cards ?? [];
-    expect(cards.map((card) => card.id)).toEqual(['card_first', 'card_overlap', 'card_outside']);
-    expect(cards[0]).toMatchObject({ rect: first.rect });
-    const rects = cards.flatMap((card) => (card.status === 'floating' ? [] : [card.rect]));
-    for (const [index, rect] of rects.entries()) {
-      for (const other of rects.slice(index + 1)) {
-        const isApart =
-          rect.col + rect.w <= other.col ||
-          other.col + other.w <= rect.col ||
-          rect.row + rect.h <= other.row ||
-          other.row + other.h <= rect.row;
-        expect(isApart).toBe(true);
-      }
-      expect(rect.row + rect.h).toBeLessThanOrEqual(GRID_ROWS);
+    expect(cards.map((card) => card.id)).toEqual([
+      'card_first',
+      'card_nan',
+      'card_flat',
+      'card_far',
+      'card_noz',
+    ]);
+    const [kept, ...placed] = cards;
+    expect(kept).toEqual(first);
+    for (const card of placed.slice(0, 3)) {
+      expect(Number.isFinite(card.rect.x)).toBe(true);
+      expect(card.rect.w).toBeGreaterThan(0);
+      expect(Math.abs(card.rect.x)).toBeLessThan(10_000);
     }
-    expect(cards[1]?.tabs).toEqual(overlapping.tabs);
+    // 换了位置的、层序读不出来的依次排在读得出来的最大层序（1）上面，不跟谁撞
+    expect(placed.map((card) => card.z)).toEqual([2, 3, 4, 5]);
+    expect(placed[3]).toMatchObject({ rect: { x: 900, y: 0, w: 400, h: 400 } });
+    expect(cards[1]?.tabs).toEqual(lost[0]?.tabs);
     expect(repaired.repairs.quarantine).toEqual([
       expect.objectContaining({
         store: 'canvases',
-        key: canvas.id,
-        raw: canvas,
+        key: broken.id,
+        raw: broken,
         appVersion: '1.2.3',
       }),
     ]);
@@ -112,10 +131,26 @@ describe('坏数据的修复', () => {
     expect(repaired.isClean).toBe(false);
   });
 
+  test('层序读不出来的卡排在所有读得出来的上面：后面的卡层序更大也不撞', () => {
+    const noz = { ...cardOf('noz', { x: 0, y: 0, w: 400, h: 400 }), z: 'x' };
+    const high = { ...cardOf('high', { x: 500, y: 0, w: 400, h: 400 }), z: 7 };
+    const repaired = repairWorkbench(snapshotOf([canvasOf('z', [noz, high])]), CONTEXT);
+    const cards = repaired.repairs.putCanvases[0]?.cards ?? [];
+    expect(cards.map((card) => card.z)).toEqual([8, 7]);
+  });
+
+  test('画布记录缺了 groupCards：当作都没固定过，卡片照常读出来', () => {
+    const card = cardOf('kept', { x: 0, y: 0, w: 400, h: 400 });
+    const { id, name, icon, camera, cards } = canvasOf('g', [card]);
+    const withoutGroups = { id, name, icon, camera, cards };
+    const repaired = repairWorkbench(snapshotOf([withoutGroups]), CONTEXT);
+    expect(repaired.repairs.putCanvases[0]).toMatchObject({ cards: [card], groupCards: {} });
+  });
+
   test('没有页签的卡去掉；当前页签不在列表里改成第一个', () => {
-    const empty = { ...cardOf('empty', { col: 0, row: 0, w: 8, h: 8 }), tabs: [] };
+    const empty = { ...cardOf('empty', { x: 0, y: 0, w: 400, h: 400 }), tabs: [] };
     const wrongActive = {
-      ...cardOf('wrong', { col: 8, row: 0, w: 8, h: 8 }),
+      ...cardOf('wrong', { x: 400, y: 0, w: 400, h: 400 }),
       activeTabId: 'tab_gone',
     };
     const repaired = repairWorkbench(snapshotOf([canvasOf('a', [empty, wrongActive])]), CONTEXT);
@@ -125,7 +160,7 @@ describe('坏数据的修复', () => {
   });
 
   test('页签 id 在两张画布之间重复：后出现的换新 id，它的内容拷一份给新 id，原来那条不动', () => {
-    const shared = cardOf('shared', { col: 0, row: 0, w: 8, h: 8 });
+    const shared = cardOf('shared', { x: 0, y: 0, w: 400, h: 400 });
     const copy = { ...shared, id: 'card_copy' };
     const first = canvasOf('first', [shared]);
     const second = canvasOf('second', [copy]);
@@ -250,7 +285,7 @@ describe('坏数据的修复', () => {
     const repaired = repairWorkbench(snapshotOf([canvasOf('a', [rawCard])]), CONTEXT);
     const card = repaired.repairs.putCanvases[0]?.cards[0];
     expect(card?.tabs).toEqual([goodTab]);
-    expect(card).toMatchObject({ status: 'normal', rect: { col: 0, row: 0 } });
+    expect(card?.rect).toMatchObject({ x: CARD_GAP, y: CARD_GAP });
     expect(
       tabIdsOf(repaired.layouts.get(canvasIdSchema.parse('canvas_a')) ?? EMPTY_CANVAS_LAYOUT),
     ).toEqual(['tab_good']);
@@ -260,7 +295,7 @@ describe('坏数据的修复', () => {
   test('页签的别名不合规则：整理一下或者当没有，页签、组件和参数都还在（需求 0151）', () => {
     const tidied = { id: 'tab_tidied', ...NOTE, alias: ` ${'字'.repeat(70)} ` };
     const broken = { id: 'tab_broken', ...NOTE, alias: 3 };
-    const rawCard = { ...cardOf('a', { col: 0, row: 0, w: 6, h: 6 }), tabs: [tidied, broken] };
+    const rawCard = { ...cardOf('a', { x: 0, y: 0, w: 300, h: 300 }), tabs: [tidied, broken] };
     const repaired = repairWorkbench(snapshotOf([canvasOf('a', [rawCard])]), CONTEXT);
     const layout = repaired.layouts.get(canvasIdSchema.parse('canvas_a'));
     expect(layout?.cards[0]?.tabs).toEqual([
@@ -269,23 +304,17 @@ describe('坏数据的修复', () => {
     ]);
   });
 
-  test('组固定住的卡（需求 0150）：读回来，指向不在的卡的去掉；以前没有这一项的照样干净；写坏了当没固定过、记一笔', () => {
+  test('组固定住的卡（需求 0150）：读回来，指向不在的卡的去掉；写坏了当没固定过、记一笔', () => {
     const stored = {
-      ...canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })]),
+      ...canvasOf('a', [cardOf('a', { x: 0, y: 0, w: 400, h: 400 })]),
       groupCards: { 'tab_a#companion': 'card_a', group_gone: 'card_gone' },
     };
     const repaired = repairWorkbench(snapshotOf([stored]), CONTEXT);
     expect(repaired.layouts.get(canvasIdSchema.parse('canvas_a'))?.groupCards).toEqual({
       'tab_a#companion': 'card_a',
     });
-    const old = repairWorkbench(
-      snapshotOf([canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })])]),
-      CONTEXT,
-    );
-    expect(old.isClean).toBe(true);
-    expect(old.layouts.get(canvasIdSchema.parse('canvas_a'))?.groupCards).toEqual({});
     const broken = {
-      ...canvasOf('a', [cardOf('a', { col: 0, row: 0, w: 8, h: 8 })]),
+      ...canvasOf('a', [cardOf('a', { x: 0, y: 0, w: 400, h: 400 })]),
       groupCards: ['card_a'],
     };
     const repairedBroken = repairWorkbench(snapshotOf([broken]), CONTEXT);

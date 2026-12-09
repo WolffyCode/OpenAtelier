@@ -1,4 +1,4 @@
-import { defineModel, type Context, type ModelHandleOf } from '@openatelier/sdk';
+import { defineModel, MIN_CARD_SIZE, type Context, type ModelHandleOf } from '@openatelier/sdk';
 import { z } from 'zod';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
 import { followMovedTabs } from '../routing/follow-tabs.ts';
@@ -13,55 +13,42 @@ import {
   closeTab,
   createCard,
   fillBlankTab,
-  dropCard,
   maximizeCard,
   mergeCards,
   moveCard,
   moveTab,
+  raiseCard,
   renameTab,
-  resizeCard,
-  floatCard,
-  setCardStatus,
+  setCamera,
 } from './canvas-commands.ts';
 import {
+  cameraSchema,
   canvasParamsSchema,
   contentTabSchema,
-  floatBoxSchema,
-  gridRectSchema,
   jumpRuleSchema,
   jumpRulesSchema,
   newTabSchema,
   TAB_ALIAS_MAX_LENGTH,
+  worldRectSchema,
   type CanvasParams,
   type CanvasState,
 } from './canvas-state.ts';
 
-const MIN_INDEX = 0;
 const nothing = z.void();
-const columnSchema = z.number().int().min(MIN_INDEX);
 const cardTarget = z.object({ cardId: cardIdSchema });
 const tabTarget = z.object({ tabId: tabIdSchema });
-const gridCellSchema = z.object({ col: columnSchema, row: columnSchema });
-const cardStatusSchema = z.enum(['normal', 'pinned', 'floating']);
-const gridSizeSchema = gridRectSchema.pick({ w: true, h: true });
-// 界面量到的屏幕格子：滚到一半的卡左边可能在屏幕外（负数），模型会把它夹回一屏里
-const screenRectSchema = z.object({
-  col: z.number().int(),
-  row: z.number().int(),
-  w: z.number().int(),
-  h: z.number().int(),
+const gridSizeSchema = z.object({
+  w: z.number().int().min(MIN_CARD_SIZE.w),
+  h: z.number().int().min(MIN_CARD_SIZE.h),
 });
-const insertSideSchema = z.enum(['left', 'right', 'top', 'bottom']);
-const besideTargetSchema = z.object({ targetCardId: cardIdSchema, side: insertSideSchema });
+const worldPointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
+const cellSchema = z.object({ w: z.number().positive(), h: z.number().positive() });
+// 画布此刻看到的样子：视口在世界里是哪一块、一格多大；只有界面量得到，由界面报给运行时
+const canvasViewSchema = z.object({ viewport: worldRectSchema, cell: cellSchema });
+const besideCardSchema = z.object({ cardId: cardIdSchema, side: z.enum(['right', 'bottom']) });
 const tabDestinationSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('card'), cardId: cardIdSchema, index: z.number().int().optional() }),
-  z.object({ kind: z.literal('new-card'), rect: gridRectSchema }),
-  besideTargetSchema.extend({ kind: z.literal('beside'), size: gridSizeSchema }),
-]);
-const cardDropSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('rect'), rect: gridRectSchema }),
-  besideTargetSchema.extend({ kind: z.literal('beside') }),
-  z.object({ kind: z.literal('merge'), targetCardId: cardIdSchema }),
+  z.object({ kind: z.literal('new-card'), rect: worldRectSchema }),
 ]);
 
 /** 画布的模型 `openatelier.core/canvas`：卡片和页签都是它的状态，每个改布局的操作都是它的一条命令。 */
@@ -73,63 +60,34 @@ export const canvasModel = defineModel({
       input: z.object({
         tab: newTabSchema,
         size: gridSizeSchema,
-        at: gridCellSchema.optional(),
-        beside: besideTargetSchema.optional(),
-        viewCol: columnSchema,
+        view: canvasViewSchema,
+        at: worldPointSchema.optional(),
+        beside: besideCardSchema.optional(),
       }),
       output: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }),
       describe:
-        '新建一张卡，里面一个页签（空白页签或内容页签）：给了 beside 就插到那张普通卡的 left/right/top/bottom 缝里（压到的卡往下或往右让开，插到下面时高按下面剩的行数截短）；否则左上角落在 at 那一格，压住的卡向右让开；都没给就在当前这一屏里找空位',
+        '新建一张卡，里面一个页签（空白页签或内容页签），排在最上面；size 是格子数，按 view.cell 换成像素。给了 beside 就放在那张卡的右边或下面，挡路的接着往后找；给了 at（世界坐标）就放在那里，被占了在 300 像素内找空位；都没给就在 view.viewport 里找空位。自动找的位置不盖住别的卡',
       visibility: 'public',
       risk: 'safe',
     },
     moveCard: {
-      input: cardTarget.extend({ rect: gridRectSchema }),
+      input: cardTarget.extend({ rect: worldRectSchema }),
       output: nothing,
-      describe: '把一张占网格的卡挪到 rect，压住的同层卡向右让开；放不下就报错',
+      describe: '把一张卡摆到 rect（世界像素）：挪位置、改大小都走它，只动这一张，叠在别的卡上也行',
       visibility: 'public',
       risk: 'safe',
     },
-    dropCard: {
-      input: cardTarget.extend({ to: cardDropSchema, viewCol: columnSchema }),
+    raiseCard: {
+      input: cardTarget,
       output: nothing,
-      describe:
-        '拖一张占网格的卡松手：普通卡先让它那一排紧挨着的卡往左补上空位，再放到 to：空白处的 rect（压住的卡向右让开）、插到一张普通卡的 left/right/top/bottom 缝里（压到的卡往下或往右让开）、或并进一张卡',
+      describe: '把一张卡排到最上面',
       visibility: 'public',
-      risk: 'safe',
-    },
-    resizeCard: {
-      input: cardTarget.extend({ rect: gridRectSchema }),
-      output: nothing,
-      describe:
-        '把一张占网格的卡缩放成 rect：左边界往左伸时挡路的同层卡向左顶，顶到墙就由近到远缩小；否则压住的卡向右让开；放不下就报错',
-      visibility: 'public',
-      risk: 'safe',
+      risk: 'read',
     },
     closeCard: {
-      input: cardTarget.extend({ viewCol: columnSchema }),
+      input: cardTarget,
       output: nothing,
-      describe: '关掉一张卡，连同里面所有页签；viewCol 是视口此刻看到的第一列',
-      visibility: 'public',
-      risk: 'safe',
-    },
-    setCardStatus: {
-      input: cardTarget.extend({
-        status: cardStatusSchema,
-        box: floatBoxSchema,
-        screenRect: screenRectSchema,
-        viewCol: columnSchema,
-      }),
-      output: nothing,
-      describe:
-        '把一张卡换成普通、固定或悬浮；box 是这张卡此刻在画布区里占的比例，换成悬浮时按它定位；screenRect 是它此刻吸附到的屏幕格子，悬浮的卡回到网格时按它定位；viewCol 是视口此刻看到的第一列',
-      visibility: 'public',
-      risk: 'safe',
-    },
-    floatCard: {
-      input: cardTarget.extend({ box: floatBoxSchema }),
-      output: nothing,
-      describe: '把一张悬浮的卡挪到画布区里的某个比例位置',
+      describe: '关掉一张卡，连同里面所有页签',
       visibility: 'public',
       risk: 'safe',
     },
@@ -144,10 +102,10 @@ export const canvasModel = defineModel({
       input: z.object({
         sourceCardId: cardIdSchema,
         targetCardId: cardIdSchema,
-        viewCol: columnSchema,
+        index: z.number().int().min(0).optional(),
       }),
       output: nothing,
-      describe: '把整张卡并进另一张卡，页签都挪过去；viewCol 是视口此刻看到的第一列',
+      describe: '把整张卡并进另一张卡，页签都挪过去；给了 index 就插在目标卡页签条的那个位置',
       visibility: 'public',
       risk: 'safe',
     },
@@ -159,28 +117,28 @@ export const canvasModel = defineModel({
       risk: 'safe',
     },
     fillBlankTab: {
-      input: tabTarget.extend({ tab: contentTabSchema, size: gridSizeSchema }),
+      input: tabTarget.extend({ tab: contentTabSchema, size: gridSizeSchema, cell: cellSchema }),
       output: nothing,
       describe:
-        '把一个空白页签换成内容页签：页签 id 和位置不变，切成当前页签；不是空白页签就报错。卡是刚新增、只有这一个页签、还没调过大小的空白卡时，按 size（这种卡想要的大小）摆：左上角不动，超出底边往上挪，挡路的同层卡照缩放让开，让不开就不改大小',
+        '把一个空白页签换成内容页签：页签 id 和位置不变，切成当前页签；不是空白页签就报错。卡是刚新增、只有这一个页签、还没调过大小的空白卡时，长到 size（这种卡想要的格子数，按 cell 换成像素）：左上角不动，不挤别的卡',
       visibility: 'public',
       risk: 'safe',
     },
     closeTab: {
-      input: tabTarget.extend({ viewCol: columnSchema }),
+      input: tabTarget,
       output: nothing,
-      describe: '关掉一个页签；卡里最后一个页签关掉，卡也一起关掉；viewCol 是视口此刻看到的第一列',
+      describe: '关掉一个页签；卡里最后一个页签关掉，卡也一起关掉',
       visibility: 'public',
       risk: 'safe',
     },
     closeOtherTabs: {
-      input: tabTarget.extend({ viewCol: columnSchema }),
+      input: tabTarget,
       output: nothing,
-      describe: '这个页签所在的卡只留它，别的页签一起关掉；viewCol 是视口此刻看到的第一列',
+      describe: '这个页签所在的卡只留它，别的页签一起关掉',
       visibility: 'public',
       risk: 'safe',
     },
-    // 切页签、滚动、临时放大只动「怎么看」：当前页签、滚到哪一列存进画布也标 read，只读窗口里改了不存，不吃亏
+    // 切页签、挪镜头、置顶、临时放大只动「怎么看」：当前页签、镜头、叠放先后存进画布也标 read，只读窗口里改了不存，不吃亏
     activateTab: {
       input: tabTarget,
       output: nothing,
@@ -196,10 +154,10 @@ export const canvasModel = defineModel({
       risk: 'read',
     },
     moveTab: {
-      input: tabTarget.extend({ to: tabDestinationSchema, viewCol: columnSchema }),
+      input: tabTarget.extend({ to: tabDestinationSchema }),
       output: nothing,
       describe:
-        '挪动页签：换到别的卡、在自己的卡里调顺序、拖出来变成新卡放在 rect、或者变成新卡插到一张普通卡的前后（insert）；viewCol 是视口此刻看到的第一列',
+        '挪动页签：换到别的卡（index 是插到第几个）、在自己的卡里调顺序，或者拖出来变成一张新卡放在 rect（世界像素），排在最上面',
       visibility: 'public',
       risk: 'safe',
     },
@@ -227,7 +185,7 @@ export const canvasModel = defineModel({
         size: gridSizeSchema,
         showingTabIds: z.array(tabIdSchema),
         placement: z.enum(['rule', 'new-card']).optional(),
-        viewCol: columnSchema,
+        view: canvasViewSchema,
       }),
       output: z.object({
         status: z.enum(['opened', 'focused']),
@@ -237,14 +195,14 @@ export const canvasModel = defineModel({
         isFallback: z.boolean(),
       }),
       describe:
-        '按发起页签的跳转规则投递一次打开：定目标卡，开着就切过去，否则新增页签或新开一张卡；factory 是发起组件 opens 里这种场景的出厂默认，showingTabIds 是画布上显示着同一个东西的页签；placement 是 new-card 时不看规则，总是新开一张卡，也不改规则',
+        '按发起页签的跳转规则投递一次打开：定目标卡，开着就切过去，否则新增页签或新开一张卡（在 view.viewport 里找空位，size 按 view.cell 换成像素）；factory 是发起组件 opens 里这种场景的出厂默认，showingTabIds 是画布上显示着同一个东西的页签；placement 是 new-card 时不看规则，总是新开一张卡，也不改规则',
       visibility: 'public',
       risk: 'safe',
     },
-    scrollTo: {
-      input: z.object({ col: columnSchema }),
+    setCamera: {
+      input: z.object({ camera: cameraSchema }),
       output: nothing,
-      describe: '记下滚动画布看到的第一列',
+      describe: '记下镜头：画布区左上角对着世界里哪一点、缩放多少（0.1～2）',
       visibility: 'public',
       risk: 'read',
     },
@@ -261,15 +219,8 @@ export const canvasModel = defineModel({
         },
         moveCard: ({ cardId, rect }, { getState, setState }) =>
           setState(moveCard(getState(), cardId, rect)),
-        dropCard: (input, { getState, setState }) =>
-          setState(followMovedTabs(getState(), dropCard(getState(), input))),
-        resizeCard: ({ cardId, rect }, { getState, setState }) =>
-          setState(resizeCard(getState(), cardId, rect)),
-        closeCard: (input, { getState, setState }) => setState(closeCard(getState(), input)),
-        setCardStatus: (input, { getState, setState }) =>
-          setState(setCardStatus(getState(), input)),
-        floatCard: ({ cardId, box }, { getState, setState }) =>
-          setState(floatCard(getState(), cardId, box)),
+        raiseCard: ({ cardId }, { getState, setState }) => setState(raiseCard(getState(), cardId)),
+        closeCard: ({ cardId }, { getState, setState }) => setState(closeCard(getState(), cardId)),
         maximizeCard: ({ cardId }, { getState, setState }) =>
           setState(maximizeCard(getState(), cardId)),
         // 挪页签、并卡之后，规则和固定目标跟着页签走（需求 0003）
@@ -281,9 +232,9 @@ export const canvasModel = defineModel({
           return result.output;
         },
         fillBlankTab: (input, { getState, setState }) => setState(fillBlankTab(getState(), input)),
-        closeTab: (input, { getState, setState }) => setState(closeTab(getState(), input)),
-        closeOtherTabs: (input, { getState, setState }) =>
-          setState(closeOtherTabs(getState(), input)),
+        closeTab: ({ tabId }, { getState, setState }) => setState(closeTab(getState(), tabId)),
+        closeOtherTabs: ({ tabId }, { getState, setState }) =>
+          setState(closeOtherTabs(getState(), tabId)),
         activateTab: ({ tabId }, { getState, setState }) =>
           setState(activateTab(getState(), tabId)),
         focusTab: ({ tabId }, { getState, setState }) => setState(focusTab(getState(), tabId)),
@@ -296,7 +247,7 @@ export const canvasModel = defineModel({
           setState(result.state);
           return result.output;
         },
-        scrollTo: ({ col }, { getState, setState }) => setState({ ...getState(), scrollCol: col }),
+        setCamera: ({ camera }, { getState, setState }) => setState(setCamera(getState(), camera)),
       },
     };
   },

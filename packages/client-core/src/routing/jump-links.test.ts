@@ -18,14 +18,14 @@ const LINKED = canvasOf(
   [
     {
       name: 'links',
-      col: 0,
+      x: 0,
       tabs: [
         { name: 'links', jump: { [AGENT]: { target: 'existing', card: 'note' } } },
         { name: 'self', jump: { [TEXT]: { target: 'existing', card: 'links' } } },
       ],
     },
-    { name: 'companion', col: 8, tabs: [{ name: 'viewer', component: VIEWER }] },
-    { name: 'note', col: 16, tabs: [{ name: 'gone' }] },
+    { name: 'companion', x: 400, tabs: [{ name: 'viewer', component: VIEWER }] },
+    { name: 'note', x: 800, tabs: [{ name: 'gone' }] },
   ],
   { [factoryGroupOf('links', TEXT)]: 'companion', [factoryGroupOf('gone', TEXT)]: 'closed' },
 );
@@ -58,7 +58,7 @@ describe('连线', () => {
     expect(companion.incoming.map((link) => link.fromTabId)).toEqual([tabId('links')]);
     expect(hasCardLinks(companion)).toBe(true);
     expect(linksOfCard(LINKED, cardId('links'), opensOf).outgoing).toHaveLength(2);
-    const lonely = canvasOf([{ name: 'alone', col: 0, tabs: [{ name: 'v', component: VIEWER }] }]);
+    const lonely = canvasOf([{ name: 'alone', x: 0, tabs: [{ name: 'v', component: VIEWER }] }]);
     expect(hasCardLinks(linksOfCard(lonely, cardId('alone'), opensOf))).toBe(false);
   });
 
@@ -66,13 +66,13 @@ describe('连线', () => {
     const group = factoryGroupOf('links', TEXT);
     const state = canvasOf(
       [
-        { name: 'links', col: 0 },
+        { name: 'links', x: 0 },
         {
           name: 'other',
-          col: 8,
+          x: 400,
           tabs: [{ name: 'other', jump: { [AGENT]: { target: 'bound', group } } }],
         },
-        { name: 'companion', col: 16, tabs: [{ name: 'viewer', component: VIEWER }] },
+        { name: 'companion', x: 800, tabs: [{ name: 'viewer', component: VIEWER }] },
       ],
       { [group]: 'companion' },
     );

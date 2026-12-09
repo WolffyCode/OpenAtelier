@@ -15,14 +15,10 @@ import { WriteQueue, type SaveProblem } from './write-queue.ts';
 export type ReadOnlyReason =
   /** 画布正在另一个标签页里编辑；可以「在这里编辑」接管。 */
   | 'other-tab'
-  /** 数据来自更新的版本。 */
-  | 'newer-data'
-  /** 要升级数据库，被别的打开着的页面挡住了。 */
+  /** 版本对不上要删库重建，被别的打开着的页面挡住了。 */
   | 'upgrade-blocked'
-  /** 别的页面升级了数据库，这边的连接已经关掉，要刷新。 */
+  /** 别的页面删库重建了，这边的连接已经关掉，要刷新。 */
   | 'upgraded-elsewhere'
-  /** 升级数据库时迁移出错。 */
-  | 'upgrade-failed'
   /** 存储用不了。 */
   | 'unavailable';
 
@@ -55,7 +51,6 @@ export interface LoadedWorkbench {
 
 const STATUS_BY_OPENING = {
   blocked: 'upgrade-blocked',
-  'upgrade-failed': 'upgrade-failed',
   unavailable: 'unavailable',
 } as const satisfies Record<string, ReadOnlyReason>;
 
@@ -99,13 +94,13 @@ export class WorkbenchPersistence {
 
   /**
    * 打开存储会话：锁空着就抢过来，在同一个事务里加写入权编号、读出并修好数据、写回修复；锁被别的页面拿着、
-   * 数据来自更新的版本、或者存储用不了，就只读。返回时 {@link loaded} 就是该显示的工作台。
+   * 或者存储用不了，就只读。返回时 {@link loaded} 就是该显示的工作台。
    */
   static async open(options: PersistenceOptions): Promise<WorkbenchPersistence> {
     const { storage: opening } = options.platform;
-    if (opening.status === 'ready' || opening.status === 'newer') {
+    if (opening.status === 'ready') {
       const persistence = new WorkbenchPersistence(options, opening.storage);
-      await persistence.start(opening.status === 'newer');
+      await persistence.start();
       return persistence;
     }
     const persistence = new WorkbenchPersistence(options, undefined);
@@ -199,12 +194,8 @@ export class WorkbenchPersistence {
     this.options.platform.editLock.release();
   }
 
-  private async start(isNewer: boolean): Promise<void> {
+  private async start(): Promise<void> {
     this.listenToPlatform();
-    if (isNewer) {
-      await this.readOnlyFromStorage('newer-data');
-      return;
-    }
     await this.claimOrWait();
   }
 

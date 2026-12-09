@@ -25,6 +25,8 @@ import {
 import type { FocusEvent, OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
+import { TEST_VIEW } from '../routing/testing.ts';
+import { cardPixelSize } from '../layout/world.ts';
 
 const TEXT = 'openatelier.test/text';
 const WEB = 'openatelier.test/web';
@@ -208,10 +210,10 @@ async function readyModel(runtime: WorkbenchRuntime, tabId: TabId): Promise<Mode
 
 async function placeLinks(runtime: WorkbenchRuntime, canvasId: CanvasId) {
   const created = await requireCanvas(runtime, canvasId).dispatch('createCard', {
+    view: TEST_VIEW,
     tab: { kind: 'content', component: links.id, params: {} },
     size: { w: 6, h: 6 },
-    at: { col: 0, row: 0 },
-    viewCol: 0,
+    at: { x: 0, y: 0 },
   });
   const model = await readyModel(runtime, created.tabId);
   const send = async (kind: string, target: JsonValue) =>
@@ -236,7 +238,7 @@ describe('打开服务 ctx.open', () => {
     const result = await source.open(TEXT, 'a.md');
     const cards = requireCanvas(runtime, canvasId).getState().cards;
     const opened = cards.find((card) => result.status !== 'rejected' && card.id === result.cardId);
-    expect(opened).toMatchObject({ rect: VIEWER_SIZE });
+    expect(opened).toMatchObject({ rect: cardPixelSize(VIEWER_SIZE, runtime.cellSize()) });
   });
 
   test('来源由框架认出：第一次新开一张卡固定住，新页签的参数就是规范化后的 target，再交代 reveal', async () => {
@@ -253,7 +255,7 @@ describe('打开服务 ctx.open', () => {
     expect(opened?.tabs).toMatchObject([
       { component: 'openatelier.test/viewer', params: { title: 'a.md' } },
     ]);
-    expect(opened?.status === 'normal' && opened.rect).toMatchObject({ w: 6, h: 5 });
+    expect(opened?.rect).toMatchObject(cardPixelSize({ w: 6, h: 5 }, runtime.cellSize()));
     // 出厂组 id 带着发起的页签（需求 0150）
     expect(state.groupCards).toEqual({ [`${source.tabId}#companion`]: result.cardId });
     await vi.waitFor(() => expect(reveals).toEqual([{ target: { title: 'a.md' }, hints: null }]));
@@ -390,12 +392,14 @@ describe('打开服务 ctx.open', () => {
     const { runtime, events } = await setUp();
     const firstCanvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, firstCanvasId);
-    runtime.setViewColumn(firstCanvasId, 40);
+    const camera = { x: 4000, y: 300, zoom: 1 };
+    runtime.setViewport(firstCanvasId, { camera, area: { width: 1200, height: 800 } });
     const opened = await source.open(TEXT, 'far.md');
     const card = requireCanvas(runtime, firstCanvasId)
       .getState()
       .cards.find((each) => opened.status !== 'rejected' && each.id === opened.cardId);
-    expect(card?.status === 'normal' && card.rect.col).toBeGreaterThanOrEqual(40);
+    expect(card?.rect.x).toBeGreaterThanOrEqual(camera.x);
+    expect(card?.rect.y).toBeGreaterThanOrEqual(camera.y);
 
     await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
     expect(activeCanvasIdOf(runtime)).not.toBe(firstCanvasId);

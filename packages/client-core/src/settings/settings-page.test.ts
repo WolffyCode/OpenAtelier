@@ -16,6 +16,7 @@ import {
   shownCards,
   startSettingsWorkbench,
 } from './testing.ts';
+import { TEST_VIEW } from '../routing/testing.ts';
 
 const SYSTEM = 'openatelier.settings';
 const GENERAL = 'openatelier.settings/general';
@@ -92,10 +93,10 @@ describe('设置页：打开和离开（需求 0048）', () => {
     const canvasId = runtime.canvasList.getState().activeCanvasId;
     const canvas = canvasId === null ? undefined : runtime.canvas(canvasId);
     const created = await canvas?.dispatch('createCard', {
+      view: TEST_VIEW,
       tab: { kind: 'content', component: 'openatelier.test/list', params: {} },
       size: { w: 6, h: 6 },
-      at: { col: 0, row: 0 },
-      viewCol: 0,
+      at: { x: 0, y: 0 },
     });
     if (canvasId === null || canvas === undefined || created === undefined) {
       throw new Error('画布没打开');
@@ -219,9 +220,9 @@ describe('设置页：往右开下一张', () => {
     const canvasId = runtime.canvasList.getState().activeCanvasId;
     const canvas = canvasId === null ? undefined : runtime.canvas(canvasId);
     const created = await canvas?.dispatch('createCard', {
+      view: TEST_VIEW,
       tab: { kind: 'content', component: 'openatelier.test/list', params: {} },
       size: { w: 6, h: 6 },
-      viewCol: 0,
     });
     const tabId = created?.tabId;
     if (canvas === undefined || tabId === undefined) {

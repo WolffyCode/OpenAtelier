@@ -1,12 +1,20 @@
-import type { CardState, ResizeEdge } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import {
+  cellSpanOf,
+  isSameRect,
+  type AreaSize,
+  type Camera,
+  type CardState,
+  type CellSize,
+  type ResizeEdge,
+  type WorldRect,
+} from '@openatelier/client-core';
 import { useText } from '@openatelier/ui';
-import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
-import { isSamePixelRect, rectToPixels, type PixelRect } from '../canvas/grid-geometry.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
+import { PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
@@ -14,6 +22,7 @@ import { useCardActions, type CardActions } from './card-actions.ts';
 import { CardBox } from './card-box.tsx';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
+import { useMaximizeMotion, type MaximizeFrames } from './maximize-motion.ts';
 import { TabBody } from './tab-body.tsx';
 import { useTabMenu } from './tab-menu.ts';
 import { TabStrip, useTabStripWidth } from './tab-strip.tsx';
@@ -23,13 +32,15 @@ const CARD_ROLE = 'group';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
 
-/** 一张卡这一刻怎么画：在哪、占几格、是不是放大、是不是被放大的卡挡住、能不能拖动和缩放。 */
+/** 一张卡这一刻怎么画：在世界里哪一块、叠在第几层、是不是放大、是不是被放大的卡挡住、能不能拖动和缩放。 */
 export interface CardLayout {
-  readonly pixels: PixelRect;
-  /** 卡片占的格子数，交给页签的视图当内容尺寸用。 */
-  readonly cols: number;
-  readonly rows: number;
+  readonly rect: WorldRect;
+  readonly z: number;
+  /** 一格多大：卡片占几列几行由它反推，交给页签的视图（需求 0186）。 */
+  readonly cell: CellSize;
   readonly isMaximized: boolean;
+  /** 放大着时铺满画布区：此刻的镜头和画布区大小。 */
+  readonly maximized: { readonly camera: Camera; readonly area: AreaSize } | undefined;
   readonly isHidden: boolean;
   /** 有卡在放大时谁都不能拖、不能缩放。 */
   readonly isMovable: boolean;
@@ -58,6 +69,8 @@ function CardHeader(props: {
   const stripWidth = useTabStripWidth(headerRef, card);
   const startMove = useCardMove(card, actions);
   const startTabDrag = useTabDrag(card, actions);
+  // 放大着时标题栏跟画布区一样宽
+  const headerWidth = layout.maximized?.area.width ?? layout.rect.w;
   return (
     <header
       ref={headerRef}
@@ -95,7 +108,7 @@ function CardHeader(props: {
       <CardHeaderButtons
         card={card}
         isMaximized={layout.isMaximized}
-        width={layout.pixels.width}
+        width={headerWidth}
         stripWidth={stripWidth}
       />
     </header>
@@ -107,7 +120,7 @@ function ResizeHandles(props: {
   readonly actions: CardActions;
 }): ReactNode {
   const text = useText(messages);
-  const { startResize, extendEdge } = useCardResize(props.card, props.actions);
+  const startResize = useCardResize(props.card, props.actions);
   return RESIZE_EDGES.map((edge) => (
     <span
       key={edge}
@@ -115,26 +128,8 @@ function ResizeHandles(props: {
       data-edge={edge}
       title={text.resizeHandle}
       onPointerDown={(event) => startResize(event, edge)}
-      onDoubleClick={() => extendEdge(edge)}
     />
   ));
-}
-
-const MERGE_PENDING = 'pending';
-const MERGE_READY = 'ready';
-
-/** 指针在这张卡的合并区里时整张卡染绿，慢慢亮满；「松手并成页签」跟着指针走（drop-preview.tsx 的 MergeBadge）。 */
-function MergeOverlay(props: { readonly cardId: CardId }): ReactNode {
-  const mergeState = useDrag((state) => {
-    if (state.mergeTarget?.cardId !== props.cardId) {
-      return null;
-    }
-    return state.mergeTarget.isReady ? MERGE_READY : MERGE_PENDING;
-  });
-  if (mergeState === null) {
-    return null;
-  }
-  return <div className={styles.mergeOverlay} data-merge-target={mergeState} />;
 }
 
 /** 卡片框的属性：卡（不可变，没改就是同一个对象）和画布算给它的位置。 */
@@ -144,16 +139,17 @@ interface CardFrameProps {
 }
 
 /**
- * 画布每次重算都给每张卡一个新的位置对象；按值比，滚动时位置、大小、状态都没变的卡就不重画（需求 0023）。
+ * 画布每次重算都给每张卡一个新的位置对象；按值比，位置、大小、状态都没变的卡就不重画（需求 0023）。
  */
 function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolean {
   const before = previous.layout;
   const after = next.layout;
   return (
     previous.card === next.card &&
-    isSamePixelRect(before.pixels, after.pixels) &&
-    before.cols === after.cols &&
-    before.rows === after.rows &&
+    isSameRect(before.rect, after.rect) &&
+    before.z === after.z &&
+    before.cell === after.cell &&
+    before.maximized === after.maximized &&
     before.isMaximized === after.isMaximized &&
     before.isHidden === after.isHidden &&
     before.isMovable === after.isMovable &&
@@ -161,48 +157,77 @@ function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolea
   );
 }
 
+/**
+ * 卡在世界层里的位置（需求 0186）：用 `transform` 摆，不用 left、top，拖动时直接改 transform 就跟着指针走。
+ * 放大着时铺满画布区：摆在镜头看着的左上角，再按 1 / 缩放缩回来，内容不跟着画布缩放。
+ */
+function frameStyleOf(layout: CardLayout): CSSProperties {
+  const { maximized } = layout;
+  if (layout.isMaximized && maximized !== undefined) {
+    const { camera, area } = maximized;
+    return {
+      transform: `translate(${String(camera.x)}px, ${String(camera.y)}px) scale(${String(1 / camera.zoom)})`,
+      width: area.width,
+      height: area.height,
+    };
+  }
+  const { rect } = layout;
+  return {
+    transform: `translate(${String(rect.x)}px, ${String(rect.y)}px)`,
+    width: rect.w,
+    height: rect.h,
+    zIndex: layout.z,
+  };
+}
+
 /** 一张卡：外壳画框、标题栏、页签条和右上角的按钮；内容区交给当前页签的组件。 */
 export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNode {
   const { card, layout } = props;
   const text = useText(messages);
   const actions = useCardActions();
-  const { metrics, layerTransitions } = useCanvasEnvironment();
-  const cardRef = useRef<HTMLElement>(null);
-  const focusCard = useUi((state) => state.focusCard);
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
-  // 别人正拖着的卡把这张挤开了：先按挤开后的位置画，带着过渡让开，松手时模型里也是这个位置
-  const pushedRect = useDrag((state) => state.pushedRects.get(card.id));
-  // 换状态时卡挪到了另一层，这里是新画出来的元素：从换层前的位置滑过来
-  useLayoutEffect(() => {
-    if (cardRef.current !== null) {
-      layerTransitions.play(card.id, cardRef.current, card.status);
-    }
-  }, [layerTransitions, card.id, card.status]);
+  const isMergeTarget = useDrag((state) => state.mergeTargetId === card.id);
+  const startMove = useCardMove(card, actions);
+  const span = cellSpanOf(layout.rect, layout.cell);
+  const frameRef = useRef<HTMLElement>(null);
+  const { camera, areaSize } = useCanvasEnvironment();
+  const { rect } = layout;
+  const maximizeFrames = useCallback(
+    (): MaximizeFrames => ({ rect, camera: camera.get(), area: areaSize }),
+    [rect, camera, areaSize],
+  );
+  useMaximizeMotion(frameRef, layout.isMaximized, maximizeFrames);
   return (
     <section
-      ref={cardRef}
+      ref={frameRef}
       role={CARD_ROLE}
       aria-label={text.cardMenuHeading}
       tabIndex={-1}
       className={styles.card}
-      style={pushedRect === undefined ? layout.pixels : rectToPixels(pushedRect, metrics)}
+      style={frameStyleOf(layout)}
       data-card-id={card.id}
-      data-status={card.status}
       data-focused={isFocused}
       data-lifted={isLifted}
+      data-merge-target={isMergeTarget}
       data-maximized={layout.isMaximized}
       data-hidden={layout.isHidden}
       data-movable={layout.isMovable}
-      onPointerDownCapture={() => focusCard(card.id)}
+      onPointerDownCapture={(event) => {
+        // 点卡里任何地方就选中它、排到最上面（需求 0186）
+        actions.select(card.id);
+        // ⌃ 按下归外壳：拖卡上任何地方都是挪这张卡，没拖出去是右键（需求 0188）
+        const isControlDrag = event.ctrlKey && event.button === PRIMARY_BUTTON;
+        if (isControlDrag && layout.isMovable) {
+          startMove(event);
+        }
+      }}
     >
       <CardBox
         header={<CardHeader card={card} layout={layout} actions={actions} />}
-        cells={layout}
+        cells={{ cols: span.w, rows: span.h }}
         renderContent={(size) => <TabBody card={card} tabId={card.activeTabId} size={size} />}
-      >
-        <MergeOverlay cardId={card.id} />
-      </CardBox>
+      />
       {layout.isResizable ? <ResizeHandles card={card} actions={actions} /> : null}
     </section>
   );

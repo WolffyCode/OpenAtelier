@@ -1,5 +1,6 @@
 import type { CardId, OpensDeclaration, TabId } from '@openatelier/sdk';
 import { cardIdSchema, tabIdSchema } from '../ids.ts';
+import { canvasViewOf, DEFAULT_AREA, HOME_CAMERA, type CanvasView } from '../layout/world.ts';
 import {
   requireTab,
   requireContentTab,
@@ -35,6 +36,9 @@ export function opensOf(componentId: string): OpensDeclaration | undefined {
   return componentId === LINKS ? LINKS_OPENS : undefined;
 }
 
+/** 单测里画布看到的样子：镜头在原点、默认大小的画布区。 */
+export const TEST_VIEW: CanvasView = canvasViewOf(HOME_CAMERA, DEFAULT_AREA);
+
 /** 按名字起的卡片 id：`card_<名字>`。 */
 export function cardId(name: string): CardId {
   return cardIdSchema.parse(`card_${name}`);
@@ -59,15 +63,15 @@ type JumpRuleSpec =
   | { readonly target: 'bound'; readonly group: string; readonly autoChanged?: true }
   | { readonly target: 'existing'; readonly card: string };
 
-/** 一张普通卡：默认在第一行、8 列 × 8 行，里面一个跟卡同名的链接页签。 */
+/** 一张卡：左上角在世界里的 `x`、`y`（默认 0），400 × 400 像素，里面一个跟卡同名的链接页签。 */
 export interface CardSpec {
   readonly name: string;
-  readonly col: number;
-  readonly row?: number;
+  readonly x: number;
+  readonly y?: number;
   readonly tabs?: readonly TabSpec[];
 }
 
-const CARD_SIZE = 8;
+const CARD_PX = 400;
 
 // 把用例里按名字写的规则换成真的规则
 function ruleFrom(spec: JumpRuleSpec): JumpRule {
@@ -98,16 +102,16 @@ export function canvasOf(
   groupCards: Readonly<Record<string, string>> = {},
 ): CanvasState {
   return {
-    scrollCol: 0,
+    camera: HOME_CAMERA,
     maximizedCardId: null,
     groupCards: mapValues(groupCards, cardId),
-    cards: cards.map((spec) => {
+    cards: cards.map((spec, index) => {
       const tabs = (spec.tabs ?? [{ name: spec.name }]).map(tabFrom);
-      const rect = { col: spec.col, row: spec.row ?? 0, w: CARD_SIZE, h: CARD_SIZE };
+      const rect = { x: spec.x, y: spec.y ?? 0, w: CARD_PX, h: CARD_PX };
       return {
         id: cardId(spec.name),
-        status: 'normal',
         rect,
+        z: index + 1,
         tabs,
         activeTabId: tabs[0]?.id ?? tabId(spec.name),
       };

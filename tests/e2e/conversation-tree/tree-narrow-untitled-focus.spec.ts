@@ -15,8 +15,8 @@ import {
 test.use({ locale: 'zh-CN' });
 
 // 4 列宽的卡：树比 240 像素窄
-const NARROW_RECT = { col: 0, row: 0, w: 4, h: 12 };
-const WIDE_RECT = { col: 6, row: 0, w: 8, h: 12 };
+const NARROW_RECT = { x: 0, y: 0, w: 148, h: 468 };
+const WIDE_RECT = { x: 240, y: 0, w: 308, h: 468 };
 
 let fakeHost: FakeAgentsHost;
 

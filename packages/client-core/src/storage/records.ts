@@ -1,10 +1,19 @@
 import type { CanvasId, CardId, JsonValue, TabId } from '@openatelier/sdk';
 import { z } from 'zod';
 import { canvasIdSchema, tabIdSchema } from '../ids.ts';
-import { cardStateSchema, groupCardsSchema, type CardState } from '../models/canvas-state.ts';
+import type { Camera } from '../layout/world.ts';
+import {
+  cameraSchema,
+  cardStateSchema,
+  groupCardsSchema,
+  type CardState,
+} from '../models/canvas-state.ts';
 
-/** 工作台的 IndexedDB 数据库名。每个页面来源（Mac 客户端是应用自己的数据目录）一份。 */
-export const WORKBENCH_DATABASE = 'openatelier-workbench';
+/**
+ * 工作台的 IndexedDB 数据库名。每个页面来源（Mac 客户端是应用自己的数据目录）一份。
+ * 卡片改成世界坐标时（需求 0186）换了名字：软件还没发过版，旧库里格子坐标的布局不读、不迁，第一次打开新库跟全新安装一样。
+ */
+export const WORKBENCH_DATABASE = 'openatelier-canvas';
 
 /** 四张表的名字。 */
 export const STORE_NAMES = {
@@ -34,7 +43,7 @@ export interface MetaRecord {
 }
 
 /**
- * `canvases` 表的一条：一张画布的名字、图标、滚动位置和卡片。名字和图标归画布记录自己，
+ * `canvases` 表的一条：一张画布的名字、图标、镜头和卡片。名字和图标归画布记录自己，
  * `meta` 坏了也能完整重建图标栏。卡片和页签的结构就是画布模型的状态（{@link CardState}），
  * 跳转规则、已固定的目标都在页签上。
  */
@@ -42,7 +51,7 @@ export interface CanvasRecord {
   readonly id: CanvasId;
   readonly name: string;
   readonly icon: string;
-  readonly scrollCol: number;
+  readonly camera: Camera;
   readonly cards: readonly CardState[];
   /** 「新增后固定」各组固定住的卡（需求 0150）。 */
   readonly groupCards: Readonly<Record<string, CardId>>;
@@ -94,9 +103,9 @@ export const canvasEnvelopeSchema = z.object({
   id: canvasIdSchema,
   name: z.string().min(1),
   icon: z.string().min(1),
-  scrollCol: z.number().int().min(0),
+  camera: cameraSchema,
   cards: z.array(z.unknown()),
-  // 以前的存储没有这一项；读法见修复
+  // 读法见修复：缺了、读不出来都当没固定过，不连累整张画布
   groupCards: z.unknown().optional(),
 });
 

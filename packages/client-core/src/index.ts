@@ -41,58 +41,54 @@ export {
   tabIdSchema,
 } from './ids.ts';
 export {
-  isFree,
-  isInsideCanvas,
-  isSameGridRect,
+  canvasViewOf,
+  CARD_GAP,
+  cardPixelSize,
+  cellSizeOf,
+  cellSpanOf,
+  clampZoom,
+  HOME_CAMERA,
+  isSameRect,
   rectsOverlap,
-  rightEdgeOf,
+  viewportOf,
   VISIBLE_COLS,
-  type GridCell,
-  type GridRect,
+  worldPointAt,
+  zoomCameraAt,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  type AreaSize,
+  type Camera,
+  type CanvasView,
+  type CellSize,
   type ResizeEdge,
-  type ScrollView,
-} from './layout/grid.ts';
-export * from './layout/placement.ts';
+  type WorldPoint,
+  type WorldRect,
+} from './layout/world.ts';
+export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
 export {
   canvasListModel,
   type CanvasListHandle,
   type CanvasListState,
   type CanvasSummary,
 } from './models/canvas-list-model.ts';
-export type { SetCardStatusInput, TabDestination, ViewColumn } from './models/canvas-commands.ts';
+export type { BesideCard, TabDestination } from './models/canvas-commands.ts';
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
   BLANK_CARD_SIZE,
   groupCardsSchema,
-  cardsBesides,
-  isOnGrid,
   jumpRuleSchema,
   jumpRulesSchema,
-  rectsOfStatus,
-  scrollViewOf,
   TAB_ALIAS_MAX_LENGTH,
   tidyTabAlias,
+  topZOf,
   type BlankTabState,
   type CanvasState,
-  type CardPlacement,
   type CardState,
-  type CardStatus,
   type ContentTabState,
-  type FloatBox,
   type JumpRule,
   type NewTab,
   type TabState,
 } from './models/canvas-state.ts';
-export type { PushResult } from './layout/push.ts';
-export { canInsertBelow, closeGap, insertBeside, type InsertSide } from './layout/insert-beside.ts';
-export {
-  dropZoneAt,
-  seamLineOf,
-  type DropZone,
-  type SeamReach,
-  type ZoneTarget,
-} from './models/drop-zone.ts';
-export { pushWithinLayer, resizeOnGrid } from './models/grid-layer.ts';
 export {
   createModelInstance,
   ReadOnlyError,
@@ -232,12 +228,6 @@ export {
   type TabStateRecord,
   type WriteBatch,
 } from './storage/records.ts';
-export {
-  migrateRecords,
-  WORKBENCH_STORAGE_SCHEMA,
-  type StorageMigration,
-  type StorageSchema,
-  type StoredRecords,
-} from './storage/schema.ts';
+export { WORKBENCH_STORAGE_VERSION } from './storage/schema.ts';
 export type { SaveProblem } from './storage/write-queue.ts';
 export { epochOf } from './storage/repair.ts';

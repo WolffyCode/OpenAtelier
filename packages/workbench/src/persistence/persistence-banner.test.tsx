@@ -57,7 +57,6 @@ async function addNote(
 ): Promise<{ cardId: CardId; tabId: TabId }> {
   const created = await createCardOfType(runtime, {
     canvasId: activeCanvasIdOf(runtime),
-    viewCol: 0,
     cardTypeId: testNote.cardType.id,
   });
   await vi.waitFor(() => expect(runtime.tabContent(created.tabId)?.status).toBe('ready'));
@@ -97,7 +96,7 @@ describe('存储的提示条', () => {
     await editor.dispose();
   });
 
-  test('升级被别的页面挡住：提示关掉其他页面再刷新，带「刷新」按钮', async () => {
+  test('删库被别的页面挡住：提示关掉其他页面再刷新，带「刷新」按钮', async () => {
     const memory = createMemoryPage();
     const runtime = await startOn({ ...memory.platform, storage: { status: 'blocked' } });
     await renderWorkbench({ runtime });

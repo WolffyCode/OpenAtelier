@@ -1,11 +1,11 @@
 import '@openatelier/ui/theme.css';
-import type { GridRect, WorkbenchRuntime } from '@openatelier/client-core';
+import { cardPixelSize, type WorkbenchRuntime, type WorldRect } from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import cardStyles from '../card/card.module.css';
 import canvasStyles from '../canvas/canvas.module.css';
-import { centerOf, movePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
+import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import { testCounter, registerTestCards } from '../test-cards.tsx';
 import {
   activeCanvasIdOf,
@@ -14,16 +14,16 @@ import {
   addIdleCanvas,
   cardElement,
   cardLocator,
-  cardRectOf,
   cardStateOf,
-  cellCenter,
+  clientPointOf,
   placeCard,
   renderWorkbench,
+  TEST_GRID,
 } from '../testing.tsx';
 
 // 左卡要宽到两个页签都摆得下，页签条不用横着滚（界面字号 16 时）
-const LEFT_CARD: GridRect = { col: 0, row: 0, w: 10, h: 8 };
-const RIGHT_CARD: GridRect = { col: 12, row: 0, w: 8, h: 8 };
+const LEFT_CARD: WorldRect = { x: 12, y: 12, w: 300, h: 300 };
+const RIGHT_CARD: WorldRect = { x: 400, y: 12, w: 240, h: 300 };
 
 interface TwoCards {
   readonly runtime: WorkbenchRuntime;
@@ -66,15 +66,6 @@ function ghostLabel(): string | null | undefined {
 
 function insertionCount(cardId: CardId): number {
   return cardElement(cardId).querySelectorAll(`.${cardStyles.tabInsertion}`).length;
-}
-
-/** 等合并的高亮亮满：先停 0.15 秒算进合并区，再停 0.35 秒。 */
-async function expectMergeReady(cardId: CardId): Promise<void> {
-  await expect
-    .poll(() =>
-      cardElement(cardId).querySelector('[data-merge-target]')?.getAttribute('data-merge-target'),
-    )
-    .toBe('ready');
 }
 
 describe('在自己的标题栏里拖页签调顺序', () => {
@@ -124,7 +115,7 @@ describe('在自己的标题栏里拖页签调顺序', () => {
 });
 
 describe('把页签拖到别的卡', () => {
-  test('拖到别的卡的标题栏：成为那张卡的当前页签，模型还是同一个实例', async () => {
+  test('拖到别的卡的标题栏停一下：成为那张卡的当前页签，模型还是同一个实例', async () => {
     const { runtime, left, right } = await renderCardWithTwoTabs();
     const counterTabId = tabIdsOf(runtime, left)[1];
     if (counterTabId === undefined) {
@@ -138,7 +129,9 @@ describe('把页签拖到别的卡', () => {
     const counterTab = tabElement(left, 1);
     const target = centerOf(headerOf(right));
     pressAndDrag(counterTab, centerOf(counterTab), target);
-    await expectMergeReady(right);
+    // 停够 0.12 秒才算要插进去（需求 0188）：目标的标题栏染绿，页签条里有插入线
+    await expect.element(cardLocator(right)).toHaveAttribute('data-merge-target', 'true');
+    expect(insertionCount(right)).toBe(1);
     releasePointer(target);
     await expect.poll(() => tabIdsOf(runtime, right)).toHaveLength(2);
     expect(tabIdsOf(runtime, left)).toEqual([tabIdsOf(runtime, left)[0]]);
@@ -146,26 +139,14 @@ describe('把页签拖到别的卡', () => {
     expect(runtime.tabContent(counterTabId)).toBe(content);
     await expect.element(cardLocator(right).getByTitle('计数 1')).toBeInTheDocument();
   });
-
-  test('卡里最后一个页签被拖走，这张卡消失，剩下的那张留在原地', async () => {
-    const { runtime, left, right } = await renderWorkbenchWithTwoNotes();
-    const soleTab = cardLocator(left).getByTitle('便签').element();
-    const target = centerOf(headerOf(right));
-    pressAndDrag(soleTab, centerOf(soleTab), target);
-    await expectMergeReady(right);
-    releasePointer(target);
-    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
-    expect(cardStateOf(runtime, right).tabs).toHaveLength(2);
-    expect(cardStateOf(runtime, right)).toMatchObject({ status: 'normal', rect: RIGHT_CARD });
-  });
 });
 
-describe('把页签拖到画布空白处', () => {
-  test('落点附近放得下时变成一张新卡，大小按这种卡片类型想要的来', async () => {
+describe('把页签拖到别处（需求 0186）', () => {
+  test('拖到空白处变成一张新卡：大小按这种卡片类型想要的来，指针落在新卡标题栏左边一点，虚线框就是落点', async () => {
     const { runtime, left } = await renderCardWithTwoTabs();
     const counterTabId = tabIdsOf(runtime, left)[1];
     const counterTab = tabElement(left, 1);
-    const dropPoint = cellCenter(22, 4);
+    const dropPoint = clientPointOf({ x: 700, y: 400 });
     pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
     await expect.poll(() => document.querySelectorAll('[data-drop-preview]').length).toBe(1);
     releasePointer(dropPoint);
@@ -173,39 +154,26 @@ describe('把页签拖到画布空白处', () => {
     const created = activeCanvasOf(runtime)
       .getState()
       .cards.find((card) => card.tabs[0]?.id === counterTabId);
-    if (created?.status !== 'normal') {
-      throw new Error('拖出来的页签该变成一张普通卡');
-    }
-    expect(created.rect).toMatchObject({ w: 6, h: 4 });
-    expect(created.rect.col).toBeGreaterThanOrEqual(20);
+    const size = cardPixelSize(testCounter.cardType.defaultSize, {
+      w: TEST_GRID.colPx,
+      h: TEST_GRID.rowPx,
+    });
+    expect(created?.rect).toEqual({ x: 700 - 24, y: 400 - 16, ...size });
     expect(cardStateOf(runtime, left).tabs).toHaveLength(1);
   });
 
-  test('往左拖进一张卡的远端：变成一张新卡插在它前面，它往右让', async () => {
-    const { runtime } = await renderWorkbench();
-    registerTestCards(runtime);
-    const left = await placeCard(runtime, { col: 0, row: 0, w: 10, h: 16 });
-    const source = await placeCard(runtime, { col: 12, row: 0, w: 18, h: 16 });
-    const canvasId = activeCanvasIdOf(runtime);
-    await addTabOfType(runtime, { canvasId, cardId: source, cardTypeId: testCounter.cardType.id });
-    await expect.poll(() => cardLocator(source).getByRole('tab').elements()).toHaveLength(2);
-    const counterTabId = tabIdsOf(runtime, source)[1];
-    const counterTab = tabElement(source, 1);
-    // 页签从右边那张卡往左拖，进左边那张卡：从右边进来，走到它远端（离右边超过 2/3 卡宽）
-    const leftBox = cardElement(left).getBoundingClientRect();
-    const y = leftBox.top + leftBox.height / 2;
-    pressAndDrag(counterTab, centerOf(counterTab), { x: leftBox.right - 10, y });
-    const dropPoint = { x: leftBox.left + 10, y };
-    movePointer(dropPoint);
-    await expect.poll(() => document.querySelectorAll('[data-drop-preview]').length).toBe(1);
+  test('拖到别的卡的卡身上（不是标题栏）也是变成新卡，叠在上面', async () => {
+    const { runtime, left, right } = await renderCardWithTwoTabs();
+    const counterTab = tabElement(left, 1);
+    const body = cardElement(right).querySelector('[data-card-body]');
+    if (body === null) {
+      throw new Error('右边那张卡没有内容区');
+    }
+    const dropPoint = centerOf(body);
+    pressAndDrag(counterTab, centerOf(counterTab), dropPoint);
     releasePointer(dropPoint);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(3);
-    const created = activeCanvasOf(runtime)
-      .getState()
-      .cards.find((card) => card.tabs[0]?.id === counterTabId);
-    expect(created).toMatchObject({ status: 'normal', rect: { col: 0, row: 0, w: 6, h: 4 } });
-    expect(cardRectOf(runtime, left).col).toBe(6);
-    expect(cardStateOf(runtime, source).tabs).toHaveLength(1);
+    expect(cardStateOf(runtime, right).tabs).toHaveLength(1);
   });
 });
 
@@ -224,11 +192,3 @@ describe('拖到图标栏上', () => {
     expect(activeCanvasIdOf(runtime)).not.toBe(idleCanvasId);
   });
 });
-
-/** 两张各只有一个便签页签的卡。 */
-async function renderWorkbenchWithTwoNotes(): Promise<TwoCards> {
-  const { runtime } = await renderWorkbench();
-  const left = await placeCard(runtime, LEFT_CARD);
-  const right = await placeCard(runtime, RIGHT_CARD);
-  return { runtime, left, right };
-}

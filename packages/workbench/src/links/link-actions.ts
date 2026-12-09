@@ -11,7 +11,7 @@ import {
 import type { CardId, TabId } from '@openatelier/sdk';
 import { useMemo } from 'react';
 import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
-import { scrollCardIntoView } from '../canvas/reveal-card.ts';
+import { revealCard } from '../canvas/reveal-card.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { isSameFeature } from './link-choice.ts';
@@ -97,7 +97,7 @@ export function useLinkActions(): LinkActions {
       locateCard: (cardId) => {
         const card = canvas.getState().cards.find((each) => each.id === cardId);
         if (card !== undefined) {
-          scrollCardIntoView(environment, card);
+          revealCard(environment, card);
           flashCard(cardId);
         }
       },

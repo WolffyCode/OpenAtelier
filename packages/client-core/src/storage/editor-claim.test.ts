@@ -24,13 +24,13 @@ const CANVAS = {
   id: CANVAS_ID,
   name: '画布 A',
   icon: 'code',
-  scrollCol: 0,
+  camera: { x: 0, y: 0, zoom: 1 },
   groupCards: {},
   cards: [
     {
       id: cardIdSchema.parse('card_a'),
-      status: 'normal',
-      rect: { col: 0, row: 0, w: 8, h: 8 },
+      rect: { x: 0, y: 0, w: 400, h: 400 },
+      z: 1,
       tabs: [NOTE_TAB],
       activeTabId: TAB,
     },
@@ -110,7 +110,7 @@ describe('启动清扫', () => {
   test('有记录没通过校验（要修）时不清：页签可能只是暂时对不上', () => {
     const broken = {
       ...SNAPSHOT,
-      canvases: [{ key: CANVAS_ID, value: { ...CANVAS, scrollCol: -1 } }],
+      canvases: [{ key: CANVAS_ID, value: { ...CANVAS, camera: { x: 0, y: 0, zoom: 9 } } }],
     };
     const snapshot = { ...broken, tabStates: [stateOf('tab_orphan')] };
     const { batch, result } = sweepOrphanTabStates(snapshot, CONTEXT);

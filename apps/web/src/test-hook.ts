@@ -95,6 +95,14 @@ function overlaysHookOf(runtime: WorkbenchRuntime): TestOverlaysHook {
   };
 }
 
+function requireActiveCanvasId(runtime: WorkbenchRuntime): CanvasId {
+  const canvasId = runtime.canvasList.getState().activeCanvasId;
+  if (canvasId === null) {
+    throw new Error('一张画布都没有');
+  }
+  return canvasId;
+}
+
 /** 把测试钩子挂到 `globalThis.openatelierTest` 上。只在开发模式和测试构建里调用。 */
 export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSources): void {
   // 测试按名字调命令：用擦掉具体类型的句柄，输入由命令自己的 schema 在运行时校验
@@ -113,15 +121,12 @@ export function installTestHook(runtime: WorkbenchRuntime, sources: TestHookSour
     },
     // 跟用户点宫格走同一条路：先建空白卡，再把空白页签换成这种卡片
     createCard: async (cardTypeId, at) => {
-      const canvasId = runtime.canvasList.getState().activeCanvasId;
-      if (canvasId === null) {
-        throw new Error('一张画布都没有，卡片没地方放');
-      }
-      const viewCol = runtime.canvas(canvasId)?.getState().scrollCol ?? 0;
-      const created = await runtime.createBlankCard({ canvasId, at, viewCol });
+      const canvasId = requireActiveCanvasId(runtime);
+      const created = await runtime.createBlankCard({ canvasId, at });
       await runtime.fillBlankTab({ canvasId, tabId: created.tabId, cardTypeId });
       return created;
     },
+    canvasView: () => runtime.canvasView(requireActiveCanvasId(runtime)),
     tab: (tabId) => {
       const id = tabIdOf(runtime, tabId);
       const content = id === undefined ? undefined : runtime.tabContent(id);

@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import type { GridRect } from '@openatelier/client-core';
+import type { WorldRect } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -11,7 +11,7 @@ import {
 } from '../test-cards.tsx';
 import { cardElement, cardLocator, placeCard, renderWorkbench } from '../testing.tsx';
 
-const CARD: GridRect = { col: 0, row: 0, w: 14, h: 8 };
+const CARD: WorldRect = { x: 12, y: 12, w: 408, h: 308 };
 const menu = page.getByRole('menu', { name: '编辑' });
 const toastList = page.getByRole('status');
 const RIGHT_BUTTON = 2;

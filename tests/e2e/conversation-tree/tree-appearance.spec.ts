@@ -19,7 +19,7 @@ import {
 test.use({ locale: 'zh-CN' });
 
 const MISSING_FOLDER = '/no/such/folder';
-const TREE_RECT = { col: 0, row: 0, w: 8, h: 16 };
+const TREE_RECT = { x: 0, y: 0, w: 308, h: 628 };
 const SEARCH_TEXT = '对话';
 const LIST_SCENE = '列表、选中、悬停';
 

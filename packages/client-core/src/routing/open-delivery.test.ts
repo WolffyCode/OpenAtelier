@@ -1,10 +1,10 @@
 import type { TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { closeCard } from '../models/canvas-commands.ts';
-import { rectsOverlap, VISIBLE_COLS } from '../layout/grid.ts';
-import { isOnGrid, requireCard, type CanvasState, type JumpRule } from '../models/canvas-state.ts';
+import { cardPixelSize, rectsOverlap } from '../layout/world.ts';
+import { requireCard, type CanvasState, type JumpRule } from '../models/canvas-state.ts';
 import { openFromTab, type OpenFromTabInput } from './open-delivery.ts';
-import { canvasOf, cardId, tabId, tabNamed, TEXT, VIEWER, WEB } from './testing.ts';
+import { canvasOf, cardId, tabId, tabNamed, TEST_VIEW, TEXT, VIEWER, WEB } from './testing.ts';
 
 const COMPANION: JumpRule = { target: 'bound', group: 'companion' };
 const NEW_CARD_SIZE = { w: 6, h: 6 };
@@ -26,7 +26,7 @@ function openInput(spec: OpenSpec): OpenFromTabInput {
     size: NEW_CARD_SIZE,
     showingTabIds: spec.showing ?? [],
     placement: spec.placement,
-    viewCol: 0,
+    view: TEST_VIEW,
   };
 }
 
@@ -34,7 +34,7 @@ function titlesIn(state: CanvasState, card: ReturnType<typeof cardId>): unknown[
   return requireCard(state, card).tabs.map((tab) => (tab.kind === 'content' ? tab.params : null));
 }
 
-const LINKS_ONLY = canvasOf([{ name: 'links', col: 0 }]);
+const LINKS_ONLY = canvasOf([{ name: 'links', x: 0 }]);
 
 describe('新增后固定', () => {
   test('第一次新开一张卡并固定住，之后同组的都进这张，各占一个页签', () => {
@@ -63,30 +63,28 @@ describe('新增后固定', () => {
 
   test('固定住的卡被关掉了：下次打开新开一张，重新固定', () => {
     const first = openFromTab(LINKS_ONLY, openInput({ title: 'a.md' }));
-    const closed = closeCard(first.state, { cardId: first.output.cardId, viewCol: 0 });
+    const closed = closeCard(first.state, first.output.cardId);
     const reopened = openFromTab(closed, openInput({ title: 'a.md' }));
     expect(reopened.output.isNewCard).toBe(true);
     expect(reopened.output.cardId).not.toBe(first.output.cardId);
     expect(reopened.state.groupCards).toEqual({ companion: reopened.output.cardId });
   });
 
-  test('新开的卡先找当前这一屏的空位，按想要的大小放，不跟别的卡重叠', () => {
+  test('新开的卡在眼前这一屏找空位，大小按格子换成像素，不跟别的卡重叠', () => {
     const { state, output } = openFromTab(LINKS_ONLY, openInput({ title: 'a.md' }));
     const opened = requireCard(state, output.cardId);
     const links = requireCard(state, cardId('links'));
-    if (!isOnGrid(opened) || !isOnGrid(links)) {
-      throw new Error('新开的卡和链接卡都该在网格上');
-    }
-    expect(opened.rect).toMatchObject(NEW_CARD_SIZE);
-    expect(opened.rect.col + opened.rect.w).toBeLessThanOrEqual(VISIBLE_COLS);
+    const { viewport } = TEST_VIEW;
+    expect(opened.rect).toMatchObject(cardPixelSize(NEW_CARD_SIZE, TEST_VIEW.cell));
+    expect(opened.rect.x + opened.rect.w).toBeLessThanOrEqual(viewport.x + viewport.w);
     expect(rectsOverlap(opened.rect, links.rect)).toBe(false);
   });
 
   test('组固定的卡正好是发起页签自己所在的卡（需求 0150）：新开一张，整组改固定到新卡', () => {
     const state = canvasOf(
       [
-        { name: 'links', col: 0 },
-        { name: 'other', col: 10 },
+        { name: 'links', x: 0 },
+        { name: 'other', x: 500 },
       ],
       { companion: 'links' },
     );
@@ -123,8 +121,8 @@ describe('每次新增', () => {
 
   test('点的东西画布上已经开着（不管在哪张卡）：切过去，不再开一张', () => {
     const state = canvasOf([
-      { name: 'links', col: 0 },
-      { name: 'shown', col: 8, tabs: [{ name: 'other' }, { name: 'a', component: VIEWER }] },
+      { name: 'links', x: 0 },
+      { name: 'shown', x: 400, tabs: [{ name: 'other' }, { name: 'a', component: VIEWER }] },
     ]);
     const { state: next, output } = openFromTab(
       state,
@@ -141,10 +139,10 @@ describe('选择已有', () => {
     const state = canvasOf([
       {
         name: 'links',
-        col: 0,
+        x: 0,
         tabs: [{ name: 'links', jump: { [TEXT]: { target: 'existing', card: 'note' } } }],
       },
-      { name: 'note', col: 8 },
+      { name: 'note', x: 400 },
     ]);
     const { output } = openFromTab(state, openInput({ title: 'a' }));
     expect(output).toMatchObject({ status: 'opened', cardId: cardId('note'), isNewCard: false });
@@ -152,7 +150,7 @@ describe('选择已有', () => {
     const own = canvasOf([
       {
         name: 'links',
-        col: 0,
+        x: 0,
         tabs: [{ name: 'links', jump: { [TEXT]: { target: 'existing', card: 'links' } } }],
       },
     ]);
@@ -165,7 +163,7 @@ describe('选择已有', () => {
     const state = canvasOf([
       {
         name: 'links',
-        col: 0,
+        x: 0,
         tabs: [{ name: 'links', jump: { [TEXT]: { target: 'existing', card: 'gone' } } }],
       },
     ]);
@@ -199,7 +197,7 @@ describe('在新卡片中打开（需求 0026）', () => {
     const state = canvasOf([
       {
         name: 'links',
-        col: 0,
+        x: 0,
         tabs: [{ name: 'links', jump: { [TEXT]: { target: 'existing', card: 'gone' } } }],
       },
     ]);
@@ -216,7 +214,7 @@ describe('在新卡片中打开（需求 0026）', () => {
 });
 
 test('发起的页签不在画布上时报错，在新卡片中打开也一样', () => {
-  const state = canvasOf([{ name: 'note', col: 0 }]);
+  const state = canvasOf([{ name: 'note', x: 0 }]);
   expect(() => openFromTab(state, openInput({ title: 'a' }))).toThrow('画布上没有页签');
   expect(() => openFromTab(state, openInput({ title: 'a', placement: 'new-card' }))).toThrow(
     '画布上没有页签',

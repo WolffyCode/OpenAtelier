@@ -187,6 +187,11 @@ async function start(): Promise<void> {
     });
   }
   installFullScreen(root, fullScreen.keyboard);
+  // 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
+  if (import.meta.env.DEV) {
+    const { installFrameMeter } = await import('./frame-meter.ts');
+    installFrameMeter(() => locale.get());
+  }
   const container = document.querySelector('#root');
   if (container === null) {
     throw new Error('页面里没有 #root');
