@@ -50,6 +50,7 @@ export {
   HOME_CAMERA,
   isSameRect,
   rectsOverlap,
+  screenPointOf,
   viewportOf,
   VISIBLE_COLS,
   worldPointAt,
@@ -66,7 +67,9 @@ export {
 } from './layout/world.ts';
 export {
   cameraAtActualSize,
+  cameraRevealing,
   cameraShowing,
+  visibleShareOf,
   zoomAfter,
   zoomTierOf,
   type ZoomCommand,
@@ -86,6 +89,13 @@ export {
   type DrawnCards,
 } from './layout/culling.ts';
 export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
+export {
+  MOVE_SNAP_EDGES,
+  SNAP_SCREEN_PX,
+  snapRect,
+  type SnapEdge,
+  type SnapGuide,
+} from './layout/snapping.ts';
 export {
   canvasListModel,
   type CanvasListHandle,

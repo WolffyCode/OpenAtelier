@@ -43,6 +43,11 @@ function waitPastDwell(): Promise<void> {
   });
 }
 
+/** 对齐参考线那一层此刻画了几样（需求 0192）。 */
+function snapGuideCount(): number {
+  return document.querySelector('[data-snap-guides]')?.childElementCount ?? 0;
+}
+
 describe('合并只认标题栏（需求 0188）', () => {
   test('停在别的卡的标题栏上 0.12 秒：拖着的卡淡出成小条，目标标题栏染绿；松手页签都并过去，拖着的卡没了', async () => {
     const { runtime, left, right } = await renderTwoCards();
@@ -50,8 +55,12 @@ describe('合并只认标题栏（需求 0188）', () => {
     const to = rightHeaderSpot(right);
     dragHeaderTo(left, to);
     expect(cardElement(right).getAttribute('data-merge-target')).toBe('false');
+    // 顶边跟右边那张对齐，先出对齐参考线（需求 0192）
+    expect(snapGuideCount()).toBeGreaterThan(0);
     await expect.element(cardElement(right)).toHaveAttribute('data-merge-target', 'true');
     expect(cardElement(left).dataset.merging).toBe('true');
+    // 要并进去了，卡缩成小条，参考线擦掉
+    expect(snapGuideCount()).toBe(0);
     await expect.element(page.getByText('松手并成页签')).toBeInTheDocument();
     releasePointer(to);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);

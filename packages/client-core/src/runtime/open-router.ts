@@ -33,6 +33,11 @@ export type OpenEvent = {
   readonly canvasId: CanvasId;
   readonly sourceTabId: TabId;
   readonly kind: string;
+  /**
+   * 是不是用户亲手点、按出来的（请求进来时在一次真点击、按键的 1 秒内，打字不算）：是的话镜头跟过去；不是（agent 在后台开的）
+   * 镜头不动，画布边上出提示（需求 0190）。
+   */
+  readonly isUserInitiated: boolean;
 } & (OpenDelivery | Extract<OpenResult, { readonly status: 'rejected' }>);
 
 /** `ctx.open.focus` 切过去了：界面把这张卡滚进视口、闪一下。不放进 {@link OpenEvent}，那是给到达提示的连线用的。 */
@@ -56,6 +61,8 @@ export interface OpenRouterHost {
   whenTabReady(tabId: TabId): Promise<ModelInstance | undefined>;
   /** 这个页面现在是不是只读（需求 0004）：只读时打开请求直接被拒。 */
   isReadOnly(): boolean;
+  /** 此刻是不是在用户亲手的一次点击、按键里（入口给的 `WorkbenchOptions.isUserGesture`）。 */
+  isUserGesture(): boolean;
   logError(message: string, error: unknown): void;
 }
 
@@ -83,7 +90,13 @@ export class OpenRouter {
   async request(fiber: Fiber, request: OpenRequest): Promise<OpenResult> {
     const { source, canvas } = this.requireSource(fiber);
     const { kind } = request;
-    const about = { canvasId: source.canvasId, sourceTabId: source.tabId, kind };
+    // 在请求一进来时看：后面要等投递、等模型，到那时用户的点击早过去了
+    const about = {
+      canvasId: source.canvasId,
+      sourceTabId: source.tabId,
+      kind,
+      isUserInitiated: this.host.isUserGesture(),
+    };
     // 只读的页面什么都不写：不新开卡、不新增页签、也不改任何规则和固定目标（需求 0004）
     if (this.host.isReadOnly()) {
       return this.reject({ ...about, status: 'rejected', reason: 'read-only' });
@@ -190,7 +203,7 @@ export class OpenRouter {
 
   /** 没有能在画布上用的规则：没声明过这种场景，或者声明的是设置里用的跳转。 */
   private rejectRule(
-    about: Pick<OpenEvent, 'canvasId' | 'sourceTabId' | 'kind'>,
+    about: Pick<OpenEvent, 'canvasId' | 'sourceTabId' | 'kind' | 'isUserInitiated'>,
     componentId: string,
     opens: OpensDeclaration,
   ): OpenResult {

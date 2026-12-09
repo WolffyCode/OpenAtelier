@@ -3,6 +3,7 @@ import {
   isSameRect,
   type CardState,
   type ResizeEdge,
+  type SnapEdge,
   type WorldPoint,
   type WorldRect,
 } from '@openatelier/client-core';
@@ -19,11 +20,32 @@ import { useDragStore } from '../canvas/drag-store.ts';
 import { closestCardElement, placeCardElement } from './card-element.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
 import { edgesOfRect, rectOfEdges, resizedEdges } from './resize-geometry.ts';
+import { SnapSession } from './snap-guides.ts';
 
 /** 卡片最小多大：插件协议里的最小格子数（4 × 3）按此刻一格多大换成像素。 */
 function minimumOf(environment: CanvasEnvironment): { width: number; height: number } {
   const minimum = cardPixelSize(MIN_CARD_SIZE, environment.cell);
   return { width: minimum.w, height: minimum.h };
+}
+
+// 拖一条边时只有那条边吸对齐参考线（需求 0192）；拖角按长宽比整体缩放，吸一条边会把另一条带歪，不吸
+const SIDE_SNAP_EDGES: Partial<Record<ResizeEdge, ReadonlySet<SnapEdge>>> = {
+  e: new Set(['right']),
+  w: new Set(['left']),
+  n: new Set(['top']),
+  s: new Set(['bottom']),
+};
+
+/** 吸了以后被拖的那条边挪 `offset`，对边不动。 */
+function movedEdge(rect: WorldRect, edge: ResizeEdge, offset: { x: number; y: number }): WorldRect {
+  const isLeft = edge === 'w';
+  const isTop = edge === 'n';
+  return {
+    x: isLeft ? rect.x + offset.x : rect.x,
+    y: isTop ? rect.y + offset.y : rect.y,
+    w: isLeft ? rect.w - offset.x : rect.w + offset.x,
+    h: isTop ? rect.h - offset.y : rect.h + offset.y,
+  };
 }
 
 /** 一次改大小要用到的东西。 */
@@ -46,6 +68,7 @@ class ResizeSession {
   private readonly grabbedEdge: WorldPoint;
   private client: WorldPoint;
   private rect: WorldRect;
+  private snapping: SnapSession | undefined;
   private stopFollowingCamera = (): void => undefined;
 
   constructor(
@@ -65,18 +88,25 @@ class ResizeSession {
   }
 
   begin(): void {
-    this.context.element.dataset.resizing = 'true';
+    const { card, element, environment } = this.context;
+    element.dataset.resizing = 'true';
+    this.snapping = new SnapSession(environment, {
+      except: card.id,
+      onToggle: () => this.follow(),
+    });
     this.stopFollowingCamera = this.context.environment.camera.subscribe(() => this.follow());
   }
 
-  moveTo(clientX: number, clientY: number): void {
-    this.client = { x: clientX, y: clientY };
+  moveTo(event: MouseEvent): void {
+    this.client = { x: event.clientX, y: event.clientY };
+    this.snapping?.followModifiers(event);
     this.follow();
   }
 
-  /** 松手或取消：不再跟着镜头。 */
+  /** 松手或取消：不再跟着镜头，擦掉参考线。 */
   stop(): void {
     this.stopFollowingCamera();
+    this.snapping?.stop();
     Reflect.deleteProperty(this.context.element.dataset, 'resizing');
   }
 
@@ -110,10 +140,25 @@ class ResizeSession {
       y: this.grabbedEdge.y + now.y - this.grabbed.y,
     };
     const origin = edgesOfRect(card.rect);
-    this.rect = rectOfEdges(
-      resizedEdges({ origin, edge, pointer, minimum: minimumOf(environment) }),
-    );
+    const minimum = minimumOf(environment);
+    const resized = rectOfEdges(resizedEdges({ origin, edge, pointer, minimum }));
+    this.rect = this.snapped(resized, minimum);
     placeCardElement(element, this.rect);
+  }
+
+  /** 被拖的那条边吸上对齐参考线；拖角、吸了以后小于最小尺寸就不吸。 */
+  private snapped(resized: WorldRect, minimum: { width: number; height: number }): WorldRect {
+    const { edge } = this.context;
+    const edges = SIDE_SNAP_EDGES[edge];
+    if (edges === undefined || this.snapping === undefined) {
+      return resized;
+    }
+    const next = movedEdge(resized, edge, this.snapping.snap(resized, edges));
+    if (next.w < minimum.width || next.h < minimum.height) {
+      this.snapping.clear();
+      return resized;
+    }
+    return next;
   }
 }
 
@@ -142,7 +187,7 @@ export function useCardResize(
           session.begin();
           setGridVisible(true);
         },
-        move: (moveEvent) => session.moveTo(moveEvent.clientX, moveEvent.clientY),
+        move: (moveEvent) => session.moveTo(moveEvent),
         drop: () => {
           session.stop();
           setGridVisible(false);
