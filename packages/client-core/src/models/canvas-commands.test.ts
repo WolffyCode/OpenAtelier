@@ -21,6 +21,7 @@ import {
   setCardStatus,
 } from './canvas-commands.ts';
 import {
+  BLANK_CARD_SIZE,
   isOnGrid,
   requireCard,
   requireTab,
@@ -1054,11 +1055,20 @@ function cardWithBlankInTheMiddle(): CanvasState {
 }
 
 const COUNTER = { kind: 'content', component: 'openatelier.test/counter', params: {} } as const;
+/** 计数器想要的大小：比空白卡高，占满画布高。 */
+const TALL = { w: 8, h: 16 } as const;
+/** 比空白卡宽的大小。 */
+const WIDE = { w: 14, h: 8 } as const;
+
+/** 只有一个空白页签（页签和卡同名）的卡。 */
+function blankCard(spec: CardSpec): CardState {
+  return { ...card(spec), tabs: [{ id: tabId(spec.name), ...BLANK }] };
+}
 
 describe('fillBlankTab', () => {
-  test('空白页签原地换成内容页签：id 和在页签条里的位置不变，切成当前页签，卡的位置不变', () => {
+  test('空白页签原地换成内容页签：id 和在页签条里的位置不变，切成当前页签；卡里还有别的页签，位置大小都不变', () => {
     const before = cardWithBlankInTheMiddle();
-    const state = fillBlankTab(before, { tabId: tabId('a2'), tab: COUNTER });
+    const state = fillBlankTab(before, { tabId: tabId('a2'), tab: COUNTER, size: TALL });
     const updated = requireCard(state, cardId('a'));
     expect(updated.tabs).toEqual([
       { id: tabId('a1'), ...NOTE },
@@ -1069,16 +1079,87 @@ describe('fillBlankTab', () => {
     expect(rectOf(state, 'a')).toEqual({ col: 2, row: 1, w: 8, h: 8 });
   });
 
+  test('刚新增的空白卡按这种卡想要的大小摆：左上角不动，超出底边往上挪，压住的卡向右让开（需求 0153）', () => {
+    const before = canvas([
+      blankCard({ name: 'a', rect: { col: 2, row: 4, ...BLANK_CARD_SIZE } }),
+      card({ name: 'b', rect: { col: 12, row: 6, w: 6, h: 3 } }),
+      card({ name: 'c', rect: { col: 20, row: 0, w: 6, h: 6 } }),
+    ]);
+    const size = { w: 12, h: 16 };
+    const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size });
+    expect(rectOf(state, 'a')).toEqual({ col: 2, row: 0, ...size });
+    expect(requireCard(state, cardId('a')).tabs).toEqual([{ id: tabId('a'), ...COUNTER }]);
+    // 上面空着，a 整张往上挪到第 0 行；b 在 a 右边，a 往右长压住了它
+    expect(colsOf(state)).toEqual({ a: 2, b: 14, c: 20 });
+  });
+
+  test('插在一张卡下面的空白卡（⇧⌘D）长大时不往上挪，高只长到画布底，上面那张卡不动', () => {
+    const above = { col: 0, row: 0, w: 8, h: 8 };
+    const created = createCard(canvas([card({ name: 'b', rect: above })]), {
+      tab: BLANK,
+      size: BLANK_CARD_SIZE,
+      beside: { targetCardId: cardId('b'), side: 'bottom' },
+      viewCol: 0,
+    });
+    const { cardId: blankId, tabId: blankTabId } = created.output;
+    const state = fillBlankTab(created.state, {
+      tabId: blankTabId,
+      tab: COUNTER,
+      size: { w: 14, h: 16 },
+    });
+    expect(rectOf(state, 'b')).toEqual(above);
+    expect(rectOf(state, blankId.replace('card_', ''))).toEqual({ col: 0, row: 8, w: 14, h: 8 });
+  });
+
+  test('往上挪会压到右上方的卡时也不挪：只往右、往下长，右上那张不动', () => {
+    const upperRight = { col: 10, row: 0, w: 6, h: 4 };
+    const before = canvas([
+      blankCard({ name: 'a', rect: { col: 4, row: 6, ...BLANK_CARD_SIZE } }),
+      card({ name: 'c', rect: upperRight }),
+    ]);
+    const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size: { w: 12, h: 16 } });
+    expect(rectOf(state, 'a')).toEqual({ col: 4, row: 6, w: 12, h: 10 });
+    expect(rectOf(state, 'c')).toEqual(upperRight);
+  });
+
+  test('空白卡大小被调过（不是新增时的 8 × 8）就不改大小', () => {
+    const resized = { col: 2, row: 1, w: 10, h: 8 };
+    const before = canvas([blankCard({ name: 'a', rect: resized })]);
+    const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size: TALL });
+    expect(rectOf(state, 'a')).toEqual(resized);
+  });
+
+  test('悬浮的空白卡不按网格大小摆，比例位置不变', () => {
+    const before = canvas([blankCard({ name: 'a', box: MEASURED_BOX })]);
+    const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size: TALL });
+    expect(boxOf(state, 'a')).toEqual(MEASURED_BOX);
+  });
+
+  test('固定的空白卡放大会把同层固定卡挤出画布区时，保持原来的大小，照样换成内容页签', () => {
+    const before = canvas([
+      blankCard({ name: 'a', status: 'pinned', rect: { col: 16, row: 0, ...BLANK_CARD_SIZE } }),
+      card({ name: 'b', status: 'pinned', rect: { col: 24, row: 0, w: 8, h: 6 } }),
+    ]);
+    const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size: WIDE });
+    expect(rectOf(state, 'a')).toEqual({ col: 16, row: 0, ...BLANK_CARD_SIZE });
+    expect(rectOf(state, 'b')).toEqual({ col: 24, row: 0, w: 8, h: 6 });
+    expect(requireCard(state, cardId('a')).tabs).toEqual([{ id: tabId('a'), ...COUNTER }]);
+  });
+
   test('不是空白页签时报错，状态不动', () => {
     const before = cardWithBlankInTheMiddle();
-    expect(() => fillBlankTab(before, { tabId: tabId('a1'), tab: COUNTER })).toThrow(
+    expect(() => fillBlankTab(before, { tabId: tabId('a1'), tab: COUNTER, size: TALL })).toThrow(
       '页签 tab_a1 不是空白页签',
     );
   });
 
   test('页签不在画布上时报错', () => {
     expect(() =>
-      fillBlankTab(cardWithBlankInTheMiddle(), { tabId: tabId('missing'), tab: COUNTER }),
+      fillBlankTab(cardWithBlankInTheMiddle(), {
+        tabId: tabId('missing'),
+        tab: COUNTER,
+        size: TALL,
+      }),
     ).toThrow('画布上没有页签 tab_missing');
   });
 });

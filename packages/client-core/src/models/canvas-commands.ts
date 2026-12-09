@@ -4,14 +4,16 @@ import {
   clampBetween,
   isInsideCanvas,
   isSameGridRect,
+  rectsOverlap,
   VISIBLE_COLS,
   type GridCell,
   type GridRect,
 } from '../layout/grid.ts';
 import { placeNewCard } from '../layout/placement.ts';
-import type { PushResult } from '../layout/push.ts';
+import type { PlacedCard, PushResult } from '../layout/push.ts';
 import { closeGap, insertBeside, type InsertSide } from '../layout/insert-beside.ts';
 import {
+  BLANK_CARD_SIZE,
   cardsBesides,
   isOnGrid,
   rectsOfStatus,
@@ -25,6 +27,7 @@ import {
   type CardState,
   type CardStatus,
   type FloatBox,
+  type GridPlacement,
   type NewContentTab,
   type NewTab,
   type TabState,
@@ -421,25 +424,72 @@ export function addTab(
   return { state: next, output: { tabId: newTab.id } };
 }
 
+/** {@link fillBlankTab} 的输入：换成什么内容，以及这种卡想要的大小（卡片类型的 `defaultSize`）。 */
+export interface FillBlankTabInput {
+  readonly tabId: TabId;
+  readonly tab: NewContentTab;
+  readonly size: GridSize;
+}
+
 /**
  * 把一个空白页签换成内容页签：页签 id 和它在页签条里的位置都不变，并切成这张卡的当前页签。
  * 空白页签上没挂模型和内容状态，所以不用换 id。
+ *
+ * 卡还是刚新增出来的空白卡时（{@link isFreshBlankCard}），顺带按 `size` 摆大小（需求 0153）：
+ * 新大小怎么落见 {@link grownRect}，挡路的同层卡照缩放的规矩向右让开；让不开就保持原来的大小。
  * @throws 画布上没有这个页签、它不是空白页签时
  */
-export function fillBlankTab(
-  state: CanvasState,
-  input: { readonly tabId: TabId; readonly tab: NewContentTab },
-): CanvasState {
+export function fillBlankTab(state: CanvasState, input: FillBlankTabInput): CanvasState {
   const { card, index } = requireTab(state, input.tabId);
   if (card.tabs[index]?.kind !== 'blank') {
     throw new Error(`页签 ${input.tabId} 不是空白页签`);
   }
-  const filled: TabState = { id: input.tabId, ...input.tab };
-  return replaceCard(state, {
+  const filled: CardState = {
     ...card,
-    tabs: card.tabs.with(index, filled),
+    tabs: card.tabs.with(index, { id: input.tabId, ...input.tab }),
     activeTabId: input.tabId,
-  });
+  };
+  const withFilled = replaceCard(state, filled);
+  if (!isFreshBlankCard(card)) {
+    return withFilled;
+  }
+  const rect = grownRect(card, cardsBesides(state.cards, card), input.size);
+  const placed = pushWithinLayer(withFilled.cards, card, { kind: 'resize', rect });
+  return placed === undefined ? withFilled : withPlacements(withFilled, placed);
+}
+
+/**
+ * 空白卡按 `size` 长大以后占哪一块：左上角不动，往右、往下长；越出画布底边时整张往上挪，
+ * 但往上挪会压到同层别的卡（比如 ⇧⌘D 插在一张卡下面的空白卡）就不挪，高只长到画布底。
+ * 为了长大不把原来在它上面的卡挤走：挤占只会把卡往右推，往上长压到的卡会被推离原位。
+ */
+function grownRect(
+  card: CardState & GridPlacement,
+  others: readonly PlacedCard[],
+  size: GridSize,
+): GridRect {
+  const { col, row } = card.rect;
+  const shifted = rectAtCell({ col, row }, size);
+  const strideAbove: GridRect = { col, row: shifted.row, w: size.w, h: row - shifted.row };
+  const isAboveTaken =
+    strideAbove.h > 0 && others.some((other) => rectsOverlap(strideAbove, other.rect));
+  if (!isAboveTaken) {
+    return shifted;
+  }
+  return { col, row, w: size.w, h: Math.min(size.h, GRID_ROWS - row) };
+}
+
+/**
+ * 是不是刚新增出来、还没人动过大小的空白卡：在网格上，只有一个页签，还是空白卡的大小。
+ * 卡里还有别的页签、用户调过大小、新增时为了放下截短过的，都按现在的大小来，不替用户改。
+ */
+function isFreshBlankCard(card: CardState): card is CardState & GridPlacement {
+  return (
+    isOnGrid(card) &&
+    card.tabs.length === 1 &&
+    card.rect.w === BLANK_CARD_SIZE.w &&
+    card.rect.h === BLANK_CARD_SIZE.h
+  );
 }
 
 function takeTabOut(state: CanvasState, tabId: TabId): CanvasState {
