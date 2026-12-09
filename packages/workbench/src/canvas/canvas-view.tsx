@@ -1,5 +1,6 @@
 import {
   cellSizeOf,
+  viewAreaOf,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -29,6 +30,8 @@ import {
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
 import { islandBandInsets } from '../island/island-geometry.ts';
 import { EdgeBeacons } from '../links/edge-beacons.tsx';
+import { clearOfTrafficBand } from '../window-chrome/traffic-chip.ts';
+import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
@@ -122,6 +125,7 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
     cards: state.cards,
     camera: environment.camera,
     areaSize: environment.areaSize,
+    viewInsetTop: environment.viewInsetTop,
     kept,
   });
   return (
@@ -265,20 +269,22 @@ function useCanvasEnvironmentValue(
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
   const islandEdge = useUi((ui) => ui.islandPlacement.edge);
+  const viewInsetTop = useTrafficBandTop();
   const zoomTier = useZoomTierStore(camera, areaRef);
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const insets = clearOfTrafficBand(islandBandInsets(islandEdge), viewInsetTop);
+    return {
       canvasId,
       canvas,
       areaSize,
-      cell: cellSizeOf(areaSize),
+      cell: cellSizeOf(viewAreaOf(areaSize, viewInsetTop)),
       areaRef,
       camera,
-      maximizedBox: maximizedBoxOf(areaSize, islandBandInsets(islandEdge)),
+      maximizedBox: maximizedBoxOf(areaSize, insets),
       zoomTier,
-    }),
-    [canvasId, canvas, areaSize, areaRef, camera, islandEdge, zoomTier],
-  );
+      viewInsetTop,
+    };
+  }, [canvasId, canvas, areaSize, areaRef, camera, islandEdge, zoomTier, viewInsetTop]);
 }
 
 /**

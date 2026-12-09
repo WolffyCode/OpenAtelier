@@ -98,6 +98,51 @@ export function viewportOf(camera: Camera, area: AreaSize): WorldRect {
   return { x: camera.x, y: camera.y, w: area.width / camera.zoom, h: area.height / camera.zoom };
 }
 
+/**
+ * 画布的「一屏」（需求 0197）：画布区顶上被占掉一条（Mac 客户端的红绿灯那一条）以后剩下的那块，
+ * 它的大小和它左上角那里的镜头。没被占（浏览器页面、全屏）时就是整个画布区。
+ */
+export interface ScreenView {
+  readonly camera: Camera;
+  readonly area: AreaSize;
+}
+
+/** 画布区去掉顶上 `insetTop` 像素以后的大小：格子大小、新卡在眼前找空位都按它算。 */
+export function viewAreaOf(area: AreaSize, insetTop: number): AreaSize {
+  return { width: area.width, height: Math.max(area.height - insetTop, 0) };
+}
+
+/** 画布区的镜头往下挪过顶上 `insetTop` 像素（屏幕上的），就是「一屏」左上角那里的镜头；`insetTop` 给负数是挪回来。 */
+function cameraBelow(camera: Camera, insetTop: number): Camera {
+  return { ...camera, y: camera.y + insetTop / camera.zoom };
+}
+
+/** 「一屏」：报给运行时的镜头和画布区、画眼前那一块都按它。 */
+export function screenViewOf(camera: Camera, area: AreaSize, insetTop: number): ScreenView {
+  return { camera: cameraBelow(camera, insetTop), area: viewAreaOf(area, insetTop) };
+}
+
+/**
+ * 在「一屏」里定镜头（需求 0197）：`plan` 拿「一屏」左上角那里的镜头和「一屏」的大小算（露出一张卡、框进几张卡、
+ * 对准一点），算出的镜头再挪回画布区左上角。`plan` 原样交回「一屏」的镜头（不用动）时返回原来的 `camera`；
+ * 交回 `undefined`（没得算）时也是 `undefined`。
+ */
+export function cameraPlannedInView(
+  current: { readonly camera: Camera; readonly area: AreaSize; readonly insetTop: number },
+  plan: (view: ScreenView) => Camera | undefined,
+): Camera | undefined {
+  const { camera, area, insetTop } = current;
+  const view = screenViewOf(camera, area, insetTop);
+  const planned = plan(view);
+  if (planned === undefined) {
+    return undefined;
+  }
+  if (planned === view.camera) {
+    return camera;
+  }
+  return cameraBelow(planned, -insetTop);
+}
+
 /** 镜头和画布区合成命令要的视图。 */
 export function canvasViewOf(camera: Camera, area: AreaSize): CanvasView {
   return { viewport: viewportOf(camera, area), cell: cellSizeOf(area) };

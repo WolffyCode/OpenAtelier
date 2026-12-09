@@ -5,9 +5,6 @@ test.use({ locale: 'zh-CN' });
 
 // 主题 token：页面底色 --oa-chrome，照 One Dark Pro Flat 的外框（#21252b）
 const DARK_PAGE_BACKGROUND = 'rgb(33, 37, 43)';
-// 编辑器框架的顶栏（需求 0012）；浏览器里没有红绿灯，画布名前的小方块从这里开始
-const TITLEBAR_HEIGHT = 40;
-const TILE_LEFT = 14;
 
 test.describe('文案和外观', () => {
   test('中文环境：外壳和卡片夹具的文案都用中文', async ({ page }) => {
@@ -24,20 +21,19 @@ test.describe('文案和外观', () => {
     ).toBeVisible();
   });
 
-  test('深色主题；浏览器页面里也有 40 高的顶栏，画布名的小方块离窗口左边 14', async ({ page }) => {
+  test('深色主题；画布铺满整个窗口，浏览器页面里没有红绿灯那块和拖窗口的细条（需求 0197）', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
     await expect(page.locator('body')).toHaveCSS('background-color', DARK_PAGE_BACKGROUND);
-    // 页面没有窗口按钮浮层：顶栏照样 40 高，画布区从它下面开始；没有红绿灯，小方块的圆心落在 x=24
-    const titlebar = await workbench.boxOf(page.getByRole('banner'));
-    expect(titlebar.height).toBe(TITLEBAR_HEIGHT);
-    expect((await workbench.areaBox()).y).toBe(TITLEBAR_HEIGHT);
-    const tile = await workbench.boxOf(
-      page.getByRole('banner').locator('[data-canvas-title] > span').first(),
-    );
-    expect(tile.x).toBe(TILE_LEFT);
-    await expect(page.getByRole('banner')).toHaveText('主页');
+    await expect(page.getByRole('banner')).toHaveCount(0);
+    const area = await workbench.areaBox();
+    const viewport = page.viewportSize();
+    expect(area).toEqual({ x: 0, y: 0, width: viewport?.width, height: viewport?.height });
+    await expect(page.locator('[data-window-chip], [data-window-drag-strip]')).toHaveCount(0);
+    await expect(workbench.islandCanvasButton).toContainText('主页');
   });
 });
 

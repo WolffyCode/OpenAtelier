@@ -30,15 +30,14 @@ const DEV_APP_NAME = 'OpenAtelier Dev';
 const DESKTOP_DATA_DIRECTORY = 'desktop';
 const NOT_FOUND = 404;
 const KEYBOARD_PLATFORM = process.platform === 'darwin' ? 'mac' : 'other';
-// 不要系统标题栏，红绿灯浮在页面的顶栏里。titleBarOverlay 打开 Web 标准的 Window Controls Overlay：
-// 页面的 CSS 从 env(titlebar-area-x) 知道红绿灯占到哪，画布名从它右边开始；全屏时红绿灯藏起来，它跟着变成 0。
-// 浮层的高跟页面顶栏一样是 40，红绿灯才在顶栏里上下居中（需求 0011、0012）
-const TITLEBAR_HEIGHT = 40;
-// 红灯（14 像素）的圆心在 x=24，跟窄条图标一条竖线；页面顶栏的画布名按这个位置从 89 开始，
-// 改它要一起改 packages/workbench/src/titlebar/titlebar.module.css（需求 0012）
-const TRAFFIC_LIGHTS_LEFT = 17;
-// 红绿灯 14 像素见方（macOS 26 实测），在顶上那条里上下居中；开了浮层高度 Electron 也不会替我们居中
-const TRAFFIC_LIGHTS_TOP = 13;
+// 不要系统标题栏，页面铺满整个窗口，红绿灯垫在页面左上角那块 76 × 32 的浮块上（需求 0197，设计第 10.3 节）。
+// titleBarOverlay 打开 Web 标准的 Window Controls Overlay：页面从 navigator.windowControlsOverlay 知道红绿灯露没露着，
+// 全屏时系统把红绿灯收进菜单栏、它跟着变成不显示，页面就不画那块和顶边拖窗口的细条。浮层的高到那块的下沿（12 + 32）
+const TITLEBAR_HEIGHT = 44;
+// 红绿灯（三个 14 见方、隔 9，共 60 宽，macOS 26 实测）在那块里居中：那块离窗口左、上各 12，宽 76、高 32，
+// 改它要一起改 packages/workbench/src/window-chrome/traffic-chip.ts 和 window-chrome.module.css
+const TRAFFIC_LIGHTS_LEFT = 20;
+const TRAFFIC_LIGHTS_TOP = 21;
 /**
  * 自动化测试时设成 1：窗口不显示、应用不进程序坞也不激活，不在用户屏幕上弹窗、不抢焦点（需求 0069）。
  * 没显示过的窗口里页面照样算可见、有焦点，动画帧和计时器照常走（实测），测试照样能读页面、按键。只给测试用。

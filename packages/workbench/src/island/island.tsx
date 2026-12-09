@@ -24,6 +24,8 @@ import {
   type IslandPoint,
   type IslandSize,
 } from './island-geometry.ts';
+import { TRAFFIC_CHIP_CORNER } from '../window-chrome/traffic-chip.ts';
+import { useHasWindowControls } from '../window-chrome/window-controls.ts';
 import { IslandBackButton, IslandCanvasButton, IslandGearButton } from './island-buttons.tsx';
 import { IslandPanelView, useIslandPanels, type IslandPanels } from './island-panels.tsx';
 import { saveIslandPlacement } from './island-prefs.ts';
@@ -93,8 +95,9 @@ function sizeOf(element: HTMLElement): IslandSize {
 function layOut(
   parts: IslandParts,
   placement: IslandPlacement,
+  corner: IslandSize | undefined,
 ): { readonly bar: IslandBox; readonly dot: IslandBox } | null {
-  const area = sizeOf(parts.layer);
+  const area = { ...sizeOf(parts.layer), corner };
   if (area.width === 0 || area.height === 0) {
     return null;
   }
@@ -170,6 +173,8 @@ interface IslandDragContext {
   readonly parts: IslandParts;
   readonly drop: (placement: IslandPlacement) => void;
   readonly settle: (shouldAnimate: boolean) => void;
+  /** 左上角要让开的那一角，开拖时定下。 */
+  readonly corner: IslandSize | undefined;
   /** 一拖起来就收起菜单和从浮岛弹出的面板。 */
   readonly closePopovers: () => void;
 }
@@ -179,6 +184,7 @@ interface IslandDragFrame {
   readonly layerBox: DOMRect;
   readonly barBox: DOMRect;
   readonly grab: IslandPoint;
+  readonly corner: IslandSize | undefined;
   sizes: { readonly horizontal: IslandSize; readonly vertical: IslandSize };
 }
 
@@ -194,7 +200,7 @@ function followPointer(
   pointer: IslandPoint,
 ): IslandPlacement {
   const { layerBox, barBox, grab, sizes } = frame;
-  const area = { width: layerBox.width, height: layerBox.height };
+  const area = { width: layerBox.width, height: layerBox.height, corner: frame.corner };
   const position = {
     x: clamp(pointer.x - layerBox.left - grab.x, 0, area.width - barBox.width),
     y: clamp(pointer.y - layerBox.top - grab.y, 0, area.height - barBox.height),
@@ -227,6 +233,7 @@ function startIslandDrag(event: PointerEvent, context: IslandDragContext): void 
     layerBox: parts.layer.getBoundingClientRect(),
     barBox,
     grab: { x: event.clientX - barBox.left, y: event.clientY - barBox.top },
+    corner: context.corner,
     sizes: { horizontal: sizeOf(parts.bar), vertical: sizeOf(parts.bar) },
   };
   let target = DEFAULT_ISLAND_PLACEMENT;
@@ -264,9 +271,11 @@ function startIslandDrag(event: PointerEvent, context: IslandDragContext): void 
 function useIslandLayout(
   refs: IslandRefs,
   placement: IslandPlacement,
-): { readonly settle: (shouldAnimate: boolean) => void; readonly animateNext: () => void } {
+  corner: IslandSize | undefined,
+): IslandLayout {
   const ui = useUiStore();
   const placementRef = useRef(placement);
+  const cornerRef = useRef(corner);
   const shouldAnimateNextRef = useRef(false);
   const settle = useCallback(
     (shouldAnimate: boolean) => {
@@ -275,7 +284,7 @@ function useIslandLayout(
         return;
       }
       const from = parts.bar.style.transform;
-      const laid = layOut(parts, placementRef.current);
+      const laid = layOut(parts, placementRef.current, cornerRef.current);
       const { isIslandCollapsed, reportIslandBoxes } = ui.getState();
       reportIslandBoxes(
         screenBoxesOf(parts, laid, { gear: refs.gear.current, isCollapsed: isIslandCollapsed }),
@@ -292,14 +301,23 @@ function useIslandLayout(
   );
   useLayoutEffect(() => {
     placementRef.current = placement;
+    cornerRef.current = corner;
     settle(shouldAnimateNextRef.current);
     shouldAnimateNextRef.current = false;
-  }, [placement, settle]);
+  }, [placement, corner, settle]);
   useRelayout(refs, settle);
   const animateNext = useCallback(() => {
     shouldAnimateNextRef.current = true;
   }, []);
-  return { settle, animateNext };
+  const cornerOf = useCallback(() => cornerRef.current, []);
+  return { settle, animateNext, cornerOf };
+}
+
+/** 摆浮岛要用的：现在就摆一次、下次摆的时候滑过去、左上角此刻要让开哪一角。 */
+interface IslandLayout {
+  readonly settle: (shouldAnimate: boolean) => void;
+  readonly animateNext: () => void;
+  readonly cornerOf: () => IslandSize | undefined;
 }
 
 /**
@@ -350,10 +368,13 @@ function useDropIsland(animateNext: () => void): (placement: IslandPlacement) =>
 /** 在浮岛上按下就开始跟踪拖动；收成圆点时不能拖。浮岛里的按钮是画布经 portal 画进来的，只能在 DOM 上接。 */
 function useIslandDragging(
   refs: IslandRefs,
-  context: Pick<IslandDragContext, 'drop' | 'settle'> & { readonly closePanels: () => void },
+  context: Pick<IslandDragContext, 'drop' | 'settle'> & {
+    readonly closePanels: () => void;
+    readonly cornerOf: () => IslandSize | undefined;
+  },
 ): void {
   const ui = useUiStore();
-  const { drop, settle, closePanels } = context;
+  const { drop, settle, closePanels, cornerOf } = context;
   useEffect(() => {
     const parts = partsOf(refs);
     if (parts === null) {
@@ -367,11 +388,11 @@ function useIslandDragging(
       if (event.button !== PRIMARY_BUTTON || ui.getState().isIslandCollapsed) {
         return;
       }
-      startIslandDrag(event, { parts, drop, settle, closePopovers });
+      startIslandDrag(event, { parts, drop, settle, closePopovers, corner: cornerOf() });
     };
     parts.bar.addEventListener('pointerdown', handleDown);
     return () => parts.bar.removeEventListener('pointerdown', handleDown);
-  }, [refs, ui, drop, settle, closePanels]);
+  }, [refs, ui, drop, settle, closePanels, cornerOf]);
 }
 
 /** 浮岛那一层里几块的 ref，收成一个对象只建一次，给 effect 当依赖不会每次都变。 */
@@ -401,9 +422,11 @@ export function Island(props: {
   const { isOpen: isSettingsOpen } = useSettingsState();
   const refs = useIslandRefs();
   const panels = useIslandPanels();
-  const { settle, animateNext } = useIslandLayout(refs, placement);
+  // 有红绿灯那块时，浮岛贴到左上角附近要让开它；红绿灯出现、消失（进出全屏）时重新摆（需求 0197）
+  const corner = useHasWindowControls() ? TRAFFIC_CHIP_CORNER : undefined;
+  const { settle, animateNext, cornerOf } = useIslandLayout(refs, placement, corner);
   const drop = useDropIsland(animateNext);
-  useIslandDragging(refs, { drop, settle, closePanels: panels.closeNow });
+  useIslandDragging(refs, { drop, settle, closePanels: panels.closeNow, cornerOf });
   useClosePanelsWhenHidden(panels.closeNow, isCollapsed || isSettingsOpen);
   const orientation = isVerticalEdge(placement.edge) ? VERTICAL : HORIZONTAL;
   return (

@@ -1,0 +1,33 @@
+/* 去掉顶栏以后拖窗口的两处（需求 0197，设计第 10.3 节）：左上角红绿灯那块，和顶边一条 8 像素高、整个窗口宽、看不见的
+   细条。两处都是 app-region: drag，拖它们挪窗口、双击按系统设置放大；画布别处一律不是，拖空白处就是平移画布。
+   拖动区只按标了 app-region 的元素算，压在上面的东西也挖不掉它，所以能伸进这两处的浮层都自己标 no-drag
+   （菜单、确认框、提示条、画布列表、改名面板） */
+.chip,
+.strip {
+  position: fixed;
+  z-index: var(--oa-z-island);
+  -webkit-app-region: drag;
+}
+/* 红绿灯那块：样子跟浮岛一样（也不加背景模糊，原因见 island.module.css），红绿灯是系统画在上面的（位置见 apps/desktop/src/main.ts 和 traffic-chip.ts） */
+.chip {
+  left: 12px;
+  top: 12px;
+  width: 76px;
+  height: 32px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--oa-menu) 94%, transparent);
+  border: 1px solid var(--oa-menu-border);
+  box-shadow: var(--oa-shadow-float);
+}
+.strip {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 8px;
+}
+/* 页面里正拖着东西（拖卡、平移、拖浮岛）时两处都不当拖动区：不然指针一进去，系统就把鼠标拿走、拖动断掉。
+   标记由 drag/pointer-drag.ts 在拖动开始时加、结束时撤 */
+:global(body[data-pointer-dragging='true']) .chip,
+:global(body[data-pointer-dragging='true']) .strip {
+  -webkit-app-region: no-drag;
+}

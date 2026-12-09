@@ -6,6 +6,7 @@ import {
   mountNextWaiting,
   nextUnmountAt,
   NO_DRAWN_CARDS,
+  screenViewOf,
   SETTLE_AFTER_ZOOM_MS,
   settleDrawnCards,
   unmountLongParked,
@@ -160,6 +161,8 @@ interface DrawnCardsInput {
   readonly cards: readonly CardState[];
   readonly camera: CameraStore;
   readonly areaSize: AreaSize;
+  /** 画布区顶上被红绿灯那块占掉多高，见 `CanvasEnvironment.viewInsetTop`。 */
+  readonly viewInsetTop: number;
   /** 不管在不在眼前都要画的（放大的、拖着的、选中的）。 */
   readonly kept: ReadonlySet<CardId>;
 }
@@ -214,10 +217,10 @@ function createDrawnCardsPacer(
  * 挂哪些卡（需求 0186、0193，规则在 client-core 的 `layout/culling.ts`）：平移时马上结算，镜头带进来的卡每帧挂一张；
  * 缩放过程中不动，停下 {@link SETTLE_AFTER_ZOOM_MS} 再结算；卡片本身变了（新开、关掉、选中、拖起来），新来的和一直要画的马上挂。
  * 离开的卡先藏着，藏够 30 秒才卸。露在视口里的卡镜头一动就报给运行时（暂停、恢复页签的模型），
- * 镜头停下后再报一次镜头和画布区大小（新开的卡在眼前找空位）。
+ * 镜头停下后再报一次「一屏」的镜头和大小（新开的卡在眼前找空位）：有红绿灯时是那一条下面的那块（需求 0197）。
  */
 export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
-  const { runtime, canvasId, cards, camera, areaSize, kept } = input;
+  const { runtime, canvasId, cards, camera, areaSize, viewInsetTop, kept } = input;
   const [drawn, setDrawn] = useState<DrawnCards>(NO_DRAWN_CARDS);
   // 定时器和帧回调里要读最新的一份，不能等 React 重画；画布的卡变了、effect 重来时也接着用
   const drawnRef = useRef<DrawnCards>(NO_DRAWN_CARDS);
@@ -252,7 +255,7 @@ export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
       }
     };
     const report = (): void =>
-      runtime.setViewport(canvasId, { camera: camera.get(), area: areaSize });
+      runtime.setViewport(canvasId, screenViewOf(camera.get(), areaSize, viewInsetTop));
     settle(camera.get(), mountNow);
     reportInView(camera.get());
     report();
@@ -275,6 +278,6 @@ export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
       pacer.stop();
       unsubscribe();
     };
-  }, [runtime, canvasId, cards, camera, areaSize, kept]);
+  }, [runtime, canvasId, cards, camera, areaSize, viewInsetTop, kept]);
   return drawn;
 }

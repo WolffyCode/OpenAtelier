@@ -25,10 +25,15 @@ export interface CanvasEnvironment {
   /** 画布区：屏幕坐标的原点，世界层装在它里面。 */
   readonly areaRef: RefObject<HTMLDivElement | null>;
   readonly camera: CameraStore;
-  /** 放大的卡铺满的那一块：画布区让开浮岛那一条以后剩下的（需求 0195）。 */
+  /** 放大的卡铺满的那一块：画布区让开浮岛那一条、红绿灯那一条以后剩下的（需求 0195、0197）。 */
   readonly maximizedBox: MaximizedBox;
   /** 此刻在缩放的哪一档（需求 0189）。 */
   readonly zoomTier: ZoomTierStore;
+  /**
+   * 画布区顶上被红绿灯那块占掉多高（需求 0197）：Mac 客户端不全屏时是 56，别处是 0。画布的「一屏」（格子大小、新卡在眼前
+   * 找空位）从它下面算；镜头飞过去对准一张卡时，卡的标题栏也该停在它下面。
+   */
+  readonly viewInsetTop: number;
 }
 
 /** 当前画布的环境。 */
@@ -51,7 +56,7 @@ export function areaOriginOf(environment: CanvasEnvironment): WorldPoint {
   return { x: box?.left ?? 0, y: box?.top ?? 0 };
 }
 
-/** 窗口里的一点在不在画布区里：拖到画布区外面（顶栏、窗口边上留的缝）松手不算落下。 */
+/** 窗口里的一点在不在画布区里：拖到画布区外面（窗口外面）松手不算落下。 */
 export function isInArea(
   environment: CanvasEnvironment,
   origin: WorldPoint,

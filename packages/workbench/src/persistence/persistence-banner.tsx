@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { usePersistenceStatus } from '../runtime-hooks.ts';
+import { useUi, type ScreenBox } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import styles from './persistence-banner.module.css';
 
@@ -41,6 +42,25 @@ function bannerOf(status: PersistenceStatus): Banner | null {
   return { text, action: 'reload', isWarning: true };
 }
 
+// 提示条在窗口顶边正中占的那一块（离顶 8、最宽约 480、高约 40）：浮岛停在上边正中碰到它，就挪到浮岛下面
+const TOP_BAND_HEIGHT = 56;
+const TOP_BAND_HALF_WIDTH = 240;
+const BELOW_ISLAND_GAP = 8;
+const HALF = 2;
+
+/** 浮岛停在上边正中时提示条往下让开（设计第 10.5 节第 17 条）：返回提示条的上边；不用让时是 `undefined`，照 CSS 的离顶 8。 */
+function topBelowIsland(island: ScreenBox | null): number | undefined {
+  if (island === null) {
+    return undefined;
+  }
+  const center = window.innerWidth / HALF;
+  const isInTopBand = island.y < TOP_BAND_HEIGHT;
+  const isAcrossCenter =
+    island.x < center + TOP_BAND_HALF_WIDTH &&
+    island.x + island.width > center - TOP_BAND_HALF_WIDTH;
+  return isInTopBand && isAcrossCenter ? island.y + island.height + BELOW_ISLAND_GAP : undefined;
+}
+
 /**
  * 存储的提示条，浮在窗口顶上：只读时说为什么（另一个标签页在编辑时带「在这里编辑」），
  * 写不进去时说「改动没能保存」并引导刷新。能正常编辑时不显示。
@@ -50,6 +70,7 @@ export function PersistenceBanner(): ReactNode {
   const text = useText(messages);
   const reportFailure = useReportFailure();
   const banner = bannerOf(usePersistenceStatus());
+  const top = useUi((state) => topBelowIsland(state.islandBox));
   if (banner === null) {
     return null;
   }
@@ -58,6 +79,7 @@ export function PersistenceBanner(): ReactNode {
       className={styles.banner}
       role={banner.isWarning ? ALERT_ROLE : STATUS_ROLE}
       data-warning={banner.isWarning}
+      style={top === undefined ? undefined : { top }}
     >
       <Icon name={banner.isWarning ? WARNING_ICON : INFO_ICON} size={ICON_SIZE} />
       <span className={styles.text}>{text[banner.text]}</span>

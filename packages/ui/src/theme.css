@@ -1,14 +1,8 @@
 /* 不随外观变的常量。颜色、阴影、字族、字号、行高随主题和用户设置变，由运行时算好整块贴到页面上的
    <style data-openatelier-appearance>（需求 0103），这里不写。名字带 oa- 前缀，免得跟卡片自己的样式撞名 */
 :root {
-  /* 外框左上角那片项目色的晕照 openidea（Apache-2.0）的 src/workbench/Workbench.module.css 的 .framed
-     （提交 272a1834）。它的圆心跟着标题栏的项目控件，没有这个控件时在左上角；我们没有项目控件，用左上角。
-     颜色是主题的 project-tint（需求 0012） */
-  --oa-chrome-wash: radial-gradient(600px 300px at 0 0, var(--oa-project-tint), transparent);
   --oa-space: 8px;
   --oa-radius: 7px;
-  /* 画布区的圆角；放大的卡跟画布区合成一个框，用同一个（需求 0013） */
-  --oa-canvas-radius: 10px;
   --oa-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
