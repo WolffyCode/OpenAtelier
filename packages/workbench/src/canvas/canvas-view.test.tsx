@@ -83,6 +83,20 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
+// 假时钟下 expect.poll 不走（它靠 setTimeout）：按帧等，最多等这么多帧
+const MAX_WAIT_FRAMES = 60;
+
+/** 一帧一帧地等到 `check` 成立；等够 {@link MAX_WAIT_FRAMES} 帧还不成立就返回 false。 */
+async function framesUntil(check: () => boolean): Promise<boolean> {
+  for (let frame = 0; frame < MAX_WAIT_FRAMES; frame += 1) {
+    if (check()) {
+      return true;
+    }
+    await nextFrame();
+  }
+  return check();
+}
+
 describe('右键画布空白处新增卡片（需求 0186）', () => {
   test('菜单里只有「新增卡片」一项；点了在右键点的地方新建一张 8 × 8 格的空白卡，左上角就在点的地方', async () => {
     const { runtime } = await renderWorkbench();
@@ -299,16 +313,12 @@ describe('只画眼前的卡（需求 0186）', () => {
       await nextFrame();
       expect(isDrawn(outside)).toBe(false);
       vi.advanceTimersByTime(SETTLE_AFTER_ZOOM_MS);
-      await nextFrame();
-      await nextFrame();
-      expect(isDrawn(outside)).toBe(true);
+      expect(await framesUntil(() => isDrawn(outside))).toBe(true);
 
       const second = await placeCard(runtime, { x: area.width * 4, y: 20, w: 100, h: 100 });
       expect(isDrawn(second)).toBe(false);
       await canvas.dispatch('setCamera', { camera: { x: area.width * 3, y: 0, zoom: 0.5 } });
-      await nextFrame();
-      await nextFrame();
-      expect(isDrawn(second)).toBe(true);
+      expect(await framesUntil(() => isDrawn(second))).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -324,21 +334,18 @@ describe('只画眼前的卡（需求 0186）', () => {
     try {
       const canvas = activeCanvasOf(runtime);
       await canvas.dispatch('setCamera', { camera: { x: 5000, y: 5000, zoom: 1 } });
-      await nextFrame();
-      expect(isParked(near)).toBe(true);
+      expect(await framesUntil(() => isParked(near))).toBe(true);
       await canvas.dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 1 } });
-      await nextFrame();
-      expect(isParked(near)).toBe(false);
+      expect(await framesUntil(() => !isParked(near))).toBe(true);
       expect(textbox.element()).toHaveValue('还在');
 
       await canvas.dispatch('setCamera', { camera: { x: 5000, y: 5000, zoom: 1 } });
-      await nextFrame();
+      expect(await framesUntil(() => isParked(near))).toBe(true);
       vi.advanceTimersByTime(PARK_MS - 1);
       await nextFrame();
       expect(isParked(near)).toBe(true);
       vi.advanceTimersByTime(1);
-      await nextFrame();
-      expect(isDrawn(near)).toBe(false);
+      expect(await framesUntil(() => !isDrawn(near))).toBe(true);
     } finally {
       vi.useRealTimers();
     }
