@@ -70,6 +70,8 @@ export class SnapSession {
   private readonly layer: SVGSVGElement | null;
   private readonly onToggle: () => void;
   private isMetaHeld = false;
+  // 上一次画的线（屏幕坐标连成的一串）：拖动中大多数时候没吸上或吸的还是那条，没变就不碰 DOM
+  private drawn = '';
   private readonly handleKey = (event: KeyboardEvent): void => {
     if (event.key === META_KEY) {
       this.isMetaHeld = event.type === 'keydown';
@@ -109,13 +111,28 @@ export class SnapSession {
     }
     const camera = this.environment.camera.get();
     const result = snapRect(rect, this.targets, { threshold: SNAP_SCREEN_PX / camera.zoom, edges });
-    this.layer?.replaceChildren(...result.guides.flatMap((guide) => guideElements(guide, camera)));
+    this.draw(result.guides, camera);
     return result.offset;
   }
 
   /** 不画参考线（这一下没吸上、要合并了、拖完了）。 */
   clear(): void {
-    this.layer?.replaceChildren();
+    this.draw([], this.environment.camera.get());
+  }
+
+  private draw(guides: readonly SnapGuide[], camera: Camera): void {
+    const key = guides
+      .map((guide) => {
+        const from = screenOf(camera, guide.from);
+        const to = screenOf(camera, guide.to);
+        return `${guide.kind}:${String(from.x)},${String(from.y)},${String(to.x)},${String(to.y)}`;
+      })
+      .join(';');
+    if (key === this.drawn) {
+      return;
+    }
+    this.drawn = key;
+    this.layer?.replaceChildren(...guides.flatMap((guide) => guideElements(guide, camera)));
   }
 
   /** 拖完：擦掉参考线，不再听 ⌘。 */
