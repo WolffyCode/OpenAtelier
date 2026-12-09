@@ -137,6 +137,7 @@
         "packages/workbench/src/**",
         // testkit 的 Node 半边在 src/node/，只在 Node 里跑，不按界面代码管
         "packages/testkit/src/*.{ts,tsx}",
+        "packages/testkit/src/dom/**",
         "apps/web/src/**",
         "plugins/*/src/client/**",
         "tests/fixtures/plugins/*/src/client/**"

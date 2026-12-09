@@ -1,14 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { selectedRelativePaths } from './tree-state.ts';
-import { expandSrc, openFolder, openTree, ROOT, select, SRC } from './tree-testing.ts';
+import { relativeToFolder } from './tree-state.ts';
+import { openFolder, openTree, ROOT, SRC } from './tree-testing.ts';
 
 describe('拷贝相对路径', () => {
-  test('选中的项相对打开的文件夹的路径，按行的顺序', async () => {
+  test('一项相对打开的文件夹的路径：去掉打开的文件夹那一截和后面的分隔符', async () => {
     const tree = await openTree();
     await openFolder(tree);
-    await expandSrc(tree);
-    await select(tree, `${ROOT}/README.md`);
-    await select(tree, `${SRC}/index.ts`, true);
-    expect(selectedRelativePaths(tree.model.getState())).toEqual(['src/index.ts', 'README.md']);
+    const state = tree.model.getState();
+    expect(relativeToFolder(state, `${SRC}/index.ts`)).toBe('src/index.ts');
+    expect(relativeToFolder(state, `${ROOT}/README.md`)).toBe('README.md');
   });
 });

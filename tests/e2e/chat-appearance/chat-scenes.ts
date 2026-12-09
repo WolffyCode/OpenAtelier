@@ -8,6 +8,8 @@ import {
   cardRoot,
   chatDock,
   createCard,
+  draftInput,
+  focusInput,
   modelSegment,
   openChat,
   startConversation,
@@ -18,7 +20,6 @@ import {
 import { FONT_SIZE_LIMITS } from '@openatelier/sdk';
 import { expect, type Page } from '@playwright/test';
 import { join } from 'node:path';
-import { WorkbenchPage } from '../canvas-shell/workbench-page.ts';
 
 /** 摆好一个样子后调它：场景名，和只查这张卡用的选择器。 */
 export type Inspect = (scene: string, root: string) => Promise<void>;
@@ -76,9 +77,7 @@ export async function visitDraftScenes(page: Page, bed: ChatBed, inspect: Inspec
   await inspect('＋ 菜单', root);
   await page.keyboard.press('Escape');
 
-  await new WorkbenchPage(page).focusWithoutScrolling(
-    page.getByRole('textbox', { name: '说说要做什么' }),
-  );
+  await focusInput(page, draftInput(page));
   for (const trigger of SUGGEST_TRIGGERS) {
     await page.keyboard.type(trigger);
     await expect(page.getByRole('option').first()).toBeVisible();

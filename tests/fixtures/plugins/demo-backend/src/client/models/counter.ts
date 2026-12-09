@@ -54,7 +54,16 @@ export const counterModel = defineModel({
       visibility: 'internal',
       // 只改系统剪贴板，不改应用里的数据，只读窗口也能拷。
       risk: 'read',
+      runsInGesture: true,
       describe: '把当前显示的计数拷贝到系统剪贴板',
+    },
+    holdQueue: {
+      input: z.object({}),
+      output: z.void(),
+      visibility: 'internal',
+      risk: 'read',
+      describe:
+        '测试用：一直不结束，到这张卡关掉为止；占着命令队列，看要用户手势的命令会不会排在它后面',
     },
     increment: {
       input: z.object({}),
@@ -115,6 +124,9 @@ export const counterModel = defineModel({
             }
             self.setState({ ...self.getState(), copyFailure: clipboardFailureOf(error) });
           }
+        },
+        holdQueue: async (_input, self) => {
+          await new Promise<void>((resolve) => self.signal.onCancel(resolve));
         },
         increment: async (_input, self) => {
           try {

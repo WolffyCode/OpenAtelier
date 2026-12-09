@@ -86,14 +86,14 @@ export function selectedEntryPaths(state: FileTreeState): string[] {
 }
 
 /**
- * 选中的项相对打开的文件夹的路径（拷贝相对路径用），按行的顺序。路径由 host 给、按它那台电脑的写法，
- * 这里只去掉打开的文件夹那一截和后面的分隔符，不自己拆。
+ * 一项相对打开的文件夹的路径（拷贝相对路径用）。路径由 host 给、按它那台电脑的写法，这里只去掉打开的文件夹那一截和
+ * 后面的分隔符，不自己拆。
  */
-export function selectedRelativePaths(state: FileTreeState): string[] {
+export function relativeToFolder(state: FileTreeState, path: string): string {
   const rootPath = state.folder?.path ?? '';
   const isRootEndingWithSeparator = /[/\\]$/u.test(rootPath);
   const cut = isRootEndingWithSeparator ? rootPath.length : rootPath.length + 1;
-  return selectedEntryPaths(state).map((path) => path.slice(cut));
+  return path.slice(cut);
 }
 
 /** 顶上换成「这件事没成」的提示。 */

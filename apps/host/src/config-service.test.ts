@@ -10,7 +10,7 @@ import {
   startExampleHostProcess,
   type ExampleHost,
 } from './testing/example-hosts.ts';
-import { call, nextId, openClient } from './testing/protocol-session.ts';
+import { call, nextId, nextPluginChange, openClient } from './testing/protocol-session.ts';
 import { errorCodeOf } from './testing/fs-connection.ts';
 
 const HOST_START_TIMEOUT_MS = 30_000;
@@ -155,7 +155,12 @@ describe.each(HOSTS)('插件配置生命周期（%s，0109）', (_label, startHo
       client.send({ t: 'sub', id: installed, topic: 'plugins.installed', args: {} });
       await client.next(frameOf('sub.open', installed));
       await writeFile(join(host.home, 'config', 'plugins.json'), '{}');
-      await client.next(frameOf('sub.event', installed));
+      // 停用的收尾可能晚于开场才报（「等待中」）：等到它真的又在跑了、配置分类登记回去，再去订
+      await nextPluginChange(
+        client,
+        installed,
+        (plugin) => plugin.id === category && plugin.state === 'running',
+      );
       const resumed = nextId('plugin-config');
       client.send({ t: 'sub', id: resumed, topic: 'config.values', args: { category } });
       expect((await client.next(frameOf('sub.open', resumed))).data).toMatchObject({

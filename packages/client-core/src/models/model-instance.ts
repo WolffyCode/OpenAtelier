@@ -114,6 +114,11 @@ class RunningModel<State, Specs extends CommandSpecs> implements ModelInstance<S
     input: z.input<Specs[Name]['input']>,
   ): Promise<z.output<Specs[Name]['output']>>;
   dispatch(name: string, input: unknown): Promise<unknown> {
+    const commandSpecs: CommandSpecs = this.definition.commands;
+    if (commandSpecs[name]?.runsInGesture === true) {
+      // 在调用方这一次用户操作里同步走到命令的第一个 await（需求 0165）；排进队列就至少隔一个微任务，前面有命令就更久
+      return this.runCommand(name, input);
+    }
     const result = this.queueTail.then(() => this.runCommand(name, input));
     this.queueTail = result.then(continueQueue, continueQueue);
     return result;

@@ -1,4 +1,3 @@
-import { watch } from 'node:fs';
 import * as nodeFs from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import { posix, win32 } from 'node:path';
@@ -16,6 +15,7 @@ import {
   WATCH_CATCH_UP_MS,
   type DirectoryChange,
 } from './directory-watches.ts';
+import { startSystemWatcher, watchSystemTree } from './system-watches.ts';
 import {
   assertRemovable,
   copyPath,
@@ -164,18 +164,6 @@ async function watchDirectory(
 
 type FsMethods = ServiceImplementation<typeof fsContract>['methods'];
 
-/**
- * 对整个文件夹开一个递归监听（macOS 上是 FSEvents，一个文件夹一个），给文件清单用（需求 0076）。
- * 系统说不清哪里变了、或者监听出错（比如文件夹被删）时交 `null`，清单整个重建。
- */
-function watchFolderTree(root: string, onChange: (relative: string | null) => void): () => void {
-  const watcher = watch(root, { persistent: false, recursive: true }, (_event, filename) =>
-    onChange(filename),
-  );
-  watcher.on('error', () => onChange(null));
-  return () => watcher.close();
-}
-
 type OperationMethod = 'mkdir' | 'createFile' | 'move' | 'copy' | 'trash' | 'reveal';
 
 /**
@@ -291,7 +279,7 @@ function searchersOf(system: {
     entries,
     timers,
     excludedPaths: new Set(excludedPaths),
-    startWatcher: watchFolderTree,
+    startWatcher: watchSystemTree,
   });
   return { suggestions, fileIndexes };
 }
@@ -329,8 +317,7 @@ export async function provideFsService(hub: RemoteHub, options: FsServiceOptions
   const watches = new DirectoryWatches({
     fileSystem: nodeFs,
     timers,
-    // 监听不拖住进程退出
-    startWatcher: (path) => watch(path, { persistent: false }),
+    startWatcher: startSystemWatcher,
   });
   const entryContext: PathEntryContext = { fileSystem: nodeFs, rules, hasPackages };
   const operations = { ...entryContext, protectedPaths: [userHome, options.home] };

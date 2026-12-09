@@ -510,3 +510,76 @@ describe('只读按风险逐级拦（需求 0122）', () => {
     expect(model.getState()).toEqual(['look']);
   });
 });
+
+// 前面占着队列的一条、要用户手势的一条、普通的一条；都把命令名记进状态（需求 0165）
+function gestureModel(gate: ReturnType<typeof createGate>) {
+  return defineModel({
+    type: 'openatelier.test/gesture',
+    params: z.object({}),
+    commands: {
+      hold: oneCommand('safe'),
+      grab: { ...oneCommand('read'), runsInGesture: true },
+      grabAndChange: { ...oneCommand('safe'), runsInGesture: true },
+      after: oneCommand('safe'),
+    },
+    create(_ctx: Context, _params: Record<string, never>) {
+      const ran: readonly string[] = [];
+      return {
+        state: ran,
+        commands: {
+          hold: async (_input: unknown, self: CommandContext<readonly string[]>) => {
+            await gate.opened;
+            recordRun('hold')(_input, self);
+          },
+          grab: recordRun('grab'),
+          grabAndChange: recordRun('grabAndChange'),
+          after: recordRun('after'),
+        },
+      };
+    },
+  });
+}
+
+async function startGesture(isReadOnly = false) {
+  const gate = createGate();
+  const model = await createModelInstance({
+    parent: new RootContext(),
+    id: 'tab_gesture',
+    definition: gestureModel(gate),
+    params: {},
+    isReadOnly: () => isReadOnly,
+  });
+  return { model, gate };
+}
+
+describe('要用户手势的命令当场执行（需求 0165）', () => {
+  test('前面的命令还没跑完：runsInGesture 的在 dispatch 返回之前就执行了，不等它', async () => {
+    const { model, gate } = await startGesture();
+    const held = model.dispatch('hold', {});
+    const grabbed = model.dispatch('grab', {});
+    expect(model.getState()).toEqual(['grab']);
+    await grabbed;
+    gate.open();
+    await held;
+    expect(model.getState()).toEqual(['grab', 'hold']);
+  });
+
+  test('普通命令照旧排队：等前面那条，不因为插进来的一条而提前', async () => {
+    const { model, gate } = await startGesture();
+    const held = model.dispatch('hold', {});
+    await model.dispatch('grab', {});
+    const after = model.dispatch('after', {});
+    await Promise.resolve();
+    expect(model.getState()).toEqual(['grab']);
+    gate.open();
+    await Promise.all([held, after]);
+    expect(model.getState()).toEqual(['grab', 'hold', 'after']);
+  });
+
+  test('只读时照样按风险拦：不是 read 的抛 ReadOnlyError、不执行', async () => {
+    const { model } = await startGesture(true);
+    await expect(model.dispatch('grabAndChange', {})).rejects.toBeInstanceOf(ReadOnlyError);
+    await model.dispatch('grab', {});
+    expect(model.getState()).toEqual(['grab']);
+  });
+});

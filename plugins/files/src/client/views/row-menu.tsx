@@ -55,8 +55,8 @@ function runRowMenuItem(
     copy: () => model.dispatch('copySelected', {}),
     paste: () => model.dispatch('paste', { shouldMove: false, copyWord, near: path }),
     reveal: () => model.dispatch('revealInFileManager', { path }),
-    copyPath: () => model.dispatch('copyPaths', { form: 'absolute' }),
-    copyRelativePath: () => model.dispatch('copyPaths', { form: 'relative' }),
+    copyPath: () => model.dispatch('copyPaths', { form: 'absolute', path }),
+    copyRelativePath: () => model.dispatch('copyPaths', { form: 'relative', path }),
     rename: () => model.dispatch('beginRename', { path }),
     trash: () => model.dispatch('trashSelected', {}),
   };

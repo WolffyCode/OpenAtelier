@@ -186,13 +186,14 @@ export const TREE_COMMANDS = {
     risk: 'read',
   },
   copyPaths: {
-    input: z.object({ form: z.enum(['absolute', 'relative']) }),
+    input: z.object({ form: z.enum(['absolute', 'relative']), path: pathSchema.optional() }),
     output: emptyOutput,
     describe:
-      '把选中的项的路径写进系统剪贴板，几项就一行一个；relative 是相对打开的文件夹的。写不进去时顶上说为什么',
+      '把路径写进系统剪贴板，几项就一行一个；relative 是相对打开的文件夹的。给了 path（右键的那一行）：它在选中里拷整个选中，不在就只拷它；没给拷选中的。写不进去时顶上说为什么',
     visibility: 'internal',
     // 只改系统剪贴板，不改应用里的东西：只读窗口里也能拷
     risk: 'read',
+    runsInGesture: true,
   },
   dismissNotice: {
     input: emptyInput,
