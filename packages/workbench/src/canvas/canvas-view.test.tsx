@@ -135,21 +135,28 @@ describe('世界层和叠放（需求 0186）', () => {
     expect(cardElement(below).getAttribute('data-focused')).toBe('true');
   });
 
-  test('网格点平时看不见、不跟着镜头重画；拖卡时浮现，间距是半格乘缩放', async () => {
+  test('网格点平时看不见、镜头停下才重画；拖卡时浮现，按当时的镜头马上画，间距是半格乘缩放', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, SMALL_CARD);
     const dots = document.querySelector<HTMLElement>('[data-grid-dots]');
     expect(dots?.getAttribute('data-visible')).toBe('false');
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 2 } });
     await expect.poll(() => cameraOnScreen().zoom).toBe(2);
+    // 看不见时不跟着每一帧改，镜头停下以后才改一次
     expect(dots?.style.backgroundSize).not.toBe(
       `${String(TEST_GRID.colPx)}px ${String(TEST_GRID.rowPx)}px`,
     );
+    await expect
+      .poll(() => dots?.style.backgroundSize)
+      .toBe(`${String(TEST_GRID.colPx)}px ${String(TEST_GRID.rowPx)}px`);
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 1 } });
+    await expect.poll(() => cameraOnScreen().zoom).toBe(1);
+    // 镜头刚换、还没停够就拖：亮起来时按当时的镜头马上画
     const header = centerOf(headerOf(cardId));
     pressAndDrag(headerOf(cardId), header, { x: header.x + 40, y: header.y });
     await expect.poll(() => dots?.getAttribute('data-visible')).toBe('true');
     expect(dots?.style.backgroundSize).toBe(
-      `${String(TEST_GRID.colPx)}px ${String(TEST_GRID.rowPx)}px`,
+      `${String(TEST_GRID.colPx / 2)}px ${String(TEST_GRID.rowPx / 2)}px`,
     );
     releasePointer({ x: header.x + 40, y: header.y });
   });

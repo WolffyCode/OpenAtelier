@@ -11,8 +11,8 @@ import { cardElementIn } from './card-element.ts';
 const HEADER_SELECTOR = '[data-card-header]';
 const TAB_SELECTOR = '[data-tab-id], [data-sole-tab-id]';
 const HALF = 2;
-// 缩小以后标题栏在屏幕上只剩几像素：瞄合并目标的那一条在屏幕上至少这么高（设计第 7.1 节，需求 0189）
-const MIN_HEADER_BAND_PX = 22;
+// 缩小以后标题栏这一条至少按屏幕 22 像素算，不然瞄不中（设计第 3.2 节）
+const MIN_HEADER_SCREEN_PX = 22;
 
 /** 一张卡的标题栏在世界里占哪一条，页签条上每个页签的中线（世界横坐标，从左到右）。 */
 export interface HeaderTarget {
@@ -38,14 +38,15 @@ export function measureHeaderTargets(
 ): HeaderTarget[] {
   const root = environment.areaRef.current;
   const origin = areaOriginOf(environment);
-  const minBandHeight = MIN_HEADER_BAND_PX / environment.camera.get().zoom;
+  const minHeight = MIN_HEADER_SCREEN_PX / environment.camera.get().zoom;
   return cards.flatMap((card) => {
     const header = cardElementIn(root, card.id)?.querySelector<HTMLElement>(HEADER_SELECTOR);
     if (header === null || header === undefined) {
       return [];
     }
-    const bandHeight = Math.min(card.rect.h, Math.max(header.offsetHeight, minBandHeight));
-    const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: bandHeight };
+    // 缩略档整张卡在屏幕上可能还没 22 像素高：这一条不超出卡
+    const height = Math.min(card.rect.h, Math.max(header.offsetHeight, minHeight));
+    const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: height };
     const tabMids = [...header.querySelectorAll(TAB_SELECTOR)].map((tab) => {
       const box = tab.getBoundingClientRect();
       const mid = { x: box.left + box.width / HALF, y: box.top };

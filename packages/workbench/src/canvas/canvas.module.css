@@ -66,6 +66,8 @@
 /* 页签拖到空处变成新卡时的落点：虚线框就是新卡会在的地方 */
 .preview {
   position: absolute;
+  left: 0;
+  top: 0;
   border: 2px dashed var(--oa-accent-bright);
   background: color-mix(in srgb, var(--oa-accent-bright) 13%, transparent);
   border-radius: 9px;

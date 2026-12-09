@@ -18,8 +18,13 @@ export interface DragState {
   readonly tabInsertion: { readonly cardId: CardId; readonly index: number } | null;
   /** 拖着的卡在别的卡的标题栏上停够了、松手就并进去的那张卡：它的标题栏染绿（需求 0188）。 */
   readonly mergeTargetId: CardId | null;
-  /** 页签拖到空处要变成的新卡在哪（世界坐标）：画成虚线框。 */
+  /**
+   * 页签拖到空处要变成的新卡（世界坐标）：画成虚线框。只在刚变成「变成新卡」时写这里，之后跟着指针挪由
+   * {@link moveNewCardPreview} 直接改 DOM。
+   */
   readonly newCardPreview: WorldRect | null;
+  /** 虚线框的元素，{@link moveNewCardPreview} 用它改位置；不是状态，改它不重画。 */
+  readonly previewRef: { current: HTMLElement | null };
   /**
    * 跟着指针走的小标签：拖页签时是页签的名字；卡要并进别的卡时是缩成的小条，带一句提示。只在内容变了时写这里，
    * 跟着指针挪由 {@link moveGhost} 直接改 DOM。
@@ -27,7 +32,7 @@ export interface DragState {
   readonly ghost: DragGhostContent | null;
   /** 小标签的元素，{@link moveGhost} 用它改位置；不是状态，改它不重画。 */
   readonly ghostRef: { current: HTMLElement | null };
-  update(change: Partial<Omit<DragState, 'update' | 'reset' | 'ghostRef'>>): void;
+  update(change: Partial<Omit<DragState, 'update' | 'reset' | 'ghostRef' | 'previewRef'>>): void;
   reset(): void;
 }
 
@@ -53,9 +58,11 @@ const IDLE = {
 /** 每张画布一份拖动状态。 */
 export function createDragStore(): StoreApi<DragState> {
   const ghostRef: { current: HTMLElement | null } = { current: null };
+  const previewRef: { current: HTMLElement | null } = { current: null };
   return createStore<DragState>()((set) => ({
     ...IDLE,
     ghostRef,
+    previewRef,
     update: (change) => set(change),
     reset: () => set(IDLE),
   }));
@@ -64,6 +71,19 @@ export function createDragStore(): StoreApi<DragState> {
 /** 小标签的位置：放在指针右下一点，不挡住指针下面的东西。 */
 export function ghostTransformOf(x: number, y: number): string {
   return `translate(${String(x + GHOST_OFFSET_PX)}px, ${String(y + GHOST_OFFSET_PX)}px)`;
+}
+
+/** 虚线框在世界层里的位置。 */
+export function previewTransformOf(rect: WorldRect): string {
+  return `translate(${String(rect.x)}px, ${String(rect.y)}px)`;
+}
+
+/** 虚线框跟着指针挪：直接改 DOM，不写状态；大小开拖时就定了。 */
+export function moveNewCardPreview(store: StoreApi<DragState>, rect: WorldRect): void {
+  const element = store.getState().previewRef.current;
+  if (element !== null) {
+    element.style.transform = previewTransformOf(rect);
+  }
 }
 
 /** 小标签跟着指针挪：直接改 DOM，不写状态（需求 0186：拖动中不走 React）。 */

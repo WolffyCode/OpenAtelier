@@ -3,13 +3,10 @@ import { edgesOfRect, rectOfEdges, resizedEdges, type EdgeBox } from './resize-g
 
 // 一块 200 × 100 的卡，四周留着很大的空间；最小 40 × 30
 const ORIGIN: EdgeBox = { left: 100, top: 50, right: 300, bottom: 150 };
-const LIMITS = {
-  bounds: { left: 0, top: 0, right: 1000, bottom: 600 },
-  minimum: { width: 40, height: 30 },
-};
+const MINIMUM = { width: 40, height: 30 };
 
 function resized(edge: 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw', x: number, y: number) {
-  return resizedEdges({ origin: ORIGIN, edge, pointer: { x, y }, limits: LIMITS });
+  return resizedEdges({ origin: ORIGIN, edge, pointer: { x, y }, minimum: MINIMUM });
 }
 
 describe('拖四条边：只动被拖的那一条', () => {
@@ -26,14 +23,14 @@ describe('拖四条边：只动被拖的那一条', () => {
   });
 
   test('缩到最小尺寸就停', () => {
-    expect(resized('e', 0, 0).right).toBe(ORIGIN.left + LIMITS.minimum.width);
-    expect(resized('n', 0, 9999).top).toBe(ORIGIN.bottom - LIMITS.minimum.height);
+    expect(resized('e', 0, 0).right).toBe(ORIGIN.left + MINIMUM.width);
+    expect(resized('n', 0, 9999).top).toBe(ORIGIN.bottom - MINIMUM.height);
   });
 
-  test('伸到边界就停', () => {
-    expect(resized('e', 9999, 0).right).toBe(LIMITS.bounds.right);
-    expect(resized('w', -9999, 0).left).toBe(LIMITS.bounds.left);
-    expect(resized('s', 0, 9999).bottom).toBe(LIMITS.bounds.bottom);
+  test('无限画布上往外伸多远都行，世界坐标是负的也行', () => {
+    expect(resized('e', 9999, 0).right).toBe(9999);
+    expect(resized('w', -9999, 0).left).toBe(-9999);
+    expect(resized('s', 0, 9999).bottom).toBe(9999);
   });
 });
 
@@ -48,7 +45,7 @@ describe('拖四个角：按原来的长宽比整体放大缩小', () => {
 
   test('往里拖右下角：整体缩小，长宽比还是 2:1', () => {
     const box = resized('se', 220, 120);
-    expect(box.right - box.left).toBeGreaterThan(LIMITS.minimum.width);
+    expect(box.right - box.left).toBeGreaterThan(MINIMUM.width);
     expect((box.right - box.left) / (box.bottom - box.top)).toBeCloseTo(2, 5);
   });
 
@@ -65,21 +62,16 @@ describe('拖四个角：按原来的长宽比整体放大缩小', () => {
     expect((box.right - box.left) / (box.bottom - box.top)).toBeCloseTo(2, 5);
   });
 
-  test('碰到边界就停，而且还是等比：这里高度先到底', () => {
-    const box = resizedEdges({
-      origin: ORIGIN,
-      edge: 'se',
-      pointer: { x: 9999, y: 9999 },
-      limits: { ...LIMITS, bounds: { left: 0, top: 0, right: 1000, bottom: 250 } },
-    });
-    expect(box.bottom).toBe(250);
+  test('往外拖得很远也照样等比放大，没有边界', () => {
+    const box = resized('se', 9999, 9999);
+    expect(box.right).toBeGreaterThan(1000);
     expect((box.right - box.left) / (box.bottom - box.top)).toBeCloseTo(2, 5);
   });
 
   test('往回拖过了不动的那个角：缩到最小，而且两边都不小于最小尺寸', () => {
     const box = resized('se', -500, -500);
-    expect(box.right - box.left).toBeGreaterThanOrEqual(LIMITS.minimum.width);
-    expect(box.bottom - box.top).toBe(LIMITS.minimum.height);
+    expect(box.right - box.left).toBeGreaterThanOrEqual(MINIMUM.width);
+    expect(box.bottom - box.top).toBe(MINIMUM.height);
     expect((box.right - box.left) / (box.bottom - box.top)).toBeCloseTo(2, 5);
   });
 });

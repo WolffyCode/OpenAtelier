@@ -54,11 +54,13 @@ export function beginControlGesture(down: ControlDown, handlers: DragHandlers): 
     event.preventDefault();
     held = event;
   };
-  window.addEventListener('contextmenu', holdContextMenu, { capture: true });
-  const release = (): void =>
+  const release = (): void => {
     window.removeEventListener('contextmenu', holdContextMenu, { capture: true });
+    window.removeEventListener('pointercancel', release, { capture: true });
+  };
+  window.addEventListener('contextmenu', holdContextMenu, { capture: true });
   // 还没拖出去指针就被系统收走：没有松手，也要撤掉
-  window.addEventListener('pointercancel', release, { capture: true, once: true });
+  window.addEventListener('pointercancel', release, { capture: true });
   beginPointerDrag(down, {
     ...handlers,
     start: (event) => {

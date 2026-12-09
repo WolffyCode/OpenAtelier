@@ -228,7 +228,6 @@ function useFrameGestures(
   actions: CardActions,
 ): FrameGestures {
   const environment = useCanvasEnvironment();
-  const focusCard = useUi((state) => state.focusCard);
   const startMove = useCardMove(card, actions);
   const openTabMenu = useTabMenu(card, layout.isMaximized);
   // 档在事件里现读：换档不让卡框重画（canvas/zoom-tier.ts）
@@ -236,8 +235,7 @@ function useFrameGestures(
   return {
     onPointerDownCapture: (event) => {
       // 点卡里任何地方就选中它、排到最上面（需求 0186）
-      focusCard(card.id);
-      actions.raise(card);
+      actions.select(card.id);
       if (event.button !== PRIMARY_BUTTON || !layout.isMovable) {
         return;
       }

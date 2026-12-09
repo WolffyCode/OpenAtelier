@@ -16,6 +16,13 @@ export function cardElementIn(root: ParentNode | null, cardId?: string): HTMLEle
   return root?.querySelector<HTMLElement>(selector) ?? null;
 }
 
+/** 这个事件目标落在哪张卡上；卡外的空白、画布背景是 `null`。 */
+export function cardIdAt(target: EventTarget | null): string | null {
+  return target instanceof Element
+    ? (target.closest(CARD_SELECTOR)?.getAttribute(CARD_ID_ATTRIBUTE) ?? null)
+    : null;
+}
+
 /** 这个事件目标是不是落在某张卡上（卡外的空白、画布背景都算不是）。 */
 export function isInsideCard(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(CARD_SELECTOR) !== null;
