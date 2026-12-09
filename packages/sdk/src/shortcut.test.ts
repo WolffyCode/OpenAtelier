@@ -139,6 +139,27 @@ describe('外壳的快捷键', () => {
     expect(SHELL_SHORTCUTS.searchSettings).toMatchObject({ layer: 'global', keys: ['Meta+F'] });
   });
 
+  test('0198 补的几条：⇧⌘T 重开、⇧⌘W 关整张卡归全局和卡层，⌃Tab 切页签，⌘1…⌘8 第几张、⌘9 最后一张画布', () => {
+    expect(SHELL_SHORTCUTS.reopenClosed).toMatchObject({ layer: 'global', keys: ['Meta+Shift+T'] });
+    expect(SHELL_SHORTCUTS.closeCard).toMatchObject({ layer: 'card', keys: ['Meta+Shift+W'] });
+    expect(SHELL_SHORTCUTS.nextTab).toMatchObject({ layer: 'card', keys: ['Ctrl+Tab'] });
+    expect(SHELL_SHORTCUTS.previousTab).toMatchObject({ layer: 'card', keys: ['Ctrl+Shift+Tab'] });
+    expect(SHELL_SHORTCUTS.switchToCanvas1).toMatchObject({ layer: 'global', keys: ['Meta+1'] });
+    expect(SHELL_SHORTCUTS.switchToCanvas8).toMatchObject({ layer: 'global', keys: ['Meta+8'] });
+    expect(SHELL_SHORTCUTS.switchToCanvas3.title).toEqual({
+      'zh-CN': '切到第 3 张画布',
+      en: 'Switch to canvas 3',
+    });
+    expect(SHELL_SHORTCUTS.switchToLastCanvas).toMatchObject({ layer: 'global', keys: ['Meta+9'] });
+  });
+
+  test('外壳的键互不重复：同一个键在两条上，有一条永远按不到', () => {
+    const keys = Object.values(SHELL_SHORTCUTS).flatMap((shortcut) =>
+      shortcut.keys.map((key) => resolveShortcut(key, 'mac')),
+    );
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   test('每条都有中英文的显示名，互不重名：快捷键清单里列的就是它（需求 0048）', () => {
     const titles = Object.values(SHELL_SHORTCUTS).map((shortcut) => shortcut.title);
     expect(new Set(titles.map((title) => title['zh-CN'])).size).toBe(titles.length);

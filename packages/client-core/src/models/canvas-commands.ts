@@ -12,6 +12,7 @@ import {
 } from '../layout/world.ts';
 import {
   BLANK_CARD_SIZE,
+  RECENTLY_CLOSED_LIMIT,
   requireCard,
   requireTab,
   TAB_ALIAS_MAX_LENGTH,
@@ -19,6 +20,8 @@ import {
   updateContentTab,
   type CanvasState,
   type CardState,
+  type ClosedItem,
+  type ContentTabState,
   type NewContentTab,
   type NewTab,
   type TabState,
@@ -124,10 +127,33 @@ export function setCamera(state: CanvasState, camera: Camera): CanvasState {
   return { ...state, camera };
 }
 
+// 记下关掉的，留最近的 RECENTLY_CLOSED_LIMIT 个（需求 0198）
+function rememberClosed(state: CanvasState, items: readonly ClosedItem[]): CanvasState {
+  if (items.length === 0) {
+    return state;
+  }
+  const recentlyClosed = [...state.recentlyClosed, ...items].slice(-RECENTLY_CLOSED_LIMIT);
+  return { ...state, recentlyClosed };
+}
+
+// 只有空白页签的卡没有东西可找回，不记
+function closedCardOf(card: CardState): ClosedItem[] {
+  const hasContent = card.tabs.some((tab) => tab.kind === 'content');
+  return hasContent ? [{ kind: 'card', card }] : [];
+}
+
+function closedTabOf(card: CardState, index: number): ClosedItem[] {
+  const tab = card.tabs[index];
+  if (tab?.kind !== 'content') {
+    return [];
+  }
+  return [{ kind: 'tab', tab, cardId: card.id, index, cardRect: card.rect }];
+}
+
 /** 关掉一张卡，连同里面所有页签。 */
 export function closeCard(state: CanvasState, cardId: CardId): CanvasState {
-  requireCard(state, cardId);
-  return withoutCard(state, cardId);
+  const card = requireCard(state, cardId);
+  return rememberClosed(withoutCard(state, cardId), closedCardOf(card));
 }
 
 /** 放大一张卡（`null` 表示还原）。 */
@@ -226,17 +252,25 @@ function takeTabOut(state: CanvasState, tabId: TabId): CanvasState {
   return replaceCard(state, { ...card, tabs, activeTabId });
 }
 
-/** 关掉一个页签；卡里最后一个页签关掉，卡也一起关掉。 */
+/** 关掉一个页签；卡里最后一个页签关掉，卡也一起关掉（记下的是整张卡）。 */
 export function closeTab(state: CanvasState, tabId: TabId): CanvasState {
-  requireTab(state, tabId);
-  return takeTabOut(state, tabId);
+  const { card, index } = requireTab(state, tabId);
+  const closed = card.tabs.length === 1 ? closedCardOf(card) : closedTabOf(card, index);
+  return rememberClosed(takeTabOut(state, tabId), closed);
 }
 
 /** 这个页签所在的卡只留它，别的页签一起关掉，它成了当前页签（需求 0075，页签菜单的「关闭其他页签」）。 */
 export function closeOtherTabs(state: CanvasState, tabId: TabId): CanvasState {
   const { card, index } = requireTab(state, tabId);
   const kept = card.tabs.slice(index, index + 1);
-  return replaceCard(state, { ...card, tabs: kept, activeTabId: tabId });
+  // 从右往左记：倒着开回来时先开左边的，每个插回原来的第几个都还对得上
+  const closed = card.tabs
+    .map((_tab, tabIndex) => tabIndex)
+    .filter((tabIndex) => tabIndex !== index)
+    .toReversed()
+    .flatMap((tabIndex) => closedTabOf(card, tabIndex));
+  const next = replaceCard(state, { ...card, tabs: kept, activeTabId: tabId });
+  return rememberClosed(next, closed);
 }
 
 /**
@@ -320,5 +354,72 @@ export function moveTab(
     rect: to.rect,
     tabs: [tab],
     activeTabId: tab.id,
+  });
+}
+
+// 开回来的页签换新 id：旧页签的模型要等删内容的那次写入完成才销毁，跟它同 id 会撞上
+function reopenedTab(tab: TabState): TabState {
+  return { ...tab, id: createTabId() };
+}
+
+function reopenCard(state: CanvasState, card: Omit<CardState, 'z'>): CommandResult<ReopenedPlace> {
+  const tabs = card.tabs.map(reopenedTab);
+  const activeIndex = card.tabs.findIndex((tab) => tab.id === card.activeTabId);
+  const activeTab = tabs[activeIndex] ?? tabs[0];
+  if (activeTab === undefined) {
+    throw new Error(`关掉的卡 ${card.id} 里没有页签`);
+  }
+  // 卡 id 照旧：别的页签「选择已有」、「新增后固定」指着它的规则又能用上；只有同 id 的卡已经在了才换新的
+  const isIdTaken = state.cards.some((each) => each.id === card.id);
+  const id = isIdTaken ? createCardId() : card.id;
+  const next = withNewCard(state, { id, rect: card.rect, tabs, activeTabId: activeTab.id });
+  return { state: uncoverCard(next, id), output: { cardId: id, tabId: activeTab.id } };
+}
+
+function reopenTab(
+  state: CanvasState,
+  closed: { readonly tab: ContentTabState; readonly cardId: CardId; readonly index: number },
+): CommandResult<ReopenedPlace> | undefined {
+  const isCardOpen = state.cards.some((card) => card.id === closed.cardId);
+  if (!isCardOpen) {
+    return undefined;
+  }
+  const tab = reopenedTab(closed.tab);
+  const next = insertTab(state, { cardId: closed.cardId, index: closed.index }, tab);
+  return {
+    state: uncoverCard(next, closed.cardId),
+    output: { cardId: closed.cardId, tabId: tab.id },
+  };
+}
+
+/** {@link reopenClosed} 开回来的东西在哪：哪张卡，切到了哪个页签。 */
+export interface ReopenedPlace {
+  readonly cardId: CardId;
+  readonly tabId: TabId;
+}
+
+/**
+ * 把最后关掉的页签或卡开回来（需求 0198，⇧⌘T）：卡回到原来的位置、排在最上面；页签插回原来那张卡的原位置，
+ * 那张卡也关了就带着它的大小在原处开一张。开回来的那张卡被别的放大的卡盖着时还原放大。什么都没关过时输出 `null`。
+ */
+export function reopenClosed(state: CanvasState): CommandResult<ReopenedPlace | null> {
+  const last = state.recentlyClosed.at(-1);
+  if (last === undefined) {
+    return { state, output: null };
+  }
+  const remaining = { ...state, recentlyClosed: state.recentlyClosed.slice(0, -1) };
+  if (last.kind === 'card') {
+    return reopenCard(remaining, last.card);
+  }
+  const intoCard = reopenTab(remaining, last);
+  if (intoCard !== undefined) {
+    return intoCard;
+  }
+  const tabs = [last.tab];
+  return reopenCard(remaining, {
+    id: last.cardId,
+    rect: last.cardRect,
+    tabs,
+    activeTabId: last.tab.id,
   });
 }

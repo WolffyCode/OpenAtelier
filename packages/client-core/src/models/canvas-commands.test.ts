@@ -24,10 +24,12 @@ import {
   moveTab,
   raiseCard,
   renameTab,
+  reopenClosed,
   setCamera,
 } from './canvas-commands.ts';
 import {
   BLANK_CARD_SIZE,
+  RECENTLY_CLOSED_LIMIT,
   requireCard,
   requireTab,
   type CanvasState,
@@ -77,7 +79,7 @@ function canvas(
   options: { readonly maximized?: string } = {},
 ): CanvasState {
   const maximizedCardId = options.maximized === undefined ? null : cardId(options.maximized);
-  return { camera: HOME_CAMERA, cards, groupCards: {}, maximizedCardId };
+  return { camera: HOME_CAMERA, cards, groupCards: {}, maximizedCardId, recentlyClosed: [] };
 }
 
 function rectOf(state: CanvasState, name: string): WorldRect {
@@ -785,5 +787,133 @@ describe('moveTab 拖出来变成新卡（需求 0186）', () => {
     });
     expect(next.cards.map((each) => each.id)).not.toContain(cardId('solo'));
     expect(requireTab(next, tabId('solo')).card.rect).toEqual(dropAt);
+  });
+});
+
+describe('记下关掉的页签和卡（需求 0198）', () => {
+  const A_RECT: WorldRect = { x: 120, y: -80, w: 400, h: 300 };
+  const B_RECT: WorldRect = { x: 900, y: 40, w: 300, h: 300 };
+
+  test('关一个页签记下它原来在哪张卡的第几个、那张卡在哪；关最后一个页签记的是整张卡', () => {
+    const cards = [card({ name: 'a', rect: A_RECT, tabs: ['a1', 'a2'] })];
+    const afterTab = closeTab(canvas(cards), tabId('a2'));
+    expect(afterTab.recentlyClosed).toEqual([
+      {
+        kind: 'tab',
+        tab: { id: tabId('a2'), ...NOTE },
+        cardId: cardId('a'),
+        index: 1,
+        cardRect: A_RECT,
+      },
+    ]);
+    const lastCard = requireCard(afterTab, cardId('a'));
+    const afterCard = closeTab(afterTab, tabId('a1'));
+    expect(afterCard.recentlyClosed.at(-1)).toEqual({ kind: 'card', card: lastCard });
+  });
+
+  test('关整张卡记下整张卡；只有空白页签的卡、空白页签不记：没有东西可找回', () => {
+    const note = card({ name: 'a', rect: A_RECT });
+    expect(closeCard(canvas([note]), cardId('a')).recentlyClosed).toEqual([
+      { kind: 'card', card: note },
+    ]);
+    const onlyBlank: CardState = { ...note, tabs: [{ id: tabId('a'), ...BLANK }] };
+    expect(closeCard(canvas([onlyBlank]), cardId('a')).recentlyClosed).toEqual([]);
+    const mixed: CardState = { ...note, tabs: [...note.tabs, { id: tabId('blank'), ...BLANK }] };
+    expect(closeTab(canvas([mixed]), tabId('blank')).recentlyClosed).toEqual([]);
+  });
+
+  test('合并、拖出、挪页签不算关，不记', () => {
+    const cards = [
+      card({ name: 'a', rect: A_RECT, tabs: ['a1', 'a2'] }),
+      card({ name: 'b', rect: B_RECT }),
+    ];
+    const merged = mergeCards(canvas(cards), {
+      sourceCardId: cardId('b'),
+      targetCardId: cardId('a'),
+    });
+    const dragged = moveTab(merged, { tabId: tabId('a1'), to: { kind: 'new-card', rect: B_RECT } });
+    expect(dragged.recentlyClosed).toEqual([]);
+  });
+
+  test('只留最近的 20 个，再关就把最早的挤掉', () => {
+    const names = Array.from({ length: RECENTLY_CLOSED_LIMIT + 2 }, (_each, index) => `n${index}`);
+    const many = canvas(names.map((name) => card({ name, rect: A_RECT })));
+    const closedAll = names.reduce((state, name) => closeCard(state, cardId(name)), many);
+    expect(closedAll.recentlyClosed).toHaveLength(RECENTLY_CLOSED_LIMIT);
+    const oldest = closedAll.recentlyClosed[0];
+    expect(oldest?.kind === 'card' && oldest.card.id).toBe(cardId('n2'));
+  });
+});
+
+describe('reopenClosed（需求 0198）', () => {
+  const A_RECT: WorldRect = { x: 120, y: -80, w: 400, h: 300 };
+  const B_RECT: WorldRect = { x: 900, y: 40, w: 300, h: 300 };
+
+  test('卡开回原来的世界坐标，排在最上面，卡 id 照旧，当前页签照旧；页签换了新 id', () => {
+    const closing = card({ name: 'a', rect: A_RECT, tabs: ['a1', 'a2'], active: 'a2' });
+    const other = card({ name: 'b', rect: B_RECT, z: 7 });
+    const closed = closeCard(canvas([closing, other]), cardId('a'));
+    const { state, output } = reopenClosed(closed);
+    const reopened = requireCard(state, cardId('a'));
+    expect(reopened.rect).toEqual(A_RECT);
+    expect(reopened.z).toBe(8);
+    expect(reopened.tabs).toHaveLength(2);
+    expect(reopened.tabs.map((tab) => tab.id)).not.toContain(tabId('a1'));
+    expect(reopened.activeTabId).toBe(reopened.tabs[1]?.id);
+    expect(output).toEqual({ cardId: cardId('a'), tabId: reopened.activeTabId });
+    expect(state.recentlyClosed).toEqual([]);
+  });
+
+  test('页签插回原来那张卡的第几个并切过去', () => {
+    const cards = [card({ name: 'a', rect: A_RECT, tabs: ['a1', 'a2', 'a3'] })];
+    const { state, output } = reopenClosed(closeTab(canvas(cards), tabId('a2')));
+    const tabs = requireCard(state, cardId('a')).tabs;
+    expect(tabs).toHaveLength(3);
+    expect(tabs[0]?.id).toBe(tabId('a1'));
+    expect(tabs[2]?.id).toBe(tabId('a3'));
+    expect(output).toEqual({ cardId: cardId('a'), tabId: tabs[1]?.id });
+    expect(activeTabOf(state, 'a')).toBe(tabs[1]?.id);
+  });
+
+  test('原来那张卡并进别的卡、不在了：带着它原来的位置和大小在原处开一张', () => {
+    const cards = [
+      card({ name: 'a', rect: A_RECT, tabs: ['a1', 'a2'] }),
+      card({ name: 'b', rect: B_RECT }),
+    ];
+    const closed = closeTab(canvas(cards), tabId('a2'));
+    const merged = mergeCards(closed, { sourceCardId: cardId('a'), targetCardId: cardId('b') });
+    const { state } = reopenClosed(merged);
+    expect(rectOf(state, 'a')).toEqual(A_RECT);
+    expect(tabNamesOf(state, 'b')).toEqual(['b', 'a1']);
+  });
+
+  test('「关闭其他页签」关掉的，倒着一个个开回原来的位置', () => {
+    const cards = [card({ name: 'a', rect: A_RECT, tabs: ['a1', 'a2', 'a3', 'a4'] })];
+    const kept = closeOtherTabs(canvas(cards), tabId('a2'));
+    const thrice = [1, 2, 3].reduce((state) => reopenClosed(state).state, kept);
+    const keptTabMarks = requireCard(thrice, cardId('a')).tabs.map((tab) => tab.id === tabId('a2'));
+    expect(keptTabMarks).toEqual([false, true, false, false]);
+    expect(thrice.recentlyClosed).toEqual([]);
+  });
+
+  test('同 id 的卡已经在画布上了就换个新 id 开，不撞', () => {
+    const note = card({ name: 'a', rect: A_RECT });
+    const closed = closeCard(canvas([note]), cardId('a'));
+    const occupied = { ...closed, cards: [card({ name: 'a', rect: B_RECT })] };
+    const { state, output } = reopenClosed(occupied);
+    expect(state.cards).toHaveLength(2);
+    expect(output?.cardId).not.toBe(cardId('a'));
+    expect(requireCard(state, output?.cardId ?? cardId('a')).rect).toEqual(A_RECT);
+  });
+
+  test('别的卡放大着就还原，开回来的看得见', () => {
+    const cards = [card({ name: 'a', rect: A_RECT }), card({ name: 'b', rect: B_RECT })];
+    const closed = closeCard(canvas(cards, { maximized: 'b' }), cardId('a'));
+    expect(reopenClosed(closed).state.maximizedCardId).toBeNull();
+  });
+
+  test('什么都没关过：输出 null，状态不动', () => {
+    const untouched = canvas([card({ name: 'a', rect: A_RECT })]);
+    expect(reopenClosed(untouched)).toEqual({ state: untouched, output: null });
   });
 });

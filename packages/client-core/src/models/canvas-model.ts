@@ -19,6 +19,7 @@ import {
   moveTab,
   raiseCard,
   renameTab,
+  reopenClosed,
   setCamera,
 } from './canvas-commands.ts';
 import {
@@ -134,6 +135,14 @@ export const canvasModel = defineModel({
       visibility: 'public',
       risk: 'safe',
     },
+    reopenClosed: {
+      input: nothing,
+      output: z.object({ cardId: cardIdSchema, tabId: tabIdSchema }).nullable(),
+      describe:
+        '把这张画布上最后关掉的页签或卡开回来（最近 20 个，倒着一个个开）：卡回到原来的位置、排在最上面；页签插回原来那张卡的原位置，那张卡也关了就按它原来的位置和大小开一张。输出开回来的卡和切到的页签，什么都没关过时是 null',
+      visibility: 'public',
+      risk: 'safe',
+    },
     // 切页签、挪镜头、置顶、临时放大只动「怎么看」：当前页签、镜头、叠放先后存进画布也标 read，只读窗口里改了不存，不吃亏
     activateTab: {
       input: tabTarget,
@@ -204,7 +213,7 @@ export const canvasModel = defineModel({
     },
   },
   create(_ctx: Context, params: CanvasParams) {
-    const initialState: CanvasState = { ...params, maximizedCardId: null };
+    const initialState: CanvasState = { ...params, maximizedCardId: null, recentlyClosed: [] };
     return {
       state: initialState,
       commands: {
@@ -231,6 +240,11 @@ export const canvasModel = defineModel({
         closeTab: ({ tabId }, { getState, setState }) => setState(closeTab(getState(), tabId)),
         closeOtherTabs: ({ tabId }, { getState, setState }) =>
           setState(closeOtherTabs(getState(), tabId)),
+        reopenClosed: (_input, { getState, setState }) => {
+          const result = reopenClosed(getState());
+          setState(result.state);
+          return result.output;
+        },
         activateTab: ({ tabId }, { getState, setState }) =>
           setState(activateTab(getState(), tabId)),
         focusTab: ({ tabId }, { getState, setState }) => setState(focusTab(getState(), tabId)),
