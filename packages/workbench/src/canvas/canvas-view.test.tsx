@@ -324,6 +324,35 @@ describe('只画眼前的卡（需求 0186）', () => {
     }
   });
 
+  test('缩放到一半时卡片变了：变了的卡照常画，新进眼前的卡还是一帧挂一张，不一下挂一片（需求 0193）', async () => {
+    const { runtime } = await renderWorkbench();
+    const area = canvasArea().getBoundingClientRect();
+    const near = await placeCard(runtime, SMALL_CARD);
+    // 100% 时都在外扩的那一圈外面，缩到 50% 就都到眼前了
+    const far: CardId[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      far.push(
+        await placeCard(runtime, { x: area.width * 1.6 + index * 120, y: 20, w: 100, h: 100 }),
+      );
+    }
+    expect(far.filter(isDrawn)).toEqual([]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const canvas = activeCanvasOf(runtime);
+      await canvas.dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.5 } });
+      // 还在等缩放停下：这时挪一下眼前那张卡，画布的卡片变了
+      const moved = { ...SMALL_CARD, x: SMALL_CARD.x + 40 };
+      await canvas.dispatch('moveCard', { cardId: near, rect: moved });
+      expect(await framesUntil(() => cardElement(near).style.transform.includes('52px'))).toBe(
+        true,
+      );
+      expect(far.filter(isDrawn).length).toBeLessThanOrEqual(1);
+      expect(await framesUntil(() => far.every(isDrawn))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('离开眼前的卡先藏着、内容还在，回来马上画；藏够 30 秒才卸掉（需求 0193）', async () => {
     const { runtime } = await renderWorkbench();
     const near = await placeCard(runtime, SMALL_CARD);
