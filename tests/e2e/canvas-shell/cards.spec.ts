@@ -243,6 +243,133 @@ test.describe('卡片：移动和叠放', () => {
   });
 });
 
+test.describe('卡片：合并只认标题栏（需求 0188）', () => {
+  test('拖到别的卡的标题栏上停一下：拖着的卡缩成小条「松手并成页签」，目标标题栏染绿；松手页签插到指着的地方，拖着的卡没了', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const source = await workbench.placeCard(CARDS.counter, { x: 40, y: 360, w: 300, h: 200 });
+    const targetRect = { x: 400, y: 40, w: 400, h: 260 };
+    const target = await workbench.placeCard(CARDS.note, targetRect);
+    const secondTabId = await workbench.addTab(target.cardId, CARDS.counter);
+    // 指着目标卡第一个页签的左半边：插到它前面
+    const firstTab = await workbench.boxOf(workbench.tabButton(target.tabId));
+    const to = { x: firstTab.x + 4, y: firstTab.y + firstTab.height / 2 };
+    await workbench.liftAndMoveTo(await workbench.grabPoint(source.cardId), to);
+    await expect(workbench.card(target.cardId)).toHaveAttribute('data-merge-target', 'true');
+    await expect(page.locator('[data-drag-ghost]')).toContainText('松手并成页签');
+    await expect(workbench.card(source.cardId)).toHaveCSS('opacity', '0');
+    await workbench.mouse.up();
+    await expect(workbench.card(source.cardId)).toHaveCount(0);
+    expect(await workbench.tabIdsOf(target.cardId)).toEqual([
+      source.tabId,
+      target.tabId,
+      secondTabId,
+    ]);
+    expect((await workbench.cardState(target.cardId)).activeTabId).toBe(source.tabId);
+    expect(await workbench.rectOf(target.cardId)).toEqual(targetRect);
+  });
+
+  test('只有一个页签的卡拖它的页签就是拖整张卡：停在别的卡标题栏上照样并进去', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const source = await workbench.placeCard(CARDS.counter, { x: 40, y: 360, w: 300, h: 200 });
+    const target = await workbench.placeCard(CARDS.note, { x: 400, y: 40, w: 400, h: 260 });
+    await workbench.mergeCardInto(source.cardId, target.cardId);
+    await expect(workbench.card(source.cardId)).toHaveCount(0);
+    expect(await workbench.tabIdsOf(target.cardId)).toEqual([target.tabId, source.tabId]);
+  });
+
+  test('落在别的卡的卡身上停多久都是叠放；Esc 取消时卡滑回原处', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 40, y: 360, w: 300, h: 200 };
+    const source = await workbench.placeCard(CARDS.counter, rect);
+    const target = await workbench.placeCard(CARDS.note, { x: 400, y: 40, w: 400, h: 260 });
+    const body = await workbench.screenPointOf({ x: 600, y: 200 });
+    await workbench.liftAndMoveTo(await workbench.grabPoint(source.cardId), body);
+    await page.waitForTimeout(300);
+    await expect(workbench.card(target.cardId)).toHaveAttribute('data-merge-target', 'false');
+    await page.keyboard.press('Escape');
+    await workbench.mouse.up();
+    await workbench.expectCardAt(source.cardId, rect);
+    expect(await workbench.tabIdsOf(target.cardId)).toEqual([target.tabId]);
+  });
+});
+
+test.describe('卡片：⌃ 拖和 ⌃ 点（需求 0188）', () => {
+  test('按住 ⌃ 拖卡的内容：挪这张卡、选中它；便签里不选字', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 40, y: 40, w: 400, h: 300 };
+    const note = await workbench.placeCard(CARDS.note, rect);
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    const from = await workbench.centerOf(textbox);
+    await page.keyboard.down('Control');
+    await workbench.drag(from, { x: from.x + 200, y: from.y + 100 });
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await workbench.rectOf(note.cardId)).x).not.toBe(rect.x);
+    expectRectNear(await workbench.rectOf(note.cardId), { ...rect, x: 240, y: 140 });
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
+    await expect(textbox).not.toBeFocused();
+  });
+
+  test('⌃ 点一下不拖是右键：空白处出「新增卡片」，标题栏出页签菜单；卡不动', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 40, y: 40, w: 400, h: 300 };
+    const counter = await workbench.placeCard(CARDS.counter, rect);
+    const blank = await workbench.screenPointOf({ x: 700, y: 400 });
+    await page.keyboard.down('Control');
+    await workbench.mouse.click(blank.x, blank.y);
+    await page.keyboard.up('Control');
+    await expect(page.getByRole('menu', { name: '新增卡片' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+
+    const grab = await workbench.grabPoint(counter.cardId);
+    await page.keyboard.down('Control');
+    await workbench.mouse.click(grab.x, grab.y);
+    await page.keyboard.up('Control');
+    await expect(page.getByRole('menu').getByRole('menuitem', { name: '清零' })).toBeVisible();
+    expect(await workbench.rectOf(counter.cardId)).toEqual(rect);
+  });
+
+  test('按住 ⌃ 拖空白处：平移画布，不改选中', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, { x: 40, y: 40, w: 400, h: 300 });
+    await workbench.card(note.cardId).getByRole('textbox').click(WITHOUT_SCROLLING);
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
+    const blank = await workbench.screenPointOf({ x: 700, y: 400 });
+    await page.keyboard.down('Control');
+    await workbench.drag(blank, { x: blank.x - 150, y: blank.y - 50 });
+    await page.keyboard.up('Control');
+    await expect.poll(() => workbench.camera()).toEqual({ x: 150, y: 50, zoom: 1 });
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
+  });
+});
+
+test.describe('卡片：拖到边上自动平移（需求 0188）', () => {
+  test('拖着卡停在画布区右边最边上：停一会儿画布往右走，松手卡落在指针下面', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 40, y: 40, w: 300, h: 200 };
+    const card = await workbench.placeCard(CARDS.counter, rect);
+    const area = await workbench.areaBox();
+    const edge = { x: area.x + area.width - 4, y: area.y + 300 };
+    await workbench.liftAndMoveTo(await workbench.grabPoint(card.cardId), edge);
+    await expect.poll(async () => (await workbench.camera()).x).toBeGreaterThan(100);
+    await workbench.mouse.move(edge.x - 200, edge.y);
+    const camera = await workbench.camera();
+    await workbench.mouse.up();
+    await expect
+      .poll(async () => (await workbench.rectOf(card.cardId)).x)
+      .toBeGreaterThan(camera.x);
+  });
+});
+
 test.describe('卡片：改大小', () => {
   test('拖右边只动右边，伸进别的卡也不挤它；拖左边右边不动，缩到最小 4 × 3 格就停', async ({
     page,

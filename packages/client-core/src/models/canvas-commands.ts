@@ -141,16 +141,22 @@ export function maximizeCard(state: CanvasState, cardId: CardId | null): CanvasS
 /** 把整张卡并进另一张卡：页签都挪过去，当前页签取被拖的卡原来的当前页签。 */
 export function mergeCards(
   state: CanvasState,
-  input: { readonly sourceCardId: CardId; readonly targetCardId: CardId },
+  input: {
+    readonly sourceCardId: CardId;
+    readonly targetCardId: CardId;
+    /** 插到目标卡页签条的第几个；不给就排到最后。 */
+    readonly index?: number | undefined;
+  },
 ): CanvasState {
   const source = requireCard(state, input.sourceCardId);
   const target = requireCard(state, input.targetCardId);
   if (source.id === target.id) {
     throw new Error('不能把卡并进它自己');
   }
+  const at = Math.min(input.index ?? target.tabs.length, target.tabs.length);
   const merged: CardState = {
     ...target,
-    tabs: [...target.tabs, ...source.tabs],
+    tabs: [...target.tabs.slice(0, at), ...source.tabs, ...target.tabs.slice(at)],
     activeTabId: source.activeTabId,
   };
   return withoutCard(replaceCard(state, merged), source.id);

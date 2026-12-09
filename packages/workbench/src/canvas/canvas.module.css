@@ -71,8 +71,11 @@
   border-radius: 9px;
   pointer-events: none;
 }
+/* 跟着指针走的小标签：位置靠 transform，拖动中直接改它（需求 0186） */
 .ghost {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: 500;
   pointer-events: none;
   display: flex;
@@ -86,7 +89,11 @@
   font-size: var(--oa-text-base);
   white-space: nowrap;
   color: var(--oa-fg);
-  transform: translate(12px, 12px);
+}
+/* 卡要并进别的卡时缩成的小条：名字后面一句绿色的提示（需求 0188） */
+.ghostHint {
+  color: var(--oa-success);
+  font-size: var(--oa-text-sm);
 }
 /* 状态栏（需求 0012、0186）：只有右边那几样：缩放比例、卡数、叠着几张，离窗口一个外框间距。左边不放东西（需求 0024） */
 .status {
@@ -99,4 +106,8 @@
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
   font-variant-numeric: tabular-nums;
+}
+/* 按住 ⌃ 时卡上任何地方都能拖（需求 0188）：指针变成小手 */
+.area[data-control-held='true'] [data-card-id] {
+  cursor: grab;
 }

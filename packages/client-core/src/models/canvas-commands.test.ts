@@ -356,6 +356,28 @@ describe('mergeCards', () => {
     expect(next.cards[1]).toBe(bystander);
   });
 
+  test('给了插入位置：页签按顺序插在目标卡页签条的那个位置；位置超过页签数就排到最后', () => {
+    const state = canvas([source, target]);
+    const atFront = mergeCards(state, {
+      sourceCardId: cardId('a'),
+      targetCardId: cardId('b'),
+      index: 0,
+    });
+    expect(tabNamesOf(atFront, 'b')).toEqual(['a1', 'a2', 'b1', 'b2']);
+    const between = mergeCards(state, {
+      sourceCardId: cardId('a'),
+      targetCardId: cardId('b'),
+      index: 1,
+    });
+    expect(tabNamesOf(between, 'b')).toEqual(['b1', 'a1', 'a2', 'b2']);
+    const beyond = mergeCards(state, {
+      sourceCardId: cardId('a'),
+      targetCardId: cardId('b'),
+      index: 9,
+    });
+    expect(tabNamesOf(beyond, 'b')).toEqual(['b1', 'b2', 'a1', 'a2']);
+  });
+
   test('被并掉的是放大的卡时清掉放大；目标卡是放大的卡时保留', () => {
     const cards = [source, target, bystander];
     expect(mergeAIntoB(canvas(cards, { maximized: 'a' })).maximizedCardId).toBeNull();

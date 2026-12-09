@@ -14,6 +14,7 @@ import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
+import { PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
@@ -187,6 +188,8 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const focusCard = useUi((state) => state.focusCard);
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
+  const isMergeTarget = useDrag((state) => state.mergeTargetId === card.id);
+  const startMove = useCardMove(card, actions);
   const span = cellSpanOf(layout.rect, layout.cell);
   const frameRef = useRef<HTMLElement>(null);
   const { camera, areaSize } = useCanvasEnvironment();
@@ -207,13 +210,19 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
       data-card-id={card.id}
       data-focused={isFocused}
       data-lifted={isLifted}
+      data-merge-target={isMergeTarget}
       data-maximized={layout.isMaximized}
       data-hidden={layout.isHidden}
       data-movable={layout.isMovable}
-      onPointerDownCapture={() => {
+      onPointerDownCapture={(event) => {
         // 点卡里任何地方就选中它、排到最上面（需求 0186）
         focusCard(card.id);
         actions.raise(card);
+        // ⌃ 按下归外壳：拖卡上任何地方都是挪这张卡，没拖出去是右键（需求 0188）
+        const isControlDrag = event.ctrlKey && event.button === PRIMARY_BUTTON;
+        if (isControlDrag && layout.isMovable) {
+          startMove(event);
+        }
       }}
     >
       <CardBox

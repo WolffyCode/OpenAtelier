@@ -15,8 +15,12 @@ const HALF = 2;
 // 拖动要先越过 4 像素的阈值才算开始
 const PAST_THRESHOLD_PX = 6;
 
-/** 派发一个会冒泡的合成指针事件。 */
-export function firePointer(type: PointerEventType, target: EventTarget, point: Point): void {
+/** 派发一个会冒泡的合成指针事件；`point.isControlHeld` 时带着 ⌃。 */
+export function firePointer(
+  type: PointerEventType,
+  target: EventTarget,
+  point: Point & { readonly isControlHeld?: boolean },
+): void {
   target.dispatchEvent(
     new PointerEvent(type, {
       bubbles: true,
@@ -26,6 +30,7 @@ export function firePointer(type: PointerEventType, target: EventTarget, point: 
       button: PRIMARY_BUTTON,
       clientX: point.x,
       clientY: point.y,
+      ctrlKey: point.isControlHeld === true,
     }),
   );
 }

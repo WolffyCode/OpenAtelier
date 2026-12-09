@@ -20,7 +20,7 @@ import {
   worldAtClient,
   type CanvasEnvironment,
 } from '../canvas/canvas-environment.ts';
-import { useDragStore, type DragState } from '../canvas/drag-store.ts';
+import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import {
   headerOf,
@@ -29,6 +29,8 @@ import {
   topCardAt,
   type HeaderTarget,
 } from './header-targets.ts';
+import { EdgePan } from './edge-pan.ts';
+import { HeaderDwell } from './header-dwell.ts';
 import { beginPointerDrag } from './pointer-drag.ts';
 
 // 页签拖出来变成的新卡，指针落在它标题栏左边一点（设计第 3.2 节）
@@ -51,23 +53,31 @@ interface TabDragContext {
   readonly areaOrigin: WorldPoint;
 }
 
-/** 指针在哪、要去哪：标题栏上是调顺序或插进去，别处（空白处、别的卡的卡身）是变成新卡。 */
-function targetAt(context: TabDragContext, pointer: WorldPoint): TabTarget {
+/**
+ * 指针在哪、要去哪：自己的标题栏上是调顺序；别的卡的标题栏上停够 0.12 秒是插进去（需求 0188），没停够、
+ * 或者在别处（空白处、别的卡的卡身）是变成新卡。
+ */
+function targetAt(context: TabDragContext, pointer: WorldPoint, dwell: HeaderDwell): TabTarget {
   const cards = context.environment.canvas.getState().cards;
   const header = headerOf(context.headers, topCardAt(cards, pointer), pointer);
-  if (header === undefined) {
-    const rect = {
-      x: pointer.x - GRAB_OFFSET.x,
-      y: pointer.y - GRAB_OFFSET.y,
-      ...context.newCardSize,
-    };
-    return { kind: 'detach', rect };
+  const isOwnHeader = header?.cardId === context.card.id;
+  const armedId = dwell.track(header === undefined || isOwnHeader ? null : header.cardId);
+  if (header !== undefined && isOwnHeader) {
+    return { kind: 'reorder', insertIndex: insertIndexAt(header, pointer.x) };
   }
-  const insertIndex = insertIndexAt(header, pointer.x);
-  if (header.cardId === context.card.id) {
-    return { kind: 'reorder', insertIndex };
+  if (header !== undefined && armedId === header.cardId) {
+    return { kind: 'join', cardId: header.cardId, insertIndex: insertIndexAt(header, pointer.x) };
   }
-  return { kind: 'join', cardId: header.cardId, insertIndex };
+  const rect = {
+    x: pointer.x - GRAB_OFFSET.x,
+    y: pointer.y - GRAB_OFFSET.y,
+    ...context.newCardSize,
+  };
+  return { kind: 'detach', rect };
+}
+
+function isSameTarget(first: TabTarget | undefined, second: TabTarget | undefined): boolean {
+  return JSON.stringify(first) === JSON.stringify(second);
 }
 
 /** 松手的地方对应哪条 moveTab 的去向。 */
@@ -85,19 +95,23 @@ function destinationOf(context: TabDragContext, target: TabTarget): TabDestinati
   return { kind: 'card', cardId: card.id, index };
 }
 
-/** 把页签要去的地方画出来：标题栏里的插入线，或者新卡的虚线框。 */
+/** 把页签要去的地方画出来：标题栏里的插入线（插进别的卡时它的标题栏染绿），或者新卡的虚线框。 */
 function showTarget(store: DragState, context: TabDragContext, target: TabTarget): void {
   if (target.kind === 'detach') {
-    store.update({ tabInsertion: null, newCardPreview: target.rect });
+    store.update({ tabInsertion: null, mergeTargetId: null, newCardPreview: target.rect });
     return;
   }
   const cardId = target.kind === 'join' ? target.cardId : context.card.id;
-  store.update({ tabInsertion: { cardId, index: target.insertIndex }, newCardPreview: null });
+  store.update({
+    tabInsertion: { cardId, index: target.insertIndex },
+    mergeTargetId: target.kind === 'join' ? target.cardId : null,
+    newCardPreview: null,
+  });
 }
 
 /**
- * 一次拖页签（需求 0186）：指针每动一下算出页签去哪，把插入线、新卡的虚线框、跟着指针的小标签写进拖动状态；
- * 松手时给出 moveTab 的去向。
+ * 一次拖页签（需求 0186、0188）：指针每动一下算出页签去哪；去处变了才把插入线、新卡的虚线框写进拖动状态，
+ * 跟着指针的小标签直接改 DOM。拖到画布区边上停一会儿画布往那边走。松手时给出 moveTab 的去向。
  */
 class TabDragSession {
   private target: TabTarget | undefined;
@@ -105,6 +119,8 @@ class TabDragSession {
   private readonly context: TabDragContext;
   private readonly label: string;
   private readonly dragStore: StoreApi<DragState>;
+  private readonly dwell: HeaderDwell;
+  private readonly edgePan: EdgePan;
   private stopFollowingCamera = (): void => undefined;
 
   constructor(
@@ -114,44 +130,58 @@ class TabDragSession {
     this.context = context;
     this.label = view.label;
     this.dragStore = view.dragStore;
+    this.dwell = new HeaderDwell(() => this.follow(this.client));
+    this.edgePan = new EdgePan(context.environment);
   }
 
   begin(client: WorldPoint): void {
+    this.client = client;
     this.dragStore.getState().update({
       liftedTabId: this.context.tab.id,
       isGridVisible: true,
       ghost: { ...client, label: this.label },
     });
-    // 拖动中滚轮平移了画布，指针下的世界坐标变了，去处跟着重算
+    // 拖动中镜头挪了（滚轮、边缘自动平移），指针下的世界坐标变了，去处跟着重算
     this.stopFollowingCamera = this.context.environment.camera.subscribe(() =>
       this.follow(this.client),
     );
   }
 
-  follow(client: WorldPoint): void {
-    this.client = client;
-    const { environment, areaOrigin } = this.context;
-    const store = this.dragStore.getState();
-    store.update({ ghost: { ...client, label: this.label } });
-    // 拖到画布区外面（图标栏、顶栏、状态栏）没有去处，松手页签留在原处
-    if (!isInArea(environment, areaOrigin, client)) {
-      this.target = undefined;
-      store.update({ tabInsertion: null, newCardPreview: null });
-      return;
-    }
-    const target = targetAt(this.context, worldAtClient(environment, areaOrigin, client));
-    this.target = target;
-    showTarget(store, this.context, target);
+  moveTo(client: WorldPoint): void {
+    this.edgePan.follow(client);
+    this.follow(client);
   }
 
   /** 松手：不再跟着镜头，返回 moveTab 的去向；还没动过就是 `undefined`。 */
   finish(): TabDestination | undefined {
-    this.stopFollowingCamera();
+    this.stop();
     return this.target === undefined ? undefined : destinationOf(this.context, this.target);
   }
 
   stop(): void {
     this.stopFollowingCamera();
+    this.dwell.stop();
+    this.edgePan.stop();
+  }
+
+  private follow(client: WorldPoint): void {
+    this.client = client;
+    const { environment, areaOrigin } = this.context;
+    moveGhost(this.dragStore, client.x, client.y);
+    // 拖到画布区外面（图标栏、顶栏、状态栏）没有去处，松手页签留在原处
+    const target = isInArea(environment, areaOrigin, client)
+      ? targetAt(this.context, worldAtClient(environment, areaOrigin, client), this.dwell)
+      : undefined;
+    if (isSameTarget(target, this.target)) {
+      return;
+    }
+    this.target = target;
+    const store = this.dragStore.getState();
+    if (target === undefined) {
+      store.update({ tabInsertion: null, mergeTargetId: null, newCardPreview: null });
+      return;
+    }
+    showTarget(store, this.context, target);
   }
 }
 
@@ -190,7 +220,7 @@ export function useTabDrag(
       };
       beginPointerDrag(event, {
         start: (startEvent) => session.begin({ x: startEvent.clientX, y: startEvent.clientY }),
-        move: (moveEvent) => session.follow({ x: moveEvent.clientX, y: moveEvent.clientY }),
+        move: (moveEvent) => session.moveTo({ x: moveEvent.clientX, y: moveEvent.clientY }),
         drop: () => {
           const to = session.finish();
           if (to === undefined) {
