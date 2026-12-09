@@ -48,6 +48,7 @@ test.describe('页签：新增和切换', () => {
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem')).toHaveText([
       /^新增页签/u,
+      /^重命名页签…/u,
       '联动设置…',
       '固定',
       '悬浮',
@@ -66,6 +67,41 @@ test.describe('页签：新增和切换', () => {
     await menu.getByRole('menuitem', { name: '关闭其他页签' }).click(WITHOUT_SCROLLING);
     await expect.poll(() => workbench.componentsOf(counter.cardId)).toEqual([CARDS.counter]);
     await expect(menu).toHaveCount(0);
+  });
+
+  test('页签右键「重命名页签…」（需求 0129）：页签原地改名，页签条、菜单、联动面板都写新名字；「恢复原名」变回去', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const links = await workbench.placeCard(CARDS.links, { col: 0, row: 0, w: 12, h: 8 });
+    await workbench.addTab(links.cardId, CARDS.counter);
+    const linksTab = workbench.tabButton(links.tabId);
+    const menu = page.getByRole('menu');
+    await linksTab.click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await menu.getByRole('menuitem', { name: /^重命名页签…/u }).click(WITHOUT_SCROLLING);
+    const nameField = workbench.card(links.cardId).getByRole('textbox', { name: '页签的名字' });
+    await expect(nameField).toBeFocused();
+    await page.keyboard.type('周报');
+    await page.keyboard.press('Enter');
+    await expect(nameField).toHaveCount(0);
+    await expect(linksTab).toHaveAttribute('title', '周报（原名：链接）');
+
+    await workbench.cardButton(links.cardId, '联动').click(WITHOUT_SCROLLING);
+    const section = page
+      .getByRole('dialog', { name: '联动' })
+      .locator(`[data-link-section="${links.tabId}"]`);
+    await expect(section).toContainText('周报');
+    await expect(section).toContainText('原名 链接');
+    await page.keyboard.press('Escape');
+
+    await linksTab.click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await expect(menu).toHaveAttribute('aria-label', '「周报」的菜单');
+    await menu.getByRole('menuitem', { name: '恢复原名「链接」' }).click(WITHOUT_SCROLLING);
+    await expect(linksTab).toHaveAttribute('title', '链接');
+    const { cards } = await workbench.canvas();
+    const restored = cards.flatMap((card) => card.tabs).find((tab) => tab.id === links.tabId);
+    expect(restored?.kind === 'content' ? restored.alias : undefined).toBeUndefined();
   });
 
   test('卡片内容里组件没处理的地方右键：不出菜单，浏览器自带的也拦下（需求 0075）', async ({
