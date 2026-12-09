@@ -1,6 +1,6 @@
 import '@openatelier/ui/theme.css';
 import { rectsOverlap, type WorkbenchRuntime } from '@openatelier/client-core';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   activeCanvasOf,
@@ -31,6 +31,16 @@ function isAnyStacked(runtime: WorkbenchRuntime): boolean {
   return rects.some((rect, index) =>
     rects.slice(index + 1).some((other) => rectsOverlap(rect, other)),
   );
+}
+
+/** 一帧一帧地等到 `isDone`（假了 setTimeout 时 expect.poll 等不了），最多等 `maxFrames` 帧。 */
+async function waitFrames(isDone: () => boolean, maxFrames = 120): Promise<void> {
+  for (let frame = 0; frame < maxFrames && !isDone(); frame += 1) {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  }
+  expect(isDone()).toBe(true);
 }
 
 /** 缩放菜单里整理那三项各自点不点得了。 */
@@ -67,7 +77,24 @@ describe('一键整理（需求 0194）', () => {
     await expect.element(undoButton).not.toBeInTheDocument();
   });
 
-  test('状态栏点「2 张叠着」就是解开叠住的卡；解开了那一格就不在了', async () => {
+  test('排完的提示留 6 秒：差一点还在，到了就撤（设计第 3.6 节）', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, BOTTOM);
+    await placeCard(runtime, TOP);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    stackedButton.element().click();
+    await waitFrames(() => undoButton.elements().length === 1);
+    vi.advanceTimersByTime(5900);
+    await waitFrames(() => true);
+    expect(undoButton.elements()).toHaveLength(1);
+    vi.advanceTimersByTime(200);
+    await waitFrames(() => undoButton.elements().length === 0);
+  });
+
+  test('浮岛上点「2 张叠着」就是解开叠住的卡；解开了那一项就不在了', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, BOTTOM);
     await placeCard(runtime, TOP);

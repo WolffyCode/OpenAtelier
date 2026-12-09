@@ -39,7 +39,7 @@ test.describe('一键整理（需求 0194）', () => {
     await workbench.expectBox(workbench.card(top.cardId), () => workbench.screenBoxOf(TOP));
   });
 
-  test('缩放菜单「排成网格」：远处的卡排到一起、谁都不叠，排完看全部；状态栏点「n 张叠着」解开', async ({
+  test('缩放菜单「排成网格」：远处的卡排到一起、谁都不叠，排完看全部；浮岛上点「n 张叠着」解开', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
