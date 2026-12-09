@@ -6,8 +6,10 @@ import {
   WITHOUT_SCROLLING,
   WorkbenchPage,
   expectRectNear,
+  type Box,
   type Camera,
   type Point,
+  type WorldRect,
 } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -375,25 +377,30 @@ test.describe('卡片：⌃ 拖和 ⌃ 点（需求 0188）', () => {
   });
 });
 
+interface EdgePath {
+  readonly edge: Point;
+  readonly back: Point;
+  readonly hasPanned: (camera: Camera) => boolean;
+}
+
 /**
- * 拖着卡到画布区边上，等画布自动平移一段，再离开边松手：返回松手时的指针在世界里的哪一点、按下时指针离卡左上角多远。
+ * 在 rect 放一张卡，拖着它到画布区边上，等画布自动平移一段，再离开边松手：
+ * 离开边以后镜头不再动；松手后卡落在指针下面、按住的那一点不变、大小不变。
  */
-async function dragToEdgeAndBack(
+async function expectDragToEdgeLandsUnderPointer(
   workbench: WorkbenchPage,
-  cardId: string,
-  path: {
-    readonly edge: Point;
-    readonly back: Point;
-    readonly hasPanned: (camera: Camera) => boolean;
-  },
-): Promise<{ readonly pointer: Point; readonly grabOffset: Point }> {
-  const grab = await workbench.grabPoint(cardId);
-  const start = await workbench.screenBoxOf(await workbench.rectOf(cardId));
+  rect: WorldRect,
+  pathIn: (area: Box) => EdgePath,
+): Promise<void> {
+  await workbench.open();
+  const card = await workbench.placeCard(CARDS.counter, rect);
+  const path = pathIn(await workbench.areaBox());
+  const grab = await workbench.grabPoint(card.cardId);
+  const start = await workbench.screenBoxOf(await workbench.rectOf(card.cardId));
   const grabOffset = { x: grab.x - start.x, y: grab.y - start.y };
   await workbench.liftAndMoveTo(grab, path.edge);
   await expect.poll(async () => path.hasPanned(await workbench.camera())).toBe(true);
   await workbench.mouse.move(path.back.x, path.back.y);
-  // 离开边以后镜头不再动
   const stopped = await workbench.camera();
   await workbench.page.waitForTimeout(300);
   expect(await workbench.camera()).toEqual(stopped);
@@ -403,48 +410,39 @@ async function dragToEdgeAndBack(
     y: stopped.y + (path.back.y - area.y) / stopped.zoom,
   };
   await workbench.mouse.up();
-  return { pointer, grabOffset };
+  await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
+  expectRectNear(await workbench.rectOf(card.cardId), {
+    ...rect,
+    x: pointer.x - grabOffset.x,
+    y: pointer.y - grabOffset.y,
+  });
 }
 
 test.describe('卡片：拖到边上自动平移（需求 0188）', () => {
   test('拖着卡停在画布区右边最边上：停一会儿画布往右走；离开边就停；松手卡落在指针下面、按住的那一点不变', async ({
     page,
   }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const rect = { x: 40, y: 40, w: 300, h: 200 };
-    const card = await workbench.placeCard(CARDS.counter, rect);
-    const area = await workbench.areaBox();
-    const { pointer, grabOffset } = await dragToEdgeAndBack(workbench, card.cardId, {
-      edge: { x: area.x + area.width - 4, y: area.y + 300 },
-      back: { x: area.x + area.width - 300, y: area.y + 300 },
-      hasPanned: (camera) => camera.x > 100,
-    });
-    await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
-    expectRectNear(await workbench.rectOf(card.cardId), {
-      ...rect,
-      x: pointer.x - grabOffset.x,
-      y: pointer.y - grabOffset.y,
-    });
+    await expectDragToEdgeLandsUnderPointer(
+      new WorkbenchPage(page),
+      { x: 40, y: 40, w: 300, h: 200 },
+      (area) => ({
+        edge: { x: area.x + area.width - 4, y: area.y + 300 },
+        back: { x: area.x + area.width - 300, y: area.y + 300 },
+        hasPanned: (camera) => camera.x > 100,
+      }),
+    );
   });
 
   test('往左上角拖：画布往左、往上走，松手卡落在指针下面', async ({ page }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const rect = { x: 400, y: 300, w: 300, h: 200 };
-    const card = await workbench.placeCard(CARDS.counter, rect);
-    const area = await workbench.areaBox();
-    const { pointer, grabOffset } = await dragToEdgeAndBack(workbench, card.cardId, {
-      edge: { x: area.x + 4, y: area.y + 4 },
-      back: { x: area.x + 300, y: area.y + 200 },
-      hasPanned: (camera) => camera.x < -100 && camera.y < -100,
-    });
-    await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
-    expectRectNear(await workbench.rectOf(card.cardId), {
-      ...rect,
-      x: pointer.x - grabOffset.x,
-      y: pointer.y - grabOffset.y,
-    });
+    await expectDragToEdgeLandsUnderPointer(
+      new WorkbenchPage(page),
+      { x: 400, y: 300, w: 300, h: 200 },
+      (area) => ({
+        edge: { x: area.x + 4, y: area.y + 4 },
+        back: { x: area.x + 300, y: area.y + 200 },
+        hasPanned: (camera) => camera.x < -100 && camera.y < -100,
+      }),
+    );
   });
 });
 
