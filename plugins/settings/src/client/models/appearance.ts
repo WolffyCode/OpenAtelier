@@ -102,6 +102,14 @@ export type ThemeTile =
 
 const BUILT_IN_THEME_IDS: readonly string[] = [LIGHT_THEME_ID, DARK_THEME_ID];
 
+// 界面现在只按深色打磨（需求 0157）
+const SUSPENDED_THEMES: readonly string[] = [LIGHT_THEME_ID, SYSTEM_THEME];
+
+/** 这一格在设置页暂时点不了。停的只是按钮：配置里已经选了它的照样生效。 */
+export function isSuspendedTheme(value: string): boolean {
+  return SUSPENDED_THEMES.includes(value);
+}
+
 function themeTileOf(theme: ThemeDefinition): ThemeTile {
   return { type: 'theme', value: theme.id, theme };
 }
