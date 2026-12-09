@@ -23,6 +23,8 @@ export interface ChatFrame {
   readonly isArchived: boolean;
   /** 草稿还没发过：中间一句「要做点什么？」，没有时间线。 */
   readonly isEmptyDraft: boolean;
+  /** 对话在后台不在了：没有输入区，没有时间线时中间写为什么、怎么办（需求 0136）。 */
+  readonly isMissing: boolean;
   readonly pending: readonly PermissionRequest[];
   /** 能看不能发：只读的页面、连接或服务有问题、对话不在了。 */
   readonly isInputDisabled: boolean;
@@ -33,8 +35,16 @@ export interface ChatFrame {
 const NAME_SEPARATOR = ' · ';
 const NO_PENDING: readonly PermissionRequest[] = [];
 
-function hasItems(state: ChatState): boolean {
+/** 时间线上有没有条目：没有时中间不是时间线，是空对话的标题或者不在了的说明。 */
+export function hasTimelineItems(state: ChatState): boolean {
   return (state.conversation?.window.items.length ?? 0) > 0;
+}
+
+/** 空草稿：还没有对话本身、时间线上没有条目，也不是不在了（不在了是另一种样子，需求 0136）。 */
+function isEmptyDraftOf(state: ChatState): boolean {
+  const conversation = state.conversation;
+  const hasAgent = (conversation?.agent ?? null) !== null;
+  return !hasAgent && !hasTimelineItems(state) && conversation?.phase !== 'missing';
 }
 
 /** agent对话框整体的样子，见 {@link ChatFrame}。 */
@@ -47,7 +57,8 @@ export function chatFrameOf(state: ChatState, isReadOnly: boolean): ChatFrame {
     banner,
     isRunning: agent?.status === 'running',
     isArchived: typeof agent?.archivedAt === 'string',
-    isEmptyDraft: agent === null && !hasItems(state),
+    isEmptyDraft: isEmptyDraftOf(state),
+    isMissing: conversation?.phase === 'missing',
     pending: agent === null ? NO_PENDING : agent.pendingPermissions,
     isInputDisabled: isReadOnly || banner !== null,
     isTimelineDimmed: banner !== null && banner.kind !== 'missing',

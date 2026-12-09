@@ -169,6 +169,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 14px 0 7px;
+  user-select: none;
 }
 
 .placeButtons {
@@ -321,6 +322,7 @@
   gap: 2px;
   min-width: 0;
   padding: 6px 8px 8px;
+  user-select: none;
 }
 
 .toolbarGap {
@@ -379,6 +381,7 @@
   padding: 0 10px;
   color: var(--oa-fg-xmuted);
   font-size: var(--oa-text-sm);
+  user-select: none;
 }
 
 .fixedPlace {

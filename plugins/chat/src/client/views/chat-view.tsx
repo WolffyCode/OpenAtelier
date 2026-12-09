@@ -28,6 +28,7 @@ import {
   choiceLabelOf,
   composerDataOf,
   forkNoticeOf,
+  hasTimelineItems,
   type ChatFrame,
 } from '../models/chat-view-model.ts';
 import { ChatBannerView } from './chat-banner.tsx';
@@ -328,7 +329,10 @@ function rowContextOf(view: {
   };
 }
 
-/** 中间那一块：空对话是一句标题，发过以后是时间线。 */
+/**
+ * 中间那一块：空对话是一句标题，发过以后是时间线；对话不在了、又没有时间线时写为什么、怎么办（需求 0136），
+ * 不摆空对话的样子。
+ */
 function Body(props: {
   readonly state: ChatState;
   readonly frame: ChatFrame;
@@ -336,6 +340,9 @@ function Body(props: {
   readonly onLoadOlder: () => void;
 }): ReactNode {
   const text = useText(chatMessages);
+  if (props.frame.isMissing && !hasTimelineItems(props.state)) {
+    return <p className={styles.missingHint}>{text.missingHint}</p>;
+  }
   if (!props.frame.isEmptyDraft) {
     return <Timeline {...props} />;
   }
@@ -344,6 +351,18 @@ function Body(props: {
       <h1>{text.emptyDraft}</h1>
     </div>
   );
+}
+
+/** 底下的输入那一格：对话不在了什么都不放（发不了，放着只会误导），归档了是取消归档那一条，平时是输入区。 */
+function InputArea(props: ComposerOwnProps): ReactNode {
+  const { frame, model, run } = props;
+  if (frame.isMissing) {
+    return null;
+  }
+  if (frame.isArchived) {
+    return <ArchivedBar onUnarchive={() => run(model.dispatch('unarchive', {}))} />;
+  }
+  return <Composer {...props} />;
 }
 
 /** 顶上临时出来的：连接和服务的横幅、改名输入框。 */
@@ -415,18 +434,14 @@ export function ChatView(props: ViewProps<ChatHandle>): ReactNode {
           session={context.session}
           handlers={handlers}
         />
-        {frame.isArchived ? (
-          <ArchivedBar onUnarchive={() => run(model.dispatch('unarchive', {}))} />
-        ) : (
-          <Composer
-            state={state}
-            frame={frame}
-            actionError={actionError}
-            run={run}
-            model={model}
-            onRequestKey={onRequestKey}
-          />
-        )}
+        <InputArea
+          state={state}
+          frame={frame}
+          actionError={actionError}
+          run={run}
+          model={model}
+          onRequestKey={onRequestKey}
+        />
       </div>
       {isEmptyDraft ? <div className={styles.heroBelow} /> : null}
       <FileDropBackdrop isShown={drop.isOver} />

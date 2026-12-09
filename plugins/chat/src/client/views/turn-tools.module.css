@@ -8,6 +8,7 @@
   align-items: center;
   gap: 5px;
   flex: none;
+  user-select: none;
   height: calc(var(--oa-row) - 8px);
   padding: 0 7px;
   border: 0;

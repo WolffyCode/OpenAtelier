@@ -281,7 +281,7 @@ describe('agent对话框的模型', () => {
     expect(model.snapshot()).toEqual({
       expandedKeys: ['seq:2'],
       dismissedSubagentIds: [],
-      gridConversation: null,
+      savedConversation: null,
     });
   });
 
@@ -421,7 +421,7 @@ describe('正在分叉（需求 0124）', () => {
     expect(model.snapshot()).toEqual({
       expandedKeys: [],
       dismissedSubagentIds: [],
-      gridConversation: null,
+      savedConversation: null,
     });
   });
 });
@@ -429,25 +429,28 @@ describe('正在分叉（需求 0124）', () => {
 describe('从新页签宫格里加的（需求 0127）', () => {
   test('在本机 host 上开一份新草稿，不放项目、不带 CLI（CLI 按上次用的补）；这张卡就是这份草稿，焦点要进输入框', async () => {
     const { model, conversations } = await startFromGrid();
-    expect(conversations.createdDrafts).toEqual([{ hostId: TEST_HOST }]);
+    expect(conversations.createdDrafts).toEqual([{ hostId: TEST_HOST, workspaceId: null }]);
     expect(model.getState().key).toEqual({ hostId: TEST_HOST, agentId: TEST_AGENT_ID });
     expect(chatModel.identity?.(model.getState())).toEqual(model.getState().key);
     expect(model.getState().isInputWanted).toBe(true);
     expect(conversations.drafts.map((patch) => Object.keys(patch))).toEqual([['choice']]);
   });
 
-  test('存下来的先只记草稿开在哪台 host；发出第一条、后台有了以后记上是哪个对话', async () => {
+  test('存下来的先只记草稿开在哪台 host、选了哪个目录；发出第一条、后台有了以后记上是哪个对话', async () => {
     const { model, conversations } = await startFromGrid();
+    const unsent = { hostId: TEST_HOST, agentId: null, workspaceId: null };
+    expect(model.snapshot()).toMatchObject({ savedConversation: unsent });
+    conversations.push({ draft: { ...EMPTY_DRAFT, workspaceId: NOTES.id } });
     expect(model.snapshot()).toMatchObject({
-      gridConversation: { hostId: TEST_HOST, agentId: null },
+      savedConversation: { ...unsent, workspaceId: NOTES.id },
     });
     conversations.push({ phase: 'creating' });
     expect(model.snapshot()).toMatchObject({
-      gridConversation: { hostId: TEST_HOST, agentId: null },
+      savedConversation: { ...unsent, workspaceId: NOTES.id },
     });
     conversations.push({ phase: 'live', agent: agentOf() });
     expect(model.snapshot()).toMatchObject({
-      gridConversation: { hostId: TEST_HOST, agentId: TEST_AGENT_ID },
+      savedConversation: { hostId: TEST_HOST, agentId: TEST_AGENT_ID, workspaceId: null },
     });
   });
 
@@ -455,8 +458,8 @@ describe('从新页签宫格里加的（需求 0127）', () => {
     const first = await startFromGrid();
     const second = await startChat({ conversations: first.conversations, params: {} });
     expect(first.conversations.createdDrafts).toEqual([
-      { hostId: TEST_HOST },
-      { hostId: TEST_HOST },
+      { hostId: TEST_HOST, workspaceId: null },
+      { hostId: TEST_HOST, workspaceId: null },
     ]);
     expect(second.model.getState().key?.hostId).toBe(TEST_HOST);
     expect(second.model.getState().key?.agentId).not.toBe(first.model.getState().key?.agentId);
@@ -468,11 +471,46 @@ describe('从新页签宫格里加的（需求 0127）', () => {
     expect(conversations.leases.every((lease) => lease.isReleased)).toBe(true);
   });
 
-  test('从 agent对话树、分叉打开的照旧：不开草稿，存下来的不记对话', async () => {
+  test('从 agent对话树、分叉打开后台有的对话照旧：不开草稿，存下来的不记对话', async () => {
     const { model, conversations } = await startChat();
     expect(conversations.createdDrafts).toEqual([]);
     expect(model.getState().isInputWanted).toBe(false);
-    expect(model.snapshot()).toMatchObject({ gridConversation: null });
+    expect(model.snapshot()).toMatchObject({ savedConversation: null });
+  });
+});
+
+describe('从 agent对话树、分叉打开的草稿（需求 0136）', () => {
+  test('存档里记的对话读不出来（写坏了、旧版本）：只当没记，别的照读', () => {
+    const restored = chatModel.persisted?.parse({
+      expandedKeys: ['seq:2'],
+      savedConversation: { hostId: 3, agentId: 'not-an-id' },
+    });
+    expect(restored).toEqual({
+      expandedKeys: ['seq:2'],
+      dismissedSubagentIds: [],
+      savedConversation: null,
+    });
+    expect(chatModel.persisted?.parse({ expandedKeys: [] })).toMatchObject({
+      savedConversation: null,
+    });
+  });
+
+  test('不另开草稿，就是打开的那份；存下来的记着它是没发的草稿、开在哪、选了哪个目录，发出去以后记上是哪个对话', async () => {
+    const { model, conversations } = await startChat({
+      conversation: conversationOf({
+        phase: 'draft',
+        draft: { ...EMPTY_DRAFT, workspaceId: NOTES.id },
+      }),
+    });
+    expect(conversations.createdDrafts).toEqual([]);
+    expect(model.getState().key).toEqual(PARAMS);
+    expect(model.snapshot()).toMatchObject({
+      savedConversation: { hostId: TEST_HOST, agentId: null, workspaceId: NOTES.id },
+    });
+    conversations.push({ phase: 'live', agent: agentOf() });
+    expect(model.snapshot()).toMatchObject({
+      savedConversation: { ...PARAMS, workspaceId: null },
+    });
   });
 });
 
