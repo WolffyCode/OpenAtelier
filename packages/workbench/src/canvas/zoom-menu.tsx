@@ -88,7 +88,7 @@ export function ZoomMenuButton(): ReactNode {
     <button
       ref={buttonRef}
       type={PLAIN_BUTTON}
-      className={styles.zoomButton}
+      className={styles.statusButton}
       aria-haspopup
       title={text.zoomMenu}
       data-zoom-level

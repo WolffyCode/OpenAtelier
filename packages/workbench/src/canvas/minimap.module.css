@@ -1,0 +1,33 @@
+/* 小地图（需求 0191）：画布区右下角的一小块，盖在卡片和联动线上面；浮岛（0195）合进来以后从浮岛朝画布里那一侧长出来 */
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 46;
+  width: 212px;
+  height: 132px;
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 7px;
+  background: var(--oa-menu);
+  box-shadow: var(--oa-shadow-pop);
+  cursor: pointer;
+  touch-action: none;
+  animation: grow 0.14s var(--oa-ease);
+  transform-origin: 100% 100%;
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .minimap {
+    animation-name: fade;
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+}

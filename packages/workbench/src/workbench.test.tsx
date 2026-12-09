@@ -280,7 +280,7 @@ describe('整个工作台', () => {
       .toMatchTextContent('This canvas is empty. Right-click to add a card.');
     await expect
       .element(page.getByRole('contentinfo', { name: 'Status bar' }))
-      .toMatchTextContent(/^Zoom 100%Cards: 0$/);
+      .toMatchTextContent(/^Zoom 100%Cards: 0Minimap$/);
   });
 
   test('删掉最后一张画布：顶栏和状态栏空着，画布区还是那块圆角区域，写着「还没有画布」和「新建画布」；点它建「画布 1」并切过去', async () => {

@@ -52,6 +52,7 @@ import styles from './canvas.module.css';
 import { useCanvasWheel, type WheelSituation } from './canvas-wheel.ts';
 import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
 import { CardFinder } from './card-finder.tsx';
+import { Minimap } from './minimap.tsx';
 import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
@@ -234,6 +235,7 @@ function CanvasArea(props: {
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
       <CardFinder state={state} />
+      <Minimap state={state} />
       <DragGhost />
       <CanvasShortcuts />
     </div>
@@ -248,6 +250,26 @@ function stackedCountOf(cards: readonly CardState[]): number {
 }
 
 /** 状态栏（需求 0012、0186、0189）：缩放比例和缩放菜单、一共几张卡、有叠着的时候几张叠着；靠右放，左边空着（需求 0024）。 */
+const PLAIN_BUTTON = 'button';
+
+/** 状态栏上的小地图开关（需求 0191）：浮岛（0195）合进来以后挪进浮岛。 */
+function MinimapToggle(): ReactNode {
+  const text = useText(messages);
+  const isShown = useUi((ui) => ui.isMinimapShown);
+  const toggle = useUi((ui) => ui.toggleMinimap);
+  return (
+    <button
+      type={PLAIN_BUTTON}
+      className={styles.statusButton}
+      aria-pressed={isShown}
+      title={text.minimap}
+      onClick={toggle}
+    >
+      {text.minimap}
+    </button>
+  );
+}
+
 function CanvasStatusBar(props: {
   readonly className: string | undefined;
   readonly state: CanvasState;
@@ -262,6 +284,7 @@ function CanvasStatusBar(props: {
       {stacked > 0 ? (
         <span data-stacked-count>{formatMessage(text.stackedCount, { n: stacked })}</span>
       ) : null}
+      <MinimapToggle />
     </footer>
   );
 }

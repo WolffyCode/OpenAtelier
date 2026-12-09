@@ -280,13 +280,13 @@ describe('只画眼前的卡（需求 0186）', () => {
 });
 
 describe('状态栏（需求 0186）', () => {
-  test('只有右边：缩放比例、一共几张卡；有叠着的才写几张叠着；左边空着（需求 0024）', async () => {
+  test('只有右边：缩放比例、一共几张卡；有叠着的才写几张叠着；最后是小地图开关；左边空着（需求 0024、0191）', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, { x: 12, y: 12, w: 200, h: 200 });
-    await expect.element(statusBar).toHaveTextContent('缩放 100%1 张卡');
+    await expect.element(statusBar).toHaveTextContent('缩放 100%1 张卡小地图');
     await placeCard(runtime, { x: 100, y: 100, w: 200, h: 200 });
-    await expect.element(statusBar).toHaveTextContent('缩放 100%2 张卡2 张叠着');
+    await expect.element(statusBar).toHaveTextContent('缩放 100%2 张卡2 张叠着小地图');
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.5 } });
-    await expect.element(statusBar).toHaveTextContent('缩放 50%2 张卡2 张叠着');
+    await expect.element(statusBar).toHaveTextContent('缩放 50%2 张卡2 张叠着小地图');
   });
 });

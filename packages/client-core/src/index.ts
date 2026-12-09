@@ -76,6 +76,12 @@ export {
   type ZoomTier,
 } from './layout/camera.ts';
 export { cardsByRecentUse, cardsInPositionOrder } from './layout/card-order.ts';
+export {
+  minimapProjectionOf,
+  minimapRectOf,
+  worldAtMinimap,
+  type MinimapProjection,
+} from './layout/minimap.ts';
 export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
 export {
   canvasListModel,

@@ -74,6 +74,8 @@ export interface UiState {
   readonly recentCardIds: readonly CardId[];
   /** 找卡片的面板开着没有（⌘E，需求 0191）。 */
   readonly isCardFinderOpen: boolean;
+  /** 小地图开着没有（需求 0191）：默认开。记在这台电脑上要等浮岛（0195）的本机偏好，现在只管这次打开。 */
+  readonly isMinimapShown: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -93,6 +95,7 @@ export interface UiState {
   readonly removeBeacon: (cardId: CardId) => void;
   readonly openCardFinder: () => void;
   readonly closeCardFinder: () => void;
+  readonly toggleMinimap: () => void;
 }
 
 const TOAST_MS = 2400;
@@ -175,6 +178,8 @@ export function createUiStore(): StoreApi<UiState> {
     isCardFinderOpen: false,
     openCardFinder: () => set({ isCardFinderOpen: true, menu: null }),
     closeCardFinder: () => set({ isCardFinderOpen: false }),
+    isMinimapShown: true,
+    toggleMinimap: () => set((state) => ({ isMinimapShown: !state.isMinimapShown })),
     hintedCanvasIds: new Set(),
     isSettingsSearchExpected: false,
     renamingTabId: null,
