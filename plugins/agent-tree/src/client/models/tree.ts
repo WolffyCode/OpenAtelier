@@ -507,6 +507,7 @@ const TREE_COMMANDS = {
       '把一段字（对话标题、对话 ID、目录路径、项目路径）拷到系统剪贴板；写不进去时树上按原因提示',
     visibility: 'internal',
     risk: 'read',
+    runsInGesture: true,
   },
 } as const satisfies CommandSpecs;
 

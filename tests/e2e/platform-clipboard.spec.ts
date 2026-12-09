@@ -33,6 +33,31 @@ test('点击拷贝计数：真实模型派发保留激活并写入，Chromium �
   }
 });
 
+test('前面排着一条没跑完的命令时点拷贝计数：当场在这次点击里写进剪贴板，不排在它后面（需求 0165）', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  if (browserName === 'chromium') {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
+  try {
+    await new WorkbenchPage(page).open();
+    const card = await openClipboardCounter(page, host);
+    const tabId = await card.locator('[data-sole-tab-id]').getAttribute('data-sole-tab-id');
+    // 不等它：它占着这张卡的命令队列，到卡关掉为止
+    await page.evaluate((id) => {
+      void globalThis.openatelierTest?.dispatchTab(id ?? '', 'holdQueue', {});
+    }, tabId);
+    await card.getByRole('button', { name: '拷贝计数' }).click(WITHOUT_SCROLLING);
+    await expect(page.locator('body')).toHaveAttribute('data-clipboard-written', '0');
+    await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
+  } finally {
+    await host.stop();
+  }
+});
+
 test('平台拒绝和不可用由模型显示失败，不假报成功', async ({ page }) => {
   const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
   try {

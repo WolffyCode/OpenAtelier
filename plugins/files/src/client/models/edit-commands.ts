@@ -15,7 +15,7 @@ import { folderTargetOf, parentPathOf, targetRow } from './tree-targets.ts';
 import { selectOnly } from './tree-selection.ts';
 import {
   selectedEntryPaths,
-  selectedRelativePaths,
+  relativeToFolder,
   withExpanded,
   withFailure,
   withRows,
@@ -294,12 +294,23 @@ function fileCommands(
 
 const LINE_BREAK = '\n';
 
+// 拷哪几项：右键的那一行在选中里就拷整个选中，不在就只拷这一行（照 VS Code）。右键没选中的行会先排一条选中它的命令，
+// 拷贝不排队、可能跑在它前面，所以不能靠「这时已经选中了它」；没给行（快捷键）拷选中的
+function copiedPathsOf(
+  state: FileTreeState,
+  input: { readonly form: 'absolute' | 'relative'; readonly path?: string | undefined },
+): string[] {
+  const { form, path } = input;
+  const isWholeSelection = path === undefined || state.selection.selected.has(path);
+  const paths = isWholeSelection ? selectedEntryPaths(state) : [path];
+  return form === 'relative' ? paths.map((each) => relativeToFolder(state, each)) : paths;
+}
+
 // 拷贝路径（需求 0115）：写系统剪贴板要赶在用户这次点击、按键的激活还在时，所以第一个 await 就是它
 function copyCommands(ctx: Context): Pick<TreeCommands, 'copyPaths'> {
   return {
-    copyPaths: async ({ form }, self) => {
-      const state = self.getState();
-      const paths = form === 'relative' ? selectedRelativePaths(state) : selectedEntryPaths(state);
+    copyPaths: async (input, self) => {
+      const paths = copiedPathsOf(self.getState(), input);
       if (paths.length === 0) {
         return {};
       }

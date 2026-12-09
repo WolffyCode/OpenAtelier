@@ -214,6 +214,7 @@ export const pickerCommands = {
     visibility: 'internal',
     // 只改系统剪贴板、不改应用里的东西，只读窗口里也能拷
     risk: 'read',
+    runsInGesture: true,
   },
   reveal: {
     input: z.object({ path: PATH }),
