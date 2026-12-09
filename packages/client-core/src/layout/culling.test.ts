@@ -47,10 +47,13 @@ describe('该画哪些卡（需求 0186、0193）', () => {
 });
 
 describe('挂哪些卡（需求 0193）', () => {
+  const ON_CANVAS = new Set([first, second, third]);
+
   test('镜头带进来的卡先排队，每帧挂一张，按先后挂', () => {
     const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second, third], {
       now: 0,
       mountNow: new Set(),
+      onCanvas: ON_CANVAS,
     });
     expect([...settled.shown]).toEqual([]);
     expect(settled.waiting).toEqual([first, second, third]);
@@ -65,6 +68,7 @@ describe('挂哪些卡（需求 0193）', () => {
     const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second, third], {
       now: 0,
       mountNow: new Set([second]),
+      onCanvas: ON_CANVAS,
     });
     expect([...settled.shown]).toEqual([second]);
     expect(settled.waiting).toEqual([first, third]);
@@ -74,11 +78,20 @@ describe('挂哪些卡（需求 0193）', () => {
     const shown = settleDrawnCards(NO_DRAWN_CARDS, [first, second], {
       now: 0,
       mountNow: new Set([first, second]),
+      onCanvas: ON_CANVAS,
     });
-    const left = settleDrawnCards(shown, [first], { now: 1000, mountNow: new Set() });
+    const left = settleDrawnCards(shown, [first], {
+      now: 1000,
+      mountNow: new Set(),
+      onCanvas: ON_CANVAS,
+    });
     expect([...left.shown]).toEqual([first]);
     expect([...left.parked]).toEqual([[second, 1000]]);
-    const later = settleDrawnCards(left, [], { now: 5000, mountNow: new Set() });
+    const later = settleDrawnCards(left, [], {
+      now: 5000,
+      mountNow: new Set(),
+      onCanvas: ON_CANVAS,
+    });
     expect([...later.parked]).toEqual([
       [second, 1000],
       [first, 5000],
@@ -89,9 +102,18 @@ describe('挂哪些卡（需求 0193）', () => {
     const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], {
       now: 0,
       mountNow: new Set([first, second]),
+      onCanvas: ON_CANVAS,
     });
-    const left = settleDrawnCards(shown, [], { now: 1000, mountNow: new Set() });
-    const back = settleDrawnCards(left, [first], { now: 2000, mountNow: new Set() });
+    const left = settleDrawnCards(shown, [], {
+      now: 1000,
+      mountNow: new Set(),
+      onCanvas: ON_CANVAS,
+    });
+    const back = settleDrawnCards(left, [first], {
+      now: 2000,
+      mountNow: new Set(),
+      onCanvas: ON_CANVAS,
+    });
     expect([...back.shown]).toEqual([first]);
     expect(back.parked.size).toBe(0);
     expect(back.waiting).toEqual([]);
@@ -101,8 +123,13 @@ describe('挂哪些卡（需求 0193）', () => {
     const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second], {
       now: 0,
       mountNow: new Set(),
+      onCanvas: ON_CANVAS,
     });
-    const moved = settleDrawnCards(settled, [first], { now: 100, mountNow: new Set() });
+    const moved = settleDrawnCards(settled, [first], {
+      now: 100,
+      mountNow: new Set(),
+      onCanvas: ON_CANVAS,
+    });
     expect(moved.waiting).toEqual([first]);
     expect(moved.parked.size).toBe(0);
   });
@@ -111,20 +138,50 @@ describe('挂哪些卡（需求 0193）', () => {
     const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], {
       now: 0,
       mountNow: new Set([first, second]),
+      onCanvas: ON_CANVAS,
     });
     expect(nextUnmountAt(shown)).toBeUndefined();
-    const left = settleDrawnCards(shown, [], { now: 1000, mountNow: new Set() });
+    const left = settleDrawnCards(shown, [], {
+      now: 1000,
+      mountNow: new Set(),
+      onCanvas: ON_CANVAS,
+    });
     expect(nextUnmountAt(left)).toBe(1000 + PARK_MS);
     expect(unmountLongParked(left, 1000 + PARK_MS - 1)).toBe(left);
     expect(unmountLongParked(left, 1000 + PARK_MS).parked.size).toBe(0);
+  });
+
+  test('关掉的卡（不在画布上了）不藏，直接丢掉；还在画布上的照旧藏起来', () => {
+    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first, second], {
+      now: 0,
+      mountNow: new Set([first, second]),
+      onCanvas: ON_CANVAS,
+    });
+    const closedSecond = new Set([first, third]);
+    const left = settleDrawnCards(shown, [], {
+      now: 1000,
+      mountNow: new Set(),
+      onCanvas: closedSecond,
+    });
+    expect([...left.parked]).toEqual([[first, 1000]]);
+    // 藏着的卡被关掉：下一次结算时也丢掉
+    const closedFirst = settleDrawnCards(left, [], {
+      now: 2000,
+      mountNow: new Set(),
+      onCanvas: new Set([third]),
+    });
+    expect(closedFirst.parked.size).toBe(0);
   });
 
   test('没变就原样返回同一个对象：外壳不重画', () => {
     const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], {
       now: 0,
       mountNow: new Set([first, second]),
+      onCanvas: ON_CANVAS,
     });
-    expect(settleDrawnCards(shown, [first], { now: 9000, mountNow: new Set() })).toBe(shown);
+    expect(
+      settleDrawnCards(shown, [first], { now: 9000, mountNow: new Set(), onCanvas: ON_CANVAS }),
+    ).toBe(shown);
     expect(mountNextWaiting(shown)).toBe(shown);
   });
 });

@@ -69,12 +69,16 @@ export const NO_DRAWN_CARDS: DrawnCards = { shown: new Set(), parked: new Map(),
 /**
  * 按该画的卡重新结算（需求 0193）：已经挂着的（在画的、藏着的）马上画，不花挂载的工夫；`mountNow` 里的（第一次画时是全部，
  * 卡片本身变了时是新来的卡和一直要画的卡）也马上挂，用户刚开的卡不用等；别的排队，每帧挂一张。不该画的藏起来，
- * 藏着的照旧记着开始藏的时刻。
+ * 藏着的照旧记着开始藏的时刻；`onCanvas` 是画布上此刻有的卡，已经关掉的不藏、直接丢掉，不白占 30 秒。
  */
 export function settleDrawnCards(
   previous: DrawnCards,
   wanted: readonly CardId[],
-  options: { readonly now: number; readonly mountNow: ReadonlySet<CardId> },
+  options: {
+    readonly now: number;
+    readonly mountNow: ReadonlySet<CardId>;
+    readonly onCanvas: ReadonlySet<CardId>;
+  },
 ): DrawnCards {
   const wantedIds = new Set(wanted);
   const shown = new Set<CardId>();
@@ -88,13 +92,14 @@ export function settleDrawnCards(
     }
   }
   const parked = new Map<CardId, number>();
+  const isLeaving = (id: CardId): boolean => !wantedIds.has(id) && options.onCanvas.has(id);
   for (const [id, since] of previous.parked) {
-    if (!wantedIds.has(id)) {
+    if (isLeaving(id)) {
       parked.set(id, since);
     }
   }
   for (const id of previous.shown) {
-    if (!wantedIds.has(id)) {
+    if (isLeaving(id)) {
       parked.set(id, options.now);
     }
   }

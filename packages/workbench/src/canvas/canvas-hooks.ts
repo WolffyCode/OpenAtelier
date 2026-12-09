@@ -213,9 +213,76 @@ function createDrawnCardsPacer(
   };
 }
 
+/** {@link createCardSettler} 的输入：这一次 effect 看到的卡和画布区，挂卡的节拍，缩放结算到点的时刻（跨 effect 记着）。 */
+interface CardSettlerInput {
+  readonly cards: readonly CardState[];
+  readonly areaSize: AreaSize;
+  readonly kept: ReadonlySet<CardId>;
+  readonly camera: CameraStore;
+  readonly pacer: DrawnCardsPacer;
+  readonly zoomSettleAtRef: { current: number | undefined };
+}
+
+/** 结算挂哪些卡：开始时、镜头动时。 */
+interface CardSettler {
+  /** effect 开始：还在等缩放停下就接着等，挂着的照旧，只把 `mountNow` 里此刻在眼前的挂上；不然马上结算。 */
+  readonly start: (mountNow: ReadonlySet<CardId>) => void;
+  /** 镜头动了：平移马上结算；缩放就等停下 {@link SETTLE_AFTER_ZOOM_MS} 再结算。 */
+  readonly follow: (current: Camera, isZooming: boolean) => void;
+  readonly stop: () => void;
+}
+
+/**
+ * 一次 effect 里怎么结算挂哪些卡（需求 0193）。缩放结算到点的时刻记在 `zoomSettleAtRef` 里：缩放到一半时卡片变了、effect 重来，
+ * 也接着等到那一刻，不按半路的镜头提前结算（A2：缩放过程中不改挂哪些卡）。
+ */
+function createCardSettler(input: CardSettlerInput): CardSettler {
+  const { cards, areaSize, kept, camera, pacer, zoomSettleAtRef } = input;
+  const onCanvas = new Set(cards.map((card) => card.id));
+  let settleTimer = 0;
+  const wantedAt = (current: Camera): CardId[] =>
+    cardIdsWanted(cards, canvasViewOf(current, areaSize).viewport, kept);
+  const settle = (wanted: readonly CardId[], mountNow: ReadonlySet<CardId>): void => {
+    pacer.commit(
+      settleDrawnCards(pacer.current(), wanted, { now: Date.now(), mountNow, onCanvas }),
+    );
+  };
+  const settleAfterZoom = (delay: number): void => {
+    clearTimeout(settleTimer);
+    zoomSettleAtRef.current = Date.now() + delay;
+    settleTimer = window.setTimeout(() => {
+      zoomSettleAtRef.current = undefined;
+      settle(wantedAt(camera.get()), NOTHING);
+    }, delay);
+  };
+  return {
+    start: (mountNow) => {
+      const dueAt = zoomSettleAtRef.current;
+      if (dueAt === undefined) {
+        settle(wantedAt(camera.get()), mountNow);
+        return;
+      }
+      const arrivedInView = wantedAt(camera.get()).filter((id) => mountNow.has(id));
+      settle([...new Set([...pacer.current().shown, ...arrivedInView])], mountNow);
+      settleAfterZoom(Math.max(0, dueAt - Date.now()));
+    },
+    follow: (current, isZooming) => {
+      if (isZooming) {
+        settleAfterZoom(SETTLE_AFTER_ZOOM_MS);
+        return;
+      }
+      clearTimeout(settleTimer);
+      zoomSettleAtRef.current = undefined;
+      settle(wantedAt(current), NOTHING);
+    },
+    stop: () => clearTimeout(settleTimer),
+  };
+}
+
 /**
  * 挂哪些卡（需求 0186、0193，规则在 client-core 的 `layout/culling.ts`）：平移时马上结算，镜头带进来的卡每帧挂一张；
- * 缩放过程中不动，停下 {@link SETTLE_AFTER_ZOOM_MS} 再结算；卡片本身变了（新开、关掉、选中、拖起来），新来的和一直要画的马上挂。
+ * 缩放过程中不动，停下 {@link SETTLE_AFTER_ZOOM_MS} 再结算（缩放到一半时卡片变了也接着等，不提前结算）；卡片本身变了（新开、关掉、选中、
+ * 拖起来），新来的和一直要画的马上挂；关掉的卡直接丢掉，不藏。
  * 离开的卡先藏着，藏够 30 秒才卸。露在视口里的卡镜头一动就报给运行时（暂停、恢复页签的模型），
  * 镜头停下后再报一次「一屏」的镜头和大小（新开的卡在眼前找空位）：有红绿灯时是那一条下面的那块（需求 0197）。
  */
@@ -226,6 +293,8 @@ export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
   const drawnRef = useRef<DrawnCards>(NO_DRAWN_CARDS);
   // 上一次结算时画布上有哪些卡：卡片变了以后，只有新来的马上挂（第一次画时是 undefined：全部马上挂）
   const knownIdsRef = useRef<ReadonlySet<CardId> | undefined>(undefined);
+  // 缩放停下后的那次结算什么时候到点（Date.now() 的毫秒）；没有在等的是 undefined。effect 重来也接着等，不按半路的镜头提前结算
+  const zoomSettleAtRef = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
     const pacer = createDrawnCardsPacer(drawnRef, setDrawn);
     // 画布区第一次量出大小之前（刚挂上、切画布回来时是 0 × 0）什么都看不见：量出来以后才算第一次画，全部马上挂
@@ -240,13 +309,7 @@ export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
     let lastInView: CardId[] | undefined;
     let lastZoom = camera.get().zoom;
     let reportTimer = 0;
-    let settleTimer = 0;
-    const settle = (current: Camera, immediate: ReadonlySet<CardId>): void => {
-      const wanted = cardIdsWanted(cards, canvasViewOf(current, areaSize).viewport, kept);
-      pacer.commit(
-        settleDrawnCards(pacer.current(), wanted, { now: Date.now(), mountNow: immediate }),
-      );
-    };
+    const settler = createCardSettler({ cards, areaSize, kept, camera, pacer, zoomSettleAtRef });
     const reportInView = (current: Camera): void => {
       const inView = cardIdsInView(cards, canvasViewOf(current, areaSize).viewport);
       if (lastInView === undefined || !isSameIds(inView, lastInView)) {
@@ -256,25 +319,20 @@ export function useDrawnCards(input: DrawnCardsInput): DrawnCards {
     };
     const report = (): void =>
       runtime.setViewport(canvasId, screenViewOf(camera.get(), areaSize, viewInsetTop));
-    settle(camera.get(), mountNow);
+    settler.start(mountNow);
     reportInView(camera.get());
     report();
     const unsubscribe = camera.subscribe((current) => {
       reportInView(current);
       const isZooming = current.zoom !== lastZoom;
       lastZoom = current.zoom;
-      clearTimeout(settleTimer);
-      if (isZooming) {
-        settleTimer = window.setTimeout(() => settle(camera.get(), NOTHING), SETTLE_AFTER_ZOOM_MS);
-      } else {
-        settle(current, NOTHING);
-      }
+      settler.follow(current, isZooming);
       clearTimeout(reportTimer);
       reportTimer = window.setTimeout(report, CAMERA_SETTLE_MS);
     });
     return () => {
       clearTimeout(reportTimer);
-      clearTimeout(settleTimer);
+      settler.stop();
       pacer.stop();
       unsubscribe();
     };
