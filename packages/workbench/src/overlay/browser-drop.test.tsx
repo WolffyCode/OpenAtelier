@@ -1,10 +1,10 @@
 import '@openatelier/ui/theme.css';
-import type { GridRect } from '@openatelier/client-core';
+import type { WorldRect } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, onTestFinished, test } from 'vitest';
-import { canvasViewport, cardElement, placeCard, renderWorkbench } from '../testing.tsx';
+import { canvasArea, cardElement, placeCard, renderWorkbench } from '../testing.tsx';
 
-const CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
+const CARD: WorldRect = { x: 12, y: 12, w: 228, h: 308 };
 const LINK = 'https://example.com/elsewhere';
 
 /** 从访达拖进来的一个文件。 */
@@ -44,7 +44,7 @@ describe('没人接的拖放不打开（需求 0093）', () => {
   test('文件、链接拖到画布空白处、卡片上：拦下', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
-    for (const target of [canvasViewport(), cardElement(cardId)]) {
+    for (const target of [canvasArea(), cardElement(cardId)]) {
       expect(drag(target, 'dragover', fileTransfer())).toBe(true);
       expect(drag(target, 'drop', fileTransfer())).toBe(true);
       expect(drag(target, 'dragover', textTransfer('text/uri-list', LINK))).toBe(true);

@@ -1,9 +1,8 @@
-import type { CanvasState, CardState, JumpFeature } from '@openatelier/client-core';
+import type { CanvasState, JumpFeature } from '@openatelier/client-core';
 import { formatMessage, type CardId, type TabId } from '@openatelier/sdk';
 import { Icon, useDisplayText, useText } from '@openatelier/ui';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
-import { rectToPixels, type GridMetrics } from '../canvas/grid-geometry.ts';
+import { areaBoxOf, useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useLinkActions } from './link-actions.ts';
@@ -182,19 +181,6 @@ function PickTargets(props: {
   ));
 }
 
-/** 滚出视口没画出来的普通卡（需求 0023）：按模型里的位置换算到画布区里。别的层的卡一直画着，量得到。 */
-function undrawnCardBox(
-  card: CardState,
-  view: { readonly metrics: GridMetrics; readonly scrollLeft: number },
-): AreaBox | undefined {
-  if (card.status !== 'normal') {
-    return undefined;
-  }
-  const pixels = rectToPixels(card.rect, view.metrics);
-  const left = pixels.left - view.scrollLeft;
-  return { left, top: pixels.top, right: left + pixels.width, bottom: pixels.top + pixels.height };
-}
-
 // 面板开着时：它所属的卡描一圈细线，页签面板的那个页签、点选发起的页签描细线，鼠标停在哪一段、卡上那个页签亮浅底
 function PanelMarks(props: { readonly drawing: Drawing; readonly marks: PanelMarkIds }): ReactNode {
   const { drawing, marks } = props;
@@ -298,7 +284,8 @@ function useLinkDrawing(
     readonly isNeeded: boolean;
   },
 ): Drawing {
-  const { areaRef, viewportRef, metrics } = useCanvasEnvironment();
+  const environment = useCanvasEnvironment();
+  const { areaRef } = environment;
   const expire = useLinks((linkState) => linkState.expire);
   const [drawing, setDrawing] = useState<Drawing>(NOTHING);
   const signatureRef = useRef('');
@@ -311,11 +298,8 @@ function useLinkDrawing(
         : drawingOf(root, state, {
             views: wanted.views,
             tabIds: wanted.tabIds,
-            undrawnBox: (card) =>
-              undrawnCardBox(card, {
-                metrics,
-                scrollLeft: viewportRef.current?.scrollLeft ?? 0,
-              }),
+            // 离视口远、没画出来的卡（需求 0023）：按模型里的世界坐标和此刻的镜头换算到画布区里
+            undrawnBox: (card) => areaBoxOf(environment, card.rect),
           });
     const signature = signatureOf(next);
     if (signature !== signatureRef.current) {

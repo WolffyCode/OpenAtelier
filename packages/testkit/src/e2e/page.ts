@@ -34,19 +34,14 @@ export async function connectHost(page: Page, host: HostProcess): Promise<string
   return host.hostId;
 }
 
-/** 经测试钩子在画布左上角开一张卡，第一个页签是 `tab`：空白页签，或者装着某个组件的内容页签。 */
+/** 经测试钩子在眼前这一屏找空位开一张卡，第一个页签是 `tab`：空白页签，或者装着某个组件的内容页签。 */
 export async function createCard(page: Page, tab: NewTab, size: CardSize): Promise<CreatedCard> {
   // 页签参数是递归的 JSON 类型，直接交给 evaluate 会让它推参数类型推到太深；命令自己的 schema 会再校验
-  const input: Readonly<Record<string, unknown>> = {
-    tab,
-    size,
-    at: { col: 0, row: 0 },
-    viewCol: 0,
-  };
-  const created = await page.evaluate(
-    (given) => globalThis.openatelierTest?.dispatchCanvas('createCard', given),
-    input,
-  );
+  const input: Readonly<Record<string, unknown>> = { tab, size };
+  const created = await page.evaluate((given) => {
+    const hook = globalThis.openatelierTest;
+    return hook?.dispatchCanvas('createCard', { ...given, view: hook.canvasView() });
+  }, input);
   return createdCardSchema.parse(created);
 }
 

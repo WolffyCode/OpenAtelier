@@ -110,8 +110,6 @@ function cardPart(context: MenuContext, tab: TabState): MenuEntry[] {
     buttonItem(context, 'newTab', 'newTab'),
     ...(tab.kind === 'content' ? contentTabItems(context, tab) : []),
     SEPARATOR,
-    buttonItem(context, 'pin'),
-    buttonItem(context, 'float'),
     buttonItem(context, 'maximize', 'toggleMaximize'),
   ];
 }

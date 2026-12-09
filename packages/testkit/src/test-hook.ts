@@ -1,6 +1,7 @@
 import type {
   CanvasListState,
   CanvasState,
+  CanvasView,
   JumpFeatureState,
   PersistenceStatus,
   QuarantineRecord,
@@ -87,11 +88,16 @@ export interface TestHook {
   dispatchCanvasList(command: string, input: unknown): Promise<unknown>;
   /** 按名字调某张画布（默认当前画布）的模型命令。 */
   dispatchCanvas(command: string, input: unknown, canvasId?: string): Promise<unknown>;
-  /** 用卡片类型在当前画布上新建一张卡。 */
+  /** 用卡片类型在当前画布上新建一张卡；给了 `at`（世界坐标）左上角就放在那里，被占了在附近找空位。 */
   createCard(
     cardTypeId: string,
-    at?: { col: number; row: number },
+    at?: { x: number; y: number },
   ): Promise<{ cardId: CardId; tabId: TabId }>;
+  /**
+   * 当前画布此刻看到的样子（需求 0186）：视口在世界里是哪一块、一格多大。直接调画布模型的 `createCard`、`openFromTab`
+   * 这类要 `view` 的命令时用它。
+   */
+  canvasView(): CanvasView;
   /** 页签的内容；页签不在任何已打开的画布上时是 `undefined`。 */
   tab(tabId: string): TestTabSnapshot | undefined;
   /** 按名字调页签模型的命令。 */

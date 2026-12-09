@@ -4,7 +4,7 @@ import {
   startWorkbench,
   testHostReport,
   testManifestOf,
-  type GridRect,
+  type WorldRect,
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import { defineComponent, type CardId, type Context } from '@openatelier/sdk';
@@ -26,12 +26,13 @@ import {
   renderWorkbench,
   testNote,
   testWorkbenchOptions,
+  TEST_GRID,
 } from '../testing.tsx';
 
-const NOTE_CARD: GridRect = { col: 0, row: 0, w: 8, h: 8 };
+const NOTE_CARD: WorldRect = { x: 12, y: 12, w: 228, h: 308 };
 const LATER_PLUGIN = 'alice.later';
 const LATER_TYPE = 'alice.later/note';
-const OTHER_CARD: GridRect = { col: 10, row: 0, w: 8, h: 8 };
+const OTHER_CARD: WorldRect = { x: 312, y: 12, w: 228, h: 308 };
 const confirmDialog = page.getByRole('alertdialog');
 
 afterEach(() => {
@@ -56,8 +57,11 @@ async function createCardWithComponent(
   const { cardId } = await activeCanvasOf(runtime).dispatch('createCard', {
     tab: { kind: 'content', component: componentId, params: {} },
     size: { w: 6, h: 6 },
-    at: { col: 20, row: 0 },
-    viewCol: 0,
+    at: { x: 612, y: 12 },
+    view: {
+      viewport: { x: 0, y: 0, w: 972, h: 652 },
+      cell: { w: TEST_GRID.colPx, h: TEST_GRID.rowPx },
+    },
   });
   return cardId;
 }

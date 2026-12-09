@@ -10,7 +10,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { useElementSize, useWheelToHorizontal } from '../canvas/canvas-hooks.ts';
+import { useElementSize } from '../canvas/canvas-hooks.ts';
+import { useDeckWheel } from './wheel-owner.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { messages } from '../messages.ts';
 import { useSettingsState } from '../runtime-hooks.ts';
@@ -176,7 +177,7 @@ export function SettingsPage(props: {
     searchRef.current?.focus();
     searchRef.current?.select();
   }, []);
-  useWheelToHorizontal(deckRef, deckRef, false);
+  useDeckWheel(deckRef);
   useArrivals(deckRef, state);
   useSettingsScopes(focusSearch);
   useSearchFocusOnEntry(focusSearch);

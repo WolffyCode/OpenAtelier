@@ -1,19 +1,26 @@
 import {
-  rectsOfStatus,
-  scrollCanvasColumnCount,
-  scrollViewOf,
-  VISIBLE_COLS,
+  cellSizeOf,
+  rectsOverlap,
   type CanvasHandle,
   type CanvasState,
   type CardState,
 } from '@openatelier/client-core';
-import { formatMessage, GRID_ROWS, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
+import { formatMessage, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
-import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
-import { tabColorOf } from '../card/tab-display.ts';
 import { isInsideCard } from '../drag/card-element.ts';
-import { beginPointerDrag } from '../drag/pointer-drag.ts';
+import { beginPointerDrag, MIDDLE_BUTTON, PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
@@ -21,269 +28,191 @@ import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { createCameraStore, type CameraStore } from './camera-store.ts';
 import {
-  cardLayers,
-  type CanvasViewport,
-  type CardLayers,
-  type FloatCard,
-  type GridCard,
-  type GridStatus,
-} from './card-layers.ts';
-import { CanvasEnvironmentContext, useCanvasEnvironment } from './canvas-environment.ts';
-import { CanvasShortcuts } from './canvas-shortcuts.tsx';
+  CanvasEnvironmentContext,
+  useCanvasEnvironment,
+  type CanvasEnvironment,
+} from './canvas-environment.ts';
 import {
-  useCanvasScroll,
+  useCameraPersistence,
+  useDrawnCards,
   useElementSize,
   useEscapeToRestore,
-  useScrollAlignedWhileMaximized,
-  useWheelToHorizontal,
+  useWorldTransform,
 } from './canvas-hooks.ts';
+import { CanvasShortcuts } from './canvas-shortcuts.tsx';
 import styles from './canvas.module.css';
+import { useCanvasWheel, type WheelSituation } from './canvas-wheel.ts';
 import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
-import { LayerTransitions } from './layer-transitions.ts';
-import { DragGhost, DropPreview, MergeBadge } from './drop-preview.tsx';
+import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
-import {
-  GRID_PAD,
-  measureGrid,
-  pixelsOfBox,
-  rectNearPixels,
-  rectToPixels,
-  type AreaSize,
-  type GridMetrics,
-  type PixelRect,
-} from './grid-geometry.ts';
-import { Minimap } from './minimap.tsx';
-import { SeamAnchors } from './seam-anchors.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
-import { scrollCardsToDraw, visibleScrollCardIds } from './visible-cards.ts';
 
-const HALF = 2;
 const REGION_ROLE = 'region';
 const ALERT_ROLE = 'alert';
-const NORMAL_LAYER: GridStatus = 'normal';
-const PINNED_LAYER: GridStatus = 'pinned';
+const PERCENT = 100;
 
-/** 这张画布这一刻怎么摆：三层卡片各有哪些、滚动画布多长、放大的卡铺在哪。 */
-interface CanvasLayout {
-  readonly state: CanvasState;
-  readonly metrics: GridMetrics;
-  readonly areaSize: AreaSize;
-  readonly columns: number;
-  /** 滚动画布看到的第一列。 */
-  readonly viewCol: number;
-  readonly layers: CardLayers;
-  /**
-   * 放大的卡铺满画布区，跟画布区合成一个框（需求 0013）；普通卡那一层跟着滚动，所以它那份要加上滚动位置。
-   */
-  readonly maximizedPixels: { readonly scroll: PixelRect; readonly area: PixelRect };
-}
-
-function layoutOf(state: CanvasState, viewport: CanvasViewport): CanvasLayout {
-  const { metrics, viewCol, areaSize } = viewport;
-  const size = { width: areaSize.width, height: areaSize.height };
+function layoutOf(card: CardState, state: CanvasState, environment: CanvasEnvironment): CardLayout {
+  const isMaximized = state.maximizedCardId === card.id;
+  const isSomethingMaximized = state.maximizedCardId !== null;
   return {
-    state,
-    metrics,
-    areaSize,
-    columns: scrollCanvasColumnCount(rectsOfStatus(state.cards, 'normal'), scrollViewOf(viewCol)),
-    viewCol,
-    layers: cardLayers(state.cards),
-    maximizedPixels: {
-      scroll: { left: viewCol * metrics.colPx, top: 0, ...size },
-      area: { left: 0, top: 0, ...size },
-    },
-  };
-}
-
-function layoutFlagsOf(
-  card: CardState,
-  layout: CanvasLayout,
-): Omit<CardLayout, 'pixels' | 'cols' | 'rows'> {
-  const isMaximized = layout.state.maximizedCardId === card.id;
-  const isSomethingMaximized = layout.state.maximizedCardId !== null;
-  return {
+    rect: card.rect,
+    z: card.z,
+    cell: environment.cell,
     isMaximized,
     isHidden: isSomethingMaximized && !isMaximized,
     isMovable: !isSomethingMaximized,
     isResizable: !isSomethingMaximized,
+    // 放大着的时候不能平移缩放，镜头不会变，画的时候读一次就够
+    maximized: isMaximized
+      ? { camera: environment.camera.get(), area: environment.areaSize }
+      : undefined,
   };
 }
 
-function gridCardLayoutOf(card: GridCard, layout: CanvasLayout): CardLayout {
-  const flags = layoutFlagsOf(card, layout);
-  const maximized =
-    card.status === 'normal' ? layout.maximizedPixels.scroll : layout.maximizedPixels.area;
-  return {
-    ...flags,
-    pixels: flags.isMaximized ? maximized : rectToPixels(card.rect, layout.metrics),
-    cols: card.rect.w,
-    rows: card.rect.h,
-  };
-}
-
-function floatCardLayoutOf(card: FloatCard, layout: CanvasLayout): CardLayout {
-  const flags = layoutFlagsOf(card, layout);
-  const pixels = pixelsOfBox(card.box, layout.areaSize);
-  const span = rectNearPixels(pixels, layout.metrics);
-  return {
-    ...flags,
-    pixels: flags.isMaximized ? layout.maximizedPixels.area : pixels,
-    cols: span.w,
-    rows: span.h,
-  };
-}
-
-/** 普通卡那一层滚动画布的宽：左右各半个卡片间距，加上所有列。 */
-function scrollCanvasWidth(layout: CanvasLayout): number {
-  return GRID_PAD * HALF + layout.columns * layout.metrics.colPx;
-}
-
-/** 放大的卡在不在这一层：在的话整层抬到最上面，它才盖得住别的层。 */
-function hasMaximizedCard(cards: readonly CardState[], state: CanvasState): boolean {
-  return state.maximizedCardId !== null && cards.some((card) => card.id === state.maximizedCardId);
-}
-
-function startPan(event: PointerEvent<HTMLDivElement>, isMaximized: boolean): void {
-  if (isInsideCard(event.target) || isMaximized) {
-    return;
+function findCardOfTab(cards: readonly CardState[], tabId: TabId | null): CardState | undefined {
+  if (tabId === null) {
+    return undefined;
   }
-  const viewport = event.currentTarget;
-  const startLeft = viewport.scrollLeft;
-  const startX = event.clientX;
-  beginPointerDrag(event, {
-    start: () => undefined,
-    move: (moveEvent) => {
-      viewport.scrollLeft = startLeft - (moveEvent.clientX - startX);
-    },
-    drop: () => undefined,
-    cancel: () => {
-      viewport.scrollLeft = startLeft;
-    },
-  });
+  return cards.find((card) => card.tabs.some((tab) => tab.id === tabId));
 }
 
-/** 不管在不在眼前都要画的普通卡：放大的、正被拖着的、正被拖出页签的。 */
-function keptCardIdsOf(
-  state: CanvasState,
-  drag: { readonly liftedCardId: CardId | null; readonly liftedTabId: TabId | null },
-): ReadonlySet<CardId> {
-  const kept = new Set<CardId>();
-  const tabSource = state.cards.find((card) =>
-    card.tabs.some((tab) => tab.id === drag.liftedTabId),
-  );
-  for (const cardId of [state.maximizedCardId, drag.liftedCardId, tabSource?.id ?? null]) {
-    if (cardId !== null) {
-      kept.add(cardId);
-    }
-  }
-  return kept;
+/** 不管在不在眼前都要画的卡：放大的、正被拖着的、正被拖出页签的、选中的。 */
+function useKeptCardIds(state: CanvasState): ReadonlySet<CardId> {
+  const liftedCardId = useDrag((drag) => drag.liftedCardId);
+  const liftedTabId = useDrag((drag) => drag.liftedTabId);
+  const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const tabSourceId = findCardOfTab(state.cards, liftedTabId)?.id ?? null;
+  const { maximizedCardId } = state;
+  return useMemo(() => {
+    const ids = [maximizedCardId, liftedCardId, tabSourceId, focusedCardId];
+    return new Set(ids.filter((id): id is CardId => id !== null));
+  }, [maximizedCardId, liftedCardId, tabSourceId, focusedCardId]);
 }
 
-/** 普通卡那一层里要画的卡：只画眼前这一屏左右的（需求 0023）。 */
-function useDrawnScrollCards(layout: CanvasLayout): GridCard[] {
-  const pushedRects = useDrag((state) => state.pushedRects);
-  const liftedCardId = useDrag((state) => state.liftedCardId);
-  const liftedTabId = useDrag((state) => state.liftedTabId);
-  const kept = keptCardIdsOf(layout.state, { liftedCardId, liftedTabId });
-  return scrollCardsToDraw(layout.layers.normal, scrollViewOf(layout.viewCol), {
-    pushedRects,
+/**
+ * 世界层：卡片按世界坐标摆在里面，整层跟着镜头平移缩放（需求 0186）。只画眼前的卡（0023 的二维版）；
+ * 镜头怎么写到 transform 上见 {@link useWorldTransform}。
+ */
+function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
+  const { state } = props;
+  const { runtime } = useWorkbench();
+  const environment = useCanvasEnvironment();
+  const worldRef = useRef<HTMLDivElement>(null);
+  useWorldTransform(worldRef, environment.camera);
+  const kept = useKeptCardIds(state);
+  const drawn = useDrawnCards({
+    runtime,
+    canvasId: environment.canvasId,
+    cards: state.cards,
+    camera: environment.camera,
+    areaSize: environment.areaSize,
     kept,
   });
-}
-
-/** 普通卡那一层：跟着横向滚动，背景是拖动时浮现的网格点。 */
-function ScrollLayer(props: {
-  readonly layout: CanvasLayout;
-  readonly onScroll: () => void;
-}): ReactNode {
-  const { layout } = props;
-  const { viewportRef } = useCanvasEnvironment();
-  const isMaximized = layout.state.maximizedCardId !== null;
-  const drawnCards = useDrawnScrollCards(layout);
   return (
-    <div
-      ref={viewportRef}
-      className={styles.viewport}
-      data-canvas-viewport={layout.state.cards.length}
-      data-maximized={isMaximized}
-      data-raised={hasMaximizedCard(layout.layers.normal, layout.state)}
-      onScroll={props.onScroll}
-      onPointerDown={(event) => startPan(event, isMaximized)}
-    >
-      <div className={styles.canvas} style={{ width: scrollCanvasWidth(layout) }}>
-        <GridDots />
-        {drawnCards.map((card) => (
-          <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
+    <div ref={worldRef} className={styles.world} data-canvas-world>
+      {state.cards
+        .filter((card) => drawn.has(card.id))
+        .map((card) => (
+          <CardFrame key={card.id} card={card} layout={layoutOf(card, state, environment)} />
         ))}
-        <DropPreview layer={NORMAL_LAYER} />
-        <SeamAnchors />
-      </div>
+      <NewCardPreview />
     </div>
   );
 }
 
-/** 固定卡那一层：铺满画布区、不随滚动移动，卡的 rect 就是屏幕坐标。 */
-function PinnedLayer(props: { readonly layout: CanvasLayout }): ReactNode {
-  const { layout } = props;
-  const text = useText(messages);
-  return (
-    <div
-      className={styles.pins}
-      aria-label={text.pinnedArea}
-      data-raised={hasMaximizedCard(layout.layers.pinned, layout.state)}
-    >
-      {layout.layers.pinned.map((card) => (
-        <CardFrame key={card.id} card={card} layout={gridCardLayoutOf(card, layout)} />
-      ))}
-      <DropPreview layer={PINNED_LAYER} />
-    </div>
+/**
+ * 按住拖平移画布（需求 0186）：左键在空白处、中键在哪都行；只改镜头，不走 React。左键拖空白处同时取消选中；
+ * Esc 回到拖之前的镜头。
+ */
+function startPan(
+  event: PointerEvent<HTMLDivElement>,
+  pan: { readonly camera: CameraStore; readonly clearSelection: () => void },
+): void {
+  const isMiddle = event.button === MIDDLE_BUTTON;
+  const isOnBlank = event.button === PRIMARY_BUTTON && !isInsideCard(event.target);
+  if (!isMiddle && !isOnBlank) {
+    return;
+  }
+  if (isOnBlank) {
+    pan.clearSelection();
+  }
+  const area = event.currentTarget;
+  const from = pan.camera.get();
+  const start = { x: event.clientX, y: event.clientY };
+  const stopPanning = (): void => {
+    Reflect.deleteProperty(area.dataset, 'panning');
+  };
+  beginPointerDrag(
+    event,
+    {
+      start: () => {
+        area.dataset.panning = 'true';
+      },
+      move: (moveEvent) => {
+        pan.camera.set({
+          ...from,
+          x: from.x - (moveEvent.clientX - start.x) / from.zoom,
+          y: from.y - (moveEvent.clientY - start.y) / from.zoom,
+        });
+      },
+      drop: stopPanning,
+      cancel: () => {
+        stopPanning();
+        pan.camera.set(from);
+      },
+    },
+    event.button,
   );
 }
 
-/** 悬浮卡那一层：浮在最上面，位置按它在画布区里占的比例换算成像素。 */
-function FloatingLayer(props: { readonly layout: CanvasLayout }): ReactNode {
-  const { layout } = props;
-  const text = useText(messages);
-  return (
-    <div
-      className={styles.floats}
-      aria-label={text.floatingArea}
-      data-raised={hasMaximizedCard(layout.layers.floating, layout.state)}
-    >
-      {layout.layers.floating.map((card) => (
-        <CardFrame key={card.id} card={card} layout={floatCardLayoutOf(card, layout)} />
-      ))}
-    </div>
-  );
+/** 滚轮判断归谁要的：放大着没有、选中的是哪张。用函数读最新的，滚轮的监听不用跟着重挂。 */
+function useWheelSituation(state: CanvasState): () => WheelSituation {
+  const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const isMaximized = state.maximizedCardId !== null;
+  const situationRef = useRef<WheelSituation>({ isMaximized, selectedCardId: focusedCardId });
+  useLayoutEffect(() => {
+    situationRef.current = { isMaximized, selectedCardId: focusedCardId };
+  }, [isMaximized, focusedCardId]);
+  return useCallback(() => situationRef.current, []);
 }
 
 function CanvasArea(props: {
   readonly className: string | undefined;
-  readonly layout: CanvasLayout;
-  readonly onScroll: () => void;
+  readonly state: CanvasState;
 }): ReactNode {
-  const { layout } = props;
+  const { state } = props;
   const text = useText(messages);
   const openNewCardMenu = useNewCardMenu();
-  const { areaRef, canvasId } = useCanvasEnvironment();
+  const { areaRef, canvasId, camera } = useCanvasEnvironment();
   const { runtime } = useWorkbench();
+  const focusCard = useUi((ui) => ui.focusCard);
+  const situation = useWheelSituation(state);
+  useCanvasWheel(areaRef, { camera, situation });
   // 读不出来的画布显示为空白，说一声原数据另外留了一份；空画布的提示就不用再说了
   const isUnreadable = runtime.isCanvasUnreadable(canvasId);
-  const isEmpty = layout.state.cards.length === 0;
+  const isEmpty = state.cards.length === 0;
+  const isMaximized = state.maximizedCardId !== null;
   return (
     <div
       ref={areaRef}
       className={joinClassNames(styles.area, props.className)}
       role={REGION_ROLE}
       aria-label={text.canvasArea}
+      data-canvas-area={state.cards.length}
+      data-maximized={isMaximized}
       onContextMenu={openNewCardMenu}
+      onPointerDown={(event) => {
+        if (!isMaximized) {
+          startPan(event, { camera, clearSelection: () => focusCard(null) });
+        }
+      }}
     >
-      <ScrollLayer layout={layout} onScroll={props.onScroll} />
-      <PinnedLayer layout={layout} />
-      <FloatingLayer layout={layout} />
-      <LinkLayer state={layout.state} />
-      <LinkPanelHost state={layout.state} />
+      <GridDots />
+      <WorldLayer state={state} />
+      <LinkLayer state={state} />
+      <LinkPanelHost state={state} />
       {isUnreadable ? (
         <div className={styles.unreadableHint} role={ALERT_ROLE}>
           {text.canvasUnreadable}
@@ -293,73 +222,64 @@ function CanvasArea(props: {
         <div className={styles.emptyHint}>{text.emptyCanvasHint}</div>
       ) : null}
       <DragGhost />
-      <MergeBadge />
       <CanvasShortcuts />
     </div>
   );
 }
 
-/** 状态栏：依次是缩略图、这一屏是第几列到第几列、画布上一共几张卡（需求 0012），靠右放，左边空着（需求 0024）。 */
+/** 镜头此刻的缩放（百分数，取整）：只在整数变了时重画状态栏。 */
+function useZoomPercent(camera: CameraStore): number {
+  const subscribe = useCallback(
+    (listener: () => void) => camera.subscribe(() => listener()),
+    [camera],
+  );
+  return useSyncExternalStore(subscribe, () => Math.round(camera.get().zoom * PERCENT));
+}
+
+/** 叠在别的卡上（或被别的卡叠着）的有几张。 */
+function stackedCountOf(cards: readonly CardState[]): number {
+  return cards.filter((card) =>
+    cards.some((other) => other !== card && rectsOverlap(card.rect, other.rect)),
+  ).length;
+}
+
+/** 状态栏（需求 0012、0186）：缩放比例、一共几张卡、有叠着的时候几张叠着；靠右放，左边空着（需求 0024）。 */
 function CanvasStatusBar(props: {
   readonly className: string | undefined;
-  readonly layout: CanvasLayout;
-  readonly viewCol: number;
+  readonly state: CanvasState;
+  readonly camera: CameraStore;
 }): ReactNode {
-  const { layout, viewCol } = props;
+  const { state } = props;
   const text = useText(messages);
-  const { viewportRef } = useCanvasEnvironment();
-  const { runtime } = useWorkbench();
-  const focusedCardId = useUi((state) => state.focusedCardId);
-  const colorOf = (card: CardState): string => {
-    const activeTab = card.tabs.find((tab) => tab.id === card.activeTabId);
-    return activeTab === undefined ? 'transparent' : tabColorOf(runtime, activeTab);
-  };
-  const blocks = layout.layers.normal.map((card) => ({
-    key: card.id,
-    color: colorOf(card),
-    isFocused: card.id === focusedCardId,
-    left: card.rect.col / layout.columns,
-    width: card.rect.w / layout.columns,
-    top: card.rect.row / GRID_ROWS,
-    height: card.rect.h / GRID_ROWS,
-  }));
-  const columnRange = formatMessage(text.columnRange, {
-    first: viewCol + 1,
-    last: viewCol + VISIBLE_COLS,
-  });
+  const percent = useZoomPercent(props.camera);
+  const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
-      <Minimap
-        label={text.minimap}
-        blocks={blocks}
-        contentWidth={Math.max(scrollCanvasWidth(layout), layout.areaSize.width)}
-        viewWidth={layout.areaSize.width}
-        viewportRef={viewportRef}
-      />
-      <span className={styles.columnRange}>{columnRange}</span>
-      <span>{formatMessage(text.cardCount, { n: layout.state.cards.length })}</span>
+      <span data-zoom-level>{formatMessage(text.zoomLevel, { percent })}</span>
+      <span>{formatMessage(text.cardCount, { n: state.cards.length })}</span>
+      {stacked > 0 ? (
+        <span data-stacked-count>{formatMessage(text.stackedCount, { n: stacked })}</span>
+      ) : null}
     </footer>
   );
 }
 
-// 告诉运行时这张画布的视口：看到的第一列（按规则新开的卡先找这一屏）、露在视口里的卡（暂停、恢复页签的模型）
-function useViewportReport(
+function useCanvasEnvironmentValue(
   canvasId: CanvasId,
-  viewport: { readonly cards: readonly CardState[]; readonly viewCol: number },
-): void {
-  const { runtime } = useWorkbench();
-  const { cards, viewCol } = viewport;
-  useEffect(() => {
-    runtime.setViewColumn(canvasId, viewCol);
-    runtime.setVisibleCards(
-      canvasId,
-      visibleScrollCardIds(cards, { firstCol: viewCol, colCount: VISIBLE_COLS }),
-    );
-  }, [runtime, canvasId, cards, viewCol]);
+  canvas: CanvasHandle,
+  areaRef: RefObject<HTMLDivElement | null>,
+): CanvasEnvironment {
+  const areaSize = useElementSize(areaRef);
+  // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
+  const [camera] = useState(() => createCameraStore(canvas.getState().camera));
+  return useMemo(
+    () => ({ canvasId, canvas, areaSize, cell: cellSizeOf(areaSize), areaRef, camera }),
+    [canvasId, canvas, areaSize, areaRef, camera],
+  );
 }
 
 /**
- * 一张画布：16 行的网格向右无限延伸；卡片分普通、固定、悬浮三层，位置和页签都来自画布模型。
+ * 一张画布（需求 0186）：一层无限的世界，卡片自由摆放、可以叠，镜头决定看哪一块、缩放多少。
  * 画布区和状态栏是外壳网格里的两格，各自带上外壳给的 class。
  */
 export function CanvasView(props: {
@@ -372,51 +292,25 @@ export function CanvasView(props: {
   const { runtime } = useWorkbench();
   const state = useModelState(canvas);
   const areaRef = useRef<HTMLDivElement>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const areaSize = useElementSize(areaRef);
-  const metrics = useMemo(
-    () => measureGrid(areaSize.width, areaSize.height),
-    [areaSize.width, areaSize.height],
-  );
+  const environment = useCanvasEnvironmentValue(canvasId, canvas, areaRef);
   const reportError = useCallback(
     (message: string, error: unknown) => runtime.reportError(message, error),
     [runtime],
   );
-  const { viewCol, currentViewCol, handleScroll } = useCanvasScroll({
-    viewportRef,
-    canvas,
-    state,
-    metrics,
-    onError: reportError,
-  });
-  const isMaximized = state.maximizedCardId !== null;
-  useWheelToHorizontal(areaRef, viewportRef, isMaximized);
-  useEscapeToRestore(canvas, isMaximized, reportError);
-  const layout = layoutOf(state, { metrics, viewCol, areaSize });
-  useScrollAlignedWhileMaximized(viewportRef, { isMaximized, viewCol, metrics });
-  useViewportReport(canvasId, { cards: state.cards, viewCol });
-  const layerTransitions = useMemo(() => new LayerTransitions(), []);
-  const environment = useMemo(
-    () => ({
-      canvasId,
-      canvas,
-      metrics,
-      areaSize,
-      viewportRef,
-      areaRef,
-      currentViewCol,
-      layerTransitions,
-    }),
-    [canvasId, canvas, metrics, areaSize, currentViewCol, layerTransitions],
-  );
+  useCameraPersistence(canvas, environment.camera, reportError);
+  useEscapeToRestore(canvas, state.maximizedCardId !== null, reportError);
   const dragStore = useMemo(() => createDragStore(), []);
   const linkStore = useCanvasLinks({ runtime, canvasId, environment });
   return (
     <CanvasEnvironmentContext value={environment}>
       <DragStoreContext value={dragStore}>
         <LinkStoreContext value={linkStore}>
-          <CanvasArea className={props.areaClassName} layout={layout} onScroll={handleScroll} />
-          <CanvasStatusBar className={props.statusClassName} layout={layout} viewCol={viewCol} />
+          <CanvasArea className={props.areaClassName} state={state} />
+          <CanvasStatusBar
+            className={props.statusClassName}
+            state={state}
+            camera={environment.camera}
+          />
         </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>

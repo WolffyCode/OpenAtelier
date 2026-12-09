@@ -1,7 +1,10 @@
 /** 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击。 */
 const DRAG_THRESHOLD_PX = 4;
 
-const PRIMARY_BUTTON = 0;
+/** 左键。 */
+export const PRIMARY_BUTTON = 0;
+/** 中键：画布上按住中键拖是平移（需求 0186）。 */
+export const MIDDLE_BUTTON = 1;
 
 /** 一次拖动的各个阶段。 */
 export interface DragHandlers {
@@ -130,11 +133,15 @@ export function isPointerDragging(): boolean {
 }
 
 /**
- * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。
+ * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。只认 `button` 那个键（默认左键）按下的。
  * 在阈值之前捕获指针，pointerup 会改投到捕获的元素上，普通的点击、双击就找不到自己的目标了。
  */
-export function beginPointerDrag(down: PointerDown, handlers: DragHandlers): void {
-  if (down.button !== PRIMARY_BUTTON) {
+export function beginPointerDrag(
+  down: PointerDown,
+  handlers: DragHandlers,
+  button: number = PRIMARY_BUTTON,
+): void {
+  if (down.button !== button) {
     return;
   }
   // 会话靠自己在 window 上登记的监听器活着，松手或取消时自己撤掉

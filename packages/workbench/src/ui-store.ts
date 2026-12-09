@@ -53,11 +53,6 @@ export interface UiState {
   readonly focusedCardId: CardId | null;
   /** 不在前台、但按规则打开了东西的画布：图标栏它的图标上有个提示点，切过去就消失。 */
   readonly hintedCanvasIds: ReadonlySet<CanvasId>;
-  /**
-   * 各张画布（模型的 id）滚到第几像素。画布模型只记第一列，切走再回来要一个像素不差就靠它；
-   * 滚动时每帧都写，直接改这张表、不通知谁。
-   */
-  readonly scrollPositions: Map<string, number>;
   /** 下次打开设置时光标放进搜索框：用键盘打开的才放（需求 0048）。 */
   readonly isSettingsSearchExpected: boolean;
   /** 正在原地改名的页签（需求 0151）：页签条上它的名字换成输入框；没有在改的是 `null`。 */
@@ -101,7 +96,6 @@ export function createUiStore(): StoreApi<UiState> {
     },
     focusCard: (focusedCardId) => set({ focusedCardId }),
     hintedCanvasIds: new Set(),
-    scrollPositions: new Map(),
     isSettingsSearchExpected: false,
     renamingTabId: null,
     startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),

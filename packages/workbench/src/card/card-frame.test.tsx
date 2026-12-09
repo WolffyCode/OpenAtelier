@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import type { GridRect, WorkbenchRuntime } from '@openatelier/client-core';
+import { CARD_GAP, type WorldRect, type WorkbenchRuntime } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -12,28 +12,28 @@ import {
 import {
   activeCanvasIdOf,
   activeCanvasOf,
-  canvasViewport,
+  cameraOnScreen,
+  canvasArea,
+  cardRectOf,
   cardElement,
   cardLocator,
   cardStateOf,
   addTabOfType,
   placeCard,
   renderWorkbench,
-  setCardStatus,
   TEST_GRID,
 } from '../testing.tsx';
 import styles from './card.module.css';
 
 // 这两张卡宽得能把标题栏的按钮全摆出来；窄卡把按钮收进「⋯」另有一组用例
-const LEFT_CARD: GridRect = { col: 0, row: 0, w: 12, h: 8 };
-const RIGHT_CARD: GridRect = { col: 14, row: 0, w: 12, h: 6 };
+const LEFT_CARD: WorldRect = { x: 12, y: 12, w: 348, h: 308 };
+const RIGHT_CARD: WorldRect = { x: 432, y: 12, w: 348, h: 228 };
 // 168 像素：除了「联动」「关闭」，别的按钮都收进「⋯」
-const NARROW_CARD: GridRect = { col: 0, row: 0, w: 6, h: 6 };
+const NARROW_CARD: WorldRect = { x: 12, y: 12, w: 168, h: 228 };
 // 228 像素：还能摆出一个「放大」
-const MEDIUM_CARD: GridRect = { col: 8, row: 0, w: 8, h: 6 };
 const confirmDialog = page.getByRole('alertdialog');
 // 三个页签放得下全部名字、按钮却放不全的宽度（420 像素）
-const WIDE_TABS_CARD: GridRect = { col: 0, row: 0, w: 14, h: 6 };
+const WIDE_TABS_CARD: WorldRect = { x: 12, y: 12, w: 408, h: 228 };
 const HEADER_PADDING_PX = 6;
 const STRIP_SHARE = 0.6;
 
@@ -90,7 +90,7 @@ function isTabInView(cardId: CardId, index: number): boolean {
   return tab.left >= strip.left && tab.right <= strip.right;
 }
 
-async function renderOneCard(rect: GridRect): Promise<{
+async function renderOneCard(rect: WorldRect): Promise<{
   runtime: WorkbenchRuntime;
   cardId: CardId;
 }> {
@@ -199,7 +199,7 @@ describe('关闭卡片', () => {
     const { runtime, note, counter } = await renderTwoCards();
     await userEvent.click(cardLocator(counter).getByRole('button', { name: '关闭这张卡' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
-    expect(cardStateOf(runtime, note)).toMatchObject({ status: 'normal', rect: LEFT_CARD });
+    expect(cardRectOf(runtime, note)).toEqual(LEFT_CARD);
     expect(confirmDialog.elements()).toHaveLength(0);
   });
 
@@ -226,7 +226,7 @@ describe('放大', () => {
     expect(noteElement.querySelectorAll('[data-edge]')).toHaveLength(0);
     expect(noteElement.getAttribute('data-movable')).toBe('false');
     await expect.element(cardLocator(note).getByText('临时放大 · Esc 还原')).toBeVisible();
-    const areaBox = canvasViewport().getBoundingClientRect();
+    const areaBox = canvasArea().getBoundingClientRect();
     await expect.poll(() => noteElement.getBoundingClientRect().width).toBe(areaBox.width);
     expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height);
     expect(noteElement.getBoundingClientRect().left).toBe(areaBox.left);
@@ -235,7 +235,7 @@ describe('放大', () => {
     const area = page.getByRole('region', { name: '画布' }).element();
     const areaRadius = getComputedStyle(area).borderTopLeftRadius;
     expect(inner === null ? '' : getComputedStyle(inner).borderTopLeftRadius).toBe(areaRadius);
-    expect(cardStateOf(runtime, note)).toMatchObject({ status: 'normal', rect: LEFT_CARD });
+    expect(cardRectOf(runtime, note)).toEqual(LEFT_CARD);
     await userEvent.click(cardLocator(note).getByRole('button', { name: '还原' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
     expect(cardElement(counter).getAttribute('data-hidden')).toBe('false');
@@ -293,99 +293,10 @@ describe('放大时的 Esc', () => {
   });
 });
 
-describe('固定和悬浮', () => {
-  test('点「固定」：卡定在屏幕上此刻的位置，画在固定层里；再点一下变回普通卡', async () => {
-    const { runtime, note } = await renderTwoCards();
-    const before = cardElement(note).getBoundingClientRect();
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '固定' }));
-    await expect.poll(() => cardStateOf(runtime, note).status).toBe('pinned');
-    expect(cardStateOf(runtime, note)).toMatchObject({ rect: LEFT_CARD });
-    await expect
-      .element(cardLocator(note).getByRole('button', { name: '取消固定' }))
-      .toHaveAttribute('aria-pressed', 'true');
-    const pinnedArea = page.getByLabelText('固定的卡片');
-    expect(pinnedArea.element().contains(cardElement(note))).toBe(true);
-    expect(cardElement(note).getBoundingClientRect().left).toBe(before.left);
-    expect(cardElement(note).getAttribute('data-movable')).toBe('true');
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '取消固定' }));
-    await expect.poll(() => cardStateOf(runtime, note).status).toBe('normal');
-    expect(canvasViewport().contains(cardElement(note))).toBe(true);
-    expect(cardElement(note).getBoundingClientRect().left).toBe(before.left);
-  });
-
-  test('滚动之后再固定：卡定在屏幕上原地；取消固定回到画布上原来那一列', async () => {
-    const { runtime, counter } = await renderTwoCards();
-    canvasViewport().scrollLeft = 2 * TEST_GRID.colPx;
-    await expect.poll(() => activeCanvasOf(runtime).getState().scrollCol).toBe(2);
-    const before = cardElement(counter).getBoundingClientRect();
-    await userEvent.click(cardLocator(counter).getByRole('button', { name: '固定' }));
-    // 画布坐标第 14 列、看到的是第 2 列，所以它此刻在屏幕上是第 12 列
-    await expect
-      .poll(() => cardStateOf(runtime, counter))
-      .toMatchObject({ status: 'pinned', rect: { col: 12, row: 0 } });
-    expect(cardElement(counter).getBoundingClientRect().left).toBe(before.left);
-    await userEvent.click(cardLocator(counter).getByRole('button', { name: '取消固定' }));
-    await expect
-      .poll(() => cardStateOf(runtime, counter))
-      .toMatchObject({ status: 'normal', rect: RIGHT_CARD });
-    expect(cardElement(counter).getBoundingClientRect().left).toBe(before.left);
-  });
-
-  test('点「悬浮」：卡脱离网格、画在悬浮层里，位置是它此刻占的比例；再点一下吸回格子', async () => {
-    const { runtime, note } = await renderTwoCards();
-    const before = cardElement(note).getBoundingClientRect();
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '悬浮' }));
-    await expect.poll(() => cardStateOf(runtime, note).status).toBe('floating');
-    const floatArea = page.getByLabelText('悬浮的卡片');
-    expect(floatArea.element().contains(cardElement(note))).toBe(true);
-    const floated = cardElement(note).getBoundingClientRect();
-    expect(Math.round(floated.left)).toBe(Math.round(before.left));
-    expect(Math.round(floated.width)).toBe(Math.round(before.width));
-    await expect
-      .element(cardLocator(note).getByRole('button', { name: '取消悬浮' }))
-      .toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '取消悬浮' }));
-    await expect.poll(() => cardStateOf(runtime, note).status).toBe('normal');
-    expect(cardStateOf(runtime, note)).toMatchObject({ rect: { col: 0, row: 0 } });
-  });
-
-  test('按另一个开关直接换过去：固定的卡点「悬浮」就变成悬浮，不用先取消固定', async () => {
-    const { runtime, note } = await renderTwoCards();
-    await setCardStatus(runtime, note, { status: 'pinned' });
-    await expect.poll(() => cardStateOf(runtime, note).status).toBe('pinned');
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '悬浮' }));
-    await expect.poll(() => cardStateOf(runtime, note).status).toBe('floating');
-    await expect
-      .element(cardLocator(note).getByRole('button', { name: '固定' }))
-      .toHaveAttribute('aria-pressed', 'false');
-  });
-
-  test('固定的卡和悬浮的卡都能关、都能加页签', async () => {
-    const { runtime, note, counter } = await renderTwoCards();
-    await setCardStatus(runtime, note, { status: 'pinned' });
-    await setCardStatus(runtime, counter, {
-      status: 'floating',
-      box: { left: 0.5, top: 0, width: 0.4, height: 0.4 },
-    });
-    await expect.poll(() => cardStateOf(runtime, counter).status).toBe('floating');
-    await userEvent.click(cardLocator(note).getByRole('button', { name: '新增页签' }));
-    await expect.poll(() => cardStateOf(runtime, note).tabs).toHaveLength(2);
-    await userEvent.click(cardLocator(counter).getByRole('button', { name: '关闭这张卡' }));
-    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
-  });
-});
-
 describe('窄卡的标题栏', () => {
   test('宽到都放得下时按钮全摆出来，没有「⋯」', async () => {
     const { note } = await renderTwoCards();
-    expect(headerButtonNames(note)).toEqual([
-      '联动',
-      '新增页签',
-      '固定',
-      '悬浮',
-      '放大',
-      '关闭这张卡',
-    ]);
+    expect(headerButtonNames(note)).toEqual(['联动', '新增页签', '放大', '关闭这张卡']);
   });
 
   test('窄到放不下时只留「联动」和「关闭」，别的收进「⋯」，菜单里按标题栏上的顺序列', async () => {
@@ -393,7 +304,7 @@ describe('窄卡的标题栏', () => {
     expect(headerButtonNames(cardId)).toEqual(['联动', '更多', '关闭这张卡']);
     await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
     await expect.element(page.getByRole('menu', { name: '更多' })).toBeInTheDocument();
-    expect(menuItemTexts()).toEqual(['新增页签', '固定', '悬浮', '放大']);
+    expect(menuItemTexts()).toEqual(['新增页签', '放大']);
   });
 
   test('「⋯」点一下开、再点一下关（需求 0075）', async () => {
@@ -405,18 +316,11 @@ describe('窄卡的标题栏', () => {
     await expect.element(page.getByRole('menu', { name: '更多' })).not.toBeInTheDocument();
   });
 
-  test('收进「⋯」的按钮从菜单里点照样管用：固定之后菜单里变成「取消固定」', async () => {
+  test('收进「⋯」的按钮从菜单里点照样管用：点「新增页签」加一个空白页签', async () => {
     const { runtime, cardId } = await renderOneCard(NARROW_CARD);
     await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
-    await userEvent.click(page.getByRole('menuitem', { name: '固定' }));
-    await expect.poll(() => cardStateOf(runtime, cardId).status).toBe('pinned');
-    await userEvent.click(cardLocator(cardId).getByRole('button', { name: '更多' }));
-    expect(menuItemTexts()).toEqual(['新增页签', '取消固定', '悬浮', '放大']);
-  });
-
-  test('放得下一个时先摆出最常用的「放大」', async () => {
-    const { cardId } = await renderOneCard(MEDIUM_CARD);
-    expect(headerButtonNames(cardId)).toEqual(['联动', '放大', '更多', '关闭这张卡']);
+    await userEvent.click(page.getByRole('menuitem', { name: '新增页签' }));
+    await expect.poll(() => cardStateOf(runtime, cardId).tabs).toHaveLength(2);
   });
 
   test('几个页签时页签条先拿到它要的宽度、最多标题栏的 60%，当前页签不缩，按钮只用剩下的地方（需求 0080）', async () => {
@@ -446,7 +350,6 @@ describe('窄卡的标题栏', () => {
       return firstLeft >= strip.getBoundingClientRect().right && lastRight <= header.right;
     };
     await expect.poll(buttonsFit).toBe(true);
-    expect(headerButtonNames(cardId)).toContain('更多');
   });
 
   test('页签多到放不下时页签条横着滚，当前页签总在看得见的地方', async () => {
@@ -470,14 +373,14 @@ describe('窄卡的标题栏', () => {
     strip.dispatchEvent(verticalWheel(-strip.scrollWidth));
     expect(strip.scrollLeft).toBe(0);
     expect(isTabInView(cardId, 0)).toBe(true);
-    expect(canvasViewport().scrollLeft).toBe(0);
+    expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     strip.dispatchEvent(verticalWheel(strip.scrollWidth));
     expect(isTabInView(cardId, 3)).toBe(true);
-    expect(canvasViewport().scrollLeft).toBe(0);
+    expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     const pastTheEnd = verticalWheel(TEST_GRID.colPx);
     strip.dispatchEvent(pastTheEnd);
     expect(pastTheEnd.defaultPrevented).toBe(true);
-    expect(canvasViewport().scrollLeft).toBe(0);
+    expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     // 按着 Shift 归画布（需求 0082）
     const stripBefore = strip.scrollLeft;
     strip.dispatchEvent(
@@ -488,7 +391,7 @@ describe('窄卡的标题栏', () => {
         cancelable: true,
       }),
     );
-    await expect.poll(() => canvasViewport().scrollLeft).toBe(TEST_GRID.colPx);
+    await expect.poll(() => cameraOnScreen().x).toBe(TEST_GRID.colPx);
     expect(strip.scrollLeft).toBe(stripBefore);
   });
 });
@@ -501,7 +404,9 @@ describe('焦点和快捷键', () => {
     expect(cardElement(counter).getAttribute('data-focused')).toBe('true');
     expect(cardElement(note).getAttribute('data-focused')).toBe('false');
     await expect.element(output).toHaveAttribute('data-focused', 'true');
-    await expect.element(output).toHaveAttribute('data-cols', String(RIGHT_CARD.w));
+    // 卡片占几列由像素宽度按一格多大反推（需求 0186）
+    const cols = (RIGHT_CARD.w + CARD_GAP) / TEST_GRID.colPx;
+    await expect.element(output).toHaveAttribute('data-cols', String(cols));
     await userEvent.keyboard('++-+');
     await expect.element(output).toHaveTextContent('2');
   });

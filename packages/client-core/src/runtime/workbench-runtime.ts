@@ -188,7 +188,7 @@ export class WorkbenchRuntime {
       tabOfFiber: (fiber) => this.tabFibers.get(fiber),
       canvas: (canvasId) => this.canvas(canvasId),
       tabContent: (tabId) => this.tabContent(tabId),
-      viewOf: (canvasId) => this.viewOf(canvasId),
+      viewOf: (canvasId) => this.canvasView(canvasId),
       whenTabReady: (tabId) => this.whenTabReady(tabId),
       // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
       isReadOnly: () => this.persistence.isReadOnly(),
@@ -355,7 +355,7 @@ export class WorkbenchRuntime {
       size: BLANK_CARD_SIZE,
       at: input.at,
       beside: input.beside,
-      view: this.viewOf(input.canvasId),
+      view: this.canvasView(input.canvasId),
     });
   }
 
@@ -407,7 +407,11 @@ export class WorkbenchRuntime {
     await this.context.fiber.dispose();
   }
 
-  private viewOf(canvasId: CanvasId): CanvasView {
+  /**
+   * 这张画布此刻看到的样子：界面报告过的镜头（没报告过用模型里记的）和画布区大小（没报告过用默认大小）。
+   * 新开的卡在这里面找空位，格子按它换成像素。
+   */
+  canvasView(canvasId: CanvasId): CanvasView {
     const entry = this.entries.get(canvasId);
     const camera = entry?.camera ?? entry?.model?.getState().camera ?? HOME_CAMERA;
     return canvasViewOf(camera, this.area);

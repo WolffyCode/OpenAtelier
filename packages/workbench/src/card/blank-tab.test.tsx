@@ -42,8 +42,7 @@ async function renderBlankCard(runtime?: WorkbenchRuntime): Promise<BlankCard> {
   const canvasId = activeCanvasIdOf(rendered.runtime);
   const { cardId, tabId } = await rendered.runtime.createBlankCard({
     canvasId,
-    at: { col: 0, row: 0 },
-    viewCol: 0,
+    at: { x: 12, y: 12 },
   });
   return { runtime: rendered.runtime, canvasId, cardId, tabId };
 }
@@ -138,7 +137,7 @@ describe('空白页签的宫格', () => {
     const { runtime } = await renderWorkbench();
     registerTestCards(runtime);
     const canvasId = activeCanvasIdOf(runtime);
-    const note = await placeCard(runtime, { col: 0, row: 0, w: 12, h: 8 });
+    const note = await placeCard(runtime, { x: 12, y: 12, w: 348, h: 308 });
     const blank = await runtime.addBlankTab({ canvasId, cardId: note });
     await addTabOfType(runtime, { canvasId, cardId: note, cardTypeId: testCounter.cardType.id });
     await userEvent.click(cardLocator(note).getByRole('tab').nth(1));
@@ -184,9 +183,9 @@ describe('空白页签的宫格', () => {
     const { runtime, cardId } = await renderBlankCard();
     const names = [...FULL_NAMES, LONG_NAME];
     names.forEach((title, index) => runtime.cardTypes.register(namedCardType(title, index)));
-    await activeCanvasOf(runtime).dispatch('resizeCard', {
+    await activeCanvasOf(runtime).dispatch('moveCard', {
       cardId,
-      rect: { col: 0, row: 0, w: 24, h: 8 },
+      rect: { x: 12, y: 12, w: 708, h: 308 },
     });
     await expect.poll(() => tileNames(cardId)).toEqual(expect.arrayContaining(names));
     const tiles = gridOf(cardId).getByRole('button').elements();
@@ -250,9 +249,9 @@ describe('空白页签的宫格', () => {
     }
     expect(getComputedStyle(scroller).overflowY).toBe('auto');
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
-    await activeCanvasOf(runtime).dispatch('resizeCard', {
+    await activeCanvasOf(runtime).dispatch('moveCard', {
       cardId,
-      rect: { col: 0, row: 0, w: 24, h: 8 },
+      rect: { x: 12, y: 12, w: 708, h: 308 },
     });
     await expect.poll(() => new Set(tileTops(cardId)).size).toBe(1);
     const tiles = gridOf(cardId).getByRole('button').elements();
@@ -308,7 +307,7 @@ describe('空白页签的宫格', () => {
   test('空白页签没有模型；关掉它不用确认', async () => {
     const { runtime } = await renderWorkbench();
     const canvasId = activeCanvasIdOf(runtime);
-    const note = await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
+    const note = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
     const blank = await runtime.addBlankTab({ canvasId, cardId: note });
     expect(runtime.tabContent(blank.tabId)).toBeUndefined();
     await userEvent.click(cardLocator(note).getByRole('button', { name: '关闭页签「新页签」' }));

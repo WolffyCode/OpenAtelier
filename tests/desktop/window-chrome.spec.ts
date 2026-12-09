@@ -143,7 +143,7 @@ test('没有系统标题栏：页面铺满整个窗口，红绿灯浮在顶栏�
   expect(frame.trafficLights).toEqual(TRAFFIC_LIGHTS);
 
   await window.evaluate(
-    ([cardType]) => globalThis.openatelierTest?.createCard(cardType, { col: 0, row: 0 }),
+    ([cardType]) => globalThis.openatelierTest?.createCard(cardType, { x: 12, y: 12 }),
     [NOTE_CARD] as const,
   );
   // 平台给的标题栏区域：红绿灯右边那一截，高 40（浮层不显示时是空的）；红绿灯占着它左边那块
@@ -173,7 +173,7 @@ test('顶上那一整条能拖动窗口，伸进去的提示条、菜单和缩�
   await window.evaluate(
     ([cardType, times]) => {
       globalThis.openatelierTest?.storage.failWrites('quota', times);
-      return globalThis.openatelierTest?.createCard(cardType, { col: 0, row: 0 });
+      return globalThis.openatelierTest?.createCard(cardType, { x: 12, y: 12 });
     },
     [NOTE_CARD, ALWAYS] as const,
   );

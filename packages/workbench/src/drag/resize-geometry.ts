@@ -1,8 +1,6 @@
-import type { ResizeEdge } from '@openatelier/client-core';
-import type { PixelRect } from '../canvas/grid-geometry.ts';
+import type { ResizeEdge, WorldRect } from '@openatelier/client-core';
 
-// 缩放的纯几何：拖动中按像素算，所以卡片的边跟着指针走、不是一格一格跳。
-// 单位由调用方定：占网格的卡传像素，悬浮的卡也传像素，只有能伸到的范围不一样。
+// 缩放的纯几何：拖动中按世界坐标算，卡片的边跟着指针走（需求 0186）。
 
 /** 一块矩形的四条边。 */
 export interface EdgeBox {
@@ -18,7 +16,7 @@ export interface BoxSize {
   readonly height: number;
 }
 
-/** 缩放能到哪：四条边最远伸到 `bounds`，再小不小于 `minimum`。 */
+/** 缩放能到哪：四条边最远伸到 `bounds`（无限画布上不限，给无穷），再小不小于 `minimum`。 */
 export interface ResizeLimits {
   readonly bounds: EdgeBox;
   readonly minimum: BoxSize;
@@ -122,24 +120,20 @@ function cornerEdges({ origin, edge, pointer, limits }: ResizeStep): EdgeBox {
 
 /**
  * 缩放一步的结果：拖四条边只沿那条边伸缩，拖四个角按原来的长宽比整体放大缩小。
- * 两种都停在 `bounds`（邻居、画布边）上，也不会缩得比 `minimum` 还小。
+ * 两种都停在 `bounds` 上，也不会缩得比 `minimum` 还小。
  */
 export function resizedEdges(step: ResizeStep): EdgeBox {
   const isCornerDragged = step.edge.length > 1;
   return isCornerDragged ? cornerEdges(step) : sideEdges(step);
 }
 
-/** 像素矩形的四条边。 */
-export function edgesOfPixels(pixels: PixelRect): EdgeBox {
-  return {
-    left: pixels.left,
-    top: pixels.top,
-    right: pixels.left + pixels.width,
-    bottom: pixels.top + pixels.height,
-  };
+/** 矩形的四条边。 */
+export function edgesOfRect(rect: WorldRect): EdgeBox {
+  return { left: rect.x, top: rect.y, right: rect.x + rect.w, bottom: rect.y + rect.h };
 }
 
-/** 四条边换回像素矩形。 */
-export function pixelsOfEdges(box: EdgeBox): PixelRect {
-  return { left: box.left, top: box.top, ...sizeOf(box) };
+/** 四条边换回矩形。 */
+export function rectOfEdges(box: EdgeBox): WorldRect {
+  const size = sizeOf(box);
+  return { x: box.left, y: box.top, w: size.width, h: size.height };
 }

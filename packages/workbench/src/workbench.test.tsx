@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { CARD_GAP, GRID_PAD } from './canvas/grid-geometry.ts';
+import { CARD_GAP } from '@openatelier/client-core';
 import { firstCanvasOf } from './rail/first-canvas.ts';
 import { CANVAS_ICONS } from './rail/canvas-icons.ts';
 import {
@@ -13,7 +13,6 @@ import {
   TEST_GRID,
 } from './testing.tsx';
 
-const BOTH_SIDES = 2;
 const HALF = 2;
 // One Dark Pro Flat 的外框 #21252b 和卡片 #282c34；画布区比外框深一档 #1b1e23，内边线 #2a2e36
 const FRAME_RGB = 'rgb(33, 37, 43)';
@@ -35,7 +34,7 @@ const ICON_VIEWBOX = 24;
 const LARGE_STROKE_PX = 1.5;
 const STROKE_PX = 1.25;
 const TITLE_MAX_PX = 280;
-const FULL_HEIGHT_CARD = { col: 0, row: 0, w: 8, h: 16 };
+const FULL_HEIGHT_CARD = { x: 12, y: 12, w: 228, h: 628 };
 
 function canvasArea(): Element {
   return page.getByRole('region', { name: '画布' }).element();
@@ -119,7 +118,7 @@ describe('整个工作台', () => {
 
   test('卡片的底色是 One Dark Pro Flat 的 #282c34，比外框 #21252b 亮；边框 #2f333b 在深色画布区上看得清', async () => {
     const { runtime, container } = await renderWorkbench();
-    const cardId = await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
+    const cardId = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
     const cardInner = cardElement(cardId).firstElementChild;
     if (!(cardInner instanceof HTMLElement)) {
       throw new Error('卡片没有内层');
@@ -172,7 +171,7 @@ describe('整个工作台', () => {
 
   test('图标的线宽按屏幕像素算：窄条的 20 像素图标 1.5，卡片标题栏的小图标 1.25', async () => {
     const { runtime } = await renderWorkbench();
-    const cardId = await placeCard(runtime, { col: 0, row: 0, w: 8, h: 8 });
+    const cardId = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
     const railIcon = page.getByRole('button', { name: '画布 1' }).element().querySelector('svg');
     const cardIcon = cardElement(cardId).querySelector('[data-card-header] svg');
     if (railIcon === null || cardIcon === null) {
@@ -224,11 +223,11 @@ describe('整个工作台', () => {
     );
   });
 
-  test('画布区按一屏 32 列、16 行分格：测试窗口里一列 30 像素、一行 40 像素', async () => {
+  test('画布区一屏是 32 列、16 行：测试窗口里一列 30 像素、一行 40 像素，插件给的格子按它换成像素', async () => {
     await renderWorkbench();
     const areaBox = canvasArea().getBoundingClientRect();
-    expect((areaBox.width - BOTH_SIDES * GRID_PAD) / 32).toBe(TEST_GRID.colPx);
-    expect((areaBox.height - BOTH_SIDES * GRID_PAD) / 16).toBe(TEST_GRID.rowPx);
+    expect((areaBox.width - CARD_GAP) / 32).toBe(TEST_GRID.colPx);
+    expect((areaBox.height - CARD_GAP) / 16).toBe(TEST_GRID.rowPx);
   });
 
   test('顶栏 40 像素高、横跨整个窗口、整条拖动窗口；里面只有当前画布的图标和名字', async () => {
@@ -281,7 +280,7 @@ describe('整个工作台', () => {
       .toMatchTextContent('This canvas is empty. Right-click to add a card.');
     await expect
       .element(page.getByRole('contentinfo', { name: 'Status bar' }))
-      .toMatchTextContent(/Columns 1–32Cards: 0$/);
+      .toMatchTextContent(/^Zoom 100%Cards: 0$/);
   });
 
   test('删掉最后一张画布：顶栏和状态栏空着，画布区还是那块圆角区域，写着「还没有画布」和「新建画布」；点它建「画布 1」并切过去', async () => {

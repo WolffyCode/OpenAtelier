@@ -35,8 +35,8 @@ const TEXT = 'openatelier.test/text';
 const WEB = 'openatelier.test/web';
 const VIDEO = 'openatelier.test/video';
 const PLAIN = { platform: 'web' } as const;
-const LINKS_RECT = { col: 0, row: 0, w: 6, h: 8 };
-const NOTE_RECT = { col: 20, row: 0, w: 6, h: 6 };
+const LINKS_RECT = { x: 12, y: 12, w: 168, h: 308 };
+const NOTE_RECT = { x: 612, y: 12, w: 168, h: 228 };
 
 const linksModel = defineModel({
   type: 'openatelier.test/links',
@@ -220,6 +220,9 @@ function countOf(selector: string): number {
   return document.querySelectorAll(selector).length;
 }
 
+// 远到画不出来（只画眼前和四周外扩 1/4 屏的卡）
+const FAR_AWAY_X = 5000;
+
 describe('联动面板', () => {
   test('「联动」按钮开整张卡的面板：顶上写是哪张卡，每种功能四选一、标出出厂默认；改了出「恢复默认」、按钮有小点；Esc 关、焦点回到按钮', async () => {
     const { runtime, links, linksTab } = await renderLinks();
@@ -335,7 +338,7 @@ describe('联动面板', () => {
     const canvas = activeCanvasOf(runtime);
     const picked = { [TEXT]: { target: 'existing', cardId: note } } as const;
     await canvas.dispatch('setJumpRules', { rules: { [linksTab]: picked } });
-    await canvas.dispatch('closeCard', { cardId: note, viewCol: 0 });
+    await canvas.dispatch('closeCard', { cardId: note });
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
     const textRule = () => contentTab(runtime, linksTab)?.jump?.[TEXT];
     await expect.poll(() => textRule()).toMatchObject({ target: 'bound', autoChanged: true });
@@ -363,7 +366,7 @@ describe('联动面板', () => {
     const canvas = activeCanvasOf(runtime);
     const picked = { [TEXT]: { target: 'existing', cardId: note } } as const;
     await canvas.dispatch('setJumpRules', { rules: { [linksTab]: picked } });
-    await canvas.dispatch('closeCard', { cardId: note, viewCol: 0 });
+    await canvas.dispatch('closeCard', { cardId: note });
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
     const ruleOfKind = (kind: string) => contentTab(runtime, linksTab)?.jump?.[kind];
     await expect.poll(() => ruleOfKind(TEXT)).toMatchObject({ target: 'bound', autoChanged: true });
@@ -557,10 +560,9 @@ describe('打开以后', () => {
       throw new Error('没有开出联动的卡');
     }
     const boundCard = cardStateOf(runtime, bound);
-    const size = boundCard.status === 'floating' ? { w: 6, h: 6 } : boundCard.rect;
     await activeCanvasOf(runtime).dispatch('moveCard', {
       cardId: bound,
-      rect: { col: 80, row: 0, w: size.w, h: size.h },
+      rect: { ...boundCard.rect, x: FAR_AWAY_X },
     });
     await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).toBeNull();
     await cardLocator(links).getByRole('button', { name: '联动', exact: true }).hover();
@@ -581,10 +583,9 @@ describe('打开以后', () => {
       .poll(() => document.querySelectorAll('[class*="cardFlash"]').length, { timeout: 4000 })
       .toBe(0);
     const boundCard = cardStateOf(runtime, bound);
-    const size = boundCard.status === 'floating' ? { w: 6, h: 6 } : boundCard.rect;
     await activeCanvasOf(runtime).dispatch('moveCard', {
       cardId: bound,
-      rect: { col: 80, row: 0, w: size.w, h: size.h },
+      rect: { ...boundCard.rect, x: FAR_AWAY_X },
     });
     await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).toBeNull();
     const content = runtime.tabContent(linksTab);

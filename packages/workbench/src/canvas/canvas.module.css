@@ -1,33 +1,28 @@
+/* 画布区（需求 0186）：本身不滚动，镜头靠世界层的 transform 平移缩放；拖空白处、中键是平移 */
 .area {
   position: relative;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  touch-action: none;
+  cursor: default;
 }
-.viewport {
+.area[data-panning='true'] {
+  cursor: grabbing;
+}
+/* 世界层：卡片按世界坐标摆在里面，整层按镜头 translate + scale，原点在左上角 */
+.world {
   position: absolute;
-  inset: 0;
-  z-index: 10;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
 }
-.viewport::-webkit-scrollbar {
-  display: none;
-}
-.viewport[data-maximized='true'] {
-  overflow: hidden;
-}
-.canvas {
-  position: relative;
-  height: 100%;
-  min-width: 100%;
-}
-/* 网格点：间距半格，只在拖动、缩放时浮现。点本身由 radial-gradient 画，位置在 GridDots 里算 */
+/* 网格点：跟着镜头走，平时很淡，拖动、改大小时亮一点，表示「在摆东西」（设计第 3.7 节）。位置、间距由 GridDots 跟着镜头写 */
 .gridDots {
   position: absolute;
   inset: 0;
-  z-index: 0;
   pointer-events: none;
   opacity: 0;
   background-image: radial-gradient(circle, var(--oa-wash-4) 1px, transparent 1.5px);
@@ -36,29 +31,6 @@
 .gridDots[data-visible='true'] {
   opacity: 1;
   transition-duration: 0.08s;
-}
-/* 固定卡那一层铺满画布区、不随滚动移动；悬浮卡那一层再压在它上面 */
-.pins,
-.floats {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.pins {
-  z-index: 20;
-}
-.floats {
-  z-index: 30;
-}
-.pins > *,
-.floats > * {
-  pointer-events: auto;
-}
-/* 放大的卡要盖住所有人：它在哪一层，就把那一层整个抬到最上面 */
-.viewport[data-raised='true'],
-.pins[data-raised='true'],
-.floats[data-raised='true'] {
-  z-index: 40;
 }
 .emptyHint {
   position: absolute;
@@ -91,22 +63,13 @@
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-base);
 }
+/* 页签拖到空处变成新卡时的落点：虚线框就是新卡会在的地方 */
 .preview {
   position: absolute;
-  z-index: 42;
   border: 2px dashed var(--oa-accent-bright);
   background: color-mix(in srgb, var(--oa-accent-bright) 13%, transparent);
   border-radius: 9px;
   pointer-events: none;
-  transition:
-    left 0.09s var(--oa-ease),
-    top 0.09s var(--oa-ease),
-    width 0.09s var(--oa-ease),
-    height 0.09s var(--oa-ease);
-}
-.preview[data-blocked='true'] {
-  border-color: var(--oa-danger);
-  background: color-mix(in srgb, var(--oa-danger) 13%, transparent);
 }
 .ghost {
   position: fixed;
@@ -125,7 +88,7 @@
   color: var(--oa-fg);
   transform: translate(12px, 12px);
 }
-/* 状态栏（需求 0012）：只有右边那几样，离窗口一个外框间距，跟画布区右边对齐；窄了收掉列号。左边不放东西（需求 0024） */
+/* 状态栏（需求 0012、0186）：只有右边那几样：缩放比例、卡数、叠着几张，离窗口一个外框间距。左边不放东西（需求 0024） */
 .status {
   display: flex;
   align-items: center;
@@ -136,133 +99,4 @@
   color: var(--oa-fg-muted);
   font-size: var(--oa-text-sm);
   font-variant-numeric: tabular-nums;
-  container-type: inline-size;
-}
-@container (max-width: 560px) {
-  .columnRange {
-    display: none;
-  }
-}
-.minimap {
-  position: relative;
-  flex: none;
-  width: 180px;
-  height: 18px;
-  border-radius: 5px;
-  background: var(--oa-shade);
-  box-shadow: inset 0 0 0 1px var(--oa-wash-2);
-  cursor: pointer;
-  overflow: hidden;
-  touch-action: none;
-}
-/* 每张卡按它的颜色画（需求 0013），半透明；选中的那张不透明、带一圈白边，滚远了也知道它在哪 */
-.minimapBlock {
-  position: absolute;
-  border-radius: 2px;
-  opacity: 0.72;
-}
-.minimapBlock[data-focused='true'] {
-  opacity: 1;
-  z-index: 1;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-fg) 85%, transparent);
-}
-/* 这一屏的范围：一块亮的玻璃框，不用绿色，绿色只留给要你注意的东西 */
-.minimapFrame {
-  position: absolute;
-  z-index: 2;
-  top: 1px;
-  bottom: 1px;
-  border-radius: 4px;
-  background: var(--oa-wash-2);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 55%, transparent);
-  pointer-events: none;
-}
-.minimap:hover .minimapFrame {
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--oa-fg) 85%, transparent);
-}
-/* 缝里的锚点（需求 0013）：每道缝一个小短线，正对着的那道亮成一整条。短线压在卡上面、拖着的卡（40）下面；
-   亮的那条压在拖着的卡上面，不会被它挡住（需求 0014）。外层不设 z-index，两者才能分别排在拖着的卡上下 */
-.anchors {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.anchorTick {
-  position: absolute;
-  z-index: 39;
-  width: 3px;
-  height: 18px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--oa-fg) 22%, transparent);
-  transform: translate(-50%, -50%);
-  transition: opacity 0.15s var(--oa-ease);
-}
-.anchorTick[data-vertical='false'] {
-  width: 28px;
-  height: 3px;
-}
-.anchors[data-dim='true'] .anchorTick {
-  opacity: 0;
-}
-.anchorBar {
-  position: absolute;
-  z-index: 41;
-  width: 4px;
-  border-radius: 3px;
-  background: var(--oa-accent-bright);
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--oa-accent-bright) 18%, transparent),
-    0 0 14px color-mix(in srgb, var(--oa-accent-bright) 55%, transparent);
-  transform: translate(-50%, -50%);
-}
-.anchorBar[data-vertical='false'] {
-  height: 4px;
-}
-/* 合并的提示：浮在指针上方、压在拖着的卡上面，圈在 0.35 秒里走满（跟 drag/merge-dwell.ts 一样长） */
-.mergeBadge {
-  position: fixed;
-  z-index: 510;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 8px;
-  border-radius: 999px;
-  background: var(--oa-popover);
-  border: 1px solid var(--oa-border);
-  box-shadow: var(--oa-shadow-pop);
-  font-size: var(--oa-text-base);
-  white-space: nowrap;
-  color: var(--oa-fg-muted);
-  pointer-events: none;
-  transform: translate(-50%, calc(-100% - 14px));
-}
-.mergeBadge[data-merge-badge='ready'] {
-  color: var(--oa-fg);
-  border-color: color-mix(in srgb, var(--oa-accent-bright) 40%, var(--oa-border));
-}
-.mergeRing {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  transform: rotate(-90deg);
-  fill: none;
-  stroke-width: 2.5;
-}
-.mergeRingTrack {
-  stroke: var(--oa-border-strong);
-}
-.mergeRingFill {
-  stroke: var(--oa-accent-bright);
-  stroke-dasharray: 44;
-  stroke-dashoffset: 44;
-  animation: mergeRing 0.35s linear forwards;
-}
-.mergeBadge[data-merge-badge='ready'] .mergeRingFill {
-  animation: none;
-  stroke-dashoffset: 0;
-}
-@keyframes mergeRing {
-  to {
-    stroke-dashoffset: 0;
-  }
 }
