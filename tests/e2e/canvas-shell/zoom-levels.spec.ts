@@ -17,12 +17,12 @@ test.describe('画布：缩放三档（需求 0189）', () => {
       await page.keyboard.press('Meta+Minus');
       await expect.poll(zoomOf).toBeCloseTo(expected, 4);
     }
-    await expect(page.locator('[data-zoom-level]')).toHaveText('缩放 10%');
+    await expect(page.locator('[data-zoom-level]')).toHaveText('10%');
     await page.keyboard.press('Meta+Equal');
     await expect.poll(zoomOf).toBeCloseTo(0.25, 4);
     await page.keyboard.press('Meta+0');
     await expect.poll(zoomOf).toBeCloseTo(1, 4);
-    await expect(page.locator('[data-zoom-level]')).toHaveText('缩放 100%');
+    await expect(page.locator('[data-zoom-level]')).toHaveText('100%');
   });
 
   test('点缩放比例出菜单：点「缩小」缩一档', async ({ page }) => {

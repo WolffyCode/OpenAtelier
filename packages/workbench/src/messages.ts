@@ -25,7 +25,6 @@ export const messages = defineMessages({
     stackedCount: '{n} 张叠着',
     stackedSuffix: '张叠着',
     zoomLevel: '{percent}%',
-    islandZoomTitle: '缩放比例',
     island: '浮岛',
     islandGrip: '拖动挪位置，松手贴到最近的边；双击回右下角',
     islandDot: '浮层藏起来了：点一下或按 ⌘\\ 回来',
@@ -208,7 +207,6 @@ export const messages = defineMessages({
     stackedCount: '{n} stacked',
     stackedSuffix: 'stacked',
     zoomLevel: '{percent}%',
-    islandZoomTitle: 'Zoom',
     island: 'Island',
     islandGrip:
       'Drag to move, release to snap to the nearest edge; double-click to return to the bottom right',

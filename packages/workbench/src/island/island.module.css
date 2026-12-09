@@ -147,6 +147,7 @@
   border-radius: 6px;
   background: none;
   color: inherit;
+  font: inherit;
   font-size: var(--oa-text-sm);
 }
 button.item {

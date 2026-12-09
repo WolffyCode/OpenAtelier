@@ -300,7 +300,7 @@ export function CanvasView(props: {
       <DragStoreContext value={dragStore}>
         <LinkStoreContext value={linkStore}>
           <CanvasArea className={props.areaClassName} state={state} />
-          <CanvasIslandControls state={state} camera={environment.camera} />
+          <CanvasIslandControls state={state} />
         </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>
