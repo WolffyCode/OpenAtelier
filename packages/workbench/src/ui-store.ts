@@ -84,6 +84,8 @@ export interface EdgeBeacon {
   readonly canvasId: CanvasId;
   readonly cardId: CardId;
   readonly tabId: TabId;
+  /** 开在一张新卡里（写「新开了」）；投进已有的卡（选择已有、调顺序）写「打开了」。 */
+  readonly isNewCard: boolean;
   readonly shownAt: number | null;
 }
 

@@ -61,9 +61,10 @@ function beaconPlacementOf(
 function BeaconPill(props: {
   readonly card: CardState;
   readonly tab: TabState;
+  readonly isNewCard: boolean;
   readonly register: (cardId: CardId, element: HTMLButtonElement | null) => void;
 }): ReactNode {
-  const { card, tab, register } = props;
+  const { card, tab, isNewCard, register } = props;
   const text = useText(messages);
   const environment = useCanvasEnvironment();
   const removeBeacon = useUi((state) => state.removeBeacon);
@@ -84,15 +85,18 @@ function BeaconPill(props: {
         <Icon name={ARROW_ICON} size={ARROW_SIZE} />
       </span>
       <Icon name={display.icon} size={TAB_ICON_SIZE} />
-      <span>{formatMessage(text.edgeBeacon, { title })}</span>
+      <span>
+        {formatMessage(isNewCard ? text.edgeBeaconNewCard : text.edgeBeaconExistingCard, { title })}
+      </span>
     </button>
   );
 }
 
-/** 画着的一个胶囊：哪张卡、写哪个页签。 */
+/** 画着的一个胶囊：哪张卡、写哪个页签、是不是开在新卡里。 */
 interface ShownBeacon {
   readonly card: CardState;
   readonly tab: TabState;
+  readonly isNewCard: boolean;
 }
 
 /** 胶囊跟着镜头挪、目标卡露出来一大半就撤掉：镜头一变就算一遍、直接改 DOM。 */
@@ -126,17 +130,20 @@ function useBeaconPlacement(
   }, [shown, elementsRef, environment, removeBeacon]);
 }
 
-/** 这张画布的胶囊画出来那一刻起算，每个最多留 {@link BEACON_LIFETIME_MS}。 */
-function useBeaconLifetime(beacons: readonly EdgeBeacon[]): void {
+/**
+ * 这张画布的胶囊画出来那一刻起算，每个最多留 {@link BEACON_LIFETIME_MS}。`isHidden`（⌘\ 把浮岛收成了圆点）时胶囊不画，
+ * 就先不记「画出来了」，14 秒不在用户看不见的时候开始算；开着设置时整个画布视图不在，同样不记。
+ */
+function useBeaconLifetime(beacons: readonly EdgeBeacon[], isHidden: boolean): void {
   const { canvasId } = useCanvasEnvironment();
   const markBeaconsShown = useUi((state) => state.markBeaconsShown);
   const removeBeacon = useUi((state) => state.removeBeacon);
   const hasUnshown = beacons.some((beacon) => beacon.shownAt === null);
   useEffect(() => {
-    if (hasUnshown) {
+    if (hasUnshown && !isHidden) {
       markBeaconsShown(canvasId, performance.now());
     }
-  }, [hasUnshown, canvasId, markBeaconsShown]);
+  }, [hasUnshown, isHidden, canvasId, markBeaconsShown]);
   useEffect(() => {
     const timers = beacons.flatMap(({ cardId, shownAt }) =>
       shownAt === null
@@ -162,7 +169,9 @@ function shownBeaconsOf(
     const tab =
       card?.tabs.find((each) => each.id === beacon.tabId) ??
       card?.tabs.find((each) => each.id === card.activeTabId);
-    return card === undefined || tab === undefined ? [] : [{ card, tab }];
+    return card === undefined || tab === undefined
+      ? []
+      : [{ card, tab, isNewCard: beacon.isNewCard }];
   });
 }
 
@@ -186,7 +195,7 @@ export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
     [beacons, props.state.cards],
   );
   useBeaconPlacement(shown, elementsRef);
-  useBeaconLifetime(beacons);
+  useBeaconLifetime(beacons, isHiddenWithIsland);
   if (shown.length === 0 || isHiddenWithIsland) {
     return null;
   }
@@ -200,8 +209,8 @@ export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
   };
   return (
     <div className={styles.beacons}>
-      {shown.slice(0, MAX_BEACONS).map(({ card, tab }) => (
-        <BeaconPill key={card.id} card={card} tab={tab} register={register} />
+      {shown.slice(0, MAX_BEACONS).map(({ card, tab, isNewCard }) => (
+        <BeaconPill key={card.id} card={card} tab={tab} isNewCard={isNewCard} register={register} />
       ))}
       {hiddenCount > 0 ? (
         <span className={styles.beaconMore}>

@@ -237,6 +237,15 @@ function arrowTipOf(lineSelector: string): { x: number; y: number } {
   return { x: Number(match[1]), y: Number(match[2]) };
 }
 
+/** 等 `count` 帧（假了 setTimeout 时 expect.poll 等不了）。 */
+async function nextFrames(count: number): Promise<void> {
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+}
+
+const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
+
 function countOf(selector: string): number {
   return document.querySelectorAll(selector).length;
 }
@@ -794,6 +803,60 @@ describe('打开以后', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test('后台投进一张已有的卡（选择已有）：胶囊写「打开了」，不写「新开了」（需求 0190 复审建议）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const note = await placeCard(runtime, NOTE_RECT);
+    const canvas = activeCanvasOf(runtime);
+    const picked = { [TEXT]: { target: 'existing', cardId: note } } as const;
+    await canvas.dispatch('setJumpRules', { rules: { [linksTab]: picked } });
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await canvas.dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    await expect.element(page.getByRole('button', { name: /打开了「a\.md」/u })).toBeVisible();
+    expect(page.getByRole('button', { name: /新开了/u }).elements()).toHaveLength(0);
+  });
+
+  test('浮岛收成圆点时来的胶囊：先不算 14 秒，展开以后才画出来、才开始算（需求 0190 复审建议）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+      await nextFrames(10);
+      expect(isBeaconShown()).toBe(false);
+      vi.advanceTimersByTime(15_000);
+      await nextFrames(2);
+    } finally {
+      vi.useRealTimers();
+    }
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.poll(isBeaconShown).toBe(true);
+  });
+
+  test('开着设置时来的胶囊：设置盖着时先不算 14 秒，关上设置才画出来（需求 0190 复审建议）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    runtime.settings.toggle();
+    await expect.element(page.getByRole('region', { name: '设置' })).toBeVisible();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+      await nextFrames(10);
+      vi.advanceTimersByTime(15_000);
+      await nextFrames(2);
+    } finally {
+      vi.useRealTimers();
+    }
+    runtime.settings.toggle();
+    await expect.poll(isBeaconShown).toBe(true);
   });
 
   test('用户亲手点开的、新卡不在眼前：镜头飞过去，不出胶囊（需求 0190）', async () => {
