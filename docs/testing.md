@@ -82,16 +82,16 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 - **测试凭据。** host 启动时设了 `OPENATELIER_TEST_CREDENTIAL_FILE` 就签一份窗口凭据写进那个文件，`startHostProcess` 读出来交给测试。浏览器页面的配对是以后的需求；正式包里去掉这段代码随打包一起做。
 - **不靠重试过关。** 测试不自动重试。只有单独跑才过、或者重试才过的测试，是测试本身有问题，要修。
 - **端到端先等到状态再操作、再量。** 不写固定等待，等界面或模型到了要的状态再做下一步；机器忙时一切都变慢，按时间猜的写法就时过时挂：
-  - 读卡框、抓取点、页签的位置都经 `WorkbenchPage` 的帮手，它们先等元素和它所在的卡的过渡播完；`expectCardAt` 等卡停在格子上，差一点、还在滑不算到。摆卡、加页签的帮手还等页签的内容建好，页签条的宽度这时才定下来。
-  - **不让 Playwright 替用户滚动。** 点、悬停、拖（`click`、`dblclick`、`hover`、`tap`、`check`、`uncheck`、`setChecked`、`dragTo`、`dragAndDrop`）一律带 `WITHOUT_SCROLLING`，点的是卡片里的东西还是菜单、确认框都一样。元素没停稳或被挡住时，Playwright 会重试，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把画布视口滚走，后面按格子算的屏幕位置就全错了。实测过一次：双击缩放把手重试了 3 次，画布滚到 301 像素后停在 22 像素，「伸到这一屏的右边」多出一列。
-  - `fill`、`press`、`focus` 这类会聚焦的操作没有这个选项，它们调的 `focus()` 会把没整个露出来的元素滚进视野。改用 `WorkbenchPage` 的 `fillWithoutScrolling`、`focusWithoutScrolling`，按键用 `page.keyboard`。按坐标操作鼠标不会滚。真要滚画布，显式调 `scrollTo`。〔门禁：`openatelier/e2e-no-auto-scroll`，管 `tests/e2e`、`tests/desktop` 和插件的 `e2e/`。它按方法名查：在 `evaluate` 里直接调 DOM 的 `click()` 也会被拦，改用 `dispatchEvent`；DOM 的 `focus()` 要带 `{ preventScroll: true }`〕
+  - 读卡框、抓取点、页签的位置都经 `WorkbenchPage` 的帮手，它们先等元素和它所在的卡的过渡播完；`expectCardAt` 等卡停在世界里的那一块上（按界面上的镜头换算），差一点、还在滑不算到。摆卡、加页签的帮手还等页签的内容建好，页签条的宽度这时才定下来。
+  - **不让 Playwright 替用户滚动。** 点、悬停、拖（`click`、`dblclick`、`hover`、`tap`、`check`、`uncheck`、`setChecked`、`dragTo`、`dragAndDrop`）一律带 `WITHOUT_SCROLLING`，点的是卡片里的东西还是菜单、确认框都一样。元素没停稳或被挡住时，Playwright 会重试，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把卡里能滚的地方滚走，后面按位置算的屏幕坐标就全错了。
+  - `fill`、`press`、`focus` 这类会聚焦的操作没有这个选项，它们调的 `focus()` 会把没整个露出来的元素滚进视野。改用 `WorkbenchPage` 的 `fillWithoutScrolling`、`focusWithoutScrolling`，按键用 `page.keyboard`。按坐标操作鼠标不会滚。要挪镜头，显式调 `setCamera`。〔门禁：`openatelier/e2e-no-auto-scroll`，管 `tests/e2e`、`tests/desktop` 和插件的 `e2e/`。它按方法名查：在 `evaluate` 里直接调 DOM 的 `click()` 也会被拦，改用 `dispatchEvent`；DOM 的 `focus()` 要带 `{ preventScroll: true }`〕
   - **按坐标操作鼠标走 `workbench.mouse`，不直接用 `page.mouse`。** `page.mouse` 在 WebKit 里不等页面处理完就返回，按下和后面几步移动不到 2 毫秒就全发出去；页面没收到其中哪一下，测试也不知道，要到后面的断言才挂，报的是「拖动没开始」这类看不出原因的错。`workbench.mouse`（`synced-mouse.ts`）用法跟 `page.mouse` 一样，但每发一个事件都等页面在 window 上真的收到了（位置差一个像素以内）再发下一个，没收到就当场报错，附上最近收到的指针事件。量帧率的 `performance.spec.ts` 要的就是连续不停的指针流，不走它。〔门禁：`openatelier/e2e-synced-pointer`，查名字叫 `page` 的对象上的 `.mouse`；页面变量起了别的名字就查不到〕
   - **负载尖峰时 WebKit 收不到鼠标输入：唯一准重跑一次的失败。** 0007 排查时（2026-12-04）全量端到端跑 10 遍：换同步鼠标之前挂了 4 次，都是「拖动没开始」；换了以后挂了 2 次，报错是「页面一直没收到这次 pointermove」，其中一页从打开起一个指针事件都没收到，而测试往页面里跑的脚本照常执行。每次都在 WebKit，都挤在同一个几十秒的整机负载尖峰里，分在不同的 worker。也就是说 WebKit 有时整整 5 秒以上不把鼠标输入送进页面，跟用例的写法无关，改用例绕不过去。
     对这一种、也只对这一种，`pnpm test:e2e`（`scripts/e2e.ts`）单独把那一条重跑一次：重跑过了算过，再挂就算挂。怎么认：`workbench.mouse` 等不到时会在用例上打一条结构化标注（类型 `openatelier:pointer-stall`，带着这次发出之后、以及从打开起各收到过几个指针事件），判定看标注、不看报错文字（`scripts/lib/pointer-stall.ts`）；**只有「这次发出之后一个指针事件都没进来」才算**，跟之前收到过多少无关——停摆常常发生在一次拖动的中途，前半段的事件都在记录里、后半段整段进不来（实测 2026-12-04）。等待期间收到过事件，说明输入是通的、只是没对上（位置不对、被别的元素截走），那是真问题，不重跑。别的任何失败一概不重跑，同一条也不会重跑第二次；同一轮里还有别的原因挂的用例，整体照样算挂。每次重跑都会在输出里写明是哪一条、第几次、当时的负载，`check:all` 的日志里也看得到。
   - **WebKit 偶尔把一次移动的横坐标交错：`workbench.mouse` 原样重发这一步，不重跑整条。** 2026-12-07 一晚上的合并后检查几乎每次都冒一两条：发 pointermove(366, 180)，页面收到 (429, 179)；纵坐标对（差一个像素以内），横坐标偏几十到上千像素，每次偏的量都不一样，单独重跑都过（需求 0097）。`workbench.mouse` 等一次移动时，页面收到的就是这一步、纵坐标对、横坐标不对，就原样再发这一步，最多 3 次，每次在用例上打一条标注（类型 `openatelier:pointer-shifted`，带发的、收到的坐标和窗口的横向位置），输出里同时打一行「指针坐标被交错，已原样重发」（`scripts/e2e-pointer-shift-reporter.ts`），用例过了也看得到；3 次都没对上照旧算挂，报错写「横坐标对不上」。这不算「靠重试过关」：指针记录挂在 window 的捕获阶段，记的是浏览器交进页面的原始坐标，应用代码改不了它，对不上只能是浏览器交错的，不会盖住产品的毛病；拖动按最后一个指针位置算，重发对的那一步以后跟没出错一样。按下、松手不比坐标，不重发。整条用例的重跑仍然只有上面那一种（这次发出之后一个指针事件都没进来），这一种挂了不重跑。报错里都写着这一页收到过的窗口横向位置（`screenX − clientX`），平时一直是同一个数（无头 WebKit 是 -10000），变了就是窗口被系统挪过。
-  - 结果取决于「这一屏」的用例（伸到这一屏的边、在这一屏里找空位），在那一步之前用 `settledScrollLeft()` 核对画布停在预期的位置，免得错在别处、报在这里。
-  - 等画布停止滚动用 `settledScrollLeft()`。核对「停留多久才开始」这类时长时让页面自己记时刻（`recordEdgeScroll()`），不在测试进程里掐表：浏览器和测试进程之间一来一回就能耗掉几百毫秒。
-  - WebKit 的指针坐标是整数（实测 100.6 会变成 100）。拖放的目标取格子中心、整列整行的位移，不要落在吸附的分界附近，否则差一个像素就吸到隔壁那格。
+  - 结果取决于「眼前这一屏」的用例（在眼前找空位），在那一步之前用 `camera()` 核对镜头停在预期的位置，免得错在别处、报在这里。`camera()` 读的是界面上世界层的 `transform`，模型里的镜头要停 220 毫秒才写。
+  - 世界坐标和屏幕坐标之间用 `screenPointOf`、`screenBoxOf` 换，都按界面上此刻的镜头算。
+  - WebKit 的指针坐标是整数（实测 100.6 会变成 100）。拖出来、右键点出来的位置用 `expectRectNear` 核对，差一个多像素以内算对。
 - **测试描述行为。** 测试名写清楚「什么情况下会怎样」；行为改了就改测试，并在需求文档里说明为什么。
 
 ## 手动系统剪贴板验收
