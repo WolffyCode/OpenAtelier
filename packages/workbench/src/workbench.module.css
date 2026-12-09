@@ -49,7 +49,6 @@
   /* 至少 30，界面字号调大时跟着字长高（这一行是 auto，写死高度字就被切） */
   min-height: 30px;
 }
-/* 浮岛那一层跟画布区叠在同一格、一样大 */
 /* 设置页那两格（设置区、状态栏）照旧摆在工作台的格子里：这一层只用来把浮岛那一条的大小传下去 */
 .settingsLayout {
   display: contents;
@@ -59,6 +58,7 @@
   margin: var(--island-band-top) calc(var(--frame-gap) + var(--island-band-right))
     var(--island-band-bottom) calc(var(--frame-gap) + var(--island-band-left));
 }
+/* 浮岛那一层跟画布区叠在同一格、一样大 */
 .islandLayer {
   grid-row: 2;
   grid-column: 1;
