@@ -26,7 +26,7 @@
   background: var(--picker-panel);
   color: var(--oa-fg);
   font-family: var(--oa-font-ui);
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   line-height: 1.4;
   user-select: none;
   position: relative;
@@ -59,14 +59,14 @@
 
 .title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   font-weight: 600;
   white-space: nowrap;
 }
 
 .subtitle {
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -77,7 +77,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
   background: #2f343d;
   border-radius: 6px;
@@ -107,7 +107,7 @@
 }
 
 .sidebarHeading {
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
   padding: 8px 8px 3px;
   font-weight: 500;
@@ -125,7 +125,7 @@
   background: none;
   color: #d9dce0;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -203,7 +203,7 @@
 }
 
 .sidebarNote {
-  font-size: 10.5px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
   flex: none;
 }
@@ -346,7 +346,7 @@
   outline: 0;
   color: var(--oa-fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   appearance: none;
 }
 
@@ -398,7 +398,7 @@
   border-radius: 9px;
   padding: 5px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   font-weight: 400;
 }
 
@@ -494,7 +494,7 @@
   align-items: center;
   padding: 0 12px 0 10px;
   border-bottom: 1px solid var(--picker-line-soft);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
   flex: none;
 }
@@ -534,7 +534,7 @@
   padding: 0 8px 0 6px;
   border-radius: 5px;
   cursor: default;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .row:hover {
@@ -556,7 +556,7 @@
 
 .detail {
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -621,7 +621,7 @@
 }
 
 .tag {
-  font-size: 10.5px;
+  font-size: var(--oa-text-xs);
   padding: 0 5px;
   border-radius: 4px;
   background: var(--picker-tag-back);
@@ -789,7 +789,7 @@
 }
 
 .pageExtension {
-  font-size: 7px;
+  font-size: 7px; /* style-tokens: 图标里的扩展名，跟着图标的 viewBox 缩放，不是界面上的字 */
   font-weight: 700;
   fill: var(--page-tint, #6b727c);
   font-family: var(--oa-font-ui);
@@ -821,7 +821,7 @@
 
 .tileName {
   max-width: 96px;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   line-height: 1.3;
   text-align: center;
   padding: 1px 5px;
@@ -834,7 +834,7 @@
 }
 
 .tileReason {
-  font-size: 10px;
+  font-size: var(--oa-text-xs);
   color: var(--picker-tag-text);
   line-height: 1.2;
 }
@@ -886,7 +886,7 @@
   padding: 0 6px;
   border-radius: 5px;
   cursor: default;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
 }
 
 .columnRow:hover {
@@ -910,7 +910,7 @@
 .columnNote {
   padding: 10px 12px;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
 }
 
 .preview {
@@ -922,7 +922,7 @@
   align-items: center;
   gap: 10px;
   color: var(--oa-fg-muted);
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   text-align: center;
 }
 
@@ -947,14 +947,14 @@
 
 .previewName {
   color: var(--oa-fg);
-  font-size: 13px;
+  font-size: var(--oa-text-base);
   font-weight: 500;
   word-break: break-all;
 }
 
 .previewTable {
   width: 100%;
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
   border-collapse: collapse;
   margin-top: 6px;
 }
@@ -985,7 +985,7 @@
 }
 
 .resultHeading {
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-xmuted);
   padding: 8px 10px 4px;
   display: flex;
@@ -1001,7 +1001,7 @@
   padding: 0 10px;
   border-radius: 6px;
   cursor: default;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   min-width: 0;
 }
 
@@ -1013,7 +1013,7 @@
   flex: none;
   margin-left: auto;
   color: var(--oa-fg-xmuted);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
 }
 
 .selected .resultNote {
@@ -1023,7 +1023,7 @@
 .resultEmpty {
   padding: 10px 12px;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
 }
 
 /* 新建文件夹时的名字框 */
@@ -1087,7 +1087,7 @@
   border-radius: 7px;
   background: rgba(219, 147, 46, 0.1);
   color: #e7bf86;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   flex: none;
 }
 
@@ -1114,7 +1114,7 @@
   place-items: center;
   text-align: center;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   line-height: 1.8;
   padding: 30px;
   pointer-events: none;
@@ -1127,7 +1127,7 @@
 .messageTitle {
   display: block;
   color: var(--oa-fg);
-  font-size: 13.5px;
+  font-size: var(--oa-text-base);
   margin-bottom: 2px;
 }
 
@@ -1154,7 +1154,7 @@
   align-items: center;
   gap: 8px;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
 }
 
 /* 路径栏 */
@@ -1165,7 +1165,7 @@
   gap: 2px;
   padding: 0 12px;
   border-top: 1px solid var(--picker-line-soft);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
   color: var(--oa-fg-muted);
   flex: none;
   overflow: hidden;
@@ -1260,7 +1260,7 @@
   border: 0;
   color: var(--oa-fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1301,7 +1301,7 @@
   border: 1px solid #3a404b;
   border-radius: 7px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   padding: 0 6px;
   outline: none;
 }
@@ -1309,7 +1309,7 @@
 .status {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1323,7 +1323,7 @@
 
 .statusPath {
   font-family: var(--oa-font-code);
-  font-size: 11.5px;
+  font-size: var(--oa-text-xs);
   color: #c9d1dc;
 }
 
@@ -1341,7 +1341,7 @@
   border: 1px solid #3a3f4a;
   padding: 8px 14px;
   border-radius: 9px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   z-index: 4;
   pointer-events: none;
   white-space: nowrap;
@@ -1386,14 +1386,14 @@
 }
 
 .dialogTitle {
-  font-size: 13.5px;
+  font-size: var(--oa-text-base);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .dialogDetail {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: var(--oa-text-sm);
   color: var(--oa-fg-muted);
 }
 

@@ -30,7 +30,7 @@
   margin-bottom: auto;
 }
 .placeholderTitle {
-  font-size: 14px;
+  font-size: var(--oa-text-base);
   font-weight: 600;
 }
 .placeholderHint {
@@ -94,7 +94,7 @@
   height: 24px;
   border-radius: 6px;
   color: #fff;
-  font-size: 12px;
+  font-size: var(--oa-text-sm);
   font-weight: 600;
 }
 .recentText {
@@ -150,7 +150,7 @@
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
@@ -204,7 +204,7 @@
   background: none;
   color: var(--oa-fg-xmuted);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--oa-text-xs);
   cursor: pointer;
 }
 .searchToggle[aria-pressed='true'] {
@@ -564,7 +564,7 @@
   background: none;
   color: var(--oa-fg);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--oa-text-base);
 }
 .quickInput:focus-visible {
   outline: 0;
