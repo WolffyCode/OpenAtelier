@@ -10,6 +10,8 @@ import styles from './tree.module.css';
 // 画出来的大小由样式按界面字号定（需求 0168），这里是默认字号下的大小
 const SEARCH_ICON = 16;
 const FOLDER_ICON = 'folder-open';
+// 对话行缩一格，跟列表一样（需求 0169）
+const CONVERSATION_DEPTH = 1;
 const CLOSE_ICON = 'x';
 const SEARCH_TYPE = 'search';
 const OPTION_ROLE = 'option';
@@ -88,11 +90,10 @@ export interface HitRowsContext {
   readonly onOpen: (hit: SearchHit) => void;
 }
 
-/** 搜索结果里的一行：里面跟列表上的对话行一样，右键开同一份菜单（需求 0133）；点它打开。项目里的跟列表一样缩一级。 */
+/** 搜索结果里的一行：里面跟列表上的对话行一样，右键开同一份菜单（需求 0133）；点它打开。跟列表一样缩一格。 */
 function HitRow(props: {
   readonly hit: SearchHit;
   readonly isActive: boolean;
-  readonly isInProject: boolean;
   readonly rows: HitRowsContext;
 }): ReactNode {
   const { hit, isActive, rows } = props;
@@ -102,7 +103,7 @@ function HitRow(props: {
       role={OPTION_ROLE}
       className={styles.row}
       data-row-key={hit.key}
-      data-depth={props.isInProject ? 1 : 0}
+      data-depth={CONVERSATION_DEPTH}
       data-selected={isActive}
       data-menu-open={hit.key === rows.menuRowKey}
       aria-selected={isActive}
@@ -143,20 +144,14 @@ function ProjectHits(props: {
         </span>
       </div>
       {group.hits.map((hit) => (
-        <HitRow
-          key={hit.key}
-          hit={hit}
-          isActive={hit.key === props.activeKey}
-          isInProject
-          rows={props.rows}
-        />
+        <HitRow key={hit.key} hit={hit} isActive={hit.key === props.activeKey} rows={props.rows} />
       ))}
     </>
   );
 }
 
 /**
- * 搜索结果：跟列表同一套排法（「项目」「对话」分区、项目行、对话行），只留命中的，命中的字高亮（需求 0168）；
+ * 搜索结果：跟列表同一套排法（「项目」「对话」分区、项目行、缩一格的对话行），只留命中的，命中的字高亮（需求 0168）；
  * 只在这棵树的对话里过滤。底下一行写有几个结果、怎么用键盘。
  */
 export function SearchResults(props: {
@@ -185,13 +180,7 @@ export function SearchResults(props: {
       ))}
       {chatHits.length === 0 ? null : <div className={sectionClass}>{text.chats}</div>}
       {chatHits.map((hit) => (
-        <HitRow
-          key={hit.key}
-          hit={hit}
-          isActive={hit.key === activeKey}
-          isInProject={false}
-          rows={rows}
-        />
+        <HitRow key={hit.key} hit={hit} isActive={hit.key === activeKey} rows={rows} />
       ))}
       <div className={styles.searchFooter}>
         {formatMessage(text.searchFooter, { count: result.hitCount })}

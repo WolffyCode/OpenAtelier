@@ -2,6 +2,8 @@
    行高比行高令牌高 4（默认字号下 32）、圆角 8；图标一列、字一列，项目下的对话、提示行都跟项目名对齐。
    悬停 120 毫秒，展开收起 220 毫秒缓出 */
 .tree {
+  /* 卡窄时按树自己的宽收掉行尾的时间（需求 0169） */
+  container: agent-tree / inline-size;
   /* 行的左边距、图标那一列的宽（跟界面字号走）、图标和字的间距；提示行、项目下的对话按这三个对齐 */
   --row-pad: 10px;
   --row-icon: calc(var(--oa-text-base) + 2px);
@@ -233,7 +235,7 @@
     background: var(--oa-selected-focus);
   }
 }
-/* 项目下的一行：图标落在项目名那一列，项目下的对话标题比项目名再进一格 */
+/* 对话（不管在哪个分区）和项目下的一行：图标落在项目名那一列，对话标题比项目名再进一格 */
 .row[data-depth='1'] {
   padding-left: var(--row-text);
 }
@@ -516,6 +518,17 @@
 }
 .row.staticRow:hover {
   background: none;
+}
+/* 卡窄时（需求 0169）：行尾的时间（「2 分钟」「刚刚归档」）让给标题，悬停只留「⋯」，别的操作在菜单里 */
+@container agent-tree (max-width: 240px) {
+  /* 选择模式里悬停照旧露出时间（见下面选择模式那段），窄时连它一起收掉 */
+  .meta[data-time],
+  .tree[data-selecting='true'] .row:hover .meta[data-time] {
+    display: none;
+  }
+  .hoverActions > :not([data-more]) {
+    display: none;
+  }
 }
 /* 列表最底下的「已归档 N」：跟上面的分区隔开一截（需求 0168） */
 .archivedEntry {
