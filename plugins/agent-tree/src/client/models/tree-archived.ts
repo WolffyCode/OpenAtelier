@@ -15,7 +15,8 @@ import {
 export const ARCHIVED_PAGE_SIZE = 12;
 
 const LOAD_MORE_KEY = 'archived/more';
-const ARCHIVED_ENTRY_KEY = 'archived/entry';
+/** 列表最底下「已归档 N」那一行的 key。 */
+export const ARCHIVED_ENTRY_KEY = 'archived/entry';
 
 /** 已归档视图开着时的样子：只看哪一处（项目或「对话」分区的 key，`null` 是全部）、列到第几个。 */
 export interface ArchivedView {

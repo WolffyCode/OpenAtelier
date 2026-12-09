@@ -694,13 +694,18 @@ function useTreeFocus(
   targets: FocusTargets,
 ): FocusWatch {
   const bodyKind = bodyKindOf(state);
-  const { body, search } = targets;
-  // 换块时原来有焦点的那一行已经不在了
-  useEffect(() => {
-    const target = bodyKind === 'search' ? search.current : body.current;
-    target?.focus({ preventScroll: true });
-  }, [bodyKind, body, search]);
   const list = { rows, selectedKey: state.selectedKey, isSearching: bodyKind === 'search' };
+  // 换块时只看换到的是哪一块；那一行在不在、选中的是谁按这一次画完的算：先记下来，下面那个效果再读
+  const latestRows = useRef({ rows, selectedKey: state.selectedKey });
+  useEffect(() => {
+    latestRows.current = { rows, selectedKey: state.selectedKey };
+  });
+  // 换块时原来有焦点的那一行已经不在了：进搜索给搜索框；回到列表、已归档视图给选中的那一行（需求 0169），没有就给正文
+  const { body, search, rowElements } = targets;
+  useEffect(() => {
+    const shown = { ...latestRows.current, isSearching: bodyKind === 'search' };
+    focusHomeOf({ body, search, rowElements }, shown)?.focus({ preventScroll: true });
+  }, [bodyKind, body, search, rowElements]);
   useFocusAfterRename(state.renamingKey, targets, list);
   return useRecoverLostFocus(targets, list);
 }
