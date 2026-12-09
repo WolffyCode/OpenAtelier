@@ -67,6 +67,8 @@ export type TreeRow =
       readonly folderPath: string | null;
       /** CLI 自己的会话编号和接着聊的命令（`agent.cliSession`，需求 0161）。 */
       readonly cliSession: Agent['cliSession'];
+      /** 已经停下（空闲、关了、出错），不是在跑、刚起来：后台只给停下的对话「标为未读」（需求 0159）。 */
+      readonly isSettled: boolean;
     }
   | {
       readonly kind: 'showMore';
@@ -226,6 +228,9 @@ interface ConversationPlace {
   readonly isPinned: boolean;
 }
 
+// 停下了的状态，照对话服务的「标为未读」：在跑、刚起来的都不算
+const SETTLED_STATUSES: ReadonlySet<Agent['status']> = new Set(['idle', 'closed', 'error']);
+
 /** 一个对话在列表上的那一行；搜索结果也用它，悬停按钮、右键菜单跟列表一样。 */
 export function conversationRow(
   conversation: TreeConversation,
@@ -241,6 +246,7 @@ export function conversationRow(
     title: agent.title,
     provider: agent.provider,
     cliSession: agent.cliSession,
+    isSettled: SETTLED_STATUSES.has(agent.status),
     state: conversationState(agent),
     time: activityTimeOf(agent),
   };

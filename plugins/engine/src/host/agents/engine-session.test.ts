@@ -5,6 +5,7 @@ import {
   createCancellation,
   RemoteError,
   workspacesContract,
+  z,
   type ChatItem,
   type Cursor,
 } from '@openatelier/sdk';
@@ -50,7 +51,7 @@ async function setUp() {
     uploadsRoot,
     unreadMarks,
   });
-  return { port, session, privateRoot, uploadsRoot, marksFile };
+  return { port, session, privateRoot, uploadsRoot, marksFile, unreadMarks };
 }
 
 async function expectCode(promise: Promise<unknown>, code: string) {
@@ -683,13 +684,68 @@ describe('标回未读（需求 0159）', () => {
     await expect(session.getAgent(AGENT)).resolves.toMatchObject({ requiresAttention: false });
   });
 
-  test('对话又跑起来、归档了，标记就作废：跑完以后是引擎自己的未读', async () => {
+  test('对话又跑起来，标记就作废：跑完回到看过的样子不亮（之后的未读是引擎自己标的）', async () => {
     const { port, session } = await setUp();
     await session.markUnread(AGENT);
     port.updateAgent(AGENT, { status: 'running' });
     await expect.poll(() => session.agents.get(AGENT)?.requiresAttention).toBe(false);
     port.updateAgent(AGENT, { status: 'idle' });
     await expect.poll(() => session.agents.get(AGENT)?.status).toBe('idle');
+    expect(session.agents.get(AGENT)?.requiresAttention).toBe(false);
+  });
+
+  test('写记录的时候对话跑起来了：推出去的是写完以后再取的那份，不拿开头的旧样子盖掉', async () => {
+    const { port, session, unreadMarks } = await setUp();
+    const add = unreadMarks.add.bind(unreadMarks);
+    vi.spyOn(unreadMarks, 'add').mockImplementation(async (agentId, markedAt) => {
+      port.updateAgent(AGENT, { status: 'running' });
+      await add(agentId, markedAt);
+    });
+    await session.markUnread(AGENT);
+    expect(session.agents.get(AGENT)).toMatchObject({
+      status: 'running',
+      requiresAttention: false,
+    });
+  });
+
+  test('引擎删了对话，标记一起去掉；整份对话推来时，只有确实是全部才去掉不在里面的', async () => {
+    const { port, session, unreadMarks, marksFile } = await setUp();
+    const savedMarks = async () => {
+      await unreadMarks.remove('nobody');
+      return z
+        .object({ marks: z.record(z.string(), z.string()) })
+        .parse(JSON.parse(await readFile(marksFile, 'utf8'))).marks;
+    };
+    await session.markUnread(AGENT);
+    await unreadMarks.add('gone-from-engine', '2026-12-09T01:00:00.000Z');
+    port.resendAgentList(false);
+    expect(Object.keys(await savedMarks()).toSorted()).toEqual(
+      [AGENT, 'gone-from-engine'].toSorted(),
+    );
+    port.resendAgentList(true);
+    expect(Object.keys(await savedMarks())).toEqual([AGENT]);
+    port.deleteAgent(AGENT);
+    expect(await savedMarks()).toEqual({});
+    expect(session.agents.get(AGENT)).toBeUndefined();
+  });
+
+  test('归档了，标记就作废：恢复归档以后不亮', async () => {
+    const { port, session } = await setUp();
+    await session.markUnread(AGENT);
+    port.updateAgent(AGENT, { archivedAt: '2026-12-04T00:00:01.000Z' });
+    await expect.poll(() => session.agents.get(AGENT)?.archivedAt).not.toBeNull();
+    port.updateAgent(AGENT, { archivedAt: null });
+    await expect.poll(() => session.agents.get(AGENT)?.archivedAt).toBeNull();
+    expect(session.agents.get(AGENT)?.requiresAttention).toBe(false);
+  });
+
+  test('引擎自己标了未读，标记就作废：引擎的未读清掉以后不再亮', async () => {
+    const { port, session } = await setUp();
+    await session.markUnread(AGENT);
+    port.updateAgent(AGENT, { requiresAttention: true, attentionReason: 'error', status: 'error' });
+    await expect.poll(() => session.agents.get(AGENT)?.attentionReason).toBe('error');
+    port.updateAgent(AGENT, { requiresAttention: false, attentionReason: null });
+    await expect.poll(() => session.agents.get(AGENT)?.attentionReason).toBeNull();
     expect(session.agents.get(AGENT)?.requiresAttention).toBe(false);
   });
 

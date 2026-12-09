@@ -48,12 +48,19 @@ describe('标回未读的记录（需求 0159）', () => {
     expect(reloaded.apply(idle).requiresAttention).toBe(true);
   });
 
-  test('对话在跑、引擎自己标了未读、归档了：标记作废并从文件里去掉', async () => {
+  // 每种都单独验：合进来时原样给出这一份，标记从文件里去掉，之后回到看过的样子也不再亮
+  test.each([
+    ['又跑起来', { status: 'running' }],
+    ['刚起来', { status: 'initializing' }],
+    ['引擎自己标了未读', { requiresAttention: true, attentionReason: 'finished' }],
+    ['归档了', { archivedAt: MARKED_AT }],
+  ] as const)('%s：标记作废并从文件里去掉，再回到看过的样子也不亮', async (_name, change) => {
     const file = await freshFile();
     const marks = await UnreadMarks.load(file, () => undefined);
     const agent = agentWith({ status: 'idle' });
     await marks.add(agent.id, MARKED_AT);
-    expect(marks.apply({ ...agent, status: 'running' }).requiresAttention).toBe(false);
+    const changed = { ...agent, ...change };
+    expect(marks.apply(changed)).toEqual(changed);
     expect(marks.apply(agent).requiresAttention).toBe(false);
     // 去掉一个本来没标的：等前面排着的写完
     await marks.remove(randomUUID());
@@ -74,10 +81,14 @@ describe('标回未读的记录（需求 0159）', () => {
     expect(logs).toEqual(['标回未读的记录读不懂，当作没标过']);
   });
 
-  test('能不能标：停下了、看过了、没有待处理请求、没归档', () => {
+  test('能不能标：停下了（空闲、关了、出错）、看过了、没有待处理请求、没归档', () => {
     expect(canMarkUnread(agentWith({ status: 'idle' }))).toBe(true);
     expect(canMarkUnread(agentWith({ status: 'closed' }))).toBe(true);
+    expect(canMarkUnread(agentWith({ status: 'error' }))).toBe(true);
     expect(canMarkUnread(agentWith({ status: 'running' }))).toBe(false);
+    expect(canMarkUnread(agentWith({ status: 'initializing' }))).toBe(false);
+    const asking = { id: 'perm-1', provider: 'claude', name: 'Bash', kind: 'tool' } as const;
+    expect(canMarkUnread(agentWith({ status: 'idle', pendingPermissions: [asking] }))).toBe(false);
     expect(canMarkUnread(agentWith({ status: 'idle', requiresAttention: true }))).toBe(false);
     expect(canMarkUnread(agentWith({ status: 'idle', archivedAt: MARKED_AT }))).toBe(false);
   });

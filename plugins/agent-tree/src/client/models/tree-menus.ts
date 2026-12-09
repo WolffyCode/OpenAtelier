@@ -156,7 +156,8 @@ function readToggleOf(row: RowOf<'conversation'>, ref: ConversationRef): TreeMen
   if (isUnread(row.state)) {
     return [item('markRead', 'U', { command: 'markRead', input: ref })];
   }
-  if (row.state === 'done') {
+  // 看过的、停下了的才能标回未读：刚起来的对话在列表上也算「已完成」，后台不让标
+  if (row.state === 'done' && row.isSettled) {
     return [item('markUnread', 'U', { command: 'markUnread', input: ref })];
   }
   return [];

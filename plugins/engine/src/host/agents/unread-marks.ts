@@ -44,7 +44,7 @@ function isMarkStale(agent: Agent): boolean {
   );
 }
 
-/** 用户标回未读的对话：引擎重启、host 重启都还在；只在 `apply`、`add`、`remove` 里改。 */
+/** 用户标回未读的对话：引擎重启、host 重启都还在；只在 `apply`、`add`、`remove`、`keepOnly` 里改。 */
 export class UnreadMarks {
   private readonly file: string;
   private readonly log: MarksLog;
@@ -110,6 +110,18 @@ export class UnreadMarks {
   remove(agentId: string): Promise<void> {
     if (!this.marks.delete(agentId)) {
       return this.writing;
+    }
+    return this.save();
+  }
+
+  /** 只留 `agentIds` 里的对话的标记：引擎里没了的对话不用再记着。 */
+  keepOnly(agentIds: ReadonlySet<string>): Promise<void> {
+    const gone = [...this.marks.keys()].filter((agentId) => !agentIds.has(agentId));
+    if (gone.length === 0) {
+      return this.writing;
+    }
+    for (const agentId of gone) {
+      this.marks.delete(agentId);
     }
     return this.save();
   }

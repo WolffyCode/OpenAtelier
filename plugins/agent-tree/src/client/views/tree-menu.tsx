@@ -3,6 +3,7 @@ import { PopupMenu, useShortcutLabeler, useText, type PopupMenuEntry } from '@op
 import type { ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import type { TreeCopyItemId, TreeMenuEntry, TreeMenuItemId } from '../models/tree-menus.ts';
+import { cliShortNameKeyOf } from './cli-icons.tsx';
 
 /** 菜单里能选的一项：调命令的，或者拷一段字的。 */
 export type ChosenMenuEntry = Extract<TreeMenuEntry, { readonly kind: 'item' | 'copy' }>;
@@ -44,12 +45,6 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   unpinAll: 'menuUnpinAll',
 };
 
-// 「<CLI> 会话 ID」里 CLI 的简称：维护者定的叫法是「Claude 会话 ID」，不认得的 CLI 写 CLI
-const CLI_SHORT_NAME_KEYS: ReadonlyMap<string, MessageKey> = new Map([
-  ['claude', 'cliShortClaude'],
-  ['codex', 'cliCodex'],
-]);
-
 function copyLabelOf(
   entry: Extract<TreeMenuEntry, { readonly kind: 'copy' }>,
   label: string,
@@ -58,7 +53,7 @@ function copyLabelOf(
   if (entry.provider === undefined) {
     return label;
   }
-  const cli = text[CLI_SHORT_NAME_KEYS.get(entry.provider) ?? 'cliShortOther'];
+  const cli = text[cliShortNameKeyOf(entry.provider)];
   return formatMessage(label, { cli });
 }
 

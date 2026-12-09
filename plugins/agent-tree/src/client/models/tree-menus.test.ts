@@ -77,7 +77,7 @@ describe('对话的菜单', () => {
     ]);
   });
 
-  test('跑完了没看、出错了没看的第二组多一项标为已读；看过的是标为未读；要输入的、在跑的都没有（需求 0159）', () => {
+  test('跑完了没看、出错了没看的第二组多一项标为已读；看过的是标为未读；要输入的、在跑的、刚起来的都没有（需求 0159）', () => {
     const rows = treeRowsOf(
       VIEW,
       treeData([
@@ -95,6 +95,12 @@ describe('对话的菜单', () => {
       ['P pinConversation', 'V selectConversation', '-'],
       ['P pinConversation', 'U markUnread', 'V selectConversation'],
       ['P pinConversation', 'V selectConversation', '-'],
+    ]);
+    // 刚起来的在列表上算已完成，但后台只给停下了的标回未读
+    const starting = treeRowsOf(VIEW, treeData([agentIn('repo', { status: 'initializing' })]));
+    expect(menuNamesOf(conversationsOf(starting)[0]).slice(3, 5)).toEqual([
+      'P pinConversation',
+      'V selectConversation',
     ]);
   });
 

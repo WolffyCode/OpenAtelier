@@ -323,10 +323,11 @@ export class EngineSession {
   async markUnread(agentId: string): Promise<void> {
     const agent = await this.getAgent(agentId);
     if (!canMarkUnread(agent)) {
-      throw conflict(`这个对话现在不能标为未读：${agentId}`);
+      throw conflict('这个对话现在不能标为未读：在跑、要你处理、已经没看过或者已归档');
     }
     await this.options.unreadMarks.add(agentId, new Date().toISOString());
-    this.agents.upsert(this.options.unreadMarks.apply(agent));
+    // 写记录的时候对话可能已经变了（别的客户端发了消息、跑起来了），再取一次推出去，不拿开头那份盖掉
+    this.agents.upsert(await this.getAgent(agentId));
   }
 
   /** 撤回一条排队的消息，回撤回的那一条。 */
@@ -624,10 +625,19 @@ export class EngineSession {
 
   private watchAgentList(): EngineWatch {
     return this.port.watchAgents({
-      snapshot: (agents) => this.agents.replaceAll(this.translateAgents(agents)),
+      snapshot: (agents, isComplete) => {
+        this.agents.replaceAll(this.translateAgents(agents));
+        // 只有拿到的就是全部时，才去掉不在里面的对话的标记；只是一页时缺的可能在下一页
+        if (isComplete) {
+          void this.options.unreadMarks.keepOnly(new Set(agents.map((agent) => agent.id)));
+        }
+      },
       upsert: (agent) =>
         this.translateAgents([agent]).forEach((translated) => this.agents.upsert(translated)),
-      remove: (agentId) => this.agents.remove(agentId),
+      remove: (agentId) => {
+        this.agents.remove(agentId);
+        void this.options.unreadMarks.remove(agentId);
+      },
     });
   }
 

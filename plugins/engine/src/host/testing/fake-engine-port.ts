@@ -127,6 +127,17 @@ export class FakeEnginePort implements EnginePort {
     this.agentListener?.upsert(agent);
   }
 
+  /** 引擎删了一个对话：推一条「删除」。 */
+  deleteAgent(agentId: string): void {
+    this.agents.delete(agentId);
+    this.agentListener?.remove(agentId);
+  }
+
+  /** 引擎再推一次整份对话（重连时那样）；`isComplete` 为假时当成只是第一页。 */
+  resendAgentList(isComplete: boolean): void {
+    this.agentListener?.snapshot([...this.agents.values()], isComplete);
+  }
+
   updateAgent(agentId: string, patch: Partial<EngineAgent>): void {
     const agent = this.agents.get(agentId);
     if (agent === undefined) {
@@ -578,7 +589,7 @@ export class FakeEnginePort implements EnginePort {
 
   watchAgents(listener: AgentListListener): EngineWatch {
     this.agentListener = listener;
-    listener.snapshot([...this.agents.values()]);
+    listener.snapshot([...this.agents.values()], true);
     return READY;
   }
 

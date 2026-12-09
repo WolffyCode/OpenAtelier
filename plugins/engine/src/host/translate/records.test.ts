@@ -93,7 +93,7 @@ describe('按白名单翻引擎的回复', () => {
     });
   });
 
-  test('CLI 会话：正在跑的那份编号优先，没有再用存下来的；恢复命令按提供方的模板拼，没模板的为 null；都没有时整项为 null（需求 0161）', () => {
+  test('CLI 会话：正在跑的那份编号优先，没有再用存下来的；恢复命令按提供方的模板拼，没模板的、编号里有不放心的字的为 null；都没有时整项为 null（需求 0161）', () => {
     const engineAgent = engineAgentSchema.parse(payloads.agent);
     expect(toAgent({ ...engineAgent, persistence: null, runtimeInfo: undefined })?.cliSession).toBe(
       null,
@@ -108,6 +108,10 @@ describe('按白名单翻引擎的回复', () => {
       id: 'live-2',
       resumeCommand: 'codex resume live-2',
     });
+    const unsafe = { ...stored, persistence: { sessionId: "a$&b'; rm -rf ~" } };
+    expect(toAgent(unsafe)?.cliSession).toEqual({ id: "a$&b'; rm -rf ~", resumeCommand: null });
+    const dotted = { ...stored, persistence: { sessionId: 'thread_1.2:3-x' } };
+    expect(toAgent(dotted)?.cliSession?.resumeCommand).toBe('claude --resume thread_1.2:3-x');
     const unknownCli = { ...stored, provider: 'someone-else' };
     expect(toAgent(unknownCli)?.cliSession).toEqual({ id: 'stored-1', resumeCommand: null });
     const parsed = engineAgentSchema.parse({
