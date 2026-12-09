@@ -86,7 +86,7 @@ export function toAgent(agent: EngineAgent): Agent | undefined {
 }
 
 /** CLI 自己的会话编号和接着聊的命令；照引擎客户端，正在跑的那份优先，都没有（还没跑过一轮）为 `null`。 */
-export function cliSessionOf(agent: EngineAgent): Agent['cliSession'] {
+function cliSessionOf(agent: EngineAgent): Agent['cliSession'] {
   const id = agent.runtimeInfo?.sessionId ?? agent.persistence?.sessionId ?? null;
   if (id === null || id === '') {
     return null;

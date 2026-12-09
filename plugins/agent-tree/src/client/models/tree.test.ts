@@ -36,11 +36,12 @@ function createTree(services: TestServices = {}) {
   );
 }
 
-/** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。 */
-async function treeWithRepo(agents: ReturnType<typeof fakeAgents>) {
+/** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。`services` 给别的假服务。 */
+async function treeWithRepo(agents: ReturnType<typeof fakeAgents>, services: TestServices = {}) {
   const conversations = fakeConversations();
   const repo = project('repo');
   const tree = await createTree({
+    ...services,
     agents: agents.proxy,
     conversations: conversations.service,
     hosts: fakeLocalHost(HOST).service,
@@ -635,22 +636,10 @@ describe('导出为 Markdown（需求 0160）', () => {
     const picker = createRecordingFilePicker(
       picked === null ? null : { hostId: HOST, paths: [picked] },
     );
-    const conversations = fakeConversations();
-    const repo = project('repo');
-    const tree = await createTree({
-      agents: agents.proxy,
-      conversations: conversations.service,
-      hosts: fakeLocalHost(HOST).service,
-      workspaces: fakeWorkspaces({
-        id: repo.workspaceId,
-        path: repo.path,
-        name: 'repo',
-        kind: 'project',
-      }).service,
+    const { tree, conversations } = await treeWithRepo(agents, {
       fs: files.service,
       filePicker: picker.filePicker,
     });
-    await tree.dispatch('addProject', { path: repo.path });
     const conversation = agentIn('repo', {
       title: '修 登录/注册',
       model: 'opus',
