@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARDS } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
@@ -239,7 +239,7 @@ test.describe('坏数据：卡片和页签', () => {
     expect(await storage.tabIdsOf('card_main_first')).toEqual([duplicated]);
     expect(sameCanvasCopy.tabs.map((tab) => tab.id)).toEqual([sameCanvasTabId]);
     expect(sameCanvasTabId).not.toBe(duplicated);
-    await storage.railButton('乙').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('乙');
     await expect.poll(async () => (await storage.canvas(OTHER)).cards.length).toBe(1);
     const otherCanvasTabId = (await storage.cardState('card_other')).activeTabId;
     expect([duplicated, sameCanvasTabId]).not.toContain(otherCanvasTabId);
@@ -427,13 +427,13 @@ test.describe('坏数据：整条记录', () => {
     expect(storedTabState(dump, brokenTabState.tabId)).toEqual(brokenTabState);
     await expectWarning(storage, `画布 ${OTHER} 的记录读不出来，进了隔离表，先显示为空白`);
 
-    await storage.railButton('正常的画布').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('正常的画布');
     await expect(storage.counterDisplay('card_fine')).toHaveText('1');
     await expect(hint).toHaveCount(0);
 
     // 坏记录原样留在存储里：再启动还认得出它读不出来、还提示，它的页签内容还在
     await storage.reloadAsEditor();
-    await storage.railButton('坏掉的画布').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('坏掉的画布');
     await expect(hint).toBeVisible();
     const restarted = await storage.dump();
     expect(storedCanvas(restarted, OTHER)).toEqual(broken);
@@ -461,8 +461,9 @@ test.describe('坏数据：整条记录', () => {
       ],
       activeCanvasId: MAIN,
     });
-    await expect(storage.railButton('甲')).toBeVisible();
-    await expect(storage.railButton('乙')).toBeVisible();
+    await storage.openCanvasList();
+    await expect(storage.canvasRow('甲')).toBeVisible();
+    await expect(storage.canvasRow('乙')).toBeVisible();
     const dump = await storage.dump();
     expect(dump.meta).toMatchObject({
       activeCanvasId: MAIN,

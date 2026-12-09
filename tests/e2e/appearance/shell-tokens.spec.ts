@@ -87,7 +87,7 @@ async function visitScenes(page: Page, inspect: (scene: string) => Promise<void>
   await inspect('连线');
 
   const settings = new SettingsUnderTest(page);
-  await settings.railButton.click(WITHOUT_SCROLLING);
+  await settings.gearButton.click(WITHOUT_SCROLLING);
   await expect(settings.region).toBeVisible();
   await inspect('设置「通用」');
   await settings.selectTab(KEYBINDINGS_TAB);

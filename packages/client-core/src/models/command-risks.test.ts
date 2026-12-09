@@ -44,6 +44,7 @@ const EXPECTED_RISKS = [
       setCanvasIcon: 'safe',
       moveCanvas: 'safe',
       deleteCanvas: 'destructive',
+      restoreCanvas: 'safe',
       activateCanvas: 'read',
       loadCanvases: 'read',
     },

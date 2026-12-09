@@ -71,6 +71,21 @@ describe('图标栏模型', () => {
     expect(list.getState()).toEqual({ canvases: [], activeCanvasId: null });
   });
 
+  test('撤销删除（需求 0196）：放回原来的位置并切过去；最后一张删光了也能放回来；还在的画布放不回去', async () => {
+    const list = await startList([first, second, third], first);
+    const removed = { id: second, name: '调试', icon: 'bug' };
+    await list.dispatch('deleteCanvas', { canvasId: second });
+    await list.dispatch('restoreCanvas', { canvas: removed, index: 1 });
+    expect(list.getState().canvases.map((canvas) => canvas.id)).toEqual([first, second, third]);
+    expect(list.getState().activeCanvasId).toBe(second);
+    await expect(list.dispatch('restoreCanvas', { canvas: removed, index: 0 })).rejects.toThrow(
+      '还在',
+    );
+    const empty = await startList([], null);
+    await empty.dispatch('restoreCanvas', { canvas: removed, index: 5 });
+    expect(empty.getState()).toEqual({ canvases: [removed], activeCanvasId: second });
+  });
+
   test('一张画布都没有时新建：新画布成为当前画布', async () => {
     const list = await startList([], null);
     const { canvasId } = await list.dispatch('createCanvas', { name: '画布 1', icon: 'code' });

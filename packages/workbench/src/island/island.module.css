@@ -1,10 +1,11 @@
 /* 浮岛（需求 0195，设计第 10.2 节）：画布区上面一个能拖动的浮块。位置全靠 transform（island.tsx 按贴着哪条边算好直接写），
    这里不写 left、top；展开收起只动 opacity 和 scale，不动宽高 */
 
-/* 跟画布区一样大的一层，自己不接指针，只有浮岛、圆点接；压在画布区（连线、内边线）之上、菜单和弹层之下 */
+/* 跟画布区一样大的一层，自己不接指针，只有浮岛、圆点、从它弹出的东西接；压在画布区和设置的压暗层之上、菜单和提示之下
+   （层级变量定义在工作台根上，需求 0196） */
 .layer {
   position: relative;
-  z-index: 54;
+  z-index: var(--oa-z-island);
   pointer-events: none;
 }
 
@@ -161,10 +162,54 @@ button.item:hover {
   padding: 0;
   justify-content: center;
 }
-/* 竖着时只留图标和数字：图标后面的说明字、卡数的图标都收起来 */
+/* 竖着时只留图标和数字：图标后面的说明字、卡数的图标、画布名都收起来 */
 .island[data-orientation='vertical'] .itemLabel,
-.island[data-orientation='vertical'] .countIcon {
+.island[data-orientation='vertical'] .countIcon,
+.island[data-orientation='vertical'] .canvasName {
   display: none;
+}
+/* 画布按钮（需求 0196）：当前画布的图标方块和名字，名字最宽 112 */
+.canvasButton {
+  padding: 0 8px 0 4px;
+  color: var(--oa-fg);
+}
+.canvasName {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 别的画布上有新打开的东西：按钮右上角一个蓝点 */
+.hintDot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-info);
+  box-shadow: 0 0 0 2px var(--oa-menu);
+  pointer-events: none;
+}
+/* 齿轮：设置开着时亮着，底变项目蓝、转 90° */
+.gear svg {
+  transition: rotate 0.2s var(--oa-ease);
+}
+.gear[aria-current='true'] {
+  background: var(--oa-project);
+  color: var(--oa-on-accent);
+}
+.gear[aria-current='true'] svg {
+  rotate: 90deg;
+}
+button.gear[aria-current='true']:hover {
+  background: var(--oa-project);
+  color: var(--oa-on-accent);
+}
+/* 设置开着时浮岛收成了圆点：圆点加一圈项目蓝细环，面板从它长出来 */
+.layer[data-settings-open='true'] .dot {
+  box-shadow:
+    var(--oa-shadow-float),
+    0 0 0 1.5px var(--oa-project);
 }
 .zoom {
   min-width: 52px;
@@ -192,36 +237,6 @@ button.item:hover {
   margin: 2px 0;
 }
 
-/* 从浮岛弹出的东西（菜单、列表、面板、小地图）：从浮岛那一侧长出来（设计第 10.2 节）。
-   用法：弹出的元素加上这个 class，再写 data-island-edge（浮岛贴着哪条边，取 ui-store 的 islandPlacement.edge） */
-.growFromIsland {
-  animation: grow-from-island 0.16s var(--oa-ease);
-}
-.growFromIsland[data-island-edge='bottom'] {
-  --island-grow-from: 0 8px;
-}
-.growFromIsland[data-island-edge='top'] {
-  --island-grow-from: 0 -8px;
-}
-.growFromIsland[data-island-edge='left'] {
-  --island-grow-from: -8px 0;
-}
-.growFromIsland[data-island-edge='right'] {
-  --island-grow-from: 8px 0;
-}
-@keyframes grow-from-island {
-  from {
-    opacity: 0;
-    translate: var(--island-grow-from, 0 0);
-    scale: 0.96;
-  }
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* 减少动态效果：只淡入淡出，不缩放、不滑。theme.css 把所有过渡、动画的时长压到 0，这里把淡入淡出放回来 */
 @media (prefers-reduced-motion: reduce) {
   .island,
@@ -229,9 +244,5 @@ button.item:hover {
     scale: none !important;
     transition-property: opacity, visibility !important;
     transition-duration: 0.16s, 0s !important;
-  }
-  .growFromIsland {
-    animation-name: fade-in !important;
-    animation-duration: 0.16s !important;
   }
 }

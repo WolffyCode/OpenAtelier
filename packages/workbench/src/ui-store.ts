@@ -39,11 +39,33 @@ export interface ConfirmRequest {
   readonly onConfirm: () => void;
 }
 
+/** 提示上的一个按钮（比如「撤销」）：点了做 `run`，提示随即消失。 */
+interface ToastAction {
+  readonly label: string;
+  readonly run: () => void;
+}
+
 /** 底部的一条提示。 */
 interface Toast {
   readonly id: number;
   readonly text: string;
   readonly tone: 'info' | 'warn';
+  readonly action?: ToastAction | undefined;
+}
+
+/** 带按钮的提示：`durationMs` 以后自己消失，按钮也就点不到了。 */
+interface ActionToastRequest {
+  readonly text: string;
+  readonly action: ToastAction;
+  readonly durationMs: number;
+}
+
+/** 屏幕上的一个框：视口坐标。 */
+export interface ScreenBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /** 只在界面上的临时状态：菜单、确认框、提示、当前焦点卡。都不进模型、不持久化。 */
@@ -65,12 +87,24 @@ export interface UiState {
   readonly islandPlacement: IslandPlacement;
   /** ⌘\ 把浮岛收成了一个圆点（需求 0195）：这时小地图、边缘提示都藏起来。不存，重开都在。 */
   readonly isIslandCollapsed: boolean;
+  /**
+   * 浮岛此刻在屏幕上的框（需求 0196）：收成圆点时是圆点的框；挪位置、改窗口大小、收起展开、设置开关时都会更新。
+   * 底部提示、边缘提示要让开它；没有浮岛时是 `null`。
+   */
+  readonly islandBox: ScreenBox | null;
+  /**
+   * 设置面板打开、关上的动画原点（需求 0196，跟设置部门约定的名字）：浮岛上齿轮按钮的屏幕框，收成圆点时是圆点的框；
+   * 跟 {@link islandBox} 一起更新。没有浮岛时是 `null`，设置面板从中间出来。只在动画开始那一刻读。
+   */
+  readonly settingsOrigin: ScreenBox | null;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
   readonly askToConfirm: (request: ConfirmRequest) => void;
   readonly closeConfirmation: () => void;
   readonly showToast: (text: string, tone?: Toast['tone']) => void;
+  readonly showActionToast: (request: ActionToastRequest) => void;
+  readonly dismissToast: (toastId: number) => void;
   readonly focusCard: (cardId: CardId | null) => void;
   readonly hintCanvas: (canvasId: CanvasId) => void;
   readonly clearCanvasHint: (canvasId: CanvasId) => void;
@@ -80,6 +114,10 @@ export interface UiState {
   readonly stopRenaming: () => void;
   readonly placeIsland: (placement: IslandPlacement) => void;
   readonly toggleIslandCollapsed: () => void;
+  readonly reportIslandBoxes: (boxes: {
+    readonly island: ScreenBox | null;
+    readonly settingsOrigin: ScreenBox | null;
+  }) => void;
 }
 
 /** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
@@ -92,48 +130,61 @@ const TOAST_MS = 2400;
 /** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
 export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
   let nextToastId = 0;
-  return createStore<UiState>()((set) => ({
-    menu: null,
-    confirmation: null,
-    toasts: [],
-    focusedCardId: null,
-    openMenu: (menu) => set({ menu }),
-    closeMenu: () => set({ menu: null }),
-    askToConfirm: (confirmation) => set({ confirmation, menu: null }),
-    closeConfirmation: () => set({ confirmation: null }),
-    showToast: (text, tone = 'info') => {
-      nextToastId += 1;
-      const toast: Toast = { id: nextToastId, text, tone };
-      set((state) => ({ toasts: [...state.toasts, toast] }));
-      setTimeout(() => {
-        set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toast.id) }));
-      }, TOAST_MS);
-    },
-    focusCard: (focusedCardId) => set({ focusedCardId }),
-    hintedCanvasIds: new Set(),
-    isSettingsSearchExpected: false,
-    renamingTabId: null,
-    startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
-    stopRenaming: () => set({ renamingTabId: null }),
-    islandPlacement: seed.islandPlacement ?? DEFAULT_ISLAND_PLACEMENT,
-    isIslandCollapsed: false,
-    placeIsland: (islandPlacement) => set({ islandPlacement }),
-    toggleIslandCollapsed: () =>
-      set((state) => ({ isIslandCollapsed: !state.isIslandCollapsed, menu: null })),
-    expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
-    forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
-    hintCanvas: (canvasId) =>
-      set((state) => ({ hintedCanvasIds: new Set([...state.hintedCanvasIds, canvasId]) })),
-    clearCanvasHint: (canvasId) =>
-      set((state) => {
-        if (!state.hintedCanvasIds.has(canvasId)) {
-          return state;
-        }
-        const hintedCanvasIds = new Set(state.hintedCanvasIds);
-        hintedCanvasIds.delete(canvasId);
-        return { hintedCanvasIds };
-      }),
-  }));
+  return createStore<UiState>()((set) => {
+    const dismiss = (toastId: number): void => {
+      set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toastId) }));
+    };
+    return {
+      menu: null,
+      confirmation: null,
+      toasts: [],
+      focusedCardId: null,
+      openMenu: (menu) => set({ menu }),
+      closeMenu: () => set({ menu: null }),
+      askToConfirm: (confirmation) => set({ confirmation, menu: null }),
+      closeConfirmation: () => set({ confirmation: null }),
+      showToast: (text, tone = 'info') => {
+        nextToastId += 1;
+        const toast: Toast = { id: nextToastId, text, tone };
+        set((state) => ({ toasts: [...state.toasts, toast] }));
+        setTimeout(() => dismiss(toast.id), TOAST_MS);
+      },
+      showActionToast: ({ text, action, durationMs }) => {
+        nextToastId += 1;
+        const toast: Toast = { id: nextToastId, text, tone: 'info', action };
+        set((state) => ({ toasts: [...state.toasts, toast] }));
+        setTimeout(() => dismiss(toast.id), durationMs);
+      },
+      dismissToast: (toastId) => dismiss(toastId),
+      focusCard: (focusedCardId) => set({ focusedCardId }),
+      hintedCanvasIds: new Set(),
+      isSettingsSearchExpected: false,
+      renamingTabId: null,
+      startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
+      stopRenaming: () => set({ renamingTabId: null }),
+      islandPlacement: seed.islandPlacement ?? DEFAULT_ISLAND_PLACEMENT,
+      isIslandCollapsed: false,
+      islandBox: null,
+      settingsOrigin: null,
+      reportIslandBoxes: ({ island, settingsOrigin }) => set({ islandBox: island, settingsOrigin }),
+      placeIsland: (islandPlacement) => set({ islandPlacement }),
+      toggleIslandCollapsed: () =>
+        set((state) => ({ isIslandCollapsed: !state.isIslandCollapsed, menu: null })),
+      expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
+      forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
+      hintCanvas: (canvasId) =>
+        set((state) => ({ hintedCanvasIds: new Set([...state.hintedCanvasIds, canvasId]) })),
+      clearCanvasHint: (canvasId) =>
+        set((state) => {
+          if (!state.hintedCanvasIds.has(canvasId)) {
+            return state;
+          }
+          const hintedCanvasIds = new Set(state.hintedCanvasIds);
+          hintedCanvasIds.delete(canvasId);
+          return { hintedCanvasIds };
+        }),
+    };
+  });
 }
 
 /** 工作台的界面临时状态。 */

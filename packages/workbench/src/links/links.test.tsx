@@ -637,18 +637,14 @@ describe('打开以后', () => {
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
   });
 
-  test('落在不在前台的画布上：图标栏它的图标上有提示点，切过去就消失', async () => {
+  test('落在不在前台的画布上：浮岛的画布按钮上有提示点，切过去就消失（需求 0196）', async () => {
     const { runtime, linksTab } = await renderLinks();
     const firstCanvasId = activeCanvasIdOf(runtime);
     const otherCanvasId = await addIdleCanvas(runtime, { name: '画布 2', icon: 'house' });
     await runtime.canvasList.dispatch('activateCanvas', { canvasId: otherCanvasId });
     await open(runtime, linksTab, { kind: WEB, title: 'b.html' });
-    await expect
-      .poll(() => document.querySelector(`[data-canvas-hint="${firstCanvasId}"]`))
-      .not.toBeNull();
+    await expect.poll(() => document.querySelector('[data-canvas-hint-elsewhere]')).not.toBeNull();
     await runtime.canvasList.dispatch('activateCanvas', { canvasId: firstCanvasId });
-    await expect
-      .poll(() => document.querySelector(`[data-canvas-hint="${firstCanvasId}"]`))
-      .toBeNull();
+    await expect.poll(() => document.querySelector('[data-canvas-hint-elsewhere]')).toBeNull();
   });
 });

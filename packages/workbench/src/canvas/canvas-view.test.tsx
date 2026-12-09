@@ -245,7 +245,11 @@ describe('平移和滚轮（需求 0186）', () => {
     await runtime.canvasList.dispatch('createCanvas', { name: '设计', icon: 'palette' });
     await expect.element(page.getByText(EMPTY_HINT)).toBeVisible();
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
-    await userEvent.click(page.getByRole('button', { name: '画布 1' }));
+    // 从浮岛的画布列表切回去（需求 0196）
+    await userEvent.click(page.getByRole('button', { name: '画布列表' }));
+    await userEvent.click(
+      page.getByRole('dialog', { name: '画布列表' }).getByRole('button', { name: '画布 1' }),
+    );
     await expect.poll(() => cards.elements()).toHaveLength(1);
     expect(cameraOnScreen()).toMatchObject({ x: 200, y: 50 });
   });

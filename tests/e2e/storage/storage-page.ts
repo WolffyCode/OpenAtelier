@@ -286,13 +286,6 @@ export class StoragePage extends WorkbenchPage {
     return this.page.locator('[data-warning]');
   }
 
-  /** 图标栏上某张画布的按钮，按名字找。 */
-  railButton(name: string): Locator {
-    return this.page
-      .getByRole('navigation', { name: '画布列表' })
-      .getByRole('button', { name, exact: true });
-  }
-
   /** 卡里计数器显示的数字。 */
   counterDisplay(cardId: string): Locator {
     return this.card(cardId).getByRole('status', { name: '计数器' });

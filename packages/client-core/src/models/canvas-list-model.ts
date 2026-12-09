@@ -75,6 +75,19 @@ function deleteCanvas(state: CanvasListState, canvasId: CanvasId): CanvasListSta
   };
 }
 
+/** 撤销删除：放回第 `index` 个位置（超出两头的按两头算）并切过去。 */
+function restoreCanvas(
+  state: CanvasListState,
+  canvas: CanvasSummary,
+  index: number,
+): CanvasListState {
+  if (state.canvases.some((candidate) => candidate.id === canvas.id)) {
+    throw new Error(`画布 ${canvas.id} 还在，不用放回去`);
+  }
+  const clampedIndex = Math.min(Math.max(index, 0), state.canvases.length);
+  return { canvases: state.canvases.toSpliced(clampedIndex, 0, canvas), activeCanvasId: canvas.id };
+}
+
 function moveCanvas(state: CanvasListState, canvasId: CanvasId, index: number): CanvasListState {
   const canvas = requireCanvas(state, canvasId);
   const others = state.canvases.filter((candidate) => candidate.id !== canvasId);
@@ -122,6 +135,15 @@ export const canvasListModel = defineModel({
       visibility: 'public',
       risk: 'destructive',
     },
+    restoreCanvas: {
+      input: z.object({ canvas: canvasSummarySchema, index: z.number().int() }),
+      output: nothing,
+      describe:
+        '撤销删除画布：把刚删掉的那张放回图标栏第 index 个位置并切过去；它的卡和页签内容由存储那边记着的那份带回来',
+      // 只给外壳的「撤销」用：放回去的必须是这次打开里刚删掉的那张，不然只是一张同名的空画布
+      visibility: 'internal',
+      risk: 'safe',
+    },
     activateCanvas: {
       input: canvasTarget,
       output: nothing,
@@ -161,6 +183,9 @@ export const canvasListModel = defineModel({
         },
         deleteCanvas: ({ canvasId }, { getState, setState }) => {
           setState(deleteCanvas(getState(), canvasId));
+        },
+        restoreCanvas: ({ canvas, index }, { getState, setState }) => {
+          setState(restoreCanvas(getState(), canvas, index));
         },
         activateCanvas: ({ canvasId }, { getState, setState }) => {
           requireCanvas(getState(), canvasId);

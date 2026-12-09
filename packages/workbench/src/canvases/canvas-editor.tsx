@@ -1,8 +1,9 @@
 import { Button, Icon, TextInput, useText, type ButtonVariant } from '@openatelier/ui';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
-import { fitIntoWindow } from '../overlay/popover-position.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
+import type { IslandEdge } from '../island/island-geometry.ts';
+import { usePlacedFromIsland, type PlacePopover } from '../island/use-island-popover.ts';
 import type { CanvasLook } from './canvas-actions.ts';
 import styles from './canvas-editor.module.css';
 import { CANVAS_ICONS } from './canvas-icons.ts';
@@ -14,8 +15,10 @@ export interface CanvasEditorProps {
   readonly initial: CanvasLook;
   /** 名字留空时用的名字，也是名字框的占位文字。 */
   readonly fallbackName: string;
-  /** 面板左上角想放的位置；超出窗口会往回挪。 */
-  readonly anchor: { readonly x: number; readonly y: number };
+  /** 量好面板多大以后，它的左上角放在哪（从浮岛往画布里面弹，需求 0196）。 */
+  readonly place: PlacePopover;
+  /** 浮岛贴着的那条边：面板从那一侧长出来。 */
+  readonly edge: IslandEdge;
   readonly onSave: (look: CanvasLook) => void;
   readonly onClose: () => void;
 }
@@ -62,24 +65,20 @@ function IconChoices(props: {
 
 /** 新建画布、改画布名字和图标共用的小面板：回车确定，Esc 或点面板外面取消。 */
 export function CanvasEditor(props: CanvasEditorProps): ReactNode {
-  const { anchor, onClose } = props;
+  const { onClose } = props;
   const text = useText(messages);
   const nameId = useId();
   const panelRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(props.initial.name);
   const [icon, setIcon] = useState(props.initial.icon);
-  const [position, setPosition] = useState({ left: anchor.x, top: anchor.y });
+  const position = usePlacedFromIsland(panelRef, props);
   useDismiss(panelRef, onClose);
+  // 只在打开时聚焦、全选一次：之后每打一个字都会重画，再选就把刚打的字全选上了
   useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (panel === null) {
-      return;
-    }
-    setPosition(fitIntoWindow(anchor, { width: panel.offsetWidth, height: panel.offsetHeight }));
-    nameRef.current?.focus();
+    nameRef.current?.focus({ preventScroll: true });
     nameRef.current?.select();
-  }, [anchor]);
+  }, []);
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const trimmedName = name.trim();

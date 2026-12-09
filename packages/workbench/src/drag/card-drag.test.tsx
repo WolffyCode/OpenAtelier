@@ -147,11 +147,11 @@ describe('拖标题栏挪卡（需求 0186）', () => {
     await expect.poll(() => cardRectOf(runtime, left).x).toBeCloseTo(LEFT_CARD.x + 100 + 80, 0);
   });
 
-  test('把卡拖到图标栏上松手：卡留在这张画布上，别的画布不受影响，也不会切画布', async () => {
+  test('把卡拖到浮岛的画布按钮上松手：卡留在这张画布上，别的画布不受影响，也不会切画布（需求 0196）', async () => {
     const { runtime, left } = await renderTwoCards();
     const idleCanvasId = await addIdleCanvas(runtime, { name: '设计', icon: 'palette' });
     const header = headerOf(left);
-    const target = centerOf(page.getByRole('button', { name: '设计' }).element());
+    const target = centerOf(page.getByRole('button', { name: '画布列表' }).element());
     pressAndDrag(header, centerOf(header), target);
     releasePointer(target);
     await expect.poll(() => isLifted(left)).toBe('false');

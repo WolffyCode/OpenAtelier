@@ -508,7 +508,7 @@ test.describe('页签跳转规则', () => {
     expect((await workbench.canvas()).cards).toHaveLength(1);
   });
 
-  test('后台画布发起的打开落在它自己那张画布上，不切画布，图标栏它的图标上有提示点，切过去就消失', async ({
+  test('后台画布发起的打开落在它自己那张画布上，不切画布，浮岛的画布按钮和列表那一行有提示点，切过去就消失', async ({
     page,
   }) => {
     const workbench = await openWorkbench(page);
@@ -527,10 +527,16 @@ test.describe('页签跳转规则', () => {
     });
     expect((await workbench.canvasList()).activeCanvasId).toBe(secondCanvasId);
     expect((await workbench.canvas(firstCanvasId ?? undefined)).cards).toHaveLength(2);
-    const hint = page.locator(`[data-canvas-hint="${firstCanvasId}"]`);
-    await expect(hint).toBeVisible();
-    await page.locator(`[data-canvas-id="${firstCanvasId}"]`).click(WITHOUT_SCROLLING);
-    await expect(hint).toHaveCount(0);
+    // 浮岛的画布按钮上出蓝点，画布列表那一行也有（需求 0196）
+    await expect(page.locator('[data-canvas-hint-elsewhere]')).toBeVisible();
+    await workbench.openCanvasList();
+    await expect(page.locator(`[data-canvas-hint="${firstCanvasId}"]`)).toBeVisible();
+    await page
+      .locator(`[data-canvas-id="${firstCanvasId}"]`)
+      .getByRole('button')
+      .first()
+      .click(WITHOUT_SCROLLING);
+    await expect(page.locator('[data-canvas-hint-elsewhere]')).toHaveCount(0);
   });
 
   test('目标卡在视口外时镜头挪过去；有卡临时放大着、目标是别的卡时先还原放大', async ({ page }) => {

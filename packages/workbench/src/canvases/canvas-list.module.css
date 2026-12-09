@@ -1,0 +1,139 @@
+/* 画布列表（需求 0196）：从浮岛的画布按钮弹出，样子照原型的 .cvList；位置、长出来的动画由 canvas-list.tsx 写 */
+.list {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  z-index: 1;
+  width: 268px;
+  padding: 4px;
+  pointer-events: auto;
+  background: var(--oa-menu);
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 9px;
+  box-shadow: var(--oa-shadow-pop);
+  font-size: var(--oa-text-base);
+}
+/* 画布再多也最高 420，往下滚 */
+.rows {
+  position: relative;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  border-radius: 6px;
+  color: var(--oa-fg-muted);
+}
+.row:hover {
+  background: var(--oa-hover-strong);
+  color: var(--oa-fg);
+}
+.row[data-current='true'] {
+  background: var(--oa-wash-3);
+  color: var(--oa-fg);
+}
+.row[data-lifting='true'] {
+  opacity: 0.4;
+}
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+.rowMain:focus-visible {
+  outline-offset: -2px;
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hintDot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-info);
+}
+.count,
+.key {
+  flex: none;
+  color: var(--oa-fg-xmuted);
+  font-size: var(--oa-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.key {
+  min-width: 24px;
+  text-align: right;
+}
+/* 「⋯」平时藏着，悬停那一行时顶替切过去的键 */
+.more {
+  display: none;
+  flex: none;
+  width: 24px;
+  height: 22px;
+  margin-right: 4px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--oa-icon);
+  cursor: pointer;
+}
+.more:hover {
+  background: var(--oa-hover);
+}
+.row:hover .more,
+.more:focus-visible {
+  display: grid;
+}
+.row:hover .key {
+  display: none;
+}
+.insertLine {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--oa-info);
+  pointer-events: none;
+}
+.separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--oa-menu-border);
+}
+.newCanvas {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--oa-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.newCanvas:hover {
+  background: var(--oa-hover-strong);
+  color: var(--oa-fg);
+}

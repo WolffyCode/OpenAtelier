@@ -26,7 +26,7 @@ test.describe('设置（需求 0048）', () => {
     await workbench.setCamera(camera);
     const cardsBefore = (await workbench.canvas()).cards;
 
-    await settings.railButton.click(WITHOUT_SCROLLING);
+    await settings.gearButton.click(WITHOUT_SCROLLING);
     await expect(settings.region).toBeVisible();
     await expect(workbench.canvasArea).toHaveCount(0);
     expect(await workbench.isTabActive(note.tabId)).toBe(false);

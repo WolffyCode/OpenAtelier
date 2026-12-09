@@ -132,7 +132,7 @@ test.describe('存下来、读回来', () => {
     await expect(storage.counterDisplay(upper.cardId)).toHaveText('2');
 
     // 另一张画布的布局和内容也在
-    await storage.railButton('首页').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('首页');
     await expect.poll(() => activeCanvasIdOf(storage)).toBe(homeId);
     await expect(storage.counterDisplay(homeCounter.cardId)).toHaveText('5');
     expect(await storage.rectOf(homeCounter.cardId)).toEqual({ x: 0, y: 0, w: 308, h: 228 });
@@ -146,7 +146,8 @@ test.describe('存下来、读回来', () => {
     const storage = new StoragePage(page);
     await storage.open();
     await storage.settle();
-    await storage.railButton('主页').click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await storage.openCanvasList();
+    await storage.canvasRow('主页').click({ ...WITHOUT_SCROLLING, button: 'right' });
     await page.getByRole('menuitem', { name: /^删除画布/ }).click(WITHOUT_SCROLLING);
     await expect.poll(() => storage.canvasList()).toEqual({ canvases: [], activeCanvasId: null });
     await expect
@@ -321,12 +322,10 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     );
     await storage.recordBroadcasts();
 
-    await storage.railButton('要删的').click({ ...WITHOUT_SCROLLING, button: 'right' });
+    await storage.openCanvasList();
+    await storage.canvasRow('要删的').click({ ...WITHOUT_SCROLLING, button: 'right' });
+    // 删画布不再弹确认（需求 0196），存储里马上删掉
     await page.getByRole('menuitem', { name: /^删除画布/ }).click(WITHOUT_SCROLLING);
-    await page
-      .getByRole('alertdialog', { name: '删除画布「要删的」？' })
-      .getByRole('button', { name: '删除', exact: true })
-      .click(WITHOUT_SCROLLING);
     await expect
       .poll(async () => (await storage.dump()).canvases.map((entry) => entry.key))
       .toEqual([homeId]);

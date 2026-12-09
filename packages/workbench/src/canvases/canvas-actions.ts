@@ -12,20 +12,24 @@ export interface CanvasLook {
   readonly icon: string;
 }
 
-/** 图标栏改画布列表的几个操作；命令失败时在底部提示，不往外抛。 */
+/** 画布列表的几个操作；命令失败时在底部提示，不往外抛。 */
 interface CanvasCommands {
   readonly activate: (canvasId: CanvasId) => void;
-  readonly create: (look: CanvasLook) => void;
+  /** 建好了调 `onCreated`（比如接着打开起名的面板）。 */
+  readonly create: (look: CanvasLook, onCreated?: (canvasId: CanvasId) => void) => void;
   readonly update: (canvas: CanvasSummary, look: CanvasLook) => void;
   /** `index` 是它在去掉自己之后的列表里的位置。 */
   readonly move: (canvasId: CanvasId, index: number) => void;
 }
 
-/** 删除画布：有卡片先确认，删完提示。 */
+/** 删除画布：不弹确认，删完 10 秒内能撤销（需求 0196）。 */
 interface CanvasDeletion {
   readonly cardCountOf: (canvasId: CanvasId) => number;
-  readonly requestDelete: (canvas: CanvasSummary) => void;
+  readonly deleteCanvas: (canvas: CanvasSummary) => void;
 }
+
+// 删画布后底部提示里「撤销」能点多久（设计第 10.5 节第 10 条）
+const DELETE_UNDO_MS = 10_000;
 
 // 没变的那项不发命令，免得白白多一次状态变化
 async function applyLook(
@@ -54,9 +58,11 @@ export function useCanvasCommands(): CanvasCommands {
       }
       canvasList.dispatch('activateCanvas', { canvasId }).catch(reportFailure);
     },
-    create: (look) => {
+    create: (look, onCreated) => {
       settings.close();
-      canvasList.dispatch('createCanvas', look).catch(reportFailure);
+      canvasList
+        .dispatch('createCanvas', look)
+        .then(({ canvasId }) => onCreated?.(canvasId), reportFailure);
     },
     update: (canvas, look) => {
       applyLook(canvasList, canvas, look).catch(reportFailure);
@@ -71,34 +77,34 @@ export function useCanvasCommands(): CanvasCommands {
   };
 }
 
-/** 删除画布；删当前画布时切到相邻那张由图标栏模型自己做。 */
+/**
+ * 删除画布（需求 0196）：直接删，底部提示「删除了画布「X」和上面 n 张卡 · 撤销」，10 秒内点「撤销」放回原来的位置并切过去。
+ * 删当前画布时切到相邻那张由图标栏模型自己做；卡和页签内容由存储那边记着，撤销时一起带回来。
+ */
 export function useCanvasDeletion(): CanvasDeletion {
   const { runtime } = useWorkbench();
   const text = useText(messages);
-  const showToast = useUi((state) => state.showToast);
-  const askToConfirm = useUi((state) => state.askToConfirm);
+  const showActionToast = useUi((state) => state.showActionToast);
   const reportFailure = useReportFailure();
-  // 没打开过的画布还没有画布模型，上面也就没有卡
+  // 打开着的画布看模型；没打开过的看存储读出来的布局
   const cardCountOf = (canvasId: CanvasId): number =>
-    runtime.canvas(canvasId)?.getState().cards.length ?? 0;
-  const deleteNow = (canvas: CanvasSummary): void => {
-    runtime.canvasList.dispatch('deleteCanvas', { canvasId: canvas.id }).then(() => {
-      showToast(formatMessage(text.canvasDeleted, { name: canvas.name }));
+    runtime.canvas(canvasId)?.getState().cards.length ??
+    runtime.persistence.layoutOf(canvasId).cards.length;
+  const deleteCanvas = (canvas: CanvasSummary): void => {
+    const { canvasList } = runtime;
+    const index = canvasList.getState().canvases.findIndex(({ id }) => id === canvas.id);
+    const count = cardCountOf(canvas.id);
+    const template = count > 0 ? text.canvasDeletedWithCards : text.canvasDeleted;
+    const undo = (): void => {
+      canvasList.dispatch('restoreCanvas', { canvas, index }).catch(reportFailure);
+    };
+    canvasList.dispatch('deleteCanvas', { canvasId: canvas.id }).then(() => {
+      showActionToast({
+        text: formatMessage(template, { name: canvas.name, count }),
+        action: { label: text.undo, run: undo },
+        durationMs: DELETE_UNDO_MS,
+      });
     }, reportFailure);
   };
-  const requestDelete = (canvas: CanvasSummary): void => {
-    const cardCount = cardCountOf(canvas.id);
-    if (cardCount === 0) {
-      deleteNow(canvas);
-      return;
-    }
-    askToConfirm({
-      title: formatMessage(text.deleteCanvasTitle, { name: canvas.name }),
-      body: formatMessage(text.deleteCanvasBody, { count: cardCount }),
-      confirmLabel: text.delete,
-      isDanger: true,
-      onConfirm: () => deleteNow(canvas),
-    });
-  };
-  return { cardCountOf, requestDelete };
+  return { cardCountOf, deleteCanvas };
 }
