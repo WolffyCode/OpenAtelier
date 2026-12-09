@@ -463,8 +463,8 @@ test.describe('页签：模型实例和暂停', () => {
     await expect.poll(() => workbench.isTabActive(secondTabId)).toBe(true);
     expect(await workbench.isTabActive(near.tabId)).toBe(false);
     expect(await workbench.isTabActive(far.tabId)).toBe(false);
-    // 暂停的页签不挂视图
-    await expect(workbench.card(far.cardId).getByRole('status', { name: '计数器' })).toHaveCount(0);
+    // 视口外的卡藏着、不画（需求 0193：视图先留着，30 秒后才卸），模型照样暂停
+    await expect(workbench.card(far.cardId)).toHaveAttribute('data-parked', 'true');
 
     await workbench.setCamera({ x: 2000, y: 0, zoom: 1 });
     await expect.poll(() => workbench.isTabActive(far.tabId)).toBe(true);

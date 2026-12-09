@@ -43,7 +43,7 @@ test.describe('画布：一层世界和镜头', () => {
     expect(await workbench.rectOf(card.cardId)).toEqual(rect);
   });
 
-  test('离眼前远的卡不画：只画视口四周各外扩 1/4 屏以内的，镜头挪过去才画出来', async ({
+  test('离眼前远的卡不画：只画视口四周各外扩 1/4 屏以内的，镜头挪过去才画出来；离开的先藏着（需求 0193）', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -60,7 +60,9 @@ test.describe('画布：一层世界和镜头', () => {
         h: 200,
       });
     }
-    const drawnCards = (): Promise<number> => page.locator('[data-card-id]').count();
+    // 藏着的卡（离开眼前、还没卸掉）还挂着但不画，不算（需求 0193）
+    const drawnCards = (): Promise<number> =>
+      page.locator('[data-card-id]:not([data-parked="true"])').count();
     await expect.poll(drawnCards).toBe(1);
     // 选中的卡不管在哪都画：点一下空白处取消选中，眼前只剩镜头那一屏里的卡
     const blank = await workbench.screenPointOf({ x: 700, y: 400 });
@@ -68,6 +70,7 @@ test.describe('画布：一层世界和镜头', () => {
     await workbench.setCamera({ x: 6 * area.width, y: 6 * area.height, zoom: 1 });
     await expect.poll(drawnCards).toBe(1);
     expect((await workbench.canvas()).cards).toHaveLength(farScreens.length + 1);
+    await expect(page.locator('[data-card-id][data-parked="true"]').first()).toBeAttached();
   });
 
   test('状态栏写着缩放比例、一共几张卡；有卡叠着时写几张叠着', async ({ page }) => {
