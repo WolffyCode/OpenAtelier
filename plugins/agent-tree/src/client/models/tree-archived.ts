@@ -15,6 +15,7 @@ import {
 export const ARCHIVED_PAGE_SIZE = 12;
 
 const LOAD_MORE_KEY = 'archived/more';
+const ARCHIVED_ENTRY_KEY = 'archived/entry';
 
 /** 已归档视图开着时的样子：只看哪一处（项目或「对话」分区的 key，`null` 是全部）、列到第几个。 */
 export interface ArchivedView {
@@ -132,11 +133,16 @@ export function archivedHeaderOf(
   };
 }
 
-/** agent对话树正文现在的行：在已归档视图里是归档了的对话，否则是列表。 */
+/** agent对话树正文现在的行：在已归档视图里是归档了的对话；否则是列表，有归档时最底下一行「已归档 N」（需求 0168）。 */
 export function visibleRowsOf(
   view: TreeView & { readonly archivedView: ArchivedView | null },
   data: TreeData,
 ): TreeRow[] {
   const { archivedView } = view;
-  return archivedView === null ? treeRowsOf(view, data) : archivedRowsOf(view, data, archivedView);
+  if (archivedView !== null) {
+    return archivedRowsOf(view, data, archivedView);
+  }
+  const rows = treeRowsOf(view, data);
+  const { count } = archivedHeaderOf(view, data, null);
+  return count === 0 ? rows : [...rows, { kind: 'archivedEntry', key: ARCHIVED_ENTRY_KEY, count }];
 }

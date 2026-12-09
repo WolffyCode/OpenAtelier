@@ -79,7 +79,7 @@ export type RowKeyAction = keyof typeof ROW_KEYS;
 /** 作用在选中那一行上、调树模型命令的快捷键（需求 0045），见 `TREE_SHORTCUT_KEYS`；打开菜单那条由视图做。 */
 export type RowShortcutAction = 'openInNewCard' | 'stop' | 'archive';
 
-/** 键盘能走到的行：「暂时为空」、已归档视图里的组名只是提示，跳过。 */
+/** 键盘能走到的行：「暂无项目」「暂无对话」、已归档视图里的组名只是提示，跳过。 */
 export function isNavigable(row: TreeRow): boolean {
   return row.kind !== 'empty' && row.kind !== 'archivedGroup';
 }
@@ -102,7 +102,7 @@ export function stepKey(
   return keys[nextIndex] ?? null;
 }
 
-/** ↑↓ 在列表上走：跳过「暂时为空」，见 {@link stepKey}。 */
+/** ↑↓ 在列表上走：跳过「暂无项目」「暂无对话」，见 {@link stepKey}。 */
 export function neighborKey(
   rows: readonly TreeRow[],
   currentKey: string | null,
@@ -146,8 +146,11 @@ function collapseCommand(row: TreeRow): TreeCommandCall | undefined {
   return undefined;
 }
 
-// ↩ 打开对话（归档了的也一样）；在项目、分区上展开或收起；在「显示更多」「收起」「加载更多」上就是点它
+// ↩ 打开对话（归档了的也一样）；在项目、分区上展开或收起；在「显示更多」「收起」「加载更多」「已归档 N」上就是点它
 function openCommand(row: TreeRow): TreeCommandCall | undefined {
+  if (row.kind === 'archivedEntry') {
+    return { command: 'openArchived', input: { scope: null } };
+  }
   if (row.kind === 'conversation' || row.kind === 'archived') {
     return { command: 'openConversation', input: { hostId: row.hostId, agentId: row.agentId } };
   }

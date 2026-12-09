@@ -190,11 +190,13 @@ for (const [themeId, scheme] of [
   });
 }
 
-// 收进令牌之前是按界面字号 16 画的：16 时跟那时的像素一样（默认字号后来改成 14，需求 0154）
+// 收进令牌之前是按界面字号 16 画的：改名框还跟那时一样高；行照 Codex 加高了（需求 0168），16 时行高令牌 30，行 34
 const ORIGINAL_UI_FONT_SIZE = 16;
-const ORIGINAL_HEIGHTS = { row: 28, renameBox: 20 };
+const ORIGINAL_HEIGHTS = { row: 34, renameBox: 20 };
 
-test('界面字号 16：对话行高 28、改名框高 20，跟收进令牌之前一样（需求 0126）', async ({ page }) => {
+test('界面字号 16：对话行高 34（照 Codex 加高，需求 0168）、改名框高 20 跟收进令牌之前一样（需求 0126）', async ({
+  page,
+}) => {
   await writeConfigFile(
     fakeHost,
     'appearance',
@@ -218,7 +220,8 @@ test('界面字号 16：对话行高 28、改名框高 20，跟收进令牌之�
 });
 
 // 行高按外观的 --oa-row 少 2 像素（界面字号 16 时是效果稿的 28），行尾时间用最小一档字号
-const ROW_INSET_PX = 2;
+// 行比行高令牌高 4（照 Codex，需求 0168）
+const ROW_EXTRA_PX = 4;
 
 /** 一行对话的高度、行尾时间的字号，和外观令牌给的值，都是像素。 */
 function sizesOf(page: Page, root: string) {
@@ -315,7 +318,7 @@ for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
       );
       if (scene === LIST_SCENE) {
         const sizes = await sizesOf(page, root);
-        expect(sizes.row).toBe(sizes.rowToken - ROW_INSET_PX);
+        expect(sizes.row).toBe(sizes.rowToken + ROW_EXTRA_PX);
         expect(sizes.time).toBe(sizes.smallestText);
       }
     });

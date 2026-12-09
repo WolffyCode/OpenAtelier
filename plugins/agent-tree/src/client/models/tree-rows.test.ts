@@ -1,7 +1,7 @@
 import { hostIdSchema } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project, treeData } from './test-agents.ts';
-import { archivedRowsOf } from './tree-archived.ts';
+import { archivedRowsOf, visibleRowsOf } from './tree-archived.ts';
 import {
   conversationKeyOf,
   FIRST_SHOWN,
@@ -37,12 +37,27 @@ const REPO = project('repo');
 const DOCS = project('docs');
 
 describe('agent对话树的行', () => {
-  test('新建的树：两个分区都空，各有一行「暂时为空」', () => {
+  test('新建的树：两个分区都空，各有一行空着的提示（「暂无项目」「暂无对话」）', () => {
     const rows = treeRowsOf(viewOf([]), treeData([]));
     expect(rows).toEqual([
-      expect.objectContaining({ kind: 'section', section: 'projects', isEmpty: true }),
+      expect.objectContaining({ kind: 'section', section: 'projects' }),
       { kind: 'empty', key: `empty/${SECTION_KEYS.projects}`, parentKey: SECTION_KEYS.projects },
-      expect.objectContaining({ kind: 'section', section: 'chats', isEmpty: true }),
+      expect.objectContaining({ kind: 'section', section: 'chats' }),
+      { kind: 'empty', key: `empty/${SECTION_KEYS.chats}`, parentKey: SECTION_KEYS.chats },
+    ]);
+  });
+
+  test('没有对话的项目下面一行「暂无对话」；对话都置顶了的项目下面什么都不写（需求 0168）', () => {
+    const pinned = agentIn('docs', { title: '置顶的' });
+    const rows = treeRowsOf(
+      viewOf([REPO, DOCS], {
+        pinnedKeys: [conversationKeyOf(pinned.hostId, pinned.agent.id)],
+      }),
+      treeData([pinned]),
+    );
+    const repoKey = projectKeyOf(REPO);
+    expect(rows.filter((row) => row.kind === 'empty')).toEqual([
+      { kind: 'empty', key: `empty/${repoKey}`, parentKey: repoKey },
       { kind: 'empty', key: `empty/${SECTION_KEYS.chats}`, parentKey: SECTION_KEYS.chats },
     ]);
   });
@@ -66,7 +81,7 @@ describe('agent对话树的行', () => {
       'section',
       'conversation',
     ]);
-    expect(rows[1]).toMatchObject({ name: 'repo', path: '/repo/repo', conversationCount: 1 });
+    expect(rows[1]).toMatchObject({ name: 'repo', path: '/repo/repo' });
     expect(titlesOf(rows)).toEqual(['修登录', '随便聊']);
   });
 
@@ -96,12 +111,23 @@ describe('agent对话树的行', () => {
     expect(titlesOf(rows)).toEqual(['一分钟前', '刚建的', '十分钟前']);
   });
 
-  test('归档了的对话不在列表里，列表最底下也没有入口（入口在顶上那一行）', () => {
-    const rows = treeRowsOf(
-      viewOf([REPO]),
-      treeData([agentIn('repo', { archivedAt: '2026-12-05T11:00:00.000Z' })]),
+  test('归档了的对话不在列表里，列表最底下一行「已归档 N」；没有归档的不出这一行（需求 0168）', () => {
+    const archived = agentIn('repo', { archivedAt: '2026-12-05T11:00:00.000Z' });
+    const rows = visibleRowsOf({ ...viewOf([REPO]), archivedView: null }, treeData([archived]));
+    expect(kindsOf(rows)).toEqual([
+      'section',
+      'project',
+      'empty',
+      'section',
+      'empty',
+      'archivedEntry',
+    ]);
+    expect(rows.at(-1)).toEqual({ kind: 'archivedEntry', key: 'archived/entry', count: 1 });
+    const withoutArchived = visibleRowsOf(
+      { ...viewOf([REPO]), archivedView: null },
+      treeData([agentIn('repo')]),
     );
-    expect(kindsOf(rows)).toEqual(['section', 'project', 'section', 'empty']);
+    expect(kindsOf(withoutArchived)).not.toContain('archivedEntry');
   });
 
   test('对话行带着它所在项目的路径，不带目录的对话没有', () => {
@@ -230,7 +256,7 @@ describe('置顶', () => {
   const keyOf = (conversation: typeof pinnedOne) =>
     conversationKeyOf(conversation.hostId, conversation.agent.id);
 
-  test('置顶的对话在最上面的「置顶」一组，按置顶的先后排；不在原来的地方，项目上的对话数也不算它', () => {
+  test('置顶的对话在最上面的「置顶」一组，按置顶的先后排；不在原来的地方', () => {
     const rows = treeRowsOf(
       viewOf([REPO], { pinnedKeys: [keyOf(pinnedOne), keyOf(pinnedTwo)] }),
       treeData([pinnedOne, pinnedTwo, agentIn('repo', { title: '没置顶的' })], ['scratch']),
@@ -253,7 +279,6 @@ describe('置顶', () => {
       folderPath: '/repo/repo',
     });
     expect(rows[2]).toMatchObject({ isPinned: true, folderPath: null });
-    expect(rows[4]).toMatchObject({ kind: 'project', conversationCount: 1 });
     expect(rows[5]).toMatchObject({ isPinned: false });
   });
 

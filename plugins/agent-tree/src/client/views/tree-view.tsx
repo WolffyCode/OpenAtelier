@@ -47,7 +47,7 @@ import {
   useNow,
 } from './tree-banner.tsx';
 import { TreeMenu, type ChosenMenuEntry } from './tree-menu.tsx';
-import { ROW_COLUMNS_STYLE, TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
+import { TreeRowView, type RowHandlers, type RowPress } from './tree-row.tsx';
 import {
   SearchBox,
   SearchResults,
@@ -60,14 +60,12 @@ type TreeHandle = ModelHandleOf<typeof treeModel>;
 type Text = ReturnType<typeof treeMessages.pick>;
 
 const MINUTE_MS = 60_000;
-const TOP_ICON = 15;
+const TOP_ICON = 16;
 const SKELETON_WIDTHS = ['62%', '48%', '71%', '55%'];
 const TREE_ROLE = 'tree';
 const PLAIN_BUTTON = 'button';
 const NEW_CONVERSATION_ICON = 'pencil';
 const SEARCH_ICON = 'search';
-const ARCHIVED_ICON = 'archive';
-const ARCHIVED_ICON_SIZE = 14;
 
 interface OpenMenu {
   readonly rowKey: string;
@@ -411,33 +409,8 @@ function Skeleton(): ReactNode {
   ));
 }
 
-/** 顶上的「已归档」：归档图标加个数，进这棵树全部归档了的对话；没有归档的对话时不出。 */
-function ArchivedButton(props: { readonly count: number; readonly onOpen: () => void }): ReactNode {
-  const text = useText(treeMessages);
-  if (props.count === 0) {
-    return null;
-  }
-  const label = formatMessage(text.archivedButton, { count: props.count });
-  return (
-    <button
-      type={PLAIN_BUTTON}
-      className={styles.archivedButton}
-      aria-label={label}
-      title={label}
-      onClick={props.onOpen}
-    >
-      <Icon name={ARCHIVED_ICON} size={ARCHIVED_ICON_SIZE} />
-      <span>{props.count}</span>
-    </button>
-  );
-}
-
-function TopRow(props: {
-  readonly archivedCount: number;
-  readonly onNew: () => void;
-  readonly onArchived: () => void;
-  readonly onSearch: () => void;
-}): ReactNode {
+/** 顶上一行照 Codex 只有「新对话」和搜索；已归档挪到列表最底下一行（需求 0168）。 */
+function TopRow(props: { readonly onNew: () => void; readonly onSearch: () => void }): ReactNode {
   const text = useText(treeMessages);
   return (
     <div className={styles.top}>
@@ -445,7 +418,6 @@ function TopRow(props: {
         <Icon name={NEW_CONVERSATION_ICON} size={TOP_ICON} />
         <span>{text.newConversation}</span>
       </button>
-      <ArchivedButton count={props.archivedCount} onOpen={props.onArchived} />
       <IconButton
         icon={SEARCH_ICON}
         label={text.search}
@@ -733,12 +705,8 @@ function useTreeFocus(
   return useRecoverLostFocus(targets, list);
 }
 
-/** agent对话树根元素上不变的属性：类名、行首几列的样式变量，和端到端认树自己画的部分用的 `data-agent-tree`。 */
-const TREE_ROOT_PROPS = {
-  className: styles.tree,
-  style: ROW_COLUMNS_STYLE,
-  'data-agent-tree': true,
-};
+/** agent对话树根元素上不变的属性：类名，和端到端认树自己画的部分用的 `data-agent-tree`。 */
+const TREE_ROOT_PROPS = { className: styles.tree, 'data-agent-tree': true };
 
 /**
  * agent对话树：顶上「新对话」和搜索；下面「项目」「对话」两个分区。键盘分层：搜索框、菜单各自处理自己的键；
@@ -854,9 +822,7 @@ function TopBar(props: {
   }
   return (
     <TopRow
-      archivedCount={archivedHeaderOf(state, state.data, null).count}
       onNew={() => run(model, { command: 'newConversation', input: {} })}
-      onArchived={() => void model.dispatch('openArchived', { scope: null })}
       onSearch={() => void model.dispatch('openSearch', {})}
     />
   );

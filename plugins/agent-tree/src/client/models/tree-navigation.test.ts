@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { agentIn, HOST, project, treeData } from './test-agents.ts';
-import { archivedRowsOf } from './tree-archived.ts';
-import { neighborKey, rowKeyCommand, selectingKeyCommand, stepKey } from './tree-navigation.ts';
+import { archivedRowsOf, visibleRowsOf } from './tree-archived.ts';
+import {
+  isNavigable,
+  neighborKey,
+  rowKeyCommand,
+  selectingKeyCommand,
+  stepKey,
+} from './tree-navigation.ts';
 import {
   projectKeyOf,
   SECTION_KEYS,
@@ -105,7 +111,22 @@ describe('行上的键对应的命令', () => {
     expect(rowKeyCommand(rowOfKind(rows, 'project'), 'stop', rows)).toBeUndefined();
   });
 
-  test('↩ 在「显示更多」「收起」上就是点它；在「暂时为空」上没有意思', () => {
+  test('↩ 在列表最底下的「已归档 N」上进已归档视图（需求 0168）', () => {
+    const archived = agentIn('repo', { archivedAt: '2026-12-05T11:00:00.000Z' });
+    const view = { projects: [REPO], collapsedKeys: [], pinnedKeys: [], selectedKey: null };
+    const rows = visibleRowsOf(
+      { ...view, expandedKeys: [], archivedView: null },
+      treeData([archived]),
+    );
+    const entry = rowOfKind(rows, 'archivedEntry');
+    expect(isNavigable(entry)).toBe(true);
+    expect(rowKeyCommand(entry, 'open', rows)).toEqual({
+      command: 'openArchived',
+      input: { scope: null },
+    });
+  });
+
+  test('↩ 在「显示更多」「收起」上就是点它；在「暂无项目」「暂无对话」上没有意思', () => {
     const many = Array.from({ length: 7 }, () => agentIn('repo'));
     const view = { projects: [REPO], collapsedKeys: [], pinnedKeys: [], selectedKey: null };
     const rows = treeRowsOf({ ...view, expandedKeys: [] }, treeData(many));

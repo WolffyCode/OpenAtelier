@@ -289,7 +289,7 @@ function sectionMenu(row: RowOf<'section'>): readonly TreeMenuEntry[] {
   return row.section === 'projects' ? PROJECTS_SECTION_MENU : chatsSectionMenu(row);
 }
 
-/** 一行的右键菜单（悬停的「⋯」开的也是它）；「显示更多」「收起」「暂时为空」、已归档视图的组名没有菜单，是空的。 */
+/** 一行的右键菜单（悬停的「⋯」开的也是它）；「显示更多」「收起」「暂无项目」「暂无对话」「已归档 N」、已归档视图的组名没有菜单，是空的。 */
 export function menuOfRow(row: TreeRow, surface: MenuSurface): readonly TreeMenuEntry[] {
   if (row.kind === 'conversation') {
     return conversationMenu(row, surface);

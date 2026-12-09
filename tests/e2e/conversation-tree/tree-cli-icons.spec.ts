@@ -20,7 +20,8 @@ test.use({ locale: 'zh-CN' });
 const CLAUDE_ORANGE = 'rgb(217, 119, 87)';
 const OPENAI_ON_DARK = 'rgb(255, 255, 255)';
 const OPENAI_ON_LIGHT = 'rgb(0, 0, 0)';
-const ROW_ICON_PX = 14;
+// 行首图标跟界面字号走（需求 0168）：比界面字号大 1 像素
+const ICON_OVER_FONT_PX = 1;
 const OTHER_PROVIDER = 'my-relay';
 
 let fakeHost: FakeAgentsHost;
@@ -58,17 +59,15 @@ function fillOf(icon: Locator): Promise<string> {
   return icon.evaluate((element) => getComputedStyle(element).fill);
 }
 
-async function expectIconSize(icon: Locator): Promise<void> {
+async function expectIconSize(icon: Locator, uiFontSize: number): Promise<void> {
   const box = await icon.boundingBox();
-  expect({ width: box?.width, height: box?.height }).toEqual({
-    width: ROW_ICON_PX,
-    height: ROW_ICON_PX,
-  });
+  const size = uiFontSize + ICON_OVER_FONT_PX;
+  expect({ width: box?.width, height: box?.height }).toEqual({ width: size, height: size });
 }
 
-/** 图标还是 14 像素，上下都在它那一行里面。 */
-async function expectIconInsideRow(icon: Locator, row: Locator): Promise<void> {
-  await expectIconSize(icon);
+/** 图标跟着界面字号变大变小，上下都在它那一行里面。 */
+async function expectIconInsideRow(icon: Locator, row: Locator, uiFontSize: number): Promise<void> {
+  await expectIconSize(icon, uiFontSize);
   const iconBox = await icon.boundingBox();
   const rowBox = await row.boundingBox();
   if (iconBox === null || rowBox === null) {
@@ -99,8 +98,8 @@ test('深色：claude 是橙色的星芒，codex 是白版的 OpenAI 标志，�
   await expect(codexIcon.locator('title')).toHaveText('Codex');
   expect(await fillOf(claudeIcon)).toBe(CLAUDE_ORANGE);
   expect(await fillOf(codexIcon)).toBe(OPENAI_ON_DARK);
-  await expectIconSize(claudeIcon);
-  await expectIconSize(codexIcon);
+  await expectIconSize(claudeIcon, FONT_SIZE_LIMITS.ui.fallback);
+  await expectIconSize(codexIcon, FONT_SIZE_LIMITS.ui.fallback);
   await expect(other.locator('[data-cli]')).toHaveCount(0);
   await expect(other.locator('svg').first()).toBeVisible();
   await expectArchivedCodexIcon(workbench, tree, OPENAI_ON_DARK);
@@ -116,7 +115,9 @@ test('浅色：claude 还是橙色，codex 换成黑版的 OpenAI 标志（需�
 });
 
 for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
-  test(`界面字号 ${uiFontSize}：CLI 图标还是 14 像素，在行里面（需求 0134）`, async ({ page }) => {
+  test(`界面字号 ${uiFontSize}：CLI 图标跟着字号变（字号加 1 像素），在行里面（需求 0134、0168）`, async ({
+    page,
+  }) => {
     await writeConfigFile(
       fakeHost,
       'appearance',
@@ -124,7 +125,7 @@ for (const uiFontSize of [FONT_SIZE_LIMITS.ui.min, FONT_SIZE_LIMITS.ui.max]) {
     );
     const { claude, codex } = await openTreeWithProviders(page);
     await expectAppearance(page, { scheme: 'dark', uiFontSize });
-    await expectIconInsideRow(claude.locator('[data-cli="claude"]'), claude);
-    await expectIconInsideRow(codex.locator('[data-cli="codex"]'), codex);
+    await expectIconInsideRow(claude.locator('[data-cli="claude"]'), claude, uiFontSize);
+    await expectIconInsideRow(codex.locator('[data-cli="codex"]'), codex, uiFontSize);
   });
 }
