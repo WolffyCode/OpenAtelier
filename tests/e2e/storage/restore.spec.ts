@@ -283,6 +283,9 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     await incrementTimes(storage, { tabId: closing.tabId, times: 1 });
     await incrementTimes(storage, { tabId: closingSecondTabId, times: 2 });
     await incrementTimes(storage, { tabId: kept.tabId, times: 4 });
+    // 按下卡里任何地方都会把它排到最上面（需求 0186），那是另一次写入：先让要关的这张在最上面，
+    // 点关闭就只有关卡这一件事，不然按下和松开隔没隔一帧决定置顶跟关卡是一个事务还是两个
+    await storage.dispatchCanvas('raiseCard', { cardId: closing.cardId });
     await storage.settle();
     await storage.recordBroadcasts();
 
