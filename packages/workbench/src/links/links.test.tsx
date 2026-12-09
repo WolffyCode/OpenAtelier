@@ -19,7 +19,7 @@ import {
 } from '@openatelier/sdk';
 import { webView, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
 import {
   activeCanvasIdOf,
@@ -171,6 +171,11 @@ async function renderLinks(): Promise<{
   }
   await expect.poll(() => runtime.tabContent(linksTab)?.status).toBe('ready');
   return { runtime, links, linksTab };
+}
+
+/** 画布边上有没有胶囊。 */
+function isBeaconShown(): boolean {
+  return document.querySelector('[data-edge-beacon]') !== null;
 }
 
 async function open(
@@ -655,6 +660,63 @@ describe('打开以后', () => {
     await runtime.canvasList.dispatch('activateCanvas', { canvasId: linksCanvasId });
     await expect.element(beacon).toBeVisible();
     expect(cameraOnScreen()).toEqual(away);
+  });
+
+  test('胶囊最多摆 5 个，再多的收成「还有 N 个」（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    // 链接卡开视频是「每次新开」：只在这条里登记能显示视频的卡
+    const testVideo = pageCard('video-page', { title: '视频', kind: VIDEO });
+    runtime.components.register(testVideo.component);
+    runtime.cardTypes.register(testVideo.cardType);
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    for (let index = 1; index <= 7; index += 1) {
+      await open(runtime, linksTab, { kind: VIDEO, title: `第 ${String(index)} 段` });
+    }
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards.length).toBe(8);
+    await expect.poll(() => document.querySelectorAll('[data-edge-beacon]').length).toBe(5);
+    await expect.element(page.getByText('还有 2 个')).toBeVisible();
+  });
+
+  test('目标卡露出来一大半，胶囊自己撤掉，镜头不动（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    const canvas = activeCanvasOf(runtime);
+    await canvas.dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    await expect.element(beacon).toBeVisible();
+    const home = { x: 0, y: 0, zoom: 1 };
+    await canvas.dispatch('setCamera', { camera: home });
+    await expect.element(beacon).not.toBeInTheDocument();
+    expect(cameraOnScreen()).toEqual(home);
+  });
+
+  test('胶囊画出来 14 秒后撤掉，差一点还在（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+      for (let frame = 0; frame < 60 && !isBeaconShown(); frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      expect(isBeaconShown()).toBe(true);
+      vi.advanceTimersByTime(13_900);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(isBeaconShown()).toBe(true);
+      vi.advanceTimersByTime(200);
+      for (let frame = 0; frame < 60 && isBeaconShown(); frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      expect(isBeaconShown()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('用户亲手点开的、新卡不在眼前：镜头飞过去，不出胶囊（需求 0190）', async () => {
