@@ -28,6 +28,13 @@ function menuNamesOf(row: TreeRow | undefined): string[] {
   return namesOf(menuOfRow(requireRow(row), 'list'));
 }
 
+/** 这一行「拷贝 ▸」里能拷的几项。 */
+function copiesOf(row: TreeRow | undefined): Extract<TreeMenuEntry, { kind: 'copy' }>[] {
+  const copy = menuOfRow(requireRow(row), 'list').find((entry) => entry.kind === 'submenu');
+  const entries = copy?.kind === 'submenu' ? copy.entries : [];
+  return entries.filter((entry) => entry.kind === 'copy');
+}
+
 const VIEW: TreeView = {
   projects: [project('repo')],
   collapsedKeys: [],
@@ -48,6 +55,7 @@ describe('对话的菜单', () => {
       'N openConversationInNewCard',
       '-',
       'P pinConversation',
+      'U markUnread',
       'V selectConversation',
       '-',
       'D forkConversation',
@@ -69,7 +77,7 @@ describe('对话的菜单', () => {
     ]);
   });
 
-  test('跑完了没看、出错了没看的第二组多一项标为已读；要输入的、看过的没有', () => {
+  test('跑完了没看、出错了没看的第二组多一项标为已读；看过的是标为未读；要输入的、在跑的、刚起来的都没有（需求 0159）', () => {
     const rows = treeRowsOf(
       VIEW,
       treeData([
@@ -77,6 +85,7 @@ describe('对话的菜单', () => {
         agentIn('repo', { requiresAttention: true, attentionReason: 'error' }),
         agentIn('repo', { requiresAttention: true, attentionReason: 'permission' }),
         agentIn('repo'),
+        agentIn('repo', { status: 'running' }),
       ]),
     );
     const secondGroups = conversationsOf(rows).map((row) => menuNamesOf(row).slice(3, 6));
@@ -84,7 +93,14 @@ describe('对话的菜单', () => {
       ['P pinConversation', 'U markRead', 'V selectConversation'],
       ['P pinConversation', 'U markRead', 'V selectConversation'],
       ['P pinConversation', 'V selectConversation', '-'],
+      ['P pinConversation', 'U markUnread', 'V selectConversation'],
       ['P pinConversation', 'V selectConversation', '-'],
+    ]);
+    // 刚起来的在列表上算已完成，但后台只给停下了的标回未读
+    const starting = treeRowsOf(VIEW, treeData([agentIn('repo', { status: 'initializing' })]));
+    expect(menuNamesOf(conversationsOf(starting)[0]).slice(3, 5)).toEqual([
+      'P pinConversation',
+      'V selectConversation',
     ]);
   });
 
@@ -95,6 +111,7 @@ describe('对话的菜单', () => {
       'N openConversationInNewCard',
       '-',
       'P pinConversation',
+      'U markUnread',
       'V selectConversation',
       '-',
       'D forkConversation',
@@ -132,6 +149,29 @@ describe('对话的菜单', () => {
       { kind: 'copy', id: 'copyTitle', letter: 'T', text: '修登录' },
       { kind: 'copy', id: 'copyConversationId', letter: 'I', text: pinned.agent.id },
       { kind: 'copy', id: 'copyFolderPath', letter: 'P', text: '/repo/repo' },
+    ]);
+  });
+
+  test('CLI 给了会话编号：拷贝里在对话 ID 后面多「<CLI> 会话 ID」和「恢复命令」；没有恢复命令的 CLI 只多会话 ID（需求 0161）', () => {
+    const claude = agentIn('repo', {
+      provider: 'claude',
+      cliSession: { id: 'cli-1', resumeCommand: 'claude --resume cli-1' },
+    });
+    const other = agentIn('repo', {
+      provider: 'someone',
+      cliSession: { id: 'cli-2', resumeCommand: null },
+    });
+    const [claudeRow, otherRow] = conversationsOf(treeRowsOf(VIEW, treeData([claude, other])));
+    expect(copiesOf(claudeRow).slice(1, 4)).toEqual([
+      { kind: 'copy', id: 'copyConversationId', letter: 'I', text: claude.agent.id },
+      { kind: 'copy', id: 'copyCliSessionId', letter: 'S', text: 'cli-1', provider: 'claude' },
+      { kind: 'copy', id: 'copyResumeCommand', letter: 'R', text: 'claude --resume cli-1' },
+    ]);
+    expect(copiesOf(otherRow).map((entry) => entry.id)).toEqual([
+      'copyTitle',
+      'copyConversationId',
+      'copyCliSessionId',
+      'copyFolderPath',
     ]);
   });
 

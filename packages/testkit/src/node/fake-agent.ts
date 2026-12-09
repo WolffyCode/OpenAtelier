@@ -33,6 +33,7 @@ export function fakeAgent(
     sessionMetrics: [],
     backgroundWork: null,
     rewind: { conversation: false, files: false, both: false },
+    cliSession: null,
     ...fields,
   };
 }

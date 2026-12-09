@@ -807,6 +807,36 @@ test('置顶：挪进最上面的「置顶」一组、不在项目里再列，�
     .toEqual(['section/projects', projectKeyOf(project), pinnedKey]);
 });
 
+test('标为未读：看过的右键「标为未读」出蓝点，同一处换成「标为已读」，点了蓝点又没了；在跑的没有这一项（需求 0159）', async ({
+  page,
+}) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'unread'));
+  const seen = await putConversation(fakeHost, project, { title: '看过的' });
+  const running = await putConversation(fakeHost, project, { title: '在跑的', status: 'running' });
+  const rowOf = (agentId: string) =>
+    workbench.row(tree, conversationKeyOf(project.hostId, agentId));
+  await expect(stateMarkOf(rowOf(seen.id))).toHaveCount(0);
+  await rowOf(seen.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /^标为未读/ }).click(WITHOUT_SCROLLING);
+  await expect(stateMarkOf(rowOf(seen.id))).toHaveAttribute('data-state', 'unseen');
+  const marked = (await fakeHost.control.calls()).filter(({ method }) => method === 'markUnread');
+  expect(marked.map(({ input }) => JSON.stringify(input))).toEqual([
+    expect.stringContaining(seen.id),
+  ]);
+
+  await rowOf(seen.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menuitem', { name: /^标为未读/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: /^标为已读/ }).click(WITHOUT_SCROLLING);
+  await expect(stateMarkOf(rowOf(seen.id))).toHaveCount(0);
+
+  await rowOf(running.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menuitem', { name: /^停止这一轮回复/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^标为(未|已)读/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+});
+
 test('标为已读：跑完没看的右键「标为已读」，蓝点消失；项目右键「这个目录全部标为已读」，里面没看的都标上', async ({
   page,
 }) => {
@@ -876,6 +906,42 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   if (browserName === 'chromium') {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(agent.id);
   }
+});
+
+test('拷贝 ›：CLI 给了会话编号的多「Claude 会话 ID」「恢复命令」，右边写着值；选「恢复命令」拷进剪贴板（需求 0161）', async ({
+  page,
+  browserName,
+}) => {
+  await installClipboardProbe(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'resume'));
+  const cliSession = { id: 'cli-session-e2e', resumeCommand: 'claude --resume cli-session-e2e' };
+  const agent = await putConversation(fakeHost, project, {
+    title: '接着聊',
+    provider: 'claude',
+    cliSession,
+  });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.keyboard.press('c');
+  const submenu = page.getByRole('menu').last();
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    /^对话标题/,
+    /^对话 ID/,
+    /^Claude 会话 ID.*cli-session-e2e/,
+    /^恢复命令.*claude --resume cli-session-e2e/,
+    /^目录路径/,
+  ]);
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  await page.keyboard.press('r');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-clipboard-written',
+    cliSession.resumeCommand,
+  );
 });
 
 test('项目的「拷贝路径」经模型写进项目路径；浏览器不让写时树顶上说清是被拒绝了，点「知道了」关掉（需求 0123）', async ({

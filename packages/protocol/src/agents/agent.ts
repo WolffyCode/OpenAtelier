@@ -152,6 +152,11 @@ export const agentSchema = z.object({
     .nullable(),
   /** 这个对话现在的 CLI 支持哪几种撤回，见 {@link rewindModeSchema}；内部引擎没说的算不支持。 */
   rewind: z.object({ conversation: z.boolean(), files: z.boolean(), both: z.boolean() }),
+  /**
+   * CLI 自己的会话（需求 0161）：`id` 是 CLI 给这段会话的编号；`resumeCommand` 是在终端里接着聊的命令，
+   * 在对话的目录里跑，按内部引擎给每个提供方的写法拼，这个提供方没有时为 `null`。CLI 还没给编号（没跑过一轮）时整项为 `null`。
+   */
+  cliSession: z.object({ id: z.string().min(1), resumeCommand: z.string().nullable() }).nullable(),
 });
 
 /** 一个对话，见 {@link agentSchema}。 */

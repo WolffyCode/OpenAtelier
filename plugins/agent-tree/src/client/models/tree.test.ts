@@ -605,6 +605,22 @@ describe('置顶、标为已读', () => {
     await tree.dispatch('markRead', { hostId: HOST, agentId: AGENT });
     expect(tree.getState().notice).toEqual({ kind: 'markReadFailed', reason: 'host 拒了' });
   });
+
+  test('标为未读交给后台（需求 0159）；后台不让标时顶上提示原因', async () => {
+    const agents = fakeAgents();
+    const tree = await createTree({ agents: agents.proxy });
+    await tree.dispatch('markUnread', { hostId: HOST, agentId: AGENT });
+    expect(agents.calls).toEqual([
+      { method: 'markUnread', input: { hostId: HOST, agentId: AGENT } },
+    ]);
+    const refusing = fakeAgents({ markUnread: new Error('这个对话现在不能标为未读') });
+    const refused = await createTree({ agents: refusing.proxy });
+    await refused.dispatch('markUnread', { hostId: HOST, agentId: AGENT });
+    expect(refused.getState().notice).toEqual({
+      kind: 'markUnreadFailed',
+      reason: '这个对话现在不能标为未读',
+    });
+  });
 });
 
 describe('分叉、在访达中显示、拷贝', () => {

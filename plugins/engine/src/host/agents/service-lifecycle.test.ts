@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import type { EngineRuntimeState } from '../runtime/engine-runtime.ts';
 import { fakeAgent, FakeEnginePort } from '../testing/fake-engine-port.ts';
 import { RECONNECT_QUIET_MS, ServiceLifecycle } from './service-lifecycle.ts';
+import { UNREAD_MARKS_FILE, UnreadMarks } from './unread-marks.ts';
 
 const AVAILABLE: ServiceStatus = { available: true };
 const CRASHED: ServiceStatus = { available: false, reason: 'crashed' };
@@ -55,6 +56,7 @@ function setUp() {
     log: () => undefined,
     privateRoot: join(openatelierHome, 'private'),
     uploadsRoot: join(openatelierHome, 'uploads'),
+    unreadMarks: UnreadMarks.load(join(openatelierHome, UNREAD_MARKS_FILE), () => undefined),
   });
   return { lifecycle, statuses, ports };
 }
@@ -112,6 +114,7 @@ describe('服务跟着引擎走', () => {
       log: (message) => logs.push(message),
       privateRoot: join(openatelierHome, 'private'),
       uploadsRoot: join(openatelierHome, 'uploads'),
+      unreadMarks: UnreadMarks.load(join(openatelierHome, UNREAD_MARKS_FILE), () => undefined),
     });
     lifecycle.update(state('running'));
     await lifecycle.settled();

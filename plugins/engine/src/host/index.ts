@@ -4,6 +4,7 @@
  * 引擎。引擎的数据放在 `ctx.self.dataDir`，不带目录新建的对话放在 `ctx.app.paths.privateWorkspaces` 下，模型提供方的
  * 密钥从 `ctx.app.paths.secrets` 读。
  */
+import { join } from 'node:path';
 import {
   agentsContract,
   modelProvidersOf,
@@ -13,6 +14,7 @@ import {
 import type { Context } from '@openatelier/sdk';
 import { agentsImplementation, workspacesImplementation } from './agents/services.ts';
 import { ServiceLifecycle } from './agents/service-lifecycle.ts';
+import { UNREAD_MARKS_FILE, UnreadMarks } from './agents/unread-marks.ts';
 import { readModelSecrets, toEngineProviders } from './config/custom-providers.ts';
 import { ENABLED_PROVIDERS } from './config/engine-config.ts';
 import { engineUploadsOf } from './config/engine-home.ts';
@@ -64,6 +66,7 @@ export function apply(ctx: Context): void {
     log,
     privateRoot: ctx.app.paths.privateWorkspaces,
     uploadsRoot: engineUploadsOf(engineHome),
+    unreadMarks: UnreadMarks.load(join(engineHome, UNREAD_MARKS_FILE), log),
     cliOf: (providerId) =>
       modelProvidersOf(ctx.config.get(modelsConfig)).providers[providerId]?.cli,
   });

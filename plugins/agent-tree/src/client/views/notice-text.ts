@@ -11,6 +11,7 @@ const REASON_MESSAGES = {
   archiveFailed: 'archiveFailed',
   unarchiveFailed: 'unarchiveFailed',
   markReadFailed: 'markReadFailed',
+  markUnreadFailed: 'markUnreadFailed',
   forkFailed: 'forkFailed',
   revealFailed: 'revealFailed',
 } as const satisfies Record<Exclude<TreeNotice['kind'], 'copyFailed'>, keyof Text>;

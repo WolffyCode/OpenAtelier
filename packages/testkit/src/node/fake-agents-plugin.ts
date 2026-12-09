@@ -365,10 +365,49 @@ function agentStateMethods(data: FakeData): Pick<AgentMethods, 'cancel' | 'respo
   };
 }
 
-/** 改名、恢复归档、改设置、清未读、重开：照引擎插件的规则只改对话的状态（需求 0033）。 */
+/** 清未读、标回未读：照引擎插件的规则只改对话的未读标记（需求 0033、0159）。 */
+function agentAttentionMethods(
+  data: FakeData,
+): Pick<AgentMethods, 'clearAttention' | 'markUnread'> {
+  return {
+    clearAttention: async (input) => {
+      data.record(AGENTS, 'clearAttention', input);
+      // 已归档的对话照引擎不动
+      if (data.requireAgent(input.agentId).archivedAt === null) {
+        data.updateAgent(input.agentId, {
+          requiresAttention: false,
+          attentionReason: null,
+          attentionTimestamp: null,
+        });
+      }
+      return {};
+    },
+    markUnread: async (input) => {
+      data.record(AGENTS, 'markUnread', input);
+      const agent = data.requireAgent(input.agentId);
+      const isSettled = ['idle', 'closed', 'error'].includes(agent.status);
+      const canMark =
+        isSettled &&
+        !agent.requiresAttention &&
+        agent.pendingPermissions.length === 0 &&
+        agent.archivedAt === null;
+      if (!canMark) {
+        throw new RemoteError({ code: 'CONFLICT', message: '这个对话现在不能标为未读' });
+      }
+      data.updateAgent(agent.id, {
+        requiresAttention: true,
+        attentionReason: agent.status === 'error' ? 'error' : 'finished',
+        attentionTimestamp: new Date().toISOString(),
+      });
+      return {};
+    },
+  };
+}
+
+/** 改名、恢复归档、改设置、重开：照引擎插件的规则只改对话的状态（需求 0033）。 */
 function agentSettingsMethods(
   data: FakeData,
-): Pick<AgentMethods, 'rename' | 'unarchive' | 'applyConfig' | 'clearAttention' | 'reload'> {
+): Pick<AgentMethods, 'rename' | 'unarchive' | 'applyConfig' | 'reload'> {
   return {
     rename: async (input) => {
       data.record(AGENTS, 'rename', input);
@@ -395,18 +434,6 @@ function agentSettingsMethods(
         ...(input.modeId === undefined ? {} : { currentModeId: input.modeId }),
       };
       return data.updateAgent(agent.id, patch);
-    },
-    clearAttention: async (input) => {
-      data.record(AGENTS, 'clearAttention', input);
-      // 已归档的对话照引擎不动
-      if (data.requireAgent(input.agentId).archivedAt === null) {
-        data.updateAgent(input.agentId, {
-          requiresAttention: false,
-          attentionReason: null,
-          attentionTimestamp: null,
-        });
-      }
-      return {};
     },
     reload: async (input) => {
       data.record(AGENTS, 'reload', input);
@@ -716,6 +743,7 @@ export const fakeAgentsPlugin = {
         ...agentMessageMethods(data),
         ...agentStateMethods(data),
         ...agentSettingsMethods(data),
+        ...agentAttentionMethods(data),
         ...agentQueueMethods(data),
         ...agentBackgroundWorkMethods(data),
         ...agentRewindMethods(data),

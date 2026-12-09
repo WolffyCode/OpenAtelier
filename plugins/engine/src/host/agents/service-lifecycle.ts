@@ -3,6 +3,7 @@ import type { EnginePort } from '../client/engine-port.ts';
 import type { EngineRuntimeState } from '../runtime/engine-runtime.ts';
 import { EngineSession } from './engine-session.ts';
 import type { SessionSource } from './services.ts';
+import type { UnreadMarks } from './unread-marks.ts';
 import type { TimelineFeedLog } from './timeline-feed.ts';
 
 /** 生命周期要用的东西：提供出去的服务、连上引擎时怎么拿到引擎、日志、私有目录的根。 */
@@ -15,6 +16,8 @@ export interface ServiceLifecycleOptions {
   readonly cliOf?: (providerId: string) => string | undefined;
   /** 引擎存上传文件的目录（看图时只认这里面的）。 */
   readonly uploadsRoot: string;
+  /** 用户标回未读的对话（需求 0159），每次建会话都交给它同一份；读文件要一会儿，所以给的是读好的承诺。 */
+  readonly unreadMarks: Promise<UnreadMarks>;
 }
 
 const STARTING: ServiceStatus = { available: false, reason: 'starting' };
@@ -130,6 +133,7 @@ export class ServiceLifecycle implements SessionSource {
       log: this.options.log,
       privateRoot: this.options.privateRoot,
       uploadsRoot: this.options.uploadsRoot,
+      unreadMarks: await this.options.unreadMarks,
       ...(this.options.cliOf === undefined ? {} : { cliOf: this.options.cliOf }),
     });
     if (generation !== this.generation) {

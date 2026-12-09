@@ -5,10 +5,11 @@ import {
   createCancellation,
   RemoteError,
   workspacesContract,
+  z,
   type ChatItem,
   type Cursor,
 } from '@openatelier/sdk';
-import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
@@ -17,6 +18,7 @@ import { DRAFT_COMMANDS_FRESH_MS } from './draft-commands.ts';
 import { EngineSession } from './engine-session.ts';
 import { agentsImplementation, workspacesImplementation, type SessionSource } from './services.ts';
 import type { TimelineFeedSubscriber } from './timeline-feed.ts';
+import { UNREAD_MARKS_FILE, UnreadMarks } from './unread-marks.ts';
 
 const AGENT = '0b9f3a52-6c1e-4f43-9d0a-3f6c2a1b7e90';
 const OTHER = '5d2c8e11-0a47-4b6e-8f3d-9c1b2a3e4f50';
@@ -41,12 +43,15 @@ async function setUp() {
   const home = await mkdtemp(join(temporaryRoot, 'home-'));
   const privateRoot = join(home, 'private');
   const uploadsRoot = join(home, 'uploads');
+  const marksFile = join(home, UNREAD_MARKS_FILE);
+  const unreadMarks = await UnreadMarks.load(marksFile, (text) => logs.push(text));
   const session = await EngineSession.start(port, {
     log: (text: string) => logs.push(text),
     privateRoot,
     uploadsRoot,
+    unreadMarks,
   });
-  return { port, session, privateRoot, uploadsRoot };
+  return { port, session, privateRoot, uploadsRoot, marksFile, unreadMarks };
 }
 
 async function expectCode(promise: Promise<unknown>, code: string) {
@@ -656,6 +661,104 @@ describe('改名、恢复归档、重开、清除未读', () => {
       requiresAttention: false,
       attentionReason: null,
     });
+  });
+});
+
+describe('标回未读（需求 0159）', () => {
+  test('看过的对话标回未读：推出去的对话亮未读，原因「跑完了」，时刻是标的时刻；记进插件私有目录', async () => {
+    const { session, marksFile } = await setUp();
+    await session.markUnread(AGENT);
+    expect(session.agents.get(AGENT)).toMatchObject({
+      requiresAttention: true,
+      attentionReason: 'finished',
+    });
+    const saved: unknown = JSON.parse(await readFile(marksFile, 'utf8'));
+    expect(saved).toMatchObject({ version: 1, marks: { [AGENT]: expect.any(String) } });
+  });
+
+  test('清除未读把这一层也去掉；引擎没有新快照也推一次没亮的', async () => {
+    const { session } = await setUp();
+    await session.markUnread(AGENT);
+    await session.clearAttention(AGENT);
+    expect(session.agents.get(AGENT)).toMatchObject({ requiresAttention: false });
+    await expect(session.getAgent(AGENT)).resolves.toMatchObject({ requiresAttention: false });
+  });
+
+  test('对话又跑起来，标记就作废：跑完回到看过的样子不亮（之后的未读是引擎自己标的）', async () => {
+    const { port, session } = await setUp();
+    await session.markUnread(AGENT);
+    port.updateAgent(AGENT, { status: 'running' });
+    await expect.poll(() => session.agents.get(AGENT)?.requiresAttention).toBe(false);
+    port.updateAgent(AGENT, { status: 'idle' });
+    await expect.poll(() => session.agents.get(AGENT)?.status).toBe('idle');
+    expect(session.agents.get(AGENT)?.requiresAttention).toBe(false);
+  });
+
+  test('写记录的时候对话跑起来了：推出去的是写完以后再取的那份，不拿开头的旧样子盖掉', async () => {
+    const { port, session, unreadMarks } = await setUp();
+    const add = unreadMarks.add.bind(unreadMarks);
+    vi.spyOn(unreadMarks, 'add').mockImplementation(async (agentId, markedAt) => {
+      port.updateAgent(AGENT, { status: 'running' });
+      await add(agentId, markedAt);
+    });
+    await session.markUnread(AGENT);
+    expect(session.agents.get(AGENT)).toMatchObject({
+      status: 'running',
+      requiresAttention: false,
+    });
+  });
+
+  test('引擎删了对话，标记一起去掉；整份对话推来时，只有确实是全部才去掉不在里面的', async () => {
+    const { port, session, unreadMarks, marksFile } = await setUp();
+    const savedMarks = async () => {
+      await unreadMarks.remove('nobody');
+      return z
+        .object({ marks: z.record(z.string(), z.string()) })
+        .parse(JSON.parse(await readFile(marksFile, 'utf8'))).marks;
+    };
+    await session.markUnread(AGENT);
+    await unreadMarks.add('gone-from-engine', '2026-12-09T01:00:00.000Z');
+    port.resendAgentList(false);
+    expect(Object.keys(await savedMarks()).toSorted()).toEqual(
+      [AGENT, 'gone-from-engine'].toSorted(),
+    );
+    port.resendAgentList(true);
+    expect(Object.keys(await savedMarks())).toEqual([AGENT]);
+    port.deleteAgent(AGENT);
+    expect(await savedMarks()).toEqual({});
+    expect(session.agents.get(AGENT)).toBeUndefined();
+  });
+
+  test('归档了，标记就作废：恢复归档以后不亮', async () => {
+    const { port, session } = await setUp();
+    await session.markUnread(AGENT);
+    port.updateAgent(AGENT, { archivedAt: '2026-12-04T00:00:01.000Z' });
+    await expect.poll(() => session.agents.get(AGENT)?.archivedAt).not.toBeNull();
+    port.updateAgent(AGENT, { archivedAt: null });
+    await expect.poll(() => session.agents.get(AGENT)?.archivedAt).toBeNull();
+    expect(session.agents.get(AGENT)?.requiresAttention).toBe(false);
+  });
+
+  test('引擎自己标了未读，标记就作废：引擎的未读清掉以后不再亮', async () => {
+    const { port, session } = await setUp();
+    await session.markUnread(AGENT);
+    port.updateAgent(AGENT, { requiresAttention: true, attentionReason: 'error', status: 'error' });
+    await expect.poll(() => session.agents.get(AGENT)?.attentionReason).toBe('error');
+    port.updateAgent(AGENT, { requiresAttention: false, attentionReason: null });
+    await expect.poll(() => session.agents.get(AGENT)?.attentionReason).toBeNull();
+    expect(session.agents.get(AGENT)?.requiresAttention).toBe(false);
+  });
+
+  test('在跑、本来就未读、要输入、已归档的不能标：回 CONFLICT', async () => {
+    const { port, session } = await setUp();
+    port.updateAgent(AGENT, { status: 'running' });
+    await expectCode(session.markUnread(AGENT), 'CONFLICT');
+    port.updateAgent(AGENT, { status: 'idle', requiresAttention: true });
+    await expectCode(session.markUnread(AGENT), 'CONFLICT');
+    port.updateAgent(AGENT, { requiresAttention: false, archivedAt: '2026-12-04T00:00:01.000Z' });
+    await expectCode(session.markUnread(AGENT), 'CONFLICT');
+    await expectCode(session.markUnread('missing-agent'), 'NOT_FOUND');
+    expect(port.calls.filter((entry) => entry.includes('markUnread'))).toEqual([]);
   });
 });
 

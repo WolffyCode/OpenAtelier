@@ -104,6 +104,7 @@ export type TreeNotice =
         | 'archiveFailed'
         | 'unarchiveFailed'
         | 'markReadFailed'
+        | 'markUnreadFailed'
         | 'forkFailed'
         | 'revealFailed';
       readonly reason: string;
@@ -483,6 +484,14 @@ const TREE_COMMANDS = {
     output: emptyOutput,
     describe:
       '把一个对话标为已读：清掉「待查看」「失败」的提醒，所有客户端一起变。失败时树上提示原因',
+    visibility: 'public',
+    risk: 'safe',
+  },
+  markUnread: {
+    input: conversationRefSchema,
+    output: emptyOutput,
+    describe:
+      '把看过的对话标回未读（需求 0159）：所有客户端一起出蓝点，打开看过、再跑起来就没了。失败时树上提示原因',
     visibility: 'public',
     risk: 'safe',
   },
@@ -976,11 +985,21 @@ async function clearAttentionOf(
   }
 }
 
-/** 标为已读：一个对话，或者一个项目里跑完了没看、出错了没看的全部（一个没成就停下）。 */
-function readCommands(ctx: Context): Pick<TreeCommands, 'markRead' | 'markProjectRead'> {
+/** 标为已读（一个对话，或者一个项目里跑完了没看、出错了没看的全部，一个没成就停下）、标回未读。 */
+function readCommands(
+  ctx: Context,
+): Pick<TreeCommands, 'markRead' | 'markUnread' | 'markProjectRead'> {
   return {
     markRead: async (ref, self) => {
       await clearAttentionOf(ctx, ref, self);
+      return {};
+    },
+    markUnread: async (ref, { getState, setState }) => {
+      try {
+        await ctx.agents.call('markUnread', ref);
+      } catch (error) {
+        setState({ ...getState(), notice: { kind: 'markUnreadFailed', reason: messageOf(error) } });
+      }
       return {};
     },
     markProjectRead: async ({ hostId, workspaceId }, self) => {

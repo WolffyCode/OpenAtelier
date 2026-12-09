@@ -53,6 +53,7 @@ export function agentOf(agentId: AgentId, overrides: Partial<Agent> = {}): Agent
     sessionMetrics: [],
     backgroundWork: null,
     rewind: { conversation: false, files: false, both: false },
+    cliSession: null,
     ...overrides,
   };
 }

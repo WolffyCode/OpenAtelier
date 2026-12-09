@@ -15,6 +15,7 @@ export const QUIET_AGENT_FIELDS = {
   sessionMetrics: [],
   backgroundWork: null,
   rewind: { conversation: false, files: false, both: false },
+  cliSession: null,
 } satisfies Partial<Agent>;
 
 /**

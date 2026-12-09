@@ -47,6 +47,7 @@ const EXPECTED_RISKS = [
       setPinned: 'safe',
       unpinAll: 'safe',
       markRead: 'safe',
+      markUnread: 'safe',
       markProjectRead: 'safe',
     },
   },

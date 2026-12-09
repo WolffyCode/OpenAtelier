@@ -29,13 +29,16 @@ export interface EngineWatch {
 
 /** 对话列表的回调。`snapshot` 是整份，来了就整个换掉。 */
 export interface AgentListListener {
-  snapshot(agents: readonly EngineAgent[]): void;
+  /** 整份对话；`isComplete` 说这一页是不是就是全部（引擎一页最多 200 个，多了还有下一页）。 */
+  snapshot(agents: readonly EngineAgent[], isComplete: boolean): void;
   upsert(agent: EngineAgent): void;
   remove(agentId: string): void;
 }
 
 const agentListSnapshotSchema = z.object({
   entries: z.array(z.object({ agent: engineAgentSchema })),
+  // 引擎说还有没有下一页；没给的当还有，不拿它当全部
+  pageInfo: z.object({ hasMore: z.boolean() }).optional(),
 });
 
 const agentUpdateSchema = z.object({
@@ -58,8 +61,10 @@ export function watchAgents(client: EngineClient, listener: AgentListListener): 
   });
   subscription.subscribe({
     snapshot: (snapshot) => {
+      const { entries, pageInfo } = agentListSnapshotSchema.parse(snapshot);
       listener.snapshot(
-        agentListSnapshotSchema.parse(snapshot).entries.map((entry) => entry.agent),
+        entries.map((entry) => entry.agent),
+        pageInfo?.hasMore === false,
       );
     },
     update: (message) => {

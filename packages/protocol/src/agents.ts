@@ -167,6 +167,13 @@ const methods = {
     risk: 'safe',
     describe: '清掉对话的未读标记，所有客户端一起消失；已归档的对话照内部引擎不动',
   }),
+  markUnread: defineRpc({
+    input: z.object(agentRef),
+    output: emptyOutput,
+    risk: 'safe',
+    describe:
+      '把看过的对话标回未读，所有客户端一起出蓝点；清掉未读、再跑起来、归档时去掉。在跑、要输入、已归档、本来就未读的回 CONFLICT',
+  }),
   reload: defineRpc({
     input: z.object(agentRef),
     output: agentSchema,
