@@ -37,6 +37,7 @@ const state: CanvasState = {
   cards: [above, below],
   groupCards: {},
   maximizedCardId: null,
+  recentlyClosed: [],
 };
 
 describe('topZOf', () => {

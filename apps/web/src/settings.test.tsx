@@ -138,13 +138,28 @@ describe('系统的设置页签（需求 0048）', () => {
     await expect.element(card(PICKER)).not.toBeInTheDocument();
   });
 
-  test('按键搜：⌘W、cmd w 都搜到「关页签」，↩ 开到外壳的表、那一条露出来（需求 0081）', async () => {
+  test('外壳的表列出 0198 补的键：重开、关整张卡、切页签、切画布', async () => {
+    await openSettings();
+    await userEvent.click(tabButton('快捷键'));
+    await userEvent.click(card('快捷键').getByRole('button', { name: '外壳', exact: true }));
+    await expect.element(shortcutRow('外壳', '重新打开刚关的页签或卡')).toHaveTextContent('⇧⌘T');
+    await expect.element(shortcutRow('外壳', '关掉整张卡')).toHaveTextContent('⇧⌘W');
+    await expect.element(shortcutRow('外壳', '下一个页签')).toHaveTextContent('⌃⇥');
+    await expect.element(shortcutRow('外壳', '上一个页签')).toHaveTextContent('⌃⇧⇥');
+    await expect.element(shortcutRow('外壳', '切到第 1 张画布')).toHaveTextContent('⌘1');
+    await expect.element(shortcutRow('外壳', '切到第 8 张画布')).toHaveTextContent('⌘8');
+    await expect.element(shortcutRow('外壳', '切到最后一张画布')).toHaveTextContent('⌘9');
+  });
+
+  test('按键搜：⌘W、cmd w 都搜到「关页签」（⇧⌘W 的「关掉整张卡」带着 ⌘W，排在后面），↩ 开到外壳的表、那一条露出来（需求 0081）', async () => {
     await openSettings();
     await userEvent.fill(searchBox, 'cmd w');
-    await expect.element(card('搜索结果').getByText('快捷键 › 外壳')).toBeVisible();
-    expect(card('搜索结果').getByRole('button').elements()).toHaveLength(1);
+    const hits = card('搜索结果').getByRole('button');
+    await expect
+      .poll(() => hits.elements().map((hit) => hit.textContent))
+      .toEqual([expect.stringContaining('关页签'), expect.stringContaining('关掉整张卡')]);
     await userEvent.fill(searchBox, '⌘W');
-    await expect.element(card('搜索结果').getByText('快捷键 › 外壳')).toBeVisible();
+    await expect.element(hits.first()).toHaveTextContent('关页签');
     await userEvent.keyboard('{Enter}');
     await expect.element(shortcutRow('外壳', '关页签')).toBeInViewport();
     await expect.element(shortcutRow('外壳', '关页签')).toHaveTextContent('⌘W');
@@ -214,7 +229,7 @@ describe('外壳交给 reveal 的入参，严格的 schema 都收（需求 0117�
 
     // 搜索：path 走到一处的表，target 是 { owner }，提示是 { row }
     await userEvent.fill(searchBox, '⌘W');
-    await expect.element(card('搜索结果').getByText('快捷键 › 外壳')).toBeVisible();
+    await expect.element(card('搜索结果').getByText('快捷键 › 外壳').first()).toBeVisible();
     await userEvent.keyboard('{Enter}');
     await expect.poll(() => isFlashing(shortcutRow('外壳', '关页签').element())).toBe(true);
 
