@@ -10,7 +10,7 @@ import {
 import { Icon, joinClassNames, useDisplayText, useSettingsReveal, useText } from '@openatelier/ui';
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
-import type { ThemeTile } from '../models/appearance.ts';
+import { isSuspendedTheme, type ThemeTile } from '../models/appearance.ts';
 import styles from './appearance-view.module.css';
 
 const RADIOGROUP_ROLE = 'radiogroup';
@@ -127,6 +127,7 @@ function TileButton(props: {
   const aboutOf = useTileAbout();
   const isInUse = isTileInUse(tile, state.appearance);
   const isStandIn = isInUse && state.appearance.missingThemeId !== null;
+  const isSuspended = isSuspendedTheme(tile.value);
   const title = tile.type === 'system' ? text.themeSystem : displayText(tile.theme.title);
   return (
     <button
@@ -136,6 +137,7 @@ function TileButton(props: {
       tabIndex={props.isFocusTarget ? 0 : -1}
       className={styles.tile}
       data-theme-tile={tile.value}
+      disabled={isSuspended}
       onClick={() => props.onChoose(tile.value)}
     >
       <span className={styles.tileCheck} aria-hidden>
@@ -158,9 +160,7 @@ function TileButton(props: {
         ) : null}
       </span>
       <span className={styles.tileAbout}>{aboutOf(tile, state.appearance)}</span>
-      {tile.value === LIGHT_THEME_ID ? (
-        <span className={styles.tileNote}>{text.themeLightNote}</span>
-      ) : null}
+      {isSuspended ? <span className={styles.tileNote}>{text.themeSuspended}</span> : null}
     </button>
   );
 }
@@ -206,10 +206,12 @@ export function ThemeTiles(props: {
         theme: displayText(state.appearance.theme.title),
       })
     : text.themeDescription;
-  const chosen = state.tiles.find((tile) => tile.value === state.chosen);
-  // Tab 只停在选中的那一格；选的主题不在了就停在正在用的那一格
+  const choosable = state.tiles.filter((tile) => !isSuspendedTheme(tile.value));
+  // Tab 只停在能选的格上：选中的那一格；它停用了或主题不在了，就停在正在用的，再不行停第一格
   const focusTarget =
-    chosen ?? state.tiles.find((tile) => isTileInUse(tile, state.appearance)) ?? state.tiles[0];
+    choosable.find((tile) => tile.value === state.chosen) ??
+    choosable.find((tile) => isTileInUse(tile, state.appearance)) ??
+    choosable[0];
   return (
     <div ref={blockRef} className={styles.themeBlock}>
       <div className={styles.themeHead}>
@@ -221,7 +223,7 @@ export function ThemeTiles(props: {
         role={RADIOGROUP_ROLE}
         aria-label={text.themePanel}
         className={styles.tiles}
-        onKeyDown={arrowHandlerOf(state.tiles, onChoose)}
+        onKeyDown={arrowHandlerOf(choosable, onChoose)}
       >
         {state.tiles.map((tile) => (
           <TileButton

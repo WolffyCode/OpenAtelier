@@ -21,7 +21,7 @@ export const messages = defineMessages({
     appearanceAside: '主题、字体和字号；改了马上生效，所有窗口一起变',
     themePanel: '主题',
     themePanelAside: '换主题只换颜色，字号不动',
-    themeDescription: '选「跟随系统」就跟着系统的明暗换',
+    themeDescription: '界面现在只打磨深色，浅色和跟随系统暂时停用',
     themeDescriptionSystem: '系统浅色时用浅色，深色时用深色；现在用的是「{theme}」',
     themeSystem: '跟随系统',
     themeSystemNow: '系统现在是{kind} → {theme}',
@@ -30,10 +30,10 @@ export const messages = defineMessages({
     themeLightAbout: '白底、浅灰外框、淡蓝选中',
     themeDarkAbout: '现在这套',
     themePluginAbout: '插件的主题 · {kind}',
-    themeLightNote: '对话、文件选择器还在适配',
+    themeSuspended: '暂时停用',
     themeInUse: '正在用',
     themeStandIn: '代用中',
-    themesMore: '以后装了带主题的插件，会在这里多出几格；跟随系统只在浅色、深色两套之间换。',
+    themesMore: '以后装了带主题的插件，会在这里多出几格。',
     themeMissing:
       '选的主题 {id} 现在没有（插件没装或卸了），先用同是{kind}的「{theme}」。插件装回来自动换回去，配置没动。',
     fontPanel: '字体',
@@ -214,7 +214,8 @@ export const messages = defineMessages({
     appearanceAside: 'Theme, fonts and sizes. Changes apply right away in every window.',
     themePanel: 'Theme',
     themePanelAside: 'A theme changes colors only, not sizes.',
-    themeDescription: 'Choose “Same as system” to follow the system’s light or dark mode.',
+    themeDescription:
+      'Only the dark look is being polished. Light and “Same as system” are paused.',
     themeDescriptionSystem:
       'Light when the system is light, Dark when it’s dark. Now using “{theme}”.',
     themeSystem: 'Same as system',
@@ -224,11 +225,10 @@ export const messages = defineMessages({
     themeLightAbout: 'White cards, light gray frame, pale blue selection',
     themeDarkAbout: 'The original look',
     themePluginAbout: 'From a plugin · {kind}',
-    themeLightNote: 'Chat and the file picker aren’t adapted yet',
+    themeSuspended: 'Paused for now',
     themeInUse: 'In use',
     themeStandIn: 'Standing in',
-    themesMore:
-      'Plugins with themes will add more here. “Same as system” only switches between Light and Dark.',
+    themesMore: 'Plugins with themes will add more here.',
     themeMissing:
       'The theme {id} isn’t available (its plugin isn’t installed). Using “{theme}”, also {kind}, for now. It switches back when the plugin is back; your settings are unchanged.',
     fontPanel: 'Fonts',

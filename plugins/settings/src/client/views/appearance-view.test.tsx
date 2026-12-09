@@ -22,6 +22,7 @@ import { mountView, viewProps } from './view-testing.tsx';
 
 const BOX = { width: 1100, height: 900, cols: 0, rows: 0 };
 const PAPER_ID = 'alice.themes/paper';
+const NIGHT_ID = 'alice.themes/night';
 const TOO_BIG: ConfigProblem = {
   kind: 'invalid',
   file: '/data/config/appearance.json',
@@ -101,49 +102,86 @@ describe('「外观」页签（需求 0104）', () => {
     expect(tile('跟随系统').element().querySelectorAll('[class*="thumb_"]')).toHaveLength(2);
   });
 
-  test('每格下面的小字；浅色那格写还在适配；跟随系统写系统现在是什么，系统换了跟着变', async () => {
+  test('每格下面的小字；跟随系统写系统现在是什么，系统换了跟着变', async () => {
     const { setSystemKind } = await showTab('dark');
     await expect.element(tile('浅色').getByText('白底、浅灰外框、淡蓝选中')).toBeVisible();
-    await expect.element(tile('浅色').getByText('对话、文件选择器还在适配')).toBeVisible();
     await expect.element(tile('深色').getByText('现在这套')).toBeVisible();
     await expect.element(tile('跟随系统').getByText('系统现在是深色 → 深色')).toBeVisible();
     act(() => setSystemKind('light'));
     await expect.element(tile('跟随系统').getByText('系统现在是浅色 → 浅色')).toBeVisible();
   });
 
-  test('点一格就存：描框打勾、标正在用；选回深色从配置里去掉', async () => {
+  test('浅色、跟随系统暂时停用（需求 0157）：点不动、不存，各写一句「暂时停用」', async () => {
     const { config } = await showTab();
+    for (const name of ['浅色', '跟随系统']) {
+      await expect.element(tile(name)).toBeDisabled();
+      await expect.element(tile(name).getByText('暂时停用')).toBeVisible();
+      await userEvent.click(tile(name), { force: true });
+    }
+    await expect.element(tile('深色')).toBeEnabled();
+    await expect.element(tile('深色').getByText('暂时停用')).not.toBeInTheDocument();
     await expect.element(tile('深色')).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(tile('浅色'));
-    await expect.element(tile('浅色')).toHaveAttribute('aria-checked', 'true');
-    await expect.element(tile('浅色').getByText('正在用')).toBeVisible();
-    await expect.element(tile('深色').getByText('正在用')).not.toBeInTheDocument();
-    await expect.element(page.getByText('改过')).toBeVisible();
-    await userEvent.click(tile('跟随系统'));
-    await expect.element(tile('跟随系统').getByText('正在用')).toBeVisible();
+    expect(config.updates).toHaveLength(0);
+  });
+
+  test('以前存的浅色、跟随系统照样生效；Tab 停在深色上，点深色换回来', async () => {
+    const { config } = await showTab();
+    for (const [name, theme] of [
+      ['浅色', LIGHT_THEME_ID],
+      ['跟随系统', SYSTEM_THEME],
+    ] as const) {
+      act(() => config.write('appearance', { theme }));
+      await expect.element(tile(name)).toHaveAttribute('aria-checked', 'true');
+      await expect.element(tile(name).getByText('正在用')).toBeVisible();
+      expect(tile(name).element().tabIndex).toBe(-1);
+      expect(tile('深色').element().tabIndex).toBe(0);
+    }
     await expect
       .element(page.getByText(/系统浅色时用浅色，深色时用深色；现在用的是「深色」/))
       .toBeVisible();
     await userEvent.click(tile('深色'));
+    await expect.element(tile('深色')).toHaveAttribute('aria-checked', 'true');
     expect(config.updates.flatMap(({ changes }) => changes)).toEqual([
-      { op: 'set', path: ['theme'], value: LIGHT_THEME_ID },
-      { op: 'set', path: ['theme'], value: SYSTEM_THEME },
       { op: 'remove', path: ['theme'] },
     ]);
   });
 
-  test('方向键在几格之间换并选上，Tab 只停在选中的那一格', async () => {
-    const { model } = await showTab();
+  test('插件的主题点一下就存：描框打勾、标正在用；选回深色从配置里去掉', async () => {
+    const { config, themes } = await showTab();
+    act(() => {
+      themes.register(createTestTheme(NIGHT_ID, 'dark', '夜'));
+    });
+    await expect.element(tile('深色')).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(tile('夜'));
+    await expect.element(tile('夜')).toHaveAttribute('aria-checked', 'true');
+    await expect.element(tile('夜').getByText('正在用')).toBeVisible();
+    await expect.element(tile('深色').getByText('正在用')).not.toBeInTheDocument();
+    await expect.element(page.getByText('改过')).toBeVisible();
+    await userEvent.click(tile('深色'));
+    expect(config.updates.flatMap(({ changes }) => changes)).toEqual([
+      { op: 'set', path: ['theme'], value: NIGHT_ID },
+      { op: 'remove', path: ['theme'] },
+    ]);
+  });
+
+  test('方向键在能选的几格之间换并选上，跳过停用的；Tab 只停在选中的那一格', async () => {
+    const { model, themes } = await showTab();
+    act(() => {
+      themes.register(createTestTheme(NIGHT_ID, 'dark', '夜'));
+    });
+    await expect.element(tile('夜')).toBeVisible();
     expect(tile('深色').element().tabIndex).toBe(0);
-    expect(tile('浅色').element().tabIndex).toBe(-1);
+    expect(tile('夜').element().tabIndex).toBe(-1);
     tile('深色').element().focus();
     await userEvent.keyboard('{ArrowRight}');
-    await expect.element(tile('跟随系统')).toHaveFocus();
-    await expect.element(tile('跟随系统')).toHaveAttribute('aria-checked', 'true');
-    expect(model.getState().values.theme).toBe(SYSTEM_THEME);
+    await expect.element(tile('夜')).toHaveFocus();
+    await expect.element(tile('夜')).toHaveAttribute('aria-checked', 'true');
+    expect(model.getState().values.theme).toBe(NIGHT_ID);
     await userEvent.keyboard('{ArrowRight}');
-    await expect.element(tile('浅色')).toHaveFocus();
-    expect(model.getState().values.theme).toBe(LIGHT_THEME_ID);
+    await expect.element(tile('深色')).toHaveFocus();
+    expect(model.getState().values.theme).toBe(DARK_THEME_ID);
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.element(tile('夜')).toHaveFocus();
   });
 
   test('界面字号那一行写出现在的小字、正文、标题、列表行高；加一号跟着变', async () => {
