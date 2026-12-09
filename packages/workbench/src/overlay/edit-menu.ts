@@ -155,7 +155,7 @@ export function useEditMenu(rootRef: RefObject<HTMLElement | null>): void {
     const context: EditContext = {
       text,
       platform,
-      showToast: (shown) => ui.getState().showToast(shown, 'warn'),
+      showToast: (shown) => ui.getState().showToast(shown, { tone: 'warn' }),
     };
     const rememberSelection = (event: PointerEvent): void => {
       if (event.button === RIGHT_BUTTON && event.target instanceof Element) {

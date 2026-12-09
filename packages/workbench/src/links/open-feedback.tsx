@@ -36,13 +36,13 @@ export function OpenFeedback(): ReactNode {
       runtime.subscribeOpens((event) => {
         if (event.status === 'rejected') {
           if (event.reason === 'no-acceptor') {
-            showToast(text.noAcceptor, WARN);
+            showToast(text.noAcceptor, { tone: WARN });
           }
           return;
         }
         if (event.isFallback) {
           const kind = display(kindTitle(runtime, openerOf(runtime, event), event.kind));
-          showToast(formatMessage(text.existingFellBack, { kind }), WARN);
+          showToast(formatMessage(text.existingFellBack, { kind }), { tone: WARN });
         }
         // 不是用户亲手开的，镜头不跟：那张画布画出来时卡不在眼前，就在边上朝它出胶囊（需求 0190）
         if (!event.isUserInitiated) {

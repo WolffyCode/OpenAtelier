@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObjec
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useUi, type MenuEntry } from '../ui-store.ts';
+import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './canvas.module.css';
 import { frameCards, showAllCards } from './reveal-card.ts';
@@ -85,7 +86,7 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
 }
 
 /**
- * 缩放比例和缩放菜单（需求 0189、0191）：按钮上写此刻的缩放比例，点开是缩放菜单（看全部 ⇧⌘1、对准当前卡 ⇧⌘2、缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
+ * 缩放比例和缩放菜单（需求 0189、0191）：按钮上写此刻的缩放比例，点开是缩放菜单（看全部 ⇧⌘1、对准当前卡 ⇧⌘2、缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-，下面是一键整理那三种）。
  * 只接画布的环境，放在状态栏还是浮岛都一样用。
  */
 export function ZoomMenuButton(): ReactNode {
@@ -94,12 +95,13 @@ export function ZoomMenuButton(): ReactNode {
   const openMenu = useUi((state) => state.openMenu);
   const buttonRef = useZoomPercentText(text.zoomLevel);
   const entriesOf = useZoomEntries();
+  const arrangeCards = useArrangeCards();
   const openZoomMenu = (event: MouseEvent<HTMLButtonElement>): void => {
     const bounds = event.currentTarget.getBoundingClientRect();
     openMenu({
       anchor: { x: bounds.left, y: bounds.top },
       label: text.zoomMenu,
-      entries: entriesOf(environment),
+      entries: [...entriesOf(environment), ...arrangeMenuEntries(arrangeCards, text)],
     });
   };
   return (

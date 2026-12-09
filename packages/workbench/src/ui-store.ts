@@ -38,11 +38,24 @@ export interface ConfirmRequest {
   readonly onConfirm: () => void;
 }
 
+/** 提示上的一个按钮（比如整理完的「撤销」）：点了照做，提示跟着撤掉。 */
+interface ToastAction {
+  readonly label: string;
+  readonly run: () => void;
+}
+
 /** 底部的一条提示。 */
 interface Toast {
   readonly id: number;
   readonly text: string;
   readonly tone: 'info' | 'warn';
+  readonly action?: ToastAction | undefined;
+}
+
+/** 出提示时可选的：语气（默认 info）、带一个按钮。 */
+interface ToastOptions {
+  readonly tone?: Toast['tone'] | undefined;
+  readonly action?: ToastAction | undefined;
 }
 
 /**
@@ -74,6 +87,8 @@ export interface UiState {
   readonly recentCardIds: readonly CardId[];
   /** 找卡片的面板开着没有（⌘E，需求 0191）。 */
   readonly isCardFinderOpen: boolean;
+  /** 正在滑到新位置的卡（一键整理和撤销，需求 0194）：这一阵子它们的 transform 带过渡。 */
+  readonly slidingCardIds: ReadonlySet<CardId>;
   /** 小地图开着没有（需求 0191）：默认开。记在这台电脑上要等浮岛（0195）的本机偏好，现在只管这次打开。 */
   readonly isMinimapShown: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
@@ -81,7 +96,8 @@ export interface UiState {
   readonly closeMenu: () => void;
   readonly askToConfirm: (request: ConfirmRequest) => void;
   readonly closeConfirmation: () => void;
-  readonly showToast: (text: string, tone?: Toast['tone']) => void;
+  readonly showToast: (text: string, options?: ToastOptions) => void;
+  readonly dismissToast: (toastId: number) => void;
   readonly focusCard: (cardId: CardId | null) => void;
   readonly hintCanvas: (canvasId: CanvasId) => void;
   readonly clearCanvasHint: (canvasId: CanvasId) => void;
@@ -96,9 +112,15 @@ export interface UiState {
   readonly openCardFinder: () => void;
   readonly closeCardFinder: () => void;
   readonly toggleMinimap: () => void;
+  /** 这几张卡接下来挪的那一下滑过去，`SLIDE_MS` 后停。 */
+  readonly slideCards: (cardIds: readonly CardId[]) => void;
 }
 
 const TOAST_MS = 2400;
+// 带按钮的提示（整理完的「撤销」）留久一点，来得及点（设计第 3.6 节）
+const ACTION_TOAST_MS = 6000;
+/** 卡滑到新位置要多久（设计第 3.6 节：0.42 秒）：卡的过渡时长也用它。 */
+export const SLIDE_MS = 420;
 // 最近选中过的卡记这么多张，够找卡片排前面那一截
 const RECENT_CARD_LIMIT = 50;
 
@@ -143,26 +165,44 @@ function beaconActionsOf(
   };
 }
 
+type ToastSlice = Pick<UiState, 'toasts' | 'showToast' | 'dismissToast'>;
+
+/** 底部的提示：出一条，几秒后自己撤；带按钮的留 6 秒。 */
+function toastActionsOf(
+  set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
+): ToastSlice {
+  let nextToastId = 0;
+  const dismissToast = (toastId: number): void =>
+    set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toastId) }));
+  return {
+    toasts: [],
+    showToast: (text, options = {}) => {
+      nextToastId += 1;
+      const toast: Toast = {
+        id: nextToastId,
+        text,
+        tone: options.tone ?? 'info',
+        action: options.action,
+      };
+      set((state) => ({ toasts: [...state.toasts, toast] }));
+      const lifetime = toast.action === undefined ? TOAST_MS : ACTION_TOAST_MS;
+      setTimeout(() => dismissToast(toast.id), lifetime);
+    },
+    dismissToast,
+  };
+}
+
 /** 建一份界面临时状态；每个工作台一份，测试之间互不影响。 */
 export function createUiStore(): StoreApi<UiState> {
-  let nextToastId = 0;
   return createStore<UiState>()((set) => ({
     menu: null,
     confirmation: null,
-    toasts: [],
+    ...toastActionsOf(set),
     focusedCardId: null,
     openMenu: (menu) => set({ menu }),
     closeMenu: () => set({ menu: null }),
     askToConfirm: (confirmation) => set({ confirmation, menu: null }),
     closeConfirmation: () => set({ confirmation: null }),
-    showToast: (text, tone = 'info') => {
-      nextToastId += 1;
-      const toast: Toast = { id: nextToastId, text, tone };
-      set((state) => ({ toasts: [...state.toasts, toast] }));
-      setTimeout(() => {
-        set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toast.id) }));
-      }, TOAST_MS);
-    },
     focusCard: (focusedCardId) =>
       set((state) => ({
         focusedCardId,
@@ -180,6 +220,11 @@ export function createUiStore(): StoreApi<UiState> {
     closeCardFinder: () => set({ isCardFinderOpen: false }),
     isMinimapShown: true,
     toggleMinimap: () => set((state) => ({ isMinimapShown: !state.isMinimapShown })),
+    slidingCardIds: new Set(),
+    slideCards: (cardIds) => {
+      set({ slidingCardIds: new Set(cardIds) });
+      setTimeout(() => set({ slidingCardIds: new Set() }), SLIDE_MS);
+    },
     hintedCanvasIds: new Set(),
     isSettingsSearchExpected: false,
     renamingTabId: null,

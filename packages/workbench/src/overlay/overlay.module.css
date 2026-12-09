@@ -150,3 +150,16 @@
 .toastText {
   color: var(--oa-fg);
 }
+.toastAction {
+  margin-left: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--oa-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--oa-accent-bright);
+  font: inherit;
+  cursor: pointer;
+}
+.toastAction:hover {
+  background: var(--oa-wash-2);
+}

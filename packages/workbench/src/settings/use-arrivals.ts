@@ -76,7 +76,7 @@ export function useArrivals(
           // 每次都是新对象：同一张卡再到一次也滚
           setArrival({ cardId: event.cardId });
         } else if (event.reason === 'no-acceptor') {
-          showToast(text.noAcceptor, WARN);
+          showToast(text.noAcceptor, { tone: WARN });
         }
       }),
     [runtime, showToast, text],

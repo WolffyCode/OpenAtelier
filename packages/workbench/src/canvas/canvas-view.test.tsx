@@ -98,7 +98,7 @@ async function framesUntil(check: () => boolean): Promise<boolean> {
 }
 
 describe('右键画布空白处新增卡片（需求 0186）', () => {
-  test('菜单里只有「新增卡片」一项；点了在右键点的地方新建一张 8 × 8 格的空白卡，左上角就在点的地方', async () => {
+  test('菜单里「新增卡片」，下面是整理那三种（空画布上都点不了，需求 0194）；点新增卡片在右键点的地方新建一张 8 × 8 格的空白卡，左上角就在点的地方', async () => {
     const { runtime } = await renderWorkbench();
     await rightClickAt({ x: 500, y: 200 });
     await expect.element(newCardMenu).toBeInTheDocument();
@@ -106,7 +106,12 @@ describe('右键画布空白处新增卡片（需求 0186）', () => {
       .getByRole('menuitem')
       .elements()
       .map((item) => item.textContent);
-    expect(labels).toEqual(['新增卡片']);
+    expect(labels).toEqual(['新增卡片', '解开叠住的卡', '排成一行', '排成网格']);
+    const disabled = newCardMenu
+      .getByRole('menuitem')
+      .elements()
+      .map((item) => item.getAttribute('aria-disabled'));
+    expect(disabled).toEqual(['false', 'true', 'true', 'true']);
     await userEvent.click(page.getByRole('menuitem', { name: '新增卡片' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
     const [created] = activeCanvasOf(runtime).getState().cards;

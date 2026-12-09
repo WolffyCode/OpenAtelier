@@ -1,6 +1,6 @@
 import {
   cellSizeOf,
-  rectsOverlap,
+  stackedCardIds,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -34,6 +34,7 @@ import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { useArrangeCards } from './arrange-cards.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
 import {
   CanvasEnvironmentContext,
@@ -66,7 +67,7 @@ function layoutOf(
   card: CardState,
   state: CanvasState,
   environment: CanvasEnvironment,
-): Omit<CardLayout, 'isParked'> {
+): Omit<CardLayout, 'isParked' | 'isSliding'> {
   const isMaximized = state.maximizedCardId === card.id;
   const isSomethingMaximized = state.maximizedCardId !== null;
   return {
@@ -115,6 +116,7 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
   const worldRef = useRef<HTMLDivElement>(null);
   useWorldTransform(worldRef, environment.camera);
   const kept = useKeptCardIds(state);
+  const slidingCardIds = useUi((ui) => ui.slidingCardIds);
   const drawn = useDrawnCards({
     runtime,
     canvasId: environment.canvasId,
@@ -134,6 +136,7 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
             layout={{
               ...layoutOf(card, state, environment),
               isParked: drawn.parked.has(card.id),
+              isSliding: slidingCardIds.has(card.id),
             }}
           />
         ))}
@@ -253,14 +256,6 @@ function CanvasArea(props: {
   );
 }
 
-/** 叠在别的卡上（或被别的卡叠着）的有几张。 */
-function stackedCountOf(cards: readonly CardState[]): number {
-  return cards.filter((card) =>
-    cards.some((other) => other !== card && rectsOverlap(card.rect, other.rect)),
-  ).length;
-}
-
-/** 状态栏（需求 0012、0186、0189）：缩放比例和缩放菜单、一共几张卡、有叠着的时候几张叠着；靠右放，左边空着（需求 0024）。 */
 const PLAIN_BUTTON = 'button';
 
 /** 状态栏上的小地图开关（需求 0191）：浮岛（0195）合进来以后挪进浮岛。 */
@@ -281,19 +276,32 @@ function MinimapToggle(): ReactNode {
   );
 }
 
+/**
+ * 状态栏（需求 0012、0186、0189、0194）：缩放比例和缩放菜单、一共几张卡、有叠着的时候几张叠着（点了解开，需求 0194）、
+ * 小地图开关；靠右放，左边空着（需求 0024）。
+ */
 function CanvasStatusBar(props: {
   readonly className: string | undefined;
   readonly state: CanvasState;
 }): ReactNode {
   const { state } = props;
   const text = useText(messages);
-  const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
+  const stacked = useMemo(() => stackedCardIds(state.cards).length, [state.cards]);
+  const { arrange } = useArrangeCards();
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
       <ZoomMenuButton />
       <span>{formatMessage(text.cardCount, { n: state.cards.length })}</span>
       {stacked > 0 ? (
-        <span data-stacked-count>{formatMessage(text.stackedCount, { n: stacked })}</span>
+        <button
+          type={PLAIN_BUTTON}
+          className={styles.statusButton}
+          title={text.unstackHint}
+          data-stacked-count
+          onClick={() => arrange('unstack')}
+        >
+          {formatMessage(text.stackedCount, { n: stacked })}
+        </button>
       ) : null}
       <MinimapToggle />
     </footer>

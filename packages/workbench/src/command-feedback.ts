@@ -14,7 +14,7 @@ export function useReportFailure(): (error: unknown) => void {
   const showToast = useUi((state) => state.showToast);
   return useCallback(
     (error: unknown) =>
-      showToast(formatMessage(text.commandFailed, { reason: reasonOf(error) }), 'warn'),
+      showToast(formatMessage(text.commandFailed, { reason: reasonOf(error) }), { tone: 'warn' }),
     [text, showToast],
   );
 }

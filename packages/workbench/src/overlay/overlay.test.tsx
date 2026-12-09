@@ -17,6 +17,13 @@ const items = page.getByRole('menuitem');
 const dialog = page.getByRole('alertdialog');
 const toastList = page.getByRole('status');
 
+/** 等画面画完下一帧。 */
+async function nextFrame(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
+}
+
 function item(id: string, label: string, onSelect: () => void): MenuEntry {
   return { kind: 'item', id, label, onSelect };
 }
@@ -229,10 +236,33 @@ describe('底部提示', () => {
   test('提示一条条摞着显示，几秒后自己消失；警告那条用警告色的图标', async () => {
     const ui = await renderOverlay();
     ui.showToast('先说一句');
-    ui.showToast('再说一句', 'warn');
+    ui.showToast('再说一句', { tone: 'warn' });
     await expect.element(toastList).toMatchTextContent('先说一句再说一句');
     const tones = [...toastList.element().children].map((each) => each.getAttribute('data-tone'));
     expect(tones).toEqual(['info', 'warn']);
     await expect.poll(() => toastList.element().children.length, { timeout: 4000 }).toBe(0);
+  });
+
+  test('带按钮的提示（整理完的撤销，需求 0194）：留 6 秒，差一点还在；点按钮照做、提示马上撤掉', async () => {
+    const ui = await renderOverlay();
+    // 只假 setTimeout：画面照常一帧帧画，等一帧再看
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const undo = vi.fn<() => void>();
+    ui.showToast('排成了一行', { action: { label: '撤销', run: undo } });
+    vi.advanceTimersByTime(5900);
+    await nextFrame();
+    expect(toastList.element().textContent).toBe('排成了一行撤销');
+    vi.advanceTimersByTime(200);
+    await nextFrame();
+    expect(toastList.element().children).toHaveLength(0);
+    vi.useRealTimers();
+
+    ui.showToast('排成了网格', { action: { label: '撤销', run: undo } });
+    await userEvent.click(toastList.getByRole('button', { name: '撤销' }));
+    expect(undo).toHaveBeenCalledOnce();
+    await expect.poll(() => toastList.element().children.length).toBe(0);
   });
 });
