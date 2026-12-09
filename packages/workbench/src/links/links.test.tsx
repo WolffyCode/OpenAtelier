@@ -552,7 +552,7 @@ describe('打开以后', () => {
     await expect.poll(() => document.querySelector(line)).toBeNull();
   });
 
-  test('连到滚出去没画出来的卡：线照样连过去，按它在画布上的位置算（需求 0023）', async () => {
+  test('连到滚出去没画出来的卡（藏着的）：线照样连过去，按它在画布上的位置算（需求 0023、0193）', async () => {
     const { runtime, links, linksTab } = await renderLinks();
     await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
     const bound = companionCardOf(runtime, linksTab);
@@ -564,7 +564,10 @@ describe('打开以后', () => {
       cardId: bound,
       rect: { ...boundCard.rect, x: FAR_AWAY_X },
     });
-    await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).toBeNull();
+    // 挪出去的卡先藏着、不画（需求 0193）：线照样按它在画布上的位置连
+    await expect
+      .poll(() => document.querySelector(`[data-card-id="${bound}"][data-parked="true"]`))
+      .not.toBeNull();
     await cardLocator(links).getByRole('button', { name: '联动', exact: true }).hover();
     const line = `[data-link-from="${linksTab}"][data-link-to="${bound}"]`;
     await expect.poll(() => document.querySelector(line)).not.toBeNull();
@@ -587,7 +590,10 @@ describe('打开以后', () => {
       cardId: bound,
       rect: { ...boundCard.rect, x: FAR_AWAY_X },
     });
-    await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).toBeNull();
+    // 挪出去的卡先藏着、不画（需求 0193）：线照样按它在画布上的位置连
+    await expect
+      .poll(() => document.querySelector(`[data-card-id="${bound}"][data-parked="true"]`))
+      .not.toBeNull();
     const content = runtime.tabContent(linksTab);
     if (content?.status !== 'ready') {
       throw new Error('链接页签还没建好');
