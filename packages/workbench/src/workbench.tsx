@@ -16,8 +16,8 @@ import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { useSettingsState } from './runtime-hooks.ts';
 import { SettingsPage } from './settings/settings-page.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { Titlebar } from './titlebar/titlebar.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
+import { WindowChrome } from './window-chrome/window-chrome.tsx';
 import { WorkbenchContext } from './workbench-context.ts';
 import styles from './workbench.module.css';
 
@@ -51,9 +51,8 @@ function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | nul
 }
 
 /**
- * 整个工作台：顶栏（也是拖动窗口的区域）、下面嵌进去的画布区，画布区上面浮着浮岛（需求 0195），画布切换和设置入口都在
- * 浮岛上（需求 0196）；
- * 存储只读或写不进去时顶上一条提示。浮岛里属于当前画布的那一段由画布视图画进来（{@link IslandSlotContext}）。
+ * 整个工作台：画布铺满整个窗口，上面浮着浮岛（需求 0195），画布切换和设置入口都在浮岛上（需求 0196）；Mac 客户端不全屏时
+ * 左上角一块垫着红绿灯、顶边一条细条，两处拖窗口（需求 0197）；存储只读或写不进去时顶上一条提示。浮岛里属于当前画布的那一段由画布视图画进来（{@link IslandSlotContext}）。
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
@@ -80,9 +79,9 @@ export function Workbench(props: WorkbenchProps): ReactNode {
             >
               <ChatFallbackProvider view={RawChatItem}>
                 <div ref={windowRef} className={styles.window}>
-                  <Titlebar className={styles.titlebar} />
                   <ShownPage />
                   <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                  <WindowChrome />
                   <PersistenceBanner />
                   <OverlayLayer />
                   <OpenFeedback />

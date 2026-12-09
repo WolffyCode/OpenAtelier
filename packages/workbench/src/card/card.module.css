@@ -67,11 +67,6 @@
 .card[data-resizing='true'] .inner {
   border-color: var(--oa-ring);
 }
-/* 放大的卡铺满画布区，跟画布区合成一个框：圆角、边线都用画布区的（需求 0013） */
-.card[data-maximized='true'] .inner {
-  border-radius: var(--oa-canvas-radius);
-  border-color: var(--oa-canvas-edge);
-}
 .card[data-hidden='true'] {
   visibility: hidden;
 }

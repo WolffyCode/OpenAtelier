@@ -12,6 +12,8 @@ const MIDDLE_RECT = { x: 320, y: 0, w: 308, h: 228 };
 const RIGHT_RECT = { x: 640, y: 0, w: 308, h: 228 };
 // 失败三次才提示，第四次重试要等 0.25 + 1 + 4 秒左右，机器忙时再慢一些
 const RECOVERY_TIMEOUT_MS = 15_000;
+// 提示条平时离窗口顶 8，浮岛停在上边时在这一条里
+const BANNER_TOP_BAND = 56;
 
 /** 打开页面、摆一张计数器，等存储静下来。 */
 async function openWithCounter(page: Page) {
@@ -133,5 +135,25 @@ test.describe('写失败', () => {
     expect(storedCanvas(restored, canvasId)).toMatchObject({ cards: cardsAfter });
     expect(storedTabState(restored, left.tabId)).toMatchObject({ state: { count: 2 } });
     expect(await storage.stash()).toBeNull();
+  });
+});
+
+test.describe('提示条让开浮岛（需求 0197）', () => {
+  test('浮岛停在上边正中：「改动没能保存」挪到浮岛下面，浮岛不压住它', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        'openatelier.workbench/island-placement',
+        JSON.stringify({ edge: 'top', ratio: 0.5 }),
+      );
+    });
+    const { storage, counter } = await openWithCounter(page);
+    await storage.failWrites('failed', ALWAYS);
+    await storage.dispatchTab(counter.tabId, 'increment', {});
+    await expect(storage.banner).toContainText(SAVE_FAILED);
+    const island = await storage.boxOf(storage.island);
+    expect(island.y).toBeLessThan(BANNER_TOP_BAND);
+    await expect
+      .poll(async () => (await storage.boxOf(storage.banner)).y)
+      .toBeGreaterThanOrEqual(island.y + island.height);
   });
 });

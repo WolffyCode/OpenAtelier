@@ -4,7 +4,7 @@ import {
   type CardState,
   type WorldRect,
 } from '@openatelier/client-core';
-import type { CanvasEnvironment } from './canvas-environment.ts';
+import { viewAreaOf, type CanvasEnvironment } from './canvas-environment.ts';
 
 // 镜头跟过去以后卡四周留这么多（屏幕像素），不贴着视口的边（设计第 3.1 节）
 const REVEAL_MARGIN_PX = 28;
@@ -46,9 +46,17 @@ function cameraShowing(
 }
 
 /**
- * 卡没整个露出来就把镜头挪过去，挪最少的距离（需求 0186）。镜头飞过去的动画、看不清时先回 100%、后台开的不跟过去在 0190 做。
+ * 卡没整个露出来就把镜头挪过去，挪最少的距离（需求 0186）。有红绿灯那块时只算它下面那一屏，卡的标题栏不会停在红绿灯底下
+ * （需求 0197，设计第 10.5 节第 14 条）。镜头飞过去的动画、看不清时先回 100%、后台开的不跟过去在 0190 做。
  */
 export function revealCard(environment: CanvasEnvironment, card: CardState): void {
-  const { camera, areaSize } = environment;
-  camera.set(cameraShowing(camera.get(), card.rect, areaSize));
+  const { camera, areaSize, viewInsetTop } = environment;
+  const current = camera.get();
+  // 按「那一屏」的左上角当镜头算，算完再挪回画布区的左上角
+  const inset = viewInsetTop / current.zoom;
+  const viewCamera = { ...current, y: current.y + inset };
+  const shown = cameraShowing(viewCamera, card.rect, viewAreaOf(areaSize, viewInsetTop));
+  if (shown !== viewCamera) {
+    camera.set({ ...shown, y: shown.y - inset });
+  }
 }

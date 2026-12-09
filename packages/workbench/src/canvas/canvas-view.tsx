@@ -28,6 +28,8 @@ import {
 } from '../drag/pointer-drag.ts';
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
 import { islandBandInsets } from '../island/island-geometry.ts';
+import { TRAFFIC_BAND } from '../window-chrome/traffic-chip.ts';
+import { useHasWindowControls } from '../window-chrome/window-controls.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
@@ -40,6 +42,7 @@ import {
   CanvasEnvironmentContext,
   useCanvasEnvironment,
   type CanvasEnvironment,
+  viewAreaOf,
 } from './canvas-environment.ts';
 import {
   useCameraPersistence,
@@ -114,6 +117,7 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
     cards: state.cards,
     camera: environment.camera,
     areaSize: environment.areaSize,
+    viewInsetTop: environment.viewInsetTop,
     kept,
   });
   return (
@@ -245,18 +249,21 @@ function useCanvasEnvironmentValue(
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
   const islandEdge = useUi((ui) => ui.islandPlacement.edge);
-  return useMemo(
-    () => ({
+  const viewInsetTop = useHasWindowControls() ? TRAFFIC_BAND : 0;
+  return useMemo(() => {
+    const islandInsets = islandBandInsets(islandEdge);
+    const insets = { ...islandInsets, top: Math.max(islandInsets.top, viewInsetTop) };
+    return {
       canvasId,
       canvas,
       areaSize,
-      cell: cellSizeOf(areaSize),
+      cell: cellSizeOf(viewAreaOf(areaSize, viewInsetTop)),
       areaRef,
       camera,
-      maximizedBox: maximizedBoxOf(areaSize, islandBandInsets(islandEdge)),
-    }),
-    [canvasId, canvas, areaSize, areaRef, camera, islandEdge],
-  );
+      maximizedBox: maximizedBoxOf(areaSize, insets),
+      viewInsetTop,
+    };
+  }, [canvasId, canvas, areaSize, areaRef, camera, islandEdge, viewInsetTop]);
 }
 
 /**

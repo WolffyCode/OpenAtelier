@@ -48,9 +48,9 @@ export function swallowNextClick(): void {
 }
 
 /**
- * 页面里正拖着东西（卡、页签、缩放把手、画布）时 body 上的标记：顶栏看到它就不当窗口拖动区。
+ * 页面里正拖着东西（卡、页签、缩放把手、画布、浮岛）时 body 上的标记：红绿灯那块和顶边的细条看到它就不当窗口拖动区。
  * Mac 客户端里指针一进窗口拖动区，系统就把鼠标拿走，页面收不到后面的移动和松手，拖动断掉（需求 0023，真鼠标实测）。
- * 样式在 titlebar/titlebar.module.css。
+ * 样式在 window-chrome/window-chrome.module.css（需求 0197）。
  */
 const DRAGGING_ATTRIBUTE = 'pointerDragging';
 

@@ -9,6 +9,7 @@ import {
 import type { CanvasId, CardId } from '@openatelier/sdk';
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { worldTransformOf, type CameraStore } from './camera-store.ts';
+import { viewAreaOf } from './canvas-environment.ts';
 import { cardIdsInView, cardIdsToDraw, isSameIds } from './visible-cards.ts';
 
 // 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
@@ -146,6 +147,8 @@ interface DrawnCardsInput {
   readonly cards: readonly CardState[];
   readonly camera: CameraStore;
   readonly areaSize: AreaSize;
+  /** 画布区顶上被红绿灯那块占掉多高，见 `CanvasEnvironment.viewInsetTop`。 */
+  readonly viewInsetTop: number;
   /** 不管在不在眼前都要画的（放大的、拖着的、选中的）。 */
   readonly kept: ReadonlySet<CardId>;
 }
@@ -155,7 +158,7 @@ interface DrawnCardsInput {
  * （暂停、恢复页签的模型），镜头停下后报一次镜头和画布区大小（新开的卡在眼前找空位）。
  */
 export function useDrawnCards(input: DrawnCardsInput): ReadonlySet<CardId> {
-  const { runtime, canvasId, cards, camera, areaSize, kept } = input;
+  const { runtime, canvasId, cards, camera, areaSize, viewInsetTop, kept } = input;
   const [drawn, setDrawn] = useState<ReadonlySet<CardId>>(() => new Set());
   useLayoutEffect(() => {
     let lastDrawn: CardId[] = [];
@@ -174,8 +177,14 @@ export function useDrawnCards(input: DrawnCardsInput): ReadonlySet<CardId> {
         runtime.setVisibleCards(canvasId, inView);
       }
     };
-    const report = (): void =>
-      runtime.setViewport(canvasId, { camera: camera.get(), area: areaSize });
+    // 报给运行时的「一屏」是红绿灯那一条下面的那块：新卡从那里找空位，格子按它的高算（需求 0197）
+    const report = (): void => {
+      const current = camera.get();
+      runtime.setViewport(canvasId, {
+        camera: { ...current, y: current.y + viewInsetTop / current.zoom },
+        area: viewAreaOf(areaSize, viewInsetTop),
+      });
+    };
     update(camera.get());
     report();
     const unsubscribe = camera.subscribe((current) => {
@@ -187,6 +196,6 @@ export function useDrawnCards(input: DrawnCardsInput): ReadonlySet<CardId> {
       clearTimeout(reportTimer);
       unsubscribe();
     };
-  }, [runtime, canvasId, cards, camera, areaSize, kept]);
+  }, [runtime, canvasId, cards, camera, areaSize, viewInsetTop, kept]);
   return drawn;
 }

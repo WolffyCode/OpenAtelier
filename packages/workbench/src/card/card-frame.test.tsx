@@ -251,11 +251,6 @@ describe('放大', () => {
     await expect.poll(() => noteElement.getBoundingClientRect().width).toBe(areaBox.width);
     expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height - ISLAND_BAND);
     expect(noteElement.getBoundingClientRect().left).toBe(areaBox.left);
-    // 圆角跟画布区一样，只剩一层框
-    const inner = noteElement.querySelector(`.${styles.inner}`);
-    const area = page.getByRole('region', { name: '画布' }).element();
-    const areaRadius = getComputedStyle(area).borderTopLeftRadius;
-    expect(inner === null ? '' : getComputedStyle(inner).borderTopLeftRadius).toBe(areaRadius);
     expect(cardRectOf(runtime, note)).toEqual(LEFT_CARD);
     await userEvent.click(cardLocator(note).getByRole('button', { name: '还原' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBeNull();
