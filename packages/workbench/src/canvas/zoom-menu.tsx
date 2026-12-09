@@ -4,12 +4,13 @@ import { useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
-import { useUi, type MenuEntry } from '../ui-store.ts';
+import { placeFromIsland } from '../island/place-from-island.ts';
+import { useUi, useUiStore, type MenuEntry } from '../ui-store.ts';
 import { useCanvasEnvironment } from './canvas-environment.ts';
-import styles from './canvas.module.css';
 import { zoomAroundCenter } from './zoom-levels.ts';
 
 const PLAIN_BUTTON = 'button';
+const ISLAND_SELECTOR = '[data-island-edge]';
 const PERCENT = 100;
 
 /** 缩放比例：缩放中每帧都在变，直接改字，不重画（需求 0186：平移、缩放不走 React）。 */
@@ -68,27 +69,34 @@ function useZoomEntries(): (run: (command: ZoomCommand) => void) => MenuEntry[] 
 
 /**
  * 缩放比例和缩放菜单（需求 0189）：按钮上写此刻的缩放比例，点开是缩放菜单（缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
- * 只接画布的环境，放在状态栏还是浮岛都一样用。
+ * 放在浮岛上（需求 0195）：菜单从浮岛往画布里面弹（浮岛在下边往上、在上边往下），不压住浮岛；样子由浮岛给 `className`。
  */
-export function ZoomMenuButton(): ReactNode {
+export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
+  const ui = useUiStore();
   const openMenu = useUi((state) => state.openMenu);
   const buttonRef = useZoomPercentText(text.zoomLevel);
   const entriesOf = useZoomEntries();
   const openZoomMenu = (event: MouseEvent<HTMLButtonElement>): void => {
-    const bounds = event.currentTarget.getBoundingClientRect();
+    const button = event.currentTarget;
+    const bounds = button.getBoundingClientRect();
+    const bar = button.closest(ISLAND_SELECTOR);
+    const { edge } = ui.getState().islandPlacement;
     openMenu({
       anchor: { x: bounds.left, y: bounds.top },
       label: text.zoomMenu,
       entries: entriesOf((command) => zoomAroundCenter(environment, command)),
+      opener: button,
+      place:
+        bar === null ? undefined : placeFromIsland({ current: bar }, { current: button }, edge),
     });
   };
   return (
     <button
       ref={buttonRef}
       type={PLAIN_BUTTON}
-      className={styles.zoomButton}
+      className={props.className}
       aria-haspopup
       title={text.zoomMenu}
       data-zoom-level

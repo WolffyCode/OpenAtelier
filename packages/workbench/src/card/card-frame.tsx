@@ -2,7 +2,6 @@ import {
   cameraAtActualSize,
   cellSpanOf,
   isSameRect,
-  type AreaSize,
   type Camera,
   type CardState,
   type CellSize,
@@ -33,7 +32,12 @@ import { CardBox } from './card-box.tsx';
 import { CardSummary } from './card-summary.tsx';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
-import { useMaximizeMotion, type MaximizeFrames } from './maximize-motion.ts';
+import {
+  maximizedTransformOf,
+  useMaximizeMotion,
+  type MaximizedBox,
+  type MaximizeFrames,
+} from './maximize-motion.ts';
 import { TabBody } from './tab-body.tsx';
 import { useTabMenu, type OpenTabMenu } from './tab-menu.ts';
 import { TabStrip, useTabStripWidth } from './tab-strip.tsx';
@@ -51,8 +55,8 @@ export interface CardLayout {
   /** 一格多大：卡片占几列几行由它反推，交给页签的视图（需求 0186）。 */
   readonly cell: CellSize;
   readonly isMaximized: boolean;
-  /** 放大着时铺满画布区：此刻的镜头和画布区大小。 */
-  readonly maximized: { readonly camera: Camera; readonly area: AreaSize } | undefined;
+  /** 放大着时铺满画布区（让开浮岛那一条，需求 0195）：此刻的镜头和铺满的那一块。 */
+  readonly maximized: { readonly camera: Camera; readonly box: MaximizedBox } | undefined;
   readonly isHidden: boolean;
   /** 离开了眼前、还没卸掉：不画，实例和状态都在（需求 0193）。 */
   readonly isParked: boolean;
@@ -103,8 +107,8 @@ function CardHeader(props: {
   const stripWidth = useTabStripWidth(headerRef, card);
   const startMove = useCardMove(card, actions);
   const startTabDrag = useTabDrag(card, actions);
-  // 放大着时标题栏跟画布区一样宽
-  const headerWidth = layout.maximized?.area.width ?? layout.rect.w;
+  // 放大着时标题栏跟铺满的那一块一样宽
+  const headerWidth = layout.maximized?.box.width ?? layout.rect.w;
   return (
     <header
       ref={headerRef}
@@ -188,16 +192,16 @@ function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolea
 
 /**
  * 卡在世界层里的位置（需求 0186）：用 `transform` 摆，不用 left、top，拖动时直接改 transform 就跟着指针走。
- * 放大着时铺满画布区：摆在镜头看着的左上角，再按 1 / 缩放缩回来，内容不跟着画布缩放。
+ * 放大着时铺满画布区让开浮岛以后的那一块（{@link maximizedTransformOf}）。
  */
 function frameStyleOf(layout: CardLayout): CSSProperties {
   const { maximized } = layout;
   if (layout.isMaximized && maximized !== undefined) {
-    const { camera, area } = maximized;
+    const { camera, box } = maximized;
     return {
-      transform: `translate(${String(camera.x)}px, ${String(camera.y)}px) scale(${String(1 / camera.zoom)})`,
-      width: area.width,
-      height: area.height,
+      transform: maximizedTransformOf(camera, box),
+      width: box.width,
+      height: box.height,
     };
   }
   const { rect } = layout;
@@ -281,11 +285,11 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const gestures = useFrameGestures(card, layout, actions);
   const span = cellSpanOf(layout.rect, layout.cell);
   const frameRef = useRef<HTMLElement>(null);
-  const { camera, areaSize } = useCanvasEnvironment();
+  const { camera, maximizedBox } = useCanvasEnvironment();
   const { rect } = layout;
   const maximizeFrames = useCallback(
-    (): MaximizeFrames => ({ rect, camera: camera.get(), area: areaSize }),
-    [rect, camera, areaSize],
+    (): MaximizeFrames => ({ rect, camera: camera.get(), box: maximizedBox }),
+    [rect, camera, maximizedBox],
   );
   useMaximizeMotion(frameRef, layout.isMaximized, maximizeFrames);
   return (

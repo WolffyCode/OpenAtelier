@@ -33,13 +33,9 @@ function NoCanvases(props: { readonly className?: string | undefined }): ReactNo
 }
 
 /**
- * 当前画布：切画布时整个换掉，各画布的滚动位置由各自的模型记着。画布区和状态栏都由它画，
- * 各自带上外壳给的位置；没有画布时只有画布区，状态栏那一行空着。
+ * 当前画布：切画布时整个换掉，各画布的镜头由各自的模型记着。画布区带上外壳给的位置；卡数、缩放比例这些画进浮岛（需求 0195）。
  */
-export function ActiveCanvas(props: {
-  readonly areaClassName: string | undefined;
-  readonly statusClassName: string | undefined;
-}): ReactNode {
+export function ActiveCanvas(props: { readonly areaClassName: string | undefined }): ReactNode {
   const { runtime } = useWorkbench();
   const { activeCanvasId } = useModelState(runtime.canvasList);
   const subscribe = useCallback((listener: () => void) => runtime.subscribe(listener), [runtime]);
@@ -58,7 +54,6 @@ export function ActiveCanvas(props: {
       canvasId={activeCanvasId}
       canvas={canvas}
       areaClassName={props.areaClassName}
-      statusClassName={props.statusClassName}
     />
   );
 }

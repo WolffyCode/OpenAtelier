@@ -1,8 +1,9 @@
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
-import type { PopupMenuEntry } from '@openatelier/ui';
+import type { PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { DEFAULT_ISLAND_PLACEMENT, type IslandPlacement } from './island/island-geometry.ts';
 
 /** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */
 export type MenuEntry =
@@ -16,8 +17,10 @@ export interface MenuRequest {
   readonly entries: readonly MenuEntry[];
   /** 菜单对着的那个东西（页签、窄条的画布图标）：开着时描一圈线。 */
   readonly target?: HTMLElement | undefined;
-  /** 点一下开、再点一下关的按钮（标题栏的「⋯」）：在它上面按下不算点在菜单外面。 */
+  /** 点一下开、再点一下关的按钮（标题栏的「⋯」、浮岛上的缩放比例）：在它上面按下不算点在菜单外面。 */
   readonly opener?: HTMLElement | undefined;
+  /** 量好大小以后摆在哪（从浮岛弹出的菜单往画布里面弹，需求 0195）；不给就放在 `anchor` 上。 */
+  readonly place?: PlaceMenu | undefined;
 }
 
 /** 确认框里的一组列表（比如关有联动的卡时「它关联着」「被这些关联」），每行可以带一个颜色点。 */
@@ -68,6 +71,13 @@ export interface UiState {
   readonly isSettingsSearchExpected: boolean;
   /** 正在原地改名的页签（需求 0151）：页签条上它的名字换成输入框；没有在改的是 `null`。 */
   readonly renamingTabId: TabId | null;
+  /**
+   * 浮岛停在哪（需求 0195）：贴着哪条边、沿着边走到了哪。小地图、从浮岛弹出的菜单和面板按它决定往哪边长；
+   * 放大的卡按它让开浮岛那一条。只在松手贴好时变，拖动中不变。
+   */
+  readonly islandPlacement: IslandPlacement;
+  /** ⌘\ 把浮岛收成了一个圆点（需求 0195）：这时小地图、边缘提示都藏起来。不存，重开都在。 */
+  readonly isIslandCollapsed: boolean;
   /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
   readonly beacons: readonly EdgeBeacon[];
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
@@ -83,10 +93,17 @@ export interface UiState {
   readonly forgetSettingsSearch: () => void;
   readonly startRenaming: (tabId: TabId) => void;
   readonly stopRenaming: () => void;
+  readonly placeIsland: (placement: IslandPlacement) => void;
+  readonly toggleIslandCollapsed: () => void;
   readonly addBeacon: (beacon: Omit<EdgeBeacon, 'shownAt'>) => void;
   /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */
   readonly markBeaconsShown: (canvasId: CanvasId, now: number) => void;
   readonly removeBeacon: (cardId: CardId) => void;
+}
+
+/** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
+interface UiStoreSeed {
+  readonly islandPlacement?: IslandPlacement | undefined;
 }
 
 const TOAST_MS = 2400;
@@ -132,8 +149,8 @@ function beaconActionsOf(
   };
 }
 
-/** 建一份界面临时状态；每个工作台一份，测试之间互不影响。 */
-export function createUiStore(): StoreApi<UiState> {
+/** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
+export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
   let nextToastId = 0;
   return createStore<UiState>()((set) => ({
     menu: null,
@@ -158,6 +175,11 @@ export function createUiStore(): StoreApi<UiState> {
     renamingTabId: null,
     startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
     stopRenaming: () => set({ renamingTabId: null }),
+    islandPlacement: seed.islandPlacement ?? DEFAULT_ISLAND_PLACEMENT,
+    isIslandCollapsed: false,
+    placeIsland: (islandPlacement) => set({ islandPlacement }),
+    toggleIslandCollapsed: () =>
+      set((state) => ({ isIslandCollapsed: !state.isIslandCollapsed, menu: null })),
     ...beaconActionsOf(set),
     expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
     forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),

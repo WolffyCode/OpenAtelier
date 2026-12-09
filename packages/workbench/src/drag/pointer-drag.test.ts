@@ -127,6 +127,28 @@ describe('开始跟踪拖动', () => {
     firePointer('pointerup', window, START);
   });
 
+  test('开拖距离给 0（浮岛的握把，需求 0195）：挪 1 像素就开始拖', () => {
+    const { handlers, calls } = spyHandlers();
+    beginPointerDrag(
+      { pointerId: 1, button: 0, clientX: START.x, clientY: START.y, currentTarget: pressTarget() },
+      handlers,
+      { startDistance: 0 },
+    );
+    firePointer('pointermove', window, { x: START.x + 1, y: START.y });
+    firePointer('pointerup', window, { x: START.x + 1, y: START.y });
+    expect(calls).toEqual(['start', 'move', 'drop']);
+  });
+
+  test('只认给的那个键：中键拖要写明 button', () => {
+    const { handlers, calls } = spyHandlers();
+    const middle = { pointerId: 1, button: 1, clientX: START.x, clientY: START.y };
+    beginPointerDrag({ ...middle, currentTarget: pressTarget() }, handlers);
+    beginPointerDrag({ ...middle, currentTarget: pressTarget() }, handlers, { button: 1 });
+    firePointer('pointermove', window, { x: START.x + 40, y: START.y });
+    firePointer('pointerup', window, { x: START.x + 40, y: START.y });
+    expect(calls).toEqual(['start', 'move', 'drop']);
+  });
+
   test('按下的目标不是元素（比如 window）时也能跟踪，只是不抓指针', () => {
     const { handlers, calls } = spyHandlers();
     beginPointerDrag(

@@ -18,6 +18,7 @@ function OpenMenu(props: { readonly menu: MenuRequest; readonly onClose: () => v
       anchor={menu.anchor}
       opener={menu.opener}
       target={menu.target}
+      place={menu.place}
       onChoose={choose}
       onClose={onClose}
     />
@@ -28,7 +29,7 @@ function menuKey(menu: MenuRequest): string {
   return [menu.anchor.x, menu.anchor.y, menu.label].join(',');
 }
 
-/** 外壳的菜单（右键菜单、「⋯」）：同一时间最多一个，内容由打开它的地方给，由公共的弹出菜单画（需求 0075）。 */
+/** 外壳的菜单（右键菜单、「⋯」、浮岛上的菜单）：同一时间最多一个，内容由打开它的地方给，由公共的弹出菜单画（需求 0075）。 */
 export function ContextMenu(): ReactNode {
   const menu = useUi((state) => state.menu);
   const closeMenu = useUi((state) => state.closeMenu);

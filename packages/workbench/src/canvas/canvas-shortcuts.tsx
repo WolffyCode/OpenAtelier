@@ -25,10 +25,11 @@ import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environme
 import { revealCard } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
 
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
+// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
+// 藏起浮层归工作台，开着设置也能用（需求 0195）
 type CanvasShortcut = Exclude<
   ShellShortcut,
-  'toggleFullScreen' | 'openSettings' | 'searchSettings'
+  'toggleFullScreen' | 'openSettings' | 'searchSettings' | 'hideOverlays'
 >;
 
 // ⌘] ⌘[ 按位置换焦点：左边差不多齐（这么多像素以内）的算同一列（设计第 3.6 节）
