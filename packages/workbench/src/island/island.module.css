@@ -19,7 +19,8 @@
   background: color-mix(in srgb, var(--oa-menu) 94%, transparent);
   border: 1px solid var(--oa-menu-border);
   box-shadow: var(--oa-shadow-float);
-  backdrop-filter: blur(6px);
+  /* 不加 backdrop-filter：底色已经 94% 不透明，模糊看不出来；浮岛一直压在画布上，WebKit 里底下的卡一滚动就要重算模糊，
+     目录树滚动的帧率测试因此超线（需求 0195 的性能核对） */
   touch-action: none;
   /* 收起、展开：opacity 和 scale 一起过渡；收起时 visibility 等动画播完再藏，免得一下子没了 */
   transition-property: opacity, visibility, scale;
