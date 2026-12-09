@@ -105,7 +105,7 @@ describe('页签的右键菜单（需求 0075）', () => {
       { label: '清零', shortcut: '⌃0', isDisabled: true, isDanger: true },
       '---',
       { label: '关闭页签', shortcut: '⌘W' },
-      { label: '关闭这张卡' },
+      { label: '关闭这张卡', shortcut: '⇧⌘W' },
     ]);
   });
 

@@ -55,6 +55,30 @@ export interface CardState {
   readonly activeTabId: TabId;
 }
 
+/**
+ * 关掉的一个页签（需求 0198）：原来在哪张卡的第几个；那张卡也不在了，就按 `cardRect` 在原处开一张。
+ * 只记内容页签：空白页签没有东西可找回。
+ */
+interface ClosedTab {
+  readonly kind: 'tab';
+  readonly tab: ContentTabState;
+  readonly cardId: CardId;
+  readonly index: number;
+  readonly cardRect: WorldRect;
+}
+
+/** 关掉的一整张卡（需求 0198）：位置、页签、当前页签都照关的时候。 */
+interface ClosedCard {
+  readonly kind: 'card';
+  readonly card: CardState;
+}
+
+/** 最近关掉的一个页签或一张卡，⇧⌘T 照它开回来。 */
+export type ClosedItem = ClosedTab | ClosedCard;
+
+/** 最近关掉的最多记几个（需求 0198）。 */
+export const RECENTLY_CLOSED_LIMIT = 20;
+
 /** 画布模型的状态。 */
 export interface CanvasState {
   /** 镜头：画布区看着世界的哪一块、缩放多少。只动「怎么看」。 */
@@ -68,6 +92,12 @@ export interface CanvasState {
   readonly groupCards: Readonly<Record<string, CardId>>;
   /** 正在临时放大的卡；不持久化。 */
   readonly maximizedCardId: CardId | null;
+  /**
+   * 这张画布上最近关掉的页签和卡，最后关的在最后，最多 {@link RECENTLY_CLOSED_LIMIT} 个（需求 0198）。
+   * 不持久化：跟浏览器的「重新打开关掉的标签」一样只管这一次打开；合并、拖出不算关。它跟着画布模型，模型一重建就清空：
+   * 删了这张画布；这张画布被重新读，包括别的页面写了这张画布、本页面接管编辑。
+   */
+  readonly recentlyClosed: readonly ClosedItem[];
 }
 
 // 坐标离谱地大的当坏数据：拖、缩放都到不了那么远，只可能是存坏了
