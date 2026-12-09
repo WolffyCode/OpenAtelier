@@ -8,6 +8,7 @@ import {
   jumpFeaturesOf,
   ruleOf,
   rulesForChoice,
+  rulesForDismissingAutoChange,
   rulesForSameCard,
   rulesWith,
   type JumpHolder,
@@ -259,6 +260,31 @@ describe('联动设置里选目标', () => {
     ).toThrow('画布上没有页签 tab_links 打开 openatelier.test/missing 的功能');
     expect(() =>
       rulesForChoice(TWO_LINK_TABS, opensOf, { ...feature('viewer', TEXT), target: 'new' }),
+    ).toThrow('画布上没有');
+  });
+});
+
+describe('自动改的黄字点「知道了」', () => {
+  test('只去掉「自动改的」标记，组不变；它已经跟别的一起固定时也还在原组，不像再选「新增后固定」那样拆出来', () => {
+    const state = applied(TWO_LINK_TABS, {
+      [tabId('links')]: { [WEB]: { target: 'bound', group: 'group_auto', autoChanged: true } },
+      [tabId('other')]: { [TEXT]: { target: 'bound', group: 'group_auto' } },
+    });
+    const changes = rulesForDismissingAutoChange(state, opensOf, feature('links', WEB));
+    expect(changes).toEqual({
+      [tabId('links')]: { [WEB]: { target: 'bound', group: 'group_auto' } },
+    });
+    const next = applied(state, changes);
+    expect(groupIn(next, 'links', WEB)).toBe('group_auto');
+    expect(groupIn(next, 'other', TEXT)).toBe('group_auto');
+    const rechosen = rulesForChoice(state, opensOf, { ...feature('links', WEB), target: 'bound' });
+    expect(groupIn(applied(state, rechosen), 'links', WEB)).not.toBe('group_auto');
+  });
+
+  test('没有标记的不改；画布上没有的功能报错', () => {
+    expect(rulesForDismissingAutoChange(TWO_LINK_TABS, opensOf, feature('links', WEB))).toEqual({});
+    expect(() =>
+      rulesForDismissingAutoChange(TWO_LINK_TABS, opensOf, feature('viewer', TEXT)),
     ).toThrow('画布上没有');
   });
 });

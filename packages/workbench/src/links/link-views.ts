@@ -19,7 +19,7 @@ export interface LinkView {
   readonly isFlash: boolean;
 }
 
-/** 联动设置开着时管哪些页签：整张卡的，或者那一个。 */
+/** 联动面板开着时管哪些页签：整张卡的，或者那一个。 */
 export function panelTabIds(state: CanvasState, panel: LinkPanel): TabId[] {
   if (panel.kind === 'tab') {
     return state.cards.some((card) => card.tabs.some((tab) => tab.id === panel.tabId))
@@ -33,7 +33,7 @@ function asView(link: JumpLink, isDim: boolean): LinkView {
   return { ...link, isDim, isFlash: false };
 }
 
-// 平时不画：按住 ⌥ 画全部；联动设置开着画面板里那些页签的（停在哪一行，别的变淡）；停在「联动」按钮上画进出这张卡的
+// 平时不画：按住 ⌥ 画全部；联动面板开着画面板里那些页签的（停在哪一项，别的变淡）；停在「联动」按钮上画进出这张卡的
 function shownLinks(links: readonly JumpLink[], ui: LinkUiState, state: CanvasState): LinkView[] {
   if (ui.isShowingAll) {
     return links.map((link) => asView(link, false));
@@ -80,22 +80,51 @@ function withArrivalFlash(
   return [...views, flashing];
 }
 
-function arrivalSourceOf(state: CanvasState, arrival: Arrival, opensOf: OpensLookup) {
-  const card = state.cards.find((each) => each.tabs.some((tab) => tab.id === arrival.sourceTabId));
-  const tab = card?.tabs.find((each) => each.id === arrival.sourceTabId);
-  if (card === undefined || tab?.kind !== 'content' || card.id === arrival.cardId) {
+// 发起的页签在哪张卡上、它的组件会打开哪些场景
+function sourceOf(state: CanvasState, tabId: TabId, opensOf: OpensLookup) {
+  const card = state.cards.find((each) => each.tabs.some((tab) => tab.id === tabId));
+  const tab = card?.tabs.find((each) => each.id === tabId);
+  if (card === undefined || tab?.kind !== 'content') {
     return undefined;
   }
   const opens = opensOf(tab.component);
   return opens === undefined ? undefined : { card, tab, opens };
 }
 
-/** 这一刻要画哪些线：平时该画的，加上刚按规则打开过的那条（到达提示还没撤掉时）。 */
+// 「选择已有」点选时鼠标停在哪张卡上：从发起的卡画一条虚线过去，停在发起的卡自己上不画
+function pickPreviewOf(
+  state: CanvasState,
+  ui: LinkUiState,
+  opensOf: OpensLookup,
+): LinkView | undefined {
+  const { picking, pickHoverCardId } = ui;
+  if (picking === null || pickHoverCardId === null) {
+    return undefined;
+  }
+  const source = sourceOf(state, picking.tabId, opensOf);
+  if (source === undefined || source.card.id === pickHoverCardId) {
+    return undefined;
+  }
+  return {
+    fromTabId: picking.tabId,
+    fromCardId: source.card.id,
+    toCardId: pickHoverCardId,
+    kinds: [picking.kind],
+    colorSlot: colorSlotOf(source.tab, source.opens, picking.kind),
+    isDim: false,
+    isFlash: false,
+  };
+}
+
+/** 这一刻要画哪些线：平时该画的，点选时的预览，加上刚按规则打开过的那条（到达提示还没撤掉时）。 */
 export function linkViewsOf(state: CanvasState, ui: LinkUiState, opensOf: OpensLookup): LinkView[] {
-  const views = shownLinks(linksOfCanvas(state, opensOf), ui, state);
+  const shown = shownLinks(linksOfCanvas(state, opensOf), ui, state);
+  const preview = pickPreviewOf(state, ui, opensOf);
+  const views = preview === undefined ? shown : [...shown, preview];
   const { arrival } = ui;
-  const source = arrival === null ? undefined : arrivalSourceOf(state, arrival, opensOf);
-  if (arrival === null || source === undefined) {
+  const source = arrival === null ? undefined : sourceOf(state, arrival.sourceTabId, opensOf);
+  // 打开到发起的卡自己（作为新页签）没有线
+  if (arrival === null || source === undefined || source.card.id === arrival.cardId) {
     return views;
   }
   const colorSlot = colorSlotOf(source.tab, source.opens, arrival.kind);
