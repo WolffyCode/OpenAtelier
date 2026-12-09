@@ -433,6 +433,17 @@ describe('假文件服务：改盘上的东西（需求 0046）', () => {
     );
   });
 
+  test('createFile 带文字的读回来是那段文字；重名时 keepBoth 换成「名字 2」，不给回 CONFLICT（需求 0160）', async () => {
+    const files = setUp();
+    const first = { hostId, parent: DEV, name: '导出.md', text: '# 一' };
+    await files.proxy.call('createFile', first);
+    const kept = await files.proxy.call('createFile', { ...first, onConflict: 'keepBoth' });
+    expect(kept.name).toBe('导出 2.md');
+    expect(await codeOf(files.proxy.call('createFile', first))).toBe('CONFLICT');
+    const read = await files.proxy.call('read', { hostId, path: `${DEV}/导出.md` });
+    expect(read).toMatchObject({ kind: 'text', text: '# 一' });
+  });
+
   test('trash 从目录里没了，记在「废纸篓里有什么」里；根目录、主目录不许动，不存在的回 NOT_FOUND', async () => {
     const files = setUp();
     await files.proxy.call('trash', { hostId, path: `${DEV}/notes.txt` });

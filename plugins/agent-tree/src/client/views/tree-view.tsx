@@ -1,10 +1,11 @@
-import { formatMessage, type ModelHandle, type ModelHandleOf } from '@openatelier/sdk';
+import { formatMessage, type Locale, type ModelHandle, type ModelHandleOf } from '@openatelier/sdk';
 import {
   Icon,
   IconButton,
   joinClassNames,
   subtleScrollbar,
   useModelState,
+  useLocale,
   useShortcut,
   useText,
   type ViewProps,
@@ -320,13 +321,18 @@ function useListKeyboard(
   return { rowElements, onKeyDown };
 }
 
-// 选了菜单里的一项：调命令的派它的命令，拷贝的派 copyText（要拷的字就是这一项带的，子菜单右边也显示它）
-function runMenuEntry(model: TreeHandle, entry: ChosenMenuEntry): void {
-  if (entry.kind === 'item') {
-    run(model, entry.call);
+// 选了菜单里的一项：调命令的派它的命令，拷贝的派 copyText（要拷的字就是这一项带的，子菜单右边也显示它）；
+// 导出为 Markdown 要带上现在的界面语言，文件里的字按它写
+function runMenuEntry(model: TreeHandle, entry: ChosenMenuEntry, locale: Locale): void {
+  if (entry.kind === 'copy') {
+    void model.dispatch('copyText', { text: entry.text });
     return;
   }
-  void model.dispatch('copyText', { text: entry.text });
+  if (entry.call.command === 'exportMarkdown') {
+    void model.dispatch('exportMarkdown', { ...entry.call.input, locale });
+    return;
+  }
+  run(model, entry.call);
 }
 
 /**
@@ -343,6 +349,7 @@ function useRowMenu(
   readonly render: (text: Text, targets: FocusTargets) => ReactNode;
 } {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const locale = useLocale();
   const menuRow = rows.find((row) => row.key === menu?.rowKey);
   const render = (text: Text, targets: FocusTargets): ReactNode => {
     if (menu === null || menuRow === undefined) {
@@ -362,7 +369,7 @@ function useRowMenu(
         target={rowElement}
         onChoose={(entry) => {
           close();
-          runMenuEntry(model, entry);
+          runMenuEntry(model, entry, locale);
         }}
         onClose={close}
       />

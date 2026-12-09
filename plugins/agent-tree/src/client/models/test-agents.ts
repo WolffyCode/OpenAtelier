@@ -4,6 +4,8 @@ import {
   workspaceIdSchema,
   type Agent,
   type AgentId,
+  type ChatItem,
+  type TimelinePage,
   type HostId,
   type WorkspaceId,
 } from '@openatelier/sdk';
@@ -90,5 +92,45 @@ export function treeData(
     chatWorkspaceKeys: chatWorkspaces.map((name) =>
       projectKeyOf({ hostId: HOST, workspaceId: workspaceId(name) }),
     ),
+  };
+}
+
+// 历史里的一条：位置就是第几条，别的写死
+function lineAt(seq: number, kind: 'message.user' | 'message.assistant', text: string): ChatItem {
+  const base = {
+    id: `seq:${String(seq)}`,
+    provider: 'claude',
+    turnId: `turn-${String(seq)}`,
+    at: new Date(NOW_MS).toISOString(),
+    position: { epoch: 'epoch-1', seqStart: seq, seqEnd: seq },
+  };
+  if (kind === 'message.user') {
+    return { ...base, kind, data: { text, messageId: null } };
+  }
+  return { ...base, kind, data: { text } };
+}
+
+/** 历史里第 `seq` 条，用户发的（需求 0160 的导出用）。 */
+export function userLine(seq: number, text: string): ChatItem {
+  return lineAt(seq, 'message.user', text);
+}
+
+/** 历史里第 `seq` 条，agent 回的。 */
+export function agentLine(seq: number, text: string): ChatItem {
+  return lineAt(seq, 'message.assistant', text);
+}
+
+/** 历史的一页：两头的游标按第一条、最后一条的位置；`hasOlder` 说前面还有没有。 */
+export function timelinePageOf(items: readonly ChatItem[], hasOlder: boolean): TimelinePage {
+  const first = items.at(0)?.position;
+  const last = items.at(-1)?.position;
+  return {
+    epoch: 'epoch-1',
+    items: [...items],
+    start: first === undefined ? null : { epoch: first.epoch, seq: first.seqStart },
+    end: last === undefined ? null : { epoch: last.epoch, seq: last.seqEnd },
+    hasOlder,
+    hasNewer: false,
+    reset: false,
   };
 }

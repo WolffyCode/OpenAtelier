@@ -19,6 +19,12 @@ export const FS_ICONS_MAX = 200;
 /** `fs.read` 最多读多少字节（5 MiB）：再大的文件只给前面这一段。 */
 export const FS_READ_MAX_BYTES = 5_242_880;
 
+/**
+ * `fs.createFile` 带的文字最长多少（JavaScript 字符串长度，8 Mi）：按 UTF-8 最多约 24 MiB，跟别的经连接传的大块
+ * 一样压在连接的缓冲以下（需求 0160）。
+ */
+export const FS_CREATE_TEXT_MAX_LENGTH = 8_388_608;
+
 /** `fs.findFiles` 不给 `limit` 时最多几条。 */
 export const FS_FIND_DEFAULT = 50;
 
@@ -367,10 +373,18 @@ export const fsContract = defineService('fs', {
       describe: '在一个目录下建文件夹',
     }),
     createFile: defineRpc({
-      input: z.object({ parent: pathSchema, name: nameSchema }),
+      input: z.object({
+        parent: pathSchema,
+        name: nameSchema,
+        /** 文件的内容，按 UTF-8 写；不给是空文件（需求 0160）。 */
+        text: z.string().max(FS_CREATE_TEXT_MAX_LENGTH).optional(),
+        /** 重名时：`fail`（不给就是它）回 CONFLICT，`keepBoth` 换成「名字 2.扩展名」这样没人用的名字。没有替换：只建新的。 */
+        onConflict: fsConflictPolicySchema.exclude(['replace']).optional(),
+      }),
       output: fsEntrySchema,
       risk: 'privileged',
-      describe: '在一个目录下建一个空文件；同名已存在回 CONFLICT，不动原来的',
+      describe:
+        '在一个目录下建一个文件，给了 text 就写进去，不给是空的；重名时照 onConflict 回 CONFLICT 或换个名字，原来的不动（只建新的，不改已有的文件）；回建好的那一项',
     }),
     move: defineRpc({
       input: placementSchema,

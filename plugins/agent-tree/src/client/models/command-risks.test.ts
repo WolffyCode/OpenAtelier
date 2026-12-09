@@ -25,6 +25,7 @@ const EXPECTED_RISKS = [
       closeArchived: 'read',
       showMoreArchived: 'read',
       revealFolder: 'read',
+      exportMarkdown: 'privileged',
       dismissNotice: 'read',
       cancelRename: 'read',
       cancelArchive: 'read',

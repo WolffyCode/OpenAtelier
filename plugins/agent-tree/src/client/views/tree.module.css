@@ -469,6 +469,10 @@
   background: var(--oa-danger-soft);
   color: var(--oa-danger-soft-fg);
 }
+.notice[data-tone='done'] {
+  background: var(--oa-info-soft);
+  color: var(--oa-fg);
+}
 
 .footerBar {
   display: flex;

@@ -15,6 +15,8 @@ const PLAIN_BUTTON = 'button';
 const STARTING_TONE = 'starting';
 const OFFLINE_TONE = 'offline';
 const SELECTION_TONE = 'selection';
+// 导出写好了（需求 0160）是告诉一声，不是出错：不用红底
+const DONE_TONE = 'done';
 const TOOLBAR_ROLE = 'toolbar';
 
 /** 现在的时刻，每 `intervalMs` 毫秒更新一次；倒数、行尾的「N 分钟」靠它往前走。 */
@@ -69,14 +71,18 @@ export function BackendBanner(props: {
   );
 }
 
-/** 顶上的提示：哪件事没成、原因，点「知道了」关掉。 */
+/** 顶上的提示：哪件事没成、原因，或者导出写到了哪；点「知道了」关掉。 */
 export function NoticeBar(props: {
   readonly notice: TreeNotice;
   readonly onDismiss: () => void;
 }): ReactNode {
   const text = useText(treeMessages);
   return (
-    <div className={styles.notice} role={ALERT_ROLE}>
+    <div
+      className={styles.notice}
+      role={ALERT_ROLE}
+      data-tone={props.notice.kind === 'exported' ? DONE_TONE : undefined}
+    >
       <span className={styles.bannerText}>{noticeTextOf(props.notice, text)}</span>
       <button type={PLAIN_BUTTON} className={styles.bannerAction} onClick={props.onDismiss}>
         {text.dismiss}

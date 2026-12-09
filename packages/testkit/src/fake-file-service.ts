@@ -521,13 +521,21 @@ class FakeFileTree {
     return this.create(input, 'dir');
   }
 
+  // 带文字的照写进去，重名时 keepBoth 照 host 换成「名字 2」（需求 0160）
   private createFile(input: z.output<typeof fsContract.methods.createFile.input>): FsEntry {
-    return this.create(input, 'file');
+    this.requireDirectory(input.parent);
+    const isTaken = this.nodes.has(joinPath(input.parent, input.name));
+    const name =
+      isTaken && input.onConflict === 'keepBoth'
+        ? this.spareName(input.parent, input.name, false)
+        : input.name;
+    const spec: FakeEntrySpec = { kind: 'file', text: input.text ?? '' };
+    return this.create({ parent: input.parent, name }, spec);
   }
 
   private create(
     input: { readonly parent: string; readonly name: string },
-    kind: 'dir' | 'file',
+    kind: FakeEntrySpec,
   ): FsEntry {
     this.requireDirectory(input.parent);
     assertName(input.name);

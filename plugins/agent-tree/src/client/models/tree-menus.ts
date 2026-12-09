@@ -17,6 +17,7 @@ export type TreeMenuItemId =
   | 'markUnread'
   | 'selectConversation'
   | 'forkConversation'
+  | 'exportMarkdown'
   | 'revealWorkingFolder'
   | 'renameConversation'
   | 'stopConversation'
@@ -219,7 +220,11 @@ function conversationMenu(row: RowOf<'conversation'>, surface: MenuSurface): Tre
       { ...item('openConversationInNewCard', 'N', openInNewCard), shortcutId: 'openInNewCard' },
     ],
     markGroup(row, ref, surface),
-    [item('forkConversation', 'D', { command: 'forkConversation', input: ref }), copySubmenu(row)],
+    [
+      item('forkConversation', 'D', { command: 'forkConversation', input: ref }),
+      copySubmenu(row),
+      item('exportMarkdown', 'E', { command: 'exportMarkdown', input: ref }),
+    ],
     revealGroup(row),
     changeGroup(row, ref),
   ]);

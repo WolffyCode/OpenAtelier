@@ -1,5 +1,6 @@
 // agent对话树的端到端（需求 0027、0043、0085）：真实页面接 testkit 的假 host，测试经假 host 的控制服务摆对话、推状态。
 // 要真实回合的（回复、跑完）在主链路验收里测；这里的「跑完」是测试把对话的状态改掉。
+import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test } from '@playwright/test';
@@ -159,6 +160,7 @@ test('右键在跑的对话：这一行描一圈线、选中不变，菜单分�
     /^选择/,
     /分叉成新对话…/,
     /拷贝/,
+    /导出为 Markdown 文件…/,
     /在访达中显示工作目录/,
     /重命名…/,
     /停止这一轮回复/,
@@ -827,6 +829,35 @@ test('标为未读：看过的右键「标为未读」出蓝点，同一处换�
   await expect(page.getByRole('menuitem', { name: /^停止这一轮回复/ })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: /^标为(未|已)读/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
+});
+
+test('导出为 Markdown（需求 0160）：右键「导出为 Markdown 文件…」选目录，写成「标题.md」，再导一次换成「标题 2.md」；顶上说写在哪', async ({
+  page,
+}) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'export'));
+  const agent = await putConversation(fakeHost, project, { title: '导出 这段/对话' });
+  const outbox = await makeFolder(fakeHost, 'outbox');
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  const exportOnce = async (): Promise<void> => {
+    await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+    await page.getByRole('menuitem', { name: /^导出为 Markdown 文件…/ }).click(WITHOUT_SCROLLING);
+    await expect.poll(async () => (await pickerState(page)) !== undefined).toBe(true);
+    await dispatchPicker(page, 'enter', { path: outbox });
+    await expect.poll(async () => (await pickerState(page))?.listing.status).toBe('complete');
+    await dispatchPicker(page, 'confirm', {});
+    await expect.poll(() => pickerState(page)).toBeUndefined();
+  };
+  await exportOnce();
+  await expect(tree.card.getByRole('alert')).toContainText('已导出到');
+  await expect(tree.card.getByRole('alert')).toContainText('导出 这段 对话.md');
+  await exportOnce();
+  await expect(tree.card.getByRole('alert')).toContainText('导出 这段 对话 2.md');
+  expect((await readdir(outbox)).toSorted()).toEqual(['导出 这段 对话 2.md', '导出 这段 对话.md']);
+  const text = await readFile(join(outbox, '导出 这段 对话.md'), 'utf8');
+  expect(text).toContain('# 导出 这段/对话');
+  expect(text).toContain(agent.id);
 });
 
 test('标为已读：跑完没看的右键「标为已读」，蓝点消失；项目右键「这个目录全部标为已读」，里面没看的都标上', async ({
