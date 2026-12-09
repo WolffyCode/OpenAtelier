@@ -7,7 +7,7 @@ import { isPointerDragging } from '../drag/pointer-drag.ts';
  * - `stop`：没按 Shift、不在拖动，指针下没有滚得动的东西（滚到头了、空白处、标题栏）。拦下，这片区域不动；
  * - `area`：按着 Shift，或者正拖着卡、页签、缩放把手：这片区域横着走，指针下的内容不动。
  */
-export type WheelOwner = 'content' | 'stop' | 'area';
+type WheelOwner = 'content' | 'stop' | 'area';
 
 type Axis = 'x' | 'y';
 
@@ -36,7 +36,7 @@ function canScrollFurther(element: Element, axis: Axis, delta: number): boolean 
 }
 
 /** 这一下主要是往哪个方向滚、滚多少：横的比竖的多就是横着（触控板横扫、Mac 上按着 Shift 的鼠标滚轮）。 */
-export function dominantDelta(event: WheelEvent): { readonly axis: Axis; readonly delta: number } {
+function dominantDelta(event: WheelEvent): { readonly axis: Axis; readonly delta: number } {
   return Math.abs(event.deltaX) > Math.abs(event.deltaY)
     ? { axis: 'x', delta: event.deltaX }
     : { axis: 'y', delta: event.deltaY };

@@ -32,7 +32,7 @@ export interface DragState {
 }
 
 /** 小标签上写什么、刚出现时在哪（屏幕坐标）。 */
-export interface DragGhostContent {
+interface DragGhostContent {
   readonly x: number;
   readonly y: number;
   readonly label: string;

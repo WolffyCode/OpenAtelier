@@ -14,7 +14,7 @@ import type { CameraStore } from './camera-store.ts';
  * - `zoom`：以指针为中心缩放画布。
  * - `block`：拦下，什么都不做（放大着一张卡时按着 ⌃，不让浏览器整页缩放）。
  */
-export type CanvasWheelOwner = 'content' | 'pan' | 'zoom' | 'block';
+type CanvasWheelOwner = 'content' | 'pan' | 'zoom' | 'block';
 
 /** 一下手势：事件间隔这么久以内算同一下，主人不换（照 OpenCove 的 TRACKPAD_GESTURE_LOCK_GAP_MS）。 */
 const GESTURE_GAP_MS = 220;
@@ -44,7 +44,7 @@ function isOnSelectedContent(target: EventTarget | null, selectedCardId: CardId 
 }
 
 /** 不看手势锁时，这一下滚轮归谁。 */
-export function wheelOwnerOf(event: WheelEvent, situation: WheelSituation): CanvasWheelOwner {
+function wheelOwnerOf(event: WheelEvent, situation: WheelSituation): CanvasWheelOwner {
   if (event.ctrlKey) {
     return situation.isMaximized ? 'block' : 'zoom';
   }
@@ -65,7 +65,7 @@ function pixelsPerDelta(deltaMode: number, pageHeight: number): number {
 }
 
 /** 滚轮增量换成像素：按行、按页给的换算一下。 */
-export function wheelPixels(event: WheelEvent, pageHeight: number): { x: number; y: number } {
+function wheelPixels(event: WheelEvent, pageHeight: number): { x: number; y: number } {
   const unit = pixelsPerDelta(event.deltaMode, pageHeight);
   const x = event.deltaX * unit;
   const y = event.deltaY * unit;
@@ -80,7 +80,7 @@ export function pannedCamera(camera: Camera, delta: { x: number; y: number }): C
 }
 
 /** 一下缩放：以 `anchor`（画布区里的屏幕像素）为中心，那一点下面的世界坐标不动。 */
-export function zoomedCamera(
+function zoomedCamera(
   camera: Camera,
   change: { readonly deltaY: number; readonly anchor: { x: number; y: number } },
 ): Camera {

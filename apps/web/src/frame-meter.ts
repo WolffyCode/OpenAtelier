@@ -4,7 +4,7 @@ import { defineMessages, formatMessage, type Locale } from '@openatelier/sdk';
 // 不进正式构建；读数自己跑一个 requestAnimationFrame 循环，只在开着时跑，不经过 React，不影响它量的东西
 
 /** 记最近多少帧。 */
-export const METER_FRAMES = 300;
+const METER_FRAMES = 300;
 const PERCENTILE = 0.95;
 const DECIMALS = 10;
 // 每隔这么多帧刷新一次显示的文字：每帧都改字会让读数自己占掉帧时间

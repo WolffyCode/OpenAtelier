@@ -1,5 +1,4 @@
 import '@openatelier/ui/theme.css';
-import type { WorkbenchRuntime, WorldRect } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -11,41 +10,12 @@ import {
   releasePointer,
   type Point,
 } from '../pointer-testing.ts';
-import {
-  activeCanvasOf,
-  cardElement,
-  cardRectOf,
-  cardStateOf,
-  placeCard,
-  renderWorkbench,
-} from '../testing.tsx';
+import { activeCanvasOf, cardElement, cardRectOf, cardStateOf } from '../testing.tsx';
+import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
-const LEFT_CARD: WorldRect = { x: 12, y: 12, w: 300, h: 240 };
-const RIGHT_CARD: WorldRect = { x: 400, y: 12, w: 300, h: 240 };
 // 停够合并要的 0.12 秒再多一点
 const PAST_DWELL_MS = 200;
 const PAST_THRESHOLD_PX = 6;
-
-interface TwoCards {
-  readonly runtime: WorkbenchRuntime;
-  readonly left: CardId;
-  readonly right: CardId;
-}
-
-async function renderTwoCards(): Promise<TwoCards> {
-  const { runtime } = await renderWorkbench();
-  const left = await placeCard(runtime, LEFT_CARD);
-  const right = await placeCard(runtime, RIGHT_CARD);
-  return { runtime, left, right };
-}
-
-function headerOf(cardId: CardId): Element {
-  const header = cardElement(cardId).querySelector('[data-card-header]');
-  if (header === null) {
-    throw new Error(`卡 ${cardId} 没有标题栏`);
-  }
-  return header;
-}
 
 function bodyOf(cardId: CardId): Element {
   const body = cardElement(cardId).querySelector('[data-card-body]');

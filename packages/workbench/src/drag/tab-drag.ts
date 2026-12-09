@@ -8,11 +8,10 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import type { CardId, GridSize } from '@openatelier/sdk';
-import { useDisplayText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { CardActions } from '../card/card-actions.ts';
-import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
+import { useTabTitleText } from '../card/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,
@@ -196,7 +195,7 @@ export function useTabDrag(
   const environment = useCanvasEnvironment();
   const { runtime } = useWorkbench();
   const dragStore = useDragStore();
-  const display = useDisplayText();
+  const titleOf = useTabTitleText();
   return useCallback(
     (event: PointerEvent<HTMLElement>, tab: TabState) => {
       const gridSize: GridSize =
@@ -212,7 +211,7 @@ export function useTabDrag(
         headers: measureHeaderTargets(environment, cards),
         areaOrigin: areaOriginOf(environment),
       };
-      const label = display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title);
+      const label = titleOf(tab);
       const session = new TabDragSession(context, { label, dragStore });
       const settle = (): void => {
         session.stop();
@@ -234,6 +233,6 @@ export function useTabDrag(
         cancel: settle,
       });
     },
-    [card, actions, environment, runtime, dragStore, display],
+    [card, actions, environment, runtime, dragStore, titleOf],
   );
 }

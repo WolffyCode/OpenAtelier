@@ -3,7 +3,7 @@ import type { CardId } from '@openatelier/sdk';
 /**
  * 指针在别的卡的标题栏上停多久才算要并进去（需求 0188，设计第 3.2 节）：横着扫过一排标题栏不会一张张闪。
  */
-export const MERGE_DWELL_MS = 120;
+const MERGE_DWELL_MS = 120;
 
 /**
  * 记指针停在哪张卡的标题栏上、停够了没有。换了一张卡就重新计时；停够时调 `onArmed`，拖动的会话据此重画预览

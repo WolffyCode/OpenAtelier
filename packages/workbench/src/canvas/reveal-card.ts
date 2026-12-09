@@ -25,7 +25,7 @@ function shiftToShow(
 }
 
 /** 把 `rect` 整个露出来、挪得最少的镜头；已经整个看得见就原样返回。 */
-export function cameraShowing(
+function cameraShowing(
   camera: Camera,
   rect: WorldRect,
   area: { width: number; height: number },

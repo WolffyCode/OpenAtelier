@@ -41,7 +41,7 @@ function cardWithId(context: ShortcutContext, cardId: string | null): CardState 
 }
 
 /** 按位置的顺序：从左到右；左边差不多齐的算同一列，同一列从上到下。 */
-export function spatialOrder(cards: readonly CardState[]): CardState[] {
+function spatialOrder(cards: readonly CardState[]): CardState[] {
   const byLeft = cards.toSorted((first, second) => first.rect.x - second.rect.x);
   const columns: CardState[][] = [];
   for (const card of byLeft) {
