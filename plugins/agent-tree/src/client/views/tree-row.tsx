@@ -156,6 +156,8 @@ function MiniButton(props: {
   readonly icon: string;
   readonly label: string;
   readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** 是「⋯」：卡窄时悬停只留它（需求 0169）。 */
+  readonly isMore?: boolean;
 }): ReactNode {
   return (
     <button
@@ -164,6 +166,7 @@ function MiniButton(props: {
       aria-label={props.label}
       title={props.label}
       tabIndex={-1}
+      data-more={props.isMore}
       onClick={(event) => {
         event.stopPropagation();
         props.onClick(event);
@@ -188,6 +191,7 @@ function MoreButton(props: { readonly row: TreeRow; readonly handlers: RowHandle
     <MiniButton
       icon={ICONS.more}
       label={text.moreActions}
+      isMore
       onClick={(event) => props.handlers.onMenu(props.row, anchorBelow(event.currentTarget))}
     />
   );
@@ -395,7 +399,7 @@ function ArchivedLine(props: {
     <>
       <ConversationIcon provider={row.provider} />
       <ConversationTitle title={row.title} match={null} />
-      <span className={joinClassNames(styles.meta, styles.swap)}>
+      <span className={joinClassNames(styles.meta, styles.swap)} data-time={row.archivedAt}>
         {archivedLabelOf(row.archivedAt, nowMs, text)}
       </span>
       <span className={styles.hoverActions}>

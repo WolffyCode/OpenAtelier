@@ -23,7 +23,7 @@ export const treeMessages = defineMessages({
     // 对话行首 CLI 图标的读屏名字和悬停提示（需求 0134）：产品名，不翻译
     cliClaudeCode: 'Claude Code',
     cliCodex: 'Codex',
-    untitled: '新对话',
+    untitled: '未命名对话',
     showMore: '显示更多（还有 {count} 个）',
     showLess: '收起',
     justNow: '刚刚',
@@ -139,7 +139,7 @@ export const treeMessages = defineMessages({
     moreActions: 'More',
     cliClaudeCode: 'Claude Code',
     cliCodex: 'Codex',
-    untitled: 'New conversation',
+    untitled: 'Untitled conversation',
     showMore: 'Show more ({count} more)',
     showLess: 'Show less',
     justNow: 'now',
