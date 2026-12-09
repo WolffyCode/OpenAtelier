@@ -19,8 +19,6 @@ import {
   type AgentId,
   type HostId,
   type NewDraftInput,
-  type Locale,
-  LOCALES,
 } from '@openatelier/sdk';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
 import { ARCHIVED_PAGE_SIZE, visibleRowsOf, type ArchivedView } from './tree-archived.ts';
@@ -33,7 +31,6 @@ import {
   type TreeSelection,
 } from './tree-selection.ts';
 import { connectTreeSources } from './tree-sources.ts';
-import { exportConversation, type ExportRequest } from './tree-export.ts';
 import { isUnread, conversationState } from './conversation-state.ts';
 import {
   conversationKeyOf,
@@ -109,14 +106,10 @@ export type TreeNotice =
         | 'markReadFailed'
         | 'markUnreadFailed'
         | 'forkFailed'
-        | 'revealFailed'
-        | 'exportFailed';
+        | 'revealFailed';
       readonly reason: string;
     }
-  | { readonly kind: 'copyFailed'; readonly failure: ClipboardErrorCode }
-  /** 导出为 Markdown（需求 0160）：写好了在哪；对话太长、一次写不下。 */
-  | { readonly kind: 'exported'; readonly path: string }
-  | { readonly kind: 'exportTooLong' };
+  | { readonly kind: 'copyFailed'; readonly failure: ClipboardErrorCode };
 
 /** 哪台 host 上的哪个对话。 */
 interface ConversationRef {
@@ -515,14 +508,6 @@ const TREE_COMMANDS = {
     describe: '在访达里打开并选中一个目录（项目、对话的工作目录）。失败时树上提示原因',
     visibility: 'internal',
     risk: 'read',
-  },
-  exportMarkdown: {
-    input: conversationRefSchema.extend({ locale: z.enum(LOCALES) }),
-    output: emptyOutput,
-    describe:
-      '把一个对话导出为 Markdown 文件（需求 0160）：先选目录，写成「标题.md」，重名时换个名字、不覆盖已有的文件；locale 是文件里的字用哪种语言。写好了、没成都在树上提示',
-    visibility: 'internal',
-    risk: 'privileged',
   },
   copyText: {
     input: z.object({ text: z.string() }),
@@ -1073,46 +1058,6 @@ function outsideCommands(
   };
 }
 
-/** 导出为 Markdown 文件（需求 0160）：写好了说写在哪，太长、出错也在树上说。 */
-function exportCommands(ctx: Context): Pick<TreeCommands, 'exportMarkdown'> {
-  return {
-    exportMarkdown: async ({ hostId, agentId, locale }, { getState, setState }) => {
-      try {
-        const outcome = await exportConversation(
-          ctx,
-          exportRequestOf(getState(), { hostId, agentId, locale }),
-        );
-        if (outcome.kind === 'exported') {
-          setState({ ...getState(), notice: { kind: 'exported', path: outcome.path } });
-        }
-        if (outcome.kind === 'tooLong') {
-          setState({ ...getState(), notice: { kind: 'exportTooLong' } });
-        }
-      } catch (error) {
-        setState({ ...getState(), notice: { kind: 'exportFailed', reason: messageOf(error) } });
-      }
-      return {};
-    },
-  };
-}
-
-// 树上有的对话才能导：要它的标题、模型；在项目里的写目录，不带目录的（私有目录里的）不写
-function exportRequestOf(
-  state: TreeState,
-  input: ConversationRef & { readonly locale: Locale },
-): ExportRequest {
-  const conversation = state.data.conversations.find(
-    ({ hostId, agent }) => hostId === input.hostId && agent.id === input.agentId,
-  );
-  if (conversation === undefined) {
-    throw new Error(`树上没有这个对话了：${input.agentId}`);
-  }
-  const { agent } = conversation;
-  const key = projectKeyOf({ hostId: input.hostId, workspaceId: agent.workspaceId });
-  const folderPath = state.data.chatWorkspaceKeys.includes(key) ? null : agent.cwd;
-  return { hostId: input.hostId, agent, folderPath, locale: input.locale };
-}
-
 /** 已归档视图：进、出、加载更多，在里面恢复对话。 */
 function archivedViewCommands(
   ctx: Context,
@@ -1283,7 +1228,6 @@ export const treeModel = defineModel({
         ...pinCommands(),
         ...readCommands(ctx),
         ...outsideCommands(ctx),
-        ...exportCommands(ctx),
         retryConnection: () => {
           const local = ctx.hosts.local();
           if (local !== undefined) {

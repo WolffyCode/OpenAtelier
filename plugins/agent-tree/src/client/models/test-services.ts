@@ -1,6 +1,5 @@
 import {
   agentIdSchema,
-  z,
   type agentsContract,
   type AgentId,
   type fsContract,
@@ -13,7 +12,6 @@ import {
   type RpcOutput,
   type ServiceProxy,
   type SharedConversations,
-  type TimelinePage,
   type Workspace,
   type workspacesContract,
 } from '@openatelier/sdk';
@@ -270,72 +268,32 @@ export function fakeWorkspaces(opened?: Workspace): {
 
 type FsMethods = (typeof fsContract)['methods'];
 
-// 建出来的文件：路径是目录加名字，别的树不看
-function createdFileOf(input: unknown): RpcOutput<FsMethods['createFile']> {
-  const { parent, name } = z.object({ parent: z.string(), name: z.string() }).parse(input);
-  const path = `${parent}/${name}`;
-  return {
-    name,
-    path,
-    kind: 'file',
-    size: 0,
-    mtime: '2026-12-09T01:00:00.000Z',
-    hidden: false,
-    readable: true,
-  };
-}
-
-/**
- * 假的文件服务代理：有 `reveal` 和 `createFile`（需求 0160，回建在「目录/名字」的那一项），按先后记下方法和给的
- * （连同 host）；给了 `failure` 时都失败。
- */
+/** 假的文件服务代理：只有 `reveal`，原样记下每次调它给的（连同 host）；给了 `failure` 时都失败。 */
 export function fakeFs(failure?: Error): {
   readonly service: ServiceProxy<typeof fsContract>;
-  readonly calls: { readonly method: string; readonly input: unknown }[];
+  readonly reveals: unknown[];
 } {
-  const calls: { readonly method: string; readonly input: unknown }[] = [];
-  const outputs: {
-    readonly [Name in keyof FsMethods]?: (input: unknown) => RpcOutput<FsMethods[Name]>;
-  } = {
-    reveal: () => ({}),
-    createFile: createdFileOf,
+  const reveals: unknown[] = [];
+  const outputs: { readonly [Name in keyof FsMethods]?: RpcOutput<FsMethods[Name]> } = {
+    reveal: {},
   };
   const service: ServiceProxy<typeof fsContract> = {
     call: async (method, input) => {
-      const answer = outputs[method] ?? unused(`fs.${method}`);
-      calls.push({ method, input });
+      const output = outputs[method] ?? unused(`fs.${method}`)();
+      reveals.push(input);
       if (failure !== undefined) {
         throw failure;
       }
-      return answer(input);
+      return output;
     },
     watch: unused('fs.watch'),
   };
-  return { service, calls };
-}
-
-/**
- * 一段对话的历史（需求 0160），按先后分好页：`tail` 回最后一页，`before` 回带来的游标那一页的前一页。
- * 页的 `start` 当游标用，各页要不一样。
- */
-function timelineAnswer(pages: readonly TimelinePage[], input: unknown): TimelinePage {
-  const { direction, cursor } = z
-    .object({ direction: z.string(), cursor: z.unknown().optional() })
-    .parse(input);
-  const index =
-    direction === 'tail'
-      ? pages.length - 1
-      : pages.findIndex((page) => JSON.stringify(page.start) === JSON.stringify(cursor)) - 1;
-  const page = pages[index];
-  if (page === undefined) {
-    throw new Error(`这段历史里没有这一页：${JSON.stringify(input)}`);
-  }
-  return page;
+  return { service, reveals };
 }
 
 /** agent对话树会调的那几个对话服务的方法。 */
 type TreeAgentMethod =
-  'cancel' | 'rename' | 'archive' | 'unarchive' | 'clearAttention' | 'markUnread' | 'fetchTimeline';
+  'cancel' | 'rename' | 'archive' | 'unarchive' | 'clearAttention' | 'markUnread';
 
 /** 恢复归档时后台交回的对话：树不看它，只要形状对。 */
 const UNARCHIVED_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-0000000000ff');
@@ -343,24 +301,18 @@ const UNARCHIVED_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-0000000
 /**
  * 假的 `ctx.agents`：按顺序记下每次调用；`failures` 里有的方法抛那个错，其余回后台会回的样子。agent对话树不调的方法调到就报错。
  */
-export function fakeAgents(
-  failures: Partial<Record<TreeAgentMethod, Error>> = {},
-  timeline: readonly TimelinePage[] = [],
-): {
+export function fakeAgents(failures: Partial<Record<TreeAgentMethod, Error>> = {}): {
   readonly proxy: ServiceProxy<typeof agentsContract>;
   readonly calls: { readonly method: string; readonly input: unknown }[];
 } {
   const calls: { readonly method: string; readonly input: unknown }[] = [];
-  const answers: {
-    readonly [Name in TreeAgentMethod]: (input: unknown) => RpcOutput<AgentMethods[Name]>;
-  } = {
-    cancel: () => ({}),
-    rename: () => ({}),
-    archive: () => ({ archivedAt: '2026-12-05T12:00:00Z' }),
-    unarchive: () => loadedAgent(UNARCHIVED_AGENT_ID),
-    clearAttention: () => ({}),
-    markUnread: () => ({}),
-    fetchTimeline: (input) => timelineAnswer(timeline, input),
+  const answers: { readonly [Name in TreeAgentMethod]: RpcOutput<AgentMethods[Name]> } = {
+    cancel: {},
+    rename: {},
+    archive: { archivedAt: '2026-12-05T12:00:00Z' },
+    unarchive: loadedAgent(UNARCHIVED_AGENT_ID),
+    clearAttention: {},
+    markUnread: {},
   };
   const isTreeMethod = (method: string): method is TreeAgentMethod =>
     Object.hasOwn(answers, method);
@@ -371,9 +323,7 @@ export function fakeAgents(
         return Promise.reject(new Error(`这个测试没有模拟 agents.${method}`));
       }
       const failure = failures[method];
-      return failure === undefined
-        ? Promise.resolve(answers[method](input))
-        : Promise.reject(failure);
+      return failure === undefined ? Promise.resolve(answers[method]) : Promise.reject(failure);
     },
     watch: unused('agents.watch'),
   };

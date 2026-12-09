@@ -65,29 +65,6 @@ describe('建一个空文件', () => {
     expect(await readFile(join(parent, '笔记.md'), 'utf8')).toBe('写了字');
   });
 
-  test('带文字的按 UTF-8 写进去；重名时 keepBoth 换成「名字 2.md」，原来的不动（需求 0160）', async () => {
-    const { root, context } = await setup();
-    const parent = join(root, 'home/work');
-    const text = '# 导出的对话\n\n你好';
-    const first = await createFile({ parent, name: '对话.md', text }, context);
-    expect(await readFile(first.path, 'utf8')).toBe(text);
-    const second = await createFile(
-      { parent, name: '对话.md', text: '第二份', onConflict: 'keepBoth' },
-      context,
-    );
-    expect(second.name).toBe('对话 2.md');
-    const third = await createFile(
-      { parent, name: '对话.md', text: '第三份', onConflict: 'keepBoth' },
-      context,
-    );
-    expect(third.name).toBe('对话 3.md');
-    expect(await readFile(first.path, 'utf8')).toBe(text);
-    expect(await codeOf(createFile({ parent, name: '对话.md', text: '覆盖？' }, context))).toBe(
-      'CONFLICT',
-    );
-    expect(await readFile(first.path, 'utf8')).toBe(text);
-  });
-
   test('名字不合法回 INVALID_INPUT；上一级不存在、是文件回 NOT_FOUND', async () => {
     const { root, context } = await setup();
     const parent = join(root, 'home/work');

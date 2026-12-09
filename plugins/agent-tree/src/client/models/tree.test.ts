@@ -1,4 +1,4 @@
-import { AGENT_SCENE, agentIdSchema, z, type OpenService } from '@openatelier/sdk';
+import { AGENT_SCENE, agentIdSchema, type OpenService } from '@openatelier/sdk';
 import {
   createRecordingClipboard,
   createRecordingFilePicker,
@@ -7,7 +7,7 @@ import {
   type TestServices,
 } from '@openatelier/testkit';
 import { describe, expect, test, vi } from 'vitest';
-import { agentIn, agentLine, HOST, project, timelinePageOf, userLine } from './test-agents.ts';
+import { agentIn, HOST, project } from './test-agents.ts';
 import {
   fakeAgents,
   fakeConversations,
@@ -36,12 +36,11 @@ function createTree(services: TestServices = {}) {
   );
 }
 
-/** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。`services` 给别的假服务。 */
-async function treeWithRepo(agents: ReturnType<typeof fakeAgents>, services: TestServices = {}) {
+/** 一棵连着本机 host、加了项目 repo 的树；对话列表由测试经 `conversations.setList` 摆。 */
+async function treeWithRepo(agents: ReturnType<typeof fakeAgents>) {
   const conversations = fakeConversations();
   const repo = project('repo');
   const tree = await createTree({
-    ...services,
     agents: agents.proxy,
     conversations: conversations.service,
     hosts: fakeLocalHost(HOST).service,
@@ -624,76 +623,6 @@ describe('置顶、标为已读', () => {
   });
 });
 
-describe('导出为 Markdown（需求 0160）', () => {
-  // 两页历史，页按整回合分：前一页你问、它答，后一页你再问
-  const timeline = [
-    timelinePageOf([userLine(1, '第一个问题'), agentLine(2, '第一个回答')], false),
-    timelinePageOf([userLine(3, '第二个问题')], true),
-  ];
-
-  async function exportingTree(picked: string | null, files = fakeFs()) {
-    const agents = fakeAgents({}, timeline);
-    const picker = createRecordingFilePicker(
-      picked === null ? null : { hostId: HOST, paths: [picked] },
-    );
-    const { tree, conversations } = await treeWithRepo(agents, {
-      fs: files.service,
-      filePicker: picker.filePicker,
-    });
-    const conversation = agentIn('repo', {
-      title: '修 登录/注册',
-      model: 'opus',
-      provider: 'claude',
-    });
-    conversations.setList({ isLoaded: true, agents: [conversation.agent] });
-    const ref = { hostId: HOST, agentId: conversation.agent.id };
-    return { tree, agents, files, picker, conversation, ref };
-  }
-
-  test('先选本机上的目录，再从最后一页往前拉全部历史，写成「标题.md」、重名换名不覆盖；写好了顶上说写在哪', async () => {
-    const { tree, agents, files, picker, conversation, ref } =
-      await exportingTree('/data/tester/out');
-    await tree.dispatch('exportMarkdown', { ...ref, locale: 'zh-CN' });
-    expect(picker.picks).toEqual([
-      expect.objectContaining({ hostId: HOST, lockHost: true, mode: 'directory' }),
-    ]);
-    const fetched = agents.calls.filter(({ method }) => method === 'fetchTimeline');
-    expect(fetched.map(({ input }) => input)).toEqual([
-      expect.objectContaining({ ...ref, direction: 'tail' }),
-      expect.objectContaining({ ...ref, direction: 'before', cursor: timeline[1]?.start }),
-    ]);
-    const [created] = files.calls;
-    expect(created).toEqual({
-      method: 'createFile',
-      input: expect.objectContaining({
-        hostId: HOST,
-        parent: '/data/tester/out',
-        name: '修 登录 注册.md',
-        onConflict: 'keepBoth',
-      }),
-    });
-    const { text } = z.object({ text: z.string() }).parse(created?.input);
-    expect(text).toContain(`# 修 登录/注册\n\n- 对话 ID：\`${conversation.agent.id}\``);
-    expect(text.indexOf('第一个问题')).toBeLessThan(text.indexOf('第一个回答'));
-    expect(text.indexOf('第一个回答')).toBeLessThan(text.indexOf('第二个问题'));
-    expect(tree.getState().notice).toEqual({
-      kind: 'exported',
-      path: '/data/tester/out/修 登录 注册.md',
-    });
-  });
-
-  test('没选目录就什么都不做；写不进去时顶上说没能导出和原因', async () => {
-    const cancelled = await exportingTree(null);
-    await cancelled.tree.dispatch('exportMarkdown', { ...cancelled.ref, locale: 'en' });
-    expect(cancelled.agents.calls).toEqual([]);
-    expect(cancelled.files.calls).toEqual([]);
-    expect(cancelled.tree.getState().notice).toBeNull();
-    const failing = await exportingTree('/data/tester/out', fakeFs(new Error('没有权限')));
-    await failing.tree.dispatch('exportMarkdown', { ...failing.ref, locale: 'en' });
-    expect(failing.tree.getState().notice).toEqual({ kind: 'exportFailed', reason: '没有权限' });
-  });
-});
-
 describe('分叉、在访达中显示、拷贝', () => {
   test('分叉：拿着这个对话分叉出一份草稿，分完放掉这个对话；选中草稿、在 agent对话框里打开，打开后放手', async () => {
     const conversations = fakeConversations();
@@ -734,9 +663,7 @@ describe('分叉、在访达中显示、拷贝', () => {
     const files = fakeFs();
     const tree = await createTree({ fs: files.service });
     await tree.dispatch('revealFolder', { hostId: HOST, path: '/repo/repo' });
-    expect(files.calls).toEqual([
-      { method: 'reveal', input: { hostId: HOST, path: '/repo/repo' } },
-    ]);
+    expect(files.reveals).toEqual([{ hostId: HOST, path: '/repo/repo' }]);
     const failing = fakeFs(new Error('这台电脑暂时不能在访达中显示'));
     const failingTree = await createTree({ fs: failing.service });
     await failingTree.dispatch('revealFolder', { hostId: HOST, path: '/repo/repo' });

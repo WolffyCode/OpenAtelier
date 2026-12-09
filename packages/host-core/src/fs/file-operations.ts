@@ -42,43 +42,20 @@ const FIRST_SPARE_NUMBER = 2;
 const NOT_THERE_CODES: ReadonlySet<unknown> = new Set(['ENOENT', 'ENOTDIR']);
 const CROSS_DEVICE_CODE = 'EXDEV';
 
-/** {@link createFile} 要建的：在哪、叫什么、写什么（不给是空的）、重名时怎么办（不给是 `fail`）。 */
-interface NewFile {
-  readonly parent: string;
-  readonly name: string;
-  readonly text?: string | undefined;
-  readonly onConflict?: 'fail' | 'keepBoth' | undefined;
-}
-
 /**
- * 在 `parent` 下建一个叫 `name` 的文件，写进 `text`（需求 0160），返回它的那一项。只建新的：重名时 `keepBoth`
- * 换成 `名字 2` 这样没人用的名字，`fail` 报重名，原来的都不动。
+ * 在 `parent` 下建一个叫 `name` 的空文件，返回它的那一项。
  * @throws `RemoteError`：名字不合法、`parent` 不是绝对路径 `INVALID_INPUT`；`parent` 不存在或不是目录
  *   `NOT_FOUND`；重名 `CONFLICT`（原来的不动）；没权限 `PERMISSION_DENIED`
  */
 export async function createFile(
-  request: NewFile,
+  request: { readonly parent: string; readonly name: string },
   context: FileOperationContext,
 ): Promise<FsEntry> {
   assertEntryName(request.name);
   const parent = await existingDirectory(request.parent, context);
-  const { path } = context.rules;
-  const wanted = path.join(parent, request.name);
-  const isTaken = (await infoAt(wanted, context)) !== undefined;
-  const name =
-    isTaken && request.onConflict === 'keepBoth'
-      ? await spareNameIn(
-          parent,
-          { name: request.name, isDirectory: false, number: FIRST_SPARE_NUMBER },
-          context,
-        )
-      : request.name;
-  const target = path.join(parent, name);
+  const target = context.rules.path.join(parent, request.name);
   try {
-    // 只建新的：查过之后被别人抢先建了同名的，系统也会拒掉（wx），不会写坏原来的文件
-    await context.fileSystem.writeFile(target, request.text ?? EMPTY_CONTENT, {
-      flag: CREATE_ONLY_FLAG,
-    });
+    await context.fileSystem.writeFile(target, EMPTY_CONTENT, { flag: CREATE_ONLY_FLAG });
     return await listedEntryAt(target, context);
   } catch (error) {
     throw remoteErrorOf(error, target);

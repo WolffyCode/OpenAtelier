@@ -14,11 +14,7 @@ const REASON_MESSAGES = {
   markUnreadFailed: 'markUnreadFailed',
   forkFailed: 'forkFailed',
   revealFailed: 'revealFailed',
-  exportFailed: 'exportFailed',
-} as const satisfies Record<
-  Exclude<TreeNotice['kind'], 'copyFailed' | 'exported' | 'exportTooLong'>,
-  keyof Text
->;
+} as const satisfies Record<Exclude<TreeNotice['kind'], 'copyFailed'>, keyof Text>;
 
 // 拷不进剪贴板按失败码说原因（需求 0123，照目录树 0115 的说法）
 const COPY_MESSAGES = {
@@ -31,12 +27,6 @@ const COPY_MESSAGES = {
 export function noticeTextOf(notice: TreeNotice, text: Text): string {
   if (notice.kind === 'copyFailed') {
     return text[COPY_MESSAGES[notice.failure]];
-  }
-  if (notice.kind === 'exported') {
-    return formatMessage(text.exported, { path: notice.path });
-  }
-  if (notice.kind === 'exportTooLong') {
-    return text.exportTooLong;
   }
   return formatMessage(text[REASON_MESSAGES[notice.kind]], { reason: notice.reason });
 }

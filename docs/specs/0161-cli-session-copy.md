@@ -1,7 +1,7 @@
 # 0161 拷贝 CLI 会话 ID 和恢复命令
 
 > **状态：** 已完成
-> **分支：** `feat/agent-tree-menu-more`（跟 0159、0160 同一个分支）
+> **分支：** `feat/agent-tree-menu-more`（跟 0159 同一个分支）
 
 ## 背景
 

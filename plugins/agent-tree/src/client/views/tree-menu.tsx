@@ -2,7 +2,6 @@ import { formatMessage } from '@openatelier/sdk';
 import { PopupMenu, useShortcutLabeler, useText, type PopupMenuEntry } from '@openatelier/ui';
 import type { ReactNode } from 'react';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
-import { cliShortNameKeyOf } from '../models/cli-names.ts';
 import type { TreeCopyItemId, TreeMenuEntry, TreeMenuItemId } from '../models/tree-menus.ts';
 
 /** 菜单里能选的一项：调命令的，或者拷一段字的。 */
@@ -20,7 +19,6 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   markUnread: 'menuMarkUnread',
   selectConversation: 'menuSelectConversation',
   forkConversation: 'menuForkConversation',
-  exportMarkdown: 'menuExportMarkdown',
   copy: 'menuCopy',
   copyTitle: 'menuCopyTitle',
   copyConversationId: 'menuCopyConversationId',
@@ -46,6 +44,12 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   unpinAll: 'menuUnpinAll',
 };
 
+// 「<CLI> 会话 ID」里 CLI 的简称：维护者定的叫法是「Claude 会话 ID」，不认得的 CLI 写 CLI
+const CLI_SHORT_NAME_KEYS: ReadonlyMap<string, MessageKey> = new Map([
+  ['claude', 'cliShortClaude'],
+  ['codex', 'cliCodex'],
+]);
+
 function copyLabelOf(
   entry: Extract<TreeMenuEntry, { readonly kind: 'copy' }>,
   label: string,
@@ -54,7 +58,7 @@ function copyLabelOf(
   if (entry.provider === undefined) {
     return label;
   }
-  const cli = text[cliShortNameKeyOf(entry.provider)];
+  const cli = text[CLI_SHORT_NAME_KEYS.get(entry.provider) ?? 'cliShortOther'];
   return formatMessage(label, { cli });
 }
 

@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  FS_CREATE_TEXT_MAX_LENGTH,
-  FS_FIND_MAX,
-  FS_ICONS_MAX,
-  FS_PAGE_MAX,
-  FS_SUGGEST_MAX,
-  fsContract,
-} from './fs.ts';
+import { FS_FIND_MAX, FS_ICONS_MAX, FS_PAGE_MAX, FS_SUGGEST_MAX, fsContract } from './fs.ts';
 
 const {
   list,
@@ -295,12 +288,6 @@ describe('fs 的其他方法和话题', () => {
       name: 'a.md',
     });
     expect(createFile.input.safeParse({ parent: '/t', name: '' }).success).toBe(false);
-    // 带文字、重名换名（需求 0160）；不许替换，文字有上限
-    const withText = { parent: '/t', name: 'a.md', text: '# 标题', onConflict: 'keepBoth' };
-    expect(createFile.input.parse(withText)).toEqual(withText);
-    expect(createFile.input.safeParse({ ...withText, onConflict: 'replace' }).success).toBe(false);
-    const tooLong = 'x'.repeat(FS_CREATE_TEXT_MAX_LENGTH + 1);
-    expect(createFile.input.safeParse({ ...withText, text: tooLong }).success).toBe(false);
     expect(trash.input.parse({ path: '/t/a' })).toEqual({ path: '/t/a' });
     expect(trash.input.safeParse({ path: '' }).success).toBe(false);
   });

@@ -48,7 +48,7 @@ function conversationsOf(rows: readonly TreeRow[]): TreeRow[] {
 }
 
 describe('对话的菜单', () => {
-  test('项目里的空闲对话：打开｜置顶、标为未读｜分叉、拷贝 ›、导出为 Markdown｜在访达中显示工作目录｜重命名、归档', () => {
+  test('项目里的空闲对话：打开｜置顶｜分叉、拷贝 ›｜在访达中显示工作目录｜重命名、归档', () => {
     const rows = treeRowsOf(VIEW, treeData([agentIn('repo', { title: '空闲的' })]));
     expect(menuNamesOf(conversationsOf(rows)[0])).toEqual([
       'O openConversation',
@@ -60,7 +60,6 @@ describe('对话的菜单', () => {
       '-',
       'D forkConversation',
       'C copy › T copyTitle I copyConversationId P copyFolderPath',
-      'E exportMarkdown',
       '-',
       'F revealWorkingFolder',
       '-',
@@ -111,7 +110,6 @@ describe('对话的菜单', () => {
       '-',
       'D forkConversation',
       'C copy › I copyConversationId',
-      'E exportMarkdown',
       '-',
       'R renameConversation',
       'A archiveConversation',

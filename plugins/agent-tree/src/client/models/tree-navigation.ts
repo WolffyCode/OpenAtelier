@@ -42,11 +42,6 @@ export type TreeCommandCall =
         | 'forkConversation';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }
-  /** 导出为 Markdown（需求 0160）：文件里的字要定成一种语言，模型拿不到当前语言，派的时候由视图带上 `locale`。 */
-  | {
-      readonly command: 'exportMarkdown';
-      readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
-    }
   | {
       readonly command: 'setPinned';
       readonly input: {
