@@ -870,6 +870,42 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   }
 });
 
+test('拷贝 ›：CLI 给了会话编号的多「Claude 会话 ID」「恢复命令」，右边写着值；选「恢复命令」拷进剪贴板（需求 0161）', async ({
+  page,
+  browserName,
+}) => {
+  await installClipboardProbe(page);
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'resume'));
+  const cliSession = { id: 'cli-session-e2e', resumeCommand: 'claude --resume cli-session-e2e' };
+  const agent = await putConversation(fakeHost, project, {
+    title: '接着聊',
+    provider: 'claude',
+    cliSession,
+  });
+  const row = workbench.row(tree, conversationKeyOf(project.hostId, agent.id));
+  await row.click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.keyboard.press('c');
+  const submenu = page.getByRole('menu').last();
+  await expect(submenu.getByRole('menuitem')).toHaveText([
+    /^对话标题/,
+    /^对话 ID/,
+    /^Claude 会话 ID.*cli-session-e2e/,
+    /^恢复命令.*claude --resume cli-session-e2e/,
+    /^目录路径/,
+  ]);
+  if (browserName === 'chromium') {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  }
+  await page.keyboard.press('r');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-clipboard-written',
+    cliSession.resumeCommand,
+  );
+});
+
 test('项目的「拷贝路径」经模型写进项目路径；浏览器不让写时树顶上说清是被拒绝了，点「知道了」关掉（需求 0123）', async ({
   page,
   context,

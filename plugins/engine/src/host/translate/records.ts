@@ -21,6 +21,7 @@ import {
 } from '@openatelier/sdk';
 import { fromEngineAttachments } from './attachments.ts';
 import { toToolDetail } from './chat-item.ts';
+import { resumeCommandOf } from './resume-command.ts';
 import {
   engineQueuedMessageSchema,
   type EngineAgent,
@@ -80,7 +81,17 @@ export function toAgent(agent: EngineAgent): Agent | undefined {
     lastError: agent.lastError ?? null,
     ...toTurnProgress(agent),
     rewind: rewindSupportOf(agent),
+    cliSession: cliSessionOf(agent),
   });
+}
+
+/** CLI 自己的会话编号和接着聊的命令；照引擎客户端，正在跑的那份优先，都没有（还没跑过一轮）为 `null`。 */
+export function cliSessionOf(agent: EngineAgent): Agent['cliSession'] {
+  const id = agent.runtimeInfo?.sessionId ?? agent.persistence?.sessionId ?? null;
+  if (id === null || id === '') {
+    return null;
+  }
+  return { id, resumeCommand: resumeCommandOf(agent.provider, id) };
 }
 
 /** 这个对话现在的 CLI 支持哪几种撤回：照引擎的三个能力开关，没给的算不支持。 */

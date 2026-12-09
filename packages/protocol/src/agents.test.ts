@@ -71,6 +71,7 @@ const agent = {
   sessionMetrics: [{ label: 'Cost', value: '$0.12', tone: 'warning' }],
   backgroundWork: { count: 2, runningCount: 1 },
   rewind: { conversation: true, files: true, both: false },
+  cliSession: { id: 'cli-session-1', resumeCommand: 'claude --resume cli-session-1' },
 };
 
 const idleAgent = {
@@ -162,7 +163,12 @@ const samples: Record<string, Sample> = {
   },
   'get 的出参': {
     schema: methods.get.output,
-    valid: [agent, idleAgent],
+    valid: [
+      agent,
+      idleAgent,
+      { ...idleAgent, cliSession: null },
+      { ...agent, cliSession: { id: 'x', resumeCommand: null } },
+    ],
     invalid: [
       { ...agent, status: 'paused' },
       { ...agent, activeTurn: undefined },
@@ -171,6 +177,8 @@ const samples: Record<string, Sample> = {
       { ...agent, backgroundWork: { count: 1 } },
       { ...agent, rewind: { conversation: true } },
       { ...agent, rewind: undefined },
+      { ...agent, cliSession: undefined },
+      { ...agent, cliSession: { id: '', resumeCommand: null } },
     ],
   },
   'create 的入参': {

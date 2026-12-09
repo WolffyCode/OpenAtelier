@@ -93,6 +93,30 @@ describe('按白名单翻引擎的回复', () => {
     });
   });
 
+  test('CLI 会话：正在跑的那份编号优先，没有再用存下来的；恢复命令按提供方的模板拼，没模板的为 null；都没有时整项为 null（需求 0161）', () => {
+    const engineAgent = engineAgentSchema.parse(payloads.agent);
+    expect(toAgent({ ...engineAgent, persistence: null, runtimeInfo: undefined })?.cliSession).toBe(
+      null,
+    );
+    const stored = { ...engineAgent, provider: 'claude', persistence: { sessionId: 'stored-1' } };
+    expect(toAgent(stored)?.cliSession).toEqual({
+      id: 'stored-1',
+      resumeCommand: 'claude --resume stored-1',
+    });
+    const live = { ...stored, provider: 'codex', runtimeInfo: { sessionId: 'live-2' } };
+    expect(toAgent(live)?.cliSession).toEqual({
+      id: 'live-2',
+      resumeCommand: 'codex resume live-2',
+    });
+    const unknownCli = { ...stored, provider: 'someone-else' };
+    expect(toAgent(unknownCli)?.cliSession).toEqual({ id: 'stored-1', resumeCommand: null });
+    const parsed = engineAgentSchema.parse({
+      ...engineAgent,
+      persistence: { provider: 'claude', sessionId: 'p-3', nativeHandle: 'secret-ish' },
+    });
+    expect(JSON.stringify(toAgent(parsed))).not.toContain('secret-ish');
+  });
+
   test('后台任务：没给命令的补成 null；能停要引擎说能停、还给了凭据，凭据不往外送', () => {
     const item = { id: 'bg-1', kind: 'shell', description: null, startedAt: 'now' };
     expect(toBackgroundWorkItem(item)).toEqual({ ...item, command: null, canStop: false });

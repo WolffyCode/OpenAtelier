@@ -204,6 +204,15 @@ describe('对话服务的翻译', () => {
     expect(raw).toMatchObject({ agent: { labels: { [MANAGED_LABEL.key]: MANAGED_LABEL.value } } });
   });
 
+  test('跑过一轮的对话带着 CLI 自己的会话编号，恢复命令按提供方的模板拼（需求 0161）', async () => {
+    const agentId = await createAgent('hello cli session');
+    await waitForIdle(agentId);
+    const agent = await session.getAgent(agentId);
+    const sessionId = agent.cliSession?.id ?? '';
+    expect(sessionId).not.toBe('');
+    expect(agent.cliSession?.resumeCommand).toBe(`claude --resume ${sessionId}`);
+  });
+
   test('回答待处理请求照引擎直接转发：答两次都不报错，请求处理掉以后从对话上消失', async () => {
     environment.fakeModel.script({
       whenUserSays: 'MARK_TWICE',

@@ -306,6 +306,9 @@ export const engineAgentSchema = z.object({
       runningCount: z.number().int().nonnegative().optional(),
     })
     .optional(),
+  // CLI 自己的会话编号（需求 0161）：引擎客户端先看正在跑的这一份，没有再看存下来的那份
+  runtimeInfo: z.object({ sessionId: z.string().nullable() }).optional(),
+  persistence: z.object({ sessionId: z.string() }).nullable().optional(),
 });
 
 /** 引擎的对话快照，见 {@link engineAgentSchema}。 */

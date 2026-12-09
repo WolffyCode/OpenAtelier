@@ -35,7 +35,12 @@ export type TreeMenuItemId =
 
 /** 把一段字拷进剪贴板的菜单项的名字。 */
 export type TreeCopyItemId =
-  'copyTitle' | 'copyConversationId' | 'copyFolderPath' | 'copyProjectPath';
+  | 'copyTitle'
+  | 'copyConversationId'
+  | 'copyCliSessionId'
+  | 'copyResumeCommand'
+  | 'copyFolderPath'
+  | 'copyProjectPath';
 
 /**
  * 菜单里的一行：调树模型命令的一项、拷一段字的一项（选了派 `copyText`，子菜单右边显示要拷的字）、一个子菜单，或者一条分隔线。
@@ -59,6 +64,8 @@ export type TreeMenuEntry =
       readonly id: TreeCopyItemId;
       readonly letter: string;
       readonly text: string;
+      /** 「<CLI> 会话 ID」的 CLI 是哪个提供方（`agent.provider`），视图按它写名字。 */
+      readonly provider?: string;
     }
   | {
       readonly kind: 'submenu';
@@ -106,6 +113,25 @@ function viewArchivedItems(scope: string, count: number): TreeMenuEntry[] {
   return [{ ...item('viewArchived', 'V', { command: 'openArchived', input: { scope } }), count }];
 }
 
+// CLI 的会话编号和恢复命令（需求 0161）：CLI 还没给编号的两项都没有，这个 CLI 没有接着聊的命令的没有「恢复命令」
+function cliSessionCopies(row: RowOf<'conversation'>): TreeMenuEntry[] {
+  if (row.cliSession === null) {
+    return [];
+  }
+  const { id, resumeCommand } = row.cliSession;
+  const sessionId: TreeMenuEntry = {
+    kind: 'copy',
+    id: 'copyCliSessionId',
+    letter: 'S',
+    text: id,
+    provider: row.provider,
+  };
+  if (resumeCommand === null) {
+    return [sessionId];
+  }
+  return [sessionId, { kind: 'copy', id: 'copyResumeCommand', letter: 'R', text: resumeCommand }];
+}
+
 // 拷贝 ›：没标题的没有「对话标题」，不带目录的没有「目录路径」
 function copySubmenu(row: RowOf<'conversation'>): TreeMenuEntry {
   const title: TreeMenuEntry[] =
@@ -120,7 +146,8 @@ function copySubmenu(row: RowOf<'conversation'>): TreeMenuEntry {
     letter: 'I',
     text: row.agentId,
   };
-  return { kind: 'submenu', id: 'copy', letter: 'C', entries: [...title, id, ...folder] };
+  const entries = [...title, id, ...cliSessionCopies(row), ...folder];
+  return { kind: 'submenu', id: 'copy', letter: 'C', entries };
 }
 
 // 置顶或取消置顶、标为已读（跑完了没看、出错了没看的才有）、选择（进选择模式，需求 0088；只在列表上）

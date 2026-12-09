@@ -65,6 +65,8 @@ export type TreeRow =
       readonly isPinned: boolean;
       /** 它所在项目的路径；不带目录的对话为 `null`。 */
       readonly folderPath: string | null;
+      /** CLI 自己的会话编号和接着聊的命令（`agent.cliSession`，需求 0161）。 */
+      readonly cliSession: Agent['cliSession'];
     }
   | {
       readonly kind: 'showMore';
@@ -238,6 +240,7 @@ export function conversationRow(
     agentId: agent.id,
     title: agent.title,
     provider: agent.provider,
+    cliSession: agent.cliSession,
     state: conversationState(agent),
     time: activityTimeOf(agent),
   };

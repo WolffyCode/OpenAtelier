@@ -21,6 +21,8 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   copy: 'menuCopy',
   copyTitle: 'menuCopyTitle',
   copyConversationId: 'menuCopyConversationId',
+  copyCliSessionId: 'menuCopyCliSessionId',
+  copyResumeCommand: 'menuCopyResumeCommand',
   copyFolderPath: 'menuCopyFolderPath',
   copyProjectPath: 'menuCopyProjectPath',
   revealWorkingFolder: 'menuRevealWorkingFolder',
@@ -41,6 +43,24 @@ const LABEL_KEYS: Readonly<Record<TreeMenuItemId | TreeCopyItemId | 'copy', Mess
   unpinAll: 'menuUnpinAll',
 };
 
+// 「<CLI> 会话 ID」里 CLI 的简称：维护者定的叫法是「Claude 会话 ID」，不认得的 CLI 写 CLI
+const CLI_SHORT_NAME_KEYS: ReadonlyMap<string, MessageKey> = new Map([
+  ['claude', 'cliShortClaude'],
+  ['codex', 'cliCodex'],
+]);
+
+function copyLabelOf(
+  entry: Extract<TreeMenuEntry, { readonly kind: 'copy' }>,
+  label: string,
+  text: Text,
+): string {
+  if (entry.provider === undefined) {
+    return label;
+  }
+  const cli = text[CLI_SHORT_NAME_KEYS.get(entry.provider) ?? 'cliShortOther'];
+  return formatMessage(label, { cli });
+}
+
 /** 把树的菜单项配上文案和右边的字，交给公共的弹出菜单；`isInSubmenu` 时拷贝的项右边写要拷的值。 */
 function popupEntriesOf(
   entries: readonly TreeMenuEntry[],
@@ -59,7 +79,8 @@ function popupEntriesOf(
     }
     if (entry.kind === 'copy') {
       // 放不下时菜单自己省略，鼠标停上去看全文（需求 0086）
-      return { ...common, hint: isInSubmenu ? entry.text : undefined };
+      const copyLabel = copyLabelOf(entry, label, text);
+      return { ...common, label: copyLabel, hint: isInSubmenu ? entry.text : undefined };
     }
     const shortcutLabel =
       entry.shortcutId === undefined ? entry.keyHint : shortcutLabelOf(entry.shortcutId);
