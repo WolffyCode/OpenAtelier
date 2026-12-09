@@ -1,5 +1,6 @@
 import '@openatelier/ui/theme.css';
 import {
+  CARD_GAP,
   factoryRuleOf,
   groupCardOf,
   type ContentTabState,
@@ -18,14 +19,16 @@ import {
 } from '@openatelier/sdk';
 import { webView, type ViewProps } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
 import {
   activeCanvasIdOf,
   activeCanvasOf,
   addIdleCanvas,
   addTabOfType,
+  asUserGesture,
   cardLocator,
+  cameraOnScreen,
   cardStateOf,
   placeCard,
   renderWorkbench,
@@ -168,6 +171,11 @@ async function renderLinks(): Promise<{
   }
   await expect.poll(() => runtime.tabContent(linksTab)?.status).toBe('ready');
   return { runtime, links, linksTab };
+}
+
+/** 画布边上有没有胶囊。 */
+function isBeaconShown(): boolean {
+  return document.querySelector('[data-edge-beacon]') !== null;
 }
 
 async function open(
@@ -606,6 +614,143 @@ describe('打开以后', () => {
     });
     await expect.poll(() => document.querySelector(`[data-card-id="${bound}"]`)).not.toBeNull();
     await expect.poll(() => document.querySelectorAll('[class*="cardFlash"]').length).toBe(1);
+  });
+
+  test('从一张卡里开的新卡放在它右边、顶边对齐，隔一个缝（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const bound = companionCardOf(runtime, linksTab);
+    if (bound === undefined) {
+      throw new Error('没有开出联动的卡');
+    }
+    expect(cardStateOf(runtime, bound).rect).toMatchObject({
+      x: LINKS_RECT.x + LINKS_RECT.w + CARD_GAP,
+      y: LINKS_RECT.y,
+    });
+  });
+
+  test('不是用户亲手开的、新卡不在眼前：镜头不动，画布边上朝它出小胶囊；点胶囊镜头飞过去、胶囊没了（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const bound = companionCardOf(runtime, linksTab);
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    await expect.element(beacon).toBeVisible();
+    expect(cameraOnScreen()).toEqual(away);
+    // 胶囊在画布区右边，朝着那张卡
+    const box = canvasArea.element().getBoundingClientRect();
+    const pill = beacon.element().getBoundingClientRect();
+    expect(pill.right).toBeGreaterThan(box.left + box.width / 2);
+    await beacon.click();
+    await expect
+      .poll(() => document.querySelector(`[data-card-id="${String(bound)}"]`))
+      .not.toBeNull();
+    await expect.poll(() => cameraOnScreen().x).toBeGreaterThan(away.x);
+    await expect.element(beacon).not.toBeInTheDocument();
+  });
+
+  test('⌘\\ 把浮岛收成圆点时胶囊一起藏起来，展开回来又在（需求 0195）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    await expect.element(beacon).toBeVisible();
+    await userEvent.keyboard('{Meta>}{Backslash}{/Meta}');
+    await expect.element(beacon).not.toBeInTheDocument();
+    await userEvent.keyboard('{Meta>}{Backslash}{/Meta}');
+    await expect.element(beacon).toBeVisible();
+  });
+
+  test('落在不在前台的画布上：那边不出胶囊；切回那张画布、新卡不在眼前时才出（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const linksCanvasId = activeCanvasIdOf(runtime);
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    // 开出来的卡在链接卡那张画布上
+    await expect.poll(() => runtime.canvas(linksCanvasId)?.getState().cards.length).toBe(2);
+    expect(document.querySelector('[data-edge-beacon]')).toBeNull();
+    await runtime.canvasList.dispatch('activateCanvas', { canvasId: linksCanvasId });
+    await expect.element(beacon).toBeVisible();
+    expect(cameraOnScreen()).toEqual(away);
+  });
+
+  test('胶囊最多摆 5 个，再多的收成「还有 N 个」（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    // 链接卡开视频是「每次新开」：只在这条里登记能显示视频的卡
+    const testVideo = pageCard('video-page', { title: '视频', kind: VIDEO });
+    runtime.components.register(testVideo.component);
+    runtime.cardTypes.register(testVideo.cardType);
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    for (let index = 1; index <= 7; index += 1) {
+      await open(runtime, linksTab, { kind: VIDEO, title: `第 ${String(index)} 段` });
+    }
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards.length).toBe(8);
+    await expect.poll(() => document.querySelectorAll('[data-edge-beacon]').length).toBe(5);
+    await expect.element(page.getByText('还有 2 个')).toBeVisible();
+  });
+
+  test('目标卡露出来一大半，胶囊自己撤掉，镜头不动（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    const canvas = activeCanvasOf(runtime);
+    await canvas.dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    await expect.element(beacon).toBeVisible();
+    const home = { x: 0, y: 0, zoom: 1 };
+    await canvas.dispatch('setCamera', { camera: home });
+    await expect.element(beacon).not.toBeInTheDocument();
+    expect(cameraOnScreen()).toEqual(home);
+  });
+
+  test('胶囊画出来 14 秒后撤掉，差一点还在（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+      for (let frame = 0; frame < 60 && !isBeaconShown(); frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      expect(isBeaconShown()).toBe(true);
+      vi.advanceTimersByTime(13_900);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(isBeaconShown()).toBe(true);
+      vi.advanceTimersByTime(200);
+      for (let frame = 0; frame < 60 && isBeaconShown(); frame += 1) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      expect(isBeaconShown()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('用户亲手点开的、新卡不在眼前：镜头飞过去，不出胶囊（需求 0190）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await asUserGesture(() => open(runtime, linksTab, { kind: TEXT, title: 'a.md' }));
+    const bound = companionCardOf(runtime, linksTab);
+    await expect
+      .poll(() => document.querySelector(`[data-card-id="${String(bound)}"]`))
+      .not.toBeNull();
+    await expect.poll(() => cameraOnScreen().x).toBeGreaterThan(away.x);
+    expect(document.querySelector('[data-edge-beacon]')).toBeNull();
   });
 
   test('关有联动的卡先说清楚关联着谁、被谁关联；没有组件能接时提示', async () => {

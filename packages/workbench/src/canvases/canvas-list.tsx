@@ -5,10 +5,9 @@ import {
   SHELL_SHORTCUTS,
   type CanvasId,
 } from '@openatelier/sdk';
-import { Icon, useModelState, useText } from '@openatelier/ui';
+import { Icon, useModelState, useText, type PlaceMenu } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { IslandEdge } from '../island/island-geometry.ts';
-import type { PlacePopover } from '../island/place-from-island.ts';
 import { usePlacedFromIsland, useShrinkIntoIsland } from '../island/use-island-popover.ts';
 import { messages } from '../messages.ts';
 import { CANVAS_SWITCH_SHORTCUTS } from '../shortcuts/canvas-switch.ts';
@@ -38,7 +37,7 @@ const POSITION_KEYS = CANVAS_SWITCH_SHORTCUTS.length - 1;
 export interface CanvasListProps {
   /** 浮岛贴着的那条边：列表从那一侧长出来。 */
   readonly edge: IslandEdge;
-  readonly place: PlacePopover;
+  readonly place: PlaceMenu;
   /** 点开列表的那个按钮：在它上面按下不算点在列表外面，由它自己开关。 */
   readonly openerRef: RefObject<HTMLElement | null>;
   /** 正在收起：播完缩回浮岛的动画就调 `onExited`。 */

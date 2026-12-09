@@ -1,5 +1,5 @@
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
-import type { PopupMenuEntry } from '@openatelier/ui';
+import type { PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -8,7 +8,6 @@ import {
   type IslandEdge,
   type IslandPlacement,
 } from './island/island-geometry.ts';
-import type { PlacePopover } from './island/place-from-island.ts';
 
 /** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */
 export type MenuEntry =
@@ -25,7 +24,7 @@ export interface MenuRequest {
   /** 点一下开、再点一下关的按钮（标题栏的「⋯」、浮岛上的缩放比例）：在它上面按下不算点在菜单外面。 */
   readonly opener?: HTMLElement | undefined;
   /** 量好大小以后摆在哪（从浮岛弹出的菜单往画布里面弹，需求 0195）；不给就放在 `anchor` 上。 */
-  readonly place?: PlacePopover | undefined;
+  readonly place?: PlaceMenu | undefined;
   /** 从浮岛贴着的这条边长出来、关的时候缩回去（需求 0196）；不给就没有这段动画。 */
   readonly growFromEdge?: IslandEdge | undefined;
 }
@@ -77,6 +76,17 @@ export interface ScreenBox {
   readonly height: number;
 }
 
+/**
+ * 不是用户亲手开的（agent 在后台开的）新卡不在眼前时，画布边上朝它的方向出的小胶囊（需求 0190）：点它飞过去。
+ * 落在不在前台的画布上的，切过去时才出；`shownAt` 是它第一次画出来的时刻（`performance.now()`），还没画过是 `null`。
+ */
+export interface EdgeBeacon {
+  readonly canvasId: CanvasId;
+  readonly cardId: CardId;
+  readonly tabId: TabId;
+  readonly shownAt: number | null;
+}
+
 /** 只在界面上的临时状态：菜单、确认框、提示、当前焦点卡。都不进模型、不持久化。 */
 export interface UiState {
   readonly menu: MenuRequest | null;
@@ -106,6 +116,8 @@ export interface UiState {
    * 跟 {@link islandBox} 一起更新。没有浮岛时是 `null`，设置面板从中间出来。只在动画开始那一刻读。
    */
   readonly settingsOrigin: ScreenBox | null;
+  /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
+  readonly beacons: readonly EdgeBeacon[];
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -127,6 +139,10 @@ export interface UiState {
     readonly island: ScreenBox | null;
     readonly settingsOrigin: ScreenBox | null;
   }) => void;
+  readonly addBeacon: (beacon: Omit<EdgeBeacon, 'shownAt'>) => void;
+  /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */
+  readonly markBeaconsShown: (canvasId: CanvasId, now: number) => void;
+  readonly removeBeacon: (cardId: CardId) => void;
 }
 
 /** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
@@ -135,6 +151,47 @@ interface UiStoreSeed {
 }
 
 const TOAST_MS = 2400;
+
+type BeaconSlice = Pick<UiState, 'beacons' | 'addBeacon' | 'markBeaconsShown' | 'removeBeacon'>;
+
+/** 边缘胶囊那几样（需求 0190）：记一个、记下画出来的时刻、撤掉。 */
+function beaconActionsOf(
+  set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
+): BeaconSlice {
+  return {
+    beacons: [],
+    addBeacon: (beacon) =>
+      set((state) => ({
+        beacons: [
+          { ...beacon, shownAt: null },
+          ...state.beacons.filter((each) => each.cardId !== beacon.cardId),
+        ],
+      })),
+    markBeaconsShown: (canvasId, now) =>
+      set((state) => {
+        const isAnyUnshown = state.beacons.some(
+          (beacon) => beacon.canvasId === canvasId && beacon.shownAt === null,
+        );
+        if (!isAnyUnshown) {
+          return state;
+        }
+        return {
+          beacons: state.beacons.map((beacon) =>
+            beacon.canvasId === canvasId && beacon.shownAt === null
+              ? { ...beacon, shownAt: now }
+              : beacon,
+          ),
+        };
+      }),
+    removeBeacon: (cardId) =>
+      set((state) => {
+        if (!state.beacons.some((beacon) => beacon.cardId === cardId)) {
+          return state;
+        }
+        return { beacons: state.beacons.filter((beacon) => beacon.cardId !== cardId) };
+      }),
+  };
+}
 
 /** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
 export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
@@ -179,6 +236,7 @@ export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
       placeIsland: (islandPlacement) => set({ islandPlacement }),
       toggleIslandCollapsed: () =>
         set((state) => ({ isIslandCollapsed: !state.isIslandCollapsed, menu: null })),
+      ...beaconActionsOf(set),
       expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
       forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
       hintCanvas: (canvasId) =>

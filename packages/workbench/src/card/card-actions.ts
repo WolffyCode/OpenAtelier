@@ -3,6 +3,7 @@ import { formatMessage, type CardId, type DisplayText, type TabId } from '@opena
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { revealCard } from '../canvas/reveal-card.ts';
 import { useReportFailure } from '../command-feedback.ts';
 import { linkedCloseRequest } from '../links/close-confirmation.ts';
 import { messages } from '../messages.ts';
@@ -141,7 +142,16 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
     ...closingActionsOf(dependencies, run),
     activateTab: (tab) => run(canvas.dispatch('activateTab', { tabId: tab.id })),
     addBlankTab: (card) => run(runtime.addBlankTab({ canvasId, cardId: card.id })),
-    fillBlankTab: (tabId, cardTypeId) => run(runtime.fillBlankTab({ canvasId, tabId, cardTypeId })),
+    // 刚新增的空白卡选了类型会长到那种卡的大小（0153、0132），长大后看不全就把镜头跟过去（需求 0190）
+    fillBlankTab: (tabId, cardTypeId) =>
+      run(
+        runtime.fillBlankTab({ canvasId, tabId, cardTypeId }).then(() => {
+          const grown = cardOfTab(canvas.getState(), tabId);
+          if (grown !== undefined) {
+            revealCard(environment, grown);
+          }
+        }),
+      ),
     startRenamingTab: (tab) => {
       if (tab.kind === 'content') {
         dependencies.startRenaming(tab.id);

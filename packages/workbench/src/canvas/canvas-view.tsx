@@ -28,6 +28,7 @@ import {
 } from '../drag/pointer-drag.ts';
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
 import { islandBandInsets } from '../island/island-geometry.ts';
+import { EdgeBeacons } from '../links/edge-beacons.tsx';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
@@ -232,7 +233,10 @@ function CanvasArea(props: {
     >
       <GridDots />
       <WorldLayer state={state} />
+      {/* 拖卡、改大小时的对齐参考线：拖动中由 drag/snap-guides.ts 直接往里画（需求 0192） */}
+      <svg className={styles.snapGuides} aria-hidden data-snap-guides />
       <LinkLayer state={state} />
+      <EdgeBeacons state={state} />
       <LinkPanelHost state={state} />
       {isUnreadable ? (
         <div className={styles.unreadableHint} role={ALERT_ROLE}>

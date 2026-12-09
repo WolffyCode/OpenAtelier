@@ -56,8 +56,8 @@ interface Panel {
   readonly place?: PlaceMenu | undefined;
 }
 
-/** 量好菜单多大以后，它的左上角放在哪。 */
-type PlaceMenu = (size: { readonly width: number; readonly height: number }) => {
+/** 量好菜单（或别的弹出的东西）多大以后，它的左上角放在哪。 */
+export type PlaceMenu = (size: { readonly width: number; readonly height: number }) => {
   readonly left: number;
   readonly top: number;
 };
