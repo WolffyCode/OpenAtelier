@@ -83,14 +83,15 @@ reopenClosed: { input: void; output: { cardId: CardId; tabId: TabId } | null };
 
 ## 验收记录
 
-| 验收标准                                           | 怎么验的                                                                                                                                                                                     |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SHELL_SHORTCUTS` 多 13 条，互不重复，有中英文名字 | `packages/sdk/src/shortcut.test.ts`「0198 补的几条……」「外壳的键互不重复……」「每条都有中英文的显示名……」                                                                                     |
-| 画布模型记下最近关掉的页签和卡                     | `packages/client-core/src/models/canvas-commands.test.ts`「记下关掉的页签和卡（需求 0198）」四条：关页签 / 关最后一个页签、关整张卡与空白不记、合并拖出挪页签不记、只留 20 个                |
-| `reopenClosed` 命令                                | 同文件「reopenClosed（需求 0198）」七条；`canvas-model.test.ts`「reopenClosed 命令」；`command-risks.test.ts` 风险 `safe`                                                                    |
-| ⇧⌘T 开回最后关掉的，镜头和焦点给它，连按倒着开     | `packages/workbench/src/canvas/canvas-shortcuts.test.tsx`「⇧⌘W 关掉整张焦点卡；⇧⌘T 把它开回原来的位置……」「⌘W 关掉的页签，⇧⌘T 插回原来那张卡的原位置……」                                     |
-| ⇧⌘W 关焦点卡，有联动先确认，没有焦点卡不做事       | 同文件「⇧⌘W 关掉整张焦点卡……」「没有焦点卡时 ⇧⌘W 不做事」；`packages/workbench/src/links/links.test.tsx`「⇧⌘W 关有联动的卡，跟点标题栏 × 一样先提示……」                                      |
-| ⌃Tab、⌃⇧Tab 转圈，文字框里也能切                   | `canvas-shortcuts.test.tsx`「⌃Tab、⌃⇧Tab 在焦点卡的页签里转圈……」（焦点在便签的文字框里按）                                                                                                  |
-| ⌘1…⌘9 切画布，设置开着不做事                       | `canvas-shortcuts.test.tsx`「⌘1…⌘8 切到第几张画布，⌘9 最后一张……」                                                                                                                           |
-| 组件、弹层声明的同一个键归它们                     | 分发规则没改（需求 0045 的 `resolveKeyPress`），`canvas-shortcuts.test.tsx`「快捷键模型：里层优先、弹层、改键」照旧过；文件选择器的 ⌘1～⌘3 由 `tests/e2e/file-picker/picker-ui.spec.ts` 守着 |
-| 设置「快捷键」页列出这 13 条                       | `apps/web/src/settings.test.tsx`「外壳的表列出 0198 补的键……」；搜 ⌘W 现在也搜到 ⇧⌘W 的「关掉整张卡」（设置搜索按字面包含），「按键搜：⌘W、cmd w……」跟着改                                   |
+| 验收标准                                                                          | 怎么验的                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SHELL_SHORTCUTS` 多 13 条，互不重复，有中英文名字                                | `packages/sdk/src/shortcut.test.ts`「0198 补的几条……」「外壳的键互不重复……」「每条都有中英文的显示名……」                                                                                     |
+| 画布模型记下最近关掉的页签和卡                                                    | `packages/client-core/src/models/canvas-commands.test.ts`「记下关掉的页签和卡（需求 0198）」四条：关页签 / 关最后一个页签、关整张卡与空白不记、合并拖出挪页签不记、只留 20 个                |
+| `reopenClosed` 命令                                                               | 同文件「reopenClosed（需求 0198）」七条；`canvas-model.test.ts`「reopenClosed 命令」；`command-risks.test.ts` 风险 `safe`                                                                    |
+| ⇧⌘T 开回最后关掉的，镜头和焦点给它，连按倒着开                                    | `packages/workbench/src/canvas/canvas-shortcuts.test.tsx`「⇧⌘W 关掉整张焦点卡；⇧⌘T 把它开回原来的位置……」「⌘W 关掉的页签，⇧⌘T 插回原来那张卡的原位置……」                                     |
+| ⇧⌘W 关焦点卡，有联动先确认，没有焦点卡不做事                                      | 同文件「⇧⌘W 关掉整张焦点卡……」「没有焦点卡时 ⇧⌘W 不做事」；`packages/workbench/src/links/links.test.tsx`「⇧⌘W 关有联动的卡，跟点标题栏 × 一样先提示……」                                      |
+| ⌃Tab、⌃⇧Tab 转圈，文字框里也能切                                                  | `canvas-shortcuts.test.tsx`「⌃Tab、⌃⇧Tab 在焦点卡的页签里转圈……」（焦点在便签的文字框里按）                                                                                                  |
+| ⌘1…⌘9 切画布，设置开着不做事                                                      | `canvas-shortcuts.test.tsx`「⌘1…⌘8 切到第几张画布，⌘9 最后一张……」                                                                                                                           |
+| 组件、弹层声明的同一个键归它们                                                    | 分发规则没改（需求 0045 的 `resolveKeyPress`），`canvas-shortcuts.test.tsx`「快捷键模型：里层优先、弹层、改键」照旧过；文件选择器的 ⌘1～⌘3 由 `tests/e2e/file-picker/picker-ui.spec.ts` 守着 |
+| 真实页面上走一遍（⇧⌘W、⇧⌘T 镜头跟过去，⌃Tab ⌃⇧Tab，⌘W 后 ⇧⌘T 插回原位，⌘1 ⌘9 ⌘2） | `tests/e2e/canvas-shell/shortcuts.spec.ts` 三条，Chromium、WebKit 都过                                                                                                                       |
+| 设置「快捷键」页列出这 13 条                                                      | `apps/web/src/settings.test.tsx`「外壳的表列出 0198 补的键……」；搜 ⌘W 现在也搜到 ⇧⌘W 的「关掉整张卡」（设置搜索按字面包含），「按键搜：⌘W、cmd w……」跟着改                                   |
