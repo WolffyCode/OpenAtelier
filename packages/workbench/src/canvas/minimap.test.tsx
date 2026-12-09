@@ -7,7 +7,7 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import {
@@ -22,7 +22,18 @@ import {
 const NEAR = { x: 12, y: 12, w: 228, h: 308 };
 const FAR = { x: 4000, y: 2000, w: 400, h: 300 };
 const MINIMAP_SIZE = { width: 212, height: 132 };
-const minimapToggle = page.getByRole('button', { name: '小地图' });
+const island = page.getByRole('toolbar', { name: '浮岛' });
+const minimapToggle = island.getByRole('button', { name: '小地图' });
+const SHOWN_KEY = 'openatelier.workbench/minimap-shown';
+const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
+// 从浮岛长出来的东西离浮岛 6（island-geometry.ts 的 POPOVER_GAP）
+const POPOVER_GAP = 6;
+const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
+
+afterEach(() => {
+  localStorage.removeItem(SHOWN_KEY);
+  localStorage.removeItem(PLACEMENT_KEY);
+});
 
 function minimapElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[data-minimap]');
@@ -53,27 +64,80 @@ function screenOnMinimap(runtime: WorkbenchRuntime, point: { x: number; y: numbe
   return { x: bounds.left + mapped.x, y: bounds.top + mapped.y };
 }
 
+/** 等小地图长出来的动画播完，再量它和浮岛的框。 */
+async function settledBoxes(): Promise<{ minimap: DOMRect; island: DOMRect }> {
+  await expect.poll(minimapElement).not.toBeNull();
+  const minimap = requireMinimap();
+  await Promise.all(minimap.getAnimations().map((animation) => animation.finished));
+  return {
+    minimap: minimap.getBoundingClientRect(),
+    island: island.element().getBoundingClientRect(),
+  };
+}
+
 function centerOf(rect: WorldRect): { x: number; y: number } {
   return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
 }
 
 describe('小地图（需求 0191）', () => {
-  test('有卡就画在画布区右下角；状态栏的开关能关上、再打开；没有卡时不画', async () => {
+  test('有卡才画；浮岛在下边时从浮岛上面长出来、隔 6、跟浮岛右边对齐，不压住浮岛；浮岛上的开关能关上、再打开', async () => {
     const { runtime } = await renderWorkbench();
     expect(minimapElement()).toBeNull();
     await placeCard(runtime, NEAR);
-    await expect.poll(minimapElement).not.toBeNull();
-    const area = canvasArea().getBoundingClientRect();
-    const box = minimapElement()?.getBoundingClientRect();
-    expect(box?.right).toBeLessThanOrEqual(area.right);
-    expect(box?.bottom).toBeLessThanOrEqual(area.bottom);
-    // 刚出来时在长出来的动画里，量的是排版宽度
+    const { minimap, island: bar } = await settledBoxes();
+    expect(minimap.bottom).toBeCloseTo(bar.top - POPOVER_GAP, 0);
+    expect(minimap.right).toBeCloseTo(bar.right, 0);
+    expect(minimapElement()?.getAttribute('data-island-edge')).toBe('bottom');
     expect(minimapElement()?.offsetWidth).toBe(MINIMAP_SIZE.width);
     await expect.element(minimapToggle).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(minimapToggle);
     expect(minimapElement()).toBeNull();
     await userEvent.click(minimapToggle);
     await expect.poll(minimapElement).not.toBeNull();
+  });
+
+  test('浮岛在上边：小地图从浮岛下面长出来，隔 6', async () => {
+    localStorage.setItem(PLACEMENT_KEY, JSON.stringify({ edge: 'top', ratio: 0.5 }));
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR);
+    const { minimap, island: bar } = await settledBoxes();
+    expect(minimap.top).toBeCloseTo(bar.bottom + POPOVER_GAP, 0);
+    expect(minimapElement()?.getAttribute('data-island-edge')).toBe('top');
+  });
+
+  test('⌘\\ 把浮岛收成圆点时小地图一起藏起来，再按一次回来', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR);
+    await expect.poll(minimapElement).not.toBeNull();
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.poll(minimapElement).toBeNull();
+    await userEvent.keyboard(HIDE_OVERLAYS);
+    await expect.poll(minimapElement).not.toBeNull();
+  });
+
+  test('开关记在这台电脑上：关了记成 false', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR);
+    await userEvent.click(minimapToggle);
+    expect(localStorage.getItem(SHOWN_KEY)).toBe('false');
+    await userEvent.click(minimapToggle);
+    expect(localStorage.getItem(SHOWN_KEY)).toBe('true');
+  });
+
+  test('这台电脑上记着关了：打开就不画，开关是关着的', async () => {
+    localStorage.setItem(SHOWN_KEY, 'false');
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR);
+    await expect.element(minimapToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(minimapElement()).toBeNull();
+  });
+
+  test('记的认不出来就当没记过：照样开着', async () => {
+    localStorage.setItem(SHOWN_KEY, JSON.stringify('关'));
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR);
+    await expect.poll(minimapElement).not.toBeNull();
+    await expect.element(minimapToggle).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('点小地图上远处那张卡：镜头飞过去、选中它', async () => {

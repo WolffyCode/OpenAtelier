@@ -64,7 +64,7 @@ function renderedStrokeOf(icon: Element): number {
 }
 
 describe('整个工作台', () => {
-  test('首次打开：左边窄条只有「画布 1」，中间是空画布和提示；画布区嵌在顶栏、窄条、状态栏中间', async () => {
+  test('首次打开：左边窄条只有「画布 1」，中间是空画布和提示；画布区嵌在顶栏、窄条中间，往下铺到窗口底（需求 0195）', async () => {
     const { runtime } = await renderWorkbench();
     await expect.element(page.getByRole('navigation', { name: '画布列表' })).toBeInTheDocument();
     await expect
@@ -81,7 +81,7 @@ describe('整个工作台', () => {
       left: FRAME.railWidth,
       top: FRAME.titlebarHeight,
       right: window.innerWidth - FRAME.rightGap,
-      bottom: window.innerHeight - FRAME.statusHeight,
+      bottom: window.innerHeight,
     });
   });
 
@@ -279,20 +279,18 @@ describe('整个工作台', () => {
       .element(page.getByRole('region', { name: 'Canvas' }))
       .toMatchTextContent('This canvas is empty. Right-click to add a card.');
     await expect
-      .element(page.getByRole('contentinfo', { name: 'Status bar' }))
-      .toMatchTextContent(/^Zoom 100%Cards: 0Minimap$/);
+      .element(page.getByRole('toolbar', { name: 'Island' }))
+      .toMatchTextContent(/^0100%$/);
   });
 
-  test('删掉最后一张画布：顶栏和状态栏空着，画布区还是那块圆角区域，写着「还没有画布」和「新建画布」；点它建「画布 1」并切过去', async () => {
+  test('删掉最后一张画布：顶栏空着、没有浮岛，画布区还是那块圆角区域，写着「还没有画布」和「新建画布」；点它建「画布 1」并切过去', async () => {
     const { runtime } = await renderWorkbench();
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId: activeCanvasIdOf(runtime) });
     const area = page.getByRole('region', { name: '画布' });
     await expect.element(area).toMatchTextContent(/^还没有画布新建画布$/);
     expect(page.getByRole('banner').element().textContent).toBe('');
-    expect(page.getByRole('contentinfo').elements()).toEqual([]);
-    expect(area.element().getBoundingClientRect().bottom).toBe(
-      window.innerHeight - FRAME.statusHeight,
-    );
+    expect(page.getByRole('toolbar', { name: '浮岛' }).elements()).toEqual([]);
+    expect(area.element().getBoundingClientRect().bottom).toBe(window.innerHeight);
     expect(getComputedStyle(area.element()).backgroundColor).toBe(CANVAS_RGB);
     await userEvent.click(area.getByRole('button', { name: '新建画布' }));
     await expect

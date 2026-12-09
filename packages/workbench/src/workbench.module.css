@@ -1,12 +1,13 @@
-/* 编辑器框架（需求 0012）：顶栏、状态栏横跨整个窗口，中间左边是窄条，右边是嵌进去的画布区。
-   顶栏 40、状态栏 30 照 openidea 的 --h-titlebar、--h-statusbar；顶栏一直在，全屏和浏览器里也是 40 */
+/* 编辑器框架（需求 0012）：顶栏横跨整个窗口，中间左边是窄条，右边是嵌进去的画布区；画布上的状态栏换成了浮岛（需求 0195），
+   最下面那一行只有设置页的状态栏用，画布时收成 0。顶栏 40、状态栏 30 照 openidea 的 --h-titlebar、--h-statusbar；
+   顶栏一直在，全屏和浏览器里也是 40 */
 .window {
   --frame-gap: 6px;
   position: relative;
   height: 100vh;
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
-  grid-template-rows: 40px minmax(0, 1fr) 30px;
+  grid-template-rows: 40px minmax(0, 1fr) auto;
   background: var(--oa-chrome-wash), var(--oa-chrome);
   user-select: none;
   overflow: hidden;
@@ -45,4 +46,12 @@
   grid-row: 3;
   grid-column: 1 / -1;
   min-width: 0;
+  /* 至少 30，界面字号调大时跟着字长高（这一行是 auto，写死高度字就被切） */
+  min-height: 30px;
+}
+/* 浮岛那一层跟画布区叠在同一格、一样大 */
+.islandLayer {
+  grid-row: 2;
+  grid-column: 2;
+  margin-right: var(--frame-gap);
 }

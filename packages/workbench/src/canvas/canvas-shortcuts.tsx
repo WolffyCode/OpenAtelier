@@ -29,10 +29,11 @@ import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environme
 import { frameCards, revealCard, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
 
-// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
+// 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）；
+// 藏起浮层归工作台，开着设置也能用（需求 0195）
 type CanvasShortcut = Exclude<
   ShellShortcut,
-  'toggleFullScreen' | 'openSettings' | 'searchSettings'
+  'toggleFullScreen' | 'openSettings' | 'searchSettings' | 'hideOverlays'
 >;
 
 // 新卡、换到的卡可能还在屏幕外没画出来（只画眼前的卡，需求 0023），镜头挪过去以后才有元素可聚焦；多等一会儿

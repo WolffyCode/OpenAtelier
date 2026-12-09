@@ -1,9 +1,13 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
 import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
-import { useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
+import { Island } from './island/island.tsx';
+import { readMinimapShown } from './canvas/minimap-prefs.ts';
+import { readIslandPlacement } from './island/island-prefs.ts';
+import { IslandSlotContext } from './island/island-slot.ts';
 import { OpenFeedback } from './links/open-feedback.tsx';
 import { useNoBrowserDrop } from './overlay/browser-drop.ts';
 import { useNoBrowserMenu } from './overlay/browser-menu.ts';
@@ -30,11 +34,13 @@ export interface WorkbenchProps {
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
 }
 
-/** 中间那一块和底下的状态栏：当前画布，设置开着时换成设置页（需求 0048）。 */
+/** 中间那一块：当前画布，设置开着时换成设置页和它底下的状态栏（需求 0048）。 */
 function ShownPage(): ReactNode {
   const { isOpen: isSettingsOpen } = useSettingsState();
-  const Page = isSettingsOpen ? SettingsPage : ActiveCanvas;
-  return <Page areaClassName={styles.canvasArea} statusClassName={styles.status} />;
+  if (isSettingsOpen) {
+    return <SettingsPage areaClassName={styles.canvasArea} statusClassName={styles.status} />;
+  }
+  return <ActiveCanvas areaClassName={styles.canvasArea} />;
 }
 
 // 工作台对浏览器默认行为的兜底：右键时文字框和事先选中的文字出编辑菜单，没人接的不弹浏览器的菜单；没人接的拖放不打开。
@@ -47,31 +53,47 @@ function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | nul
 }
 
 /**
- * 整个工作台：顶栏（也是拖动窗口的区域）、左边的画布窄条、中间嵌进去的画布区、底下的状态栏；
- * 存储只读或写不进去时顶上一条提示。状态栏的内容都来自中间那一页，由它自己画（需求 0012）。
+ * 整个工作台：顶栏（也是拖动窗口的区域）、左边的画布窄条、中间嵌进去的画布区，画布区上面浮着浮岛（需求 0195）；
+ * 存储只读或写不进去时顶上一条提示。浮岛里属于当前画布的那一段由画布视图画进来（{@link IslandSlotContext}）。
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
-  const uiStore = useMemo(() => createUiStore(), []);
+  const uiStore = useMemo(
+    () =>
+      createUiStore({
+        islandPlacement: readIslandPlacement((message, error) =>
+          runtime.reportError(message, error),
+        ),
+        isMinimapShown: readMinimapShown((message, error) => runtime.reportError(message, error)),
+      }),
+    [runtime],
+  );
   const services = useMemo(() => ({ runtime, platform }), [runtime, platform]);
   const windowRef = useRef<HTMLDivElement>(null);
+  const [islandSlot, setIslandSlot] = useState<HTMLElement | null>(null);
   return (
     <LocaleProvider locale={locale}>
       <WorkbenchContext value={services}>
         <UiStoreContext value={uiStore}>
-          <WorkbenchShortcuts keyboard={props.keyboard} onRecordingChange={props.onRecordingChange}>
-            <ChatFallbackProvider view={RawChatItem}>
-              <div ref={windowRef} className={styles.window}>
-                <Titlebar className={styles.titlebar} />
-                <Rail className={styles.rail} />
-                <ShownPage />
-                <PersistenceBanner />
-                <OverlayLayer />
-                <OpenFeedback />
-                <BrowserFallbacks rootRef={windowRef} />
-              </div>
-            </ChatFallbackProvider>
-          </WorkbenchShortcuts>
+          <IslandSlotContext value={islandSlot}>
+            <WorkbenchShortcuts
+              keyboard={props.keyboard}
+              onRecordingChange={props.onRecordingChange}
+            >
+              <ChatFallbackProvider view={RawChatItem}>
+                <div ref={windowRef} className={styles.window}>
+                  <Titlebar className={styles.titlebar} />
+                  <Rail className={styles.rail} />
+                  <ShownPage />
+                  <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                  <PersistenceBanner />
+                  <OverlayLayer />
+                  <OpenFeedback />
+                  <BrowserFallbacks rootRef={windowRef} />
+                </div>
+              </ChatFallbackProvider>
+            </WorkbenchShortcuts>
+          </IslandSlotContext>
         </UiStoreContext>
       </WorkbenchContext>
     </LocaleProvider>

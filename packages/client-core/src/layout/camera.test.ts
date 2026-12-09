@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   cameraAtActualSize,
+  cameraCenteredOn,
   cameraFitting,
   cameraRevealing,
   cameraShowing,
@@ -169,5 +170,16 @@ describe('框住几张卡的镜头（需求 0191）', () => {
 
   test('铺得太大也不小于 10%', () => {
     expect(cameraFitting([{ x: 0, y: 0, w: 100_000, h: 100 }], AREA)?.zoom).toBe(0.1);
+  });
+});
+
+describe('让眼前这一块的中心对着一点（需求 0191：小地图上点空处、按住拖）', () => {
+  test('缩放不变，画布区正中就是那一点', () => {
+    const area = { width: 800, height: 600 };
+    const camera = cameraCenteredOn({ x: 7, y: 9, zoom: 0.5 }, { x: 1000, y: 400 }, area);
+    expect(camera).toEqual({ x: 200, y: -200, zoom: 0.5 });
+    // 画布区正中在世界里：镜头左上角 + 半个画布区 ÷ 缩放
+    expect(camera.x + area.width / 2 / camera.zoom).toBe(1000);
+    expect(camera.y + area.height / 2 / camera.zoom).toBe(400);
   });
 });

@@ -1,0 +1,121 @@
+import { rectsOverlap, type CanvasState, type CardState } from '@openatelier/client-core';
+import { formatMessage } from '@openatelier/sdk';
+import { Icon, joinClassNames, useText } from '@openatelier/ui';
+import { useContext, useMemo, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { saveMinimapShown } from '../canvas/minimap-prefs.ts';
+import { ZoomMenuButton } from '../canvas/zoom-menu.tsx';
+import { messages } from '../messages.ts';
+import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
+import { useUi, useUiStore } from '../ui-store.ts';
+import { useWorkbench } from '../workbench-context.ts';
+import { IslandSlotContext } from './island-slot.ts';
+import styles from './island.module.css';
+
+const ITEM_ICON_SIZE = 13;
+const COUNT_ICON = 'layout-dashboard';
+const STACKED_ICON = 'layers';
+const FIND_ICON = 'search';
+const MINIMAP_ICON = 'map';
+const BUTTON_TYPE = 'button';
+/** 浮岛上找卡片的按钮：找卡片的面板从它那里长出来（canvas/card-finder.tsx）。 */
+export const FIND_CARDS_BUTTON_SELECTOR = '[data-find-cards]';
+
+/** 找卡片的放大镜（需求 0191）：点了跟 ⌘E 一样，提示里写快捷键。 */
+function FindCardsButton(): ReactNode {
+  const text = useText(messages);
+  const openCardFinder = useUi((state) => state.openCardFinder);
+  const shortcut = useShellShortcutLabel('findCards');
+  const title = shortcut === undefined ? text.cardFinder : `${text.cardFinder} ${shortcut}`;
+  return (
+    <button
+      type={BUTTON_TYPE}
+      className={styles.item}
+      aria-label={text.cardFinder}
+      title={title}
+      data-find-cards
+      onClick={openCardFinder}
+    >
+      <Icon name={FIND_ICON} size={ITEM_ICON_SIZE} />
+    </button>
+  );
+}
+
+/** 小地图开关（需求 0191）：开没开记在这台电脑上，下次打开照旧。 */
+function MinimapToggle(): ReactNode {
+  const text = useText(messages);
+  const { runtime } = useWorkbench();
+  const ui = useUiStore();
+  const isShown = useUi((state) => state.isMinimapShown);
+  const toggle = (): void => {
+    ui.getState().toggleMinimap();
+    saveMinimapShown(ui.getState().isMinimapShown, (message, error) =>
+      runtime.reportError(message, error),
+    );
+  };
+  return (
+    <button
+      type={BUTTON_TYPE}
+      className={styles.item}
+      aria-label={text.minimap}
+      aria-pressed={isShown}
+      title={text.minimap}
+      onClick={toggle}
+    >
+      <Icon name={MINIMAP_ICON} size={ITEM_ICON_SIZE} />
+    </button>
+  );
+}
+
+/** 叠在别的卡上（或被别的卡叠着）的有几张。 */
+function stackedCountOf(cards: readonly CardState[]): number {
+  return cards.filter((card) =>
+    cards.some((other) => other !== card && rectsOverlap(card.rect, other.rect)),
+  ).length;
+}
+
+/**
+ * 浮岛里属于当前画布的那一段（需求 0195、0191）：找卡片 ｜ 卡数 · 缩放比例（点开是 0189 的缩放菜单）· n 张叠着（只在有叠着时出）｜
+ * 小地图开关。经 portal 画进浮岛，拿得到这张画布的镜头和模型；切画布时跟着画布视图一起换。
+ *
+ * 以后往这里加的（谁后合谁加，设计第 8 节）：整理三项加进缩放菜单；「n 张叠着」点了解开叠住的卡。从浮岛弹出的东西用
+ * `placeFromIsland`（`place-from-island.ts`）摆、加 `styles.growFromIsland`；盖在画布区里的用 `useGrowFromIsland`。
+ */
+export function CanvasIslandControls(props: { readonly state: CanvasState }): ReactNode {
+  const { state } = props;
+  const slot = useContext(IslandSlotContext);
+  const text = useText(messages);
+  const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
+  if (slot === null) {
+    return null;
+  }
+  const cardCount = formatMessage(text.cardCount, { n: state.cards.length });
+  const stackedText = formatMessage(text.stackedCount, { n: stacked });
+  return createPortal(
+    <>
+      <FindCardsButton />
+      <span className={styles.separator} />
+      <span className={styles.item} title={cardCount} data-card-count>
+        <span className={styles.countIcon}>
+          <Icon name={COUNT_ICON} size={ITEM_ICON_SIZE} />
+        </span>
+        <span>{state.cards.length}</span>
+      </span>
+      <ZoomMenuButton className={joinClassNames(styles.item, styles.zoom)} />
+      {stacked > 0 ? (
+        <span
+          className={joinClassNames(styles.item, styles.stacked)}
+          title={stackedText}
+          data-stacked-count
+        >
+          <Icon name={STACKED_ICON} size={ITEM_ICON_SIZE} />
+          <span>{stacked}</span>
+          <span className={styles.itemLabel}>{text.stackedSuffix}</span>
+        </span>
+      ) : null}
+      <span className={styles.separator} />
+      <MinimapToggle />
+    </>,
+    slot,
+  );
+}

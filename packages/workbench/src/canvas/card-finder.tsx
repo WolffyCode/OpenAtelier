@@ -1,8 +1,11 @@
 import { cardsByRecentUse, type CanvasState, type CardState } from '@openatelier/client-core';
-import { Icon, shortcutPopupProps, useDisplayText, useText } from '@openatelier/ui';
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Icon, joinClassNames, shortcutPopupProps, useDisplayText, useText } from '@openatelier/ui';
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCardActions } from '../card/card-actions.ts';
 import { readTabDisplay, currentTabState } from '../card/tab-display.ts';
+import { FIND_CARDS_BUTTON_SELECTOR } from '../island/canvas-island-controls.tsx';
+import { useGrowFromIsland } from '../island/grow-from-island.ts';
+import islandStyles from '../island/island.module.css';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
@@ -127,8 +130,8 @@ function FinderOptions(props: {
 }
 
 /**
- * 找卡片（⌘E，需求 0191，设计第 3.3 节）：这张画布所有卡的清单，最近用过的在前，默认选中第二行；打字按页签名、
- * 卡片类型筛；↑↓ 挑，↩ 飞过去并选中它，Esc 收起。
+ * 找卡片（⌘E 或浮岛上的放大镜，需求 0191，设计第 3.3 节）：从浮岛的放大镜那里长出来；这张画布所有卡的清单，
+ * 最近用过的在前，默认选中第二行；打字按页签名、卡片类型筛；↑↓ 挑，↩ 飞过去并选中它，Esc 收起。
  */
 function CardFinderPanel(props: { readonly state: CanvasState }): ReactNode {
   const text = useText(messages);
@@ -149,9 +152,13 @@ function CardFinderPanel(props: { readonly state: CanvasState }): ReactNode {
     }
   };
   const onKeyDown = useFinderKeys({ matched, hotIndex, setHot, go, close });
+  const panelRef = useRef<HTMLDivElement>(null);
+  const islandEdge = useGrowFromIsland(panelRef, { anchorSelector: FIND_CARDS_BUTTON_SELECTOR });
   return (
     <div
-      className={styles.finder}
+      ref={panelRef}
+      className={joinClassNames(styles.finder, islandStyles.growFromIsland)}
+      data-island-edge={islandEdge}
       role={DIALOG_ROLE}
       aria-label={text.cardFinder}
       {...shortcutPopupProps}
@@ -177,7 +184,7 @@ function CardFinderPanel(props: { readonly state: CanvasState }): ReactNode {
   );
 }
 
-/** 找卡片的面板：开着才画（⌘E 开，见 canvas-shortcuts.tsx）。 */
+/** 找卡片的面板：开着才画（⌘E 开，见 canvas-shortcuts.tsx；或者点浮岛上的放大镜）。 */
 export function CardFinder(props: { readonly state: CanvasState }): ReactNode {
   const isOpen = useUi((ui) => ui.isCardFinderOpen);
   return isOpen ? <CardFinderPanel state={props.state} /> : null;

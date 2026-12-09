@@ -13,7 +13,7 @@ import { shellBinding } from './shell-bindings.ts';
 
 // 工作台的快捷键分层（需求 0045），从里到外：插件弹层里再弹出来的菜单、确认框 → 插件弹层（或外壳的菜单、确认框、
 // 拖动中）→ 页签里组件画的弹层 → 焦点所在的卡当前页签的组件 → 焦点卡 → 全局。中间那几层由正显示的那一页
-// （画布或者设置，需求 0048）登记进来；打开设置在哪一页都能用，排在最外面
+// （画布或者设置，需求 0048）登记进来；打开设置、藏起浮层（需求 0195）在哪一页都能用，排在最外面
 
 /** 插件弹层登记快捷键用的 key：同一时间只有一个插件弹层。 */
 export const OVERLAY_SCOPE_KEY = 'openatelier.workbench/overlay';
@@ -67,7 +67,11 @@ export function WorkbenchShortcuts(props: {
       const outermost: ShortcutScope = {
         layer: 'global',
         isBlocking: false,
-        bindings: [shellBinding('openSettings', overrides, toggleSettings), WINDOW_CLOSE_GUARD],
+        bindings: [
+          shellBinding('openSettings', overrides, toggleSettings),
+          shellBinding('hideOverlays', overrides, () => ui.getState().toggleIslandCollapsed()),
+          WINDOW_CLOSE_GUARD,
+        ],
       };
       const page = [...(pageScopes.get()?.(target, scopeOf) ?? []), outermost];
       if (runtime.overlays.current() !== undefined) {

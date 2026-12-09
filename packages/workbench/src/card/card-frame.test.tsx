@@ -223,8 +223,11 @@ describe('关闭卡片', () => {
   });
 });
 
+// 放大的卡让开浮岛那一条：浮岛默认贴在下边，让下面 56（需求 0195）
+const ISLAND_BAND = 56;
+
 describe('放大', () => {
-  test('点放大按钮：卡临时铺满画布区、跟画布区并成一个框，别的卡藏起来，不能拖也不能缩放；再点还原', async () => {
+  test('点放大按钮：卡临时铺满画布区（让开下边浮岛那一条，需求 0195），别的卡藏起来，不能拖也不能缩放；再点还原', async () => {
     const { runtime, note, counter } = await renderTwoCards();
     await userEvent.click(cardLocator(note).getByRole('button', { name: '放大' }));
     await expect.poll(() => activeCanvasOf(runtime).getState().maximizedCardId).toBe(note);
@@ -236,7 +239,7 @@ describe('放大', () => {
     await expect.element(cardLocator(note).getByText('临时放大 · Esc 还原')).toBeVisible();
     const areaBox = canvasArea().getBoundingClientRect();
     await expect.poll(() => noteElement.getBoundingClientRect().width).toBe(areaBox.width);
-    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height);
+    expect(noteElement.getBoundingClientRect().height).toBe(areaBox.height - ISLAND_BAND);
     expect(noteElement.getBoundingClientRect().left).toBe(areaBox.left);
     // 圆角跟画布区一样，只剩一层框
     const inner = noteElement.querySelector(`.${styles.inner}`);

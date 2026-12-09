@@ -1,7 +1,8 @@
 import type { CardId } from '@openatelier/sdk';
 import type { CardState } from '../models/canvas-state.ts';
+import { isPointInRect, type WorldPoint } from './world.ts';
 
-// 卡的先后（设计第 3.3、3.6 节）：无限画布上卡没有先后了，⌘[ ⌘] 按位置排，⌘E 找卡片按最近用过的排
+// 卡的先后（设计第 3.3、3.6 节）：无限画布上卡没有先后了，⌘[ ⌘] 按位置排，⌘E 找卡片按最近用过的排；叠着的谁在上面看 z
 
 // 左边差不多齐（这么近以内）的算同一列
 const SAME_COLUMN_PX = 40;
@@ -40,4 +41,18 @@ export function cardsByRecentUse(
   const usedIds = new Set(used.map((card) => card.id));
   const rest = cardsInPositionOrder(cards.filter((card) => !usedIds.has(card.id)));
   return [...used, ...rest];
+}
+
+/** 世界里一点下面最上面那张卡（`except` 那张不算）：叠着的卡看 `z`。拖卡、拖页签找落点，小地图上点卡都用它。 */
+export function topCardAt(
+  cards: readonly CardState[],
+  point: WorldPoint,
+  except?: CardId,
+): CardState | undefined {
+  return cards
+    .filter((card) => card.id !== except && isPointInRect(point, card.rect))
+    .reduce<CardState | undefined>(
+      (top, card) => (top === undefined || card.z > top.z ? card : top),
+      undefined,
+    );
 }

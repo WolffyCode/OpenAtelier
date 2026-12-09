@@ -1,7 +1,9 @@
 import {
+  cameraCenteredOn,
   canvasViewOf,
   minimapProjectionOf,
   minimapRectOf,
+  topCardAt,
   worldAtMinimap,
   type CanvasState,
   type CardState,
@@ -10,10 +12,12 @@ import {
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
-import { cardColorValue, useText } from '@openatelier/ui';
+import { cardColorValue, joinClassNames, useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
+import { useGrowFromIsland } from '../island/grow-from-island.ts';
+import islandStyles from '../island/island.module.css';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
@@ -28,7 +32,6 @@ const BLANK_COLOR = 'var(--oa-fg-xmuted)';
 const VIEWPORT_COLOR = 'var(--oa-accent-bright)';
 const FOCUSED_COLOR = 'var(--oa-fg)';
 const LINE_WIDTH = 1.5;
-const HALF = 2;
 const CANVAS_ROLE = 'img';
 
 /** 小地图上用的颜色，都从主题令牌算出来。 */
@@ -143,25 +146,10 @@ function useMinimapDrawing(
   }, [canvasRef, cards, focusedCardId, environment, runtime]);
 }
 
-/** 世界里一点下面最上面那张卡。 */
-function topCardAt(cards: readonly CardState[], point: WorldPoint): CardState | undefined {
-  const under = cards.filter(({ rect }) => {
-    const isInsideX = point.x >= rect.x && point.x <= rect.x + rect.w;
-    const isInsideY = point.y >= rect.y && point.y <= rect.y + rect.h;
-    return isInsideX && isInsideY;
-  });
-  return under.toSorted((first, second) => second.z - first.z)[0];
-}
-
 /** 让眼前这一块的中心对着世界里的 `point`，缩放不变。 */
 function centerCameraOn(environment: CanvasEnvironment, point: WorldPoint): void {
   const { camera, areaSize } = environment;
-  const { zoom } = camera.get();
-  camera.set({
-    x: point.x - areaSize.width / HALF / zoom,
-    y: point.y - areaSize.height / HALF / zoom,
-    zoom,
-  });
+  camera.set(cameraCenteredOn(camera.get(), point, areaSize));
 }
 
 /**
@@ -210,10 +198,12 @@ function MinimapView(props: { readonly cards: readonly CardState[] }): ReactNode
   const actions = useCardActions();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useMinimapDrawing(canvasRef, props.cards);
+  const islandEdge = useGrowFromIsland(canvasRef);
   return (
     <canvas
       ref={canvasRef}
-      className={styles.minimap}
+      className={joinClassNames(styles.minimap, islandStyles.growFromIsland)}
+      data-island-edge={islandEdge}
       role={CANVAS_ROLE}
       aria-label={text.minimap}
       data-minimap
@@ -225,13 +215,14 @@ function MinimapView(props: { readonly cards: readonly CardState[] }): ReactNode
 }
 
 /**
- * 小地图（需求 0191，设计第 3.6 节）：画布区右下角，按卡片类型的颜色画每张卡，选中的描一圈，眼前这一块是亮框。
- * 开着、画布上有卡、没有放大的卡时才画。
+ * 小地图（需求 0191，设计第 3.6 节）：从浮岛朝画布里那一侧长出来，按卡片类型的颜色画每张卡，选中的描一圈，眼前这一块是亮框。
+ * 开着、画布上有卡、没有放大的卡时才画；⌘\ 把浮岛收成圆点时一起藏起来（设计第 10.5 节）。
  */
 export function Minimap(props: { readonly state: CanvasState }): ReactNode {
   const isShown = useUi((ui) => ui.isMinimapShown);
+  const isHiddenWithIsland = useUi((ui) => ui.isIslandCollapsed);
   const { cards, maximizedCardId } = props.state;
-  if (!isShown || cards.length === 0 || maximizedCardId !== null) {
+  if (!isShown || isHiddenWithIsland || cards.length === 0 || maximizedCardId !== null) {
     return null;
   }
   return <MinimapView cards={cards} />;
