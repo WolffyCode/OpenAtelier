@@ -1,5 +1,6 @@
 import {
   AGENT_SCENE,
+  GRID_ROWS,
   defineCardType,
   defineComponent,
   type CardTypeDefinition,
@@ -13,7 +14,8 @@ import { TREE_SHORTCUT_KEYS } from './models/tree-keys.ts';
 import { ConversationTreeView } from './views/tree-view.tsx';
 
 const TREE_ICON = 'list-tree';
-const TREE_SIZE = { w: 6, h: 14 };
+// 占满画布高，一屏能多露几行对话；宽 8 列跟新增时的空白卡一样，从宫格选进来不变窄（需求 0132）
+const TREE_SIZE = { w: 8, h: GRID_ROWS };
 
 function hasProjects(state: TreeState): boolean {
   return state.projects.length > 0;

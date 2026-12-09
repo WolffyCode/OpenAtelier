@@ -70,6 +70,47 @@ test.describe('卡片：右键新增', () => {
     await workbench.expectNoOverlap();
   });
 
+  test('宫格里选了类型：刚新增的空白卡按这种卡想要的大小摆，底边放不下往上挪、压住的卡向右让开；调过大小的空白卡不变（需求 0153）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const neighbor = await workbench.placeCard(CARDS.note, { col: 14, row: 0, w: 8, h: 6 });
+    // 网页想要 9 × 8：从第 6 列长到第 15 列，压住右边那张；链接想要 6 × 9：落在第 10 行放不下，往上挪到第 7 行
+    const web = await workbench.createCardByRightClick({ col: 6, row: 2 }, '网页');
+    await workbench.expectCardAt(web, { col: 6, row: 2, w: 9, h: 8 });
+    expect(await workbench.rectOf(neighbor.cardId)).toEqual({ col: 15, row: 0, w: 8, h: 6 });
+    const links = await workbench.createCardByRightClick({ col: 0, row: 10 }, '链接');
+    await workbench.expectCardAt(links, { col: 0, row: 7, w: 6, h: 9 });
+    await workbench.expectNoOverlap();
+    const resized = { col: 26, row: 0, w: 10, h: 8 };
+    const blank = await workbench.createBlankCardByRightClick({ col: 26, row: 0 });
+    await workbench.dispatchCanvas('resizeCard', { cardId: blank, rect: resized });
+    await workbench.chooseCardType(blank, '链接');
+    await workbench.expectCardAt(blank, resized);
+  });
+
+  test('⇧⌘D 插在一张卡下面的空白卡，选了类型不往上挪：上面那张卡不动，新卡只长到画布底（需求 0153）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const above = { col: 0, row: 0, w: 8, h: 8 };
+    const note = await workbench.placeCard(CARDS.note, above);
+    await workbench.card(note.cardId).getByRole('textbox').click(WITHOUT_SCROLLING);
+    await page.keyboard.press('Meta+Shift+D');
+    await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(2);
+    const blank = (await workbench.canvas()).cards.find((each) => each.id !== note.cardId);
+    if (blank === undefined) {
+      throw new Error('⇧⌘D 没有插出空白卡');
+    }
+    expect(await workbench.rectOf(blank.id)).toEqual({ col: 0, row: 8, w: 8, h: 8 });
+    // 链接想要 6 × 9：往上挪一行就压到便签，所以不挪，高只到画布底的 8 行
+    await workbench.chooseCardType(blank.id, '链接');
+    await workbench.expectCardAt(blank.id, { col: 0, row: 8, w: 6, h: 8 });
+    await workbench.expectCardAt(note.cardId, above);
+  });
+
   test('右键新建：底边放不下时整张卡往上挪，不越出画布', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();

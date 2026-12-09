@@ -55,6 +55,14 @@ test('对话服务还在启动时顶上黄条、不闪「暂时为空」；起�
   await expect(tree.card.getByText('暂时为空', { exact: true })).toHaveCount(2);
 });
 
+test('从新增卡片的宫格里选 agent对话树：卡占满画布高，宽 8 列，左上角那一列不动（需求 0132、0153）', async ({
+  page,
+}) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const cardId = await workbench.createCardByRightClick({ col: 3, row: 5 }, 'agent对话树');
+  await workbench.expectCardAt(cardId, { col: 3, row: 0, w: 8, h: 16 });
+});
+
 test('加项目：按路径打开目录，加到「项目」里、展开、闪一下；目录里已有的对话按最后发消息的时间列出来，新的在上', async ({
   page,
 }) => {

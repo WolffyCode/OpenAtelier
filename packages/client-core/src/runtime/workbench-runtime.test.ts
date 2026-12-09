@@ -170,7 +170,7 @@ describe('工作台运行时', () => {
     expect(canvasOf(runtime, canvasId).getState().cards).toEqual([]);
   });
 
-  test('新增空白卡：8 × 8，里面一个空白页签，不建模型；换成便签后它的模型挂在画布模型下面建好', async () => {
+  test('新增空白卡：8 × 8，里面一个空白页签，不建模型；换成便签后按便签的 defaultSize 摆，它的模型挂在画布模型下面建好', async () => {
     const context = await setUp();
     const { runtime, canvasId } = context;
     const { cardId, tabId } = await runtime.createBlankCard({ canvasId, viewCol: 0 });
@@ -186,9 +186,10 @@ describe('工作台运行时', () => {
     const model = await readyModel(runtime, tabId);
     expect(model.type).toBe('openatelier.test/note');
     expect(model.context.fiber.parent.fiber.name).toBe(canvasId);
-    expect(canvasOf(runtime, canvasId).getState().cards[0]?.tabs).toEqual([
-      { id: tabId, kind: 'content', component: noteCard.component, params: {} },
-    ]);
+    expect(canvasOf(runtime, canvasId).getState().cards[0]).toMatchObject({
+      rect: noteCard.defaultSize,
+      tabs: [{ id: tabId, kind: 'content', component: noteCard.component, params: {} }],
+    });
   });
 
   test('在卡里加空白页签：切过去，不建模型', async () => {
