@@ -71,7 +71,7 @@ function movesFrom(cards: readonly CardState[], rects: ReadonlyMap<CardId, World
 
 /**
  * 一键整理（需求 0194）：算出新位置，挪的卡滑过去（0.42 秒）；排成一行、网格排完看全部；底部提示 6 秒内能撤销，
- * 撤销把挪过的卡滑回原处（期间关掉的卡跳过）。
+ * 撤销把挪过的卡滑回原处：只动还在整理后那个位置的，期间关掉的、用户又亲手挪过的跳过。
  */
 export function useArrangeCards(): ArrangeCards {
   const environment = useCanvasEnvironment();
@@ -85,9 +85,18 @@ export function useArrangeCards(): ArrangeCards {
       slideCards(moves.map((move) => move.cardId));
       return canvas.dispatch('moveCards', { moves: [...moves] });
     };
-    const undo = (previous: readonly CardMove[]): void => {
-      const presentIds = new Set(canvas.getState().cards.map((card) => card.id));
-      slideTo(previous.filter((move) => presentIds.has(move.cardId))).catch(reportFailure);
+    const undo = (previous: readonly CardMove[], arranged: readonly CardMove[]): void => {
+      const rectsAfterArrange = new Map(arranged.map((move) => [move.cardId, move.rect]));
+      const untouchedIds = new Set(
+        canvas
+          .getState()
+          .cards.filter((card) => {
+            const arrangedRect = rectsAfterArrange.get(card.id);
+            return arrangedRect !== undefined && isSameRect(arrangedRect, card.rect);
+          })
+          .map((card) => card.id),
+      );
+      slideTo(previous.filter((move) => untouchedIds.has(move.cardId))).catch(reportFailure);
     };
     const arrange = (kind: ArrangeKind): void => {
       const { cards } = canvas.getState();
@@ -109,7 +118,7 @@ export function useArrangeCards(): ArrangeCards {
         }
         showActionToast({
           text: formatMessage(text[DONE_KEYS[kind]], { n: moves.length }),
-          action: { label: text.undo, run: () => undo(previous) },
+          action: { label: text.undo, run: () => undo(previous, moves) },
           durationMs: UNDO_MS,
         });
       }, reportFailure);
