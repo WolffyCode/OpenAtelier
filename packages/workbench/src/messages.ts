@@ -330,7 +330,7 @@ export const messages = defineMessages({
     summaryWith: 'Kept with {who}',
     summaryWithMany: 'Kept with {who} and others ({count})',
     currentTab: 'current',
-    linksOriginalName: 'originally {title}',
+    linksOriginalName: 'was {title}',
     resetRules: 'Reset',
     resetRulesHint: 'Clears only this tab’s changes; cards already open stay',
     othersNoKinds: '{count} other tabs don’t open anything: {names}',
