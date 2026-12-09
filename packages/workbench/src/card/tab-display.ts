@@ -6,7 +6,7 @@ import {
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import { formatMessage, type DisplayText } from '@openatelier/sdk';
-import { cardColorValue } from '@openatelier/ui';
+import { useDisplayText } from '@openatelier/ui';
 import { useCallback, useSyncExternalStore } from 'react';
 import { messages } from '../messages.ts';
 import { useTabContent } from '../runtime-hooks.ts';
@@ -98,14 +98,12 @@ export function useTabDisplay(tab: TabState): TabDisplay {
   return readTabDisplay(runtime, tab, useTabState(tab));
 }
 
-// 空白页签、卡片类型没登记时用的灰色
-const UNTYPED_COLOR = 'var(--oa-outline)';
-
-/** 页签的颜色：它的卡片类型的颜色（CSS 值），状态栏的小方块和缩略图都按它画；空白页签、类型没登记时是灰的。 */
-export function tabColorOf(runtime: WorkbenchRuntime, tab: TabState): string {
-  if (tab.kind === 'blank') {
-    return UNTYPED_COLOR;
-  }
-  const cardType = runtime.cardTypes.findByComponent(tab.component);
-  return cardType === undefined ? UNTYPED_COLOR : cardColorValue(cardType.color);
+/** 拖页签、拖卡时跟着指针的小标签上写的页签名字：按此刻的内容算，翻成当前语言。 */
+export function useTabTitleText(): (tab: TabState) => string {
+  const { runtime } = useWorkbench();
+  const display = useDisplayText();
+  return useCallback(
+    (tab: TabState) => display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title),
+    [runtime, display],
+  );
 }

@@ -1,10 +1,5 @@
 import '@openatelier/ui/theme.css';
-import {
-  cardPixelSize,
-  type ResizeEdge,
-  type WorkbenchRuntime,
-  type WorldRect,
-} from '@openatelier/client-core';
+import { cardPixelSize, type ResizeEdge } from '@openatelier/client-core';
 import { MIN_CARD_SIZE, type CardId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -21,36 +16,12 @@ import {
   cardElement,
   cardRectOf,
   cardStateOf,
-  placeCard,
-  renderWorkbench,
   TEST_GRID,
 } from '../testing.tsx';
+import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
-const LEFT_CARD: WorldRect = { x: 12, y: 12, w: 300, h: 240 };
-const RIGHT_CARD: WorldRect = { x: 400, y: 12, w: 300, h: 240 };
 const MINIMUM = cardPixelSize(MIN_CARD_SIZE, { w: TEST_GRID.colPx, h: TEST_GRID.rowPx });
 const toast = page.getByRole('status');
-
-interface TwoCards {
-  readonly runtime: WorkbenchRuntime;
-  readonly left: CardId;
-  readonly right: CardId;
-}
-
-async function renderTwoCards(): Promise<TwoCards> {
-  const { runtime } = await renderWorkbench();
-  const left = await placeCard(runtime, LEFT_CARD);
-  const right = await placeCard(runtime, RIGHT_CARD);
-  return { runtime, left, right };
-}
-
-function headerOf(cardId: CardId): Element {
-  const header = cardElement(cardId).querySelector('[data-card-header]');
-  if (header === null) {
-    throw new Error(`卡 ${cardId} 没有标题栏`);
-  }
-  return header;
-}
 
 function handleOf(cardId: CardId, edge: ResizeEdge): Element {
   const handle = cardElement(cardId).querySelector(`[data-edge="${edge}"]`);

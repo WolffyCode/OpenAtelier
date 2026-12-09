@@ -1,10 +1,10 @@
 import type { CardState, WorldPoint, WorldRect } from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
-import { useDisplayText, useText } from '@openatelier/ui';
+import { useText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { CardActions } from '../card/card-actions.ts';
-import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
+import { useTabTitleText } from '../card/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,
@@ -14,7 +14,6 @@ import {
 } from '../canvas/canvas-environment.ts';
 import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
-import { useWorkbench } from '../workbench-context.ts';
 import { closestCardElement, placeCardElement } from './card-element.ts';
 import { beginControlGesture } from './control-gesture.ts';
 import { EdgePan } from './edge-pan.ts';
@@ -189,23 +188,19 @@ class CardMoveSession {
 
 /** 缩成小条时写什么：当前页签的标题；不止一个页签时写「等 N 个页签」。 */
 function useStripOf(): (card: CardState) => { label: string; hint: string } {
-  const { runtime } = useWorkbench();
-  const display = useDisplayText();
+  const titleOf = useTabTitleText();
   const text = useText(messages);
   return useCallback(
     (card: CardState) => {
       const tab = card.tabs.find((each) => each.id === card.activeTabId) ?? card.tabs[0];
-      const title =
-        tab === undefined
-          ? ''
-          : display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title);
+      const title = tab === undefined ? '' : titleOf(tab);
       const label =
         card.tabs.length > 1
           ? formatMessage(text.mergeStrip, { title, n: card.tabs.length })
           : title;
       return { label, hint: text.mergeHint };
     },
-    [runtime, display, text],
+    [titleOf, text],
   );
 }
 

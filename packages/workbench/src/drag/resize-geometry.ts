@@ -11,7 +11,7 @@ export interface EdgeBox {
 }
 
 /** 一块矩形的大小。 */
-export interface BoxSize {
+interface BoxSize {
   readonly width: number;
   readonly height: number;
 }
