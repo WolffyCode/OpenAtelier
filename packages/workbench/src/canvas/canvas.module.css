@@ -128,3 +128,33 @@
 .area[data-control-held='true'] [data-card-id] {
   cursor: grab;
 }
+
+/* 对齐参考线（需求 0192）：盖在卡片和联动线上面，不接鼠标；线和缝宽的字按屏幕像素画，缩放时不变粗变细 */
+.snapGuides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 45;
+  pointer-events: none;
+  overflow: visible;
+}
+/* 没线的时候不占一层：常驻的一整块盖在缩放着的世界层上面，WebKit 捏合时每帧多算一层，最长一帧从 37 毫秒变到 60～70 */
+.snapGuides:empty {
+  display: none;
+}
+.snapGuides line {
+  stroke: var(--oa-card-pink);
+  stroke-width: 1;
+}
+.snapGuides line[data-guide='gap'] {
+  stroke-width: 1.5;
+}
+.snapGuides text {
+  fill: var(--oa-card-pink);
+  font-family: var(--oa-font-mono);
+  font-size: var(--oa-text-xs);
+}
+.snapGuides text[data-guide-label='above'] {
+  text-anchor: middle;
+}
