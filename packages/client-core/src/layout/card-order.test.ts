@@ -1,23 +1,14 @@
 import { describe, expect, test } from 'vitest';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import type { CardState } from '../models/canvas-state.ts';
 import { cardsByRecentUse, cardsInPositionOrder } from './card-order.ts';
+import { cardIdSchema } from '../ids.ts';
+import { blankCardAt } from './testing.ts';
 
-function cardAt(name: string, x: number, y: number): CardState {
-  const tabId = tabIdSchema.parse(`tab_${name}`);
-  return {
-    id: cardIdSchema.parse(`card_${name}`),
-    rect: { x, y, w: 100, h: 100 },
-    z: 1,
-    tabs: [{ id: tabId, kind: 'blank' }],
-    activeTabId: tabId,
-  };
-}
+const SIZE = { w: 100, h: 100 };
 
-const left = cardAt('left', 0, 300);
-const leftAbove = cardAt('left-above', 30, 0);
-const middle = cardAt('middle', 400, 100);
-const right = cardAt('right', 900, 0);
+const left = blankCardAt('left', { x: 0, y: 300, ...SIZE });
+const leftAbove = blankCardAt('left-above', { x: 30, y: 0, ...SIZE });
+const middle = blankCardAt('middle', { x: 400, y: 100, ...SIZE });
+const right = blankCardAt('right', { x: 900, y: 0, ...SIZE });
 
 describe('卡的先后（需求 0186、0191）', () => {
   test('按位置：从左到右；左边差 40 像素以内的算同一列，同一列从上到下', () => {

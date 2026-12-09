@@ -1,6 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { cardIdSchema, tabIdSchema } from '../ids.ts';
-import type { CardState } from '../models/canvas-state.ts';
 import {
   cardIdsInView,
   cardIdsWanted,
@@ -12,23 +10,15 @@ import {
   settleDrawnCards,
   unmountLongParked,
 } from './culling.ts';
+import { blankCardAt } from './testing.ts';
 
-function cardAt(name: string, x: number, y: number): CardState {
-  const tabId = tabIdSchema.parse(`tab_${name}`);
-  return {
-    id: cardIdSchema.parse(`card_${name}`),
-    rect: { x, y, w: 100, h: 100 },
-    z: 1,
-    tabs: [{ id: tabId, kind: 'blank' }],
-    activeTabId: tabId,
-  };
-}
+const SIZE = { w: 100, h: 100 };
 
 const VIEWPORT = { x: 0, y: 0, w: 1000, h: 800 };
-const nearRight = cardAt('near-right', 1100, 100);
-const inside = cardAt('inside', 100, 100);
-const nearBelow = cardAt('near-below', 100, 900);
-const farAway = cardAt('far', 5000, -4000);
+const nearRight = blankCardAt('near-right', { x: 1100, y: 100, ...SIZE });
+const inside = blankCardAt('inside', { x: 100, y: 100, ...SIZE });
+const nearBelow = blankCardAt('near-below', { x: 100, y: 900, ...SIZE });
+const farAway = blankCardAt('far', { x: 5000, y: -4000, ...SIZE });
 const cards = [nearRight, inside, nearBelow, farAway];
 const [first, second, third] = [inside.id, nearRight.id, nearBelow.id];
 
