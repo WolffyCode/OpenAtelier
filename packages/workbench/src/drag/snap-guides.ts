@@ -1,0 +1,127 @@
+import {
+  canvasViewOf,
+  CARD_GAP,
+  rectsOverlap,
+  SNAP_SCREEN_PX,
+  snapRect,
+  type Camera,
+  type SnapEdge,
+  type SnapGuide,
+  type WorldRect,
+} from '@openatelier/client-core';
+import type { CardId } from '@openatelier/sdk';
+import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+// 画布区里画参考线的那一层（canvas-view.tsx 里放着，拖的时候这里直接往里画）
+const SNAP_GUIDES_SELECTOR = '[data-snap-guides]';
+const META_KEY = 'Meta';
+const HALF = 2;
+// 缝的标签离那一小段多远（屏幕像素）：横着的写在上面，竖着的写在右边
+const GAP_LABEL_OFFSET_PX = 6;
+
+function screenOf(camera: Camera, point: { readonly x: number; readonly y: number }) {
+  return { x: (point.x - camera.x) * camera.zoom, y: (point.y - camera.y) * camera.zoom };
+}
+
+function svgElement<Name extends keyof SVGElementTagNameMap>(
+  name: Name,
+  attributes: Readonly<Record<string, string>>,
+): SVGElementTagNameMap[Name] {
+  const element = document.createElementNS(SVG_NAMESPACE, name);
+  for (const [key, value] of Object.entries(attributes)) {
+    element.setAttribute(key, value);
+  }
+  return element;
+}
+
+/** 一条参考线画成什么：线，留缝的再在旁边标上缝宽。 */
+function guideElements(guide: SnapGuide, camera: Camera): SVGElement[] {
+  const from = screenOf(camera, guide.from);
+  const to = screenOf(camera, guide.to);
+  const line = svgElement('line', {
+    x1: String(from.x),
+    y1: String(from.y),
+    x2: String(to.x),
+    y2: String(to.y),
+    'data-guide': guide.kind,
+  });
+  if (guide.kind === 'align') {
+    return [line];
+  }
+  const isHorizontal = Math.abs(to.x - from.x) > Math.abs(to.y - from.y);
+  const middle = { x: (from.x + to.x) / HALF, y: (from.y + to.y) / HALF };
+  const label = svgElement('text', {
+    x: String(isHorizontal ? middle.x : middle.x + GAP_LABEL_OFFSET_PX),
+    y: String(isHorizontal ? middle.y - GAP_LABEL_OFFSET_PX : middle.y),
+    'data-guide-label': isHorizontal ? 'above' : 'beside',
+  });
+  label.textContent = String(CARD_GAP);
+  return [line, label];
+}
+
+/**
+ * 一次拖动（挪卡、改大小）的对齐参考线（需求 0192）：开拖时记下眼前这一屏里别的卡，拖动中算吸附、直接往参考线那一层画，
+ * 不读布局、不走 React。按住 ⌘ 不吸，松开又吸；拖动中按下、松开 ⌘ 马上生效（`onToggle` 让拖动按此刻的指针重算一次）。
+ */
+export class SnapSession {
+  private readonly environment: CanvasEnvironment;
+  private readonly targets: readonly WorldRect[];
+  private readonly layer: SVGSVGElement | null;
+  private readonly onToggle: () => void;
+  private isMetaHeld = false;
+  private readonly handleKey = (event: KeyboardEvent): void => {
+    if (event.key === META_KEY) {
+      this.isMetaHeld = event.type === 'keydown';
+      this.onToggle();
+    }
+  };
+
+  constructor(
+    environment: CanvasEnvironment,
+    options: { readonly except: CardId; readonly onToggle: () => void },
+  ) {
+    this.environment = environment;
+    this.onToggle = options.onToggle;
+    const { viewport } = canvasViewOf(environment.camera.get(), environment.areaSize);
+    this.targets = environment.canvas
+      .getState()
+      .cards.filter((card) => card.id !== options.except && rectsOverlap(card.rect, viewport))
+      .map((card) => card.rect);
+    this.layer =
+      environment.areaRef.current?.querySelector<SVGSVGElement>(SNAP_GUIDES_SELECTOR) ?? null;
+    window.addEventListener('keydown', this.handleKey, true);
+    window.addEventListener('keyup', this.handleKey, true);
+  }
+
+  /** 指针事件上带着的 ⌘：没收到按键事件（比如按着 ⌘ 才开拖）也认。 */
+  followModifiers(event: MouseEvent): void {
+    this.isMetaHeld = event.metaKey;
+  }
+
+  /**
+   * 吸附 `rect` 里跟着指针动的那几条边（`edges`）：返回要挪多少（世界像素），同时画出参考线；按着 ⌘ 时不吸、不画。
+   */
+  snap(rect: WorldRect, edges: ReadonlySet<SnapEdge>): { readonly x: number; readonly y: number } {
+    if (this.isMetaHeld) {
+      this.clear();
+      return { x: 0, y: 0 };
+    }
+    const camera = this.environment.camera.get();
+    const result = snapRect(rect, this.targets, { threshold: SNAP_SCREEN_PX / camera.zoom, edges });
+    this.layer?.replaceChildren(...result.guides.flatMap((guide) => guideElements(guide, camera)));
+    return result.offset;
+  }
+
+  /** 不画参考线（这一下没吸上、要合并了、拖完了）。 */
+  clear(): void {
+    this.layer?.replaceChildren();
+  }
+
+  /** 拖完：擦掉参考线，不再听 ⌘。 */
+  stop(): void {
+    this.clear();
+    window.removeEventListener('keydown', this.handleKey, true);
+    window.removeEventListener('keyup', this.handleKey, true);
+  }
+}

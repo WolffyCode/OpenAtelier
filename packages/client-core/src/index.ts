@@ -87,6 +87,13 @@ export {
 } from './layout/culling.ts';
 export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
 export {
+  MOVE_SNAP_EDGES,
+  SNAP_SCREEN_PX,
+  snapRect,
+  type SnapEdge,
+  type SnapGuide,
+} from './layout/snapping.ts';
+export {
   canvasListModel,
   type CanvasListHandle,
   type CanvasListState,
