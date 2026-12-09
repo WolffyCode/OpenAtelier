@@ -49,6 +49,17 @@ describe('解开叠住的（需求 0194）', () => {
     expect(moved.size).toBe(4);
     expect(hasAnyOverlap(finalRects(cards, moved))).toBe(false);
   });
+
+  test('没叠住的卡一律不动：叠住的那张挪开时就算正好挪到它身上也不行，要绕过它；挪完谁跟谁都不叠', () => {
+    const bottom = blankCardAt('bottom', { x: 0, y: 0, w: 400, h: 800 }, 1);
+    const top = blankCardAt('top', { x: 300, y: 100, w: 400, h: 300 }, 2);
+    // 离 top 原来的右边正好 12、不跟任何卡叠：top 往右挪最近，挪到 412 就会盖住它
+    const bystander = blankCardAt('bystander', { x: 712, y: 0, w: 300, h: 300 }, 3);
+    const cards = [bottom, top, bystander];
+    const moved = unstackedRects(cards);
+    expect([...moved.keys()]).toEqual([top.id]);
+    expect(hasAnyOverlap(finalRects(cards, moved))).toBe(false);
+  });
 });
 
 describe('排成一行（需求 0194）', () => {

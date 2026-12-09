@@ -22,15 +22,17 @@ function distanceMoved(from: WorldRect, to: WorldRect): number {
 }
 
 /**
- * 解开叠住的卡：按层序从下往上，跟下面已经摆好的卡叠住了的才挪，往右、下、左、上四个方向各找最近的空位
- * （跟谁都留 12 像素缝），挑挪得最少的；没叠住的不动。
+ * 解开叠住的卡：没叠住的卡一律不动，先摆上；叠住的按层序从下往上，跟已经摆好的卡叠住了的才挪，往右、下、左、上四个方向
+ * 各找最近的空位（跟谁都留 12 像素缝），挑挪得最少的。挪开时要绕过没叠住的卡，不会挪到它身上把它也连累了。
  */
 export function unstackedRects(cards: readonly CardState[]): Map<CardId, WorldRect> {
+  const stackedIds = new Set(stackedCardIds(cards));
   const moved = new Map<CardId, WorldRect>();
-  const placed: WorldRect[] = [];
-  for (const card of cards.toSorted((first, second) => first.z - second.z)) {
-    const isStacked = placed.some((rect) => rectsOverlap(card.rect, rect));
-    if (!isStacked) {
+  const placed = cards.filter((card) => !stackedIds.has(card.id)).map((card) => card.rect);
+  const stacked = cards.filter((card) => stackedIds.has(card.id));
+  for (const card of stacked.toSorted((first, second) => first.z - second.z)) {
+    const isStillStacked = placed.some((rect) => rectsOverlap(card.rect, rect));
+    if (!isStillStacked) {
       placed.push(card.rect);
       continue;
     }
