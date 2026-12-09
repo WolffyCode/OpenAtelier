@@ -25,6 +25,21 @@
   padding: 20px 20px 22px;
 }
 
+/* 对话不在了、又没有时间线：中间一句为什么、怎么办，不摆空对话的标题（需求 0136） */
+.missingHint {
+  flex: 1;
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  line-height: 1.6;
+  text-align: center;
+}
+
 .hero h1 {
   margin: 0;
   background: linear-gradient(

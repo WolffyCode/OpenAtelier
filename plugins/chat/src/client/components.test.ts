@@ -55,6 +55,27 @@ describe('agent对话框的页签', () => {
     expect(chat?.tab.isDirty(model.getState())).toBe(false);
   });
 
+  test('对话不在了、又没有标题：标题写「对话不在了」，不写「新对话」（需求 0136）', async () => {
+    const { model, conversations } = await startDraft();
+    conversations.push({ phase: 'missing', agent: null });
+    expect(chat?.tab.title(model.getState())).toEqual(chatMessages.ref('missingConversation'));
+  });
+
+  test('页签菜单的重命名、重新加载、归档只在对话建出来以后列：草稿、正在建、不在了都不列（需求 0136）', async () => {
+    const { model, conversations } = await startDraft();
+    const listedIds = () =>
+      (chat?.menus ?? [])
+        .filter((menu) => menu.when?.(model.getState()) ?? true)
+        .map((menu) => menu.id);
+    expect(listedIds()).toEqual([]);
+    conversations.push({ phase: 'creating' });
+    expect(listedIds()).toEqual([]);
+    conversations.push({ phase: 'live', agent: agentOf() });
+    expect(listedIds()).toEqual(['rename', 'reload', 'archive']);
+    conversations.push({ phase: 'missing', agent: null });
+    expect(listedIds()).toEqual([]);
+  });
+
   test('分叉出去的那种打开叫「分叉对话」；页签菜单里改名叫「重命名对话…」，跟外壳的「重命名页签…」分开（需求 0152）', () => {
     expect(chat?.opens?.[AGENT_SCENE]).toEqual({
       target: 'bound',
