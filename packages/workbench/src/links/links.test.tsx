@@ -33,6 +33,8 @@ import {
   placeCard,
   renderWorkbench,
 } from '../testing.tsx';
+import { TRAFFIC_BAND } from '../window-chrome/traffic-chip.ts';
+import { stubDesktopWindow } from '../window-chrome/window-chrome-testing.ts';
 
 const TEXT = 'openatelier.test/text';
 const WEB = 'openatelier.test/web';
@@ -663,6 +665,18 @@ describe('打开以后', () => {
     await expect.element(beacon).not.toBeInTheDocument();
     await userEvent.keyboard('{Meta>}{Backslash}{/Meta}');
     await expect.element(beacon).toBeVisible();
+  });
+
+  test('Mac 客户端有红绿灯时，朝上的胶囊停在红绿灯那一条下面（需求 0197）', async () => {
+    stubDesktopWindow();
+    const { runtime, linksTab } = await renderLinks();
+    const below = { x: 0, y: 3000, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: below });
+    await expect.poll(() => cameraOnScreen()).toEqual(below);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    await expect.element(beacon).toBeVisible();
+    expect(beacon.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(TRAFFIC_BAND);
   });
 
   test('落在不在前台的画布上：那边不出胶囊；切回那张画布、新卡不在眼前时才出（需求 0190）', async () => {

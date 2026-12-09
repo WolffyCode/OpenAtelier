@@ -112,7 +112,7 @@ class CardMoveSession {
     this.edgePan.stop();
   }
 
-  /** 松手的地方在不在画布区里：拖到外面（顶栏、窗口边上留的缝）松手不算落下，卡滑回原处。 */
+  /** 松手的地方在不在画布区里：拖到外面（窗口外面）松手不算落下，卡滑回原处。 */
   isOverArea(): boolean {
     return isInArea(this.context.environment, this.areaOrigin, this.client);
   }
