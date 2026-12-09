@@ -89,6 +89,38 @@ describe('浮岛交给 ui-store 的两个框（需求 0196）', () => {
   });
 });
 
+/** 元素的 z-index；元素不在时是 NaN。 */
+function zIndexOf(element: Element | null | undefined): number {
+  if (element === null || element === undefined) {
+    return Number.NaN;
+  }
+  return Number(getComputedStyle(element).zIndex);
+}
+
+describe('层级（需求 0196，跟设置部门约定的三段）', () => {
+  test('浮岛在整窗弹层之上、在确认框和提示之下', async () => {
+    const { runtime } = await renderWorkbench();
+    await runtime.canvasList.dispatch('createCanvas', { name: '设计', icon: 'code' });
+    await userEvent.click(page.getByRole('button', { name: '画布列表' }));
+    await userEvent.click(
+      page.getByRole('dialog', { name: '画布列表' }).getByRole('button', { name: '设计' }),
+      { button: 'right' },
+    );
+    await userEvent.click(page.getByRole('menuitem', { name: /^删除画布/ }));
+    await expect.element(page.getByText('删除了画布「设计」')).toBeVisible();
+    const islandLayer = document.querySelector('[data-island-edge]')?.parentElement;
+    const overlayLayer = toasts()?.parentElement;
+    const rootStyle = getComputedStyle(
+      document.querySelector('[data-island-edge]') ?? document.body,
+    );
+    expect(zIndexOf(islandLayer)).toBe(Number(rootStyle.getPropertyValue('--oa-z-island')));
+    expect(Number(rootStyle.getPropertyValue('--oa-z-overlay'))).toBeLessThan(
+      zIndexOf(islandLayer),
+    );
+    expect(zIndexOf(overlayLayer)).toBeGreaterThan(zIndexOf(islandLayer));
+  });
+});
+
 describe('底部提示让开浮岛（需求 0196，设计第 10.5 节第 15 条）', () => {
   test('浮岛停在下边正中时提示挪到上边正中；在右下角时提示照旧在底部', async () => {
     localStorage.setItem(PLACEMENT_KEY, JSON.stringify({ edge: 'bottom', ratio: 0.5 }));

@@ -8,8 +8,8 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  /* 菜单、确认框、提示要盖得住浮岛（需求 0196），层级变量定义在工作台根上 */
-  z-index: var(--oa-z-overlay);
+  /* 确认框、提示要盖得住浮岛（需求 0196），层级变量定义在工作台根上；菜单是 popover，本来就在最上 */
+  z-index: var(--oa-z-alert);
 }
 .layer > * {
   pointer-events: auto;
