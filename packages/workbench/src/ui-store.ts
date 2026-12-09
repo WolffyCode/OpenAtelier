@@ -3,7 +3,12 @@ import type { PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { DEFAULT_ISLAND_PLACEMENT, type IslandPlacement } from './island/island-geometry.ts';
+import {
+  DEFAULT_ISLAND_PLACEMENT,
+  type IslandEdge,
+  type IslandPlacement,
+} from './island/island-geometry.ts';
+import type { PlacePopover } from './island/place-from-island.ts';
 
 /** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */
 export type MenuEntry =
@@ -17,8 +22,12 @@ export interface MenuRequest {
   readonly entries: readonly MenuEntry[];
   /** 菜单对着的那个东西（页签、窄条的画布图标）：开着时描一圈线。 */
   readonly target?: HTMLElement | undefined;
-  /** 点一下开、再点一下关的按钮（标题栏的「⋯」）：在它上面按下不算点在菜单外面。 */
+  /** 点一下开、再点一下关的按钮（标题栏的「⋯」、浮岛上的缩放比例）：在它上面按下不算点在菜单外面。 */
   readonly opener?: HTMLElement | undefined;
+  /** 量好大小以后摆在哪（从浮岛弹出的菜单往画布里面弹，需求 0195）；不给就放在 `anchor` 上。 */
+  readonly place?: PlacePopover | undefined;
+  /** 从浮岛贴着的这条边长出来、关的时候缩回去（需求 0196）；不给就没有这段动画。 */
+  readonly growFromEdge?: IslandEdge | undefined;
 }
 
 /** 确认框里的一组列表（比如关有联动的卡时「它关联着」「被这些关联」），每行可以带一个颜色点。 */

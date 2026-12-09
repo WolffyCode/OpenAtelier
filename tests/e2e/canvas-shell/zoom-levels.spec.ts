@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { CARDS, WITHOUT_SCROLLING, WorkbenchPage, expectRectNear } from './workbench-page.ts';
+
+test.use({ locale: 'zh-CN' });
+
+const NOTE_RECT = { x: 100, y: 100, w: 400, h: 300 };
+
+test.describe('画布：缩放三档（需求 0189）', () => {
+  test('⌘- 一档一档往下跳到 10% 就停，⌘= 往上跳一档，⌘0 回 100%；按钮上的比例跟着变', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await workbench.placeCard(CARDS.note, NOTE_RECT);
+    const zoomOf = async (): Promise<number> => (await workbench.camera()).zoom;
+    for (const expected of [0.75, 0.5, 0.25, 0.1, 0.1]) {
+      await page.keyboard.press('Meta+Minus');
+      await expect.poll(zoomOf).toBeCloseTo(expected, 4);
+    }
+    await expect(page.locator('[data-zoom-level]')).toHaveText('10%');
+    await page.keyboard.press('Meta+Equal');
+    await expect.poll(zoomOf).toBeCloseTo(0.25, 4);
+    await page.keyboard.press('Meta+0');
+    await expect.poll(zoomOf).toBeCloseTo(1, 4);
+    await expect(page.locator('[data-zoom-level]')).toHaveText('100%');
+  });
+
+  test('点缩放比例出菜单：点「缩小」缩一档', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    await page.locator('[data-zoom-level]').click(WITHOUT_SCROLLING);
+    await page.getByRole('menuitem', { name: '缩小' }).click(WITHOUT_SCROLLING);
+    await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(0.75, 4);
+  });
+
+  test('缩略档（50%）：按住便签的内容拖是挪整张卡、不选字；双击卡飞回 100%', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
+    await workbench.setCamera({ x: 0, y: 0, zoom: 0.5 });
+    await expect(page.locator('[data-canvas-area]')).toHaveAttribute('data-zoom-tier', 'glance');
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    const from = await workbench.centerOf(textbox);
+    await workbench.drag(from, { x: from.x + 60, y: from.y + 40 });
+    await expect.poll(async () => (await workbench.rectOf(note.cardId)).x).not.toBe(NOTE_RECT.x);
+    // 屏幕上挪 60 × 40，缩到 50% 时世界里挪 120 × 80
+    expectRectNear(await workbench.rectOf(note.cardId), {
+      ...NOTE_RECT,
+      x: NOTE_RECT.x + 120,
+      y: NOTE_RECT.y + 80,
+    });
+    await expect(textbox).not.toBeFocused();
+
+    const center = await workbench.centerOf(workbench.card(note.cardId));
+    await workbench.mouse.dblclick(center.x, center.y);
+    await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(1, 4);
+    await expect(page.locator('[data-canvas-area]')).toHaveAttribute('data-zoom-tier', 'full');
+  });
+
+  test('摘要档（20%）：标题栏藏起来、盖上摘要面写页签名；放大回 60% 以上摘要面就没了', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
+    await workbench.setCamera({ x: 0, y: 0, zoom: 0.2 });
+    await expect(page.locator('[data-canvas-area]')).toHaveAttribute('data-zoom-tier', 'summary');
+    const summary = page.locator(`[data-card-summary="${note.cardId}"]`);
+    await expect(summary).toBeVisible();
+    await expect(summary).toContainText('便签');
+    await expect(workbench.header(note.cardId)).toBeHidden();
+
+    await workbench.setCamera({ x: 0, y: 0, zoom: 1 });
+    await expect(summary).toHaveCount(0);
+    await expect(workbench.header(note.cardId)).toBeVisible();
+  });
+});

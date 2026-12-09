@@ -52,7 +52,15 @@ interface Panel {
   readonly entries: readonly PopupMenuEntry[];
   readonly anchor: Point;
   readonly beside?: DOMRect | undefined;
+  /** 量好大小以后左上角放在哪；给了就不按 `anchor` 摆（根菜单才有）。 */
+  readonly place?: PlaceMenu | undefined;
 }
+
+/** 量好菜单多大以后，它的左上角放在哪。 */
+type PlaceMenu = (size: { readonly width: number; readonly height: number }) => {
+  readonly left: number;
+  readonly top: number;
+};
 
 const MENU_ROLE = 'menu';
 const ITEM_ROLE = 'menuitem';
@@ -77,6 +85,9 @@ function isSelectable(entry: PopupMenuEntry): entry is Item {
 
 /** 面板在窗口里的左上角：放在 anchor 上，超出窗口就往回挪；挨着别的面板、右边放不下时放到它左边。 */
 function placeOf(panel: Panel, menu: HTMLElement): { left: number; top: number } {
+  if (panel.place !== undefined) {
+    return { ...panel.place({ width: menu.offsetWidth, height: menu.offsetHeight }) };
+  }
   const maxLeft = window.innerWidth - menu.offsetWidth - EDGE_MARGIN;
   const maxTop = window.innerHeight - menu.offsetHeight - EDGE_MARGIN;
   const isFlipped = panel.beside !== undefined && panel.anchor.x > maxLeft;
@@ -392,6 +403,20 @@ function submenuOf(item: Item, element: HTMLElement): OpenSubmenu | undefined {
   return { item, panel: { label: item.label, entries: item.submenu, anchor, beside } };
 }
 
+/** 菜单第一次画出来、根菜单摆好以后调一次 `onOpened`（子菜单的布局效果先跑，到这里根菜单已经量好、摆好）。 */
+function useOnOpened(
+  layerRef: RefObject<HTMLDivElement | null>,
+  onOpened: ((menu: HTMLElement) => void) | undefined,
+): void {
+  const onOpenedRef = useRef(onOpened);
+  useLayoutEffect(() => {
+    const menu = layerRef.current?.querySelector<HTMLElement>(`[role="${MENU_ROLE}"]`);
+    if (menu !== null && menu !== undefined) {
+      onOpenedRef.current?.(menu);
+    }
+  }, [layerRef]);
+}
+
 /**
  * 弹出菜单，摆在 `anchor`（窗口里的位置）上、不超出窗口；比窗口还高时里面能滚。开着时拿着键盘焦点：↑↓ 选，→ 进子菜单、← 回上一级，
  * ↩ 确定，按一项的字母直接选，Esc 关一层；别的键都吞掉。在菜单外面按下鼠标也关。选了一项调 `onChoose`，
@@ -406,6 +431,10 @@ export function PopupMenu(props: {
   readonly opener?: HTMLElement | undefined;
   /** 菜单对着的那个东西（右键点的那一行、那个页签）：开着时描一圈线，选中不变（需求 0075）。 */
   readonly target?: HTMLElement | undefined;
+  /** 量好大小以后左上角放在哪（比如从外壳的浮岛往画布里面弹）；不给就放在 `anchor` 上、不超出窗口。 */
+  readonly place?: PlaceMenu | undefined;
+  /** 菜单第一次摆好时调一次，交出菜单那块元素（比如播一段弹出的动画）。 */
+  readonly onOpened?: ((menu: HTMLElement) => void) | undefined;
   readonly onChoose: (id: string) => void;
   readonly onClose: () => void;
 }): ReactNode {
@@ -415,7 +444,13 @@ export function PopupMenu(props: {
   useCloseOnOutsidePointer(layerRef, props.opener, onClose);
   useMarkTarget(props.target);
   useReturnFocus(layerRef);
-  const root: Panel = { label: props.label, entries: props.entries, anchor: props.anchor };
+  useOnOpened(layerRef, props.onOpened);
+  const root: Panel = {
+    label: props.label,
+    entries: props.entries,
+    anchor: props.anchor,
+    place: props.place,
+  };
   const panels = [root, ...submenus.map((each) => each.panel)];
   const actionsAt = (depth: number): PanelActions & { readonly canGoLeft: boolean } => {
     const openAt = (item: Item, element: HTMLElement): boolean => {

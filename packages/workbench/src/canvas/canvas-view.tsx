@@ -58,11 +58,16 @@ import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
 import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
+import { useZoomTierStore } from './zoom-tier.ts';
 
 const REGION_ROLE = 'region';
 const ALERT_ROLE = 'alert';
 
-function layoutOf(card: CardState, state: CanvasState, environment: CanvasEnvironment): CardLayout {
+function layoutOf(
+  card: CardState,
+  state: CanvasState,
+  environment: CanvasEnvironment,
+): Omit<CardLayout, 'isParked'> {
   const isMaximized = state.maximizedCardId === card.id;
   const isSomethingMaximized = state.maximizedCardId !== null;
   return {
@@ -101,7 +106,7 @@ function useKeptCardIds(state: CanvasState): ReadonlySet<CardId> {
 }
 
 /**
- * 世界层：卡片按世界坐标摆在里面，整层跟着镜头平移缩放（需求 0186）。只画眼前的卡（0023 的二维版）；
+ * 世界层：卡片按世界坐标摆在里面，整层跟着镜头平移缩放（需求 0186）。只挂眼前的卡，离开的先藏着（0023 的二维版，0193）；
  * 镜头怎么写到 transform 上见 {@link useWorldTransform}。
  */
 function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
@@ -123,9 +128,16 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
   return (
     <div ref={worldRef} className={styles.world} data-canvas-world>
       {state.cards
-        .filter((card) => drawn.has(card.id))
+        .filter((card) => drawn.shown.has(card.id) || drawn.parked.has(card.id))
         .map((card) => (
-          <CardFrame key={card.id} card={card} layout={layoutOf(card, state, environment)} />
+          <CardFrame
+            key={card.id}
+            card={card}
+            layout={{
+              ...layoutOf(card, state, environment),
+              isParked: drawn.parked.has(card.id),
+            }}
+          />
         ))}
       <NewCardPreview />
     </div>
@@ -250,6 +262,7 @@ function useCanvasEnvironmentValue(
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
   const islandEdge = useUi((ui) => ui.islandPlacement.edge);
   const viewInsetTop = useHasWindowControls() ? TRAFFIC_BAND : 0;
+  const zoomTier = useZoomTierStore(camera, areaRef);
   return useMemo(() => {
     const islandInsets = islandBandInsets(islandEdge);
     const insets = { ...islandInsets, top: Math.max(islandInsets.top, viewInsetTop) };
@@ -261,9 +274,10 @@ function useCanvasEnvironmentValue(
       areaRef,
       camera,
       maximizedBox: maximizedBoxOf(areaSize, insets),
+      zoomTier,
       viewInsetTop,
     };
-  }, [canvasId, canvas, areaSize, areaRef, camera, islandEdge, viewInsetTop]);
+  }, [canvasId, canvas, areaSize, areaRef, camera, islandEdge, zoomTier, viewInsetTop]);
 }
 
 /**
@@ -293,7 +307,7 @@ export function CanvasView(props: {
       <DragStoreContext value={dragStore}>
         <LinkStoreContext value={linkStore}>
           <CanvasArea className={props.areaClassName} state={state} />
-          <CanvasIslandControls state={state} camera={environment.camera} />
+          <CanvasIslandControls state={state} />
         </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>

@@ -1,6 +1,7 @@
 import {
   worldPointAt,
   type AreaSize,
+  type Camera,
   type CanvasHandle,
   type CellSize,
   type WorldPoint,
@@ -11,8 +12,9 @@ import { createContext, useContext, type RefObject } from 'react';
 import type { MaximizedBox } from '../card/maximize-motion.ts';
 import type { AreaBox } from '../links/link-geometry.ts';
 import type { CameraStore } from './camera-store.ts';
+import type { ZoomTierStore } from './zoom-tier.ts';
 
-/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头。 */
+/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头、缩放的档。 */
 export interface CanvasEnvironment {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
@@ -25,6 +27,8 @@ export interface CanvasEnvironment {
   readonly camera: CameraStore;
   /** 放大的卡铺满的那一块：画布区让开浮岛那一条、红绿灯那一条以后剩下的（需求 0195、0197）。 */
   readonly maximizedBox: MaximizedBox;
+  /** 此刻在缩放的哪一档（需求 0189）。 */
+  readonly zoomTier: ZoomTierStore;
   /**
    * 画布区顶上被红绿灯那块占掉多高（需求 0197）：Mac 客户端不全屏时是 56，别处是 0。画布的「一屏」（格子大小、新卡在眼前
    * 找空位）从它下面算；镜头飞过去对准一张卡时，卡的标题栏也该停在它下面。
@@ -35,6 +39,20 @@ export interface CanvasEnvironment {
 /** 画布的「一屏」：画布区去掉顶上红绿灯那一条（需求 0197）。格子大小、新卡在眼前找空位都按它算。 */
 export function viewAreaOf(area: AreaSize, insetTop: number): AreaSize {
   return { width: area.width, height: Math.max(area.height - insetTop, 0) };
+}
+
+/** 「一屏」左上角那里的镜头：画布区的镜头往下挪过红绿灯那一条（需求 0197）。 */
+export function viewCameraOf(camera: Camera, insetTop: number): Camera {
+  return { ...camera, y: camera.y + insetTop / camera.zoom };
+}
+
+/** 「一屏」的镜头和大小（需求 0197）：报给运行时（新卡找空位）、镜头跟过去对准一张卡都按它算。 */
+export function screenViewOf(
+  camera: Camera,
+  area: AreaSize,
+  insetTop: number,
+): { readonly camera: Camera; readonly area: AreaSize } {
+  return { camera: viewCameraOf(camera, insetTop), area: viewAreaOf(area, insetTop) };
 }
 
 /** 当前画布的环境。 */

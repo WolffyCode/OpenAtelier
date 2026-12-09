@@ -1,8 +1,8 @@
 .editor {
   -webkit-app-region: no-drag;
   position: fixed;
-  z-index: var(--oa-z-overlay);
-  /* 画在浮岛那一层里（需求 0196），那一层自己不接指针 */
+  /* 从浮岛弹出来，算浮岛的一部分（需求 0196）；画在浮岛那一层里，那一层自己不接指针 */
+  z-index: var(--oa-z-island);
   pointer-events: auto;
   width: 300px;
   margin: 0;

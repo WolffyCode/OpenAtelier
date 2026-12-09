@@ -3,7 +3,8 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNod
 import { messages } from '../messages.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
 import type { IslandEdge } from '../island/island-geometry.ts';
-import { usePlacedFromIsland, type PlacePopover } from '../island/use-island-popover.ts';
+import type { PlacePopover } from '../island/place-from-island.ts';
+import { usePlacedFromIsland } from '../island/use-island-popover.ts';
 import type { CanvasLook } from './canvas-actions.ts';
 import styles from './canvas-editor.module.css';
 import { CANVAS_ICONS } from './canvas-icons.ts';

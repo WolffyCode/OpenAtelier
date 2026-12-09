@@ -23,6 +23,14 @@ test.describe('浮岛的画布列表和多张画布（需求 0196）', () => {
     await expect(workbench.settingsGear).toHaveAttribute('aria-current', 'true');
     await workbench.island.getByRole('button', { name: '回到「主页」' }).click(WITHOUT_SCROLLING);
     await expect(workbench.canvasArea).toBeVisible();
+    await expect(page.getByRole('region', { name: '设置' })).toHaveCount(0);
+    // 图标栏没了以后设置只能从齿轮和 ⌘, 进出：齿轮再点一次也关上、回到画布
+    await workbench.settingsGear.click(WITHOUT_SCROLLING);
+    await expect(page.getByRole('region', { name: '设置' })).toBeVisible();
+    await workbench.settingsGear.click(WITHOUT_SCROLLING);
+    await expect(page.getByRole('region', { name: '设置' })).toHaveCount(0);
+    await expect(workbench.canvasArea).toBeVisible();
+    await expect(workbench.settingsGear).not.toHaveAttribute('aria-current', 'true');
   });
 
   test('从列表切画布、上下拖排顺序；两张画布各有各的卡和镜头', async ({ page }) => {

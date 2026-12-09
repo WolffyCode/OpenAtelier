@@ -8,11 +8,8 @@ import {
 import { Icon, useModelState, useText } from '@openatelier/ui';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import type { IslandEdge } from '../island/island-geometry.ts';
-import {
-  usePlacedFromIsland,
-  useShrinkIntoIsland,
-  type PlacePopover,
-} from '../island/use-island-popover.ts';
+import type { PlacePopover } from '../island/place-from-island.ts';
+import { usePlacedFromIsland, useShrinkIntoIsland } from '../island/use-island-popover.ts';
 import { messages } from '../messages.ts';
 import { CANVAS_SWITCH_SHORTCUTS } from '../shortcuts/canvas-switch.ts';
 import { useShortcutLabeler } from '../shortcuts/shell-bindings.ts';
