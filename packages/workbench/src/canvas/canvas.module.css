@@ -139,6 +139,10 @@
   pointer-events: none;
   overflow: visible;
 }
+/* 没线的时候不占一层：常驻的一整块盖在缩放着的世界层上面，WebKit 捏合时每帧多算一层，最长一帧从 37 毫秒变到 60～70 */
+.snapGuides:empty {
+  display: none;
+}
 .snapGuides line {
   stroke: var(--oa-card-pink);
   stroke-width: 1;
