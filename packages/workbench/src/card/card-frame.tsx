@@ -47,6 +47,7 @@ const CARD_ROLE = 'group';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
 const RESIZE_HANDLE = '[data-edge]';
+const CLOSE_CARD_BUTTON = '[data-close-card]';
 // 整理时卡滑到新位置（设计第 3.6 节）
 const SLIDE_TRANSITION = `transform ${String(SLIDE_MS)}ms var(--oa-ease)`;
 
@@ -248,12 +249,18 @@ function useFrameGestures(
   const environment = useCanvasEnvironment();
   const startMove = useCardMove(card, actions);
   const openTabMenu = useTabMenu(card, layout.isMaximized);
+  const focusCard = useUi((state) => state.focusCard);
   // 档在事件里现读：换档不让卡框重画（canvas/zoom-tier.ts）
   const isZoomedOut = (): boolean => !layout.isMaximized && environment.zoomTier.get() !== 'full';
   return {
     onPointerDownCapture: (event) => {
-      // 点卡里任何地方就选中它、排到最上面（需求 0186）
-      actions.select(card.id);
+      // 点卡里任何地方就选中它、排到最上面（需求 0186）；按在「关闭这张卡」上只选中、不置顶：反正要关，置顶是白写一次，
+      // 而且按下、松开隔没隔一帧决定置顶和关卡是一个事务还是两个
+      if (isOnControl(event.target, CLOSE_CARD_BUTTON)) {
+        focusCard(card.id);
+      } else {
+        actions.select(card.id);
+      }
       if (event.button !== PRIMARY_BUTTON || !layout.isMovable) {
         return;
       }

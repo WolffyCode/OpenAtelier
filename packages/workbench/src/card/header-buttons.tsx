@@ -91,6 +91,7 @@ export function CardHeaderButtons(props: {
       <IconButton
         icon={ICON_CLOSE}
         label={text.closeCard}
+        data-close-card
         onClick={() => actions.closeCard(card)}
       />
     </>

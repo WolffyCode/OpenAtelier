@@ -211,6 +211,18 @@ describe('关闭卡片', () => {
     expect(confirmDialog.elements()).toHaveLength(0);
   });
 
+  test('按在下面那张卡的「关闭这张卡」上：只选中、不置顶（不白写一次），点完照样关掉', async () => {
+    const { runtime, note, counter } = await renderTwoCards();
+    expect(cardStateOf(runtime, note).z).toBeLessThan(cardStateOf(runtime, counter).z);
+    const zBefore = cardStateOf(runtime, note).z;
+    const close = cardLocator(note).getByRole('button', { name: '关闭这张卡' }).element();
+    close.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    await expect.poll(() => cardElement(note).getAttribute('data-focused')).toBe('true');
+    expect(cardStateOf(runtime, note).z).toBe(zBefore);
+    await userEvent.click(cardLocator(note).getByRole('button', { name: '关闭这张卡' }));
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
+  });
+
   test('卡里有页签有未保存的改动时先确认，确认框里列出这些页签', async () => {
     const { runtime, note } = await renderTwoCards();
     await userEvent.fill(cardLocator(note).getByRole('textbox'), '会议记录');
