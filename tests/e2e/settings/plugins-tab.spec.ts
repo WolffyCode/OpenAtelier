@@ -23,7 +23,7 @@ import { openConnectedSettings, SettingsUnderTest } from './settings-page.ts';
 test.use({ locale: 'zh-CN' });
 
 const OPEN_SETTINGS_KEY = 'Meta+,';
-const NOTE_RECT = { col: 0, row: 0, w: 10, h: 8 };
+const NOTE_RECT = { x: 0, y: 0, w: 388, h: 308 };
 const LIST_MIN_WIDTH = 380;
 // 版本号里 + 后面的提交号是 8 位十六进制
 const COMMIT_PATTERN = /[0-9a-f]{8}/;

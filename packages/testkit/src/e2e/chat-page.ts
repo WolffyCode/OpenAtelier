@@ -6,9 +6,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { createCard, WITHOUT_SCROLLING, type CardSize, type CreatedCard } from './page.ts';
 
 const CHAT = 'openatelier.chat/chat';
-const CHAT_SIZE: CardSize = { w: 14, h: 18 };
+const CHAT_SIZE: CardSize = { w: 14, h: 16 };
 
-/** 在画布左上角开一张 agent对话框，打开 `conversation` 这个对话；不给 `size` 是 14 列 × 18 行。 */
+/** 在眼前开一张 agent对话框，打开 `conversation` 这个对话；不给 `size` 是 14 列 × 16 行（一屏高）。 */
 export function openChat(
   page: Page,
   conversation: ConversationKey,

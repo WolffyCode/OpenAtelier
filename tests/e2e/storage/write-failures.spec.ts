@@ -8,8 +8,8 @@ test.use({ locale: 'zh-CN' });
 const ALWAYS = 1000;
 const RETRY_ERROR = '改动没能写进存储，稍后重试';
 const SAVE_FAILED = '改动没能保存，请刷新页面';
-const MIDDLE_RECT = { col: 8, row: 0, w: 8, h: 6 };
-const RIGHT_RECT = { col: 16, row: 0, w: 8, h: 6 };
+const MIDDLE_RECT = { x: 320, y: 0, w: 308, h: 228 };
+const RIGHT_RECT = { x: 640, y: 0, w: 308, h: 228 };
 // 失败三次才提示，第四次重试要等 0.25 + 1 + 4 秒左右，机器忙时再慢一些
 const RECOVERY_TIMEOUT_MS = 15_000;
 
@@ -17,7 +17,7 @@ const RECOVERY_TIMEOUT_MS = 15_000;
 async function openWithCounter(page: Page) {
   const storage = new StoragePage(page);
   await storage.open();
-  const counter = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+  const counter = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
   await storage.settle();
   return { storage, counter };
 }
@@ -95,18 +95,25 @@ test.describe('写失败', () => {
     await storage.open();
     const { activeCanvasId } = await storage.canvasList();
     const canvasId = activeCanvasId ?? '';
-    const left = await storage.placeCard(CARDS.counter, { col: 0, row: 0, w: 8, h: 6 });
+    const left = await storage.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
     const middle = await storage.placeCard(CARDS.note, MIDDLE_RECT);
     const right = await storage.placeCard(CARDS.counter, RIGHT_RECT);
     await storage.settle();
     const before = await storage.dump();
 
     await storage.failWrites('failed', ALWAYS);
-    // 把左边那张拉宽：中间、右边两张一起被挤开，一次改三张卡的位置；再改计数器的内容
-    await storage.dispatchCanvas('resizeCard', {
+    // 挪三张卡的位置，再改计数器的内容
+    await storage.dispatchCanvas('moveCard', {
       cardId: left.cardId,
-      rect: { col: 0, row: 0, w: 12, h: 6 },
+      rect: { x: 0, y: 0, w: 468, h: 228 },
     });
+    for (const card of [middle, right]) {
+      const rect = await storage.rectOf(card.cardId);
+      await storage.dispatchCanvas('moveCard', {
+        cardId: card.cardId,
+        rect: { ...rect, y: rect.y + 240 },
+      });
+    }
     await storage.dispatchTab(left.tabId, 'increment', {});
     await storage.dispatchTab(left.tabId, 'increment', {});
     await storage.expectStatus({ mode: 'editing', problem: 'failed' });

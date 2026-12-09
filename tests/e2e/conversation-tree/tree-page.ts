@@ -5,7 +5,7 @@ import { agentIdSchema, agentsContract, workspaceIdSchema, type Agent } from '@o
 import { startHeadlessClient } from '@openatelier/testkit/headless';
 import { fakeAgent, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { WorkbenchPage, type GridRect } from '../canvas-shell/workbench-page.ts';
+import { WorkbenchPage, type WorldRect } from '../canvas-shell/workbench-page.ts';
 
 // agent对话树的卡片类型
 const TREE_CARD = 'openatelier.agent-tree/tree';
@@ -95,7 +95,7 @@ export class TreePage extends WorkbenchPage {
   }
 
   /** 新建一棵 agent对话树：给了 `rect` 就正好摆在那一块，没给按新卡的规则找地方。 */
-  async openTree(rect?: GridRect): Promise<TreeCard> {
+  async openTree(rect?: WorldRect): Promise<TreeCard> {
     const { cardId, tabId } =
       rect === undefined ? await this.createCard(TREE_CARD) : await this.placeCard(TREE_CARD, rect);
     const card = this.card(cardId);

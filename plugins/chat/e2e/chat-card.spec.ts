@@ -35,8 +35,8 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const TREE = 'openatelier.agent-tree/tree';
-const TREE_SIZE = { w: 6, h: 18 };
-const BLANK_SIZE = { w: 14, h: 18 };
+const TREE_SIZE = { w: 6, h: 16 };
+const BLANK_SIZE = { w: 14, h: 16 };
 // agent对话框页签此刻显示哪个对话、自己记下了什么（需求 0127、0136）
 const savedConversationSchema = z.object({
   hostId: hostIdSchema,

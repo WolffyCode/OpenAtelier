@@ -4,7 +4,7 @@ import {
   WITHOUT_SCROLLING,
   WorkbenchPage,
   type CreatedCard,
-  type GridRect,
+  type WorldRect,
 } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -16,13 +16,14 @@ const KIND = {
   web: 'alice.test-cards/web',
   video: 'alice.test-cards/video',
 } as const;
-const LINKS_RECT: GridRect = { col: 0, row: 0, w: 6, h: 9 };
-const SECOND_LINKS_RECT: GridRect = { col: 7, row: 0, w: 6, h: 9 };
-const NOTE_RECT: GridRect = { col: 20, row: 0, w: 8, h: 8 };
+const LINKS_RECT: WorldRect = { x: 0, y: 0, w: 228, h: 348 };
+const SECOND_LINKS_RECT: WorldRect = { x: 280, y: 0, w: 228, h: 348 };
+const NOTE_RECT: WorldRect = { x: 800, y: 0, w: 308, h: 308 };
 const LINKS_BUTTON = '联动';
 const CLOSE_CARD = '关闭这张卡';
 const CLOSE_ANYWAY = '仍然关掉';
-const FAR_RIGHT_COL = 60;
+// 离眼前远得画布不画它（视口外扩 1/4 屏以外）
+const FAR_RIGHT_X = 4000;
 const SHORT_WINDOW = { width: 1280, height: 480 };
 const WINDOW_MARGIN = 8;
 // 画布区里两张卡中间的空白处
@@ -113,8 +114,11 @@ test.describe('页签跳转规则', () => {
     const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
     await expect(page.locator('[class*="_cardFlash_"]')).toHaveCount(1);
     const rect = await workbench.rectOf(companion);
-    expect(rect).toMatchObject({ w: 8, h: 7 });
-    expect(rect.col + rect.w).toBeLessThanOrEqual(32);
+    const size = await workbench.pixelSizeOf({ w: 8, h: 7 });
+    expect(rect.w).toBeCloseTo(size.w, 0);
+    expect(rect.h).toBeCloseTo(size.h, 0);
+    // 新开的卡在眼前这一屏里
+    expect(rect.x + rect.w).toBeLessThanOrEqual((await workbench.areaBox()).width);
 
     await clickLink(workbench, links.cardId, 'openatelier.dev');
     await expect
@@ -411,7 +415,7 @@ test.describe('页签跳转规则', () => {
     await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
     const first = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
 
-    await workbench.dispatchCanvas('closeCard', { cardId: first, viewCol: 0 });
+    await workbench.dispatchCanvas('closeCard', { cardId: first });
     await clickLink(workbench, links.cardId, 'README.md');
     // 卡一关开到的卡马上就没了（undefined），要等到新开一张、重新固定住
     const isRepinned = async (): Promise<boolean> => {
@@ -425,7 +429,6 @@ test.describe('页签跳转规则', () => {
     await workbench.dispatchCanvas('mergeCards', {
       sourceCardId: second,
       targetCardId: note.cardId,
-      viewCol: 0,
     });
     await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBe(note.cardId);
     await clickLink(workbench, links.cardId, 'openatelier.dev');
@@ -437,7 +440,6 @@ test.describe('页签跳转规则', () => {
     await workbench.dispatchCanvas('moveTab', {
       tabId: links.tabId,
       to: { kind: 'card', cardId: note.cardId },
-      viewCol: 0,
     });
     // 再打开时不开进它自己这张：新开一张，整组改指向新卡，不提示（需求 0150）
     await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.text, title: 'design.md' });
@@ -531,20 +533,20 @@ test.describe('页签跳转规则', () => {
     await expect(hint).toHaveCount(0);
   });
 
-  test('目标卡在视口外时画布滚过去；有卡临时放大着、目标是别的卡时先还原放大', async ({ page }) => {
+  test('目标卡在视口外时镜头挪过去；有卡临时放大着、目标是别的卡时先还原放大', async ({ page }) => {
     const workbench = await openWorkbench(page);
     const links = await placeLinks(workbench);
     await clickLink(workbench, links.cardId, 'README.md');
     await expect.poll(() => targetCardOf(workbench, links.tabId, KIND.text)).toBeDefined();
     const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
-    const far = { col: FAR_RIGHT_COL, row: 0, w: 8, h: 7 };
+    const far = { x: FAR_RIGHT_X, y: 0, w: 308, h: 268 };
     await workbench.dispatchCanvas('moveCard', { cardId: companion, rect: far });
     // 挪到这么远，画布就不画它了（需求 0023）：按模型看它到了没有
     await expect.poll(() => workbench.rectOf(companion)).toEqual(far);
     await expect(workbench.card(companion)).toHaveCount(0);
-    expect(await workbench.settledScrollLeft()).toBe(0);
+    expect((await workbench.camera()).x).toBe(0);
     await clickLink(workbench, links.cardId, 'openatelier.dev');
-    await expect.poll(() => workbench.settledScrollLeft()).toBeGreaterThan(0);
+    await expect.poll(async () => (await workbench.camera()).x).toBeGreaterThan(0);
     await expect(workbench.card(companion)).toBeInViewport();
 
     await workbench.dispatchCanvas('maximizeCard', { cardId: companion });

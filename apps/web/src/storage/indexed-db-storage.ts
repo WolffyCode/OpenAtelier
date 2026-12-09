@@ -2,7 +2,6 @@ import {
   changeOf,
   epochOf,
   META_KEY,
-  migrateRecords,
   parseStashedWrites,
   StorageWriteError,
   STORE_NAMES,
@@ -10,7 +9,6 @@ import {
   type StorageChange,
   type StorageFailureKind,
   type StorageOpening,
-  type StorageSchema,
   type StorageUpdate,
   type StoredSnapshot,
   type WorkbenchStorage,
@@ -20,7 +18,6 @@ import {
   ALL_STORES,
   applyBatch,
   createStores,
-  openAtCurrentVersion,
   readSnapshot,
   requestResult,
   transactionDone,
@@ -30,12 +27,13 @@ import {
 export interface IndexedDbOptions {
   /** 数据库名；测试时每个用例用自己的名字。 */
   readonly name: string;
-  readonly schema: StorageSchema;
+  /** 程序要的结构版本（client-core 的 `WORKBENCH_STORAGE_VERSION`）；库的版本跟它不一样就整个删掉重建。 */
+  readonly version: number;
   /** 别的页面写完的广播走哪个频道；默认跟数据库同名。 */
   readonly channelName?: string;
   /** 暂存没写进去的改动用 `sessionStorage` 的哪个键；默认是数据库名加后缀。 */
   readonly stashKey?: string;
-  /** 升级被别的打开着的页面挡住时调。 */
+  /** 删库被别的打开着的页面挡住时调。 */
   readonly onBlocked?: () => void;
 }
 
@@ -73,75 +71,41 @@ function isStorageChange(value: unknown): value is StorageChange {
   return hasCanvasIds && 'isMetaChanged' in value && typeof value.isMetaChanged === 'boolean';
 }
 
-/** 打开数据库的那一步出了什么事。 */
-type OpenFailure = 'blocked' | 'version-too-high' | 'upgrade-failed';
+// 库不存在：不带版本号打开时读到的版本
+const NO_DATABASE = 0;
 
-class OpenError extends Error {
-  readonly failure: OpenFailure;
-
-  constructor(failure: OpenFailure, options?: ErrorOptions) {
-    super(`数据库打不开：${failure}`, options);
-    this.failure = failure;
-  }
-}
-
-// 升级事务里按顺序跑记录迁移：读出三张表，交给纯函数，清空后写回去
-async function migrateInUpgrade(
-  transaction: IDBTransaction,
-  fromVersion: number,
-  schema: StorageSchema,
-): Promise<void> {
-  const snapshot = await readSnapshot(transaction);
-  const migrated = migrateRecords(
-    {
-      meta: snapshot.meta,
-      canvases: snapshot.canvases.map((entry) => entry.value),
-      tabStates: snapshot.tabStates.map((entry) => entry.value),
-    },
-    fromVersion,
-    schema,
-  );
-  const meta = transaction.objectStore(STORE_NAMES.meta);
-  const canvases = transaction.objectStore(STORE_NAMES.canvases);
-  const tabStates = transaction.objectStore(STORE_NAMES.tabStates);
-  [meta, canvases, tabStates].forEach((store) => store.clear());
-  if (migrated.meta !== undefined) {
-    meta.put(migrated.meta, META_KEY);
-  }
-  migrated.canvases.forEach((record) => canvases.put(record));
-  migrated.tabStates.forEach((record) => tabStates.put(record));
-}
-
-function openDatabase(
-  name: string,
-  options: Pick<IndexedDbOptions, 'schema' | 'onBlocked'>,
-): Promise<IDBDatabase> {
-  const { schema } = options;
+// 删库、新建都走到这里时库都是空的（不存在或者刚删掉），所以升级只有新建表这一种
+function openDatabase(name: string, version: number): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, schema.version);
-    request.addEventListener('blocked', () => options.onBlocked?.());
-    request.addEventListener('upgradeneeded', (event) => {
-      const transaction = request.transaction;
-      if (transaction === null) {
-        return;
-      }
-      if (event.oldVersion === 0) {
-        createStores(request.result);
-        return;
-      }
-      migrateInUpgrade(transaction, event.oldVersion, schema).catch((error: unknown) => {
-        transaction.abort();
-        reject(new OpenError('upgrade-failed', { cause: error }));
-      });
-    });
+    const request = indexedDB.open(name, version);
+    request.addEventListener('upgradeneeded', () => createStores(request.result));
     request.addEventListener('success', () => resolve(request.result));
-    request.addEventListener('error', () => {
-      const isTooHigh = request.error?.name === 'VersionError';
-      reject(
-        new OpenError(isTooHigh ? 'version-too-high' : 'upgrade-failed', { cause: request.error }),
-      );
-    });
+    request.addEventListener('error', () => reject(request.error));
   });
+}
+
+function deleteDatabase(name: string, onBlocked: () => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.addEventListener('blocked', onBlocked);
+    request.addEventListener('success', () => resolve());
+    request.addEventListener('error', () => reject(request.error));
+  });
+}
+
+/** 删掉版本对不上的库；被别的打开着的页面挡住时返回 `blocked`，删除请求留着排队，那边关了就删掉。 */
+async function discardDatabase(options: IndexedDbOptions): Promise<'deleted' | 'blocked'> {
+  const blocked = Promise.withResolvers<'blocked'>();
+  const deleted = deleteDatabase(options.name, () => {
+    options.onBlocked?.();
+    blocked.resolve('blocked');
+  });
+  const first = await Promise.race([deleted.then(() => 'deleted' as const), blocked.promise]);
+  if (first === 'blocked') {
+    // 挡住的删除以后照样会删掉，这边不再等它；失败了也没关系，用户刷新后再来一遍
+    void deleted.catch(() => undefined);
+  }
+  return first;
 }
 
 // 不带版本号打开读出现在的版本；数据库还不存在时中止建库，当作第 0 版
@@ -158,14 +122,14 @@ function currentVersion(name: string): Promise<number> {
       request.result.close();
       resolve(version);
     });
-    request.addEventListener('error', () => (isNew ? resolve(0) : reject(request.error)));
+    request.addEventListener('error', () => (isNew ? resolve(NO_DATABASE) : reject(request.error)));
   });
 }
 
 /**
- * 打开工作台的 IndexedDB：先不带版本号读出现在的版本。跟程序要的一样就正常打开；比程序要的旧，带新版本号
- * 重新打开，在升级事务里按顺序迁移；比程序要的新，只读打开。升级被别的页面挡住、迁移失败、浏览器不让用
- * IndexedDB，都在返回值里说明。
+ * 打开工作台的 IndexedDB：先不带版本号读出现在的版本。跟程序要的一样就正常打开；不一样（更旧、更新都算），
+ * 存储不做兼容，整个库删掉、新建一个空的（主人 2026-12-09 定）。删库被别的页面挡住、浏览器不让用 IndexedDB，
+ * 都在返回值里说明。
  */
 export async function openIndexedDbStorage(options: IndexedDbOptions): Promise<StorageOpening> {
   if (typeof indexedDB === 'undefined') {
@@ -173,46 +137,15 @@ export async function openIndexedDbStorage(options: IndexedDbOptions): Promise<S
   }
   try {
     const version = await currentVersion(options.name);
-    if (version > options.schema.version) {
-      return {
-        status: 'newer',
-        storage: new IndexedDbStorage(await openAtCurrentVersion(options.name), options),
-      };
-    }
-    const blocked = Promise.withResolvers<'blocked'>();
-    const opened = openDatabase(options.name, {
-      schema: options.schema,
-      onBlocked: () => {
-        options.onBlocked?.();
-        blocked.resolve('blocked');
-      },
-    });
-    const first = await Promise.race([opened, blocked.promise]);
-    if (first === 'blocked') {
-      // 挡住的升级请求还在排队；以后打开了也不用它，直接关掉，用户刷新后再开
-      void opened.then(
-        (database) => database.close(),
-        () => undefined,
-      );
+    const isMismatched = version !== NO_DATABASE && version !== options.version;
+    if (isMismatched && (await discardDatabase(options)) === 'blocked') {
       return { status: 'blocked' };
     }
-    return { status: 'ready', storage: new IndexedDbStorage(first, options) };
+    const database = await openDatabase(options.name, options.version);
+    return { status: 'ready', storage: new IndexedDbStorage(database, options) };
   } catch (error) {
-    return openingOfError(error, options);
+    return { status: 'unavailable', error };
   }
-}
-
-async function openingOfError(error: unknown, options: IndexedDbOptions): Promise<StorageOpening> {
-  if (error instanceof OpenError && error.failure === 'version-too-high') {
-    return {
-      status: 'newer',
-      storage: new IndexedDbStorage(await openAtCurrentVersion(options.name), options),
-    };
-  }
-  if (error instanceof OpenError) {
-    return { status: 'upgrade-failed', error };
-  }
-  return { status: 'unavailable', error };
 }
 
 /** {@link WorkbenchStorage} 的 IndexedDB 实现，广播用 `BroadcastChannel`，暂存用 `sessionStorage`。 */
@@ -275,7 +208,7 @@ class IndexedDbStorage implements WorkbenchStorage {
 
   async reopen(): Promise<void> {
     this.database.close();
-    this.database = await openDatabase(this.options.name, this.options);
+    this.database = await openDatabase(this.options.name, this.options.version);
     this.watch(this.database);
   }
 

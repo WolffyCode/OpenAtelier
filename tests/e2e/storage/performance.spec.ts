@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CARDS } from '../canvas-shell/workbench-page.ts';
+import { CARD_GAP, CARDS } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
   counterState,
   metaRecord,
-  normalCard,
+  seedCard,
   noteState,
   snapshotOf,
   StoragePage,
@@ -18,7 +18,8 @@ const CANVAS_ID = 'canvas_cold_start';
 const CARD_COUNT = 20;
 const TABS_PER_CARD = 3;
 const SLOTS_PER_ROW = 6;
-const SLOT = { w: 5, h: 4 };
+// 每张卡 188 × 148 像素，六张一行挨着排满这一屏
+const SLOT = { w: 188, h: 148 };
 // 需求 0004：从开始读存储到最后一张看得见的卡画出来不超过 300 毫秒（测试构建，开发机）
 const COLD_START_LIMIT_MS = 300;
 // 刷新几次、取中位数：一次冷启动里偶尔碰上一次垃圾回收，不代表平时的样子
@@ -30,12 +31,12 @@ const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
 /** 二十张卡挨着排满这一屏：每行六张，每张三个页签；第一个页签便签和计数器轮流，后两个是计数器，都存着内容。 */
 function twentyCardsSnapshot() {
-  const cards: ReturnType<typeof normalCard>[] = [];
+  const cards: ReturnType<typeof seedCard>[] = [];
   const tabStates: SeedTabState[] = [];
   for (let index = 0; index < CARD_COUNT; index += 1) {
     const rect = {
-      col: (index % SLOTS_PER_ROW) * SLOT.w,
-      row: Math.floor(index / SLOTS_PER_ROW) * SLOT.h,
+      x: (index % SLOTS_PER_ROW) * (SLOT.w + CARD_GAP),
+      y: Math.floor(index / SLOTS_PER_ROW) * (SLOT.h + CARD_GAP),
       ...SLOT,
     };
     const isNoteFirst = index % HALF === 0;
@@ -43,7 +44,7 @@ function twentyCardsSnapshot() {
       const isNote = tabIndex === 0 && isNoteFirst;
       return contentTab(`tab_cold_${index}_${tabIndex}`, isNote ? CARDS.note : CARDS.counter);
     });
-    cards.push(normalCard({ id: `card_cold_${index}`, rect, tabs }));
+    cards.push(seedCard({ id: `card_cold_${index}`, rect, tabs }));
     for (const tab of tabs) {
       const at = { tabId: tab.id, canvasId: CANVAS_ID };
       const isNote = tab.component === CARDS.note;

@@ -4,16 +4,13 @@ import {
   STORE_NAMES,
   StorageWriteError,
   TAB_STATES_BY_CANVAS,
-  WORKBENCH_STORAGE_SCHEMA,
+  WORKBENCH_STORAGE_VERSION,
   type CanvasRecord,
   type MetaRecord,
   type QuarantineRecord,
   type StashedWrites,
   type StorageChange,
-  type StorageMigration,
   type StorageOpening,
-  type StorageSchema,
-  type StoredRecords,
   type StorageUpdate,
   type TabStateRecord,
   type WorkbenchStorage,
@@ -25,10 +22,9 @@ import { requestResult } from './idb-requests.ts';
 import { openIndexedDbStorage } from './indexed-db-storage.ts';
 
 const NOTE_COMPONENT = 'alice.req-board/note';
-// 升级用例在程序现在要的版本上再加一版，程序以后加了版本也照样成立
-const BASE_SCHEMA = WORKBENCH_STORAGE_SCHEMA;
-const NEXT_VERSION = BASE_SCHEMA.version + 1;
-const MIGRATED_SUFFIX = '（迁移过）';
+// 版本对不上的用例在程序现在要的版本上再加一版，程序以后加了版本也照样成立
+const VERSION = WORKBENCH_STORAGE_VERSION;
+const NEXT_VERSION = VERSION + 1;
 
 const databaseNames = new Set<string>();
 const rawConnections = new Set<IDBDatabase>();
@@ -98,18 +94,15 @@ afterEach(async () => {
   databaseNames.clear();
 });
 
-function openedStorage(opening: StorageOpening, expected: 'ready' | 'newer'): WorkbenchStorage {
-  if (opening.status !== 'ready' && opening.status !== 'newer') {
+function openedStorage(opening: StorageOpening): WorkbenchStorage {
+  if (opening.status !== 'ready') {
     throw new Error(`数据库没打开：${opening.status}`);
-  }
-  if (opening.status !== expected) {
-    throw new Error(`期望打开成 ${expected}，实际是 ${opening.status}`);
   }
   return opening.storage;
 }
 
-async function openReady(name: string): Promise<WorkbenchStorage> {
-  return openedStorage(await openIndexedDbStorage({ name, schema: BASE_SCHEMA }), 'ready');
+async function openReady(name: string, version = VERSION): Promise<WorkbenchStorage> {
+  return openedStorage(await openIndexedDbStorage({ name, version }));
 }
 
 function canvasOf(name: string): CanvasRecord {
@@ -175,24 +168,6 @@ async function seededStorage(label: string) {
   return { name, storage, canvas, tabState, meta };
 }
 
-function nextSchemaWith(migrate: StorageMigration['migrate']): StorageSchema {
-  return {
-    version: NEXT_VERSION,
-    migrations: [...BASE_SCHEMA.migrations, { toVersion: NEXT_VERSION, migrate }],
-  };
-}
-
-// 测试用的下一版迁移：每张画布的名字后面加一个记号
-function renameCanvases(records: StoredRecords): StoredRecords {
-  const renamed = records.canvases.map((canvas) => {
-    if (typeof canvas !== 'object' || canvas === null || !('name' in canvas)) {
-      return canvas;
-    }
-    return { ...canvas, name: `${String(canvas.name)}${MIGRATED_SUFFIX}` };
-  });
-  return { ...records, canvases: renamed };
-}
-
 describe('IndexedDB 存储：读写', () => {
   test('新库建好四张表和按画布查页签内容的索引，读出来什么都没有', async () => {
     const name = newDatabaseName('create');
@@ -201,7 +176,7 @@ describe('IndexedDB 存储：读写', () => {
     const database = await openRaw(name);
     const transaction = database.transaction(Object.values(STORE_NAMES), 'readonly');
     const tabStates = transaction.objectStore(STORE_NAMES.tabStates);
-    expect(database.version).toBe(BASE_SCHEMA.version);
+    expect(database.version).toBe(VERSION);
     expect([...database.objectStoreNames].toSorted()).toEqual(
       Object.values(STORE_NAMES).toSorted(),
     );
@@ -385,71 +360,33 @@ describe('IndexedDB 存储：连接之间', () => {
   });
 });
 
-describe('IndexedDB 存储：版本和升级', () => {
-  test('库的版本比程序要的新：打开成 newer，照样读得出来，版本不变', async () => {
-    const { name, canvas, tabState, meta } = await seededStorage('newer');
+describe('IndexedDB 存储：版本对不上', () => {
+  const EMPTY = { meta: [], canvases: [], tabStates: [], quarantine: [] };
+
+  test('库的版本比程序要的新：整个库删掉重建，读出来什么都没有，版本是程序要的', async () => {
+    const { name } = await seededStorage('newer');
     (await openRaw(name, NEXT_VERSION)).close();
-    const opening = await openIndexedDbStorage({ name, schema: BASE_SCHEMA });
-    const storage = openedStorage(opening, 'newer');
-    await expect(storage.read()).resolves.toEqual({
-      meta,
-      canvases: [{ key: canvas.id, value: canvas }],
-      tabStates: [{ key: tabState.tabId, value: tabState }],
-    });
-    expect((await rawContents(name)).version).toBe(NEXT_VERSION);
+    const storage = await openReady(name);
+    await expect(storage.read()).resolves.toEqual({ meta: undefined, canvases: [], tabStates: [] });
+    await expect(rawContents(name)).resolves.toEqual({ version: VERSION, ...EMPTY });
   });
 
-  test('库比程序要的旧：带新版本号打开、在升级事务里跑迁移，旧连接收到 version-change', async () => {
-    const { name, storage: old, canvas, tabState, meta } = await seededStorage('migrate');
+  test('库比程序要的旧：整个库删掉重建，不迁移；旧连接收到 version-change', async () => {
+    const { name, storage: old } = await seededStorage('older');
     const reasons: string[] = [];
     old.onClosed((reason) => reasons.push(reason));
-    const migrate = vi.fn<StorageMigration['migrate']>(renameCanvases);
-    const opening = await openIndexedDbStorage({ name, schema: nextSchemaWith(migrate) });
-    const storage = openedStorage(opening, 'ready');
-    expect(migrate).toHaveBeenCalledExactlyOnceWith({
-      meta,
-      canvases: [canvas],
-      tabStates: [tabState],
-    });
-    const migrated = { ...canvas, name: `${canvas.name}${MIGRATED_SUFFIX}` };
-    await expect(rawContents(name)).resolves.toMatchObject({
-      version: NEXT_VERSION,
-      meta: [meta],
-      canvases: [migrated],
-      tabStates: [tabState],
-    });
-    await expect(storage.read()).resolves.toMatchObject({
-      canvases: [{ key: canvas.id, value: migrated }],
-    });
+    const storage = await openReady(name, NEXT_VERSION);
+    await expect(storage.read()).resolves.toEqual({ meta: undefined, canvases: [], tabStates: [] });
+    await expect(rawContents(name)).resolves.toEqual({ version: NEXT_VERSION, ...EMPTY });
     expect(reasons).toEqual(['version-change']);
   });
 
-  test('迁移抛错：打开成 upgrade-failed，库的版本和内容原样，按原来的版本还打得开', async () => {
-    const { name, canvas, meta } = await seededStorage('migrate-fails');
-    const before = await rawContents(name);
-    const schema = nextSchemaWith(() => {
-      throw new Error('测试注入的迁移失败');
-    });
-    const opening = await openIndexedDbStorage({ name, schema });
-    expect(opening.status).toBe('upgrade-failed');
-    await expect(rawContents(name)).resolves.toEqual(before);
-    const reopened = await openReady(name);
-    await expect(reopened.read()).resolves.toMatchObject({
-      meta,
-      canvases: [{ key: canvas.id, value: canvas }],
-    });
-  });
-
-  test('要升级时别的连接不肯关：打开成 blocked，onBlocked 被调', async () => {
+  test('要删库时别的连接不肯关：打开成 blocked，onBlocked 被调', async () => {
     const { name } = await seededStorage('blocked');
-    // 不处理 versionchange 的连接一直开着，挡住升级；用例结束时关掉
+    // 不处理 versionchange 的连接一直开着，挡住删库；用例结束时关掉
     await openRaw(name);
     const onBlocked = vi.fn<() => void>();
-    const opening = await openIndexedDbStorage({
-      name,
-      schema: nextSchemaWith((records) => records),
-      onBlocked,
-    });
+    const opening = await openIndexedDbStorage({ name, version: NEXT_VERSION, onBlocked });
     expect(opening.status).toBe('blocked');
     expect(onBlocked).toHaveBeenCalledOnce();
   });
@@ -459,8 +396,8 @@ describe('IndexedDB 存储：暂存没写进去的改动', () => {
   test('暂存的改动原样读回来，后一次覆盖前一次，清掉以后读成 undefined', async () => {
     const name = newDatabaseName('stash');
     const stashKey = newStashKey(name);
-    const opening = await openIndexedDbStorage({ name, schema: BASE_SCHEMA, stashKey });
-    const storage = openedStorage(opening, 'ready');
+    const opening = await openIndexedDbStorage({ name, version: VERSION, stashKey });
+    const storage = openedStorage(opening);
     const canvas = canvasOf('没写进去的画布');
     const first: StashedWrites = {
       epoch: 4,
@@ -487,8 +424,8 @@ describe('IndexedDB 存储：暂存没写进去的改动', () => {
   test('暂存的内容坏了（不是 JSON，或者结构认不出来）：读成 undefined', async () => {
     const name = newDatabaseName('bad-stash');
     const stashKey = newStashKey(name);
-    const opening = await openIndexedDbStorage({ name, schema: BASE_SCHEMA, stashKey });
-    const storage = openedStorage(opening, 'ready');
+    const opening = await openIndexedDbStorage({ name, version: VERSION, stashKey });
+    const storage = openedStorage(opening);
     sessionStorage.setItem(stashKey, '{不是 JSON');
     expect(storage.readStash()).toBeUndefined();
     sessionStorage.setItem(stashKey, JSON.stringify({ epoch: -1, batch: { putCanvases: 'x' } }));

@@ -9,7 +9,8 @@ import {
   type WorldRect,
 } from '@openatelier/client-core';
 import { useText } from '@openatelier/ui';
-import { memo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
 import { useCardMove } from '../drag/card-move.ts';
 import { useCardResize } from '../drag/card-resize.ts';
@@ -20,6 +21,7 @@ import { useCardActions, type CardActions } from './card-actions.ts';
 import { CardBox } from './card-box.tsx';
 import styles from './card.module.css';
 import { CardHeaderButtons } from './header-buttons.tsx';
+import { useMaximizeMotion, type MaximizeFrames } from './maximize-motion.ts';
 import { TabBody } from './tab-body.tsx';
 import { useTabMenu } from './tab-menu.ts';
 import { TabStrip, useTabStripWidth } from './tab-strip.tsx';
@@ -186,8 +188,17 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
   const span = cellSpanOf(layout.rect, layout.cell);
+  const frameRef = useRef<HTMLElement>(null);
+  const { camera, areaSize } = useCanvasEnvironment();
+  const { rect } = layout;
+  const maximizeFrames = useCallback(
+    (): MaximizeFrames => ({ rect, camera: camera.get(), area: areaSize }),
+    [rect, camera, areaSize],
+  );
+  useMaximizeMotion(frameRef, layout.isMaximized, maximizeFrames);
   return (
     <section
+      ref={frameRef}
       role={CARD_ROLE}
       aria-label={text.cardMenuHeading}
       tabIndex={-1}

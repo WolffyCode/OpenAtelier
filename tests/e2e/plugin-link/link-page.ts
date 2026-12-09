@@ -47,8 +47,8 @@ export async function attachHost(page: Page, host: HostProcess): Promise<void> {
 }
 
 /** 经外壳命令打开带 hostId 的计数卡，不给外壳增加专用入口。 */
-export async function placeCounter(workbench: WorkbenchPage, host: HostProcess, col: number) {
-  const { cardId } = await workbench.placeCard(CARDS.note, { col, row: 0, w: 10, h: 8 });
+export async function placeCounter(workbench: WorkbenchPage, host: HostProcess, x: number) {
+  const { cardId } = await workbench.placeCard(CARDS.note, { x, y: 0, w: 388, h: 308 });
   await workbench.dispatchCanvas('addTab', {
     cardId,
     tab: { kind: 'content', component: COUNTER, params: { hostId: host.hostId } },

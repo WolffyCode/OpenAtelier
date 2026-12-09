@@ -700,7 +700,7 @@ describe('多个页面：只有一个能编辑', () => {
     expect(runtime.persistence.getStatus()).toEqual({ mode: 'editing', problem: null });
   });
 
-  test('别的页面要升级数据库：这边转成只读并提示刷新，什么都不写', async () => {
+  test('别的页面换了新版本、删库重建：这边转成只读并提示刷新，什么都不写', async () => {
     const shared = createShared();
     const { runtime, page } = await openPage(shared);
     shared.storage.close('version-change');
@@ -718,24 +718,7 @@ describe('多个页面：只有一个能编辑', () => {
 });
 
 describe('打开存储的几种结果', () => {
-  test('数据来自更新的版本：只读，提示，什么都不写', async () => {
-    const shared = createShared();
-    const page = createMemoryPage(shared);
-    const opening = page.platform.storage;
-    if (opening.status !== 'ready') {
-      throw new Error('内存存储没打开');
-    }
-    const platform = {
-      ...page.platform,
-      storage: { status: 'newer', storage: opening.storage },
-    } as const;
-    const { runtime } = await openPage(shared, { platform });
-    expect(runtime.persistence.getStatus()).toEqual({ mode: 'read-only', reason: 'newer-data' });
-    await settle();
-    expect(shared.storage.read().meta).toBeUndefined();
-  });
-
-  test('升级被别的页面挡住：只读，提示关掉其他页面，先在内存里显示一张「主页」', async () => {
+  test('版本对不上要删库，被别的页面挡住：只读，提示关掉其他页面，先在内存里显示一张「主页」', async () => {
     const shared = createShared();
     const page = createMemoryPage(shared);
     const { runtime } = await openPage(shared, {

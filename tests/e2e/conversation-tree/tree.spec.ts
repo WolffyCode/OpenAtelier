@@ -3,7 +3,7 @@
 import { basename, join } from 'node:path';
 import { startFakeAgentsHost, type FakeAgentsHost } from '@openatelier/testkit/node';
 import { expect, test } from '@playwright/test';
-import { WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { expectRectNear, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
 import { dispatchPicker, pickerState } from '../file-picker/picker-page.ts';
 import {
@@ -57,12 +57,14 @@ test('对话服务还在启动时顶上黄条、不闪「暂无项目」；起�
   await expect(tree.card.getByRole('button', { name: '添加项目' })).toBeVisible();
 });
 
-test('从新增卡片的宫格里选 agent对话树：卡占满画布高，宽 8 列，左上角那一列不动（需求 0132、0153）', async ({
+test('从新增卡片的宫格里选 agent对话树：卡高一屏（100% 下 16 行）、宽 8 列，左上角不动（需求 0132、0153）', async ({
   page,
 }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
-  const cardId = await workbench.createCardByRightClick({ col: 3, row: 5 }, 'agent对话树');
-  await workbench.expectCardAt(cardId, { col: 3, row: 0, w: 8, h: 16 });
+  const cardId = await workbench.createCardByRightClick({ x: 120, y: 200 }, 'agent对话树');
+  const size = await workbench.pixelSizeOf({ w: 8, h: 16 });
+  await expect.poll(async () => (await workbench.rectOf(cardId)).h).toBeCloseTo(size.h, 0);
+  expectRectNear(await workbench.rectOf(cardId), { x: 120, y: 200, ...size });
 });
 
 test('加项目：按路径打开目录，加到「项目」里、展开、闪一下；目录里已有的对话按最后发消息的时间列出来，新的在上', async ({
