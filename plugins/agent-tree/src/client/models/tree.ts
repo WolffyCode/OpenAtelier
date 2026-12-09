@@ -21,7 +21,12 @@ import {
   type NewDraftInput,
 } from '@openatelier/sdk';
 import { treeMessages } from '../../../i18n/tree-messages.ts';
-import { ARCHIVED_PAGE_SIZE, visibleRowsOf, type ArchivedView } from './tree-archived.ts';
+import {
+  ARCHIVED_ENTRY_KEY,
+  ARCHIVED_PAGE_SIZE,
+  visibleRowsOf,
+  type ArchivedView,
+} from './tree-archived.ts';
 import type { TreeBackend } from './tree-backend.ts';
 import { isNavigable, neighborKey } from './tree-navigation.ts';
 import {
@@ -1080,8 +1085,8 @@ function archivedViewCommands(
     },
     closeArchived: (_input, { getState, setState }) => {
       const state = getState();
-      // 从顶上那一行进来的（看全部）没有进来的那一行，不选
-      const selectedKey = state.archivedView?.scope ?? null;
+      // 选回进来的那一行：只看一处的是那个项目或分区，看全部的是列表最底下的「已归档 N」（需求 0169）
+      const selectedKey = state.archivedView?.scope ?? ARCHIVED_ENTRY_KEY;
       setState({ ...state, archivedView: null, selectedKey });
       return {};
     },

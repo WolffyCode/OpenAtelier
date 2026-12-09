@@ -521,7 +521,9 @@
 }
 /* 卡窄时（需求 0169）：行尾的时间（「2 分钟」「刚刚归档」）让给标题，悬停只留「⋯」，别的操作在菜单里 */
 @container agent-tree (max-width: 240px) {
-  .meta[data-time] {
+  /* 选择模式里悬停照旧露出时间（见下面选择模式那段），窄时连它一起收掉 */
+  .meta[data-time],
+  .tree[data-selecting='true'] .row:hover .meta[data-time] {
     display: none;
   }
   .hoverActions > :not([data-more]) {

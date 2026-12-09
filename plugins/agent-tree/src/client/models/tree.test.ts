@@ -16,6 +16,7 @@ import {
   fakeWorkspaces,
 } from './test-services.ts';
 import { treeModel, withProjectAdded, withSentDraftsPlaced, type TreeState } from './tree.ts';
+import { ARCHIVED_ENTRY_KEY } from './tree-archived.ts';
 import { conversationKeyOf, projectKeyOf, SECTION_KEYS } from './tree-rows.ts';
 
 const AGENT = agentIdSchema.parse('00000000-0000-4000-8000-0000000000aa');
@@ -357,7 +358,7 @@ describe('agent对话树的模型', () => {
     expect(tree.getState().lastArchived).toBeNull();
   });
 
-  test('已归档视图：进出、只看一处、加载更多；退出时选中进来的那一行（从顶上进来的不选）；跟搜索一次只开一个', async () => {
+  test('已归档视图：进出、只看一处、加载更多；退出时选中进来的那一行（看全部的选回「已归档 N」）；跟搜索一次只开一个', async () => {
     const tree = await createTree();
     const repoKey = projectKeyOf(project('repo'));
     await tree.dispatch('openSearch', {});
@@ -372,7 +373,7 @@ describe('agent对话树的模型', () => {
     expect(tree.getState()).toMatchObject({ archivedView: null, selectedKey: repoKey });
     await tree.dispatch('openArchived', { scope: null });
     await tree.dispatch('closeArchived', {});
-    expect(tree.getState().selectedKey).toBeNull();
+    expect(tree.getState().selectedKey).toBe(ARCHIVED_ENTRY_KEY);
     await tree.dispatch('openArchived', { scope: null });
     await tree.dispatch('openSearch', {});
     expect(tree.getState()).toMatchObject({ archivedView: null, searchQuery: '' });

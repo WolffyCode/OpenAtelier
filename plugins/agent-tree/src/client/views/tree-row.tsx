@@ -408,6 +408,7 @@ function ArchivedLine(props: {
           label={text.unarchive}
           onClick={() => handlers.onUnarchive(row)}
         />
+        <MoreButton row={row} handlers={handlers} />
       </span>
     </>
   );
