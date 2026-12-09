@@ -357,6 +357,33 @@ describe('联动面板', () => {
     expect(groupCardOf(canvas.getState(), group)).toBe(pinned);
   });
 
+  test('自动改成「新增后固定」后又勾了一起固定的：点「知道了」只去掉标记，还在原组、还开进原来那张卡', async () => {
+    const { runtime, links, linksTab } = await renderLinks();
+    const note = await placeCard(runtime, NOTE_RECT);
+    const canvas = activeCanvasOf(runtime);
+    const picked = { [TEXT]: { target: 'existing', cardId: note } } as const;
+    await canvas.dispatch('setJumpRules', { rules: { [linksTab]: picked } });
+    await canvas.dispatch('closeCard', { cardId: note, viewCol: 0 });
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const ruleOfKind = (kind: string) => contentTab(runtime, linksTab)?.jump?.[kind];
+    await expect.poll(() => ruleOfKind(TEXT)).toMatchObject({ target: 'bound', autoChanged: true });
+    const fallback = ruleOfKind(TEXT);
+    const group = fallback?.target === 'bound' ? fallback.group : '';
+    const pinned = groupCardOf(canvas.getState(), group);
+    await openPanel(links);
+    const textChoices = choicesOf('文本');
+    await textChoices.getByRole('radio', { name: /新增后跟别的一起固定/ }).click();
+    await textChoices.getByRole('checkbox', { name: /网页/ }).click();
+    await expect.poll(() => ruleOfKind(WEB)).toEqual({ target: 'bound', group });
+    await textChoices.getByRole('button', { name: '知道了' }).click();
+    await expect.poll(() => ruleOfKind(TEXT)).toEqual({ target: 'bound', group });
+    expect(ruleOfKind(WEB)).toEqual({ target: 'bound', group });
+    expect(groupCardOf(canvas.getState(), group)).toBe(pinned);
+    await expect
+      .element(textChoices.getByRole('radio', { name: /新增后跟别的一起固定/ }))
+      .toHaveAttribute('aria-checked', 'true');
+  });
+
   test('点哪里关：面板里不关；点别的卡的「联动」换成那张卡的；再点一下关；点画布空白关；右键关掉面板、照常出菜单', async () => {
     const { runtime, links } = await renderLinks();
     const note = await placeCard(runtime, NOTE_RECT);

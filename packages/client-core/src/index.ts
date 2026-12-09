@@ -117,6 +117,7 @@ export {
   ownRuleOf,
   ruleOf,
   rulesForChoice,
+  rulesForDismissingAutoChange,
   rulesForSameCard,
   type JumpFeature,
   type JumpFeatureState,

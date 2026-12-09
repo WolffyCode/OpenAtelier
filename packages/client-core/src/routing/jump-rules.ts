@@ -291,6 +291,25 @@ export function rulesForChoice(
   return isSameRule(rule, placed.rule) ? {} : changesFor([placed], rule);
 }
 
+/**
+ * 「选择已有」的卡不在了、自动改成的「新增后固定」，用户点了「知道了」：只去掉这个功能规则上「自动改的」标记，
+ * 组和组固定住的卡都不动——自动改完以后它可能又跟别的一起固定了，不能像再选一次「新增后固定」那样拿出来单独一组。
+ * 没有标记交回 `{}`。
+ * @throws 画布上没有这个功能时
+ */
+export function rulesForDismissingAutoChange(
+  state: CanvasState,
+  opensOf: OpensLookup,
+  feature: JumpFeature,
+): JumpRuleChanges {
+  const placed = requireFeature(placedFeaturesOf(state, opensOf), feature);
+  const { rule } = placed;
+  if (rule.target !== 'bound' || rule.autoChanged !== true) {
+    return {};
+  }
+  return changesFor([placed], { target: 'bound', group: rule.group });
+}
+
 function chosenRuleOf(
   features: readonly PlacedFeature[],
   placed: PlacedFeature,

@@ -231,11 +231,11 @@ function ChoiceDetail(props: { readonly spot: KindSpot; readonly choice: LinkCho
           <Icon name={WARN_ICON} size={SMALL_ICON} />
           <span>
             {text.autoChanged}
-            {/* 再选一次「新增后固定」：rulesForChoice 只去掉标记，组和固定住的卡都留着 */}
+            {/* 不是再选一次「新增后固定」：自动改完可能又跟别的一起固定了，再选会把它拆出原组 */}
             <button
               type={PLAIN_BUTTON}
               className={styles.textLink}
-              onClick={() => actions.chooseAlone(rowOf(props.spot))}
+              onClick={() => actions.dismissAutoChange(rowOf(props.spot))}
             >
               {text.autoChangedOk}
             </button>

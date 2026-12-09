@@ -1,6 +1,7 @@
 import {
   jumpFeaturesOf,
   rulesForChoice,
+  rulesForDismissingAutoChange,
   rulesForSameCard,
   type CanvasState,
   type JumpFeature,
@@ -23,6 +24,8 @@ export interface LinkActions {
   readonly chooseNew: (row: JumpFeature) => void;
   /** 选「新增后固定」：在一组里就退出来单独一组。 */
   readonly chooseAlone: (row: JumpFeature) => void;
+  /** 自动改成「新增后固定」的黄字点「知道了」：只去掉标记，组和固定住的卡都不动。 */
+  readonly dismissAutoChange: (row: JumpFeature) => void;
   /** 「新增后跟别的一起固定」的多选清单里勾上或去掉 `mate`：它可以在画布上任何一个页签里。 */
   readonly toggleMate: (row: JumpFeature, mate: JumpFeature) => void;
   /** 「选择已有」：在画布上点了这张卡。 */
@@ -72,6 +75,8 @@ export function useLinkActions(): LinkActions {
     return {
       chooseNew: (row) => choose(row, 'new'),
       chooseAlone: (row) => choose(row, 'bound'),
+      dismissAutoChange: (row) =>
+        save(row, (state) => rulesForDismissingAutoChange(state, opensOf, row)),
       toggleMate: (row, mate) => {
         const mates = matesNowOf(canvas.getState(), opensOf, row);
         const isChecked = mates.some((each) => isSameFeature(each, mate));
@@ -84,12 +89,7 @@ export function useLinkActions(): LinkActions {
       },
       pickCard: (row, cardId) =>
         save(row, (state) =>
-          rulesForChoice(state, opensOf, {
-            tabId: row.tabId,
-            kind: row.kind,
-            target: 'existing',
-            cardId,
-          }),
+          rulesForChoice(state, opensOf, { ...row, target: 'existing', cardId }),
         ),
       resetRules: (tabId) => {
         canvas.dispatch('setJumpRules', { rules: { [tabId]: {} } }).catch(reportFailure);
