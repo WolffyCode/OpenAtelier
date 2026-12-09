@@ -64,6 +64,14 @@ export {
   type WorldPoint,
   type WorldRect,
 } from './layout/world.ts';
+export {
+  cameraAtActualSize,
+  cameraShowing,
+  zoomAfter,
+  zoomTierOf,
+  type ZoomCommand,
+  type ZoomTier,
+} from './layout/camera.ts';
 export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
 export {
   canvasListModel,

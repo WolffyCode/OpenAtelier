@@ -106,3 +106,18 @@ export function isFullScreenShortcut(press: KeyPress, keyboard: KeyboardSettings
   );
   return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
 }
+
+// ⌘= ⌘- ⌘0 是画布缩放（需求 0189），不是 Electron 默认菜单里的整页缩放
+const CANVAS_ZOOM_SHORTCUTS = ['zoomIn', 'zoomOut', 'zoomReset'] as const;
+
+/**
+ * 这次按键是不是画布缩放的键（需求 0189）。Mac 客户端主进程碰到它们时让应用菜单这一下不接，按键照常交给页面，
+ * 由页面的按键分发去缩放画布：不然 Electron 默认菜单的「放大」「缩小」「实际大小」会把整页缩放掉。认用户改过的键。
+ */
+export function isCanvasZoomShortcut(press: KeyPress, keyboard: KeyboardSettings): boolean {
+  return CANVAS_ZOOM_SHORTCUTS.some((shortcut) => {
+    const id = shortcutIdOf(SHELL_SHORTCUT_OWNER, shortcut);
+    const keys = effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, keyboard.overrides);
+    return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
+  });
+}

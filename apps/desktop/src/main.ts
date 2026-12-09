@@ -1,5 +1,6 @@
 import {
   FLUSH_TIMEOUT_MS,
+  isCanvasZoomShortcut,
   isFullScreenShortcut,
   parseBackgroundColor,
   parseShortcutOverrides,
@@ -155,28 +156,51 @@ function receiveWindowBackground(store: WindowBackgroundStore): void {
   });
 }
 
+// 快捷键规则的类型在 sdk 里，主进程不直接依赖 sdk，从截键的函数上取
+type KeyPress = Parameters<typeof isFullScreenShortcut>[0];
+type KeyboardSettings = Parameters<typeof isFullScreenShortcut>[1];
+
+/** Electron 的一次按键换成快捷键规则认的样子（`getModifierState` 照 DOM 的修饰键名问）。 */
+function keyPressOf(input: Electron.Input): KeyPress {
+  const heldModifiers = new Map([
+    ['Meta', input.meta],
+    ['Control', input.control],
+    ['Alt', input.alt],
+    ['Shift', input.shift],
+  ]);
+  return {
+    key: input.key,
+    code: input.code,
+    getModifierState: (modifier: string) => heldModifiers.get(modifier) === true,
+  };
+}
+
+function currentKeyboard(): KeyboardSettings {
+  return { platform: KEYBOARD_PLATFORM, overrides: shortcutOverrides };
+}
+
 // 全屏键在页面之前截下，直接切原生全屏（需求 0025），理由见 isFullScreenShortcut
 function toggleFullScreenOnShortcut(window: BrowserWindow): void {
   window.webContents.on('before-input-event', (event, input) => {
-    const heldModifiers = new Map([
-      ['Meta', input.meta],
-      ['Control', input.control],
-      ['Alt', input.alt],
-      ['Shift', input.shift],
-    ]);
-    const press = {
-      key: input.key,
-      code: input.code,
-      getModifierState: (modifier: string) => heldModifiers.get(modifier) === true,
-    };
-    const keyboard = { platform: KEYBOARD_PLATFORM, overrides: shortcutOverrides } as const;
     const isShortcut =
-      input.type === 'keyDown' && !input.isComposing && isFullScreenShortcut(press, keyboard);
+      input.type === 'keyDown' &&
+      !input.isComposing &&
+      isFullScreenShortcut(keyPressOf(input), currentKeyboard());
     if (!isShortcut) {
       return;
     }
     event.preventDefault();
     window.setFullScreen(!window.isFullScreen());
+  });
+}
+
+// ⌘= ⌘- ⌘0 归画布缩放（需求 0189）：这一下让应用菜单不接，按键照常交给页面。不 preventDefault：那样页面也收不到。
+// 每次按键都重新设一遍，别的键照旧给菜单（⌘Q、⌘H 这些）
+function keepZoomKeysForCanvas(window: BrowserWindow): void {
+  window.webContents.on('before-input-event', (_event, input) => {
+    const isCanvasZoom =
+      input.type === 'keyDown' && isCanvasZoomShortcut(keyPressOf(input), currentKeyboard());
+    window.webContents.setIgnoreMenuShortcuts(isCanvasZoom);
   });
 }
 
@@ -220,6 +244,7 @@ async function openMainWindow(): Promise<void> {
   });
   closeAfterFlush(mainWindow);
   toggleFullScreenOnShortcut(mainWindow);
+  keepZoomKeysForCanvas(mainWindow);
   keepOnAppPage(mainWindow);
   await mainWindow.loadURL(PAGE_URL);
 }

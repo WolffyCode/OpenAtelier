@@ -1,0 +1,104 @@
+import { describe, expect, test } from 'vitest';
+import {
+  cameraAtActualSize,
+  cameraShowing,
+  nextZoomStep,
+  zoomAfter,
+  zoomTierOf,
+} from './camera.ts';
+
+describe('缩放的三档（需求 0189）', () => {
+  test('≥ 60% 照常，30%～60% 缩略，< 30% 摘要', () => {
+    expect(zoomTierOf(1, 'full')).toBe('full');
+    expect(zoomTierOf(0.6, 'full')).toBe('full');
+    expect(zoomTierOf(0.59, 'full')).toBe('glance');
+    expect(zoomTierOf(0.3, 'glance')).toBe('glance');
+    expect(zoomTierOf(0.29, 'glance')).toBe('summary');
+    expect(zoomTierOf(0.1, 'full')).toBe('summary');
+  });
+
+  test('往回换档要多过 3% 才换：停在边上不来回闪', () => {
+    expect(zoomTierOf(0.61, 'glance')).toBe('glance');
+    expect(zoomTierOf(0.62, 'glance')).toBe('glance');
+    expect(zoomTierOf(0.63, 'glance')).toBe('full');
+    expect(zoomTierOf(0.31, 'summary')).toBe('summary');
+    expect(zoomTierOf(0.33, 'summary')).toBe('glance');
+    // 从摘要一下放大到 100%：直接回照常
+    expect(zoomTierOf(1, 'summary')).toBe('full');
+  });
+
+  test('0.6 乘除过几次的浮点误差算在 60% 上', () => {
+    const almostReadable = (0.6 * 3) / 3 - 1e-9;
+    expect(zoomTierOf(almostReadable, 'full')).toBe('full');
+  });
+});
+
+describe('⌘= ⌘- 按档跳（需求 0189）', () => {
+  test('在一档上：跳到相邻的那一档', () => {
+    expect(nextZoomStep(1, 1)).toBe(1.25);
+    expect(nextZoomStep(1, -1)).toBe(0.75);
+    expect(nextZoomStep(0.25, -1)).toBe(0.1);
+  });
+
+  test('停在两档之间：往哪边按就跳到那边最近的一档', () => {
+    expect(nextZoomStep(0.6, 1)).toBe(0.75);
+    expect(nextZoomStep(0.6, -1)).toBe(0.5);
+  });
+
+  test('到头了停在 10% 和 200%', () => {
+    expect(nextZoomStep(2, 1)).toBe(2);
+    expect(nextZoomStep(0.1, -1)).toBe(0.1);
+  });
+});
+
+describe('缩放菜单和 ⌘= ⌘- ⌘0 的三条（需求 0189）', () => {
+  test('放大、缩小按档跳，缩放到 100% 不管此刻多少都回 1', () => {
+    expect(zoomAfter('zoomIn', 0.5)).toBe(0.75);
+    expect(zoomAfter('zoomOut', 0.5)).toBe(0.25);
+    expect(zoomAfter('zoomReset', 0.37)).toBe(1);
+  });
+});
+
+const AREA = { width: 1000, height: 600 };
+
+describe('回 100% 看清一张卡（需求 0189）', () => {
+  test('放得下：卡停在画布区正中，缩放 1', () => {
+    expect(cameraAtActualSize({ x: 2000, y: 1000, w: 400, h: 200 }, AREA)).toEqual({
+      x: 1700,
+      y: 800,
+      zoom: 1,
+    });
+  });
+
+  test('哪条边放不下，那条轴就左上对齐、留 28 像素边', () => {
+    expect(cameraAtActualSize({ x: 2000, y: 1000, w: 990, h: 200 }, AREA)).toEqual({
+      x: 1972,
+      y: 800,
+      zoom: 1,
+    });
+  });
+});
+
+describe('把一张卡露出来（需求 0186）', () => {
+  const camera = { x: 0, y: 0, zoom: 1 };
+
+  test('整个看得见：镜头不动，还是原来那个对象', () => {
+    expect(cameraShowing(camera, { x: 100, y: 100, w: 200, h: 100 }, AREA)).toBe(camera);
+  });
+
+  test('在右下外面：挪最少，卡离视口边留 28 像素；缩放不变', () => {
+    expect(cameraShowing(camera, { x: 1200, y: 700, w: 200, h: 100 }, AREA)).toEqual({
+      x: 428,
+      y: 228,
+      zoom: 1,
+    });
+  });
+
+  test('比视口还宽：对齐卡的左边', () => {
+    expect(cameraShowing(camera, { x: 50, y: 100, w: 1200, h: 100 }, AREA)).toEqual({
+      x: 22,
+      y: 0,
+      zoom: 1,
+    });
+  });
+});

@@ -114,16 +114,6 @@ async function renderNarrowCardWithFourTabs(): Promise<{
   return { runtime, cardId };
 }
 
-// 两下滚轮隔这么久就不算同一下手势（照画布的 220 毫秒再多一点）
-const NEXT_GESTURE_MS = 300;
-
-/** 等到下一下手势：画布的手势锁放开。 */
-function nextGesture(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, NEXT_GESTURE_MS);
-  });
-}
-
 /** 点一下卡的内容选中它（蓝边框）。 */
 async function selectCard(cardId: CardId): Promise<void> {
   const body = cardLocator(cardId).element().querySelector('[data-card-body]');
@@ -414,6 +404,20 @@ describe('窄卡的标题栏', () => {
     expect(strip.scrollLeft).toBe(stripBefore);
   });
 
+  test('镜头动着的时候页签条不当滚动容器、滚动位置不变；停下就恢复能滚（需求 0189）', async () => {
+    const { runtime, cardId } = await renderNarrowCardWithFourTabs();
+    await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
+    const strip = cardLocator(cardId).getByRole('tablist').element();
+    const scrolled = strip.scrollLeft;
+    expect(scrolled).toBeGreaterThan(0);
+    expect(getComputedStyle(strip).overflowX).toBe('auto');
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 10, y: 0, zoom: 0.9 } });
+    await expect.poll(() => getComputedStyle(strip).overflowX).toBe('hidden');
+    expect(strip.scrollLeft).toBe(scrolled);
+    await expect.poll(() => getComputedStyle(strip).overflowX).toBe('auto');
+    expect(strip.scrollLeft).toBe(scrolled);
+  });
+
   test('没选中的卡的页签条上滚轮是平移画布，页签条不动；⌃ + 滚轮在页签条上照样缩放画布', async () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
@@ -423,7 +427,7 @@ describe('窄卡的标题栏', () => {
     await expect.poll(() => cameraOnScreen().y).toBe(TEST_GRID.colPx);
     expect(strip.scrollLeft).toBe(stripBefore);
     await selectCard(cardId);
-    await nextGesture();
+    await waitForNextWheelGesture();
     strip.dispatchEvent(
       new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }),
     );
@@ -435,7 +439,7 @@ describe('窄卡的标题栏', () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
     await selectCard(cardId);
-    await nextGesture();
+    await waitForNextWheelGesture();
     const strip = cardLocator(cardId).getByRole('tablist').element();
     const stripBefore = strip.scrollLeft;
     canvasArea().dispatchEvent(verticalWheel(10));
