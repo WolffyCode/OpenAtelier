@@ -31,6 +31,15 @@
   min-height: 30px;
 }
 /* 浮岛那一层跟画布区叠在同一格、一样大 */
+/* 设置页那两格（设置区、状态栏）照旧摆在工作台的格子里：这一层只用来把浮岛那一条的大小传下去 */
+.settingsLayout {
+  display: contents;
+}
+/* 设置页让开浮岛那一条（workbench.tsx 的 SettingsBesideIsland） */
+.settingsArea {
+  margin: var(--island-band-top) var(--island-band-right) var(--island-band-bottom)
+    var(--island-band-left);
+}
 .islandLayer {
   grid-row: 1;
   grid-column: 1;

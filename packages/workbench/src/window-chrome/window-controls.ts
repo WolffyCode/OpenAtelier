@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { TRAFFIC_BAND } from './traffic-chip.ts';
 
 // Mac 客户端开了 titleBarOverlay（apps/desktop/src/main.ts），页面能从 Chromium 的 Window Controls Overlay 知道红绿灯
 // 露没露着：露着时 visible 为真，全屏时系统把红绿灯收进菜单栏、它变成假，变的时候发 geometrychange。浏览器页面里
@@ -27,4 +28,9 @@ function isVisible(): boolean {
  */
 export function useHasWindowControls(): boolean {
   return useSyncExternalStore(subscribe, isVisible);
+}
+
+/** 顶上红绿灯那一条此刻有多高：有红绿灯时是 {@link TRAFFIC_BAND}，全屏、浏览器页面里是 0。 */
+export function useTrafficBandTop(): number {
+  return useHasWindowControls() ? TRAFFIC_BAND : 0;
 }

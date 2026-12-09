@@ -29,8 +29,8 @@ import {
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
 import { islandBandInsets } from '../island/island-geometry.ts';
 import { EdgeBeacons } from '../links/edge-beacons.tsx';
-import { TRAFFIC_BAND } from '../window-chrome/traffic-chip.ts';
-import { useHasWindowControls } from '../window-chrome/window-controls.ts';
+import { clearOfTrafficBand } from '../window-chrome/traffic-chip.ts';
+import { useTrafficBandTop } from '../window-chrome/window-controls.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
@@ -265,11 +265,10 @@ function useCanvasEnvironmentValue(
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
   const islandEdge = useUi((ui) => ui.islandPlacement.edge);
-  const viewInsetTop = useHasWindowControls() ? TRAFFIC_BAND : 0;
+  const viewInsetTop = useTrafficBandTop();
   const zoomTier = useZoomTierStore(camera, areaRef);
   return useMemo(() => {
-    const islandInsets = islandBandInsets(islandEdge);
-    const insets = { ...islandInsets, top: Math.max(islandInsets.top, viewInsetTop) };
+    const insets = clearOfTrafficBand(islandBandInsets(islandEdge), viewInsetTop);
     return {
       canvasId,
       canvas,
