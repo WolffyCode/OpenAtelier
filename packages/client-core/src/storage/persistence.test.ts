@@ -304,6 +304,20 @@ describe('存下来、读回来', () => {
     );
   });
 
+  test('删掉的画布能撤销多久（需求 0196）：撤销期过了丢掉内存里那一份，就撤销不了了', async () => {
+    const shared = createShared();
+    const first = await openPage(shared);
+    const canvasId = activeCanvasOf(first.runtime);
+    await addNote(first.runtime, '你好');
+    await first.runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+    await first.runtime.canvasList.dispatch('deleteCanvas', { canvasId });
+    expect(first.runtime.persistence.canRestoreDeletedCanvas(canvasId)).toBe(true);
+    first.runtime.persistence.releaseDeletedCanvas(canvasId);
+    expect(first.runtime.persistence.canRestoreDeletedCanvas(canvasId)).toBe(false);
+
+    await first.runtime.dispose();
+  });
+
   test('页签上的跳转规则、组固定住的卡也存下来、读回来（需求 0003、0150）', async () => {
     const shared = createShared();
     const first = await openPage(shared);
