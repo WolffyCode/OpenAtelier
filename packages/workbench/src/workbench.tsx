@@ -25,8 +25,10 @@ import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { useSettingsState } from './runtime-hooks.ts';
 import { SettingsPage } from './settings/settings-page.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { Titlebar } from './titlebar/titlebar.tsx';
 import { createUiStore, UiStoreContext, useUi } from './ui-store.ts';
+import { clearOfTrafficBand } from './window-chrome/traffic-chip.ts';
+import { WindowChrome } from './window-chrome/window-chrome.tsx';
+import { useTrafficBandTop } from './window-chrome/window-controls.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import styles from './workbench.module.css';
 
@@ -54,12 +56,13 @@ const NO_INSETS: IslandInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * 设置页让开浮岛那一条（跟放大的卡一样，浮岛在设置之上）：浮岛停在哪条边，设置页那一边就空出那一条，
- * 里面的按钮不会被浮岛压住点不到；收成圆点时不让。让多少由 `islandBandInsets` 定，经 CSS 变量交给样式。
+ * 里面的按钮不会被浮岛压住点不到；收成圆点时不让。有红绿灯时顶上还让开红绿灯那一条（需求 0197）。让多少由 `islandBandInsets` 定，经 CSS 变量交给样式。
  */
 function SettingsBesideIsland(): ReactNode {
   const edge = useUi((state) => state.islandPlacement.edge);
   const isCollapsed = useUi((state) => state.isIslandCollapsed);
-  const insets = isCollapsed ? NO_INSETS : islandBandInsets(edge);
+  const bandTop = useTrafficBandTop();
+  const insets = clearOfTrafficBand(isCollapsed ? NO_INSETS : islandBandInsets(edge), bandTop);
   const bandVariables: Record<string, string> = {
     '--island-band-top': `${String(insets.top)}px`,
     '--island-band-right': `${String(insets.right)}px`,
@@ -87,9 +90,8 @@ function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | nul
 }
 
 /**
- * 整个工作台：顶栏（也是拖动窗口的区域）、下面嵌进去的画布区，画布区上面浮着浮岛（需求 0195），画布切换和设置入口都在
- * 浮岛上（需求 0196）；
- * 存储只读或写不进去时顶上一条提示。浮岛里属于当前画布的那一段由画布视图画进来（{@link IslandSlotContext}）。
+ * 整个工作台：画布铺满整个窗口，上面浮着浮岛（需求 0195），画布切换和设置入口都在浮岛上（需求 0196）；Mac 客户端不全屏时
+ * 左上角一块垫着红绿灯、顶边一条细条，两处拖窗口（需求 0197）；存储只读或写不进去时顶上一条提示。浮岛里属于当前画布的那一段由画布视图画进来（{@link IslandSlotContext}）。
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
   const { runtime, locale, platform } = props;
@@ -117,9 +119,9 @@ export function Workbench(props: WorkbenchProps): ReactNode {
             >
               <ChatFallbackProvider view={RawChatItem}>
                 <div ref={windowRef} className={styles.window}>
-                  <Titlebar className={styles.titlebar} />
                   <ShownPage />
                   <Island className={styles.islandLayer} slotRef={setIslandSlot} />
+                  <WindowChrome />
                   <PersistenceBanner />
                   <OverlayLayer />
                   <OpenFeedback />

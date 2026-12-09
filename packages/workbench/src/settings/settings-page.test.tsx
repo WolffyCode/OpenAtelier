@@ -7,7 +7,6 @@ import {
   canvasArea,
   cardElement,
   cardLocator,
-  FRAME,
   placeCard,
 } from '../testing.tsx';
 import {
@@ -84,10 +83,9 @@ function isIntercepted(key: string, code: string): boolean {
 }
 
 describe('打开和离开设置（需求 0048）', () => {
-  test('点设置换成设置页：顶栏写「设置」，浮岛上齿轮亮着、画布按钮换成返回；再点一次回来', async () => {
-    const { container } = await openSettings();
+  test('点设置换成设置页：浮岛上齿轮亮着、画布按钮换成返回；再点一次回来', async () => {
+    await openSettings();
     await expect.element(canvasRegion).not.toBeInTheDocument();
-    expect(container.querySelector('header')?.textContent).toBe('设置');
     await expect.element(settingsButton).toHaveAttribute('aria-current', 'true');
     await expect.element(backButton).toBeVisible();
     await expect.element(canvasButton).not.toBeInTheDocument();
@@ -96,7 +94,6 @@ describe('打开和离开设置（需求 0048）', () => {
     await userEvent.click(settingsButton);
     await expect.element(canvasRegion).toBeVisible();
     await expect.element(settingsRegion).not.toBeInTheDocument();
-    expect(container.querySelector('header')?.textContent).toBe('画布 1');
     await expect.element(canvasButton).toHaveTextContent('画布 1');
     await expect.element(settingsButton).toHaveAttribute('aria-current', 'false');
   });
@@ -221,7 +218,7 @@ describe('一排固定的卡', () => {
     expect(box.top - region.top).toBe(CARD_GAP);
     expect(region.bottom - box.bottom).toBe(CARD_GAP);
     expect(region.right - box.right).toBe(CARD_GAP);
-    expect(region.left).toBe(FRAME.sideGap);
+    expect(region.left).toBe(0);
     expect(card.querySelector('header[data-card-header]')).toBeNull();
     expect(card.querySelector('[data-edge]')).toBeNull();
     expect(settingsCard(FORM_TITLE).getByRole('button').elements()).toHaveLength(0);

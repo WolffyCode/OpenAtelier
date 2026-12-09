@@ -1,11 +1,12 @@
-/* 浮在窗口顶上正中，压在画布上面、菜单和确认框下面 */
+/* 浮在窗口顶上正中，跟浮岛一层（压在画布和设置的压暗层上面、菜单和确认框下面）；浮岛停在上边正中时由
+   persistence-banner.tsx 往下挪 */
 .banner {
   -webkit-app-region: no-drag;
   position: absolute;
   top: 8px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 50;
+  z-index: var(--oa-z-island);
   max-width: calc(100% - 32px);
   display: flex;
   align-items: center;

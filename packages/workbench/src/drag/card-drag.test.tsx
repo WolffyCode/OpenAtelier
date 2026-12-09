@@ -18,6 +18,7 @@ import {
   cardStateOf,
   TEST_GRID,
 } from '../testing.tsx';
+import { appRegionOf, stubDesktopWindow } from '../window-chrome/window-chrome-testing.ts';
 import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
 const MINIMUM = cardPixelSize(MIN_CARD_SIZE, { w: TEST_GRID.colPx, h: TEST_GRID.rowPx });
@@ -43,6 +44,8 @@ function dragHeaderBy(cardId: CardId, by: Point): { from: Point; to: Point } {
 function isLifted(cardId: CardId): string | null {
   return cardElement(cardId).getAttribute('data-lifted');
 }
+
+const chipRegion = (): string => appRegionOf('[data-window-chip]');
 
 describe('拖标题栏挪卡（需求 0186）', () => {
   test('卡贴着指针走：按下时指针在卡上哪一点，拖着走它还在那一点；拖动中只改 transform，网格点亮起', async () => {
@@ -160,18 +163,14 @@ describe('拖标题栏挪卡（需求 0186）', () => {
     expect(activeCanvasOf(runtime).getState().cards).toHaveLength(2);
   });
 
-  test('拖动中顶栏不当窗口拖动区，松手后恢复：Mac 客户端里指针进了顶栏拖动也不会断', async () => {
+  test('拖动中红绿灯那块不当窗口拖动区，松手后恢复：Mac 客户端里指针进了那块拖动也不会断（需求 0197）', async () => {
+    stubDesktopWindow();
     const { left } = await renderTwoCards();
-    const titlebar = page.getByRole('banner').element();
-    const regionOf = (): string => {
-      const style = getComputedStyle(titlebar);
-      return style.getPropertyValue('app-region') || style.getPropertyValue('-webkit-app-region');
-    };
-    expect(regionOf()).toBe('drag');
+    await expect.poll(chipRegion).toBe('drag');
     const { to } = dragHeaderBy(left, { x: 40, y: 0 });
-    await expect.poll(regionOf).toBe('no-drag');
+    await expect.poll(chipRegion).toBe('no-drag');
     releasePointer(to);
-    await expect.poll(regionOf).toBe('drag');
+    await expect.poll(chipRegion).toBe('drag');
   });
 });
 

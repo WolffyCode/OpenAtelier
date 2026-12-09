@@ -146,18 +146,10 @@ export function waitForNextWheelGesture(): Promise<void> {
 
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
-/** 编辑器框架各部分的尺寸，跟 workbench.module.css 里的一样（需求 0012）。 */
-export const FRAME = {
-  /** 画布区离窗口左右两边（左边的窄条收进了浮岛，需求 0196）。 */
-  sideGap: 6,
-  titlebarHeight: 40,
-} as const;
-
-// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝是画布区，再加上顶栏和左右的间距（画布底下没有状态栏、左边没有窄条了，
-// 需求 0195、0196）
+// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝就是整个窗口（没有顶栏、窄条、状态栏了，需求 0195、0196、0197）
 const WORKBENCH_VIEWPORT = {
-  width: FRAME.sideGap + VISIBLE_COLS * TEST_GRID.colPx + CARD_GAP + FRAME.sideGap,
-  height: FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + CARD_GAP,
+  width: VISIBLE_COLS * TEST_GRID.colPx + CARD_GAP,
+  height: GRID_ROWS * TEST_GRID.rowPx + CARD_GAP,
 };
 
 /** 起一个装好测试便签的运行时。 */
@@ -370,6 +362,26 @@ export function cardRectOf(runtime: WorkbenchRuntime, cardId: CardId): WorldRect
 }
 
 /** 当前画布的画布区。 */
+// 量一块的角时往里缩这么多：浮岛离边 12，缩两倍正好落在停在那个角上的浮岛里（被盖住就点不到）
+const CORNER_PROBE_INSET_PX = 24;
+
+/** 这一块四个角往里缩一点、点下去落不到它里面（被浮岛、红绿灯那块之类盖住）的那几个角。 */
+export function coveredCornersOf(region: Element): string[] {
+  const { left, top, right, bottom } = region.getBoundingClientRect();
+  const corners = {
+    左上: { x: left + CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
+    右上: { x: right - CORNER_PROBE_INSET_PX, y: top + CORNER_PROBE_INSET_PX },
+    左下: { x: left + CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
+    右下: { x: right - CORNER_PROBE_INSET_PX, y: bottom - CORNER_PROBE_INSET_PX },
+  };
+  return Object.entries(corners)
+    .filter(([, point]) => {
+      const hit = document.elementFromPoint(point.x, point.y);
+      return hit === null || !region.contains(hit);
+    })
+    .map(([name]) => name);
+}
+
 export function canvasArea(): HTMLElement {
   const area = document.querySelector<HTMLElement>('[data-canvas-area]');
   if (area === null) {

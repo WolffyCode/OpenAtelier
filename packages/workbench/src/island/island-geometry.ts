@@ -18,6 +18,14 @@ export interface IslandSize {
   readonly height: number;
 }
 
+/**
+ * 浮岛能停的那一块：这一层多大，左上角有没有要让开的一角（Mac 客户端的红绿灯那块，需求 0197）。
+ * `corner` 是从这一层左上角量起、要让开的宽高：贴上边时从它右边开始停，贴左边时从它下边开始停。
+ */
+export interface IslandArea extends IslandSize {
+  readonly corner?: IslandSize | undefined;
+}
+
 /** 一个框：浮岛所在那一层的坐标。 */
 export interface IslandBox extends IslandSize {
   readonly x: number;
@@ -53,24 +61,37 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-/** 沿着边能停的那一段多长：两头各留一个边距，再减去浮岛自己。放不下时是 0，浮岛贴着起点那一头。 */
-function travelOf(edgeLength: number, islandLength: number): number {
-  return Math.max(edgeLength - ISLAND_MARGIN * HALF - islandLength, 0);
+/** 沿着这条边从哪开始能停：一般离起点一个边距；上边、左边有要让开的一角时从那一角外面开始。 */
+function startOf(edge: IslandEdge, area: IslandArea): number {
+  const { corner } = area;
+  if (corner === undefined) {
+    return ISLAND_MARGIN;
+  }
+  if (edge === 'top') {
+    return Math.max(ISLAND_MARGIN, corner.width);
+  }
+  return edge === 'left' ? Math.max(ISLAND_MARGIN, corner.height) : ISLAND_MARGIN;
+}
+
+/** 沿着边能停的那一段多长：从起点到另一头留一个边距，再减去浮岛自己。放不下时是 0，浮岛贴着起点那一头。 */
+function travelOf(edgeLength: number, islandLength: number, start: number): number {
+  return Math.max(edgeLength - start - ISLAND_MARGIN - islandLength, 0);
 }
 
 /** 浮岛停在 `placement` 时的框。比例超出 0～1 的按两头算，所以永远在 `area` 里面（放得下的话）。 */
 export function islandBoxOf(
   placement: IslandPlacement,
   island: IslandSize,
-  area: IslandSize,
+  area: IslandArea,
 ): IslandBox {
   const ratio = clamp(placement.ratio, MIN_RATIO, MAX_RATIO);
+  const start = startOf(placement.edge, area);
   if (isVerticalEdge(placement.edge)) {
-    const y = ISLAND_MARGIN + ratio * travelOf(area.height, island.height);
+    const y = start + ratio * travelOf(area.height, island.height, start);
     const x = placement.edge === 'left' ? ISLAND_MARGIN : area.width - ISLAND_MARGIN - island.width;
     return { x, y, ...island };
   }
-  const x = ISLAND_MARGIN + ratio * travelOf(area.width, island.width);
+  const x = start + ratio * travelOf(area.width, island.width, start);
   const y = placement.edge === 'top' ? ISLAND_MARGIN : area.height - ISLAND_MARGIN - island.height;
   return { x, y, ...island };
 }
@@ -83,7 +104,7 @@ interface SnapInput {
   readonly center: IslandPoint;
   /** 横着、竖着摆时各多大：贴上去以后可能换个方向摆，沿着边的位置要按换了以后的大小算。 */
   readonly sizes: { readonly horizontal: IslandSize; readonly vertical: IslandSize };
-  readonly area: IslandSize;
+  readonly area: IslandArea;
 }
 
 /** 浮岛贴到 `edge` 上沿着边该停在哪：沿边的位置照浮岛此刻的中心，按贴上去以后的大小算比例。 */
@@ -91,11 +112,14 @@ function placementOnEdge(edge: IslandEdge, input: SnapInput): IslandPlacement {
   const { center, sizes, area } = input;
   const isVertical = isVerticalEdge(edge);
   const size = isVertical ? sizes.vertical : sizes.horizontal;
-  const travel = isVertical ? travelOf(area.height, size.height) : travelOf(area.width, size.width);
-  const start = isVertical
-    ? center.y - size.height / HALF - ISLAND_MARGIN
-    : center.x - size.width / HALF - ISLAND_MARGIN;
-  return { edge, ratio: travel === 0 ? MIN_RATIO : clamp(start / travel, MIN_RATIO, MAX_RATIO) };
+  const start = startOf(edge, area);
+  const travel = isVertical
+    ? travelOf(area.height, size.height, start)
+    : travelOf(area.width, size.width, start);
+  const offset = isVertical
+    ? center.y - size.height / HALF - start
+    : center.x - size.width / HALF - start;
+  return { edge, ratio: travel === 0 ? MIN_RATIO : clamp(offset / travel, MIN_RATIO, MAX_RATIO) };
 }
 
 /**

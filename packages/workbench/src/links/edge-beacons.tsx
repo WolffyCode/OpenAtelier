@@ -1,5 +1,6 @@
 import {
   screenPointOf,
+  viewAreaOf,
   visibleShareOf,
   type CanvasState,
   type CardState,
@@ -32,19 +33,23 @@ const ARROW_ICON = 'arrow-right';
 const ARROW_SIZE = 13;
 const TAB_ICON_SIZE = 13;
 
-/** 胶囊放在哪、箭头朝哪：从画布区正中往卡的中心连一条线，跟往里缩了一圈的画布区边框的交点。 */
+/**
+ * 胶囊放在哪、箭头朝哪：从「一屏」正中往卡的中心连一条线，跟往里缩了一圈的「一屏」边框的交点。
+ * 「一屏」是画布区去掉顶上红绿灯那一条（需求 0197），胶囊不会钻到红绿灯底下。
+ */
 function beaconPlacementOf(
   environment: CanvasEnvironment,
   rect: WorldRect,
 ): { x: number; y: number; angle: number } {
   const camera = environment.camera.get();
-  const { width, height } = environment.areaSize;
-  const center = { x: width / HALF, y: height / HALF };
+  const { width, height } = viewAreaOf(environment.areaSize, environment.viewInsetTop);
+  const half = { x: width / HALF, y: height / HALF };
+  const center = { x: half.x, y: environment.viewInsetTop + half.y };
   const target = screenPointOf(camera, { x: rect.x + rect.w / HALF, y: rect.y + rect.h / HALF });
   const dx = target.x - center.x;
   const dy = target.y - center.y;
-  const reachX = dx === 0 ? Number.POSITIVE_INFINITY : (center.x - EDGE_INSET_PX) / Math.abs(dx);
-  const reachY = dy === 0 ? Number.POSITIVE_INFINITY : (center.y - EDGE_INSET_PX) / Math.abs(dy);
+  const reachX = dx === 0 ? Number.POSITIVE_INFINITY : (half.x - EDGE_INSET_PX) / Math.abs(dx);
+  const reachY = dy === 0 ? Number.POSITIVE_INFINITY : (half.y - EDGE_INSET_PX) / Math.abs(dy);
   const scale = Math.min(reachX, reachY, 1);
   return {
     x: center.x + dx * scale,
