@@ -59,6 +59,16 @@ async function writeByHand(category: string, text: string): Promise<void> {
   await writeFile(fileOf(category), text);
 }
 
+/**
+ * 像多数编辑器的安全存盘那样手改：先写到旁边的临时文件，再换过去，host 读不到写了一半的。原地改写（`writeByHand`）
+ * 先清空再写，机器忙时 host 会在中间读到空文件、当成什么都没写（全部默认值）。
+ */
+async function replaceByHand(category: string, text: string): Promise<void> {
+  const replacement = `${fileOf(category)}.tmp`;
+  await writeFile(replacement, text);
+  await rename(replacement, fileOf(category));
+}
+
 describe('读', () => {
   test('没有文件：全部是默认值，也不去建文件', async () => {
     const config = await startConfig();
@@ -116,9 +126,7 @@ describe('读', () => {
       () => expect(config.get(generalConfig).language).toBe('en'),
       SYSTEM_EVENT_WAIT,
     );
-    const replacement = join(home, 'config', 'general.json.tmp');
-    await writeFile(replacement, '{ "language": "zh-CN" }');
-    await rename(replacement, fileOf('general'));
+    await replaceByHand('general', '{ "language": "zh-CN" }');
     await vi.waitFor(
       () => expect(config.get(generalConfig).language).toBe('zh-CN'),
       SYSTEM_EVENT_WAIT,
@@ -166,12 +174,12 @@ describe('读', () => {
 
   test('解析不了：保留上一次的值，说出文件、行、列；改好了问题就没了', async () => {
     const config = await startConfig();
-    await writeByHand('general', '{ "language": "en" }');
+    await replaceByHand('general', '{ "language": "en" }');
     await vi.waitFor(
       () => expect(config.get(generalConfig).language).toBe('en'),
       SYSTEM_EVENT_WAIT,
     );
-    await writeByHand('general', '{\n  "language": \n}');
+    await replaceByHand('general', '{\n  "language": \n}');
     await vi.waitFor(
       () =>
         expect(config.problems(generalConfig)).toEqual([
@@ -185,7 +193,7 @@ describe('读', () => {
       SYSTEM_EVENT_WAIT,
     );
     expect(config.get(generalConfig).language).toBe('en');
-    await writeByHand('general', '{ "language": "zh-CN" }');
+    await replaceByHand('general', '{ "language": "zh-CN" }');
     await vi.waitFor(() => expect(config.problems(generalConfig)).toEqual([]), SYSTEM_EVENT_WAIT);
     expect(config.get(generalConfig).language).toBe('zh-CN');
   });

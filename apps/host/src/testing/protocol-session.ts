@@ -1,5 +1,5 @@
-// host 契约测试共用的几步：握手、发请求等回复（protocol.test.ts、plugins.test.ts）
-import type { HostFrame } from '@openatelier/sdk';
+// host 契约测试共用的几步：握手、发请求等回复、等插件状态的变化（protocol.test.ts、plugins.test.ts 等）
+import { pluginsContract, type HostFrame, type PluginInfo } from '@openatelier/sdk';
 import { connectProtocolClient, frameOf, type ProtocolClient } from '@openatelier/testkit/node';
 
 /** host 回的 `welcome`。 */
@@ -41,4 +41,23 @@ export async function call(
   const id = nextId('req');
   client.send({ t: 'req', id, method, input });
   return client.next(frameOf('res', id));
+}
+
+/**
+ * 等 `plugins.installed` 的订阅 `subscription` 推来某个插件满足 `matches` 的那条信息，之前推来的不满足的跳过：
+ * 起停的中间几步（比如停用收尾时报的「等待中」）也会推增量，不能拿到第一条就当成到了。
+ */
+export async function nextPluginChange(
+  client: ProtocolClient,
+  subscription: string,
+  matches: (plugin: PluginInfo) => boolean,
+): Promise<PluginInfo> {
+  for (;;) {
+    const event = await client.next(frameOf('sub.event', subscription));
+    const { changed } = pluginsContract.topics.installed.event.parse(event.data);
+    const found = changed.find(matches);
+    if (found !== undefined) {
+      return found;
+    }
+  }
 }
