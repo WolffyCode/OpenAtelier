@@ -157,21 +157,28 @@ interface Segment {
   readonly content: ReactNode;
 }
 
-/** 按钮上「模型提供方」那一段：自己配的出了状况标橙，列表里找不到了标红。 */
-function supplierSegmentOf(supplier: ChosenSupplier, text: ChatText): Segment {
-  const column = 'supplier';
+/** 「模型提供方」那一段写什么、什么颜色：自己配的出了状况标橙，列表里找不到了标红。 */
+function supplierLookOf(
+  supplier: ChosenSupplier,
+  text: ChatText,
+): { readonly label: string; readonly tone: string | undefined } {
   if (supplier.kind === 'official') {
-    return { column, className: styles.supplier, content: text.officialSupplier };
+    return { label: text.officialSupplier, tone: undefined };
   }
   if (supplier.kind === 'missing') {
-    return {
-      column,
-      className: joinClassNames(styles.supplier, styles.danger),
-      content: text.supplierMissing,
-    };
+    return { label: text.supplierMissing, tone: styles.danger };
   }
-  const tone = supplier.isWarning ? styles.warning : undefined;
-  return { column, className: joinClassNames(styles.supplier, tone), content: supplier.label };
+  return { label: supplier.label, tone: supplier.isWarning ? styles.warning : undefined };
+}
+
+/** 按钮上「模型提供方」那一段；放不下时它先截短，见 controls.module.css 的 `.supplier`（需求 0155）。 */
+function supplierSegmentOf(supplier: ChosenSupplier, text: ChatText): Segment {
+  const { label, tone } = supplierLookOf(supplier, text);
+  return {
+    column: 'supplier',
+    className: joinClassNames(styles.supplier, tone),
+    content: <span className={styles.supplierName}>{label}</span>,
+  };
 }
 
 /** 按钮上的四段：CLI、模型提供方、模型、强度；模型没有强度可选时只有三段。 */

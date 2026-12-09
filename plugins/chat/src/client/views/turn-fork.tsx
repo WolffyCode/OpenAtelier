@@ -56,7 +56,9 @@ export function TurnFork(props: {
       <span className={isBusy ? styles.forking : undefined}>
         <Icon name={FORK_ICON} size={ICON_SIZE} />
       </span>
-      {props.isRunning ? text.forkToNow : text.forkTurn}
+      <span className={chatStyles.footerLabel}>
+        {props.isRunning ? text.forkToNow : text.forkTurn}
+      </span>
     </button>
   );
 }
