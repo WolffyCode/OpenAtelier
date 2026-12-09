@@ -23,9 +23,9 @@ function stackedCountOf(cards: readonly CardState[]): number {
  * 浮岛里属于当前画布的那一段（需求 0195）：卡数 · 缩放比例（点开是 0189 的缩放菜单）· n 张叠着（只在有叠着时出）。经 portal 画进浮岛，
  * 拿得到这张画布的镜头和模型；切画布时跟着画布视图一起换。
  *
- * 以后几份往这里加（谁后合谁加，设计第 8 节）：找卡片的放大镜放在卡数前面、跟卡数隔一条竖线；整理三项加进缩放菜单；
- * 「n 张叠着」点了解开叠住的卡；小地图开关放在最后、跟前面隔一条竖线。从浮岛弹出的东西用 `placeFromIsland`（`place-from-island.ts`）摆、
- * 加 `styles.growFromIsland`。
+ * 前后各一条竖线，跟浮岛的画布按钮、齿轮隔开。以后几份往这里加（谁后合谁加，设计第 8 节）：找卡片的放大镜放在第一条竖线前面；
+ * 整理三项加进缩放菜单；「n 张叠着」点了解开叠住的卡；小地图开关放在第二条竖线后面。从浮岛弹出的东西用
+ * `placeFromIsland` 摆（`place-from-island.ts`）、用 `playIslandPopover` 长出来和缩回去（`island-motion.ts`）。
  */
 export function CanvasIslandControls(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
@@ -39,6 +39,7 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
   const stackedText = formatMessage(text.stackedCount, { n: stacked });
   return createPortal(
     <>
+      <span className={styles.separator} />
       <span className={styles.item} title={cardCount} data-card-count>
         <span className={styles.countIcon}>
           <Icon name={COUNT_ICON} size={ITEM_ICON_SIZE} />
@@ -57,6 +58,7 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
           <span className={styles.itemLabel}>{text.stackedSuffix}</span>
         </span>
       ) : null}
+      <span className={styles.separator} />
     </>,
     slot,
   );

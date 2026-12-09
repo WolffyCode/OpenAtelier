@@ -177,17 +177,18 @@ describe('把页签拖到别处（需求 0186）', () => {
   });
 });
 
-describe('拖到图标栏上', () => {
-  test('把页签拖到图标栏上松手：页签留在原来那张卡里，别的画布不受影响', async () => {
+describe('拖到浮岛上（需求 0196）', () => {
+  test('把页签拖到浮岛的画布按钮上松手：浮岛压在画布上，照常在那里变成这张画布上的新卡，不会跑到别的画布、也不切画布', async () => {
     const { runtime, left } = await renderCardWithTwoTabs();
     const idleCanvasId = await addIdleCanvas(runtime, { name: '设计', icon: 'palette' });
-    const before = tabIdsOf(runtime, left);
+    const cardCount = activeCanvasOf(runtime).getState().cards.length;
     const counterTab = tabElement(left, 1);
-    const target = centerOf(page.getByRole('button', { name: '设计' }).element());
+    const target = centerOf(page.getByRole('button', { name: '画布列表' }).element());
     pressAndDrag(counterTab, centerOf(counterTab), target);
     releasePointer(target);
     await expect.poll(ghostLabel).toBeUndefined();
-    expect(tabIdsOf(runtime, left)).toEqual(before);
+    await expect.poll(() => tabIdsOf(runtime, left)).toHaveLength(1);
+    expect(activeCanvasOf(runtime).getState().cards).toHaveLength(cardCount + 1);
     expect(runtime.canvas(idleCanvasId)?.getState().cards ?? []).toHaveLength(0);
     expect(activeCanvasIdOf(runtime)).not.toBe(idleCanvasId);
   });

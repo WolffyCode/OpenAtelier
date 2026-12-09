@@ -96,7 +96,7 @@ describe('⌘= ⌘- ⌘0 缩放画布（需求 0189）', () => {
   });
 });
 
-describe('浮岛上的缩放菜单（需求 0189、0195）', () => {
+describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
   test('按钮上写此刻的缩放比例；点开有缩放到 100%、放大、缩小，右边写快捷键；点了照做', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, CARD);
@@ -122,6 +122,23 @@ describe('浮岛上的缩放菜单（需求 0189、0195）', () => {
     const menuBox = await settledMenu();
     const islandBox = island.element().getBoundingClientRect();
     expect(menuBox.bottom).toBeCloseTo(islandBox.top - POPOVER_GAP, 0);
+  });
+
+  test('菜单从浮岛长出来；关上时缩回浮岛，播完才拿掉；缩回去的半路又点开是一个新菜单（需求 0196）', async () => {
+    await renderWorkbench();
+    await userEvent.click(zoomButton);
+    expect(zoomMenu.element().getAnimations().length).toBeGreaterThan(0);
+    await settledMenu();
+    const menu = zoomMenu.element();
+    await userEvent.keyboard('{Escape}');
+    expect(menu.isConnected).toBe(true);
+    expect(menu.getAnimations().length).toBeGreaterThan(0);
+    await expect.element(zoomMenu).not.toBeInTheDocument();
+    await userEvent.click(zoomButton);
+    await userEvent.click(page.getByRole('menuitem', { name: /^缩小/u }));
+    await userEvent.click(zoomButton);
+    await userEvent.click(page.getByRole('menuitem', { name: /^放大/u }));
+    expect(cameraOnScreen().zoom).toBe(1);
   });
 
   test('浮岛在上边：菜单往下弹，不压住浮岛', async () => {

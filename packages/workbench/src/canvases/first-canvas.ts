@@ -12,7 +12,7 @@ export function firstCanvasOf(locale: Locale): { readonly name: string; readonly
   return { name: messages.pick(locale).homeCanvasName, icon: HOME_ICON };
 }
 
-/** 画布记录读不出来、连名字和图标也认不出来时，图标栏上显示的名字和图标。 */
+/** 画布记录读不出来、连名字和图标也认不出来时，画布列表里显示的名字和图标。 */
 export function unreadableCanvasOf(locale: Locale): {
   readonly name: string;
   readonly icon: string;

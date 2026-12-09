@@ -98,7 +98,7 @@ test('点开关关掉卡片契约夹具插件：写进 config/plugins.json，画
   const workbench = new WorkbenchPage(page);
   const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
   const settings = new SettingsUnderTest(page);
-  await settings.railButton.click(WITHOUT_SCROLLING);
+  await settings.gearButton.click(WITHOUT_SCROLLING);
   await settings.selectTab('插件');
   const list = settings.card('已安装');
   await expect(switchOf(list, '卡片契约夹具')).toHaveAttribute('aria-checked', 'true');

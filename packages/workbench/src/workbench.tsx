@@ -13,7 +13,6 @@ import { useNoBrowserMenu } from './overlay/browser-menu.ts';
 import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
-import { Rail } from './rail/rail.tsx';
 import { useSettingsState } from './runtime-hooks.ts';
 import { SettingsPage } from './settings/settings-page.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
@@ -52,7 +51,8 @@ function BrowserFallbacks(props: { readonly rootRef: RefObject<HTMLElement | nul
 }
 
 /**
- * 整个工作台：顶栏（也是拖动窗口的区域）、左边的画布窄条、中间嵌进去的画布区，画布区上面浮着浮岛（需求 0195）；
+ * 整个工作台：顶栏（也是拖动窗口的区域）、下面嵌进去的画布区，画布区上面浮着浮岛（需求 0195），画布切换和设置入口都在
+ * 浮岛上（需求 0196）；
  * 存储只读或写不进去时顶上一条提示。浮岛里属于当前画布的那一段由画布视图画进来（{@link IslandSlotContext}）。
  */
 export function Workbench(props: WorkbenchProps): ReactNode {
@@ -81,7 +81,6 @@ export function Workbench(props: WorkbenchProps): ReactNode {
               <ChatFallbackProvider view={RawChatItem}>
                 <div ref={windowRef} className={styles.window}>
                   <Titlebar className={styles.titlebar} />
-                  <Rail className={styles.rail} />
                   <ShownPage />
                   <Island className={styles.islandLayer} slotRef={setIslandSlot} />
                   <PersistenceBanner />

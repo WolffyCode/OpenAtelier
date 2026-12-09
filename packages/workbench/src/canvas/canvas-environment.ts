@@ -51,7 +51,7 @@ export function areaOriginOf(environment: CanvasEnvironment): WorldPoint {
   return { x: box?.left ?? 0, y: box?.top ?? 0 };
 }
 
-/** 窗口里的一点在不在画布区里：拖到画布区外面（图标栏、顶栏、状态栏）松手不算落下。 */
+/** 窗口里的一点在不在画布区里：拖到画布区外面（顶栏、窗口边上留的缝）松手不算落下。 */
 export function isInArea(
   environment: CanvasEnvironment,
   origin: WorldPoint,

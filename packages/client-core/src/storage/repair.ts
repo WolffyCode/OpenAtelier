@@ -30,13 +30,13 @@ export interface RepairContext {
   readonly now: string;
   /** 首次打开（存储里什么都没有）时预置的那张画布的名字和图标。 */
   readonly firstCanvas: { readonly name: string; readonly icon: string };
-  /** 读不出来的画布，名字和图标也认不出来时，图标栏上用的名字和图标。 */
+  /** 读不出来的画布，名字和图标也认不出来时，画布列表里用的名字和图标。 */
   readonly unreadableCanvas: { readonly name: string; readonly icon: string };
 }
 
 /** 读出来、修好的整个工作台。 */
 export interface RepairedWorkbench {
-  /** 图标栏：按顺序的画布，和当前是哪张。 */
+  /** 画布列表：按顺序的画布，和当前是哪张。 */
   readonly canvases: readonly CanvasSummary[];
   readonly activeCanvasId: CanvasId | null;
   readonly layouts: ReadonlyMap<CanvasId, CanvasLayout>;
@@ -144,7 +144,7 @@ interface OrderedMeta {
   readonly activeCanvasId: CanvasId | null;
 }
 
-/** 图标栏的顺序：`meta` 里列着、确实有记录的按原顺序，没列着的按 id 排在后面；当前画布不在就取第一张。 */
+/** 画布列表的顺序：`meta` 里列着、确实有记录的按原顺序，没列着的按 id 排在后面；当前画布不在就取第一张。 */
 function orderCanvases(meta: MetaRecord | undefined, canvasIds: readonly CanvasId[]): OrderedMeta {
   const existing = new Set(canvasIds);
   const listed = [...new Set(meta?.canvasOrder ?? [])].filter((id) => existing.has(id));
@@ -193,14 +193,14 @@ function repairMeta(
       ordered,
       isPersistenceGranted,
       put,
-      quarantine: [quarantineOf(raw, '图标栏的记录读不出来', context)],
-      problems: ['图标栏的记录读不出来，进了隔离表，按画布记录重建'],
+      quarantine: [quarantineOf(raw, '画布列表的记录读不出来', context)],
+      problems: ['画布列表的记录读不出来，进了隔离表，按画布记录重建'],
     };
   }
   if (meta !== undefined && isSameOrder(meta, ordered)) {
     return { ordered, isPersistenceGranted, put: undefined, quarantine: [], problems: [] };
   }
-  const problems = meta === undefined ? [] : ['图标栏的记录跟现有的画布对不上，改到对得上'];
+  const problems = meta === undefined ? [] : ['画布列表的记录跟现有的画布对不上，改到对得上'];
   return { ordered, isPersistenceGranted, put, quarantine: [], problems };
 }
 
@@ -214,7 +214,7 @@ interface DedupedTabs {
 
 /**
  * 页签 id 在整个工作台里唯一：同一张画布或不同画布之间重复的，后出现的换新 id，它的内容拷一份给新 id。
- * 画布按图标栏的顺序看，先看到的算先出现。
+ * 画布按画布列表的顺序看，先看到的算先出现。
  */
 function dedupeTabIds(
   order: readonly CanvasId[],

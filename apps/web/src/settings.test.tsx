@@ -63,12 +63,10 @@ async function record(editor: ReturnType<typeof card>, keys: string): Promise<vo
   await userEvent.keyboard(keys);
 }
 
-/** 鼠标停在窄条的设置上，提示写着什么。 */
+/** 浮岛上的齿轮（需求 0196）悬停提示写着什么。 */
 async function expectSettingsTip(tip: string): Promise<void> {
-  const rail = page.getByRole('navigation', { name: '画布列表' });
-  await userEvent.hover(rail.getByRole('button', { name: '设置' }));
-  await expect.element(page.getByRole('tooltip')).toHaveTextContent(tip);
-  await userEvent.unhover(rail.getByRole('button', { name: '设置' }));
+  const gear = page.getByRole('toolbar', { name: '浮岛' }).getByRole('button', { name: '设置' });
+  await expect.element(gear).toHaveAttribute('title', tip);
 }
 
 /** 起工作台、经加载器装上文件选择器和系统的设置页签（角色照出厂清单），打开设置。 */

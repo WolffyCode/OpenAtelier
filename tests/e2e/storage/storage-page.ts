@@ -254,7 +254,7 @@ export class StoragePage extends WorkbenchPage {
       .toMatchObject({ isPersistenceGranted: expect.any(Boolean) });
     // 跟页面排启动清扫的办法一样排一个空闲回调：先排的先跑，它跑的时候清扫的事务已经开了，
     // 后面 dump 的事务排在清扫后面。先等一帧：无头的 Chromium 在点击之后、下一帧画出来之前
-    // 不给空闲期（实测点过图标栏后空闲回调一直不来，请求一帧就来了），不等这一帧会一直卡着
+    // 不给空闲期（实测点过画布列表后空闲回调一直不来，请求一帧就来了），不等这一帧会一直卡着
     await this.page.evaluate(async (fallbackMs) => {
       await new Promise((resolve) => requestAnimationFrame(resolve));
       await new Promise<void>((resolve) => {
@@ -284,13 +284,6 @@ export class StoragePage extends WorkbenchPage {
   /** 顶上那条存储的提示条（只读、写不进去时才有）。 */
   get banner(): Locator {
     return this.page.locator('[data-warning]');
-  }
-
-  /** 图标栏上某张画布的按钮，按名字找。 */
-  railButton(name: string): Locator {
-    return this.page
-      .getByRole('navigation', { name: '画布列表' })
-      .getByRole('button', { name, exact: true });
   }
 
   /** 卡里计数器显示的数字。 */

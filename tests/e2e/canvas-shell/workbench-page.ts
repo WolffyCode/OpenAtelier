@@ -500,6 +500,47 @@ export class WorkbenchPage {
     return this.areaElement.locator('[data-grid-dots]');
   }
 
+  /** 浮岛（需求 0195）。 */
+  get island(): Locator {
+    return this.page.getByRole('toolbar', { name: '浮岛' });
+  }
+
+  /** 浮岛最右边的齿轮：打开设置，再点回来（需求 0196）。 */
+  get settingsGear(): Locator {
+    return this.island.getByRole('button', { name: '设置', exact: true });
+  }
+
+  /** 浮岛上的画布按钮：写着当前画布的名字，点开画布列表（需求 0196）。 */
+  get islandCanvasButton(): Locator {
+    return this.island.getByRole('button', { name: '画布列表' });
+  }
+
+  /** 从浮岛弹出的画布列表（需求 0196）。 */
+  get canvasListPanel(): Locator {
+    return this.page.getByRole('dialog', { name: '画布列表' });
+  }
+
+  /** 点浮岛的画布按钮打开画布列表，等它长出来、停稳。 */
+  async openCanvasList(): Promise<void> {
+    await this.islandCanvasButton.click(WITHOUT_SCROLLING);
+    await expect(this.canvasListPanel).toBeVisible();
+    await this.canvasListPanel.evaluate((list) =>
+      Promise.all(list.getAnimations().map((animation) => animation.finished)),
+    );
+  }
+
+  /** 画布列表里的一行，按画布名字找；先 {@link openCanvasList}。 */
+  canvasRow(name: string): Locator {
+    return this.canvasListPanel.getByRole('button', { name, exact: true });
+  }
+
+  /** 从浮岛的画布列表切到这张画布。 */
+  async switchCanvasTo(name: string): Promise<void> {
+    await this.openCanvasList();
+    await this.canvasRow(name).click(WITHOUT_SCROLLING);
+    await expect(this.canvasListPanel).toHaveCount(0);
+  }
+
   /** 弹出的菜单。 */
   get menu(): Locator {
     return this.page.getByRole('menu');

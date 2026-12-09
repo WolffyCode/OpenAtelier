@@ -1,7 +1,7 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { ShellShortcut } from '@openatelier/sdk';
 
-// ⌘1…⌘8 按图标栏上的先后：排第几个就是第几张
+// ⌘1…⌘8 按画布列表里的先后：排第几个就是第几张
 const CANVAS_AT_POSITION = [
   'switchToCanvas1',
   'switchToCanvas2',

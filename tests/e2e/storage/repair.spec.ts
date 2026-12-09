@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
+import { CARDS } from '../canvas-shell/workbench-page.ts';
 import {
   canvasRecord,
   contentTab,
@@ -17,7 +17,7 @@ import {
 
 test.use({ locale: 'zh-CN' });
 
-// 两张画布的 id 按字母排 main 在 other 前面：meta 坏了以后，图标栏按 id 重建
+// 两张画布的 id 按字母排 main 在 other 前面：meta 坏了以后，画布列表按 id 重建
 const MAIN = 'canvas_seed_main';
 const OTHER = 'canvas_seed_other';
 const CANNOT_OPEN = '这个内容现在打不开';
@@ -239,7 +239,7 @@ test.describe('坏数据：卡片和页签', () => {
     expect(await storage.tabIdsOf('card_main_first')).toEqual([duplicated]);
     expect(sameCanvasCopy.tabs.map((tab) => tab.id)).toEqual([sameCanvasTabId]);
     expect(sameCanvasTabId).not.toBe(duplicated);
-    await storage.railButton('乙').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('乙');
     await expect.poll(async () => (await storage.canvas(OTHER)).cards.length).toBe(1);
     const otherCanvasTabId = (await storage.cardState('card_other')).activeTabId;
     expect([duplicated, sameCanvasTabId]).not.toContain(otherCanvasTabId);
@@ -427,20 +427,20 @@ test.describe('坏数据：整条记录', () => {
     expect(storedTabState(dump, brokenTabState.tabId)).toEqual(brokenTabState);
     await expectWarning(storage, `画布 ${OTHER} 的记录读不出来，进了隔离表，先显示为空白`);
 
-    await storage.railButton('正常的画布').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('正常的画布');
     await expect(storage.counterDisplay('card_fine')).toHaveText('1');
     await expect(hint).toHaveCount(0);
 
     // 坏记录原样留在存储里：再启动还认得出它读不出来、还提示，它的页签内容还在
     await storage.reloadAsEditor();
-    await storage.railButton('坏掉的画布').click(WITHOUT_SCROLLING);
+    await storage.switchCanvasTo('坏掉的画布');
     await expect(hint).toBeVisible();
     const restarted = await storage.dump();
     expect(storedCanvas(restarted, OTHER)).toEqual(broken);
     expect(storedTabState(restarted, brokenTabState.tabId)).toEqual(brokenTabState);
   });
 
-  test('图标栏的记录读不出来：原样进隔离表，从画布记录重建（名字、图标都在），当前画布取第一张', async ({
+  test('画布列表的记录读不出来：原样进隔离表，从画布记录重建（名字、图标都在），当前画布取第一张', async ({
     page,
   }) => {
     const brokenMeta = { canvasOrder: '乱掉了', activeCanvasId: 42, editorEpoch: 0 };
@@ -461,8 +461,9 @@ test.describe('坏数据：整条记录', () => {
       ],
       activeCanvasId: MAIN,
     });
-    await expect(storage.railButton('甲')).toBeVisible();
-    await expect(storage.railButton('乙')).toBeVisible();
+    await storage.openCanvasList();
+    await expect(storage.canvasRow('甲')).toBeVisible();
+    await expect(storage.canvasRow('乙')).toBeVisible();
     const dump = await storage.dump();
     expect(dump.meta).toMatchObject({
       activeCanvasId: MAIN,
@@ -474,10 +475,10 @@ test.describe('坏数据：整条记录', () => {
         store: 'meta',
         key: 'main',
         raw: brokenMeta,
-        reason: '图标栏的记录读不出来',
+        reason: '画布列表的记录读不出来',
       }),
     );
-    await expectWarning(storage, '图标栏的记录读不出来，进了隔离表，按画布记录重建');
+    await expectWarning(storage, '画布列表的记录读不出来，进了隔离表，按画布记录重建');
   });
 
   test('隔离表只进不出：每一条都留着原始数据、原因、时间和当时的程序版本，再启动也还在', async ({

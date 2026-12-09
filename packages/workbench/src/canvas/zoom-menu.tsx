@@ -69,7 +69,7 @@ function useZoomEntries(): (run: (command: ZoomCommand) => void) => MenuEntry[] 
 
 /**
  * 缩放比例和缩放菜单（需求 0189）：按钮上写此刻的缩放比例，点开是缩放菜单（缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
- * 放在浮岛上（需求 0195）：菜单从浮岛往画布里面弹（浮岛在下边往上、在上边往下），不压住浮岛；样子由浮岛给 `className`。
+ * 放在浮岛上（需求 0195）：菜单从浮岛往画布里面弹（浮岛在下边往上、在上边往下），不压住浮岛，从浮岛那一侧长出来、关时缩回去（需求 0196）；样子由浮岛给 `className`。
  */
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
@@ -83,13 +83,19 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
     const bounds = button.getBoundingClientRect();
     const bar = button.closest(ISLAND_SELECTOR);
     const { edge } = ui.getState().islandPlacement;
+    const fromIsland =
+      bar === null
+        ? {}
+        : {
+            place: placeFromIsland({ current: bar }, { current: button }, edge),
+            growFromEdge: edge,
+          };
     openMenu({
       anchor: { x: bounds.left, y: bounds.top },
       label: text.zoomMenu,
       entries: entriesOf((command) => zoomAroundCenter(environment, command)),
       opener: button,
-      place:
-        bar === null ? undefined : placeFromIsland({ current: bar }, { current: button }, edge),
+      ...fromIsland,
     });
   };
   return (
