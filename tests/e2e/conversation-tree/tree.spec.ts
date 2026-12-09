@@ -799,6 +799,36 @@ test('置顶：挪进最上面的「置顶」一组、不在项目里再列，�
     .toEqual(['section/projects', projectKeyOf(project), pinnedKey]);
 });
 
+test('标为未读：看过的右键「标为未读」出蓝点，同一处换成「标为已读」，点了蓝点又没了；在跑的没有这一项（需求 0159）', async ({
+  page,
+}) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'unread'));
+  const seen = await putConversation(fakeHost, project, { title: '看过的' });
+  const running = await putConversation(fakeHost, project, { title: '在跑的', status: 'running' });
+  const rowOf = (agentId: string) =>
+    workbench.row(tree, conversationKeyOf(project.hostId, agentId));
+  await expect(stateMarkOf(rowOf(seen.id))).toHaveCount(0);
+  await rowOf(seen.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await page.getByRole('menuitem', { name: /^标为未读/ }).click(WITHOUT_SCROLLING);
+  await expect(stateMarkOf(rowOf(seen.id))).toHaveAttribute('data-state', 'unseen');
+  const marked = (await fakeHost.control.calls()).filter(({ method }) => method === 'markUnread');
+  expect(marked.map(({ input }) => JSON.stringify(input))).toEqual([
+    expect.stringContaining(seen.id),
+  ]);
+
+  await rowOf(seen.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menuitem', { name: /^标为未读/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: /^标为已读/ }).click(WITHOUT_SCROLLING);
+  await expect(stateMarkOf(rowOf(seen.id))).toHaveCount(0);
+
+  await rowOf(running.id).click({ button: 'right', ...WITHOUT_SCROLLING });
+  await expect(page.getByRole('menuitem', { name: /^停止这一轮回复/ })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /^标为(未|已)读/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+});
+
 test('标为已读：跑完没看的右键「标为已读」，蓝点消失；项目右键「这个目录全部标为已读」，里面没看的都标上', async ({
   page,
 }) => {

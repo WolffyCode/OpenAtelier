@@ -43,6 +43,22 @@ function attachmentMethods(
   };
 }
 
+// 已读未读：清掉未读、标回未读（需求 0159）
+function attentionMethods(
+  source: SessionSource,
+): Pick<AgentMethods, 'clearAttention' | 'markUnread'> {
+  return {
+    clearAttention: async ({ agentId }) => {
+      await (await source.session()).clearAttention(agentId);
+      return {};
+    },
+    markUnread: async ({ agentId }) => {
+      await (await source.session()).markUnread(agentId);
+      return {};
+    },
+  };
+}
+
 function agentMethods(source: SessionSource): AgentMethods {
   return {
     ...attachmentMethods(source),
@@ -75,10 +91,7 @@ function agentMethods(source: SessionSource): AgentMethods {
     },
     applyConfig: async ({ agentId, ...input }) =>
       (await source.session()).applyConfig(agentId, input),
-    clearAttention: async ({ agentId }) => {
-      await (await source.session()).clearAttention(agentId);
-      return {};
-    },
+    ...attentionMethods(source),
     reload: async ({ agentId }) => (await source.session()).reload(agentId),
     withdrawQueued: async ({ agentId, messageId }) => ({
       item: await (await source.session()).withdrawQueued(agentId, messageId),

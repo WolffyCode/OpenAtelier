@@ -14,6 +14,7 @@ export type TreeMenuItemId =
   | 'pinConversation'
   | 'unpinConversation'
   | 'markRead'
+  | 'markUnread'
   | 'selectConversation'
   | 'forkConversation'
   | 'revealWorkingFolder'
@@ -150,7 +151,18 @@ function copySubmenu(row: RowOf<'conversation'>): TreeMenuEntry {
   return { kind: 'submenu', id: 'copy', letter: 'C', entries };
 }
 
-// 置顶或取消置顶、标为已读（跑完了没看、出错了没看的才有）、选择（进选择模式，需求 0088；只在列表上）
+// 同一个字母 U：没看的标为已读，看过的（已完成）标回未读；在跑的、要输入的两样都没有
+function readToggleOf(row: RowOf<'conversation'>, ref: ConversationRef): TreeMenuEntry[] {
+  if (isUnread(row.state)) {
+    return [item('markRead', 'U', { command: 'markRead', input: ref })];
+  }
+  if (row.state === 'done') {
+    return [item('markUnread', 'U', { command: 'markUnread', input: ref })];
+  }
+  return [];
+}
+
+// 置顶或取消置顶、标为已读（跑完了没看、出错了没看的）或标为未读（看过的，需求 0159）、选择（进选择模式，需求 0088；只在列表上）
 function markGroup(
   row: RowOf<'conversation'>,
   ref: ConversationRef,
@@ -159,9 +171,7 @@ function markGroup(
   const pin = row.isPinned
     ? item('unpinConversation', 'P', { command: 'setPinned', input: { ...ref, isPinned: false } })
     : item('pinConversation', 'P', { command: 'setPinned', input: { ...ref, isPinned: true } });
-  const markRead: TreeMenuEntry[] = isUnread(row.state)
-    ? [item('markRead', 'U', { command: 'markRead', input: ref })]
-    : [];
+  const markRead: TreeMenuEntry[] = readToggleOf(row, ref);
   const select: TreeMenuEntry[] =
     surface === 'list'
       ? [item('selectConversation', 'V', { command: 'startSelection', input: { key: row.key } })]

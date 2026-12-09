@@ -55,6 +55,7 @@ import { PrivateDirectories } from './private-directories.ts';
 import { QueueFeed } from './queue-feed.ts';
 import { SubagentBoard } from './subagent-board.ts';
 import { agentTimelineSource, TimelineFeed, type TimelineFeedLog } from './timeline-feed.ts';
+import { canMarkUnread, type UnreadMarks } from './unread-marks.ts';
 
 /** 哪个对话的哪个子 agent。 */
 export interface SubagentRef {
@@ -81,6 +82,8 @@ export interface EngineSessionOptions {
    * 不给就当没有自己配的。
    */
   readonly cliOf?: (providerId: string) => string | undefined;
+  /** 用户标回未读的对话（需求 0159）：跨引擎重启一直是同一份，所以由会话外面传进来。 */
+  readonly unreadMarks: UnreadMarks;
 }
 
 /** 新建对话的参数：不给目录时建在这个对话的私有目录里。 */
@@ -90,10 +93,6 @@ export type CreateAgentInput = Omit<EngineCreateInput, 'cwd' | 'workspaceId'> & 
 
 /** 还没有对话时列命令的参数：不给目录时在私有目录的根里列。 */
 type DraftCommandsInput = EngineProviderChoice & { readonly workspaceId?: string | undefined };
-
-function toAgents(agents: readonly EngineAgent[]): Agent[] {
-  return agents.flatMap((agent) => toAgent(agent) ?? []);
-}
 
 function notFound(what: string, id: string): RemoteError {
   return new RemoteError({ code: 'NOT_FOUND', message: `没有这个${what}：${id}` });
@@ -306,10 +305,28 @@ export class EngineSession {
     return this.getAgent(agentId);
   }
 
-  /** 清掉未读标记；已归档的对话引擎不动它。 */
+  /**
+   * 清掉未读标记；已归档的对话引擎不动它。标回未读的那一层也去掉：引擎那边本来没有未读时它不会推新的快照，
+   * 所以清完再取一次推出去。
+   */
   async clearAttention(agentId: string): Promise<void> {
     await this.readAgent(agentId);
+    await this.options.unreadMarks.remove(agentId);
     await this.port.clearAttention(agentId);
+    this.agents.upsert(await this.getAgent(agentId));
+  }
+
+  /**
+   * 把看过的对话标回未读（需求 0159），所有客户端一起出蓝点；看完（`clearAttention`）、再跑起来、归档时去掉。
+   * 能不能标照内部引擎，见 {@link canMarkUnread}；不能时回 `CONFLICT`。
+   */
+  async markUnread(agentId: string): Promise<void> {
+    const agent = await this.getAgent(agentId);
+    if (!canMarkUnread(agent)) {
+      throw conflict(`这个对话现在不能标为未读：${agentId}`);
+    }
+    await this.options.unreadMarks.add(agentId, new Date().toISOString());
+    this.agents.upsert(this.options.unreadMarks.apply(agent));
   }
 
   /** 撤回一条排队的消息，回撤回的那一条。 */
@@ -537,7 +554,15 @@ export class EngineSession {
     if (translated === undefined) {
       throw notFound('对话', agent.id);
     }
-    return translated;
+    return this.options.unreadMarks.apply(translated);
+  }
+
+  // 引擎推来的对话翻成协议的、合上标回未读的那一层；没有目录的不要
+  private translateAgents(agents: readonly EngineAgent[]): Agent[] {
+    return agents.flatMap((agent) => {
+      const translated = toAgent(agent);
+      return translated === undefined ? [] : [this.options.unreadMarks.apply(translated)];
+    });
   }
 
   private translateWorkspace(workspace: EngineWorkspace): Workspace {
@@ -599,8 +624,9 @@ export class EngineSession {
 
   private watchAgentList(): EngineWatch {
     return this.port.watchAgents({
-      snapshot: (agents) => this.agents.replaceAll(toAgents(agents)),
-      upsert: (agent) => toAgents([agent]).forEach((translated) => this.agents.upsert(translated)),
+      snapshot: (agents) => this.agents.replaceAll(this.translateAgents(agents)),
+      upsert: (agent) =>
+        this.translateAgents([agent]).forEach((translated) => this.agents.upsert(translated)),
       remove: (agentId) => this.agents.remove(agentId),
     });
   }

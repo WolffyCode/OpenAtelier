@@ -292,7 +292,8 @@ export function fakeFs(failure?: Error): {
 }
 
 /** agent对话树会调的那几个对话服务的方法。 */
-type TreeAgentMethod = 'cancel' | 'rename' | 'archive' | 'unarchive' | 'clearAttention';
+type TreeAgentMethod =
+  'cancel' | 'rename' | 'archive' | 'unarchive' | 'clearAttention' | 'markUnread';
 
 /** 恢复归档时后台交回的对话：树不看它，只要形状对。 */
 const UNARCHIVED_AGENT_ID = agentIdSchema.parse('00000000-0000-4000-8000-0000000000ff');
@@ -311,6 +312,7 @@ export function fakeAgents(failures: Partial<Record<TreeAgentMethod, Error>> = {
     archive: { archivedAt: '2026-12-05T12:00:00Z' },
     unarchive: loadedAgent(UNARCHIVED_AGENT_ID),
     clearAttention: {},
+    markUnread: {},
   };
   const isTreeMethod = (method: string): method is TreeAgentMethod =>
     Object.hasOwn(answers, method);

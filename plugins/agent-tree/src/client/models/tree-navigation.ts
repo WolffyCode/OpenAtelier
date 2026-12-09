@@ -38,6 +38,7 @@ export type TreeCommandCall =
         | 'archiveConversation'
         | 'unarchiveConversation'
         | 'markRead'
+        | 'markUnread'
         | 'forkConversation';
       readonly input: { readonly hostId: HostId; readonly agentId: AgentId };
     }

@@ -33,6 +33,7 @@ import {
   waitUntil,
   type IsolatedEnvironment,
 } from '@openatelier/testkit/node';
+import { UNREAD_MARKS_FILE, UnreadMarks } from '../src/host/agents/unread-marks.ts';
 
 let environment: IsolatedEnvironment;
 let engine: RunningEngine;
@@ -44,18 +45,22 @@ const LIVE_CATCH_UP = { timeout: 30_000, interval: 100 };
 // 引擎把回合失败记成回复时文字的开头
 const SYSTEM_ERROR = '[System Error] ';
 
-function sessionOptions() {
+async function sessionOptions() {
+  const engineHome = engineHomeIn(environment.openatelierHome);
   return {
     log: (text: string) => logs.push(text),
     privateRoot: join(environment.openatelierHome, PRIVATE_WORKSPACES_DIRECTORY),
-    uploadsRoot: engineUploadsOf(engineHomeIn(environment.openatelierHome)),
+    uploadsRoot: engineUploadsOf(engineHome),
+    unreadMarks: await UnreadMarks.load(join(engineHome, UNREAD_MARKS_FILE), (text) =>
+      logs.push(text),
+    ),
   };
 }
 
 beforeAll(async () => {
   environment = await createIsolatedEnvironment();
   engine = await startEngine(environment);
-  session = await EngineSession.start(new EngineGateway(engine.client), sessionOptions());
+  session = await EngineSession.start(new EngineGateway(engine.client), await sessionOptions());
   workspaceId = (await session.openWorkspace(environment.projectDirectory)).id;
 });
 
@@ -820,6 +825,23 @@ describe('清除未读', () => {
     await waitForAgent(agentId, (agent) => !agent.requiresAttention, '未读清掉');
     expect((await session.getAgent(agentId)).requiresAttention).toBe(false);
   });
+
+  test('标回未读（需求 0159）：清掉以后再标上又亮，引擎推新快照也不丢；再清掉就没了', async () => {
+    const agentId = await createAgent('hello unread again');
+    await waitForAgent(agentId, (agent) => agent.status === 'idle', '回合结束');
+    await session.clearAttention(agentId);
+    await waitForAgent(agentId, (agent) => !agent.requiresAttention, '未读清掉');
+    await session.markUnread(agentId);
+    expect(session.agents.get(agentId)).toMatchObject({
+      requiresAttention: true,
+      attentionReason: 'finished',
+    });
+    await session.rename(agentId, '标回未读以后改个名');
+    await waitForAgent(agentId, (agent) => agent.title === '标回未读以后改个名', '改名推过来');
+    expect(session.agents.get(agentId)?.requiresAttention).toBe(true);
+    await session.clearAttention(agentId);
+    await waitForAgent(agentId, (agent) => !agent.requiresAttention, '标记清掉');
+  });
 });
 
 describe('重开对话', () => {
@@ -1178,7 +1200,10 @@ describe('引擎重启后续订', () => {
     await session.close();
     await engine.runtime.stop();
     await engine.runtime.start();
-    session = await EngineSession.start(new EngineGateway(engine.runtime.client), sessionOptions());
+    session = await EngineSession.start(
+      new EngineGateway(engine.runtime.client),
+      await sessionOptions(),
+    );
     const after = await watchTimeline(agentId, cursor);
     expect(after.opening.mode).toBe('changes');
     expect(after.opening.page.items).toEqual([]);

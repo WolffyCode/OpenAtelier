@@ -55,6 +55,7 @@ describe('对话的菜单', () => {
       'N openConversationInNewCard',
       '-',
       'P pinConversation',
+      'U markUnread',
       'V selectConversation',
       '-',
       'D forkConversation',
@@ -76,7 +77,7 @@ describe('对话的菜单', () => {
     ]);
   });
 
-  test('跑完了没看、出错了没看的第二组多一项标为已读；要输入的、看过的没有', () => {
+  test('跑完了没看、出错了没看的第二组多一项标为已读；看过的是标为未读；要输入的、在跑的都没有（需求 0159）', () => {
     const rows = treeRowsOf(
       VIEW,
       treeData([
@@ -84,6 +85,7 @@ describe('对话的菜单', () => {
         agentIn('repo', { requiresAttention: true, attentionReason: 'error' }),
         agentIn('repo', { requiresAttention: true, attentionReason: 'permission' }),
         agentIn('repo'),
+        agentIn('repo', { status: 'running' }),
       ]),
     );
     const secondGroups = conversationsOf(rows).map((row) => menuNamesOf(row).slice(3, 6));
@@ -91,6 +93,7 @@ describe('对话的菜单', () => {
       ['P pinConversation', 'U markRead', 'V selectConversation'],
       ['P pinConversation', 'U markRead', 'V selectConversation'],
       ['P pinConversation', 'V selectConversation', '-'],
+      ['P pinConversation', 'U markUnread', 'V selectConversation'],
       ['P pinConversation', 'V selectConversation', '-'],
     ]);
   });
@@ -102,6 +105,7 @@ describe('对话的菜单', () => {
       'N openConversationInNewCard',
       '-',
       'P pinConversation',
+      'U markUnread',
       'V selectConversation',
       '-',
       'D forkConversation',
