@@ -103,21 +103,27 @@ function projectionNow(
   return minimapProjectionOf([...cards.map((card) => card.rect), viewport], MINIMAP_SIZE);
 }
 
+/** 小地图要画的：按层序排好的卡（卡片变了才排）、它们的颜色、选中的是哪张。 */
+interface MinimapScene {
+  readonly cardsByZ: readonly CardState[];
+  readonly palette: MinimapPalette | undefined;
+  readonly focusedCardId: CardId | null;
+}
+
 /** 画一帧：每张卡一块颜色（按层序），选中的描一圈，眼前这一块一个亮框。 */
 function drawMinimap(
   context: CanvasRenderingContext2D,
-  scene: {
-    readonly cards: readonly CardState[];
-    readonly palette: MinimapPalette;
-    readonly focusedCardId: CardId | null;
-    readonly environment: CanvasEnvironment;
-  },
+  scene: MinimapScene,
+  environment: CanvasEnvironment,
 ): void {
-  const { cards, palette, focusedCardId, environment } = scene;
+  const { cardsByZ: cards, palette, focusedCardId } = scene;
+  if (palette === undefined) {
+    return;
+  }
   const projection = projectionNow(environment, cards);
   context.clearRect(0, 0, MINIMAP_SIZE.width, MINIMAP_SIZE.height);
   context.lineWidth = LINE_WIDTH;
-  for (const card of cards.toSorted((first, second) => first.z - second.z)) {
+  for (const card of cards) {
     const box = minimapRectOf(projection, card.rect);
     context.fillStyle = palette.cards.get(card.id) ?? palette.focused;
     context.fillRect(box.x, box.y, box.w, box.h);
@@ -131,7 +137,10 @@ function drawMinimap(
   context.strokeRect(frame.x, frame.y, frame.w, frame.h);
 }
 
-/** 镜头一动就在下一帧重画（一帧最多画一次），不走 React。 */
+/**
+ * 镜头一动就在下一帧重画（一帧最多画一次），不走 React。画布的尺寸只在挂上时设一次（设宽高会清空画布）；颜色和层序只在卡片变了时
+ * 算一次；换选中的卡只让下一帧重画，不重算颜色。
+ */
 function useMinimapDrawing(
   canvasRef: { readonly current: HTMLCanvasElement | null },
   cards: readonly CardState[],
@@ -139,6 +148,8 @@ function useMinimapDrawing(
   const environment = useCanvasEnvironment();
   const { runtime } = useWorkbench();
   const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const sceneRef = useRef<MinimapScene>({ cardsByZ: [], palette: undefined, focusedCardId });
+  const requestDrawRef = useRef<() => void>(() => undefined);
   useLayoutEffect(() => {
     const element = canvasRef.current;
     const context = element?.getContext('2d') ?? null;
@@ -149,21 +160,38 @@ function useMinimapDrawing(
     element.width = MINIMAP_SIZE.width * ratio;
     element.height = MINIMAP_SIZE.height * ratio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const palette = paletteOf(element, cards, runtime);
     let frame = 0;
     const draw = (): void => {
       frame = 0;
-      drawMinimap(context, { cards, palette, focusedCardId, environment });
+      drawMinimap(context, sceneRef.current, environment);
+    };
+    requestDrawRef.current = () => {
+      frame ||= requestAnimationFrame(draw);
     };
     draw();
-    const unsubscribe = environment.camera.subscribe(() => {
-      frame ||= requestAnimationFrame(draw);
-    });
+    const unsubscribe = environment.camera.subscribe(() => requestDrawRef.current());
     return () => {
       cancelAnimationFrame(frame);
       unsubscribe();
+      requestDrawRef.current = () => undefined;
     };
-  }, [canvasRef, cards, focusedCardId, environment, runtime]);
+  }, [canvasRef, environment]);
+  useLayoutEffect(() => {
+    const element = canvasRef.current;
+    if (element === null) {
+      return;
+    }
+    sceneRef.current = {
+      ...sceneRef.current,
+      cardsByZ: cards.toSorted((first, second) => first.z - second.z),
+      palette: paletteOf(element, cards, runtime),
+    };
+    requestDrawRef.current();
+  }, [canvasRef, cards, runtime]);
+  useLayoutEffect(() => {
+    sceneRef.current = { ...sceneRef.current, focusedCardId };
+    requestDrawRef.current();
+  }, [focusedCardId]);
 }
 
 /** 让眼前这一块（「一屏」，需求 0197）的中心对着世界里的 `point`，缩放不变。 */
