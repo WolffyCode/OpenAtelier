@@ -485,10 +485,12 @@ function LineOf(props: {
 
 const SECTION_KEY_SET: ReadonlySet<string> = new Set(Object.values(SECTION_KEYS));
 
-// 分区下面的一行顶格；项目下面的缩进一级
+// 项目、分区下面的提示行顶格（字照样跟项目名对齐）；对话和项目下面的行缩一格
 function depthOf(row: TreeRow): number {
+  // 对话不管在项目、「置顶」还是「对话」分区里都缩一格，图标跟项目名一列（需求 0169）
+  const isConversation = row.kind === 'conversation';
   const isInProject = 'parentKey' in row && !SECTION_KEY_SET.has(row.parentKey);
-  return isInProject ? 1 : 0;
+  return isConversation || isInProject ? 1 : 0;
 }
 
 const CLASS_BY_KIND: Readonly<Record<TreeRow['kind'], string>> = {

@@ -82,6 +82,12 @@ test('卡窄时行尾不写时间，短标题写得下；悬停只出「⋯」�
   await expect(archivedRow.locator('[data-time]')).toBeHidden();
   await expect(archivedRow.getByRole('button', { name: '更多' })).toBeVisible();
   await expect(archivedRow.getByRole('button', { name: '恢复' })).toBeHidden();
+  await archivedRow.getByRole('button', { name: '更多' }).click(WITHOUT_SCROLLING);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+    /只读打开/,
+    /恢复到原位置/,
+  ]);
+  await page.keyboard.press('Escape');
 });
 
 test('卡窄时在选择模式里悬停：时间也不冒出来挤标题', async ({ page }) => {

@@ -421,7 +421,8 @@ const TREE_COMMANDS = {
   closeArchived: {
     input: emptyInput,
     output: emptyOutput,
-    describe: '退出已归档视图，回到原来的列表，选中进来的那个项目或分区',
+    describe:
+      '退出已归档视图，回到原来的列表，选中进来的那一行：只看一处的是那个项目或分区，看全部的是列表最底下的「已归档 N」',
     visibility: 'internal',
     risk: 'read',
   },

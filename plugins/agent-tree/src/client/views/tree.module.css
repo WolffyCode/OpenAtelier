@@ -235,7 +235,7 @@
     background: var(--oa-selected-focus);
   }
 }
-/* 项目下的一行：图标落在项目名那一列，项目下的对话标题比项目名再进一格 */
+/* 对话（不管在哪个分区）和项目下的一行：图标落在项目名那一列，对话标题比项目名再进一格 */
 .row[data-depth='1'] {
   padding-left: var(--row-text);
 }
