@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import type { Camera } from '@openatelier/client-core';
+import { zoomAfter, type Camera } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -112,6 +112,26 @@ describe('缩放的三档（需求 0189）', () => {
     const card = cardElement(cardId).getBoundingClientRect();
     expect(card.left + card.width / 2).toBeCloseTo(area.left + area.width / 2, 0);
     expect(card.top + card.height / 2).toBeCloseTo(area.top + area.height / 2, 0);
+  });
+
+  test('镜头飞回 100% 的半路按 ⌘-：飞行停下，从半路那个比例缩一档，不再飞回 100%（需求 0189）', async () => {
+    const { runtime } = await renderWorkbench();
+    const cardId = await placeCard(runtime, CARD);
+    await zoomTo(runtime, 0.5);
+    fireMouse('dblclick', bodyOf(cardId));
+    await expect.poll(() => cameraOnScreen().zoom).toBeGreaterThan(0.6);
+    const midway = cameraOnScreen().zoom;
+    expect(midway).toBeLessThan(1);
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '-', code: 'Minus', metaKey: true, bubbles: true }),
+    );
+    const zoomed = cameraOnScreen().zoom;
+    expect(zoomed).toBe(zoomAfter('zoomOut', midway));
+    // 飞一趟最长 560 毫秒：等过了这么久，比例还停在按键那一下
+    await new Promise((resolve) => {
+      setTimeout(resolve, 700);
+    });
+    expect(cameraOnScreen().zoom).toBe(zoomed);
   });
 
   test('缩略档在卡里面点右键：出当前页签的菜单，不出「新增卡片」', async () => {

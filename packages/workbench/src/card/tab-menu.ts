@@ -182,6 +182,7 @@ function closePart(context: MenuContext, tab: TabState): MenuEntry[] {
       kind: 'item',
       id: 'close-card',
       label: text.closeCard,
+      shortcutLabel: shellKey(context, 'closeCard'),
       onSelect: () => actions.closeCard(card),
     },
   ];

@@ -42,6 +42,14 @@ export function cameraBetween(from: Camera, to: Camera, progress: number): Camer
 const flights = new WeakMap<CameraStore, () => void>();
 
 /**
+ * 停下这份镜头正在飞的那一趟，停在半路（没在飞就什么都不做）。画布区外面直接改镜头的（⌘= ⌘- ⌘0、状态栏的缩放菜单）
+ * 改之前先调它：飞行只在画布区上碰滚轮、按下指针时自己停，不停的话下一帧又被插值设回去。
+ */
+export function stopCameraFlight(camera: CameraStore): void {
+  flights.get(camera)?.();
+}
+
+/**
  * 把镜头飞到 `to`：每帧直接改镜头（不走 React）。同一份镜头新的一趟会停掉上一趟；用户在画布区上一碰滚轮、
  * 按下指针就停在半路，镜头归用户。返回停下的函数。
  */
@@ -53,7 +61,7 @@ export function flyCamera(
     readonly size: { readonly width: number; readonly height: number };
   },
 ): () => void {
-  flights.get(camera)?.();
+  stopCameraFlight(camera);
   const from = camera.get();
   const duration = flightDurationOf(from, to, options.size);
   let frameId = 0;

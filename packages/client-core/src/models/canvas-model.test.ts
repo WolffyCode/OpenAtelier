@@ -65,6 +65,7 @@ describe('画布模型的打开参数（需求 0186）', () => {
       ['card_b', 1],
     ]);
     expect(state.maximizedCardId).toBeNull();
+    expect(state.recentlyClosed).toEqual([]);
   });
 
   test('还带着滚动位置、没有镜头的旧参数读不进来', async () => {
@@ -410,4 +411,17 @@ describe('画布模型的性质（需求 0186）', () => {
       expect([...seen].toSorted()).toEqual(ALL_COMMANDS);
     },
   );
+});
+
+describe('reopenClosed 命令（需求 0198）', () => {
+  test('关掉的卡开回原处，输出开回来的卡和页签；没得开时输出 null', async () => {
+    const canvas = await twoCards();
+    const before = requireCard(canvas.getState(), CARD_A);
+    await canvas.dispatch('closeCard', { cardId: CARD_A });
+    const reopened = await canvas.dispatch('reopenClosed', undefined);
+    const after = requireCard(canvas.getState(), CARD_A);
+    expect(after.rect).toEqual(before.rect);
+    expect(reopened).toEqual({ cardId: CARD_A, tabId: after.activeTabId });
+    expect(await canvas.dispatch('reopenClosed', undefined)).toBeNull();
+  });
 });
