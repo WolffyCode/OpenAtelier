@@ -20,7 +20,7 @@ const GUARDED_HOOKS: readonly { readonly name: string; readonly use: () => unkno
   { name: 'useWorkbench', use: useWorkbench },
   { name: 'useUi', use: () => useUi((state) => state.menu) },
   { name: 'useCanvasEnvironment', use: useCanvasEnvironment },
-  { name: 'useDrag', use: () => useDrag((state) => state.preview) },
+  { name: 'useDrag', use: () => useDrag((state) => state.ghost) },
 ];
 
 /** 把一个会抛错的组件渲染出来，返回它抛的错。 */

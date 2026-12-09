@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import type { GridRect, WorkbenchRuntime } from '@openatelier/client-core';
+import type { WorldRect, WorkbenchRuntime } from '@openatelier/client-core';
 import type { CardId, TabId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -15,7 +15,7 @@ import {
 } from '../testing.tsx';
 
 // 宽得能把标题栏的按钮全摆出来
-const WIDE_CARD: GridRect = { col: 0, row: 0, w: 14, h: 8 };
+const WIDE_CARD: WorldRect = { x: 12, y: 12, w: 408, h: 308 };
 const menu = page.getByRole('menu');
 // 改过名的页签，菜单第一段到「联动设置…」为止有几项
 const FIRST_ITEMS_WHEN_RENAMED = 4;
@@ -98,8 +98,6 @@ describe('页签的右键菜单（需求 0075）', () => {
       { label: '重命名页签…', hint: '只改页签上的名字' },
       { label: '联动设置…' },
       '---',
-      { label: '固定' },
-      { label: '悬浮' },
       { label: '放大', shortcut: '⇧⌘↩' },
       '---',
       { label: '加一', shortcut: '+' },
@@ -138,7 +136,7 @@ describe('页签的右键菜单（需求 0075）', () => {
     await userEvent.keyboard('{Escape}');
     await expect.element(menu).not.toBeInTheDocument();
     expect(title.closest('[data-sole-tab-id]')?.hasAttribute('data-menu-target')).toBe(false);
-    await rightClick(cardLocator(cardId).getByRole('button', { name: '固定' }).element());
+    await rightClick(cardLocator(cardId).getByRole('button', { name: '新增页签' }).element());
     expect(labels()).toEqual(onTab);
   });
 
@@ -174,15 +172,7 @@ describe('页签的右键菜单（需求 0075）', () => {
       throw new Error('页签条上没有空白页签');
     }
     await rightClick(blankTab);
-    expect(labels()).toEqual([
-      '新增页签',
-      '固定',
-      '悬浮',
-      '放大',
-      '关闭页签',
-      '关闭其他页签',
-      '关闭这张卡',
-    ]);
+    expect(labels()).toEqual(['新增页签', '放大', '关闭页签', '关闭其他页签', '关闭这张卡']);
   });
 });
 

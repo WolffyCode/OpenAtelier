@@ -1,22 +1,21 @@
 import {
   PluginRoster,
+  CARD_GAP,
+  type Camera,
   type CanvasHandle,
   type CardState,
-  type CardStatus,
   type CreateBlankCardInput,
-  createCardId,
   createClientRoot,
   createMemoryPage,
-  createTabId,
-  type FloatBox,
-  type GridRect,
-  scrollViewOf,
+  HOME_CAMERA,
   startWorkbench,
   type StoragePlatform,
   TEST_APP,
   VISIBLE_COLS,
   type WorkbenchOptions,
   type WorkbenchRuntime,
+  type WorldPoint,
+  type WorldRect,
 } from '@openatelier/client-core';
 import {
   defineCardType,
@@ -38,9 +37,6 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, onTestFinished } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
-import type { GridStatus } from './canvas/card-layers.ts';
-import { CARD_GAP, GRID_PAD } from './canvas/grid-geometry.ts';
-import { scrollCardsToDraw } from './canvas/visible-cards.ts';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
@@ -124,6 +120,7 @@ export function testWorkbenchOptions(
   };
 }
 
+/** 测试窗口里一格多大：画布区按它倒推，开卡时插件的格子按它换成像素。 */
 export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
 /** 编辑器框架各部分的尺寸，跟 workbench.module.css 里的一样（需求 0012）。 */
@@ -135,13 +132,11 @@ export const FRAME = {
   titlebarHeight: 40,
   statusHeight: 30,
 } as const;
-const BOTH_SIDES = 2;
 
-// 窗口按格子倒推：一屏的列和行加上画布区四周的边是画布区，再加上四周的顶栏、窄条、状态栏和右边的间距
+// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝是画布区，再加上四周的顶栏、窄条、状态栏和右边的间距
 const WORKBENCH_VIEWPORT = {
-  width: FRAME.railWidth + VISIBLE_COLS * TEST_GRID.colPx + BOTH_SIDES * GRID_PAD + FRAME.rightGap,
-  height:
-    FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + BOTH_SIDES * GRID_PAD + FRAME.statusHeight,
+  width: FRAME.railWidth + VISIBLE_COLS * TEST_GRID.colPx + CARD_GAP + FRAME.rightGap,
+  height: FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + CARD_GAP + FRAME.statusHeight,
 };
 
 /** 起一个装好测试便签的运行时。 */
@@ -293,80 +288,20 @@ export async function addTabOfType(
 }
 
 /**
- * 在当前画布上摆一张卡，正好占 `rect` 那一块；返回卡片 id。
- * 等到界面上的大小也变过去了才返回：卡片的位置和大小带过渡动画，不等就量到半路的值。
+ * 在当前画布上摆一张卡，正好占世界里 `rect` 那一块；返回卡片 id。画得出来的（在眼前）等界面上也摆好了才返回。
  */
 export async function placeCard(
   runtime: WorkbenchRuntime,
-  rect: GridRect,
+  rect: WorldRect,
   cardTypeId: string = testNote.cardType.id,
 ): Promise<CardId> {
   const canvasId = activeCanvasIdOf(runtime);
-  const at = { col: rect.col, row: rect.row };
-  const { cardId } = await createCardOfType(runtime, { canvasId, cardTypeId, at, viewCol: 0 });
-  await activeCanvasOf(runtime).dispatch('resizeCard', { cardId, rect });
-  // 离眼前太远的卡不画（需求 0023），只等画得出来的那些画好
-  const firstCol = Math.round(canvasViewport().scrollLeft / TEST_GRID.colPx);
-  const placed = { ...cardStateOf(runtime, cardId), status: 'normal', rect } as const;
-  const isDrawn =
-    scrollCardsToDraw([placed], scrollViewOf(firstCol), {
-      pushedRects: new Map(),
-      kept: new Set(),
-    }).length > 0;
-  if (isDrawn) {
-    await expect
-      .poll(() => Math.round(cardElement(cardId).getBoundingClientRect().width))
-      .toBe(rect.w * TEST_GRID.colPx - CARD_GAP);
+  const { cardId } = await createCardOfType(runtime, { canvasId, cardTypeId, at: rect });
+  await activeCanvasOf(runtime).dispatch('moveCard', { cardId, rect });
+  if (document.querySelector(`[data-card-id="${cardId}"]`) !== null) {
+    await expect.poll(() => cardElement(cardId).style.width).toBe(`${String(rect.w)}px`);
   }
   return cardId;
-}
-
-function oneNoteTab(): Pick<CardState, 'tabs' | 'activeTabId'> {
-  const tab = {
-    id: createTabId(),
-    kind: 'content',
-    component: testNote.component.id,
-    params: {},
-  } as const;
-  return { tabs: [tab], activeTabId: tab.id };
-}
-
-/** 一张占网格的卡的状态，不经模型，直接拿来喂纯函数。 */
-export function gridCardState(rect: GridRect, status: GridStatus = 'normal'): CardState {
-  return { id: createCardId(), status, rect, ...oneNoteTab() };
-}
-
-/** 一张悬浮卡的状态，不经模型，直接拿来喂纯函数。 */
-export function floatCardState(box: FloatBox): CardState {
-  return { id: createCardId(), status: 'floating', box, ...oneNoteTab() };
-}
-
-/** 整张画布区那么大的一块：换成悬浮又没特别指定位置时用它。 */
-const WHOLE_AREA: FloatBox = { left: 0, top: 0, width: 1, height: 1 };
-/** {@link WHOLE_AREA} 盖住的格子：一整屏。悬浮的卡经这里回到网格又没特别指定时用它。 */
-const WHOLE_SCREEN: GridRect = { col: 0, row: 0, w: VISIBLE_COLS, h: GRID_ROWS };
-
-/**
- * 直接经模型把一张卡换成普通、固定或悬浮，给用例铺场景用；
- * 界面上换状态是点标题栏的按钮，那条路要单独测。
- */
-export async function setCardStatus(
-  runtime: WorkbenchRuntime,
-  cardId: CardId,
-  placement: {
-    readonly status: CardStatus;
-    readonly box?: FloatBox;
-    readonly screenRect?: GridRect;
-    readonly viewCol?: number;
-  },
-): Promise<void> {
-  await activeCanvasOf(runtime).dispatch('setCardStatus', {
-    cardId,
-    status: placement.status,
-    box: placement.box ?? WHOLE_AREA,
-    screenRect: placement.screenRect ?? WHOLE_SCREEN,
-    viewCol: placement.viewCol ?? 0,
-  });
 }
 
 /** 画布上某张卡的元素。 */
@@ -376,31 +311,6 @@ export function cardElement(cardId: CardId): HTMLElement {
     throw new Error(`界面上没有卡 ${cardId}`);
   }
   return element;
-}
-
-/**
- * 卡片框要去的地方（屏幕坐标）：按它的 style 和它所在那一层的位置算，不等过渡走完。卡片挪位、改大小都带过渡，
- * 机器忙时过渡走得慢，按 getBoundingClientRect 等就超时；要量「界面定下来的位置」用它，要量「这一帧画在哪」
- * （比如拖着的卡跟着指针走）才用 getBoundingClientRect。
- */
-export function cardTargetBox(cardId: CardId): {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-} {
-  const element = cardElement(cardId);
-  const layer = element.offsetParent;
-  if (layer === null) {
-    throw new Error(`卡 ${cardId} 没有定位用的那一层`);
-  }
-  const origin = layer.getBoundingClientRect();
-  return {
-    left: origin.left + layer.clientLeft + Number.parseFloat(element.style.left),
-    top: origin.top + layer.clientTop + Number.parseFloat(element.style.top),
-    width: Number.parseFloat(element.style.width),
-    height: Number.parseFloat(element.style.height),
-  };
 }
 
 declare module 'vitest/browser' {
@@ -433,41 +343,33 @@ export function cardStateOf(runtime: WorkbenchRuntime, cardId: CardId): CardStat
   return card;
 }
 
-/** 某张卡占的格子；它是悬浮的（位置按比例算，不占格子）时抛错。 */
-export function cardRectOf(runtime: WorkbenchRuntime, cardId: CardId): GridRect {
-  const card = cardStateOf(runtime, cardId);
-  if (card.status === 'floating') {
-    throw new Error(`卡 ${cardId} 是悬浮的，位置按比例算`);
-  }
-  return card.rect;
+/** 某张卡在世界里占的那一块。 */
+export function cardRectOf(runtime: WorkbenchRuntime, cardId: CardId): WorldRect {
+  return cardStateOf(runtime, cardId).rect;
 }
 
-/** 某张卡在画布区里占的比例；它不是悬浮的时抛错。 */
-export function cardBoxOf(runtime: WorkbenchRuntime, cardId: CardId): FloatBox {
-  const card = cardStateOf(runtime, cardId);
-  if (card.status !== 'floating') {
-    throw new Error(`卡 ${cardId} 不是悬浮的，位置按格子算`);
-  }
-  return card.box;
-}
-
-/** 当前画布横向滚动的那个容器。 */
-export function canvasViewport(): HTMLElement {
-  const viewport = document.querySelector<HTMLElement>('[data-canvas-viewport]');
-  if (viewport === null) {
+/** 当前画布的画布区。 */
+export function canvasArea(): HTMLElement {
+  const area = document.querySelector<HTMLElement>('[data-canvas-area]');
+  if (area === null) {
     throw new Error('界面上没有画布');
   }
-  return viewport;
+  return area;
 }
 
-const CELL_CENTER = 0.5;
+/** 世界层此刻的 transform 换回镜头：界面上看到的就是它。 */
+export function cameraOnScreen(): Camera {
+  const world = document.querySelector<HTMLElement>('[data-canvas-world]');
+  const matrix = new DOMMatrix(getComputedStyle(world ?? document.body).transform);
+  // 加 0 把 -0 变成 0：镜头在原点时 transform 里写的是 -0
+  return { x: -matrix.e / matrix.a + 0, y: -matrix.f / matrix.a + 0, zoom: matrix.a };
+}
 
-/** 滚动画布上第 `col` 列、第 `row` 行那一格的中心在视口里的坐标（已经算上了滚动位置）。 */
-export function cellCenter(col: number, row: number): { x: number; y: number } {
-  const viewport = canvasViewport();
-  const box = viewport.getBoundingClientRect();
+/** 世界里的一点此刻在窗口里的哪儿；`camera` 默认是新画布的镜头（原点、100%）。 */
+export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): WorldPoint {
+  const box = canvasArea().getBoundingClientRect();
   return {
-    x: box.left + GRID_PAD + (col + CELL_CENTER) * TEST_GRID.colPx - viewport.scrollLeft,
-    y: box.top + GRID_PAD + (row + CELL_CENTER) * TEST_GRID.rowPx,
+    x: box.left + (point.x - camera.x) * camera.zoom,
+    y: box.top + (point.y - camera.y) * camera.zoom,
   };
 }

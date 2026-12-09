@@ -3,7 +3,7 @@ import { formatMessage } from '@openatelier/sdk';
 import { cardColorValue, joinClassNames, useText } from '@openatelier/ui';
 import type { ReactNode, RefObject } from 'react';
 import canvasStyles from '../canvas/canvas.module.css';
-import { Minimap } from '../canvas/minimap.tsx';
+import { Minimap } from './minimap.tsx';
 import { messages } from '../messages.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { layoutColumns, RESULTS_WIDTHS } from './settings-geometry.ts';

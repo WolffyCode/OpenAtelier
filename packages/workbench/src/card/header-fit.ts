@@ -3,7 +3,7 @@
 // 按它实际占的宽度算（需求 0080）。按钮尺寸跟 @openatelier/ui 的 IconButton、card.module.css 的 .header 一致
 
 /** 标题栏上可以收进「⋯」的按钮，按常用程度从高到低排：放不下时从最后一个开始收。 */
-const OPTIONAL_HEADER_BUTTONS = ['maximize', 'newTab', 'pin', 'float'] as const;
+const OPTIONAL_HEADER_BUTTONS = ['maximize', 'newTab'] as const;
 
 /** 可以收进「⋯」的按钮。 */
 export type OptionalHeaderButton = (typeof OPTIONAL_HEADER_BUTTONS)[number];

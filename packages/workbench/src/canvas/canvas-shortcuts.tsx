@@ -1,4 +1,4 @@
-import { isOnGrid, type CardState, type WorkbenchRuntime } from '@openatelier/client-core';
+import type { CardState, WorkbenchRuntime } from '@openatelier/client-core';
 import {
   SHELL_SHORTCUTS,
   type CardId,
@@ -16,7 +16,7 @@ import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
-import { scrollCardIntoView } from './reveal-card.ts';
+import { revealCard } from './reveal-card.ts';
 
 // 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
 type CanvasShortcut = Exclude<
@@ -24,10 +24,9 @@ type CanvasShortcut = Exclude<
   'toggleFullScreen' | 'openSettings' | 'searchSettings'
 >;
 
-// ⌘] ⌘[ 换焦点的顺序：普通卡、固定卡、悬浮卡
-const STATUS_ORDER = ['normal', 'pinned', 'floating'] as const;
-// 新卡、换到的卡可能还在屏幕外没画出来（只画眼前的卡，需求 0023），画布滚过去以后才有元素可聚焦；
-// 平滑滚动一般半秒内到，多等一倍
+// ⌘] ⌘[ 按位置换焦点：左边差不多齐（这么多像素以内）的算同一列（设计第 3.6 节）
+const SAME_COLUMN_PX = 40;
+// 新卡、换到的卡可能还在屏幕外没画出来（只画眼前的卡，需求 0023），镜头挪过去以后才有元素可聚焦；多等一会儿
 const FOCUS_WAIT_FRAMES = 60;
 
 interface ShortcutContext {
@@ -41,17 +40,25 @@ function cardWithId(context: ShortcutContext, cardId: string | null): CardState 
   return context.environment.canvas.getState().cards.find((card) => card.id === cardId);
 }
 
-/** 画布上的顺序：普通卡从左到右、同一列从上到下，再是固定卡，最后是悬浮卡。 */
-function cardsInOrder(cards: readonly CardState[]): CardState[] {
-  return STATUS_ORDER.flatMap((status) =>
-    cards
-      .filter((card) => card.status === status)
-      .toSorted((first, second) => {
-        if (!isOnGrid(first) || !isOnGrid(second)) {
-          return 0;
-        }
-        return first.rect.col - second.rect.col || first.rect.row - second.rect.row;
-      }),
+/** 按位置的顺序：从左到右；左边差不多齐的算同一列，同一列从上到下。 */
+export function spatialOrder(cards: readonly CardState[]): CardState[] {
+  const byLeft = cards.toSorted((first, second) => first.rect.x - second.rect.x);
+  const columns: CardState[][] = [];
+  for (const card of byLeft) {
+    const column = columns.at(-1);
+    const columnLeft = column?.[0]?.rect.x;
+    if (
+      column !== undefined &&
+      columnLeft !== undefined &&
+      card.rect.x - columnLeft <= SAME_COLUMN_PX
+    ) {
+      column.push(card);
+    } else {
+      columns.push([card]);
+    }
+  }
+  return columns.flatMap((column) =>
+    column.toSorted((first, second) => first.rect.y - second.rect.y),
   );
 }
 
@@ -66,18 +73,18 @@ function focusWhenDrawn(environment: CanvasEnvironment, cardId: CardId, framesLe
   }
 }
 
-/** 一张卡成为焦点卡：在屏幕外就把画布滚过去，键盘焦点也挪进它，它自己的快捷键马上能用。 */
+/** 一张卡成为焦点卡：没整个露出来就把镜头挪过去，键盘焦点也挪进它，它自己的快捷键马上能用。 */
 function revealAndFocus(context: ShortcutContext, cardId: CardId): void {
   context.ui.getState().focusCard(cardId);
   const card = context.environment.canvas.getState().cards.find((each) => each.id === cardId);
   if (card !== undefined) {
-    scrollCardIntoView(context.environment, card);
+    revealCard(context.environment, card);
   }
   focusWhenDrawn(context.environment, cardId, FOCUS_WAIT_FRAMES);
 }
 
 /**
- * ⌘D、⇧⌘D：在焦点卡右边、下面的缝里插一张空白卡；焦点卡不是普通卡或者没有焦点卡时，在眼前这一屏找空位。
+ * ⌘D、⇧⌘D：在焦点卡右边、下面找空位放一张空白卡，挡路的卡跳过去接着找，不挤别的卡；没有焦点卡时在眼前这一屏找空位。
  * 有放大的卡时先还原，不然新卡藏在它后面。
  */
 async function createBlankCardBeside(
@@ -90,12 +97,8 @@ async function createBlankCardBeside(
   if (canvas.getState().maximizedCardId !== null) {
     await canvas.dispatch('maximizeCard', { cardId: null });
   }
-  const beside = focused?.status === 'normal' ? { targetCardId: focused.id, side } : undefined;
-  const { cardId } = await runtime.createBlankCard({
-    canvasId,
-    beside,
-    viewCol: environment.currentViewCol(),
-  });
+  const beside = focused === undefined ? undefined : { cardId: focused.id, side };
+  const { cardId } = await runtime.createBlankCard({ canvasId, beside });
   revealAndFocus(context, cardId);
 }
 
@@ -109,7 +112,7 @@ function focusNeighbor(
   if (state.maximizedCardId !== null || state.cards.length === 0) {
     return;
   }
-  const ordered = cardsInOrder(state.cards);
+  const ordered = spatialOrder(state.cards);
   const current = ordered.findIndex((card) => card.id === focused?.id);
   // 没有焦点卡时，往后换到第一张，往前换到最后一张；at() 认负数，往前越过第一张就绕到最后一张
   const indexWithoutFocus = step > 0 ? 0 : -1;

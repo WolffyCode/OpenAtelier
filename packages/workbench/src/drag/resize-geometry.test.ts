@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { edgesOfPixels, pixelsOfEdges, resizedEdges, type EdgeBox } from './resize-geometry.ts';
+import { edgesOfRect, rectOfEdges, resizedEdges, type EdgeBox } from './resize-geometry.ts';
 
 // 一块 200 × 100 的卡，四周留着很大的空间；最小 40 × 30
 const ORIGIN: EdgeBox = { left: 100, top: 50, right: 300, bottom: 150 };
@@ -84,9 +84,9 @@ describe('拖四个角：按原来的长宽比整体放大缩小', () => {
   });
 });
 
-describe('像素矩形和四条边', () => {
+describe('矩形和四条边', () => {
   test('换过去再换回来还是原来那一块', () => {
-    const pixels = { left: 10, top: 20, width: 300, height: 120 };
-    expect(pixelsOfEdges(edgesOfPixels(pixels))).toEqual(pixels);
+    const rect = { x: -10.5, y: 20, w: 300, h: 120 };
+    expect(rectOfEdges(edgesOfRect(rect))).toEqual(rect);
   });
 });

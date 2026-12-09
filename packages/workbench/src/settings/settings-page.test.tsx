@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   activeCanvasOf,
-  canvasViewport,
+  cameraOnScreen,
+  canvasArea,
   cardElement,
   cardLocator,
   FRAME,
@@ -140,21 +141,23 @@ describe('打开和离开设置（需求 0048）', () => {
       .toHaveAttribute('aria-current', 'true');
   });
 
-  test('回到画布时滚动位置一个像素不差，卡里没发的字都在，焦点还在那张卡上', async () => {
+  test('回到画布时镜头一个像素不差，卡里没发的字都在，焦点还在那张卡上', async () => {
     const { runtime } = await renderWithSettings();
-    const cardId = await placeCard(runtime, { col: 4, row: 0, w: 8, h: 8 });
-    await placeCard(runtime, { col: 40, row: 0, w: 8, h: 8 });
+    const cardId = await placeCard(runtime, { x: 132, y: 12, w: 228, h: 308 });
+    await placeCard(runtime, { x: 1212, y: 12, w: 228, h: 308 });
     await userEvent.click(cardLocator(cardId).getByRole('textbox'));
     await userEvent.keyboard('还没发的字');
-    const halfway = 47;
-    canvasViewport().scrollLeft = halfway;
-    // 状态栏跟上了，滚动事件才算处理过
-    await expect.element(page.getByText('第 3–34 列')).toBeVisible();
+    // 指针在选中的卡的内容上，滚轮归内容：在空白处滚，画布才平移
+    const panned = { deltaX: 47, deltaY: 13 };
+    canvasArea().dispatchEvent(
+      new WheelEvent('wheel', { bubbles: true, cancelable: true, ...panned }),
+    );
+    expect(cameraOnScreen()).toMatchObject({ x: 47, y: 13 });
     await userEvent.keyboard('{Meta>},{/Meta}');
     await expect.element(settingsRegion).toBeVisible();
     await userEvent.keyboard('{Meta>},{/Meta}');
     await expect.element(cardLocator(cardId).getByRole('textbox')).toHaveValue('还没发的字');
-    expect(canvasViewport().scrollLeft).toBe(halfway);
+    expect(cameraOnScreen()).toMatchObject({ x: 47, y: 13 });
     await expect.poll(() => document.activeElement).toBe(cardElement(cardId));
   });
 

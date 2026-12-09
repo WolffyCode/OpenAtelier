@@ -1,24 +1,26 @@
-import type { CanvasHandle } from '@openatelier/client-core';
+import type {
+  AreaSize,
+  CanvasHandle,
+  CellSize,
+  WorldPoint,
+  WorldRect,
+} from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { createContext, useContext, type RefObject } from 'react';
-import type { AreaSize, GridMetrics } from './grid-geometry.ts';
-import type { LayerTransitions } from './layer-transitions.ts';
+import type { AreaBox } from '../links/link-geometry.ts';
+import type { CameraStore } from './camera-store.ts';
 
-/** 画布里的卡片、拖动要用的东西：画布模型、网格尺寸、画布区大小、滚动容器。 */
+/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头。 */
 export interface CanvasEnvironment {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
-  readonly metrics: GridMetrics;
-  /** 整个画布区的像素大小：悬浮卡的比例按它换算。 */
+  /** 画布区的像素大小。 */
   readonly areaSize: AreaSize;
-  /** 横向滚动的容器。 */
-  readonly viewportRef: RefObject<HTMLDivElement | null>;
-  /** 整个画布区（固定卡和悬浮卡的坐标原点）。 */
+  /** 一格多大：插件给的格子按它换成像素（需求 0186）。 */
+  readonly cell: CellSize;
+  /** 画布区：屏幕坐标的原点，世界层装在它里面。 */
   readonly areaRef: RefObject<HTMLDivElement | null>;
-  /** 滚动画布当前看到的第一列。 */
-  readonly currentViewCol: () => number;
-  /** 换状态时卡挪到另一层，从旧位置滑过去。 */
-  readonly layerTransitions: LayerTransitions;
+  readonly camera: CameraStore;
 }
 
 /** 当前画布的环境。 */
@@ -31,4 +33,45 @@ export function useCanvasEnvironment(): CanvasEnvironment {
     throw new Error('只能在画布里面用');
   }
   return environment;
+}
+
+/**
+ * 画布区左上角在窗口里的位置。要读布局，只在开拖、右键这种一下子的时候读，拖动中用缓存的（需求 0186：拖动中不读布局）。
+ */
+export function areaOriginOf(environment: CanvasEnvironment): WorldPoint {
+  const box = environment.areaRef.current?.getBoundingClientRect();
+  return { x: box?.left ?? 0, y: box?.top ?? 0 };
+}
+
+/** 窗口里的一点在不在画布区里：拖到画布区外面（图标栏、顶栏、状态栏）松手不算落下。 */
+export function isInArea(
+  environment: CanvasEnvironment,
+  origin: WorldPoint,
+  client: WorldPoint,
+): boolean {
+  const { width, height } = environment.areaSize;
+  const x = client.x - origin.x;
+  const y = client.y - origin.y;
+  return x >= 0 && y >= 0 && x < width && y < height;
+}
+
+/** 窗口里的一点在世界里是哪一点；`origin` 是画布区左上角在窗口里的位置。 */
+export function worldAtClient(
+  environment: CanvasEnvironment,
+  origin: WorldPoint,
+  client: WorldPoint,
+): WorldPoint {
+  const camera = environment.camera.get();
+  return {
+    x: camera.x + (client.x - origin.x) / camera.zoom,
+    y: camera.y + (client.y - origin.y) / camera.zoom,
+  };
+}
+
+/** 世界里的一块此刻画在画布区里的哪儿。 */
+export function areaBoxOf(environment: CanvasEnvironment, rect: WorldRect): AreaBox {
+  const camera = environment.camera.get();
+  const left = (rect.x - camera.x) * camera.zoom;
+  const top = (rect.y - camera.y) * camera.zoom;
+  return { left, top, right: left + rect.w * camera.zoom, bottom: top + rect.h * camera.zoom };
 }

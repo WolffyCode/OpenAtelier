@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { createLinkStore, type LinkUiState } from './link-store.ts';
-import { scrollCardIntoView } from '../canvas/reveal-card.ts';
+import { revealCard } from '../canvas/reveal-card.ts';
 
 const OPTION_KEY = 'Alt';
 
@@ -27,7 +27,7 @@ export function useCanvasLinks(options: {
         }
         const card = environment.canvas.getState().cards.find((each) => each.id === event.cardId);
         if (card !== undefined) {
-          scrollCardIntoView(environment, card);
+          revealCard(environment, card);
         }
         store.getState().arrive({ ...event, at: performance.now() });
       }),
@@ -44,7 +44,7 @@ export function useCanvasLinks(options: {
         if (card === undefined) {
           return;
         }
-        scrollCardIntoView(environment, card);
+        revealCard(environment, card);
         store.getState().flashCard(event.cardId);
       }),
     [runtime, canvasId, environment, store],

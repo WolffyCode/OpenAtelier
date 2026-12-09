@@ -57,7 +57,6 @@ async function addNote(
 ): Promise<{ cardId: CardId; tabId: TabId }> {
   const created = await createCardOfType(runtime, {
     canvasId: activeCanvasIdOf(runtime),
-    viewCol: 0,
     cardTypeId: testNote.cardType.id,
   });
   await vi.waitFor(() => expect(runtime.tabContent(created.tabId)?.status).toBe('ready'));

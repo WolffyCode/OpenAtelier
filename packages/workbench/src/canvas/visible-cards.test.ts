@@ -1,59 +1,45 @@
-import { cardIdSchema, tabIdSchema, type GridRect } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import { cardIdSchema, tabIdSchema, type CardState } from '@openatelier/client-core';
 import { describe, expect, test } from 'vitest';
-import type { GridCard } from './card-layers.ts';
-import { scrollCardsToDraw } from './visible-cards.ts';
+import { cardIdsInView, cardIdsToDraw, isSameIds } from './visible-cards.ts';
 
-const NOTE = { kind: 'content', component: 'openatelier.test/note', params: {} } as const;
-// 眼前是第 40～72 列
-const VIEW = { firstCol: 40, colCount: 32 };
-const NOTHING_DRAGGED = { pushedRects: new Map<CardId, GridRect>(), kept: new Set<CardId>() };
-
-function card(name: string, col: number): GridCard {
+function cardAt(name: string, x: number, y: number): CardState {
   const tabId = tabIdSchema.parse(`tab_${name}`);
   return {
     id: cardIdSchema.parse(`card_${name}`),
-    status: 'normal',
-    rect: { col, row: 0, w: 8, h: 6 },
-    tabs: [{ id: tabId, ...NOTE }],
+    rect: { x, y, w: 100, h: 100 },
+    z: 1,
+    tabs: [{ id: tabId, kind: 'blank' }],
     activeTabId: tabId,
   };
 }
 
-function namesOf(cards: readonly GridCard[]): string[] {
-  return cards.map((each) => each.id.replace('card_', ''));
-}
+const VIEWPORT = { x: 0, y: 0, w: 1000, h: 800 };
+const inside = cardAt('inside', 100, 100);
+const nearRight = cardAt('near-right', 1100, 100);
+const nearBelow = cardAt('near-below', 100, 900);
+const farAway = cardAt('far', 5000, -4000);
+const cards = [inside, nearRight, nearBelow, farAway];
 
-describe('普通卡只画眼前这一屏左右的', () => {
-  test('跟眼前左右各多 16 列有重叠的才画：再远的连框也不画', () => {
-    const cards = [
-      card('far-left', 10),
-      card('left', 17),
-      card('in', 50),
-      card('right', 87),
-      card('far-right', 88),
-    ];
-    expect(namesOf(scrollCardsToDraw(cards, VIEW, NOTHING_DRAGGED))).toEqual([
-      'left',
-      'in',
-      'right',
+describe('只画眼前的卡（需求 0186）', () => {
+  test('露在视口里的只有视口里那几张', () => {
+    expect(cardIdsInView(cards, VIEWPORT)).toEqual([inside.id]);
+  });
+
+  test('要画的：视口四周外扩 1/4 屏里的都画，横竖两个方向都算；远处的不画', () => {
+    expect(cardIdsToDraw(cards, VIEWPORT, new Set())).toEqual([
+      inside.id,
+      nearRight.id,
+      nearBelow.id,
     ]);
   });
 
-  test('拖动中让位让进眼前的卡也画：按让位后的位置算', () => {
-    const pushed = card('pushed', 100);
-    const pushedRects = new Map([[pushed.id, { col: 60, row: 0, w: 8, h: 6 }]]);
-    expect(namesOf(scrollCardsToDraw([pushed], VIEW, { pushedRects, kept: new Set() }))).toEqual([
-      'pushed',
-    ]);
+  test('一直要画的卡在远处也画', () => {
+    expect(cardIdsToDraw(cards, VIEWPORT, new Set([farAway.id]))).toContain(farAway.id);
   });
 
-  test('正被拖着的、放大的卡一直画着，滚多远都在', () => {
-    const lifted = card('lifted', 300);
-    expect(
-      namesOf(
-        scrollCardsToDraw([lifted], VIEW, { pushedRects: new Map(), kept: new Set([lifted.id]) }),
-      ),
-    ).toEqual(['lifted']);
+  test('两组 id 一样才算一样，顺序也要一样', () => {
+    expect(isSameIds([inside.id, farAway.id], [inside.id, farAway.id])).toBe(true);
+    expect(isSameIds([inside.id, farAway.id], [farAway.id, inside.id])).toBe(false);
+    expect(isSameIds([inside.id], [])).toBe(false);
   });
 });
