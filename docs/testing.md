@@ -35,10 +35,10 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm test`                   | 默认的无头模式，门禁里也这样跑                                                                                                                                               |
 | `pnpm test --project browser` | 只跑浏览器项目；`--project node` 只跑 Node 项目                                                                                                                              |
-| `pnpm exec vitest run <路径>` | 只跑相关的测试文件；开发时跑一部分不拿机器锁                                                                                                                                 |
+| `pnpm exec vitest run <路径>` | 只跑改到的测试文件；开发时跑一部分不拿机器锁                                                                                                                                 |
 | `pnpm test:headed`            | 弹出真实的浏览器窗口跑浏览器单测，亲眼看过程                                                                                                                                 |
 | `pnpm test:coverage`          | 带覆盖率，门槛见下文                                                                                                                                                         |
-| `pnpm test:e2e`               | 端到端测试，无头模式                                                                                                                                                         |
+| `pnpm test:e2e`               | 端到端测试，无头模式；只跑几个文件也用它（带上路径），不直接调 `playwright`                                                                                                  |
 | `pnpm test:perf`              | 量帧率和文件服务的性能：不在任何一套门禁里，合到 `beta` 前在机器空闲时跑；只跑一半用 `test:perf:canvas`、`test:perf:host`                                                    |
 | `pnpm test:e2e:headed`        | 弹出浏览器窗口，每步放慢 300 毫秒                                                                                                                                            |
 | `pnpm test:e2e:ui`            | Playwright 的 UI 模式：逐步回放，每一步都能看截图和 DOM                                                                                                                      |
@@ -60,9 +60,11 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 挑选只看 `package.json` 里写的依赖，运行时才连上的关系看不到，会漏：两个插件登记了同一个快捷键或命令、外壳的用例里出现某个插件登记的菜单项、用例在运行时读别的包的文件、覆盖率掉到门槛以下。冒烟用例接住注册时报错和卡片清单这两类；其余的由合并后检查接住：凭据里记着这一轮是不是挑着跑的，挑着跑的树（或者找不到凭据的）合进 `alpha` 以后，`pnpm check:after-merge` 再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端，挂了照常马上拉 `fix/` 分支修。怀疑挑漏了，随时 `pnpm check:merge --full`。
 
-重的测试一台机器同一时间只跑一套：门禁（`pnpm check:quick`、`check:merge`、`check:all`、`check:after-merge`）的测试段、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf`、`pnpm check:engine` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用。**按先来后到排队（需求 0099）**：等锁的先在锁旁边的队列目录（`openatelier-heavy-tests.lock.queue/`）里领一个号，只有排在最前面的去拿锁，后来的不会插队；排队时打印「排队中：前面还有几个；锁在哪个目录手里、从几点起在跑什么」。拿着锁或者领了号的进程意外退出（包括等的时候被 Ctrl+C），后面的人发现那个进程不在了就把锁接过来、把号清掉。门禁里套着跑的命令（已经拿着机器锁）不会自己等自己。**只跑一部分的走轻锁**：`pnpm test`、`pnpm test:unit`、`pnpm test:e2e` 这类命令参数里带了仓库里的文件或目录（`--config` 的值不算）时，拿 `openatelier-light-tests.lock` 这把轻锁，不等机器锁上的门槛、也不挡它；轻锁同样按先来后到、一次一个。开发时 `pnpm test:watch`、`pnpm exec vitest run <路径>` 不拿锁。
+重的测试一台机器同一时间只跑一套：门禁（`pnpm check`、`check:quick`、`check:merge`、`check:all`、`check:after-merge`）整趟（静态检查和测试，需求 0156）、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf`、`pnpm check:engine` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用。**按先来后到排队（需求 0099）**：等锁的先在锁旁边的队列目录（`openatelier-heavy-tests.lock.queue/`）里领一个号，只有排在最前面的去拿锁，后来的不会插队；排队时打印「排队中：前面还有几个；锁在哪个目录手里、从几点起在跑什么」。拿着锁或者领了号的进程意外退出（包括等的时候被 Ctrl+C），后面的人发现那个进程不在了就把锁接过来、把号清掉。门禁里套着跑的命令（已经拿着机器锁）不会自己等自己。**只跑一部分的走轻锁**：`pnpm test`、`pnpm test:unit`、`pnpm test:e2e` 这类命令参数里带了仓库里的文件或目录（`--config` 的值不算）时，拿 `openatelier-light-tests.lock` 这把轻锁，不等机器锁上的门槛、也不挡它；轻锁同样按先来后到、一次一个。开发时 `pnpm test:watch`、`pnpm exec vitest run <路径>` 不拿锁。
 
-端到端的 worker 数用 Playwright 的默认值，逻辑核数的一半（10 核的机器上是 5 个），不再往下压：有了锁，同一时间只有一套在跑；用例要做到机器再忙也不挂（见下面「测试纪律」），压 worker 数只会让全量跑得更慢。
+**并发上限（需求 0156）。** 单测最多同时跑 4 个文件（`vitest.config.ts` 的 `maxWorkers`），端到端最多 3 个 worker（`playwright.config.ts` 的 `workers`），写在配置里，任何跑法都照这个来。不用默认值（单测是核数减一、端到端是核数一半）：机器锁只排得住门禁和整套测试，轻锁上只跑一部分的、开发时不拿锁的、别的工作区的任务都会同时在跑；每个端到端 worker 还要起一个 host 和一个浏览器，默认值叠上这些能把 10 核机器的负载推到 40～55，用例一片超时。用例照样要做到机器再忙也不挂（见下面「测试纪律」），上限是为了不把整机打满，不是为了让用例过。
+
+**开发时怎么跑。** 只跑改到的测试：单测 `pnpm exec vitest run <文件…>`，端到端 `pnpm test:e2e --project=chromium <文件或目录…>`。端到端一律经 `pnpm test:e2e`，它按上面的规矩拿锁排队、只给「页面整段没收到鼠标输入」重跑；直接调 `playwright test` 不排队，会跟门槛抢机器。整套和门禁留到交给攒批之前跑 `pnpm check:quick`。
 
 ## 测试纪律
 

@@ -16,7 +16,8 @@
  *   端到端只跑受影响的那部分；改到大家都依赖的东西就跑全量。`--full` 强制跑全量。
  *
  * 性能用例（画布帧率、host 的性能基准）不在这里：它们要独占机器，合到 beta 之前用 `pnpm test:perf` 单独跑。
- * 跑测试这一段要先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑全量测试时排队。
+ * 整趟（静态检查和测试）先拿到机器级的锁（scripts/lib/machine-lock.ts），别的 worktree 正在跑门禁或全量测试时排队：
+ * 12 项静态检查一起跑也能占满几个核，跟别人的测试叠在一起就把整机打满（需求 0156）。
  */
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
@@ -69,17 +70,17 @@ async function runSequentially(gates: readonly Gate[]): Promise<GateResult[]> {
   return results;
 }
 
-// 单测、端到端、Mac 客户端测试一台机器同一时间只跑一套：别的 worktree 正在跑就排队等
-async function runHoldingMachineLock(gates: readonly Gate[], label: string): Promise<GateResult[]> {
-  if (gates.length === 0) {
-    return [];
-  }
+// 门禁一台机器同一时间只跑一套：别的 worktree 正在跑就排队等
+async function runHoldingMachineLock(
+  label: string,
+  work: () => Promise<GateResult[]>,
+): Promise<GateResult[]> {
   const release = await holdMachineLock({
     label,
     onWait: (queue) => console.log(describeQueue(queue)),
   });
   try {
-    return await runSequentially(gates);
+    return await work();
   } finally {
     release();
   }
@@ -113,9 +114,8 @@ async function runAfterMerge(): Promise<boolean> {
       '这棵树的合并门槛是按改动挑着跑的（或者找不到凭据），补跑全量的格式、lint、单测和覆盖率、Chromium 端到端。',
     );
   }
-  const results = await runHoldingMachineLock(
-    onThisMachine(afterMergeGatesFor({ isGateFull })),
-    'pnpm check:after-merge',
+  const results = await runHoldingMachineLock('pnpm check:after-merge', () =>
+    runSequentially(onThisMachine(afterMergeGatesFor({ isGateFull }))),
   );
   const isPassed = report(results);
   const path = writeAfterMergeResult({
@@ -189,12 +189,12 @@ function reusableReceipt(tree: string, kind: GateMode['kind']) {
   return isEnough ? receipt : undefined;
 }
 
-function lockLabelOf(kind: GateMode['kind']): string {
-  if (kind === 'all') {
-    return 'pnpm check:all';
-  }
-  return kind === 'quick' ? 'pnpm check:quick' : 'pnpm check:merge';
-}
+const LOCK_LABELS: Readonly<Record<GateMode['kind'], string>> = {
+  static: 'pnpm check',
+  quick: 'pnpm check:quick',
+  merge: 'pnpm check:merge',
+  all: 'pnpm check:all',
+};
 
 const kind = modeKindOf(values);
 const tree = worktreeTree();
@@ -207,12 +207,13 @@ if (reused !== undefined) {
 const selection = selectionOf(kind);
 console.log(`${describeSelection(selection, { hasE2e: kind === 'merge' })}\n`);
 const mode: GateMode = { kind, hasEngineChanges: kind === 'merge' && branchTouchesEngineSuite() };
-const staticResults = await Promise.all(staticGatesFor(selection).map(runGate));
-const testResults = await runHoldingMachineLock(
-  onThisMachine(testGatesFor(mode, selection)),
-  lockLabelOf(kind),
-);
-const isAllPassed = report([...staticResults, ...testResults]);
+// 静态检查之间互不相干，一起跑；测试一套一套跑
+const results = await runHoldingMachineLock(LOCK_LABELS[kind], async () => {
+  const staticResults = await Promise.all(staticGatesFor(selection).map(runGate));
+  const testResults = await runSequentially(onThisMachine(testGatesFor(mode, selection)));
+  return [...staticResults, ...testResults];
+});
+const isAllPassed = report(results);
 const scope = receiptScopeOf(kind);
 // 跑的中途树可能被改过，所以按跑之前那棵记；对不上就不记，下次照常跑
 if (isAllPassed && scope !== undefined && tree === worktreeTree()) {

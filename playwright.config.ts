@@ -17,6 +17,9 @@ function portForWorktree(worktreePath: string): number {
 const e2ePort = process.env.OPENATELIER_E2E_PORT ?? String(portForWorktree(process.cwd()));
 const baseUrl = `http://127.0.0.1:${e2ePort}`;
 const HEADED_SLOW_MO_MS = 300;
+// 端到端同时跑几个 worker（需求 0156）：每个 worker 还要起一个 host 和一个浏览器，默认的核数一半（10 核机器上 5 个）
+// 跟别的测试叠在一起时把整机打满；写在配置里，pnpm test:e2e、门禁里的都照这个来
+const E2E_WORKERS = 3;
 
 /** 量帧率的用例：不进合并检查，用 `pnpm test:perf` 在机器空闲时单独跑（docs/testing.md「性能测试」）。 */
 export const PERFORMANCE_SPECS = '**/performance.spec.ts';
@@ -27,6 +30,7 @@ export default defineConfig({
   outputDir: 'test-results/e2e',
   // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 --grep
   forbidOnly: true,
+  workers: E2E_WORKERS,
   // 不自动重试：只有重试才过的测试是测试本身有问题，要修。
   // 唯一的例外是 WebKit 在负载尖峰时整段不把鼠标输入送进页面，由 scripts/e2e.ts 单独重跑那一条，不要掩盖
   retries: 0,

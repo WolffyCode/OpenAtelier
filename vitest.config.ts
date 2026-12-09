@@ -60,6 +60,10 @@ const NODE_TEST_FILES = [
 // 跑门槛时不够：算密码哈希、读大目录、起进程这些纯靠 CPU 的，空闲时半秒，负载 40 时实测 2～6 秒
 const NODE_TEST_TIMEOUT_MS = 30_000;
 
+// 单测最多同时跑几个文件（需求 0156）。默认是核数减一（10 核机器上 9 个），实测整套平均只用到 5 核出头，几套叠在一起时
+// 能把整机负载推到 40～55；写在这里，pnpm test、门禁里的、直接 vitest run 的都照这个来
+const MAX_UNIT_TEST_WORKERS = 4;
+
 const CORE_PACKAGE_LINE_COVERAGE = 90;
 const DEFAULT_LINE_COVERAGE = 70;
 
@@ -90,6 +94,7 @@ export default defineConfig({
   test: {
     // 留在代码里的 .only 会让别的用例被悄悄跳过，直接判失败；只跑一部分用 -t 或文件名过滤
     allowOnly: false,
+    maxWorkers: MAX_UNIT_TEST_WORKERS,
     projects: [
       browserProject('browser', BROWSER_TEST_FILES, 'chromium'),
       // v8 覆盖率只能从 Chromium 里收，所以收覆盖率的那一轮（pnpm test:coverage）只挑 browser 和 node
