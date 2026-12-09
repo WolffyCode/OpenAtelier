@@ -1,7 +1,7 @@
 import { Icon } from '@openatelier/ui';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Box } from '../island/island-geometry.ts';
-import { useUi } from '../ui-store.ts';
+import { useUi, type UiState } from '../ui-store.ts';
 import styles from './overlay.module.css';
 
 const STATUS_ROLE = 'status';
@@ -9,30 +9,65 @@ const BUTTON_TYPE = 'button';
 const ICON_BY_TONE = { info: 'circle-alert', warn: 'triangle-alert' } as const;
 const TOP = 'top';
 const BOTTOM = 'bottom';
-// 提示在窗口底部正中占的那一块（离底 40、最宽约 480、高约 80）：浮岛的框碰到它就把提示挪到上边正中（设计第 10.5 节第 15 条）
-const BOTTOM_BAND_HEIGHT = 120;
-const BOTTOM_BAND_HALF_WIDTH = 240;
+// 提示离窗口底多远写在样式里（overlay.module.css 的 .toasts），这里读出来算它在底部时占哪一块
+const BOTTOM_OFFSET_VAR = '--toast-bottom';
 const HALF = 2;
 
-function isBlockingBottomCenter(island: Box | null): boolean {
-  if (island === null) {
-    return false;
-  }
-  const center = window.innerWidth / HALF;
-  const isInBottomBand = island.y + island.height > window.innerHeight - BOTTOM_BAND_HEIGHT;
-  const isAcrossCenter =
-    island.x < center + BOTTOM_BAND_HALF_WIDTH &&
-    island.x + island.width > center - BOTTOM_BAND_HALF_WIDTH;
-  return isInBottomBand && isAcrossCenter;
+/** 这一列提示停在底部正中时占的那一块（视口坐标）：按此刻这一列的宽高算。 */
+function bottomBoxOf(column: HTMLElement): Box {
+  const { width, height } = column.getBoundingClientRect();
+  const offset = Number.parseFloat(getComputedStyle(column).getPropertyValue(BOTTOM_OFFSET_VAR));
+  return {
+    x: (window.innerWidth - width) / HALF,
+    y: window.innerHeight - offset - height,
+    width,
+    height,
+  };
 }
 
-/** 底部的提示，几秒后自己消失；带按钮的（「撤销」）点了就做、提示随即消失。浮岛停在下边正中时挪到上边正中。 */
+function boxesOverlap(first: Box, second: Box): boolean {
+  const isApartHorizontally =
+    first.x + first.width <= second.x || second.x + second.width <= first.x;
+  const isApartVertically =
+    first.y + first.height <= second.y || second.y + second.height <= first.y;
+  return !isApartHorizontally && !isApartVertically;
+}
+
+/**
+ * 提示放上边还是底部（设计第 10.5 节第 15 条）：浮岛真压到这几条提示在底部正中会占的那一块，才挪到上边正中。
+ * 只看提示真占的那么宽：窄窗口里浮岛停在右下角、伸进了正中附近，提示短就照旧在底部。
+ */
+function useIsAtTop(
+  columnRef: RefObject<HTMLDivElement | null>,
+  toasts: UiState['toasts'],
+): boolean {
+  const island = useUi((state) => state.islandBox);
+  const [isAtTop, setIsAtTop] = useState(false);
+  useLayoutEffect(() => {
+    const column = columnRef.current;
+    const isBlocked =
+      column !== null &&
+      island !== null &&
+      toasts.length > 0 &&
+      boxesOverlap(bottomBoxOf(column), island);
+    setIsAtTop(isBlocked);
+  }, [columnRef, island, toasts]);
+  return isAtTop;
+}
+
+/** 底部的提示，几秒后自己消失；带按钮的（「撤销」）点了就做、提示随即消失。浮岛压着它时挪到上边正中。 */
 export function Toasts(): ReactNode {
   const toasts = useUi((state) => state.toasts);
   const dismissToast = useUi((state) => state.dismissToast);
-  const isAtTop = useUi((state) => isBlockingBottomCenter(state.islandBox));
+  const columnRef = useRef<HTMLDivElement>(null);
+  const isAtTop = useIsAtTop(columnRef, toasts);
   return (
-    <div className={styles.toasts} role={STATUS_ROLE} data-edge={isAtTop ? TOP : BOTTOM}>
+    <div
+      ref={columnRef}
+      className={styles.toasts}
+      role={STATUS_ROLE}
+      data-edge={isAtTop ? TOP : BOTTOM}
+    >
       {toasts.map((toast) => (
         <div key={toast.id} className={styles.toast} data-tone={toast.tone}>
           <Icon name={ICON_BY_TONE[toast.tone]} size={14} />
