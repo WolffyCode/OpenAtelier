@@ -110,6 +110,30 @@ describe('拖标题栏挪卡（需求 0186）', () => {
     );
   });
 
+  test('拖了一圈又回到原处：不发命令', async () => {
+    const { runtime, left } = await renderTwoCards();
+    const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
+    const { from } = dragHeaderBy(left, { x: 150, y: 80 });
+    movePointer(from);
+    releasePointer(from);
+    expect(dispatch.mock.calls.filter(([name]) => name === 'moveCard')).toHaveLength(0);
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+  });
+
+  test('拖动中拖着的卡浮在别的卡上面：盖到右边那张上时露出来的是它', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    const box = headerOf(left).getBoundingClientRect();
+    const from = { x: box.left + 8, y: box.top + box.height / 2 };
+    const over = centerOf(cardElement(right));
+    pressAndDrag(headerOf(left), from, over);
+    await expect.poll(() => isLifted(left)).toBe('true');
+    const leftZ = Number(getComputedStyle(cardElement(left)).zIndex);
+    const rightZ = Number(getComputedStyle(cardElement(right)).zIndex);
+    expect(leftZ).toBeGreaterThan(rightZ);
+    expect(cardStateOf(runtime, left).z).toBeGreaterThan(cardStateOf(runtime, right).z);
+    releasePointer(over);
+  });
+
   test('拖动中滚轮平移画布：拖着的卡照样跟着指针', async () => {
     const { runtime, left } = await renderTwoCards();
     const { to } = dragHeaderBy(left, { x: 100, y: 50 });
@@ -194,6 +218,22 @@ describe('拖边、角改大小（需求 0186）', () => {
     expect(cardRectOf(runtime, left).w).toBeGreaterThanOrEqual(MINIMUM.w - 0.01);
   });
 
+  test('改大小中滚轮平移画布：被拖的边照样跟着指针', async () => {
+    const { runtime, left } = await renderTwoCards();
+    const handle = handleOf(left, 'e');
+    const from = centerOf(handle);
+    const to = { x: from.x + 100, y: from.y };
+    pressAndDrag(handle, from, to);
+    const rightEdge = (): number => cardElement(left).getBoundingClientRect().right;
+    const before = rightEdge();
+    document
+      .querySelector('[data-canvas-area]')
+      ?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 60 }));
+    expect(rightEdge()).toBeCloseTo(before, 0);
+    releasePointer(to);
+    await expect.poll(() => cardRectOf(runtime, left).w).toBeCloseTo(LEFT_CARD.w + 100 + 60, 0);
+  });
+
   test('改大小中按 Esc：卡回到原来的大小，不发命令', async () => {
     const { runtime, left } = await renderTwoCards();
     const dispatch = vi.spyOn(activeCanvasOf(runtime), 'dispatch');
@@ -204,6 +244,22 @@ describe('拖边、角改大小（需求 0186）', () => {
     await userEvent.keyboard('{Escape}');
     expect(cardElement(left).style.height).toBe(`${String(LEFT_CARD.h)}px`);
     expect(dispatch.mock.calls.filter(([name]) => name === 'moveCard')).toHaveLength(0);
+  });
+
+  test('改大小的命令被拒时，卡回到原来的大小并提示原因', async () => {
+    const { runtime, left } = await renderTwoCards();
+    const canvas = activeCanvasOf(runtime);
+    const dispatch = canvas.dispatch.bind(canvas);
+    vi.spyOn(canvas, 'dispatch').mockImplementation((name, input) =>
+      name === 'moveCard' ? Promise.reject(new Error('只读')) : dispatch(name, input),
+    );
+    const handle = handleOf(left, 'e');
+    const from = centerOf(handle);
+    pressAndDrag(handle, from, { x: from.x + 120, y: from.y });
+    releasePointer({ x: from.x + 120, y: from.y });
+    await expect.element(toast).toHaveTextContent('操作没成功：只读');
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+    await expect.poll(() => cardElement(left).style.width).toBe(`${String(LEFT_CARD.w)}px`);
   });
 
   test('拖了一圈又回到原来大小：不发命令', async () => {

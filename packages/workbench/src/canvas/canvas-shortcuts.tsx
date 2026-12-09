@@ -75,7 +75,7 @@ function focusWhenDrawn(environment: CanvasEnvironment, cardId: CardId, framesLe
 
 /** 一张卡成为焦点卡：没整个露出来就把镜头挪过去，键盘焦点也挪进它，它自己的快捷键马上能用。 */
 function revealAndFocus(context: ShortcutContext, cardId: CardId): void {
-  context.ui.getState().focusCard(cardId);
+  context.actions.select(cardId);
   const card = context.environment.canvas.getState().cards.find((each) => each.id === cardId);
   if (card !== undefined) {
     revealCard(context.environment, card);

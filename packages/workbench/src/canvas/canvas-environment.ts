@@ -1,9 +1,10 @@
-import type {
-  AreaSize,
-  CanvasHandle,
-  CellSize,
-  WorldPoint,
-  WorldRect,
+import {
+  worldPointAt,
+  type AreaSize,
+  type CanvasHandle,
+  type CellSize,
+  type WorldPoint,
+  type WorldRect,
 } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { createContext, useContext, type RefObject } from 'react';
@@ -61,11 +62,7 @@ export function worldAtClient(
   origin: WorldPoint,
   client: WorldPoint,
 ): WorldPoint {
-  const camera = environment.camera.get();
-  return {
-    x: camera.x + (client.x - origin.x) / camera.zoom,
-    y: camera.y + (client.y - origin.y) / camera.zoom,
-  };
+  return worldPointAt(environment.camera.get(), { x: client.x - origin.x, y: client.y - origin.y });
 }
 
 /** 世界里的一块此刻画在画布区里的哪儿。 */

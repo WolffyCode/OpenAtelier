@@ -185,7 +185,6 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const { card, layout } = props;
   const text = useText(messages);
   const actions = useCardActions();
-  const focusCard = useUi((state) => state.focusCard);
   const isFocused = useUi((state) => state.focusedCardId === card.id);
   const isLifted = useDrag((state) => state.liftedCardId === card.id);
   const isMergeTarget = useDrag((state) => state.mergeTargetId === card.id);
@@ -216,8 +215,7 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
       data-movable={layout.isMovable}
       onPointerDownCapture={(event) => {
         // 点卡里任何地方就选中它、排到最上面（需求 0186）
-        focusCard(card.id);
-        actions.raise(card);
+        actions.select(card.id);
         // ⌃ 按下归外壳：拖卡上任何地方都是挪这张卡，没拖出去是右键（需求 0188）
         const isControlDrag = event.ctrlKey && event.button === PRIMARY_BUTTON;
         if (isControlDrag && layout.isMovable) {

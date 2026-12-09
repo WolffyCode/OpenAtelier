@@ -11,6 +11,8 @@ import { cardElementIn } from './card-element.ts';
 const HEADER_SELECTOR = '[data-card-header]';
 const TAB_SELECTOR = '[data-tab-id], [data-sole-tab-id]';
 const HALF = 2;
+// 缩小以后标题栏这一条至少按屏幕 22 像素算，不然瞄不中（设计第 3.2 节）
+const MIN_HEADER_SCREEN_PX = 22;
 
 /** 一张卡的标题栏在世界里占哪一条，页签条上每个页签的中线（世界横坐标，从左到右）。 */
 export interface HeaderTarget {
@@ -35,12 +37,14 @@ export function measureHeaderTargets(
 ): HeaderTarget[] {
   const root = environment.areaRef.current;
   const origin = areaOriginOf(environment);
+  const minHeight = MIN_HEADER_SCREEN_PX / environment.camera.get().zoom;
   return cards.flatMap((card) => {
     const header = cardElementIn(root, card.id)?.querySelector<HTMLElement>(HEADER_SELECTOR);
     if (header === null || header === undefined) {
       return [];
     }
-    const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: header.offsetHeight };
+    const height = Math.max(header.offsetHeight, minHeight);
+    const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: height };
     const tabMids = [...header.querySelectorAll(TAB_SELECTOR)].map((tab) => {
       const box = tab.getBoundingClientRect();
       const mid = { x: box.left + box.width / HALF, y: box.top };
