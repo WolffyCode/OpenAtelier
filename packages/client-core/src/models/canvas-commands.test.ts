@@ -21,6 +21,7 @@ import {
   maximizeCard,
   mergeCards,
   moveCard,
+  moveCards,
   moveTab,
   raiseCard,
   renameTab,
@@ -245,6 +246,34 @@ describe('createCard（需求 0186）', () => {
     const second = createCard(first.state, { tab: NOTE, size: BLANK_CARD_SIZE, view: VIEW });
     expect(second.output.cardId).not.toBe(first.output.cardId);
     expect(second.output.tabId).not.toBe(first.output.tabId);
+  });
+});
+
+describe('moveCards（需求 0194）', () => {
+  const left = card({ name: 'a', rect: { x: 0, y: 0, w: 400, h: 300 } });
+  const middle = card({ name: 'b', rect: { x: 500, y: 0, w: 400, h: 300 } });
+  const right = card({ name: 'c', rect: { x: 1000, y: 0, w: 400, h: 300 } });
+
+  test('一次摆好几张，只动给了的；没给的还是原来那个对象', () => {
+    const next = moveCards(canvas([left, middle, right]), [
+      { cardId: cardId('a'), rect: { x: 0, y: 500, w: 400, h: 300 } },
+      { cardId: cardId('c'), rect: { x: 412, y: 500, w: 400, h: 300 } },
+    ]);
+    expect(rectOf(next, 'a')).toEqual({ x: 0, y: 500, w: 400, h: 300 });
+    expect(rectOf(next, 'c')).toEqual({ x: 412, y: 500, w: 400, h: 300 });
+    expect(next.cards[1]).toBe(middle);
+  });
+
+  test('都没挪地方时原样返回；有一张卡不在就整批不改、报错', () => {
+    const before = canvas([left, middle]);
+    expect(moveCards(before, [{ cardId: cardId('a'), rect: { ...left.rect } }])).toBe(before);
+    expect(() =>
+      moveCards(before, [
+        { cardId: cardId('a'), rect: { x: 9, y: 9, w: 400, h: 300 } },
+        { cardId: cardId('missing'), rect: left.rect },
+      ]),
+    ).toThrow('画布上没有卡片 card_missing');
+    expect(rectOf(before, 'a')).toEqual(left.rect);
   });
 });
 

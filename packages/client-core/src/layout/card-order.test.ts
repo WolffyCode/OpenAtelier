@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { cardsByRecentUse, cardsInPositionOrder, topCardAt } from './card-order.ts';
 import { cardIdSchema } from '../ids.ts';
+import {
+  cardsByRecentUse,
+  cardsInPositionOrder,
+  cardsInReadingOrder,
+  topCardAt,
+} from './card-order.ts';
 import { blankCardAt } from './testing.ts';
 
 const SIZE = { w: 100, h: 100 };
@@ -17,6 +22,15 @@ describe('卡的先后（需求 0186、0191）', () => {
       left.id,
       middle.id,
       right.id,
+    ]);
+  });
+
+  test('阅读顺序：先上后下；顶边差 40 像素以内的算同一行，同一行从左到右', () => {
+    expect(cardsInReadingOrder([right, middle, left, leftAbove]).map((card) => card.id)).toEqual([
+      leftAbove.id,
+      right.id,
+      middle.id,
+      left.id,
     ]);
   });
 

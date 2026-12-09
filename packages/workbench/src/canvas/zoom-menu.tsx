@@ -6,6 +6,7 @@ import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { ISLAND_SELECTOR, placeFromIsland } from '../island/place-from-island.ts';
 import { useUi, useUiStore, type MenuEntry } from '../ui-store.ts';
+import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
@@ -85,7 +86,7 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
 }
 
 /**
- * 缩放比例和缩放菜单（需求 0189、0191）：按钮上写此刻的缩放比例，点开是缩放菜单（看全部 ⇧⌘1、对准当前卡 ⇧⌘2、缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
+ * 缩放比例和缩放菜单（需求 0189、0191）：按钮上写此刻的缩放比例，点开是缩放菜单（看全部 ⇧⌘1、对准当前卡 ⇧⌘2、缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-，下面是一键整理那三种）。
  * 放在浮岛上（需求 0195）：菜单从浮岛往画布里面弹（浮岛在下边往上、在上边往下），不压住浮岛，从浮岛那一侧长出来、关时缩回去（需求 0196）；样子由浮岛给 `className`。
  */
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
@@ -95,6 +96,7 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
   const openMenu = useUi((state) => state.openMenu);
   const buttonRef = useZoomPercentText(text.zoomLevel);
   const entriesOf = useZoomEntries();
+  const arrangeCards = useArrangeCards();
   const openZoomMenu = (event: MouseEvent<HTMLButtonElement>): void => {
     const button = event.currentTarget;
     const bounds = button.getBoundingClientRect();
@@ -110,7 +112,7 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
     openMenu({
       anchor: { x: bounds.left, y: bounds.top },
       label: text.zoomMenu,
-      entries: entriesOf(environment),
+      entries: [...entriesOf(environment), ...arrangeMenuEntries(arrangeCards, text)],
       opener: button,
       ...fromIsland,
     });

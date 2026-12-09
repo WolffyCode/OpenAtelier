@@ -83,6 +83,7 @@ export {
   type ZoomCommand,
   type ZoomTier,
 } from './layout/camera.ts';
+export { gridRects, rowRects, stackedCardIds, unstackedRects } from './layout/arrange.ts';
 export { cardsByRecentUse, cardsInPositionOrder, topCardAt } from './layout/card-order.ts';
 export {
   minimapProjectionOf,
@@ -117,7 +118,7 @@ export {
   type CanvasListState,
   type CanvasSummary,
 } from './models/canvas-list-model.ts';
-export type { BesideCard, TabDestination } from './models/canvas-commands.ts';
+export type { BesideCard, CardMove, TabDestination } from './models/canvas-commands.ts';
 export { canvasModel, type CanvasHandle } from './models/canvas-model.ts';
 export {
   BLANK_CARD_SIZE,

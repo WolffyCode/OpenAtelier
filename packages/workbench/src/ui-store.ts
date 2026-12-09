@@ -117,6 +117,8 @@ export interface UiState {
   readonly isCardFinderOpen: boolean;
   /** 小地图开着没有（需求 0191）：起始值是这台电脑上记着的（`canvas/minimap-prefs.ts`），没记过是开着。 */
   readonly isMinimapShown: boolean;
+  /** 正在滑到新位置的卡（一键整理和撤销，需求 0194）：这一阵子它们的 transform 带过渡。 */
+  readonly slidingCardIds: ReadonlySet<CardId>;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -145,6 +147,8 @@ export interface UiState {
   readonly openCardFinder: () => void;
   readonly closeCardFinder: () => void;
   readonly toggleMinimap: () => void;
+  /** 这几张卡接下来挪的那一下滑过去，{@link SLIDE_MS} 后停。 */
+  readonly slideCards: (cardIds: readonly CardId[]) => void;
 }
 
 /** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
@@ -154,6 +158,8 @@ interface UiStoreSeed {
 }
 
 const TOAST_MS = 2400;
+/** 卡滑到新位置要多久（设计第 3.6 节：0.42 秒）：卡的过渡时长也用它。 */
+export const SLIDE_MS = 420;
 // 最近选中过的卡记这么多张，够找卡片排前面那一截
 const RECENT_CARD_LIMIT = 50;
 
@@ -240,6 +246,21 @@ function findCardsActionsOf(
   };
 }
 
+type SlideSlice = Pick<UiState, 'slidingCardIds' | 'slideCards'>;
+
+/** 卡滑到新位置（一键整理和撤销，需求 0194）：记下哪几张在滑，{@link SLIDE_MS} 后清掉。 */
+function slideActionsOf(
+  set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
+): SlideSlice {
+  return {
+    slidingCardIds: new Set(),
+    slideCards: (cardIds) => {
+      set(() => ({ slidingCardIds: new Set(cardIds) }));
+      setTimeout(() => set(() => ({ slidingCardIds: new Set() })), SLIDE_MS);
+    },
+  };
+}
+
 /** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
 export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
   let nextToastId = 0;
@@ -269,6 +290,7 @@ export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
       },
       dismissToast: (toastId) => dismiss(toastId),
       ...findCardsActionsOf(set, seed),
+      ...slideActionsOf(set),
       hintedCanvasIds: new Set(),
       isSettingsSearchExpected: false,
       renamingTabId: null,

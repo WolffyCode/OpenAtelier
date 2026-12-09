@@ -108,10 +108,39 @@ export function createCard(
   return { state: withNewCard(state, card), output: { cardId: card.id, tabId: tab.id } };
 }
 
+/** 一张卡要摆到哪。 */
+export interface CardMove {
+  readonly cardId: CardId;
+  readonly rect: WorldRect;
+}
+
+/**
+ * 一次摆好几张卡（一键整理、撤销整理，需求 0194）：只动给了的这几张，一次改完、只出一个新状态。哪张卡不在就整批不改、报错。
+ * 都没挪地方时原样返回。
+ */
+export function moveCards(state: CanvasState, moves: readonly CardMove[]): CanvasState {
+  const changed = new Map<CardId, WorldRect>();
+  for (const { cardId, rect } of moves) {
+    const card = requireCard(state, cardId);
+    if (!isSameRect(card.rect, rect)) {
+      changed.set(cardId, rect);
+    }
+  }
+  if (changed.size === 0) {
+    return state;
+  }
+  return {
+    ...state,
+    cards: state.cards.map((card) => {
+      const rect = changed.get(card.id);
+      return rect === undefined ? card : { ...card, rect };
+    }),
+  };
+}
+
 /** 把一张卡摆到 `rect`：挪位置、改大小都走它，只动这一张，叠在别的卡上也行。 */
 export function moveCard(state: CanvasState, cardId: CardId, rect: WorldRect): CanvasState {
-  const card = requireCard(state, cardId);
-  return isSameRect(card.rect, rect) ? state : replaceCard(state, { ...card, rect });
+  return moveCards(state, [{ cardId, rect }]);
 }
 
 /** 把一张卡排到最上面；它已经独自在最上面就不动。 */

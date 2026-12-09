@@ -99,7 +99,7 @@ describe('⌘= ⌘- ⌘0 缩放画布（需求 0189）', () => {
 });
 
 describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
-  test('按钮上写此刻的缩放比例；点开有看全部、对准当前卡、缩放到 100%、放大、缩小，右边写快捷键；点了照做；没选中卡时对准当前卡点不了', async () => {
+  test('按钮上写此刻的缩放比例；点开有看全部、对准当前卡、缩放到 100%、放大、缩小，右边写快捷键，下面是整理那三种（需求 0194）；点了照做；没选中卡时对准当前卡点不了', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, CARD);
     await expect.element(zoomButton).toHaveTextContent('100%');
@@ -109,7 +109,16 @@ describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
       .getByRole('menuitem')
       .elements()
       .map((item) => item.textContent);
-    expect(rows).toEqual(['看全部⇧⌘1', '对准当前卡⇧⌘2', '缩放到 100%⌘0', '放大⌘=', '缩小⌘-']);
+    expect(rows).toEqual([
+      '看全部⇧⌘1',
+      '对准当前卡⇧⌘2',
+      '缩放到 100%⌘0',
+      '放大⌘=',
+      '缩小⌘-',
+      '解开叠住的卡',
+      '排成一行',
+      '排成网格',
+    ]);
     // 没选中卡：对准当前卡点不了
     await expect
       .element(page.getByRole('menuitem', { name: /^对准当前卡/u }))

@@ -16,6 +16,7 @@ import {
   maximizeCard,
   mergeCards,
   moveCard,
+  moveCards,
   moveTab,
   raiseCard,
   renameTab,
@@ -76,6 +77,16 @@ export const canvasModel = defineModel({
       input: cardTarget.extend({ rect: worldRectSchema }),
       output: nothing,
       describe: '把一张卡摆到 rect（世界像素）：挪位置、改大小都走它，只动这一张，叠在别的卡上也行',
+      visibility: 'public',
+      risk: 'safe',
+    },
+    moveCards: {
+      input: z.object({
+        moves: z.array(z.object({ cardId: cardIdSchema, rect: worldRectSchema })),
+      }),
+      output: nothing,
+      describe:
+        '一次摆好几张卡：moves 里每项一张卡和它的 rect（世界像素），一次改完；只动给了的这几张，哪张不在就整批不改。一键整理和撤销整理都走它',
       visibility: 'public',
       risk: 'safe',
     },
@@ -228,6 +239,7 @@ export const canvasModel = defineModel({
         },
         moveCard: ({ cardId, rect }, { getState, setState }) =>
           setState(moveCard(getState(), cardId, rect)),
+        moveCards: ({ moves }, { getState, setState }) => setState(moveCards(getState(), moves)),
         raiseCard: ({ cardId }, { getState, setState }) => setState(raiseCard(getState(), cardId)),
         closeCard: ({ cardId }, { getState, setState }) => setState(closeCard(getState(), cardId)),
         maximizeCard: ({ cardId }, { getState, setState }) =>

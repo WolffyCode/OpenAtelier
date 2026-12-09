@@ -26,7 +26,7 @@ import { useCardResize } from '../drag/card-resize.ts';
 import { PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
+import { SLIDE_MS, useUi } from '../ui-store.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { CardBox } from './card-box.tsx';
 import { CardSummary } from './card-summary.tsx';
@@ -47,6 +47,8 @@ const CARD_ROLE = 'group';
 const HEADER_CONTROLS = 'button, [data-tab-id]';
 const BUTTONS = 'button';
 const RESIZE_HANDLE = '[data-edge]';
+// 整理时卡滑到新位置（设计第 3.6 节）
+const SLIDE_TRANSITION = `transform ${String(SLIDE_MS)}ms var(--oa-ease)`;
 
 /** 一张卡这一刻怎么画：在世界里哪一块、叠在第几层、是不是放大、是不是被放大的卡挡住、能不能拖动和缩放。 */
 export interface CardLayout {
@@ -60,6 +62,8 @@ export interface CardLayout {
   readonly isHidden: boolean;
   /** 离开了眼前、还没卸掉：不画，实例和状态都在（需求 0193）。 */
   readonly isParked: boolean;
+  /** 一键整理或撤销整理时正滑到新位置（需求 0194）：transform 带过渡。 */
+  readonly isSliding: boolean;
   /** 有卡在放大时谁都不能拖、不能缩放。 */
   readonly isMovable: boolean;
   readonly isResizable: boolean;
@@ -164,6 +168,16 @@ function ResizeHandles(props: {
   ));
 }
 
+// 卡怎么画的那几个开关：变了哪个都要重画
+const LAYOUT_FLAGS = [
+  'isMaximized',
+  'isHidden',
+  'isParked',
+  'isSliding',
+  'isMovable',
+  'isResizable',
+] as const satisfies readonly (keyof CardLayout)[];
+
 /** 卡片框的属性：卡（不可变，没改就是同一个对象）和画布算给它的位置。 */
 interface CardFrameProps {
   readonly card: CardState;
@@ -176,18 +190,13 @@ interface CardFrameProps {
 function isSameCardFrame(previous: CardFrameProps, next: CardFrameProps): boolean {
   const before = previous.layout;
   const after = next.layout;
-  return (
+  const isSamePlace =
     previous.card === next.card &&
     isSameRect(before.rect, after.rect) &&
     before.z === after.z &&
     before.cell === after.cell &&
-    before.maximized === after.maximized &&
-    before.isMaximized === after.isMaximized &&
-    before.isHidden === after.isHidden &&
-    before.isParked === after.isParked &&
-    before.isMovable === after.isMovable &&
-    before.isResizable === after.isResizable
-  );
+    before.maximized === after.maximized;
+  return isSamePlace && LAYOUT_FLAGS.every((flag) => before[flag] === after[flag]);
 }
 
 /**
@@ -210,6 +219,8 @@ function frameStyleOf(layout: CardLayout): CSSProperties {
     width: rect.w,
     height: rect.h,
     zIndex: layout.z,
+    // 只动 transform，大小不变（整理保留每张卡的大小）
+    transition: layout.isSliding ? SLIDE_TRANSITION : undefined,
   };
 }
 

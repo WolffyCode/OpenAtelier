@@ -31,7 +31,7 @@ const SETTLE_FRAMES = 30;
 const FRAME_TOLERANCE_PX = 1.5;
 
 test.describe('卡片：新增', () => {
-  test('右键画布空白处只有「新增卡片」：点了出一张空白卡，宫格里列出已登记的卡片类型，点一格它就变成那种卡片', async ({
+  test('右键画布空白处：「新增卡片」，下面是整理那三种（需求 0194）；点新增卡片出一张空白卡，宫格里列出已登记的卡片类型，点一格它就变成那种卡片', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -40,7 +40,12 @@ test.describe('卡片：新增', () => {
     await workbench.mouse.click(point.x, point.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: '新增卡片' });
     await expect(menu).toBeVisible();
-    await expect(menu.getByRole('menuitem')).toHaveText(['新增卡片']);
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      '新增卡片',
+      '解开叠住的卡',
+      '排成一行',
+      '排成网格',
+    ]);
     await menu.getByRole('menuitem', { name: '新增卡片' }).click(WITHOUT_SCROLLING);
     await expect(menu).toBeHidden();
     const { cards } = await workbench.canvas();
