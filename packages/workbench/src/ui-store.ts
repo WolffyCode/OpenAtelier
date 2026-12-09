@@ -70,6 +70,10 @@ export interface UiState {
   readonly renamingTabId: TabId | null;
   /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
   readonly beacons: readonly EdgeBeacon[];
+  /** 最近选中过的卡，最近的在前（找卡片按它排，需求 0191）。卡的 id 跨画布不重，所有画布记在一起。 */
+  readonly recentCardIds: readonly CardId[];
+  /** 找卡片的面板开着没有（⌘E，需求 0191）。 */
+  readonly isCardFinderOpen: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -87,9 +91,13 @@ export interface UiState {
   /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */
   readonly markBeaconsShown: (canvasId: CanvasId, now: number) => void;
   readonly removeBeacon: (cardId: CardId) => void;
+  readonly openCardFinder: () => void;
+  readonly closeCardFinder: () => void;
 }
 
 const TOAST_MS = 2400;
+// 最近选中过的卡记这么多张，够找卡片排前面那一截
+const RECENT_CARD_LIMIT = 50;
 
 type BeaconSlice = Pick<UiState, 'beacons' | 'addBeacon' | 'markBeaconsShown' | 'removeBeacon'>;
 
@@ -152,7 +160,21 @@ export function createUiStore(): StoreApi<UiState> {
         set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toast.id) }));
       }, TOAST_MS);
     },
-    focusCard: (focusedCardId) => set({ focusedCardId }),
+    focusCard: (focusedCardId) =>
+      set((state) => ({
+        focusedCardId,
+        recentCardIds:
+          focusedCardId === null
+            ? state.recentCardIds
+            : [focusedCardId, ...state.recentCardIds.filter((id) => id !== focusedCardId)].slice(
+                0,
+                RECENT_CARD_LIMIT,
+              ),
+      })),
+    recentCardIds: [],
+    isCardFinderOpen: false,
+    openCardFinder: () => set({ isCardFinderOpen: true, menu: null }),
+    closeCardFinder: () => set({ isCardFinderOpen: false }),
     hintedCanvasIds: new Set(),
     isSettingsSearchExpected: false,
     renamingTabId: null,

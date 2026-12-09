@@ -142,3 +142,32 @@ export function visibleShareOf(camera: Camera, rect: WorldRect, area: AreaSize):
   }
   return (width * height) / (rect.w * rect.h);
 }
+
+// 看全部、对准当前卡时四边留这么多（屏幕像素）（设计第 3.6 节）
+const FIT_MARGIN_PX = 48;
+
+/**
+ * 把 `rects` 全部框进画布区的镜头（需求 0191：⇧⌘1 看全部、⇧⌘2 对准当前卡）：四边留 48 像素，居中；缩放最大 100%、
+ * 最小 10%（框不下时以中心对齐）。没有矩形就是 `undefined`。
+ */
+export function cameraFitting(rects: readonly WorldRect[], area: AreaSize): Camera | undefined {
+  const [first, ...rest] = rects;
+  if (first === undefined) {
+    return undefined;
+  }
+  const left = Math.min(first.x, ...rest.map((rect) => rect.x));
+  const top = Math.min(first.y, ...rest.map((rect) => rect.y));
+  const right = Math.max(first.x + first.w, ...rest.map((rect) => rect.x + rect.w));
+  const bottom = Math.max(first.y + first.h, ...rest.map((rect) => rect.y + rect.h));
+  const room = {
+    width: Math.max(1, area.width - FIT_MARGIN_PX * BOTH_SIDES),
+    height: Math.max(1, area.height - FIT_MARGIN_PX * BOTH_SIDES),
+  };
+  const fit = Math.min(room.width / (right - left), room.height / (bottom - top));
+  const zoom = Math.min(ACTUAL_SIZE, Math.max(ZOOM_MIN, fit));
+  return {
+    x: (left + right) / BOTH_SIDES - area.width / BOTH_SIDES / zoom,
+    y: (top + bottom) / BOTH_SIDES - area.height / BOTH_SIDES / zoom,
+    zoom,
+  };
+}

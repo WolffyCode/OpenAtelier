@@ -66,6 +66,7 @@ export {
 } from './layout/world.ts';
 export {
   cameraAtActualSize,
+  cameraFitting,
   cameraRevealing,
   cameraShowing,
   visibleShareOf,
@@ -74,6 +75,7 @@ export {
   type ZoomCommand,
   type ZoomTier,
 } from './layout/camera.ts';
+export { cardsByRecentUse, cardsInPositionOrder } from './layout/card-order.ts';
 export { isClearSpot, placeBeside, placeInView, placeNear } from './layout/placement.ts';
 export {
   canvasListModel,

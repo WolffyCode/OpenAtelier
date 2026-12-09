@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   cameraAtActualSize,
+  cameraFitting,
   cameraRevealing,
   cameraShowing,
   nextZoomStep,
@@ -139,5 +140,34 @@ describe('镜头跟过去要到哪（需求 0190）', () => {
     expect(visibleShareOf(HOME, { x: 100, y: 100, w: 200, h: 100 }, AREA)).toBe(1);
     expect(visibleShareOf(HOME, { x: 900, y: 100, w: 200, h: 100 }, AREA)).toBe(0.5);
     expect(visibleShareOf(HOME, { x: 2000, y: 100, w: 200, h: 100 }, AREA)).toBe(0);
+  });
+});
+
+describe('框住几张卡的镜头（需求 0191）', () => {
+  test('没有卡：没有镜头', () => {
+    expect(cameraFitting([], AREA)).toBeUndefined();
+  });
+
+  test('一张小卡：不放大，100% 摆在正中', () => {
+    expect(cameraFitting([{ x: 100, y: 100, w: 200, h: 100 }], AREA)).toEqual({
+      x: 200 - 500,
+      y: 150 - 300,
+      zoom: 1,
+    });
+  });
+
+  test('几张卡铺得比画布区大：缩到正好框住、四边留 48 像素，按较紧的那条边算', () => {
+    const rects = [
+      { x: 0, y: 0, w: 400, h: 200 },
+      { x: 1600, y: 300, w: 400, h: 200 },
+    ];
+    const camera = cameraFitting(rects, AREA);
+    // 宽 2000 要放进 1000 - 96 = 904；高 500 放进 600 - 96 = 504，宽更紧
+    expect(camera?.zoom).toBeCloseTo(904 / 2000, 6);
+    expect(camera?.x).toBeCloseTo(1000 - 500 / (904 / 2000), 6);
+  });
+
+  test('铺得太大也不小于 10%', () => {
+    expect(cameraFitting([{ x: 0, y: 0, w: 100_000, h: 100 }], AREA)?.zoom).toBe(0.1);
   });
 });
