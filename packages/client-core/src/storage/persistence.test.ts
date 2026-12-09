@@ -217,7 +217,7 @@ describe('存下来、读回来', () => {
     expect(stored.meta).toMatchObject({ editorEpoch: 1, isPersistenceGranted: true });
   });
 
-  test('重开以后图标栏、布局、镜头、页签内容都照旧', async () => {
+  test('重开以后画布列表、布局、镜头、页签内容都照旧', async () => {
     const shared = createShared();
     const first = await openPage(shared);
     const tabId = await addNote(first.runtime, '你好');
@@ -263,6 +263,45 @@ describe('存下来、读回来', () => {
     await fromFirst.runtime.dispose();
     const empty = await openPage(shared, { startupCanvas: 'first-canvas' });
     expect(empty.runtime.canvasList.getState().activeCanvasId).toBeNull();
+  });
+
+  test('删掉画布再撤销（需求 0196）：存储里先删掉，放回去以后卡、镜头、页签内容（含删之前刚打的字）都写回来，重开照旧', async () => {
+    const shared = createShared();
+    const first = await openPage(shared);
+    const canvasId = activeCanvasOf(first.runtime);
+    const tabId = await addNote(first.runtime, '你好');
+    await first.runtime.canvas(canvasId)?.dispatch('setCamera', { camera: MOVED_CAMERA });
+    await first.runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
+    await writeEverything(first.page);
+    const summary = first.runtime.canvasList.getState().canvases[0];
+    const layout = first.runtime.canvas(canvasId)?.getState().cards;
+    if (summary === undefined || layout === undefined) {
+      throw new Error('第一张画布不在');
+    }
+    await first.runtime.canvasList.dispatch('activateCanvas', { canvasId });
+    // 防抖还没触发的那次也要带回来
+    await writeNote(first.runtime, tabId, '删之前刚打的字');
+    await first.runtime.canvasList.dispatch('deleteCanvas', { canvasId });
+    await writeEverything(first.page);
+    expect(storedCanvas(shared, canvasId)).toBeUndefined();
+    expect(shared.storage.read().tabStates).toEqual([]);
+
+    await first.runtime.canvasList.dispatch('restoreCanvas', { canvas: summary, index: 0 });
+    await writeEverything(first.page);
+    expect(storedCanvas(shared, canvasId)).toMatchObject({ cards: layout, camera: MOVED_CAMERA });
+    await vi.waitFor(() =>
+      expect(noteText(first.runtime, tabId)).toEqual({ text: '删之前刚打的字' }),
+    );
+    await first.runtime.dispose();
+
+    const second = await openPage(shared);
+    expect(second.runtime.canvasList.getState()).toMatchObject({
+      canvases: [summary, { name: '第二张' }],
+      activeCanvasId: canvasId,
+    });
+    await vi.waitFor(() =>
+      expect(noteText(second.runtime, tabId)).toEqual({ text: '删之前刚打的字' }),
+    );
   });
 
   test('页签上的跳转规则、组固定住的卡也存下来、读回来（需求 0003、0150）', async () => {
@@ -554,7 +593,7 @@ describe('多个页面：只有一个能编辑', () => {
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
   });
 
-  test('只读页面看得到别的页面改的画布名字和图标：图标栏跟着换', async () => {
+  test('只读页面看得到别的页面改的画布名字和图标：画布列表跟着换', async () => {
     const shared = createShared();
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);
@@ -623,7 +662,7 @@ describe('多个页面：只有一个能编辑', () => {
     await editor.runtime.dispose();
   });
 
-  test('只读时切了画布和页签再接管：图标栏留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）', async () => {
+  test('只读时切了画布和页签再接管：画布列表留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）', async () => {
     const shared = createShared();
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);

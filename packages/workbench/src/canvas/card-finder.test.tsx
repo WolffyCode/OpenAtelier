@@ -101,7 +101,6 @@ describe('找卡片 ⌘E（需求 0191）', () => {
     await userEvent.click(findButton);
     await expect.element(finderInput).toHaveFocus();
     const panel = finder.element();
-    expect(panel.getAttribute('data-island-edge')).toBe('bottom');
     await Promise.all(panel.getAnimations().map((animation) => animation.finished));
     const bar = island.element().getBoundingClientRect();
     expect(panel.getBoundingClientRect().bottom).toBeCloseTo(bar.top - POPOVER_GAP, 0);

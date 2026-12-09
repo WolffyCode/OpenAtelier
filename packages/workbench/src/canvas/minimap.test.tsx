@@ -29,6 +29,7 @@ const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
 // 从浮岛长出来的东西离浮岛 6（island-geometry.ts 的 POPOVER_GAP）
 const POPOVER_GAP = 6;
 const HIDE_OVERLAYS = '{Meta>}{Backslash}{/Meta}';
+const WIDER_BY = 200;
 
 afterEach(() => {
   localStorage.removeItem(SHOWN_KEY);
@@ -87,11 +88,11 @@ describe('小地图（需求 0191）', () => {
     const { minimap, island: bar } = await settledBoxes();
     expect(minimap.bottom).toBeCloseTo(bar.top - POPOVER_GAP, 0);
     expect(minimap.right).toBeCloseTo(bar.right, 0);
-    expect(minimapElement()?.getAttribute('data-island-edge')).toBe('bottom');
     expect(minimapElement()?.offsetWidth).toBe(MINIMAP_SIZE.width);
     await expect.element(minimapToggle).toHaveAttribute('aria-pressed', 'true');
+    // 关开关：先缩回浮岛里，播完再拿掉
     await userEvent.click(minimapToggle);
-    expect(minimapElement()).toBeNull();
+    await expect.poll(minimapElement).toBeNull();
     await userEvent.click(minimapToggle);
     await expect.poll(minimapElement).not.toBeNull();
   });
@@ -102,7 +103,19 @@ describe('小地图（需求 0191）', () => {
     await placeCard(runtime, NEAR);
     const { minimap, island: bar } = await settledBoxes();
     expect(minimap.top).toBeCloseTo(bar.bottom + POPOVER_GAP, 0);
-    expect(minimapElement()?.getAttribute('data-island-edge')).toBe('top');
+  });
+
+  test('跟着浮岛：窗口变宽、浮岛跟着挪到新的右下角，小地图也跟过去', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, NEAR);
+    const before = await settledBoxes();
+    await page.viewport(window.innerWidth + WIDER_BY, window.innerHeight);
+    await expect
+      .poll(() => island.element().getBoundingClientRect().right)
+      .toBeGreaterThan(before.island.right);
+    await expect
+      .poll(() => requireMinimap().getBoundingClientRect().right)
+      .toBeCloseTo(island.element().getBoundingClientRect().right, 0);
   });
 
   test('⌘\\ 把浮岛收成圆点时小地图一起藏起来，再按一次回来', async () => {

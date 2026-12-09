@@ -148,16 +148,15 @@ export const TEST_GRID = { colPx: 30, rowPx: 40 } as const;
 
 /** 编辑器框架各部分的尺寸，跟 workbench.module.css 里的一样（需求 0012）。 */
 export const FRAME = {
-  /** 左边窄条那一列。 */
-  railWidth: 48,
-  /** 画布区离窗口右边。 */
-  rightGap: 6,
+  /** 画布区离窗口左右两边（左边的窄条收进了浮岛，需求 0196）。 */
+  sideGap: 6,
   titlebarHeight: 40,
 } as const;
 
-// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝是画布区，再加上顶栏、窄条和右边的间距（画布底下没有状态栏了，需求 0195）
+// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝是画布区，再加上顶栏和左右的间距（画布底下没有状态栏、左边没有窄条了，
+// 需求 0195、0196）
 const WORKBENCH_VIEWPORT = {
-  width: FRAME.railWidth + VISIBLE_COLS * TEST_GRID.colPx + CARD_GAP + FRAME.rightGap,
+  width: FRAME.sideGap + VISIBLE_COLS * TEST_GRID.colPx + CARD_GAP + FRAME.sideGap,
   height: FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + CARD_GAP,
 };
 

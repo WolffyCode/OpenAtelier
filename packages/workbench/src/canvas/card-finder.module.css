@@ -1,9 +1,10 @@
-/* 找卡片（需求 0191）：样子跟弹出菜单一套，从浮岛的放大镜那里长出来（位置由 island/grow-from-island.ts 写 left、top，
-   长出来的动画用浮岛的 growFromIsland） */
+/* 找卡片（需求 0191）：样子跟弹出菜单一套，从浮岛的放大镜那里长出来；位置、长出来缩回去的动画由 card-finder.tsx 写
+   （island/use-island-popover.ts） */
 .finder {
-  position: absolute;
-  z-index: 60;
-  width: min(440px, calc(100% - 24px));
+  position: fixed;
+  z-index: var(--oa-z-island);
+  width: 440px;
+  max-width: calc(100vw - 24px);
   padding: 5px;
   border: 1px solid var(--oa-menu-border);
   border-radius: 9px;

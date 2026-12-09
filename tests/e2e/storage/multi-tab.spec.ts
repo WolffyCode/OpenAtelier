@@ -36,7 +36,7 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     await first.dispatchCanvasList('createCanvas', { name: '第二张', icon: 'code' });
     await expect.poll(async () => (await first.canvas()).cards).toEqual([]);
     const elsewhere = await first.placeCard(CARDS.counter, { x: 0, y: 0, w: 308, h: 228 });
-    await first.railButton('主页').click(WITHOUT_SCROLLING);
+    await first.switchCanvasTo('主页');
     await expect(first.noteBox(note.cardId)).toBeVisible();
     await first.settle();
     const before = await first.dump();
@@ -51,7 +51,7 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     await expect(second.dispatchTab(note.tabId, 'write', { text: '改一下' })).rejects.toThrow(
       READ_ONLY_ERROR,
     );
-    // 改布局、改图标栏的命令也被拒掉
+    // 改布局、改画布列表的命令也被拒掉
     await expect(
       second.dispatchCanvas('moveCard', {
         cardId: note.cardId,
@@ -64,7 +64,7 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     // 能平移
     await second.setCamera({ x: 120, y: 0, zoom: 1 });
     // 能切画布
-    await second.railButton('第二张').click(WITHOUT_SCROLLING);
+    await second.switchCanvasTo('第二张');
     await expect(second.counterDisplay(elsewhere.cardId)).toHaveText('0');
     await expect(
       second.card(elsewhere.cardId).getByRole('button', { name: '加一' }),
@@ -89,7 +89,7 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     expect(await second.status()).toEqual(OTHER_TAB);
   });
 
-  test('第一个标签页改了画布的名字和图标，第二个的图标栏跟着变', async ({ page }) => {
+  test('第一个标签页改了画布的名字和图标，第二个的浮岛跟着变', async ({ page }) => {
     const { first, second } = await openTwoTabs(page);
     const { activeCanvasId } = await first.canvasList();
     await first.dispatchCanvasList('renameCanvas', { canvasId: activeCanvasId, name: '改过名' });
@@ -97,7 +97,8 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     await expect
       .poll(async () => (await second.canvasList()).canvases)
       .toEqual([{ id: activeCanvasId, name: '改过名', icon: 'code' }]);
-    await expect(second.railButton('改过名')).toBeVisible();
+    // 浮岛的画布按钮写着当前画布的名字（需求 0196）
+    await expect(second.islandCanvasButton).toContainText('改过名');
   });
 
   test('第二个点「在这里编辑」接管：第一个转成只读，它排着没写进去的改动一条都写不进去', async ({

@@ -4,8 +4,7 @@ import { useText } from '@openatelier/ui';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
-import { ISLAND_BAR_SELECTOR } from '../island/grow-from-island.ts';
-import { placeFromIsland } from '../island/place-from-island.ts';
+import { ISLAND_SELECTOR, placeFromIsland } from '../island/place-from-island.ts';
 import { useUi, useUiStore, type MenuEntry } from '../ui-store.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { frameCards, showAllCards } from './reveal-card.ts';
@@ -87,7 +86,7 @@ function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
 
 /**
  * 缩放比例和缩放菜单（需求 0189、0191）：按钮上写此刻的缩放比例，点开是缩放菜单（看全部 ⇧⌘1、对准当前卡 ⇧⌘2、缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
- * 放在浮岛上（需求 0195）：菜单从浮岛往画布里面弹（浮岛在下边往上、在上边往下），不压住浮岛；样子由浮岛给 `className`。
+ * 放在浮岛上（需求 0195）：菜单从浮岛往画布里面弹（浮岛在下边往上、在上边往下），不压住浮岛，从浮岛那一侧长出来、关时缩回去（需求 0196）；样子由浮岛给 `className`。
  */
 export function ZoomMenuButton(props: { readonly className: string }): ReactNode {
   const environment = useCanvasEnvironment();
@@ -99,15 +98,21 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
   const openZoomMenu = (event: MouseEvent<HTMLButtonElement>): void => {
     const button = event.currentTarget;
     const bounds = button.getBoundingClientRect();
-    const bar = button.closest(ISLAND_BAR_SELECTOR);
+    const bar = button.closest(ISLAND_SELECTOR);
     const { edge } = ui.getState().islandPlacement;
+    const fromIsland =
+      bar === null
+        ? {}
+        : {
+            place: placeFromIsland({ current: bar }, { current: button }, edge),
+            growFromEdge: edge,
+          };
     openMenu({
       anchor: { x: bounds.left, y: bounds.top },
       label: text.zoomMenu,
       entries: entriesOf(environment),
       opener: button,
-      place:
-        bar === null ? undefined : placeFromIsland({ current: bar }, { current: button }, edge),
+      ...fromIsland,
     });
   };
   return (

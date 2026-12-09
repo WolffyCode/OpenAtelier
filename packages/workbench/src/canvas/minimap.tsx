@@ -12,14 +12,22 @@ import {
   type WorkbenchRuntime,
 } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
-import { cardColorValue, joinClassNames, useText } from '@openatelier/ui';
-import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
+import { cardColorValue, useText } from '@openatelier/ui';
+import {
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
-import { useGrowFromIsland } from '../island/grow-from-island.ts';
-import islandStyles from '../island/island.module.css';
+import { islandPopoverPlacement, type IslandEdge } from '../island/island-geometry.ts';
+import { playIslandPopover } from '../island/island-motion.ts';
+import { useShrinkIntoIsland } from '../island/use-island-popover.ts';
+import { useIslandPresence, type IslandPresence } from '../island/use-island-presence.ts';
 import { messages } from '../messages.ts';
-import { useUi } from '../ui-store.ts';
+import { useUi, type ScreenBox } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
@@ -192,18 +200,63 @@ function startMinimapGesture(
   });
 }
 
-function MinimapView(props: { readonly cards: readonly CardState[] }): ReactNode {
+// 浮岛的框还没量出来（刚打开的第一帧）：先不露面
+const NOT_PLACED_YET: CSSProperties = { visibility: 'hidden' };
+
+/** 小地图摆在哪：浮岛朝画布里那一侧，跟从浮岛弹出的菜单同一个摆法（`islandPopoverPlacement`），对着整条浮岛。 */
+function minimapStyleOf(islandBox: ScreenBox | null, edge: IslandEdge): CSSProperties {
+  if (islandBox === null) {
+    return NOT_PLACED_YET;
+  }
+  const { x, y } = islandPopoverPlacement({
+    edge,
+    island: islandBox,
+    anchor: islandBox,
+    popup: MINIMAP_SIZE,
+    screen: { width: window.innerWidth, height: window.innerHeight },
+  });
+  return { left: x, top: y };
+}
+
+/**
+ * 小地图跟着浮岛（需求 0191、0196）：浮岛挪了、窗口变了，按浮岛此刻的框重摆；出来时从浮岛那一侧长出来，关开关时缩回去。
+ * 它一直开着，不像菜单那样只在打开时摆一次（`usePlacedFromIsland`），所以位置每次都按 `islandBox` 算。
+ */
+function useMinimapPlacement(
+  canvasRef: { readonly current: HTMLCanvasElement | null },
+  presence: IslandPresence,
+): CSSProperties {
+  const islandBox = useUi((ui) => ui.islandBox);
+  const edge = useUi((ui) => ui.islandPlacement.edge);
+  useLayoutEffect(() => {
+    const element = canvasRef.current;
+    if (element !== null) {
+      playIslandPopover(element, edge, true);
+    }
+  }, [canvasRef, edge]);
+  useShrinkIntoIsland(canvasRef, {
+    edge,
+    isClosing: presence.isClosing,
+    onExited: presence.onExited,
+  });
+  return minimapStyleOf(islandBox, edge);
+}
+
+function MinimapView(props: {
+  readonly cards: readonly CardState[];
+  readonly presence: IslandPresence;
+}): ReactNode {
   const text = useText(messages);
   const environment = useCanvasEnvironment();
   const actions = useCardActions();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useMinimapDrawing(canvasRef, props.cards);
-  const islandEdge = useGrowFromIsland(canvasRef);
+  const style = useMinimapPlacement(canvasRef, props.presence);
   return (
     <canvas
       ref={canvasRef}
-      className={joinClassNames(styles.minimap, islandStyles.growFromIsland)}
-      data-island-edge={islandEdge}
+      className={styles.minimap}
+      style={style}
       role={CANVAS_ROLE}
       aria-label={text.minimap}
       data-minimap
@@ -216,14 +269,16 @@ function MinimapView(props: { readonly cards: readonly CardState[] }): ReactNode
 
 /**
  * 小地图（需求 0191，设计第 3.6 节）：从浮岛朝画布里那一侧长出来，按卡片类型的颜色画每张卡，选中的描一圈，眼前这一块是亮框。
- * 开着、画布上有卡、没有放大的卡时才画；⌘\ 把浮岛收成圆点时一起藏起来（设计第 10.5 节）。
+ * 开着、画布上有卡、没有放大的卡时才画；关开关时缩回浮岛；⌘\ 把浮岛收成圆点时一起藏起来（设计第 10.5 节）。
  */
 export function Minimap(props: { readonly state: CanvasState }): ReactNode {
   const isShown = useUi((ui) => ui.isMinimapShown);
   const isHiddenWithIsland = useUi((ui) => ui.isIslandCollapsed);
+  const presence = useIslandPresence(isShown);
   const { cards, maximizedCardId } = props.state;
-  if (!isShown || isHiddenWithIsland || cards.length === 0 || maximizedCardId !== null) {
+  const isHidden = isHiddenWithIsland || cards.length === 0 || maximizedCardId !== null;
+  if (!presence.isMounted || isHidden) {
     return null;
   }
-  return <MinimapView cards={cards} />;
+  return <MinimapView key={presence.generation} cards={cards} presence={presence} />;
 }

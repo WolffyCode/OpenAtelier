@@ -93,7 +93,7 @@ test('改快捷键：两个开着的页面马上都认新键，注释还在，�
   await expect(settings.workbench.card(right.cardId)).toBeFocused();
 
   await connectHost(page, host);
-  await settings.railButton.click(WITHOUT_SCROLLING);
+  await settings.gearButton.click(WITHOUT_SCROLLING);
   await settings.openShortcuts('外壳');
   await expect(settings.shortcutRow('外壳', NEXT_CARD)).toContainText('⌘]⌘J');
 });

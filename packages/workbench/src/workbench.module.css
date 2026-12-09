@@ -1,12 +1,17 @@
-/* 编辑器框架（需求 0012）：顶栏横跨整个窗口，中间左边是窄条，右边是嵌进去的画布区；画布上的状态栏换成了浮岛（需求 0195），
-   最下面那一行只有设置页的状态栏用，画布时收成 0。顶栏 40、状态栏 30 照 openidea 的 --h-titlebar、--h-statusbar；
-   顶栏一直在，全屏和浏览器里也是 40 */
+/* 编辑器框架（需求 0012）：顶栏横跨整个窗口，下面是嵌进去的画布区；画布上的状态栏换成了浮岛（需求 0195），左边的窄条
+   收进了浮岛的画布列表（需求 0196）；最下面那一行只有设置页的状态栏用，画布时收成 0。顶栏 40、状态栏 30 照 openidea 的
+   --h-titlebar、--h-statusbar；顶栏一直在，全屏和浏览器里也是 40 */
 .window {
   --frame-gap: 6px;
+  /* 层级三段（需求 0196，跟设置部门约定）：整窗弹层从 overlay 起按打开先后往上叠；浮岛、红绿灯那块、「改动没能保存」
+     永远在整窗弹层之上；确认框和提示在最上。变量名不带 settings：壳子不认识设置 */
+  --oa-z-overlay: 100;
+  --oa-z-island: 200;
+  --oa-z-alert: 300;
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 40px minmax(0, 1fr) auto;
   background: var(--oa-chrome-wash), var(--oa-chrome);
   user-select: none;
@@ -16,19 +21,14 @@
   grid-row: 1;
   grid-column: 1 / -1;
 }
-.rail {
-  grid-row: 2;
-  grid-column: 1;
-  min-height: 0;
-}
-/* 画布区：比外框深一档的圆角区域，左边贴着窄条，右边离窗口一个外框间距，里面所有层裁在圆角里 */
+/* 画布区：比外框深一档的圆角区域，左右各离窗口一个外框间距，里面所有层裁在圆角里 */
 .canvasArea {
   grid-row: 2;
-  grid-column: 2;
+  grid-column: 1;
   position: relative;
   min-width: 0;
   min-height: 0;
-  margin-right: var(--frame-gap);
+  margin: 0 var(--frame-gap);
   border-radius: var(--oa-canvas-radius);
   background: var(--oa-canvas);
 }
@@ -52,6 +52,6 @@
 /* 浮岛那一层跟画布区叠在同一格、一样大 */
 .islandLayer {
   grid-row: 2;
-  grid-column: 2;
-  margin-right: var(--frame-gap);
+  grid-column: 1;
+  margin: 0 var(--frame-gap);
 }

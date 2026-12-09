@@ -19,11 +19,9 @@ export class SettingsUnderTest {
     return this.page.getByRole('region', { name: '设置' });
   }
 
-  /** 窄条最下面的设置。 */
-  get railButton(): Locator {
-    return this.page
-      .getByRole('navigation', { name: '画布列表' })
-      .getByRole('button', { name: '设置', exact: true });
+  /** 浮岛最右边的齿轮（需求 0196）。 */
+  get gearButton(): Locator {
+    return this.workbench.settingsGear;
   }
 
   /** 左边第一张卡里列页签的那一块。 */
@@ -53,7 +51,7 @@ export class SettingsUnderTest {
 
   async open(): Promise<void> {
     await this.workbench.open();
-    await this.railButton.click(WITHOUT_SCROLLING);
+    await this.gearButton.click(WITHOUT_SCROLLING);
     await expect(this.region).toBeVisible();
   }
 
@@ -148,7 +146,7 @@ export async function openConnectedSettings(
 ): Promise<SettingsUnderTest> {
   await connectHost(page, host);
   const settings = new SettingsUnderTest(page);
-  await settings.railButton.click(WITHOUT_SCROLLING);
+  await settings.gearButton.click(WITHOUT_SCROLLING);
   await expect(settings.region).toBeVisible();
   return settings;
 }

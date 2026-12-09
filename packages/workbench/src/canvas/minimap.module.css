@@ -1,7 +1,7 @@
-/* 小地图（需求 0191）：盖在卡片和联动线上面，从浮岛朝画布里那一侧长出来（位置由 island/grow-from-island.ts 写 left、top，
-   长出来的动画用浮岛的 growFromIsland） */
+/* 小地图（需求 0191）：从浮岛朝画布里那一侧长出来，位置、长出来缩回去的动画由 minimap.tsx 写（跟着浮岛的框）。
+   它是画布的一部分：压在卡片和联动线上面，在菜单、确认框（--oa-z-overlay）下面 */
 .minimap {
-  position: absolute;
+  position: fixed;
   z-index: 46;
   width: 212px;
   height: 132px;

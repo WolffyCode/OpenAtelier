@@ -1,0 +1,15 @@
+/* 画布的图标方块（需求 0196）：浮岛的画布按钮和画布列表每一行都用；当前那张底变项目蓝 */
+.tile {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--oa-wash-4);
+  color: var(--oa-fg);
+}
+.tile[data-current='true'] {
+  background: var(--oa-project);
+  color: var(--oa-on-accent);
+}

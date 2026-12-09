@@ -20,7 +20,7 @@ function startList(canvasIds: readonly (typeof first)[], activeCanvasId: typeof 
   });
 }
 
-describe('图标栏模型', () => {
+describe('画布列表模型', () => {
   test('新建画布排在最后并切过去', async () => {
     const list = await startList([first], first);
     const { canvasId } = await list.dispatch('createCanvas', { name: '新画布', icon: 'code' });
@@ -69,6 +69,21 @@ describe('图标栏模型', () => {
     const list = await startList([first], first);
     await list.dispatch('deleteCanvas', { canvasId: first });
     expect(list.getState()).toEqual({ canvases: [], activeCanvasId: null });
+  });
+
+  test('撤销删除（需求 0196）：放回原来的位置并切过去；最后一张删光了也能放回来；还在的画布放不回去', async () => {
+    const list = await startList([first, second, third], first);
+    const removed = { id: second, name: '调试', icon: 'bug' };
+    await list.dispatch('deleteCanvas', { canvasId: second });
+    await list.dispatch('restoreCanvas', { canvas: removed, index: 1 });
+    expect(list.getState().canvases.map((canvas) => canvas.id)).toEqual([first, second, third]);
+    expect(list.getState().activeCanvasId).toBe(second);
+    await expect(list.dispatch('restoreCanvas', { canvas: removed, index: 0 })).rejects.toThrow(
+      '还在',
+    );
+    const empty = await startList([], null);
+    await empty.dispatch('restoreCanvas', { canvas: removed, index: 5 });
+    expect(empty.getState()).toEqual({ canvases: [removed], activeCanvasId: second });
   });
 
   test('一张画布都没有时新建：新画布成为当前画布', async () => {

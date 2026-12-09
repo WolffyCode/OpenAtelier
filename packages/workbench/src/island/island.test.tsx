@@ -9,10 +9,10 @@ import {
   placeCard,
   renderWorkbench,
 } from '../testing.tsx';
-import { ISLAND_BAR_SELECTOR } from './grow-from-island.ts';
 
 const island = page.getByRole('toolbar', { name: '浮岛' });
 // 收成圆点时浮岛 inert、不在无障碍树里，按角色找不到；量位置、看样式按 data 属性找
+const ISLAND_SELECTOR = '[data-island-edge]';
 const dot = page.getByRole('button', { name: /浮层藏起来了/ });
 // 浮岛离画布区边上 12（island-geometry.ts 的 ISLAND_MARGIN）
 const MARGIN = 12;
@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 function islandElement(): HTMLElement {
-  const element = document.querySelector<HTMLElement>(ISLAND_BAR_SELECTOR);
+  const element = document.querySelector<HTMLElement>(ISLAND_SELECTOR);
   if (element === null) {
     throw new Error('找不到浮岛');
   }
@@ -89,11 +89,12 @@ describe('浮岛（需求 0195）', () => {
     const { runtime } = await renderWorkbench();
     expect(page.getByRole('contentinfo').elements()).toEqual([]);
     await placeCard(runtime, { x: 12, y: 12, w: 200, h: 200 });
-    await expect.poll(() => islandElement().textContent).toBe('1100%');
+    // 前面是画布按钮写着的「画布 1」（需求 0196）
+    await expect.poll(() => islandElement().textContent).toBe('画布 11100%');
     await placeCard(runtime, { x: 100, y: 100, w: 200, h: 200 });
-    await expect.poll(() => islandElement().textContent).toBe('2100%2张叠着');
+    await expect.poll(() => islandElement().textContent).toBe('画布 12100%2张叠着');
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.5 } });
-    await expect.poll(() => islandElement().textContent).toBe('250%2张叠着');
+    await expect.poll(() => islandElement().textContent).toBe('画布 1250%2张叠着');
     await expectAtBottomRight();
   });
 
@@ -262,12 +263,24 @@ describe('浮岛（需求 0195）', () => {
     await expect.poll(() => boxOf(cardElement(cardId)).bottom).toBeCloseTo(area.bottom, 0);
   });
 
-  test('开着设置时没有浮岛（设置开着时的样子在 0196 里补）', async () => {
+  test('开着设置时浮岛只留握把、「← 画布 1」和亮着的齿轮，跟着收窄；关掉设置回来（需求 0196）', async () => {
     const { runtime } = await renderWorkbench();
-    await expect.element(island).toBeVisible();
+    await expectAtBottomRight();
+    const before = boxOf(islandElement());
     runtime.settings.toggle();
-    await expect.element(island).not.toBeInTheDocument();
+    await expect.element(island.getByRole('button', { name: '回到「画布 1」' })).toBeVisible();
+    const labels = island.getByRole('button').elements();
+    expect(labels.map((button) => button.getAttribute('aria-label'))).toEqual([
+      '回到「画布 1」',
+      '设置',
+    ]);
+    await expect
+      .element(island.getByRole('button', { name: '设置' }))
+      .toHaveAttribute('aria-current', 'true');
+    // 还贴在右边：右边不动，只是变窄（下边跟着设置页自己的状态栏往上让，那一栏归设置部门）
+    await expect.poll(() => boxOf(islandElement()).width).toBeLessThan(before.width);
+    await expect.poll(() => boxOf(islandElement()).right).toBeCloseTo(before.right, 0);
     runtime.settings.toggle();
-    await expect.element(island).toBeVisible();
+    await expect.element(island.getByRole('button', { name: '画布列表' })).toBeVisible();
   });
 });

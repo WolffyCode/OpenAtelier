@@ -57,7 +57,7 @@ export interface WorkbenchOptions {
   readonly root: Context;
   /** 第一次打开时那张空画布的名字和图标（名字按界面语言给）。 */
   readonly firstCanvas: { readonly name: string; readonly icon: string };
-  /** 画布记录读不出来、连名字和图标也认不出来时，图标栏上用的名字和图标。 */
+  /** 画布记录读不出来、连名字和图标也认不出来时，画布列表里用的名字和图标。 */
   readonly unreadableCanvas: { readonly name: string; readonly icon: string };
   /** 存储、编辑锁、调度、页面生命周期：每个有界面的入口都必须提供。 */
   readonly platform: StoragePlatform;
@@ -122,7 +122,7 @@ interface RuntimeParts {
 }
 
 /**
- * 工作台运行时：图标栏模型、按需打开的画布模型、每个页签的模型，以及组件和卡片类型的登记表。
+ * 工作台运行时：画布列表模型、按需打开的画布模型、每个页签的模型，以及组件和卡片类型的登记表。
  * 页签的模型挂在它所在画布模型的 fiber 下面，所以页签换卡时模型不变，删画布时一起销毁。
  */
 export class WorkbenchRuntime {
@@ -208,7 +208,7 @@ export class WorkbenchRuntime {
     });
   }
 
-  /** 由 {@link startWorkbench} 调用；先读出存储、建好登记表和图标栏模型，再打开当前画布。 */
+  /** 由 {@link startWorkbench} 调用；先读出存储、建好登记表和画布列表模型，再打开当前画布。 */
   static async start(options: WorkbenchOptions): Promise<WorkbenchRuntime> {
     const { root } = options;
     // 包一层对象再交给 resolve：Context 是代理，Promise 会去读它的 then
@@ -464,7 +464,7 @@ export class WorkbenchRuntime {
   }
 
   /**
-   * 存储里的数据换了（别的页面写了、或者这个页面接管了编辑）：图标栏一律换成新读出来的那一份——画布的名字和
+   * 存储里的数据换了（别的页面写了、或者这个页面接管了编辑）：画布列表一律换成新读出来的那一份——画布的名字和
    * 图标也在画布记录里，只重开画布模型看不到改名和换图标。整个换掉时所有打开的画布都重建；只有几张画布变了
    * 就只重开那几张。这个页面正看着的画布还在，就留在它上面。
    */
@@ -480,10 +480,10 @@ export class WorkbenchRuntime {
     const current = this.canvasList.getState().activeCanvasId;
     const isCurrentKept = loaded.canvases.some((canvas) => canvas.id === current);
     const activeCanvasId = isCurrentKept ? current : loaded.activeCanvasId;
-    // 图标栏换掉会引出 handleCanvasListChange，当前画布由它重新打开
+    // 画布列表换掉会引出 handleCanvasListChange，当前画布由它重新打开
     this.canvasList
       .dispatch('loadCanvases', { canvases: [...loaded.canvases], activeCanvasId })
-      .catch((error: unknown) => this.logError('图标栏没能换成新读出来的', error));
+      .catch((error: unknown) => this.logError('画布列表没能换成新读出来的', error));
   }
 
   private handleCanvasListChange(): void {
@@ -699,7 +699,7 @@ export class WorkbenchRuntime {
 /**
  * 在 cordis 根上下文上启动工作台：打开存储会话（能编辑还是只读、读出并修好数据），建组件和卡片类型的登记表
  * （`ctx.components`、`ctx.cardTypes`）、插件弹层（`ctx.overlays`）、设置（`ctx.settingsTabs`、`ctx.settings`）、
- * 图标栏模型和当前画布，以及 `ctx.app` 和插件加载器 `ctx.installedPlugins`。插件由入口经
+ * 画布列表模型和当前画布，以及 `ctx.app` 和插件加载器 `ctx.installedPlugins`。插件由入口经
  * `runtime.installedPlugins.install(来源)` 按清单装，要等的服务写在各自的 `inject` 里。
  */
 export function startWorkbench(options: WorkbenchOptions): Promise<WorkbenchRuntime> {

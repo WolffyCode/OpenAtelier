@@ -28,7 +28,9 @@ import {
 const CARD_GAP = 12;
 const NAV_WIDTH = 212;
 const canvasRegion = page.getByRole('region', { name: '画布' });
-const canvasButton = page.getByRole('button', { name: '画布 1' });
+// 浮岛上的画布按钮；设置开着时它换成「回到「画布 1」」（需求 0196）
+const canvasButton = page.getByRole('button', { name: '画布列表' });
+const backButton = page.getByRole('button', { name: '回到「画布 1」' });
 
 async function openSettings() {
   const rendered = await renderWithSettings();
@@ -82,19 +84,21 @@ function isIntercepted(key: string, code: string): boolean {
 }
 
 describe('打开和离开设置（需求 0048）', () => {
-  test('点设置换成设置页：顶栏写「设置」，窄条上设置是选中的、画布不是；再点一次回来', async () => {
+  test('点设置换成设置页：顶栏写「设置」，浮岛上齿轮亮着、画布按钮换成返回；再点一次回来', async () => {
     const { container } = await openSettings();
     await expect.element(canvasRegion).not.toBeInTheDocument();
     expect(container.querySelector('header')?.textContent).toBe('设置');
     await expect.element(settingsButton).toHaveAttribute('aria-current', 'true');
-    await expect.element(canvasButton).toHaveAttribute('aria-current', 'false');
+    await expect.element(backButton).toBeVisible();
+    await expect.element(canvasButton).not.toBeInTheDocument();
     expect(settingsCardTitles()).toEqual([FORM_TITLE]);
 
     await userEvent.click(settingsButton);
     await expect.element(canvasRegion).toBeVisible();
     await expect.element(settingsRegion).not.toBeInTheDocument();
     expect(container.querySelector('header')?.textContent).toBe('画布 1');
-    await expect.element(canvasButton).toHaveAttribute('aria-current', 'true');
+    await expect.element(canvasButton).toHaveTextContent('画布 1');
+    await expect.element(settingsButton).toHaveAttribute('aria-current', 'false');
   });
 
   test('⌘, 打开、光标在搜索框里，再按一次回来；Esc、点画布也回来', async () => {
@@ -114,7 +118,7 @@ describe('打开和离开设置（需求 0048）', () => {
 
     await userEvent.click(settingsButton);
     await expect.element(settingsRegion).toBeVisible();
-    await userEvent.click(canvasButton);
+    await userEvent.click(backButton);
     await expect.element(canvasRegion).toBeVisible();
   });
 
@@ -131,14 +135,15 @@ describe('打开和离开设置（需求 0048）', () => {
     await expect.element(page.getByText('还没有画布')).toBeVisible();
   });
 
-  test('在设置里新建画布：回到画布，停在新建的那张', async () => {
+  test('设置开着时浮岛只留返回和亮着的齿轮（需求 0196）：点「回到「画布 1」」回到画布', async () => {
     await openSettings();
-    await userEvent.click(page.getByRole('button', { name: '新建画布' }));
-    await userEvent.keyboard('{Enter}');
-    await expect.element(canvasRegion).toBeVisible();
+    const island = page.getByRole('toolbar', { name: '浮岛' });
     await expect
-      .element(page.getByRole('button', { name: '画布 2' }))
+      .element(island.getByRole('button', { name: '设置' }))
       .toHaveAttribute('aria-current', 'true');
+    expect(island.getByRole('button', { name: '画布列表' }).elements()).toEqual([]);
+    await userEvent.click(island.getByRole('button', { name: '回到「画布 1」' }));
+    await expect.element(canvasRegion).toBeVisible();
   });
 
   test('回到画布时镜头一个像素不差，卡里没发的字都在，焦点还在那张卡上', async () => {
@@ -216,7 +221,7 @@ describe('一排固定的卡', () => {
     expect(box.top - region.top).toBe(CARD_GAP);
     expect(region.bottom - box.bottom).toBe(CARD_GAP);
     expect(region.right - box.right).toBe(CARD_GAP);
-    expect(region.left).toBe(FRAME.railWidth);
+    expect(region.left).toBe(FRAME.sideGap);
     expect(card.querySelector('header[data-card-header]')).toBeNull();
     expect(card.querySelector('[data-edge]')).toBeNull();
     expect(settingsCard(FORM_TITLE).getByRole('button').elements()).toHaveLength(0);
@@ -405,7 +410,8 @@ describe('设置里的按键', () => {
 
   test('外壳的菜单开着时 Esc 先关菜单', async () => {
     await openSettings();
-    await userEvent.click(canvasButton, { button: 'right' });
+    // 设置开着时浮岛上没有能右键的（需求 0196），用搜索框的编辑菜单
+    await userEvent.click(searchBox, { button: 'right' });
     await expect.element(page.getByRole('menu')).toBeVisible();
     await userEvent.keyboard('{Escape}');
     await expect.element(page.getByRole('menu')).not.toBeInTheDocument();
