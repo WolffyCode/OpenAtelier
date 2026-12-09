@@ -40,25 +40,26 @@ function rampAt(uiFontSize: number): number[] {
 }
 
 describe('算外观（需求 0103）', () => {
-  test('默认：深色，界面 16 时字阶 12 / 14 / 16 / 18 / 22 / 28，内容 14、标题 16、代码 14，行高 26 / 30', () => {
+  test('默认：深色，界面 14 时字阶 11 / 12 / 14 / 16 / 19 / 25，内容 14、标题 16、代码 12，行高 23 / 27（需求 0154）', () => {
     const appearance = resolve({});
     expect(appearance.theme.id).toBe(DARK_THEME_ID);
     expect(appearance).toMatchObject({ kind: 'dark', isSystem: false, missingThemeId: null });
     expect(appearance.text).toEqual({
-      xs: 12,
-      sm: 14,
-      base: 16,
-      lg: 18,
-      xl: 22,
-      '2xl': 28,
+      xs: 11,
+      sm: 12,
+      base: 14,
+      lg: 16,
+      xl: 19,
+      '2xl': 25,
       content: 14,
       'content-lg': 16,
-      code: 14,
+      code: 12,
     });
-    expect(appearance.rows).toEqual({ compact: 26, regular: 30 });
+    expect(appearance.rows).toEqual({ compact: 23, regular: 27 });
   });
 
-  test('字阶按界面字号等比、四舍五入；13 时回到原来的样子；小字不小于 9', () => {
+  test('字阶按界面字号等比、四舍五入；16 时跟改默认之前一样，13 时回到原来的样子；小字不小于 9', () => {
+    expect(rampAt(16)).toEqual([12, 14, 16, 18, 22, 28]);
     expect(rampAt(13)).toEqual([10, 11, 13, 15, 18, 23]);
     expect(rampAt(10)).toEqual([9, 9, 10, 11, 14, 18]);
     expect(rampAt(21)).toEqual([16, 18, 21, 24, 29, 37]);

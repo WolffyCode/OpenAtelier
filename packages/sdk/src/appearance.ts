@@ -18,13 +18,16 @@ export interface FontSizeLimits {
 
 const UI_FONT_SIZE_MIN = 10;
 const UI_FONT_SIZE_MAX = 21;
-const UI_FONT_SIZE_DEFAULT = 16;
+const UI_FONT_SIZE_DEFAULT = 14;
 const CONTENT_FONT_SIZE_DEFAULT = 14;
 const CODE_FONT_SIZE_MIN = 9;
 const CODE_FONT_SIZE_MAX = 22;
-const CODE_FONT_SIZE_DEFAULT = 14;
+const CODE_FONT_SIZE_DEFAULT = 12;
 
-/** 三种字号的范围和默认值（需求 0103）：界面字号带着整套字阶缩放，内容、代码字号是绝对值。 */
+/**
+ * 三种字号的范围和默认值（需求 0103）：界面字号带着整套字阶缩放，内容、代码字号是绝对值。
+ * 默认界面 14、内容 14、代码 12，跟 Codex 的默认一样（需求 0154）。
+ */
 export const FONT_SIZE_LIMITS = {
   ui: { min: UI_FONT_SIZE_MIN, max: UI_FONT_SIZE_MAX, fallback: UI_FONT_SIZE_DEFAULT },
   content: { min: UI_FONT_SIZE_MIN, max: UI_FONT_SIZE_MAX, fallback: CONTENT_FONT_SIZE_DEFAULT },

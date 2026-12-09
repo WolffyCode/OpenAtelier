@@ -189,7 +189,7 @@ describe('「外观」页签（需求 0104）', () => {
     await expect
       .element(
         page.getByText(
-          '导航、列表、按钮和标签；现在小字 12 / 14、正文 16、标题 18；列表行高 26 / 30',
+          '导航、列表、按钮和标签；现在小字 11 / 12、正文 14、标题 16；列表行高 23 / 27',
         ),
       )
       .toBeVisible();
@@ -197,14 +197,14 @@ describe('「外观」页签（需求 0104）', () => {
     await expect
       .element(
         page.getByText(
-          '导航、列表、按钮和标签；现在小字 13 / 15、正文 17、标题 19；列表行高 28 / 32',
+          '导航、列表、按钮和标签；现在小字 11 / 13、正文 15、标题 17；列表行高 25 / 29',
         ),
       )
       .toBeVisible();
-    await expect.element(page.getByRole('textbox', { name: '界面字号' })).toHaveValue('17');
+    await expect.element(page.getByRole('textbox', { name: '界面字号' })).toHaveValue('15');
     expect(textOf('uiFontSize')).toMatch(/^界面字号改过/);
     expect(config.updates.at(-1)?.changes).toEqual([
-      { op: 'set', path: ['uiFontSize'], value: 17 },
+      { op: 'set', path: ['uiFontSize'], value: 15 },
     ]);
   });
 
@@ -244,7 +244,7 @@ describe('「外观」页签（需求 0104）', () => {
     const input = page.getByRole('textbox', { name: '界面字号' });
     await userEvent.click(input);
     await userEvent.keyboard('abc{Enter}');
-    await expect.element(input).toHaveValue('16');
+    await expect.element(input).toHaveValue('14');
     expect(config.updates).toHaveLength(0);
     await userEvent.keyboard('30{Enter}');
     await expect.element(input).toHaveValue('21');

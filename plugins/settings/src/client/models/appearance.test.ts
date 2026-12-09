@@ -64,16 +64,16 @@ describe('主题那一排有哪几格（需求 0104）', () => {
 });
 
 describe('「外观」的模型（需求 0104）', () => {
-  test('没设过：深色、字体空着、字号 16 / 14 / 14，什么都没改过', async () => {
+  test('没设过：深色、字体空着、字号 14 / 14 / 12（需求 0154），什么都没改过', async () => {
     const { model } = await setup();
     const { values, appearance, tiles } = model.getState();
     expect(values).toEqual({
       theme: DARK_THEME_ID,
       uiFont: '',
-      uiFontSize: 16,
+      uiFontSize: 14,
       contentFontSize: 14,
       codeFont: '',
-      codeFontSize: 14,
+      codeFontSize: 12,
     });
     expect(appearance.theme.id).toBe(DARK_THEME_ID);
     expect(tiles.map((tile) => tile.value)).toEqual([LIGHT_THEME_ID, DARK_THEME_ID, SYSTEM_THEME]);
@@ -128,7 +128,7 @@ describe('「外观」的模型（需求 0104）', () => {
     await model.dispatch('setFontSize', { item: 'uiFontSize', size: 13 });
     expect(model.getState().appearance.text).toMatchObject({ xs: 10, sm: 11, base: 13, lg: 15 });
     expect(model.getState().appearance.rows).toEqual({ compact: 22, regular: 26 });
-    await model.dispatch('setFontSize', { item: 'uiFontSize', size: 16 });
+    await model.dispatch('setFontSize', { item: 'uiFontSize', size: 14 });
     expect(changesOf(config)).toEqual([
       { op: 'set', path: ['uiFontSize'], value: 13 },
       { op: 'remove', path: ['uiFontSize'] },
@@ -148,7 +148,7 @@ describe('「外观」的模型（需求 0104）', () => {
 
   test('恢复默认：一次去掉几项', async () => {
     const { config, model } = await setup();
-    config.write('appearance', { uiFont: 'Inter', codeFontSize: 12, theme: LIGHT_THEME_ID });
+    config.write('appearance', { uiFont: 'Inter', codeFontSize: 13, theme: LIGHT_THEME_ID });
     await model.dispatch('resetItems', { items: ['uiFont', 'codeFontSize'] });
     expect(changesOf(config)).toEqual([
       { op: 'remove', path: ['uiFont'] },
@@ -156,7 +156,7 @@ describe('「外观」的模型（需求 0104）', () => {
     ]);
     expect(model.getState().values).toMatchObject({
       uiFont: '',
-      codeFontSize: 14,
+      codeFontSize: 12,
       theme: LIGHT_THEME_ID,
     });
   });
@@ -191,7 +191,7 @@ describe('「外观」的模型（需求 0104）', () => {
     config.failNextUpdate(new RemoteError({ code: 'UNAVAILABLE', message: '没连上' }));
     await model.dispatch('setFontSize', { item: 'uiFontSize', size: 18 });
     expect(model.getState()).toMatchObject({ failure: 'offline' });
-    expect(model.getState().values.uiFontSize).toBe(16);
+    expect(model.getState().values.uiFontSize).toBe(14);
     await model.dispatch('setFontSize', { item: 'uiFontSize', size: 18 });
     expect(model.getState()).toMatchObject({ failure: null });
   });
@@ -205,7 +205,7 @@ describe('「外观」的模型（需求 0104）', () => {
     expect(model.getState().revealed).toEqual(last.revealed);
     await model.dispose();
     config.write('appearance', { uiFontSize: 20 });
-    expect(model.getState().values.uiFontSize).toBe(16);
+    expect(model.getState().values.uiFontSize).toBe(14);
   });
 });
 
@@ -221,7 +221,7 @@ describe('搜索项（需求 0104）', () => {
       [{ row: 'uiFontSize' }, '13px'],
       [{ row: 'contentFontSize' }, '14px'],
       [{ row: 'codeFont' }, 'Menlo'],
-      [{ row: 'codeFontSize' }, '14px'],
+      [{ row: 'codeFontSize' }, '12px'],
     ]);
     config.write('appearance', { theme: LIGHT_THEME_ID });
     const [theme] = appearanceSearchItems(config.get(appearanceConfig), themes);

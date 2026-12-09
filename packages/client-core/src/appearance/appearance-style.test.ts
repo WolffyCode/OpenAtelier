@@ -30,7 +30,7 @@ describe('外观拼成一整段 :root（需求 0103）', () => {
     }
     expect(text).toContain('--oa-shadow-pop:');
     expect(text).toContain('--oa-font-code:Monaco');
-    expect(text).toContain('--oa-row-compact:26px;--oa-row:30px}');
+    expect(text).toContain('--oa-row-compact:23px;--oa-row:27px}');
   });
 
   test('同样的外观拼出来一模一样：重复应用不会越贴越多', () => {

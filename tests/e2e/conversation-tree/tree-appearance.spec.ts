@@ -190,13 +190,18 @@ for (const [themeId, scheme] of [
   });
 }
 
-// 默认外观（深色、界面字号 16）下跟收进令牌之前的像素一样
+// 收进令牌之前是按界面字号 16 画的：16 时跟那时的像素一样（默认字号后来改成 14，需求 0154）
+const ORIGINAL_UI_FONT_SIZE = 16;
 const ORIGINAL_HEIGHTS = { row: 28, renameBox: 20 };
 
-test('默认字号：对话行高 28、改名框高 20，跟原来一样（需求 0126）', async ({ page }) => {
-  await writeConfigFile(fakeHost, 'appearance', JSON.stringify({ theme: DARK_THEME_ID }));
+test('界面字号 16：对话行高 28、改名框高 20，跟收进令牌之前一样（需求 0126）', async ({ page }) => {
+  await writeConfigFile(
+    fakeHost,
+    'appearance',
+    JSON.stringify({ theme: DARK_THEME_ID, uiFontSize: ORIGINAL_UI_FONT_SIZE }),
+  );
   const workbench = await TreePage.openConnected(page, fakeHost);
-  await expectAppearance(page, { scheme: 'dark', uiFontSize: FONT_SIZE_LIMITS.ui.fallback });
+  await expectAppearance(page, { scheme: 'dark', uiFontSize: ORIGINAL_UI_FONT_SIZE });
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'heights'));
   const agent = await putConversation(fakeHost, project, { title: '量一量高度' });
@@ -212,7 +217,7 @@ test('默认字号：对话行高 28、改名框高 20，跟原来一样（需�
   expect((await renameBox.boundingBox())?.height).toBe(ORIGINAL_HEIGHTS.renameBox);
 });
 
-// 行高按外观的 --oa-row 少 2 像素（默认字号下是效果稿的 28），行尾时间用最小一档字号
+// 行高按外观的 --oa-row 少 2 像素（界面字号 16 时是效果稿的 28），行尾时间用最小一档字号
 const ROW_INSET_PX = 2;
 
 /** 一行对话的高度、行尾时间的字号，和外观令牌给的值，都是像素。 */
