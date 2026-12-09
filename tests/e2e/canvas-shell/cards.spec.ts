@@ -90,6 +90,27 @@ test.describe('卡片：右键新增', () => {
     await workbench.expectCardAt(blank, resized);
   });
 
+  test('⇧⌘D 插在一张卡下面的空白卡，选了类型不往上挪：上面那张卡不动，新卡只长到画布底（需求 0153）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const above = { col: 0, row: 0, w: 8, h: 8 };
+    const note = await workbench.placeCard(CARDS.note, above);
+    await workbench.card(note.cardId).getByRole('textbox').click(WITHOUT_SCROLLING);
+    await page.keyboard.press('Meta+Shift+D');
+    await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(2);
+    const blank = (await workbench.canvas()).cards.find((each) => each.id !== note.cardId);
+    if (blank === undefined) {
+      throw new Error('⇧⌘D 没有插出空白卡');
+    }
+    expect(await workbench.rectOf(blank.id)).toEqual({ col: 0, row: 8, w: 8, h: 8 });
+    // 链接想要 6 × 9：往上挪一行就压到便签，所以不挪，高只到画布底的 8 行
+    await workbench.chooseCardType(blank.id, '链接');
+    await workbench.expectCardAt(blank.id, { col: 0, row: 8, w: 6, h: 8 });
+    await workbench.expectCardAt(note.cardId, above);
+  });
+
   test('右键新建：底边放不下时整张卡往上挪，不越出画布', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();

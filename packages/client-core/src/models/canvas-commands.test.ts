@@ -1082,15 +1082,44 @@ describe('fillBlankTab', () => {
   test('刚新增的空白卡按这种卡想要的大小摆：左上角不动，超出底边往上挪，压住的卡向右让开（需求 0153）', () => {
     const before = canvas([
       blankCard({ name: 'a', rect: { col: 2, row: 4, ...BLANK_CARD_SIZE } }),
-      card({ name: 'b', rect: { col: 12, row: 0, w: 6, h: 3 } }),
+      card({ name: 'b', rect: { col: 12, row: 6, w: 6, h: 3 } }),
       card({ name: 'c', rect: { col: 20, row: 0, w: 6, h: 6 } }),
     ]);
     const size = { w: 12, h: 16 };
     const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size });
     expect(rectOf(state, 'a')).toEqual({ col: 2, row: 0, ...size });
     expect(requireCard(state, cardId('a')).tabs).toEqual([{ id: tabId('a'), ...COUNTER }]);
-    // b 原来在 a 的右上方、不挨着，a 往上长、往右长压住了它
+    // 上面空着，a 整张往上挪到第 0 行；b 在 a 右边，a 往右长压住了它
     expect(colsOf(state)).toEqual({ a: 2, b: 14, c: 20 });
+  });
+
+  test('插在一张卡下面的空白卡（⇧⌘D）长大时不往上挪，高只长到画布底，上面那张卡不动', () => {
+    const above = { col: 0, row: 0, w: 8, h: 8 };
+    const created = createCard(canvas([card({ name: 'b', rect: above })]), {
+      tab: BLANK,
+      size: BLANK_CARD_SIZE,
+      beside: { targetCardId: cardId('b'), side: 'bottom' },
+      viewCol: 0,
+    });
+    const { cardId: blankId, tabId: blankTabId } = created.output;
+    const state = fillBlankTab(created.state, {
+      tabId: blankTabId,
+      tab: COUNTER,
+      size: { w: 14, h: 16 },
+    });
+    expect(rectOf(state, 'b')).toEqual(above);
+    expect(rectOf(state, blankId.replace('card_', ''))).toEqual({ col: 0, row: 8, w: 14, h: 8 });
+  });
+
+  test('往上挪会压到右上方的卡时也不挪：只往右、往下长，右上那张不动', () => {
+    const upperRight = { col: 10, row: 0, w: 6, h: 4 };
+    const before = canvas([
+      blankCard({ name: 'a', rect: { col: 4, row: 6, ...BLANK_CARD_SIZE } }),
+      card({ name: 'c', rect: upperRight }),
+    ]);
+    const state = fillBlankTab(before, { tabId: tabId('a'), tab: COUNTER, size: { w: 12, h: 16 } });
+    expect(rectOf(state, 'a')).toEqual({ col: 4, row: 6, w: 12, h: 10 });
+    expect(rectOf(state, 'c')).toEqual(upperRight);
   });
 
   test('空白卡大小被调过（不是新增时的 8 × 8）就不改大小', () => {

@@ -4,12 +4,13 @@ import {
   clampBetween,
   isInsideCanvas,
   isSameGridRect,
+  rectsOverlap,
   VISIBLE_COLS,
   type GridCell,
   type GridRect,
 } from '../layout/grid.ts';
 import { placeNewCard } from '../layout/placement.ts';
-import type { PushResult } from '../layout/push.ts';
+import type { PlacedCard, PushResult } from '../layout/push.ts';
 import { closeGap, insertBeside, type InsertSide } from '../layout/insert-beside.ts';
 import {
   BLANK_CARD_SIZE,
@@ -435,7 +436,7 @@ export interface FillBlankTabInput {
  * 空白页签上没挂模型和内容状态，所以不用换 id。
  *
  * 卡还是刚新增出来的空白卡时（{@link isFreshBlankCard}），顺带按 `size` 摆大小（需求 0153）：
- * 左上角不动，超出画布底边就往上挪，挡路的同层卡照缩放的规矩让开；让不开就保持原来的大小。
+ * 新大小怎么落见 {@link grownRect}，挡路的同层卡照缩放的规矩向右让开；让不开就保持原来的大小。
  * @throws 画布上没有这个页签、它不是空白页签时
  */
 export function fillBlankTab(state: CanvasState, input: FillBlankTabInput): CanvasState {
@@ -452,9 +453,30 @@ export function fillBlankTab(state: CanvasState, input: FillBlankTabInput): Canv
   if (!isFreshBlankCard(card)) {
     return withFilled;
   }
-  const rect = rectAtCell({ col: card.rect.col, row: card.rect.row }, input.size);
+  const rect = grownRect(card, cardsBesides(state.cards, card), input.size);
   const placed = pushWithinLayer(withFilled.cards, card, { kind: 'resize', rect });
   return placed === undefined ? withFilled : withPlacements(withFilled, placed);
+}
+
+/**
+ * 空白卡按 `size` 长大以后占哪一块：左上角不动，往右、往下长；越出画布底边时整张往上挪，
+ * 但往上挪会压到同层别的卡（比如 ⇧⌘D 插在一张卡下面的空白卡）就不挪，高只长到画布底。
+ * 为了长大不把原来在它上面的卡挤走：挤占只会把卡往右推，往上长压到的卡会被推离原位。
+ */
+function grownRect(
+  card: CardState & GridPlacement,
+  others: readonly PlacedCard[],
+  size: GridSize,
+): GridRect {
+  const { col, row } = card.rect;
+  const shifted = rectAtCell({ col, row }, size);
+  const strideAbove: GridRect = { col, row: shifted.row, w: size.w, h: row - shifted.row };
+  const isAboveTaken =
+    strideAbove.h > 0 && others.some((other) => rectsOverlap(strideAbove, other.rect));
+  if (!isAboveTaken) {
+    return shifted;
+  }
+  return { col, row, w: size.w, h: Math.min(size.h, GRID_ROWS - row) };
 }
 
 /**
