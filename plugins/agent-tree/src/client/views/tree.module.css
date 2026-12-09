@@ -303,14 +303,15 @@
   gap: 1px;
   flex: none;
 }
+/* 分区标题用键盘走到时也出按钮：空着的分区只在这里看得到「＋」（需求 0168） */
 .row:hover .hoverActions,
 .row[data-menu-open='true'] .hoverActions,
-.sectionHeader:hover .hoverActions {
+.sectionHeader:is(:hover, :focus-visible) .hoverActions {
   display: flex;
 }
 .row:hover .swap,
 .row[data-menu-open='true'] .swap,
-.sectionHeader:hover .swap {
+.sectionHeader:is(:hover, :focus-visible) .swap {
   display: none;
 }
 /* 默认字号下 22 像素；字号小、行矮时跟着行缩，图标跟界面字号走 */

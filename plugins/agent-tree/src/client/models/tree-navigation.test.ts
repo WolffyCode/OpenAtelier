@@ -39,7 +39,7 @@ function rowOfKind(rows: readonly TreeRow[], kind: TreeRow['kind']): TreeRow {
 }
 
 describe('键盘在列表上走', () => {
-  test('↑↓ 一行一行走，到头停住，跳过「暂时为空」；没选中时 ↓ 从头、↑ 从尾开始', () => {
+  test('↑↓ 一行一行走，到头停住，跳过「暂无项目」「暂无对话」；没选中时 ↓ 从头、↑ 从尾开始', () => {
     const rows = rowsOf();
     const keys = rows.filter((row) => row.kind !== 'empty').map((row) => row.key);
     expect(neighborKey(rows, null, 'next')).toBe(keys[0]);

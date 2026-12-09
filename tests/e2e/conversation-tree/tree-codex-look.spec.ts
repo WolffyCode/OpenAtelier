@@ -107,6 +107,21 @@ test('新开的树：顶上只有「新对话」和搜索，没有已归档；�
   await expectSameLeft(noChats, noProjects);
 });
 
+test('键盘走到空着的分区标题：不悬停也看得到「＋」（需求 0168）', async ({ page }) => {
+  const workbench = await TreePage.openConnected(page, fakeHost);
+  const tree = await workbench.openTree();
+  const projects = workbench.row(tree, 'section/projects');
+  const addProject = projects.getByRole('button', { name: '添加项目' });
+  await workbench.mouse.move(0, 0);
+  await expect(addProject).toBeHidden();
+  await workbench.dispatchTab(tree.tabId, 'select', { key: 'section/chats' });
+  await workbench.focusWithoutScrolling(workbench.row(tree, 'section/chats'));
+  // 用键盘走过去：焦点框和按钮只在键盘走到时出（:focus-visible）
+  await page.keyboard.press('ArrowUp');
+  await expect(projects).toBeFocused();
+  await expect(addProject).toBeVisible();
+});
+
 test('分区名在前、箭头在后；项目行没有箭头、不写个数，收起时右边是最要紧的状态', async ({
   page,
 }) => {
