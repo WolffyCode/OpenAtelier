@@ -43,7 +43,7 @@ export interface PersistenceOptions {
   };
 }
 
-/** 工作台从存储里读出来的样子：图标栏模型的参数、各画布的布局、读不出来的画布。 */
+/** 工作台从存储里读出来的样子：画布列表模型的参数、各画布的布局、读不出来的画布。 */
 export interface LoadedWorkbench {
   readonly list: CanvasListState;
   readonly unreadableCanvasIds: ReadonlySet<CanvasId>;
@@ -121,7 +121,7 @@ export class WorkbenchPersistence {
     return this.status.mode === 'read-only';
   }
 
-  /** 该显示的工作台：图标栏和读不出来的画布。重新读过以后会换。 */
+  /** 该显示的工作台：画布列表和读不出来的画布。重新读过以后会换。 */
   get workbench(): LoadedWorkbench {
     return this.loaded;
   }
@@ -166,7 +166,7 @@ export class WorkbenchPersistence {
     return restored;
   }
 
-  /** 变化追踪：运行时把打开的图标栏、画布和页签的模型交给它盯着。 */
+  /** 变化追踪：运行时把打开的画布列表、画布和页签的模型交给它盯着。 */
   get changeTracker(): ChangeTracker {
     return this.tracker;
   }

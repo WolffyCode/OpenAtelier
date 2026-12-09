@@ -57,7 +57,7 @@ const SNAPSHOT: StoredSnapshot = {
 };
 
 describe('抢编辑权', () => {
-  test('写入权编号加一，连同图标栏写回 meta；读出的工作台就是这个事务里读到的', () => {
+  test('写入权编号加一，连同画布列表写回 meta；读出的工作台就是这个事务里读到的', () => {
     const { batch, result } = claimEditor(SNAPSHOT, { ...CONTEXT, stash: undefined });
     expect(result.epoch).toBe(PREVIOUS_EPOCH + 1);
     expect(batch.meta).toMatchObject({ editorEpoch: PREVIOUS_EPOCH + 1, canvasOrder: [CANVAS_ID] });

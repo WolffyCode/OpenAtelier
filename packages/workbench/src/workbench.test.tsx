@@ -2,8 +2,8 @@ import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { CARD_GAP } from '@openatelier/client-core';
-import { firstCanvasOf } from './rail/first-canvas.ts';
-import { CANVAS_ICONS } from './rail/canvas-icons.ts';
+import { firstCanvasOf } from './canvases/first-canvas.ts';
+import { CANVAS_ICONS } from './canvases/canvas-icons.ts';
 import {
   activeCanvasIdOf,
   cardElement,
@@ -20,21 +20,13 @@ const ISLAND_RGB = 'rgb(40, 44, 52)';
 const CANVAS_RGB = 'rgb(27, 30, 35)';
 const CANVAS_EDGE_RGB = 'rgb(42, 46, 54)';
 const CARD_BORDER_RGB = 'rgb(47, 51, 59)';
-const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 const CANVAS_RADIUS = '10px';
-const MANY_CANVASES = 30;
-const RAIL_BUTTON_PX = 36;
-const RAIL_ICON_PX = 20;
-const IDLE_CANVAS_ICON_RGB = 'rgb(180, 184, 192)';
-const ACTIVE_CANVAS_ICON_RGB = 'rgb(250, 250, 250)';
-// 红灯、窄条图标、顶栏小方块的圆心都在这条竖线上
+// 红灯、顶栏小方块的圆心都在这条竖线上
 const ICON_AXIS_X = 24;
-// 图标画在 24 的画布上，线宽按屏幕像素算：20 像素及以上 1.5，其余 1.25
+// 图标画在 24 的画布上，线宽按屏幕像素算：20 像素以下 1.25
 const ICON_VIEWBOX = 24;
-const LARGE_STROKE_PX = 1.5;
 const STROKE_PX = 1.25;
 const TITLE_MAX_PX = 280;
-const FULL_HEIGHT_CARD = { x: 12, y: 12, w: 228, h: 628 };
 
 function canvasArea(): Element {
   return page.getByRole('region', { name: '画布' }).element();
@@ -48,9 +40,8 @@ function frameOf(container: HTMLElement): HTMLElement {
   return frame;
 }
 
-function settingsButton(): Element {
-  return page.getByRole('navigation').getByRole('button', { name: '设置' }).element();
-}
+const island = page.getByRole('toolbar', { name: '浮岛' });
+const islandCanvasButton = island.getByRole('button', { name: '画布列表' });
 
 function centerX(element: Element | null | undefined): number | undefined {
   const box = element?.getBoundingClientRect();
@@ -64,24 +55,20 @@ function renderedStrokeOf(icon: Element): number {
 }
 
 describe('整个工作台', () => {
-  test('首次打开：左边窄条只有「画布 1」，中间是空画布和提示；画布区嵌在顶栏、窄条、状态栏中间', async () => {
+  test('首次打开：浮岛写着「画布 1」，中间是空画布和提示；左边没有窄条，画布区在顶栏下面、左右各离窗口 6，往下铺到窗口底（需求 0195、0196）', async () => {
     const { runtime } = await renderWorkbench();
-    await expect.element(page.getByRole('navigation', { name: '画布列表' })).toBeInTheDocument();
-    await expect
-      .element(page.getByRole('button', { name: '画布 1' }))
-      .toHaveAttribute('aria-current', 'true');
+    await expect.element(islandCanvasButton).toHaveTextContent('画布 1');
+    expect(page.getByRole('navigation', { name: '画布列表' }).elements()).toEqual([]);
     await expect
       .element(page.getByRole('region', { name: '画布' }))
       .toMatchTextContent('画布上还没有卡片：在空白处点右键新增');
     expect(runtime.canvasList.getState().canvases).toHaveLength(1);
-    const railBox = page.getByRole('navigation').element().getBoundingClientRect();
     const areaBox = canvasArea().getBoundingClientRect();
-    expect(railBox.width).toBe(FRAME.railWidth);
     expect(areaBox).toMatchObject({
-      left: FRAME.railWidth,
+      left: FRAME.sideGap,
       top: FRAME.titlebarHeight,
-      right: window.innerWidth - FRAME.rightGap,
-      bottom: window.innerHeight - FRAME.statusHeight,
+      right: window.innerWidth - FRAME.sideGap,
+      bottom: window.innerHeight,
     });
   });
 
@@ -101,21 +88,6 @@ describe('整个工作台', () => {
     expect(Number(edge.zIndex)).toBeGreaterThan(highestLayer);
   });
 
-  test('窄条直接画在外框上：没有底色、边框和圆角；第一个按钮跟第一张卡顶边对齐，设置跟最下面那张卡底边对齐', async () => {
-    const { runtime } = await renderWorkbench();
-    const cardId = await placeCard(runtime, FULL_HEIGHT_CARD);
-    const rail = page.getByRole('navigation').element();
-    const railStyle = getComputedStyle(rail);
-    expect(railStyle.backgroundColor).toBe(TRANSPARENT);
-    expect(railStyle.borderTopWidth).toBe('0px');
-    expect(railStyle.borderTopLeftRadius).toBe('0px');
-    const cardBox = cardElement(cardId).getBoundingClientRect();
-    const firstButton = page.getByRole('button', { name: '画布 1' }).element();
-    expect(firstButton.getBoundingClientRect().top).toBe(cardBox.top);
-    expect(settingsButton().getBoundingClientRect().bottom).toBe(cardBox.bottom);
-    expect(cardBox.top - canvasArea().getBoundingClientRect().top).toBe(CARD_GAP);
-  });
-
   test('卡片的底色是 One Dark Pro Flat 的 #282c34，比外框 #21252b 亮；边框 #2f333b 在深色画布区上看得清', async () => {
     const { runtime, container } = await renderWorkbench();
     const cardId = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
@@ -128,99 +100,22 @@ describe('整个工作台', () => {
     expect(getComputedStyle(frameOf(container)).backgroundColor).toBe(FRAME_RGB);
   });
 
-  test('窄条没有卡片标题栏上那些按钮，也不能拖动、缩放、关闭', async () => {
-    await renderWorkbench();
-    const rail = page.getByRole('navigation').element();
-    expect(rail.querySelectorAll('[data-card-header]')).toHaveLength(0);
-    expect(rail.querySelectorAll('[data-edge]')).toHaveLength(0);
-    expect(rail.closest('[data-card-id]')).toBeNull();
-    for (const label of ['固定', '悬浮', '放大', '关闭这张卡', '新增页签']) {
-      expect(page.getByRole('navigation').getByRole('button', { name: label }).elements()).toEqual(
-        [],
-      );
-    }
-  });
-
   test('窗口外框左上角叠一片 600×300 的蓝色径向渐变', async () => {
     const { container } = await renderWorkbench();
     const frameStyle = getComputedStyle(frameOf(container));
     expect(frameStyle.backgroundImage).toMatch(/^radial-gradient\(600px 300px at 0px 0px, /);
   });
 
-  test('窄条的按钮 36 像素见方；画布图标和设置图标都是 20 像素；画布图标平时是 #b4b8c0，当前画布是白的', async () => {
-    const { runtime } = await renderWorkbench();
-    await runtime.canvasList.dispatch('createCanvas', { name: '第二张', icon: 'code' });
-    const idleCanvas = page.getByRole('button', { name: '画布 1' });
-    const activeCanvas = page.getByRole('button', { name: '第二张' });
-    await expect.element(activeCanvas).toHaveAttribute('aria-current', 'true');
-    // 悬停的画布图标也是白的。前面跑过的测试可能把鼠标留在窄条上，新画出来的按钮落在鼠标底下时，
-    // 浏览器要过一会儿才补算悬停，早量晚量结果不一样：先把鼠标挪到画布上，定下没有悬停，再等颜色
-    await userEvent.hover(page.getByRole('region', { name: '画布' }));
-    const settings = settingsButton();
-    for (const holder of [idleCanvas.element(), activeCanvas.element(), settings]) {
-      expect(holder.getBoundingClientRect().width).toBe(RAIL_BUTTON_PX);
-      const icon = holder.querySelector('svg');
-      if (icon === null) {
-        throw new Error('窄条里有个位置没画图标');
-      }
-      expect(icon.getBoundingClientRect().width).toBe(RAIL_ICON_PX);
-    }
-    await expect.element(idleCanvas).toHaveStyle({ color: IDLE_CANVAS_ICON_RGB });
-    await expect.element(activeCanvas).toHaveStyle({ color: ACTIVE_CANVAS_ICON_RGB });
-  });
-
-  test('图标的线宽按屏幕像素算：窄条的 20 像素图标 1.5，卡片标题栏的小图标 1.25', async () => {
+  test('图标的线宽按屏幕像素算：浮岛和卡片标题栏的小图标都是 1.25', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, { x: 12, y: 12, w: 228, h: 308 });
-    const railIcon = page.getByRole('button', { name: '画布 1' }).element().querySelector('svg');
+    const islandIcon = island.getByRole('button', { name: '设置' }).element().querySelector('svg');
     const cardIcon = cardElement(cardId).querySelector('[data-card-header] svg');
-    if (railIcon === null || cardIcon === null) {
+    if (islandIcon === null || cardIcon === null) {
       throw new Error('有个地方没画图标');
     }
-    expect(renderedStrokeOf(railIcon)).toBeCloseTo(LARGE_STROKE_PX);
+    expect(renderedStrokeOf(islandIcon)).toBeCloseTo(STROKE_PX);
     expect(renderedStrokeOf(cardIcon)).toBeCloseTo(STROKE_PX);
-  });
-
-  test('画布多到窄条放不下时只有画布列表滚动，新建画布和设置一直在；还有挡住的画布的那一头渐隐', async () => {
-    const { runtime } = await renderWorkbench();
-    for (let index = 0; index < MANY_CANVASES; index++) {
-      await runtime.canvasList.dispatch('createCanvas', { name: `第 ${index} 张`, icon: 'code' });
-    }
-    // 最后一张画出来了，列表的高度才是 31 张画布的高度
-    await expect
-      .element(page.getByRole('button', { name: `第 ${MANY_CANVASES - 1} 张` }))
-      .toBeInTheDocument();
-    const rail = page.getByRole('navigation').element();
-    const settings = settingsButton();
-    const list = page.getByRole('button', { name: '画布 1' }).element().parentElement;
-    if (list === null) {
-      throw new Error('窄条里没有画布列表');
-    }
-    expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
-    list.scrollTop = 0;
-    await expect.poll(() => list.getAttribute('data-fade')).toBe('bottom');
-    expect(getComputedStyle(list).maskImage).not.toBe('none');
-    const settingsTop = settings.getBoundingClientRect().top;
-    const addTop = page
-      .getByRole('navigation')
-      .getByRole('button', { name: '新建画布' })
-      .element()
-      .getBoundingClientRect().top;
-    list.scrollTop = list.scrollHeight / HALF;
-    await expect.poll(() => list.getAttribute('data-fade')).toBe('both');
-    list.scrollTop = list.scrollHeight;
-    await expect.poll(() => list.getAttribute('data-fade')).toBe('top');
-    expect(settings.getBoundingClientRect().top).toBe(settingsTop);
-    expect(
-      page
-        .getByRole('navigation')
-        .getByRole('button', { name: '新建画布' })
-        .element()
-        .getBoundingClientRect().top,
-    ).toBe(addTop);
-    expect(settings.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      rail.getBoundingClientRect().bottom,
-    );
   });
 
   test('画布区一屏是 32 列、16 行：测试窗口里一列 30 像素、一行 40 像素，插件给的格子按它换成像素', async () => {
@@ -250,12 +145,10 @@ describe('整个工作台', () => {
     await expect.element(titlebar).toMatchTextContent(/^第二张$/);
   });
 
-  test('浏览器页面里没有红绿灯：顶栏小方块的圆心在 x=24，跟窄条图标一条竖线', async () => {
+  test('浏览器页面里没有红绿灯：顶栏小方块的圆心在 x=24', async () => {
     await renderWorkbench();
     const tile = page.getByRole('banner').element().querySelector('[data-canvas-title] > span');
-    const railIcon = page.getByRole('button', { name: '画布 1' }).element().querySelector('svg');
     expect(centerX(tile)).toBe(ICON_AXIS_X);
-    expect(centerX(railIcon)).toBe(ICON_AXIS_X);
   });
 
   test('画布名太长时顶栏省略后半截，最宽 280', async () => {
@@ -274,45 +167,48 @@ describe('整个工作台', () => {
 
   test('英文环境下外壳文案用英文', async () => {
     await renderWorkbench({ locale: 'en' });
-    await expect.element(page.getByRole('navigation', { name: 'Canvases' })).toBeInTheDocument();
+    await expect.element(page.getByRole('button', { name: 'Canvases' })).toBeInTheDocument();
     await expect
       .element(page.getByRole('region', { name: 'Canvas' }))
       .toMatchTextContent('This canvas is empty. Right-click to add a card.');
     await expect
-      .element(page.getByRole('contentinfo', { name: 'Status bar' }))
-      .toMatchTextContent(/^Zoom 100%Cards: 0Minimap$/);
+      .element(page.getByRole('toolbar', { name: 'Island' }))
+      .toMatchTextContent(/^画布 10100%$/);
   });
 
-  test('删掉最后一张画布：顶栏和状态栏空着，画布区还是那块圆角区域，写着「还没有画布」和「新建画布」；点它建「画布 1」并切过去', async () => {
+  test('删掉最后一张画布：顶栏空着，浮岛只剩画布（写「没有画布」）和设置，画布区还是那块圆角区域，写着「还没有画布」和「新建画布」；点它建「画布 1」并切过去', async () => {
     const { runtime } = await renderWorkbench();
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId: activeCanvasIdOf(runtime) });
     const area = page.getByRole('region', { name: '画布' });
     await expect.element(area).toMatchTextContent(/^还没有画布新建画布$/);
     expect(page.getByRole('banner').element().textContent).toBe('');
-    expect(page.getByRole('contentinfo').elements()).toEqual([]);
-    expect(area.element().getBoundingClientRect().bottom).toBe(
-      window.innerHeight - FRAME.statusHeight,
-    );
+    await expect.element(island).toMatchTextContent(/^没有画布$/);
+    expect(
+      island
+        .getByRole('button')
+        .elements()
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['画布列表', '设置']);
+    expect(area.element().getBoundingClientRect().bottom).toBe(window.innerHeight);
     expect(getComputedStyle(area.element()).backgroundColor).toBe(CANVAS_RGB);
     await userEvent.click(area.getByRole('button', { name: '新建画布' }));
-    await expect
-      .element(page.getByRole('button', { name: '画布 1' }))
-      .toHaveAttribute('aria-current', 'true');
+    await expect.element(islandCanvasButton).toHaveTextContent('画布 1');
     expect(runtime.canvasList.getState().canvases).toEqual([
       expect.objectContaining({ name: '画布 1', icon: CANVAS_ICONS[0] }),
     ]);
     await expect.element(area).toMatchTextContent('画布上还没有卡片：在空白处点右键新增');
   });
 
-  test('一张画布都没有时点窄条的「+」照常新建，新画布成为当前画布', async () => {
+  test('一张画布都没有时从浮岛的画布列表照常新建，新画布成为当前画布', async () => {
     const { runtime } = await renderWorkbench();
     await runtime.canvasList.dispatch('deleteCanvas', { canvasId: activeCanvasIdOf(runtime) });
-    await userEvent.click(page.getByRole('navigation').getByRole('button', { name: '新建画布' }));
+    await userEvent.click(islandCanvasButton);
+    await userEvent.click(
+      page.getByRole('dialog', { name: '画布列表' }).getByRole('button', { name: '新建画布' }),
+    );
     await userEvent.fill(page.getByRole('textbox', { name: '名字' }), '重新开始');
     await userEvent.keyboard('{Enter}');
-    await expect
-      .element(page.getByRole('button', { name: '重新开始' }))
-      .toHaveAttribute('aria-current', 'true');
+    await expect.element(islandCanvasButton).toHaveTextContent('重新开始');
   });
 
   test('首次打开时预置的那张画布叫「主页」、用主页图标，名字跟着语言走', () => {

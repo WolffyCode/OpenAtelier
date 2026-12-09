@@ -125,6 +125,25 @@ export function zoomCameraAt(camera: Camera, screen: WorldPoint, zoom: number): 
   return { x: anchor.x - screen.x / next, y: anchor.y - screen.y / next, zoom: next };
 }
 
+/** 世界里一点在不在这块矩形里（左边、上边算里面，右边、下边算外面）。 */
+export function isPointInRect(point: WorldPoint, rect: WorldRect): boolean {
+  const isWithinX = point.x >= rect.x && point.x < rect.x + rect.w;
+  return isWithinX && point.y >= rect.y && point.y < rect.y + rect.h;
+}
+
+/** 把几块矩形都框住的最小外框；没有矩形就是 `undefined`。 */
+export function boundsOf(rects: readonly WorldRect[]): WorldRect | undefined {
+  const [first, ...rest] = rects;
+  if (first === undefined) {
+    return undefined;
+  }
+  const left = Math.min(first.x, ...rest.map((rect) => rect.x));
+  const top = Math.min(first.y, ...rest.map((rect) => rect.y));
+  const right = Math.max(first.x + first.w, ...rest.map((rect) => rect.x + rect.w));
+  const bottom = Math.max(first.y + first.h, ...rest.map((rect) => rect.y + rect.h));
+  return { x: left, y: top, w: right - left, h: bottom - top };
+}
+
 /** 两块矩形有没有重叠（只碰到边不算）。 */
 export function rectsOverlap(first: WorldRect, second: WorldRect): boolean {
   const isApartHorizontally = first.x + first.w <= second.x || second.x + second.w <= first.x;

@@ -1,33 +1,15 @@
-/* 找卡片（需求 0191）：画布区顶上正中弹出，样子跟弹出菜单一套；浮岛（0195）合进来以后从浮岛那一侧弹 */
+/* 找卡片（需求 0191）：样子跟弹出菜单一套，从浮岛的放大镜那里长出来；位置、长出来缩回去的动画由 card-finder.tsx 写
+   （island/use-island-popover.ts） */
 .finder {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  z-index: 60;
-  width: min(440px, calc(100% - 24px));
-  transform: translateX(-50%);
+  position: fixed;
+  z-index: var(--oa-z-island);
+  width: 440px;
+  max-width: calc(100vw - 24px);
   padding: 5px;
   border: 1px solid var(--oa-menu-border);
   border-radius: 9px;
   background: var(--oa-menu);
   box-shadow: var(--oa-shadow-pop);
-  animation: grow 0.12s var(--oa-ease);
-}
-@keyframes grow {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) scale(0.97);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .finder {
-    animation-name: fade;
-  }
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
-  }
 }
 .query {
   width: 100%;

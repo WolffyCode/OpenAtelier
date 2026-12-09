@@ -1,4 +1,4 @@
-import type { WorldPoint, WorldRect } from './world.ts';
+import { boundsOf, type WorldPoint, type WorldRect } from './world.ts';
 
 // 小地图（需求 0191，设计第 3.6 节）：把所有卡和眼前这一块缩进一个小框里，四边留 8%
 
@@ -22,14 +22,11 @@ export function minimapProjectionOf(
   rects: readonly WorldRect[],
   size: MinimapSize,
 ): MinimapProjection {
-  const [first, ...rest] = rects;
-  if (first === undefined) {
+  const bounds = boundsOf(rects);
+  if (bounds === undefined) {
     return { scale: 1, offset: { x: 0, y: 0 } };
   }
-  const left = Math.min(first.x, ...rest.map((rect) => rect.x));
-  const top = Math.min(first.y, ...rest.map((rect) => rect.y));
-  const width = Math.max(first.x + first.w, ...rest.map((rect) => rect.x + rect.w)) - left;
-  const height = Math.max(first.y + first.h, ...rest.map((rect) => rect.y + rect.h)) - top;
+  const { x: left, y: top, w: width, h: height } = bounds;
   const padded = {
     width: width * (1 + PADDING_RATIO * BOTH_SIDES),
     height: height * (1 + PADDING_RATIO * BOTH_SIDES),

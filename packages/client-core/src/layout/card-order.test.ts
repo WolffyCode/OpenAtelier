@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { cardIdSchema } from '../ids.ts';
-import { cardsByRecentUse, cardsInPositionOrder, cardsInReadingOrder } from './card-order.ts';
+import {
+  cardsByRecentUse,
+  cardsInPositionOrder,
+  cardsInReadingOrder,
+  topCardAt,
+} from './card-order.ts';
 import { blankCardAt } from './testing.ts';
 
 const SIZE = { w: 100, h: 100 };
@@ -33,5 +38,22 @@ describe('卡的先后（需求 0186、0191）', () => {
     const gone = cardIdSchema.parse('card_gone');
     const ordered = cardsByRecentUse([left, leftAbove, middle, right], [middle.id, gone, right.id]);
     expect(ordered.map((card) => card.id)).toEqual([middle.id, right.id, leftAbove.id, left.id]);
+  });
+});
+
+describe('一点下面最上面那张卡（需求 0186、0191）', () => {
+  const bottom = blankCardAt('bottom', { x: 0, y: 0, w: 200, h: 200 }, 1);
+  const top = blankCardAt('top', { x: 100, y: 100, w: 200, h: 200 }, 3);
+  const between = blankCardAt('between', { x: 150, y: 150, w: 200, h: 200 }, 2);
+  const cards = [bottom, top, between];
+
+  test('叠着的看 z，最上面那张；只压着一张的就是它；空处没有', () => {
+    expect(topCardAt(cards, { x: 160, y: 160 })?.id).toBe(top.id);
+    expect(topCardAt(cards, { x: 50, y: 50 })?.id).toBe(bottom.id);
+    expect(topCardAt(cards, { x: 1000, y: 1000 })).toBeUndefined();
+  });
+
+  test('不算 except 那张（拖着的卡不当自己的落点）', () => {
+    expect(topCardAt(cards, { x: 160, y: 160 }, top.id)?.id).toBe(between.id);
   });
 });

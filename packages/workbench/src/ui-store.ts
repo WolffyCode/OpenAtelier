@@ -1,8 +1,13 @@
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
-import type { PopupMenuEntry } from '@openatelier/ui';
+import type { PlaceMenu, PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import {
+  DEFAULT_ISLAND_PLACEMENT,
+  type IslandEdge,
+  type IslandPlacement,
+} from './island/island-geometry.ts';
 
 /** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */
 export type MenuEntry =
@@ -16,8 +21,12 @@ export interface MenuRequest {
   readonly entries: readonly MenuEntry[];
   /** 菜单对着的那个东西（页签、窄条的画布图标）：开着时描一圈线。 */
   readonly target?: HTMLElement | undefined;
-  /** 点一下开、再点一下关的按钮（标题栏的「⋯」）：在它上面按下不算点在菜单外面。 */
+  /** 点一下开、再点一下关的按钮（标题栏的「⋯」、浮岛上的缩放比例）：在它上面按下不算点在菜单外面。 */
   readonly opener?: HTMLElement | undefined;
+  /** 量好大小以后摆在哪（从浮岛弹出的菜单往画布里面弹，需求 0195）；不给就放在 `anchor` 上。 */
+  readonly place?: PlaceMenu | undefined;
+  /** 从浮岛贴着的这条边长出来、关的时候缩回去（需求 0196）；不给就没有这段动画。 */
+  readonly growFromEdge?: IslandEdge | undefined;
 }
 
 /** 确认框里的一组列表（比如关有联动的卡时「它关联着」「被这些关联」），每行可以带一个颜色点。 */
@@ -38,7 +47,7 @@ export interface ConfirmRequest {
   readonly onConfirm: () => void;
 }
 
-/** 提示上的一个按钮（比如整理完的「撤销」）：点了照做，提示跟着撤掉。 */
+/** 提示上的一个按钮（比如「撤销」）：点了做 `run`，提示随即消失。 */
 interface ToastAction {
   readonly label: string;
   readonly run: () => void;
@@ -52,10 +61,19 @@ interface Toast {
   readonly action?: ToastAction | undefined;
 }
 
-/** 出提示时可选的：语气（默认 info）、带一个按钮。 */
-interface ToastOptions {
-  readonly tone?: Toast['tone'] | undefined;
-  readonly action?: ToastAction | undefined;
+/** 带按钮的提示：`durationMs` 以后自己消失，按钮也就点不到了。 */
+interface ActionToastRequest {
+  readonly text: string;
+  readonly action: ToastAction;
+  readonly durationMs: number;
+}
+
+/** 屏幕上的一个框：视口坐标。 */
+export interface ScreenBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 /**
@@ -75,28 +93,46 @@ export interface UiState {
   readonly confirmation: ConfirmRequest | null;
   readonly toasts: readonly Toast[];
   readonly focusedCardId: CardId | null;
-  /** 不在前台、但按规则打开了东西的画布：图标栏它的图标上有个提示点，切过去就消失。 */
+  /** 不在前台、但按规则打开了东西的画布：浮岛的画布按钮和画布列表里它那一行上有个提示点，切过去就消失。 */
   readonly hintedCanvasIds: ReadonlySet<CanvasId>;
   /** 下次打开设置时光标放进搜索框：用键盘打开的才放（需求 0048）。 */
   readonly isSettingsSearchExpected: boolean;
   /** 正在原地改名的页签（需求 0151）：页签条上它的名字换成输入框；没有在改的是 `null`。 */
   readonly renamingTabId: TabId | null;
+  /**
+   * 浮岛停在哪（需求 0195）：贴着哪条边、沿着边走到了哪。小地图、从浮岛弹出的菜单和面板按它决定往哪边长；
+   * 放大的卡按它让开浮岛那一条。只在松手贴好时变，拖动中不变。
+   */
+  readonly islandPlacement: IslandPlacement;
+  /** ⌘\ 把浮岛收成了一个圆点（需求 0195）：这时小地图、边缘提示都藏起来。不存，重开都在。 */
+  readonly isIslandCollapsed: boolean;
+  /**
+   * 浮岛此刻在屏幕上的框（需求 0196）：收成圆点时是圆点的框；挪位置、改窗口大小、收起展开、设置开关时都会更新。
+   * 底部提示、边缘提示要让开它；没有浮岛时是 `null`。
+   */
+  readonly islandBox: ScreenBox | null;
+  /**
+   * 设置面板打开、关上的动画原点（需求 0196，跟设置部门约定的名字）：浮岛上齿轮按钮的屏幕框，收成圆点时是圆点的框；
+   * 跟 {@link islandBox} 一起更新。没有浮岛时是 `null`，设置面板从中间出来。只在动画开始那一刻读。
+   */
+  readonly settingsOrigin: ScreenBox | null;
   /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
   readonly beacons: readonly EdgeBeacon[];
   /** 最近选中过的卡，最近的在前（找卡片按它排，需求 0191）。卡的 id 跨画布不重，所有画布记在一起。 */
   readonly recentCardIds: readonly CardId[];
   /** 找卡片的面板开着没有（⌘E，需求 0191）。 */
   readonly isCardFinderOpen: boolean;
+  /** 小地图开着没有（需求 0191）：起始值是这台电脑上记着的（`canvas/minimap-prefs.ts`），没记过是开着。 */
+  readonly isMinimapShown: boolean;
   /** 正在滑到新位置的卡（一键整理和撤销，需求 0194）：这一阵子它们的 transform 带过渡。 */
   readonly slidingCardIds: ReadonlySet<CardId>;
-  /** 小地图开着没有（需求 0191）：默认开。记在这台电脑上要等浮岛（0195）的本机偏好，现在只管这次打开。 */
-  readonly isMinimapShown: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
   readonly askToConfirm: (request: ConfirmRequest) => void;
   readonly closeConfirmation: () => void;
-  readonly showToast: (text: string, options?: ToastOptions) => void;
+  readonly showToast: (text: string, tone?: Toast['tone']) => void;
+  readonly showActionToast: (request: ActionToastRequest) => void;
   readonly dismissToast: (toastId: number) => void;
   readonly focusCard: (cardId: CardId | null) => void;
   readonly hintCanvas: (canvasId: CanvasId) => void;
@@ -105,6 +141,12 @@ export interface UiState {
   readonly forgetSettingsSearch: () => void;
   readonly startRenaming: (tabId: TabId) => void;
   readonly stopRenaming: () => void;
+  readonly placeIsland: (placement: IslandPlacement) => void;
+  readonly toggleIslandCollapsed: () => void;
+  readonly reportIslandBoxes: (boxes: {
+    readonly island: ScreenBox | null;
+    readonly settingsOrigin: ScreenBox | null;
+  }) => void;
   readonly addBeacon: (beacon: Omit<EdgeBeacon, 'shownAt'>) => void;
   /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */
   readonly markBeaconsShown: (canvasId: CanvasId, now: number) => void;
@@ -112,13 +154,17 @@ export interface UiState {
   readonly openCardFinder: () => void;
   readonly closeCardFinder: () => void;
   readonly toggleMinimap: () => void;
-  /** 这几张卡接下来挪的那一下滑过去，`SLIDE_MS` 后停。 */
+  /** 这几张卡接下来挪的那一下滑过去，{@link SLIDE_MS} 后停。 */
   readonly slideCards: (cardIds: readonly CardId[]) => void;
 }
 
+/** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
+interface UiStoreSeed {
+  readonly islandPlacement?: IslandPlacement | undefined;
+  readonly isMinimapShown?: boolean | undefined;
+}
+
 const TOAST_MS = 2400;
-// 带按钮的提示（整理完的「撤销」）留久一点，来得及点（设计第 3.6 节）
-const ACTION_TOAST_MS = 6000;
 /** 卡滑到新位置要多久（设计第 3.6 节：0.42 秒）：卡的过渡时长也用它。 */
 export const SLIDE_MS = 420;
 // 最近选中过的卡记这么多张，够找卡片排前面那一截
@@ -165,44 +211,28 @@ function beaconActionsOf(
   };
 }
 
-type ToastSlice = Pick<UiState, 'toasts' | 'showToast' | 'dismissToast'>;
+type FindCardsSlice = Pick<
+  UiState,
+  | 'focusedCardId'
+  | 'focusCard'
+  | 'recentCardIds'
+  | 'isCardFinderOpen'
+  | 'openCardFinder'
+  | 'closeCardFinder'
+  | 'isMinimapShown'
+  | 'toggleMinimap'
+>;
 
-/** 底部的提示：出一条，几秒后自己撤；带按钮的留 6 秒。 */
-function toastActionsOf(
+/**
+ * 选中哪张、找卡那几样（需求 0191）：选中一张就记进最近选过的（找卡片按它排）；找卡片面板开没开；小地图开没开
+ * （起始值是这台电脑上记着的）。
+ */
+function findCardsActionsOf(
   set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
-): ToastSlice {
-  let nextToastId = 0;
-  const dismissToast = (toastId: number): void =>
-    set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toastId) }));
+  seed: UiStoreSeed,
+): FindCardsSlice {
   return {
-    toasts: [],
-    showToast: (text, options = {}) => {
-      nextToastId += 1;
-      const toast: Toast = {
-        id: nextToastId,
-        text,
-        tone: options.tone ?? 'info',
-        action: options.action,
-      };
-      set((state) => ({ toasts: [...state.toasts, toast] }));
-      const lifetime = toast.action === undefined ? TOAST_MS : ACTION_TOAST_MS;
-      setTimeout(() => dismissToast(toast.id), lifetime);
-    },
-    dismissToast,
-  };
-}
-
-/** 建一份界面临时状态；每个工作台一份，测试之间互不影响。 */
-export function createUiStore(): StoreApi<UiState> {
-  return createStore<UiState>()((set) => ({
-    menu: null,
-    confirmation: null,
-    ...toastActionsOf(set),
     focusedCardId: null,
-    openMenu: (menu) => set({ menu }),
-    closeMenu: () => set({ menu: null }),
-    askToConfirm: (confirmation) => set({ confirmation, menu: null }),
-    closeConfirmation: () => set({ confirmation: null }),
     focusCard: (focusedCardId) =>
       set((state) => ({
         focusedCardId,
@@ -216,35 +246,87 @@ export function createUiStore(): StoreApi<UiState> {
       })),
     recentCardIds: [],
     isCardFinderOpen: false,
-    openCardFinder: () => set({ isCardFinderOpen: true, menu: null }),
-    closeCardFinder: () => set({ isCardFinderOpen: false }),
-    isMinimapShown: true,
+    openCardFinder: () => set(() => ({ isCardFinderOpen: true, menu: null })),
+    closeCardFinder: () => set(() => ({ isCardFinderOpen: false })),
+    isMinimapShown: seed.isMinimapShown ?? true,
     toggleMinimap: () => set((state) => ({ isMinimapShown: !state.isMinimapShown })),
+  };
+}
+
+type SlideSlice = Pick<UiState, 'slidingCardIds' | 'slideCards'>;
+
+/** 卡滑到新位置（一键整理和撤销，需求 0194）：记下哪几张在滑，{@link SLIDE_MS} 后清掉。 */
+function slideActionsOf(
+  set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
+): SlideSlice {
+  return {
     slidingCardIds: new Set(),
     slideCards: (cardIds) => {
-      set({ slidingCardIds: new Set(cardIds) });
-      setTimeout(() => set({ slidingCardIds: new Set() }), SLIDE_MS);
+      set(() => ({ slidingCardIds: new Set(cardIds) }));
+      setTimeout(() => set(() => ({ slidingCardIds: new Set() })), SLIDE_MS);
     },
-    hintedCanvasIds: new Set(),
-    isSettingsSearchExpected: false,
-    renamingTabId: null,
-    startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
-    stopRenaming: () => set({ renamingTabId: null }),
-    ...beaconActionsOf(set),
-    expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
-    forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
-    hintCanvas: (canvasId) =>
-      set((state) => ({ hintedCanvasIds: new Set([...state.hintedCanvasIds, canvasId]) })),
-    clearCanvasHint: (canvasId) =>
-      set((state) => {
-        if (!state.hintedCanvasIds.has(canvasId)) {
-          return state;
-        }
-        const hintedCanvasIds = new Set(state.hintedCanvasIds);
-        hintedCanvasIds.delete(canvasId);
-        return { hintedCanvasIds };
-      }),
-  }));
+  };
+}
+
+/** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
+export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
+  let nextToastId = 0;
+  return createStore<UiState>()((set) => {
+    const dismiss = (toastId: number): void => {
+      set((state) => ({ toasts: state.toasts.filter((each) => each.id !== toastId) }));
+    };
+    return {
+      menu: null,
+      confirmation: null,
+      toasts: [],
+      openMenu: (menu) => set({ menu }),
+      closeMenu: () => set({ menu: null }),
+      askToConfirm: (confirmation) => set({ confirmation, menu: null }),
+      closeConfirmation: () => set({ confirmation: null }),
+      showToast: (text, tone = 'info') => {
+        nextToastId += 1;
+        const toast: Toast = { id: nextToastId, text, tone };
+        set((state) => ({ toasts: [...state.toasts, toast] }));
+        setTimeout(() => dismiss(toast.id), TOAST_MS);
+      },
+      showActionToast: ({ text, action, durationMs }) => {
+        nextToastId += 1;
+        const toast: Toast = { id: nextToastId, text, tone: 'info', action };
+        set((state) => ({ toasts: [...state.toasts, toast] }));
+        setTimeout(() => dismiss(toast.id), durationMs);
+      },
+      dismissToast: (toastId) => dismiss(toastId),
+      ...findCardsActionsOf(set, seed),
+      ...slideActionsOf(set),
+      hintedCanvasIds: new Set(),
+      isSettingsSearchExpected: false,
+      renamingTabId: null,
+      startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
+      stopRenaming: () => set({ renamingTabId: null }),
+      islandPlacement: seed.islandPlacement ?? DEFAULT_ISLAND_PLACEMENT,
+      isIslandCollapsed: false,
+      islandBox: null,
+      settingsOrigin: null,
+      reportIslandBoxes: ({ island, settingsOrigin }) => set({ islandBox: island, settingsOrigin }),
+      placeIsland: (islandPlacement) => set({ islandPlacement }),
+      toggleIslandCollapsed: () =>
+        set((state) => ({ isIslandCollapsed: !state.isIslandCollapsed, menu: null })),
+      ...beaconActionsOf(set),
+      expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
+      forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
+      hintCanvas: (canvasId) =>
+        set((state) => ({ hintedCanvasIds: new Set([...state.hintedCanvasIds, canvasId]) })),
+      clearCanvasHint: (canvasId) =>
+        set((state) => {
+          if (!state.hintedCanvasIds.has(canvasId)) {
+            return state;
+          }
+          const hintedCanvasIds = new Set(state.hintedCanvasIds);
+          hintedCanvasIds.delete(canvasId);
+          return { hintedCanvasIds };
+        }),
+    };
+  });
 }
 
 /** 工作台的界面临时状态。 */

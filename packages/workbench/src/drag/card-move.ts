@@ -1,5 +1,6 @@
 import {
   MOVE_SNAP_EDGES,
+  topCardAt,
   type CardState,
   type WorldPoint,
   type WorldRect,
@@ -27,7 +28,6 @@ import {
   headerOf,
   insertIndexAt,
   measureHeaderTargets,
-  topCardAt,
   type HeaderTarget,
 } from './header-targets.ts';
 import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
@@ -112,7 +112,7 @@ class CardMoveSession {
     this.edgePan.stop();
   }
 
-  /** 松手的地方在不在画布区里：拖到外面（图标栏、顶栏、状态栏）松手不算落下，卡滑回原处。 */
+  /** 松手的地方在不在画布区里：拖到外面（顶栏、窗口边上留的缝）松手不算落下，卡滑回原处。 */
   isOverArea(): boolean {
     return isInArea(this.context.environment, this.areaOrigin, this.client);
   }

@@ -24,6 +24,8 @@ type ArrangeKind = 'unstack' | 'row' | 'grid';
 const ARRANGE_KINDS: readonly ArrangeKind[] = ['unstack', 'row', 'grid'];
 // 排成一行、网格至少要两张卡才有得排
 const MIN_CARDS_TO_LINE_UP = 2;
+// 排完的提示留 6 秒，这段时间里能撤销（设计第 3.6 节）
+const UNDO_MS = 6000;
 const LABEL_KEYS = { unstack: 'arrangeUnstack', row: 'arrangeRow', grid: 'arrangeGrid' } as const;
 const DONE_KEYS = { unstack: 'arrangedUnstack', row: 'arrangedRow', grid: 'arrangedGrid' } as const;
 
@@ -75,7 +77,7 @@ export function useArrangeCards(): ArrangeCards {
   const environment = useCanvasEnvironment();
   const text = useText(messages);
   const slideCards = useUi((state) => state.slideCards);
-  const showToast = useUi((state) => state.showToast);
+  const showActionToast = useUi((state) => state.showActionToast);
   const reportFailure = useReportFailure();
   return useMemo(() => {
     const { canvas } = environment;
@@ -105,13 +107,15 @@ export function useArrangeCards(): ArrangeCards {
         if (shouldShowAll) {
           showAllCards(environment);
         }
-        showToast(formatMessage(text[DONE_KEYS[kind]], { n: moves.length }), {
-          action: { label: text.undoArrange, run: () => undo(previous) },
+        showActionToast({
+          text: formatMessage(text[DONE_KEYS[kind]], { n: moves.length }),
+          action: { label: text.undo, run: () => undo(previous) },
+          durationMs: UNDO_MS,
         });
       }, reportFailure);
     };
     return { arrange, canArrange: (kind) => canArrangeNow(kind, canvas.getState()) };
-  }, [environment, text, slideCards, showToast, reportFailure]);
+  }, [environment, text, slideCards, showActionToast, reportFailure]);
 }
 
 /** 菜单里整理那一段（右键空白处、缩放菜单）：一条分隔线加三种排法，此刻没东西可排的点不了。 */

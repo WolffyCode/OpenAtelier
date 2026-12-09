@@ -8,7 +8,8 @@
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 60;
+  /* 确认框、提示要盖得住浮岛（需求 0196），层级变量定义在工作台根上；菜单是 popover，本来就在最上 */
+  z-index: var(--oa-z-alert);
 }
 .layer > * {
   pointer-events: auto;
@@ -147,19 +148,25 @@
 .toast[data-tone='warn'] {
   color: var(--oa-warning);
 }
+.toasts[data-edge='top'] {
+  top: 16px;
+  bottom: auto;
+}
 .toastText {
   color: var(--oa-fg);
 }
+/* 提示上的按钮（「撤销」）：项目蓝的字，不加框 */
 .toastAction {
   margin-left: 4px;
-  padding: 2px 8px;
-  border: 1px solid var(--oa-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--oa-accent-bright);
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--oa-link);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 .toastAction:hover {
-  background: var(--oa-wash-2);
+  background: var(--oa-hover);
 }

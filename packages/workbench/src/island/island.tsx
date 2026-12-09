@@ -1,0 +1,511 @@
+import { Icon, joinClassNames, useText } from '@openatelier/ui';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { beginPointerDrag, PRIMARY_BUTTON, type DragHandlers } from '../drag/pointer-drag.ts';
+import { messages } from '../messages.ts';
+import { MOTION_EASING, prefersReducedMotion } from '../motion.ts';
+import { useSettingsState } from '../runtime-hooks.ts';
+import { useUi, useUiStore, type ScreenBox, type UiState } from '../ui-store.ts';
+import { useWorkbench } from '../workbench-context.ts';
+import {
+  DEFAULT_ISLAND_PLACEMENT,
+  islandBoxOf,
+  isVerticalEdge,
+  nearestPlacement,
+  type IslandBox,
+  type IslandPlacement,
+  type IslandPoint,
+  type IslandSize,
+} from './island-geometry.ts';
+import { IslandBackButton, IslandCanvasButton, IslandGearButton } from './island-buttons.tsx';
+import { IslandPanelView, useIslandPanels, type IslandPanels } from './island-panels.tsx';
+import { saveIslandPlacement } from './island-prefs.ts';
+import styles from './island.module.css';
+
+const TOOLBAR_ROLE = 'toolbar';
+const BUTTON_TYPE = 'button';
+const GRIP_ICON = 'grip-vertical';
+const GRIP_ICON_SIZE = 14;
+const GRIP_SELECTOR = '[data-island-grip]';
+const HORIZONTAL = 'horizontal';
+const VERTICAL = 'vertical';
+const NO_TRANSFORM = 'none';
+const HIDDEN = 'hidden';
+// 松手后滑到贴好的位置
+const SNAP_MS = 180;
+const HALF = 2;
+
+type Orientation = typeof HORIZONTAL | typeof VERTICAL;
+
+/** 浮岛那一层里的几块：整层（跟画布区一样大）、浮岛、拖动时标出会贴到哪的虚线框、收起时的圆点。 */
+interface IslandParts {
+  readonly layer: HTMLElement;
+  readonly bar: HTMLElement;
+  readonly ghost: HTMLElement;
+  readonly dot: HTMLElement;
+}
+
+interface IslandRefs {
+  readonly layer: RefObject<HTMLDivElement | null>;
+  readonly bar: RefObject<HTMLDivElement | null>;
+  readonly ghost: RefObject<HTMLDivElement | null>;
+  readonly dot: RefObject<HTMLButtonElement | null>;
+  readonly gear: RefObject<HTMLButtonElement | null>;
+  readonly canvasButton: RefObject<HTMLButtonElement | null>;
+}
+
+function partsOf(refs: IslandRefs): IslandParts | null {
+  const { layer, bar, ghost, dot } = refs;
+  if (layer.current === null || bar.current === null) {
+    return null;
+  }
+  if (ghost.current === null || dot.current === null) {
+    return null;
+  }
+  return { layer: layer.current, bar: bar.current, ghost: ghost.current, dot: dot.current };
+}
+
+function translateOf(point: IslandPoint): string {
+  return `translate(${String(point.x)}px, ${String(point.y)}px)`;
+}
+
+/** 排版出来的大小：带小数、不受 transform 和 scale 影响。offsetWidth 会取整，浮岛里有字时差半个像素就贴不齐边。 */
+function sizeOf(element: HTMLElement): IslandSize {
+  const style = getComputedStyle(element);
+  return {
+    width: Number.parseFloat(style.width) || 0,
+    height: Number.parseFloat(style.height) || 0,
+  };
+}
+
+/**
+ * 按位置摆好浮岛和圆点：只写 transform。浮岛和圆点都以圆点的中心为原点缩放，收起时浮岛缩进圆点里、展开时从圆点长出来
+ * （设计第 10.2 节）。两个元素没挪之前都在这一层的左上角，所以原点直接写这一层里的坐标。
+ * 这一层没显示出来（没有画布、开着设置）时量不到大小，什么都不做。
+ */
+function layOut(
+  parts: IslandParts,
+  placement: IslandPlacement,
+): { readonly bar: IslandBox; readonly dot: IslandBox } | null {
+  const area = sizeOf(parts.layer);
+  if (area.width === 0 || area.height === 0) {
+    return null;
+  }
+  const barBox = islandBoxOf(placement, sizeOf(parts.bar), area);
+  const dotBox = islandBoxOf(placement, sizeOf(parts.dot), area);
+  parts.bar.style.transform = translateOf(barBox);
+  parts.dot.style.transform = translateOf(dotBox);
+  const origin = `${String(dotBox.x + dotBox.width / HALF)}px ${String(dotBox.y + dotBox.height / HALF)}px`;
+  parts.bar.style.transformOrigin = origin;
+  parts.dot.style.transformOrigin = origin;
+  return { bar: barBox, dot: dotBox };
+}
+
+/**
+ * 浮岛和设置动画原点的屏幕框（需求 0196）：浮岛收成圆点时两个都是圆点的框；没摆出来是 `null`。
+ * 齿轮的框按它在浮岛里的偏移加上浮岛贴好的位置算，不直接用它此刻的位置：浮岛可能正滑向贴好的地方。
+ */
+function screenBoxesOf(
+  parts: IslandParts,
+  laid: { readonly bar: IslandBox; readonly dot: IslandBox } | null,
+  input: { readonly gear: HTMLElement | null; readonly isCollapsed: boolean },
+): Parameters<UiState['reportIslandBoxes']>[0] {
+  if (laid === null) {
+    return { island: null, settingsOrigin: null };
+  }
+  const layerBox = parts.layer.getBoundingClientRect();
+  const toScreen = (box: IslandBox): ScreenBox => ({
+    x: layerBox.left + box.x,
+    y: layerBox.top + box.y,
+    width: box.width,
+    height: box.height,
+  });
+  if (input.isCollapsed || input.gear === null) {
+    const dot = toScreen(laid.dot);
+    return { island: input.isCollapsed ? dot : toScreen(laid.bar), settingsOrigin: dot };
+  }
+  // 齿轮在浮岛里的偏移：两个框相减，浮岛正滑着也不变；offsetLeft 会取整，浮岛里有字时差不到一个像素
+  const gearRect = input.gear.getBoundingClientRect();
+  const barRect = parts.bar.getBoundingClientRect();
+  const gearBox = {
+    x: laid.bar.x + gearRect.left - barRect.left,
+    y: laid.bar.y + gearRect.top - barRect.top,
+    width: gearRect.width,
+    height: gearRect.height,
+  };
+  return { island: toScreen(laid.bar), settingsOrigin: toScreen(gearBox) };
+}
+
+/** 浮岛换个方向摆时多大：复制一份不显示的量一下。只在开拖时量一次。 */
+function measureAs(bar: HTMLElement, orientation: Orientation): IslandSize {
+  if (bar.dataset.orientation === orientation) {
+    return sizeOf(bar);
+  }
+  const copy = bar.cloneNode(true);
+  if (!(copy instanceof HTMLElement)) {
+    return sizeOf(bar);
+  }
+  copy.dataset.orientation = orientation;
+  copy.style.visibility = HIDDEN;
+  copy.style.transform = NO_TRANSFORM;
+  bar.after(copy);
+  const size = sizeOf(copy);
+  copy.remove();
+  return size;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** 拖浮岛要用的：怎么贴好、怎么回到原处。 */
+interface IslandDragContext {
+  readonly parts: IslandParts;
+  readonly drop: (placement: IslandPlacement) => void;
+  readonly settle: (shouldAnimate: boolean) => void;
+  /** 一拖起来就收起菜单和从浮岛弹出的面板。 */
+  readonly closePopovers: () => void;
+}
+
+/** 开拖时量好的：这一层和浮岛的框、按住的是浮岛上哪一点、横竖两种摆法各多大。拖动中不再读布局。 */
+interface IslandDragFrame {
+  readonly layerBox: DOMRect;
+  readonly barBox: DOMRect;
+  readonly grab: IslandPoint;
+  sizes: { readonly horizontal: IslandSize; readonly vertical: IslandSize };
+}
+
+function endLift(parts: IslandParts): void {
+  Reflect.deleteProperty(parts.bar.dataset, 'lifting');
+  Reflect.deleteProperty(parts.ghost.dataset, 'shown');
+}
+
+/** 浮岛跟着指针走，虚线框标出松手会贴到哪；返回会贴到哪。只写 transform 和虚线框的大小。 */
+function followPointer(
+  parts: IslandParts,
+  frame: IslandDragFrame,
+  pointer: IslandPoint,
+): IslandPlacement {
+  const { layerBox, barBox, grab, sizes } = frame;
+  const area = { width: layerBox.width, height: layerBox.height };
+  const position = {
+    x: clamp(pointer.x - layerBox.left - grab.x, 0, area.width - barBox.width),
+    y: clamp(pointer.y - layerBox.top - grab.y, 0, area.height - barBox.height),
+  };
+  parts.bar.style.transform = translateOf(position);
+  const center = { x: position.x + barBox.width / HALF, y: position.y + barBox.height / HALF };
+  const target = nearestPlacement({ center, sizes, area });
+  const ghostSize = isVerticalEdge(target.edge) ? sizes.vertical : sizes.horizontal;
+  const ghostBox = islandBoxOf(target, ghostSize, area);
+  parts.ghost.style.transform = translateOf(ghostBox);
+  parts.ghost.style.width = `${String(ghostBox.width)}px`;
+  parts.ghost.style.height = `${String(ghostBox.height)}px`;
+  return target;
+}
+
+/**
+ * 拖浮岛（设计第 10.2 节）：从握把拖一动就算，从按钮上拖过 4 像素才算、不到就是点按钮。拖动中浮岛跟着指针走、虚线框标出
+ * 松手会贴到哪，都直接写 transform，不走 React、不读布局（开拖时量好）。松手贴到最近的那条边，Esc 回原处。
+ */
+function startIslandDrag(event: PointerEvent, context: IslandDragContext): void {
+  const { parts } = context;
+  const isFromGrip =
+    event.target instanceof Element && event.target.closest(GRIP_SELECTOR) !== null;
+  if (isFromGrip) {
+    // 不然按住握把一拖就开始选字
+    event.preventDefault();
+  }
+  const barBox = parts.bar.getBoundingClientRect();
+  const frame: IslandDragFrame = {
+    layerBox: parts.layer.getBoundingClientRect(),
+    barBox,
+    grab: { x: event.clientX - barBox.left, y: event.clientY - barBox.top },
+    sizes: { horizontal: sizeOf(parts.bar), vertical: sizeOf(parts.bar) },
+  };
+  let target = DEFAULT_ISLAND_PLACEMENT;
+  const { pointerId, button, clientX, clientY } = event;
+  const down = { pointerId, button, clientX, clientY, currentTarget: parts.bar };
+  const handlers: DragHandlers = {
+    start: () => {
+      frame.sizes = {
+        horizontal: measureAs(parts.bar, HORIZONTAL),
+        vertical: measureAs(parts.bar, VERTICAL),
+      };
+      parts.bar.dataset.lifting = 'true';
+      parts.ghost.dataset.shown = 'true';
+      context.closePopovers();
+    },
+    move: (moveEvent) => {
+      target = followPointer(parts, frame, { x: moveEvent.clientX, y: moveEvent.clientY });
+    },
+    drop: () => {
+      endLift(parts);
+      context.drop(target);
+    },
+    cancel: () => {
+      endLift(parts);
+      context.settle(true);
+    },
+  };
+  beginPointerDrag(down, handlers, { startDistance: isFromGrip ? 0 : undefined });
+}
+
+/**
+ * 摆浮岛：位置变了（松手贴好、双击握把）、这一层或浮岛自己的大小变了（改窗口大小、里面的字变宽）就按位置重新摆，
+ * 窗口变了按在边上的比例摆，不会跑出去。返回「现在就摆一次」，`shouldAnimate` 时从原来的地方滑过去。
+ */
+function useIslandLayout(
+  refs: IslandRefs,
+  placement: IslandPlacement,
+): { readonly settle: (shouldAnimate: boolean) => void; readonly animateNext: () => void } {
+  const ui = useUiStore();
+  const placementRef = useRef(placement);
+  const shouldAnimateNextRef = useRef(false);
+  const settle = useCallback(
+    (shouldAnimate: boolean) => {
+      const parts = partsOf(refs);
+      if (parts === null) {
+        return;
+      }
+      const from = parts.bar.style.transform;
+      const laid = layOut(parts, placementRef.current);
+      const { isIslandCollapsed, reportIslandBoxes } = ui.getState();
+      reportIslandBoxes(
+        screenBoxesOf(parts, laid, { gear: refs.gear.current, isCollapsed: isIslandCollapsed }),
+      );
+      const to = parts.bar.style.transform;
+      if (shouldAnimate && from !== to && !prefersReducedMotion()) {
+        parts.bar.animate([{ transform: from }, { transform: to }], {
+          duration: SNAP_MS,
+          easing: MOTION_EASING,
+        });
+      }
+    },
+    [refs, ui],
+  );
+  useLayoutEffect(() => {
+    placementRef.current = placement;
+    settle(shouldAnimateNextRef.current);
+    shouldAnimateNextRef.current = false;
+  }, [placement, settle]);
+  useRelayout(refs, settle);
+  const animateNext = useCallback(() => {
+    shouldAnimateNextRef.current = true;
+  }, []);
+  return { settle, animateNext };
+}
+
+/**
+ * 什么时候要按位置重摆一次：这一层或浮岛、圆点的大小变了（改窗口大小、里面的字变宽、设置开关换了按钮），收起、展开了
+ * （交给 ui-store 的框换成圆点的或换回来）。拖动中浮岛跟着指针，不按位置摆。
+ */
+function useRelayout(refs: IslandRefs, settle: (shouldAnimate: boolean) => void): void {
+  const ui = useUiStore();
+  useEffect(() => {
+    const parts = partsOf(refs);
+    if (parts === null) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      if (parts.bar.dataset.lifting !== 'true') {
+        settle(false);
+      }
+    });
+    for (const element of [parts.layer, parts.bar, parts.dot]) {
+      observer.observe(element);
+    }
+    const unsubscribe = ui.subscribe((state, previous) => {
+      if (state.isIslandCollapsed !== previous.isIslandCollapsed) {
+        settle(false);
+      }
+    });
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+    };
+  }, [refs, ui, settle]);
+}
+
+/** 松手贴好、双击握把：记下新位置（这台电脑上），滑过去。 */
+function useDropIsland(animateNext: () => void): (placement: IslandPlacement) => void {
+  const { runtime } = useWorkbench();
+  const ui = useUiStore();
+  return useCallback(
+    (next: IslandPlacement) => {
+      animateNext();
+      ui.getState().placeIsland(next);
+      saveIslandPlacement(next, (message, error) => runtime.reportError(message, error));
+    },
+    [ui, runtime, animateNext],
+  );
+}
+
+/** 在浮岛上按下就开始跟踪拖动；收成圆点时不能拖。浮岛里的按钮是画布经 portal 画进来的，只能在 DOM 上接。 */
+function useIslandDragging(
+  refs: IslandRefs,
+  context: Pick<IslandDragContext, 'drop' | 'settle'> & { readonly closePanels: () => void },
+): void {
+  const ui = useUiStore();
+  const { drop, settle, closePanels } = context;
+  useEffect(() => {
+    const parts = partsOf(refs);
+    if (parts === null) {
+      return undefined;
+    }
+    const closePopovers = (): void => {
+      ui.getState().closeMenu();
+      closePanels();
+    };
+    const handleDown = (event: PointerEvent): void => {
+      if (event.button !== PRIMARY_BUTTON || ui.getState().isIslandCollapsed) {
+        return;
+      }
+      startIslandDrag(event, { parts, drop, settle, closePopovers });
+    };
+    parts.bar.addEventListener('pointerdown', handleDown);
+    return () => parts.bar.removeEventListener('pointerdown', handleDown);
+  }, [refs, ui, drop, settle, closePanels]);
+}
+
+/** 浮岛那一层里几块的 ref，收成一个对象只建一次，给 effect 当依赖不会每次都变。 */
+function useIslandRefs(): IslandRefs {
+  const layer = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const ghost = useRef<HTMLDivElement>(null);
+  const dot = useRef<HTMLButtonElement>(null);
+  const gear = useRef<HTMLButtonElement>(null);
+  const canvasButton = useRef<HTMLButtonElement>(null);
+  return useMemo(() => ({ layer, bar, ghost, dot, gear, canvasButton }), []);
+}
+
+/**
+ * 浮岛（需求 0195、0196）：画布区上面一个能拖动的浮块，取代原来的状态栏和左侧图标栏。握把 · 画布按钮（点开画布列表）·
+ * 当前画布交进来的那一段（卡数、缩放比例、n 张叠着）· 齿轮；设置开着时只留握把 · ← 主页 · 亮着的齿轮。整块能拖，松手贴到
+ * 最近的那条边、停在松手的位置，记在这台电脑上；双击握把回右下角。⌘\ 收成一个圆点，点圆点或再按一次回来。
+ * `slotRef` 接住留给当前画布的那一段（见 `island-slot.ts`）。浮岛的框和齿轮的框交给 `ui-store`（`islandBox`、`settingsOrigin`）。
+ */
+export function Island(props: {
+  readonly className?: string | undefined;
+  readonly slotRef: (element: HTMLDivElement | null) => void;
+}): ReactNode {
+  const text = useText(messages);
+  const placement = useUi((state) => state.islandPlacement);
+  const isCollapsed = useUi((state) => state.isIslandCollapsed);
+  const { isOpen: isSettingsOpen } = useSettingsState();
+  const refs = useIslandRefs();
+  const panels = useIslandPanels();
+  const { settle, animateNext } = useIslandLayout(refs, placement);
+  const drop = useDropIsland(animateNext);
+  useIslandDragging(refs, { drop, settle, closePanels: panels.closeNow });
+  useClosePanelsWhenHidden(panels.closeNow, isCollapsed || isSettingsOpen);
+  const orientation = isVerticalEdge(placement.edge) ? VERTICAL : HORIZONTAL;
+  return (
+    <div
+      ref={refs.layer}
+      className={joinClassNames(styles.layer, props.className)}
+      data-island-layer
+      data-collapsed={isCollapsed}
+      data-settings-open={isSettingsOpen}
+    >
+      <div ref={refs.ghost} className={styles.ghost} />
+      <div
+        ref={refs.bar}
+        className={styles.island}
+        role={TOOLBAR_ROLE}
+        aria-label={text.island}
+        aria-orientation={orientation}
+        data-island-edge={placement.edge}
+        data-orientation={orientation}
+        inert={isCollapsed}
+      >
+        <IslandBarContents
+          refs={refs}
+          panels={panels}
+          slotRef={props.slotRef}
+          onGripDoubleClick={() => drop(DEFAULT_ISLAND_PLACEMENT)}
+        />
+      </div>
+      <IslandDot dotRef={refs.dot} isCollapsed={isCollapsed} />
+      <IslandPanelView
+        panels={panels}
+        barRef={refs.bar}
+        canvasButtonRef={refs.canvasButton}
+        edge={placement.edge}
+      />
+    </div>
+  );
+}
+
+/** ⌘\ 收起时浮岛缩成的圆点：点它展开回来。 */
+function IslandDot(props: {
+  readonly dotRef: RefObject<HTMLButtonElement | null>;
+  readonly isCollapsed: boolean;
+}): ReactNode {
+  const text = useText(messages);
+  const toggleCollapsed = useUi((state) => state.toggleIslandCollapsed);
+  return (
+    <button
+      ref={props.dotRef}
+      type={BUTTON_TYPE}
+      className={styles.dot}
+      aria-label={text.islandDot}
+      title={text.islandDot}
+      inert={!props.isCollapsed}
+      data-island-dot
+      onClick={toggleCollapsed}
+    >
+      <span className={styles.dotMark} />
+    </button>
+  );
+}
+
+/** 浮岛里从左到右：握把 · 画布按钮（设置开着时是「← 主页」）· 当前画布交进来的那一段 · 齿轮。 */
+function IslandBarContents(props: {
+  readonly refs: IslandRefs;
+  readonly panels: IslandPanels;
+  readonly slotRef: (element: HTMLDivElement | null) => void;
+  readonly onGripDoubleClick: () => void;
+}): ReactNode {
+  const { refs, panels } = props;
+  const text = useText(messages);
+  const { isOpen: isSettingsOpen } = useSettingsState();
+  return (
+    <>
+      <span
+        className={styles.grip}
+        data-island-grip
+        title={text.islandGrip}
+        onDoubleClick={props.onGripDoubleClick}
+      >
+        <Icon name={GRIP_ICON} size={GRIP_ICON_SIZE} />
+      </span>
+      {isSettingsOpen ? (
+        <IslandBackButton />
+      ) : (
+        <IslandCanvasButton
+          buttonRef={refs.canvasButton}
+          isListOpen={panels.panel?.kind === 'list' && !panels.isClosing}
+          onToggleList={panels.toggleList}
+        />
+      )}
+      <div ref={props.slotRef} className={styles.slot} />
+      <IslandGearButton buttonRef={refs.gear} />
+    </>
+  );
+}
+
+/** 收成圆点、打开设置时，从浮岛弹出的面板马上收掉。 */
+function useClosePanelsWhenHidden(closeNow: () => void, isHidden: boolean): void {
+  useEffect(() => {
+    if (isHidden) {
+      closeNow();
+    }
+  }, [closeNow, isHidden]);
+}

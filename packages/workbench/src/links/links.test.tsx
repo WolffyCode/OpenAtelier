@@ -651,6 +651,20 @@ describe('打开以后', () => {
     await expect.element(beacon).not.toBeInTheDocument();
   });
 
+  test('⌘\\ 把浮岛收成圆点时胶囊一起藏起来，展开回来又在（需求 0195）', async () => {
+    const { runtime, linksTab } = await renderLinks();
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: away });
+    await expect.poll(() => cameraOnScreen()).toEqual(away);
+    await open(runtime, linksTab, { kind: TEXT, title: 'a.md' });
+    const beacon = page.getByRole('button', { name: /新开了「a\.md」/u });
+    await expect.element(beacon).toBeVisible();
+    await userEvent.keyboard('{Meta>}{Backslash}{/Meta}');
+    await expect.element(beacon).not.toBeInTheDocument();
+    await userEvent.keyboard('{Meta>}{Backslash}{/Meta}');
+    await expect.element(beacon).toBeVisible();
+  });
+
   test('落在不在前台的画布上：那边不出胶囊；切回那张画布、新卡不在眼前时才出（需求 0190）', async () => {
     const { runtime, linksTab } = await renderLinks();
     const linksCanvasId = activeCanvasIdOf(runtime);
@@ -774,18 +788,14 @@ describe('打开以后', () => {
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
   });
 
-  test('落在不在前台的画布上：图标栏它的图标上有提示点，切过去就消失', async () => {
+  test('落在不在前台的画布上：浮岛的画布按钮上有提示点，切过去就消失（需求 0196）', async () => {
     const { runtime, linksTab } = await renderLinks();
     const firstCanvasId = activeCanvasIdOf(runtime);
     const otherCanvasId = await addIdleCanvas(runtime, { name: '画布 2', icon: 'house' });
     await runtime.canvasList.dispatch('activateCanvas', { canvasId: otherCanvasId });
     await open(runtime, linksTab, { kind: WEB, title: 'b.html' });
-    await expect
-      .poll(() => document.querySelector(`[data-canvas-hint="${firstCanvasId}"]`))
-      .not.toBeNull();
+    await expect.poll(() => document.querySelector('[data-canvas-hint-elsewhere]')).not.toBeNull();
     await runtime.canvasList.dispatch('activateCanvas', { canvasId: firstCanvasId });
-    await expect
-      .poll(() => document.querySelector(`[data-canvas-hint="${firstCanvasId}"]`))
-      .toBeNull();
+    await expect.poll(() => document.querySelector('[data-canvas-hint-elsewhere]')).toBeNull();
   });
 });

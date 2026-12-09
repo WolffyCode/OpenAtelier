@@ -48,6 +48,8 @@ export {
   cellSpanOf,
   clampZoom,
   HOME_CAMERA,
+  boundsOf,
+  isPointInRect,
   isSameRect,
   rectsOverlap,
   screenPointOf,
@@ -67,6 +69,7 @@ export {
 } from './layout/world.ts';
 export {
   cameraAtActualSize,
+  cameraCenteredOn,
   cameraFitting,
   cameraRevealing,
   cameraShowing,
@@ -77,7 +80,7 @@ export {
   type ZoomTier,
 } from './layout/camera.ts';
 export { gridRects, rowRects, stackedCardIds, unstackedRects } from './layout/arrange.ts';
-export { cardsByRecentUse, cardsInPositionOrder } from './layout/card-order.ts';
+export { cardsByRecentUse, cardsInPositionOrder, topCardAt } from './layout/card-order.ts';
 export {
   minimapProjectionOf,
   minimapRectOf,

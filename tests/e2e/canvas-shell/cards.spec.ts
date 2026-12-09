@@ -14,6 +14,14 @@ import {
 
 test.use({ locale: 'zh-CN' });
 
+// 放大的卡让开浮岛那一条：浮岛默认贴在下边，让下面 56（需求 0195）
+const ISLAND_BAND = 56;
+
+/** 放大的卡铺满的那一块：画布区去掉下边浮岛那一条。 */
+function aboveIsland(area: Box): Box {
+  return { ...area, height: area.height - ISLAND_BAND };
+}
+
 // 卡片夹具的便签、计数器、空白卡默认都是 8 × 8 格；网页 9 × 8；最小 4 × 3
 const DEFAULT_CELLS = { w: 8, h: 8 };
 const WEB_PAGE_CELLS = { w: 9, h: 8 };
@@ -210,7 +218,7 @@ test.describe('卡片：移动和叠放', () => {
     await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
   });
 
-  test('拖到别的卡上松手就叠在上面，被压住的卡一动不动；状态栏写着几张叠着', async ({ page }) => {
+  test('拖到别的卡上松手就叠在上面，被压住的卡一动不动；浮岛写着几张叠着', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const below = { x: 400, y: 40, w: 400, h: 300 };
@@ -220,7 +228,7 @@ test.describe('卡片：移动和叠放', () => {
     await expect.poll(async () => (await workbench.rectOf(dragged.cardId)).y).toBeLessThan(400);
     expect(await workbench.rectOf(under.cardId)).toEqual(below);
     expect((await workbench.cardState(under.cardId)).tabs).toHaveLength(1);
-    await expect(page.getByRole('contentinfo', { name: '状态栏' })).toContainText('2 张叠着');
+    await expect(page.getByRole('toolbar', { name: '浮岛' }).getByTitle('2 张叠着')).toBeVisible();
     // 拖过去的卡在上面：两张重叠的地方露出来的是它
     const overlap = await workbench.screenPointOf({ x: 500, y: 200 });
     expect(await workbench.cardIdAtPoint(overlap)).toBe(dragged.cardId);
@@ -495,7 +503,7 @@ test.describe('卡片：改大小', () => {
 });
 
 test.describe('卡片：放大', () => {
-  test('点放大按钮，卡临时铺满画布区、跟画布区并成一个框，别的卡藏起来；再点还原，位置和大小不变', async ({
+  test('点放大按钮，卡临时铺满画布区（让开下边浮岛那一条）、别的卡藏起来；再点还原，位置和大小不变', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -507,7 +515,10 @@ test.describe('卡片：放大', () => {
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
     await expect(workbench.header(target.cardId)).toContainText('临时放大 · Esc 还原');
     await expect(workbench.card(other.cardId)).toHaveAttribute('data-hidden', 'true');
-    await workbench.expectBox(workbench.card(target.cardId), await workbench.areaBox());
+    await workbench.expectBox(
+      workbench.card(target.cardId),
+      aboveIsland(await workbench.areaBox()),
+    );
     expect((await workbench.canvas()).maximizedCardId).toBe(target.cardId);
     expect(await workbench.rectOf(target.cardId)).toEqual(rect);
 
@@ -541,7 +552,7 @@ test.describe('卡片：放大', () => {
     await workbench.expectCardAt(target.cardId, rect);
   });
 
-  test('平移、缩放过的画布上放大，卡照样正好铺满画布区；双击标题栏放大、Esc 还原', async ({
+  test('平移、缩放过的画布上放大，卡照样正好铺满画布区（让开浮岛那一条）；双击标题栏放大、Esc 还原', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -552,7 +563,10 @@ test.describe('卡片：放大', () => {
     const grab = await workbench.grabPoint(target.cardId);
     await workbench.mouse.dblclick(grab.x, grab.y);
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
-    await workbench.expectBox(workbench.card(target.cardId), await workbench.areaBox());
+    await workbench.expectBox(
+      workbench.card(target.cardId),
+      aboveIsland(await workbench.areaBox()),
+    );
     await page.keyboard.press('Escape');
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'false');
     expect((await workbench.canvas()).maximizedCardId).toBeNull();

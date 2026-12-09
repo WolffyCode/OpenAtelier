@@ -16,6 +16,10 @@ const FIRST = { x: 12, y: 12, w: 228, h: 308 };
 const SECOND = { x: 300, y: 12, w: 228, h: 308 };
 const FAR = { x: 4000, y: 2000, w: 228, h: 308 };
 const finder = page.getByRole('dialog', { name: '找卡片' });
+const island = page.getByRole('toolbar', { name: '浮岛' });
+const findButton = island.getByRole('button', { name: '找卡片' });
+// 从浮岛长出来的东西离浮岛 6（island-geometry.ts 的 POPOVER_GAP）
+const POPOVER_GAP = 6;
 const finderInput = finder.getByRole('textbox', { name: '找卡片' });
 
 /** 在窗口上发一次按键（⌘ 按着）。 */
@@ -91,6 +95,17 @@ describe('看全部、对准当前卡（需求 0191）', () => {
 });
 
 describe('找卡片 ⌘E（需求 0191）', () => {
+  test('浮岛上的放大镜跟 ⌘E 一样：点了面板开着、光标在输入框里；面板从浮岛上面长出来、隔 6，不压住浮岛', async () => {
+    const { runtime } = await renderWorkbench();
+    await placeCard(runtime, FIRST);
+    await userEvent.click(findButton);
+    await expect.element(finderInput).toHaveFocus();
+    const panel = finder.element();
+    await Promise.all(panel.getAnimations().map((animation) => animation.finished));
+    const bar = island.element().getBoundingClientRect();
+    expect(panel.getBoundingClientRect().bottom).toBeCloseTo(bar.top - POPOVER_GAP, 0);
+  });
+
   test('最近用过的在前，默认选中第二行：⌘E ↩ 回到上一张卡，镜头飞过去', async () => {
     const { runtime } = await renderWorkbench();
     const first = await placeCard(runtime, FIRST);

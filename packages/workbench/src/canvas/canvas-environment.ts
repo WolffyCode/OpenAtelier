@@ -9,6 +9,7 @@ import {
 } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { createContext, useContext, type RefObject } from 'react';
+import type { MaximizedBox } from '../card/maximize-motion.ts';
 import type { AreaBox } from '../links/link-geometry.ts';
 import type { CameraStore } from './camera-store.ts';
 import type { ZoomTierStore } from './zoom-tier.ts';
@@ -24,6 +25,8 @@ export interface CanvasEnvironment {
   /** 画布区：屏幕坐标的原点，世界层装在它里面。 */
   readonly areaRef: RefObject<HTMLDivElement | null>;
   readonly camera: CameraStore;
+  /** 放大的卡铺满的那一块：画布区让开浮岛那一条以后剩下的（需求 0195）。 */
+  readonly maximizedBox: MaximizedBox;
   /** 此刻在缩放的哪一档（需求 0189）。 */
   readonly zoomTier: ZoomTierStore;
 }
@@ -48,7 +51,7 @@ export function areaOriginOf(environment: CanvasEnvironment): WorldPoint {
   return { x: box?.left ?? 0, y: box?.top ?? 0 };
 }
 
-/** 窗口里的一点在不在画布区里：拖到画布区外面（图标栏、顶栏、状态栏）松手不算落下。 */
+/** 窗口里的一点在不在画布区里：拖到画布区外面（顶栏、窗口边上留的缝）松手不算落下。 */
 export function isInArea(
   environment: CanvasEnvironment,
   origin: WorldPoint,

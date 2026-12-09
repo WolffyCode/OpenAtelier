@@ -73,22 +73,25 @@ test.describe('画布：一层世界和镜头', () => {
     await expect(page.locator('[data-card-id][data-parked="true"]').first()).toBeAttached();
   });
 
-  test('状态栏写着缩放比例、一共几张卡；有卡叠着时写几张叠着', async ({ page }) => {
+  test('浮岛写着卡数、缩放比例；有卡叠着时出「n 张叠着」（需求 0195，原来的状态栏）', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
-    const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
+    const island = page.getByRole('toolbar', { name: '浮岛' });
+    await expect(page.getByRole('contentinfo')).toHaveCount(0);
     const first = await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });
     await workbench.placeCard(CARDS.counter, { x: 400, y: 20, w: 300, h: 200 });
-    await expect(statusBar).toContainText('缩放 100%');
-    await expect(statusBar).toContainText('2 张卡');
-    await expect(statusBar).not.toContainText('叠着');
+    await expect(island.locator('[data-zoom-level]')).toHaveText('100%');
+    await expect(island.getByTitle('2 张卡')).toHaveText('2');
+    await expect(island.locator('[data-stacked-count]')).toHaveCount(0);
     await workbench.dispatchCanvas('moveCard', {
       cardId: first.cardId,
       rect: { x: 380, y: 60, w: 300, h: 200 },
     });
-    await expect(statusBar).toContainText('2 张叠着');
+    await expect(island.getByTitle('2 张叠着')).toHaveText('2张叠着');
     await workbench.setCamera({ x: 0, y: 0, zoom: 0.5 });
-    await expect(statusBar).toContainText('缩放 50%');
+    await expect(island.locator('[data-zoom-level]')).toHaveText('50%');
   });
 
   test('镜头停下来才记进画布模型；刷新页面后还是那个镜头', async ({ page }) => {

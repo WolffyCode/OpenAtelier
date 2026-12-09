@@ -41,7 +41,7 @@ export {
   type MarkdownParts,
 } from './markdown.tsx';
 export type { MarkdownCell, MarkdownTable } from './markdown-table.ts';
-export { PopupMenu, type PopupMenuEntry } from './popup-menu.tsx';
+export { PopupMenu, type PlaceMenu, type PopupMenuEntry } from './popup-menu.tsx';
 export { pressRequestKey, requestKeyProps, type RequestKey } from './request-keys.ts';
 export { subtleScrollbar } from './scrollbar.ts';
 export { scrollViewportOf, useScrollViewport, type ScrollViewport } from './scroll-viewport.ts';

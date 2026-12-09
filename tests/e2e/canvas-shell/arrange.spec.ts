@@ -46,7 +46,10 @@ test.describe('一键整理（需求 0194）', () => {
     await workbench.open();
     const near = await workbench.placeCard(CARDS.note, BOTTOM);
     const far = await workbench.placeFarCard(CARDS.note, FAR);
-    await page.getByRole('button', { name: /^缩放 \d+%$/u }).click(WITHOUT_SCROLLING);
+    await page
+      .getByRole('toolbar', { name: '浮岛' })
+      .getByRole('button', { name: /^\d+%$/u })
+      .click(WITHOUT_SCROLLING);
     await page.getByRole('menuitem', { name: '排成网格' }).click(WITHOUT_SCROLLING);
     await expect
       .poll(() => workbench.rectOf(far.cardId))

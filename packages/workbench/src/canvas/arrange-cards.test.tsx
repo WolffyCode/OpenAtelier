@@ -18,7 +18,9 @@ const TOP = { x: 300, y: 80, w: 300, h: 200 };
 const FAR = { x: 3000, y: 1500, w: 300, h: 200 };
 const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
 const zoomMenu = page.getByRole('menu', { name: '缩放' });
-const zoomButton = page.getByRole('button', { name: /^缩放 \d+%$/u });
+const zoomButton = page
+  .getByRole('toolbar', { name: '浮岛' })
+  .getByRole('button', { name: /^\d+%$/u });
 const stackedButton = page.getByRole('button', { name: /张叠着$/u });
 const undoButton = page.getByRole('status').getByRole('button', { name: '撤销' });
 

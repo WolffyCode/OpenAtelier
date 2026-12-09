@@ -20,7 +20,7 @@ function openerOf(
 
 /**
  * 按规则打开之后整个工作台层面的提示（需求 0003）：没有卡片能显示、「选择已有」的卡不在了自动改了规则，
- * 底部提示一次；落在不在前台的画布上，图标栏那张画布的图标上加提示点，切过去就消失；不是用户亲手开的记一个边缘胶囊。
+ * 底部提示一次；落在不在前台的画布上，浮岛的画布按钮和画布列表里那一行上加提示点，切过去就消失；不是用户亲手开的记一个边缘胶囊。
  * 只管提示，不画东西；到达提示、滚过去由那张画布自己做。
  */
 export function OpenFeedback(): ReactNode {
@@ -36,13 +36,13 @@ export function OpenFeedback(): ReactNode {
       runtime.subscribeOpens((event) => {
         if (event.status === 'rejected') {
           if (event.reason === 'no-acceptor') {
-            showToast(text.noAcceptor, { tone: WARN });
+            showToast(text.noAcceptor, WARN);
           }
           return;
         }
         if (event.isFallback) {
           const kind = display(kindTitle(runtime, openerOf(runtime, event), event.kind));
-          showToast(formatMessage(text.existingFellBack, { kind }), { tone: WARN });
+          showToast(formatMessage(text.existingFellBack, { kind }), WARN);
         }
         // 不是用户亲手开的，镜头不跟：那张画布画出来时卡不在眼前，就在边上朝它出胶囊（需求 0190）
         if (!event.isUserInitiated) {

@@ -1,11 +1,10 @@
 import {
   cellSizeOf,
-  stackedCardIds,
   type CanvasHandle,
   type CanvasState,
   type CardState,
 } from '@openatelier/client-core';
-import { formatMessage, type CanvasId, type CardId, type TabId } from '@openatelier/sdk';
+import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
 import { joinClassNames, useModelState, useText } from '@openatelier/ui';
 import {
   useCallback,
@@ -18,6 +17,7 @@ import {
   type RefObject,
 } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
+import { maximizedBoxOf } from '../card/maximize-motion.ts';
 import { isInsideCard } from '../drag/card-element.ts';
 import { beginControlGesture, useControlHeldMarker } from '../drag/control-gesture.ts';
 import {
@@ -26,6 +26,8 @@ import {
   PRIMARY_BUTTON,
   type DragHandlers,
 } from '../drag/pointer-drag.ts';
+import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
+import { islandBandInsets } from '../island/island-geometry.ts';
 import { EdgeBeacons } from '../links/edge-beacons.tsx';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
@@ -34,7 +36,6 @@ import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
-import { useArrangeCards } from './arrange-cards.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
 import {
   CanvasEnvironmentContext,
@@ -57,7 +58,6 @@ import { Minimap } from './minimap.tsx';
 import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
-import { ZoomMenuButton } from './zoom-menu.tsx';
 import { useZoomTierStore } from './zoom-tier.ts';
 
 const REGION_ROLE = 'region';
@@ -80,7 +80,7 @@ function layoutOf(
     isResizable: !isSomethingMaximized,
     // 放大着的时候不能平移缩放，镜头不会变，画的时候读一次就够
     maximized: isMaximized
-      ? { camera: environment.camera.get(), area: environment.areaSize }
+      ? { camera: environment.camera.get(), box: environment.maximizedBox }
       : undefined,
   };
 }
@@ -189,7 +189,7 @@ function startPan(
     beginControlGesture(event, handlers);
     return;
   }
-  beginPointerDrag(event, handlers, event.button);
+  beginPointerDrag(event, handlers, { button: event.button });
 }
 
 /** 滚轮判断归谁要的：放大着没有、选中的是哪张。用函数读最新的，滚轮的监听不用跟着重挂。 */
@@ -258,58 +258,6 @@ function CanvasArea(props: {
   );
 }
 
-const PLAIN_BUTTON = 'button';
-
-/** 状态栏上的小地图开关（需求 0191）：浮岛（0195）合进来以后挪进浮岛。 */
-function MinimapToggle(): ReactNode {
-  const text = useText(messages);
-  const isShown = useUi((ui) => ui.isMinimapShown);
-  const toggle = useUi((ui) => ui.toggleMinimap);
-  return (
-    <button
-      type={PLAIN_BUTTON}
-      className={styles.statusButton}
-      aria-pressed={isShown}
-      title={text.minimap}
-      onClick={toggle}
-    >
-      {text.minimap}
-    </button>
-  );
-}
-
-/**
- * 状态栏（需求 0012、0186、0189、0194）：缩放比例和缩放菜单、一共几张卡、有叠着的时候几张叠着（点了解开，需求 0194）、
- * 小地图开关；靠右放，左边空着（需求 0024）。
- */
-function CanvasStatusBar(props: {
-  readonly className: string | undefined;
-  readonly state: CanvasState;
-}): ReactNode {
-  const { state } = props;
-  const text = useText(messages);
-  const stacked = useMemo(() => stackedCardIds(state.cards).length, [state.cards]);
-  const { arrange } = useArrangeCards();
-  return (
-    <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
-      <ZoomMenuButton />
-      <span>{formatMessage(text.cardCount, { n: state.cards.length })}</span>
-      {stacked > 0 ? (
-        <button
-          type={PLAIN_BUTTON}
-          className={styles.statusButton}
-          title={text.unstackHint}
-          data-stacked-count
-          onClick={() => arrange('unstack')}
-        >
-          {formatMessage(text.stackedCount, { n: stacked })}
-        </button>
-      ) : null}
-      <MinimapToggle />
-    </footer>
-  );
-}
-
 function useCanvasEnvironmentValue(
   canvasId: CanvasId,
   canvas: CanvasHandle,
@@ -318,22 +266,31 @@ function useCanvasEnvironmentValue(
   const areaSize = useElementSize(areaRef);
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
+  const islandEdge = useUi((ui) => ui.islandPlacement.edge);
   const zoomTier = useZoomTierStore(camera, areaRef);
   return useMemo(
-    () => ({ canvasId, canvas, areaSize, cell: cellSizeOf(areaSize), areaRef, camera, zoomTier }),
-    [canvasId, canvas, areaSize, areaRef, camera, zoomTier],
+    () => ({
+      canvasId,
+      canvas,
+      areaSize,
+      cell: cellSizeOf(areaSize),
+      areaRef,
+      camera,
+      maximizedBox: maximizedBoxOf(areaSize, islandBandInsets(islandEdge)),
+      zoomTier,
+    }),
+    [canvasId, canvas, areaSize, areaRef, camera, islandEdge, zoomTier],
   );
 }
 
 /**
  * 一张画布（需求 0186）：一层无限的世界，卡片自由摆放、可以叠，镜头决定看哪一块、缩放多少。
- * 画布区和状态栏是外壳网格里的两格，各自带上外壳给的 class。
+ * 画布区带上外壳给的 class；卡数、缩放比例这些画进浮岛（需求 0195）。
  */
 export function CanvasView(props: {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
   readonly areaClassName?: string | undefined;
-  readonly statusClassName?: string | undefined;
 }): ReactNode {
   const { canvasId, canvas } = props;
   const { runtime } = useWorkbench();
@@ -353,7 +310,7 @@ export function CanvasView(props: {
       <DragStoreContext value={dragStore}>
         <LinkStoreContext value={linkStore}>
           <CanvasArea className={props.areaClassName} state={state} />
-          <CanvasStatusBar className={props.statusClassName} state={state} />
+          <CanvasIslandControls state={state} />
         </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>

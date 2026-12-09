@@ -27,6 +27,14 @@ export interface PointerDown {
 // 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击（⌃ 按下时是右键，见 control-gesture.ts）
 const DRAG_START_THRESHOLD_PX = 4;
 
+/** 一次拖动认哪个键、挪多远才算开始。 */
+interface DragOptions {
+  /** 只认这个键按下的，默认左键。 */
+  readonly button?: number | undefined;
+  /** 挪出这么多像素才算开始拖，默认 4；浮岛的握把是 0，一动就算（需求 0195）。 */
+  readonly startDistance?: number | undefined;
+}
+
 function swallowClick(event: MouseEvent): void {
   event.stopPropagation();
   event.preventDefault();
@@ -51,10 +59,12 @@ class PointerDragSession {
   private readonly captureTarget: Element | null;
   private readonly down: PointerDown;
   private readonly handlers: DragHandlers;
+  private readonly startDistance: number;
 
-  constructor(down: PointerDown, handlers: DragHandlers) {
+  constructor(down: PointerDown, handlers: DragHandlers, startDistance: number) {
     this.down = down;
     this.handlers = handlers;
+    this.startDistance = startDistance;
     this.captureTarget = down.currentTarget instanceof Element ? down.currentTarget : null;
   }
 
@@ -74,7 +84,7 @@ class PointerDragSession {
         event.clientX - this.down.clientX,
         event.clientY - this.down.clientY,
       );
-      if (distance < DRAG_START_THRESHOLD_PX) {
+      if (distance < this.startDistance) {
         return;
       }
       this.isStarted = true;
@@ -137,17 +147,18 @@ export function isPointerDragging(): boolean {
 }
 
 /**
- * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。只认 `button` 那个键（默认左键）按下的。
+ * 从一次 pointerdown 开始跟踪拖动：移动超过阈值才捕获指针并调 `start`。只认 `options.button` 那个键（默认左键）按下的。
  * 在阈值之前捕获指针，pointerup 会改投到捕获的元素上，普通的点击、双击就找不到自己的目标了。
  */
 export function beginPointerDrag(
   down: PointerDown,
   handlers: DragHandlers,
-  button: number = PRIMARY_BUTTON,
+  options: DragOptions = {},
 ): void {
-  if (down.button !== button) {
+  if (down.button !== (options.button ?? PRIMARY_BUTTON)) {
     return;
   }
+  const startDistance = options.startDistance ?? DRAG_START_THRESHOLD_PX;
   // 会话靠自己在 window 上登记的监听器活着，松手或取消时自己撤掉
-  new PointerDragSession(down, handlers).listen();
+  new PointerDragSession(down, handlers, startDistance).listen();
 }

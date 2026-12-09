@@ -1,0 +1,250 @@
+/* 浮岛（需求 0195，设计第 10.2 节）：画布区上面一个能拖动的浮块。位置全靠 transform（island.tsx 按贴着哪条边算好直接写），
+   这里不写 left、top；展开收起只动 opacity 和 scale，不动宽高 */
+
+/* 跟画布区一样大的一层，自己不接指针，只有浮岛、圆点、从它弹出的东西接；压在画布区和设置的压暗层之上、菜单和提示之下
+   （层级变量定义在工作台根上，需求 0196） */
+.layer {
+  position: relative;
+  z-index: var(--oa-z-island);
+  pointer-events: none;
+}
+
+/* 浮块的样子：浮岛、圆点共用 */
+.island,
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--oa-menu) 94%, transparent);
+  border: 1px solid var(--oa-menu-border);
+  box-shadow: var(--oa-shadow-float);
+  /* 不加 backdrop-filter：底色已经 94% 不透明，模糊看不出来；浮岛一直压在画布上，WebKit 里底下的卡一滚动就要重算模糊，
+     目录树滚动的帧率测试因此超线（需求 0195 的性能核对） */
+  touch-action: none;
+  /* 收起、展开：opacity 和 scale 一起过渡；收起时 visibility 等动画播完再藏，免得一下子没了 */
+  transition-property: opacity, visibility, scale;
+  transition-duration: 0.16s, 0s, 0.16s;
+  transition-delay: 0s, 0s, 0s;
+  transition-timing-function: var(--oa-ease);
+}
+
+.island {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 4px 0 1px;
+  white-space: nowrap;
+  color: var(--oa-fg-muted);
+  font-size: var(--oa-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+/* 贴左右两边时竖着摆：只留图标和数字（设计第 10.2 节） */
+.island[data-orientation='vertical'] {
+  flex-direction: column;
+  width: 34px;
+  height: auto;
+  padding: 1px 0 4px;
+}
+.island[data-lifting='true'] {
+  box-shadow: var(--oa-shadow-pop);
+  cursor: grabbing;
+}
+.island[data-lifting='true'] * {
+  cursor: grabbing;
+}
+
+/* ⌘\ 收成圆点：浮岛缩进圆点里，圆点从原处长出来；缩放的原点是圆点的中心，由 island.tsx 写 */
+.layer[data-collapsed='true'] .island,
+.dot {
+  opacity: 0;
+  scale: 0.2;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 0.16s, 0s;
+}
+.layer[data-collapsed='true'] .dot {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s, 0s, 0s;
+}
+
+.dot {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.dotMark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--oa-fg-muted);
+}
+.dot:hover .dotMark {
+  background: var(--oa-fg);
+}
+
+.grip {
+  flex: none;
+  width: 14px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: var(--oa-fg-xmuted);
+  cursor: grab;
+}
+.grip:hover {
+  color: var(--oa-fg-muted);
+  background: var(--oa-hover);
+}
+.island[data-orientation='vertical'] .grip {
+  width: 24px;
+  height: 14px;
+}
+.island[data-orientation='vertical'] .grip svg {
+  rotate: 90deg;
+}
+
+/* 留给当前画布的那一段：里面的东西直接当浮岛的一项排 */
+.slot {
+  display: contents;
+}
+
+/* 拖浮岛时，松手会贴到哪 */
+.ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  border: 1.5px dashed var(--oa-info);
+  border-radius: 10px;
+  background: var(--oa-drop);
+  pointer-events: none;
+  transition: transform 0.12s var(--oa-ease);
+}
+.ghost[data-shown='true'] {
+  display: block;
+}
+
+/* 浮岛里的一项：按钮或者只是显示的数 */
+.item {
+  position: relative;
+  flex: none;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--oa-text-sm);
+}
+button.item {
+  cursor: pointer;
+}
+button.item:hover {
+  background: var(--oa-hover);
+  color: var(--oa-fg);
+}
+.island[data-orientation='vertical'] .item {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+}
+/* 竖着时只留图标和数字：图标后面的说明字、卡数的图标、画布名都收起来 */
+.island[data-orientation='vertical'] .itemLabel,
+.island[data-orientation='vertical'] .countIcon,
+.island[data-orientation='vertical'] .canvasName {
+  display: none;
+}
+/* 画布按钮（需求 0196）：当前画布的图标方块和名字，名字最宽 112 */
+.canvasButton {
+  padding: 0 8px 0 4px;
+  color: var(--oa-fg);
+}
+.canvasName {
+  max-width: 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 别的画布上有新打开的东西：按钮右上角一个蓝点 */
+.hintDot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-info);
+  box-shadow: 0 0 0 2px var(--oa-menu);
+  pointer-events: none;
+}
+/* 齿轮：设置开着时亮着，底变项目蓝、转 90° */
+.gear svg {
+  transition: rotate 0.2s var(--oa-ease);
+}
+.gear[aria-current='true'] {
+  background: var(--oa-project);
+  color: var(--oa-on-accent);
+}
+.gear[aria-current='true'] svg {
+  rotate: 90deg;
+}
+button.gear[aria-current='true']:hover {
+  background: var(--oa-project);
+  color: var(--oa-on-accent);
+}
+/* 设置开着时浮岛收成了圆点：圆点加一圈项目蓝细环，面板从它长出来 */
+.layer[data-settings-open='true'] .dot {
+  box-shadow:
+    var(--oa-shadow-float),
+    0 0 0 1.5px var(--oa-project);
+}
+.zoom {
+  min-width: 52px;
+  justify-content: center;
+  color: var(--oa-fg);
+}
+.island[data-orientation='vertical'] .zoom {
+  min-width: 0;
+  font-size: var(--oa-text-xs);
+}
+.stacked {
+  background: var(--oa-warning-soft);
+  color: var(--oa-warning-soft-fg);
+}
+.separator {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--oa-menu-border);
+}
+.island[data-orientation='vertical'] .separator {
+  width: 16px;
+  height: 1px;
+  margin: 2px 0;
+}
+
+/* 减少动态效果：只淡入淡出，不缩放、不滑。theme.css 把所有过渡、动画的时长压到 0，这里把淡入淡出放回来 */
+@media (prefers-reduced-motion: reduce) {
+  .island,
+  .dot {
+    scale: none !important;
+    transition-property: opacity, visibility !important;
+    transition-duration: 0.16s, 0s !important;
+  }
+}

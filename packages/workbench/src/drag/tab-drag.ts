@@ -1,6 +1,7 @@
 import {
   BLANK_CARD_SIZE,
   cardPixelSize,
+  topCardAt,
   type CardState,
   type TabDestination,
   type TabState,
@@ -30,7 +31,6 @@ import {
   headerOf,
   insertIndexAt,
   measureHeaderTargets,
-  topCardAt,
   type HeaderTarget,
 } from './header-targets.ts';
 import { EdgePan } from './edge-pan.ts';
@@ -194,7 +194,7 @@ class TabDragSession {
     this.client = client;
     const { environment, areaOrigin } = this.context;
     moveGhost(this.dragStore, client.x, client.y);
-    // 拖到画布区外面（图标栏、顶栏、状态栏）没有去处，松手页签留在原处
+    // 拖到画布区外面（顶栏、窗口边上留的缝）没有去处，松手页签留在原处
     const pointer = worldAtClient(environment, areaOrigin, client);
     const target = isInArea(environment, areaOrigin, client)
       ? targetAt(this.context, { headers: this.headers, pointer }, this.dwell)

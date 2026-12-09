@@ -154,7 +154,7 @@ describe('测试钩子', () => {
     ]);
   });
 
-  test('读图标栏和当前画布的状态，按名字调它们的命令', async () => {
+  test('读画布列表和当前画布的状态，按名字调它们的命令', async () => {
     const { hook } = await setUp();
     expect(hook.canvasList().canvases).toHaveLength(1);
     await hook.dispatchCanvasList('createCanvas', { name: '画布 2', icon: 'code' });

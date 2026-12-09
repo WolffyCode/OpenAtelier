@@ -7,7 +7,9 @@ import {
   EMPTY_BATCH,
   type CanvasRecord,
   type MetaRecord,
+  tabStateRecordSchema,
   type QuarantineRecord,
+  type TabStateRecord,
   type WriteBatch,
 } from './records.ts';
 import { EMPTY_CANVAS_LAYOUT, type CanvasLayout } from './repair-canvas.ts';
@@ -43,6 +45,12 @@ export interface LoadedData {
   readonly tabStates: ReadonlyMap<string, unknown>;
 }
 
+/** 刚删掉的一张画布在内存里留下的：布局和页签内容，撤销删除时原样写回去（需求 0196）。 */
+interface DeletedCanvas {
+  readonly layout: CanvasLayout | undefined;
+  readonly tabStates: ReadonlyMap<string, unknown>;
+}
+
 interface TrackedTab {
   readonly canvasId: CanvasId;
   readonly flush: () => void;
@@ -69,7 +77,7 @@ function isSameOrder(previous: CanvasListState, next: CanvasListState): boolean 
 }
 
 /**
- * 盯着工作台的模型，把改动变成要写的记录：图标栏的改动马上写；画布命令改的布局合到下一帧一起写；
+ * 盯着工作台的模型，把改动变成要写的记录：画布列表的改动马上写；画布命令改的布局合到下一帧一起写；
  * 页签内容状态变化后约 300 毫秒写一次。关页签、关卡片时，布局和页签内容的删除在同一批里；删画布时，
  * `meta`、画布记录和它的页签内容在同一批里。只读时只跟着记布局，什么都不写。
  */
@@ -84,6 +92,8 @@ export class ChangeTracker {
   private readonly trackedTabs = new Map<TabId, TrackedTab>();
   private readonly dirtyCanvases = new Set<CanvasId>();
   private readonly pendingTabDeletes = new Set<TabId>();
+  // 删画布不弹确认、改成能撤销（需求 0196）：存储里马上删掉，内存里留一份；这次打开里一直留着，重新读存储时丢掉
+  private readonly deletedCanvases = new Map<CanvasId, DeletedCanvas>();
   private readonly frameWaiters: (() => void)[] = [];
   private cancelFrame: (() => void) | undefined;
 
@@ -94,6 +104,7 @@ export class ChangeTracker {
   /** 换上从存储里读出来的数据，作为「已经存下来的样子」；没写的改动都丢掉。 */
   load(data: LoadedData): void {
     this.dropUnwritten();
+    this.deletedCanvases.clear();
     this.list = data.list;
     this.isPersistenceGranted = data.isPersistenceGranted;
     this.layouts.clear();
@@ -131,7 +142,7 @@ export class ChangeTracker {
     this.sink?.enqueue(batch);
   }
 
-  /** 图标栏模型的状态变了。 */
+  /** 画布列表模型的状态变了。 */
   handleListChange(next: CanvasListState): void {
     const previous = this.list;
     this.list = next;
@@ -145,6 +156,8 @@ export class ChangeTracker {
       .map((each) => each.id);
     deleted.forEach((canvasId) => this.forgetCanvas(canvasId));
     const previousById = new Map(previous.canvases.map((canvas) => [canvas.id, canvas]));
+    const added = next.canvases.filter((canvas) => !previousById.has(canvas.id));
+    const restoredTabStates = added.flatMap((canvas) => this.restoreDeletedCanvas(canvas.id));
     const changed = next.canvases.filter((canvas) => {
       const before = previousById.get(canvas.id);
       return before === undefined || !isSameSummary(before, canvas);
@@ -154,11 +167,12 @@ export class ChangeTracker {
       meta: isSameOrder(previous, next) ? undefined : this.metaOf(sink.epoch),
       putCanvases: changed.map((canvas) => this.recordOf(canvas)),
       deleteCanvases: deleted,
+      putTabStates: restoredTabStates,
       deleteTabStatesOfCanvases: deleted,
     });
   }
 
-  /** 现在的图标栏写成一条 `meta`。 */
+  /** 现在的画布列表写成一条 `meta`。 */
   metaOf(epoch: number): MetaRecord {
     return {
       activeCanvasId: this.list.activeCanvasId,
@@ -168,7 +182,7 @@ export class ChangeTracker {
     };
   }
 
-  /** 记下申请长期保存的结果，跟图标栏一起写进 `meta`。只读时只记在内存里。 */
+  /** 记下申请长期保存的结果，跟画布列表一起写进 `meta`。只读时只记在内存里。 */
   recordPersistenceGrant(isGranted: boolean): void {
     this.isPersistenceGranted = isGranted;
     const sink = this.sink;
@@ -328,14 +342,15 @@ export class ChangeTracker {
     return { ...summary, ...this.layoutOf(summary.id) };
   }
 
+  // 删掉的画布：还没触发的页签内容先存进内存（存储那头跟着这次删除一起删掉），再整张记进 deletedCanvases
   private forgetCanvas(canvasId: CanvasId): void {
     this.trackedTabs.forEach((tracked) => {
       if (tracked.canvasId === canvasId) {
+        tracked.flush();
         tracked.cancel();
       }
     });
-    this.layouts.delete(canvasId);
-    this.dirtyCanvases.delete(canvasId);
+    const tabStates = new Map<string, unknown>();
     for (const [tabId, record] of this.tabStates) {
       const isOnCanvas =
         typeof record === 'object' &&
@@ -343,9 +358,34 @@ export class ChangeTracker {
         'canvasId' in record &&
         record.canvasId === canvasId;
       if (isOnCanvas) {
+        tabStates.set(tabId, record);
         this.tabStates.delete(tabId);
       }
     }
+    this.deletedCanvases.set(canvasId, { layout: this.layouts.get(canvasId), tabStates });
+    this.layouts.delete(canvasId);
+    this.dirtyCanvases.delete(canvasId);
+  }
+
+  /** 撤销删除：刚删掉的这张画布的布局和页签内容放回内存，返回要写回存储的页签内容；不是刚删掉的什么都不做。 */
+  private restoreDeletedCanvas(canvasId: CanvasId): TabStateRecord[] {
+    const deleted = this.deletedCanvases.get(canvasId);
+    if (deleted === undefined) {
+      return [];
+    }
+    this.deletedCanvases.delete(canvasId);
+    if (deleted.layout !== undefined) {
+      this.layouts.set(canvasId, deleted.layout);
+    }
+    const records: TabStateRecord[] = [];
+    deleted.tabStates.forEach((record, tabId) => {
+      this.tabStates.set(tabId, record);
+      const parsed = tabStateRecordSchema.safeParse(record);
+      if (parsed.success) {
+        records.push(parsed.data);
+      }
+    });
+    return records;
   }
 
   private dropUnwritten(): void {
