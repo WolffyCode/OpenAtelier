@@ -63,6 +63,26 @@ describe('对齐参考线：挪卡（需求 0192）', () => {
     });
   });
 
+  test('留缝时两张卡上下没重叠（隔着但在 160 以内）：那一小段画在拖着的那张卡的中线上，不落在两张卡之间的空处', () => {
+    const result = snapRect({ x: 315, y: 230, w: 100, h: 60 }, [OTHER], MOVE);
+    expect(result.offset.x).toBe(-3);
+    expect(result.guides).toContainEqual({
+      kind: 'gap',
+      from: { x: 300, y: 260 },
+      to: { x: 312, y: 260 },
+    });
+  });
+
+  test('竖着留缝、左右没重叠：那一小段画在拖着的那张卡的竖中线上', () => {
+    const result = snapRect({ x: 330, y: 214, w: 100, h: 60 }, [OTHER], MOVE);
+    expect(result.offset.y).toBe(-2);
+    expect(result.guides).toContainEqual({
+      kind: 'gap',
+      from: { x: 380, y: 200 },
+      to: { x: 380, y: 212 },
+    });
+  });
+
   test('隔得远的卡不比留缝：另一条轴上离开超过 160 像素就不吸 12 像素缝', () => {
     const result = snapRect({ x: 315, y: 500, w: 100, h: 60 }, [OTHER], MOVE);
     expect(result.offset.x).toBe(0);
