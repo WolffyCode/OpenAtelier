@@ -8,13 +8,14 @@ import type { HostTimers } from '../timers.ts';
 import { waitUnlessAborted } from './deadline.ts';
 import { WATCH_CATCH_UP_MS } from './directory-watches.ts';
 import { FileIndex, type FoundItems } from './file-index.ts';
+import type { TreeWatchHandlers } from './system-watches.ts';
 import { existingDirectory, type PathEntryContext } from './path-entries.ts';
 
-/** 对一个文件夹开递归监听：变了的路径（相对文件夹，按这台系统的分隔符）交给 `onChange`，说不清哪里变了时交 `null`。返回停止的函数。 */
-type IndexWatcherStarter = (
-  root: string,
-  onChange: (relative: string | null) => void,
-) => () => void;
+/**
+ * 对一个文件夹开递归监听：变了的路径（相对文件夹，按这台系统的分隔符）交给 `onChange`，说不清哪里变了时交 `null`；
+ * 同一进程里别的监听开关、可能丢了事件时调 `onResync`（需求 0167）。返回停止的函数。
+ */
+type IndexWatcherStarter = (root: string, handlers: TreeWatchHandlers) => () => void;
 
 /** 建文件清单要的东西。 */
 export interface FileIndexesOptions {
@@ -113,7 +114,10 @@ export class FileIndexes {
     const index = this.newIndex(root);
     const held: HeldIndex = {
       index,
-      stopWatching: this.options.startWatcher(root, (relative) => this.queue(root, relative)),
+      stopWatching: this.options.startWatcher(root, {
+        onChange: (relative) => this.queue(root, relative),
+        onResync: () => this.catchUp(root),
+      }),
       cancelCatchUp: timers.schedule(() => this.catchUp(root), WATCH_CATCH_UP_MS),
       catchUp: null,
       cancelIdle: () => undefined,
@@ -141,13 +145,15 @@ export class FileIndexes {
     });
   }
 
-  // 监听起来之前盘上的变化系统不会报：在旁边从头建一份，建好整份换上；建的时候查询照用手上这份，不等。
-  // 手上这份建好了才开建：首次建清单慢（大文件夹、机器忙）时两遍并着读盘，读盘的线程池和事件循环都被抢，首次结果更慢
+  // 监听起来之前、同一进程里别的监听开关时，盘上的变化系统不会报：在旁边从头建一份，建好整份换上；建的时候查询照用
+  // 手上这份，不等。手上这份建好了才开建：首次建清单慢（大文件夹、机器忙）时两遍并着读盘，读盘的线程池和事件循环都被抢，
+  // 首次结果更慢。旁边已经在建的那份不一定读到了丢掉的变化，停掉重来
   private catchUp(root: string): void {
     const held = this.held.get(root);
     if (held === undefined) {
       return;
     }
+    held.catchUp?.index.dispose();
     const catchUp: CatchUp = { index: this.newIndex(root), missed: [] };
     held.catchUp = catchUp;
     held.index
