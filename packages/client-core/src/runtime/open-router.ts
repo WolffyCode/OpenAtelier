@@ -34,7 +34,7 @@ export type OpenEvent = {
   readonly sourceTabId: TabId;
   readonly kind: string;
   /**
-   * 是不是用户亲手点、按出来的（请求发起时页面正处在一次点击、按键里）：是的话镜头跟过去；不是（agent 在后台开的）
+   * 是不是用户亲手点、按出来的（请求进来时在一次真点击、按键的 1 秒内，打字不算）：是的话镜头跟过去；不是（agent 在后台开的）
    * 镜头不动，画布边上出提示（需求 0190）。
    */
   readonly isUserInitiated: boolean;
@@ -61,7 +61,7 @@ export interface OpenRouterHost {
   whenTabReady(tabId: TabId): Promise<ModelInstance | undefined>;
   /** 这个页面现在是不是只读（需求 0004）：只读时打开请求直接被拒。 */
   isReadOnly(): boolean;
-  /** 此刻是不是在用户的一次点击、按键里（浏览器的 `navigator.userActivation`）。 */
+  /** 此刻是不是在用户亲手的一次点击、按键里（入口给的 `WorkbenchOptions.isUserGesture`）。 */
   isUserGesture(): boolean;
   logError(message: string, error: unknown): void;
 }

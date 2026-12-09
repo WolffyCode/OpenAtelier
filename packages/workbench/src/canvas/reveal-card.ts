@@ -1,5 +1,6 @@
 import {
   canvasViewOf,
+  type AreaSize,
   type Camera,
   type CardState,
   type WorldRect,
@@ -11,7 +12,7 @@ import type { CanvasEnvironment } from './canvas-environment.ts';
 const REVEAL_MARGIN_PX = 28;
 /**
  * 缩到这个比例以下字就看不清了（14 像素的正文缩到约 8.4 像素，设计第 3.4 节）：打开东西时先回 100%。
- * 缩放三档（0189）定了「照常」档的下限以后改用它。
+ * 临时的：跟缩放三档（0189）的 `zoom-levels.ts` 里的同一个数，两份谁后合进 alpha，谁删掉这一份、改用那边的。
  */
 const READABLE_ZOOM = 0.6;
 const BOTH_SIDES = 2;
@@ -31,11 +32,7 @@ function shiftToShow(
 }
 
 /** 把 `rect` 整个露出来、挪得最少的镜头；已经整个看得见就原样返回。 */
-function cameraShowing(
-  camera: Camera,
-  rect: WorldRect,
-  area: { width: number; height: number },
-): Camera {
+function cameraShowing(camera: Camera, rect: WorldRect, area: AreaSize): Camera {
   const { viewport } = canvasViewOf(camera, area);
   const margin = REVEAL_MARGIN_PX / camera.zoom;
   const dx = shiftToShow(
@@ -59,8 +56,11 @@ function centeredStart(start: number, length: number, view: number): number {
   return start + length / BOTH_SIDES - view / BOTH_SIDES;
 }
 
-/** 回到 100%，把卡摆在画布区正中；卡比画布区还大就对齐左上，留出边。 */
-function cameraCentering(rect: WorldRect, area: { width: number; height: number }): Camera {
+/**
+ * 回到 100% 看清 `rect` 的镜头：放得下就摆在画布区正中，放不下就左上角对齐、留出边。镜头跟到一张卡时缩得看不清
+ * （需求 0190），缩略、摘要档双击一张卡飞回 100%（需求 0189）都用它。
+ */
+export function cameraAtActualSize(rect: WorldRect, area: AreaSize): Camera {
   return {
     x: centeredStart(rect.x, rect.w, area.width),
     y: centeredStart(rect.y, rect.h, area.height),
@@ -72,23 +72,15 @@ function cameraCentering(rect: WorldRect, area: { width: number; height: number 
  * 把一张卡露出来要飞到的镜头（需求 0190，设计第 3.1 节）：缩得看不清（小于 {@link READABLE_ZOOM}）就回 100%、
  * 把卡摆在正中；不然挪最少的距离把它整个露出来，四边留 28 像素；已经整个看得见就是原来的镜头。
  */
-export function cameraRevealing(
-  camera: Camera,
-  rect: WorldRect,
-  area: { width: number; height: number },
-): Camera {
+export function cameraRevealing(camera: Camera, rect: WorldRect, area: AreaSize): Camera {
   if (camera.zoom < READABLE_ZOOM) {
-    return cameraCentering(rect, area);
+    return cameraAtActualSize(rect, area);
   }
   return cameraShowing(camera, rect, area);
 }
 
 /** 一张卡露在视口里的部分占它自己多大（0～1）。 */
-export function visibleShareOf(
-  camera: Camera,
-  rect: WorldRect,
-  area: { width: number; height: number },
-): number {
+export function visibleShareOf(camera: Camera, rect: WorldRect, area: AreaSize): number {
   const { viewport } = canvasViewOf(camera, area);
   const width = Math.min(rect.x + rect.w, viewport.x + viewport.w) - Math.max(rect.x, viewport.x);
   const height = Math.min(rect.y + rect.h, viewport.y + viewport.h) - Math.max(rect.y, viewport.y);

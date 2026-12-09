@@ -27,16 +27,6 @@ interface CardFlash {
   readonly at: number;
 }
 
-/**
- * 不是用户亲手开的（agent 在后台开的）新卡不在眼前时，画布边上朝它的方向出的小胶囊（需求 0190）：点它飞过去。
- * `at` 是 `performance.now()` 的时刻。
- */
-export interface EdgeBeacon {
-  readonly cardId: CardId;
-  readonly tabId: TabId;
-  readonly at: number;
-}
-
 /** 刚改过的那一项：面板里亮一下。 */
 interface RowFlash extends JumpFeature {
   readonly at: number;
@@ -71,8 +61,6 @@ export interface LinkUiState {
   readonly isShowingAll: boolean;
   readonly arrival: Arrival | null;
   readonly flash: CardFlash | null;
-  /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
-  readonly beacons: readonly EdgeBeacon[];
   readonly openPanel: (panel: LinkPanel) => void;
   readonly closePanel: () => void;
   /** 展开或收起一段；`shown` 是现在展开着的那些（还没点过时是默认展开的）。 */
@@ -89,8 +77,6 @@ export interface LinkUiState {
   readonly showAll: (isShowingAll: boolean) => void;
   readonly arrive: (arrival: Arrival) => void;
   readonly flashCard: (cardId: CardId) => void;
-  readonly addBeacon: (beacon: EdgeBeacon) => void;
-  readonly removeBeacon: (cardId: CardId) => void;
   /** 到达提示、找卡闪一下、刚改的那一项亮够了就撤掉：连线层每帧调它，撤完了就不再每帧量。 */
   readonly expire: (now: number) => void;
 }
@@ -137,13 +123,6 @@ export function createLinkStore(): StoreApi<LinkUiState> {
     isShowingAll: false,
     arrival: null,
     flash: null,
-    beacons: [],
-    addBeacon: (beacon) =>
-      set((state) => ({
-        beacons: [beacon, ...state.beacons.filter((each) => each.cardId !== beacon.cardId)],
-      })),
-    removeBeacon: (cardId) =>
-      set((state) => ({ beacons: state.beacons.filter((each) => each.cardId !== cardId) })),
     openPanel: (panel) => set({ ...PANEL_CLOSED, panel }),
     closePanel: () => set(PANEL_CLOSED),
     toggleSection: (tabId, shown) => set({ expandedTabIds: toggled(shown, tabId) }),

@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+  CARD_GAP,
   CARDS,
+  REVEAL_MARGIN,
   WITHOUT_SCROLLING,
   WorkbenchPage,
   type CreatedCard,
@@ -28,6 +30,9 @@ const SHORT_WINDOW = { width: 1280, height: 480 };
 const WINDOW_MARGIN = 8;
 // 画布区里两张卡中间的空白处
 const BLANK_SPOT = { x: 500, y: 300 };
+// 「用户亲手开的」只认最近 1 秒内的真点击、按键（apps/web 的 user-gesture.ts）；等过这一秒，测试脚本发的打开才算后台开的
+const PAST_GESTURE_WINDOW_MS = 1100;
+const UNREADABLE_ZOOM = 0.4;
 
 interface JumpTab {
   readonly id: string;
@@ -554,5 +559,78 @@ test.describe('页签跳转规则', () => {
     await workbench.dispatchCanvas('maximizeCard', { cardId: links.cardId });
     await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.web, title: 'cordis.dev' });
     await expect.poll(async () => (await workbench.canvas()).maximizedCardId).toBeNull();
+  });
+});
+
+test.describe('新卡放哪、镜头跟随、边缘提示（需求 0190）', () => {
+  test('每次新增：接连点开的几张卡在链接卡右边排成一行、都不叠，镜头跟到最后一张；缩到看不清时再点，镜头回 100% 把它摆在正中', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    await openPanel(workbench, links.cardId);
+    await choose(page, KIND.text, /每次新增/);
+    await choose(page, KIND.web, /每次新增/);
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+    const titles = ['README.md', 'design.md', 'openatelier.dev', 'cordis.dev'];
+    for (const [index, title] of titles.entries()) {
+      await clickLink(workbench, links.cardId, title);
+      await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(index + 2);
+    }
+    const opened = (await workbench.canvas()).cards.filter((card) => card.id !== links.cardId);
+    let left = LINKS_RECT.x + LINKS_RECT.w;
+    for (const card of opened) {
+      expect(card.rect.x).toBe(left + CARD_GAP);
+      expect(card.rect.y).toBe(LINKS_RECT.y);
+      left = card.rect.x + card.rect.w;
+    }
+    await workbench.expectNoOverlap();
+    // 最后一张在视口外开出来，镜头挪最少的距离把它整个露出来：右边留一圈边
+    const last = opened.at(-1)?.rect;
+    if (last === undefined) {
+      throw new Error('该开出四张卡');
+    }
+    const area = await workbench.areaBox();
+    await expect
+      .poll(async () => (await workbench.camera()).x)
+      .toBeCloseTo(last.x + last.w + REVEAL_MARGIN - area.width, 0);
+
+    await workbench.setCamera({ x: 0, y: 0, zoom: UNREADABLE_ZOOM });
+    // 缩成这样卡里点不了：按一下键当这一下手势，紧接着让链接卡打开（已开着的 README.md 切过去）
+    await page.keyboard.press('Shift');
+    await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.text, title: 'README.md' });
+    const readme = opened[0]?.rect;
+    if (readme === undefined) {
+      throw new Error('该有 README.md 那张卡');
+    }
+    await expect.poll(async () => (await workbench.camera()).zoom).toBe(1);
+    expect(await workbench.camera()).toEqual({
+      x: readme.x + readme.w / 2 - area.width / 2,
+      y: readme.y + readme.h / 2 - area.height / 2,
+      zoom: 1,
+    });
+  });
+
+  test('后台开的、新卡不在眼前：镜头不动，画布边上朝它出胶囊；点胶囊飞过去，胶囊消失', async ({
+    page,
+  }) => {
+    const workbench = await openWorkbench(page);
+    const links = await placeLinks(workbench);
+    const away = { x: -3000, y: 0, zoom: 1 };
+    await workbench.setCamera(away);
+    await page.waitForTimeout(PAST_GESTURE_WINDOW_MS);
+    await workbench.dispatchTab(links.tabId, 'open', { kind: KIND.text, title: 'README.md' });
+    const beacon = page.getByRole('button', { name: '新开了「README.md」' });
+    await expect(beacon).toBeVisible();
+    expect(await workbench.camera()).toEqual(away);
+    // 新卡在链接卡右边，也就是镜头的右边：胶囊贴着画布区右边
+    const area = await workbench.areaBox();
+    const pill = await workbench.boxOf(beacon);
+    expect(pill.x + pill.width).toBeGreaterThan(area.x + area.width * (3 / 4));
+    await beacon.click(WITHOUT_SCROLLING);
+    await expect(beacon).toHaveCount(0);
+    const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
+    await expect(workbench.card(companion)).toBeInViewport();
   });
 });

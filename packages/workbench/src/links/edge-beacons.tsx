@@ -6,7 +6,7 @@ import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-e
 import { revealCard, visibleShareOf } from '../canvas/reveal-card.ts';
 import { useTabDisplay } from '../card/tab-display.ts';
 import { messages } from '../messages.ts';
-import { useLinks } from './link-store.ts';
+import { useUi, type EdgeBeacon } from '../ui-store.ts';
 import styles from './links.module.css';
 
 // 画布边上最多摆几个胶囊，再多的收成「+N」（照 OpenCove 的 WorkspaceEdgeBeacons）
@@ -57,7 +57,7 @@ function BeaconPill(props: {
   const { card, tab, register } = props;
   const text = useText(messages);
   const environment = useCanvasEnvironment();
-  const removeBeacon = useLinks((state) => state.removeBeacon);
+  const removeBeacon = useUi((state) => state.removeBeacon);
   const display = useTabDisplay(tab);
   const title = useDisplayText()(display.title);
   return (
@@ -92,7 +92,7 @@ function useBeaconPlacement(
   elementsRef: RefObject<Map<CardId, HTMLButtonElement>>,
 ): void {
   const environment = useCanvasEnvironment();
-  const removeBeacon = useLinks((state) => state.removeBeacon);
+  const removeBeacon = useUi((state) => state.removeBeacon);
   useLayoutEffect(() => {
     const place = (): void => {
       for (const { card } of shown) {
@@ -117,16 +117,27 @@ function useBeaconPlacement(
   }, [shown, elementsRef, environment, removeBeacon]);
 }
 
-/** 每个胶囊最多留 {@link BEACON_LIFETIME_MS}。 */
-function useBeaconLifetime(): void {
-  const beacons = useLinks((state) => state.beacons);
-  const removeBeacon = useLinks((state) => state.removeBeacon);
+/** 这张画布的胶囊画出来那一刻起算，每个最多留 {@link BEACON_LIFETIME_MS}。 */
+function useBeaconLifetime(beacons: readonly EdgeBeacon[]): void {
+  const { canvasId } = useCanvasEnvironment();
+  const markBeaconsShown = useUi((state) => state.markBeaconsShown);
+  const removeBeacon = useUi((state) => state.removeBeacon);
+  const hasUnshown = beacons.some((beacon) => beacon.shownAt === null);
   useEffect(() => {
-    const timers = beacons.map((beacon) =>
-      window.setTimeout(
-        () => removeBeacon(beacon.cardId),
-        Math.max(0, beacon.at + BEACON_LIFETIME_MS - performance.now()),
-      ),
+    if (hasUnshown) {
+      markBeaconsShown(canvasId, performance.now());
+    }
+  }, [hasUnshown, canvasId, markBeaconsShown]);
+  useEffect(() => {
+    const timers = beacons.flatMap(({ cardId, shownAt }) =>
+      shownAt === null
+        ? []
+        : [
+            window.setTimeout(
+              () => removeBeacon(cardId),
+              Math.max(0, shownAt + BEACON_LIFETIME_MS - performance.now()),
+            ),
+          ],
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [beacons, removeBeacon]);
@@ -134,7 +145,7 @@ function useBeaconLifetime(): void {
 
 /** 要画的胶囊：写打开的那个页签；它已经被挪走了就写那张卡的当前页签。卡没了的不画。 */
 function shownBeaconsOf(
-  beacons: readonly { readonly cardId: CardId; readonly tabId: string }[],
+  beacons: readonly EdgeBeacon[],
   cards: readonly CardState[],
 ): ShownBeacon[] {
   return beacons.flatMap((beacon) => {
@@ -148,18 +159,24 @@ function shownBeaconsOf(
 
 /**
  * 画布边上的小胶囊（需求 0190，设计第 3.9 节）：不是用户亲手开的新卡不在眼前时，朝它的方向出一个；点它飞过去。
- * 最多摆 5 个，再多的收成「+N」；目标卡露出来一大半、或者过了 14 秒就撤掉。跟着镜头挪的位置直接改 DOM，不走 React。
+ * 落在不在前台的画布上的，切过去才画。最多摆 5 个，再多的收成「+N」；目标卡露出来一大半、或者画出来 14 秒后撤掉。
+ * 跟着镜头挪的位置直接改 DOM，不走 React。
  */
 export function EdgeBeacons(props: { readonly state: CanvasState }): ReactNode {
   const text = useText(messages);
-  const beacons = useLinks((state) => state.beacons);
+  const { canvasId } = useCanvasEnvironment();
+  const allBeacons = useUi((state) => state.beacons);
+  const beacons = useMemo(
+    () => allBeacons.filter((beacon) => beacon.canvasId === canvasId),
+    [allBeacons, canvasId],
+  );
   const elementsRef = useRef(new Map<CardId, HTMLButtonElement>());
   const shown = useMemo(
     () => shownBeaconsOf(beacons, props.state.cards),
     [beacons, props.state.cards],
   );
   useBeaconPlacement(shown, elementsRef);
-  useBeaconLifetime();
+  useBeaconLifetime(beacons);
   if (shown.length === 0) {
     return null;
   }

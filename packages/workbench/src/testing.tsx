@@ -117,7 +117,21 @@ export function testWorkbenchOptions(
     unreadableCanvas: { name: '读不出来的画布', icon: 'triangle-alert' },
     platform,
     app: TEST_APP,
+    isUserGesture: () => isInTestGesture,
   };
+}
+
+// 真入口按最近 1 秒的真点击、按键算（apps/web 的 user-gesture.ts）；界面测试里用 asUserGesture 明说哪一段算
+let isInTestGesture = false;
+
+/** 让 `work` 里发起的打开请求算「用户亲手开的」（需求 0190）：镜头跟过去，不出边缘提示。 */
+export async function asUserGesture<T>(work: () => Promise<T>): Promise<T> {
+  isInTestGesture = true;
+  try {
+    return await work();
+  } finally {
+    isInTestGesture = false;
+  }
 }
 
 /** 测试窗口里一格多大：画布区按它倒推，开卡时插件的格子按它换成像素。 */

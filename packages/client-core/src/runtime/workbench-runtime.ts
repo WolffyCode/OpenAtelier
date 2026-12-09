@@ -67,6 +67,11 @@ export interface WorkbenchOptions {
   readonly roster: PluginRoster;
   /** 打开时显示哪张画布（需求 0052）；不给就是上次的那张。 */
   readonly startupCanvas?: StartupCanvas | undefined;
+  /**
+   * 此刻是不是在用户亲手的一次点击、按键里（最近 1 秒内，打字不算）：打开请求进来时问它，是的话镜头跟过去，
+   * 不是的话镜头不动、画布边上出提示（需求 0190）。由有界面的入口按真实输入记；不给（无头客户端）就一律当不是。
+   */
+  readonly isUserGesture?: (() => boolean) | undefined;
 }
 
 /** 页签的模型怎么撤：页签关了（存储写完再销毁）、要重建（先把没写的写掉）、整张画布重新读（直接销毁）。 */
@@ -113,23 +118,7 @@ interface RuntimeParts {
   readonly canvasList: ModelInstanceOf<typeof canvasListModel>;
   readonly persistence: WorkbenchPersistence;
   readonly app: AppInfo;
-}
-
-/**
- * 浏览器给的「此刻是不是在用户的一次点击、按键里」（`navigator.userActivation.isActive`）。client-core 不依赖 DOM 的类型，
- * 按普通对象读；没有这个接口的环境（Node 里跑的测试、无头客户端）一律当不是。
- */
-function isUserGestureNow(): boolean {
-  const navigatorLike: unknown = Reflect.get(globalThis, 'navigator');
-  if (typeof navigatorLike !== 'object' || navigatorLike === null) {
-    return false;
-  }
-  const activation: unknown = Reflect.get(navigatorLike, 'userActivation');
-  return (
-    typeof activation === 'object' &&
-    activation !== null &&
-    Reflect.get(activation, 'isActive') === true
-  );
+  readonly isUserGesture: () => boolean;
 }
 
 /**
@@ -209,7 +198,7 @@ export class WorkbenchRuntime {
       whenTabReady: (tabId) => this.whenTabReady(tabId),
       // 只读的页面上打开请求直接被拒：不新开卡、不改任何规则（需求 0004）
       isReadOnly: () => this.persistence.isReadOnly(),
-      isUserGesture: isUserGestureNow,
+      isUserGesture: parts.isUserGesture,
       logError: (message, error) => this.logError(message, error),
     });
     // 构造时就登记成 ctx.open：页签的模型都挂在这个上下文下面，在 create 里就能用
@@ -251,6 +240,7 @@ export class WorkbenchRuntime {
       persistence,
       app: options.app,
       roster: options.roster,
+      isUserGesture: options.isUserGesture ?? (() => false),
     });
     runtime.listen();
     const { activeCanvasId } = canvasList.getState();

@@ -45,6 +45,17 @@ interface Toast {
   readonly tone: 'info' | 'warn';
 }
 
+/**
+ * 不是用户亲手开的（agent 在后台开的）新卡不在眼前时，画布边上朝它的方向出的小胶囊（需求 0190）：点它飞过去。
+ * 落在不在前台的画布上的，切过去时才出；`shownAt` 是它第一次画出来的时刻（`performance.now()`），还没画过是 `null`。
+ */
+export interface EdgeBeacon {
+  readonly canvasId: CanvasId;
+  readonly cardId: CardId;
+  readonly tabId: TabId;
+  readonly shownAt: number | null;
+}
+
 /** 只在界面上的临时状态：菜单、确认框、提示、当前焦点卡。都不进模型、不持久化。 */
 export interface UiState {
   readonly menu: MenuRequest | null;
@@ -57,6 +68,8 @@ export interface UiState {
   readonly isSettingsSearchExpected: boolean;
   /** 正在原地改名的页签（需求 0151）：页签条上它的名字换成输入框；没有在改的是 `null`。 */
   readonly renamingTabId: TabId | null;
+  /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
+  readonly beacons: readonly EdgeBeacon[];
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -70,9 +83,54 @@ export interface UiState {
   readonly forgetSettingsSearch: () => void;
   readonly startRenaming: (tabId: TabId) => void;
   readonly stopRenaming: () => void;
+  readonly addBeacon: (beacon: Omit<EdgeBeacon, 'shownAt'>) => void;
+  /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */
+  readonly markBeaconsShown: (canvasId: CanvasId, now: number) => void;
+  readonly removeBeacon: (cardId: CardId) => void;
 }
 
 const TOAST_MS = 2400;
+
+type BeaconSlice = Pick<UiState, 'beacons' | 'addBeacon' | 'markBeaconsShown' | 'removeBeacon'>;
+
+/** 边缘胶囊那几样（需求 0190）：记一个、记下画出来的时刻、撤掉。 */
+function beaconActionsOf(
+  set: (update: (state: UiState) => Partial<UiState> | UiState) => void,
+): BeaconSlice {
+  return {
+    beacons: [],
+    addBeacon: (beacon) =>
+      set((state) => ({
+        beacons: [
+          { ...beacon, shownAt: null },
+          ...state.beacons.filter((each) => each.cardId !== beacon.cardId),
+        ],
+      })),
+    markBeaconsShown: (canvasId, now) =>
+      set((state) => {
+        const isAnyUnshown = state.beacons.some(
+          (beacon) => beacon.canvasId === canvasId && beacon.shownAt === null,
+        );
+        if (!isAnyUnshown) {
+          return state;
+        }
+        return {
+          beacons: state.beacons.map((beacon) =>
+            beacon.canvasId === canvasId && beacon.shownAt === null
+              ? { ...beacon, shownAt: now }
+              : beacon,
+          ),
+        };
+      }),
+    removeBeacon: (cardId) =>
+      set((state) => {
+        if (!state.beacons.some((beacon) => beacon.cardId === cardId)) {
+          return state;
+        }
+        return { beacons: state.beacons.filter((beacon) => beacon.cardId !== cardId) };
+      }),
+  };
+}
 
 /** 建一份界面临时状态；每个工作台一份，测试之间互不影响。 */
 export function createUiStore(): StoreApi<UiState> {
@@ -100,6 +158,7 @@ export function createUiStore(): StoreApi<UiState> {
     renamingTabId: null,
     startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
     stopRenaming: () => set({ renamingTabId: null }),
+    ...beaconActionsOf(set),
     expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
     forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
     hintCanvas: (canvasId) =>
