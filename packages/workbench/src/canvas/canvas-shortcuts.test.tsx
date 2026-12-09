@@ -144,6 +144,19 @@ describe('外壳的快捷键：放大、换焦点、页签', () => {
     await expect.poll(() => isFocused(third)).toBe(true);
   });
 
+  test('⌘] 换到的卡排到最上面：选中就置顶，跟点一下一样（需求 0186）', async () => {
+    const { runtime } = await renderWorkbench();
+    const first = await placeCard(runtime, LEFT);
+    // 第二张叠在第一张上面一点，后放的在上
+    const second = await placeCard(runtime, { ...LEFT, x: LEFT.x + 100 });
+    await focus(second);
+    await userEvent.keyboard('{Meta>}]{/Meta}');
+    await expect.poll(() => isFocused(first)).toBe(true);
+    await expect
+      .poll(() => cardStateOf(runtime, first).z)
+      .toBeGreaterThan(cardStateOf(runtime, second).z);
+  });
+
   test('⌘T 在焦点卡里加一个空白页签并切过去；⌘W 关掉当前页签', async () => {
     const { runtime } = await renderWorkbench();
     const left = await placeCard(runtime, LEFT);

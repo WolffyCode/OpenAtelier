@@ -35,7 +35,6 @@ import {
   liveLocale,
   type LiveValue,
 } from './live-settings.ts';
-import { installFrameMeter } from './frame-meter.ts';
 import { LiveWorkbench, type LiveWorkbenchProps } from './live-workbench.tsx';
 import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
@@ -188,7 +187,9 @@ async function start(): Promise<void> {
     });
   }
   installFullScreen(root, fullScreen.keyboard);
+  // 帧率读数只给开发版：动态引入，正式构建里这一段连同它的文案整个去掉
   if (import.meta.env.DEV) {
+    const { installFrameMeter } = await import('./frame-meter.ts');
     installFrameMeter(() => locale.get());
   }
   const container = document.querySelector('#root');

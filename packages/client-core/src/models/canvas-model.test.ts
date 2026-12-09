@@ -153,23 +153,32 @@ describe('画布模型的命令（需求 0186）', () => {
 // ---------- 性质测试：固定种子的伪随机命令序列，每一步之后检查不变量 ----------
 
 const SEEDS = [1, 42, 2026];
-const STEPS_PER_SEED = 400;
+const STEPS_PER_SEED = 600;
 const MAX_CARDS = 12;
 const UINT32_RANGE = 4_294_967_296;
-// 每种命令被挑中的分界（累计概率）
-const CREATE_BELOW = 0.25;
-const MOVE_BELOW = 0.5;
-const RAISE_BELOW = 0.65;
-const MOVE_TAB_BELOW = 0.8;
-const ADD_TAB_BELOW = 0.9;
+// 建卡的概率；卡满了不建
+const CREATE_BELOW = 0.2;
 const WORLD_SPAN = { x: 3000, y: 2000, w: 600, h: 400 };
 const WORLD_ORIGIN = { x: -1000, y: -500, w: 80, h: 60 };
-const ALL_COMMANDS = ['addTab', 'closeCard', 'createCard', 'moveCard', 'moveTab', 'raiseCard'];
+const ALL_COMMANDS = [
+  'activateTab',
+  'addTab',
+  'closeCard',
+  'closeTab',
+  'createCard',
+  'maximizeCard',
+  'mergeCards',
+  'moveCard',
+  'moveTab',
+  'raiseCard',
+];
 
 interface Random {
   next(): number;
   pick<Item>(items: readonly Item[]): Item | undefined;
 }
+
+const HALF = 0.5;
 
 // mulberry32：种子固定，挂了能原样重放
 function createRandom(seed: number): Random {
@@ -234,35 +243,137 @@ async function createAndCheck(canvas: CanvasInstance, before: CanvasState): Prom
   expect(isClearSpot(created.rect, others)).toBe(true);
 }
 
-async function moveAndCheck(canvas: CanvasInstance, card: CardState, random: Random) {
+async function moveAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
   const before = canvas.getState();
   const rect = randomRect(random);
   await canvas.dispatch('moveCard', { cardId: card.id, rect });
   expect(requireCard(canvas.getState(), card.id).rect).toEqual(rect);
   expectOthersUntouched(before, canvas.getState(), card.id);
+  return true;
 }
 
-async function raiseAndCheck(canvas: CanvasInstance, card: CardState): Promise<void> {
+async function raiseAndCheck(canvas: CanvasInstance, card: CardState): Promise<boolean> {
   const before = canvas.getState();
   await canvas.dispatch('raiseCard', { cardId: card.id });
   const after = canvas.getState();
   const raised = requireCard(after, card.id);
   expect(after.cards.every((each) => each === raised || each.z < raised.z)).toBe(true);
   expectOthersUntouched(before, after, card.id);
+  return true;
 }
 
-async function moveTabAndCheck(canvas: CanvasInstance, card: CardState, random: Random) {
+async function moveTabAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
   const before = canvas.getState();
   const tab = random.pick(card.tabs);
   const target = random.pick(before.cards);
   if (tab === undefined || target === undefined) {
-    return;
+    return false;
   }
   await canvas.dispatch('moveTab', { tabId: tab.id, to: { kind: 'card', cardId: target.id } });
   expect(tabIdsOf(canvas.getState()).toSorted()).toEqual(tabIdsOf(before).toSorted());
+  return true;
 }
 
-async function runStep(canvas: CanvasInstance, random: Random): Promise<string> {
+async function mergeAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
+  const before = canvas.getState();
+  const target = random.pick(before.cards.filter((each) => each.id !== card.id));
+  if (target === undefined) {
+    return false;
+  }
+  const index = Math.floor(random.next() * (target.tabs.length + 1));
+  await canvas.dispatch('mergeCards', { sourceCardId: card.id, targetCardId: target.id, index });
+  const merged = requireCard(canvas.getState(), target.id);
+  expect(merged.tabs.slice(index, index + card.tabs.length)).toEqual(card.tabs);
+  expect(merged.rect).toEqual(target.rect);
+  expect(canvas.getState().cards.map((each) => each.id)).not.toContain(card.id);
+  return true;
+}
+
+async function closeTabAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
+  const tab = random.pick(card.tabs);
+  if (tab === undefined) {
+    return false;
+  }
+  await canvas.dispatch('closeTab', { tabId: tab.id });
+  expect(tabIdsOf(canvas.getState())).not.toContain(tab.id);
+  return true;
+}
+
+async function activateAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
+  const tab = random.pick(card.tabs);
+  if (tab === undefined) {
+    return false;
+  }
+  await canvas.dispatch('activateTab', { tabId: tab.id });
+  expect(requireCard(canvas.getState(), card.id).activeTabId).toBe(tab.id);
+  return true;
+}
+
+async function maximizeAndCheck(
+  canvas: CanvasInstance,
+  card: CardState,
+  random: Random,
+): Promise<boolean> {
+  const cardId = random.next() < HALF ? card.id : null;
+  await canvas.dispatch('maximizeCard', { cardId });
+  expect(canvas.getState().maximizedCardId).toBe(cardId);
+  return true;
+}
+
+/** 挑中一张卡以后能调的命令（`run` 返回这一步真做了没有：没有可挑的页签、别的卡时直接跳过），按累计概率排（建卡另算）；最后一项接住剩下的。 */
+const CARD_STEPS: readonly {
+  readonly below: number;
+  readonly name: string;
+  readonly run: (canvas: CanvasInstance, card: CardState, random: Random) => Promise<boolean>;
+}[] = [
+  { below: 0.35, name: 'moveCard', run: moveAndCheck },
+  { below: 0.45, name: 'raiseCard', run: (canvas, card) => raiseAndCheck(canvas, card) },
+  { below: 0.55, name: 'moveTab', run: moveTabAndCheck },
+  {
+    below: 0.63,
+    name: 'addTab',
+    run: async (canvas, card) => {
+      await canvas.dispatch('addTab', { cardId: card.id, tab: NOTE });
+      return true;
+    },
+  },
+  { below: 0.71, name: 'mergeCards', run: mergeAndCheck },
+  { below: 0.78, name: 'maximizeCard', run: maximizeAndCheck },
+  { below: 0.86, name: 'closeTab', run: closeTabAndCheck },
+  { below: 0.93, name: 'activateTab', run: activateAndCheck },
+  {
+    below: 1,
+    name: 'closeCard',
+    run: async (canvas, card) => {
+      await canvas.dispatch('closeCard', { cardId: card.id });
+      expect(canvas.getState().cards.map((each) => each.id)).not.toContain(card.id);
+      return true;
+    },
+  },
+];
+
+/** 随机走一步，返回真做了的命令名；挑中的命令这一步做不了（比如没有别的卡可并）就是 `null`。 */
+async function runStep(canvas: CanvasInstance, random: Random): Promise<string | null> {
   const before = canvas.getState();
   const card = random.pick(before.cards);
   const roll = random.next();
@@ -271,38 +382,30 @@ async function runStep(canvas: CanvasInstance, random: Random): Promise<string> 
     await createAndCheck(canvas, before);
     return 'createCard';
   }
-  if (roll < MOVE_BELOW) {
-    await moveAndCheck(canvas, card, random);
-    return 'moveCard';
+  const step = CARD_STEPS.find((each) => roll < each.below) ?? CARD_STEPS.at(-1);
+  if (step === undefined) {
+    throw new Error('没有命令可挑');
   }
-  if (roll < RAISE_BELOW) {
-    await raiseAndCheck(canvas, card);
-    return 'raiseCard';
-  }
-  if (roll < MOVE_TAB_BELOW) {
-    await moveTabAndCheck(canvas, card, random);
-    return 'moveTab';
-  }
-  if (roll < ADD_TAB_BELOW) {
-    await canvas.dispatch('addTab', { cardId: card.id, tab: NOTE });
-    return 'addTab';
-  }
-  await canvas.dispatch('closeCard', { cardId: card.id });
-  expect(canvas.getState().cards.map((each) => each.id)).not.toContain(card.id);
-  return 'closeCard';
+  const isDone = await step.run(canvas, card, random);
+  return isDone ? step.name : null;
 }
 
 describe('画布模型的性质（需求 0186）', () => {
   test.each(SEEDS)(
-    '种子 %i：随机连续调几百条命令，每一步之后页签、卡片的规则都成立；挪卡、置顶只动那一张；自动新建的卡不叠',
+    '种子 %i：随机连续调 600 条命令，每一步之后页签、卡片的规则都成立；挪卡、置顶只动那一张；自动新建的卡不叠；合并插到给的位置',
     async (seed) => {
       const canvas = await startCanvas();
       const random = createRandom(seed);
       const seen = new Set<string>();
       for (let step = 0; step < STEPS_PER_SEED; step += 1) {
         const name = await runStep(canvas, random);
-        seen.add(name);
-        expectInvariants(canvas.getState(), `种子 ${String(seed)} 第 ${String(step)} 步 ${name}`);
+        if (name !== null) {
+          seen.add(name);
+        }
+        expectInvariants(
+          canvas.getState(),
+          `种子 ${String(seed)} 第 ${String(step)} 步 ${name ?? '跳过'}`,
+        );
       }
       expect([...seen].toSorted()).toEqual(ALL_COMMANDS);
     },

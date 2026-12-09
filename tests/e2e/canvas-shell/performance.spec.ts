@@ -24,6 +24,8 @@ const PAN_STEP_PX = { x: 24, y: 12 };
 const PINCH_DELTA = 4;
 // 拖、改大小、平移、缩放来回晃几趟
 const SWINGS = 4;
+// 第一趟往前晃到一半是第几帧
+const HALF_FIRST_SWING_FRAME = Math.floor(FRAME_COUNT / SWINGS / 4);
 
 /** 第 `index` 张卡的位置：六张一行挨着排满。 */
 function slotOf(index: number): WorldRect {
@@ -96,12 +98,20 @@ async function measureResize(page: Page, workbench: WorkbenchPage, cardId: strin
   return summarize(intervals);
 }
 
-async function measurePan(page: Page, at: { x: number; y: number }) {
+async function measurePan(workbench: WorkbenchPage, at: { x: number; y: number }) {
+  const { page } = workbench;
   await page.mouse.move(at.x, at.y);
+  const startX = (await workbench.camera()).x;
+  let pannedX = startX;
   const intervals = await measureFrames(page, async (frame) => {
     const direction = directionOf(frame);
     await page.mouse.wheel(PAN_STEP_PX.x * direction, PAN_STEP_PX.y * direction);
+    // 晃到第一趟的一半看一眼镜头动了没有：滚轮被吃掉了帧率照样好看，要拦住这种「量的是空转」
+    if (frame === HALF_FIRST_SWING_FRAME) {
+      pannedX = (await workbench.camera()).x;
+    }
   });
+  expect(pannedX, '平移量帧率时镜头没动').not.toBe(startX);
   return summarize(intervals);
 }
 
@@ -128,7 +138,7 @@ test.describe('性能：一张画布 30 张卡、每张 3 个页签（需求 018
     const drag = await measureDrag(page, workbench, cardIds[DRAGGED_INDEX] ?? '');
     const resize = await measureResize(page, workbench, cardIds[0] ?? '');
     const blank = await clearSelection(workbench);
-    const pan = await measurePan(page, blank);
+    const pan = await measurePan(workbench, blank);
     expect((await workbench.canvas()).cards).toHaveLength(CARD_COUNT);
     const center = await workbench.centerOf(workbench.canvasArea);
     const pinch = await measurePinch(page, center);

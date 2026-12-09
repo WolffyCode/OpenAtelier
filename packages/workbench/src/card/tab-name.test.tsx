@@ -44,7 +44,7 @@ function fakeActions() {
     closeCard: vi.fn<CardActions['closeCard']>(),
     closeOtherTabs: vi.fn<CardActions['closeOtherTabs']>(),
     toggleMaximize: vi.fn<CardActions['toggleMaximize']>(),
-    raise: vi.fn<CardActions['raise']>(),
+    select: vi.fn<CardActions['select']>(),
     activateTab: vi.fn<CardActions['activateTab']>(),
     addBlankTab: vi.fn<CardActions['addBlankTab']>(),
     fillBlankTab: vi.fn<CardActions['fillBlankTab']>(),

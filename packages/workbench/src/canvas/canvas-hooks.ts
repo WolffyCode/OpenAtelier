@@ -12,7 +12,7 @@ import { worldTransformOf, type CameraStore } from './camera-store.ts';
 import { cardIdsInView, cardIdsToDraw, isSameIds } from './visible-cards.ts';
 
 // 镜头停下多久才记进画布模型、报给运行时：照 OpenCove 判定「视口交互停稳」的 220 毫秒（设计第 4 节第 19 条）
-const CAMERA_SETTLE_MS = 220;
+export const CAMERA_SETTLE_MS = 220;
 // 停下多久去掉 will-change，让浏览器按新的大小重新画字、不发糊（设计第 3.4 节）
 const RASTER_SETTLE_MS = 180;
 

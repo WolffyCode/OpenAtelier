@@ -65,7 +65,7 @@ test.describe('存下来、读回来', () => {
     await expect.poll(async () => (await storage.dump()).meta).toMatchObject({ editorEpoch: 2 });
   });
 
-  test('刷新后一切照旧：图标栏的顺序、名字、图标和当前画布，三种状态的卡、空白页签和滚动位置，便签的文字、计数器的数字', async ({
+  test('刷新后一切照旧：图标栏的顺序、名字、图标和当前画布，卡的位置和叠放、空白页签和镜头，便签的文字、计数器的数字', async ({
     page,
   }) => {
     const storage = new StoragePage(page);
