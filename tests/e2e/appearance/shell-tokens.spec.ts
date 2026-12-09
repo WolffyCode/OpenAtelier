@@ -31,9 +31,25 @@ test.afterEach(async () => {
   await host.stop();
 });
 
+// 链接页签点开链接以后，东西开进的那张卡
+async function openedCardOf(workbench: WorkbenchPage, linksTabId: string): Promise<string> {
+  const targetOf = async (): Promise<string | null> => {
+    const features = await workbench.jumpFeatures();
+    const opened = features.find((each) => each.tabId === linksTabId && each.targetCardId !== null);
+    return opened?.targetCardId ?? null;
+  };
+  await expect.poll(targetOf).not.toBeNull();
+  const target = await targetOf();
+  if (target === null) {
+    throw new Error('点开的链接没有开进哪张卡');
+  }
+  return target;
+}
+
 /**
  * 摆好要查的样子，每摆好一个调一次 `inspect`：画布上一张链接卡、一张便签、一张计数器，点开一个链接出连线；
- * 空白页签的宫格；页签的右键菜单（键盘高亮一项）；联动面板；停在联动按钮上的连线；设置页的「通用」「快捷键」和搜索。
+ * 空白页签的宫格；页签的右键菜单（键盘高亮一项）；链接卡和被它打开的那张卡（底部「开到这张卡的」）的联动面板；
+ * 停在联动按钮上的连线；设置页的「通用」「快捷键」和搜索。
  */
 async function visitScenes(page: Page, inspect: (scene: string) => Promise<void>): Promise<void> {
   const workbench = new WorkbenchPage(page);
@@ -61,6 +77,11 @@ async function visitScenes(page: Page, inspect: (scene: string) => Promise<void>
   await workbench.cardButton(links.cardId, LINKS_BUTTON).click(WITHOUT_SCROLLING);
   await expect(page.getByRole('dialog', { name: LINKS_BUTTON })).toBeVisible();
   await inspect('联动面板');
+  await page.keyboard.press('Escape');
+  const opened = await openedCardOf(workbench, links.tabId);
+  await workbench.cardButton(opened, LINKS_BUTTON).click(WITHOUT_SCROLLING);
+  await expect(page.getByRole('dialog', { name: LINKS_BUTTON })).toBeVisible();
+  await inspect('被打开那张卡的联动面板');
   await page.keyboard.press('Escape');
   await workbench.cardButton(links.cardId, LINKS_BUTTON).hover(WITHOUT_SCROLLING);
   await inspect('连线');
