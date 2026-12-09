@@ -3,7 +3,12 @@ import { readOr } from './component-callback.ts';
 
 /** 页签条上显示的东西。 */
 export interface TabDisplay {
+  /** 显示的名字：用户起的别名，没有就是 {@link TabDisplay.originalTitle}。 */
   readonly title: DisplayText;
+  /** 不看别名的名字：组件给的标题，给不出来时是 `fallback` 的（需求 0151）。 */
+  readonly originalTitle: DisplayText;
+  /** 用户给这个页签起的名字；没改过名是 `null`。 */
+  readonly alias: string | null;
   readonly icon: string;
   readonly isDirty: boolean;
 }
@@ -17,24 +22,36 @@ export interface DescribeTabInput {
   readonly fallback: { readonly title: DisplayText; readonly icon: string };
   /** 组件的回调出错时报告给谁（一般是记日志）。 */
   readonly onError: (callbackName: string, error: unknown) => void;
+  /** 用户给这个页签起的名字（需求 0151）；没改过名不给。 */
+  readonly alias?: string | undefined;
 }
 
 /**
- * 算出页签条上显示的标题、图标、未保存标记。组件的回调出错只影响这一项：
- * 标题、图标用 `fallback` 顶上；「有没有未保存的改动」算不出来就当作有，关闭时照样确认。
+ * 算出页签条上显示的标题、图标、未保存标记。显示的名字别名优先，其次组件给的标题，再其次 `fallback`（需求 0151）。
+ * 组件的回调出错只影响这一项：标题、图标用 `fallback` 顶上；「有没有未保存的改动」算不出来就当作有，关闭时照样确认。
  */
 export function describeTab(input: DescribeTabInput): TabDisplay {
   const { component, state, fallback, onError } = input;
+  const alias = input.alias ?? null;
   if (component === undefined) {
-    return { ...fallback, isDirty: false };
+    return {
+      title: alias ?? fallback.title,
+      originalTitle: fallback.title,
+      alias,
+      icon: fallback.icon,
+      isDirty: false,
+    };
   }
   const { tab } = component;
+  const originalTitle = readOr(
+    () => tab.title(state),
+    fallback.title,
+    (error) => onError('tab.title', error),
+  );
   return {
-    title: readOr(
-      () => tab.title(state),
-      fallback.title,
-      (error) => onError('tab.title', error),
-    ),
+    title: alias ?? originalTitle,
+    originalTitle,
+    alias,
     icon: readOr(
       () => tab.icon(state),
       fallback.icon,
