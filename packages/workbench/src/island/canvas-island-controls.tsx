@@ -103,7 +103,7 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
           type={BUTTON_TYPE}
           className={joinClassNames(styles.item, styles.stacked)}
           aria-label={stackedText}
-          title={text.unstackHint}
+          title={formatMessage(text.stackedUnstackTitle, { n: stacked })}
           data-stacked-count
           onClick={() => arrange('unstack')}
         >

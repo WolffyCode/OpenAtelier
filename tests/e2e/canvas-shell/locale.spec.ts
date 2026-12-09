@@ -54,7 +54,12 @@ test.describe('英文环境', () => {
     const point = await workbench.screenPointOf({ x: 120, y: 120 });
     await workbench.mouse.click(point.x, point.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: 'Add card' });
-    await expect(menu.getByRole('menuitem')).toHaveText(['Add card']);
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Add card',
+      'Unstack cards',
+      'Arrange in a row',
+      'Arrange in a grid',
+    ]);
     await menu.getByRole('menuitem', { name: 'Add card' }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await workbench.canvas()).cards.length).toBe(1);
     const [note] = (await workbench.canvas()).cards;

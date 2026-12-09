@@ -85,7 +85,8 @@ describe('一键整理（需求 0194）', () => {
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    stackedButton.element().click();
+    // 假了 setTimeout 时 userEvent 等不了：直接在按钮上发一次点击
+    stackedButton.element().dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await waitFrames(() => undoButton.elements().length === 1);
     vi.advanceTimersByTime(5900);
     await waitFrames(() => true);
