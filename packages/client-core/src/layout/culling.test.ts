@@ -60,7 +60,7 @@ describe('挂哪些卡（需求 0193）', () => {
   test('镜头带进来的卡先排队，每帧挂一张，按先后挂', () => {
     const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second, third], {
       now: 0,
-      shouldMountAll: false,
+      mountNow: new Set(),
     });
     expect([...settled.shown]).toEqual([]);
     expect(settled.waiting).toEqual([first, second, third]);
@@ -71,24 +71,24 @@ describe('挂哪些卡（需求 0193）', () => {
     expect(twice.waiting).toEqual([third]);
   });
 
-  test('第一次画、卡片本身变了：一次全挂上，不排队', () => {
-    const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second], {
+  test('要马上挂的（第一次画时是全部，卡片变了时是新来的和一直要画的）不排队，别的照旧排队', () => {
+    const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second, third], {
       now: 0,
-      shouldMountAll: true,
+      mountNow: new Set([second]),
     });
-    expect([...settled.shown]).toEqual([first, second]);
-    expect(settled.waiting).toEqual([]);
+    expect([...settled.shown]).toEqual([second]);
+    expect(settled.waiting).toEqual([first, third]);
   });
 
   test('离开的卡藏起来、记下开始藏的时刻；再结算时照旧记着原来的时刻', () => {
     const shown = settleDrawnCards(NO_DRAWN_CARDS, [first, second], {
       now: 0,
-      shouldMountAll: true,
+      mountNow: new Set([first, second]),
     });
-    const left = settleDrawnCards(shown, [first], { now: 1000, shouldMountAll: false });
+    const left = settleDrawnCards(shown, [first], { now: 1000, mountNow: new Set() });
     expect([...left.shown]).toEqual([first]);
     expect([...left.parked]).toEqual([[second, 1000]]);
-    const later = settleDrawnCards(left, [], { now: 5000, shouldMountAll: false });
+    const later = settleDrawnCards(left, [], { now: 5000, mountNow: new Set() });
     expect([...later.parked]).toEqual([
       [second, 1000],
       [first, 5000],
@@ -96,9 +96,12 @@ describe('挂哪些卡（需求 0193）', () => {
   });
 
   test('藏着的卡回到眼前：马上画，不排队（实例还在，不花挂载的工夫）', () => {
-    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], { now: 0, shouldMountAll: true });
-    const left = settleDrawnCards(shown, [], { now: 1000, shouldMountAll: false });
-    const back = settleDrawnCards(left, [first], { now: 2000, shouldMountAll: false });
+    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], {
+      now: 0,
+      mountNow: new Set([first, second]),
+    });
+    const left = settleDrawnCards(shown, [], { now: 1000, mountNow: new Set() });
+    const back = settleDrawnCards(left, [first], { now: 2000, mountNow: new Set() });
     expect([...back.shown]).toEqual([first]);
     expect(back.parked.size).toBe(0);
     expect(back.waiting).toEqual([]);
@@ -107,25 +110,31 @@ describe('挂哪些卡（需求 0193）', () => {
   test('排着队的卡又离开了：不挂、也不藏', () => {
     const settled = settleDrawnCards(NO_DRAWN_CARDS, [first, second], {
       now: 0,
-      shouldMountAll: false,
+      mountNow: new Set(),
     });
-    const moved = settleDrawnCards(settled, [first], { now: 100, shouldMountAll: false });
+    const moved = settleDrawnCards(settled, [first], { now: 100, mountNow: new Set() });
     expect(moved.waiting).toEqual([first]);
     expect(moved.parked.size).toBe(0);
   });
 
   test('藏够 30 秒才卸：差一毫秒还留着；没有藏着的就没有下一次卸的时刻', () => {
-    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], { now: 0, shouldMountAll: true });
+    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], {
+      now: 0,
+      mountNow: new Set([first, second]),
+    });
     expect(nextUnmountAt(shown)).toBeUndefined();
-    const left = settleDrawnCards(shown, [], { now: 1000, shouldMountAll: false });
+    const left = settleDrawnCards(shown, [], { now: 1000, mountNow: new Set() });
     expect(nextUnmountAt(left)).toBe(1000 + PARK_MS);
     expect(unmountLongParked(left, 1000 + PARK_MS - 1)).toBe(left);
     expect(unmountLongParked(left, 1000 + PARK_MS).parked.size).toBe(0);
   });
 
   test('没变就原样返回同一个对象：外壳不重画', () => {
-    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], { now: 0, shouldMountAll: true });
-    expect(settleDrawnCards(shown, [first], { now: 9000, shouldMountAll: false })).toBe(shown);
+    const shown = settleDrawnCards(NO_DRAWN_CARDS, [first], {
+      now: 0,
+      mountNow: new Set([first, second]),
+    });
+    expect(settleDrawnCards(shown, [first], { now: 9000, mountNow: new Set() })).toBe(shown);
     expect(mountNextWaiting(shown)).toBe(shown);
   });
 });
