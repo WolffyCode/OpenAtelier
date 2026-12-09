@@ -62,7 +62,7 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
 
 重的测试一台机器同一时间只跑一套：门禁（`pnpm check`、`check:quick`、`check:merge`、`check:all`、`check:after-merge`）整趟（静态检查和测试，需求 0156）、整套单测（`pnpm test`、`pnpm test:coverage`）、`pnpm test:e2e`、`pnpm test:perf`、`pnpm check:engine` 开跑前先拿机器级的锁（`scripts/lib/machine-lock.ts`）。锁文件是系统临时目录里的 `openatelier-heavy-tests.lock`，所有 worktree 共用。**按先来后到排队（需求 0099）**：等锁的先在锁旁边的队列目录（`openatelier-heavy-tests.lock.queue/`）里领一个号，只有排在最前面的去拿锁，后来的不会插队；排队时打印「排队中：前面还有几个；锁在哪个目录手里、从几点起在跑什么」。拿着锁或者领了号的进程意外退出（包括等的时候被 Ctrl+C），后面的人发现那个进程不在了就把锁接过来、把号清掉。门禁里套着跑的命令（已经拿着机器锁）不会自己等自己。**只跑一部分的走轻锁**：`pnpm test`、`pnpm test:unit`、`pnpm test:e2e` 这类命令参数里带了仓库里的文件或目录（`--config` 的值不算）时，拿 `openatelier-light-tests.lock` 这把轻锁，不等机器锁上的门槛、也不挡它；轻锁同样按先来后到、一次一个。开发时 `pnpm test:watch`、`pnpm exec vitest run <路径>` 不拿锁。
 
-**并发上限（需求 0156）。** 单测最多同时跑 4 个文件（`vitest.config.ts` 的 `maxWorkers`），端到端最多 3 个 worker（`playwright.config.ts` 的 `workers`），写在配置里，任何跑法都照这个来。不用默认值（单测是核数减一、端到端是核数一半）：机器锁只排得住门禁和整套测试，轻锁上只跑一部分的、开发时不拿锁的、别的工作区的任务都会同时在跑；每个端到端 worker 还要起一个 host 和一个浏览器，默认值叠上这些能把 10 核机器的负载推到 40～55，用例一片超时。用例照样要做到机器再忙也不挂（见下面「测试纪律」），上限是为了不把整机打满，不是为了让用例过。
+**并发上限（需求 0156）。** 单测最多同时跑 4 个文件（`vitest.config.ts` 的 `maxWorkers`；它是每个池子各算各的，所以 Node 项目用 `sequence.groupOrder` 排在两个浏览器项目后面跑，不然两边同时跑就是 8 个），端到端最多 3 个 worker（`playwright.config.ts` 的 `workers`），写在配置里，任何跑法都照这个来。不用默认值（单测是核数减一、端到端是核数一半）：机器锁只排得住门禁和整套测试，轻锁上只跑一部分的、开发时不拿锁的、别的工作区的任务都会同时在跑；每个端到端 worker 还要起一个 host 和一个浏览器，默认值叠上这些能把 10 核机器的负载推到 40～55，用例一片超时。用例照样要做到机器再忙也不挂（见下面「测试纪律」），上限是为了不把整机打满，不是为了让用例过。
 
 **开发时怎么跑。** 只跑改到的测试：单测 `pnpm exec vitest run <文件…>`，端到端 `pnpm test:e2e --project=chromium <文件或目录…>`。端到端一律经 `pnpm test:e2e`，它按上面的规矩拿锁排队、只给「页面整段没收到鼠标输入」重跑；直接调 `playwright test` 不排队，会跟门槛抢机器。整套和门禁留到交给攒批之前跑 `pnpm check:quick`。
 

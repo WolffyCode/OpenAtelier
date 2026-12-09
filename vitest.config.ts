@@ -61,8 +61,11 @@ const NODE_TEST_FILES = [
 const NODE_TEST_TIMEOUT_MS = 30_000;
 
 // 单测最多同时跑几个文件（需求 0156）。默认是核数减一（10 核机器上 9 个），实测整套平均只用到 5 核出头，几套叠在一起时
-// 能把整机负载推到 40～55；写在这里，pnpm test、门禁里的、直接 vitest run 的都照这个来
+// 能把整机负载推到 40～55；写在这里，pnpm test、门禁里的、直接 vitest run 的都照这个来。这个数是每个池子各自的上限
+// （两个浏览器项目共用一个池子，Node 项目另一个），所以 Node 项目排在浏览器项目后面跑，同时最多还是这么多
 const MAX_UNIT_TEST_WORKERS = 4;
+// 浏览器项目在第 0 组，Node 项目排在它们后面
+const NODE_GROUP_ORDER = 1;
 
 const CORE_PACKAGE_LINE_COVERAGE = 90;
 const DEFAULT_LINE_COVERAGE = 70;
@@ -105,6 +108,8 @@ export default defineConfig({
           name: 'node',
           include: NODE_TEST_FILES,
           environment: 'node',
+          // Node 的进程池和浏览器的各按 maxWorkers 算，同一组里一起跑就是两倍；排到浏览器那组跑完以后
+          sequence: { groupOrder: NODE_GROUP_ORDER },
           testTimeout: NODE_TEST_TIMEOUT_MS,
           hookTimeout: NODE_TEST_TIMEOUT_MS,
         },
