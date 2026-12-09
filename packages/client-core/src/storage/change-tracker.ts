@@ -92,7 +92,7 @@ export class ChangeTracker {
   private readonly trackedTabs = new Map<TabId, TrackedTab>();
   private readonly dirtyCanvases = new Set<CanvasId>();
   private readonly pendingTabDeletes = new Set<TabId>();
-  // 删画布不弹确认、改成能撤销（需求 0196）：存储里马上删掉，内存里留一份；这次打开里一直留着，重新读存储时丢掉
+  // 删画布不弹确认、改成能撤销（需求 0196）：存储里马上删掉，内存里留一份；撤销期过了界面让它丢掉，重新读存储时也丢掉
   private readonly deletedCanvases = new Map<CanvasId, DeletedCanvas>();
   private readonly frameWaiters: (() => void)[] = [];
   private cancelFrame: (() => void) | undefined;
@@ -124,6 +124,16 @@ export class ChangeTracker {
   /** 一张画布的布局：打开画布时当作画布模型的参数；没有记录的画布是空的。 */
   layoutOf(canvasId: CanvasId): CanvasLayout {
     return this.layouts.get(canvasId) ?? EMPTY_CANVAS_LAYOUT;
+  }
+
+  /** 这张画布刚删掉、内存里还留着它的那一份，能撤销。别的页面接管编辑、重新读过存储以后就没了。 */
+  hasDeletedCanvas(canvasId: CanvasId): boolean {
+    return this.deletedCanvases.has(canvasId);
+  }
+
+  /** 不再撤销这张画布：丢掉内存里留的那一份（对话这类页签内容大，撤销期一过就不白占着）。 */
+  releaseDeletedCanvas(canvasId: CanvasId): void {
+    this.deletedCanvases.delete(canvasId);
   }
 
   /** 一个页签存下来的原始内容；没有时是 `undefined`。 */

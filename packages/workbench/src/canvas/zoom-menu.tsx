@@ -106,7 +106,7 @@ export function ZoomMenuButton(props: { readonly className: string }): ReactNode
       bar === null
         ? {}
         : {
-            place: placeFromIsland({ current: bar }, { current: button }, edge),
+            place: placeFromIsland(bar, button, edge),
             growFromEdge: edge,
           };
     openMenu({

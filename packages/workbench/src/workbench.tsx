@@ -13,7 +13,7 @@ import { ActiveCanvas } from './canvas/active-canvas.tsx';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { Island } from './island/island.tsx';
 import { readMinimapShown } from './canvas/minimap-prefs.ts';
-import { islandBandInsets, type IslandInsets } from './island/island-geometry.ts';
+import { islandBandInsets } from './island/island-geometry.ts';
 import { readIslandPlacement } from './island/island-prefs.ts';
 import { IslandSlotContext } from './island/island-slot.ts';
 import { OpenFeedback } from './links/open-feedback.tsx';
@@ -52,8 +52,6 @@ function ShownPage(): ReactNode {
   return <ActiveCanvas areaClassName={styles.canvasArea} />;
 }
 
-const NO_INSETS: IslandInsets = { top: 0, right: 0, bottom: 0, left: 0 };
-
 /**
  * 设置页让开浮岛那一条（跟放大的卡一样，浮岛在设置之上）：浮岛停在哪条边，设置页那一边就空出那一条，
  * 里面的按钮不会被浮岛压住点不到；收成圆点时不让。有红绿灯时顶上还让开红绿灯那一条（需求 0197）。让多少由 `islandBandInsets` 定，经 CSS 变量交给样式。
@@ -62,7 +60,7 @@ function SettingsBesideIsland(): ReactNode {
   const edge = useUi((state) => state.islandPlacement.edge);
   const isCollapsed = useUi((state) => state.isIslandCollapsed);
   const bandTop = useTrafficBandTop();
-  const insets = clearOfTrafficBand(isCollapsed ? NO_INSETS : islandBandInsets(edge), bandTop);
+  const insets = clearOfTrafficBand(islandBandInsets(edge, isCollapsed), bandTop);
   const bandVariables: Record<string, string> = {
     '--island-band-top': `${String(insets.top)}px`,
     '--island-band-right': `${String(insets.right)}px`,
