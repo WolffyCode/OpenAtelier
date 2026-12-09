@@ -8,6 +8,7 @@ import {
 } from '@openatelier/client-core';
 import type { CanvasId } from '@openatelier/sdk';
 import { createContext, useContext, type RefObject } from 'react';
+import type { MaximizedBox } from '../card/maximize-motion.ts';
 import type { AreaBox } from '../links/link-geometry.ts';
 import type { CameraStore } from './camera-store.ts';
 
@@ -22,6 +23,8 @@ export interface CanvasEnvironment {
   /** 画布区：屏幕坐标的原点，世界层装在它里面。 */
   readonly areaRef: RefObject<HTMLDivElement | null>;
   readonly camera: CameraStore;
+  /** 放大的卡铺满的那一块：画布区让开浮岛那一条以后剩下的（需求 0195）。 */
+  readonly maximizedBox: MaximizedBox;
 }
 
 /** 当前画布的环境。 */

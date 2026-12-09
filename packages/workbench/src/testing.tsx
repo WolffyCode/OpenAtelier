@@ -138,13 +138,12 @@ export const FRAME = {
   /** 画布区离窗口右边。 */
   rightGap: 6,
   titlebarHeight: 40,
-  statusHeight: 30,
 } as const;
 
-// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝是画布区，再加上四周的顶栏、窄条、状态栏和右边的间距
+// 窗口按格子倒推：一屏的列和行加上画布区四周各半个缝是画布区，再加上顶栏、窄条和右边的间距（画布底下没有状态栏了，需求 0195）
 const WORKBENCH_VIEWPORT = {
   width: FRAME.railWidth + VISIBLE_COLS * TEST_GRID.colPx + CARD_GAP + FRAME.rightGap,
-  height: FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + CARD_GAP + FRAME.statusHeight,
+  height: FRAME.titlebarHeight + GRID_ROWS * TEST_GRID.rowPx + CARD_GAP,
 };
 
 /** 起一个装好测试便签的运行时。 */

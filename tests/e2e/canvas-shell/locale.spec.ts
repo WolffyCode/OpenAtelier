@@ -105,15 +105,15 @@ test.describe('英文环境', () => {
     await expect(card).toHaveCount(0);
   });
 
-  test('英文环境的状态栏也用英文：缩放比例、几张卡、几张叠着', async ({ page }) => {
+  test('英文环境的浮岛也用英文：几张卡、缩放比例、几张叠着（需求 0195）', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await workbench.placeCard(CARDS.counter, { x: 40, y: 40, w: 300, h: 200 });
     await workbench.placeCard(CARDS.note, { x: 200, y: 120, w: 300, h: 200 });
-    const statusBar = page.getByRole('contentinfo', { name: 'Status bar' });
-    await expect(statusBar).toContainText('Zoom 100%');
-    await expect(statusBar).toContainText('Cards: 2');
-    await expect(statusBar).toContainText('2 stacked');
+    const island = page.getByRole('toolbar', { name: 'Island' });
+    await expect(island.locator('[data-zoom-level]')).toHaveAttribute('title', 'Zoom');
+    await expect(island.getByTitle('Cards: 2')).toHaveText('2');
+    await expect(island.getByTitle('2 stacked')).toHaveText('2stacked');
   });
 });
 

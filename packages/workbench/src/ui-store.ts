@@ -3,6 +3,7 @@ import type { PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { DEFAULT_ISLAND_PLACEMENT, type IslandPlacement } from './island/island-geometry.ts';
 
 /** 菜单里的一行：公共弹出菜单的一项，加上选了它做什么（需求 0075）。 */
 export type MenuEntry =
@@ -57,6 +58,13 @@ export interface UiState {
   readonly isSettingsSearchExpected: boolean;
   /** 正在原地改名的页签（需求 0151）：页签条上它的名字换成输入框；没有在改的是 `null`。 */
   readonly renamingTabId: TabId | null;
+  /**
+   * 浮岛停在哪（需求 0195）：贴着哪条边、沿着边走到了哪。小地图、从浮岛弹出的菜单和面板按它决定往哪边长；
+   * 放大的卡按它让开浮岛那一条。只在松手贴好时变，拖动中不变。
+   */
+  readonly islandPlacement: IslandPlacement;
+  /** ⌘\ 把浮岛收成了一个圆点（需求 0195）：这时小地图、边缘提示都藏起来。不存，重开都在。 */
+  readonly isIslandCollapsed: boolean;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -70,12 +78,19 @@ export interface UiState {
   readonly forgetSettingsSearch: () => void;
   readonly startRenaming: (tabId: TabId) => void;
   readonly stopRenaming: () => void;
+  readonly placeIsland: (placement: IslandPlacement) => void;
+  readonly toggleIslandCollapsed: () => void;
+}
+
+/** {@link createUiStore} 的起始值：这台电脑上记着的那些，由工作台读好交进来。 */
+interface UiStoreSeed {
+  readonly islandPlacement?: IslandPlacement | undefined;
 }
 
 const TOAST_MS = 2400;
 
-/** 建一份界面临时状态；每个工作台一份，测试之间互不影响。 */
-export function createUiStore(): StoreApi<UiState> {
+/** 建一份界面临时状态；每个工作台一份，测试之间互不影响。`seed` 是这台电脑上记着的起始值。 */
+export function createUiStore(seed: UiStoreSeed = {}): StoreApi<UiState> {
   let nextToastId = 0;
   return createStore<UiState>()((set) => ({
     menu: null,
@@ -100,6 +115,11 @@ export function createUiStore(): StoreApi<UiState> {
     renamingTabId: null,
     startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
     stopRenaming: () => set({ renamingTabId: null }),
+    islandPlacement: seed.islandPlacement ?? DEFAULT_ISLAND_PLACEMENT,
+    isIslandCollapsed: false,
+    placeIsland: (islandPlacement) => set({ islandPlacement }),
+    toggleIslandCollapsed: () =>
+      set((state) => ({ isIslandCollapsed: !state.isIslandCollapsed, menu: null })),
     expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
     forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
     hintCanvas: (canvasId) =>
