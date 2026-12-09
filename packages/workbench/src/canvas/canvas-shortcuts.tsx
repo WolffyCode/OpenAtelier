@@ -26,7 +26,7 @@ import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
-import { frameCards, revealCard } from './reveal-card.ts';
+import { frameCards, revealCard, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
 
 // 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
@@ -189,11 +189,7 @@ const SHORTCUT_ACTIONS: Readonly<
   zoomIn: (context) => zoomAroundCenter(context.environment, 'zoomIn'),
   zoomOut: (context) => zoomAroundCenter(context.environment, 'zoomOut'),
   zoomReset: (context) => zoomAroundCenter(context.environment, 'zoomReset'),
-  showAllCards: (context) =>
-    frameCards(
-      context.environment,
-      context.environment.canvas.getState().cards.map((card) => card.rect),
-    ),
+  showAllCards: (context) => showAllCards(context.environment),
   frameCard: (context, focused) => {
     if (focused !== undefined) {
       frameCards(context.environment, [focused.rect]);

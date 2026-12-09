@@ -30,3 +30,11 @@ export function frameCards(environment: CanvasEnvironment, rects: readonly World
   }
   flyCamera(camera, to, { area: areaRef.current, size: areaSize });
 }
+
+/** 看全部（⇧⌘1、缩放菜单，需求 0191）：镜头飞到把画布上所有卡都框进眼前。 */
+export function showAllCards(environment: CanvasEnvironment): void {
+  frameCards(
+    environment,
+    environment.canvas.getState().cards.map((card) => card.rect),
+  );
+}

@@ -5,8 +5,9 @@ import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObjec
 import { messages } from '../messages.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useUi, type MenuEntry } from '../ui-store.ts';
-import { useCanvasEnvironment } from './canvas-environment.ts';
+import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './canvas.module.css';
+import { frameCards, showAllCards } from './reveal-card.ts';
 import { zoomAroundCenter } from './zoom-levels.ts';
 
 const PLAIN_BUTTON = 'button';
@@ -35,39 +36,56 @@ function useZoomPercentText(template: string): RefObject<HTMLButtonElement | nul
   return buttonRef;
 }
 
-/** 菜单的三行：放大、缩小、缩放到 100%，右边写快捷键（用户改过的照改过的写）。 */
-function useZoomEntries(): (run: (command: ZoomCommand) => void) => MenuEntry[] {
+/**
+ * 菜单的五行（设计第 3.6 节）：看全部、对准当前卡、缩放到 100%、放大、缩小，右边写快捷键（用户改过的照改过的写）。
+ * 没有选中的卡时「对准当前卡」点不了。
+ */
+function useZoomEntries(): (environment: CanvasEnvironment) => MenuEntry[] {
   const text = useText(messages);
+  const focusedCardId = useUi((state) => state.focusedCardId);
+  const showAllKey = useShellShortcutLabel('showAllCards');
+  const frameCardKey = useShellShortcutLabel('frameCard');
   const zoomInKey = useShellShortcutLabel('zoomIn');
   const zoomOutKey = useShellShortcutLabel('zoomOut');
   const zoomResetKey = useShellShortcutLabel('zoomReset');
-  return (run) => [
-    {
-      kind: 'item',
-      id: 'zoomReset',
-      label: text.zoomReset,
-      shortcutLabel: zoomResetKey,
-      onSelect: () => run('zoomReset'),
-    },
-    {
-      kind: 'item',
-      id: 'zoomIn',
-      label: text.zoomIn,
-      shortcutLabel: zoomInKey,
-      onSelect: () => run('zoomIn'),
-    },
-    {
-      kind: 'item',
-      id: 'zoomOut',
-      label: text.zoomOut,
-      shortcutLabel: zoomOutKey,
-      onSelect: () => run('zoomOut'),
-    },
-  ];
+  return (environment) => {
+    const focused = environment.canvas.getState().cards.find((card) => card.id === focusedCardId);
+    const zoomEntry = (id: ZoomCommand, label: string, shortcutLabel: string | undefined) => ({
+      kind: 'item' as const,
+      id,
+      label,
+      shortcutLabel,
+      onSelect: () => zoomAroundCenter(environment, id),
+    });
+    return [
+      {
+        kind: 'item',
+        id: 'showAllCards',
+        label: text.showAllCards,
+        shortcutLabel: showAllKey,
+        onSelect: () => showAllCards(environment),
+      },
+      {
+        kind: 'item',
+        id: 'frameCard',
+        label: text.frameCard,
+        shortcutLabel: frameCardKey,
+        isDisabled: focused === undefined,
+        onSelect: () => {
+          if (focused !== undefined) {
+            frameCards(environment, [focused.rect]);
+          }
+        },
+      },
+      zoomEntry('zoomReset', text.zoomReset, zoomResetKey),
+      zoomEntry('zoomIn', text.zoomIn, zoomInKey),
+      zoomEntry('zoomOut', text.zoomOut, zoomOutKey),
+    ];
+  };
 }
 
 /**
- * 缩放比例和缩放菜单（需求 0189）：按钮上写此刻的缩放比例，点开是缩放菜单（缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
+ * 缩放比例和缩放菜单（需求 0189、0191）：按钮上写此刻的缩放比例，点开是缩放菜单（看全部 ⇧⌘1、对准当前卡 ⇧⌘2、缩放到 100% ⌘0、放大 ⌘=、缩小 ⌘-）。
  * 只接画布的环境，放在状态栏还是浮岛都一样用。
  */
 export function ZoomMenuButton(): ReactNode {
@@ -81,7 +99,7 @@ export function ZoomMenuButton(): ReactNode {
     openMenu({
       anchor: { x: bounds.left, y: bounds.top },
       label: text.zoomMenu,
-      entries: entriesOf((command) => zoomAroundCenter(environment, command)),
+      entries: entriesOf(environment),
     });
   };
   return (
