@@ -1,4 +1,5 @@
-import { ZOOM_MAX, ZOOM_MIN } from '@openatelier/client-core';
+import { zoomCameraAt, ZOOM_MAX, ZOOM_MIN } from '@openatelier/client-core';
+import type { CanvasEnvironment } from './canvas-environment.ts';
 
 /**
  * 缩放的三档（需求 0189，设计第 3.4 节）：
@@ -50,4 +51,31 @@ export function nextZoomStep(zoom: number, direction: 1 | -1): number {
     return ZOOM_STEPS.find((step) => step > zoom + EPSILON) ?? ZOOM_MAX;
   }
   return ZOOM_STEPS.findLast((step) => step < zoom - EPSILON) ?? ZOOM_MIN;
+}
+
+const ACTUAL_SIZE = 1;
+const HALF = 2;
+
+/** 缩放菜单和 ⌘= ⌘- ⌘0 的三条：各把此刻的缩放比例换成多少。 */
+export const ZOOM_COMMANDS = {
+  zoomIn: (zoom: number) => nextZoomStep(zoom, 1),
+  zoomOut: (zoom: number) => nextZoomStep(zoom, -1),
+  zoomReset: () => ACTUAL_SIZE,
+} as const;
+
+/** 缩放菜单和快捷键的一条：名字就是外壳快捷键的名字。 */
+export type ZoomCommand = keyof typeof ZOOM_COMMANDS;
+
+/**
+ * 以画布区正中为中心缩放（需求 0189）。一下就到，不飞：连按几下要一档一档地跳，飞到半路再按会从半路那个比例算下一档。
+ * 放大着一张卡时不缩放（设计第 3.6 节）。
+ */
+export function zoomAroundCenter(environment: CanvasEnvironment, command: ZoomCommand): void {
+  const { canvas, camera, areaSize } = environment;
+  if (canvas.getState().maximizedCardId !== null) {
+    return;
+  }
+  const current = camera.get();
+  const center = { x: areaSize.width / HALF, y: areaSize.height / HALF };
+  camera.set(zoomCameraAt(current, center, ZOOM_COMMANDS[command](current.zoom)));
 }

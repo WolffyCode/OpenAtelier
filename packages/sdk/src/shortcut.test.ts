@@ -123,6 +123,10 @@ describe('一次按键对不对得上', () => {
   });
 });
 
+function isZoomIn(event: KeyPress): boolean {
+  return SHELL_SHORTCUTS.zoomIn.keys.some((key) => matchesShortcut(key, event));
+}
+
 describe('外壳的快捷键', () => {
   test('0025 那 7 组：全局的、作用在焦点卡上的各归一层', () => {
     expect(SHELL_SHORTCUTS.newCardRight).toMatchObject({ layer: 'global', keys: ['Meta+D'] });
@@ -137,6 +141,18 @@ describe('外壳的快捷键', () => {
   test('打开设置是 ⌘,，在设置里搜索是 ⌘F（需求 0048）', () => {
     expect(SHELL_SHORTCUTS.openSettings).toMatchObject({ layer: 'global', keys: ['Meta+,'] });
     expect(SHELL_SHORTCUTS.searchSettings).toMatchObject({ layer: 'global', keys: ['Meta+F'] });
+  });
+
+  test('画布缩放是 ⌘= ⌘- ⌘0，⌘+（按着 Shift 的 =）也算放大（需求 0189）', () => {
+    expect(isZoomIn(press('=', 'Equal', ['Meta']))).toBe(true);
+    expect(isZoomIn(press('+', 'Equal', ['Meta', 'Shift']))).toBe(true);
+    expect(matchesShortcut(SHELL_SHORTCUTS.zoomOut.keys[0], press('-', 'Minus', ['Meta']))).toBe(
+      true,
+    );
+    expect(matchesShortcut(SHELL_SHORTCUTS.zoomReset.keys[0], press('0', 'Digit0', ['Meta']))).toBe(
+      true,
+    );
+    expect(SHELL_SHORTCUTS.zoomReset.layer).toBe('global');
   });
 
   test('每条都有中英文的显示名，互不重名：快捷键清单里列的就是它（需求 0048）', () => {

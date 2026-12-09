@@ -17,6 +17,7 @@ import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import { revealCard } from './reveal-card.ts';
+import { zoomAroundCenter } from './zoom-levels.ts';
 
 // 全屏归窗口：Mac 客户端主进程在页面之前截下它，浏览器页面由 apps/web 处理（需求 0025）；设置的两条不归画布（需求 0048）
 type CanvasShortcut = Exclude<
@@ -160,6 +161,9 @@ const SHORTCUT_ACTIONS: Readonly<Record<CanvasShortcut, ShortcutAction>> = {
   previousCard: (context, focused) => focusNeighbor(context, focused, -1),
   newTab: addBlankTab,
   closeTab: closeActiveTab,
+  zoomIn: (context) => zoomAroundCenter(context.environment, 'zoomIn'),
+  zoomOut: (context) => zoomAroundCenter(context.environment, 'zoomOut'),
+  zoomReset: (context) => zoomAroundCenter(context.environment, 'zoomReset'),
 };
 
 /** 作用在画布上的外壳快捷键；设置盖着画布时它们截下、不做事。 */
@@ -171,6 +175,9 @@ export const CANVAS_SHORTCUTS: readonly CanvasShortcut[] = [
   'previousCard',
   'newTab',
   'closeTab',
+  'zoomIn',
+  'zoomOut',
+  'zoomReset',
 ];
 
 /** 外壳的一层：焦点卡那一层或者全局那一层的快捷键，作用在 `focused` 上。 */

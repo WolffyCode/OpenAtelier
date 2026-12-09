@@ -1,7 +1,6 @@
 import {
   cellSizeOf,
   rectsOverlap,
-  type Camera,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -54,10 +53,11 @@ import { createDragStore, DragStoreContext, useDrag } from './drag-store.ts';
 import { DragGhost, NewCardPreview } from './drop-preview.tsx';
 import { GridDots } from './grid-dots.tsx';
 import { useNewCardMenu } from './new-card-menu.ts';
+import { ZoomMenuButton } from './zoom-menu.tsx';
+import { useZoomTierStore } from './zoom-tier.ts';
 
 const REGION_ROLE = 'region';
 const ALERT_ROLE = 'alert';
-const PERCENT = 100;
 
 function layoutOf(card: CardState, state: CanvasState, environment: CanvasEnvironment): CardLayout {
   const isMaximized = state.maximizedCardId === card.id;
@@ -236,31 +236,6 @@ function CanvasArea(props: {
   );
 }
 
-/**
- * 状态栏里的缩放比例：缩放中每帧都在变，直接改字，不重画状态栏（需求 0186：平移、缩放不走 React）。
- */
-function ZoomLevel(props: { readonly camera: CameraStore; readonly template: string }): ReactNode {
-  const { camera, template } = props;
-  const levelRef = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const level = levelRef.current;
-    if (level === null) {
-      return undefined;
-    }
-    let shown = Number.NaN;
-    const paint = (current: Camera): void => {
-      const percent = Math.round(current.zoom * PERCENT);
-      if (percent !== shown) {
-        shown = percent;
-        level.textContent = formatMessage(template, { percent });
-      }
-    };
-    paint(camera.get());
-    return camera.subscribe(paint);
-  }, [camera, template]);
-  return <span ref={levelRef} data-zoom-level />;
-}
-
 /** 叠在别的卡上（或被别的卡叠着）的有几张。 */
 function stackedCountOf(cards: readonly CardState[]): number {
   return cards.filter((card) =>
@@ -268,18 +243,17 @@ function stackedCountOf(cards: readonly CardState[]): number {
   ).length;
 }
 
-/** 状态栏（需求 0012、0186）：缩放比例、一共几张卡、有叠着的时候几张叠着；靠右放，左边空着（需求 0024）。 */
+/** 状态栏（需求 0012、0186、0189）：缩放比例和缩放菜单、一共几张卡、有叠着的时候几张叠着；靠右放，左边空着（需求 0024）。 */
 function CanvasStatusBar(props: {
   readonly className: string | undefined;
   readonly state: CanvasState;
-  readonly camera: CameraStore;
 }): ReactNode {
   const { state } = props;
   const text = useText(messages);
   const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
-      <ZoomLevel camera={props.camera} template={text.zoomLevel} />
+      <ZoomMenuButton />
       <span>{formatMessage(text.cardCount, { n: state.cards.length })}</span>
       {stacked > 0 ? (
         <span data-stacked-count>{formatMessage(text.stackedCount, { n: stacked })}</span>
@@ -296,9 +270,10 @@ function useCanvasEnvironmentValue(
   const areaSize = useElementSize(areaRef);
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
+  const zoomTier = useZoomTierStore(camera, areaRef);
   return useMemo(
-    () => ({ canvasId, canvas, areaSize, cell: cellSizeOf(areaSize), areaRef, camera }),
-    [canvasId, canvas, areaSize, areaRef, camera],
+    () => ({ canvasId, canvas, areaSize, cell: cellSizeOf(areaSize), areaRef, camera, zoomTier }),
+    [canvasId, canvas, areaSize, areaRef, camera, zoomTier],
   );
 }
 
@@ -330,11 +305,7 @@ export function CanvasView(props: {
       <DragStoreContext value={dragStore}>
         <LinkStoreContext value={linkStore}>
           <CanvasArea className={props.areaClassName} state={state} />
-          <CanvasStatusBar
-            className={props.statusClassName}
-            state={state}
-            camera={environment.camera}
-          />
+          <CanvasStatusBar className={props.statusClassName} state={state} />
         </LinkStoreContext>
       </DragStoreContext>
     </CanvasEnvironmentContext>

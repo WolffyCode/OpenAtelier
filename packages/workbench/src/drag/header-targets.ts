@@ -11,6 +11,8 @@ import { cardElementIn } from './card-element.ts';
 const HEADER_SELECTOR = '[data-card-header]';
 const TAB_SELECTOR = '[data-tab-id], [data-sole-tab-id]';
 const HALF = 2;
+// 缩小以后标题栏在屏幕上只剩几像素：瞄合并目标的那一条在屏幕上至少这么高（设计第 7.1 节，需求 0189）
+const MIN_HEADER_BAND_PX = 22;
 
 /** 一张卡的标题栏在世界里占哪一条，页签条上每个页签的中线（世界横坐标，从左到右）。 */
 export interface HeaderTarget {
@@ -27,7 +29,8 @@ function isInside(point: WorldPoint, rect: WorldRect): boolean {
 
 /**
  * 开拖时把画着的卡的标题栏和页签量好（需求 0186：拖动中不读布局）。量的是屏幕位置，换成世界坐标存下来，
- * 拖动中滚轮平移了画布也照样对得上。没画出来的卡（在视口外很远）没有标题栏可瞄，不算。
+ * 拖动中滚轮平移了画布也照样对得上。没画出来的卡（在视口外很远）没有标题栏可瞄，不算。缩小了的卡（含摘要面，
+ * 标题栏藏着但还占着那一条）按屏幕上至少 22 像素高瞄（需求 0189）。
  */
 export function measureHeaderTargets(
   environment: CanvasEnvironment,
@@ -35,12 +38,14 @@ export function measureHeaderTargets(
 ): HeaderTarget[] {
   const root = environment.areaRef.current;
   const origin = areaOriginOf(environment);
+  const minBandHeight = MIN_HEADER_BAND_PX / environment.camera.get().zoom;
   return cards.flatMap((card) => {
     const header = cardElementIn(root, card.id)?.querySelector<HTMLElement>(HEADER_SELECTOR);
     if (header === null || header === undefined) {
       return [];
     }
-    const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: header.offsetHeight };
+    const bandHeight = Math.min(card.rect.h, Math.max(header.offsetHeight, minBandHeight));
+    const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: bandHeight };
     const tabMids = [...header.querySelectorAll(TAB_SELECTOR)].map((tab) => {
       const box = tab.getBoundingClientRect();
       const mid = { x: box.left + box.width / HALF, y: box.top };

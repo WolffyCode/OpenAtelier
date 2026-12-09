@@ -9,8 +9,9 @@ import type { CanvasId } from '@openatelier/sdk';
 import { createContext, useContext, type RefObject } from 'react';
 import type { AreaBox } from '../links/link-geometry.ts';
 import type { CameraStore } from './camera-store.ts';
+import type { ZoomTierStore } from './zoom-tier.ts';
 
-/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头。 */
+/** 画布里的卡片、拖动要用的东西：画布模型、画布区多大、一格多大、画布区的元素、镜头、缩放的档。 */
 export interface CanvasEnvironment {
   readonly canvasId: CanvasId;
   readonly canvas: CanvasHandle;
@@ -21,6 +22,8 @@ export interface CanvasEnvironment {
   /** 画布区：屏幕坐标的原点，世界层装在它里面。 */
   readonly areaRef: RefObject<HTMLDivElement | null>;
   readonly camera: CameraStore;
+  /** 此刻在缩放的哪一档（需求 0189）。 */
+  readonly zoomTier: ZoomTierStore;
 }
 
 /** 当前画布的环境。 */

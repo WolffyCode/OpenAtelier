@@ -1,5 +1,6 @@
 import {
   canvasViewOf,
+  type AreaSize,
   type Camera,
   type CardState,
   type WorldRect,
@@ -51,4 +52,20 @@ function cameraShowing(
 export function revealCard(environment: CanvasEnvironment, card: CardState): void {
   const { camera, areaSize } = environment;
   camera.set(cameraShowing(camera.get(), card.rect, areaSize));
+}
+
+const ACTUAL_SIZE = 1;
+
+/**
+ * 回到 100% 看清 `rect` 的镜头（需求 0189：缩略、摘要档双击一张卡飞回 100%）：放得下就居中，放不下就左上角对齐、留一点边。
+ */
+export function cameraAtActualSize(rect: WorldRect, area: AreaSize): Camera {
+  const margin = REVEAL_MARGIN_PX;
+  const canFitWidth = rect.w + margin * BOTH_SIDES <= area.width;
+  const canFitHeight = rect.h + margin * BOTH_SIDES <= area.height;
+  return {
+    x: canFitWidth ? rect.x + rect.w / BOTH_SIDES - area.width / BOTH_SIDES : rect.x - margin,
+    y: canFitHeight ? rect.y + rect.h / BOTH_SIDES - area.height / BOTH_SIDES : rect.y - margin,
+    zoom: ACTUAL_SIZE,
+  };
 }
