@@ -1,6 +1,8 @@
 import { zoomCameraAt, type Camera } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { useEffect, type RefObject } from 'react';
+import { isOnOverflowingTabStrip } from '../card/tab-strip.tsx';
+import { cardIdAt } from '../drag/card-element.ts';
 import { isPointerDragging } from '../drag/pointer-drag.ts';
 import type { CameraStore } from './camera-store.ts';
 
@@ -26,7 +28,6 @@ const COARSE_WHEEL_DELTA = 50;
 const COARSE_ZOOM_RATE = 0.0025;
 const FINE_ZOOM_RATE = 0.012;
 const CARD_BODY_SELECTOR = '[data-card-body]';
-const CARD_SELECTOR = '[data-card-id]';
 
 /** 判断这一下滚轮归谁要的东西。 */
 export interface WheelSituation {
@@ -34,13 +35,23 @@ export interface WheelSituation {
   readonly selectedCardId: CardId | null;
 }
 
-/** 指针在不在选中的那张卡的内容里（标题栏不算：没东西可滚）。 */
-function isOnSelectedContent(target: EventTarget | null, selectedCardId: CardId | null): boolean {
-  if (selectedCardId === null || !(target instanceof Element)) {
+/**
+ * 指针在不在选中的那张卡能滚的地方：内容里，或者放不下的页签条上（需求 0073）。标题栏别的地方不算，没东西可滚。
+ * 页签条上按着 Shift 不算：Shift + 滚轮横着平移画布（需求 0082）；内容里按着 Shift 照旧是内容横滚。
+ */
+function isOnSelectedScrollable(event: WheelEvent, selectedCardId: CardId | null): boolean {
+  const { target } = event;
+  if (
+    selectedCardId === null ||
+    !(target instanceof Element) ||
+    cardIdAt(target) !== selectedCardId
+  ) {
     return false;
   }
-  const body = target.closest(CARD_BODY_SELECTOR);
-  return body?.closest(CARD_SELECTOR)?.getAttribute('data-card-id') === selectedCardId;
+  if (target.closest(CARD_BODY_SELECTOR) !== null) {
+    return true;
+  }
+  return !event.shiftKey && isOnOverflowingTabStrip(target);
 }
 
 /** 不看手势锁时，这一下滚轮归谁。 */
@@ -54,7 +65,7 @@ function wheelOwnerOf(event: WheelEvent, situation: WheelSituation): CanvasWheel
   if (isPointerDragging()) {
     return 'pan';
   }
-  return isOnSelectedContent(event.target, situation.selectedCardId) ? 'content' : 'pan';
+  return isOnSelectedScrollable(event, situation.selectedCardId) ? 'content' : 'pan';
 }
 
 function pixelsPerDelta(deltaMode: number, pageHeight: number): number {
@@ -107,10 +118,6 @@ export function useCanvasWheel(
     let owner: CanvasWheelOwner = 'pan';
     let origin = { x: 0, y: 0 };
     const handleWheel = (event: WheelEvent): void => {
-      // 卡里的东西（比如放不下的页签条）已经把这一下滚轮用掉了
-      if (event.defaultPrevented) {
-        return;
-      }
       // 隔了一会儿、或者按下松开了 ⌃（平移和缩放换了），都算新的一下
       const isSameGesture =
         event.timeStamp - lastAt <= GESTURE_GAP_MS && event.ctrlKey === isCtrlHeldBefore;
@@ -125,8 +132,10 @@ export function useCanvasWheel(
       if (owner === 'content') {
         return;
       }
-      // 要能 preventDefault：不然浏览器会拿 ⌃ + 滚轮去整页缩放、拿触控板横扫去翻页
+      // 要能 preventDefault：不然浏览器会拿 ⌃ + 滚轮去整页缩放、拿触控板横扫去翻页；也不让卡里的东西（页签条、
+      // 编辑器）再拿这一下去滚
       event.preventDefault();
+      event.stopPropagation();
       if (owner === 'pan') {
         camera.set(pannedCamera(camera.get(), wheelPixels(event, area.clientHeight)));
       } else if (owner === 'zoom') {
@@ -136,7 +145,8 @@ export function useCanvasWheel(
         );
       }
     };
-    area.addEventListener('wheel', handleWheel, { passive: false });
-    return () => area.removeEventListener('wheel', handleWheel);
+    // 捕获阶段：先认手势锁和 ⌃，再决定给不给卡里（设计第 11.3、11.7 节）
+    area.addEventListener('wheel', handleWheel, { capture: true, passive: false });
+    return () => area.removeEventListener('wheel', handleWheel, { capture: true });
   }, [areaRef, camera, situation]);
 }

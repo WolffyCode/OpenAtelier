@@ -22,6 +22,7 @@ import {
   placeCard,
   renderWorkbench,
   TEST_GRID,
+  waitForNextWheelGesture,
 } from '../testing.tsx';
 import styles from './card.module.css';
 
@@ -111,6 +112,23 @@ async function renderNarrowCardWithFourTabs(): Promise<{
   await addTab(runtime, cardId, testCounter.cardType.id);
   await expect.poll(() => cardLocator(cardId).getByRole('tab').elements()).toHaveLength(4);
   return { runtime, cardId };
+}
+
+// 两下滚轮隔这么久就不算同一下手势（照画布的 220 毫秒再多一点）
+const NEXT_GESTURE_MS = 300;
+
+/** 等到下一下手势：画布的手势锁放开。 */
+function nextGesture(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, NEXT_GESTURE_MS);
+  });
+}
+
+/** 点一下卡的内容选中它（蓝边框）。 */
+async function selectCard(cardId: CardId): Promise<void> {
+  const body = cardLocator(cardId).element().querySelector('[data-card-body]');
+  body?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await expect.element(cardLocator(cardId)).toHaveAttribute('data-focused', 'true');
 }
 
 /** 鼠标滚轮竖着滚一下。 */
@@ -366,9 +384,10 @@ describe('窄卡的标题栏', () => {
     await expect.poll(() => isTabInView(cardId, 0)).toBe(true);
   });
 
-  test('鼠标滚轮停在放不下的页签条上只横着滚页签条，滚到头了停住，画布不动', async () => {
+  test('选中的卡、页签条放不下：滚轮只横着滚页签条，滚到头了停住，画布不动（需求 0073）；按着 Shift 是横着平移画布（需求 0082）', async () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
+    await selectCard(cardId);
     const strip = cardLocator(cardId).getByRole('tablist').element();
     strip.dispatchEvent(verticalWheel(-strip.scrollWidth));
     expect(strip.scrollLeft).toBe(0);
@@ -376,12 +395,12 @@ describe('窄卡的标题栏', () => {
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     strip.dispatchEvent(verticalWheel(strip.scrollWidth));
     expect(isTabInView(cardId, 3)).toBe(true);
-    expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     const pastTheEnd = verticalWheel(TEST_GRID.colPx);
     strip.dispatchEvent(pastTheEnd);
     expect(pastTheEnd.defaultPrevented).toBe(true);
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
-    // 按着 Shift 归画布（需求 0082）
+    // 新的一下按着 Shift 归画布：横着平移，页签条不动（需求 0082）
+    await waitForNextWheelGesture();
     const stripBefore = strip.scrollLeft;
     strip.dispatchEvent(
       new WheelEvent('wheel', {
@@ -392,6 +411,36 @@ describe('窄卡的标题栏', () => {
       }),
     );
     await expect.poll(() => cameraOnScreen().x).toBe(TEST_GRID.colPx);
+    expect(strip.scrollLeft).toBe(stripBefore);
+  });
+
+  test('没选中的卡的页签条上滚轮是平移画布，页签条不动；⌃ + 滚轮在页签条上照样缩放画布', async () => {
+    const { cardId } = await renderNarrowCardWithFourTabs();
+    await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
+    const strip = cardLocator(cardId).getByRole('tablist').element();
+    const stripBefore = strip.scrollLeft;
+    strip.dispatchEvent(verticalWheel(TEST_GRID.colPx));
+    await expect.poll(() => cameraOnScreen().y).toBe(TEST_GRID.colPx);
+    expect(strip.scrollLeft).toBe(stripBefore);
+    await selectCard(cardId);
+    await nextGesture();
+    strip.dispatchEvent(
+      new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }),
+    );
+    await expect.poll(() => cameraOnScreen().zoom).toBeGreaterThan(1);
+    expect(strip.scrollLeft).toBe(stripBefore);
+  });
+
+  test('一下手势从空白处开始平移，滑过选中的卡的页签条照样平移，页签条不动（设计第 11.3 节）', async () => {
+    const { cardId } = await renderNarrowCardWithFourTabs();
+    await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
+    await selectCard(cardId);
+    await nextGesture();
+    const strip = cardLocator(cardId).getByRole('tablist').element();
+    const stripBefore = strip.scrollLeft;
+    canvasArea().dispatchEvent(verticalWheel(10));
+    strip.dispatchEvent(verticalWheel(10));
+    await expect.poll(() => cameraOnScreen().y).toBe(20);
     expect(strip.scrollLeft).toBe(stripBefore);
   });
 });

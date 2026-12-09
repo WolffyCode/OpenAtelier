@@ -1,5 +1,5 @@
 import type { CanvasState, CardState, TabState, WorkbenchRuntime } from '@openatelier/client-core';
-import { formatMessage, type DisplayText, type TabId } from '@openatelier/sdk';
+import { formatMessage, type CardId, type DisplayText, type TabId } from '@openatelier/sdk';
 import { useDisplayText, useText } from '@openatelier/ui';
 import { useMemo } from 'react';
 import { useCanvasEnvironment, type CanvasEnvironment } from '../canvas/canvas-environment.ts';
@@ -17,8 +17,11 @@ export interface CardActions {
   /** 这个页签所在的卡只留它；要关的里有未保存的先确认（需求 0075）。 */
   readonly closeOtherTabs: (tab: TabState) => void;
   readonly toggleMaximize: (card: CardState) => void;
-  /** 排到最上面（点一下卡、开始拖它时，需求 0186）；已经独自在最上面就什么都不做。 */
-  readonly raise: (card: CardState) => void;
+  /**
+   * 选中一张卡（蓝边框）并排到最上面（需求 0186）：点卡、拖卡、⌘] ⌘[、⌘D 都走这里，选中就置顶；
+   * 已经独自在最上面就不发命令。
+   */
+  readonly select: (cardId: CardId) => void;
   readonly activateTab: (tab: TabState) => void;
   /** 在卡里加一个空白页签并切过去（标题栏的「+」和「新增页签」）。 */
   readonly addBlankTab: (card: CardState) => void;
@@ -38,6 +41,7 @@ interface ActionDependencies {
   readonly text: Readonly<Record<keyof ReturnType<typeof messages.pick>, string>>;
   readonly display: (text: DisplayText) => string;
   readonly askToConfirm: (request: ConfirmRequest) => void;
+  readonly focusCard: (cardId: CardId) => void;
   readonly startRenaming: (tabId: TabId) => void;
   readonly reportFailure: (error: unknown) => void;
 }
@@ -144,11 +148,14 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
       }
     },
     renameTab: (tab, alias) => run(canvas.dispatch('renameTab', { tabId: tab.id, alias })),
-    raise: (card) => {
+    select: (cardId) => {
+      dependencies.focusCard(cardId);
       const { cards } = canvas.getState();
-      const isAloneOnTop = cards.every((other) => other.id === card.id || other.z < card.z);
+      const card = cards.find((each) => each.id === cardId);
+      const isAloneOnTop =
+        card === undefined || cards.every((other) => other.id === cardId || other.z < card.z);
       if (!isAloneOnTop) {
-        run(canvas.dispatch('raiseCard', { cardId: card.id }));
+        run(canvas.dispatch('raiseCard', { cardId }));
       }
     },
     toggleMaximize: (card) => {
@@ -166,6 +173,7 @@ export function useCardActions(): CardActions {
   const display = useDisplayText();
   const askToConfirm = useUi((state) => state.askToConfirm);
   const startRenaming = useUi((state) => state.startRenaming);
+  const focusCard = useUi((state) => state.focusCard);
   const reportFailure = useReportFailure();
   return useMemo(
     () =>
@@ -175,9 +183,10 @@ export function useCardActions(): CardActions {
         text,
         display,
         askToConfirm,
+        focusCard,
         startRenaming,
         reportFailure,
       }),
-    [runtime, environment, text, display, askToConfirm, startRenaming, reportFailure],
+    [runtime, environment, text, display, askToConfirm, focusCard, startRenaming, reportFailure],
   );
 }

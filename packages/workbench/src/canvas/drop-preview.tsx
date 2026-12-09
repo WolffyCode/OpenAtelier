@@ -1,17 +1,24 @@
 import type { ReactNode } from 'react';
 import styles from './canvas.module.css';
-import { ghostTransformOf, useDrag } from './drag-store.ts';
+import { ghostTransformOf, previewTransformOf, useDrag } from './drag-store.ts';
 
 /** 页签拖到空处要变成新卡时，新卡会在的地方：画在世界层里，按世界坐标摆（需求 0186）。 */
 export function NewCardPreview(): ReactNode {
   const preview = useDrag((state) => state.newCardPreview);
+  const previewRef = useDrag((state) => state.previewRef);
   if (preview === null) {
     return null;
   }
   return (
     <div
+      ref={(element) => {
+        previewRef.current = element;
+        return () => {
+          previewRef.current = null;
+        };
+      }}
       className={styles.preview}
-      style={{ left: preview.x, top: preview.y, width: preview.w, height: preview.h }}
+      style={{ transform: previewTransformOf(preview), width: preview.w, height: preview.h }}
       data-drop-preview
     />
   );

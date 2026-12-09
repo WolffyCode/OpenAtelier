@@ -115,7 +115,9 @@ describe('坏数据的修复', () => {
       expect(card.rect.w).toBeGreaterThan(0);
       expect(Math.abs(card.rect.x)).toBeLessThan(10_000);
     }
-    expect(placed[3]).toMatchObject({ rect: { x: 900, y: 0, w: 400, h: 400 }, z: 2 });
+    // 换了位置的、层序读不出来的依次排在读得出来的最大层序（1）上面，不跟谁撞
+    expect(placed.map((card) => card.z)).toEqual([2, 3, 4, 5]);
+    expect(placed[3]).toMatchObject({ rect: { x: 900, y: 0, w: 400, h: 400 } });
     expect(cards[1]?.tabs).toEqual(lost[0]?.tabs);
     expect(repaired.repairs.quarantine).toEqual([
       expect.objectContaining({
@@ -127,6 +129,14 @@ describe('坏数据的修复', () => {
     ]);
     expect(repaired.problems.some((problem) => problem.includes('换到了空位'))).toBe(true);
     expect(repaired.isClean).toBe(false);
+  });
+
+  test('层序读不出来的卡排在所有读得出来的上面：后面的卡层序更大也不撞', () => {
+    const noz = { ...cardOf('noz', { x: 0, y: 0, w: 400, h: 400 }), z: 'x' };
+    const high = { ...cardOf('high', { x: 500, y: 0, w: 400, h: 400 }), z: 7 };
+    const repaired = repairWorkbench(snapshotOf([canvasOf('z', [noz, high])]), CONTEXT);
+    const cards = repaired.repairs.putCanvases[0]?.cards ?? [];
+    expect(cards.map((card) => card.z)).toEqual([8, 7]);
   });
 
   test('画布记录缺了 groupCards：当作都没固定过，卡片照常读出来', () => {

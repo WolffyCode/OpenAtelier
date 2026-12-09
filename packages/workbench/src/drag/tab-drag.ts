@@ -19,7 +19,12 @@ import {
   worldAtClient,
   type CanvasEnvironment,
 } from '../canvas/canvas-environment.ts';
-import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
+import {
+  moveGhost,
+  moveNewCardPreview,
+  useDragStore,
+  type DragState,
+} from '../canvas/drag-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import {
   headerOf,
@@ -45,10 +50,8 @@ interface TabDragContext {
   readonly card: CardState;
   readonly tab: TabState;
   readonly environment: CanvasEnvironment;
-  /** 拖出来的新卡多大（世界像素）。 */
+  /** 拖出来的新卡多大（世界像素），开拖时定一次。 */
   readonly newCardSize: { readonly w: number; readonly h: number };
-  /** 开拖时量好的标题栏和页签：拖动中不读布局。 */
-  readonly headers: readonly HeaderTarget[];
   readonly areaOrigin: WorldPoint;
 }
 
@@ -56,9 +59,14 @@ interface TabDragContext {
  * 指针在哪、要去哪：自己的标题栏上是调顺序；别的卡的标题栏上停够 0.12 秒是插进去（需求 0188），没停够、
  * 或者在别处（空白处、别的卡的卡身）是变成新卡。
  */
-function targetAt(context: TabDragContext, pointer: WorldPoint, dwell: HeaderDwell): TabTarget {
+function targetAt(
+  context: TabDragContext,
+  where: { readonly headers: readonly HeaderTarget[]; readonly pointer: WorldPoint },
+  dwell: HeaderDwell,
+): TabTarget {
+  const { headers, pointer } = where;
   const cards = context.environment.canvas.getState().cards;
-  const header = headerOf(context.headers, topCardAt(cards, pointer), pointer);
+  const header = headerOf(headers, topCardAt(cards, pointer), pointer);
   const isOwnHeader = header?.cardId === context.card.id;
   const armedId = dwell.track(header === undefined || isOwnHeader ? null : header.cardId);
   if (header !== undefined && isOwnHeader) {
@@ -75,8 +83,23 @@ function targetAt(context: TabDragContext, pointer: WorldPoint, dwell: HeaderDwe
   return { kind: 'detach', rect };
 }
 
+/**
+ * 去处变了没有：变成新卡时只看类型（虚线框跟着指针挪由 DOM 直接改），插进去、调顺序时还要看插到哪。
+ */
 function isSameTarget(first: TabTarget | undefined, second: TabTarget | undefined): boolean {
-  return JSON.stringify(first) === JSON.stringify(second);
+  if (first === undefined || second === undefined) {
+    return first === second;
+  }
+  if (first.kind === 'detach' || second.kind === 'detach') {
+    return first.kind === second.kind;
+  }
+  if (first.insertIndex !== second.insertIndex) {
+    return false;
+  }
+  if (first.kind === 'reorder' || second.kind === 'reorder') {
+    return first.kind === second.kind;
+  }
+  return first.cardId === second.cardId;
 }
 
 /** 松手的地方对应哪条 moveTab 的去向。 */
@@ -120,6 +143,7 @@ class TabDragSession {
   private readonly dragStore: StoreApi<DragState>;
   private readonly dwell: HeaderDwell;
   private readonly edgePan: EdgePan;
+  private headers: readonly HeaderTarget[] = [];
   private stopFollowingCamera = (): void => undefined;
 
   constructor(
@@ -135,6 +159,9 @@ class TabDragSession {
 
   begin(client: WorldPoint): void {
     this.client = client;
+    // 真拖起来才量标题栏和页签（只是点一下切页签不量）；拖动中不读布局
+    const { environment } = this.context;
+    this.headers = measureHeaderTargets(environment, environment.canvas.getState().cards);
     this.dragStore.getState().update({
       liftedTabId: this.context.tab.id,
       isGridVisible: true,
@@ -168,10 +195,16 @@ class TabDragSession {
     const { environment, areaOrigin } = this.context;
     moveGhost(this.dragStore, client.x, client.y);
     // 拖到画布区外面（图标栏、顶栏、状态栏）没有去处，松手页签留在原处
+    const pointer = worldAtClient(environment, areaOrigin, client);
     const target = isInArea(environment, areaOrigin, client)
-      ? targetAt(this.context, worldAtClient(environment, areaOrigin, client), this.dwell)
+      ? targetAt(this.context, { headers: this.headers, pointer }, this.dwell)
       : undefined;
     if (isSameTarget(target, this.target)) {
+      // 去处没变：变成新卡的虚线框跟着指针挪，直接改 DOM，不写拖动状态
+      this.target = target;
+      if (target?.kind === 'detach') {
+        moveNewCardPreview(this.dragStore, target.rect);
+      }
       return;
     }
     this.target = target;
@@ -202,13 +235,11 @@ export function useTabDrag(
         tab.kind === 'blank'
           ? BLANK_CARD_SIZE
           : (runtime.cardTypes.findByComponent(tab.component)?.defaultSize ?? BLANK_CARD_SIZE);
-      const cards = environment.canvas.getState().cards;
       const context: TabDragContext = {
         card,
         tab,
         environment,
         newCardSize: cardPixelSize(gridSize, environment.cell),
-        headers: measureHeaderTargets(environment, cards),
         areaOrigin: areaOriginOf(environment),
       };
       const label = titleOf(tab);

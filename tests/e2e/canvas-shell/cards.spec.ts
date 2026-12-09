@@ -6,6 +6,10 @@ import {
   WITHOUT_SCROLLING,
   WorkbenchPage,
   expectRectNear,
+  type Box,
+  type Camera,
+  type Point,
+  type WorldRect,
 } from './workbench-page.ts';
 
 test.use({ locale: 'zh-CN' });
@@ -14,6 +18,9 @@ test.use({ locale: 'zh-CN' });
 const DEFAULT_CELLS = { w: 8, h: 8 };
 const WEB_PAGE_CELLS = { w: 9, h: 8 };
 const MIN_CELLS = { w: 4, h: 3 };
+const SETTLE_FRAMES = 30;
+// 卡摆在小数像素上，逐帧量到的左边缘跟算出来的差不到一个多像素
+const FRAME_TOLERANCE_PX = 1.5;
 
 test.describe('卡片：新增', () => {
   test('右键画布空白处只有「新增卡片」：点了出一张空白卡，宫格里列出已登记的卡片类型，点一格它就变成那种卡片', async ({
@@ -184,6 +191,25 @@ test.describe('卡片：移动和叠放', () => {
     expectRectNear(await workbench.rectOf(card.cardId), { ...rect, x: 300, y: 180 });
   });
 
+  test('松手后卡直接停在落点，不先闪回拿起时的位置', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 40, y: 40, w: 300, h: 200 };
+    const card = await workbench.placeCard(CARDS.counter, rect);
+    const grab = await workbench.grabPoint(card.cardId);
+    await workbench.liftAndMoveTo(grab, { x: grab.x + 300, y: grab.y + 120 });
+    const landed = await workbench.boxOf(workbench.card(card.cardId));
+    await workbench.recordCardFrames(card.cardId);
+    await workbench.mouse.up();
+    // 记 30 帧（60 Hz 下半秒），松手后的每一帧都看到
+    const lefts = await workbench.recordedCardFrames(SETTLE_FRAMES);
+    const farthest = Math.max(...lefts.map((left) => Math.abs(left - landed.x)));
+    expect(farthest, `松手后各帧的左边缘：${lefts.map(Math.round).join(', ')}`).toBeLessThan(
+      FRAME_TOLERANCE_PX,
+    );
+    await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
+  });
+
   test('拖到别的卡上松手就叠在上面，被压住的卡一动不动；状态栏写着几张叠着', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
@@ -351,22 +377,72 @@ test.describe('卡片：⌃ 拖和 ⌃ 点（需求 0188）', () => {
   });
 });
 
+interface EdgePath {
+  readonly edge: Point;
+  readonly back: Point;
+  readonly hasPanned: (camera: Camera) => boolean;
+}
+
+/**
+ * 在 rect 放一张卡，拖着它到画布区边上，等画布自动平移一段，再离开边松手：
+ * 离开边以后镜头不再动；松手后卡落在指针下面、按住的那一点不变、大小不变。
+ */
+async function expectDragToEdgeLandsUnderPointer(
+  workbench: WorkbenchPage,
+  rect: WorldRect,
+  pathIn: (area: Box) => EdgePath,
+): Promise<void> {
+  await workbench.open();
+  const card = await workbench.placeCard(CARDS.counter, rect);
+  const path = pathIn(await workbench.areaBox());
+  const grab = await workbench.grabPoint(card.cardId);
+  const start = await workbench.screenBoxOf(await workbench.rectOf(card.cardId));
+  const grabOffset = { x: grab.x - start.x, y: grab.y - start.y };
+  await workbench.liftAndMoveTo(grab, path.edge);
+  await expect.poll(async () => path.hasPanned(await workbench.camera())).toBe(true);
+  await workbench.mouse.move(path.back.x, path.back.y);
+  const stopped = await workbench.camera();
+  await workbench.page.waitForTimeout(300);
+  expect(await workbench.camera()).toEqual(stopped);
+  const area = await workbench.areaBox();
+  const pointer = {
+    x: stopped.x + (path.back.x - area.x) / stopped.zoom,
+    y: stopped.y + (path.back.y - area.y) / stopped.zoom,
+  };
+  await workbench.mouse.up();
+  await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
+  expectRectNear(await workbench.rectOf(card.cardId), {
+    ...rect,
+    x: pointer.x - grabOffset.x,
+    y: pointer.y - grabOffset.y,
+  });
+}
+
 test.describe('卡片：拖到边上自动平移（需求 0188）', () => {
-  test('拖着卡停在画布区右边最边上：停一会儿画布往右走，松手卡落在指针下面', async ({ page }) => {
-    const workbench = new WorkbenchPage(page);
-    await workbench.open();
-    const rect = { x: 40, y: 40, w: 300, h: 200 };
-    const card = await workbench.placeCard(CARDS.counter, rect);
-    const area = await workbench.areaBox();
-    const edge = { x: area.x + area.width - 4, y: area.y + 300 };
-    await workbench.liftAndMoveTo(await workbench.grabPoint(card.cardId), edge);
-    await expect.poll(async () => (await workbench.camera()).x).toBeGreaterThan(100);
-    await workbench.mouse.move(edge.x - 200, edge.y);
-    const camera = await workbench.camera();
-    await workbench.mouse.up();
-    await expect
-      .poll(async () => (await workbench.rectOf(card.cardId)).x)
-      .toBeGreaterThan(camera.x);
+  test('拖着卡停在画布区右边最边上：停一会儿画布往右走；离开边就停；松手卡落在指针下面、按住的那一点不变', async ({
+    page,
+  }) => {
+    await expectDragToEdgeLandsUnderPointer(
+      new WorkbenchPage(page),
+      { x: 40, y: 40, w: 300, h: 200 },
+      (area) => ({
+        edge: { x: area.x + area.width - 4, y: area.y + 300 },
+        back: { x: area.x + area.width - 300, y: area.y + 300 },
+        hasPanned: (camera) => camera.x > 100,
+      }),
+    );
+  });
+
+  test('往左上角拖：画布往左、往上走，松手卡落在指针下面', async ({ page }) => {
+    await expectDragToEdgeLandsUnderPointer(
+      new WorkbenchPage(page),
+      { x: 400, y: 300, w: 300, h: 200 },
+      (area) => ({
+        edge: { x: area.x + 4, y: area.y + 4 },
+        back: { x: area.x + 300, y: area.y + 200 },
+        hasPanned: (camera) => camera.x < -100 && camera.y < -100,
+      }),
+    );
   });
 });
 

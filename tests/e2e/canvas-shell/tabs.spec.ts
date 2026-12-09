@@ -375,7 +375,7 @@ test.describe('页签：拖动', () => {
 });
 
 test.describe('页签：模型实例和暂停', () => {
-  test('页签换了卡（拖进别的卡、调顺序、拖出来），模型还是同一个实例：便签的文字、计数器的数字都在', async ({
+  test('页签换了卡（拖进别的卡、调顺序、拖出来、整张卡并进去），模型还是同一个实例：便签的文字、计数器的数字都在', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -431,6 +431,21 @@ test.describe('页签：模型实例和暂停', () => {
       '3',
     );
     expect(await workbench.tabState(noteTabId)).toEqual(noteState);
+    await expect(workbench.card(home.cardId).getByRole('textbox', { name: '便签' })).toHaveValue(
+      '别弄丢我',
+    );
+
+    // 整张卡并进便签所在的卡
+    await workbench.mergeCardInto(detachedCardId, home.cardId);
+    await expect.poll(() => workbench.cardIdOfTab(counterTabId)).toBe(home.cardId);
+    await expect(workbench.card(detachedCardId)).toHaveCount(0);
+    expect(await workbench.tab(counterTabId)).toEqual({
+      status: 'ready',
+      state: counterState,
+      isActive: true,
+    });
+    expect(await workbench.tabState(noteTabId)).toEqual(noteState);
+    await workbench.tabButton(noteTabId).click(WITHOUT_SCROLLING);
     await expect(workbench.card(home.cardId).getByRole('textbox', { name: '便签' })).toHaveValue(
       '别弄丢我',
     );

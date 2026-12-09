@@ -16,6 +16,7 @@ import {
   renderWorkbench,
   TEST_GRID,
   testWorkbenchOptions,
+  waitForNextWheelGesture,
 } from '../testing.tsx';
 
 const TEST_CELL = { w: TEST_GRID.colPx, h: TEST_GRID.rowPx };
@@ -24,8 +25,6 @@ const EMPTY_HINT = '画布上还没有卡片：在空白处点右键新增';
 const newCardMenu = page.getByRole('menu', { name: '新增卡片' });
 const cards = page.getByRole('group', { name: '这张卡' });
 const statusBar = page.getByRole('contentinfo', { name: '状态栏' });
-// 滚轮的一下手势是 220 毫秒以内（canvas-wheel.ts），隔开这么久才算下一下
-const NEXT_GESTURE_MS = 300;
 
 function fireWheel(target: Element, init: WheelEventInit): WheelEvent {
   const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
@@ -135,21 +134,28 @@ describe('世界层和叠放（需求 0186）', () => {
     expect(cardElement(below).getAttribute('data-focused')).toBe('true');
   });
 
-  test('网格点平时看不见、不跟着镜头重画；拖卡时浮现，间距是半格乘缩放', async () => {
+  test('网格点平时看不见、镜头停下才重画；拖卡时浮现，按当时的镜头马上画，间距是半格乘缩放', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, SMALL_CARD);
     const dots = document.querySelector<HTMLElement>('[data-grid-dots]');
     expect(dots?.getAttribute('data-visible')).toBe('false');
     await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 2 } });
     await expect.poll(() => cameraOnScreen().zoom).toBe(2);
+    // 看不见时不跟着每一帧改，镜头停下以后才改一次
     expect(dots?.style.backgroundSize).not.toBe(
       `${String(TEST_GRID.colPx)}px ${String(TEST_GRID.rowPx)}px`,
     );
+    await expect
+      .poll(() => dots?.style.backgroundSize)
+      .toBe(`${String(TEST_GRID.colPx)}px ${String(TEST_GRID.rowPx)}px`);
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 1 } });
+    await expect.poll(() => cameraOnScreen().zoom).toBe(1);
+    // 镜头刚换、还没停够就拖：亮起来时按当时的镜头马上画
     const header = centerOf(headerOf(cardId));
     pressAndDrag(headerOf(cardId), header, { x: header.x + 40, y: header.y });
     await expect.poll(() => dots?.getAttribute('data-visible')).toBe('true');
     expect(dots?.style.backgroundSize).toBe(
-      `${String(TEST_GRID.colPx)}px ${String(TEST_GRID.rowPx)}px`,
+      `${String(TEST_GRID.colPx / 2)}px ${String(TEST_GRID.rowPx / 2)}px`,
     );
     releasePointer({ x: header.x + 40, y: header.y });
   });
@@ -198,7 +204,7 @@ describe('平移和滚轮（需求 0186）', () => {
     expect(onContent.defaultPrevented).toBe(false);
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 0 });
     // 一下手势里主人不换：等这一下过去（事件间隔超过 220 毫秒）再滚标题栏，才算新的一下
-    await new Promise((resolve) => setTimeout(resolve, NEXT_GESTURE_MS));
+    await waitForNextWheelGesture();
     const onHeader = fireWheel(headerOf(cardId), { deltaY: 80 });
     expect(onHeader.defaultPrevented).toBe(true);
     expect(cameraOnScreen()).toMatchObject({ x: 0, y: 80 });

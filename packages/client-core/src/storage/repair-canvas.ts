@@ -15,7 +15,6 @@ import {
   cardZSchema,
   groupCardsSchema,
   tabStateSchema,
-  topZOf,
   worldRectSchema,
   type CardState,
   type TabState,
@@ -109,7 +108,7 @@ function salvageCard(raw: unknown, index: number): SalvagedCard {
 
 /**
  * 位置读不出来（不是数、宽高不大于 0、坐标离谱地大）的卡按空白卡片的大小，在打开时眼前那一屏里找空位放；
- * 叠放先后读不出来的排到最上面。重叠是合法的（无限画布上卡可以叠），不算坏数据。
+ * 换了位置的、叠放先后读不出来的依次排到最上面。重叠是合法的（无限画布上卡可以叠），不算坏数据。
  */
 function placeLostCards(
   cards: readonly SalvagedState[],
@@ -119,8 +118,10 @@ function placeLostCards(
   const problems: string[] = [];
   const size = cardPixelSize(BLANK_CARD_SIZE, cellSizeOf(DEFAULT_AREA));
   const viewport = viewportOf(camera, DEFAULT_AREA);
+  // 先求出读得出来的层序里最大的，换了位置、层序读不出来的卡依次排在它上面，不跟读得出来的撞
+  let top = Math.max(0, ...cards.flatMap((card) => (card.z === undefined ? [] : [card.z])));
   for (const card of cards) {
-    let { rect } = card;
+    let { rect, z } = card;
     if (rect === undefined) {
       const others = [
         ...cards.flatMap((each) => each.rect ?? []),
@@ -128,8 +129,14 @@ function placeLostCards(
       ];
       rect = placeInView({ size, others, viewport });
       problems.push(`卡片 ${card.id} 的位置读不出来，换到了空位`);
+    } else if (z === undefined) {
+      problems.push(`卡片 ${card.id} 的叠放先后读不出来，排到了最上面`);
     }
-    placed.push({ ...card, rect, z: card.z ?? topZOf(placed) + 1 });
+    if (z === undefined || rect !== card.rect) {
+      top += 1;
+      z = top;
+    }
+    placed.push({ ...card, rect, z });
   }
   return { cards: placed, problems };
 }
