@@ -51,7 +51,7 @@ test.describe('多个浏览器标签页：同一时间只有一个能编辑', ()
     await expect(second.dispatchTab(note.tabId, 'write', { text: '改一下' })).rejects.toThrow(
       READ_ONLY_ERROR,
     );
-    // 改布局、改图标栏的命令也被拒掉
+    // 改布局、改画布列表的命令也被拒掉
     await expect(
       second.dispatchCanvas('moveCard', {
         cardId: note.cardId,

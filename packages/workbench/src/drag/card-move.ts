@@ -1,4 +1,9 @@
-import type { CardState, WorldPoint, WorldRect } from '@openatelier/client-core';
+import {
+  MOVE_SNAP_EDGES,
+  type CardState,
+  type WorldPoint,
+  type WorldRect,
+} from '@openatelier/client-core';
 import { formatMessage, type CardId } from '@openatelier/sdk';
 import { useText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
@@ -26,6 +31,7 @@ import {
   type HeaderTarget,
 } from './header-targets.ts';
 import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
+import { SnapSession } from './snap-guides.ts';
 
 /** 一次拖卡要用到的东西。 */
 interface MoveContext {
@@ -65,6 +71,7 @@ class CardMoveSession {
   private client: WorldPoint;
   private rect: WorldRect;
   private mergeTarget: MergeTarget | undefined;
+  private snapping: SnapSession | undefined;
   private stopFollowingCamera = (): void => undefined;
 
   constructor(context: MoveContext, down: { readonly clientX: number; readonly clientY: number }) {
@@ -82,24 +89,30 @@ class CardMoveSession {
     Reflect.deleteProperty(element.dataset, 'returning');
     const others = environment.canvas.getState().cards.filter((each) => each.id !== card.id);
     this.headers = measureHeaderTargets(environment, others);
+    this.snapping = new SnapSession(environment, {
+      except: card.id,
+      onToggle: () => this.follow(),
+    });
     dragStore.getState().update({ liftedCardId: card.id, isGridVisible: true });
     this.stopFollowingCamera = environment.camera.subscribe(() => this.follow());
   }
 
-  moveTo(clientX: number, clientY: number): void {
-    this.client = { x: clientX, y: clientY };
+  moveTo(event: MouseEvent): void {
+    this.client = { x: event.clientX, y: event.clientY };
+    this.snapping?.followModifiers(event);
     this.edgePan.follow(this.client);
     this.follow();
   }
 
-  /** 松手或取消：不再跟着镜头、不再计时、不再自动平移。 */
+  /** 松手或取消：不再跟着镜头、不再计时、不再自动平移，擦掉参考线。 */
   stop(): void {
     this.stopFollowingCamera();
+    this.snapping?.stop();
     this.dwell.stop();
     this.edgePan.stop();
   }
 
-  /** 松手的地方在不在画布区里：拖到外面（图标栏、顶栏、状态栏）松手不算落下，卡滑回原处。 */
+  /** 松手的地方在不在画布区里：拖到外面（顶栏、窗口边上留的缝）松手不算落下，卡滑回原处。 */
   isOverArea(): boolean {
     return isInArea(this.context.environment, this.areaOrigin, this.client);
   }
@@ -142,13 +155,20 @@ class CardMoveSession {
   private follow(): void {
     const pointer = this.pointerInWorld();
     const { card, element } = this.context;
-    this.rect = {
+    const following = {
       ...card.rect,
       x: card.rect.x + pointer.x - this.grabbed.x,
       y: card.rect.y + pointer.y - this.grabbed.y,
     };
+    // 吸上对齐参考线（需求 0192）：卡离指针差几像素，松手按吸上的位置落
+    const offset = this.snapping?.snap(following, MOVE_SNAP_EDGES) ?? { x: 0, y: 0 };
+    this.rect = { ...following, x: following.x + offset.x, y: following.y + offset.y };
     element.style.transform = `translate(${String(this.rect.x)}px, ${String(this.rect.y)}px)`;
     this.followMergeTarget(pointer);
+    // 要并进别的卡时卡已经缩成小条，参考线没有意义
+    if (this.mergeTarget !== undefined) {
+      this.snapping?.clear();
+    }
   }
 
   /** 指针下最上面那张卡的标题栏上停够了就是要合并；只在目标变了时写拖动状态，平时只挪小条。 */
@@ -226,7 +246,7 @@ export function useCardMove(
       const settle = (): void => dragStore.getState().reset();
       const handlers: DragHandlers = {
         start: () => session.begin(),
-        move: (moveEvent) => session.moveTo(moveEvent.clientX, moveEvent.clientY),
+        move: (moveEvent) => session.moveTo(moveEvent),
         drop: () => {
           session.stop();
           if (!session.isOverArea()) {

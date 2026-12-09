@@ -17,7 +17,7 @@ import {
 
 test.use({ locale: 'zh-CN' });
 
-// 两张画布的 id 按字母排 main 在 other 前面：meta 坏了以后，图标栏按 id 重建
+// 两张画布的 id 按字母排 main 在 other 前面：meta 坏了以后，画布列表按 id 重建
 const MAIN = 'canvas_seed_main';
 const OTHER = 'canvas_seed_other';
 const CANNOT_OPEN = '这个内容现在打不开';
@@ -440,7 +440,7 @@ test.describe('坏数据：整条记录', () => {
     expect(storedTabState(restarted, brokenTabState.tabId)).toEqual(brokenTabState);
   });
 
-  test('图标栏的记录读不出来：原样进隔离表，从画布记录重建（名字、图标都在），当前画布取第一张', async ({
+  test('画布列表的记录读不出来：原样进隔离表，从画布记录重建（名字、图标都在），当前画布取第一张', async ({
     page,
   }) => {
     const brokenMeta = { canvasOrder: '乱掉了', activeCanvasId: 42, editorEpoch: 0 };
@@ -475,10 +475,10 @@ test.describe('坏数据：整条记录', () => {
         store: 'meta',
         key: 'main',
         raw: brokenMeta,
-        reason: '图标栏的记录读不出来',
+        reason: '画布列表的记录读不出来',
       }),
     );
-    await expectWarning(storage, '图标栏的记录读不出来，进了隔离表，按画布记录重建');
+    await expectWarning(storage, '画布列表的记录读不出来，进了隔离表，按画布记录重建');
   });
 
   test('隔离表只进不出：每一条都留着原始数据、原因、时间和当时的程序版本，再启动也还在', async ({

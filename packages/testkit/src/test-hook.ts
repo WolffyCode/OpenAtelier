@@ -75,7 +75,7 @@ export interface TestPluginsHook {
  * 直接调模型命令、读模型状态，再从界面核对结果。正式构建里没有它。
  */
 export interface TestHook {
-  /** 图标栏模型的状态。 */
+  /** 画布列表模型的状态。 */
   canvasList(): CanvasListState;
   /** 某张画布（默认当前画布）的模型状态；没打开时是 `undefined`。 */
   canvas(canvasId?: string): CanvasState | undefined;
@@ -84,7 +84,7 @@ export interface TestHook {
    * （`jumpFeaturesOf`，需求 0150）；没打开时是 `undefined`。
    */
   jumpFeatures(canvasId?: string): JumpFeatureState[] | undefined;
-  /** 按名字调图标栏模型的命令；输入由命令的 schema 校验。 */
+  /** 按名字调画布列表模型的命令；输入由命令的 schema 校验。 */
   dispatchCanvasList(command: string, input: unknown): Promise<unknown>;
   /** 按名字调某张画布（默认当前画布）的模型命令。 */
   dispatchCanvas(command: string, input: unknown, canvasId?: string): Promise<unknown>;

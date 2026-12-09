@@ -26,7 +26,8 @@ import type { FocusEvent, OpenEvent } from './open-router.ts';
 import { startWorkbench, type WorkbenchRuntime } from './workbench-runtime.ts';
 import { TEST_APP } from '../plugins/app-info.ts';
 import { TEST_VIEW } from '../routing/testing.ts';
-import { cardPixelSize } from '../layout/world.ts';
+import { CARD_GAP, cardPixelSize, cellSizeOf } from '../layout/world.ts';
+import type { CardState } from '../models/canvas-state.ts';
 
 const TEXT = 'openatelier.test/text';
 const WEB = 'openatelier.test/web';
@@ -388,18 +389,29 @@ describe('打开服务 ctx.open', () => {
     );
   });
 
-  test('新开的卡放在界面报告的那一屏；后台画布发起的落在它自己那张画布上', async () => {
+  test('新开的卡从来源卡右边起、顶边对齐，隔一个缝；接连开的排成一行；大小按界面报告的画布区换算（需求 0190）', async () => {
     const { runtime, events } = await setUp();
     const firstCanvasId = activeCanvasIdOf(runtime);
     const source = await placeLinks(runtime, firstCanvasId);
-    const camera = { x: 4000, y: 300, zoom: 1 };
-    runtime.setViewport(firstCanvasId, { camera, area: { width: 1200, height: 800 } });
-    const opened = await source.open(TEXT, 'far.md');
-    const card = requireCanvas(runtime, firstCanvasId)
-      .getState()
-      .cards.find((each) => opened.status !== 'rejected' && each.id === opened.cardId);
-    expect(card?.rect.x).toBeGreaterThanOrEqual(camera.x);
-    expect(card?.rect.y).toBeGreaterThanOrEqual(camera.y);
+    const area = { width: 1200, height: 800 };
+    runtime.setViewport(firstCanvasId, { camera: { x: 4000, y: 300, zoom: 1 }, area });
+    const cardOf = (cardId: string | undefined): CardState | undefined =>
+      requireCanvas(runtime, firstCanvasId)
+        .getState()
+        .cards.find((each) => each.id === cardId);
+    const sourceRect = cardOf(source.cardId)?.rect;
+    const first = await source.openInNewCard(TEXT, 'one.md');
+    const second = await source.openInNewCard(TEXT, 'two.md');
+    const firstRect = cardOf(first.status === 'rejected' ? undefined : first.cardId)?.rect;
+    const secondRect = cardOf(second.status === 'rejected' ? undefined : second.cardId)?.rect;
+    if (sourceRect === undefined || firstRect === undefined || secondRect === undefined) {
+      throw new Error('该新开两张卡');
+    }
+    expect(firstRect.x).toBe(sourceRect.x + sourceRect.w + CARD_GAP);
+    expect(firstRect.y).toBe(sourceRect.y);
+    expect(firstRect.w).toBe(cardPixelSize(viewerCard.defaultSize, cellSizeOf(area)).w);
+    expect(secondRect.x).toBe(firstRect.x + firstRect.w + CARD_GAP);
+    expect(secondRect.y).toBe(sourceRect.y);
 
     await runtime.canvasList.dispatch('createCanvas', { name: '画布 2', icon: 'house' });
     expect(activeCanvasIdOf(runtime)).not.toBe(firstCanvasId);

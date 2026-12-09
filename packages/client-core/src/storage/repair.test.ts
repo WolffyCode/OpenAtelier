@@ -213,7 +213,7 @@ describe('坏数据的修复', () => {
     expect(repaired.tabStates.has('tab_kept')).toBe(true);
   });
 
-  test('画布记录的 key 都不像画布 id：进隔离表后删掉，不出现在图标栏上', () => {
+  test('画布记录的 key 都不像画布 id：进隔离表后删掉，不出现在画布列表里', () => {
     const snapshot: StoredSnapshot = {
       meta: { activeCanvasId: null, canvasOrder: [], editorEpoch: 1 },
       canvases: [{ key: 'garbage', value: 42 }],
@@ -227,7 +227,7 @@ describe('坏数据的修复', () => {
     ]);
   });
 
-  test('meta 读不出来：原样进隔离表，从画布记录重建图标栏，当前画布取第一张', () => {
+  test('meta 读不出来：原样进隔离表，从画布记录重建画布列表，当前画布取第一张', () => {
     const second = canvasOf('b', []);
     const first = canvasOf('a', []);
     const snapshot = snapshotOf([second, first], { meta: { canvasOrder: 'oops' } });

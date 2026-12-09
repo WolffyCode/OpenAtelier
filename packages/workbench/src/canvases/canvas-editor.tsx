@@ -1,9 +1,15 @@
-import { Button, Icon, TextInput, useText, type ButtonVariant } from '@openatelier/ui';
+import {
+  Button,
+  Icon,
+  TextInput,
+  useText,
+  type ButtonVariant,
+  type PlaceMenu,
+} from '@openatelier/ui';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { messages } from '../messages.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
 import type { IslandEdge } from '../island/island-geometry.ts';
-import type { PlacePopover } from '../island/place-from-island.ts';
 import { usePlacedFromIsland } from '../island/use-island-popover.ts';
 import type { CanvasLook } from './canvas-actions.ts';
 import styles from './canvas-editor.module.css';
@@ -17,7 +23,7 @@ export interface CanvasEditorProps {
   /** 名字留空时用的名字，也是名字框的占位文字。 */
   readonly fallbackName: string;
   /** 量好面板多大以后，它的左上角放在哪（从浮岛往画布里面弹，需求 0196）。 */
-  readonly place: PlacePopover;
+  readonly place: PlaceMenu;
   /** 浮岛贴着的那条边：面板从那一侧长出来。 */
   readonly edge: IslandEdge;
   readonly onSave: (look: CanvasLook) => void;

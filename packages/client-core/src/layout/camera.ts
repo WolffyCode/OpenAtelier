@@ -120,3 +120,25 @@ export function cameraAtActualSize(rect: WorldRect, area: AreaSize): Camera {
     zoom: ACTUAL_SIZE,
   };
 }
+
+/**
+ * 把一张卡露出来要飞到的镜头（需求 0190，设计第 3.1 节）：缩得看不清（「照常」档以下）就回 100%、把卡摆在正中；
+ * 不然挪最少的距离把它整个露出来，四边留 28 像素；已经整个看得见就是原来那个镜头对象。
+ */
+export function cameraRevealing(camera: Camera, rect: WorldRect, area: AreaSize): Camera {
+  if (camera.zoom < READABLE_ZOOM - EPSILON) {
+    return cameraAtActualSize(rect, area);
+  }
+  return cameraShowing(camera, rect, area);
+}
+
+/** 一张卡露在视口里的部分占它自己多大（0～1）：边缘提示看它撤不撤（需求 0190）。 */
+export function visibleShareOf(camera: Camera, rect: WorldRect, area: AreaSize): number {
+  const { viewport } = canvasViewOf(camera, area);
+  const width = Math.min(rect.x + rect.w, viewport.x + viewport.w) - Math.max(rect.x, viewport.x);
+  const height = Math.min(rect.y + rect.h, viewport.y + viewport.h) - Math.max(rect.y, viewport.y);
+  if (width <= 0 || height <= 0) {
+    return 0;
+  }
+  return (width * height) / (rect.w * rect.h);
+}

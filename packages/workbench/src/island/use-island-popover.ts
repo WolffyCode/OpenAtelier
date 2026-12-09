@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { IslandEdge } from './island-geometry.ts';
 import { playIslandPopover } from './island-motion.ts';
-import type { PlacePopover } from './place-from-island.ts';
+import type { PlaceMenu } from '@openatelier/ui';
 
 /** 弹出的东西摆在哪：`undefined` 是还没量好。 */
 type PopoverPosition = { readonly left: number; readonly top: number } | undefined;
@@ -12,7 +12,7 @@ type PopoverPosition = { readonly left: number; readonly top: number } | undefin
  */
 export function usePlacedFromIsland(
   ref: RefObject<HTMLElement | null>,
-  input: { readonly edge: IslandEdge; readonly place: PlacePopover },
+  input: { readonly edge: IslandEdge; readonly place: PlaceMenu },
 ): PopoverPosition {
   const { edge } = input;
   const placeRef = useRef(input.place);

@@ -1,10 +1,5 @@
+import type { PlaceMenu } from '@openatelier/ui';
 import { islandPopoverPlacement, type IslandBox, type IslandEdge } from './island-geometry.ts';
-
-/** 量好大小以后弹出的东西的左上角放在哪：浮岛那边按它的位置算好（`islandPopoverPlacement`）。 */
-export type PlacePopover = (size: { readonly width: number; readonly height: number }) => {
-  readonly left: number;
-  readonly top: number;
-};
 
 function boxOf(element: Element): IslandBox {
   const { x, y, width, height } = element.getBoundingClientRect();
@@ -19,7 +14,7 @@ export function placeFromIsland(
   bar: { readonly current: Element | null },
   anchor: { readonly current: Element | null },
   edge: IslandEdge,
-): PlacePopover {
+): PlaceMenu {
   return (popup) => {
     if (bar.current === null || anchor.current === null) {
       return { left: 0, top: 0 };

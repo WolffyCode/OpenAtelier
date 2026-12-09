@@ -20,7 +20,7 @@ function startList(canvasIds: readonly (typeof first)[], activeCanvasId: typeof 
   });
 }
 
-describe('图标栏模型', () => {
+describe('画布列表模型', () => {
   test('新建画布排在最后并切过去', async () => {
     const list = await startList([first], first);
     const { canvasId } = await list.dispatch('createCanvas', { name: '新画布', icon: 'code' });
