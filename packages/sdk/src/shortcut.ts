@@ -37,9 +37,19 @@ interface ShellShortcutSpec {
   readonly keys: readonly string[];
 }
 
+/** ⌘1…⌘8 切到第几张画布：照浏览器切第几个标签，一张一条，用户能各自改键（需求 0198）。 */
+function canvasAtPosition(position: string): ShellShortcutSpec {
+  return {
+    title: { 'zh-CN': `切到第 ${position} 张画布`, en: `Switch to canvas ${position}` },
+    layer: 'global',
+    keys: [`Meta+${position}`],
+  };
+}
+
 /**
- * 外壳自己的快捷键（需求 0025、0048、0195）：名字 → 显示名、属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
- * ⇧⌘↩ 放大当前分屏、⌘↩ 全屏、⌘] ⌘[ 切分屏、⌘T 新标签、⌘W 关），⌃⌘F 全屏照 macOS 和 openidea，⌘, 打开设置照 macOS，⌘\ 藏起浮层照 Figma。
+ * 外壳自己的快捷键（需求 0025、0048、0195、0198）：名字 → 显示名、属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
+ * ⇧⌘↩ 放大当前分屏、⌘↩ 全屏、⌘] ⌘[ 切分屏、⌘T 新标签、⌘W 关），⌃⌘F 全屏照 macOS 和 openidea，⌘, 打开设置照 macOS，
+ * ⇧⌘T 重开、⌃Tab ⌃⇧Tab 切标签、⌘1…⌘9 切第几个照浏览器（画布对应浏览器的标签），⌘\ 藏起浮层照 Figma。
  * 只写 Mac 的键位：Windows 的键位以后再定，免得 Ctrl+D 撞上终端。快捷键清单按这里的先后列。
  */
 export const SHELL_SHORTCUTS = {
@@ -93,6 +103,41 @@ export const SHELL_SHORTCUTS = {
     title: { 'zh-CN': '全屏', en: 'Full screen' },
     layer: 'global',
     keys: ['Meta+Enter', 'Meta+Ctrl+F'],
+  },
+  closeCard: {
+    title: { 'zh-CN': '关掉整张卡', en: 'Close the whole card' },
+    layer: 'card',
+    keys: ['Meta+Shift+W'],
+  },
+  reopenClosed: {
+    title: { 'zh-CN': '重新打开刚关的页签或卡', en: 'Reopen the last closed tab or card' },
+    layer: 'global',
+    keys: ['Meta+Shift+T'],
+  },
+  // 带着 ⌃，光标在文字框里也能切（需求 0198）
+  nextTab: {
+    title: { 'zh-CN': '下一个页签', en: 'Next tab' },
+    layer: 'card',
+    keys: ['Ctrl+Tab'],
+  },
+  previousTab: {
+    title: { 'zh-CN': '上一个页签', en: 'Previous tab' },
+    layer: 'card',
+    keys: ['Ctrl+Shift+Tab'],
+  },
+  switchToCanvas1: canvasAtPosition('1'),
+  switchToCanvas2: canvasAtPosition('2'),
+  switchToCanvas3: canvasAtPosition('3'),
+  switchToCanvas4: canvasAtPosition('4'),
+  switchToCanvas5: canvasAtPosition('5'),
+  switchToCanvas6: canvasAtPosition('6'),
+  switchToCanvas7: canvasAtPosition('7'),
+  switchToCanvas8: canvasAtPosition('8'),
+  // ⌘9 照浏览器：不管有几张，都是最后一张
+  switchToLastCanvas: {
+    title: { 'zh-CN': '切到最后一张画布', en: 'Switch to the last canvas' },
+    layer: 'global',
+    keys: ['Meta+9'],
   },
   // 照 Figma 藏界面的键；收起来留一个圆点能点回来，照 tldraw 专注模式（需求 0195）
   hideOverlays: {

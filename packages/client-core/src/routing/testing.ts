@@ -104,6 +104,7 @@ export function canvasOf(
   return {
     camera: HOME_CAMERA,
     maximizedCardId: null,
+    recentlyClosed: [],
     groupCards: mapValues(groupCards, cardId),
     cards: cards.map((spec, index) => {
       const tabs = (spec.tabs ?? [{ name: spec.name }]).map(tabFrom);
