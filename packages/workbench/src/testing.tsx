@@ -8,6 +8,7 @@ import {
   createClientRoot,
   createMemoryPage,
   HOME_CAMERA,
+  screenPointOf,
   startWorkbench,
   type StoragePlatform,
   TEST_APP,
@@ -390,8 +391,6 @@ export function cameraOnScreen(): Camera {
 /** 世界里的一点此刻在窗口里的哪儿；`camera` 默认是新画布的镜头（原点、100%）。 */
 export function clientPointOf(point: WorldPoint, camera: Camera = HOME_CAMERA): WorldPoint {
   const box = canvasArea().getBoundingClientRect();
-  return {
-    x: box.left + (point.x - camera.x) * camera.zoom,
-    y: box.top + (point.y - camera.y) * camera.zoom,
-  };
+  const inArea = screenPointOf(camera, point);
+  return { x: box.left + inArea.x, y: box.top + inArea.y };
 }

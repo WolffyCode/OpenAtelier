@@ -234,6 +234,8 @@ function CanvasArea(props: {
     >
       <GridDots />
       <WorldLayer state={state} />
+      {/* 拖卡、改大小时的对齐参考线：拖动中由 drag/snap-guides.ts 直接往里画（需求 0192） */}
+      <svg className={styles.snapGuides} aria-hidden data-snap-guides />
       <LinkLayer state={state} />
       <EdgeBeacons state={state} />
       <LinkPanelHost state={state} />
