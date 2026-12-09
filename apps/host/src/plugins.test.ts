@@ -16,7 +16,13 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readAppVersion } from './app-version.ts';
 import { BROKEN, DEMO_BACKEND, IMPOSTOR_ID } from './testing/plugin-lab.ts';
-import { call, nextId, openClient, type Welcome } from './testing/protocol-session.ts';
+import {
+  call,
+  nextId,
+  nextPluginChange,
+  openClient,
+  type Welcome,
+} from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
 // 起真实进程要几百毫秒，机器忙时更久
@@ -31,7 +37,7 @@ function pluginIn(plugins: readonly PluginInfo[] | undefined, id: string): Plugi
   return plugins?.find((plugin) => plugin.id === id);
 }
 
-/** 订 `plugins.installed`，返回开场的整份；之后的增量用 {@link nextChange} 等。 */
+/** 订 `plugins.installed`，返回开场的整份；之后的增量用 {@link nextPluginChange} 等。 */
 async function watchInstalled(
   client: ProtocolClient,
 ): Promise<{ id: string; plugins: PluginInfo[] }> {
@@ -40,22 +46,6 @@ async function watchInstalled(
   const opening = await client.next(frameOf('sub.open', id));
   const { plugins } = installedTopic.snapshot.parse(opening.data);
   return { id, plugins };
-}
-
-/** 等 `installed` 推来某个插件满足条件的那条信息。 */
-async function nextChange(
-  client: ProtocolClient,
-  subscription: string,
-  matches: (plugin: PluginInfo) => boolean,
-): Promise<PluginInfo> {
-  for (;;) {
-    const event = await client.next(frameOf('sub.event', subscription));
-    const { changed } = installedTopic.event.parse(event.data);
-    const found = changed.find(matches);
-    if (found !== undefined) {
-      return found;
-    }
-  }
 }
 
 describe('插件机制（真实 host 进程）', () => {
@@ -140,7 +130,7 @@ describe('插件机制（真实 host 进程）', () => {
       enabled: false,
     });
     expect(disabling.result.ok).toBe(true);
-    await nextChange(
+    await nextPluginChange(
       client,
       installed.id,
       (plugin) => plugin.id === DEMO_BACKEND.id && plugin.state === 'disabled',
@@ -149,7 +139,7 @@ describe('插件机制（真实 host 进程）', () => {
     expect(whileDisabled.result).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
 
     await call(client, 'plugins.setEnabled', { id: DEMO_BACKEND.id, enabled: true });
-    await nextChange(
+    await nextPluginChange(
       client,
       installed.id,
       (plugin) => plugin.id === DEMO_BACKEND.id && plugin.state === 'running',
@@ -179,7 +169,7 @@ describe('插件机制（真实 host 进程）', () => {
       diagnostics: [{ code: 'apply-failed', params: { message: BROKEN.message } }],
     });
     if ((current?.failures ?? 0) < PLUGIN_MAX_FAILURES) {
-      await nextChange(
+      await nextPluginChange(
         client,
         installed.id,
         (plugin) => plugin.id === BROKEN.id && plugin.failures === PLUGIN_MAX_FAILURES,
@@ -189,7 +179,7 @@ describe('插件机制（真实 host 进程）', () => {
     const reloading = await call(client, 'plugins.reload', { id: BROKEN.id });
 
     expect(reloading.result.ok).toBe(true);
-    await nextChange(
+    await nextPluginChange(
       client,
       installed.id,
       (plugin) => plugin.id === BROKEN.id && plugin.failures === 1,

@@ -22,7 +22,7 @@ import {
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { errorCodeOf } from './testing/fs-connection.ts';
 import { DEMO_BACKEND } from './testing/plugin-lab.ts';
-import { call, nextId, openClient } from './testing/protocol-session.ts';
+import { call, nextId, nextPluginChange, openClient } from './testing/protocol-session.ts';
 
 const LAB_ENTRY = new URL('testing/plugin-lab-host.ts', import.meta.url);
 // 起真实进程要几百毫秒，机器忙时更久
@@ -32,7 +32,6 @@ const STATE_TOPIC = 'state.changes';
 const REF = { plugin: DEMO_BACKEND.id, name: STATE_NAME };
 // 这份状态的值是数字
 const snapshotSchema = stateContract.methods.get.output.extend({ value: z.number() });
-const installedEvent = pluginsContract.topics.installed.event;
 const NOT_FOUND = 'NOT_FOUND';
 const INVALID_INPUT = 'INVALID_INPUT';
 const CONFLICT = 'CONFLICT';
@@ -96,17 +95,10 @@ function watchCount(client: ProtocolClient) {
 function watchInstalled(client: ProtocolClient) {
   const id = nextId('installed');
   client.send({ t: 'sub', id, topic: wireName(pluginsContract, 'installed'), args: {} });
-  const isMine = (frame: HostFrame): frame is EventFrame =>
-    frame.t === 'sub.event' && frame.id === id;
   return {
     id,
     async waitFor(matches: (plugin: PluginInfo) => boolean): Promise<void> {
-      for (;;) {
-        const event = await client.next(isMine);
-        if (installedEvent.parse(event.data).changed.some(matches)) {
-          return;
-        }
-      }
+      await nextPluginChange(client, id, matches);
     },
   };
 }
