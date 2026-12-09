@@ -29,7 +29,8 @@ function isInside(point: WorldPoint, rect: WorldRect): boolean {
 
 /**
  * 开拖时把画着的卡的标题栏和页签量好（需求 0186：拖动中不读布局）。量的是屏幕位置，换成世界坐标存下来，
- * 拖动中滚轮平移了画布也照样对得上。没画出来的卡（在视口外很远）没有标题栏可瞄，不算。
+ * 拖动中滚轮平移了画布也照样对得上。没画出来的卡（在视口外很远）没有标题栏可瞄，不算。缩小了的卡（含摘要面，
+ * 标题栏藏着但还占着那一条）按屏幕上至少 22 像素高瞄（需求 0189）。
  */
 export function measureHeaderTargets(
   environment: CanvasEnvironment,
@@ -43,7 +44,8 @@ export function measureHeaderTargets(
     if (header === null || header === undefined) {
       return [];
     }
-    const height = Math.max(header.offsetHeight, minHeight);
+    // 缩略档整张卡在屏幕上可能还没 22 像素高：这一条不超出卡
+    const height = Math.min(card.rect.h, Math.max(header.offsetHeight, minHeight));
     const band = { x: card.rect.x, y: card.rect.y, w: card.rect.w, h: height };
     const tabMids = [...header.querySelectorAll(TAB_SELECTOR)].map((tab) => {
       const box = tab.getBoundingClientRect();

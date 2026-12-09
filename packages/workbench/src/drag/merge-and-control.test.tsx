@@ -78,6 +78,18 @@ describe('合并只认标题栏（需求 0188）', () => {
     releasePointer(to);
   });
 
+  test('缩到 20% 时标题栏在屏幕上只剩几像素：瞄的那一条按屏幕至少 22 像素高，停在卡顶下面 15 像素照样并（需求 0189）', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.2 } });
+    await expect.poll(() => cardElement(right).getBoundingClientRect().width).toBeCloseTo(60);
+    const rightBox = cardElement(right).getBoundingClientRect();
+    const to = { x: rightBox.left + rightBox.width / 2, y: rightBox.top + 15 };
+    pressAndDrag(cardElement(left), centerOf(cardElement(left)), to);
+    await expect.element(cardElement(right)).toHaveAttribute('data-merge-target', 'true');
+    releasePointer(to);
+    await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
+  });
+
   test('标题栏上没停够就松手：不合并，叠在那里', async () => {
     const { runtime, left, right } = await renderTwoCards();
     const to = rightHeaderSpot(right);

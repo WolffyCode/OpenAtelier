@@ -75,6 +75,12 @@
 .card[data-hidden='true'] {
   visibility: hidden;
 }
+/* 离开眼前、还没卸掉的卡（需求 0193）：不画，编辑器、终端的实例和状态都在，回来不用重挂。不用 display: none：
+   终端会量出 0 × 0、fit 出 0 行 0 列（设计第 3.10 节第 3 条） */
+.card[data-parked='true'] {
+  visibility: hidden;
+  content-visibility: hidden;
+}
 .header {
   height: calc(var(--oa-row) + 8px);
   flex: none;
@@ -110,6 +116,11 @@
 }
 .tabs::-webkit-scrollbar {
   display: none;
+}
+/* 镜头动着的时候页签条不当滚动容器（需求 0189）：WebKit 把每个能滚的页签条单独合成一层，缩放时 30 张卡的页签条
+   每帧都要重新缩放，捏合掉帧；改成 hidden 滚动位置照旧，停下 180 毫秒就恢复（canvas-hooks.ts 的 useWorldTransform） */
+[data-camera-moving] .tabs {
+  overflow-x: hidden;
 }
 /* 几个页签时页签条先拿到它要的宽度，最多标题栏的 60%，按钮只用剩下的地方（需求 0080，header-fit.ts） */
 .tabs[role='tablist'] {
@@ -260,6 +271,7 @@
   font-size: var(--oa-text-sm);
   color: var(--oa-fg-xmuted);
 }
+/* 缩放把手按屏幕大小画（需求 0189）：缩小了也抓得住，放大了不挡内容。摘要档没有把手（下面），这里最多放大到 1 / 30% 倍 */
 .resizeHandle {
   -webkit-app-region: no-drag;
   position: absolute;
@@ -268,55 +280,55 @@
 }
 .resizeHandle[data-edge='n'],
 .resizeHandle[data-edge='s'] {
-  left: 14px;
-  right: 14px;
-  height: 9px;
+  left: calc(14px * var(--canvas-inverse-zoom, 1));
+  right: calc(14px * var(--canvas-inverse-zoom, 1));
+  height: calc(9px * var(--canvas-inverse-zoom, 1));
   cursor: ns-resize;
 }
 .resizeHandle[data-edge='n'] {
-  top: -5px;
+  top: calc(-5px * var(--canvas-inverse-zoom, 1));
 }
 .resizeHandle[data-edge='s'] {
-  bottom: -5px;
+  bottom: calc(-5px * var(--canvas-inverse-zoom, 1));
 }
 .resizeHandle[data-edge='e'],
 .resizeHandle[data-edge='w'] {
-  top: 14px;
-  bottom: 14px;
-  width: 9px;
+  top: calc(14px * var(--canvas-inverse-zoom, 1));
+  bottom: calc(14px * var(--canvas-inverse-zoom, 1));
+  width: calc(9px * var(--canvas-inverse-zoom, 1));
   cursor: ew-resize;
 }
 .resizeHandle[data-edge='e'] {
-  right: -5px;
+  right: calc(-5px * var(--canvas-inverse-zoom, 1));
 }
 .resizeHandle[data-edge='w'] {
-  left: -5px;
+  left: calc(-5px * var(--canvas-inverse-zoom, 1));
 }
 .resizeHandle[data-edge='ne'],
 .resizeHandle[data-edge='nw'],
 .resizeHandle[data-edge='se'],
 .resizeHandle[data-edge='sw'] {
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--canvas-inverse-zoom, 1));
+  height: calc(16px * var(--canvas-inverse-zoom, 1));
 }
 .resizeHandle[data-edge='ne'] {
-  right: -5px;
-  top: -5px;
+  right: calc(-5px * var(--canvas-inverse-zoom, 1));
+  top: calc(-5px * var(--canvas-inverse-zoom, 1));
   cursor: nesw-resize;
 }
 .resizeHandle[data-edge='sw'] {
-  left: -5px;
-  bottom: -5px;
+  left: calc(-5px * var(--canvas-inverse-zoom, 1));
+  bottom: calc(-5px * var(--canvas-inverse-zoom, 1));
   cursor: nesw-resize;
 }
 .resizeHandle[data-edge='nw'] {
-  left: -5px;
-  top: -5px;
+  left: calc(-5px * var(--canvas-inverse-zoom, 1));
+  top: calc(-5px * var(--canvas-inverse-zoom, 1));
   cursor: nwse-resize;
 }
 .resizeHandle[data-edge='se'] {
-  right: -5px;
-  bottom: -5px;
+  right: calc(-5px * var(--canvas-inverse-zoom, 1));
+  bottom: calc(-5px * var(--canvas-inverse-zoom, 1));
   cursor: nwse-resize;
 }
 .soleTitle {
@@ -337,4 +349,36 @@
   flex: none;
   color: var(--oa-accent-bright);
   background: color-mix(in srgb, var(--oa-accent-bright) 14%, transparent);
+}
+/* 缩略、摘要两档（需求 0189）：卡里的东西不接鼠标，按住卡上哪里都是拖整张卡、双击飞回 100%（card-frame.tsx）；
+   标题栏本身还接右键，出页签菜单。放大着的卡不受缩放影响，照常用 */
+[data-zoom-tier='glance'] .card:not([data-maximized='true']) .header > *,
+[data-zoom-tier='glance'] .card:not([data-maximized='true']) .body,
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) .header > *,
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) .body {
+  pointer-events: none;
+}
+[data-zoom-tier='glance'] .card:not([data-maximized='true']),
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) {
+  cursor: grab;
+}
+/* 摘要档：标题栏藏起来，内容不画（content-visibility，编辑器、终端的实例和状态都在，模型不暂停），盖上摘要面；
+   边框、选中的描边按屏幕大小画 */
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) .header {
+  visibility: hidden;
+}
+/* 摘要档不改大小：卡在屏幕上只剩几十像素，把手会把整张卡盖满，按住就拖不了卡了 */
+[data-zoom-tier='summary'] .resizeHandle {
+  display: none;
+}
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) .body {
+  content-visibility: hidden;
+}
+[data-zoom-tier='summary'] .card:not([data-maximized='true']) > .inner {
+  border-width: calc(1px * var(--canvas-inverse-zoom, 1));
+  border-radius: calc(7px * var(--canvas-inverse-zoom, 1));
+}
+[data-zoom-tier='summary'] .card[data-focused='true']:not([data-maximized='true']) > .inner {
+  box-shadow: 0 0 0 calc(2px * var(--canvas-inverse-zoom, 1))
+    color-mix(in srgb, var(--oa-accent-bright) 60%, transparent);
 }

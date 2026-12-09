@@ -541,9 +541,9 @@ test.describe('页签跳转规则', () => {
     const companion = (await targetCardOf(workbench, links.tabId, KIND.text)) ?? '';
     const far = { x: FAR_RIGHT_X, y: 0, w: 308, h: 268 };
     await workbench.dispatchCanvas('moveCard', { cardId: companion, rect: far });
-    // 挪到这么远，画布就不画它了（需求 0023）：按模型看它到了没有
+    // 挪到这么远，画布就不画它了，先藏着（需求 0023、0193）：按模型看它到了没有
     await expect.poll(() => workbench.rectOf(companion)).toEqual(far);
-    await expect(workbench.card(companion)).toHaveCount(0);
+    await expect(workbench.card(companion)).toHaveAttribute('data-parked', 'true');
     expect((await workbench.camera()).x).toBe(0);
     await clickLink(workbench, links.cardId, 'openatelier.dev');
     await expect.poll(async () => (await workbench.camera()).x).toBeGreaterThan(0);

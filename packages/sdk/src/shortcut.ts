@@ -47,9 +47,9 @@ function canvasAtPosition(position: string): ShellShortcutSpec {
 }
 
 /**
- * 外壳自己的快捷键（需求 0025、0048、0195、0198）：名字 → 显示名、属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
+ * 外壳自己的快捷键（需求 0025、0048、0189、0195、0198）：名字 → 显示名、属于哪层、默认键。键位照 iTerm2、Ghostty（⌘D 向右分屏、⇧⌘D 向下、
  * ⇧⌘↩ 放大当前分屏、⌘↩ 全屏、⌘] ⌘[ 切分屏、⌘T 新标签、⌘W 关），⌃⌘F 全屏照 macOS 和 openidea，⌘, 打开设置照 macOS，
- * ⇧⌘T 重开、⌃Tab ⌃⇧Tab 切标签、⌘1…⌘9 切第几个照浏览器（画布对应浏览器的标签），⌘\ 藏起浮层照 Figma。
+ * ⇧⌘T 重开、⌃Tab ⌃⇧Tab 切标签、⌘1…⌘9 切第几个照浏览器（画布对应浏览器的标签），⌘= ⌘- ⌘0 画布缩放照系统和浏览器，⌘\ 藏起浮层照 Figma。
  * 只写 Mac 的键位：Windows 的键位以后再定，免得 Ctrl+D 撞上终端。快捷键清单按这里的先后列。
  */
 export const SHELL_SHORTCUTS = {
@@ -138,6 +138,22 @@ export const SHELL_SHORTCUTS = {
     title: { 'zh-CN': '切到最后一张画布', en: 'Switch to the last canvas' },
     layer: 'global',
     keys: ['Meta+9'],
+  },
+  // 画布缩放（需求 0189）：照系统和浏览器的放大、缩小、实际大小；⌘+ 要按住 Shift 才打得出，两种都认
+  zoomIn: {
+    title: { 'zh-CN': '画布放大一档', en: 'Zoom the canvas in' },
+    layer: 'global',
+    keys: ['Meta+=', 'Meta+Shift+='],
+  },
+  zoomOut: {
+    title: { 'zh-CN': '画布缩小一档', en: 'Zoom the canvas out' },
+    layer: 'global',
+    keys: ['Meta+-'],
+  },
+  zoomReset: {
+    title: { 'zh-CN': '画布回到 100%', en: 'Reset the canvas to 100%' },
+    layer: 'global',
+    keys: ['Meta+0'],
   },
   // 照 Figma 藏界面的键；收起来留一个圆点能点回来，照 tldraw 专注模式（需求 0195）
   hideOverlays: {
