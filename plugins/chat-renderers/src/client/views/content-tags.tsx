@@ -1,5 +1,5 @@
 import type { ChatItemActions } from '@openatelier/ui';
-import { FileBadge, joinClassNames, MarkdownLink, useText } from '@openatelier/ui';
+import { cardColorValue, FileBadge, joinClassNames, MarkdownLink, useText } from '@openatelier/ui';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import type { FileRef } from '../models/file-ref.ts';
@@ -56,11 +56,11 @@ export function FileTag(props: { readonly file: FileRef }): ReactNode {
   );
 }
 
-/** 网站的小方块：域名首字母，颜色由域名定，同一个网站总是同一种。 */
+/** 网站的小方块：域名首字母，颜色由域名在几种彩色方块色里挑，同一个网站总是同一种。 */
 function SiteBadge(props: { readonly url: string }): ReactNode {
   const site = siteOf(props.url);
   return (
-    <span className={styles.site} style={{ background: `hsl(${site.hue} 46% 42%)` }} aria-hidden>
+    <span className={styles.site} style={{ background: cardColorValue(site.color) }} aria-hidden>
       {site.letter}
     </span>
   );

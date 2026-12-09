@@ -1,12 +1,18 @@
-import type { ChatItem } from '@openatelier/sdk';
+import { LIGHT_THEME_ID, type ChatItem } from '@openatelier/sdk';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { BASE, renderItem, renderRequest, show } from './renderer-testing.tsx';
+import { BASE, renderItem, renderRequest, setAppearance, show } from './renderer-testing.tsx';
 import { ZoomablePicture } from './views/lightbox.tsx';
 
 type ToolKind = Extract<ChatItem, { data: { callId: string } }>['kind'];
 
 const EXPANDED = { isExpanded: true };
+// 节点的底取卡片底色：深色、浅色内置主题的 island
+const DARK_NODE_FILL = '#282c34';
+const LIGHT_NODE_FILL = '#ffffff';
+// 图表的前两种颜色：深色内置主题的 chart-1、chart-2
+const CHART_1 = 'rgb(51, 140, 237)';
+const CHART_2 = 'rgb(231, 102, 36)';
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const BROKEN = 'data:image/png;base64,AAAA';
 const CAT = '小猫';
@@ -217,6 +223,19 @@ describe('回复里的内容', () => {
     expect(page.getByRole('button', { name: '柱状' }).elements()).toHaveLength(1);
   });
 
+  // 页面上贴的是默认外观（深色）；浅色下的颜色由端到端在真实页面上查
+  test('图的线和柱按列的先后取主题的图表色', async () => {
+    const { container } = renderItem(reply(TABLE));
+    await page.getByRole('button', { name: '折线' }).click();
+    const lines = [...container.querySelectorAll('svg path')];
+    expect(lines.map((line) => getComputedStyle(line).stroke)).toEqual([CHART_1, CHART_2]);
+    await page.getByRole('button', { name: '柱状' }).click();
+    const bars = [...container.querySelectorAll('svg path[d$="Z"]')];
+    expect(new Set(bars.map((bar) => getComputedStyle(bar).fill))).toEqual(
+      new Set([CHART_1, CHART_2]),
+    );
+  });
+
   test('Mermaid 画成图、能看源码；还在写的先是代码；画不出来给原因和源码', async () => {
     const source = 'flowchart LR\n  A[发出] --> B[建对话]';
     renderItem(reply(`\`\`\`mermaid\n${source}\n\`\`\``));
@@ -234,6 +253,18 @@ describe('回复里的内容', () => {
     renderItem(reply('```mermaid\n这不是图\n```'));
     await expect.element(page.getByText('这张图画不出来')).toBeVisible();
     await expect.element(page.getByText('这不是图', { exact: true })).toBeVisible();
+  });
+
+  test('Mermaid 按现在的主题画；换成浅色就重画，颜色跟着换', async () => {
+    renderItem(reply('```mermaid\nflowchart LR\n  A[发出] --> B[建对话]\n```'));
+    const picture = page.getByRole('img', { name: '流程图' });
+    await expect.element(picture, { timeout: 20_000 }).toBeVisible();
+    const pictureText = () => decodeURIComponent(picture.element().getAttribute('src') ?? '');
+    expect(pictureText()).toContain(DARK_NODE_FILL);
+
+    setAppearance({ theme: LIGHT_THEME_ID });
+    await expect.poll(pictureText, { timeout: 20_000 }).toContain(LIGHT_NODE_FILL);
+    expect(pictureText()).not.toContain(DARK_NODE_FILL);
   });
 
   test('回复里写的本机图片先给出是哪个文件', async () => {

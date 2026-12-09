@@ -9,21 +9,21 @@
   width: 12px;
   height: 12px;
   border-radius: 3.5px;
-  background: #3f4753;
+  background: var(--oa-wash-3);
 }
 
 .squares > .passedSquare {
-  background: #3d9b6c;
+  background: var(--oa-success);
 }
 
 .squares > .failedSquare {
   background: var(--oa-danger);
-  box-shadow: 0 0 0 2px rgba(247, 121, 109, 0.25);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-danger) 25%, transparent);
 }
 
 .failure {
   padding: 8px 12px;
-  border-top: 1px solid #363c46;
+  border-top: 1px solid var(--oa-code-border);
 }
 
 .failureName {
@@ -40,7 +40,9 @@
   grid-template-columns: auto 1fr;
   gap: 2px 12px;
   margin: 6px 0 0;
-  font: 12px/1.65 var(--oa-font-code);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.65;
 }
 
 .values dt {
@@ -55,19 +57,21 @@
 }
 
 .expected {
-  color: #98c379;
+  color: var(--oa-diff-added-fg);
 }
 
 .received {
-  color: #f0938a;
+  color: var(--oa-diff-removed-fg);
 }
 
 .errorMessage {
   max-height: 120px;
   padding: 0 12px 9px 34px;
   overflow: auto;
-  color: #ffc2ba;
-  font: 12.5px/1.6 var(--oa-font-code);
+  color: var(--oa-danger-soft-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -85,7 +89,7 @@
   left: 18px;
   width: 2px;
   border-radius: 2px;
-  background: #4a3a3d;
+  background: color-mix(in srgb, var(--oa-danger) 22%, transparent);
   content: '';
 }
 
@@ -100,7 +104,9 @@
   box-sizing: border-box;
   padding: 3px 12px 3px 34px;
   color: var(--oa-fg-xmuted);
-  font: 12px/1.6 var(--oa-font-code);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-sm);
+  line-height: 1.6;
   text-align: left;
 }
 
@@ -110,13 +116,14 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #59616e;
-  box-shadow: 0 0 0 2px #262a31;
+  background: var(--oa-outline);
+  /* 点外面一圈面板底色，压在那根线上分得开 */
+  box-shadow: 0 0 0 2px var(--oa-code-surface);
   content: '';
 }
 
 .ownFrame {
-  color: #d6dbe2;
+  color: var(--oa-fg);
 }
 
 .ownFrame::before {

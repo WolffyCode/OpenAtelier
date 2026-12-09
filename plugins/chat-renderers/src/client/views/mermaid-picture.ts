@@ -1,23 +1,81 @@
+import type { ResolvedAppearance } from '@openatelier/sdk';
 import type { Mermaid } from 'mermaid';
 
 const SVG_TYPE = 'image/svg+xml';
 const DIAGRAM_ID_PREFIX = 'oa-mermaid-';
 
-// 颜色跟 agent对话框同一套深色
-const THEME = {
-  background: '#262a31',
-  primaryColor: '#303640',
-  primaryBorderColor: '#5a6473',
-  primaryTextColor: '#e6e8eb',
-  secondaryColor: '#31443c',
-  tertiaryColor: '#2b3038',
-  lineColor: '#8b95a3',
-  textColor: '#d6dbe2',
-  noteBkgColor: '#3a3a2c',
-  noteTextColor: '#e6e8eb',
-  noteBorderColor: '#6b6640',
-  fontSize: '14px',
-};
+// 一种颜色读回来的四个通道：红、绿、蓝、不透明度
+const CHANNELS = 4;
+const OPAQUE = 255;
+const HEX = 16;
+const BYTE_DIGITS = 2;
+// 先填成透明：解析不了的颜色不会沿用上一次的
+const UNPARSED = 'transparent';
+
+/** 画图用的主题：Mermaid 要的颜色变量（都是解析好的颜色）、字体、字号，和是不是深色。 */
+export interface MermaidTheme {
+  readonly isDark: boolean;
+  readonly fontFamily: string;
+  readonly variables: Readonly<Record<string, string>>;
+}
+
+let colorProbe: CanvasRenderingContext2D | null = null;
+
+/**
+ * 一个 CSS 颜色（令牌的值可能是 color-mix 混出来的、带透明度的）交给浏览器解析，读回成 `#rrggbb`（不透明）
+ * 或 `#rrggbbaa`：Mermaid 自己只认得几种老写法，还要拿它们调深调浅。解析不了的是全透明。
+ */
+function resolvedColor(css: string): string {
+  colorProbe ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (colorProbe === null) {
+    return css;
+  }
+  colorProbe.clearRect(0, 0, 1, 1);
+  colorProbe.fillStyle = UNPARSED;
+  colorProbe.fillStyle = css;
+  colorProbe.fillRect(0, 0, 1, 1);
+  const channels = Array.from(colorProbe.getImageData(0, 0, 1, 1).data.subarray(0, CHANNELS));
+  const alpha = channels.at(-1) ?? OPAQUE;
+  const kept = alpha === OPAQUE ? channels.slice(0, -1) : channels;
+  return `#${kept.map((value) => value.toString(HEX).padStart(BYTE_DIGITS, '0')).join('')}`;
+}
+
+function mix(color: string, percent: number, base: string): string {
+  return `color-mix(in srgb, ${color} ${String(percent)}%, ${base})`;
+}
+
+// 节点、注释框比面板亮一点（浅色下是白的）；强调的那种带一点绿，注释带一点黄，跟原来深色下的样子一样
+const SECONDARY_TINT = 16;
+const NOTE_TINT = 16;
+const NOTE_BORDER_TINT = 45;
+
+/** 按现在的外观定 Mermaid 的颜色、字体和字号（需求 0139）：图画在面板上，底跟面板一样。 */
+export function mermaidThemeOf(appearance: ResolvedAppearance): MermaidTheme {
+  const { colors } = appearance.theme;
+  const variables = {
+    background: colors['code-surface'],
+    primaryColor: colors.island,
+    primaryBorderColor: colors.outline,
+    primaryTextColor: colors.fg,
+    secondaryColor: mix(colors['accent-bright'], SECONDARY_TINT, colors.island),
+    tertiaryColor: colors['code-gap'],
+    lineColor: colors['fg-muted'],
+    textColor: colors.fg,
+    noteBkgColor: mix(colors.warning, NOTE_TINT, colors.island),
+    noteTextColor: colors.fg,
+    noteBorderColor: mix(colors.warning, NOTE_BORDER_TINT, colors.island),
+  };
+  return {
+    isDark: appearance.kind === 'dark',
+    fontFamily: appearance.fonts.ui,
+    variables: {
+      ...Object.fromEntries(
+        Object.entries(variables).map(([name, value]) => [name, resolvedColor(value)]),
+      ),
+      fontSize: `${String(appearance.text.content)}px`,
+    },
+  };
+}
 
 /** 画好的图：能放进 `img` 的地址，和原来的宽度（像素）。 */
 export interface MermaidPicture {
@@ -27,7 +85,7 @@ export interface MermaidPicture {
 
 let diagramCount = 0;
 
-async function loadMermaid(): Promise<Mermaid> {
+async function loadMermaid(theme: MermaidTheme): Promise<Mermaid> {
   const { default: mermaid } = await import('mermaid');
   mermaid.initialize({
     startOnLoad: false,
@@ -35,20 +93,21 @@ async function loadMermaid(): Promise<Mermaid> {
     suppressErrorRendering: true,
     look: 'classic',
     theme: 'base',
-    darkMode: true,
+    darkMode: theme.isDark,
     htmlLabels: false,
-    fontFamily: 'system-ui, -apple-system, "PingFang SC", sans-serif',
-    themeVariables: THEME,
+    fontFamily: theme.fontFamily,
+    themeVariables: theme.variables,
   });
   return mermaid;
 }
 
 /**
- * 把 Mermaid 源码画成一张图。当图片显示而不是插进页面：图片里的脚本、外链一律不执行，样式也不会漏出来。
+ * 把 Mermaid 源码按给的主题画成一张图。当图片显示而不是插进页面：图片里的脚本、外链一律不执行，样式也不会漏出来；
+ * 也因此页面的 CSS 变量进不去，颜色要先按主题算好（{@link mermaidThemeOf}），换主题时重画。
  * @throws 源码有错、这种图不认识时，带 Mermaid 给的原因
  */
-export async function drawMermaid(source: string): Promise<MermaidPicture> {
-  const mermaid = await loadMermaid();
+export async function drawMermaid(source: string, theme: MermaidTheme): Promise<MermaidPicture> {
+  const mermaid = await loadMermaid(theme);
   diagramCount += 1;
   const { svg } = await mermaid.render(`${DIAGRAM_ID_PREFIX}${diagramCount}`, source);
   const image = new DOMParser().parseFromString(svg, SVG_TYPE).documentElement;

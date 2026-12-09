@@ -5,12 +5,14 @@
   flex-direction: column;
   max-height: 45cqh;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--oa-warning) 55%, #3a414c);
+  border: 1px solid color-mix(in srgb, var(--oa-warning) 55%, var(--oa-island));
   border-radius: 13px;
-  background: #2c313a;
+  /* 浮在输入框上方，跟卡片底一样；时间线里嵌着的面板才用代码区的底 */
+  background: var(--oa-island);
   box-shadow:
-    0 0 0 4px rgba(219, 147, 46, 0.08),
-    0 18px 40px rgba(0, 0, 0, 0.35);
+    0 0 0 4px color-mix(in srgb, var(--oa-warning) 8%, transparent),
+    var(--oa-shadow-float);
+  font-size: var(--oa-text-sm);
   animation: rise 0.36s var(--oa-ease);
 }
 
@@ -62,7 +64,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--oa-fg-xmuted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -76,15 +78,17 @@
 .reason {
   padding-top: 7px;
   color: var(--oa-fg-muted);
-  font-size: 12.5px;
 }
 
 .command {
   margin: 0;
   padding: 9px 12px;
   border-radius: 9px;
-  background: #1c1f24;
-  font: 12.5px/1.6 var(--oa-font-code);
+  background: var(--oa-code-surface);
+  color: var(--oa-code-fg);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-code);
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -114,20 +118,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 28px;
+  /* 界面字号 13 时 28：跟着字号长高，字不被切 */
+  min-height: calc(var(--oa-row) + 2px);
   padding: 0 11px;
   border: 0;
   border-radius: 8px;
-  background: #3a424e;
+  background: var(--oa-wash-3);
   color: var(--oa-fg);
   font: inherit;
-  font-size: 12.5px;
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .button:hover:not(:disabled) {
-  background: #475161;
+  background: var(--oa-wash-4);
 }
 
 .button:disabled {
@@ -138,22 +142,25 @@
 .button kbd {
   padding: 0 5px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  font: 10.5px/16px var(--oa-font-ui);
+  background: var(--oa-wash-3);
+  font-family: var(--oa-font-ui);
+  font-size: var(--oa-text-xs);
+  line-height: 1.5;
   opacity: 0.8;
 }
 
 .primary {
-  background: #2a7a52;
-  color: #effaf3;
+  background: var(--oa-accent);
+  color: var(--oa-on-accent);
 }
 
 .primary:hover:not(:disabled) {
-  background: #329061;
+  background: color-mix(in srgb, var(--oa-accent), var(--oa-fg) 12%);
 }
 
 .danger {
   background: var(--oa-danger-strong);
+  color: var(--oa-on-accent);
 }
 
 .quiet {
@@ -177,7 +184,7 @@
   width: 16px;
   height: 3px;
   border-radius: 3px;
-  background: #4a515c;
+  background: var(--oa-wash-4);
   transition: background 0.25s;
 }
 
@@ -192,7 +199,7 @@
   width: 100%;
   margin-bottom: 5px;
   padding: 8px 11px;
-  border: 1px solid #3b424d;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 9px;
   background: none;
   color: inherit;
@@ -203,14 +210,14 @@
 }
 
 .option:hover {
-  border-color: #59616e;
-  background: #323843;
+  border-color: var(--oa-outline);
+  background: var(--oa-hover);
 }
 
 .chosen,
 .chosen:hover {
   border-color: var(--oa-accent-bright);
-  background: rgba(124, 203, 160, 0.1);
+  background: color-mix(in srgb, var(--oa-accent-bright) 10%, transparent);
 }
 
 .mark {
@@ -220,7 +227,7 @@
   width: 16px;
   height: 16px;
   margin-top: 2px;
-  border: 1.6px solid #6b7280;
+  border: 1.6px solid var(--oa-outline);
   border-radius: 50%;
   color: transparent;
 }
@@ -232,7 +239,8 @@
 .chosen .mark {
   border-color: var(--oa-accent-bright);
   background: var(--oa-accent-bright);
-  color: #10231a;
+  /* 勾是镂空的：跟卡底同色 */
+  color: var(--oa-island);
 }
 
 .optionText {
@@ -243,30 +251,32 @@
 .optionNote {
   display: block;
   color: var(--oa-fg-muted);
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
 }
 
 .recommended {
   margin-left: 6px;
   padding: 0 5px;
   border-radius: 4px;
-  background: rgba(124, 203, 160, 0.14);
+  background: color-mix(in srgb, var(--oa-accent-bright) 14%, transparent);
   color: var(--oa-accent-bright);
-  font-size: 10.5px;
+  font-size: var(--oa-text-xs);
 }
 
 .optionKey {
   color: var(--oa-fg-xmuted);
-  font: 11px/20px var(--oa-font-code);
+  font-family: var(--oa-font-code);
+  font-size: var(--oa-text-xs);
+  line-height: 1.8;
 }
 
 .other {
   width: 100%;
   margin-bottom: 2px;
   padding: 8px 11px;
-  border: 1px solid #3b424d;
+  border: 1px solid var(--oa-field-border);
   border-radius: 9px;
-  background: none;
+  background: var(--oa-field);
 }
 
 .other:focus {
@@ -277,7 +287,8 @@
 /* 要改、要写的是哪个文件 */
 .path {
   margin-bottom: 4px;
-  color: #c9d1dc;
-  font: 12px/1.6 var(--oa-font-code);
+  color: var(--oa-code-fg);
+  font-family: var(--oa-font-code);
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }

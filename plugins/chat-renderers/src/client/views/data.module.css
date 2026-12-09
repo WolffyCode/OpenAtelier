@@ -3,9 +3,9 @@
   position: relative;
   margin: 4px 0 12px;
   overflow: hidden;
-  border: 1px solid #363c46;
+  border: 1px solid var(--oa-code-border);
   border-radius: 12px;
-  background: #262a31;
+  background: var(--oa-code-surface);
 }
 
 .views {
@@ -13,7 +13,7 @@
   justify-content: flex-end;
   gap: 2px;
   padding: 5px 6px;
-  border-bottom: 1px solid #31363f;
+  border-bottom: 1px solid var(--oa-code-border);
 }
 
 .scroll {
@@ -25,14 +25,14 @@
   width: 100%;
   margin: 0;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--oa-text-content);
 }
 
 .scroll th,
 .scroll td {
   padding: 6px 14px;
   border: 0;
-  border-bottom: 1px solid #2f343d;
+  border-bottom: 1px solid var(--oa-code-border);
   text-align: left;
 }
 
@@ -41,8 +41,7 @@
   position: sticky;
   top: 0;
   padding: 0;
-  border-bottom-color: #363c46;
-  background: #262a31;
+  background: var(--oa-code-surface);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -54,7 +53,7 @@
   background: none;
   color: var(--oa-fg-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   text-align: inherit;
   cursor: pointer;
 }
@@ -68,7 +67,7 @@
 }
 
 .scroll tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--oa-wash-1);
 }
 
 .scroll .number {
@@ -86,8 +85,8 @@
   align-items: center;
   gap: 4px 14px;
   padding: 0 14px 4px;
-  color: #d6dbe2;
-  font-size: 12px;
+  color: var(--oa-fg);
+  font-size: var(--oa-text-xs);
 }
 
 .legendItem {
@@ -115,23 +114,24 @@
 
 .plot text {
   fill: var(--oa-fg-muted);
-  font: 11px var(--oa-font-ui);
+  font-family: var(--oa-font-ui);
+  font-size: var(--oa-text-xs);
 }
 
 .plot .lineLabel {
-  fill: #d6dbe2;
+  fill: var(--oa-fg);
 }
 
 .grid {
-  stroke: #343a44;
+  stroke: var(--oa-guide);
 }
 
 .zero {
-  stroke: #4a5361;
+  stroke: var(--oa-border-strong);
 }
 
 .cursor {
-  stroke: #7b8492;
+  stroke: var(--oa-fg-xmuted);
 }
 
 .line {
@@ -143,7 +143,7 @@
 
 /* 点外面一圈底色，线叠在一起时也分得开 */
 .dot {
-  stroke: #262a31;
+  stroke: var(--oa-code-surface);
   stroke-width: 2;
 }
 
@@ -156,10 +156,11 @@
   top: 8px;
   z-index: 1;
   padding: 6px 10px;
-  border: 1px solid #434b57;
+  border: 1px solid var(--oa-menu-border);
   border-radius: 9px;
-  background: #1b1e23;
-  font-size: 12px;
+  background: var(--oa-popover);
+  box-shadow: var(--oa-shadow-float);
+  font-size: var(--oa-text-xs);
   white-space: nowrap;
   pointer-events: none;
 }

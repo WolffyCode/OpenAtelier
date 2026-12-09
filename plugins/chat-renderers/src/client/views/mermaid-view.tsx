@@ -6,10 +6,16 @@ import {
   useText,
   type MarkdownCodeProps,
 } from '@openatelier/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { messages } from '../../../i18n/messages.ts';
 import { ZoomablePicture } from './lightbox.tsx';
-import { drawMermaid, type MermaidPicture } from './mermaid-picture.ts';
+import { useAppearance } from './appearance-context.tsx';
+import {
+  drawMermaid,
+  mermaidThemeOf,
+  type MermaidPicture,
+  type MermaidTheme,
+} from './mermaid-picture.ts';
 import { Panel, ViewSwitch } from './panel.tsx';
 import styles from './picture.module.css';
 
@@ -23,16 +29,21 @@ type Drawing =
   | { readonly state: 'drawn'; readonly picture: MermaidPicture }
   | { readonly state: 'failed'; readonly reason: string };
 
-function useDrawing(source: string): Drawing {
-  const [result, setResult] = useState<{ source: string; drawing: Drawing } | null>(null);
+// 换了源码或主题都重画；还没画好的这一版先显示源码
+function useDrawing(source: string, theme: MermaidTheme): Drawing {
+  const [result, setResult] = useState<{
+    source: string;
+    theme: MermaidTheme;
+    drawing: Drawing;
+  } | null>(null);
   useEffect(() => {
     let isCurrent = true;
     const finish = (drawing: Drawing) => {
       if (isCurrent) {
-        setResult({ source, drawing });
+        setResult({ source, theme, drawing });
       }
     };
-    drawMermaid(source).then(
+    drawMermaid(source, theme).then(
       (picture) => finish({ state: 'drawn', picture }),
       (error: unknown) =>
         finish({ state: 'failed', reason: error instanceof Error ? error.message : String(error) }),
@@ -40,15 +51,18 @@ function useDrawing(source: string): Drawing {
     return () => {
       isCurrent = false;
     };
-  }, [source]);
-  return result?.source === source ? result.drawing : { state: 'drawing' };
+  }, [source, theme]);
+  const isUpToDate = result?.source === source && result.theme === theme;
+  return isUpToDate ? result.drawing : { state: 'drawing' };
 }
 
 /** Mermaid 代码画成的图：能切到源码、点开放大；画不出来显示源码和原因。 */
 function MermaidDiagram(props: { readonly source: string }): ReactNode {
   const text = useText(messages);
   const [view, setView] = useState<'picture' | 'source'>('picture');
-  const drawing = useDrawing(props.source);
+  const appearance = useAppearance();
+  const theme = useMemo(() => mermaidThemeOf(appearance), [appearance]);
+  const drawing = useDrawing(props.source, theme);
   const code = <CodeLines code={props.source} language={null} className={styles.source ?? ''} />;
   if (drawing.state === 'failed') {
     return (

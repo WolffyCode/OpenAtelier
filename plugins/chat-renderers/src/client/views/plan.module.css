@@ -10,7 +10,7 @@
 
 .step:hover,
 .step:focus-within {
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--oa-wash-1);
 }
 
 .box {
@@ -24,13 +24,13 @@
   border: 1.5px solid var(--oa-ring);
   border-radius: 5px;
   background: var(--oa-ring);
-  color: #fff;
+  color: var(--oa-on-accent);
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .dropped .box {
-  border-color: #59616e;
+  border-color: var(--oa-outline);
   background: none;
 }
 
@@ -63,11 +63,11 @@
   background: none;
   color: var(--oa-fg-xmuted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--oa-text-xs);
   cursor: pointer;
 }
 
 .comment:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: var(--oa-wash-2);
   color: var(--oa-fg);
 }
