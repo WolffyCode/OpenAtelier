@@ -92,13 +92,29 @@ function focus(state: CanvasState, tabId: TabId, isFallback: boolean): CommandRe
   };
 }
 
-// 新开一张卡放这个东西；「新增后固定」的顺手记下这一组固定住的是它
-function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandResult<OpenDelivery> {
-  const created = createCard(resolving.state, {
+/**
+ * 从一张卡里开出来的新卡放哪（需求 0190，设计第 3.1 节）：从来源卡右边起、顶边对齐，往右找第一块放得下的空位，
+ * 所以接连打开的几张卡在来源卡右边排成一行。
+ */
+function newCardBesideSource(
+  state: CanvasState,
+  input: OpenFromTabInput,
+): CommandResult<{
+  cardId: CardId;
+  tabId: TabId;
+}> {
+  const source = requireTab(state, input.sourceTabId).card;
+  return createCard(state, {
     tab: input.tab,
     size: input.size,
     view: input.view,
+    beside: { cardId: source.id, side: 'right' },
   });
+}
+
+// 新开一张卡放这个东西；「新增后固定」的顺手记下这一组固定住的是它
+function openInNewCard(resolving: Resolving, input: OpenFromTabInput): CommandResult<OpenDelivery> {
+  const created = newCardBesideSource(resolving.state, input);
   const { cardId, tabId } = created.output;
   const { rule } = resolving;
   const state =
@@ -119,7 +135,7 @@ function openInForcedNewCard(
   state: CanvasState,
   input: OpenFromTabInput,
 ): CommandResult<OpenDelivery> {
-  const created = createCard(state, { tab: input.tab, size: input.size, view: input.view });
+  const created = newCardBesideSource(state, input);
   return {
     state: created.state,
     output: { status: 'opened', ...created.output, isNewCard: true, isFallback: false },

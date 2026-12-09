@@ -67,7 +67,9 @@ export {
 } from './layout/world.ts';
 export {
   cameraAtActualSize,
+  cameraRevealing,
   cameraShowing,
+  visibleShareOf,
   zoomAfter,
   zoomTierOf,
   type ZoomCommand,

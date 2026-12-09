@@ -43,6 +43,8 @@ export interface Box {
 
 /** 卡片之间、新卡离视口边的间距（像素），跟 client-core 的 CARD_GAP 一样。 */
 export const CARD_GAP = 12;
+/** 镜头跟到一张卡时它四周留的屏幕像素，跟 `canvas/reveal-card.ts` 的一样（需求 0190）。 */
+export const REVEAL_MARGIN = 28;
 /** 一屏多少列、多少行：插件给的格子按「画布区宽 / 32、高 / 16」换成像素（需求 0186）。 */
 const VISIBLE_COLS = 32;
 const GRID_ROWS = 16;

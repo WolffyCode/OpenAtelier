@@ -40,6 +40,7 @@ import { registerLocalHost } from './local-host.ts';
 import { createBrowserStoragePlatform } from './storage/browser-platform.ts';
 import { createConfigCache } from './storage/config-cache.ts';
 import { createStateCache } from './storage/state-cache.ts';
+import { trackUserGestures } from './user-gesture.ts';
 import { installFullScreenShortcut } from './window-full-screen.ts';
 
 type ClientRoot = ReturnType<typeof createClientRoot>;
@@ -168,6 +169,7 @@ async function start(): Promise<void> {
     platform: testing?.faults.wrap(platform) ?? platform,
     app: createClientAppInfo({ version: appVersion, keyboardPlatform }),
     startupCanvas: config.get(generalConfig).startup,
+    isUserGesture: trackUserGestures(window).isUserGesture,
   });
   startAppearance(root, config, runtime);
   // 出厂插件按出厂清单装（需求 0106）；测试构建另装夹具插件，当第三方。等它们都有了结果再画界面，

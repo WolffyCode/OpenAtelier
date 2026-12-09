@@ -9,7 +9,7 @@ import { revealCard } from '../canvas/reveal-card.ts';
 const OPTION_KEY = 'Alt';
 
 /**
- * 一张画布的联动界面状态，以及跟它有关的事件：按规则打开到这张画布时做到达提示、把目标卡滚进视口；
+ * 一张画布的联动界面状态，以及跟它有关的事件：按规则打开到这张画布时做到达提示，用户亲手开的把镜头飞到目标卡；
  * `ctx.open.focus` 切到这张画布上的卡时滚过去、闪一下；按住 ⌥ 画所有联动，松开（或者窗口失去焦点）就不画。
  */
 export function useCanvasLinks(options: {
@@ -26,7 +26,8 @@ export function useCanvasLinks(options: {
           return;
         }
         const card = environment.canvas.getState().cards.find((each) => each.id === event.cardId);
-        if (card !== undefined) {
+        // 不是用户亲手开的（agent 在后台开的）镜头不动，卡不在眼前由 OpenFeedback 在画布边上出胶囊（需求 0190）
+        if (card !== undefined && event.isUserInitiated) {
           revealCard(environment, card);
         }
         store.getState().arrive({ ...event, at: performance.now() });
