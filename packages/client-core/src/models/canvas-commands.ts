@@ -18,6 +18,8 @@ import {
   requireCard,
   requireTab,
   scrollViewOf,
+  TAB_ALIAS_MAX_LENGTH,
+  updateContentTab,
   type CanvasState,
   type CardPlacement,
   type CardState,
@@ -471,6 +473,25 @@ export function closeOtherTabs(
     ...replaceCard(state, { ...card, tabs: kept, activeTabId: input.tabId }),
     scrollCol: input.viewCol,
   };
+}
+
+/**
+ * 给内容页签改别名（需求 0151）：去掉前后空白；`null`、空串是去掉别名、显示回原名。跟原名一样的由界面换成 `null`
+ * 再交来：原名是组件按此刻的状态和语言给的，画布状态里没有。
+ * @throws 画布上没有这个页签、它是空白页签、去掉空白后超过 {@link TAB_ALIAS_MAX_LENGTH} 个字时
+ */
+export function renameTab(
+  state: CanvasState,
+  input: { readonly tabId: TabId; readonly alias: string | null },
+): CanvasState {
+  const alias = input.alias?.trim() ?? '';
+  if (alias.length > TAB_ALIAS_MAX_LENGTH) {
+    throw new Error(`页签的名字最多 ${TAB_ALIAS_MAX_LENGTH} 个字`);
+  }
+  return updateContentTab(state, input.tabId, (tab) => {
+    const { alias: _previous, ...rest } = tab;
+    return alias === '' ? rest : { ...rest, alias };
+  });
 }
 
 /** 切到某个页签。 */

@@ -16,6 +16,7 @@ import {
   mergeCards,
   moveCard,
   moveTab,
+  renameTab,
   resizeCard,
   setCardStatus,
 } from './canvas-commands.ts';
@@ -1193,6 +1194,65 @@ function threeCardsWithTabs(): CanvasState {
     card({ name: 'c', rect: { col: 20, row: 0, w: 8, h: 6 } }),
   ]);
 }
+
+/** 这个页签现在的别名；没有时是 `undefined`。 */
+function aliasOf(state: CanvasState, name: string): string | undefined {
+  const { card: owner, index } = requireTab(state, tabId(name));
+  const tab = owner.tabs[index];
+  return tab?.kind === 'content' ? tab.alias : undefined;
+}
+
+describe('renameTab（需求 0151）', () => {
+  test('改别名去掉前后空白；再改一次换成新的', () => {
+    const named = renameTab(threeCardsWithTabs(), { tabId: tabId('a2'), alias: '  周报  ' });
+    expect(aliasOf(named, 'a2')).toBe('周报');
+    expect(aliasOf(named, 'a1')).toBeUndefined();
+    expect(aliasOf(renameTab(named, { tabId: tabId('a2'), alias: '月报' }), 'a2')).toBe('月报');
+  });
+
+  test('null、空串、只有空白：去掉别名，页签上不留这一项', () => {
+    const named = renameTab(threeCardsWithTabs(), { tabId: tabId('a2'), alias: '周报' });
+    for (const alias of [null, '', '   ']) {
+      const cleared = renameTab(named, { tabId: tabId('a2'), alias });
+      const { card: owner, index } = requireTab(cleared, tabId('a2'));
+      expect(owner.tabs[index]).not.toHaveProperty('alias');
+    }
+  });
+
+  test('最多 60 个字：正好 60 个照收，多一个报错', () => {
+    const longest = '字'.repeat(60);
+    const named = renameTab(threeCardsWithTabs(), { tabId: tabId('a2'), alias: longest });
+    expect(aliasOf(named, 'a2')).toBe(longest);
+    expect(() =>
+      renameTab(threeCardsWithTabs(), { tabId: tabId('a2'), alias: `${longest}字` }),
+    ).toThrow('最多 60 个字');
+  });
+
+  test('空白页签、画布上没有的页签：报错', () => {
+    const withBlank = canvas([card({ name: 'x', rect: { col: 0, row: 0, w: 8, h: 6 } })]);
+    const { state: blank, output } = addTab(withBlank, cardId('x'), BLANK);
+    expect(() => renameTab(blank, { tabId: output.tabId, alias: '周报' })).toThrow('不是内容页签');
+    expect(() => renameTab(withBlank, { tabId: tabId('missing'), alias: '周报' })).toThrow(
+      '画布上没有页签 tab_missing',
+    );
+  });
+
+  test('别名跟着页签走：挪到别的卡、拖出来变成新卡都还在', () => {
+    const named = renameTab(threeCardsWithTabs(), { tabId: tabId('a2'), alias: '周报' });
+    const moved = moveTab(named, {
+      tabId: tabId('a2'),
+      to: { kind: 'card', cardId: cardId('b') },
+      viewCol: 0,
+    });
+    expect(aliasOf(moved, 'a2')).toBe('周报');
+    const pulledOut = moveTab(named, {
+      tabId: tabId('a2'),
+      to: { kind: 'new-card', rect: { col: 30, row: 0, w: 8, h: 6 } },
+      viewCol: 0,
+    });
+    expect(aliasOf(pulledOut, 'a2')).toBe('周报');
+  });
+});
 
 describe('moveTab 换到别的卡', () => {
   test('插到目标卡的第 index 个，成为它的当前页签；原卡切到后面那个页签；页签还是原来那个对象', () => {

@@ -32,6 +32,10 @@ export interface CardActions {
   readonly addBlankTab: (card: CardState) => void;
   /** 空白页签里点了宫格的一格：把它原地换成这种卡片。 */
   readonly fillBlankTab: (tabId: TabId, cardTypeId: string) => void;
+  /** 页签条上这个页签（只有一个页签时是标题栏的标题）原地变成输入框改名（需求 0151）；空白页签不改名。 */
+  readonly startRenamingTab: (tab: TabState) => void;
+  /** 给页签改别名；`null` 是去掉别名、显示回原名（页签菜单的「恢复原名」）。 */
+  readonly renameTab: (tab: TabState, alias: string | null) => void;
   /** 跑一条命令，失败时提示「操作没成功」。 */
   readonly run: (command: Promise<unknown>) => void;
 }
@@ -42,6 +46,7 @@ interface ActionDependencies {
   readonly text: Readonly<Record<keyof ReturnType<typeof messages.pick>, string>>;
   readonly display: (text: DisplayText) => string;
   readonly askToConfirm: (request: ConfirmRequest) => void;
+  readonly startRenaming: (tabId: TabId) => void;
   readonly reportFailure: (error: unknown) => void;
 }
 
@@ -145,6 +150,12 @@ function createCardActions(dependencies: ActionDependencies): CardActions {
     activateTab: (tab) => run(canvas.dispatch('activateTab', { tabId: tab.id })),
     addBlankTab: (card) => run(runtime.addBlankTab({ canvasId, cardId: card.id })),
     fillBlankTab: (tabId, cardTypeId) => run(runtime.fillBlankTab({ canvasId, tabId, cardTypeId })),
+    startRenamingTab: (tab) => {
+      if (tab.kind === 'content') {
+        dependencies.startRenaming(tab.id);
+      }
+    },
+    renameTab: (tab, alias) => run(canvas.dispatch('renameTab', { tabId: tab.id, alias })),
     toggleMaximize: (card) => {
       const isMaximized = canvas.getState().maximizedCardId === card.id;
       run(canvas.dispatch('maximizeCard', { cardId: isMaximized ? null : card.id }));
@@ -184,9 +195,19 @@ export function useCardActions(): CardActions {
   const text = useText(messages);
   const display = useDisplayText();
   const askToConfirm = useUi((state) => state.askToConfirm);
+  const startRenaming = useUi((state) => state.startRenaming);
   const reportFailure = useReportFailure();
   return useMemo(
-    () => createCardActions({ runtime, environment, text, display, askToConfirm, reportFailure }),
-    [runtime, environment, text, display, askToConfirm, reportFailure],
+    () =>
+      createCardActions({
+        runtime,
+        environment,
+        text,
+        display,
+        askToConfirm,
+        startRenaming,
+        reportFailure,
+      }),
+    [runtime, environment, text, display, askToConfirm, startRenaming, reportFailure],
   );
 }

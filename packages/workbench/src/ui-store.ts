@@ -1,4 +1,4 @@
-import type { CanvasId, CardId } from '@openatelier/sdk';
+import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
 import type { PopupMenuEntry } from '@openatelier/ui';
 import { createContext, useContext } from 'react';
 import { useStore } from 'zustand';
@@ -60,6 +60,8 @@ export interface UiState {
   readonly scrollPositions: Map<string, number>;
   /** 下次打开设置时光标放进搜索框：用键盘打开的才放（需求 0048）。 */
   readonly isSettingsSearchExpected: boolean;
+  /** 正在原地改名的页签（需求 0151）：页签条上它的名字换成输入框；没有在改的是 `null`。 */
+  readonly renamingTabId: TabId | null;
   // 写成函数属性而不是方法：组件用 useUi((state) => state.openMenu) 单独取出来调，方法签名会被当成要绑 this
   readonly openMenu: (menu: MenuRequest) => void;
   readonly closeMenu: () => void;
@@ -71,6 +73,8 @@ export interface UiState {
   readonly clearCanvasHint: (canvasId: CanvasId) => void;
   readonly expectSettingsSearch: () => void;
   readonly forgetSettingsSearch: () => void;
+  readonly startRenaming: (tabId: TabId) => void;
+  readonly stopRenaming: () => void;
 }
 
 const TOAST_MS = 2400;
@@ -99,6 +103,9 @@ export function createUiStore(): StoreApi<UiState> {
     hintedCanvasIds: new Set(),
     scrollPositions: new Map(),
     isSettingsSearchExpected: false,
+    renamingTabId: null,
+    startRenaming: (renamingTabId) => set({ renamingTabId, menu: null }),
+    stopRenaming: () => set({ renamingTabId: null }),
     expectSettingsSearch: () => set({ isSettingsSearchExpected: true }),
     forgetSettingsSearch: () => set({ isSettingsSearchExpected: false }),
     hintCanvas: (canvasId) =>

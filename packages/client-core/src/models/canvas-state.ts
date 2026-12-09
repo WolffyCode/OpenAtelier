@@ -40,6 +40,11 @@ export interface ContentTabState {
   readonly params: JsonValue;
   /** 这个页签自己改过的跳转规则：场景 → 规则，只存跟出厂默认不一样的；没改过就没有这一项。 */
   readonly jump?: Readonly<Record<string, JumpRule>> | undefined;
+  /**
+   * 用户给这个页签起的名字（需求 0151）：只盖住这个页签在画布上显示的名字，组件给的标题不变；没改过名就没有这一项。
+   * 去掉前后空白后不空，最多 {@link TAB_ALIAS_MAX_LENGTH} 个字。跟着页签走，关掉页签就没了。
+   */
+  readonly alias?: string | undefined;
 }
 
 /** 卡片里的一个页签。 */
@@ -144,6 +149,36 @@ export const jumpRulesSchema = z.record(z.string().min(1), jumpRuleSchema);
 /** 「新增后固定」各组固定住的卡的 schema：组 → 卡。 */
 export const groupCardsSchema = z.record(z.string().min(1), cardIdSchema);
 
+/** 页签别名最多几个字（需求 0151）。 */
+export const TAB_ALIAS_MAX_LENGTH = 60;
+
+const HIGH_SURROGATE_MIN = 0xd800;
+const HIGH_SURROGATE_MAX = 0xdbff;
+
+// 上限按码元数算（跟 renameTab 的检查一致），截在一个 emoji 这类占两个码元的字中间时，去掉剩下的半个，不然末尾显示成「�」
+function withoutHalfCharAtEnd(text: string): string {
+  const lastCode = text.charCodeAt(text.length - 1);
+  const isHalfPair = lastCode >= HIGH_SURROGATE_MIN && lastCode <= HIGH_SURROGATE_MAX;
+  return isHalfPair ? text.slice(0, -1) : text;
+}
+
+/**
+ * 把一段文字整理成能存的页签别名：去掉前后空白，超过 {@link TAB_ALIAS_MAX_LENGTH} 个字的截到上限；整理完是空的返回
+ * `null`（没有别名）。
+ */
+export function tidyTabAlias(text: string): string | null {
+  const alias = withoutHalfCharAtEnd(text.trim().slice(0, TAB_ALIAS_MAX_LENGTH)).trimEnd();
+  return alias === '' ? null : alias;
+}
+
+// 读回来的别名宽容地收：别名只是显示用的名字，不合规则的整理一下，整理完是空的、根本不是文字的当没有，不连累页签的
+// 组件、参数和跳转规则（比如以后放宽了上限、用户又退回旧版本）。写的时候 renameTab 照样严格查
+const storedTabAliasSchema = z
+  .unknown()
+  .transform((value) =>
+    typeof value === 'string' ? (tidyTabAlias(value) ?? undefined) : undefined,
+  );
+
 const blankTabSchema = z.object({ kind: z.literal('blank') });
 
 /** 内容页签的 schema（不含 id）：组件 id 和打开时的参数。 */
@@ -171,6 +206,7 @@ export const tabStateSchema = z.discriminatedUnion('kind', [
   contentTabSchema.extend({
     id: tabIdSchema,
     jump: jumpRulesSchema.optional(),
+    alias: storedTabAliasSchema.optional(),
   }),
 ]);
 
