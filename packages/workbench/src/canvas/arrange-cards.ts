@@ -19,7 +19,7 @@ import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environme
 import { showAllCards } from './reveal-card.ts';
 
 /** 一键整理的三种（设计第 3.6 节，需求 0194）。 */
-export type ArrangeKind = 'unstack' | 'row' | 'grid';
+type ArrangeKind = 'unstack' | 'row' | 'grid';
 
 const ARRANGE_KINDS: readonly ArrangeKind[] = ['unstack', 'row', 'grid'];
 // 排成一行、网格至少要两张卡才有得排
