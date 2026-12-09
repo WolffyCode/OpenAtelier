@@ -2,6 +2,7 @@ import {
   canvasViewOf,
   CARD_GAP,
   rectsOverlap,
+  screenPointOf,
   SNAP_SCREEN_PX,
   snapRect,
   type Camera,
@@ -20,10 +21,6 @@ const HALF = 2;
 // 缝的标签离那一小段多远（屏幕像素）：横着的写在上面，竖着的写在右边
 const GAP_LABEL_OFFSET_PX = 6;
 
-function screenOf(camera: Camera, point: { readonly x: number; readonly y: number }) {
-  return { x: (point.x - camera.x) * camera.zoom, y: (point.y - camera.y) * camera.zoom };
-}
-
 function svgElement<Name extends keyof SVGElementTagNameMap>(
   name: Name,
   attributes: Readonly<Record<string, string>>,
@@ -37,8 +34,8 @@ function svgElement<Name extends keyof SVGElementTagNameMap>(
 
 /** 一条参考线画成什么：线，留缝的再在旁边标上缝宽。 */
 function guideElements(guide: SnapGuide, camera: Camera): SVGElement[] {
-  const from = screenOf(camera, guide.from);
-  const to = screenOf(camera, guide.to);
+  const from = screenPointOf(camera, guide.from);
+  const to = screenPointOf(camera, guide.to);
   const line = svgElement('line', {
     x1: String(from.x),
     y1: String(from.y),
@@ -123,8 +120,8 @@ export class SnapSession {
   private draw(guides: readonly SnapGuide[], camera: Camera): void {
     const key = guides
       .map((guide) => {
-        const from = screenOf(camera, guide.from);
-        const to = screenOf(camera, guide.to);
+        const from = screenPointOf(camera, guide.from);
+        const to = screenPointOf(camera, guide.to);
         return `${guide.kind}:${String(from.x)},${String(from.y)},${String(to.x)},${String(to.y)}`;
       })
       .join(';');

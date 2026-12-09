@@ -25,6 +25,34 @@ describe('对齐参考线：挪卡（需求 0192）', () => {
     expect(snapRect({ x: 168, y: 400, w: 60, h: 80 }, [OTHER], MOVE).offset.x).toBe(2);
   });
 
+  test('右边贴别的卡的左边：差 3 像素就吸上（终边贴对方起边）', () => {
+    const result = snapRect({ x: -53, y: 400, w: 150, h: 80 }, [OTHER], MOVE);
+    expect(result.offset).toEqual({ x: 3, y: 0 });
+    expect(result.guides).toEqual([
+      { kind: 'align', from: { x: 100, y: 100 }, to: { x: 100, y: 480 } },
+    ]);
+  });
+
+  test('挨着的邻居在右边：右边离它左边 15 像素，吸成 12 像素缝，画缝里那一小段', () => {
+    const result = snapRect({ x: -59, y: 110, w: 150, h: 60 }, [OTHER], MOVE);
+    expect(result.offset.x).toBe(-3);
+    expect(result.guides).toContainEqual({
+      kind: 'gap',
+      from: { x: 88, y: 140 },
+      to: { x: 100, y: 140 },
+    });
+  });
+
+  test('挨着的邻居在下面：下边离它上边 14 像素，吸成 12 像素缝，画竖着的一小段', () => {
+    const result = snapRect({ x: 150, y: 30, w: 100, h: 60 }, [OTHER], MOVE);
+    expect(result.offset.y).toBe(-2);
+    expect(result.guides).toContainEqual({
+      kind: 'gap',
+      from: { x: 200, y: 88 },
+      to: { x: 200, y: 100 },
+    });
+  });
+
   test('挨着的邻居：左边离别的卡右边 12 像素缝差 3 像素就吸成 12，画缝里那一小段', () => {
     const result = snapRect({ x: 315, y: 110, w: 100, h: 60 }, [OTHER], MOVE);
     expect(result.offset.x).toBe(-3);

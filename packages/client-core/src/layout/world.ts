@@ -113,6 +113,11 @@ export function worldPointAt(camera: Camera, screen: WorldPoint): WorldPoint {
   return { x: camera.x + screen.x / camera.zoom, y: camera.y + screen.y / camera.zoom };
 }
 
+/** 世界里的一点此刻在画布区里的哪一点（相对画布区左上角的屏幕像素）：{@link worldPointAt} 反过来。 */
+export function screenPointOf(camera: Camera, world: WorldPoint): WorldPoint {
+  return { x: (world.x - camera.x) * camera.zoom, y: (world.y - camera.y) * camera.zoom };
+}
+
 /** 以画布区里的一点为中心缩放到 `zoom`：那一点下面的世界坐标不动。 */
 export function zoomCameraAt(camera: Camera, screen: WorldPoint, zoom: number): Camera {
   const next = clampZoom(zoom);

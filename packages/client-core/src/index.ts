@@ -50,6 +50,7 @@ export {
   HOME_CAMERA,
   isSameRect,
   rectsOverlap,
+  screenPointOf,
   viewportOf,
   VISIBLE_COLS,
   worldPointAt,
