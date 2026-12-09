@@ -1,6 +1,7 @@
 import {
   cellSizeOf,
   rectsOverlap,
+  type Camera,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -13,14 +14,19 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
 import { isInsideCard } from '../drag/card-element.ts';
-import { beginPointerDrag, MIDDLE_BUTTON, PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
+import { beginControlGesture, useControlHeldMarker } from '../drag/control-gesture.ts';
+import {
+  beginPointerDrag,
+  MIDDLE_BUTTON,
+  PRIMARY_BUTTON,
+  type DragHandlers,
+} from '../drag/pointer-drag.ts';
 import { LinkLayer } from '../links/link-layer.tsx';
 import { LinkPanelHost } from '../links/link-panel.tsx';
 import { LinkStoreContext } from '../links/link-store.ts';
@@ -123,8 +129,8 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
 }
 
 /**
- * 按住拖平移画布（需求 0186）：左键在空白处、中键在哪都行；只改镜头，不走 React。左键拖空白处同时取消选中；
- * Esc 回到拖之前的镜头。
+ * 按住拖平移画布（需求 0186）：左键在空白处、中键在哪都行；只改镜头，不走 React。左键拖空白处同时取消选中，
+ * ⌃ 拖空白处只挪视野、不改选中，⌃ 点一下不拖是画布的右键菜单（需求 0188）。Esc 回到拖之前的镜头。
  */
 function startPan(
   event: PointerEvent<HTMLDivElement>,
@@ -135,7 +141,8 @@ function startPan(
   if (!isMiddle && !isOnBlank) {
     return;
   }
-  if (isOnBlank) {
+  const isControl = isOnBlank && event.ctrlKey;
+  if (isOnBlank && !isControl) {
     pan.clearSelection();
   }
   const area = event.currentTarget;
@@ -144,27 +151,28 @@ function startPan(
   const stopPanning = (): void => {
     Reflect.deleteProperty(area.dataset, 'panning');
   };
-  beginPointerDrag(
-    event,
-    {
-      start: () => {
-        area.dataset.panning = 'true';
-      },
-      move: (moveEvent) => {
-        pan.camera.set({
-          ...from,
-          x: from.x - (moveEvent.clientX - start.x) / from.zoom,
-          y: from.y - (moveEvent.clientY - start.y) / from.zoom,
-        });
-      },
-      drop: stopPanning,
-      cancel: () => {
-        stopPanning();
-        pan.camera.set(from);
-      },
+  const handlers: DragHandlers = {
+    start: () => {
+      area.dataset.panning = 'true';
     },
-    event.button,
-  );
+    move: (moveEvent) => {
+      pan.camera.set({
+        ...from,
+        x: from.x - (moveEvent.clientX - start.x) / from.zoom,
+        y: from.y - (moveEvent.clientY - start.y) / from.zoom,
+      });
+    },
+    drop: stopPanning,
+    cancel: () => {
+      stopPanning();
+      pan.camera.set(from);
+    },
+  };
+  if (isControl) {
+    beginControlGesture(event, handlers);
+    return;
+  }
+  beginPointerDrag(event, handlers, event.button);
 }
 
 /** 滚轮判断归谁要的：放大着没有、选中的是哪张。用函数读最新的，滚轮的监听不用跟着重挂。 */
@@ -190,6 +198,7 @@ function CanvasArea(props: {
   const focusCard = useUi((ui) => ui.focusCard);
   const situation = useWheelSituation(state);
   useCanvasWheel(areaRef, { camera, situation });
+  useControlHeldMarker(areaRef);
   // 读不出来的画布显示为空白，说一声原数据另外留了一份；空画布的提示就不用再说了
   const isUnreadable = runtime.isCanvasUnreadable(canvasId);
   const isEmpty = state.cards.length === 0;
@@ -227,13 +236,29 @@ function CanvasArea(props: {
   );
 }
 
-/** 镜头此刻的缩放（百分数，取整）：只在整数变了时重画状态栏。 */
-function useZoomPercent(camera: CameraStore): number {
-  const subscribe = useCallback(
-    (listener: () => void) => camera.subscribe(() => listener()),
-    [camera],
-  );
-  return useSyncExternalStore(subscribe, () => Math.round(camera.get().zoom * PERCENT));
+/**
+ * 状态栏里的缩放比例：缩放中每帧都在变，直接改字，不重画状态栏（需求 0186：平移、缩放不走 React）。
+ */
+function ZoomLevel(props: { readonly camera: CameraStore; readonly template: string }): ReactNode {
+  const { camera, template } = props;
+  const levelRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const level = levelRef.current;
+    if (level === null) {
+      return undefined;
+    }
+    let shown = Number.NaN;
+    const paint = (current: Camera): void => {
+      const percent = Math.round(current.zoom * PERCENT);
+      if (percent !== shown) {
+        shown = percent;
+        level.textContent = formatMessage(template, { percent });
+      }
+    };
+    paint(camera.get());
+    return camera.subscribe(paint);
+  }, [camera, template]);
+  return <span ref={levelRef} data-zoom-level />;
 }
 
 /** 叠在别的卡上（或被别的卡叠着）的有几张。 */
@@ -251,11 +276,10 @@ function CanvasStatusBar(props: {
 }): ReactNode {
   const { state } = props;
   const text = useText(messages);
-  const percent = useZoomPercent(props.camera);
   const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
-      <span data-zoom-level>{formatMessage(text.zoomLevel, { percent })}</span>
+      <ZoomLevel camera={props.camera} template={text.zoomLevel} />
       <span>{formatMessage(text.cardCount, { n: state.cards.length })}</span>
       {stacked > 0 ? (
         <span data-stacked-count>{formatMessage(text.stackedCount, { n: stacked })}</span>

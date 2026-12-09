@@ -115,7 +115,7 @@ describe('在自己的标题栏里拖页签调顺序', () => {
 });
 
 describe('把页签拖到别的卡', () => {
-  test('拖到别的卡的标题栏：成为那张卡的当前页签，模型还是同一个实例', async () => {
+  test('拖到别的卡的标题栏停一下：成为那张卡的当前页签，模型还是同一个实例', async () => {
     const { runtime, left, right } = await renderCardWithTwoTabs();
     const counterTabId = tabIdsOf(runtime, left)[1];
     if (counterTabId === undefined) {
@@ -129,6 +129,9 @@ describe('把页签拖到别的卡', () => {
     const counterTab = tabElement(left, 1);
     const target = centerOf(headerOf(right));
     pressAndDrag(counterTab, centerOf(counterTab), target);
+    // 停够 0.12 秒才算要插进去（需求 0188）：目标的标题栏染绿，页签条里有插入线
+    await expect.element(cardLocator(right)).toHaveAttribute('data-merge-target', 'true');
+    expect(insertionCount(right)).toBe(1);
     releasePointer(target);
     await expect.poll(() => tabIdsOf(runtime, right)).toHaveLength(2);
     expect(tabIdsOf(runtime, left)).toEqual([tabIdsOf(runtime, left)[0]]);

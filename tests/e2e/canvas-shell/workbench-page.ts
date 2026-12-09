@@ -538,11 +538,21 @@ export class WorkbenchPage {
     await this.drag(from, { x: from.x + offset.x, y: from.y + offset.y });
   }
 
-  /** 把一个页签插进另一张卡：按住页签，落到那张卡标题栏里页签条右边的空白上再松手。 */
+  /** 把一个页签插进另一张卡：按住页签，落到那张卡标题栏里页签条右边的空白上，等它染绿（停够 0.12 秒）再松手。 */
   async mergeTabInto(tabId: string, targetCardId: string): Promise<void> {
     const from = await this.centerOf(this.tabButton(tabId));
+    await this.dragOntoHeader(from, targetCardId);
+  }
+
+  /** 把整张卡并进另一张卡：按住标题栏，落到那张卡的标题栏上，等它染绿再松手（需求 0188）。 */
+  async mergeCardInto(sourceCardId: string, targetCardId: string): Promise<void> {
+    await this.dragOntoHeader(await this.grabPoint(sourceCardId), targetCardId);
+  }
+
+  private async dragOntoHeader(from: Point, targetCardId: string): Promise<void> {
     const to = await this.grabPoint(targetCardId);
     await this.liftAndMoveTo(from, to);
+    await expect(this.card(targetCardId)).toHaveAttribute('data-merge-target', 'true');
     await this.mouse.up();
   }
 

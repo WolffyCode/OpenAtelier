@@ -147,7 +147,7 @@ test('分区名在前、箭头在后；项目行没有箭头、不写个数，�
   await expectRightOf(stateMarkOf(projectRow), projectRow.getByText(basename(project.path)));
 });
 
-test('对齐：项目下对话的图标跟项目名一列，「对话」分区里对话的标题也跟项目名一列；状态点在标题右边', async ({
+test('对齐：项目下、「置顶」里、「对话」分区里的对话都缩一格，图标跟项目名一列（需求 0169）；状态点在标题右边', async ({
   page,
 }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
@@ -157,6 +157,12 @@ test('对齐：项目下对话的图标跟项目名一列，「对话」分区�
     title: '项目里的',
     status: 'running',
   });
+  const pinned = await putConversation(fakeHost, project, { title: '置顶的' });
+  await workbench.dispatchTab(tree.tabId, 'setPinned', {
+    hostId: fakeHost.hostId,
+    agentId: pinned.id,
+    isPinned: true,
+  });
   const loose = await createLooseConversation(fakeHost, '不带目录的');
   try {
     const projectName = workbench
@@ -165,8 +171,12 @@ test('对齐：项目下对话的图标跟项目名一列，「对话」分区�
     const inProjectRow = workbench.row(tree, conversationKeyOf(fakeHost.hostId, inProject.id));
     const looseRow = workbench.row(tree, conversationKeyOf(fakeHost.hostId, loose.id));
     await expect(looseRow).toBeVisible();
-    await expectIconAt(inProjectRow.locator('[data-cli]'), await leftOf(projectName));
-    await expectSameLeft(looseRow.getByText('不带目录的'), projectName);
+    const nameLeft = await leftOf(projectName);
+    const pinnedRow = workbench.row(tree, conversationKeyOf(fakeHost.hostId, pinned.id));
+    await expectIconAt(inProjectRow.locator('[data-cli]'), nameLeft);
+    await expectIconAt(pinnedRow.locator('[data-cli]'), nameLeft);
+    await expectIconAt(looseRow.locator('[data-cli]'), nameLeft);
+    await expectSameLeft(looseRow.getByText('不带目录的'), inProjectRow.getByText('项目里的'));
     await expectRightOf(stateMarkOf(inProjectRow), inProjectRow.getByText('项目里的'));
   } finally {
     // 假 host 在这个 worker 里一直开着，不删会出现在后面用例的「对话」分区里
@@ -212,7 +222,7 @@ test('有归档时列表最底下一行「已归档 N」，点它、在它上面
   await expect(tree.card.getByRole('button', { name: '已归档 1 个' })).toBeVisible();
 });
 
-test('搜索按列表的排法过滤：「项目」分区、项目行、项目里命中的对话缩一级，「对话」分区里的不缩；命中的字高亮', async ({
+test('搜索按列表的排法过滤：「项目」「对话」分区、项目行，命中的对话都跟列表一样缩一格；命中的字高亮', async ({
   page,
 }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
@@ -238,7 +248,7 @@ test('搜索按列表的排法过滤：「项目」分区、项目行、项目�
       ALIGN_TOLERANCE_PX,
     );
     await expectIconAt(hits.first().locator('[data-cli]'), listNameLeft);
-    await expectSameLeft(hits.last().getByText('随便', { exact: false }), resultName);
+    await expectIconAt(hits.last().locator('[data-cli]'), listNameLeft);
     await expect(hits.first().locator('mark')).toHaveText('搜');
   } finally {
     await fakeHost.control.removeAgent(loose.id);

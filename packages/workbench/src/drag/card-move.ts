@@ -1,7 +1,10 @@
 import type { CardState, WorldPoint, WorldRect } from '@openatelier/client-core';
+import { formatMessage, type CardId } from '@openatelier/sdk';
+import { useDisplayText, useText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import type { CardActions } from '../card/card-actions.ts';
+import { currentTabState, readTabDisplay } from '../card/tab-display.ts';
 import {
   areaOriginOf,
   isInArea,
@@ -9,9 +12,21 @@ import {
   worldAtClient,
   type CanvasEnvironment,
 } from '../canvas/canvas-environment.ts';
-import { useDragStore, type DragState } from '../canvas/drag-store.ts';
+import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
+import { messages } from '../messages.ts';
+import { useWorkbench } from '../workbench-context.ts';
 import { closestCardElement, placeCardElement } from './card-element.ts';
-import { beginPointerDrag } from './pointer-drag.ts';
+import { beginControlGesture } from './control-gesture.ts';
+import { EdgePan } from './edge-pan.ts';
+import { HeaderDwell } from './header-dwell.ts';
+import {
+  headerOf,
+  insertIndexAt,
+  measureHeaderTargets,
+  topCardAt,
+  type HeaderTarget,
+} from './header-targets.ts';
+import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
 
 /** 一次拖卡要用到的东西。 */
 interface MoveContext {
@@ -19,19 +34,38 @@ interface MoveContext {
   readonly element: HTMLElement;
   readonly environment: CanvasEnvironment;
   readonly dragStore: StoreApi<DragState>;
+  /** 要并进别的卡时缩成的小条上写什么。 */
+  readonly strip: { readonly label: string; readonly hint: string };
+}
+
+/** 松手就并进去的那张卡，和插到它页签条的第几个。 */
+interface MergeTarget {
+  readonly cardId: CardId;
+  readonly index: number;
+}
+
+function isSameTarget(first: MergeTarget | undefined, second: MergeTarget | undefined): boolean {
+  return first?.cardId === second?.cardId && first?.index === second?.index;
 }
 
 /**
- * 拖整张卡（需求 0186）：卡贴着指针走，按下时指针在卡上哪一点，拖着走它还在那一点。按下时把画布区的位置量好，
- * 拖动中每次只按指针和此刻的镜头算出卡在世界里的位置、直接改 DOM 的 transform，不读布局、不走 React；
- * 拖动中滚轮平移了画布，卡照样跟着指针。松手才交给画布模型。
+ * 拖整张卡（需求 0186、0188）：卡贴着指针走，按下时指针在卡上哪一点，拖着走它还在那一点。按下时把画布区的位置量好，
+ * 开拖时量好别的卡的标题栏；拖动中每次只按指针和此刻的镜头算出卡在世界里的位置、直接改 DOM 的 transform，不读布局、
+ * 不走 React；拖动中镜头挪了（滚轮、边缘自动平移），卡照样跟着指针。
+ *
+ * 合并只认标题栏：指针在别的卡的标题栏上停够 0.12 秒，这张卡淡出、缩成跟着指针的小条，目标的标题栏染绿、
+ * 页签条里一根竖线标出插到第几个；落在卡身上就是叠放。松手才交给画布模型。
  */
 class CardMoveSession {
   private readonly context: MoveContext;
   private readonly areaOrigin: WorldPoint;
   private readonly grabbed: WorldPoint;
+  private readonly dwell: HeaderDwell;
+  private readonly edgePan: EdgePan;
+  private headers: readonly HeaderTarget[] = [];
   private client: WorldPoint;
   private rect: WorldRect;
+  private mergeTarget: MergeTarget | undefined;
   private stopFollowingCamera = (): void => undefined;
 
   constructor(context: MoveContext, down: { readonly clientX: number; readonly clientY: number }) {
@@ -40,23 +74,30 @@ class CardMoveSession {
     this.client = { x: down.clientX, y: down.clientY };
     this.grabbed = this.pointerInWorld();
     this.rect = context.card.rect;
+    this.dwell = new HeaderDwell(() => this.follow());
+    this.edgePan = new EdgePan(context.environment);
   }
 
   begin(): void {
     const { card, element, environment, dragStore } = this.context;
     Reflect.deleteProperty(element.dataset, 'returning');
+    const others = environment.canvas.getState().cards.filter((each) => each.id !== card.id);
+    this.headers = measureHeaderTargets(environment, others);
     dragStore.getState().update({ liftedCardId: card.id, isGridVisible: true });
     this.stopFollowingCamera = environment.camera.subscribe(() => this.follow());
   }
 
   moveTo(clientX: number, clientY: number): void {
     this.client = { x: clientX, y: clientY };
+    this.edgePan.follow(this.client);
     this.follow();
   }
 
-  /** 松手或取消：不再跟着镜头。 */
+  /** 松手或取消：不再跟着镜头、不再计时、不再自动平移。 */
   stop(): void {
     this.stopFollowingCamera();
+    this.dwell.stop();
+    this.edgePan.stop();
   }
 
   /** 松手的地方在不在画布区里：拖到外面（图标栏、顶栏、状态栏）松手不算落下，卡滑回原处。 */
@@ -64,9 +105,16 @@ class CardMoveSession {
     return isInArea(this.context.environment, this.areaOrigin, this.client);
   }
 
-  /** 把这次拖动写进模型；没挪地方返回 `undefined`。 */
+  /** 把这次拖动写进模型：要合并就并进去，不然挪到松手的地方；没挪地方返回 `undefined`。 */
   commit(): Promise<unknown> | undefined {
     const { card, environment } = this.context;
+    if (this.mergeTarget !== undefined) {
+      return environment.canvas.dispatch('mergeCards', {
+        sourceCardId: card.id,
+        targetCardId: this.mergeTarget.cardId,
+        index: this.mergeTarget.index,
+      });
+    }
     const isUnmoved = this.rect.x === card.rect.x && this.rect.y === card.rect.y;
     if (isUnmoved) {
       return undefined;
@@ -77,6 +125,7 @@ class CardMoveSession {
   /** 卡滑回拖之前的地方：只动 transform（动画只动 transform 和 opacity）。 */
   restore(): void {
     const { element, card } = this.context;
+    Reflect.deleteProperty(element.dataset, 'merging');
     element.dataset.returning = 'true';
     placeCardElement(element, card.rect);
     element.addEventListener(
@@ -100,25 +149,87 @@ class CardMoveSession {
       y: card.rect.y + pointer.y - this.grabbed.y,
     };
     element.style.transform = `translate(${String(this.rect.x)}px, ${String(this.rect.y)}px)`;
+    this.followMergeTarget(pointer);
+  }
+
+  /** 指针下最上面那张卡的标题栏上停够了就是要合并；只在目标变了时写拖动状态，平时只挪小条。 */
+  private followMergeTarget(pointer: WorldPoint): void {
+    const { card, environment, dragStore } = this.context;
+    const cards = environment.canvas.getState().cards;
+    const header = headerOf(this.headers, topCardAt(cards, pointer, card.id), pointer);
+    const armedId = this.dwell.track(header?.cardId ?? null);
+    const isArmed = header !== undefined && armedId === header.cardId;
+    const target = isArmed
+      ? { cardId: header.cardId, index: insertIndexAt(header, pointer.x) }
+      : undefined;
+    if (isSameTarget(target, this.mergeTarget)) {
+      moveGhost(dragStore, this.client.x, this.client.y);
+      return;
+    }
+    this.mergeTarget = target;
+    this.showMergeTarget(target);
+  }
+
+  private showMergeTarget(target: MergeTarget | undefined): void {
+    const { element, dragStore, strip } = this.context;
+    const store = dragStore.getState();
+    if (target === undefined) {
+      Reflect.deleteProperty(element.dataset, 'merging');
+      store.update({ mergeTargetId: null, tabInsertion: null, ghost: null });
+      return;
+    }
+    element.dataset.merging = 'true';
+    store.update({
+      mergeTargetId: target.cardId,
+      tabInsertion: { cardId: target.cardId, index: target.index },
+      ghost: { x: this.client.x, y: this.client.y, ...strip },
+    });
   }
 }
 
-/** 拖标题栏挪卡（需求 0186）：自由挪到哪都行，叠在别的卡上也行，只动自己这张。 */
+/** 缩成小条时写什么：当前页签的标题；不止一个页签时写「等 N 个页签」。 */
+function useStripOf(): (card: CardState) => { label: string; hint: string } {
+  const { runtime } = useWorkbench();
+  const display = useDisplayText();
+  const text = useText(messages);
+  return useCallback(
+    (card: CardState) => {
+      const tab = card.tabs.find((each) => each.id === card.activeTabId) ?? card.tabs[0];
+      const title =
+        tab === undefined
+          ? ''
+          : display(readTabDisplay(runtime, tab, currentTabState(runtime, tab)).title);
+      const label =
+        card.tabs.length > 1
+          ? formatMessage(text.mergeStrip, { title, n: card.tabs.length })
+          : title;
+      return { label, hint: text.mergeHint };
+    },
+    [runtime, display, text],
+  );
+}
+
+/**
+ * 挪卡（需求 0186、0188）：拖标题栏，或者按住 ⌃ 拖卡上任何地方。自由挪到哪都行，叠在别的卡上也行，只动自己这张；
+ * 停在别的卡的标题栏上就并进去。⌃ 按下没拖出去是右键（{@link beginControlGesture}）。
+ */
 export function useCardMove(
   card: CardState,
   actions: CardActions,
 ): (event: PointerEvent<HTMLElement>) => void {
   const environment = useCanvasEnvironment();
   const dragStore = useDragStore();
+  const stripOf = useStripOf();
   return useCallback(
     (event: PointerEvent<HTMLElement>) => {
       const element = closestCardElement(event.currentTarget);
       if (element === null) {
         return;
       }
-      const session = new CardMoveSession({ card, element, environment, dragStore }, event);
+      const context = { card, element, environment, dragStore, strip: stripOf(card) };
+      const session = new CardMoveSession(context, event);
       const settle = (): void => dragStore.getState().reset();
-      beginPointerDrag(event, {
+      const handlers: DragHandlers = {
         start: () => session.begin(),
         move: (moveEvent) => session.moveTo(moveEvent.clientX, moveEvent.clientY),
         drop: () => {
@@ -147,8 +258,13 @@ export function useCardMove(
           session.restore();
           settle();
         },
-      });
+      };
+      if (event.ctrlKey) {
+        beginControlGesture(event, handlers);
+        return;
+      }
+      beginPointerDrag(event, handlers);
     },
-    [card, actions, environment, dragStore],
+    [card, actions, environment, dragStore, stripOf],
   );
 }

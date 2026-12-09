@@ -26,7 +26,8 @@ export function GridDots(): ReactNode {
   const dotsRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const dots = dotsRef.current;
-    if (dots === null) {
+    // 看不见的时候不跟着镜头改：平移、缩放每帧都改背景要重画整个画布区
+    if (dots === null || !isVisible) {
       return undefined;
     }
     const paint = (current: Camera): void => {
@@ -36,6 +37,6 @@ export function GridDots(): ReactNode {
     };
     paint(camera.get());
     return camera.subscribe(paint);
-  }, [camera, cell]);
+  }, [camera, cell, isVisible]);
   return <div ref={dotsRef} className={styles.gridDots} data-grid-dots data-visible={isVisible} />;
 }

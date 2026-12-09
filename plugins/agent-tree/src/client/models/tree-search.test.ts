@@ -66,6 +66,6 @@ describe('搜索', () => {
   test('搜索词是空的时列出全部；没有标题的对话只能靠项目名命中', () => {
     const data = treeData([agentIn('repo', { title: null }), agentIn('repo', { title: '加搜索' })]);
     expect(searchTree({ projects: [REPO], pinnedKeys: [] }, data, '').hitCount).toBe(2);
-    expect(searchTree({ projects: [REPO], pinnedKeys: [] }, data, '新对话').hitCount).toBe(0);
+    expect(searchTree({ projects: [REPO], pinnedKeys: [] }, data, '未命名对话').hitCount).toBe(0);
   });
 });

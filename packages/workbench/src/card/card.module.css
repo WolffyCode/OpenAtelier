@@ -43,6 +43,23 @@
   border-color: var(--oa-outline);
   opacity: 0.94;
 }
+/* 要并进别的卡（需求 0188）：整张卡淡出，跟着指针的只剩一个小条 */
+.card[data-merging='true'] {
+  opacity: 0;
+  transition: opacity 0.12s var(--oa-ease);
+}
+/* 松手就并进来的那张卡：标题栏染绿、描一圈绿边 */
+.card[data-merge-target='true'] > .inner {
+  border-color: var(--oa-success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oa-success) 30%, transparent);
+}
+.card[data-merge-target='true'] .header {
+  background: color-mix(in srgb, var(--oa-success) 16%, transparent);
+}
+.card[data-merge-target='true'] .tabInsertion {
+  background: var(--oa-success);
+  box-shadow: 0 0 6px var(--oa-success);
+}
 /* 拖动按 Esc 取消：卡滑回原处，只动 transform */
 .card[data-returning='true'] {
   transition: transform 0.2s var(--oa-ease);

@@ -100,9 +100,13 @@ export const canvasModel = defineModel({
       risk: 'read',
     },
     mergeCards: {
-      input: z.object({ sourceCardId: cardIdSchema, targetCardId: cardIdSchema }),
+      input: z.object({
+        sourceCardId: cardIdSchema,
+        targetCardId: cardIdSchema,
+        index: z.number().int().min(0).optional(),
+      }),
       output: nothing,
-      describe: '把整张卡并进另一张卡，页签都挪过去',
+      describe: '把整张卡并进另一张卡，页签都挪过去；给了 index 就插在目标卡页签条的那个位置',
       visibility: 'public',
       risk: 'safe',
     },

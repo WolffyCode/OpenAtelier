@@ -226,7 +226,12 @@ export function TabStrip(props: {
   if (card.tabs.length === 1 && soleTab !== undefined) {
     return (
       <div className={styles.tabs} data-tab-strip={card.id}>
-        <SoleTabTitle tab={soleTab} actions={props.actions} onTabMenu={props.onTabMenu} />
+        <TabInsertionWrapper isMarked={insertion === 0}>
+          <SoleTabTitle tab={soleTab} actions={props.actions} onTabMenu={props.onTabMenu} />
+        </TabInsertionWrapper>
+        {insertion === card.tabs.length ? (
+          <span className={styles.tabInsertion} style={{ right: 0 }} />
+        ) : null}
       </div>
     );
   }
