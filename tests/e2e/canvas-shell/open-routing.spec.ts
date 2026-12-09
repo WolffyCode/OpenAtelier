@@ -605,11 +605,10 @@ test.describe('新卡放哪、镜头跟随、边缘提示（需求 0190）', () 
       throw new Error('该有 README.md 那张卡');
     }
     await expect.poll(async () => (await workbench.camera()).zoom).toBe(1);
-    expect(await workbench.camera()).toEqual({
-      x: readme.x + readme.w / 2 - area.width / 2,
-      y: readme.y + readme.h / 2 - area.height / 2,
-      zoom: 1,
-    });
+    // 画布区高可能带小数，镜头读回来只留 6 位有效数字：位置比到 0.005 像素
+    const centered = await workbench.camera();
+    expect(centered.x).toBeCloseTo(readme.x + readme.w / 2 - area.width / 2, 2);
+    expect(centered.y).toBeCloseTo(readme.y + readme.h / 2 - area.height / 2, 2);
   });
 
   test('后台开的、新卡不在眼前：镜头不动，画布边上朝它出胶囊；点胶囊飞过去，胶囊消失', async ({
