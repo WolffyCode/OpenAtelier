@@ -11,6 +11,7 @@ import { useTabDisplay } from './tab-display.ts';
 
 // 图标按屏幕大小画（样式里乘「1 / 缩放」），交给 Icon 的这个数只定线条粗细：取大图标那一档
 const SUMMARY_ICON_SIZE = 28;
+const IMAGE_ROLE = 'img';
 
 /** 页签的卡片类型：外壳给的空白页签没有类型。 */
 function useCardTypeOf(tab: TabState): CardTypeDefinition | undefined {
@@ -50,7 +51,7 @@ function SummaryFace(props: { readonly card: CardState; readonly activeTab: TabS
       <span className={styles.name}>
         {display(activeDisplay.title)}
         {activeDisplay.isDirty ? (
-          <span className={styles.dirtyDot} aria-label={text.unsavedMark} />
+          <span className={styles.dirtyDot} role={IMAGE_ROLE} aria-label={text.unsavedMark} />
         ) : null}
       </span>
       {others.length > 0 ? (

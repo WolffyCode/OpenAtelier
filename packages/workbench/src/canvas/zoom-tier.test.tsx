@@ -73,6 +73,22 @@ describe('缩放的三档（需求 0189）', () => {
     expect(summaryOf(cardId)).toBeNull();
   });
 
+  test('缩小前光标在卡里：缩到缩略档以后焦点挪到卡框上（需求 0189）；本来就不在卡里的不动', async () => {
+    const { runtime } = await renderWorkbench();
+    const cardId = await placeCard(runtime, CARD);
+    const textbox = cardLocator(cardId).getByRole('textbox');
+    await userEvent.fill(textbox, '原样');
+    expect(document.activeElement).toBe(textbox.element());
+    await zoomTo(runtime, 0.5);
+    expect(tierOnScreen()).toBe('glance');
+    await expect.poll(() => document.activeElement).toBe(cardElement(cardId));
+    // 焦点不在卡里（在页面上）时缩小：不去抢焦点
+    await zoomTo(runtime, 1);
+    cardElement(cardId).blur();
+    await zoomTo(runtime, 0.2);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   test('30%～60% 缩略：内容照常画但不接鼠标；按住卡里面拖是挪整张卡，挪的是屏幕距离除以缩放', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, CARD);
@@ -154,7 +170,8 @@ describe('缩放的三档（需求 0189）', () => {
     const summary = summaryOf(cardId);
     expect(summary?.textContent).toContain('周报草稿');
     expect(summary?.textContent).toContain('便签');
-    expect(summary?.querySelector('[aria-label="没保存"]')).not.toBeNull();
+    // 未保存的点是一张「图」，读屏会读出「没保存」
+    expect(summary?.querySelector('[role="img"][aria-label="没保存"]')).not.toBeNull();
     expect(getComputedStyle(headerOf(cardId)).visibility).toBe('hidden');
     expect(getComputedStyle(bodyOf(cardId)).contentVisibility).toBe('hidden');
     // 内容的实例没卸：回到 100% 字还在

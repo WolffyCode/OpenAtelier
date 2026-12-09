@@ -17,6 +17,24 @@ export interface ZoomTierStore {
 const INVERSE_ZOOM_VARIABLE = '--canvas-inverse-zoom';
 const TIER_ATTRIBUTE = 'zoomTier';
 
+const CARD_SELECTOR = '[data-card-id]';
+const FULL_TIER: ZoomTier = 'full';
+
+/**
+ * 缩到缩略、摘要档时把卡里的焦点挪到卡框上（需求 0189 用户场景第 2 条：缩小了的卡不接鼠标键盘）：不然缩小前光标在便签里，
+ * 缩到 50% 以后照样能打字，改到看不清（摘要档里根本没画）的内容里。焦点本来就在卡框上、不在卡里的不动。
+ */
+function moveFocusOutOfCardContent(area: HTMLElement): void {
+  const active = area.ownerDocument.activeElement;
+  if (!(active instanceof HTMLElement) || !area.contains(active)) {
+    return;
+  }
+  const card = active.closest<HTMLElement>(CARD_SELECTOR);
+  if (card !== null && card !== active) {
+    card.focus({ preventScroll: true });
+  }
+}
+
 function createZoomTierStore(
   initial: ZoomTier,
 ): ZoomTierStore & { readonly set: (tier: ZoomTier) => void } {
@@ -68,6 +86,9 @@ export function useZoomTierStore(
       if (tier !== store.get()) {
         store.set(tier);
         writeTier();
+        if (tier !== FULL_TIER) {
+          moveFocusOutOfCardContent(area);
+        }
       }
       clearTimeout(settleTimer);
       // 跟世界层去掉 will-change 同一个时刻：停稳了再按新的缩放重算样式

@@ -33,6 +33,24 @@ test.describe('画布：缩放三档（需求 0189）', () => {
     await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(0.75, 4);
   });
 
+  test('缩小前光标在便签里：⌘- 缩到缩略档以后焦点挪到卡框上，再按键打字改不到便签里（需求 0189）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, NOTE_RECT);
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    await workbench.fillWithoutScrolling(textbox, '原样');
+    await expect(textbox).toBeFocused();
+    await page.keyboard.press('Meta+Minus');
+    await page.keyboard.press('Meta+Minus');
+    await expect(page.locator('[data-canvas-area]')).toHaveAttribute('data-zoom-tier', 'glance');
+    await expect(workbench.card(note.cardId)).toBeFocused();
+    // 打英文字母：Playwright 打中文走的是插入文字那条路，Chromium 会把字插进上一个能打字的框，不是真键盘的样子
+    await page.keyboard.type('x');
+    await expect(textbox).toHaveValue('原样');
+  });
+
   test('缩略档（50%）：按住便签的内容拖是挪整张卡、不选字；双击卡飞回 100%', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
