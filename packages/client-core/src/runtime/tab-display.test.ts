@@ -34,7 +34,13 @@ describe('页签条上显示什么', () => {
       fallback,
       onError: vi.fn<(callbackName: string, error: unknown) => void>(),
     });
-    expect(display).toEqual({ title: '我的便签', icon: 'pencil', isDirty: true });
+    expect(display).toEqual({
+      title: '我的便签',
+      originalTitle: '我的便签',
+      alias: null,
+      icon: 'pencil',
+      isDirty: true,
+    });
   });
 
   test('没有组件（建模型中、建失败、没登记）时用卡片类型的名字和图标，不算未保存', () => {
@@ -45,7 +51,7 @@ describe('页签条上显示什么', () => {
         fallback,
         onError: vi.fn<(callbackName: string, error: unknown) => void>(),
       }),
-    ).toEqual({ ...fallback, isDirty: false });
+    ).toEqual({ ...fallback, originalTitle: fallback.title, alias: null, isDirty: false });
   });
 
   test('标题、图标出错用卡片类型的顶上；未保存标记出错按有处理；每处出错都报告', () => {
@@ -53,6 +59,8 @@ describe('页签条上显示什么', () => {
     const broken = component({ title: boom, icon: boom, isDirty: boom });
     expect(describeTab({ component: broken, state: {}, fallback, onError })).toEqual({
       ...fallback,
+      originalTitle: fallback.title,
+      alias: null,
       isDirty: true,
     });
     expect(onError.mock.calls.map(([name]) => name)).toEqual([
@@ -60,5 +68,30 @@ describe('页签条上显示什么', () => {
       'tab.icon',
       'tab.isDirty',
     ]);
+  });
+
+  test('改过名的页签显示别名，原名留着给悬停和「恢复原名」用（需求 0151）', () => {
+    const onError = vi.fn<(callbackName: string, error: unknown) => void>();
+    const note = component({
+      title: (state) => state.title,
+      icon: () => 'pencil',
+      isDirty: () => false,
+    });
+    expect(
+      describeTab({
+        component: note,
+        state: { title: '我的便签' },
+        fallback,
+        onError,
+        alias: '周报',
+      }),
+    ).toMatchObject({ title: '周报', originalTitle: '我的便签', alias: '周报' });
+    expect(
+      describeTab({ component: undefined, state: undefined, fallback, onError, alias: '周报' }),
+    ).toMatchObject({ title: '周报', originalTitle: fallback.title, alias: '周报' });
+    const broken = component({ title: boom, icon: boom, isDirty: boom });
+    expect(
+      describeTab({ component: broken, state: {}, fallback, onError, alias: '周报' }),
+    ).toMatchObject({ title: '周报', originalTitle: fallback.title });
   });
 });

@@ -214,6 +214,20 @@
   text-overflow: ellipsis;
   min-width: 0;
 }
+/* 原地改名的输入框（需求 0151）：占页签名字的位置，字号、粗细跟名字一样 */
+.tabRename {
+  width: 12em;
+  min-width: 0;
+  height: calc(var(--oa-row-compact) - 4px);
+  padding: 0 4px;
+  border: 1px solid var(--oa-focus-line);
+  border-radius: 4px;
+  outline: none;
+  background: var(--oa-field);
+  color: var(--oa-fg);
+  font: inherit;
+  cursor: text;
+}
 .tabClose {
   width: 18px;
   height: 18px;

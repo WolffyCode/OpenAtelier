@@ -45,7 +45,7 @@ export function ChatRenameBar(props: {
         className={styles.renameInput}
         value={draft}
         placeholder={text.renamePlaceholder}
-        aria-label={text.rename}
+        aria-label={text.conversationName}
         {...shortcutPopupProps}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}

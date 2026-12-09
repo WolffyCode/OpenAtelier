@@ -55,6 +55,23 @@ describe('agent对话框的页签', () => {
     expect(chat?.tab.isDirty(model.getState())).toBe(false);
   });
 
+  test('分叉出去的那种打开叫「分叉对话」；页签菜单里改名叫「重命名对话…」，跟外壳的「重命名页签…」分开（需求 0152）', () => {
+    expect(chat?.opens?.[AGENT_SCENE]).toEqual({
+      target: 'bound',
+      title: chatMessages.ref('forkScene'),
+    });
+    expect(chat?.menus?.find((menu) => menu.id === 'rename')?.title).toEqual(
+      chatMessages.ref('renameConversation'),
+    );
+    const zh = chatMessages.pick('zh-CN');
+    const en = chatMessages.pick('en');
+    expect([zh.forkScene, zh.renameConversation]).toEqual(['分叉对话', '重命名对话…']);
+    expect([en.forkScene, en.renameConversation]).toEqual([
+      'Fork conversation',
+      'Rename conversation…',
+    ]);
+  });
+
   test('图标跟着对话的状态：平时、在跑、要你处理、出错各不一样', async () => {
     const { model, conversations } = await startDraft();
     const iconOf = () => chat?.tab.icon(model.getState());

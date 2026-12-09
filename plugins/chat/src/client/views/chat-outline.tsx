@@ -49,7 +49,7 @@ function moveFocus(event: KeyboardEvent<HTMLButtonElement>): void {
 
 /**
  * 长对话左边的一列小横条：一条是自己说过的一句话，亮的是正在看的那句。鼠标停一下出那句话，附近几条跟着鼓起来；
- * 点了跳过去。键盘走到当前那条，↑↓ 换、↩ 跳。卡两边没空时不显示（样式里按卡宽藏）。
+ * 点了跳过去。键盘走到当前那条，↑↓ 换、↩ 跳。卡两边没空时贴着左边缘缩成细条，停上去、键盘走进来才展开（样式里按卡宽分）。
  */
 export function ChatOutline(props: {
   readonly entries: readonly OutlineEntry[];

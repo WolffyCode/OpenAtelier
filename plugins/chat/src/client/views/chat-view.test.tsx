@@ -78,6 +78,8 @@ const REQUEST: PermissionRequest = { id: 'req-1', provider: 'claude', name: 'Bas
 const MANY_TURNS = 60;
 const WIDE_CARD = 800;
 const ROOMY_CARD = 900;
+// 窄卡里收着的小横条最宽不过这么多（展开后最窄 10px）
+const THIN_BAR_PX = 6;
 // 打开对话时自己发的只读请求：取 CLI 列表、先取命令表
 const OPENING_READS: readonly string[] = ['listProviders', 'listCommands'];
 const WIDE_WINDOW_HEIGHT = 900;
@@ -237,7 +239,7 @@ function distanceToBottom(element: Element): number {
 }
 
 function renameBox() {
-  return page.getByRole('textbox', { name: '重命名' });
+  return page.getByRole('textbox', { name: '对话的名字' });
 }
 
 const AGENT_REF = { hostId: TEST_HOST, agentId: TEST_AGENT_ID };
@@ -599,7 +601,7 @@ describe('时间线', () => {
     expect(timeline.scrollTop).toBeLessThan(before - 100);
   });
 
-  test('长对话左边一列小横条：停一下出那句话，点了跳过去；卡窄时没有', async () => {
+  test('长对话左边一列小横条：停一下出那句话，点了跳过去', async () => {
     await showChat(longTalk(), { width: ROOMY_CARD });
     const outline = page.getByRole('navigation', { name: '你说过的话' });
     const entry = outline.getByRole('button', { name: /^第 3 句/u });
@@ -614,6 +616,42 @@ describe('时间线', () => {
     await expect
       .poll(() => timeline.getByText('问题 5').element().getBoundingClientRect().top - top)
       .toBeLessThan(60);
+  });
+
+  test('卡窄时小横条贴着左边缘缩成细条、不挡正文；停上去、键盘走进来就展开，离开收回；点了跳过去鼠标挪开也收回（需求 0138）', async () => {
+    // 过渡关掉：展开晚 120 毫秒，开着的话「点了跳过去、挪开收回」那步可能在展开之前就量完了，查不出一直展开的毛病
+    const noTransitions = document.createElement('style');
+    noTransitions.textContent = '*, *::before, *::after { transition: none !important; }';
+    document.head.append(noTransitions);
+    onTestFinished(() => noTransitions.remove());
+    await showChat(longTalk());
+    const outline = page.getByRole('navigation', { name: '你说过的话' });
+    const entry = outline.getByRole('button', { name: /^第 3 句/u });
+    await expect.element(entry).toBeVisible();
+    const timeline = page.getByTestId('chat-timeline').element();
+    const textLeft =
+      timeline.getBoundingClientRect().left +
+      Number.parseFloat(getComputedStyle(timeline).paddingLeft);
+    const barWidth = () => entry.element().querySelector('i')?.getBoundingClientRect().width ?? 0;
+    expect(outline.element().getBoundingClientRect().right).toBeLessThanOrEqual(textLeft);
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
+    await userEvent.hover(entry);
+    await expect.element(outline.getByText('问题 5')).toBeVisible();
+    await expect.poll(barWidth).toBeGreaterThan(THIN_BAR_PX);
+    await userEvent.unhover(entry);
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
+    // 键盘从输入框往回走一格就进到大纲（停在最新处，没有「回到最新」）：展开；走出去收回
+    await userEvent.click(input());
+    await userEvent.tab({ shift: true });
+    await expect.poll(() => outline.element().contains(document.activeElement)).toBe(true);
+    await expect.poll(barWidth).toBeGreaterThan(THIN_BAR_PX);
+    await userEvent.tab();
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
+    // 鼠标点一句跳过去：焦点留在那条上，鼠标挪开照样收回
+    await entry.click();
+    await userEvent.unhover(entry);
+    await expect.element(entry).toHaveFocus();
+    await expect.poll(barWidth).toBeLessThan(THIN_BAR_PX);
   });
 
   test('打开长对话停在最新；往上翻着时发了一条，回到最新', async () => {
