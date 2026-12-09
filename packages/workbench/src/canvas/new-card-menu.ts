@@ -5,18 +5,20 @@ import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { isInsideCard } from '../drag/card-element.ts';
+import { arrangeMenuEntries, useArrangeCards } from './arrange-cards.ts';
 import { areaOriginOf, useCanvasEnvironment, worldAtClient } from './canvas-environment.ts';
 
 const ICON_PLUS = 'plus';
 const NEW_CARD_ENTRY_ID = 'new-card';
 
-/** 右键画布空白处：菜单里只有「新增卡片」，点了在右键点的地方新建一张空白卡片。 */
+/** 右键画布空白处：「新增卡片」（在右键点的地方新建一张空白卡片），下面是一键整理那三种（需求 0194）。 */
 export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
   const { runtime } = useWorkbench();
   const environment = useCanvasEnvironment();
   const text = useText(messages);
   const openMenu = useUi((state) => state.openMenu);
   const reportFailure = useReportFailure();
+  const arrangeCards = useArrangeCards();
   return useCallback(
     (event: MouseEvent<HTMLElement>) => {
       if (isInsideCard(event.target)) {
@@ -42,9 +44,10 @@ export function useNewCardMenu(): (event: MouseEvent<HTMLElement>) => void {
             icon: ICON_PLUS,
             onSelect: createBlankCard,
           },
+          ...arrangeMenuEntries(arrangeCards, text),
         ],
       });
     },
-    [runtime, environment, text, openMenu, reportFailure],
+    [runtime, environment, text, openMenu, reportFailure, arrangeCards],
   );
 }

@@ -70,7 +70,7 @@ function layoutOf(
   card: CardState,
   state: CanvasState,
   environment: CanvasEnvironment,
-): Omit<CardLayout, 'isParked'> {
+): Omit<CardLayout, 'isParked' | 'isSliding'> {
   const isMaximized = state.maximizedCardId === card.id;
   const isSomethingMaximized = state.maximizedCardId !== null;
   return {
@@ -119,6 +119,7 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
   const worldRef = useRef<HTMLDivElement>(null);
   useWorldTransform(worldRef, environment.camera);
   const kept = useKeptCardIds(state);
+  const slidingCardIds = useUi((ui) => ui.slidingCardIds);
   const drawn = useDrawnCards({
     runtime,
     canvasId: environment.canvasId,
@@ -139,6 +140,7 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
             layout={{
               ...layoutOf(card, state, environment),
               isParked: drawn.parked.has(card.id),
+              isSliding: slidingCardIds.has(card.id),
             }}
           />
         ))}

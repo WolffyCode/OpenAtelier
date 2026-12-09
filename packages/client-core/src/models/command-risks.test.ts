@@ -17,6 +17,7 @@ const EXPECTED_RISKS = [
     risks: {
       createCard: 'safe',
       moveCard: 'safe',
+      moveCards: 'safe',
       raiseCard: 'read',
       closeCard: 'safe',
       maximizeCard: 'read',

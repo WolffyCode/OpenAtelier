@@ -1,8 +1,9 @@
-import { rectsOverlap, type CanvasState, type CardState } from '@openatelier/client-core';
+import { stackedCardIds, type CanvasState } from '@openatelier/client-core';
 import { formatMessage } from '@openatelier/sdk';
 import { Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useContext, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useArrangeCards } from '../canvas/arrange-cards.ts';
 import { saveMinimapShown } from '../canvas/minimap-prefs.ts';
 import { ZoomMenuButton } from '../canvas/zoom-menu.tsx';
 import { messages } from '../messages.ts';
@@ -67,26 +68,20 @@ function MinimapToggle(): ReactNode {
   );
 }
 
-/** 叠在别的卡上（或被别的卡叠着）的有几张。 */
-function stackedCountOf(cards: readonly CardState[]): number {
-  return cards.filter((card) =>
-    cards.some((other) => other !== card && rectsOverlap(card.rect, other.rect)),
-  ).length;
-}
-
 /**
  * 浮岛里属于当前画布的那一段（需求 0195、0191）：找卡片 ｜ 卡数 · 缩放比例（点开是 0189 的缩放菜单）· n 张叠着（只在有叠着时出）｜
  * 小地图开关。经 portal 画进浮岛，拿得到这张画布的镜头和模型；切画布时跟着画布视图一起换。
  *
  * 前后各一条竖线，跟浮岛的画布按钮、齿轮隔开：找卡片的放大镜在第一条竖线前面，小地图开关在第二条竖线后面。
- * 以后往这里加的（谁后合谁加，设计第 8 节）：整理三项加进缩放菜单；「n 张叠着」点了解开叠住的卡。从浮岛弹出的东西用
+ * 「n 张叠着」点了解开叠住的卡（需求 0194），整理三项在缩放菜单里。从浮岛弹出的东西用
  * `placeFromIsland` 摆（`place-from-island.ts`）、用 `playIslandPopover` 长出来和缩回去（`island-motion.ts`）。
  */
 export function CanvasIslandControls(props: { readonly state: CanvasState }): ReactNode {
   const { state } = props;
   const slot = useContext(IslandSlotContext);
   const text = useText(messages);
-  const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
+  const stacked = useMemo(() => stackedCardIds(state.cards).length, [state.cards]);
+  const { arrange } = useArrangeCards();
   if (slot === null) {
     return null;
   }
@@ -104,15 +99,18 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
       </span>
       <ZoomMenuButton className={joinClassNames(styles.item, styles.zoom)} />
       {stacked > 0 ? (
-        <span
+        <button
+          type={BUTTON_TYPE}
           className={joinClassNames(styles.item, styles.stacked)}
-          title={stackedText}
+          aria-label={stackedText}
+          title={formatMessage(text.stackedUnstackTitle, { n: stacked })}
           data-stacked-count
+          onClick={() => arrange('unstack')}
         >
           <Icon name={STACKED_ICON} size={ITEM_ICON_SIZE} />
           <span>{stacked}</span>
           <span className={styles.itemLabel}>{text.stackedSuffix}</span>
-        </span>
+        </button>
       ) : null}
       <span className={styles.separator} />
       <MinimapToggle />
