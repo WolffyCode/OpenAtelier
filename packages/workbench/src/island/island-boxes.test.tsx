@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { renderInWorkbench, renderWorkbench } from '../testing.tsx';
-import { useUi, type ScreenBox } from '../ui-store.ts';
+import type { Box } from './island-geometry.ts';
+import { useUi } from '../ui-store.ts';
 import { Island } from './island.tsx';
 
 const PLACEMENT_KEY = 'openatelier.workbench/island-placement';
@@ -28,7 +29,7 @@ function BoxesProbe(): ReactNode {
   return <output data-island-box={JSON.stringify(island)} data-origin={JSON.stringify(origin)} />;
 }
 
-function probed(name: 'data-island-box' | 'data-origin'): ScreenBox | null {
+function probed(name: 'data-island-box' | 'data-origin'): Box | null {
   const text = document.querySelector('output')?.getAttribute(name) ?? 'null';
   const value: unknown = JSON.parse(text);
   if (value === null || typeof value !== 'object') {
@@ -48,7 +49,7 @@ function toasts(): Element | null {
   return document.querySelector('[role="status"][data-edge]');
 }
 
-function screenBoxOf(selector: string): ScreenBox {
+function screenBoxOf(selector: string): Box {
   const element = document.querySelector(selector);
   if (element === null) {
     throw new Error(`找不到 ${selector}`);
@@ -57,7 +58,7 @@ function screenBoxOf(selector: string): ScreenBox {
   return { x, y, width, height };
 }
 
-function expectBoxNear(actual: ScreenBox | null, expected: ScreenBox): void {
+function expectBoxNear(actual: Box | null, expected: Box): void {
   expect(actual).not.toBeNull();
   for (const key of ['x', 'y', 'width', 'height'] as const) {
     expect(actual?.[key]).toBeCloseTo(expected[key], 0);

@@ -26,8 +26,11 @@ export interface IslandArea extends IslandSize {
   readonly corner?: IslandSize | undefined;
 }
 
-/** 一个框：浮岛所在那一层的坐标。 */
-export interface IslandBox extends IslandSize {
+/**
+ * 一个框：左上角和宽高。坐标系由用它的地方定：浮岛的几何按浮岛那一层的坐标算，交给别处的（`ui-store` 的
+ * `islandBox`、`settingsOrigin`）是视口坐标，量弹出位置时交进来的也是视口坐标。
+ */
+export interface Box extends IslandSize {
   readonly x: number;
   readonly y: number;
 }
@@ -79,11 +82,7 @@ function travelOf(edgeLength: number, islandLength: number, start: number): numb
 }
 
 /** 浮岛停在 `placement` 时的框。比例超出 0～1 的按两头算，所以永远在 `area` 里面（放得下的话）。 */
-export function islandBoxOf(
-  placement: IslandPlacement,
-  island: IslandSize,
-  area: IslandArea,
-): IslandBox {
+export function islandBoxOf(placement: IslandPlacement, island: IslandSize, area: IslandArea): Box {
   const ratio = clamp(placement.ratio, MIN_RATIO, MAX_RATIO);
   const start = startOf(placement.edge, area);
   if (isVerticalEdge(placement.edge)) {
@@ -154,8 +153,8 @@ export function nearestPlacement(input: SnapInput): IslandPlacement {
  */
 export function islandPopoverPlacement(input: {
   readonly edge: IslandEdge;
-  readonly island: IslandBox;
-  readonly anchor: IslandBox;
+  readonly island: Box;
+  readonly anchor: Box;
   readonly popup: IslandSize;
   readonly screen: IslandSize;
 }): IslandPoint {
@@ -199,12 +198,16 @@ const VERTICAL_ISLAND_WIDTH = 34;
 const HORIZONTAL_BAND = ISLAND_MARGIN + HORIZONTAL_ISLAND_HEIGHT + ISLAND_MARGIN;
 const VERTICAL_BAND = ISLAND_MARGIN + VERTICAL_ISLAND_WIDTH + ISLAND_MARGIN;
 
+const NO_INSETS: IslandInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
 /**
- * 放大一张卡时让开浮岛那一条（设计第 10.2 节）：浮岛在上下边就让开那一边 56，竖着贴左右边就让开那一边 58，
- * 浮岛不盖住卡里的东西。
+ * 放大的卡、开着的设置页让开浮岛那一条（设计第 10.2 节）：浮岛在上下边就让开那一边 56，竖着贴左右边就让开那一边 58，
+ * 浮岛不盖住里面的东西。⌘\ 收成圆点时不让：那时是在藏浮层，只剩一个圆点盖着一角（照 tldraw 的专注模式）。
  */
-export function islandBandInsets(edge: IslandEdge): IslandInsets {
-  const none: IslandInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+export function islandBandInsets(edge: IslandEdge, isCollapsed: boolean): IslandInsets {
+  if (isCollapsed) {
+    return NO_INSETS;
+  }
   const band = isVerticalEdge(edge) ? VERTICAL_BAND : HORIZONTAL_BAND;
-  return { ...none, [edge]: band };
+  return { ...NO_INSETS, [edge]: band };
 }

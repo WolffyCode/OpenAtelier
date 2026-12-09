@@ -1,10 +1,10 @@
 import type { PlaceMenu } from '@openatelier/ui';
-import { islandPopoverPlacement, type IslandBox, type IslandEdge } from './island-geometry.ts';
+import { islandPopoverPlacement, type Box, type IslandEdge } from './island-geometry.ts';
 
 /** 浮岛那一条：从浮岛上的按钮往上找它。 */
 export const ISLAND_SELECTOR = '[data-island-edge]';
 
-function boxOf(element: Element): IslandBox {
+function boxOf(element: Element): Box {
   const { x, y, width, height } = element.getBoundingClientRect();
   return { x, y, width, height };
 }

@@ -25,12 +25,12 @@ import {
 } from 'react';
 import { useCardActions, type CardActions } from '../card/card-actions.ts';
 import { beginPointerDrag } from '../drag/pointer-drag.ts';
-import { islandPopoverPlacement, type IslandEdge } from '../island/island-geometry.ts';
+import { islandPopoverPlacement, type Box, type IslandEdge } from '../island/island-geometry.ts';
 import { playIslandPopover } from '../island/island-motion.ts';
 import { useShrinkIntoIsland } from '../island/use-island-popover.ts';
 import { useIslandPresence, type IslandPresence } from '../island/use-island-presence.ts';
 import { messages } from '../messages.ts';
-import { useUi, type ScreenBox } from '../ui-store.ts';
+import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
 import styles from './minimap.module.css';
@@ -222,7 +222,7 @@ function startMinimapGesture(
 const NOT_PLACED_YET: CSSProperties = { visibility: 'hidden' };
 
 /** 小地图摆在哪：浮岛朝画布里那一侧，跟从浮岛弹出的菜单同一个摆法（`islandPopoverPlacement`），对着整条浮岛。 */
-function minimapStyleOf(islandBox: ScreenBox | null, edge: IslandEdge): CSSProperties {
+function minimapStyleOf(islandBox: Box | null, edge: IslandEdge): CSSProperties {
   if (islandBox === null) {
     return NOT_PLACED_YET;
   }

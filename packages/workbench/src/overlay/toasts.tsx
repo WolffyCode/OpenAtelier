@@ -1,6 +1,7 @@
 import { Icon } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { useUi, type ScreenBox } from '../ui-store.ts';
+import type { Box } from '../island/island-geometry.ts';
+import { useUi } from '../ui-store.ts';
 import styles from './overlay.module.css';
 
 const STATUS_ROLE = 'status';
@@ -13,7 +14,7 @@ const BOTTOM_BAND_HEIGHT = 120;
 const BOTTOM_BAND_HALF_WIDTH = 240;
 const HALF = 2;
 
-function isBlockingBottomCenter(island: ScreenBox | null): boolean {
+function isBlockingBottomCenter(island: Box | null): boolean {
   if (island === null) {
     return false;
   }

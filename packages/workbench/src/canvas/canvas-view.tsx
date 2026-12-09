@@ -269,10 +269,14 @@ function useCanvasEnvironmentValue(
   // 一张画布一份镜头，从模型里记的那个开始；切画布时整个画布视图换掉，镜头跟着换
   const [camera] = useState(() => createCameraStore(canvas.getState().camera));
   const islandEdge = useUi((ui) => ui.islandPlacement.edge);
+  const isIslandCollapsed = useUi((ui) => ui.isIslandCollapsed);
   const viewInsetTop = useTrafficBandTop();
   const zoomTier = useZoomTierStore(camera, areaRef);
   return useMemo(() => {
-    const insets = clearOfTrafficBand(islandBandInsets(islandEdge), viewInsetTop);
+    const insets = clearOfTrafficBand(
+      islandBandInsets(islandEdge, isIslandCollapsed),
+      viewInsetTop,
+    );
     return {
       canvasId,
       canvas,
@@ -284,7 +288,17 @@ function useCanvasEnvironmentValue(
       zoomTier,
       viewInsetTop,
     };
-  }, [canvasId, canvas, areaSize, areaRef, camera, islandEdge, zoomTier, viewInsetTop]);
+  }, [
+    canvasId,
+    canvas,
+    areaSize,
+    areaRef,
+    camera,
+    islandEdge,
+    isIslandCollapsed,
+    zoomTier,
+    viewInsetTop,
+  ]);
 }
 
 /**

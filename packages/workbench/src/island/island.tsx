@@ -12,14 +12,14 @@ import { beginPointerDrag, PRIMARY_BUTTON, type DragHandlers } from '../drag/poi
 import { messages } from '../messages.ts';
 import { MOTION_EASING, prefersReducedMotion } from '../motion.ts';
 import { useSettingsState } from '../runtime-hooks.ts';
-import { useUi, useUiStore, type ScreenBox, type UiState } from '../ui-store.ts';
+import { useUi, useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import {
   DEFAULT_ISLAND_PLACEMENT,
   islandBoxOf,
   isVerticalEdge,
   nearestPlacement,
-  type IslandBox,
+  type Box,
   type IslandPlacement,
   type IslandPoint,
   type IslandSize,
@@ -96,7 +96,7 @@ function layOut(
   parts: IslandParts,
   placement: IslandPlacement,
   corner: IslandSize | undefined,
-): { readonly bar: IslandBox; readonly dot: IslandBox } | null {
+): { readonly bar: Box; readonly dot: Box } | null {
   const area = { ...sizeOf(parts.layer), corner };
   if (area.width === 0 || area.height === 0) {
     return null;
@@ -117,14 +117,14 @@ function layOut(
  */
 function screenBoxesOf(
   parts: IslandParts,
-  laid: { readonly bar: IslandBox; readonly dot: IslandBox } | null,
+  laid: { readonly bar: Box; readonly dot: Box } | null,
   input: { readonly gear: HTMLElement | null; readonly isCollapsed: boolean },
 ): Parameters<UiState['reportIslandBoxes']>[0] {
   if (laid === null) {
     return { island: null, settingsOrigin: null };
   }
   const layerBox = parts.layer.getBoundingClientRect();
-  const toScreen = (box: IslandBox): ScreenBox => ({
+  const toScreen = (box: Box): Box => ({
     x: layerBox.left + box.x,
     y: layerBox.top + box.y,
     width: box.width,

@@ -5,6 +5,7 @@ import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   DEFAULT_ISLAND_PLACEMENT,
+  type Box,
   type IslandEdge,
   type IslandPlacement,
 } from './island/island-geometry.ts';
@@ -68,14 +69,6 @@ interface ActionToastRequest {
   readonly durationMs: number;
 }
 
-/** 屏幕上的一个框：视口坐标。 */
-export interface ScreenBox {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 /**
  * 不是用户亲手开的（agent 在后台开的）新卡不在眼前时，画布边上朝它的方向出的小胶囊（需求 0190）：点它飞过去。
  * 落在不在前台的画布上的，切过去时才出；`shownAt` 是它第一次画出来的时刻（`performance.now()`），还没画过是 `null`。
@@ -110,12 +103,12 @@ export interface UiState {
    * 浮岛此刻在屏幕上的框（需求 0196）：收成圆点时是圆点的框；挪位置、改窗口大小、收起展开、设置开关时都会更新。
    * 底部提示、边缘提示要让开它；没有浮岛时是 `null`。
    */
-  readonly islandBox: ScreenBox | null;
+  readonly islandBox: Box | null;
   /**
    * 设置面板打开、关上的动画原点（需求 0196，跟设置部门约定的名字）：浮岛上齿轮按钮的屏幕框，收成圆点时是圆点的框；
    * 跟 {@link islandBox} 一起更新。没有浮岛时是 `null`，设置面板从中间出来。只在动画开始那一刻读。
    */
-  readonly settingsOrigin: ScreenBox | null;
+  readonly settingsOrigin: Box | null;
   /** 画布边上的小胶囊，新的在前；同一张卡只留最新的一个。 */
   readonly beacons: readonly EdgeBeacon[];
   /** 最近选中过的卡，最近的在前（找卡片按它排，需求 0191）。卡的 id 跨画布不重，所有画布记在一起。 */
@@ -142,8 +135,8 @@ export interface UiState {
   readonly placeIsland: (placement: IslandPlacement) => void;
   readonly toggleIslandCollapsed: () => void;
   readonly reportIslandBoxes: (boxes: {
-    readonly island: ScreenBox | null;
-    readonly settingsOrigin: ScreenBox | null;
+    readonly island: Box | null;
+    readonly settingsOrigin: Box | null;
   }) => void;
   readonly addBeacon: (beacon: Omit<EdgeBeacon, 'shownAt'>) => void;
   /** 这张画布上还没画过的胶囊记下画出来的时刻，最多留多久从这一刻算。 */

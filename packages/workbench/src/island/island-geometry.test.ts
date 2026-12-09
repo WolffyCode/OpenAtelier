@@ -73,8 +73,10 @@ describe('浮岛停在哪（需求 0195）', () => {
   });
 
   test('放大的卡让开浮岛那一条：只让浮岛那一边', () => {
-    expect(islandBandInsets('bottom')).toEqual({ top: 0, right: 0, bottom: 56, left: 0 });
-    expect(islandBandInsets('right')).toEqual({ top: 0, right: 58, bottom: 0, left: 0 });
+    expect(islandBandInsets('bottom', false)).toEqual({ top: 0, right: 0, bottom: 56, left: 0 });
+    expect(islandBandInsets('right', false)).toEqual({ top: 0, right: 58, bottom: 0, left: 0 });
+    // ⌘\\ 收成圆点时不让
+    expect(islandBandInsets('bottom', true)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
 });
 
