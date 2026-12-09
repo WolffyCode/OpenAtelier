@@ -1,6 +1,7 @@
 import {
   cellSizeOf,
   rectsOverlap,
+  type Camera,
   type CanvasHandle,
   type CanvasState,
   type CardState,
@@ -13,7 +14,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type PointerEvent,
   type ReactNode,
   type RefObject,
@@ -236,13 +236,29 @@ function CanvasArea(props: {
   );
 }
 
-/** 镜头此刻的缩放（百分数，取整）：只在整数变了时重画状态栏。 */
-function useZoomPercent(camera: CameraStore): number {
-  const subscribe = useCallback(
-    (listener: () => void) => camera.subscribe(() => listener()),
-    [camera],
-  );
-  return useSyncExternalStore(subscribe, () => Math.round(camera.get().zoom * PERCENT));
+/**
+ * 状态栏里的缩放比例：缩放中每帧都在变，直接改字，不重画状态栏（需求 0186：平移、缩放不走 React）。
+ */
+function ZoomLevel(props: { readonly camera: CameraStore; readonly template: string }): ReactNode {
+  const { camera, template } = props;
+  const levelRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const level = levelRef.current;
+    if (level === null) {
+      return undefined;
+    }
+    let shown = Number.NaN;
+    const paint = (current: Camera): void => {
+      const percent = Math.round(current.zoom * PERCENT);
+      if (percent !== shown) {
+        shown = percent;
+        level.textContent = formatMessage(template, { percent });
+      }
+    };
+    paint(camera.get());
+    return camera.subscribe(paint);
+  }, [camera, template]);
+  return <span ref={levelRef} data-zoom-level />;
 }
 
 /** 叠在别的卡上（或被别的卡叠着）的有几张。 */
@@ -260,11 +276,10 @@ function CanvasStatusBar(props: {
 }): ReactNode {
   const { state } = props;
   const text = useText(messages);
-  const percent = useZoomPercent(props.camera);
   const stacked = useMemo(() => stackedCountOf(state.cards), [state.cards]);
   return (
     <footer className={joinClassNames(styles.status, props.className)} aria-label={text.statusBar}>
-      <span data-zoom-level>{formatMessage(text.zoomLevel, { percent })}</span>
+      <ZoomLevel camera={props.camera} template={text.zoomLevel} />
       <span>{formatMessage(text.cardCount, { n: state.cards.length })}</span>
       {stacked > 0 ? (
         <span data-stacked-count>{formatMessage(text.stackedCount, { n: stacked })}</span>
