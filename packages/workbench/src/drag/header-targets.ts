@@ -1,4 +1,9 @@
-import type { CardState, WorldPoint, WorldRect } from '@openatelier/client-core';
+import {
+  isPointInRect,
+  type CardState,
+  type WorldPoint,
+  type WorldRect,
+} from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import {
   areaOriginOf,
@@ -20,11 +25,6 @@ export interface HeaderTarget {
   readonly z: number;
   readonly band: WorldRect;
   readonly tabMids: readonly number[];
-}
-
-function isInside(point: WorldPoint, rect: WorldRect): boolean {
-  const isWithinX = point.x >= rect.x && point.x < rect.x + rect.w;
-  return isWithinX && point.y >= rect.y && point.y < rect.y + rect.h;
 }
 
 /**
@@ -56,20 +56,6 @@ export function measureHeaderTargets(
   });
 }
 
-/** 指针下最上面那张卡（`except` 那张不算）：叠着的卡看 `z`。 */
-export function topCardAt(
-  cards: readonly CardState[],
-  point: WorldPoint,
-  except?: CardId,
-): CardState | undefined {
-  return cards
-    .filter((card) => card.id !== except && isInside(point, card.rect))
-    .reduce<CardState | undefined>(
-      (top, card) => (top === undefined || card.z > top.z ? card : top),
-      undefined,
-    );
-}
-
 /** 指针在不在这张卡的标题栏上。 */
 export function headerOf(
   targets: readonly HeaderTarget[],
@@ -77,7 +63,7 @@ export function headerOf(
   point: WorldPoint,
 ): HeaderTarget | undefined {
   const target = targets.find((each) => each.cardId === card?.id);
-  return target !== undefined && isInside(point, target.band) ? target : undefined;
+  return target !== undefined && isPointInRect(point, target.band) ? target : undefined;
 }
 
 /** 页签插到第几个：指针在哪个页签中线的左边就插在它前面，都不是就排到最后。 */

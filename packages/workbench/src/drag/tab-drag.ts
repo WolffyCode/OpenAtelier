@@ -1,6 +1,7 @@
 import {
   BLANK_CARD_SIZE,
   cardPixelSize,
+  topCardAt,
   type CardState,
   type TabDestination,
   type TabState,
@@ -30,7 +31,6 @@ import {
   headerOf,
   insertIndexAt,
   measureHeaderTargets,
-  topCardAt,
   type HeaderTarget,
 } from './header-targets.ts';
 import { EdgePan } from './edge-pan.ts';

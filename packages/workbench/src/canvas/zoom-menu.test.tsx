@@ -5,6 +5,8 @@ import {
   activeCanvasOf,
   cameraOnScreen,
   canvasArea,
+  cardElement,
+  cardLocator,
   placeCard,
   renderWorkbench,
 } from '../testing.tsx';
@@ -97,7 +99,7 @@ describe('⌘= ⌘- ⌘0 缩放画布（需求 0189）', () => {
 });
 
 describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
-  test('按钮上写此刻的缩放比例；点开有缩放到 100%、放大、缩小，右边写快捷键；点了照做', async () => {
+  test('按钮上写此刻的缩放比例；点开有看全部、对准当前卡、缩放到 100%、放大、缩小，右边写快捷键；点了照做；没选中卡时对准当前卡点不了', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, CARD);
     await expect.element(zoomButton).toHaveTextContent('100%');
@@ -107,13 +109,34 @@ describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
       .getByRole('menuitem')
       .elements()
       .map((item) => item.textContent);
-    expect(rows).toEqual(['缩放到 100%⌘0', '放大⌘=', '缩小⌘-']);
+    expect(rows).toEqual(['看全部⇧⌘1', '对准当前卡⇧⌘2', '缩放到 100%⌘0', '放大⌘=', '缩小⌘-']);
+    // 没选中卡：对准当前卡点不了
+    await expect
+      .element(page.getByRole('menuitem', { name: /^对准当前卡/u }))
+      .toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(page.getByRole('menuitem', { name: /^缩小/u }));
     expect(cameraOnScreen().zoom).toBe(0.75);
     await expect.element(zoomButton).toHaveTextContent('75%');
     await userEvent.click(zoomButton);
     await userEvent.click(page.getByRole('menuitem', { name: /^缩放到 100%/u }));
     expect(cameraOnScreen().zoom).toBe(1);
+  });
+  test('菜单里的对准当前卡：选中的卡回到 100%；看全部：远处的卡也框进眼前（需求 0191）', async () => {
+    const { runtime } = await renderWorkbench();
+    const near = await placeCard(runtime, CARD);
+    await placeCard(runtime, { x: 4000, y: 2000, w: 300, h: 240 });
+    // 缩略档里卡的内容不接鼠标：先在 100% 时选中，再缩小
+    await userEvent.click(cardLocator(near).getByRole('textbox'));
+    await expect.poll(() => cardElement(near).getAttribute('data-focused')).toBe('true');
+    await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 0, y: 0, zoom: 0.4 } });
+    await expect.poll(() => cameraOnScreen().zoom).toBe(0.4);
+    await userEvent.click(zoomButton);
+    await userEvent.click(page.getByRole('menuitem', { name: /^对准当前卡/u }));
+    await expect.poll(() => cameraOnScreen().zoom, { timeout: 2000 }).toBe(1);
+
+    await userEvent.click(zoomButton);
+    await userEvent.click(page.getByRole('menuitem', { name: /^看全部/u }));
+    await expect.poll(() => cameraOnScreen().zoom, { timeout: 2000 }).toBeLessThan(0.5);
   });
 
   test('浮岛在下边：菜单往上弹，不压住浮岛', async () => {

@@ -1,5 +1,6 @@
 import {
   MOVE_SNAP_EDGES,
+  topCardAt,
   type CardState,
   type WorldPoint,
   type WorldRect,
@@ -27,7 +28,6 @@ import {
   headerOf,
   insertIndexAt,
   measureHeaderTargets,
-  topCardAt,
   type HeaderTarget,
 } from './header-targets.ts';
 import { beginPointerDrag, type DragHandlers } from './pointer-drag.ts';
