@@ -79,7 +79,7 @@ export function useCanvasCommands(): CanvasCommands {
 
 /**
  * 删除画布（需求 0196）：直接删，底部提示「删除了画布「X」和上面 n 张卡 · 撤销」，10 秒内点「撤销」放回原来的位置并切过去。
- * 删当前画布时切到相邻那张由图标栏模型自己做；卡和页签内容由存储那边记着，撤销时一起带回来。
+ * 删当前画布时切到相邻那张由画布列表模型自己做；卡和页签内容由存储那边记着，撤销时一起带回来。
  */
 export function useCanvasDeletion(): CanvasDeletion {
   const { runtime } = useWorkbench();

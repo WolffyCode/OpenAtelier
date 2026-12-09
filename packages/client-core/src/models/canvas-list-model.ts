@@ -2,14 +2,14 @@ import { defineModel, type CanvasId, type Context, type ModelHandleOf } from '@o
 import { z } from 'zod';
 import { canvasIdSchema, createCanvasId } from '../ids.ts';
 
-/** 左侧图标栏里的一张画布：名字和图标归图标栏管，画布模型只管布局。 */
+/** 画布列表里的一张画布：名字和图标归画布列表管，画布模型只管布局。 */
 export interface CanvasSummary {
   readonly id: CanvasId;
   readonly name: string;
   readonly icon: string;
 }
 
-/** 图标栏模型的状态：有哪些画布、顺序、当前是哪张。 */
+/** 画布列表模型的状态：有哪些画布、顺序、当前是哪张。 */
 export interface CanvasListState {
   readonly canvases: readonly CanvasSummary[];
   /** 一张画布都没有时是 `null`；有画布时一定是其中一张。 */
@@ -95,7 +95,7 @@ function moveCanvas(state: CanvasListState, canvasId: CanvasId, index: number): 
   return { ...state, canvases: others.toSpliced(clampedIndex, 0, canvas) };
 }
 
-/** 左侧图标栏的模型 `openatelier.core/canvas-list`。打开时的参数就是初始状态。 */
+/** 画布列表的模型 `openatelier.core/canvas-list`。打开时的参数就是初始状态。 */
 export const canvasListModel = defineModel({
   type: 'openatelier.core/canvas-list',
   params: canvasListParamsSchema,
@@ -124,7 +124,7 @@ export const canvasListModel = defineModel({
     moveCanvas: {
       input: canvasTarget.extend({ index: z.number().int() }),
       output: nothing,
-      describe: '把画布挪到图标栏的第 index 个位置',
+      describe: '把画布挪到画布列表的第 index 个位置',
       visibility: 'public',
       risk: 'safe',
     },
@@ -139,7 +139,7 @@ export const canvasListModel = defineModel({
       input: z.object({ canvas: canvasSummarySchema, index: z.number().int() }),
       output: nothing,
       describe:
-        '撤销删除画布：把刚删掉的那张放回图标栏第 index 个位置并切过去；它的卡和页签内容由存储那边记着的那份带回来',
+        '撤销删除画布：把刚删掉的那张放回画布列表第 index 个位置并切过去；它的卡和页签内容由存储那边记着的那份带回来',
       // 只给外壳的「撤销」用：放回去的必须是这次打开里刚删掉的那张，不然只是一张同名的空画布
       visibility: 'internal',
       risk: 'safe',
@@ -155,10 +155,10 @@ export const canvasListModel = defineModel({
       input: canvasListParamsSchema,
       output: nothing,
       describe:
-        '整个换成从存储里重新读出来的图标栏：别的页面改了图标栏，或者这个页面接管了编辑。传进来的必须就是存储里那一份',
+        '整个换成从存储里重新读出来的画布列表：别的页面改了画布列表，或者这个页面接管了编辑。传进来的必须就是存储里那一份',
       visibility: 'internal',
       // 标 read 的前提是传进来的就是存储里那一份（现在只有运行时重新读存储后调它），换上去不改存储里的东西。能编辑的
-      // 窗口里传另一份列表进来，变化追踪会照着删画布、写图标栏，那就不是 read 了
+      // 窗口里传另一份列表进来，变化追踪会照着删画布、写画布列表，那就不是 read 了
       risk: 'read',
     },
   },
@@ -199,5 +199,5 @@ export const canvasListModel = defineModel({
   },
 });
 
-/** 图标栏模型的句柄类型。 */
+/** 画布列表模型的句柄类型。 */
 export type CanvasListHandle = ModelHandleOf<typeof canvasListModel>;

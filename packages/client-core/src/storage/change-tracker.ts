@@ -77,7 +77,7 @@ function isSameOrder(previous: CanvasListState, next: CanvasListState): boolean 
 }
 
 /**
- * 盯着工作台的模型，把改动变成要写的记录：图标栏的改动马上写；画布命令改的布局合到下一帧一起写；
+ * 盯着工作台的模型，把改动变成要写的记录：画布列表的改动马上写；画布命令改的布局合到下一帧一起写；
  * 页签内容状态变化后约 300 毫秒写一次。关页签、关卡片时，布局和页签内容的删除在同一批里；删画布时，
  * `meta`、画布记录和它的页签内容在同一批里。只读时只跟着记布局，什么都不写。
  */
@@ -142,7 +142,7 @@ export class ChangeTracker {
     this.sink?.enqueue(batch);
   }
 
-  /** 图标栏模型的状态变了。 */
+  /** 画布列表模型的状态变了。 */
   handleListChange(next: CanvasListState): void {
     const previous = this.list;
     this.list = next;
@@ -172,7 +172,7 @@ export class ChangeTracker {
     });
   }
 
-  /** 现在的图标栏写成一条 `meta`。 */
+  /** 现在的画布列表写成一条 `meta`。 */
   metaOf(epoch: number): MetaRecord {
     return {
       activeCanvasId: this.list.activeCanvasId,
@@ -182,7 +182,7 @@ export class ChangeTracker {
     };
   }
 
-  /** 记下申请长期保存的结果，跟图标栏一起写进 `meta`。只读时只记在内存里。 */
+  /** 记下申请长期保存的结果，跟画布列表一起写进 `meta`。只读时只记在内存里。 */
   recordPersistenceGrant(isGranted: boolean): void {
     this.isPersistenceGranted = isGranted;
     const sink = this.sink;

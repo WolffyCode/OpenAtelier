@@ -65,7 +65,7 @@ test.describe('存下来、读回来', () => {
     await expect.poll(async () => (await storage.dump()).meta).toMatchObject({ editorEpoch: 2 });
   });
 
-  test('刷新后一切照旧：图标栏的顺序、名字、图标和当前画布，卡的位置和叠放、空白页签和镜头，便签的文字、计数器的数字', async ({
+  test('刷新后一切照旧：画布列表的顺序、名字、图标和当前画布，卡的位置和叠放、空白页签和镜头，便签的文字、计数器的数字', async ({
     page,
   }) => {
     const storage = new StoragePage(page);
@@ -95,7 +95,7 @@ test.describe('存下来、读回来', () => {
     const upper = await storage.placeCard(CARDS.counter, { x: 480, y: 200, w: 308, h: 188 });
     await incrementTimes(storage, { tabId: lower.tabId, times: 1 });
     await incrementTimes(storage, { tabId: upper.tabId, times: 2 });
-    // 图标栏：主页改名、换图标，第二张挪到最前面；当前画布是第二张
+    // 画布列表：主页改名、换图标，第二张挪到最前面；当前画布是第二张
     await storage.dispatchCanvasList('renameCanvas', { canvasId: homeId, name: '首页' });
     await storage.dispatchCanvasList('setCanvasIcon', { canvasId: homeId, icon: 'sticky-note' });
     await storage.dispatchCanvasList('moveCanvas', { canvasId: secondId, index: 0 });
@@ -300,7 +300,7 @@ test.describe('关页签、关卡片、删画布：布局和页签内容在同�
     ]);
   });
 
-  test('删掉一张画布：图标栏、它的记录和它所有页签的内容一起删掉，只写了一个事务', async ({
+  test('删掉一张画布：画布列表、它的记录和它所有页签的内容一起删掉，只写了一个事务', async ({
     page,
   }) => {
     const storage = new StoragePage(page);

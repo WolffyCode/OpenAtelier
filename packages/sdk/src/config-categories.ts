@@ -5,7 +5,7 @@ import { LOCALES } from '@openatelier/protocol';
 import type { ConfigStore } from './config.ts';
 import { normalizeShortcut, type KeyboardPlatform, type KeyboardSettings } from './shortcut.ts';
 
-/** 打开应用时显示哪张画布：上次看的那张，或者图标栏里的第一张。 */
+/** 打开应用时显示哪张画布：上次看的那张，或者画布列表里的第一张。 */
 export const STARTUP_CANVASES = ['last-canvas', 'first-canvas'] as const;
 
 /** 打开应用时显示哪张画布，见 {@link STARTUP_CANVASES}。 */

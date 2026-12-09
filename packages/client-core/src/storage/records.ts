@@ -30,7 +30,7 @@ export const META_KEY = 'main';
 export const TAB_STATES_BY_CANVAS = 'canvasId';
 
 /**
- * `meta` 表的那一条：图标栏的顺序、当前是哪张画布、写入权编号。
+ * `meta` 表的那一条：画布列表的顺序、当前是哪张画布、写入权编号。
  * 一张画布都没有时 `activeCanvasId` 是 `null`（需求 0009）。
  */
 export interface MetaRecord {
@@ -44,7 +44,7 @@ export interface MetaRecord {
 
 /**
  * `canvases` 表的一条：一张画布的名字、图标、镜头和卡片。名字和图标归画布记录自己，
- * `meta` 坏了也能完整重建图标栏。卡片和页签的结构就是画布模型的状态（{@link CardState}），
+ * `meta` 坏了也能完整重建画布列表。卡片和页签的结构就是画布模型的状态（{@link CardState}），
  * 跳转规则、已固定的目标都在页签上。
  */
 export interface CanvasRecord {

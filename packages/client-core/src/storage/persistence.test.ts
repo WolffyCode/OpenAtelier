@@ -217,7 +217,7 @@ describe('存下来、读回来', () => {
     expect(stored.meta).toMatchObject({ editorEpoch: 1, isPersistenceGranted: true });
   });
 
-  test('重开以后图标栏、布局、镜头、页签内容都照旧', async () => {
+  test('重开以后画布列表、布局、镜头、页签内容都照旧', async () => {
     const shared = createShared();
     const first = await openPage(shared);
     const tabId = await addNote(first.runtime, '你好');
@@ -593,7 +593,7 @@ describe('多个页面：只有一个能编辑', () => {
     await vi.waitFor(() => expect(noteText(viewer.runtime, tabId)).toEqual({ text: '第二版' }));
   });
 
-  test('只读页面看得到别的页面改的画布名字和图标：图标栏跟着换', async () => {
+  test('只读页面看得到别的页面改的画布名字和图标：画布列表跟着换', async () => {
     const shared = createShared();
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);
@@ -662,7 +662,7 @@ describe('多个页面：只有一个能编辑', () => {
     await editor.runtime.dispose();
   });
 
-  test('只读时切了画布和页签再接管：图标栏留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）', async () => {
+  test('只读时切了画布和页签再接管：画布列表留在正看着的画布，页签按存储重读，接管后再切就写进存储（需求 0122）', async () => {
     const shared = createShared();
     const editor = await openPage(shared);
     const canvasId = activeCanvasOf(editor.runtime);

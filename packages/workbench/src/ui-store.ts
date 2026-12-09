@@ -93,7 +93,7 @@ export interface UiState {
   readonly confirmation: ConfirmRequest | null;
   readonly toasts: readonly Toast[];
   readonly focusedCardId: CardId | null;
-  /** 不在前台、但按规则打开了东西的画布：图标栏它的图标上有个提示点，切过去就消失。 */
+  /** 不在前台、但按规则打开了东西的画布：浮岛的画布按钮和画布列表里它那一行上有个提示点，切过去就消失。 */
   readonly hintedCanvasIds: ReadonlySet<CanvasId>;
   /** 下次打开设置时光标放进搜索框：用键盘打开的才放（需求 0048）。 */
   readonly isSettingsSearchExpected: boolean;
