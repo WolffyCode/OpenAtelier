@@ -28,7 +28,7 @@ function itemMenu(name: string) {
 
 const blankMenu = page.getByRole('menu', { name: '这个目录的菜单' });
 
-/** 在目录内容下面的空白处点右键（880 × 560 的选择器里，几行内容下面都是空的）。 */
+/** 在目录内容下面的空白处点右键（默认大小的选择器里，几行内容下面都是空的）。 */
 async function rightClickBlank(): Promise<void> {
   const box = content.element().getBoundingClientRect();
   await userEvent.click(content, {

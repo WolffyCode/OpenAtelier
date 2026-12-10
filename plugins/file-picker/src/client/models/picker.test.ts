@@ -333,7 +333,7 @@ describe('记忆在插件状态里（需求 0116）', () => {
       view: 'columns',
       order: { by: 'name', dir: 'desc' },
       shouldShowHidden: true,
-      size: { width: 900, height: 600 },
+      size: { width: 0.75, height: 0.8 },
     });
     state.write(lastDirectories, { [hostId]: { tree: HOME } });
     expect(model.getState()).toMatchObject({
@@ -341,7 +341,7 @@ describe('记忆在插件状态里（需求 0116）', () => {
       view: 'columns',
       order: { by: 'name', dir: 'desc' },
       shouldShowHidden: true,
-      size: { width: 900, height: 600 },
+      size: { width: 0.75, height: 0.8 },
       listing: { path: DEV },
     });
     expect(names(model)).toContain('.cache');

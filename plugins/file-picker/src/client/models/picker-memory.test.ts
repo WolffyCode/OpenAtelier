@@ -60,13 +60,13 @@ describe('选择器的记忆存在插件状态里', () => {
     });
     memory.updatePreferences({ view: 'icons' });
     await written();
-    memory.updatePreferences({ size: { width: 800, height: 500 } });
+    memory.updatePreferences({ size: { width: 0.6, height: 0.55 } });
     await written();
     expect(state.get(pickerPreferences)).toEqual({
       view: 'icons',
       order: { by: 'name', dir: 'asc' },
       shouldShowHidden: false,
-      size: { width: 800, height: 500 },
+      size: { width: 0.6, height: 0.55 },
     });
   });
 

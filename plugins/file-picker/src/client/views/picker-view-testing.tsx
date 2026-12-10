@@ -12,7 +12,8 @@ import { pickerShortcuts } from '../picker-shortcuts.ts';
 import { PickerView } from './picker-view.tsx';
 
 const LOCALE = 'zh-CN';
-const BOX = { width: 880, height: 560, cols: 0, rows: 0 };
+// 弹层交给视图的框：页面的 70%，跟选择器默认一样大（需求 0220）
+const BOX = { width: 840, height: 560, cols: 0, rows: 0 };
 const PLATFORM = { has: () => false };
 const MAC_KEYBOARD = { platform: 'mac', overrides: {} } as const;
 const POPUP_LAYER = 'popup';
@@ -40,7 +41,7 @@ export function option(name: string) {
   return page.getByRole('option', { name, exact: true });
 }
 
-/** 起选择器模型、把界面画出来（880 × 560，跟弹层一样大）。 */
+/** 起选择器模型、把界面画出来（页面 1200 × 800，选择器默认占它的 70%：840 × 560）。 */
 export async function showPicker(options: Partial<PickOptions> = {}, setup: PickerSetup = {}) {
   await page.viewport(PAGE_SIZE.width, PAGE_SIZE.height);
   const opened = await openPicker(
