@@ -115,7 +115,7 @@ dry-run 能验的：
 
 - [ ] 开了「不可改 release」以后，草稿照样能删、能重发（上面第 8 步）。
 - [ ] `--latest=true` 以后，仓库首页的「Latest」就是 `index-<n>`；发完自检在 30 秒（10 次 × 3 秒）里对得上。
-- [ ] 「总清单故意失败 → 重跑只补总清单」：「Re-run all jobs」和「Re-run failed jobs」各试一次，后者应当补不上（见「失败了怎么办」）。
+- [ ] 「总清单故意失败 → 重跑只补总清单」：「Re-run all jobs」和「Re-run failed jobs」各试一次，两种都应当补上（总清单从已发布的 release 整份重算，软件 release 这时已经发出去了）。「Re-run failed jobs」补不上的只有 publish 在 GitHub 已经发布以后才报错那一种（见「失败了怎么办」），这种不用专门演练。
 - [ ] 连着推两次 `beta`：第二次排队等第一次跑完，plan 判「软件没改」或「什么都不做」。
 - [ ] 总清单超过 10 份以后的清理：多出来的 release 和 tag 都删掉了。
 
