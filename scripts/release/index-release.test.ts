@@ -155,6 +155,29 @@ describe('发总清单', () => {
     );
   });
 
+  test('正文写各通道的版本、下载链接、第一次安装怎么放行、换包到一半断了怎么恢复', async () => {
+    const store = await storeWithIndexes(1);
+    const { directory } = await signedIndexIn(store);
+    await publish(store, directory);
+    const notes = store.createdDrafts.find((draft) => draft.tag === 'index-2')?.notes ?? '';
+    expect(notes).toContain('beta：0.1.0-beta');
+    expect(notes).toContain(
+      `(${store.github.baseUrl}/${TEST_GITHUB_REPOSITORY}/releases/download/app-v0.1.0-beta/OpenAtelier-0.1.0-beta-darwin-arm64.zip)`,
+    );
+    expect(notes).toContain('先把 OpenAtelier Beta 拖进「应用程序」再打开');
+    expect(notes).toContain(
+      '`xattr -dr com.apple.quarantine "/Applications/OpenAtelier Beta.app"`',
+    );
+    // 设计第 8.6 节：换包断了怎么恢复，路径跟换包脚本用的「上一个版本」目录、应用名一致
+    expect(notes).toContain(
+      '换包到一半断了（关机、断电），「应用程序」里找不到 OpenAtelier Beta 时：',
+    );
+    expect(notes).toContain(
+      '到 `~/.openatelier-beta/app-updates/previous/`，把里面的 `app-<版本>` 改名成 `OpenAtelier Beta.app`，拖回「应用程序」',
+    );
+    expect(notes).toContain('到 https://github.com/WolffyCode/OpenAtelier/releases 重新下载');
+  });
+
   test('latest 没跳到刚发的那条：自检失败，不清理旧的', async () => {
     const store = await storeWithIndexes(11);
     const { directory } = await signedIndexIn(store);
