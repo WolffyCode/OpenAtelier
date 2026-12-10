@@ -21,7 +21,7 @@ import { swapScriptIn } from './packaged-layout.ts';
  */
 
 /** 换包脚本等多久：等旧版退出、等 host 放开锁，等新版报告起好。 */
-export interface RelayTimings {
+interface RelayTimings {
   readonly exitWaitSeconds: number;
   readonly healthWaitSeconds: number;
 }
