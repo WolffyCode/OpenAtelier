@@ -148,7 +148,7 @@ describe('发布软件', () => {
     expect(JSON.parse(uploaded).publishedAt).toBe(NOW.toISOString());
   });
 
-  test('上次做到一半留下的同名草稿先删掉；已经发布过的不覆盖', async () => {
+  test('上次做到一半留下的同名草稿（还没有 tag）照样删得掉；已经发布过的不覆盖', async () => {
     const resultFile = packaged();
     const result = readPackageResult(resultFile);
     const publish = async (store: FakeReleaseStore) =>
@@ -168,6 +168,8 @@ describe('发布软件', () => {
       isDraft: true,
       files: {},
     });
+    // 草稿还没有 tag（GitHub 等发布时才建）：删草稿不能去删 tag，不然 gh 会报错
+    expect(halfDone.github.tags()).not.toContain(plan.tag);
     await publish(halfDone);
     expect(halfDone.calls[0]).toBe('remove-draft app-v0.3.1-beta');
     expect(halfDone.github.releases()).toHaveLength(1);

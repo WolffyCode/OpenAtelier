@@ -158,10 +158,12 @@ describe('发总清单', () => {
   test('latest 没跳到刚发的那条：自检失败，不清理旧的', async () => {
     const store = await storeWithIndexes(11);
     const { directory } = await signedIndexIn(store);
-    // 模拟 GitHub 没把它设成 latest
-    store.github.setLatest('index-11');
+    // 模拟 GitHub 发布以后 latest 没换过来：发完马上把 latest 拨回旧的那条
     const original = store.publish.bind(store);
-    store.publish = async (tag) => original(tag, { isLatest: false });
+    store.publish = async (tag, options) => {
+      await original(tag, options);
+      store.github.setLatest('index-11');
+    };
     await expect(publish(store, directory)).rejects.toThrow(
       'latest 跳到的是 index-11，不是 index-12',
     );

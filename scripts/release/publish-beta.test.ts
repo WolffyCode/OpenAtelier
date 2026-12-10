@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
 import { PIPELINE_ENV, REPOSITORY_ROOT } from './pipeline-environment.ts';
-import { SIGNING_SECRETS } from './signing-keys.ts';
+import { PUBLISH_ENVIRONMENT, SIGNING_SECRETS } from './signing-keys.ts';
 
 interface Step {
   readonly name?: string;
@@ -129,11 +129,14 @@ describe('权限、环境、并发', () => {
     expect(job('index').permissions).toEqual({ contents: 'write' });
   });
 
-  test('只有 build、index 进 publish 环境', () => {
+  test('只有 build、index 进 publish 环境（名字跟生成钥匙时写机密的环境是同一个）', () => {
     const inEnvironment = Object.entries(workflow.jobs)
       .filter(([, current]) => current.environment !== undefined)
       .map(([name, current]) => `${name}：${current.environment ?? ''}`);
-    expect(inEnvironment).toEqual(['build：publish', 'index：publish']);
+    expect(inEnvironment).toEqual([
+      `build：${PUBLISH_ENVIRONMENT}`,
+      `index：${PUBLISH_ENVIRONMENT}`,
+    ]);
   });
 
   test('整次运行进并发组 publish-beta 排队；改总清单的 index 另进 openatelier-index（跟撤回共用）；都不取消在跑的', () => {
