@@ -10,6 +10,7 @@ import {
 import type { CanvasId } from '@openatelier/sdk';
 import { createContext, useContext, type RefObject } from 'react';
 import type { MaximizedBox } from '../card/maximize-motion.ts';
+import type { Arrivals } from './arrivals.ts';
 import type { AreaBox } from '../links/link-geometry.ts';
 import type { CameraStore } from './camera-store.ts';
 import type { ZoomTierStore } from './zoom-tier.ts';
@@ -34,6 +35,8 @@ export interface CanvasEnvironment {
    * 找空位）从它下面算；镜头飞过去对准一张卡时，卡的标题栏也该停在它下面。
    */
   readonly viewInsetTop: number;
+  /** 刚到这张画布上的卡、刚并进来的页签：挂上时播出现动画（需求 0218）。 */
+  readonly arrivals: Arrivals;
 }
 
 /** 当前画布的环境。 */
