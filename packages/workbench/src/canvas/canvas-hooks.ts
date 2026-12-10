@@ -80,12 +80,9 @@ export function useEscapeToRestore(
   }, [canvas, isMaximized, onError]);
 }
 
-// 镜头动着的时候世界层上的标记（`data-camera-moving`），卡片的样式按它在动的时候省掉一些开销（card.module.css）
-const CAMERA_MOVING_ATTRIBUTE = 'cameraMoving';
-
 /**
  * 世界层跟着镜头走：镜头一变就直接写 `transform`，不经过 React（需求 0186：平移、缩放不走 React）。动着的时候加
- * `will-change: transform` 让它单独一层、标上 `data-camera-moving`，停下 {@link RASTER_SETTLE_MS} 一起去掉，字才会按新的大小重画清楚。
+ * `will-change: transform` 让它单独一层，停下 {@link RASTER_SETTLE_MS} 去掉，字才会按新的大小重画清楚。
  * 不用 CSS 过渡：Monaco 一类编辑器在祖先同时有 transition 和 scale 时会卡死（设计第 3.4 节）。
  */
 export function useWorldTransform(
@@ -102,11 +99,9 @@ export function useWorldTransform(
     const unsubscribe = camera.subscribe((next) => {
       world.style.transform = worldTransformOf(next);
       world.style.willChange = 'transform';
-      world.dataset[CAMERA_MOVING_ATTRIBUTE] = 'true';
       clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
         world.style.willChange = '';
-        Reflect.deleteProperty(world.dataset, CAMERA_MOVING_ATTRIBUTE);
       }, RASTER_SETTLE_MS);
     });
     return () => {

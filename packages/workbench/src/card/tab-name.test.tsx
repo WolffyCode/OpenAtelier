@@ -34,8 +34,6 @@ const CARD_ROLE = 'group';
 const CARD_LABEL = '这张卡';
 const SOLE_CARD_ID = 'card_sole';
 const cardElement = page.getByRole('group', { name: CARD_LABEL });
-// Safari 在输入法选字时按 ↩ 给的 keyCode
-const IME_PROCESS_KEY_CODE = 229;
 
 function fakeActions() {
   const renameTab = vi.fn<CardActions['renameTab']>();
@@ -171,19 +169,23 @@ describe('页签原地改名（需求 0151）', () => {
     expect(renameTab).not.toHaveBeenCalled();
   });
 
-  test('输入法选字时的 ↩ 不算保存：isComposing，或者 Safari 给的 keyCode 229', async () => {
+  test('输入法选字时按 ↩ 是选字、不算保存；选完字再按 ↩ 才保存（Chromium 的事件顺序）', async () => {
     const { renameTab } = await startRenaming(PLAIN);
     // 先改了字：选字时的 ↩ 要是当成保存，就会发命令
     await userEvent.fill(nameField, '周报');
-    const composingEnters = [
+    const field = nameField.element();
+    // Chromium 里选字的那一下 ↩：keydown 还在组字中（isComposing 为 true），之后才是 compositionend
+    field.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
-      new KeyboardEvent('keydown', { key: 'Enter', keyCode: IME_PROCESS_KEY_CODE, bubbles: true }),
-    ];
-    for (const enter of composingEnters) {
-      nameField.element().dispatchEvent(enter);
-    }
+    );
+    field.dispatchEvent(new CompositionEvent('compositionend', { data: '周报', bubbles: true }));
     expect(renameTab).not.toHaveBeenCalled();
     await expect.element(nameField).toHaveFocus();
+    // 选完字再按 ↩：已经不在组字中，这一下才是保存
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: false, bubbles: true }),
+    );
+    expect(renameTab).toHaveBeenCalledExactlyOnceWith(TAB, '周报');
   });
 
   test('改名时的 Esc 标成处理过：画布「放大时按 Esc 还原」认这个，放大着的卡不还原（需求 0151 审核）', async () => {

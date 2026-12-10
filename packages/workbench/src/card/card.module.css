@@ -133,11 +133,6 @@
 .tabs::-webkit-scrollbar {
   display: none;
 }
-/* 镜头动着的时候页签条不当滚动容器（需求 0189）：WebKit 把每个能滚的页签条单独合成一层，缩放时 30 张卡的页签条
-   每帧都要重新缩放，捏合掉帧；改成 hidden 滚动位置照旧，停下 180 毫秒就恢复（canvas-hooks.ts 的 useWorldTransform） */
-[data-camera-moving] .tabs {
-  overflow-x: hidden;
-}
 /* 几个页签时页签条先拿到它要的宽度，最多标题栏的 60%，按钮只用剩下的地方（需求 0080，header-fit.ts） */
 .tabs[role='tablist'] {
   flex: 0 0 auto;

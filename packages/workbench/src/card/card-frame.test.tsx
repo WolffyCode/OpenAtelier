@@ -414,20 +414,6 @@ describe('窄卡的标题栏', () => {
     expect(strip.scrollLeft).toBe(stripBefore);
   });
 
-  test('镜头动着的时候页签条不当滚动容器、滚动位置不变；停下就恢复能滚（需求 0189）', async () => {
-    const { runtime, cardId } = await renderNarrowCardWithFourTabs();
-    await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
-    const strip = cardLocator(cardId).getByRole('tablist').element();
-    const scrolled = strip.scrollLeft;
-    expect(scrolled).toBeGreaterThan(0);
-    expect(getComputedStyle(strip).overflowX).toBe('auto');
-    await activeCanvasOf(runtime).dispatch('setCamera', { camera: { x: 10, y: 0, zoom: 0.9 } });
-    await expect.poll(() => getComputedStyle(strip).overflowX).toBe('hidden');
-    expect(strip.scrollLeft).toBe(scrolled);
-    await expect.poll(() => getComputedStyle(strip).overflowX).toBe('auto');
-    expect(strip.scrollLeft).toBe(scrolled);
-  });
-
   test('没选中的卡的页签条上滚轮是平移画布，页签条不动；捏合（按着 ⌃ 的滚轮）在页签条上照样缩放画布', async () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
