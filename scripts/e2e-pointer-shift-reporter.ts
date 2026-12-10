@@ -2,7 +2,7 @@ import type { Reporter, TestCase, TestResult } from '@playwright/test/reporter';
 import { relative } from 'node:path';
 import { shiftLineOf } from './lib/pointer-shift.ts';
 
-// 同步鼠标重发了被交错的那一步，用例照样过，标注只在报告里（需求 0097）。这里每条写成一行打到输出里，
+// 同步鼠标因为窗口被系统挪了而重做了一步，用例照样过，标注只在报告里（需求 0230）。这里每条写成一行打到输出里，
 // 合并后检查的日志里看得到；怎么写在 lib/pointer-shift.ts
 
 class PointerShiftReporter implements Reporter {
