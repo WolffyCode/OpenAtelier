@@ -78,7 +78,7 @@ function installGuideLines(): string[] {
     '',
     `换包到一半断了（关机、断电），「应用程序」里找不到 ${appName} 时：`,
     '',
-    `1. 到 \`${updatePaths.previous}/\`，把里面的 \`${previousEntry}\` 改名成 \`${appName}.app\`，拖回「应用程序」；`,
+    `1. 到 \`${updatePaths.previous}/\`（数据目录是隐藏的，在访达里按 ⌘⇧G 粘贴这个路径），把里面的 \`${previousEntry}\` 改名成 \`${appName}.app\`，拖回「应用程序」；里面有两个 \`${previousEntry}\` 时挑哪个都行；`,
     `2. 或者到 ${RELEASES_PAGE_URL} 重新下载一个版本装上。`,
   ];
 }

@@ -173,7 +173,7 @@ describe('发总清单', () => {
       '换包到一半断了（关机、断电），「应用程序」里找不到 OpenAtelier Beta 时：',
     );
     expect(notes).toContain(
-      '到 `~/.openatelier-beta/app-updates/previous/`，把里面的 `app-<版本>` 改名成 `OpenAtelier Beta.app`，拖回「应用程序」',
+      '到 `~/.openatelier-beta/app-updates/previous/`（数据目录是隐藏的，在访达里按 ⌘⇧G 粘贴这个路径），把里面的 `app-<版本>` 改名成 `OpenAtelier Beta.app`，拖回「应用程序」；里面有两个 `app-<版本>` 时挑哪个都行；',
     );
     expect(notes).toContain('到 https://github.com/WolffyCode/OpenAtelier/releases 重新下载');
   });

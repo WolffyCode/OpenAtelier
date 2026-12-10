@@ -6,13 +6,15 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppEntry } from '@openatelier/protocol';
+import { RELEASE_IDENTITIES } from '@openatelier/web/desktop-bridge';
 import type { ReleaseStore } from './github-releases.ts';
 import type { PackageResult } from './package-result.ts';
 import type { ReleasePlan } from './release-plan.ts';
-import { APP_ENTRY_FILE } from './release-tags.ts';
+import { APP_ENTRY_FILE, PUBLISHED_CHANNEL } from './release-tags.ts';
 import { jsonFileBytes } from './json-file.ts';
 
-const RELEASE_TITLE_PREFIX = 'OpenAtelier Beta';
+/** release 标题和正文里写的应用名：跟打包出来的应用同一个名字，只从身份表取。 */
+const APP_NAME = RELEASE_IDENTITIES[PUBLISHED_CHANNEL].appName;
 
 /**
  * 这一版的软件条目：版本、tag、变更记录来自 plan，其余来自打包结果。
@@ -46,7 +48,7 @@ export function appEntryOf(input: {
 
 function releaseNotesOf(entry: AppEntry): string {
   const changes = entry.changes.map((change) => `- ${change.title}（${change.commit}）`);
-  return [`OpenAtelier Beta ${entry.version}`, '', '这一版的改动：', '', ...changes].join('\n');
+  return [`${APP_NAME} ${entry.version}`, '', '这一版的改动：', '', ...changes].join('\n');
 }
 
 /**
@@ -79,7 +81,7 @@ export async function publishApp(input: {
   await store.createDraft({
     tag: plan.tag,
     targetCommit: plan.alphaCommit,
-    title: `${RELEASE_TITLE_PREFIX} ${plan.version}`,
+    title: `${APP_NAME} ${plan.version}`,
     notes: releaseNotesOf(entry),
     isPrerelease: true,
   });
