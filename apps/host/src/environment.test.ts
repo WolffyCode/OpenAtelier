@@ -47,6 +47,20 @@ describe('软件更新的上下文（需求 0225）', () => {
     expect(testPackage).toMatchObject({ baseUrl });
   });
 
+  test('证书指纹缺了或不对，拼不出新包要满足的身份：不查也不装，原因写明', () => {
+    const { certificateSha1: _dropped, ...withoutCertificate } = UPDATE_CONTEXT;
+    for (const context of [withoutCertificate, { ...UPDATE_CONTEXT, certificateSha1: '' }]) {
+      expect(appUpdateOf({ OPENATELIER_UPDATE_CONTEXT: JSON.stringify(context) })).toMatchObject({
+        disabledReason: expect.stringContaining('主进程交来的更新上下文不对'),
+      });
+    }
+    expect(
+      appUpdateOf({
+        OPENATELIER_UPDATE_CONTEXT: JSON.stringify({ ...UPDATE_CONTEXT, certificateSha1: 'AABB' }),
+      }),
+    ).toMatchObject({ disabledReason: expect.stringContaining('拼不出新包要满足的身份') });
+  });
+
   test('上下文不是 JSON、少了字段：不查，原因写明', () => {
     for (const text of ['not json', JSON.stringify({ hasTestHooks: false })]) {
       expect(appUpdateOf({ OPENATELIER_UPDATE_CONTEXT: text })).toMatchObject({

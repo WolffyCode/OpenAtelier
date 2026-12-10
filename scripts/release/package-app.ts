@@ -35,6 +35,7 @@ import {
   APP_INFO_FILE,
   type AppBuildInfo,
   parseAppBuildInfo,
+  type ReleaseKeys,
 } from '@openatelier/web/desktop-bridge';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
@@ -76,9 +77,24 @@ function step(message: string): void {
   console.log(`\n▶ ${message}`);
 }
 
+/**
+ * 页面构建写进 app.json 的发版钥匙：给了签名证书就从 signing.json 读（测试包用 `--signing-config` 给测试钥匙），
+ * 签名和软件自己更新都以 app.json 里这一份为准；ad-hoc 签的 alpha 包没有，不查更新。
+ */
+function releaseKeysOf(options: Options): ReleaseKeys | null {
+  const hasCertificate = options.p12 !== undefined || process.env.OA_MAC_SIGNING_P12 !== undefined;
+  if (!hasCertificate) {
+    return null;
+  }
+  const { certificateSha1, indexPublicKey } = readSigningConfig(options.signingConfig);
+  return { certificateSha1, indexPublicKey };
+}
+
 function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
+  const releaseKeys = releaseKeysOf(options);
   const env = {
     ...process.env,
+    ...(releaseKeys === null ? {} : { OPENATELIER_RELEASE_KEYS: JSON.stringify(releaseKeys) }),
     ...(options.version === undefined ? {} : { OPENATELIER_APP_VERSION: options.version }),
     ...(options.isTest ? { OPENATELIER_TEST_HOOKS: '1' } : {}),
     ...(options.isEmptyShell ? { OPENATELIER_EMPTY_SHELL: '1' } : {}),
@@ -210,20 +226,29 @@ function p12FilesOf(options: Options, workDirectory: string): P12Files | undefin
   return { p12File, p12PasswordFile };
 }
 
-/** 正式签名要的东西：p12 加上应用要认的那张证书（`signing.json`）。没有 p12 是 undefined（ad-hoc）。 */
-function signingIdentityOf(options: Options, workDirectory: string): SigningIdentity | undefined {
+/**
+ * 正式签名要的东西：p12 加上应用要认的那张证书（app.json 里的发版钥匙，构建页面时从 signing.json 抄的）。
+ * 没有 p12 是 undefined（ad-hoc）。
+ */
+function signingIdentityOf(
+  options: Options,
+  workDirectory: string,
+  releaseKeys: ReleaseKeys | null,
+): SigningIdentity | undefined {
   const p12Files = p12FilesOf(options, workDirectory);
   if (p12Files === undefined) {
     return undefined;
   }
-  const config = readSigningConfig(options.signingConfig);
-  return { ...p12Files, certificateSha1: config.certificateSha1 };
+  if (releaseKeys === null) {
+    throw new Error('给了签名证书，app.json 里却没有发版钥匙');
+  }
+  return { ...p12Files, certificateSha1: releaseKeys.certificateSha1 };
 }
 
 function sign(appPath: string, info: AppBuildInfo, options: Options): string | undefined {
   const workDirectory = mkdtempSync(join(tmpdir(), 'openatelier-signing-'));
   try {
-    const identity = signingIdentityOf(options, workDirectory);
+    const identity = signingIdentityOf(options, workDirectory, info.releaseKeys);
     signApp(appPath, { channel: info.channel, identity });
     if (identity === undefined) {
       console.warn('没给签名证书：ad-hoc 签的 alpha 包。更新不了、授权每次重来，只能自己试用');

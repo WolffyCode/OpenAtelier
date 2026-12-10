@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { appBuildInfoOf, appBuildInfoSource } from './src/boot/app-info.ts';
 import { appearanceBootScript } from './src/boot/appearance-boot.ts';
-import { APP_INFO_FILE, type AppBuildInfo } from './src/desktop-bridge.ts';
+import { APP_INFO_FILE, type AppBuildInfo, type ReleaseKeys } from './src/desktop-bridge.ts';
 import {
   APP_VERSION_MODULE,
   appVersionSource,
@@ -86,6 +86,20 @@ function testPluginEntries(): PluginTableEntry[] {
   );
 }
 
+const releaseKeysSchema = z.strictObject({
+  certificateSha1: z.string(),
+  indexPublicKey: z.string(),
+});
+
+/**
+ * 正式签名的包认的发版钥匙（需求 0225）：打包脚本读 signing.json，经 `OPENATELIER_RELEASE_KEYS`（一行 JSON）交过来；
+ * 页面构建不自己读 signing.json，因为签不签名、用哪份 signing.json（测试包用测试钥匙）是打包时才定的。
+ */
+function releaseKeysOf(): ReleaseKeys | null {
+  const text = process.env.OPENATELIER_RELEASE_KEYS;
+  return text === undefined ? null : releaseKeysSchema.parse(JSON.parse(text));
+}
+
 /**
  * 这次构建的版本和身份（需求 0182）：版本号按 Git 历史算（scripts/release/versions.ts）；打测试包时可以用
  * `OPENATELIER_APP_VERSION` 指定。测试构建（`--mode test`）和 `OPENATELIER_TEST_HOOKS=1` 打的包才认测试用的环境变量。
@@ -100,6 +114,7 @@ function buildInfoOf(mode: string): AppBuildInfo {
     commit: computed.commit,
     builtAt: new Date().toISOString(),
     hasTestHooks: mode === 'test' || process.env.OPENATELIER_TEST_HOOKS === '1',
+    releaseKeys: releaseKeysOf(),
   });
 }
 

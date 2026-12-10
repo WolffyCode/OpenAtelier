@@ -8,9 +8,10 @@ import {
   parseShortcutOverrides,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
-import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
+import { HOST_ENTRY, type HostAppUpdate, LocalHost } from '@openatelier/host/launcher';
 import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { RELEASE_SITE_URL } from '@openatelier/protocol';
+import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -25,6 +26,7 @@ import {
   type RelayPlan,
   type RunningApp,
 } from './app-update-install.ts';
+import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
 import { settleAfterStart } from './install-outcome.ts';
 import { appBundleOf, packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
@@ -121,17 +123,44 @@ async function hostEnvironment(signal: AbortSignal): Promise<NodeJS.ProcessEnv> 
 }
 
 /**
+ * 交给 host 的软件更新（需求 0225）：只有打包版、而且 app.json 里有发版钥匙（正式签名的包）才给，开发版和 ad-hoc 签的
+ * 包不查。代理照系统设置里给 GitHub 用的那个（Electron 要 ready 以后才问得到）。
+ */
+async function hostAppUpdate(): Promise<HostAppUpdate | undefined> {
+  if (!app.isPackaged) {
+    return undefined;
+  }
+  const context = appUpdateContextOf({
+    appInfo,
+    appBundle: appBundleOf(process.resourcesPath),
+    previous: await readPreviousRelease(hostHome(), (message) => console.error(message)),
+  });
+  if (context === undefined) {
+    return undefined;
+  }
+  await app.whenReady();
+  const proxyRule = await session.defaultSession.resolveProxy(RELEASE_SITE_URL);
+  const proxy = proxyUrlOf(proxyRule);
+  if (proxy === undefined && proxyRule.trim() !== 'DIRECT') {
+    console.error(`系统给 GitHub 的代理是「${proxyRule}」，查更新用不了，直连`);
+  }
+  return { context, proxy };
+}
+
+/**
  * 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节）：开发时直接跑入口的 TS 源码，打包后跑打好的 host.js。
  * 取环境时应用就要退出了（`signal` 已取消），就不建 host，给 undefined。
  */
 async function createLocalHost(signal: AbortSignal): Promise<LocalHost | undefined> {
   const environment = await hostEnvironment(signal);
+  const appUpdate = await hostAppUpdate();
   if (signal.aborted) {
     return undefined;
   }
   return new LocalHost({
     home: hostHome(),
     appVersion: appInfo.version,
+    appUpdate,
     command: {
       executable: process.execPath,
       args: [HOST_SCRIPT],
