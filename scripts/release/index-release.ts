@@ -29,7 +29,6 @@ const INDEX_RELEASES_KEPT = 10;
 const SELF_CHECK_ATTEMPTS = 10;
 const SELF_CHECK_INTERVAL_MS = 3000;
 const HTTP_FOUND = 302;
-const LATEST_TAG_IN_LOCATION = /\/releases\/download\/(?<tag>[^/]+)\/index\.json$/;
 
 /**
  * 按 GitHub 上全部已发布的 release 和本地检出里的撤回记号重算一份总清单，序号取下一个。`pending` 是 dry-run 时
@@ -79,6 +78,35 @@ function releaseNotesOf(index: ReleaseIndex, webBase: string): string {
   return lines.join('\n');
 }
 
+/** `/<仓库>/releases/download/<tag>/index.json` 里的 tag；不是这个样子是 undefined。 */
+function tagInDownloadPath(target: URL, githubRepository: string): string | undefined {
+  const prefix = `/${githubRepository}/releases/download/`;
+  const suffix = `/${INDEX_FILE}`;
+  const path = decodeURIComponent(target.pathname);
+  if (!path.startsWith(prefix) || !path.endsWith(suffix)) {
+    return undefined;
+  }
+  const tag = path.slice(prefix.length, -suffix.length);
+  return tag.includes('/') ? undefined : tag;
+}
+
+/** latest 现在跳到哪：tag 只从第一跳的地址里取，第二跳是附件存储的不透明地址，只管跟过去。 */
+type LatestTarget = { readonly tag: string; readonly target: URL } | { readonly problem: string };
+
+async function latestTargetOf(latestUrl: string, githubRepository: string): Promise<LatestTarget> {
+  const response = await fetch(latestUrl, { redirect: 'manual' });
+  const location = response.headers.get('location');
+  if (response.status !== HTTP_FOUND || location === null) {
+    return { problem: `latest 没有跳转（${String(response.status)}）` };
+  }
+  const target = new URL(location, latestUrl);
+  const tag = tagInDownloadPath(target, githubRepository);
+  if (tag === undefined) {
+    return { problem: `latest 跳到的不是总清单的下载地址：${target.href}` };
+  }
+  return { tag, target };
+}
+
 /**
  * 请求 latest 不跟跳转，跳到的必须是刚发的那条；再下载下来，字节必须跟刚签的一样。刚发布时跳转可能还没换过来，
  * 隔一会再看，几次都不对才算失败。
@@ -94,19 +122,17 @@ async function checkLatestIndex(input: {
   const latestUrl = `${input.webBase}/${input.githubRepository}/releases/latest/download/${INDEX_FILE}`;
   let problem = '';
   for (let attempt = 1; attempt <= SELF_CHECK_ATTEMPTS; attempt += 1) {
-    const response = await fetch(latestUrl, { redirect: 'manual' });
-    const location = response.headers.get('location') ?? '';
-    const tag = LATEST_TAG_IN_LOCATION.exec(location)?.groups?.tag;
-    if (response.status === HTTP_FOUND && tag === input.tag) {
-      const downloaded = Buffer.from(
-        await (await fetch(new URL(location, latestUrl))).arrayBuffer(),
-      );
+    const latest = await latestTargetOf(latestUrl, input.githubRepository);
+    if ('problem' in latest) {
+      problem = latest.problem;
+    } else if (latest.tag === input.tag) {
+      const downloaded = Buffer.from(await (await fetch(latest.target)).arrayBuffer());
       if (downloaded.equals(input.indexBytes)) {
         return;
       }
       problem = `latest 下载下来的 ${INDEX_FILE} 跟刚签的不一样`;
     } else {
-      problem = `latest 跳到的是 ${tag ?? `（${String(response.status)} ${location}）`}，不是 ${input.tag}`;
+      problem = `latest 跳到的是 ${latest.tag}，不是 ${input.tag}`;
     }
     if (attempt < SELF_CHECK_ATTEMPTS) {
       await sleep(input.intervalMs);
