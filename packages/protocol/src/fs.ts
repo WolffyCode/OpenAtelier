@@ -222,8 +222,9 @@ export const fsFoundItemSchema = z.object({
 export type FsFoundItem = z.output<typeof fsFoundItemSchema>;
 
 /**
- * `fs.watchDir` 的推送：这个目录的直接子项新增或变了（`upsert`）、不在了（`remove`），或者变化太多、目录本身被删或改名了
- * （`reset`，客户端重新 `list`）。客户端先订再 `list`，中间的变化不会漏。
+ * `fs.watchDir` 的推送：这个目录的直接子项新增或变了（`upsert`）、不在了（`remove`），或者说不清哪几项变了（`reset`，
+ * 客户端重新 `list`）：变化太多、目录本身被删或改名了、host 里别的监听开关后对一次账（需求 0167）时都推 `reset`。
+ * 客户端先订再 `list`，中间的变化不会漏；同一项可能报不止一次，`reset` 可能夹在任何两条之间，客户端照最后的结果对。
  */
 export const fsWatchEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('upsert'), entry: fsEntrySchema }),
