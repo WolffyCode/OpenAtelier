@@ -359,6 +359,10 @@ describe('确认卡（设计第 9.3 节）', () => {
     fake.show(stateOf({ notice: `${NEXT} 已撤回` }));
     await expect.element(panel.getByText(`${NEXT} 已撤回`)).toBeVisible();
     expect(panel.getByText(`重启并安装到 ${NEXT}？`).query()).toBeNull();
+    // 同一版又回到已下好：卡已经关了，不会自己冒出来
+    fake.show(stateOf({ phase: 'ready', release: RELEASE }));
+    await expect.element(panel.getByText('更新已下载')).toBeVisible();
+    expect(panel.getByText(`重启并安装到 ${NEXT}？`).query()).toBeNull();
   });
 
   test('新版画布格式不一样：写明画布会清空、退回以后也是空的', async () => {

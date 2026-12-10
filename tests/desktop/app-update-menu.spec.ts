@@ -1,4 +1,6 @@
 import { expect, test, type ElectronApplication } from '@playwright/test';
+import { appMenuMessages } from '../../apps/desktop/src/app-menu-text.ts';
+import { menuLocaleOf } from '../../apps/desktop/src/app-menu.ts';
 import { DesktopUnderTest } from './desktop-app.ts';
 
 // 需求 0227：主进程自己建的应用菜单，和页面经 preload 让主进程在访达里显示应用、打开 release 页面。
@@ -16,6 +18,8 @@ test.afterEach(() => desktop.tearDown());
 
 interface MenuShape {
   readonly groups: readonly string[];
+  readonly groupLabels: readonly string[];
+  readonly systemLanguages: readonly string[];
   readonly appItems: readonly {
     readonly id: string;
     readonly label: string;
@@ -25,10 +29,12 @@ interface MenuShape {
 
 /** 此刻的应用菜单：有哪几组、应用那一组里各项。菜单是读完「上一个版本」以后才建的，可能还没换上。 */
 function menuOf(app: ElectronApplication): Promise<MenuShape> {
-  return app.evaluate(({ Menu }) => {
+  return app.evaluate(({ app: electronApp, Menu }) => {
     const items = Menu.getApplicationMenu()?.items ?? [];
     return {
       groups: items.map((item) => (item.role ?? item.label).toLowerCase()),
+      groupLabels: items.slice(1).map((item) => item.label),
+      systemLanguages: electronApp.getPreferredSystemLanguages(),
       appItems: (items[0]?.submenu?.items ?? []).map((item) => ({
         id: item.id,
         label: item.label,
@@ -68,6 +74,9 @@ test('应用菜单：应用、编辑、显示、窗口四组；关于下面是�
     .toBe(true);
   const menu = await menuOf(app);
   expect(menu.groups).toEqual(['appmenu', 'editmenu', 'viewmenu', 'windowmenu']);
+  // 系统自带的几组也跟这台电脑的系统语言，不跟「检查更新…」中英混排
+  const text = appMenuMessages.pick(menuLocaleOf(menu.systemLanguages));
+  expect(menu.groupLabels).toEqual([text.edit, text.view, text.window]);
   const updateItems = menu.appItems.filter((item) => item.id !== '');
   expect(updateItems.map((item) => [item.id, item.isEnabled])).toEqual(
     expect.arrayContaining([

@@ -1,3 +1,4 @@
+import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
 import {
   appMenuTemplate,
@@ -8,6 +9,7 @@ import {
 } from './app-menu.ts';
 
 const PREVIOUS = { version: '0.2.9-beta', canvasFormat: 3 };
+const APP_NAME = 'OpenAtelier Beta';
 
 function noActions() {
   return { checkForUpdates: vi.fn<() => void>(), swapBack: vi.fn<() => void>() };
@@ -24,7 +26,12 @@ describe('菜单文案跟系统语言（需求 0227）', () => {
 
 describe('应用菜单的模板', () => {
   test('应用、编辑、显示、窗口四组，没有文件那一组', () => {
-    const template = appMenuTemplate({ locale: 'zh-CN', hasPrevious: true, actions: noActions() });
+    const template = appMenuTemplate({
+      locale: 'zh-CN',
+      appName: APP_NAME,
+      hasPrevious: true,
+      actions: noActions(),
+    });
 
     expect(template.map((menu) => menu.role)).toEqual([
       'appMenu',
@@ -36,7 +43,12 @@ describe('应用菜单的模板', () => {
 
   test('「检查更新…」「回到上一个版本…」紧跟在关于下面，其余照默认', () => {
     const actions = noActions();
-    const [appMenu] = appMenuTemplate({ locale: 'zh-CN', hasPrevious: true, actions });
+    const [appMenu] = appMenuTemplate({
+      locale: 'zh-CN',
+      appName: APP_NAME,
+      hasPrevious: true,
+      actions,
+    });
     const items = Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
 
     expect(items.map((item) => item.role ?? item.label ?? item.type)).toEqual([
@@ -58,11 +70,70 @@ describe('应用菜单的模板', () => {
   });
 
   test('没有上一个版本时「回到上一个版本…」是灰的；英文系统用英文', () => {
-    const [appMenu] = appMenuTemplate({ locale: 'en', hasPrevious: false, actions: noActions() });
+    const [appMenu] = appMenuTemplate({
+      locale: 'en',
+      appName: APP_NAME,
+      hasPrevious: false,
+      actions: noActions(),
+    });
     const items = Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
 
     expect(items[1]?.label).toBe('Check for Updates…');
     expect(items[2]).toMatchObject({ label: 'Go Back to Previous Version…', enabled: false });
+  });
+});
+
+/** 模板里每一项的标签（分隔线不算），子菜单的展开在后面。 */
+function labelsOf(items: readonly MenuItemConstructorOptions[]): string[] {
+  return items.flatMap((item) => {
+    const own = item.type === 'separator' ? [] : [item.label ?? ''];
+    const children = Array.isArray(item.submenu) ? labelsOf(item.submenu) : [];
+    return [...own, ...children];
+  });
+}
+
+describe('系统自带那几项也跟系统语言（不中英混排）', () => {
+  test('中文系统：每一项都有中文标签，没有一项是英文', () => {
+    const template = appMenuTemplate({
+      locale: 'zh-CN',
+      appName: APP_NAME,
+      hasPrevious: true,
+      actions: noActions(),
+    });
+    const labels = labelsOf(template);
+
+    expect(template.map((menu) => menu.label)).toEqual([undefined, '编辑', '显示', '窗口']);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        `关于 ${APP_NAME}`,
+        `隐藏 ${APP_NAME}`,
+        `退出 ${APP_NAME}`,
+        '拷贝',
+        '前置全部窗口',
+      ]),
+    );
+    // 应用名里本来就有英文，去掉它再看
+    const withoutAppName = labels.map((label) => label.replace(APP_NAME, ''));
+    expect(withoutAppName.filter((label) => /[A-Za-z]/.test(label))).toEqual([]);
+  });
+
+  test('英文系统：跟 Electron 默认的叫法一样', () => {
+    const template = appMenuTemplate({
+      locale: 'en',
+      appName: APP_NAME,
+      hasPrevious: true,
+      actions: noActions(),
+    });
+
+    expect(template.map((menu) => menu.label)).toEqual([undefined, 'Edit', 'View', 'Window']);
+    expect(labelsOf(template)).toEqual(
+      expect.arrayContaining([
+        `About ${APP_NAME}`,
+        'Hide Others',
+        'Show All',
+        'Bring All to Front',
+      ]),
+    );
   });
 });
 

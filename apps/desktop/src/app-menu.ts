@@ -6,12 +6,13 @@ import {
   type UpdateText,
 } from '@openatelier/workbench/update-text';
 import type { MenuItemConstructorOptions, MessageBoxOptions } from 'electron';
+import { appMenuMessages, type AppMenuText } from './app-menu-text.ts';
 
 /**
  * Mac 客户端的应用菜单（需求 0227，设计第 9.4 节）：应用菜单里「关于」下面加「检查更新…」「回到上一个版本…」，其余照
  * Electron 默认（服务、隐藏、退出）；再留编辑、显示、窗口三组，不要文件那一组（⌘W 一向由页面截下，文件组里只有关窗口）。
- * 这里只出模板和对话框内容，都是纯函数；建菜单、弹对话框、调换包在 main.ts。菜单文案跟系统语言，不跟应用里的语言设置：
- * 主进程不读配置，菜单建好就不再重建。
+ * 这里只出模板和对话框内容，都是纯函数；建菜单、弹对话框、调换包在 main.ts。菜单文案（连同系统自带那几项）都跟系统语言，
+ * 不跟应用里的语言设置：主进程不读配置，菜单建好就不再重建。
  */
 
 const CHINESE_PREFIX = 'zh';
@@ -34,39 +35,125 @@ export interface AppMenuActions {
   readonly swapBack: () => void;
 }
 
-/** 整个应用菜单的模板。`hasPrevious` 为假时「回到上一个版本…」是灰的。 */
-export function appMenuTemplate(input: {
-  readonly locale: Locale;
+/** 应用那一组：「关于」下面是软件更新的两项，再是服务、隐藏、退出。`hasPrevious` 为假时「回到上一个版本…」是灰的。 */
+function appMenuOf(input: {
+  readonly text: AppMenuText;
+  readonly appName: string;
   readonly hasPrevious: boolean;
   readonly actions: AppMenuActions;
-}): MenuItemConstructorOptions[] {
-  const text = updateMessages.pick(input.locale);
-  const appMenu: MenuItemConstructorOptions = {
+  readonly locale: Locale;
+}): MenuItemConstructorOptions {
+  const { text, appName } = input;
+  const update = updateMessages.pick(input.locale);
+  return {
     role: 'appMenu',
     submenu: [
-      { role: 'about' },
+      { role: 'about', label: formatMessage(text.about, { appName }) },
       {
         id: 'check-for-updates',
-        label: text.menuCheckForUpdates,
+        label: update.menuCheckForUpdates,
         click: input.actions.checkForUpdates,
       },
       {
         id: 'swap-back',
-        label: text.menuSwapBack,
+        label: update.menuSwapBack,
         enabled: input.hasPrevious,
         click: input.actions.swapBack,
       },
       SEPARATOR,
-      { role: 'services' },
+      { role: 'services', label: text.services },
       SEPARATOR,
-      { role: 'hide' },
-      { role: 'hideOthers' },
-      { role: 'unhide' },
+      { role: 'hide', label: formatMessage(text.hide, { appName }) },
+      { role: 'hideOthers', label: text.hideOthers },
+      { role: 'unhide', label: text.unhide },
       SEPARATOR,
-      { role: 'quit' },
+      { role: 'quit', label: formatMessage(text.quit, { appName }) },
     ],
   };
-  return [appMenu, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }];
+}
+
+/** 编辑那一组：照 Electron 默认的编辑菜单，只是标签跟系统语言。 */
+function editMenuOf(text: AppMenuText): MenuItemConstructorOptions {
+  return {
+    role: 'editMenu',
+    label: text.edit,
+    submenu: [
+      { role: 'undo', label: text.undo },
+      { role: 'redo', label: text.redo },
+      SEPARATOR,
+      { role: 'cut', label: text.cut },
+      { role: 'copy', label: text.copy },
+      { role: 'paste', label: text.paste },
+      { role: 'pasteAndMatchStyle', label: text.pasteAndMatchStyle },
+      { role: 'delete', label: text.delete },
+      { role: 'selectAll', label: text.selectAll },
+      SEPARATOR,
+      {
+        label: text.substitutions,
+        submenu: [
+          { role: 'showSubstitutions', label: text.showSubstitutions },
+          SEPARATOR,
+          { role: 'toggleSmartQuotes', label: text.smartQuotes },
+          { role: 'toggleSmartDashes', label: text.smartDashes },
+          { role: 'toggleTextReplacement', label: text.textReplacement },
+        ],
+      },
+      {
+        label: text.speech,
+        submenu: [
+          { role: 'startSpeaking', label: text.startSpeaking },
+          { role: 'stopSpeaking', label: text.stopSpeaking },
+        ],
+      },
+    ],
+  };
+}
+
+/** 显示那一组：照 Electron 默认。⌘= ⌘- ⌘0 归画布，由 main.ts 在按键时让菜单不接，不在这里改。 */
+function viewMenuOf(text: AppMenuText): MenuItemConstructorOptions {
+  return {
+    role: 'viewMenu',
+    label: text.view,
+    submenu: [
+      { role: 'reload', label: text.reload },
+      { role: 'forceReload', label: text.forceReload },
+      { role: 'toggleDevTools', label: text.toggleDevTools },
+      SEPARATOR,
+      { role: 'resetZoom', label: text.resetZoom },
+      { role: 'zoomIn', label: text.zoomIn },
+      { role: 'zoomOut', label: text.zoomOut },
+      SEPARATOR,
+      { role: 'togglefullscreen', label: text.toggleFullScreen },
+    ],
+  };
+}
+
+/** 窗口那一组：照 Electron 默认。 */
+function windowMenuOf(text: AppMenuText): MenuItemConstructorOptions {
+  return {
+    role: 'windowMenu',
+    label: text.window,
+    submenu: [
+      { role: 'minimize', label: text.minimize },
+      { role: 'zoom', label: text.zoom },
+      SEPARATOR,
+      { role: 'front', label: text.front },
+    ],
+  };
+}
+
+/**
+ * 整个应用菜单的模板：应用、编辑、显示、窗口四组，没有文件组。每一项都配上跟系统语言的标签：Electron 给系统自带项的默认
+ * 标签只有英文，不配的话中文系统下会中英混排。
+ */
+export function appMenuTemplate(input: {
+  readonly locale: Locale;
+  readonly appName: string;
+  readonly hasPrevious: boolean;
+  readonly actions: AppMenuActions;
+}): MenuItemConstructorOptions[] {
+  const text = appMenuMessages.pick(input.locale);
+  return [appMenuOf({ ...input, text }), editMenuOf(text), viewMenuOf(text), windowMenuOf(text)];
 }
 
 /** 「回到上一个版本…」的确认对话框：说的跟浮岛确认卡回到那一版时一样。 */

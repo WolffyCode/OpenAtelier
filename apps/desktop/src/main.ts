@@ -505,6 +505,7 @@ async function installAppMenu(): Promise<void> {
   const previous = await readPreviousRelease(hostHome(), logUpdate);
   const template = appMenuTemplate({
     locale,
+    appName: identity.appName,
     hasPrevious: previous !== undefined,
     actions: {
       checkForUpdates: () => {

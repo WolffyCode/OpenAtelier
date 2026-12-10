@@ -543,8 +543,12 @@ function UpdatePanelBody(props: {
     },
     onConfirm: setConfirmation,
   };
-  const shownConfirmation =
-    confirmation !== null && isStillOffered(confirmation, state) ? confirmation : null;
+  // 那一版不再提供就把确认卡关掉（在画的时候改，不等 effect）：只藏起来的话，同一版以后又回到已下好，卡会自己冒出来
+  const isStale = confirmation !== null && !isStillOffered(confirmation, state);
+  if (isStale) {
+    setConfirmation(null);
+  }
+  const shownConfirmation = isStale ? null : confirmation;
   return (
     <>
       <UpdateHeader context={context} />
