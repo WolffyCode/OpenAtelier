@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import {
   centerOf,
   firePointer,
@@ -23,6 +23,10 @@ import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.
 
 // 停够合并要的 0.12 秒再多一点
 const PAST_DWELL_MS = 200;
+// 镜头飞一趟最长 560 毫秒，再多等一点
+const PAST_FLIGHT_MS = 600;
+// 很远的一张卡：看全部要飞好一段
+const FAR_CARD = { x: 6000, y: 4000, w: 300, h: 240 };
 const PAST_THRESHOLD_PX = 6;
 
 function bodyOf(cardId: CardId): Element {
@@ -45,10 +49,14 @@ function rightHeaderSpot(right: CardId): Point {
   return { x: box.left + box.width - 80, y: box.top + box.height / 2 };
 }
 
-function waitPastDwell(): Promise<void> {
+function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, PAST_DWELL_MS);
+    setTimeout(resolve, ms);
   });
+}
+
+function waitPastDwell(): Promise<void> {
+  return wait(PAST_DWELL_MS);
 }
 
 /** 对齐参考线那一层此刻画了几样（需求 0192）。 */
@@ -201,6 +209,23 @@ describe('⌘ 拖是平移、⌘ 点交还卡片、⌃ 交还系统（需求 021
     releasePointer(overHeader);
     expect(cardElement(left).getBoundingClientRect().left).toBeCloseTo(leftBefore - 220, 0);
     expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
+  });
+
+  test('镜头飞着的时候按着 ⌘ 拖卡身：飞行停在半路，镜头跟着指针走，之后不再被拉回飞行的终点', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await placeCard(runtime, FAR_CARD);
+    await userEvent.keyboard('{Shift>}{Meta>}[Digit1]{/Meta}{/Shift}');
+    await expect.poll(() => cameraOnScreen().zoom).toBeLessThan(1);
+    const body = bodyOf(left);
+    const from = centerOf(body);
+    const atPress = cameraOnScreen();
+    modifierDrag(body, from, [{ at: { x: from.x + 100, y: from.y }, over: window }]);
+    releasePointer({ x: from.x + 100, y: from.y });
+    const panned = cameraOnScreen();
+    expect(panned.zoom).toBe(atPress.zoom);
+    expect(panned.x).toBeCloseTo(atPress.x - 100 / atPress.zoom, 1);
+    await wait(PAST_FLIGHT_MS);
+    expect(cameraOnScreen()).toEqual(panned);
   });
 
   test('⌘ 拖空白处：平移画布，不改选中', async () => {

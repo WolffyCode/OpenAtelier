@@ -41,6 +41,7 @@ import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { stopCameraFlight } from './camera-flight.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
 import {
   CanvasEnvironmentContext,
@@ -227,6 +228,9 @@ function startModifierPan(
   event.stopPropagation();
   // pointerdown 上 preventDefault：浏览器不补发兼容的 mousedown / mouseup，焦点和选字也不动；点击照常发
   event.preventDefault();
+  // 镜头在飞（双击飞回 100%、看全部、点胶囊）就停在半路，镜头归用户：飞行自己在画布区的捕获阶段听按下，
+  // 可这次按下在 React 的根节点上就被拦住了，走不到它
+  stopCameraFlight(pan.camera);
   const { target } = event;
   const handlers = panHandlersOf(area, pan.camera, event);
   beginPointerDrag(event, { ...handlers, click: () => pan.selectCardAt(target) });
