@@ -52,8 +52,8 @@ export interface RunningApp {
   /** 测试包里换包脚本直接执行主程序（见 test-hooks.ts）；正式包永远是 false。 */
   readonly isLaunchedDirectly: boolean;
   /**
-   * 新包、「上一个」要满足的身份（host-core 的 `appRequirementOf` 拼的那种）。没有正式签名的包（ad-hoc、没签）
-   * 是 undefined：认不出身份就不装。
+   * 新包、「上一个」要满足的身份（host-core 的 `appRequirementOf` 拼的那种）。认不出能认新包的身份（没签名的、
+   * ad-hoc 签的只认自己这一版）是 undefined：不装。
    */
   readonly requirement: string | undefined;
   readonly log: (message: string) => void;

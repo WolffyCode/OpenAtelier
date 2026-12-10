@@ -25,6 +25,7 @@ import {
   type RelayPlan,
   type RunningApp,
 } from './app-update-install.ts';
+import { InstallGate } from './install-gate.ts';
 import { settleAfterStart } from './install-outcome.ts';
 import { appBundleOf, packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
 import { readPreviousRelease } from './previous-release.ts';
@@ -69,6 +70,8 @@ const IS_HIDDEN_FOR_TESTS = process.env.OPENATELIER_TEST_HIDDEN === '1';
 // 软件更新的测试开关：只有测试包里有，正式包里这个函数永远给 undefined（test-hooks.ts）
 const testHooks = readTestHooks(process.env);
 const UPDATE_LOG_FILE = 'update.log';
+// codesign 给 ad-hoc 签名的应用打出来的身份是「cdhash H"…"」
+const AD_HOC_REQUIREMENT_PREFIX = 'cdhash ';
 const LOGS_DIRECTORY = 'logs';
 
 // 页面构建写在产物旁边的版本和身份；读不出来就是构建坏了，启动直接失败
@@ -158,6 +161,9 @@ async function runningApp(): Promise<RunningApp | undefined> {
     return undefined;
   }
   const appBundle = appBundleOf(process.resourcesPath);
+  const signedRequirement = await designatedRequirementOf(appBundle);
+  // ad-hoc 签的只认这一版自己的 cdhash，等于没有能认新包的身份：当没有正式签名
+  const isAdHoc = signedRequirement?.startsWith(AD_HOC_REQUIREMENT_PREFIX) === true;
   return {
     hostHome: hostHome(),
     appName: identity.appName,
@@ -168,9 +174,9 @@ async function runningApp(): Promise<RunningApp | undefined> {
     singletonLock: join(app.getPath('userData'), 'SingletonLock'),
     updateLog: updateLogFile(),
     isLaunchedDirectly: testHooks?.isLaunchedDirectly === true,
-    // 正式签名的包认的身份就是「包名 + signing.json 那张证书」（scripts/release/sign-app.ts 照 appRequirementOf 写进签名）；
-    // ad-hoc 签的只认这一版的 cdhash，新包核不过；没签名的读不出，不装
-    requirement: await designatedRequirementOf(appBundle),
+    // 正式签名的包认的身份就是「包名 + signing.json 那张证书」（scripts/release/sign-app.ts 照 appRequirementOf 写进签名）。
+    // 过渡做法：0225 本体给 app.json 加上证书指纹以后，改成用它拼（需求文档「以后再做」）
+    requirement: isAdHoc ? undefined : signedRequirement,
     log: logUpdate,
   };
 }
@@ -211,6 +217,9 @@ async function prepareToClose(window: BrowserWindow): Promise<void> {
 const openWindows = new Set<BrowserWindow>();
 const preparedWindows = new WeakSet<BrowserWindow>();
 let isQuitPrepared = false;
+// 退出链已经在走：再来的 before-quit（比如装更新又调了一次 app.quit()）只拦下，不再走第二遍
+let isQuitting = false;
+const installGate = new InstallGate();
 // 点了「重启并安装」或「回到上一个版本」、核过了：退出时停 host 连接上的一起停，最后起换包脚本
 let relayOnQuit: { readonly app: RunningApp; readonly relay: RelayPlan } | undefined;
 
@@ -348,21 +357,34 @@ const NOT_APP_PAGE = { reason: '不是应用自己的页面' } as const;
 async function decideAndQuit(
   decide: (running: RunningApp) => Promise<InstallDecision>,
 ): Promise<{ readonly reason: string } | undefined> {
-  const running = await runningApp();
-  if (running === undefined) {
+  if (!app.isPackaged) {
     return { reason: '开发版不装更新' };
   }
-  if (relayOnQuit !== undefined) {
-    return { reason: '正在装，应用马上就退出' };
+  // 在任何 await 之前占上：判的那几秒里再点一次，第二次过不了这道闸
+  const busy = installGate.claim();
+  if (busy !== undefined) {
+    return { reason: busy };
   }
-  const decision = await decide(running);
-  if (decision.kind === 'refused') {
-    logUpdate(`不装：${decision.reason}`);
-    return { reason: decision.reason };
+  try {
+    const running = await runningApp();
+    const decision =
+      running === undefined
+        ? { kind: 'refused' as const, reason: '开发版不装更新' }
+        : await decide(running);
+    if (decision.kind === 'refused') {
+      logUpdate(`不装：${decision.reason}`);
+      return { reason: decision.reason };
+    }
+    // 判的时候用户按了 ⌘Q、应用已经在退出：这次不装
+    if (running === undefined || !installGate.commit()) {
+      return { reason: '应用正在退出，这次不装' };
+    }
+    relayOnQuit = { app: running, relay: decision.relay };
+    app.quit();
+    return undefined;
+  } finally {
+    installGate.release();
   }
-  relayOnQuit = { app: running, relay: decision.relay };
-  app.quit();
-  return undefined;
 }
 
 /**
@@ -472,6 +494,12 @@ app.on('before-quit', (event) => {
     return;
   }
   event.preventDefault();
+  if (isQuitting) {
+    return;
+  }
+  isQuitting = true;
+  // 退出开始以后不再接装更新；已经判下来要装的（就是它让应用退出的）照常装
+  installGate.close();
   const closing = [...openWindows];
   // 还在取环境就不等了（最多要 10 秒）：停掉 shell，不起 host
   shellProbe.abort();
