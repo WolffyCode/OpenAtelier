@@ -18,6 +18,13 @@ on:
 # 顶层不给任何权限，每个 job 自己要
 permissions: {}
 
+# 整次运行排队：两次运行要是同时算出同一个版本、同时去建、传、发同一条软件 release，会发出一条 zip 跟
+# app-entry.json 对不上、又改不了的 release。排在后面的那次，plan 能看到前一次已经发了。组里只留一个在等，
+# 被顶掉的那次要做的，排在后面那次整份重算总清单时会补上。
+concurrency:
+  group: publish-beta
+  cancel-in-progress: false
+
 jobs:
   plan:
     runs-on: ubuntu-24.04

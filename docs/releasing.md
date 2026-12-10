@@ -59,14 +59,14 @@ pnpm package:app
 
 ## 发布流水线
 
-只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。四个 job：
+只发 `beta`。把 `alpha` 合进 `beta` 并推送，GitHub 上的工作流 `.github/workflows/publish-beta.yml` 就会跑；也能在 Actions 页面手动跑（`workflow_dispatch`），可以勾 `dry-run`。一次只跑一次：连着推两次，后一次排队等前一次跑完（并发组 `publish-beta`）。四个 job：
 
-| job     | 在哪跑      | 权限                         | 做什么                                                                                                                                                                                                                             |
-| ------- | ----------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| plan    | ubuntu      | 只读                         | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西，算版本号和变更记录，过版本门禁，判断这次是「发布」「只补总清单」还是「什么都不做」                                                                                   |
-| build   | macOS arm64 | 只读，`publish` 环境         | `pnpm package:app` 打正式包，`--empty-shell` 打空壳版只冒烟；两个都在拿签名证书的那一步里                                                                                                                                          |
-| publish | ubuntu      | 能写，不拿机密               | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                          |
-| index   | ubuntu      | 能写，`publish` 环境，并发组 | `pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单 → `pnpm release:sign-index` 签名（只有这一步拿清单私钥）→ `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条 |
+| job     | 在哪跑      | 权限                                                           | 做什么                                                                                                                                                                                                                             |
+| ------- | ----------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| plan    | ubuntu      | 只读                                                           | `pnpm release:plan`：核 `beta` 上只有从 `alpha` 合进来的东西，算版本号和变更记录，过版本门禁，判断这次是「发布」「只补总清单」还是「什么都不做」                                                                                   |
+| build   | macOS arm64 | 只读，`publish` 环境                                           | `pnpm package:app` 打正式包，`--empty-shell` 打空壳版只冒烟；两个都在拿签名证书的那一步里                                                                                                                                          |
+| publish | ubuntu      | 能写，不拿机密                                                 | `pnpm release:publish-app`：删掉上次留下的同名草稿，生成 `app-entry.json`，建草稿预发布 `app-v<版本>`、传 zip 和 `app-entry.json`、再发布                                                                                          |
+| index   | ubuntu      | 能写，`publish` 环境，并发组 `openatelier-index`（跟撤回共用） | `pnpm release:build-index` 从全部已发布的 release 和撤回记号重算总清单 → `pnpm release:sign-index` 签名（只有这一步拿清单私钥）→ `pnpm release:publish-index` 发成 latest 的 `index-<n>`、自检 latest 跳到它、总清单只留最近 10 条 |
 
 **发布开关**：仓库变量 `OA_PUBLISH_ENABLED` 不是 `true`，或者手动跑时勾了 `dry-run`，就只构建、签名、冒烟、生成并签好总清单，不建、不改、不删任何 release；签好的总清单留在这次运行的产物 `index` 里，可以下下来看。
 

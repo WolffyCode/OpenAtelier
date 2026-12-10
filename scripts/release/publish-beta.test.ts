@@ -136,8 +136,8 @@ describe('权限、环境、并发', () => {
     expect(inEnvironment).toEqual(['build：publish', 'index：publish']);
   });
 
-  test('只有 index 进并发组 openatelier-index，不取消在跑的', () => {
-    expect(workflow.concurrency).toBeUndefined();
+  test('整次运行进并发组 publish-beta 排队；改总清单的 index 另进 openatelier-index（跟撤回共用）；都不取消在跑的', () => {
+    expect(workflow.concurrency).toEqual({ group: 'publish-beta', 'cancel-in-progress': false });
     const grouped = Object.entries(workflow.jobs).filter(
       ([, current]) => current.concurrency !== undefined,
     );
