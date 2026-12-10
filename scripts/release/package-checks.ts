@@ -1,0 +1,145 @@
+/**
+ * 打包检查（需求 0224）：打出来的应用包每次都核一遍，哪条不过就不交出去。本机和 CI 跑同一份。
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { designatedRequirementOf, helperAppsOf, plistValueOf } from './sign-app.ts';
+
+/** Electron 的开关（fuses）在框架二进制里的位置：这串记号后面跟格式号、个数，再一个字节一个开关。 */
+const FUSE_SENTINEL = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX');
+const FUSE_HEADER_BYTES = 2;
+const FUSE_ENABLED = 0x31;
+const FUSE_DISABLED = 0x30;
+/** 开关的顺序照 Electron 的定义（@electron/fuses 的 FuseV1Options）：0 是 RunAsNode，1 是 EnableCookieEncryption。 */
+const RUN_AS_NODE_FUSE = 0;
+const COOKIE_ENCRYPTION_FUSE = 1;
+/** 64 MB：应用包里几万个文件，文件名列表有几兆。 */
+const ZIP_LISTING_LIMIT_BYTES = 67_108_864;
+const ELECTRON_FRAMEWORK = join(
+  'Contents',
+  'Frameworks',
+  'Electron Framework.framework',
+  'Electron Framework',
+);
+
+export interface PackageCheck {
+  readonly item: string;
+  readonly isPassed: boolean;
+  readonly detail: string;
+}
+
+/** 打包检查要对照的：版本的三段、包名、应用该认的身份（ad-hoc 签的不对照身份）。 */
+export interface PackageExpectation {
+  readonly coreVersion: string;
+  readonly bundleId: string;
+  readonly requirement: string | undefined;
+}
+
+/**
+ * 读 Electron 框架里的开关：每个开关是开（true）、关（false），被拿掉的是 undefined。
+ * @throws 找不到开关的记号时（不是 Electron 的框架，或者 Electron 改了格式）
+ */
+export function readFuses(frameworkBinary: Buffer): (boolean | undefined)[] {
+  const start = frameworkBinary.indexOf(FUSE_SENTINEL);
+  if (start < 0) {
+    throw new Error('Electron 框架里找不到开关的记号');
+  }
+  const lengthOffset = start + FUSE_SENTINEL.length + 1;
+  const count = frameworkBinary.readUInt8(lengthOffset);
+  const first = start + FUSE_SENTINEL.length + FUSE_HEADER_BYTES;
+  return [...frameworkBinary.subarray(first, first + count)].map((state) => {
+    if (state === FUSE_ENABLED) {
+      return true;
+    }
+    return state === FUSE_DISABLED ? false : undefined;
+  });
+}
+
+function plistChecks(appPath: string, expected: PackageExpectation): PackageCheck[] {
+  const plist = join(appPath, 'Contents', 'Info.plist');
+  const shortVersion = plistValueOf(plist, 'CFBundleShortVersionString');
+  const bundleVersion = plistValueOf(plist, 'CFBundleVersion');
+  const bundleId = plistValueOf(plist, 'CFBundleIdentifier');
+  const helpersWithoutExecutable = helperAppsOf(appPath).filter(
+    (helper) =>
+      plistValueOf(join(helper, 'Contents', 'Info.plist'), 'CFBundleExecutable') === undefined,
+  );
+  return [
+    {
+      item: 'Info.plist 的两个版本号都是三段，跟 app.json 一样',
+      isPassed: shortVersion === expected.coreVersion && bundleVersion === expected.coreVersion,
+      detail: `CFBundleShortVersionString ${shortVersion ?? '没有'}，CFBundleVersion ${bundleVersion ?? '没有'}，应该是 ${expected.coreVersion}`,
+    },
+    {
+      item: 'Info.plist 的包名跟 app.json 一样',
+      isPassed: bundleId === expected.bundleId,
+      detail: `${bundleId ?? '没有'}，应该是 ${expected.bundleId}`,
+    },
+    {
+      item: '每个 Helper.app 都写了 CFBundleExecutable',
+      isPassed: helpersWithoutExecutable.length === 0,
+      detail: helpersWithoutExecutable.join('、'),
+    },
+  ];
+}
+
+function fuseChecks(appPath: string): PackageCheck[] {
+  const fuses = readFuses(readFileSync(join(appPath, ELECTRON_FRAMEWORK)));
+  return [
+    {
+      // 引擎靠 ELECTRON_RUN_AS_NODE 用同一个程序起它的后台进程，这个开关一关，打包后引擎就起不来
+      item: 'Electron 开关 runAsNode 开着',
+      isPassed: fuses[RUN_AS_NODE_FUSE] === true,
+      detail: String(fuses[RUN_AS_NODE_FUSE]),
+    },
+    {
+      // 开了 Electron 会往钥匙串里建条目；没有苹果开发者身份，每次更新都会弹框要密码（docs/releasing.md）
+      item: 'Electron 开关 cookieEncryption 关着',
+      isPassed: fuses[COOKIE_ENCRYPTION_FUSE] === false,
+      detail: String(fuses[COOKIE_ENCRYPTION_FUSE]),
+    },
+  ];
+}
+
+function signatureChecks(appPath: string, expected: PackageExpectation): PackageCheck[] {
+  const verify = spawnSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', appPath], {
+    encoding: 'utf8',
+  });
+  const designated = designatedRequirementOf(appPath);
+  const requirementCheck: PackageCheck =
+    expected.requirement === undefined
+      ? { item: '签名身份（ad-hoc，只能自己试用）', isPassed: true, detail: designated }
+      : {
+          item: '签名里认的身份是「包名 + 现用或备用证书」',
+          isPassed: designated === expected.requirement,
+          detail: `签名里是 ${designated}，应该是 ${expected.requirement}`,
+        };
+  return [
+    { item: 'codesign 严格校验过', isPassed: verify.status === 0, detail: verify.stderr.trim() },
+    requirementCheck,
+  ];
+}
+
+/** 核打好、签好的应用包。 */
+export function checkPackagedApp(appPath: string, expected: PackageExpectation): PackageCheck[] {
+  return [
+    ...plistChecks(appPath, expected),
+    ...fuseChecks(appPath),
+    ...signatureChecks(appPath, expected),
+  ];
+}
+
+/** 核 zip：没有 `__MACOSX`（构建机上的扩展属性），解开的人拿到的跟签名时一模一样。 */
+export function checkZip(zipPath: string): PackageCheck {
+  const entries = execFileSync('/usr/bin/zipinfo', ['-1', zipPath], {
+    encoding: 'utf8',
+    maxBuffer: ZIP_LISTING_LIMIT_BYTES,
+  }).split('\n');
+  const resourceForks = entries.filter((entry) => entry.startsWith('__MACOSX/'));
+  return {
+    item: 'zip 里没有 __MACOSX',
+    isPassed: resourceForks.length === 0,
+    detail: `${String(resourceForks.length)} 条`,
+  };
+}

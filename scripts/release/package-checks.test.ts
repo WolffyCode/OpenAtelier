@@ -1,0 +1,74 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, test } from 'vitest';
+import { checkZip, readFuses } from './package-checks.ts';
+
+const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+// electron 包导出的是可执行文件的路径（…/Electron.app/Contents/MacOS/Electron）
+const desktopRequire = createRequire(new URL('../../apps/desktop/package.json', import.meta.url));
+const electronExecutable: string = desktopRequire('electron');
+const ELECTRON_FRAMEWORK = join(
+  dirname(dirname(electronExecutable)),
+  'Frameworks',
+  'Electron Framework.framework',
+  'Electron Framework',
+);
+
+const directories: string[] = [];
+
+function newDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'openatelier-package-checks-'));
+  directories.push(directory);
+  return directory;
+}
+
+afterAll(() => {
+  for (const directory of directories) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+describe('Electron 的开关', () => {
+  test('按记号后面的格式号、个数一个字节一个读：1 开、0 关、r 拿掉了', () => {
+    const binary = Buffer.concat([
+      Buffer.from('前面的字节'),
+      Buffer.from(SENTINEL),
+      Buffer.from([1, 4]),
+      Buffer.from('10r1'),
+      Buffer.from('后面的字节'),
+    ]);
+    expect(readFuses(binary)).toEqual([true, false, undefined, true]);
+  });
+
+  test('找不到记号就报错，不当成全关', () => {
+    expect(() => readFuses(Buffer.from('不是 Electron'))).toThrow('找不到开关的记号');
+  });
+
+  test('我们用的这一版 Electron：runAsNode 开、cookieEncryption 关（打包不改它们）', () => {
+    const fuses = readFuses(readFileSync(ELECTRON_FRAMEWORK));
+    expect(fuses.slice(0, 2)).toEqual([true, false]);
+  });
+});
+
+function zipOf(flags: readonly string[]): string {
+  const directory = newDirectory();
+  const file = join(directory, 'file.txt');
+  writeFileSync(file, 'x');
+  execFileSync('xattr', ['-w', 'com.example.test', '1', file]);
+  const zip = join(directory, 'out.zip');
+  execFileSync('ditto', ['-c', '-k', ...flags, file, zip]);
+  return zip;
+}
+
+describe('zip', () => {
+  test('不带扩展属性打的 zip 过', () => {
+    expect(checkZip(zipOf(['--norsrc', '--noextattr', '--noqtn'])).isPassed).toBe(true);
+  });
+
+  test('带着扩展属性打的 zip（有 __MACOSX）不过', () => {
+    expect(checkZip(zipOf(['--sequesterRsrc'])).isPassed).toBe(false);
+  });
+});

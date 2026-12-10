@@ -56,7 +56,8 @@
     "release:create-keys": "node scripts/release/create-keys.ts",
     "release:check-keys": "node scripts/release/check-keys.ts",
     "release:rotate-keys": "node scripts/release/rotate-keys.ts",
-    "release:app-version": "node scripts/release/app-version.ts"
+    "release:app-version": "node scripts/release/app-version.ts",
+    "package:app": "node scripts/release/package-app.ts"
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",

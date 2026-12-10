@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PLUGIN_API_LEVEL, PLUGIN_MANIFEST_FORMAT } from '@openatelier/sdk';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
+  packagedCandidateOf,
   readBundledPlugins,
   readPluginCandidates,
   readPluginDirectory,
@@ -163,4 +164,38 @@ test('发现 shared 只保存加载入口，不提前执行模块', async () => 
   expect(candidate.loadHost).toBeUndefined();
   expect(candidate.loadShared).toBeTypeOf('function');
   await expect(candidate.loadShared?.()).rejects.toThrow('shared 尚不可执行');
+});
+
+function loadHost(): Promise<unknown> {
+  return Promise.resolve({ marker: 'host' });
+}
+
+describe('打包进 host 的出厂插件（需求 0224）', () => {
+  const bundled = { id: 'openatelier.engine', role: 'system', update: 'with-app' } as const;
+
+  test('清单照样校验，两半的加载入口原样留着、不提前执行', async () => {
+    const candidate = packagedCandidateOf({
+      bundled,
+      manifest: JSON.parse(manifestOf('openatelier.engine')),
+      hasClient: false,
+      loadHost,
+    });
+    expect(candidate).toMatchObject({ id: 'openatelier.engine', bundled, hasClient: false });
+    expect(candidate.reading.ok).toBe(true);
+    expect(candidate.loadShared).toBeUndefined();
+    expect(await candidate.loadHost?.()).toEqual({ marker: 'host' });
+  });
+
+  test('清单里的 id 跟出厂项对不上：照样给候选，清单写错', () => {
+    const candidate = packagedCandidateOf({
+      bundled,
+      manifest: JSON.parse(manifestOf('openatelier.impostor')),
+      hasClient: true,
+      loadHost: undefined,
+    });
+    expect(candidate.reading).toMatchObject({
+      ok: false,
+      diagnostics: [{ code: 'invalid-manifest' }],
+    });
+  });
 });

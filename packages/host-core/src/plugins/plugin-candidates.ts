@@ -121,6 +121,31 @@ async function bundledCandidate(
 }
 
 /**
+ * 打包进 host 的一个出厂插件（需求 0224）：装好的应用里没有仓库，构建时把清单内联、把两半静态编进 host，
+ * 由 {@link packagedCandidateOf} 换成候选。
+ */
+export interface PackagedPlugin {
+  readonly bundled: BundledPlugin;
+  /** `plugin.json` 的内容，原样内联。 */
+  readonly manifest: unknown;
+  readonly hasClient: boolean;
+  readonly loadShared?: () => Promise<unknown>;
+  readonly loadHost: (() => Promise<unknown>) | undefined;
+}
+
+/** 打包进 host 的出厂插件换成候选：清单照样校验，id 跟出厂项对不上照样算清单写错，跟从仓库读的一个规矩。 */
+export function packagedCandidateOf(plugin: PackagedPlugin): PluginCandidate {
+  return {
+    id: plugin.bundled.id,
+    reading: readingOfBundled({ value: plugin.manifest }, plugin.bundled.id),
+    bundled: plugin.bundled,
+    hasClient: plugin.hasClient,
+    ...(plugin.loadShared === undefined ? {} : { loadShared: plugin.loadShared }),
+    loadHost: plugin.loadHost,
+  };
+}
+
+/**
  * 读一个第三方插件的目录（开发和测试用；以后的安装从安装目录读）。
  * @throws 清单读不出、或者连 id 都认不出时：不知道是哪个插件，没法报给客户端
  */
