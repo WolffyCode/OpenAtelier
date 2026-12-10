@@ -36,9 +36,10 @@ import {
 import { LocaleProvider, TextArea, useModelState, webView, type ViewProps } from '@openatelier/ui';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, onTestFinished } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
+import { REDUCED_MOTION_QUERY } from './motion.ts';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import { Workbench } from './workbench.tsx';
@@ -208,6 +209,15 @@ export async function renderInWorkbench(
   return { runtime, ...rendered };
 }
 
+/** 这条测试里当系统开了「减少动态效果」：问这一条媒体查询时答成立（`all` 一定成立），别的照常；测试结束还原。 */
+function preferReducedMotion(): void {
+  const matchMedia = window.matchMedia.bind(window);
+  const spy = vi
+    .spyOn(window, 'matchMedia')
+    .mockImplementation((query) => matchMedia(query === REDUCED_MOTION_QUERY ? 'all' : query));
+  onTestFinished(() => spy.mockRestore());
+}
+
 /**
  * 把整个工作台渲染出来，窗口调成一列 30 像素、一行 40 像素（见 {@link TEST_GRID}）；
  * 这条测试结束时卸掉界面、关掉运行时。
@@ -218,9 +228,17 @@ export async function renderWorkbench(
     readonly locale?: Locale;
     readonly platform?: PlatformCapabilities;
     readonly keyboard?: KeyboardSettings;
+    /**
+     * 外壳 JS 播的动画（新卡出现、放大还原、浮岛）按不按「减少动态效果」来：默认按（`reduced`），只淡入淡出、不缩放不位移，
+     * 量位置、量大小的测试不用等动画播完；专门测动画的用例给 `full`。
+     */
+    readonly motion?: 'reduced' | 'full';
   } = {},
 ): Promise<Rendered> {
   await page.viewport(WORKBENCH_VIEWPORT.width, WORKBENCH_VIEWPORT.height);
+  if ((options.motion ?? 'reduced') === 'reduced') {
+    preferReducedMotion();
+  }
   const runtime = options.runtime ?? (await startTestRuntime());
   const rendered = await renderIntoContainer(
     <Workbench

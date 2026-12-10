@@ -547,7 +547,8 @@ test.describe('卡片：放大', () => {
 
   test('放大和还原都是动过去的，不是瞬移', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
-    await workbench.open();
+    // 测的就是动画：不按「减少动态效果」来
+    await workbench.open({ motion: 'full' });
     const rect = { x: 200, y: 120, w: 400, h: 300 };
     const target = await workbench.placeCard(CARDS.note, rect);
     const area = await workbench.areaBox();

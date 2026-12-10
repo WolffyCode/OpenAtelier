@@ -13,9 +13,11 @@ export const islandCanvasButton = island.getByRole('button', { name: '画布列�
 /** 从浮岛弹出的画布列表。 */
 export const canvasList = page.getByRole('dialog', { name: '画布列表' });
 
-/** 渲染整个工作台（浮岛、画布、菜单和提示）；这条测试结束时自己卸掉。 */
-export async function renderCanvases(): Promise<WorkbenchRuntime> {
-  const { runtime } = await renderWorkbench();
+/** 渲染整个工作台（浮岛、画布、菜单和提示）；这条测试结束时自己卸掉。`options` 照传给 {@link renderWorkbench}。 */
+export async function renderCanvases(
+  options?: Parameters<typeof renderWorkbench>[0],
+): Promise<WorkbenchRuntime> {
+  const { runtime } = await renderWorkbench(options);
   return runtime;
 }
 

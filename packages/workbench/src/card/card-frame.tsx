@@ -27,6 +27,7 @@ import { PRIMARY_BUTTON } from '../drag/pointer-drag.ts';
 import { useTabDrag } from '../drag/tab-drag.ts';
 import { messages } from '../messages.ts';
 import { SLIDE_MS, useUi } from '../ui-store.ts';
+import { useCardEnterMotion } from './arrival-motion.ts';
 import { useCardActions, type CardActions } from './card-actions.ts';
 import { CardBox } from './card-box.tsx';
 import { CardSummary } from './card-summary.tsx';
@@ -298,13 +299,14 @@ export const CardFrame = memo(function CardFrame(props: CardFrameProps): ReactNo
   const gestures = useFrameGestures(card, layout, actions);
   const span = cellSpanOf(layout.rect, layout.cell);
   const frameRef = useRef<HTMLElement>(null);
-  const { camera, maximizedBox } = useCanvasEnvironment();
+  const { camera, maximizedBox, arrivals } = useCanvasEnvironment();
   const { rect } = layout;
   const maximizeFrames = useCallback(
     (): MaximizeFrames => ({ rect, camera: camera.get(), box: maximizedBox }),
     [rect, camera, maximizedBox],
   );
   useMaximizeMotion(frameRef, layout.isMaximized, maximizeFrames);
+  useCardEnterMotion(frameRef, card.id, arrivals);
   return (
     <section
       ref={frameRef}

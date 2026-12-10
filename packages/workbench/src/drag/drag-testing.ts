@@ -15,9 +15,11 @@ export interface TwoCards {
   readonly right: CardId;
 }
 
-/** 画出工作台，在 {@link LEFT_CARD}、{@link RIGHT_CARD} 各摆一张便签。 */
-export async function renderTwoCards(): Promise<TwoCards> {
-  const { runtime } = await renderWorkbench();
+/** 画出工作台，在 {@link LEFT_CARD}、{@link RIGHT_CARD} 各摆一张便签；`options` 照传给 {@link renderWorkbench}。 */
+export async function renderTwoCards(
+  options?: Parameters<typeof renderWorkbench>[0],
+): Promise<TwoCards> {
+  const { runtime } = await renderWorkbench(options);
   const left = await placeCard(runtime, LEFT_CARD);
   const right = await placeCard(runtime, RIGHT_CARD);
   return { runtime, left, right };

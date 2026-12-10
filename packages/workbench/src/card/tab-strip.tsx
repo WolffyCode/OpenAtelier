@@ -11,9 +11,11 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { useCanvasEnvironment } from '../canvas/canvas-environment.ts';
 import { useDrag } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
 import { useTabNotice } from '../runtime-hooks.ts';
+import { useTabArrivalMotion } from './arrival-motion.ts';
 import type { CardActions } from './card-actions.ts';
 import styles from './card.module.css';
 import { tabHoverText, useTabDisplay } from './tab-display.ts';
@@ -30,6 +32,8 @@ const CLOSE_ICON = 'x';
 const TAB_STRIP_SELECTOR = '[data-tab-strip]';
 const NOTICE_ICON = 'triangle-alert';
 const NOTICE_ICON_SIZE = 12;
+// 插在页签条最后面的那根竖线贴着右边
+const AT_STRIP_END = { right: 0 };
 
 // 页签上的小提示：存下来的内容读不出来回到了初始状态，或者这次没能存下来；悬停看原因
 function TabNoticeMark(props: { readonly tab: TabState }): ReactNode {
@@ -66,8 +70,12 @@ function TabButton(props: {
   const tabDisplay = useTabDisplay(tab);
   const isLifted = useDrag((dragState) => dragState.liftedTabId === tab.id);
   const title = display(tabDisplay.title);
+  const tabRef = useRef<HTMLDivElement>(null);
+  const { arrivals } = useCanvasEnvironment();
+  useTabArrivalMotion(tabRef, tab.id, arrivals);
   return (
     <div
+      ref={tabRef}
       role={TAB_ROLE}
       aria-selected={props.isActive}
       tabIndex={props.isActive ? 0 : -1}
@@ -236,9 +244,7 @@ export function TabStrip(props: {
         <TabInsertionWrapper isMarked={insertion === 0}>
           <SoleTabTitle tab={soleTab} actions={props.actions} onTabMenu={props.onTabMenu} />
         </TabInsertionWrapper>
-        {insertion === card.tabs.length ? (
-          <span className={styles.tabInsertion} style={{ right: 0 }} />
-        ) : null}
+        {insertion === card.tabs.length ? <InsertionMark isAtEnd /> : null}
       </div>
     );
   }
@@ -255,24 +261,33 @@ export function TabStrip(props: {
           />
         </TabInsertionWrapper>
       ))}
-      {insertion === card.tabs.length ? (
-        <span className={styles.tabInsertion} style={{ right: 0 }} />
-      ) : null}
+      {insertion === card.tabs.length ? <InsertionMark isAtEnd /> : null}
     </div>
   );
 }
 
+/**
+ * 页签前面要不要标插入竖线。不管标不标都是同一个结构，竖线出现、消失时页签不重挂（重挂会丢掉刚并进来的页签的淡入）。
+ */
 function TabInsertionWrapper(props: {
   readonly isMarked: boolean;
   readonly children: ReactNode;
 }): ReactNode {
-  if (!props.isMarked) {
-    return props.children;
-  }
   return (
     <>
-      <span className={styles.tabInsertion} />
+      {props.isMarked ? <InsertionMark isAtEnd={false} /> : null}
       {props.children}
     </>
+  );
+}
+
+/** 页签条里标出合并、拖页签要插到哪的那根竖线；合并松手时小条朝它飞过去（需求 0218）。 */
+function InsertionMark(props: { readonly isAtEnd: boolean }): ReactNode {
+  return (
+    <span
+      className={styles.tabInsertion}
+      style={props.isAtEnd ? AT_STRIP_END : undefined}
+      data-tab-insertion
+    />
   );
 }

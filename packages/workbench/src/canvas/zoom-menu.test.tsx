@@ -157,7 +157,7 @@ describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
   });
 
   test('菜单从浮岛长出来；关上时缩回浮岛，播完才拿掉；缩回去的半路又点开是一个新菜单（需求 0196）', async () => {
-    await renderWorkbench();
+    await renderWorkbench({ motion: 'full' });
     await userEvent.click(zoomButton);
     expect(zoomMenu.element().getAnimations().length).toBeGreaterThan(0);
     await settledMenu();

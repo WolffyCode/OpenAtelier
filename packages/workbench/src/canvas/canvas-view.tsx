@@ -41,6 +41,7 @@ import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { createArrivals, useCardArrivals } from './arrivals.ts';
 import { stopCameraFlight } from './camera-flight.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
 import { useIsCanvasCovered } from './canvas-cover.ts';
@@ -350,6 +351,8 @@ function useCanvasEnvironmentValue(
   const isIslandCollapsed = useUi((ui) => ui.isIslandCollapsed);
   const viewInsetTop = useTrafficBandTop();
   const zoomTier = useZoomTierStore(camera, areaRef);
+  const [arrivals] = useState(() => createArrivals());
+  useCardArrivals(canvas, arrivals);
   return useMemo(() => {
     const insets = clearOfTrafficBand(
       islandBandInsets(islandEdge, isIslandCollapsed),
@@ -365,6 +368,7 @@ function useCanvasEnvironmentValue(
       maximizedBox: maximizedBoxOf(areaSize, insets),
       zoomTier,
       viewInsetTop,
+      arrivals,
     };
   }, [
     canvasId,
@@ -376,6 +380,7 @@ function useCanvasEnvironmentValue(
     isIslandCollapsed,
     zoomTier,
     viewInsetTop,
+    arrivals,
   ]);
 }
 

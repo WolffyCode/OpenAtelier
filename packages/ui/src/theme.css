@@ -40,11 +40,14 @@ textarea {
   outline-offset: -1.5px;
   border-radius: 5px;
 }
+/* 减少动态效果：过渡、动画一律不播。必须是 0s，不能写 0.01ms 这种「很短」：transition-property 的默认值是 all，给每个元素
+   一个不为零的时长，就等于让本来没有过渡的元素也有了过渡，缩放换档时所有卡的样式一起变，每个变了的属性都新建一个过渡，
+   一帧重算样式要一百多毫秒（需求 0218 查出）。0s 不建过渡，也就没有 transitionend，等它的代码要自己判断 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
   }
 }
