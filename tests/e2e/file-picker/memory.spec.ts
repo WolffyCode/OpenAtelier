@@ -18,7 +18,8 @@ import {
 
 const PLUGIN_ID = 'openatelier.file-picker';
 const REMEMBER_KEY = 'e2e-projects';
-const SIZE = { width: 800, height: 500 };
+// 记的是占窗口宽、高的比例（需求 0220）
+const SIZE = { width: 0.6, height: 0.55 };
 const storedStateSchema = z.object({ value: z.unknown() });
 
 let host: HostProcess;

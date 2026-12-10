@@ -7,10 +7,10 @@ export const RECENT_DIRECTORY_LIMIT = 5;
 /** 内容区的三种看法：图标、列表、分栏。 */
 export const pickerViewSchema = z.enum(['icons', 'list', 'columns']);
 
-/** 拖出来的弹框大小，像素。 */
+/** 拖出来的弹框大小：占窗口宽、高的比例（0～1），窗口变大变小时跟着变（需求 0220）。 */
 export const pickerSizeSchema = z.object({
-  width: z.number().positive(),
-  height: z.number().positive(),
+  width: z.number().positive().max(1),
+  height: z.number().positive().max(1),
 });
 
 const directoryPathSchema = z.string().min(1);
@@ -33,11 +33,12 @@ export const recentDirectories = defineState({
     .default({}),
 });
 
-// 照界面设计第 3 节：列表是默认的看法，按名称升序，不显示隐藏文件；大小 null 是默认大小
+// 照界面设计第 3 节：列表是默认的看法，按名称升序，不显示隐藏文件；大小 null 是默认大小（窗口的 70%）。
+// 版本 2：大小从像素改成占窗口的比例（需求 0220），版本 1 存下的整份当没有
 /** 全局一份的看法：图标、列表还是分栏，排序，显不显示隐藏文件，拖出来的弹框大小。 */
 export const pickerPreferences = defineState({
   name: 'preferences',
-  version: 1,
+  version: 2,
   schema: z
     .object({
       view: pickerViewSchema,
@@ -64,7 +65,7 @@ export const states: readonly StateDefinition[] = [
 export type RecentDirectory = z.output<typeof recentDirectorySchema>;
 /** 全局的看法，见 {@link pickerPreferences}。 */
 export type PickerPreferences = z.output<typeof pickerPreferences.schema>;
-/** 弹框的大小，像素。 */
+/** 弹框的大小：占窗口宽、高的比例。 */
 export type PickerSize = z.output<typeof pickerSizeSchema>;
 /** 内容区的看法。 */
 export type PickerView = z.output<typeof pickerViewSchema>;

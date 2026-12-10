@@ -135,14 +135,14 @@ describe('标签', () => {
 });
 
 describe('弹框的大小', () => {
-  test('拖出来的大小记在选择器的记忆里，下次打开照这个大小；null 回到默认', async () => {
+  test('拖出来的大小（占窗口的比例）记在选择器的记忆里，下次打开照这个大小；null 回到默认', async () => {
     const state = createMemoryState();
     const first = await openPicker({}, { state });
     expect(first.model.getState().size).toBeNull();
-    await first.model.dispatch('setSize', { size: { width: 1000, height: 700 } });
-    expect(first.model.getState().size).toEqual({ width: 1000, height: 700 });
+    await first.model.dispatch('setSize', { size: { width: 0.8, height: 0.75 } });
+    expect(first.model.getState().size).toEqual({ width: 0.8, height: 0.75 });
     const second = await openPicker({}, { state });
-    expect(second.model.getState().size).toEqual({ width: 1000, height: 700 });
+    expect(second.model.getState().size).toEqual({ width: 0.8, height: 0.75 });
     await second.model.dispatch('setSize', { size: null });
     const third = await openPicker({}, { state });
     expect(third.model.getState().size).toBeNull();

@@ -16,9 +16,10 @@
   --picker-tag-text: #e0b26a;
   --picker-hit: rgba(219, 147, 46, 0.35);
 
-  /* 拖出来的大小经 --picker-width、--picker-height 给（需求 0060）；窗口小了缩到放得下 */
-  width: min(var(--picker-width, 880px), calc(100vw - 40px));
-  height: min(var(--picker-height, 560px), calc(100vh - 40px));
+  /* 默认占窗口宽、高的 70%，跟画布缩放多少无关（需求 0220）；拖出来的大小也按窗口的比例经 --picker-width、
+     --picker-height 给（需求 0060）。取整到像素，边不糊；窗口小了缩到放得下 */
+  width: min(round(var(--picker-width, 70vw), 1px), calc(100vw - 40px));
+  height: min(round(var(--picker-height, 70vh), 1px), calc(100vh - 40px));
   min-width: min(640px, calc(100vw - 40px));
   min-height: min(400px, calc(100vh - 40px));
   display: flex;
