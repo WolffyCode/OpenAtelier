@@ -1,4 +1,12 @@
 export {
+  appUpdateSignalOf,
+  AppUpdateService,
+  changesSince,
+  willClearCanvas,
+  type AppUpdateSignal,
+  type AppUpdateView,
+} from './app-update/app-update-service.ts';
+export {
   AppearanceRuntimeService,
   type AppearanceServiceOptions,
   type ColorSchemeSource,
