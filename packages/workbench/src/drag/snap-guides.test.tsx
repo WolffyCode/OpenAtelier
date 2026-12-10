@@ -1,5 +1,5 @@
 import '@openatelier/ui/theme.css';
-import type { ResizeEdge } from '@openatelier/client-core';
+import type { ResizeEdge, WorkbenchRuntime } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -144,35 +144,40 @@ function wait(ms: number): Promise<void> {
   });
 }
 
+/**
+ * 按住左边那张的标题栏拖起来，拖到一半把画布往右平移，让开拖时不在眼前的那张卡露出来，再把卡的左边挪到它左边右边 3 像素
+ * （在吸附的 8 像素以内）；不松手。返回指针停在哪。
+ */
+async function dragNearFarCardAfterPan(): Promise<{
+  readonly runtime: WorkbenchRuntime;
+  readonly left: CardId;
+  readonly at: { x: number; y: number };
+}> {
+  const { runtime, left } = await renderTwoCards();
+  await placeCard(runtime, FAR_CARD);
+  const header = headerOf(left).getBoundingClientRect();
+  const from = { x: header.left + 8, y: header.top + header.height / 2 };
+  pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
+  panCanvasBy(PAN_BY_PX);
+  const at = { x: from.x + FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX, y: from.y };
+  movePointer(at);
+  return { runtime, left, at };
+}
+
 describe('对齐参考线：拖到一半画布平移了（需求 0222）', () => {
   test('镜头停下 220 毫秒后按新的这一屏重挑：新露出来的卡也能吸上；没停够还吸不上', async () => {
-    const { runtime, left } = await renderTwoCards();
-    await placeCard(runtime, FAR_CARD);
-    const header = headerOf(left).getBoundingClientRect();
-    const from = { x: header.left + 8, y: header.top + header.height / 2 };
-    pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
-    panCanvasBy(PAN_BY_PX);
-    // 卡的左边挪到远处那张卡左边右边 3 像素：在吸附的 8 像素以内
-    const nearFarLeft = FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX;
-    movePointer({ x: from.x + nearFarLeft, y: from.y });
+    const { left, at } = await dragNearFarCardAfterPan();
     expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x + 3)}px`);
     await wait(PAST_RETARGET_MS);
     expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x)}px`);
     expect(guideCount()).toBeGreaterThan(0);
     await userEvent.keyboard('{Escape}');
-    releasePointer({ x: from.x + nearFarLeft, y: from.y });
+    releasePointer(at);
   });
 
   test('拖完就不再重挑：220 毫秒内松手，之后画布再平移，等过了也不画线、不改卡的位置', async () => {
-    const { runtime, left } = await renderTwoCards();
-    await placeCard(runtime, FAR_CARD);
-    const header = headerOf(left).getBoundingClientRect();
-    const from = { x: header.left + 8, y: header.top + header.height / 2 };
-    pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
-    panCanvasBy(PAN_BY_PX);
-    const nearFarLeft = FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX;
-    movePointer({ x: from.x + nearFarLeft, y: from.y });
-    releasePointer({ x: from.x + nearFarLeft, y: from.y });
+    const { runtime, left, at } = await dragNearFarCardAfterPan();
+    releasePointer(at);
     await expect.poll(() => cardRectOf(runtime, left).x).toBe(FAR_CARD.x + 3);
     // 拖完了：画布再平移一下，不该再有人按这次拖动重挑、重算
     panCanvasBy(1);
