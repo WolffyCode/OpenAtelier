@@ -103,6 +103,27 @@ describe('模型的规矩照 GitHub', () => {
     expect(fake.releases().map((release) => release.tag)).toEqual(['app-v0.1.1-beta']);
   });
 
+  test('列出来的 release 带着目标提交和每个附件的大小', async () => {
+    const fake = await started();
+    fake.createRelease({ tag: 'app-v0.1.1-beta', isPrerelease: true, targetCommit: '1a2b3c4d' });
+    fake.uploadAsset('app-v0.1.1-beta', 'a.zip', '0123456789');
+    fake.uploadAsset('app-v0.1.1-beta', 'app-entry.json', '{}');
+    fake.createRelease({ tag: 'index-1' });
+    expect(fake.releases()).toEqual([
+      {
+        tag: 'app-v0.1.1-beta',
+        isPrerelease: true,
+        isDraft: false,
+        targetCommit: '1a2b3c4d',
+        assets: [
+          { name: 'a.zip', size: 10 },
+          { name: 'app-entry.json', size: 2 },
+        ],
+      },
+      { tag: 'index-1', isPrerelease: false, isDraft: false, targetCommit: '', assets: [] },
+    ]);
+  });
+
   test('同一个 tag 不能建两条；有 release 的 tag 删不掉', async () => {
     const fake = await started();
     fake.createRelease({ tag: 'index-1' });

@@ -24,6 +24,7 @@ export {
 } from './fake-model-server.ts';
 export {
   startFakeGitHubReleases,
+  type FakeAssetView,
   type FakeDownload,
   type FakeGitHubReleases,
   type FakeReleaseInput,

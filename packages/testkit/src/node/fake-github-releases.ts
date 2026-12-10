@@ -27,6 +27,14 @@ export interface FakeReleaseInput {
   readonly isPrerelease?: boolean;
   /** 草稿：附件下不到，发布以后才有。 */
   readonly isDraft?: boolean;
+  /** tag 打在哪个提交上（GitHub 的 `target_commitish`），不给是空串。 */
+  readonly targetCommit?: string;
+}
+
+/** 一个附件：名字和字节数（gh 列 release 时也带着大小）。 */
+export interface FakeAssetView {
+  readonly name: string;
+  readonly size: number;
 }
 
 /** 模型里的一条 release（给测试看的快照）。 */
@@ -34,7 +42,8 @@ export interface FakeReleaseView {
   readonly tag: string;
   readonly isPrerelease: boolean;
   readonly isDraft: boolean;
-  readonly assetNames: readonly string[];
+  readonly targetCommit: string;
+  readonly assets: readonly FakeAssetView[];
 }
 
 /** 收到的一次附件下载。 */
@@ -76,6 +85,7 @@ export interface FakeGitHubReleases {
 interface StoredRelease {
   readonly tag: string;
   readonly isPrerelease: boolean;
+  readonly targetCommit: string;
   isDraft: boolean;
   readonly assets: Map<string, Buffer>;
 }
@@ -99,6 +109,7 @@ class FakeReleaseStore {
       tag: input.tag,
       isPrerelease: input.isPrerelease ?? false,
       isDraft: input.isDraft ?? false,
+      targetCommit: input.targetCommit ?? '',
       assets: new Map(),
     });
     this.#tags.add(input.tag);
@@ -143,7 +154,8 @@ class FakeReleaseStore {
       tag: release.tag,
       isPrerelease: release.isPrerelease,
       isDraft: release.isDraft,
-      assetNames: [...release.assets.keys()],
+      targetCommit: release.targetCommit,
+      assets: [...release.assets].map(([name, content]) => ({ name, size: content.length })),
     }));
   }
 

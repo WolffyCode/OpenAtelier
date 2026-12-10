@@ -23,7 +23,7 @@
 - [x] `@openatelier/protocol` 有换包结果（就是 `swap-result.json`）、装前再问一次的回答、「上一个版本」的 schema。
 - [x] `@openatelier/host-core/app-update-install`（只用 node）给出：数据目录里软件更新的文件放哪（`appUpdatePaths`）、核软件包（`verifyAppPackage`，收完整版本号、自己换成三段，措辞照 yyvpn；三段号的换算是 sdk 的 `coreVersionOf`，打包脚本也用它）、读应用认的身份（`designatedRequirementOf`）、能不能就地换包（`installBlockOf`：临时位置、目录或包本身写不进、跨卷）。
 - [x] `host.sock` 多两条只给主进程的路由：装前再问一次（`POST /app-update/confirm-install`）、交上换包结果（`POST /app-update/install-result`）；`@openatelier/host/launcher` 导出 `confirmAppInstall`、`recordAppInstallResult`。正文不对回 400、检查器出错回 500、没有检查器回 404；页面连不上 `host.sock`。
-- [x] testkit 的 `startFakeGitHubReleases(仓库)`：一份内存里的 release 模型（建、传附件、发布、设 latest、删 release 和 tag，规矩照 GitHub：草稿下不到、预发布当不了 latest、删 release 留 tag），加一个本机端口照 GitHub 的下载路径读它（`latest/download/` 302、`download/<tag>/` 302 到附件、附件支持 `Range`、能让下一次下载发一半就断）。
+- [x] testkit 的 `startFakeGitHubReleases(仓库)`：一份内存里的 release 模型（建、传附件、发布、设 latest、删 release 和 tag，列出时带目标提交和附件大小，规矩照 GitHub：草稿下不到、预发布当不了 latest、删 release 留 tag），加一个本机端口照 GitHub 的下载路径读它（`latest/download/` 302、`download/<tag>/` 302 到附件、附件支持 `Range`、能让下一次下载发一半就断）。
 - [x] Mac 客户端能读「上一个版本」的版本和画布格式号（`readPreviousRelease`）；应用包里页面、host 的位置只写在 `packaged-layout.ts` 一处。
 
 检查和下载（还在做）：照设计第 6、7 节，做完补在这里。
@@ -38,11 +38,12 @@
 
 ## 验收记录
 
-| 验收标准                   | 怎么验的                                                                                                                                                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 总清单 schema、签名        | `packages/host-core/src/updates/release-signing.test.ts`：钥匙编号（全零公钥的已知结果）、签了核得过、现用备用都认、签名文件格式不对、不认识的钥匙、清单被改过、格式不认识、仓库不对                            |
-| 0229 改用这里的钥匙编号    | `scripts/release/signing-keys.test.ts` 照常过（生成、核对、换钥匙都用新的算法）                                                                                                                                 |
-| 三段号只有一处             | `packages/sdk/src/version.test.ts`「三段号」两条；`scripts/release/package-app.ts` 改用 sdk 的 `coreVersionOf`                                                                                                  |
-| 核软件包、身份、能不能换包 | `packages/host-core/src/updates/app-update-install.test.ts`：文件位置、previous 只认 `app-<版本>`、ad-hoc 签的假应用包名 / 版本 / 签名被改 / 身份不对各报各的原因、没签名读不出身份、临时位置、目录写不进、能装 |
-| host.sock 两条路由和启动器 | `apps/host/src/shell-socket.test.ts`「软件更新的两条路由」四条                                                                                                                                                  |
-| 读「上一个版本」           | `apps/desktop/src/previous-release.test.ts` 三条                                                                                                                                                                |
+| 验收标准                   | 怎么验的                                                                                                                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 总清单 schema、签名        | `packages/host-core/src/updates/release-signing.test.ts`：钥匙编号（全零公钥的已知结果）、签了核得过、现用备用都认、签名文件格式不对、不认识的钥匙、清单被改过、格式不认识、仓库不对                                         |
+| 0229 改用这里的钥匙编号    | `scripts/release/signing-keys.test.ts` 照常过（生成、核对、换钥匙都用新的算法）                                                                                                                                              |
+| 三段号只有一处             | `packages/sdk/src/version.test.ts`「三段号」两条；`scripts/release/package-app.ts` 改用 sdk 的 `coreVersionOf`                                                                                                               |
+| 核软件包、身份、能不能换包 | `packages/host-core/src/updates/app-update-install.test.ts`：文件位置、previous 只认 `app-<版本>`、ad-hoc 签的假应用包名 / 版本 / 签名被改 / 身份不对各报各的原因、没签名读不出身份、临时位置、目录写不进、能装              |
+| host.sock 两条路由和启动器 | `apps/host/src/shell-socket.test.ts`「软件更新的两条路由」四条                                                                                                                                                               |
+| 假 GitHub                  | `packages/testkit/src/node/fake-github-releases.test.ts` 六条：两次跳转拿到附件、没有 latest / 草稿 / 没有的文件 404、Range 206 和 416、发一半就断、预发布和草稿当不了 latest、删 release 留 tag、列出时带目标提交和附件大小 |
+| 读「上一个版本」           | `apps/desktop/src/previous-release.test.ts` 三条                                                                                                                                                                             |
