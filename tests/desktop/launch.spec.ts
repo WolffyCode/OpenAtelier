@@ -14,7 +14,7 @@ test('Mac 客户端起得来窗口，并执行了浏览器端页面里的脚本'
   await desktop.quit(app);
 });
 
-test('开发版设到程序坞上的那张图标 Electron 读得出来，1024 见方（需求 0234）', async () => {
+test('开发版程序坞图标那张 PNG 主进程的 Electron 读得出来、1024 见方（需求 0234）', async () => {
   const { app } = await desktop.launch();
   const size = await app.evaluate(
     ({ nativeImage }, iconFile) => nativeImage.createFromPath(iconFile).getSize(),
