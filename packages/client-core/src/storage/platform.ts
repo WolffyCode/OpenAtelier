@@ -6,7 +6,7 @@ export type StorageFailureKind =
   | 'editor-changed'
   /** 存储空间满了（`QuotaExceededError`）。 */
   | 'quota'
-  /** 跟存储的连接断了；WebKit 的存储进程被杀后重开也没用，只能刷新。 */
+  /** 跟存储的连接断了：连接被浏览器关掉，或者存储那边出了故障。 */
   | 'connection-lost'
   /** 别的原因。 */
   | 'failed';

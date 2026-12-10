@@ -297,11 +297,8 @@ test('没有立即删除（需求 0071）：右键菜单里只有「移到废纸
 test('右键「拷贝路径」：经模型命令写进系统剪贴板，就是这一项的完整路径，写在这次点击的任务里（需求 0116）', async ({
   page,
   context,
-  browserName,
 }) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await installClipboardProbe(page);
   await openPicker(page);
   const alpha = join(projects, 'alpha');
@@ -310,10 +307,7 @@ test('右键「拷贝路径」：经模型命令写进系统剪贴板，就是�
   await expect(page.getByText('已拷贝路径')).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-written', alpha);
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
-  // WebKit 不能自动授予读剪贴板的权限：写进去的由上面的原生写入记录核对
-  if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(alpha);
-  }
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(alpha);
 });
 
 test('系统不让写剪贴板：提示路径没拷进剪贴板，不假报成功（需求 0116）', async ({ page }) => {

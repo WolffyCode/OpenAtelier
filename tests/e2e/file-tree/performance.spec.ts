@@ -98,12 +98,11 @@ function percentile(values: readonly number[], fraction: number): number {
 
 test('5 万行：第一次展开 1000 项不超过 100 ms，收起再展开 p95 不超过一帧，滚动不比空着时更卡', async ({
   page,
-  browserName,
 }, testInfo) => {
   test.setTimeout(SETUP_TIMEOUT_MS);
   const workbench = new FileTreePage(page, host);
   await workbench.connect();
-  const { idle, p95Limit } = await frameLimitOf(page, browserName);
+  const { idle, p95Limit } = await frameLimitOf(page);
   const tree = await workbench.openTree(root);
   await expect(workbench.row(tree, 'folder-00')).toBeVisible();
 
@@ -155,7 +154,7 @@ test('5 万行：第一次展开 1000 项不超过 100 ms，收起再展开 p95 
   expect(scroll.longest).toBeLessThanOrEqual(LONGEST_LIMIT_MS);
 });
 
-test('10 万行的文本文件：滚动不比空着时更卡', async ({ page, browserName }, testInfo) => {
+test('10 万行的文本文件：滚动不比空着时更卡', async ({ page }, testInfo) => {
   test.setTimeout(TEXT_TEST_TIMEOUT_MS);
   const folder = join(host.userHome, 'long-text');
   const lines = Array.from(
@@ -166,7 +165,7 @@ test('10 万行的文本文件：滚动不比空着时更卡', async ({ page, br
   await writeFile(join(folder, 'long.ts'), lines.join('\n'));
   const workbench = new FileTreePage(page, host);
   await workbench.connect();
-  const { idle, p95Limit } = await frameLimitOf(page, browserName);
+  const { idle, p95Limit } = await frameLimitOf(page);
   const tree = await workbench.openTree(folder);
   await workbench.row(tree, 'long.ts').click(WITHOUT_SCROLLING);
   const scroller = page.getByTestId('text-scroller');

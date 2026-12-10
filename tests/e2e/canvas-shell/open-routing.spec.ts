@@ -347,8 +347,7 @@ test.describe('页签跳转规则', () => {
     await expect(line).toHaveAttribute('data-flash', 'true');
     await expect(line).toHaveCount(0);
 
-    // 停上去经同步鼠标：先等卡停稳再量按钮的位置，页面真收到了这次移动才往下（见 docs/testing.md 的端到端纪律）；
-    // locator.hover 不核对，WebKit 漏收移动时只会在 5 秒后报「没画线」
+    // 停上去经同步鼠标：先等卡停稳再量按钮的位置，页面真收到了这次移动才往下（见 docs/testing.md 的端到端纪律）
     const linksButton = await workbench.centerOf(workbench.cardButton(links.cardId, LINKS_BUTTON));
     await workbench.mouse.move(linksButton.x, linksButton.y);
     await expect(line).toHaveCount(1);

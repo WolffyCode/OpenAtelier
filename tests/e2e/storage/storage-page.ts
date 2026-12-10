@@ -30,8 +30,6 @@ const FIXTURE_PERSISTED_VERSION = 1;
 const SEED_EPOCH = 0;
 // 镜头在世界原点、100% 缩放（跟 client-core 的 HOME_CAMERA 一样）
 const HOME_CAMERA = { x: 0, y: 0, zoom: 1 };
-// 没有 requestIdleCallback 的浏览器（WebKit）里，页面过这么久做空闲时的事（apps/web 的 browser-platform.ts）
-const IDLE_FALLBACK_MS = 1000;
 
 function defined<Value>(value: Value | undefined): Value {
   if (value === undefined) {
@@ -255,16 +253,10 @@ export class StoragePage extends WorkbenchPage {
     // 跟页面排启动清扫的办法一样排一个空闲回调：先排的先跑，它跑的时候清扫的事务已经开了，
     // 后面 dump 的事务排在清扫后面。先等一帧：无头的 Chromium 在点击之后、下一帧画出来之前
     // 不给空闲期（实测点过画布列表后空闲回调一直不来，请求一帧就来了），不等这一帧会一直卡着
-    await this.page.evaluate(async (fallbackMs) => {
+    await this.page.evaluate(async () => {
       await new Promise((resolve) => requestAnimationFrame(resolve));
-      await new Promise<void>((resolve) => {
-        if (typeof requestIdleCallback === 'function') {
-          requestIdleCallback(() => resolve());
-          return;
-        }
-        setTimeout(resolve, fallbackMs);
-      });
-    }, IDLE_FALLBACK_MS);
+      await new Promise((resolve) => requestIdleCallback(resolve));
+    });
     await this.dump();
     await this.flush();
   }

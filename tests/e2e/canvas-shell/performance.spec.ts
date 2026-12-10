@@ -128,13 +128,12 @@ async function measurePinch(page: Page, at: { x: number; y: number }) {
 test.describe('性能：一张画布 30 张卡、每张 3 个页签（需求 0186）', () => {
   test('拖卡、改大小、平移、捏合缩放：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
     page,
-    browserName,
   }, testInfo) => {
     test.setTimeout(180_000);
     const workbench = new WorkbenchPage(page);
     // 照真实用户的默认量：动态效果开着（测试帮手默认按「减少动态效果」来）
     await workbench.open({ motion: 'full' });
-    const { idle, p95Limit } = await frameLimitOf(page, browserName);
+    const { idle, p95Limit } = await frameLimitOf(page);
     const cardIds = await setUpThirtyCards(workbench);
     const drag = await measureDrag(page, workbench, cardIds[DRAGGED_INDEX] ?? '');
     const resize = await measureResize(page, workbench, cardIds[0] ?? '');
@@ -175,13 +174,12 @@ const SCREENS_PANNED = 9;
 test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023、0186）', () => {
   test('一路平移过 9 屏多：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
     page,
-    browserName,
   }, testInfo) => {
     test.setTimeout(240_000);
     const workbench = new WorkbenchPage(page);
     // 照真实用户的默认量：动态效果开着（测试帮手默认按「减少动态效果」来）
     await workbench.open({ motion: 'full' });
-    const { idle, p95Limit } = await frameLimitOf(page, browserName);
+    const { idle, p95Limit } = await frameLimitOf(page);
     const area = await workbench.areaBox();
     // 远处的卡画不出来，不等它出现在页面上：建好直接按命令摆过去
     for (let down = 0; down < SCREENS_DOWN; down += 1) {
@@ -227,13 +225,12 @@ const ZOOM_FLOOR = 0.1;
 test.describe('性能：一张画布 60 张卡，捏合缩到 10% 再回来（需求 0193）', () => {
   test('缩小时卡一张张挂上来、不在缩放中途挂：帧间隔 p95 不超过 16.7 毫秒，最长一帧不超过 50 毫秒', async ({
     page,
-    browserName,
   }, testInfo) => {
     test.setTimeout(240_000);
     const workbench = new WorkbenchPage(page);
     // 照真实用户的默认量：动态效果开着（测试帮手默认按「减少动态效果」来）
     await workbench.open({ motion: 'full' });
-    const { idle, p95Limit } = await frameLimitOf(page, browserName);
+    const { idle, p95Limit } = await frameLimitOf(page);
     for (let row = 0; row < WIDE_ROWS; row += 1) {
       for (let column = 0; column < WIDE_COLUMNS; column += 1) {
         const { cardId } = await workbench.createCard(

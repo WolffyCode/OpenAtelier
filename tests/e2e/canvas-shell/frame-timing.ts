@@ -7,9 +7,9 @@ export const FRAME_COUNT = 300;
 const P95_LIMIT_MS = 16.7;
 export const LONGEST_LIMIT_MS = 50;
 const PERCENTILE = 0.95;
-// 浏览器给 requestAnimationFrame 的时间戳是取过整的：Chromium 到 0.1 毫秒，WebKit 到 1 毫秒。
+// Chromium 给 requestAnimationFrame 的时间戳取整到 0.1 毫秒。
 // 同一帧的间隔会在相邻两个取整值之间跳，所以留两个取整单位的余量；真掉一帧是 33 毫秒以上，照样抓得到
-const TIMESTAMP_QUANTUM_MS = { chromium: 0.1, webkit: 1 } as const;
+const TIMESTAMP_QUANTUM_MS = 0.1;
 const JITTER_QUANTA = 2;
 // 机器忙时，负载会把空闲时的帧间隔也拉高。空闲基线本身就超过指标时，
 // 比的是「拖动有没有比空着更卡」，这样量到的是我们自己的代码，不是这台机器此刻有多忙
@@ -63,18 +63,15 @@ export function summarize(intervals: readonly number[]): {
 }
 
 /**
- * 这台机器此刻的帧间隔门槛。无头的 WebKit 帧时钟本来就不是 60 Hz：空闲时 p95 也有 18 毫秒左右。
- * 先在同一个浏览器里量一下空闲时的帧间隔，量的操作不比它差、也不超过 16.7 毫秒（取大的），才算达标。
+ * 这台机器此刻的帧间隔门槛：先在同一个浏览器里量一下空闲时的帧间隔，量的操作不比它差、也不超过 16.7 毫秒
+ * （取大的），才算达标。
  */
 export async function frameLimitOf(
   page: Page,
-  browserName: string,
 ): Promise<{ idle: ReturnType<typeof summarize>; p95Limit: number }> {
   const idle = summarize(await measureFrames(page, () => Promise.resolve()));
-  const quantum =
-    browserName === 'webkit' ? TIMESTAMP_QUANTUM_MS.webkit : TIMESTAMP_QUANTUM_MS.chromium;
   const p95Limit = rounded(
-    Math.max(P95_LIMIT_MS, idle.p95 + LOAD_TOLERANCE_MS) + quantum * JITTER_QUANTA,
+    Math.max(P95_LIMIT_MS, idle.p95 + LOAD_TOLERANCE_MS) + TIMESTAMP_QUANTUM_MS * JITTER_QUANTA,
   );
   return { idle, p95Limit };
 }

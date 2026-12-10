@@ -239,7 +239,7 @@ function sizesOf(page: Page, root: string) {
   }, root);
 }
 
-// 取整误差（WebKit 布局按 1/64 像素取值），不算冒出、不算切字
+// 取整误差（Chromium 布局按 1/64 像素取值），不算冒出、不算切字
 const ROUNDING_PX = 0.5;
 
 /**

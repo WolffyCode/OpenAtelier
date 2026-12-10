@@ -53,10 +53,9 @@ const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 const DRAG_START_PX = 6;
 // 标题栏上留给按住拖动的那一点，离页签条右边这么远
 const GRAB_PAST_STRIP_PX = 6;
-// 从世界层的 transform 换回镜头时先留 6 位有效数字、再取到小数点后 6 位：WebKit 的 transform 矩阵按单精度存，
-// 只有约 7 位有效数字，镜头 57 读回来是 56.99999x，光按小数点后几位取对不上；0 附近的误差（1e-14）要靠后一步抹掉
-const CAMERA_PRECISION = { digits: 6, decimals: 1e6 } as const;
-// 浏览器把元素摆在小数像素上、WebKit 把指针坐标截成整数：量出来的框、跟着指针算出的位置都可能差一个多像素
+// 从世界层的 transform 换回镜头时取到小数点后 6 位
+const CAMERA_PRECISION = 1e6;
+// 浏览器把元素摆在小数像素上：量出来的框、跟着指针算出的位置都可能差一个多像素
 const BOX_TOLERANCE_PX = 1.5;
 // 中文环境下的文案：本文件的帮手都在中文环境里用
 const NEW_CARD = '新增卡片';
@@ -294,11 +293,10 @@ export class WorkbenchPage {
 
   /** 界面上此刻的镜头：从世界层的 transform 换回来（模型里记的镜头停下 220 毫秒才写）。 */
   camera(): Promise<Camera> {
-    return this.page.locator('[data-canvas-world]').evaluate((world, { digits, decimals }) => {
+    return this.page.locator('[data-canvas-world]').evaluate((world, precision) => {
       const matrix = new DOMMatrix(getComputedStyle(world).transform);
-      // 换回来有浮点误差（57 变成 56.99999999999999，WebKit 是 56.99999x）；加 0 把 -0 变成 0
-      const round = (value: number): number =>
-        Math.round(Number(value.toPrecision(digits)) * decimals) / decimals + 0;
+      // 换回来有浮点误差（57 变成 56.99999999999999）：取到 1e-6；加 0 把 -0 变成 0
+      const round = (value: number): number => Math.round(value * precision) / precision + 0;
       return { x: round(-matrix.e / matrix.a), y: round(-matrix.f / matrix.a), zoom: matrix.a };
     }, CAMERA_PRECISION);
   }

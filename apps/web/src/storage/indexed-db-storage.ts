@@ -39,7 +39,7 @@ export interface IndexedDbOptions {
 
 const STASH_SUFFIX = ':unsaved';
 const QUOTA_ERROR = 'QuotaExceededError';
-// WebKit 的存储进程被杀以后报 UnknownError；连接已经关掉时再开事务报 InvalidStateError
+// 存储那边出了故障报 UnknownError；连接已经关掉（被浏览器关掉、或者收到 versionchange 自己关的）时再开事务报 InvalidStateError
 const CONNECTION_ERRORS: ReadonlySet<string> = new Set(['UnknownError', 'InvalidStateError']);
 
 function failureKindOf(error: unknown): StorageFailureKind {

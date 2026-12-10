@@ -883,7 +883,6 @@ test('标为已读：跑完没看的右键「标为已读」，蓝点消失；�
 
 test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边写着要拷的值；选「对话 ID」经模型拷进剪贴板（需求 0123）', async ({
   page,
-  browserName,
 }) => {
   await installClipboardProbe(page);
   const workbench = await TreePage.openConnected(page, fakeHost);
@@ -905,9 +904,7 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   await expect(submenu.getByRole('menuitem', { name: /目录路径/ })).toContainText(
     added?.path ?? project.path,
   );
-  if (browserName === 'chromium') {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.keyboard.press('i');
   await expect(page.getByRole('menu')).toHaveCount(0);
   // 原生 writeText 写进的就是对话 ID，写的时候这次按键的激活还在（命令的第一个 await 就是它）
@@ -915,15 +912,11 @@ test('拷贝 ›：子菜单是对话标题、对话 ID、目录路径，右边�
   await expect(probe).toHaveAttribute('data-clipboard-written', agent.id);
   await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
   await expect(tree.card.getByRole('alert')).toHaveCount(0);
-  // 只有 Chromium 能在测试里给读剪贴板的权限；WebKit 只看没出「没能拷到剪贴板」
-  if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(agent.id);
-  }
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(agent.id);
 });
 
 test('拷贝 ›：CLI 给了会话编号的多「Claude 会话 ID」「恢复命令」，右边写着值；选「恢复命令」拷进剪贴板（需求 0161）', async ({
   page,
-  browserName,
 }) => {
   await installClipboardProbe(page);
   const workbench = await TreePage.openConnected(page, fakeHost);
@@ -946,9 +939,7 @@ test('拷贝 ›：CLI 给了会话编号的多「Claude 会话 ID」「恢复�
     /^恢复命令.*claude --resume cli-session-e2e/,
     /^目录路径/,
   ]);
-  if (browserName === 'chromium') {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.keyboard.press('r');
   await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.locator('body')).toHaveAttribute(
@@ -960,12 +951,9 @@ test('拷贝 ›：CLI 给了会话编号的多「Claude 会话 ID」「恢复�
 test('项目的「拷贝路径」经模型写进项目路径；浏览器不让写时树顶上说清是被拒绝了，点「知道了」关掉（需求 0123）', async ({
   page,
   context,
-  browserName,
 }) => {
   await installClipboardProbe(page);
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
   const project = await workbench.addProject(tree, await makeFolder(fakeHost, 'copy-path'));
@@ -980,9 +968,7 @@ test('项目的「拷贝路径」经模型写进项目路径；浏览器不让�
   // 写剪贴板在这次可信点击的任务里、激活还在时
   await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
   await expect(probe).toHaveAttribute('data-clipboard-trusted-task', 'true');
-  if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(project.path);
-  }
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(project.path);
   await expect(tree.card.getByRole('alert')).toHaveCount(0);
 
   await page.evaluate(() => {
@@ -1002,7 +988,6 @@ test('项目的「拷贝路径」经模型写进项目路径；浏览器不让�
 
 test('只读窗口里：点一行选中、收起展开、方向键走、搜索、拷贝都能用；新对话、加项目、打开对话、置顶被拒，报只读（需求 0123）', async ({
   page,
-  browserName,
 }) => {
   const workbench = await TreePage.openConnected(page, fakeHost);
   const tree = await workbench.openTree();
@@ -1012,9 +997,7 @@ test('只读窗口里：点一行选中、收起展开、方向键走、搜索�
   // 同一张画布在第一个窗口编辑着，第二个窗口是只读的
   const other = new TreePage(await page.context().newPage());
   await installClipboardProbe(other.page);
-  if (browserName === 'chromium') {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   try {
     await other.open();
     await other.connect(fakeHost);
