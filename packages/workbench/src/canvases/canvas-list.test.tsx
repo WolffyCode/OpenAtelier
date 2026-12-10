@@ -34,6 +34,9 @@ function labelsOf(elements: readonly Element[]): (string | null)[] {
   return elements.map((element) => element.getAttribute('aria-label') ?? element.textContent);
 }
 
+// 测「从浮岛长出来、缩回去」的动画：不按「减少动态效果」来（测试帮手默认按）
+const FULL_MOTION = { motion: 'full' } as const;
+
 describe('浮岛上的画布按钮（需求 0196）', () => {
   test('写着当前画布的图标和名字，图标方块是项目蓝；左边不再有窄条', async () => {
     await renderCanvases();
@@ -52,7 +55,7 @@ describe('浮岛上的画布按钮（需求 0196）', () => {
   });
 
   test('点开画布列表：从浮岛往画布里面弹（浮岛在右下就往上、右边跟浮岛对齐），长出来有动画；再点一次收起', async () => {
-    await renderCanvases();
+    await renderCanvases(FULL_MOTION);
     await userEvent.click(islandCanvasButton);
     await expect.element(canvasList).toBeVisible();
     expect(canvasList.element().getAnimations().length).toBeGreaterThan(0);
@@ -68,7 +71,7 @@ describe('浮岛上的画布按钮（需求 0196）', () => {
   });
 
   test('Esc 收起，收起也有动画、播完才拿掉；点画布空白处也收起', async () => {
-    await renderCanvases();
+    await renderCanvases(FULL_MOTION);
     await openCanvasList();
     const list = canvasList.element();
     await userEvent.keyboard('{Escape}');

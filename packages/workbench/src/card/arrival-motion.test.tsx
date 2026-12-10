@@ -13,9 +13,10 @@ import {
 } from '../testing.tsx';
 import { CARD_ENTER_MS, cardEnterKeyframes, MERGE_MS } from './arrival-motion.ts';
 
+// 这一组测的就是动画：不按「减少动态效果」来（测试帮手默认按，见 renderWorkbench）
+const FULL_MOTION = { motion: 'full' } as const;
 const CARD = { x: 40, y: 40, w: 300, h: 240 };
 const SPLIT_TO = { x: 400, y: 320, w: 300, h: 200 };
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 // 停够合并要的 0.12 秒再多一点
 const PAST_DWELL_MS = 200;
 const PAST_MERGE_MS = MERGE_MS + 100;
@@ -59,17 +60,9 @@ function wait(ms: number): Promise<void> {
   });
 }
 
-function preferReducedMotion(): void {
-  const matchMedia = window.matchMedia.bind(window);
-  vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
-    // 'all' 一定成立：拿它当「开了减少动态效果」
-    return matchMedia(query === REDUCED_MOTION_QUERY ? 'all' : query);
-  });
-}
-
 describe('新卡出现（需求 0218）', () => {
   test('新开一张卡：卡框里那一层播 180 毫秒，从 96% 放大、从透明淡入；外层摆位置的那层不动', async () => {
-    const { runtime } = await renderWorkbench();
+    const { runtime } = await renderWorkbench(FULL_MOTION);
     const animationsOn = recordAnimations();
     const cardId = await placeCard(runtime, CARD);
     expect(animationsOn(innerOf(cardId))).toEqual([
@@ -82,7 +75,7 @@ describe('新卡出现（需求 0218）', () => {
   });
 
   test('页签拖出来成新卡、⇧⌘T 开回来的卡也播', async () => {
-    const { runtime } = await renderWorkbench();
+    const { runtime } = await renderWorkbench(FULL_MOTION);
     const canvas = activeCanvasOf(runtime);
     const cardId = await placeCard(runtime, CARD);
     await canvas.dispatch('addTab', {
@@ -109,7 +102,7 @@ describe('新卡出现（需求 0218）', () => {
   });
 
   test('原来就在的卡不播：切到别的画布再切回来，卡重新挂上也不播', async () => {
-    const { runtime } = await renderWorkbench();
+    const { runtime } = await renderWorkbench(FULL_MOTION);
     const cardId = await placeCard(runtime, CARD);
     const home = activeCanvasIdOf(runtime);
     await runtime.canvasList.dispatch('createCanvas', { name: '设计', icon: 'palette' });
@@ -121,7 +114,6 @@ describe('新卡出现（需求 0218）', () => {
   });
 
   test('减少动态效果：只淡入，不缩放', async () => {
-    preferReducedMotion();
     const { runtime } = await renderWorkbench();
     const animationsOn = recordAnimations();
     const cardId = await placeCard(runtime, CARD);
@@ -152,7 +144,7 @@ function insertionMarkIn(cardId: CardId): Element {
 
 describe('合并的过渡（需求 0218）', () => {
   test('松手并进去：小条复制一份飞到插入竖线那儿、缩小淡出，播完拿掉；复制的不是卡本身', async () => {
-    const { left, right } = await renderTwoCards();
+    const { left, right } = await renderTwoCards(FULL_MOTION);
     const to = await armMergeIntoRight(left, right);
     const mark = insertionMarkIn(right).getBoundingClientRect();
     const animationsOn = recordAnimations();
@@ -172,7 +164,7 @@ describe('合并的过渡（需求 0218）', () => {
   });
 
   test('并过去的页签淡入；目标卡的绿边、绿底淡掉（只动 opacity），不是一下没了', async () => {
-    const { runtime, left, right } = await renderTwoCards();
+    const { runtime, left, right } = await renderTwoCards(FULL_MOTION);
     const [leftTab] = cardStateOf(runtime, left).tabs;
     const to = await armMergeIntoRight(left, right);
     const target = cardElement(right);
@@ -195,7 +187,6 @@ describe('合并的过渡（需求 0218）', () => {
   });
 
   test('减少动态效果：小条原地淡出，不飞', async () => {
-    preferReducedMotion();
     const { left, right } = await renderTwoCards();
     const to = await armMergeIntoRight(left, right);
     const animationsOn = recordAnimations();
@@ -207,7 +198,7 @@ describe('合并的过渡（需求 0218）', () => {
   });
 
   test('叠放松手：卡就停在松手时的地方，不跳、不另播动画', async () => {
-    const { runtime, left, right } = await renderTwoCards();
+    const { runtime, left, right } = await renderTwoCards(FULL_MOTION);
     const body = cardElement(right).querySelector('[data-card-body]');
     if (body === null) {
       throw new Error('右边那张没有内容区');
