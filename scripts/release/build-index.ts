@@ -1,7 +1,7 @@
 /**
- * `pnpm release:build-index --plan <plan.json> --dir <目录> [--pending-result <打包结果>]`：发布流水线 index 的第一步
- * （需求 0184）。按 GitHub 上全部已发布的 release 重算一份总清单，写成 `<目录>/index.json`，还没签名。dry-run 时给上
- * 这次的打包结果，把还没发布的这一版当作已发布的一起算，看发出去会是什么样。
+ * `pnpm release:build-index --dir <目录> [--pending-plan <plan.json> --pending-result <打包结果>]`：重算总清单（需求 0184、
+ * 0228）。按 GitHub 上全部已发布的 release 和撤回记号重算一份，写成 `<目录>/index.json`，还没签名。发布流水线和撤回
+ * 都用它。dry-run 时给上这次的 plan 和打包结果，把还没发布的这一版当作已发布的一起算，看发出去会是什么样。
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -18,18 +18,22 @@ import { INDEX_FILE } from './release-tags.ts';
 await runStep('重算总清单', async () => {
   const { values } = parseArgs({
     options: {
-      plan: { type: 'string' },
       dir: { type: 'string' },
+      'pending-plan': { type: 'string' },
       'pending-result': { type: 'string' },
     },
   });
-  if (values.plan === undefined || values.dir === undefined) {
-    throw new Error('要用 --plan、--dir 指定 plan.json 和总清单写到哪个目录');
+  if (values.dir === undefined) {
+    throw new Error('要用 --dir 指定总清单写到哪个目录');
   }
-  const plan = readReleasePlan(resolve(values.plan));
+  const pendingPlan = values['pending-plan'];
   const pendingResult = values['pending-result'];
-  if (plan.isPublishing && pendingResult !== undefined) {
-    throw new Error('发布开关开着时这一版已经发布了，不该再给 --pending-result');
+  if ((pendingPlan === undefined) !== (pendingResult === undefined)) {
+    throw new Error('--pending-plan 和 --pending-result 要一起给');
+  }
+  const plan = pendingPlan === undefined ? undefined : readReleasePlan(resolve(pendingPlan));
+  if (plan?.isPublishing === true) {
+    throw new Error('发布开关开着时这一版已经发布了，不该再给待发布的那一版');
   }
   const now = new Date();
   const githubRepository = releaseRepository();
@@ -38,7 +42,7 @@ await runStep('重算总清单', async () => {
     repository: REPOSITORY_ROOT,
     githubRepository,
     pending:
-      pendingResult === undefined
+      plan === undefined || pendingResult === undefined
         ? undefined
         : appEntryOf({
             plan,

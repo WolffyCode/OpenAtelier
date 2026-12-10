@@ -1,24 +1,20 @@
 /**
- * `pnpm release:publish-index --plan <plan.json> --dir <目录>`：发布流水线 index 的最后一步（需求 0184）。把签好的
- * 总清单发成正式的 latest release，发完自检、清理旧的。只在发布开关开着时跑；不拿清单私钥。
+ * `pnpm release:publish-index --dir <目录>`：重算总清单的最后一步（需求 0184、0228）。把签好的总清单发成正式的
+ * latest release，发完自检、清理旧的。只在发布开关开着时跑（由工作流的 `if:` 管，结构单测钉住）；不拿清单私钥。
  */
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ghReleaseStore } from './github-releases.ts';
 import { GITHUB_WEB_BASE, publishIndex } from './index-release.ts';
 import { releaseRepository, REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
-import { readReleasePlan } from './release-plan.ts';
 import { git } from './repository-git.ts';
 
 await runStep('发布总清单', async () => {
   const { values } = parseArgs({
-    options: { plan: { type: 'string' }, dir: { type: 'string' } },
+    options: { dir: { type: 'string' } },
   });
-  if (values.plan === undefined || values.dir === undefined) {
-    throw new Error('要用 --plan、--dir 指定 plan.json 和签好的总清单所在的目录');
-  }
-  if (!readReleasePlan(resolve(values.plan)).isPublishing) {
-    throw new Error('发布开关关着：不该发布总清单');
+  if (values.dir === undefined) {
+    throw new Error('要用 --dir 指定签好的总清单所在的目录');
   }
   const betaHead = git(REPOSITORY_ROOT, ['rev-parse', 'HEAD']).trim();
   await publishIndex({

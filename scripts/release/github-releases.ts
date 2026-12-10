@@ -21,7 +21,17 @@ export interface GitHubRelease {
   readonly isPrerelease: boolean;
   /** 建 release 时给的目标提交。 */
   readonly targetCommit: string;
+  /** 标题（GitHub 的 `name`）；没填过是空串。 */
+  readonly title: string;
   readonly assets: readonly ReleaseAsset[];
+}
+
+/** 一个附注 tag：名字、指向的提交、说明、打的时间（ISO 8601）。 */
+export interface AnnotatedTag {
+  readonly name: string;
+  readonly targetCommit: string;
+  readonly message: string;
+  readonly at: string;
 }
 
 export interface NewRelease {
@@ -45,6 +55,12 @@ export interface ReleaseStore {
   removeDraft(tag: string): Promise<void>;
   /** 删一条已发布的 release，连 tag 一起删（先删 release 再删 tag）。 */
   removePublished(tag: string): Promise<void>;
+  /** 改标题。不可改 release 只锁附件和 tag，标题照样能改。 */
+  setTitle(tag: string, title: string): Promise<void>;
+  /** 在 GitHub 上建一个附注 tag（不经过本地检出，用不着 git 凭据）。 */
+  createAnnotatedTag(tag: AnnotatedTag): Promise<void>;
+  /** 删掉一个不挂 release 的 tag（撤回记号这种）。 */
+  removeTag(name: string): Promise<void>;
 }
 
 interface GhOptions {
@@ -66,9 +82,15 @@ async function gh(args: readonly string[], options: GhOptions = {}): Promise<Buf
   }
 }
 
+/** 流水线经 API 打的 tag 记在 GitHub Actions 的机器人名下。 */
+const TAGGER = {
+  name: 'github-actions[bot]',
+  email: '41898282+github-actions[bot]@users.noreply.github.com',
+} as const;
+
 /** `gh api --paginate --jq` 每条 release 一行 JSON。 */
 const RELEASE_FIELDS =
-  '.[] | {tag: .tag_name, isDraft: .draft, isPrerelease: .prerelease, targetCommit: .target_commitish, assets: [.assets[] | {name, size}]}';
+  '.[] | {tag: .tag_name, isDraft: .draft, isPrerelease: .prerelease, targetCommit: .target_commitish, title: (.name // ""), assets: [.assets[] | {name, size}]}';
 
 function stringField(record: unknown, key: string): string {
   const value: unknown = Reflect.get(Object(record), key);
@@ -105,8 +127,56 @@ function parseReleaseLine(line: string): GitHubRelease {
     isDraft: booleanField(record, 'isDraft'),
     isPrerelease: booleanField(record, 'isPrerelease'),
     targetCommit: stringField(record, 'targetCommit'),
+    title: stringField(record, 'title'),
     assets: assets.map((asset: unknown) => parseAsset(asset)),
   };
+}
+
+async function listReleasesWithGh(repository: string): Promise<GitHubRelease[]> {
+  const output = await gh([
+    'api',
+    '--paginate',
+    `repos/${repository}/releases?per_page=100`,
+    '--jq',
+    RELEASE_FIELDS,
+  ]);
+  return output
+    .toString('utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => parseReleaseLine(line));
+}
+
+/** GitHub REST：先建 tag 对象，再建指向它的 refs/tags/<名字>。-f 传的是原样的字符串，不会把 @ 开头的当文件读。 */
+async function createAnnotatedTagWithGh(repository: string, tag: AnnotatedTag): Promise<void> {
+  const tagObject = await gh([
+    'api',
+    `repos/${repository}/git/tags`,
+    '-f',
+    `tag=${tag.name}`,
+    '-f',
+    `message=${tag.message}`,
+    '-f',
+    `object=${tag.targetCommit}`,
+    '-f',
+    'type=commit',
+    '-f',
+    `tagger[name]=${TAGGER.name}`,
+    '-f',
+    `tagger[email]=${TAGGER.email}`,
+    '-f',
+    `tagger[date]=${tag.at}`,
+    '--jq',
+    '.sha',
+  ]);
+  await gh([
+    'api',
+    `repos/${repository}/git/refs`,
+    '-f',
+    `ref=refs/tags/${tag.name}`,
+    '-f',
+    `sha=${tagObject.toString('utf8').trim()}`,
+  ]);
 }
 
 /** 用 `gh` 操作 `repository`（`owner/name`）的 release。 */
@@ -114,18 +184,7 @@ export function ghReleaseStore(repository: string): ReleaseStore {
   const repo = ['--repo', repository];
   return {
     async list() {
-      const output = await gh([
-        'api',
-        '--paginate',
-        `repos/${repository}/releases?per_page=100`,
-        '--jq',
-        RELEASE_FIELDS,
-      ]);
-      return output
-        .toString('utf8')
-        .split('\n')
-        .filter((line) => line.trim() !== '')
-        .map((line) => parseReleaseLine(line));
+      return listReleasesWithGh(repository);
     },
     async downloadAsset(tag, name) {
       return gh(['release', 'download', tag, ...repo, '--pattern', name, '--output', '-'], {
@@ -167,6 +226,15 @@ export function ghReleaseStore(repository: string): ReleaseStore {
     },
     async removePublished(tag) {
       await gh(['release', 'delete', tag, ...repo, '--yes', '--cleanup-tag']);
+    },
+    async setTitle(tag, title) {
+      await gh(['release', 'edit', tag, ...repo, '--title', title]);
+    },
+    async createAnnotatedTag(tag) {
+      await createAnnotatedTagWithGh(repository, tag);
+    },
+    async removeTag(name) {
+      await gh(['api', '-X', 'DELETE', `repos/${repository}/git/refs/tags/${name}`]);
     },
   };
 }

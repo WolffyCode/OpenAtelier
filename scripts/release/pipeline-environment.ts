@@ -15,6 +15,8 @@ const ENABLED = 'true';
 export const PIPELINE_ENV = {
   /** GitHub 自带：`owner/name`。 */
   repository: 'GITHUB_REPOSITORY',
+  /** GitHub 自带：触发这次运行的分支名。 */
+  branch: 'GITHUB_REF_NAME',
   /** GitHub 自带：步骤输出写到这个文件里。 */
   stepOutputs: 'GITHUB_OUTPUT',
   /** 仓库变量 `OA_PUBLISH_ENABLED` 原样传进来。 */

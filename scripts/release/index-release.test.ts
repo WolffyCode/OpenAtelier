@@ -178,7 +178,7 @@ describe('发总清单', () => {
       true,
     );
 
-    const rerun = new FakeReleaseStore(failing.github, undefined);
+    const rerun = new FakeReleaseStore(failing.github, {});
     const again = await signedIndexIn(rerun);
     expect(again.sequence).toBe(4);
     await publish(rerun, again.directory);

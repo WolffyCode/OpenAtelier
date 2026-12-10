@@ -1,110 +1,14 @@
 /**
- * 钉住发布工作流 `.github/workflows/publish-beta.yml` 的结构（需求 0184）：真实的工作流只在 GitHub 上跑，本机跑不了，
- * 所以把触发条件、权限、环境、并发组、机密挂在哪、发布开关这些「改错了就出事」的地方按结构核一遍。
+ * 钉住发布工作流 `.github/workflows/publish-beta.yml` 的结构（需求 0184）：触发条件、权限、环境、并发组、机密挂在哪、
+ * 发布开关这些「改错了就出事」的地方按结构核一遍。
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { parse } from 'yaml';
-import { PIPELINE_ENV, REPOSITORY_ROOT } from './pipeline-environment.ts';
+import { PIPELINE_ENV } from './pipeline-environment.ts';
 import { PUBLISH_ENVIRONMENT, SIGNING_SECRETS } from './signing-keys.ts';
+import { readWorkflow } from './testing/workflow-file.ts';
 
-interface Step {
-  readonly name?: string;
-  readonly id?: string;
-  readonly uses?: string;
-  readonly run?: string;
-  readonly if?: string;
-  readonly with?: Readonly<Record<string, unknown>>;
-  readonly env?: Readonly<Record<string, string>>;
-}
-
-interface Job {
-  readonly needs?: string | readonly string[];
-  readonly if?: string;
-  readonly 'runs-on': string;
-  readonly 'timeout-minutes'?: number;
-  readonly environment?: string;
-  readonly permissions?: Readonly<Record<string, string>>;
-  readonly concurrency?: { readonly group: string; readonly 'cancel-in-progress': boolean };
-  readonly env?: Readonly<Record<string, string>>;
-  readonly steps: readonly Step[];
-}
-
-interface Workflow {
-  readonly on: Readonly<Record<string, unknown>>;
-  readonly permissions: Readonly<Record<string, string>>;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly concurrency?: unknown;
-  readonly jobs: Readonly<Record<string, Job>>;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** 只核最外层的形状；里面每一处由下面的测试逐条核，核不上测试就红。 */
-function isWorkflow(value: unknown): value is Workflow {
-  if (!isRecord(value) || !isRecord(value.on) || !isRecord(value.jobs)) {
-    return false;
-  }
-  return Object.values(value.jobs).every(
-    (current) => isRecord(current) && Array.isArray(current.steps),
-  );
-}
-
-const parsed: unknown = parse(
-  readFileSync(join(REPOSITORY_ROOT, '.github/workflows/publish-beta.yml'), 'utf8'),
-);
-if (!isWorkflow(parsed)) {
-  throw new Error('publish-beta.yml 不是工作流的样子');
-}
-const workflow = parsed;
-
-function job(name: string): Job {
-  const found = workflow.jobs[name];
-  if (found === undefined) {
-    throw new Error(`工作流里没有 ${name} 这个 job`);
-  }
-  return found;
-}
-
-function checkoutOf(jobName: string): Step {
-  const found = job(jobName).steps.find((step) => step.uses?.startsWith('actions/checkout@'));
-  if (found === undefined) {
-    throw new Error(`${jobName} 没有 checkout`);
-  }
-  return found;
-}
-
-function stepNamed(jobName: string, name: string): Step {
-  const found = job(jobName).steps.find((step) => step.name === name);
-  if (found === undefined) {
-    throw new Error(`${jobName} 里没有「${name}」这一步`);
-  }
-  return found;
-}
-
-const SECRET_REFERENCE = /secrets\.(?<name>[A-Za-z0-9_]+)/g;
-
-/** 每一处用到机密的地方：在哪个 job 的哪一步（job 级的记成「job」）、用的是哪个机密。 */
-function secretUses(): string[] {
-  const uses: string[] = [];
-  const collect = (where: string, value: unknown) => {
-    for (const match of JSON.stringify(value ?? null).matchAll(SECRET_REFERENCE)) {
-      uses.push(`${where}：${match.groups?.name ?? ''}`);
-    }
-  };
-  collect('顶层', { env: workflow.env, on: workflow.on });
-  for (const [jobName, current] of Object.entries(workflow.jobs)) {
-    const { steps, ...jobLevel } = current;
-    collect(`${jobName} job`, jobLevel);
-    for (const step of steps) {
-      collect(`${jobName}「${step.name ?? step.uses ?? ''}」`, step);
-    }
-  }
-  return uses;
-}
+const { workflow, job, checkoutOf, stepNamed, secretUses, unpinnedActions } =
+  readWorkflow('publish-beta.yml');
 
 describe('触发', () => {
   test('推到 beta 时跑；也能手动跑，可选 dry-run', () => {
@@ -179,11 +83,7 @@ describe('权限、环境、并发', () => {
   });
 
   test('第三方 action 都钉到提交号', () => {
-    const unpinned = Object.values(workflow.jobs)
-      .flatMap((current) => current.steps)
-      .map((step) => step.uses)
-      .filter((uses) => uses !== undefined && !/@[0-9a-f]{40}$/.test(uses));
-    expect(unpinned).toEqual([]);
+    expect(unpinnedActions()).toEqual([]);
   });
 });
 
