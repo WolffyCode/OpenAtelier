@@ -29,6 +29,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { coreVersionOf } from '@openatelier/sdk';
 import { readEngineDeclaration } from '../lib/engine-declaration.ts';
+import { releaseIconOf } from '@openatelier/desktop/app-icons';
 import { buildHostBundle, buildMainBundle, MAIN_BUNDLE_FILE } from './bundles.ts';
 import { checkEngineModules, deployEngineModules } from './engine-modules.ts';
 import {
@@ -175,6 +176,8 @@ function runElectronBuilder(staging: string, info: AppBuildInfo): string {
       target: 'dir',
       identity: null,
       category: 'public.app-category.developer-tools',
+      // 每个通道一份，底部色带区分（正式版不带）：几个通道会同时装在一台电脑上
+      icon: releaseIconOf(info.channel),
       minimumSystemVersion: MINIMUM_SYSTEM_VERSION,
       // 苹果要的版本号最多三个用点隔开的整数；不写的话会拿 package.json 的版本原样填
       bundleShortVersion: coreVersion,
@@ -488,6 +491,7 @@ async function packageApp(options: Options): Promise<void> {
       bundleId: info.identity.bundleId,
       requirement,
       hasTestHooks: info.hasTestHooks,
+      iconFile: releaseIconOf(info.channel),
     })),
     ...checkEngineModules(engineModules, readEngineDeclaration().pluginDependencies),
   ]);

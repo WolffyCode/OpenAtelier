@@ -35,6 +35,7 @@ interface BuiltPage {
   readonly html: string;
   /** 产物里的 app.json，原样解析。 */
   readonly appInfo: unknown;
+  readonly outDir: string;
 }
 
 async function buildPage(mode: 'production' | 'test' | 'development'): Promise<BuiltPage> {
@@ -52,7 +53,7 @@ async function buildPage(mode: 'production' | 'test' | 'development'): Promise<B
   const contents = await Promise.all(files.map((file) => readFile(join(assetsDir, file), 'utf8')));
   const html = await readFile(join(outDir, 'index.html'), 'utf8');
   const appInfo: unknown = JSON.parse(await readFile(join(outDir, APP_INFO_FILE), 'utf8'));
-  return { bundle: contents.join('\n'), html, appInfo };
+  return { bundle: contents.join('\n'), html, appInfo, outDir };
 }
 
 afterAll(async () => {
@@ -75,6 +76,14 @@ describe('浏览器端页面的构建', () => {
     expect(firstTag).toContain(APPEARANCE_STYLE_KEY);
     expect(firstTag).toContain(APPEARANCE_STYLE_ATTRIBUTE);
     expect(firstTag.indexOf('</script>')).toBeLessThan(firstTag.indexOf('<link'));
+  });
+
+  test('网站图标随产物带上，页面头里指着它（需求 0234）', async () => {
+    const { html, outDir } = await buildPage('production');
+    // 产物按相对路径引用（vite.config.ts 的 base），Mac 客户端从 openatelier://app/ 打开时也找得到
+    expect(html).toContain('<link rel="icon" type="image/png" href="./favicon.png" />');
+    const favicon = await readFile(join(outDir, 'favicon.png'));
+    expect(favicon).toEqual(await readFile(join(WEB_ROOT, 'public', 'favicon.png')));
   });
 
   test('插件按出厂清单装：产物里内联着各插件的清单，软件版本号带通道和提交号（需求 0106）', async () => {

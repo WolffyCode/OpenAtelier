@@ -12,7 +12,18 @@ import { HOST_ENTRY, type HostAppUpdate, LocalHost } from '@openatelier/host/lau
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
 import { RELEASE_SITE_URL, RELEASES_PAGE_URL, willClearCanvas } from '@openatelier/protocol';
 import type { Locale } from '@openatelier/sdk';
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  net,
+  protocol,
+  session,
+  shell,
+} from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -34,6 +45,7 @@ import {
   type RelayPlan,
   type RunningApp,
 } from './app-update-install.ts';
+import { devIconFile } from './app-icons.ts';
 import { appUpdateContextOf, proxyUrlOf } from './app-update-context.ts';
 import { InstallGate } from './install-gate.ts';
 import { settleAfterStart } from './install-outcome.ts';
@@ -642,10 +654,31 @@ if (IS_HIDDEN_FOR_TESTS && process.platform === 'darwin') {
   app.setActivationPolicy('prohibited');
 }
 
+/**
+ * 没打包的开发版没有应用包，程序坞里是 Electron 自带的图标，换成开发版那张（需求 0234）。系统的「关于」面板也用这张：
+ * 它取的是应用当前的图标。打包的版本用应用包自己的图标（Info.plist 里的 .icns），不用设。
+ */
+function useDevDockIcon(): void {
+  if (app.isPackaged || app.dock === undefined) {
+    return;
+  }
+  const iconFile = devIconFile();
+  const icon = nativeImage.createFromPath(iconFile);
+  // 读不出来时 Electron 不报错、给一张空图，照样设上去程序坞就是空白：留着默认图标，记一条
+  if (icon.isEmpty()) {
+    console.error(`开发版的程序坞图标读不出来：${iconFile}`);
+    return;
+  }
+  app.dock.setIcon(icon);
+}
+
 // 不用顶层 await：模块求值要尽快结束，Playwright 的 Electron 驱动要等它结束才能接管
 app
   .whenReady()
-  .then(openMainWindow)
+  .then(() => {
+    useDevDockIcon();
+    return openMainWindow();
+  })
   .catch((error: unknown) => {
     console.error('主窗口没能打开', error);
     app.exit(1);

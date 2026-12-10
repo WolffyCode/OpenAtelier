@@ -35,7 +35,7 @@ pnpm package:app
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
 4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS。用不到的两样不进安装包：Claude SDK 按平台自带的 claude 原生程序（三百多兆）在仓库根的 `pnpm-workspace.yaml` 里用 `ignoredOptionalDependencies` 从源头不装，开发版也没有——claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径；node-pty 里别的平台的预编译文件（它运行时只加载本平台那一份）在拷进应用包时按 `scripts/release/engine-modules.ts` 里声明的排除规则不拷；
 5. 签名（见下）；
-6. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
+6. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`、`CFBundleIconFile` 指到的 `.icns` 在包里而且是这个通道的那份（见下面的软件图标）；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
 7. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
 8. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程（host、引擎）都停了；没过就删掉 zip；
 9. 打印版本、zip 的大小和 sha256。
@@ -58,6 +58,18 @@ pnpm package:app
 **大小**：不去掉这两样时 zip 约 368 MB，去掉以后见 0224 的验收记录。
 
 换包脚本 `apps/desktop/update/swap.sh` 放在应用包的 `Resources/update/` 下：装更新时主进程把它拷到包外独立拉起（需求 0226）。
+
+**软件图标**（需求 0234）在 `apps/desktop/icons/` 下，每个通道一个目录，目录名就是通道名（`apps/web/src/desktop-bridge.ts` 的 `RELEASE_IDENTITIES` 的键），没打包的开发版是 `dev`；布局写在 `apps/desktop/src/app-icons.ts`。正式版不带色带，beta、alpha、开发版在底部各有一条橙、紫、绿的色带，几个通道同时装着时分得出来。
+
+| 文件                  | 是什么                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------- |
+| `icon.svg`            | 大图母版，128 点起用；带色带的通道在色带上写着通道名                                        |
+| `icon-small.svg`      | 16、32 点的简化版（去掉点阵和星芒、卡片加大，色带只留颜色），带投影和玻璃边，画 64 像素那张 |
+| `icon-small-flat.svg` | 同一个简化版不带投影和玻璃边、只描一圈淡边，画 16、32 像素那几张                            |
+| `icon.icns`           | 发布通道的成品，打包时按这次的通道交给 electron-builder                                     |
+| `icon.png`            | 只有 `dev` 有：1024 的成品，开发版启动时设成程序坞图标                                      |
+
+浏览器页面的网站图标 `apps/web/public/favicon.png` 是正式版简化版的 32 像素图。改了母版以后在 macOS 上跑 `pnpm release:app-icons`（`scripts/release/render-app-icons.ts`）重新生成全部成品，跟母版一起提交：它用无头 Chromium 按每个尺寸原像素、透明底画 SVG，再用系统的 `iconutil` 打 `.icns`。打包只用提交了的成品，不现生成：色带上的通道名用的是系统字体，换一台机器画出来会有细微差别，以提交的成品为准。
 
 ## 发布流水线
 
