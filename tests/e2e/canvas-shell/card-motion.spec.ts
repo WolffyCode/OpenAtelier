@@ -54,7 +54,7 @@ async function recordAnimations(page: Page): Promise<() => Promise<RecordedAnima
 test.describe('新增卡片和合并的过渡（需求 0218）', () => {
   test('新开一张卡：卡框里那一层播 180 毫秒的出现动画', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
-    await workbench.open();
+    await workbench.open({ motion: 'full' });
     const recorded = await recordAnimations(page);
     const card = await workbench.createCard(CARDS.note);
     await expect.poll(recorded).toContainEqual({
@@ -69,7 +69,7 @@ test.describe('新增卡片和合并的过渡（需求 0218）', () => {
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
-    await workbench.open();
+    await workbench.open({ motion: 'full' });
     const source = await workbench.placeCard(CARDS.counter, { x: 40, y: 360, w: 300, h: 200 });
     const target = await workbench.placeCard(CARDS.note, { x: 400, y: 40, w: 400, h: 260 });
     const recorded = await recordAnimations(page);

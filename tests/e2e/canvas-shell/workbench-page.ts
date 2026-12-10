@@ -167,7 +167,13 @@ export class WorkbenchPage {
     this.mouse = new SyncedMouse(page);
   }
 
-  async open(): Promise<void> {
+  /**
+   * 打开工作台。默认当系统开了「减少动态效果」（`motion: 'reduced'`）：新卡出现只淡入、不缩放，量位置、拿位置去拖的测试
+   * 不会量到缩着的卡（需求 0218）；专门测动画的用例给 `full`。
+   */
+  async open(options: { readonly motion?: 'reduced' | 'full' } = {}): Promise<void> {
+    const isReduced = (options.motion ?? 'reduced') === 'reduced';
+    await this.page.emulateMedia({ reducedMotion: isReduced ? 'reduce' : 'no-preference' });
     await installPointerLog(this.page);
     await this.page.goto('/');
     await expect(this.page.locator('body')).toHaveAttribute('data-ready', 'true');

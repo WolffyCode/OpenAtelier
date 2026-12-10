@@ -211,7 +211,7 @@ export async function renderInWorkbench(
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** 这条测试里当系统开了「减少动态效果」：问这一条媒体查询时答成立（`all` 一定成立），别的照常；测试结束还原。 */
-export function preferReducedMotion(): void {
+function preferReducedMotion(): void {
   const matchMedia = window.matchMedia.bind(window);
   const spy = vi
     .spyOn(window, 'matchMedia')
