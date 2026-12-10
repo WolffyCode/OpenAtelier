@@ -167,7 +167,7 @@ describe('发总清单', () => {
     expect(store.calls.filter((call) => call.startsWith('remove'))).toEqual([]);
   });
 
-  test('发到一半失败（草稿传了附件还没发布）：重跑时先删草稿，序号不变，照常发完', async () => {
+  test('发到一半失败（草稿传了附件还没发布）：重跑时先删草稿，序号往上走一个，照常发完', async () => {
     const failing = await storeWithIndexes(2, { failOn: 'publish index-3 latest' });
     const { directory } = await signedIndexIn(failing);
     await expect(publish(failing, directory)).rejects.toThrow('publish index-3 latest 失败');
