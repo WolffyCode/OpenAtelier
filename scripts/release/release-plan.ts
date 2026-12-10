@@ -104,7 +104,7 @@ export function changesSince(
  * - `refresh-index`：软件没改，但线上的总清单不是最新的（上次发到一半、撤回过、刚换过钥匙），只重算总清单；
  * - `nothing`：都是最新的，到此为止。
  */
-export type PlanDecision = 'publish' | 'refresh-index' | 'nothing';
+type PlanDecision = 'publish' | 'refresh-index' | 'nothing';
 const PLAN_DECISIONS: readonly PlanDecision[] = ['publish', 'refresh-index', 'nothing'];
 
 /** plan 的结果，写成 `plan.json` 交给后面的 job。 */

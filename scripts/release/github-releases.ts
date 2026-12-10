@@ -9,7 +9,7 @@ const run = promisify(execFile);
 /** 列 release 时附件的名字和大小都在里面，几百条 release 也只有几兆。 */
 const GH_OUTPUT_LIMIT_BYTES = 67_108_864;
 
-export interface ReleaseAsset {
+interface ReleaseAsset {
   readonly name: string;
   readonly size: number;
 }
