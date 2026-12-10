@@ -306,25 +306,32 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     expect(state.problem).toContain('签名核不过');
   });
 
-  test('那一版被撤回了：不再提示它；出了更新的又提示，装旧的之前再问回「有更新的」；跳过以后不再提示', async () => {
+  test('撤回了的不再提示，正在用的被撤回带原因；出了更新的又提示，装旧的之前再问回「有更新的」；跳过以后不再提示', async () => {
     publishIndex(
       fake,
       {
         sequence: 3,
         beta: null,
-        withdrawn: [{ version: NEXT, reason: '画布会丢卡片', at: PUBLISHED_AT }],
+        withdrawn: [
+          { version: NEXT, reason: '画布会丢卡片', at: PUBLISHED_AT },
+          { version: CURRENT, reason: '登录会卡住', at: PUBLISHED_AT },
+        ],
       },
       indexKey.privateKeyPem,
     );
     await invoke('dismiss', {});
     await invoke('check', { isManual: true });
-    await stateWhere((candidate) => candidate.phase === 'upToDate');
+    // 正在用的这一版也被撤回了：带着原因，浮岛据此提示「回到上一个版本」（0227）
+    const withdrawn = await stateWhere((candidate) => candidate.phase === 'upToDate');
+    expect(withdrawn.withdrawnCurrent).toEqual({ reason: '登录会卡住' });
 
     const newer = publishApp(fake, NEWER, adHocPackage('0.1.2'));
     publishIndex(fake, { sequence: 4, beta: newer }, indexKey.privateKeyPem);
     await invoke('check', { isManual: true });
     const available = await stateWhere((candidate) => candidate.phase === 'available');
     expect(available.release?.version).toBe(NEWER);
+    // 新清单里正在用的这一版不再算撤回：提示跟着消失
+    expect(available.withdrawnCurrent).toBeUndefined();
     // 主进程正要装下好的旧一版时又出了更新的：不装它，回「有更新的」
     expect(await confirmAppInstall(host.home, NEXT)).toEqual({
       verdict: 'newer',

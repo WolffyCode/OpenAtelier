@@ -124,9 +124,14 @@ function publishRelease(fake: FakeGitHubReleases, keys: GeneratedKeys, zip: Buff
     plugins: {},
     withdrawn: { app: [], plugins: {} },
   };
+  publishIndex(fake, keys, index);
+}
+
+/** 签好一份总清单，发成 `index-<sequence>`。 */
+function publishIndex(fake: FakeGitHubReleases, keys: GeneratedKeys, index: ReleaseIndex): void {
   const bytes = Buffer.from(JSON.stringify(index));
   fake.publishWithAssets(
-    { tag: 'index-1' },
+    { tag: `index-${String(index.sequence)}` },
     {
       'index.json': bytes,
       'index.json.sig': signIndex(bytes, keys.secrets[SIGNING_SECRETS.indexKey]),
@@ -225,6 +230,30 @@ describe.runIf(hasRcodesign)('查到、下载、核过、待装（要缓存里�
       const requirement = appRequirementOf(BUNDLE_ID, keys.config.certificateSha1);
       const verify = spawnSync('/usr/bin/codesign', ['--verify', '-R', `=${requirement}`, staged]);
       expect(verify.status).toBe(0);
+    },
+    E2E_TIMEOUT_MS,
+  );
+
+  test(
+    '下好了还没装就被撤回：删掉下好的，一次性提示带原因，回到「没事」',
+    async () => {
+      publishIndex(fake, keys, {
+        format: RELEASE_INDEX_FORMAT,
+        sequence: 2,
+        generatedAt: PUBLISHED_AT,
+        repository: RELEASE_REPOSITORY,
+        app: { beta: null, release: null },
+        plugins: {},
+        withdrawn: {
+          app: [{ version: NEXT, reason: '画布会丢卡片', at: PUBLISHED_AT }],
+          plugins: {},
+        },
+      });
+      await invoke('check', { isManual: false });
+      const state = await stateWhere((candidate) => candidate.phase === 'idle');
+      expect(state.notice).toBe(`已下好的 ${NEXT} 被撤回了：画布会丢卡片`);
+      expect(state.release).toBeUndefined();
+      expect(existsSync(appUpdatePaths(host.home).staging)).toBe(false);
     },
     E2E_TIMEOUT_MS,
   );
