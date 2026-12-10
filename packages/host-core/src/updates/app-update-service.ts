@@ -618,16 +618,21 @@ export class AppUpdateService implements AppInstallChecker {
   }
 }
 
-/** 一条变更的三段号比正在用的新：更新面板只列「你现在用的」到「要装的」之间那几条。 */
+/**
+ * 一条变更（`changes[].version` 是完整版本号，比如 `0.3.1-beta`）的三段号比正在用的新：更新面板只列「你现在用的」到
+ * 「要装的」之间那几条。只比三段号，同一次合并在各通道上是同一个三段号；认不出的号宁可多列。
+ */
 function isNewerCore(version: string, current: string): boolean {
-  if (!isComparable(current)) {
+  if (!isComparable(current) || !isComparable(version)) {
     return true;
   }
-  const { major, minor, patch } = parseVersion(current);
-  const [changeMajor = 0, changeMinor = 0, changePatch = 0] = version.split('.').map(Number);
-  const difference = [changeMajor - major, changeMinor - minor, changePatch - patch].find(
-    (part) => part !== 0,
-  );
+  const change = parseVersion(version);
+  const running = parseVersion(current);
+  const difference = [
+    change.major - running.major,
+    change.minor - running.minor,
+    change.patch - running.patch,
+  ].find((part) => part !== 0);
   return difference !== undefined && difference > 0;
 }
 
