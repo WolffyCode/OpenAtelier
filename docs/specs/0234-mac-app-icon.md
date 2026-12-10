@@ -1,6 +1,6 @@
 # 0234 软件图标
 
-> **状态：** 进行中
+> **状态：** 已完成
 > **分支：** `feat/mac-app-icon`
 
 ## 背景
@@ -19,15 +19,15 @@
 
 ## 验收标准
 
-- [ ] 打包时按这次的通道挑图标：正式版、beta、alpha 各用自己那份 `.icns`，挑法直接用通道名，不另起一张通道和图标的对照表。
-- [ ] 打出来的应用包里，`Info.plist` 的 `CFBundleIconFile` 指到 `Contents/Resources/` 下的 `.icns`，内容跟这个通道的那份一字节不差。
-- [ ] 打包检查多一条：没写 `CFBundleIconFile`、指到的文件不在、或者是别的通道的图标，这一条不过，包不交出去。
-- [ ] 没打包的开发版启动后程序坞图标换成开发版那张；图标读不出来时不设空图，记一条错误，留着默认图标。
-- [ ] 每个通道的 `.icns` 里 macOS 要的十个尺寸都在，三个通道互不相同；开发版的 PNG 是 1024 见方。
-- [ ] 浏览器页面的构建产物里带着网站图标，`index.html` 的头里指着它。
-- [ ] `pnpm release:app-icons` 从 SVG 母版重新生成全部成品；在没改母版时跑，生成的文件跟提交的一字节不差。
-- [ ] `docs/releasing.md` 写明图标放在哪、每个文件是什么、怎么重新生成；打包检查的清单里加上图标这一条。
-- [ ] 浮岛的图标、`plugins/*` 一处都不改。
+- [x] 打包时按这次的通道挑图标：正式版、beta、alpha 各用自己那份 `.icns`，挑法直接用通道名，不另起一张通道和图标的对照表。
+- [x] 打出来的应用包里，`Info.plist` 的 `CFBundleIconFile` 指到 `Contents/Resources/` 下的 `.icns`，内容跟这个通道的那份一字节不差。
+- [x] 打包检查多一条：没写 `CFBundleIconFile`、指到的文件不在、或者是别的通道的图标，这一条不过，包不交出去。
+- [x] 没打包的开发版启动后程序坞图标换成开发版那张；图标读不出来时不设空图，记一条错误，留着默认图标。
+- [x] 每个通道的 `.icns` 里 macOS 要的十个尺寸都在，三个通道互不相同；开发版的 PNG 是 1024 见方。
+- [x] 浏览器页面的构建产物里带着网站图标，`index.html` 的头里指着它。
+- [x] `pnpm release:app-icons` 从 SVG 母版重新生成全部成品；在没改母版时跑，生成的文件跟提交的一字节不差。
+- [x] `docs/releasing.md` 写明图标放在哪、每个文件是什么、怎么重新生成；打包检查的清单里加上图标这一条。
+- [x] 浮岛的图标、`plugins/*` 一处都不改。
 
 ## 已定的默认
 
@@ -43,5 +43,16 @@
 
 ## 验收记录
 
-| 验收标准 | 怎么验的 |
-| -------- | -------- |
+| 验收标准                                      | 怎么验的                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 按通道挑图标，不另起对照表                    | `scripts/release/package-app.ts` 用 `releaseIconOf(info.channel)`，路径按通道名拼（`apps/desktop/src/app-icons.ts`）。本机打了三个包：`pnpm package:app`（alpha，ad-hoc）、`pnpm package:app --test --version 0.0.9-beta` 和 `--version 0.0.9-release`（现生成的一次性测试钥匙，`--skip-smoke`，产物在临时目录），各自 Resources 里的 `icon.icns` 用 `cmp` 比，跟对应通道那份一字节不差；用 `sips` 从包里取出图标看过，正式版不带色带、beta 橙、alpha 紫 |
+| `CFBundleIconFile` 指到包里的 .icns、内容一样 | 上面三个包 `plutil -extract CFBundleIconFile` 都是 `icon.icns`，打包检查「Info.plist 指到的软件图标在包里，是这个通道的那份」三个包都通过                                                                                                                                                                                                                                                                                                                |
+| 打包检查多一条，挑错、没写、不在都不过        | `scripts/release/package-checks.test.ts`「软件图标（需求 0234）」6 条：对的通道过、不写扩展名过、别的通道的不过、没写 `CFBundleIconFile` 不过、文件不在不过、带目录的不过；假应用包放在带中文和空格的目录下                                                                                                                                                                                                                                              |
+| 开发版程序坞是开发版图标，读不出来不设空图    | `apps/desktop/src/main.ts` 的 `useDevDockIcon`：没打包时 `nativeImage` 读开发版那张，空图就记错误、不设。`tests/desktop/launch.spec.ts`「开发版设到程序坞上的那张图标 Electron 读得出来，1024 见方（需求 0234）」。测试里窗口不显示、不进程序坞，没在屏幕上看程序坞                                                                                                                                                                                      |
+| 十个尺寸都在、三个通道互不相同、开发版 1024   | `apps/desktop/src/app-icons.test.ts`：三个通道各用 `iconutil -c iconset` 拆开核十个文件名，三份内容互不相同，开发版 PNG 头里宽高都是 1024                                                                                                                                                                                                                                                                                                                |
+| 网站图标进产物、页面头里指着它                | `apps/web/build.test.ts`「网站图标随产物带上，页面头里指着它（需求 0234）」：产物的 `index.html` 有 `<link rel="icon" … href="./favicon.png" />`，产物里的 `favicon.png` 跟 `apps/web/public/favicon.png` 一样                                                                                                                                                                                                                                           |
+| 重新生成跟提交的一样                          | 在提交的母版上跑 `pnpm release:app-icons` 两遍，`git status` 干净：三份 .icns、开发版 PNG、网站图标都一字节不差                                                                                                                                                                                                                                                                                                                                          |
+| 文档                                          | `docs/releasing.md`「打包」第 6 步加了图标这一条，另加「软件图标」一段：放在哪、每个文件是什么、怎么重新生成、为什么以提交的成品为准；`docs/architecture.md` 的 `apps/desktop` 一行加了 `icons/`                                                                                                                                                                                                                                                         |
+| 浮岛图标、`plugins/*` 不改                    | `git diff --stat origin/alpha...HEAD` 里没有 `packages/workbench/` 和 `plugins/` 下的文件                                                                                                                                                                                                                                                                                                                                                                |
+
+Mac 客户端：`pnpm test:desktop` 跑了 `launch`、`settings`、`shortcuts`、`window-chrome` 四组，13 条全过。
