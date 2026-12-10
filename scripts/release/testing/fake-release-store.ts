@@ -46,6 +46,8 @@ export interface FakeReleaseStoreOptions {
 export class FakeReleaseStore implements ReleaseStore {
   /** 做过的动作，比如 `create-draft app-v0.1.0-beta`、`upload app-v0.1.0-beta app-entry.json`。 */
   readonly calls: string[] = [];
+  /** 打过的附注 tag，原样记下（测试核传给 GitHub 的时间、说明）。 */
+  readonly createdTags: AnnotatedTag[] = [];
   readonly github: FakeGitHubReleases;
   private readonly options: FakeReleaseStoreOptions;
 
@@ -134,6 +136,7 @@ export class FakeReleaseStore implements ReleaseStore {
   /** 跟 GitHub 一样：同名的 tag 已经有了就失败。打 tag 的时间记成 `at`。 */
   async createAnnotatedTag(tag: AnnotatedTag): Promise<void> {
     this.record(`create-tag ${tag.name}`);
+    this.createdTags.push(tag);
     execFileSync(
       'git',
       ['-C', this.tagRepository(), 'tag', '-a', tag.name, tag.targetCommit, '-m', tag.message],

@@ -49,7 +49,7 @@
 
 - [x] `docs/releasing.md` 加「撤回」一节：什么时候撤、能照着敲的 `gh workflow run withdraw.yml …`（撤回和撤回的撤回各一条）、软件那头会看到什么、失败了怎么重跑（Re-run failed jobs）、撤错了怎么办。
 - [x] 发布流水线 dry-run 的 index 不进 `openatelier-index`，不会顶掉在等的撤回重算。
-- [x] `docs/releasing.md` 的「撤回」一节附上演练清单：只有在真 GitHub 上撤回才能验的 8 项，首发以后照它勾。
+- [x] `docs/releasing.md` 的「撤回」一节附上演练清单：只有在真 GitHub 上撤回才能验的 10 项，首发以后照它勾。
 
 ## 设计
 

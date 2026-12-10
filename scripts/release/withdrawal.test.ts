@@ -49,12 +49,6 @@ function indexOf(store: FakeReleaseStore, repository: string) {
 describe('撤回', () => {
   test('先打附注 tag withdrawn/<tag>（说明是原因、指向 release 的目标提交），再给标题加「（已撤回）」', async () => {
     const { store, repository, target } = await released();
-    const createTag = store.createAnnotatedTag.bind(store);
-    const createdAt: string[] = [];
-    store.createAnnotatedTag = async (tag) => {
-      createdAt.push(tag.at);
-      await createTag(tag);
-    };
     await withdrawRelease({
       store,
       repository,
@@ -63,7 +57,7 @@ describe('撤回', () => {
       now: NOW,
     });
     // GitHub REST（Create a tag object）写的格式是 YYYY-MM-DDTHH:MM:SSZ：到秒，毫秒去掉
-    expect(createdAt).toEqual(['2026-12-12T09:00:00Z']);
+    expect(store.createdTags.map((tag) => tag.at)).toEqual(['2026-12-12T09:00:00Z']);
     expect(store.calls).toEqual([
       'create-tag withdrawn/app-v0.2.0-beta',
       'set-title app-v0.2.0-beta （已撤回）OpenAtelier Beta 0.2.0-beta',

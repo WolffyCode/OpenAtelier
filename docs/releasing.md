@@ -157,7 +157,7 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 
 #### 撤回演练清单
 
-首发以后演练撤回时照这一份逐项勾（这些在本机的测试里验不到）：
+首发以后演练撤回时照这一份逐项勾（这些在本机的测试里验不到，0228 审核员列的）：
 
 - [ ] 用工作流自带的令牌依次调 `POST git/tags`、`POST git/refs`，在开了「不可改 release」的仓库里建 `withdrawn/app-v…` 不被拦（仓库要是设了 tag 规则集也要看）；打 tag 的时间（到秒）被接受。
 - [ ] 对已发布、不可改的预发布用 `gh release edit --title` 改得了标题，附件不动。
@@ -166,6 +166,8 @@ gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
 - [ ] 补发能用工作流自带的令牌触发 `publish-beta`，plan 判「什么都不做」或「只补总清单」以后结束。
 - [ ] 从 `beta` 以外的分支手动触发：三个 job 都不跑；`publish` 环境的分支限制也挡得住重算。
 - [ ] 撤回的运行跟发布的运行撞在并发组 `openatelier-index` 里时，顶掉和排队的实际表现；被顶掉的点「Re-run failed jobs」补得上。
+- [ ] 「Re-run failed jobs」对被并发组顶掉、状态是 cancelled 的 job 也会重跑。
+- [ ] 发布流水线 index 的组名：真发布时进 `openatelier-index`，dry-run 时进 `openatelier-index-dry-run-<run_id>`。
 - [ ] 软件那头（0225 的检查器、0227 的浮岛）：装着被撤版本的人看到「这个版本已撤回：<原因>」，带「回到上一个版本」；已经下好的那一版被删掉，提示被撤回了。
 
 ## 钥匙
