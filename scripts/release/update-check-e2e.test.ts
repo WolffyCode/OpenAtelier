@@ -182,7 +182,7 @@ describe.runIf(hasRcodesign)('查到、下载、核过、待装（要缓存里�
     const context = {
       indexPublicKey: keys.config.indexPublicKey,
       certificateSha1: keys.config.certificateSha1,
-      hasTestHooks: true,
+      baseUrl: fake.baseUrl,
       appBundle,
       appName: APP_NAME,
       bundleId: BUNDLE_ID,
@@ -191,7 +191,6 @@ describe.runIf(hasRcodesign)('查到、下载、核过、待装（要缓存里�
       env: {
         OPENATELIER_APP_VERSION: CURRENT,
         OPENATELIER_UPDATE_CONTEXT: JSON.stringify(context),
-        OPENATELIER_UPDATE_BASE_URL: fake.baseUrl,
       },
     });
     client = await connectProtocolClient(host.url);

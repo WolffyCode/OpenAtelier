@@ -62,13 +62,17 @@ export interface LocalHostOptions {
   readonly log?: ((message: string) => void) | undefined;
 }
 
-function appUpdateVariablesOf(appUpdate: HostAppUpdate | undefined): Record<string, string> {
-  if (appUpdate === undefined) {
-    return {};
-  }
+/**
+ * 交给 host 的两个更新变量，每次都由这里显式写：没给的写成 undefined（子进程就没有这个变量），免得从登录 shell
+ * 继承来的同名变量被 host 当真（比如主进程判了直连，shell 里却有一个旧的代理）。
+ */
+function appUpdateVariablesOf(
+  appUpdate: HostAppUpdate | undefined,
+): Record<string, string | undefined> {
   return {
-    [UPDATE_CONTEXT_VARIABLE]: JSON.stringify(appUpdate.context),
-    ...(appUpdate.proxy === undefined ? {} : { [UPDATE_PROXY_VARIABLE]: appUpdate.proxy }),
+    [UPDATE_CONTEXT_VARIABLE]:
+      appUpdate === undefined ? undefined : JSON.stringify(appUpdate.context),
+    [UPDATE_PROXY_VARIABLE]: appUpdate?.proxy,
   };
 }
 

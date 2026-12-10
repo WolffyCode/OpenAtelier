@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { AppUpdateSettings, DisabledAppUpdate } from '@openatelier/host-core';
-import { appUpdateContextSchema, RELEASE_SITE_URL } from '@openatelier/protocol';
+import { appUpdateContextSchema } from '@openatelier/protocol';
 
 /** host 从环境变量里读的全部东西。 */
 export interface HostEnvironment {
@@ -28,8 +28,8 @@ export interface HostEnvironment {
    */
   readonly appVersion: string;
   /**
-   * 软件更新怎么查（需求 0225）：`OPENATELIER_UPDATE_CONTEXT`（主进程交来的一行 JSON）、`OPENATELIER_UPDATE_PROXY`、
-   * 测试包才认的 `OPENATELIER_UPDATE_BASE_URL`。没给上下文（开发版、测试 host）就不查。
+   * 软件更新怎么查（需求 0225）：`OPENATELIER_UPDATE_CONTEXT`（主进程交来的一行 JSON，去哪查也写在里面）和
+   * `OPENATELIER_UPDATE_PROXY`，都由启动器每次显式写。host 不读任何测试变量。没给上下文（开发版、测试 host）就不查。
    */
   readonly appUpdate: AppUpdateSettings | DisabledAppUpdate;
 }
@@ -48,7 +48,6 @@ const APP_VERSION_VARIABLE = 'OPENATELIER_APP_VERSION';
 export const UPDATE_CONTEXT_VARIABLE = 'OPENATELIER_UPDATE_CONTEXT';
 /** 查更新、下载走的代理（`http://主机:端口`）；启动器按这个名字放。 */
 export const UPDATE_PROXY_VARIABLE = 'OPENATELIER_UPDATE_PROXY';
-const UPDATE_BASE_URL_VARIABLE = 'OPENATELIER_UPDATE_BASE_URL';
 const SAFE_MODE_ON = '1';
 const USED_VARIABLES: ReadonlySet<string> = new Set([
   HOME_VARIABLE,
@@ -96,11 +95,7 @@ function appUpdateOf(
   if (!context.success) {
     return { disabledReason: `主进程交来的更新上下文不对，这次不查更新：${context.error.message}` };
   }
-  const testBaseUrl = nonEmpty(environment[UPDATE_BASE_URL_VARIABLE]);
   return {
-    // 只有测试包认测试用的地址：正式包里有人设了这个变量也不改去哪查
-    baseUrl:
-      context.data.hasTestHooks && testBaseUrl !== undefined ? testBaseUrl : RELEASE_SITE_URL,
     proxy: nonEmpty(environment[UPDATE_PROXY_VARIABLE]),
     context: context.data,
   };

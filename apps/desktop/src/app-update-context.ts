@@ -13,6 +13,8 @@ export function appUpdateContextOf(input: {
   /** 运行中的 `.app`。 */
   readonly appBundle: string;
   readonly previous: PreviousRelease | undefined;
+  /** 去哪查：正式包是 `RELEASE_SITE_URL`，测试包可以由测试开关换掉。 */
+  readonly baseUrl: string;
 }): AppUpdateContext | undefined {
   const { appInfo } = input;
   if (appInfo.releaseKeys === null) {
@@ -21,7 +23,7 @@ export function appUpdateContextOf(input: {
   return {
     indexPublicKey: appInfo.releaseKeys.indexPublicKey,
     certificateSha1: appInfo.releaseKeys.certificateSha1,
-    hasTestHooks: appInfo.hasTestHooks,
+    baseUrl: input.baseUrl,
     appBundle: input.appBundle,
     appName: appInfo.identity.appName,
     bundleId: appInfo.identity.bundleId,

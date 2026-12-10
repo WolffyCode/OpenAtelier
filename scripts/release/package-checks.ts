@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { packagedHostScriptIn, resourcesOf } from '@openatelier/desktop/packaged-layout';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
 import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
 import { helperAppsOf, plistValueOf } from './sign-app.ts';
@@ -149,6 +150,19 @@ export function testHookCheckOf(appAsar: Buffer, hasTestHooks: boolean): Package
   };
 }
 
+/**
+ * host 不读任何测试开关：测试用的更新地址也由主进程写进交给它的更新上下文（需求 0225）。所以不管正式包还是测试包，
+ * host.js 里都不该有这几个变量名；有了就是谁又让 host 从环境里读测试变量了。
+ */
+export function hostTestHookCheckOf(hostScript: Buffer): PackageCheck {
+  const present = Object.values(TEST_HOOK_VARIABLES).filter((name) => hostScript.includes(name));
+  return {
+    item: 'host 里没有测试开关',
+    isPassed: present.length === 0,
+    detail: present.join('、'),
+  };
+}
+
 /** 核打好、签好的应用包。 */
 export async function checkPackagedApp(
   appPath: string,
@@ -162,6 +176,7 @@ export async function checkPackagedApp(
       readFileSync(join(appPath, 'Contents', 'Resources', 'app.asar')),
       expected.hasTestHooks,
     ),
+    hostTestHookCheckOf(readFileSync(packagedHostScriptIn(resourcesOf(appPath)))),
   ];
 }
 

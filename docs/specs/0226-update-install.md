@@ -26,7 +26,7 @@
 - [x] 主进程不信页面给的路径：版本号格式对了，才按它去找 `staging/<版本>/<应用名>.app`；没有就不装。顺序是先看位置、再问 host、最后核包：位置不对就不用白等 host。preload 的几个通道只认应用自己的页面发来的。
 - [x] 装之前经 host.sock 再问一次（`confirmAppInstall`）：撤回了、有更新的就不装，把回答交给页面；拿不到（断网、host 不回）按上次核过的装，记一条。
 - [x] 装之前再核一遍包（`verifyAppPackage`，含按运行中应用的身份核），不过就不装，给出原因。
-- [x] 运行中的应用认不出能认新包的身份（没签名的；ad-hoc 签的只认自己这一版的 cdhash）就不装，不跳过身份核对。
+- [x] 新包要满足的身份由 `app.json` 的包名和 `releaseKeys.certificateSha1` 拼（跟签名、检查器同一个 `appRequirementOf`，不读运行中应用自己的签名）；`releaseKeys` 是 null（ad-hoc 签的包、开发版）就认不出身份，不装，不跳过身份核对。
 
 ### 装
 
@@ -110,7 +110,6 @@
 
 ## 以后再做
 
-- 运行中应用认的身份现在取它自己签名里的那条（正式签名的包写进去的就是 `appRequirementOf(包名, 证书指纹)`）。0225 本体给 `app.json` 加上 `releaseKeys.certificateSha1` 以后，`main.ts` 的 `runningApp()` 改成用它拼，`releaseKeys` 是 null 的不装；只改这一处来源。
 - `pnpm check:shell` 只按行粗看、不真的解析 shell：引号里的「空格 + #」会被当成注释漏查，单引号里 awk 的 `$NF` 这类写法会误报。仓库里现在只有换包脚本一个 `.sh`，两种写法都没有；真解析要引入 shell 解析器，先在规则说明里写明局限，等脚本多了再换。
 
 ## 验收记录

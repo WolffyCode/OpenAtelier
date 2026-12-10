@@ -25,14 +25,22 @@ const BETA_INFO: AppBuildInfo = {
 };
 
 const APP_BUNDLE = 'Applications/OpenAtelier Beta.app';
+const BASE_URL = 'https://github.com';
 
 describe('交给 host 的更新上下文（需求 0225）', () => {
   test('钥匙、身份都取自这个包的 app.json，带上「上一个版本」', () => {
     const previous = { version: '0.0.9-beta', canvasFormat: 3 };
-    expect(appUpdateContextOf({ appInfo: BETA_INFO, appBundle: APP_BUNDLE, previous })).toEqual({
+    expect(
+      appUpdateContextOf({
+        appInfo: BETA_INFO,
+        appBundle: APP_BUNDLE,
+        previous,
+        baseUrl: BASE_URL,
+      }),
+    ).toEqual({
       indexPublicKey: RELEASE_KEYS.indexPublicKey,
       certificateSha1: RELEASE_KEYS.certificateSha1,
-      hasTestHooks: false,
+      baseUrl: BASE_URL,
       appBundle: APP_BUNDLE,
       appName: 'OpenAtelier Beta',
       bundleId: 'com.wolffycode.openatelier.beta',
@@ -42,9 +50,14 @@ describe('交给 host 的更新上下文（需求 0225）', () => {
 
   test('app.json 没有发版钥匙（ad-hoc 签的包）：不给上下文，host 不查', () => {
     const appInfo = { ...BETA_INFO, releaseKeys: null };
-    expect(appUpdateContextOf({ appInfo, appBundle: APP_BUNDLE, previous: undefined })).toBe(
-      undefined,
-    );
+    expect(
+      appUpdateContextOf({
+        appInfo,
+        appBundle: APP_BUNDLE,
+        previous: undefined,
+        baseUrl: BASE_URL,
+      }),
+    ).toBe(undefined);
   });
 });
 

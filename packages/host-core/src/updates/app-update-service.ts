@@ -53,8 +53,6 @@ export interface DisabledAppUpdate {
 
 /** 去哪查、经哪个代理、运行中的应用是谁（Mac 客户端的主进程交给 host 的上下文）。 */
 export interface AppUpdateSettings {
-  /** `https://github.com`；测试包换成本机的假服务。 */
-  readonly baseUrl: string;
   /** `http://host:port`；没有就直连。 */
   readonly proxy: string | undefined;
   readonly context: AppUpdateContext;
@@ -344,7 +342,7 @@ export class AppUpdateService implements AppInstallChecker {
   #fetchIndex(settings: AppUpdateSettings, signal?: AbortSignal): Promise<LatestIndex> {
     return fetchLatestIndex(
       {
-        baseUrl: settings.baseUrl,
+        baseUrl: settings.context.baseUrl,
         repository: RELEASE_REPOSITORY,
         publicKey: settings.context.indexPublicKey,
         home: this.#options.home,
@@ -540,7 +538,7 @@ export class AppUpdateService implements AppInstallChecker {
     const zip = join(downloads, file.name);
     try {
       const isIntact = await this.#fetchVerified({
-        url: `${settings.baseUrl}/${RELEASE_REPOSITORY}/releases/download/${entry.tag}/${file.name}`,
+        url: `${settings.context.baseUrl}/${RELEASE_REPOSITORY}/releases/download/${entry.tag}/${file.name}`,
         file,
         zip,
         signal: controller.signal,

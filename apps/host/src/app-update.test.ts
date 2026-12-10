@@ -176,7 +176,7 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     const context = {
       indexPublicKey: indexKey.publicKey,
       certificateSha1: CERTIFICATE_SHA1,
-      hasTestHooks: true,
+      baseUrl: fake.baseUrl,
       appBundle,
       appName: APP_NAME,
       bundleId: BUNDLE_ID,
@@ -185,7 +185,6 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
       env: {
         OPENATELIER_APP_VERSION: CURRENT,
         OPENATELIER_UPDATE_CONTEXT: JSON.stringify(context),
-        OPENATELIER_UPDATE_BASE_URL: fake.baseUrl,
       },
     });
     ({ client } = await openClient(host));

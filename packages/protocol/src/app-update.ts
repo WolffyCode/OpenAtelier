@@ -70,8 +70,11 @@ export const appUpdateContextSchema = z.object({
   certificateSha1: z
     .string()
     .regex(CERTIFICATE_SHA1_PATTERN, '证书指纹不是 40 位十六进制，拼不出新包要满足的身份'),
-  /** 测试包才认测试用的更新地址。 */
-  hasTestHooks: z.boolean(),
+  /**
+   * 去哪查：正式包永远是 `https://github.com`（`RELEASE_SITE_URL`）；测试包换成本机的假 GitHub。换地址的测试开关在
+   * 主进程里，正式构建时整个裁掉（apps/desktop/src/test-hooks.ts），host 不读任何测试变量。
+   */
+  baseUrl: z.url({ protocol: /^https?$/ }),
   /** 运行中的 `.app`：核新包的身份、看能不能就地换包。 */
   appBundle: z.string(),
   appName: z.string(),

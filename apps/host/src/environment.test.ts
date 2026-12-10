@@ -9,7 +9,7 @@ function isSafeModeOf(value: string | undefined): boolean {
 const UPDATE_CONTEXT = {
   indexPublicKey: 'cHVibGljLWtleQ==',
   certificateSha1: '00112233445566778899AABBCCDDEEFF00112233',
-  hasTestHooks: false,
+  baseUrl: 'https://github.com',
   appBundle: '/Applications/OpenAtelier Beta.app',
   appName: 'OpenAtelier Beta',
   bundleId: 'com.wolffycode.openatelier.beta',
@@ -20,31 +20,26 @@ function appUpdateOf(variables: Readonly<Record<string, string>>) {
 }
 
 describe('软件更新的上下文（需求 0225）', () => {
-  test('主进程交来的上下文和代理照用，去 GitHub 查', () => {
+  test('主进程交来的上下文和代理照用，去哪查照上下文里写的', () => {
     expect(
       appUpdateOf({
         OPENATELIER_UPDATE_CONTEXT: JSON.stringify(UPDATE_CONTEXT),
         OPENATELIER_UPDATE_PROXY: 'http://127.0.0.1:7897',
       }),
-    ).toEqual({
-      baseUrl: 'https://github.com',
-      proxy: 'http://127.0.0.1:7897',
-      context: UPDATE_CONTEXT,
-    });
+    ).toEqual({ proxy: 'http://127.0.0.1:7897', context: UPDATE_CONTEXT });
   });
 
-  test('测试用的地址只有测试包认', () => {
-    const baseUrl = 'http://127.0.0.1:4000';
-    const formal = appUpdateOf({
+  test('host 不读测试变量：环境里有 OPENATELIER_UPDATE_BASE_URL 也照上下文去查；地址不是 http(s) 的上下文不认', () => {
+    const settings = appUpdateOf({
       OPENATELIER_UPDATE_CONTEXT: JSON.stringify(UPDATE_CONTEXT),
-      OPENATELIER_UPDATE_BASE_URL: baseUrl,
+      OPENATELIER_UPDATE_BASE_URL: 'http://127.0.0.1:4000',
     });
-    expect(formal).toMatchObject({ baseUrl: 'https://github.com' });
-    const testPackage = appUpdateOf({
-      OPENATELIER_UPDATE_CONTEXT: JSON.stringify({ ...UPDATE_CONTEXT, hasTestHooks: true }),
-      OPENATELIER_UPDATE_BASE_URL: baseUrl,
-    });
-    expect(testPackage).toMatchObject({ baseUrl });
+    expect(settings).toMatchObject({ context: { baseUrl: 'https://github.com' } });
+    expect(
+      appUpdateOf({
+        OPENATELIER_UPDATE_CONTEXT: JSON.stringify({ ...UPDATE_CONTEXT, baseUrl: 'file:///tmp/x' }),
+      }),
+    ).toMatchObject({ disabledReason: expect.stringContaining('主进程交来的更新上下文不对') });
   });
 
   test('证书指纹缺了或不对，拼不出新包要满足的身份：不查也不装，原因写明', () => {
@@ -62,7 +57,7 @@ describe('软件更新的上下文（需求 0225）', () => {
   });
 
   test('上下文不是 JSON、少了字段：不查，原因写明', () => {
-    for (const text of ['not json', JSON.stringify({ hasTestHooks: false })]) {
+    for (const text of ['not json', JSON.stringify({ baseUrl: 'https://github.com' })]) {
       expect(appUpdateOf({ OPENATELIER_UPDATE_CONTEXT: text })).toMatchObject({
         disabledReason: expect.stringContaining('主进程交来的更新上下文不对'),
       });

@@ -94,7 +94,7 @@ describe('appUpdate 话题（需求 0225，0227 的界面照它写）', () => {
     const context = {
       indexPublicKey: 'cHVibGljLWtleQ==',
       certificateSha1: '00112233445566778899aabbccddeeff00112233',
-      hasTestHooks: false,
+      baseUrl: 'https://github.com',
       appBundle: 'Applications/OpenAtelier Beta.app',
       appName: 'OpenAtelier Beta',
       bundleId: 'com.wolffycode.openatelier.beta',

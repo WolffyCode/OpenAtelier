@@ -1,7 +1,7 @@
 /**
  * 冒充 GitHub Release 的假服务（需求 0225）：一份内存里的 release 模型，加两个本机端口照 GitHub 的下载路径读它。
  * 软件更新、插件、发布流水线的测试共用：
- * - 检查器、下载器经 `OPENATELIER_UPDATE_BASE_URL` 把 `https://github.com` 换成 {@link FakeGitHubReleases.baseUrl}，
+ * - 检查器、下载器照更新上下文里的 `baseUrl` 去查，测试把它换成 {@link FakeGitHubReleases.baseUrl}（测试包里是主进程的测试开关换的），
  *   走的跟真的一样：`latest/download/` 302 到具体 tag 的绝对地址，`releases/download/` 再 302 到**另一个源**上的附件
  *   存储（地址不透明、带查询串，跟真 GitHub 的 release-assets 域名一样），附件支持 `Range`。客户端只能用
  *   `new URL(location, 请求地址)` 跟着走，不能从跳转地址里推文件名；
