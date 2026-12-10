@@ -204,7 +204,8 @@ async function connectPage(world: World): Promise<Page> {
         .find((each) => each.url().startsWith(PAGE_URL_PREFIX)),
     STARTUP_TIMEOUT_MS,
   );
-  await page.waitForFunction(() => document.body.dataset.ready === 'true', undefined, {
+  // 写成字符串：这个脚本跑在 Node 里，类型检查不带 DOM
+  await page.waitForFunction("document.body.dataset.ready === 'true'", undefined, {
     timeout: STARTUP_TIMEOUT_MS,
   });
   return page;
@@ -246,7 +247,7 @@ function isAppRunning(world: World): boolean {
 
 /** 页面经 preload 调装更新：装不了回原因；装得了应用就退出，调用跟着断开。 */
 function requestInstall(page: Page, version: string): Promise<unknown> {
-  return page.evaluate(async (wanted) => globalThis.openatelierAppUpdate?.install(wanted), version);
+  return page.evaluate(`globalThis.openatelierAppUpdate.install(${JSON.stringify(version)})`);
 }
 
 async function rejectsOtherIdentity(world: World, otherKeys: Keys, newApp: string): Promise<void> {

@@ -35,7 +35,7 @@ pnpm package:app
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
 4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS。用不到的两样不进安装包：Claude SDK 按平台自带的 claude 原生程序（三百多兆）在仓库根的 `pnpm-workspace.yaml` 里用 `ignoredOptionalDependencies` 从源头不装，开发版也没有——claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径；node-pty 里别的平台的预编译文件（它运行时只加载本平台那一份）在拷进应用包时按 `scripts/release/engine-modules.ts` 里声明的排除规则不拷；
 5. 签名（见下）；
-6. 打包检查：`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
+6. 打包检查：主进程里的测试开关正式包没有、测试包有（`apps/desktop/src/test-hooks.ts`，正式构建打主进程时整个换成空的）；`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + signing.json 里那张证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
 7. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
 8. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出，确认这个包里起的进程（host、引擎）都停了；没过就删掉 zip；
 9. 打印版本、zip 的大小和 sha256。
@@ -44,7 +44,7 @@ pnpm package:app
 
 | 选项                                      | 做什么                                                                                         |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `--test`                                  | 测试包：`app.json` 里 `hasTestHooks` 是 true，认测试用的环境变量                               |
+| `--test`                                  | 测试包：`app.json` 里 `hasTestHooks` 是 true，认测试用的环境变量；主进程带着软件更新的测试开关 |
 | `--version <完整版本号>`                  | 指定版本号（测试包用），通道和应用身份跟着它走                                                 |
 | `--empty-shell`                           | 空壳版：一个插件都不编进去，只验「0 个插件也能起来」                                           |
 | `--p12 <文件> --p12-password-file <文件>` | 用这张证书正式签名（只用于本机现生成的测试证书，配 `--signing-config`；正式的私钥只在 GitHub） |
@@ -55,6 +55,17 @@ pnpm package:app
 **签名**：发布流水线从环境变量 `OA_MAC_SIGNING_P12`（p12 的 base64）和 `OA_MAC_SIGNING_P12_PASSWORD` 拿证书，本机用 `--p12` 和 `--p12-password-file`（两个一起给）；p12 只在签名那一刻写进权限 600 的临时文件，签完就删。都没给时，只有本机的 alpha 包 ad-hoc 签并警告：ad-hoc 的身份绑在这一版上，这个包更新不了、授权每次重来，只能自己试用；beta、release 的包没给证书直接失败。签名工具是 rcodesign（版本钉死），第一次用时下载到本机缓存、核过 sha256 才用；下载走 `curl`，要代理时设 `HTTPS_PROXY`。
 
 **大小**：不去掉这两样时 zip 约 368 MB，去掉以后见 0224 的验收记录。
+
+换包脚本 `apps/desktop/update/swap.sh` 放在应用包的 `Resources/update/` 下：装更新时主进程把它拷到包外独立拉起（需求 0226）。
+
+## 装更新到一半断了
+
+装更新时，换包脚本先把当前的包挪成「上一个版本」（`~/.openatelier-beta/app-updates/previous/app-<版本>`，目录名不带 `.app`），再把新包放进「应用程序」。两次挪包都是同一个卷里的改名，一瞬间做完；万一正好断在两步中间（关机、断电），「应用程序」里就没有 OpenAtelier Beta 了。这时：
+
+1. 到 `~/.openatelier-beta/app-updates/previous/` 里，把 `app-<版本>` 改名成 `OpenAtelier Beta.app`，拖回「应用程序」；
+2. 或者到 GitHub 的 release 页面重新下载一个版本装上。
+
+新版换上以后、报告起好之前断掉的，下次打开的就是新版：起得来就照常用（主进程自己判「装上了」）；起不来没有人替它退回，也照上面的办法换回去。
 
 ## 钥匙
 
