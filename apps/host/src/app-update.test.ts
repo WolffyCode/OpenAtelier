@@ -24,6 +24,7 @@ import {
   startHostProcess,
 } from '@openatelier/testkit/node';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { confirmAppInstall } from './launcher.ts';
 import { call, nextId, openClient } from './testing/protocol-session.ts';
 
 // 起真实进程、起 codesign 和 ditto，机器忙时慢
@@ -38,6 +39,9 @@ const CERTIFICATE_SHA1 = '00112233445566778899AABBCCDDEEFF00112233';
 const PUBLISHED_AT = '2026-12-10T00:00:00.000Z';
 const INDEX_FILE = 'index.json';
 const SIGNATURE_FILE = 'index.json.sig';
+/** 下载发到这里就断开，测接着下。 */
+const CUT_BYTES = 1000;
+const NETWORK_PROBLEM = '网络不通，稍后再试';
 
 type StateFrame = Extract<HostFrame, { t: 'sub.open' } | { t: 'sub.event' }>;
 
@@ -219,15 +223,24 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
   });
 
   test(
-    '下好的包不是那张证书签的：拒绝，原因写明，不放进待装',
+    '下载断了：失败、带着那一版能重试，重试带 Range 接着下；下好的包不是那张证书签的：拒绝，原因写明，不放进待装',
     async () => {
+      fake.interruptNextDownload(CUT_BYTES);
       expect(await invoke('download', {})).toMatchObject({ ok: true });
-      const state = await stateWhere((candidate) => candidate.phase === 'failed');
+      const cut = await stateWhere((candidate) => candidate.phase === 'failed');
+      expect(cut).toMatchObject({ release: { version: NEXT }, problem: NETWORK_PROBLEM });
+      await invoke('retry', {});
+      const state = await stateWhere(
+        (candidate) => candidate.phase === 'failed' && candidate.problem !== NETWORK_PROBLEM,
+      );
       expect(state).toMatchObject({
         release: { version: NEXT },
         problem: '安装包签名校验失败：不是同一个身份签的',
       });
-      expect(fake.downloads.map((download) => download.tag)).toContain(`app-v${NEXT}`);
+      const ranges = fake.downloads
+        .filter((download) => download.tag === `app-v${NEXT}`)
+        .map((download) => download.range);
+      expect(ranges).toEqual([undefined, `bytes=${String(CUT_BYTES)}-`]);
     },
     HOST_START_TIMEOUT_MS,
   );
@@ -269,12 +282,30 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     await stateWhere((candidate) => candidate.phase === 'upToDate');
   });
 
-  test('latest 退回到旧的那份清单（比见过的序号小）：整份不用，原因写明', async () => {
-    // 删掉最新的 index-4，GitHub 的 latest 回落到 index-3：签名照样核得过，只能靠序号认出它是旧的
-    fake.deleteRelease('index-4');
+  test('主进程装之前经 host.sock 再问一次：能装；装之前刚被撤回了就不装，原因带回去', async () => {
+    expect(await confirmAppInstall(host.home, NEWER)).toEqual({ verdict: 'install' });
+    publishIndex(
+      fake,
+      {
+        sequence: 5,
+        beta: null,
+        withdrawn: [{ version: NEWER, reason: '启动就闪退', at: PUBLISHED_AT }],
+      },
+      indexKey.privateKeyPem,
+    );
+    expect(await confirmAppInstall(host.home, NEWER)).toEqual({
+      verdict: 'withdrawn',
+      reason: '启动就闪退',
+    });
+  });
+
+  test('latest 退回到旧的那份清单（比见过的序号小）：整份不用，原因写明；装之前再问也只回「拿不到」', async () => {
+    // 删掉最新的 index-5，GitHub 的 latest 回落到 index-4：签名照样核得过，只能靠序号认出它是旧的
+    fake.deleteRelease('index-5');
     await invoke('dismiss', {});
     await invoke('check', { isManual: true });
     const state = await stateWhere((candidate) => candidate.phase === 'failed');
     expect(state.problem).toContain('比上次的旧');
+    expect(await confirmAppInstall(host.home, NEWER)).toMatchObject({ verdict: 'unreachable' });
   });
 });
