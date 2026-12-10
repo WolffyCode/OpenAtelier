@@ -10,13 +10,21 @@ import {
 } from '@openatelier/web/desktop-bridge';
 import { HOST_ENTRY, type HostAppUpdate, LocalHost } from '@openatelier/host/launcher';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
-import { RELEASE_SITE_URL } from '@openatelier/protocol';
-import { app, BrowserWindow, ipcMain, net, protocol, session } from 'electron';
+import { RELEASE_SITE_URL, RELEASES_PAGE_URL } from '@openatelier/protocol';
+import type { Locale } from '@openatelier/sdk';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  appMenuTemplate,
+  menuLocaleOf,
+  SWAP_BACK_CONFIRM,
+  swapBackDialogOf,
+  swapBackRefusedDialogOf,
+} from './app-menu.ts';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
 import {
   launchRelay,
@@ -49,6 +57,9 @@ const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 const APP_UPDATE_INSTALL_CHANNEL = 'openatelier:app-update-install';
 const APP_UPDATE_SWAP_BACK_CHANNEL = 'openatelier:app-update-swap-back';
 const WORKBENCH_READY_CHANNEL = 'openatelier:workbench-ready';
+const APP_UPDATE_REVEAL_CHANNEL = 'openatelier:app-update-reveal-app';
+const APP_UPDATE_RELEASES_CHANNEL = 'openatelier:app-update-open-releases';
+const APP_UPDATE_OPEN_PANEL_CHANNEL = 'openatelier:app-update-open-panel';
 // 没打包的开发版用自己的名字和 host 数据目录，不跟打包出来的混；打包的按 app.json 里的身份（需求 0182）
 const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-dev' } as const;
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
@@ -445,6 +456,70 @@ function serveAppUpdate(): void {
       prepareSwapBack(running, await readPreviousRelease(running.hostHome, logUpdate)),
     );
   });
+  // 在访达里显示哪个包、打开哪个地址都由主进程自己定，页面传不进来（需求 0227）
+  ipcMain.on(APP_UPDATE_REVEAL_CHANNEL, (event) => {
+    if (isFromAppPage(event)) {
+      shell.showItemInFolder(appBundleOf(process.resourcesPath));
+    }
+  });
+  ipcMain.on(APP_UPDATE_RELEASES_CHANNEL, (event) => {
+    if (isFromAppPage(event)) {
+      shell
+        .openExternal(RELEASES_PAGE_URL)
+        .catch((error: unknown) => console.error('[更新] 没能打开 release 页面', error));
+    }
+  });
+}
+
+/**
+ * 应用菜单的「回到上一个版本…」（需求 0227）：主进程自己弹系统对话框确认，确认了直接换回，不经过页面（新版页面坏了也用得上）。
+ * 没有上一个版本也走同一条路，由 prepareSwapBack 给原因；回不去照原话弹一个提示。
+ */
+async function swapBackFromMenu(locale: Locale): Promise<void> {
+  const previous = await readPreviousRelease(hostHome(), logUpdate);
+  if (previous !== undefined) {
+    const { response } = await dialog.showMessageBox(
+      swapBackDialogOf({
+        locale,
+        previous,
+        current: appInfo.version,
+        isCanvasCleared: previous.canvasFormat !== appInfo.dataFormats.canvas,
+      }),
+    );
+    if (response !== SWAP_BACK_CONFIRM) {
+      return;
+    }
+  }
+  const refusal = await decideAndQuit((running) => prepareSwapBack(running, previous));
+  if (refusal !== undefined) {
+    await dialog.showMessageBox(swapBackRefusedDialogOf(locale, refusal.reason));
+  }
+}
+
+/**
+ * 应用菜单（需求 0227，模板见 app-menu.ts）：「检查更新…」通知页面打开更新面板，逻辑在页面里；「回到上一个版本…」
+ * 启动时没有上一个版本就是灰的（有了上一个只会是换过包，换包要重启，菜单跟着重建）。
+ */
+async function installAppMenu(): Promise<void> {
+  const locale = menuLocaleOf(app.getPreferredSystemLanguages());
+  const previous = await readPreviousRelease(hostHome(), logUpdate);
+  const template = appMenuTemplate({
+    locale,
+    hasPrevious: previous !== undefined,
+    actions: {
+      checkForUpdates: () => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send(APP_UPDATE_OPEN_PANEL_CHANNEL);
+        }
+      },
+      swapBack: () => {
+        swapBackFromMenu(locale).catch((error: unknown) =>
+          console.error('[更新] 回到上一个版本出错了', error),
+        );
+      },
+    },
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 /** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等工作台起来再报起好。 */
@@ -494,6 +569,7 @@ async function openMainWindow(): Promise<void> {
   serveLocalHost();
   serveAppUpdate();
   settleAppUpdate();
+  installAppMenu().catch((error: unknown) => console.error('[更新] 应用菜单没建好', error));
   receiveShortcutOverrides();
   const windowBackground = createWindowBackgroundStore(app.getPath('userData'));
   receiveWindowBackground(windowBackground);

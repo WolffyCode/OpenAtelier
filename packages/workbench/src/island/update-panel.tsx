@@ -4,7 +4,7 @@ import { formatMessage } from '@openatelier/sdk';
 import { Button, useLocale, useText, type ButtonVariant, type PlaceMenu } from '@openatelier/ui';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { AppUpdateActions, AppUpdateEntry } from '../app-update/app-update-context.ts';
-import { messages } from '../messages.ts';
+import { confirmationLines, updateMessages, type UpdateText } from '../app-update/update-text.ts';
 import { useDismiss } from '../overlay/use-dismiss.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import type { IslandEdge } from './island-geometry.ts';
@@ -20,7 +20,6 @@ const BYTES_PER_MEGABYTE = 1_000_000;
 const PERCENT = 100;
 const NOTICE_SEPARATOR = '；';
 
-type Text = ReturnType<typeof messages.pick>;
 type Phase = AppUpdateState['phase'];
 
 /** 确认卡要换到的那一版：装下好的新版，或者回到上一个版本；`canvasFormat` 定画布会不会清空。 */
@@ -57,7 +56,7 @@ interface RowContent {
 interface RowContext {
   readonly state: AppUpdateState;
   readonly entry: AppUpdateEntry;
-  readonly text: Text;
+  readonly text: UpdateText;
   readonly call: (label: string, action: () => Promise<unknown>) => void;
   readonly onConfirm: (confirmation: Confirmation) => void;
 }
@@ -191,7 +190,7 @@ function failedRow(context: RowContext): RowContent {
 function blockedActionsOf(
   blockedBy: AppUpdateState['blockedBy'],
   actions: AppUpdateActions | undefined,
-  text: Text,
+  text: UpdateText,
 ): readonly RowAction[] {
   if (actions === undefined) {
     return [];
@@ -241,7 +240,10 @@ const STATUS_ROWS: Record<Phase, (context: RowContext) => RowContent | null> = {
 };
 
 /** 上次换包的结果：装上了写「已更新到」；没成（中止、退回、退回也没成）照换包脚本写的原话，不自己拼。 */
-function resultTextOf(lastResult: AppInstallResult | undefined, text: Text): string | undefined {
+function resultTextOf(
+  lastResult: AppInstallResult | undefined,
+  text: UpdateText,
+): string | undefined {
   if (lastResult === undefined) {
     return undefined;
   }
@@ -406,7 +408,7 @@ function UpdateHeader(props: { readonly context: RowContext }): ReactNode {
 
 /** 新版本的更新内容：只列「现在用的」之后的那几条，默认收着。 */
 function ChangesList(props: { readonly state: AppUpdateState }): ReactNode {
-  const text = useText(messages);
+  const text = useText(updateMessages);
   const [isOpen, setIsOpen] = useState(false);
   const { release } = props.state;
   if (release === undefined) {
@@ -440,22 +442,6 @@ function ChangesList(props: { readonly state: AppUpdateState }): ReactNode {
   );
 }
 
-/** 确认卡（设计第 9.3 节）里的几句话：会重启、对话会被打断、画布会不会清空；装新版再加一句起不来会自动回去。 */
-function confirmationLines(text: Text, confirmation: Confirmation, current: string): string[] {
-  const isCanvasCleared = willClearCanvas(confirmation.canvasFormat);
-  const lines = [text.updateConfirmRestart, text.updateConfirmChats];
-  if (isCanvasCleared) {
-    lines.push(text.updateConfirmCanvasCleared);
-  }
-  if (confirmation.kind === 'install') {
-    lines.push(formatMessage(text.updateConfirmRollback, { version: current }));
-    if (isCanvasCleared) {
-      lines.push(text.updateConfirmRollbackCleared);
-    }
-  }
-  return lines;
-}
-
 /**
  * 确认以后交给 Mac 客户端的主进程去装（需求 0226）：装得了应用就退出，这次调用不再有回音；装不了回原因，照原话显示，
  * 能再点一次。浏览器页面里没有主进程，直接说只能在 Mac 客户端里装。
@@ -463,7 +449,7 @@ function confirmationLines(text: Text, confirmation: Confirmation, current: stri
 function useInstallRequest(
   actions: AppUpdateActions | undefined,
   confirmation: Confirmation,
-  text: Text,
+  text: UpdateText,
 ): { readonly progress: InstallProgress; readonly confirm: () => void } {
   const [progress, setProgress] = useState<InstallProgress>({ kind: 'idle' });
   const confirm = (): void => {
@@ -496,7 +482,7 @@ function ConfirmCard(props: {
   readonly onCancel: () => void;
 }): ReactNode {
   const { confirmation } = props;
-  const text = useText(messages);
+  const text = useText(updateMessages);
   const { progress, confirm } = useInstallRequest(props.entry.actions, confirmation, text);
   const isPreparing = progress.kind === 'preparing';
   const isInstall = confirmation.kind === 'install';
@@ -514,7 +500,11 @@ function ConfirmCard(props: {
     <div className={styles.confirm} data-update-confirm={confirmation.kind}>
       <div className={styles.confirmTitle}>{title}</div>
       <ul className={styles.confirmLines}>
-        {confirmationLines(text, confirmation, props.current).map((line) => (
+        {confirmationLines(text, {
+          kind: confirmation.kind,
+          isCanvasCleared: willClearCanvas(confirmation.canvasFormat),
+          current: props.current,
+        }).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
@@ -533,7 +523,7 @@ function UpdatePanelBody(props: {
   readonly state: AppUpdateState;
 }): ReactNode {
   const { entry, state } = props;
-  const text = useText(messages);
+  const text = useText(updateMessages);
   const { runtime } = useWorkbench();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const context: RowContext = {
@@ -569,7 +559,7 @@ function UpdatePanelBody(props: {
 /**
  * 「更新」面板（需求 0227，设计第 9.2、9.3 节）：从浮岛的更新按钮弹出。第一行当前版本、上次检查、「检查更新」；
  * 撤回提示和一次性的提示；更新那一行按状态；更新内容；回到上一个版本；点了「重启并安装」「回到…」在面板里展开确认卡。
- * Esc 或点别处收起；还没连上本机 host 时只写正在检查。
+ * Esc 或点别处收起；还没连上本机 host（没有状态）时只写这一句。
  */
 export function UpdatePanel(props: {
   readonly entry: AppUpdateEntry;
@@ -582,7 +572,7 @@ export function UpdatePanel(props: {
   readonly onExited: () => void;
 }): ReactNode {
   const { state } = props;
-  const text = useText(messages);
+  const text = useText(updateMessages);
   const panelRef = useRef<HTMLDivElement>(null);
   const position = usePlacedFromIsland(panelRef, props);
   useShrinkIntoIsland(panelRef, props);
@@ -598,7 +588,7 @@ export function UpdatePanel(props: {
       data-update-panel
     >
       {state === undefined ? (
-        <div className={styles.muted}>{text.updateChecking}</div>
+        <div className={styles.muted}>{text.updateNotConnected}</div>
       ) : (
         <UpdatePanelBody entry={props.entry} state={state} />
       )}

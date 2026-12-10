@@ -103,6 +103,9 @@ importers:
       '@openatelier/web':
         specifier: workspace:*
         version: link:../web
+      '@openatelier/workbench':
+        specifier: workspace:*
+        version: link:../../packages/workbench
     devDependencies:
       electron:
         specifier: 44.2.0

@@ -1,7 +1,7 @@
 import type { AppUpdateSignal } from '@openatelier/client-core';
 import { Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
-import { messages } from '../messages.ts';
+import { updateMessages } from '../app-update/update-text.ts';
 import { MOTION_EASING, prefersReducedMotion } from '../motion.ts';
 import styles from './island.module.css';
 import { useIslandPresence, type IslandPresence } from './use-island-presence.ts';
@@ -36,7 +36,7 @@ function UpdateButtonView(props: {
 }): ReactNode {
   const { buttonRef } = props;
   const { isClosing, onExited } = props.presence;
-  const text = useText(messages);
+  const text = useText(updateMessages);
   useLayoutEffect(() => {
     const element = buttonRef.current;
     if (element !== null) {

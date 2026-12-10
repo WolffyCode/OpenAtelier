@@ -83,13 +83,19 @@ export function parseBackgroundColor(received: unknown): string {
 }
 
 /**
- * 软件更新（需求 0226）：preload 放在页面里的 `openatelierAppUpdate`，形状同样照写在 `apps/desktop/src/preload.cjs` 里。
- * 界面（0227）调 `install`、`swapBack`：装不了回原因；装得了应用就退出，这次调用不再有回音。
+ * 软件更新（需求 0226、0227）：preload 放在页面里的 `openatelierAppUpdate`，形状同样照写在 `apps/desktop/src/preload.cjs` 里。
+ * 浮岛的更新面板调 `install`、`swapBack`：装不了回原因；装得了应用就退出，这次调用不再有回音。位置不对、没有上一个版本时
+ * 调 `revealApp`（在访达里显示运行中的应用）、`openReleasesPage`（浏览器里打开 GitHub 的 release 页面）。
+ * 应用菜单点了「检查更新…」，主进程经 `onOpenPanel` 通知页面打开更新面板。
  * 页面的工作台（含画布）第一次提交时调 `reportWorkbenchReady`，主进程据此判新换上的版本「起好了」。
+ * 这份文件主进程也编译（没有 DOM），引不了工作台；页面入口把它交给工作台时由类型检查对上工作台的 `AppUpdateActions`。
  */
 export interface AppUpdateBridge {
   install(version: string): Promise<InstallRefusal | undefined>;
   swapBack(): Promise<InstallRefusal | undefined>;
+  revealApp(): void;
+  openReleasesPage(): void;
+  onOpenPanel(listener: () => void): () => void;
   reportWorkbenchReady(): void;
 }
 

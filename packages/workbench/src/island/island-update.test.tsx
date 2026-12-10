@@ -317,6 +317,13 @@ describe('应用菜单的「检查更新…」（设计第 9.6 节）', () => {
     expect(panelBox.bottom).toBeLessThanOrEqual(islandBox.top);
   });
 
+  test('还没连上本机后台：从菜单打开面板，写还没连上', async () => {
+    const fake = createFakeAppUpdate();
+    await renderWorkbench({ appUpdate: fake.entry });
+    fake.requestOpen();
+    await expect.element(panel.getByText('还没连上本机后台，查不了更新')).toBeVisible();
+  });
+
   test('不查更新时也能从菜单打开面板看原因', async () => {
     const fake = await renderWithUpdate(
       stateOf({ phase: 'disabled', problem: '开发版不检查更新' }),
