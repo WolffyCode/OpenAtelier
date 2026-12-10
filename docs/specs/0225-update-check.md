@@ -25,6 +25,7 @@
 - [x] `host.sock` 多两条只给主进程的路由：装前再问一次（`POST /app-update/confirm-install`）、交上换包结果（`POST /app-update/install-result`）；`@openatelier/host/launcher` 导出 `confirmAppInstall`、`recordAppInstallResult`。正文不对回 400、检查器出错回 500、没有检查器回 404；页面连不上 `host.sock`。
 - [x] testkit 的 `startFakeGitHubReleases(仓库)`：一份内存里的 release 模型（建、传附件、发布、设 latest、删 release 和 tag，列出时带目标提交和附件大小，规矩照 GitHub：草稿下不到、预发布当不了 latest、删 release 留 tag），加两个本机端口照 GitHub 的下载路径读它：`latest/download/` 302 到具体 tag 的绝对地址，`download/<tag>/` 再 302 到另一个源上地址不透明、带查询串的附件存储，附件支持 `Range`，能让下一次下载发一半就断。规矩照「不可改 release」：草稿不建 tag、发布后不能再传附件、删过的 tag 名不能再用、删了 latest 回落到最近发布的正式 release。
 - [x] Mac 客户端能读「上一个版本」的版本和画布格式号（`readPreviousRelease`）；应用包里页面、host 的位置只写在 `packaged-layout.ts` 一处。
+- [x] `@openatelier/protocol` 的 `appUpdate` 话题单独提交（设计第 7.6 节），0227 的浮岛入口和应用菜单照它写，不等检查器做完：整份状态 `state`（阶段、正在用的版本、发现的版本和变更、下载进度、原因、一次性提示、上次检查时间、正在用的被撤回、上一个版本、上次换包结果）和六个方法（`check`、`download`、`cancelDownload`、`retry`、`skip`、`dismiss`）；主进程交给 host 的上下文 schema 也在这里。`appUpdate` 只有核心能提供。
 
 检查和下载（还在做）：照设计第 6、7 节，做完补在这里。
 
@@ -45,4 +46,5 @@
 | 核软件包、身份、能不能换包 | `packages/host-core/src/updates/app-update-install.test.ts`：拼身份、文件位置、previous 只认 `app-<版本>`、ad-hoc 签的假应用包名 / 版本 / 签名被改 / 身份不对各报各的原因、没签名读不出身份、临时位置、目录写不进、能装                                                                                                              |
 | host.sock 两条路由和启动器 | `apps/host/src/shell-socket.test.ts`「软件更新的两条路由」四条                                                                                                                                                                                                                                                                       |
 | 假 GitHub                  | `packages/testkit/src/node/fake-github-releases.test.ts` 八条：两次跳转（绝对地址、换源、不透明）拿到附件、没有 latest / 草稿 / 没有的文件 404、Range 206 和 416、发一半就断、草稿不建 tag 且发布后不能再传附件、预发布和草稿当不了 latest 而新发布的正式版默认是、删 latest 回落、删过的 tag 名不能再用、列出时带目标提交和附件大小 |
+| appUpdate 话题             | `packages/protocol/src/app-update.test.ts` 四条：方法和话题、阶段（没有「安装中」，多「不查」「位置不对」）、整份状态的必有和可选字段、上下文的证书指纹                                                                                                                                                                              |
 | 读「上一个版本」           | `apps/desktop/src/previous-release.test.ts` 四条（含不止一个时当没有）                                                                                                                                                                                                                                                               |
