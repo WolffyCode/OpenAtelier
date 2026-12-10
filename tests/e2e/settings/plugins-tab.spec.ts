@@ -27,6 +27,8 @@ const NOTE_RECT = { x: 0, y: 0, w: 388, h: 308 };
 const LIST_MIN_WIDTH = 380;
 // 版本号里 + 后面的提交号是 8 位十六进制
 const COMMIT_PATTERN = /[0-9a-f]{8}/;
+// 软件版本号按 Git 历史算，每合进一个改到软件的提交就涨，所以只看三段号的样子，不写死哪一版
+const APP_VERSION_CORE = String.raw`\d+\.\d+\.\d+`;
 
 let host: HostProcess;
 
@@ -69,7 +71,9 @@ test('已安装：页面装着的和只有后台半的各一行，版本号加�
   const { settings, list } = await openPluginsTab(page);
   // 一行要放名字、版本、角色、状态和开关，列表卡不能窄成导航那一档
   expect((await settings.workbench.boxOf(list)).width).toBeGreaterThanOrEqual(LIST_MIN_WIDTH);
-  await expect(list.getByText(/^\d+ 个 · 软件 0\.0\.0-alpha/)).toBeVisible();
+  await expect(
+    list.getByText(new RegExp(String.raw`^\d+ 个 · 软件 ${APP_VERSION_CORE}-alpha`)),
+  ).toBeVisible();
   for (const name of ['设置', 'agent对话框', '目录树', '文件选择器', '对话内容显示', '假对话']) {
     await expect(nameButton(list, name)).toBeVisible();
   }
@@ -229,7 +233,7 @@ test('「通用」的「关于」：软件版本和通道小标、插件接口�
   const about = settings.card('通用');
   await expect(about.getByText('关于')).toBeVisible();
   const version = about.locator('[data-settings-row]').filter({ hasText: '现在装着的是哪一版' });
-  await expect(version).toContainText('0.0.0');
+  await expect(version).toContainText(new RegExp(APP_VERSION_CORE));
   await expect(version).toContainText('alpha');
   await expect(about.getByText('第 1 级，还认第 1 级起的插件')).toBeVisible();
   const build = about
