@@ -133,6 +133,17 @@ const PAN_BY_PX = 1700;
 // 镜头停下 220 毫秒才重挑，再多等一点
 const PAST_RETARGET_MS = 300;
 
+/** 拖着东西时滚一下滚轮：平移画布，拖着的东西跟着指针（需求 0082）。 */
+function panCanvasBy(deltaX: number): void {
+  canvasArea().dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true }));
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 describe('对齐参考线：拖到一半画布平移了（需求 0222）', () => {
   test('镜头停下 220 毫秒后按新的这一屏重挑：新露出来的卡也能吸上；没停够还吸不上', async () => {
     const { runtime, left } = await renderTwoCards();
@@ -140,20 +151,53 @@ describe('对齐参考线：拖到一半画布平移了（需求 0222）', () =>
     const header = headerOf(left).getBoundingClientRect();
     const from = { x: header.left + 8, y: header.top + header.height / 2 };
     pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
-    // 拖着卡滚滚轮是平移画布，卡跟着指针走（需求 0082）
-    canvasArea().dispatchEvent(
-      new WheelEvent('wheel', { deltaX: PAN_BY_PX, bubbles: true, cancelable: true }),
-    );
+    panCanvasBy(PAN_BY_PX);
     // 卡的左边挪到远处那张卡左边右边 3 像素：在吸附的 8 像素以内
     const nearFarLeft = FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX;
     movePointer({ x: from.x + nearFarLeft, y: from.y });
     expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x + 3)}px`);
-    await new Promise((resolve) => {
-      setTimeout(resolve, PAST_RETARGET_MS);
-    });
+    await wait(PAST_RETARGET_MS);
     expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x)}px`);
     expect(guideCount()).toBeGreaterThan(0);
     await userEvent.keyboard('{Escape}');
     releasePointer({ x: from.x + nearFarLeft, y: from.y });
+  });
+
+  test('拖完就不再重挑：220 毫秒内松手，之后画布再平移，等过了也不画线、不改卡的位置', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await placeCard(runtime, FAR_CARD);
+    const header = headerOf(left).getBoundingClientRect();
+    const from = { x: header.left + 8, y: header.top + header.height / 2 };
+    pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
+    panCanvasBy(PAN_BY_PX);
+    const nearFarLeft = FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX;
+    movePointer({ x: from.x + nearFarLeft, y: from.y });
+    releasePointer({ x: from.x + nearFarLeft, y: from.y });
+    await expect.poll(() => cardRectOf(runtime, left).x).toBe(FAR_CARD.x + 3);
+    // 拖完了：画布再平移一下，不该再有人按这次拖动重挑、重算
+    panCanvasBy(1);
+    await wait(PAST_RETARGET_MS);
+    expect(guideCount()).toBe(0);
+    expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x + 3)}px`);
+    expect(cardRectOf(runtime, left).x).toBe(FAR_CARD.x + 3);
+  });
+
+  test('改大小同理：拖右边框到一半平移画布，停下以后右边吸到新露出来的那张卡的左边', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await placeCard(runtime, FAR_CARD);
+    const handle = handleOf(left, 'e');
+    const from = centerOf(handle);
+    pressAndDrag(handle, from, { x: from.x + 5, y: from.y });
+    panCanvasBy(PAN_BY_PX);
+    // 右边挪到离远处那张卡的左边 3 像素（贴齐，在 8 像素以内）
+    const rightEdge = FAR_CARD.x - 3;
+    const to = { x: from.x + rightEdge - (LEFT_CARD.x + LEFT_CARD.w) - PAN_BY_PX, y: from.y };
+    movePointer(to);
+    expect(cardElement(left).style.width).toBe(`${String(rightEdge - LEFT_CARD.x)}px`);
+    await wait(PAST_RETARGET_MS);
+    expect(cardElement(left).style.width).toBe(`${String(FAR_CARD.x - LEFT_CARD.x)}px`);
+    expect(guideCount()).toBeGreaterThan(0);
+    await userEvent.keyboard('{Escape}');
+    releasePointer(to);
   });
 });

@@ -177,6 +177,7 @@ export class SnapSession {
   /** 拖完：擦掉参考线，不再听 ⌘。 */
   stop(): void {
     clearTimeout(this.retargetTimer);
+    this.retargetTimer = undefined;
     this.stopWatchingCamera();
     this.clear();
     window.removeEventListener('keydown', this.handleKey, true);
