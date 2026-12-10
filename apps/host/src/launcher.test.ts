@@ -191,6 +191,24 @@ describe('本机 host 的启动器', () => {
   );
 
   test(
+    '装更新前停（需求 0226）：接上的、别人拉起的同版本 host 也请它退出，数据目录上不再有 host',
+    async () => {
+      const paths = await temporaryRoot();
+      const owner = launcherFor(paths);
+      await owner.start();
+      const attached = launcherFor(paths);
+      await attached.start();
+      const { pid } = await lockOf(paths.home);
+
+      await attached.stopIncludingAttached();
+
+      // 拉起它的那一方随后可能再拉起一个新的（由 afterEach 停掉）；这里只看原来那个退了
+      expect(isPidRunning(pid)).toBe(false);
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
     '已经有同版本的 host：接上它、登记自己的凭据；它停了由接上的一方拉起自己的；停下时接上的不动、自己拉起的停干净',
     async () => {
       const paths = await temporaryRoot();

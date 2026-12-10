@@ -17,6 +17,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { appUpdatePaths, TRASH_PREFIX } from '@openatelier/host-core/app-update-install';
 import { type AppInstallResult, appInstallResultSchema } from '@openatelier/protocol';
 import { afterEach, describe, expect, test } from 'vitest';
+import { relayArguments, type RunningApp } from './app-update-install.ts';
 
 /**
  * 换包脚本（需求 0226）：真的用 /bin/sh 跑，应用是假的 .app——主程序是一小段 shell，起来时把自己的版本记进
@@ -183,29 +184,28 @@ interface SwapRun {
   readonly isNewHealthy: boolean;
 }
 
+/** 参数照主进程的拼法（`relayArguments`）拼，脚本和主进程对参数的理解由这里一起钉住；时限改短。 */
 function argumentsOf(world: World, run: SwapRun): string[] {
-  const options: Record<string, string> = {
-    mode: run.mode,
-    'old-pid': String(run.oldPid),
-    'current-app': world.currentApp,
-    'new-app': run.newApp,
-    'previous-app': world.paths.previousAppOf(run.from),
-    'previous-dir': world.paths.previous,
-    'trash-dir': join(world.paths.root, `${TRASH_PREFIX}test`),
-    'from-version': run.from,
-    'to-version': run.to,
-    'trial-file': world.paths.trialFile,
-    'result-file': world.paths.swapResultFile,
-    'healthy-marker': world.paths.healthyMarkerOf(run.to),
-    'host-lock': join(world.home, 'host.lock'),
-    'singleton-lock': join(world.windowData, 'SingletonLock'),
-    'executable-name': APP_NAME,
-    launch: 'direct',
-    'log-file': world.logFile,
-    'exit-wait-seconds': String(EXIT_WAIT_SECONDS),
-    'health-wait-seconds': String(HEALTH_WAIT_SECONDS),
+  const running: RunningApp = {
+    hostHome: world.home,
+    appName: APP_NAME,
+    bundleId: 'com.example.fake-atelier',
+    version: run.from,
+    appBundle: world.currentApp,
+    resources: join(world.currentApp, 'Contents', 'Resources'),
+    singletonLock: join(world.windowData, 'SingletonLock'),
+    updateLog: world.logFile,
+    isLaunchedDirectly: true,
+    log: () => undefined,
   };
-  return Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]);
+  return relayArguments(
+    running,
+    { mode: run.mode, newApp: run.newApp, from: run.from, to: run.to },
+    {
+      oldPid: run.oldPid,
+      timings: { exitWaitSeconds: EXIT_WAIT_SECONDS, healthWaitSeconds: HEALTH_WAIT_SECONDS },
+    },
+  );
 }
 
 /** 照主进程的做法把脚本拷到临时目录再跑（它跑完删掉自己），等它结束，给出退出码。 */
@@ -332,6 +332,7 @@ describe('装新版', () => {
     );
     expect(trial).toMatchObject({
       version: '2.0.0',
+      mode: 'install',
       previousVersion: '1.0.0',
       relayPid: expect.any(Number),
     });

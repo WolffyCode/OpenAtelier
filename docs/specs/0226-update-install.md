@@ -38,7 +38,7 @@
 - [ ] 等旧进程退出，最多 60 秒；等 `host.lock` 放开（没有锁文件、锁里的进程不在、或者锁是这次开机以前写的），最多 60 秒。超时都中止。
 - [ ] 认「别的窗口」：单实例锁 `SingletonLock` 里的进程还在、又不是旧进程；或者任何账号下有进程在跑这个包的主程序、后面没跟 `.js`。有就中止。本账号下主程序后面跟着 `.js` 的（残留的 host、supervisor）SIGTERM、10 秒后 SIGKILL，不算别的窗口。
 - [ ] 中止时什么包都不动、不写 `trial.json`，写 `swap-result.json`（`aborted` 和原因），打开旧版。
-- [ ] 挪包前一刻写 `trial.json`（`{ version, previousVersion, startedAt, relayPid }`）。
+- [ ] 挪包前一刻写 `trial.json`（`{ mode, version, previousVersion, startedAt, relayPid }`）。
 - [ ] 装新版时，已有的「上一个」先整个改名挪进 `trash-<随机串>`（同一个卷，一瞬间），新版打开以后在后台删掉；挪不动当前包或新包时把挪过的都挪回去，删掉 `trial.json`，中止。
 - [ ] 当前包挪成 `previous/app-<版本>`，目录名不带 `.app`；新包挪进原来的位置，打开。
 - [ ] 等起好标记 `healthy-<新版本>` 最多 90 秒：等到了写 `installed`、删 `trial.json`；等不到就停掉新版的进程、照原样对调回去、打开旧版、写 `rolled-back`。

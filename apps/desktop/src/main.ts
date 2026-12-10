@@ -16,7 +16,18 @@ import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
-import { packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
+import {
+  launchRelay,
+  prepareInstall,
+  prepareSwapBack,
+  type InstallDecision,
+  type RelayPlan,
+  type RunningApp,
+} from './app-update-install.ts';
+import { settleAfterStart } from './install-outcome.ts';
+import { appBundleOf, packagedHostScriptIn, packagedWebRootIn } from './packaged-layout.ts';
+import { readPreviousRelease } from './previous-release.ts';
+import { readTestHooks } from './test-hooks.ts';
 import { loginShellOf, readShellEnvironment } from './shell-environment.ts';
 import { createWindowBackgroundStore, type WindowBackgroundStore } from './window-background.ts';
 
@@ -31,6 +42,9 @@ const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
 const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
+const APP_UPDATE_INSTALL_CHANNEL = 'openatelier:app-update-install';
+const APP_UPDATE_SWAP_BACK_CHANNEL = 'openatelier:app-update-swap-back';
+const FIRST_FRAME_CHANNEL = 'openatelier:first-frame';
 // 没打包的开发版用自己的名字和 host 数据目录，不跟打包出来的混；打包的按 app.json 里的身份（需求 0182）
 const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-dev' } as const;
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
@@ -51,6 +65,10 @@ const TRAFFIC_LIGHTS_TOP = 21;
  * 没显示过的窗口里页面照样算可见、有焦点，动画帧和计时器照常走（实测），测试照样能读页面、按键。只给测试用。
  */
 const IS_HIDDEN_FOR_TESTS = process.env.OPENATELIER_TEST_HIDDEN === '1';
+// 软件更新的测试开关：只有测试包里有，正式包里这个函数永远给 undefined（test-hooks.ts）
+const testHooks = readTestHooks(process.env);
+const UPDATE_LOG_FILE = 'update.log';
+const LOGS_DIRECTORY = 'logs';
 
 // 页面构建写在产物旁边的版本和身份；读不出来就是构建坏了，启动直接失败
 const appInfo = parseAppBuildInfo(readFileSync(join(WEB_ROOT, APP_INFO_FILE), 'utf8'));
@@ -119,6 +137,39 @@ async function createLocalHost(signal: AbortSignal): Promise<LocalHost | undefin
   });
 }
 
+function logUpdate(message: string): void {
+  console.log(`[更新] ${message}`);
+}
+
+/** 换包脚本写的更新日志：打包的应用在 `~/Library/Logs/<应用名>/`，测试时在临时数据目录里。 */
+function updateLogFile(): string {
+  const home = process.env.OPENATELIER_HOME;
+  const directory =
+    home !== undefined && home !== ''
+      ? join(app.getPath('userData'), LOGS_DIRECTORY)
+      : app.getPath('logs');
+  return join(directory, UPDATE_LOG_FILE);
+}
+
+/** 装更新、退回要知道的运行中的这个应用。没打包的开发版不装更新，是 undefined。 */
+function runningApp(): RunningApp | undefined {
+  if (!app.isPackaged) {
+    return undefined;
+  }
+  return {
+    hostHome: hostHome(),
+    appName: identity.appName,
+    bundleId: appInfo.identity.bundleId,
+    version: appInfo.version,
+    appBundle: appBundleOf(process.execPath),
+    resources: process.resourcesPath,
+    singletonLock: join(app.getPath('userData'), 'SingletonLock'),
+    updateLog: updateLogFile(),
+    isLaunchedDirectly: testHooks?.isLaunchedDirectly === true,
+    log: logUpdate,
+  };
+}
+
 // 这两样都只能在应用 ready 之前做
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -155,6 +206,8 @@ async function prepareToClose(window: BrowserWindow): Promise<void> {
 const openWindows = new Set<BrowserWindow>();
 const preparedWindows = new WeakSet<BrowserWindow>();
 let isQuitPrepared = false;
+// 点了「重启并安装」或「回到上一个版本」、核过了：退出时停 host 连接上的一起停，最后起换包脚本
+let relayOnQuit: { readonly app: RunningApp; readonly relay: RelayPlan } | undefined;
 
 // 同一个数据目录只开一个：第二个直接退出，把已经开着的窗口带到前面。装更新时换包脚本也靠这一条认「有没有别的窗口」
 const isOnlyInstance = app.requestSingleInstanceLock();
@@ -276,6 +329,65 @@ function keepZoomKeysForCanvas(window: BrowserWindow): void {
   });
 }
 
+// 页面画出画布第一帧时经 preload 报一声（需求 0226）：判这一版「起好了」要它
+const { promise: firstFrame, resolve: reportFirstFrame } = Promise.withResolvers<void>();
+
+/** 判能不能装（换包），能就记下换包脚本的参数、退出应用；不能就回原因给页面。 */
+async function decideAndQuit(
+  decide: (running: RunningApp) => Promise<InstallDecision>,
+): Promise<{ readonly reason: string } | undefined> {
+  const running = runningApp();
+  if (running === undefined) {
+    return { reason: '开发版不装更新' };
+  }
+  if (relayOnQuit !== undefined) {
+    return { reason: '正在装，应用马上就退出' };
+  }
+  const decision = await decide(running);
+  if (decision.kind === 'refused') {
+    logUpdate(`不装：${decision.reason}`);
+    return { reason: decision.reason };
+  }
+  relayOnQuit = { app: running, relay: decision.relay };
+  app.quit();
+  return undefined;
+}
+
+/**
+ * 页面经 preload 调「重启并安装」「回到上一个版本」（需求 0226，界面在 0227）：装不了回原因；装得了应用就退出，
+ * 这次调用不再有回音。页面只给版本号，路径由主进程自己找。
+ */
+function serveAppUpdate(): void {
+  ipcMain.on(FIRST_FRAME_CHANNEL, () => reportFirstFrame());
+  ipcMain.handle(APP_UPDATE_INSTALL_CHANNEL, (_event, version: unknown) => {
+    if (typeof version !== 'string') {
+      return { reason: '要装的版本号不对' };
+    }
+    return decideAndQuit((running) => prepareInstall(running, version));
+  });
+  ipcMain.handle(APP_UPDATE_SWAP_BACK_CHANNEL, () =>
+    decideAndQuit(async (running) =>
+      prepareSwapBack(running, await readPreviousRelease(running.hostHome, logUpdate)),
+    ),
+  );
+}
+
+/** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等画布第一帧再报起好。 */
+function settleAppUpdate(): void {
+  const running = runningApp();
+  if (running === undefined) {
+    return;
+  }
+  settleAfterStart(
+    { hostHome: running.hostHome, version: running.version, log: logUpdate },
+    {
+      hostReady: localHostReady.then((localHost) => localHost?.start()),
+      firstFrame,
+      skipHealthyVersion: testHooks?.skipHealthyVersion,
+    },
+  ).catch((error: unknown) => console.error('[更新] 收换包结果出错了', error));
+}
+
 // 页面经 preload 要本机 host 的地址和凭据（等 host 起好）；重新拉起换了端口时推给每个窗口
 function serveLocalHost(): void {
   ipcMain.handle(LOCAL_HOST_CHANNEL, async () => {
@@ -306,6 +418,8 @@ function keepOnAppPage(window: BrowserWindow): void {
 async function openMainWindow(): Promise<void> {
   protocol.handle(SCHEME, servePage);
   serveLocalHost();
+  serveAppUpdate();
+  settleAppUpdate();
   receiveShortcutOverrides();
   const windowBackground = createWindowBackgroundStore(app.getPath('userData'));
   receiveWindowBackground(windowBackground);
@@ -340,15 +454,29 @@ app.on('before-quit', (event) => {
   const closing = [...openWindows];
   // 还在取环境就不等了（最多要 10 秒）：停掉 shell，不起 host
   shellProbe.abort();
+  // 装更新时连接上的 host 一起停：换包时数据目录里不能还有 host 和引擎在跑
+  const pendingRelay = relayOnQuit;
   void Promise.all(closing.map((window) => prepareToClose(window)))
     .then(() => localHostReady)
-    .then((localHost) => localHost?.stop())
-    // 停不下来也要退：记下来，接着退出
+    .then((localHost) =>
+      pendingRelay === undefined ? localHost?.stop() : localHost?.stopIncludingAttached(),
+    )
+    // 停不下来也要退：记下来，接着退出（换包脚本会等 host 放开锁，等不到就中止）
     .catch((error: unknown) => console.error('退出时没能停好本机 host', error))
-    .then(() => {
+    .then(async () => {
       closing.forEach((window) => preparedWindows.add(window));
       isQuitPrepared = true;
-      app.quit();
+      if (pendingRelay === undefined) {
+        app.quit();
+        return;
+      }
+      await launchRelay(pendingRelay.app, pendingRelay.relay);
+      app.exit(0);
+    })
+    .catch((error: unknown) => {
+      // 脚本没起来：什么包都没动，照常退出，下次打开还是旧版
+      console.error('[更新] 换包脚本没起来', error);
+      app.exit(1);
     });
 });
 

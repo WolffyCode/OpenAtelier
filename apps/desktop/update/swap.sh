@@ -288,7 +288,7 @@ if [ -n "${blocking_reason}" ]; then
 fi
 
 # 4. 试用中：挪包前一刻才写，前面中止时不留下假的「试用中」
-write_json "${trial_file}" "{\"version\":\"${to_version}\",\"previousVersion\":\"${from_version}\",\"startedAt\":\"$(now)\",\"relayPid\":$$}"
+write_json "${trial_file}" "{\"mode\":\"${mode}\",\"version\":\"${to_version}\",\"previousVersion\":\"${from_version}\",\"startedAt\":\"$(now)\",\"relayPid\":$$}"
 
 # 5. 装新版时更旧的「上一个」整个改名挪走（同一个卷，一瞬间），新版打开以后再在后台删
 if [ "${mode}" = 'install' ] && [ -d "${previous_dir}" ]; then

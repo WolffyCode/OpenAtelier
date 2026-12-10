@@ -144,6 +144,12 @@ function connectLocalHost(
   );
 }
 
+// Mac 客户端判新换上的版本起好了要它（需求 0226）；浏览器页面里没有这座桥
+function firstFrameReporter(): (() => void) | undefined {
+  const appUpdate = globalThis.openatelierAppUpdate;
+  return appUpdate === undefined ? undefined : () => appUpdate.reportFirstFrame();
+}
+
 async function start(): Promise<void> {
   const root = createClientRoot();
   logToConsole(root);
@@ -204,6 +210,7 @@ async function start(): Promise<void> {
     platform: browserPlatform,
     keyboard,
     onRecordingChange: fullScreen.setRecording,
+    onFirstFrame: firstFrameReporter(),
   });
   // 冒烟测试靠它确认脚本在浏览器里真的执行完了
   document.body.dataset.ready = 'true';

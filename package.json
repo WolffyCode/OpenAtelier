@@ -55,6 +55,7 @@
     "package:app": "node scripts/release/package-app.ts"
   },
   "devDependencies": {
+    "@openatelier/desktop": "workspace:*",
     "@openatelier/host": "workspace:*",
     "@openatelier/host-core": "workspace:*",
     "@openatelier/protocol": "workspace:*",

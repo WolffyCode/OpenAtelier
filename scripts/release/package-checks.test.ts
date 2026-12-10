@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { checkZip, readFuses } from './package-checks.ts';
+import { checkZip, readFuses, testHookCheckOf } from './package-checks.ts';
 
 const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 // electron 包导出的是可执行文件的路径（…/Electron.app/Contents/MacOS/Electron）
@@ -70,5 +70,24 @@ describe('zip', () => {
 
   test('带着扩展属性打的 zip（有 __MACOSX）不过', () => {
     expect(checkZip(zipOf(['--sequesterRsrc'])).isPassed).toBe(false);
+  });
+});
+
+describe('主进程的测试开关（需求 0226）', () => {
+  const withHooks = Buffer.from(
+    'x OPENATELIER_TEST_SKIP_HEALTHY_VERSION y OPENATELIER_TEST_LAUNCH_DIRECTLY z',
+  );
+  const withoutHooks = Buffer.from('x OPENATELIER_TEST_HIDDEN y');
+
+  test('正式包：一个变量名都不能有', () => {
+    expect(testHookCheckOf(withoutHooks, false).isPassed).toBe(true);
+    const leaked = testHookCheckOf(withHooks, false);
+    expect(leaked.isPassed).toBe(false);
+    expect(leaked.detail).toContain('OPENATELIER_TEST_SKIP_HEALTHY_VERSION');
+  });
+
+  test('测试包：两个都要在', () => {
+    expect(testHookCheckOf(withHooks, true).isPassed).toBe(true);
+    expect(testHookCheckOf(withoutHooks, true).isPassed).toBe(false);
   });
 });
