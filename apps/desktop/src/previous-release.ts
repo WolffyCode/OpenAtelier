@@ -22,8 +22,14 @@ export async function readPreviousRelease(
     // 还没有过「上一个版本」（第一次装上、或者从没更新过）
     return undefined;
   }
-  const version = entries.map(previousVersionOf).find((entry) => entry !== undefined);
+  const versions = entries.map(previousVersionOf).filter((entry) => entry !== undefined);
+  const [version] = versions;
   if (version === undefined) {
+    return undefined;
+  }
+  if (versions.length > 1) {
+    // 只该有一个；多了说明换包断在半路，不知道哪个才是，不让退
+    log(`「上一个版本」不止一个（${versions.join('、')}），这次不能退回`);
     return undefined;
   }
   const appInfoFile = join(

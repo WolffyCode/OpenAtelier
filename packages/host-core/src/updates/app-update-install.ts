@@ -66,13 +66,26 @@ export function previousVersionOf(entryName: string): string | undefined {
     : undefined;
 }
 
-/** 要对照的：应用名（写原因用）、包名、完整版本号、运行中应用认的身份（读不出就不核身份）。 */
+/**
+ * 应用认的身份（显式 DR）：包名是这个，签名证书是给的几张之一。签名时写进应用、打包检查对照、装新包前核新包，
+ * 都用这一份拼出来的，不在运行时去读运行中应用的签名（读失败就会退化成谁签的都放行）。
+ */
+export function appRequirementOf(bundleId: string, certificateSha1s: readonly string[]): string {
+  // codesign 打出来的指纹是小写，跟它比时一个写法
+  const leaves = certificateSha1s
+    .map((sha1) => `certificate leaf = H"${sha1.toLowerCase()}"`)
+    .join(' or ');
+  return `identifier "${bundleId}" and (${leaves})`;
+}
+
+/** 要对照的：应用名（写原因用）、包名、完整版本号、新包要满足的身份（{@link appRequirementOf} 拼的）。 */
 export interface PackageExpectation {
   readonly appName: string;
   readonly bundleId: string;
   /** 完整版本号，如 `0.3.1-beta`；Info.plist 里只有三段，核的是三段。 */
   readonly version: string;
-  readonly requirement: string | undefined;
+  /** 一定要给：不核身份的包不装。 */
+  readonly requirement: string;
 }
 
 const VERSION_MISMATCH = '安装包版本与发布信息不一致';
@@ -127,16 +140,10 @@ async function infoProblem(app: string, expected: PackageExpectation): Promise<s
   return hasExecutable ? undefined : '安装包下载不完整或已损坏，请重试';
 }
 
-async function signatureProblem(
-  app: string,
-  requirement: string | undefined,
-): Promise<string | undefined> {
+async function signatureProblem(app: string, requirement: string): Promise<string | undefined> {
   const isIntact = await succeeds('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
   if (!isIntact) {
     return '安装包签名校验失败';
-  }
-  if (requirement === undefined) {
-    return undefined;
   }
   const isSameIdentity = await succeeds('/usr/bin/codesign', [
     '--verify',
@@ -162,7 +169,10 @@ export async function verifyAppPackage(
   return problem === undefined ? { ok: true } : { ok: false, problem };
 }
 
-/** 一个应用认的身份：`codesign -d -r-` 打的 `designated => …` 后面那段（ad-hoc 的是 `# designated => cdhash …`）。没签名是 undefined。 */
+/**
+ * 一个应用签名里写的身份：`codesign -d -r-` 打的 `designated => …` 后面那段（ad-hoc 的是 `# designated => cdhash …`）。
+ * 打包检查拿它对照 {@link appRequirementOf}。没签名是 undefined。
+ */
 export async function designatedRequirementOf(appPath: string): Promise<string | undefined> {
   try {
     const { stdout } = await run('/usr/bin/codesign', ['-d', '-r-', appPath]);

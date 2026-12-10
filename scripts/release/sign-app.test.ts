@@ -3,15 +3,12 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { rcodesignPath } from './rcodesign.ts';
 import {
   appRequirementOf,
   designatedRequirementOf,
-  fillHelperExecutables,
-  plistValueOf,
-  signApp,
-  type SigningIdentity,
-} from './sign-app.ts';
+} from '@openatelier/host-core/app-update-install';
+import { rcodesignPath } from './rcodesign.ts';
+import { fillHelperExecutables, plistValueOf, signApp, type SigningIdentity } from './sign-app.ts';
 import { createSigningKeys, KEY_FILES, keyDirectory, type SigningConfig } from './signing-keys.ts';
 
 const BUNDLE_ID = 'com.example.openatelier-sign-test';
@@ -86,12 +83,6 @@ afterAll(() => {
   }
 });
 
-test('应用认的身份：包名，加上现用或备用证书', () => {
-  expect(appRequirementOf('com.wolffycode.openatelier.beta', ['AAA', 'BBB'])).toBe(
-    'identifier "com.wolffycode.openatelier.beta" and (certificate leaf = H"aaa" or certificate leaf = H"bbb")',
-  );
-});
-
 test('Helper 没写 CFBundleExecutable 就按目录名补上，写了的不动', () => {
   const app = fakeApp();
   expect(fillHelperExecutables(app)).toEqual(['Sign Test Helper.app']);
@@ -116,14 +107,14 @@ test.each(['beta', 'release'] as const)('%s 的包没给证书就拒绝，不 ad
 describe.runIf(hasRcodesign)('签名（要缓存里的 rcodesign，没有就跳过）', () => {
   test(
     '现用证书签的：严格校验过，签名里认的身份就是「包名 + 现用或备用」',
-    () => {
+    async () => {
       const app = fakeApp();
       signApp(app, { channel: 'beta', identity: identityOf(keys, config, 'current') });
       const requirement = appRequirementOf(
         BUNDLE_ID,
         identityOf(keys, config, 'current').certificateSha1s,
       );
-      expect(designatedRequirementOf(app)).toBe(requirement);
+      expect(await designatedRequirementOf(app)).toBe(requirement);
       expect(satisfies(app, requirement)).toBe(true);
     },
     SIGN_TEST_TIMEOUT_MS,
@@ -153,10 +144,10 @@ describe.runIf(hasRcodesign)('签名（要缓存里的 rcodesign，没有就跳�
 
   test(
     '本机的 alpha 包没给证书就 ad-hoc 签：校验过，但身份绑在这一版上，正式的身份核不过',
-    () => {
+    async () => {
       const app = fakeApp();
       signApp(app, { channel: 'alpha', identity: undefined });
-      expect(designatedRequirementOf(app)).toMatch(/^cdhash H"[0-9a-f]+"/);
+      expect(await designatedRequirementOf(app)).toMatch(/^cdhash H"[0-9a-f]+"/);
       const requirement = appRequirementOf(
         BUNDLE_ID,
         identityOf(keys, config, 'current').certificateSha1s,

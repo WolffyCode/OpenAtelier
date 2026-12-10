@@ -1,13 +1,17 @@
 /**
- * 冒充 GitHub Release 的假服务（需求 0225）：一份内存里的 release 模型，加一个本机 HTTP 端口照 GitHub 的下载路径读它。
+ * 冒充 GitHub Release 的假服务（需求 0225）：一份内存里的 release 模型，加两个本机端口照 GitHub 的下载路径读它。
  * 软件更新、插件、发布流水线的测试共用：
  * - 检查器、下载器经 `OPENATELIER_UPDATE_BASE_URL` 把 `https://github.com` 换成 {@link FakeGitHubReleases.baseUrl}，
- *   走的跟真的一样：`latest/download/` 302 到具体的 tag，`releases/download/` 再 302 到附件存储，附件支持 `Range`；
+ *   走的跟真的一样：`latest/download/` 302 到具体 tag 的绝对地址，`releases/download/` 再 302 到**另一个源**上的附件
+ *   存储（地址不透明、带查询串，跟真 GitHub 的 release-assets 域名一样），附件支持 `Range`。客户端只能用
+ *   `new URL(location, 请求地址)` 跟着走，不能从跳转地址里推文件名；
  * - 发布流水线不走 HTTP：它的 gh 薄接口换成直接改这份模型的假实现（建、传附件、发布、设 latest、删），
  *   发完再经下载端口自检，看到的跟客户端一致。
- * 规矩照 GitHub：草稿的附件下不到；预发布当不了 latest；删了 release，tag 还在。
+ * 规矩照 GitHub，并按主人要开的「不可改 release」：草稿不建 tag、附件下不到；发布以后不能再传附件；删过的 tag
+ * 名不能再用；预发布当不了 latest；新发布的正式 release 默认就是 latest；删了 latest 那条，回落到最近发布的那条
+ * 正式 release〔推理：GitHub 文档说 latest 按创建时间和版本号算，没实测删掉以后的行为〕。
  */
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 const LOOPBACK = '127.0.0.1';
@@ -17,15 +21,15 @@ const FOUND = 302;
 const NOT_FOUND = 404;
 const RANGE_NOT_SATISFIABLE = 416;
 const RANGE_PATTERN = /^bytes=(\d+)-$/;
-/** 附件存储的路径前缀：GitHub 把下载跳到另一个域名，这里跳到同一个端口的这个前缀下。 */
-const ASSET_PREFIX = '/assets/';
+/** 附件存储的地址后面带的查询串：真 GitHub 的附件地址是签过名的，带一长串参数。 */
+const STORAGE_QUERY = 'sp=r&sv=2026-12-10&sig=fake';
 
 /** 建一条 release 要的。 */
 export interface FakeReleaseInput {
   readonly tag: string;
   /** 预发布：软件和插件的 release 都是，GitHub 规定它当不了 latest。 */
   readonly isPrerelease?: boolean;
-  /** 草稿：附件下不到，发布以后才有。 */
+  /** 草稿：不建 tag、附件下不到，发布以后才有。 */
   readonly isDraft?: boolean;
   /** tag 打在哪个提交上（GitHub 的 `target_commitish`），不给是空串。 */
   readonly targetCommit?: string;
@@ -62,17 +66,17 @@ export interface FakeGitHubReleases {
   readonly repository: string;
   /** 收到过的附件下载，按先后。 */
   readonly downloads: readonly FakeDownload[];
-  /** @throws 这个 tag 已经有 release 时 */
+  /** @throws 这个 tag 已经有 release、或者这个 tag 名删过时 */
   createRelease(input: FakeReleaseInput): void;
-  /** 同名的附件覆盖掉。@throws 没有这条 release 时 */
+  /** 同名的附件覆盖掉。@throws 没有这条 release、它已经发布了时（不可改 release） */
   uploadAsset(tag: string, name: string, content: Buffer | string): void;
-  /** 草稿转正式。@throws 没有这条 release 时 */
+  /** 草稿转正式，这时才建 tag；正式版默认成为 latest。@throws 没有这条 release 时 */
   publishRelease(tag: string): void;
   /** @throws 没有这条 release、它是预发布或草稿时 */
   setLatest(tag: string): void;
-  /** 删 release，tag 留着；删的是 latest 就没有 latest 了。@throws 没有这条 release 时 */
+  /** 删 release，tag 留着；删的是 latest 就回落到最近发布的那条正式 release。@throws 没有这条 release 时 */
   deleteRelease(tag: string): void;
-  /** @throws 没有这个 tag、或者它还有 release 时（先删 release） */
+  /** 删了的名字不能再用。@throws 没有这个 tag、或者它还有 release 时（先删 release） */
   deleteTag(tag: string): void;
   releases(): readonly FakeReleaseView[];
   tags(): readonly string[];
@@ -87,32 +91,45 @@ interface StoredRelease {
   readonly isPrerelease: boolean;
   readonly targetCommit: string;
   isDraft: boolean;
+  /** 第几个发布的（草稿是 undefined）：删了 latest 以后按它回落。 */
+  publishedOrder: number | undefined;
   readonly assets: Map<string, Buffer>;
 }
 
-/** 一个请求要回什么：跳到哪、发哪段字节、还是没有。 */
-type Answer =
-  | { readonly kind: 'redirect'; readonly location: string }
-  | { readonly kind: 'asset'; readonly download: FakeDownload; readonly content: Buffer }
-  | { readonly kind: 'missing' };
+/** 附件存储里的一个附件：地址里只有不透明的编号。 */
+interface StoredAsset {
+  readonly tag: string;
+  readonly name: string;
+}
 
 class FakeReleaseStore {
   readonly #releases = new Map<string, StoredRelease>();
   readonly #tags = new Set<string>();
+  readonly #deletedTags = new Set<string>();
+  readonly #assetIds = new Map<string, StoredAsset>();
   #latest: string | undefined;
+  #publishCount = 0;
+  #assetCount = 0;
 
   create(input: FakeReleaseInput): void {
     if (this.#releases.has(input.tag)) {
       throw new Error(`已经有 ${input.tag} 这条 release 了`);
     }
-    this.#releases.set(input.tag, {
+    if (this.#deletedTags.has(input.tag)) {
+      throw new Error(`${input.tag} 这个 tag 名删过，不能再用（不可改 release）`);
+    }
+    const release: StoredRelease = {
       tag: input.tag,
       isPrerelease: input.isPrerelease ?? false,
-      isDraft: input.isDraft ?? false,
       targetCommit: input.targetCommit ?? '',
+      isDraft: true,
+      publishedOrder: undefined,
       assets: new Map(),
-    });
-    this.#tags.add(input.tag);
+    };
+    this.#releases.set(input.tag, release);
+    if (input.isDraft !== true) {
+      this.publish(input.tag);
+    }
   }
 
   release(tag: string): StoredRelease {
@@ -121,6 +138,33 @@ class FakeReleaseStore {
       throw new Error(`没有 ${tag} 这条 release`);
     }
     return release;
+  }
+
+  upload(tag: string, name: string, content: Buffer): void {
+    const release = this.release(tag);
+    if (!release.isDraft) {
+      throw new Error(`${tag} 已经发布了，不能再传附件（不可改 release）`);
+    }
+    release.assets.set(name, content);
+  }
+
+  publish(tag: string): void {
+    const release = this.release(tag);
+    if (!release.isDraft) {
+      return;
+    }
+    release.isDraft = false;
+    this.#publishCount += 1;
+    release.publishedOrder = this.#publishCount;
+    this.#tags.add(tag);
+    for (const name of release.assets.keys()) {
+      this.#assetCount += 1;
+      this.#assetIds.set(String(this.#assetCount), { tag, name });
+    }
+    // GitHub：新发布的正式 release 默认（make_latest 默认 true）就是 latest
+    if (!release.isPrerelease) {
+      this.#latest = tag;
+    }
   }
 
   setLatest(tag: string): void {
@@ -134,8 +178,13 @@ class FakeReleaseStore {
   delete(tag: string): void {
     this.release(tag);
     this.#releases.delete(tag);
+    for (const [id, asset] of this.#assetIds) {
+      if (asset.tag === tag) {
+        this.#assetIds.delete(id);
+      }
+    }
     if (this.#latest === tag) {
-      this.#latest = undefined;
+      this.#latest = this.#newestPublishedRelease();
     }
   }
 
@@ -147,6 +196,7 @@ class FakeReleaseStore {
       throw new Error(`${tag} 还有 release，先删 release`);
     }
     this.#tags.delete(tag);
+    this.#deletedTags.add(tag);
   }
 
   views(): FakeReleaseView[] {
@@ -167,14 +217,35 @@ class FakeReleaseStore {
     return this.#latest;
   }
 
-  /** 发布了的 release 里的一个附件；草稿的、没有的是 undefined。 */
-  publishedAsset(tag: string, name: string): Buffer | undefined {
-    const release = this.#releases.get(tag);
-    return release === undefined || release.isDraft ? undefined : release.assets.get(name);
+  /** 发布了的 release 里的一个附件的存储编号；草稿的、没有的是 undefined。 */
+  assetIdOf(tag: string, name: string): string | undefined {
+    for (const [id, asset] of this.#assetIds) {
+      if (asset.tag === tag && asset.name === name) {
+        return id;
+      }
+    }
+    return undefined;
+  }
+
+  assetById(id: string): { readonly asset: StoredAsset; readonly content: Buffer } | undefined {
+    const asset = this.#assetIds.get(id);
+    const content =
+      asset === undefined ? undefined : this.#releases.get(asset.tag)?.assets.get(asset.name);
+    return asset === undefined || content === undefined ? undefined : { asset, content };
+  }
+
+  #newestPublishedRelease(): string | undefined {
+    const candidates = [...this.#releases.values()].filter(
+      (release) => !release.isDraft && !release.isPrerelease,
+    );
+    const newest = candidates.toSorted(
+      (left, right) => (right.publishedOrder ?? 0) - (left.publishedOrder ?? 0),
+    )[0];
+    return newest?.tag;
   }
 }
 
-function segmentsOf(url: string | undefined): string[] {
+function pathSegmentsOf(url: string | undefined): string[] {
   const path = new URL(url ?? '/', 'http://fake').pathname;
   return path
     .split('/')
@@ -182,54 +253,47 @@ function segmentsOf(url: string | undefined): string[] {
     .map((segment) => decodeURIComponent(segment));
 }
 
-/** 附件存储 `/assets/<tag>/<文件>`：发布了的才有。 */
-function assetAnswer(request: IncomingMessage, store: FakeReleaseStore): Answer {
-  const [, tag = '', name = ''] = segmentsOf(request.url);
-  const content = store.publishedAsset(tag, name);
-  return content === undefined
-    ? { kind: 'missing' }
-    : { kind: 'asset', download: { tag, name, range: request.headers.range }, content };
+function redirect(response: ServerResponse, location: string): void {
+  response.writeHead(FOUND, { location });
+  response.end();
 }
 
-/** `<仓库>/releases/` 下面的 `latest/download/<文件>` 和 `download/<tag>/<文件>`：都是跳转。 */
-function releasePathAnswer(path: string, store: FakeReleaseStore, repository: string): Answer {
-  const [kind, second = '', third = ''] = path.split('/');
+function missing(response: ServerResponse): void {
+  response.writeHead(NOT_FOUND);
+  response.end();
+}
+
+/** 网站那个源：`<仓库>/releases/latest/download/<文件>` 和 `<仓库>/releases/download/<tag>/<文件>`，都是跳转。 */
+function answerSite(
+  request: IncomingMessage,
+  response: ServerResponse,
+  context: { readonly store: FakeReleaseStore; readonly repository: string; readonly urls: Urls },
+): void {
+  const { store, repository, urls } = context;
+  const path = pathSegmentsOf(request.url).join('/');
+  const prefix = `${repository}/releases/`;
+  const [kind, second = '', third = ''] = path.startsWith(prefix)
+    ? path.slice(prefix.length).split('/')
+    : [];
   const latest = store.latest();
   if (kind === 'latest' && second === 'download' && latest !== undefined) {
-    return {
-      kind: 'redirect',
-      location: `/${repository}/releases/download/${encodeURIComponent(latest)}/${encodeURIComponent(third)}`,
-    };
+    const download = `/${repository}/releases/download/${encodeURIComponent(latest)}/${encodeURIComponent(third)}`;
+    redirect(response, new URL(download, urls.site).href);
+    return;
   }
-  if (kind === 'download' && store.publishedAsset(second, third) !== undefined) {
-    return {
-      kind: 'redirect',
-      location: `${ASSET_PREFIX}${encodeURIComponent(second)}/${encodeURIComponent(third)}`,
-    };
+  const assetId = kind === 'download' ? store.assetIdOf(second, third) : undefined;
+  if (assetId === undefined) {
+    missing(response);
+    return;
   }
-  return { kind: 'missing' };
-}
-
-/** 照 GitHub 的三种下载路径回答：`latest/download/<文件>`、`download/<tag>/<文件>`、附件存储。 */
-function answerOf(request: IncomingMessage, store: FakeReleaseStore, repository: string): Answer {
-  if (request.url?.startsWith(ASSET_PREFIX) === true) {
-    return assetAnswer(request, store);
-  }
-  const path = segmentsOf(request.url).join('/');
-  const repositoryPrefix = `${repository}/releases/`;
-  return path.startsWith(repositoryPrefix)
-    ? releasePathAnswer(path.slice(repositoryPrefix.length), store, repository)
-    : { kind: 'missing' };
+  redirect(response, `${urls.storage}/release-assets/${assetId}?${STORAGE_QUERY}`);
 }
 
 /** 发附件：带 `Range: bytes=N-` 的从第 N 个字节发（206），N 超出就 416。 */
 function sendAsset(
   response: ServerResponse,
   content: Buffer,
-  input: {
-    readonly range: string | undefined;
-    readonly cutAfter: number | undefined;
-  },
+  input: { readonly range: string | undefined; readonly cutAfter: number | undefined },
 ): void {
   const match = input.range === undefined ? null : RANGE_PATTERN.exec(input.range);
   const start = match === null ? 0 : Number(match[1]);
@@ -259,47 +323,61 @@ function sendAsset(
   response.write(body.subarray(0, input.cutAfter), () => response.destroy());
 }
 
+interface Urls {
+  readonly site: string;
+  readonly storage: string;
+}
+
+async function listen(server: Server, label: string): Promise<string> {
+  await new Promise<void>((resolve) => server.listen(0, LOOPBACK, resolve));
+  const address: AddressInfo | string | null = server.address();
+  if (address === null || typeof address === 'string') {
+    throw new Error(`假 GitHub 的${label}没拿到 TCP 端口`);
+  }
+  return `http://${LOOPBACK}:${String(address.port)}`;
+}
+
+async function closeServer(server: Server): Promise<void> {
+  server.closeAllConnections();
+  await new Promise<void>((resolve, reject) =>
+    server.close((error) => (error === undefined ? resolve() : reject(error))),
+  );
+}
+
 /**
- * 起一个假 GitHub：模型是空的，测试自己建 release、传附件。
+ * 起一个假 GitHub：模型是空的，测试自己建 release、传附件。网站和附件存储是两个端口（两个源）。
  * @param repository `owner/name`，跟被测的代码里写的仓库常量一致
  */
 export async function startFakeGitHubReleases(repository: string): Promise<FakeGitHubReleases> {
   const store = new FakeReleaseStore();
   const downloads: FakeDownload[] = [];
+  const urls = { site: '', storage: '' };
   let cutNextAfter: number | undefined;
-  const server = createServer((request, response) => {
-    const answer = answerOf(request, store, repository);
-    if (answer.kind === 'redirect') {
-      response.writeHead(FOUND, { location: answer.location });
-      response.end();
+  const site = createServer((request, response) =>
+    answerSite(request, response, { store, repository, urls }),
+  );
+  const storage = createServer((request, response) => {
+    const [kind, id = ''] = pathSegmentsOf(request.url);
+    const found = kind === 'release-assets' ? store.assetById(id) : undefined;
+    if (found === undefined) {
+      missing(response);
       return;
     }
-    if (answer.kind === 'missing') {
-      response.writeHead(NOT_FOUND);
-      response.end();
-      return;
-    }
-    downloads.push(answer.download);
+    const range = request.headers.range;
+    downloads.push({ tag: found.asset.tag, name: found.asset.name, range });
     const cutAfter = cutNextAfter;
     cutNextAfter = undefined;
-    sendAsset(response, answer.content, { range: answer.download.range, cutAfter });
+    sendAsset(response, found.content, { range, cutAfter });
   });
-  await new Promise<void>((resolve) => server.listen(0, LOOPBACK, resolve));
-  const address: AddressInfo | string | null = server.address();
-  if (address === null || typeof address === 'string') {
-    throw new Error('假 GitHub 没拿到 TCP 端口');
-  }
+  urls.site = await listen(site, '网站');
+  urls.storage = await listen(storage, '附件存储');
   return {
-    baseUrl: `http://${LOOPBACK}:${String(address.port)}`,
+    baseUrl: urls.site,
     repository,
     downloads,
     createRelease: (input) => store.create(input),
-    uploadAsset: (tag, name, content) => {
-      store.release(tag).assets.set(name, Buffer.from(content));
-    },
-    publishRelease: (tag) => {
-      store.release(tag).isDraft = false;
-    },
+    uploadAsset: (tag, name, content) => store.upload(tag, name, Buffer.from(content)),
+    publishRelease: (tag) => store.publish(tag),
     setLatest: (tag) => store.setLatest(tag),
     deleteRelease: (tag) => store.delete(tag),
     deleteTag: (tag) => store.deleteTag(tag),
@@ -310,10 +388,7 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
       cutNextAfter = bytes;
     },
     close: async () => {
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error === undefined ? resolve() : reject(error))),
-      );
+      await Promise.all([closeServer(site), closeServer(storage)]);
     },
   };
 }

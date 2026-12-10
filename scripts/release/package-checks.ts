@@ -4,7 +4,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { designatedRequirementOf, helperAppsOf, plistValueOf } from './sign-app.ts';
+import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
+import { helperAppsOf, plistValueOf } from './sign-app.ts';
 
 /** Electron 的开关（fuses）在框架二进制里的位置：这串记号后面跟格式号、个数，再一个字节一个开关。 */
 const FUSE_SENTINEL = Buffer.from('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX');
@@ -102,11 +103,14 @@ function fuseChecks(appPath: string): PackageCheck[] {
   ];
 }
 
-function signatureChecks(appPath: string, expected: PackageExpectation): PackageCheck[] {
+async function signatureChecks(
+  appPath: string,
+  expected: PackageExpectation,
+): Promise<PackageCheck[]> {
   const verify = spawnSync('/usr/bin/codesign', ['--verify', '--strict', '--deep', appPath], {
     encoding: 'utf8',
   });
-  const designated = designatedRequirementOf(appPath);
+  const designated = (await designatedRequirementOf(appPath)) ?? '读不出';
   const requirementCheck: PackageCheck =
     expected.requirement === undefined
       ? { item: '签名身份（ad-hoc，只能自己试用）', isPassed: true, detail: designated }
@@ -122,11 +126,14 @@ function signatureChecks(appPath: string, expected: PackageExpectation): Package
 }
 
 /** 核打好、签好的应用包。 */
-export function checkPackagedApp(appPath: string, expected: PackageExpectation): PackageCheck[] {
+export async function checkPackagedApp(
+  appPath: string,
+  expected: PackageExpectation,
+): Promise<PackageCheck[]> {
   return [
     ...plistChecks(appPath, expected),
     ...fuseChecks(appPath),
-    ...signatureChecks(appPath, expected),
+    ...(await signatureChecks(appPath, expected)),
   ];
 }
 

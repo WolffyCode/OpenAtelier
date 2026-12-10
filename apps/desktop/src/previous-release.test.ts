@@ -65,4 +65,13 @@ describe('读「上一个版本」', () => {
     expect(await readPreviousRelease(home, (message) => logs.push(message))).toBeUndefined();
     expect(logs).toEqual([expect.stringContaining('「上一个版本」的 app.json 读不出')]);
   });
+
+  test('「上一个」不止一个（换包断在半路）：当没有，记一条', async () => {
+    const home = newHome();
+    placePrevious(home, '0.1.0-beta', JSON.stringify(APP_INFO));
+    placePrevious(home, '0.0.9-beta', JSON.stringify({ ...APP_INFO, version: '0.0.9-beta' }));
+    const logs: string[] = [];
+    expect(await readPreviousRelease(home, (message) => logs.push(message))).toBeUndefined();
+    expect(logs).toEqual([expect.stringContaining('不止一个')]);
+  });
 });

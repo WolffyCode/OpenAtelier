@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import {
+  appRequirementOf,
   appUpdatePaths,
   designatedRequirementOf,
   installBlockOf,
@@ -56,12 +57,19 @@ function fakeApp(
   return app;
 }
 
+/** 包名、版本对上了才核身份；这几条用例走不到核身份那一步，身份随便给一个。 */
 const EXPECTED = {
   appName: APP_NAME,
   bundleId: BUNDLE_ID,
   version: '0.1.1-beta',
-  requirement: undefined,
+  requirement: appRequirementOf(BUNDLE_ID, ['00']),
 };
+
+test('应用认的身份：包名，加上给的几张证书之一（指纹按 codesign 的写法小写）', () => {
+  expect(appRequirementOf('com.wolffycode.openatelier.beta', ['AAA', 'BBB'])).toBe(
+    'identifier "com.wolffycode.openatelier.beta" and (certificate leaf = H"aaa" or certificate leaf = H"bbb")',
+  );
+});
 
 describe('文件放哪', () => {
   test('都在 <数据目录>/app-updates 下；上一个版本的目录名不带 .app', () => {
@@ -87,13 +95,18 @@ describe('文件放哪', () => {
 
 describe('核软件包', () => {
   test(
-    '包名、版本、主程序、签名都对就过；按它自己的身份核也过',
+    '包名、版本、主程序、签名、身份都对就过；身份不满足给的那条就不过',
     async () => {
       const app = fakeApp();
-      expect(await verifyAppPackage(app, EXPECTED)).toEqual({ ok: true });
       const requirement = await designatedRequirementOf(app);
       expect(requirement).toMatch(/^cdhash H"/);
-      expect(await verifyAppPackage(app, { ...EXPECTED, requirement })).toEqual({ ok: true });
+      expect(await verifyAppPackage(app, { ...EXPECTED, requirement: requirement ?? '' })).toEqual({
+        ok: true,
+      });
+      expect(await verifyAppPackage(app, EXPECTED)).toEqual({
+        ok: false,
+        problem: '安装包签名校验失败：不是同一个身份签的',
+      });
     },
     SIGNING_TIMEOUT_MS,
   );
@@ -127,7 +140,7 @@ describe('核软件包', () => {
         problem: '安装包签名校验失败',
       });
       const other = fakeApp();
-      const requirement = await designatedRequirementOf(fakeApp({ marker: 'another' }));
+      const requirement = (await designatedRequirementOf(fakeApp({ marker: 'another' }))) ?? '';
       expect(await verifyAppPackage(other, { ...EXPECTED, requirement })).toEqual({
         ok: false,
         problem: '安装包签名校验失败：不是同一个身份签的',

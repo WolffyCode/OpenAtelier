@@ -185,6 +185,15 @@ function postToShellSocket(home: string, path: string, body: unknown): Promise<S
   });
 }
 
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // 不是 JSON：跟格式不对一样，由调用方报「host 没回能不能装」
+    return undefined;
+  }
+}
+
 /** 经 `host.sock` 给已经在跑的 host 登记这份凭据。 */
 async function registerCredential(home: string, credential: string): Promise<void> {
   const reply = await postToShellSocket(home, WINDOW_CREDENTIALS_PATH, { credential });
@@ -204,7 +213,7 @@ export async function confirmAppInstall(
 ): Promise<InstallConfirmation> {
   const reply = await postToShellSocket(home, CONFIRM_INSTALL_PATH, { version });
   const parsed =
-    reply.status === OK ? installConfirmationSchema.safeParse(JSON.parse(reply.text)) : undefined;
+    reply.status === OK ? installConfirmationSchema.safeParse(jsonOf(reply.text)) : undefined;
   if (parsed?.success !== true) {
     throw new Error(`host 没回能不能装：${reply.status ?? '没有状态码'}`);
   }

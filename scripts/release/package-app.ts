@@ -35,7 +35,8 @@ import {
   parseAppBuildInfo,
 } from '@openatelier/web/desktop-bridge';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
-import { appRequirementOf, signApp, type SigningIdentity } from './sign-app.ts';
+import { appRequirementOf } from '@openatelier/host-core/app-update-install';
+import { signApp, type SigningIdentity } from './sign-app.ts';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..', '..');
@@ -431,11 +432,11 @@ async function packageApp(options: Options): Promise<void> {
   const requirement = sign(appPath, info, options);
   step('打包检查');
   report([
-    ...checkPackagedApp(appPath, {
+    ...(await checkPackagedApp(appPath, {
       coreVersion: coreVersionOf(info.version),
       bundleId: info.identity.bundleId,
       requirement,
-    }),
+    })),
     ...checkEngineModules(engineModules, readEngineDeclaration().pluginDependencies),
   ]);
   step('打 zip');
