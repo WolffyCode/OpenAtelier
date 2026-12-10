@@ -151,9 +151,10 @@ jobs:
     permissions:
       contents: write
     # 撤回（withdraw.yml）改总清单的那一步也在这个组里，两边不会同时改。组里只留一个在等，被顶掉的那次要做的，
-    # 后面那次整份重算时会一起做。
+    # 后面那次整份重算时会一起做。dry-run 不发布总清单，不进这个组：不然它会顶掉一个在等的撤回重算，那次撤回
+    # 就要等下一次真发布才进总清单
     concurrency:
-      group: openatelier-index
+      group: ${{ needs.plan.outputs.is-publishing == 'true' && 'openatelier-index' || format('openatelier-index-dry-run-{0}', github.run_id) }}
       cancel-in-progress: false
     steps:
       # 撤回记号是 git tag，要 tag
@@ -168,23 +169,24 @@ jobs:
       # 这个 job 拿机密，不从缓存恢复依赖
       - name: 装依赖
         run: pnpm install --frozen-lockfile
+      # dry-run 时这一版还没发布，拿这次的 plan 和打包结果当作已发布的一起算
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing != 'true'
         with:
           name: plan
-          path: ${{ runner.temp }}/plan
-      # dry-run 时这一版还没发布，拿这次的打包结果当作已发布的一起算
+          path: ${{ runner.temp }}/pending
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.plan.outputs.decision == 'publish' && needs.plan.outputs.is-publishing != 'true'
         with:
           name: app-result
-          path: ${{ runner.temp }}/app
+          path: ${{ runner.temp }}/pending
       - name: 重算总清单
         run: |
           pending=()
-          if [ -f "$RUNNER_TEMP/app/result.json" ]; then
-            pending=(--pending-result "$RUNNER_TEMP/app/result.json")
+          if [ -f "$RUNNER_TEMP/pending/result.json" ]; then
+            pending=(--pending-plan "$RUNNER_TEMP/pending/plan.json" --pending-result "$RUNNER_TEMP/pending/result.json")
           fi
-          pnpm release:build-index --plan "$RUNNER_TEMP/plan/plan.json" --dir "$RUNNER_TEMP/index" "${pending[@]}"
+          pnpm release:build-index --dir "$RUNNER_TEMP/index" "${pending[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
       # 整个流水线里只有这一步拿得到清单私钥
@@ -200,7 +202,7 @@ jobs:
           exit 1
       - name: 发布总清单
         if: needs.plan.outputs.is-publishing == 'true'
-        run: pnpm release:publish-index --plan "$RUNNER_TEMP/plan/plan.json" --dir "$RUNNER_TEMP/index"
+        run: pnpm release:publish-index --dir "$RUNNER_TEMP/index"
         env:
           GH_TOKEN: ${{ github.token }}
       - name: 留下没发布的总清单

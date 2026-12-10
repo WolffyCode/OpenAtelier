@@ -1,6 +1,6 @@
 # 发版
 
-本文讲 OpenAtelier 发版的版本号怎么来、Mac 版怎么打包、发布流水线怎么跑、要用的钥匙有哪几把、怎么生成、放在哪，丢了会怎样。分支怎么流转见 [development.md 的分支和发布](development.md#分支和发布)。
+本文讲 OpenAtelier 发版的版本号怎么来、Mac 版怎么打包、发布流水线怎么跑、有问题的版本怎么撤回、要用的钥匙有哪几把、怎么生成、放在哪，丢了会怎样。分支怎么流转见 [development.md 的分支和发布](development.md#分支和发布)。
 
 ## 版本号
 
@@ -129,6 +129,46 @@ dry-run 能验的：
 2. 或者到 GitHub 的 release 页面重新下载一个版本装上。
 
 新版换上以后、报告起好之前断掉的，下次打开的就是新版：起得来就照常用（主进程自己判「装上了」）；起不来没有人替它退回，也照上面的办法换回去。
+
+## 撤回
+
+发出去的 beta 有问题时撤下来。开了「不可改 release」以后发出去的 release 改不了附件，也不删（删了版本号就作废），所以撤回不动 release 本身：在 GitHub 上打一个附注 tag `withdrawn/<tag>`（说明就是原因），标题前加「（已撤回）」，再重算总清单。工作流是 `.github/workflows/withdraw.yml`，只在 `beta` 上、发布开关开着时跑：
+
+```sh
+gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
+  -f tag=app-v0.3.1-beta -f reason="启动时会把画布清空"
+```
+
+- 三步：打记号（不进并发组，`pnpm release:withdraw`）→ 重算总清单（跟发布流水线共用并发组 `openatelier-index`，同一段脚本）→ 补触发一次发布，保证 `beta` 最新的提交已经发出去。
+- 重算以后：总清单里 beta 回到上一个没撤回的版本，`withdrawn.app` 里有这一版、原因和时间；beta 的版本全被撤回时 `app.beta` 是 `null`。
+- 软件那头：还没装的不再被推荐；已经下好、还没装的，下次检查或者点「重启并安装」时删掉下载，提示「已下好的 0.3.1-beta 被撤回了：<原因>」；已经装上的，浮岛提示「这个版本已撤回：<原因>」，带「回到上一个版本」，不自动退。
+- 原因写一句话（一行），会显示给装着这一版的人。同一版已经用别的原因撤回过，会失败，不覆盖；要改原因，先撤回的撤回再撤一次。
+- 中途失败了，或者重算那一步显示 cancelled（被并发组顶掉了），在 Actions 页面对这次运行点「Re-run failed jobs」：只重跑失败的那一步和它后面的。跟发布流水线不一样，这里别用「Re-run all jobs」：撤回的撤回在第一步已经删了记号、改了标题，从头重跑会报「没有撤回过」，后面的重算就跑不到。第一步自己失败了，重跑它也行：撤回时记号已经打上、原因一样就不再重打，只补标题；撤回的撤回时记号已经删了，只去掉标题前缀。
+- 三步都只在 `beta` 上跑，后两步还核发布开关：关掉开关以后再对它们点重跑，不会把总清单发出去。
+
+**撤回的撤回**（撤错了）：
+
+```sh
+gh workflow run withdraw.yml --ref beta --repo WolffyCode/OpenAtelier \
+  -f tag=app-v0.3.1-beta -f undo=true
+```
+
+删掉 `withdrawn/<tag>`、标题去掉「（已撤回）」，照样重算总清单、补一次发布。`withdrawn/…` 是普通的 git tag，不受「不可改 release」管，删得掉。
+
+#### 撤回演练清单
+
+首发以后演练撤回时照这一份逐项勾（这些在本机的测试里验不到，0228 审核员列的）：
+
+- [ ] 用工作流自带的令牌依次调 `POST git/tags`、`POST git/refs`，在开了「不可改 release」的仓库里建 `withdrawn/app-v…` 不被拦（仓库要是设了 tag 规则集也要看）；打 tag 的时间（到秒）被接受。
+- [ ] 对已发布、不可改的预发布用 `gh release edit --title` 改得了标题，附件不动。
+- [ ] 用 `DELETE git/refs/tags/withdrawn/…` 删掉记号以后，用同一个名字再撤回一次，建得成。
+- [ ] 下一个 job 检出时带得下这个 tag，重算读得出原因和时间（经 API 建的 tag，说明末尾没有换行，读出来也对）。
+- [ ] 补发能用工作流自带的令牌触发 `publish-beta`，plan 判「什么都不做」或「只补总清单」以后结束。
+- [ ] 从 `beta` 以外的分支手动触发：三个 job 都不跑；`publish` 环境的分支限制也挡得住重算。
+- [ ] 撤回的运行跟发布的运行撞在并发组 `openatelier-index` 里时，顶掉和排队的实际表现；被顶掉的点「Re-run failed jobs」补得上。
+- [ ] 「Re-run failed jobs」对被并发组顶掉、状态是 cancelled 的 job 也会重跑。
+- [ ] 发布流水线 index 的组名：真发布时进 `openatelier-index`，dry-run 时进 `openatelier-index-dry-run-<run_id>`。
+- [ ] 软件那头（0225 的检查器、0227 的浮岛）：装着被撤版本的人看到「这个版本已撤回：<原因>」，带「回到上一个版本」；已经下好的那一版被删掉，提示被撤回了。
 
 ## 钥匙
 

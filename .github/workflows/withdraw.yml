@@ -1,0 +1,117 @@
+# 撤回一版（需求 0228，设计第 10 节）：在 beta 上手动跑。打或删记号 withdrawn/<tag>、改 release 标题，再从已发布的
+# release 和记号重算总清单，最后补触发一次发布。怎么用见 docs/releasing.md 的「撤回」。
+#
+# 结构由 scripts/release/withdraw.test.ts 钉住：手动触发、按 job 给的权限、记号在并发组外、重算进 openatelier-index、
+# 机密只挂在签名那一步。改这里要一起改那份测试。
+name: withdraw
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 撤回哪一版，比如 app-v0.3.1-beta
+        type: string
+        required: true
+      reason:
+        description: 一句话原因，会显示给装着这一版的人（撤回的撤回不用填）
+        type: string
+        required: false
+      undo:
+        description: 撤回的撤回：删掉记号，总清单恢复
+        type: boolean
+        default: false
+
+# 顶层不给任何权限，每个 job 自己要
+permissions: {}
+
+jobs:
+  # 记号放在并发组外：组里只留一个在等，后来的会顶掉还在等的。记号要是也排在组里，被顶掉就连记号都没打上，
+  # 这次撤回等于没做；先在组外打好，哪怕重算被顶掉，下一次任何人重算总清单都会读到它
+  mark:
+    # 脚本里还会核一遍分支和开关
+    if: github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # 要 tag：看记号是不是已经有了
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+      # 输入经环境变量交给脚本，不拼进命令行；写成 --选项=值，原因以「-」开头也不会被当成选项
+      - name: 打记号
+        run: |
+          if [ "$UNDO" = true ]; then
+            pnpm release:withdraw --tag="$TAG" --undo
+          else
+            pnpm release:withdraw --tag="$TAG" --reason="$REASON"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OA_PUBLISH_ENABLED: ${{ vars.OA_PUBLISH_ENABLED }}
+          TAG: ${{ inputs.tag }}
+          REASON: ${{ inputs.reason }}
+          UNDO: ${{ inputs.undo }}
+
+  index:
+    needs: mark
+    # mark 已经核过分支和开关；这里再挡一次，免得关掉开关以后对这个 job 点「Re-run failed jobs」照样发出去
+    if: github.ref == 'refs/heads/beta' && vars.OA_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: publish
+    permissions:
+      contents: write
+    # 跟发布流水线改总清单的那一步共用一个组，两边不会同时改
+    concurrency:
+      group: openatelier-index
+      cancel-in-progress: false
+    steps:
+      # 撤回记号是 git tag，要 tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # 这个 job 拿机密，不从缓存恢复依赖
+      - name: 装依赖
+        run: pnpm install --frozen-lockfile
+      - name: 重算总清单
+        run: pnpm release:build-index --dir "$RUNNER_TEMP/index"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # 整个工作流里只有这一步拿得到清单私钥
+      - name: 签总清单
+        run: pnpm release:sign-index --dir "$RUNNER_TEMP/index"
+        env:
+          OA_INDEX_SIGNING_KEY: ${{ secrets.OA_INDEX_SIGNING_KEY }}
+      - name: 发布总清单
+        run: pnpm release:publish-index --dir "$RUNNER_TEMP/index"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # 重算排队时可能顶掉一个正在等的发布运行：补一次，保证 beta 最新的提交已经发出去；没东西要发时它在 plan 就结束
+  republish:
+    needs: index
+    if: github.ref == 'refs/heads/beta' && vars.OA_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: 补触发一次发布
+        run: gh workflow run publish-beta.yml --ref beta --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

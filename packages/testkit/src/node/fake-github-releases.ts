@@ -33,6 +33,8 @@ export interface FakeReleaseInput {
   readonly isDraft?: boolean;
   /** tag 打在哪个提交上（GitHub 的 `target_commitish`），不给是空串。 */
   readonly targetCommit?: string;
+  /** 标题（GitHub 的 `name`），不给是空串：真 GitHub 没填时 API 里也是空的，只在页面上拿 tag 名顶上。 */
+  readonly title?: string;
 }
 
 /** 一个附件：名字和字节数（gh 列 release 时也带着大小）。 */
@@ -47,6 +49,7 @@ export interface FakeReleaseView {
   readonly isPrerelease: boolean;
   readonly isDraft: boolean;
   readonly targetCommit: string;
+  readonly title: string;
   readonly assets: readonly FakeAssetView[];
 }
 
@@ -74,6 +77,8 @@ export interface FakeGitHubReleases {
   publishRelease(tag: string): void;
   /** @throws 没有这条 release、它是预发布或草稿时 */
   setLatest(tag: string): void;
+  /** 改标题：草稿和已发布的都能改（不可改 release 只锁附件和 tag）。@throws 没有这条 release 时 */
+  setReleaseTitle(tag: string, title: string): void;
   /** 删 release，tag 留着；删的是 latest 就回落到最近发布的那条正式 release。@throws 没有这条 release 时 */
   deleteRelease(tag: string): void;
   /** 删了的名字不能再用。@throws 没有这个 tag、或者它还有 release 时（先删 release） */
@@ -90,6 +95,7 @@ interface StoredRelease {
   readonly tag: string;
   readonly isPrerelease: boolean;
   readonly targetCommit: string;
+  title: string;
   isDraft: boolean;
   /** 第几个发布的（草稿是 undefined）：删了 latest 以后按它回落。 */
   publishedOrder: number | undefined;
@@ -122,6 +128,7 @@ class FakeReleaseStore {
       tag: input.tag,
       isPrerelease: input.isPrerelease ?? false,
       targetCommit: input.targetCommit ?? '',
+      title: input.title ?? '',
       isDraft: true,
       publishedOrder: undefined,
       assets: new Map(),
@@ -205,6 +212,7 @@ class FakeReleaseStore {
       isPrerelease: release.isPrerelease,
       isDraft: release.isDraft,
       targetCommit: release.targetCommit,
+      title: release.title,
       assets: [...release.assets].map(([name, content]) => ({ name, size: content.length })),
     }));
   }
@@ -379,6 +387,9 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     uploadAsset: (tag, name, content) => store.upload(tag, name, Buffer.from(content)),
     publishRelease: (tag) => store.publish(tag),
     setLatest: (tag) => store.setLatest(tag),
+    setReleaseTitle: (tag, title) => {
+      store.release(tag).title = title;
+    },
     deleteRelease: (tag) => store.delete(tag),
     deleteTag: (tag) => store.deleteTag(tag),
     releases: () => store.views(),

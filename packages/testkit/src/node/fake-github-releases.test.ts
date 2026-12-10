@@ -178,12 +178,33 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
         isPrerelease: true,
         isDraft: false,
         targetCommit: '1a2b3c4d',
+        title: '',
         assets: [
           { name: 'a.zip', size: 10 },
           { name: 'app-entry.json', size: 2 },
         ],
       },
-      { tag: 'index-1', isPrerelease: false, isDraft: true, targetCommit: '', assets: [] },
+      {
+        tag: 'index-1',
+        isPrerelease: false,
+        isDraft: true,
+        targetCommit: '',
+        title: '',
+        assets: [],
+      },
     ]);
+  });
+
+  test('标题：不给是空串；草稿和发布以后都能改，列出来看得到；没有这条 release 就抛错', async () => {
+    const fake = await started();
+    fake.createRelease({ tag: 'app-v0.1.1-beta', isPrerelease: true, isDraft: true });
+    expect(fake.releases()[0]?.title).toBe('');
+    fake.setReleaseTitle('app-v0.1.1-beta', 'OpenAtelier Beta 0.1.1-beta');
+    fake.publishRelease('app-v0.1.1-beta');
+    fake.setReleaseTitle('app-v0.1.1-beta', '（已撤回）OpenAtelier Beta 0.1.1-beta');
+    expect(fake.releases()[0]?.title).toBe('（已撤回）OpenAtelier Beta 0.1.1-beta');
+    fake.createRelease({ tag: 'index-1', title: 'OpenAtelier 总清单 1' });
+    expect(fake.releases()[1]?.title).toBe('OpenAtelier 总清单 1');
+    expect(() => fake.setReleaseTitle('app-v9.9.9-beta', 'x')).toThrow('没有 app-v9.9.9-beta');
   });
 });
