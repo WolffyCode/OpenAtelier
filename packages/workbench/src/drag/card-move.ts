@@ -97,7 +97,7 @@ class CardMoveSession {
     this.snapping = new SnapSession(environment, {
       except: card.id,
       platform,
-      onToggle: () => this.follow(),
+      refresh: () => this.follow(),
     });
     dragStore.getState().update({ liftedCardId: card.id, isGridVisible: true });
     this.stopFollowingCamera = environment.camera.subscribe(() => this.follow());

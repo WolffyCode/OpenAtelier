@@ -1,10 +1,16 @@
 import '@openatelier/ui/theme.css';
-import type { ResizeEdge } from '@openatelier/client-core';
+import type { ResizeEdge, WorkbenchRuntime } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { centerOf, firePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
-import { activeCanvasOf, cardElement, cardRectOf, placeCard } from '../testing.tsx';
+import {
+  centerOf,
+  firePointer,
+  movePointer,
+  pressAndDrag,
+  releasePointer,
+} from '../pointer-testing.ts';
+import { activeCanvasOf, canvasArea, cardElement, cardRectOf, placeCard } from '../testing.tsx';
 import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
 function handleOf(cardId: CardId, edge: ResizeEdge): Element {
@@ -117,6 +123,86 @@ describe('对齐参考线：挪卡时按 ⌘（需求 0192、0217）', () => {
     expect(leftEdge()).toBeCloseTo(snappedLeft, 0);
     await userEvent.keyboard('{Escape}');
     expect(guideCount()).toBe(0);
+    releasePointer(to);
+  });
+});
+
+// 开拖时不在眼前的一张卡：拖到一半把画布往右平移才露出来
+const FAR_CARD = { x: 2000, y: 400, w: 300, h: 240 };
+const PAN_BY_PX = 1700;
+// 镜头停下 220 毫秒才重挑，再多等一点
+const PAST_RETARGET_MS = 300;
+
+/** 拖着东西时滚一下滚轮：平移画布，拖着的东西跟着指针（需求 0082）。 */
+function panCanvasBy(deltaX: number): void {
+  canvasArea().dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true }));
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
+ * 按住左边那张的标题栏拖起来，拖到一半把画布往右平移，让开拖时不在眼前的那张卡露出来，再把卡的左边挪到它左边右边 3 像素
+ * （在吸附的 8 像素以内）；不松手。返回指针停在哪。
+ */
+async function dragNearFarCardAfterPan(): Promise<{
+  readonly runtime: WorkbenchRuntime;
+  readonly left: CardId;
+  readonly at: { x: number; y: number };
+}> {
+  const { runtime, left } = await renderTwoCards();
+  await placeCard(runtime, FAR_CARD);
+  const header = headerOf(left).getBoundingClientRect();
+  const from = { x: header.left + 8, y: header.top + header.height / 2 };
+  pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
+  panCanvasBy(PAN_BY_PX);
+  const at = { x: from.x + FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX, y: from.y };
+  movePointer(at);
+  return { runtime, left, at };
+}
+
+describe('对齐参考线：拖到一半画布平移了（需求 0222）', () => {
+  test('镜头停下 220 毫秒后按新的这一屏重挑：新露出来的卡也能吸上；没停够还吸不上', async () => {
+    const { left, at } = await dragNearFarCardAfterPan();
+    expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x + 3)}px`);
+    await wait(PAST_RETARGET_MS);
+    expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x)}px`);
+    expect(guideCount()).toBeGreaterThan(0);
+    await userEvent.keyboard('{Escape}');
+    releasePointer(at);
+  });
+
+  test('拖完就不再重挑：220 毫秒内松手，之后画布再平移，等过了也不画线、不改卡的位置', async () => {
+    const { runtime, left, at } = await dragNearFarCardAfterPan();
+    releasePointer(at);
+    await expect.poll(() => cardRectOf(runtime, left).x).toBe(FAR_CARD.x + 3);
+    // 拖完了：画布再平移一下，不该再有人按这次拖动重挑、重算
+    panCanvasBy(1);
+    await wait(PAST_RETARGET_MS);
+    expect(guideCount()).toBe(0);
+    expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x + 3)}px`);
+    expect(cardRectOf(runtime, left).x).toBe(FAR_CARD.x + 3);
+  });
+
+  test('改大小同理：拖右边框到一半平移画布，停下以后右边吸到新露出来的那张卡的左边', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await placeCard(runtime, FAR_CARD);
+    const handle = handleOf(left, 'e');
+    const from = centerOf(handle);
+    pressAndDrag(handle, from, { x: from.x + 5, y: from.y });
+    panCanvasBy(PAN_BY_PX);
+    // 右边挪到离远处那张卡的左边 3 像素（贴齐，在 8 像素以内）
+    const rightEdge = FAR_CARD.x - 3;
+    const to = { x: from.x + rightEdge - (LEFT_CARD.x + LEFT_CARD.w) - PAN_BY_PX, y: from.y };
+    movePointer(to);
+    expect(cardElement(left).style.width).toBe(`${String(rightEdge - LEFT_CARD.x)}px`);
+    await wait(PAST_RETARGET_MS);
+    expect(cardElement(left).style.width).toBe(`${String(FAR_CARD.x - LEFT_CARD.x)}px`);
+    expect(guideCount()).toBeGreaterThan(0);
+    await userEvent.keyboard('{Escape}');
     releasePointer(to);
   });
 });

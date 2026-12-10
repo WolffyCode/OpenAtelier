@@ -17,6 +17,8 @@ import { isPrimaryModifierHeld, primaryModifierKeyOf } from './modifier-gesture.
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 // 画布区里画参考线的那一层（canvas-view.tsx 里放着，拖的时候这里直接往里画）
 const SNAP_GUIDES_SELECTOR = '[data-snap-guides]';
+// 拖动中镜头停下这么久（自动平移、滚轮平移停了），就按新的这一屏重挑一次要比的卡（需求 0222）
+const RETARGET_AFTER_MS = 220;
 const HALF = 2;
 // 缝的标签离那一小段多远（屏幕像素）：横着的写在上面，竖着的写在右边
 const GAP_LABEL_OFFSET_PX = 6;
@@ -59,22 +61,28 @@ function guideElements(guide: SnapGuide, camera: Camera): SVGElement[] {
 
 /**
  * 一次拖动（挪卡、改大小）的对齐参考线（需求 0192）：开拖时记下眼前这一屏里别的卡，拖动中算吸附、直接往参考线那一层画，
- * 不读布局、不走 React。按住主修饰键（Mac 上 ⌘，需求 0217）不吸，松开又吸；开拖前按、拖动中按下松开都马上生效
- * （`onToggle` 让拖动按此刻的指针重算一次）。
+ * 不读布局、不走 React。拖到边上自动平移、滚轮平移以后，镜头停下 {@link RETARGET_AFTER_MS} 就按新的这一屏重挑一次
+ * （需求 0222）：用模型里的卡片位置和此刻的镜头算，同样不读布局；镜头每动一下只记个时刻，不在每帧的热路径上。
+ * 按住主修饰键（Mac 上 ⌘，需求 0217）不吸，松开又吸；开拖前按、拖动中按下松开都马上生效。按键变了、重挑过了，都调
+ * `refresh` 让拖动按此刻的指针重算一次。
  */
 export class SnapSession {
   private readonly environment: CanvasEnvironment;
-  private readonly targets: readonly WorldRect[];
+  private readonly except: CardId;
   private readonly layer: SVGSVGElement | null;
-  private readonly onToggle: () => void;
+  private readonly refresh: () => void;
   private readonly platform: KeyboardPlatform;
+  private readonly stopWatchingCamera: () => void;
+  private targets: readonly WorldRect[];
   private isModifierHeld = false;
+  private cameraMovedAt = 0;
+  private retargetTimer: ReturnType<typeof setTimeout> | undefined;
   // 上一次画的线（屏幕坐标连成的一串）：拖动中大多数时候没吸上或吸的还是那条，没变就不碰 DOM
   private drawn = '';
   private readonly handleKey = (event: KeyboardEvent): void => {
     if (event.key === primaryModifierKeyOf(this.platform)) {
       this.isModifierHeld = event.type === 'keydown';
-      this.onToggle();
+      this.refresh();
     }
   };
 
@@ -83,17 +91,15 @@ export class SnapSession {
     options: {
       readonly except: CardId;
       readonly platform: KeyboardPlatform;
-      readonly onToggle: () => void;
+      readonly refresh: () => void;
     },
   ) {
     this.environment = environment;
-    this.onToggle = options.onToggle;
+    this.except = options.except;
+    this.refresh = options.refresh;
     this.platform = options.platform;
-    const { viewport } = canvasViewOf(environment.camera.get(), environment.areaSize);
-    this.targets = environment.canvas
-      .getState()
-      .cards.filter((card) => card.id !== options.except && rectsOverlap(card.rect, viewport))
-      .map((card) => card.rect);
+    this.targets = this.targetsInView();
+    this.stopWatchingCamera = environment.camera.subscribe(() => this.noteCameraMoved());
     this.layer =
       environment.areaRef.current?.querySelector<SVGSVGElement>(SNAP_GUIDES_SELECTOR) ?? null;
     window.addEventListener('keydown', this.handleKey, true);
@@ -124,6 +130,35 @@ export class SnapSession {
     this.draw([], this.environment.camera.get());
   }
 
+  /** 此刻眼前这一屏里别的卡：按模型里的位置和此刻的镜头算，不读布局。 */
+  private targetsInView(): readonly WorldRect[] {
+    const { viewport } = canvasViewOf(this.environment.camera.get(), this.environment.areaSize);
+    return this.environment.canvas
+      .getState()
+      .cards.filter((card) => card.id !== this.except && rectsOverlap(card.rect, viewport))
+      .map((card) => card.rect);
+  }
+
+  // 镜头每动一下只记时刻；只挂一个定时器，到点时还没停够就接着等剩下的
+  private noteCameraMoved(): void {
+    this.cameraMovedAt = performance.now();
+    this.retargetTimer ??= setTimeout(() => this.retargetWhenSettled(), RETARGET_AFTER_MS);
+  }
+
+  private retargetWhenSettled(): void {
+    const stillFor = performance.now() - this.cameraMovedAt;
+    if (stillFor < RETARGET_AFTER_MS) {
+      this.retargetTimer = setTimeout(
+        () => this.retargetWhenSettled(),
+        RETARGET_AFTER_MS - stillFor,
+      );
+      return;
+    }
+    this.retargetTimer = undefined;
+    this.targets = this.targetsInView();
+    this.refresh();
+  }
+
   private draw(guides: readonly SnapGuide[], camera: Camera): void {
     const key = guides
       .map((guide) => {
@@ -141,6 +176,9 @@ export class SnapSession {
 
   /** 拖完：擦掉参考线，不再听 ⌘。 */
   stop(): void {
+    clearTimeout(this.retargetTimer);
+    this.retargetTimer = undefined;
+    this.stopWatchingCamera();
     this.clear();
     window.removeEventListener('keydown', this.handleKey, true);
     window.removeEventListener('keyup', this.handleKey, true);
