@@ -132,7 +132,8 @@ test.describe('性能：一张画布 30 张卡、每张 3 个页签（需求 018
   }, testInfo) => {
     test.setTimeout(180_000);
     const workbench = new WorkbenchPage(page);
-    await workbench.open();
+    // 照真实用户的默认量：动态效果开着（测试帮手默认按「减少动态效果」来）
+    await workbench.open({ motion: 'full' });
     const { idle, p95Limit } = await frameLimitOf(page, browserName);
     const cardIds = await setUpThirtyCards(workbench);
     const drag = await measureDrag(page, workbench, cardIds[DRAGGED_INDEX] ?? '');
@@ -178,7 +179,8 @@ test.describe('性能：一张画布 20 屏、每屏 7 张卡（需求 0023、01
   }, testInfo) => {
     test.setTimeout(240_000);
     const workbench = new WorkbenchPage(page);
-    await workbench.open();
+    // 照真实用户的默认量：动态效果开着（测试帮手默认按「减少动态效果」来）
+    await workbench.open({ motion: 'full' });
     const { idle, p95Limit } = await frameLimitOf(page, browserName);
     const area = await workbench.areaBox();
     // 远处的卡画不出来，不等它出现在页面上：建好直接按命令摆过去
@@ -229,7 +231,8 @@ test.describe('性能：一张画布 60 张卡，捏合缩到 10% 再回来（�
   }, testInfo) => {
     test.setTimeout(240_000);
     const workbench = new WorkbenchPage(page);
-    await workbench.open();
+    // 照真实用户的默认量：动态效果开着（测试帮手默认按「减少动态效果」来）
+    await workbench.open({ motion: 'full' });
     const { idle, p95Limit } = await frameLimitOf(page, browserName);
     for (let row = 0; row < WIDE_ROWS; row += 1) {
       for (let column = 0; column < WIDE_COLUMNS; column += 1) {

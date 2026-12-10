@@ -21,6 +21,7 @@ import {
 } from '../canvas/canvas-environment.ts';
 import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
+import { prefersReducedMotion } from '../motion.ts';
 import { cardElementIn, closestCardElement, placeCardElement } from './card-element.ts';
 import { EdgePan } from './edge-pan.ts';
 import { HeaderDwell } from './header-dwell.ts';
@@ -154,10 +155,17 @@ class CardMoveSession {
     return environment.canvas.dispatch('moveCard', { cardId: card.id, rect: this.rect });
   }
 
-  /** 卡滑回拖之前的地方：只动 transform（动画只动 transform 和 opacity）。 */
+  /**
+   * 卡滑回拖之前的地方：只动 transform（动画只动 transform 和 opacity）。减少动态效果时直接放回去：主题把过渡时长定成 0，
+   * 不会有 transitionend，标上「在滑回去」就撤不掉了。
+   */
   restore(): void {
     const { element, card } = this.context;
     Reflect.deleteProperty(element.dataset, 'merging');
+    if (prefersReducedMotion()) {
+      placeCardElement(element, card.rect);
+      return;
+    }
     element.dataset.returning = 'true';
     placeCardElement(element, card.rect);
     element.addEventListener(
