@@ -39,6 +39,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, onTestFinished, vi } from 'vitest';
 import { locators, page, type Locator } from 'vitest/browser';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
+import { REDUCED_MOTION_QUERY } from './motion.ts';
 import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import { Workbench } from './workbench.tsx';
@@ -207,8 +208,6 @@ export async function renderInWorkbench(
   );
   return { runtime, ...rendered };
 }
-
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /** 这条测试里当系统开了「减少动态效果」：问这一条媒体查询时答成立（`all` 一定成立），别的照常；测试结束还原。 */
 function preferReducedMotion(): void {
