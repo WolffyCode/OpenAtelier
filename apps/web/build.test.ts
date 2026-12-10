@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, describe, expect, test, vi } from 'vitest';
 import { APPEARANCE_STYLE_ATTRIBUTE, APPEARANCE_STYLE_KEY } from './src/boot/appearance-boot.ts';
+import { APP_INFO_FILE } from './src/desktop-bridge.ts';
 
 const WEB_ROOT = fileURLToPath(new URL('.', import.meta.url));
 // 卡片夹具包的插件 id 和测试钩子在全局上的名字：出现在产物里就说明它们被打进去了
@@ -20,7 +21,7 @@ const PRODUCT_MARKERS = [
   'openatelier.files',
   'openatelier.settings/shortcuts-tab',
 ];
-// 出厂表内联了 plugin.json；版本号是根 package.json 的三段加通道，在 Git 仓库里还带 8 位提交号
+// 出厂表内联了 plugin.json；版本号是按 Git 历史算的三段加通道，alpha 还带 8 位提交号
 // （压缩以后对象的键不带引号，字符串可能换成模板字面量）
 const INLINED_MANIFEST_PATTERN = /formatVersion:1,id:["'`]openatelier\.settings["'`]/;
 const FULL_VERSION_PATTERN = /["'`]\d+\.\d+\.\d+-(alpha|beta|release)(\+[0-9a-f]{8})?["'`]/;
@@ -32,6 +33,8 @@ interface BuiltPage {
   /** 打包出来的脚本和样式连在一起。 */
   readonly bundle: string;
   readonly html: string;
+  /** 产物里的 app.json，原样解析。 */
+  readonly appInfo: unknown;
 }
 
 async function buildPage(mode: 'production' | 'test' | 'development'): Promise<BuiltPage> {
@@ -48,7 +51,8 @@ async function buildPage(mode: 'production' | 'test' | 'development'): Promise<B
   const files = await readdir(assetsDir);
   const contents = await Promise.all(files.map((file) => readFile(join(assetsDir, file), 'utf8')));
   const html = await readFile(join(outDir, 'index.html'), 'utf8');
-  return { bundle: contents.join('\n'), html };
+  const appInfo: unknown = JSON.parse(await readFile(join(outDir, APP_INFO_FILE), 'utf8'));
+  return { bundle: contents.join('\n'), html, appInfo };
 }
 
 afterAll(async () => {
@@ -78,6 +82,44 @@ describe('浏览器端页面的构建', () => {
     expect(bundle).toMatch(INLINED_MANIFEST_PATTERN);
     expect(bundle).toMatch(FULL_VERSION_PATTERN);
     expect(bundle).not.toContain(TEST_APP_MARKER);
+  });
+
+  test('产物旁边写着 app.json：版本号跟页面里的一样，按通道定应用身份，正式构建不认测试变量（需求 0182）', async () => {
+    const { bundle, appInfo } = await buildPage('production');
+    expect(appInfo).toMatchObject({
+      format: 1,
+      channel: 'alpha',
+      identity: { appName: 'OpenAtelier Alpha', bundleId: 'com.wolffycode.openatelier.alpha' },
+      pluginApi: { level: expect.any(Number), minLevel: expect.any(Number) },
+      dataFormats: { canvas: expect.any(Number) },
+      hasTestHooks: false,
+    });
+    const version: unknown = Reflect.get(Object(appInfo), 'version');
+    expect(version).toMatch(/^\d+\.\d+\.\d+-alpha\+[0-9a-f]{8}$/);
+    expect(bundle).toContain(String(version));
+  });
+
+  test('测试构建的 app.json 认测试变量', async () => {
+    const { appInfo } = await buildPage('test');
+    expect(appInfo).toMatchObject({ hasTestHooks: true });
+  });
+
+  test('打包时指定的版本号决定通道和身份：beta 叫 OpenAtelier Beta，数据放 .openatelier-beta', async () => {
+    vi.stubEnv('OPENATELIER_APP_VERSION', '0.3.1-beta');
+    try {
+      const { appInfo } = await buildPage('production');
+      expect(appInfo).toMatchObject({
+        version: '0.3.1-beta',
+        channel: 'beta',
+        identity: {
+          appName: 'OpenAtelier Beta',
+          bundleId: 'com.wolffycode.openatelier.beta',
+          hostHomeName: '.openatelier-beta',
+        },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   // 反过来守住上面那条：测试构建里找得到，说明这两个标记确实能认出它们

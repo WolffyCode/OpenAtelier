@@ -1,13 +1,16 @@
 import {
+  APP_INFO_FILE,
   FLUSH_TIMEOUT_MS,
   isCanvasZoomShortcut,
   isFullScreenShortcut,
+  parseAppBuildInfo,
   parseBackgroundColor,
   parseShortcutOverrides,
   PREPARE_TO_CLOSE,
 } from '@openatelier/web/desktop-bridge';
 import { HOST_ENTRY, LocalHost } from '@openatelier/host/launcher';
 import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,10 +25,8 @@ const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
 const LOCAL_HOST_CHANGED_CHANNEL = 'openatelier:local-host-changed';
 const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
-// host 的数据目录（技术方案「目录与命名」）：正式版和没打包的开发版分开，测试给 OPENATELIER_HOME
-const HOST_HOME_NAME = '.openatelier';
-const DEV_HOST_HOME_NAME = '.openatelier-dev';
-const DEV_APP_NAME = 'OpenAtelier Dev';
+// 没打包的开发版用自己的名字和 host 数据目录，不跟打包出来的混；打包的按 app.json 里的身份（需求 0182）
+const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-dev' } as const;
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
 const NOT_FOUND = 404;
@@ -44,31 +45,34 @@ const TRAFFIC_LIGHTS_TOP = 21;
  */
 const IS_HIDDEN_FOR_TESTS = process.env.OPENATELIER_TEST_HIDDEN === '1';
 
-/** 数据目录：测试时在 OPENATELIER_HOME 下；没打包的开发版用自己的名字和目录，不跟正式版混。 */
+// 页面构建写在产物旁边的版本和身份；读不出来就是构建坏了，启动直接失败
+const appInfo = parseAppBuildInfo(readFileSync(join(WEB_ROOT, APP_INFO_FILE), 'utf8'));
+const identity = app.isPackaged ? appInfo.identity : DEV_IDENTITY;
+
+/** 数据目录：测试时在 OPENATELIER_HOME 下；别的按身份，beta、正式版、开发版各用各的。 */
 function chooseDataDirectory(): void {
   const home = process.env.OPENATELIER_HOME;
   if (home !== undefined && home !== '') {
     app.setPath('userData', join(home, DESKTOP_DATA_DIRECTORY));
     return;
   }
-  if (!app.isPackaged) {
-    app.setName(DEV_APP_NAME);
-    app.setPath('userData', join(app.getPath('appData'), DEV_APP_NAME));
-  }
+  app.setName(identity.appName);
+  app.setPath('userData', join(app.getPath('appData'), identity.appName));
 }
 
-/** host 的数据目录：测试时是 OPENATELIER_HOME；没打包的开发版不跟正式版共用。 */
+/** host 的数据目录：测试时是 OPENATELIER_HOME；别的按身份，见 {@link chooseDataDirectory}。 */
 function hostHome(): string {
   const home = process.env.OPENATELIER_HOME;
   if (home !== undefined && home !== '') {
     return home;
   }
-  return join(homedir(), app.isPackaged ? HOST_HOME_NAME : DEV_HOST_HOME_NAME);
+  return join(homedir(), identity.hostHomeName);
 }
 
 // 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节），它直接跑得了入口的 TS 源码
 const localHost = new LocalHost({
   home: hostHome(),
+  appVersion: appInfo.version,
   command: {
     executable: process.execPath,
     args: [HOST_ENTRY],
@@ -82,6 +86,11 @@ protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 chooseDataDirectory();
+app.setAboutPanelOptions({
+  applicationName: identity.appName,
+  applicationVersion: appInfo.version,
+  version: appInfo.commit,
+});
 
 /** 把 `openatelier://app/<路径>` 映射到浏览器端构建产物里的文件；出了产物目录的一律 404。 */
 function servePage(request: Request): Promise<Response> | Response {
@@ -108,6 +117,22 @@ async function prepareToClose(window: BrowserWindow): Promise<void> {
 const openWindows = new Set<BrowserWindow>();
 const preparedWindows = new WeakSet<BrowserWindow>();
 let isQuitPrepared = false;
+
+// 同一个数据目录只开一个：第二个直接退出，把已经开着的窗口带到前面。装更新时换包脚本也靠这一条认「有没有别的窗口」
+const isOnlyInstance = app.requestSingleInstanceLock();
+if (!isOnlyInstance) {
+  app.exit(0);
+}
+app.on('second-instance', () => {
+  const [window] = openWindows;
+  if (window === undefined) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.focus();
+});
 
 // 关窗口时先拦住，等页面写完再真的关
 function closeAfterFlush(window: BrowserWindow): void {

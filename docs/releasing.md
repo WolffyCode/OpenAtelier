@@ -1,6 +1,25 @@
 # 发版
 
-本文讲 OpenAtelier 发版要用的钥匙：有哪几把、怎么生成、放在哪、怎么备份和演练、出了事怎么换。分支怎么流转见 [development.md 的分支和发布](development.md#分支和发布)。
+本文讲 OpenAtelier 发版的版本号怎么来、要用的钥匙有哪几把、怎么生成、放在哪、怎么备份和演练、出了事怎么换。分支怎么流转见 [development.md 的分支和发布](development.md#分支和发布)。
+
+## 版本号
+
+软件的版本号不手写，从 Git 历史算出来（`scripts/release/versions.ts`），同一个提交在哪台机器上算都一样：
+
+- **起点**是大版本标签 `major/app@<n>`，从 `n.0.0` 开始。还没打过时是 `0.0.0`。
+- 之后 `alpha` 第一父链上每个**改到软件**的提交（平时就是一次合并）涨一次：标题类型是 `feat` 的涨第二位、第三位归零，其余涨第三位。分支上的中间提交不算。
+- **什么算改到软件**：会进安装包的一切（`apps/`、`packages/`、`plugins/`、`vendor/`、`scripts/release/`、依赖和 TypeScript 配置），测试和文档不算；准确的规则是 `versions.ts` 里的 `APP_RELEASE_UNIT`。
+- **这份规则一个大版本里不改。** 规则一改，老提交重算出来的号就变了，可能比已经发出去的还小。真要改，在改规则的那个合并提交上同时打新的 `major/app@<n+1>`（第一位进一，维护者决定），并更新 `versions.test.ts` 里钉住的那一份——不改那里测试就会红。
+- **通道**：在 `beta` 分支上构建是 `<三段>-beta`，就是发布出去的版本号；本机、功能分支上构建是 `<三段>-alpha+<提交号前 8 位>`，不发布、不查更新。
+
+第一次发布前，在要发的那个 `alpha` 提交上打起点标签：
+
+```sh
+git tag major/app@0 <提交号>
+git push origin major/app@0
+```
+
+页面构建时把这次的版本、通道、提交号和应用身份写进产物旁边的 `app.json`（格式在 `apps/web/src/desktop-bridge.ts`，怎么填在 `apps/web/src/boot/app-info.ts`），Mac 客户端从那里读，装好的应用不再调 git。应用身份按通道定：beta 叫「OpenAtelier Beta」、包名 `com.wolffycode.openatelier.beta`、数据放 `~/.openatelier-beta`；正式版叫「OpenAtelier」、`com.wolffycode.openatelier`、`~/.openatelier`；本机打的 alpha 包是「OpenAtelier Alpha」。**包名定了就永远不改**：系统靠「包名 + 签名证书」认同一个应用，改了等于换了一个应用。
 
 ## 钥匙
 

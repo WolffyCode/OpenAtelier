@@ -1,12 +1,5 @@
-import { parseVersion } from '@openatelier/sdk';
 import { expect, test } from 'vitest';
-import { isSameRelease, readAppVersion } from './app-version.ts';
-
-test('软件的完整版本号：根 package.json 的三段 + 通道，在仓库里带上提交号', () => {
-  const version = parseVersion(readAppVersion());
-  expect([version.major, version.minor, version.patch]).toEqual([0, 0, 0]);
-  expect(version.build).toMatch(/^[0-9a-f]{8}$/);
-});
+import { isSameRelease } from './app-version.ts';
 
 test.each([
   {

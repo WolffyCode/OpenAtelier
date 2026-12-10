@@ -1,11 +1,13 @@
-import { bundledPluginsSchema, fullVersionOf, releaseChannelOfBranch, z } from '@openatelier/sdk';
+import { bundledPluginsSchema, z } from '@openatelier/sdk';
 import react from '@vitejs/plugin-react';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { appBuildInfoOf, appBuildInfoSource } from './src/boot/app-info.ts';
 import { appearanceBootScript } from './src/boot/appearance-boot.ts';
+import { APP_INFO_FILE, type AppBuildInfo } from './src/desktop-bridge.ts';
 import {
   APP_VERSION_MODULE,
   appVersionSource,
@@ -16,11 +18,11 @@ import {
 } from './src/boot/plugin-tables.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const APP_VERSION_SCRIPT = join(REPO_ROOT, 'scripts', 'release', 'app-version.ts');
 const BUNDLED_PLUGINS_FILE = join(REPO_ROOT, 'plugins', 'bundled.json');
 const TEST_PLUGINS_DIR = join(REPO_ROOT, 'tests', 'fixtures', 'plugins');
 const TEST_PLUGINS_FILE = join(TEST_PLUGINS_DIR, 'test-build.json');
 const CLIENT_ENTRY = join('src', 'client', 'index.ts');
-const COMMIT_LENGTH = 8;
 // Rollup 的约定：虚拟模块解析出来的 id 前面加 \0，别的插件就不会去碰它
 const VIRTUAL_PREFIX = '\0';
 
@@ -80,32 +82,30 @@ function testPluginEntries(): PluginTableEntry[] {
   );
 }
 
-// 拿不到（不在 Git 仓库里、分离的 HEAD）时是 null
-function gitOutput(args: readonly string[]): string | null {
-  try {
-    const output = execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
-    return output === '' || output === 'HEAD' ? null : output;
-  } catch {
-    // 构建不依赖 Git：没有就按本机构建算 alpha、不带提交号
-    return null;
-  }
-}
-
-/** 软件的完整版本号：根 package.json 的三段 + 按构建所在分支定的通道 + 提交号（需求 0106）。 */
-function appVersion(): string {
-  const root = z.object({ version: z.string() }).parse(readJson(join(REPO_ROOT, 'package.json')));
-  const channel = releaseChannelOfBranch(gitOutput(['rev-parse', '--abbrev-ref', 'HEAD']));
-  const build = gitOutput(['rev-parse', `--short=${String(COMMIT_LENGTH)}`, 'HEAD']);
-  return fullVersionOf(root.version, { channel, build });
+/**
+ * 这次构建的版本和身份（需求 0182）：版本号按 Git 历史算（scripts/release/versions.ts）；打测试包时可以用
+ * `OPENATELIER_APP_VERSION` 指定。测试构建（`--mode test`）和 `OPENATELIER_TEST_HOOKS=1` 打的包才认测试用的环境变量。
+ */
+function buildInfoOf(mode: string): AppBuildInfo {
+  // 版本号的算法只在仓库脚本里一处，这里调它的命令拿（跟原来调 git 一样），不跨包引脚本
+  const computed = z
+    .object({ version: z.string(), commit: z.string() })
+    .parse(JSON.parse(execFileSync(process.execPath, [APP_VERSION_SCRIPT], { encoding: 'utf8' })));
+  return appBuildInfoOf({
+    version: process.env.OPENATELIER_APP_VERSION ?? computed.version,
+    commit: computed.commit,
+    builtAt: new Date().toISOString(),
+    hasTestHooks: mode === 'test' || process.env.OPENATELIER_TEST_HOOKS === '1',
+  });
 }
 
 // 出厂插件表、夹具插件表（仅测试构建有内容）、版本号由构建现生成，入口的源码里没有插件 id、不 import 插件包
-function generatedModules(mode: string): Plugin {
+function generatedModules(mode: string, info: AppBuildInfo): Plugin {
   const sources: Readonly<Record<string, () => string>> = {
     [BUNDLED_PLUGINS_MODULE]: () => pluginTableSource('bundledPlugins', bundledEntries()),
     [TEST_PLUGINS_MODULE]: () =>
       pluginTableSource('testPlugins', mode === 'test' ? testPluginEntries() : []),
-    [APP_VERSION_MODULE]: () => appVersionSource(appVersion()),
+    [APP_VERSION_MODULE]: () => appVersionSource(info.version),
   };
   return {
     name: 'openatelier-generated-modules',
@@ -113,6 +113,16 @@ function generatedModules(mode: string): Plugin {
     load: (id) => {
       const name = id.startsWith(VIRTUAL_PREFIX) ? id.slice(VIRTUAL_PREFIX.length) : undefined;
       return name === undefined ? undefined : sources[name]?.();
+    },
+  };
+}
+
+// app.json 跟页面产物放在一起，主进程从页面目录读它
+function appInfoFile(info: AppBuildInfo): Plugin {
+  return {
+    name: 'openatelier-app-info',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: APP_INFO_FILE, source: appBuildInfoSource(info) });
     },
   };
 }
@@ -127,8 +137,11 @@ function appearanceBoot(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => ({
-  plugins: [generatedModules(mode), appearanceBoot(), react()],
-  // 用相对路径引用资源，Mac 客户端从本地文件加载构建产物时才找得到
-  base: './',
-}));
+export default defineConfig(({ mode }) => {
+  const info = buildInfoOf(mode);
+  return {
+    plugins: [generatedModules(mode, info), appInfoFile(info), appearanceBoot(), react()],
+    // 用相对路径引用资源，Mac 客户端从本地文件加载构建产物时才找得到
+    base: './',
+  };
+});

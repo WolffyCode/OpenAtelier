@@ -16,6 +16,7 @@ describe('读环境变量', () => {
       windowCredential: undefined,
       userHome: 'user-home',
       isSafeMode: false,
+      appVersion: '0.0.0-alpha',
     });
   });
 
@@ -26,6 +27,7 @@ describe('读环境变量', () => {
         OPENATELIER_PORT: '4321',
         OPENATELIER_TEST_CREDENTIAL_FILE: '',
         OPENATELIER_WINDOW_CREDENTIAL: 'from-launcher',
+        OPENATELIER_APP_VERSION: '0.3.1-beta',
       },
       'user-home',
     );
@@ -36,6 +38,7 @@ describe('读环境变量', () => {
       windowCredential: 'from-launcher',
       userHome: 'user-home',
       isSafeMode: false,
+      appVersion: '0.3.1-beta',
     });
   });
 
@@ -57,13 +60,15 @@ describe('读环境变量', () => {
   });
 });
 
-test('删掉这次不用的 OPENATELIER_*、读过的窗口凭据和安全模式、ELECTRON_RUN_AS_NODE；别的变量不动', () => {
+// ELECTRON_RUN_AS_NODE 留给引擎：它用 host 自己的程序起后台进程，删了那个进程就成了又一个 Electron 应用（需求 0182）
+test('删掉这次不用的 OPENATELIER_*、读过的窗口凭据、安全模式和版本号；ELECTRON_RUN_AS_NODE 和别的变量不动', () => {
   const environment: Record<string, string | undefined> = {
     OPENATELIER_HOME: '/data',
     OPENATELIER_PORT: '0',
     OPENATELIER_TEST_CREDENTIAL_FILE: '/credential',
     OPENATELIER_WINDOW_CREDENTIAL: 'from-launcher',
     OPENATELIER_SAFE_MODE: '1',
+    OPENATELIER_APP_VERSION: '0.3.1-beta',
     ELECTRON_RUN_AS_NODE: '1',
     OPENATELIER_E2E_PORT: '4173',
     OPENATELIER_HEADED: '1',
@@ -74,6 +79,7 @@ test('删掉这次不用的 OPENATELIER_*、读过的窗口凭据和安全模式
     OPENATELIER_HOME: '/data',
     OPENATELIER_PORT: '0',
     OPENATELIER_TEST_CREDENTIAL_FILE: '/credential',
+    ELECTRON_RUN_AS_NODE: '1',
     PATH: '/bin',
   });
 });

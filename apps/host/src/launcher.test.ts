@@ -39,6 +39,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
+// 启动器交给 host 的版本号：host 记进锁里，接回、请退都按它比
+const LAUNCHER_VERSION = '0.4.0-alpha+1a2b3c4d';
+
 async function temporaryRoot(): Promise<{ home: string; userHome: string }> {
   const root = await mkdtemp(join(tmpdir(), 'openatelier-launch-'));
   roots.push(root);
@@ -53,6 +56,7 @@ function launcherFor(paths: { home: string; userHome: string }): LocalHost {
   );
   const launcher = new LocalHost({
     home: paths.home,
+    appVersion: LAUNCHER_VERSION,
     command: {
       executable: process.execPath,
       args: [EXAMPLE_HOST_ENTRY],
@@ -239,7 +243,7 @@ describe('本机 host 的启动器', () => {
       expect(isPidRunning(oldPid)).toBe(false);
       expect(old.signalCode ?? old.exitCode).toBe(0);
       await welcomeOf(endpoint);
-      expect((await lockOf(paths.home)).version).not.toBe('0.0.0-old');
+      expect((await lockOf(paths.home)).version).toBe(LAUNCHER_VERSION);
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );

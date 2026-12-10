@@ -8,6 +8,7 @@ import {
   type KeyPress,
   type ShortcutOverrides,
 } from '@openatelier/sdk/shortcut';
+import type { ReleaseChannel } from '@openatelier/sdk';
 
 /**
  * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前
@@ -120,4 +121,92 @@ export function isCanvasZoomShortcut(press: KeyPress, keyboard: KeyboardSettings
     const keys = effectiveKeys(id, SHELL_SHORTCUTS[shortcut].keys, keyboard.overrides);
     return keys.some((key) => matchesShortcut(key, press, keyboard.platform));
   });
+}
+
+/** 页面产物目录里的 app.json（需求 0182）：构建时写下，主进程从这里读版本和应用身份，装好的应用不再调 git。 */
+export const APP_INFO_FILE = 'app.json';
+/** app.json 的格式号：字段改了就加一，读的一方不认旧的。 */
+export const APP_INFO_FORMAT = 1;
+
+/**
+ * 一个通道打包出来的应用叫什么、包名是什么、host 数据放哪。包名跟签名证书一起决定「系统认不认得是同一个应用」，
+ * 定了就**永远不改**：改了等于换了一个应用，授权全部重来、要手动重装。
+ */
+export interface AppIdentity {
+  readonly appName: string;
+  readonly bundleId: string;
+  /** host 数据目录在用户主目录下的名字。 */
+  readonly hostHomeName: string;
+}
+
+/** app.json 的内容。 */
+export interface AppBuildInfo {
+  readonly format: number;
+  /** 完整版本号，比如 `0.3.1-beta`、`0.3.1-alpha+1a2b3c4d`。 */
+  readonly version: string;
+  readonly channel: ReleaseChannel;
+  /** 构建时的提交号前 8 位。 */
+  readonly commit: string;
+  readonly builtAt: string;
+  readonly identity: AppIdentity;
+  /** 插件接口级别：发布时按它算插件的 `minApp`。 */
+  readonly pluginApi: { readonly level: number; readonly minLevel: number };
+  /** 数据格式号：更新前据此提示「画布布局会清空」。 */
+  readonly dataFormats: { readonly canvas: number };
+  /** 只有测试构建是 true：认测试用的环境变量。发给用户的包一律 false。 */
+  readonly hasTestHooks: boolean;
+}
+
+function fieldOf(value: unknown, path: readonly string[]): unknown {
+  let current = value;
+  for (const key of path) {
+    current =
+      typeof current === 'object' && current !== null ? Reflect.get(current, key) : undefined;
+  }
+  return current;
+}
+
+const STRING_FIELDS = [
+  ['version'],
+  ['channel'],
+  ['commit'],
+  ['builtAt'],
+  ['identity', 'appName'],
+  ['identity', 'bundleId'],
+  ['identity', 'hostHomeName'],
+] as const;
+const NUMBER_FIELDS = [
+  ['pluginApi', 'level'],
+  ['pluginApi', 'minLevel'],
+  ['dataFormats', 'canvas'],
+] as const;
+
+/** app.json 里缺了或者类型不对的字段，按 `a.b` 写；格式号不对算 `format`。 */
+function badAppInfoFields(value: unknown): string[] {
+  const badFields = [
+    ...STRING_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'string'),
+    ...NUMBER_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'number'),
+    ...(typeof fieldOf(value, ['hasTestHooks']) === 'boolean' ? [] : [['hasTestHooks']]),
+    ...(fieldOf(value, ['format']) === APP_INFO_FORMAT ? [] : [['format']]),
+  ];
+  return badFields.map((path) => path.join('.'));
+}
+
+function isAppBuildInfo(value: unknown): value is AppBuildInfo {
+  return badAppInfoFields(value).length === 0;
+}
+
+/**
+ * 读 app.json 的内容。格式号不认识、少了哪一项都不猜：这个文件跟软件一起构建，它不对就是构建出了错。
+ * @throws 不是 JSON、格式号不对、少了字段或类型不对时
+ */
+export function parseAppBuildInfo(text: string): AppBuildInfo {
+  const value: unknown = JSON.parse(text);
+  if (!isAppBuildInfo(value)) {
+    const names = badAppInfoFields(value).join('、');
+    throw new Error(
+      `${APP_INFO_FILE} 格式不对（要 format ${String(APP_INFO_FORMAT)}），不对的字段：${names}`,
+    );
+  }
+  return value;
 }

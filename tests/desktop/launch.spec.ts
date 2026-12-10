@@ -13,6 +13,16 @@ test('Mac 客户端起得来窗口，并执行了浏览器端页面里的脚本'
   await desktop.quit(app);
 });
 
+test('同一个数据目录再开一个：后来的那个直接退出，先开的窗口还在（需求 0182）', async () => {
+  const { app } = await desktop.launch();
+  expect(await desktop.runAnotherInstance()).toBe(0);
+  const windowCount = await app.evaluate(
+    ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+  );
+  expect(windowCount).toBe(1);
+  await desktop.quit(app);
+});
+
 test('测试时窗口不显示、没拿系统焦点、不进程序坞，页面照常画、动画帧照常走（需求 0069）', async () => {
   const { app, window } = await desktop.launch();
   const shown = await app.evaluate(({ app: electronApp, BrowserWindow }) => {
