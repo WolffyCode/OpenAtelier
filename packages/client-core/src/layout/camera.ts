@@ -1,6 +1,7 @@
 import {
   boundsOf,
   canvasViewOf,
+  worldPointAt,
   ZOOM_MAX,
   ZOOM_MIN,
   type AreaSize,
@@ -219,12 +220,9 @@ export function cameraBetween(flight: CameraFlight, progress: number): Camera {
   if (progress >= 1) {
     return to;
   }
-  const centerOf = (camera: Camera): WorldPoint => ({
-    x: camera.x + area.width / BOTH_SIDES / camera.zoom,
-    y: camera.y + area.height / BOTH_SIDES / camera.zoom,
-  });
-  const start = centerOf(from);
-  const end = centerOf(to);
+  const areaCenter = { x: area.width / BOTH_SIDES, y: area.height / BOTH_SIDES };
+  const start = worldPointAt(from, areaCenter);
+  const end = worldPointAt(to, areaCenter);
   const zoom = Math.exp(Math.log(from.zoom) + (Math.log(to.zoom) - Math.log(from.zoom)) * progress);
   const center = {
     x: start.x + (end.x - start.x) * progress,

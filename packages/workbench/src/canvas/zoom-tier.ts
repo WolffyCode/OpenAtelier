@@ -1,5 +1,6 @@
 import { zoomTierOf, type ZoomTier } from '@openatelier/client-core';
 import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { closestCardElement } from '../drag/card-element.ts';
 import type { CameraStore } from './camera-store.ts';
 import { RASTER_SETTLE_MS } from './canvas-hooks.ts';
 
@@ -17,7 +18,6 @@ export interface ZoomTierStore {
 const INVERSE_ZOOM_VARIABLE = '--canvas-inverse-zoom';
 const TIER_ATTRIBUTE = 'zoomTier';
 
-const CARD_SELECTOR = '[data-card-id]';
 const FULL_TIER: ZoomTier = 'full';
 
 /**
@@ -29,7 +29,7 @@ function moveFocusOutOfCardContent(area: HTMLElement): void {
   if (!(active instanceof HTMLElement) || !area.contains(active)) {
     return;
   }
-  const card = active.closest<HTMLElement>(CARD_SELECTOR);
+  const card = closestCardElement(active);
   if (card !== null && card !== active) {
     card.focus({ preventScroll: true });
   }
