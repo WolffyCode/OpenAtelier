@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import type { HostFrame } from '@openatelier/sdk';
 import { connectProtocolClient } from '@openatelier/testkit/node';
 import { afterEach, describe, expect, test } from 'vitest';
+import { z } from 'zod';
 import { isPidRunning } from './host-lock.ts';
-import { LocalHost, type LocalHostEndpoint } from './launcher.ts';
+import { LocalHost, type LocalHostEndpoint, type LocalHostOptions } from './launcher.ts';
 
 type Welcome = Extract<HostFrame, { t: 'welcome' }>;
 
@@ -306,6 +307,71 @@ describe('本机 host 的启动器', () => {
       // 数据目录是个文件：host 建不了目录，打一行原因后退出
       await writeFile(paths.home, '');
       await expect(launcherFor(paths).start()).rejects.toThrow('host 启动失败');
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('交给 host 的更新变量（需求 0225）', () => {
+  const PROBE_ENTRY = fileURLToPath(new URL('testing/update-env-probe-host.ts', import.meta.url));
+  const seenSchema = z.object({ context: z.string().nullable(), proxy: z.string().nullable() });
+  // 登录 shell 里留着的旧值：启动器不能让它们漏给 host
+  const STALE = {
+    OPENATELIER_UPDATE_CONTEXT: '{"stale":true}',
+    OPENATELIER_UPDATE_PROXY: 'http://stale-proxy.invalid:1',
+  };
+  const CONTEXT = {
+    indexPublicKey: 'cHVibGljLWtleQ==',
+    certificateSha1: '00112233445566778899AABBCCDDEEFF00112233',
+    baseUrl: 'https://github.com',
+    appBundle: 'Applications/OpenAtelier Beta.app',
+    appName: 'OpenAtelier Beta',
+    bundleId: 'com.wolffycode.openatelier.beta',
+  };
+
+  /** 用假 host 起一次，看它拿到的两个更新变量。 */
+  async function variablesSeenBy(
+    appUpdate: LocalHostOptions['appUpdate'],
+  ): Promise<z.output<typeof seenSchema>> {
+    const paths = await temporaryRoot();
+    const probeFile = join(paths.userHome, 'probe.json');
+    const launcher = new LocalHost({
+      home: paths.home,
+      appVersion: LAUNCHER_VERSION,
+      appUpdate,
+      command: {
+        executable: process.execPath,
+        args: [PROBE_ENTRY],
+        env: { PATH: process.env.PATH, ...STALE, OPENATELIER_TEST_PROBE_FILE: probeFile },
+      },
+    });
+    launchers.push(launcher);
+    await launcher.start();
+    return seenSchema.parse(JSON.parse(await readFile(probeFile, 'utf8')));
+  }
+
+  test(
+    '主进程判了直连：host 拿不到登录 shell 里留着的旧代理',
+    async () => {
+      const seen = await variablesSeenBy({ context: CONTEXT, proxy: undefined });
+      expect(seen).toEqual({ context: JSON.stringify(CONTEXT), proxy: null });
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '给了代理就交给 host 这一个',
+    async () => {
+      const seen = await variablesSeenBy({ context: CONTEXT, proxy: 'http://127.0.0.1:7897' });
+      expect(seen.proxy).toBe('http://127.0.0.1:7897');
+    },
+    LAUNCHER_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '没给更新（开发版、ad-hoc 签的包）：继承来的旧上下文、旧代理都不给 host',
+    async () => {
+      expect(await variablesSeenBy(undefined)).toEqual({ context: null, proxy: null });
     },
     LAUNCHER_TEST_TIMEOUT_MS,
   );
