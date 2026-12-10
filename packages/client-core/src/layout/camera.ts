@@ -21,24 +21,23 @@ import {
  */
 export type ZoomTier = 'full' | 'glance' | 'summary';
 
-// 「照常」档的下限：14 像素的正文缩到约 8.4 像素，再小就读不了了（OpenCove 点远景方块也是飞到至少 0.6，
-// `opencove@9860525d:…/view/canvasLod.ts:13`）
-const READABLE_ZOOM = 0.6;
+// 「照常」档的下限（需求 0217，主人 2026-12-09 晚试用后定）：50% 及以上卡片都要能操作，14 像素的正文这时约 7 像素，
+// 还认得出（OpenCove 取得更保守，点远景方块飞到至少 0.6，`opencove@9860525d:…/view/canvasLod.ts:13`）
+const READABLE_ZOOM = 0.5;
 // 「摘要」档的上限：低于它只画摘要面（Heptabase 低于 30% 只显示标题，OpenCove ≤ 0.25 进远景）
 const SUMMARY_ZOOM = 0.3;
 // 往回换档要多过这么多才换，停在边上不来回闪（照 OpenCove 0.25 进、0.28 出）
 const TIER_BAND = 0.03;
-// 浮点误差：0.6 乘除几次以后可能是 0.5999999
+// 浮点误差：0.5 乘除几次以后可能是 0.4999999
 const EPSILON = 1e-6;
 
-// ⌘= ⌘- 按档跳的那几档（设计第 3.4 节）：10%、25%～150% 每 25% 一档、200%
-const QUARTER = 0.25;
-const QUARTER_STEP_COUNT = 6;
-const ZOOM_STEPS: readonly number[] = [
-  ZOOM_MIN,
-  ...Array.from({ length: QUARTER_STEP_COUNT }, (_, index) => (index + 1) * QUARTER),
-  ZOOM_MAX,
-];
+// ⌘= ⌘- 按档跳的那几档（需求 0217，设计第 3.4 节）：10%～200% 每 10% 一档。按「第几个十分之一」除出来，不累加，
+// 档位上没有 0.30000000000000004 这种数
+const STEPS_PER_ACTUAL_SIZE = 10;
+const ZOOM_STEPS: readonly number[] = Array.from(
+  { length: Math.round(ZOOM_MAX * STEPS_PER_ACTUAL_SIZE) },
+  (_, index) => (index + 1) / STEPS_PER_ACTUAL_SIZE,
+);
 const ACTUAL_SIZE = 1;
 
 // 镜头跟过去以后卡四周留这么多（屏幕像素），不贴着视口的边（设计第 3.1 节）

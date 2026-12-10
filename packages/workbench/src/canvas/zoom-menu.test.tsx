@@ -58,20 +58,20 @@ const META_PLUS = { key: '+', code: 'Equal', shiftKey: true };
 const META_MINUS = { key: '-', code: 'Minus' };
 const META_ZERO = { key: '0', code: 'Digit0' };
 
-describe('⌘= ⌘- ⌘0 缩放画布（需求 0189）', () => {
+describe('⌘= ⌘- ⌘0 缩放画布（需求 0189、0217）', () => {
   test('⌘= 放大一档、⌘- 缩小一档、⌘0 回 100%：以画布区正中为中心，按键被截下（不整页缩放）', async () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, CARD);
     const center = worldAtAreaCenter();
     expect(pressKey(META_EQUAL)).toBe(true);
-    expect(cameraOnScreen().zoom).toBe(1.25);
+    expect(cameraOnScreen().zoom).toBe(1.1);
     expect(pressKey(META_PLUS)).toBe(true);
-    expect(cameraOnScreen().zoom).toBe(1.5);
+    expect(cameraOnScreen().zoom).toBe(1.2);
     expect(worldAtAreaCenter().x).toBeCloseTo(center.x);
     expect(worldAtAreaCenter().y).toBeCloseTo(center.y);
     pressKey(META_ZERO);
     expect(cameraOnScreen().zoom).toBe(1);
-    for (const expected of [0.75, 0.5, 0.25, 0.1, 0.1]) {
+    for (const expected of [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.1]) {
       expect(pressKey(META_MINUS)).toBe(true);
       expect(cameraOnScreen().zoom).toBe(expected);
     }
@@ -82,11 +82,11 @@ describe('⌘= ⌘- ⌘0 缩放画布（需求 0189）', () => {
     const { runtime } = await renderWorkbench();
     await placeCard(runtime, CARD);
     await activeCanvasOf(runtime).dispatch('setCamera', {
-      camera: { x: 0, y: 0, zoom: 0.6 },
+      camera: { x: 0, y: 0, zoom: 0.65 },
     });
-    await expect.poll(() => cameraOnScreen().zoom).toBe(0.6);
+    await expect.poll(() => cameraOnScreen().zoom).toBe(0.65);
     pressKey(META_EQUAL);
-    expect(cameraOnScreen().zoom).toBe(0.75);
+    expect(cameraOnScreen().zoom).toBe(0.7);
   });
 
   test('放大着一张卡时不缩放', async () => {
@@ -124,8 +124,8 @@ describe('浮岛上的缩放菜单（需求 0189、0195、0196）', () => {
       .element(page.getByRole('menuitem', { name: /^对准当前卡/u }))
       .toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(page.getByRole('menuitem', { name: /^缩小/u }));
-    expect(cameraOnScreen().zoom).toBe(0.75);
-    await expect.element(zoomButton).toHaveTextContent('75%');
+    expect(cameraOnScreen().zoom).toBe(0.9);
+    await expect.element(zoomButton).toHaveTextContent('90%');
     await userEvent.click(zoomButton);
     await userEvent.click(page.getByRole('menuitem', { name: /^缩放到 100%/u }));
     expect(cameraOnScreen().zoom).toBe(1);

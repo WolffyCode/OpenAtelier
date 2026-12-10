@@ -47,6 +47,16 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): {
   return size;
 }
 
+/** 还原放大着的那张卡：按 Esc、放大时按着 ⌃ 或 ⌘ 滚轮（需求 0217）都走这一条。 */
+export function restoreMaximized(
+  canvas: CanvasHandle,
+  onError: (message: string, error: unknown) => void,
+): void {
+  canvas
+    .dispatch('maximizeCard', { cardId: null })
+    .catch((error: unknown) => onError('没能还原放大的卡', error));
+}
+
 /**
  * 放大时按 Esc 还原。菜单、确认框、拖动在捕获阶段先拿到 Esc，它们开着时不会走到这里；卡片里面处理过的 Esc
  * （`preventDefault` 过，比如退出卡里的搜索框）也不还原，按键先归里层（需求 0025）。
@@ -62,9 +72,7 @@ export function useEscapeToRestore(
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
-        canvas
-          .dispatch('maximizeCard', { cardId: null })
-          .catch((error: unknown) => onError('没能还原放大的卡', error));
+        restoreMaximized(canvas, onError);
       }
     };
     window.addEventListener('keydown', handleKeyDown);

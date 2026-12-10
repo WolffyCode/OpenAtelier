@@ -337,54 +337,65 @@ test.describe('卡片：合并只认标题栏（需求 0188）', () => {
   });
 });
 
-test.describe('卡片：⌃ 拖和 ⌃ 点（需求 0188）', () => {
-  test('按住 ⌃ 拖卡的内容：挪这张卡、选中它；便签里不选字', async ({ page }) => {
+test.describe('卡片：⌘ 拖平移、⌘ 点交还卡片（需求 0217）', () => {
+  test('按住 ⌘ 拖便签的内容：平移画布，卡不挪；便签里不选字、不拿焦点', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const rect = { x: 40, y: 40, w: 400, h: 300 };
     const note = await workbench.placeCard(CARDS.note, rect);
     const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
     const from = await workbench.centerOf(textbox);
-    await page.keyboard.down('Control');
+    await page.keyboard.down('Meta');
     await workbench.drag(from, { x: from.x + 200, y: from.y + 100 });
-    await page.keyboard.up('Control');
-    await expect.poll(async () => (await workbench.rectOf(note.cardId)).x).not.toBe(rect.x);
-    expectRectNear(await workbench.rectOf(note.cardId), { ...rect, x: 240, y: 140 });
-    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
+    await page.keyboard.up('Meta');
+    await expect.poll(() => workbench.camera()).toEqual({ x: -200, y: -100, zoom: 1 });
+    expect(await workbench.rectOf(note.cardId)).toEqual(rect);
     await expect(textbox).not.toBeFocused();
   });
 
-  test('⌃ 点一下不拖是右键：空白处出「新增卡片」，标题栏出页签菜单；卡不动', async ({ page }) => {
+  test('⌘ 点计数器的「加一」不拖：按钮照常收到点击；卡、画布都不动', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const rect = { x: 40, y: 40, w: 400, h: 300 };
     const counter = await workbench.placeCard(CARDS.counter, rect);
+    const card = workbench.card(counter.cardId);
+    await page.keyboard.down('Meta');
+    await card.getByRole('button', { name: '加一' }).click(WITHOUT_SCROLLING);
+    await page.keyboard.up('Meta');
+    await expect(card.getByRole('status')).toHaveText('1');
+    expect(await workbench.rectOf(counter.cardId)).toEqual(rect);
+    expect(await workbench.camera()).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  test('⌃ 交还系统：⌃ 点空白处就是右键，出「新增卡片」；⌃ 拖便签不挪卡', async ({ page }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const rect = { x: 40, y: 40, w: 400, h: 300 };
+    const note = await workbench.placeCard(CARDS.note, rect);
     const blank = await workbench.screenPointOf({ x: 700, y: 400 });
     await page.keyboard.down('Control');
     await workbench.mouse.click(blank.x, blank.y);
     await page.keyboard.up('Control');
     await expect(page.getByRole('menu', { name: '新增卡片' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu')).toHaveCount(0);
-
-    const grab = await workbench.grabPoint(counter.cardId);
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    const from = await workbench.centerOf(textbox);
     await page.keyboard.down('Control');
-    await workbench.mouse.click(grab.x, grab.y);
+    await workbench.drag(from, { x: from.x + 200, y: from.y + 100 });
     await page.keyboard.up('Control');
-    await expect(page.getByRole('menu').getByRole('menuitem', { name: '清零' })).toBeVisible();
-    expect(await workbench.rectOf(counter.cardId)).toEqual(rect);
+    expect(await workbench.rectOf(note.cardId)).toEqual(rect);
   });
 
-  test('按住 ⌃ 拖空白处：平移画布，不改选中', async ({ page }) => {
+  test('按住 ⌘ 拖空白处：平移画布，不改选中', async ({ page }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const note = await workbench.placeCard(CARDS.note, { x: 40, y: 40, w: 400, h: 300 });
     await workbench.card(note.cardId).getByRole('textbox').click(WITHOUT_SCROLLING);
     await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
     const blank = await workbench.screenPointOf({ x: 700, y: 400 });
-    await page.keyboard.down('Control');
+    await page.keyboard.down('Meta');
     await workbench.drag(blank, { x: blank.x - 150, y: blank.y - 50 });
-    await page.keyboard.up('Control');
+    await page.keyboard.up('Meta');
     await expect.poll(() => workbench.camera()).toEqual({ x: 150, y: 50, zoom: 1 });
     await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
   });

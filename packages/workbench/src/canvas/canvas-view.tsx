@@ -6,7 +6,7 @@ import {
   type CardState,
 } from '@openatelier/client-core';
 import type { CanvasId, CardId, TabId } from '@openatelier/sdk';
-import { joinClassNames, useModelState, useText } from '@openatelier/ui';
+import { joinClassNames, useKeyboardSettings, useModelState, useText } from '@openatelier/ui';
 import {
   useCallback,
   useLayoutEffect,
@@ -17,15 +17,17 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { useCardActions } from '../card/card-actions.ts';
 import { CardFrame, type CardLayout } from '../card/card-frame.tsx';
 import { maximizedBoxOf } from '../card/maximize-motion.ts';
-import { isInsideCard } from '../drag/card-element.ts';
-import { beginControlGesture, useControlHeldMarker } from '../drag/control-gesture.ts';
+import { cardIdAt, isInsideCard } from '../drag/card-element.ts';
+import { isPrimaryModifierHeld, useModifierHeldMarker } from '../drag/modifier-gesture.ts';
 import {
   beginPointerDrag,
   MIDDLE_BUTTON,
   PRIMARY_BUTTON,
   type DragHandlers,
+  type PointerDown,
 } from '../drag/pointer-drag.ts';
 import { CanvasIslandControls } from '../island/canvas-island-controls.tsx';
 import { islandBandInsets } from '../island/island-geometry.ts';
@@ -39,6 +41,7 @@ import { useCanvasLinks } from '../links/use-link-events.ts';
 import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
+import { stopCameraFlight } from './camera-flight.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
 import {
   CanvasEnvironmentContext,
@@ -49,6 +52,7 @@ import {
   useCameraPersistence,
   useDrawnCards,
   useElementSize,
+  restoreMaximized,
   useEscapeToRestore,
   useWorldTransform,
 } from './canvas-hooks.ts';
@@ -149,10 +153,32 @@ function WorldLayer(props: { readonly state: CanvasState }): ReactNode {
   );
 }
 
-/**
- * 按住拖平移画布（需求 0186）：左键在空白处、中键在哪都行；只改镜头，不走 React。左键拖空白处同时取消选中，
- * ⌃ 拖空白处只挪视野、不改选中，⌃ 点一下不拖是画布的右键菜单（需求 0188）。Esc 回到拖之前的镜头。
- */
+/** 平移画布的一下拖动：只改镜头，不走 React；Esc 回到拖之前的镜头。 */
+function panHandlersOf(area: HTMLElement, camera: CameraStore, down: PointerDown): DragHandlers {
+  const from = camera.get();
+  const stopPanning = (): void => {
+    Reflect.deleteProperty(area.dataset, 'panning');
+  };
+  return {
+    start: () => {
+      area.dataset.panning = 'true';
+    },
+    move: (moveEvent) => {
+      camera.set({
+        ...from,
+        x: from.x - (moveEvent.clientX - down.clientX) / from.zoom,
+        y: from.y - (moveEvent.clientY - down.clientY) / from.zoom,
+      });
+    },
+    drop: stopPanning,
+    cancel: () => {
+      stopPanning();
+      camera.set(from);
+    },
+  };
+}
+
+/** 按住拖平移画布（需求 0186）：左键在空白处、中键在哪都行；左键拖空白处同时取消选中。 */
 function startPan(
   event: PointerEvent<HTMLDivElement>,
   pan: { readonly camera: CameraStore; readonly clearSelection: () => void },
@@ -162,49 +188,99 @@ function startPan(
   if (!isMiddle && !isOnBlank) {
     return;
   }
-  const isControl = isOnBlank && event.ctrlKey;
-  if (isOnBlank && !isControl) {
+  if (isOnBlank) {
     pan.clearSelection();
   }
-  const area = event.currentTarget;
-  const from = pan.camera.get();
-  const start = { x: event.clientX, y: event.clientY };
-  const stopPanning = (): void => {
-    Reflect.deleteProperty(area.dataset, 'panning');
-  };
-  const handlers: DragHandlers = {
-    start: () => {
-      area.dataset.panning = 'true';
-    },
-    move: (moveEvent) => {
-      pan.camera.set({
-        ...from,
-        x: from.x - (moveEvent.clientX - start.x) / from.zoom,
-        y: from.y - (moveEvent.clientY - start.y) / from.zoom,
-      });
-    },
-    drop: stopPanning,
-    cancel: () => {
-      stopPanning();
-      pan.camera.set(from);
-    },
-  };
-  if (isControl) {
-    beginControlGesture(event, handlers);
-    return;
-  }
+  const handlers = panHandlersOf(event.currentTarget, pan.camera, event);
   beginPointerDrag(event, handlers, { button: event.button });
 }
 
-/** 滚轮判断归谁要的：放大着没有、选中的是哪张。用函数读最新的，滚轮的监听不用跟着重挂。 */
+// 按着主修饰键拖了也不平移的地方：标题栏（拖它是挪卡，按着 ⌘ 只是不吸参考线）、缩放把手
+const MODIFIER_PAN_EXCLUDED = '[data-card-header], [data-edge]';
+const CANVAS_WORLD = '[data-canvas-world]';
+
+/** 按着主修饰键按下的地方能不能平移：画布区本身、世界层里（卡身上也算），标题栏、缩放把手除外。 */
+function isModifierPanSpot(target: EventTarget, area: HTMLElement): boolean {
+  if (target === area) {
+    return true;
+  }
+  return (
+    target instanceof Element &&
+    target.closest(CANVAS_WORLD) !== null &&
+    target.closest(MODIFIER_PAN_EXCLUDED) === null
+  );
+}
+
+/**
+ * 按着主修饰键（Mac 上 ⌘）左键按下（需求 0217，设计第 11.2 节）：空白处、卡身上都是平移画布，不改选中。按下先拦在外壳：
+ * 卡里的组件收不到这次按下，也不选字、不挪焦点。拖过 4 像素才算平移，一下手势从头到尾都是平移，滑过卡片、标题栏也不停
+ * （指针捕获在画布区上）。没拖出去就松手：浏览器照常把点击发给按下的地方，卡里的 ⌘ 点（目录树多选、链接新开）照旧，
+ * 按在卡上的照常选中这张卡。代价：卡里组件自己的 ⌘ + 拖（比如编辑器加选区）被画布拿走。
+ */
+function startModifierPan(
+  event: PointerEvent<HTMLDivElement>,
+  pan: { readonly camera: CameraStore; readonly selectCardAt: (target: EventTarget) => void },
+): void {
+  const area = event.currentTarget;
+  if (event.button !== PRIMARY_BUTTON || !isModifierPanSpot(event.target, area)) {
+    return;
+  }
+  event.stopPropagation();
+  // pointerdown 上 preventDefault：浏览器不补发兼容的 mousedown / mouseup，焦点和选字也不动；点击照常发
+  event.preventDefault();
+  // 镜头在飞（双击飞回 100%、看全部、点胶囊）就停在半路，镜头归用户：飞行自己在画布区的捕获阶段听按下，
+  // 可这次按下在 React 的根节点上就被拦住了，走不到它
+  stopCameraFlight(pan.camera);
+  const { target } = event;
+  const handlers = panHandlersOf(area, pan.camera, event);
+  beginPointerDrag(event, { ...handlers, click: () => pan.selectCardAt(target) });
+}
+
+/** 滚轮判断归谁要的：哪个系统（主修饰键是哪个）、放大着没有、选中的是哪张。用函数读最新的，滚轮的监听不用跟着重挂。 */
 function useWheelSituation(state: CanvasState): () => WheelSituation {
   const focusedCardId = useUi((ui) => ui.focusedCardId);
+  const { platform } = useKeyboardSettings();
   const isMaximized = state.maximizedCardId !== null;
-  const situationRef = useRef<WheelSituation>({ isMaximized, selectedCardId: focusedCardId });
+  const situationRef = useRef<WheelSituation>({
+    platform,
+    isMaximized,
+    selectedCardId: focusedCardId,
+  });
   useLayoutEffect(() => {
-    situationRef.current = { isMaximized, selectedCardId: focusedCardId };
-  }, [isMaximized, focusedCardId]);
+    situationRef.current = { platform, isMaximized, selectedCardId: focusedCardId };
+  }, [platform, isMaximized, focusedCardId]);
   return useCallback(() => situationRef.current, []);
+}
+
+/** 画布区上的按下：左键拖空白处、中键拖、按着主修饰键（Mac 上 ⌘）拖空白处或卡身，都是平移画布；放大着一张卡时都不管。 */
+function usePanGestures(state: CanvasState): {
+  readonly onPointerDownCapture: (event: PointerEvent<HTMLDivElement>) => void;
+  readonly onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
+} {
+  const { areaRef, camera } = useCanvasEnvironment();
+  const focusCard = useUi((ui) => ui.focusCard);
+  const { platform } = useKeyboardSettings();
+  const cardActions = useCardActions();
+  useModifierHeldMarker(areaRef);
+  const isMaximized = state.maximizedCardId !== null;
+  const selectCardAt = (target: EventTarget): void => {
+    const card = state.cards.find((each) => each.id === cardIdAt(target));
+    if (card !== undefined) {
+      cardActions.select(card.id);
+    }
+  };
+  return {
+    onPointerDownCapture: (event) => {
+      if (!isMaximized && isPrimaryModifierHeld(event, platform)) {
+        startModifierPan(event, { camera, selectCardAt });
+      }
+    },
+    onPointerDown: (event) => {
+      if (!isMaximized) {
+        startPan(event, { camera, clearSelection: () => focusCard(null) });
+      }
+    },
+  };
 }
 
 function CanvasArea(props: {
@@ -214,12 +290,15 @@ function CanvasArea(props: {
   const { state } = props;
   const text = useText(messages);
   const openNewCardMenu = useNewCardMenu();
-  const { areaRef, canvasId, camera } = useCanvasEnvironment();
+  const { areaRef, canvasId, camera, canvas } = useCanvasEnvironment();
   const { runtime } = useWorkbench();
-  const focusCard = useUi((ui) => ui.focusCard);
   const situation = useWheelSituation(state);
-  useCanvasWheel(areaRef, { camera, situation });
-  useControlHeldMarker(areaRef);
+  const restoreMaximizedCard = useCallback(
+    () => restoreMaximized(canvas, (message, error) => runtime.reportError(message, error)),
+    [canvas, runtime],
+  );
+  const panGestures = usePanGestures(state);
+  useCanvasWheel(areaRef, { camera, situation, restoreMaximized: restoreMaximizedCard });
   // 读不出来的画布显示为空白，说一声原数据另外留了一份；空画布的提示就不用再说了
   const isUnreadable = runtime.isCanvasUnreadable(canvasId);
   const isEmpty = state.cards.length === 0;
@@ -233,11 +312,7 @@ function CanvasArea(props: {
       data-canvas-area={state.cards.length}
       data-maximized={isMaximized}
       onContextMenu={openNewCardMenu}
-      onPointerDown={(event) => {
-        if (!isMaximized) {
-          startPan(event, { camera, clearSelection: () => focusCard(null) });
-        }
-      }}
+      {...panGestures}
     >
       <GridDots />
       <WorldLayer state={state} />

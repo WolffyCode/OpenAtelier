@@ -24,7 +24,7 @@ export interface PointerDown {
   readonly currentTarget: EventTarget;
 }
 
-// 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击（⌃ 按下时是右键，见 control-gesture.ts）
+// 按下后移动超过这么多像素才算开始拖；在这之前松手就是普通的点击
 const DRAG_START_THRESHOLD_PX = 4;
 
 /** 一次拖动认哪个键、挪多远才算开始。 */
@@ -41,7 +41,7 @@ function swallowClick(event: MouseEvent): void {
 }
 
 /** 拖完松手时浏览器还会补发一次 click，吞掉它，免得拖页签松手又触发了切页签。 */
-export function swallowNextClick(): void {
+function swallowNextClick(): void {
   window.addEventListener('click', swallowClick, { capture: true, once: true });
   // 有的情况下浏览器不补发 click，下一轮就撤掉，免得吞掉用户真正的下一次点击
   setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 0);
