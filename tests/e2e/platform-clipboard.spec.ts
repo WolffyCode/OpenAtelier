@@ -12,22 +12,13 @@ import { attachHost, LINK_HOST_ENTRY } from './plugin-link/link-page.ts';
 test.use({ locale: 'zh-CN' });
 test.beforeEach(async ({ context }) => installClipboardProbe(context));
 
-test('点击拷贝计数：真实模型派发保留激活并写入，Chromium 读回一致', async ({
-  page,
-  context,
-  browserName,
-}) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+test('点击拷贝计数：真实模型派发保留激活并写入，读回一致', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
   try {
     await new WorkbenchPage(page).open();
     await exerciseClipboardCopy(page, host);
-    // WebKit 不提供自动授予 clipboard-read 的权限；写接口由原生 Promise 完成验证。
-    if (browserName === 'chromium') {
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('0');
-    }
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('0');
   } finally {
     await host.stop();
   }
@@ -36,11 +27,8 @@ test('点击拷贝计数：真实模型派发保留激活并写入，Chromium �
 test('前面排着一条没跑完的命令时点拷贝计数：当场在这次点击里写进剪贴板，不排在它后面（需求 0165）', async ({
   page,
   context,
-  browserName,
 }) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
   try {
     await new WorkbenchPage(page).open();
@@ -87,10 +75,8 @@ test('平台拒绝和不可用由模型显示失败，不假报成功', async ({
   }
 });
 
-test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context, browserName }) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
   try {
     const first = new StoragePage(page);
@@ -108,9 +94,7 @@ test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context,
       await expect(card.getByRole('button', { name: '加一' })).toBeDisabled();
       await copy.click(WITHOUT_SCROLLING);
       await expect(second.page.locator('body')).toHaveAttribute('data-clipboard-written', '0');
-      if (browserName === 'chromium') {
-        expect(await second.page.evaluate(() => navigator.clipboard.readText())).toBe('0');
-      }
+      expect(await second.page.evaluate(() => navigator.clipboard.readText())).toBe('0');
     } finally {
       await second.page.close();
     }
@@ -119,14 +103,8 @@ test('只读窗口允许拷贝计数，仍禁止加一', async ({ page, context,
   }
 });
 
-test('合成点击不能通过可信点击任务的断言，即使 evaluate 自带激活', async ({
-  page,
-  context,
-  browserName,
-}) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+test('合成点击不能通过可信点击任务的断言，即使 evaluate 自带激活', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
   try {
     await new WorkbenchPage(page).open();
@@ -146,10 +124,8 @@ test('合成点击不能通过可信点击任务的断言，即使 evaluate 自�
   }
 });
 
-test('真实点击后多隔一个宏任务也不能通过同任务的断言', async ({ page, context, browserName }) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+test('真实点击后多隔一个宏任务也不能通过同任务的断言', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const host = await startHostProcess({ entry: LINK_HOST_ENTRY });
   try {
     await new WorkbenchPage(page).open();

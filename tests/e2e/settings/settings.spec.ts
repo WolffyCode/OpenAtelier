@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { installPointerLog } from '../canvas-shell/synced-mouse.ts';
 import { CARD_GAP, CARDS, WITHOUT_SCROLLING } from '../canvas-shell/workbench-page.ts';
 import { connectHost } from '@openatelier/testkit/e2e';
 import { HOST_START_TIMEOUT_MS } from '../file-picker/picker-page.ts';
@@ -65,7 +64,7 @@ test.describe('设置（需求 0048）', () => {
     expect(viewport.width - box.x - box.width).toBeGreaterThanOrEqual(PANEL_WINDOW_GAP);
     expect(viewport.height - box.y - box.height).toBeGreaterThanOrEqual(PANEL_WINDOW_GAP);
     // 左边正中那一条暗处：浮岛停在右下角，这里只有压暗层
-    await settings.workbench.mouse.click(PANEL_WINDOW_GAP / 2, viewport.height / 2);
+    await settings.workbench.page.mouse.click(PANEL_WINDOW_GAP / 2, viewport.height / 2);
     await expect(settings.region).toHaveCount(0);
     await expect(settings.workbench.canvasArea).toBeVisible();
   });
@@ -169,8 +168,6 @@ test.describe('设置（需求 0048）', () => {
     test('往右开五张：最后一张露全、右边留出间距，第一张钉在左边；Esc 一张张收，收完离开', async ({
       page,
     }) => {
-      // 后面要用 WorkbenchPage 的 mouse 横着滚：打开页面之前装好指针事件的记录
-      await installPointerLog(page);
       const settings = await openConnectedSettings(page, pluginsHost);
       const { workbench } = settings;
       await settings.enableFixtureTabs(pluginsHost);
@@ -189,9 +186,9 @@ test.describe('设置（需求 0048）', () => {
       // 设置浮在面板里（需求 0219），面板最宽 1080：前面的卡滚到了左栏后面。像用户那样按住 Shift 横着滚回去（需求 0082），让「ABC」整张露出来
       const hidden = await workbench.boxOf(settings.card('ABC'));
       const nav = await workbench.boxOf(settings.tabs);
-      await workbench.mouse.move(last.x + last.width / 2, last.y + last.height / 2);
+      await workbench.page.mouse.move(last.x + last.width / 2, last.y + last.height / 2);
       await page.keyboard.down('Shift');
-      await workbench.mouse.wheel(hidden.x - (nav.x + nav.width + CARD_GAP), 0);
+      await workbench.page.mouse.wheel(hidden.x - (nav.x + nav.width + CARD_GAP), 0);
       await page.keyboard.up('Shift');
       await settings.settled();
       expect((await workbench.boxOf(settings.card('ABC'))).x).toBeGreaterThanOrEqual(

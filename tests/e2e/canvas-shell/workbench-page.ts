@@ -1,6 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { TestTabSnapshot } from '@openatelier/testkit';
-import { installPointerLog, SyncedMouse } from './synced-mouse.ts';
 
 type CanvasListSnapshot = ReturnType<NonNullable<typeof globalThis.openatelierTest>['canvasList']>;
 type CanvasSnapshot = NonNullable<
@@ -53,10 +52,9 @@ const TAB_LOADING: TestTabSnapshot['status'] = 'loading';
 const DRAG_START_PX = 6;
 // 标题栏上留给按住拖动的那一点，离页签条右边这么远
 const GRAB_PAST_STRIP_PX = 6;
-// 从世界层的 transform 换回镜头时先留 6 位有效数字、再取到小数点后 6 位：WebKit 的 transform 矩阵按单精度存，
-// 只有约 7 位有效数字，镜头 57 读回来是 56.99999x，光按小数点后几位取对不上；0 附近的误差（1e-14）要靠后一步抹掉
-const CAMERA_PRECISION = { digits: 6, decimals: 1e6 } as const;
-// 浏览器把元素摆在小数像素上、WebKit 把指针坐标截成整数：量出来的框、跟着指针算出的位置都可能差一个多像素
+// 从世界层的 transform 换回镜头时取到小数点后 6 位
+const CAMERA_PRECISION = 1e6;
+// 浏览器把元素摆在小数像素上：量出来的框、跟着指针算出的位置都可能差一个多像素
 const BOX_TOLERANCE_PX = 1.5;
 // 中文环境下的文案：本文件的帮手都在中文环境里用
 const NEW_CARD = '新增卡片';
@@ -159,12 +157,9 @@ function onScreen(area: Box, camera: Camera, point: { x: number; y: number }): P
  */
 export class WorkbenchPage {
   readonly page: Page;
-  /** 按坐标操作鼠标一律用它，不直接用 `page.mouse`：每发一个事件都等页面收到了再发下一个，见 synced-mouse.ts。 */
-  readonly mouse: SyncedMouse;
 
   constructor(page: Page) {
     this.page = page;
-    this.mouse = new SyncedMouse(page);
   }
 
   /**
@@ -174,7 +169,6 @@ export class WorkbenchPage {
   async open(options: { readonly motion?: 'reduced' | 'full' } = {}): Promise<void> {
     const isReduced = (options.motion ?? 'reduced') === 'reduced';
     await this.page.emulateMedia({ reducedMotion: isReduced ? 'reduce' : 'no-preference' });
-    await installPointerLog(this.page);
     await this.page.goto('/');
     await expect(this.page.locator('body')).toHaveAttribute('data-ready', 'true');
   }
@@ -294,11 +288,10 @@ export class WorkbenchPage {
 
   /** 界面上此刻的镜头：从世界层的 transform 换回来（模型里记的镜头停下 220 毫秒才写）。 */
   camera(): Promise<Camera> {
-    return this.page.locator('[data-canvas-world]').evaluate((world, { digits, decimals }) => {
+    return this.page.locator('[data-canvas-world]').evaluate((world, precision) => {
       const matrix = new DOMMatrix(getComputedStyle(world).transform);
-      // 换回来有浮点误差（57 变成 56.99999999999999，WebKit 是 56.99999x）；加 0 把 -0 变成 0
-      const round = (value: number): number =>
-        Math.round(Number(value.toPrecision(digits)) * decimals) / decimals + 0;
+      // 换回来有浮点误差（57 变成 56.99999999999999）：取到 1e-6；加 0 把 -0 变成 0
+      const round = (value: number): number => Math.round(value * precision) / precision + 0;
       return { x: round(-matrix.e / matrix.a), y: round(-matrix.f / matrix.a), zoom: matrix.a };
     }, CAMERA_PRECISION);
   }
@@ -609,15 +602,15 @@ export class WorkbenchPage {
     const to = await this.grabPoint(targetCardId);
     await this.liftAndMoveTo(from, to);
     await expect(this.card(targetCardId)).toHaveAttribute('data-merge-target', 'true');
-    await this.mouse.up();
+    await this.page.mouse.up();
   }
 
   /** 在 `from` 按下、挪一点点把东西拿起来，再一步挪到 `to`，不松手。测的是落在哪，不是怎么挪过去的。 */
   async liftAndMoveTo(from: Point, to: Point): Promise<void> {
-    await this.mouse.move(from.x, from.y);
-    await this.mouse.down();
-    await this.mouse.move(from.x + DRAG_START_PX, from.y);
-    await this.mouse.move(to.x, to.y);
+    await this.page.mouse.move(from.x, from.y);
+    await this.page.mouse.down();
+    await this.page.mouse.move(from.x + DRAG_START_PX, from.y);
+    await this.page.mouse.move(to.x, to.y);
   }
 
   /** 一个元素的中心。 */
@@ -755,7 +748,7 @@ export class WorkbenchPage {
   async createBlankCardByRightClick(at: { x: number; y: number }): Promise<string> {
     const before = new Set((await this.canvas()).cards.map((card) => card.id));
     const point = await this.screenPointOf(at);
-    await this.mouse.click(point.x, point.y, { button: 'right' });
+    await this.page.mouse.click(point.x, point.y, { button: 'right' });
     await this.menu.getByRole('menuitem', { name: NEW_CARD, exact: true }).click(WITHOUT_SCROLLING);
     await expect.poll(async () => (await this.canvas()).cards.length).toBe(before.size + 1);
     const created = (await this.canvas()).cards.find((card) => !before.has(card.id));
@@ -839,14 +832,14 @@ export class WorkbenchPage {
   /** 按住拖动：按下、分几步移动、松手，中间每一步都让页面有机会重画。 */
   async drag(from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
     const steps = 8;
-    await this.mouse.move(from.x, from.y);
-    await this.mouse.down();
+    await this.page.mouse.move(from.x, from.y);
+    await this.page.mouse.down();
     for (let step = 1; step <= steps; step += 1) {
-      await this.mouse.move(
+      await this.page.mouse.move(
         from.x + ((to.x - from.x) * step) / steps,
         from.y + ((to.y - from.y) * step) / steps,
       );
     }
-    await this.mouse.up();
+    await this.page.mouse.up();
   }
 }

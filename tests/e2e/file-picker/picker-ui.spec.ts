@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { installPointerLog, SyncedMouse } from '../canvas-shell/synced-mouse.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
 import { connectHost, WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
 import {
@@ -107,8 +106,6 @@ test('列表里双击进目录、⌘↑ 回来；⌘1 ⌘3 换看法，分栏里
 test('拖右下角改大小：两边一起长；关掉再打开还是这么大，双击右下角回到默认大小（需求 0060）', async ({
   page,
 }) => {
-  await installPointerLog(page);
-  const mouse = new SyncedMouse(page);
   const hostId = await openPicker(page);
   const before = await dialogSize(page);
   const corner = page.getByTitle(RESIZE_TITLE);
@@ -117,10 +114,10 @@ test('拖右下角改大小：两边一起长；关掉再打开还是这么大�
     throw new Error('右下角的把手没画出来');
   }
   const start = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-  await mouse.move(start.x, start.y);
-  await mouse.down();
-  await mouse.move(start.x + DRAG.x, start.y + DRAG.y, { steps: 5 });
-  await mouse.up();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + DRAG.x, start.y + DRAG.y, { steps: 5 });
+  await page.mouse.up();
   const grown = {
     width: before.width + DRAG.x * CENTERED_GROWTH,
     height: before.height + DRAG.y * CENTERED_GROWTH,
@@ -297,11 +294,8 @@ test('没有立即删除（需求 0071）：右键菜单里只有「移到废纸
 test('右键「拷贝路径」：经模型命令写进系统剪贴板，就是这一项的完整路径，写在这次点击的任务里（需求 0116）', async ({
   page,
   context,
-  browserName,
 }) => {
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await installClipboardProbe(page);
   await openPicker(page);
   const alpha = join(projects, 'alpha');
@@ -310,10 +304,7 @@ test('右键「拷贝路径」：经模型命令写进系统剪贴板，就是�
   await expect(page.getByText('已拷贝路径')).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-written', alpha);
   await expect(page.locator('body')).toHaveAttribute('data-clipboard-trusted-task', 'true');
-  // WebKit 不能自动授予读剪贴板的权限：写进去的由上面的原生写入记录核对
-  if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(alpha);
-  }
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(alpha);
 });
 
 test('系统不让写剪贴板：提示路径没拷进剪贴板，不假报成功（需求 0116）', async ({ page }) => {

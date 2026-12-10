@@ -133,8 +133,8 @@
 .tabs::-webkit-scrollbar {
   display: none;
 }
-/* 镜头动着的时候页签条不当滚动容器（需求 0189）：WebKit 把每个能滚的页签条单独合成一层，缩放时 30 张卡的页签条
-   每帧都要重新缩放，捏合掉帧；改成 hidden 滚动位置照旧，停下 180 毫秒就恢复（canvas-hooks.ts 的 useWorldTransform） */
+/* 镜头动着的时候页签条不当滚动容器（需求 0189）：每个能滚的页签条都单独合成（无头 Chromium 实测每条约 2 层，30 张卡
+   多出约 60 层），缩放时每帧都要跟着重新缩放；改成 hidden 滚动位置照旧，停下 180 毫秒就恢复（canvas-hooks.ts 的 useWorldTransform） */
 [data-camera-moving] .tabs {
   overflow-x: hidden;
 }

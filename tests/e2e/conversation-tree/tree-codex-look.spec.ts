@@ -112,7 +112,7 @@ test('键盘走到空着的分区标题：不悬停也看得到「＋」（需�
   const tree = await workbench.openTree();
   const projects = workbench.row(tree, 'section/projects');
   const addProject = projects.getByRole('button', { name: '添加项目' });
-  await workbench.mouse.move(0, 0);
+  await workbench.page.mouse.move(0, 0);
   await expect(addProject).toBeHidden();
   await workbench.dispatchTab(tree.tabId, 'select', { key: 'section/chats' });
   await workbench.focusWithoutScrolling(workbench.row(tree, 'section/chats'));
@@ -142,7 +142,7 @@ test('分区名在前、箭头在后；项目行没有箭头、不写个数，�
   await expect(projectRow).toHaveText(basename(project.path));
   await projectRow.click(WITHOUT_SCROLLING);
   await expect(projectRow).toHaveAttribute('aria-expanded', 'false');
-  await workbench.mouse.move(0, 0);
+  await workbench.page.mouse.move(0, 0);
   await expect(stateMarkOf(projectRow)).toHaveAttribute('data-state', 'unseen');
   await expectRightOf(stateMarkOf(projectRow), projectRow.getByText(basename(project.path)));
 });

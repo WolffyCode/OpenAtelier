@@ -48,7 +48,7 @@ test.describe('英文环境', () => {
     await expect(page.getByText('This canvas is empty. Right-click to add a card.')).toBeVisible();
 
     const point = await workbench.screenPointOf({ x: 120, y: 120 });
-    await workbench.mouse.click(point.x, point.y, { button: 'right' });
+    await workbench.page.mouse.click(point.x, point.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: 'Add card' });
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Add card',

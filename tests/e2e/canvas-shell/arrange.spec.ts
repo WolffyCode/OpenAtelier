@@ -18,7 +18,7 @@ test.describe('一键整理（需求 0194）', () => {
     const bottom = await workbench.placeCard(CARDS.note, BOTTOM);
     const top = await workbench.placeCard(CARDS.note, TOP);
     const area = await workbench.areaBox();
-    await workbench.mouse.click(area.x + area.width - 40, area.y + area.height - 80, {
+    await workbench.page.mouse.click(area.x + area.width - 40, area.y + area.height - 80, {
       button: 'right',
     });
     await page.getByRole('menuitem', { name: '解开叠住的卡' }).click(WITHOUT_SCROLLING);

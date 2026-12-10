@@ -261,7 +261,7 @@ test('页签菜单：没打开文件夹时只有「打开文件夹…」，打�
   ];
   const shownOwnItems = async () => {
     const grab = await workbench.grabPoint(opened.cardId);
-    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.page.mouse.click(grab.x, grab.y, { button: 'right' });
     const items = await page.getByRole('menu').getByRole('menuitem').allTextContents();
     await page.keyboard.press('Escape');
     return ownItems.filter((item) => items.some((text) => text.startsWith(item)));
@@ -316,12 +316,9 @@ test('右键一行出它的菜单、对着它描一圈线；重命名时先选�
 test('右键「拷贝路径」「拷贝相对路径」、⌥⌘C、⌥⇧⌘C 都经模型写进系统剪贴板；浏览器不让写时树顶上说清楚（需求 0115）', async ({
   page,
   context,
-  browserName,
 }) => {
   await installClipboardProbe(page);
-  if (browserName === 'chromium') {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  }
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const folder = await realpath(await makeProject('copy-path'));
   const absolute = join(folder, 'README.md');
   const relative = 'README.md';
@@ -339,10 +336,7 @@ test('右键「拷贝路径」「拷贝相对路径」、⌥⌘C、⌥⇧⌘C �
   // 写剪贴板赶在这次点击的任务里、激活还在时（命令的第一个 await 就是它）
   await expect(probe).toHaveAttribute('data-clipboard-active', 'true');
   await expect(probe).toHaveAttribute('data-clipboard-trusted-task', 'true');
-  // WebKit 不能自动授予读剪贴板的权限，只在 Chromium 读回
-  if (browserName === 'chromium') {
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(absolute);
-  }
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(absolute);
   await copyFromMenu(/^拷贝相对路径/);
   await expect(probe).toHaveAttribute('data-clipboard-written', relative);
   await workbench.focusWithoutScrolling(opened.tree);
@@ -444,14 +438,14 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   const from = await workbench.centerOf(workbench.row(opened, 'file10.txt'));
   await workbench.liftAndMoveTo(from, await workbench.centerOf(workbench.row(opened, 'docs')));
   await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
-  await workbench.mouse.up();
+  await workbench.page.mouse.up();
   await expect(readFile(join(folder, 'docs', 'file10.txt'), 'utf8')).resolves.toBe('10');
   await expect(workbench.row(opened, 'file10.txt')).toHaveAttribute('aria-level', '2');
 
   const readme = await workbench.centerOf(workbench.row(opened, 'README.md'));
   await workbench.liftAndMoveTo(readme, await workbench.centerOf(workbench.row(opened, 'src')));
   await page.keyboard.down('Alt');
-  await workbench.mouse.up();
+  await workbench.page.mouse.up();
   await page.keyboard.up('Alt');
   await expect(readFile(join(folder, 'src', 'README.md'), 'utf8')).resolves.toContain('第二行');
   await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');

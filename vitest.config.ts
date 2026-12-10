@@ -13,9 +13,6 @@ const BROWSER_TEST_FILES = [
 ];
 // testkit 的 Node 半边（假模型接口这类）在浏览器目录下，但只能在 Node 里跑
 const NODE_ONLY_TESTKIT_FILES = ['packages/testkit/src/node/**'];
-// 存储和编辑锁的浏览器实现（IndexedDB、Web Locks）在 WebKit 里再跑一遍（需求 0004）；整个浏览器项目都
-// 加上 WebKit 太重，只加这一个目录
-const WEBKIT_TEST_FILES = ['apps/web/src/storage/**/*.test.ts'];
 // 组件测试不起整个页面，颜色、字号令牌没人贴；每个浏览器测试文件先贴上默认外观（需求 0103）。开跑前先等测试进程
 // 认出这个文件自己的 iframe（需求 0121，见 own-frame.ts）
 const BROWSER_SETUP_FILES = [
@@ -62,36 +59,30 @@ const NODE_TEST_TIMEOUT_MS = 30_000;
 
 // 单测最多同时跑几个文件（需求 0156）。默认是核数减一（10 核机器上 9 个），实测整套平均只用到 5 核出头，几套叠在一起时
 // 能把整机负载推到 40～55；写在这里，pnpm test、门禁里的、直接 vitest run 的都照这个来。这个数是每个池子各自的上限
-// （两个浏览器项目共用一个池子，Node 项目另一个），所以 Node 项目排在浏览器项目后面跑，同时最多还是这么多
+// （浏览器项目一个池子，Node 项目另一个），所以 Node 项目排在浏览器项目后面跑，同时最多还是这么多
 const MAX_UNIT_TEST_WORKERS = 4;
-// 浏览器项目在第 0 组，Node 项目排在它们后面
+// 浏览器项目在第 0 组，Node 项目排在它后面
 const NODE_GROUP_ORDER = 1;
 
 const CORE_PACKAGE_LINE_COVERAGE = 90;
 const DEFAULT_LINE_COVERAGE = 70;
 
-function browserProject(
-  name: string,
-  include: string[],
-  browser: 'chromium' | 'webkit',
-): TestProjectInlineConfiguration {
-  return {
-    test: {
-      name,
-      include,
-      exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
-      setupFiles: BROWSER_SETUP_FILES,
-      browser: {
-        enabled: true,
-        provider: playwright(),
-        headless: !isHeaded,
-        instances: [{ browser }],
-        commands: { waitForOwnFrame },
-        screenshotDirectory: 'test-results/vitest-screenshots',
-      },
+const BROWSER_PROJECT: TestProjectInlineConfiguration = {
+  test: {
+    name: 'browser',
+    include: BROWSER_TEST_FILES,
+    exclude: [...configDefaults.exclude, ...NODE_ONLY_TESTKIT_FILES],
+    setupFiles: BROWSER_SETUP_FILES,
+    browser: {
+      enabled: true,
+      provider: playwright(),
+      headless: !isHeaded,
+      instances: [{ browser: 'chromium' }],
+      commands: { waitForOwnFrame },
+      screenshotDirectory: 'test-results/vitest-screenshots',
     },
-  };
-}
+  },
+};
 
 export default defineConfig({
   test: {
@@ -99,10 +90,7 @@ export default defineConfig({
     allowOnly: false,
     maxWorkers: MAX_UNIT_TEST_WORKERS,
     projects: [
-      browserProject('browser', BROWSER_TEST_FILES, 'chromium'),
-      // v8 覆盖率只能从 Chromium 里收，所以收覆盖率的那一轮（pnpm test:coverage）只挑 browser 和 node
-      // 两个项目跑；这个项目单独用 pnpm test:webkit 跑，在合并后检查里
-      browserProject('browser-webkit', WEBKIT_TEST_FILES, 'webkit'),
+      BROWSER_PROJECT,
       {
         test: {
           name: 'node',

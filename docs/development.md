@@ -7,7 +7,7 @@
 - Node 24.20 或更高版本，版本号写在 `.node-version`；Mac 客户端用的 Electron 自带同一代 Node。
 - pnpm 由 Corepack 提供，版本写在根 `package.json` 的 `packageManager`。第一次先执行 `corepack enable`。
 - `pnpm install` 会顺带做三件事：装好 Git 钩子（lefthook）；把 `alpha`、`beta`、`release` 设成合并时不快进；把 `vendor/cordis` 编译到各包的 `lib/`。
-- 测试用的浏览器单独装：`pnpm exec playwright install chromium webkit`。Electron 的二进制在第一次运行 Mac 客户端时自动下载。
+- 测试用的浏览器单独装：`pnpm exec playwright install chromium`（只支持 Chromium，见 [decisions/0004](decisions/0004-chromium-only.md)）。Electron 的二进制在第一次运行 Mac 客户端时自动下载。
 
 ## 一个需求怎么做
 
@@ -93,7 +93,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 1. 在分支上跑 `pnpm check:merge`。全过会记下「这棵代码树已经查过」，合并时就不再重跑（见[合并门槛和合并后检查](#合并门槛和合并后检查)）。
 2. 切到 `alpha`，拉取最新的远端提交，`git merge --no-ff <分支>`。合并提交的标题写成 `<类型>: <描述>`。
 3. 合并时，pre-merge-commit 钩子在合并结果上跑 `pnpm check:merge`，并检查合进来的分支。合并结果的代码跟第 1 步查过的一模一样（`alpha` 这期间没动过）就直接放行，输出里会写明「沿用分支上 <时间> 的检查结果」；`alpha` 动过就照常跑一遍。没过就不会生成合并提交：在分支上修好再合，或者 `git merge --abort` 放弃。
-4. 推送之后，在 `alpha` 上跑 `pnpm check:after-merge`（WebKit 端到端、Mac 客户端）：它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出当前提交去跑，主检出马上空出来，下一份不用等它跑完就能合；挂了马上拉 `fix/` 分支修，别让别人踩着。结果用 `pnpm check:last` 看。
+4. 推送之后，在 `alpha` 上跑 `pnpm check:after-merge`（Mac 客户端）：它在主检出旁边的 `OpenAtelier-after-merge` worktree 里检出当前提交去跑，主检出马上空出来，下一份不用等它跑完就能合；挂了马上拉 `fix/` 分支修，别让别人踩着。结果用 `pnpm check:last` 看。
 5. 删掉需求分支和它的 worktree。
 
 ### 合并前自查
@@ -121,7 +121,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 第一次合到 `beta` 之前，把插件接口级别定下来（规矩见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释）。
 
-合到 `beta` 之前，在机器空闲时跑一次 `pnpm check:all`（全部检查，含 WebKit 端到端和 Mac 客户端）和 `pnpm test:perf`（画布帧率和文件服务的性能基准，见 [testing.md](testing.md#性能测试)），把量到的数写进这次带进 `beta` 的需求文档的验收记录；没过就先不合。
+合到 `beta` 之前，在机器空闲时跑一次 `pnpm check:all`（全部检查，含 Mac 客户端）和 `pnpm test:perf`（画布帧率和文件服务的性能基准，见 [testing.md](testing.md#性能测试)），把量到的数写进这次带进 `beta` 的需求文档的验收记录；没过就先不合。
 
 ## 并发开发
 
@@ -185,7 +185,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 | ------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 交给攒批之前（分支上）                                                          | `pnpm check:quick`                   | 13 项静态检查 + 单测（不带覆盖率）；按改动挑着跑                                                                                                              |
 | 攒批时（批次分支上）、单合前、合并时（钩子）                                    | `pnpm check:merge`                   | 13 项静态检查 + 单测和覆盖率 + Chromium 端到端，按改动挑着跑（挑着跑时不算覆盖率，`--full` 强制全量）；改动碰到引擎或对话主链路时再加引擎契约测试和主链路验收 |
-| 合并推送之后（在 `OpenAtelier-after-merge` 里检出刚合的提交跑；攒批一批跑一次） | `pnpm check:after-merge`             | WebKit 单测和端到端 + Mac 客户端；门槛是挑着跑的，再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端                                                       |
+| 合并推送之后（在 `OpenAtelier-after-merge` 里检出刚合的提交跑；攒批一批跑一次） | `pnpm check:after-merge`             | Mac 客户端；门槛是挑着跑的，再补跑全量的格式、lint、单测和覆盖率、Chromium 端到端                                                                             |
 | 随时                                                                            | `pnpm check:last`                    | 最近一次合并后检查的结果：哪个提交、哪一项挂了、挂的输出                                                                                                      |
 | 合到 `beta` 之前                                                                | `pnpm check:all` 和 `pnpm test:perf` | 全部，一项都不能少（引擎契约测试和主链路验收每次都跑）                                                                                                        |
 
