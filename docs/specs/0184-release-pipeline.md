@@ -88,7 +88,7 @@ index：
 ### 新增依赖
 
 - **`yaml`**（根 `devDependencies`，`^2.9.1`，锁文件里已有的那个版本）：单测按结构读 `publish-beta.yml`，钉住触发条件、权限、环境、并发组、机密挂在哪一步。不加的话只能把工作流写成 JSON 语法，人没法读。它没有安装脚本，不用放进 `allowBuilds`。
-- **`@openatelier/protocol`**（根 `devDependencies` 的工作区链接，跟已有的 `@openatelier/host-core` 一样）：发布脚本用它的 schema 读写总清单和软件条目。
+- 发布脚本还用到 `@openatelier/protocol`（总清单、软件条目的 schema 和 `RELEASE_REPOSITORY`），根上的这个工作区依赖由 0232 加了，这一份不再加。
 
 ## 验收记录
 
