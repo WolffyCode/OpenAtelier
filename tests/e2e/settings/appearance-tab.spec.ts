@@ -114,8 +114,7 @@ test('界面字号加一号、选代码字体、敲一串界面字体：都存�
     '回车用这一串',
   );
   await page.keyboard.press('Enter');
-  // WebKit 读回来时把引号规范成双引号
-  await expect.poll(() => rootToken(page, '--oa-font-ui')).toMatch(/^['"]Avenir Next['"], Inter, /);
+  await expect.poll(() => rootToken(page, '--oa-font-ui')).toMatch(/^'Avenir Next', Inter, /);
   expect(await readConfigFile(host, 'appearance')).toMatchObject({
     uiFontSize: 15,
     codeFont: 'Menlo',
