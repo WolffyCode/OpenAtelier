@@ -11,8 +11,9 @@
 - **什么算改到软件**：会进安装包的一切（`apps/`、`packages/`、`plugins/`、`vendor/`、`scripts/release/`、依赖和 TypeScript 配置），测试和文档不算；准确的规则是 `versions.ts` 里的 `APP_RELEASE_UNIT`。
 - **这份规则一个大版本里不改。** 规则一改，老提交重算出来的号就变了，可能比已经发出去的还小。真要改，在改规则的那个合并提交上同时打新的 `major/app@<n+1>`（第一位进一，维护者决定），并更新 `versions.test.ts` 里钉住的那一份——不改那里测试就会红。
 - **通道**：在 `beta` 分支上构建是 `<三段>-beta`，就是发布出去的版本号；本机、功能分支上构建是 `<三段>-alpha+<提交号前 8 位>`，不发布、不查更新。
+- **`beta`、`release` 上按合进来的那个 `alpha` 提交算**（当前提交跟 `alpha` 最近的共同祖先，本地 `alpha` 和 `origin/alpha` 哪个新用哪个），不按它们自己的历史。所以要有 `alpha` 的历史：本机先 `git fetch`，CI 的 checkout 要 `fetch-depth: 0`；浅克隆、没有 `alpha` 的历史都直接报错。
 
-第一次发布前，在要发的那个 `alpha` 提交上打起点标签：
+第一次发布前，在要发的那个 `alpha` 提交上（不是 `beta` 上的合并提交）打起点标签，第一次 `beta` 就是 `0.0.0-beta`：
 
 ```sh
 git tag major/app@0 <提交号>

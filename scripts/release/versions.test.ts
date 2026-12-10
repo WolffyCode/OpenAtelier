@@ -3,7 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { APP_RELEASE_UNIT, appVersionOf, computeVersion, isInUnit } from './versions.ts';
+import {
+  APP_RELEASE_UNIT,
+  appVersionOf,
+  computeVersion,
+  isInUnit,
+  versionCommitOf,
+} from './versions.ts';
 
 const repositories: string[] = [];
 
@@ -36,6 +42,31 @@ function commit(repository: string, title: string, files: readonly string[]): st
   git(repository, 'add', '--all');
   git(repository, 'commit', '--quiet', '--allow-empty', '-m', title);
   return git(repository, 'rev-parse', 'HEAD');
+}
+
+function newDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'openatelier-versions-'));
+  repositories.push(directory);
+  return directory;
+}
+
+/** 照发版的做法：把 alpha 现在这个提交不快进地合进 `branch`（beta，或者把 beta 合进 release）。 */
+function mergeInto(repository: string, branch: string, from: string): string {
+  git(repository, 'switch', '--quiet', branch);
+  git(repository, 'merge', '--quiet', '--no-ff', '-m', `chore: 把 ${from} 合进 ${branch}`, from);
+  return git(repository, 'rev-parse', 'HEAD');
+}
+
+/**
+ * alpha 上：搭骨架、在骨架上打起点标签，beta 从起点分出去；之后 alpha 合了一个开发需求和一个修复。
+ * 返回合完修复那个 alpha 提交。
+ */
+function alphaWithFeatureAndFix(repository: string): string {
+  commit(repository, 'chore: 搭骨架', ['apps/host/src/main.ts']);
+  git(repository, 'tag', 'major/app@0');
+  git(repository, 'branch', 'beta');
+  mergeBranch(repository, 'feat: 加一个功能', ['apps/host/src/feature.ts']);
+  return mergeBranch(repository, 'fix: 修一处', ['apps/host/src/fix.ts']);
 }
 
 /** 照仓库的做法：在分支上提交，再用不快进的合并合回 alpha，合并标题是需求的标题。 */
@@ -174,5 +205,80 @@ describe('开发版和本机构建的版本号', () => {
     git(repository, 'tag', 'major/app@0');
     git(repository, 'switch', '--quiet', '-c', 'beta');
     expect(appVersionOf(repository)).toBe('0.0.0-beta');
+  });
+});
+
+describe('beta、release 按合进来的 alpha 提交算', () => {
+  test('alpha 合了开发需求和修复以后不快进合进 beta：是 0.1.1-beta，变更是 alpha 上那两条', () => {
+    const repository = newRepository();
+    const released = alphaWithFeatureAndFix(repository);
+    mergeInto(repository, 'beta', 'alpha');
+    expect(versionCommitOf(repository)).toBe(released);
+    expect(appVersionOf(repository)).toBe('0.1.1-beta');
+    const titles = computeVersion(
+      repository,
+      versionCommitOf(repository),
+      APP_RELEASE_UNIT,
+    ).changes.map((change) => change.title);
+    expect(titles).toEqual(['fix: 修一处', 'feat: 加一个功能']);
+  });
+
+  test('第一次 beta：起点标签打在要发的 alpha 提交上，不快进合进 beta，是 0.0.0-beta、没有变更', () => {
+    const repository = newRepository();
+    commit(repository, 'chore: 很早以前', ['apps/host/src/old.ts']);
+    git(repository, 'branch', 'beta');
+    mergeBranch(repository, 'feat: 第一次发版前做的', ['apps/host/src/main.ts']);
+    git(repository, 'tag', 'major/app@0');
+    mergeInto(repository, 'beta', 'alpha');
+    expect(appVersionOf(repository)).toBe('0.0.0-beta');
+    expect(
+      computeVersion(repository, versionCommitOf(repository), APP_RELEASE_UNIT).changes,
+    ).toEqual([]);
+  });
+
+  test('合进 beta 以后 alpha 又合了别的，beta 上的号不变', () => {
+    const repository = newRepository();
+    alphaWithFeatureAndFix(repository);
+    mergeInto(repository, 'beta', 'alpha');
+    git(repository, 'switch', '--quiet', 'alpha');
+    mergeBranch(repository, 'feat: 后来的', ['apps/host/src/later.ts']);
+    git(repository, 'switch', '--quiet', 'beta');
+    expect(appVersionOf(repository)).toBe('0.1.1-beta');
+  });
+
+  test('beta 不快进合进 release：跟那一版 beta 同一个号', () => {
+    const repository = newRepository();
+    alphaWithFeatureAndFix(repository);
+    git(repository, 'branch', 'release', 'major/app@0');
+    mergeInto(repository, 'beta', 'alpha');
+    mergeInto(repository, 'release', 'beta');
+    expect(appVersionOf(repository)).toBe('0.1.1-release');
+  });
+
+  test('CI 里只有 origin/alpha 也能算', () => {
+    const repository = newRepository();
+    alphaWithFeatureAndFix(repository);
+    mergeInto(repository, 'beta', 'alpha');
+    const clone = join(newDirectory(), 'clone');
+    git(repository, 'clone', '--quiet', '--branch', 'beta', repository, clone);
+    expect(git(clone, 'branch', '--list', 'alpha')).toBe('');
+    expect(appVersionOf(clone)).toBe('0.1.1-beta');
+  });
+
+  test('本地没有 alpha 分支的历史就报错，不瞎算', () => {
+    const repository = newRepository();
+    alphaWithFeatureAndFix(repository);
+    mergeInto(repository, 'beta', 'alpha');
+    const clone = join(newDirectory(), 'clone');
+    git(repository, 'clone', '--quiet', '--single-branch', '--branch', 'beta', repository, clone);
+    expect(() => appVersionOf(clone)).toThrow('要有 alpha 分支的历史');
+  });
+
+  test('浅克隆就报错，不算出一个偏小的号', () => {
+    const repository = newRepository();
+    alphaWithFeatureAndFix(repository);
+    const clone = join(newDirectory(), 'clone');
+    git(repository, 'clone', '--quiet', '--depth', '1', `file://${repository}`, clone);
+    expect(() => appVersionOf(clone)).toThrow('浅克隆');
   });
 });

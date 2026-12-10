@@ -5,10 +5,11 @@
  * - 改没改到这个单元，按单元的路径规则看那个提交相对第一父提交改了哪些文件。
  * 路径规则一改，老提交重算出来的号就变了，可能比已经发出去的还小，所以一个大版本里不改：要改就同时打新的大版本标签，
  * 新规则从那里开始算（docs/releasing.md）。
+ * beta、release 分支上只有一次次「把 alpha 的某个提交合进来」，号按合进来的那个 alpha 提交算，不按它们自己的第一父链。
  */
 import { execFileSync } from 'node:child_process';
 import { matchesGlob } from 'node:path';
-import { fullVersionOf, releaseChannelOfBranch } from '@openatelier/sdk';
+import { fullVersionOf, type ReleaseChannel, releaseChannelOfBranch } from '@openatelier/sdk';
 
 /** 哪些文件算这个单元的：命中 `include`、又不命中 `exclude` 的。 */
 export interface PathRules {
@@ -77,6 +78,8 @@ const TITLE_TYPE = /^(?<type>[a-z]+)(?:\([^)]*\))?!?:/;
 const NO_MAJOR = 0;
 /** 256 MB：一个大版本里的提交多了，文件列表能有几兆；给足，免得被截断。 */
 const GIT_OUTPUT_LIMIT_BYTES = 268_435_456;
+/** alpha 分支在本地可能叫的名字：本机是 `alpha`，CI 里 checkout 带全历史时只有 `origin/alpha`。 */
+const ALPHA_REFS = ['alpha', 'origin/alpha'] as const;
 
 interface CommitRecord {
   readonly hash: string;
@@ -152,6 +155,53 @@ function formatCore(version: CoreVersion): string {
 }
 
 /**
+ * 浅克隆里看不到起点标签和完整的第一父链，算出来的号会小，而且不报错，所以直接拒绝。
+ * @throws 仓库是浅克隆时
+ */
+function assertFullHistory(repository: string): void {
+  if (git(repository, ['rev-parse', '--is-shallow-repository']).trim() === 'true') {
+    throw new Error(
+      '浅克隆里算不出版本号（要从大版本标签起的全部历史和标签）：CI 的 checkout 要 fetch-depth: 0',
+    );
+  }
+}
+
+function hasCommit(repository: string, ref: string): boolean {
+  try {
+    git(repository, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return true;
+  } catch {
+    // 没有这个分支（git 以 1 退出）
+    return false;
+  }
+}
+
+/**
+ * 软件的版本号按哪个提交算：本机、功能分支和 alpha 上是当前提交；beta、release 上是合进来的那个 alpha 提交，
+ * 也就是当前提交和 alpha 最近的共同祖先（本地的 `alpha`、`origin/alpha` 哪个新用哪个）。
+ * @throws beta、release 上本地没有 alpha 分支的历史时
+ */
+export function versionCommitOf(repository: string): string {
+  const channel = channelOf(repository);
+  if (channel === 'alpha') {
+    return git(repository, ['rev-parse', 'HEAD']).trim();
+  }
+  const alphaRefs = ALPHA_REFS.filter((ref) => hasCommit(repository, ref));
+  if (alphaRefs.length === 0) {
+    throw new Error(
+      `${channel} 的版本号按合进来的 alpha 提交算，要有 alpha 分支的历史：本机先 git fetch，CI 的 checkout 要 fetch-depth: 0`,
+    );
+  }
+  // 多给几个分支时，git 算的是当前提交跟「把它们合在一起」的共同祖先，正好是哪个新用哪个
+  return git(repository, ['merge-base', 'HEAD', ...alphaRefs]).trim();
+}
+
+function channelOf(repository: string): ReleaseChannel {
+  const branch = git(repository, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+  return releaseChannelOfBranch(branch === 'HEAD' ? null : branch);
+}
+
+/**
  * 算 `head` 这个提交上某个发布单元的版本号。还没有大版本标签时是 `0.0.0`、没有变更记录（第一次发布前打起点标签）。
  * @throws git 命令失败时（不是仓库、head 不存在）
  */
@@ -160,6 +210,7 @@ export function computeVersion(
   head: string,
   unit: ReleaseUnit,
 ): ComputedVersion {
+  assertFullHistory(repository);
   const start = latestMajorTag(repository, head, unit.majorTagPrefix);
   if (start === undefined) {
     return { core: '0.0.0', majorTag: null, changes: [] };
@@ -187,13 +238,13 @@ export function headCommitOf(repository: string): string {
 }
 
 /**
- * 当前检出构建出来的软件完整版本号：算出来的三段 + 按当前分支定的通道；alpha 带 `+<提交号>`，beta、release 不带
- * （发布出去的版本号就是 tag 里那个，比如 `0.3.1-beta`）。
+ * 当前检出构建出来的软件完整版本号：在 `versionCommitOf` 那个提交上算出来的三段 + 按当前分支定的通道；alpha 带
+ * `+<提交号>`，beta、release 不带（发布出去的版本号就是 tag 里那个，比如 `0.3.1-beta`）。
+ * @throws 浅克隆、beta 和 release 上没有 alpha 分支的历史时
  */
 export function appVersionOf(repository: string): string {
-  const branch = git(repository, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-  const channel = releaseChannelOfBranch(branch === 'HEAD' ? null : branch);
-  const { core } = computeVersion(repository, 'HEAD', APP_RELEASE_UNIT);
+  const channel = channelOf(repository);
+  const { core } = computeVersion(repository, versionCommitOf(repository), APP_RELEASE_UNIT);
   const build = channel === 'alpha' ? headCommitOf(repository) : null;
   return fullVersionOf(core, { channel, build });
 }

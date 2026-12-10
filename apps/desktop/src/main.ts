@@ -131,6 +131,10 @@ app.on('second-instance', () => {
   if (window.isMinimized()) {
     window.restore();
   }
+  // 窗口被隐藏了（⌘H）也要拿出来；测试时窗口一直藏着，不 show，免得弹到屏幕上
+  if (!IS_HIDDEN_FOR_TESTS) {
+    window.show();
+  }
   window.focus();
 });
 

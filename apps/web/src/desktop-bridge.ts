@@ -8,7 +8,7 @@ import {
   type KeyPress,
   type ShortcutOverrides,
 } from '@openatelier/sdk/shortcut';
-import type { ReleaseChannel } from '@openatelier/sdk';
+import { isFullVersion, parseVersion, type ReleaseChannel } from '@openatelier/sdk';
 
 /**
  * 页面和 Mac 客户端主进程之间的约定：页面在 `globalThis` 上挂一个这个名字的函数，主进程关窗口、退出应用前
@@ -167,8 +167,6 @@ function fieldOf(value: unknown, path: readonly string[]): unknown {
 }
 
 const STRING_FIELDS = [
-  ['version'],
-  ['channel'],
   ['commit'],
   ['builtAt'],
   ['identity', 'appName'],
@@ -181,9 +179,19 @@ const NUMBER_FIELDS = [
   ['dataFormats', 'canvas'],
 ] as const;
 
+/** 版本号要是完整的（带通道）；通道要跟版本号里写的一样，所以也只能是那三个之一。 */
+function badVersionFields(value: unknown): string[][] {
+  const version = fieldOf(value, ['version']);
+  if (typeof version !== 'string' || !isFullVersion(version)) {
+    return [['version']];
+  }
+  return parseVersion(version).channel === fieldOf(value, ['channel']) ? [] : [['channel']];
+}
+
 /** app.json 里缺了或者类型不对的字段，按 `a.b` 写；格式号不对算 `format`。 */
 function badAppInfoFields(value: unknown): string[] {
   const badFields = [
+    ...badVersionFields(value),
     ...STRING_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'string'),
     ...NUMBER_FIELDS.filter((path) => typeof fieldOf(value, path) !== 'number'),
     ...(typeof fieldOf(value, ['hasTestHooks']) === 'boolean' ? [] : [['hasTestHooks']]),
