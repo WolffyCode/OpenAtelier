@@ -10,9 +10,9 @@ import type { ReleaseStore } from './github-releases.ts';
 import type { PackageResult } from './package-result.ts';
 import type { ReleasePlan } from './release-plan.ts';
 import { APP_ENTRY_FILE } from './release-tags.ts';
+import { jsonFileBytes } from './json-file.ts';
 
 const RELEASE_TITLE_PREFIX = 'OpenAtelier Beta';
-const JSON_INDENT = 2;
 
 /**
  * 这一版的软件条目：版本、tag、变更记录来自 plan，其余来自打包结果。
@@ -75,7 +75,7 @@ export async function publishApp(input: {
   }
   const entry = appEntryOf({ ...input, publishedAt: input.now.toISOString() });
   const entryFile = join(input.workDirectory, APP_ENTRY_FILE);
-  writeFileSync(entryFile, `${JSON.stringify(entry, null, JSON_INDENT)}\n`);
+  writeFileSync(entryFile, jsonFileBytes(entry));
   await store.createDraft({
     tag: plan.tag,
     targetCommit: plan.alphaCommit,

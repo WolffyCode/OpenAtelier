@@ -2,7 +2,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { afterEach, describe, expect, test } from 'vitest';
-import { composeCurrentIndex, indexBytesOf, publishIndex } from './index-release.ts';
+import { composeCurrentIndex, publishIndex } from './index-release.ts';
+import { jsonFileBytes } from './json-file.ts';
 import { INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
 import {
   closeFakeGitHubs,
@@ -99,7 +100,7 @@ async function signedIndexIn(store: FakeReleaseStore) {
     now: NOW,
   });
   const directory = newDirectory();
-  const bytes = indexBytesOf(index);
+  const bytes = jsonFileBytes(index);
   writeFileSync(join(directory, INDEX_FILE), bytes);
   writeFileSync(join(directory, INDEX_SIGNATURE_FILE), signIndex(bytes, key.privateKeyPem));
   return { directory, bytes, sequence: index.sequence };

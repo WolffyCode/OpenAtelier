@@ -5,11 +5,13 @@
  * - 撤回记号 `withdrawn/<被撤回的 tag>`，只是 git 的附注 tag，说明写原因。
  * 会进下载地址的 tag 一律不用 `/`，省得各处编码；只在 git 里用的记号可以用。
  */
-import { isFullVersion } from '@openatelier/sdk';
+import { isFullVersion, type ReleaseChannel } from '@openatelier/sdk';
 
 const APP_TAG_PREFIX = 'app-v';
 const INDEX_TAG_PREFIX = 'index-';
 export const WITHDRAWN_TAG_PREFIX = 'withdrawn/';
+/** 第一次 beta 只发 beta 通道（设计第 3.2 节）。 */
+export const PUBLISHED_CHANNEL: ReleaseChannel = 'beta';
 /** 每条软件 release 里描述这一版的附件，内容就是总清单里的软件条目。 */
 export const APP_ENTRY_FILE = 'app-entry.json';
 export const INDEX_FILE = 'index.json';

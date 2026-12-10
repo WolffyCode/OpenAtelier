@@ -29,13 +29,7 @@ const INDEX_RELEASES_KEPT = 10;
 const SELF_CHECK_ATTEMPTS = 10;
 const SELF_CHECK_INTERVAL_MS = 3000;
 const HTTP_FOUND = 302;
-const JSON_INDENT = 2;
 const LATEST_TAG_IN_LOCATION = /\/releases\/download\/(?<tag>[^/]+)\/index\.json$/;
-
-/** 总清单写成文件的样子：带缩进、末尾换行。签名签的就是这些字节。 */
-export function indexBytesOf(index: ReleaseIndex): Buffer {
-  return Buffer.from(`${JSON.stringify(index, null, JSON_INDENT)}\n`);
-}
 
 /**
  * 按 GitHub 上全部已发布的 release 和本地检出里的撤回记号重算一份总清单，序号取下一个。`pending` 是 dry-run 时

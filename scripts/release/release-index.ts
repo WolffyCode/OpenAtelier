@@ -3,7 +3,6 @@
  * 整份重算，所以并发组顶掉、重跑、发到一半失败，下一次都会整份补上。plan 判断「线上那份是不是最新的」和 index
  * 生成新的一份，用的都是这里。
  */
-import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import {
   type AppEntry,
@@ -21,8 +20,10 @@ import {
   INDEX_SIGNATURE_FILE,
   indexSequenceOfTag,
   indexTagOf,
+  PUBLISHED_CHANNEL,
   WITHDRAWN_TAG_PREFIX,
 } from './release-tags.ts';
+import { FIELD_SEPARATOR, git, RECORD_SEPARATOR } from './repository-git.ts';
 
 /** 一条已发布的软件 release 和它的 `app-entry.json`。 */
 export interface PublishedApp {
@@ -37,10 +38,7 @@ export interface Withdrawal {
   readonly at: string;
 }
 
-const RECORD_SEPARATOR = '\u001E';
-const FIELD_SEPARATOR = '\u001F';
 const ANNOTATED_TAG = 'tag';
-const PUBLISHED_CHANNEL = 'beta';
 
 function parseJson(bytes: Buffer): unknown {
   try {
@@ -94,20 +92,23 @@ export function readWithdrawals(repository: string): Withdrawal[] {
     '%(refname:strip=2)',
     '%(objecttype)',
     '%(taggerdate:iso-strict)',
-    `%(contents)${RECORD_SEPARATOR}`,
+    '%(contents:subject)',
+    `%(contents:body)${RECORD_SEPARATOR}`,
   ].join(FIELD_SEPARATOR);
-  const output = execFileSync(
-    'git',
-    ['-C', repository, 'for-each-ref', `--format=${format}`, `refs/tags/${WITHDRAWN_TAG_PREFIX}`],
-    { encoding: 'utf8' },
-  );
+  const output = git(repository, [
+    'for-each-ref',
+    `--format=${format}`,
+    `refs/tags/${WITHDRAWN_TAG_PREFIX}`,
+  ]);
   return output
     .split(RECORD_SEPARATOR)
     .map((record) => record.trim())
     .filter((record) => record !== '')
     .map((record) => {
-      const [name = '', objectType = '', at = '', message = ''] = record.split(FIELD_SEPARATOR);
-      const reason = message.trim();
+      const [name = '', objectType = '', at = '', subject = '', body = ''] =
+        record.split(FIELD_SEPARATOR);
+      // 只取说明的标题和正文：签名 tag（git tag -s）的 PGP 签名不进原因
+      const reason = [subject, body.trim()].filter((part) => part !== '').join('\n');
       if (objectType !== ANNOTATED_TAG || reason === '') {
         throw new Error(`撤回记号 ${name} 要是附注 tag，说明写撤回的原因`);
       }

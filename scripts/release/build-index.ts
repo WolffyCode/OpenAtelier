@@ -8,7 +8,8 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { appEntryOf } from './app-release.ts';
 import { ghReleaseStore } from './github-releases.ts';
-import { composeCurrentIndex, indexBytesOf } from './index-release.ts';
+import { composeCurrentIndex } from './index-release.ts';
+import { jsonFileBytes } from './json-file.ts';
 import { readPackageResult } from './package-result.ts';
 import { releaseRepository, REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
 import { readReleasePlan } from './release-plan.ts';
@@ -48,6 +49,6 @@ await runStep('重算总清单', async () => {
   });
   const directory = resolve(values.dir);
   mkdirSync(directory, { recursive: true });
-  writeFileSync(join(directory, INDEX_FILE), indexBytesOf(index));
+  writeFileSync(join(directory, INDEX_FILE), jsonFileBytes(index));
   console.log(`第 ${String(index.sequence)} 份总清单：beta ${index.app.beta?.version ?? '没有'}`);
 });

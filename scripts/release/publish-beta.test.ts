@@ -69,6 +69,14 @@ function job(name: string): Job {
   return found;
 }
 
+function checkoutOf(jobName: string): Step {
+  const found = job(jobName).steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+  if (found === undefined) {
+    throw new Error(`${jobName} 没有 checkout`);
+  }
+  return found;
+}
+
 function stepNamed(jobName: string, name: string): Step {
   const found = job(jobName).steps.find((step) => step.name === name);
   if (found === undefined) {
@@ -148,11 +156,23 @@ describe('权限、环境、并发', () => {
   test('要算版本号、读撤回记号的 job 取完整历史和 tag', () => {
     const checkouts = ['plan', 'build', 'index'].map((name) => ({
       name,
-      with: job(name).steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with,
+      fetchDepth: checkoutOf(name).with?.['fetch-depth'],
     }));
-    expect(checkouts).toEqual(
-      ['plan', 'build', 'index'].map((name) => ({ name, with: { 'fetch-depth': 0 } })),
+    expect(checkouts).toEqual(['plan', 'build', 'index'].map((name) => ({ name, fetchDepth: 0 })));
+  });
+
+  test('checkout 都不把令牌留在 .git/config 里：后面装依赖时安装脚本读不到（gh 用的是 GH_TOKEN）', () => {
+    const persisted = Object.keys(workflow.jobs).filter(
+      (name) => checkoutOf(name).with?.['persist-credentials'] !== false,
     );
+    expect(persisted).toEqual([]);
+  });
+
+  test('拿机密的 job 不从缓存恢复依赖', () => {
+    const cached = ['build', 'index'].filter((name) =>
+      job(name).steps.some((step) => step.with?.cache !== undefined),
+    );
+    expect(cached).toEqual([]);
   });
 
   test('第三方 action 都钉到提交号', () => {
@@ -185,10 +205,11 @@ describe('机密', () => {
     });
   });
 
-  test('build 先装依赖、再拿证书：依赖包的安装脚本读不到证书', () => {
+  test('build 先装依赖、下好 Electron，再拿证书：这两步的下载和安装脚本读不到证书', () => {
     const names = job('build').steps.map((step) => step.name);
-    expect(names.indexOf('装依赖')).toBeGreaterThanOrEqual(0);
-    expect(names.indexOf('装依赖')).toBeLessThan(names.indexOf('打包并签名'));
+    const order = ['装依赖', '下载 Electron', '打包并签名'].map((name) => names.indexOf(name));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((left, right) => left - right));
   });
 
   test('空壳版跟正式包在同一步签，只冒烟不上传', () => {

@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { afterEach, describe, expect, test } from 'vitest';
-import { indexBytesOf } from './index-release.ts';
+import { jsonFileBytes } from './json-file.ts';
 import { composeIndex, readPublishedApps } from './release-index.ts';
 import { changesSince, decideRelease, planRelease, readReleasePlan } from './release-plan.ts';
 import { APP_ENTRY_FILE, INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
@@ -126,7 +126,7 @@ function plan(repository: string, store: FakeReleaseStore) {
 /** 往假 GitHub 上放一份按现在已发布的 release 算好、签好的总清单。 */
 async function seedCurrentIndex(store: FakeReleaseStore): Promise<void> {
   const apps = (await readPublishedApps(store, await store.list())).map((app) => app.entry);
-  const bytes = indexBytesOf(
+  const bytes = jsonFileBytes(
     composeIndex({
       apps,
       withdrawals: [],

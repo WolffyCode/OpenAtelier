@@ -15,8 +15,7 @@ import {
   writeStepOutputs,
 } from './pipeline-environment.ts';
 import { planRelease } from './release-plan.ts';
-
-const JSON_INDENT = 2;
+import { jsonFileBytes } from './json-file.ts';
 
 await runStep('plan ', async () => {
   const { values } = parseArgs({ options: { out: { type: 'string' } } });
@@ -33,7 +32,7 @@ await runStep('plan ', async () => {
   });
   const out = resolve(values.out);
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify(plan, null, JSON_INDENT)}\n`);
+  writeFileSync(out, jsonFileBytes(plan));
   writeStepOutputs({ decision: plan.decision, 'is-publishing': String(plan.isPublishing) });
   console.log(
     `${plan.version}（${plan.tag}，alpha ${plan.alphaCommit}）：${plan.decision}；` +

@@ -1,6 +1,6 @@
 import { signIndex } from '@openatelier/host-core/release-signing';
 import { afterEach, describe, expect, test } from 'vitest';
-import { indexBytesOf } from './index-release.ts';
+import { jsonFileBytes } from './json-file.ts';
 import {
   composeIndex,
   hasSameContent,
@@ -178,7 +178,7 @@ describe('总清单的序号和线上那一份', () => {
       });
     expect(await read()).toEqual({ ok: false, problem: '还没有发过总清单' });
     for (const sequence of [2, 10]) {
-      const bytes = indexBytesOf({ ...compose([appEntryFixture('0.1.0-beta')]), sequence });
+      const bytes = jsonFileBytes({ ...compose([appEntryFixture('0.1.0-beta')]), sequence });
       store.seed({
         tag: `index-${String(sequence)}`,
         targetCommit: 'b',

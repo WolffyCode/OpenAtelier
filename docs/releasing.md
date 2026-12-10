@@ -77,7 +77,11 @@ pnpm package:app
 - 比已发布的小、一样但提交接不上、一样但附件不齐：失败，不覆盖已经发出去的包。
 - `beta` 上有直接提交的改动、或者合并时夹带了改动：失败。`beta` 只从 `alpha` 合，有问题从 `alpha` 拉 `fix/` 分支修。
 
-**失败了怎么办**：在 Actions 页面重跑这次运行就行。软件已经发出去、总清单没发的，重跑时 plan 会认出来，只补总清单；publish 留下的草稿，重跑时先删掉再发。总清单每次都从已发布的 release 整份重算，并发组顶掉、重跑都不会丢东西。
+**失败了怎么办**：在 Actions 页面对这次运行点「Re-run all jobs」，从 plan 重新算起。软件已经发出去、总清单没发的，plan 会认出来，只补总清单；publish 留下的草稿，重跑时先删掉再发。总清单每次都从已发布的 release 整份重算，并发组顶掉、重跑都不会丢东西。
+
+- **别用「Re-run failed jobs」**：它跳过 plan，只重跑挂了的那个 job。比如 publish 在最后一步网络出错、GitHub 其实已经发布了，单独重跑 publish 会报「已经发布过」，index 就永远跑不到；重跑全部时 plan 会判「只补总清单」。
+- 重跑一次手动触发的运行，沿用当时选的 `dry-run`。
+- **别手动删最新的那份总清单**：开了「不可改 release」以后，删掉的 release 的 tag 名再也不能用，而下一份总清单的序号是按现存的 `index-<n>` 算的，会撞上那个名字。流水线自己清理时只删最旧的，最新的一直在。
 
 **机密**：`OA_MAC_SIGNING_P12`、`OA_MAC_SIGNING_P12_PASSWORD` 只挂在 build 的「打包并签名」那一步，`OA_INDEX_SIGNING_KEY` 只挂在 index 的「签总清单」那一步，都放在 `publish` 环境里，环境只许 `beta` 用。能往 `beta` 推、能改工作流的人就能拿走它们，所以 `beta` 要设分支保护：只有维护者能推、禁止强推和删除。
 
@@ -85,12 +89,14 @@ pnpm package:app
 
 这些是在 GitHub 上的对外操作，由维护者自己做：
 
-1. 建 `publish` 环境、生成钥匙（见下面的「生成（一次）」），`signing.json` 已经提交进 `alpha`。
+1. 建 `publish` 环境，部署分支只许 `beta`；生成钥匙（见下面的「生成（一次）」），`signing.json` 已经提交进 `alpha`。
 2. 设仓库变量 `OA_PUBLISH_ENABLED=false`；设 `beta` 的分支保护；打开「不可改 release」（Settings › Releases）。
 3. 在要发的那个 `alpha` 提交上打起点标签 `major/app@0` 并推送（见上面的「版本号」）。
-4. 把 `alpha` 合进 `beta` 并推送：开关关着，只跑一遍不发布的。看四个 job 都过了，下载产物 `index` 看一眼总清单。
+4. 把 `alpha` 合进 `beta` 并推送：开关关着，只跑一遍不发布的。看四个 job 都过了，下载产物 `index` 看一眼总清单。再设 `OA_REHEARSE_INDEX_FAILURE=true` 手动跑一次 dry-run，看 index 在发布总清单之前失败，然后改回 `false`。
 5. 把 `OA_PUBLISH_ENABLED` 改成 `true`，在 `beta` 上手动跑一次：真发布 `0.0.0-beta`，仓库首页的「Latest」就是这份总清单。
-6. 演练一次「发到一半失败再重跑」：发下一版前设仓库变量 `OA_REHEARSE_INDEX_FAILURE=true`，软件发出去以后 index 会在发布总清单之前失败；把变量改回 `false` 再重跑，plan 应当走「只补总清单」，最后 latest 指向新的总清单。再演练一次「publish 留下草稿」：开了「不可改 release」以后草稿照样能删、能重发。
+6. 在自己的 Mac 上装 `0.0.0-beta`（照总清单 release 正文里的「第一次安装」）。
+7. 发下一版（`0.0.1-beta`）时演练「发到一半失败再重跑」：先设 `OA_REHEARSE_INDEX_FAILURE=true`，软件发出去以后 index 会在发布总清单之前失败；改回 `false`，对这次运行点「Re-run all jobs」，plan 应当判「只补总清单」，最后 latest 指向新的总清单。装着的 `0.0.0-beta` 应当能自己更新到 `0.0.1-beta`。
+8. 再演练一次「publish 留下草稿」：在 publish 传 zip 的时候取消这次运行（或者先在 release 页面手动建一份同名的草稿 `app-v<版本>`），然后「Re-run all jobs」，确认开了「不可改 release」以后草稿照样能删、能重发。
 
 ## 钥匙
 

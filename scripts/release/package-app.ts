@@ -38,6 +38,7 @@ import {
 } from '@openatelier/web/desktop-bridge';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
 import { appRequirementOf } from '@openatelier/host-core/app-update-install';
+import { jsonFileBytes } from './json-file.ts';
 import { writePackageResult } from './package-result.ts';
 import { signApp, type SigningIdentity } from './sign-app.ts';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
@@ -56,7 +57,6 @@ const QUIT_TIMEOUT_MS = 30_000;
 const LEFTOVER_TIMEOUT_MS = 10_000;
 const MEBIBYTE = 1_048_576;
 const FAILED = 1;
-const JSON_INDENT = 2;
 /** host 日志里插件起不来的那一行（host-core 的插件服务写的）。 */
 const PLUGIN_FAILURE_MARKER = '次失败';
 // 文稿、桌面、下载这几个文件夹第一次读时系统会问，问的时候显示这几句
@@ -107,10 +107,7 @@ function writeAppPackage(appDirectory: string, info: AppBuildInfo): void {
     type: 'module',
     main: MAIN_BUNDLE_FILE,
   };
-  writeFileSync(
-    join(appDirectory, 'package.json'),
-    `${JSON.stringify(appPackage, null, JSON_INDENT)}\n`,
-  );
+  writeFileSync(join(appDirectory, 'package.json'), jsonFileBytes(appPackage));
 }
 
 function electronVersion(): string {
@@ -164,7 +161,7 @@ function runElectronBuilder(staging: string, info: AppBuildInfo): string {
     },
   };
   const configFile = join(staging, 'electron-builder.json');
-  writeFileSync(configFile, JSON.stringify(config, null, JSON_INDENT));
+  writeFileSync(configFile, jsonFileBytes(config));
   run('pnpm', [
     '--filter',
     '@openatelier/desktop',
@@ -483,7 +480,6 @@ async function packageApp(options: Options): Promise<void> {
   if (options.result !== undefined) {
     writePackageResult(options.result, {
       version: info.version,
-      channel: info.channel,
       commit: info.commit,
       platform: PLATFORM,
       minimumOS: MINIMUM_SYSTEM_VERSION,

@@ -2,13 +2,13 @@
  * `pnpm release:publish-index --plan <plan.json> --dir <目录>`：发布流水线 index 的最后一步（需求 0184）。把签好的
  * 总清单发成正式的 latest release，发完自检、清理旧的。只在发布开关开着时跑；不拿清单私钥。
  */
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ghReleaseStore } from './github-releases.ts';
 import { GITHUB_WEB_BASE, publishIndex } from './index-release.ts';
 import { releaseRepository, REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
 import { readReleasePlan } from './release-plan.ts';
+import { git } from './repository-git.ts';
 
 await runStep('发布总清单', async () => {
   const { values } = parseArgs({
@@ -20,9 +20,7 @@ await runStep('发布总清单', async () => {
   if (!readReleasePlan(resolve(values.plan)).isPublishing) {
     throw new Error('发布开关关着：不该发布总清单');
   }
-  const betaHead = execFileSync('git', ['-C', REPOSITORY_ROOT, 'rev-parse', 'HEAD'], {
-    encoding: 'utf8',
-  }).trim();
+  const betaHead = git(REPOSITORY_ROOT, ['rev-parse', 'HEAD']).trim();
   await publishIndex({
     store: ghReleaseStore(releaseRepository()),
     directory: resolve(values.dir),

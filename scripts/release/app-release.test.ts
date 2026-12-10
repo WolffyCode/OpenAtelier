@@ -44,7 +44,6 @@ function packaged(overrides: Partial<Omit<PackageResult, 'format'>> = {}): strin
   const resultFile = join(directory, 'result.json');
   writePackageResult(resultFile, {
     version: '0.3.1-beta',
-    channel: 'beta',
     commit: '1a2b3c4d',
     platform: 'darwin-arm64',
     minimumOS: '13.0',

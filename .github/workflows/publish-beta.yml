@@ -32,6 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -63,14 +64,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: pnpm
-      # 在拿证书的那一步之前装完：依赖包的安装脚本读不到证书
+      # 在拿证书的那一步之前装完：依赖包的安装脚本读不到证书。这个 job 拿机密，不从缓存恢复依赖，
+      # 少一个从别的分支带东西进来的口子
       - name: 装依赖
         run: pnpm install --frozen-lockfile
+      # electron 包的安装脚本没放行，二进制要第一次 require 时才下；在拿证书之前先下好，下载脚本读不到证书
+      - name: 下载 Electron
+        run: pnpm --filter @openatelier/desktop exec node -e "require('electron')"
       # 签名在打包脚本里面，证书只能挂在整条命令上；冒烟起应用时用干净的环境，应用读不到证书。
       # 空壳版也是 beta 的身份，没证书会失败，所以在同一步签，只冒烟、不发布。
       - name: 打包并签名
@@ -104,6 +109,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -146,11 +153,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: pnpm
+      # 这个 job 拿机密，不从缓存恢复依赖
       - name: 装依赖
         run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -14,7 +14,6 @@ export interface PackageResult {
   readonly format: typeof PACKAGE_RESULT_FORMAT;
   /** 完整版本号，比如 `0.3.1-beta`。 */
   readonly version: string;
-  readonly channel: string;
   readonly commit: string;
   /** 软件条目 `files` 里的键，比如 `darwin-arm64`。 */
   readonly platform: string;
@@ -46,11 +45,9 @@ export function readPackageResult(file: string): PackageResult {
   const zipPath: unknown = Reflect.get(Object(zip), 'path');
   const appPart = appPartSchema.safeParse(record);
   const zipFile = releaseFileSchema.safeParse(zip);
-  const channel = field('channel');
   const platform = field('platform');
   const isWellFormed =
     field('format') === PACKAGE_RESULT_FORMAT &&
-    typeof channel === 'string' &&
     typeof platform === 'string' &&
     typeof zipPath === 'string' &&
     appPart.success &&
@@ -60,7 +57,6 @@ export function readPackageResult(file: string): PackageResult {
   }
   return {
     format: PACKAGE_RESULT_FORMAT,
-    channel,
     platform,
     ...appPart.data,
     zip: { ...zipFile.data, path: zipPath },

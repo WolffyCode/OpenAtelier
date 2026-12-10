@@ -2,7 +2,6 @@
  * plan（需求 0184，设计第 5.2 节）：beta 上是不是只有从 alpha 合进来的东西、这次要不要发、发哪一版、变更记录列哪几条、
  * 线上的总清单是不是最新的。结果写成 `plan.json` 交给后面的 job。
  */
-import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { type AppChange, appEntrySchema } from '@openatelier/protocol';
 import { compareVersions, fullVersionOf } from '@openatelier/sdk';
@@ -17,7 +16,8 @@ import {
   readWithdrawals,
   type Withdrawal,
 } from './release-index.ts';
-import { APP_ENTRY_FILE, appTagOf } from './release-tags.ts';
+import { APP_ENTRY_FILE, appTagOf, PUBLISHED_CHANNEL } from './release-tags.ts';
+import { git, gitSucceeds } from './repository-git.ts';
 import {
   APP_RELEASE_UNIT,
   type ComputedVersion,
@@ -27,7 +27,6 @@ import {
 
 /** 一份软件条目最多列几条变更；软件在确认卡里只显示「你现在用的」到「要装的」之间那几条。 */
 const CHANGES_LIMIT = 50;
-const PUBLISHED_CHANNEL = 'beta';
 
 /**
  * - `publish`：没发过这一版，构建、发布、重算总清单；
@@ -145,26 +144,18 @@ export function readReleasePlan(file: string): ReleasePlan {
   return { decision, isPublishing, alphaCommit, ...draft.data };
 }
 
-function git(repository: string, args: readonly string[]): string {
-  return execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim();
-}
-
-function gitSucceeds(repository: string, args: readonly string[]): boolean {
-  return spawnSync('git', ['-C', repository, ...args], { stdio: 'ignore' }).status === 0;
-}
-
 /**
  * beta 上不许有 alpha 以外的东西：beta 直接提交的改动没有版本号、也不在变更记录里。合进来的那个 alpha 提交之外的
  * 非合并提交、或者 beta 的树跟它不一样，都挡掉。
  * @throws 当前不在 beta 上、或者 beta 上有自己的改动时
  */
 function assertBetaHoldsOnlyAlpha(repository: string): string {
-  const branch = git(repository, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = git(repository, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
   if (branch !== PUBLISHED_CHANNEL) {
     throw new Error(`plan 只在 ${PUBLISHED_CHANNEL} 上跑，现在在 ${branch}`);
   }
   const alphaCommit = versionCommitOf(repository);
-  const ownCommits = git(repository, ['rev-list', '--no-merges', 'HEAD', `^${alphaCommit}`]);
+  const ownCommits = git(repository, ['rev-list', '--no-merges', 'HEAD', `^${alphaCommit}`]).trim();
   if (ownCommits !== '') {
     throw new Error(`${PUBLISHED_CHANNEL} 上有 alpha 以外的提交，先删掉：\n${ownCommits}`);
   }
