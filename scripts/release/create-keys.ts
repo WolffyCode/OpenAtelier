@@ -15,6 +15,6 @@ if (target === undefined) {
 }
 const directory = resolve(target);
 const config = createSigningKeys(directory);
-console.log(`钥匙已生成在 ${directory}（current/、backup/ 各一套）。`);
+console.log(`钥匙已生成在 ${directory}（certificates/、index-keys/ 下现用、备用各一把）。`);
 console.log('下面是要进仓库的公开部分，存成 scripts/release/signing.json：\n');
 console.log(formatSigningConfig(config));

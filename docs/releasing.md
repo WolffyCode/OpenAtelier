@@ -37,9 +37,11 @@ Mac 版不用苹果开发者证书，用我们自己的一张固定的自签名�
    pnpm release:create-keys ~/OpenAtelier-keys
    ```
 
-   - 生成现用、备用两张自签名代码签名证书（RSA 3072，20 年）和两把 Ed25519，分别放在映像里的 `current/`、`backup/`：`signing.p12`、`p12-password.txt`（随机口令）、`index-ed25519-private.pem`。
+   - 生成现用、备用两张自签名代码签名证书（RSA 3072，20 年）和两把 Ed25519，按种类放在映像里：`certificates/current/`、`certificates/backup/` 各放 `signing.p12` 和 `p12-password.txt`（随机口令），`index-keys/current/`、`index-keys/backup/` 各放 `index-ed25519-private.pem`。按种类分开放，是因为换钥匙时一次只换一种（见[换钥匙](#换钥匙)）。
+   - openssl 生成证书时要先写一个没加密的私钥文件，这个临时文件也在映像里，用完就删，不落到系统盘上。
    - 目录在 Git 仓库里、或者不是空的，脚本直接拒绝，不会覆盖已有的钥匙。
    - 最后打印要进仓库的公开部分，映像里也存了一份 `signing.json`。
+   - 中途出错（比如 openssl 报错）时映像里会留下一半，再跑会因为目录不是空的被拒绝：卸下这个映像（`hdiutil detach ~/OpenAtelier-keys`），把 `~/OpenAtelier-keys.dmg` 移进废纸篓，从第 1 步重新建一个。
 
 3. 把打印出来的内容原样存成仓库的 `scripts/release/signing.json`，照常提交合进 `alpha`。
 4. 照下一节把现用的两把放进 GitHub，再照[备份](#备份三份)拷三份。全做完再卸下映像：`hdiutil detach ~/OpenAtelier-keys`。
@@ -50,9 +52,9 @@ Mac 版不用苹果开发者证书，用我们自己的一张固定的自签名�
 
 ```sh
 cd ~/OpenAtelier-keys
-base64 -i current/signing.p12 | gh secret set OA_MAC_SIGNING_P12 --env publish --repo WolffyCode/OpenAtelier
-gh secret set OA_MAC_SIGNING_P12_PASSWORD --env publish --repo WolffyCode/OpenAtelier < current/p12-password.txt
-gh secret set OA_INDEX_SIGNING_KEY --env publish --repo WolffyCode/OpenAtelier < current/index-ed25519-private.pem
+base64 -i certificates/current/signing.p12 | gh secret set OA_MAC_SIGNING_P12 --env publish --repo WolffyCode/OpenAtelier
+gh secret set OA_MAC_SIGNING_P12_PASSWORD --env publish --repo WolffyCode/OpenAtelier < certificates/current/p12-password.txt
+gh secret set OA_INDEX_SIGNING_KEY --env publish --repo WolffyCode/OpenAtelier < index-keys/current/index-ed25519-private.pem
 ```
 
 `publish` 环境要先建好，并且只允许 `beta` 分支用：仓库的 Settings › Environments › New environment，名字填 `publish`；在 Deployment branches and tags 里选 Selected branches and tags，只加 `beta`。
@@ -78,25 +80,71 @@ pnpm release:check-keys ~/OpenAtelier-keys
 hdiutil detach ~/OpenAtelier-keys
 ```
 
-它逐把核对：p12 能用口令打开、证书指纹跟 `signing.json` 一样、私钥跟证书配对、证书用途是代码签名、证书离过期还有两年以上；Ed25519 公钥和钥匙编号跟 `signing.json` 一样、用私钥签的能用 `signing.json` 里的公钥核过。全部通过说明这份备份能用，而且跟软件里认的对得上；有一项不过就以 1 退出，先别动 GitHub 里的机密，照下一节处理。三份备份都要轮着演练到。
+它逐把核对：p12 能用口令打开、里面证书和私钥都在，证书指纹跟 `signing.json` 一样、私钥跟证书配对、证书用途是代码签名、证书离过期还有两年以上；Ed25519 私钥能读，公钥和钥匙编号跟 `signing.json` 一样、用私钥签的能用 `signing.json` 里的公钥核过。缺了哪个文件、文件坏了，都记成没过的一项，其余照核。全部通过说明这份备份能用，而且跟软件里认的对得上；有一项不过就以 1 退出，先别动 GitHub 里的机密，照下一节处理。三份备份都要轮着演练到。
 
 ## 换钥匙
 
-前提：软件一直认「现用 + 备用」两把，备用的私钥只离线保管。换钥匙都是「让备用的接班，再补一把新的备用」。
+前提：软件一直认「现用 + 备用」两把，备用的私钥只离线保管。换钥匙都是「让备用的接班，再补一把新的备用」，一次只换一种：清单私钥（Ed25519，`index-keys`）或代码签名证书（`certificates`）。换出来的钥匙放进一个新的加密映像，旧映像整份不再用（里面有出事的那把）。
 
-**清单私钥（Ed25519）丢了或泄露了：**
+下面以**清单私钥**丢了或泄露了为例；**换证书**时把命令里的 `index-keys` 换成 `certificates`，第 5 步用证书那两条。
 
-1. 把 GitHub 里的 `OA_INDEX_SIGNING_KEY` 换成**备用**私钥（上面的命令，文件换成 `backup/index-ed25519-private.pem`）。从这一刻起新发的总清单带备用钥匙的编号，已装的软件照样认。
-2. 新建一个空的加密映像，在里面生成一套新钥匙，只取它的**备用** Ed25519。改 `signing.json` 的 `indexKeys`：原来的备用改成 `current`，新生成的当 `backup`，**旧的现用删掉**（泄露了的钥匙不能留着认）。
-3. 合进 `alpha`、带到 `beta`，发一版软件。从这一版起只认新的两把。
-4. 三份备份都换成新的，演练一次。
+1. 挂上旧映像，核一遍：
 
-**代码签名证书丢了或泄露了：**
+   ```sh
+   mkdir -p ~/OpenAtelier-keys
+   hdiutil attach -mountpoint ~/OpenAtelier-keys ~/OpenAtelier-keys.dmg
+   pnpm release:check-keys ~/OpenAtelier-keys
+   ```
 
-1. 把 GitHub 里的 `OA_MAC_SIGNING_P12` 和口令换成**备用**证书的。新包用备用证书签，旧版的更新器和系统记的授权都认它。
-2. 同上生成一张新的备用证书，改 `signing.json` 的 `certificates`：原备用改成 `current`，新的当 `backup`，删掉旧现用。下一版应用认的身份就是「原备用或新备用」。
-3. 合进 `alpha`、带到 `beta`，发一版。
-4. 备份同上。
+   要换的那把现用没过不要紧（丢了、坏了正是要换的原因）；同一种的备用、另一种的两把必须全过，不然先找一份能过的备份。
+
+2. 建一个新的空加密映像并挂上：
+
+   ```sh
+   hdiutil create -size 50m -fs APFS -encryption AES-256 -volname "OpenAtelier 钥匙" ~/OpenAtelier-keys-new.dmg
+   mkdir -p ~/OpenAtelier-keys-new
+   hdiutil attach -mountpoint ~/OpenAtelier-keys-new ~/OpenAtelier-keys-new.dmg
+   ```
+
+3. 换：
+
+   ```sh
+   pnpm release:rotate-keys index-keys ~/OpenAtelier-keys ~/OpenAtelier-keys-new
+   ```
+
+   旧映像的 `index-keys/backup/` 拷成新映像的 `index-keys/current/`，新生成一把放进 `index-keys/backup/`，`certificates/` 原样拷过去。屏幕上打印新的公开部分：原来的备用成了 `current`，新生成的是 `backup`，出事的那把不在里面了。
+
+4. 把打印出来的内容原样存成仓库的 `scripts/release/signing.json`，再核一遍新映像，全部通过才往下：
+
+   ```sh
+   pnpm release:check-keys ~/OpenAtelier-keys-new
+   ```
+
+5. 把 GitHub 里的现用换成新映像的现用（就是原来的备用）。从这一刻起新发的东西用它签，已装的软件本来就认它。
+
+   换清单私钥：
+
+   ```sh
+   gh secret set OA_INDEX_SIGNING_KEY --env publish --repo WolffyCode/OpenAtelier < ~/OpenAtelier-keys-new/index-keys/current/index-ed25519-private.pem
+   ```
+
+   换证书：
+
+   ```sh
+   base64 -i ~/OpenAtelier-keys-new/certificates/current/signing.p12 | gh secret set OA_MAC_SIGNING_P12 --env publish --repo WolffyCode/OpenAtelier
+   gh secret set OA_MAC_SIGNING_P12_PASSWORD --env publish --repo WolffyCode/OpenAtelier < ~/OpenAtelier-keys-new/certificates/current/p12-password.txt
+   ```
+
+6. 照常提交 `signing.json`、合进 `alpha`、带到 `beta`，发一版软件。从这一版起软件只认新的两把（换证书时，应用认的身份变成「原备用或新备用」）。
+
+7. 卸下两个映像，用新映像替换三份备份，再照[演练](#每半年演练一次)核一次：
+
+   ```sh
+   hdiutil detach ~/OpenAtelier-keys
+   hdiutil detach ~/OpenAtelier-keys-new
+   ```
+
+   本机：把旧的 `~/OpenAtelier-keys.dmg` 移进废纸篓并清空，把 `~/OpenAtelier-keys-new.dmg` 改名成 `~/OpenAtelier-keys.dmg`。另一台 Mac 和 U 盘：拷新的过去，旧的同样移进废纸篓并清空。
 
 **要提前知道的：**
 

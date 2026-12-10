@@ -55,7 +55,8 @@
     "check:plugins": "node scripts/check-plugins.ts",
     "new:plugin": "node scripts/new-plugin.ts",
     "release:create-keys": "node scripts/release/create-keys.ts",
-    "release:check-keys": "node scripts/release/check-keys.ts"
+    "release:check-keys": "node scripts/release/check-keys.ts",
+    "release:rotate-keys": "node scripts/release/rotate-keys.ts"
   },
   "devDependencies": {
     "@openatelier/host": "workspace:*",

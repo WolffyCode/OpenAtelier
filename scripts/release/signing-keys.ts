@@ -12,6 +12,7 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  type KeyObject,
   randomBytes,
   sign,
   verify,
@@ -19,6 +20,7 @@ import {
 } from 'node:crypto';
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -27,13 +29,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const OPENSSL = '/usr/bin/openssl';
 const SIGNING_CONFIG_FORMAT = 1;
 const KEY_ROLES = ['current', 'backup'] as const;
-type KeyRole = (typeof KEY_ROLES)[number];
+export type KeyRole = (typeof KEY_ROLES)[number];
 
 const CERTIFICATE_NAMES: Readonly<Record<KeyRole, string>> = {
   current: 'OpenAtelier Signing',
@@ -63,6 +64,22 @@ export const KEY_FILES = {
   p12Password: 'p12-password.txt',
   indexPrivateKey: 'index-ed25519-private.pem',
 } as const;
+
+/**
+ * 映像里按种类分目录：`certificates/<current|backup>/` 放 p12 和口令，`index-keys/<current|backup>/` 放 Ed25519 私钥。
+ * 换钥匙是一种一种换的（只换清单钥匙时证书原样不动），分开放才能整目录搬（docs/releasing.md 的「换钥匙」）。
+ */
+const KEY_KINDS = ['certificates', 'index-keys'] as const;
+export type KeyKind = (typeof KEY_KINDS)[number];
+
+export function isKeyKind(value: string): value is KeyKind {
+  return KEY_KINDS.some((kind) => kind === value);
+}
+
+export function keyDirectory(directory: string, kind: KeyKind, role: KeyRole): string {
+  return join(directory, kind, role);
+}
+
 export const SIGNING_CONFIG_FILE = 'signing.json';
 
 interface CertificateEntry {
@@ -96,11 +113,8 @@ export function indexKeyIdOf(publicKeyBase64: string): string {
   return `ed25519:${digest.slice(0, KEY_ID_HEX_LENGTH)}`;
 }
 
-function rawPublicKeyBase64(privateKeyPem: string): string {
-  const spki = createPublicKey(createPrivateKey(privateKeyPem)).export({
-    type: 'spki',
-    format: 'der',
-  });
+function rawPublicKeyBase64(privateKey: KeyObject): string {
+  const spki = createPublicKey(privateKey).export({ type: 'spki', format: 'der' });
   return spki.subarray(-ED25519_RAW_KEY_BYTES).toString('base64');
 }
 
@@ -154,8 +168,9 @@ function certificateConfig(role: KeyRole): string {
   ].join('\n');
 }
 
-function createCertificate(role: KeyRole, roleDirectory: string): string {
-  const workDirectory = mkdtempSync(join(tmpdir(), 'openatelier-keys-'));
+function createCertificate(role: KeyRole, roleDirectory: string): void {
+  // openssl 先把没加密的私钥写成文件再打进 p12。临时目录建在加密映像里：放系统盘上，删掉后还可能被恢复出来
+  const workDirectory = mkdtempSync(join(roleDirectory, '.work-'));
   try {
     const configPath = join(workDirectory, 'certificate.cnf');
     const keyPath = join(workDirectory, 'key.pem');
@@ -203,42 +218,95 @@ function createCertificate(role: KeyRole, roleDirectory: string): string {
       { stdio: 'pipe' },
     );
     chmodSync(join(roleDirectory, KEY_FILES.p12), PRIVATE_FILE_MODE);
-    return sha1Of(readFileSync(certificatePath, 'utf8'));
   } finally {
-    // 临时目录里有未加密的私钥，用完立刻抹掉，不进废纸篓
+    // 加密映像里的临时目录，用完立刻抹掉，不进废纸篓
     rmSync(workDirectory, { recursive: true, force: true });
   }
 }
 
-function sha1Of(certificatePem: string): string {
-  return new X509Certificate(certificatePem).fingerprint.replaceAll(':', '');
+function sha1Of(certificate: X509Certificate): string {
+  return certificate.fingerprint.replaceAll(':', '');
 }
 
-function createIndexKey(role: KeyRole, roleDirectory: string): IndexKeyEntry {
+function createIndexKey(roleDirectory: string): void {
   const { privateKey } = generateKeyPairSync('ed25519');
   const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   writePrivateFile(join(roleDirectory, KEY_FILES.indexPrivateKey), privateKeyPem);
-  const publicKey = rawPublicKeyBase64(privateKeyPem);
+}
+
+/** 在一个新建的目录里生成一把钥匙。 */
+function createKey(directory: string, kind: KeyKind, role: KeyRole): void {
+  const roleDirectory = keyDirectory(directory, kind, role);
+  mkdirSync(roleDirectory, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+  if (kind === 'certificates') {
+    createCertificate(role, roleDirectory);
+    return;
+  }
+  createIndexKey(roleDirectory);
+}
+
+function certificateEntryOf(directory: string, role: KeyRole): CertificateEntry {
+  const reading = openP12(keyDirectory(directory, 'certificates', role));
+  if ('problem' in reading) {
+    throw new Error(reading.problem);
+  }
+  return { role, sha1: sha1Of(reading.certificate) };
+}
+
+function indexKeyEntryOf(directory: string, role: KeyRole): IndexKeyEntry {
+  const reading = openIndexKey(keyDirectory(directory, 'index-keys', role));
+  if ('problem' in reading) {
+    throw new Error(reading.problem);
+  }
+  const publicKey = rawPublicKeyBase64(reading.privateKey);
   return { role, keyId: indexKeyIdOf(publicKey), publicKey };
+}
+
+/** 从映像里的私钥推出要进仓库的公开部分，同时在映像里存一份 `signing.json`。 */
+function writeSigningConfig(directory: string): SigningConfig {
+  const config: SigningConfig = {
+    format: SIGNING_CONFIG_FORMAT,
+    certificates: KEY_ROLES.map((role) => certificateEntryOf(directory, role)),
+    indexKeys: KEY_ROLES.map((role) => indexKeyEntryOf(directory, role)),
+  };
+  writeFileSync(join(directory, SIGNING_CONFIG_FILE), formatSigningConfig(config));
+  return config;
 }
 
 /**
  * 在加密映像的挂载点里生成现用、备用两套钥匙，返回要进仓库的公开部分（同时写一份 `signing.json` 在映像里）。
- * 目录结构：`<目录>/current/`、`<目录>/backup/` 各放 p12、p12 口令、Ed25519 私钥。
+ * @throws 目录不能用（见 assertSafeOutputDirectory）、openssl 失败时
  */
 export function createSigningKeys(directory: string): SigningConfig {
   assertSafeOutputDirectory(directory);
-  const certificates: CertificateEntry[] = [];
-  const indexKeys: IndexKeyEntry[] = [];
-  for (const role of KEY_ROLES) {
-    const roleDirectory = join(directory, role);
-    mkdirSync(roleDirectory, { mode: PRIVATE_DIRECTORY_MODE });
-    certificates.push({ role, sha1: createCertificate(role, roleDirectory) });
-    indexKeys.push(createIndexKey(role, roleDirectory));
+  for (const kind of KEY_KINDS) {
+    for (const role of KEY_ROLES) {
+      createKey(directory, kind, role);
+    }
   }
-  const config: SigningConfig = { format: SIGNING_CONFIG_FORMAT, certificates, indexKeys };
-  writeFileSync(join(directory, SIGNING_CONFIG_FILE), formatSigningConfig(config));
-  return config;
+  return writeSigningConfig(directory);
+}
+
+/**
+ * 换一种钥匙：旧映像里这一种的备用接班当现用，再生成一把新的备用；另一种原样拷过来。全写进一个新的空映像
+ * （旧映像里有出事的那把，换完整份不再用），返回新的公开部分。
+ * @throws 新映像的目录不能用、旧映像里缺目录、openssl 失败时
+ */
+export function rotateSigningKeys(input: {
+  readonly kind: KeyKind;
+  readonly from: string;
+  readonly to: string;
+}): SigningConfig {
+  assertSafeOutputDirectory(input.to);
+  const keptKind = KEY_KINDS.find((kind) => kind !== input.kind) ?? input.kind;
+  cpSync(join(input.from, keptKind), join(input.to, keptKind), { recursive: true });
+  cpSync(
+    keyDirectory(input.from, input.kind, 'backup'),
+    keyDirectory(input.to, input.kind, 'current'),
+    { recursive: true },
+  );
+  createKey(input.to, input.kind, 'backup');
+  return writeSigningConfig(input.to);
 }
 
 export function formatSigningConfig(config: SigningConfig): string {
@@ -323,16 +391,74 @@ function readP12(roleDirectory: string): string {
   ).toString();
 }
 
-function pemBlock(pem: string, label: string): string {
+function pemBlock(pem: string, label: string): string | undefined {
   const begin = `-----BEGIN ${label}-----`;
   const end = `-----END ${label}-----`;
   const start = pem.indexOf(begin);
   const stop = pem.indexOf(end);
   if (start < 0 || stop < 0) {
-    throw new Error(`p12 里没有 ${label}`);
+    return undefined;
   }
   return pem.slice(start, stop + end.length);
 }
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function missingFileOf(roleDirectory: string, files: readonly string[]): string | undefined {
+  const missing = files.find((file) => !existsSync(join(roleDirectory, file)));
+  return missing === undefined ? undefined : `映像里没有 ${join(roleDirectory, missing)}`;
+}
+
+type Reading<T> = T | { readonly problem: string };
+
+/** 用口令打开 p12，取出证书和私钥。打不开、缺文件、缺哪一块都给一句原因。 */
+function openP12(
+  roleDirectory: string,
+): Reading<{ readonly certificate: X509Certificate; readonly privateKey: KeyObject }> {
+  const missing = missingFileOf(roleDirectory, [KEY_FILES.p12, KEY_FILES.p12Password]);
+  if (missing !== undefined) {
+    return { problem: missing };
+  }
+  let pem: string;
+  try {
+    pem = readP12(roleDirectory);
+  } catch (error) {
+    return { problem: messageOf(error) };
+  }
+  const certificatePem = pemBlock(pem, 'CERTIFICATE');
+  const privateKeyPem = pemBlock(pem, 'PRIVATE KEY');
+  if (certificatePem === undefined || privateKeyPem === undefined) {
+    return { problem: 'p12 里要有证书和私钥各一份' };
+  }
+  try {
+    return {
+      certificate: new X509Certificate(certificatePem),
+      privateKey: createPrivateKey(privateKeyPem),
+    };
+  } catch (error) {
+    return { problem: messageOf(error) };
+  }
+}
+
+function openIndexKey(roleDirectory: string): Reading<{ readonly privateKey: KeyObject }> {
+  const missing = missingFileOf(roleDirectory, [KEY_FILES.indexPrivateKey]);
+  if (missing !== undefined) {
+    return { problem: missing };
+  }
+  try {
+    const privateKey = createPrivateKey(
+      readFileSync(join(roleDirectory, KEY_FILES.indexPrivateKey), 'utf8'),
+    );
+    return { privateKey };
+  } catch (error) {
+    return { problem: messageOf(error) };
+  }
+}
+
+const OPEN_P12_ITEM = 'p12 能用口令打开，证书和私钥都在';
+const OPEN_INDEX_KEY_ITEM = 'Ed25519 私钥能读';
 
 function checkCertificate(
   roleDirectory: string,
@@ -340,21 +466,17 @@ function checkCertificate(
   now: Date,
 ): KeyCheck[] {
   const { role } = expected;
-  let pem: string;
-  try {
-    pem = readP12(roleDirectory);
-  } catch (error) {
-    return [{ role, item: 'p12 能用口令打开', isPassed: false, detail: String(error) }];
+  const reading = openP12(roleDirectory);
+  if ('problem' in reading) {
+    return [{ role, item: OPEN_P12_ITEM, isPassed: false, detail: reading.problem }];
   }
-  const certificate = new X509Certificate(pemBlock(pem, 'CERTIFICATE'));
+  const { certificate, privateKey } = reading;
   const certificatePublicKey = certificate.publicKey.export({ type: 'spki', format: 'der' });
-  const privateKeyPublicKey = createPublicKey(
-    createPrivateKey(pemBlock(pem, 'PRIVATE KEY')),
-  ).export({ type: 'spki', format: 'der' });
-  const sha1 = sha1Of(certificate.toString());
+  const privateKeyPublicKey = createPublicKey(privateKey).export({ type: 'spki', format: 'der' });
+  const sha1 = sha1Of(certificate);
   const daysLeft = Math.floor((new Date(certificate.validTo).getTime() - now.getTime()) / DAY_MS);
   return [
-    { role, item: 'p12 能用口令打开', isPassed: true, detail: '' },
+    { role, item: OPEN_P12_ITEM, isPassed: true, detail: '' },
     {
       role,
       item: '证书指纹跟 signing.json 一样',
@@ -384,16 +506,20 @@ function checkCertificate(
 
 function checkIndexKey(roleDirectory: string, expected: IndexKeyEntry): KeyCheck[] {
   const { role } = expected;
-  const privateKeyPem = readFileSync(join(roleDirectory, KEY_FILES.indexPrivateKey), 'utf8');
-  const publicKey = rawPublicKeyBase64(privateKeyPem);
+  const reading = openIndexKey(roleDirectory);
+  if ('problem' in reading) {
+    return [{ role, item: OPEN_INDEX_KEY_ITEM, isPassed: false, detail: reading.problem }];
+  }
+  const publicKey = rawPublicKeyBase64(reading.privateKey);
   const sample = randomBytes(SIGNATURE_SAMPLE_BYTES);
-  const signature = sign(null, sample, createPrivateKey(privateKeyPem));
+  const signature = sign(null, sample, reading.privateKey);
   const expectedPublicKey = createPublicKey({
     key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(expected.publicKey, 'base64')]),
     format: 'der',
     type: 'spki',
   });
   return [
+    { role, item: OPEN_INDEX_KEY_ITEM, isPassed: true, detail: '' },
     {
       role,
       item: 'Ed25519 公钥跟 signing.json 一样',
@@ -419,14 +545,15 @@ function checkIndexKey(roleDirectory: string, expected: IndexKeyEntry): KeyCheck
 export function checkSigningKeys(directory: string, config: SigningConfig, now: Date): KeyCheck[] {
   const checks: KeyCheck[] = [];
   for (const role of KEY_ROLES) {
-    const roleDirectory = join(directory, role);
     const certificate = config.certificates.find((entry) => entry.role === role);
     const indexKey = config.indexKeys.find((entry) => entry.role === role);
     if (certificate === undefined || indexKey === undefined) {
       throw new Error(`signing.json 里少了 ${role}`);
     }
-    checks.push(...checkCertificate(roleDirectory, certificate, now));
-    checks.push(...checkIndexKey(roleDirectory, indexKey));
+    checks.push(
+      ...checkCertificate(keyDirectory(directory, 'certificates', role), certificate, now),
+    );
+    checks.push(...checkIndexKey(keyDirectory(directory, 'index-keys', role), indexKey));
   }
   return checks;
 }
