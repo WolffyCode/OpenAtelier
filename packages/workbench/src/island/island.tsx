@@ -1,3 +1,4 @@
+import type { AppUpdateSignal } from '@openatelier/client-core';
 import { Icon, joinClassNames, useText } from '@openatelier/ui';
 import {
   useCallback,
@@ -29,6 +30,8 @@ import { useHasWindowControls } from '../window-chrome/window-controls.ts';
 import { IslandBackButton, IslandCanvasButton, IslandGearButton } from './island-buttons.tsx';
 import { IslandPanelView, useIslandPanels, type IslandPanels } from './island-panels.tsx';
 import { saveIslandPlacement } from './island-prefs.ts';
+import { IslandUpdateButton } from './island-update-button.tsx';
+import { useIslandUpdate, type IslandUpdate } from './use-island-update.ts';
 import styles from './island.module.css';
 
 const TOOLBAR_ROLE = 'toolbar';
@@ -61,6 +64,7 @@ interface IslandRefs {
   readonly dot: RefObject<HTMLButtonElement | null>;
   readonly gear: RefObject<HTMLButtonElement | null>;
   readonly canvasButton: RefObject<HTMLButtonElement | null>;
+  readonly updateButton: RefObject<HTMLButtonElement | null>;
 }
 
 function partsOf(refs: IslandRefs): IslandParts | null {
@@ -403,7 +407,8 @@ function useIslandRefs(): IslandRefs {
   const dot = useRef<HTMLButtonElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
   const canvasButton = useRef<HTMLButtonElement>(null);
-  return useMemo(() => ({ layer, bar, ghost, dot, gear, canvasButton }), []);
+  const updateButton = useRef<HTMLButtonElement>(null);
+  return useMemo(() => ({ layer, bar, ghost, dot, gear, canvasButton, updateButton }), []);
 }
 
 /**
@@ -428,6 +433,11 @@ export function Island(props: {
   const drop = useDropIsland(animateNext);
   useIslandDragging(refs, { drop, settle, closePanels: panels.closeNow, cornerOf });
   useClosePanelsWhenHidden(panels.closeNow, isCollapsed || isSettingsOpen);
+  const update = useIslandUpdate({
+    barRef: refs.bar,
+    isHidden: isCollapsed || isSettingsOpen,
+    openPanel: panels.openUpdate,
+  });
   const orientation = isVerticalEdge(placement.edge) ? VERTICAL : HORIZONTAL;
   return (
     <div
@@ -452,24 +462,28 @@ export function Island(props: {
           refs={refs}
           panels={panels}
           slotRef={props.slotRef}
+          update={update}
           onGripDoubleClick={() => drop(DEFAULT_ISLAND_PLACEMENT)}
         />
       </div>
-      <IslandDot dotRef={refs.dot} isCollapsed={isCollapsed} />
+      <IslandDot dotRef={refs.dot} isCollapsed={isCollapsed} signal={update.view.signal} />
       <IslandPanelView
         panels={panels}
         barRef={refs.bar}
         canvasButtonRef={refs.canvasButton}
+        updateButtonRef={refs.updateButton}
+        update={update}
         edge={placement.edge}
       />
     </div>
   );
 }
 
-/** ⌘\ 收起时浮岛缩成的圆点：点它展开回来。 */
+/** ⌘\ 收起时浮岛缩成的圆点：点它展开回来。更新按钮该出的时候右上角也带个小圆点（设计第 9.1 节）。 */
 function IslandDot(props: {
   readonly dotRef: RefObject<HTMLButtonElement | null>;
   readonly isCollapsed: boolean;
+  readonly signal: AppUpdateSignal;
 }): ReactNode {
   const text = useText(messages);
   const toggleCollapsed = useUi((state) => state.toggleIslandCollapsed);
@@ -485,20 +499,28 @@ function IslandDot(props: {
       onClick={toggleCollapsed}
     >
       <span className={styles.dotMark} />
+      {props.signal === 'none' ? null : (
+        <span className={styles.dotHint} data-update-signal={props.signal} />
+      )}
     </button>
   );
 }
 
-/** 浮岛里从左到右：握把 · 画布按钮（设置开着时是「← 主页」）· 当前画布交进来的那一段 · 齿轮。 */
+/**
+ * 浮岛里从左到右：握把 · 画布按钮（设置开着时是「← 主页」）· 当前画布交进来的那一段 · 更新按钮（该出的时候）· 齿轮。
+ */
 function IslandBarContents(props: {
   readonly refs: IslandRefs;
   readonly panels: IslandPanels;
   readonly slotRef: (element: HTMLDivElement | null) => void;
+  readonly update: IslandUpdate;
   readonly onGripDoubleClick: () => void;
 }): ReactNode {
-  const { refs, panels } = props;
+  const { refs, panels, update } = props;
   const text = useText(messages);
   const { isOpen: isSettingsOpen } = useSettingsState();
+  // 面板缩回去的那一下按钮也还在：面板是从它那里长出来、缩回去的
+  const isUpdatePanelShown = panels.panel?.kind === 'update';
   return (
     <>
       <span
@@ -519,6 +541,15 @@ function IslandBarContents(props: {
         />
       )}
       <div ref={props.slotRef} className={styles.slot} />
+      {update.entry === undefined ? null : (
+        <IslandUpdateButton
+          buttonRef={refs.updateButton}
+          signal={update.view.signal}
+          isShown={!isSettingsOpen && (update.view.signal !== 'none' || isUpdatePanelShown)}
+          isPanelOpen={isUpdatePanelShown && !panels.isClosing}
+          onToggle={panels.toggleUpdate}
+        />
+      )}
       <IslandGearButton buttonRef={refs.gear} />
     </>
   );

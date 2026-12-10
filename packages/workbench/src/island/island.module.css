@@ -191,6 +191,28 @@ button.item:hover {
   box-shadow: 0 0 0 2px var(--oa-menu);
   pointer-events: none;
 }
+/* 软件更新按钮（需求 0227）：小圆点跟画布按钮的同一个样子；出错、被撤回、换包没成时是警告色 */
+.updateButton {
+  padding: 0 8px 0 6px;
+}
+.hintDot[data-update-signal='warning'] {
+  background: var(--oa-warning);
+}
+/* 收成圆点时，更新有消息就叠一个小圆点在上面 */
+.dotHint {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--oa-info);
+  box-shadow: 0 0 0 2px var(--oa-island);
+  pointer-events: none;
+}
+.dotHint[data-update-signal='warning'] {
+  background: var(--oa-warning);
+}
 /* 齿轮：设置开着时亮着，底变项目蓝、转 90° */
 .gear svg {
   transition: rotate 0.2s var(--oa-ease);
