@@ -60,7 +60,7 @@ index：
 - [x] 按全部已发布的 release 重算总清单：软件条目来自每条软件 release 里的 `app-entry.json`，取没撤回的 beta 版本里最高的那条，一个都没有就是 `null`；`release` 通道是 `null`；`plugins` 是 `{}`；`withdrawn.app` 来自 `withdrawn/<tag>` 附注 tag（原因是 tag 的说明，时间是打 tag 的时间）。`sequence` 是现存 `index-<n>` 里最大的 n 加 1。dry-run 时把这次构建的那一版当作已发布的一起算。
 - [x] `app-entry.json` 不合 schema、写的版本或 tag 跟 release 对不上、`withdrawn/` 指向的不是软件 release：都失败，不悄悄跳过。
 - [x] 签名用 `@openatelier/host-core/release-signing` 的 `signIndex`，私钥只从 `OA_INDEX_SIGNING_KEY` 来；签好后用 `readSignedIndex` 和 `signing.json` 里那一把公钥（0232：只有一把、没有备用）核一遍，核不过就失败。
-- [x] 发布：先删掉 `index-*` 草稿，再建草稿 `index-<sequence>`（正式、不是预发布），目标是 `beta` 当前的提交，传 `index.json`、`index.json.sig`，然后发布并显式设成 latest。正文写各通道的最新版本、下载链接、第一次安装怎么放行，以及换包到一半断了怎么恢复（设计第 8.6 节；最后这条是后来 `fix/index-release-notes` 补的）。
+- [x] 发布：先删掉 `index-*` 草稿，再建草稿 `index-<sequence>`（正式、不是预发布），目标是 `beta` 当前的提交，传 `index.json`、`index.json.sig`，然后发布并显式设成 latest。正文写各通道的最新版本、下载链接、第一次安装怎么放行，以及换包到一半断了怎么恢复（设计第 8.6 节）。
 - [x] 发完自检：请求 `releases/latest/download/index.json`、不跟跳转，跳到的 tag 必须是刚发的 `index-<sequence>`；再下载下来，字节必须跟刚签的一样。不对就失败，不清理旧清单。
 - [x] 清理：总清单 release 只留最近 10 条，多的先删 release 再删 tag。软件 release 不清。
 

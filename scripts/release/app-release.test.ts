@@ -149,6 +149,9 @@ describe('发布软件', () => {
       `upload app-v0.3.1-beta ${APP_ENTRY_FILE}`,
       'publish app-v0.3.1-beta',
     ]);
+    // 标题和正文第一行的应用名跟打包出来的应用是同一个（身份表里 beta 的 appName）
+    expect(store.createdDrafts[0]?.title).toBe('OpenAtelier Beta 0.3.1-beta');
+    expect(store.createdDrafts[0]?.notes.split('\n')[0]).toBe('OpenAtelier Beta 0.3.1-beta');
     const [release] = store.github.releases();
     expect(release).toMatchObject({
       isDraft: false,
