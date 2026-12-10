@@ -5,7 +5,8 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ghReleaseStore } from './github-releases.ts';
-import { GITHUB_WEB_BASE, publishIndex } from './index-release.ts';
+import { RELEASE_SITE_URL } from '@openatelier/protocol';
+import { publishIndex } from './index-release.ts';
 import { releaseRepository, REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
 import { git } from './repository-git.ts';
 
@@ -21,7 +22,7 @@ await runStep('发布总清单', async () => {
     store: ghReleaseStore(releaseRepository()),
     directory: resolve(values.dir),
     targetCommit: betaHead,
-    webBase: GITHUB_WEB_BASE,
+    webBase: RELEASE_SITE_URL,
   });
   console.log('总清单发好了，latest 已经跳到它');
 });

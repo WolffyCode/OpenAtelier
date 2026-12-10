@@ -74,11 +74,17 @@ describe('打包结果', () => {
     expect(() => zipBesideResult(resultFile, result)).toThrow('对不上');
   });
 
-  test('zip 文件名带目录：拼路径之前就挡掉', () => {
-    const resultFile = packaged();
-    const result = readPackageResult(resultFile);
-    const escaping = { ...result, zip: { ...result.zip, name: `../${result.zip.name}` } };
-    expect(() => zipBesideResult(resultFile, escaping)).toThrow('带了目录');
+  test('zip 文件名带目录：读打包结果时就被挡下，拼不进路径', () => {
+    const name = `../${zipNameOf('0.3.1-beta')}`;
+    const resultFile = packaged({
+      zip: {
+        path: join('/打包机器上的', name),
+        name,
+        size: ZIP_BYTES.length,
+        sha256: 'a'.repeat(64),
+      },
+    });
+    expect(() => readPackageResult(resultFile)).toThrow('不是 package:app --result 写的格式');
   });
 
   test('格式不对就失败', () => {
