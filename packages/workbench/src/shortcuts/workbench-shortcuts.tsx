@@ -62,6 +62,12 @@ export function WorkbenchShortcuts(props: {
     }
     runtime.settings.toggle();
   }, [runtime, ui]);
+  // 设置开着时 ⌘\ 被截下、不做事（设置界面重新设计第 6 节）：开之前收成圆点的，开着时还是圆点
+  const toggleIslandCollapsed = useCallback(() => {
+    if (!runtime.settings.getState().isOpen) {
+      ui.getState().toggleIslandCollapsed();
+    }
+  }, [runtime, ui]);
   const collectScopes = useCallback<CollectScopes>(
     (target, scopeOf) => {
       const outermost: ShortcutScope = {
@@ -69,7 +75,7 @@ export function WorkbenchShortcuts(props: {
         isBlocking: false,
         bindings: [
           shellBinding('openSettings', overrides, toggleSettings),
-          shellBinding('hideOverlays', overrides, () => ui.getState().toggleIslandCollapsed()),
+          shellBinding('hideOverlays', overrides, toggleIslandCollapsed),
           WINDOW_CLOSE_GUARD,
         ],
       };
@@ -83,7 +89,7 @@ export function WorkbenchShortcuts(props: {
       const isShellBusy = menu !== null || confirmation !== null || isPointerDragging();
       return isShellBusy ? [BLOCKING_POPUP, ...page] : page;
     },
-    [runtime, ui, pageScopes, overrides, toggleSettings],
+    [runtime, ui, pageScopes, overrides, toggleSettings, toggleIslandCollapsed],
   );
   return (
     <ShortcutRoot
@@ -96,18 +102,24 @@ export function WorkbenchShortcuts(props: {
   );
 }
 
-/** 正显示的那一页（画布、设置）登记它那几层：焦点所在的卡里的弹层、页签内容，焦点卡，全局。换了、卸掉了就撤掉。 */
-export function usePageScopes(collect: CollectScopes): void {
+/**
+ * 正显示的那一页（画布、设置）登记它那几层：焦点所在的卡里的弹层、页签内容，焦点卡，全局。换了、卸掉了就撤掉。
+ * `isActive` 为假时不登记：画布被设置面板盖着时还挂着，按键归面板（需求 0219）。
+ */
+export function usePageScopes(collect: CollectScopes, isActive = true): void {
   const slot = useContext(PageScopesContext);
   if (slot === null) {
     throw new Error('usePageScopes 只能在 WorkbenchShortcuts 里面用');
   }
   useEffect(() => {
+    if (!isActive) {
+      return undefined;
+    }
     slot.set(collect);
     return () => {
       if (slot.get() === collect) {
         slot.set(null);
       }
     };
-  }, [slot, collect]);
+  }, [slot, collect, isActive]);
 }

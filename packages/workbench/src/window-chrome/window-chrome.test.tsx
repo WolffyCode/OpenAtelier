@@ -137,18 +137,32 @@ describe('有红绿灯那块时让开它（需求 0197）', () => {
       .toBeGreaterThanOrEqual(TRAFFIC_BAND);
   });
 
-  test('开着设置时设置页顶上让开红绿灯那一条：设置页从 56 开始，四个角都点得到，不被红绿灯那块和浮岛盖住', async () => {
-    // 浮岛在默认的右下角：顶上只有红绿灯那一条要让
-    stubDesktopWindow();
-    const { runtime } = await renderWorkbench();
-    runtime.settings.toggle();
-    const settingsRegion = page.getByRole('region', { name: '设置' });
-    await expect.element(settingsRegion).toBeVisible();
-    await expect
-      .poll(() => settingsRegion.element().getBoundingClientRect().top)
-      .toBeGreaterThanOrEqual(TRAFFIC_BAND);
-    await expect.poll(() => coveredCornersOf(settingsRegion.element())).toEqual([]);
-  });
+  // 小窗口里面板离边只留 12，顶上要另外让开红绿灯那一条（需求 0219）
+  for (const windowSize of [null, { width: 720, height: 540 }] as const) {
+    const windowName = windowSize === null ? '默认窗口' : '小窗口 720 × 540';
+    test(`开着设置时设置面板顶上让开红绿灯那一条（${windowName}）：从 56 开始，四个角都点得到，不被红绿灯那块和浮岛盖住`, async () => {
+      // 浮岛在默认的右下角：顶上只有红绿灯那一条要让
+      stubDesktopWindow();
+      const { runtime } = await renderWorkbench();
+      if (windowSize !== null) {
+        await page.viewport(windowSize.width, windowSize.height);
+      }
+      runtime.settings.toggle();
+      const settingsPanel = page.getByRole('dialog', { name: '设置' });
+      await expect.element(settingsPanel).toBeVisible();
+      // 面板长的时候在缩放，量出来的四个角是半路上的
+      await Promise.all(
+        settingsPanel
+          .element()
+          .getAnimations()
+          .map((each) => each.finished),
+      );
+      expect(settingsPanel.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        TRAFFIC_BAND,
+      );
+      expect(coveredCornersOf(settingsPanel.element())).toEqual([]);
+    });
+  }
 
   test('⇧⌘1 看全部：有红绿灯时只框进它下面那一屏，最上面那张卡的上沿在 56 再往下留的边（48）下面（需求 0191 接 0197）', async () => {
     stubDesktopWindow();

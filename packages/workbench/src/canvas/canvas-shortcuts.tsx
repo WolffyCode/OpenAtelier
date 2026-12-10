@@ -23,6 +23,7 @@ import {
 } from '../shortcuts/canvas-switch.ts';
 import { pluginGlobalBindings, shellBinding } from '../shortcuts/shell-bindings.ts';
 import { BLOCKING_POPUP, usePageScopes } from '../shortcuts/workbench-shortcuts.tsx';
+import { useIsCanvasCovered } from './canvas-cover.ts';
 import { useUiStore, type UiState } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { useCanvasEnvironment, type CanvasEnvironment } from './canvas-environment.ts';
@@ -266,19 +267,22 @@ function canvasScopes(context: ShortcutContext, overrides: ShortcutOverrides): C
 }
 
 /**
- * 画布挂上时（从设置回来、切回这张画布）焦点没落在别处，就还给离开前的那张焦点卡：它的快捷键接着能用，
- * 不用先点一下（需求 0048）。
+ * 画布露出来时（挂上、切回这张画布、设置面板撤下）焦点没落在别处，就还给离开前的那张焦点卡：它的快捷键接着能用，
+ * 不用先点一下（需求 0048、0219）。设置开着时卡里的视图停掉又重挂，弹层还不回原来那个输入框，靠这里接住。
  */
-function useFocusOnReturn(context: ShortcutContext): void {
-  // 只在挂上的那一下做：之后环境换了（改窗口大小）不该再抢焦点
+function useFocusOnReturn(context: ShortcutContext, isCovered: boolean): void {
+  // 只在露出来的那一下做：之后环境换了（改窗口大小）不该再抢焦点
   const [mounted] = useState(context);
   useEffect(() => {
+    if (isCovered) {
+      return;
+    }
     const { focusedCardId } = mounted.ui.getState();
     const focusedCard = cardWithId(mounted, focusedCardId);
     if (focusedCard !== undefined && document.activeElement === document.body) {
       focusWhenDrawn(mounted.environment, focusedCard.id, FOCUS_WAIT_FRAMES);
     }
-  }, [mounted]);
+  }, [mounted, isCovered]);
 }
 
 /**
@@ -295,7 +299,8 @@ export function CanvasShortcuts(): null {
     () => canvasScopes({ runtime, environment, actions, ui }, overrides),
     [runtime, environment, actions, ui, overrides],
   );
-  usePageScopes(collect);
-  useFocusOnReturn({ runtime, environment, actions, ui });
+  const isCovered = useIsCanvasCovered();
+  usePageScopes(collect, !isCovered);
+  useFocusOnReturn({ runtime, environment, actions, ui }, isCovered);
   return null;
 }

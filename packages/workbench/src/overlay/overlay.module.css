@@ -34,6 +34,55 @@
   display: grid;
   place-items: center;
 }
+/* 设置面板（需求 0219，设置界面重新设计第 3.1 节）：压暗层在整窗弹层那一段，浮岛、红绿灯那块在它上面。面板在压暗层
+   留出的那一块里居中，最大 1080 × 860；四边至少留 56，窗口小于 760 × 560 时 12。浮岛停的那条边至少让开到浮岛里侧再隔 8、
+   有红绿灯时顶上让开那一条（--panel-clear-*，由 settings-panel.tsx 按浮岛交出来的框给）：窗口再小四个角也点得到。
+   圆角 14，比卡片、浮岛大一档：它是最大的浮块 */
+.settingsScrim {
+  --panel-gap: 56px;
+  --panel-inset-top: max(
+    var(--panel-gap),
+    var(--panel-clear-top, 0px),
+    var(--panel-clear-traffic, 0px)
+  );
+  --panel-inset-right: max(var(--panel-gap), var(--panel-clear-right, 0px));
+  --panel-inset-bottom: max(var(--panel-gap), var(--panel-clear-bottom, 0px));
+  --panel-inset-left: max(var(--panel-gap), var(--panel-clear-left, 0px));
+  z-index: var(--oa-z-overlay);
+  padding: var(--panel-inset-top) var(--panel-inset-right) var(--panel-inset-bottom)
+    var(--panel-inset-left);
+}
+@media (max-width: 759px), (max-height: 559px) {
+  .settingsScrim {
+    --panel-gap: 12px;
+  }
+}
+.settingsPanel {
+  -webkit-app-region: no-drag;
+  width: min(1080px, 100vw - var(--panel-inset-left) - var(--panel-inset-right));
+  height: min(860px, 100vh - var(--panel-inset-top) - var(--panel-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--oa-island);
+  border: 1px solid var(--oa-menu-border);
+  border-radius: 14px;
+  box-shadow: var(--oa-shadow-pop);
+}
+.settingsPanel:focus {
+  outline: none;
+}
+/* 面板里照旧是设置页（内容归设置部门）：设置区占满，状态栏在最下面 */
+.settingsArea {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.settingsStatus {
+  flex: none;
+  /* 至少 30，界面字号调大时跟着字长高 */
+  min-height: 30px;
+}
 .overlayBox {
   -webkit-app-region: no-drag;
   position: relative;

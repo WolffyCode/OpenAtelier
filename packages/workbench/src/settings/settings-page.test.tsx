@@ -35,7 +35,15 @@ async function openSettings() {
   const rendered = await renderWithSettings();
   await userEvent.click(settingsButton);
   await expect.element(settingsRegion).toBeVisible();
+  await panelArrived();
   return rendered;
+}
+
+/** 等设置面板从齿轮长完：长的时候在变大，量出来的位置是半路上的。 */
+async function panelArrived(): Promise<void> {
+  const panel = settingsRegion.element().closest('[role="dialog"]');
+  const animations = panel?.getAnimations() ?? [];
+  await Promise.all(animations.map((animation) => animation.finished));
 }
 
 /** 开到「层级」页签，再点几下往右开。 */
@@ -83,9 +91,10 @@ function isIntercepted(key: string, code: string): boolean {
 }
 
 describe('打开和离开设置（需求 0048）', () => {
-  test('点设置换成设置页：浮岛上齿轮亮着、画布按钮换成返回；再点一次回来', async () => {
+  test('点设置浮出设置面板：背后的画布还在、点不到也走不进；浮岛上齿轮亮着、画布按钮换成返回；再点一次回来', async () => {
     await openSettings();
-    await expect.element(canvasRegion).not.toBeInTheDocument();
+    expect(canvasArea().closest('[inert]')).not.toBeNull();
+    expect(settingsRegion.element().closest('[role="dialog"]')).not.toBeNull();
     await expect.element(settingsButton).toHaveAttribute('aria-current', 'true');
     await expect.element(backButton).toBeVisible();
     await expect.element(canvasButton).not.toBeInTheDocument();
@@ -218,7 +227,10 @@ describe('一排固定的卡', () => {
     expect(box.top - region.top).toBe(CARD_GAP);
     expect(region.bottom - box.bottom).toBe(CARD_GAP);
     expect(region.right - box.right).toBe(CARD_GAP);
-    expect(region.left).toBe(0);
+    // 设置区铺满面板里面：左边贴着面板的内沿
+    const panel = settingsRegion.element().closest('[role="dialog"]');
+    expect(panel).not.toBeNull();
+    expect(region.left).toBe((panel?.getBoundingClientRect().left ?? 0) + (panel?.clientLeft ?? 0));
     expect(card.querySelector('header[data-card-header]')).toBeNull();
     expect(card.querySelector('[data-edge]')).toBeNull();
     expect(settingsCard(FORM_TITLE).getByRole('button').elements()).toHaveLength(0);

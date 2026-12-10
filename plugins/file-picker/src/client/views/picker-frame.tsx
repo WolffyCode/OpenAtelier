@@ -1,5 +1,6 @@
 // 选择器的外框（需求 0060）：拖右边、下边、右下角改大小，松手时记下，双击右下角回到默认大小。弹框在窗口正中，
-// 拖一边时两边一起长，被拖的那条边才跟得上手。最小 640×400，最大是窗口四周各留 20（跟弹层一样）；窗口变小了由样式缩到放得下
+// 拖一边时两边一起长，被拖的那条边才跟得上手。最小 640×400，最大是窗口四周各留 20（跟弹层一样）；窗口变小了由样式缩到放得下。
+// 按像素拖，记的是占窗口的比例（需求 0220）：换个大小的窗口打开，看着还是一样大的一块
 import { useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import type { PickerSize } from '../../shared/index.ts';
 import { useTextContext, type PickerHandle } from './picker-hooks.ts';
@@ -22,6 +23,14 @@ const HANDLE_CLASSES: Readonly<Record<Edge, string | undefined>> = {
   corner: styles.resizeCorner,
 };
 
+const PERCENT = 100;
+
+/** 拖的时候按像素算。 */
+interface PixelSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 interface DragStart {
   readonly edge: Edge;
   readonly x: number;
@@ -30,7 +39,7 @@ interface DragStart {
   readonly height: number;
 }
 
-function clampSize(size: PickerSize): PickerSize {
+function clampSize(size: PixelSize): PixelSize {
   const maxWidth = window.innerWidth - WINDOW_MARGIN;
   const maxHeight = window.innerHeight - WINDOW_MARGIN;
   return {
@@ -39,7 +48,10 @@ function clampSize(size: PickerSize): PickerSize {
   };
 }
 
-function sizeAfter(start: DragStart, pointer: { readonly x: number; readonly y: number }) {
+function sizeAfter(
+  start: DragStart,
+  pointer: { readonly x: number; readonly y: number },
+): PixelSize {
   const grownWidth = start.width + (pointer.x - start.x) * CENTERED_GROWTH;
   const grownHeight = start.height + (pointer.y - start.y) * CENTERED_GROWTH;
   return clampSize({
@@ -48,14 +60,18 @@ function sizeAfter(start: DragStart, pointer: { readonly x: number; readonly y: 
   });
 }
 
+function ratioOfWindow(size: PixelSize): PickerSize {
+  return { width: size.width / window.innerWidth, height: size.height / window.innerHeight };
+}
+
 function styleOf(size: PickerSize | null): CSSProperties | undefined {
   if (size === null) {
     return undefined;
   }
-  // 宽高经样式变量交给 .picker，最小、最大的规矩写在样式里
+  // 宽高经样式变量交给 .picker，取整、最小、最大的规矩写在样式里
   const variables: Record<string, string> = {
-    '--picker-width': `${String(size.width)}px`,
-    '--picker-height': `${String(size.height)}px`,
+    '--picker-width': `${String(size.width * PERCENT)}vw`,
+    '--picker-height': `${String(size.height * PERCENT)}vh`,
   };
   return variables;
 }
@@ -82,13 +98,13 @@ export function PickerFrame(props: {
     let latest = clampSize({ width, height });
     const move = (moveEvent: globalThis.PointerEvent): void => {
       latest = sizeAfter(start, { x: moveEvent.clientX, y: moveEvent.clientY });
-      setDragged(latest);
+      setDragged(ratioOfWindow(latest));
     };
     const finish = (): void => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', finish);
       window.removeEventListener('pointercancel', finish);
-      void model.dispatch('setSize', { size: latest });
+      void model.dispatch('setSize', { size: ratioOfWindow(latest) });
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', finish);

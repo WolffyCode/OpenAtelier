@@ -8,8 +8,11 @@ const TAGS = [
   { name: '红色', color: 'red', paths: [`${DEV}/notes.md`, LIWA] },
   { name: '工作', color: 'none', paths: [] },
 ] as const;
-const DEFAULT_SIZE = { width: 880, height: 560 };
+// 测试页 1200 × 800（picker-view-testing.tsx）：默认占窗口的 70%（需求 0220）
+const PAGE = { width: 1200, height: 800 };
+const DEFAULT_SIZE = { width: 840, height: 560 };
 const MIN_SIZE = { width: 640, height: 400 };
+const WIDER_PAGE = { width: 1600, height: 1000 };
 const DRAG = { x: 50, y: 40 };
 const RESIZE_TITLE = '拖动改大小，双击回到默认大小';
 
@@ -25,6 +28,11 @@ function pickerBox(): HTMLElement {
 function sizeOf(element: HTMLElement) {
   const { width, height } = element.getBoundingClientRect();
   return { width: Math.round(width), height: Math.round(height) };
+}
+
+/** 像素大小占测试页的比例：记在选择器记忆里的是它。 */
+function ratioOfPage(size: { readonly width: number; readonly height: number }) {
+  return { width: size.width / PAGE.width, height: size.height / PAGE.height };
 }
 
 /** 按住右下角拖 `delta`，松手。 */
@@ -95,7 +103,14 @@ describe('左栏跟访达一样', () => {
 });
 
 describe('弹框改大小', () => {
-  test('拖右下角：两边一起长，松手记下；双击回到默认大小', async () => {
+  test('默认占窗口宽、高的 70%，窗口换了大小也是 70%（需求 0220）', async () => {
+    await showAt(DEV);
+    expect(sizeOf(pickerBox())).toEqual(DEFAULT_SIZE);
+    await page.viewport(WIDER_PAGE.width, WIDER_PAGE.height);
+    await vi.waitFor(() => expect(sizeOf(pickerBox())).toEqual({ width: 1120, height: 700 }));
+  });
+
+  test('拖右下角：两边一起长，松手按占窗口的比例记下；双击回到默认大小', async () => {
     const { model } = await showAt(DEV);
     expect(sizeOf(pickerBox())).toEqual(DEFAULT_SIZE);
     dragCorner(DRAG);
@@ -103,7 +118,7 @@ describe('弹框改大小', () => {
       width: DEFAULT_SIZE.width + DRAG.x * 2,
       height: DEFAULT_SIZE.height + DRAG.y * 2,
     };
-    await vi.waitFor(() => expect(model.getState().size).toEqual(grown));
+    await vi.waitFor(() => expect(model.getState().size).toEqual(ratioOfPage(grown)));
     expect(sizeOf(pickerBox())).toEqual(grown);
     await userEvent.dblClick(page.getByTitle(RESIZE_TITLE));
     await vi.waitFor(() => expect(model.getState().size).toBeNull());
@@ -113,14 +128,16 @@ describe('弹框改大小', () => {
   test('缩不到 640×400 以下', async () => {
     const { model } = await showAt(DEV);
     dragCorner({ x: -1000, y: -1000 });
-    await vi.waitFor(() => expect(model.getState().size).toEqual(MIN_SIZE));
+    await vi.waitFor(() => expect(model.getState().size).toEqual(ratioOfPage(MIN_SIZE)));
     expect(sizeOf(pickerBox())).toEqual(MIN_SIZE);
   });
 
-  test('记下的大小：再打开照这个大小', async () => {
+  test('记下的大小：再打开照这个大小；窗口变大，弹框按同样的比例跟着变大', async () => {
     const remembered = { width: 1000, height: 640 };
     const { model } = await showAt(DEV);
-    await model.dispatch('setSize', { size: remembered });
+    await model.dispatch('setSize', { size: ratioOfPage(remembered) });
     await vi.waitFor(() => expect(sizeOf(pickerBox())).toEqual(remembered));
+    await page.viewport(WIDER_PAGE.width, WIDER_PAGE.height);
+    await vi.waitFor(() => expect(sizeOf(pickerBox())).toEqual({ width: 1333, height: 800 }));
   });
 });

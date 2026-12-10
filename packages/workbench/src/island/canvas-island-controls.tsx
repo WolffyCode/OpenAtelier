@@ -4,6 +4,7 @@ import { Icon, joinClassNames, useText } from '@openatelier/ui';
 import { useContext, useMemo, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useArrangeCards } from '../canvas/arrange-cards.ts';
+import { useIsCanvasCovered } from '../canvas/canvas-cover.ts';
 import { saveMinimapShown } from '../canvas/minimap-prefs.ts';
 import { ZoomMenuButton } from '../canvas/zoom-menu.tsx';
 import { messages } from '../messages.ts';
@@ -82,7 +83,9 @@ export function CanvasIslandControls(props: { readonly state: CanvasState }): Re
   const text = useText(messages);
   const stacked = useMemo(() => stackedCardIds(state.cards).length, [state.cards]);
   const { arrange } = useArrangeCards();
-  if (slot === null) {
+  // 设置面板盖着画布时浮岛只留握把、「← 主页」、齿轮（设置设计第 6 节）
+  const isCovered = useIsCanvasCovered();
+  if (slot === null || isCovered) {
     return null;
   }
   const cardCount = formatMessage(text.cardCount, { n: state.cards.length });

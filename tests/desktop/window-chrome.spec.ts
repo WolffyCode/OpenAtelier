@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { WITHOUT_SCROLLING } from '../e2e/canvas-shell/workbench-page.ts';
 import { DesktopUnderTest } from './desktop-app.ts';
 
 // 需求 0197：不要系统标题栏、也没有页面的顶栏，画布铺满整个窗口；红绿灯垫在左上角那块 76 × 32 的浮块里居中，
@@ -207,4 +208,24 @@ test('拖窗口只认红绿灯那块和顶边细条，别处都不是；伸进�
   await expect(menu).toBeVisible();
   const withMenu = await probeDragRegions(window, []);
   expect(withMenu.covered).toEqual([]);
+});
+
+test('开着设置也能拖窗口（需求 0219）：压暗层不挖掉红绿灯那块和顶边细条，设置面板里能点的都不在拖动区里', async () => {
+  const { window } = await desktop.launchWithTestHook();
+  const viewport = await viewportOf(window);
+  await window
+    .getByRole('toolbar', { name: '浮岛' })
+    .getByRole('button', { name: '设置', exact: true })
+    .click(WITHOUT_SCROLLING);
+  await expect(window.getByRole('dialog', { name: '设置' })).toBeVisible();
+  const zones: Point[] = [
+    { x: CHIP.x + CHIP.width / 2, y: CHIP.y + CHIP.height / 2 },
+    { x: SAMPLE_STEP, y: SAMPLE_STEP },
+    { x: viewport.width / 2, y: SAMPLE_STEP },
+    { x: viewport.width - SAMPLE_STEP, y: STRIP_HEIGHT - SAMPLE_STEP },
+  ];
+  const withSettings = await probeDragRegions(window, [...zones, ...contentPoints(viewport)]);
+  expect(withSettings.covered).toEqual([]);
+  expect(withSettings.draggable.slice(0, zones.length)).toEqual(zones.map(() => true));
+  expect(withSettings.draggable.slice(zones.length)).not.toContain(true);
 });
