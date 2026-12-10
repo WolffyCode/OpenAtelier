@@ -1,19 +1,12 @@
 import type { WorkbenchRuntime } from '@openatelier/client-core';
 import type { KeyboardSettings, Locale, PlatformCapabilities } from '@openatelier/sdk';
-import { ChatFallbackProvider, joinClassNames, LocaleProvider } from '@openatelier/ui';
-import {
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { ChatFallbackProvider, LocaleProvider } from '@openatelier/ui';
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ActiveCanvas } from './canvas/active-canvas.tsx';
+import { CanvasCoverContext } from './canvas/canvas-cover.ts';
+import { readMinimapShown } from './canvas/minimap-prefs.ts';
 import { RawChatItem } from './chat/raw-chat-item.tsx';
 import { Island } from './island/island.tsx';
-import { readMinimapShown } from './canvas/minimap-prefs.ts';
-import { islandBandInsets } from './island/island-geometry.ts';
 import { readIslandPlacement } from './island/island-prefs.ts';
 import { IslandSlotContext } from './island/island-slot.ts';
 import { OpenFeedback } from './links/open-feedback.tsx';
@@ -21,14 +14,12 @@ import { useNoBrowserDrop } from './overlay/browser-drop.ts';
 import { useNoBrowserMenu } from './overlay/browser-menu.ts';
 import { useEditMenu } from './overlay/edit-menu.ts';
 import { OverlayLayer } from './overlay/overlay-layer.tsx';
+import { SettingsPanel, useSettingsPanelPhase } from './overlay/settings-panel.tsx';
 import { PersistenceBanner } from './persistence/persistence-banner.tsx';
 import { useSettingsState } from './runtime-hooks.ts';
-import { SettingsPage } from './settings/settings-page.tsx';
 import { WorkbenchShortcuts } from './shortcuts/workbench-shortcuts.tsx';
-import { createUiStore, UiStoreContext, useUi } from './ui-store.ts';
-import { clearOfTrafficBand } from './window-chrome/traffic-chip.ts';
+import { createUiStore, UiStoreContext } from './ui-store.ts';
 import { WindowChrome } from './window-chrome/window-chrome.tsx';
-import { useTrafficBandTop } from './window-chrome/window-controls.ts';
 import { WorkbenchContext } from './workbench-context.ts';
 import styles from './workbench.module.css';
 
@@ -43,38 +34,24 @@ export interface WorkbenchProps {
   readonly onRecordingChange?: ((isRecording: boolean) => void) | undefined;
 }
 
-/** 中间那一块：当前画布，设置开着时换成设置页和它底下的状态栏（需求 0048）。 */
-function ShownPage(): ReactNode {
-  const { isOpen: isSettingsOpen } = useSettingsState();
-  if (isSettingsOpen) {
-    return <SettingsBesideIsland />;
-  }
-  return <ActiveCanvas areaClassName={styles.canvasArea} />;
-}
-
 /**
- * 设置页让开浮岛那一条（跟放大的卡一样，浮岛在设置之上）：浮岛停在哪条边，设置页那一边就空出那一条，
- * 里面的按钮不会被浮岛压住点不到；收成圆点时不让。有红绿灯时顶上还让开红绿灯那一条（需求 0197）。让多少由 `islandBandInsets` 定，经 CSS 变量交给样式。
+ * 画布和盖在上面的设置面板（需求 0219）：画布一直在；设置开着（连同缩回齿轮的那段）时画布压暗、`inert`，
+ * 自己那几层快捷键和窗口上听的键都让给面板。
  */
-function SettingsBesideIsland(): ReactNode {
-  const edge = useUi((state) => state.islandPlacement.edge);
-  const isCollapsed = useUi((state) => state.isIslandCollapsed);
-  const bandTop = useTrafficBandTop();
-  const insets = clearOfTrafficBand(islandBandInsets(edge, isCollapsed), bandTop);
-  const bandVariables: Record<string, string> = {
-    '--island-band-top': `${String(insets.top)}px`,
-    '--island-band-right': `${String(insets.right)}px`,
-    '--island-band-bottom': `${String(insets.bottom)}px`,
-    '--island-band-left': `${String(insets.left)}px`,
-  };
-  const bandStyle: CSSProperties = bandVariables;
+function CanvasAndSettings(): ReactNode {
+  const { isOpen } = useSettingsState();
+  const panel = useSettingsPanelPhase(isOpen);
   return (
-    <div className={styles.settingsLayout} style={bandStyle}>
-      <SettingsPage
-        areaClassName={joinClassNames(styles.canvasArea, styles.settingsArea)}
-        statusClassName={styles.status}
-      />
-    </div>
+    <>
+      <CanvasCoverContext value={panel.isShown}>
+        <div className={styles.canvasLayer} inert={panel.isShown}>
+          <ActiveCanvas areaClassName={styles.canvasArea} />
+        </div>
+      </CanvasCoverContext>
+      {panel.isShown ? (
+        <SettingsPanel isClosing={panel.isClosing} onClosed={panel.onClosed} />
+      ) : null}
+    </>
   );
 }
 
@@ -117,7 +94,7 @@ export function Workbench(props: WorkbenchProps): ReactNode {
             >
               <ChatFallbackProvider view={RawChatItem}>
                 <div ref={windowRef} className={styles.window}>
-                  <ShownPage />
+                  <CanvasAndSettings />
                   <Island className={styles.islandLayer} slotRef={setIslandSlot} />
                   <WindowChrome />
                   <PersistenceBanner />

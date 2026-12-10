@@ -11,6 +11,8 @@ test.use({ locale: 'zh-CN' });
 
 // 往右开五张以后整排比窗口宽得多，第一张卡该一直在原处
 const DEEP_PATH = ['B', 'C', 'A', 'B'] as const;
+// 设置面板离窗口四边至少 56（设置界面重新设计第 3.1 节）
+const PANEL_WINDOW_GAP = 56;
 const MAC_KEYS = { openSettings: 'Meta+,', search: 'Meta+f', newCard: 'Meta+d', close: 'Meta+w' };
 
 test.describe('设置（需求 0048）', () => {
@@ -28,7 +30,11 @@ test.describe('设置（需求 0048）', () => {
 
     await settings.gearButton.click(WITHOUT_SCROLLING);
     await expect(settings.region).toBeVisible();
-    await expect(workbench.canvasArea).toHaveCount(0);
+    // 设置浮在画布上（需求 0219）：画布还挂着，但整块 inert，点不到也走不进
+    await expect(
+      page.locator('[inert]').filter({ has: page.locator('[data-canvas-area]') }),
+    ).toHaveCount(1);
+    await expect(page.getByRole('dialog', { name: '设置' })).toBeVisible();
     expect(await workbench.isTabActive(note.tabId)).toBe(false);
     await page.keyboard.press(MAC_KEYS.newCard);
     await page.keyboard.press(MAC_KEYS.close);
@@ -39,6 +45,28 @@ test.describe('设置（需求 0048）', () => {
     await expect.poll(() => workbench.camera()).toEqual(camera);
     expect((await workbench.canvas()).cards).toEqual(cardsBefore);
     expect(await workbench.errors()).toEqual([]);
+  });
+
+  test('设置浮在压暗的画布上（需求 0219）：离窗口四边至少 56，点暗处回到画布', async ({ page }) => {
+    const settings = new SettingsUnderTest(page);
+    await settings.open();
+    const panel = page.getByRole('dialog', { name: '设置' });
+    await expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBe(0);
+    const box = await panel.boundingBox();
+    const viewport = page.viewportSize();
+    expect(box).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    if (box === null || viewport === null) {
+      return;
+    }
+    expect(box.x).toBeGreaterThanOrEqual(PANEL_WINDOW_GAP);
+    expect(box.y).toBeGreaterThanOrEqual(PANEL_WINDOW_GAP);
+    expect(viewport.width - box.x - box.width).toBeGreaterThanOrEqual(PANEL_WINDOW_GAP);
+    expect(viewport.height - box.y - box.height).toBeGreaterThanOrEqual(PANEL_WINDOW_GAP);
+    // 左边正中那一条暗处：浮岛停在右下角，这里只有压暗层
+    await settings.workbench.mouse.click(PANEL_WINDOW_GAP / 2, viewport.height / 2);
+    await expect(settings.region).toHaveCount(0);
+    await expect(settings.workbench.canvasArea).toBeVisible();
   });
 
   test('系统组是「通用」「外观」「快捷键」「插件」，「组件」暂时为空；快捷键从声明列出来，按键能搜到', async ({
@@ -155,6 +183,18 @@ test.describe('设置（需求 0048）', () => {
       expect(region.x + region.width - (last.x + last.width)).toBeCloseTo(CARD_GAP, 0);
       expect(await workbench.boxOf(settings.tabs)).toEqual(navBefore);
 
+      // 设置浮在面板里（需求 0219），面板最宽 1080：前面的卡滚到了左栏后面。像用户那样按住 Shift 横着滚回去（需求 0082），让「ABC」整张露出来
+      const hidden = await workbench.boxOf(settings.card('ABC'));
+      const nav = await workbench.boxOf(settings.tabs);
+      await workbench.mouse.move(last.x + last.width / 2, last.y + last.height / 2);
+      await page.keyboard.down('Shift');
+      await workbench.mouse.wheel(hidden.x - (nav.x + nav.width + CARD_GAP), 0);
+      await page.keyboard.up('Shift');
+      await settings.settled();
+      expect((await workbench.boxOf(settings.card('ABC'))).x).toBeGreaterThanOrEqual(
+        nav.x + nav.width,
+      );
+
       // 点前面卡里的另一项，后面的都换掉
       await settings
         .card('ABC')
@@ -170,6 +210,7 @@ test.describe('设置（需求 0048）', () => {
         await expect.poll(() => settings.cardTitles()).toEqual(expected);
       }
       await page.keyboard.press('Escape');
+      await expect(settings.region).toHaveCount(0);
       await expect(workbench.canvasArea).toBeVisible();
     });
   });

@@ -1,0 +1,133 @@
+import { useText } from '@openatelier/ui';
+import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
+import type { Box } from '../island/island-geometry.ts';
+import { messages } from '../messages.ts';
+import { prefersReducedMotion } from '../motion.ts';
+import { SettingsPage } from '../settings/settings-page.tsx';
+import { useUiStore } from '../ui-store.ts';
+import { useWorkbench } from '../workbench-context.ts';
+import { OverlayFrame } from './overlay-frame.tsx';
+import styles from './overlay.module.css';
+
+// 面板从齿轮长出来、缩回齿轮里（设置界面重新设计第 3.7 节）：从 0.42 倍放大、淡入 420 毫秒；缩回去 260 毫秒、先慢后快
+const OPEN_MS = 420;
+const CLOSE_MS = 260;
+const OPEN_EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const CLOSE_EASING = 'cubic-bezier(0.4, 0, 1, 1)';
+const GROW_FROM_SCALE = 0.42;
+const HALF = 2;
+const CENTER = 'center';
+
+/** 面板放大缩小的原点：齿轮（收成圆点时是圆点）的中心，按面板自己的左上角算；没有浮岛时从面板正中。 */
+function transformOriginOf(panel: DOMRect, origin: Box | null): string {
+  if (origin === null) {
+    return CENTER;
+  }
+  const x = origin.x + origin.width / HALF - panel.left;
+  const y = origin.y + origin.height / HALF - panel.top;
+  return `${String(x)}px ${String(y)}px`;
+}
+
+/**
+ * 播一次开或关的动画：只动 transform 和 opacity，「减少动态效果」时只淡入淡出。原点是 `origin` 的中心（没有就是面板正中）。
+ * 返回面板和压暗层这两段动画；关的那段停在最后一帧，等外面把面板拿掉。
+ */
+function playPanelMotion(
+  parts: { readonly scrim: HTMLElement; readonly panel: HTMLElement },
+  motion: { readonly isClosing: boolean; readonly origin: Box | null },
+): { readonly panel: Animation; readonly scrim: Animation } {
+  const { scrim, panel } = parts;
+  const { isClosing } = motion;
+  panel.style.transformOrigin = transformOriginOf(panel.getBoundingClientRect(), motion.origin);
+  const isReduced = prefersReducedMotion();
+  const hidden: Keyframe = isReduced
+    ? { opacity: 0 }
+    : { opacity: 0, transform: `scale(${String(GROW_FROM_SCALE)})` };
+  const shown: Keyframe = isReduced ? { opacity: 1 } : { opacity: 1, transform: 'none' };
+  const timing: KeyframeAnimationOptions = isClosing
+    ? { duration: CLOSE_MS, easing: CLOSE_EASING, fill: 'forwards' }
+    : { duration: OPEN_MS, easing: OPEN_EASING };
+  return {
+    panel: panel.animate(isClosing ? [shown, hidden] : [hidden, shown], timing),
+    scrim: scrim.animate(
+      isClosing ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }],
+      timing,
+    ),
+  };
+}
+
+/** 设置一开就从齿轮长出来，一关就缩回去、播完调 `onClosed` 由外面把面板拿掉；关到一半又打开，换成长出来。 */
+function usePanelMotion(input: {
+  readonly scrim: HTMLDivElement | null;
+  readonly panel: HTMLDivElement | null;
+  readonly isClosing: boolean;
+  readonly onClosed: () => void;
+}): void {
+  const { scrim, panel, isClosing, onClosed } = input;
+  const ui = useUiStore();
+  useLayoutEffect(() => {
+    if (scrim === null || panel === null) {
+      return undefined;
+    }
+    const animations = playPanelMotion(
+      { scrim, panel },
+      { isClosing, origin: ui.getState().settingsOrigin },
+    );
+    if (isClosing) {
+      animations.panel.addEventListener('finish', onClosed);
+    }
+    return () => {
+      animations.panel.removeEventListener('finish', onClosed);
+      animations.panel.cancel();
+      animations.scrim.cancel();
+    };
+  }, [ui, scrim, panel, isClosing, onClosed]);
+}
+
+/**
+ * 设置面板（需求 0219，设置界面重新设计第 3.1 节）：浮在压暗的画布上，居中，最大 1080 × 860、离窗口四边至少 56，
+ * 从浮岛的齿轮长出来、缩回齿轮里。点暗处关；Esc 由设置自己一层层往外退，第一层再按就关。里面照旧是设置页。
+ */
+export function SettingsPanel(props: {
+  readonly isClosing: boolean;
+  readonly onClosed: () => void;
+}): ReactNode {
+  const { runtime } = useWorkbench();
+  const text = useText(messages);
+  const [scrim, setScrim] = useState<HTMLDivElement | null>(null);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  usePanelMotion({ scrim, panel, isClosing: props.isClosing, onClosed: props.onClosed });
+  const close = useCallback(() => runtime.settings.close(), [runtime]);
+  return (
+    <OverlayFrame
+      label={text.settings}
+      onDismiss={close}
+      scrimClassName={styles.settingsScrim}
+      boxClassName={styles.settingsPanel}
+      onScrim={setScrim}
+      onBox={setPanel}
+    >
+      <SettingsPage areaClassName={styles.settingsArea} statusClassName={styles.settingsStatus} />
+    </OverlayFrame>
+  );
+}
+
+/**
+ * 设置面板这会儿画不画、是不是在缩回去：设置一关就开始缩，播完才拿掉；缩回去的半路又打开就接着画。
+ * 画着的整段时间画布都算被盖着。
+ */
+export function useSettingsPanelPhase(isOpen: boolean): {
+  readonly isShown: boolean;
+  readonly isClosing: boolean;
+  readonly onClosed: () => void;
+} {
+  const [isClosing, setIsClosing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  // 跟着设置开没开推出来的状态：在渲染时就换，不等下一帧，关上的那一帧面板不会先消失
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    setIsClosing(!isOpen);
+  }
+  const onClosed = useCallback(() => setIsClosing(false), []);
+  return { isShown: isOpen || isClosing, isClosing, onClosed };
+}

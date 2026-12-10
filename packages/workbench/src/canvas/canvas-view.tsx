@@ -40,6 +40,7 @@ import { messages } from '../messages.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
 import { createCameraStore, type CameraStore } from './camera-store.ts';
+import { useIsCanvasCovered } from './canvas-cover.ts';
 import {
   CanvasEnvironmentContext,
   useCanvasEnvironment,
@@ -322,7 +323,8 @@ export function CanvasView(props: {
     [runtime],
   );
   useCameraPersistence(canvas, environment.camera, reportError);
-  useEscapeToRestore(canvas, state.maximizedCardId !== null, reportError);
+  const isCovered = useIsCanvasCovered();
+  useEscapeToRestore(canvas, state.maximizedCardId !== null && !isCovered, reportError);
   const dragStore = useMemo(() => createDragStore(), []);
   const linkStore = useCanvasLinks({ runtime, canvasId, environment });
   return (
