@@ -21,8 +21,6 @@ import {
   indexTagOf,
 } from './release-tags.ts';
 
-/** 装好的软件和自检都从这个根拼地址（`<根>/<owner/name>/releases/...`）；测试换成本机的假服务。 */
-export const GITHUB_WEB_BASE = 'https://github.com';
 /** 总清单 release 只留最近这么多条。 */
 const INDEX_RELEASES_KEPT = 10;
 /** 刚发布时 latest 的跳转可能还没换过来，隔一会再看几次。 */
