@@ -83,6 +83,16 @@ export function formatVersion(version: Version): string {
   return `${String(version.major)}.${String(version.minor)}.${String(version.patch)}-${version.channel}${sequence}${build}`;
 }
 
+/**
+ * 完整版本号里的三段号（不带通道、序号和构建信息），如 `0.3.1-beta` → `0.3.1`。Mac 包的 Info.plist 只认三段，
+ * 打包写进去、装更新前核对下好的包都用它（需求 0225）。
+ * @throws 格式不对时
+ */
+export function coreVersionOf(fullVersion: string): string {
+  const { major, minor, patch } = parseVersion(fullVersion);
+  return `${String(major)}.${String(minor)}.${String(patch)}`;
+}
+
 /** 给源码里的三段号加上通道和构建信息，得到完整版本号。构建时（软件）和加载器（插件）用。 */
 export function fullVersionOf(
   coreVersion: string,

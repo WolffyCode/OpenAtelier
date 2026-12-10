@@ -325,6 +325,7 @@ export {
 export { assertTypeId } from './type-id.ts';
 export {
   compareVersions,
+  coreVersionOf,
   formatVersion,
   fullVersionOf,
   isChannelAheadOf,

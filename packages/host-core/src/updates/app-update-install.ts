@@ -3,6 +3,7 @@ import { constants, existsSync } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import { coreVersionOf } from '@openatelier/sdk';
 
 /**
  * 软件更新里检查器（host）和安装（Mac 客户端的主进程、换包脚本）共用的东西（需求 0225 定，0226 用）：
@@ -65,12 +66,24 @@ export function previousVersionOf(entryName: string): string | undefined {
     : undefined;
 }
 
-/** 要对照的：应用名（写原因用）、包名、版本的三段、运行中应用认的身份（读不出就不核身份）。 */
+/** 要对照的：应用名（写原因用）、包名、完整版本号、运行中应用认的身份（读不出就不核身份）。 */
 export interface PackageExpectation {
   readonly appName: string;
   readonly bundleId: string;
-  readonly coreVersion: string;
+  /** 完整版本号，如 `0.3.1-beta`；Info.plist 里只有三段，核的是三段。 */
+  readonly version: string;
   readonly requirement: string | undefined;
+}
+
+const VERSION_MISMATCH = '安装包版本与发布信息不一致';
+
+function expectedCoreVersion(version: string): string | undefined {
+  try {
+    return coreVersionOf(version);
+  } catch {
+    // 发布信息里的版本号格式不对：按版本对不上处理
+    return undefined;
+  }
 }
 
 export type PackageVerification =
@@ -103,9 +116,10 @@ async function infoProblem(app: string, expected: PackageExpectation): Promise<s
   if (bundleId !== expected.bundleId) {
     return `安装包不是 ${expected.appName}`;
   }
+  const coreVersion = expectedCoreVersion(expected.version);
   const version = await plistValue(plist, 'CFBundleShortVersionString');
-  if (version !== expected.coreVersion) {
-    return '安装包版本与发布信息不一致';
+  if (coreVersion === undefined || version !== coreVersion) {
+    return VERSION_MISMATCH;
   }
   const executable = await plistValue(plist, 'CFBundleExecutable');
   const hasExecutable =

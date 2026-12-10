@@ -59,7 +59,7 @@ function fakeApp(
 const EXPECTED = {
   appName: APP_NAME,
   bundleId: BUNDLE_ID,
-  coreVersion: '0.1.1',
+  version: '0.1.1-beta',
   requirement: undefined,
 };
 
@@ -106,6 +106,10 @@ describe('核软件包', () => {
         problem: `安装包不是 ${APP_NAME}`,
       });
       expect(await verifyAppPackage(fakeApp({ version: '0.2.0' }), EXPECTED)).toEqual({
+        ok: false,
+        problem: '安装包版本与发布信息不一致',
+      });
+      expect(await verifyAppPackage(fakeApp(), { ...EXPECTED, version: '0.1.1' })).toEqual({
         ok: false,
         problem: '安装包版本与发布信息不一致',
       });

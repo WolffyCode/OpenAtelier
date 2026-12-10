@@ -25,7 +25,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { parseVersion } from '@openatelier/sdk';
+import { coreVersionOf } from '@openatelier/sdk';
 import { readEngineDeclaration } from '../lib/engine-declaration.ts';
 import { buildHostBundle, buildMainBundle, MAIN_BUNDLE_FILE } from './bundles.ts';
 import { checkEngineModules, deployEngineModules } from './engine-modules.ts';
@@ -66,11 +66,6 @@ function run(command: string, args: readonly string[], env: NodeJS.ProcessEnv = 
 
 function step(message: string): void {
   console.log(`\n▶ ${message}`);
-}
-
-function coreVersionOf(version: string): string {
-  const { major, minor, patch } = parseVersion(version);
-  return `${String(major)}.${String(minor)}.${String(patch)}`;
 }
 
 function buildWeb(webDirectory: string, options: Options): AppBuildInfo {
