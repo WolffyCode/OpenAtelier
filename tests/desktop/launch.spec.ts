@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { devIconFile } from '@openatelier/desktop/app-icons';
 import { DesktopUnderTest } from './desktop-app.ts';
 
 const desktop = new DesktopUnderTest();
@@ -10,6 +11,16 @@ test.afterEach(() => desktop.tearDown());
 test('Mac 客户端起得来窗口，并执行了浏览器端页面里的脚本', async () => {
   const { app, window } = await desktop.launch();
   await expect(window).toHaveTitle('OpenAtelier');
+  await desktop.quit(app);
+});
+
+test('开发版设到程序坞上的那张图标 Electron 读得出来，1024 见方（需求 0234）', async () => {
+  const { app } = await desktop.launch();
+  const size = await app.evaluate(
+    ({ nativeImage }, iconFile) => nativeImage.createFromPath(iconFile).getSize(),
+    devIconFile(),
+  );
+  expect(size).toEqual({ width: 1024, height: 1024 });
   await desktop.quit(app);
 });
 

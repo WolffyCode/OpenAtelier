@@ -5,6 +5,7 @@
   "main": "./src/main.ts",
   "exports": {
     ".": "./src/main.ts",
+    "./app-icons": "./src/app-icons.ts",
     "./packaged-layout": "./src/packaged-layout.ts",
     "./test-hooks": "./src/test-hooks.ts"
   },

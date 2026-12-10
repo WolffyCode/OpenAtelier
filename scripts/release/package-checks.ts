@@ -2,8 +2,8 @@
  * 打包检查（需求 0224）：打出来的应用包每次都核一遍，哪条不过就不交出去。本机和 CI 跑同一份。
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, extname, join } from 'node:path';
 import { packagedHostScriptIn, resourcesOf } from '@openatelier/desktop/packaged-layout';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
 import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
@@ -32,13 +32,15 @@ export interface PackageCheck {
   readonly detail: string;
 }
 
-/** 打包检查要对照的：版本的三段、包名、应用该认的身份（ad-hoc 签的不对照身份）、是不是测试包。 */
+/** 打包检查要对照的：版本的三段、包名、应用该认的身份（ad-hoc 签的不对照身份）、是不是测试包、该用哪份图标。 */
 export interface PackageExpectation {
   readonly coreVersion: string;
   readonly bundleId: string;
   readonly requirement: string | undefined;
   /** app.json 里的 `hasTestHooks`。 */
   readonly hasTestHooks: boolean;
+  /** 这个通道的 .icns（apps/desktop/src/app-icons.ts）。 */
+  readonly iconFile: string;
 }
 
 /**
@@ -87,6 +89,36 @@ function plistChecks(appPath: string, expected: PackageExpectation): PackageChec
       detail: helpersWithoutExecutable.join('、'),
     },
   ];
+}
+
+const ICON_ITEM = 'Info.plist 指到的软件图标在包里，是这个通道的那份';
+const ICNS_EXTENSION = '.icns';
+
+/**
+ * 软件图标（需求 0234）：`CFBundleIconFile` 指到 Resources 里的 .icns，跟这个通道该用的那份一字节不差。没写、指到的
+ * 文件不在，程序坞里就是 Electron 的默认图标；挑错了通道，几个通道同时装着时就分不出来。
+ */
+export function iconCheckOf(appPath: string, expectedIcon: string): PackageCheck {
+  const iconName = plistValueOf(join(appPath, 'Contents', 'Info.plist'), 'CFBundleIconFile');
+  if (iconName === undefined) {
+    return { item: ICON_ITEM, isPassed: false, detail: 'Info.plist 没写 CFBundleIconFile' };
+  }
+  // 系统只在 Resources 下按文件名找，不认子目录
+  if (basename(iconName) !== iconName) {
+    return { item: ICON_ITEM, isPassed: false, detail: `CFBundleIconFile 不是文件名：${iconName}` };
+  }
+  // 苹果允许不写扩展名，系统会补 .icns
+  const fileName = extname(iconName) === '' ? `${iconName}${ICNS_EXTENSION}` : iconName;
+  const packagedIcon = join(resourcesOf(appPath), fileName);
+  if (!existsSync(packagedIcon)) {
+    return { item: ICON_ITEM, isPassed: false, detail: `Resources 下没有 ${fileName}` };
+  }
+  const isSameIcon = readFileSync(packagedIcon).equals(readFileSync(expectedIcon));
+  return {
+    item: ICON_ITEM,
+    isPassed: isSameIcon,
+    detail: isSameIcon ? fileName : `${fileName} 跟 ${expectedIcon} 不一样`,
+  };
 }
 
 function fuseChecks(appPath: string): PackageCheck[] {
@@ -170,6 +202,7 @@ export async function checkPackagedApp(
 ): Promise<PackageCheck[]> {
   return [
     ...plistChecks(appPath, expected),
+    iconCheckOf(appPath, expected.iconFile),
     ...fuseChecks(appPath),
     ...(await signatureChecks(appPath, expected)),
     testHookCheckOf(

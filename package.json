@@ -53,6 +53,7 @@
     "release:create-keys": "node scripts/release/create-keys.ts",
     "release:app-version": "node scripts/release/app-version.ts",
     "package:app": "node scripts/release/package-app.ts",
+    "release:app-icons": "node scripts/release/render-app-icons.ts",
     "release:plan": "node scripts/release/plan.ts",
     "release:publish-app": "node scripts/release/publish-app.ts",
     "release:build-index": "node scripts/release/build-index.ts",

@@ -1,11 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
+import { releaseIconOf } from '@openatelier/desktop/app-icons';
 import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
-import { checkZip, hostTestHookCheckOf, readFuses, testHookCheckOf } from './package-checks.ts';
+import {
+  checkZip,
+  hostTestHookCheckOf,
+  iconCheckOf,
+  readFuses,
+  testHookCheckOf,
+} from './package-checks.ts';
 
 const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 // electron 包导出的是可执行文件的路径（…/Electron.app/Contents/MacOS/Electron）
@@ -95,5 +102,63 @@ describe('测试开关（需求 0226、0225）', () => {
     const leaked = hostTestHookCheckOf(Buffer.from('x OPENATELIER_UPDATE_BASE_URL y'));
     expect(leaked.isPassed).toBe(false);
     expect(leaked.detail).toBe('OPENATELIER_UPDATE_BASE_URL');
+  });
+});
+
+/** 一个只有 Info.plist 和 Resources 的假应用包；目录名带中文和空格，跟用户装的位置一样可能有。 */
+function appWithIcon(iconFileKey: string | undefined, icons: Record<string, string>): string {
+  const app = join(newDirectory(), '我的 应用', 'OpenAtelier Alpha.app');
+  const resources = join(app, 'Contents', 'Resources');
+  mkdirSync(resources, { recursive: true });
+  const plist = join(app, 'Contents', 'Info.plist');
+  execFileSync('plutil', ['-create', 'xml1', plist]);
+  if (iconFileKey !== undefined) {
+    execFileSync('plutil', ['-insert', 'CFBundleIconFile', '-string', iconFileKey, plist]);
+  }
+  for (const [name, source] of Object.entries(icons)) {
+    copyFileSync(source, join(resources, name));
+  }
+  return app;
+}
+
+describe('软件图标（需求 0234）', () => {
+  const alphaIcon = releaseIconOf('alpha');
+  const betaIcon = releaseIconOf('beta');
+
+  test('Info.plist 指到的 .icns 在包里、跟这个通道的一样，过', () => {
+    const app = appWithIcon('icon.icns', { 'icon.icns': alphaIcon });
+    expect(iconCheckOf(app, alphaIcon)).toMatchObject({ isPassed: true, detail: 'icon.icns' });
+  });
+
+  test('CFBundleIconFile 不写扩展名时按 .icns 找', () => {
+    const app = appWithIcon('icon', { 'icon.icns': alphaIcon });
+    expect(iconCheckOf(app, alphaIcon).isPassed).toBe(true);
+  });
+
+  test('放的是别的通道的图标，不过', () => {
+    const app = appWithIcon('icon.icns', { 'icon.icns': betaIcon });
+    expect(iconCheckOf(app, alphaIcon).isPassed).toBe(false);
+  });
+
+  test('没写 CFBundleIconFile（Electron 的默认图标），不过', () => {
+    const app = appWithIcon(undefined, { 'icon.icns': alphaIcon });
+    expect(iconCheckOf(app, alphaIcon)).toMatchObject({
+      isPassed: false,
+      detail: 'Info.plist 没写 CFBundleIconFile',
+    });
+  });
+
+  test('指到的文件不在 Resources 下，不过', () => {
+    const app = appWithIcon('electron.icns', { 'icon.icns': alphaIcon });
+    expect(iconCheckOf(app, alphaIcon)).toMatchObject({
+      isPassed: false,
+      detail: 'Resources 下没有 electron.icns',
+    });
+  });
+
+  test('CFBundleIconFile 带目录的，不去包外找，直接不过', () => {
+    const app = appWithIcon('../../icon.icns', { 'icon.icns': alphaIcon });
+    copyFileSync(alphaIcon, join(app, 'icon.icns'));
+    expect(iconCheckOf(app, alphaIcon).isPassed).toBe(false);
   });
 });
