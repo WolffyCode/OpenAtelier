@@ -18,7 +18,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
 import { createWindowBackgroundStore, type WindowBackgroundStore } from './window-background.ts';
 
-const WEB_ROOT = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+// 打包以后页面产物、host 都在应用包的 Resources/app 下（需求 0224）；开发时在仓库里
+const PACKAGED_RESOURCES = join(process.resourcesPath, 'app');
+const WEB_ROOT = app.isPackaged
+  ? join(PACKAGED_RESOURCES, 'web')
+  : fileURLToPath(new URL('../../web/dist/', import.meta.url));
+const HOST_SCRIPT = app.isPackaged ? join(PACKAGED_RESOURCES, 'host', 'host.js') : HOST_ENTRY;
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url));
 // 跟 preload.cjs 里的一样，改了要一起改
 const LOCAL_HOST_CHANNEL = 'openatelier:local-host';
@@ -69,13 +74,13 @@ function hostHome(): string {
   return join(homedir(), identity.hostHomeName);
 }
 
-// 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节），它直接跑得了入口的 TS 源码
+// 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节）：开发时直接跑入口的 TS 源码，打包后跑打好的 host.js
 const localHost = new LocalHost({
   home: hostHome(),
   appVersion: appInfo.version,
   command: {
     executable: process.execPath,
-    args: [HOST_ENTRY],
+    args: [HOST_SCRIPT],
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   },
   log: (message) => console.log(`[host] ${message}`),

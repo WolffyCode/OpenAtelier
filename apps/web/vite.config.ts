@@ -60,8 +60,12 @@ function tableEntryOf(
   };
 }
 
-// 出厂清单里有前端半的插件：只有后台半的（引擎）由 host 装
+// 出厂清单里有前端半的插件：只有后台半的（引擎）由 host 装。打空壳版（`OPENATELIER_EMPTY_SHELL=1`，需求 0224）时
+// 一个都不编进来，只验「0 个插件也能起来」
 function bundledEntries(): PluginTableEntry[] {
+  if (process.env.OPENATELIER_EMPTY_SHELL === '1') {
+    return [];
+  }
   const bundled = bundledPluginsSchema.parse(readJson(BUNDLED_PLUGINS_FILE));
   return bundled.plugins
     .map((plugin) => ({ plugin, directory: directoryOf(join(REPO_ROOT, 'plugins'), plugin.id) }))
