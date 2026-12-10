@@ -119,7 +119,7 @@ cd ../OpenAtelier-canvas-scroll && pnpm install
 
 发版用的钥匙（签名证书、清单私钥）怎么生成、放在哪、丢了会怎样，见 [releasing.md](releasing.md)。
 
-第一次合到 `beta` 之前，把插件接口级别定下来（规矩见 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 的注释）。
+插件接口级别在第一次 beta 时定在 1，之后照 `packages/sdk/src/plugin-api.ts` 里 `PLUGIN_API_LEVEL` 注释的规矩加一。
 
 合到 `beta` 之前，在机器空闲时跑一次 `pnpm check:all`（全部检查，含 Mac 客户端）和 `pnpm test:perf`（画布帧率和文件服务的性能基准，见 [testing.md](testing.md#性能测试)），把量到的数写进这次带进 `beta` 的需求文档的验收记录；没过就先不合。
 

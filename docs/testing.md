@@ -129,7 +129,7 @@ pnpm exec node scripts/with-machine-lock.ts playwright test --config tests/deskt
 
 ## 性能测试
 
-画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`，量法在 `frame-timing.ts`，目录树的展开收起和滚动 `tests/e2e/file-tree/performance.spec.ts` 也用它）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。机器忙时空闲的帧间隔也会被拉高，所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值和空闲值取大的那个」，再加两个时间戳取整单位的余量（0.2 毫秒）；真掉一帧是 33 毫秒以上，照样抓得到。
+画布的帧率用 Playwright 打开测试构建来测（`tests/e2e/canvas-shell/performance.spec.ts`，量法在 `frame-timing.ts`，目录树的展开收起和滚动 `tests/e2e/file-tree/performance.spec.ts` 也用它）：每拖一步等一帧，用 `requestAnimationFrame` 的时间戳记帧间隔。机器忙时空闲的帧间隔也会被拉高，所以先在同一个浏览器里量一段空闲时的帧间隔，要求拖动时不超过「指标值（16.7 毫秒）和空闲值加 1 毫秒，取大的那个」，再加两个时间戳取整单位的余量（0.2 毫秒）。空闲值多给的 1 毫秒是留给负载的：机器忙时空闲的帧间隔本身就可能超过指标，这时比的是拖动有没有比空着更卡，不是这台机器此刻有多忙。真掉一帧是 33 毫秒以上，照样抓得到。
 
 性能用例要独占机器，所以不在 `pnpm test:e2e` 和任何一套门禁里，合并钩子也不跑它：跟别的用例并行跑时，几个浏览器一起抢 CPU，空闲基线和拖动时量到的负载不一样，结果跟着别的进程时好时坏。它用 `pnpm test:perf` 单独跑（`playwright.perf.config.ts`，只跑性能用例，一次一个），在机器空闲时、合到 `beta` 之前跑，把量到的帧间隔写进验收记录（[development.md](development.md#分支和发布)）。阈值不因为机器忙而放宽。
 
