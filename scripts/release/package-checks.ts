@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { TEST_HOOK_VARIABLES } from '@openatelier/desktop/test-hooks';
 import { designatedRequirementOf } from '@openatelier/host-core/app-update-install';
 import { helperAppsOf, plistValueOf } from './sign-app.ts';
 
@@ -30,11 +31,13 @@ export interface PackageCheck {
   readonly detail: string;
 }
 
-/** 打包检查要对照的：版本的三段、包名、应用该认的身份（ad-hoc 签的不对照身份）。 */
+/** 打包检查要对照的：版本的三段、包名、应用该认的身份（ad-hoc 签的不对照身份）、是不是测试包。 */
 export interface PackageExpectation {
   readonly coreVersion: string;
   readonly bundleId: string;
   readonly requirement: string | undefined;
+  /** app.json 里的 `hasTestHooks`。 */
+  readonly hasTestHooks: boolean;
 }
 
 /**
@@ -125,6 +128,27 @@ async function signatureChecks(
   ];
 }
 
+/**
+ * 主进程的测试开关（需求 0226）：正式包里一个变量名都不能有，测试包里都要在（不然测试包的端到端测不了）。
+ * 主进程打在 app.asar 里，asar 不压缩，直接在字节里找。
+ */
+export function testHookCheckOf(appAsar: Buffer, hasTestHooks: boolean): PackageCheck {
+  const names = Object.values(TEST_HOOK_VARIABLES);
+  const present = names.filter((name) => appAsar.includes(name));
+  if (hasTestHooks) {
+    return {
+      item: '测试包的主进程带着测试开关',
+      isPassed: present.length === names.length,
+      detail: `有 ${present.join('、')}`,
+    };
+  }
+  return {
+    item: '正式包的主进程里没有测试开关',
+    isPassed: present.length === 0,
+    detail: present.join('、'),
+  };
+}
+
 /** 核打好、签好的应用包。 */
 export async function checkPackagedApp(
   appPath: string,
@@ -134,6 +158,10 @@ export async function checkPackagedApp(
     ...plistChecks(appPath, expected),
     ...fuseChecks(appPath),
     ...(await signatureChecks(appPath, expected)),
+    testHookCheckOf(
+      readFileSync(join(appPath, 'Contents', 'Resources', 'app.asar')),
+      expected.hasTestHooks,
+    ),
   ];
 }
 

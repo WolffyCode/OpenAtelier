@@ -23,6 +23,9 @@ import {
   WINDOW_CREDENTIALS_PATH,
 } from './shell-socket.ts';
 
+// 主进程认换包脚本还在不在，跟 host 判锁用同一个口径（需求 0226）
+export { isLockOwnerRunning } from './host-lock.ts';
+
 /** 怎么跑 host 的入口：可执行文件、参数，和给它的环境变量（数据目录、端口、凭据由启动器加上）。 */
 export interface HostCommand {
   readonly executable: string;
@@ -116,6 +119,16 @@ async function waitUntilGone(pid: number, timeoutMs: number): Promise<boolean> {
     await sleep(EXIT_POLL_MS);
   }
   return true;
+}
+
+/** 请别人拉起的 host 退出：SIGTERM，{@link EXIT_WAIT_MS} 还在就 SIGKILL。 */
+async function terminateHost(pid: number): Promise<void> {
+  signalIfRunning(pid, 'SIGTERM');
+  const isGone = await waitUntilGone(pid, EXIT_WAIT_MS);
+  if (!isGone) {
+    signalIfRunning(pid, 'SIGKILL');
+    await waitUntilGone(pid, EXIT_WAIT_MS);
+  }
 }
 
 // 读 host 打的第一行 READY 或 RUNNING；没打就退出、超时都算启动失败，带上它的标准错误
@@ -247,6 +260,8 @@ export class LocalHost {
   // 从拉起那一刻记到它退出：还没起好的也算，停下时才等得到它
   private spawned: SpawnedHost | undefined;
   private stopWatchingAttached: (() => void) | undefined;
+  // 接上的 host 的进程号：装软件更新前要连它一起停
+  private attachedPid: number | undefined;
   private restartTimer: ReturnType<typeof setTimeout> | undefined;
   private restartDelayMs = RESTART_DELAY_MIN_MS;
   private upSince = 0;
@@ -296,6 +311,19 @@ export class LocalHost {
     if (!isGone) {
       child.kill('SIGKILL');
       await exited;
+    }
+  }
+
+  /**
+   * 装软件更新之前停（需求 0226）：自己拉起的照 {@link stop}；接上的、别人拉起的同版本 host 也请它退出，
+   * 换包时数据目录里不能还有 host 和引擎在跑。返回以后两种都已经退出了。
+   */
+  async stopIncludingAttached(): Promise<void> {
+    const attached = this.attachedPid;
+    await this.stop();
+    if (attached !== undefined) {
+      this.log(`装更新前请接上的 host（进程 ${String(attached)}）退出`);
+      await terminateHost(attached);
     }
   }
 
@@ -363,12 +391,7 @@ export class LocalHost {
       return undefined;
     }
     this.log(`已经在跑的 host 版本是 ${running.version ?? '未知'}，请它退出`);
-    signalIfRunning(running.pid, 'SIGTERM');
-    const isGone = await waitUntilGone(running.pid, EXIT_WAIT_MS);
-    if (!isGone) {
-      signalIfRunning(running.pid, 'SIGKILL');
-      await waitUntilGone(running.pid, EXIT_WAIT_MS);
-    }
+    await terminateHost(running.pid);
     return undefined;
   }
 
@@ -382,6 +405,7 @@ export class LocalHost {
       return;
     }
     this.upSince = Date.now();
+    this.attachedPid = pid;
     const timer = setInterval(() => {
       if (!isPidRunning(pid)) {
         this.stopWatchingAttached?.();
@@ -391,6 +415,7 @@ export class LocalHost {
     this.stopWatchingAttached = () => {
       clearInterval(timer);
       this.stopWatchingAttached = undefined;
+      this.attachedPid = undefined;
     };
   }
 

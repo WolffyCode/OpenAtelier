@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@openatelier/desktop':
+        specifier: workspace:*
+        version: link:apps/desktop
       '@openatelier/host':
         specifier: workspace:*
         version: link:apps/host
@@ -94,6 +97,9 @@ importers:
       '@openatelier/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@openatelier/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
       '@openatelier/web':
         specifier: workspace:*
         version: link:../web

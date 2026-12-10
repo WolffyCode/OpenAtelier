@@ -45,6 +45,8 @@ import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..', '..');
 const DEFAULT_OUT = join(REPOSITORY, 'dist', 'app');
+// 换包脚本（需求 0226）：放在应用包的 Resources/update/ 下，跟 apps/desktop/src/packaged-layout.ts 的 swapScriptIn 一致
+const UPDATE_SCRIPTS = join(REPOSITORY, 'apps', 'desktop', 'update');
 const ARCHITECTURE = 'arm64';
 /** 软件条目 `files` 里这个包的键。 */
 const PLATFORM = `darwin-${ARCHITECTURE}`;
@@ -148,7 +150,10 @@ function runElectronBuilder(staging: string, info: AppBuildInfo): string {
     asar: true,
     npmRebuild: false,
     publish: null,
-    extraResources: [{ from: join(staging, 'resources'), to: 'app' }],
+    extraResources: [
+      { from: join(staging, 'resources'), to: 'app' },
+      { from: UPDATE_SCRIPTS, to: 'update' },
+    ],
     mac: {
       target: 'dir',
       identity: null,
@@ -440,7 +445,7 @@ async function packageApp(options: Options): Promise<void> {
   step(`版本 ${info.version}，${info.identity.appName}（${info.identity.bundleId}）`);
   step('把 host 和主进程打成 JS');
   await buildHostBundle(REPOSITORY, join(staging, 'resources', 'host'), options.isEmptyShell);
-  await buildMainBundle(REPOSITORY, join(staging, 'app'));
+  await buildMainBundle(REPOSITORY, join(staging, 'app'), info.hasTestHooks);
   writeAppPackage(join(staging, 'app'), info);
   step('electron-builder 出应用目录');
   const appPath = runElectronBuilder(staging, info);
@@ -456,6 +461,7 @@ async function packageApp(options: Options): Promise<void> {
       coreVersion: coreVersionOf(info.version),
       bundleId: info.identity.bundleId,
       requirement,
+      hasTestHooks: info.hasTestHooks,
     })),
     ...checkEngineModules(engineModules, readEngineDeclaration().pluginDependencies),
   ]);

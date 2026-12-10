@@ -16,6 +16,9 @@ const PACKAGED_PLUGINS_MODULE = 'virtual:openatelier/packaged-plugins';
 const VIRTUAL_PREFIX = '\0';
 const HOST_ENTRY = 'apps/host/src/packaged-main.ts';
 const MAIN_ENTRY = 'apps/desktop/src/main.ts';
+const TEST_HOOKS_SOURCE = 'apps/desktop/src/test-hooks.ts';
+// 正式包里换上的：没有任何测试开关，连变量名都不带（需求 0226）
+const NO_TEST_HOOKS_SOURCE = 'export function readTestHooks() {\n  return undefined;\n}\n';
 const PRELOAD = 'apps/desktop/src/preload.cjs';
 const BUNDLED_PLUGINS_FILE = 'plugins/bundled.json';
 const HALF_ENTRIES = {
@@ -130,12 +133,29 @@ function isMainExternal(id: string): boolean {
   return isNodeBuiltin(id) || id === 'electron';
 }
 
-/** 把 Mac 客户端的主进程打成 `<outDir>/main.js`，旁边拷一份 preload。 */
-export async function buildMainBundle(repository: string, outDir: string): Promise<void> {
+/** 正式包把主进程的测试开关整个换成空的：在构建时就决定，不靠运行时判断（apps/desktop/src/test-hooks.ts）。 */
+function withoutTestHooks(repository: string): Plugin {
+  const testHooksFile = join(repository, TEST_HOOKS_SOURCE);
+  return {
+    name: 'openatelier-without-test-hooks',
+    load: (id) => (id === testHooksFile ? NO_TEST_HOOKS_SOURCE : undefined),
+  };
+}
+
+/**
+ * 把 Mac 客户端的主进程打成 `<outDir>/main.js`，旁边拷一份 preload。`hasTestHooks` 跟 app.json 里的是同一个开关
+ * （`package:app --test`）：不是测试包，主进程里就没有测试开关。
+ */
+export async function buildMainBundle(
+  repository: string,
+  outDir: string,
+  hasTestHooks: boolean,
+): Promise<void> {
   await build({
     configFile: false,
     root: repository,
     logLevel: 'warn',
+    plugins: hasTestHooks ? [] : [withoutTestHooks(repository)],
     ssr: { noExternal: true, target: 'node' },
     build: {
       ssr: join(repository, MAIN_ENTRY),
