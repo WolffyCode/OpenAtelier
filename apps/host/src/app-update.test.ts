@@ -256,7 +256,7 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     expect(state.problem).toContain('签名核不过');
   });
 
-  test('那一版被撤回了：不再提示它；出了更新的又提示；跳过以后不再提示', async () => {
+  test('那一版被撤回了：不再提示它；出了更新的又提示，装旧的之前再问回「有更新的」；跳过以后不再提示', async () => {
     publishIndex(
       fake,
       {
@@ -275,6 +275,11 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
     await invoke('check', { isManual: true });
     const available = await stateWhere((candidate) => candidate.phase === 'available');
     expect(available.release?.version).toBe(NEWER);
+    // 主进程正要装下好的旧一版时又出了更新的：不装它，回「有更新的」
+    expect(await confirmAppInstall(host.home, NEXT)).toEqual({
+      verdict: 'newer',
+      reason: `有更新的 ${NEWER}`,
+    });
 
     await invoke('skip', { version: NEWER });
     await stateWhere((candidate) => candidate.phase === 'idle');

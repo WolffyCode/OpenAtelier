@@ -37,8 +37,7 @@
 - [x] 已下好的那一版被撤回、或者出了更新的：删掉下好的，提示换成新的（`#recheckReady`）。
 - [x] 下载断了：失败、带着那一版能重试，重试时带 `Range` 接着下，不从头来。
 - [ ] 取消再下、磁盘空间不够：照设计第 7.4 节，测试还没写（包太小，假 GitHub 下得太快，取消卡不到中途）。
-- [x] 装前再问一次（`confirmInstall`）经 `host.sock` 的端到端：能装回 `install`、装之前刚被撤回了回 `withdrawn` 带原因、清单拿不到或者是旧的回 `unreachable`。
-- [ ] 出了更新的回 `newer`：逻辑在 `#verdictOf`，端到端还没测。
+- [x] 装前再问一次（`confirmInstall`）经 `host.sock` 的端到端：能装回 `install`、装之前刚被撤回了回 `withdrawn` 带原因、出了更新的回 `newer`、清单拿不到或者是旧的回 `unreachable`。
 - [ ] 日志写进 `~/Library/Logs/<应用名>/update.log`（0183 留下的建议）。
 - [ ] 用测试证书打一个测试包，经假 GitHub 走一遍「查到 → 下载 → 核过 → 待装」。
 
