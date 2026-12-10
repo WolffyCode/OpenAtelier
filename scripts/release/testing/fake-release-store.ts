@@ -12,7 +12,7 @@ import { TEST_GITHUB_REPOSITORY } from './release-fixtures.ts';
 const started: FakeGitHubReleases[] = [];
 
 /** 起一个空的假 GitHub，仓库是 `TEST_GITHUB_REPOSITORY`；测试完用 `closeFakeGitHubs` 收掉。 */
-export async function startFakeGitHub(): Promise<FakeGitHubReleases> {
+async function startFakeGitHub(): Promise<FakeGitHubReleases> {
   const github = await startFakeGitHubReleases(TEST_GITHUB_REPOSITORY);
   started.push(github);
   return github;
