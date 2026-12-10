@@ -16,6 +16,7 @@ import { join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isAppPage, PAGE_URL, SCHEME } from './app-page.ts';
+import { loginShellOf, readShellEnvironment } from './shell-environment.ts';
 import { createWindowBackgroundStore, type WindowBackgroundStore } from './window-background.ts';
 
 // 打包以后页面产物、host 都在应用包的 Resources/app 下（需求 0224）；开发时在仓库里
@@ -34,6 +35,7 @@ const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-dev' } as const;
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
 const DESKTOP_DATA_DIRECTORY = 'desktop';
+const SHELL_ENVIRONMENT_TIMEOUT_MS = 10_000;
 const NOT_FOUND = 404;
 const KEYBOARD_PLATFORM = process.platform === 'darwin' ? 'mac' : 'other';
 // 不要系统标题栏，页面铺满整个窗口，红绿灯垫在页面左上角那块 76 × 32 的浮块上（需求 0197，设计第 10.3 节）。
@@ -74,17 +76,48 @@ function hostHome(): string {
   return join(homedir(), identity.hostHomeName);
 }
 
-// 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节）：开发时直接跑入口的 TS 源码，打包后跑打好的 host.js
-const localHost = new LocalHost({
-  home: hostHome(),
-  appVersion: appInfo.version,
-  command: {
+/**
+ * 拉起 host 用的环境（需求 0183）：打包后先从登录 shell 取，不然从访达打开的应用 PATH 不全，host 拉起的 agent
+ * 找不到 claude、codex；取不到就照原来的环境，记一条。没打包的开发版从终端起，环境本来就全，不去问。
+ */
+async function hostEnvironment(signal: AbortSignal): Promise<NodeJS.ProcessEnv> {
+  if (!app.isPackaged) {
+    return process.env;
+  }
+  const shellEnvironment = await readShellEnvironment({
+    shell: loginShellOf(process.env),
     executable: process.execPath,
-    args: [HOST_SCRIPT],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-  },
-  log: (message) => console.log(`[host] ${message}`),
-});
+    timeoutMs: SHELL_ENVIRONMENT_TIMEOUT_MS,
+    environment: process.env,
+    signal,
+  });
+  if (shellEnvironment.kind === 'failed') {
+    console.error(`没能从登录 shell 取环境，照原来的环境拉起 host：${shellEnvironment.reason}`);
+    return process.env;
+  }
+  return { ...process.env, ...shellEnvironment.variables };
+}
+
+/**
+ * 用 Electron 自带的 Node 跑 host（技术方案第 5.2 节）：开发时直接跑入口的 TS 源码，打包后跑打好的 host.js。
+ * 取环境时应用就要退出了（`signal` 已取消），就不建 host，给 undefined。
+ */
+async function createLocalHost(signal: AbortSignal): Promise<LocalHost | undefined> {
+  const environment = await hostEnvironment(signal);
+  if (signal.aborted) {
+    return undefined;
+  }
+  return new LocalHost({
+    home: hostHome(),
+    appVersion: appInfo.version,
+    command: {
+      executable: process.execPath,
+      args: [HOST_SCRIPT],
+      env: { ...environment, ELECTRON_RUN_AS_NODE: '1' },
+    },
+    log: (message) => console.log(`[host] ${message}`),
+  });
+}
 
 // 这两样都只能在应用 ready 之前做
 protocol.registerSchemesAsPrivileged([
@@ -128,6 +161,12 @@ const isOnlyInstance = app.requestSingleInstanceLock();
 if (!isOnlyInstance) {
   app.exit(0);
 }
+
+// 第二个实例不取环境、不起 host（它马上就退出）。别的一加载就开始取环境，不等窗口：最多 10 秒，窗口先从本地存储画出来
+const shellProbe = new AbortController();
+const localHostReady: Promise<LocalHost | undefined> = isOnlyInstance
+  ? createLocalHost(shellProbe.signal)
+  : Promise.resolve(undefined);
 app.on('second-instance', () => {
   const [window] = openWindows;
   if (window === undefined) {
@@ -239,12 +278,20 @@ function keepZoomKeysForCanvas(window: BrowserWindow): void {
 
 // 页面经 preload 要本机 host 的地址和凭据（等 host 起好）；重新拉起换了端口时推给每个窗口
 function serveLocalHost(): void {
-  ipcMain.handle(LOCAL_HOST_CHANNEL, () => localHost.start());
-  localHost.onEndpointChange((endpoint) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      window.webContents.send(LOCAL_HOST_CHANGED_CHANNEL, endpoint);
+  ipcMain.handle(LOCAL_HOST_CHANNEL, async () => {
+    const localHost = await localHostReady;
+    if (localHost === undefined) {
+      throw new Error('应用在退出，不起 host');
     }
+    return localHost.start();
   });
+  void localHostReady.then((localHost) =>
+    localHost?.onEndpointChange((endpoint) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(LOCAL_HOST_CHANGED_CHANNEL, endpoint);
+      }
+    }),
+  );
 }
 
 /** 窗口不离开应用自己的页面（需求 0093）：页面上的兜底拦下了没人接的拖放，这里再兜一层，什么方式要跳到外面都不跳。 */
@@ -264,7 +311,9 @@ async function openMainWindow(): Promise<void> {
   receiveWindowBackground(windowBackground);
   const backgroundColor = windowBackground.read();
   // 不等 host 起好再开窗口：画布从本地存储读，先画出来
-  localHost.start().catch((error: unknown) => console.error('本机 host 没起来', error));
+  localHostReady
+    .then((localHost) => localHost?.start())
+    .catch((error: unknown) => console.error('本机 host 没起来', error));
   const mainWindow = new BrowserWindow({
     title: 'OpenAtelier',
     titleBarStyle: 'hidden',
@@ -289,8 +338,13 @@ app.on('before-quit', (event) => {
   }
   event.preventDefault();
   const closing = [...openWindows];
+  // 还在取环境就不等了（最多要 10 秒）：停掉 shell，不起 host
+  shellProbe.abort();
   void Promise.all(closing.map((window) => prepareToClose(window)))
-    .then(() => localHost.stop())
+    .then(() => localHostReady)
+    .then((localHost) => localHost?.stop())
+    // 停不下来也要退：记下来，接着退出
+    .catch((error: unknown) => console.error('退出时没能停好本机 host', error))
     .then(() => {
       closing.forEach((window) => preparedWindows.add(window));
       isQuitPrepared = true;
