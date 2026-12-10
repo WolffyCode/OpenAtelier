@@ -79,7 +79,7 @@ function translate(x: number, y: number): string {
  * 小条飞进页签条的两帧（屏幕坐标，小条是 `position: fixed`）：从此刻的位置飞到插入竖线那儿，缩小、淡出；左边对着竖线，
  * 竖着对齐竖线的中间。没有竖线（目标卡不在画面上）或减少动态效果时原地淡出。
  */
-export function mergeFlyKeyframes(
+function mergeFlyKeyframes(
   from: DOMRectReadOnly,
   to: DOMRectReadOnly | null,
   isReduced: boolean,

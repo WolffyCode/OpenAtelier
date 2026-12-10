@@ -301,7 +301,16 @@ export async function addTabOfType(
 }
 
 /**
- * 在当前画布上摆一张卡，正好占世界里 `rect` 那一块；返回卡片 id。画得出来的（在眼前）等界面上也摆好了才返回。
+ * 等一张卡刚出现时的动画（需求 0218：卡框里那一层从 96% 放大）播完：量卡里东西的位置、大小之前先等它，不然量到的是缩着的。
+ */
+export async function cardEnterFinished(cardId: CardId): Promise<void> {
+  const inner = document.querySelector(`[data-card-id="${cardId}"]`)?.firstElementChild;
+  await Promise.all((inner?.getAnimations() ?? []).map((animation) => animation.finished));
+}
+
+/**
+ * 在当前画布上摆一张卡，正好占世界里 `rect` 那一块；返回卡片 id。画得出来的（在眼前）等界面上也摆好了、出现的动画
+ * 播完了才返回。
  */
 export async function placeCard(
   runtime: WorkbenchRuntime,
@@ -313,6 +322,7 @@ export async function placeCard(
   await activeCanvasOf(runtime).dispatch('moveCard', { cardId, rect });
   if (document.querySelector(`[data-card-id="${cardId}"]`) !== null) {
     await expect.poll(() => cardElement(cardId).style.width).toBe(`${String(rect.w)}px`);
+    await cardEnterFinished(cardId);
   }
   return cardId;
 }

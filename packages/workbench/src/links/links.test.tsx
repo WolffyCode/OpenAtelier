@@ -29,6 +29,7 @@ import {
   asUserGesture,
   cardLocator,
   cameraOnScreen,
+  cardEnterFinished,
   cardStateOf,
   placeCard,
   renderWorkbench,
@@ -590,6 +591,7 @@ describe('打开以后', () => {
       throw new Error('没有开出联动的卡');
     }
     const boundCard = cardStateOf(runtime, bound);
+    await cardEnterFinished(bound);
     await activeCanvasOf(runtime).dispatch('moveCard', {
       cardId: bound,
       rect: { ...boundCard.rect, x: FAR_AWAY_X },
