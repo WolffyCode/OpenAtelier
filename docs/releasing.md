@@ -33,9 +33,9 @@ pnpm package:app
 1. 构建页面，写出 `app.json`；
 2. 把 host 和 Mac 客户端的主进程各打成 JS（`scripts/release/bundles.ts`）：装好的应用里没有仓库，出厂插件的清单和两半在这一步静态编进 host；
 3. electron-builder 只出应用目录、不签名，用仓库里装好的 Electron；
-4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS；
+4. 照锁文件单独装一棵内部引擎的 `node_modules` 放进应用包：引擎要从磁盘上找自己的文件、用同一个程序起自己的进程，不能编进 JS。用不到的两样不进安装包：Claude SDK 按平台自带的 claude 原生程序（三百多兆）在仓库根的 `pnpm-workspace.yaml` 里用 `ignoredOptionalDependencies` 从源头不装，开发版也没有——claude 从 PATH 找，以后模型提供方配置文件可以指定本地命令的路径；node-pty 里别的平台的预编译文件（它运行时只加载本平台那一份）在拷进应用包时按 `scripts/release/engine-modules.ts` 里声明的排除规则不拷；
 5. 签名（见下）；
-6. 打包检查：`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + 现用或备用证书」；
+6. 打包检查：`Info.plist` 的两个版本号是三段、包名对、每个 Helper.app 都写了 `CFBundleExecutable`；Electron 开关 `runAsNode` 开着（引擎靠它）、`cookieEncryption` 关着（开了会往钥匙串里写，每次更新都弹框）；codesign 严格校验过、签名里认的身份是「包名 + 现用或备用证书」；Claude SDK 自带的 claude 没装、node-pty 只有本平台的文件，引擎直接依赖的包、Claude SDK 的 JS 部分、node-pty 本平台的原生模块都在；
 7. 用 `ditto` 打 zip，不带资源分叉和扩展属性，核一遍里面没有 `__MACOSX`；
 8. 无窗口冒烟：用临时数据目录打开打好的应用（窗口不显示、不进程序坞），等 host 起好、插件都装上，再让它退出；
 9. 打印版本、zip 的大小和 sha256。
@@ -54,7 +54,7 @@ pnpm package:app
 
 **签名**：发布流水线从环境变量 `OA_MAC_SIGNING_P12`（p12 的 base64）和 `OA_MAC_SIGNING_P12_PASSWORD` 拿证书，本机用 `--p12`；p12 只在签名那一刻写进权限 600 的临时文件，签完就删。都没给就 ad-hoc 签并警告：ad-hoc 的身份绑在这一版上，这个包更新不了、授权每次重来，只能自己试用。签名工具是 rcodesign（版本钉死），第一次用时下载到本机缓存、核过 sha256 才用；下载走 `curl`，要代理时设 `HTTPS_PROXY`。
 
-**大小**：现在 zip 大约 370 MB，大头是内部引擎的依赖（其中一个原生包就占三百多兆）。
+**大小**：不去掉这两样时 zip 约 368 MB，去掉以后见 0224 的验收记录。
 
 ## 钥匙
 

@@ -1,6 +1,6 @@
 /**
  * `pnpm package:app`：打 Mac 版（需求 0224）。本机和 CI 跑同一条命令：
- * 构建页面（写出 app.json）→ 把 host 和主进程打成 JS → 单独装内部引擎的包 → electron-builder 只出目录、不签 →
+ * 构建页面（写出 app.json）→ 把 host 和主进程打成 JS → electron-builder 只出目录、不签 → 单独装内部引擎的包 →
  * 签名 → 打包检查 → zip（不带扩展属性）→ 无窗口冒烟 → 打印版本、大小、sha256。
  *
  * 签名：环境变量 `OA_MAC_SIGNING_P12`（base64）和 `OA_MAC_SIGNING_P12_PASSWORD`（CI），或者 `--p12`、`--p12-password-file`
@@ -16,7 +16,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -26,8 +25,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseVersion } from '@openatelier/sdk';
-import { ENGINE_PLUGIN_PACKAGE } from '../lib/engine-declaration.ts';
+import { readEngineDeclaration } from '../lib/engine-declaration.ts';
 import { buildHostBundle, buildMainBundle, MAIN_BUNDLE_FILE } from './bundles.ts';
+import { checkEngineModules, deployEngineModules } from './engine-modules.ts';
 import { checkPackagedApp, checkZip, type PackageCheck } from './package-checks.ts';
 import { appRequirementOf, signApp, type SigningIdentity } from './sign-app.ts';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
@@ -104,20 +104,6 @@ function buildWeb(webDirectory: string, options: Options): AppInfo {
     env,
   );
   return readAppInfo(webDirectory);
-}
-
-/** 内部引擎的包和它的依赖：照锁文件装一棵扁平的 node_modules，不带符号链接，放进应用包。 */
-function deployEngineModules(staging: string, target: string): void {
-  const deployDirectory = join(staging, 'engine-deploy');
-  run('pnpm', [
-    '--filter',
-    ENGINE_PLUGIN_PACKAGE,
-    'deploy',
-    '--prod',
-    '--config.node-linker=hoisted',
-    deployDirectory,
-  ]);
-  renameSync(join(deployDirectory, 'node_modules'), target);
 }
 
 function writeAppPackage(appDirectory: string, info: AppInfo): void {
@@ -369,17 +355,19 @@ async function packageApp(options: Options): Promise<void> {
   const appPath = runElectronBuilder(staging, info);
   step('装内部引擎的包');
   // electron-builder 拷附加资源时会跳过 node_modules，所以出了目录以后再放进去
-  deployEngineModules(staging, join(appPath, 'Contents', 'Resources', 'app', 'node_modules'));
+  const engineModules = join(appPath, 'Contents', 'Resources', 'app', 'node_modules');
+  deployEngineModules(REPOSITORY, staging, engineModules);
   step('签名');
   const requirement = sign(appPath, info, options);
   step('打包检查');
-  report(
-    checkPackagedApp(appPath, {
+  report([
+    ...checkPackagedApp(appPath, {
       coreVersion: coreVersionOf(info.version),
       bundleId: info.identity.bundleId,
       requirement,
     }),
-  );
+    ...checkEngineModules(engineModules, readEngineDeclaration().pluginDependencies),
+  ]);
   step('打 zip');
   const zipPath = zip(appPath, options.out, info);
   report([checkZip(zipPath)]);
