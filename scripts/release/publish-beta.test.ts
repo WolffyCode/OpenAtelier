@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
 import { PIPELINE_ENV, REPOSITORY_ROOT } from './pipeline-environment.ts';
+import { SIGNING_SECRETS } from './signing-keys.ts';
 
 interface Step {
   readonly name?: string;
@@ -166,21 +167,21 @@ describe('权限、环境、并发', () => {
 describe('机密', () => {
   test('签名证书只给 build 的打包那一步，清单私钥只给 index 的签名那一步', () => {
     expect(secretUses()).toEqual([
-      'build「打包并签名」：OA_MAC_SIGNING_P12',
-      'build「打包并签名」：OA_MAC_SIGNING_P12_PASSWORD',
-      `index「签总清单」：${PIPELINE_ENV.indexSigningKey}`,
+      `build「打包并签名」：${SIGNING_SECRETS.p12}`,
+      `build「打包并签名」：${SIGNING_SECRETS.p12Password}`,
+      `index「签总清单」：${SIGNING_SECRETS.indexKey}`,
     ]);
   });
 
   test('拿机密的步骤只放在 env 上', () => {
     const packaging = stepNamed('build', '打包并签名');
     expect(JSON.stringify({ ...packaging, env: undefined })).not.toContain('secrets.');
-    expect(Object.keys(packaging.env ?? {})).toEqual([
-      'OA_MAC_SIGNING_P12',
-      'OA_MAC_SIGNING_P12_PASSWORD',
-    ]);
+    expect(packaging.env).toEqual({
+      [SIGNING_SECRETS.p12]: `\${{ secrets.${SIGNING_SECRETS.p12} }}`,
+      [SIGNING_SECRETS.p12Password]: `\${{ secrets.${SIGNING_SECRETS.p12Password} }}`,
+    });
     expect(stepNamed('index', '签总清单').env).toEqual({
-      [PIPELINE_ENV.indexSigningKey]: '${{ secrets.OA_INDEX_SIGNING_KEY }}',
+      [SIGNING_SECRETS.indexKey]: `\${{ secrets.${SIGNING_SECRETS.indexKey} }}`,
     });
   });
 

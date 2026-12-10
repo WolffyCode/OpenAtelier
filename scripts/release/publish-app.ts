@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { publishApp } from './app-release.ts';
 import { ghReleaseStore } from './github-releases.ts';
 import { readPackageResult, zipBesideResult } from './package-result.ts';
-import { PIPELINE_ENV, requireEnvironment, runStep } from './pipeline-environment.ts';
+import { releaseRepository, runStep } from './pipeline-environment.ts';
 import { readReleasePlan } from './release-plan.ts';
 
 await runStep('发布软件', async () => {
@@ -28,7 +28,7 @@ await runStep('发布软件', async () => {
   const resultFile = resolve(values.result);
   const result = readPackageResult(resultFile);
   const entry = await publishApp({
-    store: ghReleaseStore(requireEnvironment(PIPELINE_ENV.repository)),
+    store: ghReleaseStore(releaseRepository()),
     plan,
     result,
     zipFile: zipBesideResult(resultFile, result),

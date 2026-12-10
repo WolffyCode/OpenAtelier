@@ -4,7 +4,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { TrustedIndexKey } from '@openatelier/host-core/release-signing';
+import { RELEASE_REPOSITORY } from '@openatelier/protocol';
 import { readSigningConfig, SIGNING_CONFIG_FILE } from './signing-keys.ts';
 
 export const REPOSITORY_ROOT = resolve(import.meta.dirname, '..', '..');
@@ -21,8 +21,6 @@ export const PIPELINE_ENV = {
   publishEnabled: 'OA_PUBLISH_ENABLED',
   /** 手动触发时选的 dry-run。 */
   dryRun: 'OA_DRY_RUN',
-  /** 清单私钥（PEM），只给签总清单那一步。 */
-  indexSigningKey: 'OA_INDEX_SIGNING_KEY',
 } as const;
 
 /**
@@ -43,12 +41,22 @@ export function isPublishingEnabled(): boolean {
   return isEnabled && !isDryRun;
 }
 
-/** 软件认的清单公钥，只从 `signing.json` 读。 */
-export function trustedIndexKeys(): TrustedIndexKey[] {
-  return readSigningConfig(SIGNING_CONFIG).indexKeys.map(({ keyId, publicKey }) => ({
-    keyId,
-    publicKey,
-  }));
+/** 软件认的那一把清单公钥，只从 `signing.json` 读。 */
+export function indexPublicKey(): string {
+  return readSigningConfig(SIGNING_CONFIG).indexPublicKey;
+}
+
+/**
+ * 发布到哪个仓库：就是软件认的那一个（`RELEASE_REPOSITORY`）。别的仓库（比如 fork）里跑这条流水线直接失败，
+ * 不发一份装好的软件不认的总清单。
+ * @throws 工作流不是在这个仓库里跑时
+ */
+export function releaseRepository(): string {
+  const running = requireEnvironment(PIPELINE_ENV.repository);
+  if (running !== RELEASE_REPOSITORY) {
+    throw new Error(`发布流水线只在 ${RELEASE_REPOSITORY} 里跑，现在在 ${running}`);
+  }
+  return RELEASE_REPOSITORY;
 }
 
 /** 写步骤输出给后面的 `if:` 用；不在工作流里（本机试跑）时只打印。 */

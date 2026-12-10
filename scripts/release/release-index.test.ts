@@ -165,14 +165,14 @@ describe('总清单的序号和线上那一份', () => {
     expect(nextIndexSequence(await store.list())).toBe(13);
   });
 
-  test('读 n 最大的那份并核签名；没有、钥匙不认识，都给原因', async () => {
+  test('读 n 最大的那份并核签名；没有、签名核不过，都给原因', async () => {
     const key = indexKeyFixture();
     const store = fakeReleaseStore();
-    const read = async (trustedKeys = [key.trusted]) =>
+    const read = async (publicKey = key.publicKey) =>
       readLatestIndex({
         store,
         releases: await store.list(),
-        trustedKeys,
+        publicKey,
         repository: TEST_GITHUB_REPOSITORY,
       });
     expect(await read()).toEqual({ ok: false, problem: '还没有发过总清单' });
@@ -188,6 +188,6 @@ describe('总清单的序号和线上那一份', () => {
     const reading = await read();
     expect(reading.ok && reading.index.sequence).toBe(10);
     const other = indexKeyFixture();
-    expect(await read([other.trusted])).toMatchObject({ ok: false });
+    expect(await read(other.publicKey)).toMatchObject({ ok: false });
   });
 });

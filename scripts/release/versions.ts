@@ -232,9 +232,14 @@ export function computeVersion(
   return { core: formatCore(version), majorTag: start.tag, changes: changes.toReversed() };
 }
 
-/** 当前检出的提交号前 8 位。 */
-export function headCommitOf(repository: string): string {
-  return git(repository, ['rev-parse', `--short=${String(COMMIT_LENGTH)}`, 'HEAD']).trim();
+/**
+ * 当前检出构建出来的软件算哪个提交（前 8 位）：就是 `versionCommitOf` 那个。alpha 和功能分支上是当前提交；beta、release
+ * 上是合进来的那个 alpha 提交，跟版本号、软件 release 的 tag、变更记录说的是同一个提交（beta 的代码跟它一模一样，
+ * 发布流水线的 plan 核过）。
+ * @throws 浅克隆、beta 和 release 上没有 alpha 分支的历史时
+ */
+export function buildCommitOf(repository: string): string {
+  return versionCommitOf(repository).slice(0, COMMIT_LENGTH);
 }
 
 /**
@@ -245,6 +250,6 @@ export function headCommitOf(repository: string): string {
 export function appVersionOf(repository: string): string {
   const channel = channelOf(repository);
   const { core } = computeVersion(repository, versionCommitOf(repository), APP_RELEASE_UNIT);
-  const build = channel === 'alpha' ? headCommitOf(repository) : null;
+  const build = channel === 'alpha' ? buildCommitOf(repository) : null;
   return fullVersionOf(core, { channel, build });
 }

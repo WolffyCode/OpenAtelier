@@ -7,12 +7,11 @@ import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ghReleaseStore } from './github-releases.ts';
 import {
+  indexPublicKey,
   isPublishingEnabled,
-  PIPELINE_ENV,
+  releaseRepository,
   REPOSITORY_ROOT,
-  requireEnvironment,
   runStep,
-  trustedIndexKeys,
   writeStepOutputs,
 } from './pipeline-environment.ts';
 import { planRelease } from './release-plan.ts';
@@ -24,11 +23,11 @@ await runStep('plan ', async () => {
   if (values.out === undefined) {
     throw new Error('要用 --out 指定 plan.json 写到哪');
   }
-  const githubRepository = requireEnvironment(PIPELINE_ENV.repository);
+  const githubRepository = releaseRepository();
   const plan = await planRelease({
     repository: REPOSITORY_ROOT,
     store: ghReleaseStore(githubRepository),
-    trustedKeys: trustedIndexKeys(),
+    indexPublicKey: indexPublicKey(),
     githubRepository,
     isPublishing: isPublishingEnabled(),
   });

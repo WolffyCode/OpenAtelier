@@ -13,6 +13,7 @@ import {
 import {
   APP_RELEASE_UNIT,
   appVersionOf,
+  buildCommitOf,
   computeVersion,
   isInUnit,
   versionCommitOf,
@@ -156,6 +157,9 @@ describe('beta、release 按合进来的 alpha 提交算', () => {
     mergeInto(repository, 'beta', 'alpha');
     expect(versionCommitOf(repository)).toBe(released);
     expect(appVersionOf(repository)).toBe('0.1.1-beta');
+    // 构建算的提交也是合进来的那个 alpha 提交，不是 beta 上的合并提交：跟 tag、变更记录说的是同一个
+    expect(buildCommitOf(repository)).toBe(released.slice(0, 8));
+    expect(git(repository, 'rev-parse', 'HEAD')).not.toBe(released);
     const titles = computeVersion(
       repository,
       versionCommitOf(repository),

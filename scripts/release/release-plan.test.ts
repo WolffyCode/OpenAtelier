@@ -105,7 +105,7 @@ function plan(repository: string, store: FakeReleaseStore) {
   return planRelease({
     repository,
     store,
-    trustedKeys: [key.trusted],
+    indexPublicKey: key.publicKey,
     githubRepository: TEST_GITHUB_REPOSITORY,
     isPublishing: true,
   });
@@ -192,7 +192,7 @@ describe('plan', () => {
     expect((await plan(repository, store)).decision).toBe('nothing');
   });
 
-  test('总清单是用不认识的钥匙签的（刚换过钥匙）：只补总清单，不失败', async () => {
+  test('总清单的签名核不过（钥匙重新生成过）：只补总清单，不失败', async () => {
     const repository = newRepository();
     const released = betaWithFeatureAndFix(repository);
     const store = fakeReleaseStore();
@@ -201,7 +201,7 @@ describe('plan', () => {
     const rotated = await planRelease({
       repository,
       store,
-      trustedKeys: [indexKeyFixture().trusted],
+      indexPublicKey: indexKeyFixture().publicKey,
       githubRepository: TEST_GITHUB_REPOSITORY,
       isPublishing: false,
     });

@@ -10,12 +10,7 @@ import { appEntryOf } from './app-release.ts';
 import { ghReleaseStore } from './github-releases.ts';
 import { composeCurrentIndex, indexBytesOf } from './index-release.ts';
 import { readPackageResult } from './package-result.ts';
-import {
-  PIPELINE_ENV,
-  REPOSITORY_ROOT,
-  requireEnvironment,
-  runStep,
-} from './pipeline-environment.ts';
+import { releaseRepository, REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
 import { readReleasePlan } from './release-plan.ts';
 import { INDEX_FILE } from './release-tags.ts';
 
@@ -36,7 +31,7 @@ await runStep('重算总清单', async () => {
     throw new Error('发布开关开着时这一版已经发布了，不该再给 --pending-result');
   }
   const now = new Date();
-  const githubRepository = requireEnvironment(PIPELINE_ENV.repository);
+  const githubRepository = releaseRepository();
   const index = await composeCurrentIndex({
     store: ghReleaseStore(githubRepository),
     repository: REPOSITORY_ROOT,

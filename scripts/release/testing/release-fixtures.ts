@@ -3,11 +3,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import type { AppEntry } from '@openatelier/protocol';
-import {
-  indexKeyIdOf,
-  rawPublicKeyOf,
-  type TrustedIndexKey,
-} from '@openatelier/host-core/release-signing';
+import { rawPublicKeyOf } from '@openatelier/host-core/release-signing';
 import { APP_ENTRY_FILE, appTagOf } from '../release-tags.ts';
 import type { FakeReleaseStore } from './fake-release-store.ts';
 
@@ -54,15 +50,11 @@ export function seedApp(store: FakeReleaseStore, entry: AppEntry, targetCommit: 
   });
 }
 
-/** 一把现生成的清单钥匙：私钥 PEM 和软件认的公钥。 */
-export function indexKeyFixture(): {
-  readonly privateKeyPem: string;
-  readonly trusted: TrustedIndexKey;
-} {
+/** 一把现生成的清单钥匙：私钥 PEM 和软件认的公钥（原始 32 字节的 base64）。 */
+export function indexKeyFixture(): { readonly privateKeyPem: string; readonly publicKey: string } {
   const { privateKey } = generateKeyPairSync('ed25519');
-  const publicKey = rawPublicKeyOf(privateKey);
   return {
     privateKeyPem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    trusted: { keyId: indexKeyIdOf(publicKey), publicKey },
+    publicKey: rawPublicKeyOf(privateKey),
   };
 }

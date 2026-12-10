@@ -7,12 +7,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { ghReleaseStore } from './github-releases.ts';
 import { GITHUB_WEB_BASE, publishIndex } from './index-release.ts';
-import {
-  PIPELINE_ENV,
-  REPOSITORY_ROOT,
-  requireEnvironment,
-  runStep,
-} from './pipeline-environment.ts';
+import { releaseRepository, REPOSITORY_ROOT, runStep } from './pipeline-environment.ts';
 import { readReleasePlan } from './release-plan.ts';
 
 await runStep('发布总清单', async () => {
@@ -29,7 +24,7 @@ await runStep('发布总清单', async () => {
     encoding: 'utf8',
   }).trim();
   await publishIndex({
-    store: ghReleaseStore(requireEnvironment(PIPELINE_ENV.repository)),
+    store: ghReleaseStore(releaseRepository()),
     directory: resolve(values.dir),
     targetCommit: betaHead,
     webBase: GITHUB_WEB_BASE,

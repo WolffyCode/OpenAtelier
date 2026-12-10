@@ -11,11 +11,7 @@ import {
   RELEASE_INDEX_FORMAT,
   type ReleaseIndex,
 } from '@openatelier/protocol';
-import {
-  readSignedIndex,
-  type SignedIndexReading,
-  type TrustedIndexKey,
-} from '@openatelier/host-core/release-signing';
+import { readSignedIndex, type SignedIndexReading } from '@openatelier/host-core/release-signing';
 import { compareVersions, parseVersion } from '@openatelier/sdk';
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
 import {
@@ -199,7 +195,8 @@ export function nextIndexSequence(releases: readonly GitHubRelease[]): number {
 export async function readLatestIndex(input: {
   readonly store: ReleaseStore;
   readonly releases: readonly GitHubRelease[];
-  readonly trustedKeys: readonly TrustedIndexKey[];
+  /** 软件认的那一把清单公钥。 */
+  readonly publicKey: string;
   readonly repository: string;
 }): Promise<SignedIndexReading> {
   const published = input.releases
@@ -222,7 +219,7 @@ export async function readLatestIndex(input: {
   return readSignedIndex({
     indexBytes,
     signatureBytes,
-    trustedKeys: input.trustedKeys,
+    publicKey: input.publicKey,
     repository: input.repository,
   });
 }

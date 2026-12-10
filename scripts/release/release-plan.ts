@@ -5,7 +5,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { type AppChange, appEntrySchema } from '@openatelier/protocol';
-import type { TrustedIndexKey } from '@openatelier/host-core/release-signing';
 import { compareVersions, fullVersionOf } from '@openatelier/sdk';
 import type { GitHubRelease, ReleaseStore } from './github-releases.ts';
 import {
@@ -181,13 +180,13 @@ async function isIndexCurrent(input: {
   readonly releases: readonly GitHubRelease[];
   readonly published: readonly PublishedApp[];
   readonly withdrawals: readonly Withdrawal[];
-  readonly trustedKeys: readonly TrustedIndexKey[];
+  readonly indexPublicKey: string;
   readonly githubRepository: string;
 }): Promise<boolean> {
   const latest = await readLatestIndex({
     store: input.store,
     releases: input.releases,
-    trustedKeys: input.trustedKeys,
+    publicKey: input.indexPublicKey,
     repository: input.githubRepository,
   });
   if (!latest.ok) {
@@ -212,8 +211,8 @@ export async function planRelease(input: {
   /** 本地检出（要有完整历史和 tag）。 */
   readonly repository: string;
   readonly store: ReleaseStore;
-  /** 核线上总清单用的公钥（`signing.json`）。 */
-  readonly trustedKeys: readonly TrustedIndexKey[];
+  /** 核线上总清单用的那一把公钥（`signing.json`）。 */
+  readonly indexPublicKey: string;
   /** GitHub 上的 `owner/name`。 */
   readonly githubRepository: string;
   readonly isPublishing: boolean;

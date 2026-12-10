@@ -3,10 +3,10 @@
  * 页面构建（apps/web/vite.config.ts）调这个命令拿版本号：算法只在 versions.ts 一处，页面那边不跨包引脚本。
  */
 import { resolve } from 'node:path';
-import { appVersionOf, headCommitOf } from './versions.ts';
+import { appVersionOf, buildCommitOf } from './versions.ts';
 
 const REPOSITORY = resolve(import.meta.dirname, '..', '..');
 
 console.log(
-  JSON.stringify({ version: appVersionOf(REPOSITORY), commit: headCommitOf(REPOSITORY) }),
+  JSON.stringify({ version: appVersionOf(REPOSITORY), commit: buildCommitOf(REPOSITORY) }),
 );
