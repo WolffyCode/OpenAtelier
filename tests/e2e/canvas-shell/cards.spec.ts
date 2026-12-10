@@ -37,7 +37,7 @@ test.describe('卡片：新增', () => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     const point = await workbench.screenPointOf({ x: 200, y: 150 });
-    await workbench.mouse.click(point.x, point.y, { button: 'right' });
+    await workbench.page.mouse.click(point.x, point.y, { button: 'right' });
     const menu = page.getByRole('menu', { name: '新增卡片' });
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('menuitem')).toHaveText([
@@ -176,30 +176,30 @@ test.describe('卡片：移动和叠放', () => {
     const rect = { x: 40, y: 40, w: 400, h: 300 };
     const card = await workbench.placeCard(CARDS.counter, rect);
     const grab = await workbench.grabPoint(card.cardId);
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(grab.x + 2, grab.y + 1);
+    await workbench.page.mouse.move(grab.x, grab.y);
+    await workbench.page.mouse.down();
+    await workbench.page.mouse.move(grab.x + 2, grab.y + 1);
     await expect(workbench.card(card.cardId)).toHaveAttribute('data-lifted', 'false');
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     expect(await workbench.rectOf(card.cardId)).toEqual(rect);
 
     const start = await workbench.boxOf(workbench.card(card.cardId));
     const offset = { x: grab.x - start.x, y: grab.y - start.y };
-    await workbench.mouse.move(grab.x, grab.y);
-    await workbench.mouse.down();
+    await workbench.page.mouse.move(grab.x, grab.y);
+    await workbench.page.mouse.down();
     for (const step of [
       { x: 30, y: 10 },
       { x: 120, y: 60 },
       { x: 260, y: 140 },
     ]) {
-      await workbench.mouse.move(grab.x + step.x, grab.y + step.y);
+      await workbench.page.mouse.move(grab.x + step.x, grab.y + step.y);
       await expect(workbench.card(card.cardId)).toHaveAttribute('data-lifted', 'true');
       const box = await workbench.boxOf(workbench.card(card.cardId));
       expect(box.x + offset.x).toBeCloseTo(grab.x + step.x, 0);
       expect(box.y + offset.y).toBeCloseTo(grab.y + step.y, 0);
       expect(await workbench.rectOf(card.cardId)).toEqual(rect);
     }
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
     expectRectNear(await workbench.rectOf(card.cardId), { ...rect, x: 300, y: 180 });
   });
@@ -213,7 +213,7 @@ test.describe('卡片：移动和叠放', () => {
     await workbench.liftAndMoveTo(grab, { x: grab.x + 300, y: grab.y + 120 });
     const landed = await workbench.boxOf(workbench.card(card.cardId));
     await workbench.recordCardFrames(card.cardId);
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     // 记 30 帧（60 Hz 下半秒），松手后的每一帧都看到
     const lefts = await workbench.recordedCardFrames(SETTLE_FRAMES);
     const farthest = Math.max(...lefts.map((left) => Math.abs(left - landed.x)));
@@ -247,7 +247,7 @@ test.describe('卡片：移动和叠放', () => {
     const overlap = await workbench.screenPointOf({ x: 300, y: 250 });
     expect(await workbench.cardIdAtPoint(overlap)).toBe(upper.cardId);
     const exposed = await workbench.screenPointOf({ x: 100, y: 200 });
-    await workbench.mouse.click(exposed.x, exposed.y);
+    await workbench.page.mouse.click(exposed.x, exposed.y);
     await expect.poll(() => workbench.cardIdAtPoint(overlap)).toBe(lower.cardId);
     await expect(workbench.card(lower.cardId)).toHaveAttribute('data-focused', 'true');
     const { cards } = await workbench.canvas();
@@ -263,7 +263,7 @@ test.describe('卡片：移动和叠放', () => {
     const grab = await workbench.grabPoint(card.cardId);
     await workbench.liftAndMoveTo(grab, { x: grab.x + 300, y: grab.y + 100 });
     await page.keyboard.press('Escape');
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await workbench.expectCardAt(card.cardId, rect);
     expect(await workbench.rectOf(card.cardId)).toEqual(rect);
   });
@@ -276,7 +276,7 @@ test.describe('卡片：移动和叠放', () => {
     const grab = await workbench.grabPoint(card.cardId);
     const area = await workbench.areaBox();
     await workbench.liftAndMoveTo(grab, { x: area.x - 10, y: grab.y });
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await workbench.expectCardAt(card.cardId, rect);
     expect(await workbench.rectOf(card.cardId)).toEqual(rect);
   });
@@ -299,7 +299,7 @@ test.describe('卡片：合并只认标题栏（需求 0188）', () => {
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-merge-target', 'true');
     await expect(page.locator('[data-drag-ghost]')).toContainText('松手并成页签');
     await expect(workbench.card(source.cardId)).toHaveCSS('opacity', '0');
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect(workbench.card(source.cardId)).toHaveCount(0);
     expect(await workbench.tabIdsOf(target.cardId)).toEqual([
       source.tabId,
@@ -331,7 +331,7 @@ test.describe('卡片：合并只认标题栏（需求 0188）', () => {
     await page.waitForTimeout(300);
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-merge-target', 'false');
     await page.keyboard.press('Escape');
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await workbench.expectCardAt(source.cardId, rect);
     expect(await workbench.tabIdsOf(target.cardId)).toEqual([target.tabId]);
   });
@@ -374,7 +374,7 @@ test.describe('卡片：⌘ 拖平移、⌘ 点交还卡片（需求 0217）', (
     const note = await workbench.placeCard(CARDS.note, rect);
     const blank = await workbench.screenPointOf({ x: 700, y: 400 });
     await page.keyboard.down('Control');
-    await workbench.mouse.click(blank.x, blank.y);
+    await workbench.page.mouse.click(blank.x, blank.y);
     await page.keyboard.up('Control');
     await expect(page.getByRole('menu', { name: '新增卡片' })).toBeVisible();
     await page.keyboard.press('Escape');
@@ -424,7 +424,7 @@ async function expectDragToEdgeLandsUnderPointer(
   const grabOffset = { x: grab.x - start.x, y: grab.y - start.y };
   await workbench.liftAndMoveTo(grab, path.edge);
   await expect.poll(async () => path.hasPanned(await workbench.camera())).toBe(true);
-  await workbench.mouse.move(path.back.x, path.back.y);
+  await workbench.page.mouse.move(path.back.x, path.back.y);
   const stopped = await workbench.camera();
   await workbench.page.waitForTimeout(300);
   expect(await workbench.camera()).toEqual(stopped);
@@ -433,7 +433,7 @@ async function expectDragToEdgeLandsUnderPointer(
     x: stopped.x + (path.back.x - area.x) / stopped.zoom,
     y: stopped.y + (path.back.y - area.y) / stopped.zoom,
   };
-  await workbench.mouse.up();
+  await workbench.page.mouse.up();
   await expect.poll(async () => (await workbench.rectOf(card.cardId)).x).not.toBe(rect.x);
   expectRectNear(await workbench.rectOf(card.cardId), {
     ...rect,
@@ -509,7 +509,7 @@ test.describe('卡片：改大小', () => {
     const live = await workbench.boxOf(workbench.card(card.cardId));
     expect(live.width).toBeCloseTo(600, 0);
     expect(live.height).toBeCloseTo(300, 0);
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect.poll(async () => (await workbench.rectOf(card.cardId)).w).not.toBe(rect.w);
     const resized = await workbench.rectOf(card.cardId);
     expect(resized.w / resized.h).toBeCloseTo(rect.w / rect.h, 2);
@@ -578,7 +578,7 @@ test.describe('卡片：放大', () => {
     const target = await workbench.placeCard(CARDS.counter, rect);
     await workbench.setCamera({ x: 137.5, y: 61.25, zoom: 0.6 });
     const grab = await workbench.grabPoint(target.cardId);
-    await workbench.mouse.dblclick(grab.x, grab.y);
+    await workbench.page.mouse.dblclick(grab.x, grab.y);
     await expect(workbench.card(target.cardId)).toHaveAttribute('data-maximized', 'true');
     await workbench.expectBox(
       workbench.card(target.cardId),

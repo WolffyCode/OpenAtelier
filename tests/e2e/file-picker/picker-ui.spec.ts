@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { PickOptions } from '@openatelier/sdk';
 import type { HostProcess } from '@openatelier/testkit/node';
-import { installPointerLog, SyncedMouse } from '../canvas-shell/synced-mouse.ts';
 import { installClipboardProbe } from '../clipboard-page.ts';
 import { connectHost, WITHOUT_SCROLLING } from '@openatelier/testkit/e2e';
 import {
@@ -107,8 +106,6 @@ test('列表里双击进目录、⌘↑ 回来；⌘1 ⌘3 换看法，分栏里
 test('拖右下角改大小：两边一起长；关掉再打开还是这么大，双击右下角回到默认大小（需求 0060）', async ({
   page,
 }) => {
-  await installPointerLog(page);
-  const mouse = new SyncedMouse(page);
   const hostId = await openPicker(page);
   const before = await dialogSize(page);
   const corner = page.getByTitle(RESIZE_TITLE);
@@ -117,10 +114,10 @@ test('拖右下角改大小：两边一起长；关掉再打开还是这么大�
     throw new Error('右下角的把手没画出来');
   }
   const start = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
-  await mouse.move(start.x, start.y);
-  await mouse.down();
-  await mouse.move(start.x + DRAG.x, start.y + DRAG.y, { steps: 5 });
-  await mouse.up();
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + DRAG.x, start.y + DRAG.y, { steps: 5 });
+  await page.mouse.up();
   const grown = {
     width: before.width + DRAG.x * CENTERED_GROWTH,
     height: before.height + DRAG.y * CENTERED_GROWTH,

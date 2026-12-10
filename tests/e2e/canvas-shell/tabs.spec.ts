@@ -53,7 +53,7 @@ test.describe('页签：新增和切换', () => {
     const counter = await workbench.placeCard(CARDS.counter, { x: 0, y: 0, w: 388, h: 308 });
     await workbench.placeCard(CARDS.note, { x: 480, y: 0, w: 308, h: 228 });
     const grab = await workbench.grabPoint(counter.cardId);
-    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.page.mouse.click(grab.x, grab.y, { button: 'right' });
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem')).toHaveText([
       /^新增页签/u,
@@ -283,14 +283,14 @@ test.describe('页签：拖动', () => {
     const from = await workbench.centerOf(workbench.tabButton(counterTabId));
     const toWorld = { x: 480, y: 300 };
     const to = await workbench.screenPointOf(toWorld);
-    await workbench.mouse.move(from.x, from.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(to.x, to.y, { steps: 8 });
+    await workbench.page.mouse.move(from.x, from.y);
+    await workbench.page.mouse.down();
+    await workbench.page.mouse.move(to.x, to.y, { steps: 8 });
     await expect(workbench.tabButton(counterTabId)).toHaveAttribute('data-lifted', 'true');
     const size = await workbench.pixelSizeOf({ w: 8, h: 8 });
     const expected = { x: toWorld.x - TAB_GRAB.x, y: toWorld.y - TAB_GRAB.y, ...size };
     await workbench.expectBox(workbench.dropPreview, () => workbench.screenBoxOf(expected));
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect.poll(() => workbench.cardIdOfTab(counterTabId)).not.toBe(source.cardId);
     const newCardId = await workbench.cardIdOfTab(counterTabId);
     if (newCardId === undefined) {
@@ -352,11 +352,11 @@ test.describe('页签：拖动', () => {
     const first = await workbench.centerOf(workbench.tabButton(card.tabId));
     const thirdBox = await workbench.boxOf(workbench.tabButton(thirdTabId));
     const lastSlot = { x: thirdBox.x + thirdBox.width * 0.75, y: first.y };
-    await workbench.mouse.move(first.x, first.y);
-    await workbench.mouse.down();
-    await workbench.mouse.move(lastSlot.x, lastSlot.y, { steps: 8 });
+    await workbench.page.mouse.move(first.x, first.y);
+    await workbench.page.mouse.down();
+    await workbench.page.mouse.move(lastSlot.x, lastSlot.y, { steps: 8 });
     await expect(workbench.card(card.cardId).locator('[class*="_tabInsertion_"]')).toHaveCount(1);
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect
       .poll(() => workbench.tabIdsOf(card.cardId))
       .toEqual([secondTabId, thirdTabId, card.tabId]);

@@ -22,12 +22,12 @@ function centerOf(box: Box): Point {
 async function pressGripAndMove(workbench: WorkbenchPage, to: Point): Promise<void> {
   const grip = await workbench.boxOf(islandOf(workbench.page).locator('[data-island-grip]'));
   const from = centerOf(grip);
-  await workbench.mouse.move(from.x, from.y);
-  await workbench.mouse.down();
+  await workbench.page.mouse.move(from.x, from.y);
+  await workbench.page.mouse.down();
   for (let step = 1; step <= STEPS; step += 1) {
     const x = from.x + ((to.x - from.x) * step) / STEPS;
     const y = from.y + ((to.y - from.y) * step) / STEPS;
-    await workbench.mouse.move(x, y);
+    await workbench.page.mouse.move(x, y);
   }
 }
 
@@ -54,7 +54,7 @@ test.describe('浮岛（需求 0195）', () => {
     await expect(page.locator('[data-island-layer] > [data-shown="true"]')).toBeVisible();
     const dragging = await workbench.boxOf(islandOf(page));
     expect(dragging.x).toBeLessThan(area.x + 40);
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect(islandOf(page)).toHaveAttribute('data-island-edge', 'left');
     await expect(islandOf(page)).toHaveAttribute('data-orientation', 'vertical');
     await expect(page.locator('[data-island-layer] > [data-shown="true"]')).toHaveCount(0);

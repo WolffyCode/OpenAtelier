@@ -1084,7 +1084,7 @@ test('页签菜单中间那段：新对话、在 agent对话树里搜索、添�
   ];
   const shownOwnItems = async () => {
     const grab = await workbench.grabPoint(tree.cardId);
-    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.page.mouse.click(grab.x, grab.y, { button: 'right' });
     const items = await page.getByRole('menu').getByRole('menuitem').allTextContents();
     await page.keyboard.press('Escape');
     return ownItems.filter((item) => items.some((text) => text.startsWith(item)));
@@ -1095,7 +1095,7 @@ test('页签菜单中间那段：新对话、在 agent对话树里搜索、添�
   await expect(archivedEntryOf(tree)).toHaveText('已归档1');
   expect(await shownOwnItems()).toEqual(ownItems);
   const grab = await workbench.grabPoint(tree.cardId);
-  await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+  await workbench.page.mouse.click(grab.x, grab.y, { button: 'right' });
   await page.getByRole('menuitem', { name: /在 agent对话树里搜索/ }).click(WITHOUT_SCROLLING);
   await expect(tree.card.getByRole('searchbox')).toBeFocused();
 });

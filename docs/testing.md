@@ -85,7 +85,6 @@ Vitest 浏览器模式会把测试装在它自己页面的 iframe 里跑，这�
   - 读卡框、抓取点、页签的位置都经 `WorkbenchPage` 的帮手，它们先等元素和它所在的卡的过渡播完；`expectCardAt` 等卡停在世界里的那一块上（按界面上的镜头换算），差一点、还在滑不算到。摆卡、加页签的帮手还等页签的内容建好，页签条的宽度这时才定下来。
   - **不让 Playwright 替用户滚动。** 点、悬停、拖（`click`、`dblclick`、`hover`、`tap`、`check`、`uncheck`、`setChecked`、`dragTo`、`dragAndDrop`）一律带 `WITHOUT_SCROLLING`，点的是卡片里的东西还是菜单、确认框都一样。元素没停稳或被挡住时，Playwright 会重试，从第 2 次起依次按 end、center、start 对齐自己调 `scrollIntoView`，把卡里能滚的地方滚走，后面按位置算的屏幕坐标就全错了。
   - `fill`、`press`、`focus` 这类会聚焦的操作没有这个选项，它们调的 `focus()` 会把没整个露出来的元素滚进视野。改用 `WorkbenchPage` 的 `fillWithoutScrolling`、`focusWithoutScrolling`，按键用 `page.keyboard`。按坐标操作鼠标不会滚。要挪镜头，显式调 `setCamera`。〔门禁：`openatelier/e2e-no-auto-scroll`，管 `tests/e2e`、`tests/desktop` 和插件的 `e2e/`。它按方法名查：在 `evaluate` 里直接调 DOM 的 `click()` 也会被拦，改用 `dispatchEvent`；DOM 的 `focus()` 要带 `{ preventScroll: true }`〕
-  - **按坐标操作鼠标走 `workbench.mouse`，不直接用 `page.mouse`。** `page.mouse` 在 WebKit 里不等页面处理完就返回，按下和后面几步移动不到 2 毫秒就全发出去；页面没收到其中哪一下，测试也不知道，要到后面的断言才挂，报的是「拖动没开始」这类看不出原因的错。`workbench.mouse`（`synced-mouse.ts`）用法跟 `page.mouse` 一样，但每发一个事件都等页面在 window 上真的收到了（位置差一个像素以内）再发下一个，没收到就当场报错，附上最近收到的指针事件。量帧率的 `performance.spec.ts` 要的就是连续不停的指针流，不走它。
   - 结果取决于「眼前这一屏」的用例（在眼前找空位），在那一步之前用 `camera()` 核对镜头停在预期的位置，免得错在别处、报在这里。`camera()` 读的是界面上世界层的 `transform`，模型里的镜头要停 220 毫秒才写。
   - 世界坐标和屏幕坐标之间用 `screenPointOf`、`screenBoxOf` 换，都按界面上此刻的镜头算。
   - 浏览器把元素摆在小数像素上。拖出来、右键点出来的位置用 `expectRectNear` 核对，差一个多像素以内算对。

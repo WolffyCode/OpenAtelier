@@ -261,7 +261,7 @@ test('页签菜单：没打开文件夹时只有「打开文件夹…」，打�
   ];
   const shownOwnItems = async () => {
     const grab = await workbench.grabPoint(opened.cardId);
-    await workbench.mouse.click(grab.x, grab.y, { button: 'right' });
+    await workbench.page.mouse.click(grab.x, grab.y, { button: 'right' });
     const items = await page.getByRole('menu').getByRole('menuitem').allTextContents();
     await page.keyboard.press('Escape');
     return ownItems.filter((item) => items.some((text) => text.startsWith(item)));
@@ -438,14 +438,14 @@ test('拖到文件夹上是挪，停在收起的文件夹上自己展开；按�
   const from = await workbench.centerOf(workbench.row(opened, 'file10.txt'));
   await workbench.liftAndMoveTo(from, await workbench.centerOf(workbench.row(opened, 'docs')));
   await expect(workbench.row(opened, 'docs')).toHaveAttribute('aria-expanded', 'true');
-  await workbench.mouse.up();
+  await workbench.page.mouse.up();
   await expect(readFile(join(folder, 'docs', 'file10.txt'), 'utf8')).resolves.toBe('10');
   await expect(workbench.row(opened, 'file10.txt')).toHaveAttribute('aria-level', '2');
 
   const readme = await workbench.centerOf(workbench.row(opened, 'README.md'));
   await workbench.liftAndMoveTo(readme, await workbench.centerOf(workbench.row(opened, 'src')));
   await page.keyboard.down('Alt');
-  await workbench.mouse.up();
+  await workbench.page.mouse.up();
   await page.keyboard.up('Alt');
   await expect(readFile(join(folder, 'src', 'README.md'), 'utf8')).resolves.toContain('第二行');
   await expect(readFile(join(folder, 'README.md'), 'utf8')).resolves.toContain('第二行');

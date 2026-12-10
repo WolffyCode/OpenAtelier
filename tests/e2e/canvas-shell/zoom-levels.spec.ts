@@ -87,7 +87,7 @@ test.describe('画布：缩放三档（需求 0189、0217）', () => {
     await expect(textbox).not.toBeFocused();
 
     const center = await workbench.centerOf(workbench.card(note.cardId));
-    await workbench.mouse.dblclick(center.x, center.y);
+    await workbench.page.mouse.dblclick(center.x, center.y);
     await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(1, 4);
     await expect(page.locator('[data-canvas-area]')).toHaveAttribute('data-zoom-tier', 'full');
   });

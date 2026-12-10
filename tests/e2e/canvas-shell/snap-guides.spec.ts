@@ -18,7 +18,7 @@ test.describe('对齐参考线（需求 0192）', () => {
     await workbench.liftAndMoveTo(grab, { x: grab.x + 5, y: grab.y + 40 });
     const guides = page.locator('[data-snap-guides] line[data-guide="align"]');
     await expect(guides).toHaveCount(1);
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect(guides).toHaveCount(0);
     await expect.poll(async () => (await workbench.rectOf(moving.cardId)).y).not.toBe(MOVING.y);
     expectRectNear(await workbench.rectOf(moving.cardId), {
@@ -38,7 +38,7 @@ test.describe('对齐参考线（需求 0192）', () => {
     await page.keyboard.down('Meta');
     await workbench.liftAndMoveTo(grab, { x: grab.x + 5, y: grab.y + 40 });
     await expect(page.locator('[data-snap-guides] line')).toHaveCount(0);
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await page.keyboard.up('Meta');
     await expect.poll(async () => (await workbench.rectOf(moving.cardId)).y).not.toBe(MOVING.y);
     expectRectNear(await workbench.rectOf(moving.cardId), {
@@ -58,7 +58,7 @@ test.describe('对齐参考线（需求 0192）', () => {
     // 往左挪 25：左边离别的卡右边 15，比 12 像素缝多 3
     await workbench.liftAndMoveTo(grab, { x: grab.x - 25, y: grab.y });
     await expect(page.locator('[data-snap-guides] text')).toHaveText(String(CARD_GAP));
-    await workbench.mouse.up();
+    await workbench.page.mouse.up();
     await expect
       .poll(async () => (await workbench.rectOf(moving.cardId)).x)
       .toBe(ANCHOR.x + ANCHOR.w + CARD_GAP);
