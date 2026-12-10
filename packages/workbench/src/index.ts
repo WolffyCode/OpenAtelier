@@ -1,3 +1,5 @@
+export { installSystemSettings, SYSTEM_SETTINGS_TABS } from './settings/system-tabs/index.ts';
+export { pluginDetailStep } from './settings/system-tabs/plugins-tab.ts';
 export { Workbench, type WorkbenchProps } from './workbench.tsx';
 export type {
   AppUpdateActions,

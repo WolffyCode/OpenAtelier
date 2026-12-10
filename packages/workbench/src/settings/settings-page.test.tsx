@@ -1,3 +1,4 @@
+import type { SettingsTabBadge } from '@openatelier/client-core';
 import '@openatelier/ui/theme.css';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -212,6 +213,68 @@ describe('左边第一张卡', () => {
     await expect.element(settingsTabButton('通用')).toHaveAttribute('aria-current', 'true');
     expect(titles()).toEqual(['通用', '层级']);
     expect(settingsCardTitles()).toEqual([FORM_TITLE]);
+  });
+});
+
+/** 一个能改的角标信号源。 */
+function badgeSource(initial: SettingsTabBadge | null) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    set(next: SettingsTabBadge | null) {
+      current = next;
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+const gearDot = () => settingsButton.element().querySelector('[data-settings-badge]');
+const alertMark = () => settingsTabButton('需求看板').getByRole('img', { name: '有问题要看' });
+
+function tabText(title: string): string | null {
+  return settingsTabButton(title).element().textContent;
+}
+
+describe('系统页签的角标（需求 0235）', () => {
+  test('数字画在页签名后面，出问题换成红点，没有就不画；浮岛齿轮跟着出小点，有红点是红的；搜索时让给命中数', async () => {
+    const { runtime } = await renderWithSettings();
+    const badge = badgeSource({ kind: 'count', count: 2 });
+    runtime.settingsTabs.registerSystem({ definition: layoutTab, order: 99, badge });
+    // 信号源每次现做一个新对象也只画一次，不会一直重画
+    const unregisterFresh = runtime.settingsTabs.registerSystem({
+      definition: { ...layoutTab, id: 'alice.board/fresh-badge', title: '新对象' },
+      order: 100,
+      badge: { get: () => ({ kind: 'count', count: 5 }), subscribe: () => () => undefined },
+    });
+    await expect.poll(() => gearDot()?.getAttribute('data-settings-badge')).toBe('count');
+    await userEvent.click(settingsButton);
+    await expect.poll(() => tabText('需求看板')).toBe('需求看板2');
+    expect(tabText('通用')).toBe('通用');
+    expect(tabText('新对象')).toBe('新对象5');
+
+    badge.set({ kind: 'alert' });
+    await expect.element(alertMark()).toBeVisible();
+    expect(tabText('需求看板')).toBe('需求看板');
+    expect(gearDot()?.getAttribute('data-settings-badge')).toBe('alert');
+    expect(getComputedStyle(gearDot() ?? document.body).backgroundColor).toBe(
+      getComputedStyle(alertMark().element()).backgroundColor,
+    );
+
+    await userEvent.fill(searchBox, '需求');
+    await expect.element(alertMark()).not.toBeInTheDocument();
+    await userEvent.fill(searchBox, '');
+    await expect.element(alertMark()).toBeVisible();
+
+    badge.set(null);
+    await expect.element(alertMark()).not.toBeInTheDocument();
+    expect(gearDot()?.getAttribute('data-settings-badge')).toBe('count');
+    unregisterFresh();
+    await expect.poll(gearDot).toBeNull();
   });
 });
 

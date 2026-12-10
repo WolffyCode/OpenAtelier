@@ -185,6 +185,26 @@
   color: var(--oa-fg-muted);
   font-variant-numeric: tabular-nums;
 }
+/* 页签内容给的角标（需求 0235）：数字是蓝底小签，出问题是红点 */
+.countBadge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--oa-info);
+  color: var(--oa-on-accent);
+  font-size: var(--oa-text-xs);
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.alertBadge {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--oa-danger);
+}
 .nothing {
   margin: 0;
   padding: 70px 18px;

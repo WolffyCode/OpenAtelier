@@ -74,23 +74,24 @@ test('已安装：页面装着的和只有后台半的各一行，版本号加�
   await expect(
     list.getByText(new RegExp(String.raw`^\d+ 个 · 软件 ${APP_VERSION_CORE}-alpha`)),
   ).toBeVisible();
-  for (const name of ['设置', 'agent对话框', '目录树', '文件选择器', '对话内容显示', '假对话']) {
+  for (const name of ['agent对话框', '目录树', '文件选择器', '对话内容显示', '假对话']) {
     await expect(nameButton(list, name)).toBeVisible();
   }
   const card = nameButton(list, '卡片契约夹具');
   await expect(card).toContainText('0.0.0');
   await expect(card).toContainText('alpha');
   await expect(card).toContainText('第三方');
-  await expect(nameButton(list, '设置')).toContainText('系统');
+  await expect(nameButton(list, '假对话')).toContainText('系统');
+  // 设置的系统页签在壳子里，不是插件（需求 0235）
+  await expect(nameButton(list, '设置')).toHaveCount(0);
   await expect(nameButton(list, '目录树')).toContainText('自带');
   await expect(list.getByText('运行中').first()).toBeVisible();
 });
 
 test('系统插件没有开关，写「锁定」；第三方和自带的都有开关', async ({ page }) => {
   const { list } = await openPluginsTab(page);
-  await expect(switchOf(list, '设置')).toHaveCount(0);
   await expect(switchOf(list, '假对话')).toHaveCount(0);
-  await expect(list.getByText('锁定')).toHaveCount(2);
+  await expect(list.getByText('锁定')).toHaveCount(1);
   await expect(switchOf(list, '卡片契约夹具')).toBeEnabled();
   await expect(switchOf(list, '目录树')).toBeEnabled();
 });

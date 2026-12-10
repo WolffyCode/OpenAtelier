@@ -13,7 +13,6 @@ import {
   z,
   type Context,
   type ModelHandleOf,
-  type PluginRole,
   type SettingsTabDefinition,
 } from '@openatelier/sdk';
 import {
@@ -225,12 +224,12 @@ export const layoutTab = defineSettingsTab({
 });
 
 /**
- * 经加载器装一个只登记设置页签的插件，角色照出厂清单的写法给（需求 0106）；返回停用它的函数：让假本机 host 报它停用，
- * 页面把它的前端半停掉（需求 0111）。
+ * 经加载器装一个只登记设置页签的插件（需求 0106）；返回停用它的函数：让假本机 host 报它停用，页面把它的前端半停掉
+ * （需求 0111）。
  */
 async function installTabs(
   workbench: { readonly runtime: WorkbenchRuntime; readonly host: TestLocalHost },
-  plugin: { readonly id: string; readonly role: PluginRole },
+  pluginId: string,
   tabs: readonly SettingsTabDefinition[],
 ): Promise<() => Promise<void>> {
   const { runtime, host } = workbench;
@@ -239,15 +238,20 @@ async function installTabs(
     apply: (ctx: Context) => tabs.forEach((tab) => ctx.settingsTabs.register(tab)),
   };
   await runtime.installedPlugins.install([
-    { ...plugin, manifest: testManifestOf(plugin.id), load: () => Promise.resolve(module) },
+    {
+      id: pluginId,
+      role: 'third-party',
+      manifest: testManifestOf(pluginId),
+      load: () => Promise.resolve(module),
+    },
   ]);
   return async () => {
-    host.report([testHostReport(plugin.id, 'disabled', plugin.role)]);
+    host.report([testHostReport(pluginId, 'disabled')]);
     await runtime.installedPlugins.whenReconciled();
   };
 }
 
-/** 渲染一个装好两个系统页签的工作台，设置还没打开。 */
+/** 渲染一个壳子登记好两个系统页签的工作台，设置还没打开。 */
 export async function renderWithSettings(): Promise<{
   readonly runtime: WorkbenchRuntime;
   readonly container: HTMLElement;
@@ -263,14 +267,14 @@ export async function renderWithSettings(): Promise<{
   registerTestCards(runtime);
   runtime.components.register(form);
   runtime.components.register(level);
-  const workbench = { runtime, host };
-  await installTabs(workbench, { id: 'openatelier.settings', role: 'system' }, SYSTEM_TABS);
+  SYSTEM_TABS.forEach((definition, order) =>
+    runtime.settingsTabs.registerSystem({ definition, order }),
+  );
   const { container } = await renderWorkbench({ runtime });
   return {
     runtime,
     container,
-    installPluginTab: (tab) =>
-      installTabs(workbench, { id: 'alice.board', role: 'third-party' }, [tab]),
+    installPluginTab: (tab) => installTabs({ runtime, host }, 'alice.board', [tab]),
   };
 }
 

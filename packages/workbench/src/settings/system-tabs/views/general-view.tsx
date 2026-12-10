@@ -18,7 +18,7 @@ import {
   type ViewProps,
 } from '@openatelier/ui';
 import type { ReactNode } from 'react';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import { GENERAL_ROWS, type createGeneralModel, type LanguageChoice } from '../models/general.ts';
 import { revealCountOf } from '../models/revealed-row.ts';
 import { ConfigProblems, SaveFailureNotice } from './config-notices.tsx';

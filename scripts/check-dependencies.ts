@@ -49,7 +49,8 @@ const CORE_PACKAGE_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = {
   [SDK]: [PROTOCOL, CONFIG],
   [CLIENT_CORE]: [PROTOCOL, CONFIG, SDK],
   [UI]: [PROTOCOL, SDK],
-  [WORKBENCH]: [PROTOCOL, CONFIG, SDK, CLIENT_CORE, UI],
+  // testkit 只在设置的系统页签的测试里用（需求 0235）：它们照插件的写法测模型
+  [WORKBENCH]: [PROTOCOL, CONFIG, SDK, CLIENT_CORE, UI, TESTKIT],
   [TESTKIT]: [PROTOCOL, CONFIG, SDK, CLIENT_CORE],
   [HOST_CORE]: [PROTOCOL, CONFIG, SDK],
 };

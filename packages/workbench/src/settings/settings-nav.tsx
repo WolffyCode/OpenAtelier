@@ -12,11 +12,12 @@ import {
 } from '@openatelier/ui';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { messages } from '../messages.ts';
-import { useSettingsTabs } from '../runtime-hooks.ts';
+import { useSettingsTabBadge, useSettingsTabs } from '../runtime-hooks.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import styles from './settings.module.css';
 
 const PLAIN_BUTTON = 'button';
+const IMAGE_ROLE = 'img';
 const TEXT_INPUT = 'text';
 const SEARCH_ICON = 'search';
 const CLEAR_ICON = 'x';
@@ -96,9 +97,28 @@ function TabButton(props: {
         <Icon name={tab.icon} size={TAB_ICON_SIZE} />
       </span>
       <span className={styles.tabTitle}>{display(tab.title)}</span>
-      {hitCount === 0 ? null : <span className={styles.hitCount}>{hitCount}</span>}
+      {search.isSearching ? <HitCount count={hitCount} /> : <TabBadge tabId={tab.id} />}
     </button>
   );
+}
+
+function HitCount(props: { readonly count: number }): ReactNode {
+  return props.count === 0 ? null : <span className={styles.hitCount}>{props.count}</span>;
+}
+
+/** 页签内容那边给的角标（需求 0235）：数字，或者红点；搜索时让给命中数。 */
+function TabBadge(props: { readonly tabId: string }): ReactNode {
+  const badge = useSettingsTabBadge(props.tabId);
+  const text = useText(messages);
+  if (badge === null) {
+    return null;
+  }
+  if (badge === 'alert') {
+    return (
+      <span className={styles.alertBadge} role={IMAGE_ROLE} aria-label={text.settingsTabAlert} />
+    );
+  }
+  return <span className={styles.countBadge}>{badge}</span>;
 }
 
 /** 左边第一张卡：搜索框，和分成系统、组件两组的页签。 */

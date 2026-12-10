@@ -9,7 +9,7 @@ import {
 } from '@openatelier/sdk';
 import { Icon, joinClassNames, useDisplayText, useSettingsReveal, useText } from '@openatelier/ui';
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import { isSuspendedTheme, type ThemeTile } from '../models/appearance.ts';
 import styles from './appearance-view.module.css';
 

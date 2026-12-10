@@ -5,7 +5,7 @@ import {
   type SettingsSearchItem,
   type ThemeRegistry,
 } from '@openatelier/sdk';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import type { FontSizeItem } from './appearance.ts';
 
 const PIXELS = 'px';

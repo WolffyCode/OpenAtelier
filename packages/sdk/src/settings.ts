@@ -96,7 +96,7 @@ export function defineSettingsTab(definition: SettingsTabDefinition): SettingsTa
 /** 设置页签登记表 `ctx.settingsTabs`。登记是插件的副作用：插件卸掉时页签自动撤掉，正看着它就回到第一个页签。 */
 export interface SettingsTabRegistry {
   /**
-   * 登记一个设置页签；返回撤掉登记的函数。设置插件自己登记的归「系统」，别的都归「组件」，由框架从登记方认。
+   * 登记一个设置页签；返回撤掉登记的函数。插件登记的都归「组件」；「系统」一组的页签由壳子登记（需求 0235）。
    * @throws 同一个页签 id 已经登记过时
    */
   register(tab: SettingsTabDefinition): () => Promise<void>;

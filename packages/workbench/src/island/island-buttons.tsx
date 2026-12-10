@@ -3,7 +3,7 @@ import { Icon, joinClassNames, useModelState, useText, withShortcutLabel } from 
 import type { ReactNode, Ref } from 'react';
 import { CanvasTile } from '../canvases/canvas-tile.tsx';
 import { messages } from '../messages.ts';
-import { useSettingsState } from '../runtime-hooks.ts';
+import { useSettingsState, useSystemSettingsBadge } from '../runtime-hooks.ts';
 import { useShellShortcutLabel } from '../shortcuts/shell-bindings.ts';
 import { useUi } from '../ui-store.ts';
 import { useWorkbench } from '../workbench-context.ts';
@@ -96,6 +96,8 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
   const { runtime } = useWorkbench();
   const text = useText(messages);
   const { isOpen } = useSettingsState();
+  // 系统页签有角标时齿轮右上角出一个小点，有红点时是红的（需求 0235）
+  const badge = useSystemSettingsBadge();
   const title = withShortcutLabel(text.settings, useShellShortcutLabel('openSettings'));
   return (
     <button
@@ -109,6 +111,7 @@ export function IslandGearButton(props: { readonly buttonRef: Ref<HTMLButtonElem
       onClick={() => runtime.settings.toggle()}
     >
       <Icon name={SETTINGS_ICON} size={ICON_SIZE} />
+      {badge === null ? null : <span className={styles.hintDot} data-settings-badge={badge} />}
     </button>
   );
 }

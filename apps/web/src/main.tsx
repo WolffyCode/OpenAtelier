@@ -22,6 +22,7 @@ import {
 import '@openatelier/ui/theme.css';
 import {
   firstCanvasOf,
+  installSystemSettings,
   unreadableCanvasOf,
   type AppUpdateActions,
   type AppUpdateEntry,
@@ -54,7 +55,15 @@ type ClientRoot = ReturnType<typeof createClientRoot>;
 /** 冷启动计时的起点：读存储、修数据、建模型，到卡片画出来。性能测试从它量起。 */
 const STORAGE_READ_MARK = 'openatelier:storage-read-start';
 
-function mount(container: Element, props: LiveWorkbenchProps): void {
+/**
+ * 把工作台画进页面的 `#root`。
+ * @throws 页面里没有 `#root` 时
+ */
+function mount(props: LiveWorkbenchProps): void {
+  const container = document.querySelector('#root');
+  if (container === null) {
+    throw new Error('页面里没有 #root');
+  }
   createRoot(container).render(
     <StrictMode>
       <LiveWorkbench {...props} />
@@ -205,8 +214,9 @@ async function start(): Promise<void> {
     isUserGesture: trackUserGestures(window).isUserGesture,
   });
   startAppearance(root, config, runtime);
-  // 出厂插件按出厂清单装（需求 0106）；测试构建另装夹具插件，当第三方。等它们都有了结果再画界面，
-  // 页签不会先闪一下「打不开」
+  // 设置的系统页签在壳子里，先登记（需求 0235）；出厂插件按出厂清单装（需求 0106），测试构建另装夹具插件，当第三方。
+  // 等它们都有了结果再画界面，页签不会先闪一下「打不开」
+  await installSystemSettings(root, runtime.settingsTabs);
   await runtime.installedPlugins.install([...bundledPlugins, ...(testing?.testPlugins ?? [])]);
   connectLocalHost(root, hosts, testing?.devLocalHost());
   if (testing !== undefined) {
@@ -227,11 +237,7 @@ async function start(): Promise<void> {
     const { installFrameMeter } = await import('./frame-meter.ts');
     installFrameMeter(() => locale.get());
   }
-  const container = document.querySelector('#root');
-  if (container === null) {
-    throw new Error('页面里没有 #root');
-  }
-  mount(container, {
+  mount({
     runtime,
     locale,
     platform: browserPlatform,

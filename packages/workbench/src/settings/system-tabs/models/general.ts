@@ -13,7 +13,7 @@ import {
   type StartupCanvas,
   revealCommandOf,
 } from '@openatelier/sdk';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import {
   NOTHING_REVEALED,
   REVEAL_ROW_DESCRIPTION,

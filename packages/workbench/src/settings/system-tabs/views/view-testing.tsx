@@ -4,7 +4,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vitest';
 
-// 只给设置插件自己的视图组件测试用
+// 只给设置的系统页签自己的视图组件测试用
 
 const SIZE = { width: 500, height: 800, cols: 0, rows: 0 };
 const NO_CAPABILITIES = { has: () => false };

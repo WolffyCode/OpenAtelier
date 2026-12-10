@@ -16,7 +16,7 @@ import {
   useText,
 } from '@openatelier/ui';
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { messages } from '../../../i18n/messages.ts';
+import { messages } from '../messages.ts';
 import type { KeyAttempt, ShortcutEditState } from '../models/shortcut-edit.ts';
 import { keysOf, type KeyOverlap, type LocatedShortcut } from '../models/shortcut-rules.ts';
 import type { createShortcutGroupModel } from '../models/shortcuts.ts';
