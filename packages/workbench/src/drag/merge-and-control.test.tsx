@@ -1,7 +1,7 @@
 import '@openatelier/ui/theme.css';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import {
   centerOf,
   firePointer,
@@ -10,11 +10,23 @@ import {
   releasePointer,
   type Point,
 } from '../pointer-testing.ts';
-import { activeCanvasOf, cardElement, cardRectOf, cardStateOf } from '../testing.tsx';
+import {
+  activeCanvasOf,
+  cameraOnScreen,
+  cardElement,
+  cardRectOf,
+  cardStateOf,
+  placeCard,
+  renderWorkbench,
+} from '../testing.tsx';
 import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
 // 停够合并要的 0.12 秒再多一点
 const PAST_DWELL_MS = 200;
+// 镜头飞一趟最长 560 毫秒，再多等一点
+const PAST_FLIGHT_MS = 600;
+// 很远的一张卡：看全部要飞好一段
+const FAR_CARD = { x: 6000, y: 4000, w: 300, h: 240 };
 const PAST_THRESHOLD_PX = 6;
 
 function bodyOf(cardId: CardId): Element {
@@ -37,10 +49,14 @@ function rightHeaderSpot(right: CardId): Point {
   return { x: box.left + box.width - 80, y: box.top + box.height / 2 };
 }
 
-function waitPastDwell(): Promise<void> {
+function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, PAST_DWELL_MS);
+    setTimeout(resolve, ms);
   });
+}
+
+function waitPastDwell(): Promise<void> {
+  return wait(PAST_DWELL_MS);
 }
 
 /** 对齐参考线那一层此刻画了几样（需求 0192）。 */
@@ -138,72 +154,159 @@ describe('合并只认标题栏（需求 0188）', () => {
   });
 });
 
-describe('⌃ 拖和 ⌃ 点（需求 0188）', () => {
-  test('⌃ 拖卡的内容：挪这张卡，内容收不到这次按下', async () => {
+/** 画布区的元素。 */
+function canvasAreaElement(): Element {
+  const area = document.querySelector('[data-canvas-area]');
+  if (area === null) {
+    throw new Error('没有画布区');
+  }
+  return area;
+}
+
+/** 按着 ⌘ 在 `target` 上的 `from` 处按下，过了拖动阈值以后把指针一路派到 `path` 上各点（各点派给各自的元素），不松手。 */
+function modifierDrag(
+  target: Element,
+  from: Point,
+  path: readonly { at: Point; over: EventTarget }[],
+): void {
+  firePointer('pointerdown', target, { ...from, isModifierHeld: true });
+  firePointer('pointermove', window, {
+    x: from.x,
+    y: from.y + PAST_THRESHOLD_PX,
+    isModifierHeld: true,
+  });
+  for (const step of path) {
+    firePointer('pointermove', step.over, { ...step.at, isModifierHeld: true });
+  }
+}
+
+describe('⌘ 拖是平移、⌘ 点交还卡片、⌃ 交还系统（需求 0217）', () => {
+  test('⌘ 拖卡身：平移画布，卡不挪，卡里的内容收不到这次按下', async () => {
     const { runtime, left } = await renderTwoCards();
     const body = bodyOf(left);
     const onPointerDown = vi.fn<() => void>();
     body.addEventListener('pointerdown', onPointerDown);
     const from = centerOf(body);
+    const before = cardElement(left).getBoundingClientRect().left;
+    modifierDrag(body, from, [{ at: { x: from.x + 150, y: from.y + 80 }, over: window }]);
+    releasePointer({ x: from.x + 150, y: from.y + 80 });
+    expect(cardElement(left).getBoundingClientRect().left).toBeCloseTo(before + 150, 0);
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+    expect(onPointerDown).not.toHaveBeenCalled();
+  });
+
+  test('⌘ 从空白处拖、指针滑过别的卡的卡身和标题栏：一下手势从头到尾都是平移，不停', async () => {
+    const { runtime, left, right } = await renderTwoCards();
+    const area = canvasAreaElement().getBoundingClientRect();
+    const from = { x: area.left + 600, y: area.top + 400 };
+    const leftBefore = cardElement(left).getBoundingClientRect().left;
+    const overBody = { x: from.x - 100, y: from.y - 40 };
+    const overHeader = { x: from.x - 220, y: from.y - 60 };
+    modifierDrag(canvasAreaElement(), from, [
+      { at: overBody, over: bodyOf(right) },
+      { at: overHeader, over: headerOf(right) },
+    ]);
+    releasePointer(overHeader);
+    expect(cardElement(left).getBoundingClientRect().left).toBeCloseTo(leftBefore - 220, 0);
+    expect(cardRectOf(runtime, right)).toEqual(RIGHT_CARD);
+  });
+
+  test('镜头飞着的时候按着 ⌘ 拖卡身：飞行停在半路，镜头跟着指针走，之后不再被拉回飞行的终点', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await placeCard(runtime, FAR_CARD);
+    await userEvent.keyboard('{Shift>}{Meta>}[Digit1]{/Meta}{/Shift}');
+    await expect.poll(() => cameraOnScreen().zoom).toBeLessThan(1);
+    const body = bodyOf(left);
+    const from = centerOf(body);
+    const atPress = cameraOnScreen();
+    modifierDrag(body, from, [{ at: { x: from.x + 100, y: from.y }, over: window }]);
+    releasePointer({ x: from.x + 100, y: from.y });
+    const panned = cameraOnScreen();
+    expect(panned.zoom).toBe(atPress.zoom);
+    expect(panned.x).toBeCloseTo(atPress.x - 100 / atPress.zoom, 1);
+    await wait(PAST_FLIGHT_MS);
+    expect(cameraOnScreen()).toEqual(panned);
+  });
+
+  test('⌘ 拖空白处：平移画布，不改选中', async () => {
+    const { runtime, left } = await renderTwoCards();
+    firePointer('pointerdown', bodyOf(left), centerOf(bodyOf(left)));
+    releasePointer(centerOf(bodyOf(left)));
+    await expect.element(cardElement(left)).toHaveAttribute('data-focused', 'true');
+    const area = canvasAreaElement().getBoundingClientRect();
+    const from = { x: area.left + 600, y: area.top + 400 };
+    modifierDrag(canvasAreaElement(), from, [
+      { at: { x: from.x - 100, y: from.y - 40 }, over: window },
+    ]);
+    releasePointer({ x: from.x - 100, y: from.y - 40 });
+    await expect.poll(() => cardElement(left).getBoundingClientRect().left).toBeLessThan(area.left);
+    expect(cardElement(left).getAttribute('data-focused')).toBe('true');
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+  });
+
+  test('⌘ 点卡里不拖：点击照常给卡里（⌘ 点多选、新开照旧），这张卡选中，画布和卡都不动', async () => {
+    const { runtime, left } = await renderTwoCards();
+    const body = bodyOf(left);
+    const onClick = vi.fn<() => void>();
+    body.addEventListener('click', onClick);
+    const at = centerOf(body);
+    const before = cardElement(left).getBoundingClientRect().left;
+    firePointer('pointerdown', body, { ...at, isModifierHeld: true });
+    firePointer('pointerup', window, { ...at, isModifierHeld: true });
+    body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    expect(onClick).toHaveBeenCalledOnce();
+    await expect.element(cardElement(left)).toHaveAttribute('data-focused', 'true');
+    expect(cardElement(left).getBoundingClientRect().left).toBe(before);
+    expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
+  });
+
+  test('按着 ⌘ 才按下标题栏开拖：挪的是卡，不平移画布', async () => {
+    const { runtime, left } = await renderTwoCards();
+    const header = headerOf(left).getBoundingClientRect();
+    const from = { x: header.left + 8, y: header.top + header.height / 2 };
+    const to = { x: from.x + 40, y: from.y + 300 };
+    modifierDrag(headerOf(left), from, [{ at: to, over: window }]);
+    releasePointer(to);
+    await expect.poll(() => cardRectOf(runtime, left).y).toBeCloseTo(LEFT_CARD.y + 300, 0);
+    expect(cardRectOf(runtime, left).x).toBeCloseTo(LEFT_CARD.x + 40, 0);
+  });
+
+  test('别的系统上主修饰键是 Ctrl：Ctrl 拖卡身平移画布；Windows 键（metaKey）拖卡身不平移', async () => {
+    const { runtime } = await renderWorkbench({ keyboard: { platform: 'other', overrides: {} } });
+    const left = await placeCard(runtime, LEFT_CARD);
+    const body = bodyOf(left);
+    const from = centerOf(body);
+    const to = { x: from.x + 150, y: from.y + 80 };
+    const before = cardElement(left).getBoundingClientRect().left;
+    firePointer('pointerdown', body, { ...from, isModifierHeld: true });
+    firePointer('pointermove', window, { ...to, isModifierHeld: true });
+    releasePointer(to);
+    expect(cardElement(left).getBoundingClientRect().left).toBe(before);
     firePointer('pointerdown', body, { ...from, isControlHeld: true });
     firePointer('pointermove', window, {
       x: from.x,
       y: from.y + PAST_THRESHOLD_PX,
       isControlHeld: true,
     });
-    firePointer('pointermove', window, { x: from.x + 150, y: from.y + 80, isControlHeld: true });
-    releasePointer({ x: from.x + 150, y: from.y + 80 });
-    await expect.poll(() => cardRectOf(runtime, left).x).toBeCloseTo(LEFT_CARD.x + 150, 0);
-    expect(cardRectOf(runtime, left).y).toBeCloseTo(LEFT_CARD.y + 80, 0);
-    expect(onPointerDown).not.toHaveBeenCalled();
-  });
-
-  test('⌃ 点卡里不拖：右键补发给按下的那个元素，跟着的点击吞掉，卡不动', async () => {
-    const { runtime, left } = await renderTwoCards();
-    const body = bodyOf(left);
-    const onContextMenu = vi.fn<(event: Event) => void>();
-    const onClick = vi.fn<() => void>();
-    body.addEventListener('contextmenu', onContextMenu);
-    body.addEventListener('click', onClick);
-    const at = centerOf(body);
-    // 浏览器在按下那一刻真发的右键（isTrusted）被压住，这在端到端里验；合成事件不算浏览器发的，这里只验松手时补发
-    firePointer('pointerdown', body, { ...at, isControlHeld: true });
-    expect(onContextMenu).not.toHaveBeenCalled();
-    firePointer('pointerup', window, { ...at, isControlHeld: true });
-    expect(onContextMenu).toHaveBeenCalledOnce();
-    const replayed = onContextMenu.mock.calls[0]?.[0];
-    expect(replayed).toBeInstanceOf(MouseEvent);
-    expect(replayed instanceof MouseEvent ? replayed.clientX : Number.NaN).toBeCloseTo(at.x, 0);
-    body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    expect(onClick).not.toHaveBeenCalled();
+    firePointer('pointermove', window, { ...to, isControlHeld: true });
+    releasePointer(to);
+    expect(cardElement(left).getBoundingClientRect().left).toBeCloseTo(before + 150, 0);
+    expect(cameraOnScreen().x).toBeCloseTo(-150, 0);
     expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
   });
 
-  test('⌃ 拖空白处：平移画布，不改选中', async () => {
+  test('⌃ 交还系统：按下照常给卡里，外壳不拦；⌃ 拖卡身不挪卡、不平移', async () => {
     const { runtime, left } = await renderTwoCards();
-    firePointer('pointerdown', bodyOf(left), centerOf(bodyOf(left)));
-    releasePointer(centerOf(bodyOf(left)));
-    await expect.element(cardElement(left)).toHaveAttribute('data-focused', 'true');
-    const area = document.querySelector('[data-canvas-area]');
-    if (area === null) {
-      throw new Error('没有画布区');
-    }
-    const from = {
-      x: area.getBoundingClientRect().left + 600,
-      y: area.getBoundingClientRect().top + 400,
-    };
-    firePointer('pointerdown', area, { ...from, isControlHeld: true });
-    firePointer('pointermove', window, {
-      x: from.x,
-      y: from.y + PAST_THRESHOLD_PX,
-      isControlHeld: true,
-    });
-    firePointer('pointermove', window, { x: from.x - 100, y: from.y - 40, isControlHeld: true });
-    releasePointer({ x: from.x - 100, y: from.y - 40 });
-    await expect
-      .poll(() => cardElement(left).getBoundingClientRect().left)
-      .toBeLessThan(area.getBoundingClientRect().left);
-    expect(cardElement(left).getAttribute('data-focused')).toBe('true');
+    const body = bodyOf(left);
+    const onPointerDown = vi.fn<() => void>();
+    body.addEventListener('pointerdown', onPointerDown);
+    const from = centerOf(body);
+    const before = cardElement(left).getBoundingClientRect().left;
+    firePointer('pointerdown', body, { ...from, isControlHeld: true });
+    firePointer('pointermove', window, { x: from.x + 150, y: from.y + 80, isControlHeld: true });
+    releasePointer({ x: from.x + 150, y: from.y + 80 });
+    expect(onPointerDown).toHaveBeenCalledOnce();
+    expect(cardElement(left).getBoundingClientRect().left).toBe(before);
     expect(cardRectOf(runtime, left)).toEqual(LEFT_CARD);
   });
 });

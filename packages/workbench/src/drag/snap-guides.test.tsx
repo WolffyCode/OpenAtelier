@@ -3,7 +3,7 @@ import type { ResizeEdge } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
+import { centerOf, firePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import { activeCanvasOf, cardElement, cardRectOf, placeCard } from '../testing.tsx';
 import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
@@ -82,7 +82,23 @@ describe('对齐参考线：改大小（需求 0192）', () => {
   });
 });
 
-describe('对齐参考线：挪卡时按 ⌘（需求 0192）', () => {
+describe('对齐参考线：挪卡时按 ⌘（需求 0192、0217）', () => {
+  test('按着 ⌘ 才按下标题栏开拖：一开始就不吸、不画线', async () => {
+    const { right } = await renderTwoCards();
+    const header = headerOf(right).getBoundingClientRect();
+    const from = { x: header.left + 8, y: header.top + header.height / 2 };
+    // 往左挪 85：左边到 315，离左边那张的右边 312 差 3，不按 ⌘ 会吸上
+    const to = { x: from.x - 85, y: from.y };
+    const startLeft = cardElement(right).getBoundingClientRect().left;
+    firePointer('pointerdown', headerOf(right), { ...from, isModifierHeld: true });
+    firePointer('pointermove', window, { x: from.x, y: from.y + 6, isModifierHeld: true });
+    firePointer('pointermove', window, { x: to.x, y: from.y, isModifierHeld: true });
+    expect(guideCount()).toBe(0);
+    expect(cardElement(right).getBoundingClientRect().left).toBeCloseTo(startLeft - 85, 0);
+    await userEvent.keyboard('{Escape}');
+    releasePointer(to);
+  });
+
   test('拖动中按下 ⌘：线没了、卡回到指针下面；松开 ⌘ 又吸上', async () => {
     const { right } = await renderTwoCards();
     const header = headerOf(right).getBoundingClientRect();

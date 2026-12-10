@@ -1,22 +1,24 @@
 import { zoomCameraAt, type Camera } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import type { CardId, KeyboardPlatform } from '@openatelier/sdk';
 import { useEffect, type RefObject } from 'react';
 import { isOnOverflowingTabStrip } from '../card/tab-strip.tsx';
 import { cardIdAt } from '../drag/card-element.ts';
+import { isPrimaryModifierHeld } from '../drag/modifier-gesture.ts';
 import { isPointerDragging } from '../drag/pointer-drag.ts';
 import type { CameraStore } from './camera-store.ts';
 
 // 画布上的滚轮看「选中」，不看指针（需求 0186，设计第 11.3 节）：没选中卡时在哪都是平移画布；选中了一张卡、指针在它的
-// 内容上，才滚内容，滚到头就停、画布不动；⌃ + 滚轮、捏合在哪都是以指针为中心缩放。
+// 内容上，才滚内容，滚到头就停、画布不动；主修饰键（Mac 上 ⌘，需求 0217）+ 滚轮、捏合在哪都是以指针为中心缩放。浏览器把
+// 捏合报成按着 ⌃ 的滚轮，所以 ⌃ + 滚轮也缩放，不特意挡。
 
 /**
  * 这一下滚轮归谁：
  * - `content`：交给卡里的内容，浏览器照常滚它；画布区本身不能滚，滚到头也带不走画布。
  * - `pan`：平移画布。
  * - `zoom`：以指针为中心缩放画布。
- * - `block`：拦下，什么都不做（放大着一张卡时按着 ⌃，不让浏览器整页缩放）。
+ * - `restoreThenZoom`：放大着一张卡时缩放：先还原（跟 Esc 同一条路），这一下手势接着缩放画布（需求 0217）。
  */
-type CanvasWheelOwner = 'content' | 'pan' | 'zoom' | 'block';
+type CanvasWheelOwner = 'content' | 'pan' | 'zoom' | 'restoreThenZoom';
 
 /** 一下手势：事件间隔这么久以内算同一下，主人不换（照 OpenCove 的 TRACKPAD_GESTURE_LOCK_GAP_MS）。 */
 const GESTURE_GAP_MS = 220;
@@ -31,6 +33,7 @@ const CARD_BODY_SELECTOR = '[data-card-body]';
 
 /** 判断这一下滚轮归谁要的东西。 */
 export interface WheelSituation {
+  readonly platform: KeyboardPlatform;
   readonly isMaximized: boolean;
   readonly selectedCardId: CardId | null;
 }
@@ -54,10 +57,15 @@ function isOnSelectedScrollable(event: WheelEvent, selectedCardId: CardId | null
   return !event.shiftKey && isOnOverflowingTabStrip(target);
 }
 
+/** 这一下滚轮是缩放：按着主修饰键，或者是捏合（浏览器报成按着 ⌃）。 */
+function isZoomWheel(event: WheelEvent, platform: KeyboardPlatform): boolean {
+  return event.ctrlKey || isPrimaryModifierHeld(event, platform);
+}
+
 /** 不看手势锁时，这一下滚轮归谁。 */
 function wheelOwnerOf(event: WheelEvent, situation: WheelSituation): CanvasWheelOwner {
-  if (event.ctrlKey) {
-    return situation.isMaximized ? 'block' : 'zoom';
+  if (isZoomWheel(event, situation.platform)) {
+    return situation.isMaximized ? 'restoreThenZoom' : 'zoom';
   }
   if (situation.isMaximized) {
     return 'content';
@@ -105,26 +113,35 @@ function zoomedCamera(
  */
 export function useCanvasWheel(
   areaRef: RefObject<HTMLDivElement | null>,
-  options: { readonly camera: CameraStore; readonly situation: () => WheelSituation },
+  options: {
+    readonly camera: CameraStore;
+    readonly situation: () => WheelSituation;
+    readonly restoreMaximized: () => void;
+  },
 ): void {
-  const { camera, situation } = options;
+  const { camera, situation, restoreMaximized } = options;
   useEffect(() => {
     const area = areaRef.current;
     if (area === null) {
       return undefined;
     }
     let lastAt = Number.NEGATIVE_INFINITY;
-    let isCtrlHeldBefore = false;
+    let isPreviousWheelZoom = false;
     let owner: CanvasWheelOwner = 'pan';
     let origin = { x: 0, y: 0 };
     const handleWheel = (event: WheelEvent): void => {
-      // 隔了一会儿、或者按下松开了 ⌃（平移和缩放换了），都算新的一下
+      // 隔了一会儿、或者按下松开了缩放的键（平移和缩放换了），都算新的一下
+      const isZooming = isZoomWheel(event, situation().platform);
       const isSameGesture =
-        event.timeStamp - lastAt <= GESTURE_GAP_MS && event.ctrlKey === isCtrlHeldBefore;
+        event.timeStamp - lastAt <= GESTURE_GAP_MS && isZooming === isPreviousWheelZoom;
       lastAt = event.timeStamp;
-      isCtrlHeldBefore = event.ctrlKey;
+      isPreviousWheelZoom = isZooming;
       if (!isSameGesture) {
         owner = wheelOwnerOf(event, situation());
+        if (owner === 'restoreThenZoom') {
+          restoreMaximized();
+          owner = 'zoom';
+        }
         // 一下手势开头量一次画布区在哪，手势中间不再读布局
         const box = area.getBoundingClientRect();
         origin = { x: box.left, y: box.top };
@@ -132,7 +149,7 @@ export function useCanvasWheel(
       if (owner === 'content') {
         return;
       }
-      // 要能 preventDefault：不然浏览器会拿 ⌃ + 滚轮去整页缩放、拿触控板横扫去翻页；也不让卡里的东西（页签条、
+      // 要能 preventDefault：不然浏览器会拿 ⌃ ⌘ Ctrl + 滚轮去整页缩放、拿触控板横扫去翻页；也不让卡里的东西（页签条、
       // 编辑器）再拿这一下去滚
       event.preventDefault();
       event.stopPropagation();
@@ -145,8 +162,8 @@ export function useCanvasWheel(
         );
       }
     };
-    // 捕获阶段：先认手势锁和 ⌃，再决定给不给卡里（设计第 11.3、11.7 节）
+    // 捕获阶段：先认手势锁和缩放的键，再决定给不给卡里（设计第 11.3、11.7 节）
     area.addEventListener('wheel', handleWheel, { capture: true, passive: false });
     return () => area.removeEventListener('wheel', handleWheel, { capture: true });
-  }, [areaRef, camera, situation]);
+  }, [areaRef, camera, situation, restoreMaximized]);
 }

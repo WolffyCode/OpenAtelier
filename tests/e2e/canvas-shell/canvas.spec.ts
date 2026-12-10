@@ -228,7 +228,54 @@ test.describe('画布：平移', () => {
 });
 
 test.describe('画布：缩放', () => {
-  test('⌃ + 滚轮以指针为中心缩放：指针下面那一点不动，缩放比例最小停在 10%', async ({ page }) => {
+  test('⌘ + 滚轮以指针为中心缩放（需求 0217）：选中了便签、指针在它里面也是缩放画布', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 400, h: 300 });
+    const textbox = workbench.card(note.cardId).getByRole('textbox', { name: '便签' });
+    await textbox.click(WITHOUT_SCROLLING);
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-focused', 'true');
+    const anchorWorld = { x: 200, y: 150 };
+    const anchor = await workbench.screenPointOf(anchorWorld);
+    await workbench.mouse.move(anchor.x, anchor.y);
+    await page.keyboard.down('Meta');
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await page.keyboard.up('Meta');
+    const zoom = Math.exp(-WHEEL_STEP * COARSE_ZOOM_RATE);
+    await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(zoom, 4);
+    const after = await workbench.screenPointOf(anchorWorld);
+    expect(after.x).toBeCloseTo(anchor.x, 0);
+    expect(after.y).toBeCloseTo(anchor.y, 0);
+  });
+
+  test('临时放大着一张卡时 ⌘ + 滚轮：卡先还原，再以指针为中心缩放画布（需求 0217）', async ({
+    page,
+  }) => {
+    const workbench = new WorkbenchPage(page);
+    await workbench.open();
+    const note = await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 400, h: 300 });
+    const grab = await workbench.grabPoint(note.cardId);
+    await workbench.mouse.dblclick(grab.x, grab.y);
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-maximized', 'true');
+    const anchorWorld = { x: 200, y: 150 };
+    const anchor = await workbench.screenPointOf(anchorWorld);
+    await workbench.mouse.move(anchor.x, anchor.y);
+    await page.keyboard.down('Meta');
+    await workbench.mouse.wheel(0, WHEEL_STEP);
+    await page.keyboard.up('Meta');
+    await expect(workbench.card(note.cardId)).toHaveAttribute('data-maximized', 'false');
+    const zoom = Math.exp(-WHEEL_STEP * COARSE_ZOOM_RATE);
+    await expect.poll(async () => (await workbench.camera()).zoom).toBeCloseTo(zoom, 4);
+    const after = await workbench.screenPointOf(anchorWorld);
+    expect(after.x).toBeCloseTo(anchor.x, 0);
+    expect(after.y).toBeCloseTo(anchor.y, 0);
+  });
+
+  test('捏合（浏览器报成按着 ⌃ 的滚轮）以指针为中心缩放：指针下面那一点不动，缩放比例最小停在 10%', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });

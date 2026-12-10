@@ -226,7 +226,7 @@ function frameStyleOf(layout: CardLayout): CSSProperties {
   };
 }
 
-/** 卡框上的按下、双击、右键：选中和置顶、⌃ 拖，缩略和摘要档里整张卡是一个能拖、能双击的东西。 */
+/** 卡框上的按下、双击、右键：选中和置顶，缩略和摘要档里整张卡是一个能拖、能双击的东西。 */
 interface FrameGestures {
   readonly onPointerDownCapture: (event: PointerEvent<HTMLElement>) => void;
   readonly onDoubleClickCapture: (event: MouseEvent<HTMLElement>) => void;
@@ -263,11 +263,6 @@ function useFrameGestures(
         actions.select(card.id);
       }
       if (event.button !== PRIMARY_BUTTON || !layout.isMovable) {
-        return;
-      }
-      // ⌃ 按下归外壳：拖卡上任何地方都是挪这张卡，没拖出去是右键（需求 0188）
-      if (event.ctrlKey) {
-        startMove(event);
         return;
       }
       // 缩略、摘要档：按住卡上哪里都是拖整张卡，缩放把手除外（需求 0189）。不往里传：标题栏、页签不会再各开一次拖动

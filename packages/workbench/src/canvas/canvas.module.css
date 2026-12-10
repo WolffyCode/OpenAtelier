@@ -110,8 +110,8 @@
   font-size: var(--oa-text-sm);
   font-variant-numeric: tabular-nums;
 }
-/* 按住 ⌃ 时卡上任何地方都能拖（需求 0188）：指针变成小手 */
-.area[data-control-held='true'] [data-card-id] {
+/* 按住主修饰键（Mac 上 ⌘）时卡身上拖也是平移画布（需求 0217）：指针变成小手 */
+.area[data-modifier-held='true'] [data-card-id] {
   cursor: grab;
 }
 

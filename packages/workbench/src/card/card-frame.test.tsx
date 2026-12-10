@@ -428,7 +428,7 @@ describe('窄卡的标题栏', () => {
     expect(strip.scrollLeft).toBe(scrolled);
   });
 
-  test('没选中的卡的页签条上滚轮是平移画布，页签条不动；⌃ + 滚轮在页签条上照样缩放画布', async () => {
+  test('没选中的卡的页签条上滚轮是平移画布，页签条不动；捏合（按着 ⌃ 的滚轮）在页签条上照样缩放画布', async () => {
     const { cardId } = await renderNarrowCardWithFourTabs();
     await expect.poll(() => isTabInView(cardId, 3)).toBe(true);
     const strip = cardLocator(cardId).getByRole('tablist').element();

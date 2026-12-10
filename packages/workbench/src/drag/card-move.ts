@@ -5,8 +5,8 @@ import {
   type WorldPoint,
   type WorldRect,
 } from '@openatelier/client-core';
-import { formatMessage, type CardId } from '@openatelier/sdk';
-import { useText } from '@openatelier/ui';
+import { formatMessage, type CardId, type KeyboardPlatform } from '@openatelier/sdk';
+import { useKeyboardSettings, useText } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { flyMergeStrip } from '../card/arrival-motion.ts';
@@ -22,7 +22,6 @@ import {
 import { moveGhost, useDragStore, type DragState } from '../canvas/drag-store.ts';
 import { messages } from '../messages.ts';
 import { cardElementIn, closestCardElement, placeCardElement } from './card-element.ts';
-import { beginControlGesture } from './control-gesture.ts';
 import { EdgePan } from './edge-pan.ts';
 import { HeaderDwell } from './header-dwell.ts';
 import {
@@ -43,6 +42,7 @@ interface MoveContext {
   readonly element: HTMLElement;
   readonly environment: CanvasEnvironment;
   readonly dragStore: StoreApi<DragState>;
+  readonly platform: KeyboardPlatform;
   /** 要并进别的卡时缩成的小条上写什么。 */
   readonly strip: { readonly label: string; readonly hint: string };
 }
@@ -89,12 +89,13 @@ class CardMoveSession {
   }
 
   begin(): void {
-    const { card, element, environment, dragStore } = this.context;
+    const { card, element, environment, dragStore, platform } = this.context;
     Reflect.deleteProperty(element.dataset, 'returning');
     const others = environment.canvas.getState().cards.filter((each) => each.id !== card.id);
     this.headers = measureHeaderTargets(environment, others);
     this.snapping = new SnapSession(environment, {
       except: card.id,
+      platform,
       onToggle: () => this.follow(),
     });
     dragStore.getState().update({ liftedCardId: card.id, isGridVisible: true });
@@ -244,8 +245,8 @@ function useStripOf(): (card: CardState) => { label: string; hint: string } {
 }
 
 /**
- * 挪卡（需求 0186、0188）：拖标题栏，或者按住 ⌃ 拖卡上任何地方。自由挪到哪都行，叠在别的卡上也行，只动自己这张；
- * 停在别的卡的标题栏上就并进去。⌃ 按下没拖出去是右键（{@link beginControlGesture}）。
+ * 挪卡（需求 0186、0188、0217）：拖标题栏；缩略、摘要档拖卡上哪里都行。自由挪到哪都行，叠在别的卡上也行，只动自己这张；
+ * 停在别的卡的标题栏上就并进去。
  */
 export function useCardMove(
   card: CardState,
@@ -254,13 +255,14 @@ export function useCardMove(
   const environment = useCanvasEnvironment();
   const dragStore = useDragStore();
   const stripOf = useStripOf();
+  const { platform } = useKeyboardSettings();
   return useCallback(
     (event: PointerEvent<HTMLElement>) => {
       const element = closestCardElement(event.currentTarget);
       if (element === null) {
         return;
       }
-      const context = { card, element, environment, dragStore, strip: stripOf(card) };
+      const context = { card, element, environment, dragStore, platform, strip: stripOf(card) };
       const session = new CardMoveSession(context, event);
       const settle = (): void => dragStore.getState().reset();
       const handlers: DragHandlers = {
@@ -294,12 +296,8 @@ export function useCardMove(
           settle();
         },
       };
-      if (event.ctrlKey) {
-        beginControlGesture(event, handlers);
-        return;
-      }
       beginPointerDrag(event, handlers);
     },
-    [card, actions, environment, dragStore, stripOf],
+    [card, actions, environment, dragStore, stripOf, platform],
   );
 }
