@@ -89,9 +89,7 @@ function sha256Of(bytes: Buffer): string {
 function publishApp(fake: FakeGitHubReleases, version: string, zip: Buffer): AppEntry {
   const tag = `app-v${version}`;
   const name = `OpenAtelier-Beta-${version}-mac-arm64.zip`;
-  fake.createRelease({ tag, isPrerelease: true, isDraft: true });
-  fake.uploadAsset(tag, name, zip);
-  fake.publishRelease(tag);
+  fake.publishWithAssets({ tag, isPrerelease: true }, { [name]: zip });
   return {
     version,
     commit: '1a2b3c4d',
@@ -126,10 +124,10 @@ function publishIndex(
   };
   const bytes = Buffer.from(JSON.stringify(index));
   const tag = `index-${String(input.sequence)}`;
-  fake.createRelease({ tag, isDraft: true });
-  fake.uploadAsset(tag, INDEX_FILE, bytes);
-  fake.uploadAsset(tag, SIGNATURE_FILE, signIndex(bytes, privateKeyPem));
-  fake.publishRelease(tag);
+  fake.publishWithAssets(
+    { tag },
+    { [INDEX_FILE]: bytes, [SIGNATURE_FILE]: signIndex(bytes, privateKeyPem) },
+  );
 }
 
 function newIndexKey(): { privateKeyPem: string; publicKey: string } {

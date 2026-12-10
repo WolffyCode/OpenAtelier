@@ -73,6 +73,14 @@ export interface FakeGitHubReleases {
   uploadAsset(tag: string, name: string, content: Buffer | string): void;
   /** 草稿转正式，这时才建 tag；正式版默认成为 latest。@throws 没有这条 release 时 */
   publishRelease(tag: string): void;
+  /**
+   * 照发布流水线发一条：先建草稿、传齐附件，再发布（不可改 release 发布以后就传不了了）。
+   * @throws 同 {@link createRelease}
+   */
+  publishWithAssets(
+    input: Omit<FakeReleaseInput, 'isDraft'>,
+    assets: Readonly<Record<string, Buffer | string>>,
+  ): void;
   /** @throws 没有这条 release、它是预发布或草稿时 */
   setLatest(tag: string): void;
   /** 删 release，tag 留着；删的是 latest 就回落到最近发布的那条正式 release。@throws 没有这条 release 时 */
@@ -380,6 +388,13 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     createRelease: (input) => store.create(input),
     uploadAsset: (tag, name, content) => store.upload(tag, name, Buffer.from(content)),
     publishRelease: (tag) => store.publish(tag),
+    publishWithAssets: (input, assets) => {
+      store.create({ ...input, isDraft: true });
+      for (const [name, content] of Object.entries(assets)) {
+        store.upload(input.tag, name, Buffer.from(content));
+      }
+      store.publish(input.tag);
+    },
     setLatest: (tag) => store.setLatest(tag),
     deleteRelease: (tag) => store.delete(tag),
     deleteTag: (tag) => store.deleteTag(tag),

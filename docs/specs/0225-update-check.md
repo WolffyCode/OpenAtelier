@@ -41,7 +41,8 @@
 - [ ] 取消再下、磁盘空间不够：照设计第 7.4 节，测试还没写（包太小，假 GitHub 下得太快，取消卡不到中途）。
 - [x] 装前再问一次（`confirmInstall`）经 `host.sock` 的端到端：能装回 `install`、装之前刚被撤回了回 `withdrawn` 带原因、出了更新的回 `newer`、清单拿不到或者是旧的回 `unreachable`。
 - [x] 日志：检查器经 host 的日志器（`app-update` 那一路）记进 host 自己的日志。`~/Library/Logs/<应用名>/update.log` 只归主进程，0226 的装、退回和换包脚本写它，路径只在主进程算一处（0183 留下的建议由 0226 接了）。
-- [ ] 用测试证书打一个测试包，经假 GitHub 走一遍「查到 → 下载 → 核过 → 待装」。
+- [x] 用现生成的测试证书正式签一个应用包、现生成的清单钥匙签总清单，经假 GitHub 在真 host 上走一遍「查到 → 下载 → 核过 → 待装」，放进 staging 的包认的就是「包名 + 那张证书」。
+- [ ] 整个应用用测试证书打一遍（`pnpm package:app --test --p12 … --signing-config <测试用的 signing.json>`），看 app.json 带上 `releaseKeys`、签名照它、打包检查全过。
 
 ## 设计
 
