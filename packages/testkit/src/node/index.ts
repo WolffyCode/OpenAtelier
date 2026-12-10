@@ -22,6 +22,13 @@ export {
   type ScriptedTurn,
   type ScriptedTurnInput,
 } from './fake-model-server.ts';
+export {
+  startFakeGitHubReleases,
+  type FakeDownload,
+  type FakeGitHubReleases,
+  type FakeReleaseInput,
+  type FakeReleaseView,
+} from './fake-github-releases.ts';
 export { fillDirectory } from './fill-directory.ts';
 export {
   startHostIn,

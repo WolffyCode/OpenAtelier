@@ -23,6 +23,7 @@
 - [ ] `@openatelier/protocol` 有换包结果（就是 `swap-result.json`）、装前再问一次的回答、「上一个版本」的 schema。
 - [ ] `@openatelier/host-core/app-update-install`（只用 node）给出：数据目录里软件更新的文件放哪（`appUpdatePaths`）、核软件包（`verifyAppPackage`，措辞照 yyvpn）、读应用认的身份（`designatedRequirementOf`）、能不能就地换包（`installBlockOf`：临时位置、目录或包本身写不进、跨卷）。
 - [ ] `host.sock` 多两条只给主进程的路由：装前再问一次（`POST /app-update/confirm-install`）、交上换包结果（`POST /app-update/install-result`）；`@openatelier/host/launcher` 导出 `confirmAppInstall`、`recordAppInstallResult`。正文不对回 400、检查器出错回 500、没有检查器回 404；页面连不上 `host.sock`。
+- [ ] testkit 的 `startFakeGitHubReleases(仓库)`：一份内存里的 release 模型（建、传附件、发布、设 latest、删 release 和 tag，规矩照 GitHub：草稿下不到、预发布当不了 latest、删 release 留 tag），加一个本机端口照 GitHub 的下载路径读它（`latest/download/` 302、`download/<tag>/` 302 到附件、附件支持 `Range`、能让下一次下载发一半就断）。
 - [ ] Mac 客户端能读「上一个版本」的版本和画布格式号（`readPreviousRelease`）；应用包里页面、host 的位置只写在 `packaged-layout.ts` 一处。
 
 检查和下载（还在做）：照设计第 6、7 节，做完补在这里。
