@@ -40,6 +40,10 @@ const STARTUP_TIMEOUT_MS = 90_000;
 /** 换包脚本等起好最多 90 秒，再加上旧版退出、新版起来、退回的时间。 */
 const SWAP_TIMEOUT_MS = 240_000;
 const FAILED = 1;
+const STOP_TIMEOUT_MS = 10_000;
+/** 删临时目录时遇到 ENOTEMPTY（刚停的进程还在落盘）重试几次。 */
+const REMOVE_RETRIES = 5;
+const REMOVE_RETRY_DELAY_MS = 500;
 const MILLISECONDS_PER_SECOND = 1000;
 
 interface Keys {
@@ -223,18 +227,28 @@ function swapResultOf(world: World): AppInstallResult | undefined {
 }
 
 /** 停掉这个场景里起的进程：命令行里带着它的临时目录（随机目录名，认不错）。 */
-function stopProcessesUnder(root: string): void {
-  const lines = execFileSync('/bin/ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' });
-  for (const line of lines.split('\n')) {
-    const pid = Number.parseInt(line.trim(), 10);
-    if (line.includes(root) && Number.isSafeInteger(pid) && pid !== process.pid) {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // 刚好自己退了
-      }
+function processesUnder(root: string): number[] {
+  return execFileSync('/bin/ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' })
+    .split('\n')
+    .filter((line) => line.includes(root))
+    .map((line) => Number.parseInt(line.trim(), 10))
+    .filter((pid) => Number.isSafeInteger(pid) && pid !== process.pid);
+}
+
+/** 停掉，并等它们真的退了：没退完就删目录，还在写文件的进程会让删除报 ENOTEMPTY。 */
+async function stopProcessesUnder(root: string): Promise<void> {
+  for (const pid of processesUnder(root)) {
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // 刚好自己退了
     }
   }
+  await waitFor(
+    '进程都退了',
+    () => (processesUnder(root).length === 0 ? true : undefined),
+    STOP_TIMEOUT_MS,
+  );
 }
 
 /** 「应用程序」里那个包的界面主进程在跑（主程序后面没跟 .js 的那个）。 */
@@ -274,7 +288,7 @@ async function rejectsOtherIdentity(world: World, otherKeys: Keys, newApp: strin
   );
   check(versionOf(world.installedApp) === '0.0.1', '「应用程序」里还是旧版');
   rmSync(staged, { recursive: true, force: true });
-  stopProcessesUnder(world.root);
+  await stopProcessesUnder(world.root);
 }
 
 async function installs(world: World, newApp: string): Promise<void> {
@@ -302,7 +316,7 @@ async function installs(world: World, newApp: string): Promise<void> {
     result === undefined || (result.outcome === 'installed' && result.to === NEW_VERSION),
     `结果是装上了（${JSON.stringify(result ?? '已交给 host')}）`,
   );
-  stopProcessesUnder(world.root);
+  await stopProcessesUnder(world.root);
 }
 
 async function rollsBack(world: World, newApp: string): Promise<void> {
@@ -337,7 +351,7 @@ async function rollsBack(world: World, newApp: string): Promise<void> {
   console.log(
     `  从点安装到换回用了 ${String(Math.round((Date.now() - startedAt) / MILLISECONDS_PER_SECOND))} 秒`,
   );
-  stopProcessesUnder(world.root);
+  await stopProcessesUnder(world.root);
 }
 
 async function run(): Promise<void> {
@@ -357,9 +371,14 @@ async function run(): Promise<void> {
     await rollsBack(makeWorld(root, 'roll-back', oldApp), newApp);
     console.log('\n全部通过');
   } finally {
-    stopProcessesUnder(root);
+    await stopProcessesUnder(root);
     // 测试自己的临时目录（含一次性钥匙），不进废纸篓
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, {
+      recursive: true,
+      force: true,
+      maxRetries: REMOVE_RETRIES,
+      retryDelay: REMOVE_RETRY_DELAY_MS,
+    });
   }
 }
 
