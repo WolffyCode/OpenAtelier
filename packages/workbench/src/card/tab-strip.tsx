@@ -266,16 +266,16 @@ export function TabStrip(props: {
   );
 }
 
+/**
+ * 页签前面要不要标插入竖线。不管标不标都是同一个结构，竖线出现、消失时页签不重挂（重挂会丢掉刚并进来的页签的淡入）。
+ */
 function TabInsertionWrapper(props: {
   readonly isMarked: boolean;
   readonly children: ReactNode;
 }): ReactNode {
-  if (!props.isMarked) {
-    return props.children;
-  }
   return (
     <>
-      <InsertionMark isAtEnd={false} />
+      {props.isMarked ? <InsertionMark isAtEnd={false} /> : null}
       {props.children}
     </>
   );

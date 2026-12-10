@@ -172,7 +172,8 @@ describe('合并的过渡（需求 0218）', () => {
     const [leftTab] = cardStateOf(runtime, left).tabs;
     const to = await armMergeIntoRight(left, right);
     const target = cardElement(right);
-    expect(getComputedStyle(target, '::after').opacity).toBe('1');
+    // 绿边是淡进来的：等过渡播完
+    await expect.poll(() => getComputedStyle(target, '::after').opacity).toBe('1');
     const animationsOn = recordAnimations();
     releasePointer(to);
     await expect.poll(() => activeCanvasOf(runtime).getState().cards).toHaveLength(1);
