@@ -7,9 +7,10 @@
  *   `new URL(location, 请求地址)` 跟着走，不能从跳转地址里推文件名；
  * - 发布流水线不走 HTTP：它的 gh 薄接口换成直接改这份模型的假实现（建、传附件、发布、设 latest、删），
  *   发完再经下载端口自检，看到的跟客户端一致。
- * 规矩照 GitHub，并按主人要开的「不可改 release」：草稿不建 tag、附件下不到；发布以后不能再传附件；删过的 tag
- * 名不能再用；预发布当不了 latest；新发布的正式 release 默认就是 latest；删了 latest 那条，回落到最近发布的那条
- * 正式 release〔推理：GitHub 文档说 latest 按创建时间和版本号算，没实测删掉以后的行为〕。
+ * 规矩照 GitHub，并按主人要开的「不可改 release」：草稿不建 tag、附件下不到；发布以后不能再传附件；发布过的 tag
+ * 名删了 release、删了 tag 都不能再用（没发布过的草稿删了能再建）；预发布当不了 latest；新发布的正式 release
+ * 默认就是 latest；删了 latest 那条，回落到最近发布的那条正式 release〔推理：GitHub 文档说 latest 按创建时间和
+ * 版本号算，没实测删掉以后的行为〕。
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -66,7 +67,7 @@ export interface FakeGitHubReleases {
   readonly repository: string;
   /** 收到过的附件下载，按先后。 */
   readonly downloads: readonly FakeDownload[];
-  /** @throws 这个 tag 已经有 release、或者这个 tag 名删过时 */
+  /** @throws 这个 tag 已经有 release、或者这个 tag 名发布过时 */
   createRelease(input: FakeReleaseInput): void;
   /** 同名的附件覆盖掉。@throws 没有这条 release、它已经发布了时（不可改 release） */
   uploadAsset(tag: string, name: string, content: Buffer | string): void;
@@ -76,7 +77,7 @@ export interface FakeGitHubReleases {
   setLatest(tag: string): void;
   /** 删 release，tag 留着；删的是 latest 就回落到最近发布的那条正式 release。@throws 没有这条 release 时 */
   deleteRelease(tag: string): void;
-  /** 删了的名字不能再用。@throws 没有这个 tag、或者它还有 release 时（先删 release） */
+  /** 删了以后名字也不能再用（发布过）。@throws 没有这个 tag（比如草稿）、或者它还有 release 时（先删 release） */
   deleteTag(tag: string): void;
   releases(): readonly FakeReleaseView[];
   tags(): readonly string[];
@@ -105,7 +106,8 @@ interface StoredAsset {
 class FakeReleaseStore {
   readonly #releases = new Map<string, StoredRelease>();
   readonly #tags = new Set<string>();
-  readonly #deletedTags = new Set<string>();
+  /** 发布过的 tag 名：不可改 release 发布以后，删了 release、删了 tag，这个名字都不能再用。草稿没发布过，不算。 */
+  readonly #publishedTagNames = new Set<string>();
   readonly #assetIds = new Map<string, StoredAsset>();
   #latest: string | undefined;
   #publishCount = 0;
@@ -115,8 +117,8 @@ class FakeReleaseStore {
     if (this.#releases.has(input.tag)) {
       throw new Error(`已经有 ${input.tag} 这条 release 了`);
     }
-    if (this.#deletedTags.has(input.tag)) {
-      throw new Error(`${input.tag} 这个 tag 名删过，不能再用（不可改 release）`);
+    if (this.#publishedTagNames.has(input.tag)) {
+      throw new Error(`${input.tag} 这个 tag 名发布过，不能再用（不可改 release）`);
     }
     const release: StoredRelease = {
       tag: input.tag,
@@ -157,6 +159,7 @@ class FakeReleaseStore {
     this.#publishCount += 1;
     release.publishedOrder = this.#publishCount;
     this.#tags.add(tag);
+    this.#publishedTagNames.add(tag);
     for (const name of release.assets.keys()) {
       this.#assetCount += 1;
       this.#assetIds.set(String(this.#assetCount), { tag, name });
@@ -196,7 +199,6 @@ class FakeReleaseStore {
       throw new Error(`${tag} 还有 release，先删 release`);
     }
     this.#tags.delete(tag);
-    this.#deletedTags.add(tag);
   }
 
   views(): FakeReleaseView[] {

@@ -149,15 +149,25 @@ describe('模型的规矩照 GitHub 和「不可改 release」', () => {
     expect(fake.latestTag()).toBeUndefined();
   });
 
-  test('同一个 tag 不能建两条；有 release 的 tag 删不掉；删过的 tag 名不能再用', async () => {
+  test('同一个 tag 不能建两条；有 release 的 tag 删不掉；发布过的 tag 名删了 release、删了 tag 都不能再用', async () => {
     const fake = await started();
     publish(fake, { tag: 'index-1', assets: {} });
     expect(() => fake.createRelease({ tag: 'index-1' })).toThrow('已经有');
     expect(() => fake.deleteTag('index-1')).toThrow('先删 release');
     fake.deleteRelease('index-1');
+    expect(() => fake.createRelease({ tag: 'index-1' })).toThrow('不能再用');
     fake.deleteTag('index-1');
     expect(fake.tags()).toEqual([]);
     expect(() => fake.createRelease({ tag: 'index-1' })).toThrow('不能再用');
+  });
+
+  test('没发布过的草稿：删掉只删 release（没有 tag 可删），同一个名字能再建', async () => {
+    const fake = await started();
+    fake.createRelease({ tag: 'app-v0.1.1-beta', isPrerelease: true, isDraft: true });
+    fake.deleteRelease('app-v0.1.1-beta');
+    expect(() => fake.deleteTag('app-v0.1.1-beta')).toThrow('没有 app-v0.1.1-beta 这个 tag');
+    fake.createRelease({ tag: 'app-v0.1.1-beta', isPrerelease: true, isDraft: true });
+    expect(fake.releases().map((release) => release.tag)).toEqual(['app-v0.1.1-beta']);
   });
 
   test('列出来的 release 带着目标提交和每个附件的大小', async () => {
