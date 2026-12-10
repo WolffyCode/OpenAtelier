@@ -3,7 +3,7 @@ import { zoomAfter, type Camera } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { centerOf, pressAndDrag, releasePointer } from '../pointer-testing.ts';
+import { centerOf, firePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
 import {
   activeCanvasOf,
   cameraOnScreen,
@@ -103,6 +103,22 @@ describe('缩放的三档（需求 0189、0217）', () => {
     releasePointer({ x: from.x + 40, y: from.y + 20 });
     await expect.poll(() => cardRectOf(runtime, cardId)).toMatchObject({ x: 140, y: 90 });
     expect(cardElement(cardId).getAttribute('data-focused')).toBe('true');
+  });
+
+  test('缩略档按着 ⌘ 拖卡身：平移画布，不挪卡（需求 0217）', async () => {
+    const { runtime } = await renderWorkbench();
+    const cardId = await placeCard(runtime, CARD);
+    await zoomTo(runtime, 0.4);
+    const body = bodyOf(cardId);
+    const from = centerOf(body);
+    const to = { x: from.x + 40, y: from.y + 20 };
+    const cameraBefore = cameraOnScreen();
+    firePointer('pointerdown', body, { ...from, isModifierHeld: true });
+    firePointer('pointermove', window, { x: from.x, y: from.y + 6, isModifierHeld: true });
+    firePointer('pointermove', window, { ...to, isModifierHeld: true });
+    releasePointer(to);
+    expect(cameraOnScreen().x).toBeCloseTo(cameraBefore.x - 40 / 0.4, 0);
+    expect(cardRectOf(runtime, cardId)).toEqual(CARD);
   });
 
   test('缩略档按住页签拖：挪的是整张卡，不是把页签拖出来', async () => {

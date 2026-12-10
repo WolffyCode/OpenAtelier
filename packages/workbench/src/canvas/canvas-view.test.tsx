@@ -269,7 +269,7 @@ describe('平移和滚轮（需求 0186）', () => {
     expect(cameraOnScreen()).toMatchObject({ x: 100, y: 0 });
   });
 
-  test('⌃ + 滚轮以指针为中心缩放：指针下的那一点不漂，卡里的内容不自己缩放', async () => {
+  test('捏合（浏览器报成按着 ⌃ 的滚轮）以指针为中心缩放：指针下的那一点不漂，卡里的内容不自己缩放', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, SMALL_CARD);
     const textArea = cardLocator(cardId).getByRole('textbox').element();
@@ -278,7 +278,7 @@ describe('平移和滚轮（需求 0186）', () => {
     expectZoomedInAroundAnchor();
   });
 
-  test('⌘ + 滚轮跟 ⌃ 一样以指针为中心缩放（需求 0217）：指针在选中的卡的内容上也是缩放画布，内容不滚', async () => {
+  test('⌘ + 滚轮以指针为中心缩放（需求 0217）：指针在选中的卡的内容上也是缩放画布，内容不滚', async () => {
     const { runtime } = await renderWorkbench();
     const cardId = await placeCard(runtime, SMALL_CARD);
     const textArea = await fillNoteWithLines(cardId);
@@ -292,10 +292,10 @@ describe('平移和滚轮（需求 0186）', () => {
   });
 
   test.each([
-    ['⌃', { ctrlKey: true }],
-    ['⌘', { metaKey: true }],
+    ['捏合', { ctrlKey: true }],
+    ['⌘ + 滚轮', { metaKey: true }],
   ])(
-    '临时放大着一张卡时 %s + 滚轮：先还原（跟 Esc 同一条路），这一下接着以指针为中心缩放画布（需求 0217）',
+    '临时放大着一张卡时 %s：先还原（跟 Esc 同一条路），这一下接着以指针为中心缩放画布（需求 0217）',
     async (_key, modifier) => {
       const { runtime } = await renderWorkbench();
       const cardId = await placeCard(runtime, SMALL_CARD);

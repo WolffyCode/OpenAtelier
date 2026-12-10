@@ -7,7 +7,8 @@ import {
   type WorldPoint,
   type WorldRect,
 } from '@openatelier/client-core';
-import { MIN_CARD_SIZE } from '@openatelier/sdk';
+import { MIN_CARD_SIZE, type KeyboardPlatform } from '@openatelier/sdk';
+import { useKeyboardSettings } from '@openatelier/ui';
 import { useCallback, type PointerEvent } from 'react';
 import type { CardActions } from '../card/card-actions.ts';
 import {
@@ -54,6 +55,7 @@ interface ResizeContext {
   readonly edge: ResizeEdge;
   readonly element: HTMLElement;
   readonly environment: CanvasEnvironment;
+  readonly platform: KeyboardPlatform;
 }
 
 /**
@@ -88,10 +90,11 @@ class ResizeSession {
   }
 
   begin(): void {
-    const { card, element, environment } = this.context;
+    const { card, element, environment, platform } = this.context;
     element.dataset.resizing = 'true';
     this.snapping = new SnapSession(environment, {
       except: card.id,
+      platform,
       onToggle: () => this.follow(),
     });
     this.stopFollowingCamera = this.context.environment.camera.subscribe(() => this.follow());
@@ -172,6 +175,7 @@ export function useCardResize(
 ): (event: PointerEvent<HTMLElement>, edge: ResizeEdge) => void {
   const environment = useCanvasEnvironment();
   const dragStore = useDragStore();
+  const { platform } = useKeyboardSettings();
   return useCallback(
     (event: PointerEvent<HTMLElement>, edge: ResizeEdge) => {
       event.stopPropagation();
@@ -179,7 +183,7 @@ export function useCardResize(
       if (element === null) {
         return;
       }
-      const session = new ResizeSession({ card, edge, element, environment }, event);
+      const session = new ResizeSession({ card, edge, element, environment, platform }, event);
       const setGridVisible = (isGridVisible: boolean): void =>
         dragStore.getState().update({ isGridVisible });
       beginPointerDrag(event, {
@@ -203,6 +207,6 @@ export function useCardResize(
         },
       });
     },
-    [card, actions, environment, dragStore],
+    [card, actions, environment, dragStore, platform],
   );
 }

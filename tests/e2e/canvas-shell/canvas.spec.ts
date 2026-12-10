@@ -228,7 +228,7 @@ test.describe('画布：平移', () => {
 });
 
 test.describe('画布：缩放', () => {
-  test('⌘ + 滚轮跟 ⌃ 一样以指针为中心缩放（需求 0217）：选中了便签、指针在它里面也是缩放画布', async ({
+  test('⌘ + 滚轮以指针为中心缩放（需求 0217）：选中了便签、指针在它里面也是缩放画布', async ({
     page,
   }) => {
     const workbench = new WorkbenchPage(page);
@@ -273,7 +273,9 @@ test.describe('画布：缩放', () => {
     expect(after.y).toBeCloseTo(anchor.y, 0);
   });
 
-  test('⌃ + 滚轮以指针为中心缩放：指针下面那一点不动，缩放比例最小停在 10%', async ({ page }) => {
+  test('捏合（浏览器报成按着 ⌃ 的滚轮）以指针为中心缩放：指针下面那一点不动，缩放比例最小停在 10%', async ({
+    page,
+  }) => {
     const workbench = new WorkbenchPage(page);
     await workbench.open();
     await workbench.placeCard(CARDS.note, { x: 20, y: 20, w: 300, h: 200 });

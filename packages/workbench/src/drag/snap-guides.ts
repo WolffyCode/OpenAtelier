@@ -10,13 +10,13 @@ import {
   type SnapGuide,
   type WorldRect,
 } from '@openatelier/client-core';
-import type { CardId } from '@openatelier/sdk';
+import type { CardId, KeyboardPlatform } from '@openatelier/sdk';
 import type { CanvasEnvironment } from '../canvas/canvas-environment.ts';
+import { isPrimaryModifierHeld, primaryModifierKeyOf } from './modifier-gesture.ts';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 // 画布区里画参考线的那一层（canvas-view.tsx 里放着，拖的时候这里直接往里画）
 const SNAP_GUIDES_SELECTOR = '[data-snap-guides]';
-const META_KEY = 'Meta';
 const HALF = 2;
 // 缝的标签离那一小段多远（屏幕像素）：横着的写在上面，竖着的写在右边
 const GAP_LABEL_OFFSET_PX = 6;
@@ -59,29 +59,36 @@ function guideElements(guide: SnapGuide, camera: Camera): SVGElement[] {
 
 /**
  * 一次拖动（挪卡、改大小）的对齐参考线（需求 0192）：开拖时记下眼前这一屏里别的卡，拖动中算吸附、直接往参考线那一层画，
- * 不读布局、不走 React。按住 ⌘ 不吸，松开又吸；拖动中按下、松开 ⌘ 马上生效（`onToggle` 让拖动按此刻的指针重算一次）。
+ * 不读布局、不走 React。按住主修饰键（Mac 上 ⌘，需求 0217）不吸，松开又吸；开拖前按、拖动中按下松开都马上生效
+ * （`onToggle` 让拖动按此刻的指针重算一次）。
  */
 export class SnapSession {
   private readonly environment: CanvasEnvironment;
   private readonly targets: readonly WorldRect[];
   private readonly layer: SVGSVGElement | null;
   private readonly onToggle: () => void;
-  private isMetaHeld = false;
+  private readonly platform: KeyboardPlatform;
+  private isModifierHeld = false;
   // 上一次画的线（屏幕坐标连成的一串）：拖动中大多数时候没吸上或吸的还是那条，没变就不碰 DOM
   private drawn = '';
   private readonly handleKey = (event: KeyboardEvent): void => {
-    if (event.key === META_KEY) {
-      this.isMetaHeld = event.type === 'keydown';
+    if (event.key === primaryModifierKeyOf(this.platform)) {
+      this.isModifierHeld = event.type === 'keydown';
       this.onToggle();
     }
   };
 
   constructor(
     environment: CanvasEnvironment,
-    options: { readonly except: CardId; readonly onToggle: () => void },
+    options: {
+      readonly except: CardId;
+      readonly platform: KeyboardPlatform;
+      readonly onToggle: () => void;
+    },
   ) {
     this.environment = environment;
     this.onToggle = options.onToggle;
+    this.platform = options.platform;
     const { viewport } = canvasViewOf(environment.camera.get(), environment.areaSize);
     this.targets = environment.canvas
       .getState()
@@ -93,16 +100,16 @@ export class SnapSession {
     window.addEventListener('keyup', this.handleKey, true);
   }
 
-  /** 指针事件上带着的 ⌘：没收到按键事件（比如按着 ⌘ 才开拖）也认。 */
+  /** 指针事件上带着的主修饰键：没收到按键事件（比如按着 ⌘ 才开拖）也认。 */
   followModifiers(event: MouseEvent): void {
-    this.isMetaHeld = event.metaKey;
+    this.isModifierHeld = isPrimaryModifierHeld(event, this.platform);
   }
 
   /**
-   * 吸附 `rect` 里跟着指针动的那几条边（`edges`）：返回要挪多少（世界像素），同时画出参考线；按着 ⌘ 时不吸、不画。
+   * 吸附 `rect` 里跟着指针动的那几条边（`edges`）：返回要挪多少（世界像素），同时画出参考线；按着主修饰键时不吸、不画。
    */
   snap(rect: WorldRect, edges: ReadonlySet<SnapEdge>): { readonly x: number; readonly y: number } {
-    if (this.isMetaHeld) {
+    if (this.isModifierHeld) {
       this.clear();
       return { x: 0, y: 0 };
     }
