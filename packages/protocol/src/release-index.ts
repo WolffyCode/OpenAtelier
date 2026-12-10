@@ -8,6 +8,8 @@ import { z } from 'zod';
 export const RELEASE_INDEX_FORMAT = 1;
 /** 发布在哪个 GitHub 仓库：软件只认这里的清单，流水线和生成钥匙的命令只往这里写。 */
 export const RELEASE_REPOSITORY = 'WolffyCode/OpenAtelier';
+/** 去哪下：GitHub 的网页下载（`<这里>/<仓库>/releases/...`），不调 api.github.com。测试包可以换成本机的假服务。 */
+export const RELEASE_SITE_URL = 'https://github.com';
 /** `index.json.sig`（以后插件包的 `plugin.sig` 也是）的格式号。 */
 export const INDEX_SIGNATURE_FORMAT = 1;
 

@@ -1,0 +1,147 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { z } from 'zod';
+import type { ReleaseIndex } from '@openatelier/protocol';
+import { fetchBytes, redirectTargetOf, type ReleaseRequest } from './release-http.ts';
+import { readSignedIndex } from './release-signing.ts';
+
+/**
+ * 拿最新的总清单（需求 0225）。先认准 latest 指的是哪一条 `index-<n>`，再从那一条拿清单和签名：两个文件分开从
+ * `latest/download/` 拿的话，两次请求之间刚好发了新清单，就会拿到「新清单 + 旧签名」。
+ * `sequence` 只增不减：见过的最大值和那一份的 sha256 记在 `updates/index-state.json`（软件和插件共用这一个记录）；
+ * 更小的不用（有人拿旧清单骗着回退），一样大但内容不同的也不用。
+ */
+
+const INDEX_FILE = 'index.json';
+const SIGNATURE_FILE = 'index.json.sig';
+const INDEX_TAG_PATTERN = /\/releases\/download\/(index-(\d+))\/index\.json$/;
+const INDEX_STATE_FORMAT = 1;
+const JSON_INDENT = 2;
+
+const indexStateSchema = z.object({
+  format: z.literal(INDEX_STATE_FORMAT),
+  maxSequence: z.number().int().nonnegative(),
+  sha256: z.string(),
+});
+
+type IndexState = z.output<typeof indexStateSchema>;
+
+/** 去哪拿、认哪一把清单公钥。 */
+export interface ReleaseSourceOptions {
+  /** `https://github.com`，测试换成本机的假服务。 */
+  readonly baseUrl: string;
+  /** `owner/name`。 */
+  readonly repository: string;
+  /** 认的那一把清单公钥（Ed25519 原始 32 字节的 base64）。 */
+  readonly publicKey: string;
+  /** host 数据目录。 */
+  readonly home: string;
+}
+
+export type LatestIndex =
+  | { readonly ok: true; readonly index: ReleaseIndex }
+  | { readonly ok: false; readonly problem: string };
+
+function indexStatePath(home: string): string {
+  return join(home, 'updates', 'index-state.json');
+}
+
+async function readIndexState(home: string): Promise<IndexState | undefined> {
+  try {
+    const parsed = indexStateSchema.safeParse(
+      JSON.parse(await readFile(indexStatePath(home), 'utf8')),
+    );
+    // 格式对不上就当没有，从 0 起
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    // 还没记过、读不了、不是 JSON：都当没有
+    return undefined;
+  }
+}
+
+async function writeIndexState(home: string, state: IndexState): Promise<void> {
+  const path = indexStatePath(home);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(state, null, JSON_INDENT)}\n`);
+}
+
+function networkProblem(error: unknown): LatestIndex {
+  const detail = error instanceof Error ? error.message : String(error);
+  return { ok: false, problem: `网络不通，稍后再试（${detail}）` };
+}
+
+function sequenceProblem(
+  state: IndexState | undefined,
+  sequence: number,
+  sha256: string,
+): string | undefined {
+  if (state === undefined || sequence > state.maxSequence) {
+    return undefined;
+  }
+  if (sequence < state.maxSequence) {
+    return '拿到的清单比上次的旧，已忽略';
+  }
+  return sha256 === state.sha256 ? undefined : '拿到的清单跟上次同一个序号、内容却不一样，已忽略';
+}
+
+/**
+ * 拿最新的总清单并核对。拿不到、核不过都给一句原因，不抛错。
+ */
+export async function fetchLatestIndex(
+  options: ReleaseSourceOptions,
+  request: ReleaseRequest,
+): Promise<LatestIndex> {
+  const releases = `${options.baseUrl}/${options.repository}/releases`;
+  let target: string | undefined;
+  try {
+    target = await redirectTargetOf(`${releases}/latest/download/${INDEX_FILE}`, request);
+  } catch (error) {
+    return networkProblem(error);
+  }
+  const match = target === undefined ? null : INDEX_TAG_PATTERN.exec(new URL(target).pathname);
+  const tag = match?.[1];
+  if (tag === undefined) {
+    return { ok: false, problem: '还没有发布过的清单' };
+  }
+  let indexBytes: Buffer;
+  let signatureBytes: Buffer;
+  try {
+    [indexBytes, signatureBytes] = await Promise.all([
+      fetchBytes(`${releases}/download/${tag}/${INDEX_FILE}`, request),
+      fetchBytes(`${releases}/download/${tag}/${SIGNATURE_FILE}`, request),
+    ]);
+  } catch (error) {
+    return networkProblem(error);
+  }
+  const reading = readSignedIndex({
+    indexBytes,
+    signatureBytes,
+    publicKey: options.publicKey,
+    repository: options.repository,
+  });
+  if (!reading.ok) {
+    return reading;
+  }
+  if (`index-${String(reading.index.sequence)}` !== tag) {
+    return {
+      ok: false,
+      problem: `清单的序号 ${String(reading.index.sequence)} 跟它所在的 ${tag} 对不上`,
+    };
+  }
+  const sha256 = createHash('sha256').update(indexBytes).digest('hex');
+  const problem = sequenceProblem(
+    await readIndexState(options.home),
+    reading.index.sequence,
+    sha256,
+  );
+  if (problem !== undefined) {
+    return { ok: false, problem };
+  }
+  await writeIndexState(options.home, {
+    format: INDEX_STATE_FORMAT,
+    maxSequence: reading.index.sequence,
+    sha256,
+  });
+  return reading;
+}

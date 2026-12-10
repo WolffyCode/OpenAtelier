@@ -6,6 +6,55 @@ function isSafeModeOf(value: string | undefined): boolean {
     .isSafeMode;
 }
 
+const UPDATE_CONTEXT = {
+  indexPublicKey: 'cHVibGljLWtleQ==',
+  hasTestHooks: false,
+  appBundle: '/Applications/OpenAtelier Beta.app',
+  appName: 'OpenAtelier Beta',
+  bundleId: 'com.wolffycode.openatelier.beta',
+};
+
+function appUpdateOf(variables: Readonly<Record<string, string>>) {
+  return readHostEnvironment({ OPENATELIER_PORT: '0', ...variables }, 'user-home').appUpdate;
+}
+
+describe('软件更新的上下文（需求 0225）', () => {
+  test('主进程交来的上下文和代理照用，去 GitHub 查', () => {
+    expect(
+      appUpdateOf({
+        OPENATELIER_UPDATE_CONTEXT: JSON.stringify(UPDATE_CONTEXT),
+        OPENATELIER_UPDATE_PROXY: 'http://127.0.0.1:7897',
+      }),
+    ).toEqual({
+      baseUrl: 'https://github.com',
+      proxy: 'http://127.0.0.1:7897',
+      context: UPDATE_CONTEXT,
+    });
+  });
+
+  test('测试用的地址只有测试包认', () => {
+    const baseUrl = 'http://127.0.0.1:4000';
+    const formal = appUpdateOf({
+      OPENATELIER_UPDATE_CONTEXT: JSON.stringify(UPDATE_CONTEXT),
+      OPENATELIER_UPDATE_BASE_URL: baseUrl,
+    });
+    expect(formal).toMatchObject({ baseUrl: 'https://github.com' });
+    const testPackage = appUpdateOf({
+      OPENATELIER_UPDATE_CONTEXT: JSON.stringify({ ...UPDATE_CONTEXT, hasTestHooks: true }),
+      OPENATELIER_UPDATE_BASE_URL: baseUrl,
+    });
+    expect(testPackage).toMatchObject({ baseUrl });
+  });
+
+  test('上下文不是 JSON、少了字段：不查，原因写明', () => {
+    for (const text of ['not json', JSON.stringify({ hasTestHooks: false })]) {
+      expect(appUpdateOf({ OPENATELIER_UPDATE_CONTEXT: text })).toMatchObject({
+        disabledReason: expect.stringContaining('主进程交来的更新上下文不对'),
+      });
+    }
+  });
+});
+
 describe('读环境变量', () => {
   test('没给 OPENATELIER_HOME 时数据目录是 ~/.openatelier', () => {
     const environment = readHostEnvironment({ OPENATELIER_PORT: '0' }, 'user-home');
@@ -17,6 +66,7 @@ describe('读环境变量', () => {
       userHome: 'user-home',
       isSafeMode: false,
       appVersion: '0.0.0-alpha',
+      appUpdate: { disabledReason: '开发版、本机打的包不查更新' },
     });
   });
 
@@ -39,6 +89,7 @@ describe('读环境变量', () => {
       userHome: 'user-home',
       isSafeMode: false,
       appVersion: '0.3.1-beta',
+      appUpdate: { disabledReason: '开发版、本机打的包不查更新' },
     });
   });
 
