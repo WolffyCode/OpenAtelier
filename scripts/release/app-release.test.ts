@@ -12,11 +12,16 @@ import {
 } from './package-result.ts';
 import type { ReleasePlan } from './release-plan.ts';
 import { APP_ENTRY_FILE } from './release-tags.ts';
-import { fakeReleaseStore } from './testing/fake-release-store.ts';
+import {
+  closeFakeGitHubs,
+  fakeReleaseStore,
+  type FakeReleaseStore,
+} from './testing/fake-release-store.ts';
 import { newDirectory, removeTemporaryRepositories } from './testing/git-history.ts';
 import { zipNameOf } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
+afterEach(closeFakeGitHubs);
 
 const ALPHA_COMMIT = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b';
 const ZIP_BYTES = Buffer.from('打好的应用');
@@ -112,7 +117,7 @@ describe('软件条目', () => {
 
 describe('发布软件', () => {
   test('先建草稿预发布、传齐 zip 和 app-entry.json、再发布；不当 latest', async () => {
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     const resultFile = packaged();
     const result = readPackageResult(resultFile);
     const workDirectory = newDirectory();
@@ -130,14 +135,14 @@ describe('发布软件', () => {
       `upload app-v0.3.1-beta ${APP_ENTRY_FILE}`,
       'publish app-v0.3.1-beta',
     ]);
-    const [release] = store.releases;
+    const [release] = store.github.releases();
     expect(release).toMatchObject({
       isDraft: false,
       isPrerelease: true,
       targetCommit: ALPHA_COMMIT,
     });
-    expect(store.latestTag()).toBeUndefined();
-    const uploaded = release?.files.get(APP_ENTRY_FILE)?.toString('utf8') ?? '';
+    expect(store.github.latestTag()).toBeUndefined();
+    const uploaded = (await store.downloadAsset(plan.tag, APP_ENTRY_FILE)).toString('utf8');
     expect(JSON.parse(uploaded)).toEqual(
       JSON.parse(readFileSync(join(workDirectory, APP_ENTRY_FILE), 'utf8')),
     );
@@ -147,7 +152,7 @@ describe('发布软件', () => {
   test('上次做到一半留下的同名草稿先删掉；已经发布过的不覆盖', async () => {
     const resultFile = packaged();
     const result = readPackageResult(resultFile);
-    const publish = (store: ReturnType<typeof fakeReleaseStore>) =>
+    const publish = async (store: FakeReleaseStore) =>
       publishApp({
         store,
         plan,
@@ -156,7 +161,7 @@ describe('发布软件', () => {
         workDirectory: newDirectory(),
         now: NOW,
       });
-    const halfDone = fakeReleaseStore();
+    const halfDone = await fakeReleaseStore();
     halfDone.seed({
       tag: plan.tag,
       targetCommit: ALPHA_COMMIT,
@@ -166,9 +171,9 @@ describe('发布软件', () => {
     });
     await publish(halfDone);
     expect(halfDone.calls[0]).toBe('remove app-v0.3.1-beta');
-    expect(halfDone.releases).toHaveLength(1);
+    expect(halfDone.github.releases()).toHaveLength(1);
 
-    const done = fakeReleaseStore();
+    const done = await fakeReleaseStore();
     done.seed({ tag: plan.tag, targetCommit: ALPHA_COMMIT, isPrerelease: true, files: {} });
     await expect(publish(done)).rejects.toThrow('已经发布过');
     expect(done.calls).toEqual([]);

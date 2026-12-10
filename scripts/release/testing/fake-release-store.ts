@@ -1,20 +1,26 @@
 /**
- * 发布流水线测试用的假 GitHub release（需求 0184）：照 GitHub 的规矩在内存里建、传、发、删，并记下每一步，测试拿它核
- * 先后顺序。只做流水线用到的那几个动作。
+ * 发布流水线测试用的 `ReleaseStore`（需求 0184）：建、传、发、删直接改 testkit 假 GitHub（0225）里的那份内存 release
+ * 模型，下载附件走它照 GitHub 下载路径起的本机服务，跟 `gh release download` 一样经过 HTTP。软件更新的检查和下载
+ * 读的也是同一份模型，所以「流水线发完、装好的软件看到的是什么」能在测试里接上。另外记下每一步，测试拿它核先后顺序。
  */
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { type FakeGitHubReleases, startFakeGitHubReleases } from '@openatelier/testkit/node';
 import type { GitHubRelease, NewRelease, ReleaseStore } from '../github-releases.ts';
+import { TEST_GITHUB_REPOSITORY } from './release-fixtures.ts';
 
-/** 内存里的一条 release，附件带内容。 */
-export interface FakeRelease {
-  readonly tag: string;
-  isDraft: boolean;
-  readonly isPrerelease: boolean;
-  readonly targetCommit: string;
-  readonly title: string;
-  readonly notes: string;
-  readonly files: Map<string, Buffer>;
+const started: FakeGitHubReleases[] = [];
+
+/** 起一个空的假 GitHub，仓库是 `TEST_GITHUB_REPOSITORY`；测试完用 `closeFakeGitHubs` 收掉。 */
+export async function startFakeGitHub(): Promise<FakeGitHubReleases> {
+  const github = await startFakeGitHubReleases(TEST_GITHUB_REPOSITORY);
+  started.push(github);
+  return github;
+}
+
+/** 收掉这一轮起的假 GitHub（放在 afterEach 里）。 */
+export async function closeFakeGitHubs(): Promise<void> {
+  await Promise.all(started.splice(0).map(async (github) => github.close()));
 }
 
 /** 测试准备时直接放进去的一条 release（默认已发布）。 */
@@ -27,89 +33,79 @@ export interface SeededRelease {
 }
 
 export class FakeReleaseStore implements ReleaseStore {
-  readonly releases: FakeRelease[] = [];
   /** 做过的动作，比如 `create-draft app-v0.1.0-beta`、`upload app-v0.1.0-beta app-entry.json`。 */
   readonly calls: string[] = [];
-  private latest: string | undefined;
+  readonly github: FakeGitHubReleases;
   private readonly failOn: string | undefined;
 
   /** @param failOn 让某个动作失败（比如 `publish index-3`），模拟做到一半出错 */
-  constructor(failOn: string | undefined) {
+  constructor(github: FakeGitHubReleases, failOn: string | undefined) {
+    this.github = github;
     this.failOn = failOn;
   }
 
-  /** 现在是 latest 的那条的 tag。 */
-  latestTag(): string | undefined {
-    return this.latest;
-  }
-
+  /** 测试准备：直接在模型里放一条 release，不记进 `calls`。 */
   seed(release: SeededRelease): void {
-    const files = new Map(
-      Object.entries(release.files).map(([name, content]) => [name, Buffer.from(content)]),
-    );
-    this.releases.push({
+    const isDraft = release.isDraft ?? false;
+    this.github.createRelease({
       tag: release.tag,
-      isDraft: release.isDraft ?? false,
-      isPrerelease: release.isPrerelease,
       targetCommit: release.targetCommit,
-      title: release.tag,
-      notes: '',
-      files,
+      isPrerelease: release.isPrerelease,
+      isDraft: true,
     });
+    for (const [name, content] of Object.entries(release.files)) {
+      this.github.uploadAsset(release.tag, name, content);
+    }
+    if (!isDraft) {
+      this.github.publishRelease(release.tag);
+    }
   }
 
   async list(): Promise<GitHubRelease[]> {
-    return this.releases.map((release) => ({
-      tag: release.tag,
-      isDraft: release.isDraft,
-      isPrerelease: release.isPrerelease,
-      targetCommit: release.targetCommit,
-      assets: [...release.files].map(([name, content]) => ({ name, size: content.length })),
-    }));
+    return this.github.releases().map((release) => ({ ...release, assets: [...release.assets] }));
   }
 
   async downloadAsset(tag: string, name: string): Promise<Buffer> {
-    const release = this.find(tag);
-    const content = release.files.get(name);
-    // 跟 gh 一样：草稿按 tag 下载不到
-    if (release.isDraft || content === undefined) {
-      throw new Error(`假 GitHub：${tag} 上没有能下载的 ${name}`);
+    const url = `${this.github.baseUrl}/${this.github.repository}/releases/download/${tag}/${name}`;
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`假 GitHub：下载 ${tag} 的 ${name} 得到 ${String(response.status)}`);
     }
-    return content;
+    return Buffer.from(await response.arrayBuffer());
   }
 
   async createDraft(release: NewRelease): Promise<void> {
     this.record(`create-draft ${release.tag}`);
-    if (this.releases.some((candidate) => candidate.tag === release.tag)) {
-      throw new Error(`假 GitHub：${release.tag} 已经有了`);
-    }
-    this.releases.push({ ...release, isDraft: true, files: new Map() });
+    this.github.createRelease({
+      tag: release.tag,
+      isPrerelease: release.isPrerelease,
+      isDraft: true,
+      targetCommit: release.targetCommit,
+    });
   }
 
   async uploadAsset(tag: string, file: string): Promise<void> {
     this.record(`upload ${tag} ${basename(file)}`);
-    const release = this.find(tag);
-    if (!release.isDraft) {
+    // 开了「不可改 release」以后，发布了的附件就锁死了
+    if (this.github.releases().some((release) => release.tag === tag && !release.isDraft)) {
       throw new Error(`假 GitHub：${tag} 已经发布，附件锁死了`);
     }
-    release.files.set(basename(file), readFileSync(file));
+    this.github.uploadAsset(tag, basename(file), readFileSync(file));
   }
 
   async publish(tag: string, options: { readonly isLatest: boolean }): Promise<void> {
     this.record(`publish ${tag}${options.isLatest ? ' latest' : ''}`);
-    const release = this.find(tag);
-    release.isDraft = false;
-    // GitHub：预发布当不了 latest
-    if (options.isLatest && !release.isPrerelease) {
-      this.latest = tag;
+    this.github.publishRelease(tag);
+    if (options.isLatest) {
+      this.github.setLatest(tag);
     }
   }
 
   async remove(tag: string): Promise<void> {
     this.record(`remove ${tag}`);
-    this.releases.splice(this.releases.indexOf(this.find(tag)), 1);
-    if (this.latest === tag) {
-      this.latest = undefined;
+    this.github.deleteRelease(tag);
+    if (this.github.tags().includes(tag)) {
+      this.github.deleteTag(tag);
     }
   }
 
@@ -119,16 +115,11 @@ export class FakeReleaseStore implements ReleaseStore {
       throw new Error(`假 GitHub：${call} 失败`);
     }
   }
-
-  private find(tag: string): FakeRelease {
-    const release = this.releases.find((candidate) => candidate.tag === tag);
-    if (release === undefined) {
-      throw new Error(`假 GitHub：没有 release ${tag}`);
-    }
-    return release;
-  }
 }
 
-export function fakeReleaseStore(options: { readonly failOn?: string } = {}): FakeReleaseStore {
-  return new FakeReleaseStore(options.failOn);
+/** 起一个假 GitHub，返回改它的 `ReleaseStore`。 */
+export async function fakeReleaseStore(
+  options: { readonly failOn?: string } = {},
+): Promise<FakeReleaseStore> {
+  return new FakeReleaseStore(await startFakeGitHub(), options.failOn);
 }

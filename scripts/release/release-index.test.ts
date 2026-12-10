@@ -11,7 +11,7 @@ import {
   type Withdrawal,
 } from './release-index.ts';
 import { APP_ENTRY_FILE, INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
-import { fakeReleaseStore } from './testing/fake-release-store.ts';
+import { closeFakeGitHubs, fakeReleaseStore } from './testing/fake-release-store.ts';
 import { commit, git, newRepository, removeTemporaryRepositories } from './testing/git-history.ts';
 import {
   appEntryFixture,
@@ -21,6 +21,7 @@ import {
 } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
+afterEach(closeFakeGitHubs);
 
 const GENERATED_AT = '2026-12-12T08:05:00.000Z';
 
@@ -94,7 +95,7 @@ describe('按已发布的 release 重算总清单', () => {
 
 describe('读已发布的软件 release', () => {
   test('读出每条已发布软件 release 的 app-entry.json；草稿、总清单不算', async () => {
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     seedApp(store, appEntryFixture('0.1.0-beta'), 'c1');
     store.seed({
       tag: 'app-v0.2.0-beta',
@@ -111,12 +112,12 @@ describe('读已发布的软件 release', () => {
   });
 
   test('附件缺了、格式不对、写的版本跟 tag 对不上：失败', async () => {
-    const missing = fakeReleaseStore();
+    const missing = await fakeReleaseStore();
     missing.seed({ tag: 'app-v0.1.0-beta', targetCommit: 'c1', isPrerelease: true, files: {} });
     await expect(readPublishedApps(missing, await missing.list())).rejects.toThrow(
       `没有 ${APP_ENTRY_FILE}`,
     );
-    const broken = fakeReleaseStore();
+    const broken = await fakeReleaseStore();
     broken.seed({
       tag: 'app-v0.1.0-beta',
       targetCommit: 'c1',
@@ -124,7 +125,7 @@ describe('读已发布的软件 release', () => {
       files: { [APP_ENTRY_FILE]: '{' },
     });
     await expect(readPublishedApps(broken, await broken.list())).rejects.toThrow('格式不对');
-    const mismatched = fakeReleaseStore();
+    const mismatched = await fakeReleaseStore();
     mismatched.seed({
       tag: 'app-v0.1.0-beta',
       targetCommit: 'c1',
@@ -151,7 +152,7 @@ describe('撤回记号', () => {
 
 describe('总清单的序号和线上那一份', () => {
   test('序号是现存 index-<n>（含草稿）里最大的加 1，只增不减', async () => {
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     expect(nextIndexSequence(await store.list())).toBe(1);
     store.seed({ tag: 'index-9', targetCommit: 'b', isPrerelease: false, files: {} });
     store.seed({
@@ -167,7 +168,7 @@ describe('总清单的序号和线上那一份', () => {
 
   test('读 n 最大的那份并核签名；没有、签名核不过，都给原因', async () => {
     const key = indexKeyFixture();
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     const read = async (publicKey = key.publicKey) =>
       readLatestIndex({
         store,

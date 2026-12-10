@@ -95,6 +95,7 @@ async function checkLatestIndex(input: {
   readonly githubRepository: string;
   readonly tag: string;
   readonly indexBytes: Buffer;
+  readonly intervalMs: number;
 }): Promise<void> {
   const latestUrl = `${input.webBase}/${input.githubRepository}/releases/latest/download/${INDEX_FILE}`;
   let problem = '';
@@ -113,7 +114,9 @@ async function checkLatestIndex(input: {
     } else {
       problem = `latest 跳到的是 ${tag ?? `（${String(response.status)} ${location}）`}，不是 ${input.tag}`;
     }
-    await sleep(SELF_CHECK_INTERVAL_MS);
+    if (attempt < SELF_CHECK_ATTEMPTS) {
+      await sleep(input.intervalMs);
+    }
   }
   throw new Error(`发完自检没过：${problem}`);
 }
@@ -143,6 +146,8 @@ export async function publishIndex(input: {
   /** beta 当前的提交：不写的话 tag 会打在默认分支 alpha 上。 */
   readonly targetCommit: string;
   readonly webBase: string;
+  /** 自检没对上时隔多久再看，默认 3 秒；测试调短。 */
+  readonly selfCheckIntervalMs?: number;
 }): Promise<void> {
   const { store } = input;
   const indexFile = join(input.directory, INDEX_FILE);
@@ -174,6 +179,7 @@ export async function publishIndex(input: {
     githubRepository: index.repository,
     tag,
     indexBytes,
+    intervalMs: input.selfCheckIntervalMs ?? SELF_CHECK_INTERVAL_MS,
   });
   await pruneIndexReleases(store);
 }

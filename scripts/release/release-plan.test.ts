@@ -5,8 +5,12 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { indexBytesOf } from './index-release.ts';
 import { composeIndex, readPublishedApps } from './release-index.ts';
 import { changesSince, decideRelease, planRelease, readReleasePlan } from './release-plan.ts';
-import { INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
-import { fakeReleaseStore, type FakeReleaseStore } from './testing/fake-release-store.ts';
+import { APP_ENTRY_FILE, INDEX_FILE, INDEX_SIGNATURE_FILE } from './release-tags.ts';
+import {
+  closeFakeGitHubs,
+  fakeReleaseStore,
+  type FakeReleaseStore,
+} from './testing/fake-release-store.ts';
 import {
   alphaWithFeatureAndFix,
   commit,
@@ -25,11 +29,12 @@ import {
 } from './testing/release-fixtures.ts';
 
 afterEach(removeTemporaryRepositories);
+afterEach(closeFakeGitHubs);
 
 const key = indexKeyFixture();
 
-function published(version: string, targetCommit = 'c1'): FakeReleaseStore {
-  const store = fakeReleaseStore();
+async function published(version: string, targetCommit = 'c1'): Promise<FakeReleaseStore> {
+  const store = await fakeReleaseStore();
   seedApp(store, appEntryFixture(version), targetCommit);
   return store;
 }
@@ -44,21 +49,28 @@ async function decide(version: string, store: FakeReleaseStore, isAncestor = tru
 
 describe('版本门禁', () => {
   test('没发过、或者比已发布的最高版本大：发', async () => {
-    expect(await decide('0.0.0-beta', fakeReleaseStore())).toBe('publish');
-    expect(await decide('0.2.0-beta', published('0.1.9-beta'))).toBe('publish');
+    expect(await decide('0.0.0-beta', await fakeReleaseStore())).toBe('publish');
+    expect(await decide('0.2.0-beta', await published('0.1.9-beta'))).toBe('publish');
   });
 
   test('一样、那一版的提交是这次的祖先、附件齐：软件没改', async () => {
-    expect(await decide('0.1.0-beta', published('0.1.0-beta'))).toBe('unchanged');
+    expect(await decide('0.1.0-beta', await published('0.1.0-beta'))).toBe('unchanged');
   });
 
   test('比已发布的小、一样但提交不是祖先、一样但附件不齐：失败', async () => {
-    await expect(decide('0.1.0-beta', published('0.2.0-beta'))).rejects.toThrow(
+    await expect(decide('0.1.0-beta', await published('0.2.0-beta'))).rejects.toThrow(
       '比已发布的最高版本 0.2.0-beta 小',
     );
-    await expect(decide('0.1.0-beta', published('0.1.0-beta'), false)).rejects.toThrow('不覆盖');
-    const incomplete = published('0.1.0-beta');
-    incomplete.releases[0]?.files.delete('OpenAtelier-0.1.0-beta-darwin-arm64.zip');
+    await expect(decide('0.1.0-beta', await published('0.1.0-beta'), false)).rejects.toThrow(
+      '不覆盖',
+    );
+    const incomplete = await fakeReleaseStore();
+    incomplete.seed({
+      tag: 'app-v0.1.0-beta',
+      targetCommit: 'c1',
+      isPrerelease: true,
+      files: { [APP_ENTRY_FILE]: JSON.stringify(appEntryFixture('0.1.0-beta')) },
+    });
     await expect(decide('0.1.0-beta', incomplete)).rejects.toThrow('附件不齐');
   });
 });
@@ -135,7 +147,7 @@ describe('plan', () => {
   test('第一次发布：版本号按合进来的 alpha 提交算，变更记录从起点起全列', async () => {
     const repository = newRepository();
     const alphaHead = betaWithFeatureAndFix(repository);
-    expect(await plan(repository, fakeReleaseStore())).toEqual({
+    expect(await plan(repository, await fakeReleaseStore())).toEqual({
       decision: 'publish',
       isPublishing: true,
       alphaCommit: alphaHead,
@@ -151,7 +163,7 @@ describe('plan', () => {
   test('变更记录只列上一个没撤回的 beta 之后的', async () => {
     const repository = newRepository();
     const alphaHead = betaWithFeatureAndFix(repository);
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     seedApp(store, appEntryFixture('0.1.0-beta'), git(repository, 'rev-parse', `${alphaHead}^`));
     const result = await plan(repository, store);
     expect(result.decision).toBe('publish');
@@ -162,7 +174,7 @@ describe('plan', () => {
     const repository = newRepository();
     betaWithFeatureAndFix(repository);
     commit(repository, 'fix: 直接在 beta 上改', ['apps/host/src/hotfix.ts']);
-    await expect(plan(repository, fakeReleaseStore())).rejects.toThrow('alpha 以外的提交');
+    await expect(plan(repository, await fakeReleaseStore())).rejects.toThrow('alpha 以外的提交');
 
     const sneaky = newRepository();
     alphaWithFeatureAndFix(sneaky);
@@ -170,13 +182,13 @@ describe('plan', () => {
     git(sneaky, 'merge', '--quiet', '--no-ff', '--no-commit', 'alpha');
     writeFileSync(join(sneaky, 'apps/host/src/fix.ts'), '合并时顺手改的\n');
     git(sneaky, 'commit', '--quiet', '--all', '-m', 'chore: 把 alpha 合进 beta');
-    await expect(plan(sneaky, fakeReleaseStore())).rejects.toThrow('不一样');
+    await expect(plan(sneaky, await fakeReleaseStore())).rejects.toThrow('不一样');
   });
 
   test('不在 beta 上：失败', async () => {
     const repository = newRepository();
     alphaWithFeatureAndFix(repository);
-    await expect(plan(repository, fakeReleaseStore())).rejects.toThrow('只在 beta 上跑');
+    await expect(plan(repository, await fakeReleaseStore())).rejects.toThrow('只在 beta 上跑');
   });
 
   test('只改了文档的合并进 beta：软件没改；总清单不是最新的就只补总清单，是最新的就什么都不做', async () => {
@@ -185,7 +197,7 @@ describe('plan', () => {
     git(repository, 'switch', '--quiet', 'alpha');
     mergeBranch(repository, 'docs: 改说明', ['docs/releasing.md']);
     mergeInto(repository, 'beta', 'alpha');
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     seedApp(store, appEntryFixture('0.1.1-beta'), released);
     expect((await plan(repository, store)).decision).toBe('refresh-index');
     await seedCurrentIndex(store);
@@ -195,7 +207,7 @@ describe('plan', () => {
   test('总清单的签名核不过（钥匙重新生成过）：只补总清单，不失败', async () => {
     const repository = newRepository();
     const released = betaWithFeatureAndFix(repository);
-    const store = fakeReleaseStore();
+    const store = await fakeReleaseStore();
     seedApp(store, appEntryFixture('0.1.1-beta'), released);
     await seedCurrentIndex(store);
     const rotated = await planRelease({
@@ -211,7 +223,7 @@ describe('plan', () => {
   test('写下的 plan.json 读得回来；格式不对就失败', async () => {
     const repository = newRepository();
     betaWithFeatureAndFix(repository);
-    const result = await plan(repository, fakeReleaseStore());
+    const result = await plan(repository, await fakeReleaseStore());
     const file = join(newDirectory(), 'plan.json');
     writeFileSync(file, JSON.stringify(result));
     expect(readReleasePlan(file)).toEqual(result);
