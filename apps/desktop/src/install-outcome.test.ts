@@ -181,6 +181,18 @@ describe('交上次换包的结果', () => {
     ]);
   });
 
+  test('回到上一个版本的：只清 trash，下好的包留着（可能是另一个还没装的新版）', async () => {
+    const state = setup();
+    await fakeHost(state.home);
+    writeResult(state.paths, { mode: 'swap-back', from: VERSION, to: PREVIOUS });
+    const trash = leaveDownloads(state.paths);
+
+    await settle(state);
+
+    expect(existsSync(join(state.paths.downloads, 'a.zip'))).toBe(true);
+    expect(existsSync(trash)).toBe(false);
+  });
+
   test('中止的：交给 host，下好的包留着，可以再装', async () => {
     const state = setup();
     const received = await fakeHost(state.home);

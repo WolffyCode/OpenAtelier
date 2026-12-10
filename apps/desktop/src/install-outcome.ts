@@ -75,21 +75,25 @@ function parseTrial(value: unknown): Trial | undefined {
   return isComplete ? { mode, version, previousVersion, relayPid } : undefined;
 }
 
-/** 新版起好以后不再要的：这次的下载、解压，以及换包时挪开、还没删完的更旧版本。 */
-async function cleanUpAfterSwap(context: OutcomeContext): Promise<void> {
+/**
+ * 换完包以后不再要的：换包时挪开、还没删完的更旧版本；装新版的，还有这次的下载和解压（装上了用不着，退回了也不再装它）。
+ * 回到上一个版本的不动下载：那时候下好的可能是另一个还没装的新版。
+ */
+async function cleanUpAfterSwap(context: OutcomeContext, result: AppInstallResult): Promise<void> {
   const paths = appUpdatePaths(context.hostHome);
-  const trashes = (await readdir(paths.root)).filter((entry) => entry.startsWith(TRASH_PREFIX));
+  const trashes = (await readdir(paths.root))
+    .filter((entry) => entry.startsWith(TRASH_PREFIX))
+    .map((entry) => join(paths.root, entry));
+  const downloads = result.mode === 'install' ? [paths.downloads, paths.staging] : [];
   // 这些是应用自己的缓存，不是用户的文件，直接删（设计第 8.3 节「新版起好以后收尾」）
   await Promise.all(
-    [paths.downloads, paths.staging, ...trashes.map((entry) => join(paths.root, entry))].map(
-      (path) => rm(path, { recursive: true, force: true }),
-    ),
+    [...downloads, ...trashes].map((path) => rm(path, { recursive: true, force: true })),
   );
 }
 
 /**
  * 有换包结果就交给 host 记下（`recordAppInstallResult`），记下了才删结果文件：没交成留着，下次启动再交。
- * 不是中止的，顺手清掉下载、解压和 trash；中止的留着下好的包，可以再装。
+ * 不是中止的，顺手清掉不再要的（{@link cleanUpAfterSwap}）；中止的留着下好的包，可以再装。
  */
 async function deliverSwapResult(context: OutcomeContext): Promise<void> {
   const paths = appUpdatePaths(context.hostHome);
@@ -112,7 +116,7 @@ async function deliverSwapResult(context: OutcomeContext): Promise<void> {
   await unlink(paths.swapResultFile);
   context.log(`记下了换包结果：${parsed.data.mode} ${parsed.data.outcome}`);
   if (parsed.data.outcome !== 'aborted') {
-    await cleanUpAfterSwap(context);
+    await cleanUpAfterSwap(context, parsed.data);
   }
 }
 

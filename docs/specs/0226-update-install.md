@@ -53,7 +53,7 @@
 - [ ] 应用启动时：有 `swap-result.json` 就交给 host 记下（`recordAppInstallResult`），记下了才删；没交成留着，下次启动再交。
 - [ ] `trial.json` 里是自己这一版：起好以后写 `healthy-<版本>`；换包脚本还在（`relayPid` 活着）就等它写结果再交给 host；脚本不在了（换到一半关机、注销）就自己判：删 `trial.json`，记 `installed`。
 - [ ] `trial.json` 不是自己这一版、换包脚本也不在了：是换到一半断掉留下的，删掉，记一条。
-- [ ] 结果不是 `aborted` 的，记下以后删掉 `downloads/`、`staging/` 和残留的 `trash-*`；`aborted` 留着下好的包，可以再装。
+- [ ] 结果不是 `aborted` 的，记下以后删掉残留的 `trash-*`；装新版的（装上了或者退回了）再删掉 `downloads/`、`staging/`。回到上一个版本的不动下载（下好的可能是另一个还没装的新版）；`aborted` 留着下好的包，可以再装。
 
 ### 回到上一个版本
 
