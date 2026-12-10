@@ -41,6 +41,8 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
   private readonly componentTabs = new Map<string, SettingsTabDefinition>();
   private readonly changes = createChangeNotifier();
   private readonly badgeChanges = createChangeNotifier();
+  // 角标读出错过的页签：界面每次重画都会读，同一个页签只记第一次
+  private readonly failedBadges = new Set<string>();
   private listCache: Partial<Record<SettingsTabGroup, readonly SettingsTabDefinition[]>> = {};
   private readonly roster: PluginRoster;
 
@@ -91,6 +93,7 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
         return;
       }
       entry.stopWatchingBadge();
+      this.failedBadges.delete(id);
       this.systemTabs.delete(id);
       this.handleChange();
       notifyBadge();
@@ -127,7 +130,7 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
   }
 
   /**
-   * 这个页签现在的角标；不是系统页签、没给信号源、信号源说没有时是 `null`。信号源出错也当没有、记一条日志：
+   * 这个页签现在的角标；不是系统页签、没给信号源、信号源说没有时是 `null`。信号源出错也当没有、记一条日志（同一个页签只记一次）：
    * 出错只影响角标，不把设置左栏和浮岛齿轮一起弄崩。
    */
   badgeOf(tabId: string): SettingsTabBadge | null {
@@ -138,7 +141,10 @@ export class SettingsTabRegistryService extends Service implements SettingsTabRe
     try {
       return source.get();
     } catch (error: unknown) {
-      this.ctx.logger('settings').error(`设置页签 ${tabId} 的角标读不出来`, error);
+      if (!this.failedBadges.has(tabId)) {
+        this.failedBadges.add(tabId);
+        this.ctx.logger('settings').error(`设置页签 ${tabId} 的角标读不出来`, error);
+      }
       return null;
     }
   }
