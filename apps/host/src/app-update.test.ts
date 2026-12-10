@@ -240,10 +240,20 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
   });
 
   test(
-    '下载断了：失败、带着那一版能重试，重试带 Range 接着下；下好的包不是那张证书签的：拒绝，原因写明，不放进待装',
+    '下到一半取消：回到「有新版本」，下了的留着；再下、断了、重试都带 Range 接着下；下好的包不是那张证书签的：拒绝，不放进待装',
     async () => {
+      fake.stallNextDownload(CUT_BYTES);
+      const stalled = invoke('download', {});
+      await stateWhere(
+        (candidate) => candidate.phase === 'downloading' && (candidate.progress?.received ?? 0) > 0,
+      );
+      expect(await invoke('cancelDownload', {})).toMatchObject({ ok: true });
+      const cancelled = await stateWhere((candidate) => candidate.phase === 'available');
+      expect(cancelled.release?.version).toBe(NEXT);
+      expect(await stalled).toMatchObject({ ok: true });
+
       fake.interruptNextDownload(CUT_BYTES);
-      expect(await invoke('download', {})).toMatchObject({ ok: true });
+      await invoke('download', {});
       const cut = await stateWhere((candidate) => candidate.phase === 'failed');
       expect(cut).toMatchObject({ release: { version: NEXT }, problem: NETWORK_PROBLEM });
       await invoke('retry', {});
@@ -257,7 +267,12 @@ describe('软件更新的检查器（真实 host 进程，假 GitHub）', () => 
       const ranges = fake.downloads
         .filter((download) => download.tag === `app-v${NEXT}`)
         .map((download) => download.range);
-      expect(ranges).toEqual([undefined, `bytes=${String(CUT_BYTES)}-`]);
+      // 每次都从已经写进文件的地方接着下：取消、断开时收到的都写完了才关文件
+      expect(ranges).toEqual([
+        undefined,
+        `bytes=${String(CUT_BYTES)}-`,
+        `bytes=${String(CUT_BYTES * 2)}-`,
+      ]);
     },
     HOST_START_TIMEOUT_MS,
   );

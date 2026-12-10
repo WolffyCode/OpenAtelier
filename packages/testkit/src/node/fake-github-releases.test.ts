@@ -103,6 +103,33 @@ describe('下载路径照 GitHub', () => {
     expect(await get(asset)).toMatchObject({ status: 200, body: '012', isCut: true });
     expect(await get(asset)).toMatchObject({ status: 200, body: '0123456789', isCut: false });
   });
+
+  test('可以让下一次下载发一部分就停住、连接不断，客户端自己放弃', async () => {
+    const fake = await started();
+    fake.publishWithAssets(
+      { tag: 'app-v0.1.1-beta', isPrerelease: true },
+      { 'a.zip': '0123456789' },
+    );
+    const asset = await assetUrlOf(
+      `${fake.baseUrl}/${REPOSITORY}/releases/download/app-v0.1.1-beta/a.zip`,
+    );
+    fake.stallNextDownload(3);
+    const firstChunk = await new Promise<string>((resolve, reject) => {
+      const sent = request(asset, (response) => {
+        response.setEncoding('utf8');
+        // 收到第一段就放弃：停住的连接不会自己结束
+        response.once('data', (chunk: string) => {
+          sent.destroy();
+          resolve(chunk);
+        });
+        response.once('end', () => reject(new Error('停住的下载不该结束')));
+      });
+      sent.on('error', () => undefined);
+      sent.end();
+    });
+    expect(firstChunk).toBe('012');
+    expect(await get(asset)).toMatchObject({ status: 200, body: '0123456789', isCut: false });
+  });
 });
 
 describe('模型的规矩照 GitHub 和「不可改 release」', () => {

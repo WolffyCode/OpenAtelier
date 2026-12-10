@@ -150,13 +150,19 @@ export async function downloadTo(input: {
   let received = isResumed ? existing : 0;
   const output = createWriteStream(input.file, { flags: isResumed ? 'a' : 'w' });
   await new Promise<void>((resolve, reject) => {
+    let failure: unknown;
     response.on('data', (chunk: Buffer) => {
       received += chunk.length;
       input.onProgress(received);
     });
-    response.on('error', reject);
+    // 断了、被取消：已经收到的照样写完再关文件（续传靠它），关好了才报错；不关的话句柄一直开着，取消几次就漏几个
+    response.on('error', (error) => {
+      failure = error;
+      response.unpipe(output);
+      output.end();
+    });
     output.on('error', reject);
-    output.on('finish', resolve);
+    output.on('close', () => (failure === undefined ? resolve() : reject(failure)));
     response.pipe(output);
   });
 }

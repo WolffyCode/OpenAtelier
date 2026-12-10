@@ -92,6 +92,8 @@ export interface FakeGitHubReleases {
   latestTag(): string | undefined;
   /** 下一次附件下载只发前 `bytes` 个字节就断开，用来测断点续传。 */
   interruptNextDownload(bytes: number): void;
+  /** 下一次附件下载发了前 `bytes` 个字节就停住、连接不断，用来测下到一半取消。 */
+  stallNextDownload(bytes: number): void;
   close(): Promise<void>;
 }
 
@@ -299,11 +301,17 @@ function answerSite(
   redirect(response, `${urls.storage}/release-assets/${assetId}?${STORAGE_QUERY}`);
 }
 
+/** 下一次附件下载怎么发：`cut` 发 `bytes` 个字节就断开；`stall` 发 `bytes` 个字节就停住不发也不断，等客户端自己放弃。 */
+interface DownloadMischief {
+  readonly kind: 'cut' | 'stall';
+  readonly bytes: number;
+}
+
 /** 发附件：带 `Range: bytes=N-` 的从第 N 个字节发（206），N 超出就 416。 */
 function sendAsset(
   response: ServerResponse,
   content: Buffer,
-  input: { readonly range: string | undefined; readonly cutAfter: number | undefined },
+  input: { readonly range: string | undefined; readonly mischief: DownloadMischief | undefined },
 ): void {
   const match = input.range === undefined ? null : RANGE_PATTERN.exec(input.range);
   const start = match === null ? 0 : Number(match[1]);
@@ -325,12 +333,18 @@ function sendAsset(
       `bytes ${String(start)}-${String(content.length - 1)}/${String(content.length)}`;
   }
   response.writeHead(match === null ? OK : PARTIAL_CONTENT, headers);
-  if (input.cutAfter === undefined) {
+  const { mischief } = input;
+  if (mischief === undefined) {
     response.end(body);
     return;
   }
+  if (mischief.kind === 'stall') {
+    // 发一部分就停住：连接开着，客户端取消或者假 GitHub 关掉时才断
+    response.write(body.subarray(0, mischief.bytes));
+    return;
+  }
   // 发一部分就断开：客户端会收到一个提前结束的响应
-  response.write(body.subarray(0, input.cutAfter), () => response.destroy());
+  response.write(body.subarray(0, mischief.bytes), () => response.destroy());
 }
 
 interface Urls {
@@ -362,7 +376,7 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
   const store = new FakeReleaseStore();
   const downloads: FakeDownload[] = [];
   const urls = { site: '', storage: '' };
-  let cutNextAfter: number | undefined;
+  let nextMischief: DownloadMischief | undefined;
   const site = createServer((request, response) =>
     answerSite(request, response, { store, repository, urls }),
   );
@@ -375,9 +389,9 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     }
     const range = request.headers.range;
     downloads.push({ tag: found.asset.tag, name: found.asset.name, range });
-    const cutAfter = cutNextAfter;
-    cutNextAfter = undefined;
-    sendAsset(response, found.content, { range, cutAfter });
+    const mischief = nextMischief;
+    nextMischief = undefined;
+    sendAsset(response, found.content, { range, mischief });
   });
   urls.site = await listen(site, '网站');
   urls.storage = await listen(storage, '附件存储');
@@ -402,7 +416,10 @@ export async function startFakeGitHubReleases(repository: string): Promise<FakeG
     tags: () => store.tags(),
     latestTag: () => store.latest(),
     interruptNextDownload: (bytes) => {
-      cutNextAfter = bytes;
+      nextMischief = { kind: 'cut', bytes };
+    },
+    stallNextDownload: (bytes) => {
+      nextMischief = { kind: 'stall', bytes };
     },
     close: async () => {
       await Promise.all([closeServer(site), closeServer(storage)]);
