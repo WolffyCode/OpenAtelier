@@ -49,7 +49,7 @@ const STARTUP_TIMEOUT_MS = 90_000;
 const SWAP_TIMEOUT_MS = 240_000;
 const FAILED = 1;
 const PRIVATE_FILE_MODE = 0o600;
-const STOP_TIMEOUT_MS = 10_000;
+const STOP_TIMEOUT_MS = 30_000;
 /** 删临时目录时遇到 ENOTEMPTY（刚停的进程还在落盘）重试几次。 */
 const REMOVE_RETRIES = 5;
 const REMOVE_RETRY_DELAY_MS = 500;
@@ -250,18 +250,24 @@ function processesUnder(root: string): number[] {
     .filter((pid) => Number.isSafeInteger(pid) && pid !== process.pid);
 }
 
-/** 停掉，并等它们真的退了：没退完就删目录，还在写文件的进程会让删除报 ENOTEMPTY。 */
+/**
+ * 停掉，并等它们真的退了：没退完就删目录，还在写文件的进程会让删除报 ENOTEMPTY。每一轮都把还在的再杀一遍：
+ * 杀的那一下可能正好有进程刚被拉起来（比如 host 起子进程），只杀一轮会漏掉它。
+ */
 async function stopProcessesUnder(root: string): Promise<void> {
-  for (const pid of processesUnder(root)) {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // 刚好自己退了
-    }
-  }
   await waitFor(
     '进程都退了',
-    () => (processesUnder(root).length === 0 ? true : undefined),
+    () => {
+      const remaining = processesUnder(root);
+      for (const pid of remaining) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // 刚好自己退了
+        }
+      }
+      return remaining.length === 0 ? true : undefined;
+    },
     STOP_TIMEOUT_MS,
   );
 }
