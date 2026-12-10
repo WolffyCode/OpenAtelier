@@ -3,9 +3,16 @@
  * 发完自检 latest 确实跳到它、只留最近 10 条。签名在单独的一步做（只有那一步拿得到私钥），不在这里。
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type AppEntry, type ReleaseIndex, releaseIndexSchema } from '@openatelier/protocol';
+import { appUpdatePaths } from '@openatelier/host-core/app-update-install';
+import {
+  type AppEntry,
+  RELEASES_PAGE_URL,
+  type ReleaseIndex,
+  releaseIndexSchema,
+} from '@openatelier/protocol';
+import { RELEASE_IDENTITIES } from '@openatelier/web/desktop-bridge';
 import type { ReleaseStore } from './github-releases.ts';
 import {
   composeIndex,
@@ -19,6 +26,7 @@ import {
   INDEX_SIGNATURE_FILE,
   indexSequenceOfTag,
   indexTagOf,
+  PUBLISHED_CHANNEL,
 } from './release-tags.ts';
 
 /** 总清单 release 只留最近这么多条。 */
@@ -53,6 +61,28 @@ export async function composeCurrentIndex(input: {
   });
 }
 
+/**
+ * 正文里给人照着做的两段（设计第 8.6 节）：第一次安装怎么放行，换包到一半断了怎么恢复。应用名、数据目录、
+ * 「上一个版本」放在哪、release 页面都从定义它们的地方取，不在这里另写一份。
+ */
+function installGuideLines(): string[] {
+  const { appName, hostHomeName } = RELEASE_IDENTITIES[PUBLISHED_CHANNEL];
+  const updatePaths = appUpdatePaths(`~/${hostHomeName}`);
+  const previousEntry = basename(updatePaths.previousAppOf('<版本>'));
+  return [
+    '第一次安装：',
+    '',
+    `1. 下载上面的 zip，解开后先把 ${appName} 拖进「应用程序」再打开（在别处打开更新不了）。`,
+    '2. 双击被拦时，去「系统设置 › 隐私与安全性」点「仍要打开」，输登录密码。',
+    `   也可以在终端里执行 \`xattr -dr com.apple.quarantine "/Applications/${appName}.app"\`。`,
+    '',
+    `换包到一半断了（关机、断电），「应用程序」里找不到 ${appName} 时：`,
+    '',
+    `1. 到 \`${updatePaths.previous}/\`，把里面的 \`${previousEntry}\` 改名成 \`${appName}.app\`，拖回「应用程序」；`,
+    `2. 或者到 ${RELEASES_PAGE_URL} 重新下载一个版本装上。`,
+  ];
+}
+
 function releaseNotesOf(index: ReleaseIndex, webBase: string): string {
   const beta = index.app.beta;
   const lines = [`第 ${String(index.sequence)} 份总清单，装好的 OpenAtelier 从这里查更新。`, ''];
@@ -65,14 +95,7 @@ function releaseNotesOf(index: ReleaseIndex, webBase: string): string {
     );
     lines.push(`beta：${beta.version}`, '', ...downloads);
   }
-  lines.push(
-    '',
-    '第一次安装：',
-    '',
-    '1. 下载上面的 zip，解开后先把 OpenAtelier Beta 拖进「应用程序」再打开（在别处打开更新不了）。',
-    '2. 双击被拦时，去「系统设置 › 隐私与安全性」点「仍要打开」，输登录密码。',
-    '   也可以在终端里执行 `xattr -dr com.apple.quarantine "/Applications/OpenAtelier Beta.app"`。',
-  );
+  lines.push('', ...installGuideLines());
   return lines.join('\n');
 }
 

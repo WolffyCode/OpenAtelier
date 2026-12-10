@@ -164,6 +164,29 @@ export interface AppIdentity {
   readonly hostHomeName: string;
 }
 
+/**
+ * 每个通道打包出来的应用身份，只此一份：页面构建写进 app.json，发布流水线写总清单正文（第一次安装、换包断了怎么恢复）
+ * 也从这里取应用名和数据目录。没打包的开发版不用这张表，见 Mac 客户端。
+ */
+export const RELEASE_IDENTITIES: Readonly<Record<ReleaseChannel, AppIdentity>> = {
+  // 本机、功能分支上打的包：不发布、不查更新，跟 beta 分开放
+  alpha: {
+    appName: 'OpenAtelier Alpha',
+    bundleId: 'com.wolffycode.openatelier.alpha',
+    hostHomeName: '.openatelier-alpha',
+  },
+  beta: {
+    appName: 'OpenAtelier Beta',
+    bundleId: 'com.wolffycode.openatelier.beta',
+    hostHomeName: '.openatelier-beta',
+  },
+  release: {
+    appName: 'OpenAtelier',
+    bundleId: 'com.wolffycode.openatelier',
+    hostHomeName: '.openatelier',
+  },
+};
+
 /** 正式签名的包认的发版钥匙：`scripts/release/signing.json` 的公开部分，打包时抄进来，软件自己更新时用（需求 0225）。 */
 export interface ReleaseKeys {
   /** 签名证书的 SHA-1 指纹：新包要满足「包名 + 这张证书」才装。 */
