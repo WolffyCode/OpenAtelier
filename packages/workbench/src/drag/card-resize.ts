@@ -95,7 +95,7 @@ class ResizeSession {
     this.snapping = new SnapSession(environment, {
       except: card.id,
       platform,
-      onToggle: () => this.follow(),
+      refresh: () => this.follow(),
     });
     this.stopFollowingCamera = this.context.environment.camera.subscribe(() => this.follow());
   }

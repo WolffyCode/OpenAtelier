@@ -3,8 +3,14 @@ import type { ResizeEdge } from '@openatelier/client-core';
 import type { CardId } from '@openatelier/sdk';
 import { describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { centerOf, firePointer, pressAndDrag, releasePointer } from '../pointer-testing.ts';
-import { activeCanvasOf, cardElement, cardRectOf, placeCard } from '../testing.tsx';
+import {
+  centerOf,
+  firePointer,
+  movePointer,
+  pressAndDrag,
+  releasePointer,
+} from '../pointer-testing.ts';
+import { activeCanvasOf, canvasArea, cardElement, cardRectOf, placeCard } from '../testing.tsx';
 import { headerOf, LEFT_CARD, renderTwoCards, RIGHT_CARD } from './drag-testing.ts';
 
 function handleOf(cardId: CardId, edge: ResizeEdge): Element {
@@ -118,5 +124,36 @@ describe('对齐参考线：挪卡时按 ⌘（需求 0192、0217）', () => {
     await userEvent.keyboard('{Escape}');
     expect(guideCount()).toBe(0);
     releasePointer(to);
+  });
+});
+
+// 开拖时不在眼前的一张卡：拖到一半把画布往右平移才露出来
+const FAR_CARD = { x: 2000, y: 400, w: 300, h: 240 };
+const PAN_BY_PX = 1700;
+// 镜头停下 220 毫秒才重挑，再多等一点
+const PAST_RETARGET_MS = 300;
+
+describe('对齐参考线：拖到一半画布平移了（需求 0222）', () => {
+  test('镜头停下 220 毫秒后按新的这一屏重挑：新露出来的卡也能吸上；没停够还吸不上', async () => {
+    const { runtime, left } = await renderTwoCards();
+    await placeCard(runtime, FAR_CARD);
+    const header = headerOf(left).getBoundingClientRect();
+    const from = { x: header.left + 8, y: header.top + header.height / 2 };
+    pressAndDrag(headerOf(left), from, { x: from.x + 10, y: from.y });
+    // 拖着卡滚滚轮是平移画布，卡跟着指针走（需求 0082）
+    canvasArea().dispatchEvent(
+      new WheelEvent('wheel', { deltaX: PAN_BY_PX, bubbles: true, cancelable: true }),
+    );
+    // 卡的左边挪到远处那张卡左边右边 3 像素：在吸附的 8 像素以内
+    const nearFarLeft = FAR_CARD.x + 3 - LEFT_CARD.x - PAN_BY_PX;
+    movePointer({ x: from.x + nearFarLeft, y: from.y });
+    expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x + 3)}px`);
+    await new Promise((resolve) => {
+      setTimeout(resolve, PAST_RETARGET_MS);
+    });
+    expect(cardElement(left).style.transform).toContain(`translate(${String(FAR_CARD.x)}px`);
+    expect(guideCount()).toBeGreaterThan(0);
+    await userEvent.keyboard('{Escape}');
+    releasePointer({ x: from.x + nearFarLeft, y: from.y });
   });
 });
