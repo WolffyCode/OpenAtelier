@@ -22,6 +22,10 @@ const PAST_MERGE_MS = MERGE_MS + 100;
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // 飞的小条挂在 body 上，播完才拿掉：不等它播完的用例留下的，别让下一条用例找到
+  for (const flyer of document.querySelectorAll('[data-merge-flyer]')) {
+    flyer.remove();
+  }
 });
 
 /** `element.animate` 的一次调用：两帧、选项。 */
