@@ -46,6 +46,8 @@ export interface FakeReleaseStoreOptions {
 export class FakeReleaseStore implements ReleaseStore {
   /** 做过的动作，比如 `create-draft app-v0.1.0-beta`、`upload app-v0.1.0-beta app-entry.json`。 */
   readonly calls: string[] = [];
+  /** 建过的草稿，原样记下（测试核标题、正文）。 */
+  readonly createdDrafts: NewRelease[] = [];
   /** 打过的附注 tag，原样记下（测试核传给 GitHub 的时间、说明）。 */
   readonly createdTags: AnnotatedTag[] = [];
   readonly github: FakeGitHubReleases;
@@ -89,6 +91,7 @@ export class FakeReleaseStore implements ReleaseStore {
 
   async createDraft(release: NewRelease): Promise<void> {
     this.record(`create-draft ${release.tag}`);
+    this.createdDrafts.push(release);
     this.github.createRelease({
       tag: release.tag,
       isPrerelease: release.isPrerelease,
