@@ -85,12 +85,12 @@ export function parseBackgroundColor(received: unknown): string {
 /**
  * 软件更新（需求 0226）：preload 放在页面里的 `openatelierAppUpdate`，形状同样照写在 `apps/desktop/src/preload.cjs` 里。
  * 界面（0227）调 `install`、`swapBack`：装不了回原因；装得了应用就退出，这次调用不再有回音。
- * 页面画出画布第一帧时调 `reportFirstFrame`，主进程据此判新换上的版本「起好了」。
+ * 页面的工作台（含画布）第一次提交时调 `reportWorkbenchReady`，主进程据此判新换上的版本「起好了」。
  */
 export interface AppUpdateBridge {
   install(version: string): Promise<InstallRefusal | undefined>;
   swapBack(): Promise<InstallRefusal | undefined>;
-  reportFirstFrame(): void;
+  reportWorkbenchReady(): void;
 }
 
 /** 装不了、退不回的原因，给人看的一句话。 */

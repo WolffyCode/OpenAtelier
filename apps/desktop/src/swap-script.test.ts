@@ -604,6 +604,22 @@ describe('换回时原处已经变了', () => {
     expect(trashes.map((entry) => versionOf(join(world.paths.root, entry)))).toEqual(['2.0.0']);
     expect(resultOf(world).reason).toBe('2.0.0 没能起来，已回到 1.0.0');
   });
+
+  test('坏的新包哪儿都挪不走（应用目录写不进）：旧版留在「上一个」里不动，原因写明没换回', async () => {
+    const world = makeWorld('1.0.0');
+    stage(world, '2.0.0');
+
+    const code = await installAndTamper(world, () => chmodSync(world.applications, 0o555));
+
+    expect(code).toBe(1);
+    expect(readdirSync(world.paths.previous)).toEqual(['app-1.0.0']);
+    expect(versionOf(world.paths.previousAppOf('1.0.0'))).toBe('1.0.0');
+    expect(resultOf(world)).toMatchObject({
+      outcome: 'rolled-back',
+      reason:
+        '2.0.0 没能起来，也没能换回 1.0.0：它还在数据目录的 previous 里，照发版说明拖回「应用程序」',
+    });
+  });
 });
 
 describe('路径里有中文和空格（脚本自己用 UTF-8，不靠调用方的环境）', () => {

@@ -44,7 +44,7 @@ const SHORTCUT_OVERRIDES_CHANNEL = 'openatelier:shortcut-overrides';
 const WINDOW_BACKGROUND_CHANNEL = 'openatelier:window-background';
 const APP_UPDATE_INSTALL_CHANNEL = 'openatelier:app-update-install';
 const APP_UPDATE_SWAP_BACK_CHANNEL = 'openatelier:app-update-swap-back';
-const FIRST_FRAME_CHANNEL = 'openatelier:first-frame';
+const WORKBENCH_READY_CHANNEL = 'openatelier:workbench-ready';
 // 没打包的开发版用自己的名字和 host 数据目录，不跟打包出来的混；打包的按 app.json 里的身份（需求 0182）
 const DEV_IDENTITY = { appName: 'OpenAtelier Dev', hostHomeName: '.openatelier-dev' } as const;
 // 测试时 OPENATELIER_HOME 指到临时目录，Mac 客户端自己的数据放在它下面这个子目录里
@@ -329,8 +329,8 @@ function keepZoomKeysForCanvas(window: BrowserWindow): void {
   });
 }
 
-// 页面画出画布第一帧时经 preload 报一声（需求 0226）：判这一版「起好了」要它
-const { promise: firstFrame, resolve: reportFirstFrame } = Promise.withResolvers<void>();
+// 页面的工作台（含画布）第一次提交时经 preload 报一声（需求 0226）：判这一版「起好了」要它
+const { promise: workbenchReady, resolve: reportWorkbenchReady } = Promise.withResolvers<void>();
 
 /** 只认应用自己的页面发来的：页面本来跳不出去、子框架也拿不到 preload，这里再兜一层（纵深防御）。 */
 function isFromAppPage(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
@@ -365,9 +365,9 @@ async function decideAndQuit(
  * 这次调用不再有回音。页面只给版本号，路径由主进程自己找。
  */
 function serveAppUpdate(): void {
-  ipcMain.on(FIRST_FRAME_CHANNEL, (event) => {
+  ipcMain.on(WORKBENCH_READY_CHANNEL, (event) => {
     if (isFromAppPage(event)) {
-      reportFirstFrame();
+      reportWorkbenchReady();
     }
   });
   ipcMain.handle(APP_UPDATE_INSTALL_CHANNEL, (event, version: unknown) => {
@@ -389,7 +389,7 @@ function serveAppUpdate(): void {
   });
 }
 
-/** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等画布第一帧再报起好。 */
+/** 打包的应用每次启动：host 起好以后交上次的换包结果；这一版在试用中的，等工作台起来再报起好。 */
 function settleAppUpdate(): void {
   const running = runningApp();
   if (running === undefined) {
@@ -399,7 +399,7 @@ function settleAppUpdate(): void {
     { hostHome: running.hostHome, version: running.version, log: logUpdate },
     {
       hostReady: localHostReady.then((localHost) => localHost?.start()),
-      firstFrame,
+      workbenchReady,
       skipHealthyVersion: testHooks?.skipHealthyVersion,
     },
   ).catch((error: unknown) => console.error('[更新] 收换包结果出错了', error));

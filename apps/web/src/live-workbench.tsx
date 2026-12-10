@@ -12,16 +12,16 @@ export interface LiveWorkbenchProps extends Omit<WorkbenchProps, 'keyboard' | 'l
    * 提交不了，也就不会报。不等动画帧：窗口被完全遮住、切到别的桌面时 Chromium 可能停掉动画帧，用户点了安装马上切走，
    * 新版就会被误判起不来、自动退回。
    */
-  readonly onFirstFrame?: (() => void) | undefined;
+  readonly onWorkbenchReady?: (() => void) | undefined;
 }
 
 /** 工作台，语言和快捷键跟着配置变（需求 0052）。 */
 export function LiveWorkbench(props: LiveWorkbenchProps): ReactNode {
   const keyboard = useSyncExternalStore(props.keyboard.subscribe, props.keyboard.get);
   const locale = useSyncExternalStore(props.locale.subscribe, props.locale.get);
-  const { onFirstFrame, ...workbenchProps } = props;
+  const { onWorkbenchReady, ...workbenchProps } = props;
   useEffect(() => {
-    onFirstFrame?.();
-  }, [onFirstFrame]);
+    onWorkbenchReady?.();
+  }, [onWorkbenchReady]);
   return <Workbench {...workbenchProps} keyboard={keyboard} locale={locale} />;
 }
